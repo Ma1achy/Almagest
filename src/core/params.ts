@@ -139,6 +139,9 @@ export const DEF = {
   lens2Y: 0,
   lens2Z: 80,
   armsAuto: 0,
+  discAuto: 0,
+  barAuto: 0,
+  typeAuto: 0,
   nbody: 0,
 } as const;
 
@@ -168,4 +171,14 @@ export function withDefaults(overrides: Partial<Params> = {}): Params {
   for (const k of Object.keys(overrides))
     if (!(k in DEF)) throw new Error(`unknown parameter ${JSON.stringify(k)}`);
   return { ...DEF, ...overrides };
+}
+
+/**
+ * The bar's semi-major axis in scale lengths. v21's slider (0.2–0.9, 0.45 by default) is a third to
+ * a half of a real bar's, which is 1–1.7 scale lengths (Erwin 2005: about 1.2–1.5); with `barAuto`
+ * (ADR 0109) it is scaled by 2.6 and held to 1.7, which puts the default bar at 1.2 and leaves the
+ * arms, which start at its end, and the ring (at about 1.2 times it) where a real galaxy has them.
+ */
+export function barLenOf(P: Pick<Params, 'barLen' | 'barAuto'>): number {
+  return P.barAuto > 0 ? Math.min(1.7, P.barLen * 2.6) : P.barLen;
 }

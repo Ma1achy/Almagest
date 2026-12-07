@@ -103,6 +103,8 @@ const FLAG_STARS_SMOOTH: u32 = 16u;
 const FLAG_THIN_DISC: u32 = 32u;
 const FLAG_POP: u32 = 64u;
 const FLAG_PROLATE: u32 = 128u;
+const FLAG_DISC_AUTO: u32 = 256u;
+const FLAG_TYPE_AUTO: u32 = 512u;
 
 // noise salts (NoiseSalt in src/core/noise.ts)
 const SALT_FLOCC: u32 = 1u;
@@ -153,6 +155,35 @@ fn arm_phase(R: f32, k: u32) -> f32 {
   return ph;
 }
 
+// how far past its end an arm takes to fade out: v21's 0.4, or with `discAuto` a scale length (ADR 0108)
+fn arm_taper() -> f32 {
+  if ((galaxy.flags & FLAG_DISC_AUTO) != 0u) {
+    return 1.0;
+  }
+  return 0.4;
+}
+
+// the arm density averaged over the angle at radius R (`discAuto`, ADR 0108): the sampler divides its
+// acceptance by this so the radial profile stays exponential where the arms end. Twin of `armMean`.
+fn arm_mean(R: f32) -> f32 {
+  let arms = galaxy.arms;
+  if (arms < 1u) {
+    return 0.0;
+  }
+  let taper = arm_taper();
+  var sum = 0.0;
+  for (var k = 0u; k < arms; k++) {
+    let a = (k % galaxy.n_var_arms) * 2u + SHAPE_ARMS;
+    let s0 = shape[a];
+    var fade = 1.0;
+    if (R > s0.w) {
+      fade = max(0.0, 1.0 - (R - s0.w) / taper);
+    }
+    sum = sum + (s0.y * fade) * ((galaxy.arm_width * 1.7724539) / (2.0 * f32(arms)));
+  }
+  return min(sum, 0.95);
+}
+
 // armProfile(R, th) (app23.js:L132-144): the arm density, with spurs and flocculence.
 fn arm_profile(R: f32, th: f32) -> f32 {
   let arms = galaxy.arms;
@@ -164,18 +195,19 @@ fn arm_profile(R: f32, th: f32) -> f32 {
   let w = galaxy.arm_width;
   let w2 = w * w;
   var fv = 0.0;
+  let taper = arm_taper();
   for (var k = 0u; k < arms; k++) {
     let a = (k % galaxy.n_var_arms) * 2u + SHAPE_ARMS;
     let s0 = shape[a];
     let rmax = s0.w;
-    if (R > rmax + 0.4) {
+    if (R > rmax + taper) {
       continue;
     }
     let d = wrap_pi((th - arm_phase(R, k)) - per * f32(k));
     let x = d / half;
     var gk = exp(-(x * x) / w2) * s0.y;
     if (R > rmax) {
-      gk = gk * max(0.0, 1.0 - (R - rmax) / 0.4);
+      gk = gk * max(0.0, 1.0 - (R - rmax) / taper);
     }
     if (gk > fv) {
       fv = gk;
@@ -552,6 +584,7 @@ fn sample(i: u32) {
     var th2 = 0.0;
     let patchy = galaxy.patchy;
     let arms_on = (flags & FLAG_ARMS_ON) != 0u;
+    let disc = (flags & FLAG_DISC_AUTO) != 0u;
     // a thin disc packs more of its stars into the arms (ADR 0083)
     var as_ = galaxy.arm_strength;
     if ((flags & FLAG_THIN_DISC) != 0u) {
@@ -570,6 +603,10 @@ fn sample(i: u32) {
       if (R2 > rmax) {
         continue;
       }
+      // a natural disc thins out smoothly past its truncation (ADR 0108)
+      if (disc && R2 > 3.5 && next() > 1.0 - ss(3.5, 5.0, R2)) {
+        continue;
+      }
       if (patchy > 0.0) {
         let nz = vnoise_t((R2 * cos_f(th2)) * 1.4, (R2 * sin_f(th2)) * 1.4, galaxy.seed, SALT_PATCHY);
         if (next() > (1.0 - patchy) + (patchy * pow(nz, 2.2)) * 2.2) {
@@ -580,7 +617,12 @@ fn sample(i: u32) {
         break;
       }
       arm = arm_profile(R2, th2);
-      if (next() < (1.0 - as_) + as_ * arm) {
+      // the share of stars the arms take is held constant with radius (ADR 0108)
+      var norm = 1.0;
+      if (disc) {
+        norm = (1.0 - as_) / ((1.0 - as_) + as_ * arm_mean(R2));
+      }
+      if (next() < ((1.0 - as_) + as_ * arm) * norm) {
         break;
       }
     }
@@ -613,7 +655,8 @@ fn sample(i: u32) {
       // 85% in a sharp layer, 15% in a thicker one, from the one draw
       let sharp = uz < 0.85;
       let uu = select((uz - 0.85) / 0.15, uz / 0.85, sharp);
-      let sc = select(1.5, 0.4, sharp);
+      // the thin layer is 0.4 of the thickness, or 0.75 with `typeAuto` (ADR 0110)
+      let sc = select(1.5, select(0.4, 0.75, (flags & FLAG_TYPE_AUTO) != 0u), sharp);
       z = -(galaxy.thick * sc * (1.0 + 0.15 * R2)) * log(1.0 - 0.97 * uu);
     }
     if ((flags & FLAG_POP) != 0u && next() < 0.1) {
