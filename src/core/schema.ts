@@ -217,6 +217,7 @@ export const SCHEMA: { readonly [K in ParamKey]: ParamSpec } = {
   lineWorld: choice('Line-work in 3D', ONOFF),
   strokesAuto: choice('Natural arm strokes', ONOFF),
   thinAuto: choice('Thin disc', ONOFF),
+  armsAuto: choice('Arms wind alike (stay opposite)', ONOFF),
   popAuto: choice('Population detail', ONOFF),
   peanut: choice('Peanut bulge (barred)', ONOFF),
   coreAuto: choice('Core behind the disc', ONOFF),

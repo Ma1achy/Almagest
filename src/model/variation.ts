@@ -112,18 +112,29 @@ export function readableSources(dots: DrawingsMeta['dots']): string[] {
   return (ok.length ? ok : [...bySrc]).map(([s]) => s);
 }
 
+/** With `armsAuto` an arm's pitch differs from the first arm's by this fraction (× `vary`) at one sigma. */
+const ARM_PITCH_SPREAD = 0.04;
+
 export function makeVariation(P: Params, meta: DrawingsMeta): Variation {
   const v = P.vary;
   const at = (index: number) => new Draws(P.seed, Stream.variation, index);
   const nArms = Math.max(1, P.arms);
 
   const arms: ArmVariation[] = [];
+  // `armsAuto` (ADR 0106): the arms of a galaxy wind alike, so they stay on opposite sides; v21
+  // gives each its own pitch, and the difference accumulates with radius until two arms bunch
+  const shared = P.armsAuto > 0;
   for (let k = 0; k < nArms; k++) {
     const r = at(VariationIndex.arms + k);
+    const g = r.gauss();
+    const own = f(1 + 0.28 * v * g);
     arms.push({
-      pitch: f(1 + 0.28 * v * r.gauss()),
+      pitch:
+        shared && k > 0
+          ? f((arms[0] as ArmVariation).pitch * f(1 + ARM_PITCH_SPREAD * v * g))
+          : own,
       amp: f(1 - 0.55 * v * r.f32()),
-      phase: f(0.35 * v * r.gauss()),
+      phase: f((shared ? 0.18 : 0.35) * v * r.gauss()),
       rmax: f(2.1 + 0.6 * r.f32()),
       wig: f(0.3 * v * r.f32()),
       wf: f(1.5 + 3 * r.f32()),
