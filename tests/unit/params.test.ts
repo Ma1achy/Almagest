@@ -52,6 +52,7 @@ const EXTRA_KEYS = {
   lens2X: 1.2,
   lens2Y: 0,
   lens2Z: 80,
+  armsAuto: 0,
   nbody: 0,
 };
 
