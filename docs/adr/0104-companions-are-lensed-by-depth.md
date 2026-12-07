@@ -19,4 +19,4 @@ With `lensField` and `lensOn`, a companion row carries its depth share (`lensDep
 - The core is v21's: without `lensField` nothing changes.
 - Companions are bounded by their own depth, which is the point: a real object near the lens is barely lensed by it.
 - The subject galaxy and a merger's galaxies are not companions of this kind: the subject is the lensed source of the M9 lens (`lensOn`), which already finds every image by the triangle map (ADR 0008), and a merger is that lens's host. Neither is lensed by the field's lens.
-- Not done: several lens planes. A second lens needs a description (a mass, a place, a depth) that no parameter holds yet; with the per-object share of ADR 0102 and a plane's depth it composes by tracing the rays plane by plane.
+- Several lens planes are ADR 0105: a second lens behind the first, traced plane by plane from the same per-object share.

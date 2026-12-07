@@ -55,9 +55,10 @@ export const SKY_UNIFORM_LAYOUT: StructLayout = {
   })),
 };
 
-/** The `LensZ` uniform of sky.wgsl: 16 + 16 + 16 bytes, then at most 12 halos of three vec4. */
-export const LENS_Z_WORDS = 12 + 36 * 4;
+/** The `LensZ` uniform of sky.wgsl: 16 + 16 + 16 bytes, then at most 12 halos of three vec4 for the first plane and 4 behind it for the second (ADR 0105). */
+export const LENS_Z_WORDS = 12 + 48 * 4;
 const LENS_Z_MAX_HALOS = 12;
+const LENS_Z_MAX_HALOS2 = 4;
 
 /** The deep field's lens as the uniform (all zero when `lensField` is off). */
 export function packLensZ(L: ReturnType<typeof skyLens>): Float32Array<ArrayBuffer> {
@@ -75,6 +76,12 @@ export function packLensZ(L: ReturnType<typeof skyLens>): Float32Array<ArrayBuff
   out[9] = L.sin;
   out[10] = L.scale;
   out.set(L.desc.halos.subarray(0, n * HALO_WORDS), 12);
+  if (L.desc2 && L.db !== undefined) {
+    const n2 = Math.min(L.desc2.nHalo, LENS_Z_MAX_HALOS2);
+    u[2] = n2;
+    out[3] = L.db;
+    out.set(L.desc2.halos.subarray(0, n2 * HALO_WORDS), 12 + n * HALO_WORDS);
+  }
   return out;
 }
 

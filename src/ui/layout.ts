@@ -91,6 +91,10 @@ export const KEY_FEATURE: Partial<Record<ParamKey, FeatureName>> = Object.fromEn
     'lensCluster',
     'lensDouble',
     'lensField',
+    'lens2R',
+    'lens2X',
+    'lens2Y',
+    'lens2Z',
   ).map((k) => [k, 'lens']),
 ]) as Partial<Record<ParamKey, FeatureName>>;
 
@@ -306,6 +310,10 @@ export const COMPONENTS: readonly Component[] = [
       'lensAngle',
       'lensCore',
       'lensField',
+      'lens2R',
+      'lens2X',
+      'lens2Y',
+      'lens2Z',
     ],
     summary: (P) =>
       `${P.lensCluster ? 'a galaxy cluster' : P.lensSource === 'quasar' ? 'a lensed quasar' : P.lensDouble ? 'two sources behind' : 'a galaxy behind'}, Einstein radius ${P.lensR.toFixed(1)}`,

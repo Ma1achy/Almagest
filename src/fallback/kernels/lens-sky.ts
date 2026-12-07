@@ -4,7 +4,7 @@
  * (a lensed drawing's every vertex) and the sky kernel (the dots and rows) share it.
  */
 import { PLATE } from '../../view/camera';
-import { lensDepthK, type SkyLens } from '../../sim/lens';
+import { CAM_D, FAR_Z, lensDepthK, type SkyLens } from '../../sim/lens';
 import { deflectF } from './lens';
 
 const f = Math.fround;
@@ -37,9 +37,26 @@ interface Solved {
 function lensSetup(L: SkyLens, px: number, py: number, kz: number) {
   const d = L.desc;
   // the deflection, scaled for the object's depth (`lensDepthK`); twin of `sky_deflect`'s `* kz`
+  const d2 = L.desc2;
+  const db = L.db ?? 0;
   const defl = (x: number, y: number): [number, number] => {
     const a = deflectF(d, x, y);
-    return kz === 1 ? a : [f(a[0] * kz), f(a[1] * kz)];
+    const ga: [number, number] = kz === 1 ? a : [f(a[0] * kz), f(a[1] * kz)];
+    if (!d2 || !(kz > 0)) return ga;
+    // the second plane (ADR 0105), as sky_deflect traces it: the source's distance from its depth
+    // factor, the ray carried to the second plane by the first's bend, and the second's bend scaled
+    // by how far behind it the source lies
+    const sFar = f(FAR_Z / (CAM_D + FAR_Z));
+    const ds = f(CAM_D / f(1 - f(kz * sFar)));
+    const dB = f(CAM_D + db);
+    if (!(ds > dB)) return ga;
+    const prop = f(f(dB - CAM_D) / dB);
+    const xB = f(x - f(f(prop * a[0]) / sFar));
+    const yB = f(y - f(f(prop * a[1]) / sFar));
+    const b = deflectF(d2, xB, yB);
+    const sB = f(f(ds - dB) / ds);
+    const k2 = f(sB / f(f(FAR_Z - db) / f(CAM_D + FAR_Z)));
+    return [f(ga[0] + f(b[0] * k2)), f(ga[1] + f(b[1] * k2))];
   };
   const cw = L.cos;
   const sw = L.sin;
