@@ -903,23 +903,45 @@ export interface SkyLens {
   sin: number;
   /** pixels per lens unit */
   scale: number;
+  /**
+   * A second lens plane behind the first (`lens2R`, ADR 0105): the halo, as a solver of its own, and
+   * how far behind the lens plane it lies (view depth, px). A ray is traced through the first
+   * plane, then the second (multi-plane lensing); `sky_deflect` and `lensSetup` carry the trace.
+   */
+  desc2?: SolverDesc;
+  db?: number;
+}
+
+/** The second lens plane's deepest allowed depth: short of the far field (`FAR_Z`). */
+export const STACK_MAX_DEPTH = 200;
+
+/** The second lens: one cored round halo, at its offset from the first, in the field's strength. */
+export function stackHalo(P: Params): Halo {
+  const b = P.lens2R;
+  return { x: P.lens2X, y: P.lens2Y, b, q: 0.85, ang: 0, s: b * 0.05 };
 }
 
 /** The field's lens, or undefined when `lensField` or `lensOn` is off. */
 export function skyLens(P: Params, cam: Camera): SkyLens | undefined {
   if (!P.lensOn || !(P.lensField > 0)) return undefined;
   const pa = cam.pa * DEG;
-  return {
+  const L: SkyLens = {
     desc: solverDesc(lensModel(P, 1.3), 1, 1),
     cos: f(Math.cos(pa)),
     sin: f(Math.sin(pa)),
     scale: f(viewScale(cam.zoom)),
   };
+  if (P.lens2R > 0) {
+    // the second plane carries the field's strength and no shear (the shear is the first plane's)
+    L.desc2 = solverDesc({ halos: [stackHalo(P)], g: 0, c2: 1, s2: 0, f: 1.3 }, 1, 1);
+    L.db = f(clamp(P.lens2Z, 1, STACK_MAX_DEPTH));
+  }
+  return L;
 }
 
 /** The camera's distance to the lens plane, and the far field's depth (`CAM`, `SKY_RMAX`). */
-const CAM_D = 30;
-const FAR_Z = 240;
+export const CAM_D = 30;
+export const FAR_Z = 240;
 
 /**
  * How much of the lens an object at view depth `z` feels (ADR 0102): the lens plane is z = 0, the

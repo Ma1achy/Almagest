@@ -48,6 +48,10 @@ const EXTRA_KEYS = {
   mergeAuto: 0,
   shellAuto: 0,
   lensField: 0,
+  lens2R: 0,
+  lens2X: 1.2,
+  lens2Y: 0,
+  lens2Z: 80,
   nbody: 0,
 };
 
