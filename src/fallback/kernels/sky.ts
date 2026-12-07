@@ -38,6 +38,7 @@ import {
   ARMS_FLAG,
   BG_WORDS,
   FG_WORDS,
+  SKY_LENS_EXTRA,
   SKY_NP_MAX,
   SKY_NP_MIN,
   type SkyDesc,
@@ -180,7 +181,7 @@ export function skyDot(
   outF: Float32Array,
   outU: Uint32Array,
   at: number,
-  counter = false,
+  pass = 0,
 ): boolean {
   const V = X.view.V;
   const g = bg(X, v.b);
@@ -229,13 +230,29 @@ export function skyDot(
   const size = f((X.dotBase[t] ?? 0) * k);
   const rot = f(r(11) * f(6.28));
   const kz = X.view.lens ? lensDepthK(pv[2]) : 1;
-  // with the lens on, the primary image, or (`counter`) the second one, when the source has it
-  const lp = !X.view.lens
-    ? null
-    : counter
-      ? lensCounter(X.view.lens, pq[0], pq[1], false, kz)
-      : lensImage(X.view.lens, pq[0], pq[1], false, kz);
-  if (counter && !lp) return false;
+  // with the lens on: pass 0 is the primary image, pass 1 the second one (when the source has it),
+  // and a pass above that a copy of the primary image, present as often as the image is magnified
+  // (ADR 0107): the copy is the lensed image of the source point moved within the dot's own spacing
+  let lp: { x: number; y: number } | null = null;
+  if (X.view.lens) {
+    if (pass === 0) lp = lensImage(X.view.lens, pq[0], pq[1], false, kz);
+    else if (pass === 1) lp = lensCounter(X.view.lens, pq[0], pq[1], false, kz);
+    else {
+      const m = lensImage(X.view.lens, pq[0], pq[1], true, kz).m;
+      const mu = Math.abs(f(f(m[0] * m[3]) - f(m[2] * m[1])));
+      // n images in all: expected |μ|, so the dots keep their density across the arc
+      if (!(Math.floor(f(mu + r(12))) >= pass)) return false;
+      const rho = f(f(f(0.6) * v.appR) / sqrt(v.np));
+      lp = lensImage(
+        X.view.lens,
+        f(pq[0] + f(rho * f(f(2 * r(13)) - 1))),
+        f(pq[1] + f(rho * f(f(2 * r(14)) - 1))),
+        false,
+        kz,
+      );
+    }
+  }
+  if (pass === 1 && !lp) return false;
   const [px, py] = smWarp(lp ? lp.x : pq[0], lp ? lp.y : pq[1], X.view.wobble, X.noise);
   const c = cosF(rot);
   const s = sinF(rot);
@@ -300,7 +317,9 @@ export function galaxyRows(
   const arms = (item & ARMS_FLAG) !== 0;
   const drawing = item & ~ARMS_FLAG;
   let M0 = orientF(V, g.n, f(v.appR * f(2.1)), g.spin);
-  if (X.view.massive) {
+  // v21's weak shear about a mass is the stand-in for a lens the engine does not solve; with the
+  // real lens on (ADR 0097, 0101) every vertex is lensed already, so the shear would bend it twice
+  if (X.view.massive && !X.view.lens) {
     const sc = V.scale ?? 84;
     const dx = f(v.qx - PLATE / 2);
     const dy = f(v.qy - PLATE / 2);
@@ -372,9 +391,8 @@ export function fgStar(
   const tt = out ? Math.min(1, Math.max(0, f(f(near - f(1.1)) / f(1.3)))) : 0;
   const alpha = out ? f(1 - f(f(0.45) * f(f(tt * tt) * f(3 - f(2 * tt))))) : 1;
   const rot = F[o + 4] ?? 0;
-  // a star behind the lens plane is bent by it, in front it is not (ADR 0102)
-  const lq = X.view.lens ? lensImage(X.view.lens, q[0], q[1], false, lensDepthK(v[2])) : null;
-  const [px, py] = smWarp(lq ? lq.x : q[0], lq ? lq.y : q[1], X.view.wobble, X.noise);
+  // a foreground star is a star of our own galaxy, in front of any lens (ADR 0107; ADR 0102 bent it)
+  const [px, py] = smWarp(q[0], q[1], X.view.wobble, X.noise);
   const c = cosF(rot);
   const s = sinF(rot);
   const at8 = at * INSTANCE_WORDS;
@@ -448,8 +466,8 @@ export function runSky(X: SkyInputs): SkyOut {
   let nDots = 0;
   for (const v of visible) nDots += v.np;
   // with the lens on, a second pass of dots and rows is the counter-images' (ADR 0103)
-  const nImg = X.view.lens ? 2 : 1;
-  const dbuf = new ArrayBuffer(Math.max(1, nDots * nImg) * INSTANCE_WORDS * 4);
+  const nPass = X.view.lens ? 2 + SKY_LENS_EXTRA : 1;
+  const dbuf = new ArrayBuffer(Math.max(1, nDots * nPass) * INSTANCE_WORDS * 4);
   const dots = new Float32Array(dbuf);
   const dotsU = new Uint32Array(dbuf);
   let at = 0;
@@ -458,11 +476,16 @@ export function runSky(X: SkyInputs): SkyOut {
     for (let j = 0; j < v.np; j++) skyDot(X, v, j, dots, dotsU, at++);
     all.push(...galaxyRows(X, v));
   }
-  if (X.view.lens)
+  if (X.view.lens) {
     for (const v of visible) {
-      for (let j = 0; j < v.np; j++) if (skyDot(X, v, j, dots, dotsU, at, true)) at++;
+      for (let j = 0; j < v.np; j++) if (skyDot(X, v, j, dots, dotsU, at, 1)) at++;
       all.push(...galaxyRows(X, v, true));
     }
+    // the magnified copies of the primary images
+    for (let pass = 2; pass < nPass; pass++)
+      for (const v of visible)
+        for (let j = 0; j < v.np; j++) if (skyDot(X, v, j, dots, dotsU, at, pass)) at++;
+  }
   const spec = S.spec;
   const rows = new ArrayBuffer(Math.max(1, all.length) * 96);
   const rf = new Float32Array(rows);

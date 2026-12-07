@@ -32,3 +32,7 @@ The lens uniform reaches `sky_fg` (binding 32, as the dots and rows).
 - The deep field is no longer lensed uniformly: the galaxies in front of the lens plane are as they were drawn, so a view from another side of the lens bends a different half of the field.
 - A foreground star near the ring is displaced; its sprite is not stretched, so a star at the critical curve is moved, not smeared.
 - Not yet: the companions (v21 puts them in front of the galaxy, so they would feel nothing), the subject galaxy and the merger's galaxies (the lens plane runs through them), several images of one source, and several lens planes. A per-object `k` is the quantity those need, so they build on this.
+
+## Amended (ADR 0107)
+
+The foreground stars are no longer lensed: they are stars of our own galaxy, in front of any lens.
