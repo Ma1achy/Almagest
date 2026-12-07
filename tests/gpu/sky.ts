@@ -47,10 +47,19 @@ const BASE: [string, Params][] = [
   // the deep field seen through the lens (ADR 0097)
   ['Einstein ring s7, lensField', presetParams('Lens: Einstein ring', 7, { lensField: 1 })],
   ['Cluster s7, lensField', presetParams('Lens: galaxy cluster', 7, { lensField: 1, field: 1 })],
-  // companions behind the lens plane are lensed too (ADR 0104)
+  // a second lens plane behind the first: the ray is traced through both (ADR 0105); companions behind
+  // the lens plane are lensed too (ADR 0104)
   [
-    'Einstein ring s7, lensField, companions',
-    presetParams('Lens: Einstein ring', 7, { lensField: 1, companions: 1, field: 1 }),
+    'Einstein ring s7, lensField, second lens, companions',
+    presetParams('Lens: Einstein ring', 7, {
+      lensField: 1,
+      field: 1,
+      companions: 1,
+      lens2R: 0.8,
+      lens2X: 0.5,
+      lens2Y: 0.2,
+      lens2Z: 80,
+    }),
   ],
 ];
 

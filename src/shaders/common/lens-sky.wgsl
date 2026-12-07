@@ -8,12 +8,13 @@
 const PLATE_HALF: f32 = 400.0;
 
 // the deep field's lens: the halos as the lens passes pack them (three vec4 each: x y cos sin |
-// q s e kk | b q_raw 0 0), at most 12
+// q s e kk | b q_raw 0 0): the first plane's `n` (at most 12), then the second plane's `n2` behind
+// it (`lens2R`, ADR 0105), `db` px behind the lens plane
 struct LensZ {
   on: u32,
   n: u32,
-  pad0: u32,
-  pad1: u32,
+  n2: u32,
+  db: f32,
   // the source plane's strength, the shear's g, cos 2 phi, sin 2 phi
   f: f32,
   g: f32,
@@ -21,7 +22,7 @@ struct LensZ {
   s2: f32,
   // cos and sin of the position angle, pixels per lens unit
   cs: vec4<f32>,
-  halos: array<vec4<f32>, 36>,
+  halos: array<vec4<f32>, 48>,
 }
 
 @group(0) @binding(32) var<uniform> lensz: LensZ;
@@ -33,11 +34,11 @@ const LENS_H: f32 = 0.01;
 const LENS_CONV: f32 = 0.005;
 const LENS_SEP: f32 = 0.05;
 
-// `kz` scales the lens for the object's depth (`lens_depth_k`, ADR 0102)
-fn sky_deflect(x: f32, y: f32, kz: f32) -> vec2<f32> {
+// the unscaled deflection of the halos lo .. hi (the shear on the first plane only)
+fn plane_deflect(x: f32, y: f32, lo: u32, hi: u32, shear: bool) -> vec2<f32> {
   var ax = 0.0;
   var ay = 0.0;
-  for (var k = 0u; k < lensz.n; k++) {
+  for (var k = lo; k < hi; k++) {
     let h0 = lensz.halos[3u * k];
     let h1 = lensz.halos[3u * k + 1u];
     let ca = h0.z;
@@ -58,9 +59,37 @@ fn sky_deflect(x: f32, y: f32, kz: f32) -> vec2<f32> {
     ax = ax + (au * ca - av * sa);
     ay = ay + (au * sa + av * ca);
   }
-  ax = ax + lensz.g * (lensz.c2 * x + lensz.s2 * y);
-  ay = ay + lensz.g * (lensz.s2 * x - lensz.c2 * y);
-  return vec2<f32>(ax * lensz.f * kz, ay * lensz.f * kz);
+  if (shear) {
+    ax = ax + lensz.g * (lensz.c2 * x + lensz.s2 * y);
+    ay = ay + lensz.g * (lensz.s2 * x - lensz.c2 * y);
+  }
+  return vec2<f32>(ax, ay);
+}
+
+// `kz` scales the lens for the object's depth (`lens_depth_k`, ADR 0102). With a second plane behind
+// the first (ADR 0105) the ray is traced through both: the source's distance comes back from `kz`,
+// the first plane's bend carries the ray to the second, and the second bends it by how far behind
+// it the source lies. Twin of `defl` in src/fallback/kernels/lens-sky.ts `lensSetup`.
+const LENS_CAM_D: f32 = 30.0;
+const LENS_FAR_Z: f32 = 240.0;
+fn sky_deflect(x: f32, y: f32, kz: f32) -> vec2<f32> {
+  let a = plane_deflect(x, y, 0u, lensz.n, true) * lensz.f;
+  let ga = a * kz;
+  if (lensz.n2 == 0u || kz <= 0.0) {
+    return ga;
+  }
+  let s_far = LENS_FAR_Z / (LENS_CAM_D + LENS_FAR_Z);
+  let ds = LENS_CAM_D / (1.0 - kz * s_far);
+  let d_b = LENS_CAM_D + lensz.db;
+  if (ds <= d_b) {
+    return ga;
+  }
+  let prop = (d_b - LENS_CAM_D) / d_b;
+  let xb = vec2<f32>(x, y) - prop * a / s_far;
+  let b = plane_deflect(xb.x, xb.y, lensz.n, lensz.n + lensz.n2, false) * lensz.f;
+  let sb = (ds - d_b) / ds;
+  let k2 = sb / ((LENS_FAR_Z - lensz.db) / (LENS_CAM_D + LENS_FAR_Z));
+  return ga + b * k2;
 }
 
 // 1 - d alpha at (x, y), as (A11, A12, A21, A22), by finite differences
@@ -91,13 +120,12 @@ fn lens_det(A: vec4<f32>) -> f32 {
 // distance, D_ls / D_s = -z / (CAM_DISTANCE - z), over its value for the far field (z = -SKY_RMAX), so
 // the far field keeps the strength it had, a nearer source feels less, and one in front of the lens
 // plane none (ADR 0102). Twin of `lensDepthK` in src/fallback/kernels/lens-sky.ts.
-const LENS_FAR_Z: f32 = 240.0;
 fn lens_depth_k(z: f32) -> f32 {
   if (z >= 0.0) {
     return 0.0;
   }
-  let s = -z / (30.0 - z);
-  let s_far = LENS_FAR_Z / (30.0 + LENS_FAR_Z);
+  let s = -z / (LENS_CAM_D - z);
+  let s_far = LENS_FAR_Z / (LENS_CAM_D + LENS_FAR_Z);
   return min(s / s_far, 1.0);
 }
 

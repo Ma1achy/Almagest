@@ -134,6 +134,10 @@ export const DEF = {
   mergeAuto: 0,
   shellAuto: 0,
   lensField: 0,
+  lens2R: 0,
+  lens2X: 1.2,
+  lens2Y: 0,
+  lens2Z: 80,
   armsAuto: 0,
   nbody: 0,
 } as const;

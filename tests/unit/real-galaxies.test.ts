@@ -83,6 +83,10 @@ describe('the 42 real galaxies', () => {
         mergeAuto: undefined,
         shellAuto: undefined,
         lensField: undefined,
+        lens2R: undefined,
+        lens2X: undefined,
+        lens2Y: undefined,
+        lens2Z: undefined,
         nbody: undefined,
       };
       if (home) expect(rec.params, c.name).toEqual(want);

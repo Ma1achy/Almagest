@@ -32,7 +32,7 @@ import type { InkLayer } from './layers';
 const STORAGE = GPUBufferUsage.STORAGE;
 const SCAN_BLOCK = 256;
 /** The `LensZ` uniform of common/lens-sky.wgsl: 48 bytes, then 12 halos of three vec4. */
-const LENS_Z_BYTES = (12 + 36 * 4) * 4;
+const LENS_Z_BYTES = (12 + 48 * 4) * 4;
 
 const ENTRIES = [
   'expand_caps',
