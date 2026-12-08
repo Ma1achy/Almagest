@@ -71,6 +71,10 @@ struct Galaxy {
   s1_span: f32,
   s1_a: f32,
   s1_tilt: f32,
+  s0_w: f32,
+  s0_o: f32,
+  s1_w: f32,
+  s1_o: f32,
 }
 
 // A ring-knot cluster or a clump (GROUP_LAYOUT in src/model/galaxy.ts, src/model/clumps.ts).
@@ -560,10 +564,20 @@ fn sample(i: u32) {
       let sSpan = select(galaxy.s0_span, galaxy.s1_span, q == 1u);
       let sA = select(galaxy.s0_a, galaxy.s1_a, q == 1u);
       let sTilt = select(galaxy.s0_tilt, galaxy.s1_tilt, q == 1u);
-      let t = next();
-      let width = 0.03 + 0.3 * (t * t);
+      let sW = select(galaxy.s0_w, galaxy.s1_w, q == 1u);
+      let sO = select(galaxy.s0_o, galaxy.s1_o, q == 1u);
+      var t = next();
+      var width = 0.03 + 0.3 * (t * t);
+      var R0 = sR * (1.0 - 0.25 * t);
+      if (sW > 0.0) {
+        // `mergerLit` (ADR 0131): both arms (t < 0 leads), a constant width from the tidal radius,
+        // the leading arm inside the orbit and the trailing arm outside. CPU twin: stipple.ts.
+        t = 2.0 * t - 1.0;
+        width = sW;
+        R0 = sR + sign(t) * min(1.0, abs(t) / 0.1) * sO;
+      }
       let ang = sA + sSpan * t;
-      let R = sR * (1.0 - 0.25 * t) + (0.45 * gauss()) * width;
+      let R = R0 + (0.45 * gauss()) * width;
       let yy = R * sin_f(ang);
       let z0 = (0.35 * gauss()) * width;
       p = vec3<f32>(R * cos_f(ang), yy * cos_f(sTilt) - z0 * sin_f(sTilt), yy * sin_f(sTilt) + z0 * cos_f(sTilt));

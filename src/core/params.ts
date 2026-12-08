@@ -147,6 +147,7 @@ export const DEF = {
   barAuto: 0,
   barEnds: 0,
   typeAuto: 0,
+  mergerLit: 0,
   nbody: 0,
 } as const;
 

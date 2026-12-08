@@ -937,6 +937,15 @@ export function framingAt(
  * (`dust`, `dustLines`, `streams`, `bubbles`, `patchy`, `thick`, `stroke`...) is the main picture's,
  * whatever the preset.
  */
+/**
+ * The Sérsic index of an elliptical of absolute magnitude M_B: log n = −(M_B + 14.3)/9.4 (Graham &
+ * Guzmán 2003, astro-ph/0303391), n ≈ 1 for a dwarf, 4 at M_B ≈ −20, 6 for a giant; clamped to the
+ * kernels' range.
+ */
+export function sersicOfMagnitude(mB: number): number {
+  return Math.max(1, Math.min(6, Math.pow(10, -(mB + 14.3) / 9.4)));
+}
+
 export function mergerGalaxyParams(P: Params, g: 0 | 1, picks?: MergerPicks): Partial<Params> {
   const ty = typeOf(g === 0 ? P.mType1 : P.mType2);
   const q = P.mRatio;
@@ -966,14 +975,18 @@ export function mergerGalaxyParams(P: Params, g: 0 | 1, picks?: MergerPicks): Pa
     stipple: 1,
     halo: 0.05,
   };
+  // `mergerLit` (ADR 0131): the index from the luminosity (Graham & Guzmán 2003) and the shape of a
+  // slow-rotating merger remnant, intrinsic q 0.63 ± 0.09 (Weijmans et al. 2014)
+  const lit = P.mergerLit > 0;
+  const mB = -21 + 2.5 * Math.log10(1 / Math.max(0.05, g === 0 ? 1 : q));
   if (ty === 'elliptical')
     return {
       ...base,
       arms: 0,
       bulge: 1,
-      sersicN: gp.sersicN,
+      sersicN: lit ? sersicOfMagnitude(mB) : gp.sersicN,
       re: 0.75,
-      bulgeFlat: gp.bulgeFlat,
+      bulgeFlat: lit ? (g === 0 ? 0.6 : 0.5) + 0.2 * ((gp.bulgeFlat - 0.7) / 0.3) : gp.bulgeFlat,
       lines: 0,
       knots: 0,
       sparkle: 0,

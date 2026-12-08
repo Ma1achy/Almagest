@@ -21,6 +21,12 @@ export const BULGE_RE = (1 + Math.SQRT2) / 1.35;
 
 /** The Sérsic index of the bulge for a parameter set (not used when `bulgeAuto` is off). */
 export function bulgeIndex(P: Params): number {
+  // `mergerLit` (ADR 0131): an elliptical's index follows its luminosity, not its shape (Graham &
+  // Guzmán 2003): the bulge size stands for it, 0.2 → M_B −16 (n ≈ 1.6) to 1.4 → −22 (n ≈ 6.6)
+  if (!(P.sersicN > 0) && P.mergerLit > 0 && P.bulge >= 0.95) {
+    const mB = -16 - (6 * (Math.max(0.2, Math.min(1.4, P.bulgeSize)) - 0.2)) / 1.2;
+    return Math.max(0.7, Math.min(6, Math.pow(10, -(mB + 14.3) / 9.4)));
+  }
   const n =
     P.sersicN > 0
       ? P.sersicN

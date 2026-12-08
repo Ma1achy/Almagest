@@ -17,7 +17,7 @@ import { Stream } from '../core/streams';
 import { strokeIndex, strokePools, type StrokesMeta } from '../marks/strokes';
 import { incE } from '../view/camera';
 import { effectiveDust } from './dust';
-import { streamCount, streamOrbit, streamPoint, streamWidth } from './stream-orbits';
+import { litWidth, streamCount, streamOrbit, streamPoint, streamWidth } from './stream-orbits';
 import type { Variation } from './variation';
 
 export type Vec3 = [number, number, number];
@@ -630,10 +630,11 @@ function streamStrands(P: Params, at: (i: number) => Draws, pick: Pick): Curve[]
       const pts: Vec3[] = [];
       // `dynAuto`: a stream has a leading and a trailing arm, the progenitor between them
       const auto = P.dynAuto > 0;
-      const lead = auto && i % 2 === 1 ? -1 : 1;
+      const lit = P.mergerLit > 0;
+      const lead = (auto || lit) && i % 2 === 1 ? -1 : 1;
       for (let j = 0; j <= 40; j++) {
         const t = lead * (t0 + ((reach - t0) * j) / 40);
-        const width = streamWidth(t, auto);
+        const width = lit ? litWidth(orbit) : streamWidth(t, auto);
         // the arc and band of the stream, with a small wander of the stroke along it
         pts.push(
           streamPoint(
@@ -642,6 +643,7 @@ function streamStrands(P: Params, at: (i: number) => Draws, pick: Pick): Curve[]
             lat + (0.05 * Math.sin(TAU * 2 * t + ph)) / width,
             lift + (0.04 * Math.sin(TAU * t + ph)) / width,
             auto,
+            lit,
           ),
         );
       }

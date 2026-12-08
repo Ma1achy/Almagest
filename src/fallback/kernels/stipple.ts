@@ -522,10 +522,20 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       const sSpan = q ? g.s1_span : g.s0_span;
       const sA = q ? g.s1_a : g.s0_a;
       const sTilt = q ? g.s1_tilt : g.s0_tilt;
-      const t = r.next();
-      const width = f(f(0.03) + f(f(0.3) * f(t * t)));
+      const sW = q ? g.s1_w : g.s0_w;
+      const sO = q ? g.s1_o : g.s0_o;
+      let t = r.next();
+      let width = f(f(0.03) + f(f(0.3) * f(t * t)));
+      let R0 = f(sR * f(1 - f(f(0.25) * t)));
+      if (sW > 0) {
+        // `mergerLit` (ADR 0131): both arms (t < 0 leads), a constant width from the tidal radius,
+        // the leading arm inside the orbit and the trailing arm outside. GPU twin: stipple.wgsl.
+        t = f(f(2 * t) - 1);
+        width = sW;
+        R0 = f(sR + f(f(Math.sign(t) * Math.min(1, f(Math.abs(t) / f(0.1)))) * sO));
+      }
       const ang = f(sA + f(sSpan * t));
-      const R = f(f(sR * f(1 - f(f(0.25) * t))) + f(f(f(0.45) * r.gauss()) * width));
+      const R = f(R0 + f(f(f(0.45) * r.gauss()) * width));
       const yy = f(R * sin(ang));
       const z0 = f(f(f(0.35) * r.gauss()) * width);
       px = f(R * cos(ang));

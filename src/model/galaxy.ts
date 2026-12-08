@@ -7,7 +7,7 @@
  * Reference: the set-up at the top of `generate` (app23.js:L175–181) and the globals it reads
  * (`P`, `VAR`, `PEN`, `RMAX`).
  */
-import { streamCount, streamOrbit } from './stream-orbits';
+import { litOffset, litWidth, streamCount, streamOrbit } from './stream-orbits';
 import { armStrengthOf, barLenOf, pitchOf, ringROf, type Params } from '../core/params';
 import type { StructLayout } from '../marks/instance';
 import { dotSprite, penWeights, type DrawingsMeta, type Variation } from './variation';
@@ -138,6 +138,12 @@ const GALAXY_FIELDS = [
   ['s1_span', 'f32'],
   ['s1_a', 'f32'],
   ['s1_tilt', 'f32'],
+  // `mergerLit` (ADR 0131): each stream's width and its arms' offset from the orbit, set by its
+  // tidal radius; 0 keeps v21's fanning band
+  ['s0_w', 'f32'],
+  ['s0_o', 'f32'],
+  ['s1_w', 'f32'],
+  ['s1_o', 'f32'],
 ] as const;
 
 export type GalaxyField = (typeof GALAXY_FIELDS)[number][0];
@@ -262,6 +268,7 @@ export function describeGalaxy(
   // the streams the halo stars trace (ADR 0090): those the line-work draws as strokes (ADR 0089)
   const streams = P.popAuto > 0 && P.lineWorld > 0 ? streamCount(P) : 0;
   const so = Array.from({ length: streams }, (_, q) => streamOrbit(P.seed, q));
+  const lit = P.mergerLit > 0;
   const wb = P.bulge;
   const wh = P.halo * 0.25;
   // a real bar holds 10–20% of the light, not v21's 28% (`barAuto`, ADR 0109)
@@ -354,6 +361,10 @@ export function describeGalaxy(
     s1_span: so[1]?.span ?? 0,
     s1_a: so[1]?.a0 ?? 0,
     s1_tilt: so[1]?.tilt ?? 0,
+    s0_w: lit && so[0] ? f(litWidth(so[0])) : 0,
+    s0_o: lit && so[0] ? f(litOffset(so[0])) : 0,
+    s1_w: lit && so[1] ? f(litWidth(so[1])) : 0,
+    s1_o: lit && so[1] ? f(litOffset(so[1])) : 0,
   };
   const groupList = markGroups(P, V, key, opts.ringKnots);
   const packed = packGroups(groupList);
