@@ -1,13 +1,20 @@
-/** The page's ring radius (`lensRingOverrides`, ADR 0120). */
+/** The page's ring radius (`lensRingOverrides`, ADR 0120, 0126). */
 import { describe, expect, it } from 'vitest';
 import { RING_PER_RE, lensRingOverrides } from '../../src/core/lens-ring';
 import { PRESETS } from '../../src/core/presets';
 
 describe('lensRingOverrides', () => {
-  it('sets the ring to 1.7 of the lensing galaxy radius on the galaxy lenses', () => {
+  it('sets the ring to RING_PER_RE of the lensing galaxy radius on the galaxy lenses', () => {
     for (const name of ['Lens: Einstein ring', 'Lens: a quad', 'Lens: Einstein cross (quasar)']) {
       const re = PRESETS[name]?.re ?? 0;
       expect(lensRingOverrides(name).lensR).toBeCloseTo(RING_PER_RE * re, 1);
+    }
+  });
+  it('thins the host so the ring is not swallowed by its glare, never adding stars', () => {
+    for (const name of ['Lens: Einstein ring', 'Lens: a quad']) {
+      const o = lensRingOverrides(name).stars ?? 0;
+      expect(o).toBeGreaterThan(0);
+      expect(o).toBeLessThanOrEqual(PRESETS[name]?.stars ?? 9500);
     }
   });
   it('leaves the cluster and the other presets alone', () => {

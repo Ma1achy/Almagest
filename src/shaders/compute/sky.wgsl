@@ -348,10 +348,15 @@ fn rows_sky(@builtin(global_invocation_id) id: vec3<u32>) {
   if (lensz.on != 0u) {
     n_img = 2u;
   }
+  // `lensAuto` adds the two side images' blocks (ADR 0126)
+  if (lensz.on == 2u) {
+    n_img = 4u;
+  }
   if (r >= nr * n_img) {
     return;
   }
   let counter = r >= nr;
+  let root = r / nr;
   var I = VInst(
     vec4<f32>(0.0),
     vec2<f32>(0.0),
@@ -420,7 +425,7 @@ fn rows_sky(@builtin(global_invocation_id) id: vec3<u32>) {
           I.warp = WARP_LENS_COUNTER;
         }
         // the depth of the galaxy's own centre sets how much of the lens it feels
-        I.w = vec4<f32>(lens_depth_k(to_view(bg[b * 3u].xyz).z), 0.0, 0.0, 0.0);
+        I.w = vec4<f32>(lens_depth_k(to_view(bg[b * 3u].xyz).z), f32(max(root, 1u) - 1u), 0.0, 0.0);
       }
       var M = M0;
       if (arms) {

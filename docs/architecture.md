@@ -96,6 +96,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0114](adr/0114-cluster-members-at-galaxy-strength.md) | _Proposed:_ with `lensAuto` a cluster lens's member halos are 0.02–0.07 of θE |
 | [0115](adr/0115-quasar-flux-and-image-maps-by-physics.md) | _Proposed:_ with `lensAuto` quasar brightness follows \|μ\| and the deep field's image maps stretch to \|μ\| = 20 |
 | [0120](adr/0120-ring-radius-and-side-images.md) | _Proposed:_ with `lensAuto` the page's galaxy lens rings sit at 1.7 Re and lensed dots have two side images |
+| [0126](adr/0126-the-quad-finds-four-images.md) | _Proposed:_ with `lensAuto` the counter and side images are seeded from the primary image's ring, drawings are drawn at them, and the ring sits at 1.0 Re over a thinned host |
 | [0118](adr/0118-the-deep-field-has-a-class-by-depth.md) | _Proposed:_ with `skyAuto` the deep field's drawing class follows depth, ellipticals keep half their width, the field thins at the host and foreground stars are tinted |
 | [0122](adr/0122-the-field-thins-by-the-hosts-surface-density.md) | _Proposed:_ with `skyAuto` the deep field thins by the host's own disc and bulge surface density |
 | [0112](adr/0112-natural-streams-and-jets.md) | _Proposed:_ with `dynAuto` a stream has a constant width and two arms, and a jet is as long as its host allows |
