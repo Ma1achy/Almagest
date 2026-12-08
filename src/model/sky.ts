@@ -55,6 +55,11 @@ export const SKY_NP_MIN = 10;
 export const SKY_NP_MAX = 150;
 /** Dot slots per visible galaxy in the buffers (a galaxy's unused slots draw nothing). */
 export const SKY_DOTS_PER_GALAXY = SKY_NP_MAX;
+/**
+ * With the lens on, a dot whose image is magnified by |μ| is drawn as up to this many more copies
+ * (ADR 0107): lensing keeps surface brightness, so an arc stretched by |μ| has |μ| times the dots.
+ */
+export const SKY_LENS_EXTRA = 3;
 
 /** Floats per catalogue entry of a background galaxy: w (3), rad, n (3), spin, item, na, bulge, pad. */
 export const BG_WORDS = 12;
@@ -205,6 +210,8 @@ export interface SkyDesc {
   visCap: number;
   /** images per source: 2 with the lens on (the primary and the counter-image, ADR 0103), else 1 */
   nImg: number;
+  /** the dot passes: the primary, the counter-images', then `SKY_LENS_EXTRA` magnified copies (ADR 0107) */
+  nImgDots: number;
   /** shears the drawings round a mass (`massive`, L879): a bulge, a lens, a merger, a Sérsic galaxy */
   massive: boolean;
   /** foreground star tiles in the atlas */
@@ -294,6 +301,7 @@ export function describeSky(
   // (WarpKind.lens, ADR 0101)
   const lensed = P.lensField > 0 && !!P.lensOn;
   const nImg = lensed ? 2 : 1;
+  const nImgDots = lensed ? 2 + SKY_LENS_EXTRA : 1;
   const strides = sheetStrides(lib, SKY_SHEETS, lensed);
   const visCap = visibleCapacity(cat.bg.length);
   return {
@@ -306,6 +314,7 @@ export function describeSky(
     spec: { rows: visCap * SKY_ROWS_PER_GALAXY * nImg, ...strides },
     visCap,
     nImg,
+    nImgDots,
     massive: P.bulge > 0.5 || !!P.lensOn || !!P.merger || P.sersicN > 0,
     fgTiles,
   };

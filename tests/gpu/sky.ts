@@ -154,6 +154,13 @@ run('deep field and foreground stars (GPU = CPU, L1)', async () => {
               bad.push(`dot ${String(k)}.${String(j)} drawing`);
           }
         });
+        // a foreground star is in front of any lens: where it is does not depend on lensField (ADR 0107)
+        if (lensy) {
+          const bare = new CpuStipple(buildScene({ ...P, lensField: 0 }, meta)).view(camera).sky;
+          for (let i = 0; i < c.nFg * INSTANCE_WORDS; i++)
+            if (i % INSTANCE_WORDS < 2 && c.fg[i] !== bare?.fg[i] && bad.length < 3)
+              bad.push(`foreground star word ${String(i)} moved by the lens`);
+        }
         // the foreground stars: kept ones in order
         let kept = 0;
         for (let i = 0; i < (scene.sky?.nFg ?? 0); i++) {

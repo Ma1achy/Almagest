@@ -54,6 +54,8 @@ const WARP_LENS_COUNTER: u32 = 6u;
 const STREAM_SKY_DOTS: u32 = 17u;
 const KNOT_POOL: u32 = 24u;
 const DOTS_PER_GALAXY: u32 = 150u;
+// the magnified copies of a lensed dot's image (SKY_LENS_EXTRA, ADR 0107)
+const LENS_EXTRA: u32 = 3u;
 const DOT_STRIDE: u32 = 256u;
 const ARMS_FLAG: u32 = 0x80000000u;
 const CLS_KEEP: u32 = 0u;
@@ -150,17 +152,18 @@ fn plane_basis(n: vec3<f32>, e1: ptr<function, vec3<f32>>, e2: ptr<function, vec
 @compute @workgroup_size(64)
 fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
   let s = id.x;
-  // with the lens on a second half of slots holds the counter-images (ADR 0103)
+  // with the lens on, the second block of slots holds the counter-images (ADR 0103) and the next
+  // LENS_EXTRA blocks the magnified copies of the primary images (ADR 0107)
   let nd = su.vis_cap * DOTS_PER_GALAXY;
   var n_img = 1u;
   if (lensz.on != 0u) {
-    n_img = 2u;
+    n_img = 2u + LENS_EXTRA;
   }
   if (s >= nd * n_img) {
     return;
   }
   dots_out[s] = Instance(vec2<f32>(0.0), 0u, 0.0, vec4<f32>(0.0));
-  let counter = s >= nd;
+  let img = s / nd;
   let sg = s % nd;
   let g = sg / DOTS_PER_GALAXY;
   let j = sg % DOTS_PER_GALAXY;
@@ -223,7 +226,9 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
   var pl = pq;
   if (lensz.on != 0u) {
     let kz = lens_depth_k(pv.z);
-    if (counter) {
+    if (img == 0u) {
+      pl = lens_pos(pq, kz);
+    } else if (img == 1u) {
       // the second image, when the source has one
       let c = lens_counter(pq, kz);
       if (c.z < 0.5) {
@@ -231,7 +236,19 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
       }
       pl = lens_place(c.xy);
     } else {
-      pl = lens_pos(pq, kz);
+      // a copy of the primary image, present as often as the image is magnified: n images in all,
+      // n = floor(|mu| + u), each the image of the source point moved within the dot's own spacing
+      let im = lens_image(pq, kz);
+      let mu = abs(im.m.x * im.m.w - im.m.z * im.m.y);
+      if (floor(mu + rand_f32(su.key, STREAM_SKY_DOTS, idx, 12u)) < f32(img)) {
+        return;
+      }
+      let rho = 0.6 * V.m.x / sqrt(V.m.y);
+      let jit = vec2<f32>(
+        rho * (2.0 * rand_f32(su.key, STREAM_SKY_DOTS, idx, 13u) - 1.0),
+        rho * (2.0 * rand_f32(su.key, STREAM_SKY_DOTS, idx, 14u) - 1.0),
+      );
+      pl = lens_pos(pq + jit, kz);
     }
   }
   let p = sm_warp(pl, su.wobble);
@@ -322,7 +339,9 @@ fn rows_sky(@builtin(global_invocation_id) id: vec3<u32>) {
     if (a < rows) {
       let n = g1.xyz;
       var M0 = orient(n, V.m.x * 2.1, g1.w);
-      if (su.massive != 0u) {
+      // v21's weak shear stands in for a lens the engine does not solve: with the real lens on the
+      // drawing is lensed vertex by vertex already (ADR 0101), so it is not sheared as well
+      if (su.massive != 0u && lensz.on == 0u) {
         let sc = view.scale;
         let dx = V.pos.x - PLATE_HALF;
         let dy = V.pos.y - PLATE_HALF;
@@ -398,12 +417,8 @@ fn sky_fg(@builtin(global_invocation_id) id: vec3<u32>) {
     alpha = 1.0 - 0.45 * ((t * t) * (3.0 - 2.0 * t));
   }
   let rot = f1.x;
-  var pf = q;
-  if (lensz.on != 0u) {
-    // a star behind the lens plane is bent by it, in front it is not (ADR 0102)
-    pf = lens_pos(q, lens_depth_k(v.z));
-  }
-  let p = sm_warp(pf, su.wobble);
+  // a foreground star is a star of our own galaxy, in front of any lens (ADR 0107)
+  let p = sm_warp(q, su.wobble);
   let c = cos_f(rot);
   let s = sin_f(rot);
   fg_out[i] = Instance(p, bitcast<u32>(f1.y), alpha, vec4<f32>(c * size, s * size, -(s * size), c * size));
