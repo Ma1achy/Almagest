@@ -75,6 +75,7 @@ export const MGAL_LAYOUT = layout('MGal', [
   ['c', 'vec4<f32>'],
   ['v', 'vec4<f32>'],
   ['p', 'vec4<f32>'],
+  ['w', 'vec4<f32>'],
 ]);
 
 /** The `MJob` uniform: one dispatch's steps. */
@@ -173,6 +174,7 @@ export function galUniform(d: MergerDesc, g: 0 | 1): Record<string, number[]> {
     c: v(G.core.slice(0, 3), G.mass),
     v: v(G.core.slice(3, 6), G.soft),
     p: [f(G.arms), f(G.pitch), G.bar ? 1 : 0, f(G.crisp)],
+    w: [f(G.warm), 0, 0, 0],
   };
 }
 
@@ -318,7 +320,16 @@ export class CpuMergerStars {
       const nn = f(G.n[a] as number);
       const rad = f(R * f(f(c * e1) + f(sn * e2)));
       this.xs[o + a] = f(f((c0[a] as number) + rad) + f(zz * nn));
-      this.vs[o + a] = f((v0[a] as number) + f(vc * f(f(-sn * e1) + f(c * e2))));
+      // a warm disc (ADR 0111): a radial and a tangential scatter about the circular motion
+      const wr = f(f(G.warm) * f(vc * gauss(112)));
+      const wt = f(f(G.warm) * f(f(0.7) * f(vc * gauss(113))));
+      this.vs[o + a] = f(
+        (v0[a] as number) +
+          f(
+            f(vc * f(f(-sn * e1) + f(c * e2))) +
+              f(f(wr * f(f(c * e1) + f(sn * e2))) + f(wt * f(f(-sn * e1) + f(c * e2)))),
+          ),
+      );
     }
     this.ic.set([f(f(R * c) / rmax), f(f(R * sn) / rmax), f(R / rmax), 0], o);
   }

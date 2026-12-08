@@ -66,6 +66,8 @@ struct MGal {
   c: vec4<f32>,
   v: vec4<f32>,
   p: vec4<f32>,
+  // x = the disc stars' velocity dispersion over the circular speed (ADR 0111)
+  w: vec4<f32>,
 }
 
 // MJOB_LAYOUT: one dispatch
@@ -244,7 +246,12 @@ fn init_stars(@builtin(global_invocation_id) id: vec3<u32>) {
   thick = thick * (1.0 + 1.5 * G.p.w);
   let zz = gauss(i, 110u) * thick;
   xs[i] = vec4<f32>(G.c.xyz + R * (c * G.e1.xyz + sn * G.e2.xyz) + zz * G.n.xyz, 0.0);
-  vs[i] = vec4<f32>(G.v.xyz + vc * (-sn * G.e1.xyz + c * G.e2.xyz), 0.0);
+  // a warm disc (ADR 0111): a radial and a tangential scatter about the circular motion
+  let wr = G.w.x * (vc * gauss(i, 112u));
+  let wt = G.w.x * (0.7 * (vc * gauss(i, 113u)));
+  let er = c * G.e1.xyz + sn * G.e2.xyz;
+  let et = -sn * G.e1.xyz + c * G.e2.xyz;
+  vs[i] = vec4<f32>(G.v.xyz + (vc * et + (wr * er + wt * et)), 0.0);
   ic[i] = vec4<f32>(R * c / rmax, R * sn / rmax, R / rmax, 0.0);
 }
 
