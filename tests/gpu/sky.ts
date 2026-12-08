@@ -43,6 +43,12 @@ const BASE: [string, Params][] = [
     'Grand design s7, field 1, companions',
     presetParams('Grand design', 7, { field: 1, fgstars: 0.8, companions: 1 }),
   ],
+  // the natural sky (ADR 0113, 0118): classes by depth, thinning at the host, a floor under the
+  // ellipticals' width, tinted foreground stars
+  [
+    'Grand design s7, skyAuto',
+    presetParams('Grand design', 7, { field: 1, fgstars: 0.8, companions: 1, skyAuto: 1 }),
+  ],
   ['Hand wobble s11, field 0.6', presetParams('Hand wobble', 11, { field: 0.6 })],
   // the deep field seen through the lens (ADR 0097)
   ['Einstein ring s7, lensField', presetParams('Lens: Einstein ring', 7, { lensField: 1 })],
