@@ -61,6 +61,11 @@ const BASE: [string, Params][] = [
       lens2Z: 80,
     }),
   ],
+  // the side images of the dots (ADR 0120): a quad, where the cross images exist
+  [
+    'Quad s7, lensField, lensAuto (side images)',
+    presetParams('Lens: a quad', 7, { lensField: 1, field: 1, lensAuto: 1 }),
+  ],
 ];
 
 run('deep field and foreground stars (GPU = CPU, L1)', async () => {

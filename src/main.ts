@@ -34,6 +34,7 @@ import { GpuMerger } from './render/merger';
 import { GpuShells } from './render/shells';
 import { CAPABILITIES, type Capabilities } from './render/capabilities';
 import type { InkLayer } from './render/layers';
+import { lensRingOverrides } from './core/lens-ring';
 import { lensOpts, pageModelKey } from './render/page-key';
 import { Gpu, awaitLoss, detectBackend, type Backend } from './gpu/device';
 import { readTexture } from './gpu/readback';
@@ -689,6 +690,7 @@ async function start(): Promise<void> {
                 armsAuto: 1,
                 skyAuto: 1,
                 lensAuto: 1,
+                ...lensRingOverrides(name),
                 popAuto: 1,
                 depthAuto: 1,
                 lensLock: 2,

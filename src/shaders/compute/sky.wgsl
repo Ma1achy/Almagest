@@ -56,6 +56,8 @@ const KNOT_POOL: u32 = 24u;
 const DOTS_PER_GALAXY: u32 = 150u;
 // the magnified copies of a lensed dot's image (SKY_LENS_EXTRA, ADR 0107)
 const LENS_EXTRA: u32 = 3u;
+// the side images of a lensed dot under `lensAuto` (SKY_LENS_SIDE, ADR 0120)
+const LENS_SIDE: u32 = 2u;
 const DOT_STRIDE: u32 = 256u;
 const ARMS_FLAG: u32 = 0x80000000u;
 const CLS_KEEP: u32 = 0u;
@@ -159,6 +161,10 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
   if (lensz.on != 0u) {
     n_img = 2u + LENS_EXTRA;
   }
+  // `lensAuto` (lensz.on == 2) adds the two side images (ADR 0120)
+  if (lensz.on == 2u) {
+    n_img = n_img + LENS_SIDE;
+  }
   if (s >= nd * n_img) {
     return;
   }
@@ -235,6 +241,18 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
       }
       pl = lens_place(c.xy);
+    } else if (lensz.on == 2u && img >= 2u + LENS_EXTRA) {
+      // a side image, kept with probability min(1, |mu|) at its own place (ADR 0120)
+      let sd = lens_side(pq, kz, img - 2u - LENS_EXTRA);
+      if (sd.z < 0.5) {
+        return;
+      }
+      let si = lens_image_at(sd.xy, kz);
+      let smu = abs(si.m.x * si.m.w - si.m.z * si.m.y);
+      if (!(rand_f32(su.key, STREAM_SKY_DOTS, idx, 12u) < smu)) {
+        return;
+      }
+      pl = si.pos;
     } else {
       // a copy of the primary image, present as often as the image is magnified: n images in all,
       // n = floor(|mu| + u), each the image of the source point moved within the dot's own spacing
