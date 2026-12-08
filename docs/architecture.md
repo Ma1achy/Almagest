@@ -92,6 +92,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0105](adr/0105-a-second-lens-plane.md) | _Proposed:_ with `lensField` and `lens2R` the deep field is lensed by two planes, the ray traced through both |
 | [0106](adr/0106-the-arms-wind-alike.md) | _Proposed:_ with `armsAuto` the arms of a galaxy share a pitch, so two arms stay on opposite sides |
 | [0107](adr/0107-the-lens-is-applied-once-and-to-what-lies-behind-it.md) | _Proposed:_ with `lensField` the weak shear is not added to the lens, foreground stars and companions are not lensed, and magnified dots are copied |
+| [0112](adr/0112-natural-streams-and-jets.md) | _Proposed:_ with `dynAuto` a stream has a constant width and two arms, and a jet is as long as its host allows |
 
 ## Modules
 

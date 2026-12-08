@@ -218,6 +218,7 @@ export const SCHEMA: { readonly [K in ParamKey]: ParamSpec } = {
   strokesAuto: choice('Natural arm strokes', ONOFF),
   thinAuto: choice('Thin disc', ONOFF),
   armsAuto: choice('Arms wind alike (stay opposite)', ONOFF),
+  dynAuto: choice('Natural shells, streams and jets', ONOFF),
   popAuto: choice('Population detail', ONOFF),
   peanut: choice('Peanut bulge (barred)', ONOFF),
   coreAuto: choice('Core behind the disc', ONOFF),
