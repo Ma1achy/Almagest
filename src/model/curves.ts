@@ -10,7 +10,7 @@
  * changes the strokes of the ring, the bar and the tail. Here each curve has its own index on the
  * `curves` stream (CurveIndex), so a curve's choices depend on that curve only.
  */
-import { barLenOf, type Params } from '../core/params';
+import { barLenOf, pitchOf, type Params } from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -116,7 +116,7 @@ export interface Curve {
 export function armPhaseCpu(P: Params, V: Variation, R: number, k?: number): number {
   const r0 = P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) : 0.25;
   const a = k === undefined ? undefined : V.arms[k % V.arms.length];
-  const pitch = P.pitch * (a ? a.pitch : 1);
+  const pitch = pitchOf(P) * (a ? a.pitch : 1);
   let ph = Math.log(Math.max(R, r0) / r0) / Math.tan(clamp(pitch, 4, 60) * DEG);
   if (a) ph += a.phase + a.wig * Math.sin(R * a.wf + a.wp);
   return ph;
@@ -217,7 +217,7 @@ export function curves(
       if (!(picks?.spurs[i] ?? keep)) return;
       const pts: Vec3[] = [];
       const base = armPhaseCpu(P, V, sp.R0, sp.k) + (2 * Math.PI * sp.k) / P.arms;
-      const t = Math.tan(clamp(P.pitch * sp.pk, 10, 70) * DEG);
+      const t = Math.tan(clamp(pitchOf(P) * sp.pk, 10, 70) * DEG);
       for (let j3 = 0; j3 <= 30; j3++) {
         const R3 = sp.R0 + (sp.len * j3) / 30;
         const t3 = base + Math.log(R3 / sp.R0) / t;

@@ -182,3 +182,20 @@ export function withDefaults(overrides: Partial<Params> = {}): Params {
 export function barLenOf(P: Pick<Params, 'barLen' | 'barAuto'>): number {
   return P.barAuto > 0 ? Math.min(1.7, P.barLen * 2.6) : P.barLen;
 }
+
+/**
+ * The arms' pitch angle in degrees. v21's slider reaches 60 and a preset 38, where real late
+ * spirals (Sc, Sd) are 20–30; with `discAuto` (ADR 0108) it is held to 30.
+ */
+export function pitchOf(P: Pick<Params, 'pitch' | 'discAuto'>): number {
+  return P.discAuto > 0 ? Math.min(P.pitch, 30) : P.pitch;
+}
+
+/**
+ * The share of the disc's old stars that follow the arms. v21's 0.8 gives the arms 5 times the
+ * density of the gaps between them; real old-star arms are 1.5–2 times (blue light up to 3–5),
+ * so with `discAuto` it is held to 0.5 (2:1; 2.7:1 with `thinAuto`'s 1.25).
+ */
+export function armStrengthOf(P: Pick<Params, 'armStrength' | 'discAuto'>): number {
+  return P.discAuto > 0 ? Math.min(P.armStrength, 0.5) : P.armStrength;
+}

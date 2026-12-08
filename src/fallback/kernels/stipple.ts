@@ -343,6 +343,9 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   const r = new Rng(g.key, i);
   const rmax = g.rmax;
   const flags = g.flags;
+  // an elliptical's old stars are uniformly red, with a gradient of a tenth of a magnitude: with
+  // `typeAuto` the radius that sets their tint is compressed (ADR 0110)
+  const eRg = flags & GalaxyFlag.typeAuto && g.c_bulge > f(0.9 * g.tot) ? f(0.3) : f(1);
   const dotTile = (): number => {
     const n = g.n_dot_pool;
     return G.pool[KNOT_POOL + Math.min(n - 1, Math.floor(f(r.next() * n)))] ?? 0;
@@ -408,8 +411,16 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     const size = dotSize(t, f(0.9));
     const tintS =
       flags & GalaxyFlag.popAuto
-        ? tintOf(Cls.old, 0, false, rS, 0, f(0.5), jitter(rS), jitter(rS, f(347.3), f(0.61))) <<
-          TINT_SHIFT
+        ? tintOf(
+            Cls.old,
+            0,
+            false,
+            f(rS * eRg),
+            0,
+            f(0.5),
+            jitter(rS),
+            jitter(rS, f(347.3), f(0.61)),
+          ) << TINT_SHIFT
         : 0;
     put(xS, yS, 0, Cls.old | SampleFlag.sersic2d | tintS, t, size, f(r.next() * f(6.28)), 0);
     return;
@@ -753,7 +764,7 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
           cls,
           comp,
           thickStar,
-          sqrt(f(f(px * px) + f(py * py))),
+          f(sqrt(f(f(px * px) + f(py * py))) * eRg),
           arm,
           cnLoc,
           jitter(roll),

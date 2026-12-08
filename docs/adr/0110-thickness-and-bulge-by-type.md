@@ -21,5 +21,5 @@ With `typeAuto` ("Thickness and bulge size by type", 0 in the core, 1 on the pag
 ## Consequences
 
 - The core is v21's.
-- Not done: the elliptical's colour. Its old stars run from orange to cream over 1.6 scale lengths (`tintOf`), where real ellipticals are uniformly red with a gradient of 0.05–0.1 mag; a fix touches six call sites in each engine and is left for its own change.
+- An elliptical (bulge share above 0.9) takes its old stars' tint from 0.3 of their radius, so the orange-to-cream gradient over 1.6 scale lengths shrinks to a fifth: real ellipticals are uniformly red (0.05–0.1 mag).
 - Not done: the Sérsic index, which already rises with the bulge fraction (n = 1 + 3 √bulge · flat), and the peanut bulge on the page.

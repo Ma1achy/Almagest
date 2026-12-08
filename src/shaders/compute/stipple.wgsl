@@ -406,6 +406,12 @@ fn sample(i: u32) {
   rng_index = i;
   rng_draw = 0u;
   let rmax = galaxy.rmax;
+  // an elliptical's old stars are uniformly red, with a gradient of a tenth of a magnitude: with
+  // `typeAuto` the radius that sets their tint is compressed (ADR 0110)
+  var e_rg = 1.0;
+  if ((galaxy.flags & FLAG_TYPE_AUTO) != 0u && galaxy.c_bulge > 0.9 * galaxy.tot) {
+    e_rg = 0.3;
+  }
   let flags = galaxy.flags;
   let none = vec3<f32>(0.0);
 
@@ -458,7 +464,7 @@ fn sample(i: u32) {
     let size = dot_base[t] * 0.9;
     var tint_s = 0u;
     if ((flags & FLAG_POP) != 0u) {
-      tint_s = tint_of(CLS_OLD, 0u, false, rS, 0.0, 0.5, jitter(rS, 91.7, 0.0), jitter(rS, 347.3, 0.61)) << 13u;
+      tint_s = tint_of(CLS_OLD, 0u, false, rS * e_rg, 0.0, 0.5, jitter(rS, 91.7, 0.0), jitter(rS, 347.3, 0.61)) << 13u;
     }
     put(i, p2, CLS_OLD | FLAG_SERSIC2D | tint_s, t, size, next() * 6.28, 0.0);
     return;
@@ -805,7 +811,7 @@ fn sample(i: u32) {
   let size = dot_base[t] * k;
   var tint = 0u;
   if ((flags & FLAG_POP) != 0u) {
-    tint = tint_of(cls, comp, thick_star, sqrt(p.x * p.x + p.y * p.y), arm, cn_loc, jitter(roll, 91.7, 0.0), jitter(roll, 347.3, 0.61)) << 13u;
+    tint = tint_of(cls, comp, thick_star, sqrt(p.x * p.x + p.y * p.y) * e_rg, arm, cn_loc, jitter(roll, 91.7, 0.0), jitter(roll, 347.3, 0.61)) << 13u;
   }
   put(i, p, cls | flags_out | tint, t, size, next() * 6.28, u_tau);
 }

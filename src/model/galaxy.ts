@@ -8,7 +8,7 @@
  * (`P`, `VAR`, `PEN`, `RMAX`).
  */
 import { streamCount, streamOrbit } from './stream-orbits';
-import { barLenOf, type Params } from '../core/params';
+import { armStrengthOf, barLenOf, pitchOf, type Params } from '../core/params';
 import type { StructLayout } from '../marks/instance';
 import { dotSprite, penWeights, type DrawingsMeta, type Variation } from './variation';
 import { GROUP_STRIDE, markGroups, type MarkGroup, type RingKnotPick } from './clumps';
@@ -314,8 +314,8 @@ export function describeGalaxy(
     bar_len: f(barLenOf(P)),
     ring_r: f(P.ringR),
     thick: f(P.thick * (P.typeAuto > 0 ? thicknessByType(P.bulge) : 1)),
-    pitch: f(P.pitch),
-    arm_strength: f(P.armStrength),
+    pitch: f(pitchOf(P)),
+    arm_strength: f(armStrengthOf(P)),
     arm_width: f(P.armWidth),
     flocc: f(P.flocc),
     arm_r0: f(barred ? Math.max(0.2, barLenOf(P)) : 0.25),

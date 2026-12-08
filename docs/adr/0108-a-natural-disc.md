@@ -29,4 +29,4 @@ With `discAuto` ("Natural disc", 0 in the core, 1 on the page):
 - The core is v21's: every change is behind the flag.
 - Measured over six seeds (`tests/unit/disc-natural.test.ts`), surface density times e^R is within 4% from 1.5 to 3.5 scale lengths (v21: down 1.8 times by 3), and the share of stars past 5 scale lengths is 0.075% against 2.4%.
 - `armMean` takes no account of spurs or flocculence, and for wide arms (the slider goes to 0.8) the bumps overlap, so it is an upper bound there and the profile has a small residual step.
-- Suspected but not done: the loose-arm presets' pitch of 36–38° is above the 20–30° of real Sc and Sd galaxies, and arm contrast (up to 5:1 in stars) is above the 1.5–2:1 of old stars.
+- Also with `discAuto`: the arms' pitch is held to 30° (`pitchOf`; the loose presets' 36–38° is above the 20–30° of real Sc and Sd), the arm share of stars to 0.5 (`armStrengthOf`; 2:1 old-star contrast, not 5:1), and the dust lane lies on the arm's inner, concave side (v21: the outer side), checked on a render of the Dusty spiral.
