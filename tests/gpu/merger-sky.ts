@@ -154,11 +154,15 @@ run('merger sky and overlays (GPU = CPU, L1)', async () => {
   };
 
   for (const [name, P0] of CASES) {
+    const tCase = performance.now();
     const az0 = P0.az;
     const incl0 = P0.incl;
     const cpuM = new CpuMerger(P0, meta);
     const gpuM = GpuMerger.create(dev);
     await gpuM.build(P0, meta);
+    console.log(
+      `[gpu-progress] merger-sky ${name}: built in ${String(Math.round(performance.now() - tCase))} ms`,
+    );
     for (const [cam, zoom, az, incl] of [
       ['home', 1, 0, 0],
       ['orbit', 1, 35, 20],
@@ -283,6 +287,9 @@ run('merger sky and overlays (GPU = CPU, L1)', async () => {
         `${ok ? 'ok  ' : 'FAIL'} ${label}: ${String(cl.length)} layers; sky raster max |Δ| ${sky.toFixed(5)} (${String(overN)} past 1/255); ink total Δ ${(100 * total).toFixed(3)}%${ok ? '' : `; ${bad.join('; ')}`}`,
       );
       data[label] = { sky, total, bad };
+      console.log(
+        `[gpu-progress] merger-sky ${label}: done at ${String(Math.round(performance.now() - tCase))} ms`,
+      );
     }
   }
   lines.push(
