@@ -32,6 +32,10 @@ export function streamOrbit(seed: number, q: number): StreamOrbit {
   return { R0, span, a0, tilt };
 }
 
+/** The band's width at `t`: v21's fan-out (0.03 + 0.3 t²), or a nearly constant 1–2% of the orbit (ADR 0112). */
+export const streamWidth = (t: number, auto = false) =>
+  auto ? 0.03 + 0.04 * Math.abs(t) : 0.03 + 0.3 * t * t;
+
 /**
  * A point of stream q: `t` along its arc (0 to 1), `lat` across it and `lift` off its plane, both in
  * units of the band's width there, which is narrow at the progenitor and fans out along the orbit.
@@ -41,8 +45,10 @@ export function streamPoint(
   t: number,
   lat: number,
   lift: number,
+  /** `dynAuto` (ADR 0112): a nearly constant width, and `t` below 0 is the leading arm */
+  auto = false,
 ): [number, number, number] {
-  const width = 0.03 + 0.3 * t * t;
+  const width = streamWidth(t, auto);
   const ang = o.a0 + o.span * t;
   const R = o.R0 * (1 - 0.25 * t) + lat * width;
   const y = R * Math.sin(ang);
