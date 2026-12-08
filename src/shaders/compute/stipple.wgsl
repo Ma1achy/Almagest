@@ -103,6 +103,12 @@ const FLAG_STARS_SMOOTH: u32 = 16u;
 const FLAG_THIN_DISC: u32 = 32u;
 const FLAG_POP: u32 = 64u;
 const FLAG_PROLATE: u32 = 128u;
+const FLAG_DISC_AUTO: u32 = 256u;
+const FLAG_TYPE_AUTO: u32 = 512u;
+const FLAG_BAR_ENDS: u32 = 1024u;
+const FLAG_BAR_ARMS: u32 = 2048u;
+const BAR_ARM_M: f32 = 0.25;
+const BAR_ARM_U: f32 = 0.5;
 
 // noise salts (NoiseSalt in src/core/noise.ts)
 const SALT_FLOCC: u32 = 1u;
@@ -141,6 +147,14 @@ fn gauss() -> f32 {
   return g;
 }
 
+// `barEnds`: the winding of an arm of pitch p (radians) at ln-radius u past its start (ADR 0121, 0125)
+fn bar_winding(p: f32, u: f32) -> f32 {
+  let p0 = BAR_ARM_M * p;
+  let b = p * (1.0 - BAR_ARM_M) / BAR_ARM_U;
+  let uc = min(u, BAR_ARM_U);
+  return (log(sin_f(p0 + b * uc)) - log(sin_f(p0))) / b + (u - uc) / tan_f(p);
+}
+
 // armPhase(R, k) (app23.js:L127)
 fn arm_phase(R: f32, k: u32) -> f32 {
   let r0 = galaxy.arm_r0;
@@ -149,8 +163,40 @@ fn arm_phase(R: f32, k: u32) -> f32 {
   let s1 = shape[a + 1u];
   let pitch = galaxy.pitch * s0.x;
   var ph = log(max(R, r0) / r0) / tan_f(clamp(pitch, 4.0, 60.0) * DEG);
+  if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
+    ph = bar_winding(clamp(pitch, 4.0, 60.0) * DEG, log(max(R, r0) / r0));
+  }
   ph = (ph + s0.z) + s1.x * sin_f(R * s1.y + s1.z);
   return ph;
+}
+
+// how far past its end an arm takes to fade out: v21's 0.4, or with `discAuto` a scale length (ADR 0108)
+fn arm_taper() -> f32 {
+  if ((galaxy.flags & FLAG_DISC_AUTO) != 0u) {
+    return 1.0;
+  }
+  return 0.4;
+}
+
+// the arm density averaged over the angle at radius R (`discAuto`, ADR 0108): the sampler divides its
+// acceptance by this so the radial profile stays exponential where the arms end. Twin of `armMean`.
+fn arm_mean(R: f32) -> f32 {
+  let arms = galaxy.arms;
+  if (arms < 1u) {
+    return 0.0;
+  }
+  let taper = arm_taper();
+  var sum = 0.0;
+  for (var k = 0u; k < arms; k++) {
+    let a = (k % galaxy.n_var_arms) * 2u + SHAPE_ARMS;
+    let s0 = shape[a];
+    var fade = 1.0;
+    if (R > s0.w) {
+      fade = max(0.0, 1.0 - (R - s0.w) / taper);
+    }
+    sum = sum + (s0.y * fade) * ((galaxy.arm_width * 1.7724539) / (2.0 * f32(arms)));
+  }
+  return min(sum, 0.95);
 }
 
 // armProfile(R, th) (app23.js:L132-144): the arm density, with spurs and flocculence.
@@ -164,18 +210,19 @@ fn arm_profile(R: f32, th: f32) -> f32 {
   let w = galaxy.arm_width;
   let w2 = w * w;
   var fv = 0.0;
+  let taper = arm_taper();
   for (var k = 0u; k < arms; k++) {
     let a = (k % galaxy.n_var_arms) * 2u + SHAPE_ARMS;
     let s0 = shape[a];
     let rmax = s0.w;
-    if (R > rmax + 0.4) {
+    if (R > rmax + taper) {
       continue;
     }
     let d = wrap_pi((th - arm_phase(R, k)) - per * f32(k));
     let x = d / half;
     var gk = exp(-(x * x) / w2) * s0.y;
     if (R > rmax) {
-      gk = gk * max(0.0, 1.0 - (R - rmax) / 0.4);
+      gk = gk * max(0.0, 1.0 - (R - rmax) / taper);
     }
     if (gk > fv) {
       fv = gk;
@@ -191,7 +238,13 @@ fn arm_profile(R: f32, th: f32) -> f32 {
       continue;
     }
     let base = arm_phase(R0, u32(sk)) + per * sk;
-    let want = base + log(R / R0) / tan_f(clamp(galaxy.pitch * pk, 10.0, 70.0) * DEG);
+    let sp_p = clamp(galaxy.pitch * pk, 10.0, 70.0) * DEG;
+    var adv = log(R / R0) / tan_f(sp_p);
+    if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
+      let r0a = galaxy.arm_r0;
+      adv = bar_winding(sp_p, log(max(R, r0a) / r0a)) - bar_winding(sp_p, log(max(R0, r0a) / r0a));
+    }
+    let want = base + adv;
     let ds = wrap_pi(th - want) / half;
     let gs = (0.8 * exp(-(ds * ds) / (0.5 * w2))) * (1.0 - (R - R0) / len);
     if (gs > fv) {
@@ -374,6 +427,12 @@ fn sample(i: u32) {
   rng_index = i;
   rng_draw = 0u;
   let rmax = galaxy.rmax;
+  // an elliptical's old stars are uniformly red, with a gradient of a tenth of a magnitude: with
+  // `typeAuto` the radius that sets their tint is compressed (ADR 0110)
+  var e_rg = 1.0;
+  if ((galaxy.flags & FLAG_TYPE_AUTO) != 0u && galaxy.c_bulge > 0.9 * galaxy.tot) {
+    e_rg = 0.3;
+  }
   let flags = galaxy.flags;
   let none = vec3<f32>(0.0);
 
@@ -426,7 +485,7 @@ fn sample(i: u32) {
     let size = dot_base[t] * 0.9;
     var tint_s = 0u;
     if ((flags & FLAG_POP) != 0u) {
-      tint_s = tint_of(CLS_OLD, 0u, false, rS, 0.0, 0.5, jitter(rS, 91.7, 0.0), jitter(rS, 347.3, 0.61)) << 13u;
+      tint_s = tint_of(CLS_OLD, 0u, false, rS * e_rg, 0.0, 0.5, jitter(rS, 91.7, 0.0), jitter(rS, 347.3, 0.61)) << 13u;
     }
     put(i, p2, CLS_OLD | FLAG_SERSIC2D | tint_s, t, size, next() * 6.28, 0.0);
     return;
@@ -526,9 +585,16 @@ fn sample(i: u32) {
     let bl = galaxy.bar_len;
     var x = next() * 2.0 - 1.0;
     x = (sign(x) * pow(abs(x), 0.8)) * bl;
-    let y = (gauss() * 0.1) * bl;
+    var y = (gauss() * 0.1) * bl;
     let z = gauss() * 0.04;
     p = vec3<f32>(x, y, z);
+    if ((flags & FLAG_BAR_ENDS) != 0u && next() < 0.22) {
+      // an ansa (ADR 0117): a tight bright knot at each end of the bar, a little past its edge
+      let s = select(1.0, -1.0, x < 0.0);
+      let ax = s * (bl * 0.96) + (0.05 * bl) * gauss();
+      y = (0.06 * bl) * gauss();
+      p = vec3<f32>(ax, y, z);
+    }
   } else if (comp == 3u) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243-245)
     var th = 0.0;
@@ -552,6 +618,7 @@ fn sample(i: u32) {
     var th2 = 0.0;
     let patchy = galaxy.patchy;
     let arms_on = (flags & FLAG_ARMS_ON) != 0u;
+    let disc = (flags & FLAG_DISC_AUTO) != 0u;
     // a thin disc packs more of its stars into the arms (ADR 0083)
     var as_ = galaxy.arm_strength;
     if ((flags & FLAG_THIN_DISC) != 0u) {
@@ -570,6 +637,10 @@ fn sample(i: u32) {
       if (R2 > rmax) {
         continue;
       }
+      // a natural disc thins out smoothly past its truncation (ADR 0108)
+      if (disc && R2 > 3.5 && next() > 1.0 - ss(3.5, 5.0, R2)) {
+        continue;
+      }
       if (patchy > 0.0) {
         let nz = vnoise_t((R2 * cos_f(th2)) * 1.4, (R2 * sin_f(th2)) * 1.4, galaxy.seed, SALT_PATCHY);
         if (next() > (1.0 - patchy) + (patchy * pow(nz, 2.2)) * 2.2) {
@@ -580,7 +651,12 @@ fn sample(i: u32) {
         break;
       }
       arm = arm_profile(R2, th2);
-      if (next() < (1.0 - as_) + as_ * arm) {
+      // the share of stars the arms take is held constant with radius (ADR 0108)
+      var norm = 1.0;
+      if (disc) {
+        norm = (1.0 - as_) / ((1.0 - as_) + as_ * arm_mean(R2));
+      }
+      if (next() < ((1.0 - as_) + as_ * arm) * norm) {
         break;
       }
     }
@@ -613,7 +689,8 @@ fn sample(i: u32) {
       // 85% in a sharp layer, 15% in a thicker one, from the one draw
       let sharp = uz < 0.85;
       let uu = select((uz - 0.85) / 0.15, uz / 0.85, sharp);
-      let sc = select(1.5, 0.4, sharp);
+      // the thin layer is 0.4 of the thickness, or 0.75 with `typeAuto` (ADR 0110)
+      let sc = select(1.5, select(0.4, 0.75, (flags & FLAG_TYPE_AUTO) != 0u), sharp);
       z = -(galaxy.thick * sc * (1.0 + 0.15 * R2)) * log(1.0 - 0.97 * uu);
     }
     if ((flags & FLAG_POP) != 0u && next() < 0.1) {
@@ -666,12 +743,39 @@ fn sample(i: u32) {
     }
   }
 
+  // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
+  // along either lane, in the plane, is dropped with a probability that falls off across it
+  if ((flags & FLAG_BAR_ARMS) != 0u && comp != 3u) {
+    let bl = galaxy.bar_len;
+    let u = abs(p.x) / bl;
+    if (u >= 0.1 && u <= 0.92 && abs(p.z) < select(0.15, 0.45, comp < 2u) * bl) {
+      let s = select(1.0, -1.0, p.x < 0.0);
+      let yl = (-s * bl) * (0.07 + 0.08 * (u * u));
+      let d = abs(p.y - yl);
+      // a flat core (the gap) of 0.09 of the bar's length each side, then a Gaussian shoulder
+      let c = 0.09 * bl;
+      let w = 0.03 * bl;
+      let dd = max(d - c, 0.0);
+      if (d < c + 3.0 * w && next() < 0.97 * exp(-((dd * dd) / ((2.0 * w) * w)))) {
+        put(i, none, CLS_NONE, 0u, 0.0, 0.0, 0.0);
+        return;
+      }
+    }
+  }
+
   // the view culls of the dust lanes (disc) and the carving lines (disc, bar, ring)
   var flags_out = 0u;
   if (comp == 4u) {
     flags_out = FLAG_LANE | FLAG_CARVE;
   } else if (comp >= 2u) {
     flags_out = FLAG_CARVE;
+    // `barEnds`: the bar's stars feel the lane cull too, so its dust lanes read as gaps (ADR 0125)
+    if (comp == 2u && (flags & FLAG_BAR_ARMS) != 0u) {
+      flags_out = flags_out | FLAG_LANE;
+    }
+  } else if ((flags & FLAG_BAR_ARMS) != 0u) {
+    // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
+    flags_out = FLAG_LANE;
   }
   var u_tau = 0.0;
   if (galaxy.dust > 0.0 && comp != 1u) {
@@ -762,7 +866,7 @@ fn sample(i: u32) {
   let size = dot_base[t] * k;
   var tint = 0u;
   if ((flags & FLAG_POP) != 0u) {
-    tint = tint_of(cls, comp, thick_star, sqrt(p.x * p.x + p.y * p.y), arm, cn_loc, jitter(roll, 91.7, 0.0), jitter(roll, 347.3, 0.61)) << 13u;
+    tint = tint_of(cls, comp, thick_star, sqrt(p.x * p.x + p.y * p.y) * e_rg, arm, cn_loc, jitter(roll, 91.7, 0.0), jitter(roll, 347.3, 0.61)) << 13u;
   }
   put(i, p, cls | flags_out | tint, t, size, next() * 6.28, u_tau);
 }

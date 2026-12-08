@@ -60,6 +60,19 @@ describe('mergeAuto in the merger kernels', () => {
   });
 });
 
+describe('tail dwarfs at the tips (ADR 0116)', () => {
+  it('reads 2 in the uniform with orbitAuto, and changes the marks', () => {
+    const a = run(1);
+    const b = run(1, { orbitAuto: 1 });
+    expect(a.mv.mauto).toBe(1);
+    expect(b.mv.mauto).toBe(2);
+    let diff = 0;
+    for (let i = 0; i < a.marks.classes.length; i++)
+      if (a.marks.classes[i] !== b.marks.classes[i]) diff++;
+    expect(diff).toBeGreaterThan(0);
+  });
+});
+
 describe('the dark halo (ADR 0096)', () => {
   const stars = (mergeAuto: number) => {
     const P = presetParams('Merger: spiral meets elliptical', 7, { mergeAuto });
