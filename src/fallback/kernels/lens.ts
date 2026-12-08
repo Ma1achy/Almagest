@@ -676,6 +676,7 @@ export function quasarImages(
   bc: readonly [number, number],
   solver: SolverDesc,
   now: number,
+  natural = false,
 ): QuasarImage[] {
   const imgs: { x: number; y: number; mu: number; tau: number }[] = [];
   let t0 = 0;
@@ -695,12 +696,13 @@ export function quasarImages(
   return imgs.map((q) => {
     const arrive = f(f(0.18) + f(f(f(0.55) * f(q.tau - t0)) / Math.max(f(1e-6), f(t1 - t0))));
     const dt = Math.min(Math.abs(f(now - arrive)), f(1 - Math.abs(f(now - arrive))));
-    const flare = f(1 + f(f(3.2) * f(Math.exp(f(-f(dt * dt) / f(f(2) * f(0.05) * f(0.05)))))));
-    const B = clamp(
-      f(f(f(0.2) + f(f(0.12) * f(Math.log(f(1 + Math.abs(q.mu)))))) * flare),
-      f(0.15),
-      f(1.6),
-    );
+    const gauss = f(Math.exp(f(-f(dt * dt) / f(f(2) * f(0.05) * f(0.05)))));
+    // `lensAuto` (ADR 0115): brightness follows |mu| (flux, not its log) and the flare is milder
+    const flare = natural ? f(1 + f(f(1.2) * gauss)) : f(1 + f(f(3.2) * gauss));
+    const base = natural
+      ? f(f(0.1) * Math.abs(q.mu))
+      : f(f(0.2) + f(f(0.12) * f(Math.log(f(1 + Math.abs(q.mu))))));
+    const B = clamp(f(base * flare), f(0.15), f(1.6));
     return { x: q.x, y: q.y, B };
   });
 }

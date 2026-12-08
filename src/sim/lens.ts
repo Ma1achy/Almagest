@@ -107,7 +107,8 @@ export function lensHalos(P: Params, picks?: LensPicks): Halo[] {
     halos.push({
       x: d * Math.cos(a),
       y: d * Math.sin(a),
-      b: thE * (0.07 + 0.17 * r.f32()),
+      // `lensAuto` (ADR 0114): a cluster galaxy is a few percent of the cluster's Einstein radius
+      b: thE * (P.lensAuto > 0 ? 0.02 + 0.05 * r.f32() : 0.07 + 0.17 * r.f32()),
       q: 0.6 + 0.35 * r.f32(),
       ang: r.f32() * 3.1416,
       s: thE * 0.01,
@@ -910,6 +911,8 @@ export interface SkyLens {
    */
   desc2?: SolverDesc;
   db?: number;
+  /** `lensAuto` (ADR 0115): the images' maps are allowed |mu| up to 20, not 6.7 */
+  natural?: boolean;
 }
 
 /** The second lens plane's deepest allowed depth: short of the far field (`FAR_Z`). */
@@ -930,6 +933,7 @@ export function skyLens(P: Params, cam: Camera): SkyLens | undefined {
     cos: f(Math.cos(pa)),
     sin: f(Math.sin(pa)),
     scale: f(viewScale(cam.zoom)),
+    ...(P.lensAuto > 0 ? { natural: true } : {}),
   };
   if (P.lens2R > 0) {
     // the second plane carries the field's strength and no shear (the shear is the first plane's)

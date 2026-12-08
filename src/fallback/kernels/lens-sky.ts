@@ -14,6 +14,8 @@ type M2 = [number, number, number, number];
 /** The Newton steps and the floor on |det A| of `lensImage`; sky.wgsl `lens_image` carries the same. */
 export const LENS_STEPS = 5;
 export const LENS_DET_MIN = 0.15;
+/** the floor of the image map's determinant with `lensAuto` (|mu| up to 20) */
+export const LENS_DET_MAP_NAT = 0.05;
 const LENS_STEP_MAX = 0.4;
 const LENS_H = 0.01;
 
@@ -118,7 +120,8 @@ function imageAt(
   if (!withMap) return { x: at[0], y: at[1], m: [1, 0, 0, 1] };
   const J = S.jac(t[0], t[1]);
   let det = f(f(J.A11 * J.A22) - f(J.A12 * J.A21));
-  if (Math.abs(det) < LENS_DET_MIN) det = det < 0 ? -LENS_DET_MIN : LENS_DET_MIN;
+  const floor = L.natural ? LENS_DET_MAP_NAT : LENS_DET_MIN;
+  if (Math.abs(det) < floor) det = det < 0 ? -floor : floor;
   const M11 = f(J.A22 / det);
   const M12 = f(-J.A12 / det);
   const M21 = f(-J.A21 / det);
@@ -174,6 +177,45 @@ export function lensCounter(
   const sep = sqrt(f(f(f(t[0] - prim[0]) ** 2) + f(f(t[1] - prim[1]) ** 2)));
   if (!(res < LENS_CONV) || !(sep > LENS_SEP)) return null;
   return imageAt(L, S, t, withMap);
+}
+
+/**
+ * The side images of the plate point (`lensAuto`, ADR 0120): a source inside the caustic of a lens
+ * with shear or ellipticity has four images, two on the cross at right angles to the primary and
+ * counter pair. `which` 0 and 1 are the roots found by the same Newton steps from the two points
+ * `±rot90(α(β))` (a quarter turn round the ring), kept when the lens equation holds to `LENS_CONV`
+ * and the root is `LENS_SEP` from the primary image, from the counter-image when it has one, and
+ * (for `which` 1) from the first side image. null otherwise. Twin of `lens_side`.
+ */
+export function lensSide(
+  L: SkyLens,
+  px: number,
+  py: number,
+  which: 0 | 1,
+  withMap = true,
+  kz = 1,
+): { x: number; y: number; m: M2 } | null {
+  const S = lensSetup(L, px, py, kz);
+  const a0 = S.defl(S.b[0], S.b[1]);
+  const prim = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
+  const far = (t: [number, number], o: [number, number]) =>
+    sqrt(f(f(f(t[0] - o[0]) ** 2) + f(f(t[1] - o[1]) ** 2))) > LENS_SEP;
+  const root = (t: [number, number]) => {
+    const a = S.defl(t[0], t[1]);
+    return sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2))) < LENS_CONV;
+  };
+  const cnt = newton(S, [f(S.b[0] - a0[0]), f(S.b[1] - a0[1])]);
+  const seed = (sg: number): [number, number] => [
+    f(S.b[0] - f(sg * a0[1])),
+    f(S.b[1] + f(sg * a0[0])),
+  ];
+  const t0 = newton(S, seed(1));
+  const ok0 = root(t0) && far(t0, prim) && (!root(cnt) || far(t0, cnt));
+  if (which === 0) return ok0 ? imageAt(L, S, t0, withMap) : null;
+  const t1 = newton(S, seed(-1));
+  if (!(root(t1) && far(t1, prim) && (!root(cnt) || far(t1, cnt)))) return null;
+  if (ok0 && !far(t1, t0)) return null;
+  return imageAt(L, S, t1, withMap);
 }
 
 export { lensDepthK };

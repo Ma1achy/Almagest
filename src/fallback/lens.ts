@@ -165,7 +165,13 @@ export class CpuLens {
     if (lo.quasarMark >= 0) {
       const set = imageSetOf(Q, lo.quasarMark);
       const bc = srcs[this.marks.u[lo.quasarMark * LMARK_WORDS + 9] ?? 0]?.bc ?? [0, 0];
-      quasar = quasarImages(set, bc, L.solvers[0] as SolverDesc, f((mTime / 2) % 1));
+      quasar = quasarImages(
+        set,
+        bc,
+        L.solvers[0] as SolverDesc,
+        f((mTime / 2) % 1),
+        P.lensAuto > 0,
+      );
     }
     const wobble = wobbleAmplitude(P.distort);
     const sstars = scene.meta.vectors?.sstars?.kind ?? [];

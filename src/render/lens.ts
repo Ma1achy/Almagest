@@ -536,7 +536,7 @@ export class GpuLens {
     uf[12] = m.wobble;
     uf[13] = m.spike;
     uf[14] = f32((mTime / 2) % 1);
-    uu[15] = Math.max(0, lo.quasarMark);
+    uu[15] = (Math.max(0, lo.quasarMark) | (m.P.lensAuto > 0 ? 0x80000000 : 0)) >>> 0;
     uu[16] = m.nDotPool;
     uu[17] = m.nStarPool;
     uu[18] = lo.maxPts;

@@ -60,6 +60,8 @@ export const SKY_DOTS_PER_GALAXY = SKY_NP_MAX;
  * (ADR 0107): lensing keeps surface brightness, so an arc stretched by |μ| has |μ| times the dots.
  */
 export const SKY_LENS_EXTRA = 3;
+/** the side images of a lensed dot under `lensAuto` (ADR 0120): two more blocks of dot slots */
+export const SKY_LENS_SIDE = 2;
 
 /** Floats per catalogue entry of a background galaxy: w (3), rad, n (3), spin, item, na, bulge, pad. */
 export const BG_WORDS = 12;
@@ -389,7 +391,7 @@ export function describeSky(
   // (WarpKind.lens, ADR 0101)
   const lensed = P.lensField > 0 && !!P.lensOn;
   const nImg = lensed ? 2 : 1;
-  const nImgDots = lensed ? 2 + SKY_LENS_EXTRA : 1;
+  const nImgDots = lensed ? 2 + SKY_LENS_EXTRA + (P.lensAuto > 0 ? SKY_LENS_SIDE : 0) : 1;
   const strides = sheetStrides(lib, SKY_SHEETS, lensed);
   const visCap = visibleCapacity(cat.bg.length);
   return {

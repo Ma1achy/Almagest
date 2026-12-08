@@ -63,6 +63,7 @@ const PAGE_DUST = {
   thinAuto: 1,
   armsAuto: 1,
   skyAuto: 1,
+  lensAuto: 1,
   dynAuto: 1,
   orbitAuto: 1,
   discAuto: 1,

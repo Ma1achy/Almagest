@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The page's lens rings sit at 1.7 of the lensing galaxy's effective radius, and a lensed deep-field dot has up to two side images (ADR 0120, proposed), with `lensAuto`: the galaxy-scale lens presets' `lensR` is set by the page (`lensRingOverrides`; the presets stay v21's 2.1–3 Re), and the dots of a lens with shear or ellipticity get the two cross images at right angles to the primary and counter pair, each kept with probability min(1, |μ|).
+- Quasar flux and image maps by physics (ADR 0115, proposed), with `lensAuto`: a quasar image's brightness follows |μ| with a flare of up to 2.2 times (v21: its log, up to 4.2), and the deep field's image maps stretch to |μ| = 20 (v21: 6.7).
+- Cluster members at galaxy strength (ADR 0114, proposed), with `lensAuto` (0 in the core, 1 on the page): each member halo of a cluster lens is 0.02–0.07 of the Einstein radius, not v21's 0.07–0.24.
 - The GPU sky test tolerates isolated edge-pixel flips (up to 32 values over 1/255, none above 0.5) and prints their count (ADR 0122, amended): the `skyAuto` orbit and zoom 2.5 failures, and main's three, are a handful of coverage-step flips at stroke edges, not a differing galaxy.
 - The deep field thins by the host's surface density (ADR 0122, proposed), with `skyAuto`: a galaxy behind the host is kept with probability 0.15 + 0.85 exp(-3 Σ) of the host's disc and bulge density at its plate point, so a tilted host hides a long ellipse; the `env` sheet's classes come from its measured kinds and companions are irregular dwarfs.
 - The deep field has a class by depth (ADR 0118, proposed), with `skyAuto`: near galaxies are spirals and ellipticals, far ones mostly irregulars; smooth drawings keep half their width edge-on; the field thins towards the host; foreground stars take a temperature tint from the ramp.

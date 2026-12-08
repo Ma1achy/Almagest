@@ -219,6 +219,7 @@ export const SCHEMA: { readonly [K in ParamKey]: ParamSpec } = {
   thinAuto: choice('Thin disc', ONOFF),
   armsAuto: choice('Arms wind alike (stay opposite)', ONOFF),
   skyAuto: choice('Natural deep field, stars and companions', ONOFF),
+  lensAuto: choice('Natural lens (members, quasar, arcs)', ONOFF),
   dynAuto: choice('Natural shells, streams and jets', ONOFF),
   orbitAuto: choice('Bound orbit with mass-aware friction', ONOFF),
   discAuto: choice('Natural disc (long arms, truncated)', ONOFF),

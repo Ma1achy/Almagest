@@ -29,7 +29,7 @@ import type { NoiseField } from '../../core/noise';
 import { CAM, PLATE } from '../../view/camera';
 import { smWarp } from '../../view/warp';
 import type { SkyLens } from '../../sim/lens';
-import { lensCounter, lensDepthK, lensImage } from './lens-sky';
+import { lensCounter, lensDepthK, lensImage, lensSide } from './lens-sky';
 
 export { lensImage };
 import { writeRow } from '../../model/dynvec';
@@ -39,6 +39,7 @@ import {
   BG_WORDS,
   FG_WORDS,
   SKY_LENS_EXTRA,
+  SKY_LENS_SIDE,
   SKY_NP_MAX,
   SKY_NP_MIN,
   SMOOTH_FLAG,
@@ -280,7 +281,22 @@ export function skyDot(
   if (X.view.lens) {
     if (pass === 0) lp = lensImage(X.view.lens, pq[0], pq[1], false, kz);
     else if (pass === 1) lp = lensCounter(X.view.lens, pq[0], pq[1], false, kz);
-    else {
+    else if (X.view.lens.natural && pass >= 2 + SKY_LENS_EXTRA) {
+      // `lensAuto` (ADR 0120): the two side images, each kept with probability min(1, |mu|) at its
+      // own place, as a dot is kept by the area it covers (the dots conserve surface brightness)
+      const si = lensSide(
+        X.view.lens,
+        pq[0],
+        pq[1],
+        (pass - 2 - SKY_LENS_EXTRA) as 0 | 1,
+        true,
+        kz,
+      );
+      if (!si) return false;
+      const mu = Math.abs(f(f(si.m[0] * si.m[3]) - f(si.m[2] * si.m[1])));
+      if (!(r(12) < mu)) return false;
+      lp = si;
+    } else {
       const m = lensImage(X.view.lens, pq[0], pq[1], true, kz).m;
       const mu = Math.abs(f(f(m[0] * m[3]) - f(m[2] * m[1])));
       // n images in all: expected |μ|, so the dots keep their density across the arc
@@ -513,7 +529,7 @@ export function runSky(X: SkyInputs): SkyOut {
   let nDots = 0;
   for (const v of visible) nDots += v.np;
   // with the lens on, a second pass of dots and rows is the counter-images' (ADR 0103)
-  const nPass = X.view.lens ? 2 + SKY_LENS_EXTRA : 1;
+  const nPass = X.view.lens ? 2 + SKY_LENS_EXTRA + (X.view.lens.natural ? SKY_LENS_SIDE : 0) : 1;
   const dbuf = new ArrayBuffer(Math.max(1, nDots * nPass) * INSTANCE_WORDS * 4);
   const dots = new Float32Array(dbuf);
   const dotsU = new Uint32Array(dbuf);
