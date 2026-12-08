@@ -213,7 +213,7 @@ export function dustLanes(
           if (nz > keep * 1.1) continue;
           // the bar's stars have σ = 0.1 of its length across it: a lane at 0.05–0.12 sits inside the dense
           // bar and is lost in its ink; at the edge (1–2σ) it reads as a lane (ADR 0125)
-          const yAt = (u: number) => -sg * bl * (0.11 + 0.1 * u * u);
+          const yAt = (u: number) => -sg * bl * (0.07 + 0.08 * u * u);
           const a: Vec3 = [sg * t * bl, yAt(t), 0];
           pts.push(a);
           const r = step(DustIndex.barLane + s);
@@ -222,9 +222,12 @@ export function dustLanes(
           // the points are twice as dense as the hatches: the cull wants a continuous lane, the pen
           // a hatch every other point
           if (s % 2) continue;
+          // the hatches lie along the gap's outer edge (`barEnds`, ADR 0125): on the lane itself they
+          // would fill the gap the stars leave there, which is what makes the lane read
+          const out = -sg * 0.1 * bl;
           hatches.push({
-            a,
-            b: [sg * (t + 0.03) * bl, yAt(t + 0.03), 0],
+            a: [a[0], a[1] + out, 0],
+            b: [sg * (t + 0.03) * bl, yAt(t + 0.03) + out, 0],
             offN: r.gauss() * 1.4,
             offY: 0,
             offF: 0,
@@ -315,7 +318,9 @@ export function dustLanes(
   return {
     hatches,
     pts,
-    laneR: 3.5 + 3 * P.dustScribble,
+    // a bar's lanes are foreshortened with the inclination: the gap's width in the plate is wider by a
+    // few px so that it still reads (`barEnds`, ADR 0125)
+    laneR: 3.5 + 3 * P.dustScribble + (P.barEnds > 0 && P.bar > 0.05 && e <= 74 ? 3 : 0),
     screenPts: e > 74,
     screenLines: e > 72,
     lines: dustLines(P, V, penlines, incl, key, picks?.lines),

@@ -696,15 +696,18 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
 
   // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
   // along either lane, in the plane, is dropped with a probability that falls off across it
-  if (flags & GalaxyFlag.barArms && (comp === 0 || comp === 2 || comp === 4)) {
+  if (flags & GalaxyFlag.barArms && comp !== 3) {
     const bl = g.bar_len;
     const u = f(Math.abs(px) / bl);
-    if (u >= f(0.1) && u <= f(0.92) && Math.abs(pz) < f(f(0.15) * bl)) {
+    if (u >= f(0.1) && u <= f(0.92) && Math.abs(pz) < f(f(comp < 2 ? 0.45 : 0.15) * bl)) {
       const s = px < 0 ? f(-1) : f(1);
-      const yl = f(f(-s * bl) * f(f(0.11) + f(f(0.1) * f(u * u))));
+      const yl = f(f(-s * bl) * f(f(0.07) + f(f(0.08) * f(u * u))));
       const d = Math.abs(f(py - yl));
-      const w = f(f(0.035) * bl);
-      if (d < f(3 * w) && r.next() < f(f(0.97) * exp(f(-f(f(d * d) / f(f(2 * w) * w)))))) {
+      // a flat core (the gap) of 0.09 of the bar's length each side, then a Gaussian shoulder
+      const c = f(f(0.09) * bl);
+      const w = f(f(0.03) * bl);
+      const dd = Math.max(f(d - c), f(0));
+      if (d < f(c + f(3 * w)) && r.next() < f(f(0.97) * exp(f(-f(f(dd * dd) / f(f(2 * w) * w)))))) {
         none();
         return;
       }
@@ -714,7 +717,9 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   // the view culls of the dust lanes (disc) and the carving lines (disc, bar, ring)
   // (`barEnds`: the bar's stars too, so its two dust lanes read as gaps in it, ADR 0125)
   let flagsOut = comp === 4 ? SampleFlag.lane | SampleFlag.carve : comp >= 2 ? SampleFlag.carve : 0;
-  if (comp === 2 && flags & GalaxyFlag.barEnds) flagsOut |= SampleFlag.lane;
+  if (comp === 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
+  // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
+  if (comp < 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
   let uTau = 0;
   if (g.dust > 0 && comp !== 1) {
     // the extinction cull's random number, stored for the view tier (app23.js:L262)

@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The bar's dust lanes are a gap with its hatches on the gap's edge (ADR 0125, amended again), with `barEnds`: the lane moves inside the bar (0.07–0.15 of its length), the carve has a flat core of 0.09 and reaches the halo and, to |z| < 0.45, the bulge, the lane cull reaches the bulge and halo, the hatches lie 0.1 of the bar out from the lane, and the cull radius is 3 px wider. Rendered ink on the lane over its flanks falls from 1.0 to 0.48–0.85.
 - The bar's dust lanes carve the bar, the bulge and the disc (ADR 0125, amended), with `barEnds`: a sample in the plane along either lane is dropped with a probability that falls off across it, so the star density in the lane is 0.13–0.25 of its flanks.
 - Spurs wind as the arms do and the bar's lanes cut the bar (ADR 0125, proposed), with `barEnds`: a spur's winding uses the arms' bar-leaving pitch on the CPU sampler, `stipple.wgsl` and the ribbons; the bar's dust lanes move to its edge, get a continuous run of cull points, and thin the bar's stars.
 - Arms leave the bar square (ADR 0121, proposed), with `barEnds`: a barred spiral's arms start at a quarter of their pitch and reach it 0.5 of ln R out, so they leave the bar's ends within about 10° of square to it.

@@ -49,14 +49,14 @@ describe('the bar lanes', () => {
     const on = make(1);
     expect(make(0).L.pts.length).toBeLessThan(on.L.pts.length);
     const bl = barLenOf(on.P);
-    // the points on the lane's curve, |y| = bl (0.11 + 0.1 (x / bl)²), opposite in sign to x
+    // the points on the lane's curve, |y| = bl (0.07 + 0.08 (x / bl)²), opposite in sign to x
     const lane = on.L.pts.filter((h) => {
       const x = h[0];
       const y = h[1];
       return (
         Math.abs(x) <= 0.93 * bl &&
         x * y < 0 &&
-        Math.abs(Math.abs(y) - bl * (0.11 + 0.1 * (x / bl) ** 2)) < 1e-6 * bl
+        Math.abs(Math.abs(y) - bl * (0.07 + 0.08 * (x / bl) ** 2)) < 1e-6 * bl
       );
     });
     expect(lane.length).toBeGreaterThan(40);

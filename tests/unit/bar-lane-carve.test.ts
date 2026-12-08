@@ -25,11 +25,13 @@ function contrast(seed: number, barEnds: number) {
     const u = Math.abs(x) / bl;
     if (u < 0.2 || u > 0.8 || Math.abs(z) > 0.15 * bl) continue;
     const s = x < 0 ? -1 : 1;
-    const d = (y - -s * bl * (0.11 + 0.1 * u * u)) / bl;
+    const d = (y - -s * bl * (0.07 + 0.08 * u * u)) / bl;
     if (Math.abs(d) < 0.03) lane++;
-    else if ((d >= 0.045 && d < 0.105) || (d <= -0.045 && d > -0.105)) flank += 0.5;
+    // the flanks start past the gap's flat core (0.09) and its shoulder (0.09 more)
+    else if ((d >= 0.18 && d < 0.26) || (d <= -0.18 && d > -0.26)) flank += 1;
   }
-  return { lane, flank, ratio: lane / Math.max(1, flank) };
+  // per unit width: the lane band is 0.06 wide, the two flanks 0.16 together
+  return { lane, flank, ratio: lane / 0.06 / Math.max(1, flank / 0.16) };
 }
 
 describe('the bar lane carve', () => {
