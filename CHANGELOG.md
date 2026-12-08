@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The odd image, and the lens ring clear of its host (ADR 0128, proposed), with `lensAuto`: a cored lens's central, demagnified image shows as a faint copy of each dot near the centre (a keep floor of 0.12), and the page draws the lens presets' host at 0.3 of its size with a smaller source, so the ring is a ring round a separate host. Seeds for cusp images were tried and gave nothing, so they were left out.
 - The shell's limb follows the view (ADR 0127, amended), with `dynAuto`: each meridian carries three overlay windows whose alpha the view tier sets from the line of sight, peaking where the shell is seen edge-on, on both engines, without rebuilding the shells.
 - The bar's lane flank is reddened and its plate cull follows the tilt (ADR 0125, amended again), with `barEnds`: a plain dot beside the gap takes the dust-reddened tint on the colour plate, and the lane cull grows by 4·(1 − cos(incl)) px with 95% of the stars behind it dimmed (0.7 in v21). The lane over flanks ink at 60° is 0.72, 0.85 and 0.60 for seeds 3, 7 and 11.
 - A quad finds four images and a ring reads inside the host (ADR 0126, proposed), with `lensAuto`: the counter and side images are seeded from the primary image's ring (34 of 39 five-root sources give four images, 3 of 38 before), a lensed drawing is drawn at the side images too, and the page's lens ring is 1.0 of the host's radius with the host thinned to 2500 stars.

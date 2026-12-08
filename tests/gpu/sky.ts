@@ -78,6 +78,11 @@ const BASE: [string, Params][] = [
     'Quad s7, lensField, lensAuto (side images)',
     presetParams('Lens: a quad', 7, { lensField: 1, field: 1, lensAuto: 1 }),
   ],
+  // the central image (ADR 0128): a cored lens, a source near its centre
+  [
+    'Einstein ring s7, lensAuto (central image)',
+    presetParams('Lens: Einstein ring', 7, { lensField: 1, field: 1, lensAuto: 1 }),
+  ],
 ];
 
 run('deep field and foreground stars (GPU = CPU, L1)', async () => {

@@ -17,6 +17,15 @@ describe('lensRingOverrides', () => {
       expect(o).toBeLessThanOrEqual(PRESETS[name]?.stars ?? 9500);
     }
   });
+  it('draws the host small enough that the ring lies clear of it (ADR 0128)', () => {
+    for (const name of ['Lens: Einstein ring', 'Lens: a quad']) {
+      const o = lensRingOverrides(name);
+      expect(o.re ?? 99).toBeLessThan(o.lensR ?? 0);
+      expect(o.re ?? 99).toBeLessThan(PRESETS[name]?.re ?? 0);
+      expect(o.lensSize ?? 99).toBeLessThanOrEqual(PRESETS[name]?.lensSize ?? 0);
+      expect(o.lensStars ?? 99999).toBeLessThanOrEqual(PRESETS[name]?.lensStars ?? 0);
+    }
+  });
   it('leaves the cluster and the other presets alone', () => {
     expect(lensRingOverrides('Lens: galaxy cluster')).toEqual({});
     expect(lensRingOverrides('Barred spiral')).toEqual({});
