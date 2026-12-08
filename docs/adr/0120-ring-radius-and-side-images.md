@@ -15,4 +15,4 @@ With `lensAuto` (0 in the core, 1 on the page):
 
 ## Not done
 
-Side images for the drawings (only the dots have them), and a true caustic test: a root that Newton does not reach from either seed is missed, so some quads show two images where they have four.
+Superseded in part by ADR 0126: the drawings now have side images, the seeds are taken from the primary image's ring, and the ring sits at 1.0 Re over a thinned host.

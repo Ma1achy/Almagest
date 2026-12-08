@@ -28,6 +28,7 @@ struct LensZ {
 @group(0) @binding(32) var<uniform> lensz: LensZ;
 
 const LENS_STEPS: u32 = 5u;
+const LENS_STEPS_SIDE: u32 = 10u;
 const LENS_DET_MIN: f32 = 0.15;
 const LENS_DET_MAP_NAT: f32 = 0.05;
 const LENS_STEP_MAX: f32 = 0.4;
@@ -153,8 +154,12 @@ fn lens_beta(p: vec2<f32>) -> vec2<f32> {
 
 // damped Newton steps on theta - alpha(theta) = beta from t0 (twin of `newton`)
 fn lens_newton(b: vec2<f32>, t0: vec2<f32>, kz: f32) -> vec2<f32> {
+  return lens_newton_n(b, t0, kz, LENS_STEPS);
+}
+
+fn lens_newton_n(b: vec2<f32>, t0: vec2<f32>, kz: f32, steps: u32) -> vec2<f32> {
   var t = t0;
-  for (var i = 0u; i < LENS_STEPS; i++) {
+  for (var i = 0u; i < steps; i++) {
     let a = sky_deflect(t.x, t.y, kz);
     let A = lens_jac(t.x, t.y, a, kz);
     let r = t - a - b;
@@ -176,12 +181,58 @@ fn lens_solve(p: vec2<f32>, kz: f32) -> vec4<f32> {
   return vec4<f32>(lens_newton(b, b + a0, kz), b);
 }
 
+// the roots of the lens equation other than the primary image, in a fixed order (`lensAuto`; twin of
+// `otherRoots`): Newton from v21's counter seed, straight across the ring from the primary image and
+// a quarter turn either way round it, kept when the equation holds to LENS_CONV and the root is
+// LENS_SEP from the primary image and the roots kept before it. Root number `idx` (0 the counter-
+// image, 1 and 2 the side images): xy its theta, z 1 when there is one.
+fn lens_other_root(b: vec2<f32>, a0: vec2<f32>, prim: vec2<f32>, kz: f32, idx: u32) -> vec3<f32> {
+  var k0 = vec2<f32>(0.0);
+  var k1 = vec2<f32>(0.0);
+  var n = 0u;
+  for (var s = 0u; s < 4u; s++) {
+    var seed = b - a0;
+    if (s == 1u) {
+      seed = -prim;
+    } else if (s == 2u) {
+      seed = vec2<f32>(-prim.y, prim.x);
+    } else if (s == 3u) {
+      seed = vec2<f32>(prim.y, -prim.x);
+    }
+    let t = lens_newton_n(b, seed, kz, LENS_STEPS_SIDE);
+    let a = sky_deflect(t.x, t.y, kz);
+    var ok = length(t - a - b) < LENS_CONV && length(t - prim) > LENS_SEP;
+    if (n > 0u && length(t - k0) <= LENS_SEP) {
+      ok = false;
+    }
+    if (n > 1u && length(t - k1) <= LENS_SEP) {
+      ok = false;
+    }
+    if (ok) {
+      if (n == idx) {
+        return vec3<f32>(t, 1.0);
+      }
+      if (n == 0u) {
+        k0 = t;
+      } else {
+        k1 = t;
+      }
+      n = n + 1u;
+    }
+  }
+  return vec3<f32>(0.0);
+}
+
 // the counter-image of a plate point (ADR 0103): xy its theta, z 1 when there is one (the lens
-// equation holds to LENS_CONV and it is LENS_SEP away from the primary image), else 0
+// equation holds to LENS_CONV and it is LENS_SEP away from the primary image), else 0. With
+// `lensAuto` (lensz.on == 2) it is the first of `lens_other_root`.
 fn lens_counter(p: vec2<f32>, kz: f32) -> vec3<f32> {
   let b = lens_beta(p);
   let a0 = sky_deflect(b.x, b.y, kz);
   let prim = lens_newton(b, b + a0, kz);
+  if (lensz.on == 2u) {
+    return lens_other_root(b, a0, prim, kz, 0u);
+  }
   let t = lens_newton(b, b - a0, kz);
   let a = sky_deflect(t.x, t.y, kz);
   let res = length(t - a - b);
@@ -193,37 +244,22 @@ fn lens_counter(p: vec2<f32>, kz: f32) -> vec3<f32> {
   return vec3<f32>(t, ok);
 }
 
-// the side images of a plate point (`lensAuto`, ADR 0120; twin of `lensSide`): xy theta, z 1 when
-// the root is real and distinct from the primary image and the counter-image, else 0. `which` 0 and
-// 1 seed Newton a quarter turn either way round the ring.
+// root `idx` other than the primary image (0 the counter-image, 1 and 2 the side images): a lensed
+// drawing's rows at each go through it vertex by vertex (twin of `lensRoot`)
+fn lens_root(p: vec2<f32>, kz: f32, idx: u32) -> vec3<f32> {
+  if (idx == 0u) {
+    return lens_counter(p, kz);
+  }
+  return lens_side(p, kz, idx - 1u);
+}
+
+// the side images of a plate point (`lensAuto`, ADR 0120/0126; twin of `lensSide`): `which` 0 and 1
+// are the second and third of `lens_other_root`
 fn lens_side(p: vec2<f32>, kz: f32, which: u32) -> vec3<f32> {
   let b = lens_beta(p);
   let a0 = sky_deflect(b.x, b.y, kz);
   let prim = lens_newton(b, b + a0, kz);
-  let cnt = lens_newton(b, b - a0, kz);
-  let ca = sky_deflect(cnt.x, cnt.y, kz);
-  let cnt_ok = length(cnt - ca - b) < LENS_CONV;
-  let s0 = lens_newton(b, vec2<f32>(b.x - a0.y, b.y + a0.x), kz);
-  let a_0 = sky_deflect(s0.x, s0.y, kz);
-  let ok0 = length(s0 - a_0 - b) < LENS_CONV && length(s0 - prim) > LENS_SEP && (!cnt_ok || length(s0 - cnt) > LENS_SEP);
-  if (which == 0u) {
-    var o = 0.0;
-    if (ok0) {
-      o = 1.0;
-    }
-    return vec3<f32>(s0, o);
-  }
-  let s1 = lens_newton(b, vec2<f32>(b.x + a0.y, b.y - a0.x), kz);
-  let a_1 = sky_deflect(s1.x, s1.y, kz);
-  var ok1 = length(s1 - a_1 - b) < LENS_CONV && length(s1 - prim) > LENS_SEP && (!cnt_ok || length(s1 - cnt) > LENS_SEP);
-  if (ok0 && length(s1 - s0) <= LENS_SEP) {
-    ok1 = false;
-  }
-  var o1 = 0.0;
-  if (ok1) {
-    o1 = 1.0;
-  }
-  return vec3<f32>(s1, o1);
+  return lens_other_root(b, a0, prim, kz, 1u + which);
 }
 
 fn lens_place(t: vec2<f32>) -> vec2<f32> {

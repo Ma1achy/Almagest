@@ -13,6 +13,7 @@ type M2 = [number, number, number, number];
 
 /** The Newton steps and the floor on |det A| of `lensImage`; sky.wgsl `lens_image` carries the same. */
 export const LENS_STEPS = 5;
+export const LENS_STEPS_SIDE = 10;
 export const LENS_DET_MIN = 0.15;
 /** the floor of the image map's determinant with `lensAuto` (|mu| up to 20) */
 export const LENS_DET_MAP_NAT = 0.05;
@@ -81,10 +82,14 @@ function lensSetup(L: SkyLens, px: number, py: number, kz: number) {
 }
 
 /** Damped Newton steps on θ − α(θ) = β from `start` (twin of `lens_newton`). */
-function newton(S: Pick<Solved, 'b' | 'jac'>, start: [number, number]): [number, number] {
+function newton(
+  S: Pick<Solved, 'b' | 'jac'>,
+  start: [number, number],
+  steps = LENS_STEPS,
+): [number, number] {
   let tx = start[0];
   let ty = start[1];
-  for (let i = 0; i < LENS_STEPS; i++) {
+  for (let i = 0; i < steps; i++) {
     const J = S.jac(tx, ty);
     const rx = f(f(tx - J.a[0]) - S.b[0]);
     const ry = f(f(ty - J.a[1]) - S.b[1]);
@@ -171,6 +176,10 @@ export function lensCounter(
   const S = lensSetup(L, px, py, kz);
   const a0 = S.defl(S.b[0], S.b[1]);
   const prim = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
+  if (L.natural) {
+    const r = otherRoots(S, a0, prim, 0)[0];
+    return r ? imageAt(L, S, r, withMap) : null;
+  }
   const t = newton(S, [f(S.b[0] - a0[0]), f(S.b[1] - a0[1])]);
   const a = S.defl(t[0], t[1]);
   const res = sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2)));
@@ -198,24 +207,60 @@ export function lensSide(
   const S = lensSetup(L, px, py, kz);
   const a0 = S.defl(S.b[0], S.b[1]);
   const prim = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
-  const far = (t: [number, number], o: [number, number]) =>
-    sqrt(f(f(f(t[0] - o[0]) ** 2) + f(f(t[1] - o[1]) ** 2))) > LENS_SEP;
-  const root = (t: [number, number]) => {
-    const a = S.defl(t[0], t[1]);
-    return sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2))) < LENS_CONV;
-  };
-  const cnt = newton(S, [f(S.b[0] - a0[0]), f(S.b[1] - a0[1])]);
-  const seed = (sg: number): [number, number] => [
-    f(S.b[0] - f(sg * a0[1])),
-    f(S.b[1] + f(sg * a0[0])),
+  const r = otherRoots(S, a0, prim, 1 + which)[1 + which];
+  return r ? imageAt(L, S, r, withMap) : null;
+}
+
+/**
+ * The roots of the lens equation other than the primary image, in a fixed order (`lensAuto`, ADR
+ * 0120/0126): Newton from v21's counter seed β − α(β), straight across the ring from the primary
+ * image (−θp), and a quarter turn either way round it (±rot90 θp); a root is kept when the lens
+ * equation holds to `LENS_CONV` and it is `LENS_SEP` from the primary image and the roots kept
+ * before it. Index 0 is the counter-image, 1 and 2 the side images. Stops once `need` + 1 roots are
+ * kept. A source near the centre has β and α(β) small, so v21's seed alone missed the ring's far side
+ * and a quad's cross: the primary image sits on the ring and seeds the rest. Twin of `lens_roots`.
+ */
+function otherRoots(
+  S: Pick<Solved, 'b' | 'jac' | 'defl'>,
+  a0: [number, number],
+  prim: [number, number],
+  need: number,
+): [number, number][] {
+  const seeds: [number, number][] = [
+    [f(S.b[0] - a0[0]), f(S.b[1] - a0[1])],
+    [f(-prim[0]), f(-prim[1])],
+    [f(-prim[1]), prim[0]],
+    [prim[1], f(-prim[0])],
   ];
-  const t0 = newton(S, seed(1));
-  const ok0 = root(t0) && far(t0, prim) && (!root(cnt) || far(t0, cnt));
-  if (which === 0) return ok0 ? imageAt(L, S, t0, withMap) : null;
-  const t1 = newton(S, seed(-1));
-  if (!(root(t1) && far(t1, prim) && (!root(cnt) || far(t1, cnt)))) return null;
-  if (ok0 && !far(t1, t0)) return null;
-  return imageAt(L, S, t1, withMap);
+  const out: [number, number][] = [];
+  for (const sd of seeds) {
+    const t = newton(S, sd, LENS_STEPS_SIDE);
+    const a = S.defl(t[0], t[1]);
+    const res = sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2)));
+    const far = (o: [number, number]) =>
+      sqrt(f(f(f(t[0] - o[0]) ** 2) + f(f(t[1] - o[1]) ** 2))) > LENS_SEP;
+    if (!(res < LENS_CONV) || !far(prim) || !out.every(far)) continue;
+    out.push(t);
+    if (out.length > need) break;
+  }
+  return out;
+}
+
+/**
+ * Root `idx` of the lens equation other than the primary image: 0 the counter-image, 1 and 2 the
+ * side images (`lensAuto`); a drawing's rows at each go through it vertex by vertex (ADR 0126).
+ */
+export function lensRoot(
+  L: SkyLens,
+  px: number,
+  py: number,
+  idx: number,
+  withMap = true,
+  kz = 1,
+): { x: number; y: number; m: M2 } | null {
+  return idx <= 0
+    ? lensCounter(L, px, py, withMap, kz)
+    : lensSide(L, px, py, idx >= 2 ? 1 : 0, withMap, kz);
 }
 
 export { lensDepthK };

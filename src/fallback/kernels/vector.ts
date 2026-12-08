@@ -29,7 +29,7 @@ import { INACTIVE } from '../../model/dynvec';
 import { STREAM_SEG_WORDS, VINST_WORDS, WarpKind, type VectorView } from '../../model/vectors';
 import { smWarp } from '../../view/warp';
 import type { SkyLens } from '../../sim/lens';
-import { lensCounter, lensImage } from './lens-sky';
+import { lensImage, lensRoot } from './lens-sky';
 import { INSTANCE_WORDS } from './project';
 import type { TideData } from './tide';
 
@@ -207,7 +207,7 @@ function tf(X: VectorInputs, I: Inst, x: number, y: number): [number, number] {
   } else if (I.warp === WarpKind.lensCounter) {
     if (!X.lens) throw new Error('a lens warp needs the lens');
     const p = place(I, x, y);
-    const l = lensCounter(X.lens, p[0], p[1], false, I.w[0]);
+    const l = lensRoot(X.lens, p[0], p[1], I.w[1], false, I.w[0]);
     tfOk = l !== null;
     q = l ? [l.x, l.y] : [0, 0];
   } else q = place(I, x, y);
@@ -352,7 +352,7 @@ export function expandBlob(X: VectorInputs, i: number, outF: Float32Array, outU:
   }
   if (I.warp === WarpKind.lensCounter && X.lens) {
     const p = place(I, B[b] ?? 0, B[b + 1] ?? 0);
-    const c = lensCounter(X.lens, p[0], p[1], true, I.w[0]);
+    const c = lensRoot(X.lens, p[0], p[1], I.w[1], true, I.w[0]);
     if (c) m = mul2(c.m, m);
   }
   const r0 = f(f(m[0] * c) + f(m[2] * s));
