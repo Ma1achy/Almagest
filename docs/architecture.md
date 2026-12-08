@@ -96,6 +96,9 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0123](adr/0123-natural-shells.md) | _Proposed:_ with `dynAuto` the shells' satellite has an envelope of stars on a wide bell of start radii and the infall axis lies along the host's major axis |
 | [0127](adr/0127-the-shell-ladder-and-limb.md) | _Proposed:_ with `dynAuto` shells stand on an analytic ladder of rungs, are drawn wider with a limb profile, and in the scene as meridians |
 | [0111](adr/0111-a-bound-merger-with-a-flat-rotation-curve.md) | _Proposed:_ with `orbitAuto` a merger is bound, its friction scales with mass, the test stars' rotation curve is flat and discs are warm |
+| [0116](adr/0116-friction-by-speed-and-dwarfs-at-the-tips.md) | _Proposed:_ with `orbitAuto` the drag falls as 1/(v² + v0²), the live baryons are spread, and tidal dwarfs gather at the tail tips |
+| [0124](adr/0124-dwarfs-by-count-and-a-halo-the-stars-feel.md) | _Proposed:_ with `orbitAuto` a tail has at most three tidal dwarfs, and the test stars' halo follows the live halo's stripping |
+| [0119](adr/0119-the-halo-answers.md) | _Proposed:_ with `orbitAuto` and `nbody` the live halo is particles that are stripped and drag the cores |
 | [0108](adr/0108-a-natural-disc.md) | _Proposed:_ with `discAuto` the arms run to 3–3.8 scale lengths, the radial profile has no step at their end, and the disc truncates smoothly |
 | [0109](adr/0109-a-natural-bar.md) | _Proposed:_ with `barAuto` the bar is 1–1.7 scale lengths with 10–20% of the light |
 | [0110](adr/0110-thickness-and-bulge-by-type.md) | _Proposed:_ with `typeAuto` the disc's thickness and the bulge's size follow the galaxy's type |
