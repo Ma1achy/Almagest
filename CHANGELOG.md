@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The bar's dust lanes carve the bar, the bulge and the disc (ADR 0125, amended), with `barEnds`: a sample in the plane along either lane is dropped with a probability that falls off across it, so the star density in the lane is 0.13–0.25 of its flanks.
 - Spurs wind as the arms do and the bar's lanes cut the bar (ADR 0125, proposed), with `barEnds`: a spur's winding uses the arms' bar-leaving pitch on the CPU sampler, `stipple.wgsl` and the ribbons; the bar's dust lanes move to its edge, get a continuous run of cull points, and thin the bar's stars.
 - Arms leave the bar square (ADR 0121, proposed), with `barEnds`: a barred spiral's arms start at a quarter of their pitch and reach it 0.5 of ln R out, so they leave the bar's ends within about 10° of square to it.
 - Bar ends (ADR 0117, proposed), with `barEnds` (0 in the core, 1 on the page): bright ansae at the ends of the bar, the ring at 1.2 of the bar's length, and two dust lanes along the bar's leading edge.

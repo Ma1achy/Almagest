@@ -14,6 +14,12 @@ With `barEnds` (barred galaxies only):
 - The lanes sit at 0.11–0.21 of the bar length off the axis (1–2σ, the bar's edge); their cull points are twice as dense (every 0.015 of the bar) so the cull is a continuous run, while the hatches stay at v21's spacing and are longer (11–20).
 - The bar's stars carry the lane cull flag, so the lanes thin the bar there: the dust reads as a gap in the bar's flank. Flag bit and cull are the disc's existing ones.
 
+## Amended: the lane carves the stars
+
+The cull flag alone was not enough: it thins by the disc's lane probability, the bulge and the disc fill the band behind it, and the render stayed saturated. With `barEnds` on a barred galaxy the sampler itself now drops a bulge, bar or disc sample that lies in the plane (|z| < 0.15 of the bar's length) in a band along either lane, with probability `0.97·exp(−d²/2w²)` where d is the distance from the lane's own line (`y = −s·bl·(0.11 + 0.1u²)`, u = |x|/bl in 0.1–0.92) and w = 0.035 of the bar's length. The closed form is the lane's, in the sampler's own frame, in `kernels/stipple.ts` and `stipple.wgsl`; the draw happens only inside the band, so a flag at 0 and every sample outside it are unchanged.
+
+Measured on the CPU sampler (`tests/unit/bar-lane-carve.test.ts`), star density in the lane band over the mean of its two flanking bands of equal width, 0.2–0.8 of the bar's length, seeds 3, 7, 11: 1.07, 0.98, 0.86 without the carve and 0.25, 0.19, 0.13 with it (target 0.5).
+
 ## Not done
 
-The lanes remain subtle where the bulge's ink saturates the bar's centre; a measured ~300 pixels per render turn lighter on the bar's flanks, none of it clearly a dark lane. A truer treatment (a reddened, dimmer bar flank) would need the colour plate.
+The rendered gap is modest: in headless CPU renders of seeds 3, 7, 11 at 25° and 60° the pixels that changed (460–1150 of about 640k) fall in ink from 0.68 to 0.53 on average, and total ink falls by under 0.2%. The bar's hatches and the bulge's ink around it fill much of the gap back in; a clearly dark lane would need a colour-plate treatment (a reddened, dimmer flank). A bar seen edge-on (above 74°) has no lane hatches but is carved all the same.
