@@ -85,12 +85,20 @@ export interface ShellArc {
 }
 
 /**
- * The detection's arcs from the GPU's `arcs` buffer (6 vec4: radius, side, opening, valid), in
- * v21's order: the side with x > 0 first, each side's biggest drop first.
+ * The detection's arcs from the GPU's `arcs` buffer (16 vec4, eight slots a side: radius, side,
+ * opening, valid), in v21's order: the side with x > 0 first, each side's biggest drop first.
  */
+/** `dynAuto` (ADR 0127): the share of polar angles inside a shell's opening, and its clamp (rad) */
+export const OPEN_PCT_AUTO = 0.95;
+export const OPEN_MIN_AUTO = 0.6;
+export const OPEN_MAX_AUTO = 1.5;
+
+/** the `arcs` buffer's slots: eight a side (v21 reports three; `dynAuto` up to eight) */
+export const SHELL_ARC_SLOTS = 16;
+
 export function arcsOf(buf: ArrayLike<number>): ShellArc[] {
   const out: ShellArc[] = [];
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < SHELL_ARC_SLOTS; k++) {
     if ((buf[k * 4 + 3] as number) < 0.5) continue;
     out.push({
       R: buf[k * 4] as number,
@@ -120,7 +128,7 @@ export function shellCurves(
   const ax = (p.shellAxis * Math.PI) / 180;
   const curve = (pts: [number, number, number][], k: number): Curve => ({
     pts,
-    w: 0.7,
+    w: p.auto ? 0.9 : 0.7,
     k,
     a: 1,
     taper: false,
@@ -137,8 +145,31 @@ export function shellCurves(
       pts.push([a.R * Math.cos(t + ax), a.R * Math.sin(t + ax), 0]);
     }
     const u = new Draws(p.seed >>> 0, Stream.shells, 1000 + i).f32();
+    if (scene3d && p.auto) {
+      // `dynAuto` (ADR 0127): the shell is a cap of a sphere, so its limb is drawn as two meridians
+      // (±50° round the axis) rather than the one in the disc's plane, which an edge-on host turns
+      // to a line, and not a rim, which a side view turns to a straight stroke
+      [-1, 1].forEach((m, q) => {
+        const ph = (m * 50 * Math.PI) / 180;
+        const mer: [number, number, number][] = pts.map((_, j) => {
+          const t = c0 - a.open + (2 * a.open * j) / 40;
+          const lx = a.R * Math.cos(t);
+          const ly = a.R * Math.sin(t) * Math.cos(ph);
+          return [
+            lx * Math.cos(ax) - ly * Math.sin(ax),
+            lx * Math.sin(ax) + ly * Math.cos(ax),
+            a.R * Math.sin(t) * Math.sin(ph),
+          ];
+        });
+        const v = new Draws(p.seed >>> 0, Stream.shells, 1200 + 2 * i + q).f32();
+        out.push(curve(mer, picks?.[i] ?? strokeIndex('faint', pools, v)));
+      });
+      return;
+    }
     out.push(curve(pts, picks?.[i] ?? strokeIndex('faint', pools, u)));
-    if (scene3d) {
+    // `dynAuto`: no rim. A shell fades out at its opening angle; it has no edge there, and a circle
+    // seen from the side drew as a straight stroke across the arcs (ADR 0127)
+    if (scene3d && !p.auto) {
       // the rim of the cap, a circle round the infall axis at the shell's opening angle
       const rim: [number, number, number][] = [];
       const x0 = (a.side > 0 ? 1 : -1) * a.R * Math.cos(a.open);
@@ -164,7 +195,11 @@ export function shellCurves(
  * as compute/shells.wgsl does it: the same histogram, smoothing and tests, and the 85th percentile
  * of the polar angles by sorting (the GPU bisects on their bits to the same value).
  */
-export function detectArcsCpu(xs: ArrayLike<number>, n: number): ShellArc[] {
+export function detectArcsCpu(xs: ArrayLike<number>, n: number, auto = false): ShellArc[] {
+  const most = auto ? 8 : 3;
+  // v21's test: a drop of 45% over two bins and 1/250 of the stars; `dynAuto` keeps a gentler rung
+  const dmin = auto ? 30 : 45;
+  const nfac = auto ? 400 : 250;
   const f = Math.fround;
   const rr = new Float32Array(n);
   const th = new Float32Array(n);
@@ -200,14 +235,14 @@ export function detectArcsCpu(xs: ArrayLike<number>, n: number): ShellArc[] {
       if (
         sb >= (sm[b - 1] as number) &&
         sb >= (sm[b + 1] as number) &&
-        f(drop * 100) > f(45 * sb) &&
-        f(sb * 250) > n
+        f(drop * 100) > f(dmin * sb) &&
+        f(sb * nfac) > n
       )
         found.push({ drop, b });
     }
     // the biggest drops first, the earlier bin on a tie
     found.sort((p, q) => q.drop - p.drop || p.b - q.b);
-    for (const fd of found.slice(0, 3)) {
+    for (const fd of found.slice(0, most)) {
       const R = f(f(f(fd.b + f(0.8)) / SHELL_BINS) * f(SHELL_RMAX));
       const angs: number[] = [];
       for (let i = 0; i < n; i++) {
@@ -216,8 +251,14 @@ export function detectArcsCpu(xs: ArrayLike<number>, n: number): ShellArc[] {
           angs.push(th[i] as number);
       }
       angs.sort((p, q) => p - q);
-      const open = angs.length ? (angs[Math.floor(angs.length * 0.85)] as number) : 0.6;
-      arcs.push({ R, side, open: Math.min(1.3, Math.max(0.35, open)) });
+      const open = angs.length
+        ? (angs[Math.floor(angs.length * (auto ? OPEN_PCT_AUTO : 0.85))] as number)
+        : 0.6;
+      arcs.push({
+        R,
+        side,
+        open: Math.min(auto ? OPEN_MAX_AUTO : 1.3, Math.max(auto ? OPEN_MIN_AUTO : 0.35, open)),
+      });
     }
   }
   return arcs;

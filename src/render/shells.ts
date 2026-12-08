@@ -14,7 +14,7 @@ import { readBuffer } from '../gpu/readback';
 import { INSTANCE_LAYOUT } from '../marks/instance';
 import { SSIM_LAYOUT, ssimUniform } from '../fallback/kernels/shells';
 import { shellRibbons, type ShellScene } from '../model/shells';
-import { SHELL_CHUNK, arcsOf, shellSteps, type ShellArc } from '../sim/shells';
+import { SHELL_ARC_SLOTS, SHELL_CHUNK, arcsOf, shellSteps, type ShellArc } from '../sim/shells';
 import { UNIT_SCALE, packView, viewDesc, type Camera } from '../view/camera';
 import type { InkLayer } from './layers';
 import { GpuRibbons } from './ribbons';
@@ -89,7 +89,7 @@ export class GpuShells {
       2: buf(n * 16, STORAGE | SRC, 'shell velocities'),
       3: buf(n * 8, STORAGE | SRC, 'shell polar'),
       4: buf(128 * 4, STORAGE | SRC, 'shell histogram'),
-      5: buf(6 * 16, STORAGE | SRC, 'shell arcs'),
+      5: buf(SHELL_ARC_SLOTS * 16, STORAGE | SRC, 'shell arcs'),
       6: keep(bufferWithData(d, scene.pool, STORAGE, 'shell pool')),
       7: keep(bufferWithData(d, scene.dotBase, STORAGE, 'shell dot sizes')),
       8: buf(n * INSTANCE_LAYOUT.size, STORAGE | SRC, 'shell dots'),
@@ -138,7 +138,9 @@ export class GpuShells {
       },
       1,
     );
-    this.arcs = arcsOf(new Float32Array(await readBuffer(d, this.buffers[5] as GPUBuffer, 6 * 16)));
+    this.arcs = arcsOf(
+      new Float32Array(await readBuffer(d, this.buffers[5] as GPUBuffer, SHELL_ARC_SLOTS * 16)),
+    );
     if (scene.opts.arcs) this.arcs = [...scene.opts.arcs];
 
     // the arcs as ribbons through a face-on camera

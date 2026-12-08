@@ -136,6 +136,12 @@ fn polar_hist(@builtin(global_invocation_id) id: vec3<u32>) {
   atomicAdd(&hist[side * BINS + bin], 1u);
 }
 
+// `dynAuto` (ADR 0127): a shell's edge is traced further round the axis than v21's 85th percentile
+// of the polar angles and 0.35–1.3 rad clamp, so it bends as a shell does
+const OPEN_PCT_AUTO = 0.95;
+const OPEN_MIN_AUTO = 0.6;
+const OPEN_MAX_AUTO = 1.5;
+
 fn count_of(side: u32, b: u32) -> f32 {
   return f32(atomicLoad(&hist[side * BINS + b]));
 }
@@ -147,15 +153,27 @@ fn detect() {
     for (var b = 1u; b < BINS - 1u; b++) {
       sm[b] = (count_of(side, b - 1u) + 2.0 * count_of(side, b) + count_of(side, b + 1u)) / 4.0;
     }
-    // the three biggest drops, in order (a drop, then the earlier bin)
-    var top_drop = array<f32, 3>(-1.0, -1.0, -1.0);
-    var top_bin = array<u32, 3>(0u, 0u, 0u);
+    // the three biggest drops (`dynAuto`: the eight), in order (a drop, then the earlier bin)
+    var nmax = 3u;
+    if (sim.spread != 0u) {
+      nmax = 8u;
+    }
+    // v21's test: a drop of 45% over two bins, and 1/250 of the stars in the bin; `dynAuto` keeps a
+    // gentler ladder rung (30%, 1/400)
+    var dmin = 45.0;
+    var nfac = 250.0;
+    if (sim.spread != 0u) {
+      dmin = 30.0;
+      nfac = 400.0;
+    }
+    var top_drop = array<f32, 8>(-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0);
+    var top_bin = array<u32, 8>(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
     for (var b = 3u; b < BINS - 2u; b++) {
       let drop = sm[b] - sm[b + 2u];
-      if (sm[b] >= sm[b - 1u] && sm[b] >= sm[b + 1u] && drop * 100.0 > 45.0 * sm[b] && sm[b] * 250.0 > f32(sim.n)) {
+      if (sm[b] >= sm[b - 1u] && sm[b] >= sm[b + 1u] && drop * 100.0 > dmin * sm[b] && sm[b] * nfac > f32(sim.n)) {
         var d = drop;
         var k = b;
-        for (var j = 0u; j < 3u; j++) {
+        for (var j = 0u; j < nmax; j++) {
           if (d > top_drop[j]) {
             let td = top_drop[j];
             let tk = top_bin[j];
@@ -171,9 +189,9 @@ fn detect() {
     if (side == 1u) {
       sgn = -1.0;
     }
-    for (var j = 0u; j < 3u; j++) {
+    for (var j = 0u; j < 8u; j++) {
       var arc = vec4<f32>(0.0);
-      if (top_drop[j] >= 0.0) {
+      if (j < nmax && top_drop[j] >= 0.0) {
         let R = (f32(top_bin[j]) + 0.8) / f32(BINS) * RMAX;
         // the stars at this radius on this side, and the 85th percentile of their polar angles
         var cnt = 0u;
@@ -185,7 +203,11 @@ fn detect() {
         }
         var open = 0.6;
         if (cnt > 0u) {
-          let k = u32(floor(f32(cnt) * 0.85));
+          var pct = 0.85;
+          if (sim.spread != 0u) {
+            pct = OPEN_PCT_AUTO;
+          }
+          let k = u32(floor(f32(cnt) * pct));
           var lo = 0u;
           var hi = 0x7f800000u;
           for (var it = 0u; it < 31u; it++) {
@@ -205,9 +227,15 @@ fn detect() {
           }
           open = bitcast<f32>(lo);
         }
-        arc = vec4<f32>(R, sgn, min(1.3, max(0.35, open)), 1.0);
+        var o_lo = 0.35;
+        var o_hi = 1.3;
+        if (sim.spread != 0u) {
+          o_lo = OPEN_MIN_AUTO;
+          o_hi = OPEN_MAX_AUTO;
+        }
+        arc = vec4<f32>(R, sgn, min(o_hi, max(o_lo, open)), 1.0);
       }
-      arcs[side * 3u + j] = arc;
+      arcs[side * 8u + j] = arc;
     }
   }
 }

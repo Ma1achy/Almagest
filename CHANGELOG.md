@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The shell ladder and the shell's limb (ADR 0127, proposed), with `dynAuto`: up to eight shells a side with a gentler rung test, a wider opening (95th percentile, 0.6–1.5 rad), and in the scene each shell drawn as two meridians instead of a flat arc and a rim; the GPU test allows twice the offset for any integration over 4,000 steps.
 - Natural shells (ADR 0123, proposed), with `dynAuto`: 30% of the satellite's stars start on a wide bell (an envelope), so shells reach past v21's edge near 3.5 while the core keeps its crisp ones, and the infall axis lies along the host's major axis (`shellAxis` is an offset from its default of 30°).
 - Natural streams and jets (ADR 0112, proposed), with `dynAuto` (0 in the core, 1 on the page): a stellar stream keeps a nearly constant width and has a leading arm as well as a trailing one (v21: it fans out eleven times, one arm), and a jet is as long as its host allows (0.3 of v21's on a disc, 0.7 on an elliptical) with a counter-jet that is as long but fainter.
 - The lens is applied once, to what lies behind it, and keeps surface brightness (ADR 0107, proposed), with `lensField`: a deep-field drawing is no longer sheared by v21's weak-lens stand-in as well as lensed; the foreground stars and companions are not lensed (they lie in front of the lens); and a magnified image is drawn with up to three more copies of each dot, so an arc is as dense as its source.

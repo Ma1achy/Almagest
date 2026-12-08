@@ -173,7 +173,7 @@ export class CpuShells {
     this.init();
     const steps = shellSteps(this.p);
     this.integrate(0, steps);
-    this.arcs = detectArcsCpu(this.xs, this.n);
+    this.arcs = detectArcsCpu(this.xs, this.n, !!this.p.auto);
   }
 
   /**
