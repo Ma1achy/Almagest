@@ -19,3 +19,13 @@ The hole follows the host's inclination and position angle. The density is analy
 ## Amendment: the two GPU raster failures were not the thinning
 
 On the branch the `skyAuto` orbit and zoom 2.5 cases failed with a raster difference of exactly 0.25. The thinning was not the cause: in every failing case the galaxy, dot and capsule counts match and every position agrees to under 4e-4 px, so both engines keep the same galaxies. The difference is 4–12 values (1–3 pixels) of about 10⁵: a stroke or dot edge within 1e-4 px of a pixel's coverage boundary falls either side of it on the two engines, and the whole step (0.25, or 0.47 on a doubled edge) shows in that pixel. `main` fails three other cases the same way (Deep field s7 at zoom 0.4, Grand design s7 field 1 in orbit, Hand wobble s11 at zoom 0.4), so the cause is older than this flag. The GPU test now holds the non-lens cases to at most 32 values over 1/255 and none above 0.5, which a real fault (a galaxy on one side only, a wrong tint) exceeds by orders of magnitude. The suite also prints the count per case.
+
+## The edge-pixel flips: what is and is not known
+
+An instrumented run of the sky GPU suite dumped the differing pixels of the three cases that fail without the tolerance. Each case has one to three pixels that differ, never more, while positions agree to under 3e-4 px:
+
+- Deep field s7 zoom 0.4: three pixels, differing by 0.25, 0.25 and 0.0055.
+- Grand design s7 orbit: two pixels, differing by 0.108 and 0.468.
+- Hand wobble s11 zoom 0.4: one pixel, differing by 0.25.
+
+The 0.25 steps are one of the four pen-line samples (`rasteriseCapsules` / `fs_pen_mask`: a hard inside test at each of four sample positions) landing on the other side of a capsule edge. The other differences (0.0055, 0.108, 0.468) are not multiples of 0.25 and so come from the sprite (dot) pass, not the pen lines. The cause of the rounding itself is not established: the capsule and dot positions differ by up to 3e-4 px between the compute kernels and their CPU twins, and a hard sample test turns any such difference at an edge into a whole step. Which operation differs (a fused multiply-add in the shader, or the GPU's sin/cos) has not been isolated, so the tolerance of ≤ 32 values over 1/255 stays, and it is a bound, not a proof.
