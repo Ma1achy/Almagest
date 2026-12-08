@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Dwarfs by count, and a halo the stars feel (ADR 0124, proposed), with `orbitAuto`: three stars per galaxy may seed a tidal dwarf, so a tail has at most three; the test stars' halo pulls with the share of the live halo still around its core; the live halo starts in antipodal pairs with stratified radii, cutting the first pass's seed-to-seed scatter from 0.22 to 0.07.
 - The halo answers (ADR 0119, proposed), with `orbitAuto` and `nbody`: each galaxy's dark halo is 35% of the live particle budget, an isothermal sphere that pulls and is pulled, so a pass strips it and its wake drags the cores, where the rigid halo left no wake.
 - Friction by speed, and dwarfs at the tips (ADR 0116, proposed), with `orbitAuto`: the cores' drag falls as 1/(v² + v0²), the live system's baryons are spread for a flat curve, and tidal dwarfs gather toward the tail tips.
 - A bound merger with a flat rotation curve and warm discs (ADR 0111, proposed), with `orbitAuto` (0 in the core, 1 on the page): the encounter starts at 0.85 of the parabolic speed so the pair returns and merges, the friction scales with the satellite's mass (a minor merger sinks more slowly), the test stars' circular speed is flat within 10% from 0.64 to 3 units (v21 and ADR 0096: down 42%), and disc stars carry a velocity dispersion of 0.2 of the circular speed; plus an energy-drift test of the live N-body.

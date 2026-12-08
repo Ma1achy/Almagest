@@ -68,6 +68,13 @@ struct MView {
   // ADR 0093: 1 keeps the galaxies' character; the cores' separation in units of their radii
   mauto: f32,
   stage: f32,
+  // `orbitAuto` (ADR 0124): the stars that seed a tidal dwarf, three per galaxy (0xffffffff: none)
+  dw0: u32,
+  dw1: u32,
+  dw2: u32,
+  dw3: u32,
+  dw4: u32,
+  dw5: u32,
 }
 
 const STREAM_MERGER_SPRITES: u32 = 41u;
@@ -176,6 +183,16 @@ fn sprites(@builtin(global_invocation_id) id: vec3<u32>) {
   let outer = ic[i].z > 0.45;
   let roll = u01(i, 0u);
   let lane = pa.z;
+  // `orbitAuto`: a dwarf is one of the galaxy's own chosen stars, once it is in a tail
+  var is_dwarf_id = false;
+  if (mv.mauto > 1.5) {
+    if (second) {
+      is_dwarf_id = i == mv.dw3 || i == mv.dw4 || i == mv.dw5;
+    } else {
+      is_dwarf_id = i == mv.dw0 || i == mv.dw1 || i == mv.dw2;
+    }
+  }
+  let dwarf_here = is_dwarf_id && in_tail;
   var smooth_halo = false;
   if (mauto && pa.w != 0.0) {
     smooth_halo = true;
@@ -191,7 +208,7 @@ fn sprites(@builtin(global_invocation_id) id: vec3<u32>) {
   tide[tide[8] + i] = bitcast<u32>(dk_out);
   pen_k = pen;
 
-  if (mauto && lane > 0.0) {
+  if (mauto && lane > 0.0 && !dwarf_here) {
     // dust lanes on the trailing edge of each arm, carried along with the stars that make them
     let R = rn * core.w;
     if (R > 0.12 && pa.x > 0.0) {
@@ -227,7 +244,7 @@ fn sprites(@builtin(global_invocation_id) id: vec3<u32>) {
   if (in_tail) {
     p_star = p_star * 1.6;
   }
-  if (!hot && mv.star_mix > 0.01 && u01(i, 1u) < p_star) {
+  if (!hot && !dwarf_here && mv.star_mix > 0.01 && u01(i, 1u) < p_star) {
     mstar(i, 3u, p, in_tail && u01(i, 2u) < 0.25);
     return;
   }
@@ -236,13 +253,12 @@ fn sprites(@builtin(global_invocation_id) id: vec3<u32>) {
   if (mauto) {
     tail_k = 2.0;
   }
-  if (in_tail && roll < (0.012 * tail_k) * (0.4 + mv.knots)) {
+  if (in_tail && (is_dwarf_id || roll < (0.012 * tail_k) * (0.4 + mv.knots))) {
     // a tidal dwarf: a tight, brighter clump of new stars
-    var p_dwarf = 0.2;
+    var dwarf = mauto && u01(i, 11u) < 0.2;
     if (mv.mauto > 1.5) {
-      p_dwarf = 0.02 + 0.5 * smoothstep(0.0, 2.8, dcore / core.w - 1.15);
+      dwarf = is_dwarf_id;
     }
-    let dwarf = mauto && u01(i, 11u) < p_dwarf;
     var nk = 5u + u32(floor(u01(i, 10u) * 7.0));
     var spread = 5.0;
     var grow = 1.0;

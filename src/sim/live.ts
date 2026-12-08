@@ -107,6 +107,8 @@ export class LiveSystem {
   private readonly s2: Float64Array;
   /** halo particles per galaxy, 0 for the rigid halo */
   readonly nh: number;
+  /** the halo particles within the disc extent at the start, per galaxy */
+  private readonly halo0: number[] = [];
 
   constructor(
     readonly gals: readonly LiveGalaxy[],
@@ -145,13 +147,24 @@ export class LiveSystem {
       // isothermal (σ² = v²/2 per component)
       const Rh = LIVE_HALO_R * G.rmax;
       const sig = Math.sqrt((G.halo * G.mass) / 2);
+      // ADR 0124: the halo particles come in antipodal pairs (equal and opposite offsets and
+      // velocities), radii stratified over the pairs, so the halo starts with no net momentum or
+      // dipole and M(<r) has none of the Poisson noise of independent draws
+      const nPairs = Math.ceil(this.nh / 2);
       for (let i = 0; i < this.nh; i++) {
         const p = this.first[g] + nl + i;
-        const k = HALO_INDEX + g * 65536 + i;
         this.gal[p] = g;
         this.m[p] = (G.halo * G.mass * Rh) / this.nh;
         this.s2[p] = o.haloRc2;
-        const r = Rh * randF32(o.seed, Stream.mergerInit, k, 300);
+        if (i % 2 === 1) {
+          for (let d = 0; d < 3; d++) {
+            this.x[3 * p + d] = 2 * (G.core[d] as number) - (this.x[3 * (p - 1) + d] as number);
+            this.v[3 * p + d] = 2 * (G.core[3 + d] as number) - (this.v[3 * (p - 1) + d] as number);
+          }
+          continue;
+        }
+        const k = HALO_INDEX + g * 65536 + i;
+        const r = (Rh * (i / 2 + randF32(o.seed, Stream.mergerInit, k, 300))) / nPairs;
         const zz = 2 * randF32(o.seed, Stream.mergerInit, k, 301) - 1;
         const t = randF32(o.seed, Stream.mergerInit, k, 302) * 6.283185307179586;
         const q = Math.sqrt(1 - zz * zz);
@@ -164,6 +177,7 @@ export class LiveSystem {
       }
     });
     this.place();
+    for (let g = 0; g < this.ng; g++) this.halo0[g] = this.nh > 0 ? this.haloWithin(g) : 0;
   }
 
   /** The tracers' discs: exponential, thin, on the circular speed the system's own pull gives. */
@@ -360,6 +374,34 @@ export class LiveSystem {
         add(a, 3 * c + 2, -(dz * r));
       }
     }
+  }
+
+  /** the halo particles of galaxy `g` within its disc extent of its core */
+  private haloWithin(g: number): number {
+    const G = this.gals[g] as LiveGalaxy;
+    const f0 = (this.first[g] as number) + this.nl;
+    let k = 0;
+    for (let i = 0; i < this.nh; i++) {
+      const p = f0 + i;
+      const d = Math.hypot(
+        (this.x[3 * p] as number) - (this.x[3 * g] as number),
+        (this.x[3 * p + 1] as number) - (this.x[3 * g + 1] as number),
+        (this.x[3 * p + 2] as number) - (this.x[3 * g + 2] as number),
+      );
+      if (d <= G.rmax) k++;
+    }
+    return k;
+  }
+
+  /**
+   * How much of galaxy `g`'s live halo still sits within its disc extent of its core, as a share
+   * of what it started with (ADR 0124): 1 for the rigid halo. The test stars' halo is rigid, so the
+   * track hands them this share as the strength their halo pulls with.
+   */
+  haloBound(g: number): number {
+    if (this.nh === 0) return 1;
+    const in0 = this.halo0[g] as number;
+    return in0 > 0 ? Math.min(1, this.haloWithin(g) / in0) : 1;
   }
 
   kick(h: number): void {

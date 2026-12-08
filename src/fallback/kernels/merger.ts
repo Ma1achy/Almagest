@@ -363,8 +363,15 @@ export class CpuMergerStars {
     if ((s.h0 as number) > 0) {
       // the dark halos: an isothermal sphere's pull, h d / (d² + rc²) (ADR 0096)
       const hr = s.hrc2 as number;
-      const j0 = f((s.h0 as number) / f(f(f(f(d0x * d0x) + f(d0y * d0y)) + f(d0z * d0z)) + hr));
-      const j1 = f((s.h1 as number) / f(f(f(f(d1x * d1x) + f(d1y * d1y)) + f(d1z * d1z)) + hr));
+      // the strength carries the share of a live halo still around its core (ADR 0124; 1 otherwise)
+      const j0 = f(
+        f((s.h0 as number) * f(c[o0 + 3] as number)) /
+          f(f(f(f(d0x * d0x) + f(d0y * d0y)) + f(d0z * d0z)) + hr),
+      );
+      const j1 = f(
+        f((s.h1 as number) * f(c[o1 + 3] as number)) /
+          f(f(f(f(d1x * d1x) + f(d1y * d1y)) + f(d1z * d1z)) + hr),
+      );
       ax = f(ax + f(f(d0x * j0) + f(d1x * j1)));
       ay = f(ay + f(f(d0y * j0) + f(d1y * j1)));
       az = f(az + f(f(d0z * j0) + f(d1z * j1)));

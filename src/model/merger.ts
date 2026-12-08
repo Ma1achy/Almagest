@@ -17,8 +17,9 @@
  * The lens and shells of the merged scene (L1265–1266) are the other milestones'.
  */
 import type { Params } from '../core/params';
-import { Draws } from '../core/rng';
+import { Draws, randF32 } from '../core/rng';
 import { Stream } from '../core/streams';
+import { CpuMergerStars } from '../fallback/kernels/merger';
 import { MVIEW_LAYOUT, KEEP } from '../fallback/kernels/merger-sprites';
 import { DRAWING_WORDS } from '../marks/vector';
 import {
@@ -336,7 +337,75 @@ export function mergerPersp(P: Params, fr: MergerFraming, zoom: number): number 
   return P.depthAuto > 0 ? (GALAXY_PERSP * fr.sc) / (UNIT_SCALE * zoom) : 0;
 }
 
+/** `orbitAuto` (ADR 0124): tidal dwarfs per galaxy, and the value of an empty slot. */
+export const DWARFS_PER_GALAXY = 3;
+export const NO_DWARF = 0xffffffff;
+const dwarfCache = new WeakMap<object, number[]>();
+
+/**
+ * The stars that may seed a tidal dwarf, three per disc galaxy (a sentinel for an elliptical): out
+ * in the disc's outer third, one on the side facing the other galaxy (the near tail's), one on the
+ * far side (the counter-tail's) and one a quarter turn round, where the stars the encounter strips
+ * start. A tail therefore never has more than three dwarfs; whether it has one depends on the
+ * encounter (tests/unit/dwarfs.test.ts measures how often). The choice is the engine's own draws
+ * on the sprite stream, so both engines read the same ids.
+ */
+export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): number[] {
+  const hit = dwarfCache.get(desc);
+  if (hit) return hit;
+  const S = new CpuMergerStars(desc);
+  S.init();
+  const out: number[] = [];
+  const n0 = desc.n[0];
+  for (let g = 0; g < 2; g++) {
+    const G = desc.gals[g as 0 | 1];
+    const H = desc.gals[(1 - g) as 0 | 1];
+    const lo = g === 0 ? 0 : n0;
+    const hi = g === 0 ? n0 : desc.total;
+    const sx = H.core[0] - G.core[0];
+    const sy = H.core[1] - G.core[1];
+    const sz = H.core[2] - G.core[2];
+    const phi = Math.atan2(
+      sx * G.e2[0] + sy * G.e2[1] + sz * G.e2[2],
+      sx * G.e1[0] + sy * G.e1[1] + sz * G.e1[2],
+    );
+    const quarter = randF32(desc.key, Stream.mergerSprites, g, 231) < 0.5 ? 1 : -1;
+    const aim = [phi, phi + Math.PI, phi + (quarter * Math.PI) / 2];
+    for (let k = 0; k < DWARFS_PER_GALAXY; k++) {
+      let best = NO_DWARF;
+      let bestU = 2;
+      if (!hot[g]) {
+        for (let i = lo; i < hi; i++) {
+          if ((S.ic[i * 4 + 2] ?? 0) < 0.6) continue;
+          const th = Math.atan2(S.ic[i * 4 + 1] ?? 0, S.ic[i * 4] ?? 0);
+          const dth = Math.abs(
+            Math.atan2(Math.sin(th - (aim[k] ?? 0)), Math.cos(th - (aim[k] ?? 0))),
+          );
+          if (dth > 0.6) continue;
+          // the outermost star of the sector: it goes furthest out, to the tail's tip
+          const u =
+            1 - (S.ic[i * 4 + 2] ?? 0) + 1e-3 * randF32(desc.key, Stream.mergerSprites, i, 230);
+          if (u < bestU) {
+            bestU = u;
+            best = i;
+          }
+        }
+      }
+      out.push(best);
+    }
+  }
+  dwarfCache.set(desc, out);
+  return out;
+}
+
 /** The values of the `MView` uniform of compute/merger-sprites.wgsl. */
+function dwarfUniform(scene: MergerScene): Record<string, number> {
+  const ids = scene.P.orbitAuto > 0 && scene.P.mergeAuto > 0 ? dwarfIds(scene.desc, scene.hot) : [];
+  const o: Record<string, number> = {};
+  for (let k = 0; k < 2 * DWARFS_PER_GALAXY; k++) o[`dw${k}`] = ids[k] ?? NO_DWARF;
+  return o;
+}
+
 export function mergerViewUniform(
   scene: MergerScene,
   fr: MergerFraming,
@@ -402,6 +471,7 @@ export function mergerViewUniform(
     n_star_tiles: scene.meta.stars.count,
     hot0: scene.hot[0] ? 1 : 0,
     hot1: scene.hot[1] ? 1 : 0,
+    ...dwarfUniform(scene),
   };
 }
 

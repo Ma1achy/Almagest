@@ -170,6 +170,11 @@ export interface CorePhase {
    * closing half kick.
    */
   pos: Float64Array;
+  /**
+   * With a live halo (`orbitAuto` and `nbody`, ADR 0124): the share of each galaxy's halo still within
+   * its disc extent of its core at each kick, 2 numbers per entry of `pos`; absent for the rigid halo
+   */
+  bound?: Float32Array;
   /** the cores' full state at each snapshot (12 numbers each: both cores' position and velocity) */
   snaps: Float64Array;
   /** snapshot count, the closing one included */
@@ -357,9 +362,11 @@ function coreTrackOf(
         c[d] = (c[d] as number) + (c[d + 3] as number) * dt;
       }
   };
-  const positions = (out: Float64Array, k: number) => {
+  const positions = (out: Float64Array, k: number, bound?: Float32Array) => {
     for (let g = 0; g < 2; g++)
       for (let d = 0; d < 3; d++) out[k * 6 + g * 3 + d] = (C[g] as number[])[d] as number;
+    // the share of each live halo still around its core (ADR 0124)
+    if (bound && L) for (let g = 0; g < 2; g++) bound[k * 2 + g] = L.haloBound(g);
   };
   const state = (out: number[]) => {
     for (const c of C) out.push(...c);
@@ -373,13 +380,14 @@ function coreTrackOf(
    */
   const phase = (n: number, every: number, withStart: boolean): CorePhase => {
     const pos = new Float64Array(Math.max(n, 0) * 6 + 6 || 6);
+    const bound = L && L.nh > 0 ? new Float32Array(pos.length / 3).fill(1) : undefined;
     const snaps: number[] = [];
     let count = 0;
     if (withStart) {
       state(snaps);
       count++;
     }
-    positions(pos, 0);
+    positions(pos, 0, bound);
     kick(dt / 2);
     for (let st = 0; st < n; st++) {
       if (st > 0 && st % every === 0) {
@@ -387,12 +395,19 @@ function coreTrackOf(
         count++;
       }
       drift();
-      positions(pos, st + 1);
+      positions(pos, st + 1, bound);
       kick(st === n - 1 ? dt / 2 : dt);
     }
     state(snaps);
     count++;
-    return { steps: n, every, pos, snaps: Float64Array.from(snaps), nSnaps: count };
+    return {
+      steps: n,
+      every,
+      pos,
+      snaps: Float64Array.from(snaps),
+      nSnaps: count,
+      ...(bound ? { bound } : {}),
+    };
   };
 
   // the snapshot at the start is taken before the opening kick (app23.js:L358)
@@ -424,7 +439,7 @@ function coreTrackOf(
 }
 
 /** The live system of a merger (ADR 0099): both galaxies' cores and tracers, from the cores' start `C`. */
-function liveSystemOf(
+export function liveSystemOf(
   p: MergerParams,
   C: readonly CoreState[],
   steps: number,
@@ -1067,15 +1082,19 @@ export function describeMerger(
     total: (k1 + k2 + track.chosen.nSnaps + track.future.nSnaps) * 2,
   };
   const cores = new Float32Array(off.total * 4);
-  const put = (entry: number, c: ArrayLike<number>, o: number) => {
+  // the w of an entry is the strength the halo pulls with there: 1 (ADR 0124 lowers it for a live halo)
+  const put = (entry: number, c: ArrayLike<number>, o: number, w = 1) => {
     cores[entry * 4] = c[o] as number;
     cores[entry * 4 + 1] = c[o + 1] as number;
     cores[entry * 4 + 2] = c[o + 2] as number;
+    cores[entry * 4 + 3] = w;
   };
   for (let k = 0; k < k1; k++)
-    for (let g = 0; g < 2; g++) put(off.pos1 + k * 2 + g, track.chosen.pos, k * 6 + g * 3);
+    for (let g = 0; g < 2; g++)
+      put(off.pos1 + k * 2 + g, track.chosen.pos, k * 6 + g * 3, track.chosen.bound?.[k * 2 + g]);
   for (let k = 0; k < k2; k++)
-    for (let g = 0; g < 2; g++) put(off.pos2 + k * 2 + g, track.future.pos, k * 6 + g * 3);
+    for (let g = 0; g < 2; g++)
+      put(off.pos2 + k * 2 + g, track.future.pos, k * 6 + g * 3, track.future.bound?.[k * 2 + g]);
   for (let s = 0; s < track.chosen.nSnaps; s++)
     for (let g = 0; g < 2; g++) put(off.snapc1 + s * 2 + g, track.chosen.snaps, s * 12 + g * 6);
   for (let s = 0; s < track.future.nSnaps; s++)
