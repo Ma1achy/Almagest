@@ -10,7 +10,7 @@
  * changes the strokes of the ring, the bar and the tail. Here each curve has its own index on the
  * `curves` stream (CurveIndex), so a curve's choices depend on that curve only.
  */
-import { barLenOf, pitchOf, type Params } from '../core/params';
+import { barLenOf, pitchOf, ringROf, type Params } from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -239,7 +239,7 @@ export function curves(
     const pts: Vec3[] = [];
     for (let a = 0; a <= 180; a++) {
       const t = (a / 180) * 2 * Math.PI;
-      pts.push([P.ringR * Math.cos(t), P.ringR * Math.sin(t), 0]);
+      pts.push([ringROf(P) * Math.cos(t), ringROf(P) * Math.sin(t), 0]);
     }
     C.push({
       pts,

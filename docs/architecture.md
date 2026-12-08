@@ -95,6 +95,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0108](adr/0108-a-natural-disc.md) | _Proposed:_ with `discAuto` the arms run to 3–3.8 scale lengths, the radial profile has no step at their end, and the disc truncates smoothly |
 | [0109](adr/0109-a-natural-bar.md) | _Proposed:_ with `barAuto` the bar is 1–1.7 scale lengths with 10–20% of the light |
 | [0110](adr/0110-thickness-and-bulge-by-type.md) | _Proposed:_ with `typeAuto` the disc's thickness and the bulge's size follow the galaxy's type |
+| [0117](adr/0117-bar-ends.md) | _Proposed:_ with `barEnds` a bar has ansae at its ends, the ring lies at its end and two dust lanes run along it |
 
 ## Modules
 

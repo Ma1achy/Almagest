@@ -689,6 +689,7 @@ async function start(): Promise<void> {
                 armsAuto: 1,
                 discAuto: 1,
                 barAuto: 1,
+                barEnds: 1,
                 typeAuto: 1,
                 popAuto: 1,
                 depthAuto: 1,

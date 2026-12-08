@@ -522,6 +522,12 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     px = x;
     py = f(f(r.gauss() * f(0.1)) * bl);
     pz = f(r.gauss() * f(0.04));
+    if (flags & GalaxyFlag.barEnds && r.next() < f(0.22)) {
+      // an ansa (ADR 0117): a tight bright knot at each end of the bar, a little past its edge
+      const s = x < 0 ? f(-1) : f(1);
+      px = f(f(s * f(bl * f(0.96))) + f(f(0.05 * bl) * r.gauss()));
+      py = f(f(0.06 * bl) * r.gauss());
+    }
   } else if (comp === 3) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243–245)
     let th: number;

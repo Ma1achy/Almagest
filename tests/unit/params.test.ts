@@ -55,6 +55,7 @@ const EXTRA_KEYS = {
   armsAuto: 0,
   discAuto: 0,
   barAuto: 0,
+  barEnds: 0,
   typeAuto: 0,
   nbody: 0,
 };

@@ -220,6 +220,7 @@ export const SCHEMA: { readonly [K in ParamKey]: ParamSpec } = {
   armsAuto: choice('Arms wind alike (stay opposite)', ONOFF),
   discAuto: choice('Natural disc (long arms, truncated)', ONOFF),
   barAuto: choice('Natural bar (length of a real bar)', ONOFF),
+  barEnds: choice('Bar ends: ansae, ring and dust lanes', ONOFF),
   typeAuto: choice('Thickness and bulge size by galaxy type', ONOFF),
   popAuto: choice('Population detail', ONOFF),
   peanut: choice('Peanut bulge (barred)', ONOFF),

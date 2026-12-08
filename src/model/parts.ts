@@ -22,7 +22,7 @@
  * Left for later milestones: the sky (`skyParts`: deep field, foreground stars, companions, M7)
  * and the parts of mergers and lensed sources (M8, M9).
  */
-import { barLenOf, type Params } from '../core/params';
+import { barLenOf, ringROf, type Params } from '../core/params';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
 import type { Instance } from '../marks/instance';
@@ -562,7 +562,7 @@ export function vectorRows(
     add('bars', { ...centre, tile: pk.bar, m: chain(D, Sm(bs, bs)) });
   }
   if (pk.ring) {
-    const rs = 2 * P.ringR * sc * 1.04;
+    const rs = 2 * ringROf(P) * sc * 1.04;
     add('rings', {
       ...centre,
       alpha: 0.55,

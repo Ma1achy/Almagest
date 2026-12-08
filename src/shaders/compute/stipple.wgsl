@@ -105,6 +105,7 @@ const FLAG_POP: u32 = 64u;
 const FLAG_PROLATE: u32 = 128u;
 const FLAG_DISC_AUTO: u32 = 256u;
 const FLAG_TYPE_AUTO: u32 = 512u;
+const FLAG_BAR_ENDS: u32 = 1024u;
 
 // noise salts (NoiseSalt in src/core/noise.ts)
 const SALT_FLOCC: u32 = 1u;
@@ -564,9 +565,16 @@ fn sample(i: u32) {
     let bl = galaxy.bar_len;
     var x = next() * 2.0 - 1.0;
     x = (sign(x) * pow(abs(x), 0.8)) * bl;
-    let y = (gauss() * 0.1) * bl;
+    var y = (gauss() * 0.1) * bl;
     let z = gauss() * 0.04;
     p = vec3<f32>(x, y, z);
+    if ((flags & FLAG_BAR_ENDS) != 0u && next() < 0.22) {
+      // an ansa (ADR 0117): a tight bright knot at each end of the bar, a little past its edge
+      let s = select(1.0, -1.0, x < 0.0);
+      let ax = s * (bl * 0.96) + (0.05 * bl) * gauss();
+      y = (0.06 * bl) * gauss();
+      p = vec3<f32>(ax, y, z);
+    }
   } else if (comp == 3u) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243-245)
     var th = 0.0;

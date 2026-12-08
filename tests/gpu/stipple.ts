@@ -96,6 +96,11 @@ const CASES: [string, Params][] = [
       popAuto: 1,
     }),
   ]),
+  // bar ends (ADR 0117): the ansae at the ends of the bar, in both engines
+  ...['Barred spiral', 'Grand design'].map((n): [string, Params] => [
+    `${n} s7, bar ends`,
+    presetParams(n, 7, { barEnds: 1, barAuto: 1, bar: 0.8, discAuto: 1, thinAuto: 1 }),
+  ]),
   // the galaxy's own perspective (ADR 0084): marks scale by depth, in both projections
   ...['Grand design', 'Barred spiral', 'Edge-on with dust'].map((n): [string, Params] => [
     `${n} s7, perspective`,
