@@ -8,7 +8,7 @@
  * (`P`, `VAR`, `PEN`, `RMAX`).
  */
 import { streamCount, streamOrbit } from './stream-orbits';
-import type { Params } from '../core/params';
+import { armStrengthOf, barLenOf, pitchOf, type Params } from '../core/params';
 import type { StructLayout } from '../marks/instance';
 import { dotSprite, penWeights, type DrawingsMeta, type Variation } from './variation';
 import { GROUP_STRIDE, markGroups, type MarkGroup, type RingKnotPick } from './clumps';
@@ -43,6 +43,18 @@ export const SHAPE = {
   size: 2 * MAX_ARMS + MAX_SPURS + MAX_DUST,
 } as const;
 
+/**
+ * How thick the disc is by Hubble type, as a factor on `thick` (ADR 0110, `typeAuto`): real discs
+ * run from h_z/h of about 0.05 for a late spiral (Sc) to 0.15 and more for an early one (Sa, S0),
+ * which the bulge fraction stands for.
+ */
+export const thicknessByType = (bulge: number) => Math.min(1.8, Math.max(0.6, 0.6 + 2.5 * bulge));
+/**
+ * How large the bulge is by type, as a factor on `bulgeSize` (ADR 0110): a late spiral's is a tiny
+ * pseudobulge (about 0.1 scale lengths), an early one's a classical bulge of 0.3–0.5.
+ */
+export const bulgeSizeByType = (bulge: number) => 0.5 + 2.5 * Math.sqrt(Math.max(0, bulge));
+
 /** Galaxy flags. */
 export const GalaxyFlag = {
   armsOn: 1,
@@ -54,6 +66,10 @@ export const GalaxyFlag = {
   popAuto: 64,
   /** an elliptical (bulge ≥ 0.95) is a prolate spheroid: both short axes take `bulge_flat` (ADR 0094) */
   prolate: 128,
+  /** a natural disc: arms fade out over a scale length, the acceptance keeps the radial profile, a smooth truncation (ADR 0108) */
+  discAuto: 256,
+  /** a thin layer of 0.75 of the thickness, not 0.4 (ADR 0110) */
+  typeAuto: 512,
 } as const;
 
 /** The fields of the `Galaxy` uniform of stipple.wgsl, in order: scalars only. */
@@ -244,7 +260,8 @@ export function describeGalaxy(
   const so = Array.from({ length: streams }, (_, q) => streamOrbit(P.seed, q));
   const wb = P.bulge;
   const wh = P.halo * 0.25;
-  const wbar = P.bar * 0.4 * (1 - P.bulge);
+  // a real bar holds 10–20% of the light, not v21's 28% (`barAuto`, ADR 0109)
+  const wbar = P.bar * (P.barAuto > 0 ? 0.25 : 0.4) * (1 - P.bulge);
   const wring = P.ring * 0.34 * (1 - P.bulge);
   const wd = Math.max(0, 1 - wb - wh - wbar - wring);
   const armsOn = P.arms >= 1 && P.bulge < 0.98;
@@ -277,7 +294,9 @@ export function describeGalaxy(
       (P.bulgeAuto > 0 && P.bulge >= 0.95 ? GalaxyFlag.prolate : 0) |
       (P.starsAuto > 0 ? GalaxyFlag.starsSmooth : 0) |
       (P.thinAuto > 0 ? GalaxyFlag.thinDisc : 0) |
-      (P.popAuto > 0 ? GalaxyFlag.popAuto : 0),
+      (P.popAuto > 0 ? GalaxyFlag.popAuto : 0) |
+      (P.discAuto > 0 ? GalaxyFlag.discAuto : 0) |
+      (P.typeAuto > 0 ? GalaxyFlag.typeAuto : 0),
     key,
     n_groups: 0,
     c_bulge: f(wb),
@@ -286,17 +305,21 @@ export function describeGalaxy(
     c_ring: f(wb + wh + wbar + wring),
     tot: f(wb + wh + wbar + wring + wd),
     // the spheroid's 3D half-mass radius is 1.33 of its effective radius; the kernel's is 1.788 a
-    bulge_a: f(smooth3d ? (1.33 * P.re) / 1.788 : 0.22 * P.bulgeSize),
+    bulge_a: f(
+      smooth3d
+        ? (1.33 * P.re) / 1.788
+        : 0.22 * P.bulgeSize * (P.typeAuto > 0 ? bulgeSizeByType(P.bulge) : 1),
+    ),
     bulge_flat: f(P.bulgeFlat),
-    bar_len: f(P.barLen),
+    bar_len: f(barLenOf(P)),
     ring_r: f(P.ringR),
-    thick: f(P.thick),
-    pitch: f(P.pitch),
-    arm_strength: f(P.armStrength),
+    thick: f(P.thick * (P.typeAuto > 0 ? thicknessByType(P.bulge) : 1)),
+    pitch: f(pitchOf(P)),
+    arm_strength: f(armStrengthOf(P)),
     arm_width: f(P.armWidth),
     flocc: f(P.flocc),
-    arm_r0: f(barred ? Math.max(0.2, P.barLen) : 0.25),
-    arm_inner: f(barred ? P.barLen : 0.3),
+    arm_r0: f(barred ? Math.max(0.2, barLenOf(P)) : 0.25),
+    arm_inner: f(barred ? barLenOf(P) : 0.3),
     patchy: f(P.patchy),
     irr: f(P.irr),
     sersic_n: f(nB),

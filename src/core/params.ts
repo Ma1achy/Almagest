@@ -140,6 +140,9 @@ export const DEF = {
   lens2Z: 80,
   armsAuto: 0,
   orbitAuto: 0,
+  discAuto: 0,
+  barAuto: 0,
+  typeAuto: 0,
   nbody: 0,
 } as const;
 
@@ -169,4 +172,31 @@ export function withDefaults(overrides: Partial<Params> = {}): Params {
   for (const k of Object.keys(overrides))
     if (!(k in DEF)) throw new Error(`unknown parameter ${JSON.stringify(k)}`);
   return { ...DEF, ...overrides };
+}
+
+/**
+ * The bar's semi-major axis in scale lengths. v21's slider (0.2–0.9, 0.45 by default) is a third to
+ * a half of a real bar's, which is 1–1.7 scale lengths (Erwin 2005: about 1.2–1.5); with `barAuto`
+ * (ADR 0109) it is scaled by 2.6 and held to 1.7, which puts the default bar at 1.2 and leaves the
+ * arms, which start at its end, and the ring (at about 1.2 times it) where a real galaxy has them.
+ */
+export function barLenOf(P: Pick<Params, 'barLen' | 'barAuto'>): number {
+  return P.barAuto > 0 ? Math.min(1.7, P.barLen * 2.6) : P.barLen;
+}
+
+/**
+ * The arms' pitch angle in degrees. v21's slider reaches 60 and a preset 38, where real late
+ * spirals (Sc, Sd) are 20–30; with `discAuto` (ADR 0108) it is held to 30.
+ */
+export function pitchOf(P: Pick<Params, 'pitch' | 'discAuto'>): number {
+  return P.discAuto > 0 ? Math.min(P.pitch, 30) : P.pitch;
+}
+
+/**
+ * The share of the disc's old stars that follow the arms. v21's 0.8 gives the arms 5 times the
+ * density of the gaps between them; real old-star arms are 1.5–2 times (blue light up to 3–5),
+ * so with `discAuto` it is held to 0.5 (2:1; 2.7:1 with `thinAuto`'s 1.25).
+ */
+export function armStrengthOf(P: Pick<Params, 'armStrength' | 'discAuto'>): number {
+  return P.discAuto > 0 ? Math.min(P.armStrength, 0.5) : P.armStrength;
 }

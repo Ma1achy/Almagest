@@ -10,7 +10,7 @@
  * changes the strokes of the ring, the bar and the tail. Here each curve has its own index on the
  * `curves` stream (CurveIndex), so a curve's choices depend on that curve only.
  */
-import type { Params } from '../core/params';
+import { barLenOf, pitchOf, type Params } from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -114,9 +114,9 @@ export interface Curve {
  * `k` undefined is the unperturbed spiral.
  */
 export function armPhaseCpu(P: Params, V: Variation, R: number, k?: number): number {
-  const r0 = P.bar > 0.05 ? Math.max(0.2, P.barLen) : 0.25;
+  const r0 = P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) : 0.25;
   const a = k === undefined ? undefined : V.arms[k % V.arms.length];
-  const pitch = P.pitch * (a ? a.pitch : 1);
+  const pitch = pitchOf(P) * (a ? a.pitch : 1);
   let ph = Math.log(Math.max(R, r0) / r0) / Math.tan(clamp(pitch, 4, 60) * DEG);
   if (a) ph += a.phase + a.wig * Math.sin(R * a.wf + a.wp);
   return ph;
@@ -152,14 +152,20 @@ export function curves(
 
   if (P.arms >= 1 && P.bulge < 0.95 && P.armStyle === 'ribbons' && !P.ringOnlyLines) {
     // v21 parity: the arm curves start at barLen (not max(0.2, barLen) as armPhase does)
-    const r0 = P.bar > 0.05 ? P.barLen : 0.25;
+    const r0 = P.bar > 0.05 ? barLenOf(P) : 0.25;
     const fibres: Curve[] = [];
     for (let k = 0; k < P.arms; k++) {
       const r = at(CurveIndex.arms + k);
       const pts: Vec3[] = [];
       const off = (2 * Math.PI * k) / P.arms;
       const va = V.arms[k % V.arms.length];
-      const rmax = Math.min(va ? va.rmax : 2.1, 2.1 + 0.5 * (1 - P.bulge));
+      // `discAuto` (ADR 0108): the line-work follows the arm out to its own end (3–3.8), not v21's cap
+      const rmax =
+        P.discAuto > 0
+          ? va
+            ? va.rmax
+            : 3
+          : Math.min(va ? va.rmax : 2.1, 2.1 + 0.5 * (1 - P.bulge));
       for (let j = 0; j <= 160; j++) {
         const R = r0 + ((rmax - r0) * j) / 160;
         const th = armPhaseCpu(P, V, R, k) + off;
@@ -211,7 +217,7 @@ export function curves(
       if (!(picks?.spurs[i] ?? keep)) return;
       const pts: Vec3[] = [];
       const base = armPhaseCpu(P, V, sp.R0, sp.k) + (2 * Math.PI * sp.k) / P.arms;
-      const t = Math.tan(clamp(P.pitch * sp.pk, 10, 70) * DEG);
+      const t = Math.tan(clamp(pitchOf(P) * sp.pk, 10, 70) * DEG);
       for (let j3 = 0; j3 <= 30; j3++) {
         const R3 = sp.R0 + (sp.len * j3) / 30;
         const t3 = base + Math.log(R3 / sp.R0) / t;
@@ -249,9 +255,9 @@ export function curves(
   if (P.bar > 0.1 && P.barStyle === 'ribbon')
     C.push({
       pts: [
-        [-P.barLen, 0, 0],
+        [-barLenOf(P), 0, 0],
         [0, 0, 0],
-        [P.barLen, 0, 0],
+        [barLenOf(P), 0, 0],
       ],
       w: w * (1.2 + 1.6 * P.bar),
       k: pick('plain', at(CurveIndex.bar)),
