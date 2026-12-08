@@ -16,11 +16,12 @@ All behind `barEnds` and a barred galaxy (so v21 and flag 0 are unchanged):
 - **The arms start at the tip.** `arm_r0` is `BAR_TIP_R = hypot(1, 0.28)` of the bar's length, and the arm's phase is offset by `BAR_TIP_PHASE = atan(0.28)`, so arm 0 starts on (bl, 0.28 bl) and arm 1 on (−bl, −0.28 bl) (`armPhase` in both kernels, `armPhaseCpu`, the arm fibres' start).
 - **The arm's own phase and wiggle grow in** over 0.6 past the tip (`ss(r0, r0 + 0.6, R)`), so a wobble of 0.18 rad (armsAuto) does not pull the arm off the bar's end.
 - **The arms start with half their pitch** (`BAR_ARM_M` 0.25 → 0.5), 8° for the 16° barred spiral: at the tip the arm's heading is 97–99°, 22–24° from the bar's 75°, where it was 40° with the straight bar. Arms still leave within 15° of square to the radius (`tests/unit/bar-arms.test.ts`).
+- **The inner ring sits at the bar's end.** With `barEnds` or `barAuto`, `ringROf` is 1.1 of the bar's semi-major axis (`INNER_RING`), whatever the preset's `ringR` (Buta & Combes 1996; Comerón et al. 2014, ARRAKIS: inner rings at 1.0–1.2 a_bar). The Barred spiral's 1.35 ring was 2.7 times v21's 0.5 bar; ADR 0117's 1.2 becomes 1.1, just outside the hooked tip (1.04) the arms leave from. An outer ring placed from the inner one (2.19 of it, PR #58) then lands near 2.4 a_bar.
 - **The bulge** is at least 0.2 of the bar's length (`bulge_a`) and takes the boxy-peanut elongation along the bar (`GalaxyFlag.bulgePeanut`, ADR 0076) whenever `barEnds` is on.
 
 ## Measured
 
-Seeds 3, 7 and 11 of the Barred spiral preset: the bar's end stars sit at the hook's offset; arm 0 starts within 0.06 of the bar's length of the tip; the start heading's jump from the bar's end heading is 22–24° (a 25° gate); star density in the bar's footprint is 11 times the adjacent annulus (gate 2) and along its axis between bulge and tip 10 times (gate 1.5).
+Seeds 3, 6, 7 and 11 of the Barred spiral preset: the inner ring is 1.1 of the bar with `barEnds` and with `barAuto` alone (gate 1.0–1.3), and v21 keeps the preset's ring. Seeds 3, 7 and 11: the bar's end stars sit at the hook's offset; arm 0 starts within 0.06 of the bar's length of the tip; the start heading's jump from the bar's end heading is 22–24° (a 25° gate); star density in the bar's footprint is 11 times the adjacent annulus (gate 2) and along its axis between bulge and tip 10 times (gate 1.5).
 
 ## Not done
 

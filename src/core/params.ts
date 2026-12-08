@@ -178,14 +178,21 @@ export function withDefaults(overrides: Partial<Params> = {}): Params {
   return { ...DEF, ...overrides };
 }
 
+/** The inner ring's radius in bar semi-major axes, with `barEnds` or `barAuto` (ADR 0129). */
+export const INNER_RING = 1.1;
+
 /**
  * The radius of the ring. A real inner ring of a barred galaxy lies at the bar's end (1.0–1.3 of
- * its semi-major axis, Buta & Combes 1996); with `barEnds` (ADR 0117) it is 1.2 times the bar's.
+ * its semi-major axis, Buta & Combes 1996; Comerón et al. 2014, ARRAKIS): with `barEnds` or
+ * `barAuto` (ADR 0117, 0129) it is 1.1 times the bar's, just outside the hooked tip the arms leave
+ * from, whatever the preset's ring radius (the Barred spiral's 1.35 is 2.7 times v21's 0.5 bar).
  */
 export function ringROf(
   P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring'>,
 ): number {
-  return P.barEnds > 0 && P.bar > 0.05 && P.ring > 0.1 ? 1.2 * barLenOf(P) : P.ringR;
+  return (P.barEnds > 0 || P.barAuto > 0) && P.bar > 0.05 && P.ring > 0.1
+    ? INNER_RING * barLenOf(P)
+    : P.ringR;
 }
 
 /**

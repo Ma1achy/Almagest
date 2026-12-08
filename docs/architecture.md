@@ -112,7 +112,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0117](adr/0117-bar-ends.md) | _Proposed:_ with `barEnds` a bar has ansae at its ends, the ring lies at its end and two dust lanes run along it |
 | [0121](adr/0121-arms-leave-the-bar-square.md) | _Proposed:_ with `barEnds` the arms leave a bar's ends square to it, then wind on |
 | [0125](adr/0125-spurs-wind-as-the-arms-do-and-the-bar-lanes-cut-the-bar.md) | _Proposed:_ with `barEnds` spurs wind as the arms do and the bar's lanes sit at its edge and thin its stars |
-| [0129](adr/0129-the-bar-the-arms-and-the-bulge-are-one-system.md) | _Proposed:_ with `barEnds` the bar's end hooks into the arm it feeds, the arms start at its tip and the bulge is a fifth of the bar and elongated along it |
+| [0129](adr/0129-the-bar-the-arms-and-the-bulge-are-one-system.md) | _Proposed:_ with `barEnds` the bar's end hooks into the arm it feeds, the arms start at its tip, the inner ring sits at 1.1 of the bar and the bulge is a fifth of the bar and elongated along it |
 
 ## Modules
 

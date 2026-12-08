@@ -4,7 +4,14 @@
  * a fifth or more of the bar and elongated along it, and the bar stays far denser than its disc.
  */
 import { describe, expect, it } from 'vitest';
-import { BAR_TIP_PHASE, BAR_TIP_R, BAR_TIP_Y, barHook, barLenOf } from '../../src/core/params';
+import {
+  BAR_TIP_PHASE,
+  BAR_TIP_R,
+  BAR_TIP_Y,
+  barHook,
+  barLenOf,
+  ringROf,
+} from '../../src/core/params';
 import { presetParams } from '../../src/core/presets';
 import { Cls, armPhase, runStipple } from '../../src/fallback/kernels/stipple';
 import { GalaxyFlag } from '../../src/model/galaxy';
@@ -89,6 +96,21 @@ describe('the bar, arms and bulge of a barred spiral (ADR 0129)', () => {
         const [xa, ya] = at(g.arm_r0 + 0.6);
         expect(Math.atan2(ya * s, xa * s)).toBeGreaterThan(BAR_TIP_PHASE);
       }
+    }
+  });
+
+  it('puts the inner ring at 1.0–1.3 of the bar, just outside the tip the arms leave from', () => {
+    for (const seed of [3, 6, 7, 11]) {
+      for (const over of [{ barEnds: 1 }, { barEnds: 0, barAuto: 1 }]) {
+        const P = presetParams('Barred spiral', seed, { ...PAGE, ...over });
+        const ratio = ringROf(P) / barLenOf(P);
+        expect(ratio).toBeGreaterThanOrEqual(1.0);
+        expect(ratio).toBeLessThanOrEqual(1.3);
+        if (over.barEnds) expect(ringROf(P)).toBeGreaterThan(BAR_TIP_R * barLenOf(P));
+      }
+      // v21 keeps the preset's ring
+      const v = presetParams('Barred spiral', seed, {});
+      expect(ringROf(v)).toBe(v.ringR);
     }
   });
 
