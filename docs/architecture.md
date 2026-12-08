@@ -97,6 +97,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0110](adr/0110-thickness-and-bulge-by-type.md) | _Proposed:_ with `typeAuto` the disc's thickness and the bulge's size follow the galaxy's type |
 | [0117](adr/0117-bar-ends.md) | _Proposed:_ with `barEnds` a bar has ansae at its ends, the ring lies at its end and two dust lanes run along it |
 | [0121](adr/0121-arms-leave-the-bar-square.md) | _Proposed:_ with `barEnds` the arms leave a bar's ends square to it, then wind on |
+| [0125](adr/0125-spurs-wind-as-the-arms-do-and-the-bar-lanes-cut-the-bar.md) | _Proposed:_ with `barEnds` spurs wind as the arms do and the bar's lanes sit at its edge and thin its stars |
 
 ## Modules
 

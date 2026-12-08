@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Spurs wind as the arms do and the bar's lanes cut the bar (ADR 0125, proposed), with `barEnds`: a spur's winding uses the arms' bar-leaving pitch on the CPU sampler, `stipple.wgsl` and the ribbons; the bar's dust lanes move to its edge, get a continuous run of cull points, and thin the bar's stars.
 - Arms leave the bar square (ADR 0121, proposed), with `barEnds`: a barred spiral's arms start at a quarter of their pitch and reach it 0.5 of ln R out, so they leave the bar's ends within about 10° of square to it.
 - Bar ends (ADR 0117, proposed), with `barEnds` (0 in the core, 1 on the page): bright ansae at the ends of the bar, the ring at 1.2 of the bar's length, and two dust lanes along the bar's leading edge.
 - The lens is applied once, to what lies behind it, and keeps surface brightness (ADR 0107, proposed), with `lensField`: a deep-field drawing is no longer sheared by v21's weak-lens stand-in as well as lensed; the foreground stars and companions are not lensed (they lie in front of the lens); and a magnified image is drawn with up to three more copies of each dot, so an arc is as dense as its source.

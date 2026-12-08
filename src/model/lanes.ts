@@ -202,7 +202,7 @@ export function dustLanes(
       const bl = barLenOf(P);
       let s = 0;
       for (const sg of [1, -1]) {
-        for (let t = 0.12; t <= 0.9; t += 0.04, s++) {
+        for (let t = 0.1; t <= 0.92; t += 0.015, s++) {
           const nz = vnoise(
             t * 3 + (sg > 0 ? 0 : 9),
             31 + frac(P.seed * 0.01),
@@ -211,12 +211,17 @@ export function dustLanes(
             field,
           );
           if (nz > keep * 1.1) continue;
-          const yAt = (u: number) => -sg * bl * (0.05 + 0.07 * u * u);
+          // the bar's stars have σ = 0.1 of its length across it: a lane at 0.05–0.12 sits inside the dense
+          // bar and is lost in its ink; at the edge (1–2σ) it reads as a lane (ADR 0125)
+          const yAt = (u: number) => -sg * bl * (0.11 + 0.1 * u * u);
           const a: Vec3 = [sg * t * bl, yAt(t), 0];
           pts.push(a);
           const r = step(DustIndex.barLane + s);
           const dAng = r.gauss() * 0.05;
-          const len = 8 + 8 * r.f32();
+          const len = 11 + 9 * r.f32();
+          // the points are twice as dense as the hatches: the cull wants a continuous lane, the pen
+          // a hatch every other point
+          if (s % 2) continue;
           hatches.push({
             a,
             b: [sg * (t + 0.03) * bl, yAt(t + 0.03), 0],

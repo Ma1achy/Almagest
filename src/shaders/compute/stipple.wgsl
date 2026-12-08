@@ -147,6 +147,14 @@ fn gauss() -> f32 {
   return g;
 }
 
+// `barEnds`: the winding of an arm of pitch p (radians) at ln-radius u past its start (ADR 0121, 0125)
+fn bar_winding(p: f32, u: f32) -> f32 {
+  let p0 = BAR_ARM_M * p;
+  let b = p * (1.0 - BAR_ARM_M) / BAR_ARM_U;
+  let uc = min(u, BAR_ARM_U);
+  return (log(sin_f(p0 + b * uc)) - log(sin_f(p0))) / b + (u - uc) / tan_f(p);
+}
+
 // armPhase(R, k) (app23.js:L127)
 fn arm_phase(R: f32, k: u32) -> f32 {
   let r0 = galaxy.arm_r0;
@@ -156,14 +164,7 @@ fn arm_phase(R: f32, k: u32) -> f32 {
   let pitch = galaxy.pitch * s0.x;
   var ph = log(max(R, r0) / r0) / tan_f(clamp(pitch, 4.0, 60.0) * DEG);
   if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
-    // ADR 0121: the pitch grows from a quarter of itself over the first 0.5 of ln R, so the arm
-    // leaves the bar square to it; the integral of cot over a linear pitch is ln sin / slope
-    let p = clamp(pitch, 4.0, 60.0) * DEG;
-    let p0 = BAR_ARM_M * p;
-    let b = p * (1.0 - BAR_ARM_M) / BAR_ARM_U;
-    let u = log(max(R, r0) / r0);
-    let uc = min(u, BAR_ARM_U);
-    ph = (log(sin_f(p0 + b * uc)) - log(sin_f(p0))) / b + (u - uc) / tan_f(p);
+    ph = bar_winding(clamp(pitch, 4.0, 60.0) * DEG, log(max(R, r0) / r0));
   }
   ph = (ph + s0.z) + s1.x * sin_f(R * s1.y + s1.z);
   return ph;
@@ -237,7 +238,13 @@ fn arm_profile(R: f32, th: f32) -> f32 {
       continue;
     }
     let base = arm_phase(R0, u32(sk)) + per * sk;
-    let want = base + log(R / R0) / tan_f(clamp(galaxy.pitch * pk, 10.0, 70.0) * DEG);
+    let sp_p = clamp(galaxy.pitch * pk, 10.0, 70.0) * DEG;
+    var adv = log(R / R0) / tan_f(sp_p);
+    if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
+      let r0a = galaxy.arm_r0;
+      adv = bar_winding(sp_p, log(max(R, r0a) / r0a)) - bar_winding(sp_p, log(max(R0, r0a) / r0a));
+    }
+    let want = base + adv;
     let ds = wrap_pi(th - want) / half;
     let gs = (0.8 * exp(-(ds * ds) / (0.5 * w2))) * (1.0 - (R - R0) / len);
     if (gs > fv) {
@@ -742,6 +749,10 @@ fn sample(i: u32) {
     flags_out = FLAG_LANE | FLAG_CARVE;
   } else if (comp >= 2u) {
     flags_out = FLAG_CARVE;
+    // `barEnds`: the bar's stars feel the lane cull too, so its dust lanes read as gaps (ADR 0125)
+    if (comp == 2u && (flags & FLAG_BAR_ENDS) != 0u) {
+      flags_out = flags_out | FLAG_LANE;
+    }
   }
   var u_tau = 0.0;
   if (galaxy.dust > 0.0 && comp != 1u) {
