@@ -10,7 +10,7 @@
  * changes the strokes of the ring, the bar and the tail. Here each curve has its own index on the
  * `curves` stream (CurveIndex), so a curve's choices depend on that curve only.
  */
-import { barLenOf, pitchOf, ringROf, type Params } from '../core/params';
+import { barLenOf, OUTER_RING_Q, outerRingOf, pitchOf, ringROf, type Params } from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -272,6 +272,30 @@ export function curves(
       edgeAlpha: false,
       role: 'ring',
     });
+    // `spiralLit` (ADR 0130): the outer ring's ribbon, fainter, on its ellipse
+    const Ro = outerRingOf(P);
+    if (Ro > 0) {
+      const across = (P.seed & 1) === 0;
+      const po: Vec3[] = [];
+      for (let a = 0; a <= 180; a++) {
+        const t = (a / 180) * 2 * Math.PI;
+        po.push([
+          Ro * Math.cos(t) * (across ? OUTER_RING_Q : 1),
+          Ro * Math.sin(t) * (across ? 1 : OUTER_RING_Q),
+          0,
+        ]);
+      }
+      C.push({
+        pts: po,
+        w: w * 0.35,
+        k: pick(P.stroke, at(CurveIndex.ring)),
+        a: A * P.ring * 0.6,
+        taper: false,
+        stretch: false,
+        edgeAlpha: false,
+        role: 'ring',
+      });
+    }
   }
   if (P.bar > 0.1 && P.barStyle === 'ribbon')
     C.push({

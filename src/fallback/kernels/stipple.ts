@@ -569,9 +569,15 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       const nz = vnoise(f(cos(th) * f(2.2)), f(sin(th) * f(2.2)), g.seed, NoiseSalt.ring, G.noise);
       if (!(r.next() > f(f(0.45) + f(f(0.55) * nz)))) break;
     }
-    const R = f(g.ring_r * f(1 + f(r.gauss() * f(0.035))));
-    px = f(R * cos(th));
-    py = f(R * sin(th));
+    // `spiralLit` (ADR 0130): 45% of a barred ringed galaxy's ring stars make its outer ring, at
+    // 2.19 times the inner one (Buta & Combes 1996), wider, and elongated across the bar (R1) or
+    // along it (R2) by the seed's low bit
+    const outer = (flags & GalaxyFlag.outerRing) !== 0 && r.next() < f(0.45);
+    const R0 = outer ? Math.min(f(g.ring_r * f(2.19)), f(3.2)) : g.ring_r;
+    const R = f(R0 * f(1 + f(r.gauss() * (outer ? f(0.06) : f(0.035)))));
+    const across = (g.seed & 1) === 0;
+    px = f(f(R * cos(th)) * (outer && across ? f(0.82) : f(1)));
+    py = f(f(R * sin(th)) * (outer && !across ? f(0.82) : f(1)));
     pz = f(f(r.gauss() * g.thick) * f(0.5));
   } else {
     let R2 = 0;
@@ -729,6 +735,11 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   if (comp === 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
   // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
   if (comp < 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
+  // `spiralLit`: the view tier dims the disc (bar, ring, disc) and the bulge by inclination (ADR 0130)
+  if (flags & GalaxyFlag.inclDim) {
+    if (comp >= 2) flagsOut |= SampleFlag.dimDisc;
+    else if (comp === 0) flagsOut |= SampleFlag.dimBulge;
+  }
   let uTau = 0;
   if (g.dust > 0 && comp !== 1) {
     // the extinction cull's random number, stored for the view tier (app23.js:L262)

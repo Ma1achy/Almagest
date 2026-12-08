@@ -24,14 +24,43 @@ A page flag `spiralLit` ("Spirals by the literature"), 0 in the core and 1 on th
 - **Bulge Re ≈ 0.2h.** `bulgeSizeByType` is dropped under the flag. Re is 0.13–0.31h for bulge 0.05–0.35, where `typeAuto` gave 0.37h for an Sa. The bulge's brightness by type is kept.
 - **Young stars downstream, in grand design only.** A galaxy with `flocc` < 0.3 carries `GalaxyFlag.youngDown`. On both engines the knot test and the young class then read the arm profile at 0.95 R, not at R. For a trailing arm, the young stars therefore sit just outside the arm's centre in radius. Over Grand design seeds 1–3 the young stars' mean arm(R) − arm(0.95R) turns from positive to negative. Flocculent spirals are unchanged (equal to 1e-6).
 
+### Amendment: the outer ring and dimming with inclination
+
+The two rules the first cut left (`docs/research/spiral-discs.md` §2.6 and §5.3, rules 4 and 10) are now built under the same flag.
+
+- **Outer ring.** In the literature, the median ratio of outer to inner ring diameter is 2.19 over more than 1000 galaxies (Buta & Combes 1996, §9.2). Outer rings lie parallel (R2) or perpendicular (R1) to the bar and have q ≈ 0.75–0.9. About 16% of galaxies have one, and barred galaxies are 1.7 times as likely to (Comerón et al. 2014, ARRAKIS, arXiv:1312.0866).
+  - **When.** A galaxy gets an outer ring when it has `spiralLit`, a bar (> 0.05) and a ring (> 0.1), and is not a merger. Its radius is `outerRingOf` = min(2.19 · `ringROf`, 3.2).
+  - **Radius rule.** The radius scales the inner ring, not the bar, so the outer ring can never fall inside the inner one. That happens on the 'Barred spiral' preset, where `ringR` is 1.35 and the bar's length is 0.5. The bar's length, shape and lanes are read and never changed; claude/barred-coherent and claude/bar-lane-2 own them.
+  - **Measured.** On the 'Barred spiral' preset, seeds 3, 6, 7 and 11, the inner ring is 1.35 and the outer ring 2.96. That is 2.19 times the inner ring but 5.9 times the bar, because this preset's inner ring is already 2.7 times its bar. Under `barEnds` + `barAuto` the inner ring is 1.56 (1.2 a_bar) and the outer ring reaches the 3.2 cap, at 2.46 a_bar.
+  - **Orientation.** The ring is an ellipse with q = 0.82. An even seed squashes it along the bar, which elongates it across the bar (R1). An odd seed squashes it across the bar (R2).
+  - **Drawing.** It is drawn with the ring machinery on both engines:
+    - Stars: 45% of the ring component's stars, with radial spread 0.06 (the inner ring keeps 0.035).
+    - Knots: round(3 + 5·ring) knot clusters on the ellipse, on their own `ringKnots` indices (`GROUP_INDEX + 4096 + j`).
+    - Ribbon: an elliptical ribbon at 0.35 times the inner ribbon's width and 0.6 times its weight.
+  - **Flag bit.** `GalaxyFlag.outerRing` carries it to the kernel. Without the flag, the ring branch makes no extra draw.
+- **Dimming with inclination.** Driver et al. 2007 (arXiv:0704.2140) give B-band attenuation from face-on to edge-on: 0.2 → 1.1 mag for discs and 0.8 → 2.6 mag for bulges. The renderer has no absolute face-on attenuation, so it takes the face-on to edge-on difference: about 0.9 mag for discs and about 1.8 mag for bulges.
+  - **Disc model.** The disc, bar and ring are a mixed slab with τ = 0.38. The kept light is T(μ) = (1 − e^(−τ/μ))/(τ/μ) / T(1).
+  - **Bulge model.** The bulge sits behind a screen. Its kept light is e^(−0.271(1/μ − 1)).
+  - **Clamp.** μ = max(|cos i|, 0.14).
+  - **Measured.** Face-on to edge-on, the disc loses 0.96 mag and the bulge 1.81 mag. At 60° the losses are 0.19 and 0.29 mag; at 80°, 0.78 and 1.40 mag.
+  - **Where it applies.** The stipple marks the samples with `SampleFlag.dimDisc` (components 2–4) and `dimBulge` (component 0), under `GalaxyFlag.inclDim` (spiralLit and not a Sérsic elliptical). The stipple has no inclination of its own, because the camera orbits. So the dimming is a cull at the view tier, `inclKeep` in `project.ts`, and `incl_keep` in `project.wgsl`. It draws `randF32(key, stippleCull, i, 2)` against the kept fraction and is switched by the culls uniform's `incl_dim` word, which was the spare `pad2`. The halo is not dimmed.
+  - **On the plates.** On 'Grand design' s7 at 88°, dark-pixel ink falls to 0.67 of what it was. The barred s6 plate face-on gains 12% from the outer ring and loses nothing to dimming.
+- **The core.** At flag 0 there is no flag bit, no extra draw and `incl_dim` is 0, so the core stays v21.
+
 ## Tests
 
 - `tests/unit/spiral-lit.test.ts`: the pitch band and the presets, the merger's sense, the aspect and Re by type, the arm-number fractions, and the young stars on both sides of the arm.
-- GPU parity: `tests/gpu/stipple.ts` covers Grand design, Loose open arms and Flocculent with `spiralLit` at 55°. `tests/gpu/merger.ts` covers 'long tails s7, spiralLit'.
+- `tests/unit/spiral-lit-rings-dim.test.ts`:
+  - the outer ring's ratio and when it is absent;
+  - stars gathering on its ellipse for both seed parities;
+  - the dimming's face-on and edge-on values, and its monotonic fall, with the bulge falling faster;
+  - the dim flags present only under the flag.
+- GPU parity: `tests/gpu/stipple.ts` covers Grand design, Loose open arms and Flocculent with `spiralLit` at 55°, and 'Barred spiral' with `spiralLit` and the outer ring: s6 at 60°, s7 at 0° and s7 at 85°. `tests/gpu/merger.ts` covers 'long tails s7, spiralLit'.
 
 ## Not done
 
-- **Outer ring at about 2.2 a_bar** (§2.6). Not implemented. `barEnds` already places the ring at 1.2 of the bar's length, which is an inner ring. An outer ring needs its own ring component, and that is not built here. Bar length, shape and the bar's lane are untouched.
-- **Inclination dimming** (§5.3). Not implemented. Attenuation by inclination belongs with the dust and plate tiers, which this flag does not touch.
+- The outer ring takes no account of how often galaxies have one (16%). Every barred, ringed galaxy under the flag gets one. Nothing in the engine decides which barred galaxies have rings, so frequency belongs with whoever draws `ring`.
+- The inner ring stays wherever `ringROf` puts it. On the 'Barred spiral' preset that is 2.7 a_bar, not the ≈ 1–1.2 a_bar of the literature. Fixing it means changing the bar's length or the preset's ring, and both are out of this branch's reach.
+- Dimming culls samples. It does not change mark size or tone, and it does not touch dust lanes or the plate. The halo, the knot and clump marks and the drawn stars are not dimmed.
 - The pitch–type relation is weak, so the clamp only removes pitches no spiral of that type has. It does not move a spiral towards a typical value.
 - The downstream offset is a fixed 5% of R. It is not derived from the pattern speed or corotation, so it also applies outside corotation, where the order would reverse.

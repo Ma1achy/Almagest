@@ -47,7 +47,7 @@ export const CULLS_LAYOUT: StructLayout = {
     ['wobble', 'f32'],
     ['pen_dot', 'f32'],
     ['tau_floor', 'f32'],
-    ['pad2', 'f32'],
+    ['incl_dim', 'f32'],
   ].map(([name, type], i) => ({
     name: name as string,
     type: type as 'u32' | 'f32',
@@ -82,7 +82,7 @@ export function noCulls(key = 0): CullsDesc {
       wobble: 0,
       pen_dot: 1,
       tau_floor: 0,
-      pad2: 0,
+      incl_dim: 0,
     },
     points: new Float32Array(2),
     carve: new Uint32Array(1),
@@ -161,6 +161,20 @@ export function dustTau(x: number, y: number, z: number, cosI: number, dust: num
   return f(f(f(dust * 9) * Math.max(0, f(t2 - t1))) * f(Math.exp(f(-R / f(1.6)))));
 }
 
+/**
+ * `spiralLit` (ADR 0130): the share of a disc's or bulge's light that survives its own dust at
+ * inclination `ci` (cos i), relative to face-on. The disc is a slab of stars and dust mixed
+ * (T = (1 − e^(−τ/μ)) / (τ/μ), τ = 0.38), the bulge a source behind a screen (T = e^(−τ/μ), τ =
+ * 0.271); μ is held at 0.14 (about 82°), so edge-on the disc is 0.96 mag and the bulge 1.8 mag
+ * fainter than face-on, as Driver et al. (2007, arXiv:0704.2140) measure in B (0.9 and 1.8 mag).
+ */
+export function inclKeep(ci: number, bulge: boolean): number {
+  const mu = Math.max(f(Math.abs(ci)), f(0.14));
+  if (bulge) return f(Math.exp(f(f(-0.271) * f(f(f(1) / mu) - f(1)))));
+  const x = f(f(0.38) / mu);
+  return f(f(f(f(1) - f(Math.exp(-x))) / x) / f(0.83195));
+}
+
 /** Projects sample `i`; writes its instance to `inst` and returns its class (or NONE). */
 export function projectSample(
   i: number,
@@ -185,6 +199,13 @@ export function projectSample(
     const tau = dustTau(x, y, z, ci, V.dust ?? 0);
     if ((sf[o + 7] ?? 0) > Math.max(f(Math.exp(-tau)), C.c.tau_floor ?? 0)) return Cls.none;
   }
+  if (
+    (C.c.incl_dim ?? 0) > 0 &&
+    flags & (SampleFlag.dimDisc | SampleFlag.dimBulge) &&
+    randF32(C.c.key ?? 0, Stream.stippleCull, i, 2) >=
+      inclKeep(ci, (flags & SampleFlag.dimBulge) !== 0)
+  )
+    return Cls.none;
   const ca = V.cos_pa ?? 1;
   const sa = V.sin_pa ?? 0;
   const sc = V.scale ?? 84;

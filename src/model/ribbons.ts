@@ -472,6 +472,7 @@ export function cullsUniform(R: RibbonDesc | null, cam: Camera, P: Params, key: 
     wobble: wobbleAmplitude(P.distort),
     pen_dot: f(penWeights(P.pen).dot),
     tau_floor: P.dustAuto > 0 ? NATURAL_TAU_FLOOR : 0,
-    pad2: 0,
+    // `spiralLit` (ADR 0130): the view tier dims the disc and the bulge with inclination
+    incl_dim: P.spiralLit > 0 ? 1 : 0,
   };
 }

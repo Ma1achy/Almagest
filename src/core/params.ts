@@ -189,6 +189,27 @@ export function ringROf(
   return P.barEnds > 0 && P.bar > 0.05 && P.ring > 0.1 ? 1.2 * barLenOf(P) : P.ringR;
 }
 
+/** The outer ring's diameter over the inner ring's: the median of Buta & Combes (1996), 2.19. */
+export const OUTER_RING_RATIO = 2.19;
+/** The outer ring is held inside the disc, at most this many scale lengths out. */
+export const OUTER_RING_MAX = 3.2;
+/** The outer ring's axis ratio: R1 rings are elongated across the bar, R2 rings along it. */
+export const OUTER_RING_Q = 0.82;
+
+/**
+ * With `spiralLit` (ADR 0130), the radius of a barred, ringed galaxy's outer ring, or 0 for none.
+ * Real outer rings lie at about 2.2 times the inner ring, which is about the bar's length (Buta &
+ * Combes 1996; Comerón et al. 2014, arXiv:1312.0866), elongated across the bar (R1) or along it
+ * (R2); the sampler (stipple.ts, stipple.wgsl) draws the same radius.
+ */
+export function outerRingOf(
+  P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring'> &
+    Partial<Pick<Params, 'spiralLit' | 'merger'>>,
+): number {
+  if (!((P.spiralLit ?? 0) > 0) || !(P.bar > 0.05) || !(P.ring > 0.1) || P.merger) return 0;
+  return Math.min(Math.fround(ringROf(P) * Math.fround(OUTER_RING_RATIO)), OUTER_RING_MAX);
+}
+
 /**
  * The bar's semi-major axis in scale lengths. v21's slider (0.2–0.9, 0.45 by default) is a third to
  * a half of a real bar's, which is 1–1.7 scale lengths (Erwin 2005: about 1.2–1.5); with `barAuto`

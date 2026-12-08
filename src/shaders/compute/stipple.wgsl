@@ -108,6 +108,8 @@ const FLAG_TYPE_AUTO: u32 = 512u;
 const FLAG_BAR_ENDS: u32 = 1024u;
 const FLAG_BAR_ARMS: u32 = 2048u;
 const FLAG_YOUNG_DOWN: u32 = 4096u;
+const FLAG_INCL_DIM: u32 = 8192u;
+const FLAG_OUTER_RING: u32 = 16384u;
 const BAR_ARM_M: f32 = 0.25;
 const BAR_ARM_U: f32 = 0.5;
 
@@ -613,9 +615,31 @@ fn sample(i: u32) {
         break;
       }
     }
-    let R = galaxy.ring_r * (1.0 + gauss() * 0.035);
+    // spiralLit (ADR 0130): 45% of a barred ringed galaxy's ring stars make its outer ring, at 2.19
+    // times the inner one (Buta & Combes 1996), wider, and elongated across the bar (R1) or along it
+    // (R2) by the seed's low bit
+    var outer = false;
+    if ((flags & FLAG_OUTER_RING) != 0u) {
+      outer = next() < 0.45;
+    }
+    var R0 = galaxy.ring_r;
+    var wr = 0.035;
+    if (outer) {
+      R0 = min(galaxy.ring_r * 2.19, 3.2);
+      wr = 0.06;
+    }
+    let R = R0 * (1.0 + gauss() * wr);
+    let across = (galaxy.seed & 1u) == 0u;
+    var ex = 1.0;
+    var ey = 1.0;
+    if (outer && across) {
+      ex = 0.82;
+    }
+    if (outer && !across) {
+      ey = 0.82;
+    }
     let z = (gauss() * galaxy.thick) * 0.5;
-    p = vec3<f32>(R * cos_f(th), R * sin_f(th), z);
+    p = vec3<f32>((R * cos_f(th)) * ex, (R * sin_f(th)) * ey, z);
   } else {
     var R2 = 0.0;
     var th2 = 0.0;
@@ -789,6 +813,14 @@ fn sample(i: u32) {
   } else if ((flags & FLAG_BAR_ARMS) != 0u) {
     // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
     flags_out = FLAG_LANE;
+  }
+  // `spiralLit`: the view tier dims the disc (bar, ring, disc) and the bulge by inclination (ADR 0130)
+  if ((flags & FLAG_INCL_DIM) != 0u) {
+    if (comp >= 2u) {
+      flags_out = flags_out | FLAG_DIM_DISC;
+    } else if (comp == 0u) {
+      flags_out = flags_out | FLAG_DIM_BULGE;
+    }
   }
   var u_tau = 0.0;
   if (galaxy.dust > 0.0 && comp != 1u) {

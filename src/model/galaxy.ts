@@ -14,6 +14,7 @@ import {
   discAspectOf,
   pitchOf,
   ringROf,
+  outerRingOf,
   type Params,
 } from '../core/params';
 import type { StructLayout } from '../marks/instance';
@@ -83,6 +84,10 @@ export const GalaxyFlag = {
   barArms: 2048,
   /** young stars and knots sit just outside an arm's centre, downstream of its dust lane (ADR 0130) */
   youngDown: 4096,
+  /** `spiralLit`: the disc and bulge dim with inclination, the bulge more (Driver et al. 2007, ADR 0130) */
+  inclDim: 8192,
+  /** `spiralLit`: a barred, ringed galaxy has an outer ring at 2.19 times the inner one (ADR 0130) */
+  outerRing: 16384,
 } as const;
 
 /** The fields of the `Galaxy` uniform of stipple.wgsl, in order: scalars only. */
@@ -313,7 +318,9 @@ export function describeGalaxy(
       (P.barEnds > 0 ? GalaxyFlag.barEnds : 0) |
       (P.barEnds > 0 && barred ? GalaxyFlag.barArms : 0) |
       // only a grand-design spiral orders its dust, gas and young stars across an arm (Foyle 2011)
-      (P.spiralLit > 0 && P.flocc < 0.3 ? GalaxyFlag.youngDown : 0),
+      (P.spiralLit > 0 && P.flocc < 0.3 ? GalaxyFlag.youngDown : 0) |
+      (P.spiralLit > 0 && !sersic ? GalaxyFlag.inclDim : 0) |
+      (outerRingOf(P) > 0 ? GalaxyFlag.outerRing : 0),
     key,
     n_groups: 0,
     c_bulge: f(wb),

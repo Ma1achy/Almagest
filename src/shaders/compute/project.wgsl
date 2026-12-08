@@ -39,7 +39,7 @@ struct Culls {
   pen_dot: f32,
   // the least share of a sample the dust lets through (ADR 0080): 0 is v21's, a lane that can empty
   tau_floor: f32,
-  pad2: f32,
+  incl_dim: f32,
 }
 
 const STREAM_STIPPLE_CULL: u32 = 3u;
@@ -118,6 +118,17 @@ fn dust_tau(p: vec3<f32>, cos_i: f32, dust: f32) -> f32 {
   return ((dust * 9.0) * max(0.0, t2 - t1)) * exp(-R / 1.6);
 }
 
+// the share of a disc's or bulge's light left at inclination cos_i, relative to face-on (ADR 0130):
+// a slab of stars and dust for the disc, a screen for the bulge (the twin is inclKeep, project.ts)
+fn incl_keep(ci: f32, bulge: bool) -> f32 {
+  let mu = max(abs(ci), 0.14);
+  if (bulge) {
+    return exp(-0.271 * (1.0 / mu - 1.0));
+  }
+  let x = 0.38 / mu;
+  return ((1.0 - exp(-x)) / x) / 0.83195;
+}
+
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   let i = id.x;
@@ -134,6 +145,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   if ((s.cls & FLAG_TAU) != 0u) {
     let tau = dust_tau(s.pos, view.cos_i, view.dust);
     if (s.u_tau > max(exp(-tau), culls.tau_floor)) {
+      return;
+    }
+  }
+  // spiralLit (ADR 0130): the disc and the bulge dim with inclination (Driver et al. 2007)
+  if (culls.incl_dim > 0.0 && (s.cls & (FLAG_DIM_DISC | FLAG_DIM_BULGE)) != 0u) {
+    if (rand_f32(culls.key, STREAM_STIPPLE_CULL, i, 2u) >= incl_keep(view.cos_i, (s.cls & FLAG_DIM_BULGE) != 0u)) {
       return;
     }
   }

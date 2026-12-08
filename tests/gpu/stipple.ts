@@ -107,6 +107,18 @@ const CASES: [string, Params][] = [
     `${n} s7, spiralLit`,
     presetParams(n, 7, { spiralLit: 1, typeAuto: 1, discAuto: 1, popAuto: 1, incl: 55 }),
   ]),
+  // the outer ring (across the bar on an even seed, along it on an odd one) and the dimming with
+  // inclination, face-on to near edge-on (ADR 0130)
+  ...(
+    [
+      [6, 60],
+      [7, 0],
+      [7, 85],
+    ] as const
+  ).map(([s, incl]): [string, Params] => [
+    `Barred spiral s${s} i${incl}, spiralLit outer ring`,
+    presetParams('Barred spiral', s, { spiralLit: 1, ring: 0.8, incl }),
+  ]),
   // the galaxy's own perspective (ADR 0084): marks scale by depth, in both projections
   ...['Grand design', 'Barred spiral', 'Edge-on with dust'].map((n): [string, Params] => [
     `${n} s7, perspective`,
