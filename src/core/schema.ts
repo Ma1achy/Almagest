@@ -218,6 +218,7 @@ export const SCHEMA: { readonly [K in ParamKey]: ParamSpec } = {
   strokesAuto: choice('Natural arm strokes', ONOFF),
   thinAuto: choice('Thin disc', ONOFF),
   armsAuto: choice('Arms wind alike (stay opposite)', ONOFF),
+  orbitAuto: choice('Bound orbit with mass-aware friction', ONOFF),
   discAuto: choice('Natural disc (long arms, truncated)', ONOFF),
   barAuto: choice('Natural bar (length of a real bar)', ONOFF),
   typeAuto: choice('Thickness and bulge size by galaxy type', ONOFF),

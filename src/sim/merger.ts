@@ -38,6 +38,14 @@ export const MERGER_MAX_STEPS = 1400;
 export const MERGER_HALO = 0.3;
 export const MERGER_HALO_RC2 = 0.5;
 /**
+ * ADR 0111: with `orbitAuto` the halo is this strong (v² per unit mass at large radius) and the
+ * baryons are spread, which together make the test stars' circular speed flat (within about ±6%)
+ * from two scale lengths out; the disc stars' dispersion is this fraction of the circular speed
+ * (a real disc's Toomre Q is 1.5–2, σ_R about 0.2–0.3 v_c).
+ */
+export const MERGER_HALO_FLAT = 0.6;
+export const MERGER_WARM = 0.2;
+/**
  * ADR 0098: with `mergeAuto` a share of each disc's test stars is gas: it relaxes toward the
  * circular motion about the nearer core at this fraction of the local orbital rate (so a disc in
  * equilibrium feels nothing and a perturbed one settles and sinks), and `MERGER_GAS_FRAC` of a disc
@@ -69,6 +77,8 @@ export interface MergerParams {
   mergeAuto?: number;
   /** the cores' orbit from a live N-body of massive tracers (ADR 0099); absent is v21's two point masses */
   nbody?: number;
+  /** a bound orbit and a friction that scales with the satellite's mass (ADR 0111); absent is v21's */
+  orbitAuto?: number;
   seed: number;
   mRatio: number;
   mPeri: number;
@@ -115,6 +125,7 @@ export function mergerParamsOf(P: Params | MergerParams): MergerParams {
     mHorizon: P.mHorizon,
     ...('mergeAuto' in P && P.mergeAuto > 0 ? { mergeAuto: P.mergeAuto } : {}),
     ...('nbody' in P && P.nbody && P.nbody > 0 ? { nbody: P.nbody } : {}),
+    ...('orbitAuto' in P && P.orbitAuto && P.orbitAuto > 0 ? { orbitAuto: P.orbitAuto } : {}),
   };
 }
 
@@ -212,6 +223,23 @@ export function coreTrack(
   return t;
 }
 
+/** `orbitAuto`: the share of the parabolic speed the encounter starts with. */
+export const ORBIT_BOUND = 0.85;
+/** `orbitAuto`: the friction a merger has at least (the halos' drag that v21 leaves at 0). */
+export const ORBIT_FRICTION = 0.3;
+
+/**
+ * The friction strength of the cores (v21: `mFriction · 0.35`, whatever the masses). With
+ * `orbitAuto` it is at least `ORBIT_FRICTION` and scales with the satellite's mass as
+ * Chandrasekhar's drag does (the host's drag on a satellite of mass ratio q goes as q (1 + q)),
+ * normalised to q = 0.6, so a 1:7 minor merger sinks much more slowly than a 1:1.
+ */
+export function frictionOf(p: MergerParams, q: number): number {
+  const base = p.mFriction * 0.35;
+  if (!((p.orbitAuto ?? 0) > 0)) return base;
+  return Math.max(p.mFriction, ORBIT_FRICTION) * 0.35 * ((q * (1 + q)) / 0.96);
+}
+
 function coreTrackOf(
   p: MergerParams,
   stride: readonly [number, number],
@@ -233,7 +261,10 @@ function coreTrackOf(
   const ovy = vr * Math.sin(f0) + vt * Math.cos(f0);
   const Dh = Math.tan(f0 / 2);
   const t0 = Math.sqrt((2 * rp * rp * rp) / Mt) * (Dh + (Dh * Dh * Dh) / 3);
-  const ek = p.mEcc || 1;
+  // `orbitAuto` (ADR 0111): the start speed is 0.85 of the parabolic one, so the orbit is bound and
+  // the pair returns for a second pass, as real encounters do; v21's slider is parabolic at 1
+  const auto = (p.orbitAuto ?? 0) > 0;
+  const ek = (p.mEcc || 1) * (auto ? ORBIT_BOUND : 1);
   const C: [CoreState, CoreState] = [
     [(-q / Mt) * ox, (-q / Mt) * oy, 0, (-q / Mt) * ovx * ek, (-q / Mt) * ovy * ek, 0],
     [ox / Mt, oy / Mt, 0, (ovx / Mt) * ek, (ovy / Mt) * ek, 0],
@@ -253,7 +284,7 @@ function coreTrackOf(
   const dt = MERGER_DT;
   const T = p.mStage - t0;
   const steps = Math.min(MERGER_MAX_STEPS, Math.ceil(T / dt));
-  const fr = p.mFriction * 0.35;
+  const fr = frictionOf(p, q);
 
   /** accCores (app23.js:L343–350): the cores' accelerations, with the friction on the relative velocity */
   const acc = (): [[number, number, number], [number, number, number]] => {
@@ -404,7 +435,7 @@ function liveSystemOf(
       soft: A[g] as number,
       rd: (auto ? 0.37 : 0.32) * Math.sqrt(m) * (SZ[g] as number),
       rmax: (auto ? 2.3 : 1.7) * Math.sqrt(m) * (SZ[g] as number),
-      halo: auto ? MERGER_HALO : 0,
+      halo: (p.orbitAuto ?? 0) > 0 ? MERGER_HALO_FLAT : auto ? MERGER_HALO : 0,
       elliptical: TY[g] === 'elliptical',
       n: fr.n,
       e1: fr.e1,
@@ -586,6 +617,8 @@ export interface GalaxyIC {
   crisp: number;
   /** the squared circular speed of the dark halo, per unit mass (ADR 0096); 0 is v21's point mass alone */
   halo: number;
+  /** the disc stars' velocity dispersion in units of the circular speed (ADR 0111); 0 is v21's cold disc */
+  warm: number;
   /** the gas's relaxation rate in units of the local orbital rate (ADR 0098); 0 is v21's collisionless stars */
   gas: number;
   /** 1 when every star is live (ADR 0100): the stars carry `LIVE_DISC` of the mass, `starMass` each */
@@ -609,6 +642,7 @@ export function galaxyICs(
   const SZ = [p.mSize1 || 1, p.mSize2 || 1];
   const BAR = [p.mBar1 || 0, p.mBar2 || 0];
   const SP = [p.mSpin1, p.mSpin2];
+  const auto = (p.orbitAuto ?? 0) > 0;
   const out = [0, 1].map((g): GalaxyIC => {
     const { az, pitch } = icPicks(p.seed, g, picks);
     const fr = discFrame(SP[g] as number, az);
@@ -618,7 +652,9 @@ export function galaxyICs(
       first: g === 0 ? 0 : n[0],
       count: n[g] as number,
       mass: M,
-      soft: track.A[g] as number,
+      // ADR 0111: with orbitAuto the baryons are spread (a Plummer scale of 0.55 √M), so with the
+      // halo the circular speed is flat from two scale lengths out, not falling as a point mass's
+      soft: auto ? Math.max(track.A[g] as number, 0.55 * Math.sqrt(M)) : (track.A[g] as number),
       // ADR 0093: with mergeAuto the disc reaches further out, where the tides pull the tails from
       rd:
         (p.mergeAuto ?? 0) > 0
@@ -632,7 +668,8 @@ export function galaxyICs(
       pitch,
       bar: !!BAR[g],
       crisp: (p.mergeAuto ?? 0) > 0 ? 1 : 0,
-      halo: (p.mergeAuto ?? 0) > 0 ? MERGER_HALO : 0,
+      halo: auto ? MERGER_HALO_FLAT : (p.mergeAuto ?? 0) > 0 ? MERGER_HALO : 0,
+      warm: auto ? MERGER_WARM : 0,
       gas: (p.mergeAuto ?? 0) > 0 ? MERGER_GAS : 0,
       live: (p.nbody ?? 0) > 0 ? 1 : 0,
       starMass: (p.nbody ?? 0) > 0 ? (LIVE_DISC * M) / (n[g] as number) : 0,
