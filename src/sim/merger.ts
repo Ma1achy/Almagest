@@ -22,7 +22,7 @@
  */
 import type { Params } from '../core/params';
 import { Stream } from '../core/streams';
-import { LIVE_DISC, LiveSystem, liveCount, type LiveGalaxy } from './live';
+import { LIVE_DISC, LiveSystem, liveCount, liveSplit, type LiveGalaxy } from './live';
 import { randF32 } from '../core/rng';
 
 /** The leapfrog step (`dt`, app23.js:L360). */
@@ -37,6 +37,14 @@ export const MERGER_MAX_STEPS = 1400;
  */
 export const MERGER_HALO = 0.3;
 export const MERGER_HALO_RC2 = 0.5;
+/**
+ * ADR 0111: with `orbitAuto` the halo is this strong (v² per unit mass at large radius) and the
+ * baryons are spread, which together make the test stars' circular speed flat (within about ±6%)
+ * from two scale lengths out; the disc stars' dispersion is this fraction of the circular speed
+ * (a real disc's Toomre Q is 1.5–2, σ_R about 0.2–0.3 v_c).
+ */
+export const MERGER_HALO_FLAT = 0.6;
+export const MERGER_WARM = 0.2;
 /**
  * ADR 0098: with `mergeAuto` a share of each disc's test stars is gas: it relaxes toward the
  * circular motion about the nearer core at this fraction of the local orbital rate (so a disc in
@@ -69,6 +77,8 @@ export interface MergerParams {
   mergeAuto?: number;
   /** the cores' orbit from a live N-body of massive tracers (ADR 0099); absent is v21's two point masses */
   nbody?: number;
+  /** a bound orbit and a friction that scales with the satellite's mass (ADR 0111); absent is v21's */
+  orbitAuto?: number;
   seed: number;
   mRatio: number;
   mPeri: number;
@@ -115,6 +125,7 @@ export function mergerParamsOf(P: Params | MergerParams): MergerParams {
     mHorizon: P.mHorizon,
     ...('mergeAuto' in P && P.mergeAuto > 0 ? { mergeAuto: P.mergeAuto } : {}),
     ...('nbody' in P && P.nbody && P.nbody > 0 ? { nbody: P.nbody } : {}),
+    ...('orbitAuto' in P && P.orbitAuto && P.orbitAuto > 0 ? { orbitAuto: P.orbitAuto } : {}),
   };
 }
 
@@ -159,6 +170,11 @@ export interface CorePhase {
    * closing half kick.
    */
   pos: Float64Array;
+  /**
+   * With a live halo (`orbitAuto` and `nbody`, ADR 0124): the share of each galaxy's halo still within
+   * its disc extent of its core at each kick, 2 numbers per entry of `pos`; absent for the rigid halo
+   */
+  bound?: Float32Array;
   /** the cores' full state at each snapshot (12 numbers each: both cores' position and velocity) */
   snaps: Float64Array;
   /** snapshot count, the closing one included */
@@ -212,6 +228,25 @@ export function coreTrack(
   return t;
 }
 
+/** `orbitAuto`: the share of the parabolic speed the encounter starts with. */
+export const ORBIT_BOUND = 0.85;
+/** `orbitAuto`: the friction a merger has at least (the halos' drag that v21 leaves at 0). */
+export const ORBIT_FRICTION = 0.3;
+/** `orbitAuto`: v0² of the drag's 1/(v² + v0²) per unit total mass (the speed at about 2.5 units). */
+export const FRICTION_V0SQ = 0.4;
+
+/**
+ * The friction strength of the cores (v21: `mFriction · 0.35`, whatever the masses). With
+ * `orbitAuto` it is at least `ORBIT_FRICTION` and scales with the satellite's mass as
+ * Chandrasekhar's drag does (the host's drag on a satellite of mass ratio q goes as q (1 + q)),
+ * normalised to q = 0.6, so a 1:7 minor merger sinks much more slowly than a 1:1.
+ */
+export function frictionOf(p: MergerParams, q: number): number {
+  const base = p.mFriction * 0.35;
+  if (!((p.orbitAuto ?? 0) > 0)) return base;
+  return Math.max(p.mFriction, ORBIT_FRICTION) * 0.35 * ((q * (1 + q)) / 0.96);
+}
+
 function coreTrackOf(
   p: MergerParams,
   stride: readonly [number, number],
@@ -233,7 +268,10 @@ function coreTrackOf(
   const ovy = vr * Math.sin(f0) + vt * Math.cos(f0);
   const Dh = Math.tan(f0 / 2);
   const t0 = Math.sqrt((2 * rp * rp * rp) / Mt) * (Dh + (Dh * Dh * Dh) / 3);
-  const ek = p.mEcc || 1;
+  // `orbitAuto` (ADR 0111): the start speed is 0.85 of the parabolic one, so the orbit is bound and
+  // the pair returns for a second pass, as real encounters do; v21's slider is parabolic at 1
+  const auto = (p.orbitAuto ?? 0) > 0;
+  const ek = (p.mEcc || 1) * (auto ? ORBIT_BOUND : 1);
   const C: [CoreState, CoreState] = [
     [(-q / Mt) * ox, (-q / Mt) * oy, 0, (-q / Mt) * ovx * ek, (-q / Mt) * ovy * ek, 0],
     [ox / Mt, oy / Mt, 0, (ovx / Mt) * ek, (ovy / Mt) * ek, 0],
@@ -253,7 +291,7 @@ function coreTrackOf(
   const dt = MERGER_DT;
   const T = p.mStage - t0;
   const steps = Math.min(MERGER_MAX_STEPS, Math.ceil(T / dt));
-  const fr = p.mFriction * 0.35;
+  const fr = frictionOf(p, q);
 
   /** accCores (app23.js:L343–350): the cores' accelerations, with the friction on the relative velocity */
   const acc = (): [[number, number, number], [number, number, number]] => {
@@ -272,7 +310,14 @@ function coreTrackOf(
       const dvx = c1[3] - c0[3];
       const dvy = c1[4] - c0[4];
       const dvz = c1[5] - c0[5];
-      const w = fr * Math.exp(-Math.sqrt(d2) / 1.5);
+      let w = fr * Math.exp(-Math.sqrt(d2) / 1.5);
+      // `orbitAuto` (ADR 0116): Chandrasekhar's drag falls as 1/(v² + v0²), so a fast fly-by is
+      // braked little and a slow, sunk satellite a lot; 1 at v² = v0² = FRICTION_V0SQ · (1 + q)
+      if (auto) {
+        const v2 = dvx * dvx + dvy * dvy + dvz * dvz;
+        const v02 = FRICTION_V0SQ * Mt;
+        w *= (2 * v02) / (v2 + v02);
+      }
       out[0][0] += (w * dvx * M[1]) / Mt;
       out[0][1] += (w * dvy * M[1]) / Mt;
       out[0][2] += (w * dvz * M[1]) / Mt;
@@ -317,9 +362,11 @@ function coreTrackOf(
         c[d] = (c[d] as number) + (c[d + 3] as number) * dt;
       }
   };
-  const positions = (out: Float64Array, k: number) => {
+  const positions = (out: Float64Array, k: number, bound?: Float32Array) => {
     for (let g = 0; g < 2; g++)
       for (let d = 0; d < 3; d++) out[k * 6 + g * 3 + d] = (C[g] as number[])[d] as number;
+    // the share of each live halo still around its core (ADR 0124)
+    if (bound && L) for (let g = 0; g < 2; g++) bound[k * 2 + g] = L.haloBound(g);
   };
   const state = (out: number[]) => {
     for (const c of C) out.push(...c);
@@ -333,13 +380,14 @@ function coreTrackOf(
    */
   const phase = (n: number, every: number, withStart: boolean): CorePhase => {
     const pos = new Float64Array(Math.max(n, 0) * 6 + 6 || 6);
+    const bound = L && L.nh > 0 ? new Float32Array(pos.length / 3).fill(1) : undefined;
     const snaps: number[] = [];
     let count = 0;
     if (withStart) {
       state(snaps);
       count++;
     }
-    positions(pos, 0);
+    positions(pos, 0, bound);
     kick(dt / 2);
     for (let st = 0; st < n; st++) {
       if (st > 0 && st % every === 0) {
@@ -347,12 +395,19 @@ function coreTrackOf(
         count++;
       }
       drift();
-      positions(pos, st + 1);
+      positions(pos, st + 1, bound);
       kick(st === n - 1 ? dt / 2 : dt);
     }
     state(snaps);
     count++;
-    return { steps: n, every, pos, snaps: Float64Array.from(snaps), nSnaps: count };
+    return {
+      steps: n,
+      every,
+      pos,
+      snaps: Float64Array.from(snaps),
+      nSnaps: count,
+      ...(bound ? { bound } : {}),
+    };
   };
 
   // the snapshot at the start is taken before the opening kick (app23.js:L358)
@@ -384,7 +439,7 @@ function coreTrackOf(
 }
 
 /** The live system of a merger (ADR 0099): both galaxies' cores and tracers, from the cores' start `C`. */
-function liveSystemOf(
+export function liveSystemOf(
   p: MergerParams,
   C: readonly CoreState[],
   steps: number,
@@ -401,10 +456,12 @@ function liveSystemOf(
     const m = M[g] as number;
     return {
       mass: m,
-      soft: A[g] as number,
+      // ADR 0111/0116: with orbitAuto the live baryons are spread too, so the curve is flat
+      soft:
+        (p.orbitAuto ?? 0) > 0 ? Math.max(A[g] as number, 0.55 * Math.sqrt(m)) : (A[g] as number),
       rd: (auto ? 0.37 : 0.32) * Math.sqrt(m) * (SZ[g] as number),
       rmax: (auto ? 2.3 : 1.7) * Math.sqrt(m) * (SZ[g] as number),
-      halo: auto ? MERGER_HALO : 0,
+      halo: (p.orbitAuto ?? 0) > 0 ? MERGER_HALO_FLAT : auto ? MERGER_HALO : 0,
       elliptical: TY[g] === 'elliptical',
       n: fr.n,
       e1: fr.e1,
@@ -412,11 +469,16 @@ function liveSystemOf(
       core: C[g] as CoreState,
     };
   });
-  return new LiveSystem(gals, liveCount(steps), {
+  const { nl, nh } = liveSplit(
+    liveCount(steps),
+    (p.orbitAuto ?? 0) > 0 && gals.some((g) => g.halo > 0),
+  );
+  return new LiveSystem(gals, nl, {
     seed: p.seed,
     haloRc2: MERGER_HALO_RC2,
     coreSoft2: CORE_SOFT2,
     friction,
+    ...((p.orbitAuto ?? 0) > 0 ? { v02: FRICTION_V0SQ, nh } : {}),
     steps,
   });
 }
@@ -586,6 +648,8 @@ export interface GalaxyIC {
   crisp: number;
   /** the squared circular speed of the dark halo, per unit mass (ADR 0096); 0 is v21's point mass alone */
   halo: number;
+  /** the disc stars' velocity dispersion in units of the circular speed (ADR 0111); 0 is v21's cold disc */
+  warm: number;
   /** the gas's relaxation rate in units of the local orbital rate (ADR 0098); 0 is v21's collisionless stars */
   gas: number;
   /** 1 when every star is live (ADR 0100): the stars carry `LIVE_DISC` of the mass, `starMass` each */
@@ -609,6 +673,7 @@ export function galaxyICs(
   const SZ = [p.mSize1 || 1, p.mSize2 || 1];
   const BAR = [p.mBar1 || 0, p.mBar2 || 0];
   const SP = [p.mSpin1, p.mSpin2];
+  const auto = (p.orbitAuto ?? 0) > 0;
   const out = [0, 1].map((g): GalaxyIC => {
     const { az, pitch } = icPicks(p.seed, g, picks);
     const fr = discFrame(SP[g] as number, az);
@@ -618,7 +683,9 @@ export function galaxyICs(
       first: g === 0 ? 0 : n[0],
       count: n[g] as number,
       mass: M,
-      soft: track.A[g] as number,
+      // ADR 0111: with orbitAuto the baryons are spread (a Plummer scale of 0.55 √M), so with the
+      // halo the circular speed is flat from two scale lengths out, not falling as a point mass's
+      soft: auto ? Math.max(track.A[g] as number, 0.55 * Math.sqrt(M)) : (track.A[g] as number),
       // ADR 0093: with mergeAuto the disc reaches further out, where the tides pull the tails from
       rd:
         (p.mergeAuto ?? 0) > 0
@@ -632,7 +699,8 @@ export function galaxyICs(
       pitch,
       bar: !!BAR[g],
       crisp: (p.mergeAuto ?? 0) > 0 ? 1 : 0,
-      halo: (p.mergeAuto ?? 0) > 0 ? MERGER_HALO : 0,
+      halo: auto ? MERGER_HALO_FLAT : (p.mergeAuto ?? 0) > 0 ? MERGER_HALO : 0,
+      warm: auto ? MERGER_WARM : 0,
       gas: (p.mergeAuto ?? 0) > 0 ? MERGER_GAS : 0,
       live: (p.nbody ?? 0) > 0 ? 1 : 0,
       starMass: (p.nbody ?? 0) > 0 ? (LIVE_DISC * M) / (n[g] as number) : 0,
@@ -1014,15 +1082,19 @@ export function describeMerger(
     total: (k1 + k2 + track.chosen.nSnaps + track.future.nSnaps) * 2,
   };
   const cores = new Float32Array(off.total * 4);
-  const put = (entry: number, c: ArrayLike<number>, o: number) => {
+  // the w of an entry is the strength the halo pulls with there: 1 (ADR 0124 lowers it for a live halo)
+  const put = (entry: number, c: ArrayLike<number>, o: number, w = 1) => {
     cores[entry * 4] = c[o] as number;
     cores[entry * 4 + 1] = c[o + 1] as number;
     cores[entry * 4 + 2] = c[o + 2] as number;
+    cores[entry * 4 + 3] = w;
   };
   for (let k = 0; k < k1; k++)
-    for (let g = 0; g < 2; g++) put(off.pos1 + k * 2 + g, track.chosen.pos, k * 6 + g * 3);
+    for (let g = 0; g < 2; g++)
+      put(off.pos1 + k * 2 + g, track.chosen.pos, k * 6 + g * 3, track.chosen.bound?.[k * 2 + g]);
   for (let k = 0; k < k2; k++)
-    for (let g = 0; g < 2; g++) put(off.pos2 + k * 2 + g, track.future.pos, k * 6 + g * 3);
+    for (let g = 0; g < 2; g++)
+      put(off.pos2 + k * 2 + g, track.future.pos, k * 6 + g * 3, track.future.bound?.[k * 2 + g]);
   for (let s = 0; s < track.chosen.nSnaps; s++)
     for (let g = 0; g < 2; g++) put(off.snapc1 + s * 2 + g, track.chosen.snaps, s * 12 + g * 6);
   for (let s = 0; s < track.future.nSnaps; s++)

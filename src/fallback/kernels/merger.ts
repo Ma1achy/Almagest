@@ -75,6 +75,7 @@ export const MGAL_LAYOUT = layout('MGal', [
   ['c', 'vec4<f32>'],
   ['v', 'vec4<f32>'],
   ['p', 'vec4<f32>'],
+  ['w', 'vec4<f32>'],
 ]);
 
 /** The `MJob` uniform: one dispatch's steps. */
@@ -173,6 +174,7 @@ export function galUniform(d: MergerDesc, g: 0 | 1): Record<string, number[]> {
     c: v(G.core.slice(0, 3), G.mass),
     v: v(G.core.slice(3, 6), G.soft),
     p: [f(G.arms), f(G.pitch), G.bar ? 1 : 0, f(G.crisp)],
+    w: [f(G.warm), 0, 0, 0],
   };
 }
 
@@ -318,7 +320,16 @@ export class CpuMergerStars {
       const nn = f(G.n[a] as number);
       const rad = f(R * f(f(c * e1) + f(sn * e2)));
       this.xs[o + a] = f(f((c0[a] as number) + rad) + f(zz * nn));
-      this.vs[o + a] = f((v0[a] as number) + f(vc * f(f(-sn * e1) + f(c * e2))));
+      // a warm disc (ADR 0111): a radial and a tangential scatter about the circular motion
+      const wr = f(f(G.warm) * f(vc * gauss(112)));
+      const wt = f(f(G.warm) * f(f(0.7) * f(vc * gauss(113))));
+      this.vs[o + a] = f(
+        (v0[a] as number) +
+          f(
+            f(vc * f(f(-sn * e1) + f(c * e2))) +
+              f(f(wr * f(f(c * e1) + f(sn * e2))) + f(wt * f(f(-sn * e1) + f(c * e2)))),
+          ),
+      );
     }
     this.ic.set([f(f(R * c) / rmax), f(f(R * sn) / rmax), f(R / rmax), 0], o);
   }
@@ -352,8 +363,15 @@ export class CpuMergerStars {
     if ((s.h0 as number) > 0) {
       // the dark halos: an isothermal sphere's pull, h d / (d² + rc²) (ADR 0096)
       const hr = s.hrc2 as number;
-      const j0 = f((s.h0 as number) / f(f(f(f(d0x * d0x) + f(d0y * d0y)) + f(d0z * d0z)) + hr));
-      const j1 = f((s.h1 as number) / f(f(f(f(d1x * d1x) + f(d1y * d1y)) + f(d1z * d1z)) + hr));
+      // the strength carries the share of a live halo still around its core (ADR 0124; 1 otherwise)
+      const j0 = f(
+        f((s.h0 as number) * f(c[o0 + 3] as number)) /
+          f(f(f(f(d0x * d0x) + f(d0y * d0y)) + f(d0z * d0z)) + hr),
+      );
+      const j1 = f(
+        f((s.h1 as number) * f(c[o1 + 3] as number)) /
+          f(f(f(f(d1x * d1x) + f(d1y * d1y)) + f(d1z * d1z)) + hr),
+      );
       ax = f(ax + f(f(d0x * j0) + f(d1x * j1)));
       ay = f(ay + f(f(d0y * j0) + f(d1y * j1)));
       az = f(az + f(f(d0z * j0) + f(d1z * j1)));

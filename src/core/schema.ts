@@ -218,6 +218,8 @@ export const SCHEMA: { readonly [K in ParamKey]: ParamSpec } = {
   strokesAuto: choice('Natural arm strokes', ONOFF),
   thinAuto: choice('Thin disc', ONOFF),
   armsAuto: choice('Arms wind alike (stay opposite)', ONOFF),
+  dynAuto: choice('Natural shells, streams and jets', ONOFF),
+  orbitAuto: choice('Bound orbit with mass-aware friction', ONOFF),
   discAuto: choice('Natural disc (long arms, truncated)', ONOFF),
   barAuto: choice('Natural bar (length of a real bar)', ONOFF),
   barEnds: choice('Bar ends: ansae, ring and dust lanes', ONOFF),
