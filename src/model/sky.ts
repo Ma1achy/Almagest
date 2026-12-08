@@ -61,7 +61,12 @@ export const SKY_DOTS_PER_GALAXY = SKY_NP_MAX;
  */
 export const SKY_LENS_EXTRA = 3;
 /** the side images of a lensed dot under `lensAuto` (ADR 0120): two more blocks of dot slots */
-export const SKY_LENS_SIDE = 2;
+export const SKY_LENS_SIDE = 3;
+/**
+ * The central image of a cored lens is |mu| ~ 0.01–0.1: drawn at its true density it would vanish, so
+ * it is kept at least this often (ADR 0128), a faint copy rather than an invisible one.
+ */
+export const LENS_CENTRAL_MIN = 0.12;
 
 /** Floats per catalogue entry of a background galaxy: w (3), rad, n (3), spin, item, na, bulge, pad. */
 export const BG_WORDS = 12;

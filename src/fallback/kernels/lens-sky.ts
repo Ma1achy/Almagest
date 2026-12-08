@@ -247,6 +247,31 @@ function otherRoots(
 }
 
 /**
+ * The central image of the plate point (`lensAuto`, ADR 0128): a lens with a core has an odd image
+ * at its centre, strongly demagnified (|mu| much below 1). Newton from the lens centre; kept when the
+ * lens equation holds to `LENS_CONV` and it is `LENS_SEP` from the primary image and from the other
+ * roots. null otherwise. Twin of `lens_central`.
+ */
+export function lensCentral(
+  L: SkyLens,
+  px: number,
+  py: number,
+  withMap = true,
+  kz = 1,
+): { x: number; y: number; m: M2 } | null {
+  const S = lensSetup(L, px, py, kz);
+  const a0 = S.defl(S.b[0], S.b[1]);
+  const prim = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
+  const t = newton(S, [0, 0], LENS_STEPS_SIDE);
+  const a = S.defl(t[0], t[1]);
+  const res = sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2)));
+  const far = (o: [number, number]) =>
+    sqrt(f(f(f(t[0] - o[0]) ** 2) + f(f(t[1] - o[1]) ** 2))) > LENS_SEP;
+  if (!(res < LENS_CONV) || !far(prim) || !otherRoots(S, a0, prim, 2).every(far)) return null;
+  return imageAt(L, S, t, withMap);
+}
+
+/**
  * Root `idx` of the lens equation other than the primary image: 0 the counter-image, 1 and 2 the
  * side images (`lensAuto`); a drawing's rows at each go through it vertex by vertex (ADR 0126).
  */
@@ -258,6 +283,7 @@ export function lensRoot(
   withMap = true,
   kz = 1,
 ): { x: number; y: number; m: M2 } | null {
+  if (idx >= 3) return lensCentral(L, px, py, withMap, kz);
   return idx <= 0
     ? lensCounter(L, px, py, withMap, kz)
     : lensSide(L, px, py, idx >= 2 ? 1 : 0, withMap, kz);

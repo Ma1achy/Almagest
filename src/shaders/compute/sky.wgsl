@@ -58,7 +58,9 @@ const DOTS_PER_GALAXY: u32 = 150u;
 // the magnified copies of a lensed dot's image (SKY_LENS_EXTRA, ADR 0107)
 const LENS_EXTRA: u32 = 3u;
 // the side images of a lensed dot under `lensAuto` (SKY_LENS_SIDE, ADR 0120)
-const LENS_SIDE: u32 = 2u;
+const LENS_SIDE: u32 = 3u;
+// the central image's least keep probability (LENS_CENTRAL_MIN, ADR 0128)
+const LENS_CENTRAL_MIN: f32 = 0.12;
 const DOT_STRIDE: u32 = 256u;
 const ARMS_FLAG: u32 = 0x80000000u;
 // a smooth drawing keeps half its width edge-on (`skyAuto`)
@@ -271,12 +273,21 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
       pl = lens_place(c.xy);
     } else if (lensz.on == 2u && img >= 2u + LENS_EXTRA) {
       // a side image, kept with probability min(1, |mu|) at its own place (ADR 0120)
-      let sd = lens_side(pq, kz, img - 2u - LENS_EXTRA);
+      var sd = vec3<f32>(0.0);
+      let which = img - 2u - LENS_EXTRA;
+      if (which >= 2u) {
+        sd = lens_central(pq, kz);
+      } else {
+        sd = lens_side(pq, kz, which);
+      }
       if (sd.z < 0.5) {
         return;
       }
       let si = lens_image_at(sd.xy, kz);
-      let smu = abs(si.m.x * si.m.w - si.m.z * si.m.y);
+      var smu = abs(si.m.x * si.m.w - si.m.z * si.m.y);
+      if (which >= 2u) {
+        smu = max(smu, LENS_CENTRAL_MIN);
+      }
       if (!(rand_f32(su.key, STREAM_SKY_DOTS, idx, 12u) < smu)) {
         return;
       }
