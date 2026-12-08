@@ -116,10 +116,14 @@ export function skyKinds(meta: DrawingsMeta): number[] {
     const v = meta.vectors?.[sheet];
     for (let i = 0; i < (v?.n ?? 0); i++) {
       const t = (sheet === 'whole' ? v?.type?.[i] : undefined) ?? '';
+      // `env` is measured: 13 `disc` drawings (a disc with its structure) and 8 `halo` drawings (a
+      // diffuse round envelope); `companions` carry one kind, `overlay:companions`, so a satellite
+      // is the irregular dwarf it is
+      const k = sheet === 'env' ? (v?.kind?.[i] ?? '') : '';
       out.push(
-        sheet === 'arms' || t.startsWith('edge-on') || /spiral|flocculent/.test(t)
+        sheet === 'arms' || k === 'disc' || t.startsWith('edge-on') || /spiral|flocculent/.test(t)
           ? SkyKind.spiral
-          : t.startsWith('smooth')
+          : t.startsWith('smooth') || k === 'halo'
             ? SkyKind.smooth
             : SkyKind.irregular,
       );
@@ -286,7 +290,7 @@ export interface SkyDesc {
   massive: boolean;
   /** foreground star tiles in the atlas */
   fgTiles: number;
-  /** `skyAuto`: the host's extent in view scales, within which deep-field galaxies are thinned; 0 = off */
+  /** `skyAuto`: 1 + the host's bulge weight, for the surface density that thins the deep field; 0 = off */
   thin: number;
 }
 
@@ -401,6 +405,6 @@ export function describeSky(
     nImgDots,
     massive: P.bulge > 0.5 || !!P.lensOn || !!P.merger || P.sersicN > 0,
     fgTiles,
-    thin: P.skyAuto > 0 ? 3.2 : 0,
+    thin: P.skyAuto > 0 ? 1 + 2 * P.bulge : 0,
   };
 }

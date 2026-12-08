@@ -94,6 +94,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0107](adr/0107-the-lens-is-applied-once-and-to-what-lies-behind-it.md) | _Proposed:_ with `lensField` the weak shear is not added to the lens, foreground stars and companions are not lensed, and magnified dots are copied |
 | [0113](adr/0113-the-sky-is-drawn-by-depth.md) | _Proposed:_ with `skyAuto` the deep field, foreground stars and companions are sized and placed as real ones are |
 | [0118](adr/0118-the-deep-field-has-a-class-by-depth.md) | _Proposed:_ with `skyAuto` the deep field's drawing class follows depth, ellipticals keep half their width, the field thins at the host and foreground stars are tinted |
+| [0122](adr/0122-the-field-thins-by-the-hosts-surface-density.md) | _Proposed:_ with `skyAuto` the deep field thins by the host's own disc and bulge surface density |
 
 ## Modules
 

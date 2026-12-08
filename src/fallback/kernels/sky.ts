@@ -157,21 +157,43 @@ export function cullGalaxy(X: SkyInputs, b: number, slack = 0): Visible | null {
 /** A galaxy's own number in [0, 1): an integer hash, exact in f32 and in WGSL's u32. */
 export const hashUnit = (b: number) => f(f(Math.imul(b, 2654435761) >>> 8) / 16777216);
 
+/** `skyAuto`: the host's thickness, in scale lengths, below which its projected disc is not taken thinner */
+const HOST_THICK = 0.15;
+
 /**
- * `skyAuto`: the deep field thins towards the host, whose own stars hide what lies behind it. A
- * galaxy at plate distance d from the host is kept with probability 0.15 + 0.85 (d / (thin · scale))²,
- * up to 1; which galaxies go is a hash of its number, so the cut is the same in every view.
+ * `skyAuto` (ADR 0122): the deep field thins where the host's own stars hide it. The host's
+ * surface density is its disc, exp(-R), plus a bulge, (thin - 1)·exp(-R/0.3), at the face-on radius
+ * R (scale lengths) of the plate point: the plate offset from the host through the projected disc's
+ * own axes (Mahalanobis form, the thickness floored so an edge-on disc is a thin ellipse, not a
+ * line). A galaxy is kept with probability 0.15 + 0.85 exp(-3 Σ); which go is a hash of its number.
  */
-function thinKeeps(V: ViewDesc, thin: number, b: number, qx: number, qy: number, sc: number) {
+export function thinProb(V: ViewDesc, thin: number, qx: number, qy: number, sc: number) {
   const h = toViewF(V, 0, 0, 0);
   const kh = f(CAM / f(CAM - h[2]));
   const hq = toScreenF(V, h[0], h[1], kh);
+  const ex = toViewF(V, 1, 0, 0);
+  const ey = toViewF(V, 0, 1, 0);
+  const c1 = toScreenF(V, ex[0], ex[1], kh);
+  const c2 = toScreenF(V, ey[0], ey[1], kh);
+  const m00 = f(c1[0] - hq[0]);
+  const m10 = f(c1[1] - hq[1]);
+  const m01 = f(c2[0] - hq[0]);
+  const m11 = f(c2[1] - hq[1]);
+  const e = f(f(f(HOST_THICK * HOST_THICK) * f(sc * kh)) * f(sc * kh));
+  const A = f(f(f(m00 * m00) + f(m01 * m01)) + e);
+  const B = f(f(m00 * m10) + f(m01 * m11));
+  const C = f(f(f(m10 * m10) + f(m11 * m11)) + e);
   const dx = f(qx - hq[0]);
   const dy = f(qy - hq[1]);
-  const d = f(sqrt(f(f(dx * dx) + f(dy * dy))) / f(thin * sc));
-  const p = Math.min(f(1), f(f(0.15) + f(f(0.85) * f(d * d))));
-  return hashUnit(b) < p;
+  const det = f(f(A * C) - f(B * B));
+  const r2 = f(f(f(f(C * f(dx * dx)) - f(f(2 * B) * f(dx * dy))) + f(A * f(dy * dy))) / det);
+  const R = f(sqrt(r2));
+  const sig = f(Math.exp(f(-R)) + f(f(thin - 1) * Math.exp(f(f(-R) / f(0.3)))));
+  return f(f(0.15) + f(f(0.85) * Math.exp(f(f(-3) * sig))));
 }
+
+const thinKeeps = (V: ViewDesc, thin: number, b: number, qx: number, qy: number, sc: number) =>
+  hashUnit(b) < thinProb(V, thin, qx, qy, sc);
 
 /** The basis of the plane with normal n (app23.js:L861), f32. */
 function basis(n: readonly number[]): [[number, number, number], [number, number, number]] {

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { presetParams } from '../../src/core/presets';
-import { cullGalaxy, hashUnit, skyInputs } from '../../src/fallback/kernels/sky';
+import { cullGalaxy, hashUnit, skyInputs, thinProb } from '../../src/fallback/kernels/sky';
 import { SMOOTH_FLAG, SkyKind, describeSky, ownCatalogue, skyKinds } from '../../src/model/sky';
 import { packedLibrary } from '../../src/model/vectors';
 import { packNoise } from '../../src/core/noise';
@@ -23,6 +23,22 @@ describe('skyKinds', () => {
     expect(kinds.length).toBe(156 + 21 + 10 + 44);
     for (const k of [SkyKind.spiral, SkyKind.smooth, SkyKind.irregular])
       expect(kinds.filter((x) => x === k).length).toBeGreaterThan(5);
+  });
+});
+
+describe('skyKinds from the sheets', () => {
+  it('takes env drawings from their kind and companions as irregular dwarfs', () => {
+    const nWhole = META.vectors?.whole?.n ?? 0;
+    const env = META.vectors?.env;
+    const got = kinds.slice(nWhole, nWhole + (env?.n ?? 0));
+    expect(got.length).toBe(21);
+    (env?.kind ?? []).forEach((k, i) => {
+      expect(got[i]).toBe(k === 'halo' ? SkyKind.smooth : SkyKind.spiral);
+    });
+    const nCmp = META.vectors?.companions?.n ?? 0;
+    const cmp = kinds.slice(nWhole + 21, nWhole + 21 + nCmp);
+    expect(cmp.length).toBe(10);
+    expect(cmp.every((k) => k === SkyKind.irregular)).toBe(true);
   });
 });
 
@@ -54,13 +70,13 @@ describe('the class by depth', () => {
 });
 
 describe('the thinning at the host', () => {
-  const count = (skyAuto: number, near: boolean) => {
-    const P = presetParams('Deep field', 5, { field: 1, skyAuto });
-    const S = describeSky(P, META_FG, lib, FG, 5);
+  const countOne = (skyAuto: number, near: boolean, seed: number) => {
+    const P = presetParams('Deep field', seed, { field: 1, skyAuto });
+    const S = describeSky(P, META_FG, lib, FG, seed);
     if (!S) throw new Error('no sky');
     const X = skyInputs(
       S,
-      { V: viewDesc(cameraOf(P), 0, 0, 0), key: 5, wobble: 0, nDotPool: 0, massive: false },
+      { V: viewDesc(cameraOf(P), 0, 0, 0), key: seed, wobble: 0, nDotPool: 0, massive: false },
       new Uint32Array(0),
       new Float32Array(0),
       packNoise(),
@@ -70,14 +86,40 @@ describe('the thinning at the host', () => {
       const v = cullGalaxy(X, b);
       if (!v) continue;
       const d = Math.hypot(v.qx - 400, v.qy - 400);
-      if (near ? d < 150 : d > 300) n++;
+      if (near ? d < 110 : d > 300) n++;
     }
+    return n;
+  };
+  /** summed over seeds: one field has only a few galaxies near the host */
+  const count = (skyAuto: number, near: boolean) => {
+    let n = 0;
+    for (let s = 1; s <= 80; s++) n += countOne(skyAuto, near, s);
     return n;
   };
 
   it('removes galaxies behind the host and keeps those outside it', () => {
-    expect(count(1, true)).toBeLessThan(count(0, true) * 0.6);
+    expect(count(1, true)).toBeLessThan(count(0, true) * 0.92);
     expect(count(1, false)).toBeGreaterThan(0);
+  });
+
+  it('follows the host surface density: an inclined disc is thinned along its major axis', () => {
+    const at = (incl: number, pa: number, dx: number, dy: number) => {
+      const P = presetParams('Deep field', 5, { skyAuto: 1, incl, pa });
+      const V = viewDesc(cameraOf(P), 0, 0, 0);
+      return thinProb(V, 1 + 2 * P.bulge, 400 + dx, 400 + dy, V.scale ?? 84);
+    };
+    // pa 0: the disc's major axis lies along the plate's x (the minor, foreshortened one along y)
+    const major = at(75, 0, 150, 0);
+    const minor = at(75, 0, 0, 150);
+    expect(Math.abs(major - minor)).toBeGreaterThan(0.08);
+    // the kept share rises outwards, from the floor at the centre to 1 far out
+    const out = [0, 60, 120, 240, 480].map((d) => at(60, 0, d, 0));
+    for (let i = 1; i < out.length; i++)
+      expect(out[i] as number).toBeGreaterThanOrEqual(out[i - 1] as number);
+    expect(out[0]).toBeLessThan(0.3);
+    expect(out[4]).toBeGreaterThan(0.99);
+    // a face-on disc is round
+    expect(at(0, 0, 150, 0)).toBeCloseTo(at(0, 0, 0, 150), 2);
   });
 
   it('hashes a galaxy number to [0, 1)', () => {

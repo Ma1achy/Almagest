@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The deep field thins by the host's surface density (ADR 0122, proposed), with `skyAuto`: a galaxy behind the host is kept with probability 0.15 + 0.85 exp(-3 Σ) of the host's disc and bulge density at its plate point, so a tilted host hides a long ellipse; the `env` sheet's classes come from its measured kinds and companions are irregular dwarfs.
 - The deep field has a class by depth (ADR 0118, proposed), with `skyAuto`: near galaxies are spirals and ellipticals, far ones mostly irregulars; smooth drawings keep half their width edge-on; the field thins towards the host; foreground stars take a temperature tint from the ramp.
 - The sky is drawn by depth (ADR 0113, proposed), with `skyAuto` ("Natural deep field, stars and companions", 0 in the core, 1 on the page): background galaxies mostly small and smaller with distance, foreground stars on a power-law size spread with one shared spike angle, companions 0.2–0.5 of the host and 5–10 units out.
 - The lens is applied once, to what lies behind it, and keeps surface brightness (ADR 0107, proposed), with `lensField`: a deep-field drawing is no longer sheared by v21's weak-lens stand-in as well as lensed; the foreground stars and companions are not lensed (they lie in front of the lens); and a magnified image is drawn with up to three more copies of each dot, so an arc is as dense as its source.

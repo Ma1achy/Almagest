@@ -93,15 +93,25 @@ fn sky_screen(v: vec3<f32>, k: f32) -> vec2<f32> {
   return to_screen(view, v.xy, k);
 }
 
-// `skyAuto`: the deep field thins towards the host; a galaxy's own number decides which go
-// (CPU twin: `thinKeeps` of kernels/sky.ts)
+// `skyAuto`: the deep field thins where the host's own stars hide it, by the host's surface density
+// at the plate point (disc exp(-R) plus a bulge, R the face-on radius through the projected disc's
+// axes, thickness floored); a galaxy's own number decides which go (CPU twin: `thinKeeps`)
 fn thin_keeps(b: u32, q: vec2<f32>, sc: f32) -> bool {
   let h = to_view(vec3<f32>(0.0));
   let kh = CAM_DISTANCE / (CAM_DISTANCE - h.z);
   let hq = sky_screen(h, kh);
+  let c1 = sky_screen(to_view(vec3<f32>(1.0, 0.0, 0.0)), kh) - hq;
+  let c2 = sky_screen(to_view(vec3<f32>(0.0, 1.0, 0.0)), kh) - hq;
+  let e = 0.15 * 0.15 * (sc * kh) * (sc * kh);
+  let A = c1.x * c1.x + c2.x * c2.x + e;
+  let B = c1.x * c1.y + c2.x * c2.y;
+  let C = c1.y * c1.y + c2.y * c2.y + e;
   let dd = q - hq;
-  let d = sqrt(dd.x * dd.x + dd.y * dd.y) / (su.thin * sc);
-  let p = min(1.0, 0.15 + 0.85 * (d * d));
+  let det = A * C - B * B;
+  let r2 = (C * dd.x * dd.x - 2.0 * B * dd.x * dd.y + A * dd.y * dd.y) / det;
+  let R = sqrt(r2);
+  let sig = exp(-R) + (su.thin - 1.0) * exp(-R / 0.3);
+  let p = 0.15 + 0.85 * exp(-3.0 * sig);
   return f32((b * 2654435761u) >> 8u) / 16777216.0 < p;
 }
 
