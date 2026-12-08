@@ -249,7 +249,11 @@ export function runMergerSprites(
     const tailK = mauto ? f(2) : f(1);
     if (inTail && roll < f(f(f(0.012) * tailK) * f(f(0.4) + num('knots')))) {
       // a tidal dwarf: a tight, brighter clump of new stars
-      const dwarf = mauto && u01(11) < f(0.2);
+      // `orbitAuto` (mauto = 2, ADR 0116): dwarfs gather at the tips, from a few percent near the
+      // host to a half at four core radii, so a tail has one to three
+      const dtip = f(f(dcore / f(core[3] as number)) - f(1.15));
+      const pDwarf = num('mauto') > f(1.5) ? f(0.02 + f(0.5 * smooth(0, 2.8, dtip))) : f(0.2);
+      const dwarf = mauto && u01(11) < pDwarf;
       const nk = dwarf ? 11 : 5 + Math.floor(f(u01(10) * 7));
       const spread = dwarf ? f(2.2) : f(5);
       const grow = dwarf ? f(1.3) : f(1);

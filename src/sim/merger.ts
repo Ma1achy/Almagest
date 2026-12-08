@@ -227,6 +227,8 @@ export function coreTrack(
 export const ORBIT_BOUND = 0.85;
 /** `orbitAuto`: the friction a merger has at least (the halos' drag that v21 leaves at 0). */
 export const ORBIT_FRICTION = 0.3;
+/** `orbitAuto`: v0² of the drag's 1/(v² + v0²) per unit total mass (the speed at about 2.5 units). */
+export const FRICTION_V0SQ = 0.4;
 
 /**
  * The friction strength of the cores (v21: `mFriction · 0.35`, whatever the masses). With
@@ -303,7 +305,14 @@ function coreTrackOf(
       const dvx = c1[3] - c0[3];
       const dvy = c1[4] - c0[4];
       const dvz = c1[5] - c0[5];
-      const w = fr * Math.exp(-Math.sqrt(d2) / 1.5);
+      let w = fr * Math.exp(-Math.sqrt(d2) / 1.5);
+      // `orbitAuto` (ADR 0116): Chandrasekhar's drag falls as 1/(v² + v0²), so a fast fly-by is
+      // braked little and a slow, sunk satellite a lot; 1 at v² = v0² = FRICTION_V0SQ · (1 + q)
+      if (auto) {
+        const v2 = dvx * dvx + dvy * dvy + dvz * dvz;
+        const v02 = FRICTION_V0SQ * Mt;
+        w *= (2 * v02) / (v2 + v02);
+      }
       out[0][0] += (w * dvx * M[1]) / Mt;
       out[0][1] += (w * dvy * M[1]) / Mt;
       out[0][2] += (w * dvz * M[1]) / Mt;
@@ -432,7 +441,9 @@ function liveSystemOf(
     const m = M[g] as number;
     return {
       mass: m,
-      soft: A[g] as number,
+      // ADR 0111/0116: with orbitAuto the live baryons are spread too, so the curve is flat
+      soft:
+        (p.orbitAuto ?? 0) > 0 ? Math.max(A[g] as number, 0.55 * Math.sqrt(m)) : (A[g] as number),
       rd: (auto ? 0.37 : 0.32) * Math.sqrt(m) * (SZ[g] as number),
       rmax: (auto ? 2.3 : 1.7) * Math.sqrt(m) * (SZ[g] as number),
       halo: (p.orbitAuto ?? 0) > 0 ? MERGER_HALO_FLAT : auto ? MERGER_HALO : 0,
@@ -448,6 +459,7 @@ function liveSystemOf(
     haloRc2: MERGER_HALO_RC2,
     coreSoft2: CORE_SOFT2,
     friction,
+    ...((p.orbitAuto ?? 0) > 0 ? { v02: FRICTION_V0SQ } : {}),
     steps,
   });
 }

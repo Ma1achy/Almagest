@@ -52,6 +52,8 @@ export interface LiveOpts {
   coreSoft2: number;
   /** the friction's strength (`mFriction` · 0.35) acting on the cores' relative velocity */
   friction: number;
+  /** v0² of the drag's 1/(v² + v0²) speed dependence (ADR 0116); 0 is v21's speed-free drag */
+  v02?: number;
   /** the cores' mass total, for the friction's weights */
   steps: number;
 }
@@ -238,8 +240,10 @@ export class LiveSystem {
         const dvx = (this.v[3] as number) - (this.v[0] as number);
         const dvy = (this.v[4] as number) - (this.v[1] as number);
         const dvz = (this.v[5] as number) - (this.v[2] as number);
-        const w = fr * Math.exp(-Math.sqrt(d2) / 1.5);
+        let w = fr * Math.exp(-Math.sqrt(d2) / 1.5);
         const mt = m0 + m1;
+        const v02 = (this.o.v02 ?? 0) * mt;
+        if (v02 > 0) w *= (2 * v02) / (dvx * dvx + dvy * dvy + dvz * dvz + v02);
         add(a, 0, (w * dvx * m1) / mt);
         add(a, 1, (w * dvy * m1) / mt);
         add(a, 2, (w * dvz * m1) / mt);

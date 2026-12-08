@@ -369,7 +369,8 @@ export function mergerViewUniform(
     c1: core(1),
     pa0: F0.pa,
     pa1: F1.pa,
-    mauto: mauto ? 1 : 0,
+    // 2 with `orbitAuto` too (ADR 0116): tidal dwarfs weighted to the tail tips
+    mauto: mauto ? (P.orbitAuto > 0 ? 2 : 1) : 0,
     stage: f(sep),
     cos_i: v.cos_i as number,
     sin_i: v.sin_i as number,

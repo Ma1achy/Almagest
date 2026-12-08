@@ -238,7 +238,11 @@ fn sprites(@builtin(global_invocation_id) id: vec3<u32>) {
   }
   if (in_tail && roll < (0.012 * tail_k) * (0.4 + mv.knots)) {
     // a tidal dwarf: a tight, brighter clump of new stars
-    let dwarf = mauto && u01(i, 11u) < 0.2;
+    var p_dwarf = 0.2;
+    if (mv.mauto > 1.5) {
+      p_dwarf = 0.02 + 0.5 * smoothstep(0.0, 2.8, dcore / core.w - 1.15);
+    }
+    let dwarf = mauto && u01(i, 11u) < p_dwarf;
     var nk = 5u + u32(floor(u01(i, 10u) * 7.0));
     var spread = 5.0;
     var grow = 1.0;
