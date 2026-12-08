@@ -15,7 +15,7 @@ import { packNoise, type NoiseField } from '../core/noise';
 import type { StructLayout } from '../marks/instance';
 import type { StrokesMeta } from '../marks/strokes';
 import type { VectorSheet } from '../marks/vector';
-import { ZOOM_MAX, UNIT_SCALE, type Camera } from '../view/camera';
+import { ZOOM_MAX, UNIT_SCALE, incE, type Camera } from '../view/camera';
 import { wobbleAmplitude } from '../view/warp';
 import { curves, edgeOnAlpha, type Curve, type CurvePicks, type Vec3 } from './curves';
 import { dustLanes, type DustLanes, type DustPicks } from './lanes';
@@ -443,8 +443,22 @@ export function ribUniform(R: RibbonDesc, cam: Camera, P: Params, nDotPool: numb
  */
 export const NATURAL_TAU_FLOOR = 0.5;
 
+/**
+ * `barEnds`: the gap the sampler carves across a bar narrows as cos(incl) in the plate, so the lane
+ * cull grows with the tilt to keep a slit of about the same width (ADR 0125). Plate px at zoom 1;
+ * 0 face-on and edge-on (the midplane hatches are the lane there).
+ */
+export const BAR_LANE_TILT_R = 4;
+/** and the lane cull's share dropped, 0.7 in v21: stars behind the lane are dimmed, not a slab of them */
+export const BAR_LANE_P = 0.95;
+export function barLaneExtra(P: Params, incl: number): number {
+  const e = incE(incl);
+  if (!(P.barEnds > 0 && P.bar > 0.05 && e <= 74)) return 0;
+  return f(BAR_LANE_TILT_R * f(1 - Math.cos((e * Math.PI) / 180)));
+}
+
 export function cullsUniform(R: RibbonDesc | null, cam: Camera, P: Params, key: number) {
-  const lr = R ? f(R.laneR * cam.zoom) : 0;
+  const lr = R ? f(f(R.laneR + barLaneExtra(P, cam.incl)) * cam.zoom) : 0;
   const cw = R ? f(R.carveW) : 0;
   return {
     key: key >>> 0,
@@ -452,7 +466,7 @@ export function cullsUniform(R: RibbonDesc | null, cam: Camera, P: Params, key: 
     lane_first: R?.laneFirst ?? 0,
     n_carve: R?.nCarve ?? 0,
     lane_r2: f(lr * lr),
-    lane_p: f(0.7),
+    lane_p: f(R && P.barEnds > 0 && P.bar > 0.05 && incE(cam.incl) <= 74 ? BAR_LANE_P : 0.7),
     carve_w2: f(cw * cw),
     carve_p: R ? f(R.carveP) : 0,
     wobble: wobbleAmplitude(P.distort),
