@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Cluster members at galaxy strength (ADR 0114, proposed), with `lensAuto` (0 in the core, 1 on the page): each member halo of a cluster lens is 0.02–0.07 of the Einstein radius, not v21's 0.07–0.24.
 - The sky is drawn by depth (ADR 0113, proposed), with `skyAuto` ("Natural deep field, stars and companions", 0 in the core, 1 on the page): background galaxies mostly small and smaller with distance, foreground stars on a power-law size spread with one shared spike angle, companions 0.2–0.5 of the host and 5–10 units out.
 - The lens is applied once, to what lies behind it, and keeps surface brightness (ADR 0107, proposed), with `lensField`: a deep-field drawing is no longer sheared by v21's weak-lens stand-in as well as lensed; the foreground stars and companions are not lensed (they lie in front of the lens); and a magnified image is drawn with up to three more copies of each dot, so an arc is as dense as its source.
 - A second lens plane (ADR 0105, proposed), with `lensField` and `lens2R` (a strength, 0 = none; `lens2X`, `lens2Y` its offset, `lens2Z` its depth behind the first): the ray is traced through both lenses, plane by plane, so a source behind both is bent by the first and then, from where that puts it, by the second, while one between them feels the first alone; the dots, drawings, foreground stars, companions and counter-images all take it, in both engines.

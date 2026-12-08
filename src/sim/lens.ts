@@ -107,7 +107,8 @@ export function lensHalos(P: Params, picks?: LensPicks): Halo[] {
     halos.push({
       x: d * Math.cos(a),
       y: d * Math.sin(a),
-      b: thE * (0.07 + 0.17 * r.f32()),
+      // `lensAuto` (ADR 0114): a cluster galaxy is a few percent of the cluster's Einstein radius
+      b: thE * (P.lensAuto > 0 ? 0.02 + 0.05 * r.f32() : 0.07 + 0.17 * r.f32()),
       q: 0.6 + 0.35 * r.f32(),
       ang: r.f32() * 3.1416,
       s: thE * 0.01,
