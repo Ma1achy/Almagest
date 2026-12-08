@@ -33,3 +33,13 @@ describe('speed-dependent friction (ADR 0116)', () => {
     expect(a).toBeGreaterThan(0);
   });
 });
+
+describe('the live halo through the track (ADR 0119)', () => {
+  it('changes the nbody track with orbitAuto on and keeps it finite; off it is untouched', () => {
+    const a = endSep({ nbody: 1 });
+    expect(a).toBe(endSep({ nbody: 1, orbitAuto: 0 }));
+    const b = endSep({ nbody: 1, orbitAuto: 1 });
+    expect(Number.isFinite(b)).toBe(true);
+    expect(b).not.toBe(a);
+  });
+});

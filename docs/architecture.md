@@ -94,6 +94,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0107](adr/0107-the-lens-is-applied-once-and-to-what-lies-behind-it.md) | _Proposed:_ with `lensField` the weak shear is not added to the lens, foreground stars and companions are not lensed, and magnified dots are copied |
 | [0111](adr/0111-a-bound-merger-with-a-flat-rotation-curve.md) | _Proposed:_ with `orbitAuto` a merger is bound, its friction scales with mass, the test stars' rotation curve is flat and discs are warm |
 | [0116](adr/0116-friction-by-speed-and-dwarfs-at-the-tips.md) | _Proposed:_ with `orbitAuto` the drag falls as 1/(v² + v0²), the live baryons are spread, and tidal dwarfs gather at the tail tips |
+| [0119](adr/0119-the-halo-answers.md) | _Proposed:_ with `orbitAuto` and `nbody` the live halo is particles that are stripped and drag the cores |
 
 ## Modules
 

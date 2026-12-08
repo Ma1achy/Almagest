@@ -22,7 +22,7 @@
  */
 import type { Params } from '../core/params';
 import { Stream } from '../core/streams';
-import { LIVE_DISC, LiveSystem, liveCount, type LiveGalaxy } from './live';
+import { LIVE_DISC, LiveSystem, liveCount, liveSplit, type LiveGalaxy } from './live';
 import { randF32 } from '../core/rng';
 
 /** The leapfrog step (`dt`, app23.js:L360). */
@@ -454,12 +454,16 @@ function liveSystemOf(
       core: C[g] as CoreState,
     };
   });
-  return new LiveSystem(gals, liveCount(steps), {
+  const { nl, nh } = liveSplit(
+    liveCount(steps),
+    (p.orbitAuto ?? 0) > 0 && gals.some((g) => g.halo > 0),
+  );
+  return new LiveSystem(gals, nl, {
     seed: p.seed,
     haloRc2: MERGER_HALO_RC2,
     coreSoft2: CORE_SOFT2,
     friction,
-    ...((p.orbitAuto ?? 0) > 0 ? { v02: FRICTION_V0SQ } : {}),
+    ...((p.orbitAuto ?? 0) > 0 ? { v02: FRICTION_V0SQ, nh } : {}),
     steps,
   });
 }
