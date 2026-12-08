@@ -213,7 +213,7 @@ export class GpuSky {
     const offsets = buf(blocks * BLOCK_STRIDE * 4, STORAGE, 'sky block offsets');
     const args = buf(CLASS_COUNT * 16, STORAGE | GPUBufferUsage.COPY_SRC, 'sky args');
     const vis = buf(cap * ib, STORAGE | GPUBufferUsage.COPY_SRC, 'visible galaxies');
-    const nDotSlots = S.visCap * SKY_DOTS_PER_GALAXY * S.nImg;
+    const nDotSlots = S.visCap * SKY_DOTS_PER_GALAXY * S.nImgDots;
     const dots = buf(nDotSlots * ib, STORAGE | GPUBufferUsage.COPY_SRC, 'deep field dots');
     const fgOut = buf(
       Math.max(1, S.nFg) * ib,
@@ -297,7 +297,6 @@ export class GpuSky {
           [3, fg],
           [12, fgOut],
           [30, noise],
-          [32, lens],
         ]),
       },
       scanGroups: {
@@ -377,7 +376,7 @@ export class GpuSky {
     this.device.queue.writeBuffer(
       m.dotArgs,
       0,
-      new Uint32Array([4, bound * SKY_DOTS_PER_GALAXY * S.nImg, 0, 0]),
+      new Uint32Array([4, bound * SKY_DOTS_PER_GALAXY * S.nImgDots, 0, 0]),
     );
   }
 
@@ -404,7 +403,7 @@ export class GpuSky {
     pass.setPipeline(this.scanPipes.scatter);
     pass.setBindGroup(0, m.scanGroups.scatter);
     pass.dispatchWorkgroups(Math.ceil(S.nBg / 64));
-    run('sky_dots', m.bound * SKY_DOTS_PER_GALAXY * S.nImg);
+    run('sky_dots', m.bound * SKY_DOTS_PER_GALAXY * S.nImgDots);
     if (S.spec.rows && S.spec.strideCaps) {
       run('rows_sky', m.bound * SKY_ROWS_PER_GALAXY * S.nImg);
       this.vectors.encode(pass);
@@ -426,7 +425,7 @@ export class GpuSky {
           buffer: m.dots,
           offset: 0,
           // the capacity, not this view's bound: the binding must not move with the camera (ADR 0070)
-          size: Math.max(16, S.visCap * SKY_DOTS_PER_GALAXY * S.nImg * ib),
+          size: Math.max(16, S.visCap * SKY_DOTS_PER_GALAXY * S.nImgDots * ib),
           indirect: m.dotArgs,
           indirectOffset: 0,
         },
@@ -483,7 +482,7 @@ export class GpuSky {
       return copy;
     };
     const ib = INSTANCE_LAYOUT.size;
-    const dots = await read(m.dots, m.S.visCap * SKY_DOTS_PER_GALAXY * m.S.nImg * ib);
+    const dots = await read(m.dots, m.S.visCap * SKY_DOTS_PER_GALAXY * m.S.nImgDots * ib);
     const fg = await read(m.fg, Math.max(1, m.S.nFg) * ib);
     const args = new Uint32Array(await read(m.args, 16));
     return {

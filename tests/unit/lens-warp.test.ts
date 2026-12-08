@@ -173,7 +173,7 @@ describe('the counter-image (ADR 0103)', () => {
   });
 });
 
-describe('a lensed companion (ADR 0104)', () => {
+describe('a companion is not lensed by the field (ADR 0107)', () => {
   const rowsOf = (over: object) => {
     const P = presetParams('Lens: Einstein ring', 7, { companions: 1, ...over });
     const V = makeVariation(P, META);
@@ -192,10 +192,11 @@ describe('a lensed companion (ADR 0104)', () => {
     );
   };
 
-  it('carries a share of the lens only with the lens on', () => {
-    expect(rowsOf({ lensField: 0 }).every((r) => r.lensK === undefined)).toBe(true);
-    const on = rowsOf({ lensField: 1 });
-    expect(on.length).toBe(2);
-    expect(on.every((r) => r.lensK !== undefined && r.lensK >= 0 && r.lensK <= 1)).toBe(true);
+  it('carries no share of the lens, with it on or off: a companion sits at the lens redshift', () => {
+    for (const lensField of [0, 1]) {
+      const rows = rowsOf({ lensField });
+      expect(rows.length).toBe(2);
+      expect(rows.every((r) => r.lensK === undefined)).toBe(true);
+    }
   });
 });

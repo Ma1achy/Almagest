@@ -4,7 +4,7 @@ Date: 2026-11-14
 
 ## Status
 
-Proposed. Rides on `lensField` (ADR 0102).
+Proposed, withdrawn by ADR 0107: a companion is at the lens plane, so the field's lens does not bend it. Rides on `lensField` (ADR 0102).
 
 ## Context
 
