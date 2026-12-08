@@ -62,6 +62,7 @@ const PAGE_DUST = {
   lineWorld: 1,
   thinAuto: 1,
   armsAuto: 1,
+  skyAuto: 1,
   popAuto: 1,
   depthAuto: 1,
   coreAuto: 1,

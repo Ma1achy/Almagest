@@ -142,6 +142,7 @@ export function ownCatalogue(
 ): SkyCatalogue {
   const c = skyCounts(P);
   const cube = (x: number) => x * x * x;
+  const auto = P.skyAuto > 0;
   const bg: BgGalaxy[] = [];
   for (let b = 0; b < c.bg; b++) {
     const r = new Draws(key, Stream.sky, b);
@@ -149,7 +150,15 @@ export function ownCatalogue(
     const R = f(Math.cbrt(cube(SKY_RMIN) + r.f32() * (cube(SKY_RMAX) - cube(SKY_RMIN))));
     const n = unit3(r);
     const item = Math.min(nItems - 1, Math.floor(r.f32() * nItems));
-    const rad = f(1.4 + f(3.2 * f(Math.pow(r.f32(), 1.4))));
+    // `skyAuto` (ADR 0113): many small galaxies and a few large, and smaller (younger, more
+    // compact) the farther back they lie; v21's sizes are 1.4–4.6 whatever the depth
+    const ur = r.f32();
+    const rad = auto
+      ? f(
+          f(0.6 + f(3 * f(Math.pow(ur, 2.2)))) *
+            f(1 - f(0.35 * f(f(R - SKY_RMIN) / f(SKY_RMAX - SKY_RMIN)))),
+        )
+      : f(1.4 + f(3.2 * f(Math.pow(ur, 1.4))));
     const spin = f(r.f32() * f(6.28));
     const na = 2 + (r.f32() < 0.3 ? 1 : 0);
     const bulge = f(0.15 + f(0.35 * r.f32()));
@@ -170,21 +179,31 @@ export function ownCatalogue(
       fx = fy = fz = f(FG_NEAR + f(f(FG_FAR - FG_NEAR) * Math.cbrt(f(0.05 + 0.95 * r.f32()))));
     }
     const tile = Math.floor(r.f32() * nTiles.fgstars);
-    const size = f(16 + f(26 * r.f32()));
-    const rot = f(f(r.f32() - 0.5) * f(0.6));
+    // `skyAuto`: a power-law luminosity function (N(>F) ∝ F^-1.5, flux ∝ size²: many faint stars,
+    // few bright), and one spike angle for every star (the telescope's, not the star's)
+    const us = r.f32();
+    const ur2 = r.f32();
+    const size = auto
+      ? f(Math.min(90, f(14 * Math.pow(Math.max(us, 0.003), -1 / 3))))
+      : f(16 + f(26 * us));
+    const rot = auto ? 0 : f(f(ur2 - 0.5) * f(0.6));
     fg.push({ w: [f(u[0] * fx), f(u[1] * fy), f(u[2] * fz)], tile, size, rot });
   }
   const companions: CompanionPick[] = [];
   for (let i = 0; i < c.companions; i++) {
     const r = new Draws(key, Stream.sky, (2 << 24) + i);
     const u = unit3(r);
-    const rad = f(3.4 + f(1.2 * r.f32()));
+    // `skyAuto`: satellites lie 5–10 units out (1.7–3.5 host radii), stretched along the polar axis
+    const ud = r.f32();
+    const rad = auto ? f(5 + f(5 * ud)) : f(3.4 + f(1.2 * ud));
     const n = unit3(r);
     const tile = Math.min(nTiles.companions - 1, Math.floor(r.f32() * nTiles.companions));
-    const scale = f(0.8 + f(0.8 * r.f32()));
+    // a real satellite is 0.03–0.3 of its host's size, not 0.4–0.8 (`skyAuto`)
+    const us2 = r.f32();
+    const scale = auto ? f(0.2 + f(0.3 * us2)) : f(0.8 + f(0.8 * us2));
     const spin = f(r.f32() * f(6.28));
     companions.push({
-      w: [f(u[0] * rad), f(u[1] * rad), f(f(u[2] * rad) * f(0.7))],
+      w: [f(u[0] * rad), f(u[1] * rad), f(f(u[2] * rad) * f(auto ? 1.4 : 0.7))],
       n,
       tile,
       scale,
