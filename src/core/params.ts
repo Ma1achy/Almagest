@@ -143,6 +143,7 @@ export const DEF = {
   orbitAuto: 0,
   discAuto: 0,
   barAuto: 0,
+  barEnds: 0,
   typeAuto: 0,
   nbody: 0,
 } as const;
@@ -173,6 +174,16 @@ export function withDefaults(overrides: Partial<Params> = {}): Params {
   for (const k of Object.keys(overrides))
     if (!(k in DEF)) throw new Error(`unknown parameter ${JSON.stringify(k)}`);
   return { ...DEF, ...overrides };
+}
+
+/**
+ * The radius of the ring. A real inner ring of a barred galaxy lies at the bar's end (1.0–1.3 of
+ * its semi-major axis, Buta & Combes 1996); with `barEnds` (ADR 0117) it is 1.2 times the bar's.
+ */
+export function ringROf(
+  P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring'>,
+): number {
+  return P.barEnds > 0 && P.bar > 0.05 && P.ring > 0.1 ? 1.2 * barLenOf(P) : P.ringR;
 }
 
 /**

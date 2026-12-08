@@ -99,6 +99,23 @@ function shapeAt(G: GalaxyDesc, entry: number, c: number): number {
   return G.shape[entry * 4 + c] ?? 0;
 }
 
+/** `barEnds`: how much of its pitch an arm starts with, and the ln-radius it takes to reach all of it (ADR 0121). */
+export const BAR_ARM_M = 0.25;
+export const BAR_ARM_U = 0.5;
+
+/**
+ * `barEnds`: the winding of an arm of pitch `p` (radians) at ln-radius `u` past its start (ADR 0121):
+ * the pitch grows from a quarter of itself over the first 0.5 of ln R, so the arm leaves the bar
+ * square to it; the integral of cot over a linear pitch is ln sin / slope. Spurs use it too, with
+ * their own pitch, so a spur winds as the arm it branches from does (ADR 0125).
+ */
+export function barWinding(p: number, u: number): number {
+  const p0 = f(BAR_ARM_M * p);
+  const b = f(f(p * f(1 - BAR_ARM_M)) / BAR_ARM_U);
+  const uc = Math.min(u, BAR_ARM_U);
+  return f(f(f(log(sin(f(p0 + f(b * uc)))) - log(sin(p0))) / b) + f(f(u - uc) / tanF(p)));
+}
+
 /** `armPhase(R, k)` (app23.js:L127). */
 export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const g = G.g;
@@ -106,6 +123,9 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const a = (k % g.n_var_arms) * 2 + SHAPE.arms;
   const pitch = f(g.pitch * shapeAt(G, a, 0));
   let ph = f(log(f(Math.max(R, r0) / r0)) / tanF(f(clamp(pitch, 4, 60) * DEG)));
+  if (g.flags & GalaxyFlag.barArms) {
+    ph = barWinding(f(f(clamp(pitch, 4, 60)) * DEG), log(f(Math.max(R, r0) / r0)));
+  }
   const wig = shapeAt(G, a + 1, 0);
   const wf = shapeAt(G, a + 1, 1);
   const wp = shapeAt(G, a + 1, 2);
@@ -170,7 +190,15 @@ export function armProfile(G: GalaxyDesc, R: number, th: number): number {
     const pk = shapeAt(G, e, 3);
     if (R < R0 || R > f(R0 + len)) continue;
     const base = f(armPhase(G, R0, sk) + f(per * sk));
-    const want = f(base + f(log(f(R / R0)) / tanF(f(clamp(f(g.pitch * pk), 10, 70) * DEG))));
+    const sp = f(clamp(f(g.pitch * pk), 10, 70) * DEG);
+    const adv =
+      g.flags & GalaxyFlag.barArms
+        ? f(
+            barWinding(sp, log(f(Math.max(R, g.arm_r0) / g.arm_r0))) -
+              barWinding(sp, log(f(Math.max(R0, g.arm_r0) / g.arm_r0))),
+          )
+        : f(log(f(R / R0)) / tanF(sp));
+    const want = f(base + adv);
     const ds = f(wrapPi(f(th - want)) / half);
     const gs = f(f(f(0.8) * exp(f(-f(ds * ds) / f(f(0.5) * w2)))) * f(1 - f(f(R - R0) / len)));
     if (gs > fv) fv = gs;
@@ -522,6 +550,12 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     px = x;
     py = f(f(r.gauss() * f(0.1)) * bl);
     pz = f(r.gauss() * f(0.04));
+    if (flags & GalaxyFlag.barEnds && r.next() < f(0.22)) {
+      // an ansa (ADR 0117): a tight bright knot at each end of the bar, a little past its edge
+      const s = x < 0 ? f(-1) : f(1);
+      px = f(f(s * f(bl * f(0.96))) + f(f(0.05 * bl) * r.gauss()));
+      py = f(f(0.06 * bl) * r.gauss());
+    }
   } else if (comp === 3) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243–245)
     let th: number;
@@ -660,8 +694,32 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     }
   }
 
+  // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
+  // along either lane, in the plane, is dropped with a probability that falls off across it
+  if (flags & GalaxyFlag.barArms && comp !== 3) {
+    const bl = g.bar_len;
+    const u = f(Math.abs(px) / bl);
+    if (u >= f(0.1) && u <= f(0.92) && Math.abs(pz) < f(f(comp < 2 ? 0.45 : 0.15) * bl)) {
+      const s = px < 0 ? f(-1) : f(1);
+      const yl = f(f(-s * bl) * f(f(0.07) + f(f(0.08) * f(u * u))));
+      const d = Math.abs(f(py - yl));
+      // a flat core (the gap) of 0.09 of the bar's length each side, then a Gaussian shoulder
+      const c = f(f(0.09) * bl);
+      const w = f(f(0.03) * bl);
+      const dd = Math.max(f(d - c), f(0));
+      if (d < f(c + f(3 * w)) && r.next() < f(f(0.97) * exp(f(-f(f(dd * dd) / f(f(2 * w) * w)))))) {
+        none();
+        return;
+      }
+    }
+  }
+
   // the view culls of the dust lanes (disc) and the carving lines (disc, bar, ring)
+  // (`barEnds`: the bar's stars too, so its two dust lanes read as gaps in it, ADR 0125)
   let flagsOut = comp === 4 ? SampleFlag.lane | SampleFlag.carve : comp >= 2 ? SampleFlag.carve : 0;
+  if (comp === 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
+  // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
+  if (comp < 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
   let uTau = 0;
   if (g.dust > 0 && comp !== 1) {
     // the extinction cull's random number, stored for the view tier (app23.js:L262)

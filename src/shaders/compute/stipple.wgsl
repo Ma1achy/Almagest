@@ -105,6 +105,10 @@ const FLAG_POP: u32 = 64u;
 const FLAG_PROLATE: u32 = 128u;
 const FLAG_DISC_AUTO: u32 = 256u;
 const FLAG_TYPE_AUTO: u32 = 512u;
+const FLAG_BAR_ENDS: u32 = 1024u;
+const FLAG_BAR_ARMS: u32 = 2048u;
+const BAR_ARM_M: f32 = 0.25;
+const BAR_ARM_U: f32 = 0.5;
 
 // noise salts (NoiseSalt in src/core/noise.ts)
 const SALT_FLOCC: u32 = 1u;
@@ -143,6 +147,14 @@ fn gauss() -> f32 {
   return g;
 }
 
+// `barEnds`: the winding of an arm of pitch p (radians) at ln-radius u past its start (ADR 0121, 0125)
+fn bar_winding(p: f32, u: f32) -> f32 {
+  let p0 = BAR_ARM_M * p;
+  let b = p * (1.0 - BAR_ARM_M) / BAR_ARM_U;
+  let uc = min(u, BAR_ARM_U);
+  return (log(sin_f(p0 + b * uc)) - log(sin_f(p0))) / b + (u - uc) / tan_f(p);
+}
+
 // armPhase(R, k) (app23.js:L127)
 fn arm_phase(R: f32, k: u32) -> f32 {
   let r0 = galaxy.arm_r0;
@@ -151,6 +163,9 @@ fn arm_phase(R: f32, k: u32) -> f32 {
   let s1 = shape[a + 1u];
   let pitch = galaxy.pitch * s0.x;
   var ph = log(max(R, r0) / r0) / tan_f(clamp(pitch, 4.0, 60.0) * DEG);
+  if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
+    ph = bar_winding(clamp(pitch, 4.0, 60.0) * DEG, log(max(R, r0) / r0));
+  }
   ph = (ph + s0.z) + s1.x * sin_f(R * s1.y + s1.z);
   return ph;
 }
@@ -223,7 +238,13 @@ fn arm_profile(R: f32, th: f32) -> f32 {
       continue;
     }
     let base = arm_phase(R0, u32(sk)) + per * sk;
-    let want = base + log(R / R0) / tan_f(clamp(galaxy.pitch * pk, 10.0, 70.0) * DEG);
+    let sp_p = clamp(galaxy.pitch * pk, 10.0, 70.0) * DEG;
+    var adv = log(R / R0) / tan_f(sp_p);
+    if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
+      let r0a = galaxy.arm_r0;
+      adv = bar_winding(sp_p, log(max(R, r0a) / r0a)) - bar_winding(sp_p, log(max(R0, r0a) / r0a));
+    }
+    let want = base + adv;
     let ds = wrap_pi(th - want) / half;
     let gs = (0.8 * exp(-(ds * ds) / (0.5 * w2))) * (1.0 - (R - R0) / len);
     if (gs > fv) {
@@ -564,9 +585,16 @@ fn sample(i: u32) {
     let bl = galaxy.bar_len;
     var x = next() * 2.0 - 1.0;
     x = (sign(x) * pow(abs(x), 0.8)) * bl;
-    let y = (gauss() * 0.1) * bl;
+    var y = (gauss() * 0.1) * bl;
     let z = gauss() * 0.04;
     p = vec3<f32>(x, y, z);
+    if ((flags & FLAG_BAR_ENDS) != 0u && next() < 0.22) {
+      // an ansa (ADR 0117): a tight bright knot at each end of the bar, a little past its edge
+      let s = select(1.0, -1.0, x < 0.0);
+      let ax = s * (bl * 0.96) + (0.05 * bl) * gauss();
+      y = (0.06 * bl) * gauss();
+      p = vec3<f32>(ax, y, z);
+    }
   } else if (comp == 3u) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243-245)
     var th = 0.0;
@@ -715,12 +743,39 @@ fn sample(i: u32) {
     }
   }
 
+  // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
+  // along either lane, in the plane, is dropped with a probability that falls off across it
+  if ((flags & FLAG_BAR_ARMS) != 0u && comp != 3u) {
+    let bl = galaxy.bar_len;
+    let u = abs(p.x) / bl;
+    if (u >= 0.1 && u <= 0.92 && abs(p.z) < select(0.15, 0.45, comp < 2u) * bl) {
+      let s = select(1.0, -1.0, p.x < 0.0);
+      let yl = (-s * bl) * (0.07 + 0.08 * (u * u));
+      let d = abs(p.y - yl);
+      // a flat core (the gap) of 0.09 of the bar's length each side, then a Gaussian shoulder
+      let c = 0.09 * bl;
+      let w = 0.03 * bl;
+      let dd = max(d - c, 0.0);
+      if (d < c + 3.0 * w && next() < 0.97 * exp(-((dd * dd) / ((2.0 * w) * w)))) {
+        put(i, none, CLS_NONE, 0u, 0.0, 0.0, 0.0);
+        return;
+      }
+    }
+  }
+
   // the view culls of the dust lanes (disc) and the carving lines (disc, bar, ring)
   var flags_out = 0u;
   if (comp == 4u) {
     flags_out = FLAG_LANE | FLAG_CARVE;
   } else if (comp >= 2u) {
     flags_out = FLAG_CARVE;
+    // `barEnds`: the bar's stars feel the lane cull too, so its dust lanes read as gaps (ADR 0125)
+    if (comp == 2u && (flags & FLAG_BAR_ARMS) != 0u) {
+      flags_out = flags_out | FLAG_LANE;
+    }
+  } else if ((flags & FLAG_BAR_ARMS) != 0u) {
+    // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
+    flags_out = FLAG_LANE;
   }
   var u_tau = 0.0;
   if (galaxy.dust > 0.0 && comp != 1u) {

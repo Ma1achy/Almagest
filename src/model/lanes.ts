@@ -14,7 +14,7 @@
  * midplane lines are in screen space (x along the roll axis), so their length does not shrink with
  * the azimuth (ADR 0073).
  */
-import type { Params } from '../core/params';
+import { barLenOf, ringROf, type Params } from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -73,6 +73,8 @@ export const DustIndex = {
    * stream, after its other numbers. Never reuse.
    */
   tiles: 100000,
+  /** the bar's two lanes (`barEnds`), step s: `barLane + s` */
+  barLane: 7000,
 } as const;
 
 /**
@@ -193,11 +195,54 @@ export function dustLanes(
         }
       }
     }
+    if (P.barEnds > 0 && P.bar > 0.05 && e <= 74) {
+      // the bar's two dust lanes (ADR 0117): straight, along its leading edge a little off the
+      // axis (the gas is shocked where it overtakes the bar), point-symmetric about the centre,
+      // and curving in toward the nucleus
+      const bl = barLenOf(P);
+      let s = 0;
+      for (const sg of [1, -1]) {
+        for (let t = 0.1; t <= 0.92; t += 0.015, s++) {
+          const nz = vnoise(
+            t * 3 + (sg > 0 ? 0 : 9),
+            31 + frac(P.seed * 0.01),
+            P.seed,
+            NoiseSalt.laneArm,
+            field,
+          );
+          if (nz > keep * 1.1) continue;
+          // the bar's stars have σ = 0.1 of its length across it: a lane at 0.05–0.12 sits inside the dense
+          // bar and is lost in its ink; at the edge (1–2σ) it reads as a lane (ADR 0125)
+          const yAt = (u: number) => -sg * bl * (0.07 + 0.08 * u * u);
+          const a: Vec3 = [sg * t * bl, yAt(t), 0];
+          pts.push(a);
+          const r = step(DustIndex.barLane + s);
+          const dAng = r.gauss() * 0.05;
+          const len = 11 + 9 * r.f32();
+          // the points are twice as dense as the hatches: the cull wants a continuous lane, the pen
+          // a hatch every other point
+          if (s % 2) continue;
+          // the hatches lie along the gap's outer edge (`barEnds`, ADR 0125): on the lane itself they
+          // would fill the gap the stars leave there, which is what makes the lane read
+          const out = -sg * 0.1 * bl;
+          hatches.push({
+            a: [a[0], a[1] + out, 0],
+            b: [sg * (t + 0.03) * bl, yAt(t + 0.03) + out, 0],
+            offN: r.gauss() * 1.4,
+            offY: 0,
+            offF: 0,
+            dAng,
+            len,
+            tile: pen(r),
+          });
+        }
+      }
+    }
     if (P.ring > 0.1 && e <= 74) {
       // a hatched dust lane just inside the ring
       let s = 0;
       for (let tr0 = 0; tr0 < 6.2832; tr0 += 0.07, s++) {
-        const Rr = P.ringR * 0.9;
+        const Rr = ringROf(P) * 0.9;
         const nr = vnoise(
           Math.cos(tr0) * 2.6 + 11,
           Math.sin(tr0) * 2.6 + frac(P.seed * 0.01),
@@ -273,7 +318,9 @@ export function dustLanes(
   return {
     hatches,
     pts,
-    laneR: 3.5 + 3 * P.dustScribble,
+    // a bar's lanes are foreshortened with the inclination: the gap's width in the plate is wider by a
+    // few px so that it still reads (`barEnds`, ADR 0125)
+    laneR: 3.5 + 3 * P.dustScribble + (P.barEnds > 0 && P.bar > 0.05 && e <= 74 ? 3 : 0),
     screenPts: e > 74,
     screenLines: e > 72,
     lines: dustLines(P, V, penlines, incl, key, picks?.lines),

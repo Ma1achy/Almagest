@@ -8,7 +8,7 @@
  * (`P`, `VAR`, `PEN`, `RMAX`).
  */
 import { streamCount, streamOrbit } from './stream-orbits';
-import { armStrengthOf, barLenOf, pitchOf, type Params } from '../core/params';
+import { armStrengthOf, barLenOf, pitchOf, ringROf, type Params } from '../core/params';
 import type { StructLayout } from '../marks/instance';
 import { dotSprite, penWeights, type DrawingsMeta, type Variation } from './variation';
 import { GROUP_STRIDE, markGroups, type MarkGroup, type RingKnotPick } from './clumps';
@@ -70,6 +70,10 @@ export const GalaxyFlag = {
   discAuto: 256,
   /** a thin layer of 0.75 of the thickness, not 0.4 (ADR 0110) */
   typeAuto: 512,
+  /** ansae: a bright knot at each end of the bar (ADR 0117) */
+  barEnds: 1024,
+  /** the arms leave a bar's ends square to it, then wind on (ADR 0121) */
+  barArms: 2048,
 } as const;
 
 /** The fields of the `Galaxy` uniform of stipple.wgsl, in order: scalars only. */
@@ -296,7 +300,9 @@ export function describeGalaxy(
       (P.thinAuto > 0 ? GalaxyFlag.thinDisc : 0) |
       (P.popAuto > 0 ? GalaxyFlag.popAuto : 0) |
       (P.discAuto > 0 ? GalaxyFlag.discAuto : 0) |
-      (P.typeAuto > 0 ? GalaxyFlag.typeAuto : 0),
+      (P.typeAuto > 0 ? GalaxyFlag.typeAuto : 0) |
+      (P.barEnds > 0 ? GalaxyFlag.barEnds : 0) |
+      (P.barEnds > 0 && barred ? GalaxyFlag.barArms : 0),
     key,
     n_groups: 0,
     c_bulge: f(wb),
@@ -312,7 +318,7 @@ export function describeGalaxy(
     ),
     bulge_flat: f(P.bulgeFlat),
     bar_len: f(barLenOf(P)),
-    ring_r: f(P.ringR),
+    ring_r: f(ringROf(P)),
     thick: f(P.thick * (P.typeAuto > 0 ? thicknessByType(P.bulge) : 1)),
     pitch: f(pitchOf(P)),
     arm_strength: f(armStrengthOf(P)),

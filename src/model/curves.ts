@@ -10,7 +10,7 @@
  * changes the strokes of the ring, the bar and the tail. Here each curve has its own index on the
  * `curves` stream (CurveIndex), so a curve's choices depend on that curve only.
  */
-import { barLenOf, pitchOf, type Params } from '../core/params';
+import { barLenOf, pitchOf, ringROf, type Params } from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -113,11 +113,23 @@ export interface Curve {
  * radius R, a logarithmic spiral from r0 (the bar's end, or 0.25) plus the arm's phase and wiggle.
  * `k` undefined is the unperturbed spiral.
  */
+/** `barEnds`: the winding of an arm of pitch `p` (radians) at ln-radius `u` past its start, in f64 (ADR 0121, 0125). */
+export function barWindingCpu(p: number, u: number): number {
+  const p0 = 0.25 * p;
+  const b = (p * 0.75) / 0.5;
+  const uc = Math.min(u, 0.5);
+  return (Math.log(Math.sin(p0 + b * uc)) - Math.log(Math.sin(p0))) / b + (u - uc) / Math.tan(p);
+}
+
 export function armPhaseCpu(P: Params, V: Variation, R: number, k?: number): number {
   const r0 = P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) : 0.25;
   const a = k === undefined ? undefined : V.arms[k % V.arms.length];
   const pitch = pitchOf(P) * (a ? a.pitch : 1);
   let ph = Math.log(Math.max(R, r0) / r0) / Math.tan(clamp(pitch, 4, 60) * DEG);
+  if (P.barEnds > 0 && P.bar > 0.05) {
+    // ADR 0121: the arm leaves the bar square to it (the kernels' closed form, in f64)
+    ph = barWindingCpu(clamp(pitch, 4, 60) * DEG, Math.log(Math.max(R, r0) / r0));
+  }
   if (a) ph += a.phase + a.wig * Math.sin(R * a.wf + a.wp);
   return ph;
 }
@@ -217,10 +229,19 @@ export function curves(
       if (!(picks?.spurs[i] ?? keep)) return;
       const pts: Vec3[] = [];
       const base = armPhaseCpu(P, V, sp.R0, sp.k) + (2 * Math.PI * sp.k) / P.arms;
-      const t = Math.tan(clamp(pitchOf(P) * sp.pk, 10, 70) * DEG);
+      const ps = clamp(pitchOf(P) * sp.pk, 10, 70) * DEG;
+      const t = Math.tan(ps);
+      // with `barEnds` a spur winds as the arms do (ADR 0125)
+      const rB = P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) : 0.25;
+      const uOf = (R: number) => Math.log(Math.max(R, rB) / rB);
+      const barred = P.barEnds > 0 && P.bar > 0.05;
       for (let j3 = 0; j3 <= 30; j3++) {
         const R3 = sp.R0 + (sp.len * j3) / 30;
-        const t3 = base + Math.log(R3 / sp.R0) / t;
+        const t3 =
+          base +
+          (barred
+            ? barWindingCpu(ps, uOf(R3)) - barWindingCpu(ps, uOf(sp.R0))
+            : Math.log(R3 / sp.R0) / t);
         pts.push([R3 * Math.cos(t3), R3 * Math.sin(t3), 0]);
       }
       C.push({
@@ -239,7 +260,7 @@ export function curves(
     const pts: Vec3[] = [];
     for (let a = 0; a <= 180; a++) {
       const t = (a / 180) * 2 * Math.PI;
-      pts.push([P.ringR * Math.cos(t), P.ringR * Math.sin(t), 0]);
+      pts.push([ringROf(P) * Math.cos(t), ringROf(P) * Math.sin(t), 0]);
     }
     C.push({
       pts,
