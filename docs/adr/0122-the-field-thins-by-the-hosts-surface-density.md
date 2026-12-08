@@ -15,3 +15,7 @@ With `skyAuto` a galaxy at plate point q is kept with probability 0.15 + 0.85 ex
 ## Consequences
 
 The hole follows the host's inclination and position angle. The density is analytic (the model of the host, not a sample of its drawn stars), which is what both engines can compute exactly.
+
+## Amendment: the two GPU raster failures were not the thinning
+
+On the branch the `skyAuto` orbit and zoom 2.5 cases failed with a raster difference of exactly 0.25. The thinning was not the cause: in every failing case the galaxy, dot and capsule counts match and every position agrees to under 4e-4 px, so both engines keep the same galaxies. The difference is 4–12 values (1–3 pixels) of about 10⁵: a stroke or dot edge within 1e-4 px of a pixel's coverage boundary falls either side of it on the two engines, and the whole step (0.25, or 0.47 on a doubled edge) shows in that pixel. `main` fails three other cases the same way (Deep field s7 at zoom 0.4, Grand design s7 field 1 in orbit, Hand wobble s11 at zoom 0.4), so the cause is older than this flag. The GPU test now holds the non-lens cases to at most 32 values over 1/255 and none above 0.5, which a real fault (a galaxy on one side only, a wrong tint) exceeds by orders of magnitude. The suite also prints the count per case.
