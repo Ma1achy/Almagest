@@ -113,6 +113,34 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   return ph;
 }
 
+/** How far past its end an arm takes to fade out: v21's 0.4, or with `discAuto` a whole scale length (ADR 0108). */
+const armTaper = (flags: number) => (flags & GalaxyFlag.discAuto ? f(1) : f(0.4));
+/** `discAuto`: the disc's stars thin out smoothly between these radii (scale lengths), as real discs truncate. */
+const DISC_TRUNC0 = 3.5;
+const DISC_TRUNC1 = 5;
+
+/**
+ * The arm density averaged over the angle at radius R (`discAuto`, ADR 0108): each arm is a bump
+ * of integral `w √π · half`, so its mean over the circle is `amp · fade · w √π / (2 · arms)`. The
+ * disc sampler divides its acceptance by this, so the radial profile stays exponential where the
+ * arms end instead of dropping by the arms' share of the stars (spurs and flocculence not counted;
+ * the bumps' overlap makes it an upper bound for wide arms).
+ */
+export function armMean(G: GalaxyDesc, R: number): number {
+  const g = G.g;
+  const arms = g.arms;
+  if (arms < 1) return 0;
+  const taper = armTaper(g.flags);
+  let sum = 0;
+  for (let k = 0; k < arms; k++) {
+    const a = (k % g.n_var_arms) * 2 + SHAPE.arms;
+    const rmax = shapeAt(G, a, 3);
+    const fade = R <= rmax ? 1 : Math.max(0, f(1 - f(f(R - rmax) / taper)));
+    sum = f(sum + f(f(shapeAt(G, a, 1) * fade) * f(f(g.arm_width * f(1.7724539)) / f(2 * arms))));
+  }
+  return Math.min(sum, f(0.95));
+}
+
 /** `armProfile(R, θ)` (app23.js:L132–144): the arm density, with spurs and flocculence. */
 export function armProfile(G: GalaxyDesc, R: number, th: number): number {
   const g = G.g;
@@ -122,15 +150,16 @@ export function armProfile(G: GalaxyDesc, R: number, th: number): number {
   const half = f(per / 2);
   const w = g.arm_width;
   const w2 = f(w * w);
+  const taper = armTaper(g.flags);
   let fv = 0;
   for (let k = 0; k < arms; k++) {
     const a = (k % g.n_var_arms) * 2 + SHAPE.arms;
     const rmax = shapeAt(G, a, 3);
-    if (R > f(rmax + 0.4)) continue;
+    if (R > f(rmax + taper)) continue;
     const d = wrapPi(f(f(th - armPhase(G, R, k)) - f(per * k)));
     const x = f(d / half);
     let gk = f(exp(f(-f(x * x) / w2)) * shapeAt(G, a, 1));
-    if (R > rmax) gk = f(gk * Math.max(0, f(1 - f(f(R - rmax) / 0.4))));
+    if (R > rmax) gk = f(gk * Math.max(0, f(1 - f(f(R - rmax) / taper))));
     if (gk > fv) fv = gk;
   }
   for (let i = 0; i < g.n_spurs; i++) {
@@ -314,6 +343,9 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   const r = new Rng(g.key, i);
   const rmax = g.rmax;
   const flags = g.flags;
+  // an elliptical's old stars are uniformly red, with a gradient of a tenth of a magnitude: with
+  // `typeAuto` the radius that sets their tint is compressed (ADR 0110)
+  const eRg = flags & GalaxyFlag.typeAuto && g.c_bulge > f(0.9 * g.tot) ? f(0.3) : f(1);
   const dotTile = (): number => {
     const n = g.n_dot_pool;
     return G.pool[KNOT_POOL + Math.min(n - 1, Math.floor(f(r.next() * n)))] ?? 0;
@@ -379,8 +411,16 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     const size = dotSize(t, f(0.9));
     const tintS =
       flags & GalaxyFlag.popAuto
-        ? tintOf(Cls.old, 0, false, rS, 0, f(0.5), jitter(rS), jitter(rS, f(347.3), f(0.61))) <<
-          TINT_SHIFT
+        ? tintOf(
+            Cls.old,
+            0,
+            false,
+            f(rS * eRg),
+            0,
+            f(0.5),
+            jitter(rS),
+            jitter(rS, f(347.3), f(0.61)),
+          ) << TINT_SHIFT
         : 0;
     put(xS, yS, 0, Cls.old | SampleFlag.sersic2d | tintS, t, size, f(r.next() * f(6.28)), 0);
     return;
@@ -502,6 +542,7 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     let th2 = 0;
     const patchy = g.patchy;
     const armsOn = (flags & GalaxyFlag.armsOn) !== 0;
+    const disc = (flags & GalaxyFlag.discAuto) !== 0;
     const as =
       flags & GalaxyFlag.thinDisc ? Math.min(f(g.arm_strength * f(1.25)), f(0.95)) : g.arm_strength;
     for (let tries = 0; tries < 30;) {
@@ -511,6 +552,8 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       th2 = f(TAU * r.next());
       tries++;
       if (R2 > rmax) continue;
+      // a natural disc thins out smoothly past its truncation (ADR 0108)
+      if (disc && R2 > DISC_TRUNC0 && r.next() > f(1 - ss(DISC_TRUNC0, DISC_TRUNC1, R2))) continue;
       if (patchy > 0) {
         const nz = vnoise(
           f(f(R2 * cos(th2)) * f(1.4)),
@@ -523,7 +566,9 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       }
       if (!armsOn) break;
       arm = armProfile(G, R2, th2);
-      if (r.next() < f(f(1 - as) + f(as * arm))) break;
+      // the share of stars the arms take is held constant with radius (ADR 0108)
+      const norm = disc ? f(f(1 - as) / f(f(1 - as) + f(as * armMean(G, R2)))) : 1;
+      if (r.next() < f(f(f(1 - as) + f(as * arm)) * norm)) break;
     }
     if (R2 > rmax) {
       none();
@@ -565,7 +610,7 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       // 85% in a sharp layer, 15% in a thicker one, from the one draw
       const sharp = uz < f(0.85);
       const uu = sharp ? f(uz / f(0.85)) : f(f(uz - f(0.85)) / f(0.15));
-      const sc = sharp ? f(0.4) : f(1.5);
+      const sc = sharp ? (flags & GalaxyFlag.typeAuto ? f(0.75) : f(0.4)) : f(1.5);
       z = f(f(-f(f(g.thick * sc) * f(f(1) + f(f(0.15) * R2)))) * log(f(f(1) - f(f(0.97) * uu))));
     }
     if (flags & GalaxyFlag.popAuto && r.next() < f(0.1)) {
@@ -719,7 +764,7 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
           cls,
           comp,
           thickStar,
-          sqrt(f(f(px * px) + f(py * py))),
+          f(sqrt(f(f(px * px) + f(py * py))) * eRg),
           arm,
           cnLoc,
           jitter(roll),

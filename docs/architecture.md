@@ -95,6 +95,10 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0112](adr/0112-natural-streams-and-jets.md) | _Proposed:_ with `dynAuto` a stream has a constant width and two arms, and a jet is as long as its host allows |
 | [0123](adr/0123-natural-shells.md) | _Proposed:_ with `dynAuto` the shells' satellite has an envelope of stars on a wide bell of start radii and the infall axis lies along the host's major axis |
 | [0127](adr/0127-the-shell-ladder-and-limb.md) | _Proposed:_ with `dynAuto` shells stand on an analytic ladder of rungs, are drawn wider with a limb profile, and in the scene as meridians |
+| [0111](adr/0111-a-bound-merger-with-a-flat-rotation-curve.md) | _Proposed:_ with `orbitAuto` a merger is bound, its friction scales with mass, the test stars' rotation curve is flat and discs are warm |
+| [0108](adr/0108-a-natural-disc.md) | _Proposed:_ with `discAuto` the arms run to 3–3.8 scale lengths, the radial profile has no step at their end, and the disc truncates smoothly |
+| [0109](adr/0109-a-natural-bar.md) | _Proposed:_ with `barAuto` the bar is 1–1.7 scale lengths with 10–20% of the light |
+| [0110](adr/0110-thickness-and-bulge-by-type.md) | _Proposed:_ with `typeAuto` the disc's thickness and the bulge's size follow the galaxy's type |
 
 ## Modules
 
