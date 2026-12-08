@@ -68,13 +68,23 @@ struct MView {
   // ADR 0093: 1 keeps the galaxies' character; the cores' separation in units of their radii
   mauto: f32,
   stage: f32,
-  // `orbitAuto` (ADR 0124): the stars that seed a tidal dwarf, three per galaxy (0xffffffff: none)
+  // `orbitAuto` (ADR 0124): the stars that may seed a tidal dwarf, eight per galaxy (0xffffffff: none)
   dw0: u32,
   dw1: u32,
   dw2: u32,
   dw3: u32,
   dw4: u32,
   dw5: u32,
+  dw6: u32,
+  dw7: u32,
+  dw8: u32,
+  dw9: u32,
+  dw10: u32,
+  dw11: u32,
+  dw12: u32,
+  dw13: u32,
+  dw14: u32,
+  dw15: u32,
 }
 
 const STREAM_MERGER_SPRITES: u32 = 41u;
@@ -98,6 +108,28 @@ const CLS_NONE: u32 = 255u;
 @group(0) @binding(4) var<storage, read> dot_base: array<f32>;
 @group(0) @binding(6) var<storage, read_write> projected: array<Instance>;
 @group(0) @binding(7) var<storage, read_write> classes: array<u32>;
+
+fn dwarf_seed(mv: MView, k: u32) -> u32 {
+  switch (k) {
+    case 0u: { return mv.dw0; }
+    case 1u: { return mv.dw1; }
+    case 2u: { return mv.dw2; }
+    case 3u: { return mv.dw3; }
+    case 4u: { return mv.dw4; }
+    case 5u: { return mv.dw5; }
+    case 6u: { return mv.dw6; }
+    case 7u: { return mv.dw7; }
+    case 8u: { return mv.dw8; }
+    case 9u: { return mv.dw9; }
+    case 10u: { return mv.dw10; }
+    case 11u: { return mv.dw11; }
+    case 12u: { return mv.dw12; }
+    case 13u: { return mv.dw13; }
+    case 14u: { return mv.dw14; }
+    case 15u: { return mv.dw15; }
+    default: { return 0xffffffffu; }
+  }
+}
 
 fn u01(i: u32, d: u32) -> f32 {
   return rand_f32(mv.key, STREAM_MERGER_SPRITES, i, d);
@@ -185,11 +217,25 @@ fn sprites(@builtin(global_invocation_id) id: vec3<u32>) {
   let lane = pa.z;
   // `orbitAuto`: a dwarf is one of the galaxy's own chosen stars, once it is in a tail
   var is_dwarf_id = false;
-  if (mv.mauto > 1.5) {
-    if (second) {
-      is_dwarf_id = i == mv.dw3 || i == mv.dw4 || i == mv.dw5;
-    } else {
-      is_dwarf_id = i == mv.dw0 || i == mv.dw1 || i == mv.dw2;
+  if (mv.mauto > 1.5 && !hot) {
+    // a tail keeps the first three seeds (in the order the model names them) that are in it
+    var before = 0u;
+    for (var k = 0u; k < 8u; k++) {
+      if (is_dwarf_id || before >= 3u) {
+        break;
+      }
+      let id = dwarf_seed(mv, g * 8u + k);
+      if (id == i) {
+        is_dwarf_id = true;
+      } else if (id != 0xffffffffu) {
+        let e = cur[id].xyz - core.xyz;
+        if (sqrt(e.x * e.x + e.y * e.y + e.z * e.z) > 1.15 * core.w) {
+          before = before + 1u;
+        }
+      }
+    }
+    if (is_dwarf_id && before >= 3u) {
+      is_dwarf_id = false;
     }
   }
   let dwarf_here = is_dwarf_id && in_tail;

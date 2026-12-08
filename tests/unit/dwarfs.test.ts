@@ -24,16 +24,16 @@ const build = (name: string, seed: number, extra = {}) => {
 };
 
 const ids = (mv: Record<string, number | readonly number[]>) =>
-  [0, 1, 2, 3, 4, 5].map((k) => mv[`dw${k}`] as number);
+  Array.from({ length: 16 }, (_, k) => k).map((k) => mv[`dw${String(k)}`] as number);
 
-describe('tidal dwarfs, three seeds per galaxy', () => {
+describe('tidal dwarfs, eight seeds per galaxy', () => {
   const m = build('Merger: long tails', 2);
   m.scene.P.mTime = 0.7;
   const fr = mergerFraming(m.scene, 1, m.frames);
   const mv = mergerViewUniform(m.scene, fr, 1);
   const D = m.scene.desc;
 
-  it('names at most three stars per galaxy, each in its own galaxy', () => {
+  it('names eight stars per galaxy, each in its own galaxy', () => {
     const v = ids(mv);
     for (let g = 0; g < 2; g++) {
       const own = v.slice(g * DWARFS_PER_GALAXY, (g + 1) * DWARFS_PER_GALAXY);
@@ -54,7 +54,7 @@ describe('tidal dwarfs, three seeds per galaxy', () => {
       runMergerSprites(u, cur, m.stars.ic, m.scene.pool, m.scene.dotBase);
     const withDwarfs = run(mv);
     const none = { ...mv };
-    for (let k = 0; k < 6; k++) none[`dw${k}`] = NO_DWARF;
+    for (let k = 0; k < 16; k++) none[`dw${String(k)}`] = NO_DWARF;
     const without = run(none);
     const seeds = new Set(ids(mv));
     let differing = 0;

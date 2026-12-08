@@ -35,7 +35,7 @@ const system = (m: number, seed = 5) => {
 
 describe('the live rotation curve', () => {
   for (const m of [1, 0.5]) {
-    it(`is flat from two scale lengths out (mass ${m})`, () => {
+    it(`is flat from two scale lengths out (mass ${String(m)})`, () => {
       const S = system(m);
       const G = S.gals[0] as LiveGalaxy;
       const f0 = S.first[0] as number;

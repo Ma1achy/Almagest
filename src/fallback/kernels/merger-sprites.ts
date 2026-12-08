@@ -67,13 +67,8 @@ const FIELDS: [string, 'f32' | 'u32' | 'vec4<f32>'][] = [
   ['hot1', 'u32'],
   ['mauto', 'f32'],
   ['stage', 'f32'],
-  // `orbitAuto` (ADR 0124): the stars that seed a tidal dwarf, three per galaxy (0xffffffff: none)
-  ['dw0', 'u32'],
-  ['dw1', 'u32'],
-  ['dw2', 'u32'],
-  ['dw3', 'u32'],
-  ['dw4', 'u32'],
-  ['dw5', 'u32'],
+  // `orbitAuto` (ADR 0124): the stars that may seed a tidal dwarf, eight per galaxy (0xffffffff: none)
+  ...Array.from({ length: 16 }, (_, k): [string, 'u32'] => [`dw${String(k)}`, 'u32']),
 ];
 
 /** The `MView` uniform of merger-sprites.wgsl. */
@@ -200,7 +195,24 @@ export function runMergerSprites(
     const stage = num('stage');
     // `orbitAuto`: a dwarf is one of the galaxy's own chosen stars, once it is in a tail
     const seed = num('mauto') > f(1.5);
-    const isDwarfId = seed && [0, 1, 2].some((k) => num(second ? `dw${3 + k}` : `dw${k}`) === i);
+    // a tail keeps the first three seeds (in the order the model names them) that are in it
+    let isDwarfId = false;
+    if (seed && !hot) {
+      const base = second ? 8 : 0;
+      let before = 0;
+      for (let k = 0; k < 8 && !isDwarfId && before < 3; k++) {
+        const id = num(`dw${String(base + k)}`);
+        if (id === i) isDwarfId = true;
+        else if (id !== 0xffffffff) {
+          const ex = f(f(cur[id * 4] as number) - f(core[0] as number));
+          const ey = f(f(cur[id * 4 + 1] as number) - f(core[1] as number));
+          const ez = f(f(cur[id * 4 + 2] as number) - f(core[2] as number));
+          const dc = f(Math.sqrt(f(f(f(ex * ex) + f(ey * ey)) + f(ez * ez))));
+          if (dc > f(f(1.15) * f(core[3] as number))) before++;
+        }
+      }
+      if (isDwarfId && before >= 3) isDwarfId = false;
+    }
     if (mauto && lane > 0 && !(isDwarfId && inTail)) {
       // dust lanes on the trailing edge of each arm, carried along with the stars that make them
       const R = f(rn * rm);

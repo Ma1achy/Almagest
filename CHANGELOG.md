@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Every real tail gets a dwarf (ADR 0124, amended), with `orbitAuto`: eight seed stars per disc galaxy, a tail keeps the first three that are in it (68 of 68 measured tails of 100 stars or more have one to three, where three seeds left 18% without), and the error of the test stars' share-scaled halo is measured (5–9%).
 - Dwarfs by count, and a halo the stars feel (ADR 0124, proposed), with `orbitAuto`: three stars per galaxy may seed a tidal dwarf, so a tail has at most three; the test stars' halo pulls with the share of the live halo still around its core; the live halo starts in antipodal pairs with stratified radii, cutting the first pass's seed-to-seed scatter from 0.22 to 0.07.
 - The halo answers (ADR 0119, proposed), with `orbitAuto` and `nbody`: each galaxy's dark halo is 35% of the live particle budget, an isothermal sphere that pulls and is pulled, so a pass strips it and its wake drags the cores, where the rigid halo left no wake.
 - Friction by speed, and dwarfs at the tips (ADR 0116, proposed), with `orbitAuto`: the cores' drag falls as 1/(v² + v0²), the live system's baryons are spread for a flat curve, and tidal dwarfs gather toward the tail tips.

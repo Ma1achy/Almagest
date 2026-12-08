@@ -338,7 +338,9 @@ export function mergerPersp(P: Params, fr: MergerFraming, zoom: number): number 
 }
 
 /** `orbitAuto` (ADR 0124): tidal dwarfs per galaxy, and the value of an empty slot. */
-export const DWARFS_PER_GALAXY = 3;
+/** the stars a galaxy offers as dwarf seeds (eight aims round the disc), and the most a tail keeps */
+export const DWARFS_PER_GALAXY = 8;
+export const DWARFS_PER_TAIL = 3;
 export const NO_DWARF = 0xffffffff;
 const dwarfCache = new WeakMap<object, number[]>();
 
@@ -370,7 +372,18 @@ export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): nu
       sx * G.e1[0] + sy * G.e1[1] + sz * G.e1[2],
     );
     const quarter = randF32(desc.key, Stream.mergerSprites, g, 231) < 0.5 ? 1 : -1;
-    const aim = [phi, phi + Math.PI, phi + (quarter * Math.PI) / 2];
+    // eight aims, nearest the other galaxy first: the near tail's side, the far side, a quarter turn
+    // each way, then the eighths in between; a tail keeps the first three of its own that are in it
+    const aim = [
+      phi,
+      phi + Math.PI,
+      phi + (quarter * Math.PI) / 2,
+      phi - (quarter * Math.PI) / 2,
+      phi + (quarter * Math.PI) / 4,
+      phi + Math.PI + (quarter * Math.PI) / 4,
+      phi - (quarter * Math.PI) / 4,
+      phi + Math.PI - (quarter * Math.PI) / 4,
+    ];
     for (let k = 0; k < DWARFS_PER_GALAXY; k++) {
       let best = NO_DWARF;
       let bestU = 2;
@@ -381,7 +394,7 @@ export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): nu
           const dth = Math.abs(
             Math.atan2(Math.sin(th - (aim[k] ?? 0)), Math.cos(th - (aim[k] ?? 0))),
           );
-          if (dth > 0.6) continue;
+          if (dth > 0.39) continue;
           // the outermost star of the sector: it goes furthest out, to the tail's tip
           const u =
             1 - (S.ic[i * 4 + 2] ?? 0) + 1e-3 * randF32(desc.key, Stream.mergerSprites, i, 230);
@@ -402,7 +415,7 @@ export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): nu
 function dwarfUniform(scene: MergerScene): Record<string, number> {
   const ids = scene.P.orbitAuto > 0 && scene.P.mergeAuto > 0 ? dwarfIds(scene.desc, scene.hot) : [];
   const o: Record<string, number> = {};
-  for (let k = 0; k < 2 * DWARFS_PER_GALAXY; k++) o[`dw${k}`] = ids[k] ?? NO_DWARF;
+  for (let k = 0; k < 2 * DWARFS_PER_GALAXY; k++) o[`dw${String(k)}`] = ids[k] ?? NO_DWARF;
   return o;
 }
 
