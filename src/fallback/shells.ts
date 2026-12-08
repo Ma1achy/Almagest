@@ -5,9 +5,10 @@
  * (`shellArcs` ignore the camera, v21 parity).
  */
 import { ribUniform } from '../model/ribbons';
-import { shellRibbons, type ShellScene } from '../model/shells';
+import { limbWrites, shellRibbonsLimb, type ShellLimb, type ShellScene } from '../model/shells';
+import { CURVE_WORDS } from '../model/ribbons';
 import type { InkLayer } from '../render/layers';
-import { UNIT_SCALE, viewDesc, type Camera } from '../view/camera';
+import { UNIT_SCALE, rotInv, rotationOf, viewDesc, type Camera } from '../view/camera';
 import { CpuShells } from './kernels/shells';
 import { ribbonModel, runRibbons, type RibbonModel } from './kernels/ribbons';
 import { instanceList, lineLayers } from './stipple';
@@ -15,12 +16,14 @@ import { instanceList, lineLayers } from './stipple';
 export class CpuShellScene {
   readonly sim: CpuShells;
   private readonly lines: RibbonModel | null;
+  /** `dynAuto`: the limb windows the view's camera sets (ADR 0127) */
+  private readonly limb: ShellLimb | null;
 
   constructor(readonly scene: ShellScene) {
     this.sim = new CpuShells(scene.p, scene.key);
     this.sim.run();
-    const R = shellRibbons(scene, this.arcs);
-    this.lines = R ? ribbonModel(R, scene.pool, scene.dotBase) : null;
+    this.limb = shellRibbonsLimb(scene, this.arcs);
+    this.lines = this.limb ? ribbonModel(this.limb.R, scene.pool, scene.dotBase) : null;
   }
 
   get arcs() {
@@ -36,6 +39,12 @@ export class CpuShellScene {
     if (this.lines) {
       const cam: Camera = three ?? { incl: 0, az: 0, pa: 0, winding: 1, zoom };
       const R = this.lines.R;
+      if (three && this.limb) {
+        // the line of sight in the galaxy frame; each meridian's limb window takes its alpha from it
+        const los = rotInv([0, 0, 1], rotationOf(three));
+        for (const [c, a] of limbWrites(this.limb, los))
+          this.lines.cf[c * CURVE_WORDS + 5] = Math.fround(a);
+      }
       const rv = runRibbons(
         this.lines,
         viewDesc(cam, 0, 0, 0),

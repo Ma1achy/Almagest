@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The shell's limb follows the view (ADR 0127, amended), with `dynAuto`: each meridian carries three overlay windows whose alpha the view tier sets from the line of sight, peaking where the shell is seen edge-on, on both engines, without rebuilding the shells.
 - The bar's lane flank is reddened and its plate cull follows the tilt (ADR 0125, amended again), with `barEnds`: a plain dot beside the gap takes the dust-reddened tint on the colour plate, and the lane cull grows by 4·(1 − cos(incl)) px with 95% of the stars behind it dimmed (0.7 in v21). The lane over flanks ink at 60° is 0.72, 0.85 and 0.60 for seeds 3, 7 and 11.
 - A quad finds four images and a ring reads inside the host (ADR 0126, proposed), with `lensAuto`: the counter and side images are seeded from the primary image's ring (34 of 39 five-root sources give four images, 3 of 38 before), a lensed drawing is drawn at the side images too, and the page's lens ring is 1.0 of the host's radius with the host thinned to 2500 stars.
 - The sky GPU test's edge-pixel flips are measured (ADR 0122): one to three pixels per case, in the pen-line samples (steps of 0.25) and the dot sprites, with positions within 3e-4 px; the cause of the rounding is not isolated and the tolerance stays.
