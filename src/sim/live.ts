@@ -52,6 +52,13 @@ export interface LiveOpts {
   coreSoft2: number;
   /** the friction's strength (`mFriction` · 0.35) acting on the cores' relative velocity */
   friction: number;
+  /** v0² of the drag's 1/(v² + v0²) speed dependence (ADR 0116); 0 is v21's speed-free drag */
+  v02?: number;
+  /**
+   * Halo particles per galaxy (ADR 0119); 0 keeps the rigid halo. The halo is then an isothermal
+   * sphere of `LIVE_HALO_R` of the disc's extent, as many massive particles, that pull and are pulled.
+   */
+  nh?: number;
   /** the cores' mass total, for the friction's weights */
   steps: number;
 }
@@ -62,8 +69,21 @@ export function liveCount(steps: number): number {
   return Math.max(LIVE_MIN, Math.min(LIVE_MAX, Math.floor(total / 2)));
 }
 
+/** Tracers and halo particles per galaxy from the budget's count (ADR 0119). */
+export function liveSplit(count: number, live: boolean): { nl: number; nh: number } {
+  if (!live) return { nl: count, nh: 0 };
+  const nl = Math.max(LIVE_MIN, Math.round(count * LIVE_TRACER_SHARE));
+  return { nl, nh: Math.max(20, count - nl) };
+}
+
+/** A responsive halo reaches this many disc extents (`rmax`); its mass is v² · R per unit mass. */
+export const LIVE_HALO_R = 2;
+/** Tracers' share of the particle budget when the halo is live; the halo takes the rest. */
+export const LIVE_TRACER_SHARE = 0.65;
+
 /** The index space of the tracers on the init stream (stars use theirs, galaxies 0x80000000 +). */
 const TRACER_INDEX = 0xa0000000;
+const HALO_INDEX = 0xb0000000;
 
 /** The system: cores first (one per galaxy), then the tracers of galaxy 0, then of galaxy 1. */
 export class LiveSystem {
@@ -83,6 +103,12 @@ export class LiveSystem {
   private readonly mc: number[];
   private readonly A2: number[];
   private readonly T2: number[];
+  /** the softening squared of every particle (tracers and halo particles differ) */
+  private readonly s2: Float64Array;
+  /** halo particles per galaxy, 0 for the rigid halo */
+  readonly nh: number;
+  /** the halo particles within the disc extent at the start, per galaxy */
+  private readonly halo0: number[] = [];
 
   constructor(
     readonly gals: readonly LiveGalaxy[],
@@ -90,13 +116,16 @@ export class LiveSystem {
     readonly o: LiveOpts,
   ) {
     this.ng = gals.length;
-    this.n = this.ng + this.ng * nl;
+    this.nh = o.nh ?? 0;
+    this.n = this.ng + this.ng * (nl + this.nh);
+    this.s2 = new Float64Array(this.n);
     this.x = new Float64Array(3 * this.n);
     this.v = new Float64Array(3 * this.n);
     this.a = new Float64Array(3 * this.n);
     this.m = new Float64Array(this.n);
     this.gal = new Uint8Array(this.n);
-    this.h = gals.map((G) => G.halo * G.mass);
+    // a live halo replaces the rigid one
+    this.h = gals.map((G) => (this.nh > 0 ? 0 : G.halo * G.mass));
     this.mc = gals.map((G) => G.mass * (1 - LIVE_DISC));
     this.A2 = gals.map((G) => G.soft * G.soft);
     this.T2 = gals.map((G) => LIVE_SOFT2 * (G.rd / 0.32) * (G.rd / 0.32));
@@ -107,14 +136,48 @@ export class LiveSystem {
         this.x[3 * g + d] = G.core[d] as number;
         this.v[3 * g + d] = G.core[3 + d] as number;
       }
-      this.first[g] = this.ng + g * nl;
+      this.first[g] = this.ng + g * (nl + this.nh);
       this.count[g] = nl;
       for (let i = 0; i < nl; i++) {
         this.gal[this.first[g] + i] = g;
         this.m[this.first[g] + i] = (LIVE_DISC * G.mass) / nl;
+        this.s2[this.first[g] + i] = this.T2[g] as number;
+      }
+      // the live halo: after the tracers, M(<r) ∝ r out to LIVE_HALO_R · rmax, isotropic and
+      // isothermal (σ² = v²/2 per component)
+      const Rh = LIVE_HALO_R * G.rmax;
+      const sig = Math.sqrt((G.halo * G.mass) / 2);
+      // ADR 0124: the halo particles come in antipodal pairs (equal and opposite offsets and
+      // velocities), radii stratified over the pairs, so the halo starts with no net momentum or
+      // dipole and M(<r) has none of the Poisson noise of independent draws
+      const nPairs = Math.ceil(this.nh / 2);
+      for (let i = 0; i < this.nh; i++) {
+        const p = this.first[g] + nl + i;
+        this.gal[p] = g;
+        this.m[p] = (G.halo * G.mass * Rh) / this.nh;
+        this.s2[p] = o.haloRc2;
+        if (i % 2 === 1) {
+          for (let d = 0; d < 3; d++) {
+            this.x[3 * p + d] = 2 * (G.core[d] as number) - (this.x[3 * (p - 1) + d] as number);
+            this.v[3 * p + d] = 2 * (G.core[3 + d] as number) - (this.v[3 * (p - 1) + d] as number);
+          }
+          continue;
+        }
+        const k = HALO_INDEX + g * 65536 + i;
+        const r = (Rh * (i / 2 + randF32(o.seed, Stream.mergerInit, k, 300))) / nPairs;
+        const zz = 2 * randF32(o.seed, Stream.mergerInit, k, 301) - 1;
+        const t = randF32(o.seed, Stream.mergerInit, k, 302) * 6.283185307179586;
+        const q = Math.sqrt(1 - zz * zz);
+        const dv = [q * Math.cos(t), q * Math.sin(t), zz];
+        for (let d = 0; d < 3; d++) {
+          this.x[3 * p + d] = (G.core[d] as number) + r * (dv[d] as number);
+          this.v[3 * p + d] =
+            (G.core[3 + d] as number) + sig * randGaussF(o.seed, Stream.mergerInit, k, 303 + 2 * d);
+        }
       }
     });
     this.place();
+    for (let g = 0; g < this.ng; g++) this.halo0[g] = this.nh > 0 ? this.haloWithin(g) : 0;
   }
 
   /** The tracers' discs: exponential, thin, on the circular speed the system's own pull gives. */
@@ -238,8 +301,10 @@ export class LiveSystem {
         const dvx = (this.v[3] as number) - (this.v[0] as number);
         const dvy = (this.v[4] as number) - (this.v[1] as number);
         const dvz = (this.v[5] as number) - (this.v[2] as number);
-        const w = fr * Math.exp(-Math.sqrt(d2) / 1.5);
+        let w = fr * Math.exp(-Math.sqrt(d2) / 1.5);
         const mt = m0 + m1;
+        const v02 = (this.o.v02 ?? 0) * mt;
+        if (v02 > 0) w *= (2 * v02) / (dvx * dvx + dvy * dvy + dvz * dvz + v02);
         add(a, 0, (w * dvx * m1) / mt);
         add(a, 1, (w * dvy * m1) / mt);
         add(a, 2, (w * dvz * m1) / mt);
@@ -251,13 +316,13 @@ export class LiveSystem {
     // tracer–tracer: every pair once, softened by the pair's mean
     for (let i = ng; i < n; i++) {
       if (!live(i)) continue;
-      const ti = this.T2[gal[i] as number] as number;
+      const ti = this.s2[i] as number;
       for (let j = i + 1; j < n; j++) {
         if (!live(j)) continue;
         const dx = (x[3 * j] as number) - (x[3 * i] as number);
         const dy = (x[3 * j + 1] as number) - (x[3 * i + 1] as number);
         const dz = (x[3 * j + 2] as number) - (x[3 * i + 2] as number);
-        const d2 = dx * dx + dy * dy + dz * dz + 0.5 * (ti + (this.T2[gal[j] as number] as number));
+        const d2 = dx * dx + dy * dy + dz * dz + 0.5 * (ti + (this.s2[j] as number));
         const inv = 1 / (d2 * Math.sqrt(d2));
         const fi = (m[j] as number) * inv;
         const fj = (m[i] as number) * inv;
@@ -309,6 +374,34 @@ export class LiveSystem {
         add(a, 3 * c + 2, -(dz * r));
       }
     }
+  }
+
+  /** the halo particles of galaxy `g` within its disc extent of its core */
+  private haloWithin(g: number): number {
+    const G = this.gals[g] as LiveGalaxy;
+    const f0 = (this.first[g] as number) + this.nl;
+    let k = 0;
+    for (let i = 0; i < this.nh; i++) {
+      const p = f0 + i;
+      const d = Math.hypot(
+        (this.x[3 * p] as number) - (this.x[3 * g] as number),
+        (this.x[3 * p + 1] as number) - (this.x[3 * g + 1] as number),
+        (this.x[3 * p + 2] as number) - (this.x[3 * g + 2] as number),
+      );
+      if (d <= G.rmax) k++;
+    }
+    return k;
+  }
+
+  /**
+   * How much of galaxy `g`'s live halo still sits within its disc extent of its core, as a share
+   * of what it started with (ADR 0124): 1 for the rigid halo. The test stars' halo is rigid, so the
+   * track hands them this share as the strength their halo pulls with.
+   */
+  haloBound(g: number): number {
+    if (this.nh === 0) return 1;
+    const in0 = this.halo0[g] as number;
+    return in0 > 0 ? Math.min(1, this.haloWithin(g) / in0) : 1;
   }
 
   kick(h: number): void {

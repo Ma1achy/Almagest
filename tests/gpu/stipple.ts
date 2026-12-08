@@ -84,6 +84,23 @@ const CASES: [string, Params][] = [
       presetParams(n, 7, { popAuto: 1, starsAuto: 1, starMix: 1, thinAuto: 1, bulgeAuto: 1 }),
     ],
   ),
+  // a natural disc, bar and type (ADR 0106, 0108, 0109, 0110): arms that wind alike, long arms, the arm share held with radius, truncation, a real bar, thickness by type
+  ...['Grand design', 'Barred spiral', 'Flocculent'].map((n): [string, Params] => [
+    `${n} s7, natural disc`,
+    presetParams(n, 7, {
+      discAuto: 1,
+      armsAuto: 1,
+      barAuto: 1,
+      typeAuto: 1,
+      thinAuto: 1,
+      popAuto: 1,
+    }),
+  ]),
+  // bar ends (ADR 0117): the ansae at the ends of the bar, in both engines
+  ...['Barred spiral', 'Grand design'].map((n): [string, Params] => [
+    `${n} s7, bar ends`,
+    presetParams(n, 7, { barEnds: 1, barAuto: 1, bar: 0.8, discAuto: 1, thinAuto: 1 }),
+  ]),
   // the galaxy's own perspective (ADR 0084): marks scale by depth, in both projections
   ...['Grand design', 'Barred spiral', 'Edge-on with dust'].map((n): [string, Params] => [
     `${n} s7, perspective`,

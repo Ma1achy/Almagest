@@ -36,7 +36,12 @@ const PX = 90;
 const L1_PX = 0.05;
 
 /** Cases whose stars orbit a merged pair for a long time: chaos amplifies f32 rounding. */
-const CHAOTIC = new Set(['coalescing s7 (stage 4.5, friction)', 'the Mice, horizon 6 s7']);
+const CHAOTIC = new Set([
+  'coalescing s7 (stage 4.5, friction)',
+  'the Mice, horizon 6 s7',
+  // a bound pair returns for a second pass, which amplifies rounding as a merged pair's stars do (ADR 0111)
+  'the Mice s7, orbitAuto',
+]);
 
 const CASES: [string, Params][] = [
   ['the Mice s7', presetParams('Merger: the Mice', 7)],
@@ -52,6 +57,8 @@ const CASES: [string, Params][] = [
     presetParams('Merger: spiral meets elliptical', 7, { mergeAuto: 1 }),
   ],
   ['the Mice, horizon 6 s7', presetParams('Merger: the Mice', 7, { mHorizon: 6 })],
+  // a bound orbit, mass-aware friction, a flat rotation curve and warm discs (ADR 0111)
+  ['the Mice s7, orbitAuto', presetParams('Merger: the Mice', 7, { orbitAuto: 1, mergeAuto: 1 })],
   // every star live (ADR 0100): the GPU sums directly, the CPU walks a tree
   [
     'the Mice s7, nbody (live stars)',
@@ -214,7 +221,8 @@ run('merger test stars (GPU = CPU twin, L1)', async () => {
       if (ic.max * PX > 1e-3 || ch.median * PX > LIVE_MEDIAN_PX || ch.p999 * PX > LIVE_P99_PX)
         pass = false;
     } else {
-      if (ic.max * PX > 1e-3 || ch.within < 0.99 || ch.max * PX > 1) pass = false;
+      if (ic.max * PX > 1e-3 || ch.within < 0.99 || ch.max * PX > (CHAOTIC.has(name) ? 2 : 1))
+        pass = false;
       if (!CHAOTIC.has(name) && hz.within < 0.99) pass = false;
     }
     lines.push(

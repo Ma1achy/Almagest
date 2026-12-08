@@ -14,7 +14,7 @@
  * midplane lines are in screen space (x along the roll axis), so their length does not shrink with
  * the azimuth (ADR 0073).
  */
-import type { Params } from '../core/params';
+import { barLenOf, ringROf, type Params } from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -73,6 +73,8 @@ export const DustIndex = {
    * stream, after its other numbers. Never reuse.
    */
   tiles: 100000,
+  /** the bar's two lanes (`barEnds`), step s: `barLane + s` */
+  barLane: 7000,
 } as const;
 
 /**
@@ -193,11 +195,54 @@ export function dustLanes(
         }
       }
     }
+    if (P.barEnds > 0 && P.bar > 0.05 && e <= 74) {
+      // the bar's two dust lanes (ADR 0117): straight, along its leading edge a little off the
+      // axis (the gas is shocked where it overtakes the bar), point-symmetric about the centre,
+      // and curving in toward the nucleus
+      const bl = barLenOf(P);
+      let s = 0;
+      for (const sg of [1, -1]) {
+        for (let t = 0.1; t <= 0.92; t += 0.015, s++) {
+          const nz = vnoise(
+            t * 3 + (sg > 0 ? 0 : 9),
+            31 + frac(P.seed * 0.01),
+            P.seed,
+            NoiseSalt.laneArm,
+            field,
+          );
+          if (nz > keep * 1.1) continue;
+          // the bar's stars have σ = 0.1 of its length across it: a lane at 0.05–0.12 sits inside the dense
+          // bar and is lost in its ink; at the edge (1–2σ) it reads as a lane (ADR 0125)
+          const yAt = (u: number) => -sg * bl * (0.07 + 0.08 * u * u);
+          const a: Vec3 = [sg * t * bl, yAt(t), 0];
+          pts.push(a);
+          const r = step(DustIndex.barLane + s);
+          const dAng = r.gauss() * 0.05;
+          const len = 11 + 9 * r.f32();
+          // the points are twice as dense as the hatches: the cull wants a continuous lane, the pen
+          // a hatch every other point
+          if (s % 2) continue;
+          // the hatches lie along the gap's outer edge (`barEnds`, ADR 0125): on the lane itself they
+          // would fill the gap the stars leave there, which is what makes the lane read
+          const out = -sg * 0.1 * bl;
+          hatches.push({
+            a: [a[0], a[1] + out, 0],
+            b: [sg * (t + 0.03) * bl, yAt(t + 0.03) + out, 0],
+            offN: r.gauss() * 1.4,
+            offY: 0,
+            offF: 0,
+            dAng,
+            len,
+            tile: pen(r),
+          });
+        }
+      }
+    }
     if (P.ring > 0.1 && e <= 74) {
       // a hatched dust lane just inside the ring
       let s = 0;
       for (let tr0 = 0; tr0 < 6.2832; tr0 += 0.07, s++) {
-        const Rr = P.ringR * 0.9;
+        const Rr = ringROf(P) * 0.9;
         const nr = vnoise(
           Math.cos(tr0) * 2.6 + 11,
           Math.sin(tr0) * 2.6 + frac(P.seed * 0.01),
@@ -227,16 +272,19 @@ export function dustLanes(
       // along the inner, trailing edge of each arm, patchy, with the odd feather
       const lx = V.lop * Math.cos(V.lopA) * 0.35;
       const ly = V.lop * Math.sin(V.lopA) * 0.35;
+      // v21 puts the lane at the arm's angle minus 0.12, which is its outer (convex) side; a real
+      // lane lies on the inner, concave side, where the gas is shocked (`discAuto`, ADR 0108)
+      const side = P.discAuto > 0 ? -1 : 1;
       for (let k = 0; k < P.arms; k++) {
         const va = V.arms[k % V.arms.length];
         const Rend = (va ? va.rmax : 2.1) * 0.95;
         const off = (2 * Math.PI * k) / P.arms;
         let s = 0;
         for (let R = 0.45; R <= Rend; R += 0.035 + 0.02 * R, s++) {
-          const th = armPhaseCpu(P, V, R, k) + off - (0.12 + 0.04 * Math.sin(R * 3 + k));
+          const th = armPhaseCpu(P, V, R, k) + off - side * (0.12 + 0.04 * Math.sin(R * 3 + k));
           const a: Vec3 = [R * Math.cos(th) + lx * R, R * Math.sin(th) + ly * R, 0];
           const R2 = R + 0.05;
-          const th2 = armPhaseCpu(P, V, R2, k) + off - (0.12 + 0.04 * Math.sin(R2 * 3 + k));
+          const th2 = armPhaseCpu(P, V, R2, k) + off - side * (0.12 + 0.04 * Math.sin(R2 * 3 + k));
           const b: Vec3 = [R2 * Math.cos(th2) + lx * R, R2 * Math.sin(th2) + ly * R, 0];
           const n = vnoise(
             R * 2.1 + k * 5.3,
@@ -270,7 +318,9 @@ export function dustLanes(
   return {
     hatches,
     pts,
-    laneR: 3.5 + 3 * P.dustScribble,
+    // a bar's lanes are foreshortened with the inclination: the gap's width in the plate is wider by a
+    // few px so that it still reads (`barEnds`, ADR 0125)
+    laneR: 3.5 + 3 * P.dustScribble + (P.barEnds > 0 && P.bar > 0.05 && e <= 74 ? 3 : 0),
     screenPts: e > 74,
     screenLines: e > 72,
     lines: dustLines(P, V, penlines, incl, key, picks?.lines),
@@ -311,7 +361,7 @@ export function dustLines(
         const th =
           armPhaseCpu(P, V, Rr, li) +
           (2 * Math.PI * li) / Math.max(1, P.arms) -
-          0.16 +
+          (P.discAuto > 0 ? -0.16 : 0.16) +
           (d * 0.5) / Rr;
         return [Rr * Math.cos(th), Rr * Math.sin(th), 0];
       }),
