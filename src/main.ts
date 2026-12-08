@@ -687,6 +687,7 @@ async function start(): Promise<void> {
                 lineWorld: 1,
                 thinAuto: 1,
                 armsAuto: 1,
+                skyAuto: 1,
                 dynAuto: 1,
                 orbitAuto: 1,
                 discAuto: 1,

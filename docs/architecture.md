@@ -92,6 +92,9 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0105](adr/0105-a-second-lens-plane.md) | _Proposed:_ with `lensField` and `lens2R` the deep field is lensed by two planes, the ray traced through both |
 | [0106](adr/0106-the-arms-wind-alike.md) | _Proposed:_ with `armsAuto` the arms of a galaxy share a pitch, so two arms stay on opposite sides |
 | [0107](adr/0107-the-lens-is-applied-once-and-to-what-lies-behind-it.md) | _Proposed:_ with `lensField` the weak shear is not added to the lens, foreground stars and companions are not lensed, and magnified dots are copied |
+| [0113](adr/0113-the-sky-is-drawn-by-depth.md) | _Proposed:_ with `skyAuto` the deep field, foreground stars and companions are sized and placed as real ones are |
+| [0118](adr/0118-the-deep-field-has-a-class-by-depth.md) | _Proposed:_ with `skyAuto` the deep field's drawing class follows depth, ellipticals keep half their width, the field thins at the host and foreground stars are tinted |
+| [0122](adr/0122-the-field-thins-by-the-hosts-surface-density.md) | _Proposed:_ with `skyAuto` the deep field thins by the host's own disc and bulge surface density |
 | [0112](adr/0112-natural-streams-and-jets.md) | _Proposed:_ with `dynAuto` a stream has a constant width and two arms, and a jet is as long as its host allows |
 | [0123](adr/0123-natural-shells.md) | _Proposed:_ with `dynAuto` the shells' satellite has an envelope of stars on a wide bell of start radii and the infall axis lies along the host's major axis |
 | [0127](adr/0127-the-shell-ladder-and-limb.md) | _Proposed:_ with `dynAuto` shells stand on an analytic ladder of rungs, are drawn wider with a limb profile, and in the scene as meridians |

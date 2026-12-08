@@ -63,7 +63,7 @@ export const SKY_LENS_EXTRA = 3;
 
 /** Floats per catalogue entry of a background galaxy: w (3), rad, n (3), spin, item, na, bulge, pad. */
 export const BG_WORDS = 12;
-/** Floats per foreground star: w (3), size, rot, tile, pad (2). */
+/** Floats per foreground star: w (3), size, rot, tile, tint, pad. */
 export const FG_WORDS = 8;
 
 /** A background galaxy of the catalogue (`buildSky`, L872–873). */
@@ -86,6 +86,8 @@ export interface FgStar {
   tile: number;
   size: number;
   rot: number;
+  /** the ramp tint of the star, 1 to 15 (ADR 0091), 0 the ink: only `skyAuto` sets it */
+  tint?: number;
 }
 
 /** A companion (L913–919): its position, plane normal, drawing, scale and spin. */
@@ -102,6 +104,32 @@ export interface SkyCatalogue {
   bg: BgGalaxy[];
   fg: FgStar[];
   companions: CompanionPick[];
+}
+
+/** The class of a drawing for `skyAuto` (ADR 0118): spiral-like, smooth, or irregular. */
+export const SkyKind = { spiral: 0, smooth: 1, irregular: 2 } as const;
+
+/** The class of each item of `skyItems`: by the type of a `whole` drawing, `arms` are spirals. */
+export function skyKinds(meta: DrawingsMeta): number[] {
+  const out: number[] = [];
+  for (const sheet of SKY_SHEETS) {
+    const v = meta.vectors?.[sheet];
+    for (let i = 0; i < (v?.n ?? 0); i++) {
+      const t = (sheet === 'whole' ? v?.type?.[i] : undefined) ?? '';
+      // `env` is measured: 13 `disc` drawings (a disc with its structure) and 8 `halo` drawings (a
+      // diffuse round envelope); `companions` carry one kind, `overlay:companions`, so a satellite
+      // is the irregular dwarf it is
+      const k = sheet === 'env' ? (v?.kind?.[i] ?? '') : '';
+      out.push(
+        sheet === 'arms' || k === 'disc' || t.startsWith('edge-on') || /spiral|flocculent/.test(t)
+          ? SkyKind.spiral
+          : t.startsWith('smooth') || k === 'halo'
+            ? SkyKind.smooth
+            : SkyKind.irregular,
+      );
+    }
+  }
+  return out;
 }
 
 /** The drawings background galaxies are picked from: [sheet, tile] in v21's order. */
@@ -139,20 +167,46 @@ export function ownCatalogue(
   nItems: number,
   nTiles: { fgstars: number; companions: number },
   key: number,
+  kinds?: readonly number[],
 ): SkyCatalogue {
   const c = skyCounts(P);
   const cube = (x: number) => x * x * x;
+  const auto = P.skyAuto > 0;
+  // the items of each class, for `skyAuto`'s mix by depth
+  const byKind: number[][] = [[], [], []];
+  kinds?.forEach((k, i) => byKind[k]?.push(i));
   const bg: BgGalaxy[] = [];
   for (let b = 0; b < c.bg; b++) {
     const r = new Draws(key, Stream.sky, b);
     const u = unit3(r);
     const R = f(Math.cbrt(cube(SKY_RMIN) + r.f32() * (cube(SKY_RMAX) - cube(SKY_RMIN))));
     const n = unit3(r);
-    const item = Math.min(nItems - 1, Math.floor(r.f32() * nItems));
-    const rad = f(1.4 + f(3.2 * f(Math.pow(r.f32(), 1.4))));
+    const ui = r.f32();
+    let item = Math.min(nItems - 1, Math.floor(ui * nItems));
+    // `skyAuto` (ADR 0113): many small galaxies and a few large, and smaller (younger, more
+    // compact) the farther back they lie; v21's sizes are 1.4–4.6 whatever the depth
+    const ur = r.f32();
+    const rad = auto
+      ? f(
+          f(0.6 + f(3 * f(Math.pow(ur, 2.2)))) *
+            f(1 - f(0.35 * f(f(R - SKY_RMIN) / f(SKY_RMAX - SKY_RMIN)))),
+        )
+      : f(1.4 + f(3.2 * f(Math.pow(ur, 1.4))));
     const spin = f(r.f32() * f(6.28));
     const na = 2 + (r.f32() < 0.3 ? 1 : 0);
     const bulge = f(0.15 + f(0.35 * r.f32()));
+    if (auto && kinds) {
+      // `skyAuto`: what a galaxy is follows how far back it lies: near ones are spirals and
+      // ellipticals, far ones (young, clumpy, small) mostly irregulars
+      const t = f(f(R - SKY_RMIN) / f(SKY_RMAX - SKY_RMIN));
+      const pick = ui;
+      const wSpiral = f(0.55 - f(0.4 * t));
+      const wSmooth = f(0.3 - f(0.2 * t));
+      const k = pick < wSpiral ? 0 : pick < wSpiral + wSmooth ? 1 : 2;
+      const pool = byKind[k] ?? [];
+      const uj = r.f32();
+      if (pool.length) item = pool[Math.min(pool.length - 1, Math.floor(uj * pool.length))] ?? item;
+    }
     bg.push({ w: [f(u[0] * R), f(u[1] * R), f(u[2] * R)], n, item, rad, spin, na, bulge });
   }
   const fg: FgStar[] = [];
@@ -170,21 +224,41 @@ export function ownCatalogue(
       fx = fy = fz = f(FG_NEAR + f(f(FG_FAR - FG_NEAR) * Math.cbrt(f(0.05 + 0.95 * r.f32()))));
     }
     const tile = Math.floor(r.f32() * nTiles.fgstars);
-    const size = f(16 + f(26 * r.f32()));
-    const rot = f(f(r.f32() - 0.5) * f(0.6));
-    fg.push({ w: [f(u[0] * fx), f(u[1] * fy), f(u[2] * fz)], tile, size, rot });
+    // `skyAuto`: a power-law luminosity function (N(>F) ∝ F^-1.5, flux ∝ size²: many faint stars,
+    // few bright), and one spike angle for every star (the telescope's, not the star's)
+    const us = r.f32();
+    const ur2 = r.f32();
+    const size = auto
+      ? f(Math.min(90, f(14 * Math.pow(Math.max(us, 0.003), -1 / 3))))
+      : f(16 + f(26 * us));
+    const rot = auto ? 0 : f(f(ur2 - 0.5) * f(0.6));
+    // `skyAuto`: most field stars are cool (red to gold on the ramp) and a few are hot; the tint
+    // rides in the sprite's alpha like a dot's (ADR 0091)
+    const ut = auto ? r.f32() : 0;
+    const tint = auto ? 2 + Math.floor(9 * Math.pow(ut, 1.8)) : 0;
+    fg.push({
+      w: [f(u[0] * fx), f(u[1] * fy), f(u[2] * fz)],
+      tile,
+      size,
+      rot,
+      ...(tint ? { tint } : {}),
+    });
   }
   const companions: CompanionPick[] = [];
   for (let i = 0; i < c.companions; i++) {
     const r = new Draws(key, Stream.sky, (2 << 24) + i);
     const u = unit3(r);
-    const rad = f(3.4 + f(1.2 * r.f32()));
+    // `skyAuto`: satellites lie 5–10 units out (1.7–3.5 host radii), stretched along the polar axis
+    const ud = r.f32();
+    const rad = auto ? f(5 + f(5 * ud)) : f(3.4 + f(1.2 * ud));
     const n = unit3(r);
     const tile = Math.min(nTiles.companions - 1, Math.floor(r.f32() * nTiles.companions));
-    const scale = f(0.8 + f(0.8 * r.f32()));
+    // a real satellite is 0.03–0.3 of its host's size, not 0.4–0.8 (`skyAuto`)
+    const us2 = r.f32();
+    const scale = auto ? f(0.2 + f(0.3 * us2)) : f(0.8 + f(0.8 * us2));
     const spin = f(r.f32() * f(6.28));
     companions.push({
-      w: [f(u[0] * rad), f(u[1] * rad), f(f(u[2] * rad) * f(0.7))],
+      w: [f(u[0] * rad), f(u[1] * rad), f(f(u[2] * rad) * f(auto ? 1.4 : 0.7))],
       n,
       tile,
       scale,
@@ -216,7 +290,12 @@ export interface SkyDesc {
   massive: boolean;
   /** foreground star tiles in the atlas */
   fgTiles: number;
+  /** `skyAuto`: 1 + the host's bulge weight, for the surface density that thins the deep field; 0 = off */
+  thin: number;
 }
+
+/** The smooth flag of an item (`skyAuto`): its drawing keeps at least half its width edge-on. */
+export const SMOOTH_FLAG = 0x40000000;
 
 /** The arms flag of an item: its drawing is an `arms` drawing, copied `na` times round the centre. */
 export const ARMS_FLAG = 0x80000000;
@@ -258,6 +337,7 @@ export function packFg(fg: readonly FgStar[]): Float32Array<ArrayBuffer> {
     out[o + 3] = f(g.size);
     out[o + 4] = f(g.rot);
     new Uint32Array(out.buffer)[o + 5] = g.tile;
+    out[o + 6] = f(g.tint ?? 0);
   });
   return out;
 }
@@ -282,8 +362,15 @@ export function describeSky(
   if (!items.length) c.bg = 0;
   const armsFirst = lib.first.arms;
   const armsEnd = armsFirst + (meta.vectors?.arms?.n ?? 0);
+  const kinds = P.skyAuto > 0 ? skyKinds(meta) : undefined;
   const itemWords = Uint32Array.from(
-    items.map((d) => (d >= armsFirst && d < armsEnd ? (d | ARMS_FLAG) >>> 0 : d)),
+    items.map((d, i) =>
+      d >= armsFirst && d < armsEnd
+        ? (d | ARMS_FLAG) >>> 0
+        : kinds?.[i] === SkyKind.smooth
+          ? (d | SMOOTH_FLAG) >>> 0
+          : d,
+    ),
   );
   const cat: SkyCatalogue = given
     ? {
@@ -296,6 +383,7 @@ export function describeSky(
         Math.max(1, items.length),
         { fgstars: fgTiles, companions: meta.vectors?.companions?.n ?? 0 },
         key,
+        kinds,
       );
   // a lensed deep field's drawings are cut into pieces and put through the lens vertex by vertex
   // (WarpKind.lens, ADR 0101)
@@ -317,5 +405,6 @@ export function describeSky(
     nImgDots,
     massive: P.bulge > 0.5 || !!P.lensOn || !!P.merger || P.sersicN > 0,
     fgTiles,
+    thin: P.skyAuto > 0 ? 1 + 2 * P.bulge : 0,
   };
 }

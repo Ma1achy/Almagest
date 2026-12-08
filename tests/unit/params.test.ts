@@ -53,6 +53,7 @@ const EXTRA_KEYS = {
   lens2Y: 0,
   lens2Z: 80,
   armsAuto: 0,
+  skyAuto: 0,
   dynAuto: 0,
   orbitAuto: 0,
   discAuto: 0,
