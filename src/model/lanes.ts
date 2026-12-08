@@ -227,16 +227,19 @@ export function dustLanes(
       // along the inner, trailing edge of each arm, patchy, with the odd feather
       const lx = V.lop * Math.cos(V.lopA) * 0.35;
       const ly = V.lop * Math.sin(V.lopA) * 0.35;
+      // v21 puts the lane at the arm's angle minus 0.12, which is its outer (convex) side; a real
+      // lane lies on the inner, concave side, where the gas is shocked (`discAuto`, ADR 0108)
+      const side = P.discAuto > 0 ? -1 : 1;
       for (let k = 0; k < P.arms; k++) {
         const va = V.arms[k % V.arms.length];
         const Rend = (va ? va.rmax : 2.1) * 0.95;
         const off = (2 * Math.PI * k) / P.arms;
         let s = 0;
         for (let R = 0.45; R <= Rend; R += 0.035 + 0.02 * R, s++) {
-          const th = armPhaseCpu(P, V, R, k) + off - (0.12 + 0.04 * Math.sin(R * 3 + k));
+          const th = armPhaseCpu(P, V, R, k) + off - side * (0.12 + 0.04 * Math.sin(R * 3 + k));
           const a: Vec3 = [R * Math.cos(th) + lx * R, R * Math.sin(th) + ly * R, 0];
           const R2 = R + 0.05;
-          const th2 = armPhaseCpu(P, V, R2, k) + off - (0.12 + 0.04 * Math.sin(R2 * 3 + k));
+          const th2 = armPhaseCpu(P, V, R2, k) + off - side * (0.12 + 0.04 * Math.sin(R2 * 3 + k));
           const b: Vec3 = [R2 * Math.cos(th2) + lx * R, R2 * Math.sin(th2) + ly * R, 0];
           const n = vnoise(
             R * 2.1 + k * 5.3,
@@ -311,7 +314,7 @@ export function dustLines(
         const th =
           armPhaseCpu(P, V, Rr, li) +
           (2 * Math.PI * li) / Math.max(1, P.arms) -
-          0.16 +
+          (P.discAuto > 0 ? -0.16 : 0.16) +
           (d * 0.5) / Rr;
         return [Rr * Math.cos(th), Rr * Math.sin(th), 0];
       }),
