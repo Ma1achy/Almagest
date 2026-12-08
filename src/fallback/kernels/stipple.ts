@@ -23,6 +23,7 @@
  * these samples (./breathe.ts).
  */
 import { cosF, randGaussF, sinF, tanF } from '../../core/f32math';
+import { BAR_HOOK_U, BAR_TIP_PHASE, BAR_TIP_Y } from '../../core/params';
 import { randF32 } from '../../core/rng';
 import { NoiseSalt, vnoise } from '../../core/noise';
 import { Stream } from '../../core/streams';
@@ -100,7 +101,7 @@ function shapeAt(G: GalaxyDesc, entry: number, c: number): number {
 }
 
 /** `barEnds`: how much of its pitch an arm starts with, and the ln-radius it takes to reach all of it (ADR 0121). */
-export const BAR_ARM_M = 0.25;
+export const BAR_ARM_M = 0.5;
 export const BAR_ARM_U = 0.5;
 
 /**
@@ -124,12 +125,18 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const pitch = f(g.pitch * shapeAt(G, a, 0));
   let ph = f(log(f(Math.max(R, r0) / r0)) / tanF(f(clamp(pitch, 4, 60) * DEG)));
   if (g.flags & GalaxyFlag.barArms) {
-    ph = barWinding(f(f(clamp(pitch, 4, 60)) * DEG), log(f(Math.max(R, r0) / r0)));
+    // the arm leaves the hooked tip of the bar (ADR 0129): the tip is `BAR_TIP_PHASE` round from its axis
+    ph = f(
+      barWinding(f(f(clamp(pitch, 4, 60)) * DEG), log(f(Math.max(R, r0) / r0))) + f(BAR_TIP_PHASE),
+    );
   }
   const wig = shapeAt(G, a + 1, 0);
   const wf = shapeAt(G, a + 1, 1);
   const wp = shapeAt(G, a + 1, 2);
-  ph = f(f(ph + shapeAt(G, a, 2)) + f(wig * sin(f(f(R * wf) + wp))));
+  // an arm's own phase and wiggle grow in over the first 0.6 past the bar's tip, so it joins the bar
+  // where the bar ends instead of a wobble's distance from it (ADR 0129)
+  const ramp = g.flags & GalaxyFlag.barArms ? ss(r0, f(r0 + f(0.6)), R) : f(1);
+  ph = f(f(ph + f(shapeAt(G, a, 2) * ramp)) + f(f(wig * sin(f(f(R * wf) + wp))) * ramp));
   return ph;
 }
 
@@ -555,6 +562,16 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       const s = x < 0 ? f(-1) : f(1);
       px = f(f(s * f(bl * f(0.96))) + f(f(0.05 * bl) * r.gauss()));
       py = f(f(0.06 * bl) * r.gauss());
+    }
+    if (flags & GalaxyFlag.barArms) {
+      // the bar's end hooks toward the arm it feeds (ADR 0129): a quartic past 0.7 of its length,
+      // on the side the arm winds to (+y at the +x end, −y at the other)
+      const uh = f(f(Math.abs(px) / bl) - f(BAR_HOOK_U));
+      if (uh > 0) {
+        const t = f(uh / f(1 - f(BAR_HOOK_U)));
+        const t2 = f(t * t);
+        py = f(py + f(f(Math.sign(px) * f(f(BAR_TIP_Y * f(t2 * t2)) * bl))));
+      }
     }
   } else if (comp === 3) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243–245)

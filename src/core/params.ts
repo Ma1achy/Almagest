@@ -199,6 +199,23 @@ export function barLenOf(P: Pick<Params, 'barLen' | 'barAuto'>): number {
 }
 
 /**
+ * `barEnds` (ADR 0129): the bar's last 0.3 hooks toward the arm it feeds, as the end of a real bar
+ * curves into the arm that springs from it. Beyond `BAR_HOOK_U` of the semi-major axis the bar's
+ * centreline leaves its axis as a quartic reaching `BAR_TIP_Y` of the axis at the tip, which turns
+ * the bar's end by atan(4 · BAR_TIP_Y / (1 − BAR_HOOK_U)) (about 75°) to meet an arm that leaves it
+ * square. The arm starts at the hooked tip: at radius `BAR_TIP_R` of the axis, phase `BAR_TIP_PHASE`.
+ */
+export const BAR_TIP_Y = 0.28;
+export const BAR_HOOK_U = 0.7;
+export const BAR_TIP_R = Math.hypot(1, BAR_TIP_Y);
+export const BAR_TIP_PHASE = Math.atan(BAR_TIP_Y);
+/** The hook's offset across the bar at `u` = |x| / semi-major axis, in semi-major axes (zero inside it). */
+export function barHook(u: number): number {
+  const t = (u - BAR_HOOK_U) / (1 - BAR_HOOK_U);
+  return u > BAR_HOOK_U ? BAR_TIP_Y * t * t * t * t : 0;
+}
+
+/**
  * The arms' pitch angle in degrees. v21's slider reaches 60 and a preset 38, where real late
  * spirals (Sc, Sd) are 20–30; with `discAuto` (ADR 0108) it is held to 30.
  */

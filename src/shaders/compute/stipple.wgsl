@@ -107,8 +107,12 @@ const FLAG_DISC_AUTO: u32 = 256u;
 const FLAG_TYPE_AUTO: u32 = 512u;
 const FLAG_BAR_ENDS: u32 = 1024u;
 const FLAG_BAR_ARMS: u32 = 2048u;
-const BAR_ARM_M: f32 = 0.25;
+const BAR_ARM_M: f32 = 0.5;
 const BAR_ARM_U: f32 = 0.5;
+// the bar's end hooks toward the arm it feeds, and the arm starts at the hooked tip (ADR 0129; `BAR_*` in core/params.ts)
+const BAR_TIP_Y: f32 = 0.28;
+const BAR_HOOK_U: f32 = 0.7;
+const BAR_TIP_PHASE: f32 = 0.273008703;
 
 // noise salts (NoiseSalt in src/core/noise.ts)
 const SALT_FLOCC: u32 = 1u;
@@ -164,9 +168,14 @@ fn arm_phase(R: f32, k: u32) -> f32 {
   let pitch = galaxy.pitch * s0.x;
   var ph = log(max(R, r0) / r0) / tan_f(clamp(pitch, 4.0, 60.0) * DEG);
   if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
-    ph = bar_winding(clamp(pitch, 4.0, 60.0) * DEG, log(max(R, r0) / r0));
+    ph = bar_winding(clamp(pitch, 4.0, 60.0) * DEG, log(max(R, r0) / r0)) + BAR_TIP_PHASE;
   }
-  ph = (ph + s0.z) + s1.x * sin_f(R * s1.y + s1.z);
+  // an arm's own phase and wiggle grow in over the first 0.6 past the bar's tip (ADR 0129)
+  var ramp = 1.0;
+  if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
+    ramp = ss(r0, r0 + 0.6, R);
+  }
+  ph = (ph + s0.z * ramp) + (s1.x * sin_f(R * s1.y + s1.z)) * ramp;
   return ph;
 }
 
@@ -594,6 +603,16 @@ fn sample(i: u32) {
       let ax = s * (bl * 0.96) + (0.05 * bl) * gauss();
       y = (0.06 * bl) * gauss();
       p = vec3<f32>(ax, y, z);
+    }
+    if ((flags & FLAG_BAR_ARMS) != 0u) {
+      // the bar's end hooks toward the arm it feeds (ADR 0129): a quartic past 0.7 of its length,
+      // on the side the arm winds to (+y at the +x end, -y at the other)
+      let uh = abs(p.x) / bl - BAR_HOOK_U;
+      if (uh > 0.0) {
+        let t = uh / (1.0 - BAR_HOOK_U);
+        let t2 = t * t;
+        p.y = p.y + sign(p.x) * ((BAR_TIP_Y * (t2 * t2)) * bl);
+      }
     }
   } else if (comp == 3u) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243-245)

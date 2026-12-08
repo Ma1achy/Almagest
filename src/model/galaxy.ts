@@ -8,7 +8,7 @@
  * (`P`, `VAR`, `PEN`, `RMAX`).
  */
 import { streamCount, streamOrbit } from './stream-orbits';
-import { armStrengthOf, barLenOf, pitchOf, ringROf, type Params } from '../core/params';
+import { BAR_TIP_R, armStrengthOf, barLenOf, pitchOf, ringROf, type Params } from '../core/params';
 import type { StructLayout } from '../marks/instance';
 import { dotSprite, penWeights, type DrawingsMeta, type Variation } from './variation';
 import { GROUP_STRIDE, markGroups, type MarkGroup, type RingKnotPick } from './clumps';
@@ -294,7 +294,7 @@ export function describeGalaxy(
       (armsOn ? GalaxyFlag.armsOn : 0) |
       (sersic ? GalaxyFlag.sersic : 0) |
       (bulgeSersic ? GalaxyFlag.bulgeSersic : 0) |
-      (bulgeSersic && barred && P.peanut > 0 ? GalaxyFlag.bulgePeanut : 0) |
+      (bulgeSersic && barred && (P.peanut > 0 || P.barEnds > 0) ? GalaxyFlag.bulgePeanut : 0) |
       (P.bulgeAuto > 0 && P.bulge >= 0.95 ? GalaxyFlag.prolate : 0) |
       (P.starsAuto > 0 ? GalaxyFlag.starsSmooth : 0) |
       (P.thinAuto > 0 ? GalaxyFlag.thinDisc : 0) |
@@ -314,7 +314,12 @@ export function describeGalaxy(
     bulge_a: f(
       smooth3d
         ? (1.33 * P.re) / 1.788
-        : 0.22 * P.bulgeSize * (P.typeAuto > 0 ? bulgeSizeByType(P.bulge) : 1),
+        : Math.max(
+            0.22 * P.bulgeSize * (P.typeAuto > 0 ? bulgeSizeByType(P.bulge) : 1),
+            // `barEnds` (ADR 0129): the bulge of a barred galaxy is a fifth or more of its bar, so
+            // the bar springs from it rather than lying across a point
+            P.barEnds > 0 && barred ? 0.2 * barLenOf(P) : 0,
+          ),
     ),
     bulge_flat: f(P.bulgeFlat),
     bar_len: f(barLenOf(P)),
@@ -324,7 +329,8 @@ export function describeGalaxy(
     arm_strength: f(armStrengthOf(P)),
     arm_width: f(P.armWidth),
     flocc: f(P.flocc),
-    arm_r0: f(barred ? Math.max(0.2, barLenOf(P)) : 0.25),
+    // with `barEnds` the arms start at the hooked tip of the bar (ADR 0129)
+    arm_r0: f(barred ? Math.max(0.2, barLenOf(P)) * (P.barEnds > 0 ? BAR_TIP_R : 1) : 0.25),
     arm_inner: f(barred ? barLenOf(P) : 0.3),
     patchy: f(P.patchy),
     irr: f(P.irr),
