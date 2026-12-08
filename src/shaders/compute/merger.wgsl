@@ -66,6 +66,8 @@ struct MGal {
   c: vec4<f32>,
   v: vec4<f32>,
   p: vec4<f32>,
+  // x = the disc stars' velocity dispersion over the circular speed (ADR 0111)
+  w: vec4<f32>,
 }
 
 // MJOB_LAYOUT: one dispatch
@@ -244,12 +246,19 @@ fn init_stars(@builtin(global_invocation_id) id: vec3<u32>) {
   thick = thick * (1.0 + 1.5 * G.p.w);
   let zz = gauss(i, 110u) * thick;
   xs[i] = vec4<f32>(G.c.xyz + R * (c * G.e1.xyz + sn * G.e2.xyz) + zz * G.n.xyz, 0.0);
-  vs[i] = vec4<f32>(G.v.xyz + vc * (-sn * G.e1.xyz + c * G.e2.xyz), 0.0);
+  // a warm disc (ADR 0111): a radial and a tangential scatter about the circular motion
+  let wr = G.w.x * (vc * gauss(i, 112u));
+  let wt = G.w.x * (0.7 * (vc * gauss(i, 113u)));
+  let er = c * G.e1.xyz + sn * G.e2.xyz;
+  let et = -sn * G.e1.xyz + c * G.e2.xyz;
+  vs[i] = vec4<f32>(G.v.xyz + (vc * et + (wr * er + wt * et)), 0.0);
   ic[i] = vec4<f32>(R * c / rmax, R * sn / rmax, R / rmax, 0.0);
 }
 
 // The test star's acceleration in the field of both cores (kick, L352-358).
-fn accel(x: vec3<f32>, p0: vec3<f32>, p1: vec3<f32>) -> vec3<f32> {
+fn accel(x: vec3<f32>, c0: vec4<f32>, c1: vec4<f32>) -> vec3<f32> {
+  let p0 = c0.xyz;
+  let p1 = c1.xyz;
   let d0 = p0 - x;
   let q0 = d0.x * d0.x + d0.y * d0.y + d0.z * d0.z + sim.a0sq;
   let i0 = sim.m0 / (q0 * sqrt(q0));
@@ -259,11 +268,16 @@ fn accel(x: vec3<f32>, p0: vec3<f32>, p1: vec3<f32>) -> vec3<f32> {
   var a = d0 * i0 + d1 * i1;
   if (sim.h0 > 0.0) {
     // the dark halos: an isothermal sphere's pull, h d / (d^2 + rc^2) (ADR 0096)
-    let j0 = sim.h0 / (dot(d0, d0) + sim.hrc2);
-    let j1 = sim.h1 / (dot(d1, d1) + sim.hrc2);
+    // c.w is the share of a live halo still around its core (ADR 0124; 1 otherwise)
+    let j0 = (sim.h0 * c0.w) / (dot(d0, d0) + sim.hrc2);
+    let j1 = (sim.h1 * c1.w) / (dot(d1, d1) + sim.hrc2);
     a = a + d0 * j0 + d1 * j1;
   }
   return a;
+}
+
+fn core4_at(k: u32, g: u32) -> vec4<f32> {
+  return cores[job.core_off + k * 2u + g];
 }
 
 fn core_at(k: u32, g: u32) -> vec3<f32> {
@@ -381,7 +395,7 @@ fn start_phase(@builtin(global_invocation_id) id: vec3<u32>) {
   if ((job.flags & 1u) == 0u) {
     write_snap(0u, i, x, 0u);
   }
-  let a0 = accel(x, core_at(0u, 0u), core_at(0u, 1u)) + ae[i].xyz;
+  let a0 = accel(x, core4_at(0u, 0u), core4_at(0u, 1u)) + ae[i].xyz;
   vs[i] = vec4<f32>(vs[i].xyz + a0 * (sim.dt * 0.5), 0.0);
 }
 
@@ -416,7 +430,7 @@ fn integrate(@builtin(global_invocation_id) id: vec3<u32>) {
     if (st + 1u == job.steps) {
       h = dt * 0.5;
     }
-    v = v + (accel(x, core_at(st + 1u, 0u), core_at(st + 1u, 1u)) + aei) * h;
+    v = v + (accel(x, core4_at(st + 1u, 0u), core4_at(st + 1u, 1u)) + aei) * h;
     if (is_gas) {
       v = gas_relax(x, v, st + 1u, h);
     }

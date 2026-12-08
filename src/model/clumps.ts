@@ -17,7 +17,7 @@
  * Drawn stars are vector marks (`sstars`): classified and counted here, drawn in M5/M7. They are
  * not subject to the stipple's view culls, as in v21, where they are added after the loop.
  */
-import type { Params } from '../core/params';
+import { ringROf, type Params } from '../core/params';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
 import { armPhaseCpu, type Vec3 } from './curves';
@@ -76,7 +76,7 @@ export function markGroups(
       const r = new Draws(key >>> 0, Stream.ringKnots, GROUP_INDEX + kc);
       const given = ringKnots?.[kc];
       const tk = given ? given.t : r.f32() * 6.2832;
-      const Rk = given ? given.R : P.ringR * (1 + r.gauss() * 0.02);
+      const Rk = given ? given.R : ringROf(P) * (1 + r.gauss() * 0.02);
       let count = given?.count ?? 0;
       // v21's bound, drawn afresh at every turn of the loop (app23.js:L284)
       if (!given) while (count < 5 + Math.floor(r.f32() * 8)) count++;

@@ -35,6 +35,24 @@ const CASES: [string, ReturnType<typeof presetParams>, Camera?][] = [
     presetParams('Shell galaxy', 7, { shellAuto: 1 }),
     { incl: 60, az: 40, pa: 20, winding: 1, zoom: 1 },
   ],
+  // the wide ladder (ADR 0127): up to eight shells a side, and a long integration
+  [
+    'natural shells, long (4,500 steps), eight a side',
+    presetParams('Shell galaxy', 7, { dynAuto: 1, shellAuto: 1, shellTime: 90, shellStars: 12000 }),
+    { incl: 50, az: 30, pa: 20, winding: 1, zoom: 1 },
+  ],
+  // the analytic ladder (ADR 0128): twice the time, eleven or more rungs supplied
+  [
+    'natural shells, longer (7,000 steps), the ladder',
+    presetParams('Shell galaxy', 5, { dynAuto: 1, shellTime: 140, shellStars: 12000 }),
+  ],
+  // `dynAuto` (ADR 0123): start radii spread over a range, the infall axis along the host
+  ['natural shells, s7', presetParams('Shell galaxy', 7, { dynAuto: 1 })],
+  [
+    'natural shells in the scene, s11',
+    presetParams('Shell galaxy', 11, { dynAuto: 1, shellAuto: 1 }),
+    { incl: 50, az: 30, pa: 20, winding: 1, zoom: 1 },
+  ],
 ];
 
 run('shell galaxy (GPU = CPU twin, L1)', async () => {
@@ -119,8 +137,12 @@ run('shell galaxy (GPU = CPU twin, L1)', async () => {
       `      shells: GPU ${fmt(arcs)} | CPU ${fmt(cpu.arcs)} ${same ? '(same)' : '(DIFFER)'}`,
       `      dots: ${String(tiles)} tiles differ, max |Δ| of a place ${dm.toExponential(1)} px`,
     );
-    // L1 (ADR 0004): 99.9% within 0.05 px; the 6,000-step case is measured against twice that
-    if (q(0.999) > (name.startsWith('12,000') ? 0.1 : 0.05) || tiles > 0 || !same) pass = false;
+    // L1 (ADR 0004): 99.9% within 0.05 px; a long integration (over 4,000 steps) is measured against
+    // twice that, and over 6,500 steps three times, as the f32 differences between the engines grow
+    // with the steps (ADR 0127, 0128)
+    const steps = Math.ceil(scene.p.shellTime / 0.02);
+    const allow = steps > 6500 ? 0.15 : steps > 4000 ? 0.1 : 0.05;
+    if (q(0.999) > allow || tiles > 0 || !same) pass = false;
   }
   gpu.destroy();
   return { pass, lines };

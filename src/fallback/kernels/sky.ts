@@ -42,6 +42,7 @@ import {
   SKY_LENS_SIDE,
   SKY_NP_MAX,
   SKY_NP_MIN,
+  SMOOTH_FLAG,
   type SkyDesc,
 } from '../../model/sky';
 import type { ViewDesc } from '../../view/camera';
@@ -149,9 +150,51 @@ export function cullGalaxy(X: SkyInputs, b: number, slack = 0): Visible | null {
   if (!(q[0] > -m && q[0] < f(PLATE + m) && q[1] > -m && q[1] < f(PLATE + m))) return null;
   const appR = f(f(g.rad * k) * sc);
   if (f(f(g.rad * k) * sc) > f(140 * (1 + slack))) return null;
+  if (X.S.thin > 0 && !thinKeeps(V, X.S.thin, b, q[0], q[1], sc)) return null;
   const np = clamp(Math.floor(f(appR * f(2.2)) + 0.5), SKY_NP_MIN, SKY_NP_MAX);
   return { b, qx: q[0], qy: q[1], k, appR, np };
 }
+
+/** A galaxy's own number in [0, 1): an integer hash, exact in f32 and in WGSL's u32. */
+export const hashUnit = (b: number) => f(f(Math.imul(b, 2654435761) >>> 8) / 16777216);
+
+/** `skyAuto`: the host's thickness, in scale lengths, below which its projected disc is not taken thinner */
+const HOST_THICK = 0.15;
+
+/**
+ * `skyAuto` (ADR 0122): the deep field thins where the host's own stars hide it. The host's
+ * surface density is its disc, exp(-R), plus a bulge, (thin - 1)·exp(-R/0.3), at the face-on radius
+ * R (scale lengths) of the plate point: the plate offset from the host through the projected disc's
+ * own axes (Mahalanobis form, the thickness floored so an edge-on disc is a thin ellipse, not a
+ * line). A galaxy is kept with probability 0.15 + 0.85 exp(-3 Σ); which go is a hash of its number.
+ */
+export function thinProb(V: ViewDesc, thin: number, qx: number, qy: number, sc: number) {
+  const h = toViewF(V, 0, 0, 0);
+  const kh = f(CAM / f(CAM - h[2]));
+  const hq = toScreenF(V, h[0], h[1], kh);
+  const ex = toViewF(V, 1, 0, 0);
+  const ey = toViewF(V, 0, 1, 0);
+  const c1 = toScreenF(V, ex[0], ex[1], kh);
+  const c2 = toScreenF(V, ey[0], ey[1], kh);
+  const m00 = f(c1[0] - hq[0]);
+  const m10 = f(c1[1] - hq[1]);
+  const m01 = f(c2[0] - hq[0]);
+  const m11 = f(c2[1] - hq[1]);
+  const e = f(f(f(HOST_THICK * HOST_THICK) * f(sc * kh)) * f(sc * kh));
+  const A = f(f(f(m00 * m00) + f(m01 * m01)) + e);
+  const B = f(f(m00 * m10) + f(m01 * m11));
+  const C = f(f(f(m10 * m10) + f(m11 * m11)) + e);
+  const dx = f(qx - hq[0]);
+  const dy = f(qy - hq[1]);
+  const det = f(f(A * C) - f(B * B));
+  const r2 = f(f(f(f(C * f(dx * dx)) - f(f(2 * B) * f(dx * dy))) + f(A * f(dy * dy))) / det);
+  const R = f(sqrt(r2));
+  const sig = f(Math.exp(f(-R)) + f(f(thin - 1) * Math.exp(f(f(-R) / f(0.3)))));
+  return f(f(0.15) + f(f(0.85) * Math.exp(f(f(-3) * sig))));
+}
+
+const thinKeeps = (V: ViewDesc, thin: number, b: number, qx: number, qy: number, sc: number) =>
+  hashUnit(b) < thinProb(V, thin, qx, qy, sc);
 
 /** The basis of the plane with normal n (app23.js:L861), f32. */
 function basis(n: readonly number[]): [[number, number, number], [number, number, number]] {
@@ -340,8 +383,10 @@ export function galaxyRows(
   const g = bg(X, v.b);
   const item = X.items[g.item] ?? 0;
   const arms = (item & ARMS_FLAG) !== 0;
-  const drawing = item & ~ARMS_FLAG;
-  let M0 = orientF(V, g.n, f(v.appR * f(2.1)), g.spin);
+  // a smooth drawing keeps half its width edge-on (`skyAuto`): ellipticals are not razor-thin
+  const smooth = (item & SMOOTH_FLAG) !== 0;
+  const drawing = item & ~(ARMS_FLAG | SMOOTH_FLAG);
+  let M0 = orientF(V, g.n, f(v.appR * f(2.1)), g.spin, smooth ? f(0.5) : 0.12);
   // v21's weak shear about a mass is the stand-in for a lens the engine does not solve; with the
   // real lens on (ADR 0097, 0101) every vertex is lensed already, so the shear would bend it twice
   if (X.view.massive && !X.view.lens) {
@@ -417,7 +462,9 @@ export function fgStar(
   const near = f(k / f(0.42));
   const size = f((F[o + 3] ?? 0) * Math.min(out ? f(3) : f(2.2), near));
   const tt = out ? Math.min(1, Math.max(0, f(f(near - f(1.1)) / f(1.3)))) : 0;
-  const alpha = out ? f(1 - f(f(0.45) * f(f(tt * tt) * f(3 - f(2 * tt))))) : 1;
+  const a0 = out ? f(1 - f(f(0.45) * f(f(tt * tt) * f(3 - f(2 * tt))))) : 1;
+  // the star's temperature tint rides in its alpha: alpha + 2 · tint (ADR 0091)
+  const alpha = f(a0 + f(2 * (F[o + 6] ?? 0)));
   const rot = F[o + 4] ?? 0;
   // a foreground star is a star of our own galaxy, in front of any lens (ADR 0107; ADR 0102 bent it)
   const [px, py] = smWarp(q[0], q[1], X.view.wobble, X.noise);

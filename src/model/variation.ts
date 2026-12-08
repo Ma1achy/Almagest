@@ -135,7 +135,8 @@ export function makeVariation(P: Params, meta: DrawingsMeta): Variation {
           : own,
       amp: f(1 - 0.55 * v * r.f32()),
       phase: f((shared ? 0.18 : 0.35) * v * r.gauss()),
-      rmax: f(2.1 + 0.6 * r.f32()),
+      // `discAuto` (ADR 0108): real arms run to 3–4 scale lengths, not 2.1–2.7
+      rmax: f((P.discAuto > 0 ? 3 : 2.1) + (P.discAuto > 0 ? 0.8 : 0.6) * r.f32()),
       wig: f(0.3 * v * r.f32()),
       wf: f(1.5 + 3 * r.f32()),
       wp: f(r.f32() * 6.28),
