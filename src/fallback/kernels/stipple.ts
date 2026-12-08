@@ -696,6 +696,8 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
 
   // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
   // along either lane, in the plane, is dropped with a probability that falls off across it
+  // a star that survives beside the gap is seen through its dust: the colour plate reddens it
+  let laneRed = false;
   if (flags & GalaxyFlag.barArms && comp !== 3) {
     const bl = g.bar_len;
     const u = f(Math.abs(px) / bl);
@@ -711,6 +713,7 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
         none();
         return;
       }
+      if (d < f(c + f(3 * w))) laneRed = true;
     }
   }
 
@@ -817,18 +820,21 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   }
   const size = dotSize(t, kd);
   const tint =
-    flags & GalaxyFlag.popAuto
-      ? tintOf(
-          cls,
-          comp,
-          thickStar,
-          f(sqrt(f(f(px * px) + f(py * py))) * eRg),
-          arm,
-          cnLoc,
-          jitter(roll),
-          jitter(roll, f(347.3), f(0.61)),
-        ) << TINT_SHIFT
-      : 0;
+    flags & GalaxyFlag.popAuto && laneRed
+      ? // the lane's reddened flank (`barEnds`, ADR 0125): dust-reddened or red-orange, whatever the population
+        (1 + Math.floor(f(jitter(roll) * 2))) << TINT_SHIFT
+      : flags & GalaxyFlag.popAuto
+        ? tintOf(
+            cls,
+            comp,
+            thickStar,
+            f(sqrt(f(f(px * px) + f(py * py))) * eRg),
+            arm,
+            cnLoc,
+            jitter(roll),
+            jitter(roll, f(347.3), f(0.61)),
+          ) << TINT_SHIFT
+        : 0;
   put(px, py, pz, cls | flagsOut | tint, t, size, f(r.next() * f(6.28)), uTau);
 }
 

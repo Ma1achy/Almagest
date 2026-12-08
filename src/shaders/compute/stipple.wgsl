@@ -745,6 +745,8 @@ fn sample(i: u32) {
 
   // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
   // along either lane, in the plane, is dropped with a probability that falls off across it
+  // a star that survives beside the gap is seen through its dust: the colour plate reddens it
+  var lane_red = false;
   if ((flags & FLAG_BAR_ARMS) != 0u && comp != 3u) {
     let bl = galaxy.bar_len;
     let u = abs(p.x) / bl;
@@ -759,6 +761,9 @@ fn sample(i: u32) {
       if (d < c + 3.0 * w && next() < 0.97 * exp(-((dd * dd) / ((2.0 * w) * w)))) {
         put(i, none, CLS_NONE, 0u, 0.0, 0.0, 0.0);
         return;
+      }
+      if (d < c + 3.0 * w) {
+        lane_red = true;
       }
     }
   }
@@ -865,7 +870,10 @@ fn sample(i: u32) {
   }
   let size = dot_base[t] * k;
   var tint = 0u;
-  if ((flags & FLAG_POP) != 0u) {
+  if ((flags & FLAG_POP) != 0u && lane_red) {
+    // the lane's reddened flank (`barEnds`, ADR 0125): dust-reddened or red-orange, whatever the population
+    tint = (1u + u32(floor(jitter(roll, 91.7, 0.0) * 2.0))) << 13u;
+  } else if ((flags & FLAG_POP) != 0u) {
     tint = tint_of(cls, comp, thick_star, sqrt(p.x * p.x + p.y * p.y) * e_rg, arm, cn_loc, jitter(roll, 91.7, 0.0), jitter(roll, 347.3, 0.61)) << 13u;
   }
   put(i, p, cls | flags_out | tint, t, size, next() * 6.28, u_tau);

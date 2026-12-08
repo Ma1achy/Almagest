@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The bar's lane flank is reddened and its plate cull follows the tilt (ADR 0125, amended again), with `barEnds`: a plain dot beside the gap takes the dust-reddened tint on the colour plate, and the lane cull grows by 4·(1 − cos(incl)) px with 95% of the stars behind it dimmed (0.7 in v21). The lane over flanks ink at 60° is 0.72, 0.85 and 0.60 for seeds 3, 7 and 11.
 - A quad finds four images and a ring reads inside the host (ADR 0126, proposed), with `lensAuto`: the counter and side images are seeded from the primary image's ring (34 of 39 five-root sources give four images, 3 of 38 before), a lensed drawing is drawn at the side images too, and the page's lens ring is 1.0 of the host's radius with the host thinned to 2500 stars.
 - The sky GPU test's edge-pixel flips are measured (ADR 0122): one to three pixels per case, in the pen-line samples (steps of 0.25) and the dot sprites, with positions within 3e-4 px; the cause of the rounding is not isolated and the tolerance stays.
 - The page's lens rings sit at 1.7 of the lensing galaxy's effective radius, and a lensed deep-field dot has up to two side images (ADR 0120, proposed), with `lensAuto`: the galaxy-scale lens presets' `lensR` is set by the page (`lensRingOverrides`; the presets stay v21's 2.1–3 Re), and the dots of a lens with shear or ellipticity get the two cross images at right angles to the primary and counter pair, each kept with probability min(1, |μ|).
