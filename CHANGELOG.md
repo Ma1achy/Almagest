@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Quasar flux and image maps by physics (ADR 0115, proposed), with `lensAuto`: a quasar image's brightness follows |μ| with a flare of up to 2.2 times (v21: its log, up to 4.2), and the deep field's image maps stretch to |μ| = 20 (v21: 6.7).
 - Cluster members at galaxy strength (ADR 0114, proposed), with `lensAuto` (0 in the core, 1 on the page): each member halo of a cluster lens is 0.02–0.07 of the Einstein radius, not v21's 0.07–0.24.
 - The sky is drawn by depth (ADR 0113, proposed), with `skyAuto` ("Natural deep field, stars and companions", 0 in the core, 1 on the page): background galaxies mostly small and smaller with distance, foreground stars on a power-law size spread with one shared spike angle, companions 0.2–0.5 of the host and 5–10 units out.
 - The lens is applied once, to what lies behind it, and keeps surface brightness (ADR 0107, proposed), with `lensField`: a deep-field drawing is no longer sheared by v21's weak-lens stand-in as well as lensed; the foreground stars and companions are not lensed (they lie in front of the lens); and a magnified image is drawn with up to three more copies of each dot, so an arc is as dense as its source.

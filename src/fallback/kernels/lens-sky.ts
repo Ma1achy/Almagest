@@ -14,6 +14,8 @@ type M2 = [number, number, number, number];
 /** The Newton steps and the floor on |det A| of `lensImage`; sky.wgsl `lens_image` carries the same. */
 export const LENS_STEPS = 5;
 export const LENS_DET_MIN = 0.15;
+/** the floor of the image map's determinant with `lensAuto` (|mu| up to 20) */
+export const LENS_DET_MAP_NAT = 0.05;
 const LENS_STEP_MAX = 0.4;
 const LENS_H = 0.01;
 
@@ -118,7 +120,8 @@ function imageAt(
   if (!withMap) return { x: at[0], y: at[1], m: [1, 0, 0, 1] };
   const J = S.jac(t[0], t[1]);
   let det = f(f(J.A11 * J.A22) - f(J.A12 * J.A21));
-  if (Math.abs(det) < LENS_DET_MIN) det = det < 0 ? -LENS_DET_MIN : LENS_DET_MIN;
+  const floor = L.natural ? LENS_DET_MAP_NAT : LENS_DET_MIN;
+  if (Math.abs(det) < floor) det = det < 0 ? -floor : floor;
   const M11 = f(J.A22 / det);
   const M12 = f(-J.A12 / det);
   const M21 = f(-J.A21 / det);

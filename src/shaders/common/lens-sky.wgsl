@@ -29,6 +29,7 @@ struct LensZ {
 
 const LENS_STEPS: u32 = 5u;
 const LENS_DET_MIN: f32 = 0.15;
+const LENS_DET_MAP_NAT: f32 = 0.05;
 const LENS_STEP_MAX: f32 = 0.4;
 const LENS_H: f32 = 0.01;
 const LENS_CONV: f32 = 0.005;
@@ -104,15 +105,19 @@ fn lens_jac(x: f32, y: f32, a: vec2<f32>, kz: f32) -> vec4<f32> {
   );
 }
 
-fn lens_det(A: vec4<f32>) -> f32 {
+fn lens_det_floor(A: vec4<f32>, fl: f32) -> f32 {
   let d = A.x * A.w - A.y * A.z;
-  if (abs(d) < LENS_DET_MIN) {
+  if (abs(d) < fl) {
     if (d < 0.0) {
-      return -LENS_DET_MIN;
+      return -fl;
     }
-    return LENS_DET_MIN;
+    return fl;
   }
   return d;
+}
+
+fn lens_det(A: vec4<f32>) -> f32 {
+  return lens_det_floor(A, LENS_DET_MIN);
 }
 
 // How much of the lens an object at view depth z (the lens plane is z = 0; the camera is at
@@ -209,7 +214,12 @@ fn lens_image_at(t: vec2<f32>, kz: f32) -> LensImg {
   let cw = lensz.cs.x;
   let sw = lensz.cs.y;
   let A = lens_jac(t.x, t.y, sky_deflect(t.x, t.y, kz), kz);
-  let det = lens_det(A);
+  // `lensAuto` (lensz.on == 2) lets the image map stretch further, |mu| up to 20
+  var fl = LENS_DET_MIN;
+  if (lensz.on == 2u) {
+    fl = LENS_DET_MAP_NAT;
+  }
+  let det = lens_det_floor(A, fl);
   let M11 = A.w / det;
   let M12 = -A.y / det;
   let M21 = -A.z / det;

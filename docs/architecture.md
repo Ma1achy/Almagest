@@ -94,6 +94,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0107](adr/0107-the-lens-is-applied-once-and-to-what-lies-behind-it.md) | _Proposed:_ with `lensField` the weak shear is not added to the lens, foreground stars and companions are not lensed, and magnified dots are copied |
 | [0113](adr/0113-the-sky-is-drawn-by-depth.md) | _Proposed:_ with `skyAuto` the deep field, foreground stars and companions are sized and placed as real ones are |
 | [0114](adr/0114-cluster-members-at-galaxy-strength.md) | _Proposed:_ with `lensAuto` a cluster lens's member halos are 0.02–0.07 of θE |
+| [0115](adr/0115-quasar-flux-and-image-maps-by-physics.md) | _Proposed:_ with `lensAuto` quasar brightness follows \|μ\| and the deep field's image maps stretch to \|μ\| = 20 |
 
 ## Modules
 

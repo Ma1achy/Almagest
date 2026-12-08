@@ -46,9 +46,13 @@ interface Case {
 }
 
 /** The home and orbit cameras of a preset at some seeds (the orbit is reached from the home). */
-export function lensCases(preset: string, seeds: readonly number[]): Case[] {
+export function lensCases(
+  preset: string,
+  seeds: readonly number[],
+  extra: Partial<Params> = {},
+): Case[] {
   return seeds.flatMap((seed) => {
-    const P0 = presetParams(preset, seed, NO_SKY);
+    const P0 = presetParams(preset, seed, { ...NO_SKY, ...extra });
     const home = lensHomeOf(P0);
     return [
       { name: `${preset} s${String(seed)} home`, P: P0, home },
@@ -62,7 +66,12 @@ export function lensCases(preset: string, seeds: readonly number[]): Case[] {
 }
 
 /** Runs the parity test of one preset at some seeds, as a browser test page. */
-export function runLensParity(title: string, preset: string, seeds: readonly number[]): void {
+export function runLensParity(
+  title: string,
+  preset: string,
+  seeds: readonly number[],
+  extra: Partial<Params> = {},
+): void {
   run(title, async () => {
     const { adapter, device: dev } = await device();
     const assets = await BuiltAssets.load('/');
@@ -85,7 +94,7 @@ export function runLensParity(title: string, preset: string, seeds: readonly num
     let listsTotal = 0;
     let listsDiffer = 0;
 
-    for (const c of lensCases(preset, seeds)) {
+    for (const c of lensCases(preset, seeds, extra)) {
       const t0 = performance.now();
       const scene = buildScene(c.P, meta, { lens: { home: c.home } });
       const cam = cameraOf(c.P);

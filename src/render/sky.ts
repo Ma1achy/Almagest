@@ -66,7 +66,7 @@ export function packLensZ(L: ReturnType<typeof skyLens>): Float32Array<ArrayBuff
   if (!L) return out;
   const u = new Uint32Array(out.buffer);
   const n = Math.min(L.desc.nHalo, LENS_Z_MAX_HALOS);
-  u[0] = 1;
+  u[0] = L.natural ? 2 : 1;
   u[1] = n;
   out[4] = L.desc.f;
   out[5] = L.desc.shear[0];

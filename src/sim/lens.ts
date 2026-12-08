@@ -911,6 +911,8 @@ export interface SkyLens {
    */
   desc2?: SolverDesc;
   db?: number;
+  /** `lensAuto` (ADR 0115): the images' maps are allowed |mu| up to 20, not 6.7 */
+  natural?: boolean;
 }
 
 /** The second lens plane's deepest allowed depth: short of the far field (`FAR_Z`). */
@@ -931,6 +933,7 @@ export function skyLens(P: Params, cam: Camera): SkyLens | undefined {
     cos: f(Math.cos(pa)),
     sin: f(Math.sin(pa)),
     scale: f(viewScale(cam.zoom)),
+    ...(P.lensAuto > 0 ? { natural: true } : {}),
   };
   if (P.lens2R > 0) {
     // the second plane carries the field's strength and no shear (the shear is the first plane's)

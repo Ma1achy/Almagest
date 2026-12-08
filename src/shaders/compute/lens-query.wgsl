@@ -357,7 +357,9 @@ fn psi_at(x: f32, y: f32) -> f32 {
 
 @compute @workgroup_size(1)
 fn quasar_images() {
-  let m = lv.quasar_mark;
+  // the top bit is `lensAuto` (ADR 0115): brightness follows |mu| and the flare is milder
+  let m = lv.quasar_mark & 0x7fffffffu;
+  let nat = (lv.quasar_mark >> 31u) != 0u;
   let n = atomicLoad(&qmeta[lv.n_src + m]);
   let bc = srcs[marks[m].src].bc;
   var qx: array<f32, 8>;
@@ -385,8 +387,13 @@ fn quasar_images() {
   for (var i = 0u; i < k; i++) {
     let arrive = 0.18 + 0.55 * (tau[i] - t0) / max(1e-6, t1 - t0);
     let dt = min(abs(lv.now - arrive), 1.0 - abs(lv.now - arrive));
-    let flare = 1.0 + 3.2 * exp(-(dt * dt) / (2.0 * 0.05 * 0.05));
-    let b = clamp((0.2 + 0.12 * log(1.0 + abs(qm[i]))) * flare, 0.15, 1.6);
+    var flare = 1.0 + 3.2 * exp(-(dt * dt) / (2.0 * 0.05 * 0.05));
+    var base = 0.2 + 0.12 * log(1.0 + abs(qm[i]));
+    if (nat) {
+      flare = 1.0 + 1.2 * exp(-(dt * dt) / (2.0 * 0.05 * 0.05));
+      base = 0.1 * abs(qm[i]);
+    }
+    let b = clamp(base * flare, 0.15, 1.6);
     qimgs[i] = vec4<f32>(qx[i], qy[i], b, 0.0);
   }
   qimgs[8] = vec4<f32>(bitcast<f32>(k), 0.0, 0.0, 0.0);
