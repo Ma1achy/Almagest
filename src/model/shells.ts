@@ -6,7 +6,14 @@
  */
 import type { Params } from '../core/params';
 import { packNoise, type NoiseField } from '../core/noise';
-import { shellCurves, shellParamsOf, type ShellArc, type ShellParams } from '../sim/shells';
+import {
+  limbAlphas,
+  shellCurves,
+  shellParamsOf,
+  type LimbGroup,
+  type ShellArc,
+  type ShellParams,
+} from '../sim/shells';
 import { handArrays, type HandArrays } from './hand';
 import { describeRibbons, type RibbonDesc } from './ribbons';
 import type { DrawingsMeta, Variation } from './variation';
@@ -58,6 +65,29 @@ export function buildShellScene(
  * scene with no curves of its own, `lines` 0, and no dust, whose only curves are the arcs.
  */
 export function shellRibbons(scene: ShellScene, arcs: readonly ShellArc[]): RibbonDesc | null {
+  return shellRibbonsLimb(scene, arcs)?.R ?? null;
+}
+
+/** The ribbons of the arcs, and (under `dynAuto` in the scene) the limb windows the view tier sets. */
+export interface ShellLimb {
+  R: RibbonDesc;
+  /** each meridian's points and the curve index (in the ribbons) of its first window */
+  groups: LimbGroup[];
+}
+
+/**
+ * The alphas of every limb window for a line of sight in the galaxy frame: [curve index, alpha]
+ * pairs, for the view tier to write into the curve records (CPU `cf`, GPU `curves`).
+ */
+export function limbWrites(limb: ShellLimb, los: readonly number[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const g of limb.groups) {
+    limbAlphas(g.pts, los).forEach((a, q) => out.push([g.first + q, a]));
+  }
+  return out;
+}
+
+export function shellRibbonsLimb(scene: ShellScene, arcs: readonly ShellArc[]): ShellLimb | null {
   if (!arcs.length || !scene.meta.strokes) return null;
   const P: Params = {
     ...scene.P,
@@ -71,14 +101,16 @@ export function shellRibbons(scene: ShellScene, arcs: readonly ShellArc[]): Ribb
     pa: 0,
     winding: 1,
   };
+  const groups: LimbGroup[] = [];
   const extra = shellCurves(
     arcs,
     scene.p,
     scene.meta.strokes,
     scene.opts.strokes,
     scene.P.shellAuto > 0,
+    groups,
   );
-  return describeRibbons(
+  const R = describeRibbons(
     P,
     scene.variation,
     scene.meta.strokes,
@@ -90,4 +122,7 @@ export function shellRibbons(scene: ShellScene, arcs: readonly ShellArc[]): Ribb
     undefined,
     extra,
   );
+  // the extra curves are the ribbons' last: a window's index among them becomes its index in R
+  const base = R.nCurves - extra.length;
+  return { R, groups: groups.map((g) => ({ ...g, first: base + g.first })) };
 }
