@@ -52,6 +52,17 @@ All of this is behind `mergerLit` ("Ellipticals, streams and dwarfs by the liter
   - The stream steps out at its progenitor.
   - The Mice and the long tails are unchanged. Their tails were already right, and at seed 7 the dwarf draw keeps the dwarfs.
 
+## GPU parity
+
+- `node tools/gpu-test/run.mjs merger` and `shells` pass. Their cases do not set `mergerLit`, so they run the unchanged code.
+- The stipple suite's own cases pass, and in all of them the new `Galaxy` fields are 0.
+- The suite has no stream case, so `Stellar streams` with `popAuto` was tried with the flag at 0 and at 1, on seeds 3, 7, 11 and 21:
+  - The drawn instances match exactly in every case: 0 class differences, 100% within tolerance, equal class counts.
+  - The per-sample classes differ in 1–3 of 13,899, which SwiftShader's exact-structure rule fails.
+  - The differences are the same with the flag at 0 and at 1. They are present with the base commit's kernel too (seed 7: one sample, max |Δp| 2.15e-3 px both ways).
+  
+  So the flips predate this change. They come from v21's path for that preset, not from the lit stream stars, and the stream cases were not added to the suite.
+
 ## Not done
 
 - Rule 7: satellites keeping their stars on first infall.
