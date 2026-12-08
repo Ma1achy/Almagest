@@ -321,7 +321,8 @@ export function describeSky(
   // a lensed deep field's drawings are cut into pieces and put through the lens vertex by vertex
   // (WarpKind.lens, ADR 0101)
   const lensed = P.lensField > 0 && !!P.lensOn;
-  const nImg = lensed ? 2 : 1;
+  // a drawing's rows: the primary image, the counter-image and, with `lensAuto`, the two side images
+  const nImg = lensed ? 2 + (P.lensAuto > 0 ? 2 : 0) : 1;
   const nImgDots = lensed ? 2 + SKY_LENS_EXTRA + (P.lensAuto > 0 ? SKY_LENS_SIDE : 0) : 1;
   const strides = sheetStrides(lib, SKY_SHEETS, lensed);
   const visCap = visibleCapacity(cat.bg.length);

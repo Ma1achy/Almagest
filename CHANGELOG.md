@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- A quad finds four images and a ring reads inside the host (ADR 0126, proposed), with `lensAuto`: the counter and side images are seeded from the primary image's ring (34 of 39 five-root sources give four images, 3 of 38 before), a lensed drawing is drawn at the side images too, and the page's lens ring is 1.0 of the host's radius with the host thinned to 2500 stars.
 - The page's lens rings sit at 1.7 of the lensing galaxy's effective radius, and a lensed deep-field dot has up to two side images (ADR 0120, proposed), with `lensAuto`: the galaxy-scale lens presets' `lensR` is set by the page (`lensRingOverrides`; the presets stay v21's 2.1–3 Re), and the dots of a lens with shear or ellipticity get the two cross images at right angles to the primary and counter pair, each kept with probability min(1, |μ|).
 - Quasar flux and image maps by physics (ADR 0115, proposed), with `lensAuto`: a quasar image's brightness follows |μ| with a flare of up to 2.2 times (v21: its log, up to 4.2), and the deep field's image maps stretch to |μ| = 20 (v21: 6.7).
 - Cluster members at galaxy strength (ADR 0114, proposed), with `lensAuto` (0 in the core, 1 on the page): each member halo of a cluster lens is 0.02–0.07 of the Einstein radius, not v21's 0.07–0.24.

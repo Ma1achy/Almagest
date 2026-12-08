@@ -209,7 +209,7 @@ fn tf(I: VInst, p: vec2<f32>) -> vec2<f32> {
   }
   if (I.warp == WARP_LENS_COUNTER) {
     // the same drawing at its counter-image, mirrored by the negative parity (ADR 0103)
-    let c = lens_counter(place(I, p), I.w.x);
+    let c = lens_root(place(I, p), I.w.x, u32(I.w.y));
     tf_ok = c.z > 0.5;
     return sm_warp(lens_place(c.xy), vu.wobble);
   }
@@ -371,7 +371,7 @@ fn expand_blobs(@builtin(global_invocation_id) id: vec3<u32>) {
     m = mul2(lens_image(place(I, b0.xy), I.w.x).m, m);
   }
   if (I.warp == WARP_LENS_COUNTER) {
-    m = mul2(lens_image_at(lens_counter(place(I, b0.xy), I.w.x).xy, I.w.x).m, m);
+    m = mul2(lens_image_at(lens_root(place(I, b0.xy), I.w.x, u32(I.w.y)).xy, I.w.x).m, m);
   }
   let r0 = m.x * c + m.z * s;
   let r1 = m.y * c + m.w * s;

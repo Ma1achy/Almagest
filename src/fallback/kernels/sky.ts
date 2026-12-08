@@ -325,8 +325,17 @@ export function orientF(
 export function galaxyRows(
   X: SkyInputs,
   v: Visible,
-  counter = false,
-): { m: M2; x: number; y: number; ps: number; drawing: number; warp: number; k: number }[] {
+  root = -1,
+): {
+  m: M2;
+  x: number;
+  y: number;
+  ps: number;
+  drawing: number;
+  warp: number;
+  k: number;
+  root: number;
+}[] {
   const V = X.view.V;
   const g = bg(X, v.b);
   const item = X.items[g.item] ?? 0;
@@ -353,7 +362,7 @@ export function galaxyRows(
   const qy = v.qy;
   // with the lens on the row keeps its source-plane matrix and place, and the vector kernel puts
   // every vertex at its own primary image (WarpKind.lens, ADR 0101)
-  const warp = X.view.lens ? (counter ? WarpKind.lensCounter : WarpKind.lens) : 0;
+  const warp = X.view.lens ? (root >= 0 ? WarpKind.lensCounter : WarpKind.lens) : 0;
   // the depth of the galaxy's own centre sets how much of the lens it feels (ADR 0102)
   const kz = X.view.lens ? lensDepthK(toViewF(V, g.w[0], g.w[1], g.w[2])[2]) : 0;
   const rows: {
@@ -364,6 +373,7 @@ export function galaxyRows(
     drawing: number;
     warp: number;
     k: number;
+    root: number;
   }[] = [];
   if (arms) {
     const na = g.na;
@@ -377,9 +387,11 @@ export function galaxyRows(
         drawing,
         warp,
         k: kz,
+        root: Math.max(root, 0),
       });
     }
-  } else rows.push({ m: M0, x: qx, y: qy, ps: f(0.42), drawing, warp, k: kz });
+  } else
+    rows.push({ m: M0, x: qx, y: qy, ps: f(0.42), drawing, warp, k: kz, root: Math.max(root, 0) });
   return rows;
 }
 
@@ -495,8 +507,11 @@ export function runSky(X: SkyInputs): SkyOut {
   if (X.view.lens) {
     for (const v of visible) {
       for (let j = 0; j < v.np; j++) if (skyDot(X, v, j, dots, dotsU, at, 1)) at++;
-      all.push(...galaxyRows(X, v, true));
+      all.push(...galaxyRows(X, v, 0));
     }
+    // `lensAuto`: the drawings at the two side images (ADR 0126)
+    if (X.view.lens.natural)
+      for (const idx of [1, 2]) for (const v of visible) all.push(...galaxyRows(X, v, idx));
     // the magnified copies of the primary images
     for (let pass = 2; pass < nPass; pass++)
       for (const v of visible)

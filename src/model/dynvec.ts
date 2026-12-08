@@ -114,6 +114,8 @@ export interface DynRow {
   warp?: number;
   /** the lens warp's depth factor (`lensDepthK`, ADR 0102), in `w.x` */
   k?: number;
+  /** with the lens's counter warp: which other root (0 the counter-image, 1 and 2 the side images), in `w.y` */
+  root?: number;
 }
 
 /** Writes row `k` of an instance table (VINST_LAYOUT) at the set's strides. */
@@ -133,6 +135,7 @@ export function writeRow(
     fl[o + 6] = f(row.ps);
     fl[o + 7] = f(Math.sqrt(Math.abs(f(f(row.m[0] * row.m[3]) - f(row.m[1] * row.m[2])))));
     fl[o + 8] = f(row.k ?? 0);
+    fl[o + 9] = f(row.root ?? 0);
   }
   u[o + 16] = row ? row.drawing : INACTIVE;
   u[o + 17] = row?.warp ?? 0;

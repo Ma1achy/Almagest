@@ -96,6 +96,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0114](adr/0114-cluster-members-at-galaxy-strength.md) | _Proposed:_ with `lensAuto` a cluster lens's member halos are 0.02–0.07 of θE |
 | [0115](adr/0115-quasar-flux-and-image-maps-by-physics.md) | _Proposed:_ with `lensAuto` quasar brightness follows \|μ\| and the deep field's image maps stretch to \|μ\| = 20 |
 | [0120](adr/0120-ring-radius-and-side-images.md) | _Proposed:_ with `lensAuto` the page's galaxy lens rings sit at 1.7 Re and lensed dots have two side images |
+| [0126](adr/0126-the-quad-finds-four-images.md) | _Proposed:_ with `lensAuto` the counter and side images are seeded from the primary image's ring, drawings are drawn at them, and the ring sits at 1.0 Re over a thinned host |
 
 ## Modules
 
