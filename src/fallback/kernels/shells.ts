@@ -9,9 +9,14 @@ import { randF32 } from '../../core/rng';
 import { Stream } from '../../core/streams';
 import type { StructLayout } from '../../marks/instance';
 import {
+  SHELL_AUTO_ENVELOPE,
+  SHELL_AUTO_HALF,
+  SHELL_AUTO_MID,
+  SHELL_AUTO_SIGMA,
   SHELL_DT,
   SHELL_RC2,
   detectArcsCpu,
+  shellRungs,
   shellSteps,
   type ShellArc,
   type ShellParams,
@@ -24,7 +29,7 @@ const f = Math.fround;
 /** The `SSim` uniform of shells.wgsl. */
 export const SSIM_LAYOUT: StructLayout = {
   name: 'SSim',
-  size: 80,
+  size: 148,
   align: 4,
   fields: [
     ['seed', 'u32'],
@@ -47,7 +52,10 @@ export const SSIM_LAYOUT: StructLayout = {
     ['sin_az', 'f32'],
     ['cos_pa', 'f32'],
     ['sin_pa', 'f32'],
-    ['pad0', 'u32'],
+    ['spread', 'u32'],
+    // `dynAuto` (ADR 0128): the first rung's turning-point number, and sixteen rung radii
+    ['rung_m0', 'u32'],
+    ...Array.from({ length: 16 }, (_, k) => [`r${String(k).padStart(2, '0')}`, 'f32']),
   ].map(([name, type], i) => ({
     name: name as string,
     type: type as 'u32' | 'f32',
@@ -55,6 +63,16 @@ export const SSIM_LAYOUT: StructLayout = {
     size: 4,
   })),
 };
+
+function rungUniform(p: ShellParams): Record<string, number> {
+  const out: Record<string, number> = { rung_m0: 0 };
+  for (let k = 0; k < 16; k++) out[`r${String(k).padStart(2, '0')}`] = 0;
+  if (!p.auto) return out;
+  const rg = shellRungs(p);
+  out.rung_m0 = rg.m0;
+  for (let k = 0; k < 16; k++) out[`r${String(k).padStart(2, '0')}`] = rg.r[k] as number;
+  return out;
+}
 
 /** The values of the `SSim` uniform for steps `st0 … st1` and a view (`scale`, plate px per unit). */
 export function ssimUniform(
@@ -89,7 +107,8 @@ export function ssimUniform(
     sin_az: f(R?.sz ?? 0),
     cos_pa: f(R?.cp ?? 1),
     sin_pa: f(R?.sp ?? 0),
-    pad0: 0,
+    spread: p.auto ? 1 : 0,
+    ...rungUniform(p),
   };
 }
 
@@ -115,7 +134,19 @@ export class CpuShells {
     const g = (i: number, d: number) => randGaussF(this.key, Stream.shells, i, d);
     for (let i = 0; i < this.n; i++) {
       const o = i * 4;
-      this.xs[o] = f(3 + f(g(i, 0) * f(0.5)));
+      // `dynAuto`: the satellite's core as v21's, and an envelope (30%) on a wide bell
+      const wide = this.p.auto && randF32(this.key, Stream.shells, i, 14) < f(SHELL_AUTO_ENVELOPE);
+      this.xs[o] = wide
+        ? f(
+            f(SHELL_AUTO_MID) +
+              f(
+                f(SHELL_AUTO_HALF) *
+                  f(Math.tanh(f(f(g(i, 12) * f(SHELL_AUTO_SIGMA)) / f(SHELL_AUTO_HALF)))),
+              ),
+          )
+        : f(3 + f(g(i, 0) * f(0.5)));
+      // the start radius stays in the fourth word: the supply of a shell (ADR 0128)
+      if (this.p.auto) this.xs[o + 3] = this.xs[o];
       this.xs[o + 1] = f(g(i, 2) * f(0.02));
       this.xs[o + 2] = f(g(i, 4) * f(0.02));
       this.vs[o] = f(f(-0.1) + f(g(i, 6) * f(0.05)));
@@ -159,7 +190,12 @@ export class CpuShells {
     this.init();
     const steps = shellSteps(this.p);
     this.integrate(0, steps);
-    this.arcs = detectArcsCpu(this.xs, this.n);
+    this.arcs = detectArcsCpu(
+      this.xs,
+      this.n,
+      !!this.p.auto,
+      this.p.auto ? shellRungs(this.p) : undefined,
+    );
   }
 
   /**

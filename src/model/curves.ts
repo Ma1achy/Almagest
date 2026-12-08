@@ -17,7 +17,7 @@ import { Stream } from '../core/streams';
 import { strokeIndex, strokePools, type StrokesMeta } from '../marks/strokes';
 import { incE } from '../view/camera';
 import { effectiveDust } from './dust';
-import { streamCount, streamOrbit, streamPoint } from './stream-orbits';
+import { streamCount, streamOrbit, streamPoint, streamWidth } from './stream-orbits';
 import type { Variation } from './variation';
 
 export type Vec3 = [number, number, number];
@@ -539,12 +539,15 @@ function jetStrands(P: Params, at: (i: number) => Draws, pick: Pick): Curve[] {
   ];
   // the slider: 1 is a long, broad, dense jet (1.75 times v21's length); 0.25 a short thin one
   const big = 0.25 + 1.5 * P.jet;
-  const Lg = (3 + u) * big;
+  // `dynAuto` (ADR 0112): a jet is as long as its host allows: about a disc radius for a spiral
+  // (a Seyfert's is a few kpc), and several for an elliptical's radio jet
+  const host = P.dynAuto > 0 ? (P.bulge >= 0.95 ? 0.7 : 0.3) : 1;
+  const Lg = (3 + u) * big * host;
   const out: Curve[] = [];
   for (let l = 0; l < 2; l++) {
     const sgn = l === 0 ? 1 : -1;
     // the counter-jet is the same jet seen less boosted: nearly as long, and as dense (ADR 0097)
-    const len = Lg * (l === 0 ? 1 : 0.85);
+    const len = Lg * (l === 0 || P.dynAuto > 0 ? 1 : 0.85);
     const n = Math.max(5, Math.round((l === 0 ? 22 : 19) * (0.4 + 0.6 * P.jet)));
     for (let i = 0; i <= n; i++) {
       const r = at(CurveIndex.jet + 16 * l + i);
@@ -572,7 +575,8 @@ function jetStrands(P: Params, at: (i: number) => Draws, pick: Pick): Curve[] {
         pts,
         w: (spine ? 2.4 : short ? 1.4 + 0.8 * r.f32() : 1 + 0.8 * r.f32()) * (0.6 + 0.6 * P.jet),
         k: pick(spine ? P.stroke : r.f32() < 0.5 ? 'faint' : P.stroke, r),
-        a: spine ? 1 : 0.8,
+        // the counter-jet is dimmed by Doppler boosting but not shortened (`dynAuto`)
+        a: (spine ? 1 : 0.8) * (P.dynAuto > 0 && l === 1 ? 0.45 : 1),
         taper: true,
         stretch: false,
         edgeAlpha: false,
@@ -603,9 +607,12 @@ function streamStrands(P: Params, at: (i: number) => Draws, pick: Pick): Curve[]
       const t0 = i === 0 ? 0 : 0.12 * r.f32();
       const ph = r.f32() * TAU;
       const pts: Vec3[] = [];
+      // `dynAuto`: a stream has a leading and a trailing arm, the progenitor between them
+      const auto = P.dynAuto > 0;
+      const lead = auto && i % 2 === 1 ? -1 : 1;
       for (let j = 0; j <= 40; j++) {
-        const t = t0 + ((reach - t0) * j) / 40;
-        const width = 0.03 + 0.3 * t * t;
+        const t = lead * (t0 + ((reach - t0) * j) / 40);
+        const width = streamWidth(t, auto);
         // the arc and band of the stream, with a small wander of the stroke along it
         pts.push(
           streamPoint(
@@ -613,6 +620,7 @@ function streamStrands(P: Params, at: (i: number) => Draws, pick: Pick): Curve[]
             t,
             lat + (0.05 * Math.sin(TAU * 2 * t + ph)) / width,
             lift + (0.04 * Math.sin(TAU * t + ph)) / width,
+            auto,
           ),
         );
       }
