@@ -87,7 +87,14 @@ const CASES: [string, Params][] = [
   // a natural disc, bar and type (ADR 0106, 0108, 0109, 0110): arms that wind alike, long arms, the arm share held with radius, truncation, a real bar, thickness by type
   ...['Grand design', 'Barred spiral', 'Flocculent'].map((n): [string, Params] => [
     `${n} s7, natural disc`,
-    presetParams(n, 7, { discAuto: 1, armsAuto: 1, barAuto: 1, typeAuto: 1, thinAuto: 1, popAuto: 1 }),
+    presetParams(n, 7, {
+      discAuto: 1,
+      armsAuto: 1,
+      barAuto: 1,
+      typeAuto: 1,
+      thinAuto: 1,
+      popAuto: 1,
+    }),
   ]),
   // the galaxy's own perspective (ADR 0084): marks scale by depth, in both projections
   ...['Grand design', 'Barred spiral', 'Edge-on with dust'].map((n): [string, Params] => [
