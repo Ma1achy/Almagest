@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- GPU parity of the lens presets as the page draws them (ADR 0128, amended): the page's overrides move to `pageOverrides` (`src/core/page-overrides.ts`), shared by `main.ts` and the GPU tests; new `tests/gpu/lens-page-ring` and `lens-page-quad`, and the two hosts in the stipple suite. Both engines match class for class. The central-image sky case's 1e-2 px spread is one galaxy 17 px from the lens centre, magnified round the ring, not the solver.
 - The page's lens presets draw their images apart (ADR 0128, amended): galaxy-scale lenses at an Einstein radius of 1.3 units (about 0.14 of the plate), the quad from a small source near the centre, the giant arc from its wide source, so the quad and the cross show four separate images and the arc stays an arc.
 - The odd image, and the lens ring clear of its host (ADR 0128, proposed), with `lensAuto`: a cored lens's central, demagnified image shows as a faint copy of each dot near the centre (a keep floor of 0.12), and the page draws the lens presets' host at 0.3 of its size with a smaller source, so the ring is a ring round a separate host. Seeds for cusp images were tried and gave nothing, so they were left out.
 - The shell's limb follows the view (ADR 0127, amended), with `dynAuto`: each meridian carries three overlay windows whose alpha the view tier sets from the line of sight, peaking where the shell is seen edge-on, on both engines, without rebuilding the shells.
