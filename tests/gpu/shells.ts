@@ -35,6 +35,13 @@ const CASES: [string, ReturnType<typeof presetParams>, Camera?][] = [
     presetParams('Shell galaxy', 7, { shellAuto: 1 }),
     { incl: 60, az: 40, pa: 20, winding: 1, zoom: 1 },
   ],
+  // `dynAuto` (ADR 0123): start radii spread over a range, the infall axis along the host
+  ['natural shells, s7', presetParams('Shell galaxy', 7, { dynAuto: 1 })],
+  [
+    'natural shells in the scene, s11',
+    presetParams('Shell galaxy', 11, { dynAuto: 1, shellAuto: 1 }),
+    { incl: 50, az: 30, pa: 20, winding: 1, zoom: 1 },
+  ],
 ];
 
 run('shell galaxy (GPU = CPU twin, L1)', async () => {

@@ -9,6 +9,10 @@ import { randF32 } from '../../core/rng';
 import { Stream } from '../../core/streams';
 import type { StructLayout } from '../../marks/instance';
 import {
+  SHELL_AUTO_ENVELOPE,
+  SHELL_AUTO_HALF,
+  SHELL_AUTO_MID,
+  SHELL_AUTO_SIGMA,
   SHELL_DT,
   SHELL_RC2,
   detectArcsCpu,
@@ -47,7 +51,7 @@ export const SSIM_LAYOUT: StructLayout = {
     ['sin_az', 'f32'],
     ['cos_pa', 'f32'],
     ['sin_pa', 'f32'],
-    ['pad0', 'u32'],
+    ['spread', 'u32'],
   ].map(([name, type], i) => ({
     name: name as string,
     type: type as 'u32' | 'f32',
@@ -89,7 +93,7 @@ export function ssimUniform(
     sin_az: f(R?.sz ?? 0),
     cos_pa: f(R?.cp ?? 1),
     sin_pa: f(R?.sp ?? 0),
-    pad0: 0,
+    spread: p.auto ? 1 : 0,
   };
 }
 
@@ -115,7 +119,17 @@ export class CpuShells {
     const g = (i: number, d: number) => randGaussF(this.key, Stream.shells, i, d);
     for (let i = 0; i < this.n; i++) {
       const o = i * 4;
-      this.xs[o] = f(3 + f(g(i, 0) * f(0.5)));
+      // `dynAuto`: the satellite's core as v21's, and an envelope (30%) on a wide bell
+      const wide = this.p.auto && randF32(this.key, Stream.shells, i, 14) < f(SHELL_AUTO_ENVELOPE);
+      this.xs[o] = wide
+        ? f(
+            f(SHELL_AUTO_MID) +
+              f(
+                f(SHELL_AUTO_HALF) *
+                  f(Math.tanh(f(f(g(i, 12) * f(SHELL_AUTO_SIGMA)) / f(SHELL_AUTO_HALF)))),
+              ),
+          )
+        : f(3 + f(g(i, 0) * f(0.5)));
       this.xs[o + 1] = f(g(i, 2) * f(0.02));
       this.xs[o + 2] = f(g(i, 4) * f(0.02));
       this.vs[o] = f(f(-0.1) + f(g(i, 6) * f(0.05)));

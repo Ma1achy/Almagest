@@ -48,13 +48,18 @@ struct SSim {
   sin_az: f32,
   cos_pa: f32,
   sin_pa: f32,
-  pad0: u32,
+  // `dynAuto` (ADR 0123): 1 gives the satellite an envelope: 30% of the stars start on a wide bell
+  spread: u32,
 }
 
 const STREAM_SHELLS: u32 = 12u;
 const KNOT_POOL: u32 = 24u;
 const BINS: u32 = 64u;
 const RMAX: f32 = 4.2;
+const AUTO_MID: f32 = 3.0;
+const AUTO_HALF: f32 = 1.5;
+const AUTO_SIGMA: f32 = 1.0;
+const AUTO_ENVELOPE: f32 = 0.3;
 
 @group(0) @binding(0) var<uniform> sim: SSim;
 @group(0) @binding(1) var<storage, read_write> xs: array<vec4<f32>>;
@@ -82,7 +87,11 @@ fn init_shell(@builtin(global_invocation_id) id: vec3<u32>) {
     rand_gauss_f(sim.seed, STREAM_SHELLS, i, 8u),
     rand_gauss_f(sim.seed, STREAM_SHELLS, i, 10u),
   );
-  xs[i] = vec4<f32>(3.0 + g.x * 0.5, g.y * 0.02, g.z * 0.02, 0.0);
+  var x0 = 3.0 + g.x * 0.5;
+  if (sim.spread != 0u && rand_f32(sim.seed, STREAM_SHELLS, i, 14u) < AUTO_ENVELOPE) {
+    x0 = AUTO_MID + AUTO_HALF * tanh(rand_gauss_f(sim.seed, STREAM_SHELLS, i, 12u) * AUTO_SIGMA / AUTO_HALF);
+  }
+  xs[i] = vec4<f32>(x0, g.y * 0.02, g.z * 0.02, 0.0);
   vs[i] = vec4<f32>(-0.1 + h.x * 0.05, h.y * 0.012, h.z * 0.012, 0.0);
 }
 

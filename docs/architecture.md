@@ -93,6 +93,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0106](adr/0106-the-arms-wind-alike.md) | _Proposed:_ with `armsAuto` the arms of a galaxy share a pitch, so two arms stay on opposite sides |
 | [0107](adr/0107-the-lens-is-applied-once-and-to-what-lies-behind-it.md) | _Proposed:_ with `lensField` the weak shear is not added to the lens, foreground stars and companions are not lensed, and magnified dots are copied |
 | [0112](adr/0112-natural-streams-and-jets.md) | _Proposed:_ with `dynAuto` a stream has a constant width and two arms, and a jet is as long as its host allows |
+| [0123](adr/0123-natural-shells.md) | _Proposed:_ with `dynAuto` the shells' satellite has an envelope of stars on a wide bell of start radii and the infall axis lies along the host's major axis |
 
 ## Modules
 

@@ -26,20 +26,44 @@ export const SHELL_BINS = 64;
 export const SHELL_RMAX = 4.2;
 /** Steps per submit on the GPU. */
 export const SHELL_CHUNK = 1000;
+/**
+ * `dynAuto` (ADR 0123): the satellite's stars start at v21's 3 ± 0.5 (the core) except SHELL_AUTO_ENVELOPE
+ * of them, an envelope on 3 + 1.5 tanh(g / 1.5), a bell of σ 1 held inside 1.5–4.5. A star's wraps by time t
+ * number t/T(R), so the shells stand where that is a half-integer: a geometric ladder, R_k ∝ 1/(k + ½), of
+ * which the energies decide how many rungs are filled: the core makes the crisp ones, the envelope the rest.
+ */
+export const SHELL_AUTO_MID = 3;
+export const SHELL_AUTO_HALF = 1.5;
+export const SHELL_AUTO_SIGMA = 1;
+export const SHELL_AUTO_ENVELOPE = 0.3;
+/** `shellAxis`'s default (v21's), the zero of its offset under `dynAuto` */
+export const SHELL_AXIS_DEFAULT = 30;
 
 export interface ShellParams {
   seed: number;
   shellTime: number;
   shellStars: number;
   shellAxis: number;
+  /** `dynAuto`: the spread of start radii above */
+  auto?: number;
 }
 
 export function shellParamsOf(P: Params | ShellParams): ShellParams {
+  // `dynAuto`: the infall axis lies along the host's major axis unless `shellAxis` moves it, as a
+  // radial minor merger's shells do: `shellAxis` is read as an offset from its default (30°). The
+  // scene's camera already turns the disc by `pa` (ADR 0095); v21's flat image does not, so there
+  // the position angle is added.
+  const auto = 'dynAuto' in P ? (P.dynAuto > 0 ? 1 : 0) : (P.auto ?? 0);
+  const axis =
+    'dynAuto' in P && auto
+      ? P.shellAxis - SHELL_AXIS_DEFAULT + (P.shellAuto > 0 ? 0 : P.pa)
+      : P.shellAxis;
   return {
     seed: P.seed,
     shellTime: P.shellTime,
     shellStars: P.shellStars,
-    shellAxis: P.shellAxis,
+    shellAxis: axis,
+    ...(auto ? { auto } : {}),
   };
 }
 
@@ -50,7 +74,7 @@ export function shellSteps(p: ShellParams): number {
 
 /** The model tier's key (v21's `SCACHE` key, app23.js:L710: seed, time and star count). */
 export function shellKey(p: ShellParams): string {
-  return [p.seed, p.shellTime, p.shellStars].join('|');
+  return [p.seed, p.shellTime, p.shellStars, ...(p.auto ? ['auto'] : [])].join('|');
 }
 
 /** A shell found: the radius, which side (the sign of x) and the opening half-angle (L737). */
