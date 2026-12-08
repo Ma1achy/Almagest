@@ -16,6 +16,7 @@ import {
   SHELL_DT,
   SHELL_RC2,
   detectArcsCpu,
+  shellRungs,
   shellSteps,
   type ShellArc,
   type ShellParams,
@@ -28,7 +29,7 @@ const f = Math.fround;
 /** The `SSim` uniform of shells.wgsl. */
 export const SSIM_LAYOUT: StructLayout = {
   name: 'SSim',
-  size: 80,
+  size: 148,
   align: 4,
   fields: [
     ['seed', 'u32'],
@@ -52,6 +53,9 @@ export const SSIM_LAYOUT: StructLayout = {
     ['cos_pa', 'f32'],
     ['sin_pa', 'f32'],
     ['spread', 'u32'],
+    // `dynAuto` (ADR 0128): the first rung's turning-point number, and sixteen rung radii
+    ['rung_m0', 'u32'],
+    ...Array.from({ length: 16 }, (_, k) => [`r${String(k).padStart(2, '0')}`, 'f32']),
   ].map(([name, type], i) => ({
     name: name as string,
     type: type as 'u32' | 'f32',
@@ -59,6 +63,16 @@ export const SSIM_LAYOUT: StructLayout = {
     size: 4,
   })),
 };
+
+function rungUniform(p: ShellParams): Record<string, number> {
+  const out: Record<string, number> = { rung_m0: 0 };
+  for (let k = 0; k < 16; k++) out[`r${String(k).padStart(2, '0')}`] = 0;
+  if (!p.auto) return out;
+  const rg = shellRungs(p);
+  out.rung_m0 = rg.m0;
+  for (let k = 0; k < 16; k++) out[`r${String(k).padStart(2, '0')}`] = rg.r[k] as number;
+  return out;
+}
 
 /** The values of the `SSim` uniform for steps `st0 … st1` and a view (`scale`, plate px per unit). */
 export function ssimUniform(
@@ -94,6 +108,7 @@ export function ssimUniform(
     cos_pa: f(R?.cp ?? 1),
     sin_pa: f(R?.sp ?? 0),
     spread: p.auto ? 1 : 0,
+    ...rungUniform(p),
   };
 }
 
@@ -130,6 +145,8 @@ export class CpuShells {
               ),
           )
         : f(3 + f(g(i, 0) * f(0.5)));
+      // the start radius stays in the fourth word: the supply of a shell (ADR 0128)
+      if (this.p.auto) this.xs[o + 3] = this.xs[o];
       this.xs[o + 1] = f(g(i, 2) * f(0.02));
       this.xs[o + 2] = f(g(i, 4) * f(0.02));
       this.vs[o] = f(f(-0.1) + f(g(i, 6) * f(0.05)));
@@ -173,7 +190,12 @@ export class CpuShells {
     this.init();
     const steps = shellSteps(this.p);
     this.integrate(0, steps);
-    this.arcs = detectArcsCpu(this.xs, this.n, !!this.p.auto);
+    this.arcs = detectArcsCpu(
+      this.xs,
+      this.n,
+      !!this.p.auto,
+      this.p.auto ? shellRungs(this.p) : undefined,
+    );
   }
 
   /**

@@ -50,6 +50,25 @@ struct SSim {
   sin_pa: f32,
   // `dynAuto` (ADR 0123): 1 gives the satellite an envelope: 30% of the stars start on a wide bell
   spread: u32,
+  // `dynAuto` (ADR 0128): the first rung's turning-point number and the sixteen rungs' radii (the
+  // apocentres at which the time is a whole number of half-periods), from the CPU
+  rung_m0: u32,
+  r00: f32,
+  r01: f32,
+  r02: f32,
+  r03: f32,
+  r04: f32,
+  r05: f32,
+  r06: f32,
+  r07: f32,
+  r08: f32,
+  r09: f32,
+  r10: f32,
+  r11: f32,
+  r12: f32,
+  r13: f32,
+  r14: f32,
+  r15: f32,
 }
 
 const STREAM_SHELLS: u32 = 12u;
@@ -91,7 +110,12 @@ fn init_shell(@builtin(global_invocation_id) id: vec3<u32>) {
   if (sim.spread != 0u && rand_f32(sim.seed, STREAM_SHELLS, i, 14u) < AUTO_ENVELOPE) {
     x0 = AUTO_MID + AUTO_HALF * tanh(rand_gauss_f(sim.seed, STREAM_SHELLS, i, 12u) * AUTO_SIGMA / AUTO_HALF);
   }
-  xs[i] = vec4<f32>(x0, g.y * 0.02, g.z * 0.02, 0.0);
+  // the start radius stays in the fourth word: the supply of a shell (ADR 0128)
+  var w0 = 0.0;
+  if (sim.spread != 0u) {
+    w0 = x0;
+  }
+  xs[i] = vec4<f32>(x0, g.y * 0.02, g.z * 0.02, w0);
   vs[i] = vec4<f32>(-0.1 + h.x * 0.05, h.y * 0.012, h.z * 0.012, 0.0);
 }
 
@@ -108,7 +132,7 @@ fn integrate(@builtin(global_invocation_id) id: vec3<u32>) {
     v = v + (f * x) * sim.dt;
     x = x + v * sim.dt;
   }
-  xs[i] = vec4<f32>(x, 0.0);
+  xs[i] = vec4<f32>(x, xs[i].w);
   vs[i] = vec4<f32>(v, 0.0);
 }
 
@@ -146,8 +170,87 @@ fn count_of(side: u32, b: u32) -> f32 {
   return f32(atomicLoad(&hist[side * BINS + b]));
 }
 
+// `dynAuto` (ADR 0128): a rung is a shell when enough stars supply it (those that started within
+// SUPPLY_W of its radius, SUPPLY_PCT per cent of all of them: the same bits on both engines), and its
+// opening is read from the stars within RUNG_OPEN_WIN of it; as SUPPLY_* in src/sim/shells.ts
+const SUPPLY_W: f32 = 0.1;
+const SUPPLY_PCT: u32 = 3u;
+const RUNG_OPEN_WIN: f32 = 0.12;
+
+fn detect_rungs() {
+  var rungs = array<f32, 16>(
+    sim.r00, sim.r01, sim.r02, sim.r03, sim.r04, sim.r05, sim.r06, sim.r07,
+    sim.r08, sim.r09, sim.r10, sim.r11, sim.r12, sim.r13, sim.r14, sim.r15,
+  );
+  for (var side = 0u; side < 2u; side++) {
+    var sgn = 1.0;
+    if (side == 1u) {
+      sgn = -1.0;
+    }
+    var slot = 0u;
+    for (var k = 0u; k < 16u; k++) {
+      // odd turning points are on the side x < 0
+      var rs = 1.0;
+      if (((sim.rung_m0 + k) & 1u) == 1u) {
+        rs = -1.0;
+      }
+      if (rs != sgn) {
+        continue;
+      }
+      let R = rungs[k];
+      var supply = 0u;
+      for (var i = 0u; i < sim.n; i++) {
+        if (abs(xs[i].w - R) < SUPPLY_W) {
+          supply++;
+        }
+      }
+      if (supply * 100u < SUPPLY_PCT * sim.n) {
+        continue;
+      }
+      var cnt = 0u;
+      for (var i = 0u; i < sim.n; i++) {
+        let p = xs[i].xyz;
+        if (abs(polar[i].x - R) < RUNG_OPEN_WIN && p.x * sgn > 0.0) {
+          cnt++;
+        }
+      }
+      var open = 0.6;
+      if (cnt > 0u) {
+        let kk = u32(floor(f32(cnt) * OPEN_PCT_AUTO));
+        var blo = 0u;
+        var bhi = 0x7f800000u;
+        for (var it = 0u; it < 31u; it++) {
+          let mid = blo + (bhi - blo) / 2u;
+          var c = 0u;
+          for (var i = 0u; i < sim.n; i++) {
+            let p = xs[i].xyz;
+            if (abs(polar[i].x - R) < RUNG_OPEN_WIN && p.x * sgn > 0.0 && bitcast<u32>(polar[i].y) <= mid) {
+              c++;
+            }
+          }
+          if (c > kk) {
+            bhi = mid;
+          } else {
+            blo = mid + 1u;
+          }
+        }
+        open = bitcast<f32>(blo);
+      }
+      arcs[side * 8u + slot] = vec4<f32>(R, sgn, min(OPEN_MAX_AUTO, max(OPEN_MIN_AUTO, open)), 1.0);
+      slot++;
+    }
+    for (var j = slot; j < 8u; j++) {
+      arcs[side * 8u + j] = vec4<f32>(0.0);
+    }
+  }
+}
+
 @compute @workgroup_size(1)
 fn detect() {
+  if (sim.spread != 0u) {
+    detect_rungs();
+    return;
+  }
   for (var side = 0u; side < 2u; side++) {
     var sm = array<f32, 64>();
     for (var b = 1u; b < BINS - 1u; b++) {

@@ -77,6 +77,73 @@ export function shellKey(p: ShellParams): string {
   return [p.seed, p.shellTime, p.shellStars, ...(p.auto ? ['auto'] : [])].join('|');
 }
 
+/**
+ * `dynAuto` (ADR 0127, 0128): the ladder from the physics. A star released at rest at radius a turns
+ * round at a, at the half-period `P(a) = 2 ∫₀ᵃ dr / √(ln((a² + rc2) / (r² + rc2)))` in the potential
+ * ½ ln(r² + rc2); a shell stands at the apocentre a_m of the stars whose t = m · P(a_m), the m-th turning
+ * point, on the side x < 0 for odd m and x > 0 for even m (the stars start on +x). So the radii are
+ * known from the time alone, a geometric-ish ladder R_m ∝ 1/m: the detection tests these radii for a
+ * crest and does not look for histogram peaks, which the bins (0.066) cannot resolve below r ≈ 2.
+ */
+export function radialHalfPeriod(a: number): number {
+  const N = 600;
+  let s = 0;
+  for (let i = 0; i < N; i++) {
+    const u = (i + 0.5) / N;
+    const r = a * (1 - (1 - u) * (1 - u));
+    const dr = (a * 2 * (1 - u)) / N;
+    s += dr / Math.sqrt(Math.max(Math.log((a * a + SHELL_RC2) / (r * r + SHELL_RC2)), 1e-9));
+  }
+  return 2 * s;
+}
+
+/** the rungs the detection tests: sixteen consecutive turning points, outermost first */
+export const SHELL_RUNGS = 16;
+/**
+ * A rung is a shell when enough stars supply it: those that start (and so turn) within SUPPLY_W of its
+ * radius, at least SUPPLY_PCT per cent of all of them. The starts are the counter RNG's, the same bits
+ * on both engines, so the list of shells cannot flip with the f32 drift of the integration, as a test
+ * on the final positions' counts in a narrow window did; the opening is still read from the final
+ * positions of the stars within RUNG_OPEN_WIN of the rung (wide enough that the percentile is stable).
+ */
+export const SUPPLY_W = 0.1;
+export const SUPPLY_PCT = 3;
+export const RUNG_OPEN_WIN = 0.12;
+
+export interface ShellRungs {
+  /** the first turning point's number; the side of rung i is x < 0 when m0 + i is odd */
+  m0: number;
+  /** the apocentres, f32 */
+  r: Float32Array;
+}
+
+const RUNG_CACHE = new Map<number, ShellRungs>();
+
+export function shellRungs(p: ShellParams): ShellRungs {
+  const steps = shellSteps(p);
+  const hit = RUNG_CACHE.get(steps);
+  if (hit) return hit;
+  const t = steps * SHELL_DT;
+  const at = (m: number) => {
+    let lo = 0.2;
+    let hi = 8;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      if (radialHalfPeriod(mid) * m < t) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  // the first turning point inside the histogram's range
+  let m0 = 1;
+  while (m0 < 400 && at(m0) > SHELL_RMAX - 0.05) m0++;
+  const r = new Float32Array(SHELL_RUNGS);
+  for (let i = 0; i < SHELL_RUNGS; i++) r[i] = at(m0 + i);
+  const out = { m0, r };
+  RUNG_CACHE.set(steps, out);
+  return out;
+}
+
 /** A shell found: the radius, which side (the sign of x) and the opening half-angle (L737). */
 export interface ShellArc {
   R: number;
@@ -109,6 +176,12 @@ export function arcsOf(buf: ArrayLike<number>): ShellArc[] {
   return out;
 }
 
+/** `dynAuto` (ADR 0128): the limb's pieces, as shares of the arc, and their widths and alphas */
+export const LIMB_CORE_LO = 0.25;
+export const LIMB_CORE_HI = 0.75;
+export const LIMB_CORE_W = 1.2;
+export const LIMB_CORE_A = 0.65;
+
 /**
  * `shellArcs()` (app23.js:L750–760): each shell as 41 points of an arc round the infall axis, in the
  * plate's frame (`pts2d`: no projection), a `faint` stroke of width 0.7. A curve's points are
@@ -126,16 +199,29 @@ export function shellCurves(
 ): Curve[] {
   const pools = strokePools(strokes?.kind ?? []);
   const ax = (p.shellAxis * Math.PI) / 180;
-  const curve = (pts: [number, number, number][], k: number): Curve => ({
+  const curve = (pts: [number, number, number][], k: number, w = 1, a = 1): Curve => ({
     pts,
-    w: p.auto ? 0.9 : 0.7,
+    w: (p.auto ? 0.9 : 0.7) * w,
     k,
-    a: 1,
+    a,
     taper: false,
     stretch: false,
     edgeAlpha: false,
     role: 'shell',
   });
+  /**
+   * `dynAuto` (ADR 0128): the limb. A thin shell is brightest where its surface is seen edge-on, which
+   * from a side is near the cap's tip on the axis and falls toward its opening, so each stroke gets
+   * an overlay on its middle half, broader and nearly as full (LIMB_*), of the same row. (Cutting the
+   * stroke into a broad middle and thin ends instead drew the shells almost out: each piece restarts
+   * the stroke's pattern, and a short piece lays little ink.)
+   */
+  const limb = (pts: [number, number, number][], k: number): Curve[] => {
+    const n = pts.length - 1;
+    const a = Math.round(n * LIMB_CORE_LO);
+    const b = Math.round(n * LIMB_CORE_HI);
+    return [curve(pts, k), curve(pts.slice(a, b + 1), k, LIMB_CORE_W, LIMB_CORE_A)];
+  };
   const out: Curve[] = [];
   arcs.forEach((a, i) => {
     const pts: [number, number, number][] = [];
@@ -162,11 +248,13 @@ export function shellCurves(
           ];
         });
         const v = new Draws(p.seed >>> 0, Stream.shells, 1200 + 2 * i + q).f32();
-        out.push(curve(mer, picks?.[i] ?? strokeIndex('faint', pools, v)));
+        out.push(...limb(mer, picks?.[i] ?? strokeIndex('faint', pools, v)));
       });
       return;
     }
-    out.push(curve(pts, picks?.[i] ?? strokeIndex('faint', pools, u)));
+    const kk = picks?.[i] ?? strokeIndex('faint', pools, u);
+    if (p.auto) out.push(...limb(pts, kk));
+    else out.push(curve(pts, kk));
     // `dynAuto`: no rim. A shell fades out at its opening angle; it has no edge there, and a circle
     // seen from the side drew as a straight stroke across the arcs (ADR 0127)
     if (scene3d && !p.auto) {
@@ -195,7 +283,14 @@ export function shellCurves(
  * as compute/shells.wgsl does it: the same histogram, smoothing and tests, and the 85th percentile
  * of the polar angles by sorting (the GPU bisects on their bits to the same value).
  */
-export function detectArcsCpu(xs: ArrayLike<number>, n: number, auto = false): ShellArc[] {
+export function detectArcsCpu(
+  xs: ArrayLike<number>,
+  n: number,
+  auto = false,
+  /** `dynAuto`: the analytic rungs to test instead of the histogram's peaks */
+  rungs?: ShellRungs,
+): ShellArc[] {
+  if (auto && rungs) return detectRungsCpu(xs, n, rungs);
   const most = auto ? 8 : 3;
   // v21's test: a drop of 45% over two bins and 1/250 of the stars; `dynAuto` keeps a gentler rung
   const dmin = auto ? 30 : 45;
@@ -259,6 +354,47 @@ export function detectArcsCpu(xs: ArrayLike<number>, n: number, auto = false): S
         side,
         open: Math.min(auto ? OPEN_MAX_AUTO : 1.3, Math.max(auto ? OPEN_MIN_AUTO : 0.35, open)),
       });
+    }
+  }
+  return arcs;
+}
+
+/**
+ * The rung detection (`dynAuto`, ADR 0128), the twin of `detect_rungs` in shells.wgsl: each rung, on
+ * its side, is a shell if the stars that started within SUPPLY_W of its radius (kept in the fourth
+ * word of each position) are at least SUPPLY_PCT per cent of the n; its opening is the 95th
+ * percentile of the polar angles of the stars within RUNG_OPEN_WIN of the rung's radius on that side.
+ */
+export function detectRungsCpu(xs: ArrayLike<number>, n: number, rungs: ShellRungs): ShellArc[] {
+  const f = Math.fround;
+  const rr = new Float32Array(n);
+  const th = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = xs[i * 4] as number;
+    const y = xs[i * 4 + 1] as number;
+    const z = xs[i * 4 + 2] as number;
+    rr[i] = f(Math.sqrt(f(f(f(x * x) + f(y * y)) + f(z * z))));
+    th[i] = f(Math.atan2(f(Math.sqrt(f(f(y * y) + f(z * z)))), Math.abs(x)));
+  }
+  const arcs: ShellArc[] = [];
+  for (const side of [1, -1] as const) {
+    for (let k = 0; k < SHELL_RUNGS; k++) {
+      // odd turning points are on the side x < 0
+      if (((rungs.m0 + k) & 1 ? -1 : 1) !== side) continue;
+      const R = rungs.r[k] as number;
+      let supply = 0;
+      for (let i = 0; i < n; i++)
+        if (Math.abs(f((xs[i * 4 + 3] as number) - R)) < f(SUPPLY_W)) supply++;
+      if (supply * 100 < SUPPLY_PCT * n) continue;
+      const angs: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const x = xs[i * 4] as number;
+        if (Math.abs(f((rr[i] as number) - R)) < f(RUNG_OPEN_WIN) && x * side > 0)
+          angs.push(th[i] as number);
+      }
+      angs.sort((p, q) => p - q);
+      const open = angs.length ? (angs[Math.floor(angs.length * OPEN_PCT_AUTO)] as number) : 0.6;
+      arcs.push({ R, side, open: Math.min(OPEN_MAX_AUTO, Math.max(OPEN_MIN_AUTO, open)) });
     }
   }
   return arcs;

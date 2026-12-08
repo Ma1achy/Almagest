@@ -71,19 +71,20 @@ describe('the drawn shells', () => {
 
   it('draws two meridians a shell in the scene, out of the disc plane, with no rim', () => {
     const c = shellCurves(arcs, p, undefined, undefined, true);
-    expect(c.length).toBe(4);
+    // two strokes a meridian (the stroke and its limb, ADR 0128), two meridians a shell
+    expect(c.length).toBe(8);
     for (const k of c) {
       const zs = k.pts.map((q) => Math.abs(q[2]));
       expect(Math.max(...zs)).toBeGreaterThan(0.5);
     }
     // the pair of a shell lies on opposite sides of the plane
-    const z0 = c[0]?.pts[30]?.[2] ?? 0;
-    const z1 = c[1]?.pts[30]?.[2] ?? 0;
+    const z0 = c[0]?.pts[2]?.[2] ?? 0;
+    const z1 = c[2]?.pts[2]?.[2] ?? 0;
     expect(z0 * z1).toBeLessThan(0);
   });
 
   it('keeps every point of a meridian on the shell sphere', () => {
-    for (const c of shellCurves(arcs, p, undefined, undefined, true).slice(0, 2))
+    for (const c of shellCurves(arcs, p, undefined, undefined, true).slice(0, 4))
       for (const q of c.pts) expect(Math.hypot(q[0], q[1], q[2])).toBeCloseTo(3, 4);
   });
 
