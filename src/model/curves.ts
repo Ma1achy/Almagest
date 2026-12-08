@@ -118,6 +118,15 @@ export function armPhaseCpu(P: Params, V: Variation, R: number, k?: number): num
   const a = k === undefined ? undefined : V.arms[k % V.arms.length];
   const pitch = pitchOf(P) * (a ? a.pitch : 1);
   let ph = Math.log(Math.max(R, r0) / r0) / Math.tan(clamp(pitch, 4, 60) * DEG);
+  if (P.barEnds > 0 && P.bar > 0.05) {
+    // ADR 0121: the arm leaves the bar square to it (the kernels' closed form, in f64)
+    const p = clamp(pitch, 4, 60) * DEG;
+    const p0 = 0.25 * p;
+    const b = (p * 0.75) / 0.5;
+    const u = Math.log(Math.max(R, r0) / r0);
+    const uc = Math.min(u, 0.5);
+    ph = (Math.log(Math.sin(p0 + b * uc)) - Math.log(Math.sin(p0))) / b + (u - uc) / Math.tan(p);
+  }
   if (a) ph += a.phase + a.wig * Math.sin(R * a.wf + a.wp);
   return ph;
 }

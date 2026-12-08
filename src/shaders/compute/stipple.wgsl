@@ -106,6 +106,9 @@ const FLAG_PROLATE: u32 = 128u;
 const FLAG_DISC_AUTO: u32 = 256u;
 const FLAG_TYPE_AUTO: u32 = 512u;
 const FLAG_BAR_ENDS: u32 = 1024u;
+const FLAG_BAR_ARMS: u32 = 2048u;
+const BAR_ARM_M: f32 = 0.25;
+const BAR_ARM_U: f32 = 0.5;
 
 // noise salts (NoiseSalt in src/core/noise.ts)
 const SALT_FLOCC: u32 = 1u;
@@ -152,6 +155,16 @@ fn arm_phase(R: f32, k: u32) -> f32 {
   let s1 = shape[a + 1u];
   let pitch = galaxy.pitch * s0.x;
   var ph = log(max(R, r0) / r0) / tan_f(clamp(pitch, 4.0, 60.0) * DEG);
+  if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
+    // ADR 0121: the pitch grows from a quarter of itself over the first 0.5 of ln R, so the arm
+    // leaves the bar square to it; the integral of cot over a linear pitch is ln sin / slope
+    let p = clamp(pitch, 4.0, 60.0) * DEG;
+    let p0 = BAR_ARM_M * p;
+    let b = p * (1.0 - BAR_ARM_M) / BAR_ARM_U;
+    let u = log(max(R, r0) / r0);
+    let uc = min(u, BAR_ARM_U);
+    ph = (log(sin_f(p0 + b * uc)) - log(sin_f(p0))) / b + (u - uc) / tan_f(p);
+  }
   ph = (ph + s0.z) + s1.x * sin_f(R * s1.y + s1.z);
   return ph;
 }

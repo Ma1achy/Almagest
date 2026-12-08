@@ -99,6 +99,10 @@ function shapeAt(G: GalaxyDesc, entry: number, c: number): number {
   return G.shape[entry * 4 + c] ?? 0;
 }
 
+/** `barEnds`: how much of its pitch an arm starts with, and the ln-radius it takes to reach all of it (ADR 0121). */
+export const BAR_ARM_M = 0.25;
+export const BAR_ARM_U = 0.5;
+
 /** `armPhase(R, k)` (app23.js:L127). */
 export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const g = G.g;
@@ -106,6 +110,16 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const a = (k % g.n_var_arms) * 2 + SHAPE.arms;
   const pitch = f(g.pitch * shapeAt(G, a, 0));
   let ph = f(log(f(Math.max(R, r0) / r0)) / tanF(f(clamp(pitch, 4, 60) * DEG)));
+  if (g.flags & GalaxyFlag.barArms) {
+    // ADR 0121: the pitch grows from a quarter of itself over the first 0.5 of ln R, so the arm
+    // leaves the bar square to it; the integral of cot over a linear pitch is ln sin / slope
+    const p = f(f(clamp(pitch, 4, 60)) * DEG);
+    const p0 = f(BAR_ARM_M * p);
+    const b = f(f(p * f(1 - BAR_ARM_M)) / BAR_ARM_U);
+    const u = log(f(Math.max(R, r0) / r0));
+    const uc = Math.min(u, BAR_ARM_U);
+    ph = f(f(f(log(sin(f(p0 + f(b * uc)))) - log(sin(p0))) / b) + f(f(u - uc) / tanF(p)));
+  }
   const wig = shapeAt(G, a + 1, 0);
   const wf = shapeAt(G, a + 1, 1);
   const wp = shapeAt(G, a + 1, 2);
