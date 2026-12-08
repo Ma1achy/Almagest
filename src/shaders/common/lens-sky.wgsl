@@ -29,6 +29,7 @@ struct LensZ {
 
 const LENS_STEPS: u32 = 5u;
 const LENS_DET_MIN: f32 = 0.15;
+const LENS_DET_MAP_NAT: f32 = 0.05;
 const LENS_STEP_MAX: f32 = 0.4;
 const LENS_H: f32 = 0.01;
 const LENS_CONV: f32 = 0.005;
@@ -104,15 +105,19 @@ fn lens_jac(x: f32, y: f32, a: vec2<f32>, kz: f32) -> vec4<f32> {
   );
 }
 
-fn lens_det(A: vec4<f32>) -> f32 {
+fn lens_det_floor(A: vec4<f32>, fl: f32) -> f32 {
   let d = A.x * A.w - A.y * A.z;
-  if (abs(d) < LENS_DET_MIN) {
+  if (abs(d) < fl) {
     if (d < 0.0) {
-      return -LENS_DET_MIN;
+      return -fl;
     }
-    return LENS_DET_MIN;
+    return fl;
   }
   return d;
+}
+
+fn lens_det(A: vec4<f32>) -> f32 {
+  return lens_det_floor(A, LENS_DET_MIN);
 }
 
 // How much of the lens an object at view depth z (the lens plane is z = 0; the camera is at
@@ -188,6 +193,39 @@ fn lens_counter(p: vec2<f32>, kz: f32) -> vec3<f32> {
   return vec3<f32>(t, ok);
 }
 
+// the side images of a plate point (`lensAuto`, ADR 0120; twin of `lensSide`): xy theta, z 1 when
+// the root is real and distinct from the primary image and the counter-image, else 0. `which` 0 and
+// 1 seed Newton a quarter turn either way round the ring.
+fn lens_side(p: vec2<f32>, kz: f32, which: u32) -> vec3<f32> {
+  let b = lens_beta(p);
+  let a0 = sky_deflect(b.x, b.y, kz);
+  let prim = lens_newton(b, b + a0, kz);
+  let cnt = lens_newton(b, b - a0, kz);
+  let ca = sky_deflect(cnt.x, cnt.y, kz);
+  let cnt_ok = length(cnt - ca - b) < LENS_CONV;
+  let s0 = lens_newton(b, vec2<f32>(b.x - a0.y, b.y + a0.x), kz);
+  let a_0 = sky_deflect(s0.x, s0.y, kz);
+  let ok0 = length(s0 - a_0 - b) < LENS_CONV && length(s0 - prim) > LENS_SEP && (!cnt_ok || length(s0 - cnt) > LENS_SEP);
+  if (which == 0u) {
+    var o = 0.0;
+    if (ok0) {
+      o = 1.0;
+    }
+    return vec3<f32>(s0, o);
+  }
+  let s1 = lens_newton(b, vec2<f32>(b.x + a0.y, b.y - a0.x), kz);
+  let a_1 = sky_deflect(s1.x, s1.y, kz);
+  var ok1 = length(s1 - a_1 - b) < LENS_CONV && length(s1 - prim) > LENS_SEP && (!cnt_ok || length(s1 - cnt) > LENS_SEP);
+  if (ok0 && length(s1 - s0) <= LENS_SEP) {
+    ok1 = false;
+  }
+  var o1 = 0.0;
+  if (ok1) {
+    o1 = 1.0;
+  }
+  return vec3<f32>(s1, o1);
+}
+
 fn lens_place(t: vec2<f32>) -> vec2<f32> {
   let cw = lensz.cs.x;
   let sw = lensz.cs.y;
@@ -209,7 +247,12 @@ fn lens_image_at(t: vec2<f32>, kz: f32) -> LensImg {
   let cw = lensz.cs.x;
   let sw = lensz.cs.y;
   let A = lens_jac(t.x, t.y, sky_deflect(t.x, t.y, kz), kz);
-  let det = lens_det(A);
+  // `lensAuto` (lensz.on == 2) lets the image map stretch further, |mu| up to 20
+  var fl = LENS_DET_MIN;
+  if (lensz.on == 2u) {
+    fl = LENS_DET_MAP_NAT;
+  }
+  let det = lens_det_floor(A, fl);
   let M11 = A.w / det;
   let M12 = -A.y / det;
   let M21 = -A.z / det;

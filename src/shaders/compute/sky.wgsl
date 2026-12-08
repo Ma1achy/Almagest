@@ -41,7 +41,8 @@ struct SkyU {
   vis_cap: u32,
   massive: u32,
   wobble: f32,
-  pad0: u32,
+  // `skyAuto`: the host's extent in view scales, within which the deep field thins (0 = off)
+  thin: f32,
   // the rows' strides of the drawings (src/model/dynvec.ts)
   stride_c: u32,
   stride_d: u32,
@@ -56,8 +57,12 @@ const KNOT_POOL: u32 = 24u;
 const DOTS_PER_GALAXY: u32 = 150u;
 // the magnified copies of a lensed dot's image (SKY_LENS_EXTRA, ADR 0107)
 const LENS_EXTRA: u32 = 3u;
+// the side images of a lensed dot under `lensAuto` (SKY_LENS_SIDE, ADR 0120)
+const LENS_SIDE: u32 = 2u;
 const DOT_STRIDE: u32 = 256u;
 const ARMS_FLAG: u32 = 0x80000000u;
+// a smooth drawing keeps half its width edge-on (`skyAuto`)
+const SMOOTH_FLAG: u32 = 0x40000000u;
 const CLS_KEEP: u32 = 0u;
 const CLS_DROP: u32 = 255u;
 const PLATE_W: f32 = 800.0;
@@ -90,6 +95,28 @@ fn sky_screen(v: vec3<f32>, k: f32) -> vec2<f32> {
   return to_screen(view, v.xy, k);
 }
 
+// `skyAuto`: the deep field thins where the host's own stars hide it, by the host's surface density
+// at the plate point (disc exp(-R) plus a bulge, R the face-on radius through the projected disc's
+// axes, thickness floored); a galaxy's own number decides which go (CPU twin: `thinKeeps`)
+fn thin_keeps(b: u32, q: vec2<f32>, sc: f32) -> bool {
+  let h = to_view(vec3<f32>(0.0));
+  let kh = CAM_DISTANCE / (CAM_DISTANCE - h.z);
+  let hq = sky_screen(h, kh);
+  let c1 = sky_screen(to_view(vec3<f32>(1.0, 0.0, 0.0)), kh) - hq;
+  let c2 = sky_screen(to_view(vec3<f32>(0.0, 1.0, 0.0)), kh) - hq;
+  let e = 0.15 * 0.15 * (sc * kh) * (sc * kh);
+  let A = c1.x * c1.x + c2.x * c2.x + e;
+  let B = c1.x * c1.y + c2.x * c2.y;
+  let C = c1.y * c1.y + c2.y * c2.y + e;
+  let dd = q - hq;
+  let det = A * C - B * B;
+  let r2 = (C * dd.x * dd.x - 2.0 * B * dd.x * dd.y + A * dd.y * dd.y) / det;
+  let R = sqrt(r2);
+  let sig = exp(-R) + (su.thin - 1.0) * exp(-R / 0.3);
+  let p = 0.15 + 0.85 * exp(-3.0 * sig);
+  return f32((b * 2654435761u) >> 8u) / 16777216.0 < p;
+}
+
 struct Cull {
   ok: bool,
   q: vec2<f32>,
@@ -119,6 +146,9 @@ fn cull(b: u32) -> Cull {
   }
   let app_r = (g0.w * k) * sc;
   if (app_r > 140.0) {
+    return none;
+  }
+  if (su.thin > 0.0 && !thin_keeps(b, q, sc)) {
     return none;
   }
   let np = u32(clamp(floor(app_r * 2.2 + 0.5), 10.0, 150.0));
@@ -158,6 +188,10 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
   var n_img = 1u;
   if (lensz.on != 0u) {
     n_img = 2u + LENS_EXTRA;
+  }
+  // `lensAuto` (lensz.on == 2) adds the two side images (ADR 0120)
+  if (lensz.on == 2u) {
+    n_img = n_img + LENS_SIDE;
   }
   if (s >= nd * n_img) {
     return;
@@ -235,6 +269,18 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
       }
       pl = lens_place(c.xy);
+    } else if (lensz.on == 2u && img >= 2u + LENS_EXTRA) {
+      // a side image, kept with probability min(1, |mu|) at its own place (ADR 0120)
+      let sd = lens_side(pq, kz, img - 2u - LENS_EXTRA);
+      if (sd.z < 0.5) {
+        return;
+      }
+      let si = lens_image_at(sd.xy, kz);
+      let smu = abs(si.m.x * si.m.w - si.m.z * si.m.y);
+      if (!(rand_f32(su.key, STREAM_SKY_DOTS, idx, 12u) < smu)) {
+        return;
+      }
+      pl = si.pos;
     } else {
       // a copy of the primary image, present as often as the image is magnified: n images in all,
       // n = floor(|mu| + u), each the image of the source point moved within the dot's own spacing
@@ -271,7 +317,7 @@ fn rm2(c: f32, s: f32) -> vec4<f32> {
 }
 
 // orient (app23.js:L863), the plane's tilt angle as a cosine and a sine (no atan2)
-fn orient(n: vec3<f32>, size: f32, spin: f32) -> vec4<f32> {
+fn orient(n: vec3<f32>, size: f32, spin: f32, flat_min: f32) -> vec4<f32> {
   let nv = to_view(n);
   let cos_i = abs(nv.z);
   let rho = sqrt(nv.x * nv.x + nv.y * nv.y);
@@ -283,7 +329,7 @@ fn orient(n: vec3<f32>, size: f32, spin: f32) -> vec4<f32> {
   }
   let cphi = -(s0 * view.cos_pa + c0 * view.sin_pa);
   let sphi = c0 * view.cos_pa - s0 * view.sin_pa;
-  let fl = size * max(0.12, cos_i);
+  let fl = size * max(flat_min, cos_i);
   var M = mul2(rm2(cphi, sphi), vec4<f32>(size, 0.0, 0.0, fl));
   var mir = 1.0;
   if (nv.z < 0.0) {
@@ -332,13 +378,17 @@ fn rows_sky(@builtin(global_invocation_id) id: vec3<u32>) {
     let g2 = bg[b * 3u + 2u];
     let item = items[bitcast<u32>(g2.x)];
     let arms = (item & ARMS_FLAG) != 0u;
+    var flat_min = 0.12;
+    if ((item & SMOOTH_FLAG) != 0u) {
+      flat_min = 0.5;
+    }
     var rows = 1u;
     if (arms) {
       rows = u32(g2.y);
     }
     if (a < rows) {
       let n = g1.xyz;
-      var M0 = orient(n, V.m.x * 2.1, g1.w);
+      var M0 = orient(n, V.m.x * 2.1, g1.w, flat_min);
       // v21's weak shear stands in for a lens the engine does not solve: with the real lens on the
       // drawing is lensed vertex by vertex already (ADR 0101), so it is not sheared as well
       if (su.massive != 0u && lensz.on == 0u) {
@@ -381,7 +431,7 @@ fn rows_sky(@builtin(global_invocation_id) id: vec3<u32>) {
       I.t = at;
       I.ps = 0.42;
       I.sc = sqrt(abs(M.x * M.w - M.y * M.z));
-      I.drawing = item & ~ARMS_FLAG;
+      I.drawing = item & ~(ARMS_FLAG | SMOOTH_FLAG);
     }
   }
   inst[r] = I;
@@ -421,5 +471,6 @@ fn sky_fg(@builtin(global_invocation_id) id: vec3<u32>) {
   let p = sm_warp(q, su.wobble);
   let c = cos_f(rot);
   let s = sin_f(rot);
-  fg_out[i] = Instance(p, bitcast<u32>(f1.y), alpha, vec4<f32>(c * size, s * size, -(s * size), c * size));
+  // the star's temperature tint rides in its alpha: alpha + 2 * tint (ADR 0091)
+  fg_out[i] = Instance(p, bitcast<u32>(f1.y), alpha + 2.0 * f1.z, vec4<f32>(c * size, s * size, -(s * size), c * size));
 }

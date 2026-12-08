@@ -42,7 +42,7 @@ export const SKY_UNIFORM_LAYOUT: StructLayout = {
     ['vis_cap', 'u32'],
     ['massive', 'u32'],
     ['wobble', 'f32'],
-    ['pad0', 'u32'],
+    ['thin', 'f32'],
     ['stride_c', 'u32'],
     ['stride_d', 'u32'],
     ['stride_b', 'u32'],
@@ -66,7 +66,7 @@ export function packLensZ(L: ReturnType<typeof skyLens>): Float32Array<ArrayBuff
   if (!L) return out;
   const u = new Uint32Array(out.buffer);
   const n = Math.min(L.desc.nHalo, LENS_Z_MAX_HALOS);
-  u[0] = 1;
+  u[0] = L.natural ? 2 : 1;
   u[1] = n;
   out[4] = L.desc.f;
   out[5] = L.desc.shear[0];
@@ -357,7 +357,7 @@ export class GpuSky {
         vis_cap: bound,
         massive: S.massive ? 1 : 0,
         wobble: wobbleAmplitude(P.distort),
-        pad0: 0,
+        thin: S.thin,
         stride_c: S.spec.strideCaps,
         stride_d: S.spec.strideDots,
         stride_b: S.spec.strideBlobs,

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { DEF } from '../../src/core/params';
 import { presetParams } from '../../src/core/presets';
 import { SCHEMA } from '../../src/core/schema';
-import { LiveSystem, liveCount, type LiveGalaxy } from '../../src/sim/live';
+import { LIVE_SOFT2, LiveSystem, liveCount, type LiveGalaxy } from '../../src/sim/live';
 import { buildMergerScene } from '../../src/model/merger';
 import { CpuMergerStars, circularSpeed, simUniform } from '../../src/fallback/kernels/merger';
 import { coreTrack, mergerParamsOf } from '../../src/sim/merger';
@@ -78,6 +78,40 @@ describe('the live system', () => {
     step(S, 200);
     const after = mom();
     for (let d = 0; d < 3; d++) expect(after[d]).toBeCloseTo(before[d] ?? 0, 9);
+  });
+
+  it('conserves energy to a fraction of a percent without halos or friction', () => {
+    const S = pair();
+    const A2 = 0.22 * 0.22;
+    const T2 = LIVE_SOFT2;
+    // the Plummer pair potentials the forces derive from: cores 0.02, core–tracer the core's own,
+    // tracer–tracer the mean of the pair's
+    const energy = () => {
+      let K = 0;
+      let U = 0;
+      for (let i = 0; i < S.n; i++) {
+        const v2 = [0, 1, 2].reduce((a, d) => a + (S.v[3 * i + d] ?? 0) ** 2, 0);
+        K += 0.5 * (S.m[i] ?? 0) * v2;
+        for (let j = i + 1; j < S.n; j++) {
+          const r2 = [0, 1, 2].reduce(
+            (a, d) => a + ((S.x[3 * i + d] ?? 0) - (S.x[3 * j + d] ?? 0)) ** 2,
+            0,
+          );
+          const e2 = i < S.ng && j < S.ng ? opts.coreSoft2 : i < S.ng ? A2 : T2;
+          U -= ((S.m[i] ?? 0) * (S.m[j] ?? 0)) / Math.sqrt(r2 + e2);
+        }
+      }
+      return { K, U, E: K + U };
+    };
+    const e0 = energy();
+    step(S, 100);
+    let drift = 0;
+    for (let k = 0; k < 4; k++) {
+      step(S, 100);
+      drift = Math.max(drift, Math.abs(energy().E - e0.E) / Math.abs(e0.U));
+    }
+    // The pair swings through its pericentre in this run, so the bound is the integrator's, not exact
+    expect(drift).toBeLessThan(0.02);
   });
 
   it('keeps a lone disc a disc', () => {

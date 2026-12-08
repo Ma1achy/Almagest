@@ -67,6 +67,8 @@ const FIELDS: [string, 'f32' | 'u32' | 'vec4<f32>'][] = [
   ['hot1', 'u32'],
   ['mauto', 'f32'],
   ['stage', 'f32'],
+  // `orbitAuto` (ADR 0124): the stars that may seed a tidal dwarf, eight per galaxy (0xffffffff: none)
+  ...Array.from({ length: 16 }, (_, k): [string, 'u32'] => [`dw${String(k)}`, 'u32']),
 ];
 
 /** The `MView` uniform of merger-sprites.wgsl. */
@@ -191,7 +193,27 @@ export function runMergerSprites(
     const lane = f(pa[2] as number);
     const rm = f(core[3] as number);
     const stage = num('stage');
-    if (mauto && lane > 0) {
+    // `orbitAuto`: a dwarf is one of the galaxy's own chosen stars, once it is in a tail
+    const seed = num('mauto') > f(1.5);
+    // a tail keeps the first three seeds (in the order the model names them) that are in it
+    let isDwarfId = false;
+    if (seed && !hot) {
+      const base = second ? 8 : 0;
+      let before = 0;
+      for (let k = 0; k < 8 && !isDwarfId && before < 3; k++) {
+        const id = num(`dw${String(base + k)}`);
+        if (id === i) isDwarfId = true;
+        else if (id !== 0xffffffff) {
+          const ex = f(f(cur[id * 4] as number) - f(core[0] as number));
+          const ey = f(f(cur[id * 4 + 1] as number) - f(core[1] as number));
+          const ez = f(f(cur[id * 4 + 2] as number) - f(core[2] as number));
+          const dc = f(Math.sqrt(f(f(f(ex * ex) + f(ey * ey)) + f(ez * ez))));
+          if (dc > f(f(1.15) * f(core[3] as number))) before++;
+        }
+      }
+      if (isDwarfId && before >= 3) isDwarfId = false;
+    }
+    if (mauto && lane > 0 && !(isDwarfId && inTail)) {
       // dust lanes on the trailing edge of each arm, carried along with the stars that make them
       const R = f(rn * rm);
       if (R > f(0.12) && (pa[0] as number) > 0) {
@@ -242,14 +264,16 @@ export function runMergerSprites(
 
     let pStar = f(f(0.05) * num('star_mix'));
     if (inTail) pStar = f(pStar * f(1.6));
-    if (!hot && num('star_mix') > f(0.01) && u01(1) < pStar) {
+    if (!hot && !(isDwarfId && inTail) && num('star_mix') > f(0.01) && u01(1) < pStar) {
       mstar(3, inTail && u01(2) < 0.25);
       continue;
     }
     const tailK = mauto ? f(2) : f(1);
-    if (inTail && roll < f(f(f(0.012) * tailK) * f(f(0.4) + num('knots')))) {
+    if (inTail && (isDwarfId || roll < f(f(f(0.012) * tailK) * f(f(0.4) + num('knots'))))) {
       // a tidal dwarf: a tight, brighter clump of new stars
-      const dwarf = mauto && u01(11) < f(0.2);
+      // `orbitAuto` (mauto = 2, ADR 0124): a dwarf is one of three chosen stars of its galaxy, so a
+      // tail has at most three
+      const dwarf = seed ? isDwarfId : mauto && u01(11) < f(0.2);
       const nk = dwarf ? 11 : 5 + Math.floor(f(u01(10) * 7));
       const spread = dwarf ? f(2.2) : f(5);
       const grow = dwarf ? f(1.3) : f(1);
