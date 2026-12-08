@@ -122,4 +122,67 @@ describe('the halo the test stars feel', () => {
     if (process.env.HALO_OUT) writeFileSync(process.env.HALO_OUT, rows.join('\n') + '\n');
     expect(worst).toBeLessThan(0.12);
   });
+
+  it('is not made better by centring the halo on where its particles are (so none is carried)', () => {
+    // The error is the halo's shot noise (about 100 particles a galaxy), already 4–5% before the
+    // galaxies have met, not an offset of the halo from its core: moving the model's centre to the
+    // mean of the particles within one disc extent changes it by under a percentage point.
+    const rel = (steps: number, centred: boolean) => {
+      const S = pass(1.2, steps);
+      S.accel();
+      let err = 0;
+      let k = 0;
+      for (let g = 0; g < S.ng; g++)
+        for (let i = 0; i < nl; i++) {
+          const p = (S.first[g] as number) + i;
+          const x = [S.x[3 * p] as number, S.x[3 * p + 1] as number, S.x[3 * p + 2] as number];
+          const tot = Math.hypot(
+            S.a[3 * p] as number,
+            S.a[3 * p + 1] as number,
+            S.a[3 * p + 2] as number,
+          );
+          const { live } = pulls(S, x);
+          let mx = 0;
+          let my = 0;
+          let mz = 0;
+          for (let h = 0; h < S.ng; h++) {
+            const G = S.gals[h] as LiveGalaxy;
+            const f0 = (S.first[h] as number) + nl;
+            let ox = 0;
+            let oy = 0;
+            let oz = 0;
+            let kk = 0;
+            for (let j = 0; j < nh && centred; j++) {
+              const q = f0 + j;
+              const dx = (S.x[3 * q] as number) - (S.x[3 * h] as number);
+              const dy = (S.x[3 * q + 1] as number) - (S.x[3 * h + 1] as number);
+              const dz = (S.x[3 * q + 2] as number) - (S.x[3 * h + 2] as number);
+              if (Math.hypot(dx, dy, dz) > G.rmax) continue;
+              ox += dx;
+              oy += dy;
+              oz += dz;
+              kk++;
+            }
+            const dx = (S.x[3 * h] as number) + (kk ? ox / kk : 0) - (x[0] as number);
+            const dy = (S.x[3 * h + 1] as number) + (kk ? oy / kk : 0) - (x[1] as number);
+            const dz = (S.x[3 * h + 2] as number) + (kk ? oz / kk : 0) - (x[2] as number);
+            const j2 = (G.halo * G.mass * S.haloBound(h)) / (dx * dx + dy * dy + dz * dz + RC2);
+            mx += dx * j2;
+            my += dy * j2;
+            mz += dz * j2;
+          }
+          err += Math.hypot(live[0] - mx, live[1] - my, live[2] - mz) / tot;
+          k++;
+        }
+      return err / k;
+    };
+    const before = rel(0, false);
+    expect(before).toBeGreaterThan(0.03);
+    expect(before).toBeLessThan(0.06);
+    for (const steps of [300, 500]) {
+      const plain = rel(steps, false);
+      const centred = rel(steps, true);
+      expect(Math.abs(plain - centred)).toBeLessThan(0.01);
+    }
+  });
 });

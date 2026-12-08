@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The dwarfs and the halo, checked (ADR 0124, amended), with `orbitAuto`: a GPU case (`tests/gpu/merger-dwarfs.ts`) shows the sprite kernel marks the same stars as the CPU twin (0 of 9,680 and 0 of 9,679 stars differ in marks, all 16 dwarf seeds equal); of 99 tails of one star or more only one, under 20 stars, has no dwarf; centring the test stars' halo on its particles gains under a point (the 4–5% error is the halo's shot noise, there before the galaxies meet), so no offset is carried.
 - Every real tail gets a dwarf (ADR 0124, amended), with `orbitAuto`: eight seed stars per disc galaxy, a tail keeps the first three that are in it (68 of 68 measured tails of 100 stars or more have one to three, where three seeds left 18% without), and the error of the test stars' share-scaled halo is measured (5–9%).
 - Dwarfs by count, and a halo the stars feel (ADR 0124, proposed), with `orbitAuto`: three stars per galaxy may seed a tidal dwarf, so a tail has at most three; the test stars' halo pulls with the share of the live halo still around its core; the live halo starts in antipodal pairs with stratified radii, cutting the first pass's seed-to-seed scatter from 0.22 to 0.07.
 - The halo answers (ADR 0119, proposed), with `orbitAuto` and `nbody`: each galaxy's dark halo is 35% of the live particle budget, an isothermal sphere that pulls and is pulled, so a pass strips it and its wake drags the cores, where the rigid halo left no wake.
