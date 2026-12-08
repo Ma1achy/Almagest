@@ -15,6 +15,7 @@ import { GpuResources } from '../gpu/pool';
 import { INSTANCE_LAYOUT } from '../marks/instance';
 import {
   CAPSULE_LAYOUT,
+  CURVE_LAYOUT,
   CURVE_STATE_LAYOUT,
   RIBBON_SEG_LAYOUT,
   RIB_LAYOUT,
@@ -131,7 +132,9 @@ export class GpuRibbons {
       1: keep(buf(RIB_LAYOUT.size, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, 'rib')),
       2: keep(data(R.points3, 'scene points')),
       3: keep(buf(R.nPoints * 8, src, 'projected points')),
-      4: keep(data(R.curveBuf, 'curves', STORAGE | GPUBufferUsage.COPY_SRC)),
+      4: keep(
+        data(R.curveBuf, 'curves', STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST),
+      ),
       5: keep(buf(R.nPoints * 4, src, 'arc lengths')),
       6: keep(buf(Math.max(1, R.nCurves) * CURVE_STATE_LAYOUT.size, src, 'curve state')),
       7: keep(data(R.pieces, 'stroke pieces')),
@@ -186,6 +189,20 @@ export class GpuRibbons {
       ]),
     ) as Record<Entry, GPUBindGroup>;
     this.model = { R, buffers, hdotArgs, hblobArgs, carve, groups, own };
+  }
+
+  /**
+   * `dynAuto` (ADR 0127): set the alpha of single curves (the shells' limb windows), which the next
+   * `encodeProject` reads from the curve records. [curve index, alpha] pairs.
+   */
+  setCurveAlphas(writes: readonly [number, number][]): void {
+    const m = this.need();
+    const dst = m.buffers[4] as GPUBuffer;
+    const one = new Float32Array(1);
+    for (const [c, a] of writes) {
+      one[0] = a;
+      this.device.queue.writeBuffer(dst, c * CURVE_LAYOUT.size + 20, one);
+    }
   }
 
   /** View tier: this view's numbers (zoom, wobble, the edge-on stroke's alpha). */

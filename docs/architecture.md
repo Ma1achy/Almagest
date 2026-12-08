@@ -102,6 +102,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0112](adr/0112-natural-streams-and-jets.md) | _Proposed:_ with `dynAuto` a stream has a constant width and two arms, and a jet is as long as its host allows |
 | [0123](adr/0123-natural-shells.md) | _Proposed:_ with `dynAuto` the shells' satellite has an envelope of stars on a wide bell of start radii and the infall axis lies along the host's major axis |
 | [0127](adr/0127-the-shell-ladder-and-limb.md) | _Proposed:_ with `dynAuto` shells stand on an analytic ladder of rungs, are drawn wider with a limb profile, and in the scene as meridians |
+| [0128](adr/0128-the-odd-image-and-the-ring-clear-of-its-host.md) | _Proposed:_ with `lensAuto` a cored lens has a faint central image, and the page draws the lens presets' host small so the ring is clear of it |
 | [0111](adr/0111-a-bound-merger-with-a-flat-rotation-curve.md) | _Proposed:_ with `orbitAuto` a merger is bound, its friction scales with mass, the test stars' rotation curve is flat and discs are warm |
 | [0116](adr/0116-friction-by-speed-and-dwarfs-at-the-tips.md) | _Proposed:_ with `orbitAuto` the drag falls as 1/(v² + v0²), the live baryons are spread, and tidal dwarfs gather at the tail tips |
 | [0124](adr/0124-dwarfs-by-count-and-a-halo-the-stars-feel.md) | _Proposed:_ with `orbitAuto` a tail has at most three tidal dwarfs, and the test stars' halo follows the live halo's stripping |

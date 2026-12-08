@@ -13,9 +13,9 @@ import { GpuResources } from '../gpu/pool';
 import { readBuffer } from '../gpu/readback';
 import { INSTANCE_LAYOUT } from '../marks/instance';
 import { SSIM_LAYOUT, ssimUniform } from '../fallback/kernels/shells';
-import { shellRibbons, type ShellScene } from '../model/shells';
+import { limbWrites, shellRibbonsLimb, type ShellLimb, type ShellScene } from '../model/shells';
 import { SHELL_ARC_SLOTS, SHELL_CHUNK, arcsOf, shellSteps, type ShellArc } from '../sim/shells';
-import { UNIT_SCALE, packView, viewDesc, type Camera } from '../view/camera';
+import { UNIT_SCALE, packView, rotInv, rotationOf, viewDesc, type Camera } from '../view/camera';
 import type { InkLayer } from './layers';
 import { GpuRibbons } from './ribbons';
 
@@ -41,6 +41,8 @@ export class GpuShells {
   scene: ShellScene | null = null;
   arcs: ShellArc[] = [];
   private ribbonsOn = false;
+  /** `dynAuto`: the limb windows the view's camera sets (ADR 0127) */
+  private limb: ShellLimb | null = null;
   private cam: Camera = { incl: 0, az: 0, pa: 0, winding: 1, zoom: 1 };
 
   private constructor(
@@ -144,7 +146,9 @@ export class GpuShells {
     if (scene.opts.arcs) this.arcs = [...scene.opts.arcs];
 
     // the arcs as ribbons through a face-on camera
-    const R = shellRibbons(scene, this.arcs);
+    const limb = shellRibbonsLimb(scene, this.arcs);
+    this.limb = limb;
+    const R = limb?.R;
     this.ribbonsOn = !!R;
     if (R) {
       const view = buf(64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, 'shell view');
@@ -211,6 +215,11 @@ export class GpuShells {
       this.cam = three ?? { incl: 0, az: 0, pa: 0, winding: 1, zoom };
       d.queue.writeBuffer(this.buffers[9] as GPUBuffer, 0, packView(viewDesc(this.cam, 0, 0, 0)));
       this.ribbons.setView(this.cam, scene.P, scene.variation.dotPool.length);
+      if (three && this.limb) {
+        // the line of sight in the galaxy frame; each meridian's limb window takes its alpha from it
+        const los = rotInv([0, 0, 1], rotationOf(three));
+        this.ribbons.setCurveAlphas(limbWrites(this.limb, los));
+      }
       this.ribbons.encodeProject(pass);
       this.ribbons.encodeExpand(pass);
     }

@@ -65,8 +65,8 @@ describe('lensSide', () => {
 });
 
 describe('slots', () => {
-  it('adds two blocks of dot slots under lensAuto only', () => {
-    expect(SKY_LENS_SIDE).toBe(2);
-    expect(2 + SKY_LENS_EXTRA + SKY_LENS_SIDE).toBe(7);
+  it('adds three blocks of dot slots under lensAuto only: two side images and the central one', () => {
+    expect(SKY_LENS_SIDE).toBe(3);
+    expect(2 + SKY_LENS_EXTRA + SKY_LENS_SIDE).toBe(8);
   });
 });
