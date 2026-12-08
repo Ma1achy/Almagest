@@ -458,6 +458,8 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   let py: number;
   let pz: number;
   let arm = 0;
+  // where young stars and knots are judged (ADR 0130): the arm a little inside this star
+  let armY = 0;
   // a thick-disc star (ADR 0090): faint, old, high above the plane
   let thickStar = false;
   // the clumps' noise where this star is, for the colour plate's patches (ADR 0091)
@@ -608,6 +610,10 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       none();
       return;
     }
+    // spiralLit (ADR 0130): in a grand-design spiral the young stars and HII regions lie downstream
+    // of the arm's dust lane, on its outer (convex) side (Egusa et al. 2009): they are judged by the
+    // arm 5% inside their radius, so they sit about that far outside its centre
+    armY = arm > 0 && flags & GalaxyFlag.youngDown ? armProfile(G, f(R2 * f(0.95)), th2) : arm;
     if (flags & GalaxyFlag.popAuto) {
       // clustering (ADR 0090): stars gather in clumps, thinning between them, most in the arms
       const cn = vnoise(
@@ -770,7 +776,7 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       return;
     }
   }
-  if (comp === 4 && arm > f(0.55) && roll < f(f(g.knots * f(0.12)) * arm)) {
+  if (comp === 4 && armY > f(0.55) && roll < f(f(g.knots * f(0.12)) * armY)) {
     const tile = G.pool[Math.min(KNOT_POOL - 1, Math.floor(f(r.next() * KNOT_POOL)))] ?? 0;
     const size = f(f(5 + f(6 * r.next())) * g.pen_dot);
     const tk =
@@ -811,7 +817,7 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   }
   const t = dotTile();
   const cls =
-    comp === 0 || comp === 1 || thickStar ? Cls.old : arm > f(0.55) ? Cls.young : Cls.disc;
+    comp === 0 || comp === 1 || thickStar ? Cls.old : armY > f(0.55) ? Cls.young : Cls.disc;
   let kd = comp === 0 ? f(0.85) : f(1);
   if (flags & GalaxyFlag.popAuto && thickStar) kd = f(0.62);
   else if (flags & GalaxyFlag.popAuto) {
