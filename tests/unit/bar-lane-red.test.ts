@@ -33,8 +33,8 @@ function tints(seed: number, barEnds: number) {
     const d = Math.abs(y - -s * bl * (0.07 + 0.08 * u * u)) / bl;
     const tint = (w >>> TINT_SHIFT) & 0xf;
     const red = tint === 1 || tint === 2;
-    // the shoulder: past the gap's flat core (0.09) and within three of its widths (0.09 more)
-    if (d >= 0.09 && d < 0.18) {
+    // the stars seen through the lane's dust: within 0.1 of the bar's length of it, past the slit
+    if (d >= 0.03 && d < 0.1) {
       near++;
       if (red) nearRed++;
     } else if (d >= 0.3) {

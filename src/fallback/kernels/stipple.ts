@@ -694,26 +694,28 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     }
   }
 
-  // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
-  // along either lane, in the plane, is dropped with a probability that falls off across it
+  // the bar's two dust lanes are a thin slit through the bar and the disc, not the bulge (`barArms`,
+  // ADR 0125): a sample in a band 0.02 of the bar's length wide along either lane, in the plane, is
+  // dropped with a probability of at most 0.6 that falls off across it
   // a star that survives beside the gap is seen through its dust: the colour plate reddens it
   let laneRed = false;
-  if (flags & GalaxyFlag.barArms && comp !== 3) {
+  if (flags & GalaxyFlag.barArms && (comp === 2 || comp === 4)) {
     const bl = g.bar_len;
     const u = f(Math.abs(px) / bl);
-    if (u >= f(0.1) && u <= f(0.92) && Math.abs(pz) < f(f(comp < 2 ? 0.45 : 0.15) * bl)) {
+    if (u >= f(0.1) && u <= f(0.92) && Math.abs(pz) < f(f(0.15) * bl)) {
       const s = px < 0 ? f(-1) : f(1);
       const yl = f(f(-s * bl) * f(f(0.07) + f(f(0.08) * f(u * u))));
       const d = Math.abs(f(py - yl));
-      // a flat core (the gap) of 0.09 of the bar's length each side, then a Gaussian shoulder
-      const c = f(f(0.09) * bl);
-      const w = f(f(0.03) * bl);
+      // a flat core (the slit) of 0.01 of the bar's length each side, then a Gaussian shoulder
+      const c = f(f(0.015) * bl);
+      const w = f(f(0.008) * bl);
       const dd = Math.max(f(d - c), f(0));
-      if (d < f(c + f(3 * w)) && r.next() < f(f(0.97) * exp(f(-f(f(dd * dd) / f(f(2 * w) * w)))))) {
+      if (d < f(c + f(3 * w)) && r.next() < f(f(0.6) * exp(f(-f(f(dd * dd) / f(f(2 * w) * w)))))) {
         none();
         return;
       }
-      if (d < f(c + f(3 * w))) laneRed = true;
+      // the stars within 0.1 of the bar's length of the lane are seen through its dust
+      if (d < f(f(0.1) * bl)) laneRed = true;
     }
   }
 
@@ -721,8 +723,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   // (`barEnds`: the bar's stars too, so its two dust lanes read as gaps in it, ADR 0125)
   let flagsOut = comp === 4 ? SampleFlag.lane | SampleFlag.carve : comp >= 2 ? SampleFlag.carve : 0;
   if (comp === 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
-  // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
-  if (comp < 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
   let uTau = 0;
   if (g.dust > 0 && comp !== 1) {
     // the extinction cull's random number, stored for the view tier (app23.js:L262)

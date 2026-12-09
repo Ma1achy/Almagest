@@ -448,9 +448,9 @@ export const NATURAL_TAU_FLOOR = 0.5;
  * cull grows with the tilt to keep a slit of about the same width (ADR 0125). Plate px at zoom 1;
  * 0 face-on and edge-on (the midplane hatches are the lane there).
  */
-export const BAR_LANE_TILT_R = 4;
+export const BAR_LANE_TILT_R = 2;
 /** and the lane cull's share dropped, 0.7 in v21: stars behind the lane are dimmed, not a slab of them */
-export const BAR_LANE_P = 0.95;
+export const BAR_LANE_P = 0.6;
 export function barLaneExtra(P: Params, incl: number): number {
   const e = incE(incl);
   if (!(P.barEnds > 0 && P.bar > 0.05 && e <= 74)) return 0;
