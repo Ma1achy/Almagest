@@ -35,23 +35,9 @@ jobs:
       - run: npm run build
 
   gpu:
-    # DIAGNOSTIC (temporary, reverted in the next commit): SwiftShader's compile time of the stipple
-    # pipeline per shader variant, one runner each, to find what costs CI's x64 (Subzero) build
-    if: github.event_name == 'push'
+    # WebGPU on SwiftShader in headless Chromium: the RNG vectors on the GPU, the one-mark
+    # render test (CPU raster = GPU raster within 1/255) and the surface check against CSS.
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        probe:
-          - stipple-J-nophase.wgsl main
-          - stipple-J-nospur.wgsl main
-          - stipple-J-notrig.wgsl main
-          - stipple-J-nolog.wgsl main
-          - stipple-J-nocarve.wgsl main
-          - stipple-H-bw0.wgsl main
-          - stipple-H-notrig.wgsl main
-          - stipple-H-nolog.wgsl main
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -62,5 +48,9 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npx playwright install --with-deps chromium
-      - run: nproc; lscpu | head -20
-      - run: node .github/probe/probe.mjs .github/probe/${{ matrix.probe }}
+      - run: npm run test:gpu
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: gpu-test-results
+          path: test-results/gpu.json
