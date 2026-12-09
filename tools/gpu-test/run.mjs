@@ -56,13 +56,16 @@ const results = [];
 try {
   for (const file of pages) {
     const page = await browser.newPage();
+    const t0 = Date.now();
     /** @type {string[]} */
     const errors = [];
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
+      // a page's progress lines, shown as they come: a timed-out page still says how far it got
+      else if (m.text().startsWith('[gpu-progress]'))
+        console.log(`      ${m.text()} (+${String(Date.now() - t0)} ms)`);
     });
     page.on('pageerror', (e) => errors.push(String(e)));
-    const t0 = Date.now();
     await page.goto(`${server.url}/tests/gpu/${file}`);
     try {
       await page.waitForFunction(() => window.__gpuTest !== undefined, undefined, {

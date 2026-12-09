@@ -231,10 +231,20 @@ run('stipple kernels (GPU = CPU, L1)', async () => {
     let sClassDiff = 0;
     let sPosBad = 0;
     let sPosMax = 0;
+    // the first few that differ, named, so a failure says where to look
+    const sFirst: string[] = [];
+    const at = (a: ArrayLike<number>, o: number) =>
+      `(${[0, 1, 2].map((k) => (a[o + k] ?? 0).toFixed(5)).join(', ')})`;
     for (let i = 0; i < n; i++) {
       const o = i * SAMPLE_WORDS;
-      if ((gSu[o + 3] ?? 0) !== (cS.u32[o + 3] ?? 0)) {
+      const gw = gSu[o + 3] ?? 0;
+      const cw = cS.u32[o + 3] ?? 0;
+      if (gw !== cw) {
         sClassDiff++;
+        if (sFirst.length < 3)
+          sFirst.push(
+            `#${String(i)} GPU 0x${gw.toString(16)} at ${at(gS, o)}, CPU 0x${cw.toString(16)} at ${at(cS.f32, o)}`,
+          );
         continue;
       }
       const d =
@@ -251,11 +261,13 @@ run('stipple kernels (GPU = CPU, L1)', async () => {
     let pBad = 0;
     let pPosMax = 0;
     let kept = 0;
+    const pFirst: string[] = [];
     for (let i = 0; i < n; i++) {
       const gc = gP.classes[i] ?? 255;
       const cc = cP.classes[i] ?? 255;
       if (gc !== cc) {
         pClassDiff++;
+        if (pFirst.length < 3) pFirst.push(`#${String(i)} GPU ${String(gc)}, CPU ${String(cc)}`);
         continue;
       }
       if (gc >= CLASS_COUNT) continue;
@@ -304,9 +316,11 @@ run('stipple kernels (GPU = CPU, L1)', async () => {
     // differences and every compacted slot within tolerance. Elsewhere (FMA contraction, other
     // log, exp, pow and sqrt) only L1 is claimed: ≥ 99.9% of instances, counts within 0.1%.
     const l1 = match >= 0.999 && countWorst <= 0.001;
-    // a globular cluster's stars are placed with Gaussian draws, which the GPU computes within a
+    // with the stellar populations (ADR 0090) a globular cluster's stars are placed with Gaussian
+    // draws, and the spacing cull keeps a star by the built-in exp: the GPU computes both within a
     // tolerance (ADR 0004), so one sample in some thousands may land on the other side of a cull
-    const allow = name.includes('stellar populations') ? 3 : 0;
+    // (on CI's SwiftShader, 'Loose, open arms s7, spiralLit' #2707: a draw 5 ULP under its threshold)
+    const allow = P.popAuto ? 3 : 0;
     const ok = swiftShader
       ? l1 && sClassDiff <= allow && pClassDiff <= allow && slotsBad === 0
       : l1;
@@ -318,7 +332,10 @@ run('stipple kernels (GPU = CPU, L1)', async () => {
       `${ok ? 'ok  ' : 'FAIL'} ${name}: n ${String(n)}; ${String(cleared)} cleared by the breathing room; samples: ${String(sClassDiff)} class differences, max |Δp| ${sPosMax.toExponential(2)} px; ` +
         `instances: ${String(pClassDiff)} class differences, ${(100 * match).toFixed(3)}% within tolerance, max |Δp| ${pPosMax.toExponential(2)} px; ` +
         `counts GPU [${Array.from(gCounts.perClass).join(', ')}] CPU [${Array.from(cC.counts).join(', ')}] (worst ${(100 * countWorst).toFixed(3)}%); ` +
-        `compacted slots ${String(slots - slotsBad)}/${String(slots)} match`,
+        `compacted slots ${String(slots - slotsBad)}/${String(slots)} match` +
+        (sFirst.length || pFirst.length
+          ? `; first differences: samples ${sFirst.join('; ') || 'none'}, instances (class) ${pFirst.join('; ') || 'none'}`
+          : ''),
     );
     data[name] = {
       n,

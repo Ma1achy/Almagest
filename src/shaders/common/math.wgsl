@@ -46,6 +46,11 @@ fn vnoise(x: f32, y: f32, seed: u32, salt: u32) -> f32 {
 // Sine and cosine from + - * only (Cephes sinf/cosf), the twins of src/core/f32math.ts. WGSL's
 // built-in sin and cos may be off by 2^-11 (absolute), up to a plate pixel at the radii the
 // stipple reaches; these are about 1 ULP for |x| < 8192 and the same on every adapter.
+// They are branch-free (select, and `|`, which does not short-circuit, where Cephes branches):
+// SwiftShader inlines every call, and with the branches and early returns of each copy the stipple
+// pipeline's hundred or so took 8.6 min to compile on CI and 7 on a Mac (2.4 s without), and every
+// GPU test page that builds a galaxy compiles it, past the page limit. Each select picks
+// between the values the branches computed, so the results are the same bits.
 const FOPI: f32 = 1.27323954473516;
 const DP1: f32 = 0.78515625;
 const DP2: f32 = 2.4187564849853515625e-4;
@@ -61,64 +66,35 @@ fn cos_poly(z: f32) -> f32 {
 
 // (octant, reduced argument) of |x|
 fn trig_reduce(ax: f32) -> vec2<f32> {
-  var j = i32(FOPI * ax);
-  var y = f32(j);
-  if ((j & 1) != 0) {
-    j = j + 1;
-    y = y + 1.0;
-  }
+  let j0 = i32(FOPI * ax);
+  let odd = (j0 & 1) != 0;
+  let j = select(j0, j0 + 1, odd);
+  let y = select(f32(j0), f32(j0) + 1.0, odd);
   let r = ((ax - y * DP1) - y * DP2) - y * DP3;
   return vec2<f32>(f32(j & 7), r);
 }
 
 fn sin_f(x: f32) -> f32 {
-  var sign = 1.0;
-  if (x < 0.0) {
-    sign = -1.0;
-  }
   let jr = trig_reduce(abs(x));
-  var j = i32(jr.x);
+  let j0 = i32(jr.x);
   let r = jr.y;
-  if (j > 3) {
-    sign = -sign;
-    j = j - 4;
-  }
+  // the octants past 3 are the first four negated
+  let j = select(j0, j0 - 4, j0 > 3);
+  let neg = (x < 0.0) != (j0 > 3);
   let z = r * r;
-  var y: f32;
-  if (j == 1 || j == 2) {
-    y = cos_poly(z);
-  } else {
-    y = sin_poly(r, z);
-  }
-  if (sign < 0.0) {
-    return -y;
-  }
-  return y;
+  let y = select(sin_poly(r, z), cos_poly(z), (j == 1) | (j == 2));
+  return select(y, -y, neg);
 }
 
 fn cos_f(x: f32) -> f32 {
-  var sign = 1.0;
   let jr = trig_reduce(abs(x));
-  var j = i32(jr.x);
+  let j0 = i32(jr.x);
   let r = jr.y;
-  if (j > 3) {
-    j = j - 4;
-    sign = -sign;
-  }
-  if (j > 1) {
-    sign = -sign;
-  }
+  let j = select(j0, j0 - 4, j0 > 3);
+  let neg = (j0 > 3) != (j > 1);
   let z = r * r;
-  var y: f32;
-  if (j == 1 || j == 2) {
-    y = sin_poly(r, z);
-  } else {
-    y = cos_poly(z);
-  }
-  if (sign < 0.0) {
-    return -y;
-  }
-  return y;
+  let y = select(cos_poly(z), sin_poly(r, z), (j == 1) | (j == 2));
+  return select(y, -y, neg);
 }
 
 fn tan_f(x: f32) -> f32 {
