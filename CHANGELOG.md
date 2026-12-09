@@ -104,6 +104,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- CI's GPU tests timed out from `gif.html` on: every page that builds a galaxy compiled the stipple pipeline, and on SwiftShader that took 5 to 9 minutes, because each of its hundred or so inlined `sin_f` and `cos_f` (`src/shaders/common/math.wgsl`) had branches and early returns. They are branch-free now, with the same results bit for bit, and the pipeline compiles in a few seconds again (1.7 s before `barEnds`).
+  - The sky and merger-sky pages had outgrown the 600 s a page has (795 s and 1554 s on CI, all cases passing). Their cases are now shared between pages, as the lens presets' are: `sky.html` (the unlensed field), `sky-lens.html`, `sky-lens-auto.html` and `sky-lens-lit.html`, and `merger-sky.html` to `merger-sky-4.html`. The sky page and merger-sky stream per-view progress to the CI log, and the stipple page names the first samples that differ.
 - A slider at zero no longer removes its part from the panel: a part stays until you take it out or load another galaxy.
 - CI golden: the dust and disc dimming of an overlay star is now `occlAuto` only (ADR 0074, 0086; it was on whenever `dust > 0`), and a subject star's satellites lie in depth only with `depthAuto` (ADR 0055; they moved under orbit in the core), so the core matches v21 again for the layered edge-on and star orbit cases. The remaining deviations (ADR 0079's opaque core, the 40% wobble) are accepted per preset in `tests/golden/thresholds.json`.
 - The foreground stars slider drew nothing: v21's shell of stars lies outside the camera's cone. With `depthAuto` they fill a ball round the galaxy (ADR 0089).
