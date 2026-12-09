@@ -152,6 +152,8 @@ export interface MergerParams {
   orbitAuto?: number;
   /** the literature's ellipticals and satellites (ADR 0131); absent is off */
   mergerLit?: number;
+  /** the discs' arms trail their rotation (ADR 0130); absent is v21's leading arms */
+  spiralLit?: number;
   seed: number;
   mRatio: number;
   mPeri: number;
@@ -200,6 +202,7 @@ export function mergerParamsOf(P: Params | MergerParams): MergerParams {
     ...('mergeAuto' in P && P.mergeAuto > 0 ? { mergeAuto: P.mergeAuto } : {}),
     ...('nbody' in P && P.nbody && P.nbody > 0 ? { nbody: P.nbody } : {}),
     ...('orbitAuto' in P && P.orbitAuto && P.orbitAuto > 0 ? { orbitAuto: P.orbitAuto } : {}),
+    ...('spiralLit' in P && P.spiralLit && P.spiralLit > 0 ? { spiralLit: P.spiralLit } : {}),
   };
 }
 
@@ -778,7 +781,10 @@ export function galaxyICs(
           ? 2.3 * Math.sqrt(M) * (SZ[g] as number)
           : 1.7 * Math.sqrt(M) * (SZ[g] as number),
       arms: ARM[g] as number,
-      pitch,
+      // ADR 0130: v21's arms wind with the angle growing outward while the disc turns the same way,
+      // so they lead; real arms trail (the outer arm lags the rotation), so with spiralLit the winding
+      // is reversed (the kernels divide by the pitch, so its sign is the arms' sense)
+      pitch: (p.spiralLit ?? 0) > 0 ? -pitch : pitch,
       bar: !!BAR[g],
       crisp: (p.mergeAuto ?? 0) > 0 ? 1 : 0,
       halo: auto ? MERGER_HALO_FLAT * litHaloScale(p, M) : (p.mergeAuto ?? 0) > 0 ? MERGER_HALO : 0,

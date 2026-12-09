@@ -8,7 +8,14 @@
  * (`P`, `VAR`, `PEN`, `RMAX`).
  */
 import { litOffset, litWidth, streamCount, streamOrbit } from './stream-orbits';
-import { armStrengthOf, barLenOf, pitchOf, ringROf, type Params } from '../core/params';
+import {
+  armStrengthOf,
+  barLenOf,
+  discAspectOf,
+  pitchOf,
+  ringROf,
+  type Params,
+} from '../core/params';
 import type { StructLayout } from '../marks/instance';
 import { dotSprite, penWeights, type DrawingsMeta, type Variation } from './variation';
 import { GROUP_STRIDE, markGroups, type MarkGroup, type RingKnotPick } from './clumps';
@@ -84,6 +91,8 @@ export const GalaxyFlag = {
   barEnds: 1024,
   /** the arms leave a bar's ends square to it, then wind on (ADR 0121) */
   barArms: 2048,
+  /** young stars and knots sit just outside an arm's centre, downstream of its dust lane (ADR 0130) */
+  youngDown: 4096,
 } as const;
 
 /** The fields of the `Galaxy` uniform of stipple.wgsl, in order: scalars only. */
@@ -329,7 +338,11 @@ export function describeGalaxy(
   const litE = isLitElliptical(P) && bulgeSersic;
   const bulgeA = smooth3d
     ? (1.33 * P.re) / 1.788
-    : 0.22 * P.bulgeSize * (P.typeAuto > 0 ? bulgeSizeByType(P.bulge) : 1);
+    : 0.22 *
+      P.bulgeSize *
+      // spiralLit (ADR 0130): a bulge's effective radius is about 0.2 disc scale lengths at every
+      // type (Graham & Worley 2008: 0.22 ± 0.09), so typeAuto's growth with type is left out
+      (P.typeAuto > 0 && !(P.spiralLit > 0) ? bulgeSizeByType(P.bulge) : 1);
   const litRe = (1.788 * bulgeA) / 1.33;
   const barred = P.bar > 0.05;
   const penDot = penWeights(P.pen).dot;
@@ -357,7 +370,9 @@ export function describeGalaxy(
       (P.discAuto > 0 ? GalaxyFlag.discAuto : 0) |
       (P.typeAuto > 0 ? GalaxyFlag.typeAuto : 0) |
       (P.barEnds > 0 ? GalaxyFlag.barEnds : 0) |
-      (P.barEnds > 0 && barred ? GalaxyFlag.barArms : 0),
+      (P.barEnds > 0 && barred ? GalaxyFlag.barArms : 0) |
+      // only a grand-design spiral orders its dust, gas and young stars across an arm (Foyle 2011)
+      (P.spiralLit > 0 && P.flocc < 0.3 ? GalaxyFlag.youngDown : 0),
     key,
     n_groups: 0,
     c_bulge: f(wb),
@@ -370,7 +385,12 @@ export function describeGalaxy(
     bulge_flat: f(litE ? ellipticalFlat(P) : P.bulgeFlat),
     bar_len: f(barLenOf(P)),
     ring_r: f(ringROf(P)),
-    thick: f(P.thick * (P.typeAuto > 0 ? thicknessByType(P.bulge) : 1)),
+    thick: f(
+      P.spiralLit > 0
+        ? // the default thickness (0.08) is taken to the type's aspect, the slider scales it (ADR 0130)
+          (P.thick / 0.08) * (1 / discAspectOf(P.bulge))
+        : P.thick * (P.typeAuto > 0 ? thicknessByType(P.bulge) : 1),
+    ),
     pitch: f(pitchOf(P)),
     arm_strength: f(armStrengthOf(P)),
     arm_width: f(P.armWidth),

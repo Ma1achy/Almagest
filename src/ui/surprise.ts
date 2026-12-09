@@ -15,11 +15,26 @@ import type { Features } from './layout';
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+/**
+ * `spiralLit` (ADR 0130): the number of arms from one draw `u`, as real spirals have them: a fifth
+ * armless (as v21's draw gives), and of the rest two arms 65%, three 18%, four 12% and one 5%
+ * (two arms in 60–70% of spirals, three in 15–20%: Hart et al. 2016; Smith et al. 2026). A companion
+ * drives a grand-design two-armed spiral (Kendall et al. 2011).
+ */
+export function litArms(u: number, companion: boolean): number {
+  if (u < 0.2) return 0;
+  if (companion) return 2;
+  const v = (u - 0.2) / 0.8;
+  return v < 0.65 ? 2 : v < 0.83 ? 3 : v < 0.95 ? 4 : 1;
+}
+
 /** `names`: the presets to pick from (those the page can draw). */
 export function surprise(
   r: () => number,
   names: readonly string[],
   features: Features,
+  /** `spiralLit` (ADR 0130): arm counts as real spirals have them */
+  lit = false,
 ): { P: Params; preset: string } {
   const preset = names[Math.floor(r() * names.length)] ?? 'Grand design';
   const base: Partial<Params> = PRESETS[preset] ?? {};
@@ -44,7 +59,7 @@ export function surprise(
   P.lines = r() < 0.8 ? 0.8 : 0;
   P.whole = r() < 0.15 ? 1 : 0;
   P.envelope = r() < 0.15 ? 1 : 0;
-  P.arms = base.arms ?? Math.floor(r() * 5);
+  P.arms = base.arms ?? (lit ? litArms(r(), P.companions > 0) : Math.floor(r() * 5));
   P.bar = base.bar ?? (r() < 0.3 ? 0.5 + 0.5 * r() : 0);
   P.ring = base.ring ?? (r() < 0.12 ? 0.8 : 0);
   P.bulge = base.bulge ?? Math.round(r() * r() * 60) / 100;

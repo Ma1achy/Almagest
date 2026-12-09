@@ -73,6 +73,8 @@ const CASES: [string, Params][] = [
       mHorizon: 6,
     }),
   ],
+  // the discs' arms trail their rotation (ADR 0130): the winding's sign reversed in both engines
+  ['long tails s7, spiralLit', presetParams('Merger: long tails', 7, { spiralLit: 1 })],
   // every star live (ADR 0100): the GPU sums directly, the CPU walks a tree
   [
     'the Mice s7, nbody (live stars)',

@@ -34,7 +34,7 @@ import { GpuMerger } from './render/merger';
 import { GpuShells } from './render/shells';
 import { CAPABILITIES, type Capabilities } from './render/capabilities';
 import type { InkLayer } from './render/layers';
-import { lensRingOverrides } from './core/lens-ring';
+import { pageOverrides } from './core/page-overrides';
 import { lensOpts, pageModelKey } from './render/page-key';
 import { Gpu, awaitLoss, detectBackend, type Backend } from './gpu/device';
 import { readTexture } from './gpu/readback';
@@ -679,43 +679,7 @@ async function start(): Promise<void> {
           ? vectorsOnly(name)
           : variant === 'lens'
             ? LENS_ONLY
-            : {
-                dustAuto: 1,
-                bulgeAuto: 1,
-                starsAuto: 1,
-                cosmicAuto: 1,
-                strokesAuto: 1,
-                lineWorld: 1,
-                thinAuto: 1,
-                armsAuto: 1,
-                skyAuto: 1,
-                lensAuto: 1,
-                ...lensRingOverrides(name),
-                dynAuto: 1,
-                orbitAuto: 1,
-                discAuto: 1,
-                barAuto: 1,
-                barEnds: 1,
-                typeAuto: 1,
-                mergerLit: 1,
-                popAuto: 1,
-                depthAuto: 1,
-                lensLock: 2,
-                occlAuto: 1,
-                coreAuto: 1,
-                mergeAuto: 1,
-                shellAuto: 1,
-                lensField: 1,
-                nbody: 1,
-                // v21's torn library drawings are straight dashes and zigzags once the tides carry them;
-                // the page leaves them to the preset that is about them
-                mWarp: name === 'Sketches, torn apart' ? 1 : 0,
-                lens: 0,
-                shells: 0,
-                trails: 0,
-                arrow: 0,
-                bubbles: 0,
-              };
+            : pageOverrides(name);
   const makeParams = (name: string, sd: number) => presetParams(name, sd, variantOverrides(name));
 
   /** the surface the toggle asks for; the plate catches up with it in show() */

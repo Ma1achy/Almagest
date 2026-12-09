@@ -377,7 +377,9 @@ export function mountPage(opts: PageOptions): Page {
     b.classList.remove('pull');
     b.getBoundingClientRect();
     b.classList.add('pull');
-    const pick = surprise(Math.random, availablePresets(features), features);
+    // the page's flags for a preset do not depend on which one (the lens and test variants aside)
+    const lit = (opts.variantOverrides?.('Grand design').spiralLit ?? 0) > 0;
+    const pick = surprise(Math.random, availablePresets(features), features, lit);
     const extra = opts.variantOverrides?.(pick.preset) ?? {};
     // `mergerLit` (ADR 0131): a round elliptical's axis ratio from the observed spread
     const r = extra.mergerLit

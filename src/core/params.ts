@@ -147,6 +147,7 @@ export const DEF = {
   barAuto: 0,
   barEnds: 0,
   typeAuto: 0,
+  spiralLit: 0,
   mergerLit: 0,
   nbody: 0,
 } as const;
@@ -203,8 +204,36 @@ export function barLenOf(P: Pick<Params, 'barLen' | 'barAuto'>): number {
  * The arms' pitch angle in degrees. v21's slider reaches 60 and a preset 38, where real late
  * spirals (Sc, Sd) are 20–30; with `discAuto` (ADR 0108) it is held to 30.
  */
-export function pitchOf(P: Pick<Params, 'pitch' | 'discAuto'>): number {
-  return P.discAuto > 0 ? Math.min(P.pitch, 30) : P.pitch;
+export function pitchOf(
+  P: Pick<Params, 'pitch' | 'discAuto'> & Partial<Pick<Params, 'spiralLit' | 'bulge' | 'bar'>>,
+): number {
+  const p = P.discAuto > 0 ? Math.min(P.pitch, 30) : P.pitch;
+  if (!((P.spiralLit ?? 0) > 0)) return p;
+  const [lo, hi] = pitchBand(P.bulge ?? 0.2, (P.bar ?? 0) > 0.05);
+  return Math.min(hi, Math.max(lo, p));
+}
+
+/**
+ * With `spiralLit` (ADR 0130), the pitch a spiral of this bulge can have: real pitch angles fall
+ * from about 26° to 10° from late to early types (Sd to Sa) and with central concentration, with a
+ * scatter of about 7° within a type (Kennicutt 1981; Yu & Ho 2019, arXiv:1812.06010), and bars
+ * loosen them a little (Yu & Ho 2019). The band is the type's mean ± about one scatter, so only a
+ * pitch real spirals of that type do not have is moved. `bulge` stands for the type: about 0.3 is
+ * an Sa, 0.2 an Sb, 0.1 an Sc and 0.05 or less an Sd.
+ */
+export function pitchBand(bulge: number, barred: boolean): [number, number] {
+  const late = 1 - Math.min(1, Math.max(0, bulge) / 0.3);
+  const bar = barred ? 3 : 0;
+  return [5 + 10 * late + bar, 17 + 11 * late + bar];
+}
+
+/**
+ * With `spiralLit` (ADR 0130), the disc's scale length over its scale height by type: about 4 for
+ * an S0/Sa, rising to about 9 for an Sc and level after it (de Grijs 1998, astro-ph/9804337;
+ * Kregel et al. 2002: 7.3 ± 2.2 over all types).
+ */
+export function discAspectOf(bulge: number): number {
+  return Math.min(9.5, Math.max(4, 9.5 - 18 * Math.max(0, bulge)));
 }
 
 /**
