@@ -117,8 +117,17 @@ const FLAG_TYPE_AUTO: u32 = 512u;
 const FLAG_BAR_ENDS: u32 = 1024u;
 const FLAG_BAR_ARMS: u32 = 2048u;
 const FLAG_YOUNG_DOWN: u32 = 4096u;
-const BAR_ARM_M: f32 = 0.25;
+const FLAG_INCL_DIM: u32 = 8192u;
+const FLAG_OUTER_RING: u32 = 16384u;
+const BAR_ARM_M: f32 = 0.5;
 const BAR_ARM_U: f32 = 0.5;
+// the bar's end hooks toward the arm it feeds, and the arm starts at the hooked tip (ADR 0129; `BAR_*` in core/params.ts)
+const BAR_TIP_Y: f32 = 0.28;
+const BAR_HOOK_U: f32 = 0.7;
+const BAR_ROOT: f32 = 0.12;
+const BAR_ROOT_L: f32 = 0.15;
+const BAR_ROOT_W: f32 = 0.05;
+const BAR_TIP_PHASE: f32 = 0.273008703;
 
 // noise salts (NoiseSalt in src/core/noise.ts)
 const SALT_FLOCC: u32 = 1u;
@@ -174,9 +183,14 @@ fn arm_phase(R: f32, k: u32) -> f32 {
   let pitch = galaxy.pitch * s0.x;
   var ph = log(max(R, r0) / r0) / tan_f(clamp(pitch, 4.0, 60.0) * DEG);
   if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
-    ph = bar_winding(clamp(pitch, 4.0, 60.0) * DEG, log(max(R, r0) / r0));
+    ph = bar_winding(clamp(pitch, 4.0, 60.0) * DEG, log(max(R, r0) / r0)) + BAR_TIP_PHASE;
   }
-  ph = (ph + s0.z) + s1.x * sin_f(R * s1.y + s1.z);
+  // an arm's own phase and wiggle grow in over the first 0.6 past the bar's tip (ADR 0129)
+  var ramp = 1.0;
+  if ((galaxy.flags & FLAG_BAR_ARMS) != 0u) {
+    ramp = ss(r0, r0 + 0.6, R);
+  }
+  ph = (ph + s0.z * ramp) + (s1.x * sin_f(R * s1.y + s1.z)) * ramp;
   return ph;
 }
 
@@ -663,6 +677,16 @@ fn sample(i: u32) {
       y = (0.06 * bl) * gauss();
       p = vec3<f32>(ax, y, z);
     }
+    if ((flags & FLAG_BAR_ARMS) != 0u) {
+      // the bar's end hooks toward the arm it feeds (ADR 0129): a quartic past 0.7 of its length,
+      // on the side the arm winds to (+y at the +x end, -y at the other)
+      let uh = abs(p.x) / bl - BAR_HOOK_U;
+      if (uh > 0.0) {
+        let t = uh / (1.0 - BAR_HOOK_U);
+        let t2 = t * t;
+        p.y = p.y + sign(p.x) * ((BAR_TIP_Y * (t2 * t2)) * bl);
+      }
+    }
   } else if (comp == 3u) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243-245)
     var th = 0.0;
@@ -678,9 +702,31 @@ fn sample(i: u32) {
         break;
       }
     }
-    let R = galaxy.ring_r * (1.0 + gauss() * 0.035);
+    // spiralLit (ADR 0130): 45% of a barred ringed galaxy's ring stars make its outer ring, at 2.19
+    // times the inner one (Buta & Combes 1996), wider, and elongated across the bar (R1) or along it
+    // (R2) by the seed's low bit
+    var outer = false;
+    if ((flags & FLAG_OUTER_RING) != 0u) {
+      outer = next() < 0.45;
+    }
+    var R0 = galaxy.ring_r;
+    var wr = 0.035;
+    if (outer) {
+      R0 = min(galaxy.ring_r * 2.19, 3.2);
+      wr = 0.06;
+    }
+    let R = R0 * (1.0 + gauss() * wr);
+    let across = (galaxy.seed & 1u) == 0u;
+    var ex = 1.0;
+    var ey = 1.0;
+    if (outer && across) {
+      ex = 0.82;
+    }
+    if (outer && !across) {
+      ey = 0.82;
+    }
     let z = (gauss() * galaxy.thick) * 0.5;
-    p = vec3<f32>(R * cos_f(th), R * sin_f(th), z);
+    p = vec3<f32>((R * cos_f(th)) * ex, (R * sin_f(th)) * ey, z);
   } else {
     var R2 = 0.0;
     var th2 = 0.0;
@@ -692,7 +738,31 @@ fn sample(i: u32) {
     if ((flags & FLAG_THIN_DISC) != 0u) {
       as_ = min(as_ * 1.25, 0.95);
     }
-    var tries = 0;
+    // the root of an arm where it leaves the bar (ADR 0129): a share of the disc's stars set along
+    // the arm's first 0.3 of the bar's length, fading outward
+    var rooted = false;
+    if ((flags & FLAG_BAR_ARMS) != 0u && galaxy.arms >= 1u && next() < BAR_ROOT) {
+      let arms = galaxy.arms;
+      var k = 0u;
+      if (!(next() < 0.5)) {
+        k = (arms / 2u) % arms;
+      }
+      let bl = galaxy.bar_len;
+      // the arm leaves the tip near tangent: the root's e-folding is set along the arm's length
+      let r0 = galaxy.arm_r0;
+      let dr = 0.05 * bl;
+      let grad = (arm_phase(r0 + dr, k) - arm_phase(r0, k)) / dr;
+      let stretch = sqrt(1.0 + (r0 * grad) * (r0 * grad));
+      R2 = r0 + ((BAR_ROOT_L * bl) / stretch) * (-log(1.0 - 0.92 * next()));
+      th2 = (arm_phase(R2, k) + (TAU / f32(arms)) * f32(k)) + ((BAR_ROOT_W * bl) * gauss()) / R2;
+      if (arms_on) {
+        arm = arm_profile(R2, th2);
+      }
+      rooted = true;
+    }
+    // a rooted star skips the acceptance loop by starting it spent: an exit test of `rooted || …`
+    // doubled SwiftShader's compile of this pipeline past CI's GPU limit
+    var tries = select(0, 30, rooted);
     loop {
       if (tries >= 30) {
         break;
@@ -816,26 +886,35 @@ fn sample(i: u32) {
     }
   }
 
-  // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
-  // along either lane, in the plane, is dropped with a probability that falls off across it
+  // the bar's two dust lanes are a thin slit through the bar and the disc, not the bulge (`barArms`,
+  // ADR 0125): a sample in a band 0.02 of the bar's length wide along either lane, in the plane, is
+  // dropped with a probability of at most 0.6 that falls off across it
   // a star that survives beside the gap is seen through its dust: the colour plate reddens it
   var lane_red = false;
-  if ((flags & FLAG_BAR_ARMS) != 0u && comp != 3u) {
+  if ((flags & FLAG_BAR_ARMS) != 0u && (comp == 2u || comp == 4u)) {
     let bl = galaxy.bar_len;
     let u = abs(p.x) / bl;
-    if (u >= 0.1 && u <= 0.92 && abs(p.z) < select(0.15, 0.45, comp < 2u) * bl) {
+    if (u >= 0.1 && u <= 0.92 && abs(p.z) < 0.15 * bl) {
       let s = select(1.0, -1.0, p.x < 0.0);
-      let yl = (-s * bl) * (0.07 + 0.08 * (u * u));
+      var yl = (-s * bl) * (0.07 + 0.08 * (u * u));
+      // the lane follows the bar's hooked end, as its drawn lane does (ADR 0129)
+      let uh = u - BAR_HOOK_U;
+      if (uh > 0.0) {
+        let t = uh / (1.0 - BAR_HOOK_U);
+        let t2 = t * t;
+        yl = yl + s * ((BAR_TIP_Y * (t2 * t2)) * bl);
+      }
       let d = abs(p.y - yl);
-      // a flat core (the gap) of 0.09 of the bar's length each side, then a Gaussian shoulder
-      let c = 0.09 * bl;
-      let w = 0.03 * bl;
+      // a flat core (the slit) of 0.01 of the bar's length each side, then a Gaussian shoulder
+      let c = 0.015 * bl;
+      let w = 0.008 * bl;
       let dd = max(d - c, 0.0);
-      if (d < c + 3.0 * w && next() < 0.97 * exp(-((dd * dd) / ((2.0 * w) * w)))) {
+      if (d < c + 3.0 * w && next() < 0.6 * exp(-((dd * dd) / ((2.0 * w) * w)))) {
         put(i, none, CLS_NONE, 0u, 0.0, 0.0, 0.0);
         return;
       }
-      if (d < c + 3.0 * w) {
+      // the stars within 0.1 of the bar's length of the lane are seen through its dust
+      if (d < 0.1 * bl) {
         lane_red = true;
       }
     }
@@ -851,9 +930,11 @@ fn sample(i: u32) {
     if (comp == 2u && (flags & FLAG_BAR_ARMS) != 0u) {
       flags_out = flags_out | FLAG_LANE;
     }
-  } else if ((flags & FLAG_BAR_ARMS) != 0u) {
-    // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
-    flags_out = FLAG_LANE;
+  }
+  // `spiralLit`: the view tier dims the bulge by the screen law and everything else (halo, bar,
+  // ring, disc) by the slab law, with inclination (ADR 0130)
+  if ((flags & FLAG_INCL_DIM) != 0u) {
+    flags_out = flags_out | select(FLAG_DIM_DISC, FLAG_DIM_BULGE, comp == 0u);
   }
   var u_tau = 0.0;
   if (galaxy.dust > 0.0 && comp != 1u) {
@@ -983,6 +1064,8 @@ fn sample_extra(j: u32) {
   rng_stream = select(STREAM_CLUMPS, STREAM_RING_KNOTS, ring);
   rng_index = (g.tag >> 8u) * GROUP_STRIDE + local;
   rng_draw = 0u;
+  // `spiralLit`: knots, clump marks and their drawn stars sit in the disc and dim with it (ADR 0130)
+  let dim = select(0u, FLAG_DIM_DISC, (galaxy.flags & FLAG_INCL_DIM) != 0u);
   if (local >= g.count) {
     // a drawn star: at the ring knot's centre (bright with probability 0.6), or scattered over the
     // clump (the first bright with probability 0.55), always `young` (app23.js:L288, L296)
@@ -999,7 +1082,7 @@ fn sample_extra(j: u32) {
         forced = next() < 0.55;
       }
     }
-    put_star(i, p, 0u, 0.0, draw_star(true, forced));
+    put_star(i, p, dim, 0.0, draw_star(true, forced));
     return;
   }
   let x = g.c.x + gauss() * g.s;
@@ -1012,12 +1095,12 @@ fn sample_extra(j: u32) {
   if (next() < select(0.25, 0.5, ring)) {
     let tile = pool[min(KNOT_POOL - 1u, u32(floor(next() * f32(KNOT_POOL))))];
     let size = (3.0 + 4.0 * next()) * galaxy.pen_dot;
-    put(i, p, CLS_KNOT, tile, size, next() * 6.28, 0.0);
+    put(i, p, CLS_KNOT | dim, tile, size, next() * 6.28, 0.0);
     return;
   }
   let t = dot_tile();
   let k = select(0.8, 0.9, ring) + 0.5 * next();
-  put(i, p, CLS_YOUNG, t, dot_base[t] * k, next() * 6.28, 0.0);
+  put(i, p, CLS_YOUNG | dim, t, dot_base[t] * k, next() * 6.28, 0.0);
 }
 
 @compute @workgroup_size(64)

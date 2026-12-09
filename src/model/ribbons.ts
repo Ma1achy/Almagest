@@ -24,7 +24,28 @@ import { penWeights, type Variation } from './variation';
 const f = Math.fround;
 
 /** Curve flags. */
-export const CurveFlag = { taper: 1, stretch: 2, pieces: 4, edgeAlpha: 8 } as const;
+export const CurveFlag = { taper: 1, stretch: 2, pieces: 4, edgeAlpha: 8, dim: 16 } as const;
+
+/**
+ * `spiralLit` (ADR 0130): the curves that draw the galaxy's own starlight, which dim with
+ * inclination by the disc's law. Dust (lanes, wisps) is not light, and jets, streams, tails and
+ * shells lie outside the disc.
+ */
+export const DIM_ROLES: ReadonlySet<string> = new Set([
+  'arm',
+  'arm-piece',
+  'arm-fibre',
+  'spur',
+  'ring',
+  'bar',
+  'edge-on',
+  'outline',
+]);
+
+/** Whether a galaxy's line-work and placed drawings dim with inclination (`spiralLit`, not a flat Sérsic). */
+export function dimsLines(P: Params): boolean {
+  return P.spiralLit > 0 && !(P.sersicN > 0 && P.bulge >= 0.95);
+}
 
 const u32Layout = (
   name: string,
@@ -289,6 +310,7 @@ export function describeRibbons(
   const cf = new Float32Array(curveBuf);
   let nSegs = 0;
   let pieceCap = 0;
+  const dim = dimsLines(P);
   C.forEach((c, i) => {
     const o = i * CURVE_WORDS;
     const thick = strokes?.thick[c.k] ?? 10;
@@ -312,7 +334,8 @@ export function describeRibbons(
       (c.taper ? CurveFlag.taper : 0) |
       (c.stretch ? CurveFlag.stretch : 0) |
       (pieces ? CurveFlag.pieces : 0) |
-      (c.edgeAlpha ? CurveFlag.edgeAlpha : 0);
+      (c.edgeAlpha ? CurveFlag.edgeAlpha : 0) |
+      (dim && DIM_ROLES.has(c.role) ? CurveFlag.dim : 0);
     cf[o + 4] = f(c.w);
     cf[o + 5] = f(c.a);
     cf[o + 6] = f(thick);
@@ -448,9 +471,9 @@ export const NATURAL_TAU_FLOOR = 0.5;
  * cull grows with the tilt to keep a slit of about the same width (ADR 0125). Plate px at zoom 1;
  * 0 face-on and edge-on (the midplane hatches are the lane there).
  */
-export const BAR_LANE_TILT_R = 4;
+export const BAR_LANE_TILT_R = 2;
 /** and the lane cull's share dropped, 0.7 in v21: stars behind the lane are dimmed, not a slab of them */
-export const BAR_LANE_P = 0.95;
+export const BAR_LANE_P = 0.6;
 export function barLaneExtra(P: Params, incl: number): number {
   const e = incE(incl);
   if (!(P.barEnds > 0 && P.bar > 0.05 && e <= 74)) return 0;
@@ -472,6 +495,7 @@ export function cullsUniform(R: RibbonDesc | null, cam: Camera, P: Params, key: 
     wobble: wobbleAmplitude(P.distort),
     pen_dot: f(penWeights(P.pen).dot),
     tau_floor: P.dustAuto > 0 ? NATURAL_TAU_FLOOR : 0,
-    pad2: 0,
+    // `spiralLit` (ADR 0130): the view tier dims the disc and the bulge with inclination
+    incl_dim: P.spiralLit > 0 ? 1 : 0,
   };
 }

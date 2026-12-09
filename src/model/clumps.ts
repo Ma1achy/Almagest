@@ -17,7 +17,7 @@
  * Drawn stars are vector marks (`sstars`): classified and counted here, drawn in M5/M7. They are
  * not subject to the stipple's view culls, as in v21, where they are added after the loop.
  */
-import { ringROf, type Params } from '../core/params';
+import { OUTER_RING_Q, outerRingOf, ringROf, type Params } from '../core/params';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
 import { armPhaseCpu, type Vec3 } from './curves';
@@ -88,6 +88,29 @@ export function markGroups(
         count,
         rstars: 1,
       });
+    }
+    // `spiralLit` (ADR 0130): the outer ring's own knots, fewer and on its ellipse
+    const Ro = outerRingOf(P);
+    if (Ro > 0) {
+      const across = (P.seed & 1) === 0;
+      const nko = Math.round(3 + 5 * P.ring);
+      for (let j = 0; j < nko; j++) {
+        const r = new Draws(key >>> 0, Stream.ringKnots, GROUP_INDEX + 4096 + j);
+        const tk = r.f32() * 6.2832;
+        const Rk = Ro * (1 + r.gauss() * 0.03);
+        out.push({
+          kind: GroupKind.ringKnots,
+          id: nkc + j,
+          c: [
+            Rk * Math.cos(tk) * (across ? OUTER_RING_Q : 1),
+            Rk * Math.sin(tk) * (across ? 1 : OUTER_RING_Q),
+            0,
+          ],
+          s: 0.055,
+          count: 4 + Math.floor(r.f32() * 6),
+          rstars: 1,
+        });
+      }
     }
   }
   if ((P.arms >= 1 || P.irr > 0) && P.bulge < 0.9)

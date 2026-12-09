@@ -41,6 +41,22 @@ const BASE: [string, Params][] = [
     'Barred spiral s4242 (ribbon bar and ring)',
     presetParams('Barred spiral', 4242, { ...M4, barStyle: 'ribbon', ringStyle: 'ribbon' }),
   ],
+  // `spiralLit` (ADR 0130): the line-work of the galaxy's light dims with inclination, the dust not
+  [
+    'Barred spiral s4242 i70, spiralLit (dimmed ribbon bar, rings and arms)',
+    presetParams('Barred spiral', 4242, {
+      ...M4,
+      barStyle: 'ribbon',
+      ringStyle: 'ribbon',
+      spiralLit: 1,
+      ring: 0.9,
+      incl: 70,
+    }),
+  ],
+  [
+    'Edge-on with dust s7, spiralLit (dimmed stroke, hatching as it was)',
+    presetParams('Edge-on with dust', 7, { spiralLit: 1 }),
+  ],
   ['Flocculent s7 (pieces)', presetParams('Flocculent', 7, M4)],
   ['Loose, open arms s4242 (beaded)', presetParams('Loose, open arms', 4242, M4)],
   ['Dusty spiral s7 (carving lines)', presetParams('Dusty spiral', 7, M4)],

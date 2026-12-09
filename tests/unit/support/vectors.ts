@@ -12,7 +12,7 @@ import { drawingsMeta } from '../../../src/model/scene';
 export const ROOT = resolve(import.meta.dirname, '../../..');
 const BUILT = resolve(ROOT, 'assets-built');
 const index = JSON.parse(readFileSync(resolve(BUILT, 'index.json'), 'utf8')) as BuiltIndex;
-const atlas = (n: 'dots' | 'knots' | 'stars' | 'cores') =>
+const atlas = (n: 'dots' | 'knots' | 'stars' | 'cores' | 'strokes') =>
   atlasFromBytes(
     n,
     index.atlases[n],
@@ -29,6 +29,19 @@ export const LIBRARY = Object.fromEntries(
 /** The drawings' metadata with every vector sheet. */
 export const META = drawingsMeta(
   { dots: atlas('dots'), knots: atlas('knots'), stars: atlas('stars'), cores: atlas('cores') },
+  LIBRARY.penlines,
+  LIBRARY,
+);
+
+/** The same with the strokes atlas, so the scene has ribbons (arms, rings, bars as line-work). */
+export const META_STROKES = drawingsMeta(
+  {
+    dots: atlas('dots'),
+    knots: atlas('knots'),
+    stars: atlas('stars'),
+    cores: atlas('cores'),
+    strokes: atlas('strokes'),
+  },
   LIBRARY.penlines,
   LIBRARY,
 );

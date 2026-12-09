@@ -10,7 +10,17 @@
  * changes the strokes of the ring, the bar and the tail. Here each curve has its own index on the
  * `curves` stream (CurveIndex), so a curve's choices depend on that curve only.
  */
-import { barLenOf, pitchOf, ringROf, type Params } from '../core/params';
+import {
+  BAR_TIP_PHASE,
+  BAR_TIP_R,
+  barHook,
+  barLenOf,
+  OUTER_RING_Q,
+  outerRingOf,
+  pitchOf,
+  ringROf,
+  type Params,
+} from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -25,6 +35,10 @@ export type Vec3 = [number, number, number];
 const DEG = Math.PI / 180;
 const TAU = 2 * Math.PI;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+const smoothstep = (e0: number, e1: number, x: number) => {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 /** Indices on the `curves` stream, one per curve. Fixed forever (ADR 0004). */
 export const CurveIndex = {
@@ -115,22 +129,28 @@ export interface Curve {
  */
 /** `barEnds`: the winding of an arm of pitch `p` (radians) at ln-radius `u` past its start, in f64 (ADR 0121, 0125). */
 export function barWindingCpu(p: number, u: number): number {
-  const p0 = 0.25 * p;
-  const b = (p * 0.75) / 0.5;
+  const p0 = 0.5 * p;
+  const b = (p * 0.5) / 0.5;
   const uc = Math.min(u, 0.5);
   return (Math.log(Math.sin(p0 + b * uc)) - Math.log(Math.sin(p0))) / b + (u - uc) / Math.tan(p);
 }
 
 export function armPhaseCpu(P: Params, V: Variation, R: number, k?: number): number {
-  const r0 = P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) : 0.25;
+  const barEnds = P.barEnds > 0 && P.bar > 0.05;
+  // with `barEnds` the arms start at the hooked tip of the bar (ADR 0129)
+  const r0 = P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) * (barEnds ? BAR_TIP_R : 1) : 0.25;
   const a = k === undefined ? undefined : V.arms[k % V.arms.length];
   const pitch = pitchOf(P) * (a ? a.pitch : 1);
   let ph = Math.log(Math.max(R, r0) / r0) / Math.tan(clamp(pitch, 4, 60) * DEG);
   if (P.barEnds > 0 && P.bar > 0.05) {
     // ADR 0121: the arm leaves the bar square to it (the kernels' closed form, in f64)
-    ph = barWindingCpu(clamp(pitch, 4, 60) * DEG, Math.log(Math.max(R, r0) / r0));
+    ph = barWindingCpu(clamp(pitch, 4, 60) * DEG, Math.log(Math.max(R, r0) / r0)) + BAR_TIP_PHASE;
   }
-  if (a) ph += a.phase + a.wig * Math.sin(R * a.wf + a.wp);
+  if (a) {
+    // an arm's own phase and wiggle grow in over the first 0.6 past the bar's tip (ADR 0129)
+    const ramp = barEnds ? smoothstep(r0, r0 + 0.6, R) : 1;
+    ph += (a.phase + a.wig * Math.sin(R * a.wf + a.wp)) * ramp;
+  }
   return ph;
 }
 
@@ -164,7 +184,7 @@ export function curves(
 
   if (P.arms >= 1 && P.bulge < 0.95 && P.armStyle === 'ribbons' && !P.ringOnlyLines) {
     // v21 parity: the arm curves start at barLen (not max(0.2, barLen) as armPhase does)
-    const r0 = P.bar > 0.05 ? barLenOf(P) : 0.25;
+    const r0 = P.bar > 0.05 ? barLenOf(P) * (P.barEnds > 0 ? BAR_TIP_R : 1) : 0.25;
     const fibres: Curve[] = [];
     for (let k = 0; k < P.arms; k++) {
       const r = at(CurveIndex.arms + k);
@@ -272,14 +292,45 @@ export function curves(
       edgeAlpha: false,
       role: 'ring',
     });
+    // `spiralLit` (ADR 0130): the outer ring's ribbon, fainter, on its ellipse
+    const Ro = outerRingOf(P);
+    if (Ro > 0) {
+      const across = (P.seed & 1) === 0;
+      const po: Vec3[] = [];
+      for (let a = 0; a <= 180; a++) {
+        const t = (a / 180) * 2 * Math.PI;
+        po.push([
+          Ro * Math.cos(t) * (across ? OUTER_RING_Q : 1),
+          Ro * Math.sin(t) * (across ? 1 : OUTER_RING_Q),
+          0,
+        ]);
+      }
+      C.push({
+        pts: po,
+        w: w * 0.35,
+        k: pick(P.stroke, at(CurveIndex.ring)),
+        a: A * P.ring * 0.6,
+        taper: false,
+        stretch: false,
+        edgeAlpha: false,
+        role: 'ring',
+      });
+    }
   }
   if (P.bar > 0.1 && P.barStyle === 'ribbon')
     C.push({
-      pts: [
-        [-barLenOf(P), 0, 0],
-        [0, 0, 0],
-        [barLenOf(P), 0, 0],
-      ],
+      pts:
+        P.barEnds > 0
+          ? // the bar's end hooks toward the arm it feeds (ADR 0129)
+            [-1, -0.92, -0.84, -0.77, 0, 0.77, 0.84, 0.92, 1].map((x): Vec3 => {
+              const bl = barLenOf(P);
+              return [x * bl, Math.sign(x) * barHook(Math.abs(x)) * bl, 0];
+            })
+          : [
+              [-barLenOf(P), 0, 0],
+              [0, 0, 0],
+              [barLenOf(P), 0, 0],
+            ],
       w: w * (1.2 + 1.6 * P.bar),
       k: pick('plain', at(CurveIndex.bar)),
       a: Math.min(1, P.lines * 1.2) * P.bar,
