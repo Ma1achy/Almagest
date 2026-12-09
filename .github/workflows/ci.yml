@@ -35,20 +35,9 @@ jobs:
       - run: npm run build
 
   gpu:
-    # DIAGNOSTIC (temporary, reverted in the next commit): pages with the page limit lifted, to time
-    # them, and the stipple page with the old (branching) sin_f and cos_f against the new
-    if: github.event_name == 'push'
+    # WebGPU on SwiftShader in headless Chromium: the RNG vectors on the GPU, the one-mark
+    # render test (CPU raster = GPU raster within 1/255) and the surface check against CSS.
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: stipple-new, pages: stipple, old: '' }
-          - { name: stipple-old, pages: stipple, old: '1' }
-          - { name: sky, pages: sky, old: '' }
-          - { name: merger-sky, pages: merger-sky, old: '' }
-    name: gpu (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -59,8 +48,9 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npx playwright install --with-deps chromium
-      - if: matrix.old == '1'
-        run: cp .github/probe/math-old.wgsl src/shaders/common/math.wgsl && git diff --stat
-      - run: node tools/gpu-test/run.mjs ${{ matrix.pages }}
-        env:
-          ROSSE_GPU_TIMEOUT_MS: '7200000'
+      - run: npm run test:gpu
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: gpu-test-results
+          path: test-results/gpu.json
