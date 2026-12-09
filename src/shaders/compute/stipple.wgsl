@@ -695,9 +695,11 @@ fn sample(i: u32) {
       }
       rooted = true;
     }
-    var tries = 0;
+    // a rooted star skips the acceptance loop by starting it spent: an exit test of `rooted || …`
+    // doubled SwiftShader's compile of this pipeline past CI's GPU limit
+    var tries = select(0, 30, rooted);
     loop {
-      if (rooted || tries >= 30) {
+      if (tries >= 30) {
         break;
       }
       let u1 = next();
