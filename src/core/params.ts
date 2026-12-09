@@ -141,6 +141,7 @@ export const DEF = {
   armsAuto: 0,
   skyAuto: 0,
   lensAuto: 0,
+  skyLit: 0,
   dynAuto: 0,
   orbitAuto: 0,
   discAuto: 0,

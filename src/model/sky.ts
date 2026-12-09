@@ -68,6 +68,20 @@ export const SKY_LENS_SIDE = 3;
  */
 export const LENS_CENTRAL_MIN = 0.12;
 
+/**
+ * `skyLit` (ADR 0132, docs/research/deep-field-stars-lensing.md): the deep field and its stars by the
+ * literature. A galaxy's colour (a ramp tint, ADR 0091) and how far out its disc is still seen
+ * (cosmological surface-brightness dimming takes the outskirts first) ride in its catalogue's spare
+ * word: the tint in bits 0–3, the disc's last radius in bits 4–11 as a fraction of `LIT_DISC_MAX`.
+ */
+export const LIT_DISC_MAX = 1.6;
+/** the share of the deep field's galaxies that are a near neighbour of another (pairs and groups) */
+export const LIT_PAIRED = 0.45;
+/** the 3D separation of a neighbour, galaxy units: N(<r) ∝ r^1.2 (ξ ∝ r^-1.8, w(θ) ∝ θ^-0.8) */
+export const LIT_PAIR_R = 9;
+/** a deep field holds about one drawn star to this many drawn galaxies at most */
+export const LIT_GALAXIES_PER_STAR = 40;
+
 /** Floats per catalogue entry of a background galaxy: w (3), rad, n (3), spin, item, na, bulge, pad. */
 export const BG_WORDS = 12;
 /** Floats per foreground star: w (3), size, rot, tile, tint, pad. */
@@ -85,6 +99,10 @@ export interface BgGalaxy {
   spin: number;
   na: number;
   bulge: number;
+  /** `skyLit`: the ramp tint, 1–15 (0: the ink) */
+  tint?: number;
+  /** `skyLit`: the disc's last radius as seen, in the dot disc's units (≤ `LIT_DISC_MAX`) */
+  disc?: number;
 }
 
 /** A foreground star (L875). */
@@ -151,12 +169,18 @@ export function skyItems(lib: PackedVectors, meta: DrawingsMeta): number[] {
 
 /** How many background galaxies, foreground stars and companions the parameters ask for. */
 export function skyCounts(P: Params): { bg: number; fg: number; companions: number } {
+  const bg = P.field > 0.02 ? Math.min(SKY_BG_MAX, Math.round((P.field * 26) / 0.0145)) : 0;
+  let fg =
+    P.fgstars > 0.02
+      ? Math.min(SKY_FG_MAX, Math.round((P.fgstars * 7 * (P.depthAuto > 0 ? 4 : 1)) / 0.021))
+      : 0;
+  // `skyLit` (ADR 0132): at high Galactic latitude stars are rare beside a deep field's galaxies
+  // (about 1:50 by m ≈ 25, far fewer at HUDF depth): a deep field keeps a handful of stars
+  if (P.skyAuto > 0 && P.skyLit > 0 && bg >= 200)
+    fg = Math.min(fg, Math.ceil(bg / LIT_GALAXIES_PER_STAR));
   return {
-    bg: P.field > 0.02 ? Math.min(SKY_BG_MAX, Math.round((P.field * 26) / 0.0145)) : 0,
-    fg:
-      P.fgstars > 0.02
-        ? Math.min(SKY_FG_MAX, Math.round((P.fgstars * 7 * (P.depthAuto > 0 ? 4 : 1)) / 0.021))
-        : 0,
+    bg,
+    fg,
     companions: P.companions > 0.05 ? Math.round(1 + 3 * P.companions) : 0,
   };
 }
@@ -179,6 +203,7 @@ export function ownCatalogue(
   const c = skyCounts(P);
   const cube = (x: number) => x * x * x;
   const auto = P.skyAuto > 0;
+  const lit = auto && P.skyLit > 0 && !!kinds;
   // the items of each class, for `skyAuto`'s mix by depth
   const byKind: number[][] = [[], [], []];
   kinds?.forEach((k, i) => byKind[k]?.push(i));
@@ -202,6 +227,7 @@ export function ownCatalogue(
     const spin = f(r.f32() * f(6.28));
     const na = 2 + (r.f32() < 0.3 ? 1 : 0);
     const bulge = f(0.15 + f(0.35 * r.f32()));
+    let uj = 0;
     if (auto && kinds) {
       // `skyAuto`: what a galaxy is follows how far back it lies: near ones are spirals and
       // ellipticals, far ones (young, clumpy, small) mostly irregulars
@@ -211,10 +237,60 @@ export function ownCatalogue(
       const wSmooth = f(0.3 - f(0.2 * t));
       const k = pick < wSpiral ? 0 : pick < wSpiral + wSmooth ? 1 : 2;
       const pool = byKind[k] ?? [];
-      const uj = r.f32();
+      uj = r.f32();
       if (pool.length) item = pool[Math.min(pool.length - 1, Math.floor(uj * pool.length))] ?? item;
     }
-    bg.push({ w: [f(u[0] * R), f(u[1] * R), f(u[2] * R)], n, item, rad, spin, na, bulge });
+    let w: [number, number, number] = [f(u[0] * R), f(u[1] * R), f(u[2] * R)];
+    if (!lit) {
+      bg.push({ w, n, item, rad, spin, na, bulge });
+      continue;
+    }
+    // `skyLit` (ADR 0132): the draws above stay where they were; these follow them
+    const ut = r.f32();
+    const up = r.f32();
+    const uh = r.f32();
+    const us = r.f32();
+    const ud = unit3(r);
+    // galaxies cluster: a share of them is a near neighbour of an earlier one, at a separation with
+    // N(<r) ∝ r^1.2 (the 3D correlation ξ ∝ r^-1.8 behind w(θ) ∝ θ^-0.8)
+    let Rg = R;
+    const parent = bg[Math.floor(uh * b)];
+    if (b > 0 && up < LIT_PAIRED && parent) {
+      const sep = f(f(LIT_PAIR_R) * f(Math.pow(Math.max(us, 1e-3), 1 / 1.2)));
+      w = [
+        f(parent.w[0] + f(ud[0] * sep)),
+        f(parent.w[1] + f(ud[1] * sep)),
+        f(parent.w[2] + f(ud[2] * sep)),
+      ];
+      Rg = f(Math.hypot(w[0], w[1], w[2]));
+    }
+    const t = Math.min(1, Math.max(0, f(f(Rg - SKY_RMIN) / f(SKY_RMAX - SKY_RMIN))));
+    // the morphology mix by depth: irregular/peculiar about 10% near, most of the far field
+    // (Mortlock et al. 2013: the crossover near z ≈ 1.9)
+    const wSmooth = f(0.3 - f(0.2 * t));
+    const wIrr = f(0.06 + f(0.6 * f(Math.pow(t, 1.5))));
+    const wSpiral = f(f(1 - wSmooth) - wIrr);
+    const kind =
+      ui < wSpiral ? SkyKind.spiral : ui < wSpiral + wSmooth ? SkyKind.smooth : SkyKind.irregular;
+    const pool = byKind[kind] ?? [];
+    if (pool.length) item = pool[Math.min(pool.length - 1, Math.floor(uj * pool.length))] ?? item;
+    // sizes: a steep size function (many small, few large; Shibuya et al. 2015 log-normal tail),
+    // shrinking with depth, the early types faster (van der Wel et al. 2014: (1+z)^-1.48 vs ^-0.75)
+    const shrink = kind === SkyKind.smooth ? 0.6 : 0.3;
+    const radLit = f(
+      f(Math.min(4.6, f(0.6 * f(Math.pow(Math.max(ur, 0.01), -0.35))))) * f(1 - f(shrink * t)),
+    );
+    // colour: the faint field is mostly blue-white star-formers; red, passive galaxies are the
+    // smooth minority (ramp: 3–4 orange/amber, 6–8 pale yellow to ice, 8–10 ice to blue)
+    const tint =
+      kind === SkyKind.smooth
+        ? 3 + Math.floor(2 * ut)
+        : kind === SkyKind.spiral
+          ? 6 + Math.floor(2 * ut) + (t > 0.5 ? 1 : 0)
+          : 8 + Math.floor(3 * ut);
+    // surface-brightness dimming (1+z)^4: a far disc loses its outskirts first
+    const disc = f(f(LIT_DISC_MAX) * f(1 - f(0.6 * t)));
+    bg.push({ w, n, item, rad: radLit, spin, na, bulge, tint, disc });
   }
   const fg: FgStar[] = [];
   for (let i = 0; i < c.fg; i++) {
@@ -235,14 +311,20 @@ export function ownCatalogue(
     // few bright), and one spike angle for every star (the telescope's, not the star's)
     const us = r.f32();
     const ur2 = r.f32();
-    const size = auto
-      ? f(Math.min(90, f(14 * Math.pow(Math.max(us, 0.003), -1 / 3))))
-      : f(16 + f(26 * us));
+    // `skyLit`: star counts rise only 1.25–2x a magnitude (Bahcall & Soneira 1980), and a spike's
+    // length ∝ 10^(-0.2 m) (twice as long every 1.5 mag): N(>L) ∝ L^-1, many short spikes, few long
+    const size = lit
+      ? f(Math.min(70, f(9 / Math.max(us, 0.02))))
+      : auto
+        ? f(Math.min(90, f(14 * Math.pow(Math.max(us, 0.003), -1 / 3))))
+        : f(16 + f(26 * us));
     const rot = auto ? 0 : f(f(ur2 - 0.5) * f(0.6));
     // `skyAuto`: most field stars are cool (red to gold on the ramp) and a few are hot; the tint
     // rides in the sprite's alpha like a dot's (ADR 0091)
     const ut = auto ? r.f32() : 0;
-    const tint = auto ? 2 + Math.floor(9 * Math.pow(ut, 1.8)) : 0;
+    // `skyLit`: faint field stars are halo turn-off stars (white-yellow) and K/M dwarfs (orange-red):
+    // none blue (ramp 2–7, red-orange to cream)
+    const tint = lit ? 2 + Math.floor(6 * ut) : auto ? 2 + Math.floor(9 * Math.pow(ut, 1.8)) : 0;
     fg.push({
       w: [f(u[0] * fx), f(u[1] * fy), f(u[2] * fz)],
       tile,
@@ -299,6 +381,8 @@ export interface SkyDesc {
   fgTiles: number;
   /** `skyAuto`: 1 + the host's bulge weight, for the surface density that thins the deep field; 0 = off */
   thin: number;
+  /** `skyLit` (ADR 0132): galaxies carry a tint and a dimmed disc edge, the odd lensed image its true |mu| */
+  lit: boolean;
 }
 
 /** The smooth flag of an item (`skyAuto`): its drawing keeps at least half its width edge-on. */
@@ -332,6 +416,10 @@ export function packBg(bg: readonly BgGalaxy[]): Float32Array<ArrayBuffer> {
     new Uint32Array(out.buffer)[o + 8] = g.item;
     out[o + 9] = g.na;
     out[o + 10] = f(g.bulge);
+    // `skyLit`: the tint (bits 0–3) and the disc's last radius (bits 4–11, of LIT_DISC_MAX)
+    if (g.tint !== undefined)
+      new Uint32Array(out.buffer)[o + 11] =
+        (g.tint & 15) | (Math.round(((g.disc ?? LIT_DISC_MAX) / LIT_DISC_MAX) * 255) << 4);
   });
   return out;
 }
@@ -414,5 +502,6 @@ export function describeSky(
     massive: P.bulge > 0.5 || !!P.lensOn || !!P.merger || P.sersicN > 0,
     fgTiles,
     thin: P.skyAuto > 0 ? 1 + 2 * P.bulge : 0,
+    lit: P.skyAuto > 0 && P.skyLit > 0,
   };
 }

@@ -47,7 +47,8 @@ struct SkyU {
   stride_c: u32,
   stride_d: u32,
   stride_b: u32,
-  pad1: u32,
+  // `skyLit` (ADR 0132): 1 draws the deep field and its lenses by the literature
+  lit: u32,
 }
 
 const WARP_LENS: u32 = 5u;
@@ -61,6 +62,8 @@ const LENS_EXTRA: u32 = 3u;
 const LENS_SIDE: u32 = 3u;
 // the central image's least keep probability (LENS_CENTRAL_MIN, ADR 0128)
 const LENS_CENTRAL_MIN: f32 = 0.12;
+// a disc's largest last radius, the scale of the packed one (LIT_DISC_MAX, ADR 0132)
+const LIT_DISC_MAX: f32 = 1.6;
 const DOT_STRIDE: u32 = 256u;
 const ARMS_FLAG: u32 = 0x80000000u;
 // a smooth drawing keeps half its width edge-on (`skyAuto`)
@@ -214,6 +217,9 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
   let g0 = bg[b * 3u];
   let g1 = bg[b * 3u + 1u];
   let g2 = bg[b * 3u + 2u];
+  // `skyLit`: the tint in bits 0 to 3, the disc's last radius in bits 4 to 11 (ADR 0132)
+  let gw = bitcast<u32>(g2.w);
+  let lit = su.lit != 0u && gw != 0u;
   let idx = b * DOT_STRIDE + j;
   var lx = 0.0;
   var ly = 0.0;
@@ -235,6 +241,10 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
     if (rand_f32(su.key, STREAM_SKY_DOTS, idx, 4u) < 0.55) {
       th = ((log(R2 / 0.08 + 1.0) / 0.45) + 3.14159265358979 * floor(rand_f32(su.key, STREAM_SKY_DOTS, idx, 5u) * 2.0)) +
         rand_gauss_f(su.key, STREAM_SKY_DOTS, idx, 6u) * 0.35;
+    }
+    // `skyLit`: surface-brightness dimming takes a far disc's outskirts
+    if (lit && R2 > (f32((gw >> 4u) & 255u) / 255.0) * LIT_DISC_MAX) {
+      return;
     }
     R2 = min(R2, 1.6);
     lx = R2 * cos_f(th);
@@ -285,7 +295,7 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
       }
       let si = lens_image_at(sd.xy, kz);
       var smu = abs(si.m.x * si.m.w - si.m.z * si.m.y);
-      if (which >= 2u) {
+      if (which >= 2u && su.lit == 0u) {
         smu = max(smu, LENS_CENTRAL_MIN);
       }
       if (!(rand_f32(su.key, STREAM_SKY_DOTS, idx, 12u) < smu)) {
@@ -311,7 +321,11 @@ fn sky_dots(@builtin(global_invocation_id) id: vec3<u32>) {
   let p = sm_warp(pl, su.wobble);
   let c = cos_f(rot);
   let sn = sin_f(rot);
-  dots_out[s] = Instance(p, t, 1.0, vec4<f32>(c * size, sn * size, -(sn * size), c * size));
+  var alpha = 1.0;
+  if (lit) {
+    alpha = 1.0 + 2.0 * f32(gw & 15u);
+  }
+  dots_out[s] = Instance(p, t, alpha, vec4<f32>(c * size, sn * size, -(sn * size), c * size));
 }
 
 fn mul2(A: vec4<f32>, B: vec4<f32>) -> vec4<f32> {

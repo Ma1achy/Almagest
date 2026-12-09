@@ -83,6 +83,19 @@ const BASE: [string, Params][] = [
     'Einstein ring s7, lensAuto (central image)',
     presetParams('Lens: Einstein ring', 7, { lensField: 1, field: 1, lensAuto: 1 }),
   ],
+  // the deep field by the literature (ADR 0132): tinted dots, discs cut by depth, clustering, few
+  // stars; and the central image without its floor
+  ['Deep field s7, skyLit', presetParams('Deep field', 7, { skyAuto: 1, depthAuto: 1, skyLit: 1 })],
+  [
+    'Einstein ring s7, lensAuto, skyLit (central image, no floor)',
+    presetParams('Lens: Einstein ring', 7, {
+      lensField: 1,
+      field: 1,
+      lensAuto: 1,
+      skyAuto: 1,
+      skyLit: 1,
+    }),
+  ],
 ];
 
 run('deep field and foreground stars (GPU = CPU, L1)', async () => {

@@ -46,7 +46,7 @@ export const SKY_UNIFORM_LAYOUT: StructLayout = {
     ['stride_c', 'u32'],
     ['stride_d', 'u32'],
     ['stride_b', 'u32'],
-    ['pad1', 'u32'],
+    ['lit', 'u32'],
   ].map(([name, type], i) => ({
     name: name as string,
     type: type as 'u32' | 'f32',
@@ -361,7 +361,7 @@ export class GpuSky {
         stride_c: S.spec.strideCaps,
         stride_d: S.spec.strideDots,
         stride_b: S.spec.strideBlobs,
-        pad1: 0,
+        lit: S.lit ? 1 : 0,
       }),
     );
     if (S.spec.rows && S.spec.strideCaps)

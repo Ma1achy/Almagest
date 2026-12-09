@@ -41,6 +41,7 @@ import {
   SKY_LENS_EXTRA,
   SKY_LENS_SIDE,
   LENS_CENTRAL_MIN,
+  LIT_DISC_MAX,
   SKY_NP_MAX,
   SKY_NP_MIN,
   SMOOTH_FLAG,
@@ -129,6 +130,7 @@ function bg(X: SkyInputs, b: number) {
     item: X.bgU[o + 8] ?? 0,
     na: F[o + 9] ?? 2,
     bulge: F[o + 10] ?? 0,
+    lit: X.bgU[o + 11] ?? 0,
   };
 }
 
@@ -256,6 +258,12 @@ export function skyDot(
         f(f(f(Math.log(f(f(R2 / f(0.08)) + 1))) / f(0.45)) + f(Math.PI * Math.floor(f(r(5) * 2)))) +
           f(gs(6) * f(0.35)),
       );
+    // `skyLit` (ADR 0132): surface-brightness dimming takes a far disc's outskirts: a dot beyond
+    // the disc's last radius as seen is not drawn
+    if (X.S.lit && g.lit !== 0) {
+      const disc = f(f(f((g.lit >>> 4) & 255) / f(255)) * f(LIT_DISC_MAX));
+      if (R2 > disc) return false;
+    }
     R2 = Math.min(R2, f(1.6));
     lx = f(R2 * cosF(th));
     ly = f(R2 * sinF(th));
@@ -294,7 +302,9 @@ export function skyDot(
           : lensSide(X.view.lens, pq[0], pq[1], which as 0 | 1, true, kz);
       if (!si) return false;
       const mu0 = Math.abs(f(f(si.m[0] * si.m[3]) - f(si.m[2] * si.m[1])));
-      const mu = which >= 2 ? Math.max(mu0, LENS_CENTRAL_MIN) : mu0;
+      // `skyLit` (ADR 0132): the odd image keeps its true |mu| (~0.4% of the bright images' flux
+      // where one has been measured), so it is almost never seen
+      const mu = which >= 2 && !X.S.lit ? Math.max(mu0, LENS_CENTRAL_MIN) : mu0;
       if (!(r(12) < mu)) return false;
       lp = si;
     } else {
@@ -320,7 +330,8 @@ export function skyDot(
   outF[o] = px;
   outF[o + 1] = py;
   outU[o + 2] = t;
-  outF[o + 3] = 1;
+  // `skyLit`: the galaxy's tint rides in the dot's alpha, alpha + 2 · tint (ADR 0091)
+  outF[o + 3] = X.S.lit && g.lit !== 0 ? f(1 + f(2 * (g.lit & 15))) : 1;
   outF[o + 4] = f(c * size);
   outF[o + 5] = f(s * size);
   outF[o + 6] = f(-f(s * size));

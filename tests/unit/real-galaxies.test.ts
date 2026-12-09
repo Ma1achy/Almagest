@@ -76,6 +76,7 @@ describe('the 42 real galaxies', () => {
         armsAuto: undefined,
         skyAuto: undefined,
         lensAuto: undefined,
+        skyLit: undefined,
         dynAuto: undefined,
         orbitAuto: undefined,
         discAuto: undefined,
