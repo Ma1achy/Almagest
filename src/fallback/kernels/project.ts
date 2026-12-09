@@ -199,13 +199,15 @@ export function projectSample(
     const tau = dustTau(x, y, z, ci, V.dust ?? 0);
     if ((sf[o + 7] ?? 0) > Math.max(f(Math.exp(-tau)), C.c.tau_floor ?? 0)) return Cls.none;
   }
-  if (
-    (C.c.incl_dim ?? 0) > 0 &&
-    flags & (SampleFlag.dimDisc | SampleFlag.dimBulge) &&
-    randF32(C.c.key ?? 0, Stream.stippleCull, i, 2) >=
-      inclKeep(ci, (flags & SampleFlag.dimBulge) !== 0)
-  )
-    return Cls.none;
+  // `spiralLit` (ADR 0130): the light lost to inclination, T, is shared between fewer marks (kept
+  // with T^0.6) and smaller ones (size × T^0.2, area × T^0.4), so the ink still falls as T
+  let dimSize = 1;
+  if ((C.c.incl_dim ?? 0) > 0 && flags & (SampleFlag.dimDisc | SampleFlag.dimBulge)) {
+    const keep = inclKeep(ci, (flags & SampleFlag.dimBulge) !== 0);
+    if (randF32(C.c.key ?? 0, Stream.stippleCull, i, 2) >= f(Math.pow(keep, f(0.6))))
+      return Cls.none;
+    dimSize = f(Math.pow(keep, f(0.2)));
+  }
   const ca = V.cos_pa ?? 1;
   const sa = V.sin_pa ?? 0;
   const sc = V.scale ?? 84;
@@ -245,7 +247,7 @@ export function projectSample(
     inLane(qx, qy, C)
   )
     return Cls.none;
-  const size = sf[o + 5] ?? 0;
+  const size = f((sf[o + 5] ?? 0) * dimSize);
   const rot = sf[o + 6] ?? 0;
   if (cls === Cls.rstar) {
     // a drawn star (M7): the hand wobble acts on each point of the drawing (vector-expand), not

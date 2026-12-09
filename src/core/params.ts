@@ -7,6 +7,8 @@
  * camera (src/view/camera.ts). Hidden state of the reference (`homeFor`, app23.js:L445) becomes
  * explicit parameters when lensing and overlays arrive (M7, M9).
  */
+import { randF32 } from './rng';
+import { Stream } from './streams';
 
 export const DEF = {
   seed: 7,
@@ -196,17 +198,43 @@ export const OUTER_RING_MAX = 3.2;
 /** The outer ring's axis ratio: R1 rings are elongated across the bar, R2 rings along it. */
 export const OUTER_RING_Q = 0.82;
 
+/** A ring this strong is the galaxy's subject (the 'Ringed' preset): its outer ring is always drawn. */
+export const OUTER_RING_ALWAYS = 0.85;
+/** The outer ring's draw: Stream.ringKnots, just below the knot groups' indices (GROUP_INDEX). */
+const OUTER_RING_DRAW = (1 << 24) - 1;
+
 /**
- * With `spiralLit` (ADR 0130), the radius of a barred, ringed galaxy's outer ring, or 0 for none.
- * Real outer rings lie at about 2.2 times the inner ring, which is about the bar's length (Buta &
- * Combes 1996; Comerón et al. 2014, arXiv:1312.0866), elongated across the bar (R1) or along it
- * (R2); the sampler (stipple.ts, stipple.wgsl) draws the same radius.
+ * With `spiralLit` (ADR 0130), the share of ringed galaxies (`ring` > 0.1) that also have an outer
+ * ring. ARRAKIS (Comerón et al. 2014, arXiv:1312.0866) finds inner rings in 35% of disc galaxies
+ * and outer rings in 16%, so about 0.46 of a ringed galaxy's chances; barred galaxies are 1.7
+ * times as likely to have an outer ring and 1.3 times an inner one (so ×1.3 given a ring), and
+ * outer rings are mostly early types (−1 ≤ T ≤ 4). Bar strength and bulge weight the 0.46:
+ * 0.46 · (0.85 + 0.3·bar) · (0.7 + 0.6·min(1, bulge/0.4)), 0.27 for an unbarred, bulgeless disc
+ * to 0.69 for a strongly barred early type.
+ */
+export function outerRingRate(P: Pick<Params, 'bar' | 'bulge'>): number {
+  const bar = Math.min(1, Math.max(0, P.bar));
+  const early = Math.min(1, Math.max(0, P.bulge / 0.4));
+  return 0.46 * (0.85 + 0.3 * bar) * (0.7 + 0.6 * early);
+}
+
+/**
+ * With `spiralLit` (ADR 0130), the radius of a ringed galaxy's outer ring, or 0 for none. Real
+ * outer rings lie at about 2.2 times the inner ring (Buta & Combes 1996), elongated across the bar
+ * (R1) or along it (R2) (Comerón et al. 2014); the sampler (stipple.ts, stipple.wgsl) draws the
+ * same radius. Which ringed galaxies have one is drawn from the seed at `outerRingRate`, except
+ * that a galaxy whose ring is its subject (`ring` ≥ 0.85, the 'Ringed' preset) always does.
  */
 export function outerRingOf(
-  P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring'> &
+  P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring' | 'bulge' | 'seed'> &
     Partial<Pick<Params, 'spiralLit' | 'merger'>>,
 ): number {
-  if (!((P.spiralLit ?? 0) > 0) || !(P.bar > 0.05) || !(P.ring > 0.1) || P.merger) return 0;
+  if (!((P.spiralLit ?? 0) > 0) || !(P.ring > 0.1) || P.merger) return 0;
+  if (
+    P.ring < OUTER_RING_ALWAYS &&
+    randF32(P.seed >>> 0, Stream.ringKnots, OUTER_RING_DRAW, 0) >= outerRingRate(P)
+  )
+    return 0;
   return Math.min(Math.fround(ringROf(P) * Math.fround(OUTER_RING_RATIO)), OUTER_RING_MAX);
 }
 

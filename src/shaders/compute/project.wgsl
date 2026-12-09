@@ -148,12 +148,17 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
       return;
     }
   }
-  // spiralLit (ADR 0130): the disc and the bulge dim with inclination (Driver et al. 2007)
+  // spiralLit (ADR 0130): the light lost to inclination, T (Driver et al. 2007), is shared between
+  // fewer marks (kept with T^0.6) and smaller ones (size × T^0.2), so the ink still falls as T
+  var dim_size = 1.0;
   if (culls.incl_dim > 0.0 && (s.cls & (FLAG_DIM_DISC | FLAG_DIM_BULGE)) != 0u) {
-    if (rand_f32(culls.key, STREAM_STIPPLE_CULL, i, 2u) >= incl_keep(view.cos_i, (s.cls & FLAG_DIM_BULGE) != 0u)) {
+    let keep = incl_keep(view.cos_i, (s.cls & FLAG_DIM_BULGE) != 0u);
+    if (rand_f32(culls.key, STREAM_STIPPLE_CULL, i, 2u) >= pow(keep, 0.6)) {
       return;
     }
+    dim_size = pow(keep, 0.2);
   }
+  let size = s.size * dim_size;
   var q = s.pos.xy;
   var pk = 1.0;
   if ((s.cls & FLAG_SERSIC2D) == 0u) {
@@ -177,7 +182,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     // its centre (a vector mark, app23.js:L171); the size grows with the zoom, ZL (app23.js:L183)
     let pd = culls.pen_dot;
     let zl = pow(view.scale / 84.0, 0.45);
-    let sz = max(3.2 * pd, min((20.0 * pd) * zl, (s.size * pk) * zl));
+    let sz = max(3.2 * pd, min((20.0 * pd) * zl, (size * pk) * zl));
     var ps = min(max(0.3 + 0.03 * sz, 0.36), 0.5);
     if ((s.cls & FLAG_BRIGHT) != 0u) {
       ps = 0.58;
@@ -191,7 +196,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   let pos = sm_warp(pre, culls.wobble);
   let c = cos_f(s.rot);
   let sn = sin_f(s.rot);
-  let msz = (s.size * pk) * persp_zoom(view);
+  let msz = (size * pk) * persp_zoom(view);
   // a dot's tint rides in its alpha: 1 + 2 * tint (ADR 0091)
   let tint = (s.cls >> 13u) & 15u;
   projected[i] = Instance(pos, s.tile, 1.0 + 2.0 * f32(tint), vec4<f32>(c * msz, sn * msz, -(sn * msz), c * msz));

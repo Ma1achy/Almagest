@@ -814,13 +814,10 @@ fn sample(i: u32) {
     // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
     flags_out = FLAG_LANE;
   }
-  // `spiralLit`: the view tier dims the disc (bar, ring, disc) and the bulge by inclination (ADR 0130)
+  // `spiralLit`: the view tier dims the bulge by the screen law and everything else (halo, bar,
+  // ring, disc) by the slab law, with inclination (ADR 0130)
   if ((flags & FLAG_INCL_DIM) != 0u) {
-    if (comp >= 2u) {
-      flags_out = flags_out | FLAG_DIM_DISC;
-    } else if (comp == 0u) {
-      flags_out = flags_out | FLAG_DIM_BULGE;
-    }
+    flags_out = flags_out | select(FLAG_DIM_DISC, FLAG_DIM_BULGE, comp == 0u);
   }
   var u_tau = 0.0;
   if (galaxy.dust > 0.0 && comp != 1u) {
@@ -948,6 +945,8 @@ fn sample_extra(j: u32) {
   rng_stream = select(STREAM_CLUMPS, STREAM_RING_KNOTS, ring);
   rng_index = (g.tag >> 8u) * GROUP_STRIDE + local;
   rng_draw = 0u;
+  // `spiralLit`: knots, clump marks and their drawn stars sit in the disc and dim with it (ADR 0130)
+  let dim = select(0u, FLAG_DIM_DISC, (galaxy.flags & FLAG_INCL_DIM) != 0u);
   if (local >= g.count) {
     // a drawn star: at the ring knot's centre (bright with probability 0.6), or scattered over the
     // clump (the first bright with probability 0.55), always `young` (app23.js:L288, L296)
@@ -964,7 +963,7 @@ fn sample_extra(j: u32) {
         forced = next() < 0.55;
       }
     }
-    put_star(i, p, 0u, 0.0, draw_star(true, forced));
+    put_star(i, p, dim, 0.0, draw_star(true, forced));
     return;
   }
   let x = g.c.x + gauss() * g.s;
@@ -977,12 +976,12 @@ fn sample_extra(j: u32) {
   if (next() < select(0.25, 0.5, ring)) {
     let tile = pool[min(KNOT_POOL - 1u, u32(floor(next() * f32(KNOT_POOL))))];
     let size = (3.0 + 4.0 * next()) * galaxy.pen_dot;
-    put(i, p, CLS_KNOT, tile, size, next() * 6.28, 0.0);
+    put(i, p, CLS_KNOT | dim, tile, size, next() * 6.28, 0.0);
     return;
   }
   let t = dot_tile();
   let k = select(0.8, 0.9, ring) + 0.5 * next();
-  put(i, p, CLS_YOUNG, t, dot_base[t] * k, next() * 6.28, 0.0);
+  put(i, p, CLS_YOUNG | dim, t, dot_base[t] * k, next() * 6.28, 0.0);
 }
 
 @compute @workgroup_size(64)

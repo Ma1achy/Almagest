@@ -735,11 +735,9 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   if (comp === 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
   // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
   if (comp < 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
-  // `spiralLit`: the view tier dims the disc (bar, ring, disc) and the bulge by inclination (ADR 0130)
-  if (flags & GalaxyFlag.inclDim) {
-    if (comp >= 2) flagsOut |= SampleFlag.dimDisc;
-    else if (comp === 0) flagsOut |= SampleFlag.dimBulge;
-  }
+  // `spiralLit`: the view tier dims the bulge by the screen law and everything else (halo, bar,
+  // ring, disc) by the slab law, with inclination (ADR 0130)
+  if (flags & GalaxyFlag.inclDim) flagsOut |= comp === 0 ? SampleFlag.dimBulge : SampleFlag.dimDisc;
   let uTau = 0;
   if (g.dust > 0 && comp !== 1) {
     // the extinction cull's random number, stored for the view tier (app23.js:L262)
@@ -895,6 +893,8 @@ export function sampleExtra(
     ((tag >>> 8) * GROUP_STRIDE + local) >>> 0,
     ring ? Stream.ringKnots : Stream.clumps,
   );
+  // `spiralLit`: knots, clump marks and their drawn stars sit in the disc and dim with it (ADR 0130)
+  const dim = g.flags & GalaxyFlag.inclDim ? SampleFlag.dimDisc : 0;
   const put = (
     x: number,
     y: number,
@@ -907,7 +907,7 @@ export function sampleExtra(
     fo[o] = x;
     fo[o + 1] = y;
     fo[o + 2] = z;
-    uo[o + 3] = cls >>> 0;
+    uo[o + 3] = (cls | dim) >>> 0;
     uo[o + 4] = tile >>> 0;
     fo[o + 5] = size;
     fo[o + 6] = rot;
