@@ -379,7 +379,7 @@ export function dustLanes(
     pts,
     // a bar's lanes are foreshortened with the inclination: the gap's width in the plate is wider by a
     // few px so that it still reads (`barEnds`, ADR 0125)
-    laneR: 3.5 + 3 * P.dustScribble + (P.barEnds > 0 && P.bar > 0.05 && e <= 74 ? 3 : 0),
+    laneR: 3.5 + 3 * P.dustScribble,
     screenPts: e > 74,
     screenLines: e > 72,
     lines: dustLines(P, V, penlines, incl, key, picks?.lines),

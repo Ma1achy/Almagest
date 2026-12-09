@@ -819,26 +819,35 @@ fn sample(i: u32) {
     }
   }
 
-  // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
-  // along either lane, in the plane, is dropped with a probability that falls off across it
+  // the bar's two dust lanes are a thin slit through the bar and the disc, not the bulge (`barArms`,
+  // ADR 0125): a sample in a band 0.02 of the bar's length wide along either lane, in the plane, is
+  // dropped with a probability of at most 0.6 that falls off across it
   // a star that survives beside the gap is seen through its dust: the colour plate reddens it
   var lane_red = false;
-  if ((flags & FLAG_BAR_ARMS) != 0u && comp != 3u) {
+  if ((flags & FLAG_BAR_ARMS) != 0u && (comp == 2u || comp == 4u)) {
     let bl = galaxy.bar_len;
     let u = abs(p.x) / bl;
-    if (u >= 0.1 && u <= 0.92 && abs(p.z) < select(0.15, 0.45, comp < 2u) * bl) {
+    if (u >= 0.1 && u <= 0.92 && abs(p.z) < 0.15 * bl) {
       let s = select(1.0, -1.0, p.x < 0.0);
-      let yl = (-s * bl) * (0.07 + 0.08 * (u * u));
+      var yl = (-s * bl) * (0.07 + 0.08 * (u * u));
+      // the lane follows the bar's hooked end, as its drawn lane does (ADR 0129)
+      let uh = u - BAR_HOOK_U;
+      if (uh > 0.0) {
+        let t = uh / (1.0 - BAR_HOOK_U);
+        let t2 = t * t;
+        yl = yl + s * ((BAR_TIP_Y * (t2 * t2)) * bl);
+      }
       let d = abs(p.y - yl);
-      // a flat core (the gap) of 0.09 of the bar's length each side, then a Gaussian shoulder
-      let c = 0.09 * bl;
-      let w = 0.03 * bl;
+      // a flat core (the slit) of 0.01 of the bar's length each side, then a Gaussian shoulder
+      let c = 0.015 * bl;
+      let w = 0.008 * bl;
       let dd = max(d - c, 0.0);
-      if (d < c + 3.0 * w && next() < 0.97 * exp(-((dd * dd) / ((2.0 * w) * w)))) {
+      if (d < c + 3.0 * w && next() < 0.6 * exp(-((dd * dd) / ((2.0 * w) * w)))) {
         put(i, none, CLS_NONE, 0u, 0.0, 0.0, 0.0);
         return;
       }
-      if (d < c + 3.0 * w) {
+      // the stars within 0.1 of the bar's length of the lane are seen through its dust
+      if (d < 0.1 * bl) {
         lane_red = true;
       }
     }
@@ -854,9 +863,6 @@ fn sample(i: u32) {
     if (comp == 2u && (flags & FLAG_BAR_ARMS) != 0u) {
       flags_out = flags_out | FLAG_LANE;
     }
-  } else if ((flags & FLAG_BAR_ARMS) != 0u) {
-    // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
-    flags_out = FLAG_LANE;
   }
   // `spiralLit`: the view tier dims the bulge by the screen law and everything else (halo, bar,
   // ring, disc) by the slab law, with inclination (ADR 0130)
