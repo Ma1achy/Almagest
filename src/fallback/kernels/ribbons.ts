@@ -39,7 +39,7 @@ import { HATCH_FLAT, HATCH_PEN } from '../../model/lanes';
 import type { ViewDesc } from '../../view/camera';
 import { smWarp } from '../../view/warp';
 import type { NoiseField } from '../../core/noise';
-import { INSTANCE_WORDS, perspK } from './project';
+import { inclKeep, INSTANCE_WORDS, perspK } from './project';
 
 const f = Math.fround;
 const sqrt = (x: number) => f(Math.sqrt(x));
@@ -149,6 +149,8 @@ export function measureCurves(
     stF[so + 2] = kpx;
     stU[so + 3] = reps;
     stF[so + 5] = flags & CurveFlag.edgeAlpha ? rib.edge_alpha : (cf[o + 5] ?? 1);
+    // `spiralLit` (ADR 0130): the galaxy's own line-work dims with inclination as the disc does
+    if (flags & CurveFlag.dim) stF[so + 5] = f((stF[so + 5] ?? 0) * inclKeep(V?.cos_i ?? 1, false));
     // the ink's width follows the depth of the curve's middle point (ADR 0084)
     let dk = 1;
     if (V && p3 && (V.persp ?? 0) !== 0 && n > 0) {

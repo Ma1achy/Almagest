@@ -42,7 +42,19 @@ The two rules the first cut left (`docs/research/spiral-discs.md` §2.6 and §5.
       | the same with bulge 0.4 | 0.681 | 0.661 |
       | 'Ringed' | 1 | — |
 
-    - **Surprise.** Of 2513 non-merger, non-lens Surprise galaxies, 9.2% get an outer ring, against 16% in ARRAKIS. Surprise rings only 17.9% of galaxies, against 35% with inner rings in ARRAKIS, and this branch does not change how Surprise draws `ring`.
+    - **Surprise.** Under the flag, Surprise draws its rings at the literature rate.
+      - **Where the draw happens.** A galaxy whose preset sets no ring still takes v21's uniform draw at v21's place in the sequence. Under the flag it is compared with `litRingRate(bar, bulge)` = 0.25 · (1.15 barred, 0.88 not) · (0.7 + 0.75·min(1, bulge/0.4)) once the bulge is drawn, instead of with v21's flat 0.12. ARRAKIS finds inner rings in 35% of disc galaxies, 1.3 times as often when barred, and mostly in early types.
+      - **The sequence is unchanged.** With and without the flag, only arms and ring differ.
+      - **Measured.** Over the 1608 disc galaxies (not a merger or lens, bulge < 0.9) among 4000 Surprise draws:
+
+        | | flag off | flag on |
+        |---|---|---|
+        | ringed | 22.2% | 34.0% |
+        | ringed, barred | 34.6% | 47.9% |
+        | ringed, unbarred | 14.5% | 25.4% |
+        | outer ring | 11.4% | 16.9% |
+
+        ARRAKIS gives 35% for inner rings and 16% for outer rings. The barred to unbarred ratio, 1.9, runs above ARRAKIS's 1.3 because the presets that set their own ring are mostly barred.
   - **Unbarred galaxies.** An unbarred ringed galaxy can now have an outer ring too, at a lower rate. In ARRAKIS, outer rings are not confined to barred galaxies.
   - **Radius rule.** The radius scales the inner ring, not the bar, so the outer ring can never fall inside the inner one. That happens on the 'Barred spiral' preset, where `ringR` is 1.35 and the bar's length is 0.5. The bar's length, shape and lanes are read and never changed; claude/barred-coherent and claude/bar-lane-2 own them.
   - **Measured.** On the 'Barred spiral' preset, where it is drawn, the inner ring is 1.35 and the outer ring 2.96. That is 2.19 times the inner ring but 5.9 times the bar, because this preset's inner ring is already 2.7 times its bar. Under `barEnds` + `barAuto` the inner ring is 1.56 (1.2 a_bar) and the outer ring reaches the 3.2 cap, at 2.46 a_bar. The bar–arm–bulge work is moving that inner ring to about 1.1 a_bar, which will put the outer ring near 2.4 a_bar with no change here.
@@ -62,10 +74,16 @@ The two rules the first cut left (`docs/research/spiral-discs.md` §2.6 and §5.
     - The halo, bar, ring and disc (components 1–4) take `dimDisc`, the slab law. The halo is given the milder law because its light at large radius passes through the disc's slab, not the centre's screen.
     - The knots, clump marks and the drawn stars of both (the `extra` entry point and `sampleExtra`) also take `dimDisc`, as do the stipple's own drawn stars.
   - **The view tier.** The stipple has no inclination of its own, because the camera orbits, so the dimming happens at the view tier: `inclKeep` in `project.ts` and `incl_keep` in `project.wgsl`. It is switched by the culls uniform's `incl_dim` word, which was the spare `pad2`.
-  - **Splitting the loss.** The lost light T is shared between fewer marks and smaller ones. A mark is kept when `randF32(key, stippleCull, i, 2)` < T^0.6, and its size is multiplied by T^0.2. Its area falls as T^0.4, so count × area falls as T.
-    - Measured on 'Grand design' s7 at 80°: ink (Σ size²) comes within 5% of the T-weighted prediction, and the count within 3% of T^0.6.
-    - Dots carry no tone of their own (their alpha carries the tint, ADR 0091), so size is the second channel.
-  - **On the plates.** On 'Grand design' s7 at 88°, dark-pixel ink is 0.64 of #57's (0.67 when only dots were culled). The barred s6 plate face-on gains 12% from the outer ring and loses nothing to dimming.
+  - **Splitting the loss.** The lost light T is shared between fewer marks, smaller ones and paler ones.
+    - A mark is kept when `randF32(key, stippleCull, i, 2)` < T^0.5.
+    - A sprite (dot, knot, sparkle) takes T^0.125 in size and T^0.25 in alpha. Its alpha is the fractional part of the word that also carries its tint (alpha + 2·tint, ADR 0091), so a tone below 1 keeps the tint.
+    - A drawn star takes T^0.25 in size, because its alpha word holds its pen scale.
+    - Either way, count × area × alpha falls as T.
+    - Measured on 'Grand design' s7 at 80°: ink (Σ size² · alpha) comes within 5% of the T-weighted prediction, and the count within 3% of T^0.5.
+  - **Line-work.** The galaxy's line-work and placed drawings dim by the disc's law through their alpha.
+    - **Ribbons.** A curve whose role is the galaxy's light carries `CurveFlag.dim` when `dimsLines(P)` holds (spiralLit, not a flat Sérsic). Those roles are arms, arm pieces and fibres, spurs, rings, the bar, the edge-on stroke and the outline. Dust wisps, lane rings, jets, streams, tails and shells are not flagged. `measureCurves` and `measure` (ribbons.wgsl) multiply such a curve's alpha by T(cos i). The lens fallback now passes its view's cos i too.
+    - **Placed drawings.** Rows from the arms, whole, env, rings and bars sheets get their alpha in VInst word 22 (`pad1`), as f32 bits, with 0 meaning 1, so every other writer stays v21. `vectorView` writes T(cos i) there. `expandCap`, `expandDot` and `expandBlob` and their WGSL twins (`row_alpha`) draw capsules, dots and blobs at that alpha. The value is computed once on the CPU for both engines.
+  - **On the plates.** On 'Grand design' s7 at 88°, summed darkness is 0.83 of #57's and dark-pixel share 0.67. The plate saturates where marks overlap, so its ink falls less than the model's 0.96 mag. The barred s6 plate face-on gains 12% from the outer ring and loses nothing to dimming.
 - **The core.** At flag 0 there is no flag bit, no extra draw and `incl_dim` is 0, so the core stays v21.
 
 ## Tests
@@ -77,18 +95,27 @@ The two rules the first cut left (`docs/research/spiral-discs.md` §2.6 and §5.
   - stars gathering on its ellipse for both seed parities;
   - the dimming's face-on and edge-on values, and its monotonic fall, with the bulge falling faster;
   - the dim flags present only under the flag, and on every light (halo, knots, clump marks, drawn stars);
-  - ink falling as T, and the count as T^0.6.
+  - ink falling as T, and the count as T^0.5;
+  - Surprise ringing 30–40% of disc galaxies and putting outer rings on 13–20% under the flag, with its random sequence unchanged;
+  - the line-work's alpha × T by role, none without the flag;
+  - the placed drawings' word-22 alpha by sheet, and capsules drawn below alpha 1.
 - GPU parity: `tests/gpu/stipple.ts` covers:
   - Grand design, Loose open arms and Flocculent with `spiralLit` at 55°;
   - 'Barred spiral' with `spiralLit` and ring 0.9: s6 at 60°, s7 at 0° and s7 at 85°;
   - 'Ringed' s3 at 75°.
 
-  `tests/gpu/merger.ts` covers 'long tails s7, spiralLit'.
+  `tests/gpu/ribbons.ts` covers 'Barred spiral' s4242 at 70° with a ribbon bar and ring, and 'Edge-on with dust' s7, both with `spiralLit`. `tests/gpu/vectors.ts` covers 'Ringed' s4242 and 'Barred spiral' s7 at 55° with `spiralLit`, and now compares capsule, dot and blob alpha. `tests/gpu/merger.ts` covers 'long tails s7, spiralLit'.
+
+  The ribbons and vectors suites already failed on #57's head, with the same flag-off cases failing on both branches and by the same amounts:
+  - ribbons: 'Barred spiral s4242' at zoom 2, 'Flocculent s7' in orbit, 'every curve' at zoom 2;
+  - vectors: 'every part' at home.
+
+  Each failure is a raster edge difference. The new `spiralLit` cases pass.
 
 ## Not done
 
-- Surprise's own ring rate (17.9%) holds the outer ring's share of Surprise galaxies at 9.2%, below ARRAKIS's 16%.
+- Under the flag, Surprise's rings are 1.9 times as common in barred galaxies as unbarred, against ARRAKIS's 1.3, because the presets with their own rings are mostly barred.
 - The inner ring stays wherever `ringROf` puts it. On the 'Barred spiral' preset that is 2.7 a_bar, not the ≈ 1–1.2 a_bar of the literature. The bar–arm–bulge work owns it.
-- Dimming changes how many marks are drawn and how big they are, not their tone. It does not touch the dust lanes, the ribbons or the plate. The galaxy's vector parts (arms drawn as ribbons, rings, the bar's drawing) are not dimmed.
+- Line-work dims by alpha only, not width. The dust (hatching, lanes, wisps) and the plate are not dimmed.
 - The pitch–type relation is weak, so the clamp only removes pitches no spiral of that type has. It does not move a spiral towards a typical value.
 - The downstream offset is a fixed 5% of R. It is not derived from the pattern speed or corotation, so it also applies outside corotation, where the order would reverse.

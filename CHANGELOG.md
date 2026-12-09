@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Surprise rings at the literature rate, and the line-work dims too (ADR 0130, amended), with `spiralLit`.
+  - Surprise's ring draw keeps v21's place in the sequence. Under the flag its chance is 0.25 · (1.15 barred, 0.88 not) · (0.7 + 0.75·min(1, bulge/0.4)), instead of 0.12. Over 4000 draws, 34.0% of disc galaxies are ringed (22.2% without the flag) and 16.9% have an outer ring. ARRAKIS gives 35% and 16%.
+  - The galaxy's ribbons (arms, spurs, bar, rings, edge-on stroke, outline) and its placed arm, whole, envelope, ring and bar drawings dim through their alpha by the disc's law, on both engines. Dust is unchanged.
+  - Sprites now take part of T in alpha too: count T^0.5, size T^0.125, alpha T^0.25.
 - The outer ring's frequency, and dimming of every light (ADR 0130, amended), with `spiralLit`.
   - The seed picks which ringed galaxies get an outer ring, at 0.46 · (0.85 + 0.3·bar) · (0.7 + 0.6·min(1, bulge/0.4)). That rate comes from ARRAKIS: 16% of galaxies have an outer ring and 35% an inner one, with barred and early types more likely.
   - Over 4000 seeds, 0.515 of 'Barred spiral' galaxies get one, and 0.405 with no bar. 'Ringed' (ring ≥ 0.85) always has one. Over Surprise the share is 9.2%.
