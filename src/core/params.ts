@@ -142,6 +142,7 @@ export const DEF = {
   skyAuto: 0,
   lensAuto: 0,
   skyLit: 0,
+  skySpikes: 'hst',
   dynAuto: 0,
   orbitAuto: 0,
   discAuto: 0,

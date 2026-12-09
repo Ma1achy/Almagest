@@ -28,6 +28,7 @@ import { availablePresets, cardTitle, describe, FAMILY_TITLES, needs } from './d
 import { downloadBlob, pngBlob, type ExportSource } from './export';
 import { FEATURE_MILESTONE, type Features, type FeatureName, type IconSpec } from './layout';
 import type { OrbitState } from './orbit';
+import { quadOrDouble } from '../core/lens-mix';
 import { surprise } from './surprise';
 import { applySurface, rememberSurface } from './theme';
 import {
@@ -379,7 +380,10 @@ export function mountPage(opts: PageOptions): Page {
     b.classList.add('pull');
     const r = surprise(Math.random, availablePresets(features), features);
     const extra = opts.variantOverrides?.(r.preset) ?? {};
-    commit('preset', toPreset(st, r.preset, { ...r.P, ...extra }));
+    const P = { ...r.P, ...extra };
+    // `skyLit` (ADR 0132): a surprise lens is a quad or a double in the literature's proportion
+    const mix = P.skyLit > 0 ? quadOrDouble(r.preset, P, Math.random(), Math.random()) : {};
+    commit('preset', toPreset(st, r.preset, { ...P, ...mix }));
   });
 
   // ---- exports and the link

@@ -10,6 +10,7 @@ import { describeSky, skyKinds, SkyKind } from '../../src/model/sky';
 import { packedLibrary } from '../../src/model/vectors';
 import { packNoise } from '../../src/core/noise';
 import { cameraOf, viewDesc } from '../../src/view/camera';
+import { LIT_SPIKE_SLOTS } from '../../src/model/sky';
 import { META } from './support/vectors';
 
 const lib = packedLibrary(META.vectors);
@@ -44,9 +45,15 @@ it.skipIf(process.env.LIT === undefined)('probe', () => {
       new Float32Array(0),
       packNoise(),
     );
+    const sb = new ArrayBuffer(Math.max(1, S.nFg * LIT_SPIKE_SLOTS) * 32);
+    const sp = { F: new Float32Array(sb), U: new Uint32Array(sb) };
     const tmpF = new Float32Array(8);
     for (let i = 0; i < S.nFg; i++)
-      if (fgStar(X, i, tmpF, new Uint32Array(tmpF.buffer), 0)) visStars++;
+      if (
+        fgStar(X, i, tmpF, new Uint32Array(tmpF.buffer), 0, sp) ||
+        sp.F[i * LIT_SPIKE_SLOTS * 8 + 4]
+      )
+        visStars++;
     const pts: [number, number][] = [];
     for (let b = 0; b < S.nBg; b++) {
       const v = cullGalaxy(X, b);
@@ -91,6 +98,16 @@ it.skipIf(process.env.LIT === undefined)('probe', () => {
     starSlope: slope(starSizes, 0.1, 0.9),
     appR: [0.1, 0.5, 0.9, 0.99].map((q) => sizes[Math.floor(sizes.length * q)]),
     pairExcess: pairs / pairsRand,
+    // differential counts: galaxies per 0.5 mag (m = -5 log appR), brightest first
+    hist: (() => {
+      const h: number[] = [];
+      const m0 = -5 * Math.log10(sizes[sizes.length - 1] ?? 1);
+      for (const a of sizes) {
+        const i = Math.floor((-5 * Math.log10(a) - m0) / 0.5);
+        h[i] = (h[i] ?? 0) + 1;
+      }
+      return Array.from({ length: h.length }, (_, i) => h[i] ?? 0);
+    })(),
     nearKinds,
     farKinds,
     irrNear: (nearKinds[SkyKind.irregular] ?? 0) / sum(nearKinds),

@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { presetParams } from '../../src/core/presets';
 import { LIT_RING_PER_RE, RING_R_PAGE, lensRingOverrides } from '../../src/core/lens-ring';
-import { cullGalaxy, fgStar, skyInputs } from '../../src/fallback/kernels/sky';
+import { cullGalaxy, fgSpikes, fgStar, skyInputs } from '../../src/fallback/kernels/sky';
+import { LIT_QUAD_SHARE, quadOrDouble } from '../../src/core/lens-mix';
 import {
   BG_WORDS,
   LIT_DISC_MAX,
@@ -21,6 +22,7 @@ import { packedLibrary } from '../../src/model/vectors';
 import { packNoise } from '../../src/core/noise';
 import { deflection, lensModel } from '../../src/sim/lens';
 import { cameraOf, viewDesc } from '../../src/view/camera';
+import { LIT_DOT_FILL, LIT_SPIKE_SHORT, LIT_SPIKE_SLOTS, LIT_SPIKE_W } from '../../src/model/sky';
 import { META } from './support/vectors';
 
 const lib = packedLibrary(META.vectors);
@@ -50,8 +52,15 @@ function survey(lit: number) {
       new Float32Array(0),
       packNoise(),
     );
+    const sb = new ArrayBuffer(Math.max(1, S.nFg * LIT_SPIKE_SLOTS) * 32);
+    const sp = { F: new Float32Array(sb), U: new Uint32Array(sb) };
     const tmp = new Float32Array(8);
-    for (let i = 0; i < S.nFg; i++) if (fgStar(X, i, tmp, new Uint32Array(tmp.buffer), 0)) stars++;
+    for (let i = 0; i < S.nFg; i++)
+      if (
+        fgStar(X, i, tmp, new Uint32Array(tmp.buffer), 0, sp) ||
+        sp.F[i * LIT_SPIKE_SLOTS * 8 + 4]
+      )
+        stars++;
     const pts: [number, number][] = [];
     for (let b = 0; b < S.nBg; b++) {
       const v = cullGalaxy(X, b);
@@ -73,10 +82,40 @@ function survey(lit: number) {
 }
 
 /** dlogN/dm between two quantiles of the apparent sizes, with m = −5 log appR at fixed surface brightness */
-function countSlope(sorted: number[], lo: number, hi: number) {
-  const a = sorted[Math.floor(sorted.length * lo)] ?? 1;
-  const b = sorted[Math.floor(sorted.length * hi)] ?? 1;
-  return Math.log10((1 - lo) / (1 - hi)) / (5 * Math.log10(b / a));
+/**
+ * The faint count slope dlogN/dm: galaxies per 0.5 mag (m = −5 log appR, constant surface
+ * brightness), a least-squares fit over the 2 mag up to the median galaxy
+ */
+function faintSlope(appR: number[]) {
+  const ms = appR.map((a) => -5 * Math.log10(a));
+  const m0 = Math.min(...ms);
+  const h: number[] = [];
+  for (const m of ms) {
+    const i = Math.floor((m - m0) / 0.5);
+    h[i] = (h[i] ?? 0) + 1;
+  }
+  // the window ends at the median galaxy: the faint half's rise, not the plate's cut-off beyond it
+  let pk = 0;
+  for (let c = 0; pk < h.length; pk++) {
+    c += h[pk] ?? 0;
+    if (c >= ms.length / 2) break;
+  }
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = Math.max(0, pk - 4); i <= pk; i++)
+    if ((h[i] ?? 0) > 0) {
+      xs.push(i * 0.5);
+      ys.push(Math.log10(h[i] ?? 1));
+    }
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  let num = 0;
+  let den = 0;
+  xs.forEach((x, k) => {
+    num += (x - mx) * ((ys[k] ?? 0) - my);
+    den += (x - mx) * (x - mx);
+  });
+  return num / den;
 }
 
 const off = survey(0);
@@ -101,12 +140,11 @@ describe('the flag off', () => {
 });
 
 describe('rule 1: counts and colours', () => {
-  it('counts rise faster per magnitude than before (faint 0.14 → ≥ 0.2, bright ≈ 0.4)', () => {
-    expect(countSlope(off.appR, 0.1, 0.5)).toBeLessThan(0.18);
-    expect(countSlope(on.appR, 0.1, 0.5)).toBeGreaterThan(0.2);
-    const bright = countSlope(on.appR, 0.5, 0.95);
-    expect(bright).toBeGreaterThan(0.33);
-    expect(bright).toBeLessThan(0.55);
+  it('counts keep rising at the faint end: about 0.3 a magnitude to the plate’s limit (was ≈ 0.1)', () => {
+    expect(faintSlope(off.appR)).toBeLessThan(0.2);
+    const lit = faintSlope(on.appR);
+    expect(lit).toBeGreaterThan(0.25);
+    expect(lit).toBeLessThan(0.45);
   });
 
   it('makes the faint population blue and white, the passive red a minority', () => {
@@ -116,7 +154,7 @@ describe('rule 1: counts and colours', () => {
         tints.push(g.tint ?? 0);
     const red = tints.filter((t) => t >= 1 && t <= 5).length;
     const blueWhite = tints.filter((t) => t >= 6 && t <= 11).length;
-    expect(tints.every((t) => t >= 3 && t <= 10)).toBe(true);
+    expect(tints.every((t) => t >= 3 && t <= 11)).toBe(true);
     expect(red / tints.length).toBeGreaterThan(0.08);
     expect(red / tints.length).toBeLessThan(0.3);
     expect(blueWhite).toBeGreaterThan(3 * red);
@@ -151,7 +189,10 @@ describe('rule 2: dimming, sizes and the irregulars by depth', () => {
   it('has irregulars ≲ 15% near and the most common class far', () => {
     const irr = (gs: typeof all) =>
       gs.filter((g) => kinds[g.item] === SkyKind.irregular).length / gs.length;
-    const nearest = sorted.slice(0, Math.floor(sorted.length / 20));
+    // the brightest 5% (size over depth): the local, bright galaxies of the literature's ≲10%
+    const nearest = [...all]
+      .sort((a, b) => b.rad / depth(b.w) - a.rad / depth(a.w))
+      .slice(0, Math.floor(all.length / 20));
     expect(irr(nearest)).toBeLessThan(0.15);
     expect(irr(far)).toBeGreaterThan(0.45);
   });
@@ -233,5 +274,150 @@ describe('rule 7: a double', () => {
     const inner = solve(beta[0] - (P.lensR * beta[0]) / n, beta[1] - (P.lensR * beta[1]) / n);
     expect(inner.r).toBeLessThan(outer.r);
     expect(inner.mu).toBeLessThan(outer.mu * 0.8);
+  });
+});
+
+describe('rule 7: quads and doubles in a surprise', () => {
+  /** the images of the source brighter than |μ| 0.05 (the central one is fainter) */
+  const images = (P: ReturnType<typeof presetParams>) => {
+    const M = lensModel(P, 1);
+    const thE = P.lensR;
+    const sa = (P.lensSrcA * Math.PI) / 180;
+    const bx = P.lensSrc * thE * Math.cos(sa);
+    const by = P.lensSrc * thE * Math.sin(sa);
+    const h = 1e-6;
+    const jac = (x: number, y: number) => {
+      const d0 = deflection(M, x, y);
+      const dx = deflection(M, x + h, y);
+      const dy = deflection(M, x, y + h);
+      return {
+        d0,
+        a: 1 - (dx[0] - d0[0]) / h,
+        b: -(dy[0] - d0[0]) / h,
+        c: -(dx[1] - d0[1]) / h,
+        d: 1 - (dy[1] - d0[1]) / h,
+      };
+    };
+    const found: [number, number][] = [];
+    for (let gx = -1.6; gx <= 1.6; gx += 0.2)
+      for (let gy = -1.6; gy <= 1.6; gy += 0.2) {
+        let x = gx * thE;
+        let y = gy * thE;
+        let ok = false;
+        for (let it = 0; it < 40; it++) {
+          const J = jac(x, y);
+          const fx = x - J.d0[0] - bx;
+          const fy = y - J.d0[1] - by;
+          if (Math.hypot(fx, fy) < 1e-9) {
+            ok = true;
+            break;
+          }
+          const det = J.a * J.d - J.b * J.c;
+          if (!Number.isFinite(det) || det === 0) break;
+          x -= (J.d * fx - J.b * fy) / det;
+          y -= (-J.c * fx + J.a * fy) / det;
+        }
+        if (!ok) continue;
+        const J = jac(x, y);
+        // the odd central image (faint, at the core) is rule 6's, not a quad's or a double's
+        if (Math.abs(1 / (J.a * J.d - J.b * J.c)) < 0.05 || Math.hypot(x, y) < 0.2 * thE) continue;
+        if (!found.some(([u, v]) => Math.hypot(u - x, v - y) < 1e-4)) found.push([x, y]);
+      }
+    return found.length;
+  };
+  const LENSES = ['Lens: Einstein ring', 'Lens: a quad', 'Lens: giant arc'];
+
+  it('draws a quarter quads (1:3) and keeps the Einstein cross a quad', () => {
+    let quads = 0;
+    const n = 400;
+    const P = presetParams('Lens: a quad', 1, { skyLit: 1 });
+    for (let i = 0; i < n; i++)
+      if ((quadOrDouble('Lens: a quad', P, (i + 0.5) / n, 0.5).lensSrc ?? 1) < 0.2) quads++;
+    expect(quads / n).toBeCloseTo(LIT_QUAD_SHARE, 2);
+    const cross = presetParams('Lens: Einstein cross (quasar)', 1);
+    expect(quadOrDouble('Lens: Einstein cross (quasar)', cross, 0.9, 0.5)).toEqual({});
+    const cluster = presetParams('Lens: galaxy cluster', 1);
+    expect(quadOrDouble('Lens: galaxy cluster', cluster, 0.9, 0.5)).toEqual({});
+  });
+
+  it('gives four bright images for a quad and two for a double, as the page draws the lens', () => {
+    for (const name of LENSES) {
+      const base = presetParams(name, 1, {
+        lensAuto: 1,
+        skyLit: 1,
+        ...lensRingOverrides(name, true),
+      });
+      for (const u2 of [0, 0.5, 1]) {
+        const quad = { ...base, ...quadOrDouble(name, base, 0, u2) };
+        const dbl = { ...base, ...quadOrDouble(name, base, 0.99, u2) };
+        expect(images(quad), `${name} quad u2=${String(u2)}`).toBe(4);
+        expect(images(dbl), `${name} double u2=${String(u2)}`).toBe(2);
+      }
+    }
+  });
+});
+
+describe('rule 4: spikes', () => {
+  const spikesOf = (jwst: boolean, size: number) => {
+    const F = new Float32Array(LIT_SPIKE_SLOTS * 8);
+    fgSpikes(jwst, 400, 400, size, 1, 0, F, new Uint32Array(F.buffer), 0);
+    const out: { len: number; w: number; ang: number }[] = [];
+    for (let j = 1; j < LIT_SPIKE_SLOTS; j++) {
+      const o = j * 8;
+      const len = Math.hypot(F[o + 4] ?? 0, F[o + 5] ?? 0) * LIT_DOT_FILL;
+      if (len === 0) continue;
+      out.push({
+        len,
+        w: Math.hypot(F[o + 6] ?? 0, F[o + 7] ?? 0) * LIT_DOT_FILL,
+        ang: Math.atan2(F[o + 5] ?? 0, F[o + 4] ?? 0),
+      });
+    }
+    return out;
+  };
+
+  it('lengthens with brightness at one width: twice as long every 1.5 mag', () => {
+    const faint = spikesOf(false, 10);
+    const bright = spikesOf(false, 10 * Math.pow(10, 0.2 * 1.5));
+    expect(faint.length).toBe(4);
+    for (let j = 0; j < 4; j++) {
+      expect((bright[j]?.len ?? 0) / (faint[j]?.len ?? 1)).toBeCloseTo(2, 2);
+      expect(bright[j]?.w).toBeCloseTo(LIT_SPIKE_W, 4);
+      expect(faint[j]?.w).toBeCloseTo(LIT_SPIKE_W, 4);
+    }
+  });
+
+  it('draws HST four at right angles, JWST six at 60° and two short ones across', () => {
+    const deg = (a: number) => Math.round(((a * 180) / Math.PI + 360) % 360);
+    expect(spikesOf(false, 20).map((s) => deg(s.ang))).toEqual([0, 90, 180, 270]);
+    const j = spikesOf(true, 20);
+    expect(j.map((s) => deg(s.ang))).toEqual([90, 150, 210, 270, 330, 30, 0, 180]);
+    expect((j[6]?.len ?? 0) / (j[0]?.len ?? 1)).toBeCloseTo(LIT_SPIKE_SHORT, 3);
+  });
+
+  it('gives every lit star the same spike angle, and no drawn star', () => {
+    const P = deep(2, 1);
+    const S = describeSky(P, META_FG, lib, FG, 2);
+    if (!S) throw new Error('no sky');
+    const X = skyInputs(
+      S,
+      { V: viewDesc(cameraOf(P), 0, 0, 0), key: 2, wobble: 0, nDotPool: 0, massive: false },
+      new Uint32Array(0),
+      new Float32Array(0),
+      packNoise(),
+    );
+    const sb = new ArrayBuffer(Math.max(1, S.nFg * LIT_SPIKE_SLOTS) * 32);
+    const sp = { F: new Float32Array(sb), U: new Uint32Array(sb) };
+    const tmp = new Float32Array(8);
+    let drawn = 0;
+    for (let i = 0; i < S.nFg; i++)
+      if (fgStar(X, i, tmp, new Uint32Array(tmp.buffer), 0, sp)) drawn++;
+    expect(drawn).toBe(0);
+    const angs = new Set<number>();
+    for (let i = 0; i < S.nFg; i++) {
+      const o = (i * LIT_SPIKE_SLOTS + 1) * 8;
+      if (sp.F[o + 4] || sp.F[o + 5])
+        angs.add(Math.round(Math.atan2(sp.F[o + 5] ?? 0, sp.F[o + 4] ?? 0) * 1e4));
+    }
+    expect(angs.size).toBe(1);
   });
 });

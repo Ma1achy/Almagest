@@ -64,6 +64,15 @@ const LENS_SIDE: u32 = 3u;
 const LENS_CENTRAL_MIN: f32 = 0.12;
 // a disc's largest last radius, the scale of the packed one (LIT_DISC_MAX, ADR 0132)
 const LIT_DISC_MAX: f32 = 1.6;
+// a lit star's core and spikes (LIT_SPIKE_*, LIT_DOT_FILL, ADR 0132)
+const LIT_SPIKE_SLOTS: u32 = 9u;
+const LIT_SPIKE_W: f32 = 1.3;
+const LIT_SPIKE_LEN: f32 = 0.5;
+const LIT_SPIKE_SHORT: f32 = 0.45;
+const LIT_SPIKE_TILE: u32 = 18u;
+const LIT_DOT_FILL: f32 = 0.55;
+// a lit galaxy smaller than this (apparent radius, px) is its tinted dots only (LIT_DRAWN_MIN)
+const LIT_DRAWN_MIN: f32 = 6.0;
 const DOT_STRIDE: u32 = 256u;
 const ARMS_FLAG: u32 = 0x80000000u;
 // a smooth drawing keeps half its width edge-on (`skyAuto`)
@@ -88,6 +97,8 @@ const PLATE_W: f32 = 800.0;
 @group(0) @binding(11) var<storage, read_write> dots_out: array<Instance>;
 @group(0) @binding(12) var<storage, read_write> fg_out: array<Instance>;
 @group(0) @binding(13) var<storage, read_write> inst: array<VInst>;
+// `skyLit` (ADR 0132): the foreground stars' cores and spikes, LIT_SPIKE_SLOTS per star
+@group(0) @binding(14) var<storage, read_write> spike_out: array<Instance>;
 
 // toView (app23.js:L859): the orbit and tilt without the mirror
 fn to_view(w: vec3<f32>) -> vec3<f32> {
@@ -416,6 +427,10 @@ fn rows_sky(@builtin(global_invocation_id) id: vec3<u32>) {
     if (arms) {
       rows = u32(g2.y);
     }
+    // `skyLit` (ADR 0132): a galaxy this small is its tinted dots only
+    if (su.lit != 0u && bitcast<u32>(g2.w) != 0u && V.m.x < LIT_DRAWN_MIN) {
+      rows = 0u;
+    }
     if (a < rows) {
       let n = g1.xyz;
       var M0 = orient(n, V.m.x * 2.1, g1.w, flat_min);
@@ -467,6 +482,45 @@ fn rows_sky(@builtin(global_invocation_id) id: vec3<u32>) {
   inst[r] = I;
 }
 
+// one dot of a lit star: the dots tile at p, `ax` along the angle, `w` across (spikeDot)
+fn spike_dot(slot: u32, p: vec2<f32>, ang: f32, ax: f32, w: f32, alpha: f32) {
+  let c = cos_f(ang);
+  let s = sin_f(ang);
+  spike_out[slot] = Instance(p, LIT_SPIKE_TILE, alpha, vec4<f32>(c * ax, s * ax, -(s * w), c * w));
+}
+
+// `skyLit`: a foreground star as its core and its diffraction spikes (fgSpikes): HST four, JWST
+// (su.lit == 2) six at 60 degrees from the vertical pair and two short ones across
+fn fg_spikes(i: u32, p: vec2<f32>, size: f32, alpha: f32, rot: f32) {
+  let base = i * LIT_SPIKE_SLOTS;
+  let cr = min(6.0, 1.5 + 0.06 * size) / LIT_DOT_FILL;
+  spike_dot(base, p, rot, cr, cr, alpha);
+  let w = LIT_SPIKE_W / LIT_DOT_FILL;
+  let jwst = su.lit == 2u;
+  var n = 4u;
+  if (jwst) {
+    n = 8u;
+  }
+  for (var j = 0u; j < n; j++) {
+    let is_short = jwst && j >= 6u;
+    var turn = 1.5707963267948966 * f32(j);
+    if (jwst) {
+      turn = 1.5707963267948966 + 1.0471975511965976 * f32(j);
+      if (is_short) {
+        turn = 3.141592653589793 * f32(j - 6u);
+      }
+    }
+    let ang = rot + turn;
+    var len = size * LIT_SPIKE_LEN;
+    if (is_short) {
+      len = len * LIT_SPIKE_SHORT;
+    }
+    let hl = len * 0.5;
+    let c = p + vec2<f32>(cos_f(ang) * hl, sin_f(ang) * hl);
+    spike_dot(base + 1u + j, c, ang, len / LIT_DOT_FILL, w, alpha);
+  }
+}
+
 @compute @workgroup_size(64)
 fn sky_fg(@builtin(global_invocation_id) id: vec3<u32>) {
   let i = id.x;
@@ -474,6 +528,11 @@ fn sky_fg(@builtin(global_invocation_id) id: vec3<u32>) {
     return;
   }
   fg_out[i] = Instance(vec2<f32>(0.0), 0u, 0.0, vec4<f32>(0.0));
+  if (su.lit != 0u) {
+    for (var j = 0u; j < LIT_SPIKE_SLOTS; j++) {
+      spike_out[i * LIT_SPIKE_SLOTS + j] = Instance(vec2<f32>(0.0), 0u, 0.0, vec4<f32>(0.0));
+    }
+  }
   let f0 = fg[i * 2u];
   let f1 = fg[i * 2u + 1u];
   let v = to_view(f0.xyz);
@@ -501,6 +560,11 @@ fn sky_fg(@builtin(global_invocation_id) id: vec3<u32>) {
   let p = sm_warp(q, su.wobble);
   let c = cos_f(rot);
   let s = sin_f(rot);
+  // `skyLit` (ADR 0132): the star is its core and spikes, not the drawn star
+  if (su.lit != 0u) {
+    fg_spikes(i, p, size, alpha + 2.0 * f1.z, rot);
+    return;
+  }
   // the star's temperature tint rides in its alpha: alpha + 2 * tint (ADR 0091)
   fg_out[i] = Instance(p, bitcast<u32>(f1.y), alpha + 2.0 * f1.z, vec4<f32>(c * size, s * size, -(s * size), c * size));
 }

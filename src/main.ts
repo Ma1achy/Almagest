@@ -85,7 +85,7 @@ declare global {
   }
 }
 
-const ATLASES: AtlasName[] = ['dots', 'knots', 'stars', 'cores', 'pieces', 'strokes'];
+const ATLASES: AtlasName[] = ['dots', 'knots', 'stars', 'cores', 'fgstars', 'pieces', 'strokes'];
 /** v21 caps the device pixel ratio at 2 (app23.js:L1224). */
 const MAX_DPR = 2;
 
@@ -659,6 +659,8 @@ async function start(): Promise<void> {
         knots: by('knots'),
         stars: by('stars'),
         cores: by('cores'),
+        // the foreground stars' sheet: without it the page drew no foreground star (ADR 0132)
+        fgstars: by('fgstars'),
         strokes: by('strokes'),
       },
       vectors.penlines,

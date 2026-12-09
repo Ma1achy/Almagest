@@ -81,6 +81,36 @@ export const LIT_PAIRED = 0.45;
 export const LIT_PAIR_R = 9;
 /** a deep field holds about one drawn star to this many drawn galaxies at most */
 export const LIT_GALAXIES_PER_STAR = 40;
+/**
+ * the deep field's outer limit under `skyLit`, galaxy units: deeper than `SKY_RMAX` so the faint end
+ * of the counts keeps rising, with the galaxies' number raised by `LIT_BG_GAIN` (at most
+ * `SKY_BG_MAX`) so the near shell is not emptied
+ */
+export const LIT_RMAX = 400;
+export const LIT_BG_GAIN = 2.5;
+/**
+ * `skyLit`: a foreground star is a core and its diffraction spikes, drawn apart from each other with
+ * the `dots` atlas, so a spike lengthens with the star's brightness (∝ 10^(-0.2 m), twice as long
+ * every 1.5 mag) at one width. Slots per star: the core, then up to eight spikes (HST four, JWST six
+ * and two short).
+ */
+export const LIT_SPIKE_SLOTS = 9;
+/** the spikes' width, plate px, whatever the star's brightness */
+export const LIT_SPIKE_W = 1.3;
+/** a spike's length as a share of the star's size (the drawn star's arms reach about half of it) */
+export const LIT_SPIKE_LEN = 0.5;
+/** JWST's two short horizontal spikes (the strut's), as a share of the long ones */
+export const LIT_SPIKE_SHORT = 0.45;
+/** the `dots` atlas tile of a core and a spike: a round dot filling `LIT_DOT_FILL` of its cell */
+export const LIT_SPIKE_TILE = 18;
+export const LIT_DOT_FILL = 0.55;
+/**
+ * a galaxy smaller than this on the plate (apparent radius, px) is drawn as its tinted dots only:
+ * a faint galaxy is a coloured smudge, and a drawing at this size is a solid knot of key ink
+ */
+export const LIT_DRAWN_MIN = 6;
+/** the galaxies' number in depth: N(<R) ∝ R^LIT_DEPTH_EXP (3 is uniform; more is a denser past) */
+export const LIT_DEPTH_EXP = 4;
 
 /** Floats per catalogue entry of a background galaxy: w (3), rad, n (3), spin, item, na, bulge, pad. */
 export const BG_WORDS = 12;
@@ -176,10 +206,11 @@ export function skyCounts(P: Params): { bg: number; fg: number; companions: numb
       : 0;
   // `skyLit` (ADR 0132): at high Galactic latitude stars are rare beside a deep field's galaxies
   // (about 1:50 by m ≈ 25, far fewer at HUDF depth): a deep field keeps a handful of stars
-  if (P.skyAuto > 0 && P.skyLit > 0 && bg >= 200)
-    fg = Math.min(fg, Math.ceil(bg / LIT_GALAXIES_PER_STAR));
+  const lit = P.skyAuto > 0 && P.skyLit > 0 && bg >= 200;
+  if (lit) fg = Math.min(fg, Math.ceil(bg / LIT_GALAXIES_PER_STAR));
   return {
-    bg,
+    // `skyLit`: the deeper field holds more galaxies (the stars' cap is the near field's)
+    bg: lit ? Math.min(SKY_BG_MAX, Math.round(bg * LIT_BG_GAIN)) : bg,
     fg,
     companions: P.companions > 0.05 ? Math.round(1 + 3 * P.companions) : 0,
   };
@@ -251,9 +282,21 @@ export function ownCatalogue(
     const uh = r.f32();
     const us = r.f32();
     const ud = unit3(r);
+    // the deeper field (`LIT_RMAX`): a depth uniform in volume to the new limit
+    const uR = r.f32();
+    const RL = f(
+      Math.pow(
+        f(
+          Math.pow(SKY_RMIN, LIT_DEPTH_EXP) +
+            f(uR * f(Math.pow(LIT_RMAX, LIT_DEPTH_EXP) - Math.pow(SKY_RMIN, LIT_DEPTH_EXP))),
+        ),
+        1 / LIT_DEPTH_EXP,
+      ),
+    );
+    w = [f(u[0] * RL), f(u[1] * RL), f(u[2] * RL)];
     // galaxies cluster: a share of them is a near neighbour of an earlier one, at a separation with
     // N(<r) ∝ r^1.2 (the 3D correlation ξ ∝ r^-1.8 behind w(θ) ∝ θ^-0.8)
-    let Rg = R;
+    let Rg = RL;
     const parent = bg[Math.floor(uh * b)];
     if (b > 0 && up < LIT_PAIRED && parent) {
       const sep = f(f(LIT_PAIR_R) * f(Math.pow(Math.max(us, 1e-3), 1 / 1.2)));
@@ -264,11 +307,13 @@ export function ownCatalogue(
       ];
       Rg = f(Math.hypot(w[0], w[1], w[2]));
     }
-    const t = Math.min(1, Math.max(0, f(f(Rg - SKY_RMIN) / f(SKY_RMAX - SKY_RMIN))));
+    const t = Math.min(1, Math.max(0, f(f(Rg - SKY_RMIN) / f(LIT_RMAX - SKY_RMIN))));
+    // the morphology's clock is `skyAuto`'s shell: beyond it the field is all of the far mix
+    const tm = Math.min(1, Math.max(0, f(f(Rg - SKY_RMIN) / f(SKY_RMAX - SKY_RMIN))));
     // the morphology mix by depth: irregular/peculiar about 10% near, most of the far field
     // (Mortlock et al. 2013: the crossover near z ≈ 1.9)
-    const wSmooth = f(0.3 - f(0.2 * t));
-    const wIrr = f(0.06 + f(0.6 * f(Math.pow(t, 1.5))));
+    const wSmooth = f(0.3 - f(0.2 * tm));
+    const wIrr = f(0.06 + f(0.44 * f(Math.pow(tm, 1.5))));
     const wSpiral = f(f(1 - wSmooth) - wIrr);
     const kind =
       ui < wSpiral ? SkyKind.spiral : ui < wSpiral + wSmooth ? SkyKind.smooth : SkyKind.irregular;
@@ -277,17 +322,21 @@ export function ownCatalogue(
     // sizes: a steep size function (many small, few large; Shibuya et al. 2015 log-normal tail),
     // shrinking with depth, the early types faster (van der Wel et al. 2014: (1+z)^-1.48 vs ^-0.75)
     const shrink = kind === SkyKind.smooth ? 0.6 : 0.3;
+    // irregulars are the small ones (dwarfs and clumpy young discs), so the bright, large field is
+    // the spirals' and ellipticals'
+    const small = kind === SkyKind.irregular ? 0.6 : 1;
     const radLit = f(
-      f(Math.min(4.6, f(0.6 * f(Math.pow(Math.max(ur, 0.01), -0.35))))) * f(1 - f(shrink * t)),
+      f(f(Math.min(4.6, f(0.6 * f(Math.pow(Math.max(ur, 0.01), -0.35))))) * f(small)) *
+        f(1 - f(shrink * t)),
     );
     // colour: the faint field is mostly blue-white star-formers; red, passive galaxies are the
-    // smooth minority (ramp: 3–4 orange/amber, 6–8 pale yellow to ice, 8–10 ice to blue)
+    // smooth minority (ramp: 3–4 orange/amber, 7–9 cream to sky, 9–11 sky to periwinkle)
     const tint =
       kind === SkyKind.smooth
         ? 3 + Math.floor(2 * ut)
         : kind === SkyKind.spiral
-          ? 6 + Math.floor(2 * ut) + (t > 0.5 ? 1 : 0)
-          : 8 + Math.floor(3 * ut);
+          ? 7 + Math.floor(2 * ut) + (t > 0.5 ? 1 : 0)
+          : 9 + Math.floor(3 * ut);
     // surface-brightness dimming (1+z)^4: a far disc loses its outskirts first
     const disc = f(f(LIT_DISC_MAX) * f(1 - f(0.6 * t)));
     bg.push({ w, n, item, rad: radLit, spin, na, bulge, tint, disc });
@@ -383,6 +432,8 @@ export interface SkyDesc {
   thin: number;
   /** `skyLit` (ADR 0132): galaxies carry a tint and a dimmed disc edge, the odd lensed image its true |mu| */
   lit: boolean;
+  /** `skySpikes`: JWST's six and two spikes rather than HST's four */
+  jwst: boolean;
 }
 
 /** The smooth flag of an item (`skyAuto`): its drawing keeps at least half its width edge-on. */
@@ -503,5 +554,6 @@ export function describeSky(
     fgTiles,
     thin: P.skyAuto > 0 ? 1 + 2 * P.bulge : 0,
     lit: P.skyAuto > 0 && P.skyLit > 0,
+    jwst: P.skySpikes === 'jwst',
   };
 }

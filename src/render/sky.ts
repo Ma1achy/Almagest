@@ -17,7 +17,12 @@ import { INSTANCE_LAYOUT, type StructLayout } from '../marks/instance';
 import type { PackedVectors } from '../marks/vector';
 import type { Params } from '../core/params';
 import { dynDesc, dynUniform } from '../model/dynvec';
-import { SKY_DOTS_PER_GALAXY, SKY_ROWS_PER_GALAXY, type SkyDesc } from '../model/sky';
+import {
+  LIT_SPIKE_SLOTS,
+  SKY_DOTS_PER_GALAXY,
+  SKY_ROWS_PER_GALAXY,
+  type SkyDesc,
+} from '../model/sky';
 import { wobbleAmplitude } from '../view/warp';
 import { packNoise } from '../core/noise';
 import { viewDesc, type Camera } from '../view/camera';
@@ -98,6 +103,9 @@ interface Model {
   blocks: number;
   dots: GPUBuffer;
   fg: GPUBuffer;
+  /** `skyLit`: the stars' cores and spikes (LIT_SPIKE_SLOTS per star), and their draw arguments */
+  spikes: GPUBuffer;
+  spikeArgs: GPUBuffer;
   dotArgs: GPUBuffer;
   fgArgs: GPUBuffer;
   /** the compaction's draw arguments: the visible galaxies' count at [1] */
@@ -220,6 +228,20 @@ export class GpuSky {
       STORAGE | GPUBufferUsage.COPY_SRC,
       'foreground stars out',
     );
+    const nSpikes = S.lit ? S.nFg * LIT_SPIKE_SLOTS : 0;
+    const spikes = buf(
+      Math.max(1, nSpikes) * ib,
+      STORAGE | GPUBufferUsage.COPY_SRC,
+      'foreground star spikes',
+    );
+    const spikeArgs = keep(
+      bufferWithData(
+        d,
+        new Uint32Array([4, nSpikes, 0, 0]),
+        GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC,
+        'spike args',
+      ),
+    );
     const dotArgs = keep(
       bufferWithData(
         d,
@@ -255,6 +277,8 @@ export class GpuSky {
       blocks,
       dots,
       fg: fgOut,
+      spikes,
+      spikeArgs,
       dotArgs,
       fgArgs,
       args,
@@ -296,6 +320,7 @@ export class GpuSky {
           [1, uniform],
           [3, fg],
           [12, fgOut],
+          [14, spikes],
           [30, noise],
         ]),
       },
@@ -361,7 +386,7 @@ export class GpuSky {
         stride_c: S.spec.strideCaps,
         stride_d: S.spec.strideDots,
         stride_b: S.spec.strideBlobs,
-        lit: S.lit ? 1 : 0,
+        lit: S.lit ? (S.jwst ? 2 : 1) : 0,
       }),
     );
     if (S.spec.rows && S.spec.strideCaps)
@@ -453,6 +478,24 @@ export class GpuSky {
           indirectOffset: 0,
         },
       },
+      // `skyLit` (ADR 0132): the stars' cores and constant-width spikes, from the dots
+      ...(m.S.lit && m.S.nFg
+        ? [
+            {
+              kind: 'gpu-sprites' as const,
+              svgLayer: 'background' as const,
+              atlas: 'dots' as const,
+              gain: 1,
+              source: {
+                buffer: m.spikes,
+                offset: 0,
+                size: Math.max(16, m.S.nFg * LIT_SPIKE_SLOTS * INSTANCE_LAYOUT.size),
+                indirect: m.spikeArgs,
+                indirectOffset: 0,
+              },
+            },
+          ]
+        : []),
     ];
   }
 
@@ -463,6 +506,8 @@ export class GpuSky {
     dotsU: Uint32Array;
     fg: Float32Array;
     fgU: Uint32Array;
+    spikes: Float32Array;
+    spikesU: Uint32Array;
   }> {
     const m = this.need();
     const d = this.device;
@@ -484,6 +529,7 @@ export class GpuSky {
     const ib = INSTANCE_LAYOUT.size;
     const dots = await read(m.dots, m.S.visCap * SKY_DOTS_PER_GALAXY * m.S.nImgDots * ib);
     const fg = await read(m.fg, Math.max(1, m.S.nFg) * ib);
+    const spikes = await read(m.spikes, Math.max(1, m.S.lit ? m.S.nFg * LIT_SPIKE_SLOTS : 1) * ib);
     const args = new Uint32Array(await read(m.args, 16));
     return {
       nVis: args[1] ?? 0,
@@ -491,6 +537,8 @@ export class GpuSky {
       dotsU: new Uint32Array(dots),
       fg: new Float32Array(fg),
       fgU: new Uint32Array(fg),
+      spikes: new Float32Array(spikes),
+      spikesU: new Uint32Array(spikes),
     };
   }
 

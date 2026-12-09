@@ -385,6 +385,15 @@ export class CpuStipple {
           svgLayer: 'background',
           instances: instanceList(skyOut.fg, skyOut.fgU, skyOut.nFg),
         });
+      // `skyLit` (ADR 0132): the stars' cores and constant-width spikes, from the dots
+      if (skyOut.nSpikes)
+        fgLayers.push({
+          kind: 'sprites',
+          atlas: 'dots',
+          gain: 1,
+          svgLayer: 'background',
+          instances: instanceList(skyOut.spikes, skyOut.spikesU, skyOut.nSpikes),
+        });
     }
     const line = lineLayers(rv, this.lines);
     const pieces = line.filter((l) => l.kind === 'sprites' && l.atlas === 'pieces');

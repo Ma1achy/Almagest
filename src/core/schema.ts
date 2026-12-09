@@ -221,6 +221,7 @@ export const SCHEMA: { readonly [K in ParamKey]: ParamSpec } = {
   skyAuto: choice('Natural deep field, stars and companions', ONOFF),
   lensAuto: choice('Natural lens (members, quasar, arcs)', ONOFF),
   skyLit: choice('Deep field and lenses by the literature', ONOFF),
+  skySpikes: choice('Diffraction spikes', ['hst', 'jwst']),
   dynAuto: choice('Natural shells, streams and jets', ONOFF),
   orbitAuto: choice('Bound orbit with mass-aware friction', ONOFF),
   discAuto: choice('Natural disc (long arms, truncated)', ONOFF),
