@@ -183,6 +183,65 @@ export const LIMB_CORE_W = 1.2;
 export const LIMB_CORE_A = 0.65;
 
 /**
+ * `dynAuto` (ADR 0127): the limb of one view. In the scene a shell's meridian carries three overlay
+ * windows of 21 of its 41 points (starting at 0, 10 and 20), whose alphas the view tier sets from the
+ * camera: a thin shell is brightest where the line of sight grazes its surface, so the ink peaks at
+ * the point where the meridian crosses the great circle perpendicular to the line of sight.
+ */
+export const LIMB_WIN_STARTS = [0, 10, 20] as const;
+export const LIMB_WIN_LEN = 21;
+/** the limb's peak alpha, and the softening of its 1/sqrt edge (the surface seen at cos γ = 0) */
+export const LIMB_A_MAX = 1;
+export const LIMB_EPS = 0.08;
+
+/** A meridian's points and the index of its first overlay window among the shells' curves. */
+export interface LimbGroup {
+  pts: [number, number, number][];
+  /** index of window 0 among the curves `shellCurves` returned */
+  first: number;
+}
+
+/**
+ * The three windows' alphas for a line of sight `los` (a unit vector in the galaxy frame): the
+ * meridian's limb index j* (where n·los changes sign, else its smallest |n·los|), a tent over the
+ * windows' centres, and the softened path-length 1/sqrt(|n·los| + ε) at that point, peak 1.
+ */
+export function limbAlphas(
+  pts: readonly [number, number, number][],
+  los: readonly number[],
+): number[] {
+  const c = pts.map((q) => {
+    const r = Math.hypot(q[0], q[1], q[2]) || 1;
+    return (q[0] * (los[0] ?? 0) + q[1] * (los[1] ?? 0) + q[2] * (los[2] ?? 0)) / r;
+  });
+  let jstar = 0;
+  let smin = Infinity;
+  for (let j = 0; j < c.length; j++) {
+    const s = Math.abs(c[j] as number);
+    if (s < smin) {
+      smin = s;
+      jstar = j;
+    }
+  }
+  for (let j = 0; j + 1 < c.length; j++) {
+    const a = c[j] as number;
+    const b = c[j + 1] as number;
+    if (a * b < 0) {
+      // the crossing: closest to the middle of the arc if there are two
+      const t = j + a / (a - b);
+      if (smin > 0 && Math.abs(t - 20) < Math.abs(jstar - 20)) jstar = t;
+      smin = 0;
+    }
+  }
+  const mid = Math.min(30, Math.max(10, jstar));
+  const peak = Math.sqrt(LIMB_EPS / (smin + LIMB_EPS));
+  return LIMB_WIN_STARTS.map((st) => {
+    const w = Math.max(0, 1 - Math.abs(mid - (st + 10)) / 10);
+    return LIMB_A_MAX * peak * w;
+  });
+}
+
+/**
  * `shellArcs()` (app23.js:L750–760): each shell as 41 points of an arc round the infall axis, in the
  * plate's frame (`pts2d`: no projection), a `faint` stroke of width 0.7. A curve's points are
  * (x, y, 0) in galaxy units: drawn through a face-on camera (incl, az and pa 0), as v21 draws them.
@@ -196,6 +255,8 @@ export function shellCurves(
   picks?: readonly number[],
   /** ADR 0095: the shells as caps of spheres in the scene, for a camera that turns round them */
   scene3d = false,
+  /** `dynAuto` in the scene: collects each meridian's overlay windows, for the view tier */
+  groups?: LimbGroup[],
 ): Curve[] {
   const pools = strokePools(strokes?.kind ?? []);
   const ax = (p.shellAxis * Math.PI) / 180;
@@ -223,6 +284,18 @@ export function shellCurves(
     return [curve(pts, k), curve(pts.slice(a, b + 1), k, LIMB_CORE_W, LIMB_CORE_A)];
   };
   const out: Curve[] = [];
+  /** the scene's limb: the full stroke, then three windows whose alpha the view sets (0 for none) */
+  const limbWin = (pts: [number, number, number][], k: number): Curve[] => {
+    const base = [curve(pts, k)];
+    const first = out.length + base.length;
+    if (groups) groups.push({ pts, first });
+    return [
+      ...base,
+      ...LIMB_WIN_STARTS.map((st, q) =>
+        curve(pts.slice(st, st + LIMB_WIN_LEN), k, LIMB_CORE_W, q === 1 ? LIMB_CORE_A : 0),
+      ),
+    ];
+  };
   arcs.forEach((a, i) => {
     const pts: [number, number, number][] = [];
     const c0 = a.side > 0 ? 0 : Math.PI;
@@ -248,7 +321,7 @@ export function shellCurves(
           ];
         });
         const v = new Draws(p.seed >>> 0, Stream.shells, 1200 + 2 * i + q).f32();
-        out.push(...limb(mer, picks?.[i] ?? strokeIndex('faint', pools, v)));
+        out.push(...limbWin(mer, picks?.[i] ?? strokeIndex('faint', pools, v)));
       });
       return;
     }

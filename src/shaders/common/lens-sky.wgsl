@@ -244,9 +244,34 @@ fn lens_counter(p: vec2<f32>, kz: f32) -> vec3<f32> {
   return vec3<f32>(t, ok);
 }
 
-// root `idx` other than the primary image (0 the counter-image, 1 and 2 the side images): a lensed
-// drawing's rows at each go through it vertex by vertex (twin of `lensRoot`)
+// the central image of a plate point (`lensAuto`, ADR 0128; twin of `lensCentral`): Newton from the
+// lens centre, kept when the equation holds to LENS_CONV and it is LENS_SEP from the primary image
+// and the other roots. xy its theta, z 1 when there is one.
+fn lens_central(p: vec2<f32>, kz: f32) -> vec3<f32> {
+  let b = lens_beta(p);
+  let a0 = sky_deflect(b.x, b.y, kz);
+  let prim = lens_newton(b, b + a0, kz);
+  let t = lens_newton_n(b, vec2<f32>(0.0), kz, LENS_STEPS_SIDE);
+  let a = sky_deflect(t.x, t.y, kz);
+  var ok = length(t - a - b) < LENS_CONV && length(t - prim) > LENS_SEP;
+  for (var i = 0u; i < 3u; i++) {
+    let o = lens_other_root(b, a0, prim, kz, i);
+    if (o.z > 0.5 && length(t - o.xy) <= LENS_SEP) {
+      ok = false;
+    }
+  }
+  if (ok) {
+    return vec3<f32>(t, 1.0);
+  }
+  return vec3<f32>(0.0);
+}
+
+// root `idx` other than the primary image (0 the counter-image, 1 and 2 the side images, 3 the
+// central image): a lensed drawing's rows at each go through it vertex by vertex (twin of `lensRoot`)
 fn lens_root(p: vec2<f32>, kz: f32, idx: u32) -> vec3<f32> {
+  if (idx >= 3u) {
+    return lens_central(p, kz);
+  }
   if (idx == 0u) {
     return lens_counter(p, kz);
   }

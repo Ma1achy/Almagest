@@ -32,6 +32,12 @@ The 64-bin histogram (0.066 wide) cannot resolve rungs closer than about 0.13, t
 
 A thin shell is brightest where its surface is seen edge-on, which from the side is near the cap's tip on the axis, and falls toward its opening, where it faces the viewer. The camera turns round the shells (they are built once, in the galaxy's frame), so the limb of one view cannot be baked into the curves; the profile along the arc is: each stroke (the flat arc, or each meridian) gets an overlay of the same row on its middle half, 1.5 times as broad and at 0.8 alpha, so the ink peaks at the tip and the ends keep the stroke's own width. It is the shared curve builder, so both engines draw it. (Cutting the stroke into a broad middle and thinner, fainter ends was tried first and drew the shells almost out in a headless render: each piece restarts the stroke's pattern and a short piece lays little ink.)
 
+## The limb of one view (amended again)
+
+The limb now follows the camera, without rebuilding the shells. A meridian carries its full stroke and three overlay windows of 21 of its 41 points (starting at 0, 10 and 20), all at the same width and stroke row, whose alphas are the view tier's: the line of sight in the galaxy frame is `rotInv((0, 0, 1))`; for each meridian the limb index j* is where n·los changes sign along it (n the unit normal of the shell sphere at the point), or its smallest |n·los| if it never does; the alpha of window q is `LIMB_A_MAX · sqrt(ε / (|n·los|min + ε)) · tent(j* − centre_q)`, with ε = 0.08 softening the singular 1/sqrt edge, j* clamped to the windows' centres (10, 20, 30) and a tent of half-width 10 points. A view that looks along a meridian lights none of its windows fully; one that grazes it lights the window at the crossing. The CPU writes the alphas into the curve records (`cf`), the GPU into the curves buffer (`RibbonPass.setCurveAlphas`), before the view's projection, so both draw the same windows; no ribbon is rebuilt when the camera turns.
+
+In a headless CPU render of the Shell galaxy at two views (incl 70 az 0, and incl 35 az 60) the broader ink moves with the view, but it is a faint-stroke overlay: it reads as a grey, fuzzier patch on the shell, not a bold bright edge.
+
 ## Not done
 
-A true limb for one view (the great circle perpendicular to the line of sight), which would need the shells rebuilt with the camera.
+A bright limb for the single view in the flat (v21) image, which has no camera.

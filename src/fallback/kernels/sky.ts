@@ -29,7 +29,7 @@ import type { NoiseField } from '../../core/noise';
 import { CAM, PLATE } from '../../view/camera';
 import { smWarp } from '../../view/warp';
 import type { SkyLens } from '../../sim/lens';
-import { lensCounter, lensDepthK, lensImage, lensSide } from './lens-sky';
+import { lensCentral, lensCounter, lensDepthK, lensImage, lensSide } from './lens-sky';
 
 export { lensImage };
 import { writeRow } from '../../model/dynvec';
@@ -40,6 +40,7 @@ import {
   FG_WORDS,
   SKY_LENS_EXTRA,
   SKY_LENS_SIDE,
+  LENS_CENTRAL_MIN,
   SKY_NP_MAX,
   SKY_NP_MIN,
   SMOOTH_FLAG,
@@ -284,16 +285,16 @@ export function skyDot(
     else if (X.view.lens.natural && pass >= 2 + SKY_LENS_EXTRA) {
       // `lensAuto` (ADR 0120): the two side images, each kept with probability min(1, |mu|) at its
       // own place, as a dot is kept by the area it covers (the dots conserve surface brightness)
-      const si = lensSide(
-        X.view.lens,
-        pq[0],
-        pq[1],
-        (pass - 2 - SKY_LENS_EXTRA) as 0 | 1,
-        true,
-        kz,
-      );
+      // the last block is the central image (ADR 0128), kept at least `LENS_CENTRAL_MIN` of the time
+      // so the faint odd image shows
+      const which = pass - 2 - SKY_LENS_EXTRA;
+      const si =
+        which >= 2
+          ? lensCentral(X.view.lens, pq[0], pq[1], true, kz)
+          : lensSide(X.view.lens, pq[0], pq[1], which as 0 | 1, true, kz);
       if (!si) return false;
-      const mu = Math.abs(f(f(si.m[0] * si.m[3]) - f(si.m[2] * si.m[1])));
+      const mu0 = Math.abs(f(f(si.m[0] * si.m[3]) - f(si.m[2] * si.m[1])));
+      const mu = which >= 2 ? Math.max(mu0, LENS_CENTRAL_MIN) : mu0;
       if (!(r(12) < mu)) return false;
       lp = si;
     } else {
