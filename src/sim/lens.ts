@@ -284,6 +284,9 @@ export function sourceParams(P: Params, seed: number, o: SourceOpts): Params {
     sparkle: 0.3,
     dustScribble: 0.25,
     irr: o.irr || 0,
+    // `skyLit` (ADR 0132): a lensed source is a young, star-forming galaxy far back, so its arcs are
+    // blue: a small bulge and no key-ink line work over its stars
+    ...(P.skyLit > 0 ? { bulge: Math.min(o.bulge, 0.1), lines: 0 } : {}),
   };
 }
 

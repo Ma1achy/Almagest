@@ -29,9 +29,19 @@ export const HOST_SHRINK = 0.3;
 /** the source's size and the dots in its arcs on the page (`lensAuto`, ADR 0128): a thin ring needs a small source */
 export const RING_SRC_SIZE = 0.05;
 export const RING_DOTS = 2500;
+/**
+ * `skyLit` (ADR 0132): the ring radius per effective radius of a galaxy-scale lens. SLACS measures
+ * θE/Re ≈ 0.6, from 0.2 to 1.3 (docs/research/deep-field-stars-lensing.md); a ring at 0.6 Re lies
+ * inside the host's own light, which on a stipple plate is the glare ADR 0128 shrank the host to
+ * escape, so the page takes the top of the measured range, the readable end of what real lenses do.
+ */
+export const LIT_RING_PER_RE = 1.3;
 
 /** The overrides that set a lens preset's ring radius, or none for any other preset. */
-export function lensRingOverrides(name: string): {
+export function lensRingOverrides(
+  name: string,
+  lit = false,
+): {
   lensR?: number;
   lensSrc?: number;
   re?: number;
@@ -42,9 +52,10 @@ export function lensRingOverrides(name: string): {
   const p = PRESETS[name];
   if (!p || !name.startsWith('Lens: ') || p.lensCluster || p.lensR === undefined) return {};
   const re = p.re ?? 0.7;
+  const lensR = Math.min(p.lensR, RING_R_PAGE);
   return {
-    lensR: Math.min(p.lensR, RING_R_PAGE),
-    re: Math.round(HOST_SHRINK * re * 100) / 100,
+    lensR,
+    re: Math.round((lit ? lensR / LIT_RING_PER_RE : HOST_SHRINK * re) * 100) / 100,
     stars: Math.min(p.stars ?? 9500, HOST_STARS),
     // the giant arc keeps its preset's wide source: a big source near the caustic is what smears
     // into an arc (ADR 0128 (amended)); a thin one draws two blobs

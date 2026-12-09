@@ -7,7 +7,15 @@ import { VECTOR_ATLASES, type VectorLibrary } from '../marks/vector';
 import { drawingsMeta } from '../model/scene';
 import type { DrawingsMeta } from '../model/variation';
 
-export const CPU_ATLASES: AtlasName[] = ['dots', 'knots', 'stars', 'cores', 'pieces', 'strokes'];
+export const CPU_ATLASES: AtlasName[] = [
+  'dots',
+  'knots',
+  'stars',
+  'cores',
+  'fgstars',
+  'pieces',
+  'strokes',
+];
 
 export async function loadCpuAssets(
   base: string,
@@ -33,6 +41,8 @@ export async function loadCpuAssets(
         knots: by('knots'),
         stars: by('stars'),
         cores: by('cores'),
+        // the foreground stars' sheet, as the page has it (ADR 0132)
+        fgstars: by('fgstars'),
         strokes: by('strokes'),
       },
       vectors.penlines,

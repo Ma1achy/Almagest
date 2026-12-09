@@ -83,6 +83,30 @@ const BASE: [string, Params][] = [
     'Einstein ring s7, lensAuto (central image)',
     presetParams('Lens: Einstein ring', 7, { lensField: 1, field: 1, lensAuto: 1 }),
   ],
+  // the deep field by the literature (ADR 0132): tinted dots, discs cut by depth, clustering, few
+  // stars; and the central image without its floor
+  ['Deep field s7, skyLit', presetParams('Deep field', 7, { skyAuto: 1, depthAuto: 1, skyLit: 1 })],
+  // the stars' cores and constant-width spikes, JWST's six and two (ADR 0132)
+  [
+    'Grand design s7, skyLit, JWST spikes',
+    presetParams('Grand design', 7, {
+      field: 1,
+      fgstars: 0.8,
+      skyAuto: 1,
+      skyLit: 1,
+      skySpikes: 'jwst',
+    }),
+  ],
+  [
+    'Einstein ring s7, lensAuto, skyLit (central image, no floor)',
+    presetParams('Lens: Einstein ring', 7, {
+      lensField: 1,
+      field: 1,
+      lensAuto: 1,
+      skyAuto: 1,
+      skyLit: 1,
+    }),
+  ],
 ];
 
 run('deep field and foreground stars (GPU = CPU, L1)', async () => {
@@ -203,6 +227,19 @@ run('deep field and foreground stars (GPU = CPU, L1)', async () => {
           kept++;
         }
         if (kept !== c.nFg) bad.push(`foreground stars ${String(kept)} ≠ ${String(c.nFg)}`);
+        // `skyLit` (ADR 0132): the stars' cores and spikes, slot by slot (empty slots zero on both)
+        for (let k = 0; k < c.nSpikes * INSTANCE_WORDS; k++) {
+          const w = k % INSTANCE_WORDS;
+          if (w === 2) {
+            if (g.spikesU[k] !== c.spikesU[k] && bad.length < 3)
+              bad.push(`spike ${String(Math.floor(k / INSTANCE_WORDS))} tile`);
+            continue;
+          }
+          const d = Math.abs((g.spikes[k] ?? 0) - (c.spikes[k] ?? 0));
+          maxPos = Math.max(maxPos, d);
+          if (!(d <= POS_TOL) && bad.length < 3)
+            bad.push(`spike word ${String(k)} off by ${d.toFixed(3)}`);
+        }
         const cvd = cv.skyDrawings;
         if (!cvd) bad.push('no drawings');
         else if (gv.nCaps !== cvd.nCaps)
@@ -257,10 +294,14 @@ run('deep field and foreground stars (GPU = CPU, L1)', async () => {
       totals.galaxies += c.visible.length;
       totals.dots += c.nDots;
       totals.fg += c.nFg;
+      // `skyLit`: the stars' core and spike dots drawn (non-empty slots)
+      let spikeDots = 0;
+      for (let k = 0; k < c.nSpikes; k++)
+        if (c.spikes[k * INSTANCE_WORDS + 4] || c.spikes[k * INSTANCE_WORDS + 5]) spikeDots++;
       const ok = bad.length === 0;
       if (!ok) pass = false;
       lines.push(
-        `${ok ? 'ok  ' : 'FAIL'} ${label}: ${String(c.visible.length)} galaxies, ${String(c.nDots)} dots, ${String(cv.skyDrawings?.nCaps ?? 0)} capsules${lensy ? ` (${String(capsOff)} words over ${String(POS_TOL)})` : ''}, ${String(c.nFg)} foreground stars; view ${gpuMs.toFixed(0)} ms (GPU), ${cpuMs.toFixed(0)} ms (CPU); max |Δ| ${maxPos.toExponential(2)} px${lensy ? ` (${String(off)} of ${String(nCmp)} dots over ${String(POS_TOL)})` : ''}; raster max |Δ| ${maxPx.toFixed(5)} (${String(flips)} values > 1/255) over ${String(inked)} inked px${ok ? '' : `; ${bad.slice(0, 4).join('; ')}`}`,
+        `${ok ? 'ok  ' : 'FAIL'} ${label}: ${String(c.visible.length)} galaxies, ${String(c.nDots)} dots, ${String(cv.skyDrawings?.nCaps ?? 0)} capsules${lensy ? ` (${String(capsOff)} words over ${String(POS_TOL)})` : ''}, ${String(c.nFg)} foreground stars${c.nSpikes ? ` (${String(spikeDots)} core and spike dots)` : ''}; view ${gpuMs.toFixed(0)} ms (GPU), ${cpuMs.toFixed(0)} ms (CPU); max |Δ| ${maxPos.toExponential(2)} px${lensy ? ` (${String(off)} of ${String(nCmp)} dots over ${String(POS_TOL)})` : ''}; raster max |Δ| ${maxPx.toFixed(5)} (${String(flips)} values > 1/255) over ${String(inked)} inked px${ok ? '' : `; ${bad.slice(0, 4).join('; ')}`}`,
       );
       data[label] = { maxPos, maxPx, bad, inked, gpuMs, cpuMs };
     }
