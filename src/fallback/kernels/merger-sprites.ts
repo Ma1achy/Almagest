@@ -69,6 +69,8 @@ const FIELDS: [string, 'f32' | 'u32' | 'vec4<f32>'][] = [
   ['stage', 'f32'],
   // `orbitAuto` (ADR 0124): the stars that may seed a tidal dwarf, eight per galaxy (0xffffffff: none)
   ...Array.from({ length: 16 }, (_, k): [string, 'u32'] => [`dw${String(k)}`, 'u32']),
+  // `mergerLit` (ADR 0131): the ramp tint of a tidal dwarf's knots, bluer than its parent (0: the knot ink)
+  ['dwarf_tint', 'u32'],
 ];
 
 /** The `MView` uniform of merger-sprites.wgsl. */
@@ -277,6 +279,8 @@ export function runMergerSprites(
       const nk = dwarf ? 11 : 5 + Math.floor(f(u01(10) * 7));
       const spread = dwarf ? f(2.2) : f(5);
       const grow = dwarf ? f(1.3) : f(1);
+      // a tint rides in the alpha (alpha + 2 tint, ADR 0091)
+      const knotAlpha = dwarf ? f(1 + 2 * num('dwarf_tint')) : 1;
       for (let j = 0; j < nk; j++) {
         const b = 20 + j * 8;
         if (u01(172 + j) < num('keep_knots')) {
@@ -289,7 +293,7 @@ export function runMergerSprites(
             kx,
             ky,
             t,
-            1,
+            knotAlpha,
             simple(f(f(f(3 + f(4 * u01(b + 5))) * grow) * pen), f(u01(b + 6) * f(6.28))),
           );
         }

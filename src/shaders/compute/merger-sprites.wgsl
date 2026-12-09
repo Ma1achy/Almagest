@@ -85,6 +85,8 @@ struct MView {
   dw13: u32,
   dw14: u32,
   dw15: u32,
+  // `mergerLit` (ADR 0131): the ramp tint of a tidal dwarf's knots, bluer than its parent (0: the knot ink)
+  dwarf_tint: u32,
 }
 
 const STREAM_MERGER_SPRITES: u32 = 41u;
@@ -308,17 +310,20 @@ fn sprites(@builtin(global_invocation_id) id: vec3<u32>) {
     var nk = 5u + u32(floor(u01(i, 10u) * 7.0));
     var spread = 5.0;
     var grow = 1.0;
+    var knot_alpha = 1.0;
     if (dwarf) {
       nk = 11u;
       spread = 2.2;
       grow = 1.3;
+      // a tint rides in the alpha (alpha + 2 tint, ADR 0091)
+      knot_alpha = 1.0 + 2.0 * f32(mv.dwarf_tint);
     }
     for (var j = 0u; j < nk; j++) {
       let b = 20u + j * 8u;
       if (u01(i, 172u + j) < mv.keep_knots) {
         let kp = vec2<f32>(p.x + gauss(i, b) * spread * pen, p.y + gauss(i, b + 2u) * spread * pen);
         let t = pool[u32(floor(u01(i, b + 4u) * f32(mv.n_knot_pool)))];
-        put(o + j, CLS_KNOT, kp, t, 1.0, simple(((3.0 + 4.0 * u01(i, b + 5u)) * grow) * pen, u01(i, b + 6u) * 6.28));
+        put(o + j, CLS_KNOT, kp, t, knot_alpha, simple(((3.0 + 4.0 * u01(i, b + 5u)) * grow) * pen, u01(i, b + 6u) * 6.28));
       }
     }
     mstar(i, 130u, p, true);

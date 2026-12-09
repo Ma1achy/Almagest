@@ -28,7 +28,7 @@ import { availablePresets, cardTitle, describe, FAMILY_TITLES, needs } from './d
 import { downloadBlob, pngBlob, type ExportSource } from './export';
 import { FEATURE_MILESTONE, type Features, type FeatureName, type IconSpec } from './layout';
 import type { OrbitState } from './orbit';
-import { surprise } from './surprise';
+import { litEllipticalShape, surprise } from './surprise';
 import { applySurface, rememberSurface } from './theme';
 import {
   horizonFor,
@@ -377,8 +377,12 @@ export function mountPage(opts: PageOptions): Page {
     b.classList.remove('pull');
     b.getBoundingClientRect();
     b.classList.add('pull');
-    const r = surprise(Math.random, availablePresets(features), features);
-    const extra = opts.variantOverrides?.(r.preset) ?? {};
+    const pick = surprise(Math.random, availablePresets(features), features);
+    const extra = opts.variantOverrides?.(pick.preset) ?? {};
+    // `mergerLit` (ADR 0131): a round elliptical's axis ratio from the observed spread
+    const r = extra.mergerLit
+      ? { ...pick, P: litEllipticalShape(pick.P, pick.preset, Math.random) }
+      : pick;
     commit('preset', toPreset(st, r.preset, { ...r.P, ...extra }));
   });
 

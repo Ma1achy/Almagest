@@ -41,6 +41,9 @@ const CHAOTIC = new Set([
   'the Mice, horizon 6 s7',
   // a bound pair returns for a second pass, which amplifies rounding as a merged pair's stars do (ADR 0111)
   'the Mice s7, orbitAuto',
+  // a horizon of 6 and a returning pair, as the two above, and a satellite whose stars orbit about three
+  // times faster in their deep infall halo (ADR 0131): its median offset is the plain case's (5e-4 px)
+  'minor, a stream s4242, mergerLit',
 ]);
 
 const CASES: [string, Params][] = [
@@ -59,6 +62,17 @@ const CASES: [string, Params][] = [
   ['the Mice, horizon 6 s7', presetParams('Merger: the Mice', 7, { mHorizon: 6 })],
   // a bound orbit, mass-aware friction, a flat rotation curve and warm discs (ADR 0111)
   ['the Mice s7, orbitAuto', presetParams('Merger: the Mice', 7, { orbitAuto: 1, mergeAuto: 1 })],
+  // `mergerLit` (ADR 0131): a minor satellite's halo stripped a step a pericentre (each kick's w), its
+  // own halo core, the gas's circular speed following w, a colder disc
+  [
+    'minor, a stream s4242, mergerLit',
+    presetParams('Merger: minor, a stream', 4242, {
+      orbitAuto: 1,
+      mergeAuto: 1,
+      mergerLit: 1,
+      mHorizon: 6,
+    }),
+  ],
   // every star live (ADR 0100): the GPU sums directly, the CPU walks a tree
   [
     'the Mice s7, nbody (live stars)',

@@ -54,6 +54,12 @@ struct MSim {
   ms0: f32,
   ms1: f32,
   eps2: f32,
+  // `mergerLit` (ADR 0131): the second galaxy's halo core radius squared
+  hrc2b: f32,
+  // `mergerLit`: 1 when the gas's circular speed follows the halo's per-kick strength (a core's w)
+  wcirc: u32,
+  // `mergerLit`: the second galaxy's halo as the first galaxy's stars feel it (the cores' orbit's)
+  h1o: f32,
 }
 
 // MGAL_LAYOUT: n = spin axis, w = type (0 spiral, 1 lenticular, 2 elliptical); e1.w = rd;
@@ -146,12 +152,20 @@ fn gauss(i: u32, d: u32) -> f32 {
 // theirs plus their enclosed mass, as a spheroid or an exponential disc (thin discs pull harder).
 // CPU twin: `circularSpeed`.
 fn circular(g: u32, r: f32) -> f32 {
+  return circular_w(g, r, 1.0);
+}
+
+// `circular` with the halo at a share hw of its strength (`mergerLit`, ADR 0131). CPU twin: `circularSpeed`.
+fn circular_w(g: u32, r: f32, hw: f32) -> f32 {
   let G = gal[g];
   let mass = G.c.w;
   let soft = G.v.w;
   var halo = sim.h0;
   if (g == 1u) {
     halo = sim.h1;
+  }
+  if (hw != 1.0) {
+    halo = halo * hw;
   }
   var fd = 0.0;
   if (sim.live != 0u) {
@@ -172,7 +186,11 @@ fn circular(g: u32, r: f32) -> f32 {
     v2 = v2 + mass * fd * DISC_BOOST * frac / r;
   }
   if (halo > 0.0) {
-    v2 = v2 + halo * rr / (rr + sim.hrc2);
+    var hrc2 = sim.hrc2;
+    if (g == 1u) {
+      hrc2 = sim.hrc2b;
+    }
+    v2 = v2 + halo * rr / (rr + hrc2);
   }
   return sqrt(v2);
 }
@@ -256,7 +274,7 @@ fn init_stars(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 // The test star's acceleration in the field of both cores (kick, L352-358).
-fn accel(x: vec3<f32>, c0: vec4<f32>, c1: vec4<f32>) -> vec3<f32> {
+fn accel(x: vec3<f32>, c0: vec4<f32>, c1: vec4<f32>, h1: vec2<f32>) -> vec3<f32> {
   let p0 = c0.xyz;
   let p1 = c1.xyz;
   let d0 = p0 - x;
@@ -270,10 +288,19 @@ fn accel(x: vec3<f32>, c0: vec4<f32>, c1: vec4<f32>) -> vec3<f32> {
     // the dark halos: an isothermal sphere's pull, h d / (d^2 + rc^2) (ADR 0096)
     // c.w is the share of a live halo still around its core (ADR 0124; 1 otherwise)
     let j0 = (sim.h0 * c0.w) / (dot(d0, d0) + sim.hrc2);
-    let j1 = (sim.h1 * c1.w) / (dot(d1, d1) + sim.hrc2);
+    let j1 = (h1.x * c1.w) / (dot(d1, d1) + h1.y);
     a = a + d0 * j0 + d1 * j1;
   }
   return a;
+}
+
+// the second galaxy's halo strength and core radius squared as star i feels them: the first
+// galaxy's stars feel it as the cores' orbit does (ADR 0131)
+fn halo1_of(i: u32) -> vec2<f32> {
+  if (i < sim.n0) {
+    return vec2<f32>(sim.h1o, sim.hrc2);
+  }
+  return vec2<f32>(sim.h1, sim.hrc2b);
 }
 
 fn core4_at(k: u32, g: u32) -> vec4<f32> {
@@ -282,6 +309,11 @@ fn core4_at(k: u32, g: u32) -> vec4<f32> {
 
 fn core_at(k: u32, g: u32) -> vec3<f32> {
   return cores[job.core_off + k * 2u + g].xyz;
+}
+
+// the strength a core's halo pulls with at kick k (its w)
+fn core_w(k: u32, g: u32) -> f32 {
+  return cores[job.core_off + k * 2u + g].w;
 }
 
 // A snapshot row: x relative to the nearer core, in f16, and which core.
@@ -328,7 +360,12 @@ fn gas_relax(x: vec3<f32>, v: vec3<f32>, k: u32, h: f32) -> vec3<f32> {
   if (g == 1u) {
     halo = sim.h1;
   }
-  let vc = circular(g, r);
+  // `mergerLit` (ADR 0131): the halo's strength at this kick, as the stars feel it
+  var hw = 1.0;
+  if (sim.wcirc != 0u) {
+    hw = core_w(k, g);
+  }
+  let vc = circular_w(g, r, hw);
   let u = pl / r;
   let tang = cross(n, u);
   let vt = (c - core_at(k - 1u, g)) * (1.0 / sim.dt) + vc * tang;
@@ -395,7 +432,7 @@ fn start_phase(@builtin(global_invocation_id) id: vec3<u32>) {
   if ((job.flags & 1u) == 0u) {
     write_snap(0u, i, x, 0u);
   }
-  let a0 = accel(x, core4_at(0u, 0u), core4_at(0u, 1u)) + ae[i].xyz;
+  let a0 = accel(x, core4_at(0u, 0u), core4_at(0u, 1u), halo1_of(i)) + ae[i].xyz;
   vs[i] = vec4<f32>(vs[i].xyz + a0 * (sim.dt * 0.5), 0.0);
 }
 
@@ -409,6 +446,7 @@ fn integrate(@builtin(global_invocation_id) id: vec3<u32>) {
   var v = vs[i].xyz;
   let dt = sim.dt;
   let aei = ae[i].xyz;
+  let h1s = halo1_of(i);
   var is_gas = false;
   if (sim.gas > 0.0) {
     var gi = 0u;
@@ -430,7 +468,7 @@ fn integrate(@builtin(global_invocation_id) id: vec3<u32>) {
     if (st + 1u == job.steps) {
       h = dt * 0.5;
     }
-    v = v + (accel(x, core4_at(st + 1u, 0u), core4_at(st + 1u, 1u)) + aei) * h;
+    v = v + (accel(x, core4_at(st + 1u, 0u), core4_at(st + 1u, 1u), h1s) + aei) * h;
     if (is_gas) {
       v = gas_relax(x, v, st + 1u, h);
     }

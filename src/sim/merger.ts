@@ -44,7 +44,78 @@ export const MERGER_HALO_RC2 = 0.5;
  * (a real disc's Toomre Q is 1.5–2, σ_R about 0.2–0.3 v_c).
  */
 export const MERGER_HALO_FLAT = 0.6;
+
+/**
+ * `mergerLit` (ADR 0131): the factor on a galaxy's test-star halo, so its circular speed follows the
+ * Tully–Fisher law v ∝ M^{1/4} (v² = 0.6 √M) and not v ∝ M^{1/2}: a satellite's stars sit deep in a
+ * halo far more massive than they are, and a satellite on its first infall keeps its stars, losing
+ * dark matter first (Peñarrubia et al. 2008: ≥ 90% of the halo before the stars; Smith et al. 2016).
+ * 1 for the host (M = 1) and without the flag. The cores' orbit does not read it.
+ */
+export function litHaloScale(p: { mergerLit?: number; mRatio?: number }, M: number): number {
+  if (!((p.mergerLit ?? 0) > 0)) return 1;
+  return (1 / Math.sqrt(Math.max(M, 1e-3))) * litHaloExcess(p, M);
+}
+
+/** The rule-7 excess factor in `litHaloScale`: `1 + SAT_HALO_EXCESS` for a minor satellite, else 1. */
+export function litHaloExcess(p: { mergerLit?: number; mRatio?: number }, M: number): number {
+  return (p.mergerLit ?? 0) > 0 && M < 1 && isMinor(p) ? 1 + SAT_HALO_EXCESS : 1;
+}
+
+/**
+ * `mergerLit` (ADR 0131), rule 7: a satellite on its first infall keeps its stars. Its dark halo is
+ * stripped first and in steps, one at each pericentre (Peñarrubia et al. 2008: a dwarf loses at
+ * least 90% of its dark mass before it sheds stars; about 30% by first pericentre and 50% after the
+ * first orbit in arXiv:1811.04996). A minor merger's satellite (mass ratio under 1:3) therefore
+ * starts with a halo `1 + SAT_HALO_EXCESS` times its Tully–Fisher one, the excess halving at every
+ * pericentre (`litHaloShare`), so its stars are held through the first passages and its tails grow
+ * as the halo nears the baseline, 9% of what it came in with.
+ */
+export const SAT_HALO_EXCESS = 10;
+export const MINOR_RATIO = 1 / 3;
+export const isMinor = (p: { mRatio?: number }): boolean => (p.mRatio ?? 1) < MINOR_RATIO;
+
+/**
+ * `mergerLit`: the satellite halo's strength at each kick of a phase, as a share of its infall
+ * strength: (1 + E 2^−n) / (1 + E) after n pericentres, n counted from the cores' separation
+ * (`n0` passed before the phase). Returns the shares and the count at the phase's end.
+ */
+export function litHaloShare(
+  pos: Float64Array,
+  kicks: number,
+  n0: number,
+): { w: Float32Array; n: number } {
+  const w = new Float32Array(kicks);
+  const sep = (k: number) =>
+    Math.hypot(
+      (pos[k * 6 + 3] as number) - (pos[k * 6] as number),
+      (pos[k * 6 + 4] as number) - (pos[k * 6 + 1] as number),
+      (pos[k * 6 + 5] as number) - (pos[k * 6 + 2] as number),
+    );
+  let n = n0;
+  for (let k = 0; k < kicks; k++) {
+    if (k >= 2 && sep(k - 1) < sep(k - 2) && sep(k - 1) <= sep(k)) n++;
+    w[k] = (1 + SAT_HALO_EXCESS * Math.pow(0.5, n)) / (1 + SAT_HALO_EXCESS);
+  }
+  return { w, n };
+}
+
+/**
+ * `mergerLit`: the factor on a galaxy's halo core radius squared, so the core scales with the galaxy
+ * as its disc does (rc ∝ √M): v21's one core of 0.71 for both left a small satellite's stars in a
+ * soft, solid-body middle that barely held them. 1 for the host and without the flag.
+ */
+export function litHaloRc2Scale(p: { mergerLit?: number }, M: number): number {
+  return (p.mergerLit ?? 0) > 0 ? Math.max(M, 1e-3) : 1;
+}
 export const MERGER_WARM = 0.2;
+/**
+ * `mergerLit` (ADR 0131): a disc's radial dispersion as the Milky Way's, σ_R ≈ 35 km/s at the Sun
+ * (σ_R0 = 35.3 km/s with an e-folding of 16.4 kpc, arXiv:1604.01216) against v_c ≈ 230 km/s: 0.15 of the
+ * circular speed. Tails drawn from a disc this cold are 0.09–0.2 of their length wide, as observed
+ * (≤ 0.1–0.2, research doc §4.2); at 0.2 one in eight was wider.
+ */
+export const MERGER_WARM_LIT = 0.15;
 /**
  * ADR 0098: with `mergeAuto` a share of each disc's test stars is gas: it relaxes toward the
  * circular motion about the nearer core at this fraction of the local orbital rate (so a disc in
@@ -79,6 +150,8 @@ export interface MergerParams {
   nbody?: number;
   /** a bound orbit and a friction that scales with the satellite's mass (ADR 0111); absent is v21's */
   orbitAuto?: number;
+  /** the literature's ellipticals and satellites (ADR 0131); absent is off */
+  mergerLit?: number;
   seed: number;
   mRatio: number;
   mPeri: number;
@@ -103,6 +176,7 @@ export interface MergerParams {
 
 export function mergerParamsOf(P: Params | MergerParams): MergerParams {
   return {
+    ...(P.mergerLit ? { mergerLit: P.mergerLit } : {}),
     seed: P.seed,
     mRatio: P.mRatio,
     mPeri: P.mPeri,
@@ -648,6 +722,14 @@ export interface GalaxyIC {
   crisp: number;
   /** the squared circular speed of the dark halo, per unit mass (ADR 0096); 0 is v21's point mass alone */
   halo: number;
+  /** the halo's core radius squared: `MERGER_HALO_RC2`, or with `mergerLit` scaled with the galaxy (ADR 0131) */
+  haloRc2: number;
+  /**
+   * the halo strength the other galaxy's stars feel: v21's, the one the cores' orbit reads. With
+   * `mergerLit` (ADR 0131) `halo` binds the galaxy's own stars deeper (Tully–Fisher, and a minor
+   * satellite's rule-7 excess), which is not mass the host's stars should orbit more than its core does
+   */
+  haloOut: number;
   /** the disc stars' velocity dispersion in units of the circular speed (ADR 0111); 0 is v21's cold disc */
   warm: number;
   /** the gas's relaxation rate in units of the local orbital rate (ADR 0098); 0 is v21's collisionless stars */
@@ -699,8 +781,10 @@ export function galaxyICs(
       pitch,
       bar: !!BAR[g],
       crisp: (p.mergeAuto ?? 0) > 0 ? 1 : 0,
-      halo: auto ? MERGER_HALO_FLAT : (p.mergeAuto ?? 0) > 0 ? MERGER_HALO : 0,
-      warm: auto ? MERGER_WARM : 0,
+      halo: auto ? MERGER_HALO_FLAT * litHaloScale(p, M) : (p.mergeAuto ?? 0) > 0 ? MERGER_HALO : 0,
+      haloRc2: auto ? MERGER_HALO_RC2 * litHaloRc2Scale(p, M) : MERGER_HALO_RC2,
+      haloOut: auto ? MERGER_HALO_FLAT : (p.mergeAuto ?? 0) > 0 ? MERGER_HALO : 0,
+      warm: auto ? ((p.mergerLit ?? 0) > 0 ? MERGER_WARM_LIT : MERGER_WARM) : 0,
       gas: (p.mergeAuto ?? 0) > 0 ? MERGER_GAS : 0,
       live: (p.nbody ?? 0) > 0 ? 1 : 0,
       starMass: (p.nbody ?? 0) > 0 ? (LIVE_DISC * M) / (n[g] as number) : 0,
@@ -1102,12 +1186,28 @@ export function describeMerger(
     cores[entry * 4 + 2] = c[o + 2] as number;
     cores[entry * 4 + 3] = w;
   };
+  // `mergerLit`, rule 7: a minor satellite's halo is stripped in steps, one per pericentre
+  const lit = (p.mergerLit ?? 0) > 0 && (p.orbitAuto ?? 0) > 0 && isMinor(p);
+  const s1 = lit ? litHaloShare(track.chosen.pos, k1, 0) : null;
+  const s2 = lit && s1 ? litHaloShare(track.future.pos, k2, s1.n) : null;
+  const wOf = (b: number | undefined, sh: Float32Array | undefined, k: number, g: number) =>
+    g === 1 && sh ? (b ?? 1) * (sh[k] as number) : b;
   for (let k = 0; k < k1; k++)
     for (let g = 0; g < 2; g++)
-      put(off.pos1 + k * 2 + g, track.chosen.pos, k * 6 + g * 3, track.chosen.bound?.[k * 2 + g]);
+      put(
+        off.pos1 + k * 2 + g,
+        track.chosen.pos,
+        k * 6 + g * 3,
+        wOf(track.chosen.bound?.[k * 2 + g], s1?.w, k, g),
+      );
   for (let k = 0; k < k2; k++)
     for (let g = 0; g < 2; g++)
-      put(off.pos2 + k * 2 + g, track.future.pos, k * 6 + g * 3, track.future.bound?.[k * 2 + g]);
+      put(
+        off.pos2 + k * 2 + g,
+        track.future.pos,
+        k * 6 + g * 3,
+        wOf(track.future.bound?.[k * 2 + g], s2?.w, k, g),
+      );
   for (let s = 0; s < track.chosen.nSnaps; s++)
     for (let g = 0; g < 2; g++) put(off.snapc1 + s * 2 + g, track.chosen.snaps, s * 12 + g * 6);
   for (let s = 0; s < track.future.nSnaps; s++)

@@ -418,6 +418,14 @@ export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): nu
  * mergers.md §2.6). Without the flag every disc galaxy offers its seeds (ADR 0124).
  */
 export const DWARF_MERGER_FRAC = 0.18;
+
+/**
+ * `mergerLit`: the ramp ink of a tidal dwarf's knots. Tidal dwarfs are bluer than their parents by a
+ * median Δ(g−r) ≈ 0.3 mag (Kaviraj et al. 2012). The ramp is calibrated at about 0.08 mag of g−r a
+ * step (`RAMP_MAG_PER_STEP`), and a disc's stars sit near steps 5–6, so 0.3 mag bluer is about
+ * four steps: 9, the ramp's sky blue (in place of the knots' rose nebular ink).
+ */
+export const DWARF_TINT = 9;
 export function hostsDwarfs(P: Params, hot: readonly [boolean, boolean]): boolean {
   if (!(P.mergerLit > 0)) return true;
   if (hot[0] || hot[1]) return false;
@@ -432,6 +440,7 @@ function dwarfUniform(scene: MergerScene): Record<string, number> {
       : [];
   const o: Record<string, number> = {};
   for (let k = 0; k < 2 * DWARFS_PER_GALAXY; k++) o[`dw${String(k)}`] = ids[k] ?? NO_DWARF;
+  o.dwarf_tint = scene.P.mergerLit > 0 ? DWARF_TINT : 0;
   return o;
 }
 
