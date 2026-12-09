@@ -181,14 +181,21 @@ export function withDefaults(overrides: Partial<Params> = {}): Params {
   return { ...DEF, ...overrides };
 }
 
+/** The inner ring's radius in bar semi-major axes, with `barEnds` or `barAuto` (ADR 0129). */
+export const INNER_RING = 1.1;
+
 /**
  * The radius of the ring. A real inner ring of a barred galaxy lies at the bar's end (1.0–1.3 of
- * its semi-major axis, Buta & Combes 1996); with `barEnds` (ADR 0117) it is 1.2 times the bar's.
+ * its semi-major axis, Buta & Combes 1996; Comerón et al. 2014, ARRAKIS): with `barEnds` or
+ * `barAuto` (ADR 0117, 0129) it is 1.1 times the bar's, just outside the hooked tip the arms leave
+ * from, whatever the preset's ring radius (the Barred spiral's 1.35 is 2.7 times v21's 0.5 bar).
  */
 export function ringROf(
   P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring'>,
 ): number {
-  return P.barEnds > 0 && P.bar > 0.05 && P.ring > 0.1 ? 1.2 * barLenOf(P) : P.ringR;
+  return (P.barEnds > 0 || P.barAuto > 0) && P.bar > 0.05 && P.ring > 0.1
+    ? INNER_RING * barLenOf(P)
+    : P.ringR;
 }
 
 /** The outer ring's diameter over the inner ring's: the median of Buta & Combes (1996), 2.19. */
@@ -246,6 +253,23 @@ export function outerRingOf(
  */
 export function barLenOf(P: Pick<Params, 'barLen' | 'barAuto'>): number {
   return P.barAuto > 0 ? Math.min(1.7, P.barLen * 2.6) : P.barLen;
+}
+
+/**
+ * `barEnds` (ADR 0129): the bar's last 0.3 hooks toward the arm it feeds, as the end of a real bar
+ * curves into the arm that springs from it. Beyond `BAR_HOOK_U` of the semi-major axis the bar's
+ * centreline leaves its axis as a quartic reaching `BAR_TIP_Y` of the axis at the tip, which turns
+ * the bar's end by atan(4 · BAR_TIP_Y / (1 − BAR_HOOK_U)) (about 75°) to meet an arm that leaves it
+ * square. The arm starts at the hooked tip: at radius `BAR_TIP_R` of the axis, phase `BAR_TIP_PHASE`.
+ */
+export const BAR_TIP_Y = 0.28;
+export const BAR_HOOK_U = 0.7;
+export const BAR_TIP_R = Math.hypot(1, BAR_TIP_Y);
+export const BAR_TIP_PHASE = Math.atan(BAR_TIP_Y);
+/** The hook's offset across the bar at `u` = |x| / semi-major axis, in semi-major axes (zero inside it). */
+export function barHook(u: number): number {
+  const t = (u - BAR_HOOK_U) / (1 - BAR_HOOK_U);
+  return u > BAR_HOOK_U ? BAR_TIP_Y * t * t * t * t : 0;
 }
 
 /**

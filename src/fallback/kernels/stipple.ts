@@ -23,6 +23,7 @@
  * these samples (./breathe.ts).
  */
 import { cosF, randGaussF, sinF, tanF } from '../../core/f32math';
+import { BAR_HOOK_U, BAR_TIP_PHASE, BAR_TIP_Y } from '../../core/params';
 import { randF32 } from '../../core/rng';
 import { NoiseSalt, vnoise } from '../../core/noise';
 import { Stream } from '../../core/streams';
@@ -100,12 +101,19 @@ function shapeAt(G: GalaxyDesc, entry: number, c: number): number {
 }
 
 /** `barEnds`: how much of its pitch an arm starts with, and the ln-radius it takes to reach all of it (ADR 0121). */
-export const BAR_ARM_M = 0.25;
+export const BAR_ARM_M = 0.5;
 export const BAR_ARM_U = 0.5;
+/**
+ * `barEnds`: the share of the disc's stars set on the roots of the arms where they leave the bar,
+ * their e-folding length along the arm and width across it, in bar lengths (ADR 0129).
+ */
+export const BAR_ROOT = 0.12;
+export const BAR_ROOT_L = 0.15;
+export const BAR_ROOT_W = 0.05;
 
 /**
  * `barEnds`: the winding of an arm of pitch `p` (radians) at ln-radius `u` past its start (ADR 0121):
- * the pitch grows from a quarter of itself over the first 0.5 of ln R, so the arm leaves the bar
+ * the pitch grows from half of itself (a quarter before ADR 0129) over the first 0.5 of ln R, so the arm leaves the bar
  * square to it; the integral of cot over a linear pitch is ln sin / slope. Spurs use it too, with
  * their own pitch, so a spur winds as the arm it branches from does (ADR 0125).
  */
@@ -124,12 +132,18 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const pitch = f(g.pitch * shapeAt(G, a, 0));
   let ph = f(log(f(Math.max(R, r0) / r0)) / tanF(f(clamp(pitch, 4, 60) * DEG)));
   if (g.flags & GalaxyFlag.barArms) {
-    ph = barWinding(f(f(clamp(pitch, 4, 60)) * DEG), log(f(Math.max(R, r0) / r0)));
+    // the arm leaves the hooked tip of the bar (ADR 0129): the tip is `BAR_TIP_PHASE` round from its axis
+    ph = f(
+      barWinding(f(f(clamp(pitch, 4, 60)) * DEG), log(f(Math.max(R, r0) / r0))) + f(BAR_TIP_PHASE),
+    );
   }
   const wig = shapeAt(G, a + 1, 0);
   const wf = shapeAt(G, a + 1, 1);
   const wp = shapeAt(G, a + 1, 2);
-  ph = f(f(ph + shapeAt(G, a, 2)) + f(wig * sin(f(f(R * wf) + wp))));
+  // an arm's own phase and wiggle grow in over the first 0.6 past the bar's tip, so it joins the bar
+  // where the bar ends instead of a wobble's distance from it (ADR 0129)
+  const ramp = g.flags & GalaxyFlag.barArms ? ss(r0, f(r0 + f(0.6)), R) : f(1);
+  ph = f(f(ph + f(shapeAt(G, a, 2) * ramp)) + f(f(wig * sin(f(f(R * wf) + wp))) * ramp));
   return ph;
 }
 
@@ -558,6 +572,16 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       px = f(f(s * f(bl * f(0.96))) + f(f(0.05 * bl) * r.gauss()));
       py = f(f(0.06 * bl) * r.gauss());
     }
+    if (flags & GalaxyFlag.barArms) {
+      // the bar's end hooks toward the arm it feeds (ADR 0129): a quartic past 0.7 of its length,
+      // on the side the arm winds to (+y at the +x end, −y at the other)
+      const uh = f(f(Math.abs(px) / bl) - f(BAR_HOOK_U));
+      if (uh > 0) {
+        const t = f(uh / f(1 - f(BAR_HOOK_U)));
+        const t2 = f(t * t);
+        py = f(py + f(f(Math.sign(px) * f(f(BAR_TIP_Y * f(t2 * t2)) * bl))));
+      }
+    }
   } else if (comp === 3) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243–245)
     let th: number;
@@ -587,7 +611,28 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     const disc = (flags & GalaxyFlag.discAuto) !== 0;
     const as =
       flags & GalaxyFlag.thinDisc ? Math.min(f(g.arm_strength * f(1.25)), f(0.95)) : g.arm_strength;
-    for (let tries = 0; tries < 30;) {
+    // the root of an arm where it leaves the bar (ADR 0129): a share of the disc's stars set along
+    // the arm's first 0.3 of the bar's length, fading outward, so the arm starts as bright as the
+    // bar's end instead of a step down from it
+    let rooted = false;
+    if (flags & GalaxyFlag.barArms && g.arms >= 1 && r.next() < f(BAR_ROOT)) {
+      const arms = g.arms;
+      const k = r.next() < f(0.5) ? 0 : Math.floor(arms / 2) % arms;
+      const bl = g.bar_len;
+      // the arm leaves the tip near tangent, so its length runs ahead of its radius by the stretch
+      // ds/dR the arm's own winding gives there; the root's e-folding is set along the arm's length
+      const r0 = g.arm_r0;
+      const dr = f(f(0.05) * bl);
+      const grad = f(f(armPhase(G, f(r0 + dr), k) - armPhase(G, r0, k)) / dr);
+      const stretch = sqrt(f(f(1) + f(f(r0 * grad) * f(r0 * grad))));
+      R2 = f(r0 + f(f(f(BAR_ROOT_L * bl) / stretch) * f(-log(f(1 - f(f(0.92) * r.next()))))));
+      th2 = f(
+        f(armPhase(G, R2, k) + f(f(TAU / arms) * k)) + f(f(f(BAR_ROOT_W * bl) * r.gauss()) / R2),
+      );
+      arm = armsOn ? armProfile(G, R2, th2) : 0;
+      rooted = true;
+    }
+    for (let tries = 0; !rooted && tries < 30;) {
       const u1 = r.next();
       const u2 = r.next();
       R2 = f(-log(f(f(u1 * u2) + f(1e-9))));
