@@ -29,7 +29,7 @@ import { downloadBlob, pngBlob, type ExportSource } from './export';
 import { FEATURE_MILESTONE, type Features, type FeatureName, type IconSpec } from './layout';
 import type { OrbitState } from './orbit';
 import { quadOrDouble } from '../core/lens-mix';
-import { surprise } from './surprise';
+import { litEllipticalShape, surprise } from './surprise';
 import { applySurface, rememberSurface } from './theme';
 import {
   horizonFor,
@@ -378,11 +378,14 @@ export function mountPage(opts: PageOptions): Page {
     b.classList.remove('pull');
     b.getBoundingClientRect();
     b.classList.add('pull');
-    const pick = Math.random;
     // the page's flags for a preset do not depend on which one (the lens and test variants aside)
     const lit = (opts.variantOverrides?.('Grand design').spiralLit ?? 0) > 0;
-    const r = surprise(pick, availablePresets(features), features, lit);
-    const extra = opts.variantOverrides?.(r.preset) ?? {};
+    const pick = surprise(Math.random, availablePresets(features), features, lit);
+    const extra = opts.variantOverrides?.(pick.preset) ?? {};
+    // `mergerLit` (ADR 0131): a round elliptical's axis ratio from the observed spread
+    const r = extra.mergerLit
+      ? { ...pick, P: litEllipticalShape(pick.P, pick.preset, Math.random) }
+      : pick;
     const P = { ...r.P, ...extra };
     // `skyLit` (ADR 0132): a surprise lens is a quad or a double in the literature's proportion
     const mix = P.skyLit > 0 ? quadOrDouble(r.preset, P, Math.random(), Math.random()) : {};

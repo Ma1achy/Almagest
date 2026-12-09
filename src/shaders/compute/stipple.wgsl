@@ -71,6 +71,15 @@ struct Galaxy {
   s1_span: f32,
   s1_a: f32,
   s1_tilt: f32,
+  s0_w: f32,
+  s0_o: f32,
+  s1_w: f32,
+  s1_o: f32,
+  core_rb: f32,
+  core_g: f32,
+  core_ls: f32,
+  iso_a4: f32,
+  grad_re: f32,
 }
 
 // A ring-knot cluster or a clump (GROUP_LAYOUT in src/model/galaxy.ts, src/model/clumps.ts).
@@ -329,8 +338,36 @@ fn jitter(x: f32, k: f32, o: f32) -> f32 {
   return v - floor(v);
 }
 
+// `jitter` that no fused multiply-add can round differently: fract(fract(x k) + o) (ADR 0131).
+// CPU twin: exactJitter.
+fn exact_jitter(x: f32, k: f32, o: f32) -> f32 {
+  return fract(fract(x * k) + o);
+}
+
 fn tint_at(T: f32, lo: f32, hi: f32) -> u32 {
   return u32(min(hi, max(lo, floor(T + 0.5))));
+}
+
+// `mergerLit` (ADR 0131): a core's inner density slope, and the incomplete gamma's series
+// S(x) = sum_{j<24} x^j / ((k+1)...(k+j)) (CPU twin: coreSeries)
+const CORE_GAMMA: f32 = 0.1;
+fn core_series(x: f32, k: f32) -> f32 {
+  var t = 1.0;
+  var sum = 1.0;
+  for (var j = 1u; j < 24u; j++) {
+    t = (t * x) / (k + f32(j));
+    sum = sum + t;
+  }
+  return sum;
+}
+
+// `mergerLit` (ADR 0131): an elliptical's old stars redden toward the centre, 0.071 mag of g−r a dex
+// at 0.08 mag a ramp step. CPU twin: ellipticalTint.
+fn elliptical_tint(rad: f32, re: f32, j1: f32, j2: f32) -> u32 {
+  let sc = (j1 + j2) - 1.0;
+  let lg = min(1.0, max(-2.0, log(max(rad / re, 1e-6)) * 0.4342945));
+  let T = (3.6 + 0.8875 * lg) + 1.1 * sc;
+  return tint_at(T, 2.0, 8.0);
 }
 
 // The tint of a dot for the colour plate (ADR 0091): which of the palette's fifteen inks it is
@@ -472,7 +509,8 @@ fn sample(i: u32) {
       put(i, none, CLS_NONE, 0u, 0.0, 0.0, 0.0);
       return;
     }
-    let thS = next() * 6.28;
+    let u_th = next();
+    let thS = u_th * 6.28;
     let xS = rS * cos_f(thS);
     let yS = (rS * sin_f(thS)) * galaxy.bulge_flat;
     let dust = galaxy.dust;
@@ -500,7 +538,8 @@ fn sample(i: u32) {
     let size = dot_base[t] * 0.9;
     var tint_s = 0u;
     if ((flags & FLAG_POP) != 0u) {
-      tint_s = tint_of(CLS_OLD, 0u, false, rS * e_rg, 0.0, 0.5, jitter(rS, 91.7, 0.0), jitter(rS, 347.3, 0.61)) << 13u;
+      // the scatter hashes the angle's draw, exact on both engines, not the radius (ADR 0131)
+      tint_s = tint_of(CLS_OLD, 0u, false, rS * e_rg, 0.0, 0.5, exact_jitter(u_th, 91.7, 0.0), exact_jitter(u_th, 347.3, 0.61)) << 13u;
     }
     put(i, p2, CLS_OLD | FLAG_SERSIC2D | tint_s, t, size, next() * 6.28, 0.0);
     return;
@@ -524,7 +563,15 @@ fn sample(i: u32) {
       let re3 = 1.788 * a; // the projected half-light radius: the 3D half-mass radius is 1.35 of it
       // the cut: 20 scale lengths, or 8 for a thin disc's bulge (ADR 0083)
       let cut = select(20.0, 8.0, (flags & FLAG_THIN_DISC) != 0u);
-      rr = re3 * pow(gamma_s(nB * (3.0 - pB)) / galaxy.sersic_b, nB);
+      let kB = nB * (3.0 - pB);
+      let gv = gamma_s(kB);
+      rr = re3 * pow(gv / galaxy.sersic_b, nB);
+      // `mergerLit` (ADR 0131): a giant's core, a star inside the break set down where a core of
+      // density r^-gamma holds its share of the break's mass (CPU twin: stipple.ts)
+      if (galaxy.core_rb > 0.0 && gv < galaxy.core_g) {
+        let lnU = ((kB * log(gv / galaxy.core_g)) + (galaxy.core_g - gv)) + (log(core_series(gv, kB)) - galaxy.core_ls);
+        rr = galaxy.core_rb * exp(lnU / (3.0 - CORE_GAMMA));
+      }
       if ((flags & FLAG_THIN_DISC) != 0u) {
         // a star past the cut is left out, not set down on it: clamping piled a ring at the cut
         if (rr > cut * a) {
@@ -541,6 +588,14 @@ fn sample(i: u32) {
     let cz = 2.0 * next() - 1.0;
     let ph = TAU * next();
     let sz = sqrt(1.0 - cz * cz);
+    // `mergerLit`: boxy or disky isophotes, r (1 + a4 cos 4θ) with θ from the long axis
+    var iso = 1.0;
+    if (galaxy.iso_a4 != 0.0) {
+      let cx = sz * cos_f(ph);
+      let c2 = cx * cx;
+      iso = 1.0 + galaxy.iso_a4 * (((8.0 * (c2 * c2)) - (8.0 * c2)) + 1.0);
+    }
+    rr = rr * iso;
     p = vec3<f32>((rr * sz) * cos_f(ph), (rr * sz) * sin_f(ph), (rr * cz) * galaxy.bulge_flat);
     // a smooth galaxy is a cigar, not a disc: both short axes are the flat ones (ADR 0094)
     if ((flags & FLAG_PROLATE) != 0u) {
@@ -577,10 +632,20 @@ fn sample(i: u32) {
       let sSpan = select(galaxy.s0_span, galaxy.s1_span, q == 1u);
       let sA = select(galaxy.s0_a, galaxy.s1_a, q == 1u);
       let sTilt = select(galaxy.s0_tilt, galaxy.s1_tilt, q == 1u);
-      let t = next();
-      let width = 0.03 + 0.3 * (t * t);
+      let sW = select(galaxy.s0_w, galaxy.s1_w, q == 1u);
+      let sO = select(galaxy.s0_o, galaxy.s1_o, q == 1u);
+      var t = next();
+      var width = 0.03 + 0.3 * (t * t);
+      var R0 = sR * (1.0 - 0.25 * t);
+      if (sW > 0.0) {
+        // `mergerLit` (ADR 0131): both arms (t < 0 leads), a constant width from the tidal radius,
+        // the leading arm inside the orbit and the trailing arm outside. CPU twin: stipple.ts.
+        t = 2.0 * t - 1.0;
+        width = sW;
+        R0 = sR + sign(t) * min(1.0, abs(t) / 0.1) * sO;
+      }
       let ang = sA + sSpan * t;
-      let R = sR * (1.0 - 0.25 * t) + (0.45 * gauss()) * width;
+      let R = R0 + (0.45 * gauss()) * width;
       let yy = R * sin_f(ang);
       let z0 = (0.35 * gauss()) * width;
       p = vec3<f32>(R * cos_f(ang), yy * cos_f(sTilt) - z0 * sin_f(sTilt), yy * sin_f(sTilt) + z0 * cos_f(sTilt));
@@ -962,6 +1027,8 @@ fn sample(i: u32) {
   if ((flags & FLAG_POP) != 0u && lane_red) {
     // the lane's reddened flank (`barEnds`, ADR 0125): dust-reddened or red-orange, whatever the population
     tint = (1u + u32(floor(jitter(roll, 91.7, 0.0) * 2.0))) << 13u;
+  } else if ((flags & FLAG_POP) != 0u && comp == 0u && galaxy.grad_re > 0.0) {
+    tint = elliptical_tint(sqrt((p.x * p.x + p.y * p.y) + p.z * p.z), galaxy.grad_re, jitter(roll, 91.7, 0.0), jitter(roll, 347.3, 0.61)) << 13u;
   } else if ((flags & FLAG_POP) != 0u) {
     tint = tint_of(cls, comp, thick_star, sqrt(p.x * p.x + p.y * p.y) * e_rg, arm, cn_loc, jitter(roll, 91.7, 0.0), jitter(roll, 347.3, 0.61)) << 13u;
   }

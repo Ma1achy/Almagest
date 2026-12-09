@@ -14,6 +14,11 @@ export interface StreamOrbit {
   span: number;
   a0: number;
   tilt: number;
+  /**
+   * `mergerLit` (ADR 0131): (m/M)^(1/3) of the progenitor, its mass ratio to the host drawn
+   * log-uniform in 1e-4 to 3e-3 (a globular cluster to a small dwarf), on `PartIndex.streamMass + q`
+   */
+  mu: number;
 }
 
 /** How many streams the parameters ask for (v21: one, two above 0.6). */
@@ -29,12 +34,18 @@ export function streamOrbit(seed: number, q: number): StreamOrbit {
   const span = 2.0 + 1.6 * r.f32();
   const a0 = r.f32() * 6.28;
   const tilt = 0.35 + 0.95 * new Draws(seed, Stream.parts, 40 + q).f32();
-  return { R0, span, a0, tilt };
+  const mu = Math.cbrt(Math.pow(10, -4 + 1.477 * new Draws(seed, Stream.parts, 60 + q).f32()));
+  return { R0, span, a0, tilt, mu };
 }
 
 /** The band's width at `t`: v21's fan-out (0.03 + 0.3 t²), or a nearly constant 1–2% of the orbit (ADR 0112). */
 export const streamWidth = (t: number, auto = false) =>
   auto ? 0.03 + 0.04 * Math.abs(t) : 0.03 + 0.3 * t * t;
+
+/** `mergerLit`: the band's half-width (`lat` runs −1 to 1), so its full width is R0 (m/M)^(1/3). */
+export const litWidth = (o: StreamOrbit) => 0.5 * o.R0 * o.mu;
+/** `mergerLit`: the arms' offset off the orbit, 1.5 tidal radii, r_t = R0 (m/2M)^(1/3). */
+export const litOffset = (o: StreamOrbit) => (1.5 * o.R0 * o.mu) / Math.cbrt(2);
 
 /**
  * A point of stream q: `t` along its arc (0 to 1), `lat` across it and `lift` off its plane, both in
@@ -47,10 +58,19 @@ export function streamPoint(
   lift: number,
   /** `dynAuto` (ADR 0112): a nearly constant width, and `t` below 0 is the leading arm */
   auto = false,
+  /**
+   * `mergerLit` (ADR 0131): the width the tidal radius sets, w/r ≈ (m/M)^(1/3) (Johnston 1998; Erkal
+   * et al. 2016), and the arms off the orbit by 1.5 tidal radii, r_t = r (m/2M)^(1/3) for a flat
+   * rotation curve: the leading arm (t < 0, lower energy) inside it, the trailing arm outside
+   * (Küpper et al. 2010). The orbit is circular, not v21's inward spiral.
+   */
+  lit = false,
 ): [number, number, number] {
-  const width = streamWidth(t, auto);
+  const width = lit ? litWidth(o) : streamWidth(t, auto);
   const ang = o.a0 + o.span * t;
-  const R = o.R0 * (1 - 0.25 * t) + lat * width;
+  const R = lit
+    ? o.R0 + Math.sign(t) * Math.min(1, Math.abs(t) / 0.1) * litOffset(o) + lat * width
+    : o.R0 * (1 - 0.25 * t) + lat * width;
   const y = R * Math.sin(ang);
   const z0 = lift * width;
   return [

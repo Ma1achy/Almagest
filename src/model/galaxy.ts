@@ -7,7 +7,7 @@
  * Reference: the set-up at the top of `generate` (app23.js:L175–181) and the globals it reads
  * (`P`, `VAR`, `PEN`, `RMAX`).
  */
-import { streamCount, streamOrbit } from './stream-orbits';
+import { litOffset, litWidth, streamCount, streamOrbit } from './stream-orbits';
 import {
   BAR_TIP_R,
   armStrengthOf,
@@ -22,7 +22,17 @@ import type { StructLayout } from '../marks/instance';
 import { dotSprite, penWeights, type DrawingsMeta, type Variation } from './variation';
 import { GROUP_STRIDE, markGroups, type MarkGroup, type RingKnotPick } from './clumps';
 import { packNoise, type NoiseField } from '../core/noise';
-import { bulgeIndex, bulgeIsSersic, psB } from './bulge';
+import {
+  bulgeIndex,
+  bulgeIsSersic,
+  coreSeries,
+  CORE_RB,
+  ellipticalA4,
+  ellipticalFlat,
+  ellipticalHasCore,
+  isLitElliptical,
+  psB,
+} from './bulge';
 import { effectiveDust } from './dust';
 
 const f = Math.fround;
@@ -153,6 +163,22 @@ const GALAXY_FIELDS = [
   ['s1_span', 'f32'],
   ['s1_a', 'f32'],
   ['s1_tilt', 'f32'],
+  // `mergerLit` (ADR 0131): each stream's width and its arms' offset from the orbit, set by its
+  // tidal radius; 0 keeps v21's fanning band
+  ['s0_w', 'f32'],
+  ['s0_o', 'f32'],
+  ['s1_w', 'f32'],
+  ['s1_o', 'f32'],
+  // `mergerLit` (ADR 0131), an elliptical's centre, shape and colour by its luminosity: the core's
+  // break radius (0: a cusp, v21's profile), the gamma deviate at the break and the log of the
+  // incomplete gamma's series there (`coreSeries`), so the kernel can find a star's share of it, the
+  // isophotes' a4/a (0: ellipses), and the half-light radius the colour gradient is measured from
+  // (0: v21's tint by radius)
+  ['core_rb', 'f32'],
+  ['core_g', 'f32'],
+  ['core_ls', 'f32'],
+  ['iso_a4', 'f32'],
+  ['grad_re', 'f32'],
 ] as const;
 
 export type GalaxyField = (typeof GALAXY_FIELDS)[number][0];
@@ -205,6 +231,27 @@ export const GROUP_LAYOUT: StructLayout = {
 export const GROUP_WORDS = GROUP_LAYOUT.size / 4;
 
 /** Packs the groups; `first` is each group's first extra sample. Returns the buffer and the total. */
+/**
+ * `mergerLit` (ADR 0131): a core's break radius (`CORE_RB` of the half-light radius `re`), the gamma
+ * deviate of the deprojected Sérsic law there, and the log of the incomplete gamma's series at it,
+ * in f32 as the kernel's `coreSeries` sums it. Zeros for a cusp.
+ */
+function coreFields(
+  core: boolean,
+  nB: number,
+  a: number,
+  re: number,
+): { core_rb: number; core_g: number; core_ls: number } {
+  if (!core) return { core_rb: 0, core_g: 0, core_ls: 0 };
+  const rb = f(CORE_RB * re);
+  const n = f(nB);
+  const pB = f(f(f(1 - f(f(0.6097) / n)) + f(f(0.05463) / f(n * n))));
+  const k = f(n * f(3 - pB));
+  const re3 = f(f(1.788) * f(a));
+  const gb = f(psB(nB) * Math.pow(rb / re3, 1 / nB));
+  return { core_rb: rb, core_g: gb, core_ls: f(Math.log(coreSeries(gb, k))) };
+}
+
 export function packGroups(groups: readonly MarkGroup[]): { buf: ArrayBuffer; total: number } {
   const buf = new ArrayBuffer(Math.max(1, groups.length) * GROUP_LAYOUT.size);
   const fl = new Float32Array(buf);
@@ -277,6 +324,7 @@ export function describeGalaxy(
   // the streams the halo stars trace (ADR 0090): those the line-work draws as strokes (ADR 0089)
   const streams = P.popAuto > 0 && P.lineWorld > 0 ? streamCount(P) : 0;
   const so = Array.from({ length: streams }, (_, q) => streamOrbit(P.seed, q));
+  const lit = P.mergerLit > 0;
   const wb = P.bulge;
   const wh = P.halo * 0.25;
   // a real bar holds 10–20% of the light, not v21's 28% (`barAuto`, ADR 0109)
@@ -291,7 +339,23 @@ export function describeGalaxy(
   const sersic = smooth && !smooth3d;
   const bulgeSersic = bulgeIsSersic(P) || smooth3d;
   const nB = bulgeSersic ? bulgeIndex(P) : P.sersicN;
+  // `mergerLit` (ADR 0131): an elliptical drawn as a 3D Sérsic spheroid takes the literature's
+  // flattening, centre, isophotes and colour gradient; its projected half-light radius
+  const litE = isLitElliptical(P) && bulgeSersic;
   const barred = P.bar > 0.05;
+  const bulgeA = smooth3d
+    ? (1.33 * P.re) / 1.788
+    : Math.max(
+        0.22 *
+          P.bulgeSize *
+          // spiralLit (ADR 0130): a bulge's effective radius is about 0.2 disc scale lengths at
+          // every type (Graham & Worley 2008: 0.22 ± 0.09), so typeAuto's growth with type is left out
+          (P.typeAuto > 0 && !(P.spiralLit > 0) ? bulgeSizeByType(P.bulge) : 1),
+        // `barEnds` (ADR 0129): the bulge of a barred galaxy is a fifth or more of its bar, so the
+        // bar springs from it rather than lying across a point
+        P.barEnds > 0 && barred ? 0.2 * barLenOf(P) : 0,
+      );
+  const litRe = (1.788 * bulgeA) / 1.33;
   const penDot = penWeights(P.pen).dot;
   const nVar = Math.min(MAX_ARMS, V.arms.length);
 
@@ -330,21 +394,8 @@ export function describeGalaxy(
     c_ring: f(wb + wh + wbar + wring),
     tot: f(wb + wh + wbar + wring + wd),
     // the spheroid's 3D half-mass radius is 1.33 of its effective radius; the kernel's is 1.788 a
-    bulge_a: f(
-      smooth3d
-        ? (1.33 * P.re) / 1.788
-        : Math.max(
-            0.22 *
-              P.bulgeSize *
-              // spiralLit (ADR 0130): a bulge's effective radius is about 0.2 disc scale lengths at
-              // every type (Graham & Worley 2008: 0.22 ± 0.09), so typeAuto's growth with type is left out
-              (P.typeAuto > 0 && !(P.spiralLit > 0) ? bulgeSizeByType(P.bulge) : 1),
-            // `barEnds` (ADR 0129): the bulge of a barred galaxy is a fifth or more of its bar, so
-            // the bar springs from it rather than lying across a point
-            P.barEnds > 0 && barred ? 0.2 * barLenOf(P) : 0,
-          ),
-    ),
-    bulge_flat: f(P.bulgeFlat),
+    bulge_a: f(bulgeA),
+    bulge_flat: f(litE ? ellipticalFlat(P) : P.bulgeFlat),
     bar_len: f(barLenOf(P)),
     ring_r: f(ringROf(P)),
     thick: f(
@@ -388,6 +439,13 @@ export function describeGalaxy(
     s1_span: so[1]?.span ?? 0,
     s1_a: so[1]?.a0 ?? 0,
     s1_tilt: so[1]?.tilt ?? 0,
+    s0_w: lit && so[0] ? f(litWidth(so[0])) : 0,
+    s0_o: lit && so[0] ? f(litOffset(so[0])) : 0,
+    s1_w: lit && so[1] ? f(litWidth(so[1])) : 0,
+    s1_o: lit && so[1] ? f(litOffset(so[1])) : 0,
+    ...coreFields(litE && ellipticalHasCore(P), nB, bulgeA, litRe),
+    iso_a4: litE ? f(ellipticalA4(P)) : 0,
+    grad_re: litE ? f(litRe) : 0,
   };
   const groupList = markGroups(P, V, key, opts.ringKnots);
   const packed = packGroups(groupList);

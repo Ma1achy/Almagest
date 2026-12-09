@@ -27,6 +27,7 @@ export function pageOverrides(name: string): Partial<Params> {
     barEnds: 1,
     typeAuto: 1,
     spiralLit: 1,
+    mergerLit: 1,
     popAuto: 1,
     depthAuto: 1,
     lensLock: 2,

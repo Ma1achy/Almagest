@@ -107,6 +107,28 @@ const CASES: [string, Params][] = [
     `${n} s7, bar ends`,
     presetParams(n, 7, { barEnds: 1, barAuto: 1, bar: 0.8, discAuto: 1, thinAuto: 1 }),
   ]),
+  // stellar streams with and without `mergerLit` (ADR 0090, 0131): the stream stars' band, and with the
+  // flag both arms off the orbit at the width the tidal radius sets; the smooth host's tints are
+  // hashed on an exact draw, so its classes agree to the bit
+  ...[3, 7, 11, 21].flatMap((seed) =>
+    [0, 1].map((mergerLit): [string, Params] => [
+      `Stellar streams s${String(seed)}, mergerLit ${String(mergerLit)}`,
+      presetParams('Stellar streams', seed, { popAuto: 1, lineWorld: 1, streams: 1, mergerLit }),
+    ]),
+  ),
+  // ellipticals by the literature (`mergerLit`, ADR 0131): a giant with a core and boxy isophotes,
+  // a faint one with a cusp and disky isophotes, both with the colour gradient
+  ...[1.3, 0.4].map((bulgeSize): [string, Params] => [
+    `Smooth, round s7, mergerLit, bulgeSize ${String(bulgeSize)}`,
+    presetParams('Smooth, round', 7, {
+      bulgeAuto: 1,
+      popAuto: 1,
+      typeAuto: 1,
+      mergerLit: 1,
+      bulgeSize,
+      incl: 70,
+    }),
+  ]),
   // spirals by the literature (ADR 0130): the pitch band, thickness and bulge by type, young stars
   // downstream of the arms (a grand design) and none ordered (flocculent)
   ...['Grand design', 'Loose, open arms', 'Flocculent'].map((n): [string, Params] => [

@@ -411,11 +411,36 @@ export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): nu
   return out;
 }
 
+/**
+ * `mergerLit` (ADR 0131): whether this merger makes tidal dwarfs at all. Only wet mergers do (95% of
+ * dwarf-making mergers are two spirals, fewer than 2% two early types), and only about 18% of wet
+ * major mergers show any (Kaviraj et al. 2012, arXiv:1108.4410; docs/research/ellipticals-and-
+ * mergers.md §2.6). Without the flag every disc galaxy offers its seeds (ADR 0124).
+ */
+export const DWARF_MERGER_FRAC = 0.18;
+
+/**
+ * `mergerLit`: the ramp ink of a tidal dwarf's knots. Tidal dwarfs are bluer than their parents by a
+ * median Δ(g−r) ≈ 0.3 mag (Kaviraj et al. 2012). The ramp is calibrated at about 0.08 mag of g−r a
+ * step (`RAMP_MAG_PER_STEP`), and a disc's stars sit near steps 5–6, so 0.3 mag bluer is about
+ * four steps: 9, the ramp's sky blue (in place of the knots' rose nebular ink).
+ */
+export const DWARF_TINT = 9;
+export function hostsDwarfs(P: Params, hot: readonly [boolean, boolean]): boolean {
+  if (!(P.mergerLit > 0)) return true;
+  if (hot[0] || hot[1]) return false;
+  return randF32(P.seed, Stream.mergerSprites, 0x7fff0000, 232) < DWARF_MERGER_FRAC;
+}
+
 /** The values of the `MView` uniform of compute/merger-sprites.wgsl. */
 function dwarfUniform(scene: MergerScene): Record<string, number> {
-  const ids = scene.P.orbitAuto > 0 && scene.P.mergeAuto > 0 ? dwarfIds(scene.desc, scene.hot) : [];
+  const ids =
+    scene.P.orbitAuto > 0 && scene.P.mergeAuto > 0 && hostsDwarfs(scene.P, scene.hot)
+      ? dwarfIds(scene.desc, scene.hot)
+      : [];
   const o: Record<string, number> = {};
   for (let k = 0; k < 2 * DWARFS_PER_GALAXY; k++) o[`dw${String(k)}`] = ids[k] ?? NO_DWARF;
+  o.dwarf_tint = scene.P.mergerLit > 0 ? DWARF_TINT : 0;
   return o;
 }
 

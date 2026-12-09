@@ -139,3 +139,27 @@ export function surprise(
 export function mergerStage(u: number): number {
   return u < 0.25 ? -1.2 + 1.4 * (u / 0.25) : 0.3 + 4.2 * ((u - 0.25) / 0.75);
 }
+
+/**
+ * `mergerLit` (ADR 0131): Surprise me's elliptical takes its axis ratio from one more draw, after
+ * v21's, on the observed spread: apparent b/a of ellipticals runs from about 0.5 to 1 and peaks near
+ * 0.75–0.8 (Lambas, Maddox & Loveday 1992; Tremblay & Merritt 1996 find bright ellipticals'
+ * intrinsic ratio peaking near 0.75, faint ones' near 0.65), a triangular law on 0.45–1 with its mode
+ * at 0.78. The model floors a giant's at 0.6 (`ellipticalFlat`). A preset about a flat elliptical
+ * (`bulgeFlat` under 0.6, the cigar) keeps its own; so does every galaxy that is not an elliptical.
+ */
+export const E_BA = { lo: 0.45, mode: 0.78, hi: 1 } as const;
+export function ellipticalAxisRatio(u: number): number {
+  const { lo, mode, hi } = E_BA;
+  const fc = (mode - lo) / (hi - lo);
+  const q =
+    u < fc
+      ? lo + Math.sqrt(u * (hi - lo) * (mode - lo))
+      : hi - Math.sqrt((1 - u) * (hi - lo) * (hi - mode));
+  return Math.round(Math.min(0.98, q) * 100) / 100;
+}
+export function litEllipticalShape(P: Params, preset: string, r: () => number): Params {
+  const base: Partial<Params> = PRESETS[preset] ?? {};
+  if (!(P.bulge >= 0.95) || (base.bulgeFlat ?? 1) < 0.6) return P;
+  return sanitise({ ...P, bulgeFlat: ellipticalAxisRatio(r()) });
+}

@@ -53,6 +53,7 @@ import type { CompanionPick } from './sky';
 import { smWarp, wobbleAmplitude } from '../view/warp';
 import { armPhaseCpu } from './curves';
 import { effectiveDust } from './dust';
+import { litOffset, streamOrbit } from './stream-orbits';
 import type { DrawingsMeta, Variation } from './variation';
 
 const DEG = Math.PI / 180;
@@ -438,9 +439,18 @@ export function streamTilt(seed: number, q: number): number {
 }
 
 /** The streams' pen lines bent round the galaxy (L1072–1075), in galaxy units about the centre. */
-export function streamPolylines(picks: PartPicks, penlines: VectorSheet | undefined) {
+export function streamPolylines(
+  picks: PartPicks,
+  penlines: VectorSheet | undefined,
+  /**
+   * `mergerLit` (ADR 0131): each stream's arms' offset from its orbit (`litOffset`), or null for
+   * v21's inward spiral. The progenitor sits at the line's middle, the leading half inside the
+   * orbit and the trailing half outside, as the strokes and the stipple's stream stars draw it.
+   */
+  litOffsets: readonly number[] | null = null,
+) {
   const out: [number, number][][] = [];
-  for (const s of picks.streams) {
+  for (const [q, s] of picks.streams.entries()) {
     const rec = penlines?.vec[s.tile];
     const fl = rec ? longestLine(rec) : null;
     // v21 skips a pen line without lines (L1072); none of the 25 has none
@@ -448,7 +458,12 @@ export function streamPolylines(picks: PartPicks, penlines: VectorSheet | undefi
     out.push(
       lineParam(fl).map(([t, d]): [number, number] => {
         const ang = s.a0 + s.span * t;
-        const Rr = s.R0 * (1 - 0.25 * t) + d * 0.35;
+        const off = litOffsets?.[q];
+        const u = 2 * t - 1;
+        const Rr =
+          off !== undefined
+            ? s.R0 + Math.sign(u) * Math.min(1, Math.abs(u) / 0.1) * off + d * 0.35
+            : s.R0 * (1 - 0.25 * t) + d * 0.35;
         return [Rr * Math.cos(ang), Rr * Math.sin(ang)];
       }),
     );
@@ -471,7 +486,13 @@ export function describeParts(
   return {
     picks,
     wholeType,
-    streams: strands ? [] : streamPolylines(picks, meta.vectors?.penlines),
+    streams: strands
+      ? []
+      : streamPolylines(
+          picks,
+          meta.vectors?.penlines,
+          P.mergerLit > 0 ? picks.streams.map((_, q) => litOffset(streamOrbit(P.seed, q))) : null,
+        ),
   };
 }
 

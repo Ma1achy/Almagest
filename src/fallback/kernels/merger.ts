@@ -17,7 +17,6 @@ import {
   MERGER_DISC_BOOST,
   MERGER_DT,
   MERGER_GAS_FRAC,
-  MERGER_HALO_RC2,
   MERGER_SELF_SOFT2,
   MERGER_SELF_STEPS,
   MERGER_SELF_STRIDE,
@@ -65,6 +64,11 @@ export const MSIM_LAYOUT = layout('MSim', [
   ['ms0', 'f32'],
   ['ms1', 'f32'],
   ['eps2', 'f32'],
+  // `mergerLit` (ADR 0131): the second galaxy's halo core radius squared (`hrc2` is the first's)
+  ['hrc2b', 'f32'],
+  // `mergerLit`: 1 when the gas's circular speed follows the halo's per-kick strength (a core's w)
+  ['wcirc', 'u32'],
+  ['h1o', 'f32'],
 ]);
 
 /** The `MGal` uniform, one per galaxy. */
@@ -113,10 +117,10 @@ export const CHUNK_STEPS = 200;
  * stars (ADR 0100) the core's mass plus the stars' enclosed mass, which the spheroid or the
  * exponential disc gives. Twin of `circular` in merger.wgsl.
  */
-export function circularSpeed(G: GalaxyIC, r: number): number {
+export function circularSpeed(G: GalaxyIC, r: number, hw = 1): number {
   const mass = f(G.mass);
   const soft = f(G.soft);
-  const hh = f(f(G.halo) * mass);
+  const hh = hw === 1 ? f(f(G.halo) * mass) : f(f(f(G.halo) * mass) * f(hw));
   const fd = G.live ? f(LIVE_DISC) : 0;
   const q = f(f(r * r) + f(soft * soft));
   const rr = f(r * r);
@@ -133,7 +137,7 @@ export function circularSpeed(G: GalaxyIC, r: number): number {
     }
     v2 = f(v2 + f(f(f(f(mass * fd) * f(MERGER_DISC_BOOST)) * frac) / r));
   }
-  if (hh > 0) v2 = f(v2 + f(f(hh * rr) / f(rr + f(MERGER_HALO_RC2))));
+  if (hh > 0) v2 = f(v2 + f(f(hh * rr) / f(rr + f(G.haloRc2))));
   return f(Math.sqrt(v2));
 }
 
@@ -154,12 +158,15 @@ export function simUniform(d: MergerDesc): Record<string, number> {
     a1sq: f(f(d.track.A[1]) * f(d.track.A[1])),
     h0: f(f(d.gals[0].halo) * f(d.gals[0].mass)),
     h1: f(f(d.gals[1].halo) * f(d.gals[1].mass)),
-    hrc2: f(MERGER_HALO_RC2),
+    hrc2: f(d.gals[0].haloRc2),
     gas: f(Math.max(d.gals[0].gas, d.gals[1].gas)),
     live: d.gals[0].live,
     ms0: f(d.gals[0].starMass),
     ms1: f(d.gals[1].starMass),
     eps2: f(MERGER_SELF_SOFT2),
+    hrc2b: f(d.gals[1].haloRc2),
+    wcirc: d.p.mergerLit ? 1 : 0,
+    h1o: f(f(d.gals[1].haloOut) * f(d.gals[1].mass)),
   };
 }
 
@@ -335,6 +342,10 @@ export class CpuMergerStars {
   }
 
   /** The cores' positions at kick `k` of the phase starting at `off`. */
+  private coreW(off: number, k: number, g: number): number {
+    return this.d.cores[(off + k * 2 + g) * 4 + 3] as number;
+  }
+
   private core(off: number, k: number, g: number): [number, number, number] {
     const o = (off + k * 2 + g) * 4;
     const c = this.d.cores;
@@ -368,9 +379,12 @@ export class CpuMergerStars {
         f((s.h0 as number) * f(c[o0 + 3] as number)) /
           f(f(f(f(d0x * d0x) + f(d0y * d0y)) + f(d0z * d0z)) + hr),
       );
+      // the host's stars feel the satellite's halo as the cores' orbit does (ADR 0131)
+      const own = i >= (s.n0 as number);
+      const h1 = own ? (s.h1 as number) : (s.h1o as number);
       const j1 = f(
-        f((s.h1 as number) * f(c[o1 + 3] as number)) /
-          f(f(f(f(d1x * d1x) + f(d1y * d1y)) + f(d1z * d1z)) + hr),
+        f(h1 * f(c[o1 + 3] as number)) /
+          f(f(f(f(d1x * d1x) + f(d1y * d1y)) + f(d1z * d1z)) + (own ? (s.hrc2b as number) : hr)),
       );
       ax = f(ax + f(f(d0x * j0) + f(d1x * j1)));
       ay = f(ay + f(f(d0y * j0) + f(d1y * j1)));
@@ -439,7 +453,8 @@ export class CpuMergerStars {
     const t = Math.min(Math.max(f(f(r - rmax) / f(f(0.6) * rmax)), 0), 1);
     const w = f(1 - f(f(t * t) * f(3 - f(2 * t))));
     if (!(w > 0) || !(r > f(0.02))) return;
-    const vc = circularSpeed(G, r);
+    // `mergerLit` (ADR 0131): the halo's strength at this kick, as the stars feel it
+    const vc = circularSpeed(G, r, s.wcirc ? this.coreW(off, k, g) : 1);
     const idt = f(1 / f(MERGER_DT));
     // the tangent n × (in-plane radial)
     const ux = f(px / r);

@@ -112,6 +112,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0108](adr/0108-a-natural-disc.md) | _Proposed:_ with `discAuto` the arms run to 3–3.8 scale lengths, the radial profile has no step at their end, and the disc truncates smoothly |
 | [0109](adr/0109-a-natural-bar.md) | _Proposed:_ with `barAuto` the bar is 1–1.7 scale lengths with 10–20% of the light |
 | [0110](adr/0110-thickness-and-bulge-by-type.md) | _Proposed:_ with `typeAuto` the disc's thickness and the bulge's size follow the galaxy's type |
+| [0131](adr/0131-ellipticals-streams-and-dwarfs-by-the-literature.md) | _Proposed:_ with `mergerLit` an elliptical's Sérsic index, core or cusp, isophotes, colour gradient and roundness follow its luminosity; tidal dwarfs come from 18% of wet mergers only and are bluer; a stream is r (m/M)^(1/3) wide with its leading arm inside the orbit; a minor satellite keeps its stars on its first infall; tidal tails are at most 0.2 of their length wide |
 | [0117](adr/0117-bar-ends.md) | _Proposed:_ with `barEnds` a bar has ansae at its ends, the ring lies at its end and two dust lanes run along it |
 | [0121](adr/0121-arms-leave-the-bar-square.md) | _Proposed:_ with `barEnds` the arms leave a bar's ends square to it, then wind on |
 | [0125](adr/0125-spurs-wind-as-the-arms-do-and-the-bar-lanes-cut-the-bar.md) | _Proposed:_ with `barEnds` spurs wind as the arms do and the bar's lanes sit at its edge and thin its stars |
