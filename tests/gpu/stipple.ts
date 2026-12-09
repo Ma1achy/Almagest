@@ -294,9 +294,11 @@ run('stipple kernels (GPU = CPU, L1)', async () => {
     // differences and every compacted slot within tolerance. Elsewhere (FMA contraction, other
     // log, exp, pow and sqrt) only L1 is claimed: ≥ 99.9% of instances, counts within 0.1%.
     const l1 = match >= 0.999 && countWorst <= 0.001;
-    // a globular cluster's stars are placed with Gaussian draws, which the GPU computes within a
+    // with the stellar populations (ADR 0090) a globular cluster's stars are placed with Gaussian
+    // draws, and the spacing cull keeps a star by the built-in exp: the GPU computes both within a
     // tolerance (ADR 0004), so one sample in some thousands may land on the other side of a cull
-    const allow = name.includes('stellar populations') ? 3 : 0;
+    // (on CI's SwiftShader, 'Loose, open arms s7, spiralLit' #2707: a draw 5 ULP under its threshold)
+    const allow = P.popAuto ? 3 : 0;
     const ok = swiftShader
       ? l1 && sClassDiff <= allow && pClassDiff <= allow && slotsBad === 0
       : l1;
