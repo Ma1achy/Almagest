@@ -23,6 +23,7 @@
  * these samples (./breathe.ts).
  */
 import { cosF, randGaussF, sinF, tanF } from '../../core/f32math';
+import { BAR_HOOK_U, BAR_TIP_PHASE, BAR_TIP_Y } from '../../core/params';
 import { randF32 } from '../../core/rng';
 import { NoiseSalt, vnoise } from '../../core/noise';
 import { Stream } from '../../core/streams';
@@ -100,12 +101,19 @@ function shapeAt(G: GalaxyDesc, entry: number, c: number): number {
 }
 
 /** `barEnds`: how much of its pitch an arm starts with, and the ln-radius it takes to reach all of it (ADR 0121). */
-export const BAR_ARM_M = 0.25;
+export const BAR_ARM_M = 0.5;
 export const BAR_ARM_U = 0.5;
+/**
+ * `barEnds`: the share of the disc's stars set on the roots of the arms where they leave the bar,
+ * their e-folding length along the arm and width across it, in bar lengths (ADR 0129).
+ */
+export const BAR_ROOT = 0.12;
+export const BAR_ROOT_L = 0.15;
+export const BAR_ROOT_W = 0.05;
 
 /**
  * `barEnds`: the winding of an arm of pitch `p` (radians) at ln-radius `u` past its start (ADR 0121):
- * the pitch grows from a quarter of itself over the first 0.5 of ln R, so the arm leaves the bar
+ * the pitch grows from half of itself (a quarter before ADR 0129) over the first 0.5 of ln R, so the arm leaves the bar
  * square to it; the integral of cot over a linear pitch is ln sin / slope. Spurs use it too, with
  * their own pitch, so a spur winds as the arm it branches from does (ADR 0125).
  */
@@ -124,12 +132,18 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const pitch = f(g.pitch * shapeAt(G, a, 0));
   let ph = f(log(f(Math.max(R, r0) / r0)) / tanF(f(clamp(pitch, 4, 60) * DEG)));
   if (g.flags & GalaxyFlag.barArms) {
-    ph = barWinding(f(f(clamp(pitch, 4, 60)) * DEG), log(f(Math.max(R, r0) / r0)));
+    // the arm leaves the hooked tip of the bar (ADR 0129): the tip is `BAR_TIP_PHASE` round from its axis
+    ph = f(
+      barWinding(f(f(clamp(pitch, 4, 60)) * DEG), log(f(Math.max(R, r0) / r0))) + f(BAR_TIP_PHASE),
+    );
   }
   const wig = shapeAt(G, a + 1, 0);
   const wf = shapeAt(G, a + 1, 1);
   const wp = shapeAt(G, a + 1, 2);
-  ph = f(f(ph + shapeAt(G, a, 2)) + f(wig * sin(f(f(R * wf) + wp))));
+  // an arm's own phase and wiggle grow in over the first 0.6 past the bar's tip, so it joins the bar
+  // where the bar ends instead of a wobble's distance from it (ADR 0129)
+  const ramp = g.flags & GalaxyFlag.barArms ? ss(r0, f(r0 + f(0.6)), R) : f(1);
+  ph = f(f(ph + f(shapeAt(G, a, 2) * ramp)) + f(f(wig * sin(f(f(R * wf) + wp))) * ramp));
   return ph;
 }
 
@@ -558,6 +572,16 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       px = f(f(s * f(bl * f(0.96))) + f(f(0.05 * bl) * r.gauss()));
       py = f(f(0.06 * bl) * r.gauss());
     }
+    if (flags & GalaxyFlag.barArms) {
+      // the bar's end hooks toward the arm it feeds (ADR 0129): a quartic past 0.7 of its length,
+      // on the side the arm winds to (+y at the +x end, −y at the other)
+      const uh = f(f(Math.abs(px) / bl) - f(BAR_HOOK_U));
+      if (uh > 0) {
+        const t = f(uh / f(1 - f(BAR_HOOK_U)));
+        const t2 = f(t * t);
+        py = f(py + f(f(Math.sign(px) * f(f(BAR_TIP_Y * f(t2 * t2)) * bl))));
+      }
+    }
   } else if (comp === 3) {
     // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243–245)
     let th: number;
@@ -569,9 +593,15 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       const nz = vnoise(f(cos(th) * f(2.2)), f(sin(th) * f(2.2)), g.seed, NoiseSalt.ring, G.noise);
       if (!(r.next() > f(f(0.45) + f(f(0.55) * nz)))) break;
     }
-    const R = f(g.ring_r * f(1 + f(r.gauss() * f(0.035))));
-    px = f(R * cos(th));
-    py = f(R * sin(th));
+    // `spiralLit` (ADR 0130): 45% of a barred ringed galaxy's ring stars make its outer ring, at
+    // 2.19 times the inner one (Buta & Combes 1996), wider, and elongated across the bar (R1) or
+    // along it (R2) by the seed's low bit
+    const outer = (flags & GalaxyFlag.outerRing) !== 0 && r.next() < f(0.45);
+    const R0 = outer ? Math.min(f(g.ring_r * f(2.19)), f(3.2)) : g.ring_r;
+    const R = f(R0 * f(1 + f(r.gauss() * (outer ? f(0.06) : f(0.035)))));
+    const across = (g.seed & 1) === 0;
+    px = f(f(R * cos(th)) * (outer && across ? f(0.82) : f(1)));
+    py = f(f(R * sin(th)) * (outer && !across ? f(0.82) : f(1)));
     pz = f(f(r.gauss() * g.thick) * f(0.5));
   } else {
     let R2 = 0;
@@ -581,7 +611,28 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     const disc = (flags & GalaxyFlag.discAuto) !== 0;
     const as =
       flags & GalaxyFlag.thinDisc ? Math.min(f(g.arm_strength * f(1.25)), f(0.95)) : g.arm_strength;
-    for (let tries = 0; tries < 30;) {
+    // the root of an arm where it leaves the bar (ADR 0129): a share of the disc's stars set along
+    // the arm's first 0.3 of the bar's length, fading outward, so the arm starts as bright as the
+    // bar's end instead of a step down from it
+    let rooted = false;
+    if (flags & GalaxyFlag.barArms && g.arms >= 1 && r.next() < f(BAR_ROOT)) {
+      const arms = g.arms;
+      const k = r.next() < f(0.5) ? 0 : Math.floor(arms / 2) % arms;
+      const bl = g.bar_len;
+      // the arm leaves the tip near tangent, so its length runs ahead of its radius by the stretch
+      // ds/dR the arm's own winding gives there; the root's e-folding is set along the arm's length
+      const r0 = g.arm_r0;
+      const dr = f(f(0.05) * bl);
+      const grad = f(f(armPhase(G, f(r0 + dr), k) - armPhase(G, r0, k)) / dr);
+      const stretch = sqrt(f(f(1) + f(f(r0 * grad) * f(r0 * grad))));
+      R2 = f(r0 + f(f(f(BAR_ROOT_L * bl) / stretch) * f(-log(f(1 - f(f(0.92) * r.next()))))));
+      th2 = f(
+        f(armPhase(G, R2, k) + f(f(TAU / arms) * k)) + f(f(f(BAR_ROOT_W * bl) * r.gauss()) / R2),
+      );
+      arm = armsOn ? armProfile(G, R2, th2) : 0;
+      rooted = true;
+    }
+    for (let tries = 0; !rooted && tries < 30;) {
       const u1 = r.next();
       const u2 = r.next();
       R2 = f(-log(f(f(u1 * u2) + f(1e-9))));
@@ -700,26 +751,35 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     }
   }
 
-  // the bar's two dust lanes carve the bulge and the bar (`barArms`, ADR 0125): a sample in the band
-  // along either lane, in the plane, is dropped with a probability that falls off across it
+  // the bar's two dust lanes are a thin slit through the bar and the disc, not the bulge (`barArms`,
+  // ADR 0125): a sample in a band 0.02 of the bar's length wide along either lane, in the plane, is
+  // dropped with a probability of at most 0.6 that falls off across it
   // a star that survives beside the gap is seen through its dust: the colour plate reddens it
   let laneRed = false;
-  if (flags & GalaxyFlag.barArms && comp !== 3) {
+  if (flags & GalaxyFlag.barArms && (comp === 2 || comp === 4)) {
     const bl = g.bar_len;
     const u = f(Math.abs(px) / bl);
-    if (u >= f(0.1) && u <= f(0.92) && Math.abs(pz) < f(f(comp < 2 ? 0.45 : 0.15) * bl)) {
+    if (u >= f(0.1) && u <= f(0.92) && Math.abs(pz) < f(f(0.15) * bl)) {
       const s = px < 0 ? f(-1) : f(1);
-      const yl = f(f(-s * bl) * f(f(0.07) + f(f(0.08) * f(u * u))));
+      let yl = f(f(-s * bl) * f(f(0.07) + f(f(0.08) * f(u * u))));
+      // the lane follows the bar's hooked end, as its drawn lane does (ADR 0129)
+      const uh = f(u - f(BAR_HOOK_U));
+      if (uh > 0) {
+        const t = f(uh / f(1 - f(BAR_HOOK_U)));
+        const t2 = f(t * t);
+        yl = f(yl + f(s * f(f(f(BAR_TIP_Y) * f(t2 * t2)) * bl)));
+      }
       const d = Math.abs(f(py - yl));
-      // a flat core (the gap) of 0.09 of the bar's length each side, then a Gaussian shoulder
-      const c = f(f(0.09) * bl);
-      const w = f(f(0.03) * bl);
+      // a flat core (the slit) of 0.01 of the bar's length each side, then a Gaussian shoulder
+      const c = f(f(0.015) * bl);
+      const w = f(f(0.008) * bl);
       const dd = Math.max(f(d - c), f(0));
-      if (d < f(c + f(3 * w)) && r.next() < f(f(0.97) * exp(f(-f(f(dd * dd) / f(f(2 * w) * w)))))) {
+      if (d < f(c + f(3 * w)) && r.next() < f(f(0.6) * exp(f(-f(f(dd * dd) / f(f(2 * w) * w)))))) {
         none();
         return;
       }
-      if (d < f(c + f(3 * w))) laneRed = true;
+      // the stars within 0.1 of the bar's length of the lane are seen through its dust
+      if (d < f(f(0.1) * bl)) laneRed = true;
     }
   }
 
@@ -727,8 +787,9 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   // (`barEnds`: the bar's stars too, so its two dust lanes read as gaps in it, ADR 0125)
   let flagsOut = comp === 4 ? SampleFlag.lane | SampleFlag.carve : comp >= 2 ? SampleFlag.carve : 0;
   if (comp === 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
-  // the bulge and the halo too: a bar's stars seen through its lane (the lane cull is in the plate)
-  if (comp < 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
+  // `spiralLit`: the view tier dims the bulge by the screen law and everything else (halo, bar,
+  // ring, disc) by the slab law, with inclination (ADR 0130)
+  if (flags & GalaxyFlag.inclDim) flagsOut |= comp === 0 ? SampleFlag.dimBulge : SampleFlag.dimDisc;
   let uTau = 0;
   if (g.dust > 0 && comp !== 1) {
     // the extinction cull's random number, stored for the view tier (app23.js:L262)
@@ -884,6 +945,8 @@ export function sampleExtra(
     ((tag >>> 8) * GROUP_STRIDE + local) >>> 0,
     ring ? Stream.ringKnots : Stream.clumps,
   );
+  // `spiralLit`: knots, clump marks and their drawn stars sit in the disc and dim with it (ADR 0130)
+  const dim = g.flags & GalaxyFlag.inclDim ? SampleFlag.dimDisc : 0;
   const put = (
     x: number,
     y: number,
@@ -896,7 +959,7 @@ export function sampleExtra(
     fo[o] = x;
     fo[o + 1] = y;
     fo[o + 2] = z;
-    uo[o + 3] = cls >>> 0;
+    uo[o + 3] = (cls | dim) >>> 0;
     uo[o + 4] = tile >>> 0;
     fo[o + 5] = size;
     fo[o + 6] = rot;

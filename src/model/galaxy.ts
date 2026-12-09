@@ -9,11 +9,13 @@
  */
 import { streamCount, streamOrbit } from './stream-orbits';
 import {
+  BAR_TIP_R,
   armStrengthOf,
   barLenOf,
   discAspectOf,
   pitchOf,
   ringROf,
+  outerRingOf,
   type Params,
 } from '../core/params';
 import type { StructLayout } from '../marks/instance';
@@ -83,6 +85,10 @@ export const GalaxyFlag = {
   barArms: 2048,
   /** young stars and knots sit just outside an arm's centre, downstream of its dust lane (ADR 0130) */
   youngDown: 4096,
+  /** `spiralLit`: the disc and bulge dim with inclination, the bulge more (Driver et al. 2007, ADR 0130) */
+  inclDim: 8192,
+  /** `spiralLit`: a barred, ringed galaxy has an outer ring at 2.19 times the inner one (ADR 0130) */
+  outerRing: 16384,
 } as const;
 
 /** The fields of the `Galaxy` uniform of stipple.wgsl, in order: scalars only. */
@@ -303,7 +309,7 @@ export function describeGalaxy(
       (armsOn ? GalaxyFlag.armsOn : 0) |
       (sersic ? GalaxyFlag.sersic : 0) |
       (bulgeSersic ? GalaxyFlag.bulgeSersic : 0) |
-      (bulgeSersic && barred && P.peanut > 0 ? GalaxyFlag.bulgePeanut : 0) |
+      (bulgeSersic && barred && (P.peanut > 0 || P.barEnds > 0) ? GalaxyFlag.bulgePeanut : 0) |
       (P.bulgeAuto > 0 && P.bulge >= 0.95 ? GalaxyFlag.prolate : 0) |
       (P.starsAuto > 0 ? GalaxyFlag.starsSmooth : 0) |
       (P.thinAuto > 0 ? GalaxyFlag.thinDisc : 0) |
@@ -313,7 +319,9 @@ export function describeGalaxy(
       (P.barEnds > 0 ? GalaxyFlag.barEnds : 0) |
       (P.barEnds > 0 && barred ? GalaxyFlag.barArms : 0) |
       // only a grand-design spiral orders its dust, gas and young stars across an arm (Foyle 2011)
-      (P.spiralLit > 0 && P.flocc < 0.3 ? GalaxyFlag.youngDown : 0),
+      (P.spiralLit > 0 && P.flocc < 0.3 ? GalaxyFlag.youngDown : 0) |
+      (P.spiralLit > 0 && !sersic ? GalaxyFlag.inclDim : 0) |
+      (outerRingOf(P) > 0 ? GalaxyFlag.outerRing : 0),
     key,
     n_groups: 0,
     c_bulge: f(wb),
@@ -325,11 +333,16 @@ export function describeGalaxy(
     bulge_a: f(
       smooth3d
         ? (1.33 * P.re) / 1.788
-        : 0.22 *
-            P.bulgeSize *
-            // spiralLit (ADR 0130): a bulge's effective radius is about 0.2 disc scale lengths at every
-            // type (Graham & Worley 2008: 0.22 ± 0.09), so typeAuto's growth with type is left out
-            (P.typeAuto > 0 && !(P.spiralLit > 0) ? bulgeSizeByType(P.bulge) : 1),
+        : Math.max(
+            0.22 *
+              P.bulgeSize *
+              // spiralLit (ADR 0130): a bulge's effective radius is about 0.2 disc scale lengths at
+              // every type (Graham & Worley 2008: 0.22 ± 0.09), so typeAuto's growth with type is left out
+              (P.typeAuto > 0 && !(P.spiralLit > 0) ? bulgeSizeByType(P.bulge) : 1),
+            // `barEnds` (ADR 0129): the bulge of a barred galaxy is a fifth or more of its bar, so
+            // the bar springs from it rather than lying across a point
+            P.barEnds > 0 && barred ? 0.2 * barLenOf(P) : 0,
+          ),
     ),
     bulge_flat: f(P.bulgeFlat),
     bar_len: f(barLenOf(P)),
@@ -344,7 +357,8 @@ export function describeGalaxy(
     arm_strength: f(armStrengthOf(P)),
     arm_width: f(P.armWidth),
     flocc: f(P.flocc),
-    arm_r0: f(barred ? Math.max(0.2, barLenOf(P)) : 0.25),
+    // with `barEnds` the arms start at the hooked tip of the bar (ADR 0129)
+    arm_r0: f(barred ? Math.max(0.2, barLenOf(P)) * (P.barEnds > 0 ? BAR_TIP_R : 1) : 0.25),
     arm_inner: f(barred ? barLenOf(P) : 0.3),
     patchy: f(P.patchy),
     irr: f(P.irr),

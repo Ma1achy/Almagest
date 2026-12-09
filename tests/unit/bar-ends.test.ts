@@ -13,9 +13,9 @@ describe('barEnds', () => {
     expect(ringROf(P)).toBe(P.ringR);
   });
 
-  it('puts the ring at 1.2 of the bar, only for a barred galaxy with a ring', () => {
+  it('puts the ring at 1.1 of the bar, only for a barred galaxy with a ring', () => {
     const P = presetParams('Barred spiral', 7, { barEnds: 1, barAuto: 1, ring: 0.8 });
-    expect(ringROf(P)).toBeCloseTo(1.2 * barLenOf(P), 9);
+    expect(ringROf(P)).toBeCloseTo(1.1 * barLenOf(P), 9);
     expect(ringROf({ ...P, bar: 0 })).toBe(P.ringR);
     expect(ringROf({ ...P, ring: 0 })).toBe(P.ringR);
   });

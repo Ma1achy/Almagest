@@ -39,7 +39,7 @@ struct Culls {
   pen_dot: f32,
   // the least share of a sample the dust lets through (ADR 0080): 0 is v21's, a lane that can empty
   tau_floor: f32,
-  pad2: f32,
+  incl_dim: f32,
 }
 
 const STREAM_STIPPLE_CULL: u32 = 3u;
@@ -118,6 +118,17 @@ fn dust_tau(p: vec3<f32>, cos_i: f32, dust: f32) -> f32 {
   return ((dust * 9.0) * max(0.0, t2 - t1)) * exp(-R / 1.6);
 }
 
+// the share of a disc's or bulge's light left at inclination cos_i, relative to face-on (ADR 0130):
+// a slab of stars and dust for the disc, a screen for the bulge (the twin is inclKeep, project.ts)
+fn incl_keep(ci: f32, bulge: bool) -> f32 {
+  let mu = max(abs(ci), 0.14);
+  if (bulge) {
+    return exp(-0.271 * (1.0 / mu - 1.0));
+  }
+  let x = 0.38 / mu;
+  return ((1.0 - exp(-x)) / x) / 0.83195;
+}
+
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   let i = id.x;
@@ -137,6 +148,23 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
       return;
     }
   }
+  // spiralLit (ADR 0130): the light lost to inclination, T (Driver et al. 2007), is shared between
+  // fewer marks (kept with T^0.5), smaller ones and paler ones: a sprite's size takes T^0.125 and
+  // its alpha T^0.25, a drawn star (its alpha word is its pen scale) T^0.25 in size, so count ×
+  // area × alpha falls as T
+  var dim_size = 1.0;
+  var dim_alpha = 1.0;
+  if (culls.incl_dim > 0.0 && (s.cls & (FLAG_DIM_DISC | FLAG_DIM_BULGE)) != 0u) {
+    let keep = incl_keep(view.cos_i, (s.cls & FLAG_DIM_BULGE) != 0u);
+    let q = sqrt(keep);
+    if (rand_f32(culls.key, STREAM_STIPPLE_CULL, i, 2u) >= q) {
+      return;
+    }
+    let q2 = sqrt(q);
+    dim_size = select(sqrt(q2), q2, cls == CLS_RSTAR);
+    dim_alpha = q2;
+  }
+  let size = s.size * dim_size;
   var q = s.pos.xy;
   var pk = 1.0;
   if ((s.cls & FLAG_SERSIC2D) == 0u) {
@@ -160,7 +188,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     // its centre (a vector mark, app23.js:L171); the size grows with the zoom, ZL (app23.js:L183)
     let pd = culls.pen_dot;
     let zl = pow(view.scale / 84.0, 0.45);
-    let sz = max(3.2 * pd, min((20.0 * pd) * zl, (s.size * pk) * zl));
+    let sz = max(3.2 * pd, min((20.0 * pd) * zl, (size * pk) * zl));
     var ps = min(max(0.3 + 0.03 * sz, 0.36), 0.5);
     if ((s.cls & FLAG_BRIGHT) != 0u) {
       ps = 0.58;
@@ -174,9 +202,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   let pos = sm_warp(pre, culls.wobble);
   let c = cos_f(s.rot);
   let sn = sin_f(s.rot);
-  let msz = (s.size * pk) * persp_zoom(view);
+  let msz = (size * pk) * persp_zoom(view);
   // a dot's tint rides in its alpha: 1 + 2 * tint (ADR 0091)
   let tint = (s.cls >> 13u) & 15u;
-  projected[i] = Instance(pos, s.tile, 1.0 + 2.0 * f32(tint), vec4<f32>(c * msz, sn * msz, -(sn * msz), c * msz));
+  projected[i] = Instance(pos, s.tile, dim_alpha + 2.0 * f32(tint), vec4<f32>(c * msz, sn * msz, -(sn * msz), c * msz));
   classes[i] = cls;
 }

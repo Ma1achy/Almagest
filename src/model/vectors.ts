@@ -20,7 +20,8 @@ import {
   type VectorLibrary,
 } from '../marks/vector';
 import { PLATE, UNIT_SCALE, project, type Camera } from '../view/camera';
-import type { RibbonDesc } from './ribbons';
+import { dimsLines, type RibbonDesc } from './ribbons';
+import { inclKeep } from '../fallback/kernels/project';
 import { wobbleAmplitude } from '../view/warp';
 import {
   describeParts,
@@ -34,6 +35,13 @@ import type { CompanionPick } from './sky';
 import { penWeights, type DrawingsMeta, type Variation } from './variation';
 
 const f = Math.fround;
+
+/**
+ * `spiralLit` (ADR 0130): the sheets of the galaxy's own starlight, whose placed drawings dim with
+ * inclination: arms, whole drawings, envelopes, rings and bars (not dust hatching, arcs, shells,
+ * trails, companions or stars).
+ */
+export const DIM_ATLASES: ReadonlySet<string> = new Set(['arms', 'whole', 'env', 'rings', 'bars']);
 
 const words = (name: string, fields: [string, 'u32' | 'f32' | 'vec2<f32>' | 'vec4<f32>'][]) => {
   let off = 0;
@@ -413,6 +421,8 @@ export function vectorView(
 ): VectorView {
   const rows = [...vectorRows(P, V, meta, D.parts, cam, D.companions), ...hatches];
   if (rows.length !== D.nInst) throw new Error('the placed drawings changed with the view');
+  // `spiralLit` (ADR 0130): the galaxy's own drawings dim with inclination by the disc's law
+  const dimA = dimsLines(P) ? f(inclKeep(f(Math.cos((cam.incl * Math.PI) / 180)), false)) : 0;
   const inst = new ArrayBuffer(Math.max(1, rows.length) * VINST_LAYOUT.size);
   const fl = new Float32Array(inst);
   const u = new Uint32Array(inst);
@@ -439,6 +449,8 @@ export function vectorView(
     u[o + 18] = D.capFirst[i] ?? 0;
     u[o + 19] = D.dotFirst[i] ?? 0;
     u[o + 20] = D.blobFirst[i] ?? 0;
+    // word 22: the row's alpha as f32, 0 meaning 1 (v21: every row at alpha 1)
+    if (dimA > 0 && DIM_ATLASES.has(r.atlas)) fl[o + 22] = dimA;
   });
   const st = streamSegments(D.parts, cam.zoom, P.lineWorld > 0 ? { cam, seed: P.seed } : undefined);
   return {

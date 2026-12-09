@@ -40,3 +40,17 @@ Measured again, same setup: at 25° 0.62, 0.58, 0.45 (seeds 3, 7, 11); at 60° 0
 ## Not done
 
 At 60° the lane over flanks ink is 0.60 for seed 11 but 0.72 and 0.85 for seeds 3 and 7, so the target of 0.7 is met for one of three. For seed 7 the ink that fills the slit is mostly line-work (the ring's and the arms' strokes cross the bar there): with `lineWorld` and `lines` off the same measure is 0.77 against 0.89. The carve works in the galaxy's plane, so the bulge's stars above it project into the slit at a tilt however wide the carve is. Removing that needs the line-work culled along the lane in the plate, which is not done.
+
+## Amended: the bar stays dense, the lane is a thin slit
+
+Looking at the page in a real browser showed the carve above hollowed the bar: with a flat core of 0.09 of the bar's length each side, a probability of 0.97, the bulge dropped to |z| < 0.45 and a plate cull 3 px wider, the bar read as a few hatch strokes round an empty ring, not as a dense structure of stars. The bar's density wins over the lane's contrast, so the carve is now a slit:
+
+- Only the bar and the disc (components 2 and 4) are carved, never the bulge or the halo, and only in the plane (|z| < 0.15 of the bar's length), in `kernels/stipple.ts` and `stipple.wgsl`.
+- The flat core is 0.015 of the bar's length each side, the Gaussian shoulder 0.008, and the drop probability is at most 0.6, so the slit is about 0.03 of the bar's length wide and never empty.
+- The bulge and the halo no longer carry the lane cull flag; the plate cull around the lane points has the disc's own radius (`laneR` back to `3.5 + 3·dustScribble`), its share is 0.6 (`BAR_LANE_P`), and the tilt growth is 2 · (1 − cos(incl)) px (`BAR_LANE_TILT_R`).
+- The reddened flank is the stars within 0.1 of the bar's length of the lane (they are seen through its dust), not only the shoulder, which is now too narrow to hold stars.
+- A cull of the line-work (ring, arm strokes) along the lane was tried, in the ribbons kernel, and dropped: it moved the 60° ratio by 0.05 at best and is not worth a larger `Rib` uniform.
+
+Measured on the CPU sampler (`tests/unit/bar-density.test.ts`, seeds 3, 7, 11, the bar's footprint over the disc annulus beside it): 15.0, 13.9 and 12.9 times as dense, against 19.2, 19.7 and 19.5 without `barEnds` (the annulus holds more stars with the flag on, which I did not trace), and the bar's own density with the flag is 0.98, 0.97 and 0.98 of its density without it. The lane band holds under 0.55 of the stars it holds without the flag, and the bands beside it over 0.8 (`bar-lane-carve.test.ts`).
+
+Not done: the slit does not read as a gap in the headless render. The bar's ink is saturated, so the rendered ink on the lane over its flanks is 1.0 (0.90–1.05 over seeds 3, 7, 11 at 25° and 60°). A dark, clearly visible lane in a bar this dense needs a drop probability above the 0.6 cap or a treatment on the colour plate.
