@@ -63,6 +63,7 @@ const EXTRA_KEYS = {
   barAuto: 0,
   barEnds: 0,
   typeAuto: 0,
+  spiralLit: 0,
   nbody: 0,
 };
 

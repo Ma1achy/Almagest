@@ -71,6 +71,7 @@ const PAGE_DUST = {
   barAuto: 1,
   barEnds: 1,
   typeAuto: 1,
+  spiralLit: 1,
   popAuto: 1,
   depthAuto: 1,
   coreAuto: 1,

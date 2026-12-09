@@ -159,6 +159,9 @@ run('deep field and foreground stars (GPU = CPU, L1)', async () => {
       ['zoom 2.5', P0, 2.5],
     ] as [string, Params, number][]) {
       const label = `${name}, ${cam}`;
+      // `?case=` runs only the cases whose label holds it (for working on one case by hand)
+      const only = new URLSearchParams(location.search).get('case');
+      if (only && !label.includes(only)) continue;
       const scene = buildScene(P, meta);
       const camera = cameraOf(P, zoom);
       st.setScene(scene);
@@ -177,6 +180,7 @@ run('deep field and foreground stars (GPU = CPU, L1)', async () => {
       let maxPos = 0;
       let off = 0;
       let nCmp = 0;
+      let capsOff = 0;
       const lensy = P.lensField > 0 && P.lensOn > 0;
       if (!c) throw new Error('no sky');
       if (g.nVis !== c.visible.length)
@@ -254,6 +258,7 @@ run('deep field and foreground stars (GPU = CPU, L1)', async () => {
               }
             }
           }
+          capsOff = capOff;
           if (lensy && capOff > 2 * LENS_FRACTION * cvd.nCaps * 5)
             bad.push(`${String(capOff)} capsule words off`);
         }
@@ -296,7 +301,7 @@ run('deep field and foreground stars (GPU = CPU, L1)', async () => {
       const ok = bad.length === 0;
       if (!ok) pass = false;
       lines.push(
-        `${ok ? 'ok  ' : 'FAIL'} ${label}: ${String(c.visible.length)} galaxies, ${String(c.nDots)} dots, ${String(cv.skyDrawings?.nCaps ?? 0)} capsules, ${String(c.nFg)} foreground stars${c.nSpikes ? ` (${String(spikeDots)} core and spike dots)` : ''}; view ${gpuMs.toFixed(0)} ms (GPU), ${cpuMs.toFixed(0)} ms (CPU); max |Δ| ${maxPos.toExponential(2)} px${lensy ? ` (${String(off)} of ${String(nCmp)} dots over ${String(POS_TOL)})` : ''}; raster max |Δ| ${maxPx.toFixed(5)} (${String(flips)} values > 1/255) over ${String(inked)} inked px${ok ? '' : `; ${bad.slice(0, 4).join('; ')}`}`,
+        `${ok ? 'ok  ' : 'FAIL'} ${label}: ${String(c.visible.length)} galaxies, ${String(c.nDots)} dots, ${String(cv.skyDrawings?.nCaps ?? 0)} capsules${lensy ? ` (${String(capsOff)} words over ${String(POS_TOL)})` : ''}, ${String(c.nFg)} foreground stars${c.nSpikes ? ` (${String(spikeDots)} core and spike dots)` : ''}; view ${gpuMs.toFixed(0)} ms (GPU), ${cpuMs.toFixed(0)} ms (CPU); max |Δ| ${maxPos.toExponential(2)} px${lensy ? ` (${String(off)} of ${String(nCmp)} dots over ${String(POS_TOL)})` : ''}; raster max |Δ| ${maxPx.toFixed(5)} (${String(flips)} values > 1/255) over ${String(inked)} inked px${ok ? '' : `; ${bad.slice(0, 4).join('; ')}`}`,
       );
       data[label] = { maxPos, maxPx, bad, inked, gpuMs, cpuMs };
     }
