@@ -44,12 +44,14 @@ jobs:
       fail-fast: false
       matrix:
         probe:
-          - stipple-green.wgsl main
-          - stipple-jump.wgsl main
-          - stipple-head.wgsl main
-          - stipple-R.wgsl main
-          - stipple-RAB.wgsl main
-          - sky-head.wgsl sky_cull sky_dots rows_sky sky_fg
+          - stipple-J-nophase.wgsl main
+          - stipple-J-nospur.wgsl main
+          - stipple-J-notrig.wgsl main
+          - stipple-J-nolog.wgsl main
+          - stipple-J-nocarve.wgsl main
+          - stipple-H-bw0.wgsl main
+          - stipple-H-notrig.wgsl main
+          - stipple-H-nolog.wgsl main
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

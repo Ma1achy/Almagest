@@ -19,6 +19,12 @@ const browser = await chromium.launch({
 const page = await browser.newPage();
 page.on('console', (m) => console.log('console:', m.text()));
 await page.goto(url);
+// a variant that takes past the cap is reported as such, so a pathological one frees its runner
+const CAP_MS = 420_000;
+setTimeout(() => {
+  console.log(`PROBE ${process.argv[2]}: over ${String(CAP_MS)} ms`);
+  process.exit(0);
+}, CAP_MS).unref();
 for (const entry of entries) {
   const r = await page.evaluate(
     async ({ code, entry }) => {
@@ -32,10 +38,15 @@ for (const entry of entries) {
       });
       const m = d.createShaderModule({ code });
       const ci = await m.getCompilationInfo();
-      const errs = ci.messages.filter((x) => x.type === 'error').map((x) => `${x.lineNum}: ${x.message}`);
+      const errs = ci.messages
+        .filter((x) => x.type === 'error')
+        .map((x) => `${x.lineNum}: ${x.message}`);
       const t = performance.now();
       try {
-        await d.createComputePipelineAsync({ layout: 'auto', compute: { module: m, entryPoint: entry } });
+        await d.createComputePipelineAsync({
+          layout: 'auto',
+          compute: { module: m, entryPoint: entry },
+        });
       } catch (e) {
         return { info: a.info.architecture, errs, err: String(e), ms: performance.now() - t };
       }
