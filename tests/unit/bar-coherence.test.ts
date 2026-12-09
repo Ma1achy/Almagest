@@ -3,7 +3,6 @@
  * toward the arm it feeds, the arm starts at that tip and turns off it without a kink, the bulge is
  * a fifth or more of the bar and elongated along it, and the bar stays far denser than its disc.
  */
-import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   BAR_TIP_PHASE,
@@ -205,7 +204,6 @@ describe('the bar, arms and bulge of a barred spiral (ADR 0129)', () => {
         expect(n4).toBeLessThan(na);
       }
     }
-    writeFileSync('$TMP/claude-501/probe/join.txt', log.join('\n'));
     for (const ratio of ratios) expect(ratio).toBeLessThan(1.5);
   });
   it('runs the bar dust lane over its tip into the arm inner lane without a gap', () => {
@@ -248,6 +246,5 @@ describe('the bar, arms and bulge of a barred spiral (ADR 0129)', () => {
         expect(reach).toBe(true);
       }
     }
-    writeFileSync('$TMP/claude-501/probe/lanejoin.txt', log.join('\n'));
   });
 });
