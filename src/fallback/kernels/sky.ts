@@ -41,6 +41,14 @@ import {
   SKY_LENS_EXTRA,
   SKY_LENS_SIDE,
   LENS_CENTRAL_MIN,
+  LIT_DISC_MAX,
+  LIT_DOT_FILL,
+  LIT_DRAWN_MIN,
+  LIT_SPIKE_LEN,
+  LIT_SPIKE_SHORT,
+  LIT_SPIKE_SLOTS,
+  LIT_SPIKE_TILE,
+  LIT_SPIKE_W,
   SKY_NP_MAX,
   SKY_NP_MIN,
   SMOOTH_FLAG,
@@ -129,6 +137,7 @@ function bg(X: SkyInputs, b: number) {
     item: X.bgU[o + 8] ?? 0,
     na: F[o + 9] ?? 2,
     bulge: F[o + 10] ?? 0,
+    lit: X.bgU[o + 11] ?? 0,
   };
 }
 
@@ -256,6 +265,12 @@ export function skyDot(
         f(f(f(Math.log(f(f(R2 / f(0.08)) + 1))) / f(0.45)) + f(Math.PI * Math.floor(f(r(5) * 2)))) +
           f(gs(6) * f(0.35)),
       );
+    // `skyLit` (ADR 0132): surface-brightness dimming takes a far disc's outskirts: a dot beyond
+    // the disc's last radius as seen is not drawn
+    if (X.S.lit && g.lit !== 0) {
+      const disc = f(f(f((g.lit >>> 4) & 255) / f(255)) * f(LIT_DISC_MAX));
+      if (R2 > disc) return false;
+    }
     R2 = Math.min(R2, f(1.6));
     lx = f(R2 * cosF(th));
     ly = f(R2 * sinF(th));
@@ -294,7 +309,9 @@ export function skyDot(
           : lensSide(X.view.lens, pq[0], pq[1], which as 0 | 1, true, kz);
       if (!si) return false;
       const mu0 = Math.abs(f(f(si.m[0] * si.m[3]) - f(si.m[2] * si.m[1])));
-      const mu = which >= 2 ? Math.max(mu0, LENS_CENTRAL_MIN) : mu0;
+      // `skyLit` (ADR 0132): the odd image keeps its true |mu| (~0.4% of the bright images' flux
+      // where one has been measured), so it is almost never seen
+      const mu = which >= 2 && !X.S.lit ? Math.max(mu0, LENS_CENTRAL_MIN) : mu0;
       if (!(r(12) < mu)) return false;
       lp = si;
     } else {
@@ -320,7 +337,8 @@ export function skyDot(
   outF[o] = px;
   outF[o + 1] = py;
   outU[o + 2] = t;
-  outF[o + 3] = 1;
+  // `skyLit`: the galaxy's tint rides in the dot's alpha, alpha + 2 · tint (ADR 0091)
+  outF[o + 3] = X.S.lit && g.lit !== 0 ? f(1 + f(2 * (g.lit & 15))) : 1;
   outF[o + 4] = f(c * size);
   outF[o + 5] = f(s * size);
   outF[o + 6] = f(-f(s * size));
@@ -382,6 +400,8 @@ export function galaxyRows(
 }[] {
   const V = X.view.V;
   const g = bg(X, v.b);
+  // `skyLit` (ADR 0132): a galaxy this small is its tinted dots only
+  if (X.S.lit && g.lit !== 0 && v.appR < LIT_DRAWN_MIN) return [];
   const item = X.items[g.item] ?? 0;
   const arms = (item & ARMS_FLAG) !== 0;
   // a smooth drawing keeps half its width edge-on (`skyAuto`): ellipticals are not razor-thin
@@ -448,6 +468,7 @@ export function fgStar(
   outF: Float32Array,
   outU: Uint32Array,
   at: number,
+  spikes?: { F: Float32Array; U: Uint32Array },
 ): boolean {
   const V = X.view.V;
   const o = i * FG_WORDS;
@@ -469,6 +490,12 @@ export function fgStar(
   const rot = F[o + 4] ?? 0;
   // a foreground star is a star of our own galaxy, in front of any lens (ADR 0107; ADR 0102 bent it)
   const [px, py] = smWarp(q[0], q[1], X.view.wobble, X.noise);
+  // `skyLit` (ADR 0132): the star is its core and spikes (`fgSpikes`), not the drawn star
+  if (X.S.lit) {
+    if (spikes)
+      fgSpikes(X.S.jwst, px, py, size, alpha, rot, spikes.F, spikes.U, i * LIT_SPIKE_SLOTS);
+    return false;
+  }
   const c = cosF(rot);
   const s = sinF(rot);
   const at8 = at * INSTANCE_WORDS;
@@ -481,6 +508,68 @@ export function fgStar(
   outF[at8 + 6] = f(-f(s * size));
   outF[at8 + 7] = f(c * size);
   return true;
+}
+
+/** One dot of a lit star (`fgSpikes`): the `dots` tile at (x, y), `ax` along the angle, `w` across. */
+function spikeDot(
+  outF: Float32Array,
+  outU: Uint32Array,
+  slot: number,
+  x: number,
+  y: number,
+  ang: number,
+  ax: number,
+  w: number,
+  alpha: number,
+) {
+  const c = cosF(ang);
+  const s = sinF(ang);
+  const o = slot * INSTANCE_WORDS;
+  outF[o] = x;
+  outF[o + 1] = y;
+  outU[o + 2] = LIT_SPIKE_TILE;
+  outF[o + 3] = alpha;
+  outF[o + 4] = f(c * ax);
+  outF[o + 5] = f(s * ax);
+  outF[o + 6] = f(-f(s * w));
+  outF[o + 7] = f(c * w);
+}
+
+/**
+ * `skyLit` (ADR 0132): a foreground star as its core and its diffraction spikes, `LIT_SPIKE_SLOTS`
+ * slots from `base`: the spikes' length follows the star's size (∝ 10^(-0.2 m)) and their width is
+ * `LIT_SPIKE_W` whatever the brightness. HST draws four spikes at the star's angle and right angles;
+ * JWST six at 60° from the vertical pair, and two short ones across (unused slots stay empty).
+ */
+export function fgSpikes(
+  jwst: boolean,
+  px: number,
+  py: number,
+  size: number,
+  alpha: number,
+  rot: number,
+  outF: Float32Array,
+  outU: Uint32Array,
+  base: number,
+) {
+  const core = f(Math.min(f(6), f(f(1.5) + f(f(0.06) * size))) / f(LIT_DOT_FILL));
+  spikeDot(outF, outU, base, px, py, rot, core, core, alpha);
+  const w = f(f(LIT_SPIKE_W) / f(LIT_DOT_FILL));
+  const n = jwst ? 8 : 4;
+  for (let j = 0; j < n; j++) {
+    const short = jwst && j >= 6;
+    const step = jwst
+      ? short
+        ? f(Math.PI * (j - 6))
+        : f(f(Math.PI / 2) + f(f(Math.PI / 3) * j))
+      : f(f(Math.PI / 2) * j);
+    const ang = f(rot + step);
+    const len = f(f(size * f(LIT_SPIKE_LEN)) * (short ? f(LIT_SPIKE_SHORT) : 1));
+    const half = f(len * f(0.5));
+    const cx = f(px + f(cosF(ang) * half));
+    const cy = f(py + f(sinF(ang) * half));
+    spikeDot(outF, outU, base + 1 + j, cx, cy, ang, f(len / f(LIT_DOT_FILL)), w, alpha);
+  }
 }
 
 /** What the sky makes in one view: the CPU engine's lists, in catalogue order. */
@@ -496,6 +585,10 @@ export interface SkyOut {
   fg: Float32Array;
   fgU: Uint32Array;
   nFg: number;
+  /** `skyLit`: the stars' cores and spikes, `LIT_SPIKE_SLOTS` slots per star (empty slots zero) */
+  spikes: Float32Array;
+  spikesU: Uint32Array;
+  nSpikes: number;
 }
 
 export function skyInputs(
@@ -576,6 +669,22 @@ export function runSky(X: SkyInputs): SkyOut {
   const fg = new Float32Array(fb);
   const fgU = new Uint32Array(fb);
   let nFg = 0;
-  for (let i = 0; i < S.nFg; i++) if (fgStar(X, i, fg, fgU, nFg)) nFg++;
-  return { visible, dots, dotsU, nDots: at, rows, nRows: all.length, fg, fgU, nFg };
+  const nSpikes = S.lit ? S.nFg * LIT_SPIKE_SLOTS : 0;
+  const sb = new ArrayBuffer(Math.max(1, nSpikes) * INSTANCE_WORDS * 4);
+  const spikes = { F: new Float32Array(sb), U: new Uint32Array(sb) };
+  for (let i = 0; i < S.nFg; i++) if (fgStar(X, i, fg, fgU, nFg, spikes)) nFg++;
+  return {
+    visible,
+    dots,
+    dotsU,
+    nDots: at,
+    rows,
+    nRows: all.length,
+    fg,
+    fgU,
+    nFg,
+    spikes: spikes.F,
+    spikesU: spikes.U,
+    nSpikes,
+  };
 }
