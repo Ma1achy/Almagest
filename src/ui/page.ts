@@ -377,7 +377,10 @@ export function mountPage(opts: PageOptions): Page {
     b.classList.remove('pull');
     b.getBoundingClientRect();
     b.classList.add('pull');
-    const r = surprise(Math.random, availablePresets(features), features);
+    const pick = Math.random;
+    // the page's flags for a preset do not depend on which one (the lens and test variants aside)
+    const lit = (opts.variantOverrides?.('Grand design').spiralLit ?? 0) > 0;
+    const r = surprise(pick, availablePresets(features), features, lit);
     const extra = opts.variantOverrides?.(r.preset) ?? {};
     commit('preset', toPreset(st, r.preset, { ...r.P, ...extra }));
   });

@@ -107,6 +107,12 @@ const CASES: [string, Params][] = [
     `${n} s7, bar ends`,
     presetParams(n, 7, { barEnds: 1, barAuto: 1, bar: 0.8, discAuto: 1, thinAuto: 1 }),
   ]),
+  // spirals by the literature (ADR 0130): the pitch band, thickness and bulge by type, young stars
+  // downstream of the arms (a grand design) and none ordered (flocculent)
+  ...['Grand design', 'Loose, open arms', 'Flocculent'].map((n): [string, Params] => [
+    `${n} s7, spiralLit`,
+    presetParams(n, 7, { spiralLit: 1, typeAuto: 1, discAuto: 1, popAuto: 1, incl: 55 }),
+  ]),
   // the galaxy's own perspective (ADR 0084): marks scale by depth, in both projections
   ...['Grand design', 'Barred spiral', 'Edge-on with dust'].map((n): [string, Params] => [
     `${n} s7, perspective`,

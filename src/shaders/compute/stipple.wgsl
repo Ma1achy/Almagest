@@ -107,6 +107,7 @@ const FLAG_DISC_AUTO: u32 = 256u;
 const FLAG_TYPE_AUTO: u32 = 512u;
 const FLAG_BAR_ENDS: u32 = 1024u;
 const FLAG_BAR_ARMS: u32 = 2048u;
+const FLAG_YOUNG_DOWN: u32 = 4096u;
 const BAR_ARM_M: f32 = 0.25;
 const BAR_ARM_U: f32 = 0.5;
 
@@ -493,6 +494,8 @@ fn sample(i: u32) {
 
   var p = vec3<f32>(0.0);
   var arm = 0.0;
+  // where young stars and knots are judged (ADR 0130): the arm a little inside this star
+  var arm_y = 0.0;
   // a thick-disc star (ADR 0090): faint, old, high above the plane
   var thick_star = false;
   // the clumps' noise where this star is, for the colour plate's patches (ADR 0091)
@@ -664,6 +667,11 @@ fn sample(i: u32) {
       put(i, none, CLS_NONE, 0u, 0.0, 0.0, 0.0);
       return;
     }
+    // spiralLit (ADR 0130): young stars and knots downstream of the arm's dust lane (Egusa et al. 2009)
+    arm_y = arm;
+    if (arm > 0.0 && (flags & FLAG_YOUNG_DOWN) != 0u) {
+      arm_y = arm_profile(R2 * 0.95, th2);
+    }
     if ((flags & FLAG_POP) != 0u) {
       // clustering (ADR 0090): stars gather in clumps, thinning between them, most in the arms
       let cn = vnoise_t((R2 * cos_f(th2)) * 4.5, (R2 * sin_f(th2)) * 4.5, galaxy.seed, SALT_POP);
@@ -826,7 +834,7 @@ fn sample(i: u32) {
       }
     }
   }
-  if (comp == 4u && arm > 0.55 && roll < (galaxy.knots * 0.12) * arm) {
+  if (comp == 4u && arm_y > 0.55 && roll < (galaxy.knots * 0.12) * arm_y) {
     let tile = pool[min(KNOT_POOL - 1u, u32(floor(next() * f32(KNOT_POOL))))];
     let size = (5.0 + 6.0 * next()) * galaxy.pen_dot;
     var tk = 0u;
@@ -855,7 +863,7 @@ fn sample(i: u32) {
   var cls = CLS_DISC;
   if (comp == 0u || comp == 1u || thick_star) {
     cls = CLS_OLD;
-  } else if (arm > 0.55) {
+  } else if (arm_y > 0.55) {
     cls = CLS_YOUNG;
   }
   if ((flags & FLAG_POP) != 0u && thick_star) {

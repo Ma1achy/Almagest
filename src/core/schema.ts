@@ -226,6 +226,7 @@ export const SCHEMA: { readonly [K in ParamKey]: ParamSpec } = {
   barAuto: choice('Natural bar (length of a real bar)', ONOFF),
   barEnds: choice('Bar ends: ansae, ring and dust lanes', ONOFF),
   typeAuto: choice('Thickness and bulge size by galaxy type', ONOFF),
+  spiralLit: choice('Spirals by the literature (pitch, trailing, thickness)', ONOFF),
   popAuto: choice('Population detail', ONOFF),
   peanut: choice('Peanut bulge (barred)', ONOFF),
   coreAuto: choice('Core behind the disc', ONOFF),
