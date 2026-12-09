@@ -110,6 +110,7 @@ const BASE: [string, Params][] = [
 ];
 
 run('deep field and foreground stars (GPU = CPU, L1)', async () => {
+  const tPage = performance.now();
   const { adapter, device: dev } = await device();
   const assets = await BuiltAssets.load('/');
   const names: AtlasName[] = ['dots', 'knots', 'stars', 'cores', 'fgstars', 'pieces', 'strokes'];
@@ -304,6 +305,9 @@ run('deep field and foreground stars (GPU = CPU, L1)', async () => {
         `${ok ? 'ok  ' : 'FAIL'} ${label}: ${String(c.visible.length)} galaxies, ${String(c.nDots)} dots, ${String(cv.skyDrawings?.nCaps ?? 0)} capsules${lensy ? ` (${String(capsOff)} words over ${String(POS_TOL)})` : ''}, ${String(c.nFg)} foreground stars${c.nSpikes ? ` (${String(spikeDots)} core and spike dots)` : ''}; view ${gpuMs.toFixed(0)} ms (GPU), ${cpuMs.toFixed(0)} ms (CPU); max |Δ| ${maxPos.toExponential(2)} px${lensy ? ` (${String(off)} of ${String(nCmp)} dots over ${String(POS_TOL)})` : ''}; raster max |Δ| ${maxPx.toFixed(5)} (${String(flips)} values > 1/255) over ${String(inked)} inked px${ok ? '' : `; ${bad.slice(0, 4).join('; ')}`}`,
       );
       data[label] = { maxPos, maxPx, bad, inked, gpuMs, cpuMs };
+      console.log(
+        `[gpu-progress] sky ${label}: done at ${String(Math.round(performance.now() - tPage))} ms`,
+      );
     }
   lines.push(
     `worst: |Δ| ${worstPos.toExponential(2)} px (≤ ${String(POS_TOL)}), raster ${worstPx.toFixed(5)} (a few edge flips, ≤ ${String(MAX_FLIPS)} values over 1/255); compared ${String(totals.galaxies)} galaxies, ${String(totals.dots)} dots, ${String(totals.caps)} capsules, ${String(totals.fg)} foreground stars`,
