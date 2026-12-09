@@ -14,7 +14,7 @@
  * midplane lines are in screen space (x along the roll axis), so their length does not shrink with
  * the azimuth (ADR 0073).
  */
-import { barLenOf, ringROf, type Params } from '../core/params';
+import { BAR_TIP_R, barHook, barLenOf, ringROf, type Params } from '../core/params';
 import { NoiseSalt, vnoise, type NoiseField } from '../core/noise';
 import { Draws } from '../core/rng';
 import { Stream } from '../core/streams';
@@ -200,9 +200,20 @@ export function dustLanes(
       // axis (the gas is shocked where it overtakes the bar), point-symmetric about the centre,
       // and curving in toward the nucleus
       const bl = barLenOf(P);
+      // the arm lanes' own placement (below): the arm's angle, less its side's offset
+      const lx = V.lop * Math.cos(V.lopA) * 0.35;
+      const ly = V.lop * Math.sin(V.lopA) * 0.35;
+      const side = P.discAuto > 0 ? -1 : 1;
+      const armLaneTh = (R: number, k: number) =>
+        armPhaseCpu(P, V, R, k) +
+        (2 * Math.PI * k) / P.arms -
+        side * (0.12 + 0.04 * Math.sin(R * 3 + k));
+      // the lane follows the bar's hooked end and runs on into the arm's inner lane (ADR 0129)
+      const yAt = (u: number, sg: number) =>
+        -sg * bl * (0.07 + 0.08 * u * u) + sg * barHook(u) * bl;
       let s = 0;
       for (const sg of [1, -1]) {
-        for (let t = 0.1; t <= 0.92; t += 0.015, s++) {
+        for (let t = 0.1; t <= 1.0; t += 0.015, s++) {
           const nz = vnoise(
             t * 3 + (sg > 0 ? 0 : 9),
             31 + frac(P.seed * 0.01),
@@ -210,11 +221,11 @@ export function dustLanes(
             NoiseSalt.laneArm,
             field,
           );
-          if (nz > keep * 1.1) continue;
+          // the lane is whole over the bar's end, where it hands over to the arm's (ADR 0129)
+          if (nz > keep * 1.1 && t < 0.85) continue;
           // the bar's stars have σ = 0.1 of its length across it: a lane at 0.05–0.12 sits inside the dense
           // bar and is lost in its ink; at the edge (1–2σ) it reads as a lane (ADR 0125)
-          const yAt = (u: number) => -sg * bl * (0.07 + 0.08 * u * u);
-          const a: Vec3 = [sg * t * bl, yAt(t), 0];
+          const a: Vec3 = [sg * t * bl, yAt(t, sg), 0];
           pts.push(a);
           const r = step(DustIndex.barLane + s);
           const dAng = r.gauss() * 0.05;
@@ -227,7 +238,7 @@ export function dustLanes(
           const out = -sg * 0.1 * bl;
           hatches.push({
             a: [a[0], a[1] + out, 0],
-            b: [sg * (t + 0.03) * bl, yAt(t + 0.03) + out, 0],
+            b: [sg * (t + 0.03) * bl, yAt(t + 0.03, sg) + out, 0],
             offN: r.gauss() * 1.4,
             offY: 0,
             offF: 0,
@@ -235,6 +246,40 @@ export function dustLanes(
             len,
             tile: pen(r),
           });
+        }
+        if (P.arms >= 1) {
+          // past the tip the lane turns up the arm that leaves this end, onto its inner (concave)
+          // side, where the arm's own lane starts: a short bridge, so the lane runs bar edge → tip →
+          // arm without a gap (ADR 0129)
+          const k = sg > 0 ? 0 : Math.round(P.arms / 2) % P.arms;
+          const Ra = Math.max(0.2, bl) * BAR_TIP_R + 0.02;
+          const tha = armLaneTh(Ra, k);
+          const end: Vec3 = [Ra * Math.cos(tha) + lx * Ra, Ra * Math.sin(tha) + ly * Ra, 0];
+          const start: Vec3 = [sg * bl, yAt(1, sg), 0];
+          for (let j = 1, n = 8; j <= n; j++) {
+            const q = j / n;
+            const a: Vec3 = [
+              start[0] + (end[0] - start[0]) * q,
+              start[1] + (end[1] - start[1]) * q,
+              0,
+            ];
+            pts.push(a);
+            if (j % 2) continue;
+            const r = step(DustIndex.barLane + 600 + (sg > 0 ? 0 : 50) + j);
+            const dAng = r.gauss() * 0.05;
+            const len = 11 + 9 * r.f32();
+            const q2 = Math.min(1, q + 0.12);
+            hatches.push({
+              a,
+              b: [start[0] + (end[0] - start[0]) * q2, start[1] + (end[1] - start[1]) * q2, 0],
+              offN: r.gauss() * 1.4,
+              offY: 0,
+              offF: 0,
+              dAng,
+              len,
+              tile: pen(r),
+            });
+          }
         }
       }
     }
@@ -280,10 +325,23 @@ export function dustLanes(
         const Rend = (va ? va.rmax : 2.1) * 0.95;
         const off = (2 * Math.PI * k) / P.arms;
         let s = 0;
-        for (let R = 0.45; R <= Rend; R += 0.035 + 0.02 * R, s++) {
+        // with `barEnds` the arm's lane starts where the bar's lane hands over, at the bar's tip
+        // (ADR 0129), not inside the bar
+        const R0 =
+          P.barEnds > 0 && P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) * BAR_TIP_R + 0.02 : 0.45;
+        const root = R0 > 0.45;
+        // the arm leaves the tip near tangent, so through its root the lane steps by the arm's
+        // length, not its radius, or its points would fall far apart along it (ADR 0129)
+        const dRAt = (R: number) => {
+          const d = 0.035 + 0.02 * R;
+          if (!root || R >= R0 + 0.3) return d;
+          const g = (armPhaseCpu(P, V, R + 0.01, k) - armPhaseCpu(P, V, R, k)) / 0.01;
+          return d / Math.sqrt(1 + R * g * (R * g));
+        };
+        for (let R = R0; R <= Rend; R += dRAt(R), s++) {
           const th = armPhaseCpu(P, V, R, k) + off - side * (0.12 + 0.04 * Math.sin(R * 3 + k));
           const a: Vec3 = [R * Math.cos(th) + lx * R, R * Math.sin(th) + ly * R, 0];
-          const R2 = R + 0.05;
+          const R2 = R + Math.min(0.05, dRAt(R) * 1.4);
           const th2 = armPhaseCpu(P, V, R2, k) + off - side * (0.12 + 0.04 * Math.sin(R2 * 3 + k));
           const b: Vec3 = [R2 * Math.cos(th2) + lx * R, R2 * Math.sin(th2) + ly * R, 0];
           const n = vnoise(
@@ -293,7 +351,8 @@ export function dustLanes(
             NoiseSalt.laneArm,
             field,
           );
-          if (n > keep) continue; // dust is patchy
+          // dust is patchy, but whole where it comes off the bar's lane (ADR 0129)
+          if (n > keep && !(root && R < R0 + 0.3)) continue;
           pts.push(a);
           const r = step(DustIndex.arms + 1000 * k + s);
           const offN = r.gauss() * 2.2;

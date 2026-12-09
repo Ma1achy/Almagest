@@ -112,6 +112,9 @@ const BAR_ARM_U: f32 = 0.5;
 // the bar's end hooks toward the arm it feeds, and the arm starts at the hooked tip (ADR 0129; `BAR_*` in core/params.ts)
 const BAR_TIP_Y: f32 = 0.28;
 const BAR_HOOK_U: f32 = 0.7;
+const BAR_ROOT: f32 = 0.12;
+const BAR_ROOT_L: f32 = 0.15;
+const BAR_ROOT_W: f32 = 0.05;
 const BAR_TIP_PHASE: f32 = 0.273008703;
 
 // noise salts (NoiseSalt in src/core/noise.ts)
@@ -643,9 +646,31 @@ fn sample(i: u32) {
     if ((flags & FLAG_THIN_DISC) != 0u) {
       as_ = min(as_ * 1.25, 0.95);
     }
+    // the root of an arm where it leaves the bar (ADR 0129): a share of the disc's stars set along
+    // the arm's first 0.3 of the bar's length, fading outward
+    var rooted = false;
+    if ((flags & FLAG_BAR_ARMS) != 0u && galaxy.arms >= 1u && next() < BAR_ROOT) {
+      let arms = galaxy.arms;
+      var k = 0u;
+      if (!(next() < 0.5)) {
+        k = (arms / 2u) % arms;
+      }
+      let bl = galaxy.bar_len;
+      // the arm leaves the tip near tangent: the root's e-folding is set along the arm's length
+      let r0 = galaxy.arm_r0;
+      let dr = 0.05 * bl;
+      let grad = (arm_phase(r0 + dr, k) - arm_phase(r0, k)) / dr;
+      let stretch = sqrt(1.0 + (r0 * grad) * (r0 * grad));
+      R2 = r0 + ((BAR_ROOT_L * bl) / stretch) * (-log(1.0 - 0.92 * next()));
+      th2 = (arm_phase(R2, k) + (TAU / f32(arms)) * f32(k)) + ((BAR_ROOT_W * bl) * gauss()) / R2;
+      if (arms_on) {
+        arm = arm_profile(R2, th2);
+      }
+      rooted = true;
+    }
     var tries = 0;
     loop {
-      if (tries >= 30) {
+      if (rooted || tries >= 30) {
         break;
       }
       let u1 = next();
