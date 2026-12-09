@@ -103,6 +103,8 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0123](adr/0123-natural-shells.md) | _Proposed:_ with `dynAuto` the shells' satellite has an envelope of stars on a wide bell of start radii and the infall axis lies along the host's major axis |
 | [0127](adr/0127-the-shell-ladder-and-limb.md) | _Proposed:_ with `dynAuto` shells stand on an analytic ladder of rungs, are drawn wider with a limb profile, and in the scene as meridians |
 | [0128](adr/0128-the-odd-image-and-the-ring-clear-of-its-host.md) | _Proposed:_ with `lensAuto` a cored lens has a faint central image, and the page draws the lens presets' host small so the ring is clear of it |
+| [0132](adr/0132-the-deep-field-and-its-lenses-by-the-literature.md) | _Proposed, amended:_ with `skyLit` the deep field's counts (a deeper field), colours, morphology, dimming, clustering and stars (constant-width HST or JWST spikes, `skySpikes`), the lens hosts' θE/Re, blue arcs and a surprise's quads and doubles follow the literature; the central image loses its floor |
+| [0130](adr/0130-spirals-by-the-literature.md) | _Proposed:_ with `spiralLit` pitch is clamped by type, merger arms trail, arm number, disc thickness and bulge size follow the literature, and grand-design young stars sit downstream |
 | [0111](adr/0111-a-bound-merger-with-a-flat-rotation-curve.md) | _Proposed:_ with `orbitAuto` a merger is bound, its friction scales with mass, the test stars' rotation curve is flat and discs are warm |
 | [0116](adr/0116-friction-by-speed-and-dwarfs-at-the-tips.md) | _Proposed:_ with `orbitAuto` the drag falls as 1/(v² + v0²), the live baryons are spread, and tidal dwarfs gather at the tail tips |
 | [0124](adr/0124-dwarfs-by-count-and-a-halo-the-stars-feel.md) | _Proposed:_ with `orbitAuto` a tail has at most three tidal dwarfs, and the test stars' halo follows the live halo's stripping |
@@ -113,6 +115,7 @@ The CPU turns parameters into a **scene description**: a few kilobytes of number
 | [0117](adr/0117-bar-ends.md) | _Proposed:_ with `barEnds` a bar has ansae at its ends, the ring lies at its end and two dust lanes run along it |
 | [0121](adr/0121-arms-leave-the-bar-square.md) | _Proposed:_ with `barEnds` the arms leave a bar's ends square to it, then wind on |
 | [0125](adr/0125-spurs-wind-as-the-arms-do-and-the-bar-lanes-cut-the-bar.md) | _Proposed:_ with `barEnds` spurs wind as the arms do and the bar's lanes sit at its edge and thin its stars |
+| [0129](adr/0129-the-bar-the-arms-and-the-bulge-are-one-system.md) | _Proposed:_ with `barEnds` the bar's end hooks into the arm it feeds, the arms start at its tip as bright as its end and its dust lane runs on into theirs, the inner ring sits at 1.1 of the bar and the bulge is a fifth of the bar and elongated along it |
 
 ## Modules
 

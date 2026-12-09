@@ -7,6 +7,8 @@
  * camera (src/view/camera.ts). Hidden state of the reference (`homeFor`, app23.js:L445) becomes
  * explicit parameters when lensing and overlays arrive (M7, M9).
  */
+import { randF32 } from './rng';
+import { Stream } from './streams';
 
 export const DEF = {
   seed: 7,
@@ -141,12 +143,15 @@ export const DEF = {
   armsAuto: 0,
   skyAuto: 0,
   lensAuto: 0,
+  skyLit: 0,
+  skySpikes: 'hst',
   dynAuto: 0,
   orbitAuto: 0,
   discAuto: 0,
   barAuto: 0,
   barEnds: 0,
   typeAuto: 0,
+  spiralLit: 0,
   nbody: 0,
 } as const;
 
@@ -178,14 +183,68 @@ export function withDefaults(overrides: Partial<Params> = {}): Params {
   return { ...DEF, ...overrides };
 }
 
+/** The inner ring's radius in bar semi-major axes, with `barEnds` or `barAuto` (ADR 0129). */
+export const INNER_RING = 1.1;
+
 /**
  * The radius of the ring. A real inner ring of a barred galaxy lies at the bar's end (1.0–1.3 of
- * its semi-major axis, Buta & Combes 1996); with `barEnds` (ADR 0117) it is 1.2 times the bar's.
+ * its semi-major axis, Buta & Combes 1996; Comerón et al. 2014, ARRAKIS): with `barEnds` or
+ * `barAuto` (ADR 0117, 0129) it is 1.1 times the bar's, just outside the hooked tip the arms leave
+ * from, whatever the preset's ring radius (the Barred spiral's 1.35 is 2.7 times v21's 0.5 bar).
  */
 export function ringROf(
   P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring'>,
 ): number {
-  return P.barEnds > 0 && P.bar > 0.05 && P.ring > 0.1 ? 1.2 * barLenOf(P) : P.ringR;
+  return (P.barEnds > 0 || P.barAuto > 0) && P.bar > 0.05 && P.ring > 0.1
+    ? INNER_RING * barLenOf(P)
+    : P.ringR;
+}
+
+/** The outer ring's diameter over the inner ring's: the median of Buta & Combes (1996), 2.19. */
+export const OUTER_RING_RATIO = 2.19;
+/** The outer ring is held inside the disc, at most this many scale lengths out. */
+export const OUTER_RING_MAX = 3.2;
+/** The outer ring's axis ratio: R1 rings are elongated across the bar, R2 rings along it. */
+export const OUTER_RING_Q = 0.82;
+
+/** A ring this strong is the galaxy's subject (the 'Ringed' preset): its outer ring is always drawn. */
+export const OUTER_RING_ALWAYS = 0.85;
+/** The outer ring's draw: Stream.ringKnots, just below the knot groups' indices (GROUP_INDEX). */
+const OUTER_RING_DRAW = (1 << 24) - 1;
+
+/**
+ * With `spiralLit` (ADR 0130), the share of ringed galaxies (`ring` > 0.1) that also have an outer
+ * ring. ARRAKIS (Comerón et al. 2014, arXiv:1312.0866) finds inner rings in 35% of disc galaxies
+ * and outer rings in 16%, so about 0.46 of a ringed galaxy's chances; barred galaxies are 1.7
+ * times as likely to have an outer ring and 1.3 times an inner one (so ×1.3 given a ring), and
+ * outer rings are mostly early types (−1 ≤ T ≤ 4). Bar strength and bulge weight the 0.46:
+ * 0.46 · (0.85 + 0.3·bar) · (0.7 + 0.6·min(1, bulge/0.4)), 0.27 for an unbarred, bulgeless disc
+ * to 0.69 for a strongly barred early type.
+ */
+export function outerRingRate(P: Pick<Params, 'bar' | 'bulge'>): number {
+  const bar = Math.min(1, Math.max(0, P.bar));
+  const early = Math.min(1, Math.max(0, P.bulge / 0.4));
+  return 0.46 * (0.85 + 0.3 * bar) * (0.7 + 0.6 * early);
+}
+
+/**
+ * With `spiralLit` (ADR 0130), the radius of a ringed galaxy's outer ring, or 0 for none. Real
+ * outer rings lie at about 2.2 times the inner ring (Buta & Combes 1996), elongated across the bar
+ * (R1) or along it (R2) (Comerón et al. 2014); the sampler (stipple.ts, stipple.wgsl) draws the
+ * same radius. Which ringed galaxies have one is drawn from the seed at `outerRingRate`, except
+ * that a galaxy whose ring is its subject (`ring` ≥ 0.85, the 'Ringed' preset) always does.
+ */
+export function outerRingOf(
+  P: Pick<Params, 'ringR' | 'barLen' | 'barAuto' | 'barEnds' | 'bar' | 'ring' | 'bulge' | 'seed'> &
+    Partial<Pick<Params, 'spiralLit' | 'merger'>>,
+): number {
+  if (!((P.spiralLit ?? 0) > 0) || !(P.ring > 0.1) || P.merger) return 0;
+  if (
+    P.ring < OUTER_RING_ALWAYS &&
+    randF32(P.seed >>> 0, Stream.ringKnots, OUTER_RING_DRAW, 0) >= outerRingRate(P)
+  )
+    return 0;
+  return Math.min(Math.fround(ringROf(P) * Math.fround(OUTER_RING_RATIO)), OUTER_RING_MAX);
 }
 
 /**
@@ -199,11 +258,56 @@ export function barLenOf(P: Pick<Params, 'barLen' | 'barAuto'>): number {
 }
 
 /**
+ * `barEnds` (ADR 0129): the bar's last 0.3 hooks toward the arm it feeds, as the end of a real bar
+ * curves into the arm that springs from it. Beyond `BAR_HOOK_U` of the semi-major axis the bar's
+ * centreline leaves its axis as a quartic reaching `BAR_TIP_Y` of the axis at the tip, which turns
+ * the bar's end by atan(4 · BAR_TIP_Y / (1 − BAR_HOOK_U)) (about 75°) to meet an arm that leaves it
+ * square. The arm starts at the hooked tip: at radius `BAR_TIP_R` of the axis, phase `BAR_TIP_PHASE`.
+ */
+export const BAR_TIP_Y = 0.28;
+export const BAR_HOOK_U = 0.7;
+export const BAR_TIP_R = Math.hypot(1, BAR_TIP_Y);
+export const BAR_TIP_PHASE = Math.atan(BAR_TIP_Y);
+/** The hook's offset across the bar at `u` = |x| / semi-major axis, in semi-major axes (zero inside it). */
+export function barHook(u: number): number {
+  const t = (u - BAR_HOOK_U) / (1 - BAR_HOOK_U);
+  return u > BAR_HOOK_U ? BAR_TIP_Y * t * t * t * t : 0;
+}
+
+/**
  * The arms' pitch angle in degrees. v21's slider reaches 60 and a preset 38, where real late
  * spirals (Sc, Sd) are 20–30; with `discAuto` (ADR 0108) it is held to 30.
  */
-export function pitchOf(P: Pick<Params, 'pitch' | 'discAuto'>): number {
-  return P.discAuto > 0 ? Math.min(P.pitch, 30) : P.pitch;
+export function pitchOf(
+  P: Pick<Params, 'pitch' | 'discAuto'> & Partial<Pick<Params, 'spiralLit' | 'bulge' | 'bar'>>,
+): number {
+  const p = P.discAuto > 0 ? Math.min(P.pitch, 30) : P.pitch;
+  if (!((P.spiralLit ?? 0) > 0)) return p;
+  const [lo, hi] = pitchBand(P.bulge ?? 0.2, (P.bar ?? 0) > 0.05);
+  return Math.min(hi, Math.max(lo, p));
+}
+
+/**
+ * With `spiralLit` (ADR 0130), the pitch a spiral of this bulge can have: real pitch angles fall
+ * from about 26° to 10° from late to early types (Sd to Sa) and with central concentration, with a
+ * scatter of about 7° within a type (Kennicutt 1981; Yu & Ho 2019, arXiv:1812.06010), and bars
+ * loosen them a little (Yu & Ho 2019). The band is the type's mean ± about one scatter, so only a
+ * pitch real spirals of that type do not have is moved. `bulge` stands for the type: about 0.3 is
+ * an Sa, 0.2 an Sb, 0.1 an Sc and 0.05 or less an Sd.
+ */
+export function pitchBand(bulge: number, barred: boolean): [number, number] {
+  const late = 1 - Math.min(1, Math.max(0, bulge) / 0.3);
+  const bar = barred ? 3 : 0;
+  return [5 + 10 * late + bar, 17 + 11 * late + bar];
+}
+
+/**
+ * With `spiralLit` (ADR 0130), the disc's scale length over its scale height by type: about 4 for
+ * an S0/Sa, rising to about 9 for an Sc and level after it (de Grijs 1998, astro-ph/9804337;
+ * Kregel et al. 2002: 7.3 ± 2.2 over all types).
+ */
+export function discAspectOf(bulge: number): number {
+  return Math.min(9.5, Math.max(4, 9.5 - 18 * Math.max(0, bulge)));
 }
 
 /**

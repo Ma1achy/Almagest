@@ -122,6 +122,16 @@ const FLAG_TAPER: u32 = 1u;
 const FLAG_STRETCH: u32 = 2u;
 const FLAG_PIECES: u32 = 4u;
 const FLAG_EDGE_ALPHA: u32 = 8u;
+// spiralLit (ADR 0130): a curve of the galaxy's own light (arms, spurs, bar, rings, edge-on
+// stroke, outline) dims with inclination as the disc does
+const FLAG_DIM: u32 = 16u;
+
+// the disc's slab law (project.wgsl `incl_keep`, the disc branch): the light kept at cos i
+fn disc_keep(ci: f32) -> f32 {
+  let mu = max(abs(ci), 0.14);
+  let x = 0.38 / mu;
+  return ((1.0 - exp(-x)) / x) / 0.83195;
+}
 const HATCH_PEN: f32 = 0.38;
 const HATCH_FLAT: f32 = 0.28;
 const KNOT_POOL: u32 = 24u;
@@ -200,6 +210,9 @@ fn measure() {
     var alpha = cv.a;
     if ((cv.flags & FLAG_EDGE_ALPHA) != 0u) {
       alpha = rib.edge_alpha;
+    }
+    if ((cv.flags & FLAG_DIM) != 0u) {
+      alpha = alpha * disc_keep(view.cos_i);
     }
     // the ink's width follows the depth of the curve's middle point (ADR 0084)
     var dk = 1.0;

@@ -14,6 +14,7 @@
  * compacted slot within tolerance); on other adapters only L1 is claimed (ADR 0015).
  */
 import { presetParams } from '../../src/core/presets';
+import { pageOverrides } from '../../src/core/page-overrides';
 import type { Params } from '../../src/core/params';
 import { INSTANCE_WORDS, runProject } from '../../src/fallback/kernels/project';
 import { ribbonModel, runRibbons } from '../../src/fallback/kernels/ribbons';
@@ -97,10 +98,33 @@ const CASES: [string, Params][] = [
     }),
   ]),
   // bar ends (ADR 0117): the ansae at the ends of the bar, in both engines
+  // the lens presets' hosts as the page draws them (ring overrides: 0.3 of the size, 900 stars)
+  ...['Lens: Einstein ring', 'Lens: a quad'].map((n): [string, Params] => [
+    `${n} s7, as the page draws it`,
+    presetParams(n, 7, { ...pageOverrides(n), field: 0, fgstars: 0 }),
+  ]),
   ...['Barred spiral', 'Grand design'].map((n): [string, Params] => [
     `${n} s7, bar ends`,
     presetParams(n, 7, { barEnds: 1, barAuto: 1, bar: 0.8, discAuto: 1, thinAuto: 1 }),
   ]),
+  // spirals by the literature (ADR 0130): the pitch band, thickness and bulge by type, young stars
+  // downstream of the arms (a grand design) and none ordered (flocculent)
+  ...['Grand design', 'Loose, open arms', 'Flocculent'].map((n): [string, Params] => [
+    `${n} s7, spiralLit`,
+    presetParams(n, 7, { spiralLit: 1, typeAuto: 1, discAuto: 1, popAuto: 1, incl: 55 }),
+  ]),
+  // the outer ring (across the bar on an even seed, along it on an odd one; ring 0.9 always has
+  // one) and the dimming of every light with inclination, face-on to near edge-on (ADR 0130)
+  ...[
+    [6, 60],
+    [7, 0],
+    [7, 85],
+  ].map(([s = 7, incl = 0]): [string, Params] => [
+    `Barred spiral s${String(s)} i${String(incl)}, spiralLit outer ring`,
+    presetParams('Barred spiral', s, { spiralLit: 1, ring: 0.9, incl }),
+  ]),
+  // a ringed galaxy's knots and drawn stars dim with the disc (ADR 0130)
+  ['Ringed s3 i75, spiralLit', presetParams('Ringed', 3, { spiralLit: 1, incl: 75 })],
   // the galaxy's own perspective (ADR 0084): marks scale by depth, in both projections
   ...['Grand design', 'Barred spiral', 'Edge-on with dust'].map((n): [string, Params] => [
     `${n} s7, perspective`,

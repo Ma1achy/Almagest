@@ -109,6 +109,8 @@ interface Inst {
   blobFirst: number;
   /** 1: not drawn (a lensed image that was rejected) */
   off: number;
+  /** the row's alpha: word 22 as f32, 0 meaning 1 (v21); `spiralLit` dims it (ADR 0130) */
+  alpha: number;
 }
 
 function inst(X: VectorInputs, k: number): Inst {
@@ -130,6 +132,7 @@ function inst(X: VectorInputs, k: number): Inst {
     dotFirst: U[o + 19] ?? 0,
     blobFirst: U[o + 20] ?? 0,
     off: U[o + 21] ?? 0,
+    alpha: (U[o + 22] ?? 0) !== 0 ? (F[o + 22] ?? 1) : 1,
   };
 }
 
@@ -276,7 +279,7 @@ export function expandCap(X: VectorInputs, i: number, out: Float32Array): number
   out[oo + 2] = b[0];
   out[oo + 3] = b[1];
   out[oo + 4] = f(f((X.vu.pen_line ?? 2.4) / 2) * I.ps);
-  out[oo + 5] = 1;
+  out[oo + 5] = I.alpha;
   out[oo + 6] = 0;
   out[oo + 7] = 0;
   return key;
@@ -311,7 +314,7 @@ export function expandDot(X: VectorInputs, i: number, outF: Float32Array, outU: 
   outF[oo] = px;
   outF[oo + 1] = py;
   outU[oo + 2] = t;
-  outF[oo + 3] = 1;
+  outF[oo + 3] = I.alpha;
   outF[oo + 4] = size;
   outF[oo + 5] = 0;
   outF[oo + 6] = 0;
@@ -363,7 +366,7 @@ export function expandBlob(X: VectorInputs, i: number, outF: Float32Array, outU:
   outF[oo] = px;
   outF[oo + 1] = py;
   outU[oo + 2] = t;
-  outF[oo + 3] = 1;
+  outF[oo + 3] = I.alpha;
   outF[oo + 4] = f(r0 * sx);
   outF[oo + 5] = f(r1 * sx);
   outF[oo + 6] = f(r2 * sy);

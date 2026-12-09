@@ -55,12 +55,15 @@ const EXTRA_KEYS = {
   armsAuto: 0,
   skyAuto: 0,
   lensAuto: 0,
+  skyLit: 0,
+  skySpikes: 'hst',
   dynAuto: 0,
   orbitAuto: 0,
   discAuto: 0,
   barAuto: 0,
   barEnds: 0,
   typeAuto: 0,
+  spiralLit: 0,
   nbody: 0,
 };
 

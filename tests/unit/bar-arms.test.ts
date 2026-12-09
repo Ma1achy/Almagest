@@ -1,6 +1,6 @@
 /** `barEnds` arms (ADR 0121): an arm leaves a bar's end square to the bar, then winds on. */
 import { describe, expect, it } from 'vitest';
-import { barLenOf } from '../../src/core/params';
+import { BAR_TIP_R, barLenOf } from '../../src/core/params';
 import { presetParams } from '../../src/core/presets';
 import { armPhaseCpu } from '../../src/model/curves';
 import { makeVariation } from '../../src/model/variation';
@@ -10,7 +10,8 @@ import { META } from './support/vectors';
 function startAngle(seed: number, barEnds: number) {
   const P = presetParams('Barred spiral', seed, { barEnds, barAuto: 1, armsAuto: 1 });
   const V = makeVariation(P, META);
-  const r0 = Math.max(0.2, barLenOf(P));
+  // the arms start at the bar's hooked tip (ADR 0129)
+  const r0 = Math.max(0.2, barLenOf(P)) * (barEnds > 0 ? BAR_TIP_R : 1);
   const h = 1e-4;
   const dth = (armPhaseCpu(P, V, r0 * (1 + h), 0) - armPhaseCpu(P, V, r0, 0)) / Math.log(1 + h);
   return (Math.atan(1 / dth) * 180) / Math.PI;

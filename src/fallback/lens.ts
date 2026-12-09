@@ -20,7 +20,7 @@ import { vectorInputs, runVectors } from './kernels/vector';
 import { expandSegment, measureCurves, placePiece, ribbonModel } from './kernels/ribbons';
 import { INSTANCE_WORDS } from './kernels/project';
 import { wobbleAmplitude } from '../view/warp';
-import type { Camera } from '../view/camera';
+import { viewDesc, type Camera } from '../view/camera';
 import { lensView, memberRows, type LensScene, type SolverDesc } from '../sim/lens';
 import {
   LENS_BRANCH_SLOTS,
@@ -274,7 +274,10 @@ export class CpuLens {
     const st = new ArrayBuffer(Math.max(1, R.nCurves) * CURVE_STATE_WORDS * 4);
     const stateF = new Float32Array(st);
     const stateU = new Uint32Array(st);
-    const nPieces = measureCurves(this.model, rib, points, arc, stateF, stateU);
+    // the view's inclination only, for the `spiralLit` dimming of the line-work (ADR 0130)
+    const nPieces = measureCurves(this.model, rib, points, arc, stateF, stateU, {
+      cos_i: viewDesc(cam, 0, 0, 0).cos_i ?? 1,
+    });
     const sb = new ArrayBuffer(Math.max(1, R.nSegs) * RIBBON_SEG_WORDS * 4);
     const segs = new Float32Array(sb);
     const segsU = new Uint32Array(sb);

@@ -15,11 +15,37 @@ import type { Features } from './layout';
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+/**
+ * `spiralLit` (ADR 0130): the number of arms from one draw `u`, as real spirals have them: a fifth
+ * armless (as v21's draw gives), and of the rest two arms 65%, three 18%, four 12% and one 5%
+ * (two arms in 60–70% of spirals, three in 15–20%: Hart et al. 2016; Smith et al. 2026). A companion
+ * drives a grand-design two-armed spiral (Kendall et al. 2011).
+ */
+/**
+ * `spiralLit` (ADR 0130): the chance a Surprise galaxy whose preset sets no ring draws one. ARRAKIS
+ * (Comerón et al. 2014, arXiv:1312.0866) finds inner rings in 35% of disc galaxies, 1.3 times as
+ * often in barred ones, and mostly in early types (−1 ≤ T ≤ 7, outer rings −1 ≤ T ≤ 4): `base`
+ * weighted by the bar and the bulge. v21 draws 12% whatever the galaxy.
+ */
+export const LIT_RING_BASE = 0.25;
+export function litRingRate(bar: number, bulge: number): number {
+  return LIT_RING_BASE * (bar > 0.05 ? 1.15 : 0.88) * (0.7 + 0.75 * Math.min(1, bulge / 0.4));
+}
+
+export function litArms(u: number, companion: boolean): number {
+  if (u < 0.2) return 0;
+  if (companion) return 2;
+  const v = (u - 0.2) / 0.8;
+  return v < 0.65 ? 2 : v < 0.83 ? 3 : v < 0.95 ? 4 : 1;
+}
+
 /** `names`: the presets to pick from (those the page can draw). */
 export function surprise(
   r: () => number,
   names: readonly string[],
   features: Features,
+  /** `spiralLit` (ADR 0130): arm counts as real spirals have them */
+  lit = false,
 ): { P: Params; preset: string } {
   const preset = names[Math.floor(r() * names.length)] ?? 'Grand design';
   const base: Partial<Params> = PRESETS[preset] ?? {};
@@ -44,10 +70,12 @@ export function surprise(
   P.lines = r() < 0.8 ? 0.8 : 0;
   P.whole = r() < 0.15 ? 1 : 0;
   P.envelope = r() < 0.15 ? 1 : 0;
-  P.arms = base.arms ?? Math.floor(r() * 5);
+  P.arms = base.arms ?? (lit ? litArms(r(), P.companions > 0) : Math.floor(r() * 5));
   P.bar = base.bar ?? (r() < 0.3 ? 0.5 + 0.5 * r() : 0);
-  P.ring = base.ring ?? (r() < 0.12 ? 0.8 : 0);
+  // the ring's draw stays where v21 makes it; under `spiralLit` its chance waits for the bulge
+  const uRing = base.ring === undefined ? r() : 1;
   P.bulge = base.bulge ?? Math.round(r() * r() * 60) / 100;
+  P.ring = base.ring ?? (uRing < (lit ? litRingRate(P.bar, P.bulge) : 0.12) ? 0.8 : 0);
   P.flocc = base.flocc ?? (r() < 0.25 ? 0.4 + 0.5 * r() : 0);
   if (!features.merger) P.merger = 0;
   else if (!P.merger && r() < 0.22)

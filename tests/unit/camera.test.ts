@@ -31,8 +31,9 @@ import {
   type Camera,
   type Orientation,
 } from '../../src/view/camera';
+import { CAMERA_VECTORS } from '../../tools/camera-vectors-lib.js';
 
-/** tests/vectors/camera.json: v21's own functions evaluated (tools/camera-vectors.mjs). */
+/** v21's own functions evaluated (tools/camera-vectors-lib.js; the record is tests/vectors/camera.json). */
 interface Vectors {
   constants: { CAM: number; RMIN: number; RMAX: number; R_FG: number; scale: number };
   incE: [number, number][];
@@ -53,7 +54,15 @@ interface Vectors {
 }
 
 const ROOT = resolve(import.meta.dirname, '../..');
-const V = JSON.parse(readFileSync(resolve(ROOT, 'tests/vectors/camera.json'), 'utf8')) as Vectors;
+/**
+ * v21 evaluated now, in this runtime: the engine is compared bit for bit against it, so both sides
+ * share one `Math.sin`/`Math.cos` (V8's trig differs in the last bit between platforms).
+ */
+const V: Vectors = CAMERA_VECTORS;
+/** The record written by `npm run vectors:camera` on one platform. */
+const RECORD = JSON.parse(
+  readFileSync(resolve(ROOT, 'tests/vectors/camera.json'), 'utf8'),
+) as Vectors;
 const SRC = readFileSync(resolve(ROOT, 'assets/reference/rosse-source/app23.js'), 'utf8').split(
   '\n',
 );
@@ -117,6 +126,50 @@ describe("the camera against v21's own functions (tests/vectors/camera.json)", (
     expect(r.total).toBeGreaterThan(5000);
     expect(r.inexact, `${String(r.inexact)} of ${String(r.total)} differ`).toBe(0);
     expect(r.worst).toBe(0);
+  });
+
+  it('the record (tests/vectors/camera.json) is v21 on its platform: same inputs, last-bit trig only', () => {
+    // the same cameras and inputs, and every number within a few ulp of v21 here: a platform's
+    // sin/cos may round the other way, nothing more (a stale or wrong record fails this)
+    expect(RECORD.cases.map((c) => c.camera)).toEqual(V.cases.map((c) => c.camera));
+    expect(RECORD.incE).toEqual(V.incE);
+    let worstUlp = 0;
+    let n = 0;
+    const near = (a: readonly number[], b: readonly number[]) => {
+      expect(a.length).toBe(b.length);
+      a.forEach((x, i) => {
+        const y = b[i] ?? NaN;
+        const ulp = Math.max(Number.EPSILON * Math.max(Math.abs(x), Math.abs(y)), Number.MIN_VALUE);
+        // products of trig values: an absolute floor for numbers that cancel to near zero
+        const d = Math.abs(x - y);
+        worstUlp = Math.max(worstUlp, d <= 1e-12 ? 0 : d / ulp);
+        n++;
+      });
+    };
+    RECORD.cases.forEach((r, i) => {
+      const c = V.cases[i];
+      if (!c) throw new Error(String(i));
+      near(r.discM, c.discM);
+      r.project.forEach((x, j) => {
+        near(x.xy, c.project[j]?.xy ?? []);
+      });
+      r.view.forEach((x, j) => {
+        near(x.screen, c.view[j]?.screen ?? []);
+      });
+      r.orient.forEach((x, j) => {
+        near(x.m, c.orient[j]?.m ?? []);
+      });
+      r.scenePoint.forEach((x, j) => {
+        near(x.xy, c.scenePoint[j]?.xy ?? []);
+      });
+      r.srcNow.forEach((x, j) => {
+        near(x.xy, c.srcNow[j]?.xy ?? []);
+      });
+    });
+    expect(n).toBeGreaterThan(2000);
+    // 32 ulp on Linux against macOS: a 1-ulp sin/cos carried through the deep-field perspective
+    // CAM / (CAM − z) near its pole (toScreen); a stale or wrong record is off by far more
+    expect(worstUlp).toBeLessThanOrEqual(64);
   });
 
   it('rotInv undoes rotFwd, and project is toScreen(rotFwd) at k = 1', () => {

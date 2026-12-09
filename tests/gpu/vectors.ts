@@ -32,6 +32,14 @@ const M5 = { starMix: 0, field: 0, fgstars: 0 };
 const BASE: [string, Params][] = [
   ['Hand-drawn arms s7', presetParams('Hand-drawn arms', 7, M5)],
   ['Ringed s4242', presetParams('Ringed', 4242, M5)],
+  // `spiralLit` (ADR 0130): the galaxy's placed drawings carry a dimmed alpha (word 22). At 70°
+  // the orbit view turns these near edge-on and a blob's matrix runs to 1e8, where the engines
+  // differ by an ulp with or without the flag; 55° keeps the case about the alpha.
+  ['Ringed s4242 i55, spiralLit', presetParams('Ringed', 4242, { ...M5, spiralLit: 1, incl: 55 })],
+  [
+    'Barred spiral s7 i55, spiralLit',
+    presetParams('Barred spiral', 7, { ...M5, spiralLit: 1, incl: 55 }),
+  ],
   ['Disc, no arms s7 (envelope)', presetParams('Disc, no arms', 7, M5)],
   ['Barred spiral s7', presetParams('Barred spiral', 7, M5)],
   ['Radio jet s4242', presetParams('Radio jet', 4242, M5)],
@@ -138,14 +146,15 @@ run('vector kernels and raster (GPU = CPU, L1)', async () => {
       };
       const range = (count: number, words: number, cols: number[]) =>
         Array.from({ length: count }, (_, k) => cols.map((x) => k * words + x)).flat();
-      const caps = [0, 1, 2, 3, 4];
+      // ends, half width and alpha (`spiralLit` dims a row's alpha, ADR 0130)
+      const caps = [0, 1, 2, 3, 4, 5];
       near('capsule slots', g.capsRaw, c.capsRaw, range(D.nCapSlots, CAPSULE_WORDS, caps));
       same('capsule keys', g.capKeys, c.capKeys, range(D.nCapSlots, 1, [0]));
       if (g.nCaps !== c.nCaps) bad.push(`capsules ${String(g.nCaps)} ≠ ${String(c.nCaps)}`);
       else near('capsules', g.caps, c.caps, range(c.nCaps, CAPSULE_WORDS, caps));
-      near('dots', new Float32Array(g.dots), c.dots, range(D.nDots, 8, [0, 1, 4, 7]));
+      near('dots', new Float32Array(g.dots), c.dots, range(D.nDots, 8, [0, 1, 3, 4, 7]));
       same('dots', new Uint32Array(g.dots), c.dotsU, range(D.nDots, 8, [2]));
-      near('blobs', new Float32Array(g.blobs), c.blobs, range(D.nBlobs, 8, [0, 1, 4, 5, 6, 7]));
+      near('blobs', new Float32Array(g.blobs), c.blobs, range(D.nBlobs, 8, [0, 1, 3, 4, 5, 6, 7]));
       same('blobs', new Uint32Array(g.blobs), c.blobsU, range(D.nBlobs, 8, [2]));
       if (g.nSdots !== c.nSdots || g.nSknots !== c.nSknots)
         bad.push(

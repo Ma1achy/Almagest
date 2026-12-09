@@ -23,6 +23,10 @@ export const SampleFlag = {
   bright: 1 << 12,
   /** the colour plate's tint of a dot (0 the population's own ink, 1 to 15 the palette's ramp), bits 13 to 16 */
   tint: 15 << 13,
+  /** `spiralLit`: a disc, bar or ring sample, dimmed with inclination by the view tier (ADR 0130) */
+  dimDisc: 1 << 17,
+  /** `spiralLit`: a bulge sample, dimmed with inclination more than the disc (ADR 0130) */
+  dimBulge: 1 << 18,
 } as const;
 
 /** Where a sample's tint sits in `cls` (ADR 0091). */
