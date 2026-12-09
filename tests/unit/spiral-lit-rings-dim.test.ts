@@ -13,14 +13,18 @@ import {
   ringROf,
   type Params,
 } from '../../src/core/params';
-import { PRESET_NAMES, presetParams } from '../../src/core/presets';
-import { surprise } from '../../src/ui/surprise';
+import { PRESET_NAMES, PRESETS, presetParams } from '../../src/core/presets';
+import { litRingRate, surprise } from '../../src/ui/surprise';
+import { ribbonModel, runRibbons } from '../../src/fallback/kernels/ribbons';
+import { runVectors, vectorInputs } from '../../src/fallback/kernels/vector';
+import { CURVE_STATE_WORDS, CurveFlag, DIM_ROLES, ribUniform } from '../../src/model/ribbons';
+import { DIM_ATLASES, VINST_WORDS, vectorView } from '../../src/model/vectors';
 import { INSTANCE_WORDS, inclKeep, noCulls, runProject } from '../../src/fallback/kernels/project';
 import { cameraOf, viewDesc } from '../../src/view/camera';
 import { Cls, runStipple } from '../../src/fallback/kernels/stipple';
 import { SampleFlag } from '../../src/model/classes';
 import { buildScene } from '../../src/model/scene';
-import { META } from './support/vectors';
+import { META, META_STROKES } from './support/vectors';
 
 const mag = (t: number) => -2.5 * Math.log10(t);
 const ALL = { stars: true, merger: true, lens: true };
@@ -89,19 +93,44 @@ describe('the outer ring (spiralLit)', () => {
       expect(outerRingOf(presetParams('Ringed', s, { spiralLit: 1 }))).toBeGreaterThan(0);
   });
 
-  it('comes to roughly the measured share of all Surprise galaxies', () => {
-    let disc = 0;
-    let outer = 0;
-    for (let i = 1; i <= 4000; i++) {
-      const { P } = surprise(mulberry(i), PRESET_NAMES, ALL, true);
-      if (P.merger || P.lens > 0) continue;
-      disc++;
-      if (outerRingOf({ ...P, spiralLit: 1 }) > 0) outer++;
+  it('comes, with Surprise drawing rings at the literature rate, to about 16% of disc galaxies', () => {
+    const shares = (lit: boolean) => {
+      let disc = 0;
+      let ringed = 0;
+      let outer = 0;
+      for (let i = 1; i <= 4000; i++) {
+        const { P } = surprise(mulberry(i), PRESET_NAMES, ALL, lit);
+        if (P.merger || P.lens > 0 || P.bulge >= 0.9) continue;
+        disc++;
+        if (P.ring > 0.1) ringed++;
+        if (outerRingOf({ ...P, spiralLit: 1 }) > 0) outer++;
+      }
+      return { ringed: ringed / disc, outer: outer / disc };
+    };
+    // ARRAKIS (Comerón et al. 2014): inner rings in 35% of disc galaxies, outer rings in 16%
+    const lit = shares(true);
+    expect(lit.ringed).toBeGreaterThan(0.3);
+    expect(lit.ringed).toBeLessThan(0.4);
+    expect(lit.outer).toBeGreaterThan(0.13);
+    expect(lit.outer).toBeLessThan(0.2);
+    // v21's 12% draw is kept without the flag
+    expect(shares(false).ringed).toBeLessThan(0.26);
+    // the ring's chance rises with the bar and the bulge
+    expect(litRingRate(0.8, 0.1)).toBeGreaterThan(litRingRate(0, 0.1));
+    expect(litRingRate(0, 0.4)).toBeGreaterThan(litRingRate(0, 0.05));
+  });
+
+  it("keeps Surprise's random sequence: with and without the flag only arms and ring differ", () => {
+    let differ = 0;
+    for (let i = 1; i <= 500; i++) {
+      const a = surprise(mulberry(i), PRESET_NAMES, ALL, false);
+      const b = surprise(mulberry(i), PRESET_NAMES, ALL, true);
+      expect(b.preset).toBe(a.preset);
+      expect({ ...b.P, arms: 0, ring: 0 }).toEqual({ ...a.P, arms: 0, ring: 0 });
+      if (PRESETS[a.preset]?.ring !== undefined) expect(b.P.ring).toBe(a.P.ring);
+      if (a.P.ring !== b.P.ring) differ++;
     }
-    // 16% in ARRAKIS (Comerón et al. 2014); Surprise draws rings for only 12% of the galaxies
-    // whose preset has none, so the share falls short of it
-    expect(outer / disc).toBeGreaterThan(0.04);
-    expect(outer / disc).toBeLessThan(0.2);
+    expect(differ).toBeGreaterThan(20);
   });
 
   it('gathers stars on its ellipse, across the bar or along it by the seed', () => {
@@ -176,7 +205,7 @@ describe('dimming with inclination (spiralLit)', () => {
     expect(rstars).toBeGreaterThan(10);
   });
 
-  it('shares the loss between fewer marks and smaller ones, so ink falls as T', () => {
+  it('shares the loss between fewer, smaller and paler marks, so ink falls as T', () => {
     const P = presetParams('Grand design', 7, { spiralLit: 1, dust: 0 });
     const G = buildScene(P, META).galaxy;
     const samples = runStipple(G);
@@ -204,20 +233,93 @@ describe('dimming with inclination (spiralLit)', () => {
         continue;
       const T = inclKeep(tilt.ci, (w & SampleFlag.dimBulge) !== 0);
       const io = i * INSTANCE_WORDS;
+      // a sprite's alpha is its fractional part: alpha + 2 · tint (ADR 0091)
+      const alphaOf = (s: Float32Array) => {
+        const v = s[io + 3] ?? 0;
+        return v - 2 * Math.floor(v / 2);
+      };
       const a = Math.hypot(face.r.f32[io + 4] ?? 0, face.r.f32[io + 5] ?? 0) ** 2;
-      base += a;
-      expected += a * T;
+      const ink0 = a * alphaOf(face.r.f32);
+      base += ink0;
+      expected += ink0 * T;
       all++;
-      keptWant += Math.pow(T, 0.6);
+      keptWant += Math.sqrt(T);
       if ((tilt.r.classes[i] ?? Cls.none) === Cls.none) continue;
       kept++;
-      got += Math.hypot(tilt.r.f32[io + 4] ?? 0, tilt.r.f32[io + 5] ?? 0) ** 2;
+      got +=
+        Math.hypot(tilt.r.f32[io + 4] ?? 0, tilt.r.f32[io + 5] ?? 0) ** 2 * alphaOf(tilt.r.f32);
     }
-    // ink (count × area) falls as T; the count alone as T^0.6
+    // ink (count × area × alpha) falls as T; the count alone as T^0.5
     expect(got / base / (expected / base)).toBeGreaterThan(0.95);
     expect(got / base / (expected / base)).toBeLessThan(1.05);
     expect(kept / keptWant).toBeGreaterThan(0.97);
     expect(kept / keptWant).toBeLessThan(1.03);
     expect(all).toBeGreaterThan(5000);
+  });
+
+  it("dims the galaxy's line-work by the disc's law, and not the dust", () => {
+    const P = presetParams('Barred spiral', 7, { spiralLit: 1, ring: OUTER_RING_ALWAYS });
+    const scene = buildScene(P, META_STROKES);
+    const R = scene.ribbons;
+    const G = scene.galaxy;
+    const alphas = (incl: number) => {
+      const cam = cameraOf({ ...P, incl });
+      const rib = ribUniform(R, cam, P, G.g.n_dot_pool);
+      const rv = runRibbons(ribbonModel(R, G.pool, G.dotBase), viewDesc(cam, 0, 1, 1), rib);
+      return { a: rv.stateF, ci: viewDesc(cam, 0, 1, 1).cos_i ?? 1 };
+    };
+    const face = alphas(0);
+    const tilt = alphas(75);
+    const cu = new Uint32Array(R.curveBuf);
+    let dimmed = 0;
+    for (let c = 0; c < R.nCurves; c++) {
+      const fl = cu[c * 12 + 3] ?? 0;
+      if (fl & CurveFlag.edgeAlpha) continue;
+      const a0 = face.a[c * CURVE_STATE_WORDS + 5] ?? 0;
+      const a1 = tilt.a[c * CURVE_STATE_WORDS + 5] ?? 0;
+      const k0 = fl & CurveFlag.dim ? inclKeep(face.ci, false) : 1;
+      const k1 = fl & CurveFlag.dim ? inclKeep(tilt.ci, false) : 1;
+      expect(a1 / k1).toBeCloseTo(a0 / k0, 5);
+      if (fl & CurveFlag.dim) dimmed++;
+    }
+    expect(dimmed).toBeGreaterThanOrEqual(2);
+    // which roles: the light, not the dust
+    expect([...DIM_ROLES]).toEqual(
+      expect.arrayContaining(['arm', 'ring', 'bar', 'spur', 'outline', 'edge-on']),
+    );
+    expect(DIM_ROLES.has('dust-wisp') || DIM_ROLES.has('lane-ring')).toBe(false);
+    // without the flag, no curve is marked
+    const off = buildScene({ ...P, spiralLit: 0 }, META_STROKES).ribbons;
+    const cuOff = new Uint32Array(off.curveBuf);
+    for (let c = 0; c < off.nCurves; c++) expect((cuOff[c * 12 + 3] ?? 0) & CurveFlag.dim).toBe(0);
+  });
+
+  it("dims the galaxy's placed drawings (arms, rings, bars, envelopes) by the same law", () => {
+    const P = presetParams('Barred spiral', 7, { spiralLit: 1, ring: OUTER_RING_ALWAYS });
+    const scene = buildScene(P, META);
+    const G = scene.galaxy;
+    const D = scene.vectors;
+    const view = (Q: Params, incl: number) =>
+      vectorView(D, Q, scene.variation, META, cameraOf({ ...Q, incl }), G.g.key, G.g.n_dot_pool);
+    const on = view(P, 75);
+    const off = view({ ...P, spiralLit: 0 }, 75);
+    const fOn = new Float32Array(on.inst);
+    const uOff = new Uint32Array(off.inst);
+    const keep = Math.fround(inclKeep(Math.fround(Math.cos((75 * Math.PI) / 180)), false));
+    let dimmed = 0;
+    on.rows.forEach((r, i) => {
+      const a = fOn[i * VINST_WORDS + 22] ?? 0;
+      if (DIM_ATLASES.has(r.atlas)) {
+        expect(a).toBeCloseTo(keep, 6);
+        dimmed++;
+      } else expect(a).toBe(0);
+      expect(uOff[i * VINST_WORDS + 22]).toBe(0);
+    });
+    expect(dimmed).toBeGreaterThan(0);
+    // and the expansion draws them at that alpha
+    const vo = runVectors(vectorInputs(D.lib, on, G.pool, G.dotBase, G.noise));
+    let low = 0;
+    for (let k = 0; k < vo.nCaps; k++) if ((vo.caps[k * 8 + 5] ?? 1) < 1) low++;
+    expect(low).toBeGreaterThan(0);
   });
 });

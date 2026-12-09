@@ -149,14 +149,20 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
   }
   // spiralLit (ADR 0130): the light lost to inclination, T (Driver et al. 2007), is shared between
-  // fewer marks (kept with T^0.6) and smaller ones (size × T^0.2), so the ink still falls as T
+  // fewer marks (kept with T^0.5), smaller ones and paler ones: a sprite's size takes T^0.125 and
+  // its alpha T^0.25, a drawn star (its alpha word is its pen scale) T^0.25 in size, so count ×
+  // area × alpha falls as T
   var dim_size = 1.0;
+  var dim_alpha = 1.0;
   if (culls.incl_dim > 0.0 && (s.cls & (FLAG_DIM_DISC | FLAG_DIM_BULGE)) != 0u) {
     let keep = incl_keep(view.cos_i, (s.cls & FLAG_DIM_BULGE) != 0u);
-    if (rand_f32(culls.key, STREAM_STIPPLE_CULL, i, 2u) >= pow(keep, 0.6)) {
+    let q = sqrt(keep);
+    if (rand_f32(culls.key, STREAM_STIPPLE_CULL, i, 2u) >= q) {
       return;
     }
-    dim_size = pow(keep, 0.2);
+    let q2 = sqrt(q);
+    dim_size = select(sqrt(q2), q2, cls == CLS_RSTAR);
+    dim_alpha = q2;
   }
   let size = s.size * dim_size;
   var q = s.pos.xy;
@@ -199,6 +205,6 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   let msz = (size * pk) * persp_zoom(view);
   // a dot's tint rides in its alpha: 1 + 2 * tint (ADR 0091)
   let tint = (s.cls >> 13u) & 15u;
-  projected[i] = Instance(pos, s.tile, 1.0 + 2.0 * f32(tint), vec4<f32>(c * msz, sn * msz, -(sn * msz), c * msz));
+  projected[i] = Instance(pos, s.tile, dim_alpha + 2.0 * f32(tint), vec4<f32>(c * msz, sn * msz, -(sn * msz), c * msz));
   classes[i] = cls;
 }

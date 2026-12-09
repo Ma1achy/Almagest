@@ -200,13 +200,18 @@ export function projectSample(
     if ((sf[o + 7] ?? 0) > Math.max(f(Math.exp(-tau)), C.c.tau_floor ?? 0)) return Cls.none;
   }
   // `spiralLit` (ADR 0130): the light lost to inclination, T, is shared between fewer marks (kept
-  // with T^0.6) and smaller ones (size × T^0.2, area × T^0.4), so the ink still falls as T
+  // with T^0.5), smaller ones and paler ones. A sprite's size takes T^0.125 (area T^0.25) and its
+  // alpha T^0.25; a drawn star, whose alpha word is its pen scale, takes T^0.25 in size (area
+  // T^0.5). Either way count × area × alpha falls as T.
   let dimSize = 1;
+  let dimAlpha = 1;
   if ((C.c.incl_dim ?? 0) > 0 && flags & (SampleFlag.dimDisc | SampleFlag.dimBulge)) {
     const keep = inclKeep(ci, (flags & SampleFlag.dimBulge) !== 0);
-    if (randF32(C.c.key ?? 0, Stream.stippleCull, i, 2) >= f(Math.pow(keep, f(0.6))))
-      return Cls.none;
-    dimSize = f(Math.pow(keep, f(0.2)));
+    const q = f(Math.sqrt(keep));
+    if (randF32(C.c.key ?? 0, Stream.stippleCull, i, 2) >= q) return Cls.none;
+    const q2 = f(Math.sqrt(q));
+    dimSize = cls === Cls.rstar ? q2 : f(Math.sqrt(q2));
+    dimAlpha = q2;
   }
   const ca = V.cos_pa ?? 1;
   const sa = V.sin_pa ?? 0;
@@ -276,7 +281,7 @@ export function projectSample(
   instF[io + 1] = wy;
   instU[io + 2] = su[o + 4] ?? 0;
   // a dot's tint rides in its alpha: 1 + 2 · tint (ADR 0091)
-  instF[io + 3] = f(1 + f(2 * ((flags >>> 13) & 15)));
+  instF[io + 3] = f(dimAlpha + f(2 * ((flags >>> 13) & 15)));
   const c = cosF(rot);
   const s = sinF(rot);
   const msz = f(f(size * pk) * perspZoom(V));

@@ -177,6 +177,12 @@ fn mul2(A: vec4<f32>, B: vec4<f32>) -> vec4<f32> {
 }
 
 // The matrix: tile -> plate, before the wobble.
+// a placed drawing's alpha: word 22 (`pad1`) as f32 bits, 0 meaning 1 (v21's alpha 1 for every
+// row). `spiralLit` sets it for the galaxy's own drawings, dimmed with inclination (ADR 0130).
+fn row_alpha(I: VInst) -> f32 {
+  return select(1.0, bitcast<f32>(I.pad1), I.pad1 != 0u);
+}
+
 fn place(I: VInst, p: vec2<f32>) -> vec2<f32> {
   return vec2<f32>((I.t.x + I.m.x * p.x) + I.m.z * p.y, (I.t.y + I.m.y * p.x) + I.m.w * p.y);
 }
@@ -304,7 +310,7 @@ fn expand_caps(@builtin(global_invocation_id) id: vec3<u32>) {
   if (I.pad0 != 0u) {
     key = DROP;
   }
-  caps_raw[i] = Capsule(a, b, (vu.pen_line / 2.0) * I.ps, 1.0, 0.0, 0.0);
+  caps_raw[i] = Capsule(a, b, (vu.pen_line / 2.0) * I.ps, row_alpha(I), 0.0, 0.0);
   keys[i] = key;
 }
 
@@ -333,7 +339,7 @@ fn expand_dots(@builtin(global_invocation_id) id: vec3<u32>) {
   let k0 = clamp((((2.0 * d.z) * I.sc) * 0.42) / 2.6, 0.8, 1.6);
   let k = k0 * max(0.55, I.ps);
   let size = dot_base[t] * k;
-  dots_out[i] = Instance(p, t, 1.0, vec4<f32>(size, 0.0, 0.0, size));
+  dots_out[i] = Instance(p, t, row_alpha(I), vec4<f32>(size, 0.0, 0.0, size));
 }
 
 @compute @workgroup_size(64)
@@ -377,7 +383,7 @@ fn expand_blobs(@builtin(global_invocation_id) id: vec3<u32>) {
   let r1 = m.y * c + m.w * s;
   let r2 = m.z * c - m.x * s;
   let r3 = m.w * c - m.y * s;
-  blobs_out[i] = Instance(p, t, 1.0, vec4<f32>(r0 * sx, r1 * sx, r2 * sy, r3 * sy));
+  blobs_out[i] = Instance(p, t, row_alpha(I), vec4<f32>(r0 * sx, r1 * sx, r2 * sy, r3 * sy));
 }
 
 // The last stream segment whose first slot is at or before i.
