@@ -2,143 +2,143 @@
   "figures": {
     "stars": {
       "file": "docs/img/figures/stars.jpg",
-      "bytes": 316796
+      "bytes": 292111
     },
     "star-zoom": {
       "file": "docs/img/figures/star-zoom.jpg",
-      "bytes": 228886
+      "bytes": 224899
     },
     "artefacts": {
       "file": "docs/img/figures/artefacts.jpg",
-      "bytes": 258672
+      "bytes": 233699
     },
     "layered": {
       "file": "docs/img/figures/layered.jpg",
-      "bytes": 390159
+      "bytes": 425054
     },
     "sky": {
       "file": "docs/img/figures/sky.jpg",
-      "bytes": 281648
+      "bytes": 207048
     },
     "foreground": {
       "file": "docs/img/figures/foreground.jpg",
-      "bytes": 193328
+      "bytes": 192161
     },
     "arms": {
       "file": "docs/img/figures/arms.jpg",
-      "bytes": 487787
+      "bytes": 569726
     },
     "kinds": {
       "file": "docs/img/figures/kinds.jpg",
-      "bytes": 398061
+      "bytes": 359611
     },
     "hand": {
       "file": "docs/img/figures/hand.jpg",
-      "bytes": 470607
+      "bytes": 555727
     },
     "lenses": {
       "file": "docs/img/figures/lenses.jpg",
-      "bytes": 357854
+      "bytes": 221834
     },
     "lens-offset": {
       "file": "docs/img/figures/lens-offset.jpg",
-      "bytes": 195798
+      "bytes": 108398
     },
     "mergers": {
       "file": "docs/img/figures/mergers.jpg",
-      "bytes": 576619
+      "bytes": 574752
     },
     "merger-sequence": {
       "file": "docs/img/figures/merger-sequence.jpg",
-      "bytes": 325184
+      "bytes": 328156
     },
     "shells": {
       "file": "docs/img/figures/shells.jpg",
-      "bytes": 243337
+      "bytes": 203711
     },
     "pen": {
       "file": "docs/img/figures/pen.jpg",
-      "bytes": 307581
+      "bytes": 347973
     },
     "presets": {
       "file": "docs/img/figures/presets.jpg",
-      "bytes": 725976
+      "bytes": 697858
     },
     "anatomy": {
       "file": "docs/img/figures/anatomy.jpg",
-      "bytes": 520226
+      "bytes": 641338
     }
   },
   "gifs": {
     "spiral-orbit": {
       "file": "docs/img/gifs/spiral-orbit.gif",
-      "bytes": 2521448,
+      "bytes": 2534255,
       "frames": 75,
       "fps": 15,
-      "encoded": "315 px, 16 colours"
+      "encoded": "286 px, 16 colours"
     },
     "merger-mice": {
       "file": "docs/img/gifs/merger-mice.gif",
-      "bytes": 2445918,
+      "bytes": 2403706,
       "frames": 110,
       "fps": 15,
       "encoded": "357 px, 16 colours"
     },
     "anatomy": {
       "file": "docs/img/gifs/anatomy.gif",
-      "bytes": 2067236,
+      "bytes": 2408560,
       "frames": 140,
       "fps": 15,
       "encoded": "252 px, 12 colours"
     },
     "edge-on-orbit": {
       "file": "docs/img/gifs/edge-on-orbit.gif",
-      "bytes": 1999924,
+      "bytes": 2269153,
       "frames": 75,
       "fps": 15,
-      "encoded": "357 px, 16 colours"
+      "encoded": "315 px, 16 colours"
     },
     "pen-dive": {
       "file": "docs/img/gifs/pen-dive.gif",
-      "bytes": 2071056,
+      "bytes": 2493204,
       "frames": 90,
       "fps": 15,
       "encoded": "252 px, 12 colours"
     },
     "merger-tails": {
       "file": "docs/img/gifs/merger-tails.gif",
-      "bytes": 2214499,
+      "bytes": 2512777,
       "frames": 110,
       "fps": 15,
-      "encoded": "378 px, 24 colours"
+      "encoded": "420 px, 32 colours"
     },
     "merger-polar": {
       "file": "docs/img/gifs/merger-polar.gif",
-      "bytes": 2448753,
+      "bytes": 2272456,
       "frames": 110,
       "fps": 15,
       "encoded": "420 px, 32 colours"
     },
     "merger-torn": {
       "file": "docs/img/gifs/merger-torn.gif",
-      "bytes": 2333736,
+      "bytes": 2269489,
       "frames": 110,
       "fps": 15,
       "encoded": "357 px, 16 colours"
     },
     "lens-ring": {
       "file": "docs/img/gifs/lens-ring.gif",
-      "bytes": 2449421,
+      "bytes": 875160,
       "frames": 90,
       "fps": 15,
-      "encoded": "315 px, 16 colours"
+      "encoded": "420 px, 32 colours"
     },
     "lens-quasar": {
       "file": "docs/img/gifs/lens-quasar.gif",
-      "bytes": 2311803,
+      "bytes": 1407743,
       "frames": 90,
       "fps": 15,
-      "encoded": "357 px, 16 colours"
+      "encoded": "420 px, 32 colours"
     },
     "lens-sketch": {
       "file": "docs/img/gifs/lens-sketch.gif",
@@ -149,52 +149,52 @@
     },
     "morph": {
       "file": "docs/img/gifs/morph.gif",
-      "bytes": 2390509,
+      "bytes": 2013138,
       "frames": 90,
       "fps": 15,
-      "encoded": "286 px, 16 colours"
+      "encoded": "252 px, 12 colours"
     },
     "shells": {
       "file": "docs/img/gifs/shells.gif",
-      "bytes": 2369408,
+      "bytes": 2390117,
       "frames": 104,
-      "fps": 15,
-      "encoded": "315 px, 16 colours"
-    },
-    "deep-field": {
-      "file": "docs/img/gifs/deep-field.gif",
-      "bytes": 2299122,
-      "frames": 90,
       "fps": 15,
       "encoded": "357 px, 16 colours"
     },
+    "deep-field": {
+      "file": "docs/img/gifs/deep-field.gif",
+      "bytes": 2340119,
+      "frames": 90,
+      "fps": 15,
+      "encoded": "420 px, 32 colours"
+    },
     "star-dive": {
       "file": "docs/img/gifs/star-dive.gif",
-      "bytes": 2324553,
+      "bytes": 2273733,
       "frames": 90,
       "fps": 15,
       "encoded": "286 px, 16 colours"
     },
     "surfaces": {
       "file": "docs/img/gifs/surfaces.gif",
-      "bytes": 387197,
+      "bytes": 448756,
       "frames": 50,
       "fps": 20,
       "encoded": "420 px, 64 colours"
     },
     "breathe": {
       "file": "docs/img/gifs/breathe.gif",
-      "bytes": 1751812,
+      "bytes": 2428286,
       "frames": 90,
       "fps": 15,
       "encoded": "420 px, 96 colours"
     },
     "lens-double": {
       "file": "docs/img/gifs/lens-double.gif",
-      "bytes": 2474106,
+      "bytes": 1061562,
       "frames": 75,
       "fps": 15,
-      "encoded": "357 px, 16 colours"
+      "encoded": "420 px, 32 colours"
     }
   },
   "gz2": {
@@ -207,7 +207,7 @@
       "matches": 39506,
       "cutout": null,
       "file": "docs/img/gz2/smooth.jpg",
-      "bytes": 243841
+      "bytes": 179421
     },
     "spiral": {
       "objid": "587722981742084144",
@@ -218,7 +218,7 @@
       "matches": 90360,
       "cutout": null,
       "file": "docs/img/gz2/spiral.jpg",
-      "bytes": 263462
+      "bytes": 312334
     },
     "barred": {
       "objid": "587722981750014126",
@@ -229,7 +229,7 @@
       "matches": 30581,
       "cutout": null,
       "file": "docs/img/gz2/barred.jpg",
-      "bytes": 247030
+      "bytes": 286164
     },
     "edge-on": {
       "objid": "587732771579953183",
@@ -240,7 +240,7 @@
       "matches": 16653,
       "cutout": null,
       "file": "docs/img/gz2/edge-on.jpg",
-      "bytes": 214152
+      "bytes": 201677
     },
     "merger": {
       "objid": "587731514215432360",
@@ -251,7 +251,7 @@
       "matches": 1215,
       "cutout": null,
       "file": "docs/img/gz2/merger.jpg",
-      "bytes": 238844
+      "bytes": 213207
     },
     "ring": {
       "objid": "587722982285312179",
@@ -262,7 +262,7 @@
       "matches": 6513,
       "cutout": null,
       "file": "docs/img/gz2/ring.jpg",
-      "bytes": 276361
+      "bytes": 321498
     },
     "irregular": {
       "objid": "587732048403497138",
@@ -273,7 +273,7 @@
       "matches": 901,
       "cutout": null,
       "file": "docs/img/gz2/irregular.jpg",
-      "bytes": 330278
+      "bytes": 312489
     },
     "many-arms": {
       "objid": "587729653428191602",
@@ -284,7 +284,7 @@
       "matches": 5622,
       "cutout": null,
       "file": "docs/img/gz2/many-arms.jpg",
-      "bytes": 317584
+      "bytes": 383915
     },
     "tight-arms": {
       "objid": "587725575886274642",
@@ -295,7 +295,7 @@
       "matches": 33584,
       "cutout": null,
       "file": "docs/img/gz2/tight-arms.jpg",
-      "bytes": 308992
+      "bytes": 384019
     },
     "loose-arms": {
       "objid": "587724648183234759",
@@ -306,11 +306,11 @@
       "matches": 7811,
       "cutout": null,
       "file": "docs/img/gz2/loose-arms.jpg",
-      "bytes": 243711
+      "bytes": 257435
     },
     "overview": {
       "file": "docs/img/gz2/overview.jpg",
-      "bytes": 272593
+      "bytes": 285253
     }
   },
   "real": {
@@ -339,86 +339,86 @@
       "category": "ring",
       "seed": 7941,
       "file": "docs/img/real/10.jpg",
-      "bytes": 168070
+      "bytes": 167563
     },
     "12": {
       "objid": "587741821066215489",
       "category": "spiral",
       "seed": 6057,
       "file": "docs/img/real/12.jpg",
-      "bytes": 170087
+      "bytes": 194111
     },
     "15": {
       "objid": "587741386738827731",
       "category": "barred",
       "seed": 9946,
       "file": "docs/img/real/15.jpg",
-      "bytes": 150047
+      "bytes": 162473
     },
     "19": {
       "objid": "587733079742021829",
       "category": "barred",
       "seed": 1884,
       "file": "docs/img/real/19.jpg",
-      "bytes": 163369
+      "bytes": 180224
     },
     "23": {
       "objid": "587738409796108477",
       "category": "spiral",
       "seed": 8748,
       "file": "docs/img/real/23.jpg",
-      "bytes": 143497
+      "bytes": 154909
     },
     "26": {
       "objid": "587729409148256445",
       "category": "barred",
       "seed": 7121,
       "file": "docs/img/real/26.jpg",
-      "bytes": 164705
+      "bytes": 184350
     },
     "27": {
       "objid": "587732702326685867",
       "category": "many arms",
       "seed": 7704,
       "file": "docs/img/real/27.jpg",
-      "bytes": 158105
+      "bytes": 174006
     },
     "34": {
       "objid": "588017109683732600",
       "category": "merger",
       "seed": 4572,
       "file": "docs/img/real/34.jpg",
-      "bytes": 158464
+      "bytes": 153606
     },
     "37": {
       "objid": "587735662619263234",
       "category": "irregular",
       "seed": 3937,
       "file": "docs/img/real/37.jpg",
-      "bytes": 175168
+      "bytes": 169635
     },
     "41": {
       "objid": "588017991777714325",
       "category": "edge-on",
       "seed": 6243,
       "file": "docs/img/real/41.jpg",
-      "bytes": 133811
+      "bytes": 131613
     },
     "00": {
       "file": "docs/img/real/00.jpg",
-      "bytes": 172905
+      "bytes": 130130
     },
     "03": {
       "file": "docs/img/real/03.jpg",
-      "bytes": 130946
+      "bytes": 115156
     },
     "06": {
       "file": "docs/img/real/06.jpg",
-      "bytes": 139004
+      "bytes": 131301
     },
     "08": {
       "file": "docs/img/real/08.jpg",
-      "bytes": 156891
+      "bytes": 168736
     }
   },
   "presets": [
