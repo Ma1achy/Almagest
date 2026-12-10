@@ -10,6 +10,7 @@
  * tests/golden/compare/render-gpu.ts and src/main.ts do.
  */
 import type { Params } from '../../src/core/params';
+import { pageOverrides } from '../../src/core/page-overrides';
 import { PRESET_NAMES, presetParams } from '../../src/core/presets';
 import { requestDevice } from '../../src/gpu/device';
 import { readTexture } from '../../src/gpu/readback';
@@ -35,27 +36,11 @@ import { SURFACES, type SurfaceName } from '../../src/render/surface';
 
 /** how a catalogue galaxy is picked: the category, and the vote fields its score is the maximum of */
 /**
- * The page's natural features, which the core leaves off so that v21's goldens hold (ADR 0075 to
- * 0093): the pictures show the page, not the core.
+ * The page's own overrides (`pageOverrides`, shared with src/main.ts and the GPU tests): every
+ * realism flag the core leaves off so that v21's goldens hold, and the lens presets' ring, so the
+ * pictures show the page, not the core.
  */
-const PAGE_FEATURES: Partial<Params> = {
-  dustAuto: 1,
-  bulgeAuto: 1,
-  starsAuto: 1,
-  cosmicAuto: 1,
-  strokesAuto: 1,
-  lineWorld: 1,
-  thinAuto: 1,
-  popAuto: 1,
-  depthAuto: 1,
-  lensLock: 2,
-  occlAuto: 1,
-  coreAuto: 1,
-  mergeAuto: 1,
-  shellAuto: 1,
-  lensField: 1,
-  nbody: 1,
-};
+const pageFeatures = (preset: string | undefined): Partial<Params> => pageOverrides(preset ?? '');
 
 export interface Rule {
   id: string;
@@ -261,8 +246,8 @@ async function main(): Promise<void> {
       // the pictures are the page's: its natural features on (src/main.ts `variantOverrides`), under
       // whatever the shot sets itself
       const base: Params = s.params
-        ? { ...s.params, ...PAGE_FEATURES }
-        : presetParams(s.preset, s.seed, { ...PAGE_FEATURES, ...(s.over ?? {}) });
+        ? { ...s.params, ...pageFeatures(s.preset) }
+        : presetParams(s.preset, s.seed, { ...pageFeatures(s.preset), ...(s.over ?? {}) });
       // the overlays' home: the preset's own camera, whatever the shot's angles (as the page)
       const home = orientationOf(cameraOf(base));
       const P: Params = {
