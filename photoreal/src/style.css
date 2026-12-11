@@ -396,6 +396,9 @@ kbd { display: inline-block; padding: 1px 5px; background: var(--raised); border
 }
 .status-error { background: rgba(160, 30, 30, 0.92); }
 .status-notice { background: rgba(40, 60, 110, 0.92); }
+/* Presentation mode hides all chrome, the stamp included: the batch tools' display capture is a
+   screenshot over the canvas in that mode, and a per-commit stamp would sit in every frame. */
+#viewport-root.ui-cinema-hidden ~ #build-stamp { display: none; }
 #build-stamp {
   position: fixed;
   right: max(6px, env(safe-area-inset-right));
