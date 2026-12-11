@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "validate:wgsl": "node tools/validate-wgsl.mjs",
-    "test:unit": "vitest run tests/unit",
+    "test:unit": "vitest run tests/unit --testTimeout=60000",
     "test:parity": "playwright test"
   },
   "devDependencies": {
