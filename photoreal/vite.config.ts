@@ -29,5 +29,12 @@ export default defineConfig(({ command }) => ({
   build: {
     target: 'es2022',
     sourcemap: true,
+    rollupOptions: {
+      // The app, and the headless entry the batch tools drive (one RendererSession, no UI).
+      input: {
+        main: fileURLToPath(new URL('index.html', import.meta.url)),
+        headless: fileURLToPath(new URL('headless.html', import.meta.url)),
+      },
+    },
   },
 }));

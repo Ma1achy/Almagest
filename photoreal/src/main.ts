@@ -3,9 +3,20 @@ import './style.css';
 import { setupInspector } from './viewer-inspector';
 import { installBuildStamp, installErrorReporting, showStatus } from './status-banner';
 import {
+  ensureParamDefaults,
+  makeDefaultObs,
+  regimeLabelForWavelength,
+} from './session/defaults';
+import {
+  NO_FLY_INPUT,
+  RendererSession,
+  defaultSessionState,
+  encodeReadback,
+  type EncodedReadback,
+  type LinearReadbackOptions,
+} from './session/renderer-session';
+import {
   defaultCamera,
-  enterFlyFromOrbit,
-  enterOrbitFromFly,
   mat3ToQuat,
   orbitDragScreenDelta,
   panOrbitScreenDelta,
@@ -14,12 +25,10 @@ import {
   stepFlyCamera,
   zoomOrbitAtScreenPoint,
   type CameraControlMode,
-  type CameraGeometryPolicy,
   type CameraState,
   type FlyInputState,
 } from './rosse-core/camera';
-import { parseSceneConditioning } from './photometric/scene-conditioning';
-import { anyVectorOverlayActive, renderDebugOverlay } from './photometric/debug-overlay';
+import { renderDebugOverlay } from './photometric/debug-overlay';
 import {
   decodeStateFromHash,
   encodeStateToHash,
@@ -36,10 +45,7 @@ import {
   type PhysicalCameraPresetId,
 } from './photometric/camera-optics';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from './photometric/presets';
-import {
-  FramePerformanceMonitor,
-  type PerfMonitorSnapshot,
-} from './photometric/perf-monitor';
+import { type PerfMonitorSnapshot } from './photometric/perf-monitor';
 import { type CorePresetId } from './photometric/procedural';
 import {
   PhotometricGalaxyRenderer,
@@ -47,15 +53,9 @@ import {
   type CpuStageTimingsMs,
   type FrameTelemetry,
   type GpuPassTimingsMs,
-  type LinearSceneStage,
 } from './photometric/renderer';
-import {
-  isDynamicalMergerEnabled,
-  MERGER_DEFAULT_MTIME,
-  MERGER_MAX_MTIME,
-} from './photometric/sim/merger-sim';
+import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from './photometric/sim/merger-sim';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from './photometric/spectra';
-import { tierBudgets } from './photometric/subsystems/galaxy-field';
 import { generateSurpriseGalaxy } from './photometric/surprise';
 import type {
   ArtefactOverlayMode,
@@ -71,14 +71,7 @@ import type {
   ViewSurveyModeId,
 } from './photometric/types';
 
-interface LinearSceneReadbackOptions {
-  width?: number;
-  height?: number;
-  bandIds?: [string, string, string];
-  bandWavelengthsUm?: [number, number, number];
-  stage?: LinearSceneStage;
-  geometryPolicy?: CameraGeometryPolicy;
-}
+type LinearSceneReadbackOptions = LinearReadbackOptions;
 
 export interface GalaxyViewerApi {
   getState: () => {
@@ -123,7 +116,7 @@ export interface GalaxyViewerApi {
   stepFly: (input: Partial<FlyInputState>, dtSec: number) => void;
   flyToTarget3D: (targetPos: [number, number, number], opts?: { standoffHr?: number; durationSec?: number }) => void;
   renderSceneLinear: (opts?: LinearSceneReadbackOptions) => Promise<number[]>;
-  renderSceneLinearB64: (opts?: LinearSceneReadbackOptions) => Promise<{ shape: [number, number, number]; b64: string }>;
+  renderSceneLinearB64: (opts?: LinearSceneReadbackOptions) => Promise<EncodedReadback>;
   readAutoExposureState: () => Promise<[number, number, number, number]>;
   benchmarkCameraSequence: (
     cameras: CameraState[],
@@ -136,142 +129,6 @@ declare global {
     __galaxyRenderer?: PhotometricGalaxyRenderer;
     __galaxyViewer?: GalaxyViewerApi;
   }
-}
-
-function makeDefaultObs(): ObsState {
-  const s = SURVEY_PRESETS.hst_true_halpha;
-  return {
-    surveyPreset: 'hst_true_halpha',
-    bandIds: [...s.bandIds] as [string, string, string],
-    bandWavelengthsUm: [...s.wavelengthsUm] as [number, number, number],
-    bandLabels: [...s.bandLabels] as [string, string, string],
-    distanceMpc: 100.0,
-    redshiftZ: 0.023,
-    displayPsfSigmaPx: s.displayPsfSigmaPx,
-    exposureScale: 0.2,
-    enableDust: true,
-    presentMode: 1,
-    viewSurveyMode: 'mode_a',
-    provenanceFilter: -1,
-    displayGainMult: 1.0,
-    halphaNarrowbandWeight: s.halphaNarrowbandWeight,
-    shaderDebugMode: 0,
-    enableDeepField: true,
-    deepFieldDensity: 0.35,
-    enableMilkyWayStars: true,
-    spikeMode: s.defaultSpikeMode ?? 'hst_4vane',
-    spikeStrength: 0.9,
-    enableLensing: false,
-    einsteinRadius: 1.5,
-    lensAxisRatioQ: 0.82,
-    lensCoreRadius: 0.004,
-    lensPaDeg: 18,
-    shearGamma: 0.03,
-    shearPhiDeg: 25,
-    enableLensedSource: true,
-    sourceOffsetX: 0.02,
-    sourceOffsetY: 0.015,
-    sourceScale: 0.14,
-    sourceRedshiftZ: 1.85,
-    lensMode: 'single',
-    lensLock: true,
-    cirrusStrength: 0.14,
-    artefactMode: 'none',
-    starRings: 0.0,
-    ccdBleed: 0.0,
-    luptonQ: s.luptonQ ?? 6.2,
-    volumetricScattering: 1.0,
-    godRayStrength: 0.85,
-    dustAlbedo: 0.65,
-    hgAnisotropyG: 0.65,
-    multiScatterBoost: 1.0,
-    tonemapMode: 'lupton_asinh',
-    autoExposure: false,
-    meteringMode: 'centre_weighted',
-    adaptationTimeSec: 0.85,
-    preferHdrDisplay: false,
-    motionBlurStrength: 0.0,
-    enableDetectorNoise: false,
-    enableSaturationBleed: false,
-  };
-}
-
-function makeDefaultDebugConfig(): DebugOverlayConfig {
-  return {
-    shaderDebugMode: 0,
-    showAxesAndDustBox: false,
-    showDepthSlabPlanes: false,
-    showMortonBricks: false,
-    showHierarchyTree: false,
-    showSplatEllipses: false,
-    ellipseColorBy: 'component',
-    maxEllipses: 450,
-    ellipseSigma: 1.5,
-    showFlyReticle: true,
-    showCriticalCaustics: false,
-  };
-}
-
-function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxyParams {
-  p.qualityTier ??= 'desktop_96k';
-  p.enableDiffuseStellar ??= true;
-  p.enableFractalDust ??= true;
-  p.enableHiiNebulae ??= true;
-  p.enableStarClusters ??= true;
-  p.enableCameraStars ??= true;
-  p.bpPseudobulge ??= 0;
-  p.warpStrength ??= 0;
-  p.warpAngleDeg ??= 20;
-  p.lopsidedM1 ??= 0;
-  p.quenchRadius ??= 0;
-  p.agnStrength ??= 0;
-  p.agnConeDeg ??= 30;
-  p.clumpVdi ??= 0;
-  p.tidalShells ??= 0;
-  p.streamStrength ??= 0;
-  p.mergerSep ??= 0;
-  p.mergerAngleDeg ??= 36;
-  p.mergerMassRatio ??= 0.75;
-  p.collisionalRing ??= 0;
-  p.polarRing ??= 0;
-  p.polarTiltDeg ??= 84;
-  p.ramPressure ??= 0;
-  p.ramAngleDeg ??= 32;
-  p.gcSwarm ??= 0;
-  p.winding ??= 1;
-  p.prolate ??= false;
-  p.boxyA4 ??= 0;
-  p.isophoteTwistDeg ??= 0;
-  p.coreBreak ??= 0;
-  p.jetStrength ??= 0;
-  p.jetTiltDeg ??= 22;
-  p.shellTime ??= 72;
-  p.shellAxisDeg ??= 25;
-  p.outerTail ??= 0;
-  p.companions ??= 0;
-  p.ovStar ??= 0;
-  p.mergerActive ??= false;
-  p.mStage ??= 1.2;
-  p.mPeri ??= 1.0;
-  p.mTilt ??= 22;
-  p.mTime ??= MERGER_DEFAULT_MTIME;
-  return p;
-}
-
-function continuousWavelengthTriplet(centerUm: number): [number, number, number] {
-  return [
-    Math.min(centerUm * 1.22, 600),
-    centerUm,
-    Math.max(centerUm / 1.22, 0.11),
-  ];
-}
-
-function regimeLabelForWavelength(um: number): string {
-  if (um < 0.32) return 'Ultraviolet (Young OB)';
-  if (um < 0.95) return 'Optical (Stars + Hα + Dust Lanes)';
-  if (um < 4.5) return 'Near-IR (Old Stellar Mass)';
-  if (um < 30.0) return 'Mid-IR (DL07 PAH + Warm Dust)';
-  return 'Far-IR / Sub-mm (Cold Dust)';
 }
 
 function downloadBlob(data: BlobPart, filename: string, mime: string): void {
@@ -315,8 +172,27 @@ async function boot(): Promise<void> {
   const btnModeFly = document.getElementById('btn-mode-fly') as HTMLButtonElement;
   const btnToggleGui = document.getElementById('btn-toggle-gui') as HTMLButtonElement;
 
-  const renderer = new PhotometricGalaxyRenderer(canvas);
-  const backendKind = await renderer.init();
+  const session = await RendererSession.create(canvas, () => {
+    const fromHash = decodeStateFromHash(window.location.hash);
+    if (!fromHash) {
+      return defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight));
+    }
+    return {
+      params: ensureParamDefaults(fromHash.params),
+      camera: {
+        ...defaultCamera(window.innerWidth, window.innerHeight),
+        ...fromHash.camera,
+        width: Math.max(256, window.innerWidth),
+        height: Math.max(256, window.innerHeight),
+      },
+      obs: { ...makeDefaultObs(), ...fromHash.obs },
+    };
+  });
+  // The session owns these objects; lil-gui binds to them, so they are aliased, never replaced.
+  const { renderer, params, camera, obs } = session;
+  const backendKind = session.backend;
+  const debugCfg = session.debug;
+  const perfMonitor = session.perfMonitor;
   window.__galaxyRenderer = renderer;
 
   statBackend.textContent = backendKind === 'webgpu' ? 'WebGPU' : 'Canvas 2D';
@@ -324,30 +200,6 @@ async function boot(): Promise<void> {
     showStatus('WebGPU is unavailable in this browser, so the renderer is on its Canvas 2D fallback.', 'notice');
   }
   statBackend.classList.toggle('ready', backendKind === 'webgpu');
-
-  let activeScenario = findScenario('spiral');
-  let params: ProceduralGalaxyParams = ensureParamDefaults(structuredClone(activeScenario.params));
-  let camera: CameraState = {
-    ...defaultCamera(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight)),
-    inclDeg: activeScenario.camera.inclDeg,
-    azDeg: activeScenario.camera.azDeg,
-    paDeg: activeScenario.camera.paDeg,
-    zoom: activeScenario.camera.zoom,
-  };
-  let obs: ObsState = makeDefaultObs();
-  const debugCfg: DebugOverlayConfig = makeDefaultDebugConfig();
-
-  const fromHash = decodeStateFromHash(window.location.hash);
-  if (fromHash) {
-    params = ensureParamDefaults(fromHash.params);
-    camera = {
-      ...defaultCamera(window.innerWidth, window.innerHeight),
-      ...fromHash.camera,
-      width: Math.max(256, window.innerWidth),
-      height: Math.max(256, window.innerHeight),
-    };
-    obs = { ...makeDefaultObs(), ...fromHash.obs };
-  }
 
   const undoStack: string[] = [];
   const redoStack: string[] = [];
@@ -360,30 +212,42 @@ async function boot(): Promise<void> {
     }
   };
 
-  let dirty = true;
   let viewportCapturePending = false;
-  let continuousRender = false;
-  let scriptedRafActive = false;
-  let paramsEpoch = 1;
-  let interactiveScrub = false;
-  let scrubSettleTimer: number | null = null;
   let savedCirrusBeforeIsolate = 0.14;
-  let timelinePlaying = false;
-  let lastTelemetry: FrameTelemetry | null = null;
   let lastHudUpdateMs = -1e9;
-  const perfMonitor = new FramePerformanceMonitor(240);
 
   const hierarchy = renderer.getHierarchy();
   const uiBridge = {
-    scenarioId: activeScenario.id,
-    qualityTier: (params.qualityTier ?? 'desktop_96k') as QualityTierId,
+    scenarioId: session.activeScenario.id,
+    // Model state the GUI edits in place: read and written through to the session.
+    get qualityTier(): QualityTierId {
+      return session.qualityTier;
+    },
+    set qualityTier(tier: QualityTierId) {
+      session.qualityTier = tier;
+    },
     cameraMode: (camera.mode ?? 'orbit') as CameraControlMode,
     freeZeroGFly: Boolean(camera.freeZeroGFly),
     log10LambdaUm: Math.log10(0.5308),
     lambdaReadout: '0.53 µm (HST Heritage + Hα)',
-    bandR: obs.bandIds[0],
-    bandG: obs.bandIds[1],
-    bandB: obs.bandIds[2],
+    get bandR(): string {
+      return session.customBands[0];
+    },
+    set bandR(id: string) {
+      session.customBands[0] = id;
+    },
+    get bandG(): string {
+      return session.customBands[1];
+    },
+    set bandG(id: string) {
+      session.customBands[1] = id;
+    },
+    get bandB(): string {
+      return session.customBands[2];
+    },
+    set bandB(id: string) {
+      session.customBands[2] = id;
+    },
     linearCanonical: obs.presentMode === 0,
     flySpeed: camera.flySpeed ?? 2.2,
     fovYDeg: camera.fovYDeg ?? 55,
@@ -401,39 +265,12 @@ async function boot(): Promise<void> {
     closeFolders: true,
   });
 
-  const markDirty = (): void => {
-    dirty = true;
-  };
-
-  const markModelDirty = (): void => {
-    if (scrubSettleTimer !== null) {
-      window.clearTimeout(scrubSettleTimer);
-      scrubSettleTimer = null;
-    }
-    interactiveScrub = false;
-    paramsEpoch++;
-    dirty = true;
-  };
-
-  const markScrubDirty = (): void => {
-    interactiveScrub = true;
-    paramsEpoch++;
-    dirty = true;
-    if (scrubSettleTimer !== null) {
-      window.clearTimeout(scrubSettleTimer);
-    }
-    scrubSettleTimer = window.setTimeout(() => {
-      scrubSettleTimer = null;
-      interactiveScrub = false;
-      paramsEpoch++;
-      dirty = true;
-    }, 90);
-  };
+  const markDirty = (): void => session.markDirty();
+  const markModelDirty = (): void => session.markModelDirty();
+  const markScrubDirty = (): void => session.markScrubDirty();
 
   const syncTimelineUi = (): void => {
-    const hasTimeline =
-      isDynamicalMergerEnabled(params) ||
-      (Boolean(obs.enableLensing) && obs.lensMode === 'quasar_cross');
+    const hasTimeline = session.hasTimeline();
     timelineBar.classList.toggle('hidden', !hasTimeline);
     if (hasTimeline) {
       const tVal = params.mTime ?? MERGER_DEFAULT_MTIME;
@@ -444,9 +281,9 @@ async function boot(): Promise<void> {
           : 'Dynamical Epoch';
       timelineLabel.textContent = `${tag} · ${tVal.toFixed(2)}`;
     } else {
-      timelinePlaying = false;
+      session.timelinePlaying = false;
     }
-    btnTimePlay.textContent = timelinePlaying ? 'Pause' : 'Play';
+    btnTimePlay.textContent = session.timelinePlaying ? 'Pause' : 'Play';
   };
 
   let interactivePresentation = false;
@@ -510,20 +347,15 @@ async function boot(): Promise<void> {
   const switchCameraMode = (targetMode: CameraControlMode): void => {
     const cur = camera.mode ?? 'orbit';
     if (cur === targetMode) return;
-    if (targetMode === 'fly') {
-      enterFlyFromOrbit(camera);
-    } else {
-      if (document.pointerLockElement === canvas) {
-        document.exitPointerLock();
-      }
-      enterOrbitFromFly(camera);
+    if (targetMode !== 'fly' && document.pointerLockElement === canvas) {
+      document.exitPointerLock();
     }
+    session.setCameraMode(targetMode);
     uiBridge.flySpeed = camera.flySpeed ?? 2.2;
     uiBridge.fovYDeg = camera.fovYDeg ?? 55;
     syncModeUi();
     // The switch can render only one frame. Refresh the HUD even if that frame is inside the throttle window.
     lastHudUpdateMs = -Infinity;
-    markDirty();
   };
 
   btnModeOrbit.addEventListener('click', () => switchCameraMode('orbit'));
@@ -531,11 +363,11 @@ async function boot(): Promise<void> {
   btnToggleGui.addEventListener('click', () => toggleAllGui());
 
   btnTimePlay.addEventListener('click', () => {
-    timelinePlaying = !timelinePlaying;
+    session.timelinePlaying = !session.timelinePlaying;
     syncTimelineUi();
   });
   btnTimeReset.addEventListener('click', () => {
-    timelinePlaying = false;
+    session.timelinePlaying = false;
     params.mTime = MERGER_DEFAULT_MTIME;
     syncTimelineUi();
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
@@ -619,13 +451,8 @@ async function boot(): Promise<void> {
   };
 
   const applyQualityTier = (tier: QualityTierId): void => {
-    uiBridge.qualityTier = tier;
-    params.qualityTier = tier;
-    const b = tierBudgets(tier);
-    params.nStellar = b.nStellarMacro;
-    params.nDustEmit = params.dust > 0.01 ? b.nDustMacro : 0;
+    session.applyQualityTier(tier);
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
-    markModelDirty();
   };
 
   const applyScenarioSpec = (
@@ -635,43 +462,15 @@ async function boot(): Promise<void> {
     scenarioId?: string,
   ): void => {
     pushUndo();
-    timelinePlaying = false;
+    session.applyScenarioSpec(specParams, specCam, specObsPatch, scenarioId);
     if (scenarioId) {
-      activeScenario = findScenario(scenarioId);
-      uiBridge.scenarioId = activeScenario.id;
+      uiBridge.scenarioId = session.activeScenario.id;
     }
-    const currentTier = uiBridge.qualityTier;
-    const nextParams = ensureParamDefaults(structuredClone(specParams));
-    for (const k of Object.keys(params) as (keyof ProceduralGalaxyParams)[]) {
-      delete params[k];
-    }
-    Object.assign(params, nextParams);
-    applyQualityTier(currentTier);
-
-    camera.mode = 'orbit';
-    camera.inclDeg = specCam.inclDeg;
-    camera.azDeg = specCam.azDeg;
-    camera.paDeg = specCam.paDeg;
-    camera.zoom = specCam.zoom;
-    camera.panGal = [0, 0, 0];
-
-    // Reset transient overlay/lens overrides cleanly while preserving user's active survey & sky toggle
-    obs.enableLensing = false;
-    obs.lensMode = 'single';
-    obs.lensLock = true;
-    obs.artefactMode = 'none';
-    obs.starRings = 0.0;
-    obs.ccdBleed = 0.0;
-    if (specObsPatch) {
-      Object.assign(obs, specObsPatch);
-    }
-
     if (document.pointerLockElement === canvas) {
       document.exitPointerLock();
     }
     syncModeUi();
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
-    markDirty();
   };
 
   const applyPreset = (idOrRosseName: string | CorePresetId): void => {
@@ -711,72 +510,21 @@ async function boot(): Promise<void> {
   };
 
   const applySurveyPreset = (pid: SurveyPresetId): void => {
-    obs.surveyPreset = pid;
+    session.applySurveyPreset(pid);
     if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
       const s = SURVEY_PRESETS[pid];
-      obs.bandIds = [...s.bandIds] as [string, string, string];
-      obs.bandWavelengthsUm = [...s.wavelengthsUm] as [number, number, number];
-      obs.bandLabels = [...s.bandLabels] as [string, string, string];
-      obs.displayPsfSigmaPx = s.displayPsfSigmaPx;
-      obs.halphaNarrowbandWeight = s.halphaNarrowbandWeight ?? 0;
-      obs.luptonQ = s.luptonQ ?? 6.2;
-      // Switching survey automatically adopts that survey's exact physical camera, pupil diffraction spikes & detector defaults!
-      obs.cameraPreset = undefined;
-      obs.apertureDiameterM = undefined;
-      obs.focalLengthM = undefined;
-      obs.exposureTimeSec = undefined;
-      obs.stackCount = undefined;
-      obs.fullWellElectrons = undefined;
-      obs.readNoiseElectrons = undefined;
-      obs.skyMagArcsec2 = undefined;
-      if (s.defaultSpikeMode) {
-        obs.spikeMode = s.defaultSpikeMode;
-      }
-      uiBridge.bandR = s.bandIds[0];
-      uiBridge.bandG = s.bandIds[1];
-      uiBridge.bandB = s.bandIds[2];
       uiBridge.log10LambdaUm = Number(Math.log10(s.wavelengthsUm[1]).toFixed(3));
       uiBridge.lambdaReadout = `${s.wavelengthsUm[1].toFixed(2)} µm (${s.label})`;
-    } else if (pid === 'custom_bands') {
-      obs.halphaNarrowbandWeight = 0;
-      const findB = (id: string) =>
-        REGISTERED_BANDS.find((b) => b.id === id) ?? REGISTERED_BANDS[4]!;
-      const br = findB(uiBridge.bandR);
-      const bg = findB(uiBridge.bandG);
-      const bb = findB(uiBridge.bandB);
-      obs.bandIds = [br.id, bg.id, bb.id];
-      obs.bandWavelengthsUm = [
-        br.effectiveWavelengthUm,
-        bg.effectiveWavelengthUm,
-        bb.effectiveWavelengthUm,
-      ];
-      obs.bandLabels = [
-        `${br.id} (${br.effectiveWavelengthUm.toFixed(2)} µm)`,
-        `${bg.id} (${bg.effectiveWavelengthUm.toFixed(2)} µm)`,
-        `${bb.id} (${bb.effectiveWavelengthUm.toFixed(2)} µm)`,
-      ];
     }
     syncCameraBridgeFromObs();
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
-    markDirty();
   };
 
   const applyContinuousWavelength = (centerUm: number): void => {
-    const clamped = Math.min(Math.max(centerUm, 0.12), 500.0);
+    const clamped = session.applyContinuousWavelength(centerUm);
     uiBridge.log10LambdaUm = Number(Math.log10(clamped).toFixed(3));
     const labelStr = clamped >= 10 ? `${clamped.toFixed(1)} µm` : `${clamped.toFixed(2)} µm`;
     uiBridge.lambdaReadout = `${labelStr} (${regimeLabelForWavelength(clamped)})`;
-    const trip = continuousWavelengthTriplet(clamped);
-    obs.surveyPreset = 'custom_lambda';
-    obs.halphaNarrowbandWeight = 0;
-    obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
-    obs.bandWavelengthsUm = trip;
-    obs.bandLabels = [
-      `${trip[0].toFixed(2)} µm`,
-      `${trip[1].toFixed(2)} µm`,
-      `${trip[2].toFixed(2)} µm`,
-    ];
-    markDirty();
   };
 
   // =========================================================================
@@ -1405,10 +1153,10 @@ async function boot(): Promise<void> {
         resetCam: () => {
           if (document.pointerLockElement === canvas) document.exitPointerLock();
           camera.mode = 'orbit';
-          camera.inclDeg = activeScenario.camera.inclDeg;
-          camera.azDeg = activeScenario.camera.azDeg;
-          camera.paDeg = activeScenario.camera.paDeg;
-          camera.zoom = activeScenario.camera.zoom;
+          camera.inclDeg = session.activeScenario.camera.inclDeg;
+          camera.azDeg = session.activeScenario.camera.azDeg;
+          camera.paDeg = session.activeScenario.camera.paDeg;
+          camera.zoom = session.activeScenario.camera.zoom;
           camera.panGal = [0, 0, 0];
           syncModeUi();
           markDirty();
@@ -1975,32 +1723,9 @@ async function boot(): Promise<void> {
   });
 
   const applyParamPatch = (patch: Partial<ProceduralGalaxyParams>): void => {
-    Object.assign(params, patch);
+    session.setParams(patch);
     syncTimelineUi();
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
-    markModelDirty();
-  };
-
-  const readLinearScene = async (options?: LinearSceneReadbackOptions) => {
-    const prevScripted = scriptedRafActive;
-    scriptedRafActive = true;
-    try {
-      const width = Math.max(32, Math.floor(options?.width ?? camera.width));
-      const height = Math.max(32, Math.floor(options?.height ?? camera.height));
-      const camSnap = { ...camera, width, height };
-      const obsSnap: ObsState = {
-        ...obs,
-        ...(options?.bandIds ? { bandIds: options.bandIds, surveyPreset: 'custom_bands' } : {}),
-        ...(options?.bandWavelengthsUm ? { bandWavelengthsUm: options.bandWavelengthsUm } : {}),
-      };
-      const planar = await renderer.renderSceneLinearReadback(
-        params, camSnap, obsSnap, options?.stage, options?.geometryPolicy,
-      );
-      return { planar, width, height };
-    } finally {
-      scriptedRafActive = prevScripted;
-      markDirty();
-    }
   };
 
   window.__galaxyViewer = {
@@ -2009,22 +1734,22 @@ async function boot(): Promise<void> {
       camera,
       obs,
       debug: debugCfg,
-      lastTelemetry,
+      lastTelemetry: session.lastTelemetry,
       perfSnapshot: perfMonitor.getSnapshot(),
       guiHidden: viewportRoot.classList.contains('ui-cinema-hidden'),
     }),
     getPerfSnapshot: () => perfMonitor.getSnapshot(),
     resetPerfMonitor: () => perfMonitor.reset(),
     setContinuousRender: (enabled) => {
-      continuousRender = Boolean(enabled);
-      if (continuousRender) markDirty();
+      session.continuousRender = Boolean(enabled);
+      if (session.continuousRender) markDirty();
     },
     recordScriptedRafSequence: async (cameras, opts) => {
       if (cameras.length === 0) {
         throw new Error('recordScriptedRafSequence requires at least 1 CameraState');
       }
       const warmup = Math.max(0, Math.floor(opts?.warmupFrames ?? 6));
-      scriptedRafActive = true;
+      session.scriptedRafActive = true;
       try {
         // Warm-up pass over real requestAnimationFrame callbacks so pipelines & LOD blocks settle
         for (let w = 0; w < warmup; w++) {
@@ -2038,7 +1763,7 @@ async function boot(): Promise<void> {
                 false,
                 Boolean(debugCfg.showCriticalCaustics),
                 false,
-                paramsEpoch,
+                session.paramsEpoch,
               );
               resolve();
             });
@@ -2069,9 +1794,9 @@ async function boot(): Promise<void> {
               false,
               Boolean(debugCfg.showCriticalCaustics),
               false,
-              paramsEpoch,
+              session.paramsEpoch,
             );
-            lastTelemetry = tel0;
+            session.lastTelemetry = tel0;
             perfMonitor.recordRenderedRafFrame(
               now0,
               Boolean(tel0.hasTimestampQuery),
@@ -2097,9 +1822,9 @@ async function boot(): Promise<void> {
                 false,
                 Boolean(debugCfg.showCriticalCaustics),
                 false,
-                paramsEpoch,
+                session.paramsEpoch,
               );
-              lastTelemetry = tel;
+              session.lastTelemetry = tel;
               perfMonitor.recordRenderedRafFrame(
                 now,
                 Boolean(tel.hasTimestampQuery),
@@ -2135,7 +1860,7 @@ async function boot(): Promise<void> {
         }
         return { snapshot, frames, continuity };
       } finally {
-        scriptedRafActive = false;
+        session.scriptedRafActive = false;
         markDirty();
       }
     },
@@ -2144,24 +1869,21 @@ async function boot(): Promise<void> {
     setGuiVisible: (visible) => setAllGuiVisible(visible),
     setParams: applyParamPatch,
     applySceneConditioning: (input) => {
-      const patch = parseSceneConditioning(input);
-      const keys = Object.keys(patch) as Array<keyof typeof patch>;
-      if (keys.some(key => patch[key] !== params[key])) {
-        applyParamPatch(patch);
+      if (session.applySceneConditioning(input)) {
+        syncTimelineUi();
+        gui.controllersRecursive().forEach((c) => c.updateDisplay());
       }
     },
     setObs: (patch) => {
-      Object.assign(obs, patch);
+      session.setObs(patch);
       syncCameraBridgeFromObs();
       syncTimelineUi();
       gui.controllersRecursive().forEach((c) => c.updateDisplay());
-      markDirty();
     },
     setCamera: (patch) => {
-      Object.assign(camera, patch);
+      session.setCamera(patch);
       syncModeUi();
       gui.controllersRecursive().forEach((c) => c.updateDisplay());
-      markDirty();
     },
     setCameraMode: (m) => switchCameraMode(m),
     setZoom: (zm, pan) => {
@@ -2203,17 +1925,8 @@ async function boot(): Promise<void> {
       gui.controllersRecursive().forEach((c) => c.updateDisplay());
       markDirty();
     },
-    renderSceneLinear: async (options) => Array.from((await readLinearScene(options)).planar),
-    renderSceneLinearB64: async (options) => {
-      const { planar, width, height } = await readLinearScene(options);
-      const bytes = new Uint8Array(planar.buffer, planar.byteOffset, planar.byteLength);
-      let bin = '';
-      const chunk = 0x8000;
-      for (let i = 0; i < bytes.length; i += chunk) {
-        bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-      }
-      return { shape: [3, height, width], b64: btoa(bin) };
-    },
+    renderSceneLinear: async (options) => Array.from((await session.readback(options)).planar),
+    renderSceneLinearB64: async (options) => encodeReadback(await session.readback(options)),
     readAutoExposureState: () => renderer.readAutoExposureState(),
     benchmarkCameraSequence: async (cameras, opts) => {
       const res = await renderer.benchmarkCameraSequence(params, cameras, obs, opts);
@@ -2241,13 +1954,13 @@ async function boot(): Promise<void> {
       version: 1,
       viewport: { width: out.width, height: out.height },
       ...snapshotViewportState({ version: 'galaxy-jepa-s0-v4', params, camera, obs }, overlayVisible ? debugCfg : null),
-      selectedPresetId: activeScenario.id,
+      selectedPresetId: session.activeScenario.id,
       source: __ROSSE_BUILD_SOURCE__,
       render: {
         backend: telemetry.backend,
         activeSplats: telemetry.activeSplatCount,
         cpuSubmitMs: telemetry.cpuMs,
-        interactiveScrub,
+        interactiveScrub: session.interactiveScrub,
       },
     });
     out.toBlob((png) => {
@@ -2263,77 +1976,34 @@ async function boot(): Promise<void> {
   };
 
   const tick = (now: number): void => {
-    if (scriptedRafActive) {
+    if (session.scriptedRafActive) {
       requestAnimationFrame(tick);
       return;
     }
     const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
     lastFrameTime = now;
 
-    if (timelinePlaying) {
-      let nextT = (params.mTime ?? MERGER_DEFAULT_MTIME) + dtSec * 2.1;
-      if (nextT > MERGER_MAX_MTIME) nextT = 0.0;
-      params.mTime = Number(nextT.toFixed(3));
-      syncTimelineUi();
-      if (isDynamicalMergerEnabled(params)) {
-        markScrubDirty();
-      } else {
-        dirty = true;
-      }
-    }
-
-    if (camera.mode === 'fly') {
-      const fwd = (keysDown.has('KeyW') ? 1 : 0) - (keysDown.has('KeyS') ? 1 : 0);
-      const right = (keysDown.has('KeyD') ? 1 : 0) - (keysDown.has('KeyA') ? 1 : 0);
-      const up =
-        (keysDown.has('Space') ? 1 : 0) -
-        (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') ? 1 : 0);
-      const roll = (keysDown.has('KeyE') ? 1 : 0) - (keysDown.has('KeyQ') ? 1 : 0);
-      const moved = stepFlyCamera(
-        camera,
-        {
-          forward: fwd,
-          right,
-          up,
-          roll,
+    const flying = camera.mode === 'fly';
+    const flyInput: FlyInputState = flying
+      ? {
+          forward: (keysDown.has('KeyW') ? 1 : 0) - (keysDown.has('KeyS') ? 1 : 0),
+          right: (keysDown.has('KeyD') ? 1 : 0) - (keysDown.has('KeyA') ? 1 : 0),
+          up:
+            (keysDown.has('Space') ? 1 : 0) -
+            (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') ? 1 : 0),
+          roll: (keysDown.has('KeyE') ? 1 : 0) - (keysDown.has('KeyQ') ? 1 : 0),
           yawDeltaRad: accumYawRad,
           pitchDeltaRad: accumPitchRad,
-        },
-        dtSec,
-        renderer.getStructureAnchors(),
-      );
+        }
+      : NO_FLY_INPUT;
+    if (session.advance(dtSec, flyInput)) syncTimelineUi();
+    if (flying) {
       accumYawRad = 0;
       accumPitchRad = 0;
-      if (moved) dirty = true;
     }
 
-    if (dirty || continuousRender) {
-      // Backpressure guard: if >= 2 GPU command buffers are already in flight in Dawn/Metal,
-      // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
-      if (renderer.isGpuQueueSaturated()) {
-        requestAnimationFrame(tick);
-        return;
-      }
-      const wantOverlay = anyVectorOverlayActive(debugCfg, camera);
-      const tel = renderer.render(
-        params,
-        camera,
-        obs,
-        wantOverlay,
-        Boolean(debugCfg.showCriticalCaustics),
-        interactiveScrub,
-        paramsEpoch,
-      );
-      lastTelemetry = tel;
-      perfMonitor.recordRenderedRafFrame(
-        now,
-        Boolean(tel.hasTimestampQuery),
-        tel.cpuStages,
-        tel.gpuPasses,
-        tel.hierarchy,
-        tel.starfield,
-        tel.activeSplatCount,
-      );
+    const tel = session.frame(now);
+    if (tel) {
       renderDebugOverlay(
         overlayCanvas,
         camera,
@@ -2352,11 +2022,6 @@ async function boot(): Promise<void> {
           console.warn('Viewport PNG could not be saved', error);
         }
       }
-
-      dirty =
-        tel.hierarchy.spawnsThisFrame > 0 ||
-        Boolean(tel.starfield.budgetExhausted) ||
-        Boolean(tel.starfield.fadingIn);
 
       // Throttle HUD DOM text & sparkline updates to ~7 Hz (140 ms) so UI layout never steals frame budget
       if (now - lastHudUpdateMs >= 140 || lastHudUpdateMs < 0) {
@@ -2401,8 +2066,6 @@ async function boot(): Promise<void> {
           obs.presentMode === 0 ? 'LINEAR nMgy' : obs.enableLensing ? 'LENSED HDR' : 'HDR';
         statBand.textContent = `${modeTag} · ${obs.bandLabels[0]}`;
       }
-    } else {
-      perfMonitor.notifyIdleTick();
     }
 
     requestAnimationFrame(tick);
