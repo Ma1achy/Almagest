@@ -14,6 +14,7 @@ export default tseslint.config(
       'node_modules/',
       'spikes/',
       'tests/golden/reference/',
+      'photoreal/',
     ],
   },
   js.configs.recommended,

@@ -1,0 +1,96 @@
+// #import ./splat-types.wgsl
+
+// Pass 4: Deterministic workgroup-local Bitonic Sort per 16x16 screen tile.
+// Sorts up to 4,096 (depth13 << 19 | prim_idx19) packed u32 entries front-to-back in exactly 16,384 B
+// shared SRAM (the guaranteed WebGPU workgroup storage limit), tie-breaking deterministically by prim_idx.
+
+@group(0) @binding(0) var<uniform> obs: ObsUniform;
+@group(0) @binding(1) var<storage, read> tile_offsets: array<u32>;
+@group(0) @binding(2) var<storage, read> tile_cursors_ro: array<u32>;
+@group(0) @binding(3) var<storage, read_write> tile_caps: array<u32>;
+@group(0) @binding(4) var<storage, read_write> tile_entries: array<u32>;
+
+var<workgroup> sh_packed: array<u32, 4096>;
+
+@compute @workgroup_size(256)
+fn main(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_index) tid: u32,
+) {
+  let tile_id = wid.x;
+  let num_tiles = u32(obs.tile_cfg.z);
+
+  if (tid == 0u) {
+    if (tile_id < num_tiles) {
+      let off0 = tile_offsets[tile_id];
+      let cap = tile_caps[tile_id];
+      let cnt0 = min(tile_cursors_ro[tile_id], cap);
+      tile_caps[tile_id] = cap | (cnt0 << TILE_CAPACITY_BITS);
+      var np2: u32 = 2u;
+      while (np2 < cnt0 && np2 < MAX_PRIMS_PER_TILE) {
+        np2 = np2 << 1u;
+      }
+      sh_packed[0] = off0;
+      sh_packed[1] = cnt0;
+      sh_packed[2] = np2;
+    } else {
+      sh_packed[0] = 0u;
+      sh_packed[1] = 0u;
+      sh_packed[2] = 0u;
+    }
+  }
+
+  let off = workgroupUniformLoad(&sh_packed[0]);
+  let cnt = workgroupUniformLoad(&sh_packed[1]);
+  let n_pow2 = workgroupUniformLoad(&sh_packed[2]);
+  if (cnt <= 1u) {
+    return;
+  }
+  workgroupBarrier();
+
+  for (var base: u32 = 0u; base < n_pow2; base = base + 256u) {
+    let i = base + tid;
+    if (i < n_pow2) {
+      if (i < cnt) {
+        sh_packed[i] = tile_entries[off + i];
+      } else {
+        sh_packed[i] = 0xffffffffu;
+      }
+    }
+  }
+  workgroupBarrier();
+
+  let half_n = n_pow2 >> 1u;
+  let num_passes = (half_n + 255u) >> 8u;
+  var k: u32 = 2u;
+  while (k <= n_pow2) {
+    var j: u32 = k >> 1u;
+    while (j > 0u) {
+      let low_mask = j - 1u;
+      for (var pass_p: u32 = 0u; pass_p < num_passes; pass_p = pass_p + 1u) {
+        let p_idx = tid + pass_p * 256u;
+        if (p_idx < half_n) {
+          let i = ((p_idx & ~low_mask) << 1u) | (p_idx & low_mask);
+          let ixj = i + j;
+          let pa = sh_packed[i];
+          let pb = sh_packed[ixj];
+          let ascending = (i & k) == 0u;
+          if ((pa > pb) == ascending) {
+            sh_packed[i] = pb;
+            sh_packed[ixj] = pa;
+          }
+        }
+      }
+      workgroupBarrier();
+      j = j >> 1u;
+    }
+    k = k << 1u;
+  }
+
+  for (var base: u32 = 0u; base < cnt; base = base + 256u) {
+    let i = base + tid;
+    if (i < cnt) {
+      tile_entries[off + i] = sh_packed[i];
+    }
+  }
+}
