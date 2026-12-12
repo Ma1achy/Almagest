@@ -676,6 +676,21 @@ export class PhotometricGalaxyRenderer {
     const limitLabel =
       `storage ${Math.round(device.limits.maxStorageBufferBindingSize / 1048576)} MiB, ` +
       `buffer ${Math.round(device.limits.maxBufferSize / 1048576)} MiB`;
+    // Some drivers (iOS Safari on Metal) reject a pipeline with only "createComputePipeline failed".
+    // Scope each creation so the banner names the shader entry point that the device refused.
+    const createComputePipeline = device.createComputePipeline.bind(device);
+    device.createComputePipeline = (descriptor: GPUComputePipelineDescriptor): GPUComputePipeline => {
+      const name = descriptor.label ?? descriptor.compute.entryPoint ?? 'unnamed';
+      device.pushErrorScope('internal');
+      device.pushErrorScope('validation');
+      const pipeline = createComputePipeline(descriptor);
+      for (let k = 0; k < 2; k++) {
+        void device.popErrorScope().then((err) => {
+          if (err) reportGpuFault(`Compute pipeline '${name}' failed: ${err.message} [${gpuLabel || 'unknown GPU'}]`);
+        });
+      }
+      return pipeline;
+    };
     device.addEventListener('uncapturederror', (ev) => {
       reportGpuFault(`WebGPU error: ${ev.error?.message ?? String(ev.error)}`);
     });
