@@ -150,6 +150,10 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
       let h = pcg3d_sky(key.x,key.y,seed ^ (b*0x9e3779b9u));
       let g = normal_pair(h);
       let charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b];
+      if (well == 0.0) {
+        stack[b] += charge/area - background[b];
+        continue;
+      }
       // A wide bin combines independent ADC errors. The final rounding
       // accounts for one of them and the remainder add gain²/12 each.
       let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);

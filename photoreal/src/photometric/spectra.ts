@@ -11,6 +11,7 @@ import {
   LUT_QPAH,
   LUT_UMIN,
   LUT_FLUX,
+  REGISTERED_BANDS,
   SURVEY_PRESETS,
 } from './generated/config';
 export {
@@ -66,6 +67,7 @@ interface SedTableV2 {
   };
 }
 
+const bands = new Map(REGISTERED_BANDS.map(b => [b.id, b]));
 const SED_TABLE = sedTableRaw as unknown as SedTableV2;
 
 type BuiltinSurveyId = Exclude<SurveyPresetId, 'custom_lambda' | 'custom_bands'>;
@@ -79,6 +81,11 @@ export interface SurveyBandMixTerm {
 
 export interface SurveyPresetConfig {
   id: BuiltinSurveyId;
+  camera: import('./generated/config').PhysicalCameraPresetId;
+  stretch?: 'sdss_rgb';
+  stackCount?: number;
+  recipe?: string;
+  halphaBandId?: string;
   label: string;
   /** Canonical primary registry band IDs ordered [R=long, G=mid, B=short] (used directly in linear forward-model mode). */
   bandIds: [string, string, string];
@@ -92,7 +99,7 @@ export interface SurveyPresetConfig {
   luptonQ: number;
   /** Authentic instrument aperture diffraction spike geometry for this telescope. */
   defaultSpikeMode: DiffractionSpikeMode;
-  /** Optional rest-frame HST WFC3 F657N continuum-subtracted H-alpha line weight blended into R/G/B. */
+  /** Optional rest-frame ACS F658N continuum-subtracted H-alpha line weight blended into R/G/B. */
   halphaNarrowbandWeight?: number;
   /**
    * Optional presentation-mode linear multi-band RGB channel mixing matrix (e.g. 5-band PHANGS-JWST
@@ -107,6 +114,14 @@ export interface RegisteredBandInfo {
   id: string;
   svoFilterId: string;
   effectiveWavelengthUm: number;
+  psfFwhmArcsec?: number;
+  pivotWavelengthUm: number;
+  instrument: string;
+  throughputKind: string;
+  weights: [number, number][];
+  zeroPoint: number | null;
+  skyMagArcsec2?: number;
+  darkCurrentEPerSec?: number;
 }
 
 /**
@@ -132,8 +147,8 @@ export function resolveBandWavelengthsUm(obs: ObsState): [number, number, number
   const fallbacks = [0.75, 0.55, 0.44] as const;
   for (let c = 0; c < 3; c++) {
     const bid = obs.bandIds[c] ?? '';
-    const entry = SED_TABLE.bands[bid];
-    out[c] = entry ? entry.effective_wavelength_um : (obs.bandWavelengthsUm[c] ?? fallbacks[c]!);
+    const entry = bands.get(bid);
+    out[c] = entry ? entry.effectiveWavelengthUm : (obs.bandWavelengthsUm[c] ?? fallbacks[c]!);
   }
   return out;
 }
@@ -149,9 +164,9 @@ export function resolvePsfChannelMix(obs: ObsState): PsfChannelMix | undefined {
   const resolve = (terms: SurveyBandMixTerm[]): PsfBandSample[] => {
     const result: PsfBandSample[] = [];
     for (const term of terms) {
-      const band = SED_TABLE.bands[term.bandId];
+      const band = bands.get(term.bandId);
       if (band && !term.nebularDeltaOnly && term.weight > 0) {
-        result.push({ wavelengthUm: band.effective_wavelength_um, weight: term.weight });
+        result.push({ wavelengthUm: band.effectiveWavelengthUm, weight: term.weight });
       }
     }
     return result;
@@ -159,12 +174,6 @@ export function resolvePsfChannelMix(obs: ObsState): PsfChannelMix | undefined {
   return [resolve(mix[0]), resolve(mix[1]), resolve(mix[2])];
 }
 
-/**
- * Stage S0 v4 calibrated astronomical survey palettes (verified quantitatively against FSPS v3.2 + DL07
- * flux ratios in `default_sed_v2.json` and official STScI / SDSS / PHANGS / ESA Euclid / Roman colour recipes).
- * Display weights & multi-band presentation mixes are strictly presentation-only (`presentMode == 1`);
- * canonical linear outputs (`presentMode == 0`) remain unweighted single-band nMgy/px.
- */
 function drude(lam: number, lam0: number, fwhm: number): number {
   const g = fwhm / lam0;
   const r = lam / lam0;
@@ -192,7 +201,25 @@ function interpBandZ(
   bandId: string,
   redshiftZ: number,
 ): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
+  const band = bands.get(bandId);
+  if (!band) throw new Error('Unknown filter ' + bandId);
+  // Preserve native FSPS/DL07 integrations only for the same SVO release.
   const b = SED_TABLE.bands[bandId];
+  if (b?.svo_filter_id !== band.svoFilterId) {
+    const grid = SED_TABLE.scrubber.wavelength_um;
+    const w = new Float64Array(grid.length);
+    let kExt = 0;
+    let j = 1;
+    for (const [i, weight] of band.weights) {
+      const rest = grid[i]! / (1 + redshiftZ);
+      while (j < grid.length - 1 && grid[j]! < rest) j++;
+      const t = Math.min(1, Math.max(0, (rest - grid[j-1]!) / (grid[j]! - grid[j-1]!)));
+      w[j-1]! += weight * (1-t);
+      w[j]! += weight * t;
+      kExt += weight * attenuationKLambda(rest);
+    }
+    return integrateSed(w, kExt);
+  }
   if (!b) throw new Error(`Unknown bandId ${bandId}`);
   const zg = SED_TABLE.grids.redshift_z;
   const zClamped = Math.min(Math.max(redshiftZ, zg[0] ?? 0), zg[zg.length - 1] ?? 0.2);
@@ -244,6 +271,10 @@ function scrubberBandTables(
     for (let l = 0; l < w.length; l++) w[l] = (w[l] ?? 0) / wSum;
   }
 
+  return integrateSed(w, attenuationKLambda(lamObsUm / (1 + redshiftZ)));
+}
+
+function integrateSed(w: Float64Array, kExt: number) {
   const dot3 = (cube: number[][][]): number[][] =>
     cube.map((mat) =>
       mat.map((spec) => {
@@ -258,7 +289,7 @@ function scrubberBandTables(
     sn: dot3(SED_TABLE.scrubber.star_neb_delta),
     dd: dot3(SED_TABLE.scrubber.dust_diff),
     dp: dot3(SED_TABLE.scrubber.dust_pdr),
-    kExt: attenuationKLambda(lamObsUm / (1 + redshiftZ)),
+    kExt,
   };
 }
 
@@ -311,8 +342,8 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
     ? (obs.halphaNarrowbandWeight ?? preset?.halphaNarrowbandWeight ?? 0)
     : 0;
   const haSn =
-    halphaWeight > 0 && 'hst.wfc3.f657n' in SED_TABLE.bands
-      ? interpBandZ('hst.wfc3.f657n', obs.redshiftZ).sn
+    halphaWeight > 0 && preset?.halphaBandId
+      ? interpBandZ(preset.halphaBandId, obs.redshiftZ).sn
       : null;
 
   for (let c = 0; c < 3; c++) {
@@ -323,7 +354,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       let wNorm = 0;
       const tabs = mixTerms.map((term) => {
         const t =
-          term.bandId in SED_TABLE.bands
+          bands.has(term.bandId)
             ? interpBandZ(term.bandId, obs.redshiftZ)
             : scrubberBandTables(obs.bandWavelengthsUm[c] ?? 0.55, obs.redshiftZ);
         if (!term.nebularDeltaOnly) {
@@ -367,7 +398,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       const bid = obs.bandIds[c] ?? '';
       const lam = obs.bandWavelengthsUm[c] ?? 0.55;
       const tab =
-        obs.surveyPreset !== 'custom_lambda' && bid in SED_TABLE.bands
+        obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
           ? interpBandZ(bid, obs.redshiftZ)
           : scrubberBandTables(lam, obs.redshiftZ);
       kExt[c] = tab.kExt;
@@ -456,8 +487,8 @@ export function displaySupplements(obs: ObsState) {
     const lut = new Float32Array(BAND_LUT_TOTAL_VEC4S * 4);
     const wavelengths = terms.map((term, c) => {
       if (!term) return 0;
-      const band = SED_TABLE.bands[term.bandId];
-      const wavelength = band?.effective_wavelength_um ?? obs.bandWavelengthsUm[c]!;
+      const band = bands.get(term.bandId);
+      const wavelength = band?.effectiveWavelengthUm ?? obs.bandWavelengthsUm[c]!;
       const tab = band
         ? interpBandZ(term.bandId, obs.redshiftZ)
         : scrubberBandTables(wavelength, obs.redshiftZ);
@@ -480,10 +511,11 @@ export function displaySupplements(obs: ObsState) {
         mix.map((channel) => channel[i]),
         false,
       );
-  if (ha > 0 && SED_TABLE.bands['hst.wfc3.f657n'])
+  const bandId = preset?.halphaBandId;
+  if (ha > 0 && bandId)
     layer(
       BALMER_RGB.map((weight) => ({
-        bandId: 'hst.wfc3.f657n',
+        bandId,
         weight: ha * weight,
         nebularDeltaOnly: true,
       })),

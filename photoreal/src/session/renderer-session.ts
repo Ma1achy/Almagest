@@ -292,7 +292,7 @@ export class RendererSession {
       obs.apertureDiameterM = undefined;
       obs.focalLengthM = undefined;
       obs.exposureTimeSec = undefined;
-      obs.stackCount = undefined;
+      obs.stackCount = s.stackCount;
       obs.fullWellElectrons = undefined;
       obs.readNoiseElectrons = undefined;
       obs.skyMagArcsec2 = undefined;

@@ -315,7 +315,7 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
     expect(cam.zoom).toBe(96.0);
   });
 
-  it('compiles HST True-Colour + F657N H-alpha LUT, Keeton NIE lensing, and deterministic SpaceEngine octree stars', () => {
+  it('compiles HST True-Colour + F658N H-alpha LUT, Keeton NIE lensing, and deterministic SpaceEngine octree stars', () => {
     const hstCfg = SURVEY_PRESETS.hst_true_halpha;
     const hstObs: ObsState = {
       ...makeTestObs(),
@@ -337,7 +337,7 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
 
     const [line] = displaySupplements(hstObs);
     expect(line?.narrow).toBe(true);
-    expect(line?.wavelengths).toEqual([0.6567, 0.6567, 0.6567]);
+    expect(line?.wavelengths).toEqual([0.658596, 0.658596, 0.658596]);
     expect(line!.lut[offSc]).toBe(0);
     for (let c = 0; c < 3; c++) {
       const extra = line!.lut[offSn + c]!;

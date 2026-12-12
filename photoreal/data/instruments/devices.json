@@ -1,0 +1,664 @@
+{
+  "status": "unverified",
+  "note": "Rosse fallback settings and representative choices. Registry fields override base values. See registry.existing_registry_checks for cited ranges and derived estimates.",
+  "bases": {
+    "ideal_space": {
+      "apertureShape": "circular",
+      "detectorType": "ideal",
+      "apertureDiameterM": 4,
+      "focalLengthM": 48,
+      "pixelSizeUm": 10,
+      "centralObstructionRatio": 0,
+      "spiderVanes": [],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 0,
+      "seeingFwhmArcsec": 0,
+      "aureoleEnergyFrac": 0.018,
+      "aureoleCorePx": 4.5,
+      "exposureTimeSec": 600,
+      "stackCount": 1,
+      "qeBands": [
+        1,
+        1,
+        1
+      ],
+      "gainEPerAdu": 1,
+      "fullWellElectrons": 1000000000,
+      "readNoiseElectrons": 0,
+      "darkCurrentEPerSec": 0,
+      "skyMagArcsec2": 32,
+      "filterFracBandwidth": 0.22,
+      "enableRealisticOptics": false,
+      "enableDetectorNoise": false,
+      "enableSaturationBleed": false
+    },
+    "hst_acs": {
+      "apertureShape": "circular",
+      "detectorType": "ccd",
+      "apertureDiameterM": 2.4,
+      "centralObstructionRatio": 0.33,
+      "spiderVanes": [
+        {
+          "angleDeg": 45,
+          "widthFrac": 0.011
+        },
+        {
+          "angleDeg": 135,
+          "widthFrac": 0.011
+        }
+      ],
+      "mirrorPadCount": 3,
+      "wavefrontRmsNm": 22,
+      "seeingFwhmArcsec": 0,
+      "aureoleEnergyFrac": 0.036,
+      "aureoleCorePx": 5,
+      "exposureTimeSec": 500,
+      "stackCount": 4,
+      "qeBands": [
+        0.82,
+        0.85,
+        0.78
+      ],
+      "readNoiseElectrons": 4.2,
+      "skyMagArcsec2": 22.7,
+      "filterFracBandwidth": 0.22,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": false,
+      "enableSaturationBleed": false
+    },
+    "jwst_nircam": {
+      "apertureShape": "hexagonal_18",
+      "detectorType": "h2rg",
+      "centralObstructionRatio": 0.18,
+      "spiderVanes": [
+        {
+          "angleDeg": 90,
+          "widthFrac": 0.015
+        },
+        {
+          "angleDeg": 30,
+          "widthFrac": 0.015
+        },
+        {
+          "angleDeg": 150,
+          "widthFrac": 0.015
+        }
+      ],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 72,
+      "seeingFwhmArcsec": 0,
+      "aureoleEnergyFrac": 0.034,
+      "aureoleCorePx": 5.2,
+      "exposureTimeSec": 310,
+      "stackCount": 4,
+      "qeBands": [
+        0.88,
+        0.85,
+        0.82
+      ],
+      "skyMagArcsec2": 23.2,
+      "filterFracBandwidth": 0.23,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": false,
+      "enableSaturationBleed": false
+    },
+    "jwst_miri": {
+      "apertureShape": "hexagonal_18",
+      "centralObstructionRatio": 0.18,
+      "spiderVanes": [
+        {
+          "angleDeg": 90,
+          "widthFrac": 0.015
+        },
+        {
+          "angleDeg": 30,
+          "widthFrac": 0.015
+        },
+        {
+          "angleDeg": 150,
+          "widthFrac": 0.015
+        }
+      ],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 85,
+      "seeingFwhmArcsec": 0,
+      "aureoleEnergyFrac": 0.042,
+      "aureoleCorePx": 5.8,
+      "exposureTimeSec": 277,
+      "stackCount": 4,
+      "qeBands": [
+        0.68,
+        0.72,
+        0.7
+      ],
+      "skyMagArcsec2": 18.8,
+      "filterFracBandwidth": 0.24,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": false,
+      "enableSaturationBleed": false
+    },
+    "roman_wfi": {
+      "apertureShape": "circular",
+      "focalLengthM": 18.6,
+      "centralObstructionRatio": 0.303,
+      "spiderVanes": [
+        {
+          "angleDeg": -3.8,
+          "widthFrac": 0.0118,
+          "offsetFrac": 0.13
+        },
+        {
+          "angleDeg": 3.8,
+          "widthFrac": 0.0118,
+          "offsetFrac": -0.13
+        },
+        {
+          "angleDeg": 56.2,
+          "widthFrac": 0.0118,
+          "offsetFrac": 0.13
+        },
+        {
+          "angleDeg": 63.8,
+          "widthFrac": 0.0118,
+          "offsetFrac": -0.13
+        },
+        {
+          "angleDeg": 116.2,
+          "widthFrac": 0.0118,
+          "offsetFrac": 0.13
+        },
+        {
+          "angleDeg": 123.8,
+          "widthFrac": 0.0118,
+          "offsetFrac": -0.13
+        }
+      ],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 34,
+      "seeingFwhmArcsec": 0,
+      "aureoleEnergyFrac": 0.038,
+      "aureoleCorePx": 5.4,
+      "exposureTimeSec": 146,
+      "stackCount": 6,
+      "qeBands": [
+        0.88,
+        0.85,
+        0.85
+      ],
+      "gainEPerAdu": 1.5,
+      "fullWellElectrons": 100000,
+      "skyMagArcsec2": 23,
+      "filterFracBandwidth": 0.24,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": false,
+      "enableSaturationBleed": false
+    },
+    "euclid_vis": {
+      "apertureShape": "circular",
+      "detectorType": "ccd",
+      "centralObstructionRatio": 0.33,
+      "spiderVanes": [
+        {
+          "angleDeg": 0,
+          "widthFrac": 0.0125,
+          "offsetFrac": 0.08
+        },
+        {
+          "angleDeg": 60,
+          "widthFrac": 0.0125,
+          "offsetFrac": 0.08
+        },
+        {
+          "angleDeg": 120,
+          "widthFrac": 0.0125,
+          "offsetFrac": 0.08
+        }
+      ],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 28,
+      "seeingFwhmArcsec": 0,
+      "aureoleEnergyFrac": 0.032,
+      "aureoleCorePx": 4.8,
+      "exposureTimeSec": 565,
+      "stackCount": 4,
+      "qeBands": [
+        0.82,
+        0.82,
+        0.8
+      ],
+      "darkCurrentEPerSec": 0.001,
+      "filterFracBandwidth": 0.35,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": false,
+      "enableSaturationBleed": false
+    },
+    "galex_uv": {
+      "apertureShape": "circular",
+      "pixelSizeUm": 21.8,
+      "centralObstructionRatio": 0.42,
+      "spiderVanes": [
+        {
+          "angleDeg": 0,
+          "widthFrac": 0.016
+        },
+        {
+          "angleDeg": 60,
+          "widthFrac": 0.016
+        },
+        {
+          "angleDeg": 120,
+          "widthFrac": 0.016
+        }
+      ],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 65,
+      "aureoleEnergyFrac": 0.075,
+      "aureoleCorePx": 6.4,
+      "exposureTimeSec": 1500,
+      "stackCount": 2,
+      "qeBands": [
+        0.12,
+        0.11,
+        0.1
+      ],
+      "gainEPerAdu": 1,
+      "filterFracBandwidth": 0.26,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": false,
+      "enableSaturationBleed": false
+    },
+    "decals_decam": {
+      "apertureShape": "circular",
+      "detectorType": "ccd",
+      "centralObstructionRatio": 0.38,
+      "spiderVanes": [
+        {
+          "angleDeg": 45,
+          "widthFrac": 0.008
+        },
+        {
+          "angleDeg": 135,
+          "widthFrac": 0.008
+        }
+      ],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 45,
+      "seeingFwhmArcsec": 1.18,
+      "aureoleEnergyFrac": 0.065,
+      "aureoleCorePx": 6.8,
+      "exposureTimeSec": 90,
+      "qeBands": [
+        0.85,
+        0.85,
+        0.78
+      ],
+      "readNoiseElectrons": 6.5,
+      "skyMagArcsec2": 21,
+      "filterFracBandwidth": 0.22,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": true,
+      "enableSaturationBleed": true
+    },
+    "sdss_2p5m": {
+      "apertureShape": "circular",
+      "detectorType": "ccd",
+      "centralObstructionRatio": 0.52,
+      "spiderVanes": [
+        {
+          "angleDeg": 0,
+          "widthFrac": 0.014
+        },
+        {
+          "angleDeg": 90,
+          "widthFrac": 0.014
+        }
+      ],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 55,
+      "seeingFwhmArcsec": 1.32,
+      "aureoleEnergyFrac": 0.072,
+      "aureoleCorePx": 7.2,
+      "exposureTimeSec": 53.9,
+      "stackCount": 1,
+      "qeBands": [
+        0.76,
+        0.82,
+        0.72
+      ],
+      "gainEPerAdu": 4.7,
+      "readNoiseElectrons": 5,
+      "darkCurrentEPerSec": 0.03,
+      "filterFracBandwidth": 0.22,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": true,
+      "enableSaturationBleed": true
+    },
+    "amateur_cmos": {
+      "apertureShape": "circular",
+      "detectorType": "cmos_abg",
+      "apertureDiameterM": 0.2,
+      "focalLengthM": 0.8,
+      "pixelSizeUm": 3.76,
+      "centralObstructionRatio": 0.32,
+      "spiderVanes": [
+        {
+          "angleDeg": 0,
+          "widthFrac": 0.0075
+        },
+        {
+          "angleDeg": 90,
+          "widthFrac": 0.0075
+        }
+      ],
+      "mirrorPadCount": 3,
+      "wavefrontRmsNm": 48,
+      "seeingFwhmArcsec": 2.1,
+      "aureoleEnergyFrac": 0.055,
+      "aureoleCorePx": 6.2,
+      "exposureTimeSec": 180,
+      "stackCount": 40,
+      "qeBands": [
+        0.78,
+        0.8,
+        0.76
+      ],
+      "gainEPerAdu": 1,
+      "fullWellElectrons": 51000,
+      "readNoiseElectrons": 1.4,
+      "darkCurrentEPerSec": 0.002,
+      "skyMagArcsec2": 20.8,
+      "filterFracBandwidth": 0.24,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": true,
+      "enableSaturationBleed": false
+    },
+    "human_eye": {
+      "apertureShape": "circular",
+      "detectorType": "retina",
+      "apertureDiameterM": 0.007,
+      "focalLengthM": 0.017,
+      "pixelSizeUm": 5,
+      "centralObstructionRatio": 0,
+      "spiderVanes": [],
+      "mirrorPadCount": 0,
+      "wavefrontRmsNm": 450,
+      "seeingFwhmArcsec": 0,
+      "aureoleEnergyFrac": 0.085,
+      "aureoleCorePx": 8.5,
+      "exposureTimeSec": 0.2,
+      "stackCount": 1,
+      "qeBands": [
+        0.05,
+        0.09,
+        0.07
+      ],
+      "gainEPerAdu": 1,
+      "fullWellElectrons": 4000,
+      "readNoiseElectrons": 1.8,
+      "darkCurrentEPerSec": 4,
+      "skyMagArcsec2": 21.8,
+      "filterFracBandwidth": 0.3,
+      "enableRealisticOptics": true,
+      "enableDetectorNoise": true,
+      "enableSaturationBleed": false
+    }
+  },
+  "devices": {
+    "ideal_space": {
+      "label": "Ideal",
+      "group": "Space optical",
+      "instrument": null,
+      "base": "ideal_space"
+    },
+    "hst_acs": {
+      "label": "Hubble ACS",
+      "group": "Space optical",
+      "instrument": "hst_acs_wfc",
+      "base": "hst_acs"
+    },
+    "jwst_nircam": {
+      "label": "JWST NIRCam short",
+      "group": "Infrared",
+      "instrument": "jwst_nircam",
+      "base": "jwst_nircam",
+      "channel": "SW"
+    },
+    "jwst_miri": {
+      "label": "JWST MIRI",
+      "group": "Infrared",
+      "instrument": "jwst_miri_imager",
+      "base": "jwst_miri",
+      "settings": {
+        "detectorType": "si_as",
+        "gainEPerAdu": 4.4,
+        "readNoiseElectrons": 14
+      }
+    },
+    "roman_wfi": {
+      "label": "Roman WFI",
+      "group": "Infrared",
+      "instrument": "roman_wfi",
+      "base": "roman_wfi",
+      "settings": {
+        "detectorType": "h4rg_10"
+      }
+    },
+    "euclid_vis": {
+      "label": "Euclid VIS",
+      "group": "Space optical",
+      "instrument": "euclid_vis",
+      "base": "euclid_vis",
+      "settings": {
+        "skyMagArcsec2": 22.3
+      }
+    },
+    "galex_uv": {
+      "label": "GALEX",
+      "group": "Ultraviolet",
+      "instrument": "galex",
+      "base": "galex_uv",
+      "settings": {
+        "detectorType": "mcp",
+        "fullWellElectrons": 0,
+        "seeingFwhmArcsec": 0,
+        "darkCurrentEPerSec": 0.000009,
+        "skyMagArcsec2": 27.6
+      }
+    },
+    "decals_decam": {
+      "label": "DECam",
+      "group": "Ground optical",
+      "instrument": "ctio_blanco_decam",
+      "base": "decals_decam",
+      "settings": {
+        "stackCount": 3
+      }
+    },
+    "sdss_2p5m": {
+      "label": "SDSS",
+      "group": "Ground optical",
+      "instrument": "sdss_imaging_camera",
+      "base": "sdss_2p5m",
+      "settings": {
+        "skyMagArcsec2": 20.84
+      }
+    },
+    "amateur_cmos": {
+      "label": "Newtonian",
+      "group": "Ground optical",
+      "instrument": null,
+      "base": "amateur_cmos"
+    },
+    "human_eye": {
+      "label": "Human eye",
+      "group": "Ground optical",
+      "instrument": null,
+      "base": "human_eye"
+    },
+    "jwst_nircam_lw": {
+      "label": "JWST NIRCam long",
+      "instrument": "jwst_nircam",
+      "group": "Infrared",
+      "base": "jwst_nircam",
+      "channel": "LW"
+    },
+    "ps1_gpc1": {
+      "label": "Pan-STARRS",
+      "instrument": "ps1_gpc1",
+      "group": "Ground optical",
+      "base": "decals_decam"
+    },
+    "subaru_hsc": {
+      "label": "Subaru HSC",
+      "instrument": "subaru_hsc",
+      "group": "Ground optical",
+      "base": "decals_decam"
+    },
+    "vst_omegacam": {
+      "label": "VST OmegaCAM",
+      "instrument": "vst_omegacam",
+      "group": "Ground optical",
+      "base": "decals_decam"
+    },
+    "cfht_megacam": {
+      "label": "CFHT MegaCam",
+      "instrument": "cfht_megacam",
+      "group": "Ground optical",
+      "base": "decals_decam"
+    },
+    "rubin_lsstcam": {
+      "label": "Rubin LSST",
+      "instrument": "rubin_lsstcam",
+      "group": "Ground optical",
+      "base": "decals_decam",
+      "settings": {
+        "gainEPerAdu": 1.646,
+        "readNoiseElectrons": 7.1,
+        "fullWellElectrons": 125867
+      }
+    },
+    "vista_vircam": {
+      "label": "VISTA",
+      "instrument": "vista_vircam",
+      "group": "Infrared",
+      "base": "decals_decam",
+      "settings": {
+        "detectorType": "hgcdte"
+      }
+    },
+    "ukirt_wfcam": {
+      "label": "UKIRT",
+      "instrument": "ukirt_wfcam",
+      "group": "Infrared",
+      "base": "decals_decam",
+      "settings": {
+        "detectorType": "hgcdte",
+        "readNoiseElectrons": 30
+      }
+    },
+    "twomass_camera": {
+      "label": "2MASS",
+      "instrument": "twomass_camera",
+      "group": "Infrared",
+      "base": "decals_decam",
+      "settings": {
+        "detectorType": "hgcdte",
+        "seeingFwhmArcsec": 2.6
+      }
+    },
+    "hst_wfc3_uvis": {
+      "label": "Hubble WFC3 UVIS",
+      "instrument": "hst_wfc3_uvis",
+      "group": "Space optical",
+      "base": "hst_acs"
+    },
+    "hst_wfc3_ir": {
+      "label": "Hubble WFC3 IR",
+      "instrument": "hst_wfc3_ir",
+      "group": "Infrared",
+      "base": "hst_acs",
+      "settings": {
+        "detectorType": "hgcdte",
+        "readNoiseElectrons": 12
+      }
+    },
+    "euclid_nisp_p": {
+      "label": "Euclid NISP",
+      "instrument": "euclid_nisp_p",
+      "group": "Infrared",
+      "base": "euclid_vis",
+      "settings": {
+        "detectorType": "h2rg",
+        "readNoiseElectrons": 6.1
+      }
+    },
+    "spitzer_irac": {
+      "label": "Spitzer IRAC",
+      "instrument": "spitzer_irac",
+      "group": "Infrared",
+      "base": "ideal_space",
+      "settings": {
+        "detectorType": "insb",
+        "pixelSizeUm": 30,
+        "exposureTimeSec": 30
+      }
+    },
+    "spitzer_mips24": {
+      "label": "Spitzer MIPS",
+      "instrument": "spitzer_mips24",
+      "group": "Infrared",
+      "base": "ideal_space",
+      "settings": {
+        "detectorType": "si_as"
+      }
+    },
+    "wise": {
+      "label": "WISE",
+      "instrument": "wise",
+      "group": "Infrared",
+      "base": "ideal_space",
+      "settings": {
+        "detectorType": "hgcdte"
+      }
+    },
+    "herschel_pacs_phot": {
+      "label": "Herschel PACS",
+      "instrument": "herschel_pacs_phot",
+      "group": "Infrared",
+      "base": "ideal_space",
+      "settings": {
+        "detectorType": "bolometer"
+      }
+    },
+    "herschel_spire_phot": {
+      "label": "Herschel SPIRE",
+      "instrument": "herschel_spire_phot",
+      "group": "Infrared",
+      "base": "ideal_space",
+      "settings": {
+        "detectorType": "bolometer"
+      }
+    },
+    "gaia_astro_photometer": {
+      "label": "Gaia",
+      "instrument": "gaia_astro_photometer",
+      "group": "Space optical",
+      "base": "ideal_space",
+      "settings": {
+        "apertureDiameterM": 1.45,
+        "pixelSizeUm": 10,
+        "detectorType": "ccd"
+      }
+    }
+  },
+  "bandSettings": {
+    "galex.fuv": {
+      "skyMagArcsec2": 28.8,
+      "darkCurrentEPerSec": 0.000003
+    },
+    "galex.nuv": {
+      "skyMagArcsec2": 27.6,
+      "darkCurrentEPerSec": 0.000009
+    }
+  }
+}

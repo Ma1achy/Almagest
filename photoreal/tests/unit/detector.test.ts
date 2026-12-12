@@ -49,7 +49,7 @@ it('separates extraterrestrial, local, atmospheric and telescope backgrounds', (
   expect(pole.airglow).toBe(0);
   expect(skyComponents('hst_acs', .55, 0, 'auto').zodiacal).toBeGreaterThan(2*pole.zodiacal);
   const ground = skyComponents('sdss_2p5m', .618, 30, 'auto');
-  expect(22.5-2.5*Math.log10(ground.total)).toBeCloseTo(21, 3);
+  expect(22.5-2.5*Math.log10(ground.total)).toBeCloseTo(20.84, 3);
   const free = skyComponents('sdss_2p5m', .618, 30, 'in_situ');
   expect(free.total).toBe(free.ebl);
   expect(skyComponents('jwst_miri', 22, 0, 'in_situ').thermal).toBeGreaterThan(1);

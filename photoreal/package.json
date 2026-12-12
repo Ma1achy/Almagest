@@ -13,7 +13,8 @@
     "test:unit": "vitest run tests/unit --testTimeout=60000",
     "test:parity": "playwright test",
     "perf": "node tools/perf/run.mjs",
-    "perf:gate": "node tools/perf/run.mjs --gate"
+    "perf:gate": "node tools/perf/run.mjs --gate",
+    "generate:instruments": "node tools/generate-instruments.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

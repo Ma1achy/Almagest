@@ -36,6 +36,7 @@ struct CameraOpticsUniform {
   sensor: vec4<f32>, // defect probability, PRNU rms, seconds, sensor ID
   frame: u32,
   dark: f32,
+  legacy_rgb: f32,
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;

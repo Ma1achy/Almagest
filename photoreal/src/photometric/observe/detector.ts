@@ -1,3 +1,4 @@
+import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS } from '../generated/config';
 import { cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 import { computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr, type PhysicalCameraConfig } from '../camera-optics';
@@ -31,7 +32,7 @@ function planck(um: number, kelvin: number) {
 
 export function skyComponents(id: PhysicalCameraConfig['presetId'], um: number, latitude: number,
   location: ObsState['observerLocation'], localR = 0) {
-  const ground = id === 'sdss_2p5m' || id === 'decals_decam';
+  const ground = PHYSICAL_CAMERA_PRESETS[id].seeingFwhmArcsec > 0;
   const earth = location === 'earth' || (location !== 'in_situ' && id !== 'ideal_space');
   // ACS Handbook §9.4 high/low V endpoints. Assume fixed elongation and V ≈ AB.
   const zodiacal = earth ? ab(22.1 + 1.2 * Math.abs(Math.sin(latitude * Math.PI / 180))) *
@@ -39,7 +40,7 @@ export function skyComponents(id: PhysicalCameraConfig['presetId'], um: number, 
   const ebl = extragalactic(um);
   // Anchor the total at typical r sky, removing the average external light first.
   // SDSS DR7 r quartiles 20.70–21.03. No lunar or airmass inputs in this scene.
-  const airglow = earth && ground ? (ab(id === 'sdss_2p5m' ? 21 : 21.2) -
+  const airglow = earth && ground ? (ab(PHYSICAL_CAMERA_PRESETS[id].skyMagArcsec2) -
     ab(22.7) * planck(.618, 5772) / planck(.55, 5772) - extragalactic(.618)) : 0;
   const thermal = id === 'jwst_miri' ? .04 * planck(um, 48) : 0;
   const galactic = localR * planck(um, 4800) / planck(.618, 4800);
@@ -70,9 +71,9 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
 
 // Illustrative warm + hot fractions, not measured defect maps. The key also
 // identifies the physical sensor, independent of the galaxy or exposure seed.
-const defects = {
+const defects: Record<string, number> = {
   hst_acs: .001, jwst_nircam: .0004, jwst_miri: .0015, roman_wfi: .0003,
-  euclid_vis: .0005, galex_uv: .0008, sdss_2p5m: .0006, decals_decam: .0004,
+  euclid_vis: .0005, galex_uv: 0, sdss_2p5m: .0006, decals_decam: .0004,
   amateur_cmos: .002, ideal_space: 0, human_eye: 0,
 };
 
@@ -86,12 +87,18 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   const local = localForeground(params, camera);
   for (const b of [0,1,2] as const) {
     const sky = skyComponents(cam.presetId, bands[b]!, latitude, obs.observerLocation, local);
+    const band = obs.surveyPreset === 'custom_lambda' ? undefined :
+      REGISTERED_BANDS.find(f => f.id === obs.bandIds[b] && f.instrument === cam.instrument);
+    const measured = obs.observerLocation === 'in_situ' ? undefined : band?.skyMagArcsec2;
     const budget = evaluateDetectorElectronsAndSnr({...cam, stackCount: 1,
-      skyMagArcsec2: obs.skyMagArcsec2 ?? 22.5 - 2.5*Math.log10(sky.total)}, 1, b, 1);
+      darkCurrentEPerSec: band?.darkCurrentEPerSec ?? cam.darkCurrentEPerSec,
+      skyMagArcsec2: obs.skyMagArcsec2 ?? measured ?? 22.5 - 2.5*Math.log10(sky.total)},
+      1, b, 1, band?.zeroPoint);
     out[16+b] = budget.signalElectrons;
     out[20+b] = budget.skyElectronsPerPx + budget.darkElectronsPerPx;
   }
-  out[19] = cam.fullWellElectrons;
+  // Zero well selects Poisson event counting, bypassing charge storage and ADC.
+  out[19] = cam.detectorType === 'mcp' ? 0 : cam.fullWellElectrons;
   out[23] = cam.readNoiseElectrons;
   // The scene conservation audit measured (zoom/1.06)^2 excess integrated
   // flux. At zoom 1 the optical field is sampled on a 256-pixel short side.
@@ -102,8 +109,8 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   // that factor here so both paths accumulate the same native electrons.
   const area = obs.presentMode === 2 ? size**2 : 1;
   out.set([pitch * camera.zoom * size, (pitch * 1.06)**2 * area, cam.gainEPerAdu, n], 24);
-  const density = defects[cam.presetId];
-  out.set([density, density ? .0075 : 0, cam.exposureTimeSec, Object.keys(defects).indexOf(cam.presetId)], 28);
+  const density = defects[cam.presetId] ?? 0;
+  out.set([density, density ? .0075 : 0, cam.exposureTimeSec, Object.keys(PHYSICAL_CAMERA_PRESETS).indexOf(cam.presetId)], 28);
   new Uint32Array(out.buffer, out.byteOffset)[32] = frame;
   out[33] = cam.darkCurrentEPerSec * cam.exposureTimeSec;
 }

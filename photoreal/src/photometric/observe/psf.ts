@@ -1,3 +1,4 @@
+import { REGISTERED_BANDS } from '../generated/config';
 import {
   computeCameraPixelScaleArcsec,
   computePolychromaticBandPsf,
@@ -142,8 +143,11 @@ export function bandKernel(
   // Keep the chromatic scale of the vanes inside one shared outer disc.
   const disc = diffractionRadius(camera, wavelengthUm, pixelScale);
   const outer = diffractionRadius(camera, longest, pixelScale);
-  const width = (camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2) / pixelScale;
-  const widest = (camera.seeingFwhmArcsec * (shortest / 0.55) ** -0.2) / pixelScale;
+  // GALEX resolution is set by the delay-line detector, independent of seeing.
+  const measured = camera.detectorType === 'mcp' ? REGISTERED_BANDS.find(b =>
+    b.instrument === camera.instrument && Math.abs(b.effectiveWavelengthUm - wavelengthUm) < .03)?.psfFwhmArcsec : undefined;
+  const width = (measured ?? camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2) / pixelScale;
+  const widest = Math.max(width, camera.seeingFwhmArcsec * (shortest / 0.55) ** -0.2 / pixelScale);
   const fraction = camera.aureoleEnergyFrac;
   const core = (camera.aureoleCorePx * computeCameraPixelScaleArcsec(camera)) / pixelScale;
   const sdss = camera.presetId === 'sdss_2p5m';

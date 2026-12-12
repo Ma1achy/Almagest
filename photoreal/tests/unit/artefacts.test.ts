@@ -7,7 +7,7 @@ describe('optical artefacts', () => {
 
   it('projects finite-distance defocus in native pixels', () => {
     const sigma = trailSigmaPx(hst, 1e7);
-    expect(sigma).toBeCloseTo(0.2304, 5);
+    expect(sigma).toBeCloseTo(0.2496, 5);
     expect(trailSigmaPx(hst, 2e7)).toBeCloseTo(sigma / 2);
     expect(trailSigmaPx({ ...hst, pixelSizeUm: 2 * hst.pixelSizeUm }, 1e7)).toBeCloseTo(sigma / 2);
   });

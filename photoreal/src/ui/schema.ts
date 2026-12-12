@@ -204,10 +204,12 @@ export function createSchema(session: RendererSession, actions: {
     if (preset) session.applySurveyPreset(preset);
     obs.viewSurveyMode = mode;
   }});
-  o('surveyPreset', 'Filter set', {options: {
-    'Hubble + Hα': 'hst_true_halpha', 'PHANGS–JWST': 'phangs_jwst', 'SDSS optical': 'sdss_opt',
-    'JWST near infrared': 'jwst_nircam', 'JWST mid infrared': 'jwst_miri', 'GALEX ultraviolet': 'galex_uv',
-    'Euclid visible + infrared': 'euclid_ero', 'Roman wide field': 'roman_wfi', 'Roman + JWST': 'nir_roman_jwst',
+  const cameras = Object.values(PHYSICAL_CAMERA_PRESETS);
+  const presets = Object.values(SURVEY_PRESETS);
+  o('surveyPreset', 'Filter set', {
+    groups: Object.fromEntries(presets.map(p => [p.id, PHYSICAL_CAMERA_PRESETS[p.camera].group])),
+    options: {
+    ...Object.fromEntries(presets.map(p => [p.label, p.id])),
     'Custom channels': 'custom_bands', 'Custom wavelength': 'custom_lambda',
   }, write: value => {
     if (value === 'custom_lambda') session.applyContinuousWavelength(obs.bandWavelengthsUm[1]);
@@ -231,12 +233,9 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Telescope';
   const instrument = () => PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(
     obs.cameraPreset, obs.viewSurveyMode, obs.surveyPreset, undefined, obs.telescopeOptics)];
-  const cameraNames: Record<string, string> = {
-    hst_acs: 'Hubble ACS', jwst_nircam: 'JWST NIRCam', jwst_miri: 'JWST MIRI', roman_wfi: 'Roman WFI',
-    euclid_vis: 'Euclid VIS', galex_uv: 'GALEX UV', decals_decam: 'DECam', sdss_2p5m: 'SDSS',
-    amateur_cmos: 'Newtonian', human_eye: 'Human eye', ideal_space: 'Ideal',
-  };
+  const cameraNames = Object.fromEntries(cameras.map(c => [c.presetId, c.label]));
   o('cameraPreset', 'Instrument', {
+    groups: Object.fromEntries(cameras.map(c => [c.presetId, c.group])),
     optionLabel: v => v === 'auto_survey' ? 'Auto · ' + cameraNames[instrument().presetId] : undefined,
     options: {'From filters': 'auto_survey', ...Object.fromEntries(Object.entries(cameraNames).map(([id, name]) => [name, id]))},
     help: 'The pupil sets diffraction spikes and rings. Changing the instrument resets aperture and exposure.',

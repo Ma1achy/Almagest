@@ -81,6 +81,7 @@ import {
   BAND_LUT_TOTAL_VEC4S,
   compileBandLut,
   displaySupplements,
+  SURVEY_PRESETS,
   resolveBandWavelengthsUm,
 } from './spectra';
 import {
@@ -1536,6 +1537,8 @@ export class PhotometricGalaxyRenderer {
       const frame = obs.detectorFrame ?? (obs.freezeDetectorNoise || obs.presentMode !== 1 ? 0 : this.detectorFrame++);
       detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
     }
+    co[34] = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
+      SURVEY_PRESETS[obs.surveyPreset].stretch === 'sdss_rgb' ? 1 : 0;
     co[6] = Math.min(invShotGainNmgy, 0.05);
     co[7] = camGainMult;
 
@@ -1549,7 +1552,7 @@ export class PhotometricGalaxyRenderer {
     // An explicit scene bleed strength also applies to otherwise clean CCD presets.
     co[14] = effCamCfg.detectorType === 'ccd' ? 1 : 0;
     co[15] =
-      presetId === 'jwst_nircam'
+      presetId === 'jwst_nircam' || presetId === 'jwst_nircam_lw'
         ? 2
         : presetId === 'jwst_miri'
           ? 3

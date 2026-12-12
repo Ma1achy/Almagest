@@ -61,18 +61,7 @@ export type ViewSurveyModeId =
  */
 export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
-export type CameraPresetSelectionId =
-  | 'ideal_space'
-  | 'hst_acs'
-  | 'jwst_nircam'
-  | 'jwst_miri'
-  | 'roman_wfi'
-  | 'euclid_vis'
-  | 'galex_uv'
-  | 'decals_decam'
-  | 'sdss_2p5m'
-  | 'amateur_cmos'
-  | 'human_eye';
+export type CameraPresetSelectionId = import('./generated/config').PhysicalCameraPresetId;
 
 /**
  * GPU shader inspection modes:
