@@ -310,10 +310,10 @@ export function createSchema(session: RendererSession, actions: {
   o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => stretched() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
   o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: stretched, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
   o('tonemapMode', 'Tone curve', {visibleWhen: stretched,
-    options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'Cinematic (creative asinh)': 'cinematic_asinh', 'ACES 2': 'filmic_aces'},
+    options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'Cinematic': 'cinematic_asinh', 'ACES 2': 'filmic_aces'},
     read: () => obs.tonemapMode ?? 'device',
     write: v => { obs.tonemapMode = v === 'device' ? undefined : v as typeof obs.tonemapMode; },
-    help: 'Instrument uses ACES 2 for the ideal camera and an astronomical stretch for surveys.'});
+    help: 'Instrument uses the fitted Ideal curve in SDR, ACES 2 in HDR and an astronomical stretch for surveys.'});
   o('halphaNarrowbandWeight','Hα weight',{help:'Contribution of narrowband hydrogen emission.',range:[0,5,.01],
     visibleWhen:()=>obs.surveyPreset==='hst_true_halpha',read:()=>obs.halphaNarrowbandWeight??0});
   o('luptonQ', 'Compression', {range: [1.5, 16, .25], visibleWhen: () => stretched() && (obs.tonemapMode === 'lupton_asinh' || (!obs.tonemapMode && instrument().presetId !== 'ideal_space')),

@@ -127,6 +127,11 @@ export function compile(g:Graph) {
   };
   function install(session:Pick<RendererSession,'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'>) {
     const o=session.obs, d=g.device;
+    // Don't apply the Ideal disc meter to a survey with a different key.
+    if (o.cameraPreset==='ideal_space' && !o.tonemapMode && o.meteringMode==='whole_frame') {
+      o.autoExposure=false;
+      o.meteringMode='centre_weighted';
+    }
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     if ('film' in d) {
       const {lens}=filmDevice(d.film);
@@ -155,6 +160,10 @@ export function compile(g:Graph) {
         o.cameraPreset='ideal_space';
         o.stackCount=undefined;
         o.spikeMode=defaultSpikeModeForCameraPreset(o.cameraPreset);
+        o.tonemapMode=undefined;
+        o.autoExposure=!d.cinematic;
+        if (!d.cinematic) o.meteringMode='whole_frame';
+        o.displayGainMult=1;
         if (d.cinematic) {
           o.enableDeepField=true;
           o.deepFieldDensity=0.35;
@@ -162,8 +171,6 @@ export function compile(g:Graph) {
           o.exposureTimeSec=3600;
           o.stackCount=64;
           o.presentMode=1;
-          o.autoExposure=false;
-          o.displayGainMult=1;
           o.tonemapMode='cinematic_asinh';
           session.setCamera({mode:'orbit',zoom:0.68,digitalZoom:1,panGal:[0,0,0]});
         }
