@@ -318,6 +318,15 @@ export interface ObsState {
 
   // --- Physically Based Camera, Fourier-Optics Pupil PSF, HDR & Auto-Exposure ---
   /** Unified instrument camera preset ('ideal_space' Mode A default, or HST/JWST/Roman/Euclid/DECam/SDSS/Amateur/Human Eye). */
+  filmDevice?: import('./film/device').FilmId | 'telescope';
+  filmSeconds?: number;
+  filmAperture?: number;
+  filmAutomatic?: boolean;
+  filmTracking?: boolean;
+  filmCrop?: number;
+  filmSkyMag?: number;
+  filmTemperatureC?: number;
+  filmDevelopmentMin?: number;
   cameraPreset?: CameraPresetSelectionId;
   /** Primary mirror / pupil diameter D in metres (overrides preset default when set). */
   apertureDiameterM?: number;

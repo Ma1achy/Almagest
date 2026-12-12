@@ -1,0 +1,274 @@
+// A common layout lets the encoder ping-pong independent of the stock.
+// The input is layer-equivalent radiance. No display gain or detector noise.
+@group(0) @binding(0) var<storage,read> cfg: array<vec4f>;
+@group(0) @binding(1) var<storage,read> src: array<vec4f>;
+@group(0) @binding(2) var<storage,read_write> dst: array<vec4f>;
+@group(0) @binding(3) var<storage,read_write> exposure: vec4f;
+@group(0) @binding(4) var<storage,read> rows: array<vec4f>;
+
+@group(0) @binding(5) var<storage,read> grains: array<vec2f>;
+
+fn size() -> vec2i { return vec2i(cfg[0].xy); }
+fn idx(p: vec2i) -> i32 {
+  let q = clamp(p,vec2i(0),size()-1);
+  return q.x + q.y*((size().x+15)/16*16);
+}
+fn um(p: vec2i) -> vec2f { return (vec2f(p)+0.5-0.5*cfg[0].xy)*cfg[0].z; }
+fn falloff(pos: vec2f, f: f32) -> f32 {
+  let h2 = dot(pos,pos);
+  let cosine2 = 1.0/(1.0+h2/(cfg[1].z*cfg[1].z));
+  let clipping = cfg[3].w * pow(cfg[3].x/f,4.0)*h2/(cfg[0].w*cfg[0].w);
+  return cosine2*cosine2*exp2(-clipping);
+}
+
+var<workgroup> sums: array<vec2f,256>;
+@compute @workgroup_size(256)
+fn meter(@builtin(local_invocation_index) lane: u32) {
+  var acc = vec2f(0);
+  if (cfg[2].z > 0.0) {
+    // Integrate the full frame so even an unresolved star contributes.
+    for (var i=i32(lane); i<size().x*size().y; i+=256) {
+      let p = vec2i(i%size().x,i/size().x);
+      let d = um(p)/(cfg[0].xy*cfg[0].z);
+      let w = (0.25+0.75*exp(-dot(d,d)/0.18))*falloff(um(p),cfg[3].x);
+      let lum = dot(src[idx(p)].rgb,vec3f(0.21,0.72,0.07))*cfg[1].x+cfg[1].y;
+      acc += vec2f(w*lum,w);
+    }
+  }
+  sums[lane] = acc;
+  workgroupBarrier();
+  for (var stepSize=128u; stepSize>0u; stepSize/=2u) {
+    if (lane<stepSize) { sums[lane] += sums[lane+stepSize]; }
+    workgroupBarrier();
+  }
+  if (lane==0u) {
+    let lum = max(1e-15,sums[0].x/max(sums[0].y,1e-12));
+    let ev = log2(lum*100.0/cfg[4].w);
+    var f = cfg[2].x;
+    var t = cfg[2].y;
+    var status = 0.0;
+    if (cfg[2].z>0.0) {
+      if (cfg[10].x>0.0) {
+        t = clamp(f*f*cfg[4].w/(lum*cfg[4].x),cfg[5].x,cfg[5].y);
+      } else {
+        let limit = 2.0*log2(cfg[3].x/1.4);
+        if (ev<cfg[5].z+limit) { status = -1.0; }
+        else if (ev>cfg[5].w+limit) { status = 1.0; }
+        else { f = clamp(sqrt(t*lum*cfg[4].x/cfg[4].w),cfg[3].x,cfg[3].y); }
+      }
+    }
+    exposure = vec4f(f,t,ev,status);
+  }
+}
+
+// Row integrals give continuous shutter trails without sparse repeated stars.
+// The second use integrates horizontal chords of the base-reflection kernel.
+@compute @workgroup_size(64)
+fn prefix_rows(@builtin(global_invocation_id) gid: vec3u) {
+  let y = i32(gid.x);
+  if (y>=size().y) { return; }
+  var total = vec3f(0);
+  for (var x=0; x<size().x; x++) {
+    let i = idx(vec2i(x,y));
+    total += src[i].rgb;
+    dst[i] = vec4f(total,1);
+  }
+}
+fn integral(x: f32,y: i32) -> vec3f {
+  let u = clamp(x,0.0,cfg[0].x);
+  let i = i32(u);
+  let a = select(vec3f(0),rows[idx(vec2i(i-1,y))].rgb,i>0);
+  return mix(a,rows[idx(vec2i(i,y))].rgb,fract(u));
+}
+fn chord(x: f32,y: i32,r: f32) -> vec3f {
+  return integral(x+r,y)-integral(x-r,y);
+}
+
+@compute @workgroup_size(8,8)
+fn project(@builtin(global_invocation_id) gid: vec3u) {
+  let p = vec2i(gid.xy);
+  if (any(p>=size())) { return; }
+  let drift = (1.0-cfg[2].w)*exposure.y*15.04/206265.0*cfg[1].z/cfg[0].z;
+  var colour = src[idx(p)].rgb;
+  if (drift>0.01) {
+    let x = f32(p.x)+0.5;
+    colour = chord(x,p.y,0.5*max(1.0,drift))/max(1.0,drift);
+  }
+  let e = (colour*cfg[1].x+cfg[1].y)*falloff(um(p),exposure.x);
+  dst[idx(p)] = vec4f(e,1);
+}
+
+// Gaussian equivalent of the Airy core (FWHM 1.03 λN), defocus disc
+// (σ = diameter/4), third-order spherical aberration and film scatter.
+fn spread() -> vec3f {
+  let f = exposure.x;
+  let airy = 0.437*f*vec3f(0.64,0.55,0.46);
+  let axial = cfg[6].xyz/(4.0*f);
+  let spherical = cfg[7].w*pow(cfg[3].x/f,3.0);
+  let scatter = 187.39/cfg[7].xyz;
+  return sqrt(airy*airy+axial*axial+spherical*spherical+scatter*scatter)/cfg[0].z;
+}
+fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
+  let variance = max(sigma*sigma,vec3f(0.012));
+  let reach = 3.4*sigma+abs(shift);
+  let r = min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
+  var acc = vec3f(0);
+  var norm = vec3f(0);
+  for (var i= -r; i<=r; i++) {
+    let delta = f32(i)-shift;
+    let w = exp(-0.5*delta*delta/variance);
+    acc += w*src[idx(p+i*axis)].rgb;
+    norm += w;
+  }
+  return acc/norm;
+}
+fn lens(p: vec2i, axis: vec2i) {
+  if (any(p>=size())) { return; }
+  let shift = dot(um(p),vec2f(axis))*cfg[6].w/(cfg[0].w*cfg[0].z);
+  dst[idx(p)] = vec4f(blur(p,axis,spread(),vec3f(shift,0,-shift)),1);
+}
+@compute @workgroup_size(8,8)
+fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0)); }
+@compute @workgroup_size(8,8)
+fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)); }
+
+// Integrate the critical-angle jump as a narrow annulus plus a broader
+// return. A sharp cutoff at the centre would miss sub-pixel energy.
+fn disc(p: vec2i, radius: f32, inner: f32, pentagon: bool) -> vec3f {
+  let r = max(radius,0.75);
+  let n = i32(ceil(r));
+  var acc = vec3f(0);
+  var area = 0.0;
+  for (var j= -n; j<=n; j++) {
+    let y = f32(j)/r;
+    var outer = sqrt(max(0.0,1.0-y*y));
+    if (pentagon) {
+      // Regular pentagon, one vertex towards the top of the frame.
+      outer = max(0.0,select(1.376382*(1.0+y),1.051462-0.32492*y,y> -0.309017));
+      if (y>0.809017) { outer = 0.0; }
+    }
+    let hole = sqrt(max(0.0,inner*inner-y*y));
+    let x = f32(p.x)+0.5;
+    acc += chord(x,p.y+j,r*outer)-chord(x,p.y+j,r*hole);
+    area += 2.0*r*(outer-hole);
+  }
+  return max(vec3f(0),acc/max(area,0.00001));
+}
+
+fn hash(v: vec3u) -> vec3u {
+  var h = v*1664525u+1013904223u;
+  h = (h^h.yzx)*2246822519u;
+  h = (h^(h>>vec3u(16)))*3266489917u;
+  return h^(h>>vec3u(16));
+}
+fn develop(h: vec3f,p: vec2i) -> vec3f {
+  let x = clamp((log(max(h,vec3f(1e-10)))*0.43429448+5.0)*32.0,vec3f(0),vec3f(256));
+  var d = vec3f(0);
+  // Sample in micrometres so changing the exposure never changes the roll.
+  let key = vec3u(bitcast<vec2u>(vec2i(floor(um(p)))),u32(cfg[9].w));
+  let columns = hash(hash(key)+key.yzx) & vec3u(4095);
+  var grain = vec3f(0);
+  for (var k=0; k<3; k++) {
+    let i = 16+i32(x[k]);
+    d[k] = mix(cfg[i][k],cfg[i+1][k],fract(x[k]));
+    let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0);
+    let a = clamp(net*64.0,0.0,127.999);
+    let j = 4096*i32(a)+i32(columns[k]);
+    let fluctuation = mix(grains[j],grains[j+4096],fract(a));
+    grain[k] = select(fluctuation.y,fluctuation.x,cfg[10].y>0.0);
+  }
+  let aperture = 42.5389/max(3.0,cfg[0].z);
+  d += grain*cfg[9].xyz*0.001*aperture;
+  return select(d,d.rrr,cfg[10].y>0.0);
+}
+
+// Each straight blade contributes a pair of diffraction wings normal
+// to the edge. Approximate the far-field sinc² envelope by its 1/r²
+// average outside the Gaussian core. Wing energy is an estimate.
+fn wings(p: vec2i, centre: vec3f, f: f32) -> vec3f {
+  let blades = i32(cfg[3].z);
+  if (blades<3 || f<=cfg[3].x) { return centre; }
+  let scale = vec3f(0.64,0.55,0.46)*f/cfg[0].z;
+  let portion = 0.06*min(scale,vec3f(1))*smoothstep(1.0,1.7,f/cfg[3].x);
+  var acc = vec3f(0);
+  var norm = 0.0;
+  for (var blade=0;blade<blades;blade++) {
+    let angle = 6.2831853*f32(blade)/f32(blades);
+    let axis = vec2f(sin(angle),cos(angle));
+    for (var i=1;i<=8;i++) {
+      let offset = vec2i(round(axis*f32(i)));
+      let weight = 1.0/f32(i*i);
+      acc += weight*(src[idx(p-offset)].rgb+src[idx(p+offset)].rgb);
+      norm += 2.0*weight;
+    }
+  }
+  return mix(centre,acc/norm,portion);
+}
+
+@compute @workgroup_size(8,8)
+fn negative(@builtin(global_invocation_id) gid: vec3u) {
+  let p = vec2i(gid.xy);
+  if (any(p>=size())) { return; }
+  let pitch = cfg[0].z;
+  let r = cfg[8].w/pitch;
+  let f = exposure.x;
+  let t = exposure.y;
+  var e = wings(p,src[idx(p)].rgb,f);
+  // One representative double reflection. Without surface radii the
+  // displacement and pupil magnification are estimates, not a ray trace.
+  let ghost = disc(size()-1-p,320.0*cfg[3].x/(f*pitch),0.0,cfg[3].z==5.0);
+  let veil = disc(p,min(96.0,750.0/pitch),0.0,false);
+  e = e*0.992+veil*0.008+cfg[10].z*ghost*vec3f(0.65,1,0.8);
+  if (cfg[8].x>0.0) {
+    let ring = disc(p,r*1.09,0.84,false);
+    let diffuse = disc(p,r*1.8,0.0,false);
+    // Sensitometry already includes returned light on uniform patches.
+    // Redistribute that fraction without moving the measured speed point.
+    e = (e+cfg[8].xyz*(0.52*ring+0.48*diffuse))/(1.0+cfg[8].xyz);
+  }
+  let effective = min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z));
+  let h = e*(0.78539816*cfg[1].w*effective/(f*f));
+  var density = develop(h,p);
+  if (cfg[10].x>0.0) {
+    // A small spread gradient at the fluid trap changes local transfer.
+    let edge = max(abs(um(p).x),abs(um(p).y));
+    let transfer = 1.0-0.065*smoothstep(36500.0,39500.0,edge);
+    density *= cfg[13].rgb*transfer;
+  }
+  dst[idx(p)] = vec4f(density,1);
+}
+
+// Integral film: lateral diffusion acts on transferred dye, then light
+// scatters in the white TiO₂ layer after conversion to reflectance.
+fn transport(p: vec2i,axis: vec2i,sigma: f32,reflect: bool) {
+  if (any(p>=size())) { return; }
+  var signal = blur(p,axis,vec3f(sigma/cfg[0].z),vec3f(0));
+  if (reflect) { signal = exp(-2.302585*signal); }
+  dst[idx(p)] = vec4f(signal,1);
+}
+@compute @workgroup_size(8,8)
+fn dye_x(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(1,0),20.0,false); }
+@compute @workgroup_size(8,8)
+fn dye_y(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(0,1),20.0,true); }
+@compute @workgroup_size(8,8)
+fn white_x(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(1,0),55.0,false); }
+@compute @workgroup_size(8,8)
+fn white_y(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(0,1),55.0,false); }
+
+@vertex
+fn fullscreen(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32((i<<1u)&2u),f32(i&2u))*2.0-1.0,0,1);
+}
+@fragment
+fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let d = src[idx(vec2i(pos.xy))].rgb;
+  // Residual indicator dye clears as the image emerges through the cover.
+  var rgb = mix(0.85*d+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
+  if (cfg[10].x==0.0) {
+    let net = (d-cfg[11].rgb)/(cfg[12].rgb-cfg[11].rgb);
+    let printLight = pow(max(net,vec3f(0)),vec3f(2.6));
+    rgb = printLight/(4.55556+printLight)+0.001;
+  }
+  rgb = clamp(rgb,vec3f(0),vec3f(1));
+  return vec4f(select(12.92*rgb,1.055*pow(rgb,vec3f(1.0/2.4))-0.055,rgb>vec3f(0.0031308)),1);
+}

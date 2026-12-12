@@ -1,0 +1,61 @@
+import { filmDevice, sample, type FilmId } from './device';
+
+// One exposure, layer-equivalent linear radiances on a centred crop of the
+// film gate. Kept independent of detector pixel units and display transforms.
+export interface FilmFrame {
+  id: FilmId;
+  cdPerUnit: number;
+  skyCd: number;
+  seconds: number;
+  fNumber: number;
+  automatic: boolean;
+  tracking: boolean;
+  crop: number;
+  frame: number;
+  temperatureC?: number;
+  developmentMin?: number;
+}
+
+// Illustrative diffusion-transfer kinetics. The published time window
+// constrains maturity, not the individual rate constants or colour shift.
+export function transfer(temperatureC: number, minutes: number) {
+  const relativeRate = Math.exp(38000 / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
+  const time = Math.min(900, minutes*60) * relativeRate;
+  const shift = (temperatureC-21)/8;
+  const fractions = [190,165,145].map((tau,c) =>
+    -Math.expm1(-time/tau) * (1 + (c-1)*.11*shift));
+  return [...fractions,Math.exp(-time/155)];
+}
+
+export function filmParameters(frame: FilmFrame, width: number, height: number) {
+  const {lens,body,stock,reflection,mono} = filmDevice(frame.id);
+  const {params:p} = stock;
+  const pitch = Math.max(body.formatMm![0]! / width, body.formatMm![1]! / height)*1000/frame.crop;
+  const diagonal = Math.hypot(...body.formatMm!)*500;
+  const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
+  const seconds = Math.max(body.shutterS![0]!, frame.seconds);
+  const f = reflection ? lo : frame.fNumber;
+  if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
+      f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
+  const data = new Float32Array(4*(16+257));
+  const put = (i: number, ...values: number[]) => data.set(values, 4*i);
+  put(0,width,height,pitch,diagonal);
+  put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
+  put(2,f,seconds,+frame.automatic,+frame.tracking);
+  put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
+  put(4,p.iso,p.criticalS,p.p,body.k!);
+  put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));
+  put(6,...lens.focusShiftUm!,lens.lateralUm!);
+  put(7,...p.mtf50,lens.aberrationUm!);
+  put(8,...p.halo,254/Math.sqrt(1.48**2-1));
+  put(9,...p.rms,frame.frame);
+  put(10,+reflection,+mono,lens.reflectance!**2);
+  // Subtract the orange mask separately in each Status M channel. Anchor
+  // the scanner to a fixed grey card, never to the image being scanned.
+  const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
+  put(11,...density(-5));
+  if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15));
+  put(12,...density(Math.log10(0.65*body.k!/p.iso)));
+  for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
+  return data;
+}

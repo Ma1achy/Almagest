@@ -27,6 +27,7 @@ export {
   SURVEY_PRESETS,
 } from './generated/config';
 import type { PsfBandSample, PsfChannelMix } from './camera-optics';
+import { filmDevice, layerBasis } from './film/device';
 import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
 
@@ -340,7 +341,9 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       ? SURVEY_PRESETS[obs.surveyPreset]
       : null;
 
-  const halphaWeight = isDisplay
+  const stock = isDisplay && obs.filmDevice && obs.filmDevice !== 'telescope'
+    ? filmDevice(obs.filmDevice).stock : undefined;
+  const halphaWeight = isDisplay && !stock
     ? (obs.halphaNarrowbandWeight ?? preset?.halphaNarrowbandWeight ?? 0)
     : 0;
   const haSn =
@@ -349,7 +352,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       : null;
 
   for (let c = 0; c < 3; c++) {
-    const mixTerms = isDisplay && preset?.channelMix ? preset.channelMix[c] : null;
+    const mixTerms = isDisplay && !stock && preset?.channelMix ? preset.channelMix[c] : null;
 
     if (mixTerms && mixTerms.length > 0) {
       let kWeighted = 0;
@@ -399,7 +402,8 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
     } else {
       const bid = obs.bandIds[c] ?? '';
       const lam = obs.bandWavelengthsUm[c] ?? 0.55;
-      const tab =
+      const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,obs.redshiftZ);
+      const tab = layer ? integrateSed(layer.weights,attenuationKLambda(layer.restUm)) :
         obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
           ? interpBandZ(bid, obs.redshiftZ)
           : scrubberBandTables(lam, obs.redshiftZ);

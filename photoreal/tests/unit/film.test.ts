@@ -1,6 +1,9 @@
 import {it, expect} from 'vitest';
 import documents from '../../data/devices/film.json';
 import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../src/photometric/film/device';
+import {filmParameters,transfer} from '../../src/photometric/film/parameters';
+import {compileBandLut} from '../../src/photometric/spectra';
+import {makeDefaultObs} from '../../src/session/defaults';
 
 it('requires a complete, ordered transmission or reflection chain', () => {
   const doc = structuredClone(documents[0]!);
@@ -42,4 +45,33 @@ it('integrates one reference lux second on each layer', () => {
       expect(h).toBeCloseTo(1,6);
     }
   }
+});
+
+
+it('compiles film responses independently of the selected telescope filters', () => {
+  const obs = {...makeDefaultObs(),presentMode:1 as const,filmDevice:'portra' as const};
+  const first = compileBandLut(obs);
+  const second = compileBandLut({...obs,surveyPreset:'custom_lambda',halphaNarrowbandWeight:100});
+  expect(first.lut).toEqual(second.lut);
+  expect(first.lut.every(Number.isFinite)).toBe(true);
+  expect(compileBandLut({...obs,filmDevice:'trix'}).kExt[0]).not.toBe(first.kExt[0]);
+  const [r,g,b] = compileBandLut({...obs,filmDevice:'trix'}).kExt;
+  expect([r,b]).toEqual([g,g]);
+});
+
+it('uses a fixed SX-70 aperture and refuses impossible AE-1 settings', () => {
+  const frame = {id:'instant' as const,cdPerUnit:1,skyCd:0,seconds:5,fNumber:1.4,
+    automatic:true,tracking:false,crop:1,frame:0};
+  const data = filmParameters(frame,1000,1000);
+  expect(data[2]).toBe(79);
+  expect(data[8]).toBe(8);
+  expect(() => filmParameters({...frame,id:'portra'},1000,1000)).toThrow();
+});
+
+it('finishes transfer at room temperature, with opposite cold and warm casts', () => {
+  const cold = transfer(13,15), warm = transfer(28,15);
+  expect(cold[0]!).toBeGreaterThan(cold[2]!);
+  expect(warm[0]!).toBeLessThan(warm[2]!);
+  expect(transfer(21,15)[0]).toBeGreaterThan(.99);
+  expect(transfer(21,0)[3]).toBe(1);
 });
