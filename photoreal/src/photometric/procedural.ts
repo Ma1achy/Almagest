@@ -1,3 +1,7 @@
+import { absorbedLuminosity } from './physics/dust-budget';
+import { bins, ringIndex } from './physics/gas/gas-field';
+import { solveVertical } from './physics/gas/vertical';
+import { metaArchetype, metaComponent } from './types';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { DUST_RD_RATIO, SCENE_RD } from './physics/units';
 import { randF32 } from '../rosse-core/rng';
@@ -408,6 +412,9 @@ export function generateGalaxySplats(
   }
 
   // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
+  const gas = ctx.gas;
+  const annuli = new Float64Array(bins);
+  let moment = 0, thinLight = 0;
   let totalBolStellar = 0;
   for (let i = 0; i < writer.count; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS;
@@ -415,14 +422,44 @@ export function generateGalaxySplats(
     if (logAmp < -16) continue;
     const lr = logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
     const [u0Age, u1LogZ] = unpackHalf2x16Bits(writer.words[o + Word.spec01] ?? 0);
-    totalBolStellar += lr * bolometricUvNirPerLr(u0Age, u1LogZ, writer.buf[o + Word.dust_or_neb] ?? 0);
+    const bol = lr * bolometricUvNirPerLr(u0Age, u1LogZ, writer.buf[o + Word.dust_or_neb] ?? 0);
+    totalBolStellar += bol;
+    if (gas) {
+      const x = writer.buf[o]!, y = writer.buf[o + 1]!, z = writer.buf[o + 2]!;
+      annuli[ringIndex(gas.tables, Math.hypot(x, y) * gas.kpcPerUnit)]! += bol;
+      const meta = writer.words[o + Word.meta]!;
+      // Match G0's light-weighted thin-disc aperture and thick-disc IDs.
+      if (Math.abs(x) <= 2.5 * SCENE_RD && metaArchetype(meta) === SplatArchetype.DIFFUSE_STELLAR &&
+          metaComponent(meta) === SplatComponent.DISC && writer.words[o + Word.seed_id]! % 5 !== 0) {
+        const q = o + Word.quat, k = o + Word.scale;
+        const [a, b, c, d] = [writer.buf[q]!, writer.buf[q + 1]!, writer.buf[q + 2]!, writer.buf[q + 3]!];
+        const sigma = Math.hypot(2 * (a*c-b*d) * writer.buf[k]!, 2 * (b*c+a*d) * writer.buf[k+1]!,
+          (1 - 2 * (a*a+b*b)) * writer.buf[k+2]!);
+        for (let j = -24; j <= 24; j++)
+          moment += lr * Math.abs(z + sigma * j / 4) * Math.exp(-j*j / 32) / (4 * Math.sqrt(2 * Math.PI));
+        thinLight += lr;
+      }
+    }
   }
   const effResAge = 9.9 * ctx.wEllip + (1.0 - ctx.wEllip) * (9.2 - 1.65 * sfActivity);
   totalBolStellar += resolvedStarLum * bolometricUvNirPerLr(effResAge, 0.0, 0.0);
 
   const meanAbsFrac =
     nDustMaxPool > 0 ? 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6)) : 0.0;
-  const absorbedBol = totalBolStellar * meanAbsFrac;
+  if (gas) {
+    const t = gas.tables;
+    if (thinLight && moment) {
+      t.vertical = solveVertical(gas.model, t.profiles, moment / thinLight * gas.kpcPerUnit * 1000);
+      gas.referenceDensity = gas.dustRho(SCENE_RD, 0, 0);
+    }
+    // The reserved resolved-star luminosity has no macro position.
+    // Integrate its exponential disc prior instead of putting it at R=0.
+    const reserved = resolvedStarLum * bolometricUvNirPerLr(effResAge, 0, 0);
+    const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
+    t.rings.forEach((a, i) => { annuli[i]! += reserved * (tail(a.lo) - (i + 1 === bins ? 0 : tail(a.hi))); });
+  }
+  const balance = gas && nDustMaxPool ? absorbedLuminosity(annuli, gas) : null;
+  const absorbedBol = balance?.absorbed ?? totalBolStellar * meanAbsFrac;
 
   let dustColumnBudget = 0;
   if (nDustMaxPool > 0) {
@@ -482,9 +519,9 @@ export function generateGalaxySplats(
     resolvedStarLum1e6LsunR: resolvedStarLum,
     absorbedBol1e6Lsun: absorbedBol,
     emittedIr1e6Lsun: nDustMaxPool > 0 ? absorbedBol : 0,
-    hRDust: DUST_RD_RATIO * SCENE_RD,
+    hRDust: balance?.hR ?? DUST_RD_RATIO * SCENE_RD,
     dustColumnBudget,
-    hZDust: Math.max(params.thick * 0.34, 0.022),
+    hZDust: balance?.hZ ?? Math.max(params.thick * 0.34, 0.022),
     ringREff: ctx.rings && params.bar > 0 && !params.unrestricted ? ctx.rings.inner : Math.max(params.ringR, 0.45),
   };
 }

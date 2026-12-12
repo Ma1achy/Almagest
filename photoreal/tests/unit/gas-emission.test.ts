@@ -59,3 +59,15 @@ it('replays every packed dust and stellar byte', () => {
   const draw = () => Buffer.from(generateProceduralSplats(PRESETS.spiral).splats.buffer);
   expect(draw().equals(draw())).toBe(true);
 });
+
+it('distributes the sandwich absorption into packed IR luminosities', () => {
+  const scene = generateProceduralSplats(PRESETS.spiral);
+  const f = scene.splats, u = new Uint32Array(f.buffer);
+  let ir = 0;
+  for (let o = 0; o < f.length; o += stride) {
+    if (metaArchetype(u[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
+    const a = f[o + Word.log_amp]!;
+    ir += a > 20 ? a : Math.log1p(Math.exp(a));
+  }
+  expect(Math.abs(ir / scene.absorbedBol1e6Lsun - 1)).toBeLessThan(1e-6);
+});

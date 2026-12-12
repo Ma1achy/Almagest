@@ -1,3 +1,4 @@
+import { localDust } from '../physics/gas/gas-field';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
 import {
   STREAM_OCTREE_BASE,
@@ -342,8 +343,8 @@ export function evalLocalGalaxyDensity3D(
   if (ctx.wEllip < 0.98 && rCyl < 5.2) {
     const hz = Math.max(p.thick * 0.68, 0.015);
     const vert = Math.exp(-Math.abs(dz) / hz);
-    const dustRadial = Math.exp(-rCyl / (LOCAL_DUST_RD_RATIO * SCENE_RD));
-    const radial = ctx.potential ? Math.exp(-rCyl / SCENE_RD) : dustRadial;
+    const dustRadial = ctx.gas ? 0 : Math.exp(-rCyl / (LOCAL_DUST_RD_RATIO * SCENE_RD));
+    const radial = ctx.potential || ctx.gas ? Math.exp(-rCyl / SCENE_RD) : dustRadial;
     const sp = evalSpiralResponse(ctx, rCyl, phi, 0);
     tangAngle = sp.tangentAngle;
     const barGap = evalBarSweptGap(ctx, x, y);
@@ -378,16 +379,20 @@ export function evalLocalGalaxyDensity3D(
       Math.min(1.0, (0.14 + 0.86 * Math.max(sp.ridge, sp.spurRidge * 0.72)) * knotsCont * qGate * barGap),
     );
 
-    const hzDust = Math.max(p.thick * 0.24, 0.009);
-    const kin = evalSpiralKinematics(ctx, rCyl);
-    const spDust = evalSpiralResponse(ctx, rCyl, phi, kin.dustPhaseRad);
-    dustD +=
-      p.dust *
-      (1.0 - ctx.wEllip) *
-      dustRadial *
-      Math.exp(-Math.abs(dz) / hzDust) *
-      (0.30 + 1.95 * Math.max(spDust.ridge, spDust.spurRidge * 0.85)) *
-      barGap;
+    if (ctx.gas) {
+      dustD = localDust(ctx, x, y, z) / (ctx.gas.referenceDensity || 1);
+    } else {
+      const hzDust = Math.max(p.thick * 0.24, 0.009);
+      const kin = evalSpiralKinematics(ctx, rCyl);
+      const spDust = evalSpiralResponse(ctx, rCyl, phi, kin.dustPhaseRad);
+      dustD +=
+        p.dust *
+        (1.0 - ctx.wEllip) *
+        dustRadial *
+        Math.exp(-Math.abs(dz) / hzDust) *
+        (0.30 + 1.95 * Math.max(spDust.ridge, spDust.spurRidge * 0.85)) *
+        barGap;
+    }
   }
 
   if (ctx.wEllip > 0.02 && p.dust > 1e-3) {

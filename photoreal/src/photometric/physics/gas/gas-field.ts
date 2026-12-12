@@ -147,6 +147,7 @@ export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: 
 }
 
 export class AnalyticDiscGas implements GasField {
+  referenceDensity = 0;
   catalogue?: ReturnType<typeof import('../../subsystems/gas-dust').emitGasFieldDust>['diagnostics'];
   readonly tables: GasFieldTables;
   readonly kpcPerUnit: number;
@@ -156,6 +157,7 @@ export class AnalyticDiscGas implements GasField {
     this.kpcPerUnit = model.kpcPerUnit;
     this.frame = { ...ctx, gas: null };
     this.tables = buildTables(model, g, ctx);
+    this.referenceDensity = this.dustRho(g.rd / this.kpcPerUnit, 0, 0);
   }
   serialisable() { return this.tables; }
   sigma(k: Phase, r: number, phi: number) { return column(this.tables, k, r, phi); }
