@@ -28,6 +28,18 @@
       "camera": "hst_acs",
       "halphaBandId": "hst.acs.f658n"
     },
+    "jwst_feast_rgb": {
+      "label": "JWST stars + PAHs",
+      "description": "Three-band approximation to FEAST M51",
+      "camera": "jwst_nircam",
+      "bandIds": ["jwst.miri.f770w", "jwst.nircam.f335m", "jwst.nircam.f200w"]
+    },
+    "roman_fornax_rgb": {
+      "label": "Roman Fornax A RGB",
+      "description": "WFI release colour layers without the separate F146 luminance",
+      "camera": "roman_wfi",
+      "bandIds": ["roman.wfi.f213", "roman.wfi.f158", "roman.wfi.f062"]
+    },
     "phangs_jwst": {
       "id": "phangs_jwst",
       "label": "PHANGS-inspired JWST",

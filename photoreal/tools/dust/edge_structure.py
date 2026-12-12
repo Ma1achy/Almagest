@@ -57,7 +57,10 @@ out = {
         0.51,
     )
 }
-for v, d in [("R1", root.parent), ("R2", root)]:
+rounds = [("R1", root.parent), ("R2", root)]
+if root.name.lower() == "r3":
+    rounds = [("R2", root.parent / "r2"), ("R3", root)]
+for v, d in rounds:
     for cell in ["offoff", "offon", "onon"]:
         if not (d / cell / "metrics.json").exists():
             continue
@@ -67,7 +70,11 @@ for v, d in [("R1", root.parent), ("R2", root)]:
         cam = json.loads((d / cell / "report1920.json").read_text())["results"][0][
             "state"
         ]["camera"]
-        pc = scale * 1000 / (cam["baseScale256"] * 1080 / 256 * cam["zoom"])
+        px = cam["baseScale256"] * 1080 / 256 * cam["zoom"]
+        if cam.get("orbitDistance") and cam.get("sensorShortMm") and cam.get("focalLength_mm"):
+            px = (cam["focalLength_mm"] * cam.get("framingCrop", 1)
+                  * 1080 / cam["sensorShortMm"] / cam["orbitDistance"])
+        pc = scale * 1000 / px
         for angle in [84, 87, 88]:
             out[f"{v}{cell}_{angle}"] = measure(
                 Image.open(d / cell / f"base_i{angle}.png"), pc

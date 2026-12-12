@@ -1,3 +1,4 @@
+import { releaseFor } from '../graph/press';
 import { compile,currentGraph,type Part,type Stage,type Tap } from '../graph/observe';
 import type { RendererSession } from '../session/renderer-session';
 import { createField,element as el,observeButton as button } from './fields';
@@ -86,8 +87,8 @@ export function editor(dialog:HTMLDialogElement,session:RendererSession,controls
       Exposure:f?(o.filmAutomatic??true)?o.filmProgram??'Metered':(o.filmSeconds??1/60)+' s':
         (o.stackCount??hardware.stackCount)+' × '+(o.exposureTimeSec??hardware.exposureTimeSec)+' s',
       Medium:f?f.stock.id:hardware.detectorType.toUpperCase(),
-      Processing:f?f.reflection?'Dye transfer':'Scan negative':o.halphaNarrowbandWeight?'BVI + Hα':'Band composite',
-      Display:f?'Film reader':o.tonemapMode??(hardware.presetId==='ideal_space'?'ACES 2':'Lupton'),
+      Processing:releaseFor(o)?'Presentation processing':f?f.reflection?'Dye transfer':'Scan negative':o.halphaNarrowbandWeight?'BVI + Hα':'Band composite',
+      Display:releaseFor(o)?'SDR · '+(o.displayGamut??'srgb'):f?'Film reader':o.tonemapMode==='cinematic_asinh'?'Cinematic':o.tonemapMode??(hardware.presetId==='ideal_space'?'Ideal':'Lupton'),
     };
     for (const [stage,card] of cards) card.querySelector('small')!.textContent=names[stage];
   }
@@ -97,6 +98,15 @@ export function editor(dialog:HTMLDialogElement,session:RendererSession,controls
     inspector.replaceChildren(el('small','','INSPECTOR   /   '+n.output),el('h2','',n.id),preview(n),
       el('p','og-caption',captions[n.tap]+(n.tap==='display'?'':n.tap==='density'?' · optical preview':' · asinh preview')));
     updateImages();
+    const release=releaseFor(o);
+    if (release && n.presentation) {
+      inspector.append(el('b','','Presentation processing'));
+      for (const step of n.presentation) inspector.append(el('p','',step.name+' · '+step.citation));
+      const link=el('a','','Release reference ↗');
+      link.href=release.reference;
+      link.target='_blank';
+      inspector.append(link);
+    }
     for (const key of n.controls) {
       const c=controls.find(item=>item.id===key);
       if (!c || c.visibleWhen?.()===false) continue;

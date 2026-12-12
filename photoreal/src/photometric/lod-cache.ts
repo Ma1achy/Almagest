@@ -682,6 +682,10 @@ export class FourArySplatHierarchy {
     let hits = 0;
     let misses = 0;
     let pinnedThisFrame = 0;
+    // A failed clock sweep found no block older than the previous frame.
+    // Visits can only make blocks newer. Keep looking up resident nodes,
+    // but retry eviction only once frameId advances.
+    let exhausted = false;
     let activeL0 = 0;
     let activeL1 = 0;
     let activeL2 = 0;
@@ -923,8 +927,9 @@ export class FourArySplatHierarchy {
         }
       } else {
         misses++;
-        if (tasks.length < this.maxSpawnsPerFrame && pinnedThisFrame < this.maxBlocks) {
+        if (!exhausted && tasks.length < this.maxSpawnsPerFrame && pinnedThisFrame < this.maxBlocks) {
           blockIdx = this.allocateBlock(key32, frameId);
+          exhausted = blockIdx < 0;
           if (blockIdx >= 0) {
             pinnedThisFrame++;
             this.blockSpawnFrame[blockIdx] = frameId;

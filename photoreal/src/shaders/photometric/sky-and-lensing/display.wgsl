@@ -75,8 +75,12 @@ fn legacy_rgb_output(flux: vec3f, weights: vec3f) -> vec4f {
   return vec4<f32>(clamp(planes * factor / intensity, vec3<f32>(0), vec3<f32>(1)),1);
 }
 
-fn display_tonemap(c_lin: vec3f) -> vec4f {
+fn display_tonemap(c_lin: vec3f, p: vec2f) -> vec4f {
   let p3 = u_cam_opt.p3>0.5;
+  if (u_cam_opt.opt0.w>1.5) {
+    let y = dot(c_lin,vec3f(0.212639,0.715169,0.072192));
+    return vec4f(space_camera_output(c_lin*highlight_scale(p,y),u_cam_opt.opt0.w>2.5,p3),1);
+  }
   if (u_cam_opt.opt0.w>0.5) {
     if (u_cam_opt.opt2.w>0.5) {
       return vec4f(hdr_output(c_lin,p3,u_cam_opt.opt2.w>1.5),1);
@@ -84,4 +88,46 @@ fn display_tonemap(c_lin: vec3f) -> vec4f {
     return vec4f(aces_output(c_lin,p3),1);
   }
   return vec4f(survey_output(c_lin,obs.reserved0.w,p3),1);
+}
+
+// Estimate the local pedestal in the optical image, independent of
+// read noise. Limit each neighbour to the centre to reject hot pixels.
+// Only highlights above their surroundings get extra compression.
+fn highlight_scale(p: vec2f, y: f32) -> f32 {
+  if (y<=0.055 || u_cam_opt.opt1.x<0.5) { return 1.0; }
+  let w = obs.display_weights.xyz*vec3f(0.212639,0.715169,0.072192);
+  let centre = max(dot(w,optical_at(p)),1e-10);
+  let radius = max(2.0,round(min(obs.screen_cfg.x,obs.screen_cfg.y)*0.012));
+  var sum = 0.0;
+  for (var i=0; i<8; i++) {
+    let d = vec2f(cos(f32(i)*0.78539816),sin(f32(i)*0.78539816));
+    sum += saturate(dot(w,optical_at(p+round(radius*d)))/centre);
+  }
+  // Above the local knee, output grows as input^0.32. A crossfade
+  // between two slopes can instead reverse contrast at the transition.
+  return pow(min(1.0,0.055/y+sum/8.0),0.68);
+}
+
+// Approximate the CIE 1931 2° observer from the balanced ACS bands.
+// Integrate piecewise linear bases at 434/581/797 nm under D65, then
+// XYZ to Rec.709, normalising each row for neutral white. Retain part
+// of the original palette for the narrowband line and arm colour.
+fn space_camera_output(rgb: vec3f, cinematic: bool, p3: bool) -> vec3f {
+  let observer = mat3x3f(0.18949,-0.00854,-0.00276,
+    0.95226,0.76082,0.06686, -0.14175,0.24772,0.93590);
+  let colour = mix(rgb,observer*rgb,0.42);
+  let y = dot(colour,vec3f(0.212639,0.715169,0.072192));
+  if (y<=0.0) { return vec3f(0); }
+
+  // Fit in linear light to M51 and NGC 6744 regional display medians.
+  // The second power steepens the arm-to-core transition before the
+  // shoulder. Reserve output headroom even for unresolved sources.
+  let fit = select(vec3f(0.460,0.726,0.947),vec3f(0.914,0.622,1.258),cinematic);
+  let z = pow(y/fit.x,fit.y)*pow(1.0+y/0.16,fit.z);
+  let mapped = 0.963*z/(1.0+z)*(y/(y+0.000095));
+  let delta = (display_primaries(colour,p3)/y-1.0)*mapped;
+  let high = max(1e-7,max(delta.r,max(delta.g,delta.b)));
+  let low = max(1e-7,-min(delta.r,min(delta.g,delta.b)));
+  let chroma = min(mix(1.32,0.82,smoothstep(0.025,0.30,y)),min((0.984-mapped)/high,0.98*mapped/low));
+  return srgb_encode(vec3f(mapped)+chroma*delta);
 }

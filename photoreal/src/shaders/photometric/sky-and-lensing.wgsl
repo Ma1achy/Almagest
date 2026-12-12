@@ -8,6 +8,7 @@
 // #import ./sky-and-lensing/optics.wgsl
 // #import ./sky-and-lensing/detector.wgsl
 // #import ./sky-and-lensing/display.wgsl
+// #import ./sky-and-lensing/press.wgsl
 // #import ./sky-and-lensing/scene-light.wgsl
 
 // Compose linear sky radiance first. Only fs_display reads the telescope output.
@@ -148,7 +149,7 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
     // Ideal preview uses the expectation of the photon counter.
-    if (u_cam_opt.opt0.y == 0.0) { i_total = detector_image(p_px); }
+    if (u_cam_opt.opt0.y == 0.0) { i_total = stack_preview(p_px); }
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
       extra_disp_rgb = overlay_lens_critical_line_rgb(p_px);
     }
@@ -157,6 +158,9 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
     // legacypipe sdss_rgb uses nMgy/pixel and returns display RGB directly.
     return legacy_rgb_output(i_total, obs.display_weights.xyz);
   }
+  if (u_cam_opt.press.w>0.0 && debug_mode==0u) {
+    return press_output(i_total+extra_disp_rgb,p_px);
+  }
   let c_lin = display_exposure(i_total, extra_disp_rgb);
-  return display_tonemap(c_lin);
+  return display_tonemap(c_lin,p_px);
 }

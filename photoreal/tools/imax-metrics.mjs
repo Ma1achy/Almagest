@@ -45,5 +45,21 @@ export async function measureImax({run,data,filmDevice,sample,w,h}) {
     const tracked=Array.from((await run({...auto,tracking:true},'meter')).slice(0,4));
     metrics[id]={net:mean-base,rms,expected,wedge,halo,meter,tracked};
   }
+  // Repeat the 500T sheet exposures with the galaxy removed. Compare
+  // the central sky patch with an unexposed frame through the same scan.
+  data.fill(0);
+  for(const [id,seconds] of [['imax_500t_50',1839],['vision3_500t_remjet',920]]){
+    const centre=async skyCd=>{
+      const scan=await run({id,seconds,fNumber:2.8,skyCd},'scan');
+      const rgb=[0,0,0];
+      for(let y=h/2-32;y<h/2+32;y++)for(let x=w/2-32;x<w/2+32;x++){
+        for(let c=0;c<3;c++) rgb[c]+=scan[4*(y*w+x)+c]/4096;
+      }
+      return rgb;
+    };
+    metrics.imax_500t_50[id==='imax_500t_50'?'gate70':'gate35']={
+      blocked:await centre(0),sky:await centre(108864*10**(-.4*23.5)),
+    };
+  }
   return metrics;
 }

@@ -453,6 +453,11 @@ try {
   },{imax:process.argv.includes('--imax'),plates:process.argv.includes('--plates'),chart:process.argv.includes('--chart') ? JSON.parse(readFileSync(join(out,'input.json'))) : null});
   writeFileSync(join(out,results.imax_500t_50?'metrics.json':results.charts?'charts.json':'measurements.json'),JSON.stringify(results,null,2));
   if (results.imax_500t_50) {
+    for (const gate of ['gate70','gate35']) {
+      const {blocked,sky}=results.imax_500t_50[gate];
+      assert.ok(Math.max(...blocked)<3);
+      assert.ok(Math.min(...sky)>10);
+    }
     for (const [id,r] of Object.entries(results)) {
       if (id==='cinestill') continue;
       assert.ok(Math.abs(r.rms/r.expected-1)<.1);

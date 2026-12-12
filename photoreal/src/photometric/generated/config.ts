@@ -9,7 +9,7 @@ export const CONFIG_DIGEST = "d098221f968e325352c7e5f261e653fab9ad192602d40f7a5d
 export type ProceduralDefaults = typeof import('../procedural_defaults.json');
 export type CorePresetId = "spiral" | "barred" | "flocculent" | "clumpy_vdi" | "edge_on" | "quenched_s0" | "elliptical" | "tidal_shells" | "antennae_merger" | "cartwheel_ring" | "polar_ring" | "jellyfish_rps" | "dwarf_irr" | "einstein_lens" | "ring12";
 export type QualityTierId = "desktop_96k" | "laptop_32k" | "ultra_180k";
-export type SurveyPresetId = "alexa65_rgb" | "hst_true_halpha" | "phangs_jwst" | "sdss_opt" | "jwst_nircam" | "jwst_miri" | "galex_uv" | "euclid_ero" | "roman_wfi" | "nir_roman_jwst" | "legacy_grz" | "des_gri" | "ps1_gri" | "hsc_gri" | "kids_gri" | "cfht_gri" | "lsst_gri" | "sdss_gri" | "euclid_vis_y_h" | "hst_acs_bvi" | "phangs_hst" | "hst_wfc3ir" | "jwst_nircam_short" | "jwst_nircam_long" | "jwst_nircam_sw_lw" | "phangs_miri" | "roman_wfi_3band" | "spitzer_irac" | "wise" | "galex" | "twomass" | "vista_yjks" | "gaia" | "herschel_pacs_spire" | "ps1_yig" | "wise_press" | "custom_bands" | "custom_lambda";
+export type SurveyPresetId = "alexa65_rgb" | "hst_true_halpha" | "jwst_feast_rgb" | "roman_fornax_rgb" | "phangs_jwst" | "sdss_opt" | "jwst_nircam" | "jwst_miri" | "galex_uv" | "euclid_ero" | "roman_wfi" | "nir_roman_jwst" | "legacy_grz" | "des_gri" | "ps1_gri" | "hsc_gri" | "kids_gri" | "cfht_gri" | "lsst_gri" | "sdss_gri" | "euclid_vis_y_h" | "hst_acs_bvi" | "phangs_hst" | "hst_wfc3ir" | "jwst_nircam_short" | "jwst_nircam_long" | "jwst_nircam_sw_lw" | "phangs_miri" | "roman_wfi_3band" | "spitzer_irac" | "wise" | "galex" | "twomass" | "vista_yjks" | "gaia" | "herschel_pacs_spire" | "ps1_yig" | "wise_press" | "custom_bands" | "custom_lambda";
 export type PhysicalCameraPresetId = "alexa65" | "ideal_space" | "hst_acs" | "jwst_nircam" | "jwst_miri" | "roman_wfi" | "euclid_vis" | "galex_uv" | "decals_decam" | "sdss_2p5m" | "amateur_cmos" | "human_eye" | "jwst_nircam_lw" | "ps1_gpc1" | "subaru_hsc" | "vst_omegacam" | "cfht_megacam" | "rubin_lsstcam" | "vista_vircam" | "ukirt_wfcam" | "twomass_camera" | "hst_wfc3_uvis" | "hst_wfc3_ir" | "euclid_nisp_p" | "spitzer_irac" | "spitzer_mips24" | "wise" | "herschel_pacs_phot" | "herschel_spire_phot" | "gaia_astro_photometer";
 export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
   "spiral": {
@@ -3605,6 +3605,66 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       "hst.acs.f814w",
       "hst.acs.f606w",
       "hst.acs.f435w"
+    ]
+  },
+  "jwst_feast_rgb": {
+    "displayWeightsRgb": [
+      1,
+      1,
+      1
+    ],
+    "displayGain": 0.44,
+    "displayPsfSigmaPx": 0.52,
+    "luptonQ": 8,
+    "description": "Three-band approximation to FEAST M51",
+    "label": "JWST stars + PAHs",
+    "camera": "jwst_nircam",
+    "bandIds": [
+      "jwst.miri.f770w",
+      "jwst.nircam.f335m",
+      "jwst.nircam.f200w"
+    ],
+    "id": "jwst_feast_rgb",
+    "wavelengthsUm": [
+      7.522494,
+      3.353881,
+      1.967077
+    ],
+    "defaultSpikeMode": "jwst_6plus2",
+    "bandLabels": [
+      "jwst.miri.f770w",
+      "jwst.nircam.f335m",
+      "jwst.nircam.f200w"
+    ]
+  },
+  "roman_fornax_rgb": {
+    "displayWeightsRgb": [
+      1,
+      1,
+      1
+    ],
+    "displayGain": 0.44,
+    "displayPsfSigmaPx": 0.52,
+    "luptonQ": 8,
+    "description": "WFI release colour layers without the separate F146 luminance",
+    "label": "Roman Fornax A RGB",
+    "camera": "roman_wfi",
+    "bandIds": [
+      "roman.wfi.f213",
+      "roman.wfi.f158",
+      "roman.wfi.f062"
+    ],
+    "id": "roman_fornax_rgb",
+    "wavelengthsUm": [
+      2.111687,
+      1.557783,
+      0.614154
+    ],
+    "defaultSpikeMode": "roman_6vane",
+    "bandLabels": [
+      "roman.wfi.f213",
+      "roman.wfi.f158",
+      "roman.wfi.f062"
     ]
   },
   "phangs_jwst": {

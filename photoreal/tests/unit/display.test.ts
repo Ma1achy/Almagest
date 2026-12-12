@@ -63,3 +63,30 @@ it('stretches integrated Legacy grz flux without a second pixel-area correction'
   const mean = planes.reduce((a,b) => a+b)/3;
   planes.forEach((p,i) => expect(result[i]).toBeCloseTo(p*Math.asinh(20*mean)/(Math.sqrt(20)*mean),6));
 });
+
+import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
+
+for (const cinematic of [false,true]) it('preserves the disc hierarchy and highlight headroom in '+(cinematic?'Cinematic':'Ideal'),()=>{
+  const levels = [0,0.00009,0.002,0.014,0.068,0.35,1,100];
+  const samples = new Float32Array([...levels.flatMap(x=>[x,x,x,1]), 30,0,0,1, 0,0,30,1]);
+  const code = `
+    @group(0) @binding(0) var<storage,read_write> samples:array<vec4f>;
+    ${aces.slice(aces.indexOf('fn srgb_encode'),aces.indexOf('fn aces_toe'))}
+    ${display.slice(display.indexOf('fn display_primaries'),display.indexOf('fn survey_output'))}
+    ${display.slice(display.indexOf('fn space_camera_output'))}
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id:vec3u){
+      samples[id.x]=vec4f(space_camera_output(samples[id.x].xyz,${cinematic},false),1);
+    }`;
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main',samples.length/4,{0:[samples]});
+  samples.forEach((x,i)=>{
+    if (i%4!==3) expect(x>=0 && x<0.995).toBe(true);
+  });
+  const y = levels.map((_,i)=>samples[4*i]!*255);
+  expect(y[0]).toBe(0);
+  expect(y[1]).toBeLessThan(10);
+  expect(y[2]).toBeGreaterThan(25);
+  expect(y[4]!-y[2]!).toBeGreaterThan(65);
+  expect(y[5]!-y[4]!).toBeGreaterThan(60);
+  expect(y).toEqual([...y].sort((a,b)=>a-b));
+});

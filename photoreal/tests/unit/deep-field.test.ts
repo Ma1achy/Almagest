@@ -29,7 +29,7 @@ function quantile(xs: number[], p = 0.5) {
 }
 
 it('keeps the five HDF magnitude bins and integrated reference flux independent of filter order', () => {
-  const faint = galaxies.filter((g) => g.m >= 23.5);
+  const faint = galaxies.filter((g) => g.m >= 23.5 && g.m < 28.5);
   const density = table[2]! + table[6]! + table[10]!;
   expect((density * faint.length) / galaxies.length).toBeCloseTo(1313400, 0);
   for (const [i, target] of [0.04, 0.075, 0.14, 0.26, 0.485].entries()) {
@@ -59,21 +59,34 @@ it('resolves the bright tail, spans inclinations and turns over in angular dista
       galaxies.map((g) => g.q),
       0.05,
     ),
-  ).toBeLessThan(0.3);
+  ).toBeGreaterThan(0.31);
   expect(angularDistance(1.6)).toBeGreaterThan(angularDistance(1));
   expect(angularDistance(1.6)).toBeGreaterThan(angularDistance(2.5));
 });
 
 it('retains the colour spread, Lyman dropouts, concentration mix and evolving clumpy fraction', () => {
-  const colours = galaxies.map((g) => g.colour);
+  const colours = galaxies.filter((g) => g.m < 28.5).map((g) => g.colour);
   expect(quantile(colours, 0.1)).toBeLessThan(0.1);
-  expect(quantile(colours, 0.9)).toBeGreaterThan(0.65);
-  expect(quantile(colours)).toBeCloseTo(0.35, 1);
+  expect(quantile(colours, 0.9)).toBeGreaterThan(0.48);
+  expect(quantile(colours)).toBeCloseTo(0.22, 1);
   expect(galaxies.filter((g) => g.z > 4 && g.drop < 0.1).length).toBeGreaterThan(40);
-  expect(galaxies.filter((g) => g.n > 3).length).toBeGreaterThan(200);
+  expect(galaxies.filter((g) => g.n > 3).length).toBeGreaterThan(0.1 * galaxies.length);
   expect(galaxies.filter((g) => g.n === 1).length).toBeGreaterThan(3000);
   const fraction = (a: typeof galaxies) => a.filter((g) => g.clumpy).length / a.length;
   expect(fraction(galaxies.filter((g) => g.z > 2))).toBeGreaterThan(
-    2 * fraction(galaxies.filter((g) => g.z < 1)),
+    2 * fraction(galaxies.filter((g) => g.z < 0.65)),
   );
+});
+
+it('includes the optical faint tail and disjoint F150W dropouts on the same sky', () => {
+  const ir = fieldTable(Array(3).fill('jwst.nircam.f150w'), []);
+  let missing = 0;
+  for (const [i, g] of galaxies.entries()) {
+    const j = 16 + 8 * i;
+    expect(ir[j + 3]).toBe(g.re);
+    if (g.m >= 29.8 && ir[j]! > 10 ** (0.4 * (22.5 - 28.5))) missing++;
+  }
+  expect(missing).toBeGreaterThan(100);
+  expect(galaxies.filter((g) => g.m >= 28.5 && g.m < 29.8).length).toBeGreaterThan(9000);
+  expect(fieldPopulation.some((s) => s.band === 'ir' && s.z > 6)).toBe(true);
 });

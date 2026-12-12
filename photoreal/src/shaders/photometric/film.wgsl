@@ -493,7 +493,14 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let net = mix(vec3f(dot(measured,vec3f(1.0/3.0))),measured,cfg[787].z);
     // Technical inversion, fixed density slope and printer grey.
     let grey = select(vec3f(.59),vec3f(.70),cfg[10].y>0.0);
-    let exposureRatio = exp(6.447238*(net-grey));
+    var exposureRatio = exp(6.447238*(net-grey));
+    if (cfg[787].w>0.0) {
+      // Vision3: Cineon-style Dmin reference (code 95). Remove the
+      // inverse-log offset in linear light, retaining unity at grey.
+      // ECN-2 removes rem-jet. Exposed sky stays above base plus fog.
+      let black = exp(-6.447238*grey);
+      exposureRatio = max(vec3f(0),(exposureRatio-black)/(1.0-black));
+    }
     rgb = exposureRatio/(4.555556+exposureRatio);
     if (cfg[335].w>0.0) {
       for (var c=0; c<3; c++) {

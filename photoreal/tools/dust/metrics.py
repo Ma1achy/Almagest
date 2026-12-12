@@ -1,5 +1,6 @@
 """Use the golden runner's scene definitions, independent pages and GPU lock."""
 import json
+import os
 from copy import deepcopy
 from math import log10
 from pathlib import Path
@@ -31,7 +32,7 @@ def morphology_jobs(out, size):
         yield job
 
 
-def render(out, morphology=False, ir=False):
+def render(out, morphology=False, ir=False, review=False):
     cfg = golden.load_config()
     names = {'spiral_edgeon', 'spiral_faceon', 's5_towards_centre',
              'survey_hst', 'survey_jwst', 's3_arm_segment'}
@@ -93,6 +94,14 @@ def render(out, morphology=False, ir=False):
                                       panGal=[0, 0, 0], autoPersp=True),
                           linearWidth=1920, linearHeight=1080, geometryPolicy='literal',
                           echoState=True, pngOutPath=str(out / (name + '.png'))))
+    if review:
+        # Keep the physical solar viewpoint in both S0 cells. The unchanged
+        # camera is covered separately by the full 26-scene optics comparison.
+        if not observer['enabled']:
+            jobs = [j for j in jobs if not j['id'].startswith('s5_towards_centre')]
+            next(j for j in jobs if j['id'] == 's5_physical')['id'] = 's5_towards_centre'
+        keep = {'spiral_faceon', 'spiral_edgeon', 's5_towards_centre', 'face_891', 'bar_plan'}
+        jobs = [j for j in jobs if j['id'].split(':')[0] in keep]
     with golden.gpu_lock(golden.GPU_LOCK_PATH, owner='dust metrics', stale_sec=float('inf'), backoff_max_sec=3):
         for group, w, h in [(jobs, cfg.resolution, cfg.resolution), (close, 1920, 1080)]:
             for j in group:
@@ -102,7 +111,7 @@ def render(out, morphology=False, ir=False):
             spec.write_text(json.dumps(dict(stateMode='independent', viewportWidth=w,
                                             viewportHeight=h, jobs=group), indent=2))
             subprocess.run(['node', golden.BATCH_RENDERER, '--web-root', ROOT, spec,
-                            out / f'report{w}.json'], cwd=JEPA, check=True)
+                            out / f'report{w}.json'], cwd=JEPA, check=True, env={**os.environ, 'VITE_ROSSE_CAPTURE': '1'})
 
 
 def plot(out):
@@ -254,7 +263,9 @@ if __name__ == '__main__':
         sheets(out)
     else:
         if '--analyse' not in sys.argv:
-            render(out, morphology='--morphology' in sys.argv, ir='--ir' in sys.argv)
+            review = '--review' in sys.argv
+            render(out, morphology=review or '--morphology' in sys.argv,
+                   ir='--ir' in sys.argv, review=review)
         subprocess.run([ROOT / 'node_modules/.bin/vite-node', 'tools/dust/analyse.ts', out],
                        cwd=ROOT, check=True)
         plot(out)

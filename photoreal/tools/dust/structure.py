@@ -78,7 +78,11 @@ def sample(d):
     st = json.loads((d / "report512.json").read_text())["results"][0]["state"]
     cam = st["camera"]
     g = json.loads((d / "metrics.json").read_text())["catalogues"]["628"]
-    dx = g["kpcPerUnit"] / (cam["zoom"] * cam["baseScale256"] * 2)
+    scale = cam["zoom"] * cam["baseScale256"] * 2
+    if cam.get("orbitDistance") and cam.get("sensorShortMm") and cam.get("focalLength_mm"):
+        scale = (cam["focalLength_mm"] * cam.get("framingCrop", 1)
+                 * 512 / cam["sensorShortMm"] / cam["orbitDistance"])
+    dx = g["kpcPerUnit"] / scale
     a = np.fromfile(d / "spiral_faceon.f32", "<f4").reshape(512, 512)
     # M51 inclination is close to the 22 degree spiral view.
     blur = gaussian_filter(a, beam / (2.355 * dx))
@@ -91,8 +95,12 @@ def sample(d):
 a = np.load(refs / "data/m51_z0mgs_dust.npy")[0, 29:91, 29:91]
 assert np.isfinite(a).all()
 out = dict(M51=dict(matched=stats(10.0**a, pixel, (3, 10))))
+rounds = [("R1", root.parent), ("R2", root)]
+if root.name.lower() == "r3":
+    rounds = [("R2", root.parent / "r2"), ("R3", root)]
 for cell in ["offoff", "offon", "onon"]:
-    for label, d in [("R1", root.parent / cell), ("R2", root / cell)]:
+    for label, directory in rounds:
+        d = directory / cell
         if (d / "metrics.json").exists():
             out[label + cell] = sample(d)
 for k, v in out.items():

@@ -97,7 +97,7 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
     await api.renderSceneLinearB64(options);
     return (await api.renderSceneLinearB64(options)).b64;
   });
-  for (const [name,survey] of [['SDSS','sdss_opt'],['JWST','jwst_nircam'],['Hubble','hst_true_halpha']] as const) {
+  for (const [name,survey] of [['SDSS','sdss_opt'],['JWST NIRCam','jwst_nircam'],['Hubble ACS','hst_true_halpha']] as const) {
     await page.getByText('Browse library').click();
     await page.locator('.og-table button').filter({hasText:name}).first().click();
     const hardware={sdss_opt:'sdss_2p5m',jwst_nircam:'jwst_nircam',hst_true_halpha:'hst_acs'};
@@ -106,6 +106,38 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
     await page.evaluate(pid=>window.__galaxyViewer!.setSurveyPreset(pid),survey);
     expect(actual===await read(),name).toBe(true);
   }
+});
+
+test('presentation processing preserves every linear tap',async({page})=>{
+  test.setTimeout(300000);
+  await page.setViewportSize({width:640,height:480});
+  await page.goto('/');
+  await page.waitForFunction(()=>!!window.__galaxyViewer);
+  await page.locator('[data-panel=observation]').click();
+  await page.getByText('Browse library').click();
+  await page.getByText('JWST press (NIRCam+MIRI)',{exact:true}).click();
+  const ids=()=>page.locator('#gui-dock .field:visible').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-control')));
+  await page.getByRole('button',{name:'Process',exact:true}).click();
+  expect(await ids()).toEqual(['pressShoulder','pressDetail','pressSaturation']);
+  await page.getByRole('button',{name:'Display',exact:true}).click();
+  expect(await ids()).toEqual(['presentMode','displayGainMult','displayGamut']);
+  const result=await page.evaluate(async()=>{
+    const api=window.__galaxyViewer!;
+    if (!api.getState().obs.pressProcessing) throw Error('Press graph not installed');
+    api.setObs({freezeDetectorNoise:true,detectorFrame:7});
+    const same=[];
+    for (const stage of ['raster','scene','optics','calibrated','tauV'] as const) {
+      const read=async(pressProcessing:boolean)=>{
+        api.setObs({pressProcessing});
+        return (await api.renderSceneLinearB64({stage,width:64,height:64})).b64;
+      };
+      await read(false);
+      const linear=await read(false);
+      if (linear.length && linear===await read(true)) same.push(stage);
+    }
+    return same;
+  });
+  expect(result).toEqual(['raster','scene','optics','calibrated','tauV']);
 });
 
 test('default field contains the HDF population in the linear F606W scene', async ({page}) => {
@@ -130,9 +162,16 @@ test('default field contains the HDF population in the linear F606W scene', asyn
     const delta = field.map((f,i) => f - foreground[i]!);
     const neighbours = [-width-1,-width,-width+1,-1,1,width-1,width,width+1];
     const centres: number[] = [];
-    for (let i = width; i < n-width; i++) {
-      if (i%width && i%width !== width-1 && delta[i]! > 5e-5 &&
-          neighbours.every(j => delta[i]! > delta[i+j]!)) centres.push(i);
+    // The catalogue continues to 29.8. Apply the published 28.5
+    // limit to five-pixel-wide apertures around candidate peaks.
+    const limit = 10**(0.4*(22.5-28.5));
+    for (let i = 2*width; i < n-2*width; i++) {
+      if (i%width < 2 || i%width >= width-2 || delta[i]! <= 5e-5 ||
+          !neighbours.every(j => delta[i]! > delta[i+j]!)) continue;
+      let flux = 0;
+      for (let y=-2; y<=2; y++)
+        for (let x=-2; x<=2; x++) flux += delta[i+y*width+x]!;
+      if (flux >= limit) centres.push(i);
     }
     // DD/RR - 1. Integrate the rectangular window overlap over an
     // annulus so a uniform population has zero expected excess.
@@ -163,4 +202,37 @@ test('default field contains the HDF population in the linear F606W scene', asyn
   expect(result.close).toBeLessThan(1.5);
   expect(result.flux / expected).toBeGreaterThan(0.015);
   expect(result.flux / expected).toBeLessThan(0.045);
+});
+
+test('Galaxy experimental flags survive Copy permalink and can be disabled independently', async ({page}) => {
+  test.setTimeout(240000);
+  const check = async (g1b: boolean, g2: boolean) => {
+    await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry);
+    await page.locator('[data-panel=galaxy]').click();
+    const section = page.locator('[data-section=Experimental]');
+    for (const [key, checked] of Object.entries({g1b, g2})) {
+      expect(new URL(page.url()).searchParams.get(key)).toBe(checked ? '1' : null);
+      await expect(section.locator('#field-' + key)).toBeChecked({checked});
+    }
+  };
+  const toggle = async (key: string) => {
+    const old = page.url();
+    await page.locator('#field-' + key).click();
+    await page.waitForURL(url => url.href !== old);
+  };
+  await page.goto('/');
+  await check(false, false);
+  await page.evaluate(() => window.__galaxyViewer!.setParams({seed: 628}));
+  await toggle('g2');
+  await check(false, true);
+  await toggle('g1b');
+  await check(true, true);
+  await page.getByRole('button', {name: 'Copy permalink', exact: true}).click();
+  await page.reload();
+  await check(true, true);
+  expect(await page.evaluate(() => window.__galaxyViewer!.getState().params.seed)).toBe(628);
+  await toggle('g2');
+  await check(true, false);
+  await toggle('g1b');
+  await check(false, false);
 });
