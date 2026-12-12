@@ -684,18 +684,15 @@ const BUILTIN_SCENARIOS: readonly GalaxyScenarioSpec[] = [
   // =========================================================================
   {
     id: 'rosse_layered_star_beside',
-    rosseName: 'Layered: spiral beside a bright star',
+    rosseName: 'Layered: grand-design spiral',
     family: 'rosse_layered',
-    label: 'Rosse · Layered: spiral beside a bright star (NGC 1097 + MW Star)',
+    label: 'Rosse · Layered: grand-design spiral (NGC 1097)',
     params: baseGal({
       seed: 1097,
       arms: 2,
       pitchDeg: 16,
       armStrength: 0.82,
       bar: 0,
-      ovStar: 0.88,
-      ovStarDist: 1.75,
-      ovStarAngleDeg: 35,
     }),
     camera: { inclDeg: 35, azDeg: 18, paDeg: 0, zoom: 1.04 },
     obsPatch: cleanObsPatch({ spikeStrength: 1.05 }),
@@ -718,18 +715,15 @@ const BUILTIN_SCENARIOS: readonly GalaxyScenarioSpec[] = [
   },
   {
     id: 'rosse_layered_edge_star',
-    rosseName: 'Layered: edge-on, star on top',
+    rosseName: 'Layered: edge-on spiral',
     family: 'rosse_layered',
-    label: 'Rosse · Layered: edge-on, star on top',
+    label: 'Rosse · Layered: edge-on spiral (NGC 4565)',
     params: baseGal({
       seed: 4565,
       arms: 2,
       bulge: 0.28,
       thick: 0.09,
       dust: 0.96,
-      ovStar: 0.72,
-      ovStarDist: 0.38,
-      ovStarAngleDeg: 120,
     }),
     camera: { inclDeg: 86, azDeg: 18, paDeg: 0, zoom: 1.2 },
     obsPatch: cleanObsPatch({ spikeStrength: 1.05, starRings: 0.3 }),
@@ -1103,6 +1097,11 @@ const SCENARIO_ALIASES: Readonly<Record<string, string>> = {
   'star: bright': 'rosse_star_bright',
 };
 
+const LEGACY_SCENARIO_NAMES: Readonly<Record<string, string>> = {
+  rosse_layered_star_beside: 'layered: spiral beside a bright star',
+  rosse_layered_edge_star: 'layered: edge-on, star on top',
+};
+
 export function findScenario(idOrRosseName: string | CorePresetId): GalaxyScenarioSpec {
   const byId = SCENARIO_BY_ID.get(idOrRosseName);
   if (byId) return byId;
@@ -1118,7 +1117,8 @@ export function findScenario(idOrRosseName: string | CorePresetId): GalaxyScenar
     (s) =>
       s.id.toLowerCase() === norm ||
       s.rosseName?.toLowerCase() === norm ||
-      s.rosseName?.toLowerCase().startsWith(norm),
+      s.rosseName?.toLowerCase().startsWith(norm) ||
+      LEGACY_SCENARIO_NAMES[s.id]?.startsWith(norm),
   );
   if (byCaseInsensitive) return byCaseInsensitive;
   return ALL_SCENARIOS[0]!;

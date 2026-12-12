@@ -1222,8 +1222,6 @@ export class PhotometricGalaxyRenderer {
       { binding: 7, resource: this.turb3dSampler! },
       { binding: 8, resource: { buffer: this.volUniformBuf! } },
       { binding: 9, resource: this.godRayHalfViewB! },
-      { binding: 10, resource: this.ext3dView! },
-      { binding: 11, resource: this.ext3dSampler! },
       { binding: 12, resource: this.psfSpriteView! },
       { binding: 13, resource: this.psfSpriteSampler! },
       { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
@@ -2447,7 +2445,7 @@ export class PhotometricGalaxyRenderer {
       presentMode: fix.rasterMode === 'physical' ? 2 : 0,
       displayPsfSigmaPx: 0,
       enableDeepField: false,
-      enableMilkyWayStars: false,
+      cirrusStrength: 0,
       enableLensing: false,
       volumetricScattering: 0,
       godRayStrength: 0,
@@ -2504,7 +2502,7 @@ export class PhotometricGalaxyRenderer {
 
   /**
    * Render the full procedural Mode A scene (3D splats + LOD hierarchy + dynamic starfield +
-   * volumetric extinction/in-scattering + deep field + lensing + Milky Way point-star fluxes)
+   * volumetric extinction/in-scattering + deep field + lensing)
    * into an offscreen linear rgba32float target (`presentMode = 2`, zero display PSF/spikes/tonemap)
    * and return planar `(3, H, W)` Float32Array in physical `nMgy/px` for the Mode B forward model.
    */

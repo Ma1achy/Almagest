@@ -10,7 +10,6 @@ import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
 import {
   buildGalaxyStructureContext,
-  smoothstep01,
   tierBudgets,
   type ClusterNebulaAnchor,
   type GalaxyStructureContext,
@@ -726,7 +725,7 @@ export function generateGalaxySplats(
     const bright = Math.min(Math.max(params.starSubjectBright ?? 0.9, 0.1), 1.5);
     const lumScale = (params.intrinsicLum1e6LsunR / 18000) * 1850 * bright;
     if (subj === 'star') {
-      // Primary brilliant Milky Way foreground star at viewport centre (blooms telescope spikes + pupil rings!)
+      // Bright calibration subject for diffraction spikes and pupil rings.
       writer.emit({
         x: 0,
         y: 0,
@@ -807,8 +806,6 @@ export function generateGalaxySplats(
       : (overrides.dustBudget ?? sceneDustBudget(params, exactBudgetMode));
 
   const nFgActual = Math.max(0, Math.round(params.nFgStars));
-  const ovVal = Math.max(params.ovStar ?? 0, 0.0);
-  const nOvStars = exactBudgetMode ? (ovVal > 0.02 ? 4 : 0) : ovVal > 1e-4 ? 4 : 0;
 
   const sfActivity = sfActivityOf(params);
   const gcStrength = params.scaffoldOnly ? 0.0 : Math.max(params.gcSwarm ?? 0, 0.0);
@@ -875,7 +872,7 @@ export function generateGalaxySplats(
   const diffCapBound = exactBudgetMode ? nDiffPool : Math.ceil(nDiffPool * 1.65) + 256;
   const totalCap = Math.max(
     1,
-    diffCapBound + nHiiMax + nAgnMax + nGcMax + nObMax + nDustMaxPool + nFgActual + nOvStars,
+    diffCapBound + nHiiMax + nAgnMax + nGcMax + nObMax + nDustMaxPool + nFgActual,
   );
   const writer = new SplatBufferWriter(totalCap);
 
@@ -934,68 +931,9 @@ export function generateGalaxySplats(
     emitFractalDustSubsystem(writer, ctx, nDustMaxPool, absorbedBol, exactBudgetMode);
   }
 
+  // Foreground sources belong to the observer and keep the full scene normalisation.
   const foregroundScale = (overrides.foregroundLum1e6LsunR ?? params.intrinsicLum1e6LsunR) / 18000;
-  // Optional placed 3D Milky Way foreground star overlay (`ovStar` [0..1]: smooth C1 ramp from 0.00!)
-  if (nOvStars > 0) {
-    const ovBright = Math.min(ovVal, 1.5);
-    const rOv = params.ovStarDist ?? 0.9;
-    const angOv = ((params.ovStarAngleDeg ?? 35) * Math.PI) / 180;
-    const primaryLum = foregroundScale * 1250 * Math.pow(ovBright, 1.25);
-    writer.emit({
-      x: rOv * Math.cos(angOv),
-      y: rOv * Math.sin(angOv),
-      z: 1.45,
-      sx: 0.001,
-      sy: 0.001,
-      sz: 0.001,
-      qx: 0,
-      qy: 0,
-      qz: 0,
-      qw: 1,
-      lum1e6Lsun: Math.max(primaryLum, 1e-8),
-      u0: 9.62,
-      u1: 0.0,
-      tauV0: 0,
-      microDetail: 0,
-      dustOrNeb: 0,
-      clsId: 4,
-      component: SplatComponent.FOREGROUND_STAR,
-      archetype: SplatArchetype.POINT_STAR,
-      isForegroundStar: true,
-      seedId: 305000,
-    });
-    for (let k = 0; k < 3; k++) {
-      const secGate = exactBudgetMode ? 1.0 : smoothstep01(0.03 + 0.06 * k, 0.18 + 0.10 * k, ovBright);
-      const fx = (randF32(seed, STREAM_PHOTO_FGSTARS, 80 + k, 0) - 0.5) * 4.4;
-      const fy = (randF32(seed, STREAM_PHOTO_FGSTARS, 80 + k, 1) - 0.5) * 4.4;
-      const fz = 0.85 + randF32(seed, STREAM_PHOTO_FGSTARS, 80 + k, 2) * 1.1;
-      writer.emit({
-        x: fx,
-        y: fy,
-        z: fz,
-        sx: 0.001,
-        sy: 0.001,
-        sz: 0.001,
-        qx: 0,
-        qy: 0,
-        qz: 0,
-        qw: 1,
-        lum1e6Lsun: Math.max(foregroundScale * (18 + 36 * k) * ovBright * secGate, 1e-8),
-        u0: 9.45 + 0.25 * k,
-        u1: -0.1,
-        tauV0: 0,
-        microDetail: 0,
-        dustOrNeb: 0,
-        clsId: 4,
-        component: SplatComponent.FOREGROUND_STAR,
-        archetype: SplatArchetype.POINT_STAR,
-        isForegroundStar: true,
-        seedId: 305010 + k,
-      });
-    }
-  }
-
-  // Optional explicit foreground Milky Way test stars (`nFgStars`, used by unit & PSF masking tests)
+  // Explicit scene-local foreground splats also exercise PSF masking.
   if (nFgActual > 0) {
     const fgLumBase = foregroundScale * 165;
     for (let k = 0; k < nFgActual; k++) {

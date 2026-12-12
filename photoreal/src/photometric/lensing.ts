@@ -111,8 +111,7 @@ export interface CompiledLensAndSkyUniforms {
   lensCfg0: [number, number, number, number];
   /** [cos_pa, sin_pa, shear_g1, shear_g2] */
   lensCfg1: [number, number, number, number];
-  /** [enable_deep_field, enable_mw_stars, spike_mode, spike_strength] */
-  skyCfg: [number, number, number, number];
+  skyCfg: [enableDeepField: number, reservedPad: number, spikeMode: number, spikeStrength: number];
   /** 32 floats (128 bytes, 8 x vec4<f32>) matching WGSL SkyLensExtraUniform. */
   extraUniformF32: Float32Array<ArrayBuffer>;
 }
@@ -333,7 +332,7 @@ export function compileLensAndSkyUniforms(
     lensCfg1: [cosPa, sinPa, g1, g2],
     skyCfg: [
       obs.enableDeepField !== false && (obs.deepFieldDensity ?? 0.35) > 1e-4 ? 1.0 : 0.0,
-      obs.enableMilkyWayStars !== false ? 1.0 : 0.0,
+      0.0, // Reserved padding keeps the shared ObsUniform offsets stable.
       effSpikeIdx,
       effSpikeStr,
     ],

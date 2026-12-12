@@ -465,6 +465,66 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     }
   });
 
+  it('resolves prefixes of renamed Layered scenarios to their original IDs', () => {
+    expect(findScenario('Layered: spiral beside').id).toBe('rosse_layered_star_beside');
+    expect(findScenario('Layered: edge-on, star').id).toBe('rosse_layered_edge_star');
+  });
+
+  it('preserves the legacy seeded sequence across Surprise calls', () => {
+    let rngState = 1354;
+    const rng = (): number => {
+      rngState = (rngState * 1664525 + 1013904223) >>> 0;
+      return rngState / 4294967296;
+    };
+    const samples = Array.from({ length: 4 }, () => {
+      const { baseScenario, params, camera, obsPatch } = generateSurpriseGalaxy(rng);
+      return { scenario: baseScenario.id, seed: params.seed, camera, artefact: obsPatch.artefactMode, rngState };
+    });
+
+    // Recorded from 1cdc401. The third call generated a legacy overlay and advanced the RNG by three extra draws.
+    expect(samples).toEqual([
+      {
+        scenario: 'cartwheel_ring',
+        seed: 9147,
+        camera: { inclDeg: 70, azDeg: -86, paDeg: 84, zoom: 0.96 },
+        artefact: 'none',
+        rngState: 3845616751,
+      },
+      {
+        scenario: 'einstein_lens',
+        seed: 96893,
+        camera: { inclDeg: 29, azDeg: 89, paDeg: 85, zoom: 1.12 },
+        artefact: 'cosmic',
+        rngState: 2988677441,
+      },
+      {
+        scenario: 'rosse_lens_quad',
+        seed: 3558,
+        camera: { inclDeg: 24, azDeg: -5, paDeg: 81, zoom: 1.16 },
+        artefact: 'none',
+        rngState: 3462735949,
+      },
+      {
+        scenario: 'gz2_many_arms',
+        seed: 61883,
+        camera: { inclDeg: 83, azDeg: 7, paDeg: -24, zoom: 1.12 },
+        artefact: 'none',
+        rngState: 2198077221,
+      },
+    ]);
+  });
+
+  it.each([
+    [false, 0.35, 0],
+    [true, 0, 0],
+    [true, 0.0001, 0],
+    [true, 0.000101, 1],
+  ])('packs the cirrus sky gate with deep field enabled=%s and density=%s', (enableDeepField, deepFieldDensity, gate) => {
+    const obs = { ...makeTestObs(), enableDeepField, deepFieldDensity };
+    const uniforms = compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), obs);
+    expect(uniforms.skyCfg[0]).toBe(gate);
+  });
+
   it('registers all 45 Rosse + 8 TNG50 + 10 GZ2 scenarios (63 total), zero-floor deep field, calibrated lensing & KDK merger', () => {
     expect(ROSSE_45_SCENARIOS.length).toBe(45);
     expect(ALL_SCENARIOS.filter((s) => s.family === 'tng50_benchmarks').length).toBe(8);

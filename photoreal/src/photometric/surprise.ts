@@ -51,7 +51,7 @@ export interface SurpriseGalaxyResult {
 /**
  * Port of Ma1achy/Rosse `src/ui/surprise.ts`: picks from the 45 Rosse + TNG50 astrophysical
  * archetypes and draws fresh physical orientation, chirality, pitch, bar/ring/bulge morphology,
- * KDK dynamical mergers, placed foreground stars, or strong gravitational lenses!
+ * KDK dynamical mergers or strong gravitational lenses.
  */
 export function generateSurpriseGalaxy(
   r: () => number = Math.random,
@@ -119,14 +119,13 @@ export function generateSurpriseGalaxy(
     }
   }
 
-  // Optional placed bright 3D Milky Way star (~13%) & rare physical exposure artefact (~6%)
+  // Occasionally add a detector artefact to a non-star exposure.
   if (p.subjectMode !== 'star') {
+    // Discard the old overlay draws so seeded artefacts and later Surprise calls stay in sequence.
     if (r() < 0.13) {
-      p.ovStar = round2(0.45 + 0.5 * r());
-      p.ovStarDist = round2(1.1 + 1.35 * r());
-      p.ovStarAngleDeg = Math.round(r() * 360);
-    } else {
-      p.ovStar = 0;
+      r();
+      r();
+      r();
     }
     const arts: ArtefactOverlayMode[] = ['trail', 'ghost', 'cosmic'];
     obsPatch.artefactMode = r() < 0.06 ? (arts[Math.floor(r() * 3)] ?? 'none') : (obsPatch.artefactMode ?? 'none');

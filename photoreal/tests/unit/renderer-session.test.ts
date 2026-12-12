@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  decodeStateFromHash,
+  encodeStateToHash,
+  parseGalaxyState,
+  snapshotViewportState,
+} from '../../src/photometric/export';
+import { ALL_SCENARIOS } from '../../src/photometric/presets';
+import { PRESETS } from '../../src/photometric/procedural';
+import {
   defaultSessionState,
   encodeReadback,
   readbackUnits,
@@ -44,4 +52,43 @@ describe('default session state', () => {
     expect(a.params).not.toBe(b.params);
     expect(a.obs.bandIds).not.toBe(b.obs.bandIds);
   });
+
+  it('has no Milky Way foreground in the default session or any preset', () => {
+    const { params, obs } = defaultSessionState(640, 480);
+    expect(obs).not.toHaveProperty('enableMilkyWayStars');
+    for (const scenario of ALL_SCENARIOS) {
+      expect(scenario.obsPatch, scenario.id).not.toHaveProperty('enableMilkyWayStars');
+    }
+    const sceneParams = [
+      ['default session', params] as const,
+      ...Object.entries(PRESETS),
+      ...ALL_SCENARIOS.map((scenario) => [scenario.id, scenario.params] as const),
+    ];
+    for (const [name, preset] of sceneParams) {
+      expect(preset.nFgStars, name).toBe(0);
+      expect(preset, name).not.toHaveProperty('ovStar');
+      expect(preset, name).not.toHaveProperty('ovStarDist');
+      expect(preset, name).not.toHaveProperty('ovStarAngleDeg');
+    }
+  });
+
+  it.each(['v2', 'v3', 'v4', 'v5'] as const)(
+    'ignores removed foreground fields in saved %s scenes and links',
+    (version) => {
+      const defaults = defaultSessionState(640, 480);
+      const state = {
+        ...defaults,
+        version: `galaxy-jepa-s0-${version}` as const,
+        params: { ...defaults.params, nFgStars: 2 },
+      };
+      const saved = {
+        ...state,
+        params: { ...state.params, ovStar: 0.8, ovStarDist: 1.75, ovStarAngleDeg: 35 },
+        obs: { ...state.obs, enableMilkyWayStars: true },
+      };
+      expect(parseGalaxyState(JSON.stringify(saved))).toEqual(state);
+      expect(decodeStateFromHash(encodeStateToHash(saved))).toEqual(state);
+      expect(snapshotViewportState(saved, null)).toEqual(snapshotViewportState(state, null));
+    },
+  );
 });

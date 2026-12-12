@@ -18,39 +18,12 @@ fn sky_focal_and_pan_px() -> vec3<f32> {
 
 struct ShellHit3D {
   u_dir: vec3<f32>,
-  eye_eff: vec3<f32>,
   persp_scale: f32,
-  t_hit: f32,
 }
 
-fn intersect_world_shell_3d_ex(
-  eye_world: vec3<f32>,
-  ray_dir: vec3<f32>,
-  r_shell: f32,
-  use_near_root: bool,
-) -> ShellHit3D {
+fn intersect_world_shell_3d(eye_world: vec3<f32>, ray_dir: vec3<f32>, r_shell: f32) -> ShellHit3D {
   if (r_shell >= 1e5) {
-    return ShellHit3D(ray_dir, vec3<f32>(0.0), 1.0, 1e6);
-  }
-  if (use_near_root) {
-    let e2_true = dot(eye_world, eye_world);
-    let r_pad = r_shell + 0.35;
-    if (e2_true <= r_pad * r_pad) {
-      return ShellHit3D(ray_dir, eye_world, 1.0, -1.0);
-    }
-    let b_n = dot(eye_world, ray_dir);
-    let c_n = e2_true - r_shell * r_shell;
-    let disc = b_n * b_n - c_n;
-    if (disc <= 1e-5) {
-      return ShellHit3D(ray_dir, eye_world, 1.0, -1.0);
-    }
-    let t_near = -b_n - sqrt(disc);
-    if (t_near <= 0.25) {
-      return ShellHit3D(ray_dir, eye_world, 1.0, -1.0);
-    }
-    let u_near = normalize(eye_world + t_near * ray_dir);
-    let persp_near = clamp(r_shell / max(t_near, 0.28 * r_shell), 0.62, 2.55);
-    return ShellHit3D(u_near, eye_world, persp_near, t_near);
+    return ShellHit3D(ray_dir, 1.0);
   }
   let max_e = 0.45 * r_shell;
   let e2 = dot(eye_world, eye_world);
@@ -60,11 +33,7 @@ fn intersect_world_shell_3d_ex(
   let t_hit = -b + sqrt(max(b * b - c, 1e-4));
   let u_dir = normalize(eye_eff + t_hit * ray_dir);
   let persp_scale = clamp(r_shell / max(t_hit, 0.28 * r_shell), 0.58, 2.55);
-  return ShellHit3D(u_dir, eye_eff, persp_scale, t_hit);
-}
-
-fn intersect_world_shell_3d(eye_world: vec3<f32>, ray_dir: vec3<f32>, r_shell: f32) -> ShellHit3D {
-  return intersect_world_shell_3d_ex(eye_world, ray_dir, r_shell, false);
+  return ShellHit3D(u_dir, persp_scale);
 }
 
 fn pixel_to_world_dir(p_px: vec2<f32>) -> vec3<f32> {
@@ -101,15 +70,7 @@ fn world_dir_to_pixel(s_dir: vec3<f32>) -> vec3<f32> {
 
 fn observer_in_disc_weight(eye_3d: vec3<f32>) -> f32 {
   let eye_r = length(eye_3d);
-  // Physically grounded 3D observer location:
-  // - Outside the galaxy (`eye_r > 3.2 h_R` or high above the disc `|eye_z| > 0.85 h_R`), the camera is in 3D
-  //   intergalactic/intragroup space: NO giant Milky Way spiky foreground stars float around the galaxy in 3D!
-  //   Instead, subtle 3D outer-halo / intragroup pinpoint stars (`R = 16 & 34 h_R`) + 3D Local-Group galaxies (`sh0_group`)
-  //   provide rich multi-depth 3D parallax around the galaxy!
-  // - ONLY when the camera physically enters the galaxy's stellar disc/bulge (`in_disc_w -> 1`, e.g. S5 Milky-Way-like
-  //   views inside the plane!), nearby 3D in-galaxy stars surround the camera with bright near-field diffraction spikes!
-  // - When `mode_b_active` is enabled ("View as SDSS / DECaLS / HST / JWST / Euclid / Roman"), the telescope observes
-  //   from Earth/L2 through our Milky Way foreground, enabling the foreground Milky Way star & IFN cirrus layers!
+  // Fade the cirrus as the camera enters the galaxy disc.
   let r_cyl_eye = length(eye_3d.xy);
   let z_eff_eye = mix(abs(eye_3d.z), eye_r * 0.30, clamp(u_sky.artefact_cfg.z, 0.0, 1.0));
   let u_in_r = 1.0 - smoothstep(1.90, 3.35, r_cyl_eye);

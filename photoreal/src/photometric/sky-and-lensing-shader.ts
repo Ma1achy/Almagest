@@ -10,7 +10,6 @@ import sceneLightWgsl from '../shaders/photometric/sky-and-lensing/scene-light.w
 import skyGeometryWgsl from '../shaders/photometric/sky-and-lensing/sky-geometry.wgsl?raw';
 import skyLayersWgsl from '../shaders/photometric/sky-and-lensing/sky-layers.wgsl?raw';
 import spectraWgsl from '../shaders/photometric/sky-and-lensing/spectra.wgsl?raw';
-import starsWgsl from '../shaders/photometric/sky-and-lensing/stars.wgsl?raw';
 import splatTypesWgsl from '../shaders/photometric/splat-types.wgsl?raw';
 import { resolveWgslModule } from './gpu/wgsl-modules';
 
@@ -35,7 +34,6 @@ export const SKY_AND_LENSING_SOURCES: Readonly<Record<string, string>> = {
   'sky-and-lensing/sky-geometry.wgsl': skyGeometryWgsl,
   'sky-and-lensing/sky-layers.wgsl': skyLayersWgsl,
   'sky-and-lensing/spectra.wgsl': spectraWgsl,
-  'sky-and-lensing/stars.wgsl': starsWgsl,
   'splat-types.wgsl': splatTypesWgsl,
 };
 

@@ -196,7 +196,7 @@ export function computeAdaptiveNearClipHr(
  * whenever `persp === 0 && (autoPersp ?? true)`.
  *
  * Guarantees bit-for-bit identical 3D star positions, point-star fluxes, diffraction spikes, octree LOD cells,
- * volumetric dust chords, and 4-pi Milky Way / deep-field sky rays between Orbit and Fly at any matched pose!
+ * volumetric dust chords, and 4-pi deep-field sky rays between Orbit and Fly at any matched pose!
  */
 export function toUnifiedPinholeCamera(
   cam: CameraState,

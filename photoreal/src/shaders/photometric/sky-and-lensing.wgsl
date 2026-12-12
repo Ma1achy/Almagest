@@ -1,7 +1,6 @@
 // #import ./sky-and-lensing/bindings.wgsl
 // #import ./sky-and-lensing/hash.wgsl
 // #import ./sky-and-lensing/sky-geometry.wgsl
-// #import ./sky-and-lensing/stars.wgsl
 // #import ./sky-and-lensing/lens-model.wgsl
 // #import ./sky-and-lensing/spectra.wgsl
 // #import ./sky-and-lensing/sky-layers.wgsl
@@ -15,7 +14,7 @@
 // Surface-Brightness Conservation + Sparkler Clumps across Einstein Rings, Einstein Cross Quasars
 // with Fermat Time-Delay Flares, Multi-Subhalo Galaxy Clusters & Compound Double Rings), Zero-Floor
 // [0..2.5] 4-Pi Multi-Shell 3D Cosmological Deep Field (conservative half-cell voxel pruning + 3D
-// turbulence texture), Subtle Kroupa-IMF 3D Milky Way Stars, 64x64 Tile-Masked Dynamic Near-Field
+// turbulence texture), 64x64 Tile-Masked Dynamic Near-Field
 // Star Diffraction Spikes, SBF Grain, Detector Artefacts, and Chromaticity-Preserving Lupton HDR.
 //
 // The helpers live in ./sky-and-lensing/ (one module per concern); this file keeps the entry points.
@@ -128,25 +127,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let ccd_bleed = select(u_sky.sky_fx_cfg.w, 0.0, obs.counts_pad.z == 2u);
     let mode_b_active = u32(round(u_sky.artefact_cfg.w)) > 0u;
 
-    let in_disc_w = observer_in_disc_weight(eye_3d);
+    i_total = i_fg + t_fg * (i_bg + i_cluster_members);
 
-    // Mode A Extragalactic Skybox (`i_bg + i_cluster_members`):
-    // Contains ONLY Cosmological Deep-Field galaxies (`z = 0.05..5.5`) and 3D neighboring group/cluster galaxies —
-    // ZERO spherical skybox star shells! Every star in Mode A is a true 3D `ARCHETYPE_POINT_STAR` splat living
-    // physically inside the 3D galaxy disc, spiral arms, bar, bulge, and 3D octree cells (`camera-starfield.ts`).
-    var i_scene = i_fg + t_fg * (i_bg + i_cluster_members);
-
-    // Layer 3 & 4 (Milky Way Observer Foreground — ONLY active when emulating an Earth/L2 survey cutout in Mode B!):
-    let mw_obs_w = select(0.0, 1.0 - in_disc_w, mode_b_active);
-    if (cirrus_str > 1e-3 && (mode_b_active || cirrus_str > 0.35) && (obs.sky_cfg.x > 0.5 || obs.sky_cfg.y > 0.5)) {
-      i_scene = scene_galactic_cirrus(i_scene, eye_3d, dir_unlens, lam_um, seed, cirrus_str, in_disc_w);
+    // Galactic cirrus is an Earth-observer foreground that will move to the observing context with the survey foreground.
+    if (cirrus_str > 1e-3 && (mode_b_active || cirrus_str > 0.35) && obs.sky_cfg.x > 0.5) {
+      let in_disc_w = observer_in_disc_weight(eye_3d);
+      i_total = scene_galactic_cirrus(i_total, eye_3d, dir_unlens, lam_um, seed, cirrus_str, in_disc_w);
     }
-
-    let i_mw_fg_stars = scene_milky_way_foreground_stars(
-      eye_3d, dir_unlens, p_px, px_per_rad, lam_um, w_u, h_u, seed, mw_obs_w, spike_mode, spike_str, star_rings, ccd_bleed,
-    );
-
-    i_total = i_scene + i_mw_fg_stars;
 
     // presentMode == 2u: Canonical full-scene Mode A linear flux readback in resolution-invariant nMgy/px
     if (obs.counts_pad.z == 2u) {

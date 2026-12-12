@@ -35,6 +35,7 @@ import {
   embedViewportMetadata,
   exportSplatsToDotSplat,
   exportSplatsToPly,
+  parseGalaxyState,
   serializeGalaxyState,
   snapshotViewportState,
 } from './photometric/export';
@@ -62,7 +63,6 @@ import type {
   DebugOverlayConfig,
   DiffractionSpikeMode,
   ObsState,
-  PersistentGalaxyState,
   ProceduralGalaxyParams,
   QualityTierId,
   ShaderDebugMode,
@@ -767,7 +767,6 @@ async function boot(): Promise<void> {
     .name('Galactic IFN Dust Cirrus')
     .listen()
     .onChange(markDirty);
-  fLens.add(obs, 'enableMilkyWayStars').name('Foreground stars').listen().onChange(markDirty);
   fLens
     .add(obs, 'spikeMode', {
       'HST 4-Vane Cross Spikes': 'hst_4vane',
@@ -813,20 +812,16 @@ async function boot(): Promise<void> {
       {
         toggleIsolated: () => {
           const isolate = Boolean(
-            (obs.enableDeepField && (obs.deepFieldDensity ?? 0) > 0) ||
-              obs.enableMilkyWayStars ||
-              (obs.cirrusStrength ?? 0) > 0,
+            (obs.enableDeepField && (obs.deepFieldDensity ?? 0) > 0) || (obs.cirrusStrength ?? 0) > 0,
           );
           if (isolate) {
             if ((obs.cirrusStrength ?? 0) > 0.005) {
               savedCirrusBeforeIsolate = obs.cirrusStrength ?? 0.14;
             }
             obs.enableDeepField = false;
-            obs.enableMilkyWayStars = false;
             obs.cirrusStrength = 0.0;
           } else {
             obs.enableDeepField = true;
-            obs.enableMilkyWayStars = true;
             if ((obs.deepFieldDensity ?? 0) <= 0.01) {
               obs.deepFieldDensity = 0.35;
             }
@@ -1245,7 +1240,6 @@ async function boot(): Promise<void> {
   fTng.add(params, 'ramPressure', 0, 1, 0.02).name('Jellyfish Ram Pressure').listen().onChange(markScrubDirty);
   fTng.add(params, 'gcSwarm', 0, 1, 0.02).name('Globular Cluster Swarm').listen().onChange(markScrubDirty);
   fTng.add(params, 'companions', 0, 1, 0.05).name('Nearby Dwarf Satellites').listen().onChange(markScrubDirty);
-  fTng.add(params, 'ovStar', 0, 1, 0.02).name('Placed Foreground MW Star').listen().onChange(markScrubDirty);
   fTng.close();
 
   // =========================================================================
@@ -1349,7 +1343,7 @@ async function boot(): Promise<void> {
   // =========================================================================
   const fExport = analysisPanel.addFolder('History & export');
   const restoreJson = (snap: string): void => {
-    const parsed = JSON.parse(snap) as PersistentGalaxyState;
+    const parsed = parseGalaxyState(snap);
     Object.assign(params, ensureParamDefaults(parsed.params));
     Object.assign(camera, parsed.camera, {
       width: canvas.width,

@@ -339,11 +339,6 @@ export function fromVotesPhotometricFull(
   if (odd === 'dust' || v.dust > 0.45) {
     params.dust = Math.max(params.dust, 0.92);
   }
-  if (v.star >= 0.14) {
-    params.ovStar = clamp(0.35 + 0.8 * v.star, 0.35, 0.92);
-    params.ovStarDist = 1.45;
-    params.ovStarAngleDeg = Math.round(rr() * 360);
-  }
 
   return {
     params,

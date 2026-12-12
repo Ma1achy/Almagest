@@ -149,6 +149,7 @@ export interface ProceduralGalaxyParams {
   seed: number;
   nStellar: number;
   nDustEmit: number;
+  /** Explicit scene-local foreground star splats. */
   nFgStars: number;
   bulge: number;
   bulgeSize: number;
@@ -282,15 +283,9 @@ export interface ProceduralGalaxyParams {
   mNode1Deg?: number;
   mNode2Deg?: number;
 
-  // --- Nearby Dwarf Companions, Placed 3D Stars & Subject/Artefact Scenarios ---
+  // --- Nearby Dwarf Companions & Subject/Artefact Scenarios ---
   /** Nearby 3D dwarf satellite companion density in [0, 1] (spawns 1..3 dwarf satellites at 4..9 h_R). */
   companions?: number;
-  /** Placed bright 3D Milky Way star overlay brightness in [0, 1] (Rosse 'Layered: *' presets). */
-  ovStar?: number;
-  /** Polar radial offset of placed 3D foreground star in h_R. */
-  ovStarDist?: number;
-  /** Polar azimuth angle of placed 3D foreground star (deg). */
-  ovStarAngleDeg?: number;
   /** Primary scene subject ('galaxy' default, 'star' lone star, 'artefact' calibration exposure). */
   subjectMode?: SubjectMode;
   /** Lone star subject brightness in [0, 1]. */
@@ -325,10 +320,9 @@ export interface ObsState {
   /** GPU false-colour shader inspection mode (0 = normal photometric). */
   shaderDebugMode?: ShaderDebugMode;
 
-  // --- Stage S0 v3 Cosmological Deep Field, Milky Way Stars & Keeton (2001) Lensing ---
+  // --- Stage S0 v3 Cosmological Deep Field & Keeton (2001) Lensing ---
   enableDeepField?: boolean;
   deepFieldDensity?: number;
-  enableMilkyWayStars?: boolean;
   spikeMode?: DiffractionSpikeMode;
   spikeStrength?: number;
 

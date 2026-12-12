@@ -42,8 +42,6 @@ struct CameraOpticsUniform {
 @group(0) @binding(7) var s_turb3d: sampler;
 @group(0) @binding(8) var<uniform> u_vol: VolumetricUniform;
 @group(0) @binding(9) var t_godray_half: texture_2d<f32>;
-@group(0) @binding(10) var t_ext3d: texture_3d<f32>;
-@group(0) @binding(11) var s_ext3d: sampler;
 @group(0) @binding(12) var t_psf_sprite: texture_2d<f32>;
 @group(0) @binding(13) var s_psf_sprite: sampler;
 @group(0) @binding(14) var<storage, read> auto_exp_ro: array<f32>;

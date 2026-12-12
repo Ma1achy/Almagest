@@ -23,15 +23,15 @@ const sceneFields = [
   'ramAngleDeg', 'gcSwarm', 'winding', 'vary', 'prolate', 'boxyA4', 'isophoteTwistDeg', 'coreBreak',
   'sbfStrength', 'jetStrength', 'jetTiltDeg', 'shellTime', 'shellAxisDeg', 'streamCount', 'outerTail',
   'irregularMode', 'mergerActive', 'mStage', 'mTime', 'mPeri', 'mSpin1', 'mSpin2', 'mTilt', 'mEcc',
-  'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions', 'ovStar',
-  'ovStarDist', 'ovStarAngleDeg', 'subjectMode', 'starSubjectBright',
+  'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
+  'subjectMode', 'starSubjectBright',
 ] as const satisfies readonly (keyof ProceduralGalaxyParams)[];
 
 const observationFields = [
   'surveyPreset', 'bandIds', 'bandWavelengthsUm', 'bandLabels', 'distanceMpc', 'redshiftZ',
   'displayPsfSigmaPx', 'exposureScale', 'enableDust', 'presentMode', 'viewSurveyMode', 'telescopeOptics',
   'provenanceFilter', 'dustStepsPerSlab', 'displayGainMult', 'halphaNarrowbandWeight', 'shaderDebugMode',
-  'enableDeepField', 'deepFieldDensity', 'enableMilkyWayStars', 'spikeMode', 'spikeStrength',
+  'enableDeepField', 'deepFieldDensity', 'spikeMode', 'spikeStrength',
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'starRings', 'ccdBleed', 'luptonQ',
@@ -126,6 +126,18 @@ export function encodeStateToHash(state: PersistentGalaxyState): string {
   return '#state=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** Ignore retired observer foreground keys so older scenes can still be restored. */
+export function parseGalaxyState(json: string): PersistentGalaxyState {
+  const state = JSON.parse(json) as PersistentGalaxyState;
+  if (state?.obs) Reflect.deleteProperty(state.obs, 'enableMilkyWayStars');
+  if (state?.params) {
+    for (const key of ['ovStar', 'ovStarDist', 'ovStarAngleDeg']) {
+      Reflect.deleteProperty(state.params, key);
+    }
+  }
+  return state;
+}
+
 /** Decode state from a URL hash string (returns null if invalid/absent). */
 export function decodeStateFromHash(hash: string): PersistentGalaxyState | null {
   if (!hash.startsWith('#state=')) return null;
@@ -134,7 +146,7 @@ export function decodeStateFromHash(hash: string): PersistentGalaxyState | null 
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as PersistentGalaxyState;
+    const parsed = parseGalaxyState(new TextDecoder().decode(bytes));
     return parsed?.version === 'galaxy-jepa-s0-v2' ||
       parsed?.version === 'galaxy-jepa-s0-v3' ||
       parsed?.version === 'galaxy-jepa-s0-v4' ||

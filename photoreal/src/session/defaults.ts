@@ -25,7 +25,6 @@ export function makeDefaultObs(): ObsState {
     shaderDebugMode: 0,
     enableDeepField: true,
     deepFieldDensity: 0.35,
-    enableMilkyWayStars: true,
     spikeMode: s.defaultSpikeMode ?? 'hst_4vane',
     spikeStrength: 0.9,
     enableLensing: false,
@@ -116,7 +115,6 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.shellAxisDeg ??= 25;
   p.outerTail ??= 0;
   p.companions ??= 0;
-  p.ovStar ??= 0;
   p.mergerActive ??= false;
   p.mStage ??= 1.2;
   p.mPeri ??= 1.0;

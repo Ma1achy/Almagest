@@ -120,7 +120,6 @@ export function mergerProgenitorParams(
     intrinsicLum1e6LsunR: p.intrinsicLum1e6LsunR * share,
     // Scene-level overlays belong to the first spec only.
     nFgStars: gIdx === 0 ? p.nFgStars : 0,
-    ovStar: gIdx === 0 ? p.ovStar : 0,
   };
   if (inp.type === 'elliptical') {
     Object.assign(out, ELLIPTICAL_STRUCTURE);

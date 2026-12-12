@@ -569,7 +569,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
       fname,
       `window.__galaxyViewer.setPreset('Grand design');
        window.__galaxyViewer.setSurveyPreset('${pid}');
-       window.__galaxyViewer.setObs({ deepFieldDensity: 0.35, enableMilkyWayStars: true });
+       window.__galaxyViewer.setObs({ deepFieldDensity: 0.35 });
        window.__galaxyViewer.setCamera({ inclDeg: 32, azDeg: 18, paDeg: 12, zoom: 1.15, panGal: [0,0,0] });`,
     );
   }
@@ -581,14 +581,14 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   const e0ZeroSky = await captureV4(
     'v4_s2_01_smooth_round_zero_sky.png',
     `window.__galaxyViewer.setPreset('Smooth, round');
-     window.__galaxyViewer.setObs({ deepFieldDensity: 0.0, enableMilkyWayStars: false, cirrusStrength: 0.0 });`,
+     window.__galaxyViewer.setObs({ deepFieldDensity: 0.0, cirrusStrength: 0.0 });`,
   );
   // Corner of isolated E0 at deepFieldDensity = 0.0 must be pitch black (<= 2 / 255)!
   expect(e0ZeroSky.cornerMax).toBeLessThanOrEqual(2);
 
   await captureV4(
     'v4_s2_02_cigar_prolate_e7.png',
-    `window.__galaxyViewer.setObs({ enableDeepField: true, deepFieldDensity: 0.35, enableMilkyWayStars: true, cirrusStrength: 0.12 });
+    `window.__galaxyViewer.setObs({ enableDeepField: true, deepFieldDensity: 0.35, cirrusStrength: 0.12 });
      window.__galaxyViewer.setPreset('Cigar-shaped');`,
   );
   await captureV4('v4_s2_03_centaurus_a.png', `window.__galaxyViewer.setPreset('centaurus_a');`);
@@ -710,7 +710,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
       `if (${ki} === 0) {
          window.__galaxyViewer.setPreset('Grand design');
          window.__galaxyViewer.setSurveyPreset('hst_true_halpha');
-         window.__galaxyViewer.setObs({ deepFieldDensity: 0.0, enableMilkyWayStars: false, cirrusStrength: 0.0 });
+         window.__galaxyViewer.setObs({ deepFieldDensity: 0.0, cirrusStrength: 0.0 });
          window.__galaxyViewer.setCamera({ inclDeg: 18, azDeg: 15, paDeg: 10, zoom: 1.25, panGal: [0, 0, 0] });
        }
        window.__galaxyViewer.setParams({ knots: ${kv} });`,
@@ -745,7 +745,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     };
     v.setPreset('Grand design');
     v.setSurveyPreset('hst_true_halpha');
-    v.setObs({ enableDeepField: true, deepFieldDensity: 0.35, enableMilkyWayStars: true, cirrusStrength: 0.14 });
+    v.setObs({ enableDeepField: true, deepFieldDensity: 0.35, cirrusStrength: 0.14 });
     v.setCamera({ width: 1440, height: 900, inclDeg: 34, azDeg: 20, zoom: 1.2, panGal: [0, 0, 0] });
 
     const measureScenario = async (frames: number, stepFn: (f: number) => [boolean, number]): Promise<{ avgTotalMs: number; avgCpuMs: number; activePrims: number }> => {

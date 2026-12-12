@@ -55,12 +55,13 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     }
   });
 
-  // SHA-256 of the emitted bytes at 05a9626, including the packed flags and seed words.
+  // SHA-256 of the emitted bytes at 8fb8985 (itself identical to 05a9626 for isolated galaxies),
+  // with no Milky Way overlay, including the packed flags and seed words.
   it.each([
-    ['spiral', '84b1cb740b5fdb4e4de8472fee5deaae4ebc5fd19a20728695c18e88bdb5f317'],
-    ['barred', 'b59f323f7b5787cdda7f8c07e14b0c731475e3db07e96fbd49f8048b79626357'],
+    ['spiral', '06f3c405b602f8295018c589a46389a95db7e8db4daa6072913ed69685f5af65'],
+    ['barred', '20eb7acfac7700819c29ed398b0e597ef603d6e6136a34c8521c3fbfffff962d'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
-    const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, ovStar: 0.8, nFgStars: 2 });
+    const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
     expect(createHash('sha256').update(splats).digest('hex')).toBe(hash);
   });
 
@@ -129,7 +130,6 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
         mergerMassRatio: 1,
         nStellar: 600,
         nDustEmit: 0,
-        ovStar: 0.8,
         nFgStars: 2,
       });
       const words = new Uint32Array(splats.buffer);
@@ -140,7 +140,7 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
       return light;
     };
     const isolated = foreground(false);
-    expect(isolated).toHaveLength(6);
+    expect(isolated).toHaveLength(2);
     expect(foreground(true)).toEqual(isolated);
   });
 

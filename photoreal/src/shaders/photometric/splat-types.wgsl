@@ -114,7 +114,7 @@ struct ObsUniform {
   display_weights: vec4<f32>, // xyz = presentation RGB weights [w_R, w_G, w_B]; w = display_gain
   reserved0: vec4<f32>,       // x = proj_mode (0=orbit, 1=pinhole_fly), y = focal_px, z = near_clip, w = exposure_scale
   lens_cfg1: vec4<f32>,       // x = cos_lens_pa, y = sin_lens_pa, z = shear_g1, w = shear_g2
-  sky_cfg: vec4<f32>,         // x = enable_deep_field, y = enable_mw_stars, z = spike_mode, w = spike_strength
+  sky_cfg: vec4<f32>,         // x = enable_deep_field, y = reserved padding, z = spike_mode, w = spike_strength
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
 }
 
@@ -555,7 +555,7 @@ fn eval_volumetric_inscatter_rgb(
 }
 
 // Monotonic 13-bit depth encoder [0..8190] eliminating 7-bit mantissa horizontal slab banding (`128.0 - mu_v.z` 0.5-1.0 h_R steps!):
-//   - Foreground Milky Way stars: 0u (always closest)
+//   - Scene foreground star splats: 0u (always closest)
 //   - Orbit mode (`!is_pinhole`, input = view-space `z_hit` where +Z is toward camera):
 //     uniform 0.00391 h_R (~13.7 pc) linear resolution across z_hit in [-16, +16] h_R (256x finer, zero float exponent jump!)
 //   - Pinhole Fly mode (`is_pinhole`, input = positive ray distance `depth > 0`):

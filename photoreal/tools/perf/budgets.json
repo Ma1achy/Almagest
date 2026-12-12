@@ -170,7 +170,7 @@
       }
     },
     "deep_field": {
-      "label": "Deep field with Milky Way stars and cirrus",
+      "label": "Deep field with cirrus",
       "scene": {
         "preset": "rosse_deep_field",
         "params": {
@@ -180,7 +180,6 @@
       "instrument": {
         "obs": {
           "enableDeepField": true,
-          "enableMilkyWayStars": true,
           "cirrusStrength": 0.6
         }
       },
