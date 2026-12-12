@@ -12,6 +12,9 @@ export interface FilmFrame {
   seconds: number;
   fNumber: number;
   automatic: boolean;
+  program?: 'Av'|'Tv'|'P'|'Auto';
+  index?: number;
+  metering?: 'centre'|'whole'|'spot';
   tracking: boolean;
   crop: number;
   frame: number;
@@ -104,9 +107,12 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(0,width,height,pitch,diagonal);
   put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
   const bulb = body.bulb && seconds > body.shutterS![1]!;
-  put(2,f,seconds,Number(frame.automatic && !bulb),+frame.tracking);
+  const program = frame.program;
+  const priority = program === 'Av' ? 2 : program === 'P' ? 3 : program === 'Auto' ? 4 : 1;
+  put(2,f,seconds,frame.automatic && (!bulb || priority > 1) ? priority : 0,+frame.tracking);
+  put(467,frame.metering==='whole' ? 1 : frame.metering==='spot' ? 2 : 0);
   put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
-  put(4,p.iso,p.criticalS,p.p,body.k!);
+  put(4,frame.index ?? p.iso,p.criticalS,p.p,body.k!);
   put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));
   put(6,...lens.focusShiftUm!,lens.lateralUm!);
   put(7,...p.mtf50,lens.aberrationUm!);

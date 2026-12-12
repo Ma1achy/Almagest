@@ -1,0 +1,39 @@
+import {expect,it} from 'vitest';
+import {compile,currentGraph,graph,library} from '../../src/graph/observe';
+import {RendererSession,defaultSessionState} from '../../src/session/renderer-session';
+import {decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/photometric/export';
+
+function session():RendererSession {
+  return Object.assign(Object.create(RendererSession.prototype),defaultSessionState(640,480));
+}
+
+for (const device of library) it('lowers and restores '+device.name,()=>{
+  const s=session();
+  const plan=compile(graph(device));
+  plan.install(s);
+  expect(plan.passes).toHaveLength(8);
+  if ('survey' in device && !device.ideal) {
+    const legacy=session();
+    legacy.obs.viewSurveyMode='mode_a';
+    legacy.applySurveyPreset(device.survey);
+    expect(JSON.stringify(s.obs)).toBe(JSON.stringify(legacy.obs));
+  }
+  const {scene}=snapshotViewportState({version:'galaxy-jepa-s0-v4',params:s.params,camera:s.camera,obs:s.obs},null);
+  const saved=decodeStateFromHash(encodeStateToHash(scene));
+  expect(currentGraph(saved!.obs)).toEqual(graph(device));
+});
+
+it('checks inputs before committing edits and lowers the direct route',()=>{
+  const g=graph(library[0]!);
+  const optics=g.nodes[2]!;
+  optics.source='Medium';
+  expect(()=>compile(g)).toThrow(/Radiance/);
+  optics.source='Scene';
+  const s=session();
+  s.obs.enableLensing=true;
+  compile(g).route(s.obs);
+  expect(s.obs.enableLensing).toBe(false);
+  expect(compile(currentGraph(s.obs)).passes).toHaveLength(7);
+  g.nodes[1]!.source='Propagation';
+  expect(()=>compile(g)).toThrow();
+});
