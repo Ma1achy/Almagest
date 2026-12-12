@@ -89,7 +89,7 @@ try {
             const i=(y>>6)*6+(x>>6);
             for(let c=0;c<3;c++) swatch.data[4*(y*384+x)+c]=gain*h[i][perm[c]];
           }
-          const scan=await swatch.run({id,fNumber,crop:2},'scan');
+          const scan=await swatch.run({id,fNumber,crop:2,seconds:.01,cdPerUnit:100},'scan');
           const patches=h.slice(0,24).map((_,i)=>{
             const mean=[0,0,0];
             for(let y=16;y<48;y++) for(let x=16;x<48;x++)for(let c=0;c<3;c++)
@@ -166,16 +166,26 @@ try {
       const fog=await run({id:'cinestill',crop},'density');
       data.fill((background+speed*1e5)/q,mid,mid+3);
       const ring=await run({id:'cinestill',crop},'density');
-      const radial=Array.from({length:80},()=>[0,0,0,0]);
+      const radial=Array.from({length:80},()=>[0,0,0,0,0]);
+      let sum=0;
       for(let i=0;i<w*h;i++){
+        const returned=ring[i*4+3]-fog[i*4+3];
+        sum+=returned;
         const row=radial[Math.round(Math.hypot(i%w-256,Math.floor(i/w)-256))];
         if(!row) continue;
         for(let c=0;c<3;c++) row[c]+=ring[i*4+c]-fog[i*4+c];
-        row[3]++;
+        row[3]+=returned;
+        row[4]++;
       }
-      // Isolate red excess as in the photographic R-G measurement.
-      // Total red density includes the much brighter neutral PSF wings.
-      const peak=radial.map(([r,g,b,n],i)=>[i*pitch,r/n,g/n,b/n]).slice(25).sort((a,b)=>(b[1]-b[2])-(a[1]-a[2]))[0];
+      // Locate the return in linear illuminance. A maximum of developed
+      // density confounds grain, direct PSF, toe and the reflected light.
+      // Still test the developed colour at that same physical radius.
+      const profile=radial.map(([r,g,b,light,n],i)=>[i*pitch,r/n,g/n,b/n,light/n]);
+      const peak=profile.reduce((best,row)=>row[4]>best[4]?row:best);
+      if(!background) {
+        metrics.returnProfile=profile;
+        metrics.returnFraction=sum/(speed*1e5);
+      }
       return peak;
     }
     metrics.ring=await haloProfile(0);
@@ -369,6 +379,7 @@ try {
     assert.ok(Math.abs(darkRadius/(254/Math.sqrt(1.48**2-1))-1)<.1 && red>green && red>blue);
     const [radius,r,g,b] = results.ringOverSky;
     assert.ok(Math.abs(radius/(254/Math.sqrt(1.48**2-1))-1)<.1 && r>g && g>b);
+    assert.ok(Math.abs(results.returnFraction-.03/1.03)<.0001);
     assert.ok(results.reciprocity.every(d=>Math.abs(d)<.015));
     assert.ok(Object.values(results.wedge).every(d=>d<.03));
     assert.ok(Math.abs(results.grain.trix[1]/17-1)<.07);

@@ -278,6 +278,7 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let far = disc(p,r*2.0,0.0,false);
   let outer = disc(p,r*4.0,0.0,false);
   e = e*0.98+0.005*(near+critical+far+outer)+cfg[10].z*ghost*vec3f(0.65,1,0.8);
+  var returnRed = 0.0;
   if (cfg[8].x>0.0) {
     // r = 2d tan(theta_c). The subcritical base-air return is
     // Fresnel suppressed (normal reflectance ~3.75%). High angle
@@ -287,6 +288,7 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     let skirt = disc(p,r*1.65,1.18/1.65,false);
     let second = disc(p,r*2.7,2.0/2.7,false);
     let back = 0.04*critical+0.528*first+0.352*skirt+0.08*second;
+    returnRed = cfg[8].x*back.r/(1.0+cfg[8].x);
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
   let effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
@@ -298,7 +300,10 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     let transfer = 1.0-0.065*smoothstep(36500.0,39500.0,edge);
     density *= cfg[13].rgb*transfer;
   }
-  dst[idx(p)] = vec4f(density,1);
+  // Preserve the returned red illuminance in the unused density alpha
+  // for radiometric tests, before reciprocity, grain and H&D.
+  let returnedLux = returnRed*0.78539816*cfg[1].w/(f*f);
+  dst[idx(p)] = vec4f(density,returnedLux);
 }
 
 // Integral film: lateral diffusion acts on transferred dye, then light
