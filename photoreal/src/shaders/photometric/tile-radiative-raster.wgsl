@@ -129,24 +129,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     is_pinhole,
   );
   let o_ray_const = select(
-    vec3<f32>(0.0, 0.0, 1.0 / max(abs(persp), 1e-6)),
+    vec3<f32>(0.0, 0.0, obs.reserved0.y / s_px_ortho),
     vec3<f32>(0.0, 0.0, 0.0),
     is_pinhole,
   );
   let dv_tile0 = vec3<f32>((xp0 - cx) * step_persp, (yp0 - cy) * step_persp, -1.0);
 
-  var o_ray = vec3<f32>(0.0);
-  var d_v = vec3<f32>(0.0, 0.0, -1.0);
-  if (is_pinhole) {
-    o_ray = vec3<f32>(0.0, 0.0, 0.0);
-    d_v = vec3<f32>((xp - cx) * step_persp, (yp - cy) * step_persp, -1.0);
-  } else if (persp != 0.0) {
-    o_ray = o_ray_const;
-    d_v = vec3<f32>((xp - cx) * step_persp, (yp - cy) * step_persp, -1.0);
-  } else {
-    o_ray = vec3<f32>((xp - cx) * inv_s_ortho, (yp - cy) * inv_s_ortho, 0.0);
-    d_v = vec3<f32>(0.0, 0.0, -1.0);
-  }
+  let d_v = vec3<f32>((xp-cx)*step_persp, (yp-cy)*step_persp, -1.0);
   let sqrt_d_v_norm2 = sqrt(dot(d_v, d_v));
   let d_v_hat = d_v / max(sqrt_d_v_norm2, 1e-6);
   let d_gal_hat = normalize(vec3<f32>(
@@ -232,7 +221,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           sh_uy[tid] = ay - dot(ay, dhat) * dhat;
           sh_dhat_chord[tid] = vec4<f32>(dhat, inv_dtn);
         } else {
-          let do_c = o_ray_const - pl.mu_qmax.xyz;
+          // Rebase each orbit ray at the pivot plane. Whiten only
+          // local offsets to avoid cancelling two D_A-sized f32 values.
+          let do_c = vec3<f32>(dv_tile0.xy * o_ray_const.z, 0.0) - pl.mu_qmax.xyz;
           sh_u00[tid] = vec3<f32>(
             dot(pl.a_row0.xyz, do_c),
             dot(pl.a_row1.xyz, do_c),
@@ -247,7 +238,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           sh_ux[tid] = vec3<f32>(pl.a_row0.x, pl.a_row1.x, pl.a_row2.x) * step_persp;
           sh_uy[tid] = vec3<f32>(pl.a_row0.y, pl.a_row1.y, pl.a_row2.y) * step_persp;
           let arch = arch_u & 7u;
-          if (is_full_scene && (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW) &&
+          if (is_pinhole && is_full_scene && (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW) &&
               misses_perspective_tile(sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], pl.mu_qmax.w)) {
             // Zero bounds encode x=-16384, so the existing per-pixel AABB test rejects this entry.
             sh_aabb_arch[tid] = vec2<u32>(0u);
@@ -315,12 +306,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           let dc = sh_dhat_chord[k];
           chord_len = dc.w;
         } else {
-          let o_tilde = sh_u00[k];
+          let o_tilde = sh_u00[k] + o_ray_const.z * (fx_loc * sh_ux[k] + fy_loc * sh_uy[k]);
           let d_tilde = sh_dhat_chord[k].xyz + fx_loc * sh_ux[k] + fy_loc * sh_uy[k];
           dt_norm2 = max(dot(d_tilde, d_tilde), 1e-12);
           let inv_dt_norm = inverseSqrt(dt_norm2);
           t_star = -dot(o_tilde, d_tilde) / dt_norm2;
           u_loc = o_tilde + t_star * d_tilde;
+          t_star += o_ray_const.z;
           chord_len = sqrt_d_v_norm2 * inv_dt_norm;
         }
         let q_perp = dot(u_loc, u_loc);
@@ -330,7 +322,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         if (q_perp <= q_max_k) {
           let log2_diam_px = f32((arch_word >> 24u) & 0xffu) * 0.0625;
 
-          if (is_pinhole && is_full_scene) {
+          if (!is_ortho && is_full_scene) {
             let erf_arg = (near_clip - t_star) * sqrt(0.5 * dt_norm2);
             if (erf_arg >= 4.25) {
               continue;
@@ -345,7 +337,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             }
           }
 
-          let chord_emit = chord_len;
+          // Rectilinear pixels subtend cos³(field angle)/f² sr.
+          let chord_emit = chord_len / (sqrt_d_v_norm2 * sqrt_d_v_norm2 * sqrt_d_v_norm2);
           let chord_tau = chord_len;
 
           let ksi = sh_kd_seed_idx[k];
@@ -369,16 +362,27 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 du = t_star * (du - d * dot(d, du));
                 dv = t_star * (dv - d * dot(d, dv));
               }
-              // Gauss-Legendre on [-1/2,1/2], three nodes per axis.
+              // Gauss-Legendre on [-1/2,1/2] (NIST DLMF §3.5).
+              // A single sample misses narrow peaks between pixel centres.
+              // Use order four below one pixel per sigma, two otherwise.
               var integral = 0.0;
-              for (var j = -1; j <= 1; j++) {
-                for (var i = -1; i <= 1; i++) {
-                  let u = u_loc + sqrt(0.15) * (f32(i)*du + f32(j)*dv);
-                  integral += select(5.0,8.0,i==0) * select(5.0,8.0,j==0) * exp(-0.5*dot(u,u));
+              if (max(dot(du,du),dot(dv,dv)) > 1.0) {
+                let nodes = vec4<f32>(-0.4305681558,-0.1699905218,0.1699905218,0.4305681558);
+                let weights = vec4<f32>(0.1739274226,0.3260725774,0.3260725774,0.1739274226);
+                for (var j = 0; j < 4; j++) {
+                  let row = u_loc + nodes[j]*dv;
+                  let q = dot(row,row) + 2.0*dot(row,du)*nodes + dot(du,du)*nodes*nodes;
+                  integral += weights[j]*dot(weights, exp(-0.5*q));
                 }
+              } else {
+                let a = (du+dv)/sqrt(12.0);
+                let b = (du-dv)/sqrt(12.0);
+                let q = vec4<f32>(dot(u_loc+a,u_loc+a),dot(u_loc-a,u_loc-a),
+                                  dot(u_loc+b,u_loc+b),dot(u_loc-b,u_loc-b));
+                integral = dot(vec4<f32>(0.25),exp(-0.5*q));
               }
               overdraw += 1.0;
-              accum_rgb += trans_rgb * flux_k * (chord_emit * integral / 324.0);
+              accum_rgb += trans_rgb * flux_k * (chord_emit * integral);
             }
             continue;
           }

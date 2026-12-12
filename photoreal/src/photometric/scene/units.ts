@@ -1,3 +1,5 @@
+import { luminosityDistanceMpc } from './cosmology';
+import defaults from '../procedural_defaults.json';
 import { cameraFocalPx, cameraScalePx, type CameraState } from '../../rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 
@@ -7,7 +9,7 @@ export const kpcPerUnit = (rd: number) => rd / SCENE_RD;
 
 // Use the supplied dynamical scale when available. For legacy scenes infer
 // the median late-type r-band R50 (Shen et al. 2003, eq. 15, Table 1,
-// doi:10.1046/j.1365-8711.2003.06740.x). This is an exponential-disc
+// https://arxiv.org/abs/astro-ph/0301527). This is an exponential-disc
 // equivalent size prior, including for spheroids without a measured radius.
 export function galaxyScale(p: ProceduralGalaxyParams): number {
   if (p.kpcPerUnit !== undefined) {
@@ -25,7 +27,18 @@ export function galaxyScale(p: ProceduralGalaxyParams): number {
 // samples (D_A / f_px)^2 of the source plane, in squared scene units.
 export function renderGrid(p: ProceduralGalaxyParams, c: CameraState, o: ObsState) {
   const distance = o.distanceMpc * 1000 / (1 + o.redshiftZ) ** 2 / galaxyScale(p);
-  const focal = c.mode === 'fly' ? cameraFocalPx(c) : cameraScalePx(c) * distance;
+  const focal = c.mode === 'fly' || c.orbitDistance ? cameraFocalPx(c) : cameraScalePx(c) * distance;
   const pixelScaleArcsec = ARCSEC_PER_RAD / focal;
   return { pixelScaleArcsec, solidAngleArcsec2: pixelScaleArcsec ** 2, sourceArea: (distance / focal) ** 2 };
+}
+
+// The existing display stretch is calibrated to surface brightness in the
+// default field. Express that reference as an angular area once. A wider
+// pixel collects more photons, but should not bleach a calibrated fly view.
+// This conversion belongs after readout and never changes charge or taps.
+const zRef = defaults.default_redshift_z;
+const daRefKpc = 1000 * luminosityDistanceMpc(zRef) / (1 + zRef)**2;
+export function displayAreaRatio(p: ProceduralGalaxyParams, c: CameraState, o: ObsState) {
+  const reference = ARCSEC_PER_RAD * galaxyScale(p) / (daRefKpc * c.baseScale256);
+  return reference**2 / renderGrid(p,c,o).solidAngleArcsec2;
 }

@@ -167,7 +167,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let present_mode = obs.counts_pad.z;
   let is_full_scene = present_mode >= 1u;
   let is_star_like = archetype == ARCHETYPE_POINT_STAR || is_fg_star;
-  let is_gal_point_star = (archetype == ARCHETYPE_POINT_STAR) && (!is_fg_star);
+
   let min_s3 = obs.flux_cfg.z;
   let pos = sp.pos + res.dpos_da.xyz;
 
@@ -246,7 +246,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       var k_p = 1.0;
       if (persp != 0.0) {
         let denom = 1.0 - mu_v.z * abs(persp);
-        if (denom <= 0.08) {
+        if (denom <= obs.reserved0.z * abs(persp)) {
           tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
           return;
         }
@@ -270,7 +270,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // correction). Use the actual range for an off-axis point source.
     let slope = mu_v.xy * select(abs(persp) * s_eff_s / obs.cam_r2.w, s_eff_s / obs.reserved0.y, is_pinhole);
     let tot_2d_scale = source_area * s_eff_s * s_eff_s / (1.0 + dot(slope, slope));
-    let star_tot_flux_2d = flux_obs_eff * tot_2d_scale;
+
     // Four sigma plus the half diagonal includes the pixel-box tails.
     let ext_s = 4.0 * sqrt(reconstruction_var) + sqrt(0.5);
 
@@ -351,7 +351,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   } else {
     if (persp != 0.0) {
       let denom = 1.0 - mu_v.z * abs(persp);
-      if (denom <= 0.08) {
+      if (denom <= obs.reserved0.z * abs(persp)) {
         tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
         return;
       }
@@ -427,7 +427,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let q_adapt = 2.0 * log(max(max(peak_flux_unw, peak_tau_unw * tau_weight), 1e-12) / eps_cut);
   // A circular Gaussian leaves exp(-q/2) outside its support. Bound
   // the missing linear flux independently of exposure and magnification.
-  let q_max = select(clamp(q_adapt, q_lo, q_hi), -2.0 * log(eps_cut),
+  // Include every pixel whose box intersects that ellipse, even if its
+  // centre is outside. The smallest principal sigma bounds the whitening.
+  let min_px = min(s_conv.x,min(s_conv.y,s_conv.z)) * s_eff;
+  let radius = sqrt(-2.0 * log(eps_cut)) + sqrt(0.5) / min_px;
+  let q_max = select(clamp(q_adapt, q_lo, q_hi), radius * radius,
     present_mode == 2u && archetype == ARCHETYPE_DIFFUSE_STELLAR);
 
   // =========================================================================
@@ -452,10 +456,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     rho_2d = clamp(cov_xy / max(sqrt(max(var_x, 1e-4) * max(var_y, 1e-4)), 1e-4), -0.992, 0.992);
   } else {
     // Exact view-Z support radius of the oriented q_max ellipsoid: culls splats strictly behind near plane!
-    let p_abs = max(abs(persp), 1e-6);
+    let p_abs = obs.cam_r2.w / obs.reserved0.y;
     let eye_v = select(vec3<f32>(0.0, 0.0, 1.0 / p_abs), vec3<f32>(0.0, 0.0, 0.0), is_pinhole);
     let f_eff = select(obs.cam_r2.w / p_abs, max(obs.reserved0.y, 16.0), is_pinhole);
-    let d_near = select(0.08 / p_abs, max(obs.reserved0.z, 0.001), is_pinhole);
+    let d_near = obs.reserved0.z;
     let r_vz = sqrt(max(q_max * (m0.z * m0.z + m1.z * m1.z + m2.z * m2.z), 0.0)) * 1.04;
     if ((eye_v.z - mu_v.z) + r_vz <= d_near) {
       tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -477,7 +481,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       // Cancellation-free Binet-Cauchy / Lagrange cross-product + exact Schur determinant identity:
       let wx = cross(p0, col_x);
       let wy = cross(p0, col_y);
-      let wz = cross(p0, col_z);
+      // The axial term is parallel to col_z. Drop it before
+      // the cross product to preserve the transverse offset at D_A.
+      let wz = cross(mu_v.x * col_x + mu_v.y * col_y, col_z);
 
       let m_xx = dot(wx, wx) - q_max * dot(col_x, col_x);
       let m_yy = dot(wy, wy) - q_max * dot(col_y, col_y);
@@ -492,7 +498,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let inv_det = 1.0 / det_m;
         let u_c = (m_yy * b_x - m_xy * b_y) * inv_det;
         let v_c = (m_xx * b_y - m_xy * b_x) * inv_det;
-        let scale_schur = f_eff * (k_cone / max(vol_conv, 1e-9)) * inv_det * sqrt(max(q_max, 0.0));
+        let scale_schur = f_eff * (k_cone / vol_conv) * inv_det * sqrt(max(q_max, 0.0));
 
         cx_bound_px = obs.cam_r0.w + f_eff * u_c;
         cy_bound_px = obs.cam_r1.w + f_eff * v_c;

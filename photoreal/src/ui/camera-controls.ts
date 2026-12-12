@@ -1,4 +1,4 @@
-import { orbitDragScreenDelta, panOrbitScreenDelta, screenPointToGalaxyTarget3D, startGoToPoint3D,
+import { CAMERA_RESPONSE_SEC, orbitDragScreenDelta, panOrbitScreenDelta, screenPointToGalaxyTarget3D, startGoToPoint3D,
   zoomOrbitAtScreenPoint, type CameraControlMode, type FlyInputState } from '../rosse-core/camera';
 import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session';
 
@@ -37,6 +37,8 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
 
   const keysDown = new Set<string>();
   let dragging = false;
+  let pendingLogDolly = 0;
+  let cursor: [number,number] = [0,0];
   let dragButton = 0;
   let lastMouseX = 0;
   let lastMouseY = 0;
@@ -73,6 +75,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('pointerdown', (e) => {
+    pendingLogDolly = 0;
     if (e.pointerType === 'touch') {
       touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
       if (touches.size >= 2) {
@@ -124,7 +127,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
           camera.flySpeed = Number(nextSpeed.toFixed(4));
         } else {
           panOrbitScreenDelta(camera, (next.mx - pinch.mx) * sx, (next.my - pinch.my) * sy);
-          zoomOrbitAtScreenPoint(camera, scale, (next.mx - rect.left) * sx, (next.my - rect.top) * sy);
+          zoomOrbitAtScreenPoint(camera, scale, (next.mx - rect.left) * sx, (next.my - rect.top) * sy, renderer.getStructureAnchors());
         }
         pinch = next;
         presentationTap = null;
@@ -188,7 +191,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
       syncModeUi();
     } else {
       camera.panGal = target3D;
-      camera.zoom = Number(Math.min(Math.max(camera.zoom * 1.65, 0.1), 4096.0).toFixed(4));
+      zoomOrbitAtScreenPoint(camera, 1.65, camera.width/2, camera.height/2, renderer.getStructureAnchors());
     }
     markDirty();
   });
@@ -206,8 +209,10 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
         const rect = canvas.getBoundingClientRect();
         const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * camera.width;
         const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * camera.height;
-        const factor = Math.exp(-e.deltaY * 0.00145);
-        zoomOrbitAtScreenPoint(camera, factor, px, py);
+        const multiplier = e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? rect.height :
+          e.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(canvas).fontSize) : 1;
+        cursor = [px,py];
+        pendingLogDolly -= e.deltaY * multiplier * 0.00145;
         markDirty();
       }
     },
@@ -296,8 +301,18 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
     dragging = false;
   });
 
-  function readInput(): FlyInputState {
+  function readInput(dtSec: number): FlyInputState {
     const flying = camera.mode === 'fly';
+    if (flying) pendingLogDolly = 0;
+    if (pendingLogDolly) {
+      // Integrate wheel impulses in log distance. Reuse the flight
+      // response time and finish once residual motion is subpixel.
+      const residual = pendingLogDolly * Math.exp(-dtSec / CAMERA_RESPONSE_SEC);
+      const next = Math.abs(residual)*Math.max(camera.width,camera.height) < 0.5 ? 0 : residual;
+      zoomOrbitAtScreenPoint(camera,Math.exp(pendingLogDolly-next),...cursor,renderer.getStructureAnchors());
+      pendingLogDolly = next;
+      markDirty();
+    }
     const flyInput: FlyInputState = flying
       ? {
           forward: (keysDown.has('KeyW') ? 1 : 0) - (keysDown.has('KeyS') ? 1 : 0),

@@ -1,4 +1,4 @@
-import { renderGrid } from './scene/units';
+import { displayAreaRatio, renderGrid } from './scene/units';
 import { detectorUniforms } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { TelescopePass } from './gpu/telescope';
@@ -41,13 +41,14 @@ import {
   cameraScalePx,
   projectPoint3DToScreen,
   resolveCameraGeometry,
-  toUnifiedPinholeCamera,
+
   type CameraGeometryPolicy,
   type CameraState,
 } from '../rosse-core/camera';
 import {
   AUTO_EXPOSURE_HIST_BINS,
   PHYSICAL_CAMERA_PRESETS,
+  computeCameraPixelScaleArcsec,
   computeEffectiveCollectingAreaM2,
   evaluateDetectorElectronsAndSnr,
   resolveCameraPresetForState,
@@ -1351,11 +1352,8 @@ export class PhotometricGalaxyRenderer {
     const refOrig = cameraRefOrigin(camera);
     const isFly = camera.mode === 'fly';
     const nearClip = Math.max(camera.nearClip ?? 0.012, 1.5e-4);
-    const autoPerspVal =
-      !isFly && obs.presentMode === 1 && camera.persp === 0 && (camera.autoPersp ?? true) && camera.zoom > 10.0
-        ? Math.min(0.14, 0.032 * Math.log2(camera.zoom / 10.0))
-        : camera.persp;
-    const effCamera = autoPerspVal !== camera.persp ? { ...camera, persp: autoPerspVal } : camera;
+    const inverseDistance = isFly ? 0 : 1 / (camera.orbitDistance ?? Infinity);
+    const effCamera = camera;
 
     const lensSky = compileLensAndSkyUniforms(params, effCamera, obs, showCritCaustics);
     if (obs.observerLocation === 'in_situ') lensSky.extraUniformF32[25] = 0;
@@ -1390,11 +1388,12 @@ export class PhotometricGalaxyRenderer {
     f32[16] = rCam[1] ?? 0; f32[17] = rCam[4] ?? 1; f32[18] = rCam[7] ?? 0; f32[19] = refOrig[1] ?? 0;
     f32[20] = rCam[2] ?? 0; f32[21] = rCam[5] ?? 0; f32[22] = rCam[8] ?? 1; f32[23] = refOrig[2] ?? 0;
 
-    f32[24] = camera.width; f32[25] = camera.height; f32[26] = autoPerspVal; f32[27] = 0;
+    f32[24] = camera.width; f32[25] = camera.height; f32[26] = inverseDistance; f32[27] = 0;
     const grid = renderGrid(params, camera, obs);
     // Mode zero is the frozen Python parity ABI.
     f32[28] = grid.solidAngleArcsec2;
-    f32[29] = obs.presentMode === 0 ? 1 / camera.baseScale256 ** 2 : grid.sourceArea; f32[30] = 0.008; f32[31] = obs.enableDust ? 1.0 : 0.0;
+    f32[29] = obs.presentMode === 0 ? 1 / camera.baseScale256 ** 2 : grid.sourceArea;
+    f32[30] = 0.008; f32[31] = obs.enableDust ? 1.0 : 0.0;
     f32[32] = tilesX; f32[33] = tilesY; f32[34] = numTiles; f32[35] = this.maxTilePairs;
     f32[36] = compiledLut.kExt[0]; f32[37] = compiledLut.kExt[1]; f32[38] = compiledLut.kExt[2]; f32[39] = obs.provenanceFilter;
 
@@ -1482,7 +1481,7 @@ export class PhotometricGalaxyRenderer {
     const effCamCfg: PhysicalCameraConfig = {
       ...basePreset,
       apertureDiameterM: obs.apertureDiameterM ?? basePreset.apertureDiameterM,
-      focalLengthM: obs.focalLengthM ?? basePreset.focalLengthM,
+      focalLengthM: camera.focalLength_mm ? camera.focalLength_mm / 1000 : basePreset.focalLengthM,
       exposureTimeSec: obs.exposureTimeSec ?? basePreset.exposureTimeSec,
       stackCount: obs.stackCount ?? basePreset.stackCount,
       fullWellElectrons: obs.fullWellElectrons ?? basePreset.fullWellElectrons,
@@ -1541,11 +1540,13 @@ export class PhotometricGalaxyRenderer {
       detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
     }
     co[6] = Math.min(invShotGainNmgy, 0.05);
-    co[7] = camGainMult;
+    co[7] = camGainMult * displayAreaRatio(params,camera,obs);
+    co[34] = camera.digitalZoom ?? 1;
 
     co[8] = mbDx;
     co[9] = mbDy;
-    co[10] = trailSigmaPx(effCamCfg);
+    co[10] = trailSigmaPx(effCamCfg) * computeCameraPixelScaleArcsec(effCamCfg)
+      / renderGrid(params,camera,obs).pixelScaleArcsec;
     co[11] = this.isHdrCanvasActive ? 1.0 : 0.0;
 
     co[12] = effCamCfg.presetId === 'human_eye' ? 1.65 : 1.0;
@@ -1590,7 +1591,7 @@ export class PhotometricGalaxyRenderer {
     ae[8] = 0.20; // min_mult
     ae[9] = 6.50; // max_mult
     ae[10] = Math.max(obs.displayGainMult ?? 1.0, 0.05);
-    ae[11] = Math.max(baseDisplayGain, 1e-4);
+    ae[11] = baseDisplayGain * co[7]!;
 
     ae[12] = spotCx;
     ae[13] = spotCy;
@@ -2016,12 +2017,8 @@ export class PhotometricGalaxyRenderer {
           },
         );
       } else if (camera.mode !== 'fly') {
-        poses.push(
-          toUnifiedPinholeCamera(
-            { ...camera, zoom: Math.min(camera.zoom * 1.45, 4096) },
-            data.structureCtx.anchors,
-          ),
-        );
+        poses.push({ ...camera, zoom: camera.zoom * 1.45,
+          orbitDistance: camera.orbitDistance && camera.orbitDistance / 1.45 });
       }
       const req: LodWorkerRequest = {
         type: 'prefetch',
@@ -2087,6 +2084,7 @@ export class PhotometricGalaxyRenderer {
     ctx.telescope.prepare(
       {
         supplements,
+        pixelScaleArcsec: renderGrid(params, effCam, obs).pixelScaleArcsec,
         camera:
           dbg || obs.presentMode !== 1 ? PHYSICAL_CAMERA_PRESETS.ideal_space : this.opticalCamera,
         survey: {
@@ -2800,10 +2798,11 @@ export class PhotometricGalaxyRenderer {
       const camera = PHYSICAL_CAMERA_PRESETS[preset];
       ctx.telescope.prepare(
         {
+          pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
           camera: {
             ...camera,
             apertureDiameterM: obs.apertureDiameterM ?? camera.apertureDiameterM,
-            focalLengthM: obs.focalLengthM ?? camera.focalLengthM,
+            focalLengthM: camLocal.focalLength_mm ? camLocal.focalLength_mm / 1000 : camera.focalLengthM,
           },
           survey: { bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
         },

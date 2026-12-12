@@ -1,26 +1,143 @@
+import { bandKernel } from '../../src/photometric/observe/psf';
 import { describe, expect, it } from 'vitest';
-import { defaultCamera, projectPoint3DToScreen, resolveCameraGeometry } from '../../src/rosse-core/camera';
+import { readFileSync } from 'node:fs';
+import { cameraRotationMatrix, cameraFocalPx, cameraScalePx, defaultCamera, projectPoint3DToScreen, resolveCameraGeometry,
+  screenPointToGalaxyTarget3D, zoomOrbitAtScreenPoint, type CameraState } from '../../src/rosse-core/camera';
+import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../src/rosse-core/camera-state';
+import { defaultSessionState } from '../../src/session/renderer-session';
+import { luminosityDistanceMpc } from '../../src/photometric/scene/cosmology';
+import { galaxyScale, renderGrid } from '../../src/photometric/scene/units';
+import { findScenario } from '../../src/photometric/presets';
+import { observedFluxScale } from '../../src/photometric/spectra';
+import { decodeStateFromHash, encodeStateToHash, serializeGalaxyState } from '../../src/photometric/export';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
+import { computeCameraFRatio, computeCameraPixelScaleArcsec } from '../../src/photometric/camera-optics';
 
-describe('camera geometry policy', () => {
-  it('matches the orbit scale on the pivot plane while resolving foreground depth in native geometry', () => {
-    const orbit = { ...defaultCamera(272, 272), inclDeg: 0, azDeg: 0, zoom: 16 };
-    const literal = resolveCameraGeometry(orbit, 'literal');
-    const native = resolveCameraGeometry(orbit, 'native');
-    expect(literal).toBe(orbit);
-    expect(native.mode).toBe('fly');
-    const control = projectPoint3DToScreen(literal, .03, 0, 0)!;
-    expect(projectPoint3DToScreen(native, .03, 0, 0)![0]).toBeCloseTo(control[0], 4);
-
-    const nearZ = native.flyPos![2] / 2;
-    const near = projectPoint3DToScreen(native, .03, 0, nearZ)!;
-    expect(near[0] - 136).toBeCloseTo(2 * (control[0] - 136), 4);
-    expect(projectPoint3DToScreen(native, 0, 0, native.flyPos![2] + .2)).toBeNull();
+describe('physical camera', () => {
+  it('agrees with astropy.cosmology.Planck18 luminosity_distance (Mpc)', () => {
+    for (const [z,d] of [[.01,44.64710613],[.023,103.69175158],[.1,475.82226751],[.5,2919.62495218],
+      [1,6791.2689423],[2,15924.56665166]] as const) expect(luminosityDistanceMpc(z)).toBeCloseTo(d,4);
   });
 
-  it('honours explicitly chosen orthographic and weak perspective geometry', () => {
-    const ortho = { ...defaultCamera(), autoPersp: false };
-    const weak = { ...defaultCamera(), persp: .05 };
-    expect(resolveCameraGeometry(ortho, 'native')).toBe(ortho);
-    expect(resolveCameraGeometry(weak, 'native')).toBe(weak);
+  it('keeps a picked feature under the cursor and the optical field fixed over four decades', () => {
+    const {camera:c,params:p,obs:o} = defaultSessionState(800,600);
+    bindCamera(c,p,o);
+    const f = cameraFocalPx(c);
+    const start = c.orbitDistance!;
+    for (let i=0; i<14; i++) {
+      const point = screenPointToGalaxyTarget3D(c,460,310);
+      zoomOrbitAtScreenPoint(c,2,460,310);
+      const xy = projectPoint3DToScreen(c,...point)!;
+      expect(xy[0]).toBeCloseTo(460,1);
+      expect(xy[1]).toBeCloseTo(310,1);
+      expect(cameraFocalPx(c)/f).toBeCloseTo(1,10);
+    }
+    expect(start/c.orbitDistance!).toBeGreaterThan(10000);
+  });
+
+  it('G4.5 preserves the sampled ACS half-maximum width on a dolly', () => {
+    const {camera:c,params:p,obs:o} = defaultSessionState(512,512);
+    o.cameraPreset = 'hst_acs';
+    const lens = PHYSICAL_CAMERA_PRESETS.hst_acs;
+    const pitch = computeCameraPixelScaleArcsec(lens);
+    // Choose native sampling so the test includes ACS charge diffusion.
+    c.zoom = (648000/Math.PI) / (pitch * cameraScalePx(c) / c.zoom *
+      (o.distanceMpc*1000/(1+o.redshiftZ)**2/galaxyScale(p)));
+    bindCamera(c,p,o);
+    const width = () => {
+      const theta = renderGrid(p,c,o).pixelScaleArcsec;
+      const {radius:r,flux} = bandKernel(lens,.814,theta,32);
+      const centre = r*(2*r+2);
+      const half = flux[centre]!/2;
+      let j = 1;
+      while (flux[centre+j]! > half) j++;
+      const left = flux[centre+j-1]!;
+      return 2*theta*(j-1+(left-half)/(left-flux[centre+j]!));
+    };
+    const before = width();
+    zoomOrbitAtScreenPoint(c,2,256,256);
+    const after = width();
+    if (process.env.CAMERA_GOLDEN_INPUTS) console.log({pitch,before,after});
+    expect(after / before).toBeCloseTo(1,8);
+  });
+
+  it('G4.5 scales angular area as 1/N² at fixed pupil, preserves it when moving', () => {
+    const {camera:c,params:p,obs:o} = defaultSessionState(512,512);
+    o.cameraPreset = 'ideal_space';
+    bindCamera(c,p,o);
+    const grid = () => renderGrid(p,c,o);
+    const initial = grid();
+    const lens = {...PHYSICAL_CAMERA_PRESETS.ideal_space,focalLengthM:c.focalLength_mm!/1000};
+    expect(computeCameraPixelScaleArcsec(lens)).toBeCloseTo(initial.pixelScaleArcsec,8);
+    zoomOrbitAtScreenPoint(c,2,256,256);
+    expect(grid().pixelScaleArcsec).toBeCloseTo(initial.pixelScaleArcsec,9);
+    const before = computeCameraFRatio(lens);
+    lens.focalLengthM *= 2;
+    c.focalLength_mm = lens.focalLengthM*1000;
+    expect(grid().solidAngleArcsec2 / initial.solidAngleArcsec2).toBeCloseTo((before/computeCameraFRatio(lens))**2,10);
+  });
+
+  it('G4.4 preserves local surface brightness and gives Tolman dimming at fixed rest frequency', () => {
+    const {camera:c,params:p,obs:o} = defaultSessionState(512,512);
+    bindCamera(c,p,o);
+    function brightness(z: number, d: number) {
+      o.redshiftZ=z;
+      o.distanceMpc=d;
+      placeTarget(c,p,o);
+      const g = renderGrid(p,c,o);
+      return observedFluxScale(d,z)*g.sourceArea/g.solidAngleArcsec2;
+    }
+    const local = brightness(0,100);
+    expect(brightness(0,200)/local).toBeCloseTo(1,10);
+    for (const z of [.023,.1,.5,1,2]) expect(brightness(z,luminosityDistanceMpc(z))/local).toBeCloseTo((1+z)**-3,10);
+  });
+
+  it.each(['ideal_space','hst_acs'] as const)('reads v1 and writes a stable physical %s link', device => {
+    const state = {...defaultSessionState(800,600),version:'galaxy-jepa-s0-v5' as const};
+    state.obs.cameraPreset=device;
+    const old = {...state,camera:{...state.camera,zoom:3,persp:0,autoPersp:true}};
+    const first = decodeStateFromHash('#state='+Buffer.from(JSON.stringify(old)).toString('base64url'))!;
+    const v = JSON.parse(serializeGalaxyState(first)).camera;
+    expect(v.schema).toBe(2);
+    expect(v).not.toHaveProperty('fovYDeg');
+    expect(v.anchor.kpcPerUnit).toBe(galaxyScale(state.params));
+    if (device==='hst_acs') {
+      expect(v.focalLength_mm).toBe(1000*PHYSICAL_CAMERA_PRESETS.hst_acs.focalLengthM);
+      expect(v.digitalCrop.factor).toBeGreaterThan(0);
+    }
+    first.camera.digitalZoom=3;
+    const restored = decodeStateFromHash(encodeStateToHash(first))!;
+    expect(restored.camera.digitalZoom).toBeCloseTo(3);
+    expect(cameraScalePx(restored.camera)).toBeCloseTo(cameraScalePx(old.camera),4);
   });
 });
+
+// Supply the resolved inputs from golden.resolve_scene for a complete G4.8 run.
+const file = process.env.CAMERA_GOLDEN_INPUTS;
+const scenes: Record<string,{preset:string;camera:Partial<CameraState> & {persp?:number}}> = file
+  ? JSON.parse(readFileSync(file,'utf8')) : {spiral:{preset:'spiral',camera:{zoom:1.05}}};
+for (const [id,s] of Object.entries(scenes)) {
+  it('G4.8 '+id, () => {
+    const old = {...defaultCamera(512,512),...s.camera};
+    if (s.camera.persp) Object.assign(old,{orbitDistance:1/s.camera.persp});
+    const p = findScenario(s.preset).params;
+    const v = migrateCameraV1({...old,orbitDistance:undefined},p,defaultSessionState(512,512).obs);
+    const c = resolveCameraGeometry(restoreCamera(v),'native');
+    let worst=0;
+    // Probe a 3D volume around the centre of the field, including off-axis depths.
+    for(let i=0;i<100;i++) {
+      const xyz = old.panGal.map((x,j)=>x+Math.sin((i+1)*(j+1))*Math.min(1,200/cameraScalePx(old))) as [number,number,number];
+      if (old.mode==='fly') {
+        const eye=old.flyPos!;
+        const r = cameraRotationMatrix(old);
+        for(let j=0;j<3;j++) xyz[j]=eye[j]! - 4*r[j+6]! + xyz[j]! - old.panGal[j]!;
+      }
+      const a=projectPoint3DToScreen(old,...xyz)!;
+      const b=projectPoint3DToScreen(c,...xyz)!;
+      worst=Math.max(worst,Math.hypot(a[0]-b[0],a[1]-b[1]));
+    }
+    if (file) console.log(id,worst);
+    if (!s.camera.persp) expect(worst).toBeLessThan(.5);
+    else expect(c.orbitDistance).toBeCloseTo(1/s.camera.persp,4);
+  });
+}

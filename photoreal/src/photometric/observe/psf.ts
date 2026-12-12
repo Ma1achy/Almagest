@@ -157,7 +157,7 @@ export function bandKernel(
   const n = 2 * radius + 1;
   // The WFC PRF describes adjacent native pixels. A fine angular grid
   // used to measure diffraction has no detector charge sharing.
-  const wfc = camera.presetId === 'hst_acs' && pixelScale === computeCameraPixelScaleArcsec(camera);
+  const wfc = camera.presetId === 'hst_acs' && Math.abs(pixelScale / computeCameraPixelScaleArcsec(camera) - 1) < 1e-6;
   const extent = radius + Number(wfc);
   const factor = width ? Math.max(2, Math.ceil(6 / width)) : 1;
   const reach = Math.ceil(Math.min(disc, extent + 32 * width) * factor);
@@ -202,14 +202,15 @@ export function bandKernel(
 }
 
 export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
+  pixelScaleArcsec?: number;
   survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'>;
   supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];
 };
 export function telescopeKernels(
-  { camera, survey, supplements = [] }: OpticalGrid,
+  { camera, survey, supplements = [], pixelScaleArcsec }: OpticalGrid,
   maxOffset = Infinity,
 ) {
-  const scale = computeCameraPixelScaleArcsec(camera);
+  const scale = pixelScaleArcsec ?? computeCameraPixelScaleArcsec(camera);
   const filters = [...supplements, { wavelengths: survey.wavelengthsUm, narrow: false }];
   const shortest = Math.min(...filters.flatMap((f) => f.wavelengths).filter(Boolean));
   const longest = Math.max(...filters.flatMap((f) => f.wavelengths));

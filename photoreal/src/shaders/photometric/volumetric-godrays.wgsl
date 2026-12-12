@@ -80,11 +80,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   } else if (persp != 0.0) {
     let p_abs = abs(persp);
     let s_px = max(obs.cam_r2.w, 1e-4);
-    o_ray_v = vec3<f32>(0.0, 0.0, 1.0 / p_abs);
+    // Start on the pivot plane to avoid catastrophic cancellation in
+    // the ray/halo discriminant at cosmological distances.
+    o_ray_v = vec3<f32>((xp-cx)/s_px, (yp-cy)/s_px, 0.0);
     let dv_raw = vec3<f32>(((xp - cx) / s_px) * p_abs, ((yp - cy) / s_px) * p_abs, -1.0);
     let dv_len = length(dv_raw);
     d_v = dv_raw / max(dv_len, 1e-6);
-    t_cam_min = (0.08 / p_abs) * dv_len;
+    t_cam_min = (obs.reserved0.z - 1.0/p_abs) * dv_len;
   } else {
     // Orthographic Orbit: o_ray_v lies on z_v = 0 midplane, so t < 0 is the front half of the galaxy!
     let s_px = max(obs.cam_r2.w, 1e-4);

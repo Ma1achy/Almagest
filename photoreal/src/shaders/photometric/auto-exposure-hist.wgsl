@@ -157,7 +157,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
 
     let mean_log2 = select(-3.0, sum_log2 / sum_w, sum_w > 0.0);
     metered_lum = exp2(0.72 * mean_log2 + 0.28 * (p_hi_log2 - 1.8));
-    let base_gain = max(u_ae.cfg2.w, 1e-4);
+    let base_gain = u_ae.cfg2.w;
     let raw_mult = max(u_ae.cfg1.w, 0.02) / max(metered_lum * base_gain, 1e-6);
     next_target = clamp(raw_mult, min_mult, max_mult);
   }

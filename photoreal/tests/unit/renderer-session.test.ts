@@ -86,8 +86,13 @@ describe('default session state', () => {
         params: { ...state.params, ovStar: 0.8, ovStarDist: 1.75, ovStarAngleDeg: 35 },
         obs: { ...state.obs, enableMilkyWayStars: true },
       };
-      expect(parseGalaxyState(JSON.stringify(saved))).toEqual(state);
-      expect(decodeStateFromHash(encodeStateToHash(saved))).toEqual(state);
+      const restored = parseGalaxyState(JSON.stringify(saved));
+      expect(restored.params).toMatchObject(state.params);
+      expect(restored.obs).toEqual(state.obs);
+      expect(restored.params).not.toHaveProperty('ovStar');
+      expect(restored.params).not.toHaveProperty('ovStarDist');
+      expect(restored.params).not.toHaveProperty('ovStarAngleDeg');
+      expect(decodeStateFromHash(encodeStateToHash(saved))).toEqual(restored);
       expect(snapshotViewportState(saved, null)).toEqual(snapshotViewportState(state, null));
     },
   );

@@ -31,7 +31,7 @@ fn colormap_turbo(t_in: f32) -> vec3<f32> {
 fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>) -> vec3<f32> {
   let w_rgb = obs.display_weights.xyz;
   let ae_mult = clamp(auto_exp_ro[0], 0.02, 24.0);
-  let cam_gain_mult = max(u_cam_opt.opt1.w, 1e-4);
+  let cam_gain_mult = u_cam_opt.opt1.w;
   let gain = max(obs.display_weights.w, 1e-4) * ae_mult * cam_gain_mult;
   var c_lin = max(i_total * w_rgb * gain + extra_disp_rgb * ae_mult, vec3<f32>(0.0));
 

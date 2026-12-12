@@ -1,0 +1,95 @@
+# Photoreal camera and linear units
+
+## What a pixel means
+
+Every physical raster, scene, optics and calibrated sample carries integrated
+flux in nMgy per render pixel, in the requested band order. The calibrated
+tap may be negative. The parity fixture mode (0) retains its Python ABI.
+The centre plate scale is 648000 / (π f_px) arcsec per pixel. The observation
+uniform carries its square and the corresponding source-plane area in scene
+units squared. Away from the optical axis the rectilinear solid angle also
+contains cos³ θ. This follows by projecting a plane area normal to the axis
+onto the unit sphere. Divide by the local solid angle to recover radiance.
+
+The spectral LUT already contains (1+z)/d_L². Multiplying an emissivity
+chord by (D_A / (kpcPerUnit f_px))² gives flux per render pixel, with D_A
+in kpc. The product gives (1+z)⁻³ at fixed rest-frame specific luminosity.
+A point instead gets the ratio of squared reference and actual ranges.
+Its pixel-box fractions sum to one before extinction and field clipping.
+The detector converts the overlap-weighted mean to charge with the native
+pixel area in render pixels. Neither noise nor the display stretch enters
+the scene or optics tap. Display gain converts the sampled surface brightness
+to the existing stretch's default angular area. This makes a wide-angle fly
+view usable without suppressing the measured flux of nearby stars.
+
+The pure stellar Gaussian uses the analytic line integral and Gauss–Legendre
+integration over the pixel footprint. The linear support encloses at least
+99.9% of the projected Gaussian before padding for the pixel box. The
+non-Gaussian gas, extinction and procedural sky models still have their own
+finite support and approximations. Conservation tests isolate a complete
+source, because a galaxy clipped by the frame, a changing star catalogue or
+a dust lane crossing the aperture can all change the recorded total.
+
+## Geometry and persistence
+
+* Positive redshift selects Astropy Planck18 and determines both distances.
+  Typing a local luminosity distance sets z to zero. The orbit wheel changes
+  the observer position relative to this reference at fixed spectrum.
+* A measured or dynamical kpcPerUnit takes priority. The disc convention
+  is R_d = 0.55 scene units. For old presets without a radius the fallback
+  is the SDSS late-type median r-band half-light radius divided by 1.67835
+  to get an equivalent exponential disc. It is a prior, especially for
+  spheroids. The camera anchor serialises the resulting physical scale.
+* Orbit keeps the pivot in the galaxy frame and the axial eye offset
+  separate. The GPU starts orbit rays at the pivot plane to avoid subtracting
+  two large single-precision values. Fly navigation uses the eye as origin.
+* Legacy orbit angles and winding are retained for controls at the poles
+  and for mirrored scenes. The ideal camera takes its focal length from the
+  old projected scale at D_A. Fixed instruments retain their focal length
+  and use a viewport-sized virtual detector at the instrument pitch.
+  A field wider than this patch represents a mosaic. The framing factor
+  is included in digitalCrop and is already accounted for in sampling the
+  optical grid. Additional digital zoom replicates recorded samples after
+  detection. Linear exports cover the uncropped grid.
+* The in-memory navigation adapter still exposes zoom for old scripts,
+  presets and LOD. A v2 link stores a physical pose, sensor dimensions and
+  focal length. FOV and the old perspective switches are absent. The
+  generated CAMERA keys can be removed from the upstream YAML on the next
+  coordinated regeneration. They are discarded at the defaults boundary.
+
+## Verification
+
+Run the package checks from photoreal. For the complete projection test,
+supply CAMERA_GOLDEN_INPUTS as a JSON object keyed by scene ID, with values
+from Galaxy-JEPA golden.resolve_scene. Without that file the suite includes
+a self-contained spiral case. The GPU probe below uses the same shared
+lock as the golden runner. Set JEPA to the Galaxy-JEPA worktree and OUT
+to an existing output directory. Run from photoreal.
+
+```sh
+"$JEPA/.venv/bin/python" -IB - "$JEPA" "$OUT" <<'PY'
+import subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from tools.realism_loop.golden import gpu_lock
+with gpu_lock(owner="S0 photometry"):
+    subprocess.run(["node", "tools/camera-gates.mjs", sys.argv[2]], check=True)
+PY
+```
+
+The fixture measures a dust-free SDSS r source through the physical raster
+at 14 magnifications from 0.05 to 300. A separate face-on slab uses the
+central 4 × 4 pixels at distances 4 and 8 scene units, with identical FOV
+and grid. The point-source measurement integrates the whole frame. The
+six display frames use a common off-centre cursor and successive 2× dollies.
+
+## Sources
+
+* [Hogg, Distance measures in cosmology, §§6–7](https://arxiv.org/abs/astro-ph/9905116)
+  gives the angular and luminosity distance relation and the spectral flux law.
+* [Astropy cosmology realisations](https://docs.astropy.org/en/stable/cosmology/realizations.html)
+  supplies the Planck18 constants. The implementation includes radiation
+  and the massive neutrino term from Astropy's FlatLambdaCDM.
+* [Shen et al. 2003, equation 15 and Table 1, Figure 4 row](https://arxiv.org/abs/astro-ph/0301527)
+  supplies the legacy size prior. The solar absolute magnitude matches the
+  existing r-band LUT calibration.
+* [NIST DLMF §3.5](https://dlmf.nist.gov/3.5) gives Gaussian quadrature.

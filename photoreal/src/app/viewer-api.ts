@@ -240,7 +240,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
     },
     setCameraMode: (m) => switchCameraMode(m),
     setZoom: (zm, pan) => {
-      camera.zoom = zm;
+      session.setCamera({zoom:zm});
       if (pan) camera.panGal = [...pan] as [number, number, number];
       markDirty();
     },

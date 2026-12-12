@@ -102,8 +102,10 @@ export function createSchema(session: RendererSession, actions: {
     restore: id => { session.activeScenario = findScenario(String(id)); },
   });
   add('surprise', 'Random galaxy', {action: actions.runSurprise});
-  o('distanceMpc', 'Distance', {range: [15, 500, 5], unit: 'Mpc', help: 'Distance to the target in megaparsecs.'});
-  o('redshiftZ', 'Redshift', {range: [0, 2, .005], help: 'Shifts the emitted spectrum towards longer wavelengths.'});
+  o('distanceMpc', 'Luminosity distance', {range: [15, 16000, 1], logarithmic:true, unit: 'Mpc',
+    write: value => session.setObs({distanceMpc:Number(value)}), help:'Entering a local distance sets redshift to zero.'});
+  o('redshiftZ', 'Redshift', {range: [0, 2, .001], write:value => session.setObs({redshiftZ:Number(value)}),
+    help: 'Positive redshift sets luminosity and angular distances using Planck18.'});
   p('seed', 'Scene seed', {...advanced, range: [1, 999999, 1]});
   add('reroll', 'New seed', {...advanced, action: () => {
     params.seed = ((params.seed * 1664525 + 1013904223) >>> 0) % 100000 || 1;
@@ -333,8 +335,11 @@ export function createSchema(session: RendererSession, actions: {
   c('inclDeg', 'Inclination', {range: [0, 180, .25], unit: degrees});
   c('azDeg', 'Azimuth', {range: [-180, 180, .25], unit: degrees});
   c('paDeg', 'Roll', {range: [-180, 180, .5], unit: degrees, help: 'Position angle of the camera.'});
-  c('zoom', 'Zoom', {range: [.1, 4096, .05], logarithmic: true, unit: '×'});
-  c('persp', 'Perspective', {range: [0, .16, .005], help: 'Strength of weak perspective in orbit.'});
+  c('focalLength_mm', 'Focal length', {range: [PHYSICAL_CAMERA_PRESETS.ideal_space.apertureDiameterM * 500, PHYSICAL_CAMERA_PRESETS.ideal_space.focalLengthM * 1000 * 4096, 1], logarithmic:true, unit:'mm',
+    visibleWhen: () => !fly() && instrument().presetId === 'ideal_space',
+    write: value => session.setObs({focalLengthM:Number(value)/1000})});
+  c('digitalZoom', 'Digital zoom (crop)', {range:[1, 4096, .01], logarithmic:true, unit:'×',
+    visibleWhen: () => true, read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
   defaults.visibleWhen = fly;
   c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Scroll to adjust.'});
   c('fovYDeg', 'Field of view', {range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});

@@ -133,7 +133,7 @@ export class TelescopePass {
       survey: { bandIds: bands, wavelengthsUm: wavelengths },
     } = grid;
     const { device, width, height } = this;
-    const scale = computeCameraPixelScaleArcsec(camera);
+    const scale = grid.pixelScaleArcsec ?? computeCameraPixelScaleArcsec(camera);
     if (
       points &&
       (!Number.isSafeInteger(points.count) ||

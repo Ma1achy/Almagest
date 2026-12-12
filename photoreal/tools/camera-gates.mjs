@@ -34,7 +34,7 @@ try {
         archetype: point ? SplatArchetype.POINT_STAR : SplatArchetype.DIFFUSE_STELLAR,
       });
       const camera = { ...defaultCamera(size,size), inclDeg: 0, azDeg: 0, paDeg: 0,
-        baseScale256: 10, zoom, ...(distance ? {mode:'fly', flyPos:[0,0,distance],flyQuat:[0,0,0,1]} : {}) };
+        baseScale256: 10, zoom, orbitDistance: 100000, ...(distance ? {mode:'fly', flyPos:[0,0,distance],flyQuat:[0,0,0,1]} : {}) };
       const data = await window.__galaxyRenderer.renderFixtureLinearReadback({
         numSplats: 1, splatsBytes: new Uint8Array(writer.buf.buffer),
         residualsBytes: new Uint8Array(SPLAT_RESIDUAL_FLOATS * 4), obs, camera, rasterMode:'physical',
@@ -57,6 +57,28 @@ try {
   });
   console.log(results);
   writeFileSync(process.argv[2]+'/gpu.json',JSON.stringify(results,null,2));
+  await page.reload();
+  await page.waitForFunction(() => window.__galaxyViewer);
+  await page.evaluate(() => {
+    const v = window.__galaxyViewer;
+    v.setGuiVisible(false);
+    v.setObs({cameraPreset:'ideal_space',enableDeepField:false,autoExposure:false,enableDetectorNoise:false});
+    v.setCamera({inclDeg:22,azDeg:18,paDeg:0,zoom:1.05,baseScale256:75.9375,panGal:[0,0,0]});
+  });
+  const flight = [];
+  for (let i=0;i<6;i++) {
+    flight.push(await page.evaluate(async step => {
+      const {zoomOrbitAtScreenPoint} = await import('/src/rosse-core/camera.ts');
+      const v = window.__galaxyViewer;
+      const {camera} = v.getState();
+      if (step) zoomOrbitAtScreenPoint(camera,2,310,258,window.__galaxyRenderer.getStructureAnchors());
+      v.setContinuousRender(true);
+      for (let j=0;j<12;j++) await new Promise(requestAnimationFrame);
+      return {distance:camera.orbitDistance,zoom:camera.zoom,f:camera.focalLength_mm};
+    },i));
+    await page.locator('#galaxy-canvas').screenshot({path:process.argv[2]+'/flight-'+i+'.png'});
+  }
+  writeFileSync(process.argv[2]+'/flight.json',JSON.stringify(flight,null,2));
   for (const row of results) {
     assert(row.spread < .01 && Math.abs(row.ratio/(row.point ? 4 : 1)-1)<.01);
   }

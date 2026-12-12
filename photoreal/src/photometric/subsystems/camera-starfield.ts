@@ -964,9 +964,8 @@ export class CameraStarfieldRefiner {
       const r22 = rCam[8] ?? 1;
       const scalePx = cameraScalePx(camera);
       const focalPx = cameraFocalPx(camera);
-      const perspAbs = Math.abs(camera.persp);
       const isPinhole = camera.mode === 'fly' && Boolean(camera.flyPos);
-      const isOrthoOnly = !isPinhole && perspAbs === 0 && camera.autoPersp === false;
+      const isOrthoOnly = !isPinhole;
       const baseFx = camera.panGal[0] ?? 0;
       const baseFy = camera.panGal[1] ?? 0;
       const baseFz = camera.panGal[2] ?? 0;
@@ -1748,7 +1747,7 @@ export class CameraStarfieldRefiner {
     }
 
     const poseKey = !collectDebug
-      ? `${camera.mode ?? 'orbit'}:${camera.inclDeg}:${camera.azDeg}:${camera.paDeg}:${camera.winding}:${camera.zoom}:${camera.width}x${camera.height}:${camera.persp}:${camera.panGal[0]},${camera.panGal[1]},${camera.panGal[2]}:${camera.flyPos?.[0] ?? 0},${camera.flyPos?.[1] ?? 0},${camera.flyPos?.[2] ?? 0}:${camera.flyQuat?.[0] ?? 0},${camera.flyQuat?.[1] ?? 0},${camera.flyQuat?.[2] ?? 0},${camera.flyQuat?.[3] ?? 1}:${camera.fovYDeg ?? 55}:${camera.nearClip ?? 0.015}:${weightStartIdx}:${maxDynamicSlots}`
+      ? `${camera.mode ?? 'orbit'}:${camera.inclDeg}:${camera.azDeg}:${camera.paDeg}:${camera.winding}:${camera.zoom}:${camera.width}x${camera.height}:${camera.orbitDistance}:${camera.panGal[0]},${camera.panGal[1]},${camera.panGal[2]}:${camera.flyPos?.[0] ?? 0},${camera.flyPos?.[1] ?? 0},${camera.flyPos?.[2] ?? 0}:${camera.flyQuat?.[0] ?? 0},${camera.flyQuat?.[1] ?? 0},${camera.flyQuat?.[2] ?? 0},${camera.flyQuat?.[3] ?? 1}:${camera.fovYDeg ?? 55}:${camera.nearClip ?? 0.015}:${weightStartIdx}:${maxDynamicSlots}`
       : '';
     if (
       poseKey !== '' &&
@@ -1792,14 +1791,14 @@ export class CameraStarfieldRefiner {
     const origZ = refOrig[2] ?? 0;
     const scalePx = Math.max(cameraScalePx(camera), 1e-4);
     const focalPx = cameraFocalPx(camera);
-    const perspAbs = Math.abs(camera.persp);
+    const perspAbs = 1 / (camera.orbitDistance ?? Infinity);
     const scrCx = 0.5 * camera.width;
     const scrCy = 0.5 * camera.height;
     const scrW = camera.width;
     const scrH = camera.height;
 
     const isPinhole = camera.mode === 'fly' && Boolean(camera.flyPos);
-    const isOrthoOnly = !isPinhole && perspAbs === 0 && camera.autoPersp === false;
+    const isOrthoOnly = !isPinhole;
     const baseFx = camera.panGal[0] ?? 0;
     const baseFy = camera.panGal[1] ?? 0;
     const baseFz = camera.panGal[2] ?? 0;
