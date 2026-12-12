@@ -24,4 +24,4 @@ export type StageTap = (typeof STAGE_TAPS)[PhysicalStage];
 
 /** Raster, scene and optics share the current zoom-relative flux scale. */
 export type SessionLinearTap =
-  'raster' | typeof STAGE_TAPS.propagation | typeof STAGE_TAPS.telescope;
+  'raster' | typeof STAGE_TAPS.propagation | typeof STAGE_TAPS.telescope | typeof STAGE_TAPS.calibration;

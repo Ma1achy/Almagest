@@ -622,6 +622,7 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
  */
 export const LINEAR_TAPS = {
   raster: { resource: 'linearReadback', stageWord: 1, extraScattering: false },
+  [STAGE_TAPS.calibration]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
   [STAGE_TAPS.telescope]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
   scene: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
 } as const satisfies Record<SessionLinearTap, unknown>;

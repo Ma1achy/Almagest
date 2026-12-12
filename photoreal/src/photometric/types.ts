@@ -344,6 +344,12 @@ export interface ObsState {
   readNoiseElectrons?: number;
   /** Sky background surface brightness in AB mag / arcsec^2 (overrides preset default when set). */
   skyMagArcsec2?: number;
+  observerLocation?: 'auto' | 'earth' | 'in_situ';
+  eclipticLatitudeDeg?: number;
+  /** Arcseconds per pixel at 256 pixels and unity zoom. */
+  referencePixelArcsec?: number;
+  freezeDetectorNoise?: boolean;
+  detectorFrame?: number;
   /** Optional physical detector shot + sky + read noise toggle in Mode A (off by default). */
   enableDetectorNoise?: boolean;
   /** Optional full-well saturation & CCD vertical bleed toggle in Mode A (off by default). */

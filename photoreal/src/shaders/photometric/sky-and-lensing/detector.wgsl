@@ -53,83 +53,136 @@ fn particle_charge(p: vec2<f32>, seed: u32) -> vec3<f32> {
       electrons += hit;
     }
   }
-  return electrons * u_cam_opt.opt1.z;
+  return electrons;
 }
 
-// Survey pixel block & empirical correlated sky noise (calibrated to DEV survey cutouts)
-fn detector_survey_noise(i_total_in: vec3<f32>, p_px: vec2<f32>, seed: u32, mode_b_id: u32) -> vec3<f32> {
-  var i_total = i_total_in;
-  var block_px = 1.0;
-  var sky_sig = vec3<f32>(0.0);
-  var corr_mix = 0.0;
-  if (mode_b_id == 1u) {
-    // SDSS DR17 (0.396"/px, uncorrelated single-epoch drift-scan sky noise)
-    block_px = 2.0;
-    sky_sig = vec3<f32>(0.044, 0.026, 0.016);
-    corr_mix = 0.04;
-  } else if (mode_b_id == 2u) {
-    // DESI Legacy Surveys DR10 (0.262"/px, ~10x deeper Lanczos-3 correlated coadd sky)
-    block_px = 1.5;
-    sky_sig = vec3<f32>(0.0059, 0.0021, 0.0012);
-    corr_mix = 0.55;
-  } else if (mode_b_id == 3u) {
-    // HST WFC3/ACS drizzled (0.04-0.05"/px)
-    block_px = 1.0;
-    sky_sig = vec3<f32>(0.0022, 0.0016, 0.0018);
-    corr_mix = 0.48;
-  } else if (mode_b_id == 4u) {
-    // JWST NIRCam/MIRI drizzled (0.031-0.063"/px)
-    block_px = 1.0;
-    sky_sig = vec3<f32>(0.0014, 0.0011, 0.0013);
-    corr_mix = 0.46;
-  } else if (mode_b_id == 5u) {
-    // ESA Euclid VIS + NISP (0.10"/px VIS, correlated stack)
-    block_px = 1.0;
-    sky_sig = vec3<f32>(0.0026, 0.0020, 0.0014);
-    corr_mix = 0.52;
-  } else if (mode_b_id == 6u) {
-    // Nancy Grace Roman WFI (0.11"/px IMCOM coadd)
-    block_px = 1.0;
-    sky_sig = vec3<f32>(0.0018, 0.0015, 0.0015);
-    corr_mix = 0.40;
-  } else if (mode_b_id == 7u) {
-    // GALEX FUV/NUV (1.5"/px coarse UV photon-counted sky)
-    block_px = 4.0;
-    sky_sig = vec3<f32>(0.0045, 0.0032, 0.0018);
-    corr_mix = 0.39;
+fn normal_pair(h: vec3<u32>) -> vec2<f32> {
+  let radius = sqrt(-2.0 * log(max(u32_to_u01(h.x), 5.96e-8)));
+  let angle = 6.283185307 * u32_to_u01(h.y);
+  return radius * vec2<f32>(cos(angle), sin(angle));
+}
+
+// Invert the discrete CDF before the normal approximation is accurate.
+// Bound the tail in case f32 summation rounds the CDF just below one.
+fn photon_count(mu: f32, u: f32, normal: f32) -> f32 {
+  if (mu >= 30.0) { return max(0.0, round(mu + sqrt(mu)*normal)); }
+  var mass = exp(-mu);
+  var left = u;
+  for (var k = 0u; k < 80u; k++) {
+    if (left < mass || (mass < 1e-12 && f32(k) > mu)) { return f32(k); }
+    left -= mass;
+    mass *= mu / f32(k+1u);
   }
-  let q_cell = floor(p_px / block_px);
-  let qx_u = u32(max(q_cell.x, 0.0));
-  let qy_u = u32(max(q_cell.y, 0.0));
-  let qxm_u = u32(max(q_cell.x - 1.0, 0.0));
-  let qym_u = u32(max(q_cell.y - 1.0, 0.0));
-  let h0 = pcg3d_sky(qx_u, qy_u, seed ^ 0x4d4f4442u);
-  let h1 = pcg3d_sky(qxm_u, qy_u, seed ^ 0x4d4f4442u);
-  let h2 = pcg3d_sky(qx_u, qym_u, seed ^ 0x4d4f4442u);
-  let u0 = vec3<f32>(u32_to_u01(h0.x), u32_to_u01(h0.y), u32_to_u01(h0.z));
-  let u1 = vec3<f32>(u32_to_u01(h1.x), u32_to_u01(h1.y), u32_to_u01(h1.z));
-  let u2 = vec3<f32>(u32_to_u01(h2.x), u32_to_u01(h2.y), u32_to_u01(h2.z));
-  // Approximate zero-mean unit-variance Gaussian via centered Irwin-Hall / Box-Muller-free sum
-  let g0 = (u0 - vec3<f32>(0.5)) * 3.4641016;
-  let g_nb = ((u1 + u2) * 0.5 - vec3<f32>(0.5)) * 4.8989795;
-  let g_corr = normalize(vec2<f32>(1.0 - corr_mix, corr_mix)).x * g0 + normalize(vec2<f32>(1.0 - corr_mix, corr_mix)).y * g_nb;
-  // Combine sky variance and source Poisson shot variance in quadrature (never linear sigma_sky + sigma_shot!)
-  let total_sig = sqrt(sky_sig * sky_sig + max(i_total, vec3<f32>(0.0)) * 0.0015);
-  i_total = max(i_total + g_corr * total_sig, vec3<f32>(0.0));
-  return i_total;
+  return 80.0;
 }
 
-  // Optional Mode A physical detector noise toggle (from PhysicalCameraConfig exposureTimeSec, stackCount, QE, readNoise, skyMag)
-fn detector_camera_noise(i_total_in: vec3<f32>, px: u32, py: u32, seed: u32) -> vec3<f32> {
-  var i_total = i_total_in;
-  let h0 = pcg3d_sky(px, py, seed ^ 0x43414d4eu);
-  let u0 = vec3<f32>(u32_to_u01(h0.x), u32_to_u01(h0.y), u32_to_u01(h0.z));
-  let g_det = (u0 - vec3<f32>(0.5)) * 3.4641016;
-  let sky_s = vec3<f32>(u_cam_opt.opt1.y);
-  let inv_g = max(u_cam_opt.opt1.z, 0.0);
-  let det_sig = sqrt(sky_s * sky_s + max(i_total, vec3<f32>(0.0)) * inv_g);
-  i_total = max(i_total + g_det * det_sig, vec3<f32>(0.0));
-  return i_total;
+fn optical_at(p: vec2<f32>) -> vec3<f32> {
+  let xy = vec2<u32>(clamp(floor(p),vec2<f32>(0),obs.screen_cfg.xy-1.0));
+  return telescope_flux[xy.y*u32(obs.screen_cfg.x)+xy.x].xyz;
+}
+
+// Integrate the optical image over the same footprint for every fragment
+// sharing this detector address. Limit quadrature cost at extreme zoom.
+fn pixel_flux(lo: vec2<f32>, pitch: f32) -> vec3<f32> {
+  let hi = lo + pitch;
+  let first = floor(lo);
+  let size = ceil(hi) - first;
+  if (all(size == vec2<f32>(1))) { return optical_at(lo); }
+  var sum = vec3<f32>(0);
+  if (pitch > 8.0) {
+    for (var i = 0u; i < 64u; i++) {
+      sum += optical_at(lo + (vec2<f32>(f32(i%8u),f32(i/8u))+0.5)*pitch/8.0);
+    }
+    return sum/64.0;
+  }
+  for (var y = first.y; y < hi.y; y += 1.0) {
+    for (var x = first.x; x < hi.x; x += 1.0) {
+      let p = vec2<f32>(x,y);
+      let w = min(hi,p+1.0)-max(lo,p);
+      sum += optical_at(p)*w.x*w.y;
+    }
+  }
+  return sum/(pitch*pitch);
+}
+
+fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -> vec3<f32> {
+  let key = bitcast<vec2<u32>>(cell);
+  let sensor = u_cam_opt.sensor;
+  let pattern = pcg3d_sky(key.x,key.y,u32(sensor.w));
+  let column = pcg3d_sky(key.x,0x434f4cu,u32(sensor.w));
+  let read_rms = u_cam_opt.background.w;
+  let fixed = normal_pair(pattern);
+  let response = 1.0 + sensor.y*fixed.x/sqrt(area);
+  // Residual bias after zero subtraction. Warm and hot pixels have excess
+  // dark current, so their amplitude (but never their location) varies with time.
+  let bias = select(0.0,read_rms*(0.05*fixed.y/sqrt(area)+0.1*normal_pair(column).x/pow(area,0.25)), (sensor.x > 0.0));
+  let defect = u32_to_u01(pattern.z);
+  // Illustrative 0.5 and 20 e-/s defects. Dilute a sparse defect in a bin.
+  let probability = min(sensor.x*area,1.0);
+  let hot = select(0.0,select(0.5,20.0,(defect < probability*0.1)),(defect < probability))*sensor.z/area;
+  let conversion = u_cam_opt.conversion.xyz * units;
+  let background = u_cam_opt.background.xyz;
+  let well = u_cam_opt.conversion.w;
+  // PRNU affects incident photons, including the sky, but not dark current.
+  let photons = max(flux,vec3<f32>(0))*conversion + (background - u_cam_opt.dark);
+  var mean = photons*response + u_cam_opt.dark + hot;
+  // Split the expected overflow up and down the CCD column. Each successive
+  // pair receives at most two wells. Bound the gather to keep the pass local.
+  if (u_cam_opt.opt3.z > 0.5 && u_sky.sky_fx_cfg.w > 0.0 && area == 1.0) {
+    for (var i = -12; i <= 12; i++) {
+      if (i == 0) { continue; }
+      let pos = obs.screen_cfg.xy*0.5 + vec2<f32>(cell+vec2<i32>(0,i))*pitch;
+      if (pos.y >= obs.screen_cfg.y || pos.y+pitch <= 0.0) { continue; }
+      let incident = pixel_flux(pos,pitch)*conversion + background;
+      mean += clamp(0.5*(incident-well)-f32(abs(i)-1)*well,vec3<f32>(0),vec3<f32>(well))*u_sky.sky_fx_cfg.w;
+    }
+  }
+  let gain = u_cam_opt.sampling.z;
+  let count = u32(u_cam_opt.sampling.w);
+  var stack = vec3<f32>(0);
+  for (var e = 0u; e < count; e++) {
+    let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,e).x;
+    var hit = vec3<f32>(0);
+    if (u_sky.artefact_cfg.x == 3.0) {
+      hit = particle_charge(vec2<f32>(cell)+0.5,seed);
+    }
+    for (var b = 0u; b < 3u; b++) {
+      let h = pcg3d_sky(key.x,key.y,seed ^ (b*0x9e3779b9u));
+      let g = normal_pair(h);
+      let charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b];
+      // A wide bin combines independent ADC errors. The final rounding
+      // accounts for one of them and the remainder add gain²/12 each.
+      let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
+      let voltage = min(charge, well*area) + electronic*g.y + bias*area;
+      let adu = round(voltage/gain);
+      stack[b] += adu*gain/area - background[b];
+    }
+  }
+  // Keep negative residuals until display stretch. Clipping here biases sky apertures.
+  return stack / (conversion*f32(count));
+}
+
+fn detector_image(p: vec2<f32>) -> vec3<f32> {
+  let pitch = u_cam_opt.sampling.x;
+  let centre = obs.screen_cfg.xy*0.5;
+  let units = u_cam_opt.sampling.y;
+  let lo = (p-0.5-centre)/pitch;
+  // A very wide field can contain millions of native pixels per fragment.
+  // Bin independent charges analytically in that limit (uniform illumination).
+  if (pitch < 0.25) {
+    return expose(vec2<i32>(floor(lo)),optical_at(p),units,1.0/(pitch*pitch),pitch);
+  }
+  let hi = lo + 1.0/pitch;
+  var sum = vec3<f32>(0);
+  for (var y = floor(lo.y); y < hi.y; y += 1.0) {
+    for (var x = floor(lo.x); x < hi.x; x += 1.0) {
+      let addr = vec2<f32>(x,y);
+      let weight = (min(hi,addr+1.0)-max(lo,addr))*pitch;
+      let flux = pixel_flux(centre+addr*pitch,pitch);
+      sum += weight.x*weight.y*expose(vec2<i32>(addr),flux,units,1.0,pitch);
+    }
+  }
+  return sum;
 }
 
 // The old full-well calibration used integrated stellar flux. Recover it

@@ -38,7 +38,8 @@ const observationFields = [
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'starRings', 'ccdBleed', 'luptonQ',
   'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
   'cameraPreset', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'stackCount',
-  'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'enableDetectorNoise',
+  'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
+  'referencePixelArcsec', 'freezeDetectorNoise', 'detectorFrame', 'enableDetectorNoise',
   'enableSaturationBleed', 'tonemapMode', 'autoExposure', 'meteringMode', 'adaptationTimeSec',
   'preferHdrDisplay', 'motionBlurStrength',
 ] as const satisfies readonly (keyof ObsState)[];

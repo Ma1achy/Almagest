@@ -1044,12 +1044,12 @@ export function evaluateDetectorElectronsAndSnr(
   const readVarPerPx = nExp * cam.readNoiseElectrons * cam.readNoiseElectrons;
 
   const totalVar =
-    signalE + Math.max(aperturePixels, 1.0) * (skyEPerPx + darkEPerPx + readVarPerPx);
+    signalE + Math.max(aperturePixels, 1.0) * (skyEPerPx + darkEPerPx + readVarPerPx + nExp * cam.gainEPerAdu ** 2 / 12);
   const noiseSigma = Math.sqrt(Math.max(totalVar, 1e-12));
   const snr = signalE / noiseSigma;
 
   // Peak pixel receives ~28% of unresolved point-source energy
-  const peakSignalPerExp = (signalE / nExp) * 0.28 + skyEPerPx / nExp;
+  const peakSignalPerExp = (signalE / nExp) * (aperturePixels === 1 ? 1 : 0.28) + (skyEPerPx + darkEPerPx) / nExp;
   const fullWell = Math.max(cam.fullWellElectrons, 100.0);
   const isSaturated = peakSignalPerExp > fullWell;
   const clampedPerExp = Math.min(peakSignalPerExp, fullWell);

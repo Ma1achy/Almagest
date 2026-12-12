@@ -136,6 +136,9 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   let py = u32(input.pos.y);
   let filtered = telescope_flux[py*u32(obs.screen_cfg.x)+px];
   let debug_mode = obs.counts_pad.w;
+  if (obs.counts_pad.z == 2u && u_cam_opt.opt1.y > 0.5) {
+    return vec4<f32>(detector_image(input.pos.xy),filtered.w);
+  }
   if (obs.counts_pad.z != 1u || debug_mode == 1u || debug_mode == 2u || debug_mode == 5u) {
     return filtered;
   }
@@ -144,24 +147,16 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   var i_total = filtered.xyz;
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
-    extra_disp_rgb = detector_bleed(px, py);
+    if (u_cam_opt.opt1.x < 0.5) { extra_disp_rgb = detector_bleed(px, py); }
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
       extra_disp_rgb = extra_disp_rgb + overlay_lens_critical_line_rgb(p_px);
     }
   }
 
-  // Optional Live Mode B Survey Post-Process ("View as SDSS / DECaLS / HST / JWST / Euclid / Roman / GALEX")
-  // Non-destructive screen-space post-process: OFF by default (mode_b_id == 0 => pure Mode A).
-  let mode_b_id = u32(round(u_sky.artefact_cfg.w));
-  if (debug_mode == 0u && mode_b_id > 0u) {
-    i_total = detector_survey_noise(i_total, p_px, seed, mode_b_id);
-  } else if (debug_mode == 0u && u_cam_opt.opt1.x > 0.5) {
-    i_total = detector_camera_noise(i_total, px, py, seed);
-  }
-
-  // A charge deposit has no optical PSF or photon shot noise.
-  if (debug_mode == 0u && u_sky.artefact_cfg.x == 3.0) {
-    i_total += particle_charge(p_px, seed);
+  if (debug_mode == 0u && u_cam_opt.opt1.x > 0.5) {
+    i_total = detector_image(p_px);
+  } else if (debug_mode == 0u && u_sky.artefact_cfg.x == 3.0) {
+    i_total += particle_charge(p_px, seed)*u_cam_opt.opt1.z;
   }
   let c_lin = display_exposure(i_total, extra_disp_rgb);
   return display_tonemap(c_lin);

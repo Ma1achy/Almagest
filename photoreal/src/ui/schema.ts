@@ -252,6 +252,10 @@ export function createSchema(session: RendererSession, actions: {
   o('exposureTimeSec', 'Exposure', {range: [.05, 3600, .05], logarithmic: true, unit: 's', read: () => obs.exposureTimeSec ?? instrument().exposureTimeSec});
   o('stackCount', 'Stacked exposures', {range: [1, 64, 1], read: () => obs.stackCount ?? instrument().stackCount});
   o('enableDetectorNoise', 'Sensor noise', {visibleWhen: () => obs.viewSurveyMode === 'mode_a'});
+  o('observerLocation', 'Observer location', {options: {
+    'From instrument': 'auto', 'At Earth or L2': 'earth', 'In situ': 'in_situ',
+  }});
+  o('freezeDetectorNoise', 'Freeze sensor noise');
   o('ccdBleed', 'Saturation bleed', {requires: 'cameraPreset', range: fraction, visibleWhen: () => instrument().detectorType === 'ccd',
     help: 'Excess charge spills along CCD columns. Set to zero to disable.',
     write: value => { obs.ccdBleed = Number(value); obs.enableSaturationBleed = !!value; }});

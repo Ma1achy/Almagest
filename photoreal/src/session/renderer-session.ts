@@ -447,6 +447,9 @@ export class RendererSession {
         ...(options?.bandIds ? { bandIds: options.bandIds, surveyPreset: 'custom_bands' } : {}),
         ...(options?.bandWavelengthsUm ? { bandWavelengthsUm: options.bandWavelengthsUm } : {}),
       };
+      if (options?.stage === 'calibrated' && units.pixelScaleArcsec !== null) {
+        obsSnap.referencePixelArcsec = units.pixelScaleArcsec * camSnap.zoom * Math.min(width,height) / 256;
+      }
       const planar = await this.renderer.renderSceneLinearReadback(
         this.params, camSnap, obsSnap, options?.stage, options?.geometryPolicy,
       );

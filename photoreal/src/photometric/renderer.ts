@@ -1,3 +1,4 @@
+import { detectorUniforms } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
@@ -474,7 +475,8 @@ export class PhotometricGalaxyRenderer {
   private readonly obsBytes = new ArrayBuffer(256);
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
-  private readonly camOpticsF32 = new Float32Array(new ArrayBuffer(64));
+  private detectorFrame = 0;
+  private readonly camOpticsF32 = new Float32Array(36);
   private readonly autoExpUniF32 = new Float32Array(new ArrayBuffer(64));
   private lastAutoExpEnabled = false;
   private lastAutoExpTimeMs = -1;
@@ -906,7 +908,7 @@ export class PhotometricGalaxyRenderer {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.camOpticsUniformBuf = device.createBuffer({
-      size: 64,
+      size: this.camOpticsF32.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.autoExpUniformBuf = device.createBuffer({
@@ -1355,6 +1357,7 @@ export class PhotometricGalaxyRenderer {
     const effCamera = autoPerspVal !== camera.persp ? { ...camera, persp: autoPerspVal } : camera;
 
     const lensSky = compileLensAndSkyUniforms(params, effCamera, obs, showCritCaustics);
+    if (obs.observerLocation === 'in_situ') lensSky.extraUniformF32[25] = 0;
     if (obs.presentMode === 1) {
       const bands = resolveBandWavelengthsUm({ ...obs, presentMode: 2 });
       lensSky.extraUniformF32[12] = bands[1];
@@ -1408,7 +1411,7 @@ export class PhotometricGalaxyRenderer {
     u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage].stageWord : dbgMode >>> 0;
 
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
-    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain);
+    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
   }
 
   /**
@@ -1419,6 +1422,8 @@ export class PhotometricGalaxyRenderer {
     camera: CameraState,
     obs: ObsState,
     baseDisplayGain: number,
+    params: ProceduralGalaxyParams,
+    calibrated: boolean,
   ): void {
     const dev = this.device;
     if (!dev || !this.camOpticsUniformBuf || !this.autoExpUniformBuf) {
@@ -1499,9 +1504,6 @@ export class PhotometricGalaxyRenderer {
     // Physical detector noise & full-well mapping into scene nMgy units
     const radUnit = evaluateDetectorElectronsAndSnr(effCamCfg, 1.0, 1, 1.0);
     const ePerNmgy = Math.max(radUnit.signalElectrons, 1e-4);
-    const skyReadVarE2 =
-      radUnit.skyElectronsPerPx + radUnit.darkElectronsPerPx + radUnit.readVarianceElectrons2;
-    const skyNoiseNmgy = Math.sqrt(Math.max(skyReadVarE2, 0.0)) / ePerNmgy;
     const invShotGainNmgy = 1.0 / ePerNmgy;
     const fullWellNorm = Math.min(
       Math.max((effCamCfg.fullWellElectrons / Math.max(ePerNmgy / Math.max(effCamCfg.stackCount, 1), 1.0)) * 0.015, 0.55),
@@ -1526,8 +1528,14 @@ export class PhotometricGalaxyRenderer {
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     co[3] = obs.tonemapMode === 'filmic_aces' ? 1.0 : 0.0;
 
-    co[4] = effCamCfg.enableDetectorNoise && (obs.viewSurveyMode ?? 'mode_a') === 'mode_a' ? 1.0 : 0.0;
-    co[5] = Math.min(skyNoiseNmgy, 0.25);
+    const noisy = calibrated || effCamCfg.enableDetectorNoise || (obs.viewSurveyMode ?? 'mode_a') !== 'mode_a';
+    co[4] = noisy ? 1 : 0;
+    co[5] = calibrated ? 1 : 0;
+    if (noisy) {
+      // Linear captures never advance the interactive exposure sequence.
+      const frame = obs.detectorFrame ?? (obs.freezeDetectorNoise || obs.presentMode !== 1 ? 0 : this.detectorFrame++);
+      detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
+    }
     co[6] = Math.min(invShotGainNmgy, 0.05);
     co[7] = camGainMult;
 
@@ -2634,8 +2642,9 @@ export class PhotometricGalaxyRenderer {
   /**
    * Render the full procedural Mode A scene (3D splats + LOD hierarchy + dynamic starfield +
    * volumetric extinction/in-scattering + deep field + lensing)
-   * into an offscreen linear rgba32float target. Only optics applies the PSF.
-   * All three planar taps retain the zoom-relative scale until calibration.
+   * into an offscreen linear rgba32float target. Optics applies the PSF.
+   * Calibrated adds detector sampling and sky subtraction in the same
+   * zoom-relative units so differences can be taken before the stretch.
    */
   async renderSceneLinearReadback(
     params: ProceduralGalaxyParams,
@@ -2645,7 +2654,7 @@ export class PhotometricGalaxyRenderer {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
-    if (stage !== 'scene' && stage !== 'raster' && stage !== 'optics') {
+    if (stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);
     }
     if (
@@ -2663,7 +2672,7 @@ export class PhotometricGalaxyRenderer {
     const linearSceneObs: ObsState = {
       ...obs,
       presentMode: 2,
-      viewSurveyMode: 'mode_a',
+      viewSurveyMode: stage === 'calibrated' ? obs.viewSurveyMode : 'mode_a',
       displayPsfSigmaPx: 0.0,
       shaderDebugMode: 0,
     };
@@ -2775,7 +2784,7 @@ export class PhotometricGalaxyRenderer {
       godRaysWanted,
       false,
     );
-    if (stage === 'optics') {
+    if (stage === 'optics' || stage === 'calibrated') {
       ctx.telescope = this.telescope!;
       const preset = resolveCameraPresetForState(
         obs.cameraPreset,
