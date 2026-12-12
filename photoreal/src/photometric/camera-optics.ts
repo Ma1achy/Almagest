@@ -45,6 +45,7 @@ export interface PhysicalCameraConfig {
   presetId: PhysicalCameraPresetId;
   instrument: string | null;
   group: string;
+  spikeMode: DiffractionSpikeMode;
   label: string;
   apertureShape: ApertureShape;
   detectorType: DetectorArchitecture;
@@ -118,31 +119,7 @@ export function makeDefaultAutoExposureConfig(): AutoExposureConfig {
 
 /** Return the authentic diffraction-spike / pupil mode for a given physical camera preset. */
 export function defaultSpikeModeForCameraPreset(presetId: PhysicalCameraPresetId): DiffractionSpikeMode {
-  switch (presetId) {
-    case 'ideal_space':
-      return 'clean';
-    case 'hst_wfc3_uvis':
-    case 'hst_wfc3_ir':
-    case 'hst_acs':
-    case 'amateur_cmos':
-      return 'hst_4vane';
-    case 'jwst_nircam_lw':
-    case 'jwst_nircam':
-    case 'jwst_miri':
-      return 'jwst_6plus2';
-    case 'roman_wfi':
-      return 'roman_6vane';
-    case 'euclid_nisp_p':
-    case 'euclid_vis':
-      return 'euclid_6vane';
-    case 'galex_uv':
-    case 'decals_decam':
-    case 'sdss_2p5m':
-    case 'human_eye':
-      return 'ground_moffat';
-    default:
-      return PHYSICAL_CAMERA_PRESETS[presetId].group === 'Ground optical' || PHYSICAL_CAMERA_PRESETS[presetId].seeingFwhmArcsec > 0 ? 'ground_moffat' : 'clean';
-  }
+  return PHYSICAL_CAMERA_PRESETS[presetId].spikeMode;
 }
 
 /** Map survey / spike / Mode B state onto the corresponding physical camera preset (survey-driven when in auto_survey!). */
@@ -186,18 +163,11 @@ export function resolveCameraPresetForState(
   if (telescopeOptics === 'hst') {
     return 'hst_acs';
   }
-  if (spikeMode === 'clean' && (surveyPreset === 'custom_bands' || surveyPreset === 'custom_lambda' || SURVEY_PRESETS[surveyPreset].defaultSpikeMode !== 'clean')) {
-    return 'ideal_space';
-  }
-  // When spikeMode was explicitly overridden to a different instrument than the survey's default, respect it;
-  // otherwise map EVERY survey directly to its real physical telescope & camera!
   if (surveyPreset !== 'custom_bands' && surveyPreset !== 'custom_lambda') {
-    const surveyCam = SURVEY_PRESETS[surveyPreset].camera;
-    const defSpike = defaultSpikeModeForCameraPreset(surveyCam);
-    if (!spikeMode || spikeMode === defSpike) {
-      return surveyCam;
-    }
+    const survey = SURVEY_PRESETS[surveyPreset];
+    if (!spikeMode || spikeMode === survey.defaultSpikeMode) return survey.camera;
   }
+  if (spikeMode === 'clean') return 'ideal_space';
   if (spikeMode === 'jwst_6plus2') {
     return 'jwst_nircam';
   }

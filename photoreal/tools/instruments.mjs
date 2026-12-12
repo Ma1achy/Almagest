@@ -34,7 +34,12 @@ export function integrate(f) {
   const area = f.zp_derivation?.area_cm2 ??
     ({effective_area_m2: 10000, effective_area_cm2: 1})[f.throughput_kind];
   const derived = area ? 2.5 * Math.log10(3631e-26 / 6.62607015e-34 * area / 10000 * photon) : null;
-  const official = f.research?.zeropoint_instrumental;
+  // MegaCam publishes the two filter generations under the instrument.
+  const [name, generation = 'gen3'] = f.id.split('.')[1].split('_');
+  const official = f.instrument_id === 'cfht_megacam'
+    ? registry.instruments.find(i => i.instrument_id === f.instrument_id)
+      .per_band[name]?.['zeropoint_instrumental_' + generation]
+    : f.research?.zeropoint_instrumental;
   let zeroPoint = derived;
   if (official?.status === 'verified') {
     if (official.unit.startsWith('AB mag')) zeroPoint = official.value;

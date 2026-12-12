@@ -54,7 +54,7 @@ const families: Record<ScenarioFamilyId, string> = {
   gz2_archetypes: 'Galaxy Zoo morphologies',
 };
 const surveys: Partial<Record<ViewSurveyModeId, SurveyPresetId>> = {
-  sdss: 'sdss_opt', decals: 'sdss_opt', hst: 'hst_true_halpha', jwst: 'phangs_jwst',
+  sdss: 'sdss_opt', decals: 'legacy_grz', hst: 'hst_true_halpha', jwst: 'phangs_jwst',
   euclid: 'euclid_ero', roman: 'roman_wfi', galex: 'galex_uv',
 };
 
@@ -196,7 +196,7 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Filters';
   defaults = {};
   o('viewSurveyMode', 'Observing mode', {options: {
-    'Native render': 'mode_a', 'SDSS DR17': 'sdss', 'DESI Legacy DR10': 'decals', 'Hubble WFC3 / ACS': 'hst',
+    'Native render': 'mode_a', 'SDSS DR17': 'sdss', 'DESI Legacy DR10': 'decals', 'Hubble ACS': 'hst',
     'JWST NIRCam / MIRI': 'jwst', Euclid: 'euclid', 'Roman WFI': 'roman', 'GALEX ultraviolet': 'galex',
   }, write: value => {
     const mode = value as ViewSurveyModeId;
@@ -212,6 +212,8 @@ export function createSchema(session: RendererSession, actions: {
     ...Object.fromEntries(presets.map(p => [p.label, p.id])),
     'Custom channels': 'custom_bands', 'Custom wavelength': 'custom_lambda',
   }, write: value => {
+    // A previous observing mode would otherwise silently override the new camera.
+    obs.viewSurveyMode = 'mode_a';
     if (value === 'custom_lambda') session.applyContinuousWavelength(obs.bandWavelengthsUm[1]);
     else session.applySurveyPreset(value as SurveyPresetId);
   }});
@@ -240,6 +242,7 @@ export function createSchema(session: RendererSession, actions: {
     options: {'From filters': 'auto_survey', ...Object.fromEntries(Object.entries(cameraNames).map(([id, name]) => [name, id]))},
     help: 'The pupil sets diffraction spikes and rings. Changing the instrument resets aperture and exposure.',
     read: () => obs.cameraPreset ?? 'auto_survey', write: value => {
+      obs.viewSurveyMode = 'mode_a';
       obs.cameraPreset = value === 'auto_survey' ? undefined : value as typeof obs.cameraPreset;
       obs.apertureDiameterM = obs.focalLengthM = obs.exposureTimeSec = obs.stackCount = undefined;
       if (obs.cameraPreset) obs.spikeMode = defaultSpikeModeForCameraPreset(obs.cameraPreset);
