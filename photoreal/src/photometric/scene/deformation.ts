@@ -10,6 +10,14 @@
  *   the unperturbed reference state. Covariances go through the Jacobian, Sigma' = J Sigma J^T.
  *
  * Nothing here builds a density or inverts the map.
+ *
+ * This is the G7 seam. Today the tidal map comes from the restricted merger simulation in
+ * sim/merger-sim.ts (test-particle phase sheets and collisional gas rings moving in the two
+ * progenitors' analytic potentials). A future self-consistent N-body + gas simulation replaces
+ * that source without touching the emitters or the renderer: it must produce this same
+ * DeformationMap (x, J, stretch, unbound per canonical point), plus the shock, compression and
+ * star-formation fields that today come from the merger sim's shock proxy and gas-depletion
+ * starburst gain. Emitters stay canonical and isolated; only the map and those fields change.
  */
 
 import type { MergerFlowLattice } from '../sim/merger-sim';
