@@ -95,6 +95,64 @@ fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f3
   return light;
 }
 
+struct FieldSource {
+  centre: vec3f,
+  index: u32,
+  cell: vec3i,
+  angle: u32,
+  phase: u32,
+}
+
+// Both traversals use the same catalogue and acceptance rules. Index zero
+// is empty (four table rows are reserved for the header).
+fn field_candidate(cell: vec3i, layer: u32, cohort: u32, seed: u32, radius: f32,
+                   layers: f32, rate: f32, row: vec4f) -> FieldSource {
+  let x = cell.x;
+  let y = cell.y;
+  let z = cell.z;
+  let stars = cohort == 3u;
+  let h = pcg3d_voxel(x,y,z,seed+layer+cohort*821u);
+  let toss = u32_to_u01(h.x)*layers/rate;
+  if (toss>select(3.94,1.0,stars)) { return FieldSource(); }
+  let a = pcg3d_sky(h.x,h.y,h.z);
+  let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
+  let r = length(q);
+  if (abs(r-radius)>=.5) { return FieldSource(); }
+  let centre = q/r;
+  if (stars) { return FieldSource(centre,1u,cell,a.y,a.z); }
+  let idx = u32(row.x)+2u*min(u32(row.y)-1u,u32(u32_to_u01(a.y)*row.y));
+  let p = centre*206264.806;
+  let modulator = 1.0+1.16*contrast(p,2.6,seed)+.20*contrast(p,9,seed+17u)+.11*contrast(p,27,seed+31u);
+  if (toss>modulator) { return FieldSource(); }
+  return FieldSource(centre,idx,cell,a.z,pcg3d_sky(a.x,a.y,a.z).x);
+}
+
+fn field_light(hit: FieldSource, dir: vec3f, pitch: f32, extent: f32, stars: bool) -> vec3f {
+  let centre = hit.centre;
+  let idx = hit.index;
+  let delta = (dir-centre)*206264.806;
+  let dist = dot(delta,delta);
+  if (dist>extent*extent) { return vec3f(0); }
+  if (stars) {
+    // High-latitude MW point sources. Optics supplies the pupil PSF.
+    let mag = 21.0+5.5*sqrt(u32_to_u01(hit.angle));
+    let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
+    let c = 14388.0/(3100.0+4700.0*u32_to_u01(hit.phase));
+    let colour = pow(vec3f(.59)/l,vec3f(3))*(exp(c/.59)-1.0)/(exp(vec3f(c)/l)-1.0);
+    return colour*pow(10.0,.4*(22.5-mag))*field_gauss(vec2f(sqrt(dist),0),vec2f(0),pitch);
+  }
+  let source = field[idx];
+  let limit = max(4.5*source.w,2.3*pitch);
+  if (dist>limit*limit) { return vec3f(0); }
+  let pole = select(vec3f(0,0,1),vec3f(1,0,0),abs(centre.z)>.9);
+  let t = normalize(cross(centre,pole));
+  let theta = 3.14159265*u32_to_u01(hit.angle);
+  let axis = t*cos(theta)+cross(centre,t)*sin(theta);
+  let uv = vec2f(dot(delta,axis),dot(delta,cross(centre,axis)));
+  let phase = 6.2831853*u32_to_u01(hit.phase);
+  return source.rgb*field_profile(uv,source.w,field[idx+1u],pitch,phase);
+}
+
 fn field_shell(dir: vec3f, pitch: f32, density: f32, seed: u32, radius: f32, cohort: u32) -> vec3f {
   let row = field[cohort];
   let stars = cohort==3u;
@@ -110,40 +168,8 @@ fn field_shell(dir: vec3f, pitch: f32, density: f32, seed: u32, radius: f32, coh
     for (var z=lo.z; z<=hi.z; z++) {
       for (var y=lo.y; y<=hi.y; y++) {
         for (var x=lo.x; x<=hi.x; x++) {
-          let h = pcg3d_voxel(x,y,z,seed+layer+cohort*821u);
-          let toss = u32_to_u01(h.x)*layers/rate;
-          if (toss>select(3.94,1.0,stars)) { continue; }
-          let a = pcg3d_sky(h.x,h.y,h.z);
-          let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
-          let r = length(q);
-          if (abs(r-radius)>=.5) { continue; }
-          let centre = q/r;
-          let delta = (dir-centre)*206264.806;
-          let dist = dot(delta,delta);
-          if (dist>extent*extent) { continue; }
-          if (stars) {
-            // High-latitude MW point sources. Optics supplies the pupil PSF.
-            let mag = 21.0+5.5*sqrt(u32_to_u01(a.y));
-            let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
-            let c = 14388.0/(3100.0+4700.0*u32_to_u01(a.z));
-            let colour = pow(vec3f(.59)/l,vec3f(3))*(exp(c/.59)-1.0)/(exp(vec3f(c)/l)-1.0);
-            sky += colour*pow(10.0,.4*(22.5-mag))*field_gauss(vec2f(sqrt(dist),0),vec2f(0),pitch);
-            continue;
-          }
-          let idx = u32(row.x)+2u*min(u32(row.y)-1u,u32(u32_to_u01(a.y)*row.y));
-          let source = field[idx];
-          let limit = max(4.5*source.w,2.3*pitch);
-          if (dist>limit*limit) { continue; }
-          let p = centre*206264.806;
-          let modulator = 1.0+1.16*contrast(p,2.6,seed)+.20*contrast(p,9,seed+17u)+.11*contrast(p,27,seed+31u);
-          if (toss>modulator) { continue; }
-          let pole = select(vec3f(0,0,1),vec3f(1,0,0),abs(centre.z)>.9);
-          let t = normalize(cross(centre,pole));
-          let theta = 3.14159265*u32_to_u01(a.z);
-          let axis = t*cos(theta)+cross(centre,t)*sin(theta);
-          let uv = vec2f(dot(delta,axis),dot(delta,cross(centre,axis)));
-          let phase = 6.2831853*u32_to_u01(pcg3d_sky(a.x,a.y,a.z).x);
-          sky += source.rgb*field_profile(uv,source.w,field[idx+1u],pitch,phase);
+          let hit = field_candidate(vec3i(x,y,z),layer,cohort,seed,radius,layers,rate,row);
+          if (hit.index != 0u) { sky += field_light(hit,dir,pitch,extent,stars); }
         }
       }
     }
@@ -402,7 +428,11 @@ fn scene_background_sky(
     i_bg = void_sky + web_col * (pow(0.45 * web_inf + 0.55 * web_mid, 1.65) * min(dens_eff, 1.35));
 
     // D4 uses measured apparent counts at the default Scene density.
-    i_bg += faint_field(dir_bg_inf, dens_eff / 0.35, seed ^ 0x9e3779b9u);
+    if (u_sky.sky_fx_cfg.z > .5) {
+      i_bg += telescope_flux[u32(p_px.y)*u32(obs.screen_cfg.x)+u32(p_px.x)].xyz;
+    } else {
+      i_bg += faint_field(dir_bg_inf, dens_eff / 0.35, seed ^ 0x9e3779b9u);
+    }
     // Optional scene population for arcminute fields. The wide-field shells
     // above have degree-scale spacing. Keep this in angular sky coordinates
     // before foreground attenuation, PSF, detector and all presentation.

@@ -220,7 +220,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   while (base < tile_cnt) {
     let batch_len = min(CHUNK_SIZE, tile_cnt - base);
     let pixel_alive = inside && max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z)) > opaque_thresh;
-    if (pixel_alive) {
+/*gas*/    // Pixel termination remains exact. Poll the entire tile only for
+    // long lists, amortising the atomic and two extra barriers.
+    if (base % (8u * CHUNK_SIZE) == 7u * CHUNK_SIZE) {
+/*endgas*/    if (pixel_alive) {
       atomicStore(&sh_any_alive, 1u);
     }
     workgroupBarrier();
@@ -231,7 +234,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       break;
     }
 
-    if (tid < batch_len) {
+/*gas*/    }
+/*endgas*/    if (tid < batch_len) {
       let entry = tile_entries[tile_off + base + tid];
       let prim_idx = select(entry & TILE_PRIM_INDEX_MASK, entry, wide_tile_indices(obs.counts_pad.x));
       let pl = proj_prims[prim_idx];

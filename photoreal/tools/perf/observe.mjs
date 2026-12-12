@@ -1,11 +1,12 @@
-// Run from photoreal. Pass --default for the unmodified launch survey.
-import { chromium } from '@playwright/test';
+// Default launch view. Pass --webkit for the iPhone WebKit project on the host GPU.
+import { chromium, webkit, devices } from '@playwright/test';
 import { acquireLock, buildAndServe } from './lib.mjs';
+const safari = process.argv.includes('--webkit');
 const server = await buildAndServe();
 let browser, lock;
 try {
   if (process.env.GALAXY_GPU_LOCK) lock = await acquireLock(process.env.GALAXY_GPU_LOCK);
-  browser = await chromium.launch({
+  browser = safari ? await webkit.launch() : await chromium.launch({
     channel: 'chrome',
     args: [
       '--enable-unsafe-webgpu',
@@ -14,8 +15,8 @@ try {
       '--ignore-gpu-blocklist',
     ],
   });
-  for (const mobile of [false, true]) {
-    const page = await browser.newPage({
+  for (const mobile of safari ? [true] : [false, true]) {
+    const page = await browser.newPage(safari ? devices['iPhone 13'] : {
       viewport: mobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 },
       deviceScaleFactor: mobile ? 3 : 1,
       isMobile: mobile,
@@ -31,7 +32,7 @@ try {
         process.exitCode = 1;
       }
     });
-    if (mobile) {
+    if (mobile && !safari) {
       await (
         await page.context().newCDPSession(page)
       ).send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -60,7 +61,7 @@ try {
     await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {
       timeout: 90000,
     });
-    for (const fly of [false, true]) {
+    for (const fly of process.argv.includes('--orbit') ? [false] : [false, true]) {
       const result = await page.evaluate(
         async ({ fly, ideal }) => {
           const r = window.__galaxyRenderer,
@@ -75,11 +76,15 @@ try {
           const samples = [],
             camera = v.getState().camera;
           if (!r.device || r.telemetry?.captureMode) throw Error('Requires interactive WebGPU');
-          let pass;
+          let pass, violation;
           const render = r.render.bind(r);
           r.render = (...args) => {
             const start = performance.now(),
               t = render(...args);
+            if (r.canvas.width !== innerWidth || r.canvas.height !== innerHeight ||
+                r.telemetry.renderScale !== 1 || r.telemetry.gpuTier !== 0 ||
+                r.telemetry.catalogueReduced || t.starfield.budgetExhausted)
+              violation = 'Frame budget requires full-quality output throughout motion';
             const sample = { start, cpu: t.frameMs, stars: t.activeSplatCount, ...t.cpuStages };
             if (t.gpuPasses && t.gpuPasses !== pass) {
               pass = t.gpuPasses;
@@ -97,6 +102,7 @@ try {
           while (samples.length < 101) {
             if (performance.now() > deadline) throw Error('Frame timeout');
             await new Promise(requestAnimationFrame);
+            if (violation) throw Error(violation);
             const c = camera,
               i = samples.length;
             if (fly) c.flyPos = [1 + i * 0.0003, 0, 0.05];
@@ -104,7 +110,7 @@ try {
           }
           r.render = render;
           await r.device.queue.onSubmittedWorkDone();
-          const rows = samples.slice(40);
+          const rows = samples.slice(40, 101);
           const stats = {};
           for (const k of new Set(rows.flatMap(Object.keys))) {
             const a = rows
@@ -115,27 +121,17 @@ try {
           }
           return {
             camera: camera.deviceId ?? v.getState().obs.cameraPreset,
-            fps: +(60000 / (rows.at(-1).start - rows[0].start)).toFixed(2),
+            fps: 60000 / (rows.at(-1).start - rows[0].start),
             size: [r.canvas.width, r.canvas.height],
             ...r.telemetry,
             ...stats,
           };
         },
-        { fly, ideal: !process.argv.includes('--default') },
+        { fly, ideal: process.argv.includes('--ideal') },
       );
-      console.log(JSON.stringify({ mobile, fly, ...result }));
-      if (Math.round(result.fps) < (mobile ? 30 : 60)) process.exitCode = 1;
+      console.log(JSON.stringify({ engine: safari ? 'webkit' : 'chrome', mobile, fly, ...result }));
+      if (result.fps < (mobile ? 30 : 60)) process.exitCode = 1;
     }
-    // A reduced motion preview must return to native size after input stops.
-    await page.evaluate(() => window.__galaxyViewer.setContinuousRender(false));
-    await page.waitForFunction(() => {
-      const r = window.__galaxyRenderer;
-      return (
-        !r.telemetry?.renderScale ||
-        r.telemetry.gpuTier ||
-        (r.canvas.width === innerWidth && r.canvas.height === innerHeight)
-      );
-    });
     await page.close();
   }
 } finally {

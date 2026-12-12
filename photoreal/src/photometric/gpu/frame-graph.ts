@@ -57,6 +57,8 @@ export interface FrameBindings {
   skyDisplayBg: GPUBindGroup;
   opticsPipe: GPURenderPipeline;
   opticsBg: GPUBindGroup;
+  fieldTilePipe: GPUComputePipeline;
+  fieldTileBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
@@ -92,6 +94,7 @@ export interface FrameContext extends TimedContext {
   buildExtVolume: boolean;
   enableVolumetrics: boolean;
   enableGodRays: boolean;
+  tileField?: boolean;
   runAutoExposure: boolean;
 
   telescope?: TelescopePass;
@@ -157,6 +160,7 @@ const transient = (kind: 'buffer' | 'texture'): ResourceDecl => ({ kind, origin:
 export const FRAME_RESOURCES = {
   obs: upload(),
   skyExtra: upload(),
+  fieldTable: upload(),
   volUniform: upload(),
   camOptics: upload(),
   autoExpUniform: upload(),
@@ -483,6 +487,7 @@ export const autoExposurePass: FramePass = {
 const COMPOSE_READS: readonly R[] = [
   'obs',
   'skyExtra',
+  'fieldTable',
   'fgEmission',
   'fgTrans',
   'turb3d',
@@ -540,8 +545,19 @@ export const composeLinearPass: FramePass = {
   },
 };
 
+const fieldTilePass: FramePass = {
+  name: 'field-tiles',
+  reads: ['obs', 'skyExtra', 'fieldTable'],
+  writes: ['telescopeFlux'],
+  enabled: ctx => !!ctx.tileField,
+  timestampSlots: [28],
+  encode: (enc, ctx) => compute(enc, ctx, 28, ctx.b.fieldTilePipe, ctx.b.fieldTileBg,
+    Math.ceil(ctx.width/8), Math.ceil(ctx.height/8), 1),
+};
+
 const scenePass: FramePass = {
   ...composeLinearPass,
+  reads: [...COMPOSE_READS, 'telescopeFlux'],
   name: 'scene',
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
@@ -648,7 +664,7 @@ export const filmSceneGraph = new PassGraph<FrameContext, never>(
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,
-  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, scenePass, telescopePass, autoExposurePass, composeDisplayPass],
+  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, fieldTilePass, scenePass, telescopePass, autoExposurePass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 

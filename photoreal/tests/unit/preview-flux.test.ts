@@ -3,7 +3,7 @@ import { FourArySplatHierarchy } from '../../src/photometric/lod-cache';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/photometric/generated/abi';
 import { defaultCamera } from '../../src/rosse-core/camera';
 
-it('returns child light to its parent under a tighter stellar subdivision budget', () => {
+it('returns child light to its parent when the user changes depth', () => {
   const h = new FourArySplatHierarchy({
     maxLevel: 2,
     childPoolCapacity: 64,
@@ -19,7 +19,8 @@ it('returns child light to its parent under a tighter stellar subdivision budget
   const weights = new Float32Array(65);
   const luminosity = (x: number) => Math.log1p(Math.exp(x));
   for (const depth of [2, 1, 2]) {
-    h.update(cam, weights, false, depth);
+    h.setRuntimeConfig({maxLevel: depth});
+    h.update(cam, weights);
     const children = h['cpuChildPool'];
     let flux = weights[0]! * luminosity(2);
     for (let i = 1; i < weights.length; i++) {
@@ -28,4 +29,24 @@ it('returns child light to its parent under a tighter stellar subdivision budget
     expect(weights.filter((w) => w > 0).length).toBe(4 ** depth);
     expect(flux).toBeCloseTo(luminosity(2), 5);
   }
+});
+
+it('invalidates cached weights when a device changes focal length at fixed zoom', () => {
+  const h = new FourArySplatHierarchy({maxLevel: 2, childPoolCapacity: 64, rSplitPx: 2, rFadePx: 4});
+  const base = new Float32Array(stride);
+  base.fill(.2, Word.scale, Word.scale + 3);
+  base[Word.quat + 3] = 1;
+  base[Word.log_amp] = 2;
+  h.setBaseScene(base, 1, 17);
+  const camera = {...defaultCamera(512, 512), orbitDistance: 100, sensorShortMm: 10, focalLength_mm: 1};
+  const weights = new Float32Array(65);
+  h.update(camera, weights);
+  expect(h.update(camera, weights).weightsUnchanged).toBe(true);
+  const initial = weights.slice();
+  camera.focalLength_mm = 500;
+  expect(h.update(camera, weights).weightsUnchanged).toBe(false);
+  expect(weights).not.toEqual(initial);
+  camera.focalLength_mm = 1;
+  h.update(camera, weights);
+  expect(weights).toEqual(initial);
 });
