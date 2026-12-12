@@ -37,27 +37,44 @@ var<workgroup> sh_tile_meta: vec2<u32>;
 var<workgroup> sh_any_alive: atomic<u32>;
 var<workgroup> sh_alive_flag: u32;
 
-// Tonry & Schneider (1988). A Poisson draw with N_eff = F/Lbar
-// multiplies all continuum bands of this population together. Thus each
-// variance is F_band * Lbar_band, also after foreground transmission.
-// Use the material position at the Gaussian chord maximum. Quantising the
-// footprint in octaves keeps the lattice stationary during a dolly. Its
-// diagonal is shorter than the separation of adjacent chief rays.
+// Continuous material-space normal field. Normalise the interpolation
+// weights by their L2 norm so the variance is independent of pixel phase.
+fn stellar_field(world: vec3<f32>, level: f32, seed: u32) -> f32 {
+  let pos = world * exp2(-level);
+  let base = vec3<i32>(floor(pos));
+  let t = fract(pos);
+  let salt = seed ^ (bitcast<u32>(i32(level))*0x9e3779b9u);
+  var sum = 0.0;
+  var power = 0.0;
+  for (var i = 0; i < 8; i++) {
+    let d = vec3<i32>(i, i >> 1u, i >> 2u) & vec3<i32>(1);
+    let cell = base + d;
+    let w = select(1.0-t, t, d != vec3<i32>(0));
+    let weight = w.x*w.y*w.z;
+    sum += weight * normal_pair(pcg3d_voxel(cell.x,cell.y,cell.z,salt)).x;
+    power += weight*weight;
+  }
+  return sum * inverseSqrt(power);
+}
+
+// Tonry & Schneider (1988). Only crowded populations admit an unresolved
+// Gaussian SBF approximation. In sparse chords the persistent point catalogue
+// supplies discrete stars. Keep the residual continuum at its expectation.
 fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
   let count = column * pitch * pitch / norm;
-  if (count <= 0.0) { return vec3<f32>(1); }
+  if (count <= 30.0) { return vec3<f32>(1); }
   let origin = vec3<f32>(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
   let world = origin + view.x*obs.cam_r0.xyz + view.y*obs.cam_r1.xyz + view.z*obs.cam_r2.xyz;
-  // Stagger octave changes across populations to avoid a galaxy-wide
-  // resample at a single zoom threshold.
+  // Cross-fade independent octaves during a dolly, preserving unit power.
   let phase = material & 0xfffu;
-  let level = floor(log2(pitch / norm) - f32(phase)/4096.0) - 1.0;
-  let cell = vec3<i32>(floor(world * exp2(-level)));
-  let salt = phase ^ obs.counts_pad.y ^ (bitcast<u32>(i32(level))*0x9e3779b9u);
-  let h = pcg3d_voxel(cell.x,cell.y,cell.z,salt);
-  let stars = photon_count(count,u32_to_u01(h.z),normal_pair(h).x);
+  let scale = log2(pitch / norm) - f32(phase)/4096.0;
+  let level = floor(scale);
+  let seed = phase ^ obs.counts_pad.y;
+  let pair = vec2<f32>(stellar_field(world,level,seed),stellar_field(world,level+1.0,seed));
+  let z = dot(pair,normalize(vec2<f32>(1.0-fract(scale),fract(scale))));
+  let fluctuation = smoothstep(30.0,60.0,count)*z*inverseSqrt(count);
   let f = vec3<u32>(material >> 12u,material >> 18u,material >> 24u) & vec3<u32>(63u);
-  return vec3<f32>(1) + vec3<f32>(f) / 63.0 * (stars/count - 1.0);
+  return vec3<f32>(1) + vec3<f32>(f) / 63.0 * fluctuation;
 }
 
 fn misses_perspective_tile(

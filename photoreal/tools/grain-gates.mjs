@@ -50,7 +50,7 @@ try {
     const { SplatArchetype, SPLAT_RESIDUAL_FLOATS } = await import('/src/photometric/generated/abi.ts');
     const { unresolvedMoment,maxPhysicalStarLum1e6LsunR } = await import('/src/photometric/scene/stellar-luminosity.ts');
     const { makeDefaultObs } = await import('/src/session/defaults.ts');
-    const { detectorUniforms } = await import('/src/photometric/observe/detector.ts');
+    const { detectorUniforms, idealCamera } = await import('/src/photometric/observe/detector.ts');
     const { PHYSICAL_CAMERA_PRESETS, PRESETS, SURVEY_PRESETS } = await import('/src/photometric/generated/config.ts');
     const { skyAndLensingShaderCode } = await import('/src/photometric/sky-and-lensing-shader.ts');
     const size=512, n=size**2;
@@ -63,13 +63,13 @@ try {
     // A broad, thin Gaussian is locally a uniform stellar sheet. Divide by
     // the analytic expectation per pixel to remove its small radial gradient.
     const stellar=[];
-    let motion;
-    const lum=100000, age=10, focal=1e8;
+    let motion, subpixelRms;
+    const lum=50000000, age=10, focal=1e8;
     const writer=new SplatBufferWriter(1);
     writer.emit({x:0,y:0,z:0,qx:0,qy:0,qz:0,qw:1,u0:age,u1:0,dustOrNeb:0,
       microDetail:0,clsId:0,component:1,tauV0:0,seedId:719,sx:1,sy:1,sz:.01,
       lum1e6Lsun:lum,archetype:SplatArchetype.DIFFUSE_STELLAR});
-    for (const distanceMpc of [25,50,100]) {
+    for (const distanceMpc of [.1,25,50,100]) {
       const d=distanceMpc*1000;
       const camera={...defaultCamera(size,size),inclDeg:0,azDeg:0,paDeg:0,
         sensorShortMm:10,focalLength_mm:focal*10/size,orbitDistance:d};
@@ -78,7 +78,22 @@ try {
         numSplats:1,splatsBytes:new Uint8Array(writer.buf.buffer),
         residualsBytes:new Uint8Array(SPLAT_RESIDUAL_FLOATS*4),camera,obs,rasterMode});
       const mean=await read('physical'),field=await read('stellar');
+      if (distanceMpc===.1) {
+        // A nearby sheet is resolved. No random single-pixel peaks.
+        if (!field.every((v,i)=>v===mean[i])) throw Error('Sparse stellar speckle');
+        continue;
+      }
       if (distanceMpc===50) {
+        // A tiny pan should change the continuous field by a small fraction
+        // of its intrinsic RMS, including rays crossing a lattice boundary.
+        camera.panGal=[.01*d/focal,0,0];
+        const shifted=await read('stellar');
+        let delta=0, power=0;
+        for (let i=0;i<n;i++) {
+          delta+=(shifted[i]-field[i])**2;
+          power+=(field[i]-mean[i])**2;
+        }
+        subpixelRms=Math.sqrt(delta/power);
         camera.panGal=[4*d/focal,0,0];
         const moved=await read('stellar');
         let same=0,total=0;
@@ -96,7 +111,7 @@ try {
         return (field[i]/mean[i]-1)*Math.exp(-.25*r2*(d/focal)**2);
       });
       const {sd,rho,mean:offset}=stats(relative);
-      stellar.push({distanceMpc,count,lbar,sd,rho,offset,varianceRatio:sd**2*count});
+      stellar.push({far:stats(relative,relative,4).rho,distanceMpc,count,lbar,sd,rho,offset,varianceRatio:sd**2*count});
     }
     // Use the actual display shader, with a flat optical buffer at native
     // pitch so that interpolation cannot colour the white-noise spectrum.
@@ -119,8 +134,9 @@ try {
     const out=buffer(4*n,U.MAP_READ);
     device.queue.writeBuffer(blocks[0],24*4,Float32Array.of(size,size));
     const detector=[];
-    for (const preset of ['hst_acs','sdss_2p5m']) {
-      const cam=PHYSICAL_CAMERA_PRESETS[preset],obs=makeDefaultObs();
+    for (const preset of ['ideal_space','hst_acs','sdss_2p5m']) {
+      const obs=makeDefaultObs(),base=PHYSICAL_CAMERA_PRESETS[preset];
+      const cam=preset==='ideal_space'?idealCamera(base,obs,1):base;
       if (preset==='sdss_2p5m') {
         const survey=SURVEY_PRESETS.sdss_gri;
         Object.assign(obs,{viewSurveyMode:'sdss',surveyPreset:'sdss_gri',bandIds:survey.bandIds,bandWavelengthsUm:survey.wavelengthsUm});
@@ -139,7 +155,7 @@ try {
         const a=new Float32Array(out.getMappedRange().slice(0));
         out.unmap();return a;
       }
-      for (const flux of [.001,.1]) {
+      for (const flux of (preset==='ideal_space'?[.04]:[.001,.1])) {
         device.queue.writeBuffer(blocks[12],0,new Float32Array(4*n).fill(flux));
         const a=await sample(7),b=await sample(8),frozen=await sample(8);
         const {mean,sd,rho}=stats(a);
@@ -150,16 +166,18 @@ try {
       }
     }
     device.destroy();
-    return {stellar,detector,motion};
+    return {stellar,detector,motion,subpixelRms};
   });
   console.log(results);
   writeFileSync(process.argv[2]+'/statistics.json',JSON.stringify(results,null,2));
   assert(results.motion>.99);
+  assert(results.subpixelRms<.04);
   for (const s of results.stellar) {
-    assert(Math.abs(s.varianceRatio-1)<.1 && Math.abs(s.rho)<.01);
+    assert(Math.abs(s.varianceRatio-1)<.1 && s.rho>0 && Math.abs(s.far)<.01);
     assert(Math.abs(s.sd*s.distanceMpc/(results.stellar[0].sd*25)-1)<.05);
   }
   for (const s of results.detector) {
+    if (s.preset==='ideal_space') assert(s.measured>900);
     assert(Math.abs(s.measured/s.predicted-1)<.02 && s.frozen);
     assert(Math.max(Math.abs(s.rho),Math.abs(s.temporal))<.01);
   }

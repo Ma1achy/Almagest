@@ -1,5 +1,5 @@
 import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS } from '../generated/config';
-import { galaxyScale, renderGrid, SCENE_RD } from '../scene/units';
+import { ARCSEC_PER_RAD, galaxyScale, renderGrid, SCENE_RD } from '../scene/units';
 import { cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 import { computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr, type PhysicalCameraConfig } from '../camera-optics';
@@ -69,6 +69,21 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
   return column * p.intrinsicLum1e6LsunR * 1e6 / (1000*galaxyScale(p))**2 * ab(4.65 + 21.572);
 }
 
+// The virtual pupil tracks the render grid (CAMERA_SPEC §5). Integrate
+// 4096 independent 300 s photon counts analytically in one Poisson draw.
+// An explicit shutter setting specifies the actual total per exposure.
+export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcsec: number): PhysicalCameraConfig {
+  const focalPx = ARCSEC_PER_RAD / pixelArcsec;
+  return {
+    ...cam,
+    stackCount: obs.stackCount ?? cam.stackCount,
+    skyMagArcsec2: obs.skyMagArcsec2 ?? cam.skyMagArcsec2,
+    focalLengthM: focalPx * cam.pixelSizeUm * 1e-6,
+    apertureDiameterM: obs.apertureDiameterM ?? 10 * .78e-6 * focalPx,
+    exposureTimeSec: obs.exposureTimeSec ?? 4096 * PHYSICAL_CAMERA_PRESETS.ideal_space.exposureTimeSec,
+  };
+}
+
 export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, obs: ObsState,
   camera: CameraState, params: ProceduralGalaxyParams, bands: readonly number[], frame: number) {
   const scale = computeCameraPixelScaleArcsec(cam);
@@ -96,7 +111,8 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   out[19] = cam.detectorType === 'mcp' || cam.detectorType === 'ideal' ? 0 : cam.fullWellElectrons;
   out[23] = cam.readNoiseElectrons;
   // pixel_flux returns a mean. Convert it to integrated native flux once.
-  const pitch = scale / renderGrid(params, camera, obs).pixelScaleArcsec;
+  out[4] = Number(cam.presetId === 'ideal_space');
+  const pitch = out[4] ? 1 : scale / renderGrid(params, camera, obs).pixelScaleArcsec;
   out.set([pitch, pitch ** 2, cam.gainEPerAdu, n], 24);
   new Uint32Array(out.buffer, out.byteOffset)[32] = frame;
   out[33] = cam.darkCurrentEPerSec * cam.exposureTimeSec;

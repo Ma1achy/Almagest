@@ -53,14 +53,29 @@ and [Vazdekis et al. 2020](https://academic.oup.com/mnras/article/493/4/5131/578
 
 For axial depth t, focal length f in pixels and off-axis angle θ, the
 transverse area is (t/f)² cos θ. Multiply by the integrated luminosity
-density along the ray and divide by L̄_r to obtain N_eff. Multiplying the
-continuum by Poisson(N_eff)/N_eff gives variance F_b L̄_b in apparent
-flux units. Transmission multiplies both factors. Depth is evaluated at
-the peak of each chord, with a truncated-Gaussian correction at the near
-plane. A material-space hash at that depth shares samples under translation
-and rotation. Cell sizes change in powers of two with the footprint.
-Crossing a cell or changing level can resample the population. This is a
-statistical representation, without individual persistent subpixel orbits.
+density along the ray and divide by L̄_r to obtain N_eff. Below 30
+effective stars per chord and pixel, retain the mean residual continuum
+and let the explicit catalogue supply the point sources. This is a
+sampling approximation, since the catalogue has a finite budget. Fade in
+the large-count Poisson approximation from 30 to 60, reaching variance
+F_b L̄_b in apparent flux units. Transmission multiplies both factors.
+Depth is evaluated at the peak of each chord, with a truncated-Gaussian
+correction at the near plane. Trilinear interpolation in material space
+and a continuous blend between footprint octaves keep the field attached
+to the galaxy during motion. Both blends preserve variance by normalising
+the sum of squared weights.
+
+The ideal pupil uses D = 10 × 0.78 µm / θ_px, where θ_px is the render
+pixel angle in radians. Its compact kernel integrates the ring-averaged
+Airy wings over adjacent pixels and returns the outer tail to the centre.
+This is a subpixel approximation for visible light, less accurate for
+manual small apertures and infrared bands. Both point sources and SBF
+pass through it before detection. The ideal grid matches the render grid
+even when a reduced viewport has odd dimensions. The default integration
+combines 4096 nominal 300 s exposures into one Poisson draw for the
+zero-read-noise sensor. This gives SNR near 1000 at 26 mag/arcsec² against
+the extragalactic background. An explicit exposure sets seconds per stack
+entry directly.
 
 The scene and optics taps include this stellar realisation. The calibrated
 tap and display also draw independent charges for each filter and exposure.
@@ -126,7 +141,10 @@ six display frames use a common off-centre cursor and successive 2× dollies.
 Use the same lock wrapper with `tools/grain-gates.mjs` for the SBF,
 motion and flat-field detector checks, or `tools/grain-series.mjs` for
 the display comparisons. The synthetic sheet uses the physical fixture
-as the expectation and the stellar fixture as the Poisson realisation.
+as the expectation and the stellar fixture as the sampled realisation.
+Run `node tools/noise-view.mjs OUTPUT_DIR` in photoreal for the interior
+spiral regression. It measures RGB high-pass power and bright outliers at
+one render pixel on desktop and in a tier-2 DPR 3 Chrome emulation.
 The detector probe dispatches the production readout at native pitch
 so the measured variance excludes display resampling and optical blur.
 

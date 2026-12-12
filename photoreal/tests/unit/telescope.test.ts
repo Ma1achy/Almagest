@@ -618,3 +618,25 @@ it('merges points once into the primary scene before pinhole readout', () => {
     vi.unstubAllGlobals();
   }
 });
+
+it('spreads stellar fluctuations through the ideal PSF before readout', () => {
+  const camera = {...TELESCOPE_PRESETS.hst.camera, presetId:'ideal_space' as const, apertureDiameterM:1.609};
+  const k = bandKernel(camera, .78, 1);
+  expect(k.flux[4]).toBeGreaterThan(.97);
+  expect(k.flux[1]).toBeGreaterThan(.004);
+  const cfg = new Uint32Array(48);
+  cfg.set([8,8]);
+  cfg[11] = 8;
+  new Float32Array(cfg.buffer).set([k.flux[1]!, k.flux[0]!],14);
+  const scene = new Float32Array(256);
+  const out = new Float32Array(256);
+  // A unit fluctuation atop a flat stellar sheet.
+  for (let i=0; i<64; i++) scene[4*i] = 1;
+  scene[4*27] = 2;
+  const exec = new WgslExec(new WgslParser().parse(records + '\n' + telescope));
+  exec.dispatchWorkgroups('pinhole', [1,1,1], {0:[cfg, scene, out]});
+  for (let y=0; y<3; y++) for (let x=0; x<3; x++) {
+    expect(out[4*(18+8*y+x)]).toBeCloseTo(1+k.flux[3*y+x]!, 6);
+  }
+  expect(out.reduce((sum,v)=>sum+v,0)).toBeCloseTo(65,5);
+});

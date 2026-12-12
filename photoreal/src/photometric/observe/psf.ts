@@ -127,7 +127,15 @@ export function bandKernel(
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
-  if (camera.presetId === 'ideal_space') return { radius: 0, flux: Float64Array.of(1) };
+  if (camera.presetId === 'ideal_space') {
+    // At <= 0.1 px lambda/D the Airy core is inside the central pixel.
+    // Integrate the ring-averaged wings (lambda/D)/(pi*r)^3 over the
+    // eight neighbouring unit squares. Fold the outer tail into the core.
+    const diffraction = .206264806247 * wavelengthUm / (camera.apertureDiameterM * pixelScale);
+    const a = .04645782049 * Math.min(diffraction, 1);
+    const b = .01435625605 * Math.min(diffraction, 1);
+    return { radius: 1, flux: Float64Array.of(b,a,b,a,1-4*(a+b),a,b,a,b) };
+  }
   // 341 pupil cells across D, each integrated on a 2x2 grid. The padded
   // transform samples the image three times per lambda/D before pixel binning.
   const step = (0.206264806247 * wavelengthUm) / camera.apertureDiameterM / 3;
@@ -206,6 +214,7 @@ export function bandKernel(
 }
 
 export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
+  bypass?: boolean;
   pixelScaleArcsec?: number;
   survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'>;
   supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];

@@ -10,7 +10,7 @@ import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitise, sanitiseSplats } from './gpu/context';
 import { RendererOwner } from './renderer-owner';
 
-import { detectorUniforms } from './observe/detector';
+import { detectorUniforms, idealCamera } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { FilmPass } from './film/pass';
 import { TelescopePass } from './gpu/telescope';
@@ -1429,7 +1429,8 @@ export class RenderResources {
       obs.telescopeOptics,
     );
     const basePreset: PhysicalCameraConfig = PHYSICAL_CAMERA_PRESETS[presetId];
-    const effCamCfg: PhysicalCameraConfig = {
+    const effCamCfg: PhysicalCameraConfig = presetId === 'ideal_space'
+      ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec) : {
       ...basePreset,
       apertureDiameterM: obs.apertureDiameterM ?? basePreset.apertureDiameterM,
       focalLengthM: camera.focalLength_mm ? camera.focalLength_mm / 1000 : basePreset.focalLengthM,
@@ -2009,6 +2010,7 @@ export class RenderResources {
     if (!film) ctx.telescope.prepare(
       {
         supplements,
+        bypass: !!dbg || obs.presentMode !== 1,
         pixelScaleArcsec: renderGrid(params, effCam, obs).pixelScaleArcsec,
         camera:
           dbg || obs.presentMode !== 1 ? PHYSICAL_CAMERA_PRESETS.ideal_space : this.opticalCamera,
@@ -2795,7 +2797,7 @@ export class RenderResources {
       ctx.telescope.prepare(
         {
           pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
-          camera: {
+          camera: preset === 'ideal_space' ? this.opticalCamera : {
             ...camera,
             apertureDiameterM: obs.apertureDiameterM ?? camera.apertureDiameterM,
             focalLengthM: camLocal.focalLength_mm ? camLocal.focalLength_mm / 1000 : camera.focalLengthM,

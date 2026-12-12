@@ -1,4 +1,6 @@
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
+import { idealCamera } from '../photometric/observe/detector';
+import { renderGrid } from '../photometric/scene/units';
 import { reciprocityWarning, filmDevice, stockOptions, trackedSeconds } from '../photometric/film/device';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
@@ -319,8 +321,16 @@ export function createSchema(session: RendererSession, actions: {
         obs.spikeMode = SURVEY_PRESETS[obs.surveyPreset].defaultSpikeMode;
     },
   });
-  o('apertureDiameterM', 'Aperture', {range: [.007, 15, .001], unit: 'm', read: () => obs.apertureDiameterM ?? instrument().apertureDiameterM});
-  o('exposureTimeSec', 'Exposure', {range: [.05, 3600, .05], logarithmic: true, unit: 's', read: () => obs.exposureTimeSec ?? instrument().exposureTimeSec});
+  const effectiveInstrument = () => {
+    const cam = instrument();
+    return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec) : cam;
+  };
+  o('apertureDiameterM', 'Aperture', {range: [.007, 15, .001], unit: 'm',
+    help: 'Ideal automatically scales the pupil with pixel angle. Set a value for a fixed aperture.',
+    read: () => obs.apertureDiameterM ?? effectiveInstrument().apertureDiameterM});
+  o('exposureTimeSec', 'Exposure', {range: [.05, 3600, .05], logarithmic: true, unit: 's',
+    help: 'Ideal defaults to 4096 combined 300 s exposures. A manual value sets the total seconds per stack entry.',
+    read: () => obs.exposureTimeSec ?? effectiveInstrument().exposureTimeSec});
   o('stackCount', 'Stacked exposures', {range: [1, 64, 1], read: () => obs.stackCount ?? instrument().stackCount});
   o('observerLocation', 'Observer location', {options: {
     'From instrument': 'auto', 'At Earth or L2': 'earth', 'In situ': 'in_situ',
