@@ -1,7 +1,9 @@
+// #import ./bindings.wgsl
 // #import ./hash.wgsl
 
-// Screen-space detector artefacts (satellite trail, pupil ghost, cosmic rays).
-// Future O stage: split by origin (O4): trail -> scene, ghost -> optics, cosmic rays -> detector.
+// Detector-side terms, applied in display space today: survey sky + shot noise (Mode B), the Mode A camera
+// noise toggle, and the screen-space artefacts (satellite trail, pupil ghost, cosmic rays).
+// Future O stage: detector (O3, O4); the trail moves to scene and the ghost to optics by origin (O4).
 
 fn eval_detector_artefacts(p_px: vec2<f32>, screen_wh: vec2<f32>, seed: u32, mode_id: u32) -> vec3<f32> {
   if (mode_id == 0u) {
@@ -56,4 +58,82 @@ fn eval_detector_artefacts(p_px: vec2<f32>, screen_wh: vec2<f32>, seed: u32, mod
     }
   }
   return cr_acc;
+}
+
+  // Optional Live Mode B Survey Post-Process ("View as SDSS / DECaLS / HST / JWST / Euclid / Roman / GALEX")
+  // Non-destructive screen-space post-process: OFF by default (mode_b_id == 0 => pure Mode A).
+// Survey pixel block & empirical correlated sky noise (calibrated to DEV survey cutouts)
+fn detector_survey_noise(i_total_in: vec3<f32>, p_px: vec2<f32>, seed: u32, mode_b_id: u32) -> vec3<f32> {
+  var i_total = i_total_in;
+  var block_px = 1.0;
+  var sky_sig = vec3<f32>(0.0);
+  var corr_mix = 0.0;
+  if (mode_b_id == 1u) {
+    // SDSS DR17 (0.396"/px, uncorrelated single-epoch drift-scan sky noise)
+    block_px = 2.0;
+    sky_sig = vec3<f32>(0.044, 0.026, 0.016);
+    corr_mix = 0.04;
+  } else if (mode_b_id == 2u) {
+    // DESI Legacy Surveys DR10 (0.262"/px, ~10x deeper Lanczos-3 correlated coadd sky)
+    block_px = 1.5;
+    sky_sig = vec3<f32>(0.0059, 0.0021, 0.0012);
+    corr_mix = 0.55;
+  } else if (mode_b_id == 3u) {
+    // HST WFC3/ACS drizzled (0.04-0.05"/px)
+    block_px = 1.0;
+    sky_sig = vec3<f32>(0.0022, 0.0016, 0.0018);
+    corr_mix = 0.48;
+  } else if (mode_b_id == 4u) {
+    // JWST NIRCam/MIRI drizzled (0.031-0.063"/px)
+    block_px = 1.0;
+    sky_sig = vec3<f32>(0.0014, 0.0011, 0.0013);
+    corr_mix = 0.46;
+  } else if (mode_b_id == 5u) {
+    // ESA Euclid VIS + NISP (0.10"/px VIS, correlated stack)
+    block_px = 1.0;
+    sky_sig = vec3<f32>(0.0026, 0.0020, 0.0014);
+    corr_mix = 0.52;
+  } else if (mode_b_id == 6u) {
+    // Nancy Grace Roman WFI (0.11"/px IMCOM coadd)
+    block_px = 1.0;
+    sky_sig = vec3<f32>(0.0018, 0.0015, 0.0015);
+    corr_mix = 0.40;
+  } else if (mode_b_id == 7u) {
+    // GALEX FUV/NUV (1.5"/px coarse UV photon-counted sky)
+    block_px = 4.0;
+    sky_sig = vec3<f32>(0.0045, 0.0032, 0.0018);
+    corr_mix = 0.39;
+  }
+  let q_cell = floor(p_px / block_px);
+  let qx_u = u32(max(q_cell.x, 0.0));
+  let qy_u = u32(max(q_cell.y, 0.0));
+  let qxm_u = u32(max(q_cell.x - 1.0, 0.0));
+  let qym_u = u32(max(q_cell.y - 1.0, 0.0));
+  let h0 = pcg3d_sky(qx_u, qy_u, seed ^ 0x4d4f4442u);
+  let h1 = pcg3d_sky(qxm_u, qy_u, seed ^ 0x4d4f4442u);
+  let h2 = pcg3d_sky(qx_u, qym_u, seed ^ 0x4d4f4442u);
+  let u0 = vec3<f32>(u32_to_u01(h0.x), u32_to_u01(h0.y), u32_to_u01(h0.z));
+  let u1 = vec3<f32>(u32_to_u01(h1.x), u32_to_u01(h1.y), u32_to_u01(h1.z));
+  let u2 = vec3<f32>(u32_to_u01(h2.x), u32_to_u01(h2.y), u32_to_u01(h2.z));
+  // Approximate zero-mean unit-variance Gaussian via centered Irwin-Hall / Box-Muller-free sum
+  let g0 = (u0 - vec3<f32>(0.5)) * 3.4641016;
+  let g_nb = ((u1 + u2) * 0.5 - vec3<f32>(0.5)) * 4.8989795;
+  let g_corr = normalize(vec2<f32>(1.0 - corr_mix, corr_mix)).x * g0 + normalize(vec2<f32>(1.0 - corr_mix, corr_mix)).y * g_nb;
+  // Combine sky variance and source Poisson shot variance in quadrature (never linear sigma_sky + sigma_shot!)
+  let total_sig = sqrt(sky_sig * sky_sig + max(i_total, vec3<f32>(0.0)) * 0.0015);
+  i_total = max(i_total + g_corr * total_sig, vec3<f32>(0.0));
+  return i_total;
+}
+
+  // Optional Mode A physical detector noise toggle (from PhysicalCameraConfig exposureTimeSec, stackCount, QE, readNoise, skyMag)
+fn detector_camera_noise(i_total_in: vec3<f32>, px: u32, py: u32, seed: u32) -> vec3<f32> {
+  var i_total = i_total_in;
+  let h0 = pcg3d_sky(px, py, seed ^ 0x43414d4eu);
+  let u0 = vec3<f32>(u32_to_u01(h0.x), u32_to_u01(h0.y), u32_to_u01(h0.z));
+  let g_det = (u0 - vec3<f32>(0.5)) * 3.4641016;
+  let sky_s = vec3<f32>(u_cam_opt.opt1.y);
+  let inv_g = max(u_cam_opt.opt1.z, 0.0);
+  let det_sig = sqrt(sky_s * sky_s + max(i_total, vec3<f32>(0.0)) * inv_g);
+  i_total = max(i_total + g_det * det_sig, vec3<f32>(0.0));
+  return i_total;
 }

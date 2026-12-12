@@ -2,9 +2,10 @@
 // #import ./hash.wgsl
 // #import ./sky-geometry.wgsl
 // #import ./spectra.wgsl
+// #import ./lensed-sources.wgsl
 
-// Scene-stage sky layers: cosmic-web modulation, Galactic cirrus and the multi-shell 3D deep field.
-// Future O stage: scene.
+// Scene-stage sky layers: cosmic-web modulation, the multi-shell 3D deep field, the background composite
+// behind the foreground, and Galactic cirrus. Future O stage: scene.
 
 // Fast 1-tap hardware-trilinear cosmic-web filament modulation (replaces 5x analytical vnoise3_f32!)
 fn eval_cosmic_web_3d(u_dir: vec3<f32>, seed: u32) -> f32 {
@@ -227,3 +228,105 @@ fn eval_deep_field_shell_3d(
   return vec4<f32>(acc_rgb, min(acc_tau, 3.2));
 }
 
+// Deep-field background behind the foreground: cosmic-web glow, the D4..D0 shells and the lensed sources.
+fn scene_background_sky(
+  p_px: vec2<f32>,
+  eye_3d: vec3<f32>,
+  px_per_rad: f32,
+  alpha_px: vec2<f32>,
+  has_lens: bool,
+  dir_unlens: vec3<f32>,
+  lam_um: f32,
+  dens_raw: f32,
+  bg_visible: bool,
+  seed: u32,
+) -> vec3<f32> {
+  var i_bg = vec3<f32>(0.0);
+
+  // Zero-floor continuous deep-field density: dens_raw == 0 => 100% pitch-black sky!
+  // Skip occluded background sky shells behind opaque foreground dust (`max(t_fg) <= 1.5e-3`).
+  if (bg_visible && obs.sky_cfg.x > 0.5 && dens_raw > 1e-4) {
+    let dens = select(dens_raw, dens_raw * (dens_raw / 0.35), dens_raw < 0.35);
+    var dir_bg_inf = dir_unlens;
+    var dir_bg_deep = dir_unlens;
+    var dir_bg_mid = dir_unlens;
+    var dir_bg_near = dir_unlens;
+    if (has_lens) {
+      dir_bg_inf = pixel_to_world_dir(p_px - alpha_px);
+      dir_bg_deep = pixel_to_world_dir(p_px - alpha_px * 0.88);
+      dir_bg_mid = pixel_to_world_dir(p_px - alpha_px * 0.65);
+      dir_bg_near = pixel_to_world_dir(p_px - alpha_px * 0.30);
+    }
+
+    let web_inf = eval_cosmic_web_3d(dir_bg_inf, seed ^ 0x10203040u);
+    let hit_web_mid = intersect_world_shell_3d(eye_3d, dir_bg_mid, 152.0);
+    let web_mid = eval_cosmic_web_3d(hit_web_mid.u_dir, seed ^ 0x50607080u);
+
+    let void_sky = vec3<f32>(0.00004, 0.00004, 0.00005) * min(dens, 0.45);
+    let web_col = k_corrected_3band_rgb(0.85, 0u) * 0.00065;
+    // Linearly responsive deep-field density with smooth C1 ramp near 0 (dens_raw == 0 => exact 0.000 pitch-black!)
+    let dens_eff = dens_raw * smoothstep(0.0, 0.06, dens_raw);
+    i_bg = void_sky + web_col * (pow(0.45 * web_inf + 0.55 * web_mid, 1.65) * min(dens_eff, 1.35));
+
+    // Layer 1 (Farthest: z = 0.04 .. 5.5 Cosmological Deep Field, strictly BEHIND target galaxy & lens!)
+    // D4: High-z Early Universe / JADES / HUDF compact galaxies (z = 1.8 .. 5.5, soft 0.9-2.4 px knots, zero star spikes!)
+    let sh4 = eval_deep_field_shell_3d(
+      eye_3d, dir_bg_inf, 1e6, px_per_rad, 158.0, min(0.52 * dens_eff, 0.66), 0.115, 0.072, 1.80, 5.50, web_inf, seed ^ 0x9e3779b9u, lam_um,
+    );
+    i_bg = i_bg + sh4.xyz;
+
+    i_bg = i_bg + eval_calibrated_lensed_sources_rgss(p_px, alpha_px);
+
+    // D3: Cosmic Noon field & filament galaxy groups (z = 0.75 .. 2.10, 1.8-5.0 px discs, irregulars & red spheroids)
+    let sh3 = eval_deep_field_shell_3d(
+      eye_3d, dir_bg_deep, 390.0, px_per_rad, 98.0, min(0.42 * dens_eff, 0.58), 0.105, 0.102, 0.75, 2.10, web_inf, seed ^ 0x3c6ef372u, lam_um,
+    );
+    i_bg = i_bg * exp(-sh3.w) + sh3.xyz;
+
+    // D2: Intermediate-z extragalactic field (z = 0.22 .. 0.85, 3.5-10 px inclined spirals, edge-on needles & ellipticals)
+    let sh2 = eval_deep_field_shell_3d(
+      eye_3d, dir_bg_mid, 152.0, px_per_rad, 54.0, min(0.30 * dens_eff, 0.48), 0.088, 0.138, 0.22, 0.85, web_mid, seed ^ 0x517cc1b7u, lam_um,
+    );
+    i_bg = i_bg * exp(-sh2.w) + sh2.xyz;
+
+    // D1: Nearby background supercluster volume (z = 0.05 .. 0.24, 9-24 px resolved background spirals & lenticulars)
+    let sh1 = eval_deep_field_shell_3d(
+      eye_3d, dir_bg_near, 64.0, px_per_rad, 22.0, min(0.12 * dens_eff, 0.28), 0.078, 0.165, 0.05, 0.24, 0.5 * (web_inf + web_mid), seed ^ 0xbb67ae85u, lam_um,
+    );
+    i_bg = i_bg * exp(-sh1.w) + sh1.xyz;
+
+    // D0: Local Galaxy Group / Cluster 3D Environment (`R = 26 h_R`, strong 3D parallax as you orbit/fly around
+    // the target galaxy so the galaxy genuinely lives inside a 3D galaxy group rather than an infinite static skybox!)
+    let sh0_group = eval_deep_field_shell_3d(
+      eye_3d, dir_unlens, 26.0, px_per_rad, 11.5, min(0.065 * dens_eff, 0.16), 0.068, 0.195, 0.012, 0.055, 0.65, seed ^ 0x6a09e667u, lam_um,
+    );
+    i_bg = i_bg * exp(-sh0_group.w) + sh0_group.xyz;
+  } else if (bg_visible) {
+    i_bg = eval_calibrated_lensed_sources_rgss(p_px, alpha_px);
+  }
+  return i_bg;
+}
+
+// Layer 3 (Milky Way IFN cirrus over the composed scene).
+fn scene_galactic_cirrus(
+  i_scene_in: vec3<f32>,
+  eye_3d: vec3<f32>,
+  dir_unlens: vec3<f32>,
+  lam_um: f32,
+  seed: u32,
+  cirrus_str: f32,
+  in_disc_w: f32,
+) -> vec3<f32> {
+  var i_scene = i_scene_in;
+    let eye_mw_local = eye_3d * 0.035;
+    let hit_cirrus = intersect_world_shell_3d(eye_mw_local, dir_unlens, 40.0);
+    let cirrus = eval_galactic_cirrus_3d(
+      hit_cirrus.u_dir,
+      hit_cirrus.persp_scale,
+      lam_um,
+      seed,
+      cirrus_str * (1.0 - in_disc_w),
+    );
+    i_scene = i_scene * exp(-cirrus.w) + cirrus.xyz;
+  return i_scene;
+}

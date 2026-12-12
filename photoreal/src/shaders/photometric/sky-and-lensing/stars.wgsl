@@ -227,3 +227,33 @@ fn eval_stellar_shell_3d(
   }
   return acc;
 }
+
+// Layer 4 (Milky Way observer foreground stars, Mode B only).
+fn scene_milky_way_foreground_stars(
+  eye_3d: vec3<f32>,
+  dir_unlens: vec3<f32>,
+  p_px: vec2<f32>,
+  px_per_rad: f32,
+  lam_um: f32,
+  w_u: u32,
+  h_u: u32,
+  seed: u32,
+  mw_obs_w: f32,
+  spike_mode: u32,
+  spike_str: f32,
+  star_rings: f32,
+  ccd_bleed: f32,
+) -> vec3<f32> {
+  var i_mw_fg_stars = vec3<f32>(0.0);
+  if (obs.sky_cfg.y > 0.5 && mw_obs_w > 1e-3) {
+    let eye_mw_fg = eye_3d * 0.045;
+    let mode_b_bleed = select(ccd_bleed, max(ccd_bleed, 0.45), u_cam_opt.opt0.z > 0.5);
+    i_mw_fg_stars = i_mw_fg_stars + mw_obs_w * eval_stellar_shell_3d(
+      eye_mw_fg, dir_unlens, 120.0, false, false, 0.0, p_px, px_per_rad, 25.0, 0.042, 0.34, 3u, 0.0, 0.0, 0.0, lam_um, w_u, h_u, seed ^ 0x3c6ef372u,
+    );
+    i_mw_fg_stars = i_mw_fg_stars + mw_obs_w * eval_stellar_shell_3d(
+      eye_mw_fg, dir_unlens, 48.0, false, false, 0.0, p_px, px_per_rad, 4.8, 0.165, 1.45, spike_mode, spike_str, star_rings, mode_b_bleed, lam_um, w_u, h_u, seed ^ 0xd1b54a35u,
+    );
+  }
+  return i_mw_fg_stars;
+}

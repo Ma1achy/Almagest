@@ -1,8 +1,9 @@
 // #import ./bindings.wgsl
 // #import ./hash.wgsl
 
-// Strong-lens deflection model (NIE + external shear + companion + cluster subhaloes), in display pixels.
-// Future O stage: O6 replaces this display-space remap with a lens plane in the scene stage.
+// Strong-lens deflection model (NIE + external shear + companion + cluster subhaloes), in display pixels,
+// and the critical-curve debug overlay. Future O stage: O6 replaces this display-space remap with a lens
+// plane in the scene stage; the critical curve is stage-6 overlay.
 
 // Keeton (2001, Eqs. 23-25) Non-Singular Isothermal Ellipsoid deflection (px)
 fn nie_deflection_px(
@@ -89,4 +90,17 @@ fn total_lens_deflection_px(p_px: vec2<f32>) -> vec2<f32> {
     }
   }
   return alpha;
+}
+
+// Debug overlay: critical curves where the lens-map Jacobian determinant vanishes.
+fn overlay_lens_critical_line_rgb(p_px: vec2<f32>) -> vec3<f32> {
+  let ax1 = total_lens_deflection_px(p_px + vec2<f32>(1.0, 0.0));
+  let ax0 = total_lens_deflection_px(p_px - vec2<f32>(1.0, 0.0));
+  let ay1 = total_lens_deflection_px(p_px + vec2<f32>(0.0, 1.0));
+  let ay0 = total_lens_deflection_px(p_px - vec2<f32>(0.0, 1.0));
+  let da_dx = (ax1 - ax0) * 0.5;
+  let da_dy = (ay1 - ay0) * 0.5;
+  let det_j = (1.0 - da_dx.x) * (1.0 - da_dy.y) - da_dx.y * da_dy.x;
+  let crit_line = exp(-abs(det_j) * 28.0);
+  return vec3<f32>(0.08, 1.8, 2.2) * clamp(crit_line * 0.85, 0.0, 1.0);
 }

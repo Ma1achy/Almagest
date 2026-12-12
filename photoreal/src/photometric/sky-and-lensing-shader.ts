@@ -6,6 +6,7 @@ import hashWgsl from '../shaders/photometric/sky-and-lensing/hash.wgsl?raw';
 import lensModelWgsl from '../shaders/photometric/sky-and-lensing/lens-model.wgsl?raw';
 import lensedSourcesWgsl from '../shaders/photometric/sky-and-lensing/lensed-sources.wgsl?raw';
 import opticsWgsl from '../shaders/photometric/sky-and-lensing/optics.wgsl?raw';
+import sceneLightWgsl from '../shaders/photometric/sky-and-lensing/scene-light.wgsl?raw';
 import skyGeometryWgsl from '../shaders/photometric/sky-and-lensing/sky-geometry.wgsl?raw';
 import skyLayersWgsl from '../shaders/photometric/sky-and-lensing/sky-layers.wgsl?raw';
 import spectraWgsl from '../shaders/photometric/sky-and-lensing/spectra.wgsl?raw';
@@ -30,6 +31,7 @@ export const SKY_AND_LENSING_SOURCES: Readonly<Record<string, string>> = {
   'sky-and-lensing/lens-model.wgsl': lensModelWgsl,
   'sky-and-lensing/lensed-sources.wgsl': lensedSourcesWgsl,
   'sky-and-lensing/optics.wgsl': opticsWgsl,
+  'sky-and-lensing/scene-light.wgsl': sceneLightWgsl,
   'sky-and-lensing/sky-geometry.wgsl': skyGeometryWgsl,
   'sky-and-lensing/sky-layers.wgsl': skyLayersWgsl,
   'sky-and-lensing/spectra.wgsl': spectraWgsl,
