@@ -302,6 +302,11 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     let edge = max(abs(um(p).x),abs(um(p).y));
     let transfer = 1.0-0.065*smoothstep(36500.0,39500.0,edge);
     density *= cfg[13].rgb*transfer;
+    if (cfg[465].x>0.0) {
+      // Estimate reduction from Instax M side absorption at 450 nm
+      // (~.36 relative to green). Preserve support and yellow density.
+      density.b -= min(max(0.0,density.b-.22*cfg[13].b),.18*max(0.0,density.g-.22*cfg[13].g));
+    }
   }
   // Preserve the returned red illuminance in the unused density alpha
   // for radiometric tests, before reciprocity, grain and H&D.

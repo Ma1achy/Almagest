@@ -230,10 +230,14 @@ tz = deepcopy(colour)
 tz.update(id='time_zero', label='Time-Zero Supercolor', source=
           'https://125px.com/docs/film/polaroid/timezfds.pdf 150 ISO, 5 min. '
           'https://www.wkbpic.com/wkbx/SA/1980/1980-12-01.pdf#page=128 10/30/60 s. '
-          'Modern SX spectral and reflection proxy, transfer rates inferred. No measured dye spectra.')
+          'Instax Mini p3 spectral and sensitometric proxy. Stretch log H by 1.5 around D=.75 for medium contrast. '
+          'Estimated half the Instax magenta blue absorption (INSTANT.md TZ-LAYERS), SX transport and noise.')
 tz['params']['iso'] = 150
-for row in tz['hd']:
-    row[0] += math.log10(160/150)
+integral = stocks['instax_mini']
+tz['source'] += ' '+integral['source']
+tz['logSensitivity'] = integral['logSensitivity']
+middle = crossing([(row[0],row[2]) for row in integral['hd']],.75,None)
+tz['hd'] = [[math.log10(8.125/150)+1.5*(x-middle),*dens] for x,*dens in integral['hd']]
 stocks.update(sx70_bw=bw, time_zero=tz)
 
 
@@ -334,7 +338,8 @@ for key, label, ei, source in [
          'https://cdn.downloads.lomography.com/downloads/turquoise-film-guide.pdf p.2. Chart inferred routing.'),
         ('switch_azure', 'Harman Switch Azure', 125,
          'https://www.harmanphoto.co.uk/amfile/file/download/file/1969/product/2229/ Manufacturer routing.')]:
-    variant = special(key, label, 'gold_200', ei, source+' Visible-only layer hypothesis.')
+    prototype = 'phoenix_ii_200' if key=='switch_azure' else 'gold_200'
+    variant = special(key, label, prototype, ei, source+' Visible-only layer hypothesis.')
     order = {'purple': (0, 2, 1), 'metropolis': (0, 1, 2)}.get(key, (2, 1, 0))
     variant['logSensitivity'] = [variant['logSensitivity'][i] for i in order]
 

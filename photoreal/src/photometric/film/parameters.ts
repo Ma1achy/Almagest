@@ -25,12 +25,12 @@ export function transfer(temperatureC: number, minutes: number, id: FilmId = 'in
   const relativeRate = Math.exp(38000 / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
   const time = Math.min(900, minutes*60) * relativeRate;
   // Time-Zero: separate receiver clearing from diffusion and shutdown.
-  // Equal asymptotes avoid imposing an unmeasured colour cast. Match
+  // Layer times estimated from diffusion distance order. Match
   // first visibility (~10 s), strong colour (60 s), and completion (5 min).
   if (id === 'time_zero') {
     const elapsed = Math.max(0,Math.min(300,time)-8);
-    const fraction = -Math.expm1(-elapsed/30);
-    return [fraction,fraction,fraction,Math.exp(-elapsed/15)];
+    const [c,m,y] = [31,28,25].map(tau=>-Math.expm1(-elapsed/tau));
+    return [c!,m!,y!,Math.exp(-elapsed/15)];
   }
   if (id === 'sx70_bw') {
     const silver = -Math.expm1(-Math.min(time,600)/100);
@@ -134,6 +134,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   if (grain?.length) {
     for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
   }
+  put(465,Number(frame.id==='time_zero'));
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
   if (!reflection && !mono) configureReader(data,stock,frame.id==='cinestill_print');
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
