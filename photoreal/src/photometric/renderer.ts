@@ -510,6 +510,9 @@ export class RenderResources {
   private lastParamsEpoch = -1;
   private lastInteractiveScrub = false;
   private lastLutKey = '';
+  private meanTable?: Float32Array<ArrayBuffer>;
+  private physicalTable?: Float32Array<ArrayBuffer>;
+  private previewTableBound = false;
   private cachedLut: ReturnType<typeof compileBandLut> | null = null;
   private currentData: GeneratedSplatBuffers | null = null;
   private currentBaseStarCount = 0;
@@ -1283,6 +1286,7 @@ export class RenderResources {
     showCritCaustics = false,
     linearStage: LinearSceneStage = 'scene',
     fixture?: 'physical' | 'stellar',
+    preview = false,
   ): void {
     if (!this.device || !this.obsBuf || !this.bandLutBuf || !this.skyExtraBuf || !this.volUniformBuf) {
       return;
@@ -1290,6 +1294,8 @@ export class RenderResources {
 
     // Legacy transport probes integrate the expectation. Stellar fixtures
     // have no separate bright-star catalogue.
+    // At reduced resolution integrate the mean instead of re-sampling
+    // a different stellar population at each preview pixel scale.
     const resolved = fixture === 'physical' ? 1 :
       fixture === 'stellar' || !this.currentData || !params.intrinsicLum1e6LsunR ? 0 :
         resolvedStarFracOf(params, this.currentData.structureCtx);
@@ -1297,7 +1303,10 @@ export class RenderResources {
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
       this.cachedLut = compileBandLut(obs);
       this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
-      const tables = [stellarGpuTable(this.cachedLut.lut, resolved), ...this.supplements.map((layer) => layer.lut)];
+      this.physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
+      this.meanTable = undefined;
+      this.previewTableBound = false;
+      const tables = [this.physicalTable, ...this.supplements.map((layer) => layer.lut)];
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
       for (const table of tables) sanitise(table, this.owner.notice);
       tables.forEach((table, i) =>
@@ -1311,6 +1320,15 @@ export class RenderResources {
       this.lastLutKey = lutKey;
     }
     const compiledLut = this.cachedLut;
+    // The spectral integrals and supplementary filters are shared across
+    // motion/settle transitions. Only the primary table's SBF lane differs.
+    if (this.previewTableBound !== preview) {
+      const table = preview
+        ? (this.meanTable ??= sanitise(stellarGpuTable(compiledLut.lut, 1), this.owner.notice) as Float32Array<ArrayBuffer>)
+        : this.physicalTable!;
+      this.device.queue.writeBuffer(this.bandLutBuf, 0, table);
+      this.previewTableBound = preview;
+    }
 
     const rCam = cameraRotationMatrix(camera);
     const scalePx = cameraScalePx(camera);
@@ -1384,7 +1402,7 @@ export class RenderResources {
 
     sanitise(f32.subarray(0, 60), this.owner.notice);
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
-    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
+    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated', preview);
   }
 
   /**
@@ -1396,6 +1414,7 @@ export class RenderResources {
     baseDisplayGain: number,
     params: ProceduralGalaxyParams,
     calibrated: boolean,
+    preview: boolean,
   ): void {
     const dev = this.device;
     if (!dev || !this.camOpticsUniformBuf || !this.autoExpUniformBuf) {
@@ -1438,6 +1457,7 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
+    co[1] = Number(preview && presetId === 'ideal_space' && obs.artefactMode !== 'cosmic');
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     co[3] = Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
@@ -1822,6 +1842,7 @@ export class RenderResources {
     recordTimestamps: boolean,
     isInteractiveDisplay = false,
     points?: PointSourceBuffer,
+    preview = false,
   ): {
     enc: GPUCommandEncoder;
     stats: HierarchyStats;
@@ -1945,6 +1966,7 @@ export class RenderResources {
       tilesY,
       numTiles,
       showCritCaustics,
+      'scene', undefined, preview,
     );
     const tAfterUni = performance.now();
 
@@ -2201,6 +2223,7 @@ export class RenderResources {
         ringSlot >= 0,
         true,
         points,
+        !settling && this.owner.renderScale < 1 && !scan && obs.presentMode === 1 && !obs.shaderDebugMode,
       );
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {

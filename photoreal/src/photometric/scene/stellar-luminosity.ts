@@ -50,7 +50,7 @@ export function unresolvedMoment(resolvedLight: number): number {
 // Lbar_band = Lbar_r * SED_band / SED_r. There is no isochrone in the LUT.
 export function stellarGpuTable(lut: Float32Array, resolvedLight: number) {
   const gpu = lut.slice();
-  const moment = unresolvedMoment(resolvedLight);
+  const moment = resolvedLight === 1 ? 0 : unresolvedMoment(resolvedLight);
   for (let i = 0; i < BAND_LUT_N_AGE; i++) {
     gpu[4 * (BAND_LUT_HEADER_VEC4S + i) + 3] =
       moment * maxPhysicalStarLum1e6LsunR(lut[LUT_AGE + i]!);
