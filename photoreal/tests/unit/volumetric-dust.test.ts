@@ -7,7 +7,7 @@ import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
 import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
 
 // Run the actual shader maths without a device or a second CPU implementation.
-function sampleDust(body: string): Float32Array {
+function sampleDust(body: string, count = 4): Float32Array {
   const code = `
     ${types.slice(types.indexOf('fn hash3_u01'), types.indexOf('fn eval_dust_filament_3d('))}
     ${types.slice(types.indexOf('fn dust_axes'), types.indexOf('fn eval_dust_filament_3d_tex'))}
@@ -15,7 +15,7 @@ function sampleDust(body: string): Float32Array {
     @compute @workgroup_size(1) fn main() {
       ${body}
     }`;
-  const result = new Float32Array(4);
+  const result = new Float32Array(count);
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [result] });
   return result;
 }
@@ -23,30 +23,61 @@ function sampleDust(body: string): Float32Array {
 describe('volumetric dust', () => {
   it('undoes whitening for equal physical steps on a rotated 20:1 cloud', () => {
     const result = sampleDust(`
-      let frame = dust_frame(dust_axes(vec3f(3, 4, 0), vec3f(-8, 6, 0), vec3f(0, 0, 100)));
+      let frame = dust_axes(vec3f(3, 4, 0), vec3f(-8, 6, 0), vec3f(0, 0, 100));
       let step = vec3f(5, 10, 100) * 0.01 * frame;
       result[0] = step.x;
       result[1] = step.y;
       result[2] = step.z;
     `);
-    for (const value of result.slice(0, 3)) expect(value).toBeCloseTo(0.05, 6);
+    for (const value of result.slice(0, 3)) expect(value).toBeCloseTo(0.01, 6);
   });
 
   it('integrates beyond the midpoint, preserves paired mass and fades unresolved chords', () => {
     const result = sampleDust(`
       let p = vec3f(0.42, 0.23, 0.0);
       let d = vec3f(0.0, 0.0, 1.0);
-      let f = vec3f(1.0, 0.5, 0.05);
+      let f = vec3f(0.1, 0.05, 0.005);
       let phase = vec3f(1.0, 0.3, -1.0);
-      result[0] = dust_chord(p, d, f, phase, 1.3, 0.1);
-      result[1] = dust_chord(-p, d, f, phase, 1.3, 0.1);
-      result[2] = dust_chord(p, d, f, phase, 1.3, 0.4);
-      result[3] = dust_chord(p, vec3f(0.0), f, phase, 1.3, 0.1);
+      result[0] = dust_chord(p, d, f, phase, 1.3, 0.01);
+      result[1] = dust_chord(-p, d, f, phase, 1.3, 0.01);
+      result[2] = dust_chord(p, d, f, phase, 1.3, 0.04);
+      result[3] = dust_chord(p, vec3f(0.0), f, phase, 1.3, 0.01);
     `);
     expect(result[0]).not.toBeCloseTo(result[3]!, 5);
     expect(result[0]).not.toBeCloseTo(1, 4);
     expect(result[0]! + result[1]!).toBeCloseTo(2, 5);
     expect(result[2]).toBe(1);
+  });
+
+  it('keeps the full resolved octave up to detector Nyquist', () => {
+    const result = sampleDust(`
+      let p = vec3f(0.012, -0.031, 0.006);
+      let phase = vec3f(0.3, 1.0, -0.8);
+      result[0] = dust_log_density(p, phase, 0.26 / 120.0);
+      result[1] = dust_log_density(p, phase, 0.50 / 120.0);
+      result[2] = dust_log_density(p, phase, 0.51 / 120.0);
+      result[3] = dust_log_density(p, phase, 0.49 / 240.0);
+    `);
+    expect(result[0]).toBe(result[1]);
+    expect(result[1]).not.toBeCloseTo(result[2]!, 5);
+    expect(result[1]).not.toBeCloseTo(result[3]!, 5);
+  });
+
+  it('retains transverse structure after chord integration in an edge-on cloud', () => {
+    const profile = sampleDust(
+      `
+      let axes = vec3f(0.1, 0.05, 0.01);
+      let phase = vec3f(1.0, 0.3, -1.0);
+      for (var i = 0u; i < 64u; i++) {
+        let p = vec3f((f32(i) - 32.0) * 0.008, 0.0, 0.2);
+        result[i] = dust_chord(p, vec3f(0, 1, 0), axes, phase, 1.38, 0.0008);
+      }
+    `,
+      64,
+    );
+    // D1's early octave fade left an RMS adjacent difference of 0.019.
+    const energy = profile.slice(1).reduce((sum, v, i) => sum + (v - profile[i]!) ** 2, 0);
+    expect(Math.sqrt(energy / (profile.length - 1))).toBeGreaterThan(0.06);
   });
 
   it.each([1600, 7200])(

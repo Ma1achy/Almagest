@@ -106,7 +106,12 @@ fn main(
   let p_gal_c = sp.pos + res.dpos_da.xyz;
   let scale_raw = sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0)));
   let s_mean = 0.333333 * (scale_raw.x + scale_raw.y + scale_raw.z);
-  let t_skip = max(s_mean * 1.65, u_vol.casc_z_cfg.w * 0.85);
+  // The raster accounts for self-shielding. Skipping the mean radius
+  // of a long filament also skips neighbouring dust between it and the
+  // illuminating stars, preferentially leaking blue light into the lane.
+  let is_dust = arch == ARCHETYPE_FRACTAL_DUST;
+  let s_min = min(scale_raw.x, min(scale_raw.y, scale_raw.z));
+  let t_skip = max(select(s_mean, s_min, is_dust) * 1.65, u_vol.casc_z_cfg.w * 0.85);
 
   var has_light = false;
   var l0_hat = vec3<f32>(0.0, 0.0, 1.0);
@@ -125,7 +130,7 @@ fn main(
   let c0_fac = eval_agn_bicone_factor(-l0_hat, u_vol.agn_cone, lp0.flux_cone.w);
   l0_irr = lp0.flux_cone.xyz * (c0_fac * vol_scat_str / (d2_0 + lp0.pos_rad.w));
   if (max(l0_irr.x, max(l0_irr.y, l0_irr.z)) > 1e-6) {
-    l0_tau_sh = march_splat_shadow_4tap(p_gal_c, l0_pos_eff, lp0.pos_rad.w, t_skip) * 0.72;
+    l0_tau_sh = march_splat_shadow_4tap(p_gal_c, l0_pos_eff, lp0.pos_rad.w, t_skip) * select(0.72, 1.0, is_dust);
     has_light = true;
 
     let lv0 = vec3<f32>(

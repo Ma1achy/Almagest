@@ -84,28 +84,6 @@ fn eval_lean_cloud_inscatter_rgb(
   return one_minus_trans * (eff_scatter * irradiance_rgb);
 }
 
-fn sample_dust(
-  k: u32, centre: vec3<f32>, direction: vec3<f32>, ortho: bool,
-  depth: f32, phase: vec3<f32>, detail: f32,
-) -> f32 {
-  let frame = sh_dust_frame[k];
-  // Orthographic increments already describe the closest point. Perspective
-  // increments change ray direction, hence their footprint grows with depth.
-  let dx = sh_ux[k];
-  let dy = sh_uy[k];
-  let ux = select(abs(depth) * (dx - direction * dot(dx, direction)), dx, ortho);
-  let uy = select(abs(depth) * (dy - direction * dot(dy, direction)), dy, ortho);
-  // The smaller eigenvalue of the whitened pixel metric is the inverse
-  // squared projected major radius. It also limits detail when the long
-  // physical axis points into the camera and the whole footprint is tiny.
-  let xx = dot(ux, ux);
-  let yy = dot(uy, uy);
-  let xy = dot(ux, uy);
-  let major_inv = sqrt(max(0.0, 0.5 * (xx + yy - length(vec2<f32>(xx - yy, 2.0 * xy)))));
-  let pixel = max(major_inv, max(length(ux * frame), length(uy * frame)));
-  return dust_chord(centre, direction, frame, phase, detail, pixel);
-}
-
 @compute @workgroup_size(16, 16, 1)
 fn main(
   @builtin(workgroup_id) wid: vec3<u32>,
@@ -224,7 +202,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       sh_aabb_arch[tid] = vec2<u32>(xb_u, arch_u);
       sh_flux_qmax[tid] = vec4<f32>(pl.flux_arch.xyz, pl.mu_qmax.w);
       if (is_full_scene && (arch_u & 7u) == ARCHETYPE_FRACTAL_DUST) {
-        sh_dust_frame[tid] = dust_frame(dust_axes(pl.a_row0.xyz, pl.a_row1.xyz, pl.a_row2.xyz));
+        sh_dust_frame[tid] = dust_axes(pl.a_row0.xyz, pl.a_row1.xyz, pl.a_row2.xyz);
       }
       sh_kd_seed_idx[tid] = vec3<u32>(bitcast<u32>(pl.a_row0.w), bitcast<u32>(pl.a_row2.w), prim_idx);
       // Precompute workgroup-shared affine ray-whitening basis ONCE per primitive (or store 2D Moffat star centre in sh_u00!)
@@ -405,7 +383,11 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             var acc_emit_tint = vec3<f32>(1.0);
             var acc_m_tau = 1.0;
             if (arch == ARCHETYPE_FRACTAL_DUST) {
-              let dust_density = sample_dust(k, u_loc, chord_dir, is_ortho, t_star, phase, detail);
+              // Measure one detector pixel perpendicular to the optical axis.
+              // Motion of the closest point along a grazing chord is not a
+              // larger pixel and must not erase resolved transverse structure.
+              let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+              let dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k], phase, detail, pixel);
               acc_emit_tint = vec3<f32>(dust_density);
               acc_m_tau = dust_density;
             } else if (arch == ARCHETYPE_HII_NEBULA) {

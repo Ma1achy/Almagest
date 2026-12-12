@@ -161,13 +161,18 @@ fn hash3_u01(x: u32, y: u32, z: u32, salt: u32) -> f32 {
 
 // Aperiodic 3D trilinear smooth value noise in [0, 1) (zero periodic sine/corduroy moire; shared with Python)
 fn vnoise3_f32(p: vec3<f32>, salt: u32) -> f32 {
-  let ps = max(p + vec3<f32>(128.0), vec3<f32>(0.0));
+  return lattice_noise(max(p + vec3<f32>(128.0), vec3<f32>(0.0)), salt);
+}
+
+// Fine physical octaves cross the origin. Convert through signed integers so
+// negative cells hash independently instead of clamping half the field to zero.
+fn lattice_noise(ps: vec3<f32>, salt: u32) -> f32 {
   let ip = floor(ps);
   let f = ps - ip;
   let w = f * f * (vec3<f32>(3.0) - 2.0 * f);
-  let ix = u32(ip.x);
-  let iy = u32(ip.y);
-  let iz = u32(ip.z);
+  let ix = u32(i32(ip.x));
+  let iy = u32(i32(ip.y));
+  let iz = u32(i32(ip.z));
 
   let c000 = hash3_u01(ix,      iy,      iz,      salt);
   let c100 = hash3_u01(ix + 1u, iy,      iz,      salt);
@@ -209,30 +214,24 @@ fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(1.0) / max(vec3<f32>(length(a), length(b), length(c)), vec3<f32>(1e-8));
 }
 
-fn dust_frame(axes: vec3<f32>) -> vec3<f32> {
-  return axes / max(axes.x, max(axes.y, axes.z));
-}
-
-// Each octave has its own cutoff. The baked turbulence channels contain several
-// frequencies apiece, so sampling them at level zero cannot reject just the
-// unresolved ridges. A smooth shoulder leaves room for the ridge harmonics.
+// Frequencies are in cycles per disc scale length. The outer scale and
+// the detector footprint are independent of the cloud's principal radii.
 fn dust_log_density(p: vec3<f32>, phase: vec3<f32>, pixel: f32) -> f32 {
-  // Rotate the lattice off the principal axes without stretching it. The
-  // offset keeps even the outermost octave inside vnoise's unsigned domain.
+  // Rotate the lattice off the principal axes without stretching it.
   let lattice = mat3x3<f32>(
     vec3<f32>(1.0, 2.0, 2.0), vec3<f32>(2.0, 1.0, -2.0), vec3<f32>(-2.0, 2.0, -1.0),
   ) * (p / 3.0);
-  var frequency = 1.5;
+  var frequency = 15.0;
   var amplitude = 1.0;
   var field = 0.0;
-  for (var i = 0u; i < 6u; i++) {
+  for (var i = 0u; i < 10u; i++) {
     let footprint = frequency * pixel;
-    if (footprint >= 0.5) { break; }
-    let weight = amplitude * (1.0 - smoothstep(0.18, 0.5, footprint));
-    let n = vnoise3_f32(lattice * frequency + phase * 6.73 + vec3<f32>(256.0), 0x9e3779b9u + i) - 0.5;
-    // Combine soft cloud interiors with sharper folds at the zero crossings.
-    field += weight * (n - 2.0 * abs(n));
-    amplitude *= 0.66;
+    if (footprint > 0.5) { break; }
+    let n = lattice_noise(lattice * frequency + phase * 6.73, 0x9e3779b9u + i) - 0.5;
+    // Give the folds at zero crossings enough contrast to survive the
+    // five chord samples and the superposition of several translucent clouds.
+    field += amplitude * (n - 3.0 * abs(n));
+    amplitude *= 0.86;
     frequency *= 2.0;
   }
   return field;
@@ -242,7 +241,7 @@ fn dust_chord(
   centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
   phase: vec3<f32>, detail: f32, pixel: f32,
 ) -> f32 {
-  if (detail <= 1e-4 || pixel >= 0.5 / 1.5) { return 1.0; }
+  if (detail <= 1e-4 || pixel > 0.5 / 15.0) { return 1.0; }
   // Gauss-Hermite for a unit normal. The analytic chord already carries the
   // integrated Gaussian, so these weights sum to one even for a grazing ray.
   let nodes = array<f32, 5>(0.0, 1.35562618, -1.35562618, 2.85697001, -2.85697001);
@@ -254,7 +253,7 @@ fn dust_chord(
     // densities. The Gaussian is even, so M(p) + M(-p) = 2 preserves its
     // integral at every detail level without a view-dependent opacity gain.
     let delta = dust_log_density(p, phase, pixel) - dust_log_density(-p, phase, pixel);
-    density += weights[j] * (1.0 + tanh(detail * delta));
+    density += weights[j] * (1.0 + tanh(1.6 * detail * delta));
   }
   return density;
 }
