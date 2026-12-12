@@ -7,7 +7,13 @@ export const KAPPA_D = TAU_PER_SIGMA / p.dgSolar;
 
 export function oh12(g: GasProfiles, r: number) {
   const logM = Math.log10(g.masses.stars);
-  return p.solarOH + interpolate(p.mzr, logM) +
+  // Match the Pilyugin & Thuan calibration used for the G/D fit.
+  // Kewley & Ellison 2008 Table 2. Treat the fibre value as an Re
+  // proxy until resolved abundances are available. Avoid extrapolating
+  // the SDSS cubic into the dwarf regime.
+  const m = Math.max(9, Math.min(11.5, logM));
+  const atRe = 41.9463 + m * (-10.3253 + m * (1.04371 - .0347747 * m));
+  return atRe + Math.min(0, logM - 9) * (0.5 / 1.5) +
     interpolate(p.gradient, logM) * (Math.min(g.r25, r) / (p.reOverRd * g.rd) - 1);
 }
 
