@@ -569,3 +569,52 @@ it.each([256, 512, 1024])('packs exactly the reference f32 transfer at size %i',
     }
   expect(mismatches).toBe(0);
 });
+
+it('merges points once into the primary scene before pinhole readout', () => {
+  const device = {
+    limits: { minUniformBufferOffsetAlignment: 256, maxComputeWorkgroupsPerDimension: 65535 },
+    createTexture: vi.fn(),
+    createShaderModule: vi.fn(),
+    createBindGroupLayout: vi.fn(),
+    createPipelineLayout: vi.fn(),
+    createComputePipeline: ({ compute }: { compute: { entryPoint: string } }) => compute.entryPoint,
+    createBuffer: ({ size }: GPUBufferDescriptor) => ({ size, destroy: vi.fn() }),
+    createBindGroup: () => ({}),
+    queue: { writeBuffer: vi.fn() },
+  } as unknown as GPUDevice;
+  const calls: string[] = [];
+  let stage = '';
+  const encoder = {
+    copyTextureToBuffer: vi.fn(),
+    beginComputePass: () => ({
+      setPipeline: (name: string) => { stage = name; },
+      setBindGroup: vi.fn(),
+      dispatchWorkgroups: () => calls.push(stage),
+      end: vi.fn(),
+    }),
+  } as unknown as GPUCommandEncoder;
+  vi.stubGlobal('GPUBufferUsage', {})
+    .stubGlobal('GPUTextureUsage', {})
+    .stubGlobal('GPUShaderStage', {});
+  try {
+    const { camera, survey } = TELESCOPE_PRESETS.hst;
+    const grid = { camera: { ...camera, presetId: 'ideal_space' as const }, survey };
+    const points = {
+      records: { size: 32 } as GPUBuffer,
+      count: 1,
+      bandIds: survey.bandIds,
+      pixelScaleArcsec: computeCameraPixelScaleArcsec(grid.camera),
+    };
+    const pass = new TelescopePass(device, 3, 2);
+    pass.prepare(grid, points);
+    pass.encode(encoder);
+    expect(calls).toEqual(['deposit', 'mergeDeposits', 'pinhole']);
+    calls.length = 0;
+    pass.prepare({ ...grid, supplements: [{ wavelengths: [1, 1, 1], narrow: false }] }, points);
+    pass.encode(encoder, undefined, 0, {} as GPUBuffer);
+    pass.encode(encoder);
+    expect(calls).toEqual(['isolateRaster', 'pinhole', 'separate', 'deposit', 'mergeDeposits', 'pinhole']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

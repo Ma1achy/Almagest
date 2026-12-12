@@ -14,7 +14,6 @@ import {
 import { POINT_SOURCE_BYTES, type PointSourceBuffer } from './scene-buffers';
 
 const stages = [
-  'deposit',
   'pinhole',
   'rows',
   'columns',
@@ -46,7 +45,10 @@ export class TelescopePass {
   private points?: GPUBuffer;
   private pointGroup?: GPUBindGroup;
   private readonly pointParams: GPUBuffer;
-  private pointBindings?: GPUBuffer[];
+  private readonly pointLayout: GPUBindGroupLayout;
+  private readonly deposit: GPUComputePipeline;
+  private readonly mergeDeposits: GPUComputePipeline;
+  private deposits?: GPUBuffer;
   private rasterBindings?: GPUBuffer[];
   private raster?: GPUBuffer;
   private rasterGroup?: GPUBindGroup;
@@ -98,10 +100,25 @@ export class TelescopePass {
     this.pipelines = stages.map((entryPoint) =>
       device.createComputePipeline({ layout, compute: { module, entryPoint } }),
     );
+
+    // A separate layout keeps the FFT within the eight-storage-buffer limit.
+    this.pointLayout = device.createBindGroupLayout({
+      entries: [0, 1, 7, 9].map((binding) => ({
+        binding,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: { type: binding === 0 ? 'uniform' : binding === 7 ? 'read-only-storage' : 'storage' },
+      })),
+    });
+    const pointLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pointLayout] });
+    const pointPipeline = (entryPoint: string) =>
+      device.createComputePipeline({ layout: pointLayout, compute: { module, entryPoint } });
+    this.deposit = pointPipeline('deposit');
+    this.mergeDeposits = pointPipeline('mergeDeposits');
   }
 
   destroy() {
     this.pointParams.destroy();
+    this.deposits?.destroy();
     this.scene.destroy();
     this.input.destroy();
     this.result.destroy();
@@ -198,15 +215,18 @@ export class TelescopePass {
     const firstBand = [true, true, true];
     for (let layer = 0; layer <= this.layers; layer++) {
       const header = [width, height, 0, 0, 0, 0, n, 0, r, 0, 0, this.stride, layer, this.layers];
-      const controls: Call[] = [];
-      if (this.layers) controls.push(['separate', Math.ceil(width / 8), Math.ceil(height / 8), 1]);
-      if (!r) controls.push(['pinhole', Math.ceil(width / 8), Math.ceil(height / 8), 1]);
-      jobs.push({
-        layer,
-        resources: [dummy, dummy, isolated],
-        index: params.length,
-        calls: controls,
-      });
+      // Separation must finish before depositing points, even when the
+      // pinhole copies the primary scene directly instead of running an FFT.
+      const control = (stage: 'separate' | 'pinhole') => {
+        jobs.push({
+          layer,
+          resources: [dummy, dummy, isolated],
+          index: params.length,
+          calls: [[stage, Math.ceil(width / 8), Math.ceil(height / 8), 1]],
+        });
+      };
+      if (this.layers) control('separate');
+      if (!r) control('pinhole');
       params.push(header);
       if (!r) continue;
       for (let band = 0; band < 3; band += channels) {
@@ -369,17 +389,6 @@ export class TelescopePass {
       }
       this.jobs.push({ layer, group, offset: index * stride, calls });
     }
-    this.pointBindings = [
-      this.pointParams,
-      this.input,
-      this.result,
-      scratch,
-      dummy,
-      dummy,
-      roots,
-      dummy,
-      isolated,
-    ];
     this.rasterBindings = [
       uniforms,
       this.input,
@@ -393,8 +402,6 @@ export class TelescopePass {
     ];
     this.raster = undefined;
     this.rasterGroup = undefined;
-    this.points = undefined;
-    this.pointGroup = undefined;
     this.preparePoints(points);
     this.key = key;
   }
@@ -416,9 +423,21 @@ export class TelescopePass {
       this.points = records;
       this.pointGroup = undefined;
       if (records) {
-        const buffers = this.pointBindings!.slice();
-        buffers[7] = records;
-        this.pointGroup = this.bind(buffers);
+        // Three Q32.32 pairs and an error flag per pixel. WebGPU zeroes new
+        // storage and mergeDeposits clears it before the next point list.
+        this.deposits ??= this.device.createBuffer({
+          size: this.width * this.height * 7 * Uint32Array.BYTES_PER_ELEMENT,
+          usage: GPUBufferUsage.STORAGE,
+        });
+        this.pointGroup = this.device.createBindGroup({
+          layout: this.pointLayout,
+          entries: [
+            { binding: 0, resource: { buffer: this.pointParams } },
+            { binding: 1, resource: { buffer: this.input } },
+            { binding: 7, resource: { buffer: records } },
+            { binding: 9, resource: { buffer: this.deposits } },
+          ],
+        });
       }
     }
     if (this.count !== (points?.count ?? 0)) {
@@ -429,6 +448,15 @@ export class TelescopePass {
         new Uint32Array([this.width, this.height, 0, 0, 0, 0, 0, 0, 0, 0, this.count, this.stride]),
       );
     }
+  }
+
+  private depositPoints(pass: GPUComputePassEncoder) {
+    if (!this.pointGroup) return;
+    pass.setBindGroup(0, this.pointGroup);
+    pass.setPipeline(this.deposit);
+    pass.dispatchWorkgroups(Math.ceil(this.count / 64));
+    pass.setPipeline(this.mergeDeposits);
+    pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
   }
 
   encode(
@@ -451,11 +479,7 @@ export class TelescopePass {
         [this.width, this.height],
       );
     const pass = enc.beginComputePass({ label: 'Telescope PSF', timestampWrites });
-    if (!this.layers && this.pointGroup) {
-      pass.setBindGroup(0, this.pointGroup, [0]);
-      pass.setPipeline(this.pipelines[0]!);
-      pass.dispatchWorkgroups(Math.ceil(this.count / 64));
-    }
+    if (!this.layers) this.depositPoints(pass);
     for (const job of this.jobs) {
       if (job.layer !== layer) continue;
       const direct = raster && job.calls[0]?.[0] === 'separate';
@@ -464,11 +488,7 @@ export class TelescopePass {
         pass.setPipeline(this.pipelines[stages.indexOf(direct ? 'isolateRaster' : stage)]!);
         pass.dispatchWorkgroups(x, y, z);
       }
-      if (job.calls[0]?.[0] === 'separate' && layer === this.layers && this.pointGroup) {
-        pass.setBindGroup(0, this.pointGroup, [0]);
-        pass.setPipeline(this.pipelines[0]!);
-        pass.dispatchWorkgroups(Math.ceil(this.count / 64));
-      }
+      if (job.calls[0]?.[0] === 'separate' && layer === this.layers) this.depositPoints(pass);
     }
     pass.end();
   }

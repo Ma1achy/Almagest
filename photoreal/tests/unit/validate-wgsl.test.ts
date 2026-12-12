@@ -18,6 +18,18 @@ function validate(source: string) {
   }
 }
 
+it('keeps WebKit-incompatible compare-and-swap out of all shader modules', () => {
+  const shaders = import.meta.glob<string>('../../src/{shaders,rosse-core}/**/*.wgsl', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  });
+  for (const root of ['shaders', 'rosse-core'])
+    expect(Object.keys(shaders).some((path) => path.includes('/' + root + '/'))).toBe(true);
+  for (const [path, source] of Object.entries(shaders))
+    expect(source, path).not.toContain('atomicCompareExchangeWeak');
+});
+
 describe('offline WGSL identifier validation', () => {
   it.each([
     ['meta', 'struct S { meta: u32, }'],

@@ -23,7 +23,7 @@ struct Params {
   pairs: array<vec4<u32>,6>,
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
-@group(0) @binding(1) var<storage, read_write> scene: array<atomic<u32>>;
+@group(0) @binding(1) var<storage, read_write> scene: array<f32>;
 @group(0) @binding(2) var<storage, read_write> result: array<f32>;
 @group(0) @binding(3) var<storage, read_write> scratch: array<vec2<f32>>;
 @group(0) @binding(4) var<storage, read> transfer: array<vec2<f32>>;
@@ -42,10 +42,10 @@ fn isolateRaster(@builtin(global_invocation_id) id: vec3<u32>) {
   let p = id.y*cfg.size.x+id.x;
   let i = 4u*(id.y*cfg.stride+id.x);
   let rgb = max(vec3<f32>(transfer[2u*p],transfer[2u*p+1u].x),vec3<f32>(0));
-  atomicStore(&scene[i],bitcast<u32>(rgb.x));
-  atomicStore(&scene[i+1u],bitcast<u32>(rgb.y));
-  atomicStore(&scene[i+2u],bitcast<u32>(rgb.z));
-  atomicStore(&scene[i+3u],bitcast<u32>(transfer[2u*p+1u].y));
+  scene[i] = rgb.x;
+  scene[i+1u] = rgb.y;
+  scene[i+2u] = rgb.z;
+  scene[i+3u] = transfer[2u*p+1u].y;
   saveFilter(p,rgb);
 }
 
@@ -62,7 +62,7 @@ fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy >= cfg.size)) { return; }
   let p = id.y*cfg.size.x+id.x;
   let i = 4u*(id.y*cfg.stride+id.x);
-  let rgb = bitcast<vec3<f32>>(vec3<u32>(atomicLoad(&scene[i]), atomicLoad(&scene[i+1u]), atomicLoad(&scene[i+2u])));
+  let rgb = vec3<f32>(scene[i],scene[i+1u],scene[i+2u]);
   // The isolation buffer is bound only during separation. FFT dispatches
   // use this storage slot for spectral sums to stay within eight bindings.
   if (cfg.layer < cfg.layers) {
@@ -70,9 +70,34 @@ fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
   } else {
     let saved = vec3<f32>(acc[2u*p],acc[2u*p+1u].x);
     let primary = max(rgb-saved,vec3<f32>(0));
-    atomicStore(&scene[i],bitcast<u32>(primary.x));
-    atomicStore(&scene[i+1u],bitcast<u32>(primary.y));
-    atomicStore(&scene[i+2u],bitcast<u32>(primary.z));
+    scene[i] = primary.x;
+    scene[i+1u] = primary.y;
+    scene[i+2u] = primary.z;
+  }
+}
+
+// WebKit cannot translate a float compare-and-swap loop. Accumulate unsigned
+// Q32.32 nMgy instead, with a seventh word to flag bad flux in any band.
+@group(0) @binding(9) var<storage, read_write> deposits: array<atomic<u32>>;
+const unit = 4294967296.0f;
+
+fn addFlux(pixel: u32, band: u32, flux: f32) {
+  if (!(flux >= 0.0 && flux < unit)) {
+    atomicStore(&deposits[pixel+6u],1u);
+    return;
+  }
+  // Split before conversion so both words fit even above one nMgy.
+  let hi = u32(flux);
+  let lo = u32(round(fract(flux)*unit));
+  let i = pixel + 2u*band;
+  let old = atomicAdd(&deposits[i],lo);
+  // Each wrap belongs to exactly one invocation. The next dispatch sees
+  // both words complete, so the two adds need no common critical section.
+  let carry = select(0u,1u,old > 0xffffffffu-lo);
+  let increment = hi+carry;
+  if (increment != 0u) {
+    let prior = atomicAdd(&deposits[i+1u],increment);
+    if (prior > 0xffffffffu-increment) { atomicStore(&deposits[pixel+6u],1u); }
   }
 }
 
@@ -90,16 +115,34 @@ fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
       let w = select(1.0-f.x,f.x,x==1u) * select(1.0-f.y,f.y,y==1u);
       if (w == 0.0) { continue; }
       let pos = vec2<u32>(p) + vec2<u32>(x,y);
+      let pixel = 7u*(pos.y*cfg.size.x+pos.x);
       for (var b=0u; b<3u; b++) {
-        let index = 4u*(pos.y*cfg.stride+pos.x)+b;
-        var old = atomicLoad(&scene[index]);
-        loop {
-          let next = bitcast<u32>(bitcast<f32>(old)+w*star.fluxNmgy[b]);
-          let update = atomicCompareExchangeWeak(&scene[index],old,next);
-          if (update.exchanged) { break; }
-          old = update.old_value;
-        }
+        addFlux(pixel,b,w*star.fluxNmgy[b]);
       }
+    }
+  }
+}
+
+@compute @workgroup_size(8,8)
+fn mergeDeposits(@builtin(global_invocation_id) id: vec3<u32>) {
+  if (any(id.xy >= cfg.size)) { return; }
+  let pixel = 7u*(id.y*cfg.size.x+id.x);
+  let dst = 4u*(id.y*cfg.stride+id.x);
+  let invalid = atomicLoad(&deposits[pixel+6u]) != 0u;
+  atomicStore(&deposits[pixel+6u],0u);
+  for (var b=0u; b<3u; b++) {
+    let i = pixel + 2u*b;
+    let lo = atomicLoad(&deposits[i]);
+    let hi = atomicLoad(&deposits[i+1u]);
+    atomicStore(&deposits[i],0u);
+    atomicStore(&deposits[i+1u],0u);
+    // Make negative flux or overflow conspicuous as a saturated magenta
+    // impulse instead of silently wrapping into a plausible measurement.
+    if (invalid) {
+      scene[dst+b] = select(unit,0.0,b==1u);
+    } else if ((lo | hi) != 0u) {
+      let flux = f32(hi) + f32(lo)/unit;
+      scene[dst+b] += flux;
     }
   }
 }
@@ -116,7 +159,7 @@ fn source(p: vec2<i32>, channel: u32) -> f32 {
   let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
   let mass = prefix(hi,channel)-prefix(vec2<u32>(lo.x,hi.y),channel)-prefix(vec2<u32>(hi.x,lo.y),channel)+prefix(lo,channel);
   let i = u32(p.y)*cfg.stride+u32(p.x);
-  return bitcast<f32>(atomicLoad(&scene[4u*i+cfg.band+channel])) / mass;
+  return scene[4u*i+cfg.band+channel] / mass;
 }
 
 var<workgroup> line: array<vec2<f32>,1024>;
@@ -262,7 +305,7 @@ fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: 
       let b = cfg.band+g.z;
       let flux = max(0.0,line[x+pad].x/f32(n*n));
       result[index+b] = select(result[index+b],0.0,cfg.first==1u)+flux;
-      if (b==0u) { result[index+3u] = bitcast<f32>(atomicLoad(&scene[4u*(p.y*cfg.stride+p.x)+3u])); }
+      if (b==0u) { result[index+3u] = scene[4u*(p.y*cfg.stride+p.x)+3u]; }
     }
   }
 }
@@ -271,7 +314,7 @@ fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: 
 fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy>=cfg.size)) { return; }
   for (var b=0u;b<4u;b++) {
-    result[4u*(id.y*cfg.size.x+id.x)+b] = bitcast<f32>(atomicLoad(&scene[4u*(id.y*cfg.stride+id.x)+b]));
+    result[4u*(id.y*cfg.size.x+id.x)+b] = scene[4u*(id.y*cfg.stride+id.x)+b];
   }
 }
 
