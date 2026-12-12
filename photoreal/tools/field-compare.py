@@ -16,6 +16,21 @@ rng = np.random.default_rng(410)
 pitch = 0.03
 
 
+def power(a):
+    # Hann-windowed periodograms of quiet 32px tiles. Reject objects
+    # using the low-frequency variance, before measuring small scales.
+    tiles = (
+        a.reshape(len(a) // 32, 32, -1, 32).transpose(0, 2, 1, 3).reshape(-1, 32, 32)
+    )
+    tiles = tiles - tiles.mean((1, 2), keepdims=True)
+    window = np.outer(np.hanning(32), np.hanning(32))
+    ps = abs(np.fft.rfft2(tiles * window)) ** 2 / (window**2).sum()
+    r = np.hypot(np.fft.fftfreq(32)[:, None], np.fft.rfftfreq(32))
+    score = ps[:, r < 0.125].mean(1)
+    mean = ps[score < np.median(score)].mean(0)
+    return np.array([mean[(r >= i / 16) & (r < (i + 1) / 16)].mean() for i in range(8)])
+
+
 def mag(f):
     return 22.5 - 2.5 * np.log10(np.maximum(1.0e-10, f))
 
@@ -52,6 +67,9 @@ def measure(img, psf, name):
     det = gaussian_filter(img[:, :, 1], 2)
     peaks = (det == maximum_filter(det, 11)) & (det > 5 * rms(det))
     rows = []
+    u, v = np.mgrid[-18:19, -18:19]
+    window = np.exp(-(u * u + v * v) / 128)
+    moments = np.stack([u * u, u * v, v * v]) * window
     for y, x in np.argwhere(peaks):
         a = img[y - 18 : y + 19, x - 18 : x + 19]
         if a.shape != (37, 37, 3):
@@ -66,14 +84,19 @@ def measure(img, psf, name):
             np.sum(((curve / curve[-1] - models) / np.arange(1, 10)) ** 2, axis=1)
         )
         n, re = params[k]
-        rows.append([x, y, m, m - mag(f[0]), re, n])
+        # Fixed-window apparent q, including PSF and neighbouring light.
+        xx, xy, yy = (moments * a[:, :, 1]).sum((1, 2))
+        minor, major = np.linalg.eigvalsh([[xx, xy], [xy, yy]])
+        q = np.sqrt(minor / major) if minor > 0 else np.nan
+        blue = mag(f[2]) - m if f[2] > 0 else np.nan
+        rows.append([x, y, m, m - mag(f[0]), re, n, q, blue])
     a = np.array(rows)
     np.savetxt(
         out / (name + ".csv"),
         a,
         fmt="%.5f",
         delimiter=",",
-        header="x,y,m,green-red,re_arcsec,n",
+        header="x,y,m,green-red,re_arcsec,n,q,blue-green",
     )
     print(name, len(a))
     for lo in [21.5, 23.5, 24.5, 25.5, 26.5, 27.5]:
@@ -86,10 +109,38 @@ def measure(img, psf, name):
             )
     bright = a[a[:, 2] < 26.5]
     print("n<26.5", np.unique(bright[:, 5], return_counts=True))
+    print("q bright", np.nanpercentile(bright[:, 6], [16, 50, 84]).round(3))
+    valid = bright[np.isfinite(bright[:, 7])]
+    print(
+        "colour-colour bright",
+        len(valid),
+        np.percentile(valid[:, [7, 3]], [16, 50, 84], axis=0).round(3),
+        "corr",
+        round(np.corrcoef(valid[:, 7], valid[:, 3])[0, 1], 3),
+    )
+    from scipy.spatial import cKDTree
+
+    pairs = cKDTree(a[:, :2] * pitch)
+    print(
+        "fraction with neighbour 0.6-1.5 arcsec",
+        np.mean(
+            [
+                len(i) > len(j)
+                for i, j in zip(
+                    pairs.query_ball_tree(pairs, 1.5), pairs.query_ball_tree(pairs, 0.6)
+                )
+            ]
+        ),
+    )
     # DD/RR-1 with analytic square-window edge correction.
     sides = (len(img) - 36) * pitch
     t = np.array([0.6, 1.5, 3, 6, 12]) / sides
-    rr = np.diff(np.pi * t**2 - 8 * t**3 / 3 + t**4 / 2) * len(a) * (len(a) - 1) / 2
+    rr = (
+        np.diff(np.pi * t**2 - 8 * t**3 / 3 + t**4 / 2)
+        * len(a)
+        * (len(a) - 1)
+        / 2
+    )
     print(
         "w", np.round(np.histogram(pdist(a[:, :2]) * pitch, t * sides)[0] / rr - 1, 3)
     )
@@ -126,19 +177,34 @@ for name, n, bands, scale, psf, credit in [
         model[:] = gaussian_filter(model, psf)
         model -= np.median(model)
         noise = rng.standard_normal(real.shape, dtype="f")
+        # Effective drop footprint after stacking dithered exposures.
+        noise = gaussian_filter(noise, 0.52 if name == "jades" else 0.28)
+
+        # Infer local inverse variance from robust first differences.
+        # Scale a fresh realization, never copy sky pixels or phases.
+        def scatter(a):
+            t = a.reshape(n // 128, 128, -1, 128)
+            return np.median(abs(np.diff(t, axis=3)), axis=(1, 3))
+
+        sigma = scatter(real) / scatter(noise)
+        model += noise * np.repeat(np.repeat(sigma, 128, axis=0), 128, axis=1)
+        # Fit the remaining large-scale sky variance independently.
+        noise = gaussian_filter(rng.standard_normal(real.shape, dtype="f"), 6)
         target = rms(gaussian_filter(real, 2))
         sky = gaussian_filter(model, 2)[::5, ::5]
-        white = gaussian_filter(noise, 2)[::5, ::5]
-        low, high = 0, 2 * target / np.std(white)
+        smooth_noise = gaussian_filter(noise, 2)[::5, ::5]
+        low, high = 0, 2 * target / np.std(smooth_noise)
         for _ in range(12):
             amp = (low + high) / 2
-            test = sky + amp * white
+            test = sky + amp * smooth_noise
             if 1.4826 * np.median(abs(test - np.median(test))) < target:
                 low = amp
             else:
                 high = amp
         model += amp * noise
         print(bands[c], target, rms(gaussian_filter(model, 2)))
+        for tag, image in [("survey", real), ("model", model)]:
+            print(tag, "PSD (1e-10 nMgy^2)", (power(image) * 1e10).round(3))
     sheet = Image.new("RGB", (1830, 1030), "#11151a")
     draw = ImageDraw.Draw(sheet)
     font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 23)
@@ -158,7 +224,7 @@ for name, n, bands, scale, psf, credit in [
                 name.upper()
                 + "   /   "
                 + ", ".join(b.split("_")[-1].upper() for b in bands),
-                "Rosse   /   F606W-selected population",
+                "Rosse   /   F606W + F150W union",
             ][i],
             font=font,
         )

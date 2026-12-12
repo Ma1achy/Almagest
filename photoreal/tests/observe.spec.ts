@@ -162,9 +162,16 @@ test('default field contains the HDF population in the linear F606W scene', asyn
     const delta = field.map((f,i) => f - foreground[i]!);
     const neighbours = [-width-1,-width,-width+1,-1,1,width-1,width,width+1];
     const centres: number[] = [];
-    for (let i = width; i < n-width; i++) {
-      if (i%width && i%width !== width-1 && delta[i]! > 5e-5 &&
-          neighbours.every(j => delta[i]! > delta[i+j]!)) centres.push(i);
+    // The catalogue continues to 29.8. Apply the published 28.5
+    // limit to five-pixel-wide apertures around candidate peaks.
+    const limit = 10**(0.4*(22.5-28.5));
+    for (let i = 2*width; i < n-2*width; i++) {
+      if (i%width < 2 || i%width >= width-2 || delta[i]! <= 5e-5 ||
+          !neighbours.every(j => delta[i]! > delta[i+j]!)) continue;
+      let flux = 0;
+      for (let y=-2; y<=2; y++)
+        for (let x=-2; x<=2; x++) flux += delta[i+y*width+x]!;
+      if (flux >= limit) centres.push(i);
     }
     // DD/RR - 1. Integrate the rectangular window overlap over an
     // annulus so a uniform population has zero expected excess.
