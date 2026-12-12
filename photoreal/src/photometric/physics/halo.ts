@@ -1,3 +1,4 @@
+import { params } from './data/params';
 import { G, H0 } from './units';
 
 // Hash separate lanes so changing a prior never resamples the other properties.
@@ -8,7 +9,7 @@ function uniform(seed: number, lane: number): number {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296 + 2 ** -33;
 }
 
-function normal(seed: number | undefined, lane: number): number {
+export function normal(seed: number | undefined, lane: number): number {
   if (seed === undefined) return 0; // median model for calibration
   return Math.sqrt(-2 * Math.log(uniform(seed, 2 * lane))) *
     Math.cos(2 * Math.PI * uniform(seed, 2 * lane + 1));
@@ -51,7 +52,8 @@ export function spin(seed?: number): number {
   return 0.035 * Math.exp(0.5 * normal(seed, 2)); // Bullock et al. (2001) prior
 }
 
-export function flattening(seed?: number): number {
+export function flattening(seed?: number, physical = false): number {
+  if (physical) return Math.min(1, Math.max(params.qFloor, params.haloQ + params.qScatter * normal(seed, 3)));
   return Math.min(1, Math.max(0.75, 0.85 + 0.05 * normal(seed, 3)));
 }
 
@@ -144,6 +146,20 @@ export class Halo extends Hernquist {
 
   nfwSpeed(r: number): number {
     return r === 0 ? 0 : Math.sqrt(G * this.nfwMass(r) / r);
+  }
+
+  // Somerville+2018 use Bryan & Norman virial radii. Continue the NFW
+  // mass beyond R200c when changing overdensity, keeping rs fixed.
+  virialRadius(): number {
+    const x = params.omegaM - 1;
+    const delta = 18 * Math.PI ** 2 + 82 * x - 39 * x ** 2;
+    let lo = 1, hi = 2;
+    for (let i = 0; i < 40; ++i) {
+      const u = (lo + hi) / 2;
+      if (200 * this.nfwMass(u * this.r200) > delta * u ** 3 * this.m200) lo = u;
+      else hi = u;
+    }
+    return hi * this.r200;
   }
 
   // Mo, Mao & White (1998), equal specific angular momentum retention.

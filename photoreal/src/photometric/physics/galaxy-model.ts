@@ -6,6 +6,7 @@ import { SCENE_RD } from './units';
 
 // Leave G0 images in place pending S5 and merger checks (tools/dust/G1b.md).
 // The HUD uses physical unit metadata in either mode.
+export const USE_GAS_FIELD = false;
 export const USE_GALAXY_POTENTIAL = false;
 
 function solarML(logAge: number): number {
@@ -17,7 +18,7 @@ const old = solarML(10), disc = solarML(9.5), young = solarML(8.1);
 
 /** Until G3 supplies the full SFH, mix solar-metallicity SSPs by surviving
  * mass. Luminosities add, so weight L/M before inverting once for the scene. */
-export function galaxyInput(p: ProceduralGalaxyParams): GalaxyInput {
+export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
   const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
   const activity = Math.max(0, Math.min(1, p.knots));
   const recent = 0.025 * activity;
@@ -34,6 +35,7 @@ export function galaxyInput(p: ProceduralGalaxyParams): GalaxyInput {
     ? spiralHaloMass(stellarMass, seed) ** (1 - mix) * abundanceMatch(stellarMass, seed) ** mix
     : undefined;
   return {
+    ...(physical ? { physical } : {}),
     stellarMass, bulgeFraction, seed, m200,
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
     gasMass: stellarMass * (1 - bulgeFraction) * 0.25 * activity,

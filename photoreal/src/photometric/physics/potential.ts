@@ -1,3 +1,4 @@
+import { params } from './data/params';
 import { GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
 import { abundanceMatch, concentration, flattening, Halo, spin, spiralHaloMass } from './halo';
 import { bar, Bulge, Disc, spiral } from './disc';
@@ -5,6 +6,7 @@ import { bar, Bulge, Disc, spiral } from './disc';
 export interface GalaxyInput {
   stellarMass: number; // includes the bulge, after the caller's M/L conversion
   gasMass: number;
+  physical?: boolean;
   seed?: number; // omit for median priors
   bulgeFraction?: number;
   haloPrior?: 'moster' | 'spiral';
@@ -65,7 +67,7 @@ export class GalaxyPotential {
     this.input = { ...input };
     const inferMass = input.haloPrior === 'spiral' ? spiralHaloMass : abundanceMatch;
     const { stellarMass, gasMass, seed, bulgeFraction = 0.15, m200 = inferMass(stellarMass, seed),
-      c200 = concentration(m200, seed), q = flattening(seed), lambda = spin(seed),
+      c200 = concentration(m200, seed), q = flattening(seed, input.physical), lambda = spin(seed),
       barLengthRd = 1.5, spiralCrRd = 3, arms = 2 } = input;
     if (![stellarMass, m200, c200, q, lambda, barLengthRd, spiralCrRd, arms].every(x => x > 0 && Number.isFinite(x))
       || !(gasMass >= 0 && Number.isFinite(gasMass)) || !(bulgeFraction >= 0 && bulgeFraction <= 1)
@@ -80,10 +82,12 @@ export class GalaxyPotential {
 
     // MMW (1998) angular momentum integral with the actual uncontracted
     // rotation curve. Eight-point Gauss–Laguerre for u² exp(-u), u=R/Rd.
-    const base = this.halo.discRadius(lambda);
+    const base = input.physical
+      ? params.sizeSpin * lambda * this.halo.virialRadius() / params.reOverRd
+      : this.halo.discRadius(lambda);
     const virial = Math.sqrt(G * m200 / this.halo.r200);
     let rd = base;
-    for (let step = 0; step < 24; step++) {
+    for (let step = 0; !input.physical && step < 24; step++) {
       const { stars, gas, bulge } = components(rd);
       let sum = 0;
       for (const [u, weight] of quadrature) {

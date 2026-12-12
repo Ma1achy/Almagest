@@ -1,0 +1,461 @@
+{
+  "schema": "rosse-physics-v1",
+  "params": {
+    "xgassHI": {
+      "value": [
+        [
+          9.14,
+          -0.24
+        ],
+        [
+          9.44,
+          -0.46
+        ],
+        [
+          9.74,
+          -0.75
+        ],
+        [
+          10.07,
+          -0.87
+        ],
+        [
+          10.34,
+          -1.18
+        ],
+        [
+          10.65,
+          -1.23
+        ],
+        [
+          10.95,
+          -1.48
+        ],
+        [
+          11.2,
+          -1.59
+        ]
+      ],
+      "unit": "dex",
+      "source": "Catinella+2018 arXiv:1802.02373 Table 1",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "xcoldH2": {
+      "value": [
+        [
+          9.41,
+          -1.01
+        ],
+        [
+          10.46,
+          -1.05
+        ],
+        [
+          11.07,
+          -1.66
+        ]
+      ],
+      "unit": "dex",
+      "source": "Saintonge+2017 arXiv:1710.02157",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "knotsRef": {
+      "value": 0.84,
+      "unit": "1",
+      "source": "Catinella+2018 arXiv:1802.02373 Table 1; spiral preset and G2 §2.1 activity prior",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "knotsSpan": {
+      "value": 0.15,
+      "unit": "1",
+      "source": "Catinella+2018 arXiv:1802.02373 Table 1; spiral preset and G2 §2.1 activity prior",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "zMax": {
+      "value": 2,
+      "unit": "1",
+      "source": "Catinella+2018 arXiv:1802.02373 Table 1; spiral preset and G2 §2.1 activity prior",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "hiScatter": {
+      "value": 0.4,
+      "unit": "dex",
+      "source": "Catinella+2018 arXiv:1802.02373 Table 1; spiral preset and G2 §2.1 activity prior",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "h2Scatter": {
+      "value": 0.3,
+      "unit": "dex",
+      "source": "Saintonge+2017 arXiv:1710.02157; G2 interim quenching prior before G3",
+      "prov": "UNV",
+      "gate": "soft"
+    },
+    "quenchBulge": {
+      "value": 0.6,
+      "unit": "1",
+      "source": "Saintonge+2017 arXiv:1710.02157; G2 interim quenching prior before G3",
+      "prov": "UNV",
+      "gate": "soft"
+    },
+    "quenchedFraction": {
+      "value": 0.9,
+      "unit": "1",
+      "source": "Saintonge+2017 arXiv:1710.02157; G2 interim quenching prior before G3",
+      "prov": "UNV",
+      "gate": "soft"
+    },
+    "lH2OverRd": {
+      "value": 0.9,
+      "unit": "1",
+      "source": "Leroy+2008 arXiv:0810.2556",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "r25OverRd": {
+      "value": 4.6,
+      "unit": "1",
+      "source": "Leroy+2008 arXiv:0810.2556",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "sigmaEstimator": {
+      "value": 11,
+      "unit": "km/s",
+      "source": "Leroy+2008 arXiv:0810.2556",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "flattenStars": {
+      "value": 7.3,
+      "unit": "1",
+      "source": "Leroy+2008 arXiv:0810.2556",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "logP0": {
+      "value": 4.23,
+      "unit": "log K cm^-3",
+      "source": "Leroy+2008 arXiv:0810.2556",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "pressureIndex": {
+      "value": 0.8,
+      "unit": "1",
+      "source": "Leroy+2008 arXiv:0810.2556",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "r25Scatter": {
+      "value": 0.17,
+      "unit": "ln",
+      "source": "Leroy+2008 arXiv:0810.2556; G2 lognormal approximation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "wangSlope": {
+      "value": 0.506,
+      "unit": "1",
+      "source": "Wang+2016 arXiv:1605.01489",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "wangIntercept": {
+      "value": -3.293,
+      "unit": "log kpc",
+      "source": "Wang+2016 arXiv:1605.01489",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "hiCap": {
+      "value": 12,
+      "unit": "Msun/pc²",
+      "source": "Bigiel+2008 arXiv:0810.2541 incl. He",
+      "prov": "derived",
+      "gate": "hard"
+    },
+    "breakFraction": {
+      "value": 0.8,
+      "unit": "1",
+      "source": "G2 plateau fallback under Wang+2016 arXiv:1605.01489",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "sigma25": {
+      "value": 10,
+      "unit": "km/s",
+      "source": "Tamburro+2009 arXiv:0903.0183",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "sigmaMin": {
+      "value": 5,
+      "unit": "km/s",
+      "source": "Tamburro+2009 arXiv:0903.0183",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "sigmaMax": {
+      "value": 15,
+      "unit": "km/s",
+      "source": "Bacchini+2019 arXiv:1810.03616 p6 central 12–15 km/s; G2 interpolation to Tamburro+2009 arXiv:0903.0183",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "sigmaSlope": {
+      "value": 0.95,
+      "unit": "1",
+      "source": "Bacchini+2019 arXiv:1810.03616 p6 central 12–15 km/s; G2 interpolation to Tamburro+2009 arXiv:0903.0183",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "legacyFlatten": {
+      "value": 7.9,
+      "unit": "1",
+      "source": "Bacchini+2019 arXiv:1810.03616 p6 central 12–15 km/s; G2 interpolation to Tamburro+2009 arXiv:0903.0183",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "dispersionRatio": {
+      "value": 1.4,
+      "unit": "1",
+      "source": "Mogotsi+2016 arXiv:1511.06006",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "h2Mode": {
+      "value": "ratio",
+      "unit": "1",
+      "source": "Mogotsi+2016 arXiv:1511.06006",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "mwSigma": {
+      "value": 4.4,
+      "unit": "km/s",
+      "source": "Marasco+2017 arXiv:1707.00743",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "gradient": {
+      "value": [
+        [
+          9,
+          0
+        ],
+        [
+          10.5,
+          -0.14
+        ]
+      ],
+      "unit": "dex/Re",
+      "source": "Belfiore+2017 arXiv:1703.03813",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "mzr": {
+      "value": [
+        [
+          9,
+          -0.5
+        ],
+        [
+          10.5,
+          0
+        ]
+      ],
+      "unit": "dex",
+      "source": "G2 placeholder relative to solar; Belfiore+2017 arXiv:1703.03813 gradient only",
+      "prov": "UNV",
+      "gate": "soft"
+    },
+    "solarOH": {
+      "value": 8.69,
+      "unit": "1",
+      "source": "Rémy-Ruyer+2014 arXiv:1312.3442",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "breakOH": {
+      "value": 8,
+      "unit": "1",
+      "source": "Rémy-Ruyer+2014 arXiv:1312.3442",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "lowSlope": {
+      "value": 3.1,
+      "unit": "1",
+      "source": "Rémy-Ruyer+2014 arXiv:1312.3442",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "logGD": {
+      "value": 2.21,
+      "unit": "1",
+      "source": "Rémy-Ruyer+2014 arXiv:1312.3442",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "dgSolar": {
+      "value": 0.0062,
+      "unit": "1",
+      "source": "Rémy-Ruyer+2014 arXiv:1312.3442",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "helium": {
+      "value": 1.36,
+      "unit": "1",
+      "source": "Draine+2007 astro-ph/0703213",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "dgDraine": {
+      "value": 0.0074,
+      "unit": "1",
+      "source": "Draine+2007 astro-ph/0703213",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "nh": {
+      "value": 91800000000000000000,
+      "unit": "cm^-2 per Msun/pc²",
+      "source": "Draine 2003 astro-ph/0304489; G2 §2.7 rounded conversion",
+      "prov": "derived",
+      "gate": "hard"
+    },
+    "avPerH": {
+      "value": 5.35e-22,
+      "unit": "mag cm²",
+      "source": "Draine 2003 astro-ph/0304489; G2 §2.7 rounded conversion",
+      "prov": "derived",
+      "gate": "hard"
+    },
+    "tauPerSigma": {
+      "value": 0.04524,
+      "unit": "pc²/Msun",
+      "source": "Draine 2003 astro-ph/0304489; G2 §2.7 rounded conversion",
+      "prov": "derived",
+      "gate": "hard"
+    },
+    "dustRef": {
+      "value": 0.72,
+      "unit": "1",
+      "source": "G2 spiral preset relative to Rémy-Ruyer+2014 arXiv:1312.3442",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "dgLimit": {
+      "value": 2.2,
+      "unit": "1",
+      "source": "G2 spiral preset relative to Rémy-Ruyer+2014 arXiv:1312.3442",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "epHeight": {
+      "value": 1.44,
+      "unit": "kpc",
+      "source": "Bocchio+2016 arXiv:1509.07677; G2 SFR scaling",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "epFraction": {
+      "value": 0.03,
+      "unit": "1",
+      "source": "Bocchio+2016 arXiv:1509.07677; G2 SFR scaling",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "msLimit": {
+      "value": 1.7,
+      "unit": "1",
+      "source": "Bocchio+2016 arXiv:1509.07677; G2 SFR scaling",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "msSlope": {
+      "value": 0.76,
+      "unit": "1",
+      "source": "Renzini & Peng 2015 arXiv:1502.01027",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "msIntercept": {
+      "value": -7.64,
+      "unit": "log Msun/yr",
+      "source": "Renzini & Peng 2015 arXiv:1502.01027",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "depletion": {
+      "value": 2200000000,
+      "unit": "yr",
+      "source": "Leroy+2013 arXiv:1301.2328",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "hiResponse": {
+      "value": 0.5,
+      "unit": "1",
+      "source": "G2 legacy morphology, replaced in G4; Kim & Ostriker astro-ph/0111398",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "spurWeight": {
+      "value": 0.36,
+      "unit": "1",
+      "source": "G2 legacy morphology, replaced in G4; Kim & Ostriker astro-ph/0111398",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "floccWeight": {
+      "value": 0.7,
+      "unit": "1",
+      "source": "G2 legacy morphology, replaced in G4; Kim & Ostriker astro-ph/0111398",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "mwHeight": {
+      "value": 0.15,
+      "unit": "kpc",
+      "source": "Kalberla & Kerp 2009ARA&A..47...27K",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "mwScale": {
+      "value": 9.8,
+      "unit": "kpc",
+      "source": "Kalberla & Kerp 2009ARA&A..47...27K",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "mwRadius": {
+      "value": 8.5,
+      "unit": "kpc",
+      "source": "Kalberla & Kerp 2009ARA&A..47...27K",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "sunR": {
+      "value": 8.2,
+      "unit": "kpc",
+      "source": "G2 §9 solar position; Bland-Hawthorn & Gerhard arXiv:1602.07702",
+      "prov": "UNV",
+      "gate": "soft"
+    },
+    "sunZ": {
+      "value": 0.025,
+      "unit": "kpc",
+      "source": "G2 §9 solar position; Bland-Hawthorn & Gerhard arXiv:1602.07702",
+      "prov": "UNV",
+      "gate": "soft"
+    }
+  }
+}

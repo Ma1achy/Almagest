@@ -1,0 +1,157 @@
+{
+  "schema": "rosse-physics-v1",
+  "params": {
+    "gammaArm": {
+      "value": -1.7,
+      "unit": "1",
+      "source": "Colombo+2014 arXiv:1401.1505; G2 environmental interpolation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "gammaIa": {
+      "value": -2.4,
+      "unit": "1",
+      "source": "Colombo+2014 arXiv:1401.1505; G2 environmental interpolation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "inner": {
+      "value": 0.2,
+      "unit": "1",
+      "source": "Colombo+2014 arXiv:1401.1505; G2 environmental interpolation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "outer": {
+      "value": 0.4,
+      "unit": "1",
+      "source": "Colombo+2014 arXiv:1401.1505; G2 environmental interpolation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "massLo": {
+      "value": 10000,
+      "unit": "Msun",
+      "source": "Rice+2016 arXiv:1602.02791; G2 completeness and Toomre cutoff convention",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "massHi": {
+      "value": 6309573.44480193,
+      "unit": "Msun",
+      "source": "Rice+2016 arXiv:1602.02791; G2 completeness and Toomre cutoff convention",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "armRatio": {
+      "value": 2.5,
+      "unit": "1",
+      "source": "Rosolowsky+2021 arXiv:2101.04697",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "virArm": {
+      "value": 1.2,
+      "unit": "1",
+      "source": "Rosolowsky+2021 arXiv:2101.04697",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "virIa": {
+      "value": 1.4,
+      "unit": "1",
+      "source": "Rosolowsky+2021 arXiv:2101.04697",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "linewidth": {
+      "value": 0.72,
+      "unit": "km/s/pc^0.5",
+      "source": "Heyer+2009 arXiv:0809.1397",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "srby": {
+      "value": 206,
+      "unit": "Msun/pc²",
+      "source": "Heyer+2009 arXiv:0809.1397",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "lifetime": {
+      "value": 20,
+      "unit": "Myr",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "aspect": {
+      "value": 4,
+      "unit": "1",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "phiP": {
+      "value": 2,
+      "unit": "1",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "cloudWidth": {
+      "value": 0.6,
+      "unit": "1",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "sheetWidth": {
+      "value": 0.7,
+      "unit": "1",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "pool": {
+      "value": [
+        0.4,
+        0.25,
+        0.3,
+        0.05
+      ],
+      "unit": "1",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "resCloud": {
+      "value": 0.5,
+      "unit": "1",
+      "source": "Schneider+2015 arXiv:1403.2996; G2 residual allocation and shader encoding",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "resSheet": {
+      "value": 0.35,
+      "unit": "1",
+      "source": "Schneider+2015 arXiv:1403.2996; G2 residual allocation and shader encoding",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "resEp": {
+      "value": 0.3,
+      "unit": "1",
+      "source": "Schneider+2015 arXiv:1403.2996; G2 residual allocation and shader encoding",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "detailScale": {
+      "value": 1.4375,
+      "unit": "1",
+      "source": "Schneider+2015 arXiv:1403.2996; G2 residual allocation and shader encoding",
+      "prov": "c",
+      "gate": "soft"
+    }
+  }
+}
