@@ -23,7 +23,7 @@ for (const mobile of [false,true]) test.describe(mobile?'phone':'desktop',()=>{
     await page.locator('.og-table button').filter({hasText:'SDSS'}).click();
     await expect(page.locator('.body-camera strong')).toHaveText('SDSS');
     await click('Browse library');
-    await page.locator('.og-table button').filter({hasText:'Hubble'}).click();
+    await page.locator('.og-table button').filter({hasText:'Hubble ACS'}).click();
     await page.evaluate(()=>window.__galaxyRenderer!.waitForGpuIdle());
     await shot('body');
     await click('Open graph ↗');
@@ -73,7 +73,7 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
     await api.renderSceneLinearB64(options);
     return (await api.renderSceneLinearB64(options)).b64;
   });
-  for (const [name,survey] of [['SDSS','sdss_opt'],['JWST','jwst_nircam'],['Hubble','hst_true_halpha']] as const) {
+  for (const [name,survey] of [['SDSS','sdss_opt'],['JWST NIRCam','jwst_nircam'],['Hubble ACS','hst_true_halpha']] as const) {
     await page.getByText('Browse library').click();
     await page.locator('.og-table button').filter({hasText:name}).click();
     const hardware={sdss_opt:'sdss_2p5m',jwst_nircam:'jwst_nircam',hst_true_halpha:'hst_acs'};
@@ -82,4 +82,31 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
     await page.evaluate(pid=>window.__galaxyViewer!.setSurveyPreset(pid),survey);
     expect(actual===await read(),name).toBe(true);
   }
+});
+
+test('presentation processing preserves every linear tap',async({page})=>{
+  test.setTimeout(300000);
+  await page.setViewportSize({width:640,height:480});
+  await page.goto('/');
+  await page.waitForFunction(()=>!!window.__galaxyViewer);
+  await page.locator('[data-panel=observation]').click();
+  await page.getByText('Browse library').click();
+  await page.getByText('JWST press (NIRCam+MIRI)',{exact:true}).click();
+  const result=await page.evaluate(async()=>{
+    const api=window.__galaxyViewer!;
+    if (!api.getState().obs.pressProcessing) throw Error('Press graph not installed');
+    api.setObs({freezeDetectorNoise:true,detectorFrame:7});
+    const same=[];
+    for (const stage of ['raster','scene','optics','calibrated','tauV'] as const) {
+      const read=async(pressProcessing:boolean)=>{
+        api.setObs({pressProcessing});
+        return (await api.renderSceneLinearB64({stage,width:64,height:64})).b64;
+      };
+      await read(false);
+      const linear=await read(false);
+      if (linear.length && linear===await read(true)) same.push(stage);
+    }
+    return same;
+  });
+  expect(result).toEqual(['raster','scene','optics','calibrated','tauV']);
 });

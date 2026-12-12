@@ -1,3 +1,4 @@
+import { SURVEY_PRESETS } from '../photometric/generated/config';
 import { compile, currentGraph, graph, library, type Stage } from '../graph/observe';
 import { filmDevice } from '../photometric/film/device';
 import { instrumentFor } from '../rosse-core/camera-state';
@@ -55,7 +56,8 @@ export function installObserve(session:RendererSession, controls:Control[], hist
             close();
           },selected===d);
           row.append(el('b','',d.name),el('span','',stock ? stock.lens.focalMm+' mm · ISO '+stock.stock.params.iso :
-            'survey' in d ? d.ideal ? '4 m · BVI + Hα' : d.survey==='sdss_opt' ? '2.5 m · i r g' :
+            'survey' in d ? d.press && d.survey!=='custom_bands' && d.survey!=='custom_lambda'
+              ? SURVEY_PRESETS[d.survey].bandIds.map(id=>id.split('.').at(-1)).join(' / ') : d.ideal ? '4 m · BVI + Hα' : d.survey==='sdss_opt' ? '2.5 m · i r g' :
               d.survey==='jwst_nircam' ? '6.5 m · F335M / F200W / F115W' : '2.4 m · BVI + Hα' : ''),
             el('small','',medium),el('span','','Use  ↗'));
           table.append(row);

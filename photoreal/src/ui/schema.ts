@@ -387,6 +387,7 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Sky';
   defaults = {};
   o('enableDeepField', 'Background galaxies');
+  o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField});
   o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField});
   o('cirrusStrength', 'Foreground dust', {range: [0, 1, .02], help: 'Galactic cirrus (IFN) in the foreground sky.'});
   let savedCirrus = .14;

@@ -1,3 +1,4 @@
+import { releaseFor } from '../graph/press';
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
 import { filmCamera } from './film/camera';
@@ -1499,6 +1500,14 @@ export class RenderResources {
     // Calibrated surface brightness is independent of exposure and area.
     co[7] = displayAreaRatio(params,camera,obs);
     co[35] = camera.digitalZoom ?? 1;
+    const release = obs.presentMode === 1 && releaseFor(obs);
+    co[31] = release ? release.shoulder : 0;
+    if (release) {
+      const gain = (obs.displayGainMult ?? 1) / renderGrid(params,camera,obs).solidAngleArcsec2;
+      co.set(release.balance.map(w=>w*gain),28);
+      co[37] = release.saturation;
+      co[38] = release.vis ?? 0;
+    }
 
     co[8] = mbDx;
     co[9] = mbDy;
@@ -2161,7 +2170,7 @@ export class RenderResources {
       obs.surveyPreset, undefined, obs.telescopeOptics);
     const aces = obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : preset === 'ideal_space';
     const hdr = !this.owner.forceSdr && wantsExtended(!!this.highRange?.matches,
-      obs.presentMode === 1 && aces && !!obs.preferHdrDisplay, obs.displayHeadroom);
+      obs.presentMode === 1 && !releaseFor(obs) && aces && !!obs.preferHdrDisplay, obs.displayHeadroom);
     const request = `${gamut}-${hdr}`;
     if (this.outputRequest !== request) {
       const output = this.lease!.scope(hdr ? 'HDR canvas' : 'SDR canvas', () =>
