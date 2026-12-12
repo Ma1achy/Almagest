@@ -103,8 +103,8 @@ fn main(
 
   let sp = base_splats[idx];
   let res = residuals[idx];
-  let p_gal_c = sp.pos_pop.xyz + res.dpos_da.xyz;
-  let scale_raw = sp.scale_dust.xyz * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0)));
+  let p_gal_c = sp.pos + res.dpos_da.xyz;
+  let scale_raw = sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0)));
   let s_mean = 0.333333 * (scale_raw.x + scale_raw.y + scale_raw.z);
   let t_skip = max(s_mean * 1.65, u_vol.casc_z_cfg.w * 0.85);
 

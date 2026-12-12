@@ -7,6 +7,8 @@
  *    translation, Space (up) / Shift (down), Q/E roll, mouse-look pitch/yaw, and scroll-wheel speed.
  */
 
+import { CAMERA } from '../photometric/generated/config';
+
 export type CameraControlMode = 'orbit' | 'fly';
 
 /** Literal uses the requested projection. Native applies the display geometry policy. */
@@ -76,27 +78,10 @@ export interface FlyInputState {
   pitchDeltaRad: number; // mouse dy
 }
 
-export function defaultCamera(width = 512, height = 512): CameraState {
+export function defaultCamera(width: number = CAMERA.width, height: number = CAMERA.height): CameraState {
   return {
-    inclDeg: 45,
-    azDeg: 20,
-    paDeg: 0,
-    winding: 1,
-    zoom: 1,
-    width,
-    height,
-    baseScale256: 36,
-    persp: 0,
-    panGal: [0, 0, 0],
-    mode: 'orbit',
-    flyPos: [0, -5.2, 4.2],
-    flyQuat: [0, 0, 0, 1],
-    fovYDeg: 55,
-    flySpeed: 1.8,
-    nearClip: 0.015,
-    flyBankRad: 0,
-    freeZeroGFly: false,
-    autoPersp: true,
+    ...CAMERA, width, height,
+    panGal: [...CAMERA.panGal], flyPos: [...CAMERA.flyPos], flyQuat: [...CAMERA.flyQuat],
   };
 }
 

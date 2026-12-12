@@ -35,7 +35,8 @@ import {
 } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams } from './types';
 
-export const MAX_VOLUMETRIC_LIGHTS = 24;
+import { MAX_VOL_LIGHTS as MAX_VOLUMETRIC_LIGHTS } from './generated/abi';
+export { MAX_VOLUMETRIC_LIGHTS };
 export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 24*8=192 floats + 24 pad)
 
 const V_BAND_REF_RAW = (() => {

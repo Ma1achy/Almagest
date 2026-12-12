@@ -8,9 +8,6 @@
 //     log-mean luminance and updates persistent GPU exposure state with asymmetric temporal
 //     eye-adaptation (<0.01 ms, zero CPU readback stall!)
 
-const HIST_BINS: u32 = 64u;
-const HIST_MIN_LOG2: f32 = -14.0;
-const HIST_MAX_LOG2: f32 = 8.0;
 
 struct AutoExposureUniform {
   // x = enabled (0/1), y = metering_mode (0=whole, 1=centre, 2=spot_galaxy), z = low_pct, w = high_pct
@@ -34,7 +31,7 @@ var<workgroup> sh_counts: array<u32, 64>;
 
 @compute @workgroup_size(64)
 fn clear_lum_histogram(@builtin(local_invocation_index) tid: u32) {
-  if (tid < HIST_BINS) {
+  if (tid < AUTO_EXPOSURE_HIST_BINS) {
     atomicStore(&hist_bins[tid], 0u);
   }
 }
@@ -44,7 +41,7 @@ fn build_lum_histogram(
   @builtin(global_invocation_id) gid: vec3<u32>,
   @builtin(local_invocation_index) tid: u32,
 ) {
-  if (tid < HIST_BINS) {
+  if (tid < AUTO_EXPOSURE_HIST_BINS) {
     atomicStore(&sh_bins[tid], 0u);
   }
   workgroupBarrier();
@@ -79,9 +76,9 @@ fn build_lum_histogram(
 
       if (meter_w > 0u) {
         var bin_idx = 0u;
-        if (lum > exp2(HIST_MIN_LOG2)) {
-          let t = clamp((log2(lum) - HIST_MIN_LOG2) / (HIST_MAX_LOG2 - HIST_MIN_LOG2), 0.0, 0.9999);
-          bin_idx = 1u + u32(floor(t * f32(HIST_BINS - 1u)));
+        if (lum > exp2(AUTO_EXPOSURE_MIN_LOG2)) {
+          let t = clamp((log2(lum) - AUTO_EXPOSURE_MIN_LOG2) / (AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2), 0.0, 0.9999);
+          bin_idx = 1u + u32(floor(t * f32(AUTO_EXPOSURE_HIST_BINS - 1u)));
         }
         atomicAdd(&sh_bins[bin_idx], meter_w);
       }
@@ -89,7 +86,7 @@ fn build_lum_histogram(
   }
   workgroupBarrier();
 
-  if (tid < HIST_BINS) {
+  if (tid < AUTO_EXPOSURE_HIST_BINS) {
     let local_c = atomicLoad(&sh_bins[tid]);
     if (local_c > 0u) {
       atomicAdd(&hist_bins[tid], local_c);
@@ -99,7 +96,7 @@ fn build_lum_histogram(
 
 @compute @workgroup_size(64)
 fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
-  if (tid < HIST_BINS) {
+  if (tid < AUTO_EXPOSURE_HIST_BINS) {
     sh_counts[tid] = atomicLoad(&hist_bins[tid]);
   }
   workgroupBarrier();
@@ -117,7 +114,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   }
 
   var active_w: u32 = 0u;
-  for (var b: u32 = 1u; b < HIST_BINS; b = b + 1u) {
+  for (var b: u32 = 1u; b < AUTO_EXPOSURE_HIST_BINS; b = b + 1u) {
     active_w = active_w + sh_counts[b];
   }
 
@@ -130,22 +127,22 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     let w_f = f32(active_w);
     let lo_t = w_f * clamp(u_ae.cfg0.z, 0.05, 0.90);
     let hi_t = w_f * clamp(u_ae.cfg0.w, clamp(u_ae.cfg0.z, 0.05, 0.90) + 0.05, 0.999);
-    let span_log2 = HIST_MAX_LOG2 - HIST_MIN_LOG2;
+    let span_log2 = AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2;
 
     var cum = 0.0;
     var sum_log2 = 0.0;
     var sum_w = 0.0;
-    var p_hi_log2 = HIST_MIN_LOG2;
+    var p_hi_log2 = AUTO_EXPOSURE_MIN_LOG2;
 
-    for (var b: u32 = 1u; b < HIST_BINS; b = b + 1u) {
+    for (var b: u32 = 1u; b < AUTO_EXPOSURE_HIST_BINS; b = b + 1u) {
       let c = f32(sh_counts[b]);
       if (c <= 0.0) {
         continue;
       }
       let prev = cum;
       cum = cum + c;
-      let t_bin = (f32(b) - 0.5) / f32(HIST_BINS - 1u);
-      let b_log2 = HIST_MIN_LOG2 + t_bin * span_log2;
+      let t_bin = (f32(b) - 0.5) / f32(AUTO_EXPOSURE_HIST_BINS - 1u);
+      let b_log2 = AUTO_EXPOSURE_MIN_LOG2 + t_bin * span_log2;
       if (prev < hi_t && cum >= hi_t) {
         p_hi_log2 = b_log2;
       }

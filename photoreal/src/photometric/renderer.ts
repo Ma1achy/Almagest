@@ -1,3 +1,18 @@
+import {
+  TURB_3D_RES,
+  DEFAULT_MAX_TILE_PAIRS,
+  TARGET_MAX_TILE_PAIRS,
+} from './generated/config';
+import {
+  Word,
+  ABI_DIGEST,
+  ABI_VERSION,
+  MAX_BRIGHT_SPIKES,
+  RADIATIVE_SPLAT_3D_BYTES,
+  SPIKE_MACRO_TILE_PX,
+  TILE_SIZE_PX,
+} from './generated/abi';
+import { brightSpikeBytes, checkPrimitiveCapacity } from './gpu/primitive-capacity';
 import rngWgsl from '../rosse-core/rng.wgsl?raw';
 import noiseWgsl from '../rosse-core/noise.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
@@ -7,7 +22,8 @@ import precomputeSplatLightingWgsl from '../shaders/photometric/precompute-splat
 import resolveExtVolumeWgsl from '../shaders/photometric/resolve-ext-volume.wgsl?raw';
 import splatExtVolumeWgsl from '../shaders/photometric/splat-ext-volume.wgsl?raw';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
-import splatTypesWgsl from '../shaders/photometric/splat-types.wgsl?raw';
+import { skyAndLensingShaderCode, SKY_AND_LENSING_SOURCES } from './sky-and-lensing-shader';
+import { resolveWgslModule } from './gpu/wgsl-modules';
 import tileCullCountWgsl from '../shaders/photometric/tile-cull-count.wgsl?raw';
 import tilePrefixScatterWgsl from '../shaders/photometric/tile-prefix-scatter.wgsl?raw';
 import tileRadiativeRasterWgsl from '../shaders/photometric/tile-radiative-raster.wgsl?raw';
@@ -64,7 +80,6 @@ import {
 } from './lod-cache';
 import type { LodWorkerRequest, LodWorkerResponse } from './lod-worker';
 import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedural';
-import { skyAndLensingShaderCode } from './sky-and-lensing-shader';
 import { BAND_LUT_TOTAL_VEC4S, compileBandLut, resolveBandWavelengthsUm, resolvePsfChannelMix } from './spectra';
 import {
   CameraStarfieldRefiner,
@@ -85,20 +100,15 @@ import {
 } from './volumetric-lighting';
 
 function resolveShaderImports(src: string): string {
-  const noiseResolved = noiseWgsl.replace(/^\/\/\s*#import\s+\.\/rng\.wgsl\s*$/gm, rngWgsl);
-  return src
-    .replace(/^\/\/\s*#import\s+\.\/splat-types\.wgsl\s*$/gm, splatTypesWgsl)
-    .replace(/^\/\/\s*#import\s+\.\.\/\.\.\/rosse-core\/rng\.wgsl\s*$/gm, rngWgsl)
-    .replace(/^\/\/\s*#import\s+\.\.\/\.\.\/rosse-core\/noise\.wgsl\s*$/gm, noiseResolved);
+  return resolveWgslModule('entry.wgsl', {
+    ...SKY_AND_LENSING_SOURCES,
+    'entry.wgsl': src,
+    '../../rosse-core/rng.wgsl': rngWgsl,
+    '../../rosse-core/noise.wgsl': noiseWgsl,
+  });
 }
 
-const TILE_SIZE_PX = 16;
-const SPIKE_MACRO_TILE_PX = 64;
-const TURB_3D_RES = 128;
-const DEFAULT_MAX_TILE_PAIRS = 14680064;
-const TARGET_MAX_TILE_PAIRS = 33554432; // 2^25 entries, enough for all 8,160 tiles at 1080p.
 const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
-const MAX_BRIGHT_SPIKES = 256;
 const SPLAT_LIGHT_CACHE_BYTES = 64; // 4 x vec4<f32> per splat
 const TIMESTAMP_QUERY_COUNT = 40; // 20 pass slots * (begin, end)
 const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 320 B <= 512 B stride
@@ -283,6 +293,12 @@ export interface FrameTelemetry {
 }
 
 export interface ParityFixtureInput {
+  /** Archived scenes supply their manifest header. In-memory transport probes use the live writer. */
+  manifest?: {
+    splat_abi_version: number;
+    splat_stride_bytes: number;
+    schema_digest: string;
+  };
   splatsBytes: Uint8Array;
   residualsBytes: Uint8Array;
   dustPackedF16Bytes?: Uint8Array;
@@ -841,7 +857,7 @@ export class PhotometricGalaxyRenderer {
       usage: GPUBufferUsage.STORAGE,
     });
     this.brightSpikesBuf = device.createBuffer({
-      size: (MAX_BRIGHT_SPIKES + 4096 * 4) * 4,
+      size: brightSpikeBytes(4096),
       usage: GPUBufferUsage.STORAGE,
     });
     this.preppedSpikesBuf = device.createBuffer({
@@ -880,6 +896,7 @@ export class PhotometricGalaxyRenderer {
     if (!this.device) return;
     if (this.splatsBuf && this.allocatedSplatSlots >= totalSlots) return;
     const cap = Math.max(totalSlots, 4096);
+    checkPrimitiveCapacity(cap, this.device.limits);
     this.splatsBuf?.destroy();
     this.residualsBuf?.destroy();
     this.lodWeightsBuf?.destroy();
@@ -913,7 +930,7 @@ export class PhotometricGalaxyRenderer {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     this.brightSpikesBuf = this.device.createBuffer({
-      size: (MAX_BRIGHT_SPIKES + cap * 4) * 4,
+      size: brightSpikeBytes(cap),
       usage: GPUBufferUsage.STORAGE,
     });
     this.lodWeightsCpu = new Float32Array(new ArrayBuffer(cap * 4));
@@ -1135,6 +1152,7 @@ export class PhotometricGalaxyRenderer {
         { binding: 2, resource: { buffer: this.tileCursorsBuf! } },
         { binding: 3, resource: { buffer: this.tileCapsBuf! } },
         { binding: 4, resource: { buffer: this.tileEntriesBuf! } },
+        { binding: 5, resource: { buffer: this.tileBoundsBuf! } },
       ],
     });
 
@@ -2412,6 +2430,20 @@ export class PhotometricGalaxyRenderer {
   }
 
   async renderFixtureLinearReadback(fix: ParityFixtureInput, seed = 7): Promise<Float32Array> {
+    const { manifest, numSplats, splatsBytes, residualsBytes } = fix;
+    if (manifest !== undefined && (
+      manifest.splat_abi_version !== ABI_VERSION ||
+      manifest.splat_stride_bytes !== RADIATIVE_SPLAT_3D_BYTES ||
+      manifest.schema_digest !== ABI_DIGEST
+    )) {
+      throw new Error('Incompatible fixture splat ABI, stride or schema digest');
+    }
+    if (!Number.isSafeInteger(numSplats) || numSplats < 0 ||
+        splatsBytes.byteLength !== numSplats * RADIATIVE_SPLAT_3D_BYTES ||
+        residualsBytes.byteLength !== numSplats * SPLAT_RESIDUAL_FLOATS * Float32Array.BYTES_PER_ELEMENT) {
+      throw new RangeError(`Invalid fixture lengths for ${numSplats} splats: ` +
+        `${splatsBytes.byteLength} splat bytes, ${residualsBytes.byteLength} residual bytes`);
+    }
     if (fix.rasterMode !== undefined && fix.rasterMode !== 'physical') {
       throw new RangeError(`Unsupported fixture raster mode: ${fix.rasterMode}`);
     }
@@ -2683,14 +2715,14 @@ export class PhotometricGalaxyRenderer {
     const scalePx = cameraScalePx(camera);
     for (let i = 0; i < data.count; i += 4) {
       const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-      const x = (data.splats[o] ?? 0) - (camera.panGal[0] ?? 0);
-      const y = (data.splats[o + 1] ?? 0) - (camera.panGal[1] ?? 0);
-      const z = (data.splats[o + 2] ?? 0) - (camera.panGal[2] ?? 0);
+      const x = (data.splats[o + Word.pos] ?? 0) - (camera.panGal[0] ?? 0);
+      const y = (data.splats[o + Word.pos + 1] ?? 0) - (camera.panGal[1] ?? 0);
+      const z = (data.splats[o + Word.pos + 2] ?? 0) - (camera.panGal[2] ?? 0);
       const vx = (rCam[0] ?? 1) * x + (rCam[1] ?? 0) * y + (rCam[2] ?? 0) * z;
       const vy = (rCam[3] ?? 0) * x + (rCam[4] ?? 1) * y + (rCam[5] ?? 0) * z;
       const sx = camera.width * 0.5 + vx * scalePx;
       const sy = camera.height * 0.5 + vy * scalePx;
-      const rad = Math.max(1.5, (data.splats[o + 4] ?? 0.1) * scalePx * 0.8);
+      const rad = Math.max(1.5, (data.splats[o + Word.scale] ?? 0.1) * scalePx * 0.8);
       ctx.fillStyle = 'rgba(210,190,150,0.06)';
       ctx.beginPath();
       ctx.arc(sx, sy, rad, 0, Math.PI * 2);

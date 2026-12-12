@@ -123,23 +123,23 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     return;
   }
   let sp = base_splats[idx];
-  let pop_u = bitcast<u32>(sp.pos_pop.w);
-  let flags = (pop_u >> 14u) & 0x3FFFFu;
+  let pop_u = sp.meta_word;
+  let flags = meta_flags(pop_u);
   let is_dust_ext = (flags & 4u) != 0u;
   if (!is_dust_ext) {
     return;
   }
 
   let res = residuals[idx];
-  let u_vec = unpack_u_scores(sp.spec_parent.yz) + unpack_u_scores(res.du_flags.xy);
+  let u_vec = splat_scores(sp) + unpack_u_scores(res.du_flags.xy);
   let tau_v0 = max(u_vec.z, 0.0) * w_lod;
   if (tau_v0 <= 1e-4) {
     return;
   }
 
-  let pos = sp.pos_pop.xyz + res.dpos_da.xyz;
+  let pos = sp.pos + res.dpos_da.xyz;
   let s_raw = max(
-    sp.scale_dust.xyz * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
+    sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
     vec3<f32>(obs.flux_cfg.z),
   );
   let rq = quat_to_mat3_ext(sp.quat + res.dquat);

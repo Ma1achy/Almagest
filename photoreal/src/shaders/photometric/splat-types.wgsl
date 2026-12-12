@@ -1,41 +1,16 @@
-// Canonical vec4-packed photometric 3DGS + 3DGRT structs — byte-identical to Python
-// galaxy_jepa/splats/structs.py (measured via wgsl_reflect: 64B / 64B / 64B / 256B).
+// #import ./generated/constants.wgsl
+// #import ./generated/abi.wgsl
 
-const ARCHETYPE_DIFFUSE_STELLAR: u32 = 0u;
-const ARCHETYPE_FRACTAL_DUST: u32 = 1u;
-const ARCHETYPE_HII_NEBULA: u32 = 2u;
-const ARCHETYPE_STAR_CLUSTER: u32 = 3u;
-const ARCHETYPE_POINT_STAR: u32 = 4u;
-const ARCHETYPE_AGN_OUTFLOW: u32 = 5u;
-
-const TILE_SIZE_PX: u32 = 16u;
-// 4,096 sorted primitives per 16x16 tile packed as 32-bit (depth13 << 19 | idx19) in 16,384 B shared SRAM!
-const MAX_PRIMS_PER_TILE: u32 = 4096u;
-// Sort stores both the allocated capacity and the retained count in the same tile word.
-const TILE_CAPACITY_BITS: u32 = 13u;
 const TILE_CAPACITY_MASK: u32 = (1u << TILE_CAPACITY_BITS) - 1u;
-const TILE_PRIM_INDEX_BITS: u32 = 19u;
 const TILE_PRIM_INDEX_MASK: u32 = (1u << TILE_PRIM_INDEX_BITS) - 1u;
 
 fn pack_tile_entry(depth13: u32, prim_idx: u32) -> u32 {
   // Leave the all-ones word available as bitonic sort padding.
   return (min(depth13, 8190u) << TILE_PRIM_INDEX_BITS) | (prim_idx & TILE_PRIM_INDEX_MASK);
 }
-const SPIKE_MACRO_TILE_PX: u32 = 64u;
 
-// Dual-Cascade 3D Extinction Volume dimensions (Cascade 0: z in [1..30]; Cascade 1: z in [33..62])
-const EXT_VOL_NX: u32 = 96u;
-const EXT_VOL_NY: u32 = 96u;
-const EXT_VOL_NZ: u32 = 64u;
-const MAX_VOL_LIGHTS: u32 = 24u;
-
-// 64 bytes — Core 3D radiative Gaussian / 3DGRT volumetric primitive
-struct RadiativeSplat3D {
-  pos_pop: vec4<f32>,     // xyz = 3D galaxy-frame pos; w = bitcast<f32>(cls_8 | comp_4 | prov_2 | flags_18)
-  scale_dust: vec4<f32>,  // xyz = 3D semi-axes; w = f_neb (G_star) or gamma_pdr (G_dust)
-  quat: vec4<f32>,        // unit quaternion (x, y, z, w)
-  spec_parent: vec3<f32>, // x = log_amp; yz = pack2x16float([u0, u1, tau_v0, micro_detail])
-  seed_id: u32,          // raw integer at byte 60
+fn splat_scores(sp: RadiativeSplat3D) -> vec4<f32> {
+  return vec4<f32>(unpack2x16float(sp.spec01), unpack2x16float(sp.spec23));
 }
 
 // 64 bytes — Optional learned residual hook (bound to zeros in S0; populated in S2)
@@ -623,8 +598,6 @@ fn conic_row_tile_span_i32(
 
 // Slot 0 (`multi_cnt`): splats crossing >= 1 tile border (NEVER thinned per-tile, multiplier === 1.0 -> zero 16x16 seams!).
 // Slot 1 (`single_cnt`): compact stars & sub-tile primitives (guaranteed 1024-star reserve -> zero in-disc star flicker!).
-const MAX_SINGLE_TILE_PRIMS: u32 = 1024u;
-const MAX_BRIGHT_SPIKE_CANDIDATES: u32 = 512u;
 
 fn compute_tile_budgets(cap: u32, multi_cnt: u32, single_cnt: u32) -> vec2<u32> {
   if (cap == 0u) {
@@ -642,4 +615,18 @@ fn erf_approx_f32(x: f32) -> f32 {
   let poly = (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
   let y = 1.0 - poly * exp(-min(ax * ax, 80.0));
   return select(-y, y, x >= 0.0);
+}
+
+// counts_pad.x is one beyond the last addressable slot, including gaps for the
+// child pool, base stars and dynamic stars. Use that same extent in every pass.
+fn wide_tile_indices(slots: u32) -> bool {
+  return slots > (1u << TILE_PRIM_INDEX_BITS);
+}
+
+fn spike_bank_count(slots: u32) -> u32 {
+  return 1u + ((max(slots, 1u) - 1u) >> TILE_PRIM_INDEX_BITS);
+}
+
+fn spike_payload_offset(slots: u32, idx: u32) -> u32 {
+  return spike_bank_count(slots) * MAX_BRIGHT_SPIKES + idx * 4u;
 }

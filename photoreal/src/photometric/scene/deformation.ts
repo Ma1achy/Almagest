@@ -20,6 +20,7 @@
  * starburst gain. Emitters stay canonical and isolated; only the map and those fields change.
  */
 
+import { Word, metaComponent, metaArchetype, withComponent } from '../generated/abi';
 import type { MergerFlowLattice } from '../sim/merger-sim';
 import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../types';
 
@@ -166,7 +167,7 @@ export class TidalMap implements DeformationMap {
         else hi = mid;
       }
       i0 = lo;
-      t = (R - f.refR[lo]!) / Math.max(f.refR[lo + 1]! - f.refR[lo]!, 1e-9);
+      t = (R - f.refR[lo]!) / Math.max(f.refR[lo + Word.pos + 1]! - f.refR[lo]!, 1e-9);
     }
     const i1 = Math.min(i0 + 1, nR - 1);
     const sA = this.ringAt(i0, theta, this.mA, this.mB);
@@ -513,8 +514,6 @@ export function boundNeedle(w: Float64Array, sx: number, sy: number, sz: number)
   if (w[kMid]! < floor) w[kMid] = floor;
 }
 
-const COMPONENT_MASK = 0xf << 8;
-
 function f16BitsToF32(h: number): number {
   const s = h & 0x8000 ? -1 : 1;
   const e = (h >>> 10) & 0x1f;
@@ -546,18 +545,18 @@ export function deformSplatRange(
   const w = new Float64Array(3);
   for (let i = start; i < end; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-    const pop = words[o + 3]!;
-    const comp = (pop >>> 8) & 0xf;
+    const pop = words[o + Word.meta]!;
+    const comp = metaComponent(pop);
     if (comp === SplatComponent.FOREGROUND_STAR) continue; // scene overlay, not part of the galaxy
-    const archetype = (pop >>> 20) & 7;
+    const archetype = metaArchetype(pop);
     const hot = isHotComponent(comp);
     const px = buf[o]!;
-    const py = buf[o + 1]!;
-    const pz = buf[o + 2]!;
+    const py = buf[o + Word.pos + 1]!;
+    const pz = buf[o + Word.pos + 2]!;
     map.map(px, py, pz, hot, smp);
     buf[o] = smp.x[0];
-    buf[o + 1] = smp.x[1];
-    buf[o + 2] = smp.x[2];
+    buf[o + Word.pos + 1] = smp.x[1];
+    buf[o + Word.pos + 2] = smp.x[2];
     const unbound = smp.unbound;
     const rigidShape = map.kind === 'rigid' || hot || isPositionOnly(archetype) || isTurnOnly(archetype);
     if (map.kind !== 'rigid' && !hot) {
@@ -565,23 +564,23 @@ export function deformSplatRange(
       else if (isTurnOnly(archetype) && !clampDeformation(smp.J, map.scale, true)) map.map(px, py, pz, true, smp);
     }
 
-    const sx = buf[o + 4]!;
-    const sy = buf[o + 5]!;
-    const sz = buf[o + 6]!;
-    quatToMat3(buf[o + 8]!, buf[o + 9]!, buf[o + 10]!, buf[o + 11]!, Rq);
+    const sx = buf[o + Word.scale]!;
+    const sy = buf[o + Word.scale + 1]!;
+    const sz = buf[o + Word.scale + 2]!;
+    quatToMat3(buf[o + Word.quat]!, buf[o + Word.quat + 1]!, buf[o + Word.quat + 2]!, buf[o + Word.quat + 3]!, Rq);
 
     if (rigidShape) {
       // J = s * R: rotate the quaternion and scale the axes, keeping axis order (boxy shapes).
       const s = map.scale;
       for (let k = 0; k < 9; k++) M[k] = smp.J[k]! / s;
       const q = mat3ToQuatXyzw(mul3(M, Rq, S));
-      buf[o + 4] = Math.max(sx * s, 1e-4);
-      buf[o + 5] = Math.max(sy * s, 1e-4);
-      buf[o + 6] = Math.max(sz * s, 1e-4);
-      buf[o + 8] = q[0];
-      buf[o + 9] = q[1];
-      buf[o + 10] = q[2];
-      buf[o + 11] = q[3];
+      buf[o + Word.scale] = Math.max(sx * s, 1e-4);
+      buf[o + Word.scale + 1] = Math.max(sy * s, 1e-4);
+      buf[o + Word.scale + 2] = Math.max(sz * s, 1e-4);
+      buf[o + Word.quat] = q[0];
+      buf[o + Word.quat + 1] = q[1];
+      buf[o + Word.quat + 2] = q[2];
+      buf[o + Word.quat + 3] = q[3];
       continue;
     }
 
@@ -602,21 +601,21 @@ export function deformSplatRange(
       V[8] = -V[8]!;
     }
     const q = mat3ToQuatXyzw(V);
-    buf[o + 4] = Math.max(Math.sqrt(Math.max(w[0]!, 0)), 1e-4);
-    buf[o + 5] = Math.max(Math.sqrt(Math.max(w[1]!, 0)), 1e-4);
-    buf[o + 6] = Math.max(Math.sqrt(Math.max(w[2]!, 0)), 1e-4);
-    buf[o + 8] = q[0];
-    buf[o + 9] = q[1];
-    buf[o + 10] = q[2];
-    buf[o + 11] = q[3];
+    buf[o + Word.scale] = Math.max(Math.sqrt(Math.max(w[0]!, 0)), 1e-4);
+    buf[o + Word.scale + 1] = Math.max(Math.sqrt(Math.max(w[1]!, 0)), 1e-4);
+    buf[o + Word.scale + 2] = Math.max(Math.sqrt(Math.max(w[2]!, 0)), 1e-4);
+    buf[o + Word.quat] = q[0];
+    buf[o + Word.quat + 1] = q[1];
+    buf[o + Word.quat + 2] = q[2];
+    buf[o + Word.quat + 3] = q[3];
 
     if (unbound && comp === SplatComponent.DISC) {
-      words[o + 3] = ((pop & ~COMPONENT_MASK) | (SplatComponent.TIDAL << 8)) >>> 0;
+      words[o + Word.meta] = withComponent(pop, SplatComponent.TIDAL);
       if (archetype === SplatArchetype.DIFFUSE_STELLAR && map.tailAgeYr > 0) {
-        const packed = words[o + 13]!;
+        const packed = words[o + Word.spec01]!;
         const logAge = f16BitsToF32(packed & 0xffff);
         const logZ = f16BitsToF32(packed >>> 16);
-        words[o + 13] = packHalf2x16AsU32(Math.log10(Math.pow(10, logAge) + map.tailAgeYr), logZ);
+        words[o + Word.spec01] = packHalf2x16AsU32(Math.log10(Math.pow(10, logAge) + map.tailAgeYr), logZ);
       }
     }
   }

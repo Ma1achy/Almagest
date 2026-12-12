@@ -1,3 +1,4 @@
+import { CONDITIONING } from './generated/config';
 import type { ProceduralGalaxyParams } from './types';
 
 /** Level 1 controls from a model or a manually constructed scene edit.
@@ -10,17 +11,7 @@ export interface SceneConditioningV1 {
   >>;
 }
 
-const bounds = {
-  bulge: [0, 1],
-  bar: [0, 1],
-  // The common restricted generator path supports at most eight arms.
-  arms: [0, 8],
-  pitchDeg: [5, 52],
-  thick: [0.04, 0.35],
-  dust: [0, 1.6],
-  // 10^14 solar r-band luminosities, above the galaxy regime and safe in float32.
-  intrinsicLum1e6LsunR: [0, 1e8],
-} satisfies Record<keyof SceneConditioningV1['intrinsic'], readonly [number, number]>;
+const bounds = CONDITIONING satisfies Record<keyof SceneConditioningV1['intrinsic'], readonly [number, number]>;
 
 function isJsonRecord(input: unknown): input is Record<string, unknown> {
   if (!input || typeof input !== 'object') return false;

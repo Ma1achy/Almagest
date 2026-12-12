@@ -55,13 +55,21 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     }
   });
 
-  // SHA-256 of the emitted bytes at 8fb8985 (itself identical to 05a9626 for isolated galaxies),
+  // SHA-256 of the emitted bytes at 3f166a2,
   // with no Milky Way overlay, including the packed flags and seed words.
   it.each([
     ['spiral', '06f3c405b602f8295018c589a46389a95db7e8db4daa6072913ed69685f5af65'],
     ['barred', '20eb7acfac7700819c29ed398b0e597ef603d6e6136a34c8521c3fbfffff962d'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
+    // Reconstruct the original wire image, keeping the pre-J4 hash as the oracle.
+    const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+    for (let i = 3; i < words.length; i += 16) {
+      const meta = words[i]!;
+      if ((meta >>> 23) !== ((meta >>> 14) & 1)) throw Error('Unexpected family or frame');
+      const level = (meta >>> 17) & 7;
+      words[i] = (meta & 0x71ffff) | ((level & 3) << 18) | ((level >>> 2) << 23);
+    }
     expect(createHash('sha256').update(splats).digest('hex')).toBe(hash);
   });
 

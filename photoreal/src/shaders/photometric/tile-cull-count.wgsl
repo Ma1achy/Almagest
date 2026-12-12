@@ -26,7 +26,7 @@ fn emit_deterministic_spike_candidate(
   f_tot: f32,
 ) {
   let id_tag = f32(idx & 255u) / 255.0;
-  let pay_base = 256u + idx * 4u;
+  let pay_base = spike_payload_offset(obs.counts_pad.x, idx);
   atomicStore(&bright_spikes[pay_base + 0u], bitcast<u32>(cx_px));
   atomicStore(&bright_spikes[pay_base + 1u], bitcast<u32>(cy_px));
   atomicStore(&bright_spikes[pay_base + 2u], pack4x8unorm(vec4<f32>(col_norm, id_tag)));
@@ -34,14 +34,15 @@ fn emit_deterministic_spike_candidate(
   // World-seed-locked 256-slot bucket + commutative atomicMax `(flux_u13 << 19) | idx19` (<= 8 storage buffers/stage!):
   // 100% invariant to GPU thread scheduling, camera pan across screen grid lines, and dynamic slot packing!
   var sh_sp = sp.seed_id
-    ^ (bitcast<u32>(sp.pos_pop.x) * 747796405u)
-    ^ (bitcast<u32>(sp.pos_pop.y) * 2891336453u)
-    ^ (bitcast<u32>(sp.pos_pop.z) * 277803737u);
+    ^ (bitcast<u32>(sp.pos.x) * 747796405u)
+    ^ (bitcast<u32>(sp.pos.y) * 2891336453u)
+    ^ (bitcast<u32>(sp.pos.z) * 277803737u);
   sh_sp = ((sh_sp >> 16u) ^ sh_sp) * 0x45d9f3bu;
-  let sp_bucket = (sh_sp ^ (sh_sp >> 16u)) & 255u;
+  let sp_bucket = (sh_sp ^ (sh_sp >> 16u)) & (MAX_BRIGHT_SPIKES - 1u);
   let flux_u13 = u32(clamp(round(log2(max(f_tot, 0.25)) * 512.0 + 1536.0), 1.0, 8191.0));
-  let sp_key = (flux_u13 << 19u) | (idx & 0x7ffffu);
-  atomicMax(&bright_spikes[sp_bucket], sp_key);
+  let bank = idx >> TILE_PRIM_INDEX_BITS;
+  let sp_key = (flux_u13 << TILE_PRIM_INDEX_BITS) | (idx & TILE_PRIM_INDEX_MASK);
+  atomicMax(&bright_spikes[bank * MAX_BRIGHT_SPIKES + sp_bucket], sp_key);
 }
 
 fn pack_tile_depth_and_rank(depth13: u32, sample_id: u32) -> u32 {
@@ -129,11 +130,6 @@ fn march_star_los_transmittance_3d(pos_gal: vec3<f32>) -> vec3<f32> {
   return exp(-min(tau_v * obs.k_ext_flags.xyz, vec3<f32>(28.0)));
 }
 
-const BAND_LUT_HEADER_VEC4S: u32 = 11u;
-const BAND_LUT_N_AGE: u32 = 22u;
-const BAND_LUT_N_STAR: u32 = 110u; // 5 * 22
-const BAND_LUT_N_UMIN: u32 = 10u;
-const BAND_LUT_N_DUST: u32 = 50u;  // 5 * 10
 
 fn lut_header_f32(idx: u32) -> f32 {
   return band_lut[idx / 4u][idx % 4u];
@@ -162,8 +158,8 @@ fn eval_band_lut(log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit:
   }
   let amp = softplus_f32(log_amp);
   if (is_dust_emit) {
-    let iq = find_interval(u_vec.x, 27u, 5u);
-    let iu = find_interval(u_vec.y, 32u, 10u);
+    let iq = find_interval(u_vec.x, LUT_QPAH, BAND_LUT_N_QPAH);
+    let iu = find_interval(u_vec.y, LUT_UMIN, BAND_LUT_N_UMIN);
     let iq0 = u32(iq.x); let iq1 = u32(iq.y); let fq = iq.z;
     let iu0 = u32(iu.x); let iu1 = u32(iu.y); let fu = iu.z;
 
@@ -188,8 +184,8 @@ fn eval_band_lut(log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit:
     return amp * mix(dd, dp, gp);
   }
 
-  let ia = find_interval(u_vec.x, 5u, 22u);
-  let iz = find_interval(u_vec.y, 0u, 5u);
+  let ia = find_interval(u_vec.x, LUT_AGE, BAND_LUT_N_AGE);
+  let iz = find_interval(u_vec.y, 0u, BAND_LUT_N_Z);
   let ia0 = u32(ia.x); let ia1 = u32(ia.y); let fa = ia.z;
   let iz0 = u32(iz.x); let iz1 = u32(iz.y); let fz = iz.z;
 
@@ -268,17 +264,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let sp = base_splats[idx];
   let res = residuals[idx];
 
-  let pop_u = bitcast<u32>(sp.pos_pop.w);
-  let comp = (pop_u >> 8u) & 0xfu;
-  let prov = (pop_u >> 12u) & 3u;
+  let pop_u = sp.meta_word;
+  let comp = meta_component(pop_u);
+  let prov = meta_provenance(pop_u);
   let seed_id = sp.seed_id;
   let sample_id = select(idx, seed_id, prov >= 2u);
-  let flags = (pop_u >> 14u) & 0x3FFFFu;
+  let flags = meta_flags(pop_u);
   let is_dust_emit = (flags & 1u) != 0u;
   let is_fg_star = (flags & 2u) != 0u;
   let is_dust_ext = (flags & 4u) != 0u;
-  let hier_lvl = ((flags >> 4u) & 3u) | (((flags >> 9u) & 1u) << 2u);
-  let archetype = (flags >> 6u) & 7u;
+  let hier_lvl = meta_level(pop_u);
+  let archetype = meta_archetype(pop_u);
 
   let prov_filter = i32(obs.k_ext_flags.w);
   if (prov_filter >= 0 && i32(prov) != prov_filter) {
@@ -291,11 +287,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let is_star_like = archetype == ARCHETYPE_POINT_STAR || is_fg_star;
   let is_gal_point_star = (archetype == ARCHETYPE_POINT_STAR) && (!is_fg_star);
   let min_s3 = obs.flux_cfg.z;
-  let pos = sp.pos_pop.xyz + res.dpos_da.xyz;
+  let pos = sp.pos + res.dpos_da.xyz;
 
-  let log_amp = sp.spec_parent.x + res.dpos_da.w;
-  let u_vec = unpack_u_scores(sp.spec_parent.yz) + unpack_u_scores(res.du_flags.xy);
-  let dust_or_neb = max(sp.scale_dust.w + res.dscale_dtau.w, 0.0);
+  let log_amp = sp.log_amp + res.dpos_da.w;
+  let u_vec = splat_scores(sp) + unpack_u_scores(res.du_flags.xy);
+  let dust_or_neb = max(sp.dust_or_neb + res.dscale_dtau.w, 0.0);
 
   let debug_mode = select(0u, obs.counts_pad.w, present_mode == 1u);
   let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
@@ -409,13 +405,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ext_s = max(sqrt(q_max_s * psf_var_px_s) + 0.65, 1.85);
 
     // Unified mode-invariant post-extinction Fourier-optics PSF sprite / diffraction spike queue:
-    // Collects up to `MAX_BRIGHT_SPIKE_CANDIDATES` (2048) candidates, ranked deterministically in `build_spike_tile_masks`!
+    // One winner per bucket per bank, reduced in build_spike_tile_masks.
     if (debug_mode == 0u && cx_px_s >= -188.0 && cx_px_s <= w_scr + 188.0 && cy_px_s >= -188.0 && cy_px_s <= h_scr + 188.0) {
       let disp_pre = star_tot_flux_2d * obs.display_weights.xyz * max(obs.display_weights.w, 1e-4);
       let pre_peak = max(disp_pre.x, max(disp_pre.y, disp_pre.z));
       // AGN centres use the active-nucleus spectral class within the bulge component.
       // Resolved bulge stars have the ordinary stellar class and share the stellar threshold.
-      let is_agn_point = is_gal_point_star && comp == 0u && (pop_u & 0xffu) == 2u;
+      let is_agn_point = is_gal_point_star && comp == 0u && (meta_class_id(pop_u)) == 2u;
       // Unified physical integrated-flux threshold across ALL 3D stars:
       // genuinely luminous stars sprout smooth Fraunhofer spikes & HDR bloom while faint stars stay crisp 1-px pixel-integrated points!
       let sp_lo = select(select(34.0, 6.0, is_agn_point), 12.0, is_fg_star);
@@ -454,7 +450,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let prio_tag_s = 2u;
     let is_single_s = (utx0_s == utx1_s) && (uty0_s == uty1_s);
     let single_bit_s = select(0u, 1u << 23u, is_single_s);
-    let arch_flags_s = ARCHETYPE_POINT_STAR | ((flags & 0x7fffu) << 8u) | single_bit_s;
+    // Projected star flags retain the v1 split level. Frame and family never enter flux_arch.
+    let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
+    let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u) | single_bit_s;
     proj_prims[idx] = TileProjectedPrim(
       vec4<f32>(cx_px_s, cy_px_s, inv_sqrt2_sig_s, ext_s * ext_s),
       vec4<f32>(0.0),
@@ -489,7 +487,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Full 3DGRT Volumetric Ellipsoid Setup (Macro Splats + Linear Parity Mode)
   // =========================================================================
   let scale_raw = max(
-    sp.scale_dust.xyz * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
+    sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
     vec3<f32>(select(min_s3, 1e-4, is_star_like)),
   );
   let quat = sp.quat + res.dquat;

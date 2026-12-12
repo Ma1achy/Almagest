@@ -1,7 +1,7 @@
 // #import ./splat-types.wgsl
 
 // Pass 4: Deterministic workgroup-local Bitonic Sort per 16x16 screen tile.
-// Sorts up to 4,096 (depth13 << 19 | prim_idx19) packed u32 entries front-to-back in exactly 16,384 B
+// Sorts 4,096 packed keys or full u32 indices front-to-back in exactly 16,384 B
 // shared SRAM (the guaranteed WebGPU workgroup storage limit), tie-breaking deterministically by prim_idx.
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
@@ -9,8 +9,20 @@
 @group(0) @binding(2) var<storage, read> tile_cursors_ro: array<u32>;
 @group(0) @binding(3) var<storage, read_write> tile_caps: array<u32>;
 @group(0) @binding(4) var<storage, read_write> tile_entries: array<u32>;
+@group(0) @binding(5) var<storage, read> tile_bounds: array<vec4<u32>>;
 
-var<workgroup> sh_packed: array<u32, 4096>;
+var<workgroup> sh_packed: array<u32, MAX_PRIMS_PER_TILE>;
+
+// Guard padding before reading tile_bounds. Both paths saturate depth to 8190
+// and break ties by the complete primitive index, with no rank bits included.
+fn tile_entry_after(a: u32, b: u32, wide: bool) -> bool {
+  if (!wide || a == 0xffffffffu || b == 0xffffffffu) {
+    return a > b;
+  }
+  let da = min(tile_bounds[a].z & 0x1fffu, 8190u);
+  let db = min(tile_bounds[b].z & 0x1fffu, 8190u);
+  return da > db || (da == db && a > b);
+}
 
 @compute @workgroup_size(256)
 fn main(
@@ -60,6 +72,7 @@ fn main(
   }
   workgroupBarrier();
 
+  let wide = wide_tile_indices(obs.counts_pad.x);
   let half_n = n_pow2 >> 1u;
   let num_passes = (half_n + 255u) >> 8u;
   var k: u32 = 2u;
@@ -75,7 +88,7 @@ fn main(
           let pa = sh_packed[i];
           let pb = sh_packed[ixj];
           let ascending = (i & k) == 0u;
-          if ((pa > pb) == ascending) {
+          if (tile_entry_after(pa, pb, wide) == ascending) {
             sh_packed[i] = pb;
             sh_packed[ixj] = pa;
           }

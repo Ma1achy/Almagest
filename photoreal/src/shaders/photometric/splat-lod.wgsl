@@ -22,7 +22,7 @@ struct SpawnTask {
 @group(0) @binding(1) var<storage, read> spawn_queue: array<SpawnTask>;
 @group(0) @binding(2) var<storage, read_write> all_splats: array<RadiativeSplat3D>;
 
-const STREAM_PHOTO_LOD: u32 = 67u;
+
 
 fn weighted_tet_offset(shares: vec4<f32>, j: u32) -> vec3<f32> {
   let left = shares.x + shares.y;
@@ -68,9 +68,9 @@ fn synthesize_child_splat(
   share: f32,
   scale_mult: vec3<f32>,
 ) -> RadiativeSplat3D {
-  let pop_in = bitcast<u32>(parent.pos_pop.w);
+  let pop_in = parent.meta_word;
 
-  let p_sc = max(parent.scale_dust.xyz, vec3<f32>(1e-5));
+  let p_sc = max(parent.scale, vec3<f32>(1e-5));
   let child_scale = p_sc * scale_mult;
   // Exact projected optical-depth cross-section ratio (sx*sy*sz / s_min)_child / (sx*sy*sz / s_min)_parent
   let p_min = min(p_sc.x, min(p_sc.y, p_sc.z));
@@ -79,29 +79,27 @@ fn synthesize_child_splat(
   let c_area = (child_scale.x * child_scale.y * child_scale.z) / max(c_min, 1e-6);
   let area_ratio = clamp(c_area / max(p_area, 1e-12), 0.25, 1.0);
 
-  let l_parent = softplus_f32(parent.spec_parent.x);
+  let l_parent = softplus_f32(parent.log_amp);
   let log_amp_child = inv_softplus_f32(l_parent * share);
 
   let clvl = min(task.child_level, 7u);
-  let lvl_lo = (clvl & 3u) << 18u;
-  let lvl_hi = ((clvl >> 2u) & 1u) << 23u;
-  let pop_child = (pop_in & ~((3u << 12u) | (3u << 18u) | (1u << 23u))) | (2u << 12u) | lvl_lo | lvl_hi;
+  let pop_child = with_provenance(with_level(pop_in, clvl), PROVENANCE_PROCEDURAL_SUB_PSF_LOD);
 
-  let u_hi = unpack2x16float(bitcast<u32>(parent.spec_parent.z));
+  let u_hi = unpack2x16float(parent.spec23);
   let tau_child = u_hi.x * (share / area_ratio);
-  let z_packed = select(
-    parent.spec_parent.z,
-    bitcast<f32>(pack2x16float(vec2<f32>(tau_child, u_hi.y))),
-    u_hi.x > 0.0,
-  );
+  let z_packed = select(parent.spec23, pack2x16float(vec2<f32>(tau_child, u_hi.y)), u_hi.x > 0.0);
 
-  var out: RadiativeSplat3D;
-  out.pos_pop = vec4<f32>(parent.pos_pop.xyz + (delta_gal - mean_shift), bitcast<f32>(pop_child));
-  out.scale_dust = vec4<f32>(child_scale, parent.scale_dust.w);
-  out.quat = parent.quat;
-  out.spec_parent = vec3<f32>(log_amp_child, parent.spec_parent.y, z_packed);
-  out.seed_id = task.key32 ^ (j * 2654435761u);
-  return out;
+  var child: RadiativeSplat3D;
+  child.pos = parent.pos + (delta_gal - mean_shift);
+  child.meta_word = pop_child;
+  child.scale = child_scale;
+  child.dust_or_neb = parent.dust_or_neb;
+  child.quat = parent.quat;
+  child.log_amp = log_amp_child;
+  child.spec01 = parent.spec01;
+  child.spec23 = z_packed;
+  child.seed_id = task.key32 ^ (j * 2654435761u);
+  return child;
 }
 
 @compute @workgroup_size(64)
@@ -115,11 +113,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let parent = all_splats[task.parent_global_index];
   let seed = u_lod.cfg.x;
 
-  let pop_u = bitcast<u32>(parent.pos_pop.w);
-  let cls_id = pop_u & 0xffu;
-  let comp = (pop_u >> 8u) & 0xfu;
-  let flags_in = (pop_u >> 14u) & 0x3ffffu;
-  let arch = (flags_in >> 6u) & 7u;
+  let pop_u = parent.meta_word;
+  let cls_id = meta_class_id(pop_u);
+  let comp = meta_component(pop_u);
+  let arch = meta_archetype(pop_u);
 
   let eta_iso = clamp(u_lod.params.x, 0.14, 0.46);
   let eta_vec = select(
@@ -158,7 +155,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       t,
       arch == ARCHETYPE_FRACTAL_DUST,
     );
-    let d_loc = rot_t * parent.scale_dust.xyz * sq_eta;
+    let d_loc = rot_t * parent.scale * sq_eta;
     let d_gal = rq * d_loc;
     deltas[j] = d_gal;
     mean_shift += shares[j] * d_gal;

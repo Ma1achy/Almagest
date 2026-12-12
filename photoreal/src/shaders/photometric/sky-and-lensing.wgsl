@@ -28,18 +28,18 @@ struct VsOut {
 fn vs_main(@builtin(vertex_index) vi: u32) -> VsOut {
   let x = f32((vi << 1u) & 2u);
   let y = f32(vi & 2u);
-  var out: VsOut;
-  out.pos = vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0);
-  out.uv = vec2<f32>(x, y);
-  return out;
+  var vertex: VsOut;
+  vertex.pos = vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0);
+  vertex.uv = vec2<f32>(x, y);
+  return vertex;
 }
 
 @fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   let w_u = u32(obs.screen_cfg.x);
   let h_u = u32(obs.screen_cfg.y);
-  let px = min(u32(floor(in.pos.x)), w_u - 1u);
-  let py = min(u32(floor(in.pos.y)), h_u - 1u);
+  let px = min(u32(floor(input.pos.x)), w_u - 1u);
+  let py = min(u32(floor(input.pos.y)), h_u - 1u);
   let pix_idx = py * w_u + px;
 
   let em = fg_emission[pix_idx];
@@ -70,7 +70,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(colormap_turbo(clamp(overdraw / 240.0, 0.0, 1.0)), 1.0);
   }
 
-  let p_px = vec2<f32>(in.pos.x, in.pos.y);
+  let p_px = vec2<f32>(input.pos.x, input.pos.y);
   let seed = obs.counts_pad.y;
 
   // 4-Tap Optical-Depth-Guided Bilateral Upsample of Half-Res 3D Crepuscular God-Rays + Sub-Voxel Dust Silhouettes!

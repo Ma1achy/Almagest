@@ -43,8 +43,12 @@ fn scale_tile_offset(offset: u32, scale: u32) -> u32 {
 @compute @workgroup_size(256)
 fn clear_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
   let t = gid.x;
-  if (t < 256u) {
-    atomicStore(&bright_spikes[t], 0u);
+  // Even a one-tile viewport dispatches one workgroup. Each lane clears all its banks.
+  if (t < MAX_BRIGHT_SPIKES) {
+    let banks = spike_bank_count(obs.counts_pad.x);
+    for (var bank = 0u; bank < banks; bank++) {
+      atomicStore(&bright_spikes[bank * MAX_BRIGHT_SPIKES + t], 0u);
+    }
   }
   let num_tiles = u32(obs.tile_cfg.z);
   if (t >= num_tiles) {
@@ -126,7 +130,7 @@ fn scatter_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
   let uty0 = unpack_tile_i16(b.x >> 16u);
   let utx1 = unpack_tile_i16(b.y);
   let uty1 = unpack_tile_i16(b.y >> 16u);
-  let fixed_depth13 = b.z & 0x1fffu;
+  let entry = select(pack_tile_entry(b.z & 0x1fffu, idx), idx, wide_tile_indices(obs.counts_pad.x));
 
   let tiles_x_u = u32(obs.tile_cfg.x);
   let tiles_x_i = i32(tiles_x_u);
@@ -173,10 +177,27 @@ fn scatter_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
       }
       let slot = atomicAdd(&tile_cursors[t], 1u);
       if (slot < cap) {
-        tile_entries[tile_offsets[t] + slot] = pack_tile_entry(fixed_depth13, idx);
+        tile_entries[tile_offsets[t] + slot] = entry;
       }
     }
   }
+}
+
+// Each bank's atomicMax already picked the highest local index on a flux tie.
+// Visit banks in ascending order, so equal flux favours the larger full index.
+fn spike_winner(bucket: u32, slots: u32) -> u32 {
+  var best_flux = 0u;
+  var winner = 0xffffffffu;
+  let banks = spike_bank_count(slots);
+  for (var bank = 0u; bank < banks; bank++) {
+    let key = atomicLoad(&bright_spikes[bank * MAX_BRIGHT_SPIKES + bucket]);
+    let flux = key >> TILE_PRIM_INDEX_BITS;
+    if (key != 0u && flux >= best_flux) {
+      best_flux = flux;
+      winner = (bank << TILE_PRIM_INDEX_BITS) | (key & TILE_PRIM_INDEX_MASK);
+    }
+  }
+  return winner;
 }
 
 // Single-workgroup post-raster pass: precomputes dust-attenuated spike colours & scatters 256-bit masks into 64x64 screen tiles
@@ -195,18 +216,13 @@ fn build_spike_tile_masks(@builtin(local_invocation_index) tid: u32) {
   }
   workgroupBarrier();
 
-  let win_key = atomicLoad(&bright_spikes[tid]);
-  if (win_key == 0u) {
-    prepped_spikes[tid] = PreppedSpike(vec4<f32>(0.0), vec4<f32>(0.0));
-    return;
-  }
-  let win_idx = win_key & 0x7ffffu;
+  let win_idx = spike_winner(tid, obs.counts_pad.x);
   if (win_idx >= obs.counts_pad.x) {
     prepped_spikes[tid] = PreppedSpike(vec4<f32>(0.0), vec4<f32>(0.0));
     return;
   }
 
-  let pay_base = 256u + win_idx * 4u;
+  let pay_base = spike_payload_offset(obs.counts_pad.x, win_idx);
   let cx_s = bitcast<f32>(atomicLoad(&bright_spikes[pay_base + 0u]));
   let cy_s = bitcast<f32>(atomicLoad(&bright_spikes[pay_base + 1u]));
   let col_s = unpack4x8unorm(atomicLoad(&bright_spikes[pay_base + 2u])).xyz;

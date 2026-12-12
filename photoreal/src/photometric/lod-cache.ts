@@ -1,14 +1,14 @@
 /**
- * L0 -> L2 (and configurable L3) 4-Ary Tetrahedral Splat Hierarchy + Morton 64-Splat AABB Bricks.
+ * L0 -> L4 4-Ary Tetrahedral Splat Hierarchy + Morton 64-Splat AABB Bricks.
  *
  * - Naming: 4-ary splat hierarchy (4 tetrahedral children per split; NOT an 8-child octree).
- * - Node keys: single 24-bit `u32` `((rootIdx & 0xffff) << 8) | ((level & 0x3) << 6) | path6`.
+ * - Node keys: 22-bit root, 2-bit parent level and 6-bit path. Bits 27–28 stay clear.
  * - Hash table: pre-allocated `Uint32Array` power-of-two linear-probing table (zero `BigInt`,
  *   zero per-frame JS `Map` or string allocations).
- * - Pool: `16,384` child splats (`4,096` blocks of 4 children = `1.00 MiB` at `64 B/splat`),
- *   with `blockPinFrame` preventing eviction of active parents during `L0 -> L1 -> L2/L3` traversal.
+ * - Pool: blocks of four children. blockPinFrame prevents eviction of active parents during traversal.
  */
 
+import { STANDALONE } from './generated/config';
 import {
   cameraFocalPx,
   cameraRefOrigin,
@@ -26,6 +26,9 @@ import {
   SplatProvenance,
 } from './types';
 
+import { Word, metaClassId, metaComponent, metaArchetype, metaFlags, withLevelAndProvenance, LOD_ROOT_BITS } from './generated/abi';
+
+const ROOT_CAPACITY = 2 ** LOD_ROOT_BITS;
 const EMPTY_KEY = 0xffffffff;
 
 export interface HierarchyStats {
@@ -123,13 +126,16 @@ export function morton3D(x: number, y: number, z: number, boundsXy = 4.5, bounds
   return (expand(qx) | (expand(qy) << 1) | (expand(qz) << 2)) >>> 0;
 }
 
-export function encodeNodeKey32(rootIdx: number, parentLevel: number, path8: number): number {
-  const lo24 = ((rootIdx & 0xffff) << 8) | ((parentLevel & 0x3) << 6) | (path8 & 0x3f);
-  const hi8 =
-    (((rootIdx >>> 16) & 0x7) << 29) |
-    (((parentLevel >>> 2) & 0x3) << 27) |
-    (((path8 >>> 6) & 0x7) << 24);
-  return (lo24 | hi8) >>> 0;
+export function encodeNodeKey32(rootIdx: number, parentLevel: number, path6: number): number {
+  if (!Number.isInteger(rootIdx) || rootIdx < 0 || rootIdx >= ROOT_CAPACITY ||
+      !Number.isInteger(parentLevel) || parentLevel < 0 || parentLevel > 3 ||
+      !Number.isInteger(path6) || path6 < 0 || path6 > 63) {
+    throw new RangeError(`Invalid hierarchy key (${rootIdx}, ${parentLevel}, ${path6})`);
+  }
+  // Keep the old 19 root bits in place for seed stability. A parent of an L4 child
+  // only uses six path bits, leaving bits 24–26 free. EMPTY_KEY is unreachable.
+  const lo24 = ((rootIdx & 0xffff) << 8) | (parentLevel << 6) | path6;
+  return (lo24 | (((rootIdx >>> 16) & 7) << 29) | ((rootIdx >>> 19) << 24)) >>> 0;
 }
 
 function hashU32(k: number, mask: number): number {
@@ -226,17 +232,17 @@ export class FourArySplatHierarchy {
     rFadePx?: number;
     etaSpread?: number;
   }) {
-    this.maxLevel = Math.min(Math.max(opts?.maxLevel ?? 4, 0), 4);
-    this.childPoolCapacity = Math.max(64, ((opts?.childPoolCapacity ?? 32768) >> 2) << 2);
+    this.maxLevel = Math.min(Math.max(opts?.maxLevel ?? STANDALONE.maxLevel, 0), 4);
+    this.childPoolCapacity = Math.max(64, ((opts?.childPoolCapacity ?? STANDALONE.childPoolCapacity) >> 2) << 2);
     this.maxBlocks = this.childPoolCapacity >> 2;
     let hc = 16;
-    const minHc = Math.max(opts?.hashCapacity ?? 32768, this.maxBlocks * 4);
+    const minHc = Math.max(opts?.hashCapacity ?? STANDALONE.hashCapacity, this.maxBlocks * 4);
     while (hc < minHc) hc <<= 1;
     this.hashCapacity = hc;
-    this.maxSpawnsPerFrame = opts?.maxSpawnsPerFrame ?? 2048;
-    this.rSplitPx = opts?.rSplitPx ?? 6.0;
-    this.rFadePx = opts?.rFadePx ?? 14.0;
-    this.etaSpread = Math.min(Math.max(opts?.etaSpread ?? 0.30, 0.14), 0.75);
+    this.maxSpawnsPerFrame = opts?.maxSpawnsPerFrame ?? STANDALONE.maxSpawnsPerFrame;
+    this.rSplitPx = opts?.rSplitPx ?? STANDALONE.rSplitPx;
+    this.rFadePx = opts?.rFadePx ?? STANDALONE.rFadePx;
+    this.etaSpread = Math.min(Math.max(opts?.etaSpread ?? STANDALONE.etaSpread, 0.14), 0.75);
 
     this.hashKeys = new Uint32Array(this.hashCapacity);
     this.hashBlocks = new Uint32Array(this.hashCapacity);
@@ -304,7 +310,10 @@ export class FourArySplatHierarchy {
   }
 
   /** Build Morton-ordered 64-splat AABB bricks via 3-pass 10-bit Uint32Array radix sort (<0.15ms, 0 boxed objects!). */
-  setBaseScene(splats: Float32Array, count: number, seed: number, brickSize = 64): void {
+  setBaseScene(splats: Float32Array, count: number, seed: number, brickSize: number = STANDALONE.brickSize): void {
+    if (!Number.isInteger(count) || count < 0 || count > ROOT_CAPACITY) {
+      throw new RangeError(`Hierarchy requires 0 to ${ROOT_CAPACITY} roots, got ${count}`);
+    }
     this.clearCache();
     this.baseSplats = splats;
     this.baseSplatsU32 = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
@@ -327,8 +336,8 @@ export class FourArySplatHierarchy {
     let dstI = this.radixIdxB;
 
     for (let i = 0; i < count; i++) {
-      const o = i * 16;
-      srcC[i] = morton3D(splats[o] ?? 0, splats[o + 1] ?? 0, splats[o + 2] ?? 0);
+      const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+      srcC[i] = morton3D(splats[o] ?? 0, splats[o + Word.pos + 1] ?? 0, splats[o + Word.pos + 2] ?? 0);
       srcI[i] = i;
     }
 
@@ -375,13 +384,13 @@ export class FourArySplatHierarchy {
       for (let k = start; k < end; k++) {
         const idx = srcI[k]!;
         indices[k - start] = idx;
-        const o = idx * 16;
+        const o = idx * RADIATIVE_SPLAT_3D_FLOATS;
         const x = splats[o] ?? 0;
-        const y = splats[o + 1] ?? 0;
-        const z = splats[o + 2] ?? 0;
-        const sx = splats[o + 4] ?? 0;
-        const sy = splats[o + 5] ?? 0;
-        const sz = splats[o + 6] ?? 0;
+        const y = splats[o + Word.pos + 1] ?? 0;
+        const z = splats[o + Word.pos + 2] ?? 0;
+        const sx = splats[o + Word.scale] ?? 0;
+        const sy = splats[o + Word.scale + 1] ?? 0;
+        const sz = splats[o + Word.scale + 2] ?? 0;
         const sMax = Math.max(sx, sy, sz);
         if (sMax > maxS) maxS = sMax;
         if (x < minX) minX = x;
@@ -496,34 +505,27 @@ export class FourArySplatHierarchy {
     key32: number,
     childLevel: number,
   ): void {
-    const px = parentBuf[parentOffsetFloats + 0] ?? 0;
-    const py = parentBuf[parentOffsetFloats + 1] ?? 0;
-    const pz = parentBuf[parentOffsetFloats + 2] ?? 0;
-    const popU = parentWords[parentOffsetFloats + 3] ?? 0;
-    const sx = parentBuf[parentOffsetFloats + 4] ?? 0.05;
-    const sy = parentBuf[parentOffsetFloats + 5] ?? 0.05;
-    const sz = parentBuf[parentOffsetFloats + 6] ?? 0.05;
-    const dn = parentBuf[parentOffsetFloats + 7] ?? 0;
-    const qx = parentBuf[parentOffsetFloats + 8] ?? 0;
-    const qy = parentBuf[parentOffsetFloats + 9] ?? 0;
-    const qz = parentBuf[parentOffsetFloats + 10] ?? 0;
-    const qw = parentBuf[parentOffsetFloats + 11] ?? 1;
-    const logAmp = parentBuf[parentOffsetFloats + 12] ?? 0;
-    const uPack0 = parentWords[parentOffsetFloats + 13] ?? 0;
-    const uPack1 = parentWords[parentOffsetFloats + 14] ?? 0;
+    const px = parentBuf[parentOffsetFloats + Word.pos] ?? 0;
+    const py = parentBuf[parentOffsetFloats + Word.pos + 1] ?? 0;
+    const pz = parentBuf[parentOffsetFloats + Word.pos + 2] ?? 0;
+    const popU = parentWords[parentOffsetFloats + Word.meta] ?? 0;
+    const sx = parentBuf[parentOffsetFloats + Word.scale] ?? 0.05;
+    const sy = parentBuf[parentOffsetFloats + Word.scale + 1] ?? 0.05;
+    const sz = parentBuf[parentOffsetFloats + Word.scale + 2] ?? 0.05;
+    const dn = parentBuf[parentOffsetFloats + Word.dust_or_neb] ?? 0;
+    const qx = parentBuf[parentOffsetFloats + Word.quat] ?? 0;
+    const qy = parentBuf[parentOffsetFloats + Word.quat + 1] ?? 0;
+    const qz = parentBuf[parentOffsetFloats + Word.quat + 2] ?? 0;
+    const qw = parentBuf[parentOffsetFloats + Word.quat + 3] ?? 1;
+    const logAmp = parentBuf[parentOffsetFloats + Word.log_amp] ?? 0;
+    const uPack0 = parentWords[parentOffsetFloats + Word.spec01] ?? 0;
+    const uPack1 = parentWords[parentOffsetFloats + Word.spec23] ?? 0;
 
-    const clsId = popU & 0xff;
-    const comp = (popU >>> 8) & 0xf;
-    const arch = ((popU >>> 14) >>> 6) & 0x7;
+    const clsId = metaClassId(popU);
+    const comp = metaComponent(popU);
+    const arch = metaArchetype(popU);
     const clvl = Math.min(childLevel, 7);
-    const lvlLo = (clvl & 0x3) << 18;
-    const lvlHi = ((clvl >>> 2) & 0x1) << 23;
-    const childPopBits =
-      ((popU & ~((0x3 << 12) | (0x3 << 18) | (0x1 << 23))) |
-        (SplatProvenance.PROCEDURAL_SUB_PSF_LOD << 12) |
-        lvlLo |
-        lvlHi) >>>
-      0;
+    const childPopBits = withLevelAndProvenance(popU, clvl, SplatProvenance.PROCEDURAL_SUB_PSF_LOD);
 
     const qNorm = Math.max(Math.hypot(qx, qy, qz, qw), 1e-8);
     const x = qx / qNorm;
@@ -620,25 +622,25 @@ export class FourArySplatHierarchy {
     const [parentTau, parentDetail] = unpackHalf2FromU32(uPack1);
 
     for (let j = 0; j < 4; j++) {
-      const dst = (childSlotBase + j) * 16;
+      const dst = (childSlotBase + j) * RADIATIVE_SPLAT_3D_FLOATS;
       const sh = shares[j]!;
       const zPacked = parentTau > 0 ? packHalf2x16AsU32(parentTau * (sh / areaRatio), parentDetail) : uPack1;
-      this.cpuChildPool[dst + 0] = px + (dGalX[j] ?? 0) - meanX;
-      this.cpuChildPool[dst + 1] = py + (dGalY[j] ?? 0) - meanY;
-      this.cpuChildPool[dst + 2] = pz + (dGalZ[j] ?? 0) - meanZ;
-      this.cpuChildPoolU32[dst + 3] = childPopBits;
-      this.cpuChildPool[dst + 4] = cSx;
-      this.cpuChildPool[dst + 5] = cSy;
-      this.cpuChildPool[dst + 6] = cSz;
-      this.cpuChildPool[dst + 7] = dn;
-      this.cpuChildPool[dst + 8] = qx;
-      this.cpuChildPool[dst + 9] = qy;
-      this.cpuChildPool[dst + 10] = qz;
-      this.cpuChildPool[dst + 11] = qw;
-      this.cpuChildPool[dst + 12] = invSoftplus(lParent * sh);
-      this.cpuChildPoolU32[dst + 13] = uPack0;
-      this.cpuChildPoolU32[dst + 14] = zPacked;
-      this.cpuChildPoolU32[dst + 15] = (key32 ^ Math.imul(j, 2654435761)) >>> 0;
+      this.cpuChildPool[dst + Word.pos] = px + (dGalX[j] ?? 0) - meanX;
+      this.cpuChildPool[dst + Word.pos + 1] = py + (dGalY[j] ?? 0) - meanY;
+      this.cpuChildPool[dst + Word.pos + 2] = pz + (dGalZ[j] ?? 0) - meanZ;
+      this.cpuChildPoolU32[dst + Word.meta] = childPopBits;
+      this.cpuChildPool[dst + Word.scale] = cSx;
+      this.cpuChildPool[dst + Word.scale + 1] = cSy;
+      this.cpuChildPool[dst + Word.scale + 2] = cSz;
+      this.cpuChildPool[dst + Word.dust_or_neb] = dn;
+      this.cpuChildPool[dst + Word.quat] = qx;
+      this.cpuChildPool[dst + Word.quat + 1] = qy;
+      this.cpuChildPool[dst + Word.quat + 2] = qz;
+      this.cpuChildPool[dst + Word.quat + 3] = qw;
+      this.cpuChildPool[dst + Word.log_amp] = invSoftplus(lParent * sh);
+      this.cpuChildPoolU32[dst + Word.spec01] = uPack0;
+      this.cpuChildPoolU32[dst + Word.spec23] = zPacked;
+      this.cpuChildPoolU32[dst + Word.seed_id] = (key32 ^ Math.imul(j, 2654435761)) >>> 0;
     }
   }
 
@@ -713,20 +715,20 @@ export class FourArySplatHierarchy {
 
     const recordDebugSplat = (buf: Float32Array, words: Uint32Array, off: number, level: number, wVal: number): void => {
       if (!collectDebug || wVal <= 1e-4) return;
-      const popU = words[off + 3] ?? 0;
-      const comp = (popU >>> 8) & 0xf;
-      const flags = (popU >>> 14) & 0x3ffff;
+      const popU = words[off + Word.meta] ?? 0;
+      const comp = metaComponent(popU);
+      const flags = metaFlags(popU);
       dbgSplats.push({
         x: buf[off] ?? 0,
-        y: buf[off + 1] ?? 0,
-        z: buf[off + 2] ?? 0,
-        sx: buf[off + 4] ?? 0.05,
-        sy: buf[off + 5] ?? 0.05,
-        sz: buf[off + 6] ?? 0.05,
-        qx: buf[off + 8] ?? 0,
-        qy: buf[off + 9] ?? 0,
-        qz: buf[off + 10] ?? 0,
-        qw: buf[off + 11] ?? 1,
+        y: buf[off + Word.pos + 1] ?? 0,
+        z: buf[off + Word.pos + 2] ?? 0,
+        sx: buf[off + Word.scale] ?? 0.05,
+        sy: buf[off + Word.scale + 1] ?? 0.05,
+        sz: buf[off + Word.scale + 2] ?? 0.05,
+        qx: buf[off + Word.quat] ?? 0,
+        qy: buf[off + Word.quat + 1] ?? 0,
+        qz: buf[off + Word.quat + 2] ?? 0,
+        qw: buf[off + Word.quat + 3] ?? 1,
         component: comp,
         level,
         isDustEmit: (flags & SplatFlags.IS_DUST_EMISSION) !== 0,
@@ -751,7 +753,7 @@ export class FourArySplatHierarchy {
           });
         }
         for (let i = 0; i < nBase; i++) {
-          recordDebugSplat(this.baseSplats, this.baseSplatsU32, i * 16, 0, 1.0);
+          recordDebugSplat(this.baseSplats, this.baseSplatsU32, i * RADIATIVE_SPLAT_3D_FLOATS, 0, 1.0);
         }
         this.lastDebugSnapshot = { bricks: dbgBricks, links: dbgLinks, activeSplats: dbgSplats };
       } else {
@@ -811,22 +813,22 @@ export class FourArySplatHierarchy {
 
     const projMajorRadiusPx = (buf: Float32Array, off: number): number => {
       const px = (buf[off] ?? 0) - panX;
-      const py = (buf[off + 1] ?? 0) - panY;
-      const pz = (buf[off + 2] ?? 0) - panZ;
+      const py = (buf[off + Word.pos + 1] ?? 0) - panY;
+      const pz = (buf[off + Word.pos + 2] ?? 0) - panZ;
       const zv = r20 * px + r21 * py + r22 * pz;
       const sEff = effScaleAtZView(zv);
       if (sEff <= 0) return 0;
 
-      const sx = buf[off + 4] ?? 0.05;
-      const sy = buf[off + 5] ?? 0.05;
-      const sz = buf[off + 6] ?? 0.05;
+      const sx = buf[off + Word.scale] ?? 0.05;
+      const sy = buf[off + Word.scale + 1] ?? 0.05;
+      const sz = buf[off + Word.scale + 2] ?? 0.05;
       // Fast scalar upper-bound pre-check skips 3x3 quaternion & 2D eigenvalue math for ~75% of splats!
       const sMax = sx > sy ? (sx > sz ? sx : sz) : sy > sz ? sy : sz;
       if (sMax * sEff <= this.rSplitPx) return sMax * sEff;
-      const qx = buf[off + 8] ?? 0;
-      const qy = buf[off + 9] ?? 0;
-      const qz = buf[off + 10] ?? 0;
-      const qw = buf[off + 11] ?? 1;
+      const qx = buf[off + Word.quat] ?? 0;
+      const qy = buf[off + Word.quat + 1] ?? 0;
+      const qz = buf[off + Word.quat + 2] ?? 0;
+      const qw = buf[off + Word.quat + 3] ?? 1;
       const qn = Math.max(Math.hypot(qx, qy, qz, qw), 1e-8);
       const x = qx / qn;
       const y = qy / qn;
@@ -877,11 +879,11 @@ export class FourArySplatHierarchy {
       off: number,
       wIn: number,
     ): void => {
-      const popU = bufU32[off + 3] ?? 0;
-      const comp = (popU >>> 8) & 0xf;
-      const flags = (popU >>> 14) & 0x3ffff;
+      const popU = bufU32[off + Word.meta] ?? 0;
+      const comp = metaComponent(popU);
+      const flags = metaFlags(popU);
       const isFg = (flags & SplatFlags.IS_FOREGROUND_STAR) !== 0;
-      const arch = (flags >>> 6) & 0x7;
+      const arch = metaArchetype(popU);
       // In full macro scenes (nBase >= 1000):
       //   - Star-forming stellar clumps (arch === 0 && comp === CLUMP) subdivide L0 -> L4 (rSplitPx = 26 px).
       //   - Volumetric molecular dust (arch === 1) and H II nebulae (arch === 2) refine continuously down to parsec scales
@@ -896,7 +898,6 @@ export class FourArySplatHierarchy {
         isFg ||
         arch === 4 ||
         isNonSplittingMacro ||
-        rootIdx >= 524280 ||
         level >= this.maxLevel ||
         rPx <= effSplitPx
       ) {
@@ -957,12 +958,12 @@ export class FourArySplatHierarchy {
 
       const slotBase = blockIdx * 4;
       const px0 = buf[off] ?? 0;
-      const py0 = buf[off + 1] ?? 0;
-      const pz0 = buf[off + 2] ?? 0;
+      const py0 = buf[off + Word.pos + 1] ?? 0;
+      const pz0 = buf[off + Word.pos + 2] ?? 0;
       for (let j = 0; j < 4; j++) {
         const childSlot = slotBase + j;
         const childGlobal = nBase + childSlot;
-        const cOff = childSlot * 16;
+        const cOff = childSlot * RADIATIVE_SPLAT_3D_FLOATS;
         if (collectDebug && dbgLinks.length < 3200) {
           dbgLinks.push({
             px: px0,
@@ -1105,7 +1106,7 @@ export class FourArySplatHierarchy {
           const idx = br.indices[k]!;
           lodWeightsOut[idx] = 1.0;
           activeL0++;
-          recordDebugSplat(this.baseSplats, this.baseSplatsU32, idx * 16, 0, 1.0);
+          recordDebugSplat(this.baseSplats, this.baseSplatsU32, idx * RADIATIVE_SPLAT_3D_FLOATS, 0, 1.0);
         }
         continue;
       }
@@ -1130,7 +1131,7 @@ export class FourArySplatHierarchy {
       const br = this.bricks[this.subdivBrickIndices[slot]!]!;
       for (let k = 0; k < br.indices.length; k++) {
         const idx = br.indices[k]!;
-        visitNode(idx, 0, 0, idx, this.baseSplats, this.baseSplatsU32, idx * 16, 1.0);
+        visitNode(idx, 0, 0, idx, this.baseSplats, this.baseSplatsU32, idx * RADIATIVE_SPLAT_3D_FLOATS, 1.0);
       }
     }
 

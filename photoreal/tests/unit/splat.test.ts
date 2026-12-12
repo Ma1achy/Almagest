@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   cameraRotationMatrix,
   computeAdaptiveNearClipHr,
@@ -122,6 +122,10 @@ function makeTestObs(): ObsState {
     provenanceFilter: -1,
   };
 }
+
+// Let the worker acknowledge Vitest's progress messages between CPU-heavy cases.
+// Otherwise synchronous physics and Fourier tests together can starve IPC for over a minute.
+afterEach(() => new Promise<void>(resolve => setImmediate(resolve)));
 
 describe('Rosse-core & canonical binary contract', () => {
   it('matches measured WGSL struct byte sizes (64 B / 64 B / 64 B)', () => {

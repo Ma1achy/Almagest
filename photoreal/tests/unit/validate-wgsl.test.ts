@@ -1,0 +1,57 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const validator = fileURLToPath(new URL('../../tools/validate-wgsl.mjs', import.meta.url));
+
+function validate(source: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'validate-wgsl-'));
+  const shader = join(dir, 'test.wgsl');
+  try {
+    writeFileSync(shader, source);
+    return spawnSync(process.execPath, [validator, shader], { encoding: 'utf8' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe('offline WGSL identifier validation', () => {
+  it.each([
+    ['meta', 'struct S { meta: u32, }'],
+    ['meta', 'fn main() { var s: S; s.meta = 1u; }'],
+    ['NULL', 'const NULL = 0u;'],
+    ['yield', 'fn yield() {}'],
+    ['out', 'fn main() { var out = 0u; }'],
+    ['fn', 'struct S { fn: u32, }'],
+    ['while', 'fn main(while: u32) {}'],
+    ['override', 'fn main() { var<function> override = 1u; }'],
+    ['fn', '@diagnostic(off, fn) fn main() {}'],
+    ['private', 'struct S { private: u32, }'],
+    ['ptr', 'fn main(ptr: u32) {}'],
+  ])('rejects %s in %s', (word, source) => {
+    const result = validate(source);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`test.wgsl:1: Reserved WGSL identifier '${word}'`);
+  });
+
+  it('accepts comments, longer identifiers and WGSL syntax', () => {
+    const result = validate(`
+      // meta fn
+      /* meta /* active */ yield */
+      struct S { meta_word: u32, }
+      var<private> value: u32;
+      @diagnostic(off, derivative_uniformity)
+      fn sample(p: ptr<function, S>) -> u32 {
+        let selector = (*p).meta_word;
+        switch selector {
+          case 0u: { return 1u; }
+          default: { return value; }
+        }
+      }
+    `);
+    expect(result.status, result.stderr).toBe(0);
+  });
+});

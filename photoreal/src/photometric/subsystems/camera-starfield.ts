@@ -1,4 +1,18 @@
 import {
+  STREAM_OCTREE_BASE,
+  MERGER_GRID_N,
+  MERGER_GRID_BOUND,
+  VOL_NR,
+  VOL_NPHI,
+  VOL_R_MAX,
+  VOL_Z,
+  CLIPMAP_DEPTH,
+  CLIPMAP_CELL,
+  CLIPMAP_ON,
+  CLIPMAP_RATIO,
+} from '../generated/config';
+import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../types';
+import {
   cameraFocalPx,
   cameraRefOrigin,
   cameraRotationMatrix,
@@ -37,8 +51,6 @@ import {
   type GalaxyStructureContext,
 } from './galaxy-field';
 import { SplatBufferWriter } from './writer';
-
-const STREAM_OCTREE_BASE = 72;
 
 export interface OctreeCellDebugBox {
   level: number;
@@ -123,8 +135,6 @@ function sampleStarPowerLawLf(uLf: number, logAge: number): number {
 // It is built by forward-mapping each galaxy's own canonical fields through its deformation map,
 // so it inherits the one galaxy model and needs no inverse map. Interim until canonical-space star
 // streaming (track G4) removes it.
-const MERGER_GRID_N = 32;
-const MERGER_GRID_BOUND = 4.6;
 
 interface MergerDensityVolume {
   dens: Float32Array;
@@ -136,10 +146,6 @@ interface MergerDensityVolume {
 
 // Canonical sampling grid: radius (area-weighted midpoints), azimuth, and height levels dense near
 // the mid-plane but reaching the bulge and thick disc.
-const VOL_NR = 36;
-const VOL_NPHI = 72;
-const VOL_R_MAX = 4.6;
-const VOL_Z = [-0.7, -0.38, -0.18, -0.07, 0.0, 0.07, 0.18, 0.38, 0.7];
 
 function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStructureContext[]): MergerDensityVolume {
   const N = MERGER_GRID_N;
@@ -467,10 +473,10 @@ const CLIPMAP_LEVELS: readonly {
   level: number;
   cellSize: number;
   zOn: number;
-}[] = Array.from({ length: 15 }, (_, idx) => {
+}[] = Array.from({ length: CLIPMAP_DEPTH }, (_, idx) => {
   const level = idx + 1;
-  const cellSize = 0.8 * Math.pow(0.5, idx);
-  const zOn = 1.35 * Math.pow(1.94, idx);
+  const cellSize = CLIPMAP_CELL * Math.pow(0.5, idx);
+  const zOn = CLIPMAP_ON * Math.pow(CLIPMAP_RATIO, idx);
   return { level, cellSize, zOn };
 });
 
@@ -916,6 +922,7 @@ export class CameraStarfieldRefiner {
       const e = entries[i]!;
       if (!this.cellCache.has(e.key53)) {
         let sourceAnchors: Int32Array | undefined;
+        if (e.buffer.byteLength % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
         if (this.trackYoungAnchors && e.buffer.byteLength !== 0) {
           const n = e.buffer.byteLength / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
           if (!Number.isInteger(n) || e.sourceAnchors?.byteLength !== n * Int32Array.BYTES_PER_ELEMENT) continue;
@@ -1057,7 +1064,7 @@ export class CameraStarfieldRefiner {
             seen.add(key53);
             const { block, sourceAnchors } = this.getOrGenerateOctreeCell(lt.level, ix, iy, iz, cs);
             const copy = new Float32Array(new ArrayBuffer(block.byteLength));
-            copy.set(block);
+            copySplatRecords(copy, 0, block, block.length / RADIATIVE_SPLAT_3D_FLOATS);
             out.push({ key53, buffer: copy.buffer,
               ...(sourceAnchors ? { sourceAnchors: sourceAnchors.slice().buffer } : {}) });
           }
@@ -1189,7 +1196,7 @@ export class CameraStarfieldRefiner {
       let offset = 0;
       scene.galaxies.forEach((g, gi) => {
         const part = parts[gi]!;
-        buf.set(part.buf.subarray(0, part.count * RADIATIVE_SPLAT_3D_FLOATS), offset * RADIATIVE_SPLAT_3D_FLOATS);
+        copySplatRecords(buf, offset, part.buf, part.count);
         if (gi > 0) {
           for (let i = offset; i < offset + part.count; i++) {
             const o = i * RADIATIVE_SPLAT_3D_FLOATS + 15;
@@ -2016,10 +2023,7 @@ export class CameraStarfieldRefiner {
             if (!sourceAnchors) throw new Error('Missing young-anchor ownership for cached block');
             outSourceAnchors.set(sourceAnchors.subarray(0, countToCopy), written);
           }
-          outSplats.set(
-            block.subarray(0, countToCopy * RADIATIVE_SPLAT_3D_FLOATS),
-            written * RADIATIVE_SPLAT_3D_FLOATS,
-          );
+          copySplatRecords(outSplats, written, block, countToCopy);
 
           // Per-primitive continuous radial + projected-pixel-size cross-fade weight!
           // Reaches exact 0.0000 inside 1.96 * cs (< 2.0 * cs 5x5x5 wall) => ZERO cell-boundary popping!

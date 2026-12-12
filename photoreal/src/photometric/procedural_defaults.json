@@ -34,12 +34,12 @@
     "outer_log10_z_solar": -0.35
   },
   "bar_and_rings": {
-    "bar_hook_u": 0.70,
+    "bar_hook_u": 0.7,
     "bar_tip_y": 0.28,
     "ansae_fraction": 0.18,
-    "inner_ring_to_bar_ratio": 1.10,
+    "inner_ring_to_bar_ratio": 1.1,
     "outer_ring_to_inner_ratio": 2.19,
-    "outer_ring_max_hr": 3.20,
+    "outer_ring_max_hr": 3.2,
     "outer_ring_axis_ratio_q": 0.82
   },
   "star_formation": {
@@ -56,7 +56,7 @@
   },
   "dust": {
     "h_r_dust_to_star_ratio": 1.35,
-    "h_z_dust_to_thin_ratio": 0.40,
+    "h_z_dust_to_thin_ratio": 0.4,
     "energy_balance_directions": 12,
     "default_q_pah": 0.035,
     "hii_core_q_pah": 0.014,
@@ -78,6 +78,6 @@
     "max_spawns_per_frame": 384,
     "r_split_px": 26.0,
     "r_fade_px": 52.0,
-    "eta_spread": 0.30
+    "eta_spread": 0.3
   }
 }

@@ -1,16 +1,48 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const shadersRoot = path.resolve(__dirname, '../src/shaders');
+const words = JSON.parse(fs.readFileSync(new URL('./wgsl-words.json', import.meta.url), 'utf8'));
+const reserved = new Set([...words.reserved, ...words.legacy]);
+const keywords = new Set(words.keywords);
+const contextual = new Set(words.contextual);
+const declarations = new Set(['alias', 'const', 'fn', 'let', 'override', 'struct', 'var']);
+
+function validateIdentifiers(source, filename) {
+  const tokens = new WgslScanner(source).scanTokens();
+  for (const [i, { lexeme, line }] of tokens.entries()) {
+    if (!reserved.has(lexeme) && !keywords.has(lexeme) && !contextual.has(lexeme)) continue;
+    const prev = tokens[i - 1]?.lexeme;
+    const next = tokens[i + 1]?.lexeme;
+    const afterNext = tokens[i + 2]?.lexeme;
+
+    // The reflection parser accepts keyword tokens in several name positions.
+    // A switch clause can also end with a colon before its compound statement.
+    const switchLabel = ['default', 'true', 'false'].includes(lexeme)
+      && (afterNext === '{' || afterNext === '@');
+    const diagnosticName = (prev === '(' && tokens[i - 2]?.lexeme === 'diagnostic')
+      || (prev === ',' && tokens[i - 4]?.lexeme === 'diagnostic');
+    const namePosition = declarations.has(prev) || prev === '.' || diagnosticName
+      || (prev === '@' && lexeme !== 'diagnostic')
+      || (next === ':' && !switchLabel) || (prev === '>' && next === '=');
+    const templateHead = tokens[i - 2]?.lexeme;
+    const contextualUse = lexeme === 'ptr' ? next === '<'
+      : prev === '<' && (templateHead === 'var' || templateHead === 'ptr');
+    if (reserved.has(lexeme) || namePosition || (contextual.has(lexeme) && !contextualUse)) {
+      throw new Error(`${filename}:${line}: Reserved WGSL identifier '${lexeme}'`);
+    }
+  }
+}
 
 function resolveImports(filePath, seen = new Set()) {
   const abs = path.resolve(filePath);
   if (seen.has(abs)) return '';
   seen.add(abs);
   const src = fs.readFileSync(abs, 'utf8');
+  validateIdentifiers(src, path.relative(shadersRoot, abs));
   return src.replace(/^\/\/\s*#import\s+(.+)$/gm, (_m, rel) => {
     const target = path.resolve(path.dirname(abs), rel.trim());
     return resolveImports(target, seen);
@@ -29,6 +61,9 @@ function collectWgsl(dir) {
 
 const EXPECTED_STRUCT_SIZES = {
   RadiativeSplat3D: 64,
+  TileProjectedPrim: 80,
+  PreppedSpike: 32,
+  SplatLightCache: 64,
   SplatResidual: 64,
   ProjectedSplat2D: 64,
   ObsUniform: 256,
@@ -51,6 +86,24 @@ for (const f of files) {
     const code = resolveImports(f);
     const reflect = new WgslReflect(code);
     for (const s of reflect.structs) {
+      if (s.name === 'RadiativeSplat3D') {
+        // Independent ABI assertion, including the scalar following each vec3.
+        const layout = s.members.map(({ name, offset, type }) =>
+          [name, offset, type.format ? `${type.name}<${type.format.name}>` : type.name]);
+        const expected = [
+          ['pos', 0, 'vec3<f32>'], ['meta_word', 12, 'u32'], ['scale', 16, 'vec3<f32>'],
+          ['dust_or_neb', 28, 'f32'], ['quat', 32, 'vec4<f32>'], ['log_amp', 48, 'f32'],
+          ['spec01', 52, 'u32'], ['spec23', 56, 'u32'], ['seed_id', 60, 'u32'],
+        ];
+        if (s.align !== 16 || JSON.stringify(layout) !== JSON.stringify(expected)) {
+          throw new Error('Unexpected splat layout ' + JSON.stringify(layout));
+        }
+        for (const { type } of reflect.storage) {
+          if (type.format?.name === s.name && type.stride !== 64) {
+            throw new Error('Unexpected splat array stride ' + type.stride);
+          }
+        }
+      }
       if (s.name in EXPECTED_STRUCT_SIZES && s.size !== EXPECTED_STRUCT_SIZES[s.name]) {
         throw new Error(
           `Struct ${s.name} size mismatch: WGSL=${s.size}B, expected=${EXPECTED_STRUCT_SIZES[s.name]}B`,

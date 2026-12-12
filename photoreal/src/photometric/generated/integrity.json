@@ -1,0 +1,9 @@
+{
+  "src/photometric/generated/abi.ts": "b6f2ad583d512305e004ffc5ea276f0816659fb3982f153e7414cc274b77920d",
+  "src/shaders/photometric/generated/abi.wgsl": "02ba543e3ab7374827d9b8e3aa5694fab32da880e81977ae7b62e7d00a4f34eb",
+  "src/photometric/generated/config.ts": "9b2a7ef06362ab56da799531733993d501d6780cb153667146b858ee5ca14885",
+  "src/photometric/procedural_defaults.json": "7d25b73f51bb67a6342fdf130e6b9daafa561655e8c9c3bdbc4ebea992ce0c0d",
+  "src/shaders/photometric/generated/constants.wgsl": "69674e7d81d8cf1341c244e34237c5183a5cb2799102072da104d76b68083fa9",
+  "tools/wgsl-words.json": "dc47d025dbd33274ec5f01a4aa0902defb3861d14a62fba567d87665ff28a3a9",
+  "src/photometric/default_sed_v2.json": "c005ee1b0eb39f9650858ef25a69a2089bfee5932c2f1e9bb9e7ebba38d1f5a3"
+}

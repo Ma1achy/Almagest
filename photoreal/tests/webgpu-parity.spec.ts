@@ -3,11 +3,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { expect, test } from '@playwright/test';
+import {
+  ABI_DIGEST,
+  ABI_VERSION,
+  RADIATIVE_SPLAT_3D_BYTES,
+  SPLAT_RESIDUAL_FLOATS,
+} from '../src/photometric/generated/abi';
+import type { ParityFixtureInput } from '../src/photometric/renderer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const FIXTURE_DIR = path.resolve(__dirname, '../../tests/fixtures/splats/parity_v1');
+const FIXTURE_DIR = process.env.SPLAT_FIXTURE_DIR ??
+  path.resolve(__dirname, '../../tests/fixtures/splats/parity_v1');
 const SCREENSHOT_DIR =
   process.env.SPLAT_SCREENSHOT_DIR ?? path.resolve(__dirname, '../test-results');
 
@@ -32,7 +40,7 @@ function readNpzArchive(npzPath: string): Record<string, NpyEntry> {
   const totalEntries = buf.readUInt16LE(eocdOff + 10);
   const cdOffset = buf.readUInt32LE(eocdOff + 16);
 
-  const out: Record<string, NpyEntry> = {};
+  const out: Record<string, NpyEntry> = Object.create(null);
   let ptr = cdOffset;
   for (let e = 0; e < totalEntries; e++) {
     if (buf.readUInt32LE(ptr) !== 0x02014b50) {
@@ -70,14 +78,18 @@ function readNpzArchive(npzPath: string): Record<string, NpyEntry> {
     const hdrText = npyBuf.subarray(hdrStart, hdrStart + hdrLen).toString('latin1');
     const descrMatch = /'descr'\s*:\s*'([^']+)'/.exec(hdrText);
     const shapeMatch = /'shape'\s*:\s*\(([^)]*)\)/.exec(hdrText);
-    const descr = descrMatch?.[1] ?? '<f4';
-    const shape = (shapeMatch?.[1] ?? '')
+    if (!descrMatch || !shapeMatch || !/'fortran_order'\s*:\s*False/.test(hdrText)) {
+      throw new Error(`Expected a C-order array with dtype and shape in ${entryName}`);
+    }
+    const descr = descrMatch[1]!;
+    const shape = shapeMatch[1]!
       .split(',')
       .map((s) => s.trim())
       .filter((s) => s.length > 0)
-      .map((s) => Number.parseInt(s, 10));
+      .map(Number);
     const rawData = Buffer.from(npyBuf.subarray(hdrStart + hdrLen));
     const key = entryName.replace(/\.npy$/, '');
+    if (key === entryName || key in out) throw new Error(`Invalid or duplicate member ${entryName}`);
     out[key] = { descr, shape, rawData };
   }
   return out;
@@ -87,6 +99,7 @@ interface ManifestScene {
   name: string;
   seed?: number;
   num_splats: number;
+  dust_cfg: { nx: number; ny: number; nz: number };
   camera: {
     incl_deg: number;
     az_deg: number;
@@ -115,21 +128,56 @@ interface ManifestScene {
   };
 }
 
+function readScene(sc: ManifestScene): Record<string, NpyEntry> {
+  const npz = readNpzArchive(path.join(FIXTURE_DIR, `${sc.name}.npz`));
+  const { nx, ny, nz } = sc.dust_cfg;
+  const expected: Record<string, [string, number[]]> = {
+    splats_raw: ['|u1', [sc.num_splats * RADIATIVE_SPLAT_3D_BYTES]],
+    residuals_raw: ['|u1', [sc.num_splats * SPLAT_RESIDUAL_FLOATS * Float32Array.BYTES_PER_ELEMENT]],
+    dust_packed_f16: ['|u1', [nz / 4, ny, nx, 8]],
+    image_linear: ['<f4', [3, sc.camera.height, sc.camera.width]],
+  };
+  expect(Object.keys(npz).sort(), sc.name).toEqual(Object.keys(expected).sort());
+  for (const [name, [descr, shape]] of Object.entries(expected)) {
+    const entry = npz[name]!;
+    const label = `${sc.name}.${name}`;
+    expect(entry.descr, label).toBe(descr);
+    expect(entry.shape, label).toEqual(shape);
+    const bytes = shape.reduce((n, dim) => n * dim, descr === '<f4' ? 4 : 1);
+    expect(entry.rawData.byteLength, label).toBe(bytes);
+  }
+  return npz;
+}
+
+function readManifest() {
+  const manifestPath = path.join(FIXTURE_DIR, 'manifest.json');
+  if (!fs.existsSync(manifestPath)) {
+    throw new Error(`Missing ${manifestPath}. Set SPLAT_FIXTURE_DIR to Galaxy-JEPA/tests/fixtures/splats/parity_v1`);
+  }
+  const { scenes, ...manifest } = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as
+    NonNullable<ParityFixtureInput['manifest']> & { version: string; scenes: ManifestScene[] };
+  expect(manifest, `Incompatible fixtures in ${manifestPath}`).toMatchObject({
+    version: 'parity_v3',
+    splat_abi_version: ABI_VERSION,
+    splat_stride_bytes: RADIATIVE_SPLAT_3D_BYTES,
+    schema_digest: ABI_DIGEST,
+  });
+  expect(scenes).toHaveLength(8);
+  expect(new Set(scenes.map(sc => sc.name)).size).toBe(8);
+  return { scenes, manifest };
+}
+
 test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 S0 v3 parity scenes', async ({
   page,
 }) => {
+  const { scenes, manifest } = readManifest();
   await page.goto('/');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU', { timeout: 15_000 });
 
-  const manifestRaw = JSON.parse(
-    fs.readFileSync(path.join(FIXTURE_DIR, 'manifest.json'), 'utf8'),
-  ) as { version: string; scenes: ManifestScene[] };
-  expect(manifestRaw.scenes.length).toBe(8);
-
   const summaryRows: string[] = [];
 
-  for (const sc of manifestRaw.scenes) {
-    const npz = readNpzArchive(path.join(FIXTURE_DIR, `${sc.name}.npz`));
+  for (const sc of scenes) {
+    const npz = readScene(sc);
     const splatsB64 = npz['splats_raw']!.rawData.toString('base64');
     const residualsB64 = npz['residuals_raw']!.rawData.toString('base64');
     const pyBuf = npz['image_linear']!.rawData;
@@ -156,6 +204,7 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
         ).__galaxyRenderer;
         const res = await r.renderFixtureLinearReadback(
           {
+            manifest: arg.manifest,
             splatsBytes: b64ToBytes(arg.splatsB64),
             residualsBytes: b64ToBytes(arg.residualsB64),
             numSplats: arg.sc.num_splats,
@@ -190,7 +239,7 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
         );
         return Array.from(res);
       },
-      { sc, splatsB64, residualsB64 },
+      { sc, manifest, splatsB64, residualsB64 },
     );
 
     expect(wgslArr.length).toBe(pyLinear.length);
@@ -245,6 +294,73 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
     '\n=== WebGPU <-> PyTorch Linear Parity (S0 v3 Tile-Sorted f32 3DGRT) ===\n' +
       summaryRows.join('\n'),
   );
+});
+
+test('ABI v2 WGSL reads adjacent 64-byte records and preserves every integer payload', async ({ page }) => {
+  const python = readScene(readManifest().scenes[0]!).splats_raw!.rawData;
+  // A secure localhost context without the viewer's render loop or a second GPU device.
+  await page.route('**/abi-probe', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  await page.goto('/abi-probe');
+  const abi = fs.readFileSync(path.join(__dirname, '../src/shaders/photometric/generated/abi.wgsl'), 'utf8');
+  const shader = `${abi}
+    @group(0) @binding(0) var<storage, read> input_splats: array<RadiativeSplat3D>;
+    @group(0) @binding(1) var<storage, read_write> output_words: array<vec4<u32>>;
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+      let s = input_splats[id.x];
+      let offset = id.x * 4u;
+      let m = meta_class_id(s.meta_word) | (meta_component(s.meta_word) << 8u)
+            | (meta_provenance(s.meta_word) << 12u) | (meta_flags(s.meta_word) << 14u)
+            | (meta_level(s.meta_word) << 17u) | (meta_archetype(s.meta_word) << 20u)
+            | (meta_family(s.meta_word) << 23u) | (meta_frame(s.meta_word) << 26u);
+      output_words[offset] = vec4<u32>(bitcast<vec3<u32>>(s.pos), m);
+      output_words[offset + 1u] = bitcast<vec4<u32>>(vec4<f32>(s.scale, s.dust_or_neb));
+      output_words[offset + 2u] = bitcast<vec4<u32>>(s.quat);
+      output_words[offset + 3u] = vec4<u32>(bitcast<u32>(s.log_amp), s.spec01, s.spec23, s.seed_id);
+    }`;
+  const words = Array.from({ length: 32 }, (_, i) => python.readUInt32LE(i * 4));
+  for (const bits of [0, 0x80000000, 0x7f800001, 0xff802342, 0xffffffff]) {
+    words.push(
+      0x3f800000, 0x40000000, 0x40400000, bits,
+      0x40800000, 0x40a00000, 0x40c00000, 0x40e00000,
+      0x41000000, 0x41100000, 0x41200000, 0x41300000,
+      0x41400000, bits, (~bits) >>> 0, bits,
+    );
+  }
+  const actual = await page.evaluate(async ({ shader, words }) => {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) throw new Error('WebGPU adapter unavailable');
+    const device = await adapter.requestDevice();
+    try {
+      const pipeline = await device.createComputePipelineAsync({
+        layout: 'auto', compute: { module: device.createShaderModule({ code: shader }), entryPoint: 'main' },
+      });
+      const data = new Uint32Array(words);
+      const size = data.byteLength;
+      const src = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      const dst = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+      const read = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(src, 0, data);
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginComputePass();
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [src, dst].map((buffer, binding) => ({ binding, resource: { buffer } })),
+      }));
+      pass.dispatchWorkgroups(size / 64);
+      pass.end();
+      enc.copyBufferToBuffer(dst, 0, read, 0, size);
+      device.queue.submit([enc.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      const result = Array.from(new Uint32Array(read.getMappedRange()));
+      read.unmap();
+      return result;
+    } finally {
+      device.destroy();
+    }
+  }, { shader, words });
+  expect(actual).toEqual(words);
 });
 
 test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without darkening, 6-DOF Fly & TNG50/Lensing gallery', async ({

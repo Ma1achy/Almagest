@@ -1,3 +1,5 @@
+import { TIERS } from '../generated/config';
+import defaults from '../procedural_defaults.json';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
 import type { ProceduralGalaxyParams, QualityTierId } from '../types';
@@ -90,8 +92,8 @@ export interface ClusterNebulaAnchor {
   macroRootSlot?: number;
 }
 
-export const BAR_TIP_Y = 0.28;
-export const BAR_HOOK_U = 0.7;
+export const BAR_TIP_Y = defaults.bar_and_rings.bar_tip_y;
+export const BAR_HOOK_U = defaults.bar_and_rings.bar_hook_u;
 export const BAR_TIP_R = Math.hypot(1.0, BAR_TIP_Y);
 export const BAR_TIP_PHASE = Math.atan(BAR_TIP_Y);
 
@@ -165,38 +167,8 @@ export function tierBudgets(
   baseResolvedStars: number;
   octreeDynamicCap: number;
 } {
-  if (interactiveScrub) {
-    return {
-      nStellarMacro: 3200,
-      nDustMacro: 1600,
-      baseResolvedStars: 6000,
-      octreeDynamicCap: 8000,
-    };
-  }
-  switch (tier ?? 'desktop_96k') {
-    case 'laptop_32k':
-      return {
-        nStellarMacro: 4600,
-        nDustMacro: 2400,
-        baseResolvedStars: 11000,
-        octreeDynamicCap: 14000,
-      };
-    case 'ultra_180k':
-      return {
-        nStellarMacro: 13500,
-        nDustMacro: 7200,
-        baseResolvedStars: 48000,
-        octreeDynamicCap: 96000,
-      };
-    case 'desktop_96k':
-    default:
-      return {
-        nStellarMacro: 8400,
-        nDustMacro: 4600,
-        baseResolvedStars: 26000,
-        octreeDynamicCap: 76000,
-      };
-  }
+  const budget = interactiveScrub ? TIERS.scrub : TIERS[tier ?? 'desktop_96k'] ?? TIERS.desktop_96k;
+  return { ...budget };
 }
 
 export function boxMullerF32(u1: number, u2: number): number {

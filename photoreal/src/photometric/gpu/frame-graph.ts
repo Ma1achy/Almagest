@@ -17,10 +17,9 @@
  */
 
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
+import { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ } from '../generated/abi';
 
-export const EXT_VOL_NX = 96;
-export const EXT_VOL_NY = 96;
-export const EXT_VOL_NZ = 64;
+export { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ };
 export const MAX_LOD_PASSES = 5;
 
 /** GPU objects the passes bind, resolved by the renderer just before each execution. */
@@ -336,7 +335,7 @@ export const scatterTilesPass: FramePass = {
 /** Pass 4: workgroup-local bitonic sort per 16x16 tile. */
 export const sortTilesPass: FramePass = {
   name: 'sort-tiles',
-  reads: ['obs', 'tileOffsets', 'tileCursors', 'tileCaps', 'tileEntries'],
+  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileCaps', 'tileEntries'],
   writes: ['tileCaps', 'tileEntries'],
   timestampSlots: [11],
   encode: (enc, ctx) => compute(enc, ctx, 11, ctx.b.sortTilesPipe, ctx.b.sortBg, ctx.numTiles),

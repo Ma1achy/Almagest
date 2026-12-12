@@ -1,3 +1,4 @@
+import { Word } from './generated/abi';
 import type { CameraState, GoToFlightState } from '../rosse-core/camera';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
@@ -193,17 +194,17 @@ export function exportSplatsToPly(splats: Float32Array, count: number): Uint8Arr
   for (let i = 0; i < count; i++) {
     const s = i * RADIATIVE_SPLAT_3D_FLOATS;
     const off = i * floatsPerVertex * 4;
-    const x = splats[s + 0] ?? 0;
-    const y = splats[s + 1] ?? 0;
-    const z = splats[s + 2] ?? 0;
-    const sx = Math.log(Math.max(splats[s + 4] ?? 0.05, 1e-4));
-    const sy = Math.log(Math.max(splats[s + 5] ?? 0.05, 1e-4));
-    const sz = Math.log(Math.max(splats[s + 6] ?? 0.05, 1e-4));
-    const qx = splats[s + 8] ?? 0;
-    const qy = splats[s + 9] ?? 0;
-    const qz = splats[s + 10] ?? 0;
-    const qw = splats[s + 11] ?? 1;
-    const logAmp = splats[s + 12] ?? 0;
+    const x = splats[s + Word.pos] ?? 0;
+    const y = splats[s + Word.pos + 1] ?? 0;
+    const z = splats[s + Word.pos + 2] ?? 0;
+    const sx = Math.log(Math.max(splats[s + Word.scale] ?? 0.05, 1e-4));
+    const sy = Math.log(Math.max(splats[s + Word.scale + 1] ?? 0.05, 1e-4));
+    const sz = Math.log(Math.max(splats[s + Word.scale + 2] ?? 0.05, 1e-4));
+    const qx = splats[s + Word.quat] ?? 0;
+    const qy = splats[s + Word.quat + 1] ?? 0;
+    const qz = splats[s + Word.quat + 2] ?? 0;
+    const qw = splats[s + Word.quat + 3] ?? 1;
+    const logAmp = splats[s + Word.log_amp] ?? 0;
     const lum = Math.min(Math.max(logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp)), 0.01), 50);
     const dc = (Math.min(lum * 0.08, 1.0) - 0.5) / 0.28209479;
 
@@ -235,20 +236,20 @@ export function exportSplatsToDotSplat(splats: Float32Array, count: number): Uin
   for (let i = 0; i < count; i++) {
     const s = i * RADIATIVE_SPLAT_3D_FLOATS;
     const o = i * bytesPerSplat;
-    dv.setFloat32(o + 0, splats[s + 0] ?? 0, true);
-    dv.setFloat32(o + 4, splats[s + 1] ?? 0, true);
-    dv.setFloat32(o + 8, splats[s + 2] ?? 0, true);
-    dv.setFloat32(o + 12, splats[s + 4] ?? 0.05, true);
-    dv.setFloat32(o + 16, splats[s + 5] ?? 0.05, true);
-    dv.setFloat32(o + 20, splats[s + 6] ?? 0.05, true);
+    dv.setFloat32(o + 0, splats[s + Word.pos] ?? 0, true);
+    dv.setFloat32(o + 4, splats[s + Word.pos + 1] ?? 0, true);
+    dv.setFloat32(o + 8, splats[s + Word.pos + 2] ?? 0, true);
+    dv.setFloat32(o + 12, splats[s + Word.scale] ?? 0.05, true);
+    dv.setFloat32(o + 16, splats[s + Word.scale + 1] ?? 0.05, true);
+    dv.setFloat32(o + 20, splats[s + Word.scale + 2] ?? 0.05, true);
     out[o + 24] = 220;
     out[o + 25] = 210;
     out[o + 26] = 240;
     out[o + 27] = 160;
-    out[o + 28] = Math.round(((splats[s + 11] ?? 1) * 0.5 + 0.5) * 255);
-    out[o + 29] = Math.round(((splats[s + 8] ?? 0) * 0.5 + 0.5) * 255);
-    out[o + 30] = Math.round(((splats[s + 9] ?? 0) * 0.5 + 0.5) * 255);
-    out[o + 31] = Math.round(((splats[s + 10] ?? 0) * 0.5 + 0.5) * 255);
+    out[o + 28] = Math.round(((splats[s + Word.quat + 3] ?? 1) * 0.5 + 0.5) * 255);
+    out[o + 29] = Math.round(((splats[s + Word.quat] ?? 0) * 0.5 + 0.5) * 255);
+    out[o + 30] = Math.round(((splats[s + Word.quat + 1] ?? 0) * 0.5 + 0.5) * 255);
+    out[o + 31] = Math.round(((splats[s + Word.quat + 2] ?? 0) * 0.5 + 0.5) * 255);
   }
   return out;
 }

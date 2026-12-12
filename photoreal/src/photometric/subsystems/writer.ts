@@ -1,4 +1,5 @@
 import {
+  Word,
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatProvenance,
   packHalf2x16AsU32,
@@ -36,6 +37,8 @@ export interface EmitPrimitiveArgs {
   isForegroundStar?: boolean;
   provenance?: number;
   hierarchyLevel?: number;
+  frameId?: number;
+  emitterFamily?: number;
   seedId: number;
 }
 
@@ -53,7 +56,7 @@ export class SplatBufferWriter {
 
   emit(a: EmitPrimitiveArgs): number {
     if (this.count >= this.capacity) return -1;
-    const idx = this.count++;
+    const idx = this.count;
     const o = idx * RADIATIVE_SPLAT_3D_FLOATS;
 
     const flags = packSplatFlags({
@@ -62,8 +65,10 @@ export class SplatBufferWriter {
       isForegroundStar: a.isForegroundStar,
       hierarchyLevel: a.hierarchyLevel ?? 0,
       archetype: a.archetype,
+      frameId: a.frameId,
+      emitterFamily: a.emitterFamily,
     });
-    const popWord = packPopulationBits(
+    const meta = packPopulationBits(
       a.clsId,
       a.component,
       a.provenance ?? SplatProvenance.PROCEDURAL_SCAFFOLD,
@@ -72,25 +77,26 @@ export class SplatBufferWriter {
 
     const logAmp = a.lum1e6Lsun <= 1e-9 ? -22.0 : invSoftplusF32(a.lum1e6Lsun);
 
-    this.buf[o + 0] = a.x;
-    this.buf[o + 1] = a.y;
-    this.buf[o + 2] = a.z;
-    this.words[o + 3] = popWord;
+    this.buf[o + Word.pos] = a.x;
+    this.buf[o + Word.pos + 1] = a.y;
+    this.buf[o + Word.pos + 2] = a.z;
+    this.words[o + Word.meta] = meta;
 
-    this.buf[o + 4] = Math.max(a.sx, 1e-4);
-    this.buf[o + 5] = Math.max(a.sy, 1e-4);
-    this.buf[o + 6] = Math.max(a.sz, 1e-4);
-    this.buf[o + 7] = a.dustOrNeb;
+    this.buf[o + Word.scale] = Math.max(a.sx, 1e-4);
+    this.buf[o + Word.scale + 1] = Math.max(a.sy, 1e-4);
+    this.buf[o + Word.scale + 2] = Math.max(a.sz, 1e-4);
+    this.buf[o + Word.dust_or_neb] = a.dustOrNeb;
 
-    this.buf[o + 8] = a.qx;
-    this.buf[o + 9] = a.qy;
-    this.buf[o + 10] = a.qz;
-    this.buf[o + 11] = a.qw;
+    this.buf[o + Word.quat] = a.qx;
+    this.buf[o + Word.quat + 1] = a.qy;
+    this.buf[o + Word.quat + 2] = a.qz;
+    this.buf[o + Word.quat + 3] = a.qw;
 
-    this.buf[o + 12] = logAmp;
-    this.words[o + 13] = packHalf2x16AsU32(a.u0, a.u1);
-    this.words[o + 14] = packHalf2x16AsU32(a.tauV0, a.microDetail);
-    this.words[o + 15] = a.seedId;
+    this.buf[o + Word.log_amp] = logAmp;
+    this.words[o + Word.spec01] = packHalf2x16AsU32(a.u0, a.u1);
+    this.words[o + Word.spec23] = packHalf2x16AsU32(a.tauV0, a.microDetail);
+    this.words[o + Word.seed_id] = a.seedId;
+    this.count++;
     return idx;
   }
 }

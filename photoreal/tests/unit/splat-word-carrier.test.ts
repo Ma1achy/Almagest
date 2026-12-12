@@ -36,7 +36,7 @@ describe('64-byte splat integer carriers', () => {
 
   it('preserves CPU LOD metadata through child placement and ordinary spawn tasks', () => {
     const writer = new SplatBufferWriter(1);
-    writer.emit(primitive);
+    writer.emit({ ...primitive, frameId: 63, emitterFamily: 5 });
     // Synthetic payload words exercise the carrier even though ordinary early
     // LOD keys do not produce signaling NaNs with the current hierarchy limits.
     writer.words[13] = 0x7f800234;
@@ -57,6 +57,7 @@ describe('64-byte splat integer carriers', () => {
     };
     for (let j = 0; j < 4; j++) {
       const off = (task!.childSlotBase + j) * stride;
+      expect(cpu.cpuChildPoolU32[off + 3]).toBe((writer.words[3]! | (1 << 17) | (2 << 12)) >>> 0);
       expect(cpu.cpuChildPoolU32[off + 13]).toBe(writer.words[13]);
       expect(cpu.cpuChildPoolU32[off + 14]).toBe(writer.words[14]);
       expect(cpu.cpuChildPoolU32[off + 15]).toBe((task!.key32 ^ Math.imul(j, 2654435761)) >>> 0);

@@ -222,7 +222,8 @@ fn main(
     }
 
     if (tid < batch_len) {
-      let prim_idx = tile_entries[tile_off + base + tid] & TILE_PRIM_INDEX_MASK;
+      let entry = tile_entries[tile_off + base + tid];
+      let prim_idx = select(entry & TILE_PRIM_INDEX_MASK, entry, wide_tile_indices(obs.counts_pad.x));
       let pl = proj_prims[prim_idx];
       let xb_u = bitcast<u32>(pl.a_row1.w);
       let arch_u = bitcast<u32>(pl.flux_arch.w);

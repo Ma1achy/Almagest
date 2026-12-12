@@ -33,19 +33,19 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   let sp = base_splats[i];
   let res = residuals[i];
-  let pos = sp.pos_pop.xyz + res.dpos_da.xyz;
-  let pop = bitcast<u32>(sp.pos_pop.w);
-  let cls = pop & 0xFFu;
+  let pos = sp.pos + res.dpos_da.xyz;
+  let pop = sp.meta_word;
+  let cls = meta_class_id(pop);
 
   // Quantise spectral age coordinate u0 into Rosse's 1..15 colour plate tint ramp (bits 13..16)
-  let u_vec = unpack_u_scores(sp.spec_parent.yz) + unpack_u_scores(res.du_flags.xy);
+  let u_vec = splat_scores(sp) + unpack_u_scores(res.du_flags.xy);
   let tint = clamp(u32(round((u_vec.x + 1.0) * 7.0)) + 1u, 1u, 15u);
   let packed_cls = cls | (tint << 13u);
 
   let u0 = rand_f32(u_port.seed, 2u, i, 0u);
   let u1 = rand_f32(u_port.seed, 2u, i, 1u);
   let u2 = rand_f32(u_port.seed, 2u, i, 2u);
-  let sz = u_port.dot_base * clamp(length(sp.scale_dust.xyz) * 4.5, 0.45, 2.8);
+  let sz = u_port.dot_base * clamp(length(sp.scale) * 4.5, 0.45, 2.8);
 
   rosse_samples[i] = RosseSample(
     pos,

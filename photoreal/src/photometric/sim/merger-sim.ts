@@ -1,29 +1,34 @@
+import {
+  MERGER_GAS_JITTER_KEY,
+  MERGER_DT,
+  MERGER_MAX_STEPS,
+  MERGER_FUTURE_TIME,
+  MERGER_F0,
+  SAT_HALO_EXCESS,
+  MINOR_RATIO,
+  SHEET_NR,
+  SHEET_NPHI,
+  GAS_NR,
+  GAS_NPHI,
+  GAS_COLL_EVERY,
+  HASH_GRID_N,
+  HASH_GRID_SPAN,
+  MERGER_DEFAULT_MTIME,
+  MERGER_MAX_MTIME,
+  MERGER_SFR_ENHANCEMENT_CAP,
+  GAS_DEPLETION_TIME_MYR,
+  MAX_CACHE,
+  SHOCK_RATE_SCALE,
+} from '../generated/config';
+export {
+  MERGER_DEFAULT_MTIME,
+  MERGER_MAX_MTIME,
+  MERGER_SFR_ENHANCEMENT_CAP,
+  GAS_DEPLETION_TIME_MYR,
+} from '../generated/config';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
 import type { MergerGalaxyType, ProceduralGalaxyParams } from '../types';
-
-const MERGER_DT = 0.028;
-const MERGER_MAX_STEPS = 1200;
-const MERGER_FUTURE_TIME = 7.8;
-const MERGER_F0 = -2.18;
-const SAT_HALO_EXCESS = 4.0;
-const MINOR_RATIO = 0.34;
-
-/** Structured 2D polar Lagrangian stellar phase-sheet dimensions per disc galaxy. */
-const SHEET_NR = 26;
-const SHEET_NPHI = 72;
-/** Structured collisional dissipative gas rings per gas-bearing disc galaxy. */
-const GAS_NR = 10;
-const GAS_NPHI = 40;
-const GAS_COLL_EVERY = 2;
-const HASH_GRID_N = 28;
-const HASH_GRID_SPAN = 9.0;
-/** Fixed RNG key for the gas-ring vertical jitter (the dynamics are seed-independent). */
-const MERGER_GAS_JITTER_KEY = 0x6d657267;
-
-/** Default mTime value corresponding to the preset's exact chosen `mStage`. */
-export const MERGER_DEFAULT_MTIME = 10.0;
-export const MERGER_MAX_MTIME = 24.0;
 
 export interface MergerGalFrame {
   type: MergerGalaxyType;
@@ -137,15 +142,6 @@ export interface EvaluatedMergerState {
  */
 export const MERGER_TIME_UNIT_MYR = 330 / 3.84;
 
-/** Bounded galaxy-wide SFR enhancement; see `EvaluatedMergerState.sfrEnhancement`. */
-export const MERGER_SFR_ENHANCEMENT_CAP = 3.5;
-
-/**
- * Molecular gas depletion time of a normal star-forming disc, M_gas / SFR (Bigiel et al. 2008;
- * Leroy et al. 2008: ~2 Gyr). Ties the burst to the gas it consumes: see `starburstGain`.
- */
-export const GAS_DEPLETION_TIME_MYR = 2000;
-
 /** Internal evaluation options (not scene parameters). */
 export interface MergerEvalOptions {
   /**
@@ -201,7 +197,6 @@ interface CachedMergerSim {
 }
 
 const SIM_CACHE = new Map<string, CachedMergerSim>();
-const MAX_CACHE = 8;
 
 function clamp(x: number, lo: number, hi: number): number {
   return Math.min(Math.max(x, lo), hi);
@@ -1251,13 +1246,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   SIM_CACHE.set(cacheKey, sim);
   return sim;
 }
-
-/**
- * Shock dissipation rate at which the galaxy-wide SFR enhancement reaches ~76% of its cap
- * (tanh(1)). Calibrated against the preset encounters so a first-passage collision lands near
- * x2-3 and only a sustained nuclear inflow approaches the x3.5 cap.
- */
-const SHOCK_RATE_SCALE = 8.0;
 
 /** Bounded galaxy-wide SFR enhancement from a shock dissipation rate. */
 export function sfrEnhancementFromShock(rate: number): number {

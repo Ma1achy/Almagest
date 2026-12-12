@@ -1,3 +1,5 @@
+import constantsWgsl from '../shaders/photometric/generated/constants.wgsl?raw';
+import abiWgsl from '../shaders/photometric/generated/abi.wgsl?raw';
 import skyAndLensingWgsl from '../shaders/photometric/sky-and-lensing.wgsl?raw';
 import bindingsWgsl from '../shaders/photometric/sky-and-lensing/bindings.wgsl?raw';
 import detectorWgsl from '../shaders/photometric/sky-and-lensing/detector.wgsl?raw';
@@ -34,6 +36,8 @@ export const SKY_AND_LENSING_SOURCES: Readonly<Record<string, string>> = {
   'sky-and-lensing/sky-geometry.wgsl': skyGeometryWgsl,
   'sky-and-lensing/sky-layers.wgsl': skyLayersWgsl,
   'sky-and-lensing/spectra.wgsl': spectraWgsl,
+  'generated/constants.wgsl': constantsWgsl,
+  'generated/abi.wgsl': abiWgsl,
   'splat-types.wgsl': splatTypesWgsl,
 };
 

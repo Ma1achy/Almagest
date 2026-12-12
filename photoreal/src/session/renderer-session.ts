@@ -1,3 +1,4 @@
+import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
 // they draw and the frame cadence that draws it. It touches no DOM beyond its canvas, so the app
 // (main.ts, the lil-gui shell) and the headless entry (headless.ts, the batch tools) are both thin
@@ -101,7 +102,7 @@ export const NO_FLY_INPUT: Readonly<FlyInputState> = Object.freeze({
 
 /** Spiral preset, default instrument, orbit camera at the given size: the app's first frame. */
 export function defaultSessionState(width: number, height: number): SessionState {
-  const scenario = findScenario('spiral');
+  const scenario = findScenario(INITIAL_SCENARIO);
   return {
     params: ensureParamDefaults(structuredClone(scenario.params)),
     camera: {
@@ -122,7 +123,7 @@ export class RendererSession {
   readonly debug: DebugOverlayConfig = makeDefaultDebugConfig();
   readonly perfMonitor = new FramePerformanceMonitor(240);
 
-  activeScenario: GalaxyScenarioSpec = findScenario('spiral');
+  activeScenario: GalaxyScenarioSpec = findScenario(INITIAL_SCENARIO);
   /** The tier a scenario change keeps; params.qualityTier can be patched apart from it. */
   qualityTier: QualityTierId;
   /** Red, green and blue channel band ids that the 'custom_bands' filter set uses. */
