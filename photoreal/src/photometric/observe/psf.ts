@@ -124,6 +124,7 @@ export function bandKernel(
   shortest = wavelengthUm,
   narrow = false,
   longest = wavelengthUm,
+  pupils?: Map<string, Float32Array>,
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
@@ -139,15 +140,22 @@ export function bandKernel(
   // 341 pupil cells across D, each integrated on a 2x2 grid. The padded
   // transform samples the image three times per lambda/D before pixel binning.
   const step = (0.206264806247 * wavelengthUm) / camera.apertureDiameterM / 3;
-  const fine = computePolychromaticBandPsf(
-    { ...camera, seeingFwhmArcsec: 0 },
-    wavelengthUm,
-    1024,
-    step,
-    narrow ? 1 : 17,
-    [],
-    2,
-  );
+  // Fly cameras change the detector sampling every frame. The angular
+  // pupil is independent of that sampling. Keep at most 8 × 4 MiB per
+  // telescope and always integrate onto the exact requested pixel grid.
+  const key = JSON.stringify([wavelengthUm, narrow, camera.apertureDiameterM,
+    camera.apertureShape, camera.centralObstructionRatio, camera.spiderVanes,
+    camera.mirrorPadCount, camera.wavefrontRmsNm, camera.filterFracBandwidth]);
+  let fine = pupils?.get(key);
+  if (!fine) {
+    fine = computePolychromaticBandPsf(
+      { ...camera, seeingFwhmArcsec: 0 }, wavelengthUm, 1024, step, narrow ? 1 : 17, [], 2,
+    );
+    if (pupils) {
+      if (pupils.size >= 8) pupils.delete(pupils.keys().next().value!);
+      pupils.set(key, fine);
+    }
+  }
   // Keep the chromatic scale of the vanes inside one shared outer disc.
   const disc = diffractionRadius(camera, wavelengthUm, pixelScale);
   const outer = diffractionRadius(camera, longest, pixelScale);
@@ -222,6 +230,7 @@ export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
 export function telescopeKernels(
   { camera, survey, supplements = [], pixelScaleArcsec }: OpticalGrid,
   maxOffset = Infinity,
+  pupils?: Map<string, Float32Array>,
 ) {
   const scale = pixelScaleArcsec ?? computeCameraPixelScaleArcsec(camera);
   const filters = [...supplements, { wavelengths: survey.wavelengthsUm, narrow: false }];
@@ -235,7 +244,7 @@ export function telescopeKernels(
         value === 0 && wavelengths !== survey.wavelengthsUm ? survey.wavelengthsUm[c]! : value;
       const key = lambda + ':' + narrow;
       if (!cache.has(key))
-        cache.set(key, bandKernel(camera, lambda, scale, maxOffset, shortest, narrow, longest));
+        cache.set(key, bandKernel(camera, lambda, scale, maxOffset, shortest, narrow, longest, pupils));
       return cache.get(key)!;
     }),
   );

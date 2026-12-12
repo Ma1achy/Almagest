@@ -1,7 +1,7 @@
 import { solarCamera } from '../../src/photometric/dust-metrics';
 import { PRESETS } from '../../src/photometric/generated/config';
-import { galaxyInput, USE_GAS_FIELD } from '../../src/photometric/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
+import { USE_GAS_FIELD } from '../../src/photometric/physics/galaxy-model';
+import { galaxyScale } from '../../src/photometric/scene/units';
 
-const m = new GalaxyPotential(galaxyInput(PRESETS.spiral, true));
-console.log(JSON.stringify({ enabled: USE_GAS_FIELD, camera: solarCamera(m.kpcPerUnit) }));
+const scale = galaxyScale(PRESETS.spiral);
+console.log(JSON.stringify({ enabled: USE_GAS_FIELD, camera: solarCamera(scale) }));

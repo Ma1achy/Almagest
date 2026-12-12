@@ -13,3 +13,9 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks the final emi
     expect(value).toBeLessThanOrEqual(hi);
   }
 });
+
+it('retains the M11 molecular arm contrast after spreading the shock', () => {
+  const { h2Contrast } = gasMetrics(generateProceduralSplats(PRESETS.spiral))!;
+  expect(h2Contrast).toBeGreaterThanOrEqual(3);
+  expect(h2Contrast).toBeLessThanOrEqual(5);
+});

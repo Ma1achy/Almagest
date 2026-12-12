@@ -196,3 +196,36 @@ test('default field contains the HDF population in the linear F606W scene', asyn
   expect(result.flux / expected).toBeGreaterThan(0.015);
   expect(result.flux / expected).toBeLessThan(0.045);
 });
+
+test('Galaxy experimental flags survive Copy permalink and can be disabled independently', async ({page}) => {
+  test.setTimeout(240000);
+  const check = async (g1b: boolean, g2: boolean) => {
+    await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry);
+    await page.locator('[data-panel=galaxy]').click();
+    const section = page.locator('[data-section=Experimental]');
+    for (const [key, checked] of Object.entries({g1b, g2})) {
+      expect(new URL(page.url()).searchParams.get(key)).toBe(checked ? '1' : null);
+      await expect(section.locator('#field-' + key)).toBeChecked({checked});
+    }
+  };
+  const toggle = async (key: string) => {
+    const old = page.url();
+    await page.locator('#field-' + key).click();
+    await page.waitForURL(url => url.href !== old);
+  };
+  await page.goto('/');
+  await check(false, false);
+  await page.evaluate(() => window.__galaxyViewer!.setParams({seed: 628}));
+  await toggle('g2');
+  await check(false, true);
+  await toggle('g1b');
+  await check(true, true);
+  await page.getByRole('button', {name: 'Copy permalink', exact: true}).click();
+  await page.reload();
+  await check(true, true);
+  expect(await page.evaluate(() => window.__galaxyViewer!.getState().params.seed)).toBe(628);
+  await toggle('g2');
+  await check(true, false);
+  await toggle('g1b');
+  await check(false, false);
+});

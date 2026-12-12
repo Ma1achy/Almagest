@@ -619,6 +619,20 @@ it('merges points once into the primary scene before pinhole readout', () => {
   }
 });
 
+it('reuses only the angular pupil across fly zoom and preserves the sampled kernel exactly', () => {
+  const { camera } = TELESCOPE_PRESETS.hst;
+  const cache = new Map<string, Float32Array>();
+  const at = (scale: number, cam = camera) => bandKernel(cam, .55, scale, 32, .55, false, .55, cache);
+  at(.05);
+  const first = [...cache.values()][0];
+  const zoom = at(.067);
+  expect(cache.size).toBe(1);
+  expect([...cache.values()][0]).toBe(first);
+  expect(zoom).toEqual(bandKernel(camera, .55, .067, 32));
+  at(.067, { ...camera, apertureDiameterM: camera.apertureDiameterM * .9 });
+  expect(cache.size).toBe(2);
+});
+
 it('spreads stellar fluctuations through the ideal PSF before readout', () => {
   const camera = {...TELESCOPE_PRESETS.hst.camera, presetId:'ideal_space' as const, apertureDiameterM:1.609};
   const k = bandKernel(camera, .78, 1);
