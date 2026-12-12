@@ -5,6 +5,7 @@ import { effectiveSeconds, filmDevice, sample, type FilmId } from './device';
 export interface FilmFrame {
   id: FilmId;
   p3?: boolean;
+  perPixelFlux?: boolean;
   cdPerUnit: number;
   skyCd: number;
   seconds: number;
@@ -59,7 +60,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
   put(11,...density(-5));
   const reversal = stock.impl === 'photochemical_reversal';
-  put(14,+reversal,stock.times?.length ? effectiveSeconds(stock,seconds) : 0);
+  put(14,+reversal,stock.times?.length ? effectiveSeconds(stock,seconds) : 0,Number(frame.perPixelFlux ?? false));
   // Attenuate the reference sky through the same filter as the scene.
   const sky = [1,1,1];
   if (stock.transmission?.length) {

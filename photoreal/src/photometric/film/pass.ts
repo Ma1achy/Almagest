@@ -6,7 +6,7 @@ import { filmParameters, type FilmFrame } from './parameters';
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
 const bindings = {
-  meter: [0,1,3], prefix_rows: [0,1,2], project: [0,1,2,3,4],
+  meter: [0,1,3], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
   scatter_x: [0,1,2], scatter_y: [0,1,2],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
@@ -96,11 +96,11 @@ export class FilmPass {
       pass.setPipeline(pipe);
       pass.setBindGroup(0,group(name,pipe,input,output));
       if (name === 'meter') pass.dispatchWorkgroups(1);
-      else if (name === 'prefix_rows') pass.dispatchWorkgroups(Math.ceil(this.height/64));
+      else if (name === 'prefix_rows' || name === 'prefix_flux') pass.dispatchWorkgroups(Math.ceil(this.height/64));
       else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
     };
     run('meter',a);
-    if (!frame.tracking) run('prefix_rows',a,this.rows);
+    if (!frame.tracking) run('prefix_flux',a,this.rows);
     run('project',a,b);
     run('lens_x',b,a);
     run('lens_y',a,b);

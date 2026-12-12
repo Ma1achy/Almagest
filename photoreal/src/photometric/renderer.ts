@@ -2037,7 +2037,8 @@ export class RenderResources {
         this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,this.format,this.lease));
       }
       this.film.encode(enc,ctx.telescope.scene,targetView,{
-        id: film, p3: this.gamut === 'display-p3', cdPerUnit: 108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
+        id: film, p3: this.gamut === 'display-p3', perPixelFlux:true,
+        cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,

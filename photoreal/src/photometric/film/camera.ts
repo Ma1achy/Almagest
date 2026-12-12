@@ -10,5 +10,5 @@ export function filmCamera(camera: CameraState, id: FilmId, crop = 1): CameraSta
   const focalLength_mm = lens.focalMm!;
   const fpx = focalLength_mm*crop/pitch;
   return {...camera, focalLength_mm, sensorShortMm:pitch*Math.min(width,height),
-    framingCrop:crop, fovYDeg:360/Math.PI*Math.atan(height/(2*fpx))};
+    framingCrop:crop, digitalZoom:1, fovYDeg:360/Math.PI*Math.atan(height/(2*fpx))};
 }

@@ -21,6 +21,14 @@ fn falloff(pos: vec2f, f: f32) -> f32 {
   return cosine2*cosine2*exp2(-clipping);
 }
 
+// S0 flux includes the rectilinear cos³ solid angle. Undo it before
+// integrating drift or applying the lens cos⁴. Bench input is radiance.
+fn radiance(p: vec2i) -> vec3f {
+  let slope = um(p)/cfg[1].z;
+  let factor = pow(1.0+dot(slope,slope),1.5*cfg[14].z);
+  return src[idx(p)].rgb*factor;
+}
+
 var<workgroup> sums: array<vec2f,256>;
 @compute @workgroup_size(256)
 fn meter(@builtin(local_invocation_index) lane: u32) {
@@ -31,7 +39,7 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       let p = vec2i(i%size().x,i/size().x);
       let d = um(p)/(cfg[0].xy*cfg[0].z);
       let w = (0.25+0.75*exp(-dot(d,d)/0.18))*falloff(um(p),cfg[3].x);
-      let lum = dot(src[idx(p)].rgb*cfg[1].x+cfg[1].y*cfg[15].rgb,vec3f(0.21,0.72,0.07));
+      let lum = dot(radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb,vec3f(0.21,0.72,0.07));
       acc += vec2f(w*lum,w);
     }
   }
@@ -63,17 +71,21 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
 
 // Row integrals give continuous shutter trails without sparse repeated stars.
 // The second use integrates horizontal chords of the base-reflection kernel.
-@compute @workgroup_size(64)
-fn prefix_rows(@builtin(global_invocation_id) gid: vec3u) {
+fn prefix(gid: vec3u, flux: bool) {
   let y = i32(gid.x);
   if (y>=size().y) { return; }
   var total = vec3f(0);
   for (var x=0; x<size().x; x++) {
     let i = idx(vec2i(x,y));
-    total += src[i].rgb;
+    if (flux) { total += radiance(vec2i(x,y)); }
+    else { total += src[i].rgb; }
     dst[i] = vec4f(total,1);
   }
 }
+@compute @workgroup_size(64)
+fn prefix_flux(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,true); }
+@compute @workgroup_size(64)
+fn prefix_rows(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,false); }
 fn integral(x: f32,y: i32) -> vec3f {
   let u = clamp(x,0.0,cfg[0].x);
   let i = i32(u);
@@ -89,7 +101,7 @@ fn project(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
   if (any(p>=size())) { return; }
   let drift = (1.0-cfg[2].w)*exposure.y*15.04/206265.0*cfg[1].z/cfg[0].z;
-  var colour = src[idx(p)].rgb;
+  var colour = radiance(p);
   if (drift>0.01) {
     let x = f32(p.x)+0.5;
     colour = chord(x,p.y,0.5*max(1.0,drift))/max(1.0,drift);
