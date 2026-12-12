@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "about": "Per-scenario frame budgets (track P, step P1). Looks and performance are equal priorities: every step's gate includes these budgets, and a budget may only be met by look-preserving work. A miss that cannot be closed that way is recorded as an open miss, never closed by cutting splats, resolution, samples, LOD detail or effects.",
+  "metric": {
+    "frameCostMs": "max(p95 CPU render ms, p95 GPU span ms). CPU render ms is FrameTelemetry.frameMs: the main-thread cost of renderer.render (hierarchy, starfield, uniforms, encode, submit). GPU span ms is FrameTelemetry.gpuPasses.gpuSpanMs: timestamp-query first pass begin to last pass end, so it includes inter-pass bubbles. GPU samples come from the renderer's 3-deep readback ring, so they lag the frame by 1-3 frames and cover a subset of frames; each decoded sample is counted once.",
+    "secondary": "Presented-frame interval (rAF to rAF between rendered frames; vsync-quantised, so never gated), coalesced frames (rAF ticks where the session skipped a dirty frame because two command buffers were in flight), and main-thread long tasks over 50 ms (the lag spikes in F1).",
+    "percentile": 0.95
+  },
+  "run": {
+    "settleFrames": 60,
+    "measureFrames": 240,
+    "settleNote": "Settle only at the start camera (60 display frames, as the goldens do). Spawns along a moving path are what F1 calls lag spikes, so they stay in the measurement."
+  },
+  "tiers": {
+    "desktop": {
+      "label": "Desktop, 60 fps",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "budgetMs": 16.7,
+      "hostSlowdown": 1,
+      "note": "1920x1080 matches the frozen S1-S6 checkpoints and GS-08. Measured on the host GPU as is."
+    },
+    "mobile": {
+      "label": "Mobile low tier, 30 fps (emulated)",
+      "regressionFraction": 0.3,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 3,
+      "isMobile": true,
+      "budgetMs": 33.3,
+      "hostSlowdown": 4,
+      "note": "Emulation, not a phone. (1) Viewport 390x844 CSS px at DPR 3 (iPhone 14/15 class). The renderer sizes its canvas from window.innerWidth/innerHeight and never reads devicePixelRatio (main.ts:178, main.ts:1490, headless.ts:48), so the DPR cap is already 1 and the frame renders 390x844 device-independent pixels. (2) Pools: requestDevice asks for at most min(adapter, 128 MiB) storage binding and min(adapter, 256 MiB) buffer (renderer.ts:562-576), which fit the common phone limits, so the tile-pair pool is the same as on this host unless the adapter is smaller. (3) Content is the desktop tier's (desktop_96k): fewer splats would be a visible cut. (4) GPU and CPU throughput are NOT emulated: the host is an Apple M3 Pro, assumed 4x a flagship phone (memory bandwidth 150 vs about 51 GB/s for A17 Pro; fp32 throughput similar ratio). Host-measured ms are multiplied by hostSlowdown before the budget is applied. The factor is an assumption, unverified against a device."
+    },
+    "mobile_lowcontent": {
+      "label": "Mobile viewport with laptop_32k content (informational, never a proposal by itself)",
+      "regressionFraction": 0.3,
+      "informational": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 3,
+      "isMobile": true,
+      "budgetMs": 33.3,
+      "hostSlowdown": 4,
+      "sceneParams": {
+        "qualityTier": "laptop_32k",
+        "nStellar": 4600,
+        "nDustEmit": 2400
+      },
+      "note": "Same emulation as mobile, with the laptop_32k splat budget (galaxy-field.ts:177-183). Fewer splats is a visible cut, so this tier only shows the owner what such a cut would buy; it is excluded from the gate and from the met count. nDustEmit is set as applyQualityTier would for a dusty preset (renderer-session.ts:196)."
+    }
+  },
+  "scenarios": {
+    "orbit": {
+      "label": "Orbit, grand-design spiral (S2 face-on framing)",
+      "scene": {
+        "preset": "spiral",
+        "params": {
+          "seed": 628
+        }
+      },
+      "instrument": {
+        "surveyPreset": "hst_true_halpha"
+      },
+      "cameraMode": "orbit",
+      "path": {
+        "kind": "orbit-sweep",
+        "base": {
+          "inclDeg": 34,
+          "azDeg": 20,
+          "paDeg": 0,
+          "zoom": 1.05,
+          "persp": 0,
+          "panGal": [
+            0,
+            0,
+            0
+          ],
+          "autoPersp": true
+        },
+        "azDegPerFrame": 0.65,
+        "inclAmpDeg": 3,
+        "inclRadPerFrame": 0.2
+      }
+    },
+    "fly": {
+      "label": "Fly-through, frozen S6 S1 <-> S5 trajectory",
+      "scene": {
+        "preset": "spiral",
+        "params": {
+          "seed": 628
+        }
+      },
+      "instrument": {
+        "surveyPreset": "hst_true_halpha"
+      },
+      "cameraMode": "fly",
+      "path": {
+        "kind": "keyframes",
+        "file": "cameras/s6-flythrough.json"
+      }
+    },
+    "deep_zoom": {
+      "label": "Deep zoom, S3 arm segment to S4 complex scale",
+      "scene": {
+        "preset": "spiral",
+        "params": {
+          "seed": 628
+        }
+      },
+      "instrument": {
+        "surveyPreset": "hst_true_halpha"
+      },
+      "cameraMode": "orbit",
+      "path": {
+        "kind": "zoom",
+        "base": {
+          "inclDeg": 35,
+          "azDeg": 24,
+          "paDeg": 0,
+          "persp": 0.045,
+          "panGal": [
+            1.12,
+            0.44,
+            0.01
+          ],
+          "autoPersp": true
+        },
+        "zoomFrom": 4.6,
+        "zoomTo": 24
+      }
+    },
+    "merger": {
+      "label": "Merger, Antennae late stage, orbiting",
+      "scene": {
+        "preset": "antennae_merger",
+        "params": {
+          "seed": 4038,
+          "mStage": 3.55
+        }
+      },
+      "instrument": {
+        "surveyPreset": "hst_true_halpha"
+      },
+      "cameraMode": "orbit",
+      "path": {
+        "kind": "orbit-sweep",
+        "base": {
+          "inclDeg": 26,
+          "azDeg": 14,
+          "paDeg": 28,
+          "zoom": 0.88,
+          "persp": 0,
+          "panGal": [
+            0,
+            0,
+            0
+          ],
+          "autoPersp": true
+        },
+        "azDegPerFrame": 0.5,
+        "inclAmpDeg": 2,
+        "inclRadPerFrame": 0.15
+      }
+    },
+    "deep_field": {
+      "label": "Deep field with Milky Way stars and cirrus",
+      "scene": {
+        "preset": "rosse_deep_field",
+        "params": {
+          "seed": 10000
+        }
+      },
+      "instrument": {
+        "obs": {
+          "enableDeepField": true,
+          "enableMilkyWayStars": true,
+          "cirrusStrength": 0.6
+        }
+      },
+      "cameraMode": "orbit",
+      "path": {
+        "kind": "orbit-sweep",
+        "base": {
+          "inclDeg": 35,
+          "azDeg": 18,
+          "paDeg": 0,
+          "zoom": 0.86,
+          "persp": 0,
+          "panGal": [
+            0,
+            0,
+            0
+          ],
+          "autoPersp": true
+        },
+        "azDegPerFrame": 0.5,
+        "inclAmpDeg": 2,
+        "inclRadPerFrame": 0.15
+      }
+    },
+    "survey": {
+      "label": "Survey preset, JWST Mode B (survey pixel blocks, sky noise, survey PSF)",
+      "scene": {
+        "preset": "spiral",
+        "params": {
+          "seed": 628
+        }
+      },
+      "instrument": {
+        "surveyPreset": "phangs_jwst",
+        "obs": {
+          "viewSurveyMode": "jwst"
+        }
+      },
+      "cameraMode": "orbit",
+      "path": {
+        "kind": "orbit-sweep",
+        "base": {
+          "inclDeg": 22,
+          "azDeg": 18,
+          "paDeg": 0,
+          "zoom": 1.05,
+          "persp": 0,
+          "panGal": [
+            0,
+            0,
+            0
+          ],
+          "autoPersp": true
+        },
+        "azDegPerFrame": 0.5,
+        "inclAmpDeg": 2,
+        "inclRadPerFrame": 0.15
+      }
+    }
+  },
+  "gate": {
+    "regressionFraction": 0.1,
+    "regressionFloorMs": 0.5,
+    "noiseMultiplier": 3,
+    "note": "A tier may set its own regressionFraction: the mobile tiers use 0.3, because the 4x projection multiplies host drift between sessions (orbit/mobile moved 12 % on identical source). A scenario/tier fails the gate when it newly breaks its budget, or when its frame cost exceeds the baseline by more than max(regressionFraction x baseline, regressionFloorMs, noiseMultiplier x the baseline's run-to-run noise, the median absolute deviation of its repeats). A budget the baseline already misses is reported as an open miss and does not fail the gate on its own."
+  }
+}

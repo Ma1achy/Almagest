@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "validate:wgsl": "node tools/validate-wgsl.mjs",
     "test:unit": "vitest run tests/unit --testTimeout=60000",
-    "test:parity": "playwright test"
+    "test:parity": "playwright test",
+    "perf": "node tools/perf/run.mjs",
+    "perf:gate": "node tools/perf/run.mjs --gate"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
