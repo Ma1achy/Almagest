@@ -7,7 +7,7 @@ import { leroyPressure } from './pressure';
 import type { GasProfiles } from './profiles';
 import { solveVertical, verticalAt } from './vertical';
 import {
-  barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics, evalSpiralResponse,
+  ringSpurs, barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics, evalSpiralResponse,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
 } from '../../subsystems/galaxy-field';
 
@@ -56,6 +56,8 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   const qs = Math.min(limit, p.qsBase + p.qsSlope * ctx.params.armStrength);
   const response = armResponse(mach, qs, m.sample('gamma', r), sin, turn * r * omega * sin / (arms * p.cEff), arms);
   const phase = evalSpiralKinematics(ctx, sceneR).dustPhaseRad;
+  const upstream = ringSpurs(ctx, sceneR, phase);
+  const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
   const W = vector(), HI = vector(), H2 = vector();
   const activity = ctx.armsEff ? Math.min(1, ctx.params.armStrength) * (1 - ctx.wFlocc) : 0;
   const barGate = 1 - ctx.wBar * (1 - smoothstep01(ctx.params.barLen, ctx.params.barLen + p.barTransition, sceneR));
@@ -72,12 +74,10 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
     // the rotating pattern. Average the upstream source over surviving
     // ages. Differential rotation winds this wake without prescribing
     // its downstream pitch. Spur launch sites are still the G1 seeds.
-    const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
     let wake = 0;
     if (activity && ctx.spurs.length) {
       for (const age of [.5 - 1 / Math.sqrt(12), .5 + 1 / Math.sqrt(12)]) {
-        const source = evalSpiralResponse(ctx, sceneR, phi - drift * age, phase);
-        wake += source.spurRidge / 2;
+        wake += upstream(phi - drift * age) / 2;
       }
     }
     const legacy = 1 + p.spurWeight * branch + p.floccWeight * ctx.wFlocc * fl;

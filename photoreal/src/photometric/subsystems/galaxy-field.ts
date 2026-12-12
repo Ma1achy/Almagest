@@ -953,17 +953,11 @@ export function evalSpiralResponse(
   if (ctx.armsEff <= 0 || ctx.params.armStrength <= 1e-3) {
     return { ridge: 0, spurRidge: 0, nearestArm: 0, tangentAngle: phi + chi * Math.PI * 0.5 };
   }
-  const rInnerCut = 0.16 + ctx.wBar * (Math.max(ctx.params.barLen, 0.25) * 0.90 - 0.16);
-  const rFull = 0.38 + ctx.wBar * (barTipRadius(ctx) + 0.14 - 0.38);
-  const innerGate = smoothstep01(rInnerCut, rFull, r);
+  const { innerGate, sigPhi } = armEnvelope(ctx, r);
   if (innerGate <= 1e-3) {
     return { ridge: 0, spurRidge: 0, nearestArm: 0, tangentAngle: phi + chi * Math.PI * 0.5 };
   }
-
   const m = ctx.armsEff;
-  // Radial arm-width flaring (sigma_arm ~ r^0.45) so arms broaden naturally into outer disc instead of constant-width tubes!
-  const radialFlare = Math.pow(Math.min(Math.max(r, 0.32), 3.1), 0.45);
-  const sigPhi = Math.max(((0.15 + 0.42 * ctx.params.armWidth) * radialFlare) / Math.max(m * 0.5, 1), 0.045);
 
   let bestRidge = 0;
   let bestArm = 0;
@@ -995,18 +989,7 @@ export function evalSpiralResponse(
     }
   }
 
-  let spurBest = 0;
-  for (let s = 0; s < ctx.spurs.length; s++) {
-    const sp = ctx.spurs[s]!;
-    const dr = Math.abs(r - sp.r0);
-    if (dr > sp.length + 0.06) continue;
-    const u = Math.min(Math.max((r - sp.r0) / Math.max(sp.length, 0.1), 0.0), 1.0);
-    const pt = evalSpurPoint(ctx, s, u, phaseOffsetRad);
-    const dPhi = ((phi - pt.phi) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-    const env = sp.amp * Math.sin(u * Math.PI);
-    const resp = env * Math.exp(-0.5 * (dPhi / (sigPhi * 0.52)) ** 2);
-    if (resp > spurBest) spurBest = resp;
-  }
+  const spurBest = spurResponse(ctx, r, phi, phaseOffsetRad, sigPhi);
 
   // Blend in Swing-Amplified flocculent fleece smoothly as flocc -> 1 (NGC 4414!)
   let grandScale = 1.0;
@@ -1088,4 +1071,59 @@ export function barDustSpine(ctx: GalaxyStructureContext, armSign: number, sFrac
     const tipBlend = Math.pow(Math.min(Math.max((sFrac - 0.66) / 0.34, 0.0), 1.0), 2.1);
     const tipTarget = chi * armSign * (barHook(sFrac) + 0.082) * bLen;
     return [lx, leadInner * (1.0 - tipBlend) + tipTarget * tipBlend];
+}
+
+function armEnvelope(ctx: GalaxyStructureContext, r: number) {
+  const rInnerCut = 0.16 + ctx.wBar * (Math.max(ctx.params.barLen, 0.25) * 0.90 - 0.16);
+  const rFull = 0.38 + ctx.wBar * (barTipRadius(ctx) + 0.14 - 0.38);
+  const innerGate = smoothstep01(rInnerCut, rFull, r);
+  const m = ctx.armsEff;
+  // Radial arm-width flaring (sigma_arm ~ r^0.45) so arms broaden naturally into outer disc instead of constant-width tubes!
+  const radialFlare = Math.pow(Math.min(Math.max(r, 0.32), 3.1), 0.45);
+  const sigPhi = Math.max(((0.15 + 0.42 * ctx.params.armWidth) * radialFlare) / Math.max(m * 0.5, 1), 0.045);
+
+  return { innerGate, sigPhi };
+}
+
+function spurWeight(delta: number, width: number, amplitude: number) {
+  const d = (delta % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+  return amplitude * Math.exp(-.5 * (d / (width * .52)) ** 2);
+}
+
+function spurResponse(ctx: GalaxyStructureContext, r: number, phi: number, phaseOffsetRad: number,
+  sigPhi: number, cache?: { phi: number; env: number }[]) {
+  let spurBest = 0;
+  for (let s = 0; s < ctx.spurs.length; s++) {
+    const sp = ctx.spurs[s]!;
+    const dr = Math.abs(r - sp.r0);
+    if (dr > sp.length + 0.06) continue;
+    const u = Math.min(Math.max((r - sp.r0) / Math.max(sp.length, 0.1), 0.0), 1.0);
+    const pt = evalSpurPoint(ctx, s, u, phaseOffsetRad);
+    const env = sp.amp * Math.sin(u * Math.PI);
+    if (cache) {
+      cache.push({ phi: pt.phi, env });
+      continue;
+    }
+    const resp = spurWeight(phi - pt.phi, sigPhi, env);
+    if (resp > spurBest) spurBest = resp;
+  }
+
+  return spurBest;
+}
+
+// A ring evaluates the same upstream feathers at 128 phases. Cache
+// the launch geometry once and avoid reevaluating unrelated arm light.
+export function ringSpurs(ctx: GalaxyStructureContext, r: number, phase: number) {
+  const { innerGate, sigPhi } = armEnvelope(ctx, r);
+  if (!ctx.armsEff || ctx.params.armStrength <= 1e-3 || innerGate <= 1e-3) return () => 0;
+  const grand = ctx.wFlocc > 1e-3 ? 1 - .8 * ctx.wFlocc : 1;
+  const cache: { phi: number; env: number }[] = [];
+  spurResponse(ctx, r, 0, phase, sigPhi, cache);
+  return (phi: number) => {
+    let best = 0;
+    for (const pt of cache) {
+      best = Math.max(best, spurWeight(phi - pt.phi, sigPhi, pt.env));
+    }
+    return best * grand * innerGate;
+  };
 }
