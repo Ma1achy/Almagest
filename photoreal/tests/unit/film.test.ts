@@ -160,3 +160,12 @@ it('keeps integral silver achromatic and separates clearing from colour transfer
   expect(transfer(21,1,'time_zero')[0]).toBeGreaterThan(.8);
   expect(transfer(21,5,'time_zero')[0]).toBeGreaterThan(.99);
 });
+
+it('uses conditioned plate passbands once and preserves redscale crossover', () => {
+  const j = filmDevice('iiia_j').stock;
+  const f = filmDevice('iiia_f').stock;
+  expect(j.logSensitivity[0]!.at(-1)![0]).toBeLessThan(f.logSensitivity[0]![0]![0]!);
+  expect(effectiveSeconds(filmDevice('tp4415').stock,4200)).toBe(4200);
+  expect(filmDevice('harman_red').stock.preserveCrossover).toBe(true);
+  expect(filmDevice('turquoise').stock.logSensitivity[0]).toEqual(filmDevice('gold_200').stock.logSensitivity[2]);
+});

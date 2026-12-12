@@ -339,7 +339,11 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     rgb = scanLight; // Positive transparency, Status A
   } else if (cfg[10].x==0.0) {
     var net = (d-cfg[11].rgb)/(cfg[12].rgb-cfg[11].rgb);
-    if (cfg[10].y==0.0) {
+    if (cfg[12].w>0.0) {
+      // Reverse-loaded negatives: common printer exposure preserves
+      // the measured imbalance between Status channels.
+      net = (d-cfg[11].rgb)/(cfg[12].r-cfg[11].r);
+    } else if (cfg[10].y==0.0) {
       for (var c=0; c<3; c++) {
         let u = clamp(d[c]*64.0,0.0,255.999);
         let j = 273+i32(u);

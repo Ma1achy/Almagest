@@ -113,11 +113,12 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
   }
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
-  put(12,...density(Math.log10(0.65*body.k!/p.iso)));
+  const grey = density(Math.log10(0.65*body.k!/p.iso));
+  put(12,...grey,Number(!!stock.preserveCrossover));
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
   // Neutral wedge calibration. Match each dye to the green curve
   // at equal exposure, including the toe. Restrict to increasing knots.
-  if (!reflection && !mono && stock.impl === 'photochemical_negative') {
+  if (!stock.preserveCrossover && !reflection && !mono && stock.impl === 'photochemical_negative') {
     const curves = [1,2,3].map(c => {
       const rows: number[][] = [];
       for (const row of stock.hd) {

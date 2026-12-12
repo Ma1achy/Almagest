@@ -4,7 +4,7 @@ import media from '../../../data/parts/media.json';
 import documents from '../../../data/devices/film.json';
 
 export type FilmId = 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
-export type Medium = typeof media[number] & {grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+export type Medium = typeof media[number] & {holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
   | 'PhotonExposure' | 'Density' | 'ColourLinear' | 'DisplayEncoded';
@@ -65,7 +65,9 @@ for (const stock of Object.values(catalogue)) {
   doc.id = stock.id;
   doc.stages[2]!.part = stock.id;
   devices.set(doc.id,compileDevice(doc));
-  stockOptions[(instant ? 'Polaroid · ' : 'AE-1 · ')+stock.label+' (estimated)'] = stock.id;
+  const holder = 'holder' in stock && stock.holder === 'plate';
+  const camera = holder ? '36×24 plate gate · FD 50' : instant ? 'Polaroid' : 'AE-1';
+  stockOptions[camera+' · '+stock.label+' (estimated)'] = stock.id;
 }
 
 export function filmDevice(id: FilmId) {
