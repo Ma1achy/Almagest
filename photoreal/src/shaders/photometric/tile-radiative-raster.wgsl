@@ -386,8 +386,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // Measure one detector pixel perpendicular to the optical axis.
               // Motion of the closest point along a grazing chord is not a
               // larger pixel and must not erase resolved transverse structure.
-              let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
-              let dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k], phase, detail, pixel);
+              var dust_density: f32;
+              if (is_ortho) {
+                dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k], phase, detail, inv_s_ortho);
+              } else {
+                dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k], phase, detail,
+                  t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
+              }
               acc_emit_tint = vec3<f32>(dust_density);
               acc_m_tau = dust_density;
             } else if (arch == ARCHETYPE_HII_NEBULA) {

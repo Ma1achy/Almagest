@@ -41,11 +41,11 @@ describe('volumetric dust', () => {
       let phase = vec3f(0.0);
       let jitter = vec3f(hash3_u01(0u, 0u, 0u, 31u), hash3_u01(0u, 0u, 0u, 47u),
                          hash3_u01(0u, 0u, 0u, 59u));
-      let centre = (0.12 + 0.76 * jitter) / 120.0;
+      let centre = (0.25 + 0.5 * jitter) / 60.0;
       var integral = 0.0;
-      for (var i = 0u; i < 120u; i++) {
+      for (var i = 0u; i < 250u; i++) {
         let r = (f32(i) + 0.5) * 0.001;
-        let density = bok_density(centre + vec3f(r / 120.0, 0.0, 0.0), phase);
+        let density = bok_density(centre + vec3f(r / 60.0, 0.0, 0.0), phase);
         integral += 0.001 * 12.5663706 * r * r * density;
       }
       result[0] = integral;
@@ -55,8 +55,8 @@ describe('volumetric dust', () => {
       result[3] = hash3_u01(0u, 2u, 3u, 0x9e3779b9u);
     `);
     expect(mass).toBeCloseTo(1, 4);
-    expect(peak).toBeGreaterThan(50);
-    expect(outside).toBeCloseTo(0.94, 5);
+    expect(peak).toBeGreaterThan(20);
+    expect(outside).toBeCloseTo(0.78, 5);
     // Unsigned multiply and shift witness for the CPU interpreter.
     expect(hash).toBe(0.4021175503730774);
   });

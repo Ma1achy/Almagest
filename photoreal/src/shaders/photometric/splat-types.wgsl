@@ -246,15 +246,24 @@ fn dust_log_density(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> 
 // each wall, so no neighbour search is needed. The integral of (1-r²/R²)³
 // is 64πR³/315, independent of the jitter and the viewing direction.
 fn bok_density(p: vec3<f32>, phase: vec3<f32>) -> f32 {
-  let cell = p * 120.0 + phase * 5.13;
+  let cell = p * 60.0 + phase * 5.13;
   let id = vec3<u32>(vec3<i32>(floor(cell)));
   let jitter = vec3<f32>(hash3_u01(id.x, id.y, id.z, 31u),
                          hash3_u01(id.x, id.y, id.z, 47u),
                          hash3_u01(id.x, id.y, id.z, 59u));
-  let radius = 0.12;
+  let radius = 0.25;
   let d = (fract(cell) - (radius + (1.0 - 2.0 * radius) * jitter)) / radius;
   let core = max(0.0, 1.0 - dot(d, d));
   return core * core * core * (315.0 / (64.0 * 3.14159265 * radius * radius * radius));
+}
+
+// The wider core gives nearby dark nebulae angular extent. Transfer 22%
+// only where the detector can resolve them. Both terms have unit mean.
+fn dust_sample(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
+  let local = exp(dust_log_density(p, phase, pixel, detail));
+  let fraction = 0.22 * (1.0 - smoothstep(0.0005, 0.0015, pixel));
+  if (fraction > 0.0) { return mix(local, bok_density(p, phase), fraction); }
+  return local;
 }
 
 fn dust_chord(
@@ -269,16 +278,42 @@ fn dust_chord(
   var density = 0.0;
   for (var j = 0u; j < 5u; j++) {
     let p = (centre + nodes[j] * direction) * frame;
-    var local = exp(dust_log_density(p, phase, pixel, detail));
-    // Transfer 6% of the local envelope to resolved dark cores. Unresolved
-    // mass stays in the parent. Camera-star LOD never changes either term.
-    let fraction = 0.06 * (1.0 - smoothstep(0.0004, 0.001, pixel));
-    if (fraction > 0.0) {
-      local = mix(local, bok_density(p, phase), fraction);
-    }
-    density += weights[j] * local;
+    density += weights[j] * dust_sample(p, phase, pixel, detail);
   }
   return density;
+}
+
+// Close to a flattened cloud, the whitened closest point slides rapidly
+// along the ray as latitude changes. Sampling there stretches even isotropic
+// turbulence into horizontal streaks. Use concentric shells about the eye
+// instead, with Gaussian weights to preserve the analytic foreground column.
+fn dust_foreground(
+  centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
+  phase: vec3<f32>, detail: f32, depth: f32, near: f32, angular_pixel: f32,
+) -> f32 {
+  let sigma = length(direction * frame);
+  let major = max(frame.x, max(frame.y, frame.z));
+  let distance = length((centre - direction * (depth / sigma)) * frame);
+  let blend = smoothstep(2.5 * major, 3.5 * major, distance);
+  var far_density = 1.0;
+  if (blend > 0.0) {
+    far_density = dust_chord(centre, direction, frame, phase, detail, abs(depth) * angular_pixel);
+  }
+  if (blend >= 1.0 || detail <= 1e-4) { return far_density; }
+  let spacing = (distance + 2.0 * major - near) / 10.0;
+  var norm = 0.0;
+  var density = 0.0;
+  for (var j = 0u; j < 10u; j++) {
+    let t = near + (f32(j) + 0.5) * spacing;
+    let node = (t - depth) / sigma;
+    let weight = exp(-0.5 * node * node);
+    if (weight < 0.0001) { continue; }
+    let p = (centre + node * direction) * frame;
+    density += weight * dust_sample(p, phase, t * angular_pixel, detail);
+    norm += weight;
+  }
+  if (norm == 0.0) { return 1.0; }
+  return mix(density / norm, far_density, blend);
 }
 
 // Retain the anisotropic texture recipe for the separate AGN outflow model.

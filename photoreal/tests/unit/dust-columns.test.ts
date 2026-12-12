@@ -1,5 +1,5 @@
 import { sampleDust } from './dust-wgsl';
-import { defaultCamera } from '../../src/rosse-core/camera';
+import { cameraRotationMatrix, defaultCamera } from '../../src/rosse-core/camera';
 import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
 import { tierBudgets } from '../../src/photometric/subsystems/galaxy-field';
 import { it, expect } from 'vitest';
@@ -118,6 +118,31 @@ function av(degrees: number, records = clouds, resolved = false) {
     ? (Math.sign(degrees) * Math.PI) / 2
     : (degrees * Math.PI) / 180 - Math.atan2(zCam, radius);
   const end = vertical ? Infinity : radius / Math.cos(b);
+  return integrate(
+    records,
+    resolved,
+    eyeZ,
+    near,
+    end,
+    pixelScale,
+    (-eyeX * Math.cos(b)) / radius,
+    (-eyeY * Math.cos(b)) / radius,
+    Math.sin(b),
+  );
+}
+
+function integrate(
+  records: Cloud[],
+  resolved: boolean,
+  eyeZ: number,
+  near: number,
+  end: number,
+  angularPixel: number,
+  dx: number,
+  dy: number,
+  dz: number,
+) {
+  const [eyeX, eyeY] = camera.flyPos!;
   const R = new Float64Array(9);
   const origin = new Float64Array(3);
   const direction = new Float64Array(3);
@@ -129,9 +154,8 @@ function av(degrees: number, records = clouds, resolved = false) {
       dd = 0,
       od = 0;
     for (const [i, s] of [sx, sy, sz].entries()) {
-      const radial = (-eyeX * R[i]! - eyeY * R[i + 3]!) / radius;
       const o = ((eyeX - x) * R[i]! + (eyeY - y) * R[i + 3]! + (eyeZ - z) * R[i + 6]!) / s;
-      const d = (Math.cos(b) * radial + Math.sin(b) * R[i + 6]!) / s;
+      const d = (dx * R[i]! + dy * R[i + 3]! + dz * R[i + 6]!) / s;
       origin[i] = o;
       direction[i] = d;
       oo += o * o;
@@ -152,16 +176,7 @@ function av(degrees: number, records = clouds, resolved = false) {
     // pinhole raster. Split the phase key to preserve all 32 bits in f32.
     for (let i = 0; i < 3; i++) samples.push(origin[i]! + t * direction[i]!);
     for (const d of direction) samples.push(d * sigma);
-    samples.push(
-      sx,
-      sy,
-      sz,
-      phase >>> 16,
-      phase & 65535,
-      detail,
-      Math.abs(t) * pixelScale,
-      contribution,
-    );
+    samples.push(sx, sy, sz, phase >>> 16, phase & 65535, detail, t, contribution);
   }
   if (samples.length) {
     const count = samples.length / 14;
@@ -170,11 +185,11 @@ function av(degrees: number, records = clouds, resolved = false) {
       for (var i = 0u; i < ${count}u; i++) {
         let o = i * 14u;
         let key = (u32(samples[o+9u]) << 16u) | u32(samples[o+10u]);
-        result[i] = samples[o+13u] * dust_chord(
+        result[i] = samples[o+13u] * dust_foreground(
           vec3f(samples[o], samples[o+1u], samples[o+2u]),
           vec3f(samples[o+3u], samples[o+4u], samples[o+5u]),
           vec3f(samples[o+6u], samples[o+7u], samples[o+8u]),
-          phase_from_seed_u32(key), samples[o+11u], samples[o+12u]);
+          phase_from_seed_u32(key), samples[o+11u], samples[o+12u], ${near}, ${angularPixel});
       }`,
       count,
       new Float32Array(samples),
@@ -237,7 +252,58 @@ it('resolves sparse S5 cores without adding a camera-dependent dust column', () 
   expect(half).toBeGreaterThan(0.1);
   expect(half).toBeLessThan(0.15);
   const band = [20, 22, 24, 26, 28, 30].flatMap((b) => [resolved(b), resolved(-b)]);
-  expect(band.reduce((a, b) => a + b, 0) / band.length).toBeLessThan(0.6);
+  const mean = band.reduce((a, b) => a + b, 0) / band.length;
+  expect(mean).toBeGreaterThan(0.3);
+  expect(mean).toBeLessThan(0.5);
   expect(Math.min(...band)).toBeLessThan(0.1);
   expect(Math.max(...band)).toBeGreaterThan(1);
+}, 60000);
+
+it('limits individual clouds to 4:1 while concentrating the inner arm shock', () => {
+  const aspect = clouds.map(({ sx, sy, sz }) => Math.max(sx, sy, sz) / Math.min(sx, sy, sz));
+  expect(Math.max(...aspect)).toBeLessThanOrEqual(4.00001);
+  // The highest-detail population outside the nucleus traces the shock spine.
+  // Its median face-on peak tau was 0.37 in round 3.
+  const peaks = clouds
+    .filter((c) => c.detail === 1.5 && Math.hypot(c.x, c.y) > 0.6)
+    .map((c) => (c.tauV0 * c.sz) / Math.min(c.sx, c.sy, c.sz))
+    .sort((a, b) => a - b);
+  expect(peaks[Math.floor(peaks.length / 2)]).toBeGreaterThan(0.7);
+});
+
+it('keeps projected S5 sky structure nearly isotropic', () => {
+  const rotation = cameraRotationMatrix(camera);
+  // Compare adjacent rays in the same 512 px sky crop as the image check.
+  // A_V differs from tau by a constant which cancels in the gradient ratio.
+  const at = (x: number, y: number) => {
+    const u = (x - camera.width / 2) * pixelScale;
+    const v = (y - camera.height / 2) * pixelScale;
+    const length = Math.hypot(u, v, 1);
+    const axis = (i: number) =>
+      (u * rotation[i]! + v * rotation[i + 3]! - rotation[i + 6]!) / length;
+    return integrate(
+      clouds,
+      true,
+      camera.flyPos![2],
+      camera.nearClip! * length,
+      Infinity,
+      pixelScale / length,
+      axis(0),
+      axis(1),
+      axis(2),
+    );
+  };
+  let dx = 0,
+    dy = 0;
+  for (let j = 0; j < 8; j++)
+    for (let i = 0; i < 12; i++) {
+      const x = 50 + ((i + 0.5) * 410) / 12,
+        y = 40 + ((j + 0.5) * 160) / 8;
+      const value = at(x, y);
+      dx += Math.abs(at(x + 1, y) - value);
+      dy += Math.abs(at(x, y + 1) - value);
+    }
+  // Round 3 gave 1.53 on these same 96 triplets.
+  expect(dy / dx).toBeGreaterThan(0.8);
+  expect(dy / dx).toBeLessThan(1.25);
 }, 60000);

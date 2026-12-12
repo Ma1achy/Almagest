@@ -165,6 +165,7 @@ export function emitFractalDustSubsystem(
     const u3 = randF32(seed, STREAM_PHOTO_DUST, id, 7);
 
     let nuclear = false;
+    let shock = false;
     let diffuse = false;
     let midplane: number | undefined;
     let x = 0;
@@ -582,6 +583,7 @@ export function emitFractalDustSubsystem(
           const kin = evalSpiralKinematics(ctx, r);
           const phiTarget = spiralArmAngleAtR(ctx, armK, r, kin.dustPhaseRad);
           const isRazorCore = i % 20 < 13;
+          shock = true;
           const scatter =
             ((0.014 + 0.038 * p.flocc) / Math.max(ctx.armsEff * 0.5, 1)) * (1.8 - 0.8 * aBlend);
           // Asymmetric shock profile: sharp upstream concave cut, extended downstream sheared tail!
@@ -752,7 +754,6 @@ export function emitFractalDustSubsystem(
     if (nuclear) mass *= 1.5;
     if (midplane !== undefined) {
       mass *= diffuse ? 0.31 * Math.exp(2.1 * radius) : Math.exp(1.25 * Math.min(radius, 2.2));
-      if (diffuse) sy = sx;
       // Add centre scatter and internal width in quadrature. Finer pools
       // resolve smaller clouds without collapsing the ensemble into a sheet.
       // Keep height independent of the original lognormal column draw (g2).
@@ -771,10 +772,25 @@ export function emitFractalDustSubsystem(
       // from many faint emitters into a single bright Gaussian.
       mass *= gmcColumn(seed, x, y, z);
     }
-    if (redistribute) {
-      discMass += entrance * mass;
-      tauV0 = mass / columnArea(sx, sy, sz);
+    if (redistribute) discMass += entrance * mass;
+
+    // Inter-arm clouds have no preferred bearing. The shock population
+    // retains the arm tangent and concentrates its mass across the spine.
+    if (diffuse) {
+      const angle = Math.PI * randF32(seed, STREAM_PHOTO_DUST, id, 18);
+      q = quatFromTangentAndNormal(Math.cos(angle), Math.sin(angle), 0);
+      sy = Math.min(sx, 3.25 * sz);
     }
+    if (shock) sy *= 0.8;
+    // Preserve the vertical second moment even for very thick discs.
+    // Bound both in-plane axes before converting mass back to peak tau
+    // because the shortest axis can change when narrowing a filament.
+    sx = Math.max(sx, sz / 4);
+    sy = Math.max(sy, sz / 4);
+    const limit = 4 * Math.min(sx, sy, sz);
+    sx = Math.min(sx, limit);
+    sy = Math.min(sy, limit);
+    tauV0 = mass / columnArea(sx, sy, sz);
     const rSph = Math.hypot(x, y, z);
     const qPah = Math.min(Math.max(0.036 - 0.005 * rSph + (u3 - 0.5) * 0.012, 0.006), 0.045);
     const logUClamped = Math.min(Math.max(logUmin - gradient * radius, -0.85), 1.35);
