@@ -399,10 +399,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let taper_in = select(0.74, mix(0.72, 0.46, smoothstep(6.5, 9.2, log2_diam_px)), present_mode == 1u);
             let q_taper_vol = smoothstep(q_max_k, q_max_k * taper_in, q_perp);
             let g_perp = exp(-0.5 * q_perp) * q_taper_vol;
-            let peak_f_pix = max_flux_k * chord_emit * g_perp;
+            let peak_f_pix = max_flux_k * chord_emit * g_perp * obs.flux_cfg.z;
             let peak_t_pix = kappa_v * chord_tau * g_perp;
             // Transmittance-weighted culling: far-side clouds occluded behind A_V >= 3..5 foreground midplane dust skip 3D textures!
-            if (max_tr * peak_f_pix < 2.2e-5 && max_tr * peak_t_pix < 3.5e-4) {
+            if (present_mode == 1u && max_tr * peak_f_pix < 2.2e-5 && max_tr * peak_t_pix < 3.5e-4) {
               continue;
             }
             overdraw = overdraw + 1.0;

@@ -335,7 +335,10 @@ export function createSchema(session: RendererSession, actions: {
   c('inclDeg', 'Inclination', {range: [0, 180, .25], unit: degrees});
   c('azDeg', 'Azimuth', {range: [-180, 180, .25], unit: degrees});
   c('paDeg', 'Roll', {range: [-180, 180, .5], unit: degrees, help: 'Position angle of the camera.'});
-  c('focalLength_mm', 'Focal length', {range: [PHYSICAL_CAMERA_PRESETS.ideal_space.apertureDiameterM * 500, PHYSICAL_CAMERA_PRESETS.ideal_space.focalLengthM * 1000 * 4096, 1], logarithmic:true, unit:'mm',
+  // Use the f/0.5 limit in air and the existing 4096× navigation range.
+  const ideal = PHYSICAL_CAMERA_PRESETS.ideal_space;
+  c('focalLength_mm', 'Focal length', {
+    range: [ideal.apertureDiameterM * 500, ideal.focalLengthM * 1000 * 4096, 1], logarithmic:true, unit:'mm',
     visibleWhen: () => !fly() && instrument().presetId === 'ideal_space',
     write: value => session.setObs({focalLengthM:Number(value)/1000})});
   c('digitalZoom', 'Digital zoom (crop)', {range:[1, 4096, .01], logarithmic:true, unit:'×',

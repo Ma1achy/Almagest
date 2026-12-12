@@ -168,7 +168,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let is_full_scene = present_mode >= 1u;
   let is_star_like = archetype == ARCHETYPE_POINT_STAR || is_fg_star;
 
-  let min_s3 = obs.flux_cfg.z;
+  let min_s3 = MIN_SPLAT_SCALE;
   let pos = sp.pos + res.dpos_da.xyz;
 
   let log_amp = sp.log_amp + res.dpos_da.w;
@@ -405,7 +405,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let chord_c = sqrt(dot(d_centre, d_centre) / max(dot(dt_c, dt_c), 1e-12));
 
   // Account for log-normal dust turbulence peaks (up to 4.3x) + volumetric forward scattering in q_adapt!
-  let peak_flux_unw = max(flux_vol.x, max(flux_vol.y, flux_vol.z)) * chord_c * inv_w_lod;
+  let peak_flux_unw = max(flux_vol.x, max(flux_vol.y, flux_vol.z)) * chord_c * inv_w_lod * obs.flux_cfg.z;
   let peak_tau_unw = kappa_v_vol * chord_c * inv_w_lod;
   if (present_mode != 2u && peak_flux_unw < eps_cut * 0.15 && peak_tau_unw < 1e-3) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -436,7 +436,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   // =========================================================================
   // Exact Screen-Space Bounding Ellipse (Orthographic Schur Complement OR
-  // Exact Projective Ray-Quadric Dual Cone for Pinhole Fly & Weak-Perspective Orbit!)
+  // Projective ray-quadric dual cone for both eye- and pivot-relative frames.)
   // =========================================================================
   var cx_bound_px = obs.cam_r0.w + mu_v.x * s_eff;
   var cy_bound_px = obs.cam_r1.w + mu_v.y * s_eff;

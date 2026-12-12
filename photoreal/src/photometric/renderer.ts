@@ -1393,7 +1393,10 @@ export class PhotometricGalaxyRenderer {
     // Mode zero is the frozen Python parity ABI.
     f32[28] = grid.solidAngleArcsec2;
     f32[29] = obs.presentMode === 0 ? 1 / camera.baseScale256 ** 2 : grid.sourceArea;
-    f32[30] = 0.008; f32[31] = obs.enableDust ? 1.0 : 0.0;
+    // The preview culls by visible surface brightness. Applying its
+    // thresholds directly to nMgy/px loses diffuse light on fine grids.
+    f32[30] = obs.presentMode === 1 ? displayAreaRatio(params, camera, obs) : 1;
+    f32[31] = obs.enableDust ? 1.0 : 0.0;
     f32[32] = tilesX; f32[33] = tilesY; f32[34] = numTiles; f32[35] = this.maxTilePairs;
     f32[36] = compiledLut.kExt[0]; f32[37] = compiledLut.kExt[1]; f32[38] = compiledLut.kExt[2]; f32[39] = obs.provenanceFilter;
 

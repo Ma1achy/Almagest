@@ -6,7 +6,7 @@ import { cameraRotationMatrix, cameraFocalPx, cameraScalePx, defaultCamera, proj
 import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../src/rosse-core/camera-state';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { luminosityDistanceMpc } from '../../src/photometric/scene/cosmology';
-import { galaxyScale, renderGrid } from '../../src/photometric/scene/units';
+import { displayAreaRatio, galaxyScale, renderGrid } from '../../src/photometric/scene/units';
 import { findScenario } from '../../src/photometric/presets';
 import { observedFluxScale } from '../../src/photometric/spectra';
 import { decodeStateFromHash, encodeStateToHash, serializeGalaxyState } from '../../src/photometric/export';
@@ -75,6 +75,18 @@ describe('physical camera', () => {
     lens.focalLengthM *= 2;
     c.focalLength_mm = lens.focalLengthM*1000;
     expect(grid().solidAngleArcsec2 / initial.solidAngleArcsec2).toBeCloseTo((before/computeCameraFRatio(lens))**2,10);
+  });
+
+  it('keeps preview visibility independent of render resolution and focal length', () => {
+    const {camera:c,params:p,obs:o} = defaultSessionState(512,512);
+    o.cameraPreset = 'ideal_space';
+    bindCamera(c,p,o);
+    const preview = () => renderGrid(p,c,o).sourceArea * displayAreaRatio(p,c,o);
+    const reference = preview();
+    c.focalLength_mm! *= 4.6;
+    c.width *= 2;
+    c.height *= 2;
+    expect(preview()/reference).toBeCloseTo(1,10);
   });
 
   it('G4.4 preserves local surface brightness and gives Tolman dimming at fixed rest frequency', () => {
