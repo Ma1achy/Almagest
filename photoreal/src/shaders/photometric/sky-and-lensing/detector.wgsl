@@ -143,6 +143,11 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
 fn detector_image(p: vec2<f32>) -> vec3<f32> {
   let pitch = u_cam_opt.sampling.x;
   let centre = obs.screen_cfg.xy*0.5;
+  // Ideal pixels coincide exactly with the raster, even on odd-sized tiers.
+  // Centre-relative binning would straddle two pixels on an odd axis.
+  if (u_cam_opt.opt1.x > 0.5) {
+    return expose(vec2<i32>(floor(p)-floor(centre)),optical_at(p),1.0,1.0,1.0);
+  }
   let units = u_cam_opt.sampling.y;
   let lo = (p-0.5-centre)/pitch;
   // A very wide field can contain millions of native pixels per fragment.

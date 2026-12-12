@@ -314,7 +314,26 @@ fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: 
 fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy>=cfg.size)) { return; }
   for (var b=0u;b<4u;b++) {
-    result[4u*(id.y*cfg.size.x+id.x)+b] = scene[4u*(id.y*cfg.stride+id.x)+b];
+    let centre = scene[4u*(id.y*cfg.stride+id.x)+b];
+    var value = centre;
+    // Direct jobs reuse the six FFT scheduling words for RGB side/corner
+    // weights. Zero weights give an exact copy for diagnostic taps.
+    let weights = array<vec2<u32>,3>(vec2u(cfg.step,cfg.tiles),
+      vec2u(cfg.sourceTiles,cfg.sourceCount),vec2u(cfg.margin,cfg.batch));
+    if (b < 3u) {
+      let w = bitcast<vec2<f32>>(weights[b]);
+      if (w.x > 0.0) {
+        for (var y = -1; y <= 1; y++) {
+          for (var x = -1; x <= 1; x++) {
+            let p = vec2<i32>(id.xy)+vec2<i32>(x,y);
+            if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { continue; }
+            let sample = scene[4u*(u32(p.y)*cfg.stride+u32(p.x))+b];
+            value += (sample-centre)*select(w.x,w.y,x*y != 0);
+          }
+        }
+      }
+    }
+    result[4u*(id.y*cfg.size.x+id.x)+b] = value;
   }
 }
 

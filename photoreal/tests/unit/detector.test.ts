@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import detector from '../../src/shaders/photometric/sky-and-lensing/hash.wgsl?raw';
 import { evaluateDetectorElectronsAndSnr, PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
-import { detectorUniforms, extragalactic, localForeground, skyComponents } from '../../src/photometric/observe/detector';
+import { idealCamera, detectorUniforms, extragalactic, localForeground, skyComponents } from '../../src/photometric/observe/detector';
 import { PRESETS } from '../../src/photometric/generated/config';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
@@ -82,4 +82,28 @@ it('accounts for angular area once on signed linear readbacks', () => {
   expect(out[25]).toBeCloseTo(out[24]!**2);
   expect(out[17]).toBeCloseTo(budget.signalElectrons);
   expect(out[33]).toBeCloseTo(budget.darkElectronsPerPx);
+});
+
+it('keeps ideal shot-noise power below 2 ppm of squared signal at 26 mag/arcsec²', () => {
+  const obs = makeDefaultObs();
+  for (const pixel of [.01, 1, 184]) {
+    const cam = idealCamera(PHYSICAL_CAMERA_PRESETS.ideal_space, obs, pixel);
+    const budget = evaluateDetectorElectronsAndSnr({...cam, skyMagArcsec2:27.5}, 10**(-1.4)*pixel**2, 1, 1);
+    expect(budget.signalElectrons).toBeCloseTo(1198956, -3);
+    expect(1/budget.snr**2).toBeLessThan(2e-6);
+    expect(budget.readVarianceElectrons2).toBe(0);
+    const short = idealCamera(cam, {...obs, exposureTimeSec:300}, pixel);
+    expect(evaluateDetectorElectronsAndSnr(short, 1).signalElectrons * 4096)
+      .toBeCloseTo(evaluateDetectorElectronsAndSnr(cam, 1).signalElectrons);
+  }
+});
+
+it('keeps ideal counting on an odd reduced fly grid and honours manual stacks', () => {
+  const obs = {...makeDefaultObs(), stackCount:3, cameraPreset:'ideal_space' as const};
+  const camera = {...defaultCamera(173,266), mode:'fly' as const, fovYDeg:55};
+  const cam = idealCamera(PHYSICAL_CAMERA_PRESETS.ideal_space,obs,184);
+  const co = new Float32Array(40);
+  detectorUniforms(co,cam,obs,camera,PRESETS.spiral,obs.bandWavelengthsUm,0);
+  expect(co[4]).toBe(1);
+  expect([co[24],co[25],co[27]]).toEqual([1,1,3]);
 });
