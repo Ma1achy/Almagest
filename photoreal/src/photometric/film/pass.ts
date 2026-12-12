@@ -7,6 +7,7 @@ import { filmParameters, type FilmFrame } from './parameters';
 // share the same pipelines, including the four extra integral-print passes.
 const bindings = {
   meter: [0,1,3], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
+  veil_x: [0,1,2], veil_y: [0,1,2],
   scatter_x: [0,1,2], scatter_y: [0,1,2],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
@@ -102,8 +103,10 @@ export class FilmPass {
     run('meter',a);
     if (!frame.tracking) run('prefix_flux',a,this.rows);
     run('project',a,b);
+    run('veil_x',b,this.rows);
     run('lens_x',b,a);
     run('lens_y',a,b);
+    run('veil_y',this.rows,b);
     // Keep b sharp for direct exposure. Only the reflected paths
     // sample the irradiated source, via its horizontal integrals.
     run('scatter_x',b,this.rows);

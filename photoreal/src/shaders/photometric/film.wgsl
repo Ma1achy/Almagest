@@ -134,26 +134,25 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
   }
   return acc/norm;
 }
-// Carry the broad, approximately achromatic scatter in spare alpha.
-// A separable Gaussian avoids a spurious second rim from a disc cutoff.
-fn aureole(p: vec2i, axis: vec2i) -> f32 {
-  let sigma = min(72.0,32.0/cfg[0].z);
-  let n = i32(ceil(3.8*sigma));
-  var acc = 0.0;
-  var norm = 0.0;
-  for (var j= -n; j<=n; j++) {
-    let z = f32(j)/sigma;
-    let weight = exp(-0.5*z*z);
-    let v = src[idx(p+j*axis)];
-    acc += weight*select(v.a,dot(v.rgb,vec3f(0.21,0.72,0.07)),axis.x==1);
-    norm += weight;
-  }
-  return acc/norm;
+// The intermediate scattered light remains in its incident layer.
+// A luminance-only convolution would leak IR into both visible records.
+@compute @workgroup_size(8,8)
+fn veil_x(@builtin(global_invocation_id) g: vec3u) {
+  let p = vec2i(g.xy);
+  if (any(p>=size())) { return; }
+  dst[idx(p)] = vec4f(blur(p,vec2i(1,0),vec3f(32.0/cfg[0].z),vec3f(0)),1);
+}
+@compute @workgroup_size(8,8)
+fn veil_y(@builtin(global_invocation_id) g: vec3u) {
+  let p = vec2i(g.xy);
+  if (any(p>=size())) { return; }
+  let diffuse = blur(p,vec2i(0,1),vec3f(32.0/cfg[0].z),vec3f(0));
+  dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.008),1);
 }
 fn lens(p: vec2i, axis: vec2i) {
   if (any(p>=size())) { return; }
   let shift = dot(um(p),vec2f(axis))*cfg[6].w/(cfg[0].w*cfg[0].z);
-  dst[idx(p)] = vec4f(blur(p,axis,spread(),vec3f(shift,0,-shift)),aureole(p,axis));
+  dst[idx(p)] = vec4f(blur(p,axis,spread(),vec3f(shift,0,-shift)),1);
 }
 @compute @workgroup_size(8,8)
 fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0)); }
@@ -266,7 +265,6 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   // One representative double reflection. Without surface radii the
   // displacement and pupil magnification are estimates, not a ray trace.
   let ghost = disc(size()-1-p,320.0*cfg[3].x/(f*pitch),0.0,cfg[3].z==5.0);
-  let veil = vec3f(src[idx(p)].a);
   // King (1971, PASP 83, 199): about 5% in three decades of
   // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
   // around the core with unit-mass discs, conserving the rest locally.
@@ -275,7 +273,7 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let critical = disc(p,r,0.0,false);
   let far = disc(p,r*2.0,0.0,false);
   let outer = disc(p,r*4.0,0.0,false);
-  e = e*0.972+veil*0.008+0.005*(near+critical+far+outer)+cfg[10].z*ghost*vec3f(0.65,1,0.8);
+  e = e*0.98+0.005*(near+critical+far+outer)+cfg[10].z*ghost*vec3f(0.65,1,0.8);
   if (cfg[8].x>0.0) {
     // r = 2d tan(theta_c). The subcritical base-air return is
     // Fresnel suppressed (normal reflectance ~3.75%). High angle
