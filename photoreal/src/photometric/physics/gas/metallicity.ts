@@ -5,16 +5,24 @@ import type { GasProfiles } from './profiles';
 export const TAU_PER_SIGMA = p.tauPerSigma;
 export const KAPPA_D = TAU_PER_SIGMA / p.dgSolar;
 
+// Median g-band fibre coverage 34.2% (Kewley & Ellison §7).
+// Integrate the gradient with the exponential light weight x exp(-x).
+function fibreMeanRadius() {
+  let x = 1;
+  for (let i = 0; i < 8; i++) x -= (1 - (1 + x) * Math.exp(-x) - .342) / (x * Math.exp(-x));
+  return (2 - (2 + 2*x + x*x) * Math.exp(-x)) / (.342 * p.reOverRd);
+}
+const fibreRe = fibreMeanRadius();
+
 export function oh12(g: GasProfiles, r: number) {
   const logM = Math.log10(g.masses.stars);
   // Match the Pilyugin & Thuan calibration used for the G/D fit.
-  // Kewley & Ellison 2008 Table 2. Treat the fibre value as an Re
-  // proxy until resolved abundances are available. Avoid extrapolating
+  // Kewley & Ellison 2008 Table 2. Avoid extrapolating
   // the SDSS cubic into the dwarf regime.
   const m = Math.max(9, Math.min(11.5, logM));
-  const atRe = 41.9463 + m * (-10.3253 + m * (1.04371 - .0347747 * m));
-  return atRe + Math.min(0, logM - 9) * (0.5 / 1.5) +
-    interpolate(p.gradient, logM) * (Math.min(g.r25, r) / (p.reOverRd * g.rd) - 1);
+  const atFibre = 41.9463 + m * (-10.3253 + m * (1.04371 - .0347747 * m));
+  return atFibre + Math.min(0, logM - 9) * (0.5 / 1.5) +
+    interpolate(p.gradient, logM) * (Math.min(g.r25, r) / (p.reOverRd * g.rd) - fibreRe);
 }
 
 export function dustToGas(x: number, dust = p.dustRef) {
