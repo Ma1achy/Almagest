@@ -398,6 +398,49 @@ try {
       for(const id of ['cinestill','portra','phoenix_200','phoenix_ii_200','portra_160','iiia_f','tp4415']) {
         await field.run({id,seconds:600,skyCd:.00013},null,'field-'+id);
       }
+      // Matched exposures at opposite ends of the field. The isolated
+      // ghost of the upper-left source falls in empty lower-right sky.
+      const probes=[[313,360,-1.35],[960,640,0],[1100,640,4],[820,640,8],
+        [100,100,0],[250,100,4],[400,100,8]];
+      metrics.probes={};
+      for (const id of ['cinestill','portra_800','trix']) {
+        const patch={id,seconds:600,skyCd:.00013};
+        field.data.fill(0);
+        const blank=await field.run(patch,'scan');
+        const fog=await field.run(patch,'density');
+        for (const [x,y,m] of probes) star(field.data,width,x,y,36000/width,m,[1,1,1]);
+        const scan=await field.run(patch,'scan','probe-'+id);
+        const density=await field.run(patch,'density');
+        const colour=(a,i)=>a[i]-(id==='trix'?0:a[i+1]);
+        if (id==='cinestill') {
+          // Measure the isolated pupil in the scan, independently of
+          // the geometric trace. Use the matched sky to remove grain.
+          let mass=0,sx=0,sy=0;
+          for (let y=890;y<1060;y++) for (let x=1650;x<1820;x++) {
+            const i=4*(y*width+x)+2;
+            const weight=Math.max(0,scan[i]-blank[i]);
+            mass+=weight; sx+=weight*x; sy+=weight*y;
+          }
+          metrics.pupil={x:sx/mass,y:sy/mass,mass};
+        }
+        metrics.probes[id]=probes.map(([x,y,m])=>{
+          let total=0,dx=0,dy=0,noise=0,n=0;
+          const excess=[];
+          for(let j=-48;j<=48;j++)for(let k=-48;k<=48;k++) {
+            const i=4*((y+j)*width+x+k);
+            const r=Math.hypot(j,k)*36000/width;
+            if(r>860)continue;
+            const flux=density[i+3]-fog[i+3];
+            total+=flux; dx+=k*flux; dy+=j*flux;
+            if (r>=216 && r<=305) excess.push(colour(scan,i)-colour(blank,i));
+            noise+=(colour(blank,i)-colour(blank,i+4))**2/2;
+            n++;
+          }
+          excess.sort((a,b)=>a-b);
+          const median=excess[excess.length>>1];
+          return {x,y,m,dx:dx/total,dy:dy/total,median,noise:Math.sqrt(noise/n)};
+        });
+      }
     }
     if(errors.length) throw Error(errors[0]);
     return metrics;
@@ -429,6 +472,16 @@ try {
     assert.ok(Object.values(results.wedge).every(d=>d<.03));
     assert.ok(Math.abs(results.grain.trix[1]/17-1)<.07);
     assert.ok(results.grain.ektar[1]<results.grain.portra[1]);
+    if (results.probes) {
+      const [,centre,,,corner]=results.probes.cinestill;
+      assert.ok(Math.hypot(centre.dx,centre.dy)<.2 && corner.dx<-1 && corner.dy<-.5);
+      for (const {m,median,noise} of results.probes.cinestill) {
+        if (m>=4) assert.ok(Math.abs(median)<noise);
+        if (m<=0) assert.ok(median>noise);
+      }
+      // Allow 1/3 pupil radius for asymmetric clipping of the centroid.
+      assert.ok(Math.hypot(results.pupil.x-1732.4,results.pupil.y-973.6)<16);
+    }
     if (results.dark) for (const channels of Object.values(results.dark)) {
       assert.ok(channels.every(([mean,sd])=>mean>0 && sd>0));
     }
