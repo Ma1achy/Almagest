@@ -366,7 +366,7 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let measured = log(clear/light)*0.43429448;
     let net = mix(vec3f(dot(measured,vec3f(1.0/3.0))),measured,cfg[787].z);
     // Technical inversion, fixed density slope and printer grey.
-    let grey = select(vec3f(.65,.59,.63),vec3f(.70),cfg[10].y>0.0);
+    let grey = select(vec3f(.59),vec3f(.70),cfg[10].y>0.0);
     let exposureRatio = exp(6.447238*(net-grey));
     rgb = exposureRatio/(4.555556+exposureRatio);
     if (cfg[335].w>0.0) {

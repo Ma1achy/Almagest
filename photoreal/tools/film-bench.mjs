@@ -303,6 +303,23 @@ try {
       for(const id of ['cinestill','portra','phoenix_200','phoenix_ii_200','portra_160','iiia_f','tp4415']) {
         await close.run({id,crop,seconds:300,skyCd:.00013},null,'halo-'+id);
       }
+      // Equal incident point fluence. Keep the pre-development return
+      // separate from the visible scan so even backed plates can be measured.
+      scene.fill(0);
+      star(scene,768,383,256,pitch,-1,[1,1,1]);
+      metrics.support={};
+      for(const id of ['cinestill','phoenix_200','phoenix_ii_200','portra_160','iiia_f','tp4415']){
+        const {stock}=filmDevice(id);
+        const d=await close.run({id,crop,seconds:60,skyCd:.000013},'density','point-'+id);
+        const bins=Array.from({length:380},()=>[0,0]);
+        for(let i=0;i<768*512;i++){
+          const j=Math.round(Math.hypot(i%768-383,Math.floor(i/768)-256));
+          if(bins[j]){bins[j][0]+=d[4*i+3];bins[j][1]++;}
+        }
+        const {mm,index}=stock.base;
+        metrics.support[id]={critical:2000*mm/Math.sqrt(index**2-1),pitch,
+          profile:bins.map(([v,n])=>v/n)};
+      }
       for(const id of ['portra','ektar','trix','cinestill','portra_160','gold_200','superia_xtra_400','ultramax_400','phoenix_200','phoenix_ii_200']) {
         const {stock}=filmDevice(id);
         const logH=sample(stock.hd.map(row=>[row[1],row[0]]),stock.hd[0][1]+1);
@@ -386,13 +403,20 @@ try {
     return metrics;
   },{plates:process.argv.includes('--plates'),chart:process.argv.includes('--chart') ? JSON.parse(readFileSync(join(out,'input.json'))) : null});
   writeFileSync(join(out,results.charts?'charts.json':'measurements.json'),JSON.stringify(results,null,2));
-  if (!results.charts) {
+  if (results.charts) {
+    const green=Object.values(results.gamma).map(row=>row[3][1]);
+    assert.ok(green[0]+10<green[1] && green[1]+10<green[2]);
+  } else {
     assert.ok(Math.abs(results.tv[0]**2/32-1)<.001 && results.low[3]===-1);
     assert.ok(Math.abs(results.auto[1]-.0390625)<.00001);
     assert.ok(results.cosError < .01);
     assert.ok(results.gridError < .00001);
-    for(const sky of Object.values(results.sky)) {
-      assert.ok(Math.min(...sky)>4 && Math.max(...sky)-Math.min(...sky)<2);
+    // Silver must remain achromatic. A common printer light leaves
+    // colour crossover on the two C-41 negatives.
+    for(const [id,sky] of Object.entries(results.sky)) {
+      const range=Math.max(...sky)-Math.min(...sky);
+      assert.ok(Math.min(...sky)>4 && Math.max(...sky)<251);
+      assert.ok(id==='ilford_delta_3200' ? range<2 : range>2);
     }
     const [wide,f4,f8,f16] = results.mtf;
     assert.ok(f4>wide && f4>f8 && f8>f16);

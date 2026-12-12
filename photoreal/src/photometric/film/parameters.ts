@@ -98,7 +98,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const {radius,weights} = grainKernel(Math.max(pitch,2),silver,scale);
   // Effective interimage + scanner opponent response. A/B chroma fit
   // to Precision Camera Portra and NCPS Ektar, not isolated chemistry.
-  put(787,radius,reader?.printExponent ?? 0,reader?.opponent ?? (stock.id==='portra' ? .88 : 1));
+  put(787,radius,reader?.printExponent ?? 0,reader?.opponent ?? (stock.id==='portra' ? .80 : stock.id==='ektar' ? .93 : 1));
   if (reader?.printHalf) put(466,...reader.printHalf);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
   put(0,width,height,pitch,diagonal);
