@@ -173,7 +173,9 @@ try {
         for(let c=0;c<3;c++) row[c]+=ring[i*4+c]-fog[i*4+c];
         row[3]++;
       }
-      const peak=radial.map(([r,g,b,n],i)=>[i*pitch,r/n,g/n,b/n]).slice(25).sort((a,b)=>b[1]-a[1])[0];
+      // Isolate red excess as in the photographic R-G measurement.
+      // Total red density includes the much brighter neutral PSF wings.
+      const peak=radial.map(([r,g,b,n],i)=>[i*pitch,r/n,g/n,b/n]).slice(25).sort((a,b)=>(b[1]-b[2])-(a[1]-a[2]))[0];
       return peak;
     }
     metrics.ring=await haloProfile(0);
