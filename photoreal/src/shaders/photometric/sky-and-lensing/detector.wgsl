@@ -105,8 +105,13 @@ fn column_spill(cell: vec2<i32>, pitch: f32, area: f32,
 fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -> vec3<f32> {
   let key = bitcast<vec2<u32>>(cell);
   let read_rms = u_cam_opt.background.w;
-  let conversion = u_cam_opt.conversion.xyz * units;
-  let background = u_cam_opt.background.xyz;
+  var dose = 1.0;
+  if (u_cam_opt.opt1.z>0.5) {
+    let pupil = u_cam_opt.reserved.x / auto_exp_ro[1];
+    dose = pupil*pupil*auto_exp_ro[0]/u_cam_opt.reserved.y;
+  }
+  let conversion = u_cam_opt.conversion.xyz * units * dose;
+  let background = u_cam_opt.background.xyz * dose;
   let well = u_cam_opt.conversion.w;
   // Independent Poisson processes for source, sky and dark add in charge.
   let mean = max(flux,vec3<f32>(0))*conversion + background +

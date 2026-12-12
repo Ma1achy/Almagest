@@ -51,6 +51,8 @@ export class FilmPass {
     });
   }
 
+  private lastMeterTime = 0;
+  private lastStock?: FilmFrame['id'];
   private pending = false;
   private nextPoll = 0;
   reading = '';
@@ -82,6 +84,11 @@ export class FilmPass {
 
   encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame) {
     const params = filmParameters(frame,this.width,this.height);
+    const now=performance.now();
+    params[470*4+1]=frame.automatic && this.lastStock===frame.id ?
+      -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
+    this.lastStock=frame.automatic ? frame.id : undefined;
+    this.lastMeterTime=now;
     this.device.queue.writeBuffer(this.parameters,0,params);
     const a = this.density, b = this.scratch;
     enc.copyTextureToBuffer({texture:scene},{buffer:a,bytesPerRow:this.stride*16},[this.width,this.height]);

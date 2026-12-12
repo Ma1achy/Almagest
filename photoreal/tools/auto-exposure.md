@@ -1,0 +1,21 @@
+# First light and deep-field checks
+
+Fresh sessions open Ideal at 0.68× with the virtual pupil scaled to angular pixel pitch. The three visible ACS passbands approximate photopic colour. They omit the near-IR and narrowband boosts in the Hubble recipe. This is a three-band approximation to vision, without a spectral integration of the CIE cone fundamentals. The counter retains its Poisson statistics and the display uses ACES 2. A saved session without an exposure program uses its legacy settings.
+
+## Meter
+
+Measure through the optics before shot noise and tone mapping. Divide the integrated flux by pixel area, include the expected sky and approximate V-band luminance with 1.08 × 10⁻⁴ cd/m² per nMgy/arcsec². A 64-bin log histogram samples every fourth row and column. Centre weighting uses a Gaussian plus a uniform floor. Spot covers 3% around the projected galaxy. Evaluative uses a log mean with a floor of the 99.5th percentile divided by 32. These patterns and the program line are simulator choices.
+
+Solve N²/t = LS/K with K = 12.5, following the reflected-light convention in ISO 2720 as summarized by [Lagarde and de Rousiers, p. 28](https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/course-notes-moving-frostbite-to-pbr-v32.pdf#page=28). [ISO 2721](https://www.iso.org/standard/62742.html) covers film-camera automation. [CIPA DC-004](https://www.cipa.jp/std/documents/e/CIPA_DCG-X002-2015-E.pdf#page=29) distinguishes exposure index and output sensitivity. The virtual ISO is an exposure index, with no claim of measured output sensitivity.
+
+Smooth in stops. Auto favours 300 s at ISO 100 and opens the pupil up to twice the reference diameter. At the 3600 s limit it can raise gain to ISO 102400. P favours 120 s with user ISO. Av and Tv hold pupil or time respectively. M uses all three inputs. The GPU reports seconds, f-number, adapted luminance and ISO. Time and pupil area change the Poisson mean. Gain affects the displayed response after calibration. Diffraction uses the reference subpixel kernel for the automatic opening range. Film uses the stock speed and camera shutter limits.
+
+## Reproduce
+
+Build and run `FIELD_SHOTS=/path/to/output npx playwright test field.spec.ts` from photoreal. Each project writes a CSV and PNGs. The first-load PNG includes the inspector. Counts use the unobstructed viewport. The test covers registered survey recipes and uses representative registered filters for hardware-only telescopes.
+
+The expected count uses the deepest individual channel. Integrate the [Metcalfe et al. HDF-S F606W counts, Table 10](https://adsabs.harvard.edu/pdf/2001MNRAS.323..795M) over the rectilinear solid angle. Use the shader's 0.27 dex/mag fit over 23.5–28.5 and an illustrative 0.42 bright continuation down to 18. The faint limit caps even the deepest instruments. Transform the population using approximate continuum colours and redshift distributions. This predicts the simulated catalogue and is not an independent completeness calibration for infrared or UV surveys.
+
+Solve S / √(S + B) = 5 for source electrons over the stack. B includes sky, dark, read and quantisation variance in a Gaussian noise-equivalent area, using a representative intrinsic sigma of 0.12 arcsec, pixel integration and measured PSF widths or diffraction and seeing. The shared detector budget uses registered zero points where available, otherwise collecting area, bandwidth and QE. Mixed-camera composites inherit the primary camera's detector approximation. For wavelengths from 20 µm, cap the sample at one source per 30 Gaussian beams using the classical [Dole et al. confusion criterion](https://mips.as.arizona.edu/MIPS/doleetal.pdf#page=6). WISE, MIPS and Herschel open a wider mosaic at the initial pointing.
+
+The linear count uses aperture flux at local maxima of paired scene taps with and without the background. The visible count checks those same positions for at least eight luma codes of contrast over a surrounding ring in the actual screenshot. This measures local contrast at known positions. Blends, foreground structure, noise, detector sampling and confusion can shift the result in either direction. Counts are estimates, especially at low resolution.

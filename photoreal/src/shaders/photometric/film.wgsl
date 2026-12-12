@@ -39,11 +39,11 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       let p = vec2i(i%size().x,i/size().x);
       let d = um(p)/(cfg[0].xy*cfg[0].z);
       var weight = 0.25+0.75*exp(-dot(d,d)/0.18);
-      if (cfg[467].x==1.0) { weight = 1.0; }
-      if (cfg[467].x==2.0) { weight = exp(-dot(d,d)/0.005); }
+      if (cfg[470].x==1.0) { weight = 1.0; }
+      if (cfg[470].x==2.0) { weight = exp(-dot(d,d)/0.005); }
       let w = weight*falloff(um(p),cfg[3].x);
       let lum = dot(radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb,vec3f(0.21,0.72,0.07));
-      acc += vec2f(w*lum,w);
+      acc += vec2f(w*select(lum,log2(max(1e-15,lum)),cfg[470].x==1.),w);
     }
   }
   sums[lane] = acc;
@@ -53,8 +53,10 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     workgroupBarrier();
   }
   if (lane==0u) {
-    let lum = max(1e-15,sums[0].x/max(sums[0].y,1e-12));
-    let ev = log2(lum*100.0/cfg[4].w);
+    let mean = sums[0].x/max(sums[0].y,1e-12);
+    let measured = max(1e-15,select(mean,exp2(mean),cfg[470].x==1.));
+    let ev = mix(exposure.z,log2(measured*100.0/cfg[4].w),cfg[470].y);
+    let lum = exp2(ev)*cfg[4].w/100.;
     var f = cfg[2].x;
     var t = cfg[2].y;
     var status = 0.0;
@@ -392,8 +394,16 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     returnRed = cfg[8].x*back.r/(1.0+cfg[8].x);
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
-  let effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
-  let h = e*cfg[12].rgb*(0.78539816*cfg[1].w*effective/(f*f));
+  var effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
+  var failure = cfg[12].rgb;
+  if (cfg[2].z>0.) {
+    let u = clamp(2.*(log2(t)+10.),0.,58.);
+    let i = min(57u,u32(u));
+    let response = mix(cfg[471u+i],cfg[472u+i],u-f32(i));
+    failure = response.rgb;
+    effective = exp2(response.w);
+  }
+  let h = e*failure*(0.78539816*cfg[1].w*effective/(f*f));
   var density = develop(h,p);
   if (cfg[10].x>0.0) {
     // A small spread gradient at the fluid trap changes local transfer.

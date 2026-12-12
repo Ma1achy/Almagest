@@ -58,7 +58,11 @@ fn faint_field(dir: vec3f, density: f32, seed: u32) -> vec3f {
   // Hash world coordinates so the same sources survive zoom, roll and
   // tier changes. Additional density adds independent layers.
   let radius = 100000.0;
-  let rate = density * 1313400.0 * 3282.80635 / (radius * radius);
+  let faint_rate = density * 1313400.0 * 3282.80635 / (radius * radius);
+  // Continue the differential counts at 23.5 with a steeper bright
+  // slope (0.42 dex/mag, illustrative). Survey fields otherwise have
+  // no galaxies bright enough for a single SDSS exposure.
+  let rate = faint_rate*(1.+.27/.42*(1.-.004898)/21.387211);
   let pos = dir * radius;
   let reach = 0.51 * abs(dir) + vec3f(4.0 * max(0.32, 0.55*pitch) * radius / 206264.806);
   let lo = vec3i(floor(pos - reach));
@@ -76,11 +80,14 @@ fn faint_field(dir: vec3f, density: f32, seed: u32) -> vec3f {
           if (abs(r-radius) >= 0.5) { continue; }
           let centre = q/r;
           let delta = (dir-centre)*206264.806;
-          let mag = 23.5 + log2(mix(1.0,22.387211,u32_to_u01(a.y))) / (0.27*log2(10.0));
+          var mag = 23.5 + log2(mix(1.0,22.387211,u32_to_u01(a.y))) / (0.27*log2(10.0));
+          if (u32_to_u01(h.x)+f32(layer)>=faint_rate) {
+            mag = 23.5+log2(mix(.004898,1.,u32_to_u01(a.y)))/(.42*log2(10.));
+          }
           let b = pcg3d_sky(a.x,a.y,a.z);
           // Illustrative elliptical Gaussian profiles in arcsec. Convolve
           // with pixel variance, regularising undersampled minor axes.
-          let size = (0.10 + 0.17*u32_to_u01(a.z))*exp2(-0.24*(mag-24.0));
+          let size = min(.32,(0.10 + 0.17*u32_to_u01(a.z))*exp2(-0.24*(mag-24.0)));
           let axes = size * vec2f(1.0,0.32 + 0.68*u32_to_u01(b.x));
           let sigma = max(vec2f(0.55*pitch),sqrt(axes*axes + vec2f(pitch*pitch/12.0)));
           if (dot(delta,delta) > 16.0*sigma.x*sigma.x) { continue; }
@@ -92,7 +99,7 @@ fn faint_field(dir: vec3f, density: f32, seed: u32) -> vec3f {
           let r2 = dot(uv,uv);
           if (r2 > 16.0) { continue; }
           let kind = select(1u,2u,u32_to_u01(b.z)>0.65);
-          let redshift = 0.3 + (mag-23.5)*0.24 + u32_to_u01(b.z);
+          let redshift = max(.05,0.3 + (mag-23.5)*0.24 + u32_to_u01(b.z));
           let flux = pow(10.0,0.4*(22.5-mag));
           sky += field_colour(redshift,kind)*flux*exp(-0.5*r2)/(6.2831853*sigma.x*sigma.y);
         }

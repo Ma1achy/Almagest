@@ -223,7 +223,7 @@ export function createSchema(session: RendererSession, actions: {
   defaults = {visibleWhen:onFilm};
   o('filmIndex','Exposure index',{visibleWhen:()=>onFilm() && automatic(), range:[6,12800,1],help:'Meter sensitivity only. Film speed stays fixed.',
     read:()=>obs.filmIndex ?? (obs.filmDevice && obs.filmDevice!=='telescope' ? filmDevice(obs.filmDevice).stock.params.iso : 100)});
-  o('filmMeter','Capture metering',{visibleWhen:()=>onFilm() && automatic(),help:'Choose which area guides exposure.',options:{'Centre weighted':'centre','Whole frame':'whole','Centre spot':'spot'},
+  o('filmMeter','Capture metering',{visibleWhen:()=>onFilm() && automatic(),help:'Choose which area guides exposure.',options:{'Centre weighted':'centre','Evaluative':'whole','Centre spot':'spot'},
     read:()=>obs.filmMeter??'centre'});
   o('filmAperture','Aperture',{range:[1.8,16,.1],unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
     visibleWhen:()=>onFilm() && !instant() && obs.filmDevice !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
@@ -277,13 +277,16 @@ export function createSchema(session: RendererSession, actions: {
     const cam = instrument();
     return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec) : cam;
   };
-  o('apertureDiameterM', 'Aperture', {range: [.007, 15, .001], unit: 'm',
-    lockedWhen:()=>instrument().presetId!=='ideal_space',
+  o('apertureDiameterM', 'Aperture', {range: [.007, 2000, .001], logarithmic:true, unit: 'm',
+    lockedWhen:()=>instrument().presetId!=='ideal_space' || !!obs.exposureProgram && !['M','Av'].includes(obs.exposureProgram),
     help: 'The entrance pupil is fixed on survey cameras. Choose Ideal to change it.',
     read: () => obs.apertureDiameterM ?? effectiveInstrument().apertureDiameterM});
   o('exposureTimeSec', 'Shutter time', {range: [.05, 3600, .05], logarithmic: true, unit: 's',
+    visibleWhen:()=>!obs.exposureProgram || ['M','Tv'].includes(obs.exposureProgram),
     help: 'Seconds per exposure in each band.',
     read: () => obs.exposureTimeSec ?? effectiveInstrument().exposureTimeSec});
+  o('iso','ISO',{range:[100,102400,1], logarithmic:true,read:()=>obs.iso??100,
+    visibleWhen:()=>!!obs.exposureProgram && obs.exposureProgram!=='Auto'});
   o('stackCount', 'Stacked exposures', {range: [1, 4096, 1], logarithmic:true, help:'Combine repeated exposures to reduce noise.', read: () => obs.stackCount ?? effectiveInstrument().stackCount});
   tab = 'galaxy';
   section = 'Sky';
@@ -302,12 +305,12 @@ export function createSchema(session: RendererSession, actions: {
   const stretched = () => obs.presentMode === 1;
   o('presentMode', 'Output', {options:{'Finished image':1,'Linear foreground':0,'Linear scene':2},
     help:'Linear views bypass the display stretch.'});
-  o('autoExposure', 'Display stretch', {visibleWhen:stretched,help:'Adjust brightness without changing the shutter.',segmented: true, options: {Auto: true, Manual: false},
+  o('autoExposure', 'Display stretch', {visibleWhen:()=>stretched() && !obs.exposureProgram,help:'Adjust brightness without changing the shutter.',segmented: true, options: {Auto: true, Manual: false},
     read: () => !!obs.autoExposure});
-  o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => stretched() && !!obs.autoExposure,
-    options: {'Centre weighted': 'centre_weighted', 'Whole frame': 'whole_frame', 'Target only': 'spot_galaxy'}});
-  o('adaptationTimeSec', 'Adaptation', {help:'How quickly brightness follows changes in the scene.',visibleWhen: () => stretched() && !!obs.autoExposure, range: [.1, 4, .05], unit: 's'});
-  o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => stretched() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
+  o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure),
+    options: {'Centre weighted': 'centre_weighted', 'Evaluative': 'whole_frame', 'Spot': 'spot_galaxy'}});
+  o('adaptationTimeSec', 'Adaptation', {help:'How quickly brightness follows changes in the scene.',visibleWhen: () => stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure), range: [.1, 4, .05], unit: 's'});
+  o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => stretched() && !obs.exposureProgram && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
   o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: stretched, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
   o('tonemapMode', 'Tone curve', {visibleWhen: stretched,
     options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'Cinematic (creative asinh)': 'cinematic_asinh', 'ACES 2': 'filmic_aces'},

@@ -97,6 +97,15 @@ export function restoreCamera(v: CameraStateV2): CameraState {
 }
 
 export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {
+  // On the initial pointing a six-arcsecond beam leaves only a handful
+  // of independent samples across the target. Fit a wider mosaic on
+  // device changes only, preserving manual zoom and existing links.
+  const next=instrumentFor(o).presetId;
+  if (c.mode==='orbit' && c.deviceId && c.deviceId!==next && (o.surveyStretch || o.exposureProgram)) {
+    const wide=['herschel_pacs_phot','herschel_spire_phot','spitzer_mips24','wise'];
+    if (wide.includes(next) && c.zoom===.68) c.zoom=.22;
+    if (wide.includes(c.deviceId) && !wide.includes(next) && c.zoom===.22) c.zoom=.68;
+  }
   // Rebind from the legacy frame only at an import or device boundary.
   // Retain the telescope framing in the navigation state. The fixed film
   // gate is applied at draw, pick and serialisation time.

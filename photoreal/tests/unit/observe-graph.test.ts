@@ -1,3 +1,4 @@
+import {hardware} from '../../src/graph/hardware';
 import {expect,it} from 'vitest';
 import {compile,currentGraph,graph,library} from '../../src/graph/observe';
 import {RendererSession,defaultSessionState} from '../../src/session/renderer-session';
@@ -45,7 +46,7 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
   const select=(name:string)=>compile(graph(library.find(d=>d.name===name)!)).install(s);
   select('Cinematic');
   expect(s.camera).toMatchObject({mode:'orbit',zoom:0.68,digitalZoom:1,panGal:[0,0,0]});
-  expect(s.obs).toMatchObject({cameraPreset:'ideal_space',apertureDiameterM:4,exposureTimeSec:3600,
+  expect(s.obs).toMatchObject({cameraPreset:'ideal_space',exposureProgram:"Auto",
     stackCount:64,enableDeepField:true,deepFieldDensity:0.35,presentMode:1,autoExposure:false,
     tonemapMode:'cinematic_asinh'});
   select('Ideal space camera');
@@ -56,7 +57,7 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
 
 it('assigns the 36 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
-  const added=['focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const added=['iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
   expect(moved).toHaveLength(36);
   expect(new Set(moved).size).toBe(36);
@@ -69,3 +70,13 @@ it('assigns the 36 inventory controls once and omits merged and retired widgets'
     expect(keys.includes('exposureTimeSec')).toBe('survey' in device);
   }
 });
+
+for (const instrument of Object.keys(hardware) as (keyof typeof hardware)[]) {
+  it('opens '+instrument+' with its fixed plan and registered bands',()=>{
+    const s=session();
+    compile(graph({name:instrument,instrument,survey:s.obs.surveyPreset})).install(s);
+    expect(s.obs).toMatchObject({cameraPreset:instrument,bandIds:hardware[instrument],surveyStretch:true});
+    expect(s.obs.exposureProgram).toBeUndefined();
+    expect(s.obs.exposureTimeSec).toBeUndefined();
+  });
+}

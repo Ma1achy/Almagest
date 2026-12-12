@@ -318,6 +318,9 @@ export interface ObsState {
   /** Unified instrument camera preset ('ideal_space' Mode A default, or HST/JWST/Roman/Euclid/DECam/SDSS/Amateur/Human Eye). */
   filmDevice?: import('./film/device').FilmId | 'telescope';
   directRadiance?: boolean;
+  surveyStretch?: boolean;
+  exposureProgram?: 'Auto'|'P'|'Av'|'Tv'|'M';
+  iso?: number;
   filmProgram?: 'Av'|'Tv'|'P'|'Auto';
   filmIndex?: number;
   filmMeter?: 'centre'|'whole'|'spot';

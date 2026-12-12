@@ -454,7 +454,7 @@ export const godRayBilateralPass: FramePass = {
 /** Pass 5e: 4x4-strided log2-luminance histogram and temporal eye adaptation, one compute pass. */
 export const autoExposurePass: FramePass = {
   name: 'auto-exposure',
-  reads: ['obs', 'autoExpUniform', 'fgEmission'],
+  reads: ['obs', 'autoExpUniform', 'telescopeFlux'],
   writes: ['autoExpHist', 'autoExpState'],
   timestampSlots: [18],
   enabled: (ctx) => ctx.runAutoExposure,
@@ -565,7 +565,7 @@ export const telescopePass: FramePass = {
 
 const linearOutputPass: FramePass = {
   ...composeLinearPass,
-  reads: [...COMPOSE_READS, 'telescopeFlux'],
+  reads: [...COMPOSE_READS, 'telescopeFlux', 'autoExpState'],
   encode: (enc, ctx) => {
     if (!ctx.telescope) return composeLinearPass.encode(enc, ctx);
     const p = enc.beginRenderPass({
@@ -625,7 +625,6 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   rasterTilesPass,
   godRayMarchPass,
   godRayBilateralPass,
-  autoExposurePass,
 ];
 
 // --------------------------------------------------------------------------- graphs and taps
@@ -649,14 +648,14 @@ export const filmSceneGraph = new PassGraph<FrameContext, never>(
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,
-  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, scenePass, telescopePass, composeDisplayPass],
+  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, scenePass, telescopePass, autoExposurePass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 
 export const linearGraph = new PassGraph<FrameContext, LinearTapName>(
   'linear',
   FRAME_RESOURCES,
-  [...TILE_RADIATIVE_PASSES, scenePass, telescopePass, linearOutputPass, linearReadbackPass],
+  [...TILE_RADIATIVE_PASSES, scenePass, telescopePass, autoExposurePass, linearOutputPass, linearReadbackPass],
   LINEAR_TAPS,
 );
 

@@ -1,3 +1,4 @@
+import { installIdeal } from '../graph/observe';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
@@ -98,6 +99,8 @@ export const NO_FLY_INPUT: Readonly<FlyInputState> = Object.freeze({
 /** Spiral preset, default instrument, orbit camera at the given size: the app's first frame. */
 export function defaultSessionState(width: number, height: number): SessionState {
   const scenario = findScenario(INITIAL_SCENARIO);
+  const obs=makeDefaultObs();
+  installIdeal(obs);
   return {
     params: ensureParamDefaults(structuredClone(scenario.params)),
     camera: {
@@ -105,9 +108,9 @@ export function defaultSessionState(width: number, height: number): SessionState
       inclDeg: scenario.camera.inclDeg,
       azDeg: scenario.camera.azDeg,
       paDeg: scenario.camera.paDeg,
-      zoom: scenario.camera.zoom,
+      zoom: 0.68,
     },
-    obs: makeDefaultObs(),
+    obs,
   };
 }
 
@@ -132,6 +135,7 @@ export class RendererSession {
   interactiveScrub = false;
   timelinePlaying = false;
   lastTelemetry: FrameTelemetry | null = null;
+  private adaptUntil = 0;
   private settleAt = Infinity;
   private refining = false;
   private scrubSettleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -310,6 +314,9 @@ export class RendererSession {
       obs.luptonQ = s.luptonQ ?? 6.2;
       // Switching survey automatically adopts that survey's exact physical camera, pupil diffraction spikes & detector defaults!
       obs.cameraPreset = undefined;
+      obs.exposureProgram = undefined;
+      obs.surveyStretch = true;
+      obs.iso = undefined;
       obs.apertureDiameterM = undefined;
       obs.focalLengthM = undefined;
       obs.exposureTimeSec = undefined;
@@ -419,11 +426,15 @@ export class RendererSession {
    */
   frame(now: number, snapshot = false): FrameTelemetry | null {
     const adaptive = this.renderer.gpu.renderScale < 1;
+    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
+    const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
+    if (this.dirty) this.adaptUntil = now + (film ? .85 : this.obs.adaptationTimeSec ?? .85)*5000;
+    const adapting = metering && this.obs.presentMode===1 && now<this.adaptUntil;
     // Once input stops, retain a full-quality realisation on the canvas.
     // Explicit continuous rendering and capture retain their normal cadence.
     const settling = snapshot || (adaptive && !this.dirty && !this.continuousRender &&
       (now >= this.settleAt || (this.refining && this.settleAt === Infinity)));
-    if (!(this.dirty || this.refining || this.continuousRender || settling ||
+    if (!(this.dirty || this.refining || this.continuousRender || adapting || settling ||
       (!adaptive && this.obs.presentMode === 1 && !this.obs.freezeDetectorNoise))) {
       this.perfMonitor.notifyIdleTick();
       return null;
@@ -445,7 +456,7 @@ export class RendererSession {
       settling,
       !settling && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
     );
-    this.settleAt = settling ? Infinity : now + 220;
+    this.settleAt = settling && !adapting ? Infinity : now + 220;
     this.lastTelemetry = tel;
     this.perfMonitor.recordRenderedRafFrame(
       now,

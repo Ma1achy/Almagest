@@ -10,6 +10,8 @@
 
 
 struct AutoExposureUniform {
+  // Physical program codes 2..6 reuse cfg1.w as exposure index,
+  // cfg2.xyz as base f-number, shutter seconds and sky surface brightness.
   // x = enabled (0/1), y = metering_mode (0=whole, 1=centre, 2=spot_galaxy), z = low_pct, w = high_pct
   cfg0: vec4<f32>,
   // x = dt_sec, y = tau_brighten_sec, z = tau_darken_sec, w = target_key_lum
@@ -22,7 +24,7 @@ struct AutoExposureUniform {
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> u_ae: AutoExposureUniform;
-@group(0) @binding(2) var<storage, read> fg_emission_ro: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read> optical_flux: array<vec4<f32>>;
 @group(0) @binding(3) var<storage, read_write> hist_bins: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
@@ -53,10 +55,15 @@ fn build_lum_histogram(
     let py = gid.y * 4u + 1u;
 
     if (px < w_u && py < h_u) {
-      let em = max(fg_emission_ro[py * w_u + px].xyz, vec3<f32>(0.0));
+      let em = max(optical_flux[py * w_u + px].xyz, vec3<f32>(0.0));
       let c_w = em * obs.display_weights.xyz;
-      let lum = dot(c_w, vec3f(0.212639006, 0.715168679, 0.072192315));
+      var lum = dot(c_w, vec3f(0.212639006, 0.715168679, 0.072192315));
 
+      // Bin surface brightness, independent of render tier and display gain.
+      let physical = u_ae.cfg0.x > 1.5;
+      if (physical) {
+        lum = dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x + u_ae.cfg2.z;
+      }
       let p_f = vec2<f32>(f32(px), f32(py));
       let scr = vec2<f32>(f32(w_u), f32(h_u));
       let mode = u32(round(u_ae.cfg0.y));
@@ -74,6 +81,9 @@ fn build_lum_histogram(
         meter_w = select(0u, u32(clamp(round(12.0 * exp(-0.9 * r2_s)), 1.0, 12.0)), r2_s < 2.25);
       }
 
+      if (physical && mode == 2u) {
+        meter_w = select(0u,4u,distance(p_f,u_ae.cfg3.xy)<u_ae.cfg3.z);
+      }
       if (meter_w > 0u) {
         var bin_idx = 0u;
         if (lum > exp2(AUTO_EXPOSURE_MIN_LOG2)) {
@@ -116,6 +126,53 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   var active_w: u32 = 0u;
   for (var b: u32 = 1u; b < AUTO_EXPOSURE_HIST_BINS; b = b + 1u) {
     active_w = active_w + sh_counts[b];
+  }
+
+  // ISO 2720 reflected light equation, K=12.5. ISO 2721 concerns
+  // automatic camera controls. This virtual program line is our own.
+  // State for physical modes = shutter seconds, f-number, cd/m², ISO.
+  let program = u_ae.cfg0.x;
+  if (program > 1.5) {
+    var sum = 0.0;
+    var logs = 0.0;
+    var cumulative = 0u;
+    var highlight = 0.0;
+    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
+      let ev = mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,(f32(i)-.5)/63.0);
+      sum += exp2(ev)*f32(sh_counts[i]);
+      logs += ev*f32(sh_counts[i]);
+      if (f32(cumulative)<.995*f32(active_w)) { highlight=exp2(ev); }
+      cumulative += sh_counts[i];
+    }
+    let weight = max(1.,f32(active_w));
+    // Evaluative approximation protects the brightest half percent.
+    let average = select(sum/weight,max(exp2(logs/weight),highlight/32.),u_ae.cfg0.y==0.);
+    // V-band approximation, 1 nMgy/arcsec² = 22.5 AB mag/arcsec².
+    var L = max(1e-10,average*1.08e-4);
+    if (u_ae.cfg3.w==0. && auto_exp_state[2]>0.) {
+      L = exp2(mix(log2(auto_exp_state[2]),log2(L),1.-exp(-u_ae.cfg1.x/u_ae.cfg1.y)));
+    }
+    let base = u_ae.cfg2.x;
+    var N = base;
+    var t = u_ae.cfg2.y;
+    var iso = u_ae.cfg1.w;
+    if (program < 6.) {
+      if (program == 2.) { iso=100.; }
+      let rate = L*iso/12.5;
+      // On a tracking mount, favour photons before increasing gain.
+      // Keep diffraction below a pixel tenth by opening the virtual pupil.
+      if (program != 4.) {
+        let preferred = select(select(300.,120.,program==3.),t,program==5.);
+        N = clamp(sqrt(rate*preferred),.5*base,base);
+      }
+      if (program != 5.) { t = clamp(N*N/rate,.05,3600.); }
+      if (program == 2.) { iso = clamp(12.5*N*N/(L*t),100.,102400.); }
+    }
+    auto_exp_state[0]=t;
+    auto_exp_state[1]=N;
+    auto_exp_state[2]=L;
+    auto_exp_state[3]=iso;
+    return;
   }
 
   let min_mult = max(u_ae.cfg2.x, 0.02);
