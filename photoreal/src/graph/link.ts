@@ -1,7 +1,12 @@
 import type { ObsState, PersistentGalaxyState } from '../photometric/types';
 import { PHYSICAL_CAMERA_PRESETS } from '../photometric/camera-optics';
-import { SURVEY_PRESETS } from '../photometric/spectra';
+import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
 import { continuousWavelengthTriplet } from '../session/defaults';
+
+export const surveys = {
+  sdss: 'sdss_opt', decals: 'legacy_grz', hst: 'hst_true_halpha', jwst: 'phangs_jwst',
+  euclid: 'euclid_ero', roman: 'roman_wfi', galex: 'galex_uv',
+} as const;
 
 // The renderer still consumes the flat v4 fields. Keep one live copy and
 // translate at the URL boundary, before resolving the camera and its pose.
@@ -42,7 +47,18 @@ export function restoreGraph(state: Saved) {
   const view=old('viewSurveyMode');
   if (typeof view==='string' && ['mode_a','sdss','decals','hst','jwst','euclid','roman','galex'].includes(view))
     obs.viewSurveyMode ??= view as ObsState['viewSurveyMode'];
-  const survey=old('surveyPreset');
+  const survey=old('surveyPreset') ?? (obs.viewSurveyMode && obs.viewSurveyMode!=='mode_a'
+    ? surveys[obs.viewSurveyMode] : undefined);
+  if (survey==='custom_bands') {
+    obs.surveyPreset='custom_bands';
+    const ids=obs.bandIds ?? [old('bandR'),old('bandG'),old('bandB')];
+    const bands=ids.map(id=>REGISTERED_BANDS.find(b=>b.id===id));
+    if (bands.length===3 && bands.every(b=>!!b)) {
+      obs.bandIds ??= bands.map(b=>b.id) as ObsState['bandIds'];
+      obs.bandWavelengthsUm ??= bands.map(b=>b.effectiveWavelengthUm) as ObsState['bandWavelengthsUm'];
+      obs.bandLabels ??= bands.map(b=>b.id) as ObsState['bandLabels'];
+    }
+  }
   if (typeof survey==='string' && Object.hasOwn(SURVEY_PRESETS,survey)) {
     const preset=SURVEY_PRESETS[survey as keyof typeof SURVEY_PRESETS];
     obs.surveyPreset ??= preset.id;

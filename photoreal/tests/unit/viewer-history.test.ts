@@ -36,3 +36,16 @@ test('legacy permalink round-trips through the graph without resetting capture o
   expect(saved.version).toBe('galaxy-jepa-s0-v5');
   expect(saved.obs).toEqual(restored.obs);
 });
+
+test('legacy survey shortcuts expand only missing bands and preserve custom assignments',()=>{
+  const decode=(controls:Record<string,string>)=>readLink(encodeStateToHash({
+    version:'galaxy-jepa-s0-v4',params:{},camera:{},obs:{},controls,
+  } as unknown as PersistentGalaxyState))!;
+  const sdss=decode({viewSurveyMode:'sdss'});
+  expect(sdss.obs.surveyPreset).toBe('sdss_opt');
+  const [r,g,b]=sdss.obs.bandIds;
+  const custom=decode({surveyPreset:'custom_bands',bandR:b,bandG:g,bandB:r});
+  expect(custom.obs.bandIds).toEqual([b,g,r]);
+  expect(readLink(encodeStateToHash(custom,true))!.obs.bandWavelengthsUm)
+    .toEqual([...sdss.obs.bandWavelengthsUm].reverse());
+});

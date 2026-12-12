@@ -1,4 +1,4 @@
-import { compile, currentGraph, graph, library, type Stage } from '../graph/observe';
+import { compile, currentGraph, graph, type Stage } from '../graph/observe';
 import { filmDevice } from '../photometric/film/device';
 import { instrumentFor } from '../rosse-core/camera-state';
 import type { RendererSession } from '../session/renderer-session';
@@ -6,9 +6,12 @@ import { element as el, observeButton as button } from './fields';
 import type { ViewerHistory } from './history';
 import type { Control } from './schema';
 import { editor } from './observe-editor';
+import { choices } from './device-picker';
+import { SURVEY_PRESETS } from '../photometric/spectra';
 import './observe.css';
 
-export function installObserve(session:RendererSession, controls:Control[], history:ViewerHistory, changed:()=>void) {
+export function installObserve(session:RendererSession, controls:Control[], history:ViewerHistory, changed:()=>void, refreshPanel:()=>void) {
+  let active:Stage='Exposure';
   const o=session.obs;
   const body=el('div','observe body-camera');
   const reading=el('p','og-foot');
@@ -40,26 +43,40 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       const list=el('div','og-list');
       const filters=el('div','og-filters');
       const table=el('div','og-table');
+      const search=el('input','og-search');
+      search.type='search';
+      search.placeholder='Find a device or band';
+      search.ariaLabel=search.placeholder;
       list.append(filters,table);
       const selected=currentGraph(o).device;
+      const match=()=>{
+        const query=search.value.trim().toLowerCase();
+        for (const row of table.querySelectorAll('button')) row.hidden=!row.textContent?.toLowerCase().includes(query);
+      };
+      search.oninput=match;
       function filter(type:string) {
-        filters.replaceChildren(...['All devices','Electronic','Film','Instant'].map(v=>button(v,()=>filter(v),v===type)));
+        filters.replaceChildren(search,...['All devices','Electronic','Film','Instant'].map(v=>button(v,()=>filter(v),v===type)));
         table.replaceChildren();
-        for (const d of library) {
+        for (const d of choices(o.surveyPreset)) {
           const stock='film' in d ? filmDevice(d.film) : null;
           const medium=stock ? stock.reflection ? 'Instant' : 'Film' : 'Electronic';
           if (type!=='All devices' && type!==medium) continue;
           const row=button('',()=>{
             const plan=compile(graph(d));
+            active='survey' in d && d.survey.startsWith('custom_') ? 'Filters' : 'Exposure';
             edit(()=>plan.install(session));
             close();
-          },selected===d);
-          row.append(el('b','',d.name),el('span','',stock ? stock.lens.focalMm+' mm · ISO '+stock.stock.params.iso :
-            'survey' in d ? d.ideal ? '4 m · BVI + Hα' : d.survey==='sdss_opt' ? '2.5 m · i r g' :
-              d.survey==='jwst_nircam' ? '6.5 m · F335M / F200W / F115W' : '2.4 m · BVI + Hα' : ''),
-            el('small','',medium),el('span','','Use  ↗'));
+          },selected===d || ('film' in d && 'film' in selected && d.film===selected.film) ||
+            ('survey' in d && 'survey' in selected && !selected.ideal && !d.ideal &&
+              d.survey===selected.survey && (d.view??'mode_a')===(selected.view??'mode_a') &&
+              (d.survey.startsWith('custom_') ? !d.instrument : d.instrument===selected.instrument)));
+          const detail='film' in d ? stock!.lens.focalMm+' mm · ISO '+stock!.stock.params.iso :
+            d.instrument ? 'Use with current filters' : d.survey==='custom_lambda' ? 'Choose a wavelength' :
+            d.survey==='custom_bands' ? 'Choose each RGB band' : SURVEY_PRESETS[d.survey].bandLabels.join(' · ');
+          row.append(el('b','',d.name),el('span','',detail),el('small','',medium),el('span','','Use  ↗'));
           table.append(row);
         }
+        match();
       }
       filter('All devices');
       dialog.append(list,el('p','og-foot','Retains scene and pointing. Film uses estimated response and a tracked manual exposure.'));
@@ -69,84 +86,68 @@ export function installObserve(session:RendererSession, controls:Control[], hist
   const field=(id:string)=>controls.find(c=>c.id===id)!;
   function refresh(visible:boolean) {
     body.hidden=!visible;
-    if (!visible) return;
+    if (!visible) return active;
     const g=currentGraph(o);
     const instrument=instrumentFor(o);
     const film='film' in g.device ? filmDevice(g.device.film) : null;
     const fixed=film && film.lens.fRange![0]===film.lens.fRange![1];
     const mode=film && (o.filmAutomatic ?? true) ? o.filmProgram ?? (fixed?'Auto':'Tv') : 'M';
     const top=el('div','og-header');
-    top.append(el('b','','Imaging device'),button('Browse library',()=>show()));
-    const name=el('div','og-header');
-    name.append(el('strong','',g.device.name),button('Open graph ↗',()=>show('Exposure')));
+    const name=el('div','og-name');
+    name.append(el('small','','Imaging device'),el('strong','',g.device.name));
+    top.append(name,button('Browse library',()=>show()),button('Open graph ↗',()=>show(active)));
     const strip=el('div','og-strip');
-    for (const n of g.nodes.slice(2)) strip.append(button(n.id==='Processing'?'Process':n.id,()=>show(n.id)));
+    strip.setAttribute('role','group');
+    strip.ariaLabel='Imaging stages';
+    for (const n of g.nodes.slice(2)) {
+      const tab=button(n.id==='Processing'?'Process':n.id,()=>{
+        active=n.id;
+        refreshPanel();
+        body.querySelector<HTMLElement>('.og-strip .active')?.focus({preventScroll:true});
+      },active===n.id);
+      tab.ariaPressed=String(active===n.id);
+      strip.append(tab);
+    }
     const modes=el('div','og-strip modes');
-    for (const m of ['M','Av','Tv','P','Auto'] as const) {
+    modes.setAttribute('role','group');
+    modes.ariaLabel='Exposure mode';
+    const labels={M:'Manual',Av:'Aperture priority',Tv:'Shutter priority',P:'Program',Auto:'Automatic'};
+    modes.append(el('small','',film?labels[mode]:'Manual exposure'));
+    if (film) for (const m of ['M','Av','Tv','P','Auto'] as const) {
+      if (fixed && m!=='M' && m!=='Auto') continue;
       const option=button(m,()=>edit(()=>{
         o.filmAutomatic=m!=='M';
         o.filmProgram=m==='M'?undefined:m;
-        if (film && m==='Tv' && (o.filmSeconds??0)>film.body.shutterS![1]!) o.filmSeconds=1/60;
+        if (m==='Tv' && (o.filmSeconds??0)>film.body.shutterS![1]!) o.filmSeconds=1/60;
       }),mode===m);
       option.ariaPressed=String(mode===m);
-      option.title=film ? ({M:'Manual',Av:'Aperture priority',Tv:'Shutter priority',P:'Program · target 1/125 s',Auto:'Auto · reciprocal focal length'})[m] : 'Manual exposure · instrument gain';
-      option.disabled=!film || (!!fixed && m!=='M' && m!=='Auto');
+      option.title=labels[m];
       modes.append(option);
     }
-    const grid=el('div','og-grid');
-    function dial(label:string, value:string|number, unit:string, id?:string) {
-      const cell=el('label','og-dial');
-      cell.append(el('small','',label));
-      const c=id && field(id);
-      if (c && c.range) {
-        const input=el('input');
-        const [min,max,step]=c.range;
-        Object.assign(input,{type:'number',inputMode:'decimal',value,min,max,step:'any'});
-        input.ariaLabel=label;
-        input.onchange=()=>{
-          if (!Number.isFinite(input.valueAsNumber)) {input.value=String(value);return;}
-          const n=Math.max(min,Math.min(max,input.valueAsNumber));
-          edit(()=>c.write!(step===1?Math.round(n):n));
-        };
-        input.onkeydown=e=>{if (e.key==='Enter') input.blur();};
-        cell.append(input);
-      } else cell.append(el('span','',String(value)));
-      cell.append(el('small','',unit));
-      grid.append(cell);
+    if (!film) {
+      const seconds=Number(field('exposureTimeSec').read!());
+      const count=Number(field('stackCount').read!());
+      modes.append(el('span','',count+' × '+seconds+' s · '+Number((seconds*count).toFixed(3))+' s / band'));
     }
-    const focal=o.focalLengthM ? o.focalLengthM*1000 :
-      session.camera.deviceId===instrument.presetId && session.camera.focalLength_mm
-        ? session.camera.focalLength_mm : instrument.focalLengthM*1000;
-    dial('Focal length',film?.lens.focalMm??Number(focal.toFixed(2)),'mm',
-      !film && field('focalLength_mm').visibleWhen!()?'focalLength_mm':undefined);
-    const seconds=Number(Number(field(film?'filmSeconds':'exposureTimeSec').read!()).toPrecision(6));
-    if (film) {
-      const manual=mode==='M'||mode==='Av';
-      dial('Aperture',fixed?film.lens.fRange![0]!:manual?o.filmAperture??1.8:'Auto','ƒ',!fixed && manual?'filmAperture':undefined);
-      const timed=mode==='M'||mode==='Tv';
-      dial('Shutter',timed?seconds:'Auto','s',timed?'filmSeconds':undefined);
-      dial('ISO · meter',o.filmIndex??film.stock.params.iso,'EI','filmIndex');
-    } else {
-      dial('Aperture',field('apertureDiameterM').read!() as number,'m','apertureDiameterM');
-      dial('Shutter',seconds,'s','exposureTimeSec');
-      dial('ISO',instrument.detectorType.toUpperCase(),'fixed');
-    }
-    const meter=el('label','og-meter',film?'Metering':'Stretch metering');
-    const select=el('select');
-    const choices=film?field('filmMeter'):field('meteringMode');
-    for (const [title,value] of Object.entries(choices.options!)) select.append(new Option(title,String(value)));
-    select.value=String(choices.read!()??'centre_weighted');
-    select.onchange=()=>edit(()=>{choices.write!(select.value);if (!film) o.autoExposure=true;});
-    meter.append(select);
-    const total=Number(field('stackCount').read!());
-    const note=film ? (mode==='M'?'Manual · ISO affects metering only': 'Metered · '+mode) +
-      (o.filmTracking?' · Tracked':' · Untracked') :
-      total+' × '+seconds+' s   ·   '+Number((seconds*total).toFixed(3))+' s / band   ·   Manual capture';
-    body.replaceChildren(top,name,strip,modes,grid,meter,el('p','og-foot',note));
-    if (film && mode!=='M') {
+    const help:Partial<Record<Stage,string>>={
+      Optics:film ? film.lens.focalMm+' mm lens · '+(fixed?'Fixed at ƒ/'+film.lens.fRange![0]:'Crop sets the recorded area.') :
+        instrument.presetId==='ideal_space' ? 'Focal length sets framing. Aperture sets light collection.' :
+        (o.focalLengthM??instrument.focalLengthM)+' m focal length · Fixed survey aperture.',
+      Filters:film?'The emulsion sets the spectral response.':o.surveyPreset==='custom_lambda' ?
+        'Set the centre wavelength in micrometres.':'Choose the band recorded for each colour.',
+      Exposure:film?'Tracking compensates for the rotation of Earth.':'Set the duration and number of exposures per band.',
+      Medium:film?'Film speed · ISO '+film.stock.params.iso+' · Fixed by the film stock.' :
+        instrument.detectorType.toUpperCase()+' detector · Noise is inherent to the sensor.',
+      Processing:film?film.reflection?'Temperature and time control dye transfer.':'The film profile sets development and scanning.' :
+        o.surveyPreset==='hst_true_halpha'?'Mix hydrogen emission into the colour image.':'The selected bands form the colour image.',
+      Display:film?'The film reader sets the final colour and contrast.':'Adjust the finished image without changing capture.',
+    };
+    body.replaceChildren(top,modes,strip,el('p','og-help',help[active]));
+    if (film && mode!=='M' && active==='Exposure') {
       reading.textContent=session.renderer.filmReading || 'Metering…';
       body.append(reading);
     }
+    return active;
   }
   return {body,refresh,updateMeter:()=>{
     if (reading.isConnected && session.renderer.filmReading) reading.textContent=session.renderer.filmReading;

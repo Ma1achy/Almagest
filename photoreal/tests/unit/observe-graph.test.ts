@@ -37,3 +37,19 @@ it('checks inputs before committing edits and lowers the direct route',()=>{
   g.nodes[1]!.source='Propagation';
   expect(()=>compile(g)).toThrow();
 });
+
+it('assigns the 36 inventory controls once and omits merged and retired widgets',()=>{
+  const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
+  const added=['focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const moved=ids.filter(id=>!added.includes(id));
+  expect(moved).toHaveLength(36);
+  expect(new Set(moved).size).toBe(36);
+  for (const key of ['viewSurveyMode','surveyPreset','cameraPreset','enableDetectorNoise','ccdBleed','artefactMode'])
+    expect(ids).not.toContain(key);
+  for (const device of library) {
+    const keys=graph(device).nodes.flatMap(n=>n.controls);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.includes('filmSeconds')).toBe('film' in device);
+    expect(keys.includes('exposureTimeSec')).toBe('survey' in device);
+  }
+});

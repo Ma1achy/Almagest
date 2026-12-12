@@ -1,12 +1,13 @@
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
+import { SURVEY_PRESETS } from '../photometric/spectra';
 import { instrumentFor } from '../rosse-core/camera-state';
 import type { ObsState, SurveyPresetId } from '../photometric/types';
 import type { RendererSession } from '../session/renderer-session';
 
-type Device = {name:string} & (
+export type Device = {name:string} & (
   | {film:FilmId}
-  | {survey:SurveyPresetId; ideal?:boolean}
+  | {survey:SurveyPresetId; ideal?:boolean; view?:ObsState['viewSurveyMode']; instrument?:ObsState['cameraPreset']}
 );
 export const library: readonly Device[] = [
   {name:'Hubble ACS', survey:'hst_true_halpha'},
@@ -21,7 +22,8 @@ export const library: readonly Device[] = [
 type Port = 'Radiance'|'Irradiance'|'Filtered'|'Dose'|'Charge'|'Density'|'Colour'|'Encoded';
 export type Stage = 'Scene'|'Propagation'|'Optics'|'Filters'|'Exposure'|'Medium'|'Processing'|'Display';
 export type Tap = 'raster'|'scene'|'optics'|'calibrated'|'display'|'density';
-type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm';
+type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm'
+  | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics';
 export interface Part {
   id: Stage;
   source: Stage | null;
@@ -35,7 +37,10 @@ export interface Graph {device:Device; nodes:Part[]}
 // Single-product graphs. The source of Optics is the one switchable edge.
 // Keep the inactive propagation part available for reconnecting.
 export function graph(device:Device, direct=false): Graph {
-  const film = 'film' in device;
+  return {device,nodes:parts('film' in device,direct)};
+}
+
+function parts(film:boolean, direct=false):Part[] {
   const recorded = film ? 'Density' : 'Charge';
   const lens = film ? 'scene' : 'optics';
   const detector = film ? 'density' : 'calibrated';
@@ -44,26 +49,54 @@ export function graph(device:Device, direct=false): Graph {
     const source = id==='Optics' && direct ? 'Scene' : nodes.at(-1)?.id ?? null;
     nodes.push({id,source,input,output,tap,controls});
   }
-  add('Scene',null,'Radiance','raster','enableDeepField','deepFieldDensity','cirrusStrength','filmSkyMag');
-  add('Propagation','Radiance','Radiance','scene','enableLensing','lensMode','einsteinRadius','lensAxisRatioQ','enableLensedSource');
-  add('Optics','Radiance','Irradiance',lens,'cameraPreset','focalLength_mm','apertureDiameterM','filmAperture','filmCrop');
-  add('Filters','Irradiance','Filtered',lens,'surveyPreset','log10LambdaUm','bandR','bandG','bandB');
-  add('Exposure','Filtered','Dose',detector,'filmSeconds','filmTracking','filmMeter','exposureTimeSec','stackCount');
-  add('Medium','Dose',recorded,detector,'filmDevice','filmIndex','freezeDetectorNoise','ccdBleed');
-  add('Processing',recorded,'Colour',film?'display':detector,'filmTemperatureC','filmDevelopmentMin','halphaNarrowbandWeight','autoExposure','displayGainMult');
-  add('Display','Colour','Encoded','display','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
-  return {device,nodes};
+  add('Scene',null,'Radiance','raster','enableDeepField','deepFieldDensity','cirrusStrength','toggleIsolated',
+    film?'filmSkyMag':'observerLocation');
+  add('Propagation','Radiance','Radiance','scene','enableLensing','lensMode','einsteinRadius','lensAxisRatioQ',
+    'lensCoreRadius','lensPaDeg','shearGamma','enableLensedSource','sourceScale','lensLock','sourceOffsetX',
+    'sourceOffsetY','sourceRedshiftZ','showCriticalCaustics');
+  if (film) {
+    add('Optics','Radiance','Irradiance',lens,'filmAperture','filmCrop');
+    add('Filters','Irradiance','Filtered',lens);
+    add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong');
+    add('Medium','Dose',recorded,detector);
+    add('Processing',recorded,'Colour','display','filmTemperatureC','filmDevelopmentMin');
+    add('Display','Colour','Encoded','display');
+  } else {
+    add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
+    add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
+    add('Exposure','Filtered','Dose',detector,'exposureTimeSec','stackCount','freezeDetectorNoise');
+    add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');
+    add('Processing',recorded,'Colour',detector,'halphaNarrowbandWeight');
+    add('Display','Colour','Encoded','display','presentMode','autoExposure','meteringMode','adaptationTimeSec',
+      'displayGainMult','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
+  }
+  return nodes;
+}
+
+// Both inspectors use this same ownership table. Only Scene and Propagation
+// live outside the six device stages in the dock.
+export const stageFor = new Map<string,Stage>();
+for (const node of [...parts(true),...parts(false)]) {
+  for (const id of node.controls) stageFor.set(id,node.id);
 }
 
 export function currentGraph(o:ObsState):Graph {
-  const camera = instrumentFor(o);
-  const stock = o.filmDevice;
-  const device = stock && stock!=='telescope'
-    ? library.find(d=>'film' in d && d.film===stock) ?? {name:stock,film:stock}
-    : library.find(d=>'survey' in d && (camera.presetId==='ideal_space' ? d.ideal :
-        !d.ideal && d.survey===o.surveyPreset && !o.cameraPreset))
-      ?? {name:camera.label,survey:o.surveyPreset};
-  return graph(device,o.directRadiance);
+  const stock=o.filmDevice;
+  if (stock && stock!=='telescope') {
+    const device=library.find(d=>'film' in d && d.film===stock);
+    return graph(device ?? {name:stock.replaceAll('_',' '),film:stock},o.directRadiance);
+  }
+  const camera=instrumentFor(o);
+  const survey=o.surveyPreset;
+  const view=o.viewSurveyMode;
+  const forced=view && view!=='mode_a';
+  const preset=library.find(d=>'survey' in d && d.survey===survey && !forced &&
+    (d.ideal ? camera.presetId==='ideal_space' : !o.cameraPreset && !o.telescopeOptics));
+  if (preset) return graph(preset,o.directRadiance);
+  const name=survey==='custom_lambda' ? 'Custom wavelength' : survey==='custom_bands' ? 'Custom channels' :
+    forced ? 'Survey view · '+camera.label : o.cameraPreset || o.telescopeOptics ? camera.label :
+    SURVEY_PRESETS[survey]?.label ?? camera.label;
+  return graph({name,survey,view,instrument:o.cameraPreset},o.directRadiance);
 }
 
 // Resolve in dependency order before mutating session state. Only the existing
@@ -90,7 +123,7 @@ export function compile(g:Graph) {
     o.directRadiance=direct || undefined;
     if (direct) o.enableLensing=false;
   };
-  function install(session:Pick<RendererSession,'obs'|'applySurveyPreset'>) {
+  function install(session:Pick<RendererSession,'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'>) {
     const o=session.obs, d=g.device;
     if ('film' in d) {
       const {lens}=filmDevice(d.film);
@@ -99,9 +132,22 @@ export function compile(g:Graph) {
         filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
     } else {
       o.filmDevice=undefined;
-      o.viewSurveyMode='mode_a';
+      const previous=instrumentFor(o);
+      o.viewSurveyMode=d.view ?? 'mode_a';
       o.telescopeOptics=undefined;
-      session.applySurveyPreset(d.survey);
+      if (d.survey==='custom_lambda' || d.survey==='custom_bands') {
+        o.cameraPreset=d.instrument ?? previous.presetId;
+        if (d.survey==='custom_lambda') session.applyContinuousWavelength(o.bandWavelengthsUm[1]);
+        else {
+          if (o.surveyPreset==='custom_lambda') session.customBands=[...SURVEY_PRESETS.hst_true_halpha.bandIds];
+          session.applySurveyPreset(d.survey);
+        }
+      } else session.applySurveyPreset(d.survey);
+      if (d.instrument) {
+        o.cameraPreset=d.instrument;
+        o.apertureDiameterM=o.focalLengthM=o.exposureTimeSec=o.stackCount=undefined;
+        o.spikeMode=defaultSpikeModeForCameraPreset(d.instrument);
+      }
       if (d.ideal) {
         o.cameraPreset='ideal_space';
         o.stackCount=undefined;

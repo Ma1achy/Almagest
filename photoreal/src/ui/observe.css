@@ -1,26 +1,26 @@
-.observe button,.og-meter select {
+.observe button {
   color:var(--label);background:#202020;border:var(--hairline);border-radius:1px;
   padding:7px 11px;min-height:34px;cursor:pointer;font-size:13px;font-weight:550;touch-action:manipulation
 }
 .observe button:disabled{opacity:.45;cursor:default}
 .observe button:hover:enabled{background:#333}
 .observe button.active,.observe button.active:hover{background:#342317;border-color:#ad5924;color:var(--accent)}
-.og-header,.og-tools,.og-meter {display:flex;align-items:center;gap:8px}
+.og-header,.og-tools {display:flex;align-items:center;gap:8px}
 .og-header>:first-child,.og-tools small{margin-right:auto}
 .og-header strong{font-size:18px;line-height:1.25}
-.body-camera{padding:12px 0;border-bottom:var(--hairline)}
-.body-camera .og-header{margin-bottom:8px}
-.og-strip{display:flex;margin:10px 0}
+.body-camera{padding:12px 0 0}
+.og-name{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.og-name small,.og-help,.modes{font:13px/1.4 system-ui;color:var(--muted)}
+.og-name strong{color:var(--label)}
+.body-camera .og-header button{flex:none;padding:6px 8px}
+.og-strip{display:flex;align-items:center;margin:8px 0}
 .og-strip button{padding:2px;font-size:11px;flex:1}
+.og-strip.modes{justify-content:space-between;gap:4px}
 .og-strip.modes button{font-size:13px}
-.og-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.og-dial{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;padding:9px;background:var(--raised);border:var(--hairline);font:18px var(--mono)}
-.og-dial small{font:12px system-ui;color:var(--muted)}
-.og-dial small:first-child{grid-column:1/-1}
-.og-dial input{appearance:textfield;min-width:0;width:100%;background:transparent;border:0;padding:0;color:white}
-.og-dial input::-webkit-inner-spin-button{appearance:none}
-.og-dial:focus-within{border-color:var(--accent)}
-.og-meter{justify-content:space-between;margin:12px 0}
+.modes small{font-size:13px;color:var(--label);margin-right:auto}
+.og-help{margin:10px 0 5px}
+#gui-dock:has(.body-camera:not([hidden])) section[data-tab=observation]{padding-top:0}
+#gui-dock:has(.body-camera:not([hidden])) section[data-tab=observation] h2{display:none}
 .og-foot,.og-caption,.og-tools small,.og-inspector>small {font:12px/1.5 var(--mono);color:#bfbfbf;margin:0}
 dialog.observe{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);width:100%;height:100dvh;max-width:none;max-height:none;border:0;background:#0c0c0d;color:white;overflow:hidden}
 dialog.observe[open]{display:flex;flex-direction:column}
@@ -79,12 +79,42 @@ dialog.observe>.og-foot{padding:10px 20px;border-top:var(--hairline)}
  dialog.observe>.og-header,.og-tools,dialog.observe>.og-foot{padding:8px;gap:5px}
  .og-header strong{font-size:15px}
  .observe button{padding:5px 7px;min-height:42px}
- .og-strip button{padding:1px;font-size:10px}
+ .og-strip button{padding:1px;font-size:11px;min-height:44px}
+ .body-camera .og-header{gap:4px}
+ .body-camera .og-header button{font-size:12px;padding:4px}
+ .body-camera{padding-top:6px}
+ .og-strip{margin:5px 0}
+ .og-help{margin:6px 0}
+ section[data-tab=observation] .field input[type=number],section[data-tab=observation] .field select{font-size:16px}
  .og-card{padding-bottom:42px}
  .og-tools small,dialog.observe>.og-foot{font-size:10px}
- .og-meter select,.og-inspector .field input[type=number],.og-inspector .field select{font-size:16px}
+ .og-inspector .field input[type=number],.og-inspector .field select{font-size:16px}
  .og-board .og-card button.in,.og-board .og-card button.out{padding:0}
  .og-card img{aspect-ratio:2.85;margin-top:5px}
  .og-card>small{font-size:11px}
  .og-inspector .og-caption{font:12px/1.5 system-ui}
+}
+
+@media(max-width:580px){
+ /* Keep all three exposure rows in reach on a portrait phone. Align the
+    optical centre with the remaining sky just as the default sheet does. */
+ .viewer-panel.expanded:has(.body-camera:not([hidden])){
+   height:79dvh;max-height:79dvh;--row:44px
+ }
+ #viewport-root:not(.ui-cinema-hidden):has(.viewer-panel.expanded:not([hidden]) .body-camera:not([hidden])) > canvas{
+   transform:translateY(-39.5%)
+ }
+ .viewer-panel:has(.body-camera:not([hidden])) .panel-footer{padding-block:4px}
+ .og-strip:not(.modes){display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+ .og-strip:not(.modes) button{font-size:clamp(9px,2.8vw,12px);padding:0}
+ .body-camera .og-header button{min-height:44px}
+ .modes{flex-wrap:wrap}
+ .modes button{min-width:44px}
+ .og-name strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+}
+.og-search{min-width:0;margin:8px;padding:10px;font:16px system-ui;color:white;background:#181818;border:var(--hairline)}
+.og-table button[hidden]{display:none}
+@media(max-width:850px){
+ .og-filters{flex-wrap:wrap}
+ .og-search{flex:1 0 90%;min-height:44px}
 }

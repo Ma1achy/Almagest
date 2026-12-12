@@ -99,16 +99,16 @@ export function editor(dialog:HTMLDialogElement,session:RendererSession,controls
     updateImages();
     for (const key of n.controls) {
       const c=controls.find(item=>item.id===key);
-      if (!c || c.visibleWhen?.()===false || (key==='filmDevice' && !('film' in g.device))) continue;
-      const {row,sync}=createField({...c,id:'graph-'+key,help:undefined},(value,ongoing)=>{
-        const apply=()=>c.write!(value);
+      if (!c || c.visibleWhen?.()===false) continue;
+      const {row,sync}=createField({...c,id:'graph-'+key},(value,ongoing)=>{
+        const apply=()=>c.action ? c.action() : c.write!(value);
         if (ongoing) apply(); else history.edit(apply);
         changed();
         sync();
         if (!c.range) draw(); else {describe();batch();}
       });
       sync();
-      for (const input of row.querySelectorAll<HTMLInputElement>('select,input,button')) input.disabled=!edit;
+      for (const input of row.querySelectorAll<HTMLInputElement>('select,input,button')) input.disabled=!edit || !!c.lockedWhen?.();
       inspector.append(row);
     }
     if (n.id==='Medium' && 'film' in g.device) {
