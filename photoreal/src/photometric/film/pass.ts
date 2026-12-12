@@ -7,6 +7,7 @@ import { filmParameters, type FilmFrame } from './parameters';
 // share the same pipelines, including the four extra integral-print passes.
 const bindings = {
   meter: [0,1,3], prefix_rows: [0,1,2], project: [0,1,2,3,4],
+  scatter_x: [0,1,2], scatter_y: [0,1,2],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1],
@@ -30,7 +31,7 @@ export class FilmPass {
     const allocate = (size = this.stride*height*16) => device.createBuffer({
       size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     });
-    this.parameters = allocate(8192);
+    this.parameters = allocate(16384);
     const texture = grainTexture();
     this.grain = allocate(texture.byteLength);
     device.queue.writeBuffer(this.grain,0,texture);
@@ -103,7 +104,11 @@ export class FilmPass {
     run('project',a,b);
     run('lens_x',b,a);
     run('lens_y',a,b);
-    run('prefix_rows',b,this.rows);
+    // Keep b sharp for direct exposure. Only the reflected paths
+    // sample the irradiated source, via its horizontal integrals.
+    run('scatter_x',b,this.rows);
+    run('scatter_y',this.rows,a);
+    run('prefix_rows',a,this.rows);
     run('negative',b,a);
     if (params[40]) {
       run('dye_x',a,b);

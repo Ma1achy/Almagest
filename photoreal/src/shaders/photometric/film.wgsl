@@ -148,8 +148,18 @@ fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0)
 @compute @workgroup_size(8,8)
 fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)); }
 
-// Integrate the critical-angle jump as a narrow annulus plus a broader
-// return. A sharp cutoff at the centre would miss sub-pixel energy.
+// Irradiation and angular dispersion on the return legs. Apply to
+// individual layers before integrating the displaced source.
+fn scatter(p: vec2i, axis: vec2i) {
+  if (any(p>=size())) { return; }
+  let sigma = vec3f(38.0/cfg[0].z);
+  dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
+}
+@compute @workgroup_size(8,8)
+fn scatter_x(@builtin(global_invocation_id) g: vec3u) { scatter(vec2i(g.xy),vec2i(1,0)); }
+@compute @workgroup_size(8,8)
+fn scatter_y(@builtin(global_invocation_id) g: vec3u) { scatter(vec2i(g.xy),vec2i(0,1)); }
+
 fn disc(p: vec2i, radius: f32, inner: f32, pentagon: bool) -> vec3f {
   let r = max(radius,0.75);
   let n = i32(ceil(r));
@@ -236,11 +246,17 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let veil = vec3f(src[idx(p)].a);
   e = e*0.992+veil*0.008+cfg[10].z*ghost*vec3f(0.65,1,0.8);
   if (cfg[8].x>0.0) {
-    let ring = disc(p,r*1.09,0.84,false);
-    let diffuse = veil;
-    // Sensitometry already includes returned light on uniform patches.
-    // Redistribute that fraction without moving the measured speed point.
-    e = (e+cfg[8].xyz*(0.40*ring+0.60*diffuse))/(1.0+cfg[8].xyz);
+    // r = 2d tan(theta_c). Annular quadrature for scattered rays
+    // above critical incidence, with decreasing path survival. A second
+    // traverse doubles offsets. Diffuse and subcritical returns fill the
+    // interior. Fractions are estimates, each component has unit mass.
+    let inner = disc(p,r*0.31,0.0,false);
+    let diffuse = disc(p,r*0.94,0.0,false);
+    let first = disc(p,r*1.18,1.0/1.18,false);
+    let skirt = disc(p,r*1.65,1.18/1.65,false);
+    let second = disc(p,r*2.7,2.0/2.7,false);
+    let back = 0.13*inner+0.26*diffuse+0.32*first+0.21*skirt+0.08*second;
+    e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
   let effective = min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z));
   let h = e*(0.78539816*cfg[1].w*effective/(f*f));
@@ -281,7 +297,14 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   // Residual indicator dye clears as the image emerges through the cover.
   var rgb = mix(0.85*d+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
   if (cfg[10].x==0.0) {
-    let net = (d-cfg[11].rgb)/(cfg[12].rgb-cfg[11].rgb);
+    var net = (d-cfg[11].rgb)/(cfg[12].rgb-cfg[11].rgb);
+    if (cfg[10].y==0.0) {
+      for (var c=0; c<3; c++) {
+        let u = clamp(d[c]*64.0,0.0,255.999);
+        let j = 273+i32(u);
+        net[c] = (mix(cfg[j][c],cfg[j+1][c],fract(u))-cfg[11].g)/(cfg[12].g-cfg[11].g);
+      }
+    }
     let printLight = pow(max(net,vec3f(0)),vec3f(2.6));
     rgb = printLight/(4.55556+printLight)+0.001;
   }

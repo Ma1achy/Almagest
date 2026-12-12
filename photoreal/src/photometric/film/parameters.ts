@@ -40,7 +40,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const f = reflection ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
-  const data = new Float32Array(4*(16+257));
+  const data = new Float32Array(4*(16+514));
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   put(0,width,height,pitch,diagonal);
   put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
@@ -61,5 +61,17 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15));
   put(12,...density(Math.log10(0.65*body.k!/p.iso)));
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
+  // Neutral wedge calibration. Match each dye to the green curve
+  // at equal exposure, including the toe. Restrict to increasing knots.
+  if (!reflection && !mono && stock.impl === 'photochemical_negative') {
+    const curves = [1,2,3].map(c => {
+      const rows: number[][] = [];
+      for (const row of stock.hd) {
+        if (row[c]! > (rows.at(-1)?.[0] ?? -Infinity)) rows.push([row[c]!,row[2]!]);
+      }
+      return rows;
+    });
+    for (let i=0;i<=256;i++) put(273+i,...curves.map(rows=>sample(rows,i/64)));
+  }
   return data;
 }
