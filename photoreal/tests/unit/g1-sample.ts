@@ -19,6 +19,6 @@ export function flatSpeed(p: GalaxyPotential) {
 
 export function btfr(p: GalaxyPotential) {
   const x = Math.log10(flatSpeed(p));
-  const y = Math.log10(p.stars.mass + p.bulge.mass + p.gas.mass);
+  const y = Math.log10(p.stars.mass + p.bulge.mass + p.gas.mass + (p.atomic?.mass ?? 0));
   return { x, y, residual: y - 3.85 * x - 1.99 }; // Lelli et al. (2019), Table 1
 }

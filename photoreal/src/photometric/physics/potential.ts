@@ -1,3 +1,5 @@
+import { GasProfiles } from './gas/profiles';
+import type { GasMasses } from './gas/masses';
 import { params } from './data/params';
 import { GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
 import { abundanceMatch, concentration, flattening, Halo, spin, spiralHaloMass } from './halo';
@@ -6,6 +8,7 @@ import { bar, Bulge, Disc, spiral } from './disc';
 export interface GalaxyInput {
   stellarMass: number; // includes the bulge, after the caller's M/L conversion
   gasMass: number;
+  phases?: GasMasses;
   physical?: boolean;
   seed?: number; // omit for median priors
   bulgeFraction?: number;
@@ -52,6 +55,8 @@ export class GalaxyPotential {
   readonly bulge: Bulge;
   readonly stars: Disc;
   readonly gas: Disc;
+  readonly atomic?: Disc;
+  readonly profiles?: GasProfiles;
   readonly lambda: number;
   readonly rd: number;
   readonly kpcPerUnit: number;
@@ -102,6 +107,11 @@ export class GalaxyPotential {
     this.rd = rd;
     this.kpcPerUnit = kpcPerUnit(rd);
     ({ stars: this.stars, gas: this.gas, bulge: this.bulge } = components(rd));
+    if (input.phases) {
+      const g = this.profiles = new GasProfiles(rd, input.phases);
+      this.gas = new Disc(input.phases.mH2, g.lH2, 'gas');
+      this.atomic = new Disc(input.phases.mHI, g.rHIeff, 'gas');
+    }
     this.fill();
     this.barLength = barLengthRd * rd;
     const cr = 1.2 * this.barLength;
@@ -116,12 +126,12 @@ export class GalaxyPotential {
 
   circularSpeed(r: number): number {
     return Math.sqrt(this.halo.circularSpeed(r) ** 2 + this.bulge.circularSpeed(r) ** 2 +
-      this.stars.speedSquared(r) + this.gas.speedSquared(r));
+      this.stars.speedSquared(r) + this.gas.speedSquared(r) + (this.atomic?.speedSquared(r) ?? 0));
   }
 
   potential(r: number, z = 0): number {
     return this.halo.potential(r, z) + this.bulge.potential(r, z) +
-      this.stars.potential(r, z) + this.gas.potential(r, z);
+      this.stars.potential(r, z) + this.gas.potential(r, z) + (this.atomic?.potential(r, z) ?? 0);
   }
 
   // Midplane perturbations are separate so the equilibrium tables never
@@ -149,6 +159,7 @@ export class GalaxyPotential {
     const t = this.table;
     const spheres = [this.halo, this.bulge];
     const discs = [this.stars, this.gas];
+    if (this.atomic) discs.push(this.atomic);
     for (let i = 0; i < N; i++) {
       const r = this.rd * 0.001 * Math.exp(i * logStep);
       // Accumulate Ω², -dΩ²/dlnR and ∂²Φ/∂z² analytically, including
@@ -179,7 +190,7 @@ export class GalaxyPotential {
       t.inner[i] = omega - kappa / 2;
       t.outer[i] = omega + kappa / 2;
       t.sigmaStars[i] = this.stars.surfaceDensity(r);
-      t.sigmaGas[i] = this.gas.surfaceDensity(r);
+      t.sigmaGas[i] = this.profiles ? 1e6 * (this.profiles.sigmaHI(r) + this.profiles.sigmaH2(r)) : this.gas.surfaceDensity(r);
       // Sheet self-gravity only. Spheroidal restoring forces enter nuZ.
       t.sigmaTot[i] = t.sigmaStars[i]! + t.sigmaGas[i]!;
     }

@@ -1,3 +1,4 @@
+import { gasMasses } from './gas/masses';
 import sed from '../default_sed_v2.json';
 import type { ProceduralGalaxyParams } from '../types';
 import { GalaxyPotential, type GalaxyInput } from './potential';
@@ -34,11 +35,12 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   const m200 = x > 0 && x < 1
     ? spiralHaloMass(stellarMass, seed) ** (1 - mix) * abundanceMatch(stellarMass, seed) ** mix
     : undefined;
+  const phases = physical ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
   return {
-    ...(physical ? { physical } : {}),
+    ...(phases ? { physical, phases } : {}),
     stellarMass, bulgeFraction, seed, m200,
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
-    gasMass: stellarMass * (1 - bulgeFraction) * 0.25 * activity,
+    gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (1 - bulgeFraction) * 0.25 * activity,
     barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
     barStrength: 0.05 * p.bar,
     arms: Math.max(1, Math.round(p.arms)),
