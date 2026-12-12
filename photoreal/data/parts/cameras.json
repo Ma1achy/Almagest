@@ -1,5 +1,11 @@
 [
   {
+    "id":"prime1000","kind":"optics","impl":"pupil_optics","version":1,
+    "in":"SpectralRadiance","out":"FocalPlaneIrradiance",
+    "params":{"focalMm":1000,"fRange":[10,10],"blades":0,"transmission":0.9,"mechanicalEv":0,"lateralUm":0,"focusShiftUm":[0,0,0],"aberrationUm":0,"reflectance":0},
+    "source":"Ideal 100 mm clear aperture, 1000 mm prime focus at infinity via passive T-ring. Estimated throughput. No field curvature, seeing or tracking error."
+  },
+  {
     "id":"fd50","kind":"optics","impl":"pupil_optics","version":1,
     "in":"SpectralRadiance","out":"FocalPlaneIrradiance",
     "params":{"focalMm":50,"fRange":[1.8,16],"blades":5,"transmission":0.83,"mechanicalEv":1.8,"lateralUm":3,"focusShiftUm":[-25,0,35],"aberrationUm":9,"reflectance":0.01},

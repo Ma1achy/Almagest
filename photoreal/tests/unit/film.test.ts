@@ -130,3 +130,12 @@ it('preserves filter losses and separates near-IR, red and green', () => {
   expect(response.slice(1)).toEqual([0,0]);
   expect(bands[1]).toBeGreaterThan(bands[2]!);
 });
+
+it('uses physical prime focus geometry and a fixed 100 mm entrance pupil', () => {
+  const camera = filmCamera(defaultCamera(1500,1000),'prime1000');
+  expect(cameraFocalPx(camera)).toBeCloseTo(1500*1000/36);
+  const params = filmParameters({id:'prime1000',seconds:90,automatic:false,fNumber:1.8,
+    cdPerUnit:1,skyCd:0,tracking:true,crop:1,frame:0},1500,1000);
+  expect(params[8]).toBe(10);
+  expect(params[2]).toBe(24);
+});

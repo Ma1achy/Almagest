@@ -1,4 +1,4 @@
-import { stockOptions, trackedSeconds } from '../photometric/film/device';
+import { filmDevice, stockOptions, trackedSeconds } from '../photometric/film/device';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
@@ -198,12 +198,12 @@ export function createSchema(session: RendererSession, actions: {
   tab = 'observation';
   section = 'Camera';
   const onFilm = () => !!obs.filmDevice && obs.filmDevice !== 'telescope';
-  const instant = () => obs.filmDevice === 'instant';
+  const instant = () => !!obs.filmDevice && obs.filmDevice !== 'telescope' && filmDevice(obs.filmDevice).reflection;
   const automatic = () => obs.filmAutomatic ?? true;
   o('filmDevice', 'Device', {wide:true, read: () => obs.filmDevice ?? 'telescope',
     options: {
       ...stockOptions,
-      Telescope:'telescope', 'Canon AE-1 · FD 50 mm · Portra 400':'portra',
+      Telescope:'telescope', 'AE-1 · T-ring 1000 mm f/10 · Portra 400':'prime1000', 'Canon AE-1 · FD 50 mm · Portra 400':'portra',
       'Canon AE-1 · FD 50 mm · Ektar 100':'ektar', 'Canon AE-1 · FD 50 mm · Tri-X 400':'trix',
       'Canon AE-1 · FD 50 mm · CineStill 800T':'cinestill', 'Polaroid SX-70 · 116 mm · ISO 160':'instant',
     }, help:'Film speed is fixed. Faint galaxies need a tracked exposure of minutes or hours.'});
@@ -213,11 +213,11 @@ export function createSchema(session: RendererSession, actions: {
       (instant() ? 'Manual · modified shutter' : 'Manual'),
     help:'In low light the AE-1 meter falls back to the selected aperture. The stock SX-70 stops at about 10 s.'});
   o('filmAperture','Aperture',{range:[1.8,16,.1],unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
-    visibleWhen:()=>onFilm() && !instant(),help:'Used in manual mode or outside the meter range.'});
+    visibleWhen:()=>onFilm() && !instant() && obs.filmDevice !== 'prime1000',help:'Used in manual mode or outside the meter range.'});
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
     visibleWhen:()=>onFilm() && !(instant() && automatic()),read:()=>obs.filmSeconds ?? 1/60,
     caption:()=>automatic() ? session.renderer.filmReading ?? 'Metering…' :
-      instant() ? 'Modified SX-70 · f/8' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds'});
+      instant() ? 'Modified SX-70 · f/8' : obs.filmDevice === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds'});
   o('filmTracking','Track the stars',{read:()=>obs.filmTracking ?? false,
     help:'Compensates for Earth’s rotation. Without tracking, stars drift at 15 arcseconds per second at the equator.'});
   add('filmLong','Try a tracked exposure',{action:()=>{

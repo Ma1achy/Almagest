@@ -68,7 +68,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
-  const f = reflection ? lo : frame.fNumber;
+  const f = lo === hi ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
   const data = new Float32Array(4*1024);

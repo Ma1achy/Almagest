@@ -3,7 +3,7 @@ import hardware from '../../../data/parts/cameras.json';
 import media from '../../../data/parts/media.json';
 import documents from '../../../data/devices/film.json';
 
-export type FilmId = 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
+export type FilmId = 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
 export type Medium = typeof media[number] & {grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
@@ -160,9 +160,9 @@ export function grainTexture() {
 }
 
 export function trackedSeconds(id: FilmId) {
-  if (id === 'instant') return 300000;
+  if (filmDevice(id).reflection) return 300000;
   const {stock} = filmDevice(id);
-  const target = 190000/stock.params.iso;
+  const target = 190000/stock.params.iso * (id === 'prime1000' ? (10/1.8)**2 : 1);
   let lo = 1, hi = 360000;
   for (let i=0;i<24;i++) {
     const mid = (lo+hi)/2;
