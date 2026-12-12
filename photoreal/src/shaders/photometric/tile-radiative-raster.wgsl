@@ -2,8 +2,7 @@
 
 // Pass 5: 16x16 Shared-Memory Front-to-Back f32 3DGRT Volumetric Radiative Integrator.
 //   - Fast 14-FLOP 2D screen-space Moffat path for resolved point stars (`ARCHETYPE_POINT_STAR`)
-//   - Flux-conserving 3-Point Gauss-Hermite front-to-back ray-chord quadrature along [t_* - dt, t_* + dt]
-//     for resolved volumetric molecular dust, Stromgren H II nebulae, and AGN outflows (`log2_diam_px > 3.8`)
+//   - Five-point Gaussian chord integration for molecular dust
 //   - Multi-phase ionized gas spectral stratification (inner [O III] 5007 A cavity -> outer Ha/[N II]/[S II] wall & caps)
 //   - Tier-A 3D Volumetric Dust & PDR In-Scattering: 4-tap Dual-Cascade 96x96x64 3D shadow march + intra-cloud
 //     directional turbulence self-shadow + Draine (2003) 3-band albedo + Wrenninge 3-octave HG + Nubis2 powder rim!
@@ -18,10 +17,10 @@
 
 const CHUNK_SIZE: u32 = 64u;
 
-// Compact 6.50 KiB workgroup SRAM layout (<= 8,192 B -> unlocks FULL 4-workgroup / 1,024-thread occupancy per Apple Silicon GPU core!)
+var<workgroup> sh_dust_frame: array<vec3<f32>, 64>;
 var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
 var<workgroup> sh_flux_qmax: array<vec4<f32>, 64>;
-var<workgroup> sh_kd_seed_idx: array<vec4<u32>, 64>;
+var<workgroup> sh_kd_seed_idx: array<vec3<u32>, 64>;
 var<workgroup> sh_u00: array<vec3<f32>, 64>;
 var<workgroup> sh_ux: array<vec3<f32>, 64>;
 var<workgroup> sh_uy: array<vec3<f32>, 64>;
@@ -83,6 +82,28 @@ fn eval_lean_cloud_inscatter_rgb(
   let sum_ms = albedo_rgb * ph0 * atten0 + alb_ms * (ph1 * 1.18) * atten_ms;
   let eff_scatter = min(powder * sum_ms, vec3<f32>(0.92) * max(ph0, vec3<f32>(1.0)));
   return one_minus_trans * (eff_scatter * irradiance_rgb);
+}
+
+fn sample_dust(
+  k: u32, centre: vec3<f32>, direction: vec3<f32>, ortho: bool,
+  depth: f32, phase: vec3<f32>, detail: f32,
+) -> f32 {
+  let frame = sh_dust_frame[k];
+  // Orthographic increments already describe the closest point. Perspective
+  // increments change ray direction, hence their footprint grows with depth.
+  let dx = sh_ux[k];
+  let dy = sh_uy[k];
+  let ux = select(abs(depth) * (dx - direction * dot(dx, direction)), dx, ortho);
+  let uy = select(abs(depth) * (dy - direction * dot(dy, direction)), dy, ortho);
+  // The smaller eigenvalue of the whitened pixel metric is the inverse
+  // squared projected major radius. It also limits detail when the long
+  // physical axis points into the camera and the whole footprint is tiny.
+  let xx = dot(ux, ux);
+  let yy = dot(uy, uy);
+  let xy = dot(ux, uy);
+  let major_inv = sqrt(max(0.0, 0.5 * (xx + yy - length(vec2<f32>(xx - yy, 2.0 * xy)))));
+  let pixel = max(major_inv, max(length(ux * frame), length(uy * frame)));
+  return dust_chord(centre, direction, frame, phase, detail, pixel);
 }
 
 @compute @workgroup_size(16, 16, 1)
@@ -202,17 +223,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       let arch_u = bitcast<u32>(pl.flux_arch.w);
       sh_aabb_arch[tid] = vec2<u32>(xb_u, arch_u);
       sh_flux_qmax[tid] = vec4<f32>(pl.flux_arch.xyz, pl.mu_qmax.w);
-      var packed_aspect = 0u;
       if (is_full_scene && (arch_u & 7u) == ARCHETYPE_FRACTAL_DUST) {
-        let inv_sx_p = length(pl.a_row0.xyz);
-        let inv_sy_p = length(pl.a_row1.xyz);
-        let inv_sz_p = length(pl.a_row2.xyz);
-        // Limit compression of the procedural turbulence inside thin disc dust.
-        let r_yx_p = select(1.0, clamp(inv_sx_p / max(inv_sy_p, 1e-5), 0.45, 1.0), inv_sx_p >= 1e-5);
-        let r_zx_p = select(1.0, clamp(inv_sx_p / max(inv_sz_p, 1e-5), 0.48, 1.0), inv_sx_p >= 1e-5);
-        packed_aspect = pack2x16float(vec2<f32>(r_yx_p, r_zx_p));
+        sh_dust_frame[tid] = dust_frame(dust_axes(pl.a_row0.xyz, pl.a_row1.xyz, pl.a_row2.xyz));
       }
-      sh_kd_seed_idx[tid] = vec4<u32>(bitcast<u32>(pl.a_row0.w), bitcast<u32>(pl.a_row2.w), prim_idx, packed_aspect);
+      sh_kd_seed_idx[tid] = vec3<u32>(bitcast<u32>(pl.a_row0.w), bitcast<u32>(pl.a_row2.w), prim_idx);
       // Precompute workgroup-shared affine ray-whitening basis ONCE per primitive (or store 2D Moffat star centre in sh_u00!)
       if (dot(pl.a_row0.xyz, pl.a_row0.xyz) >= 1e-10) {
         if (is_ortho) {
@@ -309,6 +323,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         var u_loc = vec3<f32>(0.0);
         var chord_len = 1.0;
         var dt_norm2 = 1.0;
+        var chord_dir = sh_dhat_chord[k].xyz;
         var t_star = 0.0;
         if (is_ortho) {
           u_loc = sh_u00[k] + fx_loc * sh_ux[k] + fy_loc * sh_uy[k];
@@ -321,6 +336,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           let inv_dt_norm = inverseSqrt(dt_norm2);
           t_star = -dot(o_tilde, d_tilde) / dt_norm2;
           u_loc = o_tilde + t_star * d_tilde;
+          chord_dir = d_tilde * inv_dt_norm;
           chord_len = sqrt_d_v_norm2 * inv_dt_norm;
         }
         let q_perp = dot(u_loc, u_loc);
@@ -367,10 +383,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             continue;
           }
 
-          // =========================================================================
-          // Resolved Volumetric Gas & Dust Branch (`is_full_scene` on Dust / H II / AGN):
-          //   - Zero-spill 2-point Gauss-Hermite density integration -> single Hillaire slab step!
-          // =========================================================================
           let is_vol_cloud =
             is_full_scene &&
             (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW);
@@ -390,16 +402,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             // Keep full 5-octave parsec-scale MHD turbulence on visible foreground clouds, gating ultra-deep octaves only on faint wings/occluded tails:
             let eff_log2_diam = select(min(log2_diam_px, 4.8), log2_diam_px, g_perp >= 0.022 && max_tr >= 0.05);
 
-            // Single-point crisp ray-midpoint evaluation (eliminates 2-point box-filter high-frequency cancellation
-            // that previously halved S4/S5 parsec filament Laplacian variance while doubling 3D texture fetches!):
-            let aspect_yz = unpack2x16float(ksi.w);
             var acc_emit_tint = vec3<f32>(1.0);
             var acc_m_tau = 1.0;
             if (arch == ARCHETYPE_FRACTAL_DUST) {
-              let u_turb = vec3<f32>(u_loc.x, u_loc.y * aspect_yz.x, u_loc.z * aspect_yz.y);
-              let fil = eval_dust_filament_3d_tex(t_turb3d, s_turb3d, u_turb, phase, detail, eff_log2_diam);
-              acc_emit_tint = vec3<f32>(fil);
-              acc_m_tau = fil;
+              let dust_density = sample_dust(k, u_loc, chord_dir, is_ortho, t_star, phase, detail);
+              acc_emit_tint = vec3<f32>(dust_density);
+              acc_m_tau = dust_density;
             } else if (arch == ARCHETYPE_HII_NEBULA) {
               let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
@@ -510,6 +518,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             }
           } else if (arch == ARCHETYPE_FRACTAL_DUST) {
             let phase = phase_from_seed_u32(seed_k);
+            // Only the canonical Python parity path reaches this branch.
             let g = exp(-0.5 * q_3d) * eval_dust_filament_3d(u_loc, phase, detail);
             env_emit = g;
             env_tau = g;

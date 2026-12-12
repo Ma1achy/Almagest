@@ -35,13 +35,57 @@ function ensureDustScratch(n: number): Float32Array {
   return dustF32;
 }
 
+// The raster and extinction volume define tau along the shortest principal
+// axis. Integrating over the other two gives mass up to a common 2π / κ.
+function columnArea(sx: number, sy: number, sz: number): number {
+  return (sx * sy * sz) / Math.min(sx, sy, sz);
+}
+
+// A dyadic lognormal cascade. Each halving multiplies the second moment by
+// 2^(3-D₂), targeting correlation dimension 2.3 within the cold gas. Nearby
+// centres share the coarse fluctuations. Normalising the interpolation variance
+// avoids a lattice of artificially quiet cell interiors.
+function gmcColumn(seed: number, x: number, y: number, z: number): number {
+  const variance = (3 - 2.3) * Math.LN2;
+  let logColumn = 0;
+  for (let level = 0; level < 3; level++) {
+    const frequency = 4 * 2 ** level;
+    const px = x * frequency;
+    const py = y * frequency;
+    const pz = z * frequency;
+    const ix = Math.floor(px);
+    const iy = Math.floor(py);
+    const iz = Math.floor(pz);
+    let sum = 0;
+    let norm = 0;
+    for (let corner = 0; corner < 8; corner++) {
+      const dx = corner & 1;
+      const dy = (corner >> 1) & 1;
+      const dz = corner >> 2;
+      const w =
+        (1 - Math.abs(px - ix - dx)) * (1 - Math.abs(py - iy - dy)) * (1 - Math.abs(pz - iz - dz));
+      // Pack signed cell coordinates before hashing to avoid mirrored
+      // neighbours colliding across the disc centre.
+      const key = ((ix + dx) & 1023) | (((iy + dy) & 1023) << 10) | (((iz + dz) & 1023) << 20);
+      const gaussian = boxMullerF32(
+        randF32(seed, STREAM_PHOTO_DUST, key, 12 + 2 * level),
+        randF32(seed, STREAM_PHOTO_DUST, key, 13 + 2 * level),
+      );
+      sum += w * gaussian;
+      norm += w * w;
+    }
+    logColumn += Math.sqrt(variance / norm) * sum - variance / 2;
+  }
+  return Math.exp(logColumn);
+}
+
 /**
  * Subsystem 4: 3DGRT Anisotropic Curdled/Filamentary Molecular Dust Clouds (`ARCHETYPE_FRACTAL_DUST`).
  * - Smooth rank-gated emergence from `dust = 0.00` (zero deadzone, zero reshuffle!).
  * - Compact arm-hugging curved cloudlets (no straight tangential broomsticks sticking out of spiral arms!).
  * - Roberts (1969) Mach-gated inner-concave dust shock + Kim & Ostriker sheared feathers + Swing-Amplified flocculent dust.
  * - Athanassoula (1992) curved bar shocks wrapping tangentially onto the orthogonal x2 ILR starburst ring.
- * - Dedicated 28% cold razor-thin GMC midplane + smooth `knots`-scaled magnetized Parker arches & chimneys (NGC 891).
+ * - Cold GMC layer + smooth `knots`-scaled magnetized Parker arches & chimneys (NGC 891).
  * - Centaurus A orthogonal (~78 deg minor-axis) folded S-warped dust ring, Cartwheel MIRI spokes, & Jellyfish bow-shock/wake.
  */
 export function emitFractalDustSubsystem(
@@ -66,9 +110,11 @@ export function emitFractalDustSubsystem(
   const nActive = exactBudgetMode ? nMaxPool : Math.min(nMaxPool, Math.ceil(nEff));
   if (nActive <= 0) return;
 
-  // Allow razor-thin edge-on cold GMC midplanes down to thick = 0.04 (zero [0.04..0.06] clamp deadzone!)
+  // Compact nuclear structures retain their confinement. The old disc widths
+  // below also set the reference column budget before redistribution.
   const hzDust = Math.max(p.thick * 0.24, 0.009);
   const hzColdGmc = Math.max(p.thick * 0.14, 0.0075);
+  const coldHeight = 0.42 * Math.max(p.thick * 0.68, 0.015);
   const densScale = Math.pow(Math.max(nMaxPool, 128) / 4000, -0.22);
   const tauScale = Math.pow(Math.max(nMaxPool, 128) / 4000, -0.56);
 
@@ -91,9 +137,12 @@ export function emitFractalDustSubsystem(
   };
 
   const scratch = ensureDustScratch(nMaxPool);
-  let irWMaxSum = 0.0;
+  let discBudget = 0;
+  let discMass = 0;
+  let discIR = 0;
+  let otherIR = 0;
 
-  for (let i = 0; i < nMaxPool; i++) {
+  for (let i = 0; i < nActive; i++) {
     const id = i;
     const uRole = randF32(seed, STREAM_PHOTO_DUST, id, 0);
     const u1 = randF32(seed, STREAM_PHOTO_DUST, id, 1);
@@ -108,6 +157,7 @@ export function emitFractalDustSubsystem(
     );
     const u3 = randF32(seed, STREAM_PHOTO_DUST, id, 7);
 
+    let midplane: number | undefined;
     let x = 0;
     let y = 0;
     let z = 0;
@@ -166,8 +216,8 @@ export function emitFractalDustSubsystem(
       const collFrac = 0.38 * collStr;
       const mergerFrac = 0.26 * sepStr;
       const ramFrac = 0.24 * ramStr;
-      const barFrac = 0.20 * barStr;
-      // Dedicated 28% cold razor-thin GMC midplane + Parker-loop chimney budget (NGC 891) + 9% HST nuclear dust spiral!
+      const barFrac = 0.2 * barStr;
+      // Cold GMC layer + Parker-loop chimney budget (NGC 891) + 9% HST nuclear dust spiral!
       const remDisc = Math.max(0.0, 1.0 - (polarFrac + collFrac + mergerFrac + ramFrac + barFrac));
       const nuclearShare =
         remDisc * 0.09 * (1.0 - 0.62 * ctx.wBar) * smoothstep01(0.02, 0.25, dustStr);
@@ -185,7 +235,7 @@ export function emitFractalDustSubsystem(
         const phi = u1 < 0.65 ? armP + g2 * 0.22 : 2 * Math.PI * u1;
         const warpPol = 0.06 * (r - 1.5) * Math.sin(phi);
         const ly = r * Math.sin(phi);
-        const lz = warpPol + g2 * 0.020;
+        const lz = warpPol + g2 * 0.02;
         x = r * Math.cos(phi);
         y = Math.cos(tilt) * ly - Math.sin(tilt) * lz;
         z = Math.sin(tilt) * ly + Math.cos(tilt) * lz;
@@ -212,15 +262,16 @@ export function emitFractalDustSubsystem(
         const cPa = Math.cos(paRim);
         const sPa = Math.sin(paRim);
         const rInner = 0.56;
-        if (u1 < 0.50) {
+        if (u1 < 0.5) {
           const nSpokes = 14;
           const spIdx = i % nSpokes;
           const jAng = (randF32(seed, STREAM_PHOTO_VARIATION, 710 + spIdx, 0) - 0.5) * 0.34;
           const spCurv = 0.42 + 0.46 * randF32(seed, STREAM_PHOTO_VARIATION, 710 + spIdx, 1);
           const frac = Math.pow(u2, 0.92);
-          const branchShift = frac > 0.45 && (i & 3) === 0 ? (frac - 0.45) * 0.26 * ((i & 4) ? 1 : -1) : 0.0;
+          const branchShift =
+            frac > 0.45 && (i & 3) === 0 ? (frac - 0.45) * 0.26 * (i & 4 ? 1 : -1) : 0.0;
           const phiIn = (2.0 * Math.PI * spIdx) / nSpokes + jAng + branchShift;
-          const phiOut = phiIn + chi * spCurv * Math.log(1.0 + 2.8 * frac) + g1 * 0.020;
+          const phiOut = phiIn + chi * spCurv * Math.log(1.0 + 2.8 * frac) + g1 * 0.02;
           const pInX = rInner * Math.cos(phiIn);
           const pInY = rInner * Math.sin(phiIn);
           const lxOut = rRimBase * Math.cos(phiOut);
@@ -240,9 +291,9 @@ export function emitFractalDustSubsystem(
           sx = 0.082 * densScale;
           sy = 0.019 * densScale;
           sz = hzDust * 0.62;
-          tauV0 = (0.36 + 0.40 * u3) * dustStr * tauScale;
+          tauV0 = (0.36 + 0.4 * u3) * dustStr * tauScale;
           logUmin = 0.58;
-          gammaPdr = 0.20;
+          gammaPdr = 0.2;
         } else if (u1 < 0.75) {
           // Inner nuclear S0 dust ring (r ~ 0.56 h_R around primary nucleus)
           const phi = 2.0 * Math.PI * u2;
@@ -251,16 +302,16 @@ export function emitFractalDustSubsystem(
           y = r * Math.sin(phi);
           z = g2 * hzDust * 0.6;
           q = quatFromTangentAndNormal(-Math.sin(phi), Math.cos(phi), 0);
-          sx = 0.070 * densScale;
+          sx = 0.07 * densScale;
           sy = 0.022 * densScale;
-          sz = hzDust * 0.60;
+          sz = hzDust * 0.6;
           tauV0 = (0.46 + 0.44 * u3) * dustStr * tauScale;
           logUmin = 0.72;
           gammaPdr = 0.22;
         } else {
           // Compressed inner shock edge of eccentric displaced outer starburst ring!
           const phi = 2.0 * Math.PI * u2;
-          const rLoc = (rRimBase - 0.035) + g1 * 0.028 + 0.04 * Math.sin(3.0 * phi + 1.1);
+          const rLoc = rRimBase - 0.035 + g1 * 0.028 + 0.04 * Math.sin(3.0 * phi + 1.1);
           const lx = rLoc * Math.cos(phi);
           const ly = rLoc * qRim * Math.sin(phi);
           x = cxRim + cPa * lx - sPa * ly;
@@ -288,11 +339,12 @@ export function emitFractalDustSubsystem(
         x = t * cx - Math.sin(mAng) * lat;
         y = t * cy + Math.cos(mAng) * lat;
         z = t * cz + g2 * 0.055;
-        const ang = mAng + Math.atan2(bow * Math.PI * Math.cos(Math.PI * t), sep) + (u2 - 0.5) * 0.28;
+        const ang =
+          mAng + Math.atan2(bow * Math.PI * Math.cos(Math.PI * t), sep) + (u2 - 0.5) * 0.28;
         q = quatFromTangentAndNormal(Math.cos(ang), Math.sin(ang), 0.14 * g2);
         sx = (0.075 + 0.055 * u3) * densScale;
         sy = (0.024 + 0.018 * u2) * densScale;
-        sz = 0.030;
+        sz = 0.03;
         tauV0 = (0.44 + 0.52 * u3) * dustStr * tauScale;
         logUmin = 0.96;
         gammaPdr = 0.32;
@@ -313,7 +365,7 @@ export function emitFractalDustSubsystem(
           sz = hzDust * 0.72;
           tauV0 = (0.48 + 0.45 * u3) * dustStr * tauScale;
           logUmin = 0.92;
-          gammaPdr = 0.30;
+          gammaPdr = 0.3;
         } else {
           const tentId = i % 6;
           const latBase = ((tentId - 2.5) / 2.5) * 0.9;
@@ -337,7 +389,7 @@ export function emitFractalDustSubsystem(
         const sB = Math.sin(ctx.barAngleRad);
         const aX2 = 0.17 * bLen;
         const bX2 = 0.76 * aX2;
-        if (u1 < 0.30) {
+        if (u1 < 0.3) {
           // Orthogonal x2 ILR starburst ring (elongated along y_bar, blazing in MIRI PAH!)
           const th = 2.0 * Math.PI * u2;
           const lx = (bX2 + g1 * 0.012 * bLen) * Math.cos(th);
@@ -376,14 +428,14 @@ export function emitFractalDustSubsystem(
           sx = 0.068 * Math.max(bLen, 0.45) * densScale;
           sy = 0.017 * Math.max(bLen, 0.45) * densScale;
           sz = hzColdGmc * 0.85;
-          tauV0 = (0.52 + 0.50 * u3) * dustStr * tauScale;
+          tauV0 = (0.52 + 0.5 * u3) * dustStr * tauScale;
           logUmin = 0.62;
           gammaPdr = 0.18;
           detail = 1.35;
         }
       } else if (nuclearShare > 1e-4 && uSub < (cursor += nuclearShare)) {
         // HST/JWST Multi-Arm Inflowing Nuclear Dust Spiral (NGC 628 / M51 / NGC 1097 r = 0.024..0.30 h_R)!
-        const r = 0.024 * Math.pow(0.30 / 0.024, u1);
+        const r = 0.024 * Math.pow(0.3 / 0.024, u1);
         const mNuc = Math.max(3, ctx.armsEff || 3);
         const armNuc = i % mNuc;
         const wigNuc = 0.14 * Math.sin(3.8 * Math.log(r / 0.024) + armNuc * 2.1);
@@ -402,16 +454,22 @@ export function emitFractalDustSubsystem(
         sy = Math.max(0.078 * r, 0.0028) * densScale;
         sz = Math.min(hzColdGmc * 0.68, Math.max(0.11 * r, 0.0032));
         const nucTurb = Math.min(Math.exp(0.36 * g2 - 0.065), 2.3);
-        tauV0 = (0.74 + 0.92 * u3) * nucTurb * dustStr * tauScale * (1.0 - 0.35 * smoothstep01(0.22, 0.30, r));
+        tauV0 =
+          (0.74 + 0.92 * u3) *
+          nucTurb *
+          dustStr *
+          tauScale *
+          (1.0 - 0.35 * smoothstep01(0.22, 0.3, r));
         logUmin = 0.95 - 1.1 * r;
-        gammaPdr = 0.30;
-        detail = 1.50;
+        gammaPdr = 0.3;
+        detail = 1.5;
       } else if (armShare > 1e-4 && uSub < (cursor += armShare)) {
         // Roberts (1969) Mach-Gated Asymmetric Concave Dust Shocks + 30-55 deg Feathers + Outer Branches + Flocculent Wavelets!
         const aBlend = Math.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
         const aPos = smoothstep01(0.0, 0.38, Math.max(p.armStrength, 0.0));
         const uArmRole = (cursor - uSub) / Math.max(armShare, 1e-6);
-        const isFloccWavelet = ctx.wFlocc > 0.15 && u3 < 0.75 * ctx.wFlocc && ctx.flocWavelets.length > 0;
+        const isFloccWavelet =
+          ctx.wFlocc > 0.15 && u3 < 0.75 * ctx.wFlocc && ctx.flocWavelets.length > 0;
         const isSpur = !isFloccWavelet && uArmRole < 0.36 && ctx.spurs.length > 0;
         const isBranch =
           !isFloccWavelet && !isSpur && uArmRole < 0.48 && ctx.armBranches.length > 0;
@@ -427,14 +485,19 @@ export function emitFractalDustSubsystem(
           );
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
-          z = evalDiscWarpZ(ctx, r, phi) + g2 * hzDust * 0.62;
+          midplane = evalDiscWarpZ(ctx, r, phi);
           const fl = evalFlocculentResponse(ctx, r, phi, -0.02);
           const tangFl = fl.tangentAngle + (u2 - 0.5) * 0.28;
           q = quatFromTangentAndNormal(Math.cos(tangFl), Math.sin(tangFl), 0);
           sx = (0.056 + 0.036 * u2) * densScale;
           sy = (0.015 + 0.011 * u3) * densScale;
           sz = hzDust * 0.65;
-          tauV0 = (0.44 + 0.54 * u2) * dustStr * tauScale * Math.exp(-0.22 * r) * evalBarSweptGap(ctx, x, y);
+          tauV0 =
+            (0.44 + 0.54 * u2) *
+            dustStr *
+            tauScale *
+            Math.exp(-0.22 * r) *
+            evalBarSweptGap(ctx, x, y);
           logUmin = 0.48 - 0.16 * r;
           gammaPdr = 0.16;
           detail = 1.44;
@@ -447,12 +510,12 @@ export function emitFractalDustSubsystem(
           const r = pt.r;
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
-          z = evalDiscWarpZ(ctx, r, phi) + g2 * hzDust * 0.58;
+          midplane = evalDiscWarpZ(ctx, r, phi);
           const tangSpur = pt.tangentAngle + (u3 - 0.5) * 0.18;
           q = quatFromTangentAndNormal(Math.cos(tangSpur), Math.sin(tangSpur), 0);
           sx = (0.048 + 0.032 * u2) * densScale;
           sy = (0.0082 + 0.0062 * u3) * densScale;
-          sz = hzDust * 0.60;
+          sz = hzDust * 0.6;
           const cTurbSp = Math.min(Math.exp(0.38 * g2 - 0.072), 2.4);
           tauV0 =
             (0.32 + 0.38 * u3) *
@@ -471,18 +534,18 @@ export function emitFractalDustSubsystem(
           const r = br.rFork + Math.max(br.rMax - br.rFork, 0.25) * Math.pow(u1, 0.84);
           const kin = evalSpiralKinematics(ctx, r);
           const phiTarget = evalArmBranchAngleAtR(ctx, br, r, kin.dustPhaseRad);
-          const scatter = (0.014 + 0.030 * p.flocc) * (1.7 - 0.7 * aBlend);
+          const scatter = (0.014 + 0.03 * p.flocc) * (1.7 - 0.7 * aBlend);
           const oneSided = -chi * Math.abs(g1) * scatter * 0.55 + g1 * scatter * 0.25;
           const phiDisc = 2.0 * Math.PI * u2;
           const phi = phiDisc + aPos * wrapAnglePi(phiTarget + oneSided - phiDisc);
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
-          z = evalDiscWarpZ(ctx, r, phi) + g2 * hzColdGmc * 0.86;
+          midplane = evalDiscWarpZ(ctx, r, phi);
           const pitchBr = Math.atan(br.tanPitchBranch);
           const tang = phi + chi * (Math.PI * 0.5 - pitchBr) + (u2 - 0.5) * 0.22;
           q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
           sx = (0.054 + 0.034 * u2) * densScale;
-          sy = (0.010 + 0.008 * u3) * densScale;
+          sy = (0.01 + 0.008 * u3) * densScale;
           sz = hzColdGmc * 0.88;
           const forkEnv = smoothstep01(br.rFork, br.rFork + 0.18, r);
           tauV0 =
@@ -499,12 +562,13 @@ export function emitFractalDustSubsystem(
         } else {
           // Asymmetric concave spiral shock spine (65% razor-sharp IRDC shock core + 35% sheared turbulent GMC envelope!)
           const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
-          const r = rMin + (3.32 - Math.min(rMin, 2.5)) * Math.pow(u1, 0.80);
+          const r = rMin + (3.32 - Math.min(rMin, 2.5)) * Math.pow(u1, 0.8);
           const armK = i % Math.max(1, ctx.armsEff);
           const kin = evalSpiralKinematics(ctx, r);
           const phiTarget = spiralArmAngleAtR(ctx, armK, r, kin.dustPhaseRad);
-          const isRazorCore = (i % 20) < 13;
-          const scatter = ((0.014 + 0.038 * p.flocc) / Math.max(ctx.armsEff * 0.5, 1)) * (1.80 - 0.80 * aBlend);
+          const isRazorCore = i % 20 < 13;
+          const scatter =
+            ((0.014 + 0.038 * p.flocc) / Math.max(ctx.armsEff * 0.5, 1)) * (1.8 - 0.8 * aBlend);
           // Asymmetric shock profile: sharp upstream concave cut, extended downstream sheared tail!
           const dPhiShock = isRazorCore
             ? -chi * Math.abs(g1) * scatter * 0.36 + g1 * scatter * 0.22
@@ -513,7 +577,7 @@ export function emitFractalDustSubsystem(
           const phi = phiDisc + aPos * wrapAnglePi(phiTarget + dPhiShock - phiDisc);
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
-          z = evalDiscWarpZ(ctx, r, phi) + g2 * hzColdGmc * (isRazorCore ? 0.76 : 0.96);
+          midplane = evalDiscWarpZ(ctx, r, phi);
           let pitchLoc = Math.atan(ctx.tanPitch * (ctx.arms[armK]?.pitchMult ?? 1));
           if (ctx.wBar > 1e-3) {
             const uLog = Math.min(Math.max(Math.log(Math.max(r, rMin) / rMin), 0.0), 0.5);
@@ -521,19 +585,20 @@ export function emitFractalDustSubsystem(
           }
           const angleJitter = isRazorCore
             ? (u2 - 0.5) * 0.18
-            : -chi * (0.18 + 0.30 * u2) + (u3 - 0.5) * 0.26;
+            : -chi * (0.18 + 0.3 * u2) + (u3 - 0.5) * 0.26;
           const tang = phi + chi * (Math.PI * 0.5 - pitchLoc) + angleJitter;
           q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
           sx = (isRazorCore ? 0.056 + 0.036 * u2 : 0.064 + 0.042 * u2) * densScale;
           sy =
-            (isRazorCore ? 0.0084 + 0.0060 * u3 : 0.016 + 0.012 * u3) *
+            (isRazorCore ? 0.0084 + 0.006 * u3 : 0.016 + 0.012 * u3) *
             densScale *
             (1.48 - 0.48 * aBlend);
           sz = hzColdGmc * (isRazorCore ? 0.84 : 0.96);
           const shockBoost = 0.42 + 0.82 * kin.shockGate * aBlend;
           // Lognormal supersonic ISM turbulence clumping factor (mean ~ 1.0) + broken filament gaps along arm
           const armSegTurb =
-            0.72 + 0.48 * Math.sin(5.3 * Math.log(Math.max(r, 0.14)) + 2.0 * phiTarget + armK * 1.9);
+            0.72 +
+            0.48 * Math.sin(5.3 * Math.log(Math.max(r, 0.14)) + 2.0 * phiTarget + armK * 1.9);
           const cTurb = Math.min(Math.exp(0.42 * g2 - 0.088), 2.55) * Math.max(armSegTurb, 0.22);
           tauV0 =
             (isRazorCore ? 0.42 + 0.52 * u3 : 0.26 + 0.34 * u3) *
@@ -545,12 +610,12 @@ export function emitFractalDustSubsystem(
             evalBarSweptGap(ctx, x, y);
           logUmin = 0.62 - 0.18 * r;
           gammaPdr = isRazorCore ? 0.22 : 0.17;
-          detail = isRazorCore ? 1.50 : 1.40;
+          detail = isRazorCore ? 1.5 : 1.4;
         }
       } else {
         // Dedicated Cold GMC Midplane + Turbulent Sheared Inter-Arm PAH Web (r = 0.06..2.45 h_R) + Parker Chimneys (NGC 891)!
         const r = Math.min(
-          0.05 - (Math.log(Math.max(u1, 1e-5)) + Math.log(Math.max(u2, 1e-5))) * 0.40,
+          0.05 - (Math.log(Math.max(u1, 1e-5)) + Math.log(Math.max(u2, 1e-5))) * 0.4,
           2.45,
         );
         const outerTaper = 1.0 - smoothstep01(1.78, 2.44, r);
@@ -567,20 +632,25 @@ export function emitFractalDustSubsystem(
           // Smoothly extrude magnetized Parker-instability arches outside the central bulge (NGC 891 superbubble regime!)
           const signZ = g2 >= 0 ? 1 : -1;
           const wChim = smoothstep01(0.0, 0.35, knotsCont) * smoothstep01(0.34, 0.72, r);
-          const hPillar = wChim * (0.042 + 0.13 * Math.min(Math.abs(g2), 1.6) * 0.6) * (0.7 + 0.5 * knotsCont);
+          const hPillar =
+            wChim * (0.042 + 0.13 * Math.min(Math.abs(g2), 1.6) * 0.6) * (0.7 + 0.5 * knotsCont);
           z = baseZ + signZ * hPillar + (1.0 - wChim) * g2 * hzColdGmc * 0.8;
           const tang = phi + chi * (Math.PI * 0.5 - 0.45) + (u2 - 0.5) * 0.42;
-          const tx = (1.0 - 0.55 * wChim) * Math.cos(tang) + 0.55 * wChim * (0.45 * Math.cos(tang) + 0.18 * g1);
-          const ty = (1.0 - 0.55 * wChim) * Math.sin(tang) + 0.55 * wChim * (0.45 * Math.sin(tang) + 0.18 * g2);
+          const tx =
+            (1.0 - 0.55 * wChim) * Math.cos(tang) +
+            0.55 * wChim * (0.45 * Math.cos(tang) + 0.18 * g1);
+          const ty =
+            (1.0 - 0.55 * wChim) * Math.sin(tang) +
+            0.55 * wChim * (0.45 * Math.sin(tang) + 0.18 * g2);
           const tz = 0.62 * wChim * signZ;
           q = quatFromTangentAndNormal(tx, ty, tz, 1, 0, 0);
           sx = (0.068 + 0.042 * u2) * densScale;
-          sy = (0.036 + 0.020 * (1.0 - 0.3 * wChim)) * densScale;
+          sy = (0.036 + 0.02 * (1.0 - 0.3 * wChim)) * densScale;
           sz = (hzColdGmc * 1.15 + wChim * 0.024) * densScale;
           tauV0 = (0.15 + 0.18 * u1) * dustStr * tauScale * Math.exp(-0.28 * r) * outerTaper * gap;
         } else {
           // Sheared oblique inter-arm cold PAH/dust filaments (25-48 deg pitch -> ZERO concentric circular striping!)
-          z = baseZ + g2 * hzColdGmc * 0.82;
+          midplane = baseZ;
           const shearPitch = 0.44 + 0.42 * u2 + (u1 - 0.5) * 0.36;
           const tang = phi + chi * (Math.PI * 0.5 - shearPitch);
           q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
@@ -588,7 +658,14 @@ export function emitFractalDustSubsystem(
           sy = (0.058 + 0.038 * Math.min(r, 2.0) * 0.45) * densScale;
           sz = hzColdGmc * 0.88;
           const cTurbIa = Math.min(Math.exp(0.36 * g1 - 0.065), 2.3);
-          tauV0 = (0.14 + 0.17 * u1) * cTurbIa * dustStr * tauScale * Math.exp(-0.32 * r) * outerTaper * gap;
+          tauV0 =
+            (0.14 + 0.17 * u1) *
+            cTurbIa *
+            dustStr *
+            tauScale *
+            Math.exp(-0.32 * r) *
+            outerTaper *
+            gap;
         }
         logUmin = 0.22 - 0.17 * r;
         gammaPdr = 0.07;
@@ -612,13 +689,15 @@ export function emitFractalDustSubsystem(
           const thB = Math.atan2(uyB, uxB);
           const rHarm =
             bub.radius *
-            (1.0 + bub.harmA2 * Math.cos(2.0 * thB + bub.harmP2) + bub.harmA3 * Math.cos(3.0 * thB + bub.harmP3));
+            (1.0 +
+              bub.harmA2 * Math.cos(2.0 * thB + bub.harmP2) +
+              bub.harmA3 * Math.cos(3.0 * thB + bub.harmP3));
           if (rEll < rHarm && rHarm > 1e-4) {
             const dNorm = rEll / rHarm;
-            if ((i % 10) < 7) {
+            if (i % 10 < 7) {
               // Sweep 70% of interior dust onto the compressed ragged superbubble shell wall!
-              const targetNorm = 0.96 + 0.20 * u3;
-              const push = 1.0 + bubGate * (targetNorm / Math.max(dNorm, 0.10) - 1.0);
+              const targetNorm = 0.96 + 0.2 * u3;
+              const push = 1.0 + bubGate * (targetNorm / Math.max(dNorm, 0.1) - 1.0);
               x = bub.x + dxB * push;
               y = bub.y + dyB * push;
               const rimTang = Math.atan2(dyB, dxB) + Math.PI * 0.5 + (u2 - 0.5) * 0.25;
@@ -630,7 +709,7 @@ export function emitFractalDustSubsystem(
               detail = Math.max(detail, 1.48);
             } else {
               // Evacuate remaining 30% inside the hot X-ray / H II cavity!
-              const cavFade = 0.10 + 0.90 * smoothstep01(0.52, 0.98, dNorm);
+              const cavFade = 0.1 + 0.9 * smoothstep01(0.52, 0.98, dNorm);
               tauV0 *= 1.0 - bubGate * (1.0 - cavFade);
             }
             break;
@@ -639,42 +718,62 @@ export function emitFractalDustSubsystem(
       }
     }
 
+    const entrance = exactBudgetMode ? 1 : Math.min(nEff - i, 1);
+    let mass = tauV0 * columnArea(sx, sy, sz);
+    if (midplane !== undefined) {
+      discBudget += entrance * mass;
+      // Add centre scatter and internal width in quadrature. Finer pools
+      // resolve smaller clouds without collapsing the ensemble into a sheet.
+      // Keep height independent of the original lognormal column draw (g2).
+      const size = randF32(seed, STREAM_PHOTO_DUST, id, 8);
+      const height = boxMullerF32(
+        randF32(seed, STREAM_PHOTO_DUST, id, 9),
+        randF32(seed, STREAM_PHOTO_DUST, id, 10),
+      );
+      sz = coldHeight * Math.min(0.85, (0.38 + 0.38 * size) * densScale);
+      z = midplane + height * Math.sqrt(coldHeight ** 2 - sz ** 2);
+      mass *= gmcColumn(seed, x, y, z);
+      discMass += entrance * mass;
+      tauV0 = mass / columnArea(sx, sy, sz);
+    }
     const rSph = Math.hypot(x, y, z);
     const qPah = Math.min(Math.max(0.036 - 0.005 * rSph + (u3 - 0.5) * 0.012, 0.006), 0.045);
     const logUClamped = Math.min(Math.max(logUmin, -0.85), 1.35);
-    const irWeight = tauV0 * sx * sy * Math.exp(-0.30 * rSph) * (1.0 + 0.65 * Math.max(logUClamped, 0));
+    const irWeight = mass * Math.exp(-0.3 * rSph) * (1.0 + 0.65 * Math.max(logUClamped, 0));
+    if (midplane !== undefined) discIR += entrance * irWeight;
+    else otherIR += entrance * irWeight;
 
-    if (i < nActive) {
-      const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nEff - i, 0.0), 1.0);
-      irWMaxSum += entrance * irWeight;
-      const o = i * DUST_STRIDE;
-      scratch[o + 0] = x;
-      scratch[o + 1] = y;
-      scratch[o + 2] = z;
-      scratch[o + 3] = sx;
-      scratch[o + 4] = sy;
-      scratch[o + 5] = sz;
-      scratch[o + 6] = q[0];
-      scratch[o + 7] = q[1];
-      scratch[o + 8] = q[2];
-      scratch[o + 9] = q[3];
-      scratch[o + 10] = tauV0;
-      scratch[o + 11] = irWeight;
-      scratch[o + 12] = qPah;
-      scratch[o + 13] = logUClamped;
-      scratch[o + 14] = Math.min(Math.max(gammaPdr, 0.0), 1.0);
-      scratch[o + 15] = detail;
-      scratch[o + 16] = id;
-    }
+    const o = i * DUST_STRIDE;
+    scratch[o + 0] = x;
+    scratch[o + 1] = y;
+    scratch[o + 2] = z;
+    scratch[o + 3] = sx;
+    scratch[o + 4] = sy;
+    scratch[o + 5] = sz;
+    scratch[o + 6] = q[0];
+    scratch[o + 7] = q[1];
+    scratch[o + 8] = q[2];
+    scratch[o + 9] = q[3];
+    scratch[o + 10] = tauV0;
+    scratch[o + 11] = irWeight;
+    scratch[o + 12] = qPah;
+    scratch[o + 13] = logUClamped;
+    scratch[o + 14] = Math.min(Math.max(gammaPdr, 0.0), 1.0);
+    scratch[o + 15] = detail;
+    scratch[o + 16] = Number(midplane !== undefined);
   }
 
-  const denom = Math.max(irWMaxSum, 1e-12);
+  // Normalise the realised, rank-faded sample, including partially activated
+  // clouds. The cascade must not borrow mass from rings or extraplanar dust.
+  const correction = discMass > 0 ? discBudget / discMass : 1;
+  const denom = Math.max(otherIR + correction * discIR, 1e-12);
   for (let i = 0; i < nActive; i++) {
     const o = i * DUST_STRIDE;
     const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nEff - i, 0.0), 1.0);
+    const weight = entrance * (scratch[o + 16] ? correction : 1);
     const irWeight = scratch[o + 11] ?? 0;
-    const irBolLum = entrance * ((absorbedBolLum1e6Lsun * irWeight) / denom);
-    const tauEff = entrance * (scratch[o + 10] ?? 0);
+    const irBolLum = weight * ((absorbedBolLum1e6Lsun * irWeight) / denom);
+    const tauEff = weight * (scratch[o + 10] ?? 0);
     writer.emit({
       x: scratch[o + 0] ?? 0,
       y: scratch[o + 1] ?? 0,
@@ -686,7 +785,7 @@ export function emitFractalDustSubsystem(
       qy: scratch[o + 7] ?? 0,
       qz: scratch[o + 8] ?? 0,
       qw: scratch[o + 9] ?? 1,
-      lum1e6Lsun: Math.max(irBolLum, 1e-7),
+      lum1e6Lsun: irBolLum,
       u0: scratch[o + 12] ?? 0.03,
       u1: scratch[o + 13] ?? 0.2,
       tauV0: tauEff,
@@ -697,7 +796,7 @@ export function emitFractalDustSubsystem(
       archetype: SplatArchetype.FRACTAL_DUST,
       isDustEmission: true,
       isDustExtinction: true,
-      seedId: 100000 + (scratch[o + 16] ?? i),
+      seedId: 100000 + i,
     });
   }
 }

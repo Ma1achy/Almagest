@@ -203,7 +203,63 @@ fn eval_dust_filament_3d(u_loc: vec3<f32>, phase: vec3<f32>, detail: f32) -> f32
   return mix(1.0, fil, clamp(detail, 0.0, 1.4));
 }
 
-// Fast 2-tap hardware-trilinear 3D texture log-normal MHD dust turbulence (Federrath+08; E[M] == 1 across zoom)
+// Whitening rows are rotated inverse standard deviations. Undo whitening before
+// applying a single outer scale, including when a merger permutes the long axis.
+fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
+  return vec3<f32>(1.0) / max(vec3<f32>(length(a), length(b), length(c)), vec3<f32>(1e-8));
+}
+
+fn dust_frame(axes: vec3<f32>) -> vec3<f32> {
+  return axes / max(axes.x, max(axes.y, axes.z));
+}
+
+// Each octave has its own cutoff. The baked turbulence channels contain several
+// frequencies apiece, so sampling them at level zero cannot reject just the
+// unresolved ridges. A smooth shoulder leaves room for the ridge harmonics.
+fn dust_log_density(p: vec3<f32>, phase: vec3<f32>, pixel: f32) -> f32 {
+  // Rotate the lattice off the principal axes without stretching it. The
+  // offset keeps even the outermost octave inside vnoise's unsigned domain.
+  let lattice = mat3x3<f32>(
+    vec3<f32>(1.0, 2.0, 2.0), vec3<f32>(2.0, 1.0, -2.0), vec3<f32>(-2.0, 2.0, -1.0),
+  ) * (p / 3.0);
+  var frequency = 1.5;
+  var amplitude = 1.0;
+  var field = 0.0;
+  for (var i = 0u; i < 6u; i++) {
+    let footprint = frequency * pixel;
+    if (footprint >= 0.5) { break; }
+    let weight = amplitude * (1.0 - smoothstep(0.18, 0.5, footprint));
+    let n = vnoise3_f32(lattice * frequency + phase * 6.73 + vec3<f32>(256.0), 0x9e3779b9u + i) - 0.5;
+    // Combine soft cloud interiors with sharper folds at the zero crossings.
+    field += weight * (n - 2.0 * abs(n));
+    amplitude *= 0.66;
+    frequency *= 2.0;
+  }
+  return field;
+}
+
+fn dust_chord(
+  centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
+  phase: vec3<f32>, detail: f32, pixel: f32,
+) -> f32 {
+  if (detail <= 1e-4 || pixel >= 0.5 / 1.5) { return 1.0; }
+  // Gauss-Hermite for a unit normal. The analytic chord already carries the
+  // integrated Gaussian, so these weights sum to one even for a grazing ray.
+  let nodes = array<f32, 5>(0.0, 1.35562618, -1.35562618, 2.85697001, -2.85697001);
+  let weights = array<f32, 5>(0.53333333, 0.22207592, 0.22207592, 0.01125741, 0.01125741);
+  var density = 0.0;
+  for (var j = 0u; j < 5u; j++) {
+    let p = (centre + nodes[j] * direction) * frame;
+    // Split each antipodal pair's mass in proportion to its lognormal
+    // densities. The Gaussian is even, so M(p) + M(-p) = 2 preserves its
+    // integral at every detail level without a view-dependent opacity gain.
+    let delta = dust_log_density(p, phase, pixel) - dust_log_density(-p, phase, pixel);
+    density += weights[j] * (1.0 + tanh(detail * delta));
+  }
+  return density;
+}
+
+// Retain the anisotropic texture recipe for the separate AGN outflow model.
 fn eval_dust_filament_3d_tex(
   t_turb: texture_3d<f32>,
   s_turb: sampler,
