@@ -95,7 +95,7 @@ struct ObsUniform {
   display_weights: vec4<f32>, // xyz = presentation RGB weights [w_R, w_G, w_B]; w = display_gain
   reserved0: vec4<f32>,       // x = proj_mode (0=orbit, 1=pinhole_fly), y = focal_px, z = near_clip, w = exposure_scale
   lens_cfg1: vec4<f32>,       // x = cos_lens_pa, y = sin_lens_pa, z = shear_g1, w = shear_g2
-  sky_cfg: vec4<f32>,         // x = enable_deep_field, y = reserved padding, z = spike_mode, w = spike_strength
+  sky_cfg: vec4<f32>,         // x = enable_deep_field, y = mid-IR dust emission, z = spike_mode, w = spike_strength
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
 }
 
@@ -280,7 +280,7 @@ fn eval_dust_filament_3d_tex(
   // (Federrath+08 supersonic molecular filaments at S4/S5 close zoom; 0 change at S1-S2 where log2_diam_px < 5.3!)
   let close_mach = 1.0 + 0.58 * smoothstep(5.3, 7.6, log2_diam_px) + 0.24 * smoothstep(7.2, 9.2, log2_diam_px);
   let sig = 0.82 * close_mach * clamp(detail, 0.0, 1.38);
-  return clamp(exp(sig * f_norm - 0.5 * sig * sig) * ridge_mult, 0.02, 6.0);
+  return max(exp(sig * f_norm - 0.5 * sig * sig) * ridge_mult, 0.02);
 }
 
 // 3DGRT frothy wind-blown hollow Stromgren H II shell & ionization pillars (shared with Python renderer.py for present_mode == 0)

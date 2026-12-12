@@ -398,8 +398,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             if (arch == ARCHETYPE_FRACTAL_DUST) {
               let u_turb = vec3<f32>(u_loc.x, u_loc.y * aspect_yz.x, u_loc.z * aspect_yz.y);
               let fil = eval_dust_filament_3d_tex(t_turb3d, s_turb3d, u_turb, phase, detail, eff_log2_diam);
-              acc_emit_tint = vec3<f32>(fil);
-              acc_m_tau = fil;
+              acc_m_tau = min(fil, 6.0);
+              acc_emit_tint = vec3<f32>(acc_m_tau);
+              // The column cap flattens resolved peaks when dust itself shines.
+              // Roll off mid-IR emission smoothly without changing extinction.
+              if (obs.sky_cfg.y > 0.5 && fil > 3.0) {
+                acc_emit_tint = vec3<f32>(3.0 + 3.0*log(fil/3.0));
+              }
             } else if (arch == ARCHETYPE_HII_NEBULA) {
               let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
@@ -420,7 +425,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               }
             } else {
               let u_agn = u_loc * vec3<f32>(1.8, 1.8, 0.65);
-              let fil_agn = eval_dust_filament_3d_tex(t_turb3d, s_turb3d, u_agn, phase, detail, eff_log2_diam);
+              let fil_agn = min(eval_dust_filament_3d_tex(t_turb3d, s_turb3d, u_agn, phase, detail, eff_log2_diam), 6.0);
               acc_emit_tint = vec3<f32>(fil_agn);
               acc_m_tau = fil_agn;
             }
