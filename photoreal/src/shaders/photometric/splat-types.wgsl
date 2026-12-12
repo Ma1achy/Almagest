@@ -216,25 +216,45 @@ fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
 
 // Frequencies are in cycles per disc scale length. The outer scale and
 // the detector footprint are independent of the cloud's principal radii.
-fn dust_log_density(p: vec3<f32>, phase: vec3<f32>, pixel: f32) -> f32 {
+fn dust_log_density(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
   // Rotate the lattice off the principal axes without stretching it.
   let lattice = mat3x3<f32>(
     vec3<f32>(1.0, 2.0, 2.0), vec3<f32>(2.0, 1.0, -2.0), vec3<f32>(-2.0, 2.0, -1.0),
   ) * (p / 3.0);
   var frequency = 15.0;
-  var amplitude = 1.0;
+  var amplitude = min(3.1 * detail, 5.0);
   var field = 0.0;
   for (var i = 0u; i < 10u; i++) {
-    let footprint = frequency * pixel;
-    if (footprint > 0.5) { break; }
-    let n = lattice_noise(lattice * frequency + phase * 6.73, 0x9e3779b9u + i) - 0.5;
-    // Give the folds at zero crossings enough contrast to survive the
-    // five chord samples and the superposition of several translucent clouds.
-    field += amplitude * (n - 3.0 * abs(n));
+    if (frequency * pixel > 0.5) { break; }
+    // Independent translations keep the interpolation weights of successive
+    // octaves from lining up at cell corners. Folds trace thin ridges.
+    let offset = phase * (6.73 + 3.17 * f32(i));
+    let n = lattice_noise(lattice * frequency + offset, 0x9e3779b9u + i) - 0.5;
+    let a = amplitude;
+    // Subtract log E[exp(a X)] for X = n - 2|n|. A Gaussian variance
+    // correction would bias this skewed fold. Fit log E / a on [0,5]
+    // over uniform cell positions and eight independent U[0,1] corners.
+    let bias = -0.303037 + a * (0.039619 + a * (-0.005251 + a * (0.00047762 - a * 0.000020595)));
+    field += a * (n - 2.0 * abs(n) - bias);
     amplitude *= 0.86;
     frequency *= 2.0;
   }
   return field;
+}
+
+// A compact core per jittered cell. The centre stays at least R from
+// each wall, so no neighbour search is needed. The integral of (1-r²/R²)³
+// is 64πR³/315, independent of the jitter and the viewing direction.
+fn bok_density(p: vec3<f32>, phase: vec3<f32>) -> f32 {
+  let cell = p * 120.0 + phase * 5.13;
+  let id = vec3<u32>(vec3<i32>(floor(cell)));
+  let jitter = vec3<f32>(hash3_u01(id.x, id.y, id.z, 31u),
+                         hash3_u01(id.x, id.y, id.z, 47u),
+                         hash3_u01(id.x, id.y, id.z, 59u));
+  let radius = 0.12;
+  let d = (fract(cell) - (radius + (1.0 - 2.0 * radius) * jitter)) / radius;
+  let core = max(0.0, 1.0 - dot(d, d));
+  return core * core * core * (315.0 / (64.0 * 3.14159265 * radius * radius * radius));
 }
 
 fn dust_chord(
@@ -249,11 +269,14 @@ fn dust_chord(
   var density = 0.0;
   for (var j = 0u; j < 5u; j++) {
     let p = (centre + nodes[j] * direction) * frame;
-    // Split each antipodal pair's mass in proportion to its lognormal
-    // densities. The Gaussian is even, so M(p) + M(-p) = 2 preserves its
-    // integral at every detail level without a view-dependent opacity gain.
-    let delta = dust_log_density(p, phase, pixel) - dust_log_density(-p, phase, pixel);
-    density += weights[j] * (1.0 + tanh(1.6 * detail * delta));
+    var local = exp(dust_log_density(p, phase, pixel, detail));
+    // Transfer 6% of the local envelope to resolved dark cores. Unresolved
+    // mass stays in the parent. Camera-star LOD never changes either term.
+    let fraction = 0.06 * (1.0 - smoothstep(0.0004, 0.001, pixel));
+    if (fraction > 0.0) {
+      local = mix(local, bok_density(p, phase), fraction);
+    }
+    density += weights[j] * local;
   }
   return density;
 }

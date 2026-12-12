@@ -1,24 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { sampleDust } from './dust-wgsl';
 import { PRESETS } from '../../src/photometric/procedural';
 import { emitFractalDustSubsystem } from '../../src/photometric/subsystems/fractal-dust';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
-import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
-
-// Run the actual shader maths without a device or a second CPU implementation.
-function sampleDust(body: string, count = 4): Float32Array {
-  const code = `
-    ${types.slice(types.indexOf('fn hash3_u01'), types.indexOf('fn eval_dust_filament_3d('))}
-    ${types.slice(types.indexOf('fn dust_axes'), types.indexOf('fn eval_dust_filament_3d_tex'))}
-    @group(0) @binding(0) var<storage, read_write> result: array<f32>;
-    @compute @workgroup_size(1) fn main() {
-      ${body}
-    }`;
-  const result = new Float32Array(count);
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [result] });
-  return result;
-}
 
 describe('volumetric dust', () => {
   it('undoes whitening for equal physical steps on a rotated 20:1 cloud', () => {
@@ -32,7 +17,7 @@ describe('volumetric dust', () => {
     for (const value of result.slice(0, 3)) expect(value).toBeCloseTo(0.01, 6);
   });
 
-  it('integrates beyond the midpoint, preserves paired mass and fades unresolved chords', () => {
+  it('integrates beyond the midpoint, stays positive and fades unresolved chords', () => {
     const result = sampleDust(`
       let p = vec3f(0.42, 0.23, 0.0);
       let d = vec3f(0.0, 0.0, 1.0);
@@ -45,18 +30,45 @@ describe('volumetric dust', () => {
     `);
     expect(result[0]).not.toBeCloseTo(result[3]!, 5);
     expect(result[0]).not.toBeCloseTo(1, 4);
-    expect(result[0]! + result[1]!).toBeCloseTo(2, 5);
+    expect(result[1]).toBeGreaterThan(0);
     expect(result[2]).toBe(1);
+  });
+
+  it('takes the resolved core mass out of the surrounding envelope', () => {
+    // Integrate the spherical profile in a single jittered unit cell.
+    // The two chord probes isolate the mass transfer from the log cascade.
+    const [mass, peak, outside, hash] = sampleDust(`
+      let phase = vec3f(0.0);
+      let jitter = vec3f(hash3_u01(0u, 0u, 0u, 31u), hash3_u01(0u, 0u, 0u, 47u),
+                         hash3_u01(0u, 0u, 0u, 59u));
+      let centre = (0.12 + 0.76 * jitter) / 120.0;
+      var integral = 0.0;
+      for (var i = 0u; i < 120u; i++) {
+        let r = (f32(i) + 0.5) * 0.001;
+        let density = bok_density(centre + vec3f(r / 120.0, 0.0, 0.0), phase);
+        integral += 0.001 * 12.5663706 * r * r * density;
+      }
+      result[0] = integral;
+      result[1] = dust_chord(centre, vec3f(0.0), vec3f(1.0), phase, 1.38, 0.0003);
+      result[2] = dust_chord(vec3f(0.0), vec3f(0.0), vec3f(1.0), phase, 1.38, 0.0003)
+                / exp(dust_log_density(vec3f(0.0), phase, 0.0003, 1.38));
+      result[3] = hash3_u01(0u, 2u, 3u, 0x9e3779b9u);
+    `);
+    expect(mass).toBeCloseTo(1, 4);
+    expect(peak).toBeGreaterThan(50);
+    expect(outside).toBeCloseTo(0.94, 5);
+    // Unsigned multiply and shift witness for the CPU interpreter.
+    expect(hash).toBe(0.4021175503730774);
   });
 
   it('keeps the full resolved octave up to detector Nyquist', () => {
     const result = sampleDust(`
       let p = vec3f(0.012, -0.031, 0.006);
       let phase = vec3f(0.3, 1.0, -0.8);
-      result[0] = dust_log_density(p, phase, 0.26 / 120.0);
-      result[1] = dust_log_density(p, phase, 0.50 / 120.0);
-      result[2] = dust_log_density(p, phase, 0.51 / 120.0);
-      result[3] = dust_log_density(p, phase, 0.49 / 240.0);
+      result[0] = dust_log_density(p, phase, 0.26 / 120.0, 1.38);
+      result[1] = dust_log_density(p, phase, 0.50 / 120.0, 1.38);
+      result[2] = dust_log_density(p, phase, 0.51 / 120.0, 1.38);
+      result[3] = dust_log_density(p, phase, 0.49 / 240.0, 1.38);
     `);
     expect(result[0]).toBe(result[1]);
     expect(result[1]).not.toBeCloseTo(result[2]!, 5);
@@ -146,3 +158,27 @@ describe('volumetric dust', () => {
     expect(generate(628)).toEqual(first);
   });
 });
+
+it('keeps the resolved chord mean while opening holes and a thick tail', () => {
+  // Sample independent cloud phases across the physical lattice. The five
+  // quadrature points dilute the log contrast of the underlying density.
+  const n = 4096;
+  const vals = sampleDust(
+    `
+    for (var i = 0u; i < ${n}u; i++) {
+      let phase = fract(vec3f(0.75487766, 0.56984029, 0.438579) * f32(i+1u)) * 6.28 - 3.14;
+      result[i] = dust_chord(vec3f(0.14, 0.0, 0.2), vec3f(0, 1, 0),
+        vec3f(0.1, 0.05, 0.01), phase, 1.38, 0.0003);
+    }`,
+    n,
+  ).sort();
+  const logs = vals.map(Math.log);
+  const mu = logs.reduce((a, b) => a + b, 0) / n;
+  const sigma = Math.sqrt(logs.reduce((a, b) => a + (b - mu) ** 2, 0) / n);
+  expect(Math.abs(vals.reduce((a, b) => a + b, 0) / n - 1)).toBeLessThan(0.08);
+  expect(sigma).toBeGreaterThan(1);
+  expect(sigma).toBeLessThan(1.5);
+  expect(vals[Math.floor(n * 0.1)]).toBeLessThan(0.15);
+  expect(vals[n / 2]).toBeLessThan(0.7);
+  expect(vals[Math.floor(n * 0.99)]).toBeGreaterThan(4);
+}, 60000);

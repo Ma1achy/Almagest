@@ -62,15 +62,15 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     barred: 'b5f9916cbe327d00ee9c71b3d6b09420538064ceb518a9d110ca7c39b51daf09',
   };
   it.each([
-    ['spiral', '04115b6ad51a61c427159b6f021d5ddc97ed16702703a9dbca2d703a5829afc7'],
-    ['barred', '7c40bf82acb75cae20ac094fe4dec527f9b769e706b5e68b398fab8d1f89ee85'],
+    ['spiral', '2304bbfcd6e73d4490a0c4415509ecd679ab31885cd844cfad969a8d4f5f4282'],
+    ['barred', '0b93d32b0cb442eeb8dce9c8bdcce484e495b91366261e6032f4ba8cc2f33c49'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
     const nonDust = createHash('sha256');
     const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
     for (let i = 3; i < words.length; i += 16) {
       const meta = words[i]!;
-      if ((meta >>> 23) !== ((meta >>> 14) & 1)) throw Error('Unexpected family or frame');
+      if (meta >>> 23 !== ((meta >>> 14) & 1)) throw Error('Unexpected family or frame');
       const level = (meta >>> 17) & 7;
       words[i] = (meta & 0x71ffff) | ((level & 3) << 18) | ((level >>> 2) << 23);
       if (((meta >>> 20) & 7) !== SplatArchetype.FRACTAL_DUST) {

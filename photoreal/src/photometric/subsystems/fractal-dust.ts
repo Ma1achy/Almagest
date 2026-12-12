@@ -176,6 +176,7 @@ export function emitFractalDustSubsystem(
     let q: [number, number, number, number] = [0, 0, 0, 1];
     let tauV0 = 0.48 * dustStr;
     let logUmin = 0.2;
+    let gradient = 0;
     let gammaPdr = 0.08;
     let detail = 1.28;
 
@@ -470,7 +471,8 @@ export function emitFractalDustSubsystem(
           dustStr *
           tauScale *
           (1.0 - 0.35 * smoothstep01(0.22, 0.3, r));
-        logUmin = 0.95 - 1.1 * r;
+        logUmin = 0.95;
+        gradient = 1.1;
         gammaPdr = 0.3;
         detail = 1.5;
       } else if (armShare > 1e-4 && uSub < (cursor += armShare)) {
@@ -508,7 +510,8 @@ export function emitFractalDustSubsystem(
             tauScale *
             Math.exp(-0.22 * r) *
             evalBarSweptGap(ctx, x, y);
-          logUmin = 0.48 - 0.16 * r;
+          logUmin = 0.48;
+          gradient = 0.16;
           gammaPdr = 0.16;
           detail = 1.44;
         } else if (isSpur) {
@@ -536,7 +539,8 @@ export function emitFractalDustSubsystem(
             tauScale *
             Math.exp(-0.21 * r) *
             evalBarSweptGap(ctx, x, y);
-          logUmin = 0.38 - 0.15 * r;
+          logUmin = 0.38;
+          gradient = 0.15;
           gammaPdr = 0.14;
           detail = 1.48;
         } else if (isBranch) {
@@ -566,7 +570,8 @@ export function emitFractalDustSubsystem(
             tauScale *
             Math.exp(-0.22 * r) *
             evalBarSweptGap(ctx, x, y);
-          logUmin = 0.44 - 0.16 * r;
+          logUmin = 0.44;
+          gradient = 0.16;
           gammaPdr = 0.16;
           detail = 1.46;
         } else {
@@ -618,7 +623,8 @@ export function emitFractalDustSubsystem(
             tauScale *
             Math.exp(-0.21 * r) *
             evalBarSweptGap(ctx, x, y);
-          logUmin = 0.62 - 0.18 * r;
+          logUmin = 0.62;
+          gradient = 0.18;
           gammaPdr = isRazorCore ? 0.22 : 0.17;
           detail = isRazorCore ? 1.5 : 1.4;
         }
@@ -661,7 +667,7 @@ export function emitFractalDustSubsystem(
         } else {
           // Sheared oblique inter-arm cold PAH/dust filaments (25-48 deg pitch -> ZERO concentric circular striping!)
           diffuse = randF32(seed, STREAM_PHOTO_DUST, id, 11) < 0.8;
-          midplane = baseZ;
+          midplane = baseZ - (diffuse ? 0.5 * corrZ : 0);
           const shearPitch = 0.44 + 0.42 * u2 + (u1 - 0.5) * 0.36;
           const tang = phi + chi * (Math.PI * 0.5 - shearPitch);
           q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
@@ -678,7 +684,8 @@ export function emitFractalDustSubsystem(
             outerTaper *
             gap;
         }
-        logUmin = 0.22 - 0.17 * r;
+        logUmin = 0.22;
+        gradient = 0.17;
         gammaPdr = 0.07;
         detail = 1.38;
       }
@@ -733,27 +740,19 @@ export function emitFractalDustSubsystem(
 
     const entrance = exactBudgetMode ? 1 : Math.min(nEff - i, 1);
     let mass = tauV0 * columnArea(sx, sy, sz);
-    // Sample by area for the extended inter-arm component. The compact
-    // proposal above still sets its mass, composition and heating template.
-    // Otherwise the same dust budget piles up inside the stellar bulge.
-    const grainRadius = diffuse ? Math.hypot(x, y) : 0;
+    // Evaluate the radiation field after any displacement onto a bubble rim.
+    const radius = Math.hypot(x, y);
     const redistribute = midplane !== undefined || nuclear;
     if (redistribute) discBudget += entrance * mass;
-    // Relative weights before normalisation, calibrated against the central
-    // and vertical columns. Leave the bar, rings and chimneys independent.
-    if (nuclear) mass *= 0.09;
+    // Reweight the native proposals in place. The diffuse proposal falls as
+    // exp(-r/0.4) and its peak column as exp(-0.32r), so adding 2.1 to
+    // the exponent gives a scale length of 1.39 before taper and cloud area.
+    // Keep the colder arm component more concentrated and cap the correction
+    // in the outskirts where there are very few clouds to share the mass.
+    if (nuclear) mass *= 1.5;
     if (midplane !== undefined) {
-      if (diffuse) {
-        const r = 3.3 * Math.sqrt(randF32(seed, STREAM_PHOTO_DUST, id, 20));
-        const phi = 2 * Math.PI * u3;
-        x = r * Math.cos(phi);
-        y = r * Math.sin(phi);
-        midplane = evalDiscWarpZ(ctx, r, phi);
-        sx *= 2;
-        sy *= 2.5;
-        mass *= 0.52 * Math.exp(-r / 3);
-      } else mass *= 0.07 + 0.55 * smoothstep01(0.2, 1.6, Math.hypot(x, y));
-
+      mass *= diffuse ? 0.31 * Math.exp(2.1 * radius) : Math.exp(1.25 * Math.min(radius, 2.2));
+      if (diffuse) sy = sx;
       // Add centre scatter and internal width in quadrature. Finer pools
       // resolve smaller clouds without collapsing the ensemble into a sheet.
       // Keep height independent of the original lognormal column draw (g2).
@@ -762,9 +761,9 @@ export function emitFractalDustSubsystem(
         randF32(seed, STREAM_PHOTO_DUST, id, 9),
         randF32(seed, STREAM_PHOTO_DUST, id, 10),
       );
-      // Diffuse material fills a layer about half the stellar height.
+      // Diffuse material fills a layer about 42% of the stellar height.
       // Cold knots wander in a thinner layer, leaving holes between them.
-      const layerHeight = diffuse ? 1.38 * coldHeight : coldHeight;
+      const layerHeight = diffuse ? 1.2 * coldHeight : coldHeight;
       sz = layerHeight * (diffuse ? 0.95 : Math.min(0.85, (0.38 + 0.38 * size) * densScale));
       z = midplane + height * Math.sqrt(layerHeight ** 2 - sz ** 2);
       // Only a small fraction of the log contrast belongs on whole clouds.
@@ -777,14 +776,12 @@ export function emitFractalDustSubsystem(
       tauV0 = mass / columnArea(sx, sy, sz);
     }
     const rSph = Math.hypot(x, y, z);
-    const qPah = Math.min(
-      Math.max(0.036 - 0.005 * (diffuse ? grainRadius : rSph) + (u3 - 0.5) * 0.012, 0.006),
-      0.045,
-    );
-    const logUClamped = Math.min(Math.max(logUmin, -0.85), 1.35);
-    // Weight the absorbed budget once by mass and local heating. The same
+    const qPah = Math.min(Math.max(0.036 - 0.005 * rSph + (u3 - 0.5) * 0.012, 0.006), 0.045);
+    const logUClamped = Math.min(Math.max(logUmin - gradient * radius, -0.85), 1.35);
+    // Starlight is more centrally concentrated than the gas. Effective
+    // heating length ~0.69 h_R restores the absorbed radial profile. The same
     // correction must appear in the denominator and each emitted record.
-    const irWeight = mass * Math.exp(-0.3 * rSph) * (1.0 + 0.65 * Math.max(logUClamped, 0));
+    const irWeight = mass * Math.exp(-1.45 * rSph) * (1.0 + 0.65 * Math.max(logUClamped, 0));
     if (redistribute) discIR += entrance * irWeight;
     else otherIR += entrance * irWeight;
 

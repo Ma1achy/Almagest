@@ -1,17 +1,31 @@
+import { sampleDust } from './dust-wgsl';
+import { defaultCamera } from '../../src/rosse-core/camera';
+import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
+import { tierBudgets } from '../../src/photometric/subsystems/galaxy-field';
 import { it, expect } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { quatToMat3 } from '../../src/photometric/scene/deformation';
 import {
   metaArchetype,
+  metaProvenance,
+  metaFlags,
+  SplatFlags,
   Word,
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
 } from '../../src/photometric/types';
 
 // Read the actual packed scene, including half-precision optical depths.
-const scene = generateProceduralSplats({ ...PRESETS.spiral, seed: 628 });
-const buf = scene.splats;
-const words = new Uint32Array(buf.buffer, buf.byteOffset, buf.length);
+const seed = 628;
+const scene = generateProceduralSplats({ ...PRESETS.spiral, seed });
+const camera = defaultCamera(512, 512);
+camera.mode = 'fly';
+camera.flyPos = [1.88, -0.36, 0.018];
+camera.flyQuat = [-0.5424252, -0.4484119, -0.4526484, 0.54755];
+camera.fovYDeg = 68;
+camera.nearClip = 0.012;
+const pixelScale = (2 * Math.tan((camera.fovYDeg * Math.PI) / 360)) / camera.height;
+
 type Cloud = {
   x: number;
   y: number;
@@ -25,29 +39,60 @@ type Cloud = {
   qw: number;
   tauV0: number;
   lum: number;
+  phase: number;
+  detail: number;
 };
-const clouds: Cloud[] = [];
-for (let o = 0; o < buf.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
-  if (metaArchetype(words[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
-  const h = words[o + Word.spec23]! & 65535;
+function half(h: number) {
   const exponent = (h >> 10) & 31;
-  const tauV0 =
-    exponent === 0 ? (h & 1023) * 2 ** -24 : (1 + (h & 1023) / 1024) * 2 ** (exponent - 15);
-  const logAmp = buf[o + Word.log_amp]!;
-  clouds.push({
-    x: buf[o]!,
-    y: buf[o + 1]!,
-    z: buf[o + 2]!,
-    sx: buf[o + Word.scale]!,
-    sy: buf[o + Word.scale + 1]!,
-    sz: buf[o + Word.scale + 2]!,
-    qx: buf[o + Word.quat]!,
-    qy: buf[o + Word.quat + 1]!,
-    qz: buf[o + Word.quat + 2]!,
-    qw: buf[o + Word.quat + 3]!,
-    tauV0,
-    lum: logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp)),
-  });
+  return exponent === 0 ? (h & 1023) * 2 ** -24 : (1 + (h & 1023) / 1024) * 2 ** (exponent - 15);
+}
+
+function readClouds(buf: Float32Array, weights?: Float32Array) {
+  const words = new Uint32Array(buf.buffer, buf.byteOffset, buf.length);
+  const clouds: Cloud[] = [];
+  for (let o = 0; o < buf.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+    const meta = words[o + Word.meta]!;
+    const dust = metaArchetype(meta) === SplatArchetype.FRACTAL_DUST;
+    if (weights ? !(metaFlags(meta) & SplatFlags.IS_DUST_EXTINCTION) : !dust) continue;
+    const index = o / RADIATIVE_SPLAT_3D_FLOATS;
+    const spec = words[o + Word.spec23]!;
+    const tauV0 = half(spec & 65535) * (weights?.[index] ?? 1);
+    if (weights && !tauV0) continue;
+    // Match the stable phase key in tile-cull-count, even for moving octree slots.
+    const seedId = words[o + Word.seed_id]!;
+    const id = metaProvenance(meta) >= 2 ? seedId : index;
+    const logAmp = buf[o + Word.log_amp]!;
+    clouds.push({
+      x: buf[o]!,
+      y: buf[o + 1]!,
+      z: buf[o + 2]!,
+      sx: buf[o + Word.scale]!,
+      sy: buf[o + Word.scale + 1]!,
+      sz: buf[o + Word.scale + 2]!,
+      qx: buf[o + Word.quat]!,
+      qy: buf[o + Word.quat + 1]!,
+      qz: buf[o + Word.quat + 2]!,
+      qw: buf[o + Word.quat + 3]!,
+      tauV0,
+      detail: dust ? half(spec >>> 16) : 0,
+      phase: (seedId ^ (Math.imul(id, 747796405) + seed)) >>> 0,
+      lum: logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp)),
+    });
+  }
+
+  return clouds;
+}
+const clouds = readClouds(scene.splats);
+
+function cameraClouds() {
+  const refiner = new CameraStarfieldRefiner();
+  refiner.setModel('s5', scene.structureCtx, scene.resolvedStarLum1e6LsunR);
+  const cap = tierBudgets(scene.structureCtx.params.qualityTier).octreeDynamicCap;
+  const buf = new Float32Array(cap * RADIATIVE_SPLAT_3D_FLOATS);
+  const weights = new Float32Array(cap);
+  const stats = refiner.updateDynamicOctree(camera, buf, weights, 0, cap);
+  expect(stats.dynamicPrimCount).toBeGreaterThan(0);
+  return readClouds(buf.subarray(0, stats.dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS), weights);
 }
 
 // Standard normal CDF (Abramowitz & Stegun 26.2.17).
@@ -62,27 +107,33 @@ function cdf(x: number) {
 
 // Integrate the Gaussian envelopes along the finite S5 foreground segment.
 // The camera sits above the plane, so the central ray slopes down to the origin.
-function av(degrees: number) {
+function av(degrees: number, records = clouds, resolved = false) {
   const vertical = Math.abs(degrees) === 90;
   // The half-disc reference starts at the midplane without camera clipping.
-  const eyeZ = vertical ? 0 : 0.018;
-  const near = vertical ? 0 : 0.012;
-  const radius = Math.hypot(1.88, -0.36);
+  const [eyeX, eyeY, zCam] = camera.flyPos!;
+  const eyeZ = vertical ? 0 : zCam;
+  const near = vertical ? 0 : camera.nearClip!;
+  const radius = Math.hypot(eyeX, eyeY);
   const b = vertical
     ? (Math.sign(degrees) * Math.PI) / 2
-    : (degrees * Math.PI) / 180 - Math.atan2(0.018, radius);
+    : (degrees * Math.PI) / 180 - Math.atan2(zCam, radius);
   const end = vertical ? Infinity : radius / Math.cos(b);
   const R = new Float64Array(9);
+  const origin = new Float64Array(3);
+  const direction = new Float64Array(3);
   let tau = 0;
-  for (const { x, y, z, qx, qy, qz, qw, sx, sy, sz, tauV0 } of clouds) {
+  const samples: number[] = [];
+  for (const { x, y, z, qx, qy, qz, qw, sx, sy, sz, tauV0, phase, detail } of records) {
     quatToMat3(qx, qy, qz, qw, R);
     let oo = 0,
       dd = 0,
       od = 0;
     for (const [i, s] of [sx, sy, sz].entries()) {
-      const radial = (-1.88 * R[i]! + 0.36 * R[i + 3]!) / radius;
-      const o = ((1.88 - x) * R[i]! + (-0.36 - y) * R[i + 3]! + (eyeZ - z) * R[i + 6]!) / s;
+      const radial = (-eyeX * R[i]! - eyeY * R[i + 3]!) / radius;
+      const o = ((eyeX - x) * R[i]! + (eyeY - y) * R[i + 3]! + (eyeZ - z) * R[i + 6]!) / s;
       const d = (Math.cos(b) * radial + Math.sin(b) * R[i + 6]!) / s;
+      origin[i] = o;
+      direction[i] = d;
       oo += o * o;
       dd += d * d;
       od += o * d;
@@ -90,8 +141,45 @@ function av(degrees: number) {
     // Completing the square gives the closest approach and chord variance.
     const sigma = 1 / Math.sqrt(dd);
     const fraction = cdf(end / sigma + od * sigma) - cdf(near / sigma + od * sigma);
-    tau +=
+    const contribution =
       ((tauV0 * sigma) / Math.min(sx, sy, sz)) * Math.exp(-0.5 * (oo - (od * od) / dd)) * fraction;
+    if (!resolved || contribution < 1e-5 || !detail) {
+      tau += contribution;
+      continue;
+    }
+    const t = -od / dd;
+    // Send the same whitened closest point and unit direction as the
+    // pinhole raster. Split the phase key to preserve all 32 bits in f32.
+    for (let i = 0; i < 3; i++) samples.push(origin[i]! + t * direction[i]!);
+    for (const d of direction) samples.push(d * sigma);
+    samples.push(
+      sx,
+      sy,
+      sz,
+      phase >>> 16,
+      phase & 65535,
+      detail,
+      Math.abs(t) * pixelScale,
+      contribution,
+    );
+  }
+  if (samples.length) {
+    const count = samples.length / 14;
+    const values = sampleDust(
+      `
+      for (var i = 0u; i < ${count}u; i++) {
+        let o = i * 14u;
+        let key = (u32(samples[o+9u]) << 16u) | u32(samples[o+10u]);
+        result[i] = samples[o+13u] * dust_chord(
+          vec3f(samples[o], samples[o+1u], samples[o+2u]),
+          vec3f(samples[o+3u], samples[o+4u], samples[o+5u]),
+          vec3f(samples[o+6u], samples[o+7u], samples[o+8u]),
+          phase_from_seed_u32(key), samples[o+11u], samples[o+12u]);
+      }`,
+      count,
+      new Float32Array(samples),
+    );
+    tau += values.reduce((a, b) => a + b, 0);
   }
   return (tau * 2.5) / Math.LN10;
 }
@@ -124,7 +212,32 @@ it('conserves absorbed IR luminosity per unit dust mass without concentrating it
   // 268ed1a spiral, seed 628. Allow for half precision in the packed mass.
   expect(total / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
   expect(total / mass / 19672.517875).toBeCloseTo(1, 3);
+  const inside = (radius: number) =>
+    clouds.filter((c) => Math.hypot(c.x, c.y) < radius).reduce((a, c) => a + c.lum, 0) / total;
+  expect(inside(0.6)).toBeGreaterThan(0.45);
+  expect(inside(0.6)).toBeLessThan(0.5);
+  expect(1 - inside(1.5)).toBeGreaterThan(0.1);
+  expect(1 - inside(1.5)).toBeLessThan(0.15);
   // The brightest percentile carried 7.15% before D1 and 20.14% in D1.
   const bright = ir.slice(0, Math.ceil(ir.length * 0.01)).reduce((a, b) => a + b, 0);
   expect(bright / total).toBeLessThan(0.09);
 });
+
+it('resolves sparse S5 cores without adding a camera-dependent dust column', () => {
+  const dynamic = cameraClouds();
+  // Zero added extinction makes the result independent of every LOD weight.
+  // The cores themselves are exercised below through the production shader.
+  expect(dynamic).toHaveLength(0);
+  const all = clouds.concat(dynamic);
+  const resolved = (b: number) => av(b, all, true);
+  const tau = (resolved(0) * Math.LN10) / 2.5;
+  expect(tau).toBeGreaterThan(30);
+  expect(tau).toBeLessThan(36);
+  const half = (resolved(-90) + resolved(90)) / 2;
+  expect(half).toBeGreaterThan(0.1);
+  expect(half).toBeLessThan(0.15);
+  const band = [20, 22, 24, 26, 28, 30].flatMap((b) => [resolved(b), resolved(-b)]);
+  expect(band.reduce((a, b) => a + b, 0) / band.length).toBeLessThan(0.6);
+  expect(Math.min(...band)).toBeLessThan(0.1);
+  expect(Math.max(...band)).toBeGreaterThan(1);
+}, 60000);
