@@ -44,3 +44,22 @@ it('confirms PQ and extended P3 independently and recovers from ignored HDR dict
     });
   }
 });
+
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
+import { SURVEY_PRESETS } from '../../src/photometric/generated/config';
+
+it('stretches integrated Legacy grz flux without a second pixel-area correction', () => {
+  const weights = SURVEY_PRESETS.legacy_grz.displayWeightsRgb;
+  const code = display.slice(display.indexOf('fn legacy_rgb_output'), display.indexOf('fn display_tonemap')) + `
+    @group(0) @binding(0) var<storage,read_write> result:array<vec4f>;
+    @compute @workgroup_size(1)
+    fn main() {
+      result[0] = legacy_rgb_output(vec3f(.02,.01,.005),vec3f(${weights.join(',')}));
+    }`;
+  const result = new Float32Array(4);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main',1,{0:[result]});
+  const planes = [.074,.064,.06];
+  const mean = planes.reduce((a,b) => a+b)/3;
+  planes.forEach((p,i) => expect(result[i]).toBeCloseTo(p*Math.asinh(20*mean)/(Math.sqrt(20)*mean),6));
+});

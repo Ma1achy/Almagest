@@ -165,7 +165,8 @@ export function resolveCameraPresetForState(
   }
   if (surveyPreset !== 'custom_bands' && surveyPreset !== 'custom_lambda') {
     const survey = SURVEY_PRESETS[surveyPreset];
-    if (!spikeMode || spikeMode === survey.defaultSpikeMode) return survey.camera;
+    // Older permalinks can omit the survey. Fall through to the legacy defaults.
+    if (survey && (!spikeMode || spikeMode === survey.defaultSpikeMode)) return survey.camera;
   }
   if (spikeMode === 'clean') return 'ideal_space';
   if (spikeMode === 'jwst_6plus2') {

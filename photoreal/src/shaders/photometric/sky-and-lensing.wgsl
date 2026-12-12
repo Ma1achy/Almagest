@@ -161,11 +161,7 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   }
   if (u_cam_opt.legacy_rgb > 0.5 && debug_mode == 0u) {
     // legacypipe sdss_rgb uses nMgy/pixel and returns display RGB directly.
-    let area = pow(256.0 / min(obs.screen_cfg.x,obs.screen_cfg.y), 2.0);
-    let planes = max(vec3<f32>(0), i_total * area * obs.display_weights.xyz + 0.03);
-    let intensity = max(dot(planes, vec3<f32>(1.0/3.0)), 1e-8);
-    let factor = asinh(20.0 * intensity) / sqrt(20.0);
-    return vec4<f32>(clamp(planes * factor / intensity, vec3<f32>(0), vec3<f32>(1)),1);
+    return legacy_rgb_output(i_total, obs.display_weights.xyz);
   }
   let c_lin = display_exposure(i_total, extra_disp_rgb);
   return display_tonemap(c_lin);

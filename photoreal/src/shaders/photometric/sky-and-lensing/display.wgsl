@@ -67,6 +67,14 @@ fn survey_output(c_lin: vec3f, q: f32, p3: bool) -> vec3f {
   return srgb_encode(saturate(vec3f(mapped)+delta*chroma));
 }
 
+// The input is already integrated over the render pixel.
+fn legacy_rgb_output(flux: vec3f, weights: vec3f) -> vec4f {
+  let planes = max(vec3<f32>(0), flux * weights + 0.03);
+  let intensity = max(dot(planes, vec3<f32>(1.0/3.0)), 1e-8);
+  let factor = asinh(20.0 * intensity) / sqrt(20.0);
+  return vec4<f32>(clamp(planes * factor / intensity, vec3<f32>(0), vec3<f32>(1)),1);
+}
+
 fn display_tonemap(c_lin: vec3f) -> vec4f {
   let p3 = u_cam_opt.p3>0.5;
   if (u_cam_opt.opt0.w>0.5) {

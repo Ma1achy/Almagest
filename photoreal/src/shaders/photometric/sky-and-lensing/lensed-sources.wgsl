@@ -26,8 +26,8 @@ fn eval_source_galaxy_at_dir(
   let t_x = normalize(cross(up_ref, center_dir));
   let t_y = cross(center_dir, t_x);
 
-  let dx = dot(dir_bg - center_dir, t_x) / max(ang_scale, 1e-4);
-  let dy = dot(dir_bg - center_dir, t_y) / max(ang_scale, 1e-4);
+  let dx = dot(dir_bg - center_dir, t_x) / max(ang_scale, 1e-10);
+  let dy = dot(dir_bg - center_dir, t_y) / max(ang_scale, 1e-10);
   let cr = cos(rot_rad);
   let sr = sin(rot_rad);
   let u = cr * dx + sr * dy;
@@ -73,7 +73,7 @@ fn eval_calibrated_lensed_sources_rgss(p_px: vec2<f32>, alpha_center: vec2<f32>)
   let lens_mode = u32(round(u_sky.band_lambdas_mode.w));
   let src_dir = normalize(u_sky.source_dir_z.xyz);
   let z_src = u_sky.source_dir_z.w;
-  let ang_scale = max(u_sky.comp_and_src.w, 1e-4);
+  let ang_scale = max(u_sky.comp_and_src.w, 1e-10);
   let flux_calib = max(u_sky.artefact_cfg.y, 1e-5);
   let m_time = u_sky.lens_cosmo_time.z;
 
@@ -103,8 +103,8 @@ fn eval_calibrated_lensed_sources_rgss(p_px: vec2<f32>, alpha_center: vec2<f32>)
         dir_s, src_dir, ang_scale * 1.45, z_src, 0.75, 0.5, false, flux_calib * 0.42,
       );
       if (dot(dir_s, src_dir) > 0.94) {
-        let qu = dot(dir_s - src_dir, t_x) / max(ang_scale * 0.24, 1e-4);
-        let qv = dot(dir_s - src_dir, t_y) / max(ang_scale * 0.24, 1e-4);
+        let qu = dot(dir_s - src_dir, t_x) / max(ang_scale * 0.24, 1e-10);
+        let qv = dot(dir_s - src_dir, t_y) / max(ang_scale * 0.24, 1e-10);
         let qr2 = qu * qu + qv * qv;
         if (qr2 < 10.0) {
           let theta_norm = (p_sub - u_sky.lens_centre.xy) / max(obs.lens_cfg0.y, 8.0);

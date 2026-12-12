@@ -17,7 +17,7 @@ struct SkyLensExtraUniform {
   lens_cosmo_time: vec4<f32>,
   // vec4 6: x = sbf_strength, y = cirrus_strength, z = star_rings, w = ccd_bleed
   sky_fx_cfg: vec4<f32>,
-  // vec4 7: x = artefact_mode_id, y = lens_flux_calib_nmgy_px, z = galaxy_is_ellip, w = seed_mod
+  // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
 }
 
