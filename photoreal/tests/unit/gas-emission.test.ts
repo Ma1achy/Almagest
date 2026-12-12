@@ -106,3 +106,8 @@ it.each([[128, .1], [1600, .6], [4600, .6], [7200, .6]] as const)(
     expect(light).toBeCloseTo(20, 5);
   },
 );
+
+it.each([PRESETS.cartwheel_ring, PRESETS.polar_ring, PRESETS.jellyfish_rps])(
+  'excludes non-equilibrium hosts from the axisymmetric gas model ($seed)', p => {
+    expect(buildGalaxyStructureContext(p).gas).toBeNull();
+  });

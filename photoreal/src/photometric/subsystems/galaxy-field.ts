@@ -267,7 +267,11 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     ? Math.max(0, Math.round(params.arms))
     : Math.min(Math.max(0, Math.round(params.arms)), 8);
   const winding: 1 | -1 = (params.winding ?? 1) < 0 ? -1 : 1;
-  const model = new GalaxyPotential(galaxyInput(params, isolated && USE_GAS_FIELD));
+  // A single axisymmetric equilibrium cannot describe an expanding
+  // collision front, an inclined second disc or an accelerating ICM wake.
+  // Keep the host and the displaced gas on the same mass convention.
+  const equilibrium = isolated && !params.collisionalRing && !params.polarRing && !params.ramPressure;
+  const model = new GalaxyPotential(galaxyInput(params, equilibrium && USE_GAS_FIELD));
   const potential = USE_GALAXY_POTENTIAL ? model : null;
   const pitchRad = potential?.pitchRad ?? Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
   const tanPitch = Math.tan(pitchRad);
