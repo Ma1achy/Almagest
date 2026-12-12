@@ -15,7 +15,7 @@ struct SkyLensExtraUniform {
   band_lambdas_mode: vec4<f32>,
   // vec4 5: x = eta_z_primary, y = eta_inner_ratio, z = m_time_epoch, w = s_lens_px
   lens_cosmo_time: vec4<f32>,
-  // vec4 6: x = reserved, y = cirrus_strength, z = reserved, w = ccd_bleed
+  // vec4 6: x = compact background, y = cirrus_strength, z = reserved, w = ccd_bleed
   sky_fx_cfg: vec4<f32>,
   // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
@@ -24,7 +24,7 @@ struct SkyLensExtraUniform {
 struct CameraOpticsUniform {
   // x = camera optics flag, y = ideal preview, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=lupton, 1=filmic_aces)
   opt0: vec4<f32>,
-  // x = ideal render grid, y = calibrated tap, z = reserved, w = display_area_ratio
+  // x = ideal render grid, y = calibrated tap, z = long-wave compression, w = display_area_ratio
   opt1: vec4<f32>,
   // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = encoding (0 SDR, 1 extended, 2 PQ)
   opt2: vec4<f32>,
@@ -33,12 +33,15 @@ struct CameraOpticsUniform {
   conversion: vec4<f32>, // electrons/nMgy in each band, well
   background: vec4<f32>, // sky + dark electrons per exposure, read RMS
   sampling: vec4<f32>, // display pitch, optical units to nMgy, e-/ADU, exposures
-  reserved: vec4<f32>,
+  press: vec4<f32>, // layer gains and HDR shoulder, zero when disabled
   frame: u32,
   dark: f32,
   legacy_rgb: f32,
   digital_crop: f32,
   p3: f32,
+  chroma: f32,
+  vis: f32,
+  detail: f32,
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;

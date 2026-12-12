@@ -12,7 +12,7 @@ for (const device of library) it('lowers and restores '+device.name,()=>{
   const plan=compile(graph(device));
   plan.install(s);
   expect(plan.passes).toHaveLength(8);
-  if ('survey' in device && !device.ideal) {
+  if ('survey' in device && !device.ideal && !device.press) {
     const legacy=session();
     legacy.obs.viewSurveyMode='mode_a';
     legacy.applySurveyPreset(device.survey);
@@ -38,6 +38,24 @@ it('checks inputs before committing edits and lowers the direct route',()=>{
   expect(()=>compile(g)).toThrow();
 });
 
+it('keeps presentation after detection and clears it when replacing the device',()=>{
+  const s=session();
+  for (const d of library) {
+    if (!('press' in d && d.press)) continue;
+    compile(graph(d)).install(s);
+    const nodes=currentGraph(s.obs).nodes;
+    expect(nodes.filter(n=>n.presentation).map(n=>n.id)).toEqual(['Processing']);
+    expect(nodes.find(n=>n.presentation)?.source).toBe('Medium');
+    expect(nodes.find(n=>n.presentation)?.presentation).toHaveLength(4);
+    expect(s.obs.stackCount).toBeGreaterThan(1);
+    expect(s.obs.bandWavelengthsUm[0]).toBeGreaterThan(s.obs.bandWavelengthsUm[1]);
+    expect(s.obs.bandWavelengthsUm[1]).toBeGreaterThan(s.obs.bandWavelengthsUm[2]);
+    expect(s.obs.compactBackground).toBe(true);
+    s.applySurveyPreset(d.survey);
+    expect(s.obs.pressProcessing).toBeUndefined();
+  }
+});
+
 it('frames the field and resets the creative look when leaving Cinematic',()=>{
   const s=session();
   Object.assign(s.camera,{mode:'fly',digitalZoom:3,panGal:[1,2,3]});
@@ -56,7 +74,7 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
 
 it('assigns the 36 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
-  const added=['focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const added=['compactBackground','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
   expect(moved).toHaveLength(36);
   expect(new Set(moved).size).toBe(36);

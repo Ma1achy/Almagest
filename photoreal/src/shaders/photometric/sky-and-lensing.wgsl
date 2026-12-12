@@ -8,6 +8,7 @@
 // #import ./sky-and-lensing/optics.wgsl
 // #import ./sky-and-lensing/detector.wgsl
 // #import ./sky-and-lensing/display.wgsl
+// #import ./sky-and-lensing/press.wgsl
 // #import ./sky-and-lensing/scene-light.wgsl
 
 // Compose linear sky radiance first. Only fs_display reads the telescope output.
@@ -156,6 +157,9 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   if (u_cam_opt.legacy_rgb > 0.5 && debug_mode == 0u) {
     // legacypipe sdss_rgb uses nMgy/pixel and returns display RGB directly.
     return legacy_rgb_output(i_total, obs.display_weights.xyz);
+  }
+  if (u_cam_opt.press.w>0.0 && debug_mode==0u) {
+    return press_output(i_total+extra_disp_rgb,p_px);
   }
   let c_lin = display_exposure(i_total, extra_disp_rgb);
   return display_tonemap(c_lin);

@@ -299,6 +299,7 @@ export class RendererSession {
 
   applySurveyPreset(pid: SurveyPresetId): void {
     const obs = this.obs;
+    delete obs.pressProcessing;
     obs.surveyPreset = pid;
     if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
       const s = SURVEY_PRESETS[pid];

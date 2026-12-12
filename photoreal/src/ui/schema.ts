@@ -1,3 +1,4 @@
+import { presentationSettings } from '../graph/press';
 import { stageFor } from '../graph/observe';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
@@ -299,7 +300,8 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>obs.readNoiseElectrons ?? instrument().readNoiseElectrons,help:'RMS noise added each time the sensor is read.'});
 
   defaults = {kind: 'artistic'};
-  const stretched = () => obs.presentMode === 1;
+  const finished = () => obs.presentMode === 1;
+  const stretched = () => finished() && !presentationSettings(obs);
   o('presentMode', 'Output', {options:{'Finished image':1,'Linear foreground':0,'Linear scene':2},
     help:'Linear views bypass the display stretch.'});
   o('autoExposure', 'Display stretch', {visibleWhen:stretched,help:'Adjust brightness without changing the shutter.',segmented: true, options: {Auto: true, Manual: false},
@@ -307,8 +309,12 @@ export function createSchema(session: RendererSession, actions: {
   o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => stretched() && !!obs.autoExposure,
     options: {'Centre weighted': 'centre_weighted', 'Whole frame': 'whole_frame', 'Target only': 'spot_galaxy'}});
   o('adaptationTimeSec', 'Adaptation', {help:'How quickly brightness follows changes in the scene.',visibleWhen: () => stretched() && !!obs.autoExposure, range: [.1, 4, .05], unit: 's'});
-  o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => stretched() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
-  o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: stretched, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
+  o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => finished() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
+  o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: finished, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
+  const press = {kind:'artistic' as const, visibleWhen:()=>!!presentationSettings(obs)};
+  o('pressShoulder','HDR compression',{...press,range:[1,12,.05],read:()=>presentationSettings(obs)?.shoulder??4});
+  o('pressDetail','Local contrast',{...press,range:[0,1.5,.05],read:()=>presentationSettings(obs)?.detail??.55});
+  o('pressSaturation','Saturation',{...press,range:[0,4,.05],read:()=>presentationSettings(obs)?.saturation??1});
   o('tonemapMode', 'Tone curve', {visibleWhen: stretched,
     options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'Cinematic (creative asinh)': 'cinematic_asinh', 'ACES 2': 'filmic_aces'},
     read: () => obs.tonemapMode ?? 'device',
@@ -328,6 +334,7 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Sky';
   defaults = {};
   o('enableDeepField', 'Background galaxies',{help:'Include distant galaxies behind the target.'});
+  o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField});
   o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField});
   o('cirrusStrength', 'Foreground dust', {range: [0, 1, .02], help: 'Galactic cirrus (IFN) in the foreground sky.'});
   let savedSky = {enableDeepField:true,deepFieldDensity:.35,cirrusStrength:.14};

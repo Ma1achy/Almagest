@@ -97,7 +97,7 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
     await api.renderSceneLinearB64(options);
     return (await api.renderSceneLinearB64(options)).b64;
   });
-  for (const [name,survey] of [['SDSS','sdss_opt'],['JWST','jwst_nircam'],['Hubble','hst_true_halpha']] as const) {
+  for (const [name,survey] of [['SDSS','sdss_opt'],['JWST NIRCam','jwst_nircam'],['Hubble ACS','hst_true_halpha']] as const) {
     await page.getByText('Browse library').click();
     await page.locator('.og-table button').filter({hasText:name}).first().click();
     const hardware={sdss_opt:'sdss_2p5m',jwst_nircam:'jwst_nircam',hst_true_halpha:'hst_acs'};
@@ -106,6 +106,38 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
     await page.evaluate(pid=>window.__galaxyViewer!.setSurveyPreset(pid),survey);
     expect(actual===await read(),name).toBe(true);
   }
+});
+
+test('presentation processing preserves every linear tap',async({page})=>{
+  test.setTimeout(300000);
+  await page.setViewportSize({width:640,height:480});
+  await page.goto('/');
+  await page.waitForFunction(()=>!!window.__galaxyViewer);
+  await page.locator('[data-panel=observation]').click();
+  await page.getByText('Browse library').click();
+  await page.getByText('JWST press (NIRCam+MIRI)',{exact:true}).click();
+  const ids=()=>page.locator('#gui-dock .field:visible').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-control')));
+  await page.getByRole('button',{name:'Process',exact:true}).click();
+  expect(await ids()).toEqual(['pressShoulder','pressDetail','pressSaturation']);
+  await page.getByRole('button',{name:'Display',exact:true}).click();
+  expect(await ids()).toEqual(['presentMode','displayGainMult','displayGamut']);
+  const result=await page.evaluate(async()=>{
+    const api=window.__galaxyViewer!;
+    if (!api.getState().obs.pressProcessing) throw Error('Press graph not installed');
+    api.setObs({freezeDetectorNoise:true,detectorFrame:7});
+    const same=[];
+    for (const stage of ['raster','scene','optics','calibrated','tauV'] as const) {
+      const read=async(pressProcessing:boolean)=>{
+        api.setObs({pressProcessing});
+        return (await api.renderSceneLinearB64({stage,width:64,height:64})).b64;
+      };
+      await read(false);
+      const linear=await read(false);
+      if (linear.length && linear===await read(true)) same.push(stage);
+    }
+    return same;
+  });
+  expect(result).toEqual(['raster','scene','optics','calibrated','tauV']);
 });
 
 test('default field contains the HDF population in the linear F606W scene', async ({page}) => {

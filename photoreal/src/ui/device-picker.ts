@@ -24,7 +24,7 @@ export function choices(current:SurveyPresetId):Device[] {
   const devices=[...library];
   devices.push({name:'Custom channels',survey:'custom_bands'},{name:'Custom wavelength',survey:'custom_lambda'});
   for (const p of Object.values(SURVEY_PRESETS)) {
-    if (!library.some(d=>'survey' in d && d.survey===p.id && !d.ideal))
+    if (!library.some(d=>'survey' in d && d.survey===p.id && !d.ideal && !d.press))
       devices.push({name:p.label,survey:p.id});
   }
   for (const [view,survey] of Object.entries(surveys)) {

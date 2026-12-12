@@ -186,7 +186,9 @@ fn eval_deep_field_shell_3d(
   let base_c = vec3<i32>(fl_p3);
   let fr = p3 - fl_p3;
   let p_size = clamp(hit.persp_scale, 0.62, 1.45);
-  let ang_scale = max((size_cells * p_size) / grid_res, 1e-5);
+  // Compact sources can be smaller than two arcseconds. A larger radius
+  // floor would overrun the one-cell neighbour search and cut off profiles.
+  let ang_scale = (size_cells * p_size) / grid_res;
   let max_ang = ang_scale * 1.25;
   let max_chord = 4.1833 * max_ang;
   let max_chord2 = max_chord * max_chord;
@@ -400,6 +402,15 @@ fn scene_background_sky(
 
     // D4 uses measured apparent counts at the default Scene density.
     i_bg += faint_field(dir_bg_inf, dens_eff / 0.35, seed ^ 0x9e3779b9u);
+    // Optional scene population for arcminute fields. The wide-field shells
+    // above have degree-scale spacing. Keep this in angular sky coordinates
+    // before foreground attenuation, PSF, detector and all presentation.
+    if (u_sky.sky_fx_cfg.x > .5) {
+      i_bg += eval_deep_field_shell_3d(
+        eye_3d, dir_bg_inf, 1e6, px_per_rad, 44000.0, min(.26*dens_eff,.65),
+        .105, 9.0, .35, 2.75, web_inf, seed ^ 0x3916fab1u, lam_um,
+      ).xyz;
+    }
 
     i_bg = i_bg + eval_calibrated_lensed_sources_rgss(p_px, alpha_px);
 
