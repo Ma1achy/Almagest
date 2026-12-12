@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
@@ -8,18 +8,24 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: 'http://127.0.0.1:4173',
-    channel: 'chrome',
-    headless: true,
-    viewport: { width: 1280, height: 860 },
-    launchOptions: {
-      args: [
-        '--enable-unsafe-webgpu',
-        '--use-angle=metal',
-        '--ignore-gpu-blocklist',
-        '--enable-gpu-rasterization',
-      ],
-    },
   },
+  projects: [
+    {name:'desktop',use:{
+        channel: 'chrome',
+        headless: true,
+        viewport: { width: 1280, height: 860 },
+        launchOptions: {
+          args: [
+            '--enable-unsafe-webgpu',
+            '--use-angle=metal',
+            '--ignore-gpu-blocklist',
+            '--enable-gpu-rasterization',
+          ],
+        },
+      }},
+    {name:'iPhone WebKit',testMatch:'observe.spec.ts',grep:/switch devices/,
+      use:{...devices['iPhone 13'],browserName:'webkit'}},
+  ],
   webServer: {
     command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173',
