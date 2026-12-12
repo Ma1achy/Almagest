@@ -102,6 +102,33 @@ docs = {p.stem: yaml.safe_load(p.read_text()) for p in sorted((root/'parts/films
 for name, rms in [('velvia_50', 9), ('kodachrome_64', 10)]:
     docs[name] = {'params': {'granularity_rms_x1000': {'value': rms}}}
 stocks = {k: part(k, d) for k, d in docs.items() if (curves/('film_'+k+'_logsens.csv')).exists()}
+
+# The BW curve is a print scan (Analog.Cafe, December 2021 lot), not
+# calibrated reflection sensitometry. Decode sRGB and remove our cover
+# transmission to avoid applying it twice. Centre the five-step wedge.
+from copy import deepcopy
+colour = json.loads(Path('data/parts/media.json').read_text())[-1]
+bw = deepcopy(colour)
+bw.update(id='sx70_bw', label='SX-70 B&W', logSensitivity=stocks['ilford_hp5_plus']['logSensitivity'],
+          source='https://www.polaroid.com/en_us/products/bw-sx70-instant-film 160 ASA. '
+          'https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf#page=3 '
+          'Pre-2024 scan proxy, sRGB assumed. HP5 spectral, modern SX transport and noise proxies.')
+bw['hd'] = []
+with (root/'instant/curves/film_polaroid_sx70_bw_scan_tone.csv').open() as f:
+    for row in csv.DictReader(f):
+        linear = ((float(row['scan_gray_code_value'])/255+.055)/1.055)**2.4
+        x = math.log10(.65*12.5/160)+(2+float(row['relative_exposure_stops']))*math.log10(2)
+        bw['hd'].append([x, -math.log10(min(1, (linear-.004)/.85))])
+tz = deepcopy(colour)
+tz.update(id='time_zero', label='Time-Zero Supercolor', source=
+          'https://125px.com/docs/film/polaroid/timezfds.pdf 150 ISO, 5 min. '
+          'https://www.wkbpic.com/wkbx/SA/1980/1980-12-01.pdf#page=128 10/30/60 s. '
+          'Modern SX spectral and reflection proxy, transfer rates inferred. No measured dye spectra.')
+tz['params']['iso'] = 150
+for row in tz['hd']:
+    row[0] += math.log10(160/150)
+stocks.update(sx70_bw=bw, time_zero=tz)
+
 Path('data/parts/catalogue.json').write_text('{\n'+',\n'.join(
     '  '+json.dumps(k)+': '+json.dumps(v, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
     for k, v in stocks.items())+'\n}\n')

@@ -150,3 +150,13 @@ it('references AR-5 to filtered daylight without losing the near-IR record', () 
   });
   expect(signals[0]!).toBeGreaterThan(4*signals[1]!);
 });
+
+it('keeps integral silver achromatic and separates clearing from colour transfer', () => {
+  const bw = filmDevice('sx70_bw');
+  expect(bw.mono && bw.reflection).toBe(true);
+  expect(sample(bw.stock.hd,-2)).toBeGreaterThan(sample(bw.stock.hd,-1));
+  expect(filmDevice('time_zero').stock.params.iso).toBe(150);
+  expect(transfer(21,0,'time_zero')[3]).toBe(1);
+  expect(transfer(21,1,'time_zero')[0]).toBeGreaterThan(.8);
+  expect(transfer(21,5,'time_zero')[0]).toBeGreaterThan(.99);
+});

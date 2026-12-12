@@ -38,7 +38,7 @@ export function compileDevice(doc: typeof documents[number], parts: (Medium | Ha
   const body = (chain[1] as Hardware).params!;
   const stock = chain[2] as Medium;
   const reflection = stock.impl === 'instant_diffusion_transfer';
-  const mono = stock.impl === 'photochemical_bw';
+  const mono = stock.impl === 'photochemical_bw' || (reflection && stock.logSensitivity.length === 1);
   if (reflection !== (chain[3]?.impl === 'reflection_view') ||
       reflection !== !body.bulb || lens.fRange![0]! < 0.5 ||
       lens.fRange![0]! > lens.fRange![1]! || stock.params.iso <= 0 ||
@@ -59,12 +59,13 @@ devices.get('cinestill')!.stock.grain = catalogue.vision3_500t_remjet.grain;
 // reflection part without a compatible camera in this library.
 export const stockOptions: Record<string,string> = {};
 for (const stock of Object.values(catalogue)) {
-  if (stock.impl === 'instant_diffusion_transfer') continue;
-  const doc = structuredClone(documents[0]!);
+  if (stock.id.startsWith('instax_')) continue;
+  const instant = stock.impl === 'instant_diffusion_transfer';
+  const doc = structuredClone(documents.find(d=>d.id === (instant ? 'instant' : 'portra'))!);
   doc.id = stock.id;
   doc.stages[2]!.part = stock.id;
   devices.set(doc.id,compileDevice(doc));
-  stockOptions['AE-1 · '+stock.label+' (estimated)'] = stock.id;
+  stockOptions[(instant ? 'Polaroid · ' : 'AE-1 · ')+stock.label+' (estimated)'] = stock.id;
 }
 
 export function filmDevice(id: FilmId) {

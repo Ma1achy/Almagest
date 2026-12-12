@@ -229,8 +229,8 @@ export function createSchema(session: RendererSession, actions: {
     help:'Estimated dark-sky exposures. The SX-70 needs a modified shutter.'});
   o('filmTemperatureC','Print temperature',{visibleWhen:instant,range:[13,28,1],unit:'°C',
     read:()=>obs.filmTemperatureC ?? 21,help:'Estimated effect on dye transfer and colour.'});
-  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,15,.25],unit:'min',
-    read:()=>obs.filmDevelopmentMin ?? 15,help:'Allow 10 to 15 minutes for the image to develop.'});
+  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,15,1/60],unit:'min',
+    read:()=>obs.filmDevelopmentMin ?? 15,help:'Time-Zero takes about 5 min, B&W 5–10 min, modern colour 10–15 min.'});
   o('filmSkyMag','Sky brightness',{...advanced,range:[16,26,.1],unit:'mag/arcsec²',read:()=>obs.filmSkyMag ?? 21.8});
   o('filmCrop','Film crop',{...advanced,range:[1,6,.1],unit:'×',read:()=>obs.filmCrop ?? 1,
     help:'Maps the current composition to a smaller central area of the film.'});
