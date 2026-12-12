@@ -164,7 +164,7 @@ fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)
 // individual layers before integrating the displaced source.
 fn scatter(p: vec2i, axis: vec2i) {
   if (any(p>=size())) { return; }
-  let sigma = vec3f(38.0/cfg[0].z);
+  let sigma = vec3f(55.0/cfg[0].z);
   dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
 }
 @compute @workgroup_size(8,8)
@@ -277,7 +277,7 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     let first = disc(p,r*1.18,1.0/1.18,false);
     let skirt = disc(p,r*1.65,1.18/1.65,false);
     let second = disc(p,r*2.7,2.0/2.7,false);
-    let back = 0.13*inner+0.26*diffuse+0.32*first+0.21*skirt+0.08*second;
+    let back = 0.025*inner+0.245*diffuse+0.39*first+0.26*skirt+0.08*second;
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
   let effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
