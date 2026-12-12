@@ -21,8 +21,10 @@ export function oh12(g: GasProfiles, r: number) {
   // the SDSS cubic into the dwarf regime.
   const m = Math.max(9, Math.min(11.5, logM));
   const atFibre = 41.9463 + m * (-10.3253 + m * (1.04371 - .0347747 * m));
+  // Extrapolate the fitted gradient into the optical transition zone.
+  // The flattening radius is a soft model choice.
   return atFibre + Math.min(0, logM - 9) * (0.5 / 1.5) +
-    interpolate(p.gradient, logM) * (Math.min(g.r25, r) / (p.reOverRd * g.rd) - fibreRe);
+    interpolate(p.gradient, logM) * (Math.min(1.2 * g.r25, r) / (p.reOverRd * g.rd) - fibreRe);
 }
 
 export function dustToGas(x: number, dust = p.dustRef) {

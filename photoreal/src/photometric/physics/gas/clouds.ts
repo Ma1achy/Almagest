@@ -28,6 +28,10 @@ export function above(s: ReturnType<typeof spectrum>, mass: number) {
 
 export const random = (seed: number, i: number, lane: number) => randF32(seed, STREAM_PHOTO_DUST, i, 20 + lane);
 
+// Irrational rotations in mass rank spread the finite catalogue over the
+// conditional CDFs. Seeded shifts preserve nested prefixes at every tier.
+export const goldenStep = (Math.sqrt(5) - 1) / 2;
+
 export function quantile(cdf: Float64Array, u: number) {
   let lo = 0, hi = cdf.length - 1;
   while (lo < hi) {
@@ -69,6 +73,7 @@ export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: numb
   for (const row of curves) for (let j = 1; j < bins; ++j) row[j]! += row[j - 1]!;
   const radial = new Float64Array(bins), azimuth = new Float64Array(bins);
   const clouds = [];
+  const radialShift = random(seed, 0, 0);
   let k = steps;
   for (let i = 0; i < count && i + .5 <= curves[0]![bins - 1]!; i++) {
     const target = i + .5;
@@ -77,16 +82,17 @@ export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: numb
     const f = (a[bins - 1]! - target) / (a[bins - 1]! - b[bins - 1]!);
     const mass = p.massLo * Math.exp(logStep * (k - 1 + f));
     for (let j = 0; j < bins; j++) radial[j] = a[j]! + f * (b[j]! - a[j]!);
-    const { index, fraction } = quantile(radial, random(seed, i, 0) * target);
+    const { index, fraction } = quantile(radial, ((radialShift + i * (Math.SQRT2 - 1)) % 1) * target);
     const ring = t.rings[index]!;
+    const low = p.massLo * Math.exp(logStep * (k - 1)), high = p.massLo * Math.exp(logStep * k);
     let total = 0;
     for (let j = 0; j < bins; j++) {
       const cell = cells[index * bins + j]!;
-      total += cell.mass * ((1 - f) * above(cell, p.massLo * Math.exp(logStep * (k - 1))) +
-        f * above(cell, p.massLo * Math.exp(logStep * k)));
+      total += cell.mass * ((1 - f) * above(cell, low) +
+        f * above(cell, high));
       azimuth[j] = total;
     }
-    const angle = quantile(azimuth, random(seed, i, 1) * total);
+    const angle = quantile(azimuth, ((random(seed, index, 1) + i * goldenStep) % 1) * total);
     const phi = 2 * Math.PI * (angle.index + angle.fraction) / bins;
     const cell = cells[index * bins + angle.index]!;
     const r = Math.sqrt(ring.lo ** 2 + fraction * (ring.hi ** 2 - ring.lo ** 2));

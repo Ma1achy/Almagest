@@ -1,6 +1,6 @@
 import { params as p } from '../physics/data/params';
 import { columnArea, splatTau } from '../physics/dust-budget';
-import { cloudCatalogue, quantile, random } from '../physics/gas/clouds';
+import { cloudCatalogue, goldenStep, quantile, random } from '../physics/gas/clouds';
 import { bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
 import { columnSigma } from '../physics/gas/turbulence';
 import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/vertical';
@@ -111,16 +111,22 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, activati
       cdf[i] = total;
     }
     const start = splats.length;
-    let assigned = 0;
+    // Radii increase monotonically, so the conditional distribution is
+    // shared by every sample in a ring. Rotate through that CDF in rank.
+    const shift = random(seed, start, 1);
+    let assigned = 0, lastRing = -1, sum = 0;
     for (let j = 0; j < n; j++) {
       const i = start + j;
       const { index, fraction } = quantile(cdf, (j + random(seed, i, 0)) * total / n);
       const a = t.rings[index]!, area = Math.PI * (a.hi ** 2 - a.lo ** 2) * 1e6;
       const r = Math.sqrt(a.lo ** 2 + fraction * area / (Math.PI * 1e6));
       const weights = phase === 'HI' ? a.HI : a.H2;
-      let sum = 0;
-      for (let k = 0; k < bins; k++) angle[k] = sum += weights[k]!;
-      const az = quantile(angle, random(seed, i, 1) * sum);
+      if (lastRing !== index) {
+        lastRing = index;
+        sum = 0;
+        for (let k = 0; k < bins; k++) angle[k] = sum += weights[k]!;
+      }
+      const az = quantile(angle, ((shift + j * goldenStep) % 1) * sum);
       const phi = turn * (az.index + az.fraction) / bins;
       const expected = n * (cdf[index]! - (cdf[index - 1] ?? 0)) / (total || 1);
       const width = p.sheetWidth * Math.sqrt(area / Math.max(1, expected));

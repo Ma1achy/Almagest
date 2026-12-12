@@ -95,7 +95,9 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
     const q = (leroyPressure((hi + h2) * w, stars, g.rd) / meanP) ** p.pressureIndex;
     // Avoid loss of the minority phase in molecular-dominated cells.
     const total = hi + h2 * q;
-    H2[i] = total ? w * h2 * q / total : w;
+    // Mix in log column between fully redistributed and instantaneous
+    // equilibrium. Half response is a soft fit to the beam-scale PDF.
+    H2[i] = total ? Math.sqrt(w * h2 * q / total) : w;
     HI[i] = total ? w * hi / total : w;
   }
   normalise(H2);
