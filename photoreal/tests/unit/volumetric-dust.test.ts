@@ -34,82 +34,50 @@ describe('volumetric dust', () => {
     expect(result[2]).toBe(1);
   });
 
-  it('takes the resolved core mass out of the surrounding envelope', () => {
-    // Integrate in fibre coordinates. The shear has constant Jacobian,
-    // so the cell and its core acquire the same volume factor.
-    // The two chord probes isolate the mass transfer from the log cascade.
-    const [mass, peak, outside, hash] = sampleDust(`
-      let phase = vec3f(0.0);
-      let jitter = vec3f(hash3_u01(0u, 0u, 0u, 31u), hash3_u01(0u, 0u, 0u, 47u),
-                         hash3_u01(0u, 0u, 0u, 59u));
-      let centre = (0.25 + 0.5 * jitter) / 95.0;
-      var integral = 0.0;
-      for (var i = 0u; i < 250u; i++) {
-        let r = (f32(i) + 0.5) * 0.001;
-        let density = bok_density(centre + vec3f(r / 95.0, 0.0, 0.0), phase);
-        integral += 0.001 * 12.5663706 * r * r * density;
-      }
-      result[0] = integral;
-      // Invert the zero-phase shear to probe the physical spine.
-      let x = centre.x / 0.2;
-      let spine = vec3f(x, centre.y - 0.011 * sin(36.0 * x), centre.z - 0.011 * cos(36.0 * x));
-      result[1] = dust_chord(spine, vec3f(0.0), vec3f(1.0), phase, 1.38, 0.0003);
-      result[2] = dust_chord(vec3f(0.0), vec3f(0.0), vec3f(1.0), phase, 1.38, 0.0003)
-                / exp(dust_log_density(vec3f(0.0), dust_fibre(vec3f(0.0), phase), phase, 0.0003, 1.38));
-      result[3] = hash3_u01(0u, 2u, 3u, 0x9e3779b9u);
-    `);
-    expect(mass).toBeCloseTo(1, 4);
-    expect(peak).toBeGreaterThan(20);
-    expect(outside).toBeCloseTo(0.72, 5);
-    // Unsigned multiply and shift witness for the CPU interpreter.
-    expect(hash).toBe(0.4021175503730774);
-  });
-
-  it('bends the filament in three dimensions while keeping a narrow cross-section', () => {
-    const [along, across, bent, tilted] = sampleDust(`
-      let phase = vec3f(0.0);
-      let origin = dust_fibre(vec3f(0.0), phase);
-      let step = vec3f(0.01, -0.011 * sin(0.36), 0.011 * (1.0 - cos(0.36)));
-      result[0] = length(dust_fibre(step, phase) - origin);
-      result[1] = length(dust_fibre(vec3f(0.0, 0.01, 0.0), phase) - origin);
-      result[2] = length(dust_fibre(vec3f(0.01, 0.0, 0.0), phase) - origin);
-      result[3] = dust_fibre(vec3f(0.0, 0.0, 0.01), vec3f(0.0, 3.14159265, 0.0)).x;
-    `);
-    expect(across! / along!).toBeGreaterThan(3);
-    expect(across! / along!).toBeLessThan(10);
-    expect(bent).toBeGreaterThan(along!);
-    expect(tilted).toBeCloseTo(along!, 5);
-  });
-
-  it('keeps the full resolved octave up to detector Nyquist', () => {
-    const result = sampleDust(`
-      let p = vec3f(0.012, -0.031, 0.006);
-      let phase = vec3f(0.3, 1.0, -0.8);
-      result[0] = dust_log_density(p, dust_fibre(p, phase), phase, 0.26 / 120.0, 1.38);
-      result[1] = dust_log_density(p, dust_fibre(p, phase), phase, 0.50 / 120.0, 1.38);
-      result[2] = dust_log_density(p, dust_fibre(p, phase), phase, 0.51 / 120.0, 1.38);
-      result[3] = dust_log_density(p, dust_fibre(p, phase), phase, 0.49 / 240.0, 1.38);
-    `);
-    expect(result[0]).toBe(result[1]);
-    expect(result[1]).not.toBeCloseTo(result[2]!, 5);
-    expect(result[1]).not.toBeCloseTo(result[3]!, 5);
-  });
-
-  it('retains transverse structure after chord integration in an edge-on cloud', () => {
-    const profile = sampleDust(
-      `
-      let axes = vec3f(0.1, 0.05, 0.01);
+  it('integrates symmetrically with equal weights at one sigma', () => {
+    const [forward, reverse, plus, minus] = sampleDust(`
+      let p = vec3f(0.1, -0.2, 0.3);
+      let d = vec3f(0.0, 0.6, 0.8);
+      let f = vec3f(0.08, 0.04, 0.02);
       let phase = vec3f(1.0, 0.3, -1.0);
-      for (var i = 0u; i < 64u; i++) {
-        let p = vec3f((f32(i) - 32.0) * 0.008, 0.0, 0.2);
-        result[i] = dust_chord(p, vec3f(0, 1, 0), axes, phase, 1.38, 0.0008);
+      result[0] = dust_chord(p, d, f, phase, 1.3, 0.00015);
+      result[1] = dust_chord(p, -d, f, phase, 1.3, 0.00015);
+      result[2] = dust_sample((p + d) * f, phase, 0.00015, 1.3);
+      result[3] = dust_sample((p - d) * f, phase, 0.00015, 1.3);
+    `);
+    expect(forward).toBe(reverse);
+    expect(plus).not.toBeCloseTo(minus!, 4);
+    expect(forward).toBeCloseTo((plus! + minus!) / 2, 5);
+  });
+
+  it('normalises foreground shells and transitions to the distant chord', () => {
+    const [uniform, disabled, distant, chord] = sampleDust(`
+      let p = vec3f(0.2, 0.0, 0.0);
+      let d = vec3f(0, 0, 1);
+      let f = vec3f(0.08, 0.04, 0.02);
+      let phase = vec3f(1.0, 0.3, -1.0);
+      result[0] = dust_foreground(p, d, f, phase, 1.3, 0.14, 0.14, 0.1, 0.3);
+      result[1] = dust_foreground(p, d, f, phase, 0.0, 0.14, 0.14, 0.01, 0.002);
+      result[2] = dust_foreground(p, d, f, phase, 1.3, 0.5, 0.5, 0.01, 0.002);
+      result[3] = dust_chord(p, d, f, phase, 1.3, 0.001);
+    `);
+    expect(uniform).toBeCloseTo(1, 6);
+    expect(disabled).toBe(1);
+    expect(distant).toBe(chord);
+    expect(chord).not.toBeCloseTo(1, 4);
+  });
+
+  it('fades smoothly to the analytic column at the outer scale', () => {
+    const [resolved, fading, edge, beyond] = sampleDust(`
+      for (var i = 0u; i < 4u; i++) {
+        let pixel = array<f32,4>(0.006, 0.0199, 0.020, 0.024);
+        result[i] = dust_chord(vec3f(0.1), vec3f(0,1,0), vec3f(0.05), vec3f(0.3), 1.38, pixel[i]);
       }
-    `,
-      64,
-    );
-    // D1's early octave fade left an RMS adjacent difference of 0.019.
-    const energy = profile.slice(1).reduce((sum, v, i) => sum + (v - profile[i]!) ** 2, 0);
-    expect(Math.sqrt(energy / (profile.length - 1))).toBeGreaterThan(0.06);
+    `);
+    expect(resolved).not.toBeCloseTo(1, 2);
+    expect(fading).toBeCloseTo(1, 3);
+    expect(edge).toBe(1);
+    expect(beyond).toBe(1);
   });
 
   it.each([1600, 7200])(
@@ -178,27 +146,3 @@ describe('volumetric dust', () => {
     expect(generate(628)).toEqual(first);
   });
 });
-
-it('keeps the resolved chord mean while opening holes and a thick tail', () => {
-  // Sample independent cloud phases across the physical lattice. The three
-  // quadrature points dilute the log contrast of the underlying density.
-  const n = 4096;
-  const vals = sampleDust(
-    `
-    for (var i = 0u; i < ${n}u; i++) {
-      let phase = fract(vec3f(0.75487766, 0.56984029, 0.438579) * f32(i+1u)) * 6.28 - 3.14;
-      result[i] = dust_chord(vec3f(0.14, 0.0, 0.2), vec3f(0, 1, 0),
-        vec3f(0.1, 0.05, 0.01), phase, 1.38, 0.0003);
-    }`,
-    n,
-  ).sort();
-  const logs = vals.map(Math.log);
-  const mu = logs.reduce((a, b) => a + b, 0) / n;
-  const sigma = Math.sqrt(logs.reduce((a, b) => a + (b - mu) ** 2, 0) / n);
-  expect(Math.abs(vals.reduce((a, b) => a + b, 0) / n - 1)).toBeLessThan(0.08);
-  expect(sigma).toBeGreaterThan(1);
-  expect(sigma).toBeLessThan(1.5);
-  expect(vals[Math.floor(n * 0.1)]).toBeLessThan(0.15);
-  expect(vals[n / 2]).toBeLessThan(0.7);
-  expect(vals[Math.floor(n * 0.99)]).toBeGreaterThan(4);
-}, 60000);

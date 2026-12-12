@@ -2,7 +2,7 @@
 
 // Pass 5: 16x16 Shared-Memory Front-to-Back f32 3DGRT Volumetric Radiative Integrator.
 //   - Fast 14-FLOP 2D screen-space Moffat path for resolved point stars (`ARCHETYPE_POINT_STAR`)
-//   - Five-point Gaussian chord integration for molecular dust
+//   - Two-point Gaussian chord integration for molecular dust
 //   - Multi-phase ionized gas spectral stratification (inner [O III] 5007 A cavity -> outer Ha/[N II]/[S II] wall & caps)
 //   - Tier-A 3D Volumetric Dust & PDR In-Scattering: 4-tap Dual-Cascade 96x96x64 3D shadow march + intra-cloud
 //     directional turbulence self-shadow + Draine (2003) 3-band albedo + Wrenninge 3-octave HG + Nubis2 powder rim!
@@ -397,7 +397,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   sh_dust_frame[k].w, t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
               }
               acc_emit_tint = vec3<f32>(dust_density);
-              acc_m_tau = dust_density;
+              // Unresolved opaque knots cover only part of a pixel. For
+              // Poisson clumps of optical depth 2, effective opacity per
+              // unit mass tends to (1 - exp(-2)) / 2. Fade to that limit
+              // as the fine ridges disappear, without dimming IR emission.
+              let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+              let unresolved = smoothstep(0.00047, 0.00115, pixel) * clamp(detail, 0.0, 1.0);
+              acc_m_tau = dust_density * mix(1.0, 0.43233236, unresolved);
             } else if (arch == ARCHETYPE_HII_NEBULA) {
               let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
@@ -648,4 +654,89 @@ fn spill_tiles(
     storageBarrier();
     workgroupBarrier();
   }
+}
+
+// Sample the existing curl-warped ridges in physical cloud coordinates.
+// The columns are orthogonal with equal length, so rotating off the grid
+// introduces no preferred stretch. Independent phases break up repeats.
+fn dust_texture(q: vec3<f32>) -> vec4<f32> {
+  return textureSampleLevel(t_turb3d, s_turb3d, q, 0.0);
+}
+
+fn dust_sample(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
+  let q = mat3x3<f32>(
+    vec3<f32>(1.0, 2.0, 2.0), vec3<f32>(2.0, 1.0, -2.0), vec3<f32>(-2.0, 2.0, -1.0),
+  ) * (p * 2.1) + phase * 0.318309886;
+  let a = dust_texture(q);
+  var field = dot(a.xy - 0.5, vec2f(1.0, 0.72));
+  // Fade each finer band with its physical footprint. The smooth alpha
+  // channel bends the next set of ridges without imposing a common axis.
+  let fine = 1.0 - smoothstep(0.00047, 0.00115, pixel);
+  let micro = 1.0 - smoothstep(0.00008, 0.00036, pixel);
+  if (fine > 0.0) {
+    let b = dust_texture(q.zxy * 5.71 + a.w * 0.08);
+    field += fine * dot(b.xy - 0.5, vec2f(0.83, 0.60));
+    if (micro > 0.0) {
+      let c = dust_texture(q.yzx * 19.3 + b.w * 0.11);
+      field += micro * dot(c.xy - 0.5, vec2f(0.75, 0.44));
+    }
+  }
+  // Keep contrast as the finer bands fade. The baked ridges are skewed,
+  // so the Gaussian log-normal correction would change the mean column.
+  // Fit log(mean(exp(sig * field))) over uniformly phased GPU samples
+  // at the band transitions. The browser test checks the filtered volume.
+  let coarse = 1.0 - fine;
+  let bias = 0.57 + coarse * (0.2 + 0.77 * coarse * coarse)
+                  + micro * (0.77 * micro - 0.72);
+  let strength = min(detail / 1.38, 1.0) * (1.0 - smoothstep(0.006, 0.020, pixel));
+  let sig = mix(2.484, 1.601, fine) * strength;
+  return exp(sig * (field * 5.0) - strength * strength * bias);
+}
+
+fn dust_chord(
+  centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
+  phase: vec3<f32>, detail: f32, pixel: f32,
+) -> f32 {
+  if (detail <= 1e-4 || pixel >= 0.020) { return 1.0; }
+  // Two equal samples one standard deviation either side of the midpoint
+  // integrate a quadratic density variation against the Gaussian exactly.
+  let a = dust_sample((centre + direction) * frame, phase, pixel, detail);
+  let b = dust_sample((centre - direction) * frame, phase, pixel, detail);
+  return 0.5 * (a + b);
+}
+
+// Close to a flattened cloud, the whitened closest point slides rapidly
+// along the ray as latitude changes. Sampling there stretches even isotropic
+// turbulence into horizontal streaks. Use concentric shells about the eye
+// instead, with Gaussian weights to preserve the analytic foreground column.
+fn dust_foreground(
+  centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
+  phase: vec3<f32>, detail: f32, distance: f32, depth: f32, near: f32, angular_pixel: f32,
+) -> f32 {
+  if (detail <= 1e-4) { return 1.0; }
+  let major = max(frame.x, max(frame.y, frame.z));
+  // Beyond the blend radius the entire cloud uses ordinary quadrature.
+  // Test the shared bound before doing any per-ray shell geometry.
+  var far_density = 1.0;
+  if (distance > 2.5 * major) {
+    far_density = dust_chord(centre, direction, frame, phase, detail, abs(depth) * angular_pixel);
+  }
+  if (distance >= 3.5 * major) { return far_density; }
+  let sigma = length(direction * frame);
+  let blend = smoothstep(2.5 * major, 3.5 * major, distance);
+  let spacing = (distance + 2.0 * major - near) / 6.0;
+  var norm = 0.0;
+  var density = 0.0;
+  for (var j = 0u; j < 6u; j++) {
+    let t = near + (f32(j) + 0.5) * spacing;
+    let node = (t - depth) / sigma;
+    // Beyond 4.292 sigma the Gaussian weight is below 1e-4.
+    if (abs(node) > 4.291932) { continue; }
+    let weight = exp(-0.5 * node * node);
+    let p = (centre + node * direction) * frame;
+    density += weight * dust_sample(p, phase, t * angular_pixel, detail);
+    norm += weight;
+  }
+  if (norm == 0.0) { return 1.0; }
+  return mix(density / norm, far_density, blend);
 }
