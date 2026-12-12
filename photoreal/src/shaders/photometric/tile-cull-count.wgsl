@@ -34,7 +34,7 @@ fn find_interval(val: f32, offset: u32, count: u32) -> vec3<f32> {
   return vec3<f32>(f32(lo), f32(hi), frac);
 }
 
-fn eval_band_lut(log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool) -> vec3<f32> {
+fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool) -> vec3<f32> {
   if (log_amp < -16.0) {
     return vec3<f32>(0.0);
   }
@@ -45,7 +45,7 @@ fn eval_band_lut(log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit:
     let iq0 = u32(iq.x); let iq1 = u32(iq.y); let fq = iq.z;
     let iu0 = u32(iu.x); let iu1 = u32(iu.y); let fu = iu.z;
 
-    let off_dd = BAND_LUT_HEADER_VEC4S + 2u * BAND_LUT_N_STAR;
+    let off_dd = offset + BAND_LUT_HEADER_VEC4S + 2u * BAND_LUT_N_STAR;
     let off_dp = off_dd + BAND_LUT_N_DUST;
 
     let d00 = iq0 * BAND_LUT_N_UMIN + iu0;
@@ -71,7 +71,7 @@ fn eval_band_lut(log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit:
   let ia0 = u32(ia.x); let ia1 = u32(ia.y); let fa = ia.z;
   let iz0 = u32(iz.x); let iz1 = u32(iz.y); let fz = iz.z;
 
-  let off_sc = BAND_LUT_HEADER_VEC4S;
+  let off_sc = offset + BAND_LUT_HEADER_VEC4S;
   let off_sn = off_sc + BAND_LUT_N_STAR;
 
   let s00 = iz0 * BAND_LUT_N_AGE + ia0;
@@ -181,7 +181,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let tau_v0 = tau_v0_unw * w_lod;
   let micro_detail = max(u_vec.w, 0.0);
 
-  var flux_unw_nmgy = eval_band_lut(log_amp, u_vec, dust_or_neb, is_dust_emit);
+  var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit);
   if (debug_mode == 3u) {
     let lum = max(flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z, tau_v0_unw * 1.5) * 0.35;
     flux_unw_nmgy = debug_level_color(hier_lvl) * lum;
@@ -191,6 +191,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   let flux_obs_nmgy = flux_unw_nmgy * w_lod;
 
+  // All filters must agree on bounds and sorted pairs, even when the
+  // isolated line is too faint to survive the continuum culling threshold.
+  var emitted = flux_obs_nmgy;
+  if (obs.screen_cfg.w > 0.0) {
+    emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
+  }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
   if (max_flux_raw <= 1e-11 && tau_v0 <= 1e-5) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -306,7 +312,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       vec4<f32>(0.0),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
-      vec4<f32>(star_tot_flux_2d, bitcast<f32>(arch_flags_s)),
+      vec4<f32>(emitted * tot_2d_scale, bitcast<f32>(arch_flags_s)),
     );
 
     let depth13_s = encode_view_depth13(select(mu_v.z, depth_sort_s, is_pinhole), is_pinhole, is_fg_2d);
@@ -663,7 +669,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     vec4<f32>(a0, packed_kd),
     vec4<f32>(a1, bitcast<f32>(packed_x_px)),
     vec4<f32>(a2, bitcast<f32>(phase_u)),
-    vec4<f32>(flux_vol, bitcast<f32>(arch_flags_u)),
+    vec4<f32>(emitted * norm_vol, bitcast<f32>(arch_flags_u)),
   );
 
   // Global splat-consistent 13-bit view depth (`0.00391 h_R` linear in Orbit, `0.18%` log2 in Fly):

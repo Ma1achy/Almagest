@@ -167,7 +167,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let g_rgb = u_vol.hg_g_cnt.xyz;
   let ms_boost = u_vol.cfg0.z;
   let max_albedo = max(albedo_rgb.x, max(albedo_rgb.y, albedo_rgb.z));
-  let enable_inscatter = (vol_scat_str > 1e-3) && (max_albedo > 1e-3) && (n_vol_lights > 0u);
+  let enable_inscatter = obs.screen_cfg.w == 0.0 && (vol_scat_str > 1e-3) && (max_albedo > 1e-3) && (n_vol_lights > 0u);
 
   let hii_oiii = u_vol.hii_oiii_tint.xyz;
   let hii_if = u_vol.hii_if_tint.xyz;

@@ -58,6 +58,7 @@ import {
   MAX_LOD_PASSES,
   createFrameContext,
   displayGraph,
+  filterGraph,
   fixtureGraph,
   linearGraph,
   lodWarmupGraph,
@@ -74,7 +75,12 @@ import {
 } from './lod-cache';
 import type { LodWorkerRequest, LodWorkerResponse } from './lod-worker';
 import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedural';
-import { BAND_LUT_TOTAL_VEC4S, compileBandLut, resolveBandWavelengthsUm } from './spectra';
+import {
+  BAND_LUT_TOTAL_VEC4S,
+  compileBandLut,
+  displaySupplements,
+  resolveBandWavelengthsUm,
+} from './spectra';
 import {
   CameraStarfieldRefiner,
   type CameraStarfieldStats,
@@ -382,6 +388,7 @@ export class PhotometricGalaxyRenderer {
   private autoExpUniformBuf: GPUBuffer | null = null;
   private autoExpHistBuf: GPUBuffer | null = null;
   private autoExpStateBuf: GPUBuffer | null = null;
+  private supplements: ReturnType<typeof displaySupplements> = [];
   private bandLutBuf: GPUBuffer | null = null;
   private lodUniformBuf: GPUBuffer | null = null;
   private spawnQueueBuf: GPUBuffer | null = null;
@@ -852,8 +859,9 @@ export class PhotometricGalaxyRenderer {
     });
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
     this.bandLutBuf = device.createBuffer({
-      size: BAND_LUT_TOTAL_VEC4S * 16,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      // Up to three survey terms plus the optional Balmer line.
+      size: 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.lodUniformBuf = device.createBuffer({
       size: MAX_LOD_PASSES * 256,
@@ -1254,10 +1262,18 @@ export class PhotometricGalaxyRenderer {
 
     const lutKey = `${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
-      // Keep the three registry bands separate through the pupil. O5 owns
-      // presentation mixes that need additional passes for extra filters.
-      this.cachedLut = compileBandLut({ ...obs, presentMode: 2 });
-      this.device.queue.writeBuffer(this.bandLutBuf, 0, this.cachedLut.lut);
+      this.cachedLut = compileBandLut(obs);
+      this.supplements = displaySupplements(obs);
+      const tables = [this.cachedLut.lut, ...this.supplements.map((layer) => layer.lut)];
+      if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
+      tables.forEach((table, i) =>
+        this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
+      );
+      this.device.queue.writeBuffer(
+        this.bandLutBuf,
+        4 * BAND_LUT_TOTAL_VEC4S * 16,
+        Float32Array.of(0, 1, 2, 3),
+      );
       this.lastLutKey = lutKey;
     }
     const compiledLut = this.cachedLut;
@@ -1458,7 +1474,8 @@ export class PhotometricGalaxyRenderer {
 
     co[12] = effCamCfg.presetId === 'human_eye' ? 1.65 : 1.0;
     co[13] = effCamCfg.detectorType === 'retina' ? 1.0 : 0.0;
-    co[14] = 0;
+    // An explicit scene bleed strength also applies to otherwise clean CCD presets.
+    co[14] = effCamCfg.detectorType === 'ccd' ? 1 : 0;
     co[15] = 0;
     dev.queue.writeBuffer(this.camOpticsUniformBuf, 0, co);
 
@@ -1983,8 +2000,10 @@ export class PhotometricGalaxyRenderer {
       recordTimestamps,
     );
     ctx.telescope = this.telescope!;
+    const supplements = !dbg && this.opticalCamera.presetId !== 'ideal_space' ? this.supplements : [];
     ctx.telescope.prepare(
       {
+        supplements,
         camera:
           dbg || obs.presentMode !== 1 ? PHYSICAL_CAMERA_PRESETS.ideal_space : this.opticalCamera,
         survey: {
@@ -1995,7 +2014,26 @@ export class PhotometricGalaxyRenderer {
       points,
     );
     ctx.displayTarget = targetView;
-    const tsMask = displayGraph.execute(enc, ctx);
+    let tsMask = 0;
+    if (supplements.length) {
+      // Queue writes happen before submission. Encode the layer selector
+      // between draws so each sees its own LUT and the same spawned stars.
+      tsMask = lodWarmupGraph.execute(enc, ctx);
+      const selectLayer = (index: number) =>
+        enc.copyBufferToBuffer(
+          this.bandLutBuf!,
+          4 * BAND_LUT_TOTAL_VEC4S * 16 + 4 * index,
+          this.obsBuf!,
+          27 * 4,
+          4,
+        );
+      for (let i = 0; i < supplements.length; i++) {
+        selectLayer(i + 1);
+        filterGraph.execute(enc, { ...ctx, lodDispatches: [], tsOn: false, filterLayer: i });
+      }
+      selectLayer(0);
+      tsMask |= displayGraph.execute(enc, { ...ctx, lodDispatches: [] });
+    } else tsMask = displayGraph.execute(enc, ctx);
 
     const cpuStages: CpuStageTimingsMs = {
       hierarchyMs: tAfterHier - tCpu0,

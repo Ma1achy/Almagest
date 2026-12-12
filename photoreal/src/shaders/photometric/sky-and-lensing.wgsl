@@ -67,13 +67,16 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
 
   // 4-Tap Optical-Depth-Guided Bilateral Upsample of Half-Res 3D Crepuscular God-Rays + Sub-Voxel Dust Silhouettes!
   let godray_str = u_vol.cfg0.y;
-  if ((debug_mode == 0u || debug_mode == 6u) && godray_str > 1e-3) {
+  if (obs.screen_cfg.w == 0.0 && (debug_mode == 0u || debug_mode == 6u) && godray_str > 1e-3) {
     i_fg = scene_godray_upsample(i_fg, p_px, tau_v, t_fg, godray_str);
   }
 
   if (debug_mode == 0u && obs.counts_pad.z == 1u) {
     i_fg = optics_motion_blur(i_fg, p_px, w_u, h_u);
   }
+
+  // Sky, scattering and grain already occur once in the complete scene.
+  if (obs.screen_cfg.w > 0.0) { return vec4<f32>(i_fg, tau_v); }
 
   let sbf_str = u_sky.sky_fx_cfg.x;
   if (debug_mode == 0u && obs.counts_pad.z == 1u && sbf_str > 0.01) {
@@ -137,6 +140,7 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   var i_total = filtered.xyz;
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
+    extra_disp_rgb = detector_bleed(px, py);
     let art_mode = u32(round(u_sky.artefact_cfg.x));
     if (art_mode > 0u) {
       extra_disp_rgb = extra_disp_rgb + eval_detector_artefacts(p_px, obs.screen_cfg.xy, seed, art_mode);

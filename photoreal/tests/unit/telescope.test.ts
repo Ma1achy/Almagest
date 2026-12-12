@@ -1,6 +1,7 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
 import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
+import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
 import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
 
 import { describe, expect, it } from 'vitest';
@@ -106,7 +107,21 @@ describe('global telescope', () => {
     it(name + ' conserves all three bands, including the edge and fractional points', () => {
       const w = 19,
         h = 13;
-      for (const [band, k] of telescopeKernels(preset).entries()) {
+      const kernels = telescopeKernels(preset);
+      expect(new Set(kernels.map((k) => k.radius)).size).toBe(1);
+      for (const [band, k] of kernels.entries()) {
+        // Test the actual footprint, including corners, not just the allocated extent.
+        const edge = k.radius;
+        const at = (x: number, y: number) => k.flux[(edge + y) * (2 * edge + 1) + edge + x]!;
+        let sameDisc = true;
+        for (let y = -edge; y <= edge; y++)
+          for (let x = -edge; x <= edge; x++)
+            if (at(x, y) > 0 !== x * x + y * y < edge * edge) sameDisc = false;
+        expect(sameDisc).toBe(true);
+        for (let x = Math.ceil(0.85 * edge); x <= edge; x++)
+          expect(at(x, 0)).toBeLessThan(at(x - 1, 0));
+        expect(at(edge - 1, 0)).toBeLessThan(at(edge - 5, 0) * 0.06);
+
         expect(k.flux.every((x) => x >= 0)).toBe(true);
         expect(sum(k.flux)).toBeCloseTo(1, 10);
         for (const phase of [0, 0.23, 0.5, 0.99]) {
@@ -276,7 +291,7 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
       .replaceAll('result[index][cfg.band]', 'result[index].x');
   const exec = new WgslExec(new WgslParser().parse(code));
   const n = 8;
-  const cfg = new Uint32Array([4, 4, 0, 0, 0, 0, n, 0, 0, 1, 0, 4]);
+  const cfg = new Uint32Array([4, 4, 0, 0, 0, 0, n, 0, 0, 1, 0, 4, 0, 1, 0, 0]);
   const scene = new Float32Array(64);
   scene[20] = 1;
   const out = new Float32Array(64);
@@ -298,10 +313,99 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
     Float32Array.of(0, 0, 0, 1),
     roots,
     new Float32Array(8),
+    new Float32Array(64),
   ];
+  exec.dispatchWorkgroups('separate', 1, { 0: bindings });
   for (const name of ['rows', 'columns', 'finish'])
     exec.dispatchWorkgroups(name, name === 'finish' ? 4 : n, { 0: bindings });
   expect(out[20]).toBeCloseTo(0.7, 6);
   expect(out[40]).toBeCloseTo(0.3, 6);
   expect(out.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 6);
+
+  // Add a continuum with an identity transfer. The complete scene still
+  // contains the line, which must retain its own displaced wing exactly once.
+  cfg[9] = 0;
+  cfg[12] = 1;
+  scene[20] = 3;
+  exec.dispatchWorkgroups('separate', 1, { 0: bindings });
+  expect(scene[20]).toBeCloseTo(2, 6);
+  for (let i = 0; i < n * n; i++) {
+    transfer[2 * i] = 1;
+    transfer[2 * i + 1] = 0;
+  }
+  for (const name of ['rows', 'columns', 'finish'])
+    exec.dispatchWorkgroups(name, name === 'finish' ? 4 : n, { 0: bindings });
+  expect(out[20]).toBeCloseTo(2.7, 6);
+  expect(out[40]).toBeCloseTo(0.3, 6);
+  expect(out.reduce((a, b) => a + b, 0)).toBeCloseTo(3, 6);
+});
+
+it('matches the old unsaturated stellar colours for Lupton, filmic and HDR', () => {
+  const code = `
+    struct Exposure { reserved0:vec4<f32> }
+    struct Camera { opt0:vec4<f32>, opt2:vec4<f32> }
+    var<private> obs:Exposure;
+    var<private> u_cam_opt:Camera;
+    @group(0) @binding(0) var<storage,read_write> samples:array<vec4<f32>>;
+    ${display.slice(display.indexOf('fn display_tonemap'))}
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id:vec3<u32>){
+      obs.reserved0.w=9.2;
+      u_cam_opt.opt0.w=f32(id.x/3u);
+      u_cam_opt.opt2.w=f32(id.x/6u);
+      samples[id.x]=display_tonemap(samples[id.x].xyz);
+    }`;
+  const stars = [
+    [0.085, 0.063, 0.036, 1],
+    [0.03, 0.052, 0.09, 1],
+    [0.05, 0.05, 0.05, 1],
+  ];
+  const pixels = Float32Array.from([...stars, ...stars, ...stars].flat());
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 9, { 0: [pixels] });
+  for (let i = 0; i < 9; i++) {
+    const [r, g, b] = stars[i % 3]!;
+    const y = 0.28 * r! + 0.44 * g! + 0.28 * b!;
+    const x = y * 1.35;
+    const stretch =
+      i >= 3 && i < 6
+        ? (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)
+        : Math.asinh(9.2 * y) / (0.95 * Math.asinh(9.2));
+    const peak = (Math.max(r!, g!, b!) * stretch) / y;
+    for (let c = 0; c < 3; c++) {
+      const raw = (stars[i % 3]![c]! * stretch) / y;
+      const old = i >= 6 ? raw : (raw / (1 + peak ** 2.4) ** (1 / 2.4)) ** (1 / 2.2);
+      expect(pixels[i * 4 + c]).toBeCloseTo(old, 5);
+    }
+  }
+});
+
+it('bleeds a saturated optical image only along the enabled CCD column', () => {
+  const code = `
+    struct Exposure { screen_cfg:vec4<f32>, display_weights:vec4<f32> }
+    struct Camera { opt0:vec4<f32>, opt3:vec4<f32> }
+    struct Sky { sky_fx_cfg:vec4<f32> }
+    var<private> obs:Exposure;
+    var<private> u_cam_opt:Camera;
+    var<private> u_sky:Sky;
+    @group(0) @binding(0) var<storage,read> telescope_flux:array<vec4<f32>>;
+    @group(0) @binding(1) var<storage,read_write> pixels:array<vec4<f32>>;
+    ${detector.slice(detector.indexOf('fn detector_bleed'))}
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id:vec3<u32>){
+      obs.screen_cfg=vec4<f32>(3,15,0,0);
+      obs.display_weights=vec4<f32>(1);
+      u_cam_opt.opt0.y=1.0;
+      u_cam_opt.opt3.z=select(1.0,0.0,id.x==2u);
+      u_sky.sky_fx_cfg.w=select(0.72,0.0,id.x==3u);
+      pixels[id.x]=vec4<f32>(detector_bleed(min(id.x,1u),0u),1);
+    }`;
+  const flux = new Float32Array(180);
+  const pixels = new Float32Array(16);
+  const exec = new WgslExec(new WgslParser().parse(code));
+  for (const level of [5, 600]) {
+    flux[4 * 22] = level;
+    exec.dispatchWorkgroups('main', 4, { 0: [flux, pixels] });
+    expect(pixels[4]! > 0).toBe(level === 600);
+    for (const i of [0, 8, 12]) expect(pixels[i]).toBe(0);
+  }
 });

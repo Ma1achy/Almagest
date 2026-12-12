@@ -541,6 +541,7 @@ export function computeMonochromaticFourierPsf(
   wavelengthUm: number,
   gridSize = 256,
   angularStepArcsec?: number,
+  pupilSamples = 1,
 ): MonochromaticFourierPsfResult {
   if ((gridSize & (gridSize - 1)) !== 0 || gridSize < 32) {
     throw new Error(`gridSize must be a power of 2 >= 32, got ${gridSize}`);
@@ -565,15 +566,27 @@ export function computeMonochromaticFourierPsf(
     const row = y * gridSize;
     for (let x = 0; x < gridSize; x++) {
       const uxM = (x - half) * duM;
-      const s = evaluatePupilSample(cam, uxM, uyM, duM);
-      if (s.amp > 0.0) {
-        areaGridM2 += s.amp * s.amp * duM * duM;
-        const phase = twoPiOverLamUm * s.opdUm;
-        // Pre-multiply by (-1)^(x+y) to shift FFT DC directly to (N/2, N/2)!
-        const shiftSign = ((x + y) & 1) === 0 ? 1.0 : -1.0;
-        re[row + x] = shiftSign * s.amp * Math.cos(phase);
-        im[row + x] = shiftSign * s.amp * Math.sin(phase);
-      }
+      // Average complex amplitude before squaring. A single coverage sample
+      // aliases curved edges and diagonal vanes into false radial structure.
+      if (Math.hypot(uxM, uyM) > 0.55 * d + 2 * duM) continue;
+      const pitch = duM / pupilSamples;
+      const index = row + x;
+      const sign = ((x + y) & 1) === 0 ? 1 : -1;
+      for (let j = 0; j < pupilSamples; j++)
+        for (let i = 0; i < pupilSamples; i++) {
+          const s = evaluatePupilSample(
+            cam,
+            uxM + (i + 0.5 - pupilSamples / 2) * pitch,
+            uyM + (j + 0.5 - pupilSamples / 2) * pitch,
+            pitch,
+          );
+          if (s.amp <= 0) continue;
+          areaGridM2 += s.amp * s.amp * pitch * pitch;
+          const phase = twoPiOverLamUm * s.opdUm;
+          const amplitude = (sign * s.amp) / (pupilSamples * pupilSamples);
+          re[index]! += amplitude * Math.cos(phase);
+          im[index]! += amplitude * Math.sin(phase);
+        }
     }
   }
 
@@ -709,8 +722,15 @@ export function computePolychromaticBandPsf(
   angularStepArcsec: number,
   numSubLambdas = 7,
   bandMix: readonly PsfBandSample[] = [],
+  pupilSamples = 1,
 ): Float32Array {
-  const base = computeMonochromaticFourierPsf(cam, bandCenterWavelengthUm, gridSize, angularStepArcsec);
+  const base = computeMonochromaticFourierPsf(
+    cam,
+    bandCenterWavelengthUm,
+    gridSize,
+    angularStepArcsec,
+    pupilSamples,
+  );
   const bw = Math.min(Math.max(cam.filterFracBandwidth, 0.02), 0.45);
   if (numSubLambdas <= 1 && bandMix.length === 0) {
     return base.psf;

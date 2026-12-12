@@ -73,34 +73,16 @@ function seeing(k: Kernel, fwhm: number) {
   return { radius: n / 2, flux };
 }
 
-// Scatter redistributes a preset fraction of the incident energy. SDSS uses
-// the measured outer slope to 8 arcmin. For the steeper space-camera model
-// retain the halo until less than 1e-5 of incident flux lies beyond it.
-function withScatter(k: Kernel, camera: PhysicalCameraConfig, scale: number, maxOffset: number) {
-  const fraction = camera.aureoleEnergyFrac;
-  if (fraction <= 1e-5) return normalise(k);
-  const core = (camera.aureoleCorePx * computeCameraPixelScaleArcsec(camera)) / scale;
-  const sdss = camera.presetId === 'sdss_2p5m';
-  const beta = sdss ? 2.49 / 2 : 2.45;
-  const limit = sdss
-    ? 480 / scale
-    : core * Math.sqrt(Math.max(0, (fraction / 1e-5) ** (1 / (beta - 1)) - 1));
-  const radius = Math.max(k.radius, Math.min(maxOffset, Math.ceil(limit)));
-  const n = 2 * radius + 1;
-  const flux = new Float64Array(n * n);
-  // Normalise the analytic profile over its physical disc before cropping
-  // to reachable offsets. The discrete edge correction follows separately.
-  const amplitude =
-    (fraction * (beta - 1)) / (Math.PI * core ** 2 * (1 - (1 + (limit / core) ** 2) ** (1 - beta)));
-  for (let y = -radius; y <= radius; y++)
-    for (let x = -radius; x <= radius; x++) {
-      const d2 = x * x + y * y;
-      const i = (y + radius) * n + x + radius;
-      if (d2 <= limit ** 2) flux[i] = amplitude * (1 + d2 / core ** 2) ** -beta;
-      if (Math.max(Math.abs(x), Math.abs(y)) <= k.radius)
-        flux[i]! += (1 - fraction) * k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]!;
-    }
-  return normalise({ radius, flux });
+// A raised cosine has zero slope at both ends. Finish inside the
+// shortest sub-wavelength transform, before bilinear sampling sees padding.
+function windowWeight(distance: number, radius: number) {
+  if (distance >= radius) return 0;
+  if (distance <= 0.65 * radius) return 1;
+  return 0.5 + 0.5 * Math.cos((Math.PI * (distance / radius - 0.65)) / 0.35);
+}
+
+function diffractionRadius(camera: PhysicalCameraConfig, lambda: number, scale: number) {
+  return (0.206264806247 * lambda * 128) / (camera.apertureDiameterM * scale);
 }
 
 export function bandKernel(
@@ -108,51 +90,104 @@ export function bandKernel(
   wavelengthUm: number,
   pixelScale = computeCameraPixelScaleArcsec(camera),
   maxOffset = Infinity,
+  shortest = wavelengthUm,
+  narrow = false,
+  longest = wavelengthUm,
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
   if (camera.presetId === 'ideal_space') return { radius: 0, flux: Float64Array.of(1) };
-  // Four fine samples per lambda/D, retaining the entire 128 lambda/D field.
-  const step = (0.206264806247 * wavelengthUm) / camera.apertureDiameterM / 4;
+  // 341 pupil cells across D, each integrated on a 2x2 grid. The padded
+  // transform samples the image three times per lambda/D before pixel binning.
+  const step = (0.206264806247 * wavelengthUm) / camera.apertureDiameterM / 3;
   const fine = computePolychromaticBandPsf(
     { ...camera, seeingFwhmArcsec: 0 },
     wavelengthUm,
-    512,
+    1024,
     step,
+    narrow ? 1 : 17,
+    [],
+    2,
   );
-
+  // Keep the chromatic scale of the vanes inside one shared outer disc.
+  const disc = diffractionRadius(camera, wavelengthUm, pixelScale);
+  const outer = diffractionRadius(camera, longest, pixelScale);
   const width = (camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2) / pixelScale;
-  if (width === 0)
-    return withScatter(
-      integratePixels(fine, step / pixelScale, 0, 0, maxOffset),
-      camera,
-      pixelScale,
-      maxOffset,
-    );
-  // Sampling the atmospheric OTF straight at detector Nyquist leaves a
-  // discontinuous slope and alternating sidelobes. Integrate after seeing.
-  const factor = Math.max(2, Math.ceil(6 / width));
-  // Include the atmospheric padding even for offsets outside the frame.
-  const reach = Math.ceil((maxOffset + 32 * width) * factor);
-  const blurred = seeing(
-    integratePixels(fine, (step * factor) / pixelScale, 0, 0, reach),
-    width * factor,
-  );
-  return withScatter(
-    integratePixels(Float32Array.from(blurred.flux), 1 / factor, 0, 0, maxOffset),
-    camera,
-    pixelScale,
-    maxOffset,
-  );
+  const widest = (camera.seeingFwhmArcsec * (shortest / 0.55) ** -0.2) / pixelScale;
+  const fraction = camera.aureoleEnergyFrac;
+  const core = (camera.aureoleCorePx * computeCameraPixelScaleArcsec(camera)) / pixelScale;
+  const sdss = camera.presetId === 'sdss_2p5m';
+  const beta = sdss ? 2.49 / 2 : 2.45;
+  const limit = sdss
+    ? 480 / pixelScale
+    : core * Math.sqrt(Math.max(0, (fraction / 1e-5) ** (1 / (beta - 1)) - 1));
+  // Leave a smooth scatter-only tail beyond the diffraction pattern.
+  const support = Math.ceil(Math.max(limit, 1.25 * outer + 16 * widest, 2));
+  const radius = Math.min(maxOffset, support);
+  const n = 2 * radius + 1;
+  const factor = width ? Math.max(2, Math.ceil(6 / width)) : 1;
+  const reach = Math.ceil(Math.min(disc, radius + 32 * width) * factor);
+  let k = integratePixels(fine, (step * factor) / pixelScale, 0, 0, reach);
+  for (let y = -k.radius; y <= k.radius; y++)
+    for (let x = -k.radius; x <= k.radius; x++)
+      k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]! *= windowWeight(
+        Math.hypot(x, y),
+        disc * factor,
+      );
+  normalise(k);
+  if (width) {
+    // Apply seeing above detector Nyquist to avoid alternating sidelobes.
+    const blurred = seeing(k, width * factor);
+    k = integratePixels(Float32Array.from(blurred.flux), 1 / factor, 0, 0, radius);
+    // The padded atmospheric FFT also has a finite square boundary.
+    for (let y = -k.radius; y <= k.radius; y++)
+      for (let x = -k.radius; x <= k.radius; x++)
+        k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]! *= windowWeight(
+          Math.hypot(x, y),
+          (blurred.radius - 1) / factor,
+        );
+    normalise(k);
+  }
+  const flux = new Float64Array(n * n);
+  const amplitude = fraction > 0 ? (fraction * (beta - 1)) / (Math.PI * core ** 2) : 0;
+  for (let y = -radius; y <= radius; y++)
+    for (let x = -radius; x <= radius; x++) {
+      const d = Math.hypot(x, y);
+      const halo = amplitude ? amplitude * (1 + (d / core) ** 2) ** -beta : 0;
+      const pupil =
+        Math.max(Math.abs(x), Math.abs(y)) <= k.radius
+          ? k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]!
+          : 0;
+      flux[(y + radius) * n + x + radius] =
+        windowWeight(d, support) * (halo + (1 - fraction) * pupil);
+    }
+  return normalise({ radius, flux });
 }
 
-// A session can also supply a custom registry triplet on any preset camera.
 export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
   survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'>;
+  supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];
 };
-export function telescopeKernels({ camera, survey }: OpticalGrid, maxOffset = Infinity) {
+export function telescopeKernels(
+  { camera, survey, supplements = [] }: OpticalGrid,
+  maxOffset = Infinity,
+) {
   const scale = computeCameraPixelScaleArcsec(camera);
-  return survey.wavelengthsUm.map((lambda) => bandKernel(camera, lambda, scale, maxOffset));
+  const filters = [...supplements, { wavelengths: survey.wavelengthsUm, narrow: false }];
+  const shortest = Math.min(...filters.flatMap((f) => f.wavelengths).filter(Boolean));
+  const longest = Math.max(...filters.flatMap((f) => f.wavelengths));
+  const cache = new Map<string, Kernel>();
+  return filters.flatMap(({ wavelengths, narrow }) =>
+    wavelengths.map((value, c) => {
+      // Empty channels carry zero flux and can reuse the primary transfer.
+      const lambda =
+        value === 0 && wavelengths !== survey.wavelengthsUm ? survey.wavelengthsUm[c]! : value;
+      const key = lambda + ':' + narrow;
+      if (!cache.has(key))
+        cache.set(key, bandKernel(camera, lambda, scale, maxOffset, shortest, narrow, longest));
+      return cache.get(key)!;
+    }),
+  );
 }
 
 // The finite frame is a closed flux budget. Divide each input by the fraction

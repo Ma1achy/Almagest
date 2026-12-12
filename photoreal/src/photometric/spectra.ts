@@ -271,6 +271,8 @@ export interface CompiledBandLut {
   luptonQ: number;
 }
 
+const BALMER_RGB = [1.35, 0.03, 0.14] as const;
+
 /** Build the 331 x vec4<f32> GPU BandLutBuffer matching Python SpectralLibrary.compile_band_lut. */
 export function compileBandLut(obs: ObsState): CompiledBandLut {
   const fluxScale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
@@ -332,7 +334,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       });
       kExt[c] = wNorm > 1e-8 ? kWeighted / wNorm : 1.0;
 
-      const haMult = c === 0 ? 1.35 * halphaWeight : c === 1 ? 0.03 * halphaWeight : 0.14 * halphaWeight;
+      const haMult = BALMER_RGB[c]! * halphaWeight;
       for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
         for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
           let scSum = 0;
@@ -371,7 +373,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       kExt[c] = tab.kExt;
 
       // Hubble Heritage narrowband H-alpha + Case-B H-beta Balmer excess (R + 4% G + 34% B -> vivid Balmer ruby-rose!)
-      const haMult = c === 0 ? 1.35 * halphaWeight : c === 1 ? 0.03 * halphaWeight : 0.14 * halphaWeight;
+      const haMult = BALMER_RGB[c]! * halphaWeight;
 
       for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
         for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
@@ -436,4 +438,56 @@ export function bolometricUvNirPerLr(log10AgeYr: number, log10ZSolar: number, fN
 
   const fn = Math.min(Math.max(fNeb, 0), 1);
   return (1 - fn) * bc + fn * bn;
+}
+
+// Each additional raster holds at most one filter per channel. Keep the
+// display LUT intact for extinction, culling and exposure metering.
+export function displaySupplements(obs: ObsState) {
+  const layers: { lut: Float32Array<ArrayBuffer>; wavelengths: number[]; narrow: boolean }[] = [];
+  if (obs.presentMode !== 1) return layers;
+  const preset =
+    obs.surveyPreset === 'custom_bands' || obs.surveyPreset === 'custom_lambda'
+      ? undefined
+      : SURVEY_PRESETS[obs.surveyPreset];
+  const ha = obs.halphaNarrowbandWeight ?? preset?.halphaNarrowbandWeight ?? 0;
+  const mix = preset?.channelMix;
+  const scale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
+  function layer(terms: (SurveyBandMixTerm | undefined)[], narrow: boolean) {
+    const lut = new Float32Array(BAND_LUT_TOTAL_VEC4S * 4);
+    const wavelengths = terms.map((term, c) => {
+      if (!term) return 0;
+      const band = SED_TABLE.bands[term.bandId];
+      const wavelength = band?.effective_wavelength_um ?? obs.bandWavelengthsUm[c]!;
+      const tab = band
+        ? interpBandZ(term.bandId, obs.redshiftZ)
+        : scrubberBandTables(wavelength, obs.redshiftZ);
+      let offset = BAND_LUT_HEADER_VEC4S * 4 + c;
+      for (const table of [tab.sc, tab.sn, tab.dd, tab.dp]) {
+        for (const row of table)
+          for (const value of row) {
+            if (!term.nebularDeltaOnly || table === tab.sn)
+              lut[offset] = value * term.weight * scale;
+            offset += 4;
+          }
+      }
+      return wavelength;
+    });
+    layers.push({ lut, wavelengths, narrow });
+  }
+  if (mix)
+    for (let i = 1; i < Math.max(...mix.map((channel) => channel.length)); i++)
+      layer(
+        mix.map((channel) => channel[i]),
+        false,
+      );
+  if (ha > 0 && SED_TABLE.bands['hst.wfc3.f657n'])
+    layer(
+      BALMER_RGB.map((weight) => ({
+        bandId: 'hst.wfc3.f657n',
+        weight: ha * weight,
+        nebularDeltaOnly: true,
+      })),
+      true,
+    );
+  return layers;
 }

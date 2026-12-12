@@ -95,6 +95,7 @@ export interface FrameContext extends TimedContext {
   runAutoExposure: boolean;
 
   telescope?: TelescopePass;
+  filterLayer?: number;
   /** Canvas view for `displayGraph`. */
   displayTarget: GPUTextureView | null;
   /** rgba32float target and its mappable copy for `linearGraph`. */
@@ -539,7 +540,8 @@ export const telescopePass: FramePass = {
   writes: ['telescopeFlux'],
   enabled: (ctx) => !!ctx.telescope,
   timestampSlots: [13],
-  encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn)),
+  encode: (enc, ctx) =>
+    ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn), ctx.filterLayer),
 };
 
 const linearOutputPass: FramePass = {
@@ -644,5 +646,23 @@ export const lodWarmupGraph = new PassGraph<FrameContext, never>(
   'lod-warmup',
   FRAME_RESOURCES,
   [lodSpawnPass],
+  {},
+);
+
+// The spill workers reuse the sorted pool. Rebuild it for each filter,
+// leaving the complete display pass last for metering and diagnostics.
+export const filterGraph = new PassGraph<FrameContext, never>(
+  'filter',
+  FRAME_RESOURCES,
+  [
+    clearTilesPass,
+    cullCountPass,
+    prefixTilesPass,
+    scatterTilesPass,
+    sortTilesPass,
+    rasterTilesPass,
+    scenePass,
+    telescopePass,
+  ],
   {},
 );

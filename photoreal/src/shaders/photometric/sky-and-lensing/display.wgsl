@@ -46,9 +46,13 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>) -> vec3<f32> 
 
 fn display_tonemap(c_lin: vec3<f32>) -> vec4<f32> {
   let weights = vec3<f32>(0.2126,0.7152,0.0722);
+  // Keep the legacy stretch calibration for faint sources. Transition
+  // to photometric luminance before highlights need gamut compression.
+  let old_i = dot(c_lin,vec3<f32>(0.28,0.44,0.28));
+  let intensity = max(mix(old_i,dot(c_lin,weights),smoothstep(0.2,0.7,old_i)),1e-7);
   // Extended-range float16 HDR swapchain path (`rgba16float` canvas with `toneMapping: { mode: 'extended' }`):
   if (u_cam_opt.opt2.w > 0.5) {
-    let lum_hdr = max(dot(c_lin,weights), 1e-7);
+    let lum_hdr = intensity;
     let q_hdr = select(5.5, obs.reserved0.w, obs.reserved0.w > 0.5);
     let norm_hdr = log(q_hdr + sqrt(1.0 + q_hdr * q_hdr)) * 0.95;
     // Preserve up to 8x SDR peak white (>1.0 linear) for blazing star cores & galactic nuclei on Apple XDR displays!
@@ -59,7 +63,7 @@ fn display_tonemap(c_lin: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(vec3<f32>(hdr_y)+delta*clamp((8.0-hdr_y)/max(high,1e-7),0.0,1.0),1.0);
   }
 
-  let lum_i = max(dot(c_lin,weights), 1e-7);
+  let lum_i = intensity;
   var rgb = vec3<f32>(0.0);
   let tonemap_mode = u32(round(u_cam_opt.opt0.w));
 
@@ -80,7 +84,9 @@ fn display_tonemap(c_lin: vec3<f32>) -> vec4<f32> {
   // a bright disc. Compress luminance monotonically, then fit chroma to the
   // available gamut along a constant-luminance line towards neutral.
   let y = dot(rgb,weights);
-  let mapped = y / pow(1.0 + pow(y,2.4),1.0/2.4);
+  let peak = max(rgb.x,max(rgb.y,rgb.z));
+  let driver = mix(peak,y,smoothstep(0.35,0.75,peak));
+  let mapped = y / pow(1.0 + pow(driver,2.4),1.0/2.4);
   let chroma = (rgb-vec3<f32>(y))*(mapped/max(y,1e-7));
   let excess = max(max(chroma.x,chroma.y),chroma.z);
   rgb = vec3<f32>(mapped)+chroma*clamp((1.0-mapped)/max(excess,1e-7),0.0,1.0);

@@ -10,6 +10,8 @@ struct Params {
   first: u32,
   count: u32,
   stride: u32,
+  layer: u32,
+  layers: u32,
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
 @group(0) @binding(1) var<storage, read_write> scene: array<atomic<u32>>;
@@ -19,6 +21,27 @@ struct Params {
 @group(0) @binding(5) var<storage, read> sums: array<f32>;
 @group(0) @binding(6) var<storage, read> roots: array<vec2<f32>>;
 @group(0) @binding(7) var<storage, read> points: array<PointSource>;
+
+@group(0) @binding(8) var<storage, read_write> isolated: array<vec4<f32>>;
+
+// Meter the complete scene, but take each additional filter out of it
+// before the primary convolution so the line flux reaches the detector once.
+@compute @workgroup_size(8,8)
+fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
+  if (any(id.xy >= cfg.size)) { return; }
+  let p = id.y*cfg.size.x+id.x;
+  let i = 4u*(id.y*cfg.stride+id.x);
+  let rgb = bitcast<vec3<f32>>(vec3<u32>(atomicLoad(&scene[i]), atomicLoad(&scene[i+1u]), atomicLoad(&scene[i+2u])));
+  if (cfg.layer < cfg.layers) {
+    let prior = select(isolated[p].xyz, vec3<f32>(0), cfg.layer == 0u);
+    isolated[p] = vec4<f32>(prior+rgb, 0);
+  } else {
+    let primary = max(rgb-isolated[p].xyz,vec3<f32>(0));
+    atomicStore(&scene[i],bitcast<u32>(primary.x));
+    atomicStore(&scene[i+1u],bitcast<u32>(primary.y));
+    atomicStore(&scene[i+2u],bitcast<u32>(primary.z));
+  }
+}
 
 // Subpixel impulses use cloud-in-cell assignment. The point list is disjoint
 // from the scene. Depositing once gives Kcore*(D+P) + Kwings*(D+P) in one FFT.

@@ -96,6 +96,7 @@ import {
   BAND_LUT_N_STAR,
   BAND_LUT_TOTAL_VEC4S,
   compileBandLut,
+  displaySupplements,
   SURVEY_PRESETS,
 } from '../../src/photometric/spectra';
 import {
@@ -333,6 +334,18 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
     // Continuum is untouched by narrowband H-alpha excess, whereas young nebular line excess (ia=0) boosts Red!
     expect(lutHa.lut[offSc]).toBeCloseTo(lutNoHa.lut[offSc] ?? 0, 6);
     expect(lutHa.lut[offSn] ?? 0).toBeGreaterThan(lutNoHa.lut[offSn] ?? 0);
+
+    const [line] = displaySupplements(hstObs);
+    expect(line?.narrow).toBe(true);
+    expect(line?.wavelengths).toEqual([0.6567, 0.6567, 0.6567]);
+    expect(line!.lut[offSc]).toBe(0);
+    for (let c = 0; c < 3; c++) {
+      const extra = line!.lut[offSn + c]!;
+      expect(extra).toBeGreaterThan(0);
+      expect((lutNoHa.lut[offSn + c]! + extra) / lutHa.lut[offSn + c]!).toBeCloseTo(1, 6);
+    }
+    expect(displaySupplements({ ...hstObs, presentMode: 2 })).toEqual([]);
+    expect(displaySupplements({ ...hstObs, halphaNarrowbandWeight: 0 })).toEqual([]);
 
     const cam = defaultCamera(512, 512);
     const lensUni = compileLensAndSkyUniforms(PRESETS.antennae_merger, cam, hstObs, true);

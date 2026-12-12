@@ -137,3 +137,44 @@ fn detector_camera_noise(i_total_in: vec3<f32>, px: u32, py: u32, seed: u32) -> 
   i_total = max(i_total + g_det * det_sig, vec3<f32>(0.0));
   return i_total;
 }
+
+// The old full-well calibration used integrated stellar flux. Recover it
+// locally from the optical image so extinction and pixel phase precede bleed.
+fn detector_bleed(px: u32, py: u32) -> vec3<f32> {
+  let strength = u_sky.sky_fx_cfg.w;
+  if (strength <= 0.01 || u_cam_opt.opt3.z < 0.5) { return vec3<f32>(0); }
+  let w = u32(obs.screen_cfg.x);
+  let h = u32(obs.screen_cfg.y);
+  let well = max(u_cam_opt.opt0.y, 0.85);
+  let scale = obs.display_weights.xyz * obs.display_weights.w * 0.008;
+  var bleed = vec3<f32>(0);
+  for (var y = max(py,280u)-280u; y <= min(py+280u,h-1u); y++) {
+    let i = y*w+px;
+    let cell = telescope_flux[i].xyz * scale;
+    let peak = max(cell.x,max(cell.y,cell.z));
+    if (peak < well * 0.025) { continue; }
+    // Count a flat-topped maximum only once along each column.
+    let above = telescope_flux[max(y,1u)*w-w+px].xyz * scale;
+    let below = telescope_flux[min(y+1u,h-1u)*w+px].xyz * scale;
+    if ((y>0u && peak <= max(above.x,max(above.y,above.z))) ||
+        peak < max(below.x,max(below.y,below.z))) { continue; }
+    var charge = vec3<f32>(0);
+    for (var row = max(y,3u)-3u; row <= min(y+3u,h-1u); row++) {
+      for (var x = max(px,3u)-3u; x <= min(px+3u,w-1u); x++) {
+        charge += telescope_flux[row*w+x].xyz;
+      }
+    }
+    charge *= scale;
+    let total = max(charge.x,max(charge.y,charge.z));
+    let excess = total - well;
+    if (excess <= 0.0) { continue; }
+    let extent = min(34.0 * sqrt(excess) * strength,280.0);
+    let dy = abs(f32(py)-f32(y));
+    if (extent <= 1.5 || dy >= extent) { continue; }
+    let profile = 1.0-smoothstep(0.22*extent,extent,dy);
+    let column = smoothstep(0.025,0.16,peak/total);
+    let colour = mix(charge/total,vec3<f32>(1),0.72);
+    bleed += colour * (min(excess,18.0)*strength*0.38*column*profile);
+  }
+  return bleed;
+}

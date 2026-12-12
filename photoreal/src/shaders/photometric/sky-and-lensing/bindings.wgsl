@@ -28,7 +28,7 @@ struct CameraOpticsUniform {
   opt1: vec4<f32>,
   // x = motion_blur_dx_px, y = motion_blur_dy_px, z reserved, w = is_hdr_canvas
   opt2: vec4<f32>,
-  // x = aureole_boost, y = is_human_eye, zw reserved
+  // x = aureole_boost, y = is_human_eye, z = CCD detector, w reserved
   opt3: vec4<f32>,
 }
 
