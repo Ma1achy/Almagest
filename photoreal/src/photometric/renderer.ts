@@ -686,7 +686,10 @@ export class PhotometricGalaxyRenderer {
       const pipeline = createComputePipeline(descriptor);
       for (let k = 0; k < 2; k++) {
         void device.popErrorScope().then((err) => {
-          if (err) reportGpuFault(`Compute pipeline '${name}' failed: ${err.message} [${gpuLabel || 'unknown GPU'}]`);
+          if (!err) return;
+          // WebKit puts the generated Metal source first and the compiler's verdict last.
+          const text = err.message.length > 400 ? `…${err.message.slice(-700)}` : err.message;
+          reportGpuFault(`Compute pipeline '${name}' failed: ${text} [${gpuLabel || 'unknown GPU'}]`);
         });
       }
       return pipeline;
