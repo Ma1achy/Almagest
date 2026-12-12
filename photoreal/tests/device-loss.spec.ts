@@ -61,6 +61,22 @@ test('destroy mid-render and recover five times with the same pixels, settings a
     viewer.setObs({presentMode: 1, preferHdrDisplay: true, displayGamut: 'display-p3',
       tonemapMode: 'filmic_aces', autoExposure: false, freezeDetectorNoise: true, exposureScale: 1.25});
   });
+  // The first HDR pipeline compilation may trigger the slow-frame
+  // watchdog. Establish the baseline only once the requested view has
+  // drawn and its queue has drained on a stable device generation.
+  await page.waitForFunction(async () => {
+    const r = window.__galaxyRenderer!;
+    if (!r.ready) return false;
+    const generation = r.generation;
+    await new Promise(requestAnimationFrame);
+    try {
+      await r.waitForGpuIdle();
+      return r.ready && r.generation === generation && !document.querySelector('#graphics-status');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return false;
+      throw error;
+    }
+  });
   const sample = () => page.evaluate(async () => {
     const r = window.__galaxyRenderer!;
     const {camera, params, obs} = window.__galaxyViewer!.getState();
