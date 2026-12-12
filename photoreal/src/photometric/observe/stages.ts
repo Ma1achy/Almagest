@@ -22,5 +22,6 @@ export const STAGE_TAPS = {
 export type PhysicalStage = keyof typeof STAGE_TAPS;
 export type StageTap = (typeof STAGE_TAPS)[PhysicalStage];
 
-/** J1 linear subset. The diagnostic raster and current scene remain zoom-relative. */
-export type SessionLinearTap = 'raster' | typeof STAGE_TAPS.propagation;
+/** Raster, scene and optics share the current zoom-relative flux scale. */
+export type SessionLinearTap =
+  'raster' | typeof STAGE_TAPS.propagation | typeof STAGE_TAPS.telescope;

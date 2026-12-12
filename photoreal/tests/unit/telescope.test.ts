@@ -1,0 +1,307 @@
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
+import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
+import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
+
+import { describe, expect, it } from 'vitest';
+import {
+  fft2dInPlace,
+  measurePsfFwhmArcsec,
+  computeCameraPixelScaleArcsec,
+} from '../../src/photometric/camera-optics';
+import {
+  bandKernel,
+  integralImage,
+  kernelBlocks,
+  telescopeKernels,
+  integratePixels,
+  type Kernel,
+} from '../../src/photometric/observe/psf';
+import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
+import {
+  linearGraph,
+  displayGraph,
+  createFrameContext,
+  type FrameBindings,
+} from '../../src/photometric/gpu/frame-graph';
+import type { TelescopePass } from '../../src/photometric/gpu/telescope';
+
+const sum = (a: Float64Array) => a.reduce((s, x) => s + x, 0);
+
+// CPU execution of the overlap-save plan using the production, quantised
+// transfer functions and edge tables. Compare with independent spatial sums.
+function filtered(k: Kernel, scene: Float64Array, w: number, h: number) {
+  const out = new Float64Array(scene.length);
+  const r = k.radius;
+  const sums = Float32Array.from(integralImage(k));
+  const prefix = (x: number, y: number) => sums[y * (2 * r + 2) + x]!;
+  for (const { cx, cy, n, otf } of kernelBlocks(k, w, h)) {
+    for (let top = 0; top < h; top += n / 2)
+      for (let left = 0; left < w; left += n / 2) {
+        const re = new Float64Array(n * n),
+          im = new Float64Array(n * n);
+        for (let j = 0; j < n; j++)
+          for (let i = 0; i < n; i++) {
+            const x = i + left - cx - n / 4,
+              y = j + top - cy - n / 4;
+            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+            const a = Math.max(r - x, 0),
+              b = Math.max(r - y, 0),
+              c = Math.min(w + r - x, 2 * r + 1),
+              d = Math.min(h + r - y, 2 * r + 1);
+            re[j * n + i] =
+              scene[y * w + x]! / (prefix(c, d) - prefix(a, d) - prefix(c, b) + prefix(a, b));
+          }
+        fft2dInPlace(re, im, n);
+        for (let i = 0; i < n * n; i++) {
+          const x = re[i]!,
+            y = im[i]!;
+          re[i] = x * otf[2 * i]! - y * otf[2 * i + 1]!;
+          im[i] = x * otf[2 * i + 1]! + y * otf[2 * i]!;
+        }
+        fft2dInPlace(re, im, n, true);
+        for (let j = 0; j < Math.min(h - top, n / 2); j++)
+          for (let i = 0; i < Math.min(w - left, n / 2); i++)
+            out[(j + top) * w + left + i]! += Math.max(0, re[(j + n / 4) * n + i + n / 4]!);
+      }
+  }
+  return out;
+}
+
+function direct(k: Kernel, scene: Float64Array, w: number, h: number) {
+  const out = new Float64Array(w * h);
+  const r = k.radius;
+  for (let i = 0; i < scene.length; i++) {
+    if (!scene[i]) continue;
+    const x = i % w,
+      y = Math.floor(i / w);
+    const weights = scene.map((_, j) => {
+      const dx = (j % w) - x,
+        dy = Math.floor(j / w) - y;
+      return Math.max(Math.abs(dx), Math.abs(dy)) > r
+        ? 0
+        : k.flux[(dy + r) * (2 * r + 1) + dx + r]!;
+    });
+    const scale = scene[i]! / sum(weights);
+    weights.forEach((v, j) => (out[j]! += v * scale));
+  }
+  return out;
+}
+
+describe('global telescope', () => {
+  it('matches detector_psf_reference.py on shifted fine cells', () => {
+    // integrate_detector_pixels(arange(25).reshape(5,5),1.8,(-.3,.4))
+    const { flux } = integratePixels(
+      Float32Array.from({ length: 25 }, (_, i) => i),
+      1 / 1.8,
+      0.3 / 1.8,
+      -0.4 / 1.8,
+    );
+    expect(Array.from(flux, (x) => Math.round(x * 100) / 100)).toEqual([
+      0, 0.06, 0.6, 1.26, 0.08, 0, 7.04, 14.4, 20.34, 1.22, 0, 29.14, 45, 50.94, 2.92, 0, 30.26, 45,
+      48.96, 2.78, 0, 0, 0, 0, 0,
+    ]);
+  });
+  for (const [name, preset] of Object.entries(TELESCOPE_PRESETS)) {
+    it(name + ' conserves all three bands, including the edge and fractional points', () => {
+      const w = 19,
+        h = 13;
+      for (const [band, k] of telescopeKernels(preset).entries()) {
+        expect(k.flux.every((x) => x >= 0)).toBe(true);
+        expect(sum(k.flux)).toBeCloseTo(1, 10);
+        for (const phase of [0, 0.23, 0.5, 0.99]) {
+          const input = Float64Array.from({ length: w * h }, (_, i) => 0.002 * (1 + (i % 7)));
+          input[0] = 7;
+          for (let j = 0; j < 2; j++)
+            for (let i = 0; i < 2; i++)
+              input[(6 + j) * w + 9 + i]! +=
+                (100 + band) * (i ? phase : 1 - phase) * (j ? 1 - phase : phase);
+          const actual = filtered(k, input, w, h);
+          const oracle = direct(k, input, w, h);
+          expect(actual.every((x) => x >= 0)).toBe(true);
+          expect(Math.abs(sum(actual) / sum(input) - 1)).toBeLessThan(1e-4);
+          expect(sum(actual.map((x, i) => Math.abs(x - oracle[i]!))) / sum(input)).toBeLessThan(
+            1e-5,
+          );
+        }
+        if (name !== 'sdss') {
+          // Average over annuli several diffraction widths apart. Individual
+          // Airy maxima and vanes are real, secondary broad rings are not.
+          const r = k.radius;
+          const unit =
+            (0.206264806247 * preset.survey.wavelengthsUm[band]!) /
+            (preset.camera.apertureDiameterM * computeCameraPixelScaleArcsec(preset.camera));
+          const rings = new Float64Array(6),
+            counts = new Uint32Array(6);
+          for (let y = -r; y <= r; y++)
+            for (let x = -r; x <= r; x++) {
+              const j = Math.floor(Math.hypot(x, y) / Math.max(2, unit * 3));
+              if (j < 6) {
+                rings[j]! += k.flux[(y + r) * (2 * r + 1) + x + r]!;
+                counts[j]!++;
+              }
+            }
+          for (let i = 1; i < 6; i++)
+            expect(rings[i]! / counts[i]!).toBeLessThan(rings[i - 1]! / counts[i - 1]!);
+        }
+        if (name === 'sdss') {
+          // Atmospheric seeing washes out the Airy rings.
+          const r = k.radius;
+          const row = k.flux.subarray(r * (2 * r + 1) + r);
+          for (let i = 1; i < 40; i++) expect(row[i]!).toBeLessThanOrEqual(row[i - 1]! + 1e-9);
+        }
+      }
+    });
+    if (name !== 'sdss')
+      it(name + ' follows lambda/D on a finely sampled sky grid', () => {
+        const camera = preset.camera;
+        const step = computeCameraPixelScaleArcsec(camera) / 4;
+        const widths = [1, 1.5].map((lam) => {
+          const k = bandKernel(camera, lam, step);
+          const n = 2 * k.radius + 2;
+          const field = new Float32Array(n * n);
+          for (let i = 0; i < n - 1; i++)
+            field.set(k.flux.subarray(i * (n - 1), (i + 1) * (n - 1)), (i + 1) * n + 1);
+          return measurePsfFwhmArcsec(field, n, step);
+        });
+        expect(Math.abs(widths[1]! / widths[0]! - 1.5)).toBeLessThan(0.2);
+      });
+  }
+  it('keeps far wings across a tile boundary without circular wrap', () => {
+    const k = bandKernel(TELESCOPE_PRESETS.hst.camera, 0.55);
+    const input = new Float64Array(271 * 5);
+    input[2 * 271 + 128] = 1;
+    input[0] = 3;
+    const actual = filtered(k, input, 271, 5),
+      oracle = direct(k, input, 271, 5);
+    expect(sum(actual.map((x, i) => Math.abs(x - oracle[i]!)))).toBeLessThan(1e-5);
+  });
+  it('shares the telescope between display and optics only', () => {
+    const ctx = createFrameContext(
+      {} as FrameBindings,
+      () => undefined,
+      () => undefined,
+    );
+    expect(linearGraph.plan(ctx)).not.toContain('telescope');
+    ctx.telescope = {} as TelescopePass;
+    expect(linearGraph.tap('optics').resource).toBe('linearReadback');
+    expect(linearGraph.plan(ctx).slice(-3)).toEqual([
+      'telescope',
+      'compose-linear',
+      'linear-readback',
+    ]);
+    expect(displayGraph.plan(ctx).slice(-2)).toEqual(['telescope', 'compose-display']);
+  });
+});
+
+it('adding blue on a bright disc cannot reduce displayed luminance', () => {
+  // Execute the production stretch in the CPU interpreter. The former peak
+  // shoulder took weighted intensity from 0.752 to 0.567 on the first step.
+  const source = `
+    struct Exposure { reserved0:vec4<f32> }
+    struct Camera { opt0:vec4<f32>, opt2:vec4<f32> }
+    var<private> obs:Exposure;
+    var<private> u_cam_opt:Camera;
+    @group(0) @binding(0) var<storage, read_write> output: array<vec4<f32>>;
+    ${display.slice(display.indexOf('fn display_tonemap'))}
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id: vec3<u32>){
+      obs.reserved0.w=6.0;
+      u_cam_opt.opt0.w=f32(id.x/5u);
+      output[id.x]=display_tonemap(vec3<f32>(0.9,0.9,0.9+f32(id.x%5u)));
+    }
+  `;
+  const rgb = new Float32Array(40);
+  new WgslExec(new WgslParser().parse(source)).dispatchWorkgroups('main', 10, { 0: [rgb] });
+  let last = 0;
+  for (let i = 0; i < 10; i++) {
+    const y = [0.2126, 0.7152, 0.0722].reduce((s, v, c) => s + v * rgb[i * 4 + c]! ** 2.2, 0);
+    expect(y).toBeGreaterThan(i % 5 ? last : 0);
+    last = y;
+  }
+});
+
+it('agrees with a single zero-padded full-frame FFT for a core plus distant spikes', () => {
+  // Deliberately exceed the shared-memory FFT's kernel radius. Sources in
+  // opposite corners also expose a reversed shift or a circular boundary.
+  const w = 290,
+    h = 3,
+    n = 1024,
+    r = 270;
+  const k = { radius: r, flux: new Float64Array((2 * r + 1) ** 2) };
+  const centre = r * (2 * r + 2);
+  k.flux[centre] = 0.8;
+  k.flux[centre - 270] = 0.15;
+  k.flux[centre + 268] = 0.05;
+  const input = Float64Array.from({ length: w * h }, (_, i) => (i % 5 === 0 ? 0.1 : 0));
+  input[0] = 2;
+  input[w * h - 1] = 3;
+  const actual = filtered(k, input, w, h);
+  const re = new Float64Array(n * n),
+    im = new Float64Array(n * n),
+    a = new Float64Array(n * n),
+    b = new Float64Array(n * n);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      re[y * n + x] = input[y * w + x]! / (0.8 + (x >= 270 ? 0.15 : 0) + (x + 268 < w ? 0.05 : 0));
+  a[0] = 0.8;
+  a[n - 270] = 0.15;
+  a[268] = 0.05;
+  fft2dInPlace(re, im, n);
+  fft2dInPlace(a, b, n);
+  for (let i = 0; i < n * n; i++) {
+    const u = re[i]!,
+      v = im[i]!;
+    re[i] = u * a[i]! - v * b[i]!;
+    im[i] = u * b[i]! + v * a[i]!;
+  }
+  fft2dInPlace(re, im, n, true);
+  expect(
+    sum(actual.map((v, i) => Math.abs(v - re[Math.floor(i / w) * n + (i % w)]!))) / sum(input),
+  ).toBeLessThan(1e-5);
+});
+
+it('transforms an impulse with the shader butterflies and an asymmetric transfer function', () => {
+  // The interpreter has no workgroup barriers. Run the independent butterflies
+  // serially and specialise its unsupported bit reversal and vector subscript
+  // to a three-bit index and the first band.
+  const code =
+    records +
+    '\n' +
+    telescope
+      .replaceAll('workgroup_size(128)', 'workgroup_size(1)')
+      .replaceAll('128u', '1u')
+      .replaceAll('workgroupBarrier();', '')
+      .replace('reverseBits(i) >> (32u-firstTrailingBit(cfg.n))', '(i%2u)*4u+((i/2u)%2u)*2u+i/4u')
+      .replaceAll('result[index][cfg.band]', 'result[index].x');
+  const exec = new WgslExec(new WgslParser().parse(code));
+  const n = 8;
+  const cfg = new Uint32Array([4, 4, 0, 0, 0, 0, n, 0, 0, 1, 0, 4]);
+  const scene = new Float32Array(64);
+  scene[20] = 1;
+  const out = new Float32Array(64);
+  const transfer = new Float32Array(2 * n * n);
+  for (let i = 0; i < n * n; i++) {
+    const phase = (-2 * Math.PI * ((i % n) + Math.floor(i / n))) / n;
+    transfer[2 * i] = 0.7 + 0.3 * Math.cos(phase);
+    transfer[2 * i + 1] = 0.3 * Math.sin(phase);
+  }
+  const roots = Float32Array.from({ length: n }, (_, i) =>
+    (i % 2 ? Math.sin : Math.cos)((-2 * Math.PI * Math.floor(i / 2)) / n),
+  );
+  const bindings = [
+    cfg,
+    new Uint32Array(scene.buffer),
+    out,
+    new Float32Array(2 * n * n),
+    transfer,
+    Float32Array.of(0, 0, 0, 1),
+    roots,
+    new Float32Array(8),
+  ];
+  for (const name of ['rows', 'columns', 'finish'])
+    exec.dispatchWorkgroups(name, name === 'finish' ? 4 : n, { 0: bindings });
+  expect(out[20]).toBeCloseTo(0.7, 6);
+  expect(out[40]).toBeCloseTo(0.3, 6);
+  expect(out.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 6);
+});

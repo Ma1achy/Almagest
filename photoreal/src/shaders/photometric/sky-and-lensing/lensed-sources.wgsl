@@ -150,73 +150,8 @@ fn eval_calibrated_lensed_sources_rgss(p_px: vec2<f32>, alpha_center: vec2<f32>)
       acc = acc + tap_rgb;
     }
   }
-  var out_lens = acc * 0.25;
-
-  // Image-plane Newton-solved Einstein-Cross Quasar images -> straight, camera-aligned Fraunhofer `|FFT(pupil(lambda))|^2`
-  // diffraction spikes, optical rings & CCD bleed on ALL 4 lensed quasar images (attenuated downstream by foreground lens dust `t_fg`!)
-  if (lens_mode == 1u && obs.counts_pad.z == 1u && obs.lens_cfg0.y > 4.0) {
-    let src_proj = world_dir_to_pixel(src_dir);
-    if (src_proj.z > 0.0) {
-      let beta_px = src_proj.xy;
-      let r_e = obs.lens_cfg0.y;
-      let e_maj = vec2<f32>(obs.lens_cfg1.x, obs.lens_cfg1.y);
-      let e_min = vec2<f32>(-obs.lens_cfg1.y, obs.lens_cfg1.x);
-      let seeds = array<vec2<f32>, 4>(
-        u_sky.lens_centre.xy + e_maj * (r_e * 1.14),
-        u_sky.lens_centre.xy - e_maj * (r_e * 1.14),
-        u_sky.lens_centre.xy + e_min * (r_e * 0.86),
-        u_sky.lens_centre.xy - e_min * (r_e * 0.86),
-      );
-      let qso_col = k_corrected_3band_rgb(z_src * 0.4, 2u) * vec3<f32>(0.82, 0.98, 1.36);
-      let q_sp_mode = u32(round(obs.sky_cfg.z));
-      let q_sp_str = obs.sky_cfg.w;
-      var roots = array<vec2<f32>, 4>(vec2<f32>(-1e6), vec2<f32>(-1e6), vec2<f32>(-1e6), vec2<f32>(-1e6));
-      for (var k: u32 = 0u; k < 4u; k = k + 1u) {
-        var th = seeds[k];
-        var det_j = 1.0;
-        for (var it: u32 = 0u; it < 5u; it = it + 1u) {
-          let a_c = total_lens_deflection_px(th);
-          let f_err = th - a_c - beta_px;
-          let ax = (total_lens_deflection_px(th + vec2<f32>(0.75, 0.0)) - a_c) * (1.0 / 0.75);
-          let ay = (total_lens_deflection_px(th + vec2<f32>(0.0, 0.75)) - a_c) * (1.0 / 0.75);
-          let j00 = 1.0 - ax.x;
-          let j01 = -ay.x;
-          let j10 = -ax.y;
-          let j11 = 1.0 - ay.y;
-          det_j = j00 * j11 - j01 * j10;
-          if (abs(det_j) < 1e-4) {
-            break;
-          }
-          let inv_d = 1.0 / det_j;
-          let step = vec2<f32>(j11 * f_err.x - j01 * f_err.y, -j10 * f_err.x + j00 * f_err.y) * inv_d;
-          th = th - clamp(step, vec2<f32>(-r_e * 0.55), vec2<f32>(r_e * 0.55));
-        }
-        let res_err = th - total_lens_deflection_px(th) - beta_px;
-        var dup = false;
-        for (var prev: u32 = 0u; prev < k; prev = prev + 1u) {
-          let dp_r = th - roots[prev];
-          if (dot(dp_r, dp_r) < 49.0) {
-            dup = true;
-          }
-        }
-        if (!dup && dot(res_err, res_err) < 9.0) {
-          roots[k] = th;
-          let d_qso = p_px - th;
-          if (abs(d_qso.x) < 118.0 && abs(d_qso.y) < 118.0) {
-            let theta_n = (th - u_sky.lens_centre.xy) / max(r_e, 8.0);
-            let fermat_d = 0.5 * dot(theta_n, theta_n) - length(theta_n);
-            let flare_k = 1.0 + 0.55 * sin(m_time * 0.85 - fermat_d * 4.2);
-            let mag_k = clamp(1.0 / max(abs(det_j), 0.14), 0.6, 8.5);
-            let qso_lum = flux_calib * flare_k * mag_k * 24.0;
-            out_lens = out_lens + eval_diffraction_psf_ex(
-              d_qso, qso_col, qso_lum, q_sp_mode, q_sp_str, 112.0, true, u_sky.sky_fx_cfg.z, u_sky.sky_fx_cfg.w,
-            );
-          }
-        }
-      }
-    }
-  }
-  return out_lens;
+  // The quasar above already includes all lensed images. The telescope sees them once.
+  return acc * 0.25;
 }
 
 fn eval_cluster_member_galaxies(p_px: vec2<f32>) -> vec3<f32> {

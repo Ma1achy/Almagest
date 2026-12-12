@@ -286,7 +286,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               let k_sig = mu_s.z;
               let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
               let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
-              let env_s = max(px_frac_x * px_frac_y, 0.0);
+              // Deposit a subpixel impulse before global optics. Preserve
+              // pixel-integrated reconstruction for the raster and scene taps.
+              let impulse = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
+              let env_s = select(max(px_frac_x * px_frac_y, 0.0), impulse, obs.counts_pad.z == 1u);
               accum_rgb = accum_rgb + trans_rgb * (fq_s.xyz * env_s);
               overdraw = overdraw + 1.0;
             }

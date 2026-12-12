@@ -2,8 +2,7 @@
 // #import ./hash.wgsl
 // #import ./sky-geometry.wgsl
 
-// Foreground-light terms composed in the display pass: half-res godray upsample and SBF grain.
-// Future O stage: scene (both act on scene radiance, although SBF runs after the optics blocks today).
+// Foreground radiance includes both scattered light and surface brightness fluctuations.
 
 // 4-Tap Optical-Depth-Guided Bilateral Upsample of Half-Res 3D Crepuscular God-Rays + Sub-Voxel Dust Silhouettes!
 fn scene_godray_upsample(

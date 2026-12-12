@@ -19,7 +19,7 @@ function fakeBindings(): FrameBindings {
     'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'precomputeLightPipe',
     'precomputeLightBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
     'spillPipe', 'spillBg', 'spillDispatch',
-    'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg', 'spikeMaskPipe', 'spikeMaskBg',
+    'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
     'godRayPipe', 'godRayBg', 'godRayBilateralPipe', 'godRayBilateralBg', 'autoExpClearPipe',
     'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
     'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
@@ -74,11 +74,11 @@ function ctx(over: Partial<FrameContext> = {}): FrameContext {
 
 const RADIATIVE = [
   'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'splat-lighting',
-  'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles', 'spike-mask', 'god-ray-march',
+  'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles', 'god-ray-march',
   'god-ray-bilateral', 'auto-exposure',
 ];
 const ALL_ON = {
-  buildExtVolume: true, enableVolumetrics: true, enableGodRays: true, buildSpikeMasks: true,
+  buildExtVolume: true, enableVolumetrics: true, enableGodRays: true,
   runAutoExposure: true,
 };
 
@@ -110,7 +110,16 @@ describe('frame graphs', () => {
     const c = ctx({
       ...ALL_ON,
       tsOn: true,
-      lodDispatches: [{ passSlot: 0, workgroups: 3 }, { passSlot: 1, workgroups: 1 }],
+      telescope: {
+        scene: { createView: () => 'sky' },
+        encode: () => {
+          trace.push('telescope');
+        },
+      } as unknown as FrameContext['telescope'],
+      lodDispatches: [
+        { passSlot: 0, workgroups: 3 },
+        { passSlot: 1, workgroups: 1 },
+      ],
       displayTarget: 'canvasView' as unknown as GPUTextureView,
     });
     const mask = displayGraph.execute(recordingEncoder(trace), c);
@@ -130,7 +139,6 @@ describe('frame graphs', () => {
       ...cp(11, 'sortTilesPipe', 'sortBg', '4,3,1'),
       ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,1').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
-      ...cp(13, 'spikeMaskPipe', 'spikeMaskBg', '1'),
       ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
       ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),
       'compute ts18',
@@ -138,10 +146,13 @@ describe('frame graphs', () => {
       '  pipe autoExpHistPipe', '  bg0 autoExpHistBg', '  dispatch 1,1,1',
       '  pipe autoExpAdaptPipe', '  bg0 autoExpAdaptBg', '  dispatch 1',
       '  end',
+      'render sky clear a=0 ts19',
+      '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
+      'telescope',
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
   });
 

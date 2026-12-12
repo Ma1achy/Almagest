@@ -374,7 +374,9 @@ export function evaluatePupilSample(
     let bestSd = 1e9;
     for (let i = 0; i < JWST_18_HEX_CENTRES.length; i++) {
       const c = JWST_18_HEX_CENTRES[i]!;
-      const sd = sdHexagon(nx - c[0], ny - c[1], segApothem);
+      // Segment centres run along x. Face normals must follow that lattice
+      // or the corners overlap adjacent mirrors and leave triangular holes.
+      const sd = sdHexagon(ny - c[1], nx - c[0], segApothem);
       if (sd < bestSd) bestSd = sd;
     }
     amp = aaStep(bestSd, aaNorm);

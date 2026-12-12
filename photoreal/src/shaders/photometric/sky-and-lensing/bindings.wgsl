@@ -22,13 +22,13 @@ struct SkyLensExtraUniform {
 }
 
 struct CameraOpticsUniform {
-  // x = use_fourier_psf (0/1), y = full_well_norm, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=lupton, 1=filmic_aces)
+  // x = camera optics flag, y = full_well_norm, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=lupton, 1=filmic_aces)
   opt0: vec4<f32>,
   // x = enable_cam_noise (0/1), y = sky_noise_sigma_nmgy, z = inv_shot_gain_nmgy, w = cam_exposure_gain_mult
   opt1: vec4<f32>,
-  // x = motion_blur_dx_px, y = motion_blur_dy_px, z = excess_focal_psf_sigma_px, w = is_hdr_canvas
+  // x = motion_blur_dx_px, y = motion_blur_dy_px, z reserved, w = is_hdr_canvas
   opt2: vec4<f32>,
-  // x = aureole_boost, y = is_human_eye, z = psf_inner_half_px (32), w = psf_outer_half_px (192)
+  // x = aureole_boost, y = is_human_eye, zw reserved
   opt3: vec4<f32>,
 }
 
@@ -36,13 +36,10 @@ struct CameraOpticsUniform {
 @group(0) @binding(1) var<uniform> u_sky: SkyLensExtraUniform;
 @group(0) @binding(2) var<storage, read> fg_emission: array<vec4<f32>>;
 @group(0) @binding(3) var<storage, read> fg_trans: array<vec4<f32>>;
-@group(0) @binding(4) var<storage, read> prepped_spikes_ro: array<PreppedSpike>;
-@group(0) @binding(5) var<storage, read> spike_tile_masks_ro: array<u32>;
 @group(0) @binding(6) var t_turb3d: texture_3d<f32>;
 @group(0) @binding(7) var s_turb3d: sampler;
 @group(0) @binding(8) var<uniform> u_vol: VolumetricUniform;
 @group(0) @binding(9) var t_godray_half: texture_2d<f32>;
-@group(0) @binding(12) var t_psf_sprite: texture_2d<f32>;
-@group(0) @binding(13) var s_psf_sprite: sampler;
+@group(0) @binding(12) var<storage, read> telescope_flux: array<vec4<f32>>;
 @group(0) @binding(14) var<storage, read> auto_exp_ro: array<f32>;
 @group(0) @binding(15) var<uniform> u_cam_opt: CameraOpticsUniform;

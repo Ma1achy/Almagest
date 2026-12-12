@@ -10,15 +10,7 @@
 // #import ./sky-and-lensing/display.wgsl
 // #import ./sky-and-lensing/scene-light.wgsl
 
-// Pass 6: Calibrated Multi-Mode Keeton (2001) Strong Gravitational Lensing (4-Tap RGSS + Tolman AB
-// Surface-Brightness Conservation + Sparkler Clumps across Einstein Rings, Einstein Cross Quasars
-// with Fermat Time-Delay Flares, Multi-Subhalo Galaxy Clusters & Compound Double Rings), Zero-Floor
-// [0..2.5] 4-Pi Multi-Shell 3D Cosmological Deep Field (conservative half-cell voxel pruning + 3D
-// turbulence texture), 64x64 Tile-Masked Dynamic Near-Field
-// Star Diffraction Spikes, SBF Grain, Detector Artefacts, and Chromaticity-Preserving Lupton HDR.
-//
-// The helpers live in ./sky-and-lensing/ (one module per concern); this file keeps the entry points.
-
+// Compose linear sky radiance first. Only fs_display reads the telescope output.
 struct VsOut {
   @builtin(position) pos: vec4<f32>,
   @location(0) uv: vec2<f32>,
@@ -79,15 +71,6 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     i_fg = scene_godray_upsample(i_fg, p_px, tau_v, t_fg, godray_str);
   }
 
-  let excess_psf_sig = u_cam_opt.opt2.z;
-  if (debug_mode == 0u && obs.counts_pad.z == 1u && excess_psf_sig > 0.16) {
-    i_fg = optics_focal_core_psf(i_fg, px, py, w_u, h_u, excess_psf_sig);
-  }
-
-  if (debug_mode == 0u && obs.counts_pad.z == 1u && u_cam_opt.opt0.x > 0.5 && obs.sky_cfg.w > 1e-3 && u32(round(obs.sky_cfg.z)) != 3u) {
-    i_fg = optics_extended_glare(i_fg, p_px, px, py, w_u, h_u);
-  }
-
   if (debug_mode == 0u && obs.counts_pad.z == 1u) {
     i_fg = optics_motion_blur(i_fg, p_px, w_u, h_u);
   }
@@ -98,7 +81,6 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   }
 
   var i_total = i_fg;
-  var extra_disp_rgb = vec3<f32>(0.0);
 
   if (debug_mode == 0u) {
     let fp = sky_focal_and_pan_px();
@@ -120,11 +102,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       i_cluster_members = eval_cluster_member_galaxies(p_px);
     }
 
-    let spike_mode = u32(round(obs.sky_cfg.z));
-    let spike_str = select(obs.sky_cfg.w, 0.0, obs.counts_pad.z == 2u);
     let cirrus_str = u_sky.sky_fx_cfg.y;
-    let star_rings = select(u_sky.sky_fx_cfg.z, 0.0, obs.counts_pad.z == 2u);
-    let ccd_bleed = select(u_sky.sky_fx_cfg.w, 0.0, obs.counts_pad.z == 2u);
     let mode_b_active = u32(round(u_sky.artefact_cfg.w)) > 0u;
 
     i_total = i_fg + t_fg * (i_bg + i_cluster_members);
@@ -141,11 +119,24 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       let px_area_scale = (256.0 / min_wh) * (256.0 / min_wh);
       return vec4<f32>(max(i_total, vec3<f32>(0.0)) * px_area_scale, tau_v);
     }
+  }
+  return vec4<f32>(max(i_total, vec3<f32>(0.0)), tau_v);
+}
 
-    extra_disp_rgb = optics_placed_star_spikes(
-      extra_disp_rgb, p_px, px, py, w_u, spike_mode, spike_str, star_rings, ccd_bleed,
-    );
-
+@fragment
+fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
+  let px = u32(input.pos.x);
+  let py = u32(input.pos.y);
+  let filtered = telescope_flux[py*u32(obs.screen_cfg.x)+px];
+  let debug_mode = obs.counts_pad.w;
+  if (obs.counts_pad.z != 1u || debug_mode == 1u || debug_mode == 2u || debug_mode == 5u) {
+    return filtered;
+  }
+  let p_px = input.pos.xy;
+  let seed = obs.counts_pad.y;
+  var i_total = filtered.xyz;
+  var extra_disp_rgb = vec3<f32>(0.0);
+  if (debug_mode == 0u) {
     let art_mode = u32(round(u_sky.artefact_cfg.x));
     if (art_mode > 0u) {
       extra_disp_rgb = extra_disp_rgb + eval_detector_artefacts(p_px, obs.screen_cfg.xy, seed, art_mode);

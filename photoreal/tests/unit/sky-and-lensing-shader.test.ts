@@ -48,7 +48,7 @@ describe('sky-and-lensing shader modules', () => {
     expect(code).toMatch(/@vertex\s+fn vs_main\(/);
     expect(code).toMatch(/@fragment\s+fn fs_main\(/);
     const bindings = [...code.matchAll(/@group\(0\) @binding\((\d+)\)/g)].map((m) => Number(m[1]));
-    expect(bindings).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15]);
+    expect(bindings).toEqual([0, 1, 2, 3, 6, 7, 8, 9, 12, 14, 15]);
   });
 
   it('keeps the cirrus gate used when Milky Way stars were disabled', () => {

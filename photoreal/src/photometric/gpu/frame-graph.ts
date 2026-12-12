@@ -2,21 +2,15 @@
  * The renderer's per-frame GPU work as pass graphs (migration step J2). Three graphs share one
  * set of pass declarations:
  *
- * - `displayGraph`: LOD spawn, the tile radiative passes, then the display compose into the
- *   canvas (tap `display`).
- * - `linearGraph`: the tile radiative passes, the linear compose into an rgba32float target, and
- *   its copy to a mappable buffer (taps `raster` and `scene`, which differ only in the stage word
- *   the compose shader reads and in which passes they enable).
- * - `fixtureGraph`: the tile radiative passes and a copy of the raw rasteriser emission buffer
- *   (tap `fixture-raster`, the parity fixtures' readback).
+ * Display runs scene composition and telescope before the detector and display.
+ * Linear readback can stop at raster, scene or optics. Fixtures copy raw emission.
  *
  * `lodWarmupGraph` is the LOD spawn on its own, for the linear readback's warm-up submits.
  *
- * Pass order, bindings, dispatch sizes and timestamp slots are exactly those of the encoder code
- * this replaces. Which passes run is decided by the caller through the context flags, as before.
  */
 
-import type { SessionLinearTap, STAGE_TAPS } from '../observe/stages';
+import type { TelescopePass } from './telescope';
+import { type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ } from '../generated/abi';
 
@@ -49,8 +43,6 @@ export interface FrameBindings {
   spillPipe: GPUComputePipeline;
   spillBg: GPUBindGroup;
   spillDispatch: GPUBuffer;
-  spikeMaskPipe: GPUComputePipeline;
-  spikeMaskBg: GPUBindGroup;
   godRayPipe: GPUComputePipeline;
   godRayBg: GPUBindGroup;
   godRayBilateralPipe: GPUComputePipeline;
@@ -63,6 +55,8 @@ export interface FrameBindings {
   autoExpAdaptBg: GPUBindGroup;
   skyDisplayPipe: GPURenderPipeline;
   skyDisplayBg: GPUBindGroup;
+  opticsPipe: GPURenderPipeline;
+  opticsBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
@@ -98,9 +92,9 @@ export interface FrameContext extends TimedContext {
   buildExtVolume: boolean;
   enableVolumetrics: boolean;
   enableGodRays: boolean;
-  buildSpikeMasks: boolean;
   runAutoExposure: boolean;
 
+  telescope?: TelescopePass;
   /** Canvas view for `displayGraph`. */
   displayTarget: GPUTextureView | null;
   /** rgba32float target and its mappable copy for `linearGraph`. */
@@ -132,7 +126,6 @@ export function createFrameContext(
     buildExtVolume: false,
     enableVolumetrics: false,
     enableGodRays: false,
-    buildSpikeMasks: false,
     runAutoExposure: false,
     displayTarget: null,
     linearTarget: null,
@@ -143,7 +136,10 @@ export function createFrameContext(
 
 // --------------------------------------------------------------------------- resources
 
-const upload = (kind: 'buffer' | 'texture' = 'buffer'): ResourceDecl => ({ kind, origin: 'upload' });
+const upload = (kind: 'buffer' | 'texture' = 'buffer'): ResourceDecl => ({
+  kind,
+  origin: 'upload',
+});
 const pass = (kind: 'buffer' | 'texture' = 'buffer'): ResourceDecl => ({ kind, origin: 'pass' });
 const persistent = (kind: 'buffer' | 'texture' = 'buffer'): ResourceDecl => ({
   kind,
@@ -169,7 +165,8 @@ export const FRAME_RESOURCES = {
   lodWeights: upload(),
   // Uploaded (macro splats and stars) and written in place by the LOD spawn.
   splats: upload(),
-  psfSprite: upload('texture'),
+  sceneTarget: pass('texture'),
+  telescopeFlux: persistent(),
   // Baked once at init.
   turb3d: persistent('texture'),
 
@@ -180,20 +177,17 @@ export const FRAME_RESOURCES = {
   tileEntries: pass(),
   tileBounds: pass(),
   projPrims: pass(),
-  brightSpikes: pass(),
   extAccum: pass(),
   fgEmission: pass(),
   fgTrans: pass(),
   godRayHalfA: pass('texture'),
   autoExpHist: pass(),
 
-  // Built only when 3D dust is on, but bound by cull, god rays and the compose every frame.
+  // The lighting and god-ray passes share the extinction volume.
   ext3d: persistent('texture'),
   // Written only when volumetrics and the extinction volume are both on; the raster binds it always.
   splatLightCache: persistent(),
   // Written only in display frames; the compose binds them always.
-  preppedSpikes: persistent(),
-  spikeTileMasks: persistent(),
   godRayHalfB: persistent('texture'),
   autoExpState: persistent(),
 
@@ -250,14 +244,21 @@ export const lodSpawnPass: FramePass = {
   },
 };
 
-/** Pass 1a: clear tile counts, cursors and the bright-star spike queue counter. */
+/** Pass 1a: clear tile counts and cursors. */
 export const clearTilesPass: FramePass = {
   name: 'clear-tiles',
   reads: ['obs'],
-  writes: ['tileCounts', 'tileCursors', 'brightSpikes'],
+  writes: ['tileCounts', 'tileCursors'],
   timestampSlots: [5],
   encode: (enc, ctx) =>
-    compute(enc, ctx, 5, ctx.b.clearTilesPipe, ctx.b.clearBg, Math.max(1, Math.ceil(ctx.numTiles / 256))),
+    compute(
+      enc,
+      ctx,
+      5,
+      ctx.b.clearTilesPipe,
+      ctx.b.clearBg,
+      Math.max(1, Math.ceil(ctx.numTiles / 256)),
+    ),
 };
 
 /**
@@ -296,11 +297,11 @@ export const extVolumeResolvePass: FramePass = {
     ),
 };
 
-/** Pass 1d: ellipsoid setup, camera-to-star dust extinction, band LUT and tile counting. */
+/** Pass 1d: ellipsoid setup, band LUT and tile counting. */
 export const cullCountPass: FramePass = {
   name: 'cull-count',
-  reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights', 'volUniform', 'ext3d'],
-  writes: ['projPrims', 'tileBounds', 'tileCounts', 'brightSpikes'],
+  reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights'],
+  writes: ['projPrims', 'tileBounds', 'tileCounts'],
   timestampSlots: [6],
   encode: (enc, ctx) =>
     compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.activeSlots)),
@@ -309,12 +310,28 @@ export const cullCountPass: FramePass = {
 /** Pass 1e: per-splat light and shadow cache. */
 export const splatLightingPass: FramePass = {
   name: 'splat-lighting',
-  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'projPrims', 'tileBounds', 'ext3d'],
+  reads: [
+    'obs',
+    'volUniform',
+    'splats',
+    'residuals',
+    'lodWeights',
+    'projPrims',
+    'tileBounds',
+    'ext3d',
+  ],
   writes: ['splatLightCache'],
   timestampSlots: [17],
   enabled: (ctx) => ctx.enableVolumetrics && ctx.buildExtVolume,
   encode: (enc, ctx) =>
-    compute(enc, ctx, 17, ctx.b.precomputeLightPipe, ctx.b.precomputeLightBg, blocks(ctx.activeSlots)),
+    compute(
+      enc,
+      ctx,
+      17,
+      ctx.b.precomputeLightPipe,
+      ctx.b.precomputeLightBg,
+      blocks(ctx.activeSlots),
+    ),
 };
 
 /** Pass 2: single-workgroup exclusive prefix sum across tiles. */
@@ -377,16 +394,6 @@ export const rasterTilesPass: FramePass = {
   },
 };
 
-/** Pass 5b: post-extinction PSF sprite radii and the 64x64 screen-tile spike masks. */
-export const spikeMaskPass: FramePass = {
-  name: 'spike-mask',
-  reads: ['obs', 'brightSpikes', 'fgTrans', 'skyExtra'],
-  writes: ['preppedSpikes', 'spikeTileMasks'],
-  timestampSlots: [13],
-  enabled: (ctx) => ctx.buildSpikeMasks,
-  encode: (enc, ctx) => compute(enc, ctx, 13, ctx.b.spikeMaskPipe, ctx.b.spikeMaskBg, 1),
-};
-
 const godRaysOn = (ctx: FrameContext): boolean => ctx.enableGodRays && ctx.buildExtVolume;
 
 /** Pass 5c: half-resolution 3D crepuscular ray march. */
@@ -445,7 +452,11 @@ export const autoExposurePass: FramePass = {
 
     p.setPipeline(b.autoExpHistPipe);
     p.setBindGroup(0, b.autoExpHistBg);
-    p.dispatchWorkgroups(Math.max(1, Math.ceil(ctx.width / 64)), Math.max(1, Math.ceil(ctx.height / 64)), 1);
+    p.dispatchWorkgroups(
+      Math.max(1, Math.ceil(ctx.width / 64)),
+      Math.max(1, Math.ceil(ctx.height / 64)),
+      1,
+    );
 
     p.setPipeline(b.autoExpAdaptPipe);
     p.setBindGroup(0, b.autoExpAdaptBg);
@@ -459,21 +470,16 @@ const COMPOSE_READS: readonly R[] = [
   'skyExtra',
   'fgEmission',
   'fgTrans',
-  'preppedSpikes',
-  'spikeTileMasks',
   'turb3d',
   'volUniform',
   'godRayHalfB',
-  'ext3d',
-  'psfSprite',
-  'autoExpState',
   'camOptics',
 ];
 
-/** Pass 6: sky, lensing, optics and tone mapping into the canvas (timestamp slot 16). */
+/** Pass 6: detector and tone mapping into the canvas (timestamp slot 16). */
 export const composeDisplayPass: FramePass = {
   name: 'compose-display',
-  reads: COMPOSE_READS,
+  reads: ['telescopeFlux', 'obs', 'skyExtra', 'camOptics', 'autoExpState'],
   writes: ['displayTarget'],
   timestampSlots: [16],
   encode: (enc, ctx) => {
@@ -504,15 +510,55 @@ export const composeLinearPass: FramePass = {
     const p = enc.beginRenderPass({
       colorAttachments: [
         {
-          view: ctx.linearTarget!.createView(),
+          view: (ctx.telescope?.scene ?? ctx.linearTarget!).createView(),
           loadOp: 'clear',
           storeOp: 'store',
           clearValue: { r: 0, g: 0, b: 0, a: 0 },
         },
       ],
+      timestampWrites: ctx.renderTimestampWrites(19, !!ctx.telescope && ctx.tsOn),
     });
     p.setPipeline(ctx.b.skyLinearPipe);
     p.setBindGroup(0, ctx.b.skyLinearBg);
+    p.draw(3);
+    p.end();
+  },
+};
+
+const scenePass: FramePass = {
+  ...composeLinearPass,
+  name: 'scene',
+  writes: ['sceneTarget'],
+  enabled: (ctx) => !!ctx.telescope,
+  timestampSlots: [19],
+};
+
+export const telescopePass: FramePass = {
+  name: 'telescope',
+  reads: ['sceneTarget'],
+  writes: ['telescopeFlux'],
+  enabled: (ctx) => !!ctx.telescope,
+  timestampSlots: [13],
+  encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn)),
+};
+
+const linearOutputPass: FramePass = {
+  ...composeLinearPass,
+  reads: [...COMPOSE_READS, 'telescopeFlux'],
+  encode: (enc, ctx) => {
+    if (!ctx.telescope) return composeLinearPass.encode(enc, ctx);
+    const p = enc.beginRenderPass({
+      colorAttachments: [
+        {
+          view: ctx.linearTarget!.createView(),
+          loadOp: 'clear',
+          storeOp: 'store',
+          clearValue: [0, 0, 0, 0],
+        },
+      ],
+    });
+    p.setPipeline(ctx.b.opticsPipe);
+    p.setBindGroup(0, ctx.b.opticsBg);
     p.draw(3);
     p.end();
   },
@@ -556,7 +602,6 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   scatterTilesPass,
   sortTilesPass,
   rasterTilesPass,
-  spikeMaskPass,
   godRayMarchPass,
   godRayBilateralPass,
   autoExposurePass,
@@ -565,12 +610,11 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
 // --------------------------------------------------------------------------- graphs and taps
 
 /**
- * Linear readback taps. Both read the linear compose target's mappable copy; the compose shader picks the stage
- * from the obs word the caller writes (`stageWord`), and only the scene tap may need the extra
- * scattering passes.
+ * Optics starts from the very same shader branch as scene. Only raster skips scattering.
  */
 export const LINEAR_TAPS = {
   raster: { resource: 'linearReadback', stageWord: 1, extraScattering: false },
+  [STAGE_TAPS.telescope]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
   scene: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
 } as const satisfies Record<SessionLinearTap, unknown>;
 export type LinearTapName = keyof typeof LINEAR_TAPS;
@@ -578,14 +622,14 @@ export type LinearTapName = keyof typeof LINEAR_TAPS;
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,
-  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, composeDisplayPass],
+  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, scenePass, telescopePass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 
 export const linearGraph = new PassGraph<FrameContext, LinearTapName>(
   'linear',
   FRAME_RESOURCES,
-  [...TILE_RADIATIVE_PASSES, composeLinearPass, linearReadbackPass],
+  [...TILE_RADIATIVE_PASSES, scenePass, telescopePass, linearOutputPass, linearReadbackPass],
   LINEAR_TAPS,
 );
 

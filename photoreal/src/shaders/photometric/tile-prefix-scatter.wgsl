@@ -1,16 +1,5 @@
 // #import ./splat-types.wgsl
 
-struct SpikeSkyMini {
-  pad0: vec4<f32>,
-  pad1: vec4<f32>,
-  pad2: vec4<f32>,
-  pad3: vec4<f32>,
-  pad4: vec4<f32>,
-  pad5: vec4<f32>,
-  sky_fx_cfg: vec4<f32>, // w = ccd_bleed
-  pad7: vec4<f32>,
-}
-
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> tile_bounds: array<vec4<u32>>;
 @group(0) @binding(2) var<storage, read_write> tile_counts: array<u32>;
@@ -19,10 +8,6 @@ struct SpikeSkyMini {
 @group(0) @binding(5) var<storage, read_write> tile_cursors: array<atomic<u32>>;
 @group(0) @binding(6) var<storage, read_write> tile_entries: array<u32>;
 @group(0) @binding(7) var<storage, read_write> bright_spikes: array<atomic<u32>>;
-@group(0) @binding(8) var<storage, read> fg_trans_ro: array<vec4<f32>>;
-@group(0) @binding(9) var<storage, read_write> prepped_spikes: array<PreppedSpike>;
-@group(0) @binding(10) var<storage, read_write> spike_tile_masks: array<atomic<u32>>;
-@group(0) @binding(11) var<uniform> u_sky_mini: SpikeSkyMini;
 
 var<workgroup> sh_part: array<vec2<u32>, 256>;
 var<workgroup> sh_peak: array<u32, 256>;
@@ -53,13 +38,6 @@ fn spill_workers(peak: u32, words: u32, tiles: u32) -> u32 {
 @compute @workgroup_size(256)
 fn clear_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
   let t = gid.x;
-  // Even a one-tile viewport dispatches one workgroup. Each lane clears all its banks.
-  if (t < MAX_BRIGHT_SPIKES) {
-    let banks = spike_bank_count(obs.counts_pad.x);
-    for (var bank = 0u; bank < banks; bank++) {
-      atomicStore(&bright_spikes[bank * MAX_BRIGHT_SPIKES + t], 0u);
-    }
-  }
   let num_tiles = u32(obs.tile_cfg.z);
   if (t >= num_tiles) {
     return;
@@ -171,64 +149,4 @@ fn spike_winner(bucket: u32, slots: u32) -> u32 {
     }
   }
   return winner;
-}
-
-// Single-workgroup post-raster pass: precomputes dust-attenuated spike colours & scatters 256-bit masks into 64x64 screen tiles
-@compute @workgroup_size(256)
-fn build_spike_tile_masks(@builtin(local_invocation_index) tid: u32) {
-  let w_scr = obs.screen_cfg.x;
-  let h_scr = obs.screen_cfg.y;
-  let w_u = max(u32(w_scr), 1u);
-  let h_u = max(u32(h_scr), 1u);
-  let mtx_cnt = (w_u + SPIKE_MACRO_TILE_PX - 1u) / SPIKE_MACRO_TILE_PX;
-  let mty_cnt = (h_u + SPIKE_MACRO_TILE_PX - 1u) / SPIKE_MACRO_TILE_PX;
-  let mask_words = mtx_cnt * mty_cnt * 8u;
-
-  for (var i: u32 = tid; i < mask_words; i = i + 256u) {
-    atomicStore(&spike_tile_masks[i], 0u);
-  }
-  workgroupBarrier();
-
-  let win_idx = spike_winner(tid, obs.counts_pad.x);
-  if (win_idx >= obs.counts_pad.x) {
-    prepped_spikes[tid] = PreppedSpike(vec4<f32>(0.0), vec4<f32>(0.0));
-    return;
-  }
-
-  let pay_base = spike_payload_offset(obs.counts_pad.x, win_idx);
-  let cx_s = bitcast<f32>(atomicLoad(&bright_spikes[pay_base + 0u]));
-  let cy_s = bitcast<f32>(atomicLoad(&bright_spikes[pay_base + 1u]));
-  let col_s = unpack4x8unorm(atomicLoad(&bright_spikes[pay_base + 2u])).xyz;
-  let signed_flux = bitcast<f32>(atomicLoad(&bright_spikes[pay_base + 3u]));
-  // Unclamped f32 post-extinction integrated star flux (`f_tot_post`), unified across in-galaxy & placed 3D stars
-  let f_tot_eff = clamp(select(abs(signed_flux), abs(signed_flux) * 2.5, signed_flux < 0.0), 0.0, 8.5e4);
-  // Physical 1/r^2 Fraunhofer diffraction spike detection reach: r_vis ~ sqrt(F_tot), smooth from 14 px mini-spikes to 180 px beacons!
-  let r_dyn = clamp(1.08 * sqrt(max(f_tot_eff, 1.0)), 14.0, 180.0);
-  let ccd_bleed = u_sky_mini.sky_fx_cfg.w;
-  let y_reach = select(r_dyn, max(r_dyn, 280.0), ccd_bleed > 0.01 && f_tot_eff > 450.0);
-  let keep_layout_alive = fg_trans_ro[0].w * 0.0;
-  prepped_spikes[tid] = PreppedSpike(
-    vec4<f32>(cx_s, cy_s, r_dyn + keep_layout_alive, y_reach),
-    vec4<f32>(col_s, f_tot_eff),
-  );
-
-  let mtx_i = i32(mtx_cnt);
-  let mty_i = i32(mty_cnt);
-  let x0 = clamp(i32(floor((cx_s - r_dyn) / f32(SPIKE_MACRO_TILE_PX))), 0, mtx_i - 1);
-  let x1 = clamp(i32(floor((cx_s + r_dyn) / f32(SPIKE_MACRO_TILE_PX))), 0, mtx_i - 1);
-  let y0 = clamp(i32(floor((cy_s - y_reach) / f32(SPIKE_MACRO_TILE_PX))), 0, mty_i - 1);
-  let y1 = clamp(i32(floor((cy_s + y_reach) / f32(SPIKE_MACRO_TILE_PX))), 0, mty_i - 1);
-
-  if (cx_s + r_dyn < 0.0 || cx_s - r_dyn >= w_scr || cy_s + y_reach < 0.0 || cy_s - y_reach >= h_scr) {
-    return;
-  }
-
-  let word_idx = tid >> 5u;
-  let bit_mask = 1u << (tid & 31u);
-  for (var my: i32 = y0; my <= y1; my = my + 1) {
-    let row_m = u32(my) * mtx_cnt;
-    for (var mx: i32 = x0; mx <= x1; mx = mx + 1) {
-      atomicOr(&spike_tile_masks[(row_m + u32(mx)) * 8u + word_idx], bit_mask);
-    }
-  }
 }
