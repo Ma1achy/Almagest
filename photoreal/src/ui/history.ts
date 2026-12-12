@@ -25,9 +25,8 @@ export function readLink(hash: string, notice?: (message: string) => void): Link
     notice?.('Scene data unavailable or invalid. Using embedded defaults.');
     return null;
   }
-  const {params, obs} = state;
+  const {params} = state;
   if (params.mStage !== undefined) params[migration.mStage] ??= MERGER_DEFAULT_MTIME;
-  if (obs.enableSaturationBleed) obs[migration.enableSaturationBleed] ??= 1;
   return state;
 }
 
@@ -94,6 +93,6 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     },
     undo: () => move(undo, redo),
     redo: () => move(redo, undo),
-    hash: () => encodeStateToHash(snapshot()),
+    hash: () => encodeStateToHash(snapshot(), true),
   };
 }

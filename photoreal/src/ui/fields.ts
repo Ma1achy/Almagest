@@ -88,6 +88,7 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       };
       row.append(slider, value);
       sync.push(() => {
+        slider.disabled = value.disabled = c.lockedWhen?.() ?? false;
         const v = Number(read());
         slider.value = String(log ? Math.log(clamp(v) / min) / Math.log(max / min) * 10000 : v);
         const fraction = (slider.valueAsNumber - Number(slider.min)) / (Number(slider.max) - Number(slider.min));

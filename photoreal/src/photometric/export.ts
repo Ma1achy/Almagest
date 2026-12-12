@@ -1,3 +1,4 @@
+import { graphLink, restoreGraph } from '../graph/link';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from './scene/cosmology';
@@ -129,8 +130,9 @@ function persistent(state: PersistentGalaxyState) {
 }
 
 /** Encode state into a shareable URL hash string. */
-export function encodeStateToHash(state: PersistentGalaxyState): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(persistent(state)));
+export function encodeStateToHash(state: PersistentGalaxyState, graph = false): string {
+  const saved = persistent(state);
+  const bytes = new TextEncoder().encode(JSON.stringify(graph ? {...graphLink(state), camera:saved.camera} : saved));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {
     bin += String.fromCharCode(bytes[i] ?? 0);
@@ -141,6 +143,7 @@ export function encodeStateToHash(state: PersistentGalaxyState): string {
 /** Ignore retired observer foreground keys so older scenes can still be restored. */
 export function parseGalaxyState(json: string): PersistentGalaxyState {
   const state = JSON.parse(json) as PersistentGalaxyState;
+  if (state?.obs) restoreGraph(state);
   if (state?.obs) Reflect.deleteProperty(state.obs, 'enableMilkyWayStars');
   if (state?.params) {
     const p = state.params;

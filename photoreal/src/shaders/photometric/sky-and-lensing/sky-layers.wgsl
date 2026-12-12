@@ -38,6 +38,70 @@ fn eval_galactic_cirrus_3d(u_dir: vec3<f32>, persp_scale: f32, lam_um: f32, seed
   return vec4<f32>(col * (wisp * amp), tau);
 }
 
+// Metcalfe et al. (2001), Table 10, HDF-S F606W, 23.5–28.5.
+// 1,313,400/deg². Approximate Vega as AB and fit dN/dm ∝ 10^(0.27m).
+// These are observed counts. Applying distance or Tolman dimming again
+// would count the cosmological attenuation twice.
+fn field_colour(z: f32, kind: u32) -> vec3f {
+  return k_corrected_3band_rgb(z, kind) / eval_galaxy_sed_at_band(z, kind, 0.580926);
+}
+
+fn faint_field(dir: vec3f, density: f32, seed: u32) -> vec3f {
+  let pitch = sqrt(obs.flux_cfg.x);
+  let resolved = 1.0 - smoothstep(1.25, 1.75, pitch);
+  // At wide fly fields integrate the same count law instead of aliasing
+  // point samples. Mean reference-band flux per arcsec² times a proxy SED.
+  let mean = 0.003040826 * density * field_colour(1.2, 1u);
+  if (resolved == 0.0) { return mean; }
+
+  // A unit-thick spherical shell has R² candidate voxels per steradian.
+  // Hash world coordinates so the same sources survive zoom, roll and
+  // tier changes. Additional density adds independent layers.
+  let radius = 100000.0;
+  let rate = density * 1313400.0 * 3282.80635 / (radius * radius);
+  let pos = dir * radius;
+  let reach = 0.51 * abs(dir) + vec3f(4.0 * max(0.32, 0.55*pitch) * radius / 206264.806);
+  let lo = vec3i(floor(pos - reach));
+  let hi = vec3i(floor(pos + reach));
+  var sky = vec3f(0);
+  for (var layer = 0u; f32(layer) < rate; layer++) {
+    for (var z = lo.z; z <= hi.z; z++) {
+      for (var y = lo.y; y <= hi.y; y++) {
+        for (var x = lo.x; x <= hi.x; x++) {
+          let h = pcg3d_voxel(x,y,z,seed + layer);
+          if (u32_to_u01(h.x) >= rate - f32(layer)) { continue; }
+          let a = pcg3d_sky(h.x,h.y,h.z);
+          let q = vec3f(f32(x),f32(y),f32(z)) + vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
+          let r = length(q);
+          if (abs(r-radius) >= 0.5) { continue; }
+          let centre = q/r;
+          let delta = (dir-centre)*206264.806;
+          let mag = 23.5 + log2(mix(1.0,22.387211,u32_to_u01(a.y))) / (0.27*log2(10.0));
+          let b = pcg3d_sky(a.x,a.y,a.z);
+          // Illustrative elliptical Gaussian profiles in arcsec. Convolve
+          // with pixel variance, regularising undersampled minor axes.
+          let size = (0.10 + 0.17*u32_to_u01(a.z))*exp2(-0.24*(mag-24.0));
+          let axes = size * vec2f(1.0,0.32 + 0.68*u32_to_u01(b.x));
+          let sigma = max(vec2f(0.55*pitch),sqrt(axes*axes + vec2f(pitch*pitch/12.0)));
+          if (dot(delta,delta) > 16.0*sigma.x*sigma.x) { continue; }
+          let pole = select(vec3f(0,0,1),vec3f(1,0,0),abs(centre.z)>0.9);
+          let t = normalize(cross(centre,pole));
+          let theta = 3.14159265*u32_to_u01(b.y);
+          let axis = t*cos(theta) + cross(centre,t)*sin(theta);
+          let uv = vec2f(dot(delta,axis),dot(delta,cross(centre,axis)))/sigma;
+          let r2 = dot(uv,uv);
+          if (r2 > 16.0) { continue; }
+          let kind = select(1u,2u,u32_to_u01(b.z)>0.65);
+          let redshift = 0.3 + (mag-23.5)*0.24 + u32_to_u01(b.z);
+          let flux = pow(10.0,0.4*(22.5-mag));
+          sky += field_colour(redshift,kind)*flux*exp(-0.5*r2)/(6.2831853*sigma.x*sigma.y);
+        }
+      }
+    }
+  }
+  return mix(mean,sky,resolved);
+}
+
 fn eval_deep_field_shell_3d(
   eye_world: vec3<f32>,
   dir_bg: vec3<f32>,
@@ -270,12 +334,8 @@ fn scene_background_sky(
     let dens_eff = dens_raw * smoothstep(0.0, 0.06, dens_raw);
     i_bg = void_sky + web_col * (pow(0.45 * web_inf + 0.55 * web_mid, 1.65) * min(dens_eff, 1.35));
 
-    // Layer 1 (Farthest: z = 0.04 .. 5.5 Cosmological Deep Field, strictly BEHIND target galaxy & lens!)
-    // D4: High-z Early Universe / JADES / HUDF compact galaxies (z = 1.8 .. 5.5, soft 0.9-2.4 px knots, zero star spikes!)
-    let sh4 = eval_deep_field_shell_3d(
-      eye_3d, dir_bg_inf, 1e6, px_per_rad, 158.0, min(0.52 * dens_eff, 0.66), 0.115, 0.072, 1.80, 5.50, web_inf, seed ^ 0x9e3779b9u, lam_um,
-    );
-    i_bg = i_bg + sh4.xyz;
+    // D4 uses measured apparent counts at the default Scene density.
+    i_bg += faint_field(dir_bg_inf, dens_eff / 0.35, seed ^ 0x9e3779b9u);
     // Optional scene population for arcminute fields. The wide-field shells
     // above have degree-scale spacing. Keep this in angular sky coordinates
     // before foreground attenuation, PSF, detector and all presentation.

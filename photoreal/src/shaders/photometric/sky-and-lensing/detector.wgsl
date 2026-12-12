@@ -113,6 +113,16 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
     column_spill(cell, pitch, area, conversion, background, well);
   let gain = u_cam_opt.sampling.z;
   let count = u32(u_cam_opt.sampling.w);
+  // Independent Poisson exposures add exactly for the ideal counter
+  // (no well, read noise or ADC). Keep per-exposure cosmic rays separate.
+  if (u_cam_opt.opt1.x > 0.5 && count > 1u && u_sky.artefact_cfg.x != 3.0) {
+    var total = vec3f(0);
+    for (var b = 0u; b < 3u; b++) {
+      let h = pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
+      total[b] = photon_count(mean[b]*f32(count),u32_to_u01(h.z),normal_pair(h).x);
+    }
+    return (total/f32(count)-background)/conversion;
+  }
   var stack = vec3<f32>(0);
   for (var e = 0u; e < count; e++) {
     let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,e).x;
