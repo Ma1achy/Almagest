@@ -16,9 +16,9 @@ vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
 // Isolate cascade 0 with the local camera volume outside the galaxy.
 // Reproduce the voxel convolution, stencil, q² cutoff and fixed-point
 // saturation in splat-ext-volume.wgsl. G2 rotations are about z only.
-function cascade(f: Float32Array) {
+function cascade(f: Float32Array, extent: number) {
   const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
-  const dx = 9.2 / 96, dz = 3.3 / 30;
+  const dx = 2 * extent / 96, dz = 3.3 / 30;
   let outside = 0, deposited = 0, mass = 0;
   for (let o = 0; o < f.length; o += stride) {
     if (metaArchetype(u[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
@@ -29,22 +29,30 @@ function cascade(f: Float32Array) {
     const tau = f16BitsToF32(u[o + Word.spec23]! & 65535);
     const area = tau * columnArea(a, b, c);
     mass += area * 2 * Math.PI;
-    if (Math.max(Math.abs(x), Math.abs(y)) > 4.6 || Math.abs(z) > 1.65) outside += area * 2 * Math.PI;
+    if (Math.max(Math.abs(x), Math.abs(y)) > extent || Math.abs(z) > 1.65) outside += area * 2 * Math.PI;
     const h = Math.hypot(a, .55 * dx), l = Math.hypot(b, .55 * dx), v = Math.hypot(c, .55 * dz);
     const peak = .39894228 * area / (h * l * v);
-    if (tau <= 1e-4 || peak <= 2e-4 || Math.max(Math.abs(x), Math.abs(y)) > 4.6 * 1.12 || Math.abs(z) > 1.65 * 1.18) continue;
+    if (tau <= 1e-4 || peak <= 2e-4 || Math.max(Math.abs(x), Math.abs(y)) > extent * 1.12 || Math.abs(z) > 1.65 * 1.18) continue;
     const q = o + Word.quat, co = 1 - 2 * f[q + 2]! ** 2, si = 2 * f[q + 2]! * f[q + 3]!;
     const ix = Math.floor(x / dx + 48), iy = Math.floor(y / dx + 48), iz = Math.floor(z / dz + 15);
     const hx = Math.min(5, Math.ceil(2.25 * Math.hypot(co * h, si * l) / dx));
     const hy = Math.min(5, Math.ceil(2.25 * Math.hypot(si * h, co * l) / dx));
     const hz = Math.min(3, Math.ceil(2.25 * v / dz));
+    const kernel: number[] = [];
     for (let i = Math.max(0, ix - hx); i <= Math.min(95, ix + hx); i++)
       for (let j = Math.max(0, iy - hy); j <= Math.min(95, iy + hy); j++)
         for (let m = Math.max(0, iz - hz); m <= Math.min(29, iz + hz); m++) {
           const X = (i - 47.5) * dx - x, Y = (j - 47.5) * dx - y;
           const q2 = ((X * co + Y * si) / h) ** 2 + ((Y * co - X * si) / l) ** 2 + (((m - 14.5) * dz - z) / v) ** 2;
-          if (q2 < 5.5) deposited += Math.min(262144, Math.round(4096 * peak * Math.exp(-q2 / 2))) / 4096;
+          if (q2 < 5.5) kernel.push(Math.exp(-q2 / 2));
         }
+    const sum = kernel.reduce((s, w) => s + w, 0);
+    let carry = 0;
+    for (const w of kernel) {
+      const exact = carry + 4096 * w * 2 * Math.PI * area / (sum * dx * dx * dz);
+      deposited += Math.round(exact) / 4096;
+      carry = exact - Math.round(exact);
+    }
   }
   return { outside: outside / mass, recovered: deposited * dx * dx * dz / mass };
 }
@@ -57,9 +65,11 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M26 and casca
   expect(Math.abs(cat.mHI / t.profiles.masses.mHI - 1)).toBeLessThan(.01);
   expect(Math.abs(cat.mH2 / t.mH2 - 1)).toBeLessThan(.01);
   expect(catalogueMetrics(scene).closureError).toBeLessThan(.001);
-  const { outside, recovered } = cascade(scene.splats);
+  const { outside, recovered } = cascade(scene.splats,
+    Math.max(4.6, (t.profiles.rHI + 4 * t.profiles.hOut) / t.kpcPerUnit));
   console.log({ outside, recovered, pass: outside < .01 && Math.abs(recovered - 1) < .02, clamps: cat.clamps });
-  expect(recovered).toBeGreaterThan(0);
+  expect(outside).toBeLessThan(.01);
+  expect(Math.abs(recovered - 1)).toBeLessThan(.02);
 });
 
 it('replays every packed dust and stellar byte', () => {
