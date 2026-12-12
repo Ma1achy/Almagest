@@ -1,3 +1,5 @@
+import { fieldBytes, fieldTable } from './deep-field';
+import { presentationSettings, releaseFor } from '../graph/press';
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
 import { filmCamera } from './film/camera';
@@ -426,6 +428,8 @@ export class RenderResources {
 
   // Persistent GPU uniform & LUT buffers
   private obsBuf: GPUBuffer | null = null;
+  private fieldBuffer!: GPUBuffer;
+  private fieldKey = '';
   private skyExtraBuf: GPUBuffer | null = null;
   private volUniformBuf: GPUBuffer | null = null;
   private camOpticsUniformBuf: GPUBuffer | null = null;
@@ -488,7 +492,7 @@ export class RenderResources {
   private detectorFrame = 0;
   private opticalFrame: FrameTelemetry | null = null;
   private captureFrame = 0;
-  private readonly camOpticsF32 = new Float32Array(40);
+  private readonly camOpticsF32 = new Float32Array(44);
   private readonly autoExpUniF32 = new Float32Array(new ArrayBuffer(64));
   private lastAutoExpEnabled = false;
   private lastAutoExpTimeMs = -1;
@@ -871,6 +875,11 @@ export class RenderResources {
     this.obsBuf = device.createBuffer({
       size: 256,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    this.fieldKey = '';
+    this.fieldBuffer = device.createBuffer({
+      size: fieldBytes,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     this.skyExtraBuf = device.createBuffer({
       size: 128,
@@ -1268,6 +1277,7 @@ export class RenderResources {
     });
 
     const skyEntries: GPUBindGroupEntry[] = [
+      { binding: 4, resource: { buffer: this.fieldBuffer } },
       { binding: 0, resource: { buffer: this.obsBuf! } },
       { binding: 1, resource: { buffer: this.skyExtraBuf! } },
       { binding: 2, resource: { buffer: this.fgEmissionBuf! } },
@@ -1370,6 +1380,13 @@ export class RenderResources {
       lensSky.extraUniformF32[12] = bands[1];
       lensSky.extraUniformF32.set(bands, 16);
     }
+    const fieldIds = obs.surveyPreset === 'custom_lambda' ? [] : obs.bandIds;
+    const fieldWaves = Array.from(lensSky.extraUniformF32.slice(16, 19));
+    const fieldKey = fieldIds.join(',') + '/' + fieldWaves.join(',');
+    if (this.fieldKey !== fieldKey) {
+      this.device.queue.writeBuffer(this.fieldBuffer, 0, fieldTable(fieldIds, fieldWaves));
+      this.fieldKey = fieldKey;
+    }
     this.device.queue.writeBuffer(this.skyExtraBuf, 0, lensSky.extraUniformF32);
 
     if (obs.presentMode >= 1 && this.currentData) {
@@ -1414,8 +1431,7 @@ export class RenderResources {
     f32[46] = compiledLut.displayWeightsRgb[2];
     f32[47] = compiledLut.displayGain;
     f32[48] = isFly ? 1.0 : 0.0; f32[49] = focalPx; f32[50] = nearClip;
-    // Creative Lupton stretch for the entire scene, after detector calibration.
-    f32[51] = obs.tonemapMode === 'cinematic_asinh' ? 120 : compiledLut.luptonQ;
+    f32[51] = compiledLut.luptonQ;
     f32.set(lensSky.lensCfg1, 52);
     f32.set(lensSky.skyCfg, 56);
 
@@ -1488,13 +1504,16 @@ export class RenderResources {
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
     co[1] = Number(!program && preview && presetId === 'ideal_space' && effCamCfg.stackCount === 1 && obs.artefactMode !== 'cosmic');
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
-    co[3] = Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
+    // The saved cinematic_asinh ID predates the fitted display curves.
+    const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';
+    co[3] = obs.tonemapMode === 'cinematic_asinh' ? 3 : idealLook ? 2 :
+      Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
 
-    co[6] = Number(!!program);
-    co[30] = Number(!!obs.surveyStretch && !program && !obs.autoExposure && !obs.tonemapMode);
-    co[28] = fNumber;
-    co[29] = effCamCfg.exposureTimeSec;
+    co[43] = Number(!!program);
+    co[42] = Number(!!obs.surveyStretch && !program && !obs.autoExposure && !obs.tonemapMode);
+    co[40] = fNumber;
+    co[41] = effCamCfg.exposureTimeSec;
     co[5] = calibrated ? 1 : 0;
     // Freeze holds the last displayed realisation. Explicit sequence numbers
     // are reserved for reproducible offscreen measurements.
@@ -1502,11 +1521,21 @@ export class RenderResources {
       ? (obs.freezeDetectorNoise ? this.detectorFrame : ++this.detectorFrame)
       : obs.detectorFrame ?? (calibrated && !obs.freezeDetectorNoise ? ++this.captureFrame : this.captureFrame);
     detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
-    co[34] = !program && !co[30] && obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
+    co[34] = !program && !co[42] && obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
       SURVEY_PRESETS[obs.surveyPreset].stretch === 'sdss_rgb' ? 1 : 0;
     // Calibrated surface brightness is independent of exposure and area.
     co[7] = displayAreaRatio(params,camera,obs);
     co[35] = camera.digitalZoom ?? 1;
+    const release = obs.presentMode === 1 && presentationSettings(obs);
+    co[31] = release ? release.shoulder : 0;
+    if (release) {
+      const gain = (obs.displayGainMult ?? 1) / renderGrid(params,camera,obs).solidAngleArcsec2;
+      co.set(release.balance.map(w=>w*gain),28);
+      co[6] = release.longCompression;
+      co[37] = release.saturation;
+      co[38] = release.vis;
+      co[39] = release.detail;
+    }
 
     co[8] = mbDx;
     co[9] = mbDy;
@@ -1551,10 +1580,11 @@ export class RenderResources {
     ae[4] = dtSec;
     ae[5] = tauBase * 0.65; // tau_brighten -> stop down into bright cores smoothly
     ae[6] = tauBase * 1.15; // tau_darken -> dark-adapt into outer arms smoothly
-    ae[7] = 0.24; // targetKeyLuminance
-
-    ae[8] = 0.20; // min_mult
-    ae[9] = 6.50; // max_mult
+    // The disc fit already carries the exposure. Allow only modest
+    // adaptation as empty sky enters the whole-frame trimmed log mean.
+    ae[7] = idealLook ? 0.012 : 0.24;
+    ae[8] = idealLook ? 0.94 : 0.20;
+    ae[9] = idealLook ? 1.06 : 6.50;
     ae[10] = Math.max(obs.displayGainMult ?? 1.0, 0.05);
     ae[11] = baseDisplayGain * co[7]!;
 
@@ -2178,7 +2208,7 @@ export class RenderResources {
       obs.surveyPreset, undefined, obs.telescopeOptics);
     const aces = obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : preset === 'ideal_space';
     const hdr = !this.owner.forceSdr && wantsExtended(!!this.highRange?.matches,
-      obs.presentMode === 1 && aces && !!obs.preferHdrDisplay, obs.displayHeadroom);
+      obs.presentMode === 1 && !releaseFor(obs) && aces && !!obs.preferHdrDisplay, obs.displayHeadroom);
     const request = `${gamut}-${hdr}`;
     if (this.outputRequest !== request) {
       const output = this.lease!.scope(hdr ? 'HDR canvas' : 'SDR canvas', () =>

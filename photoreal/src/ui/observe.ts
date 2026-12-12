@@ -68,7 +68,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
             edit(()=>plan.install(session));
             close();
           },selected===d || ('film' in d && 'film' in selected && d.film===selected.film) ||
-            ('survey' in d && 'survey' in selected && !selected.ideal && !d.ideal &&
+            ('survey' in d && 'survey' in selected && !selected.ideal && !d.ideal && !selected.press && !d.press &&
               d.survey===selected.survey && (d.view??'mode_a')===(selected.view??'mode_a') &&
               (d.survey.startsWith('custom_') ? !d.instrument : d.instrument===selected.instrument)));
           const detail='film' in d ? stock!.lens.focalMm+' mm · ISO '+stock!.stock.params.iso :

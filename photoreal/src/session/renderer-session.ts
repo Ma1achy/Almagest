@@ -303,6 +303,7 @@ export class RendererSession {
 
   applySurveyPreset(pid: SurveyPresetId): void {
     const obs = this.obs;
+    delete obs.pressProcessing;
     obs.surveyPreset = pid;
     if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
       const s = SURVEY_PRESETS[pid];
@@ -313,6 +314,7 @@ export class RendererSession {
       obs.halphaNarrowbandWeight = s.halphaNarrowbandWeight ?? 0;
       obs.luptonQ = s.luptonQ ?? 6.2;
       // Switching survey automatically adopts that survey's exact physical camera, pupil diffraction spikes & detector defaults!
+      if (obs.exposureProgram) obs.meteringMode = 'centre_weighted';
       obs.cameraPreset = undefined;
       obs.exposureProgram = undefined;
       obs.surveyStretch = true;

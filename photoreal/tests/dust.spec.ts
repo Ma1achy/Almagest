@@ -83,8 +83,10 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
   expect(ratio).toBeLessThanOrEqual(1.1);
   // Match the broad star clouds and the inner degree independently. A
   // narrow opaque line alone can hide an under-attenuated surrounding band.
-  expect(Math.abs(band - 66.8)).toBeLessThan(6);
-  expect(Math.abs(centre - 53.1)).toBeLessThan(6);
+  // Flags off, ee99f6a display on Chrome/Metal. The older G0 values in
+  // tools/dust/G0.md predate the stellar and detector changes.
+  expect(Math.abs(band - 84.7)).toBeLessThan(6);
+  expect(Math.abs(centre - 70.1)).toBeLessThan(6);
 });
 
 // Use the same filtered RGBA8 volume as the renderer. A synthetic noise

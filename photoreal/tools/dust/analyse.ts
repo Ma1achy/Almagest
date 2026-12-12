@@ -1,3 +1,4 @@
+import { galaxyScale } from '../../src/photometric/scene/units';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { matchedEdge, catalogueMetrics, gasMetrics, renderMetrics, sightlines } from '../../src/photometric/dust-metrics';
@@ -31,7 +32,7 @@ for (const width of [512, 1920]) {
     scenes.set(key, scene);
     if (!catalogues[key]) {
       const cat = catalogueMetrics(scene);
-      catalogues[key] = { ...cat, gas: gasMetrics(scene, cat) };
+      catalogues[key] = { ...cat, kpcPerUnit: galaxyScale(params), gas: gasMetrics(scene, cat) };
     }
     const cat = catalogues[key]!;
     const r = renderMetrics(plane, camera, scene.structureCtx, cat.hd);
@@ -48,9 +49,8 @@ for (const width of [512, 1920]) {
       sightlines: camera.mode === 'fly' ? sightlines(scene, camera) : undefined };
   }
 }
-// The renderer reports zoom-relative band flux. Preserve the requested
-// arithmetic for diagnosis, but this quotient has units and cannot certify
-// the bolometric energy gate until O1/O5 supplies physical calibration.
+// S0 reports nMgy per pixel. This raw quotient still compares a bolometric
+// luminosity to a sum of band flux densities and cannot certify energy balance.
 const ir = Object.values(pairs);
 const irRenderClosure = ir.length ? ir.reduce((s, p) => s + p.absorbed, 0) /
   ir.reduce((s, p) => s + p.clear - p.dust, 0) : null;

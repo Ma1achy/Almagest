@@ -1,4 +1,5 @@
 import {hardware} from './hardware';
+import { installRelease, presentation, releaseFor, releases } from './press';
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
 import { SURVEY_PRESETS } from '../photometric/spectra';
@@ -10,7 +11,7 @@ import type { RendererSession } from '../session/renderer-session';
 // channel and the illustrative narrow-band hydrogen overlay.
 export function installIdeal(o:ObsState) {
   Object.assign(o,{
-    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', spikeMode:'clean',
+    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'whole_frame', tonemapMode:undefined, spikeMode:'clean',
     bandIds:['hst.acs.f625w','hst.acs.f555w','hst.acs.f475w'],
     bandWavelengthsUm:[.62662,.533175,.470887], bandLabels:['625 nm','555 nm','475 nm'],
     halphaNarrowbandWeight:0, autoExposure:false, presentMode:1, displayGainMult:1,
@@ -20,7 +21,7 @@ export function installIdeal(o:ObsState) {
 
 export type Device = {name:string} & (
   | {film:FilmId}
-  | {survey:SurveyPresetId; ideal?:boolean; cinematic?:boolean; view?:ObsState['viewSurveyMode']; instrument?:ObsState['cameraPreset']}
+  | {survey:SurveyPresetId; press?:boolean; ideal?:boolean; cinematic?:boolean; view?:ObsState['viewSurveyMode']; instrument?:ObsState['cameraPreset']}
 );
 export const library: readonly Device[] = [
   {name:'Hubble ACS', survey:'hst_true_halpha'},
@@ -28,6 +29,7 @@ export const library: readonly Device[] = [
   {name:'JWST NIRCam', survey:'jwst_nircam'},
   {name:'Ideal space camera', survey:'hst_true_halpha', ideal:true},
   {name:'Cinematic', survey:'hst_true_halpha', ideal:true, cinematic:true},
+  ...releases,
   {name:'Canon AE-1 · Portra 400', film:'portra'},
   {name:'Canon AE-1 · CineStill 800T', film:'cinestill'},
   {name:'Polaroid SX-70', film:'instant'},
@@ -45,16 +47,17 @@ export interface Part {
   output: Port;
   tap: Tap;
   controls: Binding[];
+  presentation?: typeof presentation;
 }
 export interface Graph {device:Device; nodes:Part[]}
 
 // Single-product graphs. The source of Optics is the one switchable edge.
 // Keep the inactive propagation part available for reconnecting.
 export function graph(device:Device, direct=false): Graph {
-  return {device,nodes:parts('film' in device,direct)};
+  return {device,nodes:parts('film' in device,direct,'press' in device && device.press)};
 }
 
-function parts(film:boolean, direct=false):Part[] {
+function parts(film:boolean, direct=false, press=false):Part[] {
   const recorded = film ? 'Density' : 'Charge';
   const lens = film ? 'scene' : 'optics';
   const detector = film ? 'density' : 'calibrated';
@@ -63,7 +66,7 @@ function parts(film:boolean, direct=false):Part[] {
     const source = id==='Optics' && direct ? 'Scene' : nodes.at(-1)?.id ?? null;
     nodes.push({id,source,input,output,tap,controls});
   }
-  add('Scene',null,'Radiance','raster','enableDeepField','deepFieldDensity','cirrusStrength','toggleIsolated',
+  add('Scene',null,'Radiance','raster','enableDeepField','compactBackground','deepFieldDensity','cirrusStrength','toggleIsolated',
     film?'filmSkyMag':'observerLocation');
   add('Propagation','Radiance','Radiance','scene','enableLensing','lensMode','einsteinRadius','lensAxisRatioQ',
     'lensCoreRadius','lensPaDeg','shearGamma','enableLensedSource','sourceScale','lensLock','sourceOffsetX',
@@ -80,6 +83,12 @@ function parts(film:boolean, direct=false):Part[] {
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
     add('Exposure','Filtered','Dose',detector,'exposureTimeSec','iso','meteringMode','adaptationTimeSec','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');
+    if (press) {
+      add('Processing',recorded,'Colour','display','pressShoulder','pressDetail','pressSaturation');
+      nodes.at(-1)!.presentation=presentation;
+      add('Display','Colour','Encoded','display','presentMode','displayGainMult','displayGamut');
+      return nodes;
+    }
     add('Processing',recorded,'Colour',detector,'halphaNarrowbandWeight');
     add('Display','Colour','Encoded','display','presentMode','autoExposure',
       'displayGainMult','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
@@ -90,7 +99,7 @@ function parts(film:boolean, direct=false):Part[] {
 // Both inspectors use this same ownership table. Only Scene and Propagation
 // live outside the six device stages in the dock.
 export const stageFor = new Map<string,Stage>();
-for (const node of [...parts(true),...parts(false)]) {
+for (const node of [...parts(true),...parts(false),...parts(false,false,true)]) {
   for (const id of node.controls) stageFor.set(id,node.id);
 }
 
@@ -105,7 +114,7 @@ export function currentGraph(o:ObsState):Graph {
   const view=o.viewSurveyMode;
   const forced=view && view!=='mode_a';
   const cinematic=o.tonemapMode==='cinematic_asinh';
-  const preset=library.find(d=>'survey' in d && d.survey===survey && !forced &&
+  const preset=releaseFor(o) ?? library.find(d=>'survey' in d && !d.press && d.survey===survey && !forced &&
     (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic : !o.cameraPreset && !o.telescopeOptics));
   if (preset) return graph(preset,o.directRadiance);
   const name=survey==='custom_lambda' ? 'Custom wavelength' : survey==='custom_bands' ? 'Custom channels' :
@@ -140,7 +149,13 @@ export function compile(g:Graph) {
   };
   function install(session:Pick<RendererSession,'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'>) {
     const o=session.obs, d=g.device;
+    // Don't apply the Ideal disc meter to a survey with a different key.
+    if (o.cameraPreset==='ideal_space' && !o.tonemapMode && o.meteringMode==='whole_frame') {
+      o.autoExposure=false;
+      o.meteringMode='centre_weighted';
+    }
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
+    delete o.pressProcessing;
     if ('film' in d) {
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
@@ -164,6 +179,7 @@ export function compile(g:Graph) {
         o.apertureDiameterM=o.focalLengthM=o.exposureTimeSec=o.stackCount=undefined;
         o.spikeMode=defaultSpikeModeForCameraPreset(d.instrument);
       }
+      if (d.press) installRelease(o,d.survey);
       if (d.instrument && d.instrument!=='ideal_space') {
         o.exposureProgram=undefined;
         o.iso=undefined;
@@ -181,10 +197,9 @@ export function compile(g:Graph) {
         if (d.cinematic) {
           o.enableDeepField=true;
           o.deepFieldDensity=0.35;
+          delete o.compactBackground;
           o.stackCount=64;
           o.presentMode=1;
-          o.autoExposure=false;
-          o.displayGainMult=1;
           o.tonemapMode='cinematic_asinh';
           session.setCamera({mode:'orbit',zoom:0.68,digitalZoom:1,panGal:[0,0,0]});
         }

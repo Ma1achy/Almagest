@@ -106,9 +106,9 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
   let key = bitcast<vec2<u32>>(cell);
   let read_rms = u_cam_opt.background.w;
   var dose = 1.0;
-  if (u_cam_opt.opt1.z>0.5) {
-    let pupil = u_cam_opt.reserved.x / auto_exp_ro[1];
-    dose = pupil*pupil*auto_exp_ro[0]/u_cam_opt.reserved.y;
+  if (u_cam_opt.exposure.w>0.5) {
+    let pupil = u_cam_opt.exposure.x / auto_exp_ro[1];
+    dose = pupil*pupil*auto_exp_ro[0]/u_cam_opt.exposure.y;
   }
   let conversion = u_cam_opt.conversion.xyz * units * dose;
   let background = u_cam_opt.background.xyz * dose;
@@ -181,4 +181,24 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
     }
   }
   return sum;
+}
+
+// Preview a dithered stack on the ideal camera's output grid. For equal
+// inverse variances and uniform subpixel phases, a one-pixel square drop
+// spills integral_0^.5 x dx = 1/8 into each neighbour in one dimension.
+// Physical cameras already integrate native pixel overlaps above. Keep
+// the unresampled calibrated detector available for linear readback.
+fn stack_preview(p: vec2f) -> vec3f {
+  if (u_cam_opt.opt1.x < .5 || u_cam_opt.sampling.w <= 1.0) {
+    return detector_image(p);
+  }
+  var flux = vec3f(0);
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let weight = select(.125,.75,x==0)*select(.125,.75,y==0);
+      let q = clamp(p+vec2f(f32(x),f32(y)),vec2f(.5),obs.screen_cfg.xy-.5);
+      flux += weight*detector_image(q);
+    }
+  }
+  return flux;
 }

@@ -1,3 +1,4 @@
+import {fieldTable} from '../src/photometric/deep-field';
 import {hardware} from '../src/graph/hardware';
 import {test,expect} from '@playwright/test';
 import {appendFileSync,mkdirSync,writeFileSync} from 'node:fs';
@@ -31,17 +32,16 @@ function depth({camera:c,obs:o}:State, reading:number[]){
     return {flux,sigma,mag:22.5-2.5*Math.log10(flux),i};
   });
   const best=limits.sort((a,b)=>a.flux-b.flux)[0]!;
-  // Integrate the differential HDF-S law through the best filter. Sample
-  // both morphologies and the correlated redshift spread of faint_field.
+  // Each cohort's header gives its first vec4, size and sources/deg².
+  // Use the same filter-integrated fluxes as field_shell, before blending.
+  const table=fieldTable(o.bandIds,o.bandWavelengthsUm);
   const distribution:{flux:number;count:number}[]=[];
   const wave=o.bandWavelengthsUm[best.i]!;
-  for(let bin=0;bin<210;bin++){
-    const m=18+(bin+.5)*.05;
-    const density=1313400/21.387211*Math.LN10*.27*10**((m<23.5?.42:.27)*(m-23.5));
-    for(let k=0;k<40;k++){
-      const u=(k+.5)/40,z=Math.max(.05,.3+.24*(m-23.5)+u);
-      const ratio=sed(wave,z,u>.65)/sed(.580926,z,u>.65);
-      distribution.push({flux:10**(.4*(22.5-m))*ratio,count:density*area*.05/40});
+  for(let row=0;row<12;row+=4){
+    const start=4*table[row]!,size=table[row+1]!;
+    const count=area*table[row+2]!/size*(o.deepFieldDensity??.35)/.35;
+    for(let i=0;i<size;i++){
+      distribution.push({flux:table[start+8*i+best.i]!,count});
     }
   }
   // Classical far-IR confusion bound (Dole et al. 2003 §6). A source
@@ -58,21 +58,6 @@ function depth({camera:c,obs:o}:State, reading:number[]){
     }
   }
   return {...best,area,pitch,expected};
-}
-
-// Approximate continuum only, omitting individual lines and Lyman forest.
-function sed(wave:number,z:number,late:boolean){
-  const l=wave/(1+z);
-  const ramp=(a:number,b:number)=>{
-    const t=Math.min(1,Math.max(0,(l-a)/(b-a)));
-    return t*t*(3-2*t);
-  };
-  if(l<.09118)return 0;
-  if(late)return l<.42?.68+.24*ramp(.14,.38):l<2.5?.78*(.42/l)**.62:.38+.95*ramp(4.5,16);
-  if(l<.37)return .22+.34*ramp(.13,.36);
-  if(l<1.4)return .62+.46*ramp(.37,.85);
-  if(l<4.5)return 1.05*(1.4/l)**1.15;
-  return .34+.85*Math.exp(-(((l-8.5)/3.2)**2))+.35*ramp(12,24);
 }
 
 test('deep field on each survey',async({page,isMobile},info)=>{

@@ -222,9 +222,19 @@ export function matchedEdge(scene: GeneratedSplatBuffers, cam: CameraState, hd: 
     const axis = (i: number, j: number) => view[i]! * rot[j]! + view[i+1]! * rot[j+3]! + view[i+2]! * rot[j+6]!;
     const position = (i: number) => view[i]! * (f[o]! - cam.panGal[0]) + view[i+1]! * (f[o+1]! - cam.panGal[1]) +
       view[i+2]! * (f[o+2]! - cam.panGal[2]);
-    const cov = (i: number, j: number) => [0,1,2].reduce((s, a) => s + axis(i,a) * axis(j,a) * f[k+a]! ** 2, 0);
+    // Project the covariance through the local S0 perspective Jacobian.
+    // The chord integrates along the unit ray, so convert projected area
+    // into perpendicular area with the viewing cosine as well.
+    const x = position(0), y = position(3);
+    const depth = cam.orbitDistance ? cam.orbitDistance - position(6) : Infinity;
+    if (depth <= 0) continue;
+    const mag = cam.orbitDistance ? cam.orbitDistance / depth : 1;
+    const dx = x / depth, dy = y / depth;
+    const project = (i: number, a: number) => mag * (axis(i,a) + (i === 0 ? dx : dy) * axis(6,a));
+    const cov = (i: number, j: number) => [0,1,2].reduce((s, a) => s + project(i,a) * project(j,a) * f[k+a]! ** 2, 0);
     const mass = 2 * Math.PI * columnArea(f[k]!, f[k+1]!, f[k+2]!) * f16BitsToF32(words[o + Word.spec23]! & 65535);
-    deposit(map, n, scale, position(0), position(3), cov(0,0), cov(0,3), cov(3,3), mass);
+    deposit(map, n, scale, x * mag, y * mag, cov(0,0), cov(0,3), cov(3,3),
+      mass * mag * mag * Math.hypot(1, dx, dy));
   }
   return edge(map, n, scale, hd);
 }

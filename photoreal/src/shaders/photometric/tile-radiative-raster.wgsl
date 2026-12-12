@@ -237,7 +237,16 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       let pl = proj_prims[prim_idx];
       let xb_u = bitcast<u32>(pl.a_row1.w);
       let arch_u = bitcast<u32>(pl.flux_arch.w);
-      sh_aabb_arch[tid] = vec2<u32>(xb_u, arch_u);
+      sh_aabb_arch[tid] = vec2<u32>(xb_u, arch_u);/*gas*/
+      // A supplementary line-only LUT can give pure stellar emitters
+      // exactly zero flux. Keep the sort and tile entries identical but
+      // reject the empty contribution before every pixel whitens the ray.
+      let kind = arch_u & 7u;
+      if (obs.screen_cfg.w > 0.0 && all(pl.flux_arch.xyz == vec3f(0.0)) &&
+          (kind == ARCHETYPE_POINT_STAR ||
+           (kind == ARCHETYPE_DIFFUSE_STELLAR && unpack2x16float(bitcast<u32>(pl.a_row0.w)).x == 0.0))) {
+        sh_aabb_arch[tid] = vec2<u32>(0u);
+      }/*endgas*/
       sh_flux_qmax[tid] = vec4<f32>(pl.flux_arch.xyz, pl.mu_qmax.w);
 /*legacy:      var packed_aspect = 0u;
 */      if (is_full_scene && (arch_u & 7u) == ARCHETYPE_FRACTAL_DUST) {
@@ -327,14 +336,23 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let r2_px = dx_s * dx_s + dy_s * dy_s;
             let fq_s = sh_flux_qmax[k];
             if (r2_px <= fq_s.w) {
-              let k_sig = mu_s.z;
+/*gas*/              // Display optics need only the subpixel impulse. Keep the
+              // analytic pixel integral for independent raster/scene taps.
+              var env_s = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
+              if (obs.counts_pad.z != 1u) {
+                let k_sig = mu_s.z;
+                let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
+                let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
+                env_s = max(px_frac_x * px_frac_y, 0.0);
+              }
+/*endgas*//*legacy:              let k_sig = mu_s.z;
               let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
               let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
               // Deposit a subpixel impulse before global optics. Preserve
               // pixel-integrated reconstruction for the raster and scene taps.
               let impulse = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
               let env_s = select(max(px_frac_x * px_frac_y, 0.0), impulse, obs.counts_pad.z == 1u);
-              accum_rgb = accum_rgb + trans_rgb * (fq_s.xyz * env_s);
+*/              accum_rgb = accum_rgb + trans_rgb * (fq_s.xyz * env_s);
               overdraw = overdraw + 1.0;
             }
           }
@@ -429,7 +447,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               var du = sh_ux[k];
               var dv = sh_uy[k];
               if (!is_ortho) {
-                let d = normalize(sh_dhat_chord[k].xyz + fx_loc * du + fy_loc * dv);
+/*gas*/                let d = chord_dir;/*endgas*//*legacy:                let d = normalize(sh_dhat_chord[k].xyz + fx_loc * du + fy_loc * dv);*/
                 du = t_star * (du - d * dot(d, du));
                 dv = t_star * (dv - d * dot(d, dv));
               }
