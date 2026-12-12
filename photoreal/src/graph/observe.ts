@@ -21,13 +21,14 @@ export const library: readonly Device[] = [
 type Port = 'Radiance'|'Irradiance'|'Filtered'|'Dose'|'Charge'|'Density'|'Colour'|'Encoded';
 export type Stage = 'Scene'|'Propagation'|'Optics'|'Filters'|'Exposure'|'Medium'|'Processing'|'Display';
 export type Tap = 'raster'|'scene'|'optics'|'calibrated'|'display'|'density';
+type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm';
 export interface Part {
   id: Stage;
   source: Stage | null;
   input: Port | null;
   output: Port;
   tap: Tap;
-  controls: string[];
+  controls: Binding[];
 }
 export interface Graph {device:Device; nodes:Part[]}
 
@@ -39,7 +40,7 @@ export function graph(device:Device, direct=false): Graph {
   const lens = film ? 'scene' : 'optics';
   const detector = film ? 'density' : 'calibrated';
   const nodes: Part[] = [];
-  function add(id:Stage,input:Port|null,output:Port,tap:Tap, ...controls:string[]) {
+  function add(id:Stage,input:Port|null,output:Port,tap:Tap, ...controls:Binding[]) {
     const source = id==='Optics' && direct ? 'Scene' : nodes.at(-1)?.id ?? null;
     nodes.push({id,source,input,output,tap,controls});
   }
@@ -47,8 +48,8 @@ export function graph(device:Device, direct=false): Graph {
   add('Propagation','Radiance','Radiance','scene','enableLensing','lensMode','einsteinRadius','lensAxisRatioQ','enableLensedSource');
   add('Optics','Radiance','Irradiance',lens,'cameraPreset','focalLength_mm','apertureDiameterM','filmAperture','filmCrop');
   add('Filters','Irradiance','Filtered',lens,'surveyPreset','log10LambdaUm','bandR','bandG','bandB');
-  add('Exposure','Filtered','Dose',detector,'filmSeconds','filmTracking','exposureTimeSec','stackCount');
-  add('Medium','Dose',recorded,detector,'filmDevice','freezeDetectorNoise','ccdBleed');
+  add('Exposure','Filtered','Dose',detector,'filmSeconds','filmTracking','filmMeter','exposureTimeSec','stackCount');
+  add('Medium','Dose',recorded,detector,'filmDevice','filmIndex','freezeDetectorNoise','ccdBleed');
   add('Processing',recorded,'Colour',film?'display':detector,'filmTemperatureC','filmDevelopmentMin','halphaNarrowbandWeight','autoExposure','displayGainMult');
   add('Display','Colour','Encoded','display','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
   return {device,nodes};
@@ -103,6 +104,7 @@ export function compile(g:Graph) {
       session.applySurveyPreset(d.survey);
       if (d.ideal) {
         o.cameraPreset='ideal_space';
+        o.stackCount=undefined;
         o.spikeMode=defaultSpikeModeForCameraPreset(o.cameraPreset);
       }
     }

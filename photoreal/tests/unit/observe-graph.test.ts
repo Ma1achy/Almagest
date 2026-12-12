@@ -19,7 +19,7 @@ for (const device of library) it('lowers and restores '+device.name,()=>{
     expect(JSON.stringify(s.obs)).toBe(JSON.stringify(legacy.obs));
   }
   const {scene}=snapshotViewportState({version:'galaxy-jepa-s0-v4',params:s.params,camera:s.camera,obs:s.obs},null);
-  const saved=decodeStateFromHash(encodeStateToHash(scene));
+  const saved=decodeStateFromHash(encodeStateToHash({...scene,params:s.params,camera:s.camera,obs:scene.obs as typeof s.obs}));
   expect(currentGraph(saved!.obs)).toEqual(graph(device));
 });
 

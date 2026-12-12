@@ -1,0 +1,90 @@
+.observe button,.og-meter select {
+  color:var(--label);background:#202020;border:var(--hairline);border-radius:1px;
+  padding:7px 11px;min-height:34px;cursor:pointer;font-size:13px;font-weight:550;touch-action:manipulation
+}
+.observe button:disabled{opacity:.45;cursor:default}
+.observe button:hover:enabled{background:#333}
+.observe button.active,.observe button.active:hover{background:#342317;border-color:#ad5924;color:var(--accent)}
+.og-header,.og-tools,.og-meter {display:flex;align-items:center;gap:8px}
+.og-header>:first-child,.og-tools small{margin-right:auto}
+.og-header strong{font-size:18px;line-height:1.25}
+.body-camera{padding:12px 0;border-bottom:var(--hairline)}
+.body-camera .og-header{margin-bottom:8px}
+.og-strip{display:flex;margin:10px 0}
+.og-strip button{padding:2px;font-size:11px;flex:1}
+.og-strip.modes button{font-size:13px}
+.og-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.og-dial{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;padding:9px;background:var(--raised);border:var(--hairline);font:18px var(--mono)}
+.og-dial small{font:12px system-ui;color:var(--muted)}
+.og-dial small:first-child{grid-column:1/-1}
+.og-dial input{appearance:textfield;min-width:0;width:100%;background:transparent;border:0;padding:0;color:white}
+.og-dial input::-webkit-inner-spin-button{appearance:none}
+.og-dial:focus-within{border-color:var(--accent)}
+.og-meter{justify-content:space-between;margin:12px 0}
+.og-foot,.og-caption,.og-tools small,.og-inspector>small {font:12px/1.5 var(--mono);color:#bfbfbf;margin:0}
+dialog.observe{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);width:100%;height:100dvh;max-width:none;max-height:none;border:0;background:#0c0c0d;color:white;overflow:hidden}
+dialog.observe[open]{display:flex;flex-direction:column}
+dialog.observe>.og-header,.og-tools,.og-inspector{padding:14px 20px;border-bottom:var(--hairline);background:#131313}
+dialog.observe>.og-foot{padding:10px 20px;border-top:var(--hairline)}
+.og-list{overflow:auto;flex:1;display:grid;grid-template-columns:220px 1fr}
+.og-filters{display:flex;flex-direction:column;border-right:var(--hairline);padding:26px 0}
+.og-filters button{text-align:left;background:none;border:none;min-height:46px;padding-left:20px}
+.og-table{padding:28px;max-width:1200px}
+.og-table button{display:grid;grid-template-columns:1fr 1fr 15% 70px;align-items:center;text-align:left;background:transparent;min-height:64px;width:100%;border:none;border-bottom:var(--hairline);font-size:15px}
+.og-table span,.og-table small{color:#ccc;font-size:13px;font-weight:400}
+.og-table span:last-child{text-align:right;color:var(--accent)}
+.og-layout{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 334px;min-height:0}
+.og-viewport{overflow:auto;background:radial-gradient(#ffffff10 1px,transparent 1px) 0 0/18px 18px}
+.og-board{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:70px 54px;padding:60px 42px;min-width:884px}
+.og-board svg{position:absolute;width:100%;height:100%;fill:none;stroke-width:2;pointer-events:none}
+.og-card{position:relative;background:#181818;border:1px solid #555;min-width:0;padding-bottom:36px;box-shadow:0 8px 15px #0006}
+.og-card.selected{border-color:var(--accent)}
+.og-card.selected b{background:#392517;color:#ffbd86}
+.og-card button:first-child{display:block;width:100%;padding:0;border:none;background:transparent;text-align:left}
+.og-card b{display:block;padding:10px;background:#262626;white-space:pre}
+.og-card img,.og-inspector img{display:block;width:100%;aspect-ratio:1.8;object-fit:cover;background:#080808}
+.og-card img{width:calc(100% - 18px);margin:9px auto 0;aspect-ratio:2}
+.og-card .in,.og-card .out{position:absolute;bottom:0;width:50%;font:11px var(--mono);border:none;padding:0;background:transparent;opacity:1}
+.og-card .in{left:0}.og-card .out{right:0}
+.og-card .in:before,.og-card .out:before{content:'';position:absolute;top:calc(50% - 4px);width:8px;height:8px;border-radius:50%;background:currentColor;left:-4px}
+.og-card .out:before{left:auto;right:-4px}
+.og-card:nth-child(n+6){grid-row:2}
+.og-card:nth-child(n+6) .out{right:auto;left:0}
+.og-card:nth-child(n+6) .in{left:auto;right:0}
+.og-card:nth-child(n+6) .in:before{left:auto;right:-4px}
+.og-card:nth-child(n+6) .out:before{right:auto;left:-4px}
+.og-card:nth-child(6){grid-column:4}.og-card:nth-child(7){grid-column:3}.og-card:nth-child(8){grid-column:2}.og-card:nth-child(9){grid-column:1}
+.og-inspector{border-left:var(--hairline);min-width:0}
+.og-caption{margin:10px 0 18px}
+.og-inspector>button{margin:12px 0;width:100%}
+.og-card>small{display:block;padding:6px 9px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:#ccc}
+.og-card .in:enabled:hover,.og-card .out:enabled:hover{background:#2b2b2b}
+.og-card button.in:disabled,.og-card button.out:disabled{opacity:1}
+.og-tools small{margin-right:auto}
+@media(max-width:850px){
+ .og-layout{grid-template-columns:100%;grid-template-rows:52% 48%}
+ .og-inspector{border-top:var(--hairline);padding:12px}
+ .og-inspector img{float:right;width:34%;margin-left:8px}
+ .og-inspector h2{font-size:17px;margin:5px 0}
+ .og-inspector .field{clear:both}
+ .og-board{min-width:756px;padding:14px 30px;gap:14px 36px}
+ .og-card .in,.og-card .out{font-size:10px}
+ .og-card b{padding:7px}
+ .og-list{display:block}
+ .og-filters{flex-direction:row;padding:8px}
+ .og-filters button{padding:6px;flex:1;text-align:center}
+ .og-table{padding:10px}
+ .og-table button{min-height:66px;grid-template-columns:1fr auto;gap:7px;font-size:14px}
+ .og-table span:first-of-type{grid-row:2}
+ dialog.observe>.og-header,.og-tools,dialog.observe>.og-foot{padding:8px;gap:5px}
+ .og-header strong{font-size:15px}
+ .observe button{padding:5px 7px;min-height:42px}
+ .og-strip button{padding:1px;font-size:10px}
+ .og-card{padding-bottom:42px}
+ .og-tools small,dialog.observe>.og-foot{font-size:10px}
+ .og-meter select,.og-inspector .field input[type=number],.og-inspector .field select{font-size:16px}
+ .og-board .og-card button.in,.og-board .og-card button.out{padding:0}
+ .og-card img{aspect-ratio:2.85;margin-top:5px}
+ .og-card>small{font-size:11px}
+ .og-inspector .og-caption{font:12px/1.5 system-ui}
+}

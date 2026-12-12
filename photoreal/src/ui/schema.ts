@@ -196,11 +196,16 @@ export function createSchema(session: RendererSession, actions: {
   p('ramPressure', 'Ram pressure', {help: 'Strips gas into a tail as in jellyfish galaxies.'});
 
   tab = 'observation';
-  section = 'Camera';
+  section = 'Recording medium';
+  defaults = {};
   const onFilm = () => !!obs.filmDevice && obs.filmDevice !== 'telescope';
   const instant = () => !!obs.filmDevice && obs.filmDevice !== 'telescope' && filmDevice(obs.filmDevice).reflection;
   const automatic = () => obs.filmAutomatic ?? true;
-  o('filmDevice', 'Device', {wide:true, read: () => obs.filmDevice ?? 'telescope',
+  o('filmDevice', 'Device', {wide:true, write:v=>{
+    obs.filmDevice=v as typeof obs.filmDevice;
+    obs.filmIndex=undefined;
+    obs.filmProgram=undefined;
+  }, read: () => obs.filmDevice ?? 'telescope',
     options: {
       ...stockOptions,
       'AE-1 · CineStill · 2383 print (estimated)':'cinestill_print',
@@ -214,8 +219,13 @@ export function createSchema(session: RendererSession, actions: {
       'Canon AE-1 · FD 50 mm · CineStill 800T':'cinestill', 'Polaroid SX-70 · 116 mm · ISO 160':'instant',
     }, help:'Film speed is fixed. Faint galaxies need a tracked exposure of minutes or hours.'});
   defaults = {visibleWhen:onFilm, requires:'filmDevice'};
+  o('filmIndex','Exposure index',{...advanced,range:[6,12800,1],
+    read:()=>obs.filmIndex ?? (obs.filmDevice && obs.filmDevice!=='telescope' ? filmDevice(obs.filmDevice).stock.params.iso : 100)});
+  o('filmMeter','Capture metering',{...advanced,options:{'Centre weighted':'centre','Whole frame':'whole','Centre spot':'spot'},
+    read:()=>obs.filmMeter??'centre'});
   o('filmAutomatic','Exposure mode',{read:automatic,options:{Automatic:true,Manual:false},
-    optionLabel:v => v ? (instant() ? 'Auto · ' + (session.renderer.filmReading || 'f/8') : 'Shutter priority') :
+    write:v=>{obs.filmAutomatic=Boolean(v);obs.filmProgram=undefined;},
+    optionLabel:v => v ? (obs.filmProgram ?? (instant() ? 'Auto · ' + (session.renderer.filmReading || 'f/8') : 'Shutter priority')) :
       (instant() ? 'Manual · modified shutter' : 'Manual'),
     help:'In low light the AE-1 meter falls back to the selected aperture. The stock SX-70 stops at about 10 s.'});
   o('filmAperture','Aperture',{range:[1.8,16,.1],unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
@@ -332,6 +342,8 @@ export function createSchema(session: RendererSession, actions: {
     read: () => obs.tonemapMode ?? 'device',
     write: v => { obs.tonemapMode = v === 'device' ? undefined : v as typeof obs.tonemapMode; },
     help: 'Instrument uses ACES 2 for the ideal camera and an astronomical stretch for surveys.'});
+  o('halphaNarrowbandWeight','Hα weight',{...advanced,range:[0,5,.01],
+    visibleWhen:()=>obs.surveyPreset==='hst_true_halpha',read:()=>obs.halphaNarrowbandWeight??0});
   o('luptonQ', 'Compression', {range: [1.5, 16, .25], visibleWhen: () => stretched() && (obs.tonemapMode === 'lupton_asinh' || (!obs.tonemapMode && instrument().presetId !== 'ideal_space')),
     help: 'Lupton Q compresses bright regions to reveal faint structure.'});
   o('presentMode', 'Linear output', { visibleWhen: () => !obs.autoExposure || !stretched(),
@@ -363,7 +375,10 @@ export function createSchema(session: RendererSession, actions: {
   }});
 
   section = 'Lensing';
-  o('enableLensing', 'Strong lensing');
+  o('enableLensing', 'Strong lensing',{write:v=>{
+    obs.enableLensing=Boolean(v);
+    if (v) obs.directRadiance=undefined;
+  }});
   defaults = {visibleWhen: () => !!obs.enableLensing, requires: 'enableLensing'};
   o('lensMode', 'Lens model', {options: {'Single galaxy': 'single', 'Quasar cross': 'quasar_cross', 'Galaxy cluster': 'cluster', 'Double ring': 'double_ring'}});
   o('einsteinRadius', 'Einstein radius', {range: [0, 3, .02], help: 'Ring radius θ_E in ' + scale + '.'});
