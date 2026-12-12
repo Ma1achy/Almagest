@@ -34,7 +34,7 @@ const N = 256;
 const vector = () => new Float64Array(N);
 function tables() {
   return {
-    r: vector(), vc: vector(), omega: vector(), kappa: vector(), nuZ: vector(),
+    r: vector(), vc: vector(), omega: vector(), kappa: vector(), nuZ: vector(), nuZSph: vector(),
     inner: vector(), outer: vector(), gamma: vector(),
     sigmaStars: vector(), sigmaGas: vector(), sigmaTot: vector(),
   };
@@ -171,6 +171,7 @@ export class GalaxyPotential {
         slope += f * (1 + 2 * r / (r + a));
         vertical += f / (q * q);
       }
+      t.nuZSph[i] = Math.sqrt(vertical);
       for (const { terms, b } of discs) {
         for (const { a, gm } of terms) {
           const s = r * r + (a + b) ** 2;
