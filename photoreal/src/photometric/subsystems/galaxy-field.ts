@@ -140,6 +140,7 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
 
 export interface GalaxyStructureContext {
   gas: AnalyticDiscGas | null;
+  readonly warpStart?: number;
   readonly units: { kpcPerUnit: number; m200Solar: number };
   readonly potential: GalaxyPotential | null;
   readonly rings: { x2: number; inner: number; outer: number } | null;
@@ -409,6 +410,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
 
   const ctxObj: GalaxyStructureContext = {
     gas: null,
+    ...(model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
     potential,
     rings,
@@ -784,8 +786,12 @@ export function evalBarSweptGap(ctx: GalaxyStructureContext, x: number, y: numbe
 /** 3D integral-sign outer disc S-warp z_warp(R, phi) in scene units (van der Kruit & Searle / NGC 4013). */
 export function evalDiscWarpZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
   const wStr = ctx.params.warpStrength ?? 0;
-  if (wStr <= 1e-4 || r <= 1.25) return 0;
-  const dr = r - 1.25;
+  // Garcia-Ruiz et al. 2002 (astro-ph/0207112), Briggs 1990.
+  // Anchor the existing shared warp to the optical edge. Using the
+  // old scene radius here bends the *inner* disc in high-spin systems.
+  const start = ctx.warpStart ?? 1.25;
+  if (wStr <= 1e-4 || r <= start) return 0;
+  const dr = r - start;
   const amp = (wStr * (dr * dr)) / (1.0 + 0.45 * dr * dr);
   return amp * Math.sin(phi - ctx.warpAngleRad);
 }
