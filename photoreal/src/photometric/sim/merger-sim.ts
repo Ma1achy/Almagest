@@ -1,6 +1,5 @@
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
-import { boxMullerF32 } from '../subsystems/galaxy-field';
 import type { MergerGalaxyType, ProceduralGalaxyParams } from '../types';
 
 const MERGER_DT = 0.028;
@@ -19,6 +18,8 @@ const GAS_NPHI = 40;
 const GAS_COLL_EVERY = 2;
 const HASH_GRID_N = 28;
 const HASH_GRID_SPAN = 9.0;
+/** Fixed RNG key for the gas-ring vertical jitter (the dynamics are seed-independent). */
+const MERGER_GAS_JITTER_KEY = 0x6d657267;
 
 /** Default mTime value corresponding to the preset's exact chosen `mStage`. */
 export const MERGER_DEFAULT_MTIME = 10.0;
@@ -37,7 +38,6 @@ export interface MergerGalFrame {
   rd: number;
   rmax: number;
   arms: number;
-  pitch: number;
   bar: boolean;
   spinDeg: number;
   nodeDeg: number;
@@ -47,109 +47,113 @@ export interface MergerGalFrame {
   e2: [number, number, number];
 }
 
-export interface MergerTracerSample {
-  /** World 3D position in h_R units (centred on pair framing centre). */
-  x: number;
-  y: number;
-  z: number;
-  /** Local streamline tangent unit vector. */
-  tx: number;
-  ty: number;
-  tz: number;
-  /** Local warped 3D sheet normal unit vector. */
-  nx: number;
-  ny: number;
-  nz: number;
-  /** Parent galaxy (0 = primary, 1 = secondary). */
-  gal: 0 | 1;
-  /** Initial galactocentric radius R_0 / r_d. */
-  r0Norm: number;
-  /** Current distance from parent core / max(R_0, 0.12). */
-  tidalStretch: number;
-  /** Current distance from parent core / Jacobi tidal radius r_J. */
-  jacobiRatio: number;
-  /** 0 = bulge/elliptical, 1 = old disc, 2 = spiral arm / bar, 3 = dissipative gas/dust. */
-  role: 0 | 1 | 2 | 3;
-  /** Local shock compression rate (for gas tracers). */
-  shock: number;
-  /** Local gas overdensity (for gas tracers / TDG detection). */
-  gasDens: number;
-  /** True only inside self-gravitating high-gas-density outer Tidal Dwarf Galaxy condensations. */
-  isTdg: boolean;
+/**
+ * Per-progenitor inputs read from the scene parameters. The dynamics and the `GalaxySpec` adaptor
+ * (`scene/galaxy-spec.ts`) both read them from here, so the two can never disagree about which
+ * galaxy is an elliptical, how many arms it has, or its mass.
+ */
+export interface MergerProgenitorInputs {
+  type: MergerGalaxyType;
+  /** Stellar mass relative to the primary (primary = 1). */
+  mass: number;
+  arms: number;
+  /** Bar strength in [0, 1] handed to the component emitter. */
+  bar: number;
 }
 
-export interface MergerGasSample extends MergerTracerSample {
-  /** World-space chord length to azimuthal gas-ring neighbour (for filamentary splat stretching). */
-  segLen: number;
-  /** Next azimuthal neighbour position along gas ring (valid when `segLen <= 0.38 * scaleFactor`). */
-  nextX: number;
-  nextY: number;
-  nextZ: number;
-  /** True when bar-torqued dissipation has driven gas into circum-nuclear inflow (`r < 0.24 h_R`). */
-  inNuclearInflow: boolean;
-}
-
-export interface MergerLagrangianSheet {
+/**
+ * Forward flow map of one disc progenitor at the evaluated time.
+ *
+ * The lattice is cold and regular: node (ir, ip) starts on a circular orbit of radius `rInit[ir]` at
+ * label azimuth 2 pi ip / nPhi in the disc basis (e1, e2, n). Each ring is integrated twice with the
+ * same integrator, once with the companion and once in the progenitor's potential alone, and `disp`
+ * is the difference of the two positions relative to the progenitor's own core. A canonical point at
+ * present azimuth theta on ring ir therefore has label azimuth theta - refPhase[ir]. Zero companion mass
+ * gives disp = 0, so the map is the identity up to round-off (RENDERER_ARCHITECTURE.md, "Reference state").
+ */
+export interface MergerFlowLattice {
   gal: 0 | 1;
   nR: number;
   nPhi: number;
-  /** Framed 3D vertex positions `(nR * nPhi * 3)`. */
-  pos: Float32Array;
-  /** Framed streamline unit tangents `(nR * nPhi * 3)`. */
-  tan: Float32Array;
-  /** Initial normalized radius `R_0 / r_d` `(nR * nPhi)`. */
-  r0Norm: Float32Array;
-  /** Initial spiral-arm / bar structural enhancement `[0..1]` `(nR * nPhi)`. */
-  armWeight: Float32Array;
-  /** Relative surface-mass/luminosity weight per quad `(nR * nPhi)`. */
-  quadLumWeight: Float32Array;
-  /** Cumulative normalized CDF over `(nR - 1) * nPhi` quads for importance sampling. */
-  quadCdf: Float32Array;
-  /** Per-vertex tidal stretch `r_cur / R_0` `(nR * nPhi)`. */
-  tidalStretch: Float32Array;
-  /** Initial reference quad area `(nR - 1) * nPhi` for caustic compression detection. */
-  initQuadArea: Float32Array;
-}
-
-export interface SampledSheetPoint {
-  x: number;
-  y: number;
-  z: number;
-  tx: number;
-  ty: number;
-  tz: number;
-  nx: number;
-  ny: number;
-  nz: number;
-  lenAlong: number;
-  lenAcross: number;
-  r0Norm: number;
-  armWeight: number;
-  tidalStretch: number;
-  causticBoost: number;
-  torn: boolean;
+  /** Unperturbed ring radius at the evaluated time (sim units, increasing). */
+  refR: Float64Array;
+  /** Unperturbed ring phase advance since the start of the integration (rad, unwrapped). */
+  refPhase: Float64Array;
+  /** Unperturbed out-of-plane offset along n (sim units; zero to round-off for a cold disc). */
+  refZ: Float64Array;
+  /** Perturbed minus unperturbed position per node (sim units, nR * nPhi * 3). */
+  disp: Float32Array;
+  /** Current distance from the progenitor's core over the initial radius, per node. */
+  stretch: Float32Array;
 }
 
 export interface EvaluatedMergerState {
+  /** Framed world-space cores (h_R units of the scene). */
   core0: [number, number, number];
   core1: [number, number, number];
+  /** Cores in simulation coordinates (unframed). */
+  coreSim: [[number, number, number], [number, number, number]];
   /** Exact unframed centre-of-mass `(M0*c0 + M1*c1)/(M0 + M1)` in simulation coordinates. */
   unframedBarycentre: [number, number, number];
   /** Unit orbital angular momentum vector `L_orb`. */
   orbitNormal: [number, number, number];
   sep: number;
   unframedSep: number;
+  /** world = (sim - frameCentre) * scaleFactor. */
   scaleFactor: number;
+  frameCentre: [number, number, number];
   gals: [MergerGalFrame, MergerGalFrame];
-  sheets: MergerLagrangianSheet[];
-  tracers: MergerTracerSample[];
-  gasTracers: MergerGasSample[];
-  overlapCentre: [number, number, number];
-  overlapStrength: number;
-  /** Physical collisional shock-starburst multiplier (`~1.0` pre-pericentre infall, `3.5..9x` during active collision). */
-  shockSfrMultiplier: number;
+  /** Flow map per galaxy index; null for ellipticals (hot, moved rigidly). */
+  flows: [MergerFlowLattice | null, MergerFlowLattice | null];
+  /** Jacobi radius per galaxy (sim units). */
+  jacobiR: [number, number];
+  /**
+   * Galaxy-wide star-formation enhancement from the sticky-gas shock dissipation, bounded to
+   * [1, 3.5] (Ellison 2008/2013 galaxy-wide cap). 1 before the first strong interaction.
+   */
+  sfrEnhancement: number;
+  /** Raw shock dissipation rate the enhancement is derived from (diagnostic, unbounded). */
+  shockDissipation: number;
+  /**
+   * Gas left relative to an isolated twin of the same progenitors: exp(-integral (E - 1) dt / t_dep).
+   * The burst converts this gas into stars; it never returns, so the burst decays with it.
+   */
+  gasFraction: number;
+  /**
+   * Star-formation rate relative to the isolated twin: E(t) * gasFraction (Kennicutt-Schmidt with a
+   * merger-shortened depletion time). Scales the young populations' light; old light is untouched.
+   */
+  starburstGain: number;
+  /** Simulation time since the first pericentre (negative before it; -Infinity if none yet). */
+  timeSincePericentre: number;
   periRadii: number[];
   apoRadii: number[];
+}
+
+/**
+ * Simulation time unit in Myr, fixed so the Antennae preset's first pericentre to coalescence
+ * (3.84 units) matches Privon et al. (2013), 330 Myr. The Mice then come out at 6.75 units = 580 Myr
+ * against Privon's 950 Myr: the per-mass-ratio friction fit (Boylan-Kolchin 2008) is still open.
+ */
+export const MERGER_TIME_UNIT_MYR = 330 / 3.84;
+
+/** Bounded galaxy-wide SFR enhancement; see `EvaluatedMergerState.sfrEnhancement`. */
+export const MERGER_SFR_ENHANCEMENT_CAP = 3.5;
+
+/**
+ * Molecular gas depletion time of a normal star-forming disc, M_gas / SFR (Bigiel et al. 2008;
+ * Leroy et al. 2008: ~2 Gyr). Ties the burst to the gas it consumes: see `starburstGain`.
+ */
+export const GAS_DEPLETION_TIME_MYR = 2000;
+
+/** Internal evaluation options (not scene parameters). */
+export interface MergerEvalOptions {
+  /**
+   * Switch off every cross-galaxy force (core-core gravity and friction, companion tides, gas
+   * collisions between galaxies). Each progenitor then evolves in its own potential, which is the
+   * zero-companion-mass invariant: every flow map is the identity to round-off.
+   */
+  isolate?: boolean;
 }
 
 interface GalSheetMeta {
@@ -157,12 +161,10 @@ interface GalSheetMeta {
   offset: number;
   nR: number;
   nPhi: number;
-  r0Norm: Float32Array;
-  rInit: Float32Array;
-  armWeight: Float32Array;
-  quadLumWeight: Float32Array;
-  quadCdf: Float32Array;
-  initQuadArea: Float32Array;
+  /** Initial ring radius (sim units). */
+  rInit: Float64Array;
+  /** Index of this sheet's first ring in the reference-ring arrays. */
+  refBase: number;
 }
 
 interface GalGasMeta {
@@ -170,28 +172,26 @@ interface GalGasMeta {
   offset: number;
   nR: number;
   nPhi: number;
-  r0Norm: Float32Array;
-  rInit: Float32Array;
 }
 
 interface CachedMergerSim {
   nTracers: number;
   nStellar: number;
-  n0Stellar: number;
   sheetsMeta: GalSheetMeta[];
-  gasMeta: GalGasMeta[];
+  nRefRings: number;
   nSnapsChosen: number;
   nSnapsFuture: number;
   coreSnaps: Float32Array;
   posSnaps: Float32Array;
-  tanSnaps: Float32Array;
-  gasShockSnaps: Float32Array;
-  gasDensSnaps: Float32Array;
-  shockMultSnaps: Float32Array;
-  r0Arr: Float32Array;
-  rInitArr: Float32Array;
-  galArr: Uint8Array;
-  roleArr: Uint8Array;
+  /** Reference rings per snapshot: (in-plane radius, unwrapped phase, offset along n). */
+  refSnaps: Float64Array;
+  shockSnaps: Float32Array;
+  /** Gas left relative to an isolated twin, exp(-excess consumption), per snapshot. */
+  gasSnaps: Float32Array;
+  /** Integration step of each snapshot. */
+  snapSteps: Int32Array;
+  /** Step of the first pericentre (> last step if none). */
+  firstPeriStep: number;
   gals: [MergerGalFrame, MergerGalFrame];
   orbitNormal: [number, number, number];
   frameCentre: [number, number, number];
@@ -358,203 +358,33 @@ export function isDynamicalMergerEnabled(p: ProceduralGalaxyParams): boolean {
   return Boolean(p.mergerActive);
 }
 
-/**
- * Sample a continuous point `(u, v) in [0, 1)^2` on quad `(ir, iphi)` of a deformed 2D polar Lagrangian
- * stellar phase sheet, returning exact warped 3D sheet position, tangents, surface normal, caustic compression,
- * and automatic streamline-ribbon fallback if a quad tears across an orbital bifurcation!
- */
-export function sampleMergerLagrangianSheet(
-  sheet: MergerLagrangianSheet,
-  quadIdx: number,
-  u: number,
-  v: number,
-  scaleFactor: number,
-): SampledSheetPoint {
-  const nR = sheet.nR;
-  const nPhi = sheet.nPhi;
-  const nQuadsR = Math.max(1, nR - 1);
-  const qSafe = ((quadIdx % (nQuadsR * nPhi)) + nQuadsR * nPhi) % (nQuadsR * nPhi);
-  const ir = Math.floor(qSafe / nPhi);
-  const ip = qSafe - ir * nPhi;
-  const ipNext = (ip + 1) % nPhi;
-
-  const i00 = ir * nPhi + ip;
-  const i10 = (ir + 1) * nPhi + ip;
-  const i01 = ir * nPhi + ipNext;
-  const i11 = (ir + 1) * nPhi + ipNext;
-
-  const p = sheet.pos;
-  const o00 = i00 * 3;
-  const o10 = i10 * 3;
-  const o01 = i01 * 3;
-  const o11 = i11 * 3;
-
-  const x00 = p[o00]!, y00 = p[o00 + 1]!, z00 = p[o00 + 2]!;
-  const x10 = p[o10]!, y10 = p[o10 + 1]!, z10 = p[o10 + 2]!;
-  const x01 = p[o01]!, y01 = p[o01 + 1]!, z01 = p[o01 + 2]!;
-  const x11 = p[o11]!, y11 = p[o11 + 1]!, z11 = p[o11 + 2]!;
-
-  // Edge lengths along radial (`u`) and azimuthal (`v`) mesh directions
-  const dRx = x10 - x00, dRy = y10 - y00, dRz = z10 - z00;
-  const dPx = x01 - x00, dPy = y01 - y00, dPz = z01 - z00;
-  const dDiagX = x11 - x00, dDiagY = y11 - y00, dDiagZ = z11 - z00;
-  const lenR = Math.hypot(dRx, dRy, dRz);
-  const lenP = Math.hypot(dPx, dPy, dPz);
-  const lenDiag = Math.hypot(dDiagX, dDiagY, dDiagZ);
-
-  // Stretched outer tidal sheets naturally expand 3-5x from initial vertex spacing without tearing;
-  // only true orbital-bifurcation core-crossing jumps (`> 1.95 * scaleFactor`) count as a sheet tear!
-  const tearLimit = 1.95 * scaleFactor;
-  const azimOnlyOk = lenP <= tearLimit * 1.25;
-  const fullQuadOk = lenR <= tearLimit && lenP <= tearLimit && lenDiag <= tearLimit * 1.48;
-
-  const b00 = (1.0 - u) * (1.0 - v);
-  const b10 = u * (1.0 - v);
-  const b01 = (1.0 - u) * v;
-  const b11 = u * v;
-
-  const r0Norm =
-    sheet.r0Norm[i00]! * b00 +
-    sheet.r0Norm[i10]! * b10 +
-    sheet.r0Norm[i01]! * b01 +
-    sheet.r0Norm[i11]! * b11;
-  const armWeight =
-    sheet.armWeight[i00]! * b00 +
-    sheet.armWeight[i10]! * b10 +
-    sheet.armWeight[i01]! * b01 +
-    sheet.armWeight[i11]! * b11;
-  const stretch =
-    sheet.tidalStretch[i00]! * b00 +
-    sheet.tidalStretch[i10]! * b10 +
-    sheet.tidalStretch[i01]! * b01 +
-    sheet.tidalStretch[i11]! * b11;
-
-  if (fullQuadOk) {
-    const x = x00 * b00 + x10 * b10 + x01 * b01 + x11 * b11;
-    const y = y00 * b00 + y10 * b10 + y01 * b01 + y11 * b11;
-    const z = z00 * b00 + z10 * b10 + z01 * b01 + z11 * b11;
-
-    // Local bilinear Jacobian vectors `e_u = dx/du` (radial), `e_v = dx/dv` (azimuthal streamline)
-    const eux = (1.0 - v) * (x10 - x00) + v * (x11 - x01);
-    const euy = (1.0 - v) * (y10 - y00) + v * (y11 - y01);
-    const euz = (1.0 - v) * (z10 - z00) + v * (z11 - z01);
-
-    const evx = (1.0 - u) * (x01 - x00) + u * (x11 - x10);
-    const evy = (1.0 - u) * (y01 - y00) + u * (y11 - y10);
-    const evz = (1.0 - u) * (z01 - z00) + u * (z11 - z10);
-
-    const lU = Math.hypot(eux, euy, euz);
-    const lV = Math.hypot(evx, evy, evz);
-
-    // Cross product `e_u x e_v` -> true warped 3D Lagrangian sheet normal + instantaneous area Jacobian!
-    let cnx = euy * evz - euz * evy;
-    let cny = euz * evx - eux * evz;
-    let cnz = eux * evy - euy * evx;
-    const areaCur = Math.hypot(cnx, cny, cnz);
-    if (areaCur > 1e-6) {
-      cnx /= areaCur;
-      cny /= areaCur;
-      cnz /= areaCur;
-    } else {
-      cnx = 0;
-      cny = 0;
-      cnz = 1;
-    }
-
-    // Align major axis `t` along the longer stretched principal edge of the quad
-    const alongV = lV >= lU;
-    let tx = alongV ? evx : eux;
-    let ty = alongV ? evy : euy;
-    let tz = alongV ? evz : euz;
-    const tl = Math.max(Math.hypot(tx, ty, tz), 1e-6);
-    tx /= tl;
-    ty /= tl;
-    tz /= tl;
-
-    const a0 = Math.max(sheet.initQuadArea[qSafe]! * scaleFactor * scaleFactor, 1e-5);
-    // Turning-point phase-wrap caustic compression (`areaCur < a0` at shell/loop folds!)
-    const causticBoost = clamp(Math.pow(a0 / Math.max(areaCur, a0 * 0.20), 0.32), 0.88, 1.75);
-
-    return {
-      x,
-      y,
-      z,
-      tx,
-      ty,
-      tz,
-      nx: cnx,
-      ny: cny,
-      nz: cnz,
-      lenAlong: Math.max(lV, lU),
-      lenAcross: Math.min(lV, lU),
-      r0Norm,
-      armWeight,
-      tidalStretch: stretch,
-      causticBoost,
-      torn: false,
-    };
-  }
-
-  if (azimOnlyOk) {
-    // Radial ring sheared across bifurcation, but azimuthal ring ribbon `(i00 -> i01)` is intact!
-    const x = x00 + v * dPx;
-    const y = y00 + v * dPy;
-    const z = z00 + v * dPz;
-    const invP = 1.0 / Math.max(lenP, 1e-6);
-    const tx = dPx * invP;
-    const ty = dPy * invP;
-    const tz = dPz * invP;
-    return {
-      x,
-      y,
-      z,
-      tx,
-      ty,
-      tz,
-      nx: -ty,
-      ny: tx,
-      nz: 0.25,
-      lenAlong: lenP,
-      lenAcross: Math.max(0.28 * lenP, 0.095 * scaleFactor),
-      r0Norm: sheet.r0Norm[i00]!,
-      armWeight: sheet.armWeight[i00]!,
-      tidalStretch: sheet.tidalStretch[i00]!,
-      causticBoost: 0.92,
-      torn: false,
-    };
-  }
-
-  // Fully torn outlier quad: anchor thin streamline ribbon on nearest corner (never a wide floating potato blob!)
-  const pick = u < 0.5 ? (v < 0.5 ? i00 : i01) : v < 0.5 ? i10 : i11;
-  const po = pick * 3;
-  const tx = sheet.tan[po]!;
-  const ty = sheet.tan[po + 1]!;
-  const tz = sheet.tan[po + 2]!;
-  const seg = 0.075 * scaleFactor;
-  const sAlong = (v - 0.5) * seg;
-  return {
-    x: p[po]! + tx * sAlong,
-    y: p[po + 1]! + ty * sAlong,
-    z: p[po + 2]! + tz * sAlong,
-    tx,
-    ty,
-    tz,
-    nx: -ty,
-    ny: tx,
-    nz: 0.25,
-    lenAlong: seg,
-    lenAcross: 0.018 * scaleFactor,
-    r0Norm: sheet.r0Norm[pick]!,
-    armWeight: sheet.armWeight[pick]!,
-    tidalStretch: sheet.tidalStretch[pick]!,
-    causticBoost: 0.55,
-    torn: true,
-  };
+/** Progenitor types, masses, arms and bars for a merger scene (single authority; see the interface). */
+export function mergerProgenitorInputs(
+  p: ProceduralGalaxyParams,
+): [MergerProgenitorInputs, MergerProgenitorInputs] {
+  const q = clamp(p.mergerMassRatio ?? 0.75, 0.08, 1.0);
+  const ty1: MergerGalaxyType = p.mType1 ?? (p.bulge > 0.8 && p.arms === 0 ? 'elliptical' : 'spiral');
+  const ty2: MergerGalaxyType = p.mType2 ?? ty1;
+  return [
+    {
+      type: ty1,
+      mass: 1.0,
+      arms: Math.max(0, Math.round(p.mArms1 ?? (ty1 === 'spiral' ? Math.max(p.arms, 2) : 0))),
+      bar: clamp(p.mBar1 ?? p.bar, 0.0, 1.0),
+    },
+    {
+      type: ty2,
+      mass: q,
+      arms: Math.max(0, Math.round(p.mArms2 ?? (ty2 === 'spiral' ? 2 : 0))),
+      bar: clamp(p.mBar2 ?? 0, 0.0, 1.0),
+    },
+  ];
 }
 
-function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
-  const seed = p.seed >>> 0;
-  const q = clamp(p.mergerMassRatio ?? 0.75, 0.08, 1.0);
+function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {}): CachedMergerSim {
+  const isolate = opts.isolate === true;
+  const [in1, in2] = mergerProgenitorInputs(p);
+  const q = in2.mass;
   const rp = clamp(p.mPeri ?? 0.95, 0.32, 3.2);
   const mStage = clamp(p.mStage ?? 2.4, -2.5, 16.0);
   const spin1 = p.mSpin1 ?? 25;
@@ -564,18 +394,19 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
   const tiltDeg = p.mTilt ?? 22;
   const mEcc = clamp(p.mEcc ?? 1.0, 0.55, 1.45);
   const mFric = clamp(p.mFriction ?? 0.45, 0.0, 1.5);
-  const ty1: MergerGalaxyType = p.mType1 ?? (p.bulge > 0.8 && p.arms === 0 ? 'elliptical' : 'spiral');
-  const ty2: MergerGalaxyType = p.mType2 ?? ty1;
-  const arms1 = Math.max(0, Math.round(p.mArms1 ?? (ty1 === 'spiral' ? Math.max(p.arms, 2) : 0)));
-  const arms2 = Math.max(0, Math.round(p.mArms2 ?? (ty2 === 'spiral' ? 2 : 0)));
-  const bar1 = (p.mBar1 ?? p.bar) > 0.35;
-  const bar2 = (p.mBar2 ?? 0) > 0.35;
+  const ty1 = in1.type;
+  const ty2 = in2.type;
+  const arms1 = in1.arms;
+  const arms2 = in2.arms;
+  const bar1 = in1.bar > 0.35;
+  const bar2 = in2.bar > 0.35;
   const bulgeParam = clamp(p.bulge ?? 0.24, 0.02, 0.95);
 
   // Cache the inputs actually used by the simulation. Quantizing the key
   // alone can return a different trajectory depending on evaluation order.
+  // The seed is not an input: the lattice is cold and regular, so nothing is drawn at random.
   const cacheKey = JSON.stringify([
-    seed,
+    isolate ? 1 : 0,
     q,
     rp,
     mStage,
@@ -628,8 +459,6 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
         : ty === 'lenticular'
           ? 0.48
           : clamp(0.18 + 0.34 * bulgeParam, 0.16, 0.46);
-    const pitchSign = -1.0; // trailing spiral in right-handed `(e1, e2, n)` disc rotation
-    const pitchMag = 0.27 + 0.14 * randF32(seed, STREAM_PHOTO_VARIATION, 900 + gIdx, 1);
 
     return {
       type: ty,
@@ -644,7 +473,6 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
       rd,
       rmax: 2.35 * sizeScale,
       arms: gIdx === 0 ? arms1 : arms2,
-      pitch: pitchSign * pitchMag,
       bar: gIdx === 0 ? bar1 : bar2,
       spinDeg: spDeg,
       nodeDeg: ndDeg,
@@ -786,6 +614,8 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
    * + Chandrasekhar (1943) dynamical friction against overlapping dark-matter & baryonic halos!
    */
   const kickCores = (stepK: number, dtStep: number): void => {
+    // Isolated reference: no core-core gravity or friction, so each core drifts uniformly.
+    if (isolate) return;
     const dx = c1[0]! - c0[0]!;
     const dy = c1[1]! - c0[1]!;
     const dz = c1[2]! - c0[2]!;
@@ -868,7 +698,7 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
     c1[2]! += c1[5]! * MERGER_DT;
 
     const curSep = Math.hypot(c1[0]! - c0[0]!, c1[1]! - c0[1]!, c1[2]! - c0[2]!);
-    if (st >= 2 && prevSep1 > 0.12) {
+    if (!isolate && st >= 2 && prevSep1 > 0.12) {
       if (prevSep1 < prevSep2 && prevSep1 <= curSep) {
         if (nPeri === 0) firstPeriStep = st;
         nPeri++;
@@ -888,63 +718,55 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
     kickCores(st + 1, st === totalSteps - 1 ? MERGER_DT * 0.5 : MERGER_DT);
   }
 
-  // 4. Initialise Structured 2D Polar Lagrangian Stellar Sheets + Structured Collisional Gas Clouds
+  // 4. Cold regular flow lattices (one per disc progenitor) plus structured collisional gas rings.
+  //    The lattice carries only the deformation map, never density, so it has no jitter and no
+  //    azimuthal concentration: either would give J != I with no companion present.
   const sheetsMeta: GalSheetMeta[] = [];
   const gasMeta: GalGasMeta[] = [];
   let cursor = 0;
+  let refCursor = 0;
 
   for (let gIdx = 0 as 0 | 1; gIdx <= 1; gIdx = (gIdx + 1) as 0 | 1) {
     const G = gals[gIdx];
     if (G.type !== 'elliptical') {
-      const nVerts = SHEET_NR * SHEET_NPHI;
-      const nQuads = (SHEET_NR - 1) * SHEET_NPHI;
       sheetsMeta.push({
         gal: gIdx,
         offset: cursor,
         nR: SHEET_NR,
         nPhi: SHEET_NPHI,
-        r0Norm: new Float32Array(nVerts),
-        rInit: new Float32Array(nVerts),
-        armWeight: new Float32Array(nVerts),
-        quadLumWeight: new Float32Array(nQuads),
-        quadCdf: new Float32Array(nQuads),
-        initQuadArea: new Float32Array(nQuads),
+        rInit: new Float64Array(SHEET_NR),
+        refBase: refCursor,
       });
-      cursor += nVerts;
+      cursor += SHEET_NR * SHEET_NPHI;
+      refCursor += SHEET_NR;
     }
   }
-  const n0Stellar = sheetsMeta.length > 0 && sheetsMeta[0]!.gal === 0 ? SHEET_NR * SHEET_NPHI : 0;
   const nStellar = cursor;
+  const nRefRings = refCursor;
 
   for (let gIdx = 0 as 0 | 1; gIdx <= 1; gIdx = (gIdx + 1) as 0 | 1) {
     const G = gals[gIdx];
     if (G.type === 'spiral') {
-      const nGasG = GAS_NR * GAS_NPHI;
-      gasMeta.push({
-        gal: gIdx,
-        offset: cursor,
-        nR: GAS_NR,
-        nPhi: GAS_NPHI,
-        r0Norm: new Float32Array(nGasG),
-        rInit: new Float32Array(nGasG),
-      });
-      cursor += nGasG;
+      gasMeta.push({ gal: gIdx, offset: cursor, nR: GAS_NR, nPhi: GAS_NPHI });
+      cursor += GAS_NR * GAS_NPHI;
     }
   }
-
-  // Fallback for dry elliptical-elliptical mergers (`nStellar == 0`): 512 smooth tidal-envelope tracers
-  const dryEllipFallback = nStellar === 0 ? 512 : 0;
-  cursor += dryEllipFallback;
   const nTracers = cursor;
 
   const xs = new Float32Array(nTracers * 3);
   const vs = new Float32Array(nTracers * 3);
-  const r0Arr = new Float32Array(nTracers);
-  const rInitArr = new Float32Array(nTracers);
   const galArr = new Uint8Array(nTracers);
   const roleArr = new Uint8Array(nTracers);
 
-  // Populate structured 2D polar Lagrangian stellar sheets
+  // Reference rings: one particle per lattice ring, integrated relative to its own core in the
+  // progenitor's potential alone. An axisymmetric potential rotates a cold ring rigidly, so one
+  // particle gives the whole ring's unperturbed state.
+  const refX = new Float64Array(nRefRings * 3);
+  const refV = new Float64Array(nRefRings * 3);
+  const refGal = new Uint8Array(nRefRings);
+  const refPhase = new Float64Array(nRefRings);
+  const refPrevAng = new Float64Array(nRefRings);
+
   for (const sm of sheetsMeta) {
     const G = gals[sm.gal];
     const cInit = sm.gal === 0 ? c0Init : c1Init;
@@ -952,104 +774,38 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
     const rMax = G.rmax * 1.04;
 
     for (let ir = 0; ir < sm.nR; ir++) {
-      // Non-linear radial spacing: fine resolution in inner spiral/bar disc + extended outer tidal-tail reach!
+      // Non-linear radial spacing: fine resolution in the inner disc, reach into the outer tidal tails.
       const fr = ir / Math.max(sm.nR - 1, 1);
       const R = rMin + (rMax - rMin) * (0.34 * fr + 0.66 * Math.pow(fr, 1.55));
       const vc = circularSpeed3D(G, R, 1.0);
-      const thick = (G.type === 'lenticular' ? 0.036 : 0.018) * Math.sqrt(G.mass);
+      sm.rInit[ir] = R;
+
+      const k = sm.refBase + ir;
+      refGal[k] = sm.gal;
+      for (let a = 0; a < 3; a++) {
+        refX[k * 3 + a] = R * G.e1[a]!;
+        refV[k * 3 + a] = vc * G.e2[a]!;
+      }
 
       for (let ip = 0; ip < sm.nPhi; ip++) {
         const idx = sm.offset + ir * sm.nPhi + ip;
         const o = idx * 3;
-        const thBase = (2.0 * Math.PI * ip) / sm.nPhi;
-        const uJit = (ch: number): number => randF32(seed, STREAM_PHOTO_VARIATION, 4000 + idx, ch);
-
-        // Compute initial logarithmic spiral-arm + bar overdensity weight on the structured mesh
-        let armW = 0.0;
-        if (G.type === 'spiral' && G.arms > 0) {
-          const spPhase = G.arms * (thBase - Math.log(Math.max(R / (0.28 * G.rd), 0.12)) / G.pitch);
-          const ridge = Math.pow(Math.max(0.5 + 0.5 * Math.cos(spPhase), 0.0), 2.3);
-          const envArm = Math.min(1.0, R / (0.42 * G.rd)) * Math.exp(-Math.max(R - 1.55 * G.rd, 0.0) / G.rd);
-          armW = Math.max(armW, ridge * envArm);
-        }
-        if (G.bar && R < 1.35 * G.rd) {
-          const barWave = Math.pow(Math.cos(thBase), 4.0) * (1.0 - R / (1.4 * G.rd));
-          armW = Math.max(armW, 0.85 * barWave);
-        }
-
-        // Slightly concentrate mesh azimuth toward spiral ridges so arms start razor-crisp
-        let th = thBase;
-        if (G.type === 'spiral' && G.arms > 0) {
-          const spPhase = G.arms * (thBase - Math.log(Math.max(R / (0.28 * G.rd), 0.12)) / G.pitch);
-          th -= (0.16 / G.arms) * Math.sin(spPhase);
-        }
-
+        const th = (2.0 * Math.PI * ip) / sm.nPhi;
         const ct = Math.cos(th);
         const st = Math.sin(th);
-        const zz = (uJit(0) - 0.5) * 2.0 * thick;
-        // Cold stellar disc (`warm = 0.022`) keeps spiral arms & Toomre tidal sheets coherent and razor-sharp!
-        const wr = 0.022 * vc * (uJit(1) - 0.5) * 2.0;
-        const wt = 0.016 * vc * (uJit(2) - 0.5) * 2.0;
-
         for (let a = 0; a < 3; a++) {
           const radDir = ct * G.e1[a]! + st * G.e2[a]!;
           const tanDir = -st * G.e1[a]! + ct * G.e2[a]!;
-          xs[o + a] = cInit[a]! + R * radDir + zz * G.n[a]!;
-          vs[o + a] = cInit[3 + a]! + (vc + wt) * tanDir + wr * radDir;
+          xs[o + a] = cInit[a]! + R * radDir;
+          vs[o + a] = cInit[3 + a]! + vc * tanDir;
         }
-
-        const rNorm = R / Math.max(G.rd, 0.05);
-        sm.r0Norm[ir * sm.nPhi + ip] = rNorm;
-        sm.rInit[ir * sm.nPhi + ip] = Math.max(R, 0.08);
-        sm.armWeight[ir * sm.nPhi + ip] = armW;
-
-        r0Arr[idx] = rNorm;
-        rInitArr[idx] = Math.max(R, 0.08);
         galArr[idx] = sm.gal;
-        roleArr[idx] = armW > 0.36 ? 2 : 1;
+        roleArr[idx] = 1;
       }
-    }
-
-    // Precompute initial quad surface areas & exponential-disc + spiral-arm luminosity CDF
-    let cdfSum = 0.0;
-    for (let ir = 0; ir < sm.nR - 1; ir++) {
-      for (let ip = 0; ip < sm.nPhi; ip++) {
-        const ipNext = (ip + 1) % sm.nPhi;
-        const qIdx = ir * sm.nPhi + ip;
-        const i00 = sm.offset + ir * sm.nPhi + ip;
-        const i10 = sm.offset + (ir + 1) * sm.nPhi + ip;
-        const i01 = sm.offset + ir * sm.nPhi + ipNext;
-
-        const ux = xs[i10 * 3]! - xs[i00 * 3]!;
-        const uy = xs[i10 * 3 + 1]! - xs[i00 * 3 + 1]!;
-        const uz = xs[i10 * 3 + 2]! - xs[i00 * 3 + 2]!;
-        const vx = xs[i01 * 3]! - xs[i00 * 3]!;
-        const vy = xs[i01 * 3 + 1]! - xs[i00 * 3 + 1]!;
-        const vz = xs[i01 * 3 + 2]! - xs[i00 * 3 + 2]!;
-        const area0 = Math.max(
-          Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx),
-          1e-5,
-        );
-        sm.initQuadArea[qIdx] = area0;
-
-        const rMid = 0.5 * (sm.r0Norm[ir * sm.nPhi + ip]! + sm.r0Norm[(ir + 1) * sm.nPhi + ip]!);
-        const armMid =
-          0.5 * (sm.armWeight[ir * sm.nPhi + ip]! + sm.armWeight[ir * sm.nPhi + ipNext]!);
-        // Freeman exponential disc surface brightness `exp(-R / r_d)` * physical quad area `dA_0` * spiral arm boost
-        const surfBright = Math.exp(-rMid * 0.92) * (0.62 + 0.95 * armMid);
-        const wQuad = area0 * surfBright;
-        sm.quadLumWeight[qIdx] = wQuad;
-        cdfSum += wQuad;
-        sm.quadCdf[qIdx] = cdfSum;
-      }
-    }
-    const invCdf = 1.0 / Math.max(cdfSum, 1e-12);
-    for (let qIdx = 0; qIdx < sm.quadCdf.length; qIdx++) {
-      sm.quadCdf[qIdx] = sm.quadCdf[qIdx]! * invCdf;
     }
   }
 
-  // Populate structured collisional dissipative gas rings (`role = 3`)
+  // Structured collisional dissipative gas rings (`role = 3`). They feed only the shock measure.
   for (const gm of gasMeta) {
     const G = gals[gm.gal];
     const cInit = gm.gal === 0 ? c0Init : c1Init;
@@ -1066,15 +822,11 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
         const localIdx = ir * gm.nPhi + ip;
         const idx = gm.offset + localIdx;
         const o = idx * 3;
-        let th = (2.0 * Math.PI * ip) / gm.nPhi;
-        if (G.arms > 0) {
-          const spPhase = G.arms * (th - Math.log(Math.max(R / (0.28 * G.rd), 0.12)) / G.pitch);
-          th -= (0.22 / G.arms) * Math.sin(spPhase);
-        }
+        const th = (2.0 * Math.PI * ip) / gm.nPhi;
         const ct = Math.cos(th);
         const st = Math.sin(th);
-        const uJit = (ch: number): number => randF32(seed, STREAM_PHOTO_VARIATION, 12000 + idx, ch);
-        const zz = (uJit(0) - 0.5) * 2.0 * thickG;
+        // Fixed stream key: the dynamics do not depend on the scene seed.
+        const zz = (randF32(MERGER_GAS_JITTER_KEY, STREAM_PHOTO_VARIATION, 12000 + idx, 0) - 0.5) * 2.0 * thickG;
 
         for (let a = 0; a < 3; a++) {
           const radDir = ct * G.e1[a]! + st * G.e2[a]!;
@@ -1082,42 +834,9 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
           xs[o + a] = cInit[a]! + R * radDir + zz * G.n[a]!;
           vs[o + a] = cInit[3 + a]! + vc * tanDir;
         }
-        const rNorm = R / Math.max(G.rd, 0.05);
-        gm.r0Norm[localIdx] = rNorm;
-        gm.rInit[localIdx] = Math.max(R, 0.08);
-        r0Arr[idx] = rNorm;
-        rInitArr[idx] = Math.max(R, 0.08);
         galArr[idx] = gm.gal;
         roleArr[idx] = 3;
       }
-    }
-  }
-
-  // Dry elliptical fallback tracers (`role = 0`, used only when both progenitors are pure ellipticals)
-  if (dryEllipFallback > 0) {
-    const nHalf = dryEllipFallback >> 1;
-    for (let k = 0; k < dryEllipFallback; k++) {
-      const gIdx: 0 | 1 = k < nHalf ? 0 : 1;
-      const G = gals[gIdx];
-      const cInit = gIdx === 0 ? c0Init : c1Init;
-      const idx = nStellar + k;
-      const o = idx * 3;
-      const u = (ch: number): number => randF32(seed, STREAM_PHOTO_VARIATION, 18000 + k, ch);
-      const rSph = G.rd * (0.25 + 1.85 * Math.pow(u(0), 1.3));
-      const uz = 2.0 * u(1) - 1.0;
-      const ph = 2.0 * Math.PI * u(2);
-      const sq = Math.sqrt(Math.max(1.0 - uz * uz, 0.0));
-      const vc = circularSpeed3D(G, rSph);
-      xs[o + 0] = cInit[0]! + rSph * sq * Math.cos(ph);
-      xs[o + 1] = cInit[1]! + rSph * sq * Math.sin(ph);
-      xs[o + 2] = cInit[2]! + rSph * uz * 0.82;
-      vs[o + 0] = cInit[3]! + boxMullerF32(u(3), u(4)) * vc * 0.42;
-      vs[o + 1] = cInit[4]! + boxMullerF32(u(5), u(6)) * vc * 0.42;
-      vs[o + 2] = cInit[5]! + boxMullerF32(u(7), u(8)) * vc * 0.38;
-      r0Arr[idx] = rSph / Math.max(G.rd, 0.05);
-      rInitArr[idx] = Math.max(rSph, 0.12);
-      galArr[idx] = gIdx;
-      roleArr[idx] = 0;
     }
   }
 
@@ -1126,7 +845,11 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
   const gasStart = nStellar;
   const gasShock = new Float32Array(Math.max(nGasTotal, 1));
   const gasDens = new Float32Array(Math.max(nGasTotal, 1));
-  let curShockSfrMult = 1.0;
+  // Exponentially smoothed shock dissipation rate (unbounded; the bounded SFR enhancement is derived
+  // from it at evaluation time).
+  let curShockRate = 0.0;
+  // Excess gas consumed by the burst over an isolated twin, in units of the reservoir.
+  let excessGasConsumed = 0.0;
 
   const everyChosen = Math.max(1, Math.floor(stepsChosen / 46));
   const everyFuture = Math.max(1, Math.floor(stepsFuture / 34));
@@ -1145,10 +868,9 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
 
   const coreSnaps = new Float32Array(nSnapsTotal * 6);
   const posSnaps = new Float32Array(nSnapsTotal * nTracers * 3);
-  const tanSnaps = new Float32Array(nSnapsTotal * nTracers * 3);
-  const gasShockSnaps = new Float32Array(nSnapsTotal * Math.max(nGasTotal, 1));
-  const gasDensSnaps = new Float32Array(nSnapsTotal * Math.max(nGasTotal, 1));
-  const shockMultSnaps = new Float32Array(nSnapsTotal);
+  const refSnaps = new Float64Array(nSnapsTotal * nRefRings * 3);
+  const shockSnaps = new Float32Array(nSnapsTotal);
+  const gasSnaps = new Float32Array(nSnapsTotal);
 
   // Zero-allocation 3D spatial hash for sticky-particle gas shocks & outer-tail TDG self-gravity
   const nCells = HASH_GRID_N * HASH_GRID_N * HASH_GRID_N;
@@ -1166,7 +888,8 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
     const c1x = coreTrackPos[co + 3]!, c1y = coreTrackPos[co + 4]!, c1z = coreTrackPos[co + 5]!;
     const pairSep = Math.hypot(c1x - c0x, c1y - c0y, c1z - c0z);
     // Causal tidal interaction gate: zero intra-disc shear dissipation during distant pre-pericentre infall!
-    const tidalActive = stepK >= firstPeriStep || pairSep < 1.85 * (gals[0].rd + gals[1].rd) * 1.35;
+    const tidalActive =
+      !isolate && (stepK >= firstPeriStep || pairSep < 1.85 * (gals[0].rd + gals[1].rd) * 1.35);
     const midBx = 0.5 * (c0x + c1x);
     const midBy = 0.5 * (c0y + c1y);
     const midBz = 0.5 * (c0z + c1z);
@@ -1281,7 +1004,7 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
                   // Converging supersonic gas clouds (`vNorm < -v_sound`) shock & dissipate relative normal kinetic energy!
                   const galJ = galArr[idxJ]!;
                   const interGal = galI !== galJ;
-                  if (!interGal && !tidalActive) {
+                  if ((!interGal && !tidalActive) || (interGal && isolate)) {
                     h = nextGas[h]!;
                     continue;
                   }
@@ -1319,44 +1042,63 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
       }
     }
 
+    // Dissipated shock energy per unit gas plus nuclear inflow, in the old 4.8 : 6.5 weighting but
+    // without the 2.2 clamp that pinned every collision at the same (saturated) value.
     const meanShock = stepShockEnergy / Math.max(nGasTotal * 0.06, 1.0);
     const nucFrac = tidalActive ? nuclearGasCount / Math.max(nGasTotal, 1) : 0.0;
-    const instMult = 1.0 + 4.8 * Math.min(meanShock, 2.2) + 6.5 * Math.max(nucFrac - 0.065, 0.0);
-    curShockSfrMult = tidalActive ? curShockSfrMult * 0.80 + instMult * 0.20 : 1.0;
+    const instRate = meanShock + 1.35 * Math.max(nucFrac - 0.065, 0.0);
+    curShockRate = tidalActive ? curShockRate * 0.80 + instRate * 0.20 : 0.0;
+    // The burst draws on a finite reservoir: an isolated twin turns its gas into stars on the
+    // depletion time, a merger at enhancement E does so E times faster, so the excess is (E - 1).
+    excessGasConsumed +=
+      ((sfrEnhancementFromShock(curShockRate) - 1.0) * MERGER_DT * MERGER_TIME_UNIT_MYR) / GAS_DEPLETION_TIME_MYR;
   };
 
   const recordSnap = (snapIdx: number, stepK: number): void => {
     const co = stepK * 6;
     coreSnaps.set(coreTrackPos.subarray(co, co + 6), snapIdx * 6);
-    const c0x = coreTrackPos[co + 0]!, c0y = coreTrackPos[co + 1]!, c0z = coreTrackPos[co + 2]!;
-    const c1x = coreTrackPos[co + 3]!, c1y = coreTrackPos[co + 4]!, c1z = coreTrackPos[co + 5]!;
-    const cPrevK = Math.max(0, stepK - 1) * 6;
-    const invDt = stepK > 0 ? 1.0 / MERGER_DT : 0.0;
-    const vc0x = (c0x - coreTrackPos[cPrevK + 0]!) * invDt;
-    const vc0y = (c0y - coreTrackPos[cPrevK + 1]!) * invDt;
-    const vc0z = (c0z - coreTrackPos[cPrevK + 2]!) * invDt;
-    const vc1x = (c1x - coreTrackPos[cPrevK + 3]!) * invDt;
-    const vc1y = (c1y - coreTrackPos[cPrevK + 4]!) * invDt;
-    const vc1z = (c1z - coreTrackPos[cPrevK + 5]!) * invDt;
-
-    const po = snapIdx * nTracers * 3;
-    posSnaps.set(xs, po);
-    for (let i = 0; i < nTracers; i++) {
-      const o = i * 3;
-      const isG1 = galArr[i] === 1;
-      const dvx = vs[o + 0]! - (isG1 ? vc1x : vc0x);
-      const dvy = vs[o + 1]! - (isG1 ? vc1y : vc0y);
-      const dvz = vs[o + 2]! - (isG1 ? vc1z : vc0z);
-      const vn = Math.max(Math.hypot(dvx, dvy, dvz), 1e-6);
-      tanSnaps[po + o + 0] = dvx / vn;
-      tanSnaps[po + o + 1] = dvy / vn;
-      tanSnaps[po + o + 2] = dvz / vn;
+    posSnaps.set(xs, snapIdx * nTracers * 3);
+    const ro = snapIdx * nRefRings * 3;
+    for (let k = 0; k < nRefRings; k++) {
+      const G = gals[refGal[k]! as 0 | 1];
+      const x = refX[k * 3]!, y = refX[k * 3 + 1]!, z = refX[k * 3 + 2]!;
+      const a = x * G.e1[0] + y * G.e1[1] + z * G.e1[2];
+      const b = x * G.e2[0] + y * G.e2[1] + z * G.e2[2];
+      refSnaps[ro + k * 3 + 0] = Math.hypot(a, b);
+      refSnaps[ro + k * 3 + 1] = refPhase[k]!;
+      refSnaps[ro + k * 3 + 2] = x * G.n[0] + y * G.n[1] + z * G.n[2];
     }
+    shockSnaps[snapIdx] = curShockRate;
+    gasSnaps[snapIdx] = Math.exp(-excessGasConsumed);
+  };
 
-    const go = snapIdx * Math.max(nGasTotal, 1);
-    gasShockSnaps.set(gasShock, go);
-    gasDensSnaps.set(gasDens, go);
-    shockMultSnaps[snapIdx] = curShockSfrMult;
+  // Reference-ring KDK, the same scheme and step as the perturbed tracers, in the progenitor's own
+  // potential only (companion mass zero, so no tide and no indirect term).
+  const refAcc: [number, number, number] = [0, 0, 0];
+  const kickRef = (hStep: number): void => {
+    for (let k = 0; k < nRefRings; k++) {
+      const G = gals[refGal[k]! as 0 | 1];
+      accelFromGalaxy3D(G, refX[k * 3]!, refX[k * 3 + 1]!, refX[k * 3 + 2]!, 1.0, refAcc);
+      refV[k * 3] = refV[k * 3]! + refAcc[0] * hStep;
+      refV[k * 3 + 1] = refV[k * 3 + 1]! + refAcc[1] * hStep;
+      refV[k * 3 + 2] = refV[k * 3 + 2]! + refAcc[2] * hStep;
+    }
+  };
+  const driftRef = (): void => {
+    for (let k = 0; k < nRefRings; k++) {
+      const G = gals[refGal[k]! as 0 | 1];
+      for (let a = 0; a < 3; a++) refX[k * 3 + a] = refX[k * 3 + a]! + refV[k * 3 + a]! * MERGER_DT;
+      const x = refX[k * 3]!, y = refX[k * 3 + 1]!, z = refX[k * 3 + 2]!;
+      const ang = Math.atan2(
+        x * G.e2[0] + y * G.e2[1] + z * G.e2[2],
+        x * G.e1[0] + y * G.e1[1] + z * G.e1[2],
+      );
+      let d = ang - refPrevAng[k]!;
+      if (d > Math.PI) d -= 2.0 * Math.PI;
+      else if (d < -Math.PI) d += 2.0 * Math.PI;
+      refPhase[k] = refPhase[k]! + d;
+      refPrevAng[k] = ang;
+    }
   };
 
   const a0Out: [number, number, number] = [0, 0, 0];
@@ -1394,6 +1136,14 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
       accelFromGalaxy3D(gals[1], dx1, dy1, dz1, wSat, a1Out);
 
       const isG1 = galArr[i] === 1;
+      if (isolate) {
+        // Own potential only: the zero-companion-mass reference of the flow map.
+        const own = isG1 ? a1Out : a0Out;
+        vs[o + 0] = vs[o + 0]! + own[0] * hStep;
+        vs[o + 1] = vs[o + 1]! + own[1] * hStep;
+        vs[o + 2] = vs[o + 2]! + own[2] * hStep;
+        continue;
+      }
       const u2Bind = isG1
         ? (dx1 * dx1 + dy1 * dy1 + dz1 * dz1) * invBindR21
         : (dx0 * dx0 + dy0 * dy0 + dz0 * dz0) * invBindR20;
@@ -1441,12 +1191,15 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
     recordSnap(snapPtr++, 0);
   }
   kickTracers(0, MERGER_DT * 0.5);
+  kickRef(MERGER_DT * 0.5);
   for (let st = 0; st < totalSteps; st++) {
     for (let j = 0; j < nTracers * 3; j++) {
       xs[j] = xs[j]! + vs[j]! * MERGER_DT;
     }
+    driftRef();
     const nextSt = st + 1;
     kickTracers(nextSt, nextSt === totalSteps ? MERGER_DT * 0.5 : MERGER_DT);
+    kickRef(nextSt === totalSteps ? MERGER_DT * 0.5 : MERGER_DT);
     if (nextSt % GAS_COLL_EVERY === 0) {
       runCollisionalGasAndTailSelfGravity(nextSt, MERGER_DT * GAS_COLL_EVERY);
     }
@@ -1473,21 +1226,17 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
   const sim: CachedMergerSim = {
     nTracers,
     nStellar,
-    n0Stellar,
     sheetsMeta,
-    gasMeta,
+    nRefRings,
     nSnapsChosen,
     nSnapsFuture,
     coreSnaps,
     posSnaps,
-    tanSnaps,
-    gasShockSnaps,
-    gasDensSnaps,
-    shockMultSnaps,
-    r0Arr,
-    rInitArr,
-    galArr,
-    roleArr,
+    refSnaps,
+    shockSnaps,
+    gasSnaps,
+    snapSteps: Int32Array.from(snapSteps),
+    firstPeriStep,
     gals,
     orbitNormal: lOrb,
     frameCentre: [midX, midY, midZ],
@@ -1504,11 +1253,27 @@ function buildMergerSim(p: ProceduralGalaxyParams): CachedMergerSim {
 }
 
 /**
- * Evaluate the cached self-consistent 3-component N-body + Lagrangian Phase-Sheet + Collisional Sticky-Gas
- * two-galaxy merger at timeline coordinate `params.mTime` (`mTime = 10.0` => preset's exact chosen `mStage`).
+ * Shock dissipation rate at which the galaxy-wide SFR enhancement reaches ~76% of its cap
+ * (tanh(1)). Calibrated against the preset encounters so a first-passage collision lands near
+ * x2-3 and only a sustained nuclear inflow approaches the x3.5 cap.
  */
-export function evaluateDynamicalMerger(p: ProceduralGalaxyParams): EvaluatedMergerState {
-  const sim = buildMergerSim(p);
+const SHOCK_RATE_SCALE = 8.0;
+
+/** Bounded galaxy-wide SFR enhancement from a shock dissipation rate. */
+export function sfrEnhancementFromShock(rate: number): number {
+  return 1.0 + (MERGER_SFR_ENHANCEMENT_CAP - 1.0) * Math.tanh(Math.max(rate, 0.0) / SHOCK_RATE_SCALE);
+}
+
+/**
+ * Evaluate the cached two-galaxy integration at timeline coordinate `params.mTime`
+ * (`mTime = 10.0` => the preset's exact chosen `mStage`) as cores plus one flow map per disc
+ * progenitor. Nothing here is a density: emitters own the light, the map only moves it.
+ */
+export function evaluateDynamicalMerger(
+  p: ProceduralGalaxyParams,
+  opts: MergerEvalOptions = {},
+): EvaluatedMergerState {
+  const sim = buildMergerSim(p, opts);
   const mTime = p.mTime ?? MERGER_DEFAULT_MTIME;
   const n1 = sim.nSnapsChosen;
   const n2 = sim.nSnapsFuture;
@@ -1539,6 +1304,10 @@ export function evaluateDynamicalMerger(p: ProceduralGalaxyParams): EvaluatedMer
 
   const co0 = s0 * 6;
   const co1 = s1 * 6;
+  const coreAt = (snap: number, gal: 0 | 1): [number, number, number] => {
+    const o = snap * 6 + gal * 3;
+    return [sim.coreSnaps[o]!, sim.coreSnaps[o + 1]!, sim.coreSnaps[o + 2]!];
+  };
   const rawC0x = sim.coreSnaps[co0 + 0]! * b0 + sim.coreSnaps[co1 + 0]! * alpha;
   const rawC0y = sim.coreSnaps[co0 + 1]! * b0 + sim.coreSnaps[co1 + 1]! * alpha;
   const rawC0z = sim.coreSnaps[co0 + 2]! * b0 + sim.coreSnaps[co1 + 2]! * alpha;
@@ -1581,246 +1350,79 @@ export function evaluateDynamicalMerger(p: ProceduralGalaxyParams): EvaluatedMer
     0.45 * sim.gals[1].rd,
   );
 
-  const po0 = s0 * sim.nTracers * 3;
-  const po1 = s1 * sim.nTracers * 3;
-
-  // Build interpolated structured 2D polar Lagrangian sheets
-  const sheets: MergerLagrangianSheet[] = [];
-  const tracers: MergerTracerSample[] = [];
-
+  // Displacement is taken at each bracketing snapshot exactly and then blended, so the snapshot
+  // interpolation of orbiting positions (which cuts chords) never leaks into the map.
+  const flows: [MergerFlowLattice | null, MergerFlowLattice | null] = [null, null];
   for (const sm of sim.sheetsMeta) {
-    const nVerts = sm.nR * sm.nPhi;
-    const pos = new Float32Array(nVerts * 3);
-    const tan = new Float32Array(nVerts * 3);
-    const tidalStretch = new Float32Array(nVerts);
-    const core = sm.gal === 0 ? c0 : c1;
-    const rJac = sm.gal === 0 ? rJacobi0 : rJacobi1;
     const G = sim.gals[sm.gal];
-
-    for (let k = 0; k < nVerts; k++) {
-      const i = sm.offset + k;
-      const o = i * 3;
-      const x = ((sim.posSnaps[po0 + o]! * b0 + sim.posSnaps[po1 + o]! * alpha) - fcx) * sc;
-      const y = ((sim.posSnaps[po0 + o + 1]! * b0 + sim.posSnaps[po1 + o + 1]! * alpha) - fcy) * sc;
-      const z = ((sim.posSnaps[po0 + o + 2]! * b0 + sim.posSnaps[po1 + o + 2]! * alpha) - fcz) * sc;
-      let tx = sim.tanSnaps[po0 + o]! * b0 + sim.tanSnaps[po1 + o]! * alpha;
-      let ty = sim.tanSnaps[po0 + o + 1]! * b0 + sim.tanSnaps[po1 + o + 1]! * alpha;
-      let tz = sim.tanSnaps[po0 + o + 2]! * b0 + sim.tanSnaps[po1 + o + 2]! * alpha;
-      const tn = Math.max(Math.hypot(tx, ty, tz), 1e-6);
-      tx /= tn;
-      ty /= tn;
-      tz /= tn;
-
-      const ko = k * 3;
-      pos[ko] = x;
-      pos[ko + 1] = y;
-      pos[ko + 2] = z;
-      tan[ko] = tx;
-      tan[ko + 1] = ty;
-      tan[ko + 2] = tz;
-
-      const rCur = Math.hypot(x - core[0], y - core[1], z - core[2]) / Math.max(sc, 1e-4);
-      const st = rCur / Math.max(sm.rInit[k]!, 0.08);
-      tidalStretch[k] = st;
-
-      tracers.push({
-        x,
-        y,
-        z,
-        tx,
-        ty,
-        tz,
-        nx: G.n[0],
-        ny: G.n[1],
-        nz: G.n[2],
-        gal: sm.gal,
-        r0Norm: sm.r0Norm[k]!,
-        tidalStretch: st,
-        jacobiRatio: rCur / rJac,
-        role: (sim.roleArr[i] ?? 1) as 0 | 1 | 2 | 3,
-        shock: 0,
-        gasDens: 0,
-        isTdg: false,
-      });
-    }
-
-    sheets.push({
-      gal: sm.gal,
-      nR: sm.nR,
-      nPhi: sm.nPhi,
-      pos,
-      tan,
-      r0Norm: sm.r0Norm,
-      armWeight: sm.armWeight,
-      quadLumWeight: sm.quadLumWeight,
-      quadCdf: sm.quadCdf,
-      tidalStretch,
-      initQuadArea: sm.initQuadArea,
-    });
-  }
-
-  // Dry elliptical fallback tracers (if both galaxies are pure ellipticals)
-  if (sheets.length === 0 && sim.nTracers > 0) {
-    for (let i = 0; i < sim.nTracers; i++) {
-      const o = i * 3;
-      const x = ((sim.posSnaps[po0 + o]! * b0 + sim.posSnaps[po1 + o]! * alpha) - fcx) * sc;
-      const y = ((sim.posSnaps[po0 + o + 1]! * b0 + sim.posSnaps[po1 + o + 1]! * alpha) - fcy) * sc;
-      const z = ((sim.posSnaps[po0 + o + 2]! * b0 + sim.posSnaps[po1 + o + 2]! * alpha) - fcz) * sc;
-      let tx = sim.tanSnaps[po0 + o]! * b0 + sim.tanSnaps[po1 + o]! * alpha;
-      let ty = sim.tanSnaps[po0 + o + 1]! * b0 + sim.tanSnaps[po1 + o + 1]! * alpha;
-      let tz = sim.tanSnaps[po0 + o + 2]! * b0 + sim.tanSnaps[po1 + o + 2]! * alpha;
-      const tn = Math.max(Math.hypot(tx, ty, tz), 1e-6);
-      const gal = (sim.galArr[i] ?? 0) as 0 | 1;
-      const core = gal === 0 ? c0 : c1;
-      const rCur = Math.hypot(x - core[0], y - core[1], z - core[2]) / Math.max(sc, 1e-4);
-      tracers.push({
-        x,
-        y,
-        z,
-        tx: tx / tn,
-        ty: ty / tn,
-        tz: tz / tn,
-        nx: 0,
-        ny: 0,
-        nz: 1,
-        gal,
-        r0Norm: sim.r0Arr[i]!,
-        tidalStretch: rCur / Math.max(sim.rInitArr[i]!, 0.12),
-        jacobiRatio: rCur / (gal === 0 ? rJacobi0 : rJacobi1),
-        role: 0,
-        shock: 0,
-        gasDens: 0,
-        isTdg: false,
-      });
-    }
-  }
-
-  // Build interpolated structured collisional gas samples + shock-weighted 3D overlap centre!
-  const nGasTotal = sim.gasMeta.reduce((s, gm) => s + gm.nR * gm.nPhi, 0);
-  const go0 = s0 * Math.max(nGasTotal, 1);
-  const go1 = s1 * Math.max(nGasTotal, 1);
-  const gasTracers: MergerGasSample[] = [];
-  let shockWsum = 0.0;
-  let ovX = 0.0, ovY = 0.0, ovZ = 0.0;
-
-  for (const gm of sim.gasMeta) {
-    const nG = gm.nR * gm.nPhi;
-    const core = gm.gal === 0 ? c0 : c1;
-    const rJac = gm.gal === 0 ? rJacobi0 : rJacobi1;
-    const G = sim.gals[gm.gal];
-    const gasBase = gm.offset - sim.nStellar;
-
-    // First decode positions for azimuthal ring segment lengths
-    const gxArr = new Float32Array(nG);
-    const gyArr = new Float32Array(nG);
-    const gzArr = new Float32Array(nG);
-    for (let k = 0; k < nG; k++) {
-      const o = (gm.offset + k) * 3;
-      gxArr[k] = ((sim.posSnaps[po0 + o]! * b0 + sim.posSnaps[po1 + o]! * alpha) - fcx) * sc;
-      gyArr[k] = ((sim.posSnaps[po0 + o + 1]! * b0 + sim.posSnaps[po1 + o + 1]! * alpha) - fcy) * sc;
-      gzArr[k] = ((sim.posSnaps[po0 + o + 2]! * b0 + sim.posSnaps[po1 + o + 2]! * alpha) - fcz) * sc;
-    }
-
-    for (let ir = 0; ir < gm.nR; ir++) {
-      for (let ip = 0; ip < gm.nPhi; ip++) {
-        const k = ir * gm.nPhi + ip;
-        const kNext = ir * gm.nPhi + ((ip + 1) % gm.nPhi);
-        const i = gm.offset + k;
-        const o = i * 3;
-        const x = gxArr[k]!, y = gyArr[k]!, z = gzArr[k]!;
-        const nxP = gxArr[kNext]!, nyP = gyArr[kNext]!, nzP = gzArr[kNext]!;
-        const segLen = Math.hypot(nxP - x, nyP - y, nzP - z);
-
-        let tx = sim.tanSnaps[po0 + o]! * b0 + sim.tanSnaps[po1 + o]! * alpha;
-        let ty = sim.tanSnaps[po0 + o + 1]! * b0 + sim.tanSnaps[po1 + o + 1]! * alpha;
-        let tz = sim.tanSnaps[po0 + o + 2]! * b0 + sim.tanSnaps[po1 + o + 2]! * alpha;
-        if (segLen > 1e-4 && segLen < 0.34 * sc) {
-          tx = (nxP - x) / segLen;
-          ty = (nyP - y) / segLen;
-          tz = (nzP - z) / segLen;
-        } else {
-          const tn = Math.max(Math.hypot(tx, ty, tz), 1e-6);
-          tx /= tn;
-          ty /= tn;
-          tz /= tn;
+    const nVerts = sm.nR * sm.nPhi;
+    const disp = new Float32Array(nVerts * 3);
+    const stretch = new Float32Array(nVerts);
+    const refR = new Float64Array(sm.nR);
+    const refPhase = new Float64Array(sm.nR);
+    const refZ = new Float64Array(sm.nR);
+    for (const [snap, w] of [[s0, b0], [s1, alpha]] as const) {
+      if (w <= 0) continue;
+      const core = coreAt(snap, sm.gal);
+      const ro = snap * sim.nRefRings * 3;
+      const po = snap * sim.nTracers * 3;
+      for (let ir = 0; ir < sm.nR; ir++) {
+        const k = sm.refBase + ir;
+        const rr = sim.refSnaps[ro + k * 3]!;
+        const ph = sim.refSnaps[ro + k * 3 + 1]!;
+        const rz = sim.refSnaps[ro + k * 3 + 2]!;
+        refR[ir] = refR[ir]! + w * rr;
+        refPhase[ir] = refPhase[ir]! + w * ph;
+        refZ[ir] = refZ[ir]! + w * rz;
+        for (let ip = 0; ip < sm.nPhi; ip++) {
+          const node = ir * sm.nPhi + ip;
+          const o = (sm.offset + node) * 3;
+          const th = (2.0 * Math.PI * ip) / sm.nPhi + ph;
+          const ct = Math.cos(th);
+          const st = Math.sin(th);
+          let r2 = 0.0;
+          for (let a = 0; a < 3; a++) {
+            const rel = sim.posSnaps[po + o + a]! - core[a]!;
+            const ref = rr * (ct * G.e1[a]! + st * G.e2[a]!) + rz * G.n[a]!;
+            disp[node * 3 + a] = disp[node * 3 + a]! + w * (rel - ref);
+            r2 += rel * rel;
+          }
+          stretch[node] = stretch[node]! + (w * Math.sqrt(r2)) / Math.max(sm.rInit[ir]!, 1e-4);
         }
-
-        const rCur = Math.hypot(x - core[0], y - core[1], z - core[2]) / Math.max(sc, 1e-4);
-        const st = rCur / Math.max(gm.rInit[k]!, 0.08);
-        const gGlobal = gasBase + k;
-        const shock = sim.gasShockSnaps[go0 + gGlobal]! * b0 + sim.gasShockSnaps[go1 + gGlobal]! * alpha;
-        const dens = sim.gasDensSnaps[go0 + gGlobal]! * b0 + sim.gasDensSnaps[go1 + gGlobal]! * alpha;
-        // Self-gravitating outer Tidal Dwarf Galaxy condensation: outer tidal tail (`rCur > 1.75 r_d` & `st > 1.55`)
-        // WITH genuine local gas overdensity (`dens > 2.35`), NOT uniform diffuse outer tail!
-        const isTdg = rCur > 1.75 * G.rd && st > 1.52 && dens > 2.35;
-        const inNuclearInflow = rCur < 0.25 * G.rd;
-
-        if (shock > 0.015) {
-          shockWsum += shock;
-          ovX += shock * x;
-          ovY += shock * y;
-          ovZ += shock * z;
-        }
-
-        gasTracers.push({
-          x,
-          y,
-          z,
-          tx,
-          ty,
-          tz,
-          nx: G.n[0],
-          ny: G.n[1],
-          nz: G.n[2],
-          segLen,
-          nextX: nxP,
-          nextY: nyP,
-          nextZ: nzP,
-          gal: gm.gal,
-          r0Norm: gm.r0Norm[k]!,
-          tidalStretch: st,
-          jacobiRatio: rCur / rJac,
-          role: 3,
-          shock,
-          gasDens: dens,
-          isTdg,
-          inNuclearInflow,
-        });
       }
     }
+    flows[sm.gal] = { gal: sm.gal, nR: sm.nR, nPhi: sm.nPhi, refR, refPhase, refZ, disp, stretch };
   }
 
-  const shockSfrMultiplier = Math.max(
-    1.0,
-    sim.shockMultSnaps[s0]! * b0 + sim.shockMultSnaps[s1]! * alpha,
-  );
-  const wOvFallback = 1.0 / (1.0 + Math.sqrt(m1));
-  const overlapCentre: [number, number, number] =
-    shockWsum > 0.05
-      ? [ovX / shockWsum, ovY / shockWsum, ovZ / shockWsum]
-      : [
-          c0[0] * (1.0 - wOvFallback) + c1[0] * wOvFallback,
-          c0[1] * (1.0 - wOvFallback) + c1[1] * wOvFallback,
-          c0[2] * (1.0 - wOvFallback) + c1[2] * wOvFallback,
-        ];
-  // Physical causal overlap strength driven strictly by collisional shock dissipation (0.0 during pre-pericentre infall!)
-  const overlapStrength = clamp((shockSfrMultiplier - 1.02) / 3.2, 0.0, 1.0);
+  const shockDissipation = Math.max(0.0, sim.shockSnaps[s0]! * b0 + sim.shockSnaps[s1]! * alpha);
+  const gasFraction = sim.gasSnaps[s0]! * b0 + sim.gasSnaps[s1]! * alpha;
+  const sfrEnhancement = sfrEnhancementFromShock(shockDissipation);
+  const stepNow = sim.snapSteps[s0]! * b0 + sim.snapSteps[s1]! * alpha;
+  const lastStep = sim.snapSteps[sim.snapSteps.length - 1]!;
+  const timeSincePericentre =
+    sim.firstPeriStep > lastStep ? -Infinity : (stepNow - sim.firstPeriStep) * MERGER_DT;
 
   return {
     core0: c0,
     core1: c1,
+    coreSim: [
+      [rawC0x, rawC0y, rawC0z],
+      [rawC1x, rawC1y, rawC1z],
+    ],
     unframedBarycentre,
     orbitNormal: sim.orbitNormal,
     sep,
     unframedSep,
     scaleFactor: sc,
+    frameCentre: sim.frameCentre,
     gals: sim.gals,
-    sheets,
-    tracers,
-    gasTracers,
-    overlapCentre,
-    overlapStrength,
-    shockSfrMultiplier,
+    flows,
+    jacobiR: [rJacobi0, rJacobi1],
+    sfrEnhancement,
+    shockDissipation,
+    gasFraction,
+    starburstGain: sfrEnhancement * gasFraction,
+    timeSincePericentre,
     periRadii: sim.periRadii,
     apoRadii: sim.apoRadii,
   };

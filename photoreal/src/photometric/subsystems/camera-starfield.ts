@@ -7,22 +7,22 @@ import {
   type CameraState,
 } from '../../rosse-core/camera';
 import { pcg4d } from '../../rosse-core/rng';
-import {
-  evaluateDynamicalMerger,
-  isDynamicalMergerEnabled,
-  sampleMergerLagrangianSheet,
-  type EvaluatedMergerState,
-} from '../sim/merger-sim';
+import { deformSplatRange } from '../scene/deformation';
+import { buildGalaxyScene, type GalaxyScene } from '../scene/galaxy-spec';
+import { resolvedStarLumOf } from '../scene/populations';
+import { isDynamicalMergerEnabled } from '../sim/merger-sim';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
   SplatComponent,
   SplatProvenance,
+  type ProceduralGalaxyParams,
 } from '../types';
 import { solveSersicMge15 } from './diffuse-stellar';
 import {
   barTipRadius,
   boxMullerF32,
+  buildGalaxyStructureContext,
   evalBarSweptGap,
   evalDiscWarpZ,
   evalSpiralKinematics,
@@ -118,7 +118,11 @@ function sampleStarPowerLawLf(uLf: number, logAge: number): number {
   return maxPhysicalStarLum1e6LsunR(logAge) * (0.035 + subgiant + giant + beacon);
 }
 
-// Precomputed 32^3 3D merger tracer density/SF/dust lookup volume (built in <0.25ms on setModel)
+// World-space 32^3 density / star-forming / dust lookup for a composed (multi-galaxy) scene, used
+// only by dynamic octree refinement, which asks "how much galaxy is here?" at world positions.
+// It is built by forward-mapping each galaxy's own canonical fields through its deformation map,
+// so it inherits the one galaxy model and needs no inverse map. Interim until canonical-space star
+// streaming (track G4) removes it.
 const MERGER_GRID_N = 32;
 const MERGER_GRID_BOUND = 4.6;
 
@@ -130,90 +134,106 @@ interface MergerDensityVolume {
   c1: [number, number, number];
 }
 
-function buildMergerDensityVolume(
-  ctx: GalaxyStructureContext,
-  mState: EvaluatedMergerState,
-): MergerDensityVolume {
+// Canonical sampling grid: radius (area-weighted midpoints), azimuth, and height levels dense near
+// the mid-plane but reaching the bulge and thick disc.
+const VOL_NR = 36;
+const VOL_NPHI = 72;
+const VOL_R_MAX = 4.6;
+const VOL_Z = [-0.7, -0.38, -0.18, -0.07, 0.0, 0.07, 0.18, 0.38, 0.7];
+
+function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStructureContext[]): MergerDensityVolume {
   const N = MERGER_GRID_N;
   const tot = N * N * N;
   const dens = new Float32Array(tot);
   const sf = new Float32Array(tot);
   const dust = new Float32Array(tot);
-  const p = ctx.params;
-  const isDry = mState.gals[0].type === 'elliptical' && mState.gals[1].type === 'elliptical';
-  const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.2);
   const invSpan = N / (2.0 * MERGER_GRID_BOUND);
+  const voxelVol = Math.pow((2.0 * MERGER_GRID_BOUND) / N, 3);
+  const dZ = VOL_Z.map((_, k) => {
+    const lo = k === 0 ? VOL_Z[0]! - (VOL_Z[1]! - VOL_Z[0]!) * 0.5 : 0.5 * (VOL_Z[k - 1]! + VOL_Z[k]!);
+    const hi =
+      k === VOL_Z.length - 1
+        ? VOL_Z[k]! + (VOL_Z[k]! - VOL_Z[k - 1]!) * 0.5
+        : 0.5 * (VOL_Z[k]! + VOL_Z[k + 1]!);
+    return hi - lo;
+  });
+  const smp = { x: [0, 0, 0] as [number, number, number], J: new Float64Array(9), stretch: 1, unbound: false };
 
-  const splatToGrid = (
-    wx: number,
-    wy: number,
-    wz: number,
-    wD: number,
-    wSf: number,
-    wDu: number,
-  ): void => {
-    const gx = Math.floor((wx + MERGER_GRID_BOUND) * invSpan);
-    const gy = Math.floor((wy + MERGER_GRID_BOUND) * invSpan);
-    const gz = Math.floor((wz + MERGER_GRID_BOUND) * invSpan);
-    for (let dz = -1; dz <= 1; dz++) {
-      const iz = gz + dz;
-      if (iz < 0 || iz >= N) continue;
-      for (let dy = -1; dy <= 1; dy++) {
-        const iy = gy + dy;
-        if (iy < 0 || iy >= N) continue;
-        for (let dx = -1; dx <= 1; dx++) {
-          const ix = gx + dx;
-          if (ix < 0 || ix >= N) continue;
-          const k = Math.exp(-0.65 * (dx * dx + dy * dy + dz * dz));
-          const idx = (iz * N + iy) * N + ix;
-          dens[idx] = dens[idx]! + wD * k;
-          sf[idx] = sf[idx]! + wSf * k;
-          dust[idx] = dust[idx]! + wDu * k;
+  // Cloud-in-cell deposit of a canonical mass element at world position (wx, wy, wz).
+  const deposit = (wx: number, wy: number, wz: number, wD: number, wSf: number, wDu: number): void => {
+    const fx = (wx + MERGER_GRID_BOUND) * invSpan - 0.5;
+    const fy = (wy + MERGER_GRID_BOUND) * invSpan - 0.5;
+    const fz = (wz + MERGER_GRID_BOUND) * invSpan - 0.5;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const iz = Math.floor(fz);
+    const tx = fx - ix;
+    const ty = fy - iy;
+    const tz = fz - iz;
+    for (let dz = 0; dz <= 1; dz++) {
+      const jz = iz + dz;
+      if (jz < 0 || jz >= N) continue;
+      const wz2 = dz === 0 ? 1 - tz : tz;
+      for (let dy = 0; dy <= 1; dy++) {
+        const jy = iy + dy;
+        if (jy < 0 || jy >= N) continue;
+        const wy2 = (dy === 0 ? 1 - ty : ty) * wz2;
+        for (let dx = 0; dx <= 1; dx++) {
+          const jx = ix + dx;
+          if (jx < 0 || jx >= N) continue;
+          const w = (dx === 0 ? 1 - tx : tx) * wy2;
+          const idx = (jz * N + jy) * N + jx;
+          dens[idx] = dens[idx]! + wD * w;
+          sf[idx] = sf[idx]! + wSf * w;
+          dust[idx] = dust[idx]! + wDu * w;
         }
       }
     }
   };
 
-  // 1. Splat smooth progenitor spheroid cores directly (zero elliptical tracer shot-noise!)
-  for (let gIdx = 0 as 0 | 1; gIdx <= 1; gIdx = (gIdx + 1) as 0 | 1) {
-    const G = mState.gals[gIdx];
-    const core = gIdx === 0 ? mState.core0 : mState.core1;
-    const bW = G.mass * G.bulgeFrac * 1.35;
-    splatToGrid(core[0], core[1], core[2], bW, 0.0, 0.0);
-  }
-
-  // 2. Splat continuous 2D Lagrangian stellar phase-sheet quads (skipping isolated torn outliers!)
-  for (let sIdx = 0; sIdx < mState.sheets.length; sIdx++) {
-    const sh = mState.sheets[sIdx]!;
-    const nQuads = Math.max(1, sh.nR - 1) * sh.nPhi;
-    for (let qIdx = 0; qIdx < nQuads; qIdx++) {
-      const pt = sampleMergerLagrangianSheet(sh, qIdx, 0.5, 0.5, mState.scaleFactor);
-      if (pt.torn) continue;
-      const wQ = (sh.quadLumWeight[qIdx] ?? 0.5) * 0.12;
-      // Outer stretched stellar tails carry ZERO diffuse SF so dynamic octree refinement never makes confetti puffs!
-      const sfArm = !isDry && pt.tidalStretch < 1.38 ? pt.armWeight * 0.45 * knotsCont : 0.0;
-      splatToGrid(pt.x, pt.y, pt.z, wQ, wQ * sfArm, 0.0);
+  scene.galaxies.forEach((g, gi) => {
+    const ctx = ctxs[gi]!;
+    const map = g.map;
+    const s = map?.scale ?? 1;
+    // Canonical density per canonical volume -> the same density in the galaxy's own units.
+    const norm = (s * s * s) / voxelVol;
+    for (let ir = 0; ir < VOL_NR; ir++) {
+      const r0 = (ir / VOL_NR) * VOL_R_MAX;
+      const r1 = ((ir + 1) / VOL_NR) * VOL_R_MAX;
+      const r = Math.sqrt(0.5 * (r0 * r0 + r1 * r1));
+      const area = (Math.PI * (r1 * r1 - r0 * r0)) / VOL_NPHI;
+      for (let ip = 0; ip < VOL_NPHI; ip++) {
+        const phi = ((ip + 0.5) * 2.0 * Math.PI) / VOL_NPHI;
+        const cx = r * Math.cos(phi);
+        const cy = r * Math.sin(phi);
+        for (let iz = 0; iz < VOL_Z.length; iz++) {
+          const cz = VOL_Z[iz]!;
+          const loc = evalLocalGalaxyDensity3D(ctx, cx, cy, cz);
+          if (loc.totalDens <= 1e-6 && loc.dustDens <= 1e-6) continue;
+          const m = area * dZ[iz]! * norm;
+          let wx = cx;
+          let wy = cy;
+          let wz = cz;
+          if (map) {
+            map.map(cx, cy, cz, false, smp);
+            wx = smp.x[0];
+            wy = smp.x[1];
+            wz = smp.x[2];
+          }
+          deposit(wx, wy, wz, loc.totalDens * m, loc.totalDens * loc.sfFrac * m, loc.dustDens * m);
+        }
+      }
     }
-  }
+  });
 
-  // 3. Splat collisional sticky-gas shock lanes & self-gravitating TDGs for localized SF & dust!
-  for (let i = 0; i < mState.gasTracers.length; i++) {
-    const tr = mState.gasTracers[i]!;
-    const outerSuppress = tr.tidalStretch > 1.55 && !tr.isTdg && tr.shock < 0.08 ? 0.08 : 1.0;
-    const sfShock =
-      isDry
-        ? 0.0
-        : (0.12 + 1.85 * tr.shock + (tr.isTdg ? 1.65 : 0.0) + (tr.inNuclearInflow ? 1.15 : 0.0)) *
-          knotsCont *
-          outerSuppress;
-    const duShock =
-      (0.10 + 0.42 * Math.min(tr.shock, 1.5) + (tr.inNuclearInflow ? 0.25 : 0.0)) *
-      p.dust *
-      outerSuppress;
-    splatToGrid(tr.x, tr.y, tr.z, 0.045, sfShock * 0.10, duShock);
-  }
-
-  return { dens, sf, dust, c0: mState.core0, c1: mState.core1 };
+  const dyn = scene.dynamics;
+  return {
+    dens,
+    sf,
+    dust,
+    c0: dyn ? dyn.core0 : [0, 0, 0],
+    c1: dyn ? dyn.core1 : [0, 0, 0],
+  };
 }
 
 function sampleMergerVolume(
@@ -251,18 +271,16 @@ function sampleMergerVolume(
       }
     }
   }
-  const d0 = Math.hypot(x - vol.c0[0], y - vol.c0[1], (z - vol.c0[2]) * 1.6);
-  const d1 = Math.hypot(x - vol.c1[0], y - vol.c1[1], (z - vol.c1[2]) * 1.6);
-  const coreD = 1.45 * Math.exp(-d0 / 0.52) + 1.15 * Math.exp(-d1 / 0.48);
-  const tot = Math.min(gD + coreD, 4.2);
+  const d0 = Math.hypot(x - vol.c0[0], y - vol.c0[1], z - vol.c0[2]);
+  const d1 = Math.hypot(x - vol.c1[0], y - vol.c1[1], z - vol.c1[2]);
   const ang =
     d0 <= d1
       ? Math.atan2(y - vol.c0[1], x - vol.c0[0]) + Math.PI * 0.5
       : Math.atan2(y - vol.c1[1], x - vol.c1[0]) + Math.PI * 0.5;
   return {
-    totalDens: tot,
-    sfFrac: tot > 1e-3 ? Math.min(1.0, gSf / Math.max(tot * 0.55, 0.12)) : 0,
-    dustDens: Math.min(gDu, 2.8),
+    totalDens: gD,
+    sfFrac: gD > 1e-6 ? Math.min(1.0, gSf / gD) : 0,
+    dustDens: gDu,
     tangAngle: ang,
   };
 }
@@ -492,6 +510,354 @@ interface CachedCellEntry {
   sourceAnchors?: Int32Array;
 }
 
+/**
+ * Level-0 resolved stars of one isolated galaxy spec, in its canonical frame. `budgetNStellar` is the
+ * scene's macro budget (tier and scrub detection are scene-wide) and `countShare` this spec's share
+ * of the star count, so composing specs never multiplies the star budget.
+ */
+function generateBaseStars(
+  ctx: GalaxyStructureContext,
+  resolvedStarLum1e6LsunR: number,
+  budgetNStellar: number,
+  countShare: number,
+): { buf: Float32Array<ArrayBuffer>; count: number } {
+  const p = ctx.params;
+  const isScrub = budgetNStellar > 1800 && budgetNStellar <= 3500;
+  const budgets = tierBudgets(p.qualityTier, isScrub);
+  const rawTarget = budgetNStellar < 1000 ? 0 : budgets.baseResolvedStars;
+  // Smooth C1 star count scaling across wEllip (ZERO knots < 0.12 or bulge > 0.80 6.25x jump!)
+  const sfSignal = Math.min(
+    1.0,
+    Math.max(p.knots, (p.polarRing ?? 0) * 0.7, (p.collisionalRing ?? 0) * 0.8),
+  );
+  const ellipMult = 0.22 + 0.78 * smoothstep01(0.0, 0.45, sfSignal);
+  const countMult = ctx.wEllip * ellipMult + (1.0 - ctx.wEllip) * 1.0;
+  const nStars = Math.round(rawTarget * countMult * countShare);
+
+  if (nStars <= 0) {
+    return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
+  }
+
+  const writer = new SplatBufferWriter(nStars);
+  const seed = p.seed >>> 0;
+
+  const rEffBulge = Math.max(p.bulgeSize * (1.0 + 0.45 * ctx.wEllip), 0.06);
+  const mgeShells = solveSersicMge15(p.sersicN, rEffBulge, p.coreBreak ?? 0);
+  const mgeCdf = new Float64Array(mgeShells.length);
+  let cdfAcc = 0;
+  for (let k = 0; k < mgeShells.length; k++) {
+    cdfAcc += mgeShells[k]!.lumFrac;
+    mgeCdf[k] = cdfAcc;
+  }
+
+  const scratch = ensureBaseStarScratch(nStars);
+  let wSum = 0;
+
+  const sep = p.mergerSep ?? 0;
+  const sepStr = smoothstep01(0.0, 0.45, sep);
+  const coll = Math.min(Math.max(p.collisionalRing ?? 0, 0), 1.0);
+  const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
+  const polar = Math.min(Math.max(p.polarRing ?? 0, 0), 1.0);
+  const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.0);
+  const bulgeShare = ctx.wEllip * (1.0 - 0.45 * polar) + (1.0 - ctx.wEllip) * p.bulge * 0.30;
+
+  for (let i = 0; i < nStars; i++) {
+    const [h0, h1, h2, h3] = pcg4d(seed, STREAM_OCTREE_BASE, i, 0);
+    const [h4, h5, h6, h7] = pcg4d(seed, STREAM_OCTREE_BASE, i, 1);
+    const u0 = u32ToF01(h0);
+    const u1 = Math.max(u32ToF01(h1), 1e-6);
+    const u2 = Math.max(u32ToF01(h2), 1e-6);
+    const u3 = u32ToF01(h3);
+    const g1 = boxMullerF32(Math.max(u32ToF01(h4), 1e-6), u32ToF01(h5));
+    const g2 = boxMullerF32(Math.max(u32ToF01(h6), 1e-6), u32ToF01(h7));
+
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let w = 1.0;
+    let age = 8.5;
+    let logZ = 0.0;
+    let comp: number = SplatComponent.DISC;
+
+    if (u0 < bulgeShare) {
+      let shIdx = 0;
+      while (shIdx < mgeCdf.length - 1 && u1 > mgeCdf[shIdx]!) shIdx++;
+      const sig = mgeShells[shIdx]!.sigma;
+      const qFlat = Math.min(Math.max(p.bulgeFlat, 0.22), 1.0);
+      const gZ = boxMullerF32(u2, Math.max(u3, 1e-6));
+      const lx = g1 * sig;
+      const ly = g2 * sig * (p.prolate ? qFlat : 0.93);
+      const lz = gZ * sig * (p.prolate ? qFlat * 0.96 : qFlat);
+      const cB = Math.cos(ctx.barAngleRad);
+      const sB = Math.sin(ctx.barAngleRad);
+      x = cB * lx - sB * ly;
+      y = sB * lx + cB * ly;
+      z = lz;
+      age = 9.82 + 0.28 * u3;
+      logZ = Math.max(-1.2, 0.14 - 0.24 * Math.log10(Math.max(sig / rEffBulge, 0.05)));
+      w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
+      comp = SplatComponent.BULGE;
+    } else {
+      const uSub = (u0 - bulgeShare) / Math.max(1.0 - bulgeShare, 1e-5);
+      const collShare = 0.45 * coll;
+      const sepShare = 0.34 * sepStr;
+      const polarShare = 0.38 * polar;
+
+      if (collShare > 1e-4 && uSub < collShare) {
+        // Off-centre eccentric Cartwheel resolved stars (`cxRim = +0.24, cyRim = -0.09, qRim = 0.85, paRim = 0.34`)!
+        const cxRim = 0.24;
+        const cyRim = -0.09;
+        const rRimBase = 2.34;
+        const qRim = 0.85;
+        const paRim = 0.34;
+        const cPa = Math.cos(paRim);
+        const sPa = Math.sin(paRim);
+        const phi = 2 * Math.PI * u1;
+        if (u2 < 0.74) {
+          const dr = 0.32 * Math.pow(u3, 1.5);
+          const rLoc = rRimBase - dr + g1 * 0.036 + 0.04 * Math.sin(3.0 * phi + 1.1);
+          const lx = rLoc * Math.cos(phi);
+          const ly = rLoc * qRim * Math.sin(phi);
+          x = cxRim + cPa * lx - sPa * ly;
+          y = cyRim + sPa * lx + cPa * ly;
+          age = 6.42 + 2.1 * dr;
+        } else {
+          const r = 0.56 + u3 * 1.72;
+          x = cxRim * u3 + r * Math.cos(phi);
+          y = cyRim * u3 + r * qRim * Math.sin(phi);
+          age = 8.55 + 0.9 * u3;
+        }
+        z = g2 * 0.024;
+        logZ = -0.25;
+        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
+        comp = SplatComponent.RING;
+      } else if (sepShare > 1e-4 && uSub < collShare + sepShare) {
+        const sepSafe = Math.max(sep, 0.35);
+        const mAng = ((p.mergerAngleDeg ?? 38) * Math.PI) / 180;
+        const cx = sepSafe * Math.cos(mAng);
+        const cy = sepSafe * Math.sin(mAng);
+        const cz = sepSafe * 0.16 * Math.sin(mAng * 1.5);
+        const compScale =
+          Math.sqrt(Math.min(Math.max(p.mergerMassRatio ?? 0.55, 0.15), 1.0)) * 0.78;
+        if (u3 < 0.32) {
+          const isT1 = i % 2 === 0;
+          const s = u1;
+          const launch = isT1 ? mAng + Math.PI * 0.85 : mAng - 0.22;
+          const sweep = launch + (isT1 ? 1.55 : -1.45) * Math.pow(s, 0.85);
+          const rad = (0.65 + 3.8 * Math.pow(s, 1.08)) * (isT1 ? 1 : 0.92);
+          x = (isT1 ? 0 : cx) + rad * Math.cos(sweep) + g1 * 0.11;
+          y = (isT1 ? 0 : cy) + rad * Math.sin(sweep) + g2 * 0.11;
+          z = (isT1 ? 0 : cz) + (isT1 ? 0.55 : -0.62) * s * (1.2 - 0.5 * s);
+          age = 8.4 + 1.1 * s;
+        } else {
+          const r = Math.min(-(Math.log(u1) + Math.log(u2)) * 0.46 * compScale, 2.3 * compScale);
+          const phi = 2 * Math.PI * u3;
+          const tiltC = 0.58;
+          const ly = r * Math.sin(phi);
+          const lz = g2 * 0.03 * compScale;
+          x = cx + r * Math.cos(phi);
+          y = cy + Math.cos(tiltC) * ly - Math.sin(tiltC) * lz;
+          z = cz + Math.sin(tiltC) * ly + Math.cos(tiltC) * lz;
+          age = 6.7 + 2.6 * u2;
+        }
+        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
+      } else if (polarShare > 1e-4 && uSub < collShare + sepShare + polarShare) {
+        const tilt = ((p.polarTiltDeg ?? 84) * Math.PI) / 180;
+        const r = 1.48 + 0.86 * u2;
+        const armP = (i % 2) * Math.PI + 3.2 * Math.log(Math.max(r / 1.5, 0.2));
+        const phi = u1 < 0.65 ? armP + g1 * 0.22 : 2 * Math.PI * u1;
+        const ly = r * Math.sin(phi);
+        const lz = 0.06 * (r - 1.5) * Math.sin(phi) + g2 * 0.032;
+        x = r * Math.cos(phi);
+        y = Math.cos(tilt) * ly - Math.sin(tilt) * lz;
+        z = Math.sin(tilt) * ly + Math.cos(tilt) * lz;
+        age = 6.8 + 1.8 * u3;
+        logZ = -0.35;
+        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
+        comp = SplatComponent.RING;
+      } else {
+        let r = Math.min(-(Math.log(u1) + Math.log(u2)) * 0.56, 4.4);
+        let phi = 2 * Math.PI * u3;
+        const aBlend = Math.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
+        const aPos = smoothstep01(0.0, 0.38, Math.max(p.armStrength, 0.0));
+        let inArm = false;
+        let usedHubPos = false;
+
+        if (ctx.armsEff > 0 && (p.irregularMode ?? 0) < 0.35 && (i % 100) < 64) {
+          const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
+          if ((i % 100) < 36 && ctx.sfComplexes.length > 0 && aPos > 0.05) {
+            // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
+            const hub = sampleSfComplexHub(ctx, u1)!;
+            const kin = evalSpiralKinematics(ctx, hub.rShock);
+            const tMyr = 3.0 + 36.0 * u0;
+            const phiHub = hub.phiShock + kin.driftPerUnitTime * (0.22 + tMyr * 0.032);
+            const hx = hub.rShock * Math.cos(phiHub);
+            const hy = hub.rShock * Math.sin(phiHub);
+            const uEff = Math.max(u2, 0.11);
+            const rLoc = Math.min(
+              0.46 * hub.radius * Math.sqrt(Math.max(Math.pow(uEff, -1.15) - 1.0, 0.0)),
+              2.8 * hub.radius,
+            );
+            const ageDisp = 0.0028 * Math.pow(tMyr, 0.85);
+            const ctH = Math.cos(hub.tangentAngle);
+            const stH = Math.sin(hub.tangentAngle);
+            const dPar = rLoc * Math.cos(2.0 * Math.PI * u3) * 1.55 + g1 * (hub.radius * 0.25 + ageDisp);
+            const dPerp = rLoc * Math.sin(2.0 * Math.PI * u3) * 0.70 + g2 * (hub.radius * 0.20 + ageDisp);
+            const tx = hx + ctH * dPar - stH * dPerp;
+            const ty = hy + stH * dPar + ctH * dPerp;
+            const rHubPt = Math.max(Math.hypot(tx, ty), 0.08);
+            const phiHubPt = Math.atan2(ty, tx);
+            phi = phi + aPos * wrapAnglePi(phiHubPt - phi);
+            r = rHubPt;
+            x = r * Math.cos(phi);
+            y = r * Math.sin(phi);
+            inArm = true;
+            usedHubPos = true;
+          } else {
+            // Shifted Freeman (1970) exponential disc Gamma(2, 0.52) starting smoothly at rMin:
+            // eliminates Math.max(rMin, r) boundary ring at r=0.16 while keeping true inner-disc concentration!
+            r = rMin + Math.min(-(Math.log(u1) + Math.log(u2)) * 0.52, 3.55 - Math.min(rMin, 2.5));
+            const armK = i % ctx.armsEff;
+            const kin = evalSpiralKinematics(ctx, r);
+            const tMyr = 4.0 + 38.0 * u0;
+            const phaseTarget = kin.dustPhaseRad + kin.driftPerUnitTime * (0.24 + tMyr * 0.03);
+            const scatter = ((0.048 + 0.125 * p.flocc) / Math.max(ctx.armsEff * 0.5, 1)) * (1.7 - 0.7 * aBlend);
+            const phiArm = spiralArmAngleAtR(ctx, armK, r, phaseTarget) + g1 * scatter;
+            phi = phi + aPos * wrapAnglePi(phiArm - phi);
+            inArm = aPos > 0.05;
+          }
+        } else if (p.bar > 1e-3 && uSub < collShare + sepShare + polarShare + 0.18 * p.bar) {
+          const bLen = Math.max(p.barLen, 0.25);
+          const lx = (2 * u1 - 1) * bLen;
+          const ly = g1 * 0.13 * bLen;
+          x = Math.cos(ctx.barAngleRad) * lx - Math.sin(ctx.barAngleRad) * ly;
+          y = Math.sin(ctx.barAngleRad) * lx + Math.cos(ctx.barAngleRad) * ly;
+          r = Math.hypot(x, y);
+          phi = Math.atan2(y, x);
+          comp = SplatComponent.BAR;
+        }
+
+        if ((p.lopsidedM1 ?? 0) > 1e-3 && comp === SplatComponent.DISC) {
+          r *= 1.0 + (p.lopsidedM1 ?? 0) * 0.38 * Math.tanh(r) * Math.cos(phi - 0.6);
+          usedHubPos = false;
+        }
+
+        if (comp !== SplatComponent.BAR && !usedHubPos) {
+          x = r * Math.cos(phi);
+          y = r * Math.sin(phi);
+        }
+        const zScale = inArm ? Math.max(p.thick * 0.34, 0.014) : Math.max(p.thick * 0.62, 0.018);
+        z = evalDiscWarpZ(ctx, r, phi) + g2 * zScale;
+
+        const [baseAge, baseZ, qGate] = evalTngStellarPopulation(
+          ctx,
+          r,
+          Math.abs(g2) * zScale,
+          inArm ? 0.85 * aBlend : 0.04,
+          u0,
+        );
+        logZ = baseZ;
+        const uHr = u32ToF01(h0 ^ h5);
+        // Short-lived (<25 Myr) sapphire OB supergiants stay strictly confined to spiral arms (<1% inter-arm runaways),
+        // while phase-mixed (150 Myr - 1.2 Gyr) warm-white/golden A/F & red-clump giants populate the whole thin disc!
+        const youngGate = knotsCont * qGate;
+        const interArmOb = 0.010 * Math.exp(-r * 1.05);
+        const armObProb = (inArm ? 0.60 * aBlend : interArmOb) * youngGate;
+        const bStarProb = armObProb + (inArm ? 0.25 * youngGate : 0.30 * qGate);
+
+        if (comp === SplatComponent.BAR) {
+          age = 9.45 + 0.55 * uHr;
+        } else if (uHr < armObProb) {
+          age = 6.38 + 0.95 * (uHr / Math.max(armObProb, 1e-4));
+        } else if (uHr < bStarProb) {
+          const uInterm = (uHr - armObProb) / Math.max(bStarProb - armObProb, 1e-4);
+          age = inArm ? 7.35 + 1.05 * uInterm : 7.58 + 1.02 * uInterm;
+        } else if (uHr < 0.68) {
+          age = Math.min(baseAge, 8.75 + 0.72 * uHr);
+        } else {
+          age = 9.6 + 0.42 * (uHr - 0.68);
+        }
+
+        // Physics fix: ICM ram pressure displaces ONLY collisional gas-born young stars (<80 Myr)!
+        if (ram > 1e-4 && age < 7.9 && r > 1.02) {
+          const windDot = Math.cos(phi - ctx.ramAngleRad);
+          if (windDot > 0) {
+            const tail = ram * 0.92 * Math.pow(r - 1.0, 1.2) * windDot * (1.0 - smoothstep01(7.2, 7.9, age));
+            x += Math.cos(ctx.ramAngleRad) * tail;
+            y += Math.sin(ctx.ramAngleRad) * tail;
+            z -= 0.14 * tail;
+          }
+        }
+
+        const barGap = comp === SplatComponent.DISC ? evalBarSweptGap(ctx, x, y) : 1.0;
+        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age) * (1.0 + 0.35 * aBlend * (inArm ? 1 : 0)) * barGap;
+      }
+    }
+
+    const o = i * BASE_STAR_STRIDE;
+    scratch[o + 0] = x;
+    scratch[o + 1] = y;
+    scratch[o + 2] = z;
+    scratch[o + 3] = w;
+    scratch[o + 4] = age;
+    scratch[o + 5] = logZ;
+    scratch[o + 6] = comp;
+    scratch[o + 7] = i;
+    wSum += w;
+  }
+
+  if (wSum > 1e-12) {
+    // Exact single-pass power-law LF normalization (`sum(lum1e6Lsun) === resolvedStarLum1e6LsunR` to 0.0000%):
+    // Preserves the full 3,000:1 stellar luminosity hierarchy without clamping 95% of stars to a flat ceiling!
+    const scaleNorm = resolvedStarLum1e6LsunR / wSum;
+
+    for (let i = 0; i < nStars; i++) {
+      const o = i * BASE_STAR_STRIDE;
+      const age = scratch[o + 4] ?? 9.2;
+      const w = scratch[o + 3] ?? 0;
+      const finalLum = w * scaleNorm;
+      writer.emit({
+        x: scratch[o + 0] ?? 0,
+        y: scratch[o + 1] ?? 0,
+        z: scratch[o + 2] ?? 0,
+        sx: 0.0005,
+        sy: 0.0005,
+        sz: 0.0005,
+        qx: 0,
+        qy: 0,
+        qz: 0,
+        qw: 1,
+        lum1e6Lsun: Math.max(finalLum, 1e-9),
+        u0: age,
+        u1: scratch[o + 5] ?? 0,
+        tauV0: 0,
+        microDetail: 0,
+        dustOrNeb: 0,
+        clsId: age < 7.5 ? 1 : 0,
+        component: scratch[o + 6] ?? SplatComponent.DISC,
+        archetype: SplatArchetype.POINT_STAR,
+        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
+        hierarchyLevel: 0,
+        seedId: 200000 + (scratch[o + 7] ?? i),
+      });
+    }
+  }
+
+  return {
+    buf: writer.buf.subarray(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>,
+    count: writer.count,
+  };
+}
+
+/** World-space octree density for a composed scene (see `buildSceneDensityVolume`). */
+function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
+  const scene = buildGalaxyScene(p);
+  return buildSceneDensityVolume(
+    scene,
+    scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params)),
+  );
+}
+
 export class CameraStarfieldRefiner {
   private modelKey = '';
   private ctx: GalaxyStructureContext | null = null;
@@ -531,9 +897,7 @@ export class CameraStarfieldRefiner {
     this.lastPoseKey = '';
     this.lastMemoStats = null;
     this.buildAnchorSpatialGrid(ctx.anchors);
-    const p = ctx.params;
-    const dynMerger = isDynamicalMergerEnabled(p) ? evaluateDynamicalMerger(p) : null;
-    this.mergerVol = dynMerger ? buildMergerDensityVolume(ctx, dynMerger) : null;
+    this.mergerVol = isDynamicalMergerEnabled(ctx.params) ? sceneDensityVolumeFor(ctx.params) : null;
   }
 
   /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `lod-worker.ts`. */
@@ -800,423 +1164,45 @@ export class CameraStarfieldRefiner {
       return { baseStars: this.baseStarsBuf, baseCount: 0 };
     }
 
-    const dynMerger = isDynamicalMergerEnabled(p) ? evaluateDynamicalMerger(p) : null;
-    this.mergerVol = dynMerger ? buildMergerDensityVolume(ctx, dynMerger) : null;
-
-    const isScrub = p.nStellar > 1800 && p.nStellar <= 3500;
-    const budgets = tierBudgets(p.qualityTier, isScrub);
-    const rawTarget = p.nStellar < 1000 ? 0 : budgets.baseResolvedStars;
-    // Smooth C1 star count scaling across wEllip (ZERO knots < 0.12 or bulge > 0.80 6.25x jump!)
-    const sfSignal = Math.min(
-      1.0,
-      Math.max(p.knots, (p.polarRing ?? 0) * 0.7, (p.collisionalRing ?? 0) * 0.8),
-    );
-    const ellipMult = 0.22 + 0.78 * smoothstep01(0.0, 0.45, sfSignal);
-    const countMult = ctx.wEllip * ellipMult + (1.0 - ctx.wEllip) * 1.0;
-    const nStars = Math.round(rawTarget * countMult);
-
-    if (nStars <= 0) {
-      this.baseStarsBuf = new Float32Array(new ArrayBuffer(0));
-      this.baseStarCount = 0;
-      return { baseStars: this.baseStarsBuf, baseCount: 0 };
-    }
-
-    const writer = new SplatBufferWriter(nStars);
-    const seed = p.seed >>> 0;
-
-    const rEffBulge = Math.max(p.bulgeSize * (1.0 + 0.45 * ctx.wEllip), 0.06);
-    const mgeShells = solveSersicMge15(p.sersicN, rEffBulge, p.coreBreak ?? 0);
-    const mgeCdf = new Float64Array(mgeShells.length);
-    let cdfAcc = 0;
-    for (let k = 0; k < mgeShells.length; k++) {
-      cdfAcc += mgeShells[k]!.lumFrac;
-      mgeCdf[k] = cdfAcc;
-    }
-
-    const scratch = ensureBaseStarScratch(nStars);
-    let wSum = 0;
-
-    const sep = p.mergerSep ?? 0;
-    const sepStr = smoothstep01(0.0, 0.45, sep);
-    const coll = Math.min(Math.max(p.collisionalRing ?? 0, 0), 1.0);
-    const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
-    const polar = Math.min(Math.max(p.polarRing ?? 0, 0), 1.0);
-    const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.0);
-    const bulgeShare = ctx.wEllip * (1.0 - 0.45 * polar) + (1.0 - ctx.wEllip) * p.bulge * 0.30;
-
-    let mergerGasStarCdf: Float64Array | null = null;
-    if (dynMerger && dynMerger.gasTracers.length > 0) {
-      const gt = dynMerger.gasTracers;
-      mergerGasStarCdf = new Float64Array(gt.length);
-      let acc = 0.0;
-      for (let k = 0; k < gt.length; k++) {
-        const tr = gt[k]!;
-        const outerFade = tr.tidalStretch > 1.50 && !tr.isTdg && tr.shock < 0.08 ? 0.04 : 1.0;
-        const wG =
-          (0.16 + 3.4 * tr.shock + (tr.isTdg ? 2.8 : 0.0) + (tr.inNuclearInflow ? 1.8 : 0.0)) *
-          Math.min(Math.max(tr.gasDens * 0.55, 0.35), 2.5) *
-          outerFade;
-        acc += Math.max(wG, 1e-5);
-        mergerGasStarCdf[k] = acc;
-      }
-      const inv = 1.0 / Math.max(acc, 1e-9);
-      for (let k = 0; k < gt.length; k++) mergerGasStarCdf[k] = mergerGasStarCdf[k]! * inv;
-    }
-
-    for (let i = 0; i < nStars; i++) {
-      const [h0, h1, h2, h3] = pcg4d(seed, STREAM_OCTREE_BASE, i, 0);
-      const [h4, h5, h6, h7] = pcg4d(seed, STREAM_OCTREE_BASE, i, 1);
-      const u0 = u32ToF01(h0);
-      const u1 = Math.max(u32ToF01(h1), 1e-6);
-      const u2 = Math.max(u32ToF01(h2), 1e-6);
-      const u3 = u32ToF01(h3);
-      const g1 = boxMullerF32(Math.max(u32ToF01(h4), 1e-6), u32ToF01(h5));
-      const g2 = boxMullerF32(Math.max(u32ToF01(h6), 1e-6), u32ToF01(h7));
-
-      let x = 0;
-      let y = 0;
-      let z = 0;
-      let w = 1.0;
-      let age = 8.5;
-      let logZ = 0.0;
-      let comp: number = SplatComponent.DISC;
-
-      if (dynMerger) {
-        const sc = dynMerger.scaleFactor;
-        const youngGasShare =
-          mergerGasStarCdf && dynMerger.gasTracers.length > 0
-            ? 0.42 * Math.max(knotsCont, 0.16)
-            : 0.0;
-        if (mergerGasStarCdf && u0 < youngGasShare) {
-          // Young sapphire OB supergiants sampled strictly along shocked gas filaments, arms & TDG condensations!
-          const uPick = u0 / Math.max(youngGasShare, 1e-5);
-          let lo = 0;
-          let hi = mergerGasStarCdf.length - 1;
-          while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (mergerGasStarCdf[mid]! < uPick) lo = mid + 1;
-            else hi = mid;
-          }
-          const tr = dynMerger.gasTracers[lo]!;
-          const segOk = tr.segLen <= 0.36 * sc;
-          const bx = segOk ? tr.x + u1 * (tr.nextX - tr.x) : tr.x;
-          const by = segOk ? tr.y + u1 * (tr.nextY - tr.y) : tr.y;
-          const bz = segOk ? tr.z + u1 * (tr.nextZ - tr.z) : tr.z;
-          x = bx + g1 * 0.017 * sc;
-          y = by + g2 * 0.017 * sc;
-          z = bz + (u3 - 0.5) * 0.018 * sc;
-          age = tr.shock > 0.25 || tr.isTdg ? 6.38 + 0.72 * u3 : 6.55 + 1.05 * u3;
-          w = sampleStarPowerLawLf(u2, age);
-          comp = tr.tidalStretch > 1.5 ? SplatComponent.TIDAL : SplatComponent.DISC;
-          logZ = tr.gal === 0 ? 0.02 : -0.20;
-        } else {
-          // Older disc / tidal-tail / bulge RGB & AGB giants sampled continuously from Lagrangian sheets & MGE cores!
-          const uRem = (u0 - youngGasShare) / Math.max(1.0 - youngGasShare, 1e-5);
-          const qFrac = dynMerger.gals[1].mass / (1.0 + dynMerger.gals[1].mass);
-          const gIdx: 0 | 1 = ((i * 0.61803398875) % 1.0) < qFrac ? 1 : 0;
-          const G = dynMerger.gals[gIdx];
-          const core = gIdx === 0 ? dynMerger.core0 : dynMerger.core1;
-          const sh = dynMerger.sheets.find((s) => s.gal === gIdx);
-          if (!sh || G.type === 'elliptical' || uRem < G.bulgeFrac) {
-            let shIdx = 0;
-            while (shIdx < mgeCdf.length - 1 && u1 > mgeCdf[shIdx]!) shIdx++;
-            const sig = mgeShells[shIdx]!.sigma * Math.sqrt(G.mass) * sc * 0.92;
-            const gZ = boxMullerF32(u2, Math.max(u3, 1e-6));
-            x = core[0] + g1 * sig;
-            y = core[1] + g2 * sig * 0.88;
-            z = core[2] + gZ * sig * 0.78;
-            age = 9.82 + 0.28 * u3;
-            w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
-            comp = SplatComponent.BULGE;
-            logZ = gIdx === 0 ? 0.06 : -0.16;
-          } else {
-            const uSheet = (uRem - G.bulgeFrac) / Math.max(1.0 - G.bulgeFrac, 1e-5);
-            let lo = 0;
-            let hi = sh.quadCdf.length - 1;
-            while (lo < hi) {
-              const mid = (lo + hi) >> 1;
-              if (sh.quadCdf[mid]! < uSheet) lo = mid + 1;
-              else hi = mid;
-            }
-            const pt = sampleMergerLagrangianSheet(sh, lo, u1, u2, sc);
-            x = pt.x + pt.nx * (g1 * 0.011 * sc);
-            y = pt.y + pt.ny * (g1 * 0.011 * sc);
-            z = pt.z + pt.nz * (g1 * 0.011 * sc);
-            age = pt.tidalStretch > 1.38 ? 8.85 + 1.15 * u3 : 8.45 + 1.35 * u3 - 0.55 * pt.armWeight;
-            w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age) * (pt.torn ? 0.35 : 1.0);
-            comp = pt.tidalStretch > 1.45 ? SplatComponent.TIDAL : SplatComponent.DISC;
-            logZ = gIdx === 0 ? 0.02 : -0.20;
+    if (isDynamicalMergerEnabled(p)) {
+      // Composed scene: every galaxy's resolved stars come from its own spec, sampled in its
+      // canonical frame and pushed through its deformation map, exactly like its macro splats.
+      const scene = buildGalaxyScene(p);
+      const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params));
+      this.mergerVol = buildSceneDensityVolume(scene, ctxs);
+      const parts = scene.galaxies.map((g, gi) =>
+        generateBaseStars(
+          ctxs[gi]!,
+          resolvedStarLumOf(g.spec.params, ctxs[gi]!),
+          p.nStellar,
+          g.spec.params.nStellar / Math.max(p.nStellar, 1),
+        ),
+      );
+      const total = parts.reduce((n, part) => n + part.count, 0);
+      const buf = new Float32Array(new ArrayBuffer(Math.max(total, 1) * RADIATIVE_SPLAT_3D_FLOATS * 4));
+      const words = new Uint32Array(buf.buffer);
+      let offset = 0;
+      scene.galaxies.forEach((g, gi) => {
+        const part = parts[gi]!;
+        buf.set(part.buf.subarray(0, part.count * RADIATIVE_SPLAT_3D_FLOATS), offset * RADIATIVE_SPLAT_3D_FLOATS);
+        if (gi > 0) {
+          for (let i = offset; i < offset + part.count; i++) {
+            const o = i * RADIATIVE_SPLAT_3D_FLOATS + 15;
+            words[o] = (words[o]! + (gi << 24)) >>> 0;
           }
         }
-      } else if (u0 < bulgeShare) {
-        let shIdx = 0;
-        while (shIdx < mgeCdf.length - 1 && u1 > mgeCdf[shIdx]!) shIdx++;
-        const sig = mgeShells[shIdx]!.sigma;
-        const qFlat = Math.min(Math.max(p.bulgeFlat, 0.22), 1.0);
-        const gZ = boxMullerF32(u2, Math.max(u3, 1e-6));
-        const lx = g1 * sig;
-        const ly = g2 * sig * (p.prolate ? qFlat : 0.93);
-        const lz = gZ * sig * (p.prolate ? qFlat * 0.96 : qFlat);
-        const cB = Math.cos(ctx.barAngleRad);
-        const sB = Math.sin(ctx.barAngleRad);
-        x = cB * lx - sB * ly;
-        y = sB * lx + cB * ly;
-        z = lz;
-        age = 9.82 + 0.28 * u3;
-        logZ = Math.max(-1.2, 0.14 - 0.24 * Math.log10(Math.max(sig / rEffBulge, 0.05)));
-        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
-        comp = SplatComponent.BULGE;
-      } else {
-        const uSub = (u0 - bulgeShare) / Math.max(1.0 - bulgeShare, 1e-5);
-        const collShare = 0.45 * coll;
-        const sepShare = 0.34 * sepStr;
-        const polarShare = 0.38 * polar;
-
-        if (collShare > 1e-4 && uSub < collShare) {
-          // Off-centre eccentric Cartwheel resolved stars (`cxRim = +0.24, cyRim = -0.09, qRim = 0.85, paRim = 0.34`)!
-          const cxRim = 0.24;
-          const cyRim = -0.09;
-          const rRimBase = 2.34;
-          const qRim = 0.85;
-          const paRim = 0.34;
-          const cPa = Math.cos(paRim);
-          const sPa = Math.sin(paRim);
-          const phi = 2 * Math.PI * u1;
-          if (u2 < 0.74) {
-            const dr = 0.32 * Math.pow(u3, 1.5);
-            const rLoc = rRimBase - dr + g1 * 0.036 + 0.04 * Math.sin(3.0 * phi + 1.1);
-            const lx = rLoc * Math.cos(phi);
-            const ly = rLoc * qRim * Math.sin(phi);
-            x = cxRim + cPa * lx - sPa * ly;
-            y = cyRim + sPa * lx + cPa * ly;
-            age = 6.42 + 2.1 * dr;
-          } else {
-            const r = 0.56 + u3 * 1.72;
-            x = cxRim * u3 + r * Math.cos(phi);
-            y = cyRim * u3 + r * qRim * Math.sin(phi);
-            age = 8.55 + 0.9 * u3;
-          }
-          z = g2 * 0.024;
-          logZ = -0.25;
-          w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
-          comp = SplatComponent.RING;
-        } else if (sepShare > 1e-4 && uSub < collShare + sepShare) {
-          const sepSafe = Math.max(sep, 0.35);
-          const mAng = ((p.mergerAngleDeg ?? 38) * Math.PI) / 180;
-          const cx = sepSafe * Math.cos(mAng);
-          const cy = sepSafe * Math.sin(mAng);
-          const cz = sepSafe * 0.16 * Math.sin(mAng * 1.5);
-          const compScale =
-            Math.sqrt(Math.min(Math.max(p.mergerMassRatio ?? 0.55, 0.15), 1.0)) * 0.78;
-          if (u3 < 0.32) {
-            const isT1 = i % 2 === 0;
-            const s = u1;
-            const launch = isT1 ? mAng + Math.PI * 0.85 : mAng - 0.22;
-            const sweep = launch + (isT1 ? 1.55 : -1.45) * Math.pow(s, 0.85);
-            const rad = (0.65 + 3.8 * Math.pow(s, 1.08)) * (isT1 ? 1 : 0.92);
-            x = (isT1 ? 0 : cx) + rad * Math.cos(sweep) + g1 * 0.11;
-            y = (isT1 ? 0 : cy) + rad * Math.sin(sweep) + g2 * 0.11;
-            z = (isT1 ? 0 : cz) + (isT1 ? 0.55 : -0.62) * s * (1.2 - 0.5 * s);
-            age = 8.4 + 1.1 * s;
-          } else {
-            const r = Math.min(-(Math.log(u1) + Math.log(u2)) * 0.46 * compScale, 2.3 * compScale);
-            const phi = 2 * Math.PI * u3;
-            const tiltC = 0.58;
-            const ly = r * Math.sin(phi);
-            const lz = g2 * 0.03 * compScale;
-            x = cx + r * Math.cos(phi);
-            y = cy + Math.cos(tiltC) * ly - Math.sin(tiltC) * lz;
-            z = cz + Math.sin(tiltC) * ly + Math.cos(tiltC) * lz;
-            age = 6.7 + 2.6 * u2;
-          }
-          w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
-        } else if (polarShare > 1e-4 && uSub < collShare + sepShare + polarShare) {
-          const tilt = ((p.polarTiltDeg ?? 84) * Math.PI) / 180;
-          const r = 1.48 + 0.86 * u2;
-          const armP = (i % 2) * Math.PI + 3.2 * Math.log(Math.max(r / 1.5, 0.2));
-          const phi = u1 < 0.65 ? armP + g1 * 0.22 : 2 * Math.PI * u1;
-          const ly = r * Math.sin(phi);
-          const lz = 0.06 * (r - 1.5) * Math.sin(phi) + g2 * 0.032;
-          x = r * Math.cos(phi);
-          y = Math.cos(tilt) * ly - Math.sin(tilt) * lz;
-          z = Math.sin(tilt) * ly + Math.cos(tilt) * lz;
-          age = 6.8 + 1.8 * u3;
-          logZ = -0.35;
-          w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
-          comp = SplatComponent.RING;
-        } else {
-          let r = Math.min(-(Math.log(u1) + Math.log(u2)) * 0.56, 4.4);
-          let phi = 2 * Math.PI * u3;
-          const aBlend = Math.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
-          const aPos = smoothstep01(0.0, 0.38, Math.max(p.armStrength, 0.0));
-          let inArm = false;
-          let usedHubPos = false;
-
-          if (ctx.armsEff > 0 && (p.irregularMode ?? 0) < 0.35 && (i % 100) < 64) {
-            const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
-            if ((i % 100) < 36 && ctx.sfComplexes.length > 0 && aPos > 0.05) {
-              // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
-              const hub = sampleSfComplexHub(ctx, u1)!;
-              const kin = evalSpiralKinematics(ctx, hub.rShock);
-              const tMyr = 3.0 + 36.0 * u0;
-              const phiHub = hub.phiShock + kin.driftPerUnitTime * (0.22 + tMyr * 0.032);
-              const hx = hub.rShock * Math.cos(phiHub);
-              const hy = hub.rShock * Math.sin(phiHub);
-              const uEff = Math.max(u2, 0.11);
-              const rLoc = Math.min(
-                0.46 * hub.radius * Math.sqrt(Math.max(Math.pow(uEff, -1.15) - 1.0, 0.0)),
-                2.8 * hub.radius,
-              );
-              const ageDisp = 0.0028 * Math.pow(tMyr, 0.85);
-              const ctH = Math.cos(hub.tangentAngle);
-              const stH = Math.sin(hub.tangentAngle);
-              const dPar = rLoc * Math.cos(2.0 * Math.PI * u3) * 1.55 + g1 * (hub.radius * 0.25 + ageDisp);
-              const dPerp = rLoc * Math.sin(2.0 * Math.PI * u3) * 0.70 + g2 * (hub.radius * 0.20 + ageDisp);
-              const tx = hx + ctH * dPar - stH * dPerp;
-              const ty = hy + stH * dPar + ctH * dPerp;
-              const rHubPt = Math.max(Math.hypot(tx, ty), 0.08);
-              const phiHubPt = Math.atan2(ty, tx);
-              phi = phi + aPos * wrapAnglePi(phiHubPt - phi);
-              r = rHubPt;
-              x = r * Math.cos(phi);
-              y = r * Math.sin(phi);
-              inArm = true;
-              usedHubPos = true;
-            } else {
-              // Shifted Freeman (1970) exponential disc Gamma(2, 0.52) starting smoothly at rMin:
-              // eliminates Math.max(rMin, r) boundary ring at r=0.16 while keeping true inner-disc concentration!
-              r = rMin + Math.min(-(Math.log(u1) + Math.log(u2)) * 0.52, 3.55 - Math.min(rMin, 2.5));
-              const armK = i % ctx.armsEff;
-              const kin = evalSpiralKinematics(ctx, r);
-              const tMyr = 4.0 + 38.0 * u0;
-              const phaseTarget = kin.dustPhaseRad + kin.driftPerUnitTime * (0.24 + tMyr * 0.03);
-              const scatter = ((0.048 + 0.125 * p.flocc) / Math.max(ctx.armsEff * 0.5, 1)) * (1.7 - 0.7 * aBlend);
-              const phiArm = spiralArmAngleAtR(ctx, armK, r, phaseTarget) + g1 * scatter;
-              phi = phi + aPos * wrapAnglePi(phiArm - phi);
-              inArm = aPos > 0.05;
-            }
-          } else if (p.bar > 1e-3 && uSub < collShare + sepShare + polarShare + 0.18 * p.bar) {
-            const bLen = Math.max(p.barLen, 0.25);
-            const lx = (2 * u1 - 1) * bLen;
-            const ly = g1 * 0.13 * bLen;
-            x = Math.cos(ctx.barAngleRad) * lx - Math.sin(ctx.barAngleRad) * ly;
-            y = Math.sin(ctx.barAngleRad) * lx + Math.cos(ctx.barAngleRad) * ly;
-            r = Math.hypot(x, y);
-            phi = Math.atan2(y, x);
-            comp = SplatComponent.BAR;
-          }
-
-          if ((p.lopsidedM1 ?? 0) > 1e-3 && comp === SplatComponent.DISC) {
-            r *= 1.0 + (p.lopsidedM1 ?? 0) * 0.38 * Math.tanh(r) * Math.cos(phi - 0.6);
-            usedHubPos = false;
-          }
-
-          if (comp !== SplatComponent.BAR && !usedHubPos) {
-            x = r * Math.cos(phi);
-            y = r * Math.sin(phi);
-          }
-          const zScale = inArm ? Math.max(p.thick * 0.34, 0.014) : Math.max(p.thick * 0.62, 0.018);
-          z = evalDiscWarpZ(ctx, r, phi) + g2 * zScale;
-
-          const [baseAge, baseZ, qGate] = evalTngStellarPopulation(
-            ctx,
-            r,
-            Math.abs(g2) * zScale,
-            inArm ? 0.85 * aBlend : 0.04,
-            u0,
-          );
-          logZ = baseZ;
-          const uHr = u32ToF01(h0 ^ h5);
-          // Short-lived (<25 Myr) sapphire OB supergiants stay strictly confined to spiral arms (<1% inter-arm runaways),
-          // while phase-mixed (150 Myr - 1.2 Gyr) warm-white/golden A/F & red-clump giants populate the whole thin disc!
-          const youngGate = knotsCont * qGate;
-          const interArmOb = 0.010 * Math.exp(-r * 1.05);
-          const armObProb = (inArm ? 0.60 * aBlend : interArmOb) * youngGate;
-          const bStarProb = armObProb + (inArm ? 0.25 * youngGate : 0.30 * qGate);
-
-          if (comp === SplatComponent.BAR) {
-            age = 9.45 + 0.55 * uHr;
-          } else if (uHr < armObProb) {
-            age = 6.38 + 0.95 * (uHr / Math.max(armObProb, 1e-4));
-          } else if (uHr < bStarProb) {
-            const uInterm = (uHr - armObProb) / Math.max(bStarProb - armObProb, 1e-4);
-            age = inArm ? 7.35 + 1.05 * uInterm : 7.58 + 1.02 * uInterm;
-          } else if (uHr < 0.68) {
-            age = Math.min(baseAge, 8.75 + 0.72 * uHr);
-          } else {
-            age = 9.6 + 0.42 * (uHr - 0.68);
-          }
-
-          // Physics fix: ICM ram pressure displaces ONLY collisional gas-born young stars (<80 Myr)!
-          if (ram > 1e-4 && age < 7.9 && r > 1.02) {
-            const windDot = Math.cos(phi - ctx.ramAngleRad);
-            if (windDot > 0) {
-              const tail = ram * 0.92 * Math.pow(r - 1.0, 1.2) * windDot * (1.0 - smoothstep01(7.2, 7.9, age));
-              x += Math.cos(ctx.ramAngleRad) * tail;
-              y += Math.sin(ctx.ramAngleRad) * tail;
-              z -= 0.14 * tail;
-            }
-          }
-
-          const barGap = comp === SplatComponent.DISC ? evalBarSweptGap(ctx, x, y) : 1.0;
-          w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age) * (1.0 + 0.35 * aBlend * (inArm ? 1 : 0)) * barGap;
-        }
-      }
-
-      const o = i * BASE_STAR_STRIDE;
-      scratch[o + 0] = x;
-      scratch[o + 1] = y;
-      scratch[o + 2] = z;
-      scratch[o + 3] = w;
-      scratch[o + 4] = age;
-      scratch[o + 5] = logZ;
-      scratch[o + 6] = comp;
-      scratch[o + 7] = i;
-      wSum += w;
+        if (g.map) deformSplatRange(buf, words, offset, offset + part.count, g.map);
+        offset += part.count;
+      });
+      this.baseStarsBuf = buf.subarray(0, total * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>;
+      this.baseStarCount = total;
+      return { baseStars: this.baseStarsBuf, baseCount: total };
     }
 
-    if (wSum > 1e-12) {
-      // Exact single-pass power-law LF normalization (`sum(lum1e6Lsun) === resolvedStarLum1e6LsunR` to 0.0000%):
-      // Preserves the full 3,000:1 stellar luminosity hierarchy without clamping 95% of stars to a flat ceiling!
-      const scaleNorm = resolvedStarLum1e6LsunR / wSum;
-
-      for (let i = 0; i < nStars; i++) {
-        const o = i * BASE_STAR_STRIDE;
-        const age = scratch[o + 4] ?? 9.2;
-        const w = scratch[o + 3] ?? 0;
-        const finalLum = w * scaleNorm;
-        writer.emit({
-          x: scratch[o + 0] ?? 0,
-          y: scratch[o + 1] ?? 0,
-          z: scratch[o + 2] ?? 0,
-          sx: 0.0005,
-          sy: 0.0005,
-          sz: 0.0005,
-          qx: 0,
-          qy: 0,
-          qz: 0,
-          qw: 1,
-          lum1e6Lsun: Math.max(finalLum, 1e-9),
-          u0: age,
-          u1: scratch[o + 5] ?? 0,
-          tauV0: 0,
-          microDetail: 0,
-          dustOrNeb: 0,
-          clsId: age < 7.5 ? 1 : 0,
-          component: scratch[o + 6] ?? SplatComponent.DISC,
-          archetype: SplatArchetype.POINT_STAR,
-          provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-          hierarchyLevel: 0,
-          seedId: 200000 + (scratch[o + 7] ?? i),
-        });
-      }
-    }
-
-    this.baseStarsBuf = writer.buf.subarray(
-      0,
-      writer.count * RADIATIVE_SPLAT_3D_FLOATS,
-    ) as Float32Array<ArrayBuffer>;
-    this.baseStarCount = writer.count;
+    this.mergerVol = null;
+    const gen = generateBaseStars(ctx, resolvedStarLum1e6LsunR, p.nStellar, 1);
+    this.baseStarsBuf = gen.buf;
+    this.baseStarCount = gen.count;
     return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
   }
 

@@ -1,0 +1,195 @@
+/**
+ * A scene is a list of `GalaxySpec`s, each emitted by the one component model in its canonical frame
+ * and placed by a `DeformationMap` (RENDERER_ARCHITECTURE.md (b), "N galaxies, one system").
+ *
+ * - N = 1, no dynamics: one spec with no map. The isolated path runs untouched.
+ * - A merger preset (`mergerActive`) is an N = 2 scene with interacting dynamics: each progenitor is
+ *   an ordinary spec, and the merger simulation contributes only its cores and flow maps.
+ *
+ * Satellites and companions are meant to arrive the same way, as more low-mass specs with rigid or
+ * tidal maps; nothing here assumes N = 2 beyond the two-body integrator that currently feeds it.
+ */
+
+import {
+  evaluateDynamicalMerger,
+  isDynamicalMergerEnabled,
+  mergerProgenitorInputs,
+  MERGER_TIME_UNIT_MYR,
+  type EvaluatedMergerState,
+  type MergerProgenitorInputs,
+} from '../sim/merger-sim';
+import type { ProceduralGalaxyParams } from '../types';
+import {
+  canonicalToDiscBasis,
+  RigidMap,
+  TidalMap,
+  type DeformationMap,
+  type Vec3,
+} from './deformation';
+
+export interface GalaxySpec {
+  /** Child key within the scene; the spec's seed is derived from (scene seed, key). */
+  key: number;
+  /** Plain, isolated emitter parameters (never `mergerActive`). */
+  params: ProceduralGalaxyParams;
+}
+
+export interface PlacedGalaxy {
+  spec: GalaxySpec;
+  /** null = identity: the emitted buffer is used as is. */
+  map: DeformationMap | null;
+}
+
+export interface GalaxyScene {
+  galaxies: PlacedGalaxy[];
+  /** Galaxy-wide SFR enhancement applied to every progenitor's young populations (1 = none). */
+  starburstGain: number;
+  /** Interacting dynamics state, when the scene has any. */
+  dynamics: EvaluatedMergerState | null;
+}
+
+/**
+ * The component emitter's exponential disc has scale length 0.55 canonical units
+ * (`diffuse-stellar.ts`, Gamma(2, 0.55) radii). The simulation's progenitor light profile was
+ * exp(-0.92 R / r_d), so one canonical unit is r_d / (0.92 * 0.55) simulation units. This keeps each
+ * progenitor's light where its potential puts the disc.
+ */
+export const EMITTER_DISC_SCALE = 0.55;
+const SIM_DISC_SCALE_PER_RD = 1.0 / 0.92;
+
+export function simPerCanonical(rd: number): number {
+  return (SIM_DISC_SCALE_PER_RD * rd) / EMITTER_DISC_SCALE;
+}
+
+/** Deterministic child seed: hash(parentSeed, childKey). Key 0 keeps the parent seed. */
+export function childSeed(parentSeed: number, key: number): number {
+  if (key === 0) return parentSeed >>> 0;
+  let h = Math.imul((parentSeed ^ 0x9e3779b9) >>> 0, 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13) ^ Math.imul(key, 0x27d4eb2f), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** Elliptical progenitor structure (the core `elliptical` preset's spheroid). */
+const ELLIPTICAL_STRUCTURE: Partial<ProceduralGalaxyParams> = {
+  bulge: 0.86,
+  bulgeSize: 0.58,
+  bulgeFlat: 0.78,
+  sersicN: 4.0,
+  thick: 0.2,
+  halo: 0.14,
+  arms: 0,
+  armStrength: 0,
+  flocc: 0,
+  bar: 0,
+  ring: 0,
+  dust: 0,
+  nDustEmit: 0,
+  knots: 0,
+  gcSwarm: 0.88,
+};
+
+/**
+ * Adaptor: scene parameters + the shared progenitor inputs -> one plain isolated `GalaxySpec`
+ * parameter set per progenitor. Light and splat budgets split by stellar mass.
+ */
+export function mergerProgenitorParams(
+  p: ProceduralGalaxyParams,
+  gIdx: 0 | 1,
+  inputs: readonly [MergerProgenitorInputs, MergerProgenitorInputs],
+): ProceduralGalaxyParams {
+  const inp = inputs[gIdx];
+  const share = inp.mass / (inputs[0].mass + inputs[1].mass);
+  const out: ProceduralGalaxyParams = {
+    ...p,
+    seed: childSeed(p.seed, gIdx),
+    mergerActive: false,
+    mergerSep: 0,
+    companions: 0,
+    nStellar: Math.round(p.nStellar * share),
+    nDustEmit: Math.round(p.nDustEmit * share),
+    intrinsicLum1e6LsunR: p.intrinsicLum1e6LsunR * share,
+    // Scene-level overlays belong to the first spec only.
+    nFgStars: gIdx === 0 ? p.nFgStars : 0,
+    ovStar: gIdx === 0 ? p.ovStar : 0,
+  };
+  if (inp.type === 'elliptical') {
+    Object.assign(out, ELLIPTICAL_STRUCTURE);
+  } else if (inp.type === 'lenticular') {
+    Object.assign(out, {
+      bulge: 0.48,
+      sersicN: 3.0,
+      thick: 0.14,
+      arms: 0,
+      armStrength: 0,
+      flocc: 0,
+      bar: inp.bar,
+      knots: Math.min(p.knots, 0.08),
+      dust: p.dust * 0.3,
+    });
+  } else {
+    Object.assign(out, { arms: inp.arms, bar: inp.bar });
+  }
+  return out;
+}
+
+function windingOf(p: ProceduralGalaxyParams): 1 | -1 {
+  return (p.winding ?? 1) < 0 ? -1 : 1;
+}
+
+/** Placement of progenitor `gIdx` from the evaluated dynamics. */
+export function progenitorMap(
+  state: EvaluatedMergerState,
+  gIdx: 0 | 1,
+  params: ProceduralGalaxyParams,
+): DeformationMap {
+  const G = state.gals[gIdx];
+  const rot = canonicalToDiscBasis(G.e1, G.e2, G.n, windingOf(params));
+  const s = simPerCanonical(G.rd);
+  const flow = state.flows[gIdx];
+  const coreSim = state.coreSim[gIdx] as Vec3;
+  if (!flow) {
+    const coreWorld = (gIdx === 0 ? state.core0 : state.core1) as Vec3;
+    return new RigidMap([coreWorld[0], coreWorld[1], coreWorld[2]], rot, state.scaleFactor * s);
+  }
+  return new TidalMap({
+    coreSim,
+    frameCentre: state.frameCentre,
+    frameScale: state.scaleFactor,
+    simPerCanonical: s,
+    rot,
+    e1: G.e1,
+    e2: G.e2,
+    n: G.n,
+    flow,
+    jacobiR: state.jacobiR[gIdx],
+    rd: G.rd,
+    tailAgeYr: Math.max(state.timeSincePericentre, 0) * MERGER_TIME_UNIT_MYR * 1e6,
+  });
+}
+
+const SCENE_CACHE = new Map<string, GalaxyScene>();
+const SCENE_CACHE_MAX = 8;
+
+/** Resolve a scene's galaxies. Pure in `params`; cached because emitters, starfield and worker all ask. */
+export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
+  if (!isDynamicalMergerEnabled(params)) {
+    return { galaxies: [{ spec: { key: 0, params }, map: null }], starburstGain: 1, dynamics: null };
+  }
+  const key = JSON.stringify(params);
+  const hit = SCENE_CACHE.get(key);
+  if (hit) return hit;
+
+  const state = evaluateDynamicalMerger(params);
+  const inputs = mergerProgenitorInputs(params);
+  const galaxies: PlacedGalaxy[] = ([0, 1] as const).map((g) => {
+    const specParams = mergerProgenitorParams(params, g, inputs);
+    return { spec: { key: g, params: specParams }, map: progenitorMap(state, g, specParams) };
+  });
+  const scene: GalaxyScene = { galaxies, starburstGain: state.starburstGain, dynamics: state };
+  if (SCENE_CACHE.size >= SCENE_CACHE_MAX) {
+    const oldest = SCENE_CACHE.keys().next().value;
+    if (oldest !== undefined) SCENE_CACHE.delete(oldest);
+  }
+  SCENE_CACHE.set(key, scene);
+  return scene;
+}

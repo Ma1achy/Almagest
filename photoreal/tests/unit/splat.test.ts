@@ -50,9 +50,11 @@ import {
 import {
   defaultParams,
   fromVotesPhotometric,
+  generateGalaxySplats,
   generateProceduralSplats,
   PRESETS,
 } from '../../src/photometric/procedural';
+import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
 import {
   ciottiSersicBn,
@@ -74,6 +76,9 @@ import { generateSurpriseGalaxy } from '../../src/photometric/surprise';
 import {
   evaluateDynamicalMerger,
   isDynamicalMergerEnabled,
+  MERGER_SFR_ENHANCEMENT_CAP,
+  MERGER_TIME_UNIT_MYR,
+  type EvaluatedMergerState,
 } from '../../src/photometric/sim/merger-sim';
 import {
   SplatArchetype,
@@ -486,8 +491,10 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     const mergerSc = findScenario('Merger: long tails');
     const snapEarly = evaluateDynamicalMerger({ ...mergerSc.params, mTime: 3.0 });
     const snapLate = evaluateDynamicalMerger({ ...mergerSc.params, mTime: 18.0 });
-    expect(snapEarly.tracers.length).toBeGreaterThan(200);
-    expect(snapLate.tracers.length).toBe(snapEarly.tracers.length);
+    const latticeNodes = (st: EvaluatedMergerState): number =>
+      st.flows.reduce((n, f) => n + (f ? f.nR * f.nPhi : 0), 0);
+    expect(latticeNodes(snapEarly)).toBeGreaterThan(200);
+    expect(latticeNodes(snapLate)).toBe(latticeNodes(snapEarly));
     expect(snapEarly.core0[0]).not.toBeCloseTo(snapLate.core0[0], 2);
 
     // Surprise me generator + sample across Rosse scenarios (including star/artefact/lens/merger)
@@ -1037,7 +1044,29 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
   });
 });
 
-describe('Iteration 16 Self-Consistent 3-Component N-Body + 2D Lagrangian Phase-Sheet + Collisional Sticky-Gas Mergers', () => {
+describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-progenitor flow maps', () => {
+  /** Every flow-lattice node: parent galaxy, distance from its own core (sim units), tidal stretch. */
+  const latticeNodes = (st: EvaluatedMergerState): { gal: 0 | 1; dCore: number; stretch: number }[] => {
+    const out: { gal: 0 | 1; dCore: number; stretch: number }[] = [];
+    for (const f of st.flows) {
+      if (!f) continue;
+      const G = st.gals[f.gal];
+      for (let ir = 0; ir < f.nR; ir++) {
+        for (let ip = 0; ip < f.nPhi; ip++) {
+          const node = ir * f.nPhi + ip;
+          const th = (2 * Math.PI * ip) / f.nPhi + f.refPhase[ir]!;
+          let r2 = 0;
+          for (let a = 0; a < 3; a++) {
+            const ref = f.refR[ir]! * (Math.cos(th) * G.e1[a]! + Math.sin(th) * G.e2[a]!) + f.refZ[ir]! * G.n[a]!;
+            const rel = ref + f.disp[node * 3 + a]!;
+            r2 += rel * rel;
+          }
+          out.push({ gal: f.gal, dCore: Math.sqrt(r2), stretch: f.stretch[node]! });
+        }
+      }
+    }
+    return out;
+  };
   const softplus = (x: number): number => (x > 20 ? x : Math.log1p(Math.exp(x)));
   const decodeF16Low = (packedF32: number): number => {
     const fbuf = new Float32Array([packedF32]);
@@ -1069,16 +1098,15 @@ describe('Iteration 16 Self-Consistent 3-Component N-Body + 2D Lagrangian Phase-
     const tailMetrics = (st: ReturnType<typeof evaluateDynamicalMerger>): { tailFrac: number; r98: number } => {
       const dists: number[] = [];
       let stripped = 0;
-      for (const tr of st.tracers) {
-        const core = tr.gal === 0 ? st.core0 : st.core1;
-        // True unframed distance from parent nucleus in h_R (`rmax = 2.35`, so genuine outer tidal tails sit beyond `r > 2.55`!)
-        const dCore = Math.hypot(tr.x - core[0], tr.y - core[1], tr.z - core[2]) / Math.max(st.scaleFactor, 0.25);
-        dists.push(dCore);
-        if (tr.tidalStretch > 1.75 && dCore > 2.55) stripped++;
+      const nodes = latticeNodes(st);
+      for (const nd of nodes) {
+        // Unframed distance from the parent nucleus (`rmax = 2.35`, so genuine outer tidal tails sit beyond `r > 2.55`)
+        dists.push(nd.dCore);
+        if (nd.stretch > 1.75 && nd.dCore > 2.55) stripped++;
       }
       dists.sort((a, b) => a - b);
       return {
-        tailFrac: stripped / Math.max(st.tracers.length, 1),
+        tailFrac: stripped / Math.max(nodes.length, 1),
         r98: dists[Math.floor(dists.length * 0.98)] ?? 0,
       };
     };
@@ -1123,13 +1151,13 @@ describe('Iteration 16 Self-Consistent 3-Component N-Body + 2D Lagrangian Phase-
     let tot0 = 0;
     let strip1 = 0;
     let tot1 = 0;
-    for (const tr of unequal.tracers) {
-      if (tr.gal === 0) {
+    for (const nd of latticeNodes(unequal)) {
+      if (nd.gal === 0) {
         tot0++;
-        if (tr.tidalStretch > 1.55) strip0++;
+        if (nd.stretch > 1.55) strip0++;
       } else {
         tot1++;
-        if (tr.tidalStretch > 1.55) strip1++;
+        if (nd.stretch > 1.55) strip1++;
       }
     }
     const f0 = strip0 / Math.max(tot0, 1);
@@ -1160,7 +1188,7 @@ describe('Iteration 16 Self-Consistent 3-Component N-Body + 2D Lagrangian Phase-
     expect(minorSt.unframedSep).toBeLessThan(3.5);
   });
 
-  it('Test 3: causal pericentre/overlap sticky-gas shock starburst surge, zero dry-merger gas & aged ivory stellar tails', () => {
+  it('Test 3: causal shock starburst bounded at x3.5 galaxy-wide, zero dry-merger gas & aged ivory stellar tails', () => {
     // Compare pre-pericentre infall (`mTime = 1.0`) vs active pericentre/overlap (`mTime = 10.0`) on Antennae
     const measureYoungAndTail = (mTime: number) => {
       const gen = generateProceduralSplats({
@@ -1173,7 +1201,10 @@ describe('Iteration 16 Self-Consistent 3-Component N-Body + 2D Lagrangian Phase-
       let youngBurstLum = 0;
       let totalStellarLum = 0;
       let tailTotalLum = 0;
-      let tailOldLum = 0;
+      let tailLogAgeLum = 0;
+      let tailMinLogAge = Infinity;
+      let discTotalLum = 0;
+      let discLogAgeLum = 0;
       for (let i = 0; i < gen.count; i++) {
         const o = i * 16;
         const popU = u32[o + 3] ?? 0;
@@ -1189,30 +1220,69 @@ describe('Iteration 16 Self-Consistent 3-Component N-Body + 2D Lagrangian Phase-
         }
         if (arch === SplatArchetype.DIFFUSE_STELLAR && comp === SplatComponent.TIDAL) {
           tailTotalLum += lum;
-          if (logAge >= 8.5) tailOldLum += lum;
+          tailLogAgeLum += lum * logAge;
+          tailMinLogAge = Math.min(tailMinLogAge, logAge);
+        }
+        if (arch === SplatArchetype.DIFFUSE_STELLAR && comp === SplatComponent.DISC) {
+          discTotalLum += lum;
+          discLogAgeLum += lum * logAge;
         }
       }
-      return { youngBurstLum, totalStellarLum, tailTotalLum, tailOldLum };
+      return {
+        youngBurstLum,
+        totalStellarLum,
+        tailTotalLum,
+        tailMinLogAge,
+        tailMeanLogAge: tailLogAgeLum / Math.max(tailTotalLum, 1e-12),
+        discMeanLogAge: discLogAgeLum / Math.max(discTotalLum, 1e-12),
+      };
     };
 
     const preInfall = measureYoungAndTail(1.0);
     const activeCollision = measureYoungAndTail(10.0);
 
-    // Total intrinsic r-band luminosity is conserved while <30 Myr H II + SSC luminosity surges during collision!
-    expect(activeCollision.youngBurstLum / Math.max(preInfall.youngBurstLum, 1e-6)).toBeGreaterThan(1.85);
+    // Causal: no enhancement before the first strong interaction, a real one during the collision.
     const stInfall = evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: 1.0 });
     const stActive = evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: 10.0 });
-    expect(stInfall.shockSfrMultiplier).toBeCloseTo(1.0, 2);
-    expect(stActive.shockSfrMultiplier).toBeGreaterThan(4.0);
+    expect(stInfall.sfrEnhancement).toBeCloseTo(1.0, 6);
+    expect(stActive.sfrEnhancement).toBeGreaterThan(1.5);
+    // Bounded: never above the Ellison (2008/2013) galaxy-wide x3.5 cap anywhere on the timeline
+    // (the old multiplier sat at ~11x through every collision, which saturated the starburst).
+    for (const mt of [0, 3, 6, 9, 12, 15, 18, 21, 24]) {
+      expect(evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: mt }).sfrEnhancement)
+        .toBeLessThanOrEqual(MERGER_SFR_ENHANCEMENT_CAP);
+    }
+    // Gas-limited: the burst consumes a finite reservoir, so the gas left relative to an isolated twin
+    // only ever falls, and the SFR gain is the enhancement times that gas (never above E).
+    let lastGas = 1.0;
+    for (const mt of [0, 3, 6, 9, 12, 15, 18, 21, 24]) {
+      const st = evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime: mt });
+      expect(st.gasFraction).toBeGreaterThan(0);
+      expect(st.gasFraction).toBeLessThanOrEqual(lastGas + 1e-6);
+      expect(st.starburstGain).toBeCloseTo(st.sfrEnhancement * st.gasFraction, 6);
+      lastGas = st.gasFraction;
+    }
+    expect(stInfall.gasFraction).toBeCloseTo(1.0, 6);
+    // <30 Myr H II + SSC light surges with the gain, which adds new stars and never exceeds E.
+    const burstRatio = activeCollision.youngBurstLum / Math.max(preInfall.youngBurstLum, 1e-6);
+    expect(burstRatio).toBeGreaterThan(1.3);
+    expect(burstRatio).toBeLessThanOrEqual(stActive.sfrEnhancement + 1e-6);
 
-    // >= 80% of diffuse outer tidal-tail stellar luminosity is warm pre-existing stars (logAge >= 8.5, zero neon-blue diffuse tails!)
+    // Zero neon-blue diffuse tails: tidal material stopped forming stars from its disc's arm wave when
+    // it was torn off at first pericentre, so no diffuse tail light is younger than the tail itself
+    // (binary16 rounding allowed), and tails are older, light-weighted, than the disc they left.
+    // (Replaces the deleted tail painter's authored ">= 85% at logAge >= 8.5".)
+    const tailAgeYr = Math.max(stActive.timeSincePericentre, 0) * MERGER_TIME_UNIT_MYR * 1e6;
+    expect(tailAgeYr).toBeGreaterThan(5e7);
     expect(activeCollision.tailTotalLum).toBeGreaterThan(0);
-    expect(activeCollision.tailOldLum / activeCollision.tailTotalLum).toBeGreaterThanOrEqual(0.85);
+    expect(activeCollision.tailMinLogAge).toBeGreaterThanOrEqual(Math.log10(tailAgeYr) - 0.01);
+    expect(activeCollision.tailMeanLogAge).toBeGreaterThan(activeCollision.discMeanLogAge + 0.05);
 
     // Dry elliptical-elliptical merger emits zero gas tracers, zero H II nebulae, and zero dust clouds
     const drySc = findScenario('Merger: dry (two ellipticals)');
     const dryState = evaluateDynamicalMerger(drySc.params);
-    expect(dryState.gasTracers.length).toBe(0);
+    // Two hot spheroids: no flow lattice (rigid placement only), and the elliptical specs carry no gas.
+    expect(dryState.flows.every((f) => f === null)).toBe(true);
     const dryGen = generateProceduralSplats({ ...drySc.params, nStellar: 1600, nDustEmit: 0 });
     const dryU32 = new Uint32Array(dryGen.splats.buffer, dryGen.splats.byteOffset, dryGen.splats.length);
     let dryHiiOrDust = 0;
@@ -1239,18 +1309,40 @@ describe('Iteration 16 Self-Consistent 3-Component N-Body + 2D Lagrangian Phase-
       return sum;
     };
 
+    // The starburst adds light (new stars from gas), so module toggles are compared on the scene's
+    // existing population: every spec emitted at starburst gain 1 (its isolated twin's SFR).
+    const existingLum = (p: typeof PRESETS.antennae_merger, gain: number): number => {
+      let sum = 0;
+      for (const g of buildGalaxyScene(p).galaxies) {
+        const gen = generateGalaxySplats(g.spec.params, undefined, { exactBudgetMode: false, starburstGain: gain });
+        sum += sumIntrinsicStellarLum(gen.splats, gen.count) + gen.resolvedStarLum1e6LsunR;
+      }
+      return sum;
+    };
     for (const scName of ['Merger: long tails', 'Merger: the Mice', 'Merger: coalescing']) {
       const sc = findScenario(scName);
-      const base = generateProceduralSplats({ ...sc.params, nStellar: 2400, nDustEmit: 480 });
-      const noKnots = generateProceduralSplats({ ...sc.params, nStellar: 2400, nDustEmit: 480, knots: 0 });
-      const noDust = generateProceduralSplats({ ...sc.params, nStellar: 2400, nDustEmit: 0, dust: 0 });
-
-      const lumBase = sumIntrinsicStellarLum(base.splats, base.count) + base.resolvedStarLum1e6LsunR;
-      const lumNoKnots = sumIntrinsicStellarLum(noKnots.splats, noKnots.count) + noKnots.resolvedStarLum1e6LsunR;
-      const lumNoDust = sumIntrinsicStellarLum(noDust.splats, noDust.count) + noDust.resolvedStarLum1e6LsunR;
-
+      const lumBase = existingLum({ ...sc.params, nStellar: 2400, nDustEmit: 480 }, 1);
+      const lumNoKnots = existingLum({ ...sc.params, nStellar: 2400, nDustEmit: 480, knots: 0 }, 1);
       expect(Math.abs(lumNoKnots - lumBase) / lumBase).toBeLessThan(0.015);
-      expect(Math.abs(lumNoDust - lumBase) / lumBase).toBeLessThan(0.015);
+
+      // The dust toggle leaves the burst alone, so it is still checked on the composed scene as is.
+      const base = generateProceduralSplats({ ...sc.params, nStellar: 2400, nDustEmit: 480 });
+      const noDust = generateProceduralSplats({ ...sc.params, nStellar: 2400, nDustEmit: 0, dust: 0 });
+      const lumSceneBase = sumIntrinsicStellarLum(base.splats, base.count) + base.resolvedStarLum1e6LsunR;
+      const lumSceneNoDust = sumIntrinsicStellarLum(noDust.splats, noDust.count) + noDust.resolvedStarLum1e6LsunR;
+      expect(Math.abs(lumSceneNoDust - lumSceneBase) / lumSceneBase).toBeLessThan(0.015);
+
+      // The burst only adds young light, linearly in its gain: L(g) - L(1) = (g - 1) * L_young.
+      const p = { ...sc.params, nStellar: 2400, nDustEmit: 480 };
+      const add2 = existingLum(p, 2) - lumBase;
+      const add3 = existingLum(p, 3) - lumBase;
+      expect(add2).toBeGreaterThan(0);
+      expect(Math.abs(add3 / add2 - 2) ).toBeLessThan(1e-3);
+      // ... and the scene carries exactly that: its specs at the scene's gain, nothing else.
+      const scene = buildGalaxyScene(p);
+      const composed = generateProceduralSplats(p);
+      const lumComposed = sumIntrinsicStellarLum(composed.splats, composed.count) + composed.resolvedStarLum1e6LsunR;
+      expect(Math.abs(lumComposed - existingLum(p, scene.starburstGain)) / lumComposed).toBeLessThan(1e-5);
     }
   });
 });

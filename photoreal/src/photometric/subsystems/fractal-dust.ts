@@ -1,6 +1,5 @@
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
-import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from '../sim/merger-sim';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
   barHook,
@@ -73,28 +72,8 @@ export function emitFractalDustSubsystem(
   const densScale = Math.pow(Math.max(nMaxPool, 128) / 4000, -0.22);
   const tauScale = Math.pow(Math.max(nMaxPool, 128) / 4000, -0.56);
 
-  const dynMerger = isDynamicalMergerEnabled(p) ? evaluateDynamicalMerger(p) : null;
-  const wEll = dynMerger ? 0.0 : ctx.wEllip * (1.0 - smoothstep01(0.0, 0.35, p.polarRing ?? 0));
+  const wEll = ctx.wEllip * (1.0 - smoothstep01(0.0, 0.35, p.polarRing ?? 0));
 
-  // Precompute normalized CDF over collisional gas filaments so dust follows true 3D sticky-gas shock lanes!
-  let mergerGasCdf: Float64Array | null = null;
-  if (dynMerger && dynMerger.gasTracers.length > 0) {
-    const gt = dynMerger.gasTracers;
-    mergerGasCdf = new Float64Array(gt.length);
-    let acc = 0.0;
-    for (let k = 0; k < gt.length; k++) {
-      const tr = gt[k]!;
-      const stretchSuppress = tr.tidalStretch > 1.75 && !tr.isTdg && tr.shock < 0.08 ? 0.22 : 1.0;
-      const wG =
-        Math.max(0.08, tr.gasDens) *
-        (0.32 + 2.65 * tr.shock + (tr.inNuclearInflow ? 1.55 : 0.0) + (tr.isTdg ? 1.15 : 0.0)) *
-        stretchSuppress;
-      acc += Math.max(wG, 1e-5);
-      mergerGasCdf[k] = acc;
-    }
-    const inv = 1.0 / Math.max(acc, 1e-9);
-    for (let k = 0; k < gt.length; k++) mergerGasCdf[k] = mergerGasCdf[k]! * inv;
-  }
 
   /**
    * C1 Athanassoula (1992) leading-edge bar shock spine wrapping tangentially onto
@@ -141,59 +120,7 @@ export function emitFractalDustSubsystem(
     let gammaPdr = 0.08;
     let detail = 1.28;
 
-    if (dynMerger) {
-      // KDK Collisional Sticky-Gas Shock Lanes & Self-Gravitating TDG Dust Filaments (zero hardcoded 2D parabola!):
-      const sc = dynMerger.scaleFactor;
-      if (mergerGasCdf && dynMerger.gasTracers.length > 0) {
-        let lo = 0;
-        let hi = mergerGasCdf.length - 1;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (mergerGasCdf[mid]! < uRole) lo = mid + 1;
-          else hi = mid;
-        }
-        const tr = dynMerger.gasTracers[lo]!;
-        const segOk = tr.segLen <= 0.36 * sc;
-        const uSeg = segOk ? u1 : 0.0;
-        const bx = segOk ? tr.x + uSeg * (tr.nextX - tr.x) : tr.x;
-        const by = segOk ? tr.y + uSeg * (tr.nextY - tr.y) : tr.y;
-        const bz = segOk ? tr.z + uSeg * (tr.nextZ - tr.z) : tr.z;
-        // Orthogonal transverse cross-filament vector `b = n x t` so lanes stay razor-narrow across the shock!
-        const cx = tr.ny * tr.tz - tr.nz * tr.ty;
-        const cy = tr.nz * tr.tx - tr.nx * tr.tz;
-        const cz = tr.nx * tr.ty - tr.ny * tr.tx;
-        const latJit = g1 * (tr.shock > 0.25 ? 0.014 : 0.020) * sc;
-        const vertJit = g2 * 0.013 * sc;
-        x = bx + cx * latJit + tr.nx * vertJit;
-        y = by + cy * latJit + tr.ny * vertJit;
-        z = bz + cz * latJit + tr.nz * vertJit;
-        q = quatFromTangentAndNormal(tr.tx, tr.ty, tr.tz, tr.nx, tr.ny, tr.nz);
-        const segAlong = segOk ? Math.min(Math.max(tr.segLen * 0.72, 0.046 * sc), 0.145 * sc) : 0.064 * sc;
-        sx = segAlong * (0.85 + 0.35 * u3) * densScale;
-        sy = (0.014 + 0.011 * u2) * densScale * sc;
-        sz = 0.015 * sc;
-        const shockBoost = 1.0 + 0.95 * Math.min(tr.shock, 1.45) + (tr.inNuclearInflow ? 0.45 : 0.0);
-        const stretchAtten = tr.tidalStretch > 1.7 && !tr.isTdg ? 0.52 : 1.0;
-        tauV0 = (0.48 + 0.64 * u3) * dustStr * tauScale * shockBoost * stretchAtten;
-        logUmin = 0.30 + 0.88 * Math.min(tr.shock, 1.35) + (tr.inNuclearInflow ? 0.30 : 0.0);
-        gammaPdr = 0.12 + 0.26 * Math.min(tr.shock, 1.25);
-        detail = 1.38;
-      } else {
-        const pool = dynMerger.tracers;
-        const tr = pool[(i * 11 + (seed & 15)) % Math.max(pool.length, 1)]!;
-        x = tr.x + g1 * 0.022 * sc;
-        y = tr.y + g2 * 0.022 * sc;
-        z = tr.z + (u2 - 0.5) * 0.018 * sc;
-        q = quatFromTangentAndNormal(tr.tx, tr.ty, tr.tz, tr.nx, tr.ny, tr.nz);
-        sx = (0.065 + 0.035 * u3) * densScale * sc;
-        sy = (0.018 + 0.012 * u2) * densScale * sc;
-        sz = 0.018 * sc;
-        tauV0 = (0.30 + 0.35 * u3) * dustStr * tauScale;
-        logUmin = 0.35;
-        gammaPdr = 0.12;
-        detail = 1.32;
-      }
-    } else if (uRole < wEll) {
+    if (uRole < wEll) {
       // Centaurus A (NGC 5128) Orthogonal (~78 deg Minor-Axis) Folded S-Warped Dust Ring/Disc!
       const rEff = Math.max(p.bulgeSize * (1.0 + 0.42 * wEll), 0.08);
       // Concentrated in folded warped ring R in [0.32 .. 1.48] R_e with 2-arm spiral density wave

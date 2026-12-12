@@ -1,7 +1,10 @@
 import { randF32 } from '../rosse-core/rng';
 import { STREAM_PHOTO_FGSTARS } from '../rosse-core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
-import { evaluateDynamicalMerger, isDynamicalMergerEnabled, MERGER_DEFAULT_MTIME } from './sim/merger-sim';
+import { MERGER_DEFAULT_MTIME } from './sim/merger-sim';
+import { deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
+import { buildGalaxyScene } from './scene/galaxy-spec';
+import { resolvedStarFracOf, sfActivityOf } from './scene/populations';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
@@ -9,6 +12,7 @@ import {
   buildGalaxyStructureContext,
   smoothstep01,
   tierBudgets,
+  type ClusterNebulaAnchor,
   type GalaxyStructureContext,
 } from './subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from './subsystems/hii-nebulae';
@@ -590,13 +594,107 @@ function unpackHalf2x16Bits(bits: number): [number, number] {
   return [f16BitsToF32(bits & 0xffff), f16BitsToF32((bits >>> 16) & 0xffff)];
 }
 
+/** Scene-level settings a composed scene imposes on each of its galaxies. */
+export interface GalaxyEmitOverrides {
+  /** Budget mode decided once for the whole scene, so splitting a budget never flips it. */
+  readonly exactBudgetMode?: boolean;
+  /** Galaxy-wide SFR enhancement for the young (H II + OB) populations; 1 = isolated. */
+  readonly starburstGain?: number;
+}
+
 /**
  * Generate compositional macro 3D radiative primitives (`diffuse stellar` + `H II Stromgren shells`
- * + `OB & globular clusters` + `AGN outflow` + `3DGRT fractal dust` + optional `foreground stars`).
+ * + `OB & globular clusters` + `AGN outflow` + `3DGRT fractal dust` + optional `foreground stars`)
+ * for a scene: each `GalaxySpec` goes through the one component emitter in its canonical frame and
+ * is then placed by its deformation map. A single isolated galaxy has no map and is returned as
+ * emitted.
  */
 export function generateProceduralSplats(
   params: ProceduralGalaxyParams,
   options?: ProceduralGenerationOptions,
+): GeneratedSplatBuffers {
+  const scene = buildGalaxyScene(params);
+  if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {
+    return generateGalaxySplats(params, options);
+  }
+  return composeSceneSplats(params, scene, options);
+}
+
+function composeSceneSplats(
+  params: ProceduralGalaxyParams,
+  scene: ReturnType<typeof buildGalaxyScene>,
+  options?: ProceduralGenerationOptions,
+): GeneratedSplatBuffers {
+  const overrides: GalaxyEmitOverrides = {
+    exactBudgetMode: Math.max(0, Math.round(params.nStellar)) <= 1800,
+    starburstGain: scene.starburstGain,
+  };
+  const parts = scene.galaxies.map((g) => generateGalaxySplats(g.spec.params, options, overrides));
+  const total = parts.reduce((n, part) => n + part.count, 0);
+  const splats = new Float32Array(new ArrayBuffer(Math.max(total, 1) * RADIATIVE_SPLAT_3D_FLOATS * 4));
+  const words = new Uint32Array(splats.buffer);
+  const anchors: ClusterNebulaAnchor[] = [];
+  const donors: ObRootDonor[] = [];
+  const smp = newMapSample();
+  let offset = 0;
+  let resolved = 0;
+  let absorbed = 0;
+  let emittedIr = 0;
+  scene.galaxies.forEach((g, gi) => {
+    const part = parts[gi]!;
+    splats.set(part.splats.subarray(0, part.count * RADIATIVE_SPLAT_3D_FLOATS), offset * RADIATIVE_SPLAT_3D_FLOATS);
+    if (gi > 0) {
+      // Keep per-splat hash seeds unique across the scene's galaxies.
+      for (let i = offset; i < offset + part.count; i++) {
+        const o = i * RADIATIVE_SPLAT_3D_FLOATS + 15;
+        words[o] = (words[o]! + (gi << 24)) >>> 0;
+      }
+    }
+    if (g.map) deformSplatRange(splats, words, offset, offset + part.count, g.map);
+    for (const a of part.structureCtx.anchors) {
+      const x = g.map ? mapPoint(g.map, [a.x, a.y, a.z], a.kind === 0, smp).x : [a.x, a.y, a.z];
+      anchors.push({
+        ...a,
+        x: x[0]!,
+        y: x[1]!,
+        z: x[2]!,
+        radius: a.radius * (g.map?.scale ?? 1),
+        ...(a.macroRootSlot !== undefined ? { macroRootSlot: a.macroRootSlot + offset } : {}),
+      });
+    }
+    for (const d of part.obRootDonors ?? []) {
+      const x = g.map ? mapPoint(g.map, [...d.positionHr], false, smp).x : [...d.positionHr];
+      donors.push({ ...d, macroIndex: d.macroIndex + offset, positionHr: [x[0]!, x[1]!, x[2]!] });
+    }
+    resolved += part.resolvedStarLum1e6LsunR;
+    absorbed += part.absorbedBol1e6Lsun;
+    emittedIr += part.emittedIr1e6Lsun;
+    offset += part.count;
+  });
+
+  const first = parts[0]!;
+  return {
+    ...(options?.obRootDonorSceneRevision !== undefined ? { obRootDonors: donors } : {}),
+    splats: splats.subarray(0, total * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>,
+    residuals: new Float32Array(new ArrayBuffer(total * SPLAT_RESIDUAL_FLOATS * 4)),
+    count: total,
+    // The scene's parameters (so consumers see the merger) over the first spec's structure, with
+    // every galaxy's anchors placed in world space.
+    structureCtx: { ...first.structureCtx, params, anchors },
+    resolvedStarLum1e6LsunR: resolved,
+    absorbedBol1e6Lsun: absorbed,
+    emittedIr1e6Lsun: emittedIr,
+    hRDust: first.hRDust,
+    hZDust: first.hZDust,
+    ringREff: first.ringREff,
+  };
+}
+
+/** Emit one galaxy spec, isolated, in its canonical frame. */
+export function generateGalaxySplats(
+  params: ProceduralGalaxyParams,
+  options?: ProceduralGenerationOptions,
+  overrides: GalaxyEmitOverrides = {},
 ): GeneratedSplatBuffers {
   const sceneRevision = options?.obRootDonorSceneRevision;
   if (sceneRevision !== undefined && sceneRevision.trim() === '') {
@@ -688,18 +786,13 @@ export function generateProceduralSplats(
     };
   }
 
-  const dynMergerOn = isDynamicalMergerEnabled(params);
-  const isDryEllipMerger =
-    dynMergerOn && params.mType1 === 'elliptical' && params.mType2 === 'elliptical';
-  const dynMergerState = dynMergerOn ? evaluateDynamicalMerger(params) : null;
-  const shockMult = dynMergerState ? dynMergerState.shockSfrMultiplier : 1.0;
   const nStarTotal = Math.max(0, Math.round(params.nStellar));
-  const exactBudgetMode = nStarTotal <= 1800;
+  const exactBudgetMode = overrides.exactBudgetMode ?? nStarTotal <= 1800;
 
   // Allow `dust` slider to work smoothly from 0.00 -> 1.60 even on presets initialized with nDustEmit: 0!
   const tierRef = tierBudgets(params.qualityTier, !exactBudgetMode && nStarTotal <= 3500);
   const nDustMaxPool =
-    params.enableFractalDust === false || params.dust <= 1e-4 || isDryEllipMerger
+    params.enableFractalDust === false || params.dust <= 1e-4
       ? 0
       : exactBudgetMode
         ? Math.max(0, Math.round(params.nDustEmit))
@@ -709,30 +802,7 @@ export function generateProceduralSplats(
   const ovVal = Math.max(params.ovStar ?? 0, 0.0);
   const nOvStars = exactBudgetMode ? (ovVal > 0.02 ? 4 : 0) : ovVal > 1e-4 ? 4 : 0;
 
-  // Causal shock-triggered merger star formation: quiescent (`~0.20 * knots`) during pre-pericentre infall,
-  // surging smoothly (`up to 1.0` + boosted H II/OB luminosity share) during active gas-disc collisions!
-  const shockSurge01 = Math.min(Math.max((shockMult - 1.03) / 1.85, 0.0), 1.0);
-  const mergerGasSf =
-    dynMergerOn && !isDryEllipMerger
-      ? params.mType1 === 'lenticular' && params.mType2 === 'lenticular'
-        ? 0.06 + 0.14 * shockSurge01
-        : Math.min(1.0, Math.max(params.knots, 0.35) * (0.20 + 0.85 * shockSurge01))
-      : smoothstep01(0.0, 0.45, params.mergerSep ?? 0) * Math.max(params.knots, 0.65);
-
-  const sfActivity =
-    params.scaffoldOnly || isDryEllipMerger
-      ? 0.0
-      : dynMergerOn
-        ? mergerGasSf
-        : Math.min(
-            1.0,
-            Math.max(
-              Math.max(params.knots, 0.0),
-              (params.collisionalRing ?? 0) * 0.85,
-              (params.ramPressure ?? 0) * 0.80,
-              mergerGasSf,
-            ),
-          );
+  const sfActivity = sfActivityOf(params);
   const gcStrength = params.scaffoldOnly ? 0.0 : Math.max(params.gcSwarm ?? 0, 0.0);
   const agnStrength = params.scaffoldOnly ? 0.0 : Math.max(params.agnStrength ?? 0, 0.0);
 
@@ -776,22 +846,18 @@ export function generateProceduralSplats(
     nObMax = params.enableStarClusters === false ? 0 : Math.round(nStarTotal * 0.135);
   }
 
-  // Smooth C1 age-consistent resolved-star luminosity share (zero bulge > 0.78 or 0.35*(1-bulge) deadzone!):
-  // Old quenched ellipticals top out at L_TRGB = 1.8e3 L_sun (~0.65%), star-forming spirals reach ~20.5%!
-  const useResolvedStars =
-    params.enableCameraStars !== false && !params.scaffoldOnly && nStarTotal >= 1000;
-  const discResolved = Math.min(0.21, 0.032 + 0.155 * Math.pow(sfActivity, 0.85) + 0.022 * (1.0 - params.bulge));
-  const resolvedFrac = !useResolvedStars
-    ? 0.0
-    : ctx.wEllip * (0.0065 + 0.035 * sfActivity) + (1.0 - ctx.wEllip) * discResolved;
+  const resolvedFrac = resolvedStarFracOf(params, ctx);
   const resolvedStarLum = params.intrinsicLum1e6LsunR * resolvedFrac;
   const macroStellarLum = params.intrinsicLum1e6LsunR * (1.0 - resolvedFrac);
 
-  // Smooth C1 luminosity shares from 0.000 at slider = 0.00 (with causal starburst boost during wet-merger shock epochs!)
-  const mergerBurstGain = dynMergerOn && !isDryEllipMerger ? 1.0 + 0.95 * shockSurge01 : 1.0;
-  const hiiLumShare = nHiiMax > 0 ? 0.046 * Math.pow(sfActivity, 1.08) * mergerBurstGain : 0.0;
+  // Smooth C1 luminosity shares from 0.000 at slider = 0.00.
+  const hiiLumShare = nHiiMax > 0 ? 0.046 * Math.pow(sfActivity, 1.08) : 0.0;
   const gcLumShare = nGcMax > 0 ? 0.0068 * Math.min(gcStrength, 1.2) : 0.0;
-  const obLumShare = nObMax > 0 ? 0.145 * Math.pow(sfActivity, 1.08) * mergerBurstGain : 0.0;
+  const obLumShare = nObMax > 0 ? 0.145 * Math.pow(sfActivity, 1.08) : 0.0;
+  // A scene's starburst gain (SFR relative to the isolated twin, tied to the gas it consumes) scales
+  // the young (H II + OB) light on top of the shares above: the burst adds new stars from gas and
+  // never dims the existing population, so stellar mass is conserved. 1 when isolated.
+  const burstGain = overrides.starburstGain ?? 1.0;
   const agnLumShare = nAgnMax > 0 ? 0.052 * Math.pow(Math.min(agnStrength, 1.0), 1.05) : 0.0;
   const clustTotShare = gcLumShare + obLumShare + agnLumShare;
   const diffLumShare = nDiffPool > 0 ? Math.max(1.0 - hiiLumShare - clustTotShare, 0.22) : 0.0;
@@ -819,7 +885,7 @@ export function generateProceduralSplats(
       writer,
       ctx,
       nHiiMax,
-      macroStellarLum * (hiiLumShare / lumShareNorm),
+      macroStellarLum * (hiiLumShare / lumShareNorm) * burstGain,
       sfActivity,
       exactBudgetMode,
     );
@@ -833,7 +899,7 @@ export function generateProceduralSplats(
       gcLum1e6LsunR: macroStellarLum * (gcLumShare / lumShareNorm),
       gcStrength,
       nObMax,
-      obLum1e6LsunR: macroStellarLum * (obLumShare / lumShareNorm),
+      obLum1e6LsunR: macroStellarLum * (obLumShare / lumShareNorm) * burstGain,
       sfActivity,
       exactBudgetMode,
     }, donorCapture);

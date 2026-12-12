@@ -326,29 +326,8 @@ export class VolumetricLightingCompiler {
         0.0,
         5e5,
       );
-      // Overlap shock starburst firestorm between colliding discs!
-      if (dynMerger.gals[0].type === 'spiral' || dynMerger.gals[1].type === 'spiral') {
-        const sep = Math.hypot(
-          dynMerger.core1[0] - dynMerger.core0[0],
-          dynMerger.core1[1] - dynMerger.core0[1],
-          dynMerger.core1[2] - dynMerger.core0[2],
-        );
-        const shockGain = Math.exp(-sep / 1.45);
-        if (shockGain > 0.08) {
-          pushCand(
-            0.5 * (dynMerger.core0[0] + dynMerger.core1[0]),
-            0.5 * (dynMerger.core0[1] + dynMerger.core1[1]),
-            0.5 * (dynMerger.core0[2] + dynMerger.core1[2]),
-            0.22,
-            lumTot * 0.24 * shockGain,
-            6.35,
-            0.0,
-            0.85,
-            0.0,
-            2e5,
-          );
-        }
-      }
+      // No authored overlap "firestorm": the shock-driven starburst is emitted by each progenitor's
+      // own young populations, whose anchors (`topObHiiAnchors`, world-placed) become lights below.
     } else {
       // Slot 0: Primary Galactic Bulge / Nucleus (+ AGN if active)
       const agnLum = lumTot * 0.36 * agnStr;

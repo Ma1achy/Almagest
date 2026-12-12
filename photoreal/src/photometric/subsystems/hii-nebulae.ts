@@ -1,6 +1,5 @@
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
-import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from '../sim/merger-sim';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
   barHook,
@@ -74,28 +73,8 @@ export function emitHiiNebulaeSubsystem(
   const sep = p.mergerSep ?? 0;
   const sepStr = smoothstep01(0.0, 0.45, sep);
   const vdi = p.clumpVdi ?? 0;
-  const dynMerger = isDynamicalMergerEnabled(p) ? evaluateDynamicalMerger(p) : null;
-  const wEllDusty = dynMerger ? 0.0 : ctx.wEllip * smoothstep01(0.25, 0.65, p.dust) * (1.0 - smoothstep01(0.0, 0.35, polar));
+  const wEllDusty = ctx.wEllip * smoothstep01(0.25, 0.65, p.dust) * (1.0 - smoothstep01(0.0, 0.35, polar));
 
-  // Precompute normalized CDF over collisional gas shock filaments & self-gravitating TDG knots!
-  let mergerHiiCdf: Float64Array | null = null;
-  if (dynMerger && dynMerger.gasTracers.length > 0) {
-    const gt = dynMerger.gasTracers;
-    mergerHiiCdf = new Float64Array(gt.length);
-    let acc = 0.0;
-    for (let k = 0; k < gt.length; k++) {
-      const tr = gt[k]!;
-      const outerFade = tr.tidalStretch > 1.50 && !tr.isTdg && tr.shock < 0.08 ? 0.04 : 1.0;
-      const wG =
-        (0.14 + 4.10 * tr.shock + (tr.isTdg ? 3.20 : 0.0) + (tr.inNuclearInflow ? 2.10 : 0.0)) *
-        Math.min(Math.max(tr.gasDens * 0.55, 0.32), 2.8) *
-        outerFade;
-      acc += Math.max(wG, 1e-5);
-      mergerHiiCdf[k] = acc;
-    }
-    const inv = 1.0 / Math.max(acc, 1e-9);
-    for (let k = 0; k < gt.length; k++) mergerHiiCdf[k] = mergerHiiCdf[k]! * inv;
-  }
 
   const scratch = ensureHiiScratch(nMaxPool);
   let wMaxSum = 0.0;
@@ -129,46 +108,7 @@ export function emitHiiNebulaeSubsystem(
     let q: [number, number, number, number] = [0, 0, 0, 1];
     let logZ = 0.02;
 
-    if (dynMerger) {
-      // KDK Collisional Sticky-Gas Shock Starbursts + Self-Gravitating TDG Blisters (zero hardcoded 2D parabola!):
-      const sc = dynMerger.scaleFactor;
-      if (mergerHiiCdf && dynMerger.gasTracers.length > 0) {
-        let lo = 0;
-        let hi = mergerHiiCdf.length - 1;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (mergerHiiCdf[mid]! < uMode) lo = mid + 1;
-          else hi = mid;
-        }
-        const tr = dynMerger.gasTracers[lo]!;
-        const segOk = tr.segLen <= 0.36 * sc;
-        const uSeg = segOk ? u1 : 0.0;
-        const bx = segOk ? tr.x + uSeg * (tr.nextX - tr.x) : tr.x;
-        const by = segOk ? tr.y + uSeg * (tr.nextY - tr.y) : tr.y;
-        const bz = segOk ? tr.z + uSeg * (tr.nextZ - tr.z) : tr.z;
-        const spread = (tr.isTdg ? 0.016 : tr.shock > 0.25 ? 0.020 : 0.018) * sc;
-        x = bx + g1 * spread;
-        y = by + g2 * spread;
-        z = bz + g3 * spread * 0.65;
-        const shockSizeBoost = tr.shock > 0.30 || tr.isTdg ? 1.22 : 1.0;
-        size = (0.013 + 0.026 * Math.pow(u2, 2.2)) * shockSizeBoost * sc;
-        weight =
-          (0.55 + 2.85 * Math.min(tr.shock, 1.5) + (tr.isTdg ? 2.4 : 0.0) + (tr.inNuclearInflow ? 1.45 : 0.0)) *
-          (0.65 + 1.45 * Math.pow(uPareto, 2.2));
-        q = quatFromTangentAndNormal(tr.tx, tr.ty, tr.tz, tr.nx, tr.ny, tr.nz);
-        logZ = tr.gal === 0 ? 0.02 : -0.22;
-      } else {
-        const pool = dynMerger.tracers;
-        const tr = pool[(i * 13 + 5) % Math.max(pool.length, 1)]!;
-        x = tr.x + g1 * 0.020 * sc;
-        y = tr.y + g2 * 0.020 * sc;
-        z = tr.z + g3 * 0.014 * sc;
-        size = (0.013 + 0.024 * Math.pow(u2, 2.1)) * sc;
-        weight = tr.tidalStretch > 1.5 ? 0.12 : 0.95;
-        q = quatFromTangentAndNormal(tr.tx, tr.ty, tr.tz, tr.nx, tr.ny, tr.nz);
-        logZ = tr.gal === 0 ? 0.0 : -0.22;
-      }
-    } else if (wEllDusty > 1e-3 && uMode < wEllDusty) {
+    if (wEllDusty > 1e-3 && uMode < wEllDusty) {
       // Centaurus A (NGC 5128) Warped Minor-Axis Gas Disc H II Strings!
       const rEff = Math.max(p.bulgeSize * (1.0 + 0.42 * ctx.wEllip), 0.08);
       const r = rEff * (0.35 + 1.15 * Math.pow(u1, 0.78));

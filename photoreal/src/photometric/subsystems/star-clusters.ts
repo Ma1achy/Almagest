@@ -1,6 +1,5 @@
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
-import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from '../sim/merger-sim';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
   barHook,
@@ -89,14 +88,13 @@ export function emitStarClustersSubsystem(
   const seed = p.seed >>> 0;
   const chi = ctx.winding;
   const exact = Boolean(budgets.exactBudgetMode);
-  const dynMerger = isDynamicalMergerEnabled(p) ? evaluateDynamicalMerger(p) : null;
 
   // =========================================================================
   // 1. Independent Rank-Gated AGN Nucleus + Bipolar Ionization Bicone (ID 20000+)
   // =========================================================================
   const agnStr = Math.min(Math.max(budgets.agnStrength, 0.0), 1.0);
   if (budgets.nAgnMax > 0 && budgets.agnLum1e6LsunR > 1e-9 && (exact || agnStr > 1e-4)) {
-    const agnCenter = dynMerger ? dynMerger.core0 : [0, 0, 0];
+    const agnCenter = [0, 0, 0];
     const nConeMax = Math.max(0, budgets.nAgnMax - 1);
     const gAgn = exact ? 1.0 : Math.pow(agnStr, 0.65);
     const nConeEff = gAgn * nConeMax;
@@ -225,15 +223,6 @@ export function emitStarClustersSubsystem(
         let wx = cB * lx - sB * ly;
         let wy = sB * lx + cB * ly;
         let wz = lz;
-        if (dynMerger) {
-          const qFrac = dynMerger.gals[1].mass / (1.0 + dynMerger.gals[1].mass);
-          const useSec = ((i * 0.61803398875) % 1.0) < qFrac;
-          const core = useSec ? dynMerger.core1 : dynMerger.core0;
-          const gScale = useSec ? Math.sqrt(dynMerger.gals[1].mass) * 0.68 : 0.68;
-          wx = core[0] + wx * gScale;
-          wy = core[1] + wy * gScale;
-          wz = core[2] + wz * gScale;
-        }
 
         const isRedGc = uColor < 0.62 * Math.exp(-r3 / Math.max(1.8 * rScale, 0.15));
         const sz = 0.0018 + 0.0022 * Math.min(Math.sqrt(wGclf) * 0.4, 1.0);
@@ -323,26 +312,8 @@ export function emitStarClustersSubsystem(
     const polar = Math.min(Math.max(p.polarRing ?? 0, 0), 1.0);
     const sep = p.mergerSep ?? 0;
     const sepStr = smoothstep01(0.0, 0.45, sep);
-    const wEllDusty = dynMerger ? 0.0 : ctx.wEllip * smoothstep01(0.25, 0.65, p.dust) * (1.0 - smoothstep01(0.0, 0.35, polar));
+    const wEllDusty = ctx.wEllip * smoothstep01(0.25, 0.65, p.dust) * (1.0 - smoothstep01(0.0, 0.35, polar));
 
-    let mergerObCdf: Float64Array | null = null;
-    if (dynMerger && dynMerger.gasTracers.length > 0) {
-      const gt = dynMerger.gasTracers;
-      mergerObCdf = new Float64Array(gt.length);
-      let acc = 0.0;
-      for (let k = 0; k < gt.length; k++) {
-        const tr = gt[k]!;
-        const outerFade = tr.tidalStretch > 1.55 && !tr.isTdg && tr.shock < 0.08 ? 0.05 : 1.0;
-        const wG =
-          (0.18 + 3.65 * tr.shock + (tr.isTdg ? 2.85 : 0.0) + (tr.inNuclearInflow ? 1.85 : 0.0)) *
-          Math.min(Math.max(tr.gasDens * 0.55, 0.35), 2.6) *
-          outerFade;
-        acc += Math.max(wG, 1e-5);
-        mergerObCdf[k] = acc;
-      }
-      const inv = 1.0 / Math.max(acc, 1e-9);
-      for (let k = 0; k < gt.length; k++) mergerObCdf[k] = mergerObCdf[k]! * inv;
-    }
 
     const scratch = ensureObScratch(budgets.nObMax);
     let wMaxSum = 0.0;
@@ -375,47 +346,7 @@ export function emitStarClustersSubsystem(
       let logZ = 0.0;
       let obTang = 2.0 * Math.PI * u1;
 
-      if (dynMerger) {
-        // KDK Collisional Sticky-Gas Shock Super-Star Clusters & Self-Gravitating TDG SSCs (zero hardcoded 2D parabola!):
-        const sc = dynMerger.scaleFactor;
-        if (mergerObCdf && dynMerger.gasTracers.length > 0) {
-          let lo = 0;
-          let hi = mergerObCdf.length - 1;
-          while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (mergerObCdf[mid]! < uRole) lo = mid + 1;
-            else hi = mid;
-          }
-          const tr = dynMerger.gasTracers[lo]!;
-          const segOk = tr.segLen <= 0.36 * sc;
-          const uSeg = segOk ? u1 : 0.0;
-          const bx = segOk ? tr.x + uSeg * (tr.nextX - tr.x) : tr.x;
-          const by = segOk ? tr.y + uSeg * (tr.nextY - tr.y) : tr.y;
-          const bz = segOk ? tr.z + uSeg * (tr.nextZ - tr.z) : tr.z;
-          const spread = (tr.isTdg ? 0.015 : 0.019) * sc;
-          x = bx + g1 * spread;
-          y = by + g2 * spread;
-          z = bz + g3 * spread * 0.65;
-          sz = (0.0085 + 0.0145 * Math.pow(u2, 2.0)) * sc;
-          const intenseBurst = tr.shock > 0.25 || tr.isTdg || tr.inNuclearInflow;
-          w =
-            (0.60 + 2.45 * Math.min(tr.shock, 1.45) + (tr.isTdg ? 2.2 : 0.0) + (tr.inNuclearInflow ? 1.35 : 0.0)) *
-            (0.65 + 1.35 * Math.pow(u0, 2.2));
-          age = intenseBurst ? 6.35 + 0.50 * u2 : 6.55 + 0.90 * u2;
-          logZ = tr.gal === 0 ? 0.02 : -0.22;
-          obTang = Math.atan2(tr.ty, tr.tx);
-        } else {
-          const pool = dynMerger.tracers;
-          const tr = pool[(i * 17 + 3) % Math.max(pool.length, 1)]!;
-          x = tr.x + g1 * 0.020 * sc;
-          y = tr.y + g2 * 0.020 * sc;
-          z = tr.z + g3 * 0.014 * sc;
-          sz = (0.009 + 0.013 * Math.pow(u2, 2.0)) * sc;
-          w = tr.tidalStretch > 1.5 ? 0.14 : 0.95;
-          age = 6.60 + 0.90 * u1;
-          logZ = tr.gal === 0 ? 0.0 : -0.22;
-        }
-      } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
+      if (wEllDusty > 1e-3 && uRole < wEllDusty) {
         // Centaurus A (NGC 5128) Warped Minor-Axis Young Blue OB Cluster Strings!
         const rEff = Math.max(p.bulgeSize * (1.0 + 0.42 * ctx.wEllip), 0.08);
         const r = rEff * (0.36 + 1.18 * Math.pow(u1, 0.78));
