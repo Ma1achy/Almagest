@@ -147,6 +147,7 @@ export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: 
 }
 
 export class AnalyticDiscGas implements GasField {
+  catalogue?: ReturnType<typeof import('../../subsystems/gas-dust').emitGasFieldDust>['diagnostics'];
   readonly tables: GasFieldTables;
   readonly kpcPerUnit: number;
   readonly frame: GalaxyStructureContext;

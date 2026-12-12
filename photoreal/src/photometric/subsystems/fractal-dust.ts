@@ -1,3 +1,8 @@
+import { columnArea } from '../physics/dust-budget';
+import { emitGasFieldDust } from './gas-dust';
+import { params as priors } from '../physics/data/params';
+import { dustToGas, oh12 } from '../physics/gas/metallicity';
+export { columnArea } from '../physics/dust-budget';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
@@ -33,12 +38,6 @@ function ensureDustScratch(n: number): Float32Array {
     dustF32 = new Float32Array(dustScratchCap * DUST_STRIDE);
   }
   return dustF32;
-}
-
-// The raster and extinction volume define tau along the shortest principal
-// axis. Integrating over the other two gives mass up to a common 2π / κ.
-export function columnArea(sx: number, sy: number, sz: number): number {
-  return (sx * sy * sz) / Math.min(sx, sy, sz);
 }
 
 // A dyadic lognormal cascade. Before tempering, each halving multiplies the second moment by
@@ -112,7 +111,7 @@ export function emitFractalDustSubsystem(
   // interactive tiers rank-fade cloudlets in smoothly from dust = 0.00 -> 0.25 with permanent RNG IDs!
   const gActivate = exactBudgetMode ? 1.0 : Math.pow(Math.min(dustStr / 0.22, 1.0), 0.55);
   const nEff = gActivate * nMaxPool;
-  const nActive = exactBudgetMode ? nMaxPool : Math.min(nMaxPool, Math.ceil(nEff));
+  const nActive = exactBudgetMode || ctx.gas ? nMaxPool : Math.min(nMaxPool, Math.ceil(nEff));
   if (nActive <= 0) return 0;
 
   // Compact nuclear structures retain their confinement. The old disc widths
@@ -135,6 +134,7 @@ export function emitFractalDustSubsystem(
    * and curling into the inner-concave spiral arm shock (+chi) at s -> 1!
    */
   const scratch = ensureDustScratch(nMaxPool);
+  const slots: number[] = [];
   let fixedBudget = 0;
   let discBudget = 0;
   let discMass = 0;
@@ -385,6 +385,9 @@ export function emitFractalDustSubsystem(
           tauV0 = (0.28 + 0.34 * (1 - dist / 3.8)) * dustStr * tauScale;
           logUmin = 0.48;
         }
+      } else if (ctx.gas) {
+        slots.push(i);
+        continue;
       } else if (barFrac > 1e-4 && uSub < (cursor += barFrac)) {
         // C1 Athanassoula Leading-Edge Bar Shocks Wrapping onto Orthogonal x2 ILR Starburst Ring!
         const bLen = Math.max(p.barLen, 0.25);
@@ -732,7 +735,13 @@ export function emitFractalDustSubsystem(
       }
     }
 
-    const entrance = exactBudgetMode ? 1 : Math.min(nEff - i, 1);
+    const entrance = exactBudgetMode ? 1 : Math.max(0, Math.min(nEff - i, 1));
+    if (ctx.gas) {
+      // Fixed-budget structures keep their G0 geometry. Convert their
+      // reference column once, since dustStr already contains the slider.
+      const g = ctx.gas.tables.profiles;
+      tauV0 *= dustToGas(oh12(g, Math.hypot(x, y) * ctx.gas.kpcPerUnit)) / priors.dgSolar;
+    }
     let mass = tauV0 * columnArea(sx, sy, sz);
     // Evaluate the radiation field after any displacement onto a bubble rim.
     const radius = Math.hypot(x, y);
@@ -818,6 +827,21 @@ export function emitFractalDustSubsystem(
     scratch[o + 16] = Number(redistribute);
   }
 
+  if (ctx.gas && slots.length) {
+    const { splats, diagnostics } = emitGasFieldDust(ctx.gas, slots.length, gActivate);
+    ctx.gas.catalogue = diagnostics;
+    for (const [rank, s] of splats.entries()) {
+      const o = slots[rank]! * DUST_STRIDE;
+      const r = Math.hypot(s.x, s.y, s.z);
+      const u = Math.max(-.85, .2 - .17 * r);
+      const ir = s.tau * columnArea(s.sx, s.sy, s.sz) * Math.exp(-1.45 * r) * (1 + .65 * Math.max(u, 0));
+      scratch.set([s.x, s.y, s.z, s.sx, s.sy, s.sz, ...s.orientation, s.tau, ir,
+        Math.max(.006, .02 - .003 * r), u, .08, s.detail, 2], o);
+      discIR += ir;
+    }
+    discBudget = diagnostics.budget / (2 * Math.PI);
+  }
+
   // Normalise the realised, rank-faded sample, including partially activated
   // clouds. The cascade must not borrow mass from rings or extraplanar dust.
   const correction = discMass > 0 ? discBudget / discMass : 1;
@@ -825,7 +849,7 @@ export function emitFractalDustSubsystem(
   for (let i = 0; i < nActive; i++) {
     const o = i * DUST_STRIDE;
     const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nEff - i, 0.0), 1.0);
-    const weight = entrance * (scratch[o + 16] ? correction : 1);
+    const weight = scratch[o + 16] === 2 ? 1 : entrance * (scratch[o + 16] ? correction : 1);
     const irWeight = scratch[o + 11] ?? 0;
     const irBolLum = weight * ((absorbedBolLum1e6Lsun * irWeight) / denom);
     const tauEff = weight * (scratch[o + 10] ?? 0);
