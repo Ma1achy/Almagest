@@ -83,21 +83,26 @@ try {
     const speed=Math.SQRT2/800;
     const pitch=6;
     const crop=24000/w/pitch;
-    // Compare to the same unexposed frame. At the ring the blue layer
-    // sits in fog and its grain can exceed the weak green return.
-    data.fill(0);
-    const fog=await run({id:'cinestill',crop},'density');
-    data.fill(speed*1e4/q,mid,mid+3);
-    const ring=await run({id:'cinestill',crop},'density');
-    const radial=Array.from({length:80},()=>[0,0,0,0]);
-    for(let i=0;i<w*h;i++){
-      const row=radial[Math.round(Math.hypot(i%w-256,Math.floor(i/w)-256))];
-      if(!row) continue;
-      for(let c=0;c<3;c++) row[c]+=ring[i*4+c]-fog[i*4+c];
-      row[3]++;
+    // Subtract matched grain. The blue and green returns can both sit
+    // below the toe in darkness, so also test colour on a uniform sky
+    // exposed to a tenth of the speed point.
+    async function haloProfile(background) {
+      data.fill(background/q);
+      const fog=await run({id:'cinestill',crop},'density');
+      data.fill((background+speed*1e4)/q,mid,mid+3);
+      const ring=await run({id:'cinestill',crop},'density');
+      const radial=Array.from({length:80},()=>[0,0,0,0]);
+      for(let i=0;i<w*h;i++){
+        const row=radial[Math.round(Math.hypot(i%w-256,Math.floor(i/w)-256))];
+        if(!row) continue;
+        for(let c=0;c<3;c++) row[c]+=ring[i*4+c]-fog[i*4+c];
+        row[3]++;
+      }
+      const peak=radial.map(([r,g,b,n],i)=>[i*pitch,r/n,g/n,b/n]).slice(25).sort((a,b)=>b[1]-a[1])[0];
+      return peak;
     }
-    const peak=radial.map(([r,g,b,n],i)=>[i*pitch,r/n,g/n,b/n]).slice(25).sort((a,b)=>b[1]-a[1])[0];
-    metrics.ring=peak;
+    metrics.ring=await haloProfile(0);
+    metrics.ringOverSky=await haloProfile(.1*speed);
     metrics.reciprocity=[];
     for (const [i,t] of [2,50,1200].entries()) {
       // Compare patches in the straight section with a 1/100 s reference.
@@ -237,7 +242,9 @@ try {
   assert.ok(results.cosError < .01);
   const [wide,f4,f8,f16] = results.mtf;
   assert.ok(f4>wide && f4>f8 && f8>f16);
-  const [radius,r,g,b] = results.ring;
+  const [darkRadius,red,green,blue] = results.ring;
+  assert.ok(Math.abs(darkRadius/(254/Math.sqrt(1.48**2-1))-1)<.1 && red>green && red>blue);
+  const [radius,r,g,b] = results.ringOverSky;
   assert.ok(Math.abs(radius/(254/Math.sqrt(1.48**2-1))-1)<.1 && r>g && g>b);
   assert.ok(results.reciprocity.every(d=>Math.abs(d)<.015));
   assert.ok(Object.values(results.wedge).every(d=>d<.03));
