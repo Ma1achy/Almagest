@@ -43,6 +43,7 @@ export class TelescopePass {
   private buffers: GPUBuffer[] = [];
   private jobs: Job[] = [];
   private key = '';
+  private readonly pupils = new Map<string, Float32Array>();
   private points?: GPUBuffer;
   private pointGroup?: GPUBindGroup;
   private readonly pointParams: GPUBuffer;
@@ -123,6 +124,7 @@ export class TelescopePass {
   }
 
   destroy() {
+    this.pupils.clear();
     this.pointParams.destroy();
     this.deposits?.destroy();
     this.scene.destroy();
@@ -191,7 +193,7 @@ export class TelescopePass {
     this.layers = grid.supplements?.length ?? 0;
     const dummy = allocate(POINT_SOURCE_BYTES);
     const isolated = allocate(this.layers ? width * height * 16 : 16);
-    const kernels = telescopeKernels(grid, Math.max(width, height) - 1);
+    const kernels = telescopeKernels(grid, Math.max(width, height) - 1, this.pupils);
     const r = kernels[0]!.radius;
     const n = transformSize(r);
     const wide = r > n / 4;
