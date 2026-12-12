@@ -14,6 +14,7 @@
     "test:parity": "playwright test",
     "perf": "node tools/perf/run.mjs",
     "perf:gate": "node tools/perf/run.mjs --gate",
+    "perf:observe": "node tools/perf/observe.mjs",
     "generate:instruments": "node tools/generate-instruments.mjs"
   },
   "devDependencies": {
