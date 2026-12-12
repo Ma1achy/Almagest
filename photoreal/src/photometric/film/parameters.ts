@@ -72,7 +72,7 @@ export function grainKernel(pitch: number, silver: boolean) {
 }
 
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
-  const {lens,body,stock,reflection,mono} = filmDevice(frame.id);
+  const {lens,body,stock,reflection,mono,reader} = filmDevice(frame.id);
   const {params:p} = stock;
   // Inscribe the viewport in the film gate. Overscan would extend
   // the SX-70 fluid-trap gradient beyond the physical edge of the print.
@@ -86,7 +86,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const data = new Float32Array(4*1024);
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   const {radius,weights} = grainKernel(Math.max(pitch,2),mono);
-  put(787,radius);
+  put(787,radius,reader?.printExponent ?? 2.6,reader?.printHalf ?? 4.55556);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
   put(0,width,height,pitch,diagonal);
   put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);

@@ -350,8 +350,8 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         net[c] = (mix(cfg[j][c],cfg[j+1][c],fract(u))-cfg[11].g)/(cfg[12].g-cfg[11].g);
       }
     }
-    let printLight = pow(max(net,vec3f(0)),vec3f(2.6));
-    rgb = printLight/(4.55556+printLight)+0.001;
+    let printLight = pow(max(net,vec3f(0)),vec3f(cfg[787].y));
+    rgb = printLight/(cfg[787].z+printLight)+0.001;
   }
   // Density coordinates retain a finite paper black. Include output
   // quantisation dither so even a flat toe survives an 8-bit preview.

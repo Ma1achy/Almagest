@@ -169,3 +169,11 @@ it('uses conditioned plate passbands once and preserves redscale crossover', () 
   expect(filmDevice('harman_red').stock.preserveCrossover).toBe(true);
   expect(filmDevice('turquoise').stock.logSensitivity[0]).toEqual(filmDevice('gold_200').stock.logSensitivity[2]);
 });
+
+it('changes the chart reader independently of Portra chemistry', () => {
+  const original = filmDevice('portra');
+  const lab = filmDevice('portra_lab');
+  expect(lab.stock).toBe(original.stock);
+  expect(lab.reader?.printExponent).toBeGreaterThan(0);
+  expect(lab.reader?.printHalf).toBeGreaterThan(0);
+});

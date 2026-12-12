@@ -1,4 +1,5 @@
 """Run from photoreal with Python 3 + PyYAML and the filmstocks directory."""
+from copy import deepcopy
 import csv
 import json
 import math
@@ -103,10 +104,14 @@ for name, rms in [('velvia_50', 9), ('kodachrome_64', 10)]:
     docs[name] = {'params': {'granularity_rms_x1000': {'value': rms}}}
 stocks = {k: part(k, d) for k, d in docs.items() if (curves/('film_'+k+'_logsens.csv')).exists()}
 
+# Interpolate variance between the existing 100 and 400 speed estimates.
+# E-4051 gives PGI 28, which is an ordering check, not RMS density.
+stocks['portra_160']['params']['rms'] = [math.sqrt(7**2 + .2*(11**2-7**2))]*3
+stocks['portra_160']['source'] += ' E-4051 p.3 PGI 28. RMS variance interpolated by speed.'
+
 # The BW curve is a print scan (Analog.Cafe, December 2021 lot), not
 # calibrated reflection sensitometry. Decode sRGB and remove our cover
 # transmission to avoid applying it twice. Centre the five-step wedge.
-from copy import deepcopy
 colour = json.loads(Path('data/parts/media.json').read_text())[-1]
 bw = deepcopy(colour)
 bw.update(id='sx70_bw', label='SX-70 B&W', logSensitivity=stocks['ilford_hp5_plus']['logSensitivity'],

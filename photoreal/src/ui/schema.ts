@@ -204,6 +204,7 @@ export function createSchema(session: RendererSession, actions: {
     options: {
       ...stockOptions,
       Telescope:'telescope', 'AE-1 · T-ring 1000 mm f/10 · Portra 400':'prime1000', 'Canon AE-1 · FD 50 mm · Portra 400':'portra',
+      'AE-1 · Portra 400 · 2011 chart scan (estimated)':'portra_lab',
       'Canon AE-1 · FD 50 mm · Ektar 100':'ektar', 'Canon AE-1 · FD 50 mm · Tri-X 400':'trix',
       'Canon AE-1 · FD 50 mm · CineStill 800T':'cinestill', 'Polaroid SX-70 · 116 mm · ISO 160':'instant',
     }, help:'Film speed is fixed. Faint galaxies need a tracked exposure of minutes or hours.'});

@@ -1,5 +1,6 @@
 [
   {"id": "portra", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "portra"}, {"kind": "processing", "part": "scan"}, {"kind": "display", "part": "srgb"}]},
+  {"id": "portra_lab", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "portra"}, {"kind": "processing", "part": "lab2011"}, {"kind": "display", "part": "srgb"}]},
   {"id": "prime1000", "version": 1, "stages": [{"kind": "optics", "part": "prime1000"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "portra"}, {"kind": "processing", "part": "scan"}, {"kind": "display", "part": "srgb"}]},
   {"id": "ektar", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "ektar"}, {"kind": "processing", "part": "scan"}, {"kind": "display", "part": "srgb"}]},
   {"id": "trix", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "trix"}, {"kind": "processing", "part": "scan"}, {"kind": "display", "part": "srgb"}]},

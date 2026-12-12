@@ -29,6 +29,9 @@
     "params":{"formatMm":[79,79],"shutterS":[0.005714,10],"bulb":false,"k":12.5},
     "source":"Camera-wiki SX-70, conservative 10 s limit. Assumed K."
   },
+  {"id":"lab2011","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear",
+   "params":{"printExponent":4.362668,"printHalf":0.605847},
+   "source":"https://www.flickr.com/photos/tgray1/5429736291/ Portra 400, Precision Camera, neutral-balanced JPEG. Power and scale from D2–D5 log odds under assumed D55. Applies only to this reader approximation."},
   {"id":"scan","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear","source":"Fixed neutral scan, estimated tone response"},
   {"id":"print","kind":"processing","impl":"reflection_view","version":1,"in":"Density","out":"ColourLinear","source":"Estimated diffuse reflection"},
   {"id":"srgb","kind":"display","impl":"srgb_piecewise","version":1,"in":"ColourLinear","out":"DisplayEncoded","source":"IEC 61966-2-1"}

@@ -3,7 +3,7 @@ import hardware from '../../../data/parts/cameras.json';
 import media from '../../../data/parts/media.json';
 import documents from '../../../data/devices/film.json';
 
-export type FilmId = 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
+export type FilmId = 'portra_lab' | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
 export type Medium = typeof media[number] & {holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
@@ -48,7 +48,7 @@ export function compileDevice(doc: typeof documents[number], parts: (Medium | Ha
       row.length !== (curve === stock.hd && !mono ? 4 : 2) || !row.every(Number.isFinite) ||
       (i && row[0]! <= curve[i-1]![0]!))) throw Error('Invalid film curve');
   }
-  return {lens, body, stock, mono, reflection};
+  return {lens, body, stock, mono, reflection, reader:(chain[3] as Hardware).params};
 }
 
 // The ECN-2 proxy has very different channel variances. Preserve them
