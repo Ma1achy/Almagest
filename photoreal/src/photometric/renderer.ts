@@ -2122,6 +2122,7 @@ export class RenderResources {
     interactiveScrub = false,
     paramsEpoch?: number,
     points?: PointSourceBuffer,
+    settling = false,
   ): FrameTelemetry {
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
@@ -2213,7 +2214,7 @@ export class RenderResources {
     this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
-    this.owner.submitted(done);
+    this.owner.submitted(done, performance.now() - t0, settling);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
     }, lease.fail);

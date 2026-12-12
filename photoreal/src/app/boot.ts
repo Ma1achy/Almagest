@@ -162,7 +162,7 @@ export async function boot(): Promise<void> {
     lastFrameTime = now;
 
     if (session.advance(dtSec, input.readInput(dtSec))) updateTime();
-    const tel = session.frame(now);
+    const tel = session.frame(now, viewportCapturePending);
     if (tel) {
       renderDebugOverlay(
         overlayCanvas,
