@@ -46,7 +46,20 @@ def part(key, doc):
     header, data, source = table('film_'+proxy+('_reflection' if reflection else '')+'_hd')
     columns = [2 if len(header) > 2 and key != 'hie' else 1] if mono else [1, 2, 3]
     hd = [[float(row[i]) for i in [0]+columns] for row in data if all(row[i] for i in columns)]
-    if 'lux' not in header[0]:
+    phoenix = key in ('phoenix_200','phoenix_ii_200')
+    if phoenix:
+        # The sheet supplies no lux-second reference. Place centre of
+        # chart at a metered midtone halfway between EI100 and 200 in
+        # stops, independent of the cassette ISO. 35mmc AW box-speed
+        # scans show thin shadows and clipped lights.
+        second = key=='phoenix_ii_200'
+        source += (' Estimated log H=1.5 at 8.125/sqrt(100*200) lux s. '
+                   'https://www.35mmc.com/01/12/2023/harman-phoenix-200-first-roll-experiences/')
+        for row in hd:
+            row[0] = (row[0]-1.5)*(1.25 if second else 1)+math.log10(8.125/math.sqrt(20000))
+        if second:
+            source += ' Speculative II: I curve broadened 25% (one extra stop over central 1.2 log H).'
+    elif 'lux' not in header[0]:
         # Relative chart or radiant-only HIE. Estimate a pictorial speed anchor.
         toe = crossing([(r[0], r[1]) for r in hd], hd[0][1]+(.1 if mono else .15), None)
         for row in hd:
@@ -78,7 +91,7 @@ def part(key, doc):
         estimates.append(f'Kodak PGI {index} (Ektar upper bound, Fujifilm 200 Gold proxy), '
                          'assume 10% RMS per 4-unit JND, UltraMax at Fuji consumer layer RMS')
         rms = 4/math.hypot(.2126,.7152,.0722)*1.1**((index-46)/4)
-    elif not rms:
+    elif not rms and not phoenix:
         if key=='ilford_delta_3200':
             rms = 18
             estimates.append('T-Max P3200 equivalent speed proxy')
@@ -88,8 +101,11 @@ def part(key, doc):
         else:
             rms = 7*(iso/500)**.25
             estimates.append('5219 green net D=1 ~7 scaled by fourth root of speed ratio')
-    else:
+    elif not phoenix:
         estimates.append('reported RMS retained, assume 48 um where unspecified')
+    if phoenix:
+        rms = 17 if not second else math.sqrt(17*10)
+        estimates.append('strong visible grain bracketed by Tri-X 17 and T-Max 400 10, I upper end and II geometric midpoint')
     if (curves/(prefix+'_mtf.csv')).exists():
         h, data, origin = table(prefix+'_mtf')
         source += ' '+origin
@@ -110,6 +126,9 @@ def part(key, doc):
     # Assume a clearing backing OD 1, grey base OD .5 or remjet OD 2.
     od = (0 if key=='hie' else .5 if key.startswith('fomapan') or key=='ilford_sfx_200'
           else 2 if 'remjet' in key else 1)
+    if phoenix:
+        od = 0 if second else .05
+        estimates.append('limited base protection I assumed 0.05 OD, II no traditional AH')
     halo = [round(.03*10**(-2*od)*v,10) for v in ([1]*3 if mono else [1,.00332/.03,.000158/.03])]
     estimates.append(f'CineStill unbacked return proxy attenuated twice through assumed OD {od}')
     rec = params.get('reciprocity', {})
@@ -130,6 +149,8 @@ def part(key, doc):
         _, rows, _ = table(prefix+'_rms_granularity')
         grain = [[[float(r[c]), float(r[c+3])] for r in rows] for c in (1, 2, 3)]
     label = labels.get(key, key.replace('_', ' ').title())
+    if key=='phoenix_ii_200':
+        label = 'Harman Phoenix II 200 · speculative H&D'
     return dict(id=key, label=label, version=1, kind='medium', impl=impl,
                 **{'in': 'PhotonExposure', 'out': 'Density'}, source=source+' '+provenance,
                 params=dict(iso=iso, kelvin=3200 if 't_remjet' in key else 5500,

@@ -357,7 +357,9 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   } else if (!slide) {
     let net = log(clear/light)*0.43429448;
     // Technical inversion, fixed density slope and printer grey.
-    rgb = .18*exp(5.295946*(net-select(vec3f(.53,.57,.62),vec3f(.70),cfg[10].y>0.0)));
+    let grey = select(vec3f(.65,.59,.63),vec3f(.70),cfg[10].y>0.0);
+    let exposureRatio = exp(6.447238*(net-grey));
+    rgb = exposureRatio/(4.555556+exposureRatio);
     if (cfg[335].w>0.0) {
       for (var c=0; c<3; c++) {
         let x = clamp((net[c]+.25)*64.0,0.0,127.999);
