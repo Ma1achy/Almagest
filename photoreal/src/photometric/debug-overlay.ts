@@ -358,7 +358,7 @@ export function renderDebugOverlay(
     const scalePx = cameraScalePx(cam);
     const focalPx = cameraFocalPx(cam);
     const nearClip = Math.max(cam.nearClip ?? 0.035, 0.02);
-    const perspAbs = Math.abs(cam.persp);
+    const perspAbs = 1 / (cam.orbitDistance ?? Infinity);
     const cx0 = 0.5 * cam.width;
     const cy0 = 0.5 * cam.height;
 

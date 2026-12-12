@@ -39,14 +39,14 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     // values (e.g. resolved aperture). This also covers new fields before
     // they are added to the independent PNG metadata allow-list.
     for (const {scope, id} of bindings) {
-      if (!scope || scope === 'debug') continue;
+      if (!scope || scope === 'debug' || scope === 'camera') continue;
       const value = Reflect.get(session[scope], id);
       if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
         Reflect.set(scene[scope], id, value);
       }
     }
     const controls = Object.fromEntries(extras.map(c => [c.id, c.read!()]));
-    return {...scene, controls} as Link;
+    return {...scene, camera:structuredClone(camera), controls} as Link;
   }
   function restoreExtras(state: Link) {
     for (const c of extras) {

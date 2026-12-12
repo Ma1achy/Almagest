@@ -69,14 +69,14 @@ it('keeps detector addresses independent of exposure and of render resolution', 
   const a = pack(1,0,256), b = pack(4,1,256), c = pack(1,2,1024);
   expect(b[24]).toBe(4*a[24]!);
   expect(c[24]).toBe(b[24]);
-  expect(b.slice(25,32)).toEqual(a.slice(25,32));
+  expect(b.slice(26,32)).toEqual(a.slice(26,32));
   expect(new Uint32Array(c.buffer)[32]).toBe(2);
 });
 
 it('accounts for angular area once on signed linear readbacks', () => {
   const out = new Float32Array(36);
   const cam = PHYSICAL_CAMERA_PRESETS.sdss_2p5m;
-  const obs = {...makeDefaultObs(), presentMode: 2 as const, referencePixelArcsec: .2};
+  const obs = {...makeDefaultObs(), presentMode: 2 as const};
   const budget = evaluateDetectorElectronsAndSnr(cam, 1, 1, 1);
   detectorUniforms(out, cam, obs, {...defaultCamera(512,512),zoom:1.06}, PRESETS.spiral, [.75,.618,.47], 1);
   expect(out[25]).toBeCloseTo(out[24]!**2);

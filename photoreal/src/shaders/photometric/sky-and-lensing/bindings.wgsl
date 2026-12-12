@@ -37,6 +37,7 @@ struct CameraOpticsUniform {
   frame: u32,
   dark: f32,
   legacy_rgb: f32,
+  digital_crop: f32,
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;

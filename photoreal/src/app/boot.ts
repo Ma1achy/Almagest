@@ -159,7 +159,7 @@ export async function boot(): Promise<void> {
     const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
     lastFrameTime = now;
 
-    if (session.advance(dtSec, input.readInput())) updateTime();
+    if (session.advance(dtSec, input.readInput(dtSec))) updateTime();
     const tel = session.frame(now);
     if (tel) {
       renderDebugOverlay(

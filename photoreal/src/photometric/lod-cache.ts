@@ -655,7 +655,7 @@ export class FourArySplatHierarchy {
   ): { tasks: SpawnTaskGpu[]; activeTotalSlots: number; stats: HierarchyStats; weightsUnchanged?: boolean } {
     const nBase = this.baseCount;
     const poseKey = !collectDebug && nBase > 0
-      ? `${cam.mode ?? 'orbit'}:${cam.inclDeg}:${cam.azDeg}:${cam.paDeg}:${cam.winding}:${cam.zoom}:${cam.width}x${cam.height}:${cam.persp}:${cam.panGal[0]},${cam.panGal[1]},${cam.panGal[2]}:${cam.flyPos?.[0] ?? 0},${cam.flyPos?.[1] ?? 0},${cam.flyPos?.[2] ?? 0}:${cam.flyQuat?.[0] ?? 0},${cam.flyQuat?.[1] ?? 0},${cam.flyQuat?.[2] ?? 0},${cam.flyQuat?.[3] ?? 1}:${cam.fovYDeg ?? 55}:${cam.nearClip ?? 0.015}:${this.maxLevel}:${this.rSplitPx}:${this.rFadePx}`
+      ? `${cam.mode ?? 'orbit'}:${cam.inclDeg}:${cam.azDeg}:${cam.paDeg}:${cam.winding}:${cam.zoom}:${cam.width}x${cam.height}:${cam.orbitDistance}:${cam.panGal[0]},${cam.panGal[1]},${cam.panGal[2]}:${cam.flyPos?.[0] ?? 0},${cam.flyPos?.[1] ?? 0},${cam.flyPos?.[2] ?? 0}:${cam.flyQuat?.[0] ?? 0},${cam.flyQuat?.[1] ?? 0},${cam.flyQuat?.[2] ?? 0},${cam.flyQuat?.[3] ?? 1}:${cam.fovYDeg ?? 55}:${cam.nearClip ?? 0.015}:${this.maxLevel}:${this.rSplitPx}:${this.rFadePx}`
       : '';
     if (
       poseKey !== '' &&
@@ -797,7 +797,7 @@ export class FourArySplatHierarchy {
     const scalePx = cameraScalePx(cam);
     const focalPx = cameraFocalPx(cam);
     const nearClip = Math.max(cam.nearClip ?? 0.012, 1.5e-4);
-    const perspAbs = Math.abs(cam.persp);
+    const perspAbs = 1 / (cam.orbitDistance ?? Infinity);
     const cx = 0.5 * cam.width;
     const cy = 0.5 * cam.height;
 

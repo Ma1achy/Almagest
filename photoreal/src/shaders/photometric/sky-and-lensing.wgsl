@@ -46,9 +46,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   }
 
   if (obs.counts_pad.z == 2u && obs.counts_pad.w == 1u) {
-    let min_wh = max(min(obs.screen_cfg.x, obs.screen_cfg.y), 1.0);
-    let px_area_scale = (256.0 / min_wh) * (256.0 / min_wh);
-    return vec4<f32>(i_fg * px_area_scale, tau_v);
+    return vec4<f32>(i_fg, tau_v);
   }
 
   let debug_mode = obs.counts_pad.w;
@@ -108,7 +106,11 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     let cirrus_str = u_sky.sky_fx_cfg.y;
     let mode_b_active = u32(round(u_sky.artefact_cfg.w)) > 0u;
 
-    i_total = i_fg + t_fg * (i_bg + i_cluster_members);
+    // Project sky radiance through the same rectilinear Jacobian as
+    // diffuse chords. The procedural sky is a relative radiance model.
+    let slope = (p_px - obs.screen_cfg.xy * 0.5) / obs.reserved0.y;
+    let omega = obs.flux_cfg.x * pow(1.0 + dot(slope,slope), -1.5);
+    i_total = i_fg + t_fg * (i_bg + i_cluster_members) * omega;
 
     // Galactic cirrus is an Earth-observer foreground that will move to the observing context with the survey foreground.
     if (cirrus_str > 1e-3 && (mode_b_active || cirrus_str > 0.35) && obs.sky_cfg.x > 0.5) {
@@ -120,20 +122,19 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       i_total += satellite_trail(p_px, seed);
     }
 
-    // presentMode == 2u: Canonical full-scene Mode A linear flux readback in resolution-invariant nMgy/px
-    if (obs.counts_pad.z == 2u) {
-      let min_wh = max(min(obs.screen_cfg.x, obs.screen_cfg.y), 1.0);
-      let px_area_scale = (256.0 / min_wh) * (256.0 / min_wh);
-      return vec4<f32>(max(i_total, vec3<f32>(0.0)) * px_area_scale, tau_v);
-    }
   }
   return vec4<f32>(max(i_total, vec3<f32>(0.0)), tau_v);
 }
 
 @fragment
 fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
-  let px = u32(input.pos.x);
-  let py = u32(input.pos.y);
+  // Nearest-neighbour crop addresses the same detector sample (including
+  // its noise) for every replica. Linear taps retain the uncropped WCS.
+  let centre = obs.screen_cfg.xy * 0.5;
+  let crop = select(1.0, max(1.0, u_cam_opt.digital_crop), obs.counts_pad.z == 1u);
+  let address = floor(centre + (input.pos.xy - centre) / crop);
+  let px = u32(address.x);
+  let py = u32(address.y);
   let filtered = telescope_flux[py*u32(obs.screen_cfg.x)+px];
   let debug_mode = obs.counts_pad.w;
   if (obs.counts_pad.z == 2u && u_cam_opt.opt1.y > 0.5) {
@@ -142,7 +143,7 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   if (obs.counts_pad.z != 1u || debug_mode == 1u || debug_mode == 2u || debug_mode == 5u) {
     return filtered;
   }
-  let p_px = input.pos.xy;
+  let p_px = address + 0.5;
   let seed = obs.counts_pad.y;
   var i_total = filtered.xyz;
   var extra_disp_rgb = vec3<f32>(0.0);

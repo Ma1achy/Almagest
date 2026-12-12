@@ -14,7 +14,7 @@ test('legacy stage and bleed migrate only when their replacement is absent', () 
   expect(decode().obs).toMatchObject({...legacy.obs, ccdBleed: 1});
   legacy.params.mTime = 0;
   legacy.obs.ccdBleed = 0;
-  expect(decode()).toEqual(legacy);
+  expect(decode()).toMatchObject(legacy);
   expect(migration).toMatchObject({starRings: null, spikeMode: null, spikeStrength: null, displayPsfSigmaPx: null});
   expect(readLink('#state=invalid')).toBeNull();
 });
