@@ -13,7 +13,7 @@ it('anchors extinction per total column independently of the adopted dust mass',
 it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M14 for $seed', p => {
   const g = new GalaxyPotential(galaxyInput(p, true)).profiles!;
   const ratio = g.rHI / g.r25;
-  const residual = Math.log10((g.rb + g.hOut * Math.log(g.hi0 / params.helium)) / g.rHI);
+  const residual = Math.log10((g.rb + g.hOut * Math.log(g.hi0 / params.helium)) / g.rWang);
   console.log({ ratio, residual, hi: g.hi0, clamped: g.hiProfileClamped, sizePass: ratio >= 1.2 && ratio <= 2.2 });
   expect(ratio).toBeGreaterThanOrEqual(1.2);
   expect(ratio).toBeLessThanOrEqual(2.2);
@@ -29,4 +29,16 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M14 for $seed
     }
     expect(Math.abs(sum / g.outside(phase, 0) - 1)).toBeLessThan(1e-6);
   }
+});
+
+it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('fits total gas across 0.2–2 R25 for $seed', p => {
+  const g = new GalaxyPotential(galaxyInput(p, true)).profiles!;
+  let xx = 0, xy = 0;
+  for (let i = 10; i <= 100; i++) {
+    const x = i / 50, r = g.r25 * x;
+    xx += (x - 1.1) ** 2;
+    xy += (x - 1.1) * Math.log(g.sigmaHI(r) + g.sigmaH2(r));
+  }
+  expect(-xx / xy).toBeGreaterThanOrEqual(.55);
+  expect(-xx / xy).toBeLessThanOrEqual(.67);
 });

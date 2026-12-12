@@ -21,6 +21,7 @@ export function coupledDisc(rd: number, masses: GasMasses, anchored = false) {
 
 export class GasProfiles {
   readonly r25: number;
+  readonly rWang: number;
   readonly rHI: number;
   readonly rb: number;
   readonly hOut: number;
@@ -33,7 +34,10 @@ export class GasProfiles {
     const { mHIH, mHI } = masses;
     this.lH2 = rd * p.lH2OverRd;
     this.r25 = r25;
-    this.rHI = 10 ** (p.wangSlope * Math.log10(mHIH) + p.wangIntercept) / 2;
+    this.rWang = 10 ** (p.wangSlope * Math.log10(mHIH) + p.wangIntercept) / 2;
+    // Calibrate a single size residual for the two-phase approximation.
+    // Keep the unshifted prediction for the independent diameter check.
+    this.rHI = this.rWang * 10 ** p.hiSizeOffset;
     // Wang+2014 MNRAS 441, 2159. Fix the measured outer length
     // and solve for the join instead of forcing a break at R25.
     const h = this.hOut = .18 * this.rHI;

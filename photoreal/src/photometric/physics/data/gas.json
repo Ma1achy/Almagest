@@ -159,6 +159,13 @@
       "prov": "c",
       "gate": "soft"
     },
+    "hiSizeOffset": {
+      "value": 0.032,
+      "unit": "dex",
+      "source": "G2 fit to Bigiel & Blitz arXiv:1208.1505 within Wang+2016 arXiv:1605.01489 scatter",
+      "prov": "c",
+      "gate": "soft"
+    },
     "wangSlope": {
       "value": 0.506,
       "unit": "1",

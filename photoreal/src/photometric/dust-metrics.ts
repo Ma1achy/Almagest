@@ -487,7 +487,7 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
     mHI, mH2, mDust: c.mDust, mDustDraine: c.mDust * params.dgDraine / params.dgSolar,
     btfrResidualDex: Math.log10(g.masses.stars + mHI + mH2) - 3.85 * Math.log10(speed) - 1.99,
     rd: m.rd, r25: g.r25, sigmaHIMax: g.hi0, hiProfileClamped: g.hiProfileClamped,
-    rHIOverR25: rWang / g.r25, wangResidualDex: Math.log10(rWang / g.rHI),
+    rHIOverR25: rWang / g.r25, wangResidualDex: Math.log10(rWang / g.rWang),
     lH2OverRd: -1 / h2Fit.slope, gasEfoldOverR25: -1 / totalFit.slope, rmolFit: fitRmol(m, g),
     sigmaGasAtRmol1: transition >= 0 && transition <= g.rb ? 2 * g.hi0 : null,
     hwhmH2Pc: vertical.H2.hwhm, hwhmHIPc: vertical.HI.hwhm,
