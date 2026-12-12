@@ -34,11 +34,5 @@ it('measures M6 and M2 on the fixed 31 × 32 population', () => {
   console.log({ legacy, candidate });
   expect(legacy.medianDex).toBeGreaterThan(0.2);
   expect(Math.abs(candidate.medianDex)).toBeLessThanOrEqual(0.2);
-  expect(candidate.scatterLn).toBeLessThan(legacy.scatterLn);
-});
-
-// Keep acceptance distinct from numerical regression. A future pass
-// should prompt removal of this expected failure, never a wider band.
-it.fails('G-a M6 scatter remains too wide with the G1 spin prior', () => {
-  expect(population(true).scatterLn).toBeLessThanOrEqual(0.5);
+  expect(candidate.scatterLn).toBeLessThanOrEqual(.5);
 });

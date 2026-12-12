@@ -1,4 +1,4 @@
-import { GasProfiles } from './gas/profiles';
+import { coupledDisc, GasProfiles } from './gas/profiles';
 import type { GasMasses } from './gas/masses';
 import { params } from './data/params';
 import { GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
@@ -104,13 +104,15 @@ export class GalaxyPotential {
       if (Math.abs(next - rd) < rd * 1e-7) break;
       rd = next;
     }
+    const joint = input.phases && coupledDisc(rd, input.phases);
+    if (joint) rd = joint.rd;
     this.rd = rd;
     this.kpcPerUnit = kpcPerUnit(rd);
     ({ stars: this.stars, gas: this.gas, bulge: this.bulge } = components(rd));
-    if (input.phases) {
-      const g = this.profiles = new GasProfiles(rd, input.phases);
-      this.gas = new Disc(input.phases.mH2, g.lH2, 'gas');
-      this.atomic = new Disc(input.phases.mHI, g.rHIeff, 'gas');
+    if (joint) {
+      const g = this.profiles = new GasProfiles(rd, joint.masses, joint.r25);
+      this.gas = new Disc(joint.masses.mH2, g.lH2, 'gas');
+      this.atomic = new Disc(joint.masses.mHI, g.rHIeff, 'gas');
     }
     this.fill();
     this.barLength = barLengthRd * rd;

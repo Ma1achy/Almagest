@@ -15,6 +15,8 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M14 for $seed
   const ratio = g.rHI / g.r25;
   const residual = Math.log10((g.rb + g.hOut * Math.log(g.hi0 / params.helium)) / g.rHI);
   console.log({ ratio, residual, hi: g.hi0, clamped: g.hiProfileClamped, sizePass: ratio >= 1.2 && ratio <= 2.2 });
+  expect(ratio).toBeGreaterThanOrEqual(1.2);
+  expect(ratio).toBeLessThanOrEqual(2.2);
   expect(g.hi0).toBeLessThanOrEqual(12 + 1e-10);
   expect(Math.abs(residual)).toBeLessThanOrEqual(.1);
   expect(Math.log(g.sigmaH2(0) / g.sigmaH2(.9 * g.rd))).toBeCloseTo(1);

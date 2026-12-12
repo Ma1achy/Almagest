@@ -3,8 +3,10 @@ import type { GalaxyPotential } from '../potential';
 import { G } from '../units';
 import type { GasProfiles } from './profiles';
 
+// Exponential interpolation between the measured inner and R25
+// dispersions, bounded by the outer HI floor.
 export const dispersionHI = (u: number) =>
-  Math.max(p.sigmaMin, Math.min(p.sigmaMax, p.sigma25 * u ** -p.sigmaSlope));
+  Math.max(p.sigmaMin, Math.min(p.sigmaMax, p.sigmaMax * (p.sigma25 / p.sigmaMax) ** u));
 export const dispersionH2 = (u: number) =>
   p.h2Mode === 'marasco' ? p.mwSigma : dispersionHI(u) / p.dispersionRatio;
 
@@ -72,8 +74,9 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
   const step = Math.log(3 * g.rHI / start) / 95;
   const rows = Array.from({ length: 96 }, (_, i) => {
     const r = start * Math.exp(i * step), u = r / g.r25;
+    // For sech²(z/z0), E|z| = z0 ln 2, including the emitted thin disc.
     return layer(g.sigmaHI(r), g.sigmaH2(r), model.stars.surfaceDensity(r) / 1e6,
-      2 * hStarPc, model.sample('nuZSph', r) / 1000, dispersionHI(u), dispersionH2(u), buf);
+      hStarPc / Math.LN2, model.sample('nuZSph', r) / 1000, dispersionHI(u), dispersionH2(u), buf);
   });
   return { start, step, rows, hStarPc };
 }

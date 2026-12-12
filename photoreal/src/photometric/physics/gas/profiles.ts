@@ -4,6 +4,21 @@ import type { GasMasses } from './masses';
 
 const area = 2 * Math.PI * 1e6; // kpc radii, pc² columns
 
+// Condition independent log-size and gas draws on the observed diameter
+// covariance. Gaussian posterior in ln radii, with xGASS IQR converted
+// to sigma. Broeils & Rhee 1997 A&A 324, 877 §3 (1.7 +/- 0.5).
+export function coupledDisc(rd: number, masses: GasMasses) {
+  const optical = p.r25OverRd * rd * Math.exp(p.r25Scatter * normal(masses.seed, 4));
+  const atomic = 10 ** (p.wangSlope * Math.log10(masses.mHIH) + p.wangIntercept) / 2;
+  const vGas = (p.wangSlope * Math.LN10 * .96 / 1.349) ** 2;
+  const vDisc = .5 ** 2; // Bullock spin dispersion in ln lambda
+  const vOpt = p.r25Scatter ** 2;
+  const residual = Math.log(atomic / (1.7 * optical)) / (vDisc + vOpt + vGas + (.5 / 1.7) ** 2);
+  const mHIH = masses.mHIH * Math.exp(-residual * vGas / p.wangSlope);
+  return { rd: rd * Math.exp(residual * vDisc), r25: optical * Math.exp(residual * (vOpt + vDisc)),
+    masses: { ...masses, mHIH, mHI: p.helium * mHIH } };
+}
+
 export class GasProfiles {
   readonly r25: number;
   readonly rHI: number;
@@ -14,31 +29,24 @@ export class GasProfiles {
   readonly hiProfileClamped: boolean;
   readonly rHIeff: number;
 
-  constructor(readonly rd: number, readonly masses: GasMasses) {
-    const { seed, mHIH, mHI } = masses;
+  constructor(readonly rd: number, readonly masses: GasMasses, r25: number) {
+    const { mHIH, mHI } = masses;
     this.lH2 = rd * p.lH2OverRd;
-    this.r25 = p.r25OverRd * rd * Math.exp(p.r25Scatter * normal(seed, 4));
+    this.r25 = r25;
     this.rHI = 10 ** (p.wangSlope * Math.log10(mHIH) + p.wangIntercept) / 2;
-    this.hiProfileClamped = this.rHI <= this.r25;
-    const b = this.rb = this.hiProfileClamped ? p.breakFraction * this.rHI : this.r25;
-    const column = (h: number) => mHI / (area * (b * b / 2 + h * (b + h)));
-    // The compact branch of the two solutions reaches the Wang threshold
-    // first. At very small b the threshold may be unreachable below saturation.
-    const d = this.rHI - b;
+    // Wang+2014 MNRAS 441, 2159. Fix the measured outer length
+    // and solve for the join instead of forcing a break at R25.
+    const h = this.hOut = .18 * this.rHI;
+    const column = (b: number) => mHI / (area * (b * b / 2 + h * (b + h)));
     let lo = 0, hi = this.rHI;
     for (let i = 0; i < 50; ++i) {
-      const h = (lo + hi) / 2;
-      if (d * (b * b / 2 + h * (b + h)) > h * h * (b + 2 * h)) lo = h;
-      else hi = h;
+      const b = (lo + hi) / 2;
+      if (column(b) * Math.exp((b - this.rHI) / h) < p.helium) lo = b;
+      else hi = b;
     }
-    lo = 0;
-    for (let i = 0; i < 50; ++i) {
-      const h = (lo + hi) / 2;
-      if (column(h) * Math.exp(-d / h) < p.helium) lo = h;
-      else hi = h;
-    }
-    this.hOut = Math.max(hi, (Math.sqrt(Math.max(0, 4 * mHI / (area * p.hiCap) - b * b)) - b) / 2);
-    this.hi0 = column(this.hOut);
+    const b = this.rb = Math.max(hi, Math.sqrt(Math.max(0, 2 * mHI / (area * p.hiCap) - h*h)) - h);
+    this.hiProfileClamped = b > hi;
+    this.hi0 = column(b);
     lo = 0;
     hi = b + 4 * this.hOut;
     for (let i = 0; i < 50; ++i) {
