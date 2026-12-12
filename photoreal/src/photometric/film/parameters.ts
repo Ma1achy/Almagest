@@ -30,7 +30,9 @@ export function transfer(temperatureC: number, minutes: number) {
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
   const {lens,body,stock,reflection,mono} = filmDevice(frame.id);
   const {params:p} = stock;
-  const pitch = Math.max(body.formatMm![0]! / width, body.formatMm![1]! / height)*1000/frame.crop;
+  // Inscribe the viewport in the film gate. Overscan would extend
+  // the SX-70 fluid-trap gradient beyond the physical edge of the print.
+  const pitch = Math.min(body.formatMm![0]! / width, body.formatMm![1]! / height)*1000/frame.crop;
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
@@ -41,7 +43,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   put(0,width,height,pitch,diagonal);
   put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
-  put(2,f,seconds,+frame.automatic,+frame.tracking);
+  const bulb = body.bulb && seconds > body.shutterS![1]!;
+  put(2,f,seconds,Number(frame.automatic && !bulb),+frame.tracking);
   put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
   put(4,p.iso,p.criticalS,p.p,body.k!);
   put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));

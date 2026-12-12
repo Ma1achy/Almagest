@@ -65,6 +65,10 @@ it('uses a fixed SX-70 aperture and refuses impossible AE-1 settings', () => {
   const data = filmParameters(frame,1000,1000);
   expect(data[2]).toBe(79);
   expect(data[8]).toBe(8);
+  expect(filmParameters(frame,1000,500)[2]).toBe(79);
+  const bulb = filmParameters({...frame,id:'portra',fNumber:2.8},1000,1000);
+  expect(bulb[2]).toBe(24);
+  expect(bulb[10]).toBe(0);
   expect(() => filmParameters({...frame,id:'portra'},1000,1000)).toThrow();
 });
 

@@ -63,7 +63,7 @@ try {
     const flat=await run({fNumber:16},'scratch');
     metrics.cosError=0;
     for(let i=0;i<w*h;i++){
-      const r2=((i%w+.5-256)**2+(Math.floor(i/w)+.5-256)**2)*(36/w)**2;
+      const r2=((i%w+.5-256)**2+(Math.floor(i/w)+.5-256)**2)*(24/w)**2;
       metrics.cosError=Math.max(metrics.cosError,Math.abs(flat[i*4]*(1+r2/2500)**2-1));
     }
     const mid=4*(256*w+256);
@@ -71,7 +71,7 @@ try {
     data.fill(1,mid,mid+3);
     metrics.mtf=[];
     for(const fNumber of [1.8,4,8,16]){
-      const signal=await run({fNumber,crop:36e3/w/4},'scratch');
+      const signal=await run({fNumber,crop:24e3/w/4},'scratch');
       let sum=0,cos=0;
       for(let i=0;i<w*h;i++){
         sum+=signal[i*4+1];
@@ -82,7 +82,7 @@ try {
     const q=Math.PI/4*.83/1.8**2;
     const speed=Math.SQRT2/800;
     const pitch=6;
-    const crop=36000/w/pitch;
+    const crop=24000/w/pitch;
     data.fill(speed*1e4/q,mid,mid+3);
     const ring=await run({id:'cinestill',crop},'density');
     const radial=Array.from({length:80},()=>[0,0,0,0]);
@@ -135,7 +135,7 @@ try {
         const e=10**(-3.5+step*.15)/q*(1+r2/2500)**2*2**(1.8*r2/468);
         data.fill(e,4*i,4*i+3);
       }
-      const wedge=await run({id,seconds:.01,cdPerUnit:100,crop:36000/w/15},'density');
+      const wedge=await run({id,seconds:.01,cdPerUnit:100,crop:24000/w/15},'density');
       let worst=0;
       for(let step=0;step<21;step++) for(let c=0;c<(mono?1:3);c++){
         let sum=0;
