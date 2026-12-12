@@ -239,29 +239,63 @@ fn supportReturn(p: vec2i, r: f32) -> vec3f {
   let fill = annulus(pos-drift,slope,r,0.0);
   let back = 0.01*fill+0.03*sub+0.528*first+0.352*skirt+0.08*second;
   // Bare pressure plate: diffuse subcritical return within the escape
-  // cone. Repartition the measured-in-model total, preserving flat speed.
-  return mix(back,fill,0.04*cfg[467].z);
+  // cone. Repartition the model total. A divergent chief-ray field
+  // dilutes flux by the inverse area magnification. Use the first-order
+  // Jacobian averaged over paths (the drift fractions above).
+  let plate = 0.04*cfg[467].z;
+  let memory = mix(0.04+0.528*0.78+0.352*0.4+0.08*0.25,1.0,plate);
+  let scale = 1.0+memory*cfg[467].x/(cfg[1].z*n);
+  return mix(back,fill,plate)/(scale*scale);
 }
 
-fn disc(p: vec2i, radius: f32, inner: f32, pentagon: bool) -> vec3f {
-  let r = max(radius,0.75);
-  let n = i32(ceil(r));
-  var acc = vec3f(0);
-  var area = 0.0;
-  for (var j= -n; j<=n; j++) {
-    let y = f32(j)/r;
-    var outer = sqrt(max(0.0,1.0-y*y));
-    if (pentagon) {
-      // Regular pentagon, one vertex towards the top of the frame.
-      outer = max(0.0,select(1.376382*(1.0+y),1.051462-0.32492*y,y> -0.309017));
-      if (y>0.809017) { outer = 0.0; }
-    }
-    let hole = sqrt(max(0.0,inner*inner-y*y));
-    let x = f32(p.x)+0.5;
-    acc += chord(x,p.y+j,r*outer)-chord(x,p.y+j,r*hole);
-    area += 2.0*r*(outer-hole);
+fn disc(p: vec2i, radius: f32) -> vec3f {
+  return annulus(vec2f(p),vec2f(0),radius,0.0);
+}
+
+// Intersect the current horizontal pupil interval with a circular rim.
+fn clipRim(span: vec2f, y: f32, centre: vec2f, radius: f32) -> vec2f {
+  let dy = y-centre.y;
+  let dx = sqrt(max(0.0,radius*radius-dy*dy));
+  return vec2f(max(span.x,centre.x-dx),min(span.y,centre.x+dx));
+}
+
+// Inverse gather for the 8 -> 4 double reflection. See film-ghost.test.ts.
+// The pupil is defocused by the traced marginal-ray intercept. Its edge
+// is convolved with the finite scattered PSF already in the row sums.
+fn pupil(p: vec2i, f: f32) -> vec3f {
+  if (cfg[10].z==0.0) { return vec3f(0); }
+  if (cfg[467].w==0.0) {
+    return disc(size()-1-p,320.0*cfg[3].x/(f*cfg[0].z));
   }
-  return max(vec3f(0),acc/max(area,0.00001));
+  let mag = cfg[468].x;
+  let stop = f/cfg[3].x;
+  let radius = max(0.85,cfg[468].y/(-mag*stop*cfg[0].z));
+  let centre = 0.5*(cfg[0].xy-1.0)+um(p)/(mag*cfg[0].z);
+  let field = um(p)/(mag*21630.0)*stop;
+  var sum = vec3f(0);
+  var area = 0.0;
+  for (var j=i32(ceil(centre.y-radius)); j<=i32(floor(centre.y+radius)); j++) {
+    let y = (f32(j)-centre.y)/radius;
+    let circle = sqrt(max(0.0,1.0-y*y));
+    // Five straight blades clear the circular pupil at full aperture.
+    let blade = select(1.376382*(1.0+y),1.051462-0.32492*y,y> -0.309017);
+    let width = select(circle,select(blade,0.0,y>0.809017),stop>1.0);
+    area += 2.0*radius*width;
+    if (j<0 || j>=size().y) { continue; }
+    // Chief/marginal ray heights at the front and rear rims and the
+    // return stop, in mm. Scale clear apertures to the f/1.8 entrance.
+    var span = vec2f(-width,width);
+    span = clipRim(span,y,field*(8.567/13.889),14.11*stop/13.889);
+    span = clipRim(span,y,-field*(6.038/10.153),11.2*stop/10.153);
+    span = clipRim(span,y,-field*(8.327/8.039),11.2*stop/8.039);
+    span = clipRim(span,y,field*(4.731/1.618),9.575/1.618);
+    if (span.y>span.x) {
+      let edges = centre.x+0.5+radius*span;
+      sum += integral(edges.y,j)-integral(edges.x,j);
+    }
+  }
+  // Unclipped area retains vignetting. The Jacobian preserves point flux.
+  return max(vec3f(0),sum/max(area*mag*mag,1e-6));
 }
 
 fn hash(v: vec3u) -> vec3u {
@@ -334,18 +368,16 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let f = exposure.x;
   let t = exposure.y;
   var e = wings(p,src[idx(p)].rgb,f);
-  // One representative double reflection. Without surface radii the
-  // displacement and pupil magnification are estimates, not a ray trace.
-  let ghost = disc(size()-1-p,320.0*cfg[3].x/(f*pitch),0.0,cfg[3].z==5.0);
+  let ghost = pupil(p,f)*cfg[10].z*cfg[469].rgb;
   // King (1971, PASP 83, 199): about 5% in three decades of
   // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
   // around the core with unit-mass discs, conserving the rest locally.
   let wing = 233.0/pitch; // optical fit in microns independent of support
-  let near = disc(p,wing*.5,0.0,false);
-  let critical = disc(p,wing,0.0,false);
-  let far = disc(p,wing*2.0,0.0,false);
-  let outer = disc(p,wing*4.0,0.0,false);
-  e = e*0.98+0.005*(near+critical+far+outer)+cfg[10].z*ghost*vec3f(0.65,1,0.8);
+  let near = disc(p,wing*.5);
+  let critical = disc(p,wing);
+  let far = disc(p,wing*2.0);
+  let outer = disc(p,wing*4.0);
+  e = e*0.98+0.005*(near+critical+far+outer)+ghost;
   var returnRed = 0.0;
   if (cfg[8].x>0.0) {
     let back = supportReturn(p,r);

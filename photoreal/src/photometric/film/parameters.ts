@@ -77,6 +77,22 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
   return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
 }
 
+// Relative intensity of a single quarter-wave MgF2 film at normal incidence.
+// Use the device's specified mean per-surface reflectance for absolute scale.
+function coating(n: number) {
+  const layer = 1.38;
+  const a = (1-layer)/(1+layer), b = (layer-n)/(layer+n);
+  const reflectance = [640,550,460].map(nm=>{
+    const cross = 2*a*b*Math.cos(Math.PI*550/nm);
+    return (a*a+b*b+cross)/(1+(a*b)**2+cross);
+  });
+  const mean = reflectance.reduce((sum,r)=>sum+r,0)/3;
+  return reflectance.map(r=>r/mean);
+}
+
+const rear = coating(1.658);
+const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
+
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
   const {lens,body,stock,reflection,mono,reader} = filmDevice(frame.id);
   const {params:p} = stock;
@@ -114,6 +130,9 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(8,...p.halo,base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
   // Support travel (µm), index, bare pressure plate and FD field model.
   put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(stock.id==='cinestill'),+(lens.focalMm===50));
+  // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
+  put(468,-1.19545,904.6);
+  put(469,...(lens.focalMm===50 ? ghostColour : [.65,1,.8]));
   put(9,...p.rms,frame.frame);
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor
