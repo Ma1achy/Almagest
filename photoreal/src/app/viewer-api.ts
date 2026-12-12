@@ -106,25 +106,32 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
       if (cameras.length === 0) {
         throw new Error('recordScriptedRafSequence requires at least 1 CameraState');
       }
+      const generation = renderer.generation;
+      const nextFrame = (draw: FrameRequestCallback) => new Promise<void>((resolve, reject) => {
+        requestAnimationFrame(now => {
+          if (renderer.generation !== generation || !renderer.ready) {
+            reject(new DOMException('Graphics interrupted during sequence', 'AbortError'));
+            return;
+          }
+          try { draw(now); resolve(); } catch (error) { reject(error); }
+        });
+      });
       const warmup = Math.max(0, Math.floor(opts?.warmupFrames ?? 6));
       session.scriptedRafActive = true;
       try {
         // Warm-up pass over real requestAnimationFrame callbacks so pipelines & LOD blocks settle
         for (let w = 0; w < warmup; w++) {
-          await new Promise<void>((resolve) => {
-            requestAnimationFrame(() => {
-              Object.assign(camera, cameras[0]!);
-              renderer.render(
-                params,
-                camera,
-                obs,
-                false,
-                Boolean(debugCfg.showCriticalCaustics),
-                false,
-                session.paramsEpoch,
-              );
-              resolve();
-            });
+          await nextFrame(() => {
+            Object.assign(camera, cameras[0]!);
+            renderer.render(
+              params,
+              camera,
+              obs,
+              false,
+              Boolean(debugCfg.showCriticalCaustics),
+              false,
+              session.paramsEpoch,
+            );
           });
         }
 
@@ -140,12 +147,36 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
         let prevNow = -1;
 
         // Prime t_0 rAF anchor so frameIndex=0..N-1 every have an exact consecutive rAF delta
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame((now0) => {
-            performance.mark('galaxy_perf_seq_anchor');
-            prevNow = now0;
-            Object.assign(camera, cameras[0]!);
-            const tel0 = renderer.render(
+        await nextFrame((now0) => {
+          performance.mark('galaxy_perf_seq_anchor');
+          prevNow = now0;
+          Object.assign(camera, cameras[0]!);
+          const tel0 = renderer.render(
+            params,
+            camera,
+            obs,
+            false,
+            Boolean(debugCfg.showCriticalCaustics),
+            false,
+            session.paramsEpoch,
+          );
+          session.lastTelemetry = tel0;
+          perfMonitor.recordRenderedRafFrame(
+            now0,
+            Boolean(tel0.hasTimestampQuery),
+            tel0.cpuStages,
+            tel0.gpuPasses,
+            tel0.hierarchy,
+            tel0.starfield,
+            tel0.activeSplatCount,
+          );
+        });
+
+        for (let i = 0; i < cameras.length; i++) {
+          await nextFrame((now) => {
+            performance.mark(`galaxy_perf_seq_frame_${i}`);
+            Object.assign(camera, cameras[i]!);
+            const tel = renderer.render(
               params,
               camera,
               obs,
@@ -154,55 +185,25 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
               false,
               session.paramsEpoch,
             );
-            session.lastTelemetry = tel0;
+            session.lastTelemetry = tel;
             perfMonitor.recordRenderedRafFrame(
-              now0,
-              Boolean(tel0.hasTimestampQuery),
-              tel0.cpuStages,
-              tel0.gpuPasses,
-              tel0.hierarchy,
-              tel0.starfield,
-              tel0.activeSplatCount,
+              now,
+              Boolean(tel.hasTimestampQuery),
+              tel.cpuStages,
+              tel.gpuPasses,
+              tel.hierarchy,
+              tel.starfield,
+              tel.activeSplatCount,
             );
-            resolve();
-          });
-        });
-
-        for (let i = 0; i < cameras.length; i++) {
-          await new Promise<void>((resolve) => {
-            requestAnimationFrame((now) => {
-              performance.mark(`galaxy_perf_seq_frame_${i}`);
-              Object.assign(camera, cameras[i]!);
-              const tel = renderer.render(
-                params,
-                camera,
-                obs,
-                false,
-                Boolean(debugCfg.showCriticalCaustics),
-                false,
-                session.paramsEpoch,
-              );
-              session.lastTelemetry = tel;
-              perfMonitor.recordRenderedRafFrame(
-                now,
-                Boolean(tel.hasTimestampQuery),
-                tel.cpuStages,
-                tel.gpuPasses,
-                tel.hierarchy,
-                tel.starfield,
-                tel.activeSplatCount,
-              );
-              const dt = prevNow >= 0 ? now - prevNow : 0;
-              prevNow = now;
-              frames.push({
-                frameIndex: i,
-                rafTimestampMs: Number(now.toFixed(3)),
-                rafDeltaMs: Number(dt.toFixed(3)),
-                cpu: tel.cpuStages,
-                gpu: tel.gpuPasses,
-                activeSplats: tel.activeSplatCount,
-              });
-              resolve();
+            const dt = prevNow >= 0 ? now - prevNow : 0;
+            prevNow = now;
+            frames.push({
+              frameIndex: i,
+              rafTimestampMs: Number(now.toFixed(3)),
+              rafDeltaMs: Number(dt.toFixed(3)),
+              cpu: tel.cpuStages,
+              gpu: tel.gpuPasses,
+              activeSplats: tel.activeSplatCount,
             });
           });
         }
@@ -240,7 +241,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
     },
     setCameraMode: (m) => switchCameraMode(m),
     setZoom: (zm, pan) => {
-      camera.zoom = zm;
+      session.setCamera({zoom:zm});
       if (pan) camera.panGal = [...pan] as [number, number, number];
       markDirty();
     },

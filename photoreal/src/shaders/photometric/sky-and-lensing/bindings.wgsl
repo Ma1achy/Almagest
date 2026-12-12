@@ -17,7 +17,7 @@ struct SkyLensExtraUniform {
   lens_cosmo_time: vec4<f32>,
   // vec4 6: x = sbf_strength, y = cirrus_strength, z = star_rings, w = ccd_bleed
   sky_fx_cfg: vec4<f32>,
-  // vec4 7: x = artefact_mode_id, y = lens_flux_calib_nmgy_px, z = galaxy_is_ellip, w = seed_mod
+  // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
 }
 
@@ -26,7 +26,7 @@ struct CameraOpticsUniform {
   opt0: vec4<f32>,
   // x = enable_cam_noise (0/1), y = calibrated tap, z = inv_shot_gain_nmgy, w = cam_exposure_gain_mult
   opt1: vec4<f32>,
-  // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = is_hdr_canvas
+  // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = encoding (0 SDR, 1 extended, 2 PQ)
   opt2: vec4<f32>,
   // x = aureole_boost, y = is_human_eye, z = CCD detector, w = particle response (CCD, SDSS, NIRCam, MIRI)
   opt3: vec4<f32>,
@@ -37,6 +37,8 @@ struct CameraOpticsUniform {
   frame: u32,
   dark: f32,
   legacy_rgb: f32,
+  digital_crop: f32,
+  p3: f32,
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;

@@ -15,9 +15,16 @@ export const migration = {
   spikeMode: null, spikeStrength: null, starRings: null, displayPsfSigmaPx: null,
 } as const;
 
-export function readLink(hash: string): Link | null {
-  const state = decodeStateFromHash(hash);
-  if (!state?.params || !state.camera || !state.obs) return null;
+export function readLink(hash: string, notice?: (message: string) => void): Link | null {
+  if (!hash.startsWith('#state=')) return null;
+  const state = hash.length <= 1024 * 1024 ? decodeStateFromHash(hash) : null;
+  if (!state?.params || !state.camera || !state.obs ||
+      ![state.params, state.camera, state.obs].every(v => typeof v === 'object' && !Array.isArray(v)) ||
+      (state.obs.bandIds !== undefined && !Array.isArray(state.obs.bandIds)) ||
+      (state.obs.bandWavelengthsUm !== undefined && !Array.isArray(state.obs.bandWavelengthsUm))) {
+    notice?.('Scene data unavailable or invalid. Using embedded defaults.');
+    return null;
+  }
   const {params, obs} = state;
   if (params.mStage !== undefined) params[migration.mStage] ??= MERGER_DEFAULT_MTIME;
   if (obs.enableSaturationBleed) obs[migration.enableSaturationBleed] ??= 1;
@@ -39,14 +46,14 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     // values (e.g. resolved aperture). This also covers new fields before
     // they are added to the independent PNG metadata allow-list.
     for (const {scope, id} of bindings) {
-      if (!scope || scope === 'debug') continue;
+      if (!scope || scope === 'debug' || scope === 'camera') continue;
       const value = Reflect.get(session[scope], id);
       if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
         Reflect.set(scene[scope], id, value);
       }
     }
     const controls = Object.fromEntries(extras.map(c => [c.id, c.read!()]));
-    return {...scene, controls} as Link;
+    return {...scene, camera:structuredClone(camera), controls} as Link;
   }
   function restoreExtras(state: Link) {
     for (const c of extras) {

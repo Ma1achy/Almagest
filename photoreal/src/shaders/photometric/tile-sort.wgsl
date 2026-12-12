@@ -4,6 +4,7 @@
 // Sorts 4,096 packed keys or full u32 indices front-to-back in exactly 16,384 B
 // shared SRAM (the guaranteed WebGPU workgroup storage limit), tie-breaking deterministically by prim_idx.
 
+@group(0) @binding(12) var<uniform> first_row: u32;
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(2) var<storage, read_write> tile_offsets: array<u32>;
 @group(0) @binding(3) var<storage, read_write> tile_cursors: array<u32>;
@@ -135,7 +136,7 @@ fn sort_tiles(
   @builtin(workgroup_id) wid: vec3<u32>,
   @builtin(local_invocation_index) tid: u32,
 ) {
-  let tile_id = wid.y * u32(obs.tile_cfg.x) + wid.x;
+  let tile_id = (first_row + wid.y) * u32(obs.tile_cfg.x) + wid.x;
   if (tid == 0u) {
     sh_packed[0] = tile_offsets[tile_id];
     sh_packed[1] = tile_cursors[tile_id];

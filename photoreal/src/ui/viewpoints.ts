@@ -32,7 +32,8 @@ export function viewpoints(session: RendererSession, switchCameraMode: (mode: Ca
     zoomArm: () => {
       switchCameraMode('orbit');
       camera.panGal = [0.95, 0.42, 0.0];
-      camera.zoom = 48.0;
+      if (camera.orbitDistance) camera.orbitDistance *= camera.zoom/48;
+      camera.zoom = 48;
     },
     resetCam: () => {
       switchCameraMode('orbit');
@@ -40,7 +41,7 @@ export function viewpoints(session: RendererSession, switchCameraMode: (mode: Ca
       camera.inclDeg = session.activeScenario.camera.inclDeg;
       camera.azDeg = session.activeScenario.camera.azDeg;
       camera.paDeg = session.activeScenario.camera.paDeg;
-      camera.zoom = session.activeScenario.camera.zoom;
+      session.setCamera({zoom:session.activeScenario.camera.zoom,digitalZoom:1});
       camera.panGal = [0, 0, 0];
     },
   };

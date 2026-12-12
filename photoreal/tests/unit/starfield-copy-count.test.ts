@@ -12,7 +12,7 @@ it('marks a changed partial cell prefix for reupload and reuses identical prefix
   const camera: CameraState = {
     mode: 'orbit', inclDeg: 22, azDeg: 0, paDeg: 0, winding: 1,
     zoom: 36, width: 1280, height: 1280, baseScale256: 58.32701158731756,
-    persp: 0, panGal: [target.x, target.y, target.z], autoPersp: false,
+    panGal: [target.x, target.y, target.z],
   };
   const donor = new CameraStarfieldRefiner();
   const refiner = new CameraStarfieldRefiner();

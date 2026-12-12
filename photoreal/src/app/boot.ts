@@ -1,3 +1,5 @@
+import { installFaults } from './debug-faults';
+import { runFrameLoop } from '../session/frame-loop';
 import { showStatus } from '../status-banner';
 import { ensureParamDefaults, makeDefaultObs } from '../session/defaults';
 import { RendererSession, defaultSessionState } from '../session/renderer-session';
@@ -25,7 +27,7 @@ export async function boot(): Promise<void> {
   const controlsHint = document.getElementById('controls-hint') as HTMLElement;
   const btnToggleGui = document.getElementById('btn-toggle-gui') as HTMLButtonElement;
 
-  const fromHash = readLink(window.location.hash);
+  const fromHash = readLink(window.location.hash, showStatus);
   const session = await RendererSession.create(canvas, () => {
     if (!fromHash) {
       return defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight));
@@ -44,6 +46,7 @@ export async function boot(): Promise<void> {
   const { renderer, camera, debug: debugCfg } = session;
   const backendKind = session.backend;
   window.__galaxyRenderer = renderer;
+  installFaults(renderer);
 
   statBackend.textContent = backendKind === 'webgpu' ? 'WebGPU' : 'Canvas 2D';
   if (backendKind !== 'webgpu') {
@@ -153,13 +156,12 @@ export async function boot(): Promise<void> {
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {
     if (session.scriptedRafActive) {
-      requestAnimationFrame(tick);
       return;
     }
     const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
     lastFrameTime = now;
 
-    if (session.advance(dtSec, input.readInput())) updateTime();
+    if (session.advance(dtSec, input.readInput(dtSec))) updateTime();
     const tel = session.frame(now);
     if (tel) {
       renderDebugOverlay(
@@ -188,7 +190,6 @@ export async function boot(): Promise<void> {
         status.update(tel);
       }
     }
-    requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  runFrameLoop(session, canvas, tick);
 }

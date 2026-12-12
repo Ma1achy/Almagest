@@ -1,6 +1,9 @@
 // #import ./generated/constants.wgsl
 // #import ./generated/abi.wgsl
 
+// The legacy minimum intrinsic width also bounds the extinction volume.
+const MIN_SPLAT_SCALE = 0.008;
+
 const TILE_PRIM_INDEX_MASK: u32 = (1u << TILE_PRIM_INDEX_BITS) - 1u;
 
 fn pack_tile_entry(depth13: u32, prim_idx: u32) -> u32 {
@@ -87,8 +90,8 @@ struct ObsUniform {
   inv_cam_r0: vec4<f32>,      // xyz = R^T[0,*]; w = pan_gal.x
   inv_cam_r1: vec4<f32>,      // xyz = R^T[1,*]; w = pan_gal.y
   inv_cam_r2: vec4<f32>,      // xyz = R^T[2,*]; w = pan_gal.z
-  screen_cfg: vec4<f32>,      // x = width, y = height, z = persp (0=ortho), w = supplementary LUT index (0 for the complete scene)
-  flux_cfg: vec4<f32>,        // x = base_scale_256, y = flux_cut_eps, z = min_scale_3d, w = enable_dust
+  screen_cfg: vec4<f32>,      // x = width, y = height, z = inverse orbit distance (0 for fly or parity), w = supplementary LUT index (0 for the complete scene)
+  flux_cfg: vec4<f32>,        // x = on-axis arcsec²/px, y = source area/px, z = preview area ratio, w = enable_dust
   tile_cfg: vec4<f32>,        // x = tiles_x, y = tiles_y, z = num_tiles, w = max_tile_pairs
   k_ext_flags: vec4<f32>,     // xyz = k(lambda) for 3 active bands; w = provenance_filter (-1=all)
   lens_cfg0: vec4<f32>,       // x = enable_lensing, y = einstein_r_px, z = lens_q, w = lens_core_px
@@ -104,8 +107,7 @@ fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {
   if (obs.reserved0.x > 0.5) {
     return ref_orig;
   }
-  let focal_55 = 0.960491 * obs.screen_cfg.y;
-  let d_eye = focal_55 / max(obs.cam_r2.w, 1e-3);
+  let d_eye = obs.reserved0.y / obs.cam_r2.w;
   return ref_orig + d_eye * obs.cam_r2.xyz;
 }
 

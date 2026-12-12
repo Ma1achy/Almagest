@@ -14,10 +14,10 @@ import {
 } from '../../src/session/renderer-session';
 
 describe('readback units', () => {
-  it('declares a zoom-relative flux unit and leaves the angular scale unset unless the caller fixes it', () => {
-    expect(readbackUnits()).toEqual({ fluxUnit: 'zoom-relative', pixelScaleArcsec: null, pixelScaleBasis: 'unset' });
+  it('reports the physical grid or an explicit sampling request', () => {
+    expect(readbackUnits(undefined, .25)).toEqual({ fluxUnit: 'nMgy/px', pixelScaleArcsec: .25, pixelScaleBasis: 'camera' });
     expect(readbackUnits({ pixelScaleArcsec: 0.099 })).toEqual({
-      fluxUnit: 'zoom-relative',
+      fluxUnit: 'nMgy/px',
       pixelScaleArcsec: 0.099,
       pixelScaleBasis: 'caller-declared',
     });
@@ -86,8 +86,13 @@ describe('default session state', () => {
         params: { ...state.params, ovStar: 0.8, ovStarDist: 1.75, ovStarAngleDeg: 35 },
         obs: { ...state.obs, enableMilkyWayStars: true },
       };
-      expect(parseGalaxyState(JSON.stringify(saved))).toEqual(state);
-      expect(decodeStateFromHash(encodeStateToHash(saved))).toEqual(state);
+      const restored = parseGalaxyState(JSON.stringify(saved));
+      expect(restored.params).toMatchObject(state.params);
+      expect(restored.obs).toEqual(state.obs);
+      expect(restored.params).not.toHaveProperty('ovStar');
+      expect(restored.params).not.toHaveProperty('ovStarDist');
+      expect(restored.params).not.toHaveProperty('ovStarAngleDeg');
+      expect(decodeStateFromHash(encodeStateToHash(saved))).toEqual(restored);
       expect(snapshotViewportState(saved, null)).toEqual(snapshotViewportState(state, null));
     },
   );

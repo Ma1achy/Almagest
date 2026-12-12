@@ -1,3 +1,6 @@
+import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
+import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
+import { galaxyScale, renderGrid } from '../photometric/scene/units';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
 // they draw and the frame cadence that draws it. It touches no DOM beyond its canvas, so the app
@@ -68,19 +71,10 @@ export interface LinearReadbackOptions {
   pixelScaleArcsec?: number;
 }
 
-/**
- * Units travel with the pixels. The linear tap is NOT calibrated nMgy/px, although the shader's
- * comments say so: the conservation audit (Galaxy-JEPA docs/realism_research/20) measured it as
- * nMgy/px x (zoom / 1.06)^2, from 0.05x to 290x across the golden zooms. So the unit is declared
- * 'zoom-relative' until the observation track (O1/O5) carries real calibration. The
- * renderer has no angular pixel scale of its own: angular size is a framing choice
- * (camera.baseScale256 x zoom), not an instrument property. So the scale is the caller's
- * declaration or null, and `pixelScaleBasis` says which.
- */
 export interface ReadbackUnits {
-  fluxUnit: 'zoom-relative';
-  pixelScaleArcsec: number | null;
-  pixelScaleBasis: 'caller-declared' | 'unset';
+  fluxUnit: 'nMgy/px';
+  pixelScaleArcsec: number;
+  pixelScaleBasis: 'caller-declared' | 'camera';
 }
 
 export interface LinearReadback extends ReadbackUnits {
@@ -147,6 +141,7 @@ export class RendererSession {
     this.params = initial.params;
     this.camera = initial.camera;
     this.obs = initial.obs;
+    if (!this.camera.deviceId) bindCamera(this.camera,this.params,this.obs);
     this.qualityTier = (this.params.qualityTier ?? 'desktop_96k') as QualityTierId;
     this.customBands = [this.obs.bandIds[0], this.obs.bandIds[1], this.obs.bandIds[2]];
   }
@@ -227,6 +222,8 @@ export class RendererSession {
     camera.azDeg = specCam.azDeg;
     camera.paDeg = specCam.paDeg;
     camera.zoom = specCam.zoom;
+    camera.orbitDistance = undefined;
+    camera.digitalZoom = 1;
     camera.panGal = [0, 0, 0];
 
     // Reset transient overlay/lens overrides cleanly while preserving user's active survey & sky toggle
@@ -237,8 +234,9 @@ export class RendererSession {
     obs.starRings = 0.0;
     obs.ccdBleed = 0.0;
     if (specObsPatch) {
-      Object.assign(obs, specObsPatch);
+      this.setObs(specObsPatch);
     }
+    bindCamera(camera,params,obs);
     this.markDirty();
   }
 
@@ -248,7 +246,13 @@ export class RendererSession {
   }
 
   setParams(patch: Partial<ProceduralGalaxyParams>): void {
+    const before = galaxyScale(this.params);
     Object.assign(this.params, patch);
+    if (this.camera.orbitDistance) {
+      const ratio = galaxyScale(this.params)/before;
+      this.camera.orbitDistance /= ratio;
+      this.camera.zoom *= ratio;
+    }
     this.markModelDirty();
   }
 
@@ -273,6 +277,16 @@ export class RendererSession {
 
   setObs(patch: Partial<ObsState>): void {
     Object.assign(this.obs, patch);
+    if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
+      if (patch.redshiftZ === undefined) this.obs.redshiftZ = 0;
+      if (this.obs.redshiftZ) this.obs.distanceMpc = luminosityDistanceMpc(this.obs.redshiftZ);
+      placeTarget(this.camera,this.params,this.obs);
+    }
+    if (this.camera.deviceId !== instrumentFor(this.obs).presetId) bindCamera(this.camera,this.params,this.obs);
+    if (patch.focalLengthM && instrumentFor(this.obs).presetId === 'ideal_space') {
+      this.camera.zoom *= patch.focalLengthM * 1000 / this.camera.focalLength_mm!;
+      this.camera.focalLength_mm = patch.focalLengthM * 1000;
+    }
     this.markDirty();
   }
 
@@ -343,7 +357,10 @@ export class RendererSession {
   // ------------------------------------------------------------------ camera
 
   setCamera(patch: Partial<CameraState>): void {
+    if (patch.zoom !== undefined || 'persp' in patch) this.camera.orbitDistance = undefined;
     Object.assign(this.camera, patch);
+    if (patch.zoom !== undefined || patch.fovYDeg !== undefined || 'persp' in patch ||
+        patch.baseScale256 !== undefined || patch.mode !== undefined) bindCamera(this.camera,this.params,this.obs);
     this.markDirty();
   }
 
@@ -356,6 +373,7 @@ export class RendererSession {
     } else {
       enterOrbitFromFly(this.camera);
     }
+    bindCamera(this.camera,this.params,this.obs);
     this.markDirty();
     return true;
   }
@@ -400,6 +418,7 @@ export class RendererSession {
     // Backpressure guard: if >= 2 GPU command buffers are already in flight in Dawn/Metal,
     // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
     if (this.renderer.isGpuQueueSaturated()) return null;
+    if (this.camera.deviceId !== instrumentFor(this.obs).presetId) bindCamera(this.camera,this.params,this.obs);
     const wantOverlay = anyVectorOverlayActive(this.debug, this.camera);
     const tel = this.renderer.render(
       this.params,
@@ -435,7 +454,7 @@ export class RendererSession {
 
   /** Render the current view offscreen into a planar (3, H, W) linear image at `stage`. */
   async readback(options?: LinearReadbackOptions): Promise<LinearReadback> {
-    const units = readbackUnits(options);
+
     const prevScripted = this.scriptedRafActive;
     this.scriptedRafActive = true;
     try {
@@ -447,8 +466,13 @@ export class RendererSession {
         ...(options?.bandIds ? { bandIds: options.bandIds, surveyPreset: 'custom_bands' } : {}),
         ...(options?.bandWavelengthsUm ? { bandWavelengthsUm: options.bandWavelengthsUm } : {}),
       };
-      if (options?.stage === 'calibrated' && units.pixelScaleArcsec !== null) {
-        obsSnap.referencePixelArcsec = units.pixelScaleArcsec * camSnap.zoom * Math.min(width,height) / 256;
+      const grid = renderGrid(this.params, camSnap, obsSnap);
+      const units = readbackUnits(options, grid.pixelScaleArcsec);
+      if (options?.pixelScaleArcsec !== undefined) {
+        const ratio = grid.pixelScaleArcsec / units.pixelScaleArcsec;
+        camSnap.zoom *= ratio;
+        if (camSnap.sensorShortMm) camSnap.sensorShortMm /= ratio;
+        if (camSnap.mode === 'fly') camSnap.fovYDeg = 360 / Math.PI * Math.atan(height * units.pixelScaleArcsec * Math.PI / 1296000);
       }
       const planar = await this.renderer.renderSceneLinearReadback(
         this.params, camSnap, obsSnap, options?.stage, options?.geometryPolicy,
@@ -461,13 +485,12 @@ export class RendererSession {
   }
 }
 
-export function readbackUnits(options?: Pick<LinearReadbackOptions, 'pixelScaleArcsec'>): ReadbackUnits {
-  const declared = options?.pixelScaleArcsec;
-  if (declared == null) return { fluxUnit: 'zoom-relative', pixelScaleArcsec: null, pixelScaleBasis: 'unset' };
+export function readbackUnits(options?: Pick<LinearReadbackOptions, 'pixelScaleArcsec'>, derived?: number): ReadbackUnits {
+  const declared = options?.pixelScaleArcsec ?? derived;
   if (!(typeof declared === 'number' && Number.isFinite(declared) && declared > 0)) {
     throw new RangeError(`pixelScaleArcsec must be a positive number, got ${String(declared)}`);
   }
-  return { fluxUnit: 'zoom-relative', pixelScaleArcsec: declared, pixelScaleBasis: 'caller-declared' };
+  return { fluxUnit: 'nMgy/px', pixelScaleArcsec: declared, pixelScaleBasis: options?.pixelScaleArcsec == null ? 'camera' : 'caller-declared' };
 }
 
 /** A readback as page.evaluate can return it: shape, base64 planar float32, stage and units. */
