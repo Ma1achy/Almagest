@@ -113,7 +113,7 @@ bool relax(Job j,const Row &g,State &q,int limit){
   return false;
 }
 
-Result solve(Job j) {
+Result solve(Job j, State &warm, double &previous) {
   // Kim & Ostriker 2002 astro-ph/0111398 §2.1, (1) continuity,
   // (2) momentum without B or gas gravity, (5) isothermal pressure.
   // Footnote 1: dy=0 eliminates y advection including -q Omega x.
@@ -127,22 +127,32 @@ Result solve(Job j) {
     g[i]=-2*acos(-1.)*j.force*sin(2*acos(-1.)*(i+.5)/n);
   }
   base=q;
-  double achieved=1;
-  if(!relax(j,g,q,22)){
-    // Continue from weak forcing through the onset of the shock.
-    q=base;
-    Row part;
-    double at=0,step=min(.25,1./j.force);
-    for(int attempt=0;attempt<32 && at<1;attempt++){
-      for(int i=0;i<n;i++)part[i]=g[i]*min(1.,at+step);
-      State trial=q;
-      if(relax(j,part,trial,16)){
-        q=trial; at+=step; step*=1.5;
-      }else step*=.5;
+  // Walk a single force sequence per worker. Extrapolate the
+  // conservative variables from the last two accepted Newton roots.
+  double at=previous,step=j.force-at,last=0;
+  if(at>0)q=warm;
+  State older=q;
+  Row part;
+  for(int attempt=0;attempt<192 && at<j.force;attempt++){
+    double target=min(j.force,at+step);
+    for(int i=0;i<n;i++)part[i]=g[i]*(target/j.force);
+    State trial=q;
+    if(last>0)for(int i=0;i<n;i++){
+      auto v=q[i]+((target-at)/last)*(q[i]-older[i]);
+      if(v.d>0)trial[i]=v;
     }
-    achieved=min(1.,at);
-    for(int i=0;i<n;i++)g[i]*=achieved;
+    if(relax(j,part,trial,24)){
+      older=q; q=trial; last=target-at; at=target; step*=1.5;
+    }else step*=.5;
+    if(step<1e-8*j.force)break;
   }
+  if(at<j.force){
+    State trial=base;
+    if(relax(j,g,trial,22)){q=trial;at=j.force;}
+  }
+  State candidate=q;
+  double achieved=at/j.force;
+  for(int i=0;i<n;i++)g[i]*=achieved;
   // Verify the stationary solution by evolving one crossing at CFL .4.
   // Evaluate the time-dependent finite-volume operator independently.
   base=q;
@@ -176,6 +186,19 @@ Result solve(Job j) {
   auto bounds=minmax_element(out.profile.begin(),out.profile.end());
   out.peak=distance(out.profile.begin(),bounds.second);
   out.contrast=*bounds.second / *bounds.first;
+  // An algebraic root can be dynamically unstable. Backtrack from
+  // that branch and rerun the independent crossing before accepting it.
+  if(out.error>=1e-6 && at>previous){
+    Job retry=j;
+    retry.force=(previous+at)/2;
+    if(at-previous<1e-7*j.force)retry.force=previous;
+    if(retry.force>0 && retry.force<j.force){
+      auto safe=solve(retry,warm,previous);
+      safe.achieved=previous/j.force;
+      return safe;
+    }
+  }
+  warm=candidate; previous=at;
   return out;
 }
 int main(){
@@ -184,8 +207,25 @@ int main(){
   vector<Result> results(jobs.size());
   atomic<size_t> next{0};
   vector<thread> workers;
-  for(int t=0;t<4;t++)workers.emplace_back([&]{
-    while(true){size_t k=next++; if(k>=jobs.size())return;results[k]=solve(jobs[k]);}
+  for(int t=0;t<7;t++)workers.emplace_back([&]{
+    while(true){
+      size_t k=next++; if(k>=jobs.size()/12)return;
+      double previous=0;
+      State warm{};
+      for(int f=0;f<12;f++){
+        size_t i=(k/54*12+f)*54+k%54;
+        auto saved=warm;
+        double start=previous;
+        results[i]=solve(jobs[i],warm,previous);
+        // Re-evaluating g*(F_last/F_target) can destabilise a marginal
+        // root through roundoff alone. Reuse the exact verified crossing.
+        if(f && results[i].error>=1e-6 && results[i-54].error<1e-6){
+          warm=saved; previous=start;
+          results[i]=results[i-54];
+          results[i].achieved=start/jobs[i].force;
+        }
+      }
+    }
   });
   for(auto &worker:workers)worker.join();
   fwrite(results.data(),sizeof(Result),results.size(),stdout);
