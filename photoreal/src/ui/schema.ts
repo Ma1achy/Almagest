@@ -286,7 +286,7 @@ export function createSchema(session: RendererSession, actions: {
   o('presentMode', 'Linear output', { visibleWhen: () => !obs.autoExposure || !stretched(),
     help: 'Canonical linear flux in nanomaggies (nMgy). Bypasses the display stretch.',
     read: () => !stretched(), write: v => { obs.presentMode = v ? 0 : 1; obs.autoExposure = false; }});
-  o('preferHdrDisplay', 'HDR display', {...advanced, visibleWhen: stretched, help: 'Request extended brightness (float16) with the astronomical curve on supported displays.'});
+  o('preferHdrDisplay', 'HDR display', {...advanced, visibleWhen: () => stretched() && (obs.tonemapMode === 'filmic_aces' || (!obs.tonemapMode && instrument().presetId === 'ideal_space')), help: 'Use ACES 2 HDR on extended-range displays. Survey stretches stay at reference white.'});
 
   section = 'Sky';
   defaults = {};

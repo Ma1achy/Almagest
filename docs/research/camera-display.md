@@ -58,3 +58,35 @@ crossings of half the mid-grey log slope using a centred 64-sample
 difference. It measures D65 CIELAB a* and b* after adapting equal-energy
 XYZ near middle grey. Unit tests check both transfer directions on a
 16-bit ramp and the sRGB breakpoints.
+
+## HDR presentation
+
+[Chrome 129](https://developer.chrome.com/blog/new-in-webgpu-129)
+and [Safari 26](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/)
+support HDR WebGPU presentation. A successful configuration alone cannot
+establish the luminance of the panel, as illustrated by
+[WebKit issue 272702](https://bugs.webkit.org/show_bug.cgi?id=272702).
+The renderer checks the high dynamic range media query and verifies
+`rgba16float`, extended tone mapping and colour space via
+[GPUCanvasContext.getConfiguration](https://www.w3.org/TR/webgpu/#canvas-configuration).
+It configures before fetching the current texture. It tries a PQ canvas
+only on the HDR path and requires an explicit `rec2100-pq` round trip.
+This colour space has appeared behind
+[Chromium's CanvasHDR flag](https://chromium.googlesource.com/chromium/src/+/fd2a9afc5200f561d90b8217e1c67db1645cce39/third_party/blink/renderer/core/html/canvas/image_data_settings.idl).
+The portable paths use extended sRGB or Display P3. Failed negotiation
+falls back to SDR. An astronomical stretch stays SDR even when HDR was
+previously enabled.
+
+[CSS Color HDR](https://www.w3.org/TR/css-color-hdr-1/) explains why the
+browser withholds instantaneous numerical headroom. An optional measured
+host ratio of one forces the same SDR format, bindings and shader branch.
+Above one the compositor handles projection to the actual screen range.
+The reference HDR master uses the Academy transform parameterised for
+10,000 cd/m², the [BT.2100](https://www.itu.int/rec/R-REC-BT.2100)
+PQ endpoint. It evaluates the JMh path directly with the corresponding
+OCIO gamut tables. The output is absolute display light. Extended canvases
+use 203 cd/m² per unit linear white, following the HDR reference white in
+[BT.2408 §2.1](https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-BT.2408-5-2022-PDF-E.pdf),
+then apply the extended sRGB transfer. This is a mastering convention.
+The OS controls the physical white level. PQ instead uses P3 limiting
+primaries inside a Rec.2020 container and ST 2084 on absolute nits.

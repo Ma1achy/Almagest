@@ -365,6 +365,8 @@ export interface ObsState {
   adaptationTimeSec?: number;
   /** Request float16 extended-range HDR WebGPU swapchain where supported by browser/display. */
   preferHdrDisplay?: boolean;
+  /** Optional host measurement of peak / reference white. Unity forces SDR. */
+  displayHeadroom?: number;
   /** Optional camera-velocity flight motion blur strength in [0, 1] (off = 0 by default). */
   motionBlurStrength?: number;
 }

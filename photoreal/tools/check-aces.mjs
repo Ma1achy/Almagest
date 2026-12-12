@@ -26,7 +26,8 @@ try {
         fn gate(@builtin(global_invocation_id) id: vec3u) {
           var rgb = pixels[id.x].rgb;
           if (id.x==10240u) { rgb = xyz_e_to_rec709(rgb); }
-          pixels[id.x] = vec4f(aces_output(rgb, ${name==='p3'}),1);
+          let hdr = hdr_output(rgb, ${name==='p3'},false);
+          pixels[id.x] = vec4f(aces_output(rgb, ${name==='p3'}),hdr.g);
         }`});
       const info = await module.getCompilationInfo();
       for (const msg of info.messages) if (msg.type==='error') throw Error(msg.lineNum+' '+msg.message);
@@ -52,7 +53,7 @@ try {
       const result = new Float32Array(read.getMappedRange());
       const max = [0,0,0];
       const worst = [];
-      const grey = [];
+      const grey = [], extended = [];
       for (let i=0;i<count;i++) {
         const block = Math.floor(i/4096);
         const err = Math.max(...[0,1,2].map(j=>Math.abs(result[4*i+j]-values[6*i+3+j])));
@@ -61,7 +62,10 @@ try {
           max[block]=err;
           worst[block]=values.slice(i*6,i*6+3);
         }
-        if (block===2) grey.push(result[4*i+1]);
+        if (block===2) {
+          grey.push(result[4*i+1]);
+          extended.push(result[4*i+3]);
+        }
       }
       const declines = grey.filter((v,i)=>i && v<grey[i-1]).length;
       // A shoulder crosses half the mid-grey log slope on the descending side.
@@ -79,11 +83,19 @@ try {
         return t>(6/29)**3 ? Math.cbrt(t) : t/(3*(6/29)**2)+4/29;
       });
       const lab = [500*(x-y),200*(y-z)];
+      const peak = decodeSrgb(extended.at(-1));
+      const hdrDeclines = extended.filter((v,i)=>i && v<extended[i-1]).length;
+      const {configureOutput} = await import('/src/photometric/gpu/display.ts');
+      const ctx = document.createElement('canvas').getContext('webgpu');
+      const canvas = configureOutput(ctx,device,navigator.gpu.getPreferredCanvasFormat(),
+        name==='p3'?'display-p3':'srgb',true);
+      const high = matchMedia('(dynamic-range: high)').matches;
+      ctx.unconfigure();
       device.destroy();
-      return {max,worst,declines,shoulders,lab};
+      return {max,worst,declines,shoulders,lab,peak,hdrDeclines,canvas,high};
     }, {name,values:[...new Float32Array(data.buffer,data.byteOffset,data.length/4)]});
     console.log(name,stats);
-    if (Math.max(...stats.max)>=1e-3 || stats.declines || stats.shoulders!==1 || stats.lab.some(v=>Math.abs(v)>=0.5)) process.exitCode=1;
+    if (stats.hdrDeclines || Math.abs(stats.peak*203-10000)>0.01 || Math.max(...stats.max)>=1e-3 || stats.declines || stats.shoulders!==1 || stats.lab.some(v=>Math.abs(v)>=0.5)) process.exitCode=1;
   }
 } finally {
   await browser.close();

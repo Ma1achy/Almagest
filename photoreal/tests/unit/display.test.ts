@@ -13,3 +13,34 @@ it('round trips SDR and PQ across both transfer functions including the knees', 
   expect(encodePq(100)).toBeCloseTo(0.50807842, 7);
   expect(encodeSrgb(0.18)).toBeCloseTo(0.46135613, 7);
 });
+
+import { configureOutput, wantsExtended } from '../../src/photometric/gpu/display';
+
+it('keeps unity headroom, SDR displays and opt-outs on the SDR pipeline', () => {
+  expect(wantsExtended(true, true, 1)).toBe(false);
+  expect(wantsExtended(false, true, 10)).toBe(false);
+  expect(wantsExtended(true, false)).toBe(false);
+  expect(wantsExtended(true, true)).toBe(true);
+});
+
+it('confirms PQ and extended P3 independently and recovers from ignored HDR dictionaries', () => {
+  const device = {} as GPUDevice;
+  let active: GPUCanvasConfiguration;
+  for (const support of ['pq', 'extended', 'ignored', 'srgb']) {
+    const context = {
+      configure(c: GPUCanvasConfiguration) {
+        if (support !== 'pq' && String(c.colorSpace) === 'rec2100-pq') throw new TypeError();
+        if (support === 'srgb' && c.colorSpace) throw new TypeError();
+        active = support === 'ignored' ? {...c, toneMapping: undefined} : c;
+      },
+      getConfiguration: () => active,
+    } as GPUCanvasContext;
+    const output = configureOutput(context, device, 'bgra8unorm', 'display-p3', true);
+    const hdr = support === 'pq' || support === 'extended';
+    expect(output).toEqual({
+      gamut: support === 'srgb' ? 'srgb' : 'display-p3',
+      format: hdr ? 'rgba16float' : 'bgra8unorm',
+      encoding: hdr ? support : 'sdr',
+    });
+  }
+});

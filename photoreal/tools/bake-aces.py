@@ -33,12 +33,27 @@ def reference(target):
 
     # Recover the exact target NPM and non-uniform cusp knots from the same
     # processor as the CPU bake, avoiding a second set of gamut constants.
+    glsl, tables = gamut_tables(processor)
+    npm = np.fromstring(re.findall(r'res = mat4\((.*?)\)', glsl)[-1], sep=',').reshape(4, 4)
+    xyz_to_rgb = np.linalg.inv(npm[:3, :3])
+    primaries = [0.64, 0.33, 0.30, 0.60] if target == 'REC709' else [0.68, 0.32, 0.265, 0.69]
+    hdr = ocio.FixedFunctionTransform(style=ocio.FIXED_FUNCTION_ACES_OUTPUT_TRANSFORM_20,
+        params=[10000, *primaries, 0.15, 0.06, 0.3127, 0.329])
+    _, hdr_tables = gamut_tables(ocio.Config.CreateRaw().getProcessor(hdr))
+
+    def encode(x):
+        xyz = x.reshape(-1, 3).astype('f', order='C')
+        cpu.applyRGB(xyz)
+        rgb = np.clip(xyz @ xyz_to_rgb, 0, 1)
+        return np.where(rgb <= .0031308, 12.92*rgb, 1.055*rgb**(1/2.4)-.055).reshape(x.shape)
+    return encode, np.concatenate([tables, hdr_tables])
+
+
+def gamut_tables(processor):
     shader = ocio.GpuShaderDesc.CreateShaderDesc()
     shader.setLanguage(ocio.GPU_LANGUAGE_GLSL_4_0)
     processor.getDefaultGPUProcessor().extractGpuShaderInfo(shader)
     glsl = shader.getShaderText()
-    npm = np.fromstring(re.findall(r'res = mat4\((.*?)\)', glsl)[-1], sep=',').reshape(4, 4)
-    xyz_to_rgb = np.linalg.inv(npm[:3, :3])
     hues = np.fromstring(re.search(r'hues_array.*?\((.*?)\)', glsl)[1], sep=',')
     reach, cusp = [t.getValues().copy() for t in shader.getTextures()]
     tables = np.zeros((2, 363, 4), dtype='<f4')
@@ -46,12 +61,7 @@ def reference(target):
     tables[0, :, 3] = hues
     tables[1, :, 0] = reach
 
-    def encode(x):
-        xyz = x.reshape(-1, 3).astype('f', order='C')
-        cpu.applyRGB(xyz)
-        rgb = np.clip(xyz @ xyz_to_rgb, 0, 1)
-        return np.where(rgb <= .0031308, 12.92*rgb, 1.055*rgb**(1/2.4)-.055).reshape(x.shape)
-    return encode, tables
+    return glsl, tables
 
 
 def bake(encode):

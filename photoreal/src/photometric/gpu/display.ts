@@ -13,7 +13,7 @@ export async function loadDisplayLut(device: GPUDevice, gamut: DisplayGamut) {
 export function uploadDisplayLut(device: GPUDevice, bytes: ArrayBuffer): GPUBindGroupEntry[] {
   const size = 65;
   const cubeBytes = size ** 3 * 8;
-  const tableBytes = 2 * 363 * 16;
+  const tableBytes = 2 * 2 * 363 * 16;
   if (bytes.byteLength !== cubeBytes + tableBytes) throw new Error('Invalid ACES LUT length');
   const cube = device.createTexture({
     dimension: '3d', size: [size, size, size], format: 'rgba16float',
@@ -51,4 +51,54 @@ export function encodePq(nits: number): number {
 export function decodePq(code: number): number {
   const p = code ** (1 / m2);
   return 10000 * (Math.max(p - c1, 0) / (c2 - c3 * p)) ** (1 / m1);
+}
+
+export type CanvasOutput = {
+  gamut: DisplayGamut;
+  encoding: 'sdr' | 'extended' | 'pq';
+  format: GPUTextureFormat;
+};
+
+/** CSS Color HDR §2 exposes capability, not a numerical luminance sensor.
+ * A calibrated host may additionally know its linear peak/white ratio. */
+export function wantsExtended(high: boolean, requested: boolean, headroom?: number): boolean {
+  return high && requested && (headroom === undefined || headroom > 1);
+}
+
+/** WebIDL ignores unknown dictionary members, so a successful configure
+ * alone does not establish HDR. Confirm the actual target before encoding. */
+export function configureOutput(
+  context: GPUCanvasContext, device: GPUDevice, preferred: GPUTextureFormat,
+  gamut: DisplayGamut, hdr: boolean,
+): CanvasOutput {
+  if (hdr && context.getConfiguration) {
+    for (const colorSpace of ['rec2100-pq', gamut] as const) {
+      try {
+        // PQ is experimental. Never send ST 2084 to an sRGB canvas.
+        context.configure({device, format: 'rgba16float', alphaMode: 'opaque',
+          colorSpace: colorSpace as PredefinedColorSpace, toneMapping: {mode: 'extended'}});
+        const active = context.getConfiguration();
+        if (active?.format === 'rgba16float' && String(active.colorSpace) === colorSpace &&
+            active.toneMapping?.mode === 'extended') {
+          return colorSpace === 'rec2100-pq'
+            ? {encoding: 'pq', gamut: 'display-p3', format: active.format}
+            : {encoding: 'extended', gamut, format: active.format};
+        }
+      } catch {
+        // Unsupported colour spaces throw during WebIDL conversion.
+      }
+    }
+  }
+  if (gamut === 'display-p3') {
+    try {
+      context.configure({device, format: preferred, alphaMode: 'opaque', colorSpace: gamut});
+      if (context.getConfiguration?.()?.colorSpace === gamut) {
+        return {encoding: 'sdr', gamut, format: preferred};
+      }
+    } catch {
+      // Older implementations only support the default sRGB canvas.
+    }
+  }
+  context.configure({device, format: preferred, alphaMode: 'opaque'});
+  return {encoding: 'sdr', gamut: 'srgb', format: preferred};
 }

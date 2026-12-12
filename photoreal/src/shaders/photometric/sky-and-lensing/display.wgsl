@@ -70,6 +70,9 @@ fn survey_output(c_lin: vec3f, q: f32, p3: bool) -> vec3f {
 fn display_tonemap(c_lin: vec3f) -> vec4f {
   let p3 = u_cam_opt.p3>0.5;
   if (u_cam_opt.opt0.w>0.5) {
+    if (u_cam_opt.opt2.w>0.5) {
+      return vec4f(hdr_output(c_lin,p3,u_cam_opt.opt2.w>1.5),1);
+    }
     return vec4f(aces_output(c_lin,p3),1);
   }
   return vec4f(survey_output(c_lin,obs.reserved0.w,p3),1);
