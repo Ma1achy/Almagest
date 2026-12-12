@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const out = process.argv[2];
@@ -16,7 +16,8 @@ try {
   await page.route('**/chart.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
   await page.goto(server.resolvedUrls.local[0]+'chart.html');
   await page.exposeFunction('save', (name,url) => writeFileSync(join(out,name+'.png'),Buffer.from(url.split(',')[1],'base64')));
-  const results = await page.evaluate(async plates => {
+  await page.exposeFunction('flat', (id,raw)=>writeFileSync(join(out,id+'.f32'),Buffer.from(raw,'base64')));
+  const results = await page.evaluate(async ({plates,chart}) => {
     const {FilmPass} = await import('/src/photometric/film/pass.ts');
     const {filmDevice,sample} = await import('/src/photometric/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -60,6 +61,67 @@ try {
     const w=512,h=512;
     const {run,data}=bench(w,h);
     const metrics={};
+    if(chart) {
+      const {layerBasis,stockOptions}=await import('/src/photometric/film/device.ts');
+      const {default:sed}=await import('/src/photometric/default_sed_v2.json');
+      const grid=chart.nm.map(n=>n/1000);
+      const swatch=bench(384,256);
+      const output={};
+      for(const id of ['portra','cinestill','trix','ektar','instant','portra_lab',...Object.values(stockOptions)]) {
+        const {stock,lens}=filmDevice(id);
+        const response=[0,1,2].map(c=>layerBasis(stock,c,grid,0).weights);
+        const integrate=(rho,spd)=>response.map(row=>row.reduce((s,w,i)=>s+w*rho[i]*spd[i],0));
+        if(id==='aerochrome_1443'){
+          const {star_cont,wavelength_um}=sed.scrubber;
+          const star=star_cont[3].at(-1);
+          metrics.ir=response.map((w,c)=>{
+            const layer=layerBasis(stock,c,wavelength_um,0);
+            return {nm:layer.restUm*1000,old:layer.weights.reduce((s,v,i)=>s+v*star[i],0),
+              above700:w.slice(400).reduce((s,v)=>s+v,0)/w.reduce((s,v)=>s+v,0)};
+          });
+          metrics.landscape=[chart.leaf,chart.sky].map(rho=>integrate(rho,chart.day));
+        }
+        const renders=async (spd,ev=0,perm=[0,1,2],target=chart.patches)=>{
+          const h=target.map(rho=>integrate(rho,spd).map(x=>x*.65*12.5/stock.params.iso/.18*2**ev));
+          const fNumber=Math.max(4,lens.fRange[0]);
+          const gain=4*fNumber**2/(Math.PI*lens.transmission);
+          for(let y=0;y<256;y++)for(let x=0;x<384;x++){
+            const i=(y>>6)*6+(x>>6);
+            for(let c=0;c<3;c++) swatch.data[4*(y*384+x)+c]=gain*h[i][perm[c]];
+          }
+          const scan=await swatch.run({id,fNumber,crop:2},'scan');
+          const patches=h.slice(0,24).map((_,i)=>{
+            const mean=[0,0,0];
+            for(let y=16;y<48;y++) for(let x=16;x<48;x++)for(let c=0;c<3;c++)
+              mean[c]+=scan[4*((64*Math.floor(i/6)+y)*384+64*(i%6)+x)+c]/1024;
+            return mean;
+          });
+          return {patches,h};
+        };
+        output[id]=await renders(chart.day);
+        if(id==='aerochrome_1443'){
+          const landscape=Array.from({length:24},(_,i)=>i%6<3 ? chart.leaf : chart.sky);
+          metrics.falseColour=await renders(chart.day,0,[0,1,2],landscape);
+        }
+        if(id==='portra_lab'){
+          output.labMinus=await renders(chart.day,-2);
+          output.labPlus=await renders(chart.day,2);
+          output.labTungsten=await renders(chart.tungsten);
+        }
+        if(id==='portra'){
+          output.minus=await renders(chart.day,-2);
+          output.plus=await renders(chart.day,2);
+          output.tungsten=await renders(chart.tungsten);
+        }
+        if(id==='turquoise'){
+          for(const order of ['021','102','120','201','210'])
+            output[order]=await renders(chart.day,0,[...order].map(Number));
+        }
+      }
+      metrics.charts=output;
+      if(errors.length) throw Error(errors[0]);
+      return metrics;
+    }
     const grey=128;
     data.fill(grey);
     metrics.tv=[...await run({automatic:true,seconds:1/128},'meter')];
@@ -131,12 +193,18 @@ try {
     }
     metrics.grain={};
     metrics.wedge={};
-    for(const id of ['trix','portra','ektar','cinestill']){
+    for(const id of ['trix','portra','portra_160','ektar','cinestill']){
       const {stock,mono}=filmDevice(id);
       const base=stock.hd[0][1];
       const logH=sample(stock.hd.map(r=>[r[1],r[0]]),base+1);
       data.fill(10**logH/q);
       const d=await run({id,crop,seconds:.01,cdPerUnit:100},'density');
+      if(plates){
+        const bytes=new Uint8Array(d.buffer);
+        let raw='';
+        for(let i=0;i<bytes.length;i+=16384) raw+=String.fromCharCode(...bytes.subarray(i,i+16384));
+        await window.flat(id,btoa(raw));
+      }
       const samples=[];
       for(let y=4;y<h;y+=8)for(let x=4;x<w;x+=8){
         let v=0,n=0;
@@ -168,7 +236,7 @@ try {
       metrics.wedge[id]=worst;
     }
     metrics.sky={};
-    for (const [id,seconds] of [['portra',600],['ektar',3600]]) {
+    for (const [id,seconds] of [['portra',600],['ektar',3600],['ilford_delta_3200',300]]) {
       data.fill(0);
       const scan=await run({id,seconds,skyCd:108864*10**(-.4*21.8)},'scan');
       const mean=[0,0,0];
@@ -211,6 +279,31 @@ try {
           scene.fill(l,4*(y*768+x),4*(y*768+x+1));
         }
         await close.run({id,crop,seconds:.01,cdPerUnit:100},null,'grain-'+id);
+      }
+
+      // Sample blocked frames, scan flats and matched stars at a physical
+      // pitch. Keep native density floats for Wiener measurements.
+      metrics.dark={};
+      for(const id of ['portra','cinestill','ektachrome_e100','instant','sx70_bw','time_zero','ilford_delta_3200']) {
+        data.fill(0);
+        const {reflection}=filmDevice(id);
+        const blocked=await run({id,crop:(reflection?79000:24000)/w/6.35,seconds:1/60},'scan','dark-'+id);
+        const stats=Array.from({length:3},(_,c)=>{
+          let sum=0,sq=0;
+          for(let i=c;i<blocked.length;i+=4){sum+=blocked[i];sq+=blocked[i]**2}
+          return [sum/(w*h),Math.sqrt(sq/(w*h)-(sum/(w*h))**2)];
+        });
+        metrics.dark[id]=stats;
+      }
+      for(const id of ['portra','cinestill']) {
+        const patch={id,crop:24000/w/6.35,seconds:300,skyCd:.00013};
+        for(const mag of [0,1,2,3,4,5,6,7,8,9,10,11,12]){
+          data.fill(0);
+          star(data,w,256,256,6.35,mag,[1,1,1]);
+          await run(patch,'scan',id+'-m'+mag);
+        }
+        data.fill(0);
+        await run(patch,'scan',id+'-base');
       }
 
       // A synthetic sky chart. All structure and stellar fluxes enter
@@ -258,25 +351,30 @@ try {
     }
     if(errors.length) throw Error(errors[0]);
     return metrics;
-  },process.argv.includes('--plates'));
-  writeFileSync(join(out,'measurements.json'),JSON.stringify(results,null,2));
-  assert.ok(Math.abs(results.tv[0]**2/32-1)<.001 && results.low[3]===-1);
-  assert.ok(Math.abs(results.auto[1]-.0390625)<.00001);
-  assert.ok(results.cosError < .01);
-  assert.ok(results.gridError < .00001);
-  for(const sky of Object.values(results.sky)) {
-    assert.ok(Math.min(...sky)>4 && Math.max(...sky)-Math.min(...sky)<2);
+  },{plates:process.argv.includes('--plates'),chart:process.argv.includes('--chart') ? JSON.parse(readFileSync(join(out,'input.json'))) : null});
+  writeFileSync(join(out,results.charts?'charts.json':'measurements.json'),JSON.stringify(results,null,2));
+  if (!results.charts) {
+    assert.ok(Math.abs(results.tv[0]**2/32-1)<.001 && results.low[3]===-1);
+    assert.ok(Math.abs(results.auto[1]-.0390625)<.00001);
+    assert.ok(results.cosError < .01);
+    assert.ok(results.gridError < .00001);
+    for(const sky of Object.values(results.sky)) {
+      assert.ok(Math.min(...sky)>4 && Math.max(...sky)-Math.min(...sky)<2);
+    }
+    const [wide,f4,f8,f16] = results.mtf;
+    assert.ok(f4>wide && f4>f8 && f8>f16);
+    const [darkRadius,red,green,blue] = results.ring;
+    assert.ok(Math.abs(darkRadius/(254/Math.sqrt(1.48**2-1))-1)<.1 && red>green && red>blue);
+    const [radius,r,g,b] = results.ringOverSky;
+    assert.ok(Math.abs(radius/(254/Math.sqrt(1.48**2-1))-1)<.1 && r>g && g>b);
+    assert.ok(results.reciprocity.every(d=>Math.abs(d)<.015));
+    assert.ok(Object.values(results.wedge).every(d=>d<.03));
+    assert.ok(Math.abs(results.grain.trix[1]/17-1)<.07);
+    assert.ok(results.grain.ektar[1]<results.grain.portra[1]);
+    if (results.dark) for (const channels of Object.values(results.dark)) {
+      assert.ok(channels.every(([mean,sd])=>mean>0 && sd>0));
+    }
   }
-  const [wide,f4,f8,f16] = results.mtf;
-  assert.ok(f4>wide && f4>f8 && f8>f16);
-  const [darkRadius,red,green,blue] = results.ring;
-  assert.ok(Math.abs(darkRadius/(254/Math.sqrt(1.48**2-1))-1)<.1 && red>green && red>blue);
-  const [radius,r,g,b] = results.ringOverSky;
-  assert.ok(Math.abs(radius/(254/Math.sqrt(1.48**2-1))-1)<.1 && r>g && g>b);
-  assert.ok(results.reciprocity.every(d=>Math.abs(d)<.015));
-  assert.ok(Object.values(results.wedge).every(d=>d<.03));
-  assert.ok(Math.abs(results.grain.trix[1]/17-1)<.07);
-  assert.ok(results.grain.ektar[1]<results.grain.portra[1]);
 } finally {
   await browser.close();
   await server.close();
