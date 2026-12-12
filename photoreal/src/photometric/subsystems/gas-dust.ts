@@ -3,7 +3,7 @@ import { columnArea, splatTau } from '../physics/dust-budget';
 import { cloudCatalogue, quantile, random } from '../physics/gas/clouds';
 import { bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
 import { verticalAt } from '../physics/gas/vertical';
-import { MYR_PER_KPC_PER_KMS } from '../physics/units';
+import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../physics/units';
 import { evalDiscWarpZ, quatFromTangentAndNormal, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
 
 const turn = Math.PI * 2;
@@ -12,9 +12,9 @@ const half = Math.sqrt(2 * Math.LN2);
 // Legacy cavities only displace material. A swept rim cannot change
 // the assigned mass or consume the resolved molecular clouds.
 function sweep(ctx: GalaxyStructureContext, x: number, y: number, i: number, u: number) {
-  const gate = smoothstep01(.05, .35, ctx.params.knots);
-  if (gate && i % 10 < 7) for (const b of ctx.superbubbles) {
-    const dx = x - b.x, dy = y - b.y, bound = b.radius * b.aspect * 1.42;
+  const gate = smoothstep01(p.sweepStart, p.sweepEnd, ctx.params.knots);
+  if (gate && i % 10 < p.sweptPerTen) for (const b of ctx.superbubbles) {
+    const dx = x - b.x, dy = y - b.y, bound = b.radius * b.aspect * p.rimBound;
     if (Math.abs(dx) > bound || Math.abs(dy) > bound) continue;
     const c = Math.cos(b.angleRad), s = Math.sin(b.angleRad);
     const a = (dx * c + dy * s) / b.aspect, v = dy * c - dx * s;
@@ -23,7 +23,7 @@ function sweep(ctx: GalaxyStructureContext, x: number, y: number, i: number, u: 
       b.harmA3 * Math.cos(3 * theta + b.harmP3));
     const q = Math.hypot(a, v) / radius;
     if (q < 1) {
-      const scale = 1 + gate * ((.96 + .2 * u) / Math.max(.1, q) - 1);
+      const scale = 1 + gate * ((p.rimStart + p.rimWidth * u) / Math.max(p.rimFloor, q) - 1);
       return [b.x + dx * scale, b.y + dy * scale] as const;
     }
   }
@@ -54,10 +54,12 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, activati
     const height = phase === 'ep' ? -1000 * p.epHeight * Math.log(Math.max(1e-12, 1 - q))
       : (j - 1 + fraction) * v.step;
     const rms = phase === 'ep' ? Math.SQRT2 * 1000 * p.epHeight : v.rms;
-    const sz = Math.max(.0001, Math.min(width, phase === 'ep' ? 1000 * p.epHeight : v.hwhm / half, rms) / pc);
+    // The GPU broadens sub-resolution axes before computing its volume.
+    // Apply that floor here so it never boosts the assigned cross-section.
+    const sz = Math.max(MIN_VOLUME_SIGMA, Math.min(width, phase === 'ep' ? 1000 * p.epHeight : v.hwhm / half, rms) / pc);
     const shear = .5 * field.model.sample('gamma', r) * field.model.sample('omega', r);
     const stretch = Math.sqrt(Math.min(p.aspect, 1 + shear * p.lifetime / MYR_PER_KPC_PER_KMS));
-    const sy = Math.max(.0001, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
+    const sy = Math.max(MIN_VOLUME_SIGMA, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
     const sx = Math.min(Math.max(sy, width * stretch / pc), p.aspect * Math.min(sy, sz));
     let x = r * Math.cos(phi) / field.kpcPerUnit, y = r * Math.sin(phi) / field.kpcPerUnit;
     if (phase === 'HI' || phase === 'H2') [x, y] = sweep(ctx, x, y, i, random(seed, i, 3));

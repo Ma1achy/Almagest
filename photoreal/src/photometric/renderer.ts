@@ -1,3 +1,4 @@
+import { MIN_VOLUME_SIGMA } from './physics/units';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
@@ -1336,7 +1337,7 @@ export class PhotometricGalaxyRenderer {
     f32[20] = rCam[2] ?? 0; f32[21] = rCam[5] ?? 0; f32[22] = rCam[8] ?? 1; f32[23] = refOrig[2] ?? 0;
 
     f32[24] = camera.width; f32[25] = camera.height; f32[26] = autoPerspVal; f32[27] = 0;
-    f32[28] = camera.baseScale256; f32[29] = 1e-3; f32[30] = 0.008; f32[31] = obs.enableDust ? 1.0 : 0.0;
+    f32[28] = camera.baseScale256; f32[29] = 1e-3; f32[30] = MIN_VOLUME_SIGMA; f32[31] = obs.enableDust ? 1.0 : 0.0;
     f32[32] = tilesX; f32[33] = tilesY; f32[34] = numTiles; f32[35] = this.maxTilePairs;
     f32[36] = compiledLut.kExt[0]; f32[37] = compiledLut.kExt[1]; f32[38] = compiledLut.kExt[2]; f32[39] = obs.provenanceFilter;
 

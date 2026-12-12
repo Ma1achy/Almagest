@@ -34,16 +34,16 @@ function normalise(a: Float64Array) {
 // Reuse the legacy lane geometry as a density modulation. Its integral
 // is divided out below, so the bars cannot add molecular mass.
 function barWeight(ctx: GalaxyStructureContext, r: number, phi: number) {
-  const length = Math.max(ctx.params.barLen, .25);
+  const length = Math.max(ctx.params.barLen, p.barMinimum);
   if (ctx.wBar === 0 || r >= length) return 1;
   const x = r * Math.cos(phi - ctx.barAngleRad), y = r * Math.sin(phi - ctx.barAngleRad);
-  const ring = ctx.rings?.x2 ?? .17 * length;
-  const t = Math.max(0, (Math.abs(x) / length - .035) / .965);
+  const ring = ctx.rings?.x2 ?? p.x2Fraction * length;
+  const t = Math.max(0, (Math.abs(x) / length - p.laneStart) / (1 - p.laneStart));
   const [, spine] = barDustSpine(ctx, x < 0 ? -1 : 1, t, length);
-  const lane = gaussian((y - spine) / (.011 * length));
-  const x2 = gaussian((Math.hypot(x / .76, y) - ring) / (.014 * length));
+  const lane = gaussian((y - spine) / (p.laneWidth * length));
+  const x2 = gaussian((Math.hypot(x / p.x2Ratio, y) - ring) / (p.ringWidth * length));
   return evalBarSweptGap(ctx, r * Math.cos(phi), r * Math.sin(phi)) *
-    (1 + ctx.params.bar * (.7 * lane + .3 * x2) * length / (.014 * length));
+    (1 + ctx.params.bar * (p.laneShare * lane + p.ringShare * x2) * length / (p.ringWidth * length));
 }
 
 function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number) {
@@ -57,7 +57,7 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   const phase = evalSpiralKinematics(ctx, sceneR).dustPhaseRad;
   const W = vector(), HI = vector(), H2 = vector();
   const activity = ctx.armsEff ? Math.min(1, ctx.params.armStrength) * (1 - ctx.wFlocc) : 0;
-  const barGate = 1 - ctx.wBar * (1 - smoothstep01(ctx.params.barLen, ctx.params.barLen + .14, sceneR));
+  const barGate = 1 - ctx.wBar * (1 - smoothstep01(ctx.params.barLen, ctx.params.barLen + p.barTransition, sceneR));
   for (let i = 0; i < bins; i++) {
     const phi = turn * (i + .5) / bins;
     const sp = evalSpiralResponse(ctx, sceneR, phi, phase);
@@ -68,9 +68,9 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
     const fl = ctx.wFlocc ? evalFlocculentResponse(ctx, sceneR, phi).fleece : 0;
     const branch = ctx.armBranches.length ? sp.ridge : 0;
     const legacy = 1 + p.spurWeight * Math.max(sp.spurRidge, branch) + p.floccWeight * ctx.wFlocc * fl;
-    const nuclear = sceneR > .024 && sceneR < .30 ?
-      1 + gaussian(Math.sin(Math.max(3, arms) * (phi - ctx.barAngleRad -
-        ctx.winding * Math.log(sceneR / .024) / .29) / 2) / .14) : 1;
+    const nuclear = sceneR > p.nuclearInner && sceneR < p.nuclearOuter ?
+      1 + gaussian(Math.sin(Math.max(p.nuclearArms, arms) * (phi - ctx.barAngleRad -
+        ctx.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent) / 2) / p.nuclearWidth) : 1;
     W[i] = (1 + activity * barGate * (shock - 1)) * legacy * nuclear * barWeight(ctx, sceneR, phi);
   }
   normalise(W);

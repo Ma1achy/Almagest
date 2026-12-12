@@ -374,7 +374,9 @@ export function sightlines(scene: GeneratedSplatBuffers, cam: CameraState) {
   const scale = scene.structureCtx.units.kpcPerUnit;
   function trace(l: number, b: number) {
     const polar = Math.abs(b) === 90;
-    const theta = Math.atan2(-y, -x) + l * Math.PI / 180;
+    // The camera’s right vector points along increasing solar azimuth,
+    // clockwise from the inward ray. Match the GPU’s left-to-right bins.
+    const theta = Math.atan2(-y, -x) - l * Math.PI / 180;
     const angle = b * Math.PI / 180 - (polar ? 0 : Math.atan2(z, radius));
     const dx = Math.cos(theta) * Math.cos(angle), dy = Math.sin(theta) * Math.cos(angle), dz = Math.sin(angle);
     const far = polar ? Infinity : radius / Math.cos(angle);

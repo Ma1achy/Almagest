@@ -1079,4 +1079,3 @@ export function barDustSpine(ctx: GalaxyStructureContext, armSign: number, sFrac
     const tipTarget = chi * armSign * (barHook(sFrac) + 0.082) * bLen;
     return [lx, leadInner * (1.0 - tipBlend) + tipTarget * tipBlend];
 }
-

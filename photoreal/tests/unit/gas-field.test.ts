@@ -4,7 +4,7 @@ import { localDust } from '../../src/photometric/physics/gas/gas-field';
 import { buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
 
 vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
-  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: true,
+  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: true, USE_GALAXY_POTENTIAL: false,
 }));
 
 it('conserves both phase means and survives worker transfer without G1b', () => {

@@ -874,7 +874,7 @@ function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
   const scene = buildGalaxyScene(p);
   return buildSceneDensityVolume(
     scene,
-    scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params)),
+    scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics)),
   );
 }
 
@@ -1189,7 +1189,7 @@ export class CameraStarfieldRefiner {
       // Composed scene: every galaxy's resolved stars come from its own spec, sampled in its
       // canonical frame and pushed through its deformation map, exactly like its macro splats.
       const scene = buildGalaxyScene(p);
-      const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params));
+      const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics));
       this.mergerVol = buildSceneDensityVolume(scene, ctxs);
       const parts = scene.galaxies.map((g, gi) =>
         generateBaseStars(

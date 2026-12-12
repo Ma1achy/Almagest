@@ -44,10 +44,10 @@ export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: numb
   const cells = t.rings.flatMap(a => {
     const kappa = field.model.sample('kappa', a.r) / 1000;
     const inner = 1 - smoothstep01(p.inner, p.outer, a.r / g.r25);
-    const ring = field.frame.rings?.x2 ?? .17 * field.frame.params.barLen;
+    const ring = field.frame.rings?.x2 ?? p.x2Fraction * field.frame.params.barLen;
     const x2 = a.r / field.kpcPerUnit / ring;
     return Array.from(a.W, (w, j) => {
-      const e = field.frame.wBar && x2 >= .76 && x2 <= 1 ? 1 :
+      const e = field.frame.wBar && x2 >= p.x2Ratio && x2 <= 1 ? 1 :
         Math.max(inner, a.peak > 1 ? smoothstep01(1, a.peak, w) : 0);
       const sigma = g.sigmaHI(a.r) * a.HI[j]! + g.sigmaH2(a.r) * a.H2[j]!;
       const toomre = 4 * Math.PI ** 5 * (G * 1000) ** 2 * sigma ** 3 / kappa ** 4;

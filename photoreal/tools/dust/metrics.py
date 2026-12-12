@@ -151,7 +151,7 @@ def gas_panel(out):
     image = Image.new('RGB', (1512, 1056), '#101723')
     draw = ImageDraw.Draw(image)
     colours = ['#60c7fa', '#f7ae57', '#ee85a5', '#92dc9a', '#f1f5ff']
-    draw.text((25, 12), 'G2   /   solid 628      orange 891      pink 1300      green comparison', font_size=19)
+    draw.text((25, 12), 'G2   /   blue 628      orange 891      pink 1300      green comparison', font_size=19)
     panels = [[] for _ in range(6)]
     for i, key in enumerate(['628', '891', '1300']):
         g = cats[key]['gas']
@@ -167,7 +167,7 @@ def gas_panel(out):
         panels[4].append(([(g['rd']*(j+.5)/4/g['r25'], v/500) for j,v in enumerate(tau) if v is not None], i+5))
     panels[2].append(([(x, .8*(x-4.23)) for x in [1, 7]], 3))
     panels[3].append(([(r, 150*__import__('math').exp((r-8.5)/9.8)) for r in range(5,26)], 3))
-    titles = [('Atomic gas  /  Msun per pc²', 'R / R25'), ('Molecular gas  /  Msun per pc²', 'R / R25'),
+    titles = [('Atomic gas  /  Msun per pc^2', 'R / R25'), ('Molecular gas  /  Msun per pc^2', 'R / R25'),
               ('log Rmol  /  Leroy line', 'log P/k'), ('HWHM pc   HI thick   H2 thin   KK09 green', 'R kpc'),
               ('D/G thick   tau V / 500 thin   central band', 'R / R25'),
               ('log dN/dM   arm thick   interarm thin', 'log cloud mass')]

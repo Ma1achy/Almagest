@@ -1,3 +1,8 @@
+import { KAPPA_D } from '../../src/photometric/physics/gas/metallicity';
+import { emitFractalDustSubsystem } from '../../src/photometric/subsystems/fractal-dust';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
+import { MIN_VOLUME_SIGMA } from '../../src/photometric/physics/units';
 import { expect, it, vi } from 'vitest';
 import { generateProceduralSplats, PRESETS, f16BitsToF32 } from '../../src/photometric/procedural';
 import { catalogueMetrics } from '../../src/photometric/dust-metrics';
@@ -19,6 +24,8 @@ function cascade(f: Float32Array) {
     if (metaArchetype(u[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
     const x = f[o]!, y = f[o + 1]!, z = f[o + 2]!;
     const k = o + Word.scale, a = f[k]!, b = f[k + 1]!, c = f[k + 2]!;
+    if (Math.min(a, b, c) < Math.fround(MIN_VOLUME_SIGMA))
+      throw new Error('GPU would broaden the cloud after mass assignment');
     const tau = f16BitsToF32(u[o + Word.spec23]! & 65535);
     const area = tau * columnArea(a, b, c);
     mass += area * 2 * Math.PI;
@@ -79,3 +86,23 @@ it('leaves both progenitors on the G1 path and keeps cloud positions fixed on a 
   const draw = (dust: number) => generateProceduralSplats({ ...p, dust }).structureCtx.gas!.catalogue!.clouds;
   expect(draw(.1)).toEqual(draw(.11));
 });
+
+// The old D1 fixtures pin empirical integrals at these pool boundaries.
+// With a physical catalogue the expected area follows from the mass,
+// independently of the number of resolved ranks.
+it.each([[128, .1], [1600, .6], [4600, .6], [7200, .6]] as const)(
+  'conserves the physical column and heating with %i dust slots', (count, dust) => {
+    const ctx = buildGalaxyStructureContext({ ...PRESETS.spiral, dust });
+    const writer = new SplatBufferWriter(count);
+    let integral = 0, light = 0;
+    writer.emit = ({ tauV0, sx, sy, sz, lum1e6Lsun }) => {
+      integral += 2 * Math.PI * tauV0 * columnArea(sx, sy, sz);
+      light += lum1e6Lsun;
+      return writer.count++;
+    };
+    emitFractalDustSubsystem(writer, ctx, count, 20);
+    const expected = KAPPA_D * ctx.gas!.tables.dustMass / (1000 * ctx.units.kpcPerUnit) ** 2;
+    expect(integral / expected).toBeCloseTo(1, 6);
+    expect(light).toBeCloseTo(20, 5);
+  },
+);

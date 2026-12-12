@@ -833,10 +833,10 @@ export function emitFractalDustSubsystem(
     for (const [rank, s] of splats.entries()) {
       const o = slots[rank]! * DUST_STRIDE;
       const r = Math.hypot(s.x, s.y, s.z);
-      const u = Math.max(-.85, .2 - .17 * r);
-      const ir = s.tau * columnArea(s.sx, s.sy, s.sz) * Math.exp(-1.45 * r) * (1 + .65 * Math.max(u, 0));
+      const u = Math.max(priors.heatFloor, priors.heatCentre - priors.heatGradient * r);
+      const ir = s.tau * columnArea(s.sx, s.sy, s.sz) * Math.exp(-priors.heatDecay * r) * (1 + priors.heatBoost * Math.max(u, 0));
       scratch.set([s.x, s.y, s.z, s.sx, s.sy, s.sz, ...s.orientation, s.tau, ir,
-        Math.max(.006, .02 - .003 * r), u, .08, s.detail, 2], o);
+        Math.max(priors.pahFloor, priors.pahCentre - priors.pahGradient * r), u, priors.pdrFraction, s.detail, 2], o);
       discIR += ir;
     }
     discBudget = diagnostics.budget / (2 * Math.PI);
