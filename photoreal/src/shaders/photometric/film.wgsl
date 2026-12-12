@@ -122,10 +122,26 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
   }
   return acc/norm;
 }
+// Carry the broad, approximately achromatic scatter in spare alpha.
+// A separable Gaussian avoids a spurious second rim from a disc cutoff.
+fn aureole(p: vec2i, axis: vec2i) -> f32 {
+  let sigma = min(72.0,220.0/cfg[0].z);
+  let n = i32(ceil(3.8*sigma));
+  var acc = 0.0;
+  var norm = 0.0;
+  for (var j= -n; j<=n; j++) {
+    let z = f32(j)/sigma;
+    let weight = exp(-0.5*z*z);
+    let v = src[idx(p+j*axis)];
+    acc += weight*select(v.a,dot(v.rgb,vec3f(0.21,0.72,0.07)),axis.x==1);
+    norm += weight;
+  }
+  return acc/norm;
+}
 fn lens(p: vec2i, axis: vec2i) {
   if (any(p>=size())) { return; }
   let shift = dot(um(p),vec2f(axis))*cfg[6].w/(cfg[0].w*cfg[0].z);
-  dst[idx(p)] = vec4f(blur(p,axis,spread(),vec3f(shift,0,-shift)),1);
+  dst[idx(p)] = vec4f(blur(p,axis,spread(),vec3f(shift,0,-shift)),aureole(p,axis));
 }
 @compute @workgroup_size(8,8)
 fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0)); }
@@ -217,14 +233,14 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   // One representative double reflection. Without surface radii the
   // displacement and pupil magnification are estimates, not a ray trace.
   let ghost = disc(size()-1-p,320.0*cfg[3].x/(f*pitch),0.0,cfg[3].z==5.0);
-  let veil = disc(p,min(96.0,750.0/pitch),0.0,false);
+  let veil = vec3f(src[idx(p)].a);
   e = e*0.992+veil*0.008+cfg[10].z*ghost*vec3f(0.65,1,0.8);
   if (cfg[8].x>0.0) {
     let ring = disc(p,r*1.09,0.84,false);
-    let diffuse = disc(p,r*1.8,0.0,false);
+    let diffuse = veil;
     // Sensitometry already includes returned light on uniform patches.
     // Redistribute that fraction without moving the measured speed point.
-    e = (e+cfg[8].xyz*(0.52*ring+0.48*diffuse))/(1.0+cfg[8].xyz);
+    e = (e+cfg[8].xyz*(0.40*ring+0.60*diffuse))/(1.0+cfg[8].xyz);
   }
   let effective = min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z));
   let h = e*(0.78539816*cfg[1].w*effective/(f*f));
