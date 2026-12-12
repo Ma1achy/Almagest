@@ -1,12 +1,18 @@
 // #import ./generated/constants.wgsl
 // #import ./generated/abi.wgsl
 
-const TILE_CAPACITY_MASK: u32 = (1u << TILE_CAPACITY_BITS) - 1u;
 const TILE_PRIM_INDEX_MASK: u32 = (1u << TILE_PRIM_INDEX_BITS) - 1u;
 
 fn pack_tile_entry(depth13: u32, prim_idx: u32) -> u32 {
   // Leave the all-ones word available as bitonic sort padding.
   return (min(depth13, 8190u) << TILE_PRIM_INDEX_BITS) | (prim_idx & TILE_PRIM_INDEX_MASK);
+}
+
+// A tile and its merge scratch must fit together. The sentinel never indexes storage.
+const DEFERRED_TILE: u32 = 0xffffffffu;
+
+fn tile_entry(depth: u32, idx: u32, slots: u32) -> u32 {
+  return select(pack_tile_entry(depth, idx), idx, wide_tile_indices(slots));
 }
 
 fn splat_scores(sp: RadiativeSplat3D) -> vec4<f32> {
@@ -594,19 +600,6 @@ fn conic_row_tile_span_i32(
   let c0 = max(r0, lo_clamp);
   let c1 = min(max(r1, r0), hi_clamp);
   return vec2<i32>(c0, c1);
-}
-
-// Slot 0 (`multi_cnt`): splats crossing >= 1 tile border (NEVER thinned per-tile, multiplier === 1.0 -> zero 16x16 seams!).
-// Slot 1 (`single_cnt`): compact stars & sub-tile primitives (guaranteed 1024-star reserve -> zero in-disc star flicker!).
-
-fn compute_tile_budgets(cap: u32, multi_cnt: u32, single_cnt: u32) -> vec2<u32> {
-  if (cap == 0u) {
-    return vec2<u32>(0u, 0u);
-  }
-  let star_reserve = min(single_cnt, min(MAX_SINGLE_TILE_PRIMS, cap >> 1u));
-  let multi_keep = min(multi_cnt, cap - star_reserve);
-  let single_keep = min(single_cnt, min(cap - multi_keep, MAX_SINGLE_TILE_PRIMS));
-  return vec2<u32>(multi_keep, single_keep);
 }
 
 fn erf_approx_f32(x: f32) -> f32 {

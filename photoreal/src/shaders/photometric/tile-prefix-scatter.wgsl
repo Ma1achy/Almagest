@@ -1,11 +1,5 @@
 // #import ./splat-types.wgsl
 
-// Pass 2, Pass 3 & Pass 5b:
-//   - clear_tiles: reset per-tile counts, caps, cursors & bright-star spike counter
-//   - prefix_sum_tiles: single-workgroup exclusive prefix sum over up to 65,536 16x16 screen tiles
-//   - scatter_tiles: lock-free atomic scatter using un-clamped oriented-conic bounds + monotonic quantile thinning
-//   - build_spike_tile_masks: 1-workgroup post-raster spike dust-attenuation & 64x64 screen-tile 256-bit mask builder
-
 struct SpikeSkyMini {
   pad0: vec4<f32>,
   pad1: vec4<f32>,
@@ -21,7 +15,7 @@ struct SpikeSkyMini {
 @group(0) @binding(1) var<storage, read> tile_bounds: array<vec4<u32>>;
 @group(0) @binding(2) var<storage, read_write> tile_counts: array<u32>;
 @group(0) @binding(3) var<storage, read_write> tile_offsets: array<u32>;
-@group(0) @binding(4) var<storage, read_write> tile_caps: array<u32>;
+@group(0) @binding(4) var<storage, read_write> spill_dispatch: array<u32>;
 @group(0) @binding(5) var<storage, read_write> tile_cursors: array<atomic<u32>>;
 @group(0) @binding(6) var<storage, read_write> tile_entries: array<u32>;
 @group(0) @binding(7) var<storage, read_write> bright_spikes: array<atomic<u32>>;
@@ -30,14 +24,30 @@ struct SpikeSkyMini {
 @group(0) @binding(10) var<storage, read_write> spike_tile_masks: array<atomic<u32>>;
 @group(0) @binding(11) var<uniform> u_sky_mini: SpikeSkyMini;
 
-var<workgroup> sh_part: array<u32, 256>;
-var<workgroup> sh_excl: array<u32, 256>;
-const FULL_TILE_SCALE: u32 = 65536u;
-var<workgroup> sh_tile_scale: u32;
+var<workgroup> sh_part: array<vec2<u32>, 256>;
+var<workgroup> sh_peak: array<u32, 256>;
 
-fn scale_tile_offset(offset: u32, scale: u32) -> u32 {
-  // Exact floor(offset * scale / 2^16) without overflowing a u32 product.
-  return (offset >> 16u) * scale + (((offset & 0xffffu) * scale) >> 16u);
+// Saturate the prefix once the first batch is full. Even if total demand exceeds
+// 2^32, no later tile can wrap round and alias the beginning of the pool.
+fn advance_prefix(prefix: vec2<u32>, count: u32, pool: u32) -> vec2<u32> {
+  let scratch = select(0u, count, count > MAX_PRIMS_PER_TILE);
+  return min(prefix + vec2<u32>(count, scratch), vec2<u32>(pool + 1u));
+}
+
+fn batch_offset(prefix: vec2<u32>, count: u32, pool: u32) -> u32 {
+  // Empty tiles can always clear their pixels in the first raster, avoiding
+  // a scan of every primitive for blank sky in the spill pass.
+  if (count == 0u) {
+    return 0u;
+  }
+  let end = advance_prefix(prefix, count, pool);
+  return select(DEFERRED_TILE, prefix.x + prefix.y, end.x + end.y <= pool);
+}
+
+// Every primitive intersects a tile at most once. The renderer backs the pool
+// with at least two words per slot, even for a single tile larger than the budget.
+fn spill_workers(peak: u32, words: u32, tiles: u32) -> u32 {
+  return min(min(tiles, 65535u), words / (2u * max(peak, 1u)));
 }
 
 @compute @workgroup_size(256)
@@ -56,7 +66,6 @@ fn clear_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   tile_counts[2u * t] = 0u;
   tile_counts[2u * t + 1u] = 0u;
-  tile_caps[t] = 0u;
   atomicStore(&tile_cursors[t], 0u);
 }
 
@@ -68,48 +77,40 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
   let start_t = tid * chunk;
   let end_t = min(start_t + chunk, num_tiles);
 
-  var local_sum: u32 = 0u;
-  for (var t: u32 = start_t; t < end_t; t = t + 1u) {
-    let b = compute_tile_budgets(MAX_PRIMS_PER_TILE, tile_counts[2u * t], tile_counts[2u * t + 1u]);
-    local_sum = local_sum + (b.x + b.y);
+  var part = vec2<u32>(0u);
+  var peak = 0u;
+  for (var t = start_t; t < end_t; t++) {
+    let count = tile_counts[2u * t] + tile_counts[2u * t + 1u];
+    part = advance_prefix(part, count, max_pairs);
+    peak = max(peak, count);
   }
-  sh_part[tid] = local_sum;
+  sh_part[tid] = part;
+  sh_peak[tid] = peak;
   workgroupBarrier();
 
   if (tid == 0u) {
-    var total = 0u;
+    var total = vec2<u32>(0u);
     for (var i = 0u; i < 256u; i++) {
-      sh_excl[i] = total;
-      total += sh_part[i];
+      let delta = sh_part[i];
+      sh_part[i] = total;
+      total = min(total + delta, vec2<u32>(max_pairs + 1u));
+      peak = max(peak, sh_peak[i]);
     }
-    sh_tile_scale = FULL_TILE_SCALE;
-    if (total > max_pairs) {
-      // Reserve one slot per tile so sparse tiles can survive even under pressure.
-      // Round the scale down by an extra quantum to cover f32 ratio rounding.
-      let available = max_pairs - min(max_pairs, num_tiles);
-      let scaled = f32(available) * f32(FULL_TILE_SCALE) / f32(total);
-      sh_tile_scale = u32(max(floor(scaled) - 1.0, 0.0));
+    var workers = 0u;
+    if (total.x + total.y > max_pairs) {
+      workers = spill_workers(peak, arrayLength(&tile_entries), num_tiles);
     }
+    spill_dispatch[0] = workers;
+    spill_dispatch[1] = 1u;
+    spill_dispatch[2] = 1u;
   }
   workgroupBarrier();
 
-  let scale = sh_tile_scale;
-  var running = sh_excl[tid];
+  var prefix = sh_part[tid];
   for (var t = start_t; t < end_t; t++) {
-    let budgets = compute_tile_budgets(MAX_PRIMS_PER_TILE, tile_counts[2u * t], tile_counts[2u * t + 1u]);
-    let requested = budgets.x + budgets.y;
-    var offset = running;
-    var cap = requested;
-    if (scale != FULL_TILE_SCALE) {
-      let start = scale_tile_offset(running, scale);
-      let end = scale_tile_offset(running + requested, scale);
-      offset = start + t;
-      cap = min(requested, 1u + end - start);
-    }
-    tile_offsets[t] = offset;
-    tile_caps[t] = min(cap, max_pairs - min(offset, max_pairs));
-    atomicStore(&tile_cursors[t], 0u);
-    running += requested;
+    let count = tile_counts[2u * t] + tile_counts[2u * t + 1u];
+    tile_offsets[t] = batch_offset(prefix, count, max_pairs);
+    prefix = advance_prefix(prefix, count, max_pairs);
   }
 }
 
@@ -130,15 +131,11 @@ fn scatter_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
   let uty0 = unpack_tile_i16(b.x >> 16u);
   let utx1 = unpack_tile_i16(b.y);
   let uty1 = unpack_tile_i16(b.y >> 16u);
-  let entry = select(pack_tile_entry(b.z & 0x1fffu, idx), idx, wide_tile_indices(obs.counts_pad.x));
+  let entry = tile_entry(b.z, idx, obs.counts_pad.x);
 
   let tiles_x_u = u32(obs.tile_cfg.x);
   let tiles_x_i = i32(tiles_x_u);
   let tiles_y_i = i32(u32(obs.tile_cfg.y));
-
-  // The cull pass stores a persistent rank so the same splat stays consistent across tiles
-  // and carries its rank when the camera octree repacks its slots.
-  let q16_unif = (b.z >> 13u) & 0xffffu;
 
   let ty_lo = max(uty0, 0);
   let ty_hi = min(uty1, tiles_y_i - 1);
@@ -150,34 +147,10 @@ fn scatter_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
     let row_off = u32(ty) * tiles_x_u;
     for (var tx: i32 = span.x; tx <= span.y; tx = tx + 1) {
       let t = row_off + u32(tx);
-      let cap = tile_caps[t];
-      if (cap == 0u) {
-        continue;
-      }
-      let multi_cnt = tile_counts[2u * t];
-      let single_cnt = tile_counts[2u * t + 1u];
-      let budgets = compute_tile_budgets(cap, multi_cnt, single_cnt);
-
-      if (prio_tag == 1u) {
-        if (multi_cnt > budgets.x) {
-          let cnt_m = min(multi_cnt, 65535u);
-          let keep_m = min(budgets.x, cnt_m);
-          if (keep_m == 0u || (q16_unif * cnt_m >= keep_m * 65536u)) {
-            continue;
-          }
-        }
-      } else {
-        if (single_cnt > budgets.y) {
-          let cnt_s = min(single_cnt, 65535u);
-          let keep_s = min(budgets.y, cnt_s);
-          if (keep_s == 0u || (q16_unif * cnt_s >= keep_s * 65536u)) {
-            continue;
-          }
-        }
-      }
-      let slot = atomicAdd(&tile_cursors[t], 1u);
-      if (slot < cap) {
-        tile_entries[tile_offsets[t] + slot] = entry;
+      let off = tile_offsets[t];
+      if (off != DEFERRED_TILE) {
+        let slot = atomicAdd(&tile_cursors[t], 1u);
+        tile_entries[off + slot] = entry;
       }
     }
   }

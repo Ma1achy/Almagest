@@ -18,6 +18,7 @@ function fakeBindings(): FrameBindings {
     'lodPipe', 'clearTilesPipe', 'clearBg', 'splatExtVolPipe', 'splatExtVolBg', 'resolveExtVolPipe',
     'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'precomputeLightPipe',
     'precomputeLightBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
+    'spillPipe', 'spillBg', 'spillDispatch',
     'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg', 'spikeMaskPipe', 'spikeMaskBg',
     'godRayPipe', 'godRayBg', 'godRayBilateralPipe', 'godRayBilateralBg', 'autoExpClearPipe',
     'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
@@ -36,6 +37,8 @@ function recordingEncoder(trace: string[]): GPUCommandEncoder {
     setBindGroup: (i: number, bg: unknown) => trace.push(`  bg${i} ${String(bg)}`),
     dispatchWorkgroups: (x: number, y?: number, z?: number) =>
       trace.push(`  dispatch ${[x, y, z].filter((v) => v !== undefined).join(',')}`),
+    dispatchWorkgroupsIndirect: (buffer: unknown, offset: number) =>
+      trace.push(`  indirect ${String(buffer)}@${offset}`),
     draw: (n: number) => trace.push(`  draw ${n}`),
     end: () => trace.push('  end'),
   };
@@ -124,8 +127,9 @@ describe('frame graphs', () => {
       ...cp(17, 'precomputeLightPipe', 'precomputeLightBg', '16'),
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
       ...cp(10, 'scatterTilesPipe', 'scatterBg', '16'),
-      ...cp(11, 'sortTilesPipe', 'sortBg', '12'),
-      ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,1'),
+      ...cp(11, 'sortTilesPipe', 'sortBg', '4,3,1'),
+      ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,1').slice(0, -1),
+      '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
       ...cp(13, 'spikeMaskPipe', 'spikeMaskBg', '1'),
       ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
       ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),

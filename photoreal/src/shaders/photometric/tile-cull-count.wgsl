@@ -45,14 +45,6 @@ fn emit_deterministic_spike_candidate(
   atomicMax(&bright_spikes[bank * MAX_BRIGHT_SPIKES + sp_bucket], sp_key);
 }
 
-fn pack_tile_depth_and_rank(depth13: u32, sample_id: u32) -> u32 {
-  // Hash once per projected splat. For streamed children sample_id is the persistent seed.
-  var h = sample_id * 747796405u + 2891336453u;
-  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
-  h ^= h >> 22u;
-  return depth13 | ((h & 0xffffu) << 13u);
-}
-
 // 6-Point Gauss-Legendre 3D Line-of-Sight Dust Transmittance T_los(eye -> pos_star) through Dual-Cascade t_ext3d.
 // Clipped analytically to Cascade-0 dust AABB so stars in front of the galaxy dust volume do ZERO 3D texture taps!
 fn march_star_los_transmittance_3d(pos_gal: vec3<f32>) -> vec3<f32> {
@@ -445,14 +437,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       return;
     }
 
-    // Keep point stars in the protected pool as they cross a tile boundary.
-    // Only truly single-tile stars may receive the tile's local flux multiplier.
+    // Preserve the historical star counter for before/after occupancy maps.
     let prio_tag_s = 2u;
-    let is_single_s = (utx0_s == utx1_s) && (uty0_s == uty1_s);
-    let single_bit_s = select(0u, 1u << 23u, is_single_s);
     // Projected star flags retain the v1 split level. Frame and family never enter flux_arch.
     let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
-    let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u) | single_bit_s;
+    let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u);
     proj_prims[idx] = TileProjectedPrim(
       vec4<f32>(cx_px_s, cy_px_s, inv_sqrt2_sig_s, ext_s * ext_s),
       vec4<f32>(0.0),
@@ -465,7 +454,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     tile_bounds[idx] = vec4<u32>(
       pack_tile_i16(utx0_s) | (pack_tile_i16(uty0_s) << 16u),
       pack_tile_i16(utx1_s) | (pack_tile_i16(uty1_s) << 16u),
-      pack_tile_depth_and_rank(depth13_s, sample_id),
+      depth13_s,
       prio_tag_s,
     );
 
@@ -852,7 +841,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   let is_single = (utx0 == utx1) && (uty0 == uty1);
   let prio_tag = select(1u, 2u, is_single);
-  let single_bit = select(0u, 1u << 23u, is_single);
 
   // A streamed cloud can move between slots without changing its physical turbulence phase.
   let phase_u = seed_id ^ (sample_id * 747796405u + obs.counts_pad.y);
@@ -868,7 +856,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     (archetype & 0x7u) |
     (py_min4_u << 3u) |
     (py_max4_u << 13u) |
-    single_bit |
     (log2_q8 << 24u);
 
   proj_prims[idx] = TileProjectedPrim(
@@ -890,7 +877,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   tile_bounds[idx] = vec4<u32>(
     pack_tile_i16(utx0) | (pack_tile_i16(uty0) << 16u),
     pack_tile_i16(utx1) | (pack_tile_i16(uty1) << 16u),
-    pack_tile_depth_and_rank(depth13_c, sample_id),
+    depth13_c,
     b_word,
   );
 

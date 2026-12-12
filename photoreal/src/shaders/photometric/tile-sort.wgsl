@@ -5,13 +5,14 @@
 // shared SRAM (the guaranteed WebGPU workgroup storage limit), tie-breaking deterministically by prim_idx.
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
-@group(0) @binding(1) var<storage, read> tile_offsets: array<u32>;
-@group(0) @binding(2) var<storage, read> tile_cursors_ro: array<u32>;
-@group(0) @binding(3) var<storage, read_write> tile_caps: array<u32>;
+@group(0) @binding(2) var<storage, read_write> tile_offsets: array<u32>;
+@group(0) @binding(3) var<storage, read_write> tile_cursors: array<u32>;
 @group(0) @binding(4) var<storage, read_write> tile_entries: array<u32>;
-@group(0) @binding(5) var<storage, read> tile_bounds: array<vec4<u32>>;
+@group(0) @binding(7) var<storage, read> tile_bounds: array<vec4<u32>>;
 
-var<workgroup> sh_packed: array<u32, MAX_PRIMS_PER_TILE>;
+// The fused spill kernel also needs the raster cache in its 16 KiB workgroup.
+override RUN_SIZE: u32 = MAX_PRIMS_PER_TILE;
+var<workgroup> sh_packed: array<u32, RUN_SIZE>;
 
 // Guard padding before reading tile_bounds. Both paths saturate depth to 8190
 // and break ties by the complete primitive index, with no rank bits included.
@@ -24,42 +25,34 @@ fn tile_entry_after(a: u32, b: u32, wide: bool) -> bool {
   return da > db || (da == db && a > b);
 }
 
-@compute @workgroup_size(256)
-fn main(
-  @builtin(workgroup_id) wid: vec3<u32>,
-  @builtin(local_invocation_index) tid: u32,
-) {
-  let tile_id = wid.x;
-  let num_tiles = u32(obs.tile_cfg.z);
-
-  if (tid == 0u) {
-    if (tile_id < num_tiles) {
-      let off0 = tile_offsets[tile_id];
-      let cap = tile_caps[tile_id];
-      let cnt0 = min(tile_cursors_ro[tile_id], cap);
-      tile_caps[tile_id] = cap | (cnt0 << TILE_CAPACITY_BITS);
-      var np2: u32 = 2u;
-      while (np2 < cnt0 && np2 < MAX_PRIMS_PER_TILE) {
-        np2 = np2 << 1u;
-      }
-      sh_packed[0] = off0;
-      sh_packed[1] = cnt0;
-      sh_packed[2] = np2;
+// Each key is unique within a tile. Its rank in the other run plus its local
+// rank gives a unique destination, independent of the atomic scatter order.
+fn merge_rank(key: u32, start: u32, count: u32, wide: bool) -> u32 {
+  var lo = 0u;
+  var hi = count;
+  while (lo < hi) {
+    let mid = (lo + hi) >> 1u;
+    if (tile_entry_after(key, tile_entries[start + mid], wide)) {
+      lo = mid + 1u;
     } else {
-      sh_packed[0] = 0u;
-      sh_packed[1] = 0u;
-      sh_packed[2] = 0u;
+      hi = mid;
     }
   }
+  return lo;
+}
 
-  let off = workgroupUniformLoad(&sh_packed[0]);
-  let cnt = workgroupUniformLoad(&sh_packed[1]);
-  let n_pow2 = workgroupUniformLoad(&sh_packed[2]);
+fn merge_position(src: u32, count: u32, width: u32, i: u32, key: u32, wide: bool) -> u32 {
+  let pair = i & ~(2u * width - 1u);
+  let other = min(pair + select(width, 0u, (i & width) != 0u), count);
+  let rank = merge_rank(key, src + other, min(width, count - other), wide);
+  return pair + (i & (width - 1u)) + rank;
+}
+
+fn sort_run(off: u32, cnt: u32, tid: u32, wide: bool) {
   if (cnt <= 1u) {
     return;
   }
-  workgroupBarrier();
-
+  let n_pow2 = 1u << (32u - countLeadingZeros(cnt - 1u));
   for (var base: u32 = 0u; base < n_pow2; base = base + 256u) {
     let i = base + tid;
     if (i < n_pow2) {
@@ -72,7 +65,6 @@ fn main(
   }
   workgroupBarrier();
 
-  let wide = wide_tile_indices(obs.counts_pad.x);
   let half_n = n_pow2 >> 1u;
   let num_passes = (half_n + 255u) >> 8u;
   var k: u32 = 2u;
@@ -105,5 +97,57 @@ fn main(
     if (i < cnt) {
       tile_entries[off + i] = sh_packed[i];
     }
+  }
+}
+
+// One workgroup owns both slices throughout, so storageBarrier suffices between
+// merge passes. Return the final slice to avoid a full copy on odd pass counts.
+fn sort_tile(off: u32, cnt: u32, tid: u32) -> u32 {
+  let wide = wide_tile_indices(obs.counts_pad.x);
+  if (cnt <= RUN_SIZE) {
+    sort_run(off, cnt, tid, wide);
+    return off;
+  }
+
+  for (var base = 0u; base < cnt; base += RUN_SIZE) {
+    sort_run(off + base, min(RUN_SIZE, cnt - base), tid, wide);
+    workgroupBarrier();
+  }
+
+  var src = off;
+  var dst = off + cnt;
+  for (var width = RUN_SIZE; width < cnt; width *= 2u) {
+    storageBarrier();
+    for (var i = tid; i < cnt; i += 256u) {
+      let key = tile_entries[src + i];
+      let pos = merge_position(src, cnt, width, i, key, wide);
+      tile_entries[dst + pos] = key;
+    }
+    let tmp = src;
+    src = dst;
+    dst = tmp;
+  }
+  return src;
+}
+
+@compute @workgroup_size(256)
+fn sort_tiles(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_index) tid: u32,
+) {
+  let tile_id = wid.y * u32(obs.tile_cfg.x) + wid.x;
+  if (tid == 0u) {
+    sh_packed[0] = tile_offsets[tile_id];
+    sh_packed[1] = tile_cursors[tile_id];
+  }
+  let off = workgroupUniformLoad(&sh_packed[0]);
+  let cnt = workgroupUniformLoad(&sh_packed[1]);
+  if (cnt <= 1u) {
+    return;
+  }
+  workgroupBarrier();
+  let sorted = sort_tile(off, cnt, tid);
+  if (tid == 0u && sorted != off) {
+    tile_offsets[tile_id] = sorted;
   }
 }

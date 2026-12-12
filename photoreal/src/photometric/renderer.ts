@@ -13,6 +13,7 @@ import {
   TILE_SIZE_PX,
 } from './generated/abi';
 import { brightSpikeBytes, checkPrimitiveCapacity } from './gpu/primitive-capacity';
+import { SPILL_RUN_SIZE, summariseTiles } from './gpu/tile-diagnostics';
 import rngWgsl from '../rosse-core/rng.wgsl?raw';
 import noiseWgsl from '../rosse-core/noise.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
@@ -103,6 +104,7 @@ function resolveShaderImports(src: string): string {
   return resolveWgslModule('entry.wgsl', {
     ...SKY_AND_LENSING_SOURCES,
     'entry.wgsl': src,
+    'tile-sort.wgsl': tileSortWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,
     '../../rosse-core/noise.wgsl': noiseWgsl,
   });
@@ -403,7 +405,9 @@ export class PhotometricGalaxyRenderer {
 
   private tileCountsBuf: GPUBuffer | null = null;
   private tileOffsetsBuf: GPUBuffer | null = null;
-  private tileCapsBuf: GPUBuffer | null = null;
+  private spillDispatch: GPUBuffer | null = null;
+  private spillPipe: GPUComputePipeline | null = null;
+  private spillBg: GPUBindGroup | null = null;
   private tileCursorsBuf: GPUBuffer | null = null;
   private tileEntriesBuf: GPUBuffer | null = null;
   private brightSpikesBuf: GPUBuffer | null = null;
@@ -497,6 +501,40 @@ export class PhotometricGalaxyRenderer {
     }
   }
 
+  /** Snapshot the most recently submitted tile pass only when requested by tests or perf. */
+  async readTileDiagnostics() {
+    const { device, tileCountsBuf, tileCursorsBuf, tileOffsetsBuf } = this;
+    const n = this.frameCtx.numTiles;
+    if (!device || !tileCountsBuf || !tileCursorsBuf || !tileOffsetsBuf || !n) {
+      throw new Error('Render a WebGPU frame before reading tile diagnostics');
+    }
+    const staging = device.createBuffer({
+      size: n * 16,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+    try {
+      const enc = device.createCommandEncoder();
+      enc.copyBufferToBuffer(tileCountsBuf, 0, staging, 0, n * 8);
+      enc.copyBufferToBuffer(tileCursorsBuf, 0, staging, n * 8, n * 4);
+      enc.copyBufferToBuffer(tileOffsetsBuf, 0, staging, n * 12, n * 4);
+      device.queue.submit([enc.finish()]);
+      await staging.mapAsync(GPUMapMode.READ);
+      const data = new Uint32Array(staging.getMappedRange());
+      const counts = data.slice(0, 2 * n);
+      const written = data.slice(2 * n, 3 * n);
+      const offsets = data.slice(3 * n);
+      return {
+        ...summariseTiles(counts, written, offsets),
+        poolWords: this.maxTilePairs,
+        counts,
+        written,
+        offsets,
+      };
+    } finally {
+      staging.destroy();
+    }
+  }
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.hierarchy = new FourArySplatHierarchy({
@@ -550,6 +588,7 @@ export class PhotometricGalaxyRenderer {
     this.scatterBg = null;
     this.sortBg = null;
     this.rasterBg = null;
+    this.spillBg = null;
     this.spikeMaskBg = null;
     this.godRayBg = null;
     this.godRayBilateralBg = null;
@@ -735,20 +774,18 @@ export class PhotometricGalaxyRenderer {
       compute: { module: prefixScatterMod, entryPoint: 'build_spike_tile_masks' },
     });
 
+    const tiles = device.createShaderModule({ code: resolveShaderImports(tileRadiativeRasterWgsl) });
     this.sortTilesPipe = device.createComputePipeline({
       layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ code: resolveShaderImports(tileSortWgsl) }),
-        entryPoint: 'main',
-      },
+      compute: { module: tiles, entryPoint: 'sort_tiles' },
     });
-
     this.rasterTilesPipe = device.createComputePipeline({
       layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ code: resolveShaderImports(tileRadiativeRasterWgsl) }),
-        entryPoint: 'main',
-      },
+      compute: { module: tiles, entryPoint: 'main' },
+    });
+    this.spillPipe = device.createComputePipeline({
+      layout: 'auto',
+      compute: { module: tiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: SPILL_RUN_SIZE } },
     });
 
     this.godRayPipe = device.createComputePipeline({
@@ -852,6 +889,10 @@ export class PhotometricGalaxyRenderer {
       size: Math.max(1024, this.hierarchy.maxSpawnsPerFrame) * 16,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
+    this.spillDispatch = device.createBuffer({
+      size: 12,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT,
+    });
     this.tileEntriesBuf = device.createBuffer({
       size: this.maxTilePairs * TILE_ENTRY_BYTES,
       usage: GPUBufferUsage.STORAGE,
@@ -897,6 +938,16 @@ export class PhotometricGalaxyRenderer {
     if (this.splatsBuf && this.allocatedSplatSlots >= totalSlots) return;
     const cap = Math.max(totalSlots, 4096);
     checkPrimitiveCapacity(cap, this.device.limits);
+    // A single tile can contain every slot. Its two slices are smaller than
+    // the projected binding already checked above (8 versus 80 bytes per slot).
+    const spillBytes = 2 * cap * TILE_ENTRY_BYTES;
+    if (this.tileEntriesBuf!.size < spillBytes) {
+      this.tileEntriesBuf!.destroy();
+      this.tileEntriesBuf = this.device.createBuffer({
+        size: spillBytes,
+        usage: GPUBufferUsage.STORAGE,
+      });
+    }
     this.splatsBuf?.destroy();
     this.residualsBuf?.destroy();
     this.lodWeightsBuf?.destroy();
@@ -962,7 +1013,6 @@ export class PhotometricGalaxyRenderer {
         const capTiles = Math.max(numTiles, 1024);
         this.tileCountsBuf?.destroy();
         this.tileOffsetsBuf?.destroy();
-        this.tileCapsBuf?.destroy();
         this.tileCursorsBuf?.destroy();
 
         this.tileCountsBuf = this.device.createBuffer({
@@ -971,15 +1021,11 @@ export class PhotometricGalaxyRenderer {
         });
         this.tileOffsetsBuf = this.device.createBuffer({
           size: capTiles * 4,
-          usage: GPUBufferUsage.STORAGE,
-        });
-        this.tileCapsBuf = this.device.createBuffer({
-          size: capTiles * 4,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
         });
         this.tileCursorsBuf = this.device.createBuffer({
           size: capTiles * 4,
-          usage: GPUBufferUsage.STORAGE,
+          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
         });
         this.allocatedTiles = capTiles;
         changed = true;
@@ -1060,7 +1106,6 @@ export class PhotometricGalaxyRenderer {
       entries: [
         { binding: 0, resource: { buffer: this.obsBuf! } },
         { binding: 2, resource: { buffer: this.tileCountsBuf! } },
-        { binding: 4, resource: { buffer: this.tileCapsBuf! } },
         { binding: 5, resource: { buffer: this.tileCursorsBuf! } },
         { binding: 7, resource: { buffer: this.brightSpikesBuf! } },
       ],
@@ -1126,8 +1171,8 @@ export class PhotometricGalaxyRenderer {
         { binding: 0, resource: { buffer: this.obsBuf! } },
         { binding: 2, resource: { buffer: this.tileCountsBuf! } },
         { binding: 3, resource: { buffer: this.tileOffsetsBuf! } },
-        { binding: 4, resource: { buffer: this.tileCapsBuf! } },
-        { binding: 5, resource: { buffer: this.tileCursorsBuf! } },
+        { binding: 4, resource: { buffer: this.spillDispatch! } },
+        { binding: 6, resource: { buffer: this.tileEntriesBuf! } },
       ],
     });
 
@@ -1136,42 +1181,41 @@ export class PhotometricGalaxyRenderer {
       entries: [
         { binding: 0, resource: { buffer: this.obsBuf! } },
         { binding: 1, resource: { buffer: this.tileBoundsBuf! } },
-        { binding: 2, resource: { buffer: this.tileCountsBuf! } },
         { binding: 3, resource: { buffer: this.tileOffsetsBuf! } },
-        { binding: 4, resource: { buffer: this.tileCapsBuf! } },
         { binding: 5, resource: { buffer: this.tileCursorsBuf! } },
         { binding: 6, resource: { buffer: this.tileEntriesBuf! } },
       ],
     });
 
+    const sortEntries = [
+      { binding: 0, resource: { buffer: this.obsBuf! } },
+      { binding: 2, resource: { buffer: this.tileOffsetsBuf! } },
+      { binding: 3, resource: { buffer: this.tileCursorsBuf! } },
+      { binding: 4, resource: { buffer: this.tileEntriesBuf! } },
+    ];
+    const bounds = { binding: 7, resource: { buffer: this.tileBoundsBuf! } };
     this.sortBg = dev.createBindGroup({
       layout: this.sortTilesPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.obsBuf! } },
-        { binding: 1, resource: { buffer: this.tileOffsetsBuf! } },
-        { binding: 2, resource: { buffer: this.tileCursorsBuf! } },
-        { binding: 3, resource: { buffer: this.tileCapsBuf! } },
-        { binding: 4, resource: { buffer: this.tileEntriesBuf! } },
-        { binding: 5, resource: { buffer: this.tileBoundsBuf! } },
-      ],
+      entries: [...sortEntries, bounds],
     });
 
+    const rasterEntries = [
+      ...sortEntries,
+      { binding: 1, resource: { buffer: this.projPrimsBuf! } },
+      { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
+      { binding: 6, resource: { buffer: this.fgTransBuf! } },
+      { binding: 8, resource: this.turb3dView! },
+      { binding: 9, resource: this.turb3dSampler! },
+      { binding: 10, resource: { buffer: this.volUniformBuf! } },
+      { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
+    ];
     this.rasterBg = dev.createBindGroup({
       layout: this.rasterTilesPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.obsBuf! } },
-        { binding: 1, resource: { buffer: this.projPrimsBuf! } },
-        { binding: 2, resource: { buffer: this.tileOffsetsBuf! } },
-        { binding: 3, resource: { buffer: this.tileCapsBuf! } },
-        { binding: 4, resource: { buffer: this.tileEntriesBuf! } },
-        { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
-        { binding: 6, resource: { buffer: this.fgTransBuf! } },
-        { binding: 7, resource: { buffer: this.tileCountsBuf! } },
-        { binding: 8, resource: this.turb3dView! },
-        { binding: 9, resource: this.turb3dSampler! },
-        { binding: 10, resource: { buffer: this.volUniformBuf! } },
-        { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
-      ],
+      entries: rasterEntries,
+    });
+    this.spillBg = dev.createBindGroup({
+      layout: this.spillPipe!.getBindGroupLayout(0),
+      entries: [...rasterEntries, bounds],
     });
 
     this.spikeMaskBg = dev.createBindGroup({
@@ -1770,6 +1814,9 @@ export class PhotometricGalaxyRenderer {
     b.sortBg = this.sortBg!;
     b.rasterTilesPipe = this.rasterTilesPipe!;
     b.rasterBg = this.rasterBg!;
+    b.spillPipe = this.spillPipe!;
+    b.spillBg = this.spillBg!;
+    b.spillDispatch = this.spillDispatch!;
     b.spikeMaskPipe = this.spikeMaskPipe!;
     b.spikeMaskBg = this.spikeMaskBg!;
     b.godRayPipe = this.godRayPipe!;

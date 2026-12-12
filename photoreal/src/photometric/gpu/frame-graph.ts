@@ -46,6 +46,9 @@ export interface FrameBindings {
   sortBg: GPUBindGroup;
   rasterTilesPipe: GPUComputePipeline;
   rasterBg: GPUBindGroup;
+  spillPipe: GPUComputePipeline;
+  spillBg: GPUBindGroup;
+  spillDispatch: GPUBuffer;
   spikeMaskPipe: GPUComputePipeline;
   spikeMaskBg: GPUBindGroup;
   godRayPipe: GPUComputePipeline;
@@ -171,7 +174,7 @@ export const FRAME_RESOURCES = {
   turb3d: persistent('texture'),
 
   tileCounts: pass(),
-  tileCaps: pass(),
+  spillDispatch: pass(),
   tileCursors: pass(),
   tileOffsets: pass(),
   tileEntries: pass(),
@@ -251,7 +254,7 @@ export const lodSpawnPass: FramePass = {
 export const clearTilesPass: FramePass = {
   name: 'clear-tiles',
   reads: ['obs'],
-  writes: ['tileCounts', 'tileCaps', 'tileCursors', 'brightSpikes'],
+  writes: ['tileCounts', 'tileCursors', 'brightSpikes'],
   timestampSlots: [5],
   encode: (enc, ctx) =>
     compute(enc, ctx, 5, ctx.b.clearTilesPipe, ctx.b.clearBg, Math.max(1, Math.ceil(ctx.numTiles / 256))),
@@ -318,7 +321,7 @@ export const splatLightingPass: FramePass = {
 export const prefixTilesPass: FramePass = {
   name: 'prefix-tiles',
   reads: ['obs', 'tileCounts'],
-  writes: ['tileOffsets', 'tileCaps', 'tileCursors'],
+  writes: ['tileOffsets', 'spillDispatch'],
   timestampSlots: [9],
   encode: (enc, ctx) => compute(enc, ctx, 9, ctx.b.prefixTilesPipe, ctx.b.prefixBg, 1),
 };
@@ -326,20 +329,21 @@ export const prefixTilesPass: FramePass = {
 /** Pass 3: atomic scatter into contiguous per-tile slices. */
 export const scatterTilesPass: FramePass = {
   name: 'scatter-tiles',
-  reads: ['obs', 'tileBounds', 'tileCounts', 'tileOffsets', 'tileCaps', 'tileCursors'],
-  writes: ['tileEntries'],
+  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors'],
+  writes: ['tileEntries', 'tileCursors'],
   timestampSlots: [10],
   encode: (enc, ctx) =>
     compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots)),
 };
 
-/** Pass 4: workgroup-local bitonic sort per 16x16 tile. */
+/** Match the raster grid so even 256 × 256 tiles fit the per-axis dispatch limit. */
 export const sortTilesPass: FramePass = {
   name: 'sort-tiles',
-  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileCaps', 'tileEntries'],
-  writes: ['tileCaps', 'tileEntries'],
+  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries'],
+  writes: ['tileOffsets', 'tileEntries'],
   timestampSlots: [11],
-  encode: (enc, ctx) => compute(enc, ctx, 11, ctx.b.sortTilesPipe, ctx.b.sortBg, ctx.numTiles),
+  encode: (enc, ctx) =>
+    compute(enc, ctx, 11, ctx.b.sortTilesPipe, ctx.b.sortBg, ctx.tilesX, ctx.tilesY, 1),
 };
 
 /** Pass 5: 16x16 front-to-back f32 radiative integrator into the emission and transmittance buffers. */
@@ -349,17 +353,28 @@ export const rasterTilesPass: FramePass = {
     'obs',
     'projPrims',
     'tileOffsets',
-    'tileCaps',
+    'tileCursors',
+    'spillDispatch',
     'tileEntries',
-    'tileCounts',
+    'tileBounds',
     'turb3d',
     'volUniform',
     'splatLightCache',
   ],
-  writes: ['fgEmission', 'fgTrans'],
+  writes: ['fgEmission', 'fgTrans', 'tileCursors', 'tileEntries'],
   timestampSlots: [12],
-  encode: (enc, ctx) =>
-    compute(enc, ctx, 12, ctx.b.rasterTilesPipe, ctx.b.rasterBg, ctx.tilesX, ctx.tilesY, 1),
+  encode: (enc, ctx) => {
+    const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(12, ctx.tsOn) });
+    p.setPipeline(ctx.b.rasterTilesPipe);
+    p.setBindGroup(0, ctx.b.rasterBg);
+    p.dispatchWorkgroups(ctx.tilesX, ctx.tilesY, 1);
+    // Dispatch boundaries order storage accesses. Only after the first raster
+    // has consumed its lists may spill workers reuse the pool.
+    p.setPipeline(ctx.b.spillPipe);
+    p.setBindGroup(0, ctx.b.spillBg);
+    p.dispatchWorkgroupsIndirect(ctx.b.spillDispatch, 0);
+    p.end();
+  },
 };
 
 /** Pass 5b: post-extinction PSF sprite radii and the 64x64 screen-tile spike masks. */

@@ -1,4 +1,4 @@
-// #import ./splat-types.wgsl
+// #import ./tile-sort.wgsl
 
 // Pass 5: 16x16 Shared-Memory Front-to-Back f32 3DGRT Volumetric Radiative Integrator.
 //   - Fast 14-FLOP 2D screen-space Moffat path for resolved point stars (`ARCHETYPE_POINT_STAR`)
@@ -8,14 +8,9 @@
 //   - Tier-A 3D Volumetric Dust & PDR In-Scattering: 4-tap Dual-Cascade 96x96x64 3D shadow march + intra-cloud
 //     directional turbulence self-shadow + Draine (2003) 3-band albedo + Wrenninge 3-octave HG + Nubis2 powder rim!
 
-@group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;
-@group(0) @binding(2) var<storage, read> tile_offsets: array<u32>;
-@group(0) @binding(3) var<storage, read> tile_caps: array<u32>;
-@group(0) @binding(4) var<storage, read> tile_entries: array<u32>;
 @group(0) @binding(5) var<storage, read_write> fg_emission: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read_write> fg_trans: array<vec4<f32>>;
-@group(0) @binding(7) var<storage, read> tile_counts_ro: array<u32>;
 @group(0) @binding(8) var t_turb3d: texture_3d<f32>;
 @group(0) @binding(9) var s_turb3d: sampler;
 @group(0) @binding(10) var<uniform> u_vol: VolumetricUniform;
@@ -32,7 +27,6 @@ var<workgroup> sh_ux: array<vec3<f32>, 64>;
 var<workgroup> sh_uy: array<vec3<f32>, 64>;
 var<workgroup> sh_dhat_chord: array<vec4<f32>, 64>;
 var<workgroup> sh_tile_meta: vec2<u32>;
-var<workgroup> sh_tile_mult: vec2<f32>;
 var<workgroup> sh_any_alive: atomic<u32>;
 var<workgroup> sh_alive_flag: u32;
 
@@ -98,39 +92,18 @@ fn main(
 ) {
   let tid = lid.y * 16u + lid.x;
   let tiles_x = u32(obs.tile_cfg.x);
-  let num_tiles = u32(obs.tile_cfg.z);
   let tile_id = wid.y * tiles_x + wid.x;
-
-  let n_vol_lights = min(u32(round(u_vol.hg_g_cnt.w)), MAX_VOL_LIGHTS);
-
   if (tid == 0u) {
-    if (tile_id < num_tiles) {
-      let multi_cnt = tile_counts_ro[2u * tile_id];
-      let single_cnt = tile_counts_ro[2u * tile_id + 1u];
-      let cap_and_count = tile_caps[tile_id];
-      let allocated_cap = cap_and_count & TILE_CAPACITY_MASK;
-      let retained_count = cap_and_count >> TILE_CAPACITY_BITS;
-      let budgets = compute_tile_budgets(allocated_cap, multi_cnt, single_cnt);
-      // CRITICAL SEAM-FREE INVARIANT: Multi-tile splats NEVER multiply by a tile-varying constant (`m_mult === 1.0`)!
-      // Only strictly single-tile splats (identically 0.0000 on all 4 tile borders) receive Horvitz-Thompson `s_mult`.
-      let s_mult = select(
-        1.0,
-        min(f32(single_cnt) / f32(max(budgets.y, 1u)), 64.0),
-        single_cnt > budgets.y && budgets.y > 0u,
-      );
-      sh_tile_meta = vec2<u32>(tile_offsets[tile_id], retained_count);
-      sh_tile_mult = vec2<f32>(1.0, s_mult);
-    } else {
-      sh_tile_meta = vec2<u32>(0u, 0u);
-      sh_tile_mult = vec2<f32>(1.0, 1.0);
-    }
+    sh_tile_meta = vec2<u32>(tile_offsets[tile_id], tile_cursors[tile_id]);
   }
+  let info = workgroupUniformLoad(&sh_tile_meta);
+  if (info.x != DEFERRED_TILE) {
+    raster_tile(wid.xy, lid.xy, tid, info.x, info.y);
+  }
+}
 
-  let tile_info = workgroupUniformLoad(&sh_tile_meta);
-  let tile_mult = workgroupUniformLoad(&sh_tile_mult);
-  let tile_off = tile_info.x;
-  let tile_cnt = tile_info.y;
-
+fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt: u32) {
+  let n_vol_lights = min(u32(round(u_vol.hg_g_cnt.w)), MAX_VOL_LIGHTS);
   let w_u = u32(obs.screen_cfg.x);
   let h_u = u32(obs.screen_cfg.y);
   let px = wid.x * 16u + lid.x;
@@ -313,10 +286,8 @@ fn main(
               let k_sig = mu_s.z;
               let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
               let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
-              let is_single_s = (arch_word & (1u << 23u)) != 0u;
-              let s_mult = select(1.0, tile_mult.y, is_single_s);
               let env_s = max(px_frac_x * px_frac_y, 0.0);
-              accum_rgb = accum_rgb + trans_rgb * (fq_s.xyz * (env_s * s_mult));
+              accum_rgb = accum_rgb + trans_rgb * (fq_s.xyz * env_s);
               overdraw = overdraw + 1.0;
             }
           }
@@ -354,7 +325,6 @@ fn main(
         let q_max_k = fq_k.w;
 
         if (q_perp <= q_max_k) {
-          let is_single_tile = (arch_word & (1u << 23u)) != 0u;
           let log2_diam_px = f32((arch_word >> 24u) & 0xffu) * 0.0625;
 
           if (is_pinhole && is_full_scene) {
@@ -372,9 +342,8 @@ fn main(
             }
           }
 
-          let ht_mult = select(1.0, tile_mult.y, is_single_tile);
-          let chord_emit = chord_len * ht_mult;
-          let chord_tau = chord_len * ht_mult;
+          let chord_emit = chord_len;
+          let chord_tau = chord_len;
 
           let ksi = sh_kd_seed_idx[k];
           let kd_unpacked = unpack2x16float(ksi.x);
@@ -612,5 +581,69 @@ fn main(
     let pix_idx = py * w_u + px;
     fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
     fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw);
+  }
+}
+
+var<workgroup> sh_gathered: atomic<u32>;
+
+// Revisit the same conservative bounds as scatter. Gathering costs a scan of
+// the primitive array, but only for tiles beyond the first pool allocation.
+fn covers_tile(b: vec4<u32>, xy: vec2<u32>, tiles_x: u32) -> bool {
+  if ((b.w & 3u) == 0u) {
+    return false;
+  }
+  let y0 = unpack_tile_i16(b.x >> 16u);
+  let y1 = unpack_tile_i16(b.y >> 16u);
+  let y = i32(xy.y);
+  if (y < y0 || y > y1) {
+    return false;
+  }
+  let span = conic_row_tile_span_i32(
+    unpack_tile_i16(b.x), unpack_tile_i16(b.y), y0, y1, y, i32(tiles_x), b.w,
+  );
+  return span.x <= i32(xy.x) && i32(xy.x) <= span.y;
+}
+
+// Each worker owns a disjoint slice large enough for the busiest tile and
+// scratch. It can start its next whole tile as soon as its pixels are finished,
+// without a device-wide barrier or a synchronous readback in the display loop.
+@compute @workgroup_size(16, 16, 1)
+fn spill_tiles(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(num_workgroups) groups: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>,
+) {
+  let tid = lid.y * 16u + lid.x;
+  let tiles_x = u32(obs.tile_cfg.x);
+  let off = wid.x * (arrayLength(&tile_entries) / groups.x);
+  for (var t = wid.x; t < u32(obs.tile_cfg.z); t += groups.x) {
+    if (tid == 0u) {
+      sh_tile_meta.x = tile_offsets[t];
+      atomicStore(&sh_gathered, 0u);
+    }
+    if (workgroupUniformLoad(&sh_tile_meta).x != DEFERRED_TILE) {
+      continue;
+    }
+    let xy = vec2<u32>(t % tiles_x, t / tiles_x);
+    for (var i = tid; i < obs.counts_pad.x; i += 256u) {
+      let b = tile_bounds[i];
+      if (covers_tile(b, xy, tiles_x)) {
+        let slot = atomicAdd(&sh_gathered, 1u);
+        tile_entries[off + slot] = tile_entry(b.z, i, obs.counts_pad.x);
+      }
+    }
+    workgroupBarrier();
+    storageBarrier();
+    if (tid == 0u) {
+      let count = atomicLoad(&sh_gathered);
+      sh_tile_meta.y = count;
+      tile_cursors[t] = count;
+    }
+    let cnt = workgroupUniformLoad(&sh_tile_meta).y;
+    let sorted = sort_tile(off, cnt, tid);
+    storageBarrier();
+    raster_tile(xy, lid.xy, tid, sorted, cnt);
+    storageBarrier();
+    workgroupBarrier();
   }
 }
