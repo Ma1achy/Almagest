@@ -1,9 +1,11 @@
+import { imaxDocuments, imaxHardware, type ImaxId } from '../../../data/devices/imax';
+import imax from '../../../data/parts/imax.json';
 import catalogue from '../../../data/parts/catalogue.json';
 import hardware from '../../../data/parts/cameras.json';
 import media from '../../../data/parts/media.json';
 import documents from '../../../data/devices/film.json';
 
-export type FilmId = 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
+export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
   | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
 export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & {hdIlluminant?:string; base?: {mm:number;index:number}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
@@ -17,7 +19,7 @@ const ports: Record<string, [Port, Port]> = {
   display: ['ColourLinear', 'DisplayEncoded'],
 };
 
-const library: (Medium | Hardware)[] = [...hardware, ...media, ...Object.values(catalogue)];
+const library: (Medium | Hardware)[] = [...hardware, ...imaxHardware, imax.doubleX, ...media, ...Object.values(catalogue)];
 export function compileDevice(doc: typeof documents[number], parts: (Medium | Hardware)[] = library) {
   const registry = new Map(parts.map(part => [part.id, part]));
   if (registry.size !== parts.length || doc.version !== 1) throw Error('Invalid device library');
@@ -55,6 +57,19 @@ export function compileDevice(doc: typeof documents[number], parts: (Medium | Ha
 // The ECN-2 proxy has very different channel variances. Preserve them
 // instead of treating the red trace as the whole 800T emulsion.
 const devices = new Map(documents.map(doc => [doc.id, compileDevice(doc)]));
+for (const doc of imaxDocuments) {
+  const device = compileDevice(doc);
+  // Legacy rem-jet 5219 bulletin, 10 s indicated: +1 stop and CC10R.
+  // Keep the still-camera catalogue independent of this calibration.
+  if (device.stock.id==='vision3_500t_remjet') device.stock = {...device.stock,
+    times:[[1,1],[20,10]],cc:[[1,''],[10,'CC10R']]};
+  const id=device.stock.id;
+  if (id==='vision3_250d_remjet' || id==='vision3_50d_remjet') {
+    const grain=imax.daylightGrain[id];
+    device.stock={...device.stock,grain,source:device.stock.source+' IMAX override: '+imax.grainSource};
+  }
+  devices.set(doc.id,device);
+}
 devices.set('cinestill_print',devices.get('cinestill')!);
 devices.get('cinestill')!.stock.grain = catalogue.vision3_500t_remjet.grain;
 // Reuse the AE-1 document with a different cassette. Instax is a
@@ -171,8 +186,8 @@ export function grainTexture() {
 
 export function trackedSeconds(id: FilmId) {
   if (filmDevice(id).reflection) return 300000;
-  const {stock} = filmDevice(id);
-  const target = 190000/stock.params.iso * (id === 'prime1000' ? (10/1.8)**2 : 1);
+  const {stock,lens} = filmDevice(id);
+  const target = 190000/stock.params.iso * (id === 'prime1000' || id.startsWith('imax_') ? (lens.fRange![0]!/1.8)**2 : 1);
   let lo = 1, hi = 360000;
   for (let i=0;i<24;i++) {
     const mid = (lo+hi)/2;

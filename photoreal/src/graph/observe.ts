@@ -1,3 +1,4 @@
+import { cineSeconds, imaxFilms } from '../../data/devices/imax';
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
 import { SURVEY_PRESETS } from '../photometric/spectra';
@@ -18,13 +19,15 @@ export const library: readonly Device[] = [
   {name:'Canon AE-1 · Portra 400', film:'portra'},
   {name:'Canon AE-1 · CineStill 800T', film:'cinestill'},
   {name:'Polaroid SX-70', film:'instant'},
+  ...imaxFilms,
+  {name:'IMAX digital (Alexa 65)',survey:'alexa65_rgb'},
 ];
 
 type Port = 'Radiance'|'Irradiance'|'Filtered'|'Dose'|'Charge'|'Density'|'Colour'|'Encoded';
 export type Stage = 'Scene'|'Propagation'|'Optics'|'Filters'|'Exposure'|'Medium'|'Processing'|'Display';
 export type Tap = 'raster'|'scene'|'optics'|'calibrated'|'display'|'density';
 type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm'
-  | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics';
+  | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics';
 export interface Part {
   id: Stage;
   source: Stage | null;
@@ -38,7 +41,14 @@ export interface Graph {device:Device; nodes:Part[]}
 // Single-product graphs. The source of Optics is the one switchable edge.
 // Keep the inactive propagation part available for reconnecting.
 export function graph(device:Device, direct=false): Graph {
-  return {device,nodes:parts('film' in device,direct)};
+  const nodes=parts('film' in device,direct);
+  if ('film' in device && device.film.startsWith('imax_')) {
+    nodes.find(n=>n.id==='Optics')!.controls.unshift('imaxLens');
+    nodes.find(n=>n.id==='Exposure')!.controls.push('incidentLux','cineFrame');
+  } else if ('survey' in device && device.survey==='alexa65_rgb') {
+    nodes.find(n=>n.id==='Exposure')!.controls.push('incidentLux','cineFrame','alexaLong');
+  }
+  return {device,nodes};
 }
 
 function parts(film:boolean, direct=false):Part[] {
@@ -81,10 +91,17 @@ for (const node of [...parts(true),...parts(false)]) {
   for (const id of node.controls) stageFor.set(id,node.id);
 }
 
+stageFor.set('imaxLens','Optics');
+stageFor.set('incidentLux','Exposure');
+stageFor.set('cineFrame','Exposure');
+stageFor.set('alexaLong','Exposure');
+
 export function currentGraph(o:ObsState):Graph {
   const stock=o.filmDevice;
   if (stock && stock!=='telescope') {
     const device=library.find(d=>'film' in d && d.film===stock);
+    const alternative=imaxFilms.find(d=>d.film.slice(0,-2)===stock.slice(0,-2));
+    if (alternative) return graph({...alternative,film:stock},o.directRadiance);
     return graph(device ?? {name:stock.replaceAll('_',' '),film:stock},o.directRadiance);
   }
   const camera=instrumentFor(o);
@@ -130,8 +147,9 @@ export function compile(g:Graph) {
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     if ('film' in d) {
       const {lens}=filmDevice(d.film);
-      Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
-        filmAutomatic:false,filmProgram:undefined,filmIndex:undefined,filmMeter:undefined,filmTracking:true,
+      const cine=d.film.startsWith('imax_');
+      Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:cine ? cineSeconds : trackedSeconds(d.film),
+        filmAutomatic:false,filmProgram:undefined,filmIndex:undefined,filmMeter:cine?'spot':undefined,filmTracking:!cine,
         filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
     } else {
       o.filmDevice=undefined;

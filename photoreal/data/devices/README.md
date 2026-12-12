@@ -49,3 +49,13 @@ Run the unit suite for port, spectral, speed and reciprocity checks. Under the p
 ### Halo shape check
 
 Two isolated street lights in [Zeb Andrews’ and Angela Holm’s CineStill photographs](https://petapixel.com/2026/09/11/a-glowing-endorsement-of-cinestills-super-popular-800t-film/) provide a visual constraint. At 1600 px width the lamp centres in Hasselblad500C_ZebAndrews_001 and Pentax67_AngelaHolm_001 are approximately (861.2, 580.9) and (246.8, 467.5). Take the median scan-code R − G in two-pixel radial bins, subtract the outer background, normalise to the peak and divide radius by the outer half-maximum radius. The two maxima lie at 0.57 and 0.63. Four trial scatter widths and sets of path weights were compared against those same scans. The peak depends on the scan and the background. Outer fall-off agrees better but the simulated white core is narrower. Source size, capture optics and grading differ. This is a shape fit on two examples, with no absolute calibration of halo gain or radius.
+
+## IMAX
+
+In Observe, search for IMAX. All five cameras start at 24 fps and a 180° shutter (1/48 s). Use **Try a tracked exposure** on film or **Try a tracked stack** on ALEXA for galaxies. Dolly in if the source is small. On film, choose a 30, 40, 50 or 80 mm equivalent under Optics. The 70.41 × 52.63 mm negative includes more height than a 1.43 presentation. The 30 mm uses rectilinear projection even though its donor lens is a fisheye.
+
+Film Auto uses a reflected spot by default, holds the cinema shutter and extends time when tracking. In manual mode, entering incident lux sets the iris for 1/48 s. The ALEXA spot button takes one reading from the linear scene at EI 800. In a tracked stack it sets time per frame. The digital graph uses an estimated A3X noise model and visible passband proxies with the common linear sensor pipeline. It does not encode ARRI LogC.
+
+The colour graphs model legacy rem-jet negatives scanned after ECN-2. The [5219 brochure](https://www.kodak.com/content/products-brochures/motion-picture/KODAK-VISION3-500T-5219-7219-brochure.pdf) and [5207 bulletin](https://www.kodak.com/content/products-brochures/Film/VISION-250D-Sellsheet_US_4PG-180829-SP_EN.pdf) guide the 10 s correction. [Double-X](https://www.kodak.com/content/products-brochures/Film/DOUBLEX-Technical-Data-EN.pdf) uses the daylight D-96 curve. Long integrations assume a modified or simulated shutter. Corrections beyond Kodak’s guidance hold the last known ratio.
+
+Run `node tools/film-bench.mjs OUTPUT_DIRECTORY --imax` for 48 µm granularity, H&D, metering and support-return checks. Run `node tools/imax-sheets.mjs OUTPUT_DIRECTORY` for full gates and 1:1 centre crops. Use the shared GPU lock and an existing output directory for both.

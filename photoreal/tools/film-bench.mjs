@@ -17,7 +17,7 @@ try {
   await page.goto(server.resolvedUrls.local[0]+'chart.html');
   await page.exposeFunction('save', (name,url) => writeFileSync(join(out,name+'.png'),Buffer.from(url.split(',')[1],'base64')));
   await page.exposeFunction('flat', (id,raw)=>writeFileSync(join(out,id+'.f32'),Buffer.from(raw,'base64')));
-  const results = await page.evaluate(async ({plates,chart}) => {
+  const results = await page.evaluate(async ({plates,chart,imax}) => {
     const {FilmPass} = await import('/src/photometric/film/pass.ts');
     const {filmDevice,sample} = await import('/src/photometric/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -61,6 +61,12 @@ try {
     const w=512,h=512;
     const {run,data}=bench(w,h);
     const metrics={};
+    if(imax) {
+      const {measureImax}=await import('/tools/imax-metrics.mjs');
+      const result=await measureImax({run,data,filmDevice,sample,w,h});
+      if(errors.length) throw Error(errors[0]);
+      return result;
+    }
     if(chart) {
       const {layerBasis,stockOptions}=await import('/src/photometric/film/device.ts');
       const {default:sed}=await import('/src/photometric/default_sed_v2.json');
@@ -444,9 +450,18 @@ try {
     }
     if(errors.length) throw Error(errors[0]);
     return metrics;
-  },{plates:process.argv.includes('--plates'),chart:process.argv.includes('--chart') ? JSON.parse(readFileSync(join(out,'input.json'))) : null});
-  writeFileSync(join(out,results.charts?'charts.json':'measurements.json'),JSON.stringify(results,null,2));
-  if (results.charts) {
+  },{imax:process.argv.includes('--imax'),plates:process.argv.includes('--plates'),chart:process.argv.includes('--chart') ? JSON.parse(readFileSync(join(out,'input.json'))) : null});
+  writeFileSync(join(out,results.imax_500t_50?'metrics.json':results.charts?'charts.json':'measurements.json'),JSON.stringify(results,null,2));
+  if (results.imax_500t_50) {
+    for (const [id,r] of Object.entries(results)) {
+      if (id==='cinestill') continue;
+      assert.ok(Math.abs(r.rms/r.expected-1)<.1);
+      assert.ok(Math.max(...r.wedge.map(Math.abs))<.02);
+      assert.ok(Math.abs(r.meter[1]-1/48)<1e-6);
+      assert.ok(r.tracked[1]>100);
+      assert.ok(r.halo<results.cinestill.halo/100);
+    }
+  } else if (results.charts) {
     const green=Object.values(results.gamma).map(row=>row[3][1]);
     assert.ok(green[0]+10<green[1] && green[1]+10<green[2]);
   } else {

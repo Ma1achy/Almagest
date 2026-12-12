@@ -1,3 +1,5 @@
+import { incidentStop } from '../photometric/imax-meter';
+import { cineSeconds, lensChoices, type ImaxId } from '../../data/devices/imax';
 import { stageFor } from '../graph/observe';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
@@ -225,7 +227,45 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>obs.filmIndex ?? (obs.filmDevice && obs.filmDevice!=='telescope' ? filmDevice(obs.filmDevice).stock.params.iso : 100)});
   o('filmMeter','Capture metering',{visibleWhen:()=>onFilm() && automatic(),help:'Choose which area guides exposure.',options:{'Centre weighted':'centre','Whole frame':'whole','Centre spot':'spot'},
     read:()=>obs.filmMeter??'centre'});
-  o('filmAperture','Aperture',{range:[1.8,16,.1],unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
+  const imax = () => obs.filmDevice?.startsWith('imax_') ?? false;
+  const alexa = () => !onFilm() && obs.surveyPreset==='alexa65_rgb';
+  add('imaxLens','IMAX lens',{options:lensChoices,visibleWhen:imax,
+    read:()=>obs.filmDevice?.slice(-2) ?? '50',write:value=>{
+      const id=(obs.filmDevice!.slice(0,-2)+value) as ImaxId;
+      obs.filmDevice=id;
+      obs.filmAperture=filmDevice(id).lens.fRange![0];
+    }});
+  add('incidentLux','Incident meter',{range:[1,100000,.1],logarithmic:true,unit:'lx',
+    visibleWhen:()=>alexa() || (imax() && !automatic()),
+    help:'Enter measured incident light to set the iris at 24 fps, 180°. Shows the equivalent reading at the current stop.',
+    read:()=>{
+      const film=imax() ? filmDevice(obs.filmDevice as ImaxId) : null;
+      const f=film ? obs.filmAperture??2.8 : .05/(obs.apertureDiameterM??.05/2.8);
+      return 250*f*f/(cineSeconds*(film?.stock.params.iso??800)*.85);
+    },write:value=>{
+      if (imax()) {
+        const {lens,stock}=filmDevice(obs.filmDevice as ImaxId);
+        obs.filmAperture=incidentStop(Number(value),stock.params.iso,lens.transmission!,lens.fRange![0]!,lens.fRange![1]!);
+        obs.filmSeconds=cineSeconds;
+        obs.filmTracking=false;
+      } else {
+        obs.apertureDiameterM=.05/incidentStop(Number(value),800,.85,2.8,22);
+        obs.exposureTimeSec=cineSeconds;
+        obs.stackCount=1;
+      }
+    }});
+  add('cineFrame','24 fps · 180° shutter',{visibleWhen:()=>imax() || alexa(),action:()=>{
+    if (imax()) Object.assign(obs,{filmSeconds:cineSeconds,filmTracking:false,filmAutomatic:false});
+    else Object.assign(obs,{exposureTimeSec:cineSeconds,stackCount:1});
+  }});
+  add('alexaLong','Try a tracked stack',{visibleWhen:alexa,action:()=>{
+    Object.assign(obs,{exposureTimeSec:30,stackCount:32,apertureDiameterM:undefined});
+  },help:'Simulate 32 aligned 30 s frames on a tracking mount.'});
+  o('filmAperture','Aperture',{range:[1.8,22,.1],write:value=>{
+      if (!obs.filmDevice || obs.filmDevice==='telescope') return;
+      const [lo,hi]=filmDevice(obs.filmDevice).lens.fRange!;
+      obs.filmAperture=Math.min(hi!,Math.max(lo!,Number(value)));
+    },unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
     visibleWhen:()=>onFilm() && !instant() && obs.filmDevice !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
     visibleWhen:()=>onFilm() && (!automatic() || priority()==='Tv'),read:()=>obs.filmSeconds ?? 1/60,
@@ -281,7 +321,7 @@ export function createSchema(session: RendererSession, actions: {
     lockedWhen:()=>instrument().presetId!=='ideal_space',
     help: 'The entrance pupil is fixed on survey cameras. Choose Ideal to change it.',
     read: () => obs.apertureDiameterM ?? effectiveInstrument().apertureDiameterM});
-  o('exposureTimeSec', 'Shutter time', {range: [.05, 3600, .05], logarithmic: true, unit: 's',
+  o('exposureTimeSec', 'Shutter time', {range: [.001, 3600, .001], logarithmic: true, unit: 's',
     help: 'Seconds per exposure in each band.',
     read: () => obs.exposureTimeSec ?? effectiveInstrument().exposureTimeSec});
   o('stackCount', 'Stacked exposures', {range: [1, 4096, 1], logarithmic:true, help:'Combine repeated exposures to reduce noise.', read: () => obs.stackCount ?? effectiveInstrument().stackCount});

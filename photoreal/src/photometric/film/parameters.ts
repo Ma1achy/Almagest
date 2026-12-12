@@ -1,3 +1,4 @@
+import {cineSeconds} from '../../../data/devices/imax';
 import {configureReader} from './reader';
 import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
 
@@ -105,7 +106,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
-  const f = lo === hi ? lo : frame.fNumber;
+  const cine = frame.id.startsWith('imax_');
+  const f = cine ? Math.max(lo,Math.min(hi,frame.fNumber)) : lo === hi ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
   const data = new Float32Array(4*1024);
@@ -126,7 +128,9 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const program = frame.program;
   const priority = program === 'Av' ? 2 : program === 'P' ? 3 : program === 'Auto' ? 4 : 1;
   put(2,f,seconds,frame.automatic && (!bulb || priority > 1) ? priority : 0,+frame.tracking);
-  put(467,frame.metering==='whole' ? 1 : frame.metering==='spot' ? 2 : 0);
+  // Separate from the film support parameters in slot 467.
+  put(470,frame.metering==='whole' ? 1 : frame.metering==='spot' ? 2 : 0,
+    cine ? cineSeconds : 0, Number(cine && stock.times?.at(-1)?.[0]===20));
   put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
   put(4,frame.index ?? p.iso,p.criticalS,p.p,body.k!);
   put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));
@@ -135,10 +139,10 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const base = stock.base;
   put(8,...p.halo,base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
   // Support travel (µm), index, bare pressure plate and FD field model.
-  put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(stock.id==='cinestill'),+(lens.focalMm===50));
+  put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(stock.id==='cinestill'),+(!cine && lens.focalMm===50));
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
   put(468,-1.19545,904.6);
-  put(469,...(lens.focalMm===50 ? ghostColour : [.65,1,.8]));
+  put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]));
   put(9,...p.rms,frame.frame);
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor

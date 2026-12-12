@@ -1,3 +1,4 @@
+import { alexaSpot } from '../photometric/imax-meter';
 import { compile, currentGraph, graph, type Stage } from '../graph/observe';
 import { filmDevice } from '../photometric/film/device';
 import { instrumentFor } from '../rosse-core/camera-state';
@@ -79,7 +80,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
         match();
       }
       filter('All devices');
-      dialog.append(list,el('p','og-foot','Retains scene and pointing. Film uses estimated response and a tracked manual exposure.'));
+      dialog.append(list,el('p','og-foot','IMAX starts at 24 fps with a 180° shutter. For galaxies, try a tracked exposure.'));
     }
     if (!dialog.open) dialog.showModal();
   }
@@ -124,6 +125,21 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       option.title=labels[m];
       modes.append(option);
     }
+    if (!film && instrument.presetId==='alexa65') {
+      const spot=button('Auto · spot',async()=>{
+        if (session.scriptedRafActive) return;
+        spot.disabled=true;
+        try {
+          const exposure=await alexaSpot(session);
+          if (spot.isConnected) edit(()=>session.setObs(exposure));
+        } catch {
+          spot.textContent='Meter unavailable';
+        } finally {
+          spot.disabled=false;
+        }
+      });
+      modes.append(spot);
+    }
     if (!film) {
       const seconds=Number(field('exposureTimeSec').read!());
       const count=Number(field('stackCount').read!());
@@ -131,11 +147,12 @@ export function installObserve(session:RendererSession, controls:Control[], hist
     }
     const help:Partial<Record<Stage,string>>={
       Optics:film ? film.lens.focalMm+' mm lens · '+(fixed?'Fixed at ƒ/'+film.lens.fRange![0]:'Crop sets the recorded area.') :
+        instrument.presetId==='alexa65' ? '50 mm · ƒ/'+(.05/(o.apertureDiameterM??instrument.apertureDiameterM)).toFixed(1)+' · EI 800' :
         instrument.presetId==='ideal_space' ? 'Focal length sets framing. Aperture sets light collection.' :
         (o.focalLengthM??instrument.focalLengthM)+' m focal length · Fixed survey aperture.',
       Filters:film?'The emulsion sets the spectral response.':o.surveyPreset==='custom_lambda' ?
         'Set the centre wavelength in micrometres.':'Choose the band recorded for each colour.',
-      Exposure:film?'Tracking compensates for the rotation of Earth.':'Set the duration and number of exposures per band.',
+      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracking compensates for the rotation of Earth.':'Set the duration and number of exposures per band.',
       Medium:film?'Film speed · ISO '+film.stock.params.iso+' · Fixed by the film stock.' :
         instrument.detectorType.toUpperCase()+' detector · Noise is inherent to the sensor.',
       Processing:film?film.reflection?'Temperature and time control dye transfer.':'The film profile sets development and scanning.' :

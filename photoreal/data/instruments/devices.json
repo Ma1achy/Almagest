@@ -2,6 +2,12 @@
   "status": "unverified",
   "note": "Rosse fallback settings and representative choices. Registry fields override base values. See registry.existing_registry_checks for cited ranges and derived estimates.",
   "bases": {
+    "alexa65": {
+      "source": "ARRI Rental ALEXA 65, A3X, 6560 × 3100. Estimated 50 mm f/2.8, QE, gain, dark and dual-gain equivalent well/read pair (~14.3 stops).",
+      "optics": {"apertureDiameterM":0.017857142857142856,"focalLengthM":0.05,"enableRealisticOptics":true,"seeingFwhmArcsec":1.5,"aureoleEnergyFrac":0.003},
+      "detector": {"detectorType":"cmos_abg","pixelSizeUm":8.25,"qeBands":[0.45,0.55,0.4],"gainEPerAdu":1,"fullWellElectrons":80000,"readNoiseElectrons":4,"darkCurrentEPerSec":0.2},
+      "exposure": {"exposureTimeSec":0.020833333333333332,"stackCount":1,"skyMagArcsec2":21.8}
+    },
     "ideal_space": {
       "optics": {
         "apertureShape": "circular",
@@ -470,6 +476,7 @@
     }
   },
   "devices": {
+    "alexa65": {"label":"IMAX digital (Alexa 65)","group":"Cinema","instrument":null,"base":"alexa65"},
     "ideal_space": {
       "label": "Ideal",
       "group": "Space optical",

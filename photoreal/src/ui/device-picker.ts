@@ -32,7 +32,7 @@ export function choices(current:SurveyPresetId):Device[] {
       survey,view:view as ViewSurveyModeId});
   }
   for (const camera of Object.values(PHYSICAL_CAMERA_PRESETS))
-    devices.push({name:camera.label, instrument:camera.presetId,survey:current});
+    if (camera.presetId!=='alexa65') devices.push({name:camera.label, instrument:camera.presetId,survey:current});
   for (const [name,id] of Object.entries(films))
     if (!devices.some(d=>'film' in d && d.film===id)) devices.push({name,film:id as FilmId});
   return devices;

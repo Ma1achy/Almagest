@@ -39,8 +39,8 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       let p = vec2i(i%size().x,i/size().x);
       let d = um(p)/(cfg[0].xy*cfg[0].z);
       var weight = 0.25+0.75*exp(-dot(d,d)/0.18);
-      if (cfg[467].x==1.0) { weight = 1.0; }
-      if (cfg[467].x==2.0) { weight = exp(-dot(d,d)/0.005); }
+      if (cfg[470].x==1.0) { weight = 1.0; }
+      if (cfg[470].x==2.0) { weight = exp(-dot(d,d)/0.005); }
       let w = weight*falloff(um(p),cfg[3].x);
       let lum = dot(radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb,vec3f(0.21,0.72,0.07));
       acc += vec2f(w*lum,w);
@@ -59,7 +59,25 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     var t = cfg[2].y;
     var status = 0.0;
     if (cfg[2].z>0.0) {
-      if (cfg[10].x>0.0 || cfg[2].z>=2.0) {
+      if (cfg[470].y>0.0) {
+        // Reflected-light spot meter. Account for lens transmission.
+        // Auto holds the shutter angle unless tracking a single frame.
+        let rate = lum*cfg[4].x*cfg[1].w/cfg[4].w;
+        let tracked = cfg[2].w>0.0;
+        if (cfg[2].z>=3.0) { t = cfg[470].y; }
+        if (cfg[2].z!=2.0) {
+          f = clamp(sqrt(t*rate),cfg[3].x,cfg[3].y);
+        }
+        if (cfg[2].z==2.0 || (cfg[2].z>=3.0 && tracked)) {
+          var wanted = f*f/rate;
+          if (cfg[470].z>0.0 && wanted>1.0) {
+            wanted *= min(2.0,pow(wanted,log2(2.0)/log2(10.0)));
+          }
+          t = clamp(wanted,cfg[5].x,select(cfg[5].y,360000.0,tracked));
+        }
+        if (t*rate<f*f*0.99) { status = -1.0; }
+        if (t*rate>f*f*1.01 && t<=1.0) { status = 1.0; }
+      } else if (cfg[10].x>0.0 || cfg[2].z>=2.0) {
         // Program uses 1/125 s, Auto uses the reciprocal focal length.
         if (cfg[2].z>=3.0) {
           let speed = select(125.0,cfg[1].z/1000.0,cfg[2].z==4.0);
@@ -392,8 +410,18 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     returnRed = cfg[8].x*back.r/(1.0+cfg[8].x);
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
-  let effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
-  let h = e*cfg[12].rgb*(0.78539816*cfg[1].w*effective/(f*f));
+  var effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
+  var balance = cfg[12].rgb;
+  if (cfg[470].y>0.0 && cfg[2].z>0.0) {
+    // Meter time is only known on GPU. Invert the 20 actual / 10
+    // indicated pair in log time, then hold the CC10R correction.
+    effective = t;
+    if (cfg[470].z>0.0) {
+      effective = t/exp2(clamp(log2(t)/log2(20.0),0.0,1.0));
+      balance = exp2(vec3f(-2.0,1.0,1.0)*clamp(log2(t),0.0,log2(10.0))/30.0);
+    }
+  }
+  let h = e*balance*(0.78539816*cfg[1].w*effective/(f*f));
   var density = develop(h,p);
   if (cfg[10].x>0.0) {
     // A small spread gradient at the fluid trap changes local transfer.

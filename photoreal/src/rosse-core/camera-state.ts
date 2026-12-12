@@ -53,15 +53,16 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const device = instrumentFor(obs);
   const stock = obs.filmDevice && obs.filmDevice !== 'telescope' ? obs.filmDevice : undefined;
   const film = stock && filmCamera(c,stock,obs.filmCrop);
-  const pitch = device.pixelSizeUm / 1000;
+  const alexa = device.presetId === 'alexa65';
+  const pitch = alexa ? Math.min(54.12/c.width,25.58/c.height) : device.pixelSizeUm / 1000;
   const fpx = fly ? cameraFocalPx(c) : cameraScalePx(c)*d;
   // A wide fly view of a fixed instrument is a mosaic. Shrinking the
   // telescope to fit the viewport would saturate each well with sky alone.
   const f = device.presetId === 'ideal_space' ? fpx*pitch : device.focalLengthM*1000;
   const focalLength_mm = film?.focalLength_mm ?? (c.deviceId === device.presetId && c.focalLength_mm ? c.focalLength_mm : f);
-  const framingCrop = film?.framingCrop ?? (c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : fpx*pitch/focalLength_mm);
+  const framingCrop = film?.framingCrop ?? (c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : alexa ? 1 : fpx*pitch/focalLength_mm);
   const factor = framingCrop * (film ? 1 : c.digitalZoom ?? 1);
-  const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : focalLength_mm * framingCrop / fpx;
+  const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : alexa ? pitch : focalLength_mm * framingCrop / fpx;
   const {inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight} = c;
   return {
     schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
@@ -101,6 +102,11 @@ export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsStat
   // Retain the telescope framing in the navigation state. The fixed film
   // gate is applied at draw, pick and serialisation time.
   const v = migrateCameraV1({...c,deviceId:undefined,sensorShortMm:undefined}, p, {...o,filmDevice:undefined});
+  if (v.device==='alexa65') {
+    c.digitalZoom=1;
+    c.fovYDeg=360/Math.PI*Math.atan(v.sensor.height_mm/(2*v.focalLength_mm));
+    if (v.pivot_kpc) c.zoom=restoreCamera(v).zoom;
+  }
   c.schema = 2;
   c.sensorShortMm = Math.min(v.sensor.width_mm,v.sensor.height_mm);
   c.deviceId = v.device;

@@ -127,7 +127,8 @@ export function bandKernel(
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
-  if (camera.presetId === 'ideal_space') {
+  if (camera.presetId === 'ideal_space' || (camera.presetId === 'alexa65' &&
+      .206264806247 * longest <= .1 * camera.apertureDiameterM * pixelScale)) {
     // At <= 0.1 px lambda/D the Airy core is inside the central pixel.
     // Integrate the ring-averaged wings (lambda/D)/(pi*r)^3 over the
     // eight neighbouring unit squares. Fold the outer tail into the core.

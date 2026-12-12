@@ -9,8 +9,8 @@ export const CONFIG_DIGEST = "d098221f968e325352c7e5f261e653fab9ad192602d40f7a5d
 export type ProceduralDefaults = typeof import('../procedural_defaults.json');
 export type CorePresetId = "spiral" | "barred" | "flocculent" | "clumpy_vdi" | "edge_on" | "quenched_s0" | "elliptical" | "tidal_shells" | "antennae_merger" | "cartwheel_ring" | "polar_ring" | "jellyfish_rps" | "dwarf_irr" | "einstein_lens" | "ring12";
 export type QualityTierId = "desktop_96k" | "laptop_32k" | "ultra_180k";
-export type SurveyPresetId = "hst_true_halpha" | "phangs_jwst" | "sdss_opt" | "jwst_nircam" | "jwst_miri" | "galex_uv" | "euclid_ero" | "roman_wfi" | "nir_roman_jwst" | "legacy_grz" | "des_gri" | "ps1_gri" | "hsc_gri" | "kids_gri" | "cfht_gri" | "lsst_gri" | "sdss_gri" | "euclid_vis_y_h" | "hst_acs_bvi" | "phangs_hst" | "hst_wfc3ir" | "jwst_nircam_short" | "jwst_nircam_long" | "jwst_nircam_sw_lw" | "phangs_miri" | "roman_wfi_3band" | "spitzer_irac" | "wise" | "galex" | "twomass" | "vista_yjks" | "gaia" | "herschel_pacs_spire" | "ps1_yig" | "wise_press" | "custom_bands" | "custom_lambda";
-export type PhysicalCameraPresetId = "ideal_space" | "hst_acs" | "jwst_nircam" | "jwst_miri" | "roman_wfi" | "euclid_vis" | "galex_uv" | "decals_decam" | "sdss_2p5m" | "amateur_cmos" | "human_eye" | "jwst_nircam_lw" | "ps1_gpc1" | "subaru_hsc" | "vst_omegacam" | "cfht_megacam" | "rubin_lsstcam" | "vista_vircam" | "ukirt_wfcam" | "twomass_camera" | "hst_wfc3_uvis" | "hst_wfc3_ir" | "euclid_nisp_p" | "spitzer_irac" | "spitzer_mips24" | "wise" | "herschel_pacs_phot" | "herschel_spire_phot" | "gaia_astro_photometer";
+export type SurveyPresetId = "alexa65_rgb" | "hst_true_halpha" | "phangs_jwst" | "sdss_opt" | "jwst_nircam" | "jwst_miri" | "galex_uv" | "euclid_ero" | "roman_wfi" | "nir_roman_jwst" | "legacy_grz" | "des_gri" | "ps1_gri" | "hsc_gri" | "kids_gri" | "cfht_gri" | "lsst_gri" | "sdss_gri" | "euclid_vis_y_h" | "hst_acs_bvi" | "phangs_hst" | "hst_wfc3ir" | "jwst_nircam_short" | "jwst_nircam_long" | "jwst_nircam_sw_lw" | "phangs_miri" | "roman_wfi_3band" | "spitzer_irac" | "wise" | "galex" | "twomass" | "vista_yjks" | "gaia" | "herschel_pacs_spire" | "ps1_yig" | "wise_press" | "custom_bands" | "custom_lambda";
+export type PhysicalCameraPresetId = "alexa65" | "ideal_space" | "hst_acs" | "jwst_nircam" | "jwst_miri" | "roman_wfi" | "euclid_vis" | "galex_uv" | "decals_decam" | "sdss_2p5m" | "amateur_cmos" | "human_eye" | "jwst_nircam_lw" | "ps1_gpc1" | "subaru_hsc" | "vst_omegacam" | "cfht_megacam" | "rubin_lsstcam" | "vista_vircam" | "ukirt_wfcam" | "twomass_camera" | "hst_wfc3_uvis" | "hst_wfc3_ir" | "euclid_nisp_p" | "spitzer_irac" | "spitzer_mips24" | "wise" | "herschel_pacs_phot" | "herschel_spire_phot" | "gaia_astro_photometer";
 export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
   "spiral": {
     "seed": 628,
@@ -2068,6 +2068,40 @@ export const GZ2_PEAK_VOTE_ARCHETYPES: readonly Gz2ArchetypeRecord[] = [
   }
 ];
 export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCameraConfig> = {
+  "alexa65": {
+    "apertureShape": "circular",
+    "apertureDiameterM": 0.017857142857142856,
+    "focalLengthM": 0.05,
+    "centralObstructionRatio": 0,
+    "spiderVanes": [],
+    "mirrorPadCount": 0,
+    "wavefrontRmsNm": 0,
+    "seeingFwhmArcsec": 1.5,
+    "aureoleEnergyFrac": 0.003,
+    "aureoleCorePx": 4.5,
+    "filterFracBandwidth": 0.22,
+    "enableRealisticOptics": true,
+    "spikeMode": "clean",
+    "detectorType": "cmos_abg",
+    "pixelSizeUm": 8.25,
+    "qeBands": [
+      0.45,
+      0.55,
+      0.4
+    ],
+    "gainEPerAdu": 1,
+    "fullWellElectrons": 80000,
+    "readNoiseElectrons": 4,
+    "darkCurrentEPerSec": 0.2,
+    "enableSaturationBleed": false,
+    "exposureTimeSec": 0.020833333333333332,
+    "stackCount": 1,
+    "skyMagArcsec2": 21.8,
+    "presetId": "alexa65",
+    "label": "IMAX digital (Alexa 65)",
+    "group": "Cinema",
+    "instrument": null
+  },
   "ideal_space": {
     "apertureShape": "circular",
     "apertureDiameterM": 4,
@@ -3511,6 +3545,36 @@ export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
   {"id":"herschel.spire.plw","svoFilterId":"Herschel/SPIRE.PLW","instrument":"herschel_spire_phot","throughputKind":"relative_spectral_response","response":"energy","effectiveWavelengthUm":482.624653,"pivotWavelengthUm":500.376107,"zeroPoint":null,"weights":[[226,0.000003084839684975965],[227,0.00011095103528975386],[228,0.00045225247369369884],[229,0.004119774785366633],[230,0.03525193187480568],[231,0.09599482089241312],[232,0.10916939023208495],[233,0.10207347086699627],[234,0.0968120550192776],[235,0.08780473890137425],[236,0.0833824381262506],[237,0.07872937280479606],[238,0.07775618968050045],[239,0.07581685152262466],[240,0.07515024604648479],[241,0.06166422619475083],[242,0.011640533232075192],[243,0.002194478447161662],[244,0.0009076132548538591],[245,0.0004439250340105891],[246,0.00024282042715149352],[247,0.00014821936712738177],[248,0.00008866758253251186],[249,0.000040990707072142514],[250,9.566516209161887e-7]]},
 ];
 export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'custom_bands'>, SurveyPresetConfig> = {
+  "alexa65_rgb": {
+    "displayWeightsRgb": [
+      1,
+      1,
+      1
+    ],
+    "displayGain": 0.44,
+    "displayPsfSigmaPx": 0,
+    "luptonQ": 8,
+    "description": "Visible RGB passband proxies for A3X. No measured CFA response.",
+    "label": "IMAX digital (Alexa 65)",
+    "camera": "alexa65",
+    "bandIds": [
+      "hst.acs.f625w",
+      "hst.acs.f555w",
+      "hst.acs.f435w"
+    ],
+    "id": "alexa65_rgb",
+    "wavelengthsUm": [
+      0.62662,
+      0.533175,
+      0.434162
+    ],
+    "defaultSpikeMode": "clean",
+    "bandLabels": [
+      "hst.acs.f625w",
+      "hst.acs.f555w",
+      "hst.acs.f435w"
+    ]
+  },
   "hst_true_halpha": {
     "displayWeightsRgb": [
       0.68,

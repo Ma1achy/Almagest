@@ -2,6 +2,11 @@
   "status": "unverified",
   "note": "Display choices are illustrative. The sourced proposals and their composite_status are in registry.json.",
   "surveys": {
+    "alexa65_rgb": {
+      "label":"IMAX digital (Alexa 65)", "camera":"alexa65",
+      "bandIds":["hst.acs.f625w","hst.acs.f555w","hst.acs.f435w"],
+      "displayPsfSigmaPx":0, "description":"Visible RGB passband proxies for A3X. No measured CFA response."
+    },
     "hst_true_halpha": {
       "id": "hst_true_halpha",
       "label": "Hubble ACS + Hα",
