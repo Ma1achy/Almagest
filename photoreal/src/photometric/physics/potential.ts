@@ -1,0 +1,189 @@
+import { G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
+import { abundanceMatch, concentration, flattening, Halo, spin, spiralHaloMass } from './halo';
+import { bar, Bulge, Disc, spiral } from './disc';
+
+export interface GalaxyInput {
+  stellarMass: number; // includes the bulge, after the caller's M/L conversion
+  gasMass: number;
+  seed?: number; // omit for median priors
+  bulgeFraction?: number;
+  haloPrior?: 'moster' | 'spiral';
+  m200?: number;
+  c200?: number;
+  q?: number;
+  lambda?: number;
+  barLengthRd?: number;
+  barStrength?: number;
+  arms?: number;
+  armStrength?: number;
+  spiralCrRd?: number;
+  pitchOffsetDeg?: number;
+}
+
+// Michikoshi & Kokubo (2018), swing amplification for a shearing disc.
+export function swingTanPitch(gamma: number): number {
+  return 2 * Math.sqrt(4 - 2 * gamma) / (7 * gamma);
+}
+
+const N = 256;
+const vector = () => new Float64Array(N);
+function tables() {
+  return {
+    r: vector(), vc: vector(), omega: vector(), kappa: vector(), nuZ: vector(),
+    inner: vector(), outer: vector(), gamma: vector(),
+    sigmaStars: vector(), sigmaGas: vector(), sigmaTot: vector(),
+  };
+}
+
+function crossings(r: Float64Array, y: Float64Array, level: number): number[] {
+  const roots: number[] = [];
+  for (let i = 1; i < r.length; i++) {
+    const a = y[i - 1]! - level, b = y[i]! - level;
+    if (a * b < 0 || b === 0) roots.push(r[i - 1]! + (r[i]! - r[i - 1]!) * a / (a - b));
+  }
+  return roots;
+}
+
+export class GalaxyPotential {
+  readonly halo: Halo;
+  readonly bulge: Bulge;
+  readonly stars: Disc;
+  readonly gas: Disc;
+  readonly lambda: number;
+  readonly rd: number;
+  readonly kpcPerUnit: number;
+  readonly table = tables();
+  readonly barLength: number;
+  readonly omegaBar: number;
+  readonly omegaSpiral: number;
+  readonly pitchRad: number;
+  readonly resonances;
+  private readonly input: GalaxyInput;
+
+  constructor(input: GalaxyInput) {
+    this.input = { ...input };
+    const inferMass = input.haloPrior === 'spiral' ? spiralHaloMass : abundanceMatch;
+    const { stellarMass, gasMass, seed, bulgeFraction = 0.15, m200 = inferMass(stellarMass, seed),
+      c200 = concentration(m200, seed), q = flattening(seed), lambda = spin(seed),
+      barLengthRd = 1.5, spiralCrRd = 3, arms = 2 } = input;
+    if (![stellarMass, m200, c200, q, lambda, barLengthRd, spiralCrRd, arms].every(x => x > 0 && Number.isFinite(x))
+      || !(gasMass >= 0 && Number.isFinite(gasMass)) || !(bulgeFraction >= 0 && bulgeFraction <= 1)
+      || !Number.isInteger(arms)) throw new RangeError('Invalid galaxy parameters');
+    this.halo = new Halo(m200, c200, q);
+    this.lambda = lambda;
+    const components = (rd: number) => ({
+      stars: new Disc(stellarMass * (1 - bulgeFraction), rd, 'stars'),
+      gas: new Disc(gasMass, 1.7 * rd, 'gas'),
+      bulge: new Bulge(stellarMass * bulgeFraction, 0.2 * rd),
+    });
+
+    // MMW (1998) angular momentum integral with the actual uncontracted
+    // rotation curve. Eight-point Gauss–Laguerre for u² exp(-u), u=R/Rd.
+    const base = this.halo.discRadius(lambda);
+    const virial = Math.sqrt(G * m200 / this.halo.r200);
+    let rd = base;
+    for (let step = 0; step < 24; step++) {
+      const { stars, gas, bulge } = components(rd);
+      let sum = 0;
+      for (const [u, weight] of quadrature) {
+        const r = rd * u;
+        sum += weight * Math.sqrt(stars.speedSquared(r) + gas.speedSquared(r) +
+          bulge.circularSpeed(r) ** 2 + this.halo.circularSpeed(r) ** 2);
+      }
+      const next = base * 2 * virial / sum;
+      if (Math.abs(next - rd) < rd * 1e-7) break;
+      rd = next;
+    }
+    this.rd = rd;
+    this.kpcPerUnit = kpcPerUnit(rd);
+    ({ stars: this.stars, gas: this.gas, bulge: this.bulge } = components(rd));
+    this.fill();
+    this.barLength = barLengthRd * rd;
+    const cr = 1.2 * this.barLength;
+    this.omegaBar = this.circularSpeed(cr) / cr;
+    this.omegaSpiral = this.circularSpeed(spiralCrRd * rd) / (spiralCrRd * rd);
+    this.resonances = this.findResonances(this.omegaBar);
+    const gamma = this.sample('gamma', 2 * rd);
+    this.pitchRad = Math.atan(swingTanPitch(gamma)) + (input.pitchOffsetDeg ?? 0) * Math.PI / 180;
+  }
+
+  circularSpeed(r: number): number {
+    return Math.sqrt(this.halo.circularSpeed(r) ** 2 + this.bulge.circularSpeed(r) ** 2 +
+      this.stars.speedSquared(r) + this.gas.speedSquared(r));
+  }
+
+  potential(r: number, z = 0): number {
+    return this.halo.potential(r, z) + this.bulge.potential(r, z) +
+      this.stars.potential(r, z) + this.gas.potential(r, z);
+  }
+
+  // Midplane perturbations are separate so the equilibrium tables never
+  // depend on phase. Pattern frequencies are in km/s/kpc, time in Myr.
+  perturbation(r: number, phi: number, myr: number): number {
+    const t = myr / MYR_PER_KPC_PER_KMS;
+    const { barStrength = 0, armStrength = 0, arms = 2 } = this.input;
+    return bar(r, phi - t * this.omegaBar, this.barLength, barStrength * this.circularSpeed(this.barLength) ** 2) +
+      spiral(r / this.rd, phi - t * this.omegaSpiral, arms, Math.tan(this.pitchRad),
+        armStrength, this.circularSpeed(2 * this.rd) ** 2);
+  }
+
+  findResonances(patternSpeed: number) {
+    const { r, omega, inner, outer } = this.table;
+    return { cr: crossings(r, omega, patternSpeed), ilr: crossings(r, inner, patternSpeed),
+      olr: crossings(r, outer, patternSpeed) };
+  }
+
+  // Clamp outside the grid. Use circularSpeed for orbits beyond the disc.
+  sample(key: keyof GalaxyPotential['table'], r: number): number {
+    const x = Math.max(0, Math.min(N - 1, Math.log(r / this.table.r[0]!) / logStep));
+    const i = Math.min(N - 2, Math.floor(x)), v = this.table[key];
+    return v[i]! + (x - i) * (v[i + 1]! - v[i]!);
+  }
+
+  private fill(): void {
+    const t = this.table;
+    const spheres = [this.halo, this.bulge];
+    const discs = [this.stars, this.gas];
+    for (let i = 0; i < N; i++) {
+      const r = this.rd * 0.001 * Math.exp(i * logStep);
+      // Accumulate Ω², -dΩ²/dlnR and ∂²Φ/∂z² analytically, including
+      // signed MN terms before taking any square roots.
+      let w = 0, slope = 0, vertical = 0;
+      for (const { a, mass, q } of spheres) {
+        const f = G * mass / (r * (r + a) ** 2);
+        w += f;
+        slope += f * (1 + 2 * r / (r + a));
+        vertical += f / (q * q);
+      }
+      for (const { terms, b } of discs) {
+        for (const { a, gm } of terms) {
+          const s = r * r + (a + b) ** 2;
+          const f = gm / (s * Math.sqrt(s));
+          w += f;
+          slope += 3 * r * r * f / s;
+          vertical += f * (a + b) / b;
+        }
+      }
+      const omega = Math.sqrt(w), kappa = Math.sqrt(4 * w - slope);
+      t.r[i] = r;
+      t.vc[i] = r * omega;
+      t.omega[i] = omega;
+      t.kappa[i] = kappa;
+      t.nuZ[i] = Math.sqrt(vertical);
+      t.gamma[i] = slope / (2 * w);
+      t.inner[i] = omega - kappa / 2;
+      t.outer[i] = omega + kappa / 2;
+      t.sigmaStars[i] = this.stars.surfaceDensity(r);
+      t.sigmaGas[i] = this.gas.surfaceDensity(r);
+      // Sheet self-gravity only. Spheroidal restoring forces enter nuZ.
+      t.sigmaTot[i] = t.sigmaStars[i]! + t.sigmaGas[i]!;
+    }
+  }
+}
+
+const logStep = Math.log(32000) / (N - 1);
+const quadrature = [
+  [0.69933039, 0.224797752], [1.8988165, 0.799530959], [3.67761477, 0.713670609],
+  [6.09929455, 0.231541146], [9.26742581, 0.0291357867], [13.36073827, 0.00130770015],
+  [18.72813867, 0.000016021934], [26.26864104, 2.52333939e-8],
+] as const;
