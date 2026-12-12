@@ -26,9 +26,9 @@ struct CameraOpticsUniform {
   opt0: vec4<f32>,
   // x = enable_cam_noise (0/1), y = sky_noise_sigma_nmgy, z = inv_shot_gain_nmgy, w = cam_exposure_gain_mult
   opt1: vec4<f32>,
-  // x = motion_blur_dx_px, y = motion_blur_dy_px, z reserved, w = is_hdr_canvas
+  // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = is_hdr_canvas
   opt2: vec4<f32>,
-  // x = aureole_boost, y = is_human_eye, z = CCD detector, w reserved
+  // x = aureole_boost, y = is_human_eye, z = CCD detector, w = particle response (CCD, SDSS, NIRCam, MIRI)
   opt3: vec4<f32>,
 }
 

@@ -1,3 +1,4 @@
+import { trailSigmaPx } from './observe/artefacts';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
@@ -1482,14 +1483,21 @@ export class PhotometricGalaxyRenderer {
 
     co[8] = mbDx;
     co[9] = mbDy;
-    co[10] = 0;
+    co[10] = trailSigmaPx(effCamCfg);
     co[11] = this.isHdrCanvasActive ? 1.0 : 0.0;
 
     co[12] = effCamCfg.presetId === 'human_eye' ? 1.65 : 1.0;
     co[13] = effCamCfg.detectorType === 'retina' ? 1.0 : 0.0;
     // An explicit scene bleed strength also applies to otherwise clean CCD presets.
     co[14] = effCamCfg.detectorType === 'ccd' ? 1 : 0;
-    co[15] = 0;
+    co[15] =
+      presetId === 'jwst_nircam'
+        ? 2
+        : presetId === 'jwst_miri'
+          ? 3
+          : presetId === 'sdss_2p5m'
+            ? 1
+            : 0;
     dev.queue.writeBuffer(this.camOpticsUniformBuf, 0, co);
 
     const nowMs = performance.now();
@@ -2025,6 +2033,7 @@ export class PhotometricGalaxyRenderer {
         },
       },
       points,
+      !dbg && obs.artefactMode === 'ghost',
     );
     ctx.displayTarget = targetView;
     let tsMask = 0;
@@ -2736,6 +2745,7 @@ export class PhotometricGalaxyRenderer {
           survey: { bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
         },
         points,
+        obs.artefactMode === 'ghost',
       );
     }
     ctx.linearTarget = linTex;

@@ -116,6 +116,10 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       i_total = scene_galactic_cirrus(i_total, eye_3d, dir_unlens, lam_um, seed, cirrus_str, in_disc_w);
     }
 
+    if (u_sky.artefact_cfg.x == 1.0) {
+      i_total += satellite_trail(p_px, seed);
+    }
+
     // presentMode == 2u: Canonical full-scene Mode A linear flux readback in resolution-invariant nMgy/px
     if (obs.counts_pad.z == 2u) {
       let min_wh = max(min(obs.screen_cfg.x, obs.screen_cfg.y), 1.0);
@@ -141,11 +145,6 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
     extra_disp_rgb = detector_bleed(px, py);
-    let art_mode = u32(round(u_sky.artefact_cfg.x));
-    if (art_mode > 0u) {
-      extra_disp_rgb = extra_disp_rgb + eval_detector_artefacts(p_px, obs.screen_cfg.xy, seed, art_mode);
-    }
-
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
       extra_disp_rgb = extra_disp_rgb + overlay_lens_critical_line_rgb(p_px);
     }
@@ -160,6 +159,10 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
     i_total = detector_camera_noise(i_total, px, py, seed);
   }
 
+  // A charge deposit has no optical PSF or photon shot noise.
+  if (debug_mode == 0u && u_sky.artefact_cfg.x == 3.0) {
+    i_total += particle_charge(p_px, seed);
+  }
   let c_lin = display_exposure(i_total, extra_disp_rgb);
   return display_tonemap(c_lin);
 }

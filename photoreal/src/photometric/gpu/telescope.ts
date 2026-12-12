@@ -1,3 +1,4 @@
+import { ghostPupil } from '../observe/artefacts';
 import shader from '../../shaders/photometric/telescope.wgsl?raw';
 import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
@@ -23,6 +24,8 @@ const stages = [
   'spectra',
   'accumulate',
   'inverseColumns',
+  'splitReflection',
+  'reflectPupil',
 ] as const;
 type Call = [(typeof stages)[number], number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
@@ -107,7 +110,7 @@ export class TelescopePass {
 
   // Both inputs must be integrated flux per grid cell. G4/S must deduct the
   // records from the diffuse population before supplying a non-empty list.
-  prepare(grid: OpticalGrid, points?: PointSourceBuffer) {
+  prepare(grid: OpticalGrid, points?: PointSourceBuffer, ghost = false) {
     const {
       camera,
       survey: { bandIds: bands, wavelengthsUm: wavelengths },
@@ -126,6 +129,7 @@ export class TelescopePass {
     )
       throw new Error('Point list does not match the native scene grid');
     const key = JSON.stringify([
+      ghost,
       camera.presetId,
       camera.aureoleCorePx,
       camera.aureoleEnergyFrac,
@@ -315,6 +319,25 @@ export class TelescopePass {
         }
         firstBand[band] = false;
       }
+    }
+    if (ghost) {
+      const pupil = ghostPupil(camera, Math.max(8, Math.round(Math.min(width, height) * 0.036)));
+      const side = Math.sqrt(pupil.length);
+      // Keep the coating response tied to wavelength when readback and
+      // presentation pack the same filters in opposite orders.
+      const reflection = new Float32Array(3 + pupil.length);
+      reflection.set(wavelengths.map((um) => 0.012 + 0.068 / (1 + (um / 0.56) ** 4)));
+      reflection.set(pupil, 3);
+      jobs.push({
+        layer: this.layers,
+        resources: [allocate(16), upload(reflection), isolated],
+        index: params.length,
+        calls: [
+          ['splitReflection', 1, 1, 1],
+          ['reflectPupil', Math.ceil(side / 8), Math.ceil(side / 8), 1],
+        ],
+      });
+      params.push([width, height, 0, 0, side]);
     }
     const alignment = device.limits.minUniformBufferOffsetAlignment;
     const stride = Math.ceil(192 / alignment) * alignment;

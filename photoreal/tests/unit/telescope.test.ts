@@ -4,7 +4,7 @@ import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
 import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
 import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fft2dInPlace,
   realTransfer,
@@ -28,6 +28,10 @@ import {
 } from '../../src/photometric/gpu/frame-graph';
 import * as psf from '../../src/photometric/observe/psf';
 import { TelescopePass } from '../../src/photometric/gpu/telescope';
+
+// The synchronous FFT cases can occupy a worker for over a minute.
+// Let Vitest acknowledge progress between cases, as in splat.test.ts.
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 const sum = (a: Float64Array) => a.reduce((s, x) => s + x, 0);
 

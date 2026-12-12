@@ -274,3 +274,72 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
     result[4u*(id.y*cfg.size.x+id.x)+b] = bitcast<f32>(atomicLoad(&scene[4u*(id.y*cfg.stride+id.x)+b]));
   }
 }
+
+// One group finds the brightest optical peak across all filters. Reuse FFT
+// scratch after the last inverse transform so no readback or frame lag is needed.
+var<workgroup> peaks: array<vec2<u32>,256>;
+
+fn opticalPixel(p: u32) -> vec3<f32> {
+  let i = 4u*p;
+  return vec3<f32>(result[i],result[i+1u],result[i+2u]);
+}
+
+@compute @workgroup_size(256)
+fn splitReflection(@builtin(local_invocation_index) lane: u32) {
+  var best = vec2<u32>(0);
+  for (var p = lane; p < cfg.size.x*cfg.size.y; p += 256u) {
+    let brightness = max(dot(opticalPixel(p),vec3<f32>(1)),0.0);
+    if (brightness > bitcast<f32>(best.x)) { best = vec2<u32>(bitcast<u32>(brightness),p); }
+  }
+  peaks[lane] = best;
+  for (var step = 128u; step > 0u; step >>= 1u) {
+    workgroupBarrier();
+    if (lane < step && peaks[lane+step].x > peaks[lane].x) {
+      peaks[lane] = peaks[lane+step];
+    }
+  }
+  storageBarrier();
+  if (lane != 0u) { return; }
+  let p = peaks[0].y;
+  let centre = vec2<i32>(i32(p%cfg.size.x),i32(p/cfg.size.x));
+  var light = vec3<f32>(0);
+  var sky = vec3<f32>(0);
+  var count = 0.0;
+  // Subtract the local sky so a uniform field cannot manufacture a star.
+  for (var y = -5; y <= 5; y++) {
+    for (var x = -5; x <= 5; x++) {
+      if (max(abs(x),abs(y)) != 5) { continue; }
+      let q = centre + vec2<i32>(x,y);
+      if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(cfg.size))) { continue; }
+      sky += opticalPixel(u32(q.y)*cfg.size.x+u32(q.x));
+      count += 1.0;
+    }
+  }
+  sky /= max(count,1.0);
+  for (var y = -4; y <= 4; y++) {
+    for (var x = -4; x <= 4; x++) {
+      let q = centre + vec2<i32>(x,y);
+      if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(cfg.size))) { continue; }
+      let i = u32(q.y)*cfg.size.x+u32(q.x);
+      // Effective coating reflectance in the three bands.
+      let loss = max(opticalPixel(i)-sky,vec3<f32>(0))*vec3<f32>(sums[0],sums[1],sums[2]);
+      light += loss;
+      for (var b = 0u; b < 3u; b++) { result[4u*i+b] -= loss[b]; }
+    }
+  }
+  scratch[0] = light.xy;
+  scratch[1] = vec2<f32>(light.z,f32(p));
+}
+
+@compute @workgroup_size(8,8)
+fn reflectPupil(@builtin(global_invocation_id) id: vec3<u32>) {
+  let side = cfg.reserved.x;
+  if (any(id.xy >= vec2<u32>(side))) { return; }
+  let p = u32(scratch[1].y);
+  let mirror = cfg.size - 1u - vec2<u32>(p%cfg.size.x,p/cfg.size.x);
+  let q = mirror + id.xy - side/2u;
+  if (any(q >= cfg.size)) { return; }
+  let light = vec3<f32>(scratch[0],scratch[1].x) * sums[3u+id.y*side+id.x];
+  let i = 4u*(q.y*cfg.size.x+q.x);
+  for (var b = 0u; b < 3u; b++) { result[i+b] += light[b]; }
+}

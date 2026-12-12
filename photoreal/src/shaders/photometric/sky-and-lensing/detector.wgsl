@@ -1,67 +1,61 @@
 // #import ./bindings.wgsl
 // #import ./hash.wgsl
 
-// Detector-side terms, applied in display space today: survey sky + shot noise (Mode B), the Mode A camera
-// noise toggle, and the screen-space artefacts (satellite trail, pupil ghost, cosmic rays).
-// Future O stage: detector (O3, O4); the trail moves to scene and the ghost to optics by origin (O4).
-
-fn eval_detector_artefacts(p_px: vec2<f32>, screen_wh: vec2<f32>, seed: u32, mode_id: u32) -> vec3<f32> {
-  if (mode_id == 0u) {
-    return vec3<f32>(0.0);
-  }
-  let h0 = pcg3d_sky(seed + 401u, 19u, 73u);
-  if (mode_id == 1u) {
-    let ang = 0.42 + 0.75 * u32_to_u01(h0.x);
-    let n_perp = vec2<f32>(-sin(ang), cos(ang));
-    let t_dir = vec2<f32>(cos(ang), sin(ang));
-    let anchor = screen_wh * vec2<f32>(0.5 + 0.22 * (u32_to_u01(h0.y) - 0.5), 0.5 + 0.22 * (u32_to_u01(h0.z) - 0.5));
-    let d_perp = dot(p_px - anchor, n_perp);
-    if (abs(d_perp) > 7.0) {
-      return vec3<f32>(0.0);
-    }
-    let s_along = dot(p_px - anchor, t_dir);
-    let glint = 0.65 + 0.55 * pow(0.5 + 0.5 * sin(s_along * 0.032 + u32_to_u01(h0.z) * 6.28), 3.0);
-    let prof = exp(-d_perp * d_perp * 0.72) + 0.14 * exp(-d_perp * d_perp * 0.09);
-    return vec3<f32>(0.96, 0.98, 1.05) * (prof * glint * 1.45);
-  }
-  if (mode_id == 2u) {
-    let r_ghost = min(screen_wh.x, screen_wh.y) * (0.14 + 0.06 * u32_to_u01(h0.x));
-    let g_ctr = screen_wh * vec2<f32>(0.34 + 0.32 * u32_to_u01(h0.y), 0.34 + 0.32 * u32_to_u01(h0.z));
-    let dg = p_px - g_ctr;
-    let rg = length(dg);
-    if (rg > r_ghost * 1.25) {
-      return vec3<f32>(0.0);
-    }
-    let outer_edge = smoothstep(r_ghost * 1.04, r_ghost * 0.92, rg);
-    let inner_hole = smoothstep(r_ghost * 0.30, r_ghost * 0.40, rg);
-    let rim_bright = 1.0 + 1.35 * exp(-pow((rg - r_ghost * 0.94) / max(r_ghost * 0.05, 1.5), 2.0));
-    let spider_cut = 1.0 - 0.55 * max(
-      exp(-pow((dg.x + dg.y) * 0.35, 2.0)),
-      exp(-pow((dg.x - dg.y) * 0.35, 2.0)),
-    );
-    let pupil = outer_edge * inner_hole * rim_bright * spider_cut;
-    return vec3<f32>(0.36, 0.52, 0.78) * (pupil * 0.22);
-  }
-  var cr_acc = vec3<f32>(0.0);
-  for (var k: u32 = 0u; k < 7u; k = k + 1u) {
-    let hc = pcg3d_sky(seed + 887u, k * 53u + 7u, k * 131u + 29u);
-    let c0 = screen_wh * vec2<f32>(0.12 + 0.76 * u32_to_u01(hc.x), 0.12 + 0.76 * u32_to_u01(hc.y));
-    let c_ang = u32_to_u01(hc.z) * 6.2831853;
-    let c_len = 8.0 + 34.0 * u32_to_u01(hc.x ^ hc.z);
-    let dir_c = vec2<f32>(cos(c_ang), sin(c_ang));
-    let rel = p_px - c0;
-    let t_seg = clamp(dot(rel, dir_c), 0.0, c_len);
-    let dist2 = dot(rel - dir_c * t_seg, rel - dir_c * t_seg);
-    if (dist2 < 4.5) {
-      let bead = 0.75 + 0.45 * sin(t_seg * 1.9);
-      cr_acc = cr_acc + vec3<f32>(0.95, 1.05, 0.88) * (exp(-dist2 * 1.65) * bead * 2.6);
+// Charge arrives downstream of the photon statistics. Use detector pixels,
+// independent of camera zoom, and draw each event from its own seeded cell.
+fn particle_charge(p: vec2<f32>, seed: u32) -> vec3<f32> {
+  let detector = u32(u_cam_opt.opt3.w);
+  let ground = detector == 1u;
+  let infrared = detector >= 2u;
+  let pitch = select(select(79.0,114.0,ground),92.0,infrared);
+  let cell = vec2<i32>(floor(p/pitch));
+  var electrons = vec3<f32>(0);
+  // Neighbouring cells contribute tracks across boundaries without clipping.
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let key = cell + vec2<i32>(x,y);
+      let h = pcg3d_sky(bitcast<u32>(key.x),bitcast<u32>(key.y),seed ^ 887u);
+      let centre = (vec2<f32>(key)+vec2<f32>(u32_to_u01(h.x),u32_to_u01(h.y))) * pitch;
+      let d = p-centre;
+      if (dot(d,d) > 1024.0) { continue; }
+      let shape = pcg3d_sky(h.x,h.y,h.z);
+      let incidence = u32_to_u01(shape.x);
+      let angle = 6.2831853*u32_to_u01(h.z);
+      let along = vec2<f32>(cos(angle),sin(angle));
+      let normal = vec2<f32>(-along.y,along.x);
+      let energy = exp(2.5*u32_to_u01(shape.y));
+      // Coarse ground pixels favour compact hits. Oblique CCD crossings
+      // leave a long tail of grazing tracks with a kink and uneven ionisation.
+      let span = select(21.0,10.0,ground)*pow(incidence,5.5);
+      let t = clamp(dot(d,along),0.0,span);
+      let bend = (u32_to_u01(shape.z)-0.5)*t*(1.0-t/max(span,0.01));
+      let r = d-along*t-normal*(bend+0.24*sin(t*1.45));
+      let width = select(0.29,0.42,infrared)+0.18*u32_to_u01(h.y ^ h.z)+0.12*t/max(span,1.0);
+      let bead = pcg3d_sky(h.x,u32(t*0.75),h.y);
+      let deposit = 0.4+1.5*u32_to_u01(bead.x);
+      var charge = select(2600.0,950.0,ground)*energy*deposit*exp(-0.5*dot(r,r)/(width*width));
+      if (infrared && incidence > 0.85) {
+        // Compact NIRCam snowballs and broader MIRI showers with scattered
+        // secondaries. A diffuse charge halo surrounds the high-energy core.
+        let radius = select(1.3,3.2,detector == 3u)+0.21*energy;
+        let r2 = dot(d,d)/(radius*radius);
+        charge = 105000.0*exp(-1.6*r2)+4200.0*exp(-0.13*r2);
+        for (var k = 0u; k < 12u; k++) {
+          let s = pcg3d_sky(h.z,h.y,k);
+          let offset = vec2<f32>(u32_to_u01(s.x),u32_to_u01(s.y))-0.5;
+          let delta = d-radius*7.0*offset;
+          charge += 16000.0*u32_to_u01(s.z)*exp(-dot(delta,delta));
+        }
+      }
+      // Separate filter exposures can record a hit in only one band.
+      var hit = vec3<f32>(0);
+      hit[(h.x ^ h.y) % 3u] = charge;
+      electrons += hit;
     }
   }
-  return cr_acc;
+  return electrons * u_cam_opt.opt1.z;
 }
 
-  // Optional Live Mode B Survey Post-Process ("View as SDSS / DECaLS / HST / JWST / Euclid / Roman / GALEX")
-  // Non-destructive screen-space post-process: OFF by default (mode_b_id == 0 => pure Mode A).
 // Survey pixel block & empirical correlated sky noise (calibrated to DEV survey cutouts)
 fn detector_survey_noise(i_total_in: vec3<f32>, p_px: vec2<f32>, seed: u32, mode_b_id: u32) -> vec3<f32> {
   var i_total = i_total_in;
