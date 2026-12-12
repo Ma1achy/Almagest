@@ -151,13 +151,28 @@ fn veil_x(@builtin(global_invocation_id) g: vec3u) {
 fn veil_y(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
   if (any(p>=size())) { return; }
-  let diffuse = blur(p,vec2i(0,1),3.0333*spread(),vec3f(0));
+  // Comatic fan represented by a displaced fraction of the broad PSF.
+  // Transverse coma scales with image height and pupil radius squared.
+  let tail = um(p)/cfg[0].w*cfg[467].w*48.0*pow(cfg[3].x/exposure.x,2.0)/cfg[0].z;
+  let sigma = 3.0333*spread();
+  let x = i32(floor(-tail.x));
+  let fan = mix(blur(p+vec2i(x,0),vec2i(0,1),sigma,vec3f(-tail.y)),
+                blur(p+vec2i(x+1,0),vec2i(0,1),sigma,vec3f(-tail.y)),fract(-tail.x));
+  let diffuse = mix(blur(p,vec2i(0,1),sigma,vec3f(0)),fan,0.45);
   dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.212),1);
 }
 fn lens(p: vec2i, axis: vec2i) {
   if (any(p>=size())) { return; }
   let shift = dot(um(p),vec2f(axis))*cfg[6].w/(cfg[0].w*cfg[0].z);
-  dst[idx(p)] = vec4f(blur(p,axis,spread(),vec3f(shift,0,-shift)),1);
+  // Third-order field curvature and astigmatic focus split (µm).
+  // Project the sagittal and meridional variances onto each pass.
+  let field = um(p)/cfg[0].w*cfg[467].w;
+  let h2 = dot(field,field);
+  let radial = dot(field,vec2f(axis));
+  let focus = h2/(4.0*exposure.x*cfg[0].z);
+  let variance = mix(65.0*65.0,145.0*145.0,radial*radial/max(h2,1e-8));
+  let sigma = sqrt(spread()*spread()+focus*focus*variance);
+  dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(shift,0,-shift)),1);
 }
 @compute @workgroup_size(8,8)
 fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0)); }
@@ -168,7 +183,15 @@ fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)
 // individual layers before integrating the displaced source.
 fn scatter(p: vec2i, axis: vec2i) {
   if (any(p>=size())) { return; }
-  let sigma = vec3f(85.0/cfg[0].z);
+  // Uniform circular cone: one-axis RMS slope = 1/(4N). Add
+  // independent support gauge spread (2% RMS) and wavelength-dependent
+  // forward scattering. Retain the previous optical veil for no support.
+  let travel = cfg[467].x/cfg[467].y;
+  let cone = travel/(4.0*exposure.x);
+  let gauge = 0.02*cfg[8].w;
+  let scatterUm = vec3f(78,84,91)*sqrt(travel/172.0);
+  let width = sqrt(scatterUm*scatterUm+cone*cone+gauge*gauge);
+  let sigma = select(vec3f(85),width,travel>0.0)/cfg[0].z;
   dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
 }
 @compute @workgroup_size(8,8)
@@ -176,25 +199,103 @@ fn scatter_x(@builtin(global_invocation_id) g: vec3u) { scatter(vec2i(g.xy),vec2
 @compute @workgroup_size(8,8)
 fn scatter_y(@builtin(global_invocation_id) g: vec3u) { scatter(vec2i(g.xy),vec2i(0,1)); }
 
-fn disc(p: vec2i, radius: f32, inner: f32, pentagon: bool) -> vec3f {
-  let r = max(radius,0.75);
-  let n = i32(ceil(r));
+// Integrate a projected annulus against row prefixes. The critical
+// angle itself is invariant. Approximate the scattered lobe around it
+// by projecting a tilted circular bundle onto the flat support. For
+// A = I + slope slope^T, a horizontal slice of the ellipse has centre
+// Axy/Ayy * y and half-width sqrt(det(A)/Ayy)*sqrt(r²-y²/Ayy).
+fn annulus(centre: vec2f, slope: vec2f, radius: f32, inner: f32) -> vec3f {
+  let r = max(radius,0.85);
+  let yy = 1.0+slope.y*slope.y;
+  let shear = slope.x*slope.y/yy;
+  let scale = sqrt((1.0+dot(slope,slope))/yy);
+  let extent = r*sqrt(yy);
   var acc = vec3f(0);
   var area = 0.0;
-  for (var j= -n; j<=n; j++) {
-    let y = f32(j)/r;
-    var outer = sqrt(max(0.0,1.0-y*y));
-    if (pentagon) {
-      // Regular pentagon, one vertex towards the top of the frame.
-      outer = max(0.0,select(1.376382*(1.0+y),1.051462-0.32492*y,y> -0.309017));
-      if (y>0.809017) { outer = 0.0; }
-    }
-    let hole = sqrt(max(0.0,inner*inner-y*y));
-    let x = f32(p.x)+0.5;
-    acc += chord(x,p.y+j,r*outer)-chord(x,p.y+j,r*hole);
-    area += 2.0*r*(outer-hole);
+  for (var j=i32(ceil(centre.y-extent)); j<=i32(floor(centre.y+extent)); j++) {
+    let dy = f32(j)-centre.y;
+    let y = dy/extent;
+    let x = centre.x+0.5+shear*dy;
+    let hi = scale*r*sqrt(max(0.0,1.0-y*y));
+    let lo = scale*r*sqrt(max(0.0,inner*inner-y*y));
+    acc += chord(x,j,hi)-chord(x,j,lo);
+    area += 2.0*(hi-lo);
   }
-  return max(vec3f(0),acc/max(area,0.00001));
+  return max(vec3f(0),acc/max(area,1e-6));
+}
+
+fn supportReturn(p: vec2i, r: f32) -> vec3f {
+  let slope = um(p)/cfg[1].z;
+  let n = cfg[467].y;
+  // Snell in tangent coordinates. Direct rays stay below critical.
+  // Scatter redistributes them, retaining less directional memory
+  // on longer paths. Different centroids give the halo its skew.
+  let drift = cfg[467].x/cfg[0].z*slope/sqrt(n*n+(n*n-1.0)*dot(slope,slope));
+  let pos = vec2f(p);
+  let first = annulus(pos-0.78*drift,slope,r*1.18,1.0/1.18);
+  let skirt = annulus(pos-0.4*drift,slope,r*1.65,1.18/1.65);
+  let second = annulus(pos-0.25*drift,slope,r*2.7,2.0/2.7);
+  let sub = annulus(pos-drift,slope,r,0.75);
+  let fill = annulus(pos-drift,slope,r,0.0);
+  let back = 0.01*fill+0.03*sub+0.528*first+0.352*skirt+0.08*second;
+  // Bare pressure plate: diffuse subcritical return within the escape
+  // cone. Repartition the model total. A divergent chief-ray field
+  // dilutes flux by the inverse area magnification. Use the first-order
+  // Jacobian averaged over paths (the drift fractions above).
+  let plate = 0.04*cfg[467].z;
+  let memory = mix(0.04+0.528*0.78+0.352*0.4+0.08*0.25,1.0,plate);
+  let scale = 1.0+memory*cfg[467].x/(cfg[1].z*n);
+  return mix(back,fill,plate)/(scale*scale);
+}
+
+fn disc(p: vec2i, radius: f32) -> vec3f {
+  return annulus(vec2f(p),vec2f(0),radius,0.0);
+}
+
+// Intersect the current horizontal pupil interval with a circular rim.
+fn clipRim(span: vec2f, y: f32, centre: vec2f, radius: f32) -> vec2f {
+  let dy = y-centre.y;
+  let dx = sqrt(max(0.0,radius*radius-dy*dy));
+  return vec2f(max(span.x,centre.x-dx),min(span.y,centre.x+dx));
+}
+
+// Inverse gather for the 8 -> 4 double reflection. See film-ghost.test.ts.
+// The pupil is defocused by the traced marginal-ray intercept. Its edge
+// is convolved with the finite scattered PSF already in the row sums.
+fn pupil(p: vec2i, f: f32) -> vec3f {
+  if (cfg[10].z==0.0) { return vec3f(0); }
+  if (cfg[467].w==0.0) {
+    return disc(size()-1-p,320.0*cfg[3].x/(f*cfg[0].z));
+  }
+  let mag = cfg[468].x;
+  let stop = f/cfg[3].x;
+  let radius = max(0.85,cfg[468].y/(-mag*stop*cfg[0].z));
+  let centre = 0.5*(cfg[0].xy-1.0)+um(p)/(mag*cfg[0].z);
+  let field = um(p)/(mag*21630.0)*stop;
+  var sum = vec3f(0);
+  var area = 0.0;
+  for (var j=i32(ceil(centre.y-radius)); j<=i32(floor(centre.y+radius)); j++) {
+    let y = (f32(j)-centre.y)/radius;
+    let circle = sqrt(max(0.0,1.0-y*y));
+    // Five straight blades clear the circular pupil at full aperture.
+    let blade = select(1.376382*(1.0+y),1.051462-0.32492*y,y> -0.309017);
+    let width = select(circle,select(blade,0.0,y>0.809017),stop>1.0);
+    area += 2.0*radius*width;
+    if (j<0 || j>=size().y) { continue; }
+    // Chief/marginal ray heights at the front and rear rims and the
+    // return stop, in mm. Scale clear apertures to the f/1.8 entrance.
+    var span = vec2f(-width,width);
+    span = clipRim(span,y,field*(8.567/13.889),14.11*stop/13.889);
+    span = clipRim(span,y,-field*(6.038/10.153),11.2*stop/10.153);
+    span = clipRim(span,y,-field*(8.327/8.039),11.2*stop/8.039);
+    span = clipRim(span,y,field*(4.731/1.618),9.575/1.618);
+    if (span.y>span.x) {
+      let edges = centre.x+0.5+radius*span;
+      sum += integral(edges.y,j)-integral(edges.x,j);
+    }
+  }
+  // Unclipped area retains vignetting. The Jacobian preserves point flux.
+  return max(vec3f(0),sum/max(area*mag*mag,1e-6));
 }
 
 fn hash(v: vec3u) -> vec3u {
@@ -267,30 +368,19 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let f = exposure.x;
   let t = exposure.y;
   var e = wings(p,src[idx(p)].rgb,f);
-  // One representative double reflection. Without surface radii the
-  // displacement and pupil magnification are estimates, not a ray trace.
-  let ghost = disc(size()-1-p,320.0*cfg[3].x/(f*pitch),0.0,cfg[3].z==5.0);
+  let ghost = pupil(p,f)*cfg[10].z*cfg[469].rgb;
   // King (1971, PASP 83, 199): about 5% in three decades of
   // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
   // around the core with unit-mass discs, conserving the rest locally.
   let wing = 233.0/pitch; // optical fit in microns independent of support
-  let near = disc(p,wing*.5,0.0,false);
-  let critical = disc(p,wing,0.0,false);
-  let far = disc(p,wing*2.0,0.0,false);
-  let outer = disc(p,wing*4.0,0.0,false);
-  e = e*0.98+0.005*(near+critical+far+outer)+cfg[10].z*ghost*vec3f(0.65,1,0.8);
+  let near = disc(p,wing*.5);
+  let critical = disc(p,wing);
+  let far = disc(p,wing*2.0);
+  let outer = disc(p,wing*4.0);
+  e = e*0.98+0.005*(near+critical+far+outer)+ghost;
   var returnRed = 0.0;
   if (cfg[8].x>0.0) {
-    // r = 2d tan(theta_c). The subcritical base-air return is
-    // Fresnel suppressed (normal reflectance ~3.75%). High angle
-    // light is totally reflected. Approximate the angular distribution
-    // by two attenuated intervals plus a second traverse.
-    let first = disc(p,r*1.18,1.0/1.18,false);
-    let skirt = disc(p,r*1.65,1.18/1.65,false);
-    let second = disc(p,r*2.7,2.0/2.7,false);
-    // Subcritical reflectance rises towards grazing incidence.
-    let sub = disc(p,r,0.75,false);
-    let back = 0.01*disc(p,r,0.0,false)+0.03*sub+0.528*first+0.352*skirt+0.08*second;
+    let back = supportReturn(p,r);
     returnRed = cfg[8].x*back.r/(1.0+cfg[8].x);
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }

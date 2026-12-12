@@ -8,7 +8,7 @@ import { filmParameters, type FilmFrame } from './parameters';
 const bindings = {
   meter: [0,1,3], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
   veil_x: [0,1,2,3], veil_y: [0,1,2,3],
-  scatter_x: [0,1,2], scatter_y: [0,1,2],
+  scatter_x: [0,1,2,3], scatter_y: [0,1,2,3],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1],
