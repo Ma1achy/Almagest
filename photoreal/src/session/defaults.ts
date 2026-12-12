@@ -27,7 +27,6 @@ export function makeDefaultObs(): ObsState {
     enableDeepField: OBS.enableDeepField,
     deepFieldDensity: OBS.deepFieldDensity,
     spikeMode: s.defaultSpikeMode ?? 'hst_4vane',
-    spikeStrength: OBS.spikeStrength,
     enableLensing: OBS.enableLensing,
     einsteinRadius: OBS.einsteinRadius,
     lensAxisRatioQ: OBS.lensAxisRatioQ,
@@ -44,7 +43,6 @@ export function makeDefaultObs(): ObsState {
     lensLock: OBS.lensLock,
     cirrusStrength: OBS.cirrusStrength,
     artefactMode: OBS.artefactMode,
-    starRings: OBS.starRings,
     ccdBleed: OBS.ccdBleed,
     luptonQ: s.luptonQ ?? 6.2,
     volumetricScattering: OBS.volumetricScattering,
@@ -61,7 +59,6 @@ export function makeDefaultObs(): ObsState {
     motionBlurStrength: OBS.motionBlurStrength,
     freezeDetectorNoise: false,
     observerLocation: 'auto',
-    enableDetectorNoise: OBS.enableDetectorNoise,
     enableSaturationBleed: OBS.enableSaturationBleed,
   };
 }

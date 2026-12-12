@@ -31,3 +31,23 @@ fn seed_offset_uvw(seed: u32) -> vec3<f32> {
   let h = pcg3d_sky(seed, seed ^ 0x9e3779b9u, seed ^ 0x85ebca6bu);
   return vec3<f32>(u32_to_u01(h.x), u32_to_u01(h.y), u32_to_u01(h.z));
 }
+
+fn normal_pair(h: vec3<u32>) -> vec2<f32> {
+  let radius = sqrt(-2.0 * log(max(u32_to_u01(h.x), 5.96e-8)));
+  let angle = 6.283185307 * u32_to_u01(h.y);
+  return radius * vec2<f32>(cos(angle), sin(angle));
+}
+
+// Invert the discrete CDF before the normal approximation is accurate.
+// Bound the tail in case f32 summation rounds the CDF just below one.
+fn photon_count(mu: f32, u: f32, normal: f32) -> f32 {
+  if (mu >= 30.0) { return max(0.0, round(mu + sqrt(mu)*normal)); }
+  var mass = exp(-mu);
+  var left = u;
+  for (var k = 0u; k < 80u; k++) {
+    if (left < mass || (mass < 1e-12 && f32(k) > mu)) { return f32(k); }
+    left -= mass;
+    mass *= mu / f32(k+1u);
+  }
+  return 80.0;
+}

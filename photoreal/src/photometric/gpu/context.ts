@@ -147,7 +147,7 @@ export class GpuContext {
   private timer?: ReturnType<typeof setTimeout>;
   private fault?: Fault;
   private slowFrames = 0;
-  private pauseEpoch = 0;
+  private timingEpoch = 0;
   private reducedFeatures = false;
   private reason = '';
 
@@ -161,7 +161,7 @@ export class GpuContext {
   setPaused(paused: boolean) {
     if (paused === this.paused) return;
     this.paused = paused;
-    this.pauseEpoch++;
+    this.timingEpoch++;
     if (!paused && this.phase === 'reconnecting' && !this.timer) void this.connect();
     this.onChange();
   }
@@ -278,16 +278,25 @@ export class GpuContext {
     this.onChange();
   }
 
+  // GPU timings include time spent preparing an offscreen capture on the
+  // main thread. A quality change here would destroy the pending map.
+  beginReadback() {
+    this.timingEpoch++;
+    this.slowFrames = 0;
+  }
+
   submitted(done: Promise<void>) {
     const lease = this.lease!;
     const start = performance.now();
-    const epoch = this.pauseEpoch;
+    // Frames queued before the first completion include pipeline warm-up.
+    const cold = this.frames === 0;
+    const epoch = this.timingEpoch;
     void done.then(() => lease.settled()).then(() => {
       if (!lease.active) return;
       this.frames++;
       this.failures = 0;
       this.status('');
-      if (this.paused || epoch !== this.pauseEpoch) return;
+      if (cold || this.paused || epoch !== this.timingEpoch) return;
       this.slowFrames = performance.now() - start > 900 ? this.slowFrames + 1 : 0;
       if (this.slowFrames >= 2 && lease.tier < 2) lease.fail(new MemoryPressure('Slow graphics frames'));
     }, lease.fail);

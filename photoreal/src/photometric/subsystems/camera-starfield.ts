@@ -1,3 +1,4 @@
+import { maxPhysicalStarLum1e6LsunR, sampleStarPowerLawLf } from '../scene/stellar-luminosity';
 import {
   STREAM_OCTREE_BASE,
   MERGER_GRID_N,
@@ -105,29 +106,6 @@ function encodeCellKey53(level: number, ix: number, iy: number, iz: number): num
   const ly = (iy + 32768) & 0xffff;
   const lz = (iz + 8192) & 0x3fff;
   return ((level & 0xf) * 0x4000 + lz) * 0x100000000 + (lx * 0x10000 + ly);
-}
-
-function maxPhysicalStarLum1e6LsunR(logAge: number): number {
-  if (logAge >= 9.35) return 0.014;
-  if (logAge >= 8.4) {
-    const t = (9.35 - logAge) / 0.95;
-    return 0.014 + 0.046 * t * t;
-  }
-  const t = Math.min(Math.max((8.4 - logAge) / 2.0, 0.0), 1.0);
-  return 0.060 + 0.42 * t * t;
-}
-
-/**
- * Continuous 3.5-decade Kroupa/Chabrier + RGB-tip / AGB / OB-supergiant power-law stellar luminosity draw:
- * spans ~3,000:1 between the abundant faint main-sequence/subgiant carpet and rare supergiant beacons so stars
- * NEVER cluster at a single uniform apparent brightness or size at any viewing distance!
- */
-function sampleStarPowerLawLf(uLf: number, logAge: number): number {
-  const u = Math.min(Math.max(uLf, 0.0), 1.0);
-  const beacon = u > 0.962 ? 8.5 * Math.pow((u - 0.962) / 0.038, 2.25) : 0.0;
-  const giant = 1.65 * Math.pow(u, 5.2);
-  const subgiant = 0.52 * Math.pow(u, 1.95);
-  return maxPhysicalStarLum1e6LsunR(logAge) * (0.035 + subgiant + giant + beacon);
 }
 
 // World-space 32^3 density / star-forming / dust lookup for a composed (multi-galaxy) scene, used

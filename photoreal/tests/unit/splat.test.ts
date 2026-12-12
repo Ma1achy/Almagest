@@ -778,13 +778,13 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(volU[44]! + volU[45]! + volU[46]!).toBeGreaterThan(0); // positive calibrated nMgy/ref-px irradiance
   });
 
-  it('preserves the default preview grain and passes through explicit strengths', () => {
+  it('ignores legacy preview grain strengths', () => {
     const camera = defaultCamera(512, 512);
     const observation = makeTestObs();
     for (const input of [undefined, 0, 0.25, 0.6]) {
       const params = { ...PRESETS.spiral, sbfStrength: input };
       const { extraUniformF32 } = compileLensAndSkyUniforms(params, camera, observation);
-      expect(extraUniformF32[24]).toBe(Math.fround(input ?? 0.55));
+      expect(extraUniformF32[24]).toBe(0);
     }
   });
 

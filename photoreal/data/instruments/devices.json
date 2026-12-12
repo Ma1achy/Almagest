@@ -30,11 +30,10 @@
         "fullWellElectrons": 1000000000,
         "readNoiseElectrons": 0,
         "darkCurrentEPerSec": 0,
-        "enableDetectorNoise": false,
         "enableSaturationBleed": false
       },
       "exposure": {
-        "exposureTimeSec": 600,
+        "exposureTimeSec": 300,
         "stackCount": 1,
         "skyMagArcsec2": 32
       }
@@ -71,7 +70,6 @@
           0.78
         ],
         "readNoiseElectrons": 4.2,
-        "enableDetectorNoise": false,
         "enableSaturationBleed": false
       },
       "exposure": {
@@ -114,7 +112,6 @@
           0.85,
           0.82
         ],
-        "enableDetectorNoise": false,
         "enableSaturationBleed": false
       },
       "exposure": {
@@ -156,7 +153,6 @@
           0.72,
           0.7
         ],
-        "enableDetectorNoise": false,
         "enableSaturationBleed": false
       },
       "exposure": {
@@ -219,7 +215,6 @@
         ],
         "gainEPerAdu": 1.5,
         "fullWellElectrons": 100000,
-        "enableDetectorNoise": false,
         "enableSaturationBleed": false
       },
       "exposure": {
@@ -266,7 +261,6 @@
           0.8
         ],
         "darkCurrentEPerSec": 0.001,
-        "enableDetectorNoise": false,
         "enableSaturationBleed": false
       },
       "exposure": {
@@ -308,7 +302,6 @@
           0.1
         ],
         "gainEPerAdu": 1,
-        "enableDetectorNoise": false,
         "enableSaturationBleed": false
       },
       "exposure": {
@@ -347,7 +340,6 @@
           0.78
         ],
         "readNoiseElectrons": 6.5,
-        "enableDetectorNoise": true,
         "enableSaturationBleed": true
       },
       "exposure": {
@@ -388,7 +380,6 @@
         "gainEPerAdu": 4.7,
         "readNoiseElectrons": 5,
         "darkCurrentEPerSec": 0.03,
-        "enableDetectorNoise": true,
         "enableSaturationBleed": true
       },
       "exposure": {
@@ -433,7 +424,6 @@
         "fullWellElectrons": 51000,
         "readNoiseElectrons": 1.4,
         "darkCurrentEPerSec": 0.002,
-        "enableDetectorNoise": true,
         "enableSaturationBleed": false
       },
       "exposure": {
@@ -470,7 +460,6 @@
         "fullWellElectrons": 4000,
         "readNoiseElectrons": 1.8,
         "darkCurrentEPerSec": 4,
-        "enableDetectorNoise": true,
         "enableSaturationBleed": false
       },
       "exposure": {

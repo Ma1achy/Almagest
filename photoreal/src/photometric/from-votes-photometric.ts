@@ -170,7 +170,6 @@ export function fromVotesPhotometricFull(
   const obsPatch: Partial<ObsState> = {
     enableLensing: false,
     artefactMode: 'none',
-    starRings: 0,
     ccdBleed: 0,
   };
 
@@ -196,8 +195,6 @@ export function fromVotesPhotometricFull(
     params.starSubjectBright = Number((0.48 + 0.48 * rr()).toFixed(2));
     params.nDustEmit = 0;
     obsPatch.artefactMode = isStar ? 'none' : arts[Math.floor(rr() * 3)]!;
-    obsPatch.spikeStrength = Number((0.6 + 0.6 * rr()).toFixed(2));
-    obsPatch.starRings = Number((0.45 * rr()).toFixed(2));
     obsPatch.ccdBleed = rr() < 0.5 ? Number((0.3 + 0.45 * rr()).toFixed(2)) : 0;
     return {
       params,
@@ -228,7 +225,6 @@ export function fromVotesPhotometricFull(
     params.dust = smoothDust;
     params.nDustEmit = smoothDust > 0.02 ? Math.round(budgets.nDustMacro * 0.45) : 0;
     params.gcSwarm = 0.68;
-    params.sbfStrength = 0.55;
     inclDeg = isCigar ? 86 : 68;
   } else if (v.edge > 0.5) {
     // Task 02: Edge-on disc + Task 09 bulge shape (rounded / boxy / none)

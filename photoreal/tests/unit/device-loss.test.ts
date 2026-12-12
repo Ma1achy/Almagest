@@ -244,3 +244,24 @@ it('preserves packed integer fields when suppressing a non-finite splat', () => 
   expect(record[0]).toBe(0);
   expect(words[15]).toBe(0xffffffff);
 });
+
+it('keeps pending readbacks alive when display timings include a capture', async () => {
+  const {owner} = harness();
+  await owner.connect();
+  owner.submitted(Promise.resolve());
+  await vi.advanceTimersByTimeAsync(1);
+  const stall = async (capture:boolean) => {
+    const done = deferred<void>();
+    owner.submitted(done.promise);
+    owner.submitted(done.promise);
+    if (capture) owner.beginReadback();
+    await vi.advanceTimersByTimeAsync(1000);
+    done.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+  };
+  await stall(true);
+  expect(owner.phase).toBe('ready');
+  await stall(false);
+  expect(owner.phase).toBe('reconnecting');
+  owner.close();
+});

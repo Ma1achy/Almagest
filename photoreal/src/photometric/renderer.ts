@@ -1,3 +1,5 @@
+import { stellarGpuTable } from './scene/stellar-luminosity';
+import { resolvedStarFracOf } from './scene/populations';
 import { displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -54,8 +56,6 @@ import {
   AUTO_EXPOSURE_HIST_BINS,
   PHYSICAL_CAMERA_PRESETS,
   computeCameraPixelScaleArcsec,
-  computeEffectiveCollectingAreaM2,
-  evaluateDetectorElectronsAndSnr,
   resolveCameraPresetForState,
   type PhysicalCameraConfig,
 } from './camera-optics';
@@ -337,7 +337,7 @@ export interface ParityFixtureInput {
   camera: CameraState;
   obs: ObsState;
   /** Opt into the full-scene tiled transport approximations without the observation sky. */
-  rasterMode?: 'physical';
+  rasterMode?: 'physical' | 'stellar';
 }
 
 /** The raster stage reads tiled transport before extra scattering and sky composition. */
@@ -475,6 +475,7 @@ export class RenderResources {
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private detectorFrame = 0;
+  private captureFrame = 0;
   private readonly camOpticsF32 = new Float32Array(40);
   private readonly autoExpUniF32 = new Float32Array(new ArrayBuffer(64));
   private lastAutoExpEnabled = false;
@@ -1275,16 +1276,22 @@ export class RenderResources {
     numTiles: number,
     showCritCaustics = false,
     linearStage: LinearSceneStage = 'scene',
+    fixture?: 'physical' | 'stellar',
   ): void {
     if (!this.device || !this.obsBuf || !this.bandLutBuf || !this.skyExtraBuf || !this.volUniformBuf) {
       return;
     }
 
-    const lutKey = `${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
+    // Legacy transport probes integrate the expectation. Stellar fixtures
+    // have no separate bright-star catalogue.
+    const resolved = fixture === 'physical' ? 1 :
+      fixture === 'stellar' || !this.currentData || !params.intrinsicLum1e6LsunR ? 0 :
+        resolvedStarFracOf(params, this.currentData.structureCtx);
+    const lutKey = `${resolved}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
       this.cachedLut = compileBandLut(obs);
       this.supplements = displaySupplements(obs);
-      const tables = [this.cachedLut.lut, ...this.supplements.map((layer) => layer.lut)];
+      const tables = [stellarGpuTable(this.cachedLut.lut, resolved), ...this.supplements.map((layer) => layer.lut)];
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
       for (const table of tables) sanitise(table, this.owner.notice);
       tables.forEach((table, i) =>
@@ -1406,31 +1413,10 @@ export class RenderResources {
       fullWellElectrons: obs.fullWellElectrons ?? basePreset.fullWellElectrons,
       readNoiseElectrons: obs.readNoiseElectrons ?? basePreset.readNoiseElectrons,
       skyMagArcsec2: obs.skyMagArcsec2 ?? basePreset.skyMagArcsec2,
-      enableDetectorNoise: obs.enableDetectorNoise ?? (obs.viewSurveyMode === 'mode_a' || !obs.viewSurveyMode ? false : basePreset.enableDetectorNoise),
       enableSaturationBleed: obs.enableSaturationBleed ?? basePreset.enableSaturationBleed,
     };
 
     this.opticalCamera = effCamCfg;
-
-    // Physical collecting-area * total-integration-time ratio relative to the preset's nominal calibration
-    const areaRef = Math.max(computeEffectiveCollectingAreaM2(basePreset), 1e-8);
-    const areaCur = Math.max(computeEffectiveCollectingAreaM2(effCamCfg), 1e-8);
-    const expRef = Math.max(basePreset.exposureTimeSec * Math.max(basePreset.stackCount, 1), 1e-5);
-    const expCur = Math.max(effCamCfg.exposureTimeSec * Math.max(effCamCfg.stackCount, 1), 1e-5);
-    const hasExplicitRadiometryOverride =
-      obs.apertureDiameterM !== undefined ||
-      obs.exposureTimeSec !== undefined ||
-      obs.stackCount !== undefined;
-    const camGainMult = hasExplicitRadiometryOverride ? (areaCur / areaRef) * (expCur / expRef) : 1.0;
-
-    // Physical detector noise & full-well mapping into scene nMgy units
-    const radUnit = evaluateDetectorElectronsAndSnr(effCamCfg, 1.0, 1, 1.0);
-    const ePerNmgy = Math.max(radUnit.signalElectrons, 1e-4);
-    const invShotGainNmgy = 1.0 / ePerNmgy;
-    const fullWellNorm = Math.min(
-      Math.max((effCamCfg.fullWellElectrons / Math.max(ePerNmgy / Math.max(effCamCfg.stackCount, 1), 1.0)) * 0.015, 0.55),
-      18.0,
-    );
 
     const spotProj = projectPoint3DToScreen(camera, 0, 0, 0);
     const spotCx = spotProj ? spotProj[0] : camera.width * 0.5;
@@ -1446,23 +1432,21 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
-    co[1] = fullWellNorm;
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     co[3] = Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
 
-    const noisy = calibrated || effCamCfg.enableDetectorNoise || (obs.viewSurveyMode ?? 'mode_a') !== 'mode_a';
-    co[4] = noisy ? 1 : 0;
     co[5] = calibrated ? 1 : 0;
-    if (noisy) {
-      // Linear captures never advance the interactive exposure sequence.
-      const frame = obs.detectorFrame ?? (obs.freezeDetectorNoise || obs.presentMode !== 1 ? 0 : this.detectorFrame++);
-      detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
-    }
+    // Freeze holds the last displayed realisation. Explicit sequence numbers
+    // are reserved for reproducible offscreen measurements.
+    const frame = obs.presentMode === 1
+      ? (obs.freezeDetectorNoise ? this.detectorFrame : ++this.detectorFrame)
+      : obs.detectorFrame ?? (calibrated && !obs.freezeDetectorNoise ? ++this.captureFrame : this.captureFrame);
+    detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
     co[34] = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
       SURVEY_PRESETS[obs.surveyPreset].stretch === 'sdss_rgb' ? 1 : 0;
-    co[6] = Math.min(invShotGainNmgy, 0.05);
-    co[7] = camGainMult * displayAreaRatio(params,camera,obs);
+    // Calibrated surface brightness is independent of exposure and area.
+    co[7] = displayAreaRatio(params,camera,obs);
     co[35] = camera.digitalZoom ?? 1;
 
     co[8] = mbDx;
@@ -2514,7 +2498,7 @@ export class RenderResources {
       throw new RangeError(`Invalid fixture lengths for ${numSplats} splats: ` +
         `${splatsBytes.byteLength} splat bytes, ${residualsBytes.byteLength} residual bytes`);
     }
-    if (fix.rasterMode !== undefined && fix.rasterMode !== 'physical') {
+    if (fix.rasterMode !== undefined && fix.rasterMode !== 'physical' && fix.rasterMode !== 'stellar') {
       throw new RangeError(`Unsupported fixture raster mode: ${fix.rasterMode}`);
     }
     if (!this.device || !this.cullCountPipe || !this.rasterTilesPipe || !this.skyLinearPipe) {
@@ -2545,7 +2529,7 @@ export class RenderResources {
     const dummyParams = { seed } as ProceduralGalaxyParams;
     const linearObs: ObsState = {
       ...fix.obs,
-      presentMode: fix.rasterMode === 'physical' ? 2 : 0,
+      presentMode: fix.rasterMode ? 2 : 0,
       displayPsfSigmaPx: 0,
       enableDeepField: false,
       cirrusStrength: 0,
@@ -2562,6 +2546,8 @@ export class RenderResources {
       tilesY,
       numTiles,
       false,
+      'scene',
+      fix.rasterMode,
     );
 
     const readBytes = w * h * 16;
