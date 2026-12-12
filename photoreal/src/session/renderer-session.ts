@@ -1,3 +1,4 @@
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
 import { galaxyScale, renderGrid } from '../photometric/scene/units';
@@ -72,7 +73,7 @@ export interface LinearReadbackOptions {
 }
 
 export interface ReadbackUnits {
-  fluxUnit: 'nMgy/px';
+  fluxUnit: 'nMgy/px' | 'dimensionless';
   pixelScaleArcsec: number;
   pixelScaleBasis: 'caller-declared' | 'camera';
 }
@@ -247,6 +248,9 @@ export class RendererSession {
   setParams(patch: Partial<ProceduralGalaxyParams>): void {
     const before = galaxyScale(this.params);
     Object.assign(this.params, patch);
+    if (USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined && patch.pitchOffsetDeg === undefined) {
+      this.params.pitchOffsetDeg = absolutePitchOffset(this.params);
+    }
     if (this.camera.orbitDistance) {
       const ratio = galaxyScale(this.params)/before;
       this.camera.orbitDistance /= ratio;
@@ -259,7 +263,9 @@ export class RendererSession {
   applySceneConditioning(input: unknown): boolean {
     const patch = parseSceneConditioning(input);
     const keys = Object.keys(patch) as Array<keyof typeof patch>;
-    if (!keys.some(key => patch[key] !== this.params[key])) return false;
+    if (!keys.some(key => patch[key] !== this.params[key]) &&
+        !(USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined &&
+          absolutePitchOffset(this.params) !== this.params.pitchOffsetDeg)) return false;
     this.setParams(patch);
     return true;
   }
@@ -477,6 +483,7 @@ export class RendererSession {
       const planar = await this.renderer.renderSceneLinearReadback(
         this.params, camSnap, obsSnap, options?.stage, options?.geometryPolicy,
       );
+      if (options?.stage === 'tauV') units.fluxUnit = 'dimensionless';
       return { planar, width, height, stage: options?.stage ?? 'scene', ...units };
     } finally {
       this.scriptedRafActive = prevScripted;
@@ -502,7 +509,7 @@ export interface EncodedReadback extends ReadbackUnits {
 
 export function encodeReadback(r: LinearReadback): EncodedReadback {
   return {
-    shape: [3, r.height, r.width],
+    shape: [r.stage === 'tauV' ? 1 : 3, r.height, r.width],
     b64: planarToBase64(r.planar),
     stage: r.stage,
     fluxUnit: r.fluxUnit,

@@ -3,9 +3,10 @@
 
 // Pass 5: 16x16 Shared-Memory Front-to-Back f32 3DGRT Volumetric Radiative Integrator.
 //   - Fast 14-FLOP 2D screen-space Moffat path for resolved point stars (`ARCHETYPE_POINT_STAR`)
-//   - Flux-conserving 3-Point Gauss-Hermite front-to-back ray-chord quadrature along [t_* - dt, t_* + dt]
+/*gas*///   - Two-point Gaussian chord integration for molecular dust
+/*endgas*//*legacy://   - Flux-conserving 3-Point Gauss-Hermite front-to-back ray-chord quadrature along [t_* - dt, t_* + dt]
 //     for resolved volumetric molecular dust, Stromgren H II nebulae, and AGN outflows (`log2_diam_px > 3.8`)
-//   - Multi-phase ionized gas spectral stratification (inner [O III] 5007 A cavity -> outer Ha/[N II]/[S II] wall & caps)
+*///   - Multi-phase ionized gas spectral stratification (inner [O III] 5007 A cavity -> outer Ha/[N II]/[S II] wall & caps)
 //   - Tier-A 3D Volumetric Dust & PDR In-Scattering: 4-tap Dual-Cascade 96x96x64 3D shadow march + intra-cloud
 //     directional turbulence self-shadow + Draine (2003) 3-band albedo + Wrenninge 3-octave HG + Nubis2 powder rim!
 
@@ -17,13 +18,18 @@
 @group(0) @binding(10) var<uniform> u_vol: VolumetricUniform;
 @group(0) @binding(11) var<storage, read> splat_lights: array<SplatLightCache>;
 
-const CHUNK_SIZE: u32 = 64u;
+/*gas*/@group(0) @binding(14) var t_column: texture_3d<f32>;
+@group(0) @binding(13) var s_column: sampler;
 
-// Compact 6.50 KiB workgroup SRAM layout (<= 8,192 B -> unlocks FULL 4-workgroup / 1,024-thread occupancy per Apple Silicon GPU core!)
-var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
+/*endgas*/const CHUNK_SIZE: u32 = 64u;
+
+/*gas*/var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
+/*endgas*//*legacy:// Compact 6.50 KiB workgroup SRAM layout (<= 8,192 B -> unlocks FULL 4-workgroup / 1,024-thread occupancy per Apple Silicon GPU core!)
+*/var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
 var<workgroup> sh_flux_qmax: array<vec4<f32>, 64>;
-var<workgroup> sh_kd_seed_idx: array<vec4<u32>, 64>;
-var<workgroup> sh_u00: array<vec3<f32>, 64>;
+/*gas*/var<workgroup> sh_kd_seed_idx: array<vec3<u32>, 64>;
+/*endgas*//*legacy:var<workgroup> sh_kd_seed_idx: array<vec4<u32>, 64>;
+*/var<workgroup> sh_u00: array<vec3<f32>, 64>;
 var<workgroup> sh_ux: array<vec3<f32>, 64>;
 var<workgroup> sh_uy: array<vec3<f32>, 64>;
 var<workgroup> sh_dhat_chord: array<vec4<f32>, 64>;
@@ -216,18 +222,23 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       let arch_u = bitcast<u32>(pl.flux_arch.w);
       sh_aabb_arch[tid] = vec2<u32>(xb_u, arch_u);
       sh_flux_qmax[tid] = vec4<f32>(pl.flux_arch.xyz, pl.mu_qmax.w);
-      var packed_aspect = 0u;
-      if (is_full_scene && (arch_u & 7u) == ARCHETYPE_FRACTAL_DUST) {
-        let inv_sx_p = length(pl.a_row0.xyz);
+/*legacy:      var packed_aspect = 0u;
+*/      if (is_full_scene && (arch_u & 7u) == ARCHETYPE_FRACTAL_DUST) {
+/*gas*/        // The eye-to-cloud distance is identical for every ray in the tile.
+        // Store it in the padding of the shared axes to bound shell work.
+        let axes = dust_axes(pl.a_row0.xyz, pl.a_row1.xyz, pl.a_row2.xyz);
+        sh_dust_frame[tid] = vec4<f32>(axes, distance(o_ray_const, pl.mu_qmax.xyz));
+/*endgas*//*legacy:        let inv_sx_p = length(pl.a_row0.xyz);
         let inv_sy_p = length(pl.a_row1.xyz);
         let inv_sz_p = length(pl.a_row2.xyz);
         // Limit compression of the procedural turbulence inside thin disc dust.
         let r_yx_p = select(1.0, clamp(inv_sx_p / max(inv_sy_p, 1e-5), 0.45, 1.0), inv_sx_p >= 1e-5);
         let r_zx_p = select(1.0, clamp(inv_sx_p / max(inv_sz_p, 1e-5), 0.48, 1.0), inv_sx_p >= 1e-5);
         packed_aspect = pack2x16float(vec2<f32>(r_yx_p, r_zx_p));
-      }
-      sh_kd_seed_idx[tid] = vec4<u32>(bitcast<u32>(pl.a_row0.w), bitcast<u32>(pl.a_row2.w), prim_idx, packed_aspect);
-      // Precompute workgroup-shared affine ray-whitening basis ONCE per primitive (or store 2D Moffat star centre in sh_u00!)
+*/      }
+/*gas*/      sh_kd_seed_idx[tid] = vec3<u32>(bitcast<u32>(pl.a_row0.w), bitcast<u32>(pl.a_row2.w), prim_idx);
+/*endgas*//*legacy:      sh_kd_seed_idx[tid] = vec4<u32>(bitcast<u32>(pl.a_row0.w), bitcast<u32>(pl.a_row2.w), prim_idx, packed_aspect);
+*/      // Precompute workgroup-shared affine ray-whitening basis ONCE per primitive (or store 2D Moffat star centre in sh_u00!)
       if (dot(pl.a_row0.xyz, pl.a_row0.xyz) >= 1e-10) {
         if (is_ortho) {
           let do0 = vec3<f32>((xp0 - cx) * inv_s_ortho, (yp0 - cy) * inv_s_ortho, 0.0) - pl.mu_qmax.xyz;
@@ -325,7 +336,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         var u_loc = vec3<f32>(0.0);
         var chord_len = 1.0;
         var dt_norm2 = 1.0;
-        var t_star = 0.0;
+/*gas*/        var chord_dir = sh_dhat_chord[k].xyz;
+/*endgas*/        var t_star = 0.0;
         var axial_offset = 0.0;
         if (is_ortho) {
           u_loc = sh_u00[k] + fx_loc * sh_ux[k] + fy_loc * sh_uy[k];
@@ -338,7 +350,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           let inv_dt_norm = inverseSqrt(dt_norm2);
           t_star = -dot(o_tilde, d_tilde) / dt_norm2;
           u_loc = o_tilde + t_star * d_tilde;
-          axial_offset = t_star;
+/*gas*/          chord_dir = d_tilde * inv_dt_norm;
+/*endgas*/          axial_offset = t_star;
           t_star += o_ray_const.z;
           chord_len = sqrt_d_v_norm2 * inv_dt_norm;
         }
@@ -432,11 +445,11 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             continue;
           }
 
-          // =========================================================================
+/*legacy:          // =========================================================================
           // Resolved Volumetric Gas & Dust Branch (`is_full_scene` on Dust / H II / AGN):
           //   - Zero-spill 2-point Gauss-Hermite density integration -> single Hillaire slab step!
           // =========================================================================
-          let is_vol_cloud =
+*/          let is_vol_cloud =
             is_full_scene &&
             (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW);
 
@@ -455,13 +468,61 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             // Keep full 5-octave parsec-scale MHD turbulence on visible foreground clouds, gating ultra-deep octaves only on faint wings/occluded tails:
             let eff_log2_diam = select(min(log2_diam_px, 4.8), log2_diam_px, g_perp >= 0.022 && max_tr >= 0.05);
 
-            // Single-point crisp ray-midpoint evaluation (eliminates 2-point box-filter high-frequency cancellation
+/*legacy:            // Single-point crisp ray-midpoint evaluation (eliminates 2-point box-filter high-frequency cancellation
             // that previously halved S4/S5 parsec filament Laplacian variance while doubling 3D texture fetches!):
             let aspect_yz = unpack2x16float(ksi.w);
-            var acc_emit_tint = vec3<f32>(1.0);
+*/            var acc_emit_tint = vec3<f32>(1.0);
             var acc_m_tau = 1.0;
             if (arch == ARCHETYPE_FRACTAL_DUST) {
-              let u_turb = vec3<f32>(u_loc.x, u_loc.y * aspect_yz.x, u_loc.z * aspect_yz.y);
+/*gas*/              // Measure one detector pixel perpendicular to the optical axis.
+              // Motion of the closest point along a grazing chord is not a
+              // larger pixel and must not erase resolved transverse structure.
+              // The thin wings converge to the analytic envelope. Skip
+              // the texture reads there and fade out isolated peaks.
+              var dust_density = 1.0;
+              if (detail >= 2.0) {
+                // The Mach law is already projected. Sample once on
+                // the chord. The texture period spans 4 principal sigmas.
+                let axes = sh_dust_frame[k].xyz;
+                let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+                let footprint = pixel * 16.0 / min(axes.x, min(axes.y, axes.z));
+                if (footprint < 64.0) {
+                  let densities = textureSampleLevel(t_column, s_column, u_loc * 0.25 + phase,
+                    log2(max(footprint, 1.0)));
+                  let u = clamp((detail - 2.0) * 4.0, 0.0, 4.0);
+                  let i = min(u32(u), 3u);
+                  dust_density = mix(vec4f(1.0, densities.xyz)[i], densities[i], u - f32(i));
+                }
+              } else if (q_perp < dust_limit()) {
+                if (is_ortho) {
+                  dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
+                } else {
+                  dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail,
+                    sh_dust_frame[k].w, t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
+                }
+                dust_density = mix(dust_density, 1.0, smoothstep(select(1.6, 2.4, CONFINE_DUST), dust_limit(), q_perp));
+              }
+              acc_emit_tint = vec3<f32>(dust_density);
+              if (CONFINE_DUST) {
+                // The same unit-mean field modulates mass and emissivity.
+                // Do not renormalise unresolved columns or add a second sheet.
+                acc_m_tau = dust_density;
+              } else {
+                let axes = sh_dust_frame[k].xyz;
+                let sheet = smoothstep(1.4, 3.2, min(axes.x, axes.y) / axes.z);
+                let core = dust_core(u_loc.z, chord_dir.z);
+                // The closed form assumes an entire Gaussian chord. Near
+                // the eye defer to the clipped shells, blending back as
+                // the cloud subtends a smaller angle.
+                let major = max(axes.x, max(axes.y, axes.z));
+                let far = select(smoothstep(3.0 * major, 14.0 * major, sh_dust_frame[k].w), 1.0, is_ortho);
+                let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+                let unresolved = smoothstep(0.00047, 0.00115, pixel) * clamp(detail, 0.0, 1.0);
+                let envelope = dust_envelope(dust_density, peak_t_pix, far, unresolved, chord_dir.z);
+                // A narrow core keeps the lane continuous. Leave enough mass
+                // at the parent scale height to cover the bulge shoulders.
+                acc_m_tau = mix(envelope, mix(1.0, core, sheet), 0.38 * far);
+/*endgas*//*legacy:              let u_turb = vec3<f32>(u_loc.x, u_loc.y * aspect_yz.x, u_loc.z * aspect_yz.y);
               let fil = eval_dust_filament_3d_tex(t_turb3d, s_turb3d, u_turb, phase, detail, eff_log2_diam);
               acc_m_tau = min(fil, 6.0);
               acc_emit_tint = vec3<f32>(acc_m_tau);
@@ -469,7 +530,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // Roll off mid-IR emission smoothly without changing extinction.
               if (obs.sky_cfg.y > 0.5 && fil > 3.0) {
                 acc_emit_tint = vec3<f32>(3.0 + 3.0*log(fil/3.0));
-              }
+*/              }
             } else if (arch == ARCHETYPE_HII_NEBULA) {
               let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
@@ -580,7 +641,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             }
           } else if (arch == ARCHETYPE_FRACTAL_DUST) {
             let phase = phase_from_seed_u32(seed_k);
-            let g = exp(-0.5 * q_3d) * eval_dust_filament_3d(u_loc, phase, detail);
+/*gas*/            // Only the canonical Python parity path reaches this branch.
+/*endgas*/            let g = exp(-0.5 * q_3d) * eval_dust_filament_3d(u_loc, phase, detail);
             env_emit = g;
             env_tau = g;
           } else if (arch == ARCHETYPE_HII_NEBULA) {
@@ -712,3 +774,153 @@ fn spill_tiles(
     workgroupBarrier();
   }
 }
+/*gas*/
+// Sample the existing curl-warped ridges in physical cloud coordinates.
+// The columns are orthogonal with equal length, so rotating off the grid
+// introduces no preferred stretch. Independent phases break up repeats.
+fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
+  return vec3<f32>(1.0) / max(vec3<f32>(length(a), length(b), length(c)), vec3<f32>(1e-8));
+}
+
+fn dust_texture(q: vec3<f32>) -> vec4<f32> {
+  return textureSampleLevel(t_turb3d, s_turb3d, q, 0.0);
+}
+
+fn dust_sample(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
+  let q = mat3x3<f32>(
+    vec3<f32>(1.0, 2.0, 2.0), vec3<f32>(2.0, 1.0, -2.0), vec3<f32>(-2.0, 2.0, -1.0),
+  ) * (p * 2.1) + phase * 0.318309886;
+  let a = dust_texture(q);
+  var field = dot(a.xy - 0.5, vec2f(1.0, 0.72));
+  // Fade each finer band with its physical footprint. The smooth alpha
+  // channel bends the next set of ridges without imposing a common axis.
+  let fine = 1.0 - smoothstep(0.00047, 0.00115, pixel);
+  let micro = 1.0 - smoothstep(0.00008, 0.00036, pixel);
+  if (fine > 0.0) {
+    let b = dust_texture(q.zxy * 5.71 + a.w * 0.08);
+    field += fine * dot(b.xy - 0.5, vec2f(0.83, 0.60));
+    if (micro > 0.0) {
+      let c = dust_texture(q.yzx * 19.3 + b.w * 0.11);
+      field += micro * dot(c.xy - 0.5, vec2f(0.75, 0.44));
+    }
+  }
+  if (CONFINE_DUST) {
+    // Budget only sub-splat variance. The three filtered bands have
+    // different powers. Normalise their sum before spending the budget.
+    // Measured over 65,536 uniform phases of the filtered RGBA8 bake.
+    let variance = 0.0630 + 0.0436 * fine * fine + 0.0319 * micro * micro;
+    let centre = -0.1544 - 0.1307 * fine - 0.1058 * micro;
+    let strength = clamp(detail / 1.38, 0.0, 1.0) * (1.0 - smoothstep(0.006, 0.020, pixel));
+    let sigma = 0.96 * strength;
+    // Third cumulant of the skewed ridges corrects the lognormal mean.
+    let bias = sigma * sigma * (0.5 - (0.042 - 0.014 * fine - 0.005 * micro) * sigma);
+    return exp(sigma * (field - centre) * inverseSqrt(variance) - bias);
+  }
+  // Round 8 reference for comparisons before the golden rebaseline.
+  // Keep contrast as the finer bands fade. The baked ridges are skewed,
+  // so the Gaussian log-normal correction would change the mean column.
+  // Fit log(mean(exp(sig * field))) over uniformly phased GPU samples
+  // at the band transitions. The browser test checks the filtered volume.
+  let coarse = 1.0 - fine;
+  let bias = 0.57 + coarse * (0.2 + 0.77 * coarse * coarse)
+                  + micro * (0.77 * micro - 0.72);
+  let strength = min(detail / 1.38, 1.0) * (1.0 - smoothstep(0.006, 0.020, pixel));
+  let sig = mix(2.484, 1.601, fine) * strength;
+  return exp(sig * (field * 5.0) - strength * strength * bias);
+}
+
+// Retain the analytic column in tenuous wings. Otherwise a single
+// intermittent ridge can appear as a detached opaque knot. Nearby shells
+// sample fewer independent structures, so temper their contrast too.
+fn dust_envelope(density: f32, tau: f32, far: f32, unresolved: f32, dir_z: f32) -> f32 {
+  let contrast = mix(0.12, mix(0.24, 1.0, far), smoothstep(0.01, 0.18, tau));
+  let envelope = mix(1.0, density, contrast);
+  // Approximate gaps between unresolved knots with the Poisson opacity
+  // (1 - exp(-2)) / 2. Grazing chords cross overlapping ridges, so fade
+  // back to full coverage along the layer. Emissivity uses the full mass.
+  let gaps = smoothstep(0.2, 0.95, abs(dir_z));
+  return envelope * mix(1.0, 0.43233236, unresolved * gaps);
+}
+
+// Embed a cold layer of one quarter the parent height in flattened clouds.
+// In whitened coordinates its density relative to the envelope is
+// 4 exp(-7.5 z²). Average over z = centre_z + t dir_z with t ~ N(0, 1).
+// A ray normal to the sheet sees the same integrated mass.
+fn dust_core(centre_z: f32, dir_z: f32) -> f32 {
+  let inv_var = 1.0 / (1.0 + 15.0 * dir_z * dir_z);
+  return 4.0 * sqrt(inv_var) * exp(-7.5 * centre_z * centre_z * inv_var);
+}
+
+fn dust_chord(
+  centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
+  phase: vec3<f32>, detail: f32, pixel: f32,
+) -> f32 {
+  if (detail <= 1e-4 || pixel >= 0.020) { return 1.0; }
+  // Two equal samples one standard deviation either side of the midpoint
+  // integrate a quadratic density variation against the Gaussian exactly.
+  // Elongate the distant ridges along the cloud tangent. Nearby shells
+  // retain the isotropic field to avoid directional aliasing.
+  let stretched = frame * vec3f(0.68, 0.95, 1.0);
+  let band = dust_frequency(frame);
+  let a = dust_sample((centre + direction) * stretched * band, phase, pixel * band, detail);
+  let b = dust_sample((centre - direction) * stretched * band, phase, pixel * band, detail);
+  return 0.5 * (a + b);
+}
+
+// Close to a flattened cloud, the whitened closest point slides rapidly
+// along the ray as latitude changes. Sampling there stretches even isotropic
+// turbulence into horizontal streaks. Use concentric shells about the eye
+// instead, with Gaussian weights to preserve the analytic foreground column.
+fn dust_foreground(
+  centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
+  phase: vec3<f32>, detail: f32, distance: f32, depth: f32, near: f32, angular_pixel: f32,
+) -> f32 {
+  if (detail <= 1e-4) { return 1.0; }
+  let major = max(frame.x, max(frame.y, frame.z));
+  // Beyond the blend radius the entire cloud uses ordinary quadrature.
+  // Test the shared bound before doing any per-ray shell geometry.
+  var far_density = 1.0;
+  if (distance > 2.5 * major) {
+    far_density = dust_chord(centre, direction, frame, phase, detail, abs(depth) * angular_pixel);
+  }
+  if (distance >= 3.5 * major) { return far_density; }
+  let sigma = length(direction * frame);
+  let blend = smoothstep(2.5 * major, 3.5 * major, distance);
+  // Closely spaced shells keep a single local ridge from dominating
+  // the narrow foreground column when the eye lies inside the cloud.
+  let band = dust_frequency(frame);
+  const shells = 10u;
+  let spacing = (distance + 2.0 * major - near) / f32(shells);
+  var norm = 0.0;
+  var density = 0.0;
+  for (var j = 0u; j < shells; j++) {
+    let t = near + (f32(j) + 0.5) * spacing;
+    let node = (t - depth) / sigma;
+    // Beyond 4.292 sigma the Gaussian weight is below 1e-4.
+    if (abs(node) > 4.291932) { continue; }
+    let weight = exp(-0.5 * node * node);
+    // Increase the local correlation length equally in all directions.
+    let p = (centre + node * direction) * frame * 0.62;
+    density += weight * dust_sample(p * band, phase, t * angular_pixel * band, detail);
+    norm += weight;
+  }
+  if (norm == 0.0) { return 1.0; }
+  return mix(density / norm, far_density, blend);
+}
+
+// A compile-time switch keeps the round 8 reference out of the hot path.
+const CONFINE_DUST = true;
+
+fn dust_limit() -> f32 {
+  // q is squared perpendicular distance in whitened splat coordinates.
+  return select(7.0, 3.0, CONFINE_DUST);
+}
+
+// The coarsest baked period is 1 / (4 * 3 * 2.1) scene units. Keep
+// even the stretched ridges below the cloud diameter and scale the
+// detector footprint with them, so unresolved structure tends to unity.
+fn dust_frequency(frame: vec3f) -> f32 {
+  let radius = max(frame.x, max(frame.y, frame.z));
+  return select(1.0, max(1.7, 0.032 / max(radius, 1e-6)), CONFINE_DUST);
+}
+/*endgas*/

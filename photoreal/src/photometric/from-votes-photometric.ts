@@ -1,3 +1,4 @@
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { tierBudgets } from './subsystems/galaxy-field';
 import type {
   ArtefactOverlayMode,
@@ -336,6 +337,8 @@ export function fromVotesPhotometricFull(
     params.dust = Math.max(params.dust, 0.92);
   }
 
+  // Winding votes constrain an absolute angle, unlike a fresh disc preset.
+  if (USE_GALAXY_POTENTIAL && params.arms > 0) params.pitchOffsetDeg = absolutePitchOffset(params);
   return {
     params,
     cameraPatch: { inclDeg, azDeg, paDeg: paIn, zoom },

@@ -95,11 +95,6 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
         slider.ariaValueText = round(v) + (c.unit ?? '');
         if (document.activeElement !== value) value.value = String(round(v));
       });
-      if (c.caption) {
-        const note = element('small');
-        row.append(note);
-        sync.push(() => { note.textContent = c.caption!(); });
-      }
     } else if (c.options && c.segmented) {
       const group = element('div', 'segments');
       label.removeAttribute('for');
@@ -148,6 +143,11 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       input.onchange = () => change(input.checked);
       row.append(input);
       sync.push(() => { input.checked = !!read(); });
+    }
+    if (c.caption) {
+      const note = element('small');
+      row.append(note);
+      sync.push(() => { note.textContent = c.caption!(); });
     }
   }
   return {row, sync: () => sync.forEach(fn => fn())};

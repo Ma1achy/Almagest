@@ -638,7 +638,7 @@ export const LINEAR_TAPS = {
   [STAGE_TAPS.calibration]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
   [STAGE_TAPS.telescope]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
   scene: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
-} as const satisfies Record<SessionLinearTap, unknown>;
+} as const satisfies Record<Exclude<SessionLinearTap, 'tauV'>, unknown>;
 export type LinearTapName = keyof typeof LINEAR_TAPS;
 
 // Consumer optics consume the scene before the telescope and detector.

@@ -1,6 +1,9 @@
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
 import { filmCamera } from './film/camera';
+import { gasShader } from './physics/gas/shader';
+import { USE_GAS_FIELD } from './physics/galaxy-model';
+import { size as gasSize, columnMips } from './physics/gas/turbulence';
 import { displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -115,7 +118,7 @@ import {
 function resolveShaderImports(src: string): string {
   return resolveWgslModule('entry.wgsl', {
     ...SKY_AND_LENSING_SOURCES,
-    'entry.wgsl': src,
+    'entry.wgsl': gasShader(src, USE_GAS_FIELD),
     'tile-sort.wgsl': tileSortWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,
     '../../rosse-core/noise.wgsl': noiseWgsl,
@@ -344,7 +347,7 @@ export interface ParityFixtureInput {
 }
 
 /** The raster stage reads tiled transport before extra scattering and sky composition. */
-export type LinearSceneStage = LinearTapName;
+export type LinearSceneStage = LinearTapName | 'tauV';
 
 export class PhotometricGalaxyRenderer extends RendererOwner {
   constructor(canvas: HTMLCanvasElement) {
@@ -394,6 +397,8 @@ export class RenderResources {
   // 1-shot baked 128^3 3D astrophysical turbulence texture & repeat trilinear sampler (2.0 MiB)
   private turb3dTex: GPUTexture | null = null;
   private turb3dView: GPUTextureView | null = null;
+  private gasSampler: GPUSampler | null = null;
+  private gasNoise: GPUTexture | null = null;
   private turb3dSampler: GPUSampler | null = null;
 
   // Dual-Cascade 96x96x64 3D Extinction Volume + clamp-to-edge trilinear sampler
@@ -675,6 +680,16 @@ export class RenderResources {
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
     });
     this.turb3dView = this.turb3dTex.createView({ dimension: '3d' });
+    if (USE_GAS_FIELD) {
+      const size = [gasSize, gasSize, gasSize] as const;
+      const levels = columnMips();
+      this.gasNoise = device.createTexture({ size, dimension: '3d', format: 'rgba16float',
+        mipLevelCount: levels.length, usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
+      levels.forEach(({ n, data }, mipLevel) => device.queue.writeTexture({ texture: this.gasNoise!, mipLevel },
+        data, { bytesPerRow: n * 8, rowsPerImage: n }, [n,n,n]));
+      this.gasSampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear',
+        addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
+    }
     this.turb3dSampler = device.createSampler({
       magFilter: 'linear',
       minFilter: 'linear',
@@ -1192,6 +1207,10 @@ export class RenderResources {
       { binding: 9, resource: this.turb3dSampler! },
       { binding: 10, resource: { buffer: this.volUniformBuf! } },
       { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
+      ...(USE_GAS_FIELD ? [
+        { binding: 14, resource: this.gasNoise!.createView() },
+        { binding: 13, resource: this.gasSampler! },
+      ] : []),
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
     this.spillBg = dev.createBindGroup({
@@ -1380,7 +1399,7 @@ export class RenderResources {
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
     // The last word selects display debug output or the mode-2 readback stage.
-    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage].stageWord : dbgMode >>> 0;
+    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage === 'tauV' ? 'raster' : linearStage].stageWord : dbgMode >>> 0;
 
     sanitise(f32.subarray(0, 60), this.owner.notice);
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
@@ -2633,7 +2652,7 @@ export class RenderResources {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
-    if (stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
+    if (stage !== 'tauV' && stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);
     }
     if (
@@ -2722,7 +2741,7 @@ export class RenderResources {
     );
     this.ensureBindGroups();
 
-    const tap = LINEAR_TAPS[stage];
+    const tap = LINEAR_TAPS[stage === 'tauV' ? 'raster' : stage];
     const needsExtraScattering = tap.extraScattering && (obs.godRayStrength ?? 0.85) > 1e-3;
     const volWanted =
       params.subjectMode !== 'star' &&
@@ -2733,7 +2752,7 @@ export class RenderResources {
       params.subjectMode !== 'artefact' &&
       needsExtraScattering;
 
-    const linTex = this.device.createTexture({
+    const linTex = stage === 'tauV' ? null : this.device.createTexture({
       size: [w, h, 1],
       format: 'rgba32float',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
@@ -2787,22 +2806,29 @@ export class RenderResources {
         obs.artefactMode === 'ghost',
       );
     }
-    ctx.linearTarget = linTex;
-    ctx.linearReadback = { buffer: readBuf, bytesPerRow };
-    linearGraph.execute(enc, ctx);
+    if (linTex) {
+      ctx.linearTarget = linTex;
+      ctx.linearReadback = { buffer: readBuf, bytesPerRow };
+      linearGraph.execute(enc, ctx);
+    } else {
+      // The raw raster stores accum_tau_v in w, before scattering and optics.
+      ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
+      fixtureGraph.execute(enc, ctx);
+    }
     this.device.queue.submit([enc.finish()]);
 
     try {
       await this.lease!.map(readBuf);
       this.lease!.check();
       const mapped = new Float32Array(readBuf.getMappedRange());
-      const floatsPerRow = bytesPerRow / 4;
-      const planar = new Float32Array(3 * h * w);
+      const floatsPerRow = linTex ? bytesPerRow / 4 : w * 4;
+      const planar = new Float32Array((linTex ? 3 : 1) * h * w);
       for (let y = 0; y < h; y++) {
         const rowBase = y * floatsPerRow;
         for (let x = 0; x < w; x++) {
           const pix = y * w + x;
           const src = rowBase + x * 4;
+          if (!linTex) { planar[pix] = mapped[src + 3]!; continue; }
           planar[0 * h * w + pix] = mapped[src + 0] ?? 0;
           planar[1 * h * w + pix] = mapped[src + 1] ?? 0;
           planar[2 * h * w + pix] = mapped[src + 2] ?? 0;
@@ -2811,7 +2837,7 @@ export class RenderResources {
       return sanitise(planar, this.owner.notice);
     } finally {
       readBuf.destroy();
-      linTex.destroy();
+      linTex?.destroy();
     }
   }
 

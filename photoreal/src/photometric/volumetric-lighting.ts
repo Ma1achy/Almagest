@@ -234,7 +234,11 @@ export class VolumetricLightingCompiler {
       c0y = (m1 * dynMerger.core0[1] + m2 * dynMerger.core1[1]) * invM;
       c0z = (m1 * dynMerger.core0[2] + m2 * dynMerger.core1[2]) * invM;
     }
-    const e0Xy = dynMerger ? 5.6 : 4.6;
+    // Include the extended HI disc. Four additional e-folds past
+    // the 1 Msun/pc² isophote put even the wings below 0.02 Msun/pc².
+    const gas = ctx.gas?.tables;
+    const e0Xy = dynMerger ? 5.6 : gas ?
+      Math.max(4.6, (gas.profiles.rHI + 4 * gas.profiles.hOut) / gas.kpcPerUnit) : 4.6;
     const e0Z = dynMerger ? 2.4 : 1.65;
 
     const isFly = camera.mode === 'fly';

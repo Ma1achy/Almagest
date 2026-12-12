@@ -38,7 +38,7 @@ describe('renderer contracts', () => {
     type Result = Awaited<ReturnType<RendererSession['readback']>>;
     expectTypeOf<LinearReadbackOptions['stage']>().toEqualTypeOf<SessionLinearTap | undefined>();
     expectTypeOf<Result['stage']>().toEqualTypeOf<SessionLinearTap>();
-    expectTypeOf<Result['fluxUnit']>().toEqualTypeOf<'nMgy/px'>();
+    expectTypeOf<Result['fluxUnit']>().toEqualTypeOf<'nMgy/px' | 'dimensionless'>();
     expectTypeOf<Result['pixelScaleArcsec']>().toEqualTypeOf<number>();
   });
 

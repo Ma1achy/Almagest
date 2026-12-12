@@ -1,3 +1,4 @@
+import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
@@ -636,7 +637,8 @@ export function emitDiffuseStellarSubsystem(
       const sB = Math.sin(ctx.barAngleRad);
       const chi = ctx.winding;
       const bp = p.bpPseudobulge ?? 0;
-      const aX2 = 0.17 * bLen;
+      const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
+      const stellarExtent = ctx.rings ? 1 : 1.25;
       const bX2 = 0.76 * aX2;
       const qRad = p.quenchRadius ?? 0;
       const x2Unquenched = 1.0 - smoothstep01(0.05, 0.30, qRad);
@@ -672,10 +674,10 @@ export function emitDiffuseStellarSubsystem(
         const o = i * 11;
 
         if (isX2Nuc) {
-          // Orthogonal x2 ILR nuclear stellar ring (a_x2 = 0.22 R_bar, q = 0.80)
+          // Orthogonal x2 ILR nuclear stellar ring
           const th = (u + 1.0) * Math.PI;
-          const lx = (bX2 * 1.25 + gLat * 0.024 * bLen) * Math.cos(th);
-          const ly = (aX2 * 1.25 + gLat * 0.024 * bLen) * Math.sin(th);
+          const lx = (bX2 * stellarExtent + gLat * 0.024 * bLen) * Math.cos(th);
+          const ly = (aX2 * stellarExtent + gLat * 0.024 * bLen) * Math.sin(th);
           const ltx = -bX2 * Math.sin(th);
           const lty = aX2 * Math.cos(th);
           coords[o + 0] = cB * lx - sB * ly;
@@ -778,6 +780,8 @@ export function emitDiffuseStellarSubsystem(
       const rBarRef = Math.max(p.barLen, 0.25) * BAR_TIP_R;
       const rInnerBase = 0.38 * (1.0 - ctx.wBar) + ctx.wBar * Math.max(p.ringR, rBarRef);
       const rInnerSmooth = Math.max(p.ringR, 0.28) * (1.0 - ctx.wBar) + rInnerBase * ctx.wBar;
+      // Unbarred and unrestricted rings remain hand-placed.
+      const resonances = !p.unrestricted && barVal > 0 ? ctx.rings : null;
       const wOlrGate =
         p.unrestricted || p.nRings > 1
           ? 0.0
@@ -808,12 +812,13 @@ export function emitDiffuseStellarSubsystem(
         if (lum <= 1e-9) continue;
 
         const rk = i % nRingsEff;
-        const rMajor = isOuterOlr
-          ? Math.min(rInnerSmooth * 2.19, 3.25)
-          : rInnerSmooth * (1.0 + 0.52 * rk);
-        const qAxis = isOuterOlr ? 0.82 : 1.0 - 0.12 * ctx.wBar;
-        const aEll = isOuterOlr && isR1Perp ? rMajor * qAxis : rMajor;
-        const bEll = isOuterOlr && isR1Perp ? rMajor : rMajor * qAxis;
+        const outer = isOuterOlr || (resonances !== null && rk === 1);
+        const rMajor = outer
+          ? (resonances?.outer ?? Math.min(rInnerSmooth * 2.19, 3.25))
+          : (resonances?.inner ?? rInnerSmooth * (1.0 + 0.52 * rk));
+        const qAxis = outer ? 0.82 : 1.0 - 0.12 * ctx.wBar;
+        const aEll = outer && isR1Perp ? rMajor * qAxis : rMajor;
+        const bEll = outer && isR1Perp ? rMajor : rMajor * qAxis;
 
         const th = 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_STELLAR, id, 0);
         const gR = boxMullerF32(
@@ -824,7 +829,7 @@ export function emitDiffuseStellarSubsystem(
           randF32(seed, STREAM_PHOTO_STELLAR, id, 3),
           randF32(seed, STREAM_PHOTO_STELLAR, id, 4),
         );
-        const radSpread = 1.0 + gR * (isOuterOlr ? 0.055 : 0.062);
+        const radSpread = 1.0 + gR * (outer ? 0.055 : 0.062);
         const lx = aEll * radSpread * Math.cos(th);
         const ly = bEll * radSpread * Math.sin(th);
         const x = cB * lx - sB * ly;
@@ -841,7 +846,7 @@ export function emitDiffuseStellarSubsystem(
           ctx,
           r,
           Math.abs(gZ) * p.thick,
-          isOuterOlr ? 0.45 : 0.68,
+          outer ? 0.45 : 0.68,
           randF32(seed, STREAM_PHOTO_STELLAR, id, 5),
         );
 
@@ -927,7 +932,7 @@ export function emitDiffuseStellarSubsystem(
       const u1 = Math.max(randF32(seed, STREAM_PHOTO_STELLAR, id, 0), 1e-6);
       const u2 = Math.max(randF32(seed, STREAM_PHOTO_STELLAR, id, 1), 1e-6);
       const hR = isThick ? 1.18 : 1.0;
-      let r = Math.min(-(Math.log(u1) + Math.log(u2)) * 0.55 * hR, 4.75);
+      let r = Math.min(-(Math.log(u1) + Math.log(u2)) * SCENE_RD * hR, 4.75);
       let phi = 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_STELLAR, id, 2);
 
       if (lop > 1e-3) {

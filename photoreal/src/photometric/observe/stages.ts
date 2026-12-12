@@ -24,4 +24,4 @@ export type StageTap = (typeof STAGE_TAPS)[PhysicalStage];
 
 /** Raster, scene and optics share nMgy per render pixel. */
 export type SessionLinearTap =
-  'raster' | typeof STAGE_TAPS.propagation | typeof STAGE_TAPS.telescope | typeof STAGE_TAPS.calibration;
+  'tauV' | 'raster' | typeof STAGE_TAPS.propagation | typeof STAGE_TAPS.telescope | typeof STAGE_TAPS.calibration;

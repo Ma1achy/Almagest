@@ -1,3 +1,4 @@
+import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { reciprocityWarning, filmDevice, stockOptions, trackedSeconds } from '../photometric/film/device';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
@@ -60,6 +61,7 @@ const surveys: Partial<Record<ViewSurveyModeId, SurveyPresetId>> = {
 };
 
 export function createSchema(session: RendererSession, actions: {
+  setExperiment(key: 'g1b' | 'g2', enabled: boolean): void;
   applyPreset(id: string): void;
   runSurprise(): void;
   togglePointerLock(): void;
@@ -79,6 +81,10 @@ export function createSchema(session: RendererSession, actions: {
       add(id, label, {
         read: () => target[id] as Value,
         write: value => {
+          if (id === 'pitchDeg' && USE_GALAXY_POTENTIAL) {
+            session.setParams({pitchDeg: Number(value)});
+            return;
+          }
           Reflect.set(target, id, value);
           if (scope === 'params') {
             if (id === 'arms' && Number(value) > 6) params.unrestricted = true;
@@ -149,6 +155,19 @@ export function createSchema(session: RendererSession, actions: {
   o('dustAlbedo', 'Dust reflectivity', {range: [0, .92, .01], help: 'Dust albedo ω_V, the fraction scattered rather than absorbed (Draine 03).'});
   o('hgAnisotropyG', 'Forward scattering', {range: [-.5, .9, .01], help: 'Positive g_HG favours scattering along the incident ray.'});
   o('multiScatterBoost', 'Cloud glow', {range: [.2, 1.6, .02], kind: 'artistic', help: 'Boosts light scattered more than once.'});
+
+  section = 'Experimental';
+  defaults = {};
+  add('g1b', 'G1b · Galaxy potential', {
+    transient: true, read: () => USE_GALAXY_POTENTIAL,
+    write: value => actions.setExperiment('g1b', !!value),
+    caption: () => 'Use gravity to shape spiral arms and rings. Reloads the scene.',
+  });
+  add('g2', 'G2 · Volumetric gas', {
+    transient: true, read: () => USE_GAS_FIELD,
+    write: value => actions.setExperiment('g2', !!value),
+    caption: () => 'Trace dust through 3D gas clouds. Reloads the scene.',
+  });
 
   section = 'Merger';
   defaults = {};
