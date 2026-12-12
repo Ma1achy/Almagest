@@ -399,21 +399,21 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
     var<private> u_sky:Sky;
     @group(0) @binding(0) var<storage,read> telescope_flux:array<vec4<f32>>;
     @group(0) @binding(1) var<storage,read_write> pixels:array<vec4<f32>>;
-    ${detector.slice(detector.indexOf('fn detector_bleed'))}
+    ${detector.slice(detector.indexOf('fn optical_at'), detector.indexOf('fn expose'))}
     @compute @workgroup_size(1)
     fn main(@builtin(global_invocation_id) id:vec3<u32>){
-      obs.screen_cfg=vec4<f32>(3,15,0,0);
+      obs.screen_cfg=vec4<f32>(2,16,0,0);
       obs.display_weights=vec4<f32>(1);
       u_cam_opt.opt0.y=1.0;
       u_cam_opt.opt3.z=select(1.0,0.0,id.x==2u);
       u_sky.sky_fx_cfg.w=select(0.72,0.0,id.x==3u);
-      pixels[id.x]=vec4<f32>(detector_bleed(min(id.x,1u),0u),1);
+      pixels[id.x]=vec4<f32>(column_spill(vec2<i32>(i32(min(id.x,1u))-1,-7),1.0,1.0,vec3<f32>(1),vec3<f32>(0),20.0),1);
     }`;
   const flux = new Float32Array(180);
   const pixels = new Float32Array(16);
   const exec = new WgslExec(new WgslParser().parse(code));
   for (const level of [5, 600]) {
-    flux[4 * 22] = level;
+    flux[4 * 15] = level;
     exec.dispatchWorkgroups('main', 4, { 0: [flux, pixels] });
     expect(pixels[4]! > 0).toBe(level === 600);
     for (const i of [0, 8, 12]) expect(pixels[i]).toBe(0);

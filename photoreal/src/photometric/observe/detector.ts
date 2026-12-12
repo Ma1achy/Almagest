@@ -69,14 +69,6 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
   return column * p.intrinsicLum1e6LsunR * 1e6 / (1000*galaxyScale(p))**2 * ab(4.65 + 21.572);
 }
 
-// Illustrative warm + hot fractions, not measured defect maps. The key also
-// identifies the physical sensor, independent of the galaxy or exposure seed.
-const defects: Record<string, number> = {
-  hst_acs: .001, jwst_nircam: .0004, jwst_miri: .0015, roman_wfi: .0003,
-  euclid_vis: .0005, galex_uv: 0, sdss_2p5m: .0006, decals_decam: .0004,
-  amateur_cmos: .002, ideal_space: 0, human_eye: 0,
-};
-
 export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, obs: ObsState,
   camera: CameraState, params: ProceduralGalaxyParams, bands: readonly number[], frame: number) {
   const scale = computeCameraPixelScaleArcsec(cam);
@@ -90,21 +82,22 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
     const band = obs.surveyPreset === 'custom_lambda' ? undefined :
       REGISTERED_BANDS.find(f => f.id === obs.bandIds[b] && f.instrument === cam.instrument);
     const measured = obs.observerLocation === 'in_situ' ? undefined : band?.skyMagArcsec2;
+    // A measured band background already includes the observatory sky.
+    // Only the camera's missing near-clip column is additional.
+    const surface = measured == null ? sky.total : ab(measured) + sky.galactic;
     const budget = evaluateDetectorElectronsAndSnr({...cam, stackCount: 1,
       darkCurrentEPerSec: band?.darkCurrentEPerSec ?? cam.darkCurrentEPerSec,
-      skyMagArcsec2: obs.skyMagArcsec2 ?? measured ?? 22.5 - 2.5*Math.log10(sky.total)},
+      skyMagArcsec2: obs.skyMagArcsec2 ?? 22.5 - 2.5*Math.log10(surface)},
       1, b, 1, band?.zeroPoint);
     out[16+b] = budget.signalElectrons;
     out[20+b] = budget.skyElectronsPerPx + budget.darkElectronsPerPx;
   }
   // Zero well selects Poisson event counting, bypassing charge storage and ADC.
-  out[19] = cam.detectorType === 'mcp' ? 0 : cam.fullWellElectrons;
+  out[19] = cam.detectorType === 'mcp' || cam.detectorType === 'ideal' ? 0 : cam.fullWellElectrons;
   out[23] = cam.readNoiseElectrons;
   // pixel_flux returns a mean. Convert it to integrated native flux once.
   const pitch = scale / renderGrid(params, camera, obs).pixelScaleArcsec;
   out.set([pitch, pitch ** 2, cam.gainEPerAdu, n], 24);
-  const density = defects[cam.presetId] ?? 0;
-  out.set([density, density ? .0075 : 0, cam.exposureTimeSec, Object.keys(PHYSICAL_CAMERA_PRESETS).indexOf(cam.presetId)], 28);
   new Uint32Array(out.buffer, out.byteOffset)[32] = frame;
   out[33] = cam.darkCurrentEPerSec * cam.exposureTimeSec;
 }

@@ -56,6 +56,7 @@ export class RendererOwner {
     const lease = this.gpu.lease;
     const resources = this.current;
     if (!lease) return run(resources);
+    this.gpu.beginReadback();
     try {
       const result = await lease.scope('Readback', () => run(resources));
       await lease.settled();

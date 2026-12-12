@@ -1,4 +1,5 @@
 // #import ./tile-sort.wgsl
+// #import ./sky-and-lensing/hash.wgsl
 
 // Pass 5: 16x16 Shared-Memory Front-to-Back f32 3DGRT Volumetric Radiative Integrator.
 //   - Fast 14-FLOP 2D screen-space Moffat path for resolved point stars (`ARCHETYPE_POINT_STAR`)
@@ -29,6 +30,29 @@ var<workgroup> sh_dhat_chord: array<vec4<f32>, 64>;
 var<workgroup> sh_tile_meta: vec2<u32>;
 var<workgroup> sh_any_alive: atomic<u32>;
 var<workgroup> sh_alive_flag: u32;
+
+// Tonry & Schneider (1988). A Poisson draw with N_eff = F/Lbar
+// multiplies all continuum bands of this population together. Thus each
+// variance is F_band * Lbar_band, also after foreground transmission.
+// Use the material position at the Gaussian chord maximum. Quantising the
+// footprint in octaves keeps the lattice stationary during a dolly. Its
+// diagonal is shorter than the separation of adjacent chief rays.
+fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
+  let count = column * pitch * pitch / norm;
+  if (count <= 0.0) { return vec3<f32>(1); }
+  let origin = vec3<f32>(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+  let world = origin + view.x*obs.cam_r0.xyz + view.y*obs.cam_r1.xyz + view.z*obs.cam_r2.xyz;
+  // Stagger octave changes across populations to avoid a galaxy-wide
+  // resample at a single zoom threshold.
+  let phase = material & 0xfffu;
+  let level = floor(log2(pitch / norm) - f32(phase)/4096.0) - 1.0;
+  let cell = vec3<i32>(floor(world * exp2(-level)));
+  let salt = phase ^ obs.counts_pad.y ^ (bitcast<u32>(i32(level))*0x9e3779b9u);
+  let h = pcg3d_voxel(cell.x,cell.y,cell.z,salt);
+  let stars = photon_count(count,u32_to_u01(h.z),normal_pair(h).x);
+  let f = vec3<u32>(material >> 12u,material >> 18u,material >> 24u) & vec3<u32>(63u);
+  return vec3<f32>(1) + vec3<f32>(f) / 63.0 * (stars/count - 1.0);
+}
 
 fn misses_perspective_tile(
   ray_origin: vec3<f32>,
@@ -302,6 +326,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         var chord_len = 1.0;
         var dt_norm2 = 1.0;
         var t_star = 0.0;
+        var axial_offset = 0.0;
         if (is_ortho) {
           u_loc = sh_u00[k] + fx_loc * sh_ux[k] + fy_loc * sh_uy[k];
           let dc = sh_dhat_chord[k];
@@ -313,6 +338,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           let inv_dt_norm = inverseSqrt(dt_norm2);
           t_star = -dot(o_tilde, d_tilde) / dt_norm2;
           u_loc = o_tilde + t_star * d_tilde;
+          axial_offset = t_star;
           t_star += o_ray_const.z;
           chord_len = sqrt_d_v_norm2 * inv_dt_norm;
         }
@@ -344,7 +370,21 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
           let ksi = sh_kd_seed_idx[k];
           let kd_unpacked = unpack2x16float(ksi.x);
-          let kappa_v = kd_unpacked.x;
+          let stellar = (arch_word & (1u << 23u)) != 0u;
+          let kappa_v = select(kd_unpacked.x, 0.0, stellar);
+          // For a clipped chord use the conditional mean depth of the
+          // surviving Gaussian, including when the observer is inside it.
+          var correction = 0.0;
+          if (stellar && !is_ortho) {
+            let q = (near_clip - t_star) * sqrt(dt_norm2);
+            if (q > -4.25) {
+              correction = 0.39894228 * exp(-0.5*q*q) * sqrt_d_v_norm2 / (dt_norm2 * chord_len);
+            }
+          }
+          // Keep the small pivot-relative offset separate from the large
+          // eye distance until after rotation to preserve the material key.
+          let pitch = select((t_star+correction)/obs.reserved0.y,inv_s_ortho,is_ortho);
+          let view = vec3<f32>((vec2<f32>(xp,yp)-vec2<f32>(cx,cy))*pitch,-axial_offset-correction);
           let detail = kd_unpacked.y;
           let flux_k = fq_k.xyz;
           let seed_k = ksi.y;
@@ -383,7 +423,11 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 integral = dot(vec4<f32>(0.25),exp(-0.5*q));
               }
               overdraw += 1.0;
-              accum_rgb += trans_rgb * flux_k * (chord_emit * integral);
+              var light = flux_k * (chord_emit * integral);
+              if (stellar) {
+                light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
+              }
+              accum_rgb += trans_rgb * light;
             }
             continue;
           }
@@ -565,18 +609,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             }
             let q_taper_sc = select(1.0, smoothstep(q_max_k, q_max_k * 0.45, q_3d), is_full_scene);
             let king = ((0.62 * 2.2 * exp(-1.1 * q_sc)) + 0.38 * 0.65 * exp(-0.36 * q_sc)) * q_taper_sc * unres_fade;
-            var gran = 1.0;
-            if (detail > 1e-4 && unres_fade > 1e-3) {
-              var ng = 0.5;
-              if (is_full_scene) {
-                let ph_sc = phase * 0.318309886;
-                ng = textureSampleLevel(t_turb3d, s_turb3d, u_loc * 1.45 + ph_sc * 1.73, 0.0).w;
-              } else {
-                ng = vnoise3_f32(u_loc * 3.4 + phase * 6.13, 0x165667b1u);
-              }
-              gran = mix(1.0, clamp(0.52 + 1.32 * ng * ng, 0.32, 2.15), clamp(detail, 0.0, 1.0));
-            }
-            env_emit = king * gran;
+            env_emit = king;
             env_tau = 0.0;
           } else if (arch == ARCHETYPE_POINT_STAR) {
             env_emit = 0.84 * 1.35 * exp(-0.675 * q_3d) + 0.16 * 0.32 * exp(-0.16 * q_3d);
@@ -588,7 +621,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             env_tau = g;
           }
 
-          let emit_rgb = select(flux_k * (chord_emit * env_emit), vec3<f32>(0.0), is_scatter_debug);
+          var emit_rgb = select(flux_k * (chord_emit * env_emit), vec3<f32>(0.0), is_scatter_debug);
+          if (stellar) {
+            emit_rgb *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
+          }
           let tau_v = clamp(kappa_v * chord_tau * env_tau, 0.0, 18.0);
           if (tau_v > 1e-5) {
             let tau_rgb = tau_v * k_ext;

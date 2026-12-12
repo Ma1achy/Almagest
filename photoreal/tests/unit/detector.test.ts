@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
+import detector from '../../src/shaders/photometric/sky-and-lensing/hash.wgsl?raw';
 import { evaluateDetectorElectronsAndSnr, PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
 import { detectorUniforms, extragalactic, localForeground, skyComponents } from '../../src/photometric/observe/detector';
 import { PRESETS } from '../../src/photometric/generated/config';
@@ -22,7 +22,7 @@ it('counts photons and independent readouts before averaging the stack', () => {
 // Run the production WGSL sampler with stratified quantiles, so the test is
 // deterministic even in the low-count tail and requires no live GPU.
 it.each([.5, 5, 50, 5000])('samples the Poisson moments at %f electrons', mu => {
-  const code = detector.slice(detector.indexOf('fn photon_count'), detector.indexOf('fn optical_at')) + `
+  const code = detector.slice(detector.indexOf('fn photon_count')) + `
     @group(0) @binding(0) var<storage,read> samples:array<vec2<f32>>;
     @group(0) @binding(1) var<storage,read_write> result:array<f32>;
     @compute @workgroup_size(1)

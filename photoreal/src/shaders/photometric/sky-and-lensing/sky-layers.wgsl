@@ -151,10 +151,10 @@ fn eval_deep_field_shell_3d(
         // Steep Schechter + group-brightest luminosity draw
         let u_lum_g = u32_to_u01(h0.x ^ h2.y);
         let lum_draw = 0.18 + 3.10 * pow(u_lum_g, 2.7) + select(0.0, 4.2 * pow((u_lum_g - 0.90) / 0.10, 2.2), u_lum_g > 0.90);
-        // Cosmological AB f_nu Tolman dimming (1+z)^-3 combined with van der Wel+14 / Madau-Dickinson+14
-        // cosmic-noon size-luminosity surface-brightness evolution (1 + min(z, 3.0))^1.95 so HUDF/JADES z=1..5 galaxies remain genuinely visible!
-        let cosmic_sb_evol = pow(1.0 + min(z_gal, 3.0), 1.95);
-        let tolman = cosmic_sb_evol / pow(1.0 + z_gal, 3.0);
+        // Hogg (1999), eqs. 21–22. Tolman dims bolometric radiance by
+        // (1+z)^4. The observed bandwidth contracts by 1+z for AB I_nu.
+        let stretch = 1.0 + z_gal;
+        let tolman = stretch / pow(stretch, 4.0);
 
         // Sub-pixel Nyquist anti-aliasing gate only below 2 px radius (keeps Mode A HST/JWST deep-field sharp!)
         let r_gal_px = gal_ang_rad * px_per_rad;

@@ -231,7 +231,6 @@ export class RendererSession {
     obs.lensMode = 'single';
     obs.lensLock = true;
     obs.artefactMode = 'none';
-    obs.starRings = 0.0;
     obs.ccdBleed = 0.0;
     if (specObsPatch) {
       this.setObs(specObsPatch);
@@ -411,7 +410,7 @@ export class RendererSession {
    * drawn (clean, or the GPU queue is saturated and the frame is coalesced onto the next one).
    */
   frame(now: number): FrameTelemetry | null {
-    if (!(this.dirty || this.continuousRender)) {
+    if (!(this.dirty || this.continuousRender || (this.obs.presentMode === 1 && !this.obs.freezeDetectorNoise))) {
       this.perfMonitor.notifyIdleTick();
       return null;
     }

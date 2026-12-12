@@ -245,13 +245,12 @@ export function compileLensAndSkyUniforms(
   const zInnerSrc = Math.max(zLens + 0.18, 0.28 + 0.26 * zSrc);
   const etaInnerRing = lensingDistanceRatioEta(zLens, Math.min(zInnerSrc, zSrc * 0.82)) / Math.max(etaPrimary, 0.1);
 
-  // Smooth C1 elliptical weight (eliminates 0 -> 0.55 SBF cliff at bulge = 0.75!)
+  // Smooth elliptical weight
   const armAct = params.armStrength * Math.min(Math.max(0, Math.round(params.arms)), 1);
   const tBulge = Math.min(Math.max((params.bulge - 0.55) / 0.33, 0.0), 1.0);
   const tArm = Math.min(Math.max(armAct / 0.28, 0.0), 1.0);
   const wEll = tBulge * tBulge * (3.0 - 2.0 * tBulge) * (1.0 - tArm * tArm * (3.0 - 2.0 * tArm));
   const isEllip = wEll;
-  const sbfStrength = params.sbfStrength ?? 0.55;
 
   const effLambdas = resolveBandWavelengthsUm(obs);
   const extra = new Float32Array(new ArrayBuffer(128));
@@ -280,13 +279,13 @@ export function compileLensAndSkyUniforms(
   );
   // vec4 5 (indices 20..23): cosmological distance ratios + dynamical mTime + lens scale px
   extra.set([etaPrimary, etaInnerRing, params.mTime ?? 10.0, sLensPx], 20);
-  // vec4 6 (indices 24..27): SBF grain, IFN cirrus (off in canonical linear readback unless explicitly requested), pupil glare rings, CCD bleed
+  // vec4 6 (indices 24..27): reserved, IFN cirrus, reserved, CCD bleed
   const defaultCirrus = obs.presentMode === 2 ? 0.0 : 0.04;
   extra.set(
     [
-      sbfStrength,
+      0,
       obs.cirrusStrength ?? defaultCirrus,
-      obs.starRings ?? 0.0,
+      0,
       obs.ccdBleed ?? 0.0,
     ],
     24,
@@ -304,17 +303,15 @@ export function compileLensAndSkyUniforms(
 
   const isModeA = (obs.viewSurveyMode ?? 'mode_a') === 'mode_a';
   let effSpikeIdx = spikeModeToIndex(obs.spikeMode);
-  let effSpikeStr = obs.spikeStrength ?? 0.85;
+  let effSpikeStr = 1;
   if (isModeA && obs.telescopeOptics !== undefined) {
     if (obs.telescopeOptics === 'off') {
       effSpikeIdx = 3; // clean (0 diffraction spikes, perfect optics)
       effSpikeStr = 0.0;
     } else if (obs.telescopeOptics === 'hst') {
       effSpikeIdx = 1; // HST 4-vane spider spikes
-      effSpikeStr = obs.spikeStrength ?? 0.85;
     } else if (obs.telescopeOptics === 'jwst') {
       effSpikeIdx = 0; // JWST 6+2 hexagonal spikes
-      effSpikeStr = obs.spikeStrength ?? 0.85;
     }
   }
 

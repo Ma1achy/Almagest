@@ -652,10 +652,36 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let packed_x_px = u32(px_min_i + 16384) | (u32(px_max_i + 16384) << 16u);
   let py_min4_u = u32(clamp(i32(floor(max(cy_bound_px - ext_y, 0.0) * 0.25)), 0, 1023));
   let py_max4_u = u32(clamp(i32(ceil(max(cy_bound_px + ext_y, 0.0) * 0.25)), 0, 1023));
-  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kappa_v_vol, micro_detail)));
+  // Stellar splats without extinction have a spare half word. Store log2
+  // effective stellar density there to span both clusters and diffuse haloes.
+  // Bit 23 distinguishes it from opacity. Preserve the projected buffer ABI.
+  var kd = kappa_v_vol;
+  var stellar_flag = 0u;
+  var material = phase_u;
+  if (is_full_scene && debug_mode == 0u && !is_dust_emit && kappa_v_vol == 0.0 &&
+      (archetype == ARCHETYPE_DIFFUSE_STELLAR || archetype == ARCHETYPE_STAR_CLUSTER)) {
+    let ia = find_interval(u_vec.x, LUT_AGE, BAND_LUT_N_AGE);
+    let lbar = mix(band_lut[BAND_LUT_HEADER_VEC4S + u32(ia.x)].w,
+                    band_lut[BAND_LUT_HEADER_VEC4S + u32(ia.y)].w, ia.z);
+    let amp = softplus_f32(log_amp) * w_lod;
+    if (lbar > 0.0 && amp > 0.0) {
+      stellar_flag = 1u << 23u;
+      kd = log2(amp / (6.28318530718 * vol_conv * lbar));
+      // A nebular line is not an independent star. Keep its mean unchanged.
+      var fraction = vec3<f32>(1.0);
+      if (dust_or_neb > 0.0) {
+        let continuum = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, 0.0, false);
+        fraction = clamp(continuum / max(emitted,vec3<f32>(1e-30)),vec3<f32>(0),vec3<f32>(1));
+      }
+      let f = vec3<u32>(round(fraction * 63.0));
+      // Keep the exponent finite when carried through a float buffer.
+      material = (phase_u & 0xfffu) | (f.x << 12u) | (f.y << 18u) | (f.z << 24u);
+    }
+  }
+  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kd, micro_detail)));
   let arch_flags_u =
     (archetype & 0x7u) |
-    (py_min4_u << 3u) |
+    stellar_flag | (py_min4_u << 3u) |
     (py_max4_u << 13u) |
     (log2_q8 << 24u);
 
@@ -663,7 +689,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     vec4<f32>(mu_v, q_max),
     vec4<f32>(a0, packed_kd),
     vec4<f32>(a1, bitcast<f32>(packed_x_px)),
-    vec4<f32>(a2, bitcast<f32>(phase_u)),
+    vec4<f32>(a2, bitcast<f32>(material)),
     vec4<f32>(emitted * norm_vol, bitcast<f32>(arch_flags_u)),
   );
 

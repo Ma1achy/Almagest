@@ -51,7 +51,9 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const device = instrumentFor(obs);
   const pitch = device.pixelSizeUm / 1000;
   const fpx = fly ? cameraFocalPx(c) : cameraScalePx(c)*d;
-  const f = device.presetId === 'ideal_space' || fly ? fpx*pitch : device.focalLengthM*1000;
+  // A wide fly view of a fixed instrument is a mosaic. Shrinking the
+  // telescope to fit the viewport would saturate each well with sky alone.
+  const f = device.presetId === 'ideal_space' ? fpx*pitch : device.focalLengthM*1000;
   const focalLength_mm = c.deviceId === device.presetId && c.focalLength_mm ? c.focalLength_mm : f;
   const framingCrop = c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : fpx*pitch/focalLength_mm;
   const factor = framingCrop * (c.digitalZoom ?? 1);

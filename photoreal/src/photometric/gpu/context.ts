@@ -150,7 +150,7 @@ export class GpuContext {
   private fault?: Fault;
   private slowFrames = 0;
   private lastCompletionMs = 0;
-  private pauseEpoch = 0;
+  private timingEpoch = 0;
   private reducedFeatures = false;
   private reason = '';
 
@@ -181,7 +181,7 @@ export class GpuContext {
   setPaused(paused: boolean) {
     if (paused === this.paused) return;
     this.paused = paused;
-    this.pauseEpoch++;
+    this.timingEpoch++;
     if (!paused && this.phase === 'reconnecting' && !this.timer) void this.connect();
     this.onChange();
   }
@@ -301,10 +301,18 @@ export class GpuContext {
     this.onChange();
   }
 
+  // GPU timings include time spent preparing an offscreen capture on the
+  // main thread. A quality change here would destroy the pending map.
+  beginReadback() {
+    this.timingEpoch++;
+    this.slowFrames = 0;
+  }
+
   submitted(done: Promise<void>) {
     const lease = this.lease!;
     const start = performance.now();
-    const epoch = this.pauseEpoch;
+    const cold = this.frames === 0;
+    const epoch = this.timingEpoch;
     void done.then(async () => {
       lease.check();
       // Queue fences include all earlier submissions. Charge a shared stall
@@ -321,7 +329,7 @@ export class GpuContext {
       this.failures = 0;
       this.status('');
       // Capture still waits for the fence and validation, and handles real failures.
-      if (this.captureMode || this.paused || epoch !== this.pauseEpoch) return;
+      if (cold || this.captureMode || this.paused || epoch !== this.timingEpoch) return;
       this.slowFrames = elapsed > 900 ? this.slowFrames + 1 : 0;
       if (this.slowFrames >= 2 && lease.tier < 2) lease.fail(new MemoryPressure('Slow graphics frames'));
     }, lease.fail);

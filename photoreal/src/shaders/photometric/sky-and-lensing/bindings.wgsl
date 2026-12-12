@@ -15,16 +15,16 @@ struct SkyLensExtraUniform {
   band_lambdas_mode: vec4<f32>,
   // vec4 5: x = eta_z_primary, y = eta_inner_ratio, z = m_time_epoch, w = s_lens_px
   lens_cosmo_time: vec4<f32>,
-  // vec4 6: x = sbf_strength, y = cirrus_strength, z = star_rings, w = ccd_bleed
+  // vec4 6: x = reserved, y = cirrus_strength, z = reserved, w = ccd_bleed
   sky_fx_cfg: vec4<f32>,
   // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
 }
 
 struct CameraOpticsUniform {
-  // x = camera optics flag, y = full_well_norm, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=lupton, 1=filmic_aces)
+  // x = camera optics flag, y = reserved, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=lupton, 1=filmic_aces)
   opt0: vec4<f32>,
-  // x = enable_cam_noise (0/1), y = calibrated tap, z = inv_shot_gain_nmgy, w = cam_exposure_gain_mult
+  // x = reserved, y = calibrated tap, z = reserved, w = display_area_ratio
   opt1: vec4<f32>,
   // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = encoding (0 SDR, 1 extended, 2 PQ)
   opt2: vec4<f32>,
@@ -33,7 +33,7 @@ struct CameraOpticsUniform {
   conversion: vec4<f32>, // electrons/nMgy in each band, well
   background: vec4<f32>, // sky + dark electrons per exposure, read RMS
   sampling: vec4<f32>, // display pitch, optical units to nMgy, e-/ADU, exposures
-  sensor: vec4<f32>, // defect probability, PRNU rms, seconds, sensor ID
+  reserved: vec4<f32>,
   frame: u32,
   dark: f32,
   legacy_rgb: f32,

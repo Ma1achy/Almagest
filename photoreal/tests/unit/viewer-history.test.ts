@@ -8,7 +8,7 @@ test('legacy stage and bleed migrate only when their replacement is absent', () 
   const legacy = {
     version: 'galaxy-jepa-s0-v3', params: {mStage: 2.35}, camera: {},
     obs: {enableSaturationBleed: true, spikeStrength: .8, starRings: .4, displayPsfSigmaPx: .5},
-  } as PersistentGalaxyState;
+  } as unknown as PersistentGalaxyState;
   const decode = () => readLink(encodeStateToHash(legacy))!;
   expect(decode().params).toMatchObject({mStage: 2.35, mTime: MERGER_DEFAULT_MTIME});
   expect(decode().obs).toMatchObject({...legacy.obs, ccdBleed: 1});
