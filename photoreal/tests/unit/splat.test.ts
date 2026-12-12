@@ -229,6 +229,33 @@ describe('Template-backed FSPS v3.2 + DL07 BandLutBuffer & procedural generator'
 });
 
 describe('L0 -> L2 4-Ary Splat Hierarchy (Uint32Array open-addressing + pin-safe LRU)', () => {
+  it('scans a protected pool at most once after exhaustion and retries next frame', () => {
+    const gen = generateProceduralSplats(defaultParams({ nStellar: 160, nDustEmit: 32 }));
+    const h = new FourArySplatHierarchy({ maxLevel: 2, childPoolCapacity: 64, rSplitPx: 2, rFadePx: 4 });
+    h.setBaseScene(gen.splats, gen.count, 42, 32);
+    const weights = new Float32Array(gen.count + h.childPoolCapacity);
+    const cam = defaultCamera(512, 512);
+    cam.zoom = 4;
+    const pool = h as unknown as { allocateBlock(key: number, frame: number): number };
+    const allocate = pool.allocateBlock.bind(h);
+    const failed: number[] = [];
+    pool.allocateBlock = (key, frame) => {
+      const block = allocate(key, frame);
+      if (block < 0) failed.push(frame);
+      return block;
+    };
+    let spawned = 0;
+    for (let i = 0; i < 12; i++) {
+      cam.zoom = i === 2 ? .001 : 4;
+      cam.panGal = [i % 2 ? 0.6 : -0.6, 0, 0];
+      const result = h.update(cam, weights);
+      if (i > 1) spawned += result.tasks.length;
+    }
+    expect(failed.length).toBeGreaterThan(0);
+    expect(new Set(failed).size).toBe(failed.length);
+    expect(spawned).toBeGreaterThan(0);
+  });
+
   it('spawns L1 and L2 children on arm zoom, achieves 0 misses on revisit, and protects pinned L1 parents under pool eviction', () => {
     expect(encodeNodeKey32(42, 1, 3)).toBe(((42 << 8) | (1 << 6) | 3) >>> 0);
     expect(morton3D(0.1, -0.2, 0.01)).toBeGreaterThan(0);
