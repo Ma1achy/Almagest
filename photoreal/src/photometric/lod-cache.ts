@@ -652,10 +652,13 @@ export class FourArySplatHierarchy {
     cam: CameraState,
     lodWeightsOut: Float32Array,
     collectDebug = false,
+    // Stop subdivision at a parent. Its entire incoming luminosity survives,
+    // including when the previous frame had resident children.
+    levelBudget = this.maxLevel,
   ): { tasks: SpawnTaskGpu[]; activeTotalSlots: number; stats: HierarchyStats; weightsUnchanged?: boolean } {
     const nBase = this.baseCount;
     const poseKey = !collectDebug && nBase > 0
-      ? `${cam.mode ?? 'orbit'}:${cam.inclDeg}:${cam.azDeg}:${cam.paDeg}:${cam.winding}:${cam.zoom}:${cam.width}x${cam.height}:${cam.orbitDistance}:${cam.panGal[0]},${cam.panGal[1]},${cam.panGal[2]}:${cam.flyPos?.[0] ?? 0},${cam.flyPos?.[1] ?? 0},${cam.flyPos?.[2] ?? 0}:${cam.flyQuat?.[0] ?? 0},${cam.flyQuat?.[1] ?? 0},${cam.flyQuat?.[2] ?? 0},${cam.flyQuat?.[3] ?? 1}:${cam.fovYDeg ?? 55}:${cam.nearClip ?? 0.015}:${this.maxLevel}:${this.rSplitPx}:${this.rFadePx}`
+      ? `${cam.mode ?? 'orbit'}:${cam.inclDeg}:${cam.azDeg}:${cam.paDeg}:${cam.winding}:${cam.zoom}:${cam.width}x${cam.height}:${cam.orbitDistance}:${cam.panGal[0]},${cam.panGal[1]},${cam.panGal[2]}:${cam.flyPos?.[0] ?? 0},${cam.flyPos?.[1] ?? 0},${cam.flyPos?.[2] ?? 0}:${cam.flyQuat?.[0] ?? 0},${cam.flyQuat?.[1] ?? 0},${cam.flyQuat?.[2] ?? 0},${cam.flyQuat?.[3] ?? 1}:${cam.fovYDeg ?? 55}:${cam.nearClip ?? 0.015}:${levelBudget}:${this.rSplitPx}:${this.rFadePx}`
       : '';
     if (
       poseKey !== '' &&
@@ -737,7 +740,7 @@ export class FourArySplatHierarchy {
       });
     };
 
-    if (this.maxLevel === 0) {
+    if (levelBudget === 0) {
       lodWeightsOut.fill(1, 0, nBase);
       if (collectDebug) {
         for (const br of this.bricks) {
@@ -898,7 +901,7 @@ export class FourArySplatHierarchy {
         isFg ||
         arch === 4 ||
         isNonSplittingMacro ||
-        level >= this.maxLevel ||
+        level >= levelBudget ||
         rPx <= effSplitPx
       ) {
         lodWeightsOut[globalIdx] = wIn;

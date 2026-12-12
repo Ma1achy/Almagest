@@ -351,3 +351,40 @@ it('keeps pending readbacks alive when display timings include a capture', async
   expect(owner.phase).toBe('reconnecting');
   owner.close();
 });
+
+it.each([false,true])('responds to sustained batched fences without losing the device (capture=%s)', async capture => {
+  vi.stubEnv('VITE_ROSSE_CAPTURE', capture ? '1' : '0');
+  const {owner} = harness();
+  await owner.connect();
+  const lease = owner.lease;
+  owner.submitted(Promise.resolve());
+  await vi.advanceTimersByTimeAsync(1);
+  for (let i = 0; i < 4; i++) {
+    const pair = deferred<void>();
+    owner.submitted(pair.promise);
+    owner.submitted(pair.promise);
+    await vi.advanceTimersByTimeAsync(74);
+    pair.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+  }
+  expect(owner.renderScale).toBeCloseTo(capture ? 1 : .64);
+  expect(owner.lease).toBe(lease);
+  for (let i = 0; i < 96; i++) {
+    owner.submitted(Promise.resolve(), 3);
+    await vi.advanceTimersByTimeAsync(1);
+  }
+  expect(owner.renderScale).toBe(1);
+  owner.close();
+});
+
+it('excludes readback and full-resolution settle frames from interactive pressure', async () => {
+  const {owner} = harness();
+  await owner.connect();
+  for (let i = 0; i < 24; i++) {
+    owner.submitted(Promise.resolve(), 90, i >= 12);
+    if (i < 12) owner.beginReadback();
+    await vi.advanceTimersByTimeAsync(1);
+  }
+  expect(owner.renderScale).toBe(1);
+  owner.close();
+});
