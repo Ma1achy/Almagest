@@ -101,6 +101,8 @@ export interface DebugOverlayConfig {
 }
 
 export interface ProceduralGalaxyParams {
+  /** Physical scene scale, R_d / 0.55 (kpc). */
+  kpcPerUnit?: number;
   seed: number;
   nStellar: number;
   nDustEmit: number;
@@ -346,8 +348,6 @@ export interface ObsState {
   skyMagArcsec2?: number;
   observerLocation?: 'auto' | 'earth' | 'in_situ';
   eclipticLatitudeDeg?: number;
-  /** Arcseconds per pixel at 256 pixels and unity zoom. */
-  referencePixelArcsec?: number;
   freezeDetectorNoise?: boolean;
   detectorFrame?: number;
   /** Optional physical detector shot + sky + read noise toggle in Mode A (off by default). */

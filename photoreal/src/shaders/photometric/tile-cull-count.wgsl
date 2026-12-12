@@ -220,8 +220,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let tiles_x_u = u32(obs.tile_cfg.x);
   let tiles_x_i = i32(tiles_x_u);
   let tiles_y_i = i32(u32(obs.tile_cfg.y));
-  let eps_cut = max(obs.flux_cfg.y, 1e-9);
-  let base256 = max(obs.flux_cfg.x, 1.0);
+  let eps_cut = 1e-3;
+  let source_area = obs.flux_cfg.y;
   let inv_w_lod = 1.0 / max(w_lod, 1e-3);
   let flux_obs_eff = flux_obs_nmgy;
 
@@ -230,7 +230,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (is_star_like && is_full_scene) {
     var s_eff_s = 1.0;
     var depth_sort_s = 1.0;
-    var near_fade = 1.0;
+
     if (is_pinhole) {
       let depth = -mu_v.z;
       let near_clip = max(obs.reserved0.z, 1.5e-4);
@@ -241,7 +241,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       let focal_px = max(obs.reserved0.y, 16.0);
       s_eff_s = focal_px / depth;
       depth_sort_s = depth;
-      near_fade = smoothstep(near_clip, near_clip * 3.5, depth);
+
     } else {
       var k_p = 1.0;
       if (persp != 0.0) {
@@ -266,27 +266,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let reconstruction_var = 0.13;
     let inv_sqrt2_sig_s = inverseSqrt(max(2.0 * reconstruction_var, 0.04));
 
-    // Smooth ultra-close L0 association-clump handoff (`present_mode == 1u` & `s_eff_s > 4200` only -> 100.00% S1-S4 & Mode-0/2 flux parity!):
-    // Only stars within `< 0.25 h_R` of the pinhole camera yield gently to L6+ parsec octree stars while keeping rich S5 near-field contrast!
-    var l0_close_atten = 1.0;
-    if (present_mode == 1u && is_gal_point_star && hier_lvl == 0u && comp != 0u && s_eff_s > 4200.0) {
-      let over_s = max(s_eff_s / 4200.0 - 1.0, 0.0);
-      l0_close_atten = 1.0 / (1.0 + pow(over_s, 1.05));
-    }
-
-    // Store total 2D screen-pixel integrated star flux `F_tot_2d` (in nMgy * px):
-    // `tile-radiative-raster.wgsl` multiplies `F_tot_2d` by the exact unit-sum 2D pixel-box `erf` fraction `p_box_x * p_box_y`!
-    let tot_2d_scale = (s_eff_s * s_eff_s * near_fade * l0_close_atten) / (base256 * base256);
+    // The LUT gives integrated flux at D_A (including the spectral
+    // correction). Use the actual range for an off-axis point source.
+    let slope = mu_v.xy * select(abs(persp) * s_eff_s / obs.cam_r2.w, s_eff_s / obs.reserved0.y, is_pinhole);
+    let tot_2d_scale = source_area * s_eff_s * s_eff_s / (1.0 + dot(slope, slope));
     let star_tot_flux_2d = flux_obs_eff * tot_2d_scale;
-    let star_peak_est = star_tot_flux_2d / (6.28318530718 * max(reconstruction_var, 0.20));
-    let peak_flux_unw_s = max(star_peak_est.x, max(star_peak_est.y, star_peak_est.z)) * inv_w_lod;
-    if (peak_flux_unw_s < eps_cut * 0.15) {
-      tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-      return;
-    }
-
-    let q_max_s = clamp(2.0 * log(max(peak_flux_unw_s, 1e-12) / eps_cut), 4.5, 7.5);
-    let ext_s = max(sqrt(q_max_s * reconstruction_var) + 0.65, 1.85);
+    // Four sigma plus the half diagonal includes the pixel-box tails.
+    let ext_s = 4.0 * sqrt(reconstruction_var) + sqrt(0.5);
 
     if (cx_px_s + ext_s < 0.0 || cx_px_s - ext_s >= w_scr || cy_px_s + ext_s < 0.0 || cy_px_s - ext_s >= h_scr) {
       tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -398,9 +384,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let a2 = q_v[2] / max(s_conv.z, 1e-6);
 
   let vol_conv = max(s_conv.x * s_conv.y * s_conv.z, 1e-18);
-  // Compensate outer C1 smoothstep radial taper integral when `is_full_scene` so 100.0% of flux is conserved
-  let taper_comp = select(1.0, select(1.042, 1.074, present_mode == 1u), is_full_scene);
-  let norm_vol = taper_comp / (6.28318530718 * base256 * base256 * vol_conv);
+  // The analytic chord supplies sqrt(2π) times the line-of-sight
+  // dispersion. The remaining projected Gaussian integrates to 2π.
+  let norm_vol = source_area / (6.28318530718 * vol_conv);
   let flux_vol = flux_obs_eff * norm_vol;
 
   let vol_raw = scale_raw.x * scale_raw.y * scale_raw.z;
@@ -421,7 +407,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Account for log-normal dust turbulence peaks (up to 4.3x) + volumetric forward scattering in q_adapt!
   let peak_flux_unw = max(flux_vol.x, max(flux_vol.y, flux_vol.z)) * chord_c * inv_w_lod;
   let peak_tau_unw = kappa_v_vol * chord_c * inv_w_lod;
-  if (peak_flux_unw < eps_cut * 0.15 && peak_tau_unw < 1e-3) {
+  if (present_mode != 2u && peak_flux_unw < eps_cut * 0.15 && peak_tau_unw < 1e-3) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
     return;
   }
@@ -439,7 +425,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let vol_q_lo = select(7.2, 5.0, is_disp_1);
   let q_lo = select(select(select(4.5, vol_q_lo, is_vol_arch), 4.5, is_star_like), 9.0, present_mode == 0u);
   let q_adapt = 2.0 * log(max(max(peak_flux_unw, peak_tau_unw * tau_weight), 1e-12) / eps_cut);
-  let q_max = clamp(q_adapt, q_lo, q_hi);
+  // A circular Gaussian leaves exp(-q/2) outside its support. Bound
+  // the missing linear flux independently of exposure and magnification.
+  let q_max = select(clamp(q_adapt, q_lo, q_hi), -2.0 * log(eps_cut),
+    present_mode == 2u && archetype == ARCHETYPE_DIFFUSE_STELLAR);
 
   // =========================================================================
   // Exact Screen-Space Bounding Ellipse (Orthographic Schur Complement OR

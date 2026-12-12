@@ -1,3 +1,4 @@
+import { renderGrid } from '../photometric/scene/units';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
 // they draw and the frame cadence that draws it. It touches no DOM beyond its canvas, so the app
@@ -68,19 +69,10 @@ export interface LinearReadbackOptions {
   pixelScaleArcsec?: number;
 }
 
-/**
- * Units travel with the pixels. The linear tap is NOT calibrated nMgy/px, although the shader's
- * comments say so: the conservation audit (Galaxy-JEPA docs/realism_research/20) measured it as
- * nMgy/px x (zoom / 1.06)^2, from 0.05x to 290x across the golden zooms. So the unit is declared
- * 'zoom-relative' until the observation track (O1/O5) carries real calibration. The
- * renderer has no angular pixel scale of its own: angular size is a framing choice
- * (camera.baseScale256 x zoom), not an instrument property. So the scale is the caller's
- * declaration or null, and `pixelScaleBasis` says which.
- */
 export interface ReadbackUnits {
-  fluxUnit: 'zoom-relative';
-  pixelScaleArcsec: number | null;
-  pixelScaleBasis: 'caller-declared' | 'unset';
+  fluxUnit: 'nMgy/px';
+  pixelScaleArcsec: number;
+  pixelScaleBasis: 'caller-declared' | 'camera';
 }
 
 export interface LinearReadback extends ReadbackUnits {
@@ -435,7 +427,7 @@ export class RendererSession {
 
   /** Render the current view offscreen into a planar (3, H, W) linear image at `stage`. */
   async readback(options?: LinearReadbackOptions): Promise<LinearReadback> {
-    const units = readbackUnits(options);
+
     const prevScripted = this.scriptedRafActive;
     this.scriptedRafActive = true;
     try {
@@ -447,8 +439,12 @@ export class RendererSession {
         ...(options?.bandIds ? { bandIds: options.bandIds, surveyPreset: 'custom_bands' } : {}),
         ...(options?.bandWavelengthsUm ? { bandWavelengthsUm: options.bandWavelengthsUm } : {}),
       };
-      if (options?.stage === 'calibrated' && units.pixelScaleArcsec !== null) {
-        obsSnap.referencePixelArcsec = units.pixelScaleArcsec * camSnap.zoom * Math.min(width,height) / 256;
+      const grid = renderGrid(this.params, camSnap, obsSnap);
+      const units = readbackUnits(options, grid.pixelScaleArcsec);
+      if (options?.pixelScaleArcsec !== undefined) {
+        const ratio = grid.pixelScaleArcsec / units.pixelScaleArcsec;
+        camSnap.zoom *= ratio;
+        if (camSnap.mode === 'fly') camSnap.fovYDeg = 360 / Math.PI * Math.atan(height * units.pixelScaleArcsec * Math.PI / 1296000);
       }
       const planar = await this.renderer.renderSceneLinearReadback(
         this.params, camSnap, obsSnap, options?.stage, options?.geometryPolicy,
@@ -461,13 +457,12 @@ export class RendererSession {
   }
 }
 
-export function readbackUnits(options?: Pick<LinearReadbackOptions, 'pixelScaleArcsec'>): ReadbackUnits {
-  const declared = options?.pixelScaleArcsec;
-  if (declared == null) return { fluxUnit: 'zoom-relative', pixelScaleArcsec: null, pixelScaleBasis: 'unset' };
+export function readbackUnits(options?: Pick<LinearReadbackOptions, 'pixelScaleArcsec'>, derived?: number): ReadbackUnits {
+  const declared = options?.pixelScaleArcsec ?? derived;
   if (!(typeof declared === 'number' && Number.isFinite(declared) && declared > 0)) {
     throw new RangeError(`pixelScaleArcsec must be a positive number, got ${String(declared)}`);
   }
-  return { fluxUnit: 'zoom-relative', pixelScaleArcsec: declared, pixelScaleBasis: 'caller-declared' };
+  return { fluxUnit: 'nMgy/px', pixelScaleArcsec: declared, pixelScaleBasis: options?.pixelScaleArcsec == null ? 'camera' : 'caller-declared' };
 }
 
 /** A readback as page.evaluate can return it: shape, base64 planar float32, stage and units. */

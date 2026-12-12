@@ -14,7 +14,7 @@ export function serializeGalaxyState(state: PersistentGalaxyState): string {
 }
 
 const sceneFields = [
-  'seed', 'nStellar', 'nDustEmit', 'nFgStars', 'bulge', 'bulgeSize', 'bulgeFlat', 'sersicN', 'thick',
+  'kpcPerUnit', 'seed', 'nStellar', 'nDustEmit', 'nFgStars', 'bulge', 'bulgeSize', 'bulgeFlat', 'sersicN', 'thick',
   'halo', 'arms', 'pitchDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barAngleDeg', 'ring',
   'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'photometricLit', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae',
@@ -39,7 +39,7 @@ const observationFields = [
   'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
   'cameraPreset', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'stackCount',
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
-  'referencePixelArcsec', 'freezeDetectorNoise', 'detectorFrame', 'enableDetectorNoise',
+  'freezeDetectorNoise', 'detectorFrame', 'enableDetectorNoise',
   'enableSaturationBleed', 'tonemapMode', 'autoExposure', 'meteringMode', 'adaptationTimeSec',
   'preferHdrDisplay', 'motionBlurStrength',
 ] as const satisfies readonly (keyof ObsState)[];

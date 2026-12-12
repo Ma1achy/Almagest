@@ -1,0 +1,31 @@
+import { cameraFocalPx, cameraScalePx, type CameraState } from '../../rosse-core/camera';
+import type { ObsState, ProceduralGalaxyParams } from '../types';
+
+export const ARCSEC_PER_RAD = 648000 / Math.PI;
+export const SCENE_RD = 0.55;
+export const kpcPerUnit = (rd: number) => rd / SCENE_RD;
+
+// Use the supplied dynamical scale when available. For legacy scenes infer
+// the median late-type r-band R50 (Shen et al. 2003, eq. 15, Table 1,
+// doi:10.1046/j.1365-8711.2003.06740.x). This is an exponential-disc
+// equivalent size prior, including for spheroids without a measured radius.
+export function galaxyScale(p: ProceduralGalaxyParams): number {
+  if (p.kpcPerUnit !== undefined) {
+    if (!(p.kpcPerUnit > 0 && Number.isFinite(p.kpcPerUnit))) throw new RangeError('Invalid kpcPerUnit');
+    return p.kpcPerUnit;
+  }
+  // Unit test fixtures have no galaxy, so their coordinates are in kpc.
+  if (!p.intrinsicLum1e6LsunR) return 1;
+  const mr = 4.65 - 2.5 * Math.log10(p.intrinsicLum1e6LsunR * 1e6);
+  const r50 = 10 ** (-0.4 * .21 * mr - 1.31) * (1 + 10 ** (-.4 * (mr + 20.52))) ** (.53 - .21);
+  return kpcPerUnit(r50 / 1.67834699001666); // (1+x) exp(-x) = 1/2
+}
+
+// Hogg (1999), eqs. 18, 21 and 22. LUT flux is already at d_L. A ray
+// samples (D_A / f_px)^2 of the source plane, in squared scene units.
+export function renderGrid(p: ProceduralGalaxyParams, c: CameraState, o: ObsState) {
+  const distance = o.distanceMpc * 1000 / (1 + o.redshiftZ) ** 2 / galaxyScale(p);
+  const focal = c.mode === 'fly' ? cameraFocalPx(c) : cameraScalePx(c) * distance;
+  const pixelScaleArcsec = ARCSEC_PER_RAD / focal;
+  return { pixelScaleArcsec, solidAngleArcsec2: pixelScaleArcsec ** 2, sourceArea: (distance / focal) ** 2 };
+}

@@ -359,10 +359,26 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
           // Ultra-fast zero-branch path for pure emission diffuse stellar sheets (`arch == 0 && kappa_v == 0 && detail <= 1.2`)
           if (is_full_scene && arch == ARCHETYPE_DIFFUSE_STELLAR && kappa_v <= 1e-5 && detail <= 1.2) {
-            if (!is_scatter_debug && max_tr * max_flux_k * chord_emit > 2.5e-5) {
-              overdraw = overdraw + 1.0;
-              let g_s = exp(-0.5 * q_perp) * smoothstep(q_max_k, q_max_k * 0.72, q_perp);
-              accum_rgb = accum_rgb + trans_rgb * (flux_k * (chord_emit * g_s));
+            if (!is_scatter_debug) {
+              // Integrate the projected chord over the square pixel. The
+              // transverse derivatives remove the along-ray displacement.
+              var du = sh_ux[k];
+              var dv = sh_uy[k];
+              if (!is_ortho) {
+                let d = normalize(sh_dhat_chord[k].xyz + fx_loc * du + fy_loc * dv);
+                du = t_star * (du - d * dot(d, du));
+                dv = t_star * (dv - d * dot(d, dv));
+              }
+              // Gauss-Legendre on [-1/2,1/2], three nodes per axis.
+              var integral = 0.0;
+              for (var j = -1; j <= 1; j++) {
+                for (var i = -1; i <= 1; i++) {
+                  let u = u_loc + sqrt(0.15) * (f32(i)*du + f32(j)*dv);
+                  integral += select(5.0,8.0,i==0) * select(5.0,8.0,j==0) * exp(-0.5*dot(u,u));
+                }
+              }
+              overdraw += 1.0;
+              accum_rgb += trans_rgb * flux_k * (chord_emit * integral / 324.0);
             }
             continue;
           }

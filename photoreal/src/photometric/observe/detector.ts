@@ -1,3 +1,4 @@
+import { galaxyScale, renderGrid, SCENE_RD } from '../scene/units';
 import { cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 import { computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr, type PhysicalCameraConfig } from '../camera-optics';
@@ -49,8 +50,7 @@ export function skyComponents(id: PhysicalCameraConfig['presetId'], um: number, 
 // Only replace the missing foreground between the entrance pupil and the near
 // clip. Beyond it, the optical buffer already contains the actual stellar field.
 // Approximate the procedural disc and bulge by a double exponential and a
-// flattened Gaussian with the same half-light radius. Adopt h_R ≈ 4 kpc as
-// in camera-starfield.ts and M_sun,r ≈ 4.65 AB (both approximate).
+// flattened Gaussian. M_sun,r ≈ 4.65 AB as in the source flux LUT.
 export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) {
   if (!camera.flyPos || camera.mode !== 'fly' || p.subjectMode === 'star' || p.subjectMode === 'artefact') return 0;
   const r = cameraRotationMatrix(camera);
@@ -61,11 +61,11 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
   for (let i = 0; i < 8; i++) {
     const d = (i + .5) * dz;
     const x = camera.flyPos[0] - d * r[6]!, y = camera.flyPos[1] - d * r[7]!, z = camera.flyPos[2] - d * r[8]!;
-    const disc = Math.exp(-Math.hypot(x,y) - Math.abs(z)/h) / (4*Math.PI*h);
+    const disc = Math.exp(-Math.hypot(x,y)/SCENE_RD - Math.abs(z)/h) / (4*Math.PI*h*SCENE_RD**2);
     const bulge = Math.exp(-.5*(x*x+y*y+(z/q)**2)/s**2) / ((2*Math.PI)**1.5 * q*s**3);
     column += dz * ((1-p.bulge)*disc + p.bulge*bulge);
   }
-  return column * p.intrinsicLum1e6LsunR * 1e6 / 4000**2 * ab(4.65 + 21.572);
+  return column * p.intrinsicLum1e6LsunR * 1e6 / (1000*galaxyScale(p))**2 * ab(4.65 + 21.572);
 }
 
 // Illustrative warm + hot fractions, not measured defect maps. The key also
@@ -93,15 +93,9 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   }
   out[19] = cam.fullWellElectrons;
   out[23] = cam.readNoiseElectrons;
-  // The scene conservation audit measured (zoom/1.06)^2 excess integrated
-  // flux. At zoom 1 the optical field is sampled on a 256-pixel short side.
-  const ref = obs.referencePixelArcsec ?? 206265 * .004 / (Math.max(.001,obs.distanceMpc)*camera.baseScale256);
-  const pitch = scale / Math.max(ref, 1e-6);
-  const size = Math.min(camera.width,camera.height)/256;
-  // fs_main includes the display pixel area only on linear readback. Undo
-  // that factor here so both paths accumulate the same native electrons.
-  const area = obs.presentMode === 2 ? size**2 : 1;
-  out.set([pitch * camera.zoom * size, (pitch * 1.06)**2 * area, cam.gainEPerAdu, n], 24);
+  // pixel_flux returns a mean. Convert it to integrated native flux once.
+  const pitch = scale / renderGrid(params, camera, obs).pixelScaleArcsec;
+  out.set([pitch, pitch ** 2, cam.gainEPerAdu, n], 24);
   const density = defects[cam.presetId];
   out.set([density, density ? .0075 : 0, cam.exposureTimeSec, Object.keys(defects).indexOf(cam.presetId)], 28);
   new Uint32Array(out.buffer, out.byteOffset)[32] = frame;

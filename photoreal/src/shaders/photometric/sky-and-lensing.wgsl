@@ -46,9 +46,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   }
 
   if (obs.counts_pad.z == 2u && obs.counts_pad.w == 1u) {
-    let min_wh = max(min(obs.screen_cfg.x, obs.screen_cfg.y), 1.0);
-    let px_area_scale = (256.0 / min_wh) * (256.0 / min_wh);
-    return vec4<f32>(i_fg * px_area_scale, tau_v);
+    return vec4<f32>(i_fg, tau_v);
   }
 
   let debug_mode = obs.counts_pad.w;
@@ -108,7 +106,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     let cirrus_str = u_sky.sky_fx_cfg.y;
     let mode_b_active = u32(round(u_sky.artefact_cfg.w)) > 0u;
 
-    i_total = i_fg + t_fg * (i_bg + i_cluster_members);
+    i_total = i_fg + t_fg * (i_bg + i_cluster_members) * obs.flux_cfg.x;
 
     // Galactic cirrus is an Earth-observer foreground that will move to the observing context with the survey foreground.
     if (cirrus_str > 1e-3 && (mode_b_active || cirrus_str > 0.35) && obs.sky_cfg.x > 0.5) {
@@ -120,12 +118,6 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       i_total += satellite_trail(p_px, seed);
     }
 
-    // presentMode == 2u: Canonical full-scene Mode A linear flux readback in resolution-invariant nMgy/px
-    if (obs.counts_pad.z == 2u) {
-      let min_wh = max(min(obs.screen_cfg.x, obs.screen_cfg.y), 1.0);
-      let px_area_scale = (256.0 / min_wh) * (256.0 / min_wh);
-      return vec4<f32>(max(i_total, vec3<f32>(0.0)) * px_area_scale, tau_v);
-    }
   }
   return vec4<f32>(max(i_total, vec3<f32>(0.0)), tau_v);
 }

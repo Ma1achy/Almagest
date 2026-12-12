@@ -14,10 +14,10 @@ import {
 } from '../../src/session/renderer-session';
 
 describe('readback units', () => {
-  it('declares a zoom-relative flux unit and leaves the angular scale unset unless the caller fixes it', () => {
-    expect(readbackUnits()).toEqual({ fluxUnit: 'zoom-relative', pixelScaleArcsec: null, pixelScaleBasis: 'unset' });
+  it('reports the physical grid or an explicit sampling request', () => {
+    expect(readbackUnits(undefined, .25)).toEqual({ fluxUnit: 'nMgy/px', pixelScaleArcsec: .25, pixelScaleBasis: 'camera' });
     expect(readbackUnits({ pixelScaleArcsec: 0.099 })).toEqual({
-      fluxUnit: 'zoom-relative',
+      fluxUnit: 'nMgy/px',
       pixelScaleArcsec: 0.099,
       pixelScaleBasis: 'caller-declared',
     });

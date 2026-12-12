@@ -88,7 +88,7 @@ struct ObsUniform {
   inv_cam_r1: vec4<f32>,      // xyz = R^T[1,*]; w = pan_gal.y
   inv_cam_r2: vec4<f32>,      // xyz = R^T[2,*]; w = pan_gal.z
   screen_cfg: vec4<f32>,      // x = width, y = height, z = persp (0=ortho), w = supplementary LUT index (0 for the complete scene)
-  flux_cfg: vec4<f32>,        // x = base_scale_256, y = flux_cut_eps, z = min_scale_3d, w = enable_dust
+  flux_cfg: vec4<f32>,        // x = on-axis arcsec²/px, y = source area/px, z = min_scale_3d, w = enable_dust
   tile_cfg: vec4<f32>,        // x = tiles_x, y = tiles_y, z = num_tiles, w = max_tile_pairs
   k_ext_flags: vec4<f32>,     // xyz = k(lambda) for 3 active bands; w = provenance_filter (-1=all)
   lens_cfg0: vec4<f32>,       // x = enable_lensing, y = einstein_r_px, z = lens_q, w = lens_core_px

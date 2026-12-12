@@ -38,8 +38,8 @@ describe('renderer contracts', () => {
     type Result = Awaited<ReturnType<RendererSession['readback']>>;
     expectTypeOf<LinearReadbackOptions['stage']>().toEqualTypeOf<SessionLinearTap | undefined>();
     expectTypeOf<Result['stage']>().toEqualTypeOf<SessionLinearTap>();
-    expectTypeOf<Result['fluxUnit']>().toEqualTypeOf<'zoom-relative'>();
-    expectTypeOf<Result['pixelScaleArcsec']>().toEqualTypeOf<number | null>();
+    expectTypeOf<Result['fluxUnit']>().toEqualTypeOf<'nMgy/px'>();
+    expectTypeOf<Result['pixelScaleArcsec']>().toEqualTypeOf<number>();
   });
 
   it('references existing optics and registered filters', () => {
