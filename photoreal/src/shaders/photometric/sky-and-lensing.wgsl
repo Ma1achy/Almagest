@@ -153,5 +153,5 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
     return legacy_rgb_output(i_total, obs.display_weights.xyz);
   }
   let c_lin = display_exposure(i_total, extra_disp_rgb);
-  return display_tonemap(c_lin);
+  return display_tonemap(c_lin,p_px);
 }
