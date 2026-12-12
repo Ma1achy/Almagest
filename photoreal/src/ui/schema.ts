@@ -203,6 +203,7 @@ export function createSchema(session: RendererSession, actions: {
   o('filmDevice', 'Device', {wide:true, read: () => obs.filmDevice ?? 'telescope',
     options: {
       ...stockOptions,
+      'AE-1 · CineStill · 2383 print (estimated)':'cinestill_print',
       Telescope:'telescope', 'AE-1 · T-ring 1000 mm f/10 · Portra 400':'prime1000', 'Canon AE-1 · FD 50 mm · Portra 400':'portra',
       'AE-1 · Ektar · NCPS chart scan (estimated)':'ektar_lab',
       'AE-1 · Turquoise · guide scan (estimated)':'turquoise_lab',

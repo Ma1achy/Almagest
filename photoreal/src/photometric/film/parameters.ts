@@ -1,3 +1,4 @@
+import {configureReader} from './reader';
 import { effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
@@ -91,7 +92,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const data = new Float32Array(4*1024);
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   const {radius,weights} = grainKernel(Math.max(pitch,2),mono);
-  put(787,radius,reader?.printExponent ?? 2.6,reader?.printHalf ?? 4.55556);
+  put(787,radius,reader?.printExponent ?? 0,reader?.printHalf ?? 1);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
   put(0,width,height,pitch,diagonal);
   put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
@@ -118,20 +119,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
   }
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
-  const grey = density(Math.log10(0.65*body.k!/p.iso));
-  put(12,...grey,Number(!!stock.preserveCrossover));
+  if (!reflection && !mono) configureReader(data,stock,frame.id==='cinestill_print');
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
-  // Neutral wedge calibration. Match each dye to the green curve
-  // at equal exposure, including the toe. Restrict to increasing knots.
-  if (!stock.preserveCrossover && !reflection && !mono && stock.impl === 'photochemical_negative') {
-    const curves = [1,2,3].map(c => {
-      const rows: number[][] = [];
-      for (const row of stock.hd) {
-        if (row[c]! > (rows.at(-1)?.[0] ?? -Infinity)) rows.push([row[c]!,row[2]!]);
-      }
-      return rows;
-    });
-    for (let i=0;i<=256;i++) put(273+i,...curves.map(rows=>sample(rows,i/64)));
-  }
   return data;
 }

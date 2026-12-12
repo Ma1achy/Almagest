@@ -336,29 +336,38 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let v = vec3f(hash(key.zxy))/4294967296.0;
   let z = sqrt(-2.0*log(u))*cos(6.2831853*v);
   var d = src[idx(vec2i(pos.xy))].rgb;
-  let signal = select(exp(-2.302585*d),d,cfg[10].x>0.0);
-  let scanLight = max(vec3f(1e-5),signal+z*sqrt(signal*100000.0+900.0)/100000.0);
-  if (cfg[10].x==0.0) { d = -log(scanLight)*0.43429448; }
-  else { d = scanLight; }
-  // Residual indicator dye clears as the image emerges through the cover.
-  var rgb = mix(0.85*d+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
-  if (cfg[14].x>0.0) {
-    rgb = scanLight; // Positive transparency, Status A
-  } else if (cfg[10].x==0.0) {
-    var net = (d-cfg[11].rgb)/(cfg[12].rgb-cfg[11].rgb);
-    if (cfg[12].w>0.0) {
-      // Reverse-loaded negatives: common printer exposure preserves
-      // the measured imbalance between Status channels.
-      net = (d-cfg[11].rgb)/(cfg[12].r-cfg[11].r);
-    } else if (cfg[10].y==0.0) {
-      for (var c=0; c<3; c++) {
-        let u = clamp(d[c]*64.0,0.0,255.999);
-        let j = 273+i32(u);
-        net[c] = (mix(cfg[j][c],cfg[j+1][c],fract(u))-cfg[11].g)/(cfg[12].g-cfg[11].g);
-      }
+  let slide = cfg[14].x>0.0;
+  let reflection = cfg[10].x>0.0;
+  var signal = select(exp(-2.302585*d),d,reflection);
+  var clear = exp(-2.302585*cfg[11].rgb);
+  if (!reflection && cfg[10].y==0.0) {
+    let dyes = select(d-cfg[11].rgb,d,slide);
+    signal = vec3f(0);
+    for (var j=0; j<31; j++) {
+      let basis = cfg[273+j];
+      signal += cfg[304+j].rgb*exp(-2.302585*(basis.w+dot(basis.rgb,dyes)));
     }
-    let printLight = pow(max(net,vec3f(0)),vec3f(cfg[787].y));
-    rgb = printLight/(cfg[787].z+printLight)+0.001;
+    clear = cfg[335].rgb;
+  }
+  signal = max(signal,vec3f(0));
+  let light = max(vec3f(1e-5),signal+z*sqrt(signal*100000.0+900.0)/100000.0);
+  var rgb = light;
+  if (reflection) {
+    rgb = mix(0.85*light+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
+  } else if (!slide) {
+    let net = log(clear/light)*0.43429448;
+    // Technical inversion, fixed density slope and printer grey.
+    rgb = .18*exp(5.295946*(net-select(vec3f(.53,.57,.62),vec3f(.70),cfg[10].y>0.0)));
+    if (cfg[335].w>0.0) {
+      for (var c=0; c<3; c++) {
+        let x = clamp((net[c]+.25)*64.0,0.0,127.999);
+        let j = 336+i32(x);
+        rgb[c] = mix(cfg[j][c],cfg[j+1][c],fract(x));
+      }
+    } else if (cfg[787].y>0.0) {
+      let odds = pow(max(net/.56,vec3f(0)),vec3f(cfg[787].y));
+      rgb = odds/(cfg[787].z+odds)+.001;
+    }
   }
   // Density coordinates retain a finite paper black. Include output
   // quantisation dither so even a flat toe survives an 8-bit preview.

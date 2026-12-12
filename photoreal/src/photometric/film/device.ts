@@ -3,7 +3,7 @@ import hardware from '../../../data/parts/cameras.json';
 import media from '../../../data/parts/media.json';
 import documents from '../../../data/devices/film.json';
 
-export type FilmId = 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
+export type FilmId = 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
   | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
 export type Medium = typeof media[number] & {holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
@@ -55,6 +55,7 @@ export function compileDevice(doc: typeof documents[number], parts: (Medium | Ha
 // The ECN-2 proxy has very different channel variances. Preserve them
 // instead of treating the red trace as the whole 800T emulsion.
 const devices = new Map(documents.map(doc => [doc.id, compileDevice(doc)]));
+devices.set('cinestill_print',devices.get('cinestill')!);
 devices.get('cinestill')!.stock.grain = catalogue.vision3_500t_remjet.grain;
 // Reuse the AE-1 document with a different cassette. Instax is a
 // reflection part without a compatible camera in this library.
