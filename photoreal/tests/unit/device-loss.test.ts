@@ -1,6 +1,9 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {GpuContext, Lease, MemoryPressure, devicePlan, sanitise, sanitiseSplats, viewport} from '../../src/photometric/gpu/context';
 import {loadDisplayLut} from '../../src/photometric/gpu/display';
+import {RendererOwner} from '../../src/photometric/renderer-owner';
+import type {RenderResources} from '../../src/photometric/renderer';
+import {defaultSessionState} from '../../src/session/renderer-session';
 import {Prefetch} from '../../src/photometric/prefetch';
 import {readLink} from '../../src/ui/history';
 
@@ -37,8 +40,11 @@ function harness() {
   return {owner, build, discard, status, notice, adapters, requestAdapter};
 }
 
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 it('waits for display LUTs and discards a late download after device loss', async () => {
   const {owner, adapters, build} = harness();
@@ -157,7 +163,8 @@ it.each(['heap','oom','slow','map'] as const)('reduces quality after %s pressure
   await owner.connect();
   owner.inject(kind);
   await vi.runAllTimersAsync();
-  expect(owner.lease!.tier).toBe(1);
+  expect(owner.telemetry).toMatchObject({gpuTier: 1, recoveryCount: 1});
+  expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('level 1'));
   expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced splat budget'));
 });
 
@@ -202,6 +209,23 @@ it('destroys a late requestDevice result after timeout and keeps the replacement
   expect(owner.lease).toBe(replacement);
 });
 
+it('counts a shared queue stall only once so a cold start cannot downgrade the capture catalogue', async () => {
+  const {owner} = harness();
+  await owner.connect();
+  const lease = owner.lease;
+  const first = deferred<void>(), second = deferred<void>();
+  owner.submitted(first.promise);
+  await vi.advanceTimersByTimeAsync(16);
+  owner.submitted(second.promise);
+  await vi.advanceTimersByTimeAsync(1000);
+  first.resolve();
+  await vi.advanceTimersByTimeAsync(20);
+  second.resolve();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(owner.frames).toBe(2);
+  expect(owner.lease).toBe(lease);
+});
+
 it('ignores sleeping time but backs off after two long foreground frames', async () => {
   const {owner} = harness();
   await owner.connect();
@@ -243,4 +267,64 @@ it('preserves packed integer fields when suppressing a non-finite splat', () => 
   expect(notice).toHaveBeenCalledOnce();
   expect(record[0]).toBe(0);
   expect(words[15]).toBe(0xffffffff);
+});
+
+it('waits for consecutive slow capture frames but reports real device loss across recovery', async () => {
+  vi.stubEnv('VITE_ROSSE_CAPTURE', '1');
+  const {owner, adapters} = harness();
+  await owner.connect();
+  const lease = owner.lease;
+  for (let i = 0; i < 3; i++) {
+    const work = deferred<void>();
+    owner.submitted(work.promise);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(owner.frames).toBe(i);
+    work.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+  }
+  expect(owner.frames).toBe(3);
+  expect(owner.lease).toBe(lease);
+  expect(owner.telemetry).toEqual({captureMode: true, gpuTier: 0, reducedFeatures: false, recoveryCount: 0});
+  expect(console.warn).not.toHaveBeenCalled();
+  adapters[0]!.lost.resolve({reason: 'unknown'} as GPUDeviceLostInfo);
+  await vi.advanceTimersByTimeAsync(251);
+  expect(owner.phase).toBe('ready');
+  owner.submitted(Promise.resolve());
+  await vi.advanceTimersByTimeAsync(1);
+  expect(owner.telemetry).toMatchObject({gpuTier: 0, recoveryCount: 1});
+  expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('Graphics device lost'));
+});
+
+it('reports a feature retry even when the replacement still has tier zero', async () => {
+  const {owner, requestAdapter} = harness();
+  const first = fakeAdapter();
+  first.adapter.requestDevice.mockRejectedValueOnce(Error('unsupported features'));
+  requestAdapter.mockResolvedValueOnce(first.adapter);
+  await owner.connect();
+  await vi.runAllTimersAsync();
+  expect(owner.telemetry).toMatchObject({gpuTier: 0, reducedFeatures: true, recoveryCount: 1});
+});
+
+it('reports the catalogue sent to readback and warns about caps even at tier zero', async () => {
+  harness();
+  const read = vi.fn();
+  class Resources {
+    static createHierarchy() { return {}; }
+    build() {}
+    dispose() {}
+    renderSceneLinearReadback = read;
+  }
+  const renderer = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);
+  vi.spyOn(renderer.gpu, 'notice').mockImplementation(() => {});
+  await renderer.init();
+  const {params, camera, obs} = defaultSessionState(640, 480);
+  params.nStellar = 220000;
+  await renderer.renderSceneLinearReadback(params, camera, obs);
+  expect(renderer.telemetry).toMatchObject({
+    gpuTier: 0, requestedStars: 220000, actualStars: 200000, catalogueReduced: true,
+  });
+  expect(read.mock.calls[0]![0].nStellar).toBe(200000);
+  expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('220000 → 200000'));
+  await renderer.renderSceneLinearReadback({...params, nStellar: 8400}, camera, obs);
+  expect(renderer.telemetry).toMatchObject({requestedStars: 8400, actualStars: 8400, catalogueReduced: false});
 });

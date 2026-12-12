@@ -6,7 +6,6 @@ import { runFrameLoop } from './session/frame-loop';
 // headless render settles exactly as the app does.
 
 import type { CameraControlMode, CameraState } from './rosse-core/camera';
-import type { FrameTelemetry } from './photometric/renderer';
 import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './photometric/types';
 import {
   NO_FLY_INPUT,
@@ -33,7 +32,7 @@ export interface HeadlessSessionApi {
   setCamera: (patch: Partial<CameraState>) => void;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   state: () => SessionState;
-  telemetry: () => FrameTelemetry | null;
+  telemetry: () => RendererSession['telemetry'];
 }
 
 declare global {

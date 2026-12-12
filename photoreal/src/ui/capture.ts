@@ -31,6 +31,7 @@ export function createCapture(session: RendererSession, canvas: HTMLCanvasElemen
       selectedPresetId: session.activeScenario.id,
       source: __ROSSE_BUILD_SOURCE__,
       render: {
+        ...session.renderer.telemetry,
         backend: telemetry.backend,
         activeSplats: telemetry.activeSplatCount,
         cpuSubmitMs: telemetry.cpuMs,
