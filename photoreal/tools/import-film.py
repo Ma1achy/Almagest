@@ -215,13 +215,21 @@ for c in (0, 1):
     layer = red['logSensitivity'][c]
     red['logSensitivity'][c] = [r for r in blue if r[0] < layer[0][0]] + layer
 
+# Select among all six permutations of the same EI-100 Gold proxy
+# on rows A/B of the manufacturer's photographs. Row C stays held out.
 for key, label, ei, source in [
+        ('purple', 'LomoChrome Purple · EI 100', 100,
+         'https://cdn.downloads.lomography.com/downloads/lomochrome-purple-film-guide.pdf p.2. RBG inferred.'),
+        ('metropolis', 'LomoChrome Metropolis · EI 100 proxy', 100,
+         'https://cdn.downloads.lomography.com/downloads/lomochrome-metropolis-film-guide.pdf p.2. '
+         'RGB retained. Unknown actual EI. No isolated desaturation measurement.'),
         ('turquoise', 'LomoChrome Turquoise · EI 100', 100,
          'https://cdn.downloads.lomography.com/downloads/turquoise-film-guide.pdf p.2. Chart inferred routing.'),
         ('switch_azure', 'Harman Switch Azure', 125,
          'https://www.harmanphoto.co.uk/amfile/file/download/file/1969/product/2229/ Manufacturer routing.')]:
     variant = special(key, label, 'gold_200', ei, source+' Visible-only layer hypothesis.')
-    variant['logSensitivity'].reverse()
+    order = {'purple': (0, 2, 1), 'metropolis': (0, 1, 2)}.get(key, (2, 1, 0))
+    variant['logSensitivity'] = [variant['logSensitivity'][i] for i in order]
 
 Path('data/parts/catalogue.json').write_text('{\n'+',\n'.join(
     '  '+json.dumps(k)+': '+json.dumps(v, ensure_ascii=False, allow_nan=False, separators=(',', ':'))

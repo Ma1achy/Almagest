@@ -194,3 +194,14 @@ it('reproduces the measured mid-band shape of the silver and dye scan proxies', 
     }
   }
 });
+
+it('uses the guide chart assignments without altering the underlying exposure curves', () => {
+  const bands = filmDevice('gold_200').stock.logSensitivity;
+  expect(filmDevice('purple').stock.logSensitivity).toEqual([bands[0],bands[2],bands[1]]);
+  expect(filmDevice('metropolis').stock.logSensitivity).toEqual(bands);
+  for (const id of ['purple','turquoise','metropolis','ektar'] as const) {
+    const profile = filmDevice(`${id}_lab`);
+    expect(profile.stock).toBe(filmDevice(id).stock);
+    expect(profile.reader?.printHalf).toBeGreaterThan(0);
+  }
+});

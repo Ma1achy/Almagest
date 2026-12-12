@@ -3,7 +3,8 @@ import hardware from '../../../data/parts/cameras.json';
 import media from '../../../data/parts/media.json';
 import documents from '../../../data/devices/film.json';
 
-export type FilmId = 'portra_lab' | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
+export type FilmId = 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
+  | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
 export type Medium = typeof media[number] & {holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'

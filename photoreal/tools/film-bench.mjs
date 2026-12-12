@@ -67,7 +67,7 @@ try {
       const grid=chart.nm.map(n=>n/1000);
       const swatch=bench(384,256);
       const output={};
-      for(const id of ['portra','cinestill','trix','ektar','instant','portra_lab',...Object.values(stockOptions)]) {
+      for(const id of ['portra','cinestill','trix','ektar','instant','portra_lab','ektar_lab','turquoise_lab','purple_lab','metropolis_lab',...Object.values(stockOptions)]) {
         const {stock,lens}=filmDevice(id);
         const response=[0,1,2].map(c=>layerBasis(stock,c,grid,0).weights);
         const integrate=(rho,spd)=>response.map(row=>row.reduce((s,w,i)=>s+w*rho[i]*spd[i],0));
@@ -102,6 +102,10 @@ try {
         if(id==='aerochrome_1443'){
           const landscape=Array.from({length:24},(_,i)=>i%6<3 ? chart.leaf : chart.sky);
           metrics.falseColour=await renders(chart.day,0,[0,1,2],landscape);
+        }
+        if(id==='ektar' || id==='ektar_lab'){
+          output[id+'Minus']=await renders(chart.day,-2);
+          output[id+'Plus']=await renders(chart.day,2);
         }
         if(id==='portra_lab'){
           output.labMinus=await renders(chart.day,-2);
