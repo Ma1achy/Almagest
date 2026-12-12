@@ -1,4 +1,4 @@
-import {stockOptions, type FilmId} from '../../src/photometric/film/device';
+import {layerFailure,reciprocityWarning,stockOptions, type FilmId} from '../../src/photometric/film/device';
 import {filmCamera} from '../../src/photometric/film/camera';
 import {cameraFocalPx, defaultCamera} from '../../src/rosse-core/camera';
 
@@ -215,4 +215,16 @@ it('keeps absolute Kodak chart axes and the grain and resolution order',()=>{
   const rms = (['ektar','portra_160','portra','gold_200','superia_xtra_400'] as const)
     .map(id=>p(id).rms[0]!);
   expect(rms.every((v,i)=>!i||v>rms[i-1]!)).toBe(true);
+});
+
+it('applies differential failure even when no time adjustment is required',()=>{
+  const e=filmDevice('ektachrome_e100').stock;
+  expect(effectiveSeconds(e,120)).toBe(120);
+  const [r,g]=layerFailure(e,120);
+  expect(Math.log10(g!/r!)).toBeCloseTo(.10);
+  const v=filmDevice('velvia_50').stock;
+  const a=layerFailure(v,32);
+  expect(Math.log10(a[1]!/a[0]!)).toBeCloseTo(.125);
+  expect(reciprocityWarning(v,64)).toMatch(/Not recommended/);
+  expect(reciprocityWarning(e,121)).toMatch(/Estimated/);
 });

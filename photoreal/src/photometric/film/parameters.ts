@@ -1,5 +1,5 @@
 import {configureReader} from './reader';
-import { effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -114,6 +114,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // the scanner to a fixed grey card, never to the image being scanned.
   const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
   put(11,...density(-5));
+  put(12,...layerFailure(stock,seconds));
   const reversal = stock.impl === 'photochemical_reversal';
   put(14,+reversal,stock.times?.length ? effectiveSeconds(stock,seconds) : 0,Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));
   // Attenuate the reference sky through the same filter as the scene.

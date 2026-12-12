@@ -133,13 +133,27 @@ def part(key, doc):
     estimates.append(f'CineStill unbacked return proxy attenuated twice through assumed OD {od}')
     rec = params.get('reciprocity', {})
     times = {}
+    limits = {}
+    colour = []
+    fits = {r[0]:float(r[1]) for r in table('reciprocity_fits')[1]}
+
     for row in table('reciprocity')[1]:
-        if row[0] == key and row[1] and row[3] and float(row[1]) >= .01:
+        if row[0] != key or not row[1]:
+            continue
+        t = float(row[1])
+        if row[2]=='not_recommended':
+            limits.setdefault('nr',t)
+        if row[2]=='filter_only':
+            row[3] = '1'
+        if row[3] and t >= .01:
+            if row[6] or row[2]=='no_exposure_compensation':
+                colour.append([t,row[6]])
+
             t = float(row[1])
             times[t] = [round(t*float(row[3]), 6), t]
     if key == 'acros_100_ii':
         times[119] = [119, 119]
-    exponent = rec.get('p')
+    exponent = rec.get('p') or fits.get(key)
     if not exponent:
         exponent = 1
         estimates.append('hold last measured exposure correction factor beyond data, no further loss assumed')
@@ -156,7 +170,8 @@ def part(key, doc):
                 params=dict(iso=iso, kelvin=3200 if 't_remjet' in key else 5500,
                             rms=[rms]*3, mtf50=mtf, halo=halo, criticalS=1, p=exponent),
                 hd=hd, grain=grain, logSensitivity=sensitivity, transmission=transmission,
-                times=[times[t] for t in sorted(times)])
+                times=[times[t] for t in sorted(times)], **limits,
+                cc=colour if any(r[1] for r in colour) else [])
 
 
 docs = {p.stem: yaml.safe_load(p.read_text()) for p in sorted((root/'parts/films').glob('*.yaml'))}
@@ -212,6 +227,8 @@ def special(key, label, prototype, speed, citation):
         row[0] += math.log10(medium['params']['iso']/speed)
     medium['params']['iso'] = speed
     medium['times'] = []
+    medium['cc'] = []
+    medium.pop('nr',None)
     stocks[key] = medium
     return medium
 

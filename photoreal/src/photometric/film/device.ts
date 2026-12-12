@@ -5,7 +5,7 @@ import documents from '../../../data/devices/film.json';
 
 export type FilmId = 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
   | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
-export type Medium = typeof media[number] & {holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+export type Medium = typeof media[number] & {nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
   | 'PhotonExposure' | 'Density' | 'ColourLinear' | 'DisplayEncoded';
@@ -180,4 +180,26 @@ export function trackedSeconds(id: FilmId) {
     else hi = mid;
   }
   return Math.round(hi);
+}
+
+// A CC10R filter removes .10 D of green and blue. The *unfiltered*
+// exposure therefore has the opposite imbalance. Remove the mean log
+// gain since the tabulated time factor already sets the overall loss.
+export function layerFailure(stock:Medium, seconds:number) {
+  const rows = stock.cc?.map(([t,label])=>{
+    const code = String(label).replace('CC','');
+    const d = code ? parseFloat(code)/100 : 0;
+    const pass = code.endsWith('M') ? 'RB' : code.slice(-1);
+    const gains = [...'RGB'].map(c=>pass.includes(c) ? 0 : d);
+    const mean = gains.reduce((a,b)=>a+b)/3;
+    return [Math.log(Number(t)),...gains.map(x=>x-mean)];
+  });
+  if (!rows?.length) return [1,1,1];
+  return [1,2,3].map(c=>10**sample(rows,Math.log(seconds),c));
+}
+
+export function reciprocityWarning(stock:Medium, seconds:number) {
+  if (stock.nr && seconds>=stock.nr) return 'Not recommended from '+stock.nr+' s';
+  const last = stock.times?.at(-1)?.[0] ?? stock.params.criticalS;
+  return seconds>last ? 'Estimated beyond '+Number(last.toPrecision(3))+' s' : '';
 }

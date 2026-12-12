@@ -1,4 +1,4 @@
-import { filmDevice, stockOptions, trackedSeconds } from '../photometric/film/device';
+import { reciprocityWarning, filmDevice, stockOptions, trackedSeconds } from '../photometric/film/device';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
@@ -222,8 +222,10 @@ export function createSchema(session: RendererSession, actions: {
     visibleWhen:()=>onFilm() && !instant() && obs.filmDevice !== 'prime1000',help:'Used in manual mode or outside the meter range.'});
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
     visibleWhen:()=>onFilm() && !(instant() && automatic()),read:()=>obs.filmSeconds ?? 1/60,
-    caption:()=>automatic() ? session.renderer.filmReading ?? 'Metering…' :
-      instant() ? 'Modified SX-70 · f/8' : obs.filmDevice === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds'});
+    caption:()=> (obs.filmDevice && obs.filmDevice!=='telescope' &&
+      reciprocityWarning(filmDevice(obs.filmDevice).stock,obs.filmSeconds ?? 1/60)) ||
+      (automatic() ? session.renderer.filmReading ?? 'Metering…' :
+      instant() ? 'Modified SX-70 · f/8' : obs.filmDevice === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds')});
   o('filmTracking','Track the stars',{read:()=>obs.filmTracking ?? false,
     help:'Compensates for Earth’s rotation. Without tracking, stars drift at 15 arcseconds per second at the equator.'});
   add('filmLong','Try a tracked exposure',{action:()=>{

@@ -292,7 +292,7 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
   let effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
-  let h = e*(0.78539816*cfg[1].w*effective/(f*f));
+  let h = e*cfg[12].rgb*(0.78539816*cfg[1].w*effective/(f*f));
   var density = develop(h,p);
   if (cfg[10].x>0.0) {
     // A small spread gradient at the fluid trap changes local transfer.
