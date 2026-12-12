@@ -2,7 +2,8 @@ import { params as p } from '../physics/data/params';
 import { columnArea, splatTau } from '../physics/dust-budget';
 import { cloudCatalogue, quantile, random } from '../physics/gas/clouds';
 import { bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
-import { verticalAt } from '../physics/gas/vertical';
+import { columnSigma } from '../physics/gas/turbulence';
+import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/vertical';
 import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../physics/units';
 import { evalDiscWarpZ, quatFromTangentAndNormal, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
 
@@ -58,17 +59,32 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, activati
     // Apply that floor here so it never boosts the assigned cross-section.
     const sz = Math.max(MIN_VOLUME_SIGMA, Math.min(width, phase === 'ep' ? 1000 * p.epHeight : v.hwhm / half, rms) / pc);
     const shear = .5 * field.model.sample('gamma', r) * field.model.sample('omega', r);
-    const stretch = Math.sqrt(Math.min(p.aspect, 1 + shear * p.lifetime / MYR_PER_KPC_PER_KMS));
+    // The principal extension of a simple shear is the largest
+    // singular value of [[1,0],[-Gamma Omega t,1]]. The spiral shock
+    // compresses the normal direction by its local column jump.
+    const strain = shear * p.lifetime / MYR_PER_KPC_PER_KMS;
+    const ring = t.rings[index]!;
+    const jump = Math.max(1, ring.W[Math.floor(phi * bins / turn) % bins]!);
+    const stretch = Math.sqrt(Math.min(p.aspect, jump * (Math.hypot(1, strain) + strain)));
     const sy = Math.max(MIN_VOLUME_SIGMA, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
     const sx = Math.min(Math.max(sy, width * stretch / pc), p.aspect * Math.min(sy, sz));
     let x = r * Math.cos(phi) / field.kpcPerUnit, y = r * Math.sin(phi) / field.kpcPerUnit;
     if (phase === 'HI' || phase === 'H2') [x, y] = sweep(ctx, x, y, i, random(seed, i, 3));
     const z = evalDiscWarpZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
       sign * height * Math.sqrt(Math.max(0, 1 - (sz * pc / rms) ** 2)) / pc;
-    const orientation = quatFromTangentAndNormal(-Math.sin(phi), Math.cos(phi), 0);
+    const tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
+    const orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), 0);
     const tau = splatTau(dust, sx, sy, sz, t.kpcPerUnit);
-    const residual = phase === 'cloud' ? p.resCloud : phase === 'ep' ? p.resEp : p.resSheet;
-    splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail: p.detailScale * residual, index, phase });
+    // Heyer linewidth for resolved GMCs, layer dispersion for diffuse
+    // gas. Isothermal sound speeds at 10 K (H2) and 8000 K (warm HI).
+    const molecular = phase === 'cloud' || phase === 'H2';
+    const u25 = r / t.profiles.r25;
+    const velocity = phase === 'cloud' ? clouds[i]!.sigmaV :
+      molecular ? dispersionH2(u25) : dispersionHI(u25);
+    const mach = Math.sqrt(3) * velocity / (molecular ? .19 : 7.2);
+    // Values >= 2 tag physical dust in the packed microDetail lane.
+    const detail = 2 + columnSigma(mach);
+    splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
     mDust += dust;
     if (phase === 'HI') mHI += gas;
     else if (phase !== 'ep') mH2 += gas;

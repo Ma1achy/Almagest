@@ -15,6 +15,8 @@
 @group(0) @binding(10) var<uniform> u_vol: VolumetricUniform;
 @group(0) @binding(11) var<storage, read> splat_lights: array<SplatLightCache>;
 
+@group(0) @binding(12) var t_log_gas: texture_3d<f32>;
+
 const CHUNK_SIZE: u32 = 64u;
 
 var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
@@ -392,7 +394,22 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // The thin wings converge to the analytic envelope. Skip
               // the texture reads there and fade out isolated peaks.
               var dust_density = 1.0;
-              if (q_perp < dust_limit()) {
+              if (detail >= 2.0) {
+                // The Mach law is already projected. Use a single sample
+                // on the chord, with the covariance axes defining the
+                // local turbulent frame. Remove power above Nyquist by
+                // integrating k^-5/3 from the driving to the pixel scale.
+                let axes = sh_dust_frame[k].xyz;
+                let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+                let diameter = 2.0 * min(axes.x, min(axes.y, axes.z));
+                let k = clamp(diameter / max(2.0 * pixel, 1e-8), 1.0, 16.0);
+                if (k > 1.0) {
+                  let variance = (1.0 - pow(k, -0.66666667)) / (1.0 - pow(16.0, -0.66666667));
+                  let sigma = (detail - 2.0) * sqrt(variance);
+                  let z = (textureSampleLevel(t_log_gas, s_turb3d, u_loc * 0.25 + phase, 0.0).r - 0.5) * 10.0;
+                  dust_density = exp(sigma * z - 0.5 * sigma * sigma);
+                }
+              } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
                 } else {
