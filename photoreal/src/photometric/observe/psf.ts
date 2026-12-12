@@ -2,6 +2,7 @@ import {
   computeCameraPixelScaleArcsec,
   computePolychromaticBandPsf,
   fft2dInPlace,
+  realTransfer,
   type PhysicalCameraConfig,
 } from '../camera-optics';
 import type { TelescopePreset } from './telescope';
@@ -205,29 +206,43 @@ export function integralImage({ flux, radius }: Kernel) {
   return sums;
 }
 
+export function transformSize(radius: number) {
+  return Math.min(1024, Math.max(256, 2 ** Math.ceil(Math.log2(4 * radius))));
+}
+
 // Split *only* if the kernel exceeds a workgroup's transform. Each block has
 // offsets [-N/4,N/4], leaving N/2 uncontaminated samples for overlap-save.
-export function* kernelBlocks(k: Kernel, width: number, height: number) {
+export function* kernelBlocks(k: Kernel, width: number, height: number, packedSize?: number) {
   const r = k.radius;
   const rx = Math.min(width - 1, r),
     ry = Math.min(height - 1, r);
-  const n = Math.min(1024, Math.max(256, 2 ** Math.ceil(Math.log2(4 * Math.max(rx, ry)))));
+  const partitioned = packedSize !== undefined;
+  const n = packedSize ?? transformSize(Math.max(rx, ry));
 
   // Put the centre in the first block, so no bright peak is split and
   // every output starts with its core even when outer tiles are disjoint.
   function centres(extent: number) {
     const offsets = [0];
-    for (let i = n / 2 + 1; i - n / 4 <= extent; i += n / 2 + 1) offsets.push(-i, i);
+    // Align adjacent shifts with the output lattice so they share source FFTs.
+    const step = n / 2 + (partitioned ? 0 : 1);
+    for (let i = step; i - n / 4 <= extent; i += step) offsets.push(-i, i);
     return offsets;
   }
+  // The inner block owns the shared endpoint on each axis.
+  const lo = (c: number) => c - n / 4 + Number(partitioned && c > 0);
+  const hi = (c: number) => c + n / 4 - Number(partitioned && c < 0);
   for (const cy of centres(ry))
     for (const cx of centres(rx)) {
-      const re = new Float64Array(n * n),
-        im = new Float64Array(n * n);
-      for (let y = Math.max(-ry, cy - n / 4); y <= Math.min(ry, cy + n / 4); y++)
-        for (let x = Math.max(-rx, cx - n / 4); x <= Math.min(rx, cx + n / 4); x++)
+      const re = new Float64Array(n * n);
+      for (let y = Math.max(-ry, lo(cy)); y <= Math.min(ry, hi(cy)); y++)
+        for (let x = Math.max(-rx, lo(cx)); x <= Math.min(rx, hi(cx)); x++)
           re[((y - cy + n) % n) * n + ((x - cx + n) % n)] = k.flux[(y + r) * (2 * r + 1) + x + r]!;
       if (!re.some((value) => value > 0)) continue;
+      if (partitioned) {
+        yield { cx, cy, n, otf: realTransfer(re, n), first: cx === 0 && cy === 0 };
+        continue;
+      }
+      const im = new Float64Array(n * n);
       fft2dInPlace(re, im, n);
       const otf = new Float32Array(n * n * 2);
       for (let i = 0; i < n * n; i++) {

@@ -4,9 +4,10 @@ import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
 import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
 import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   fft2dInPlace,
+  realTransfer,
   measurePsfFwhmArcsec,
   computeCameraPixelScaleArcsec,
 } from '../../src/photometric/camera-optics';
@@ -25,7 +26,8 @@ import {
   createFrameContext,
   type FrameBindings,
 } from '../../src/photometric/gpu/frame-graph';
-import type { TelescopePass } from '../../src/photometric/gpu/telescope';
+import * as psf from '../../src/photometric/observe/psf';
+import { TelescopePass } from '../../src/photometric/gpu/telescope';
 
 const sum = (a: Float64Array) => a.reduce((s, x) => s + x, 0);
 
@@ -278,8 +280,7 @@ it('agrees with a single zero-padded full-frame FFT for a core plus distant spik
 
 it('transforms an impulse with the shader butterflies and an asymmetric transfer function', () => {
   // The interpreter has no workgroup barriers. Run the independent butterflies
-  // serially and specialise its unsupported bit reversal and vector subscript
-  // to a three-bit index and the first band.
+  // serially and specialise its unsupported bit reversal to a three-bit index.
   const code =
     records +
     '\n' +
@@ -287,11 +288,10 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
       .replaceAll('workgroup_size(128)', 'workgroup_size(1)')
       .replaceAll('128u', '1u')
       .replaceAll('workgroupBarrier();', '')
-      .replace('reverseBits(i) >> (32u-firstTrailingBit(cfg.n))', '(i%2u)*4u+((i/2u)%2u)*2u+i/4u')
-      .replaceAll('result[index][cfg.band]', 'result[index].x');
+      .replace('reverseBits(i) >> (32u-firstTrailingBit(cfg.n))', '(i%2u)*4u+((i/2u)%2u)*2u+i/4u');
   const exec = new WgslExec(new WgslParser().parse(code));
   const n = 8;
-  const cfg = new Uint32Array([4, 4, 0, 0, 0, 0, n, 0, 0, 1, 0, 4, 0, 1, 0, 0]);
+  const cfg = new Uint32Array([4, 4, 0, 0, 0, 0, n, 0, 0, 1, 0, 4, 0, 1, 4, 1, 1, 1, 2, 1, 0, 0]);
   const scene = new Float32Array(64);
   scene[20] = 1;
   const out = new Float32Array(64);
@@ -340,7 +340,7 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
   expect(out.reduce((a, b) => a + b, 0)).toBeCloseTo(3, 6);
 });
 
-it('matches the old unsaturated stellar colours for Lupton, filmic and HDR', () => {
+function toneMap(pixels: Float32Array, modeSize: number) {
   const code = `
     struct Exposure { reserved0:vec4<f32> }
     struct Camera { opt0:vec4<f32>, opt2:vec4<f32> }
@@ -351,17 +351,23 @@ it('matches the old unsaturated stellar colours for Lupton, filmic and HDR', () 
     @compute @workgroup_size(1)
     fn main(@builtin(global_invocation_id) id:vec3<u32>){
       obs.reserved0.w=9.2;
-      u_cam_opt.opt0.w=f32(id.x/3u);
-      u_cam_opt.opt2.w=f32(id.x/6u);
+      u_cam_opt.opt0.w=f32(id.x/${modeSize}u);
+      u_cam_opt.opt2.w=f32(id.x/${2 * modeSize}u);
       samples[id.x]=display_tonemap(samples[id.x].xyz);
     }`;
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', pixels.length / 4, {
+    0: [pixels],
+  });
+}
+
+it('matches the old unsaturated stellar colours for Lupton, filmic and HDR', () => {
   const stars = [
     [0.085, 0.063, 0.036, 1],
     [0.03, 0.052, 0.09, 1],
     [0.05, 0.05, 0.05, 1],
   ];
   const pixels = Float32Array.from([...stars, ...stars, ...stars].flat());
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 9, { 0: [pixels] });
+  toneMap(pixels, 3);
   for (let i = 0; i < 9; i++) {
     const [r, g, b] = stars[i % 3]!;
     const y = 0.28 * r! + 0.44 * g! + 0.28 * b!;
@@ -408,4 +414,154 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
     expect(pixels[4]! > 0).toBe(level === 600);
     for (const i of [0, 8, 12]) expect(pixels[i]).toBe(0);
   }
+});
+
+// Execute the actual dispatch plan, including uniform offsets, packed spectra
+// and the workgroup butterflies. A small workgroup limit forces the same
+// partitioning as the long-wave survey without interpreting millions of lanes.
+it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (radius) => {
+  const n = 16,
+    w = 15,
+    h = radius === 6 ? 45 : 5; // Force a second batch of source spectra.
+  let seed = 237;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  }
+  const kernels = Array.from({ length: 3 }, () => {
+    const flux = Float64Array.from({ length: (2 * radius + 1) ** 2 }, random);
+    const total = sum(flux);
+    return { radius, flux: flux.map((v) => v / total) };
+  });
+  const scenes = kernels.map(() => Float64Array.from({ length: w * h }, random));
+  const expected = kernels.map((kernel, b) => filtered(kernel, scenes[b]!, w, h));
+  const scene = new Float32Array(4 * n * h);
+  scenes.forEach((band, b) =>
+    band.forEach((v, i) => {
+      scene[4 * (Math.floor(i / w) * n + (i % w)) + b] = v;
+    }),
+  );
+  const code =
+    records +
+    '\n' +
+    telescope
+      .replaceAll('workgroup_size(128)', 'workgroup_size(1)')
+      .replaceAll('128u', '1u')
+      .replaceAll('workgroupBarrier();', '')
+      .replace(
+        'reverseBits(i) >> (32u-firstTrailingBit(cfg.n))',
+        '(i%2u)*8u+((i/2u)%2u)*4u+((i/4u)%2u)*2u+i/8u',
+      );
+  const exec = new WgslExec(new WgslParser().parse(code));
+  type Group = { resource: { buffer: ArrayBuffer } }[];
+  const device = {
+    limits: { minUniformBufferOffsetAlignment: 256 },
+    createTexture: () => ({}),
+    createShaderModule: () => ({}),
+    createBindGroupLayout: () => ({}),
+    createPipelineLayout: () => ({}),
+    createComputePipeline: ({ compute }: { compute: { entryPoint: string } }) => compute.entryPoint,
+    createBuffer: ({ size }: { size: number }) => new ArrayBuffer(size),
+    queue: {
+      writeBuffer: (buffer: ArrayBuffer, offset: number, data: Uint8Array) =>
+        new Uint8Array(buffer, offset).set(new Uint8Array(data.buffer)),
+    },
+    createBindGroup: ({ entries }: { entries: Group }) => entries,
+  };
+  let bindings: (Uint32Array | Float32Array)[] = [];
+  let stage = '';
+  const enc = {
+    copyTextureToBuffer: (_: unknown, { buffer }: { buffer: ArrayBuffer }) =>
+      new Float32Array(buffer).set(scene),
+    beginComputePass: () => ({
+      setBindGroup: (_: number, group: Group, [offset]: number[]) => {
+        bindings = group.map(({ resource: { buffer } }, i) =>
+          i === 0
+            ? new Uint32Array(buffer, offset, 48).slice()
+            : i === 1
+              ? new Uint32Array(buffer)
+              : new Float32Array(buffer),
+        );
+      },
+      setPipeline: (name: string) => {
+        stage = name;
+      },
+      dispatchWorkgroups: (x: number, y: number, z: number) => {
+        exec.dispatchWorkgroups(stage, [stage === 'accumulate' ? n * (n / 2 + 1) : x, y, z], {
+          0: bindings,
+        });
+      },
+      end: () => {},
+    }),
+  };
+  vi.stubGlobal('GPUBufferUsage', {})
+    .stubGlobal('GPUTextureUsage', {})
+    .stubGlobal('GPUShaderStage', {});
+  try {
+    vi.spyOn(psf, 'transformSize').mockReturnValue(n);
+    const build = vi.spyOn(psf, 'telescopeKernels').mockReturnValue([...kernels, ...kernels]);
+    const pass = new TelescopePass(device as unknown as GPUDevice, w, h);
+    const grid = {
+      ...TELESCOPE_PRESETS.hst,
+      supplements: [{ wavelengths: [1, 1, 0], narrow: false }],
+    };
+    pass.prepare(grid);
+    pass.prepare(grid);
+    expect(build).toHaveBeenCalledTimes(1);
+    // The same PSF on both layers must reconstruct the original scene.
+    // Leave blue empty to check initialisation after a skipped survey channel.
+    const raster = Float32Array.from({ length: 4 * w * h }, (_, i) => {
+      const p = Math.floor(i / 4);
+      return i % 4 < 2 ? scene[4 * (Math.floor(p / w) * n + (p % w)) + (i % 4)]! * 0.25 : 0;
+    });
+    pass.encode(
+      enc as unknown as GPUCommandEncoder,
+      undefined,
+      0,
+      raster.buffer as unknown as GPUBuffer,
+    );
+    pass.encode(enc as unknown as GPUCommandEncoder);
+    const out = new Float32Array(pass.result as unknown as ArrayBuffer);
+    for (const [band, reference] of expected.entries()) {
+      const relative = reference.map((v, i) => Math.abs(out[4 * i + band]! - v) / v);
+      expect(Math.max(...relative)).toBeLessThan(1e-4);
+    }
+    // Compare both spectra through the production stretch at fixed exposure.
+    // This isolates FFT differences from detector noise and auto-exposure.
+    const pixels = new Float32Array(out.length * 2);
+    pixels.set(out);
+    expected.forEach((plane, b) =>
+      plane.forEach((v, i) => {
+        pixels[out.length + 4 * i + b] = v;
+      }),
+    );
+    toneMap(pixels, 2 * w * h);
+    const delta = pixels.slice(0, out.length).map((v, i) => Math.abs(v - pixels[out.length + i]!));
+    expect(Math.max(...delta)).toBeLessThanOrEqual(1 / 255);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([256, 512, 1024])('packs exactly the reference f32 transfer at size %i', (n) => {
+  let seed = 715;
+  const re = Float64Array.from({ length: n * n }, (_, i) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return i < (n * n) / 2 ? seed / 2 ** 32 : 0;
+  });
+  const packed = realTransfer(re.slice(), n);
+  const im = new Float64Array(n * n);
+  fft2dInPlace(re, im, n);
+  let mismatches = 0;
+  for (let x = 0; x <= n / 2; x++)
+    for (let y = 0; y < n; y++) {
+      const i = 2 * (x * n + y);
+      if (
+        packed[i] !== Math.fround(re[y * n + x]!) ||
+        packed[i + 1] !== Math.fround(im[y * n + x]!)
+      )
+        mismatches++;
+    }
+  expect(mismatches).toBe(0);
 });

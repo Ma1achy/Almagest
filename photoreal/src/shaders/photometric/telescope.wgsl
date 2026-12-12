@@ -2,8 +2,9 @@
 
 struct Params {
   size: vec2<u32>,
-  origin: vec2<i32>,
-  shift: vec2<i32>,
+  start: u32,
+  outputStart: u32,
+  reserved: vec2<u32>,
   n: u32,
   band: u32,
   radius: u32,
@@ -12,17 +13,47 @@ struct Params {
   stride: u32,
   layer: u32,
   layers: u32,
+  step: u32,
+  tiles: u32,
+  sourceTiles: u32,
+  sourceCount: u32,
+  margin: u32,
+  batch: u32,
+  initialise: u32,
+  pairs: array<vec4<u32>,6>,
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
 @group(0) @binding(1) var<storage, read_write> scene: array<atomic<u32>>;
-@group(0) @binding(2) var<storage, read_write> result: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read_write> result: array<f32>;
 @group(0) @binding(3) var<storage, read_write> scratch: array<vec2<f32>>;
 @group(0) @binding(4) var<storage, read> transfer: array<vec2<f32>>;
 @group(0) @binding(5) var<storage, read> sums: array<f32>;
 @group(0) @binding(6) var<storage, read> roots: array<vec2<f32>>;
 @group(0) @binding(7) var<storage, read> points: array<PointSource>;
 
-@group(0) @binding(8) var<storage, read_write> isolated: array<vec4<f32>>;
+@group(0) @binding(8) var<storage, read_write> acc: array<vec2<f32>>;
+
+// With stationary optics the supplementary fragment shader only clamps
+// foreground flux. Fold that into isolation and avoid an rgba32float round trip.
+// Binding 4 reads the raster here, before any transfer coefficients are needed.
+@compute @workgroup_size(8,8)
+fn isolateRaster(@builtin(global_invocation_id) id: vec3<u32>) {
+  if (any(id.xy >= cfg.size)) { return; }
+  let p = id.y*cfg.size.x+id.x;
+  let i = 4u*(id.y*cfg.stride+id.x);
+  let rgb = max(vec3<f32>(transfer[2u*p],transfer[2u*p+1u].x),vec3<f32>(0));
+  atomicStore(&scene[i],bitcast<u32>(rgb.x));
+  atomicStore(&scene[i+1u],bitcast<u32>(rgb.y));
+  atomicStore(&scene[i+2u],bitcast<u32>(rgb.z));
+  atomicStore(&scene[i+3u],bitcast<u32>(transfer[2u*p+1u].y));
+  saveFilter(p,rgb);
+}
+
+fn saveFilter(p:u32, rgb:vec3<f32>) {
+  let prior = select(vec3<f32>(acc[2u*p],acc[2u*p+1u].x),vec3<f32>(0),cfg.layer==0u);
+  acc[2u*p] = prior.xy+rgb.xy;
+  acc[2u*p+1u] = vec2<f32>(prior.z+rgb.z,0);
+}
 
 // Meter the complete scene, but take each additional filter out of it
 // before the primary convolution so the line flux reaches the detector once.
@@ -32,11 +63,13 @@ fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
   let p = id.y*cfg.size.x+id.x;
   let i = 4u*(id.y*cfg.stride+id.x);
   let rgb = bitcast<vec3<f32>>(vec3<u32>(atomicLoad(&scene[i]), atomicLoad(&scene[i+1u]), atomicLoad(&scene[i+2u])));
+  // The isolation buffer is bound only during separation. FFT dispatches
+  // use this storage slot for spectral sums to stay within eight bindings.
   if (cfg.layer < cfg.layers) {
-    let prior = select(isolated[p].xyz, vec3<f32>(0), cfg.layer == 0u);
-    isolated[p] = vec4<f32>(prior+rgb, 0);
+    saveFilter(p,rgb);
   } else {
-    let primary = max(rgb-isolated[p].xyz,vec3<f32>(0));
+    let saved = vec3<f32>(acc[2u*p],acc[2u*p+1u].x);
+    let primary = max(rgb-saved,vec3<f32>(0));
     atomicStore(&scene[i],bitcast<u32>(primary.x));
     atomicStore(&scene[i+1u],bitcast<u32>(primary.y));
     atomicStore(&scene[i+2u],bitcast<u32>(primary.z));
@@ -71,18 +104,19 @@ fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
   }
 }
 
-fn prefix(p: vec2<u32>) -> f32 {
-  return sums[p.y*(2u*cfg.radius+2u)+p.x];
+fn prefix(p: vec2<u32>, channel: u32) -> f32 {
+  let side = 2u*cfg.radius+2u;
+  return sums[(channel*side+p.y)*side+p.x];
 }
 
-fn source(p: vec2<i32>) -> f32 {
+fn source(p: vec2<i32>, channel: u32) -> f32 {
   if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { return 0.0; }
   let r = i32(cfg.radius);
   let lo = vec2<u32>(max(vec2<i32>(0),vec2<i32>(r)-p));
   let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
-  let mass = prefix(hi)-prefix(vec2<u32>(lo.x,hi.y))-prefix(vec2<u32>(hi.x,lo.y))+prefix(lo);
+  let mass = prefix(hi,channel)-prefix(vec2<u32>(lo.x,hi.y),channel)-prefix(vec2<u32>(hi.x,lo.y),channel)+prefix(lo,channel);
   let i = u32(p.y)*cfg.stride+u32(p.x);
-  return bitcast<f32>(atomicLoad(&scene[4u*i+cfg.band])) / mass;
+  return bitcast<f32>(atomicLoad(&scene[4u*i+cfg.band+channel])) / mass;
 }
 
 var<workgroup> line: array<vec2<f32>,1024>;
@@ -95,65 +129,140 @@ fn reversed(i: u32) -> u32 {
   return reverseBits(i) >> (32u-firstTrailingBit(cfg.n));
 }
 
-// Decimation in time, bit-reversed input. One workgroup owns a complete
-// transform so no butterfly crosses a synchronisation boundary.
+// Fuse pairs of radix-2 stages in registers. Retaining the original input
+// permutation and twiddles keeps the rounding order without a second line.
+fn rotate(v: vec2<f32>, k: u32, inverse: bool) -> vec2<f32> {
+  let w = roots[k];
+  return product(v,vec2<f32>(w.x,select(w.y,-w.y,inverse)));
+}
+
 fn fft(lane: u32, inverse: bool) {
   let n = cfg.n;
-  for (var h=1u; h<n; h*=2u) {
+  var h = 1u;
+  for (h=1u; h<n/2u; h*=4u) {
     workgroupBarrier();
-    for (var i=lane; i<n/2u; i+=128u) {
-      let j = i%h;
-      let a = 2u*(i-j)+j;
-      let root = roots[j*(n/(2u*h))];
+    for (var i=lane; i<n/4u; i+=128u) {
+      let j = i & (h-1u);
+      let a = 4u*(i-j)+j;
+      let k = j*(n/(4u*h));
       let u = line[a];
-      let v = product(line[a+h],vec2<f32>(root.x,select(root.y,-root.y,inverse)));
-      line[a] = u+v;
-      line[a+h] = u-v;
+      let v = rotate(line[a+h],2u*k,inverse);
+      let w = line[a+2u*h];
+      let t = rotate(line[a+3u*h],2u*k,inverse);
+      let even = rotate(w+t,k,inverse);
+      let odd = rotate(w-t,k+n/4u,inverse);
+      line[a] = (u+v)+even;
+      line[a+h] = (u-v)+odd;
+      line[a+2u*h] = (u+v)-even;
+      line[a+3u*h] = (u-v)-odd;
+    }
+  }
+  if (h<n) {
+    workgroupBarrier();
+    for (var i=lane; i<h; i+=128u) {
+      let u = line[i];
+      let v = rotate(line[i+h],i,inverse);
+      line[i] = u+v;
+      line[i+h] = u-v;
     }
   }
   workgroupBarrier();
 }
 
+fn area() -> u32 { return (cfg.n/2u+1u)*cfg.n; }
+fn base(g: vec3<u32>) -> u32 { return (g.z*cfg.batch+g.y)*area(); }
+
 @compute @workgroup_size(128)
 fn rows(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  for (var x=lane; x<cfg.n; x+=128u) {
-    let p = cfg.origin-cfg.shift + vec2<i32>(i32(x),i32(g.x))-i32(cfg.n/4u);
-    line[reversed(x)] = vec2<f32>(source(p),0);
+  let n = cfg.n;
+  let tile = cfg.start+g.y;
+  let origin = vec2<i32>(vec2<u32>(tile%cfg.sourceTiles,tile/cfg.sourceTiles)*cfg.step)-i32(cfg.margin);
+  // Outer partitions may contain only a strip of the image.
+  if (u32(origin.y+i32(g.x))>=cfg.size.y) {
+    for (var x=lane; x<=n/2u; x+=128u) { scratch[base(g)+x*n+g.x] = vec2<f32>(0); }
+    return;
+  }
+  for (var x=lane; x<n; x+=128u) {
+    line[reversed(x)] = vec2<f32>(source(origin+vec2<i32>(i32(x),i32(g.x)),g.z),0);
   }
   fft(lane,false);
-  for (var x=lane; x<cfg.n; x+=128u) { scratch[x*cfg.n+g.x] = line[x]; }
+  for (var x=lane; x<=n/2u; x+=128u) { scratch[base(g)+x*n+g.x] = line[x]; }
+}
+
+fn forward(lane: u32, offset: u32) {
+  for (var y=lane; y<cfg.n; y+=128u) { line[reversed(y)] = scratch[offset+y]; }
+  fft(lane,false);
 }
 
 @compute @workgroup_size(128)
 fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
   let n = cfg.n;
-  for (var y=lane; y<n; y+=128u) { line[reversed(y)] = scratch[g.x*n+y]; }
-  fft(lane,false);
-  // Bit reversal is an involution. Swap each pair just once.
+  let offset = base(g)+g.x*n;
+  forward(lane,offset);
+  let kernel = g.z*area()+g.x*n;
   for (var y=lane; y<n; y+=128u) {
     let z = reversed(y);
     if (y<=z) {
-      let a = product(line[y],transfer[y*n+g.x]);
-      line[y] = product(line[z],transfer[z*n+g.x]);
+      let a = product(line[y],transfer[kernel+y]);
+      line[y] = product(line[z],transfer[kernel+z]);
       line[z] = a;
     }
   }
   fft(lane,true);
-  for (var y=lane; y<n; y+=128u) { scratch[g.x*n+y] = line[y]; }
+  for (var y=lane; y<n; y+=128u) { scratch[offset+y] = line[y]; }
+}
+
+// A wide PSF is a sum of shifted kernels. Each source spectrum is shared
+// across all shifts and each output needs only one inverse transform.
+@compute @workgroup_size(128)
+fn spectra(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
+  let offset = base(g)+g.x*cfg.n;
+  forward(lane,offset);
+  for (var y=lane; y<cfg.n; y+=128u) { scratch[offset+y] = line[y]; }
+}
+
+@compute @workgroup_size(128)
+fn accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
+  let pair = cfg.pairs[id.y/4u][id.y%4u];
+  let src = pair%256u;
+  let dst = (pair/256u)*area()+id.x;
+  if (src!=255u) {
+    let term = product(scratch[src*area()+id.x],transfer[id.x]);
+    acc[dst] = select(acc[dst],vec2<f32>(0),cfg.initialise==1u)+term;
+  } else if (cfg.initialise==1u) {
+    acc[dst] = vec2<f32>(0);
+  }
+}
+
+@compute @workgroup_size(128)
+fn inverseColumns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
+  let offset = base(g)+g.x*cfg.n;
+  for (var y=lane; y<cfg.n; y+=128u) { line[reversed(y)] = acc[offset+y]; }
+  fft(lane,true);
+  for (var y=lane; y<cfg.n; y+=128u) { scratch[offset+y] = line[y]; }
 }
 
 @compute @workgroup_size(128)
 fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
   let n = cfg.n;
-  for (var x=lane; x<n; x+=128u) { line[reversed(x)] = scratch[x*n+g.x+n/4u]; }
+  let pad = (n-cfg.step)/2u;
+  let tile = cfg.outputStart+g.y;
+  let origin = vec2<u32>(tile%cfg.tiles,tile/cfg.tiles)*cfg.step;
+  if (origin.y+g.x>=cfg.size.y) { return; }
+  // After the vertical inverse each row again represents a real signal.
+  for (var x=lane; x<n; x+=128u) {
+    let v = scratch[base(g)+min(x,n-x)*n+g.x+pad];
+    line[reversed(x)] = vec2<f32>(v.x,select(v.y,-v.y,x>n/2u));
+  }
   fft(lane,true);
-  for (var x=lane; x<n/2u; x+=128u) {
-    let p = vec2<u32>(cfg.origin)+vec2<u32>(x,g.x);
+  for (var x=lane; x<cfg.step; x+=128u) {
+    let p = origin+vec2<u32>(x,g.x);
     if (all(p<cfg.size)) {
-      let index = p.y*cfg.size.x+p.x;
-      let flux = max(0.0,line[x+n/4u].x/f32(n*n));
-      result[index][cfg.band] = select(result[index][cfg.band],0.0,cfg.first==1u)+flux;
-      result[index].w = bitcast<f32>(atomicLoad(&scene[4u*(p.y*cfg.stride+p.x)+3u]));
+      let index = 4u*(p.y*cfg.size.x+p.x);
+      let b = cfg.band+g.z;
+      let flux = max(0.0,line[x+pad].x/f32(n*n));
+      result[index+b] = select(result[index+b],0.0,cfg.first==1u)+flux;
+      if (b==0u) { result[index+3u] = bitcast<f32>(atomicLoad(&scene[4u*(p.y*cfg.stride+p.x)+3u])); }
     }
   }
 }
@@ -161,7 +270,7 @@ fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: 
 @compute @workgroup_size(8,8)
 fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy>=cfg.size)) { return; }
-  let i = 4u*(id.y*cfg.stride+id.x);
-  result[id.y*cfg.size.x+id.x] = bitcast<vec4<f32>>(vec4<u32>(
-    atomicLoad(&scene[i]),atomicLoad(&scene[i+1u]),atomicLoad(&scene[i+2u]),atomicLoad(&scene[i+3u])));
+  for (var b=0u;b<4u;b++) {
+    result[4u*(id.y*cfg.size.x+id.x)+b] = bitcast<f32>(atomicLoad(&scene[4u*(id.y*cfg.stride+id.x)+b]));
+  }
 }

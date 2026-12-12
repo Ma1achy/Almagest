@@ -521,6 +521,38 @@ export function fft2dInPlace(re: Float64Array, im: Float64Array, n: number, inve
   }
 }
 
+// A real PSF needs only the non-negative horizontal frequencies. Keep the
+// reference butterfly order but gather each column once, avoiding an entire
+// strided FFT through a multi-megabyte plane for each survey partition.
+export function realTransfer(re: Float64Array, n: number): Float32Array<ArrayBuffer> {
+  const im = new Float64Array(n * n);
+  for (let y = 0; y < n; y++) {
+    const start = y * n;
+    for (let x = start; x < start + n; x++) {
+      if (re[x] !== 0) {
+        fft1dStrided(re, im, start, 1, n, false);
+        break;
+      }
+    }
+  }
+  const otf = new Float32Array((n / 2 + 1) * n * 2);
+  const a = new Float64Array(n);
+  const b = new Float64Array(n);
+  for (let x = 0; x <= n / 2; x++) {
+    for (let y = 0; y < n; y++) {
+      a[y] = re[y * n + x]!;
+      b[y] = im[y * n + x]!;
+    }
+    fft1dStrided(a, b, 0, 1, n, false);
+    for (let y = 0; y < n; y++) {
+      const i = 2 * (x * n + y);
+      otf[i] = a[y]!;
+      otf[i + 1] = b[y]!;
+    }
+  }
+  return otf;
+}
+
 export interface MonochromaticFourierPsfResult {
   gridSize: number;
   angularStepArcsec: number;
