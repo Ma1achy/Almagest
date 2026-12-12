@@ -18,6 +18,7 @@ import {
   type EvaluatedMergerState,
   type MergerProgenitorInputs,
 } from '../sim/merger-sim';
+import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 import {
   canonicalToDiscBasis,
@@ -88,6 +89,12 @@ const ELLIPTICAL_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   gcSwarm: 0.88,
 };
 
+/** Apply the tier minimum before splitting, even when the preset starts with no dust. */
+export function sceneDustBudget(p: ProceduralGalaxyParams, exact: boolean): number {
+  const floor = exact ? 0 : tierBudgets(p.qualityTier, Math.round(p.nStellar) <= 3500).nDustMacro;
+  return Math.max(Math.round(p.nDustEmit), floor);
+}
+
 /**
  * Adaptor: scene parameters + the shared progenitor inputs -> one plain isolated `GalaxySpec`
  * parameter set per progenitor. Light and splat budgets split by stellar mass.
@@ -98,7 +105,10 @@ export function mergerProgenitorParams(
   inputs: readonly [MergerProgenitorInputs, MergerProgenitorInputs],
 ): ProceduralGalaxyParams {
   const inp = inputs[gIdx];
-  const share = inp.mass / (inputs[0].mass + inputs[1].mass);
+  const totalMass = inputs[0].mass + inputs[1].mass;
+  const share = inp.mass / totalMass;
+  // Give the secondary the remainder so rounding cannot create an extra cloud.
+  const primaryDust = Math.round(p.nDustEmit * (inputs[0].mass / totalMass));
   const out: ProceduralGalaxyParams = {
     ...p,
     seed: childSeed(p.seed, gIdx),
@@ -106,7 +116,7 @@ export function mergerProgenitorParams(
     mergerSep: 0,
     companions: 0,
     nStellar: Math.round(p.nStellar * share),
-    nDustEmit: Math.round(p.nDustEmit * share),
+    nDustEmit: gIdx === 0 ? primaryDust : p.nDustEmit - primaryDust,
     intrinsicLum1e6LsunR: p.intrinsicLum1e6LsunR * share,
     // Scene-level overlays belong to the first spec only.
     nFgStars: gIdx === 0 ? p.nFgStars : 0,
@@ -181,8 +191,9 @@ export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
 
   const state = evaluateDynamicalMerger(params);
   const inputs = mergerProgenitorInputs(params);
+  const budgeted = { ...params, nDustEmit: sceneDustBudget(params, Math.round(params.nStellar) <= 1800) };
   const galaxies: PlacedGalaxy[] = ([0, 1] as const).map((g) => {
-    const specParams = mergerProgenitorParams(params, g, inputs);
+    const specParams = mergerProgenitorParams(budgeted, g, inputs);
     return { spec: { key: g, params: specParams }, map: progenitorMap(state, g, specParams) };
   });
   const scene: GalaxyScene = { galaxies, starburstGain: state.starburstGain, dynamics: state };

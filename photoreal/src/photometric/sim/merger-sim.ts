@@ -1051,7 +1051,7 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     // The burst draws on a finite reservoir: an isolated twin turns its gas into stars on the
     // depletion time, a merger at enhancement E does so E times faster, so the excess is (E - 1).
     excessGasConsumed +=
-      ((sfrEnhancementFromShock(curShockRate) - 1.0) * MERGER_DT * MERGER_TIME_UNIT_MYR) / GAS_DEPLETION_TIME_MYR;
+      ((sfrEnhancementFromShock(curShockRate) - 1.0) * dtColl * MERGER_TIME_UNIT_MYR) / GAS_DEPLETION_TIME_MYR;
   };
 
   const recordSnap = (snapIdx: number, stepK: number): void => {

@@ -3,7 +3,7 @@ import { STREAM_PHOTO_FGSTARS } from '../rosse-core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
 import { MERGER_DEFAULT_MTIME } from './sim/merger-sim';
 import { deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
-import { buildGalaxyScene } from './scene/galaxy-spec';
+import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
 import { resolvedStarFracOf, sfActivityOf } from './scene/populations';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
@@ -598,6 +598,10 @@ function unpackHalf2x16Bits(bits: number): [number, number] {
 export interface GalaxyEmitOverrides {
   /** Budget mode decided once for the whole scene, so splitting a budget never flips it. */
   readonly exactBudgetMode?: boolean;
+  /** The tier minimum has already been applied to the scene before allocation. */
+  readonly dustBudget?: number;
+  /** Foreground sources belong to the observer and retain the full scene normalisation. */
+  readonly foregroundLum1e6LsunR?: number;
   /** Galaxy-wide SFR enhancement for the young (H II + OB) populations; 1 = isolated. */
   readonly starburstGain?: number;
 }
@@ -628,8 +632,16 @@ function composeSceneSplats(
   const overrides: GalaxyEmitOverrides = {
     exactBudgetMode: Math.max(0, Math.round(params.nStellar)) <= 1800,
     starburstGain: scene.starburstGain,
+    foregroundLum1e6LsunR: params.intrinsicLum1e6LsunR,
   };
-  const parts = scene.galaxies.map((g) => generateGalaxySplats(g.spec.params, options, overrides));
+  const parts = scene.galaxies.map(({ spec }) =>
+    // A merger's specs already carry their share of the scene dust budget; an isolated galaxy
+    // still applies the tier floor itself, so presets that start with nDustEmit 0 keep their dust.
+    generateGalaxySplats(spec.params, options, {
+      ...overrides,
+      dustBudget: scene.dynamics ? spec.params.nDustEmit : undefined,
+    }),
+  );
   const total = parts.reduce((n, part) => n + part.count, 0);
   const splats = new Float32Array(new ArrayBuffer(Math.max(total, 1) * RADIATIVE_SPLAT_3D_FLOATS * 4));
   const words = new Uint32Array(splats.buffer);
@@ -789,14 +801,10 @@ export function generateGalaxySplats(
   const nStarTotal = Math.max(0, Math.round(params.nStellar));
   const exactBudgetMode = overrides.exactBudgetMode ?? nStarTotal <= 1800;
 
-  // Allow `dust` slider to work smoothly from 0.00 -> 1.60 even on presets initialized with nDustEmit: 0!
-  const tierRef = tierBudgets(params.qualityTier, !exactBudgetMode && nStarTotal <= 3500);
   const nDustMaxPool =
     params.enableFractalDust === false || params.dust <= 1e-4
       ? 0
-      : exactBudgetMode
-        ? Math.max(0, Math.round(params.nDustEmit))
-        : Math.max(Math.round(params.nDustEmit), tierRef.nDustMacro);
+      : (overrides.dustBudget ?? sceneDustBudget(params, exactBudgetMode));
 
   const nFgActual = Math.max(0, Math.round(params.nFgStars));
   const ovVal = Math.max(params.ovStar ?? 0, 0.0);
@@ -926,12 +934,13 @@ export function generateGalaxySplats(
     emitFractalDustSubsystem(writer, ctx, nDustMaxPool, absorbedBol, exactBudgetMode);
   }
 
+  const foregroundScale = (overrides.foregroundLum1e6LsunR ?? params.intrinsicLum1e6LsunR) / 18000;
   // Optional placed 3D Milky Way foreground star overlay (`ovStar` [0..1]: smooth C1 ramp from 0.00!)
   if (nOvStars > 0) {
     const ovBright = Math.min(ovVal, 1.5);
     const rOv = params.ovStarDist ?? 0.9;
     const angOv = ((params.ovStarAngleDeg ?? 35) * Math.PI) / 180;
-    const primaryLum = (params.intrinsicLum1e6LsunR / 18000) * 1250 * Math.pow(ovBright, 1.25);
+    const primaryLum = foregroundScale * 1250 * Math.pow(ovBright, 1.25);
     writer.emit({
       x: rOv * Math.cos(angOv),
       y: rOv * Math.sin(angOv),
@@ -971,10 +980,7 @@ export function generateGalaxySplats(
         qy: 0,
         qz: 0,
         qw: 1,
-        lum1e6Lsun: Math.max(
-          (params.intrinsicLum1e6LsunR / 18000) * (18 + 36 * k) * ovBright * secGate,
-          1e-8,
-        ),
+        lum1e6Lsun: Math.max(foregroundScale * (18 + 36 * k) * ovBright * secGate, 1e-8),
         u0: 9.45 + 0.25 * k,
         u1: -0.1,
         tauV0: 0,
@@ -991,7 +997,7 @@ export function generateGalaxySplats(
 
   // Optional explicit foreground Milky Way test stars (`nFgStars`, used by unit & PSF masking tests)
   if (nFgActual > 0) {
-    const fgLumBase = (params.intrinsicLum1e6LsunR / 18000) * 165;
+    const fgLumBase = foregroundScale * 165;
     for (let k = 0; k < nFgActual; k++) {
       const x = (randF32(seed, STREAM_PHOTO_FGSTARS, k, 0) - 0.5) * 5.2;
       const y = (randF32(seed, STREAM_PHOTO_FGSTARS, k, 1) - 0.5) * 5.2;

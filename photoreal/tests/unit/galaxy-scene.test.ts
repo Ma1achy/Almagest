@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { generateGalaxySplats, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import {
   canonicalToDiscBasis,
+  clampDeformation,
   deformSplatRange,
   newMapSample,
   quatToMat3,
@@ -13,8 +15,13 @@ import {
   type MapSample,
 } from '../../src/photometric/scene/deformation';
 import { buildGalaxyScene, simPerCanonical } from '../../src/photometric/scene/galaxy-spec';
-import { evaluateDynamicalMerger } from '../../src/photometric/sim/merger-sim';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatComponent } from '../../src/photometric/types';
+import {
+  evaluateDynamicalMerger,
+  GAS_DEPLETION_TIME_MYR,
+  MERGER_TIME_UNIT_MYR,
+} from '../../src/photometric/sim/merger-sim';
+import { tierBudgets } from '../../src/photometric/subsystems/galaxy-field';
+import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../src/photometric/types';
 
 const F = RADIATIVE_SPLAT_3D_FLOATS;
 const softplus = (x: number): number => (x > 20 ? x : Math.log1p(Math.exp(x)));
@@ -48,6 +55,112 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     }
   });
 
+  // SHA-256 of the emitted bytes at 05a9626, including the packed flags and seed words.
+  it.each([
+    ['spiral', '84b1cb740b5fdb4e4de8472fee5deaae4ebc5fd19a20728695c18e88bdb5f317'],
+    ['barred', 'b59f323f7b5787cdda7f8c07e14b0c731475e3db07e96fbd49f8048b79626357'],
+  ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
+    const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, ovStar: 0.8, nFgStars: 2 });
+    expect(createHash('sha256').update(splats).digest('hex')).toBe(hash);
+  });
+
+  it('repairs a rank-deficient shear despite round-off in the smallest eigenvalue', () => {
+    const J = new Float64Array([10, 17, 0, 0, 0, 0, 0, 0, 1]);
+    expect(clampDeformation(J, 1)).toBe(true);
+    // The stretch cap and anisotropy limit give singular values 3, 1, 1.
+    const covariance = new Float64Array(9);
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        for (let k = 0; k < 3; k++) {
+          covariance[3 * r + c] = covariance[3 * r + c]! + J[3 * r + k]! * J[3 * c + k]!;
+        }
+      }
+    }
+    const w = new Float64Array(3);
+    symEigen3(covariance, new Float64Array(9), w);
+    w.sort();
+    expect(w[0]).toBeCloseTo(1, 10);
+    expect(w[1]).toBeCloseTo(1, 10);
+    expect(w[2]).toBeCloseTo(9, 10);
+  });
+
+  it.each([0, 4600])('shares one desktop dust pool in an equal-mass merger with nDustEmit=%i', (nDustEmit) => {
+    const qualityTier = 'desktop_96k';
+    const { nStellarMacro, nDustMacro } = tierBudgets(qualityTier);
+    const { splats, count } = generateProceduralSplats({
+      ...PRESETS.antennae_merger,
+      qualityTier,
+      nStellar: nStellarMacro,
+      nDustEmit,
+      dust: 0.92,
+      mergerMassRatio: 1,
+    });
+    const words = new Uint32Array(splats.buffer);
+    let dust = 0;
+    for (let i = 0; i < count; i++) {
+      if (((words[i * F + 3]! >>> 20) & 7) === SplatArchetype.FRACTAL_DUST) dust++;
+    }
+    expect(dust).toBe(nDustMacro);
+  });
+
+  it('keeps the tier dust floor for an isolated galaxy that starts with nDustEmit=0', () => {
+    const qualityTier = 'desktop_96k';
+    const { nStellarMacro, nDustMacro } = tierBudgets(qualityTier);
+    const { splats, count } = generateProceduralSplats({
+      ...PRESETS.spiral,
+      qualityTier,
+      nStellar: nStellarMacro,
+      nDustEmit: 0,
+      dust: 0.92,
+    });
+    const words = new Uint32Array(splats.buffer);
+    let dust = 0;
+    for (let i = 0; i < count; i++) {
+      if (((words[i * F + 3]! >>> 20) & 7) === SplatArchetype.FRACTAL_DUST) dust++;
+    }
+    expect(dust).toBe(nDustMacro);
+  });
+
+  it('keeps foreground luminosities independent of the primary mass share', () => {
+    const foreground = (mergerActive: boolean): number[] => {
+      const { splats, count } = generateProceduralSplats({
+        ...PRESETS.antennae_merger,
+        mergerActive,
+        mergerMassRatio: 1,
+        nStellar: 600,
+        nDustEmit: 0,
+        ovStar: 0.8,
+        nFgStars: 2,
+      });
+      const words = new Uint32Array(splats.buffer);
+      const light: number[] = [];
+      for (let i = 0; i < count; i++) {
+        if (((words[i * F + 3]! >>> 8) & 0xf) === SplatComponent.FOREGROUND_STAR) light.push(splats[i * F + 12]!);
+      }
+      return light;
+    };
+    const isolated = foreground(false);
+    expect(isolated).toHaveLength(6);
+    expect(foreground(true)).toEqual(isolated);
+  });
+
+  it('integrates excess star formation over elapsed physical time', () => {
+    const at = (mTime: number) => evaluateDynamicalMerger({ ...PRESETS.antennae_merger, mTime });
+    let previous = at(0);
+    let consumed = 0;
+    // Trapezoidal quadrature over interpolated snapshots is independent of the collision
+    // cadence. Use physical time because the timeline changes speed at the chosen stage.
+    for (let i = 1; i <= 120; i++) {
+      const current = at(i / 5);
+      const dt = (current.timeSincePericentre - previous.timeSincePericentre) * MERGER_TIME_UNIT_MYR;
+      consumed += (0.5 * (previous.sfrEnhancement + current.sfrEnhancement) - 1) * dt;
+      previous = current;
+    }
+    const reference = Math.exp(-consumed / GAS_DEPLETION_TIME_MYR);
+    expect(reference).toBeLessThan(0.9);
+    expect(Math.abs(previous.gasFraction - reference)).toBeLessThan(0.02);
+  });
+
   it('a merger preset is two ordinary specs that split light and budget by mass', () => {
     const p = findScenario('antennae_merger').params;
     const scene = buildGalaxyScene(p);
@@ -68,7 +181,9 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     };
     const merged = generateProceduralSplats(p);
     const overrides = { exactBudgetMode: Math.round(p.nStellar) <= 1800, starburstGain: scene.starburstGain };
-    const parts = scene.galaxies.map((g) => generateGalaxySplats(g.spec.params, undefined, overrides));
+    const parts = scene.galaxies.map(({ spec }) =>
+      generateGalaxySplats(spec.params, undefined, { ...overrides, dustBudget: spec.params.nDustEmit }),
+    );
     expect(merged.count).toBe(parts[0]!.count + parts[1]!.count);
     expect(Math.abs(lum(merged) - lum(parts[0]!) - lum(parts[1]!)) / lum(merged)).toBeLessThan(1e-6);
   });
@@ -202,7 +317,10 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
       const g = scene.galaxies[gi]!;
       const G = st.gals[gi as 0 | 1];
       // The same spec, isolated, then the rigid part of its map (core, disc basis, scale) only.
-      const alone = generateGalaxySplats(g.spec.params, undefined, overrides);
+      const alone = generateGalaxySplats(g.spec.params, undefined, {
+        ...overrides,
+        dustBudget: g.spec.params.nDustEmit,
+      });
       const rigid = new RigidMap(
         gi === 0 ? st.core0 : st.core1,
         canonicalToDiscBasis(G.e1, G.e2, G.n, (g.spec.params.winding ?? 1) < 0 ? -1 : 1),

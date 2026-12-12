@@ -211,16 +211,19 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
           const loc = evalLocalGalaxyDensity3D(ctx, cx, cy, cz);
           if (loc.totalDens <= 1e-6 && loc.dustDens <= 1e-6) continue;
           const m = area * dZ[iz]! * norm;
-          let wx = cx;
-          let wy = cy;
-          let wz = cz;
-          if (map) {
-            map.map(cx, cy, cz, false, smp);
-            wx = smp.x[0];
-            wy = smp.x[1];
-            wz = smp.x[2];
+          if (!map) {
+            deposit(cx, cy, cz, loc.totalDens * m, loc.totalDens * loc.sfFrac * m, loc.dustDens * m);
+            continue;
           }
-          deposit(wx, wy, wz, loc.totalDens * m, loc.totalDens * loc.sfFrac * m, loc.dustDens * m);
+          // The bulge follows the rigid core. Only the disc carries star formation and dust.
+          const bulge = loc.bulgeDens ?? 0;
+          if (bulge > 0) {
+            map.map(cx, cy, cz, true, smp);
+            deposit(smp.x[0], smp.x[1], smp.x[2], bulge * m, 0, 0);
+          }
+          const disc = loc.totalDens - bulge;
+          map.map(cx, cy, cz, false, smp);
+          deposit(smp.x[0], smp.x[1], smp.x[2], disc * m, disc * loc.sfFrac * m, loc.dustDens * m);
         }
       }
     }
@@ -292,7 +295,7 @@ function evalLocalGalaxyDensity3D(
   y: number,
   z: number,
   mergerVol?: MergerDensityVolume | null,
-): { totalDens: number; sfFrac: number; dustDens: number; tangAngle: number } {
+): { totalDens: number; bulgeDens?: number; sfFrac: number; dustDens: number; tangAngle: number } {
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') {
     return { totalDens: 0, sfFrac: 0, dustDens: 0, tangAngle: 0 };
@@ -448,6 +451,8 @@ function evalLocalGalaxyDensity3D(
 
   return {
     totalDens: Math.min(bulgeD + discD, 4.2),
+    // Preserve the bulge fraction when the combined density saturates.
+    bulgeDens: bulgeD * (4.2 / Math.max(4.2, bulgeD + discD)),
     sfFrac: Math.min(Math.max(sfFrac, 0), 1),
     dustDens: Math.min(dustD, 3.0),
     tangAngle,

@@ -270,6 +270,10 @@ export class TidalMap implements DeformationMap {
       ny /= nl;
       nz /= nl;
     }
+    // Freeze the normal across each splat. The first two columns omit sc * s * pz times
+    // dn/dpx and dn/dpy: differentiating the sampled normal would require a second stencil
+    // across piecewise-interpolated flow cells. The omission vanishes in the mid-plane but
+    // can under- or overestimate off-plane covariance where the sheet bends sharply.
     const zs = s * pz;
     out.x[0] = (this.p0[0] + nx * zs - fc[0]) * sc;
     out.x[1] = (this.p0[1] + ny * zs - fc[1]) * sc;
@@ -439,11 +443,14 @@ export function clampDeformation(J: Mat3, scale: number, rotationOnly = false): 
   const w = new Float64Array(3);
   symEigen3(FtF, V, w);
   const U = new Float64Array(9);
+  // Forming FᵀF squares the condition number. Round-off in a null direction therefore
+  // looks like a singular value of order sqrt(epsilon) times the largest stretch.
+  const tolerance = 1e-7 * Math.max(1, Math.sqrt(Math.max(...w)));
   const sig = [0, 0, 0];
   const ok = [false, false, false];
   for (let k = 0; k < 3; k++) {
     sig[k] = Math.sqrt(Math.max(w[k]!, 0));
-    if (sig[k]! > 1e-7) {
+    if (sig[k]! > tolerance) {
       for (let r = 0; r < 3; r++) {
         U[r * 3 + k] =
           (F[r * 3]! * V[k]! + F[r * 3 + 1]! * V[3 + k]! + F[r * 3 + 2]! * V[6 + k]!) / sig[k]!;
