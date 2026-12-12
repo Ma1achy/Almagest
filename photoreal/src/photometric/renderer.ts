@@ -834,9 +834,13 @@ export class PhotometricGalaxyRenderer {
       layout: 'auto',
       compute: { module: tiles, entryPoint: 'main' },
     });
+    // WebKit (Safari 26-27, macOS and iOS) cannot specialise one shader module with two
+    // values of the same override: after sort_tiles takes RUN_SIZE's default, a spill pipeline
+    // from the same module fails with "createComputePipeline failed". A separate module avoids it.
+    const spillTiles = device.createShaderModule({ code: resolveShaderImports(tileRadiativeRasterWgsl) });
     this.spillPipe = device.createComputePipeline({
       layout: 'auto',
-      compute: { module: tiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: SPILL_RUN_SIZE } },
+      compute: { module: spillTiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: SPILL_RUN_SIZE } },
     });
 
     this.godRayPipe = device.createComputePipeline({
