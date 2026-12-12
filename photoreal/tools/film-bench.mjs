@@ -41,6 +41,13 @@ try {
         if(tap) enc.copyBufferToBuffer(pass[tap],0,read,0,pass[tap].size);
         device.queue.submit([enc.finish()]);
         if(name) await window.save(name,canvas.toDataURL());
+        if(tap==='scan') {
+          const copy=document.createElement('canvas');
+          copy.width=w; copy.height=h;
+          const ctx=copy.getContext('2d');
+          ctx.drawImage(canvas,0,0);
+          return ctx.getImageData(0,0,w,h).data;
+        }
         if(tap) {
           await read.mapAsync(GPUMapMode.READ);
           const result=new Float32Array(read.getMappedRange().slice(0,pass[tap].size));
@@ -66,6 +73,12 @@ try {
       const r2=((i%w+.5-256)**2+(Math.floor(i/w)+.5-256)**2)*(24/w)**2;
       metrics.cosError=Math.max(metrics.cosError,Math.abs(flat[i*4]*(1+r2/2500)**2-1));
     }
+    for(let i=0;i<w*h;i++){
+      const r2=((i%w+.5-256)**2+(Math.floor(i/w)+.5-256)**2)*(24/w)**2;
+      data.fill((1+r2/2500)**(-1.5),4*i,4*i+3);
+    }
+    const flux=await run({fNumber:16,perPixelFlux:true},'scratch');
+    metrics.gridError=flux.reduce((m,v,i)=>Math.max(m,Math.abs(v-flat[i])),0);
     const mid=4*(256*w+256);
     data.fill(0);
     data.fill(1,mid,mid+3);
@@ -154,6 +167,16 @@ try {
       }
       metrics.wedge[id]=worst;
     }
+    metrics.sky={};
+    for (const [id,seconds] of [['portra',600],['ektar',3600]]) {
+      data.fill(0);
+      const scan=await run({id,seconds,skyCd:108864*10**(-.4*21.8)},'scan');
+      const mean=[0,0,0];
+      for(let y=192;y<320;y++)for(let x=192;x<320;x++) {
+        for(let c=0;c<3;c++) mean[c]+=scan[4*(y*w+x)+c]/16384;
+      }
+      metrics.sky[id]=mean;
+    }
     console.log(JSON.stringify(metrics));
     if (plates) {
       // Same point illuminance on both negatives. The crop is sampled
@@ -240,6 +263,10 @@ try {
   assert.ok(Math.abs(results.tv[0]**2/32-1)<.001 && results.low[3]===-1);
   assert.ok(Math.abs(results.auto[1]-.0390625)<.00001);
   assert.ok(results.cosError < .01);
+  assert.ok(results.gridError < .00001);
+  for(const sky of Object.values(results.sky)) {
+    assert.ok(Math.min(...sky)>4 && Math.max(...sky)-Math.min(...sky)<2);
+  }
   const [wide,f4,f8,f16] = results.mtf;
   assert.ok(f4>wide && f4>f8 && f8>f16);
   const [darkRadius,red,green,blue] = results.ring;
