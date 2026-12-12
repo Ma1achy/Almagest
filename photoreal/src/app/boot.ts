@@ -154,7 +154,7 @@ export async function boot(): Promise<void> {
     },
   });
   const history = createHistory(session, schema, syncModeUi, fromHash);
-  const {refresh, updateTime, updateCamera} = installPanel(schema, history, syncModeUi);
+  const {refresh, updateTime, updateCamera} = installPanel(session, schema, history, syncModeUi);
   installHeader(session, history, () => {
     viewportCapturePending = true;
     session.markDirty();

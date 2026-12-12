@@ -1,3 +1,5 @@
+import type { RendererSession } from '../session/renderer-session';
+import { installObserve } from './observe';
 import { createField, element } from './fields';
 import type { Control } from './schema';
 import type { ViewerHistory } from './history';
@@ -23,7 +25,7 @@ function installSheet() {
   return expand;
 }
 
-export function installPanel(controls: Control[], history: ViewerHistory, changed: () => void) {
+export function installPanel(session:RendererSession, controls: Control[], history: ViewerHistory, changed: () => void) {
   const dock = document.querySelector<HTMLElement>('#gui-dock')!;
   const scroll = document.querySelector<HTMLElement>('.panel-scroll')!;
   const search = document.querySelector<HTMLInputElement>('#viewer-search')!;
@@ -31,6 +33,8 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
   const performance = document.querySelector<HTMLElement>('#performance-panel')!;
   const tabs = document.querySelectorAll<HTMLButtonElement>('[data-panel]');
   const expand = installSheet();
+  const observe=installObserve(session,controls,history,changed);
+  dock.prepend(observe.body);
   let current = 'galaxy';
   const sections = new Map<string, ReturnType<typeof makeSection>>();
   function makeSection(name: string, tab: string) {
@@ -83,6 +87,7 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
 
   function refresh() {
     const query = search.value.trim().toLowerCase();
+    observe.refresh(current==='observation' && !query);
     const clockSection = sections.get(isQuasar() && (!isMerger() || current === 'observation') ? 'Lensing' : 'Merger')!;
     if (time.parentElement !== clockSection.basic) clockSection.basic.append(time);
     const prerequisites = new Set<string>();
@@ -144,6 +149,7 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
     updateCamera: () => {
       if (current === 'observation' && window.performance.now() > nextMeter) {
         nextMeter = window.performance.now()+400;
+        observe.updateMeter();
         for (const f of meters) if (!f.row.hidden && !f.row.contains(document.activeElement)) f.sync();
       }
       if (current === 'navigation' || search.value) {

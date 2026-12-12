@@ -38,7 +38,10 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     for (var i=i32(lane); i<size().x*size().y; i+=256) {
       let p = vec2i(i%size().x,i/size().x);
       let d = um(p)/(cfg[0].xy*cfg[0].z);
-      let w = (0.25+0.75*exp(-dot(d,d)/0.18))*falloff(um(p),cfg[3].x);
+      var weight = 0.25+0.75*exp(-dot(d,d)/0.18);
+      if (cfg[467].x==1.0) { weight = 1.0; }
+      if (cfg[467].x==2.0) { weight = exp(-dot(d,d)/0.005); }
+      let w = weight*falloff(um(p),cfg[3].x);
       let lum = dot(radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb,vec3f(0.21,0.72,0.07));
       acc += vec2f(w*lum,w);
     }
@@ -56,7 +59,12 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     var t = cfg[2].y;
     var status = 0.0;
     if (cfg[2].z>0.0) {
-      if (cfg[10].x>0.0) {
+      if (cfg[10].x>0.0 || cfg[2].z>=2.0) {
+        // Program uses 1/125 s, Auto uses the reciprocal focal length.
+        if (cfg[2].z>=3.0) {
+          let speed = select(125.0,cfg[1].z/1000.0,cfg[2].z==4.0);
+          f = clamp(sqrt(lum*cfg[4].x/(speed*cfg[4].w)),cfg[3].x,cfg[3].y);
+        }
         t = clamp(f*f*cfg[4].w/(lum*cfg[4].x),cfg[5].x,cfg[5].y);
       } else {
         let limit = 2.0*log2(cfg[3].x/1.4);

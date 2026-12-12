@@ -70,6 +70,7 @@ export class RendererOwner {
       throw error;
     }
   }
+  async readFilmTap() { return this.read(r=>r.readFilmTap()); }
   async readTileDiagnostics() { return this.read(r => r.readTileDiagnostics()); }
   async readAutoExposureState() { return this.read(r => r.readAutoExposureState()); }
   async renderFixtureLinearReadback(...args: Args<'renderFixtureLinearReadback'>) {

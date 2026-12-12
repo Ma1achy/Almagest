@@ -1558,6 +1558,25 @@ export class RenderResources {
   }
 
   /** Read live GPU auto-exposure state `[currentMult, targetMult, meteredLum, initialized]`. */
+  // Sample rows on demand so a thumbnail never maps a full film frame.
+  async readFilmTap() {
+    const f=this.film, dev=this.device;
+    if (!f || !dev) throw Error('No film exposure');
+    const width=f.width, height=Math.min(144,f.height);
+    const row=f.stride*16;
+    const buffer=dev.createBuffer({size:height*row,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+    try {
+      const encoder=dev.createCommandEncoder();
+      for (let y=0;y<height;y++) {
+        encoder.copyBufferToBuffer(f.density,Math.floor(y*f.height/height)*row,buffer,y*row,row);
+      }
+      dev.queue.submit([encoder.finish()]);
+      await this.lease!.map(buffer);
+      this.lease!.check();
+      return {width,height,stride:f.stride,data:new Float32Array(buffer.getMappedRange()).slice()};
+    } finally { buffer.destroy(); }
+  }
+
   async readAutoExposureState(): Promise<[number, number, number, number]> {
     if (!this.device || !this.autoExpStateBuf) {
       return [1, 1, 0.24, 0];
@@ -2064,6 +2083,7 @@ export class RenderResources {
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
+        program: obs.filmProgram, index: obs.filmIndex, metering: obs.filmMeter,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
         crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed,

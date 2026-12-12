@@ -152,3 +152,11 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
   }
   return {row, sync: () => sync.forEach(fn => fn())};
 }
+
+export function observeButton(label:string, action:()=>void, selected=false) {
+  const b=element('button','',label);
+  b.type='button';
+  b.onclick=action;
+  if (selected) b.className='active';
+  return b;
+}
