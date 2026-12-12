@@ -8,3 +8,9 @@ export const SCENE_RD = 0.55;
 export function kpcPerUnit(rd: number): number {
   return rd / SCENE_RD;
 }
+
+// Keep the G0 dust envelope and G1a gas prior until G2 supplies the gas field.
+export const DUST_RD_RATIO = 1.25 / SCENE_RD;
+// The local octree dust proxy had a different envelope from the catalogue.
+export const LOCAL_DUST_RD_RATIO = 1.08 / SCENE_RD;
+export const GAS_RD_RATIO = 1.7;

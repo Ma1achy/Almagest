@@ -1,4 +1,6 @@
-import { galaxyUnits } from '../scene/units';
+import { galaxyInput, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
+import { GalaxyPotential, sampleTable } from '../physics/potential';
+import { MYR_PER_KPC_PER_KMS } from '../physics/units';
 import { TIERS } from '../generated/config';
 import defaults from '../procedural_defaults.json';
 import { randF32 } from '../../rosse-core/rng';
@@ -136,7 +138,9 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
 }
 
 export interface GalaxyStructureContext {
-  readonly units: ReturnType<typeof galaxyUnits>;
+  readonly units: { kpcPerUnit: number; m200Solar: number };
+  readonly potential: GalaxyPotential | null;
+  readonly rings: { x2: number; inner: number; outer: number } | null;
   params: ProceduralGalaxyParams;
   armsEff: number;
   winding: 1 | -1;
@@ -261,7 +265,9 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams): Gal
     ? Math.max(0, Math.round(params.arms))
     : Math.min(Math.max(0, Math.round(params.arms)), 8);
   const winding: 1 | -1 = (params.winding ?? 1) < 0 ? -1 : 1;
-  const pitchRad = (Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI) / 180;
+  const model = new GalaxyPotential(galaxyInput(params));
+  const potential = USE_GALAXY_POTENTIAL ? model : null;
+  const pitchRad = potential?.pitchRad ?? Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
   const tanPitch = Math.tan(pitchRad);
 
   // Combine params.vary AND params.flocc continuously so the Flocculence slider is NEVER dead!
@@ -277,14 +283,24 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams): Gal
   const wEllip = smoothstep01(0.58, 0.88, params.bulge) * (1.0 - smoothstep01(0.0, 0.28, armAct));
   const wFlocc = params.scaffoldOnly ? 0.0 : smoothstep01(0.45, 0.90, floccClamped);
 
-  // Dimensionless flat-core rotation curve Omega(R) = (R^2 + r_c^2)^-1/2 & corotation radius R_CR
+  // The bar and the spiral can rotate independently. Use the outermost
+  // ILR for x2 orbits when the bar has a double resonance.
+  const { cr, ilr, olr } = model.resonances;
+  const scale = model.kpcPerUnit;
+  const rings = potential && cr.length && ilr.length && olr.length ? {
+    x2: ilr[ilr.length - 1]! / scale, inner: cr[0]! / scale, outer: olr[0]! / scale,
+  } : null;
+  // Flat-core reference for G0 comparisons.
   const rCoreRot = Math.max(0.14, 0.32 - 0.14 * Math.min(params.bulge, 1.0));
   const rBarTipFull = Math.max(params.barLen, 0.25) * BAR_TIP_R;
-  const rCorotation =
+  const legacyCr =
     wBar > 0.05
       ? Math.max(1.28 * rBarTipFull * wBar + (1.0 - wBar) * 2.35, 2.22)
       : 2.35 + 0.35 * floccClamped;
-  const omegaPattern = 1.0 / Math.hypot(rCorotation, rCoreRot);
+  const rCorotation = potential
+    ? potential.findResonances(potential.omegaSpiral).cr[0]! / scale
+    : legacyCr;
+  const omegaPattern = potential?.omegaSpiral ?? 1.0 / Math.hypot(rCorotation, rCoreRot);
 
   const arms: ArmVariation[] = [];
   const nA = Math.max(1, armsEff);
@@ -386,7 +402,9 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams): Gal
   }
 
   const ctxObj: GalaxyStructureContext = {
-    units: galaxyUnits(params.intrinsicLum1e6LsunR),
+    units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
+    potential,
+    rings,
     params,
     armsEff,
     winding,
@@ -694,23 +712,28 @@ export function barTipAngle(ctx: GalaxyStructureContext, armK: number): number {
  * - `deltaOmega`: Omega(r) - Omega_p (>0 inside corotation, <0 outside corotation)
  * - `shockGate`: M_perp^2 / (1 + M_perp^2) in [0, 1] (vanishes smoothly at corotation R_CR!)
  * - `dustPhaseRad`: +chi * sgn(deltaOmega) * delta_0 * shockGate (inner concave shock inside R_CR!)
- * - `driftPerUnitTime`: -chi * deltaOmega (downstream stellar aging drift from the dust shock!)
+ * - `driftPerUnitTime`: downstream angular drift in radians per 20 Myr for G1
  */
 export function evalSpiralKinematics(
   ctx: GalaxyStructureContext,
   r: number,
 ): {
   omega: number;
+  kappa: number;
   deltaOmega: number;
   shockGate: number;
   dustPhaseRad: number;
   driftPerUnitTime: number;
 } {
-  const rSafe = Math.max(r, 0.06);
-  const omega = 1.0 / Math.hypot(rSafe, ctx.rCoreRot);
+  const t = ctx.potential?.table;
+  // Physical velocities require a kpc lever arm. The G0 path remains dimensionless.
+  const rSafe = t ? Math.max(0, r) * ctx.units.kpcPerUnit : Math.max(r, 0.06);
+  const omega = t ? sampleTable(t, 'omega', rSafe) : 1.0 / Math.hypot(rSafe, ctx.rCoreRot);
+  const kappa = t ? sampleTable(t, 'kappa', rSafe)
+    : omega * Math.sqrt(4 - 2 * (rSafe * omega) ** 2);
   const deltaOmega = omega - ctx.omegaPattern;
   const sinPitch = ctx.tanPitch / Math.hypot(1.0, ctx.tanPitch);
-  const csEff = 0.046;
+  const csEff = t ? 10 : 0.046; // km/s for the cold ISM, G0 used v_flat = 1.
   const machPerp = (rSafe * Math.abs(deltaOmega) * sinPitch) / csEff;
   const shockGate = (machPerp * machPerp) / (1.0 + machPerp * machPerp);
   const mNorm = Math.max(ctx.armsEff * 0.5, 1.0);
@@ -718,10 +741,12 @@ export function evalSpiralKinematics(
   const dustPhaseRad = ctx.winding * sgn * (0.165 / mNorm) * shockGate;
   return {
     omega,
+    kappa,
     deltaOmega,
     shockGate,
     dustPhaseRad,
-    driftPerUnitTime: -ctx.winding * deltaOmega,
+    // Existing population clocks measure time in intervals of 20 Myr.
+    driftPerUnitTime: -ctx.winding * deltaOmega * (t ? 20 / MYR_PER_KPC_PER_KMS : 1),
   };
 }
 
@@ -734,7 +759,7 @@ export function evalBarSweptGap(ctx: GalaxyStructureContext, x: number, y: numbe
   if (barStr <= 1e-3) return 1.0;
   const r = Math.hypot(x, y);
   const bLen = Math.max(ctx.params.barLen, 0.25);
-  const aX2 = 0.17 * bLen;
+  const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
   if (r <= 1.15 * aX2 || r >= 1.15 * bLen) return 1.0;
 
   const cb = Math.cos(ctx.barAngleRad);
@@ -742,11 +767,11 @@ export function evalBarSweptGap(ctx: GalaxyStructureContext, x: number, y: numbe
   const yBar = -x * sb + y * cb;
   const sin2Theta = (yBar * yBar) / Math.max(r * r, 1e-6);
   const wRad =
-    smoothstep01(1.18 * aX2, 0.38 * bLen, r) * (1.0 - smoothstep01(0.82 * bLen, 1.12 * bLen, r));
+    smoothstep01(1.18 * aX2, Math.max(0.38 * bLen, 1.18 * aX2 + 0.08 * bLen), r) * (1.0 - smoothstep01(0.82 * bLen, 1.12 * bLen, r));
   return 1.0 - 0.72 * barStr * wRad * Math.pow(sin2Theta, 0.85);
 }
 
-/** 3D integral-sign outer disc S-warp z_warp(R, phi) in h_R (van der Kruit & Searle / NGC 4013). */
+/** 3D integral-sign outer disc S-warp z_warp(R, phi) in scene units (van der Kruit & Searle / NGC 4013). */
 export function evalDiscWarpZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
   const wStr = ctx.params.warpStrength ?? 0;
   if (wStr <= 1e-4 || r <= 1.25) return 0;
@@ -804,7 +829,9 @@ export function evalSpurPoint(
 
   // Differential shear q_shear = -d ln Omega / d ln R bends feather trailing downstream while keeping
   // pitch 30-55 deg steeper than the host arm (capped at 0.26 so feathers NEVER bend parallel into stripes!)
-  const qShear = (sp.r0 * sp.r0) / (sp.r0 * sp.r0 + ctx.rCoreRot * ctx.rCoreRot);
+  const qShear = ctx.potential
+    ? 2 - 0.5 * (kin0.kappa / kin0.omega) ** 2
+    : (sp.r0 * sp.r0) / (sp.r0 * sp.r0 + ctx.rCoreRot * ctx.rCoreRot);
   const scaleL = sp.length / Math.max(sp.r0, 0.18);
   const invTanArm = 1.0 / Math.max(ctx.tanPitch, 0.12);
   const invTanLaunch = 1.0 / Math.max(sp.launchTanPitch, 0.35);

@@ -131,11 +131,11 @@ export function emitFractalDustSubsystem(
 
   /**
    * C1 Athanassoula (1992) leading-edge bar shock spine wrapping tangentially onto
-   * the orthogonal x2 ILR nuclear ring (a_x2 = 0.17 * bLen, q_x2 = 0.76) at s -> 0
+   * the orthogonal x2 ILR nuclear ring (q_x2 = 0.76) at s -> 0
    * and curling into the inner-concave spiral arm shock (+chi) at s -> 1!
    */
   const evalBarDustSpine = (armSign: number, sFrac: number, bLen: number): [number, number] => {
-    const aX2 = 0.17 * bLen;
+    const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
     const lx = armSign * bLen * (0.035 + 0.965 * sFrac);
     const leadInner =
       -chi *
@@ -403,7 +403,7 @@ export function emitFractalDustSubsystem(
         const bLen = Math.max(p.barLen, 0.25);
         const cB = Math.cos(ctx.barAngleRad);
         const sB = Math.sin(ctx.barAngleRad);
-        const aX2 = 0.17 * bLen;
+        const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
         const bX2 = 0.76 * aX2;
         if (u1 < 0.3) {
           // Orthogonal x2 ILR starburst ring (elongated along y_bar, blazing in MIRI PAH!)

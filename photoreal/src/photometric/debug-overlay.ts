@@ -129,6 +129,13 @@ export function anyVectorOverlayActive(cfg: DebugOverlayConfig, cam: CameraState
   );
 }
 
+export function flightLabel(cam: CameraState, scale?: number): string {
+  const unit = scale === undefined ? 'u' : 'kpc';
+  const format = (v: number) => (v * (scale ?? 1)).toFixed(2);
+  const xyz = (cam.flyPos ?? [0, 0, 0]).map(format).join(', ');
+  return `FLY (${xyz}) ${unit} · ${format(cam.flySpeed ?? 2.2)} ${unit}/s`;
+}
+
 export function renderDebugOverlay(
   canvas: HTMLCanvasElement,
   cam: CameraState,
@@ -137,6 +144,7 @@ export function renderDebugOverlay(
   dustBoundsXy = 4.5,
   dustBoundsZ = 0.6,
   octreeBoxes: readonly OctreeCellDebugBox[] = [],
+  kpcPerUnit?: number,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -264,7 +272,7 @@ export function renderDebugOverlay(
       false,
     );
 
-    // Draw concentric r = 1 h_R and r = 3 h_R midplane reference rings
+    // Draw concentric r = 1 u and r = 3 u midplane reference rings
     for (const rad of [1.0, 3.0]) {
       ctx.save();
       ctx.strokeStyle = rad === 1.0 ? 'rgba(226, 232, 240, 0.45)' : 'rgba(148, 163, 184, 0.28)';
@@ -292,9 +300,10 @@ export function renderDebugOverlay(
 
     // Galactic X (red), Y (green), Z-spin (cyan-blue) triad at origin
     const oPt = projectPoint3DToScreen(cam, 0, 0, 0);
+    const extent = kpcPerUnit ? (1.5 * kpcPerUnit).toFixed(2) + ' kpc' : '1.5 u';
     const axes: [number, number, number, string, string][] = [
-      [1.5, 0, 0, '#ff6b6b', '+X (1.5 h_R)'],
-      [0, 1.5, 0, '#51cf66', '+Y (1.5 h_R)'],
+      [1.5, 0, 0, '#ff6b6b', `+X (${extent})`],
+      [0, 1.5, 0, '#51cf66', `+Y (${extent})`],
       [0, 0, 1.0, '#339af0', '+Z (spin)'],
     ];
     if (oPt) {
@@ -468,11 +477,10 @@ export function renderDebugOverlay(
     ctx.lineTo(cx, cy + 18);
     ctx.stroke();
 
-    const pos = cam.flyPos ?? [0, 0, 0];
     ctx.fillStyle = 'rgba(186, 230, 253, 0.9)';
     ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillText(
-      `FLY ${(cam.flySpeed ?? 2.2).toFixed(2)} h_R/s · pos (${pos[0].toFixed(2)}, ${pos[1].toFixed(2)}, ${pos[2].toFixed(2)})`,
+      flightLabel(cam, kpcPerUnit),
       cx + 22,
       cy + 4,
     );

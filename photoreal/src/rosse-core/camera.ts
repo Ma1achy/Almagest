@@ -27,15 +27,15 @@ export interface CameraState {
   panGal: [number, number, number];
   /** Active camera control & projection mode ('orbit' by default). */
   mode?: CameraControlMode;
-  /** 6-DOF Fly Mode eye position in 3D galaxy disc scale lengths (h_R). */
+  /** 6-DOF Fly Mode eye position in scene units (0.55 u per disc scale length). */
   flyPos?: [number, number, number];
   /** 6-DOF Fly Mode orientation quaternion [x, y, z, w] whose transpose rows form R_cam. */
   flyQuat?: [number, number, number, number];
   /** Pinhole vertical field-of-view in degrees for Fly Mode (default 55°). */
   fovYDeg?: number;
-  /** Fly translation speed in h_R / second (scroll wheel scales multiplicatively). */
+  /** Fly translation speed in u / second (scroll wheel scales multiplicatively). */
   flySpeed?: number;
-  /** Pinhole near-plane clip distance in h_R (default 0.015). */
+  /** Pinhole near-plane clip distance in u (default 0.015). */
   nearClip?: number;
   /** Explicit Q/E roll bank angle in radians for horizon-stabilized Fly Mode (0 = level horizon). */
   flyBankRad?: number;
@@ -43,7 +43,7 @@ export interface CameraState {
   freeZeroGFly?: boolean;
   /** If true (default), zooming past 12x in Orbit smoothly couples 3D weak perspective for interior feel. */
   autoPersp?: boolean;
-  /** Runtime smoothed 3D velocity vector in h_R / s for exponential SpaceEngine accel/decel. */
+  /** Runtime smoothed 3D velocity vector in u / s for exponential SpaceEngine accel/decel. */
   flyVel?: [number, number, number];
   /** If true (default), scales flight speed automatically by distance to nearest structure. */
   autoDistanceSpeed?: boolean;
@@ -124,7 +124,7 @@ function quatSlerp(
 }
 
 /**
- * Estimate distance in scene units (legacy h_R). Multiply by the galaxy’s kpcPerUnit for kpc.
+ * Estimate distance in scene units. Multiply by the galaxy’s kpcPerUnit for kpc.
  * Distance from `pos` to the nearest galaxy structure (nucleus, thin disc/arms, or local star cluster/H II anchor).
  */
 export function estimateNearestStructureDistanceHr(
@@ -136,8 +136,8 @@ export function estimateNearestStructureDistanceHr(
   const rCore = Math.max(Math.hypot(rCyl, z) - 0.015, 2.8e-4);
   const dDiscEnv = Math.hypot(Math.max(rCyl - 3.1, 0), Math.max(Math.abs(z) - 0.018, 0));
 
-  // Inside the disc midplane, baseline distance to typical local arm/interarm cloud scale is ~0.045 h_R,
-  // dropping smoothly to < 2.8e-4 h_R as the camera approaches the nucleus or any 3D cluster/nebula anchor!
+  // Inside the disc midplane, baseline distance to typical local arm/interarm cloud scale is ~0.045 u,
+  // dropping smoothly to < 2.8e-4 u as the camera approaches the nucleus or any 3D cluster/nebula anchor!
   let minDist = Math.min(rCore, Math.max(dDiscEnv, 0.045 + 0.025 * rCyl));
   if (anchors && anchors.length > 0) {
     for (let i = 0; i < anchors.length; i++) {
@@ -157,7 +157,7 @@ export function computeDistanceScaledSpeedMult(distHr: number): number {
   return Math.min(Math.max(0.64 * Math.pow(d, 0.74), 0.0016), 9.5);
 }
 
-/** Adaptive pinhole near-clip distance (down to 2.0e-4 h_R at close range -> zero splat clipping!). */
+/** Adaptive pinhole near-clip distance (down to 2.0e-4 u at close range -> zero splat clipping!). */
 export function computeAdaptiveNearClipHr(
   cam: CameraState,
   anchors?: readonly StructureAnchor3D[],

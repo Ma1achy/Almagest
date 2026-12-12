@@ -1,3 +1,4 @@
+import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
 import {
   STREAM_OCTREE_BASE,
   MERGER_GRID_N,
@@ -295,7 +296,7 @@ function sampleMergerVolume(
 }
 
 /** Local 3D galaxy structural density, star-forming fraction, dust density & local tangent at (x, y, z). */
-function evalLocalGalaxyDensity3D(
+export function evalLocalGalaxyDensity3D(
   ctx: GalaxyStructureContext,
   x: number,
   y: number,
@@ -341,7 +342,8 @@ function evalLocalGalaxyDensity3D(
   if (ctx.wEllip < 0.98 && rCyl < 5.2) {
     const hz = Math.max(p.thick * 0.68, 0.015);
     const vert = Math.exp(-Math.abs(dz) / hz);
-    const radial = Math.exp(-rCyl / 1.08);
+    const dustRadial = Math.exp(-rCyl / (LOCAL_DUST_RD_RATIO * SCENE_RD));
+    const radial = ctx.potential ? Math.exp(-rCyl / SCENE_RD) : dustRadial;
     const sp = evalSpiralResponse(ctx, rCyl, phi, 0);
     tangAngle = sp.tangentAngle;
     const barGap = evalBarSweptGap(ctx, x, y);
@@ -351,7 +353,10 @@ function evalLocalGalaxyDensity3D(
 
     // Bar shaft + orthogonal x2 ILR nuclear ring + leading bar dust shocks!
     const bLen = Math.max(p.barLen, 0.25);
-    if (p.bar > 1e-3 && Math.abs(lx) < bLen * 1.08 && Math.abs(ly) < bLen * 0.34) {
+    const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
+    // The ILR can extend beyond the old bar-shaft bounding box.
+    const halfWidth = ctx.rings ? Math.max(bLen * 0.34, 1.7 * aX2) : bLen * 0.34;
+    if (p.bar > 1e-3 && Math.abs(lx) < bLen * 1.08 && Math.abs(ly) < halfWidth) {
       const barEnv =
         p.bar *
         0.95 *
@@ -359,8 +364,7 @@ function evalLocalGalaxyDensity3D(
         Math.exp(-Math.abs(dz) / (hz * 1.25));
       discD += barEnv * (1.0 - p.bulge);
 
-      // Orthogonal x2 nuclear starburst ring (a_x2 = 0.17 bLen, b_x2 = 0.76 a_x2)
-      const aX2 = 0.17 * bLen;
+      // The camera sees the same orthogonal x2 ring as the macro catalogue.
       const bX2 = 0.76 * aX2;
       const rX2 = Math.hypot(lx / Math.max(bX2, 0.02), ly / Math.max(aX2, 0.02));
       const dNuc = p.bar * Math.exp(-Math.pow((rX2 - 1.0) / 0.22, 2)) * Math.exp(-Math.abs(dz) / (hz * 0.7));
@@ -380,7 +384,7 @@ function evalLocalGalaxyDensity3D(
     dustD +=
       p.dust *
       (1.0 - ctx.wEllip) *
-      radial *
+      dustRadial *
       Math.exp(-Math.abs(dz) / hzDust) *
       (0.30 + 1.95 * Math.max(spDust.ridge, spDust.spurRidge * 0.85)) *
       barGap;
@@ -687,7 +691,7 @@ function generateBaseStars(
         w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
         comp = SplatComponent.RING;
       } else {
-        let r = Math.min(-(Math.log(u1) + Math.log(u2)) * 0.56, 4.4);
+        let r = Math.min(-(Math.log(u1) + Math.log(u2)) * (ctx.potential ? SCENE_RD : 0.56), 4.4);
         let phi = 2 * Math.PI * u3;
         const aBlend = Math.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
         const aPos = smoothstep01(0.0, 0.38, Math.max(p.armStrength, 0.0));
@@ -874,7 +878,7 @@ export class CameraStarfieldRefiner {
   private ctx: GalaxyStructureContext | null = null;
   private mergerVol: MergerDensityVolume | null = null;
   private anchorBuckets = new Map<number, ClusterNebulaAnchor[]>();
-  private readonly anchorGridInv = 1.0 / 0.35; // 0.35 h_R 3D spatial anchor buckets
+  private readonly anchorGridInv = 1.0 / 0.35; // 0.35 u 3D spatial anchor buckets
 
   private baseStarsBuf: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(0));
   private baseStarCount = 0;

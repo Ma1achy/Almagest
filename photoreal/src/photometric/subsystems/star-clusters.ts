@@ -450,7 +450,7 @@ export function emitStarClustersSubsystem(
           const bLen = Math.max(p.barLen, 0.25);
           const cB = Math.cos(ctx.barAngleRad);
           const sB = Math.sin(ctx.barAngleRad);
-          const aX2 = 0.22 * bLen;
+          const aX2 = ctx.rings?.x2 ?? 0.22 * bLen;
           const bX2 = 0.80 * aX2;
           if (u1 < 0.35) {
             const th = 2.0 * Math.PI * u2;

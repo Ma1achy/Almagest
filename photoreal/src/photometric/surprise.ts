@@ -1,3 +1,4 @@
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { ALL_SCENARIOS, ROSSE_45_SCENARIOS, type GalaxyScenarioSpec } from './presets';
 import { MERGER_DEFAULT_MTIME } from './sim/merger-sim';
 import type { ArtefactOverlayMode, MergerGalaxyType, ObsState, ProceduralGalaxyParams } from './types';
@@ -131,6 +132,7 @@ export function generateSurpriseGalaxy(
     obsPatch.artefactMode = r() < 0.06 ? (arts[Math.floor(r() * 3)] ?? 'none') : (obsPatch.artefactMode ?? 'none');
   }
 
+  if (USE_GALAXY_POTENTIAL && p.arms > 0) p.pitchOffsetDeg = absolutePitchOffset(p);
   return {
     baseScenario: base,
     params: p,

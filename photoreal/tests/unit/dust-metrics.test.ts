@@ -8,13 +8,12 @@ import {
   renderMetrics,
 } from '../../src/photometric/dust-metrics';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { kpcPerUnit } from '../../src/photometric/scene/units';
+import { kpcPerUnit } from '../../src/photometric/physics/units';
 import { defaultCamera } from '../../src/rosse-core/camera';
 
-it('keeps scene geometry fixed as virial radius and spin vary', () => {
-  const scale = kpcPerUnit(1.5e12);
-  expect(scale).toBeCloseTo(7.2, 1);
-  expect(kpcPerUnit(1.5e12 / 8, 0.07)).toBeCloseTo(scale);
+it('keeps scene geometry fixed as the physical disc size varies', () => {
+  expect(kpcPerUnit(3.85)).toBeCloseTo(7);
+  expect(kpcPerUnit(1.925)).toBeCloseTo(3.5);
 });
 
 it('fits a known exponential and excludes the nucleus', () => {

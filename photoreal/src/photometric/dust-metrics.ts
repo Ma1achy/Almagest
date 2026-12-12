@@ -6,7 +6,7 @@ import {
 } from '../rosse-core/camera';
 import { f16BitsToF32, type GeneratedSplatBuffers } from './procedural';
 import { quatToMat3 } from './scene/deformation';
-import { DISC_SCALE_U as rd } from './scene/units';
+import { SCENE_RD as rd } from './physics/units';
 import { columnArea } from './subsystems/fractal-dust';
 import {
   evalSpiralKinematics,

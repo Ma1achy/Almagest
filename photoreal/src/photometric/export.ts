@@ -1,3 +1,4 @@
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { Word } from './generated/abi';
 import type { CameraState, GoToFlightState } from '../rosse-core/camera';
 import {
@@ -15,7 +16,7 @@ export function serializeGalaxyState(state: PersistentGalaxyState): string {
 
 const sceneFields = [
   'seed', 'nStellar', 'nDustEmit', 'nFgStars', 'bulge', 'bulgeSize', 'bulgeFlat', 'sersicN', 'thick',
-  'halo', 'arms', 'pitchDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barAngleDeg', 'ring',
+  'halo', 'arms', 'pitchDeg', 'pitchOffsetDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barAngleDeg', 'ring',
   'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'photometricLit', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae',
   'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'lopsidedM1',
@@ -132,6 +133,10 @@ export function parseGalaxyState(json: string): PersistentGalaxyState {
   const state = JSON.parse(json) as PersistentGalaxyState;
   if (state?.obs) Reflect.deleteProperty(state.obs, 'enableMilkyWayStars');
   if (state?.params) {
+    const p = state.params;
+    if (USE_GALAXY_POTENTIAL && p.pitchOffsetDeg === undefined && Number.isFinite(p.pitchDeg)) {
+      p.pitchOffsetDeg = absolutePitchOffset(p);
+    }
     for (const key of ['ovStar', 'ovStarDist', 'ovStarAngleDeg']) {
       Reflect.deleteProperty(state.params, key);
     }

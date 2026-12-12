@@ -1,4 +1,4 @@
-import { G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
+import { GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
 import { abundanceMatch, concentration, flattening, Halo, spin, spiralHaloMass } from './halo';
 import { bar, Bulge, Disc, spiral } from './disc';
 
@@ -39,7 +39,8 @@ function crossings(r: Float64Array, y: Float64Array, level: number): number[] {
   const roots: number[] = [];
   for (let i = 1; i < r.length; i++) {
     const a = y[i - 1]! - level, b = y[i]! - level;
-    if (a * b < 0 || b === 0) roots.push(r[i - 1]! + (r[i]! - r[i - 1]!) * a / (a - b));
+    // Invert the same log-radius interpolant used by the emitter.
+    if (a * b < 0 || b === 0) roots.push(r[i - 1]! * Math.exp(logStep * a / (a - b)));
   }
   return roots;
 }
@@ -73,7 +74,7 @@ export class GalaxyPotential {
     this.lambda = lambda;
     const components = (rd: number) => ({
       stars: new Disc(stellarMass * (1 - bulgeFraction), rd, 'stars'),
-      gas: new Disc(gasMass, 1.7 * rd, 'gas'),
+      gas: new Disc(gasMass, GAS_RD_RATIO * rd, 'gas'),
       bulge: new Bulge(stellarMass * bulgeFraction, 0.2 * rd),
     });
 
@@ -100,11 +101,13 @@ export class GalaxyPotential {
     this.fill();
     this.barLength = barLengthRd * rd;
     const cr = 1.2 * this.barLength;
-    this.omegaBar = this.circularSpeed(cr) / cr;
-    this.omegaSpiral = this.circularSpeed(spiralCrRd * rd) / (spiralCrRd * rd);
+    this.omegaBar = this.sample('omega', cr);
+    this.omegaSpiral = this.sample('omega', spiralCrRd * rd);
     this.resonances = this.findResonances(this.omegaBar);
     const gamma = this.sample('gamma', 2 * rd);
-    this.pitchRad = Math.atan(swingTanPitch(gamma)) + (input.pitchOffsetDeg ?? 0) * Math.PI / 180;
+    const pitch = Math.atan(swingTanPitch(gamma)) + (input.pitchOffsetDeg ?? 0) * Math.PI / 180;
+    // Keep an extreme slider offset away from the logarithmic spiral singularity.
+    this.pitchRad = Math.min(58 * Math.PI / 180, Math.max(4.5 * Math.PI / 180, pitch));
   }
 
   circularSpeed(r: number): number {
@@ -135,9 +138,7 @@ export class GalaxyPotential {
 
   // Clamp outside the grid. Use circularSpeed for orbits beyond the disc.
   sample(key: keyof GalaxyPotential['table'], r: number): number {
-    const x = Math.max(0, Math.min(N - 1, Math.log(r / this.table.r[0]!) / logStep));
-    const i = Math.min(N - 2, Math.floor(x)), v = this.table[key];
-    return v[i]! + (x - i) * (v[i + 1]! - v[i]!);
+    return sampleTable(this.table, key, r);
   }
 
   private fill(): void {
@@ -179,6 +180,14 @@ export class GalaxyPotential {
       t.sigmaTot[i] = t.sigmaStars[i]! + t.sigmaGas[i]!;
     }
   }
+}
+
+// A structured clone in the starfield worker retains the arrays but loses
+// class methods. Share the same log-radius interpolation with that path.
+export function sampleTable(t: GalaxyPotential['table'], key: keyof typeof t, r: number): number {
+  const x = Math.max(0, Math.min(N - 1, Math.log(r / t.r[0]!) / logStep));
+  const i = Math.min(N - 2, Math.floor(x)), v = t[key];
+  return v[i]! + (x - i) * (v[i + 1]! - v[i]!);
 }
 
 const logStep = Math.log(32000) / (N - 1);

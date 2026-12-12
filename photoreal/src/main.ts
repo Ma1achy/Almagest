@@ -1,3 +1,4 @@
+import { USE_GALAXY_POTENTIAL } from './photometric/physics/galaxy-model';
 import GUI from 'lil-gui';
 import './style.css';
 import { setupInspector } from './viewer-inspector';
@@ -28,7 +29,7 @@ import {
   type CameraState,
   type FlyInputState,
 } from './rosse-core/camera';
-import { renderDebugOverlay } from './photometric/debug-overlay';
+import { flightLabel, renderDebugOverlay } from './photometric/debug-overlay';
 import {
   decodeStateFromHash,
   encodeStateToHash,
@@ -863,7 +864,7 @@ async function boot(): Promise<void> {
     .onChange(markDirty);
   fLens
     .add(obs, 'einsteinRadius', 0.0, 3.0, 0.02)
-    .name('Einstein Radius θ_E (h_R)')
+    .name('Einstein Radius θ_E (u)')
     .listen()
     .onChange(markDirty);
   fLens
@@ -893,12 +894,12 @@ async function boot(): Promise<void> {
     .onChange(markDirty);
   fLens
     .add(obs, 'sourceOffsetX', -1.2, 1.2, 0.005)
-    .name('Source β_x Offset (h_R)')
+    .name('Source β_x Offset (u)')
     .listen()
     .onChange(markDirty);
   fLens
     .add(obs, 'sourceOffsetY', -1.2, 1.2, 0.005)
-    .name('Source β_y Offset (h_R)')
+    .name('Source β_y Offset (u)')
     .listen()
     .onChange(markDirty);
   fLens
@@ -945,7 +946,7 @@ async function boot(): Promise<void> {
     .name('Toggle FPS Pointer Lock [L]');
   fCam
     .add(uiBridge, 'flySpeed', 0.005, 45.0, 0.02)
-    .name('Fly Speed (Scroll)')
+    .name('Fly speed (u/s)')
     .listen()
     .onChange((s: number) => {
       camera.flySpeed = s;
@@ -1167,7 +1168,7 @@ async function boot(): Promise<void> {
   const fMorph1 = galaxyPanel.addFolder('Structure').open();
   const fShapeAdvanced = fMorph1.addFolder('Advanced shape');
   fMorph1.add(params, 'bulge', 0, 1, 0.01).name('Bulge fraction').listen().onChange(markScrubDirty);
-  fShapeAdvanced.add(params, 'bulgeSize', 0.1, 1.4, 0.02).name('Spheroid R_e (h_R)').listen().onChange(markScrubDirty);
+  fShapeAdvanced.add(params, 'bulgeSize', 0.1, 1.4, 0.02).name('Spheroid R_e (u)').listen().onChange(markScrubDirty);
   fShapeAdvanced.add(params, 'bulgeFlat', 0.25, 1.0, 0.01).name('Spheroid Axis Ratio q').listen().onChange(markScrubDirty);
   fShapeAdvanced.add(params, 'prolate').name('Prolate 3D Cigar (E6/E7)').listen().onChange(markModelDirty);
   fShapeAdvanced.add(params, 'sersicN', 0.7, 8.0, 0.05).name('Sérsic Index n (MGE)').listen().onChange(markScrubDirty);
@@ -1190,7 +1191,11 @@ async function boot(): Promise<void> {
       params.winding = Number(w) < 0 ? -1 : 1;
       markModelDirty();
     });
-  fMorph1.add(params, 'pitchDeg', 5, 52, 0.5).name('Pitch angle (°)').listen().onChange(markScrubDirty);
+  if (USE_GALAXY_POTENTIAL) {
+    fMorph1.add(params, 'pitchOffsetDeg', -50, 50, 0.5).name('Pitch offset (°)').listen().onChange(markScrubDirty);
+  } else {
+    fMorph1.add(params, 'pitchDeg', 5, 52, 0.5).name('Pitch angle (°)').listen().onChange(markScrubDirty);
+  }
   fMorph1.add(params, 'armStrength', 0, 1, 0.02).name('Arm contrast').listen().onChange(markScrubDirty);
   fShapeAdvanced.add(params, 'flocc', 0, 1, 0.02).name('Flocculence').listen().onChange(markScrubDirty);
   fMorph1.add(params, 'bar', 0, 1, 0.02).name('Bar strength').listen().onChange(markScrubDirty);
@@ -2006,6 +2011,7 @@ async function boot(): Promise<void> {
         4.5,
         0.6,
         renderer.getDebugOctreeBoxes(),
+        renderer.splatBuffers?.structureCtx.units.kpcPerUnit,
       );
 
       if (viewportCapturePending) {
@@ -2050,10 +2056,11 @@ async function boot(): Promise<void> {
         }
 
         if (camera.mode === 'fly') {
-          const p = camera.flyPos ?? [0, 0, 0];
-          statCamera.textContent = `FLY (${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${p[2].toFixed(2)}) · ${(camera.flySpeed ?? 2.2).toFixed(2)} h_R/s · FOV ${camera.fovYDeg ?? 55}°`;
+          statCamera.textContent = `${flightLabel(camera, renderer.splatBuffers?.structureCtx.units.kpcPerUnit)} · FOV ${camera.fovYDeg ?? 55}°`;
         } else {
-          statCamera.textContent = `ORBIT incl ${camera.inclDeg.toFixed(1)}° · az ${camera.azDeg.toFixed(1)}° · zoom ${camera.zoom.toFixed(2)}×`;
+          const scale = renderer.splatBuffers?.structureCtx.units.kpcPerUnit;
+          const physical = scale ? ` · ${scale.toFixed(2)} kpc/u` : '';
+          statCamera.textContent = `ORBIT incl ${camera.inclDeg.toFixed(1)}° · az ${camera.azDeg.toFixed(1)}° · zoom ${camera.zoom.toFixed(2)}×${physical}`;
         }
 
         const modeTag =

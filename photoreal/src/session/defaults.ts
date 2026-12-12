@@ -1,5 +1,6 @@
 // Shared app and headless defaults. Preserve the key order used by session serialisation.
 
+import { USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { DEBUG, OBS, PARAMS } from '../photometric/generated/config';
 import defaults from '../photometric/procedural_defaults.json';
 import { SURVEY_PRESETS } from '../photometric/spectra';
@@ -67,6 +68,8 @@ export function makeDefaultDebugConfig(): DebugOverlayConfig {
 }
 
 export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxyParams {
+  // An absolute-angle build must not stamp its saved links with a zero offset.
+  if (USE_GALAXY_POTENTIAL) p.pitchOffsetDeg ??= 0;
   p.qualityTier ??= PARAMS.qualityTier;
   p.enableDiffuseStellar ??= PARAMS.enableDiffuseStellar;
   p.enableFractalDust ??= PARAMS.enableFractalDust;

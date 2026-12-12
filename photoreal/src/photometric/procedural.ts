@@ -1,3 +1,5 @@
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
+import { DUST_RD_RATIO, SCENE_RD } from './physics/units';
 import { randF32 } from '../rosse-core/rng';
 import { STREAM_PHOTO_FGSTARS } from '../rosse-core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
@@ -34,7 +36,11 @@ export { PRESETS, type CorePresetId } from './generated/config';
 export function defaultParams(
   overrides: Partial<ProceduralGalaxyParams> = {},
 ): ProceduralGalaxyParams {
-  return { ...structuredClone(PRESETS.spiral), ...overrides };
+  const p = { ...structuredClone(PRESETS.spiral), ...overrides };
+  if (USE_GALAXY_POTENTIAL) {
+    p.pitchOffsetDeg ??= overrides.pitchDeg === undefined ? 0 : absolutePitchOffset(p);
+  }
+  return p;
 }
 
 export function fromVotesPhotometric(
@@ -282,7 +288,7 @@ export function generateGalaxySplats(
       absorbedBol1e6Lsun: 0,
       emittedIr1e6Lsun: 0,
       dustColumnBudget: 0,
-      hRDust: 1.25,
+      hRDust: DUST_RD_RATIO * SCENE_RD,
       hZDust: 0.04,
       ringREff: 1.0,
     };
@@ -476,9 +482,9 @@ export function generateGalaxySplats(
     resolvedStarLum1e6LsunR: resolvedStarLum,
     absorbedBol1e6Lsun: absorbedBol,
     emittedIr1e6Lsun: nDustMaxPool > 0 ? absorbedBol : 0,
-    hRDust: 1.25,
+    hRDust: DUST_RD_RATIO * SCENE_RD,
     dustColumnBudget,
     hZDust: Math.max(params.thick * 0.34, 0.022),
-    ringREff: Math.max(params.ringR, 0.45),
+    ringREff: ctx.rings && params.bar > 0 && !params.unrestricted ? ctx.rings.inner : Math.max(params.ringR, 0.45),
   };
 }

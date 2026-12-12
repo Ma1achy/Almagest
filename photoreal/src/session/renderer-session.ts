@@ -1,3 +1,4 @@
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
 // they draw and the frame cadence that draws it. It touches no DOM beyond its canvas, so the app
@@ -249,6 +250,9 @@ export class RendererSession {
 
   setParams(patch: Partial<ProceduralGalaxyParams>): void {
     Object.assign(this.params, patch);
+    if (USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined && patch.pitchOffsetDeg === undefined) {
+      this.params.pitchOffsetDeg = absolutePitchOffset(this.params);
+    }
     this.markModelDirty();
   }
 
@@ -256,7 +260,9 @@ export class RendererSession {
   applySceneConditioning(input: unknown): boolean {
     const patch = parseSceneConditioning(input);
     const keys = Object.keys(patch) as Array<keyof typeof patch>;
-    if (!keys.some(key => patch[key] !== this.params[key])) return false;
+    if (!keys.some(key => patch[key] !== this.params[key]) &&
+        !(USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined &&
+          absolutePitchOffset(this.params) !== this.params.pitchOffsetDeg)) return false;
     this.setParams(patch);
     return true;
   }

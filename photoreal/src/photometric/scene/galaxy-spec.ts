@@ -10,6 +10,7 @@
  * tidal maps; nothing here assumes N = 2 beyond the two-body integrator that currently feeds it.
  */
 
+import { SCENE_RD } from '../physics/units';
 import {
   evaluateDynamicalMerger,
   isDynamicalMergerEnabled,
@@ -94,7 +95,7 @@ export interface GalaxyScene {
  * exp(-0.92 R / r_d), so one canonical unit is r_d / (0.92 * 0.55) simulation units. This keeps each
  * progenitor's light where its potential puts the disc.
  */
-export const EMITTER_DISC_SCALE = 0.55;
+export const EMITTER_DISC_SCALE = SCENE_RD;
 const SIM_DISC_SCALE_PER_RD = 1.0 / 0.92;
 
 export function simPerCanonical(rd: number): number {

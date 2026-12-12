@@ -113,7 +113,8 @@ export interface ProceduralGalaxyParams {
   thick: number;
   halo: number;
   arms: number;
-  pitchDeg: number;
+  pitchDeg: number; // Absolute angle for legacy links and conditioning v1.
+  pitchOffsetDeg?: number; // Residual from the swing prediction at 2 R_d.
   armStrength: number;
   armWidth: number;
   flocc: number;
