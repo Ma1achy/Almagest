@@ -1,13 +1,17 @@
+import type { Lease } from './context';
+
 /** Display stage input is exposed relative linear Rec.709 D65. The current
  * survey mixer supplies false colour. A future absolute XYZ producer can
  * adapt its white and apply exposure before entering the same stage. */
 export type DisplayGamut = 'srgb' | 'display-p3';
 
-export async function loadDisplayLut(device: GPUDevice, gamut: DisplayGamut) {
+export async function loadDisplayLut(device: GPUDevice, gamut: DisplayGamut, lease?: Lease) {
   const name = gamut === 'srgb' ? 'srgb' : 'p3';
   const response = await fetch(`${import.meta.env.BASE_URL}aces/${name}.bin`);
   if (!response.ok) throw new Error(`ACES ${name} LUT HTTP ${response.status}`);
-  return uploadDisplayLut(device, await response.arrayBuffer());
+  const bytes = await response.arrayBuffer();
+  const upload = () => uploadDisplayLut(device, bytes);
+  return lease ? lease.scope(`ACES ${name} LUT`, upload) : upload();
 }
 
 export function uploadDisplayLut(device: GPUDevice, bytes: ArrayBuffer): GPUBindGroupEntry[] {

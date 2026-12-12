@@ -54,17 +54,16 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
       known,
       msg.maxNewCells ?? 36,
     );
-    if (entries.length > 0) {
-      const resp: LodWorkerResponse = {
-        type: 'prefetchedCells',
-        modelKey: msg.modelKey,
-        entries,
-      };
-      const transfer = entries.flatMap(e => e.sourceAnchors ? [e.buffer, e.sourceAnchors] : [e.buffer]);
-      (self as unknown as { postMessage: (m: LodWorkerResponse, t: Transferable[]) => void }).postMessage(
-        resp,
-        transfer,
-      );
-    }
+    // Empty batches also acknowledge completion so the scheduler can issue another request.
+    const resp: LodWorkerResponse = {
+      type: 'prefetchedCells',
+      modelKey: msg.modelKey,
+      entries,
+    };
+    const transfer = entries.flatMap(e => e.sourceAnchors ? [e.buffer, e.sourceAnchors] : [e.buffer]);
+    (self as unknown as { postMessage: (m: LodWorkerResponse, t: Transferable[]) => void }).postMessage(
+      resp,
+      transfer,
+    );
   }
 };

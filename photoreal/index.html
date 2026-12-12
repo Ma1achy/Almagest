@@ -3,6 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <!-- A stale Pages document can reference a retired bundle. This recovery
+         path must work even when none of the application's scripts load. -->
+    <script>
+      window.addEventListener('error', event => {
+        if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return;
+        const url = new URL(location.href);
+        const attempt = Number(url.searchParams.get('assetRetry')) || 0;
+        const retry = () => {
+          url.searchParams.set('assetRetry', String(attempt + 1));
+          location.replace(url);
+        };
+        const message = document.createElement('div');
+        message.style = 'position:fixed;top:1rem;left:1rem;z-index:2000;color:white;background:#222;padding:1rem';
+        message.textContent = 'Viewer files unavailable. ';
+        document.body.append(message);
+        if (attempt < 2) {
+          message.append('Reconnecting…');
+          setTimeout(retry, 500 * 2 ** attempt);
+        } else {
+          const button = document.createElement('button');
+          button.textContent = 'Retry';
+          button.onclick = retry;
+          message.append(button);
+        }
+      }, true);
+    </script>
     <title>Rosse · Galaxy viewer</title>
   </head>
   <body>

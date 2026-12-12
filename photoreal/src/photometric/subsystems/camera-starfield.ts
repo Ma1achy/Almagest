@@ -880,7 +880,6 @@ export class CameraStarfieldRefiner {
   private baseStarCount = 0;
 
   private readonly cellCache = new Map<number, CachedCellEntry>();
-  private readonly maxCachedCells = 4096;
   private refineTick = 0;
   private readonly cellDeferredKeys = new Set<number>();
   private readonly cellBornTick = new Map<number, number>();
@@ -894,7 +893,7 @@ export class CameraStarfieldRefiner {
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
   private readonly youngAnchorIds = new Map<ClusterNebulaAnchor, number>();
 
-  constructor(private readonly trackYoungAnchors = false) {}
+  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 4096) {}
 
   /** Lightweight worker-side model setup (zero 24,000 baseStars synthesis!). */
   setWorkerContext(modelKey: string, ctx: GalaxyStructureContext): void {
@@ -1693,7 +1692,10 @@ export class CameraStarfieldRefiner {
   private insertCache(key53: number, block: Float32Array, sourceAnchors?: Int32Array): void {
     if (this.cellCache.size >= this.maxCachedCells) {
       const oldest = this.cellCache.keys().next();
-      if (!oldest.done) this.cellCache.delete(oldest.value);
+      if (!oldest.done) {
+        this.cellCache.delete(oldest.value);
+        this.cellBornTick.delete(oldest.value);
+      }
     }
     this.cellCache.set(key53, { block, sourceAnchors });
   }
