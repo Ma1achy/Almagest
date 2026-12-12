@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { catalogueMetrics, gasMetrics, renderMetrics, sightlines } from '../../src/photometric/dust-metrics';
+import { matchedEdge, catalogueMetrics, gasMetrics, renderMetrics, sightlines } from '../../src/photometric/dust-metrics';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 
 const out = process.argv[2]!;
@@ -39,7 +39,12 @@ for (const width of [512, 1920]) {
       highFraction: (r.highFraction ?? 0) / (cat.edge.highFraction ?? 0),
       coverage: (r.coverage ?? 0) / (cat.edge.coverage ?? 0),
     } : undefined;
-    renders[id] = { catalogue: key, ...r, catalogueRatio,
+    const matched = id === 'spiral_edgeon' ? matchedEdge(scene, camera, cat.hd) : null;
+    const matchedRatio = matched && 'highFraction' in r ? {
+      highFraction: (r.highFraction ?? 0) / (matched.highFraction ?? 0),
+      coverage: (r.coverage ?? 0) / (matched.coverage ?? 0),
+    } : undefined;
+    renders[id] = { catalogue: key, ...r, catalogueRatio, matchedRatio,
       sightlines: camera.mode === 'fly' ? sightlines(scene, camera) : undefined };
   }
 }

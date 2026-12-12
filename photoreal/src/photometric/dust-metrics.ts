@@ -208,6 +208,27 @@ function deposit(
   }
 }
 
+// Independent projection of the packed catalogue using the registered
+// edge camera. Keep the original axial grid for the historical gate.
+export function matchedEdge(scene: GeneratedSplatBuffers, cam: CameraState, hd: number) {
+  if (cam.persp || cam.width !== cam.height || cam.mode !== 'orbit') throw Error('Expected a square orthographic view');
+  const f = scene.splats, words = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  const n = cam.width, scale = cameraScalePx(cam), view = cameraRotationMatrix(cam);
+  const map = new Float32Array(n * n), rot = new Float64Array(9);
+  for (let o = 0; o < f.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+    if (metaArchetype(words[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
+    const q = o + Word.quat, k = o + Word.scale;
+    quatToMat3(f[q]!, f[q+1]!, f[q+2]!, f[q+3]!, rot);
+    const axis = (i: number, j: number) => view[i]! * rot[j]! + view[i+1]! * rot[j+3]! + view[i+2]! * rot[j+6]!;
+    const position = (i: number) => view[i]! * (f[o]! - cam.panGal[0]) + view[i+1]! * (f[o+1]! - cam.panGal[1]) +
+      view[i+2]! * (f[o+2]! - cam.panGal[2]);
+    const cov = (i: number, j: number) => [0,1,2].reduce((s, a) => s + axis(i,a) * axis(j,a) * f[k+a]! ** 2, 0);
+    const mass = 2 * Math.PI * columnArea(f[k]!, f[k+1]!, f[k+2]!) * f16BitsToF32(words[o + Word.spec23]! & 65535);
+    deposit(map, n, scale, position(0), position(3), cov(0,0), cov(0,3), cov(3,3), mass);
+  }
+  return edge(map, n, scale, hd);
+}
+
 export function catalogueMetrics(scene: GeneratedSplatBuffers) {
   const { splats: f, structureCtx: ctx } = scene;
   const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
