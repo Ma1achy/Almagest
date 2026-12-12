@@ -90,6 +90,8 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       sync.push(() => {
         const v = Number(read());
         slider.value = String(log ? Math.log(clamp(v) / min) / Math.log(max / min) * 10000 : v);
+        const fraction = (slider.valueAsNumber - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
+        slider.style.setProperty('--fraction', String(fraction));
         slider.ariaValueText = round(v) + (c.unit ?? '');
         if (document.activeElement !== value) value.value = String(round(v));
       });

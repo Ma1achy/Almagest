@@ -12,6 +12,7 @@ export function createStatus(session: RendererSession) {
   const statCamera = document.getElementById('stat-camera') as HTMLElement;
   const statBand = document.getElementById('stat-band') as HTMLElement;
   const perfSparkline = document.getElementById('perf-sparkline') as HTMLCanvasElement | null;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent');
   const debugLegend = document.getElementById('debug-legend') as HTMLElement;
   const updateDebugLegend = (): void => {
     const chips: [string, string][] = [];
@@ -104,7 +105,7 @@ export function createStatus(session: RendererSession) {
       statGpu.title = `Sort ${gp.splatsCullSortMs.toFixed(1)} · Raster ${gp.rasterMs.toFixed(1)} · Volume ${gp.volumetricsMs.toFixed(1)} · Sky ${gp.composeMs.toFixed(1)} ms`;
     }
     if (perfSparkline) {
-      perfMonitor.renderGraphToCanvas(perfSparkline);
+      perfMonitor.renderGraphToCanvas(perfSparkline, accent);
     }
 
     statCamera.textContent = camera.mode === 'fly'

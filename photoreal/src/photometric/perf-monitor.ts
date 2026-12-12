@@ -257,13 +257,13 @@ export class FramePerformanceMonitor {
   /**
    * Draw a crisp, low-overhead rolling frame-time bar sparkline with 16.7 ms & 33.3 ms budget lines.
    */
-  renderGraphToCanvas(canvas: HTMLCanvasElement): void {
+  renderGraphToCanvas(canvas: HTMLCanvasElement, accent: string): void {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(10, 14, 23, 0.85)';
+    ctx.fillStyle = 'rgba(12, 12, 12, 0.85)';
     ctx.fillRect(0, 0, w, h);
 
     const maxScaleMs = 50.0;
@@ -273,14 +273,14 @@ export class FramePerformanceMonitor {
     // Reference lines: 16.67 ms (60 FPS) & 33.33 ms (30 FPS)
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
     const y60 = yForMs(16.67);
     ctx.beginPath();
     ctx.moveTo(0, y60);
     ctx.lineTo(w, y60);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.40)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.40)';
     const y30 = yForMs(33.33);
     ctx.beginPath();
     ctx.moveTo(0, y30);
@@ -296,10 +296,10 @@ export class FramePerformanceMonitor {
     for (let i = Math.max(0, this.count - nDraw); i < this.count; i++) {
       const idx = (oldest + i) % this.capacity;
       const ms = this.rafRing[idx] ?? 0;
-      if (ms <= 16.8) ctx.fillStyle = '#34d399';
-      else if (ms <= 25.0) ctx.fillStyle = '#fbbf24';
-      else if (ms <= 50.0) ctx.fillStyle = '#fb923c';
-      else ctx.fillStyle = '#f87171';
+      if (ms <= 16.8) ctx.fillStyle = '#888';
+      else if (ms <= 25.0) ctx.fillStyle = '#ccc';
+      else if (ms <= 50.0) ctx.fillStyle = '#fff';
+      else ctx.fillStyle = accent;
 
       const x = Math.floor((i / this.capacity) * w);
       const y = yForMs(ms);
