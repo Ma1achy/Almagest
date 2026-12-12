@@ -32,6 +32,18 @@ def crossing(rows, target, default):
     return default
 
 
+def wedge(rows):
+    # Unknown wedge constant. Assume 3 decades full height (Phoenix
+    # chart span), then remove Planck spectral radiance per nm.
+    peak = max(y for _,y in rows)
+    result = []
+    for nm,y in rows:
+        lamp = (555/nm)**5*math.expm1(14387769/(555*2856))/math.expm1(14387769/(nm*2856))
+        result.append([nm,3*y/peak-math.log10(lamp)])
+    top = max(y for _,y in result)
+    return [[nm,round(y-top,6)] for nm,y in result]
+
+
 def part(key, doc):
     params = doc.get('params', {})
     impl = doc.get('impl', 'photochemical_reversal')
@@ -69,15 +81,22 @@ def part(key, doc):
     order = [1] if mono else ([3, 2, 1] if 'blue' in header[1] else [1, 2, 3])
     sensitivity = []
     for c in order:
-        # Treat unspecified ordinates as relative linear response.
+        if phoenix or key.startswith('ilford_'):
+            sensitivity.append(wedge([(float(r[0]),float(r[c])) for r in data if r[c]]))
+            continue
         sensitivity.append([[float(r[0]), float(r[c]) if 'logS' in header[c]
                              else round(math.log10(max(.0001, float(r[c]))), 6)] for r in data if r[c]])
+    if phoenix or key.startswith('ilford_'):
+        provenance += ' Estimated 3 log units full wedge, 2856 K removed.'
     filt = {'hie': 'wratten_25', 'rollei_infrared_400': 'hoya_r72', 'aerochrome_1443': 'wratten_12',
             'ektachrome_eir': 'wratten_12'}.get(key)
     transmission = []
     if filt:
         _, rows, origin = table(filt+'_transmission')
         transmission = [[float(r[0]), float(r[-1] or 0)] for r in rows]
+        if filt=='wratten_12':
+            transmission = [[float(r[0]),float(r[-1])] for r in rows if r[-1]]
+            provenance += ' Hold last measured W12 transmission through IR tail.'
         provenance += ' '+origin
     estimates = []
     pgi = dict(ektar_100=25, portra_160=28, portra_400=37, gold_200=44, ultramax_400=46, portra_800=48)
@@ -169,6 +188,7 @@ def part(key, doc):
                 **{'in': 'PhotonExposure', 'out': 'Density'}, source=source+' '+provenance,
                 params=dict(iso=iso, kelvin=3200 if 't_remjet' in key else 5500,
                             rms=[rms]*3, mtf50=mtf, halo=halo, criticalS=1, p=exponent),
+                hdIlluminant='daylight+W12' if filt=='wratten_12' else 'reference',
                 hd=hd, grain=grain, logSensitivity=sensitivity, transmission=transmission,
                 times=[times[t] for t in sorted(times)], **limits,
                 cc=colour if any(r[1] for r in colour) else [])
@@ -248,8 +268,8 @@ def anchor(rows, index, density, log_h):
 
 
 ortho = special('ilford_ortho_plus', 'Ortho Plus · ID-11 8 min', 'ilford_hp5_plus', 80,
-                table('film_ilford_ortho_plus_hd')[2]+' Wedge ordinate treated as linear.')
-ortho['logSensitivity'] = [relative('ilford_ortho_plus_logsens')]
+                table('film_ilford_ortho_plus_hd')[2]+' Estimated 3 log units full wedge, 2856 K removed.')
+ortho['logSensitivity'] = [wedge(points('ilford_ortho_plus_logsens'))]
 oh = points('ilford_ortho_plus_hd')
 ortho['hd'] = anchor(oh, 1, oh[0][1]+.1, -2)
 tp = special('tech_pan', 'Technical Pan 2415 · Technidol', 'tmax_100', 25,

@@ -952,7 +952,8 @@
       "index": 1.48,
       "material": "acetate",
       "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
-    }
+    },
+    "hdIlluminant": "reference"
   },
   {
     "id": "ektar",
@@ -1847,7 +1848,8 @@
       "index": 1.48,
       "material": "acetate",
       "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
-    }
+    },
+    "hdIlluminant": "reference"
   },
   {
     "id": "trix",
