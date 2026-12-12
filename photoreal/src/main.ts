@@ -54,6 +54,7 @@ import {
   type CpuStageTimingsMs,
   type FrameTelemetry,
   type GpuPassTimingsMs,
+  setGpuFaultReporter,
 } from './photometric/renderer';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from './photometric/sim/merger-sim';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from './photometric/spectra';
@@ -2069,6 +2070,7 @@ async function boot(): Promise<void> {
 }
 
 installErrorReporting();
+setGpuFaultReporter((message) => showStatus(message));
 installBuildStamp();
 boot().catch((error: unknown) => {
   console.error(error);

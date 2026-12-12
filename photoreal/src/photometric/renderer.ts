@@ -119,6 +119,26 @@ const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 448 B <= 512 B strid
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
 
+// WebGPU validation errors and device loss arrive asynchronously, outside any try/catch.
+// On phones there is no console, so without a reporter a fault leaves only a black canvas.
+type GpuFaultReporter = (message: string) => void;
+let gpuFaultReporter: GpuFaultReporter | null = null;
+const reportedGpuFaults = new Set<string>();
+const MAX_REPORTED_GPU_FAULTS = 6;
+
+export function setGpuFaultReporter(reporter: GpuFaultReporter | null): void {
+  gpuFaultReporter = reporter;
+}
+
+function reportGpuFault(message: string): void {
+  console.error(message);
+  // Per-frame errors repeat every frame; show each distinct one once and cap the total.
+  if (!gpuFaultReporter || reportedGpuFaults.has(message)) return;
+  if (reportedGpuFaults.size >= MAX_REPORTED_GPU_FAULTS) return;
+  reportedGpuFaults.add(message);
+  gpuFaultReporter(message);
+}
+
 export interface CpuStageTimingsMs {
   hierarchyMs: number;
   starfieldMs: number;
@@ -650,12 +670,20 @@ export class PhotometricGalaxyRenderer {
       1048576,
       Math.floor(usableBytes / (TILE_ENTRY_BYTES * 256)) * 256,
     );
+    // Name the GPU and the limits granted so a phone report can be diagnosed from the banner alone.
+    const gpuInfo = adapter.info;
+    const gpuLabel = [gpuInfo?.vendor, gpuInfo?.architecture, gpuInfo?.device].filter(Boolean).join(' ');
+    const limitLabel =
+      `storage ${Math.round(device.limits.maxStorageBufferBindingSize / 1048576)} MiB, ` +
+      `buffer ${Math.round(device.limits.maxBufferSize / 1048576)} MiB`;
     device.addEventListener('uncapturederror', (ev) => {
-      console.error('[WebGPU uncapturederror]', ev.error?.message ?? String(ev.error));
+      reportGpuFault(`WebGPU error: ${ev.error?.message ?? String(ev.error)}`);
     });
     device.lost.then((info) => {
-      console.error('[WebGPU device.lost]', info.reason, info.message);
       this.device = null;
+      reportGpuFault(
+        `WebGPU device lost (${info.reason}): ${info.message || 'no message'} [${gpuLabel || 'unknown GPU'}; ${limitLabel}]`,
+      );
     });
 
     const ctx = this.canvas.getContext('webgpu');
