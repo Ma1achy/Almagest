@@ -147,6 +147,7 @@ export class GpuContext {
   private timer?: ReturnType<typeof setTimeout>;
   private fault?: Fault;
   private slowFrames = 0;
+  private lastCompletionMs = 0;
   private pauseEpoch = 0;
   private reducedFeatures = false;
   private reason = '';
@@ -282,13 +283,23 @@ export class GpuContext {
     const lease = this.lease!;
     const start = performance.now();
     const epoch = this.pauseEpoch;
-    void done.then(() => lease.settled()).then(() => {
+    void done.then(async () => {
+      lease.check();
+      // Queue fences include all earlier submissions. Charge a shared stall
+      // (e.g. cold pipeline compilation) only once across in-flight frames,
+      // before waiting for validation scopes that may include later work.
+      const end = performance.now();
+      const elapsed = end - Math.max(start, this.lastCompletionMs);
+      this.lastCompletionMs = end;
+      await lease.settled();
+      return elapsed;
+    }).then(elapsed => {
       if (!lease.active) return;
       this.frames++;
       this.failures = 0;
       this.status('');
       if (this.paused || epoch !== this.pauseEpoch) return;
-      this.slowFrames = performance.now() - start > 900 ? this.slowFrames + 1 : 0;
+      this.slowFrames = elapsed > 900 ? this.slowFrames + 1 : 0;
       if (this.slowFrames >= 2 && lease.tier < 2) lease.fail(new MemoryPressure('Slow graphics frames'));
     }, lease.fail);
   }

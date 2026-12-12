@@ -202,6 +202,23 @@ it('destroys a late requestDevice result after timeout and keeps the replacement
   expect(owner.lease).toBe(replacement);
 });
 
+it('counts a shared queue stall only once so a cold start cannot downgrade the capture catalogue', async () => {
+  const {owner} = harness();
+  await owner.connect();
+  const lease = owner.lease;
+  const first = deferred<void>(), second = deferred<void>();
+  owner.submitted(first.promise);
+  await vi.advanceTimersByTimeAsync(16);
+  owner.submitted(second.promise);
+  await vi.advanceTimersByTimeAsync(1000);
+  first.resolve();
+  await vi.advanceTimersByTimeAsync(20);
+  second.resolve();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(owner.frames).toBe(2);
+  expect(owner.lease).toBe(lease);
+});
+
 it('ignores sleeping time but backs off after two long foreground frames', async () => {
   const {owner} = harness();
   await owner.connect();
