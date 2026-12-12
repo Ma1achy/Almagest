@@ -38,8 +38,8 @@ fn splat_into_cascade(
   z_slice_base: i32,
   max_h_xy: i32,
   max_h_z: i32,
-  physical: bool,
-) {
+/*gas*/  physical: bool,
+/*endgas*/) {
   let e_xy = 1.0 / max(inv_e_xy, 1e-5);
   let e_z = 1.0 / max(inv_e_z, 1e-5);
   let vox_xy = (2.0 * e_xy) / f32(EXT_VOL_NX);
@@ -90,7 +90,7 @@ fn splat_into_cascade(
   let z0 = max(icz - hz, 0);
   let z1 = min(icz + hz, 29);
 
-  // G2 integrates the discrete kernel on the actual finite stencil.
+/*gas*/  // G2 integrates the discrete kernel on the actual finite stencil.
   // Carry fractional fixed-point counts between voxels, so the error
   // is at most half a count per splat, independent of support size.
   var peak = kappa_peak;
@@ -116,7 +116,7 @@ fn splat_into_cascade(
     peak = 6.283185307 * tau_v0 * vol_raw / (s_min_raw * norm * vox_xy * vox_xy * vox_z);
   }
 
-  for (var iz: i32 = z0; iz <= z1; iz = iz + 1) {
+/*endgas*/  for (var iz: i32 = z0; iz <= z1; iz = iz + 1) {
     let wz = casc_center.z + ((f32(iz) + 0.5) / 30.0 * 2.0 - 1.0) * e_z;
     let slice_off = u32(z_slice_base + iz) * EXT_VOL_NX * EXT_VOL_NY;
     for (var iy: i32 = y0; iy <= y1; iy = iy + 1) {
@@ -128,14 +128,16 @@ fn splat_into_cascade(
         let u = vec3<f32>(dot(inv_a0, dp), dot(inv_a1, dp), dot(inv_a2, dp));
         let q2 = dot(u, u);
         if (q2 < 5.5) {
-          let kv = peak * exp(-0.5 * q2);
+/*gas*/          let kv = peak * exp(-0.5 * q2);
           var q_fixed = u32(clamp(round(kv * 4096.0), 0.0, 262144.0));
           if (physical) {
             let exact = kv * 4096.0 + carry;
             q_fixed = u32(max(round(exact), 0.0));
             carry = exact - f32(q_fixed);
           }
-          if (q_fixed > 0u) {
+/*endgas*//*legacy:          let kv = kappa_peak * exp(-0.5 * q2);
+          let q_fixed = u32(clamp(round(kv * 4096.0), 0.0, 262144.0));
+*/          if (q_fixed > 0u) {
             atomicAdd(&ext_accum[row_off + u32(ix)], q_fixed);
           }
         }
@@ -191,13 +193,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let m1_pos = max(abs(d1_pos.x), max(abs(d1_pos.y), abs(d1_pos.z)));
   let w_c1_pos = 1.0 - smoothstep(0.76, 0.96, m1_pos);
 
-  let physical = u_vec.w >= 2.0 && meta_archetype(pop_u) == ARCHETYPE_FRACTAL_DUST;
-  let tau_c0 = tau_v0 * (1.0 - w_fine * w_c1_pos);
+/*gas*/  let physical = u_vec.w >= 2.0 && meta_archetype(pop_u) == ARCHETYPE_FRACTAL_DUST;
+/*endgas*/  let tau_c0 = tau_v0 * (1.0 - w_fine * w_c1_pos);
   if (tau_c0 > 1e-4) {
     // Splat into Cascade 0 (Macro Galaxy, z_tex in [1..30], +-5 XY voxels = +-0.48 h_R full support!)
     splat_into_cascade(
       pos, rq[0], rq[1], rq[2], s_raw, tau_c0,
-      u_vol.casc0_center.xyz, u_vol.casc0_center.w, u_vol.casc_z_cfg.x, 1, 5, 3, physical,
+      u_vol.casc0_center.xyz, u_vol.casc0_center.w, u_vol.casc_z_cfg.x, 1, 5, 3,/*gas*/ physical,/*endgas*/
     );
   }
 
@@ -206,7 +208,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Splat into Cascade 1 (Camera-Local Parsec Detail, z_tex in [33..62])
     splat_into_cascade(
       pos, rq[0], rq[1], rq[2], s_raw, tau_c1,
-      u_vol.casc1_center.xyz, u_vol.casc1_center.w, u_vol.casc_z_cfg.y, 33, 3, 2, physical,
+      u_vol.casc1_center.xyz, u_vol.casc1_center.w, u_vol.casc_z_cfg.y, 33, 3, 2,/*gas*/ physical,/*endgas*/
     );
   }
 }

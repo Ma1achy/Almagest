@@ -1,3 +1,4 @@
+import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD } from './physics/galaxy-model';
 import { size as gasSize, columnMips } from './physics/gas/turbulence';
 import { MIN_VOLUME_SIGMA } from './physics/units';
@@ -105,7 +106,7 @@ import {
 function resolveShaderImports(src: string): string {
   return resolveWgslModule('entry.wgsl', {
     ...SKY_AND_LENSING_SOURCES,
-    'entry.wgsl': src,
+    'entry.wgsl': gasShader(src, USE_GAS_FIELD),
     'tile-sort.wgsl': tileSortWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,
     '../../rosse-core/noise.wgsl': noiseWgsl,
@@ -1190,8 +1191,10 @@ export class PhotometricGalaxyRenderer {
       { binding: 9, resource: this.turb3dSampler! },
       { binding: 10, resource: { buffer: this.volUniformBuf! } },
       { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
-      { binding: 13, resource: this.gasSampler ?? this.turb3dSampler! },
-      { binding: 12, resource: this.gasNoise?.createView() ?? this.turb3dView! },
+      ...(USE_GAS_FIELD ? [
+        { binding: 12, resource: this.gasNoise!.createView() },
+        { binding: 13, resource: this.gasSampler! },
+      ] : []),
     ];
     this.rasterBg = dev.createBindGroup({
       layout: this.rasterTilesPipe!.getBindGroupLayout(0),

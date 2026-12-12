@@ -15,10 +15,10 @@
 @group(0) @binding(10) var<uniform> u_vol: VolumetricUniform;
 @group(0) @binding(11) var<storage, read> splat_lights: array<SplatLightCache>;
 
-@group(0) @binding(12) var t_column: texture_3d<f32>;
+/*gas*/@group(0) @binding(12) var t_column: texture_3d<f32>;
 @group(0) @binding(13) var s_column: sampler;
 
-const CHUNK_SIZE: u32 = 64u;
+/*endgas*/const CHUNK_SIZE: u32 = 64u;
 
 var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
 var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
@@ -395,7 +395,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // The thin wings converge to the analytic envelope. Skip
               // the texture reads there and fade out isolated peaks.
               var dust_density = 1.0;
-              if (detail >= 2.0) {
+              /*gas*/if (detail >= 2.0) {
                 // The Mach law is already projected. Sample once on
                 // the chord. The texture period spans 4 principal sigmas.
                 let axes = sh_dust_frame[k].xyz;
@@ -408,7 +408,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   let i = min(u32(u), 3u);
                   dust_density = mix(vec4f(1.0, densities.xyz)[i], densities[i], u - f32(i));
                 }
-              } else if (q_perp < dust_limit()) {
+              } else /*endgas*/if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
                 } else {
