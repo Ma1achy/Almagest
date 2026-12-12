@@ -96,6 +96,7 @@ export interface FrameContext extends TimedContext {
 
   telescope?: TelescopePass;
   filterLayer?: number;
+  filterRaster?: GPUBuffer;
   /** Canvas view for `displayGraph`. */
   displayTarget: GPUTextureView | null;
   /** rgba32float target and its mappable copy for `linearGraph`. */
@@ -530,18 +531,23 @@ const scenePass: FramePass = {
   ...composeLinearPass,
   name: 'scene',
   writes: ['sceneTarget'],
-  enabled: (ctx) => !!ctx.telescope,
+  enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
   timestampSlots: [19],
 };
 
 export const telescopePass: FramePass = {
   name: 'telescope',
-  reads: ['sceneTarget'],
+  reads: ['sceneTarget', 'fgEmission'],
   writes: ['telescopeFlux'],
   enabled: (ctx) => !!ctx.telescope,
   timestampSlots: [13],
   encode: (enc, ctx) =>
-    ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn), ctx.filterLayer),
+    ctx.telescope!.encode(
+      enc,
+      ctx.timestampWrites(13, ctx.tsOn),
+      ctx.filterLayer,
+      ctx.filterRaster,
+    ),
 };
 
 const linearOutputPass: FramePass = {
@@ -660,9 +666,9 @@ export const filterGraph = new PassGraph<FrameContext, never>(
     prefixTilesPass,
     scatterTilesPass,
     sortTilesPass,
-    rasterTilesPass,
-    scenePass,
-    telescopePass,
+    { ...rasterTilesPass, name: 'filter-raster' },
+    { ...scenePass, name: 'filter-scene' },
+    { ...telescopePass, name: 'filter-telescope' },
   ],
   {},
 );

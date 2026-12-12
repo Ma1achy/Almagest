@@ -7,11 +7,26 @@ import {
   type Kernel,
   type OpticalGrid,
   integralImage,
+  transformSize,
   kernelBlocks,
 } from '../observe/psf';
 import { POINT_SOURCE_BYTES, type PointSourceBuffer } from './scene-buffers';
 
-type Job = { layer: number; group: GPUBindGroup; offset: number; n: number };
+const stages = [
+  'deposit',
+  'pinhole',
+  'rows',
+  'columns',
+  'finish',
+  'separate',
+  'isolateRaster',
+  'spectra',
+  'accumulate',
+  'inverseColumns',
+] as const;
+type Call = [(typeof stages)[number], number, number, number];
+type Block = { dx: number; dy: number; transfer: GPUBuffer };
+type Job = { layer: number; group: GPUBindGroup; offset: number; calls: Call[] };
 
 // Scene and result are separate so each tile sees the same unfiltered halo.
 // Keep transfer functions and dispatch plans resident across camera motion.
@@ -26,6 +41,12 @@ export class TelescopePass {
   private jobs: Job[] = [];
   private key = '';
   private points?: GPUBuffer;
+  private pointGroup?: GPUBindGroup;
+  private readonly pointParams: GPUBuffer;
+  private pointBindings?: GPUBuffer[];
+  private rasterBindings?: GPUBuffer[];
+  private raster?: GPUBuffer;
+  private rasterGroup?: GPUBindGroup;
   private count = 0;
   private layers = 0;
 
@@ -34,6 +55,10 @@ export class TelescopePass {
     readonly width: number,
     readonly height: number,
   ) {
+    this.pointParams = device.createBuffer({
+      size: 192,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
     this.stride = Math.ceil(width / 16) * 16;
     this.scene = device.createTexture({
       size: [width, height],
@@ -67,12 +92,13 @@ export class TelescopePass {
       })),
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
-    this.pipelines = ['deposit', 'pinhole', 'rows', 'columns', 'finish', 'separate'].map(
-      (entryPoint) => device.createComputePipeline({ layout, compute: { module, entryPoint } }),
+    this.pipelines = stages.map((entryPoint) =>
+      device.createComputePipeline({ layout, compute: { module, entryPoint } }),
     );
   }
 
   destroy() {
+    this.pointParams.destroy();
     this.scene.destroy();
     this.input.destroy();
     this.result.destroy();
@@ -114,15 +140,13 @@ export class TelescopePass {
       camera.seeingFwhmArcsec,
       wavelengths,
       grid.supplements?.map(({ wavelengths, narrow }) => [wavelengths, narrow]),
-      points?.count,
     ]);
-    if (key === this.key && this.points === (points?.count ? points.records : undefined)) return;
+    if (key === this.key) return this.preparePoints(points);
     this.key = '';
     for (const buffer of this.buffers) buffer.destroy();
     this.buffers = [];
     this.jobs = [];
-    this.points = points?.count ? points.records : undefined;
-    this.count = points?.count ?? 0;
+
     const allocate = (size: number, usage = GPUBufferUsage.STORAGE) => {
       const buffer = device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
       this.buffers.push(buffer);
@@ -134,130 +158,293 @@ export class TelescopePass {
       return buffer;
     };
     this.layers = grid.supplements?.length ?? 0;
-    const scratch = allocate(1024 * 1024 * 8);
     const dummy = allocate(POINT_SOURCE_BYTES);
     const isolated = allocate(this.layers ? width * height * 16 : 16);
+    const kernels = telescopeKernels(grid, Math.max(width, height) - 1);
+    const r = kernels[0]!.radius;
+    const n = transformSize(r);
+    const wide = r > n / 4;
+    const step = wide ? n / 2 : n - 2 * r;
+    const tiles = Math.ceil(width / step);
+    const outputs = tiles * Math.ceil(height / step);
+    // A source tile starts a quarter-transform before its output. Include
+    // negative origins and the trailing partial tile when their halos overlap.
+    const sourceTiles = wide ? 1 + Math.ceil((width + n / 4) / step) : tiles;
+    const sources = wide ? sourceTiles * (1 + Math.ceil((height + n / 4) / step)) : outputs;
+    const bytes = (n / 2 + 1) * n * 8;
+    const channels = wide ? 1 : 3;
+    // At most 24 wide tiles fit in 100 MiB. Their source/output pairs
+    // occupy six vec4s in the dynamic uniform, below the 256-byte stride.
+    const capacity = Math.min(
+      sources,
+      wide ? 24 : sources,
+      Math.floor(((wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
+    );
+    const scratch = allocate(r ? capacity * channels * bytes : 16);
+    const acc = wide ? allocate(Math.min(capacity, outputs) * bytes) : isolated;
+    const roots = upload(
+      Float32Array.from({ length: n }, (_, i) => {
+        const angle = (-2 * Math.PI * Math.floor(i / 2)) / n;
+        return i % 2 ? Math.sin(angle) : Math.cos(angle);
+      }),
+    );
     const params: number[][] = [];
-    const groups = [];
-    // F657N feeds all three display channels. Share its transfer and
-    // edge integrals even though the extinction in each channel differs.
-    const transfers = new Map<
-      Kernel,
-      { n: number; cx: number; cy: number; first: boolean; resources: GPUBuffer[] }[]
-    >();
-    function transferFor(k: Kernel) {
-      const cached = transfers.get(k);
-      if (cached) return cached;
-      const entries = [];
-      const sums = upload(Float32Array.from(integralImage(k)));
-      const blocks = kernelBlocks(k, width, height);
-      for (const { n, cx, cy, otf, first } of blocks) {
-        const roots = Float32Array.from({ length: n }, (_, i) => {
-          const angle = (-2 * Math.PI * Math.floor(i / 2)) / n;
-          return i % 2 ? Math.sin(angle) : Math.cos(angle);
-        });
-        entries.push({ n, cx, cy, first, resources: [upload(otf), sums, upload(roots)] });
-      }
-      transfers.set(k, entries);
-      return entries;
-    }
-    for (const [index, k] of telescopeKernels(grid, Math.max(width, height) - 1).entries()) {
-      const layer = Math.floor(index / 3);
-      const b = index % 3;
-      if (camera.presetId === 'ideal_space') {
-        groups.push({ layer, resources: [dummy, dummy, dummy], start: 0, n: 0 });
-        params.push([width, height, 0, 0, 0, 0, 0, 0, 0, 0, this.count, this.stride]);
-        break;
-      }
-
-      for (const { n, cx, cy, first, resources } of transferFor(k)) {
-        groups.push({ layer, resources, start: params.length, n });
-        for (let y = 0; y < height; y += n / 2)
-          for (let x = 0; x < width; x += n / 2)
-            if (
-              x - cx - n / 4 < width &&
-              y - cy - n / 4 < height &&
-              x - cx + (3 * n) / 4 > 0 &&
-              y - cy + (3 * n) / 4 > 0
-            )
+    const jobs: { layer: number; resources: GPUBuffer[]; index: number; calls: Call[] }[] = [];
+    const cache = new Map<Kernel, { sums: GPUBuffer; blocks: Block[] }>();
+    const firstBand = [true, true, true];
+    for (let layer = 0; layer <= this.layers; layer++) {
+      const header = [width, height, 0, 0, 0, 0, n, 0, r, 0, 0, this.stride, layer, this.layers];
+      const controls: Call[] = [];
+      if (this.layers) controls.push(['separate', Math.ceil(width / 8), Math.ceil(height / 8), 1]);
+      if (!r) controls.push(['pinhole', Math.ceil(width / 8), Math.ceil(height / 8), 1]);
+      jobs.push({
+        layer,
+        resources: [dummy, dummy, isolated],
+        index: params.length,
+        calls: controls,
+      });
+      params.push(header);
+      if (!r) continue;
+      for (let band = 0; band < 3; band += channels) {
+        // A missing mix term has an all-zero LUT and supplements never
+        // receive sky or in-scattering. Initialise on the first live layer.
+        if (wide && grid.supplements?.[layer]?.wavelengths[band] === 0) continue;
+        const k = kernels[3 * layer + band]!;
+        let plan = wide ? cache.get(k) : undefined;
+        if (!plan) {
+          if (wide) {
+            const blocks: Block[] = [];
+            for (const { cx, cy, otf } of kernelBlocks(k, width, height, n))
+              blocks.push({ dx: cx / step, dy: cy / step, transfer: upload(otf) });
+            plan = { sums: upload(Float32Array.from(integralImage(k))), blocks };
+            cache.set(k, plan);
+          } else {
+            const side = 2 * r + 2;
+            const tables = new Float32Array(3 * side * side);
+            const spectra = new Float32Array((3 * bytes) / 4);
+            for (let c = 0; c < 3; c++) {
+              const kernel = kernels[3 * layer + c]!;
+              tables.set(integralImage(kernel), c * side * side);
+              for (const block of kernelBlocks(kernel, width, height, n))
+                spectra.set(block.otf, (c * bytes) / 4);
+            }
+            plan = { sums: upload(tables), blocks: [{ dx: 0, dy: 0, transfer: upload(spectra) }] };
+          }
+        }
+        const { blocks, sums } = plan;
+        for (let out = 0; out < outputs; out += capacity) {
+          const batch = Math.min(capacity, outputs - out);
+          for (
+            let start = wide ? 0 : out;
+            start < (wide ? sources : out + batch);
+            start += capacity
+          ) {
+            const count = Math.min(capacity, sources - start);
+            const push = (
+              block: Block,
+              calls: Call[],
+              initialise = false,
+              pairs: number[] = [],
+            ) => {
+              jobs.push({
+                layer,
+                resources: [block.transfer, sums, acc],
+                index: params.length,
+                calls,
+              });
               params.push([
                 width,
                 height,
-                x,
-                y,
-                cx,
-                cy,
+                start,
+                out,
+                0,
+                0,
                 n,
-                b,
-                k.radius,
-                Number(first && layer === 0),
-                this.count,
+                band,
+                r,
+                Number(firstBand[band]),
+                0,
                 this.stride,
                 layer,
                 this.layers,
+                step,
+                tiles,
+                sourceTiles,
+                count,
+                wide ? step + n / 4 : r,
+                batch,
+                Number(initialise),
+                0,
+                0,
+                0,
+                ...pairs,
               ]);
+            };
+            const forward: Call = ['rows', n, count, channels];
+            const finish: Call = ['finish', step, batch, channels];
+            if (!wide) {
+              push(blocks[0]!, [forward, ['columns', n / 2 + 1, count, channels], finish]);
+              continue;
+            }
+            push(blocks[0]!, [forward, ['spectra', n / 2 + 1, count, 1]]);
+            for (const [i, block] of blocks.entries()) {
+              // Cull empty shifts on the CPU once, instead of testing them
+              // independently at every frequency in every frame.
+              const initialise = start === 0 && i === 0;
+              const pairs: number[] = [];
+              for (let dst = 0; dst < batch; dst++) {
+                const tile = out + dst;
+                const x = (tile % tiles) + 1 - block.dx;
+                const y = Math.floor(tile / tiles) + 1 - block.dy;
+                const src = y * sourceTiles + x - start;
+                if (x >= 0 && x < sourceTiles && src >= 0 && src < count)
+                  pairs.push(dst * 256 + src);
+                else if (initialise) pairs.push(dst * 256 + 255);
+              }
+              if (pairs.length)
+                push(
+                  block,
+                  [['accumulate', Math.ceil(bytes / (8 * 128)), pairs.length, 1]],
+                  initialise,
+                  pairs,
+                );
+            }
+            if (start + count === sources)
+              push(blocks[0]!, [['inverseColumns', n / 2 + 1, batch, 1], finish]);
+          }
+        }
+        firstBand[band] = false;
       }
     }
     const alignment = device.limits.minUniformBufferOffsetAlignment;
-    const step = Math.ceil(64 / alignment) * alignment;
-    const data = new Int32Array((params.length * step) / 4);
-    params.forEach((words, i) => data.set(words, (i * step) / 4));
+    const stride = Math.ceil(192 / alignment) * alignment;
+    const data = new Int32Array((params.length * stride) / 4);
+    params.forEach((words, i) => data.set(words, (i * stride) / 4));
     const uniforms = allocate(data.byteLength, GPUBufferUsage.UNIFORM);
     device.queue.writeBuffer(uniforms, 0, data);
-    for (const [i, { layer, resources, start, n }] of groups.entries()) {
-      const group = device.createBindGroup({
-        layout: this.layout,
-        entries: [
+    const groups = new Map<GPUBuffer, GPUBindGroup>();
+    for (const {
+      layer,
+      resources: [transfer, sums, target],
+      index,
+      calls,
+    } of jobs) {
+      let group = groups.get(transfer!);
+      if (!group) {
+        group = this.bind([
           uniforms,
           this.input,
           this.result,
           scratch,
-          ...resources,
-          this.points ?? dummy,
-          isolated,
-        ].map((buffer, binding) => ({
-          binding,
-          resource: { buffer, size: binding === 0 ? 64 : undefined },
-        })),
-      });
-      for (let j = start; j < (groups[i + 1]?.start ?? params.length); j++)
-        this.jobs.push({ layer, group, n, offset: j * step });
+          transfer!,
+          sums!,
+          roots,
+          dummy,
+          target!,
+        ]);
+        groups.set(transfer!, group);
+      }
+      this.jobs.push({ layer, group, offset: index * stride, calls });
     }
+    this.pointBindings = [
+      this.pointParams,
+      this.input,
+      this.result,
+      scratch,
+      dummy,
+      dummy,
+      roots,
+      dummy,
+      isolated,
+    ];
+    this.rasterBindings = [
+      uniforms,
+      this.input,
+      this.result,
+      scratch,
+      dummy,
+      dummy,
+      roots,
+      dummy,
+      isolated,
+    ];
+    this.raster = undefined;
+    this.rasterGroup = undefined;
+    this.points = undefined;
+    this.pointGroup = undefined;
+    this.preparePoints(points);
     this.key = key;
+  }
+
+  private bind(buffers: GPUBuffer[]) {
+    return this.device.createBindGroup({
+      layout: this.layout,
+      entries: buffers.map((buffer, binding) => ({
+        binding,
+        resource: { buffer, size: binding === 0 ? 192 : undefined },
+      })),
+    });
+  }
+
+  // Changing a point list must not invalidate the optical transfer cache.
+  private preparePoints(points?: PointSourceBuffer) {
+    const records = points?.count ? points.records : undefined;
+    if (records !== this.points) {
+      this.points = records;
+      this.pointGroup = undefined;
+      if (records) {
+        const buffers = this.pointBindings!.slice();
+        buffers[7] = records;
+        this.pointGroup = this.bind(buffers);
+      }
+    }
+    if (this.count !== (points?.count ?? 0)) {
+      this.count = points?.count ?? 0;
+      this.device.queue.writeBuffer(
+        this.pointParams,
+        0,
+        new Uint32Array([this.width, this.height, 0, 0, 0, 0, 0, 0, 0, 0, this.count, this.stride]),
+      );
+    }
   }
 
   encode(
     enc: GPUCommandEncoder,
     timestampWrites?: GPUComputePassTimestampWrites,
     layer = this.layers,
+    raster?: GPUBuffer,
   ) {
-    enc.copyTextureToBuffer(
-      { texture: this.scene },
-      { buffer: this.input, bytesPerRow: this.stride * 16 },
-      [this.width, this.height],
-    );
-    const pass = enc.beginComputePass({ label: 'Telescope PSF', timestampWrites });
-    let first = true;
-    for (const { group, n, offset, layer: target } of this.jobs) {
-      if (target !== layer) continue;
-      pass.setBindGroup(0, group, [offset]);
-      if (first && this.layers) {
-        pass.setPipeline(this.pipelines[5]!);
-        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+    if (raster) {
+      if (this.raster !== raster) {
+        const buffers = this.rasterBindings!.slice();
+        buffers[4] = raster;
+        this.rasterGroup = this.bind(buffers);
+        this.raster = raster;
       }
-      if (first && layer === this.layers && this.count) {
+    } else
+      enc.copyTextureToBuffer(
+        { texture: this.scene },
+        { buffer: this.input, bytesPerRow: this.stride * 16 },
+        [this.width, this.height],
+      );
+    const pass = enc.beginComputePass({ label: 'Telescope PSF', timestampWrites });
+    if (!this.layers && this.pointGroup) {
+      pass.setBindGroup(0, this.pointGroup, [0]);
+      pass.setPipeline(this.pipelines[0]!);
+      pass.dispatchWorkgroups(Math.ceil(this.count / 64));
+    }
+    for (const job of this.jobs) {
+      if (job.layer !== layer) continue;
+      const direct = raster && job.calls[0]?.[0] === 'separate';
+      pass.setBindGroup(0, direct ? this.rasterGroup! : job.group, [job.offset]);
+      for (const [stage, x, y, z] of job.calls) {
+        pass.setPipeline(this.pipelines[stages.indexOf(direct ? 'isolateRaster' : stage)]!);
+        pass.dispatchWorkgroups(x, y, z);
+      }
+      if (job.calls[0]?.[0] === 'separate' && layer === this.layers && this.pointGroup) {
+        pass.setBindGroup(0, this.pointGroup, [0]);
         pass.setPipeline(this.pipelines[0]!);
         pass.dispatchWorkgroups(Math.ceil(this.count / 64));
-      }
-      first = false;
-      if (!n) {
-        pass.setPipeline(this.pipelines[1]!);
-        pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
-        continue;
-      }
-      for (let i = 2; i <= 4; i++) {
-        pass.setPipeline(this.pipelines[i]!);
-        pass.dispatchWorkgroups(i === 4 ? n / 2 : n);
       }
     }
     pass.end();

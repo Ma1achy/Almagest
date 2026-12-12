@@ -111,8 +111,10 @@ function resolveShaderImports(src: string): string {
 
 const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
 const SPLAT_LIGHT_CACHE_BYTES = 64; // 4 x vec4<f32> per splat
-const TIMESTAMP_QUERY_COUNT = 40; // 20 pass slots * (begin, end)
-const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 320 B <= 512 B stride
+// Four pairs per supplementary layer leave the primary graph's slots intact.
+const FILTER_SLOTS = [20, 24];
+const TIMESTAMP_QUERY_COUNT = 56;
+const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 448 B <= 512 B stride
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
 
@@ -135,6 +137,9 @@ export interface GpuSubpassTimingsMs {
   scatterMs: number;
   sortMs: number;
   rasterTilesMs: number;
+  filterRasterMs: number;
+  filterSceneMs: number;
+  filterTelescopeMs: number;
   sceneMs: number;
   telescopeMs: number;
   godRayMarchMs: number;
@@ -186,14 +191,15 @@ export interface BenchmarkSequenceResult {
   continuity: ContinuityMetrics | null;
 }
 
-function decodeGpuTimestamps(
+export function decodeGpuTimestamps(
   u64: BigUint64Array,
   baseWordOffset: number,
   activeMask: number,
 ): GpuPassTimingsMs {
-  const durMs = (slot: number): number => {
+  const durMs = (slot: number, after = 0n, start = slot): number => {
     if ((activeMask & (1 << slot)) === 0) return 0;
-    const b = u64[baseWordOffset + slot * 2] ?? 0n;
+    const begin = u64[baseWordOffset + start * 2] ?? 0n;
+    const b = after > begin ? after : begin;
     const e = u64[baseWordOffset + slot * 2 + 1] ?? 0n;
     if (b === 0n || e <= b) return 0;
     const ns = Number(e - b);
@@ -202,15 +208,15 @@ function decodeGpuTimestamps(
 
   let minBegin = 0n;
   let maxEnd = 0n;
-  let maxComputeEnd = 0n;
-  for (let s = 0; s < 20; s++) {
+  let beforeScene = 0n;
+  for (let s = 0; s < TIMESTAMP_QUERY_COUNT / 2; s++) {
     if ((activeMask & (1 << s)) === 0) continue;
     const b = u64[baseWordOffset + s * 2] ?? 0n;
     const e = u64[baseWordOffset + s * 2 + 1] ?? 0n;
     if (b > 0n && e >= b) {
       if (minBegin === 0n || b < minBegin) minBegin = b;
       if (e > maxEnd) maxEnd = e;
-      if (s !== 16 && e > maxComputeEnd) maxComputeEnd = e;
+      if (s < 19 && s !== 13 && s !== 16 && e > beforeScene) beforeScene = e;
     }
   }
   const spanNs = maxEnd > minBegin && minBegin > 0n ? Number(maxEnd - minBegin) : 0;
@@ -233,23 +239,27 @@ function decodeGpuTimestamps(
   const godRayMarchMs = durMs(14);
   const godRayBilateralMs = durMs(15);
   const autoExposureMs = durMs(18);
-  // On Apple Silicon Metal TBDR, render-pass beginningOfPassWriteIndex fires at the 3-vertex tiler
-  // stage (overlapping earlier compute passes), while fs_main starts after maxComputeEnd.
-  let composeSkyMs = 0;
-  if ((activeMask & (1 << 16)) !== 0) {
-    const b16 = u64[baseWordOffset + 32] ?? 0n;
-    const e16 = u64[baseWordOffset + 33] ?? 0n;
-    const effBegin16 = maxComputeEnd > b16 ? maxComputeEnd : b16;
-    if (effBegin16 > 0n && e16 > effBegin16) {
-      const ns16 = Number(e16 - effBegin16);
-      composeSkyMs = ns16 > 0 && ns16 < 5e9 ? ns16 * 1e-6 : 0;
-    }
+  // Metal can timestamp the full-screen triangle during earlier compute.
+  // Bound fragment time by its own dependencies, never a later convolution.
+  const end = (slot: number) =>
+    activeMask & (1 << slot) ? (u64[baseWordOffset + 2 * slot + 1] ?? 0n) : 0n;
+  const sceneMs = durMs(19, beforeScene);
+  const composeSkyMs = durMs(16, end(13) || end(19) || beforeScene);
+  let filterRasterMs = 0;
+  let filterSceneMs = 0;
+  let filterTelescopeMs = 0;
+  for (const slot of FILTER_SLOTS) {
+    // Include list reconstruction between clear and the last spill worker.
+    filterRasterMs += durMs(slot + 1, 0n, slot);
+    filterSceneMs += durMs(slot + 2, end(slot + 1));
+    filterTelescopeMs += durMs(slot + 3);
   }
 
   const splatsCullSortMs = lodSpawnMs + clearMs + cullCountMs + prefixMs + scatterMs + sortMs;
-  const rasterMs = rasterTilesMs;
+  const rasterMs = rasterTilesMs + filterRasterMs;
   const volumetricsMs = extSplatMs + extResolveMs + precomputeLightMs + godRayMarchMs + godRayBilateralMs;
-  const composeMs = composeSkyMs + autoExposureMs + telescopeMs + durMs(19);
+  const composeMs =
+    composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs;
   const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
 
   return {
@@ -270,7 +280,10 @@ function decodeGpuTimestamps(
       scatterMs,
       sortMs,
       rasterTilesMs,
-      sceneMs: durMs(19),
+      filterRasterMs,
+      filterSceneMs,
+      filterTelescopeMs,
+      sceneMs,
       telescopeMs,
       godRayMarchMs,
       godRayBilateralMs,
@@ -2029,7 +2042,26 @@ export class PhotometricGalaxyRenderer {
         );
       for (let i = 0; i < supplements.length; i++) {
         selectLayer(i + 1);
-        filterGraph.execute(enc, { ...ctx, lodDispatches: [], tsOn: false, filterLayer: i });
+        const stationary = this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;
+        const base = FILTER_SLOTS[i];
+        const timed = ctx.tsOn && base !== undefined;
+        filterGraph.execute(enc, {
+          ...ctx,
+          lodDispatches: [],
+          filterLayer: i,
+          filterRaster: stationary ? ctx.b.fgEmissionBuf : undefined,
+          tsOn: timed,
+          timestampWrites: (slot, on) => {
+            if (!on || !timed) return undefined;
+            if (slot === 5) return ctx.timestampWrites(base, true);
+            if (slot === 12) return ctx.timestampWrites(base + 1, true);
+            if (slot === 13) return ctx.timestampWrites(base + 3, true);
+            return undefined;
+          },
+          renderTimestampWrites: (_, on) =>
+            on && timed ? ctx.renderTimestampWrites(base + 2, true) : undefined,
+        });
+        if (timed) tsMask |= (stationary ? 0xb : 0xf) << base;
       }
       selectLayer(0);
       tsMask |= displayGraph.execute(enc, { ...ctx, lodDispatches: [] });
