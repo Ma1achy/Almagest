@@ -95,8 +95,12 @@ def sample(d):
 a = np.load(refs / "data/m51_z0mgs_dust.npy")[0, 29:91, 29:91]
 assert np.isfinite(a).all()
 out = dict(M51=dict(matched=stats(10.0**a, pixel, (3, 10))))
+rounds = [("R1", root.parent), ("R2", root)]
+if root.name.lower() == "r3":
+    rounds = [("R2", root.parent / "r2"), ("R3", root)]
 for cell in ["offoff", "offon", "onon"]:
-    for label, d in [("R1", root.parent / cell), ("R2", root / cell)]:
+    for label, directory in rounds:
+        d = directory / cell
         if (d / "metrics.json").exists():
             out[label + cell] = sample(d)
 for k, v in out.items():
