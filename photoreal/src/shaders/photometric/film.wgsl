@@ -31,7 +31,7 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       let p = vec2i(i%size().x,i/size().x);
       let d = um(p)/(cfg[0].xy*cfg[0].z);
       let w = (0.25+0.75*exp(-dot(d,d)/0.18))*falloff(um(p),cfg[3].x);
-      let lum = dot(src[idx(p)].rgb,vec3f(0.21,0.72,0.07))*cfg[1].x+cfg[1].y;
+      let lum = dot(src[idx(p)].rgb*cfg[1].x+cfg[1].y*cfg[15].rgb,vec3f(0.21,0.72,0.07));
       acc += vec2f(w*lum,w);
     }
   }
@@ -94,7 +94,7 @@ fn project(@builtin(global_invocation_id) gid: vec3u) {
     let x = f32(p.x)+0.5;
     colour = chord(x,p.y,0.5*max(1.0,drift))/max(1.0,drift);
   }
-  let e = (colour*cfg[1].x+cfg[1].y)*falloff(um(p),exposure.x);
+  let e = (colour*cfg[1].x+cfg[1].y*cfg[15].rgb)*falloff(um(p),exposure.x);
   dst[idx(p)] = vec4f(e,1);
 }
 
@@ -197,7 +197,7 @@ fn develop(h: vec3f,p: vec2i) -> vec3f {
   for (var k=0; k<3; k++) {
     let i = 16+i32(x[k]);
     d[k] = mix(cfg[i][k],cfg[i+1][k],fract(x[k]));
-    let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0);
+    let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0 || cfg[14].x>0.0);
     let a = clamp(net*64.0,0.0,127.999);
     let j = 4096*i32(a)+i32(columns[k]);
     let fluctuation = mix(grains[j],grains[j+4096],fract(a));
@@ -258,7 +258,7 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     let back = 0.13*inner+0.26*diffuse+0.32*first+0.21*skirt+0.08*second;
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
-  let effective = min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z));
+  let effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
   let h = e*(0.78539816*cfg[1].w*effective/(f*f));
   var density = develop(h,p);
   if (cfg[10].x>0.0) {
@@ -296,7 +296,9 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let d = src[idx(vec2i(pos.xy))].rgb;
   // Residual indicator dye clears as the image emerges through the cover.
   var rgb = mix(0.85*d+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
-  if (cfg[10].x==0.0) {
+  if (cfg[14].x>0.0) {
+    rgb = exp(-2.302585*d); // Positive transparency, Status A
+  } else if (cfg[10].x==0.0) {
     var net = (d-cfg[11].rgb)/(cfg[12].rgb-cfg[11].rgb);
     if (cfg[10].y==0.0) {
       for (var c=0; c<3; c++) {

@@ -1,4 +1,4 @@
-import { filmDevice, sample, type FilmId } from './device';
+import { effectiveSeconds, filmDevice, sample, type FilmId } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -58,6 +58,24 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // the scanner to a fixed grey card, never to the image being scanned.
   const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
   put(11,...density(-5));
+  const reversal = stock.impl === 'photochemical_reversal';
+  put(14,+reversal,stock.times?.length ? effectiveSeconds(stock,seconds) : 0);
+  // Attenuate the reference sky through the same filter as the scene.
+  const sky = [1,1,1];
+  if (stock.transmission?.length) {
+    for (let c=0;c<3;c++) {
+      const a = 14387769/p.kelvin;
+      const curve = stock.logSensitivity[c] ?? stock.logSensitivity[0]!;
+      let total = 0, filtered = 0;
+      for (let nm=curve[0]![0]!;nm<=curve.at(-1)![0]!;nm++) {
+        const w = 10**sample(curve,nm)/nm**5/Math.expm1(a/nm);
+        total += w;
+        filtered += w*sample(stock.transmission,nm);
+      }
+      sky[c] = filtered/total;
+    }
+  }
+  put(15,...sky);
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15));
   put(12,...density(Math.log10(0.65*body.k!/p.iso)));
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));

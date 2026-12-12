@@ -1,3 +1,7 @@
+import {stockOptions, type FilmId} from '../../src/photometric/film/device';
+import {filmCamera} from '../../src/photometric/film/camera';
+import {cameraFocalPx, defaultCamera} from '../../src/rosse-core/camera';
+
 import {it, expect} from 'vitest';
 import documents from '../../data/devices/film.json';
 import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../src/photometric/film/device';
@@ -78,4 +82,51 @@ it('finishes transfer at room temperature, with opposite cold and warm casts', (
   expect(warm[0]!).toBeLessThan(warm[2]!);
   expect(transfer(21,15)[0]).toBeGreaterThan(.99);
   expect(transfer(21,0)[3]).toBe(1);
+});
+
+it('keeps the FD field fixed through a dolly and in fly mode', () => {
+  for (const orbitDistance of [5,50]) {
+    const camera = filmCamera({...defaultCamera(1500,1000),orbitDistance},'portra');
+    expect(camera.focalLength_mm).toBe(50);
+    expect(cameraFocalPx(camera)).toBeCloseTo(1500*50/36);
+    expect(cameraFocalPx({...camera,mode:'fly'})).toBeCloseTo(1000*50/24);
+    expect(cameraFocalPx(filmCamera(camera,'portra',2))).toBeCloseTo(2*1500*50/36);
+  }
+});
+
+it('compiles finite exposures and spectral tables for every exposed stock', () => {
+  for (const id of Object.values(stockOptions) as FilmId[]) {
+    const data = filmParameters({id,cdPerUnit:1,skyCd:.0002,seconds:1200,fNumber:2,
+      automatic:false,tracking:true,crop:1,frame:0},900,600);
+    expect(data.every(Number.isFinite),id).toBe(true);
+    expect(data[17],id).toBeGreaterThan(0);
+    const lut = compileBandLut({...makeDefaultObs(),presentMode:1,filmDevice:id});
+    expect(lut.lut.every(Number.isFinite),id).toBe(true);
+  }
+});
+
+it('uses the published Acros plateau and HP5 power, and reverses slides', () => {
+  const acros = filmDevice('acros_100_ii').stock;
+  expect(effectiveSeconds(acros,90)).toBeCloseTo(90);
+  expect(effectiveSeconds(acros,1000*Math.SQRT2)).toBeCloseTo(1000);
+  expect(effectiveSeconds(filmDevice('ilford_hp5_plus').stock,16**1.31)).toBeCloseTo(16);
+  for (const id of ['velvia_50','ektachrome_e100'] as const) {
+    const {hd} = filmDevice(id).stock;
+    expect(sample(hd,-2)).toBeGreaterThan(sample(hd,0));
+  }
+});
+
+it('preserves filter losses and separates near-IR, red and green', () => {
+  const grid = Array.from({length:601},(_,i)=>(300+i)/1000);
+  const rolled = layerBasis(filmDevice('rollei_infrared_400').stock,0,grid,0);
+  expect(rolled.restUm).toBeGreaterThan(.7);
+  expect(rolled.weights[250]).toBe(0);
+  expect(rolled.weights.reduce((a,b)=>a+b)).toBeLessThan(.2);
+  const bands = [0,1,2].map(c=>layerBasis(filmDevice('aerochrome_1443').stock,c,grid,0).restUm);
+  // The IR trace also has a visible lobe. Test an actual 800 nm stimulus.
+  expect(bands[0]).toBeGreaterThan(bands[1]!);
+  const response = [0,1,2].map(c=>layerBasis(filmDevice('aerochrome_1443').stock,c,grid,0).weights[500]);
+  expect(response[0]).toBeGreaterThan(0);
+  expect(response.slice(1)).toEqual([0,0]);
+  expect(bands[1]).toBeGreaterThan(bands[2]!);
 });

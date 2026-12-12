@@ -1,3 +1,4 @@
+import { stockOptions, trackedSeconds } from '../photometric/film/device';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
@@ -201,6 +202,7 @@ export function createSchema(session: RendererSession, actions: {
   const automatic = () => obs.filmAutomatic ?? true;
   o('filmDevice', 'Device', {wide:true, read: () => obs.filmDevice ?? 'telescope',
     options: {
+      ...stockOptions,
       Telescope:'telescope', 'Canon AE-1 · FD 50 mm · Portra 400':'portra',
       'Canon AE-1 · FD 50 mm · Ektar 100':'ektar', 'Canon AE-1 · FD 50 mm · Tri-X 400':'trix',
       'Canon AE-1 · FD 50 mm · CineStill 800T':'cinestill', 'Polaroid SX-70 · 116 mm · ISO 160':'instant',
@@ -222,7 +224,7 @@ export function createSchema(session: RendererSession, actions: {
     obs.filmTracking = true;
     obs.filmAutomatic = false;
     obs.filmAperture = 1.8;
-    obs.filmSeconds = ({portra:3200,ektar:19200,cinestill:1250,trix:10800,instant:300000,telescope:0})[obs.filmDevice!];
+    if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmSeconds = trackedSeconds(obs.filmDevice);
   },caption:()=> 'Try a tracked exposure' + (instant() ? ' · modified' : ''),
     help:'Estimated dark-sky exposures. The SX-70 needs a modified shutter.'});
   o('filmTemperatureC','Print temperature',{visibleWhen:instant,range:[13,28,1],unit:'°C',
@@ -390,7 +392,7 @@ export function createSchema(session: RendererSession, actions: {
     visibleWhen: () => !onFilm() && !fly() && instrument().presetId === 'ideal_space',
     write: value => session.setObs({focalLengthM:Number(value)/1000})});
   c('digitalZoom', 'Digital zoom (crop)', {range:[1, 4096, .01], logarithmic:true, unit:'×',
-    visibleWhen: () => true, read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
+    visibleWhen: () => !onFilm(), read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
   defaults.visibleWhen = fly;
   c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Scroll to adjust.'});
   c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});

@@ -1,9 +1,10 @@
+import catalogue from '../../../data/parts/catalogue.json';
 import hardware from '../../../data/parts/cameras.json';
 import media from '../../../data/parts/media.json';
 import documents from '../../../data/devices/film.json';
 
-export type FilmId = 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant';
-export type Medium = typeof media[number];
+export type FilmId = 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
+export type Medium = typeof media[number] & {times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
   | 'PhotonExposure' | 'Density' | 'ColourLinear' | 'DisplayEncoded';
@@ -15,7 +16,8 @@ const ports: Record<string, [Port, Port]> = {
   display: ['ColourLinear', 'DisplayEncoded'],
 };
 
-export function compileDevice(doc: typeof documents[number], parts: (Medium | Hardware)[] = [...hardware, ...media]) {
+const library: (Medium | Hardware)[] = [...hardware, ...media, ...Object.values(catalogue)];
+export function compileDevice(doc: typeof documents[number], parts: (Medium | Hardware)[] = library) {
   const registry = new Map(parts.map(part => [part.id, part]));
   if (registry.size !== parts.length || doc.version !== 1) throw Error('Invalid device library');
   let port: Port = 'SpectralRadiance';
@@ -50,6 +52,18 @@ export function compileDevice(doc: typeof documents[number], parts: (Medium | Ha
 }
 
 const devices = new Map(documents.map(doc => [doc.id, compileDevice(doc)]));
+// Reuse the AE-1 document with a different cassette. Instax is a
+// reflection part without a compatible camera in this library.
+export const stockOptions: Record<string,string> = {};
+for (const stock of Object.values(catalogue)) {
+  if (stock.impl === 'instant_diffusion_transfer') continue;
+  const doc = structuredClone(documents[0]!);
+  doc.id = stock.id;
+  doc.stages[2]!.part = stock.id;
+  devices.set(doc.id,compileDevice(doc));
+  stockOptions['AE-1 · '+stock.label+' (estimated)'] = stock.id;
+}
+
 export function filmDevice(id: FilmId) {
   const device = devices.get(id);
   if (!device) throw Error('Unknown film device');
@@ -76,19 +90,34 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
     const j = gridUm.findIndex(v => v >= rest);
     if (j <= 0) continue;
     const t = (rest-gridUm[j-1]!)/(gridUm[j]!-gridUm[j-1]!);
-    const w = 10**sample(curve, nm) / nm**2;
+    const response = 10**sample(curve, nm) / nm**2;
+    const w = response * (stock.transmission?.length ? sample(stock.transmission,nm) : 1);
     weights[j-1]! += (1-t)*w;
     weights[j]! += t*w;
-    norm += w * (555/nm)**3 * Math.expm1(a/555)/Math.expm1(a/nm);
+    norm += response * (555/nm)**3 * Math.expm1(a/555)/Math.expm1(a/nm);
     moment += rest*w;
     sum += w;
   }
-  if (!(norm > 0)) throw Error('Film layer outside spectral library');
+  if (!(norm > 0 && sum > 0)) throw Error('Film layer outside spectral library');
   return {weights: weights.map(w => w/norm), restUm: moment/sum};
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {
   const {criticalS, p} = stock.params;
+  // Invert manufacturer correction pairs in log time. Continue with
+  // the estimated exponent from the last calibrated point.
+  if (stock.times?.length) {
+    let t = .001, h = .001;
+    for (const [actual, indicated] of stock.times) {
+      if (seconds <= actual!) {
+        const u = Math.log(seconds/t)/Math.log(actual!/t);
+        return h*(indicated!/h)**u;
+      }
+      t = actual!;
+      h = indicated!;
+    }
+    return h*(seconds/t)**p;
+  }
   return seconds <= criticalS ? seconds : criticalS * (seconds/criticalS)**p;
 }
 
@@ -129,4 +158,17 @@ export function grainTexture() {
     }
   }
   return field;
+}
+
+export function trackedSeconds(id: FilmId) {
+  if (id === 'instant') return 300000;
+  const {stock} = filmDevice(id);
+  const target = 190000/stock.params.iso;
+  let lo = 1, hi = 360000;
+  for (let i=0;i<24;i++) {
+    const mid = (lo+hi)/2;
+    if (effectiveSeconds(stock,mid) < target) lo = mid;
+    else hi = mid;
+  }
+  return Math.round(hi);
 }
