@@ -343,7 +343,8 @@ export interface ObsState {
   enableDetectorNoise?: boolean;
   /** Optional full-well saturation & CCD vertical bleed toggle in Mode A (off by default). */
   enableSaturationBleed?: boolean;
-  /** HDR display tonemap operator ('lupton_asinh' astronomical default | 'filmic_aces' cinematic). */
+  /** Unset follows the instrument. Keep the saved filmic_aces ID for ACES 2. */
+  displayGamut?: 'srgb' | 'display-p3';
   tonemapMode?: 'lupton_asinh' | 'filmic_aces';
   /** Enable GPU log2-luminance histogram auto-exposure with temporal eye-adaptation. */
   autoExposure?: boolean;
@@ -353,6 +354,8 @@ export interface ObsState {
   adaptationTimeSec?: number;
   /** Request float16 extended-range HDR WebGPU swapchain where supported by browser/display. */
   preferHdrDisplay?: boolean;
+  /** Optional host measurement of peak / reference white. Unity forces SDR. */
+  displayHeadroom?: number;
   /** Optional camera-velocity flight motion blur strength in [0, 1] (off = 0 by default). */
   motionBlurStrength?: number;
 }

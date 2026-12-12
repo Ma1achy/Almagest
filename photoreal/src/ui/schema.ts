@@ -279,14 +279,18 @@ export function createSchema(session: RendererSession, actions: {
     options: {'Centre weighted': 'centre_weighted', 'Whole frame': 'whole_frame', 'Target only': 'spot_galaxy'}});
   o('adaptationTimeSec', 'Adaptation', {visibleWhen: () => stretched() && !!obs.autoExposure, range: [.1, 4, .05], unit: 's'});
   o('displayGainMult', 'Brightness', {visibleWhen: () => stretched() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
-  o('tonemapMode', 'Tone curve', {visibleWhen: () => stretched() && !obs.preferHdrDisplay, options: {Astronomical: 'lupton_asinh', Filmic: 'filmic_aces'},
-    help: 'Astronomical uses the Lupton asinh stretch. Filmic uses ACES.'});
-  o('luptonQ', 'Compression', {range: [1.5, 16, .25], visibleWhen: () => stretched() && (!!obs.preferHdrDisplay || obs.tonemapMode === 'lupton_asinh'),
+  o('displayGamut', 'Canvas colour space', {visibleWhen: stretched, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
+  o('tonemapMode', 'Tone curve', {visibleWhen: stretched,
+    options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'ACES 2': 'filmic_aces'},
+    read: () => obs.tonemapMode ?? 'device',
+    write: v => { obs.tonemapMode = v === 'device' ? undefined : v as typeof obs.tonemapMode; },
+    help: 'Instrument uses ACES 2 for the ideal camera and an astronomical stretch for surveys.'});
+  o('luptonQ', 'Compression', {range: [1.5, 16, .25], visibleWhen: () => stretched() && (obs.tonemapMode === 'lupton_asinh' || (!obs.tonemapMode && instrument().presetId !== 'ideal_space')),
     help: 'Lupton Q compresses bright regions to reveal faint structure.'});
   o('presentMode', 'Linear output', { visibleWhen: () => !obs.autoExposure || !stretched(),
     help: 'Canonical linear flux in nanomaggies (nMgy). Bypasses the display stretch.',
     read: () => !stretched(), write: v => { obs.presentMode = v ? 0 : 1; obs.autoExposure = false; }});
-  o('preferHdrDisplay', 'HDR display', {...advanced, visibleWhen: stretched, help: 'Request extended brightness (float16) with the astronomical curve on supported displays.'});
+  o('preferHdrDisplay', 'HDR display', {...advanced, visibleWhen: () => stretched() && (obs.tonemapMode === 'filmic_aces' || (!obs.tonemapMode && instrument().presetId === 'ideal_space')), help: 'Use ACES 2 HDR on extended-range displays. Survey stretches stay at reference white.'});
 
   section = 'Sky';
   defaults = {};
