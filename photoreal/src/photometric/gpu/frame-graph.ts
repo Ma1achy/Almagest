@@ -356,7 +356,7 @@ export const scatterTilesPass: FramePass = {
   writes: ['tileEntries', 'tileCursors'],
   timestampSlots: [10],
   encode: (enc, ctx) =>
-    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots)),
+    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots), 16, 1),
 };
 
 // Each band has its own immutable row offset. A queue write between dispatches

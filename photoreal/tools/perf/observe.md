@@ -81,3 +81,102 @@ flight measured 33.31 fps. These are single runs.
 A second paired orbit run with the final build measured 28.79 → 54.53 fps
 on Chrome desktop, 48.67 → 59.96 fps in the Chrome mobile simulation and
 60.00 → 59.06 fps in Playwright WebKit.
+
+## Round 2 on Chrome Metal
+
+The paired runs below compare 0b748b2 with the revised tile pipeline on
+the same shared Mac. Desktop missed 60 fps in both modes. Mobile emulation
+cleared 30 fps in both modes. Physical iPhone performance remains unknown.
+The previous 54.5 fps desktop orbit did not reproduce on the baseline.
+Small differences, including the raster deltas, are within observed run
+variation. Mobile orbit slowed slightly. Timing values are medians in ms
+except for fps and the count of main-thread tasks of at least 50 ms during
+the 60 intervals. CPU time measures the synchronous renderer call.
+
+| Metric | Desktop orbit | Desktop flight | Mobile orbit | Mobile flight |
+|---|---:|---:|---:|---:|
+| Frames/s | 41.864 → 42.848 | 10.138 → 10.665 | 56.206 → 55.417 | 30.257 → 31.571 |
+| Renderer CPU | 0.600 → 0.700 | 1.700 → 1.700 | 2.100 → 2.000 | 7.200 → 6.900 |
+| Long tasks | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| Hierarchy CPU | 0.200 → 0.300 | 0.700 → 0.700 | 0.500 → 0.500 | 3.200 → 3.000 |
+| Starfield CPU | 0.100 → 0.100 | 0.600 → 0.600 | 0.100 → 0.100 | 2.300 → 2.100 |
+| Uniform upload CPU | 0.200 → 0.200 | 0.200 → 0.200 | 0.800 → 0.900 | 0.900 → 0.900 |
+| LOD spawn CPU | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 |
+| GPU span | 17.703 → 17.415 | 94.958 → 92.391 | 6.493 → 6.432 | 16.190 → 16.819 |
+| LOD spawn | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 |
+| Clear | 0.005 → 0.006 | 0.019 → 0.014 | 0.002 → 0.002 | 0.003 → 0.003 |
+| Cull and count | 0.118 → 0.113 | 0.822 → 0.813 | 0.091 → 0.091 | 0.174 → 0.181 |
+| Extinction splat | 0.140 → 0.142 | 0.151 → 0.170 | 0.130 → 0.138 | 0.135 → 0.138 |
+| Extinction resolve | 0.074 → 0.074 | 0.319 → 0.321 | 0.066 → 0.069 | 0.084 → 0.207 |
+| Lighting | 0.118 → 0.112 | 0.061 → 0.058 | 0.077 → 0.065 | 0.032 → 0.039 |
+| Prefix | 0.106 → 0.109 | 0.046 → 0.041 | 0.053 → 0.045 | 0.028 → 0.029 |
+| Scatter | 0.241 → 0.108 | 4.047 → 0.586 | 0.058 → 0.089 | 0.433 → 0.129 |
+| Sort | 1.263 → 1.169 | 3.957 → 3.743 | 0.374 → 0.357 | 0.551 → 0.455 |
+| Raster | 7.528 → 7.422 | 74.460 → 73.966 | 4.274 → 4.102 | 12.177 → 12.055 |
+| Ray march | 0.966 → 0.922 | 2.087 → 1.932 | 0.296 → 0.264 | 0.355 → 0.324 |
+| Bilateral | 0.093 → 0.087 | 0.312 → 0.235 | 0.036 → 0.036 | 0.058 → 0.039 |
+| Field tiles | 3.518 → 3.489 | 0.000 → 0.000 | 0.743 → 0.746 | 0.000 → 0.000 |
+| Scene | 3.107 → 3.118 | 4.228 → 5.124 | 0.530 → 0.533 | 0.718 → 0.681 |
+| Telescope | 0.650 → 0.624 | 2.109 → 2.060 | 0.078 → 0.077 | 0.082 → 0.214 |
+| Exposure | 0.103 → 0.098 | 0.124 → 0.118 | 0.020 → 0.019 | 0.021 → 0.022 |
+| Display | 0.415 → 0.404 | 0.497 → 0.615 | 0.075 → 0.074 | 0.074 → 0.082 |
+| Filter raster | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 |
+| Filter scene | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 |
+| Filter telescope | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 | 0.000 → 0.000 |
+
+### Flight diagnosis
+
+Desktop flight increased active splats from 34,951 to 38,606 but the
+final frame's tile pairs rose from 198,955 to 2,185,128. Peak tile demand
+fell from 1,644 to 412. Flight spreads work across the screen. No tiles
+spilled and every tile's scatter count matched demand. In a separate
+instrumented flight frame near the start of the path, each pixel visited
+279 entries on average. About 256 passed the rectangle test and 187
+reached chord shading, including 128 diffuse stellar splats. That amounts
+to about 387 million shaded chords at 1080p. Even the raster pass alone
+takes over four 60 Hz frame budgets. There were no supplementary filter
+repeats to eliminate.
+
+A separate Chrome trace on the baseline covered 61 submissions per mode.
+Orbit issued 366 buffer writes totalling 16,623,964 bytes. Flight issued
+412 totalling 31,165,612 bytes. The main thread recorded one GC event in
+orbit (0.527 ms) and four in flight (maximum 2.554 ms). Neither segment
+created shaders or render/compute pipelines or posted worker messages.
+The harness steps position directly, so it does not exercise velocity-driven
+prefetch. Each submission scheduled one asynchronous timestamp map and
+one queue completion. Neither waits synchronously in render.
+
+### Output checks
+
+Run `npm run perf:observe -- --proof` separately from timing. Use the
+same harness against both builds. With detector noise frozen, the probe
+hashes the full interactive f32 emission and transmittance buffers in
+order, including optical depth and overdraw. Each row below matched
+0b748b2. The same eight comparisons passed with `?g2=1`. In a separate run
+at those poses, the second 640×480 calibrated readback after a warmup
+also matched byte for byte in all eight default-renderer cases. These
+checks cover sampled poses on Chrome Metal.
+
+| View | Pose | SHA-256 |
+|---|---:|---|
+| Desktop orbit | 40 | 672c2a76789d1e81269e65ac9a612929cf9a54d438ba8227175ab09ed38a7eb8 |
+| Desktop orbit | 80 | b79cbc6002a1954d97b807a06e2dc3caff01d10ce6fdf14ecbbed2b75d6dff00 |
+| Desktop flight | 40 | 828838367616d769e4e9922d54cd149047cfdc91a2ecc3106b820d49d3188843 |
+| Desktop flight | 80 | eeea3c5e2637413af802ce4baf5c01566711846bdcdb73a772352f7750d05125 |
+| Mobile orbit | 40 | 0cb85936bc7473c485752bdcc3562938a06f06a60ce44c4b1d12f9c2c33aacb9 |
+| Mobile orbit | 80 | d12c7b04303a2f6d3754d0ec86b7d08e587cf5b4c166b923951fb0f0b3a4226a |
+| Mobile flight | 40 | b7dfa746aa876d9a502530f5fff4e2ad784d1a2cc189b0e54d5ffcf0f830f566 |
+| Mobile flight | 80 | c572ee76f3f6b131b71343a160a453212eeba49cfcbdfa9181ffe867fedbdaae |
+
+Scatter assigns each column in a row to one lane by its remainder modulo
+16. The packed sort still orders by depth then unique primitive index.
+Padding with UINT_MAX cannot increase a real key's rank. The tile mask
+encodes the original inclusive X interval and four-row Y interval as two
+bit sets. Each pixel tests membership in both. The point-star marker is
+outside both sets. The display path skips an unused erf calculation.
+Every pixel still checks the original transmittance threshold on every
+entry. Only the workgroup vote to stop loading batches is less frequent.
+
+Moving the transmittance check or specialising the shader for a pinhole
+camera changed raw hashes in experiments. Neither change shipped. The
+shader retains f32 integration, support, sampling and summation order.

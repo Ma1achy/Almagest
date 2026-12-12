@@ -150,6 +150,23 @@ fn main(
   }
 }
 
+// Compile inclusive pixel bounds into tile-local coverage once per entry.
+// The original Y bounds are in groups of four rows. Bit 20 distinguishes
+// the point-star sentinel from a rectangle that misses this tile.
+const STAR_IMPULSE = 1u << 20u;
+fn tile_coverage(xb: u32, arch: u32, tile: vec2u) -> u32 {
+  if (xb == 0u) { return STAR_IMPULSE; }
+  let x = i32(tile.x * 16u) + 16384;
+  let y = i32(tile.y * 4u);
+  let x0 = u32(clamp(i32(xb & 65535u) - x, 0, 16));
+  let x1 = u32(clamp(i32(xb >> 16u) - x + 1, 0, 16));
+  let y0 = u32(clamp(i32((arch >> 3u) & 1023u) - y, 0, 4));
+  let y1 = u32(clamp(i32((arch >> 13u) & 1023u) - y + 1, 0, 4));
+  let columns = (0xffffu << x0) & ((1u << x1) - 1u);
+  let rows = (15u << y0) & ((1u << y1) - 1u);
+  return columns | (rows << 16u);
+}
+
 fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt: u32) {
   let n_vol_lights = min(u32(round(u_vol.hg_g_cnt.w)), MAX_VOL_LIGHTS);
   let w_u = u32(obs.screen_cfg.x);
@@ -220,28 +237,27 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   while (base < tile_cnt) {
     let batch_len = min(CHUNK_SIZE, tile_cnt - base);
     let pixel_alive = inside && max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z)) > opaque_thresh;
-/*gas*/    // Pixel termination remains exact. Poll the entire tile only for
+    // Pixel termination remains exact. Poll the entire tile only for
     // long lists, amortising the atomic and two extra barriers.
     if (base % (8u * CHUNK_SIZE) == 7u * CHUNK_SIZE) {
-/*endgas*/    if (pixel_alive) {
-      atomicStore(&sh_any_alive, 1u);
+      if (pixel_alive) {
+        atomicStore(&sh_any_alive, 1u);
+      }
+      workgroupBarrier();
+      if (tid == 0u) {
+        sh_alive_flag = atomicExchange(&sh_any_alive, 0u);
+      }
+      if (workgroupUniformLoad(&sh_alive_flag) == 0u) {
+        break;
+      }
     }
-    workgroupBarrier();
-    if (tid == 0u) {
-      sh_alive_flag = atomicExchange(&sh_any_alive, 0u);
-    }
-    if (workgroupUniformLoad(&sh_alive_flag) == 0u) {
-      break;
-    }
-
-/*gas*/    }
-/*endgas*/    if (tid < batch_len) {
+    if (tid < batch_len) {
       let entry = tile_entries[tile_off + base + tid];
       let prim_idx = select(entry & TILE_PRIM_INDEX_MASK, entry, wide_tile_indices(obs.counts_pad.x));
       let pl = proj_prims[prim_idx];
       let xb_u = bitcast<u32>(pl.a_row1.w);
       let arch_u = bitcast<u32>(pl.flux_arch.w);
-      sh_aabb_arch[tid] = vec2<u32>(xb_u, arch_u);/*gas*/
+      sh_aabb_arch[tid] = vec2<u32>(tile_coverage(xb_u, arch_u, wid), arch_u);/*gas*/
       // A supplementary line-only LUT can give pure stellar emitters
       // exactly zero flux. Keep the sort and tile entries identical but
       // reject the empty contribution before every pixel whitens the ray.
@@ -306,7 +322,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           let arch = arch_u & 7u;
           if (is_pinhole && is_full_scene && (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW) &&
               misses_perspective_tile(sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], pl.mu_qmax.w)) {
-            // Zero bounds encode x=-16384, so the existing per-pixel AABB test rejects this entry.
+            // Clear both masks so every pixel rejects this entry.
             sh_aabb_arch[tid] = vec2<u32>(0u);
           }
         }
@@ -316,8 +332,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     }
     workgroupBarrier();
 
-    let py_qtr = i32(py >> 2u);
-    let px_i = i32(px);
+    let pixel_mask = (1u << lid.x) | (1u << (16u + (lid.y >> 2u)));
     if (pixel_alive) {
       for (var k: u32 = 0u; k < batch_len; k = k + 1u) {
         if (is_full_scene && max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z)) < opaque_thresh) {
@@ -325,14 +340,14 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         }
         // Read ONLY 8-byte `sh_aabb_arch[k]` before touching payload arrays!
         let meta_k = sh_aabb_arch[k];
-        let x_bounds_u = meta_k.x;
+        let coverage = meta_k.x;
         let arch_word = meta_k.y;
         let arch = arch_word & 0x7u;
 
-        // Exact 2D Detector Pixel-Aperture `erf` Point-Star Integration (`x_bounds_u == 0u` & `arch == ARCHETYPE_POINT_STAR`):
+        // Exact 2D Detector Pixel-Aperture `erf` Point-Star Integration (`coverage == STAR_IMPULSE` & `arch == ARCHETYPE_POINT_STAR`):
         // Telescoping pixel-box integral over `[xp-0.5, xp+0.5] x [yp-0.5, yp+0.5]` preserves 100.000% of star flux at EVERY
         // sub-pixel position (zero half-pixel twinkling!) while keeping razor-sharp 1-px space-telescope star cores!
-        if (is_full_scene && x_bounds_u == 0u && arch == ARCHETYPE_POINT_STAR) {
+        if (is_full_scene && coverage == STAR_IMPULSE && arch == ARCHETYPE_POINT_STAR) {
           if (!is_scatter_debug) {
             let mu_s = sh_u00[k];
             let dx_s = xp - mu_s.x;
@@ -340,7 +355,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let r2_px = dx_s * dx_s + dy_s * dy_s;
             let fq_s = sh_flux_qmax[k];
             if (r2_px <= fq_s.w) {
-/*gas*/              // Display optics need only the subpixel impulse. Keep the
+              // Display optics need only the subpixel impulse. Keep the
               // analytic pixel integral for independent raster/scene taps.
               var env_s = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
               if (obs.counts_pad.z != 1u) {
@@ -349,26 +364,14 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
                 env_s = max(px_frac_x * px_frac_y, 0.0);
               }
-/*endgas*//*legacy:              let k_sig = mu_s.z;
-              let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
-              let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
-              // Deposit a subpixel impulse before global optics. Preserve
-              // pixel-integrated reconstruction for the raster and scene taps.
-              let impulse = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
-              let env_s = select(max(px_frac_x * px_frac_y, 0.0), impulse, obs.counts_pad.z == 1u);
-*/              accum_rgb = accum_rgb + trans_rgb * (fq_s.xyz * env_s);
+              accum_rgb = accum_rgb + trans_rgb * (fq_s.xyz * env_s);
               overdraw = overdraw + 1.0;
             }
           }
           continue;
         }
 
-        // Fast 3-instruction sub-tile 2D pixel AABB reject (covers 0..4092 px vertical height for Retina/4K)!
-        let p_xmin = i32(x_bounds_u & 0xffffu) - 16384;
-        let p_xmax = i32(x_bounds_u >> 16u) - 16384;
-        let p_ymin4 = i32((arch_word >> 3u) & 0x3ffu);
-        let p_ymax4 = i32((arch_word >> 13u) & 0x3ffu);
-        if (px_i < p_xmin || px_i > p_xmax || py_qtr < p_ymin4 || py_qtr > p_ymax4) {
+        if ((coverage & pixel_mask) != pixel_mask) {
           continue;
         }
 

@@ -61,6 +61,16 @@ try {
     await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {
       timeout: 90000,
     });
+    if (process.argv.includes('--proof')) {
+      for (const fly of [false, true]) {
+        for (const frame of [40, 80]) {
+          const result = await page.evaluate(rasterDigest, { fly, frame });
+          console.log(JSON.stringify({ mobile, fly, frame, ...result }));
+        }
+      }
+      await page.close();
+      continue;
+    }
     for (const fly of process.argv.includes('--orbit') ? [false] : [false, true]) {
       const result = await page.evaluate(
         async ({ fly, ideal }) => {
@@ -73,6 +83,11 @@ try {
           );
           v.setContinuousRender(true);
           if (fly) v.setCameraMode('fly');
+          const tasks = [];
+          const observer = PerformanceObserver.supportedEntryTypes.includes('longtask')
+            ? new PerformanceObserver(list => tasks.push(...list.getEntries()))
+            : null;
+          observer?.observe({ type: 'longtask' });
           const samples = [],
             camera = v.getState().camera;
           if (!r.device || r.telemetry?.captureMode) throw Error('Requires interactive WebGPU');
@@ -111,6 +126,14 @@ try {
           r.render = render;
           await r.device.queue.onSubmittedWorkDone();
           const rows = samples.slice(40, 101);
+          tasks.push(...(observer?.takeRecords() ?? []));
+          observer?.disconnect();
+          const longTasks = observer
+            ? tasks.filter(t => t.startTime >= rows[0].start && t.startTime < rows.at(-1).start).length
+            : null;
+          const { requestedPairs, maxTileDemand, rejectedPairs, excessPairs, spillTiles } =
+            await r.readTileDiagnostics();
+          if (rejectedPairs || excessPairs) throw Error('Tile scatter count mismatch');
           const stats = {};
           for (const k of new Set(rows.flatMap(Object.keys))) {
             const a = rows
@@ -121,6 +144,7 @@ try {
           }
           return {
             camera: camera.deviceId ?? v.getState().obs.cameraPreset,
+            longTasks, requestedPairs, maxTileDemand, spillTiles,
             fps: 60000 / (rows.at(-1).start - rows[0].start),
             size: [r.canvas.width, r.canvas.height],
             ...r.telemetry,
@@ -138,4 +162,50 @@ try {
   lock?.release();
   await browser?.close();
   await server.close();
+}
+
+// Read the interactive display path independently of the timed run. A linear
+// snapshot can select different support radii and point-star reconstruction.
+async function rasterDigest({ fly, frame }) {
+  const r = window.__galaxyRenderer;
+  const v = window.__galaxyViewer;
+  v.setObs({ presentMode: 1, freezeDetectorNoise: true, detectorFrame: 7 });
+  if (fly) v.setCameraMode('fly');
+  v.setCamera(fly ? { flyPos: [1 + frame * 0.0003, 0, 0.05] } : { azDeg: frame * 0.03 });
+  v.setContinuousRender(true);
+  const render = r.render;
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('Frame timeout')), 90000);
+      let n = 0;
+      r.render = function (...args) {
+        const telemetry = render.apply(this, args);
+        if (++n === 10) {
+          clearTimeout(timer);
+          resolve();
+        }
+        return telemetry;
+      };
+    });
+  } finally {
+    r.render = render;
+    v.setContinuousRender(false);
+  }
+  const { width, height } = r.canvas;
+  const size = width * height * 16;
+  const staging = r.device.createBuffer({
+    size: 2 * size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+  try {
+    const encoder = r.device.createCommandEncoder();
+    encoder.copyBufferToBuffer(r.resources.fgEmissionBuf, 0, staging, 0, size);
+    encoder.copyBufferToBuffer(r.resources.fgTransBuf, 0, staging, size, size);
+    r.device.queue.submit([encoder.finish()]);
+    await staging.mapAsync(GPUMapMode.READ);
+    const hash = await crypto.subtle.digest('SHA-256', staging.getMappedRange());
+    const sha256 = Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, '0')).join('');
+    return { width, height, sha256 };
+  } finally {
+    staging.destroy();
+  }
 }

@@ -144,3 +144,31 @@ describe('lossless tile lists', () => {
     });
   });
 });
+
+it('preserves inclusive pixel and four-row bounds in the shared tile mask', () => {
+  const cases = [
+    [-12, 0, -1, 0], [0, 15, 0, 3], [3, 9, 1, 2], [15, 24, 3, 7],
+    [-8, -1, 0, 3], [16, 19, 0, 3], [0, 15, -2, -1], [0, 15, 4, 5],
+  ];
+  const input = new Uint32Array(cases.flatMap(([x0, x1, y0, y1]) => [
+    (16384 + 32 + x0!) | ((16384 + 32 + x1!) << 16),
+    0xff800004 | ((8 + y0!) << 3) | ((8 + y1!) << 13),
+  ]).concat([0, 4]));
+  const result = new Uint32Array(cases.length + 1);
+  execute(`
+    ${raster.match(/const STAR_IMPULSE.*;/)![0]}
+    ${fn(raster, 'tile_coverage')}
+    @group(0) @binding(0) var<storage,read> bounds: array<u32>;
+    @group(0) @binding(1) var<storage,read_write> masks: array<u32>;
+    @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+      masks[gid.x] = tile_coverage(bounds[2u*gid.x], bounds[2u*gid.x+1u], vec2u(2u));
+    }
+  `, [input, result], result.length);
+  cases.forEach(([x0, x1, y0, y1], i) => {
+    for (let x = 0; x < 16; x++) for (let y = 0; y < 4; y++) {
+      const pixel = (1 << x) | (1 << (16 + y));
+      expect((result[i]! & pixel) === pixel).toBe(x >= x0! && x <= x1! && y >= y0! && y <= y1!);
+    }
+  });
+  expect(result.at(-1)).toBe(1 << 20);
+});
