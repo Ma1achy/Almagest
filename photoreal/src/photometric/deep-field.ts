@@ -4,7 +4,15 @@ import { REGISTERED_BANDS } from './generated/config';
 import sed from './default_sed_v2.json' with {type:'json'};
 
 const filters = new Map(REGISTERED_BANDS.map((b) => [b.id, b.weights]));
-type Spectrum = { z: number; passive: boolean; slope: number; av: number; ew: number };
+type Spectrum = {
+  z: number;
+  passive: boolean;
+  slope: number;
+  av: number;
+  ew: number;
+  bump: number;
+  oxygen: number;
+};
 // Rest wavelengths (micron) and equivalent widths relative to H alpha.
 // Deposit unresolved lines between adjacent log-lambda samples so their
 // integrated equivalent width survives the coarse filter quadrature.
@@ -20,8 +28,11 @@ function response(s: Spectrum, band: string, fallback: number) {
     const l = lambda / (1 + s.z);
     if (l < 0.0912) return 0;
     const igm = l < 0.1216 ? Math.exp(-0.0036 * (lambda / 0.1216) ** 3.46) : 1;
-    const dust = 10 ** (-0.4 * s.av * (0.55 / l) ** 0.85);
-    const continuum = (Math.min(1.5, l) / 0.55) ** s.slope * Math.min(1, (1.5 / l) ** 1.7);
+    // Broad 2175 Angstrom absorption feature in the rest-frame UV.
+    const bump = s.bump / (1 + ((l - 0.2175) / 0.025) ** 2);
+    const dust = 10 ** (-0.4 * (s.av * (0.55 / l) ** 0.85 + bump));
+    const uv = Math.min(1, l / 0.32) ** (s.passive ? 0 : s.av * 0.65);
+    const continuum = uv * (Math.min(0.8, l) / 0.55) ** s.slope * Math.min(1, (1.5 / l) ** 1.7);
     const blue = Math.min(1, Math.max(0, (0.43 - l) / 0.07));
     const brk = s.passive ? 1 - 0.76 * blue : 1 - 0.28 * blue;
     return continuum * brk * dust * igm;
@@ -39,7 +50,10 @@ function response(s: Spectrum, band: string, fallback: number) {
       const dx = grid[i]! - grid[i - 1]!;
       const t = (lambda - grid[i - 1]!) / dx;
       const w = (k: number) => weights.find(([j]) => j === k)?.[1] ?? 0;
-      sum += ((fnu(lambda) * s.ew * ratio * (1 + s.z)) / dx) * ((1 - t) * w(i - 1) + t * w(i));
+      sum +=
+        ((fnu(lambda) * s.ew * ratio * (rest >= 0.495 && rest < 0.51 ? s.oxygen : 1) * (1 + s.z)) /
+          dx) *
+        ((1 - t) * w(i - 1) + t * w(i));
     }
   }
   return sum;
@@ -73,11 +87,14 @@ function prior() {
     const volume = (da * a) ** 2 / Math.sqrt(0.3 * a ** 3 + 0.7);
     for (let j = 0; j < 12; j++) {
       const passive = j < 3;
+      const variant = (i + j) % 3;
       const s = {
+        bump: passive ? 0 : [0, 0.25, 0.9][variant]!,
+        oxygen: [0.35, 1, 2.35][variant]!,
         z,
         passive,
-        ew: passive ? 0 : Math.min(0.08, 0.009 * a ** 1.55) * 0.4 ** ((j - 3) % 3),
-        slope: passive ? 1.35 + 0.35 * j : -0.74 + 0.61 * ((j - 3) % 3),
+        ew: passive ? 0 : Math.min(0.08, 0.011 * a ** 1.55) * 0.4 ** ((i + 2 * j) % 3),
+        slope: passive ? 1.35 + 0.35 * j : -0.98 + 0.82 * ((j - 3) % 3),
         av: passive ? 0.08 : 0.05 + 0.35 * Math.floor((j - 3) / 3),
       };
       const v = response(s, ref, 0.59);
@@ -122,7 +139,11 @@ function sample() {
   for (let k = 10; k < 93; k++) {
     const m = 20.5 + k / 10;
     const count =
-      540 * 10 ** (Math.min(0, m - 28.4) * (k < 30 ? 0.36 : 0.27) + Math.max(0, m - 28.4) * 0.21);
+      540 *
+      10 **
+        (Math.min(0, m - 28.4) * 0.27 +
+          Math.min(0, m - 23.5) * 0.5 +
+          Math.max(0, m - 28.4) * 0.21);
     let optical = 0;
     for (const band of ['v', 'ir'] as const) {
       const cdf: number[] = [];
@@ -159,6 +180,7 @@ function sample() {
           -Math.log10(Math.max(1, (1 + r.z) / 3.75)) -
           (compact ? 0.27 : 0) +
           (irregular ? 0.065 : 0) +
+          (r.passive || compact ? 0 : 0.12 * Math.min(1, Math.max(0, 27 - mag))) +
           bin[t]! +
           bin[t + 1]! * (mass - 10.699) +
           bin[t + 2]! * scatter;

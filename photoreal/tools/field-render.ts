@@ -1,6 +1,7 @@
 // vite-node tools/field-render.ts. Isolate the production sky functions in a
 // blank pointing, with no primary galaxy, observer stars or foreground dust.
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import { chromium } from '@playwright/test';
 import { fieldTable } from '../src/photometric/deep-field';
 import { skyAndLensingShaderCode } from '../src/photometric/sky-and-lensing-shader';
@@ -17,10 +18,15 @@ try {
   page.on('console', (msg) => console.log(msg.text()));
   for (const [name, n, ids] of [
     ['xdf', 2560, ['hst.acs.f814w', 'hst.acs.f606w', 'hst.acs.f435w']],
+    ['goods', 960, ['hst.acs.f775w', 'hst.acs.f606w', 'hst.acs.f435w']],
+    ['primer', 960, ['jwst.nircam.f444w', 'jwst.nircam.f200w', 'jwst.nircam.f150w']],
+    ['cosmos', 960, ['jwst.nircam.f444w', 'jwst.nircam.f277w', 'jwst.nircam.f150w']],
     ['jades', 1536, ['jwst.nircam.f200w', 'jwst.nircam.f150w', 'jwst.nircam.f115w']],
   ] as const) {
+    if (process.env.FIELD_ONLY && !process.env.FIELD_ONLY.split(',').includes(name)) continue;
+    const pitch = name === 'primer' || name === 'cosmos' ? 0.0312 : 0.03;
     const table = fieldTable(ids, []);
-    const file = (process.env.OUT ?? '/tmp') + '/' + name + '.raw';
+    const file = (process.env.OUT ?? tmpdir()) + '/' + name + '.raw';
     fs.writeFileSync(file, '');
     await page.exposeFunction(name, (b: string) =>
       fs.appendFileSync(file, Buffer.from(b, 'base64')),
@@ -30,9 +36,9 @@ try {
       `
  @group(0) @binding(20) var<storage,read_write> out_field: array<vec3f>;
  @compute @workgroup_size(8,8) fn sample_field(@builtin(global_invocation_id) i:vec3u) {
-   let dir=normalize(vec3f((vec2f(i.xy)-${n / 2}.0)*.03/206264.806,-1));
+   let dir=normalize(vec3f((vec2f(i.xy)-${n / 2}.0)*${pitch}/206264.806,-1));
    let s=534567u;
-   out_field[i.y*${n}u+i.x]=.0009*(field_shell(dir,.03,1,s,101000,0u)+field_shell(dir,.03,1,s,69000,1u)+field_shell(dir,.03,1,s,18000,2u));
+   out_field[i.y*${n}u+i.x]=${pitch * pitch}*(field_shell(dir,${pitch},1,s,101000,0u)+field_shell(dir,${pitch},1,s,69000,1u)+field_shell(dir,${pitch},1,s,18000,2u));
  }`;
     await page.evaluate(
       async ({ code, n, name, data }) => {
