@@ -153,3 +153,17 @@ for (const [id,s] of Object.entries(scenes)) {
     else expect(c.orbitDistance).toBeCloseTo(1/s.camera.persp,4);
   });
 }
+
+describe('film camera v2', () => {
+  it('saves the gate and crop with the dolly position, independently of the telescope', () => {
+    const {camera,params,obs} = defaultSessionState(1500,1000);
+    const v = migrateCameraV1({...camera,orbitDistance:8},params,{...obs,filmDevice:'portra',filmCrop:2});
+    expect(v.device).toBe('portra');
+    expect(v.sensor).toMatchObject({width_mm:36,height_mm:24});
+    expect(v.focalLength_mm).toBe(50);
+    expect(v.digitalCrop?.factor).toBe(2);
+    const restored = restoreCamera(v);
+    expect(restored.orbitDistance).toBeCloseTo(8);
+    expect(cameraFocalPx(restored)).toBeCloseTo(1000*100/24);
+  });
+});
