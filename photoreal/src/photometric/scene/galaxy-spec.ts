@@ -20,6 +20,7 @@ import {
 } from '../sim/merger-sim';
 import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
+import type { NodeFrame } from './frame';
 import {
   canonicalToDiscBasis,
   RigidMap,
@@ -28,12 +29,50 @@ import {
   type Vec3,
 } from './deformation';
 
+/**
+ * G1 canonical emitter input for every galaxy, including satellites and far LODs.
+ * params.seed is the child seed. The current emitter uses dimensionless lengths and
+ * r-band luminosity in 10⁶ L☉. Placement and dynamics belong to the scene.
+ */
 export interface GalaxySpec {
   /** Child key within the scene; the spec's seed is derived from (scene seed, key). */
   key: number;
   /** Plain, isolated emitter parameters (never `mergerActive`). */
   params: ProceduralGalaxyParams;
 }
+
+/** G1 mass budgets in M☉, before G3 redistribution. S derives spectra from populations. */
+export interface GalaxyComponent {
+  readonly kind:
+    | 'bulge'
+    | 'thinDisc'
+    | 'thickDisc'
+    | 'bar'
+    | 'arms'
+    | 'ring'
+    | 'stellarHalo'
+    | 'dust'
+    | 'gas'
+    | 'hii'
+    | 'clusters'
+    | 'agnJet';
+  readonly kinematics: 'coldDisc' | 'hotSpheroid' | 'collisionalGas';
+  readonly stellarMassMsun: number;
+  readonly gasMassMsun: number;
+}
+
+/**
+ * G1 physical extension for U placement. Keep the complete budget together until the
+ * procedural adaptor supplies it. Each component owns its mass once across all LODs.
+ * Canonical fields use (R/h_R, φ in radians, z/h_z). Detail redistributes that budget.
+ */
+export interface PhysicalGalaxySpec extends GalaxySpec {
+  readonly frame: NodeFrame;
+  readonly discScaleLengthKpc: number;
+  readonly components: readonly GalaxyComponent[];
+}
+
+export type GalaxyDynamics = 'none' | 'orbits' | 'interacting';
 
 export interface PlacedGalaxy {
   spec: GalaxySpec;

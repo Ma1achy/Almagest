@@ -16,6 +16,7 @@
  * this replaces. Which passes run is decided by the caller through the context flags, as before.
  */
 
+import type { SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ } from '../generated/abi';
 
@@ -556,10 +557,10 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
 export const LINEAR_TAPS = {
   raster: { resource: 'linearReadback', stageWord: 1, extraScattering: false },
   scene: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
-} as const;
+} as const satisfies Record<SessionLinearTap, unknown>;
 export type LinearTapName = keyof typeof LINEAR_TAPS;
 
-export const displayGraph = new PassGraph<FrameContext, 'display'>(
+export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,
   [lodSpawnPass, ...TILE_RADIATIVE_PASSES, composeDisplayPass],

@@ -33,6 +33,10 @@ export function isHotComponent(component: number): boolean {
   return component === SplatComponent.BULGE || component === SplatComponent.HALO;
 }
 
+/** G3 selects core motion, material flow or a rotating pattern per canonical sample. */
+export type Transport = 'rigid' | 'material' | 'pattern';
+
+/** G3 output in scene world units. G5 can supply local heating without changing transport. */
 export interface MapSample {
   x: Vec3;
   /** d x_world / d p_canonical, row-major. */
@@ -41,12 +45,22 @@ export interface MapSample {
   stretch: number;
   /** True once the sample has left its progenitor: beyond the Jacobi radius and stretched. */
   unbound: boolean;
+  /** Dissipated orbital energy fraction [0, 1], when modelled. */
+  shock?: number;
+  /** Compression rate −d ln det J / dt in yr⁻¹, when modelled. */
+  compressionPerYr?: number;
 }
 
 export function newMapSample(): MapSample {
   return { x: [0, 0, 0], J: new Float64Array(9), stretch: 1, unbound: false };
 }
 
+/**
+ * G2/G3 forward map bound to one galaxy. Input is the unperturbed present position in
+ * canonical Cartesian units, with identity represented by null in PlacedGalaxy. J carries
+ * covariance as J Σ Jᵀ. Splitting redistributes the original mass and light, including
+ * unbound material. In isolation there must be no differential shear from the map.
+ */
 export interface DeformationMap {
   readonly kind: 'rigid' | 'tidal';
   /** World length per canonical length for the rigid part (used to bound the deformation). */
