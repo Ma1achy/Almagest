@@ -363,7 +363,8 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   if (reflection) {
     rgb = mix(0.85*light+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
   } else if (!slide) {
-    let net = log(clear/light)*0.43429448;
+    let measured = log(clear/light)*0.43429448;
+    let net = mix(vec3f(dot(measured,vec3f(1.0/3.0))),measured,cfg[787].z);
     // Technical inversion, fixed density slope and printer grey.
     let grey = select(vec3f(.65,.59,.63),vec3f(.70),cfg[10].y>0.0);
     let exposureRatio = exp(6.447238*(net-grey));
@@ -375,8 +376,7 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         rgb[c] = mix(cfg[j][c],cfg[j+1][c],fract(x));
       }
     } else if (cfg[787].y>0.0) {
-      let odds = pow(max(net/.56,vec3f(0)),vec3f(cfg[787].y));
-      rgb = odds/(cfg[787].z+odds)+.001;
+      rgb = 1.0/(1.0+exp(-cfg[787].y*(net-cfg[466].rgb)));
     }
   }
   // Density coordinates retain a finite paper black. Include output

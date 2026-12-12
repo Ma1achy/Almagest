@@ -67,7 +67,7 @@ try {
       const grid=chart.nm.map(n=>n/1000);
       const swatch=bench(384,256);
       const output={};
-      for(const id of ['portra','cinestill','trix','ektar','instant','portra_lab','ektar_lab','turquoise_lab','purple_lab','metropolis_lab',...Object.values(stockOptions)]) {
+      for(const id of ['portra','cinestill','cinestill_print','trix','ektar','instant','portra_lab','ektar_lab','turquoise_lab','purple_lab','metropolis_lab',...Object.values(stockOptions)]) {
         const {stock,lens}=filmDevice(id);
         const response=[0,1,2].map(c=>layerBasis(stock,c,grid,0).weights);
         const integrate=(rho,spd)=>response.map(row=>row.reduce((s,w,i)=>s+w*rho[i]*spd[i],0));
@@ -99,6 +99,23 @@ try {
           return {patches,h};
         };
         output[id]=await renders(chart.day);
+        if(id==='portra'){
+          // Synthetic negatives share the grey intercept, spectrum,
+          // base, reader and exposure. Vary only the straight-line slope.
+          const original=stock.hd;
+          const grey=Math.log10(8.125/stock.params.iso);
+          const wedge=Array.from({length:24},(_,i)=>chart.nm.map(()=>.18*2**(i%6-2)));
+          metrics.gamma={};
+          try {
+            for(const gamma of [.6,1.2,2.4]){
+              stock.hd=Array.from({length:257},(_,i)=>{
+                const x=i/32-5;
+                return [x,...original[0].slice(1).map(d=>d+Math.max(0,.65+gamma*(x-grey)))];
+              });
+              metrics.gamma[gamma]=(await renders(chart.day,0,[0,1,2],wedge)).patches.slice(6,12);
+            }
+          } finally { stock.hd=original; }
+        }
         if(id==='aerochrome_1443'){
           const landscape=Array.from({length:24},(_,i)=>i%6<3 ? chart.leaf : chart.sky);
           metrics.falseColour=await renders(chart.day,0,[0,1,2],landscape);
@@ -209,7 +226,7 @@ try {
     }
     metrics.grain={};
     metrics.wedge={};
-    for(const id of ['trix','portra','portra_160','ektar','cinestill']){
+    for(const id of ['trix','portra','portra_160','ektar','cinestill','gold_200','superia_xtra_400','ultramax_400','phoenix_200','phoenix_ii_200']){
       const {stock,mono}=filmDevice(id);
       const base=stock.hd[0][1];
       const logH=sample(stock.hd.map(r=>[r[1],r[0]]),base+1);
@@ -283,10 +300,10 @@ try {
         star(scene,768,random()*768,random()*512,pitch,7+5*random(),[.84,1,1.2]);
       }
       star(scene,768,383,256,pitch,1.8,[1,1,1]);
-      for(const id of ['cinestill','portra']) {
+      for(const id of ['cinestill','portra','phoenix_200','phoenix_ii_200','portra_160','iiia_f','tp4415']) {
         await close.run({id,crop,seconds:300,skyCd:.00013},null,'halo-'+id);
       }
-      for(const id of ['portra','ektar','trix','cinestill']) {
+      for(const id of ['portra','ektar','trix','cinestill','portra_160','gold_200','superia_xtra_400','ultramax_400','phoenix_200','phoenix_ii_200']) {
         const {stock}=filmDevice(id);
         const logH=sample(stock.hd.map(row=>[row[1],row[0]]),stock.hd[0][1]+1);
         for(let y=0;y<512;y++)for(let x=0;x<768;x++) {
@@ -361,7 +378,7 @@ try {
       for(const [x,y,m] of [[313,360,-1.35],[1327,737,.3],[1460,258,1.2],[607,902,1.7],[1220,455,2.2]]) {
         star(field.data,width,x,y,36000/width,m,[.92,1,1.22]);
       }
-      for(const id of ['cinestill','portra']) {
+      for(const id of ['cinestill','portra','phoenix_200','phoenix_ii_200','portra_160','iiia_f','tp4415']) {
         await field.run({id,seconds:600,skyCd:.00013},null,'field-'+id);
       }
     }

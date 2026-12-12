@@ -96,7 +96,10 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // variance (assume equal shares on the measured 400T reference).
   const scale = reflection || silver ? 1 : Math.sqrt((1+p.iso/400)/2);
   const {radius,weights} = grainKernel(Math.max(pitch,2),silver,scale);
-  put(787,radius,reader?.printExponent ?? 0,reader?.printHalf ?? 1);
+  // Effective interimage + scanner opponent response. A/B chroma fit
+  // to Precision Camera Portra and NCPS Ektar, not isolated chemistry.
+  put(787,radius,reader?.printExponent ?? 0,reader?.opponent ?? (stock.id==='portra' ? .88 : 1));
+  if (reader?.printHalf) put(466,...reader.printHalf);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
   put(0,width,height,pitch,diagonal);
   put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);

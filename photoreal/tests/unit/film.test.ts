@@ -175,7 +175,7 @@ it('changes the chart reader independently of Portra chemistry', () => {
   const lab = filmDevice('portra_lab');
   expect(lab.stock).toBe(original.stock);
   expect(lab.reader?.printExponent).toBeGreaterThan(0);
-  expect(lab.reader?.printHalf).toBeGreaterThan(0);
+  expect(lab.reader?.printHalf?.every(x=>x>0)).toBe(true);
 });
 
 it('reproduces the measured mid-band shape of the silver and dye scan proxies', () => {
@@ -202,7 +202,7 @@ it('uses the guide chart assignments without altering the underlying exposure cu
   for (const id of ['purple','turquoise','metropolis','ektar'] as const) {
     const profile = filmDevice(`${id}_lab`);
     expect(profile.stock).toBe(filmDevice(id).stock);
-    expect(profile.reader?.printHalf).toBeGreaterThan(0);
+    expect(profile.reader?.printHalf?.every(x=>x>0)).toBe(true);
   }
 });
 
