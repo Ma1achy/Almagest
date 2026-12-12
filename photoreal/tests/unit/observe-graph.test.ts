@@ -37,3 +37,19 @@ it('checks inputs before committing edits and lowers the direct route',()=>{
   g.nodes[1]!.source='Propagation';
   expect(()=>compile(g)).toThrow();
 });
+
+it('frames the field and resets the creative look when leaving Cinematic',()=>{
+  const s=session();
+  Object.assign(s.camera,{mode:'fly',digitalZoom:3,panGal:[1,2,3]});
+  Object.assign(s.obs,{autoExposure:true,enableDeepField:false,presentMode:2});
+  const select=(name:string)=>compile(graph(library.find(d=>d.name===name)!)).install(s);
+  select('Cinematic');
+  expect(s.camera).toMatchObject({mode:'orbit',zoom:0.68,digitalZoom:1,panGal:[0,0,0]});
+  expect(s.obs).toMatchObject({cameraPreset:'ideal_space',apertureDiameterM:4,exposureTimeSec:3600,
+    stackCount:64,enableDeepField:true,deepFieldDensity:0.35,presentMode:1,autoExposure:false,
+    tonemapMode:'cinematic_asinh'});
+  select('Ideal space camera');
+  expect(s.obs.tonemapMode).toBeUndefined();
+  expect(s.obs.stackCount).toBeUndefined();
+  expect(s.obs.exposureTimeSec).toBeUndefined();
+});

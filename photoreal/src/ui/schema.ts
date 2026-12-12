@@ -367,7 +367,7 @@ export function createSchema(session: RendererSession, actions: {
   o('displayGainMult', 'Brightness', {visibleWhen: () => stretched() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
   o('displayGamut', 'Canvas colour space', {visibleWhen: stretched, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
   o('tonemapMode', 'Tone curve', {visibleWhen: stretched,
-    options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'ACES 2': 'filmic_aces'},
+    options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'Cinematic (creative asinh)': 'cinematic_asinh', 'ACES 2': 'filmic_aces'},
     read: () => obs.tonemapMode ?? 'device',
     write: v => { obs.tonemapMode = v === 'device' ? undefined : v as typeof obs.tonemapMode; },
     help: 'Instrument uses ACES 2 for the ideal camera and an astronomical stretch for surveys.'});

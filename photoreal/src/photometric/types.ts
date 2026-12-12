@@ -352,7 +352,7 @@ export interface ObsState {
   enableSaturationBleed?: boolean;
   /** Unset follows the instrument. Keep the saved filmic_aces ID for ACES 2. */
   displayGamut?: 'srgb' | 'display-p3';
-  tonemapMode?: 'lupton_asinh' | 'filmic_aces';
+  tonemapMode?: 'cinematic_asinh' | 'lupton_asinh' | 'filmic_aces';
   /** Enable GPU log2-luminance histogram auto-exposure with temporal eye-adaptation. */
   autoExposure?: boolean;
   /** Auto-exposure scene metering mode ('whole_frame' | 'centre_weighted' | 'spot_galaxy'). */

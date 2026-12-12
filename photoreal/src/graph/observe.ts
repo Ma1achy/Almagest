@@ -6,13 +6,14 @@ import type { RendererSession } from '../session/renderer-session';
 
 type Device = {name:string} & (
   | {film:FilmId}
-  | {survey:SurveyPresetId; ideal?:boolean}
+  | {survey:SurveyPresetId; ideal?:boolean; cinematic?:boolean}
 );
 export const library: readonly Device[] = [
   {name:'Hubble ACS', survey:'hst_true_halpha'},
   {name:'SDSS', survey:'sdss_opt'},
   {name:'JWST NIRCam', survey:'jwst_nircam'},
   {name:'Ideal space camera', survey:'hst_true_halpha', ideal:true},
+  {name:'Cinematic', survey:'hst_true_halpha', ideal:true, cinematic:true},
   {name:'Canon AE-1 · Portra 400', film:'portra'},
   {name:'Canon AE-1 · CineStill 800T', film:'cinestill'},
   {name:'Polaroid SX-70', film:'instant'},
@@ -60,7 +61,7 @@ export function currentGraph(o:ObsState):Graph {
   const stock = o.filmDevice;
   const device = stock && stock!=='telescope'
     ? library.find(d=>'film' in d && d.film===stock) ?? {name:stock,film:stock}
-    : library.find(d=>'survey' in d && (camera.presetId==='ideal_space' ? d.ideal :
+    : library.find(d=>'survey' in d && (camera.presetId==='ideal_space' ? d.ideal && !!d.cinematic===(o.tonemapMode==='cinematic_asinh') :
         !d.ideal && d.survey===o.surveyPreset && !o.cameraPreset))
       ?? {name:camera.label,survey:o.surveyPreset};
   return graph(device,o.directRadiance);
@@ -90,8 +91,9 @@ export function compile(g:Graph) {
     o.directRadiance=direct || undefined;
     if (direct) o.enableLensing=false;
   };
-  function install(session:Pick<RendererSession,'obs'|'applySurveyPreset'>) {
+  function install(session:Pick<RendererSession,'obs'|'applySurveyPreset'|'setCamera'>) {
     const o=session.obs, d=g.device;
+    if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     if ('film' in d) {
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
@@ -106,6 +108,18 @@ export function compile(g:Graph) {
         o.cameraPreset='ideal_space';
         o.stackCount=undefined;
         o.spikeMode=defaultSpikeModeForCameraPreset(o.cameraPreset);
+        if (d.cinematic) {
+          o.enableDeepField=true;
+          o.deepFieldDensity=0.35;
+          o.apertureDiameterM=4;
+          o.exposureTimeSec=3600;
+          o.stackCount=64;
+          o.presentMode=1;
+          o.autoExposure=false;
+          o.displayGainMult=1;
+          o.tonemapMode='cinematic_asinh';
+          session.setCamera({mode:'orbit',zoom:0.68,digitalZoom:1,panGal:[0,0,0]});
+        }
       }
     }
     route(o);

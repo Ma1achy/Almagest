@@ -83,3 +83,40 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
     expect(actual===await read(),name).toBe(true);
   }
 });
+
+test('default field contains the HDF population in the linear F606W scene', async ({page}) => {
+  test.setTimeout(180000);
+  await page.goto('/');
+  await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry);
+  const result = await page.evaluate(async () => {
+    const v = window.__galaxyViewer!;
+    v.setContinuousRender(false);
+    const {camera, obs} = v.getState();
+    const width = 720, height = 450;
+    const n = width * height;
+    const focal = camera.focalLength_mm! * camera.framingCrop! * height / camera.sensorShortMm!;
+    const x = width / (2*focal), y = height / (2*focal);
+    const deg2 = 4*Math.atan(x*y/Math.sqrt(1+x*x+y*y)) * (180/Math.PI)**2;
+    // Subtract identical foregrounds. Detect strict eight-neighbour maxima
+    // above the smooth web floor, before PSF, shot noise and display.
+    const scene = async () => (await v.renderSceneLinear({width,height,stage:'scene'})).slice(n,2*n);
+    const field = await scene();
+    obs.enableDeepField = false;
+    const foreground = await scene();
+    const delta = field.map((f,i) => f - foreground[i]!);
+    const neighbours = [-width-1,-width,-width+1,-1,1,width-1,width,width+1];
+    let peaks = 0;
+    for (let i = width; i < n-width; i++) {
+      if (i%width && i%width !== width-1 && delta[i]! > 5e-5 &&
+          neighbours.every(j => delta[i]! > delta[i+j]!)) peaks++;
+    }
+    return {deg2, peaks, flux:delta.reduce((a,b)=>a+b,0)};
+  });
+  // Metcalfe et al. Table 10. Allow for blending, dust and field variance.
+  const expected = result.deg2 * 1313400;
+  expect(expected).toBeCloseTo(585, -1);
+  expect(result.peaks / expected).toBeGreaterThan(0.8);
+  expect(result.peaks / expected).toBeLessThan(1.2);
+  expect(result.flux / expected).toBeGreaterThan(0.015);
+  expect(result.flux / expected).toBeLessThan(0.045);
+});

@@ -220,7 +220,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let tiles_x_u = u32(obs.tile_cfg.x);
   let tiles_x_i = i32(tiles_x_u);
   let tiles_y_i = i32(u32(obs.tile_cfg.y));
-  let eps_cut = 1e-3;
+  // Strong asinh stretches expose the usual 2.37σ preview cutoff as a
+  // hard contour around diffuse sheets. Retain wings to ~3.7σ, as in
+  // the linear path. This only changes display preview work.
+  let deep_preview = present_mode == 1u && obs.reserved0.w > 16.0;
+  let eps_cut = select(1e-3, 1e-4, deep_preview);
   let source_area = obs.flux_cfg.y;
   let inv_w_lod = 1.0 / max(w_lod, 1e-3);
   let flux_obs_eff = flux_obs_nmgy;
@@ -434,7 +438,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // centre is outside. The smallest principal sigma bounds the whitening.
   let min_px = min(s_conv.x,min(s_conv.y,s_conv.z)) * s_eff;
   let radius = sqrt(-2.0 * log(eps_cut)) + sqrt(0.5) / min_px;
-  let q_max = select(clamp(q_adapt, q_lo, q_hi), radius * radius,
+  let preview_support = select(clamp(q_adapt, q_lo, q_hi), 13.82,
+    deep_preview && archetype == ARCHETYPE_DIFFUSE_STELLAR);
+  let q_max = select(preview_support, radius * radius,
     present_mode == 2u && archetype == ARCHETYPE_DIFFUSE_STELLAR);
 
   // =========================================================================

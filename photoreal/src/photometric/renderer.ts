@@ -1413,7 +1413,9 @@ export class RenderResources {
     f32[45] = compiledLut.displayWeightsRgb[1];
     f32[46] = compiledLut.displayWeightsRgb[2];
     f32[47] = compiledLut.displayGain;
-    f32[48] = isFly ? 1.0 : 0.0; f32[49] = focalPx; f32[50] = nearClip; f32[51] = compiledLut.luptonQ;
+    f32[48] = isFly ? 1.0 : 0.0; f32[49] = focalPx; f32[50] = nearClip;
+    // Creative Lupton stretch for the entire scene, after detector calibration.
+    f32[51] = obs.tonemapMode === 'cinematic_asinh' ? 120 : compiledLut.luptonQ;
     f32.set(lensSky.lensCfg1, 52);
     f32.set(lensSky.skyCfg, 56);
 
@@ -1482,7 +1484,7 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
-    co[1] = Number(preview && presetId === 'ideal_space' && obs.artefactMode !== 'cosmic');
+    co[1] = Number(preview && presetId === 'ideal_space' && effCamCfg.stackCount === 1 && obs.artefactMode !== 'cosmic');
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     co[3] = Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
