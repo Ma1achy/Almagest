@@ -149,7 +149,7 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
     // Ideal preview uses the expectation of the photon counter.
-    if (u_cam_opt.opt0.y == 0.0) { i_total = detector_image(p_px); }
+    if (u_cam_opt.opt0.y == 0.0) { i_total = stack_preview(p_px); }
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
       extra_disp_rgb = overlay_lens_critical_line_rgb(p_px);
     }

@@ -69,7 +69,7 @@ fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f3
     if (n>1.5) {
       let e = field_gauss(uv,axes*.09,pitch);
       light = .032*e+.183*c+.271*a+.311*b+.203*d;
-      if (n>3.0) { return 1.035*(.117*e+.205*c+.181*a+.207*b+.290*d); }
+      if (n>3.0) { light = 1.035*(.117*e+.205*c+.181*a+.207*b+.290*d); }
     }
   }
   let detail = smoothstep(.8,2.5,re/pitch);
@@ -81,10 +81,11 @@ fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f3
       for(var k=0; k<3; k++) {
         let t = phase + (2.4+.65*sin(phase*5.0))*f32(k);
         let centre = axes*vec2f(cos(t),sin(t))*(.4+.46*f32(k)+.21*sin(7.0*t));
-        knots += field_gauss(uv-centre,vec2f(.15*re),pitch);
+        knots += field_gauss(uv-centre,vec2f(re*(.13+.025*f32(k))),pitch);
       }
-      light = mix(light,knots/3.0,.35*detail);
+      light = mix(light,knots/3.0,(.29+.13*sin(phase))*detail);
     } else {
+      if (n>3.0) { return light; }
       // Zero angular mean at each radius. Suppress unresolved structure.
       let r = length(u);
       let az = atan2(u.y,u.x+1e-7)*select(-1.0,1.0,phase>3.141593);
@@ -104,14 +105,14 @@ fn field_shell(dir: vec3f, pitch: f32, density: f32, seed: u32, radius: f32, coh
   let lo = vec3i(floor(pos-reach));
   let hi = vec3i(floor(pos+reach));
   var sky = vec3f(0);
-  let layers = ceil(rate*select(3.4,1.0,stars));
+  let layers = ceil(rate*select(3.94,1.0,stars));
   for (var layer=0u; f32(layer)<layers; layer++) {
     for (var z=lo.z; z<=hi.z; z++) {
       for (var y=lo.y; y<=hi.y; y++) {
         for (var x=lo.x; x<=hi.x; x++) {
           let h = pcg3d_voxel(x,y,z,seed+layer+cohort*821u);
           let toss = u32_to_u01(h.x)*layers/rate;
-          if (toss>select(3.4,1.0,stars)) { continue; }
+          if (toss>select(3.94,1.0,stars)) { continue; }
           let a = pcg3d_sky(h.x,h.y,h.z);
           let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
           let r = length(q);
@@ -134,7 +135,7 @@ fn field_shell(dir: vec3f, pitch: f32, density: f32, seed: u32, radius: f32, coh
           let limit = max(4.5*source.w,2.3*pitch);
           if (dist>limit*limit) { continue; }
           let p = centre*206264.806;
-          let modulator = 1.0+.83*contrast(p,3,seed)+.26*contrast(p,9,seed+17u)+.11*contrast(p,27,seed+31u);
+          let modulator = 1.0+1.16*contrast(p,2.6,seed)+.20*contrast(p,9,seed+17u)+.11*contrast(p,27,seed+31u);
           if (toss>modulator) { continue; }
           let pole = select(vec3f(0,0,1),vec3f(1,0,0),abs(centre.z)>.9);
           let t = normalize(cross(centre,pole));
