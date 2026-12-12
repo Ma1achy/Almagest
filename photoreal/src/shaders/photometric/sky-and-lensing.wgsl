@@ -107,6 +107,11 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     let omega = obs.flux_cfg.x * pow(1.0 + dot(slope,slope), -1.5);
     i_total = i_fg + t_fg * (i_bg + i_cluster_members) * omega;
 
+    let pitch = sqrt(obs.flux_cfg.x);
+    if (obs.sky_cfg.x>.5 && dens_raw>1e-4 && pitch<1.75) {
+      i_total += field_shell(dir_unlens,pitch,1,seed,5000,3u)*omega*(1.0-smoothstep(1.25,1.75,pitch));
+    }
+
     // Galactic cirrus is an Earth-observer foreground that will move to the observing context with the survey foreground.
     if (cirrus_str > 1e-3 && (mode_b_active || cirrus_str > 0.35) && obs.sky_cfg.x > 0.5) {
       let in_disc_w = observer_in_disc_weight(eye_3d);

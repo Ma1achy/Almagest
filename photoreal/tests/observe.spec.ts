@@ -129,18 +129,38 @@ test('default field contains the HDF population in the linear F606W scene', asyn
     const foreground = await scene();
     const delta = field.map((f,i) => f - foreground[i]!);
     const neighbours = [-width-1,-width,-width+1,-1,1,width-1,width,width+1];
-    let peaks = 0;
+    const centres: number[] = [];
     for (let i = width; i < n-width; i++) {
       if (i%width && i%width !== width-1 && delta[i]! > 5e-5 &&
-          neighbours.every(j => delta[i]! > delta[i+j]!)) peaks++;
+          neighbours.every(j => delta[i]! > delta[i+j]!)) centres.push(i);
     }
-    return {deg2, peaks, flux:delta.reduce((a,b)=>a+b,0)};
+    // DD/RR - 1. Integrate the rectangular window overlap over an
+    // annulus so a uniform population has zero expected excess.
+    const peaks = centres.length;
+    const scale = 206264.806 / focal;
+    const w = (width-2)*scale, h = (height-2)*scale;
+    const randomCDF = (r:number) =>
+      (Math.PI*w*h*r*r - 4*(w+h)*r**3/3 + r**4/2)/(w*h)**2;
+    function excess(lo:number, hi:number) {
+      let pairs = 0;
+      for (const [k,i] of centres.entries()) {
+        for (let l=0; l<k; l++) {
+          const j = centres[l]!;
+          const d = scale*Math.hypot(i%width-j%width, Math.floor(i/width)-Math.floor(j/width));
+          if (d>=lo && d<hi) pairs++;
+        }
+      }
+      return pairs/(peaks*(peaks-1)/2*(randomCDF(hi)-randomCDF(lo)))-1;
+    }
+    return {deg2, peaks, close:excess(.6,1.5), far:excess(6,12), flux:delta.reduce((a,b)=>a+b,0)};
   });
   // Metcalfe et al. Table 10. Allow for blending, dust and field variance.
   const expected = result.deg2 * 1313400;
   expect(expected).toBeCloseTo(585, -1);
   expect(result.peaks / expected).toBeGreaterThan(0.8);
   expect(result.peaks / expected).toBeLessThan(1.2);
+  expect(result.close).toBeGreaterThan(result.far + 0.1);
+  expect(result.close).toBeLessThan(1.5);
   expect(result.flux / expected).toBeGreaterThan(0.015);
   expect(result.flux / expected).toBeLessThan(0.045);
 });

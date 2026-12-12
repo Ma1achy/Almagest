@@ -1,0 +1,86 @@
+// vite-node tools/field-render.ts. Isolate the production sky functions in a
+// blank pointing, with no primary galaxy, observer stars or foreground dust.
+import fs from 'node:fs';
+import { chromium } from '@playwright/test';
+import { fieldTable } from '../src/photometric/deep-field';
+import { skyAndLensingShaderCode } from '../src/photometric/sky-and-lensing-shader';
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist'],
+});
+try {
+  const page = await browser.newPage();
+  await page.route('https://localhost/**', (route) =>
+    route.fulfill({ body: '<html></html>', contentType: 'text/html' }),
+  );
+  await page.goto('https://localhost/');
+  page.on('console', (msg) => console.log(msg.text()));
+  for (const [name, n, ids] of [
+    ['xdf', 2560, ['hst.acs.f814w', 'hst.acs.f606w', 'hst.acs.f435w']],
+    ['jades', 1536, ['jwst.nircam.f200w', 'jwst.nircam.f150w', 'jwst.nircam.f115w']],
+  ] as const) {
+    const table = fieldTable(ids, []);
+    const file = (process.env.OUT ?? '/tmp') + '/' + name + '.raw';
+    fs.writeFileSync(file, '');
+    await page.exposeFunction(name, (b: string) =>
+      fs.appendFileSync(file, Buffer.from(b, 'base64')),
+    );
+    const code =
+      skyAndLensingShaderCode() +
+      `
+ @group(0) @binding(20) var<storage,read_write> out_field: array<vec3f>;
+ @compute @workgroup_size(8,8) fn sample_field(@builtin(global_invocation_id) i:vec3u) {
+   let dir=normalize(vec3f((vec2f(i.xy)-${n / 2}.0)*.03/206264.806,-1));
+   let s=534567u;
+   out_field[i.y*${n}u+i.x]=.0009*(field_shell(dir,.03,1,s,101000,0u)+field_shell(dir,.03,1,s,69000,1u)+field_shell(dir,.03,1,s,18000,2u));
+ }`;
+    await page.evaluate(
+      async ({ code, n, name, data }) => {
+        const device = await (await navigator.gpu.requestAdapter())!.requestDevice();
+        device.onuncapturederror = (e) => console.log(e.error.message);
+        const module = device.createShaderModule({ code });
+        const pipeline = await device.createComputePipelineAsync({
+          layout: 'auto',
+          compute: { module, entryPoint: 'sample_field' },
+        });
+        const size = n * n * 16;
+        function buf(size: number, usage: number) {
+          return device.createBuffer({ size, usage });
+        }
+        const t = buf(data.length * 4, 136),
+          out = buf(size, 132),
+          read = buf(size, 9);
+        device.queue.writeBuffer(t, 0, new Float32Array(data));
+        const entries = [
+          { binding: 4, resource: { buffer: t } },
+          { binding: 20, resource: { buffer: out } },
+          { binding: 1, resource: { buffer: buf(128, 64) } },
+        ];
+        const enc = device.createCommandEncoder(),
+          pass = enc.beginComputePass();
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(
+          0,
+          device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }),
+        );
+        pass.dispatchWorkgroups(n / 8, n / 8);
+        pass.end();
+        enc.copyBufferToBuffer(out, 0, read, 0, size);
+        device.queue.submit([enc.finish()]);
+        await read.mapAsync(1);
+        const bytes = new Uint8Array(read.getMappedRange());
+        for (let i = 0; i < size; i += 1048576) {
+          let b = '';
+          for (let j = i; j < Math.min(i + 1048576, size); j += 32768)
+            b += String.fromCharCode(...bytes.subarray(j, j + 32768));
+          await window[name](btoa(b));
+        }
+        device.destroy();
+      },
+      { code, n, name, data: Array.from(table) },
+    );
+    console.log(file);
+  }
+} finally {
+  await browser.close();
+}
