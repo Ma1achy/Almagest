@@ -946,7 +946,13 @@
         1.0
       ]
     ],
-    "cc": []
+    "cc": [],
+    "base": {
+      "mm": 0.127,
+      "index": 1.48,
+      "material": "acetate",
+      "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+    }
   },
   {
     "id": "ektar",
@@ -1835,7 +1841,13 @@
         1.0
       ]
     ],
-    "cc": []
+    "cc": [],
+    "base": {
+      "mm": 0.127,
+      "index": 1.48,
+      "material": "acetate",
+      "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+    }
   },
   {
     "id": "trix",
@@ -1955,7 +1967,13 @@
         0.35,
         2.15
       ]
-    ]
+    ],
+    "base": {
+      "mm": 0.127,
+      "index": 1.48,
+      "material": "acetate",
+      "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+    }
   },
   {
     "id": "cinestill",
@@ -2151,7 +2169,13 @@
         2.56,
         2.74
       ]
-    ]
+    ],
+    "base": {
+      "mm": 0.127,
+      "index": 1.48,
+      "material": "acetate",
+      "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+    }
   },
   {
     "id": "instant",

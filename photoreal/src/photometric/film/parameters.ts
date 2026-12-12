@@ -107,7 +107,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));
   put(6,...lens.focusShiftUm!,lens.lateralUm!);
   put(7,...p.mtf50,lens.aberrationUm!);
-  put(8,...p.halo,254/Math.sqrt(1.48**2-1));
+  const base = stock.base;
+  put(8,...p.halo,base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
   put(9,...p.rms,frame.frame);
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor

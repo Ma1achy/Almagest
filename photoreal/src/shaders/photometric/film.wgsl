@@ -273,10 +273,11 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   // King (1971, PASP 83, 199): about 5% in three decades of
   // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
   // around the core with unit-mass discs, conserving the rest locally.
-  let near = disc(p,r*.5,0.0,false);
-  let critical = disc(p,r,0.0,false);
-  let far = disc(p,r*2.0,0.0,false);
-  let outer = disc(p,r*4.0,0.0,false);
+  let wing = 233.0/pitch; // optical fit in microns independent of support
+  let near = disc(p,wing*.5,0.0,false);
+  let critical = disc(p,wing,0.0,false);
+  let far = disc(p,wing*2.0,0.0,false);
+  let outer = disc(p,wing*4.0,0.0,false);
   e = e*0.98+0.005*(near+critical+far+outer)+cfg[10].z*ghost*vec3f(0.65,1,0.8);
   var returnRed = 0.0;
   if (cfg[8].x>0.0) {
@@ -287,7 +288,9 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     let first = disc(p,r*1.18,1.0/1.18,false);
     let skirt = disc(p,r*1.65,1.18/1.65,false);
     let second = disc(p,r*2.7,2.0/2.7,false);
-    let back = 0.04*critical+0.528*first+0.352*skirt+0.08*second;
+    // Subcritical reflectance rises towards grazing incidence.
+    let sub = disc(p,r,0.75,false);
+    let back = 0.01*disc(p,r,0.0,false)+0.03*sub+0.528*first+0.352*skirt+0.08*second;
     returnRed = cfg[8].x*back.r/(1.0+cfg[8].x);
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }

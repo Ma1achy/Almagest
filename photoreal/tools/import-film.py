@@ -189,7 +189,7 @@ for medium in media:
     if medium['id']=='cinestill':
         medium['params']['p'] = 1
         medium['source'] += '' if 'No further loss' in medium['source'] else ' No further loss assumed beyond 1 s. Estimated return 0.03 from unbacked acetate Fresnel reflection less absorption.'
-Path('data/parts/media.json').write_text(json.dumps(media,ensure_ascii=False,indent=2)+'\n')
+
 
 # The BW curve is a print scan (Analog.Cafe, December 2021 lot), not
 # calibrated reflection sensitometry. Decode sRGB and remove our cover
@@ -317,6 +317,25 @@ for key, label, ei, source in [
     variant = special(key, label, 'gold_200', ei, source+' Visible-only layer hypothesis.')
     order = {'purple': (0, 2, 1), 'metropolis': (0, 1, 2)}.get(key, (2, 1, 0))
     variant['logSensitivity'] = [variant['logSensitivity'][i] for i in order]
+
+# Filmstocks YAML thickness, 135 format when multiple gauges are given.
+for item in [*media,*stocks.values()]:
+    if item['impl']=='instant_diffusion_transfer':
+        continue
+    key = item['id']
+    info = docs.get(key,{}).get('params',{}).get('base_thickness_mm',{})
+    glass = item.get('holder')=='plate' and key!='tp4415'
+    polyester = key in ('tp4415','tech_pan','portra_160','aerochrome_1443','rollei_infrared_400')
+    mm = info.get('value')
+    if isinstance(mm,list):
+        mm = mm[0]
+    support = 'glass' if glass else 'polyester' if polyester else 'acetate'
+    item['base'] = dict(mm=mm or (1 if glass else dict(tp4415=.178,tech_pan=.1,hie=.12,
+                         harman_red=.125,switch_azure=.125).get(key,.127)),
+                        index=1.52 if glass else 1.65 if polyester else 1.48,
+                        material=support,source=info.get('source') or
+                        'Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated.')
+Path('data/parts/media.json').write_text(json.dumps(media,ensure_ascii=False,indent=2)+'\n')
 
 Path('data/parts/catalogue.json').write_text('{\n'+',\n'.join(
     '  '+json.dumps(k)+': '+json.dumps(v, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
