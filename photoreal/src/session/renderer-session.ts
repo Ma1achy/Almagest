@@ -68,13 +68,16 @@ export interface LinearReadbackOptions {
 }
 
 /**
- * Units travel with the pixels. Flux is nMgy per pixel, as the renderer's readback declares. The
+ * Units travel with the pixels. The linear tap is NOT calibrated nMgy/px, although the shader's
+ * comments say so: the conservation audit (Galaxy-JEPA docs/realism_research/20) measured it as
+ * nMgy/px x (zoom / 1.06)^2, from 0.05x to 290x across the golden zooms. So the unit is declared
+ * 'zoom-relative' until the observation track (O1/O5) carries real calibration. The
  * renderer has no angular pixel scale of its own: angular size is a framing choice
  * (camera.baseScale256 x zoom), not an instrument property. So the scale is the caller's
  * declaration or null, and `pixelScaleBasis` says which.
  */
 export interface ReadbackUnits {
-  fluxUnit: 'nMgy/px';
+  fluxUnit: 'zoom-relative';
   pixelScaleArcsec: number | null;
   pixelScaleBasis: 'caller-declared' | 'unset';
 }
@@ -456,11 +459,11 @@ export class RendererSession {
 
 export function readbackUnits(options?: Pick<LinearReadbackOptions, 'pixelScaleArcsec'>): ReadbackUnits {
   const declared = options?.pixelScaleArcsec;
-  if (declared == null) return { fluxUnit: 'nMgy/px', pixelScaleArcsec: null, pixelScaleBasis: 'unset' };
+  if (declared == null) return { fluxUnit: 'zoom-relative', pixelScaleArcsec: null, pixelScaleBasis: 'unset' };
   if (!(typeof declared === 'number' && Number.isFinite(declared) && declared > 0)) {
     throw new RangeError(`pixelScaleArcsec must be a positive number, got ${String(declared)}`);
   }
-  return { fluxUnit: 'nMgy/px', pixelScaleArcsec: declared, pixelScaleBasis: 'caller-declared' };
+  return { fluxUnit: 'zoom-relative', pixelScaleArcsec: declared, pixelScaleBasis: 'caller-declared' };
 }
 
 /** A readback as page.evaluate can return it: shape, base64 planar float32, stage and units. */
