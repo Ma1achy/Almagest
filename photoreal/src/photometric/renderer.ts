@@ -1,5 +1,5 @@
 import { USE_GAS_FIELD } from './physics/galaxy-model';
-import { size as gasSize, turbulentCube } from './physics/gas/turbulence';
+import { size as gasSize, columnMips } from './physics/gas/turbulence';
 import { MIN_VOLUME_SIGMA } from './physics/units';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
@@ -372,6 +372,7 @@ export class PhotometricGalaxyRenderer {
   private isHdrCanvasActive = false;
 
   // 1-shot baked 128^3 3D astrophysical turbulence texture & repeat trilinear sampler (2.0 MiB)
+  private gasSampler: GPUSampler | null = null;
   private gasNoise: GPUTexture | null = null;
   private turb3dTex: GPUTexture | null = null;
   private turb3dView: GPUTextureView | null = null;
@@ -677,10 +678,13 @@ export class PhotometricGalaxyRenderer {
     this.turb3dView = this.turb3dTex.createView({ dimension: '3d' });
     if (USE_GAS_FIELD) {
       const size = [gasSize, gasSize, gasSize] as const;
-      this.gasNoise = device.createTexture({ size, dimension: '3d', format: 'r8unorm',
-        usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-      device.queue.writeTexture({ texture: this.gasNoise }, turbulentCube(),
-        { bytesPerRow: gasSize, rowsPerImage: gasSize }, size);
+      const levels = columnMips();
+      this.gasNoise = device.createTexture({ size, dimension: '3d', format: 'rgba16float',
+        mipLevelCount: levels.length, usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
+      levels.forEach(({ n, data }, mipLevel) => device.queue.writeTexture({ texture: this.gasNoise!, mipLevel },
+        data, { bytesPerRow: n * 8, rowsPerImage: n }, [n,n,n]));
+      this.gasSampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear',
+        addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
     }
     this.turb3dSampler = device.createSampler({
       magFilter: 'linear',
@@ -1186,6 +1190,7 @@ export class PhotometricGalaxyRenderer {
       { binding: 9, resource: this.turb3dSampler! },
       { binding: 10, resource: { buffer: this.volUniformBuf! } },
       { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
+      { binding: 13, resource: this.gasSampler ?? this.turb3dSampler! },
       { binding: 12, resource: this.gasNoise?.createView() ?? this.turb3dView! },
     ];
     this.rasterBg = dev.createBindGroup({

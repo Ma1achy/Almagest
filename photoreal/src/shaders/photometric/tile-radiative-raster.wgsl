@@ -15,7 +15,8 @@
 @group(0) @binding(10) var<uniform> u_vol: VolumetricUniform;
 @group(0) @binding(11) var<storage, read> splat_lights: array<SplatLightCache>;
 
-@group(0) @binding(12) var t_log_gas: texture_3d<f32>;
+@group(0) @binding(12) var t_column: texture_3d<f32>;
+@group(0) @binding(13) var s_column: sampler;
 
 const CHUNK_SIZE: u32 = 64u;
 
@@ -395,19 +396,17 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // the texture reads there and fade out isolated peaks.
               var dust_density = 1.0;
               if (detail >= 2.0) {
-                // The Mach law is already projected. Use a single sample
-                // on the chord, with the covariance axes defining the
-                // local turbulent frame. Remove power above Nyquist by
-                // integrating k^-5/3 from the driving to the pixel scale.
+                // The Mach law is already projected. Sample once on
+                // the chord. The texture period spans 4 principal sigmas.
                 let axes = sh_dust_frame[k].xyz;
                 let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
-                let diameter = 2.0 * min(axes.x, min(axes.y, axes.z));
-                let k = clamp(diameter / max(2.0 * pixel, 1e-8), 1.0, 16.0);
-                if (k > 1.0) {
-                  let variance = (1.0 - pow(k, -0.66666667)) / (1.0 - pow(16.0, -0.66666667));
-                  let sigma = (detail - 2.0) * sqrt(variance);
-                  let z = (textureSampleLevel(t_log_gas, s_turb3d, u_loc * 0.25 + phase, 0.0).r - 0.5) * 10.0;
-                  dust_density = exp(sigma * z - 0.5 * sigma * sigma);
+                let footprint = pixel * 16.0 / min(axes.x, min(axes.y, axes.z));
+                if (footprint < 64.0) {
+                  let densities = textureSampleLevel(t_column, s_column, u_loc * 0.25 + phase,
+                    log2(max(footprint, 1.0)));
+                  let u = clamp((detail - 2.0) * 4.0, 0.0, 4.0);
+                  let i = min(u32(u), 3u);
+                  dust_density = mix(vec4f(1.0, densities.xyz)[i], densities[i], u - f32(i));
                 }
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {

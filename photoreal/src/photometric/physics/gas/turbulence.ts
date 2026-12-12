@@ -1,3 +1,4 @@
+import { f32ToF16Bits } from '../../types';
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 
@@ -53,4 +54,32 @@ export function turbulentCube() {
   }
   const rms = Math.sqrt(a.reduce((s, x) => s + x*x, 0) / count);
   return Uint8Array.from(a, x => Math.round(255 * Math.max(0, Math.min(1, .5 + x / (10 * rms)))));
+}
+
+// Preintegrate the *density* (never the logarithm) over dyadic
+// footprints. The four channels bracket sigma_lnN at 0.25 intervals.
+// Linear interpolation preserves the DC term at all Mach numbers.
+export function columnMips() {
+  const field = turbulentCube();
+  let level = new Float32Array(field.length * 4);
+  for (let c = 0; c < 4; ++c) {
+    const sigma = (c + 1) / 4;
+    let sum = 0;
+    for (let i = 0; i < field.length; i++)
+      sum += level[4*i+c] = Math.exp(sigma * (field[i]! / 255 - .5) * 10);
+    for (let i = c; i < level.length; i += 4) level[i]! *= field.length / sum;
+  }
+  const result = [];
+  for (let n = size; ; n >>= 1) {
+    result.push({ n, data: Uint16Array.from(level, f32ToF16Bits) });
+    if (n === 1) return result;
+    const next = new Float32Array(level.length / 8);
+    const h = n >> 1;
+    for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const src = 4 * (x + n * (y + n * z));
+      const dst = 4 * ((x >> 1) + h * ((y >> 1) + h * (z >> 1)));
+      for (let c = 0; c < 4; c++) next[dst+c]! += level[src+c]! / 8;
+    }
+    level = next;
+  }
 }
