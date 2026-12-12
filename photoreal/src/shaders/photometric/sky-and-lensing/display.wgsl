@@ -27,7 +27,7 @@ fn colormap_turbo(t_in: f32) -> vec3<f32> {
 }
 
   // HDR Exposure (incorporating GPU log2-luminance histogram auto-exposure & physical aperture/exposure radiometry!)
-fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>) -> vec3<f32> {
+fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec3f) -> vec3<f32> {
   if (u_cam_opt.exposure.w>0.5) {
     // Ideal photon counter has no ADC. Apply the exposure index only
     // after calibration, never to the photon statistics.
@@ -36,7 +36,24 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>) -> vec3<f32> 
     // Map the camera meter reading to the fitted disc key. This fixed
     // scale preserves exposure changes without metering the display again.
     let key = select(0.18,0.012,u_cam_opt.opt0.w>1.5);
-    return max(vec3f(0),i_total*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
+    var signal = i_total;
+    if (u_cam_opt.exposure.w > 1.5 && u_cam_opt.opt0.w == 2.) {
+      // Smooth black point in units of combined sky shot noise. Keep
+      // signed calibrated data, source colours and bright knots intact.
+      let pupil = u_cam_opt.exposure.x/N;
+      let dose = pupil*pupil*auto_exp_ro[0]/u_cam_opt.exposure.y;
+      let rms = sqrt(u_cam_opt.background.xyz/max(1e-12,dose*u_cam_opt.sampling.w))
+                / max(vec3f(1e-12),u_cam_opt.conversion.xyz);
+      // Estimate significance on a fixed angular element so resizing
+      // cannot switch a real source on or off. Use the expected signal
+      // for this weight to avoid rectifying random positive excursions.
+      let sn = dot(expected,vec3f(1))/max(length(rms),1e-12)
+              * (.19/sqrt(obs.flux_cfg.x));
+      // Gradual toe, with no threshold crossing at a pixel boundary.
+      let trust = sn*sn/(sn*sn+20.*20.);
+      signal = mix(expected,signal,trust)*trust;
+    }
+    return max(vec3f(0),signal*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
   }
   let w_rgb = obs.display_weights.xyz;
   let ae_mult = clamp(auto_exp_ro[0], 0.02, 24.0);

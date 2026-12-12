@@ -11,7 +11,7 @@
 
 struct AutoExposureUniform {
   // Physical programs use cfg0.zw for lens limits, cfg2.w for minimum time,
-  // cfg1.w as exposure index,
+  // cfg1.zw as maximum shutter time and exposure index,
   // cfg2.xyz as base f-number, shutter seconds and sky surface brightness.
   // x = enabled (0/1), y = metering_mode (0=whole, 1=centre, 2=spot_galaxy), z = low_pct, w = high_pct
   cfg0: vec4<f32>,
@@ -166,7 +166,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
         let preferred = select(select(300.,120.,program==3.),t,program==5.);
         N = clamp(sqrt(rate*preferred),u_ae.cfg0.z,u_ae.cfg0.w);
       }
-      if (program != 5.) { t = clamp(N*N/rate,u_ae.cfg2.w,3600.); }
+      if (program != 5.) { t = clamp(N*N/rate,u_ae.cfg2.w,u_ae.cfg1.z); }
       if (program == 2.) { iso = clamp(12.5*N*N/(L*t),100.,102400.); }
     }
     auto_exp_state[0]=t;

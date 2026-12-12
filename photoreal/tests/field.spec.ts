@@ -8,6 +8,25 @@ import {photonBudget} from '../src/photometric/observe/budget';
 import {cameraFocalPx} from '../src/rosse-core/camera';
 import type {GalaxyViewerApi} from '../src/app/viewer-api';
 
+// The regression measures a finite aperture in the pre-telescope scene.
+// Integrate each circularised profile out to the equal-area circle of
+// the pixel mask. Total-flux counts overpredict bright extended sources,
+// especially in shallow surveys. Include the pixel variance only once.
+function apertureFraction(re:number,q:number,n:number,pitch:number) {
+  const r=Math.max(2,Math.ceil(.25/pitch));
+  let pixels=0;
+  for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++)if(i*i+j*j<=r*r)pixels++;
+  const fraction=(scale:number)=>{
+    const variance=Math.max(.4*pitch*pitch,(re*scale)**2*q+pitch*pitch/12);
+    return -Math.expm1(-pixels*pitch*pitch/(2*Math.PI*variance));
+  };
+  const a=fraction(.68), b=fraction(1.2), c=fraction(.32), d=fraction(2.3), e=fraction(.09);
+  if(n>3)return .117*e+.205*c+.181*a+.207*b+.290*d;
+  if(n>1.5)return .032*e+.183*c+.271*a+.311*b+.203*d;
+  if(n>.8)return .104*c+.386*a+.463*b+.047*d;
+  return .572*a+.428*b;
+}
+
 type State=Pick<ReturnType<GalaxyViewerApi['getState']>,'camera'|'obs'>;
 function depth({camera:c,obs:o}:State, reading:number[]){
   const pitch=206264.806/cameraFocalPx(c);
@@ -15,7 +34,8 @@ function depth({camera:c,obs:o}:State, reading:number[]){
   const area=4*Math.atan(x*y/Math.sqrt(1+x*x+y*y))*(180/Math.PI)**2;
   const base=PHYSICAL_CAMERA_PRESETS[c.deviceId as keyof typeof PHYSICAL_CAMERA_PRESETS];
   const focalLengthM=base.presetId==='ideal_space'?206264.806/pitch*base.pixelSizeUm*1e-6:base.focalLengthM;
-  const cam=o.exposureProgram?{...base,focalLengthM,exposureTimeSec:reading[0]!,
+  const instrument=base.presetId==='ideal_space' && o.exposureProgram==='Auto' ? {...base,qeBands:[.35,.35,.35] as [number,number,number],stackCount:o.stackCount??1}:base;
+  const cam=o.exposureProgram?{...instrument,focalLengthM,exposureTimeSec:reading[0]!,
     apertureDiameterM:focalLengthM/reading[1]!}:
     {...base,stackCount:o.stackCount??base.stackCount};
   const u=new Float32Array(40);
@@ -34,7 +54,7 @@ function depth({camera:c,obs:o}:State, reading:number[]){
   });
   const best=limits.sort((a,b)=>a.flux-b.flux)[0]!;
   // Each cohort's header gives its first vec4, size and sources/deg².
-  // Use the same filter-integrated fluxes as field_shell, before blending.
+  // Use the same filter-integrated fluxes as cone_field, before blending.
   const table=fieldTable(o.bandIds,o.bandWavelengthsUm);
   const distribution:{flux:number;count:number}[]=[];
   const wave=o.bandWavelengthsUm[best.i]!;
@@ -42,7 +62,9 @@ function depth({camera:c,obs:o}:State, reading:number[]){
     const start=4*table[row]!,size=table[row+1]!;
     const count=area*table[row+2]!/size*(o.deepFieldDensity??.35)/.35;
     for(let i=0;i<size;i++){
-      distribution.push({flux:table[start+8*i+best.i]!,count});
+      const j=start+8*i;
+      const fraction=apertureFraction(table[j+3]!,table[j+4]!,table[j+5]!,pitch);
+      distribution.push({flux:table[j+best.i]!*fraction,count});
     }
   }
   // Classical far-IR confusion bound (Dole et al. 2003 §6). A source
@@ -142,8 +164,20 @@ test('deep field on each survey',async({page,isMobile},info)=>{
     const row=[name,d.area,state.obs.bandIds[d.i],d.mag.toFixed(2),d.expected.toFixed(1),counts.linear,counts.visible].join(',');
     console.log(row);
     appendFileSync(log,row+'\n');
+    if(name==='default'){
+      // The 1.2 ks F555W-equivalent visit must not silently return to
+      // grid-dependent collecting area or ultra-deep integration.
+      expect(reading[0]).toBeCloseTo(1200,1);
+      expect(d.mag).toBeGreaterThan(26.5);
+      expect(d.mag).toBeLessThan(28);
+      // An ordinary visit must resolve fewer peaks than the full
+      // published 23.5–28.5 HDF census in this solid angle.
+      expect(counts.linear).toBeLessThan(1313400*d.area);
+    }
     expect.soft(counts.linear,name).toBeGreaterThanOrEqual(counts.visible);
-    if(d.expected>=10)expect.soft(counts.linear,name).toBeGreaterThan(.3*d.expected);
+    // Keep shallow surveys under test after aperture correction.
+    // At five expected sources an empty Poisson field has P < 1%.
+    if(d.expected>=5)expect.soft(counts.linear,name).toBeGreaterThan(.3*d.expected);
     if(counts.linear>=10)expect.soft(counts.visible,name).toBeGreaterThan(.25*counts.linear);
     if(counts.linear>0 && counts.linear<10)expect.soft(counts.visible,name).toBeGreaterThan(0);
   }

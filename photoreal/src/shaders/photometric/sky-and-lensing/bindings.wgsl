@@ -15,7 +15,7 @@ struct SkyLensExtraUniform {
   band_lambdas_mode: vec4<f32>,
   // vec4 5: x = eta_z_primary, y = eta_inner_ratio, z = m_time_epoch, w = s_lens_px
   lens_cosmo_time: vec4<f32>,
-  // vec4 6: x = compact background, y = cirrus_strength, z = reserved, w = ccd_bleed
+  // vec4 6: x = compact background, y = cirrus_strength, z = resolved field contrast, w = ccd_bleed
   sky_fx_cfg: vec4<f32>,
   // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
@@ -42,7 +42,7 @@ struct CameraOpticsUniform {
   chroma: f32,
   vis: f32,
   detail: f32,
-  exposure: vec4f, // base f-number, base shutter, survey stretch, physical program
+  exposure: vec4f, // base f-number, base shutter, survey stretch, physical program (2 = Ideal Auto)
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;

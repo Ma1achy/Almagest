@@ -2,7 +2,8 @@
 // blank pointing, with no primary galaxy, observer stars or foreground dust.
 import fs from 'node:fs';
 import { chromium } from '@playwright/test';
-import { fieldTable } from '../src/photometric/deep-field';
+import { projectCone } from '../src/photometric/light-cone';
+import { localBytes, fieldTable } from '../src/photometric/deep-field';
 import { skyAndLensingShaderCode } from '../src/photometric/sky-and-lensing-shader';
 const browser = await chromium.launch({
   channel: 'chrome',
@@ -19,7 +20,20 @@ try {
     ['xdf', 2560, ['hst.acs.f814w', 'hst.acs.f606w', 'hst.acs.f435w']],
     ['jades', 1536, ['jwst.nircam.f200w', 'jwst.nircam.f150w', 'jwst.nircam.f115w']],
   ] as const) {
-    const table = fieldTable(ids, []);
+    const catalogue = fieldTable(ids, []);
+    const cone = projectCone({
+      width: n,
+      height: n,
+      eye: [0, 0, 101],
+      rotation: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
+      focal: 206264.806 / 0.03,
+      density: 1,
+      seed: 534567,
+    });
+    const table = new Float32Array(catalogue.length + localBytes / 4 + cone.length);
+    table.set(catalogue);
+    table[catalogue.length + 3] = localBytes / 16;
+    table.set(cone, catalogue.length + localBytes / 4);
     const file = (process.env.OUT ?? '/tmp') + '/' + name + '.raw';
     fs.writeFileSync(file, '');
     await page.exposeFunction(name, (b: string) =>
@@ -30,9 +44,7 @@ try {
       `
  @group(0) @binding(20) var<storage,read_write> out_field: array<vec3f>;
  @compute @workgroup_size(8,8) fn sample_field(@builtin(global_invocation_id) i:vec3u) {
-   let dir=normalize(vec3f((vec2f(i.xy)-${n / 2}.0)*.03/206264.806,-1));
-   let s=534567u;
-   out_field[i.y*${n}u+i.x]=.0009*(field_shell(dir,.03,1,s,101000,0u)+field_shell(dir,.03,1,s,69000,1u)+field_shell(dir,.03,1,s,18000,2u));
+   out_field[i.y*${n}u+i.x]=.0009*cone_field(vec2f(i.xy)+.5,.03,1);
  }`;
     await page.evaluate(
       async ({ code, n, name, data }) => {
@@ -54,7 +66,6 @@ try {
         const entries = [
           { binding: 4, resource: { buffer: t } },
           { binding: 20, resource: { buffer: out } },
-          { binding: 1, resource: { buffer: buf(128, 64) } },
         ];
         const enc = device.createCommandEncoder(),
           pass = enc.beginComputePass();

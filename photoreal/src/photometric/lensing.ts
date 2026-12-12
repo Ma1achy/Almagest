@@ -279,13 +279,13 @@ export function compileLensAndSkyUniforms(
   );
   // vec4 5 (indices 20..23): cosmological distance ratios + dynamical mTime + lens scale px
   extra.set([etaPrimary, etaInnerRing, params.mTime ?? 10.0, sLensPx], 20);
-  // vec4 6 (indices 24..27): compact background, IFN cirrus, reserved, CCD bleed
+  // vec4 6 (indices 24..27): compact background, IFN cirrus, resolved field contrast, CCD bleed
   const defaultCirrus = obs.presentMode === 2 ? 0.0 : 0.04;
   extra.set(
     [
       Number(!!obs.compactBackground),
       obs.cirrusStrength ?? defaultCirrus,
-      0,
+      1,
       obs.ccdBleed ?? 0.0,
     ],
     24,

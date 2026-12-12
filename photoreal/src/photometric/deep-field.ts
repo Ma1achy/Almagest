@@ -1,7 +1,7 @@
 // Conditional light cone. HDF fixes the marginal N(m), the evolving Schechter
 // prior fixes p(z,type,M | m). The same objects survive filter changes.
 import { REGISTERED_BANDS } from './generated/config';
-import sed from './default_sed_v2.json' with {type:'json'};
+import sed from './default_sed_v2.json' with { type: 'json' };
 
 const filters = new Map(REGISTERED_BANDS.map((b) => [b.id, b.weights]));
 type Spectrum = { z: number; passive: boolean; slope: number; av: number; ew: number };
@@ -175,13 +175,91 @@ function sample() {
 }
 export const fieldPopulation = sample();
 const limits = [0.23, 0.55, 1.65];
-const cohorts = limits.map((limit, i) =>
+export const cohorts = limits.map((limit, i) =>
   fieldPopulation.filter((s) => s.re <= limit && s.re > (limits[i - 1] ?? 0)),
 );
-const census = fieldPopulation.filter(
+export const census = fieldPopulation.filter(
   (s) => s.band === 'v' && s.mag >= 23.5 && s.mag < 28.5,
 ).length;
 export const fieldBytes = (4 + 2 * fieldPopulation.length) * 16;
+
+export function neighbours(seed: number) {
+  // A sparse MW-like environment. Inverse CDF of the faint part of
+  // a Schechter LF (alpha -1.3), no conditioning on the camera.
+  let state = seed ^ 0x762314ab;
+  const uniform = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return (state + 0.5) / 4294967296;
+  };
+  const members = [];
+  const satellites = Math.floor(8 + 16 * uniform());
+  for (let i = 0; i < satellites + 10; i++) {
+    const satellite = i < satellites;
+    const r = satellite
+      ? 22 + 278 * uniform()
+      : Math.cbrt(0.3 ** 3 + (2 ** 3 - 0.3 ** 3) * uniform());
+    const kpc = satellite ? r : 1000 * r;
+    const mu = 2 * uniform() - 1,
+      phi = 2 * Math.PI * uniform(),
+      rho = kpc * Math.sqrt(1 - mu * mu);
+    const bright = satellite ? -18 : -21,
+      faint = satellite ? -10 : -13;
+    const mr = bright + Math.log10(1 + uniform() * (10 ** (0.12 * (faint - bright)) - 1)) / 0.12;
+    const re = 0.65 * 10 ** (-0.115 * (mr + 15) + 0.42 * (uniform() - 0.5));
+    members.push({
+      x: rho * Math.cos(phi),
+      y: rho * Math.sin(phi),
+      z: kpc * mu,
+      mr,
+      re,
+      mu: uniform(),
+      angle: 2 * Math.PI * uniform(),
+      passive: uniform() < (satellite ? 0.6 : 0.25),
+    });
+  }
+  return members;
+}
+
+export const localBytes = 16 * (1 + 3 * 34);
+export function localTable(
+  seed: number,
+  scale: number,
+  z: number,
+  ids: readonly string[],
+  waves: readonly number[],
+) {
+  const members = neighbours(seed);
+  const data = new Float32Array(localBytes / 4);
+  data.set([members.length, scale, z, localBytes / 16]);
+  members.forEach((m, i) => {
+    const spectrum = {
+      z,
+      passive: m.passive,
+      slope: m.passive ? 1.55 : 0.35,
+      av: 0.16,
+      ew: m.passive ? 0 : 0.004,
+    };
+    const f = 10 ** (-0.4 * (m.mr + 25 - 22.5)) / response(spectrum, '', 0.62 * (1 + z));
+    const sin = Math.sqrt(1-m.mu*m.mu);
+    const colour = waves.map((w, j) => f * response(spectrum, ids[j] ?? '', w));
+    data.set(
+      [
+        m.x,
+        m.y,
+        m.z,
+        m.re,
+        ...colour,
+        m.passive ? 0.48 : 0.2,
+        sin * Math.cos(m.angle),
+        sin * Math.sin(m.angle),
+        m.mu,
+        m.passive ? 1.8 : 1,
+      ],
+      4 + 12 * i,
+    );
+  });
+  return data;
+}
 export function fieldTable(ids: readonly string[], wavelengths: readonly number[]) {
   const data = new Float32Array(fieldBytes / 4);
   // Each redshift / SED grid point is shared by many masses.
@@ -206,5 +284,6 @@ export function fieldTable(ids: readonly string[], wavelengths: readonly number[
       index += 2;
     }
   }
+  data[15] = fieldBytes / 16;
   return data;
 }

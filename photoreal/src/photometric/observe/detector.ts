@@ -28,8 +28,11 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
   return column * p.intrinsicLum1e6LsunR * 1e6 / (1000*galaxyScale(p))**2 * ab(4.65 + 21.572);
 }
 
-// The virtual pupil tracks the render grid (CAMERA_SPEC §5). Integrate
-// 4096 independent 300 s photon counts analytically in one Poisson draw.
+// Auto uses a fixed space telescope. With fractional bandwidth .22,
+// 54.7987 * pi * 1.2² * .22 * .35 = 19.09 e-/s/nMgy, matching
+// the registered ACS F555W AB zeropoint 25.704. The counter remains
+// ideal. Other programs retain the grid-tracking virtual pupil and
+// the unprogrammed reference exposure still integrates 4096 x 300 s.
 // An explicit shutter setting specifies the actual total per exposure.
 export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcsec: number): PhysicalCameraConfig {
   const focalPx = ARCSEC_PER_RAD / pixelArcsec;
@@ -38,7 +41,8 @@ export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcse
     stackCount: obs.stackCount ?? cam.stackCount,
     skyMagArcsec2: obs.skyMagArcsec2 ?? cam.skyMagArcsec2,
     focalLengthM: focalPx * cam.pixelSizeUm * 1e-6,
-    apertureDiameterM: obs.apertureDiameterM ?? 10 * .78e-6 * focalPx,
+    qeBands: obs.exposureProgram === 'Auto' ? [.35,.35,.35] : cam.qeBands,
+    apertureDiameterM: obs.apertureDiameterM ?? (obs.exposureProgram === 'Auto' ? 2.4 : 10 * .78e-6 * focalPx),
     exposureTimeSec: obs.exposureTimeSec ?? (obs.exposureProgram ? 1 : 4096) * PHYSICAL_CAMERA_PRESETS.ideal_space.exposureTimeSec,
   };
 }
