@@ -41,7 +41,7 @@ const observationFields = [
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
   'referencePixelArcsec', 'freezeDetectorNoise', 'detectorFrame', 'enableDetectorNoise',
   'enableSaturationBleed', 'tonemapMode', 'autoExposure', 'meteringMode', 'adaptationTimeSec',
-  'preferHdrDisplay', 'motionBlurStrength',
+  'displayGamut', 'preferHdrDisplay', 'motionBlurStrength',
 ] as const satisfies readonly (keyof ObsState)[];
 
 const cameraFields = [

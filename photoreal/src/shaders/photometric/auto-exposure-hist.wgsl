@@ -55,7 +55,7 @@ fn build_lum_histogram(
     if (px < w_u && py < h_u) {
       let em = max(fg_emission_ro[py * w_u + px].xyz, vec3<f32>(0.0));
       let c_w = em * obs.display_weights.xyz;
-      let lum = 0.28 * c_w.x + 0.44 * c_w.y + 0.28 * c_w.z;
+      let lum = dot(c_w, vec3f(0.212639006, 0.715168679, 0.072192315));
 
       let p_f = vec2<f32>(f32(px), f32(py));
       let scr = vec2<f32>(f32(w_u), f32(h_u));

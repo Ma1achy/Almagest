@@ -51,7 +51,8 @@ export function makeDefaultObs(): ObsState {
     dustAlbedo: OBS.dustAlbedo,
     hgAnisotropyG: OBS.hgAnisotropyG,
     multiScatterBoost: OBS.multiScatterBoost,
-    tonemapMode: OBS.tonemapMode,
+    // Resolve the instrument's display part after survey and camera patches.
+    displayGamut: 'srgb',
     autoExposure: OBS.autoExposure,
     meteringMode: OBS.meteringMode,
     adaptationTimeSec: OBS.adaptationTimeSec,

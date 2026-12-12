@@ -354,7 +354,8 @@ export interface ObsState {
   enableDetectorNoise?: boolean;
   /** Optional full-well saturation & CCD vertical bleed toggle in Mode A (off by default). */
   enableSaturationBleed?: boolean;
-  /** HDR display tonemap operator ('lupton_asinh' astronomical default | 'filmic_aces' cinematic). */
+  /** Unset follows the instrument. Keep the saved filmic_aces ID for ACES 2. */
+  displayGamut?: 'srgb' | 'display-p3';
   tonemapMode?: 'lupton_asinh' | 'filmic_aces';
   /** Enable GPU log2-luminance histogram auto-exposure with temporal eye-adaptation. */
   autoExposure?: boolean;

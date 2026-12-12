@@ -1,3 +1,4 @@
+import { loadDisplayLut, type DisplayGamut } from './gpu/display';
 import { detectorUniforms } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { TelescopePass } from './gpu/telescope';
@@ -387,8 +388,8 @@ export class PhotometricGalaxyRenderer {
   private autoExpAdaptPipe: GPUComputePipeline | null = null;
   private skyDisplayPipe: GPURenderPipeline | null = null;
   private skyLinearPipe: GPURenderPipeline | null = null;
-  private skyShaderMod: GPUShaderModule | null = null;
-  private isHdrCanvasActive = false;
+  private displayLuts!: Record<DisplayGamut, GPUBindGroupEntry[]>;
+  private gamut: DisplayGamut = 'srgb';
 
   // 1-shot baked 128^3 3D astrophysical turbulence texture & repeat trilinear sampler (2.0 MiB)
   private turb3dTex: GPUTexture | null = null;
@@ -709,6 +710,9 @@ export class PhotometricGalaxyRenderer {
     const ctx = this.canvas.getContext('webgpu');
     if (!ctx) return 'canvas2d-fallback';
     this.context = ctx;
+    const [srgb, p3] = await Promise.all([loadDisplayLut(device, 'srgb'), loadDisplayLut(device, 'display-p3')]);
+    this.displayLuts = {srgb, 'display-p3': p3};
+    this.gamut = 'srgb';
     this.format = navigator.gpu.getPreferredCanvasFormat();
     ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
 
@@ -877,7 +881,6 @@ export class PhotometricGalaxyRenderer {
     });
 
     const skyMod = device.createShaderModule({ code: skyAndLensingShaderCode() });
-    this.skyShaderMod = skyMod;
     this.skyDisplayPipe = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: skyMod, entryPoint: 'vs_main' },
@@ -1298,11 +1301,11 @@ export class PhotometricGalaxyRenderer {
     const outputEntries = skyEntries.filter(({ binding }) => [0, 1, 12, 14, 15].includes(binding));
     this.opticsBg = dev.createBindGroup({
       layout: this.opticsPipe.getBindGroupLayout(0),
-      entries: outputEntries,
+      entries: [...outputEntries, ...this.displayLuts[this.gamut]],
     });
     this.skyDisplayBg = dev.createBindGroup({
       layout: this.skyDisplayPipe!.getBindGroupLayout(0),
-      entries: outputEntries,
+      entries: [...outputEntries, ...this.displayLuts[this.gamut]],
     });
 
     this.skyLinearBg = dev.createBindGroup({
@@ -1415,8 +1418,7 @@ export class PhotometricGalaxyRenderer {
   }
 
   /**
-   * Reconfigure swapchain for HDR (`rgba16float` + extended toneMapping) when requested and supported,
-   * and write camera and exposure uniforms.
+   * Write camera and exposure uniforms.
    */
   private updateCameraOpticsAndAutoExposure(
     camera: CameraState,
@@ -1428,43 +1430,6 @@ export class PhotometricGalaxyRenderer {
     const dev = this.device;
     if (!dev || !this.camOpticsUniformBuf || !this.autoExpUniformBuf) {
       return;
-    }
-
-    const wantHdr = Boolean(obs.preferHdrDisplay) && obs.presentMode === 1;
-    if (wantHdr !== this.isHdrCanvasActive && this.context && this.skyShaderMod) {
-      let nextFmt: GPUTextureFormat = navigator.gpu.getPreferredCanvasFormat();
-      let hdrOk = false;
-      if (wantHdr) {
-        try {
-          this.context.configure({
-            device: dev,
-            format: 'rgba16float',
-            alphaMode: 'opaque',
-            toneMapping: { mode: 'extended' },
-          } as GPUCanvasConfiguration);
-          nextFmt = 'rgba16float';
-          hdrOk = true;
-        } catch {
-          this.context.configure({ device: dev, format: nextFmt, alphaMode: 'opaque' });
-          hdrOk = false;
-        }
-      } else {
-        this.context.configure({ device: dev, format: nextFmt, alphaMode: 'opaque' });
-      }
-      this.isHdrCanvasActive = hdrOk;
-      if (nextFmt !== this.format) {
-        this.format = nextFmt;
-        this.skyDisplayPipe = dev.createRenderPipeline({
-          layout: 'auto',
-          vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
-          fragment: {
-            module: this.skyShaderMod,
-            entryPoint: 'fs_display',
-            targets: [{ format: this.format }],
-          },
-        });
-        this.invalidateBindGroups();
-      }
     }
 
     const presetId = resolveCameraPresetForState(
@@ -1526,7 +1491,8 @@ export class PhotometricGalaxyRenderer {
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
     co[1] = fullWellNorm;
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
-    co[3] = obs.tonemapMode === 'filmic_aces' ? 1.0 : 0.0;
+    co[3] = Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
+    co[34] = Number(this.gamut === 'display-p3');
 
     const noisy = calibrated || effCamCfg.enableDetectorNoise || (obs.viewSurveyMode ?? 'mode_a') !== 'mode_a';
     co[4] = noisy ? 1 : 0;
@@ -1542,7 +1508,7 @@ export class PhotometricGalaxyRenderer {
     co[8] = mbDx;
     co[9] = mbDy;
     co[10] = trailSigmaPx(effCamCfg);
-    co[11] = this.isHdrCanvasActive ? 1.0 : 0.0;
+    co[11] = 0;
 
     co[12] = effCamCfg.presetId === 'human_eye' ? 1.65 : 1.0;
     co[13] = effCamCfg.detectorType === 'retina' ? 1.0 : 0.0;
@@ -2215,6 +2181,14 @@ export class PhotometricGalaxyRenderer {
       };
     }
 
+    // Configure before acquiring the current texture. Reconfiguration
+    // expires any texture already returned for this frame.
+    const gamut = obs.presentMode === 1 ? obs.displayGamut ?? 'srgb' : 'srgb';
+    if (this.gamut !== gamut) {
+      this.context.configure({device: this.device, format: this.format, alphaMode: 'opaque', colorSpace: gamut});
+      this.gamut = this.context.getConfiguration?.()?.colorSpace ?? 'srgb';
+      this.invalidateBindGroups();
+    }
     let ringSlot = -1;
     if (this.hasTimestampQuery && this.tsQuerySet && this.tsResolveBuf && this.tsRingReadBufs.length > 0) {
       const candidate = this.tsRingIndex % this.tsRingReadBufs.length;

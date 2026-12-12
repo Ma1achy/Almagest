@@ -1,3 +1,4 @@
+import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
 import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
@@ -245,31 +246,17 @@ describe('global telescope', () => {
   });
 });
 
-it('adding blue on a bright disc cannot reduce displayed luminance', () => {
-  // Execute the production stretch in the CPU interpreter. The former peak
-  // shoulder took weighted intensity from 0.752 to 0.567 on the first step.
-  const source = `
-    struct Exposure { reserved0:vec4<f32> }
-    struct Camera { opt0:vec4<f32>, opt2:vec4<f32> }
-    var<private> obs:Exposure;
-    var<private> u_cam_opt:Camera;
-    @group(0) @binding(0) var<storage, read_write> output: array<vec4<f32>>;
-    ${display.slice(display.indexOf('fn display_tonemap'))}
-    @compute @workgroup_size(1)
-    fn main(@builtin(global_invocation_id) id: vec3<u32>){
-      obs.reserved0.w=6.0;
-      u_cam_opt.opt0.w=f32(id.x/5u);
-      output[id.x]=display_tonemap(vec3<f32>(0.9,0.9,0.9+f32(id.x%5u)));
-    }
-  `;
-  const rgb = new Float32Array(40);
-  new WgslExec(new WgslParser().parse(source)).dispatchWorkgroups('main', 10, { 0: [rgb] });
+it('adding blue on a bright disc cannot reduce displayed survey luminance', () => {
+  const pixels = Float32Array.from(Array.from({length:5}, (_, i) => [0.9,0.9,0.9+i,1]).flat());
+  toneMap(pixels);
   let last = 0;
-  for (let i = 0; i < 10; i++) {
-    const y = [0.2126, 0.7152, 0.0722].reduce((s, v, c) => s + v * rgb[i * 4 + c]! ** 2.2, 0);
-    expect(y).toBeGreaterThan(i % 5 ? last : 0);
+  for (let i = 0; i < 5; i++) {
+    const y = [0.212639006,0.715168679,0.072192315].reduce((sum, weight, c) =>
+      sum + weight * ((pixels[i*4+c]! + 0.055)/1.055)**2.4, 0);
+    expect(y).toBeGreaterThanOrEqual(last);
     last = y;
   }
+  expect(last).toBeCloseTo(1, 6);
 });
 
 it('agrees with a single zero-padded full-frame FFT for a core plus distant spikes', () => {
@@ -374,49 +361,32 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
   expect(out.reduce((a, b) => a + b, 0)).toBeCloseTo(3, 6);
 });
 
-function toneMap(pixels: Float32Array, modeSize: number) {
+// The texture-backed ACES branch runs on real WebGPU in tools/check-aces.mjs.
+function toneMap(pixels: Float32Array) {
   const code = `
-    struct Exposure { reserved0:vec4<f32> }
-    struct Camera { opt0:vec4<f32>, opt2:vec4<f32> }
-    var<private> obs:Exposure;
-    var<private> u_cam_opt:Camera;
     @group(0) @binding(0) var<storage,read_write> samples:array<vec4<f32>>;
-    ${display.slice(display.indexOf('fn display_tonemap'))}
+    ${aces.slice(aces.indexOf('fn srgb_encode'),aces.indexOf('fn aces_toe'))}
+    ${display.slice(display.indexOf('fn display_primaries'),display.indexOf('fn display_tonemap'))}
     @compute @workgroup_size(1)
     fn main(@builtin(global_invocation_id) id:vec3<u32>){
-      obs.reserved0.w=9.2;
-      u_cam_opt.opt0.w=f32(id.x/${modeSize}u);
-      u_cam_opt.opt2.w=f32(id.x/${2 * modeSize}u);
-      samples[id.x]=display_tonemap(samples[id.x].xyz);
+      samples[id.x]=vec4f(survey_output(samples[id.x].xyz,9.2,false),1);
     }`;
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', pixels.length / 4, {
     0: [pixels],
   });
 }
 
-it('matches the old unsaturated stellar colours for Lupton, filmic and HDR', () => {
-  const stars = [
-    [0.085, 0.063, 0.036, 1],
-    [0.03, 0.052, 0.09, 1],
-    [0.05, 0.05, 0.05, 1],
-  ];
-  const pixels = Float32Array.from([...stars, ...stars, ...stars].flat());
-  toneMap(pixels, 3);
-  for (let i = 0; i < 9; i++) {
-    const [r, g, b] = stars[i % 3]!;
-    const y = 0.28 * r! + 0.44 * g! + 0.28 * b!;
-    const x = y * 1.35;
-    const stretch =
-      i >= 3 && i < 6
-        ? (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)
-        : Math.asinh(9.2 * y) / (0.95 * Math.asinh(9.2));
-    const peak = (Math.max(r!, g!, b!) * stretch) / y;
-    for (let c = 0; c < 3; c++) {
-      const raw = (stars[i % 3]![c]! * stretch) / y;
-      const old = i >= 6 ? raw : (raw / (1 + peak ** 2.4) ** (1 / 2.4)) ** (1 / 2.2);
-      expect(pixels[i * 4 + c]).toBeCloseTo(old, 5);
+it('applies one photometric asinh stretch and piecewise sRGB to survey stars', () => {
+  const stars = [[0.085,0.063,0.036,1],[0.03,0.052,0.09,1],[0.0001,0.05,0.05,1]];
+  const pixels = Float32Array.from(stars.flat());
+  toneMap(pixels);
+  stars.forEach((star,i) => {
+    const y = 0.212639006*star[0]! + 0.715168679*star[1]! + 0.072192315*star[2]!;
+    for (let c=0;c<3;c++) {
+      const x = star[c]!*Math.asinh(9.2*y)/(Math.asinh(9.2)*y);
+      expect(pixels[i*4+c]).toBeCloseTo(x<=0.0031308 ? 12.92*x : 1.055*x**(1/2.4)-0.055,5);
     }
-  }
+  });
 });
 
 it('bleeds a saturated optical image only along the enabled CCD column', () => {
@@ -569,7 +539,7 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
         pixels[out.length + 4 * i + b] = v;
       }),
     );
-    toneMap(pixels, 2 * w * h);
+    toneMap(pixels);
     const delta = pixels.slice(0, out.length).map((v, i) => Math.abs(v - pixels[out.length + i]!));
     expect(Math.max(...delta)).toBeLessThanOrEqual(1 / 255);
   } finally {
