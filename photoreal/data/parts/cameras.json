@@ -1,0 +1,29 @@
+[
+  {
+    "id":"fd50","kind":"optics","impl":"pupil_optics","version":1,
+    "in":"SpectralRadiance","out":"FocalPlaneIrradiance",
+    "params":{"focalMm":50,"fRange":[1.8,16],"blades":5,"transmission":0.83,"mechanicalEv":1.8,"lateralUm":3,"focusShiftUm":[-25,0,35],"aberrationUm":9,"reflectance":0.01},
+    "source":"Canon Museum fd155 S.C. II geometry. Optical coefficients estimated from the related f/1.4, no prescription."
+  },
+  {
+    "id":"sx116","kind":"optics","impl":"pupil_optics","version":1,
+    "in":"SpectralRadiance","out":"FocalPlaneIrradiance",
+    "params":{"focalMm":116,"fRange":[8,8],"blades":0,"transmission":0.75,"mechanicalEv":0.55,"lateralUm":5,"focusShiftUm":[-50,0,65],"aberrationUm":7,"reflectance":0.01},
+    "source":"Camera-wiki SX-70 geometry. Circular equivalent aperture and optical coefficients estimated."
+  },
+  {
+    "id":"ae1","kind":"exposure","impl":"focal_plane_shutter","version":1,
+    "in":"FilteredIrradiance","out":"PhotonExposure",
+    "params":{"formatMm":[36,24],"shutterS":[0.001,2],"bulb":true,"meterEv":[1,18],"k":12.5},
+    "source":"Canon Camera Museum film93, EV range at f/1.4. Assumed ISO 2720 K."
+  },
+  {
+    "id":"sx70","kind":"exposure","impl":"leaf_shutter","version":1,
+    "in":"FilteredIrradiance","out":"PhotonExposure",
+    "params":{"formatMm":[79,79],"shutterS":[0.005714,10],"bulb":false,"k":12.5},
+    "source":"Camera-wiki SX-70, conservative 10 s limit. Assumed K."
+  },
+  {"id":"scan","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear","source":"Fixed neutral scan, estimated tone response"},
+  {"id":"print","kind":"processing","impl":"reflection_view","version":1,"in":"Density","out":"ColourLinear","source":"Estimated diffuse reflection"},
+  {"id":"srgb","kind":"display","impl":"srgb_piecewise","version":1,"in":"ColourLinear","out":"DisplayEncoded","source":"IEC 61966-2-1"}
+]
