@@ -176,20 +176,30 @@ function integrate(
     // pinhole raster. Split the phase key to preserve all 32 bits in f32.
     for (let i = 0; i < 3; i++) samples.push(origin[i]! + t * direction[i]!);
     for (const d of direction) samples.push(d * sigma);
-    samples.push(sx, sy, sz, phase >>> 16, phase & 65535, detail, t, contribution);
+    samples.push(
+      sx,
+      sy,
+      sz,
+      phase >>> 16,
+      phase & 65535,
+      detail,
+      t,
+      contribution,
+      Math.hypot(eyeX - x, eyeY - y, eyeZ - z),
+    );
   }
   if (samples.length) {
-    const count = samples.length / 14;
+    const count = samples.length / 15;
     const values = sampleDust(
       `
       for (var i = 0u; i < ${count}u; i++) {
-        let o = i * 14u;
+        let o = i * 15u;
         let key = (u32(samples[o+9u]) << 16u) | u32(samples[o+10u]);
         result[i] = samples[o+13u] * dust_foreground(
           vec3f(samples[o], samples[o+1u], samples[o+2u]),
           vec3f(samples[o+3u], samples[o+4u], samples[o+5u]),
           vec3f(samples[o+6u], samples[o+7u], samples[o+8u]),
-          phase_from_seed_u32(key), samples[o+11u], samples[o+12u], ${near}, ${angularPixel});
+          phase_from_seed_u32(key), samples[o+11u], samples[o+14u], samples[o+12u], ${near}, ${angularPixel});
       }`,
       count,
       new Float32Array(samples),
@@ -257,6 +267,17 @@ it('resolves sparse S5 cores without adding a camera-dependent dust column', () 
   expect(mean).toBeLessThan(0.5);
   expect(Math.min(...band)).toBeLessThan(0.1);
   expect(Math.max(...band)).toBeGreaterThan(1);
+}, 60000);
+
+it('leaves transmitting windows on both sides of the S5 dust lane', () => {
+  // Average intensities after extinction. Exponentiating the mean column
+  // would hide the bright gaps between optically thick filaments.
+  const angles = [3.6, 3.8, 4, 4.2, 4.4].flatMap((b) => [b, -b]);
+  const columns = angles.map((b) => av(b, clouds, true));
+  const transmission = columns.reduce((sum, a) => sum + 10 ** (-0.4 * a), 0) / columns.length;
+  // Round 4 transmitted 10.2% across these ten rays.
+  expect(transmission).toBeGreaterThan(0.15);
+  expect(columns.reduce((sum, a) => sum + a, 0) / columns.length).toBeGreaterThan(1.4);
 }, 60000);
 
 it('limits individual clouds to 4:1 while concentrating the inner arm shock', () => {

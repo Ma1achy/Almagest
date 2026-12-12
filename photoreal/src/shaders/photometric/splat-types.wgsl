@@ -152,7 +152,12 @@ fn phase_from_seed_u32(seed_u: u32) -> vec3<f32> {
 
 // Aperiodic 32-bit integer lattice hash in [0, 1) (bit-identical to Python renderer.py)
 fn hash3_u01(x: u32, y: u32, z: u32, salt: u32) -> f32 {
-  var h = x * 374761393u + y * 668265263u + z * 2246822519u + salt * 3266489917u;
+  let h = x * 374761393u + y * 668265263u + z * 2246822519u + salt * 3266489917u;
+  return dust_hash(h);
+}
+
+fn dust_hash(key: u32) -> f32 {
+  var h = key;
   h = (h ^ (h >> 15u)) * 2246822519u;
   h = (h ^ (h >> 13u)) * 3266489917u;
   h = h ^ (h >> 16u);
@@ -174,14 +179,20 @@ fn lattice_noise(ps: vec3<f32>, salt: u32) -> f32 {
   let iy = u32(i32(ip.y));
   let iz = u32(i32(ip.z));
 
-  let c000 = hash3_u01(ix,      iy,      iz,      salt);
-  let c100 = hash3_u01(ix + 1u, iy,      iz,      salt);
-  let c010 = hash3_u01(ix,      iy + 1u, iz,      salt);
-  let c110 = hash3_u01(ix + 1u, iy + 1u, iz,      salt);
-  let c001 = hash3_u01(ix,      iy,      iz + 1u, salt);
-  let c101 = hash3_u01(ix + 1u, iy,      iz + 1u, salt);
-  let c011 = hash3_u01(ix,      iy + 1u, iz + 1u, salt);
-  let c111 = hash3_u01(ix + 1u, iy + 1u, iz + 1u, salt);
+  // Neighbours differ by constant offsets modulo 2^32. Share the three
+  // coordinate products across all eight corners, including negative cells.
+  let x = 374761393u;
+  let y = 668265263u;
+  let z = 2246822519u;
+  let key = ix * x + iy * y + iz * z + salt * 3266489917u;
+  let c000 = dust_hash(key);
+  let c100 = dust_hash(key + x);
+  let c010 = dust_hash(key + y);
+  let c110 = dust_hash(key + (x + y));
+  let c001 = dust_hash(key + z);
+  let c101 = dust_hash(key + (x + z));
+  let c011 = dust_hash(key + (y + z));
+  let c111 = dust_hash(key + (x + y + z));
 
   let cx00 = mix(c000, c100, w.x);
   let cx10 = mix(c010, c110, w.x);
@@ -214,9 +225,25 @@ fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(1.0) / max(vec3<f32>(length(a), length(b), length(c)), vec3<f32>(1e-8));
 }
 
+// Uniform azimuth and polar cosine avoid a preferred direction even in
+// flat clouds. A transverse shear bends the field over several core lengths
+// without changing the volume of a cell or coupling it to the camera.
+fn dust_fibre(p: vec3<f32>, phase: vec3<f32>) -> vec3<f32> {
+  let z = phase.y / 3.14159265;
+  let r = sqrt(max(0.0, 1.0 - z * z));
+  let ca = cos(phase.x);
+  let sa = sin(phase.x);
+  let radial = p.x * ca + p.y * sa;
+  let along = radial * r + p.z * z;
+  let across = p.y * ca - p.x * sa;
+  let bend = along * 36.0 + phase.z;
+  return vec3<f32>(along * 0.2, across + 0.011 * sin(bend),
+                   p.z * r - radial * z + 0.011 * cos(bend));
+}
+
 // Frequencies are in cycles per disc scale length. The outer scale and
 // the detector footprint are independent of the cloud's principal radii.
-fn dust_log_density(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
+fn dust_log_density(p: vec3<f32>, fibre: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
   // Rotate the lattice off the principal axes without stretching it.
   let lattice = mat3x3<f32>(
     vec3<f32>(1.0, 2.0, 2.0), vec3<f32>(2.0, 1.0, -2.0), vec3<f32>(-2.0, 2.0, -1.0),
@@ -229,7 +256,8 @@ fn dust_log_density(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> 
     // Independent translations keep the interpolation weights of successive
     // octaves from lining up at cell corners. Folds trace thin ridges.
     let offset = phase * (6.73 + 3.17 * f32(i));
-    let n = lattice_noise(lattice * frequency + offset, 0x9e3779b9u + i) - 0.5;
+    // Preserve the broad envelope. Finer folds follow the same field as the cores.
+    let n = lattice_noise(select(lattice, fibre, i >= 2u) * frequency + offset, 0x9e3779b9u + i) - 0.5;
     let a = amplitude;
     // Subtract log E[exp(a X)] for X = n - 2|n|. A Gaussian variance
     // correction would bias this skewed fold. Fit log E / a on [0,5]
@@ -246,7 +274,9 @@ fn dust_log_density(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> 
 // each wall, so no neighbour search is needed. The integral of (1-r²/R²)³
 // is 64πR³/315, independent of the jitter and the viewing direction.
 fn bok_density(p: vec3<f32>, phase: vec3<f32>) -> f32 {
-  let cell = p * 60.0 + phase * 5.13;
+  // A 5:1 stretch in physical space preserves the mean because the core
+  // and its containing cell have the same constant volume multiplier.
+  let cell = p * 95.0 + phase * 5.13;
   let id = vec3<u32>(vec3<i32>(floor(cell)));
   let jitter = vec3<f32>(hash3_u01(id.x, id.y, id.z, 31u),
                          hash3_u01(id.x, id.y, id.z, 47u),
@@ -257,12 +287,16 @@ fn bok_density(p: vec3<f32>, phase: vec3<f32>) -> f32 {
   return core * core * core * (315.0 / (64.0 * 3.14159265 * radius * radius * radius));
 }
 
-// The wider core gives nearby dark nebulae angular extent. Transfer 22%
-// only where the detector can resolve them. Both terms have unit mean.
+// Concentrating mass into narrow spines opens low-opacity windows.
+// Fade back to the unit-mean cascade as the transverse width disappears.
 fn dust_sample(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
-  let local = exp(dust_log_density(p, phase, pixel, detail));
-  let fraction = 0.22 * (1.0 - smoothstep(0.0005, 0.0015, pixel));
-  if (fraction > 0.0) { return mix(local, bok_density(p, phase), fraction); }
+  // The two broad octaves need neither the bent coordinates nor the core.
+  if (pixel > 0.5 / 15.0) { return 1.0; }
+  var fibre = vec3<f32>(0.0);
+  if (pixel <= 0.5 / 60.0) { fibre = dust_fibre(p, phase); }
+  let local = exp(dust_log_density(p, fibre, phase, pixel, detail));
+  let fraction = 0.28 * (1.0 - smoothstep(0.0005, 0.0015, pixel));
+  if (fraction > 0.0) { return mix(local, bok_density(fibre, phase), fraction); }
   return local;
 }
 
@@ -271,12 +305,13 @@ fn dust_chord(
   phase: vec3<f32>, detail: f32, pixel: f32,
 ) -> f32 {
   if (detail <= 1e-4 || pixel > 0.5 / 15.0) { return 1.0; }
-  // Gauss-Hermite for a unit normal. The analytic chord already carries the
-  // integrated Gaussian, so these weights sum to one even for a grazing ray.
-  let nodes = array<f32, 5>(0.0, 1.35562618, -1.35562618, 2.85697001, -2.85697001);
-  let weights = array<f32, 5>(0.53333333, 0.22207592, 0.22207592, 0.01125741, 0.01125741);
+  // The outer pair of five-point Hermite nodes carries only 2.25%
+  // of the column. Reuse the adjacent shoulders for those tails, keeping
+  // the central weight and a unit response to a constant density.
+  let nodes = array<f32, 3>(0.0, 1.35562618, -1.35562618);
+  let weights = array<f32, 3>(0.53333333, 0.23333333, 0.23333333);
   var density = 0.0;
-  for (var j = 0u; j < 5u; j++) {
+  for (var j = 0u; j < 3u; j++) {
     let p = (centre + nodes[j] * direction) * frame;
     density += weights[j] * dust_sample(p, phase, pixel, detail);
   }
@@ -289,25 +324,28 @@ fn dust_chord(
 // instead, with Gaussian weights to preserve the analytic foreground column.
 fn dust_foreground(
   centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
-  phase: vec3<f32>, detail: f32, depth: f32, near: f32, angular_pixel: f32,
+  phase: vec3<f32>, detail: f32, distance: f32, depth: f32, near: f32, angular_pixel: f32,
 ) -> f32 {
-  let sigma = length(direction * frame);
+  if (detail <= 1e-4) { return 1.0; }
   let major = max(frame.x, max(frame.y, frame.z));
-  let distance = length((centre - direction * (depth / sigma)) * frame);
-  let blend = smoothstep(2.5 * major, 3.5 * major, distance);
+  // Beyond the blend radius the entire cloud uses ordinary quadrature.
+  // Test the shared bound before doing any per-ray shell geometry.
   var far_density = 1.0;
-  if (blend > 0.0) {
+  if (distance > 2.5 * major) {
     far_density = dust_chord(centre, direction, frame, phase, detail, abs(depth) * angular_pixel);
   }
-  if (blend >= 1.0 || detail <= 1e-4) { return far_density; }
-  let spacing = (distance + 2.0 * major - near) / 10.0;
+  if (distance >= 3.5 * major) { return far_density; }
+  let sigma = length(direction * frame);
+  let blend = smoothstep(2.5 * major, 3.5 * major, distance);
+  let spacing = (distance + 2.0 * major - near) / 8.0;
   var norm = 0.0;
   var density = 0.0;
-  for (var j = 0u; j < 10u; j++) {
+  for (var j = 0u; j < 8u; j++) {
     let t = near + (f32(j) + 0.5) * spacing;
     let node = (t - depth) / sigma;
+    // Beyond 4.292 sigma the Gaussian weight is below 1e-4.
+    if (abs(node) > 4.291932) { continue; }
     let weight = exp(-0.5 * node * node);
-    if (weight < 0.0001) { continue; }
     let p = (centre + node * direction) * frame;
     density += weight * dust_sample(p, phase, t * angular_pixel, detail);
     norm += weight;

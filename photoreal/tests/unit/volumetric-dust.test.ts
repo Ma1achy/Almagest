@@ -35,40 +35,60 @@ describe('volumetric dust', () => {
   });
 
   it('takes the resolved core mass out of the surrounding envelope', () => {
-    // Integrate the spherical profile in a single jittered unit cell.
+    // Integrate in fibre coordinates. The shear has constant Jacobian,
+    // so the cell and its core acquire the same volume factor.
     // The two chord probes isolate the mass transfer from the log cascade.
     const [mass, peak, outside, hash] = sampleDust(`
       let phase = vec3f(0.0);
       let jitter = vec3f(hash3_u01(0u, 0u, 0u, 31u), hash3_u01(0u, 0u, 0u, 47u),
                          hash3_u01(0u, 0u, 0u, 59u));
-      let centre = (0.25 + 0.5 * jitter) / 60.0;
+      let centre = (0.25 + 0.5 * jitter) / 95.0;
       var integral = 0.0;
       for (var i = 0u; i < 250u; i++) {
         let r = (f32(i) + 0.5) * 0.001;
-        let density = bok_density(centre + vec3f(r / 60.0, 0.0, 0.0), phase);
+        let density = bok_density(centre + vec3f(r / 95.0, 0.0, 0.0), phase);
         integral += 0.001 * 12.5663706 * r * r * density;
       }
       result[0] = integral;
-      result[1] = dust_chord(centre, vec3f(0.0), vec3f(1.0), phase, 1.38, 0.0003);
+      // Invert the zero-phase shear to probe the physical spine.
+      let x = centre.x / 0.2;
+      let spine = vec3f(x, centre.y - 0.011 * sin(36.0 * x), centre.z - 0.011 * cos(36.0 * x));
+      result[1] = dust_chord(spine, vec3f(0.0), vec3f(1.0), phase, 1.38, 0.0003);
       result[2] = dust_chord(vec3f(0.0), vec3f(0.0), vec3f(1.0), phase, 1.38, 0.0003)
-                / exp(dust_log_density(vec3f(0.0), phase, 0.0003, 1.38));
+                / exp(dust_log_density(vec3f(0.0), dust_fibre(vec3f(0.0), phase), phase, 0.0003, 1.38));
       result[3] = hash3_u01(0u, 2u, 3u, 0x9e3779b9u);
     `);
     expect(mass).toBeCloseTo(1, 4);
     expect(peak).toBeGreaterThan(20);
-    expect(outside).toBeCloseTo(0.78, 5);
+    expect(outside).toBeCloseTo(0.72, 5);
     // Unsigned multiply and shift witness for the CPU interpreter.
     expect(hash).toBe(0.4021175503730774);
+  });
+
+  it('bends the filament in three dimensions while keeping a narrow cross-section', () => {
+    const [along, across, bent, tilted] = sampleDust(`
+      let phase = vec3f(0.0);
+      let origin = dust_fibre(vec3f(0.0), phase);
+      let step = vec3f(0.01, -0.011 * sin(0.36), 0.011 * (1.0 - cos(0.36)));
+      result[0] = length(dust_fibre(step, phase) - origin);
+      result[1] = length(dust_fibre(vec3f(0.0, 0.01, 0.0), phase) - origin);
+      result[2] = length(dust_fibre(vec3f(0.01, 0.0, 0.0), phase) - origin);
+      result[3] = dust_fibre(vec3f(0.0, 0.0, 0.01), vec3f(0.0, 3.14159265, 0.0)).x;
+    `);
+    expect(across! / along!).toBeGreaterThan(3);
+    expect(across! / along!).toBeLessThan(10);
+    expect(bent).toBeGreaterThan(along!);
+    expect(tilted).toBeCloseTo(along!, 5);
   });
 
   it('keeps the full resolved octave up to detector Nyquist', () => {
     const result = sampleDust(`
       let p = vec3f(0.012, -0.031, 0.006);
       let phase = vec3f(0.3, 1.0, -0.8);
-      result[0] = dust_log_density(p, phase, 0.26 / 120.0, 1.38);
-      result[1] = dust_log_density(p, phase, 0.50 / 120.0, 1.38);
-      result[2] = dust_log_density(p, phase, 0.51 / 120.0, 1.38);
-      result[3] = dust_log_density(p, phase, 0.49 / 240.0, 1.38);
+      result[0] = dust_log_density(p, dust_fibre(p, phase), phase, 0.26 / 120.0, 1.38);
+      result[1] = dust_log_density(p, dust_fibre(p, phase), phase, 0.50 / 120.0, 1.38);
+      result[2] = dust_log_density(p, dust_fibre(p, phase), phase, 0.51 / 120.0, 1.38);
+      result[3] = dust_log_density(p, dust_fibre(p, phase), phase, 0.49 / 240.0, 1.38);
     `);
     expect(result[0]).toBe(result[1]);
     expect(result[1]).not.toBeCloseTo(result[2]!, 5);
@@ -160,7 +180,7 @@ describe('volumetric dust', () => {
 });
 
 it('keeps the resolved chord mean while opening holes and a thick tail', () => {
-  // Sample independent cloud phases across the physical lattice. The five
+  // Sample independent cloud phases across the physical lattice. The three
   // quadrature points dilute the log contrast of the underlying density.
   const n = 4096;
   const vals = sampleDust(

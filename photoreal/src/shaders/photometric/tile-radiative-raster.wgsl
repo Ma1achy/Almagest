@@ -17,7 +17,7 @@
 
 const CHUNK_SIZE: u32 = 64u;
 
-var<workgroup> sh_dust_frame: array<vec3<f32>, 64>;
+var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
 var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
 var<workgroup> sh_flux_qmax: array<vec4<f32>, 64>;
 var<workgroup> sh_kd_seed_idx: array<vec3<u32>, 64>;
@@ -202,7 +202,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       sh_aabb_arch[tid] = vec2<u32>(xb_u, arch_u);
       sh_flux_qmax[tid] = vec4<f32>(pl.flux_arch.xyz, pl.mu_qmax.w);
       if (is_full_scene && (arch_u & 7u) == ARCHETYPE_FRACTAL_DUST) {
-        sh_dust_frame[tid] = dust_axes(pl.a_row0.xyz, pl.a_row1.xyz, pl.a_row2.xyz);
+        // The eye-to-cloud distance is identical for every ray in the tile.
+        // Store it in the padding of the shared axes to bound shell work.
+        let axes = dust_axes(pl.a_row0.xyz, pl.a_row1.xyz, pl.a_row2.xyz);
+        sh_dust_frame[tid] = vec4<f32>(axes, distance(o_ray_const, pl.mu_qmax.xyz));
       }
       sh_kd_seed_idx[tid] = vec3<u32>(bitcast<u32>(pl.a_row0.w), bitcast<u32>(pl.a_row2.w), prim_idx);
       // Precompute workgroup-shared affine ray-whitening basis ONCE per primitive (or store 2D Moffat star centre in sh_u00!)
@@ -388,10 +391,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // larger pixel and must not erase resolved transverse structure.
               var dust_density: f32;
               if (is_ortho) {
-                dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k], phase, detail, inv_s_ortho);
+                dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
               } else {
-                dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k], phase, detail,
-                  t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
+                dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail,
+                  sh_dust_frame[k].w, t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
               }
               acc_emit_tint = vec3<f32>(dust_density);
               acc_m_tau = dust_density;
