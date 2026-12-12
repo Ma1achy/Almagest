@@ -30,6 +30,20 @@ describe('volumetric dust', () => {
     expect(oblique).toBeCloseTo(4 / Math.sqrt(4.75), 6);
   });
 
+  it('retains grazing columns and confines strong ridges to dense gas', () => {
+    const [wing, ridge, grazing, normal] = sampleDust(`
+      result[0] = dust_envelope(5.0, 0.005, 1.0, 0.0, 0.0);
+      result[1] = dust_envelope(5.0, 0.5, 1.0, 0.0, 0.0);
+      result[2] = dust_envelope(1.0, 0.5, 1.0, 1.0, 0.0);
+      result[3] = dust_envelope(1.0, 0.5, 1.0, 1.0, -1.0);
+    `);
+    expect(wing).toBeGreaterThan(1);
+    expect(wing).toBeLessThan(1.5);
+    expect(ridge).toBeCloseTo(5, 6);
+    expect(grazing).toBeCloseTo(1, 6);
+    expect(normal).toBeCloseTo((1 - Math.exp(-2)) / 2, 6);
+  });
+
   it('integrates beyond the midpoint, stays positive and fades unresolved chords', () => {
     const result = sampleDust(`
       let p = vec3f(0.42, 0.23, 0.0);

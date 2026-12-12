@@ -62,8 +62,8 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     barred: 'b5f9916cbe327d00ee9c71b3d6b09420538064ceb518a9d110ca7c39b51daf09',
   };
   it.each([
-    ['spiral', 'adfe4a9131d40ebfb340e94177b236c07fba84e185b9835f878919726dc121cf'],
-    ['barred', 'a0569c32d13fdbacaccd8bc654cb02baec65d15e805e746080afbd459d3fc165'],
+    ['spiral', 'abe3ff0b91d822f2bddc0e316755c1842f6dd97040efbf4df5127bc57fe976b8'],
+    ['barred', 'ea10df591e8326c14e828e2b6f85fd4c825ebf9149a639969e241ccd78e9275e'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
     const nonDust = createHash('sha256');

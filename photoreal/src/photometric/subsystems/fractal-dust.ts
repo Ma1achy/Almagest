@@ -775,7 +775,7 @@ export function emitFractalDustSubsystem(
       // The rest is resolved along the chord, where it cannot move IR power
       // from many faint emitters into a single bright Gaussian.
       mass *= gmcColumn(seed, x, y, z);
-      mass *= 1 - warpTaper * smoothstep01(1.15, 1.6, radius);
+      mass *= 1 - warpTaper * smoothstep01(1.25, 1.8, radius);
     }
     if (redistribute) discMass += entrance * mass;
 
@@ -797,7 +797,10 @@ export function emitFractalDustSubsystem(
     sy = Math.min(sy, limit);
     tauV0 = mass / columnArea(sx, sy, sz);
     const rSph = Math.hypot(x, y, z);
-    const qPah = Math.min(Math.max(0.036 - 0.005 * rSph + (u3 - 0.5) * 0.012, 0.006), 0.045);
+    // The normalised ridges radiate the full IR budget. Calibrate the aromatic
+    // fraction against the NIRCam 3.3 µm excess without scaling the absorbed
+    // luminosity or changing the survey colour mapping.
+    const qPah = Math.min(Math.max(0.02 - 0.003 * rSph + (u3 - 0.5) * 0.012, 0.006), 0.045);
     const logUClamped = Math.min(Math.max(logUmin - gradient * radius, -0.85), 1.35);
     // Starlight is more centrally concentrated than the gas. Effective
     // heating length ~0.69 h_R restores the absorbed radial profile. The same

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-test('renders a bright S5 star field without directional dust streaks', async ({ page }) => {
+test('keeps the S5 dust lane dense without directional streaks', async ({ page }) => {
   await page.setViewportSize({ width: 512, height: 512 });
   await page.goto('/');
   await page.waitForFunction(() => !!window.__galaxyViewer);
@@ -19,17 +19,40 @@ test('renders a bright S5 star field without directional dust streaks', async ({
     });
     viewer.setCameraMode('fly');
     viewer.setCamera({
+      inclDeg: 45,
+      azDeg: 20,
+      paDeg: 0,
+      winding: 1,
+      zoom: 1,
+      baseScale256: 75.9375,
+      persp: 0,
+      panGal: [0, 0, 0],
+      autoPersp: true,
       flyPos: [1.88, -0.36, 0.018],
       flyQuat: [-0.5424252, -0.4484119, -0.4526484, 0.54755],
       fovYDeg: 68,
       nearClip: 0.012,
+      flyBankRad: 0,
+      freeZeroGFly: false,
     });
     for (let i = 0; i < 60; i++) await new Promise(requestAnimationFrame);
+    // Match the golden pass sequence so both measurements use the same
+    // detector footprint and display frame after the linear readback.
+    await viewer.renderSceneLinearB64({
+      width: 512,
+      height: 512,
+      bandIds: ['sdss.g', 'sdss.r', 'sdss.i'],
+      stage: 'raster',
+      geometryPolicy: 'literal',
+    });
+    viewer.setObs({});
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
   });
   // Read the composited display. A projected column misses the bright
   // background stars and the effect of the optical transfer function.
   const png = await page.locator('#galaxy-canvas').screenshot();
-  const { ratio, band } = await page.evaluate(async (data) => {
+  const { ratio, band, centre } = await page.evaluate(async (data) => {
     const image = new Image();
     image.src = 'data:image/png;base64,' + data;
     await image.decode();
@@ -42,20 +65,28 @@ test('renders a bright S5 star field without directional dust streaks', async ({
     };
     let dx = 0,
       dy = 0,
-      sum = 0;
+      sum = 0,
+      centreSum = 0;
     for (let x = 50; x < 460; x++) {
       for (let y = 40; y < 200; y++) {
         if (x > 50) dx += Math.abs(grey(x, y) - grey(x - 1, y));
         if (y > 40) dy += Math.abs(grey(x, y) - grey(x, y - 1));
       }
       for (let y = 220; y < 292; y++) sum += grey(x, y);
+      for (let y = 249; y < 263; y++) centreSum += grey(x, y);
     }
-    return { ratio: dy / (410 * 159) / (dx / (409 * 160)), band: sum / (410 * 72) };
+    return {
+      ratio: dy / (410 * 159) / (dx / (409 * 160)),
+      band: sum / (410 * 72),
+      centre: centreSum / (410 * 14),
+    };
   }, png.toString('base64'));
   expect(ratio).toBeGreaterThanOrEqual(0.95);
   expect(ratio).toBeLessThanOrEqual(1.1);
-  // Anchor mean 97.34. Leave headroom for device and screenshot variation.
-  expect(band).toBeGreaterThan(95);
+  // Match the broad star clouds and the inner degree independently. A
+  // narrow opaque line alone can hide an under-attenuated surrounding band.
+  expect(Math.abs(band - 66.8)).toBeLessThan(6);
+  expect(Math.abs(centre - 53.1)).toBeLessThan(6);
 });
 
 // Use the same filtered RGBA8 volume as the renderer. A synthetic noise

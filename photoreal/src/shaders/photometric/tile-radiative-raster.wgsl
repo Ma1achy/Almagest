@@ -402,12 +402,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 dust_density = mix(dust_density, 1.0, smoothstep(1.6, 7.0, q_perp));
               }
               acc_emit_tint = vec3<f32>(dust_density);
-              // Unresolved opaque knots cover only part of a pixel. For
-              // Poisson clumps of optical depth 2, effective opacity per
-              // unit mass tends to (1 - exp(-2)) / 2. Fade to that limit
-              // as the fine ridges disappear, without dimming IR emission.
-              let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
-              let unresolved = smoothstep(0.00047, 0.00115, pixel) * clamp(detail, 0.0, 1.0);
               let axes = sh_dust_frame[k].xyz;
               let sheet = smoothstep(1.4, 3.2, min(axes.x, axes.y) / axes.z);
               let core = dust_core(u_loc.z, chord_dir.z);
@@ -416,9 +410,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // the cloud subtends a smaller angle.
               let major = max(axes.x, max(axes.y, axes.z));
               let far = select(smoothstep(3.0 * major, 14.0 * major, sh_dust_frame[k].w), 1.0, is_ortho);
-              let smooth_mass = mix(0.20, 0.62, sheet) * far;
-              let cold = mix(1.0, core, sheet);
-              acc_m_tau = mix(dust_density * mix(1.0, 0.43233236, unresolved), cold, smooth_mass);
+              let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+              let unresolved = smoothstep(0.00047, 0.00115, pixel) * clamp(detail, 0.0, 1.0);
+              let envelope = dust_envelope(dust_density, peak_t_pix, far, unresolved, chord_dir.z);
+              // A narrow core keeps the lane continuous. Leave enough mass
+              // at the parent scale height to cover the bulge shoulders.
+              acc_m_tau = mix(envelope, mix(1.0, core, sheet), 0.38 * far);
             } else if (arch == ARCHETYPE_HII_NEBULA) {
               let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
@@ -708,6 +705,19 @@ fn dust_sample(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
   return exp(sig * (field * 5.0) - strength * strength * bias);
 }
 
+// Retain the analytic column in tenuous wings. Otherwise a single
+// intermittent ridge can appear as a detached opaque knot. Nearby shells
+// sample fewer independent structures, so temper their contrast too.
+fn dust_envelope(density: f32, tau: f32, far: f32, unresolved: f32, dir_z: f32) -> f32 {
+  let contrast = mix(0.12, mix(0.24, 1.0, far), smoothstep(0.01, 0.18, tau));
+  let envelope = mix(1.0, density, contrast);
+  // Approximate gaps between unresolved knots with the Poisson opacity
+  // (1 - exp(-2)) / 2. Grazing chords cross overlapping ridges, so fade
+  // back to full coverage along the layer. Emissivity uses the full mass.
+  let gaps = smoothstep(0.2, 0.95, abs(dir_z));
+  return envelope * mix(1.0, 0.43233236, unresolved * gaps);
+}
+
 // Embed a cold layer of one quarter the parent height in flattened clouds.
 // In whitened coordinates its density relative to the envelope is
 // 4 exp(-7.5 z²). Average over z = centre_z + t dir_z with t ~ N(0, 1).
@@ -751,17 +761,20 @@ fn dust_foreground(
   if (distance >= 3.5 * major) { return far_density; }
   let sigma = length(direction * frame);
   let blend = smoothstep(2.5 * major, 3.5 * major, distance);
-  let spacing = (distance + 2.0 * major - near) / 6.0;
+  // Closely spaced shells keep a single local ridge from dominating
+  // the narrow foreground column when the eye lies inside the cloud.
+  const shells = 10u;
+  let spacing = (distance + 2.0 * major - near) / f32(shells);
   var norm = 0.0;
   var density = 0.0;
-  for (var j = 0u; j < 6u; j++) {
+  for (var j = 0u; j < shells; j++) {
     let t = near + (f32(j) + 0.5) * spacing;
     let node = (t - depth) / sigma;
     // Beyond 4.292 sigma the Gaussian weight is below 1e-4.
     if (abs(node) > 4.291932) { continue; }
     let weight = exp(-0.5 * node * node);
     // Increase the local correlation length equally in all directions.
-    let p = (centre + node * direction) * frame * 0.85;
+    let p = (centre + node * direction) * frame * 0.62;
     density += weight * dust_sample(p, phase, t * angular_pixel, detail);
     norm += weight;
   }
