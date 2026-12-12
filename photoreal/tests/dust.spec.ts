@@ -163,8 +163,7 @@ test('preserves mean dust density across the detector footprints', async ({ page
           let i = id.x % 65536u;
           let phase = fract(vec3f(0.75487766, 0.56984029, 0.438579) * f32(i + 1u)) * 6.28 - 3.14;
           let pixels = array<f32, 8>(0.00005, 0.00022, 0.00045, 0.00064, 0.00081, 0.00098, 0.00115, 0.004);
-          result[id.x] = dust_chord(vec3f(0.14, 0, 0.2), vec3f(0, 1, 0),
-            vec3f(0.1, 0.05, 0.01), phase, 1.38, pixels[id.x / 65536u]);
+          result[id.x] = dust_sample(vec3f(0.014, 0.05, 0.002), phase, pixels[id.x / 65536u], 1.38);
         }`,
         [texture, sampler, { buffer: out }],
         8192,
@@ -176,14 +175,20 @@ test('preserves mean dust density across the detector footprints', async ({ page
       return Array.from({ length: 8 }, (_, j) => {
         const a = arr.slice(65536 * j, 65536 * (j + 1)).sort();
 
-        return { mean: a.reduce((x, y) => x + y) / a.length, low: a[6553]!, high: a[64880]! };
+        const logs = a.map(Math.log);
+        const centre = logs.reduce((x, y) => x + y) / a.length;
+        return {
+          mean: a.reduce((x, y) => x + y) / a.length,
+          sigmaLn: Math.sqrt(logs.reduce((v, x) => v + (x - centre) ** 2, 0) / a.length),
+        };
       });
     },
     [read('bake-turbulence-3d'), raster.slice(raster.indexOf('fn dust_texture'))] as const,
   );
   for (const profile of profiles) {
-    expect(Math.abs(profile.mean - 1)).toBeLessThan(0.08);
-    expect(profile.low).toBeLessThan(0.15);
-    expect(profile.high).toBeGreaterThan(4);
+    expect(Math.abs(profile.mean - 1)).toBeLessThan(0.025);
+    expect(profile.sigmaLn).toBeLessThanOrEqual(1);
+    // Keep a resolved residual at every band transition.
+    expect(profile.sigmaLn).toBeGreaterThan(0.85);
   }
 });

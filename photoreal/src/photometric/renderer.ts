@@ -331,7 +331,7 @@ export interface ParityFixtureInput {
 }
 
 /** The raster stage reads tiled transport before extra scattering and sky composition. */
-export type LinearSceneStage = LinearTapName;
+export type LinearSceneStage = LinearTapName | 'tauV';
 
 export class PhotometricGalaxyRenderer {
   private canvas: HTMLCanvasElement;
@@ -1354,7 +1354,7 @@ export class PhotometricGalaxyRenderer {
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
     // The last word selects display debug output or the mode-2 readback stage.
-    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage].stageWord : dbgMode >>> 0;
+    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage === 'tauV' ? 'raster' : linearStage].stageWord : dbgMode >>> 0;
 
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain);
@@ -2586,7 +2586,7 @@ export class PhotometricGalaxyRenderer {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
-    if (stage !== 'scene' && stage !== 'raster' && stage !== 'optics') {
+    if (stage !== 'tauV' && stage !== 'scene' && stage !== 'raster' && stage !== 'optics') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);
     }
     if (
@@ -2675,7 +2675,7 @@ export class PhotometricGalaxyRenderer {
     );
     this.ensureBindGroups();
 
-    const tap = LINEAR_TAPS[stage];
+    const tap = LINEAR_TAPS[stage === 'tauV' ? 'raster' : stage];
     const needsExtraScattering = tap.extraScattering && (obs.godRayStrength ?? 0.85) > 1e-3;
     const volWanted =
       params.subjectMode !== 'star' &&
@@ -2686,7 +2686,7 @@ export class PhotometricGalaxyRenderer {
       params.subjectMode !== 'artefact' &&
       needsExtraScattering;
 
-    const linTex = this.device.createTexture({
+    const linTex = stage === 'tauV' ? null : this.device.createTexture({
       size: [w, h, 1],
       format: 'rgba32float',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
@@ -2738,20 +2738,30 @@ export class PhotometricGalaxyRenderer {
         points,
       );
     }
-    ctx.linearTarget = linTex;
-    ctx.linearReadback = { buffer: readBuf, bytesPerRow };
-    linearGraph.execute(enc, ctx);
+    if (linTex) {
+      ctx.linearTarget = linTex;
+      ctx.linearReadback = { buffer: readBuf, bytesPerRow };
+      linearGraph.execute(enc, ctx);
+    } else {
+      // The raw raster stores accum_tau_v in w, before scattering and optics.
+      ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
+      fixtureGraph.execute(enc, ctx);
+    }
     this.device.queue.submit([enc.finish()]);
 
     await readBuf.mapAsync(GPUMapMode.READ);
     const mapped = new Float32Array(readBuf.getMappedRange());
-    const floatsPerRow = bytesPerRow / 4;
-    const planar = new Float32Array(3 * h * w);
+    const floatsPerRow = linTex ? bytesPerRow / 4 : w * 4;
+    const planar = new Float32Array((linTex ? 3 : 1) * h * w);
     for (let y = 0; y < h; y++) {
       const rowBase = y * floatsPerRow;
       for (let x = 0; x < w; x++) {
         const pix = y * w + x;
         const src = rowBase + x * 4;
+        if (!linTex) {
+          planar[pix] = mapped[src + 3]!;
+          continue;
+        }
         planar[0 * h * w + pix] = mapped[src + 0] ?? 0;
         planar[1 * h * w + pix] = mapped[src + 1] ?? 0;
         planar[2 * h * w + pix] = mapped[src + 2] ?? 0;
@@ -2759,7 +2769,7 @@ export class PhotometricGalaxyRenderer {
     }
     readBuf.unmap();
     readBuf.destroy();
-    linTex.destroy();
+    linTex?.destroy();
     return planar;
   }
 

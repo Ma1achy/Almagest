@@ -37,7 +37,7 @@ function ensureDustScratch(n: number): Float32Array {
 
 // The raster and extinction volume define tau along the shortest principal
 // axis. Integrating over the other two gives mass up to a common 2π / κ.
-function columnArea(sx: number, sy: number, sz: number): number {
+export function columnArea(sx: number, sy: number, sz: number): number {
   return (sx * sy * sz) / Math.min(sx, sy, sz);
 }
 
@@ -94,7 +94,7 @@ export function emitFractalDustSubsystem(
   nMaxPool: number,
   absorbedBolLum1e6Lsun: number,
   exactBudgetMode = false,
-): void {
+): number {
   const p = ctx.params;
   const dustStr = Math.min(Math.max(p.dust, 0.0), 1.6);
   if (
@@ -103,7 +103,7 @@ export function emitFractalDustSubsystem(
     p.subjectMode === 'star' ||
     p.subjectMode === 'artefact'
   ) {
-    return;
+    return 0;
   }
 
   const seed = p.seed >>> 0;
@@ -113,7 +113,7 @@ export function emitFractalDustSubsystem(
   const gActivate = exactBudgetMode ? 1.0 : Math.pow(Math.min(dustStr / 0.22, 1.0), 0.55);
   const nEff = gActivate * nMaxPool;
   const nActive = exactBudgetMode ? nMaxPool : Math.min(nMaxPool, Math.ceil(nEff));
-  if (nActive <= 0) return;
+  if (nActive <= 0) return 0;
 
   // Compact nuclear structures retain their confinement. The old disc widths
   // below also set the reference column budget before redistribution.
@@ -148,6 +148,7 @@ export function emitFractalDustSubsystem(
   };
 
   const scratch = ensureDustScratch(nMaxPool);
+  let fixedBudget = 0;
   let discBudget = 0;
   let discMass = 0;
   let discIR = 0;
@@ -750,6 +751,7 @@ export function emitFractalDustSubsystem(
     const radius = Math.hypot(x, y);
     const redistribute = midplane !== undefined || nuclear;
     if (redistribute) discBudget += entrance * mass;
+    else fixedBudget += entrance * mass;
     // Reweight the native proposals in place. The diffuse proposal falls as
     // exp(-r/0.4) and its peak column as exp(-0.32r), so adding 2.1 to
     // the exponent gives a scale length of 1.39 before taper and cloud area.
@@ -865,4 +867,7 @@ export function emitFractalDustSubsystem(
       seedId: 100000 + i,
     });
   }
+  // Independent of redistribution and half packing. κ_V is still unknown,
+  // so conserve integrated optical depth (scene units squared).
+  return 2 * Math.PI * (discBudget + fixedBudget);
 }

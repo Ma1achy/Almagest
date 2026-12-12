@@ -624,7 +624,7 @@ export const LINEAR_TAPS = {
   raster: { resource: 'linearReadback', stageWord: 1, extraScattering: false },
   [STAGE_TAPS.telescope]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
   scene: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
-} as const satisfies Record<SessionLinearTap, unknown>;
+} as const satisfies Record<Exclude<SessionLinearTap, 'tauV'>, unknown>;
 export type LinearTapName = keyof typeof LINEAR_TAPS;
 
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(

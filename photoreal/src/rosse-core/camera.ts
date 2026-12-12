@@ -45,7 +45,7 @@ export interface CameraState {
   autoPersp?: boolean;
   /** Runtime smoothed 3D velocity vector in h_R / s for exponential SpaceEngine accel/decel. */
   flyVel?: [number, number, number];
-  /** If true (default), scales flight speed automatically across 100 kpc -> 1 pc by distance to nearest structure. */
+  /** If true (default), scales flight speed automatically by distance to nearest structure. */
   autoDistanceSpeed?: boolean;
   /** Active smooth C2 "Go To" autopilot trajectory (cancelled automatically on manual WASD / drag input). */
   goToFlight?: GoToFlightState | null;
@@ -124,8 +124,8 @@ function quatSlerp(
 }
 
 /**
- * Estimate 3D distance in h_R (`1 h_R ~ 3.5 kpc`; `2.86e-4 h_R ~ 1 pc`; `28.5 h_R ~ 100 kpc`)
- * from `pos` to the nearest galaxy structure (nucleus, thin disc/arms, or local star cluster/H II anchor).
+ * Estimate distance in scene units (legacy h_R). Multiply by the galaxy’s kpcPerUnit for kpc.
+ * Distance from `pos` to the nearest galaxy structure (nucleus, thin disc/arms, or local star cluster/H II anchor).
  */
 export function estimateNearestStructureDistanceHr(
   pos: readonly [number, number, number],
@@ -136,8 +136,8 @@ export function estimateNearestStructureDistanceHr(
   const rCore = Math.max(Math.hypot(rCyl, z) - 0.015, 2.8e-4);
   const dDiscEnv = Math.hypot(Math.max(rCyl - 3.1, 0), Math.max(Math.abs(z) - 0.018, 0));
 
-  // Inside the disc midplane, baseline distance to typical local arm/interarm cloud scale is ~0.045 h_R (~150 pc),
-  // dropping smoothly to < 2.8e-4 h_R (~1 pc) as the camera approaches the nucleus or any 3D cluster/nebula anchor!
+  // Inside the disc midplane, baseline distance to typical local arm/interarm cloud scale is ~0.045 h_R,
+  // dropping smoothly to < 2.8e-4 h_R as the camera approaches the nucleus or any 3D cluster/nebula anchor!
   let minDist = Math.min(rCore, Math.max(dDiscEnv, 0.045 + 0.025 * rCyl));
   if (anchors && anchors.length > 0) {
     for (let i = 0; i < anchors.length; i++) {
@@ -150,18 +150,14 @@ export function estimateNearestStructureDistanceHr(
 }
 
 /**
- * SpaceEngine-style multi-decade logarithmic/power speed factor across 100 kpc (28.5 h_R) -> 1 pc (2.86e-4 h_R):
- *   - At 28.5 h_R (~100 kpc): ~6.8x base speed (~12 h_R/s -> cross 100 kpc in ~8 s)
- *   - At 1.5 h_R (~5 kpc):    ~0.85x base speed
- *   - At 0.05 h_R (~175 pc):  ~0.085x base speed (smooth arm flight)
- *   - At 2.86e-4 h_R (~1 pc): ~0.0018x base speed (sub-parsec cluster inspection without overshooting!)
+ * Flight speed stays in scene units so a change of physical scale preserves the camera path.
  */
 export function computeDistanceScaledSpeedMult(distHr: number): number {
   const d = Math.min(Math.max(distHr, 2.8e-4), 45.0);
   return Math.min(Math.max(0.64 * Math.pow(d, 0.74), 0.0016), 9.5);
 }
 
-/** Adaptive pinhole near-clip distance (down to 2.0e-4 h_R < 0.7 pc at close range -> zero splat clipping!). */
+/** Adaptive pinhole near-clip distance (down to 2.0e-4 h_R at close range -> zero splat clipping!). */
 export function computeAdaptiveNearClipHr(
   cam: CameraState,
   anchors?: readonly StructureAnchor3D[],
@@ -172,7 +168,7 @@ export function computeAdaptiveNearClipHr(
   }
   const dStruct = estimateNearestStructureDistanceHr(cam.flyPos, anchors);
   const baseNear = cam.nearClip ?? 0.012;
-  // Only pull nearClip below `baseNear` when physically within `2.8 * baseNear` (~115 pc) of a structure/cluster!
+  // Only pull nearClip below `baseNear` when physically within `2.8 * baseNear` of a structure/cluster!
   return Math.min(baseNear, Math.max(2.0e-4, dStruct * 0.36));
 }
 
@@ -912,7 +908,7 @@ export function stepFlyCamera(
   }
 
   // Translation: W/S along forward (-back), D/A along right, Space (+up = -down) / Shift (-up = +down)
-  // Smooth exponential acceleration & deceleration + automatic logarithmic distance-to-structure scaling (100 kpc -> 1 pc)!
+  // Smooth exponential acceleration & deceleration + automatic logarithmic distance-to-structure scaling.
   const fIn = input.forward;
   const rIn = input.right;
   const uIn = input.up;

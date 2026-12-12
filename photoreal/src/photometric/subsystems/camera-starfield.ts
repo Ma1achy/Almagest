@@ -467,7 +467,7 @@ function evalLocalGalaxyDensity3D(
 
 /**
  * 15-level SpaceEngine geometric clipmap covering 1.35x .. 16,384x+ zoom
- * (cellSize = 0.80 h_R ~ 3.2 kpc down to 4.88e-5 h_R ~ 0.18 pc!).
+ * Cell sizes run from 0.80 to 4.88e-5 scene units. Multiply by kpcPerUnit for kpc.
  */
 const CLIPMAP_LEVELS: readonly {
   level: number;
@@ -1265,7 +1265,7 @@ export class CameraStarfieldRefiner {
     const hzDisc = Math.max(p.thick * 0.62, 0.018);
     const slabFill = Math.min(1.0, (2.2 * hzDisc) / Math.max(cellSize, 1e-5));
     const effectiveDens = peakDens.totalDens * (0.35 + 0.65 * slabFill);
-    // Multiscale volume-density taper at sub-50 pc shells (level >= 7): keeps S3-S5 (L1..L6) densely populated
+    // Multiscale volume-density taper at fine shells (level >= 7): keeps S3-S5 (L1..L6) densely populated
     // while preventing sub-parsec L8..L15 cells from exceeding physical parsec density or flooding the camera near-plane!
     const subParsecVolTaper = level <= 6 ? 1.0 : Math.max(0.06, Math.pow(0.58, level - 6));
     const fieldTargetStars = Math.min(76, Math.max(0, Math.round(effectiveDens * 68 * subParsecVolTaper)));

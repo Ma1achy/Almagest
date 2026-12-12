@@ -78,7 +78,7 @@ export interface LinearReadbackOptions {
  * declaration or null, and `pixelScaleBasis` says which.
  */
 export interface ReadbackUnits {
-  fluxUnit: 'zoom-relative';
+  fluxUnit: 'zoom-relative' | 'dimensionless';
   pixelScaleArcsec: number | null;
   pixelScaleBasis: 'caller-declared' | 'unset';
 }
@@ -433,9 +433,10 @@ export class RendererSession {
 
   // ------------------------------------------------------------------ readback
 
-  /** Render the current view offscreen into a planar (3, H, W) linear image at `stage`. */
+  /** Render the current view offscreen into a planar linear image (one plane for τ_V, three for RGB) at `stage`. */
   async readback(options?: LinearReadbackOptions): Promise<LinearReadback> {
     const units = readbackUnits(options);
+    if (options?.stage === 'tauV') units.fluxUnit = 'dimensionless';
     const prevScripted = this.scriptedRafActive;
     this.scriptedRafActive = true;
     try {
@@ -476,7 +477,7 @@ export interface EncodedReadback extends ReadbackUnits {
 
 export function encodeReadback(r: LinearReadback): EncodedReadback {
   return {
-    shape: [3, r.height, r.width],
+    shape: [r.stage === 'tauV' ? 1 : 3, r.height, r.width],
     b64: planarToBase64(r.planar),
     stage: r.stage,
     fluxUnit: r.fluxUnit,

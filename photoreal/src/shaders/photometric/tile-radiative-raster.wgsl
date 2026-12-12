@@ -392,30 +392,36 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // The thin wings converge to the analytic envelope. Skip
               // the texture reads there and fade out isolated peaks.
               var dust_density = 1.0;
-              if (q_perp < 7.0) {
+              if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
                 } else {
                   dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail,
                     sh_dust_frame[k].w, t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
                 }
-                dust_density = mix(dust_density, 1.0, smoothstep(1.6, 7.0, q_perp));
+                dust_density = mix(dust_density, 1.0, smoothstep(select(1.6, 2.4, CONFINE_DUST), dust_limit(), q_perp));
               }
               acc_emit_tint = vec3<f32>(dust_density);
-              let axes = sh_dust_frame[k].xyz;
-              let sheet = smoothstep(1.4, 3.2, min(axes.x, axes.y) / axes.z);
-              let core = dust_core(u_loc.z, chord_dir.z);
-              // The closed form assumes an entire Gaussian chord. Near
-              // the eye defer to the clipped shells, blending back as
-              // the cloud subtends a smaller angle.
-              let major = max(axes.x, max(axes.y, axes.z));
-              let far = select(smoothstep(3.0 * major, 14.0 * major, sh_dust_frame[k].w), 1.0, is_ortho);
-              let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
-              let unresolved = smoothstep(0.00047, 0.00115, pixel) * clamp(detail, 0.0, 1.0);
-              let envelope = dust_envelope(dust_density, peak_t_pix, far, unresolved, chord_dir.z);
-              // A narrow core keeps the lane continuous. Leave enough mass
-              // at the parent scale height to cover the bulge shoulders.
-              acc_m_tau = mix(envelope, mix(1.0, core, sheet), 0.38 * far);
+              if (CONFINE_DUST) {
+                // The same unit-mean field modulates mass and emissivity.
+                // Do not renormalise unresolved columns or add a second sheet.
+                acc_m_tau = dust_density;
+              } else {
+                let axes = sh_dust_frame[k].xyz;
+                let sheet = smoothstep(1.4, 3.2, min(axes.x, axes.y) / axes.z);
+                let core = dust_core(u_loc.z, chord_dir.z);
+                // The closed form assumes an entire Gaussian chord. Near
+                // the eye defer to the clipped shells, blending back as
+                // the cloud subtends a smaller angle.
+                let major = max(axes.x, max(axes.y, axes.z));
+                let far = select(smoothstep(3.0 * major, 14.0 * major, sh_dust_frame[k].w), 1.0, is_ortho);
+                let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+                let unresolved = smoothstep(0.00047, 0.00115, pixel) * clamp(detail, 0.0, 1.0);
+                let envelope = dust_envelope(dust_density, peak_t_pix, far, unresolved, chord_dir.z);
+                // A narrow core keeps the lane continuous. Leave enough mass
+                // at the parent scale height to cover the bulge shoulders.
+                acc_m_tau = mix(envelope, mix(1.0, core, sheet), 0.38 * far);
+              }
             } else if (arch == ARCHETYPE_HII_NEBULA) {
               let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
@@ -693,6 +699,19 @@ fn dust_sample(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
       field += micro * dot(c.xy - 0.5, vec2f(0.75, 0.44));
     }
   }
+  if (CONFINE_DUST) {
+    // Budget only sub-splat variance. The three filtered bands have
+    // different powers. Normalise their sum before spending the budget.
+    // Measured over 65,536 uniform phases of the filtered RGBA8 bake.
+    let variance = 0.0630 + 0.0436 * fine * fine + 0.0319 * micro * micro;
+    let centre = -0.1544 - 0.1307 * fine - 0.1058 * micro;
+    let strength = clamp(detail / 1.38, 0.0, 1.0) * (1.0 - smoothstep(0.006, 0.020, pixel));
+    let sigma = 0.96 * strength;
+    // Third cumulant of the skewed ridges corrects the lognormal mean.
+    let bias = sigma * sigma * (0.5 - (0.042 - 0.014 * fine - 0.005 * micro) * sigma);
+    return exp(sigma * (field - centre) * inverseSqrt(variance) - bias);
+  }
+  // Round 8 reference for comparisons before the golden rebaseline.
   // Keep contrast as the finer bands fade. The baked ridges are skewed,
   // so the Gaussian log-normal correction would change the mean column.
   // Fit log(mean(exp(sig * field))) over uniformly phased GPU samples
@@ -737,8 +756,9 @@ fn dust_chord(
   // Elongate the distant ridges along the cloud tangent. Nearby shells
   // retain the isotropic field to avoid directional aliasing.
   let stretched = frame * vec3f(0.68, 0.95, 1.0);
-  let a = dust_sample((centre + direction) * stretched, phase, pixel, detail);
-  let b = dust_sample((centre - direction) * stretched, phase, pixel, detail);
+  let band = dust_frequency(frame);
+  let a = dust_sample((centre + direction) * stretched * band, phase, pixel * band, detail);
+  let b = dust_sample((centre - direction) * stretched * band, phase, pixel * band, detail);
   return 0.5 * (a + b);
 }
 
@@ -763,6 +783,7 @@ fn dust_foreground(
   let blend = smoothstep(2.5 * major, 3.5 * major, distance);
   // Closely spaced shells keep a single local ridge from dominating
   // the narrow foreground column when the eye lies inside the cloud.
+  let band = dust_frequency(frame);
   const shells = 10u;
   let spacing = (distance + 2.0 * major - near) / f32(shells);
   var norm = 0.0;
@@ -775,9 +796,25 @@ fn dust_foreground(
     let weight = exp(-0.5 * node * node);
     // Increase the local correlation length equally in all directions.
     let p = (centre + node * direction) * frame * 0.62;
-    density += weight * dust_sample(p, phase, t * angular_pixel, detail);
+    density += weight * dust_sample(p * band, phase, t * angular_pixel * band, detail);
     norm += weight;
   }
   if (norm == 0.0) { return 1.0; }
   return mix(density / norm, far_density, blend);
+}
+
+// A compile-time switch keeps the round 8 reference out of the hot path.
+const CONFINE_DUST = true;
+
+fn dust_limit() -> f32 {
+  // q is squared perpendicular distance in whitened splat coordinates.
+  return select(7.0, 3.0, CONFINE_DUST);
+}
+
+// The coarsest baked period is 1 / (4 * 3 * 2.1) scene units. Keep
+// even the stretched ridges below the cloud diameter and scale the
+// detector footprint with them, so unresolved structure tends to unity.
+fn dust_frequency(frame: vec3f) -> f32 {
+  let radius = max(frame.x, max(frame.y, frame.z));
+  return select(1.0, max(1.7, 0.032 / max(radius, 1e-6)), CONFINE_DUST);
 }

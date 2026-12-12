@@ -60,12 +60,14 @@ export interface GeneratedSplatBuffers {
   resolvedStarLum1e6LsunR: number;
   absorbedBol1e6Lsun: number;
   emittedIr1e6Lsun: number;
+  /** Pre-redistribution integral of τ_V in canonical scene units squared. */
+  dustColumnBudget: number;
   hRDust: number;
   hZDust: number;
   ringREff: number;
 }
 
-function f16BitsToF32(h: number): number {
+export function f16BitsToF32(h: number): number {
   const s = (h & 0x8000) !== 0 ? -1 : 1;
   const e = (h >>> 10) & 0x1f;
   const m = h & 0x03ff;
@@ -182,6 +184,7 @@ function composeSceneSplats(
     resolvedStarLum1e6LsunR: resolved,
     absorbedBol1e6Lsun: absorbed,
     emittedIr1e6Lsun: emittedIr,
+    dustColumnBudget: parts.reduce((sum, part) => sum + part.dustColumnBudget, 0),
     hRDust: first.hRDust,
     hZDust: first.hZDust,
     ringREff: first.ringREff,
@@ -278,6 +281,7 @@ export function generateGalaxySplats(
       resolvedStarLum1e6LsunR: 0,
       absorbedBol1e6Lsun: 0,
       emittedIr1e6Lsun: 0,
+      dustColumnBudget: 0,
       hRDust: 1.25,
       hZDust: 0.04,
       ringREff: 1.0,
@@ -414,8 +418,9 @@ export function generateGalaxySplats(
     nDustMaxPool > 0 ? 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6)) : 0.0;
   const absorbedBol = totalBolStellar * meanAbsFrac;
 
+  let dustColumnBudget = 0;
   if (nDustMaxPool > 0) {
-    emitFractalDustSubsystem(writer, ctx, nDustMaxPool, absorbedBol, exactBudgetMode);
+    dustColumnBudget = emitFractalDustSubsystem(writer, ctx, nDustMaxPool, absorbedBol, exactBudgetMode);
   }
 
   // Foreground sources belong to the observer and keep the full scene normalisation.
@@ -472,6 +477,7 @@ export function generateGalaxySplats(
     absorbedBol1e6Lsun: absorbedBol,
     emittedIr1e6Lsun: nDustMaxPool > 0 ? absorbedBol : 0,
     hRDust: 1.25,
+    dustColumnBudget,
     hZDust: Math.max(params.thick * 0.34, 0.022),
     ringREff: Math.max(params.ringR, 0.45),
   };

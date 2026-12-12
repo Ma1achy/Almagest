@@ -1,3 +1,4 @@
+import { galaxyUnits } from '../scene/units';
 import { TIERS } from '../generated/config';
 import defaults from '../procedural_defaults.json';
 import { randF32 } from '../../rosse-core/rng';
@@ -135,6 +136,7 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
 }
 
 export interface GalaxyStructureContext {
+  readonly units: ReturnType<typeof galaxyUnits>;
   params: ProceduralGalaxyParams;
   armsEff: number;
   winding: 1 | -1;
@@ -384,6 +386,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams): Gal
   }
 
   const ctxObj: GalaxyStructureContext = {
+    units: galaxyUnits(params.intrinsicLum1e6LsunR),
     params,
     armsEff,
     winding,

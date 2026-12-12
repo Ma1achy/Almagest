@@ -61,6 +61,16 @@ describe('volumetric dust', () => {
     expect(result[2]).toBe(1);
   });
 
+  it('keeps sub-splat detail inside the projected core', () => {
+    const [limit, fine, coarse] = sampleDust(`
+      result[0] = dust_limit();
+      result[1] = dust_frequency(vec3f(0.01));
+      result[2] = dust_frequency(vec3f(0.05));
+    `);
+    expect(limit).toBe(3);
+    expect(fine).toBeGreaterThan(coarse!);
+  });
+
   it('integrates symmetrically with equal weights at one sigma', () => {
     const [forward, reverse, plus, minus] = sampleDust(`
       let p = vec3f(0.1, -0.2, 0.3);
@@ -69,9 +79,10 @@ describe('volumetric dust', () => {
       let phase = vec3f(1.0, 0.3, -1.0);
       result[0] = dust_chord(p, d, f, phase, 1.3, 0.00015);
       result[1] = dust_chord(p, -d, f, phase, 1.3, 0.00015);
-      let stretched = f * vec3f(0.68, 0.95, 1.0);
-      result[2] = dust_sample((p + d) * stretched, phase, 0.00015, 1.3);
-      result[3] = dust_sample((p - d) * stretched, phase, 0.00015, 1.3);
+      let band = dust_frequency(f);
+      let stretched = f * vec3f(0.68, 0.95, 1.0) * band;
+      result[2] = dust_sample((p + d) * stretched, phase, 0.00015 * band, 1.3);
+      result[3] = dust_sample((p - d) * stretched, phase, 0.00015 * band, 1.3);
     `);
     expect(forward).toBe(reverse);
     expect(plus).not.toBeCloseTo(minus!, 4);
