@@ -142,6 +142,8 @@ export class GpuContext {
   compactSort = false;
   frames = 0;
   onChange = () => {};
+  // Unlike the backoff counter this survives successful frames and lease changes.
+  private recoveryCount = 0;
   private failures = 0;
   private pressure = 0;
   private timer?: ReturnType<typeof setTimeout>;
@@ -157,7 +159,24 @@ export class GpuContext {
     private readonly discard: () => void,
     private readonly status: Status,
     readonly notice: (message: string) => void,
+    // Set by the golden harness at build time, before the first app or headless frame.
+    readonly captureMode = import.meta.env.VITE_ROSSE_CAPTURE === '1',
   ) {}
+
+  get telemetry() {
+    return {
+      captureMode: this.captureMode,
+      gpuTier: this.lease?.tier ?? null,
+      reducedFeatures: this.reducedFeatures,
+      recoveryCount: this.recoveryCount,
+    };
+  }
+
+  downgrade(message: string) {
+    // The batch renderer collects console warnings, including after its last telemetry poll.
+    console.warn('[Rosse GPU]', message);
+    this.notice(message);
+  }
 
   setPaused(paused: boolean) {
     if (paused === this.paused) return;
@@ -234,7 +253,8 @@ export class GpuContext {
       await lease.settled();
       if (!current()) return;
       this.phase = 'ready';
-      if (tier) this.notice(`${this.reason || 'Graphics limits'} — reduced splat budget, tile cache and resolution (level ${tier}).`);
+      if (this.reducedFeatures) this.downgrade('Optional GPU features disabled after device request failed.');
+      if (tier) this.downgrade(`${this.reason || 'Graphics limits'} — reduced splat budget, tile cache and resolution (level ${tier}).`);
       this.onChange();
     } catch (error) {
       fail(error);
@@ -250,12 +270,14 @@ export class GpuContext {
     }
     if (message.includes('HDR') || message.includes('Pipeline skyDisplayPipe')) {
       this.forceSdr = true;
-      this.notice('Extended range unavailable — using SDR.');
+      this.downgrade('Extended range unavailable — using SDR.');
     }
     if (error instanceof MemoryPressure || error instanceof RangeError || /out of memory/i.test(message)) {
       this.pressure = Math.min(2, (this.lease?.tier ?? this.pressure) + 1);
       this.reason = message || 'Memory pressure';
     }
+    this.recoveryCount++;
+    console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);
     this.release();
     this.slowFrames = 0;
     if (++this.failures > 3) {
@@ -298,7 +320,8 @@ export class GpuContext {
       this.frames++;
       this.failures = 0;
       this.status('');
-      if (this.paused || epoch !== this.pauseEpoch) return;
+      // Capture still waits for the fence and validation, and handles real failures.
+      if (this.captureMode || this.paused || epoch !== this.pauseEpoch) return;
       this.slowFrames = elapsed > 900 ? this.slowFrames + 1 : 0;
       if (this.slowFrames >= 2 && lease.tier < 2) lease.fail(new MemoryPressure('Slow graphics frames'));
     }, lease.fail);
@@ -307,10 +330,11 @@ export class GpuContext {
   inject(fault: Fault) {
     switch (fault) {
       case 'destroy': this.lease?.device.destroy(); return;
-      case 'hdr': this.forceSdr = true; this.notice('Extended range unavailable — using SDR.'); this.onChange(); return;
+      case 'hdr': this.forceSdr = true; this.downgrade('Extended range unavailable — using SDR.'); this.onChange(); return;
       case 'heap': this.fail(new RangeError('Catalogue allocation failed')); return;
-      case 'oom': case 'map': case 'slow':
-        this.fail(new MemoryPressure({oom: 'GPU memory pressure', map: 'Readback mapping failed', slow: 'Slow graphics frames'}[fault]));
+      case 'slow': if (!this.captureMode) this.fail(new MemoryPressure('Slow graphics frames')); return;
+      case 'oom': case 'map':
+        this.fail(new MemoryPressure({oom: 'GPU memory pressure', map: 'Readback mapping failed'}[fault]));
         return;
       default: this.fault = fault; this.fail('Graphics device lost');
     }

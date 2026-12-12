@@ -1557,17 +1557,7 @@ export class RenderResources {
       return;
     }
 
-    const scrubBudgets = interactiveScrub ? tierBudgets(params.qualityTier, true) : null;
-    const effParams =
-      scrubBudgets && params.nStellar > 1800
-        ? {
-            ...params,
-            nStellar: Math.min(params.nStellar, scrubBudgets.nStellarMacro),
-            nDustEmit: params.nDustEmit > 0 ? Math.min(params.nDustEmit, scrubBudgets.nDustMacro) : 0,
-          }
-        : params;
-
-    const key = `${interactiveScrub ? 'scrub:' : 'full:'}${JSON.stringify(effParams)}`;
+    const key = `${interactiveScrub ? 'scrub:' : 'full:'}${JSON.stringify(params)}`;
     if (key === this.lastModelKey && this.currentData) {
       if (paramsEpoch !== undefined) this.lastParamsEpoch = paramsEpoch;
       this.lastInteractiveScrub = interactiveScrub;
@@ -1577,7 +1567,7 @@ export class RenderResources {
     // The CPU catalogue survives a reset. GPU residency and LOD weights
     // must still be rebuilt, even on a catalogue hit.
     const data = this.catalogue.key === key && this.catalogue.data
-      ? this.catalogue.data : generateProceduralSplats(effParams);
+      ? this.catalogue.data : generateProceduralSplats(params);
     this.catalogue.key = key;
     this.catalogue.data = data;
     this.currentData = data;
@@ -2094,7 +2084,7 @@ export class RenderResources {
           navigator.gpu.getPreferredCanvasFormat(), gamut, hdr));
       if (hdr && output.encoding === 'sdr') {
         this.owner.forceSdr = true;
-        this.owner.notice('Extended range unavailable — using SDR.');
+        this.owner.downgrade('Extended range unavailable — using SDR.');
       }
       this.outputRequest = request;
       this.gamut = output.gamut;

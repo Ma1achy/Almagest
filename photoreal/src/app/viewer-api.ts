@@ -7,7 +7,6 @@ import {
   PhotometricGalaxyRenderer,
   type BenchmarkSequenceResult,
   type CpuStageTimingsMs,
-  type FrameTelemetry,
   type GpuPassTimingsMs,
 } from '../photometric/renderer';
 
@@ -19,7 +18,7 @@ export interface GalaxyViewerApi {
     camera: CameraState;
     obs: ObsState;
     debug: DebugOverlayConfig;
-    lastTelemetry: FrameTelemetry | null;
+    lastTelemetry: RendererSession['telemetry'];
     perfSnapshot: PerfMonitorSnapshot;
     guiHidden: boolean;
   };
@@ -92,7 +91,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
       camera,
       obs,
       debug: debugCfg,
-      lastTelemetry: session.lastTelemetry,
+      lastTelemetry: session.telemetry,
       perfSnapshot: perfMonitor.getSnapshot(),
       guiHidden: viewportRoot.classList.contains('ui-cinema-hidden'),
     }),

@@ -446,8 +446,9 @@ export class RendererSession {
     return tel;
   }
 
-  get telemetry(): FrameTelemetry | null {
-    return this.lastTelemetry;
+  get telemetry() {
+    // Readback or device loss can change quality after the last display submission.
+    return this.lastTelemetry && {...this.lastTelemetry, ...this.renderer.telemetry};
   }
 
   // ------------------------------------------------------------------ readback

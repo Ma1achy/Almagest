@@ -1,3 +1,4 @@
+import { tierBudgets } from './subsystems/galaxy-field';
 import { GpuContext, viewport } from './gpu/context';
 import type { RenderResources } from './renderer';
 import { graphicsStatus, showStatus } from '../status-banner';
@@ -98,27 +99,60 @@ export class RendererOwner {
     return {...obs, surveyPreset, bandIds, bandWavelengthsUm};
   }
 
-  private bounded(params: ProceduralGalaxyParams): ProceduralGalaxyParams {
+  private requestedStars = 0;
+  private actualStars = 0;
+  private catalogueReduced = false;
+
+  get telemetry() {
+    return {
+      ...this.gpu.telemetry,
+      requestedStars: this.requestedStars,
+      actualStars: this.actualStars,
+      catalogueReduced: this.catalogueReduced,
+    };
+  }
+
+  private bounded(requested: ProceduralGalaxyParams, interactiveScrub = false): ProceduralGalaxyParams {
     const tier = this.gpu.lease?.tier ?? 0;
     const cap = tier === 2 ? 1800 : tier ? 32000 : 200000;
     const count = (n: number) => Math.min(cap, Math.max(0, Number.isFinite(n) ? n : 0));
-    const {nStellar, nDustEmit, nFgStars} = params;
-    if (!tier && [nStellar, nDustEmit, nFgStars].every(n => count(n) === n)) return params;
-    if (!tier) this.gpu.notice('Large catalogue limited to 200,000 sources per component.');
-    return {...params, qualityTier: 'laptop_32k', nStellar: count(nStellar),
-      nDustEmit: count(nDustEmit), nFgStars: count(nFgStars)};
+    const {nStellar, nDustEmit, nFgStars} = requested;
+    const limited = [nStellar, nDustEmit, nFgStars].some(n => count(n) !== n);
+    const params = tier || limited ? {...requested, qualityTier: 'laptop_32k' as const,
+      nStellar: count(nStellar), nDustEmit: count(nDustEmit), nFgStars: count(nFgStars)} : requested;
+    const scrubBudgets = interactiveScrub ? tierBudgets(params.qualityTier, true) : null;
+    const actual =
+      scrubBudgets && params.nStellar > 1800
+        ? {
+            ...params,
+            nStellar: Math.min(params.nStellar, scrubBudgets.nStellarMacro),
+            nDustEmit: params.nDustEmit > 0 ? Math.min(params.nDustEmit, scrubBudgets.nDustMacro) : 0,
+          }
+        : params;
+
+    // Record the inputs to procedural generation, independent of visible LOD counts.
+    const reduced = limited || actual.nStellar < nStellar || actual.nDustEmit < nDustEmit;
+    if (reduced && (!this.catalogueReduced || this.requestedStars !== nStellar ||
+        this.actualStars !== actual.nStellar)) {
+      this.gpu.downgrade(`Catalogue reduced: stars ${nStellar} → ${actual.nStellar}, ` +
+        `dust ${nDustEmit} → ${actual.nDustEmit}, foreground ${nFgStars} → ${actual.nFgStars}.`);
+    }
+    this.requestedStars = nStellar;
+    this.actualStars = actual.nStellar;
+    this.catalogueReduced = reduced;
+    return actual;
   }
 
   render(...args: Args<'render'>) {
     const resources = this.current;
     const lease = this.gpu.lease;
-    args[0] = this.bounded(args[0]);
+    args[0] = this.bounded(args[0], args[5]);
     args[2] = this.filters(args[2]);
     if (!lease) return resources.render(...args);
     const camera = args[1];
     const size = viewport(camera.width, camera.height, lease.device.limits, lease.tier);
     if (size.width !== camera.width || size.height !== camera.height) {
-      if (!lease.tier) this.gpu.notice('Resolution adjusted to fit the graphics device.');
+      if (!lease.tier) this.gpu.downgrade('Resolution adjusted to fit the graphics device.');
       args[1] = {...camera, ...size};
     }
     try {
