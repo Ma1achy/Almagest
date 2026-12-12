@@ -102,7 +102,7 @@ try {
     async function haloProfile(background) {
       data.fill(background/q);
       const fog=await run({id:'cinestill',crop},'density');
-      data.fill((background+speed*1e4)/q,mid,mid+3);
+      data.fill((background+speed*1e5)/q,mid,mid+3);
       const ring=await run({id:'cinestill',crop},'density');
       const radial=Array.from({length:80},()=>[0,0,0,0]);
       for(let i=0;i<w*h;i++){

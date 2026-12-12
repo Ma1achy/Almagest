@@ -137,7 +137,7 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
 // Carry the broad, approximately achromatic scatter in spare alpha.
 // A separable Gaussian avoids a spurious second rim from a disc cutoff.
 fn aureole(p: vec2i, axis: vec2i) -> f32 {
-  let sigma = min(72.0,220.0/cfg[0].z);
+  let sigma = min(72.0,32.0/cfg[0].z);
   let n = i32(ceil(3.8*sigma));
   var acc = 0.0;
   var norm = 0.0;
@@ -267,18 +267,24 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   // displacement and pupil magnification are estimates, not a ray trace.
   let ghost = disc(size()-1-p,320.0*cfg[3].x/(f*pitch),0.0,cfg[3].z==5.0);
   let veil = vec3f(src[idx(p)].a);
-  e = e*0.992+veil*0.008+cfg[10].z*ghost*vec3f(0.65,1,0.8);
+  // King (1971, PASP 83, 199): about 5% in three decades of
+  // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
+  // around the core with unit-mass discs, conserving the rest locally.
+  // The intermediate scatter width and 0.8% strength are estimates.
+  let near = disc(p,r*.5,0.0,false);
+  let critical = disc(p,r,0.0,false);
+  let far = disc(p,r*2.0,0.0,false);
+  let outer = disc(p,r*4.0,0.0,false);
+  e = e*0.972+veil*0.008+0.005*(near+critical+far+outer)+cfg[10].z*ghost*vec3f(0.65,1,0.8);
   if (cfg[8].x>0.0) {
-    // r = 2d tan(theta_c). Annular quadrature for scattered rays
-    // above critical incidence, with decreasing path survival. A second
-    // traverse doubles offsets. Diffuse and subcritical returns fill the
-    // interior. Fractions are estimates, each component has unit mass.
-    let inner = disc(p,r*0.31,0.0,false);
-    let diffuse = disc(p,r*0.94,0.0,false);
+    // r = 2d tan(theta_c). The subcritical base-air return is
+    // Fresnel suppressed (normal reflectance ~3.75%). High angle
+    // light is totally reflected. Approximate the angular distribution
+    // by two attenuated intervals plus a second traverse.
     let first = disc(p,r*1.18,1.0/1.18,false);
     let skirt = disc(p,r*1.65,1.18/1.65,false);
     let second = disc(p,r*2.7,2.0/2.7,false);
-    let back = 0.025*inner+0.245*diffuse+0.39*first+0.26*skirt+0.08*second;
+    let back = 0.04*critical+0.528*first+0.352*skirt+0.08*second;
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
   let effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
