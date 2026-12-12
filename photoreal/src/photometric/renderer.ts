@@ -1,3 +1,4 @@
+import { filmCamera } from './film/camera';
 import { displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -597,6 +598,7 @@ export class RenderResources {
   }
 
   dispose() {
+    this.film?.destroy();
     this.prefetch?.stop();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
@@ -1862,6 +1864,7 @@ export class RenderResources {
     const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
       ? obs.filmDevice : undefined;
     if (film) {
+      camera = filmCamera(camera,film,obs.filmCrop);
       obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
         motionBlurStrength:0, artefactMode:'none', viewSurveyMode:'mode_a'};
     } else if (this.film) {
@@ -2031,14 +2034,10 @@ export class RenderResources {
       tsMask = filmSceneGraph.execute(enc,ctx);
       if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== this.format) {
         this.film?.destroy();
-        this.film = new FilmPass(dev,w,h,this.format);
+        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,this.format,this.lease));
       }
-      // Legacy scene is nMgy per reference pixel. Isolate the detector's
-      // 4 kpc scale and 1.06 flux correction here until S0 changes the tap.
-      const arcsec = obs.referencePixelArcsec ??
-        206265 * .004 / (Math.max(.001,obs.distanceMpc)*camera.baseScale256);
       this.film.encode(enc,ctx.telescope.scene,targetView,{
-        id: film, cdPerUnit: 108864e-9*(1.06/arcsec)**2,
+        id: film, p3: this.gamut === 'display-p3', cdPerUnit: 108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
@@ -2202,7 +2201,10 @@ export class RenderResources {
       };
     }
 
-    this.configureDisplay(this.device, obs);
+    // A scan is already display-referred. Negotiate a standard-range
+    // canvas with the common display owner and skip the scene ACES LUT.
+    const scan = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode;
+    this.configureDisplay(this.device, scan ? {...obs,presentMode:1,preferHdrDisplay:false} : obs);
     let ringSlot = -1;
     if (this.hasTimestampQuery && this.tsQuerySet && this.tsResolveBuf && this.tsRingReadBufs.length > 0) {
       const candidate = this.tsRingIndex % this.tsRingReadBufs.length;

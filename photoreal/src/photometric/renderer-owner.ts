@@ -40,6 +40,7 @@ export class RendererOwner {
   get ready() { return !this.gpu.paused && ((this.fallback && this.gpu.phase === 'starting') || this.gpu.phase === 'ready'); }
   get generation() { return this.gpu.generation; }
   get device() { return this.gpu.lease?.device; }
+  get filmReading() { return this.resources?.filmReading; }
   get telescope() { return this.resources?.telescope; }
   get maxTilePairs() { return this.current.maxTilePairs; }
   set maxTilePairs(value: number) { this.current.maxTilePairs = value; }

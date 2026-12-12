@@ -286,5 +286,10 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     rgb = printLight/(4.55556+printLight)+0.001;
   }
   rgb = clamp(rgb,vec3f(0),vec3f(1));
+  // D65 linear sRGB to Display P3 before their shared transfer function.
+  if (cfg[10].w>0.0) {
+    rgb = mat3x3f(vec3f(.822462,.033194,.017083),vec3f(.177538,.966806,.072397),
+                  vec3f(0,0,.910520))*rgb;
+  }
   return vec4f(select(12.92*rgb,1.055*pow(rgb,vec3f(1.0/2.4))-0.055,rgb>vec3f(0.0031308)),1);
 }

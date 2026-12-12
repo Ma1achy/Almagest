@@ -1,3 +1,4 @@
+import type { Lease } from '../gpu/context';
 import { grainTexture } from './device';
 import source from '../../shaders/photometric/film.wgsl?raw';
 import { filmParameters, type FilmFrame } from './parameters';
@@ -24,7 +25,7 @@ export class FilmPass {
   readonly stride: number;
 
   constructor(private device: GPUDevice, readonly width: number, readonly height: number,
-              readonly format: GPUTextureFormat) {
+              readonly format: GPUTextureFormat, private readonly lease?: Lease) {
     this.stride = Math.ceil(width/16)*16;
     const allocate = (size = this.stride*height*16) => device.createBuffer({
       size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
@@ -62,7 +63,8 @@ export class FilmPass {
     const enc = this.device.createCommandEncoder();
     enc.copyBufferToBuffer(this.meter,0,buf,0,16);
     this.device.queue.submit([enc.finish()]);
-    void buf.mapAsync(GPUMapMode.READ).then(() => {
+    void (this.lease?.map(buf) ?? buf.mapAsync(GPUMapMode.READ)).then(() => {
+      this.lease?.check();
       const v = new Float32Array(buf.getMappedRange());
       const flag = v[3]! < 0 ? 'Low light · ' : v[3]! > 0 ? 'Too bright · ' : '';
       this.reading = flag + 'f/' + v[0]!.toFixed(1) + ' · ' + Number(v[1]!.toPrecision(4)) + ' s';

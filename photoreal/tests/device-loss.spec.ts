@@ -199,3 +199,32 @@ test('starts after a transient missing adapter and rebuilds a lost readback', as
     return values.length === 128 * 96 * 3 && values.every(Number.isFinite) && values.some(n => n > 0);
   })).toBe(true);
 });
+
+test('rebuild a tracked film exposure and meter after device loss', async ({page}) => {
+  await start(page);
+  await page.evaluate(() => window.__galaxyViewer!.setObs({
+    filmDevice:'portra',filmTracking:true,filmAutomatic:false,filmSeconds:3200,
+    displayGamut:'display-p3',preferHdrDisplay:true,freezeDetectorNoise:true,
+  }));
+  const sample = async () => {
+    await page.waitForFunction(() => window.__galaxyRenderer?.filmReading?.includes('3200'));
+    return page.evaluate(() => {
+      const renderer = window.__galaxyRenderer!;
+      const {params,camera,obs} = window.__galaxyViewer!.getState();
+      renderer.render(params,camera,obs);
+      const canvas = document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!;
+      const copy = document.createElement('canvas');
+      copy.getContext('2d')!.drawImage(canvas,0,0,300,150);
+      return {pixels:copy.toDataURL(),format:canvas.getContext('webgpu')!.getConfiguration()!.format};
+    });
+  };
+  const before = await sample();
+  expect(before.format).toBe(await page.evaluate(() => navigator.gpu.getPreferredCanvasFormat()));
+  const generation = await page.evaluate(() => {
+    const r = window.__galaxyRenderer!;
+    r.device!.destroy();
+    return r.generation;
+  });
+  await recovered(page,generation);
+  expect(await sample()).toEqual(before);
+});

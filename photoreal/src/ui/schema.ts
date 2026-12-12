@@ -387,13 +387,13 @@ export function createSchema(session: RendererSession, actions: {
   const ideal = PHYSICAL_CAMERA_PRESETS.ideal_space;
   c('focalLength_mm', 'Focal length', {
     range: [ideal.apertureDiameterM * 500, ideal.focalLengthM * 1000 * 4096, 1], logarithmic:true, unit:'mm',
-    visibleWhen: () => !fly() && instrument().presetId === 'ideal_space',
+    visibleWhen: () => !onFilm() && !fly() && instrument().presetId === 'ideal_space',
     write: value => session.setObs({focalLengthM:Number(value)/1000})});
   c('digitalZoom', 'Digital zoom (crop)', {range:[1, 4096, .01], logarithmic:true, unit:'×',
     visibleWhen: () => true, read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
   defaults.visibleWhen = fly;
   c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Scroll to adjust.'});
-  c('fovYDeg', 'Field of view', {range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});
+  c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});
   c('freeZeroGFly', 'Free roll', {read: () => !!camera.freeZeroGFly});
   o('motionBlurStrength', 'Motion blur', {range: [0, 1, .05], kind: 'artistic'});
   add('lock', 'Lock pointer', {transient: true, action: actions.togglePointerLock, caption: () => document.pointerLockElement ? 'Release pointer' : 'Lock pointer'});

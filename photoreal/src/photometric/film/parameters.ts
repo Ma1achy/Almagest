@@ -4,6 +4,7 @@ import { filmDevice, sample, type FilmId } from './device';
 // film gate. Kept independent of detector pixel units and display transforms.
 export interface FilmFrame {
   id: FilmId;
+  p3?: boolean;
   cdPerUnit: number;
   skyCd: number;
   seconds: number;
@@ -52,7 +53,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(7,...p.mtf50,lens.aberrationUm!);
   put(8,...p.halo,254/Math.sqrt(1.48**2-1));
   put(9,...p.rms,frame.frame);
-  put(10,+reflection,+mono,lens.reflectance!**2);
+  put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor
   // the scanner to a fixed grey card, never to the image being scanned.
   const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));

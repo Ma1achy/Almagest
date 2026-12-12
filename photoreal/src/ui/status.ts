@@ -1,3 +1,4 @@
+import { filmCamera } from '../photometric/film/camera';
 import { galaxyScale, renderGrid } from '../photometric/scene/units';
 import type { RendererSession } from '../session/renderer-session';
 import type { FrameTelemetry } from '../photometric/renderer';
@@ -112,9 +113,11 @@ export function createStatus(session: RendererSession) {
     const distance = (camera.orbitDistance ?? 0) * galaxyScale(session.params);
     const label = distance >= 1000 ? (distance/1000).toPrecision(4)+' Mpc'
       : distance >= 1 ? distance.toPrecision(4)+' kpc' : (distance*1000).toPrecision(4)+' pc';
-    const angular = renderGrid(session.params,camera,obs).pixelScaleArcsec;
+    const optics = obs.filmDevice && obs.filmDevice !== 'telescope'
+      ? filmCamera(camera,obs.filmDevice,obs.filmCrop) : camera;
+    const angular = renderGrid(session.params,optics,obs).pixelScaleArcsec;
     statCamera.textContent = (camera.mode === 'fly' ? 'Fly' : 'Orbit · '+label)
-      + ' · '+angular.toPrecision(3)+'″/px · '+(camera.focalLength_mm ?? 0).toPrecision(4)+' mm'
+      + ' · '+angular.toPrecision(3)+'″/px · '+(optics.focalLength_mm ?? 0).toPrecision(4)+' mm'
       + ((camera.digitalZoom ?? 1)>1 ? ' · crop '+camera.digitalZoom?.toFixed(2)+'×' : '');
     statBand.textContent = [obs.presentMode === 0 ? 'Linear' : obs.enableLensing ? 'Lensed' : '', ...obs.bandIds.map((id, i) => obs.surveyPreset === 'custom_lambda'
       ? obs.bandLabels[i] : id.split('.').pop()?.toUpperCase())].filter(Boolean).join(' · ');
