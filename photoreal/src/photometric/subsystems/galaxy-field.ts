@@ -1,4 +1,5 @@
-import { galaxyInput, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
+import { AnalyticDiscGas } from '../physics/gas/gas-field';
+import { galaxyInput, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { GalaxyPotential, sampleTable } from '../physics/potential';
 import { MYR_PER_KPC_PER_KMS } from '../physics/units';
 import { TIERS } from '../generated/config';
@@ -138,6 +139,7 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
 }
 
 export interface GalaxyStructureContext {
+  gas: AnalyticDiscGas | null;
   readonly units: { kpcPerUnit: number; m200Solar: number };
   readonly potential: GalaxyPotential | null;
   readonly rings: { x2: number; inner: number; outer: number } | null;
@@ -259,13 +261,13 @@ export function quatFromTangentAndNormal(
   return [qx / qn, qy / qn, qz / qn, qw / qn];
 }
 
-export function buildGalaxyStructureContext(params: ProceduralGalaxyParams): GalaxyStructureContext {
+export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isolated = true): GalaxyStructureContext {
   const seed = params.seed >>> 0;
   const armsEff = params.unrestricted
     ? Math.max(0, Math.round(params.arms))
     : Math.min(Math.max(0, Math.round(params.arms)), 8);
   const winding: 1 | -1 = (params.winding ?? 1) < 0 ? -1 : 1;
-  const model = new GalaxyPotential(galaxyInput(params));
+  const model = new GalaxyPotential(galaxyInput(params, isolated && USE_GAS_FIELD));
   const potential = USE_GALAXY_POTENTIAL ? model : null;
   const pitchRad = potential?.pitchRad ?? Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
   const tanPitch = Math.tan(pitchRad);
@@ -402,6 +404,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams): Gal
   }
 
   const ctxObj: GalaxyStructureContext = {
+    gas: null,
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
     potential,
     rings,
@@ -663,6 +666,9 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams): Gal
     ctxObj.superbubbles = bubbles;
   }
 
+  if (model.profiles && (wEllip < 1 || params.polarRing)) {
+    ctxObj.gas = new AnalyticDiscGas(model, model.profiles, ctxObj);
+  }
   return ctxObj;
 }
 
@@ -1059,3 +1065,18 @@ export function evalTngStellarPopulation(
 
   return [Math.min(Math.max(logAge, 6.2), 10.12), logZ, quenchGate];
 }
+
+export function barDustSpine(ctx: GalaxyStructureContext, armSign: number, sFrac: number, bLen: number): [number, number] {
+    const chi = ctx.winding;
+    const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
+    const lx = armSign * bLen * (0.035 + 0.965 * sFrac);
+    const leadInner =
+      -chi *
+      armSign *
+      (aX2 * Math.pow(Math.max(1.0 - sFrac, 0.0), 2.15) +
+        0.115 * bLen * sFrac * (1.0 - 0.34 * sFrac));
+    const tipBlend = Math.pow(Math.min(Math.max((sFrac - 0.66) / 0.34, 0.0), 1.0), 2.1);
+    const tipTarget = chi * armSign * (barHook(sFrac) + 0.082) * bLen;
+    return [lx, leadInner * (1.0 - tipBlend) + tipTarget * tipBlend];
+}
+

@@ -210,7 +210,7 @@ export function generateGalaxySplats(
   const donorCapture: ObRootDonorCapture | undefined = sceneRevision === undefined
     ? undefined
     : { sceneRevision, records: [] };
-  const ctx = buildGalaxyStructureContext(params);
+  const ctx = buildGalaxyStructureContext(params, overrides.dustBudget === undefined);
   const subj = params.subjectMode ?? 'galaxy';
   const seed = params.seed >>> 0;
 

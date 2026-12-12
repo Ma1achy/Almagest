@@ -63,6 +63,13 @@
       "source": "G2 §3 mapping; force convention Kim & Ostriker astro-ph/0111398",
       "prov": "c",
       "gate": "soft"
+    },
+    "qsUnbarredMax": {
+      "value": 0.2,
+      "unit": "1",
+      "source": "Buta+2005 astro-ph/0505079; G2 weak-bar envelope",
+      "prov": "c",
+      "gate": "soft"
     }
   }
 }

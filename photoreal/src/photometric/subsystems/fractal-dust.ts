@@ -2,7 +2,7 @@ import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
-  barHook,
+  barDustSpine,
   barTipRadius,
   boxMullerF32,
   evalArmBranchAngleAtR,
@@ -134,19 +134,6 @@ export function emitFractalDustSubsystem(
    * the orthogonal x2 ILR nuclear ring (q_x2 = 0.76) at s -> 0
    * and curling into the inner-concave spiral arm shock (+chi) at s -> 1!
    */
-  const evalBarDustSpine = (armSign: number, sFrac: number, bLen: number): [number, number] => {
-    const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
-    const lx = armSign * bLen * (0.035 + 0.965 * sFrac);
-    const leadInner =
-      -chi *
-      armSign *
-      (aX2 * Math.pow(Math.max(1.0 - sFrac, 0.0), 2.15) +
-        0.115 * bLen * sFrac * (1.0 - 0.34 * sFrac));
-    const tipBlend = Math.pow(Math.min(Math.max((sFrac - 0.66) / 0.34, 0.0), 1.0), 2.1);
-    const tipTarget = chi * armSign * (barHook(sFrac) + 0.082) * bLen;
-    return [lx, leadInner * (1.0 - tipBlend) + tipTarget * tipBlend];
-  };
-
   const scratch = ensureDustScratch(nMaxPool);
   let fixedBudget = 0;
   let discBudget = 0;
@@ -425,10 +412,10 @@ export function emitFractalDustSubsystem(
         } else {
           const armSign = i % 2 === 0 ? 1 : -1;
           const sFrac = u2;
-          const [lx0, ly0] = evalBarDustSpine(armSign, sFrac, bLen);
+          const [lx0, ly0] = barDustSpine(ctx, armSign, sFrac, bLen);
           const ds = 0.014;
-          const [lxA, lyA] = evalBarDustSpine(armSign, Math.max(0.0, sFrac - ds), bLen);
-          const [lxB, lyB] = evalBarDustSpine(armSign, Math.min(1.0, sFrac + ds), bLen);
+          const [lxA, lyA] = barDustSpine(ctx, armSign, Math.max(0.0, sFrac - ds), bLen);
+          const [lxB, lyB] = barDustSpine(ctx, armSign, Math.min(1.0, sFrac + ds), bLen);
           const dlx = lxB - lxA;
           const dly = lyB - lyA;
           const dn = Math.max(Math.hypot(dlx, dly), 1e-6);
