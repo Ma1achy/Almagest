@@ -1,0 +1,50 @@
+// #import ../splat-types.wgsl
+
+// Bind group 0 of the sky/compose pass: its two extra uniforms and every binding. Shared by all modules.
+
+struct SkyLensExtraUniform {
+  // vec4 0: x = lens_cx_px, y = lens_cy_px, z = comp_enable, w = comp_einstein_px
+  lens_centre: vec4<f32>,
+  // vec4 1: x = comp_cx_px, y = comp_cy_px, z = enable_lensed_source, w = source_scale_rad
+  comp_and_src: vec4<f32>,
+  // vec4 2: xyz = lensed_source_dir_world, w = source_redshift_z
+  source_dir_z: vec4<f32>,
+  // vec4 3: x = band_mid_lambda_um, y = deep_field_density, z = show_crit_caustics, w = zoom_level
+  wave_and_flags: vec4<f32>,
+  // vec4 4: xyz = (lambda_r_um, lambda_g_um, lambda_b_um), w = lens_mode_id (0=single,1=quasar,2=cluster,3=double)
+  band_lambdas_mode: vec4<f32>,
+  // vec4 5: x = eta_z_primary, y = eta_inner_ratio, z = m_time_epoch, w = s_lens_px
+  lens_cosmo_time: vec4<f32>,
+  // vec4 6: x = sbf_strength, y = cirrus_strength, z = star_rings, w = ccd_bleed
+  sky_fx_cfg: vec4<f32>,
+  // vec4 7: x = artefact_mode_id, y = lens_flux_calib_nmgy_px, z = galaxy_is_ellip, w = seed_mod
+  artefact_cfg: vec4<f32>,
+}
+
+struct CameraOpticsUniform {
+  // x = use_fourier_psf (0/1), y = full_well_norm, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=lupton, 1=filmic_aces)
+  opt0: vec4<f32>,
+  // x = enable_cam_noise (0/1), y = sky_noise_sigma_nmgy, z = inv_shot_gain_nmgy, w = cam_exposure_gain_mult
+  opt1: vec4<f32>,
+  // x = motion_blur_dx_px, y = motion_blur_dy_px, z = excess_focal_psf_sigma_px, w = is_hdr_canvas
+  opt2: vec4<f32>,
+  // x = aureole_boost, y = is_human_eye, z = psf_inner_half_px (32), w = psf_outer_half_px (192)
+  opt3: vec4<f32>,
+}
+
+@group(0) @binding(0) var<uniform> obs: ObsUniform;
+@group(0) @binding(1) var<uniform> u_sky: SkyLensExtraUniform;
+@group(0) @binding(2) var<storage, read> fg_emission: array<vec4<f32>>;
+@group(0) @binding(3) var<storage, read> fg_trans: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read> prepped_spikes_ro: array<PreppedSpike>;
+@group(0) @binding(5) var<storage, read> spike_tile_masks_ro: array<u32>;
+@group(0) @binding(6) var t_turb3d: texture_3d<f32>;
+@group(0) @binding(7) var s_turb3d: sampler;
+@group(0) @binding(8) var<uniform> u_vol: VolumetricUniform;
+@group(0) @binding(9) var t_godray_half: texture_2d<f32>;
+@group(0) @binding(10) var t_ext3d: texture_3d<f32>;
+@group(0) @binding(11) var s_ext3d: sampler;
+@group(0) @binding(12) var t_psf_sprite: texture_2d<f32>;
+@group(0) @binding(13) var s_psf_sprite: sampler;
+@group(0) @binding(14) var<storage, read> auto_exp_ro: array<f32>;
+@group(0) @binding(15) var<uniform> u_cam_opt: CameraOpticsUniform;

@@ -1,0 +1,43 @@
+import skyAndLensingWgsl from '../shaders/photometric/sky-and-lensing.wgsl?raw';
+import bindingsWgsl from '../shaders/photometric/sky-and-lensing/bindings.wgsl?raw';
+import detectorWgsl from '../shaders/photometric/sky-and-lensing/detector.wgsl?raw';
+import displayWgsl from '../shaders/photometric/sky-and-lensing/display.wgsl?raw';
+import hashWgsl from '../shaders/photometric/sky-and-lensing/hash.wgsl?raw';
+import lensModelWgsl from '../shaders/photometric/sky-and-lensing/lens-model.wgsl?raw';
+import lensedSourcesWgsl from '../shaders/photometric/sky-and-lensing/lensed-sources.wgsl?raw';
+import opticsWgsl from '../shaders/photometric/sky-and-lensing/optics.wgsl?raw';
+import skyGeometryWgsl from '../shaders/photometric/sky-and-lensing/sky-geometry.wgsl?raw';
+import skyLayersWgsl from '../shaders/photometric/sky-and-lensing/sky-layers.wgsl?raw';
+import spectraWgsl from '../shaders/photometric/sky-and-lensing/spectra.wgsl?raw';
+import starsWgsl from '../shaders/photometric/sky-and-lensing/stars.wgsl?raw';
+import splatTypesWgsl from '../shaders/photometric/splat-types.wgsl?raw';
+import { resolveWgslModule } from './gpu/wgsl-modules';
+
+/** Entry file of the sky/compose shader, relative to src/shaders/photometric. */
+export const SKY_AND_LENSING_ENTRY = 'sky-and-lensing.wgsl';
+
+/**
+ * Every file the sky/compose shader imports, keyed by path relative to src/shaders/photometric.
+ * The modules under sky-and-lensing/ are cut along the observation-stack seams (scene layers,
+ * lens model, optics, detector, display) so track O can lift each into its own stage pass.
+ */
+export const SKY_AND_LENSING_SOURCES: Readonly<Record<string, string>> = {
+  [SKY_AND_LENSING_ENTRY]: skyAndLensingWgsl,
+  'sky-and-lensing/bindings.wgsl': bindingsWgsl,
+  'sky-and-lensing/detector.wgsl': detectorWgsl,
+  'sky-and-lensing/display.wgsl': displayWgsl,
+  'sky-and-lensing/hash.wgsl': hashWgsl,
+  'sky-and-lensing/lens-model.wgsl': lensModelWgsl,
+  'sky-and-lensing/lensed-sources.wgsl': lensedSourcesWgsl,
+  'sky-and-lensing/optics.wgsl': opticsWgsl,
+  'sky-and-lensing/sky-geometry.wgsl': skyGeometryWgsl,
+  'sky-and-lensing/sky-layers.wgsl': skyLayersWgsl,
+  'sky-and-lensing/spectra.wgsl': spectraWgsl,
+  'sky-and-lensing/stars.wgsl': starsWgsl,
+  'splat-types.wgsl': splatTypesWgsl,
+};
+
+/** The sky/compose shader with its imports resolved include-once, as the validator assembles it. */
+export function skyAndLensingShaderCode(): string {
+  return resolveWgslModule(SKY_AND_LENSING_ENTRY, SKY_AND_LENSING_SOURCES);
+}

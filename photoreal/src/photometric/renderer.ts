@@ -5,7 +5,6 @@ import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl
 import bilateralGodraysWgsl from '../shaders/photometric/bilateral-godrays.wgsl?raw';
 import precomputeSplatLightingWgsl from '../shaders/photometric/precompute-splat-lighting.wgsl?raw';
 import resolveExtVolumeWgsl from '../shaders/photometric/resolve-ext-volume.wgsl?raw';
-import skyAndLensingWgsl from '../shaders/photometric/sky-and-lensing.wgsl?raw';
 import splatExtVolumeWgsl from '../shaders/photometric/splat-ext-volume.wgsl?raw';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
 import splatTypesWgsl from '../shaders/photometric/splat-types.wgsl?raw';
@@ -65,6 +64,7 @@ import {
 } from './lod-cache';
 import type { LodWorkerRequest, LodWorkerResponse } from './lod-worker';
 import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedural';
+import { skyAndLensingShaderCode } from './sky-and-lensing-shader';
 import { BAND_LUT_TOTAL_VEC4S, compileBandLut, resolveBandWavelengthsUm, resolvePsfChannelMix } from './spectra';
 import {
   CameraStarfieldRefiner,
@@ -766,7 +766,7 @@ export class PhotometricGalaxyRenderer {
       compute: { module: autoExpMod, entryPoint: 'adapt_auto_exposure' },
     });
 
-    const skyMod = device.createShaderModule({ code: resolveShaderImports(skyAndLensingWgsl) });
+    const skyMod = device.createShaderModule({ code: skyAndLensingShaderCode() });
     this.skyShaderMod = skyMod;
     this.skyDisplayPipe = device.createRenderPipeline({
       layout: 'auto',
