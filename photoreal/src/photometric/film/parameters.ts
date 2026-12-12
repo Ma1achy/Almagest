@@ -44,14 +44,19 @@ export function transfer(temperatureC: number, minutes: number, id: FilmId = 'in
 // Fit to a windowed 35 mm 400T scan (freefilmgrain.org/grain/35mm-400t,
 // frame zero, assumed 24.9 mm width). Difference of Gaussians models
 // the combined cloud + reader response, including low frequency rejection.
-// Silver has no dye diffusion: estimated 10 µm FWHM clumps. Normalise the
+// Silver: two-scale fit to the cross spectrum of disjoint green sites
+// on pinga’s HexaMono 400 negative (Pixls.us, Analog Scanning Exercise
+// BW, CC BY-SA 4.0). Effective reader + silver, not grain radii. Use
+// the unobstructed right flat and a nominal 24 mm image width. Normalise the
 // convolved white field through the same circular aperture as Kodak RMS.
 export function grainKernel(pitch: number, silver: boolean) {
-  const radius = Math.min(14, Math.floor((silver ? 14 : 49)/pitch));
+  const radius = Math.min(14, Math.floor((silver ? 42 : 49)/pitch));
   const kernel = new Float32Array(radius*radius+1);
   const gaussian = (r2:number, sigma:number) => Math.exp(-.5*r2*pitch*pitch/sigma**2)/sigma**2;
   for (let i=0;i<kernel.length;i++) {
-    kernel[i] = silver ? gaussian(i,4.25) : gaussian(i,11.56)-.9105*gaussian(i,14.15);
+    kernel[i] = silver
+      ? .69981*gaussian(i,5.2568)+.30019*gaussian(i,13.3181)
+      : gaussian(i,11.56)-.9105*gaussian(i,14.15);
   }
   // Discretise the 48 µm aperture using fractional area at its boundary.
   const n = Math.ceil(24/pitch);

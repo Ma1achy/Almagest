@@ -5,7 +5,7 @@ import {cameraFocalPx, defaultCamera} from '../../src/rosse-core/camera';
 import {it, expect} from 'vitest';
 import documents from '../../data/devices/film.json';
 import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../src/photometric/film/device';
-import {filmParameters,transfer} from '../../src/photometric/film/parameters';
+import {filmParameters,grainKernel,transfer} from '../../src/photometric/film/parameters';
 import {compileBandLut} from '../../src/photometric/spectra';
 import {makeDefaultObs} from '../../src/session/defaults';
 
@@ -176,4 +176,21 @@ it('changes the chart reader independently of Portra chemistry', () => {
   expect(lab.stock).toBe(original.stock);
   expect(lab.reader?.printExponent).toBeGreaterThan(0);
   expect(lab.reader?.printHalf).toBeGreaterThan(0);
+});
+
+it('reproduces the measured mid-band shape of the silver and dye scan proxies', () => {
+  for (const silver of [false,true]) {
+    const {radius,weights} = grainKernel(6,silver);
+    const power = (frequency:number) => {
+      let response = 0;
+      for (let y=-radius;y<=radius;y++) for (let x=-radius;x<=radius;x++) {
+        response += (weights[x*x+y*y] ?? 0)*Math.cos(2*Math.PI*x*.006*frequency);
+      }
+      return response**2;
+    };
+    const reference = silver ? [.563,.272,.125] : [1.646,.448,.028];
+    for (const [i,frequency] of [17.5,27.5,37.5].entries()) {
+      expect(Math.abs(power(frequency)/power(7.5)/reference[i]!-1)).toBeLessThan(.25);
+    }
+  }
 });
