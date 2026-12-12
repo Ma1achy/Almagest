@@ -88,6 +88,7 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       };
       row.append(slider, value);
       sync.push(() => {
+        slider.disabled = value.disabled = c.lockedWhen?.() ?? false;
         const v = Number(read());
         slider.value = String(log ? Math.log(clamp(v) / min) / Math.log(max / min) * 10000 : v);
         const fraction = (slider.valueAsNumber - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
@@ -95,11 +96,6 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
         slider.ariaValueText = round(v) + (c.unit ?? '');
         if (document.activeElement !== value) value.value = String(round(v));
       });
-      if (c.caption) {
-        const note = element('small');
-        row.append(note);
-        sync.push(() => { note.textContent = c.caption!(); });
-      }
     } else if (c.options && c.segmented) {
       const group = element('div', 'segments');
       label.removeAttribute('for');
@@ -149,6 +145,19 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       row.append(input);
       sync.push(() => { input.checked = !!read(); });
     }
+    if (c.caption) {
+      const note = element('small');
+      row.append(note);
+      sync.push(() => { note.textContent = c.caption!(); });
+    }
   }
   return {row, sync: () => sync.forEach(fn => fn())};
+}
+
+export function observeButton(label:string, action:()=>void, selected=false) {
+  const b=element('button','',label);
+  b.type='button';
+  b.onclick=action;
+  if (selected) b.className='active';
+  return b;
 }

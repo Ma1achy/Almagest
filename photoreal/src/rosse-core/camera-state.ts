@@ -1,3 +1,5 @@
+import { filmCamera } from '../photometric/film/camera';
+import type { FilmId } from '../photometric/film/device';
 import { makeDefaultObs } from '../session/defaults';
 import { cameraFocalPx, cameraScalePx, defaultCamera, mat3ToQuat, orbitRotationMatrix, type CameraState } from './camera';
 import { PHYSICAL_CAMERA_PRESETS } from '../photometric/generated/config';
@@ -14,7 +16,7 @@ export interface CameraStateV2 {
   position_kpc: XYZ;
   pivot_kpc: XYZ | null;
   orientation: [number, number, number, number];
-  device: keyof typeof PHYSICAL_CAMERA_PRESETS;
+  device: keyof typeof PHYSICAL_CAMERA_PRESETS | FilmId;
   focalLength_mm: number;
   sensor: {width_mm: number; height_mm: number; pxW: number; pxH: number};
   projection: 'rectilinear';
@@ -49,19 +51,23 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const r = orbitRotationMatrix(c);
   const eye = fly ? c.flyPos! : c.panGal.map((x,i) => x + d*r[6+i]!) as XYZ;
   const device = instrumentFor(obs);
+  const stock = obs.filmDevice && obs.filmDevice !== 'telescope' ? obs.filmDevice : undefined;
+  const film = stock && filmCamera(c,stock,obs.filmCrop);
   const pitch = device.pixelSizeUm / 1000;
   const fpx = fly ? cameraFocalPx(c) : cameraScalePx(c)*d;
-  const f = device.presetId === 'ideal_space' || fly ? fpx*pitch : device.focalLengthM*1000;
-  const focalLength_mm = c.deviceId === device.presetId && c.focalLength_mm ? c.focalLength_mm : f;
-  const framingCrop = c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : fpx*pitch/focalLength_mm;
-  const factor = framingCrop * (c.digitalZoom ?? 1);
-  const pitchMm = focalLength_mm * framingCrop / fpx;
+  // A wide fly view of a fixed instrument is a mosaic. Shrinking the
+  // telescope to fit the viewport would saturate each well with sky alone.
+  const f = device.presetId === 'ideal_space' ? fpx*pitch : device.focalLengthM*1000;
+  const focalLength_mm = film?.focalLength_mm ?? (c.deviceId === device.presetId && c.focalLength_mm ? c.focalLength_mm : f);
+  const framingCrop = film?.framingCrop ?? (c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : fpx*pitch/focalLength_mm);
+  const factor = framingCrop * (film ? 1 : c.digitalZoom ?? 1);
+  const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : focalLength_mm * framingCrop / fpx;
   const {inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight} = c;
   return {
     schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
     pivot_kpc:fly ? null : scale(c.panGal,k),
     orientation:fly ? c.flyQuat! : mat3ToQuat(orbitRotationMatrix({...c,winding:1})),
-    device:device.presetId, focalLength_mm,
+    device:stock ?? device.presetId, focalLength_mm,
     sensor:{width_mm:c.width*pitchMm,height_mm:c.height*pitchMm,pxW:c.width,pxH:c.height},
     projection:'rectilinear', focusDistance_kpc:fly ? 'infinity' : d*k,
     digitalCrop:factor === 1 ? null : {cx:.5,cy:.5,factor}, framingCrop,
@@ -92,7 +98,9 @@ export function restoreCamera(v: CameraStateV2): CameraState {
 
 export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {
   // Rebind from the legacy frame only at an import or device boundary.
-  const v = migrateCameraV1({...c,deviceId:undefined,sensorShortMm:undefined}, p, o);
+  // Retain the telescope framing in the navigation state. The fixed film
+  // gate is applied at draw, pick and serialisation time.
+  const v = migrateCameraV1({...c,deviceId:undefined,sensorShortMm:undefined}, p, {...o,filmDevice:undefined});
   c.schema = 2;
   c.sensorShortMm = Math.min(v.sensor.width_mm,v.sensor.height_mm);
   c.deviceId = v.device;

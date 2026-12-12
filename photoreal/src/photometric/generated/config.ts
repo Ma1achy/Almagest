@@ -723,7 +723,6 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "sersicN": 4,
       "halo": 0,
       "gcSwarm": 0.85,
-      "sbfStrength": 0.6
     },
     "camera": {
       "inclDeg": 22,
@@ -748,7 +747,6 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "sersicN": 3.8,
       "halo": 0.1,
       "gcSwarm": 0.5,
-      "sbfStrength": 0.55
     },
     "camera": {
       "inclDeg": 86,
@@ -1283,7 +1281,6 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1.04
     },
     "obsPatch": {
-      "spikeStrength": 1.05
     },
     "base": "galaxy"
   },
@@ -1330,8 +1327,6 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1.2
     },
     "obsPatch": {
-      "spikeStrength": 1.05,
-      "starRings": 0.3
     },
     "base": "galaxy"
   },
@@ -1387,7 +1382,6 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     },
     "obsPatch": {
       "artefactMode": "ghost",
-      "spikeStrength": 0.95
     },
     "base": "galaxy"
   },
@@ -1409,8 +1403,6 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1
     },
     "obsPatch": {
-      "spikeStrength": 1.35,
-      "starRings": 0.75,
       "ccdBleed": 0.72,
       "deepFieldDensity": 0.45
     },
@@ -1434,8 +1426,6 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1
     },
     "obsPatch": {
-      "spikeStrength": 0.45,
-      "starRings": 0.1,
       "ccdBleed": 0,
       "deepFieldDensity": 0.55
     },
@@ -2103,9 +2093,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 0,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
-    "exposureTimeSec": 600,
+    "exposureTimeSec": 300,
     "stackCount": 1,
     "skyMagArcsec2": 32,
     "presetId": "ideal_space",
@@ -2147,7 +2136,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 77400,
     "readNoiseElectrons": 4.7,
     "darkCurrentEPerSec": 0.0161,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 500,
     "stackCount": 4,
@@ -2195,7 +2183,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 105750,
     "readNoiseElectrons": 7.79,
     "darkCurrentEPerSec": 0.0019,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 310,
     "stackCount": 4,
@@ -2243,7 +2230,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 200000,
     "readNoiseElectrons": 14,
     "darkCurrentEPerSec": 0.2,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 277,
     "stackCount": 4,
@@ -2309,7 +2295,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 100000,
     "readNoiseElectrons": 5.58,
     "darkCurrentEPerSec": 0.018,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 146,
     "stackCount": 6,
@@ -2360,7 +2345,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 175000,
     "readNoiseElectrons": 4.5,
     "darkCurrentEPerSec": 0.001,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 566,
     "stackCount": 4,
@@ -2408,7 +2392,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 0,
     "readNoiseElectrons": 0,
     "darkCurrentEPerSec": 0.000009,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 1500,
     "stackCount": 1,
@@ -2452,7 +2435,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 170000,
     "readNoiseElectrons": 7.5,
     "darkCurrentEPerSec": 0.0069,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": true,
     "exposureTimeSec": 90,
     "stackCount": 3,
@@ -2496,7 +2478,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 300000,
     "readNoiseElectrons": 5,
     "darkCurrentEPerSec": 0.01,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": true,
     "exposureTimeSec": 54,
     "stackCount": 1,
@@ -2540,7 +2521,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 51000,
     "readNoiseElectrons": 1.4,
     "darkCurrentEPerSec": 0.002,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": false,
     "exposureTimeSec": 180,
     "stackCount": 40,
@@ -2575,7 +2555,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 4000,
     "readNoiseElectrons": 1.8,
     "darkCurrentEPerSec": 4,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": false,
     "exposureTimeSec": 0.2,
     "stackCount": 1,
@@ -2623,7 +2602,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 83300,
     "readNoiseElectrons": 9.28,
     "darkCurrentEPerSec": 0.0342,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 310,
     "stackCount": 4,
@@ -2667,7 +2645,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 8,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": true,
     "exposureTimeSec": 43,
     "stackCount": 1,
@@ -2711,7 +2688,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 180000,
     "readNoiseElectrons": 4.5,
     "darkCurrentEPerSec": 0.00039,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": true,
     "exposureTimeSec": 90,
     "stackCount": 1,
@@ -2755,7 +2731,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 200000,
     "readNoiseElectrons": 6.5,
     "darkCurrentEPerSec": 0.00056,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": true,
     "exposureTimeSec": 1000,
     "stackCount": 1,
@@ -2799,7 +2774,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 150000,
     "readNoiseElectrons": 5,
     "darkCurrentEPerSec": 0.0005,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": true,
     "exposureTimeSec": 90,
     "stackCount": 1,
@@ -2843,7 +2817,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 125867,
     "readNoiseElectrons": 7.1,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": true,
     "exposureTimeSec": 30,
     "stackCount": 1,
@@ -2887,7 +2860,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 24,
     "darkCurrentEPerSec": 0.2,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": false,
     "exposureTimeSec": 90,
     "stackCount": 1,
@@ -2931,7 +2903,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 30,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": false,
     "exposureTimeSec": 40,
     "stackCount": 1,
@@ -2975,7 +2946,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 400000,
     "readNoiseElectrons": 40,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": true,
     "enableSaturationBleed": false,
     "exposureTimeSec": 7.8,
     "stackCount": 1,
@@ -3019,7 +2989,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 67500,
     "readNoiseElectrons": 3.1500000000000004,
     "darkCurrentEPerSec": 0.002916666666666667,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 500,
     "stackCount": 4,
@@ -3063,7 +3032,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 77900,
     "readNoiseElectrons": 12,
     "darkCurrentEPerSec": 0.048,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 500,
     "stackCount": 4,
@@ -3114,7 +3082,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 6.1,
     "darkCurrentEPerSec": 0.02,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 112,
     "stackCount": 4,
@@ -3149,7 +3116,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 145000,
     "readNoiseElectrons": 0,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 30,
     "stackCount": 1,
@@ -3184,9 +3150,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 0,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
-    "exposureTimeSec": 600,
+    "exposureTimeSec": 300,
     "stackCount": 1,
     "skyMagArcsec2": 32,
     "presetId": "spitzer_mips24",
@@ -3219,7 +3184,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 0,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 7.7,
     "stackCount": 1,
@@ -3254,9 +3218,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 0,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
-    "exposureTimeSec": 600,
+    "exposureTimeSec": 300,
     "stackCount": 1,
     "skyMagArcsec2": 32,
     "presetId": "herschel_pacs_phot",
@@ -3289,9 +3252,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 0,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
-    "exposureTimeSec": 600,
+    "exposureTimeSec": 300,
     "stackCount": 1,
     "skyMagArcsec2": 32,
     "presetId": "herschel_spire_phot",
@@ -3324,7 +3286,6 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "fullWellElectrons": 190000,
     "readNoiseElectrons": 0,
     "darkCurrentEPerSec": 0,
-    "enableDetectorNoise": false,
     "enableSaturationBleed": false,
     "exposureTimeSec": 4.42,
     "stackCount": 1,
@@ -4927,7 +4888,6 @@ export const ELLIPTICAL_BASE: Partial<ProceduralGalaxyParams> = {
   "knots": 0,
   "halo": 0.16,
   "gcSwarm": 0.72,
-  "sbfStrength": 0.55
 };
 export const MERGER_BASE: Partial<ProceduralGalaxyParams> = {
   "mergerActive": true,
@@ -4955,7 +4915,6 @@ export const OBS_BASE: Partial<ObsState> = {
   "lensMode": "single",
   "lensLock": true,
   "artefactMode": "none",
-  "starRings": 0.0,
   "ccdBleed": 0.0
 };
 export const OBS = {
@@ -4969,7 +4928,6 @@ export const OBS = {
   "shaderDebugMode": 0,
   "enableDeepField": true,
   "deepFieldDensity": 0.35,
-  "spikeStrength": 0.9,
   "enableLensing": false,
   "einsteinRadius": 1.5,
   "lensAxisRatioQ": 0.82,
@@ -4986,7 +4944,6 @@ export const OBS = {
   "lensLock": true,
   "cirrusStrength": 0.14,
   "artefactMode": "none",
-  "starRings": 0,
   "ccdBleed": 0,
   "volumetricScattering": 1,
   "godRayStrength": 0.85,
@@ -4999,7 +4956,6 @@ export const OBS = {
   "adaptationTimeSec": 0.85,
   "preferHdrDisplay": false,
   "motionBlurStrength": 0,
-  "enableDetectorNoise": false,
   "enableSaturationBleed": false
 } as const satisfies Partial<ObsState>;
 export const DEBUG: DebugOverlayConfig = {

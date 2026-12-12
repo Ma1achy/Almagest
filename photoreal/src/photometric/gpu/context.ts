@@ -149,8 +149,33 @@ export class GpuContext {
   private timer?: ReturnType<typeof setTimeout>;
   private fault?: Fault;
   private slowFrames = 0;
+  private costs: number[] = [];
+  private level = 0;
+  private fastWindows = 0;
+  // Leave time for input, compositing and scheduling at 60/30 Hz.
+  private readonly mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  private readonly budgetMs = this.mobile ? 26 : 13;
+
+  get renderScale() { return 0.8 ** this.level; }
+
+  private sample(cost: number) {
+    // Average adjacent completions (some browsers deliver fences in batches).
+    // Cap isolated compilation spikes and require sustained headroom to grow.
+    this.costs.push(Math.min(cost, this.budgetMs * 6));
+    if (this.costs.length < 8) return;
+    const ratio = this.costs.reduce((a,b) => a+b, 0) / (8 * this.budgetMs);
+    this.costs.length = 0;
+    this.fastWindows = ratio < .52 ? this.fastWindows + 1 : 0;
+    const previous = this.level;
+    if (ratio > 1.12) this.level = Math.min(this.mobile ? 3 : 7, this.level + (ratio > 2 ? 2 : 1));
+    if (this.fastWindows >= 6 && this.level) this.level--;
+    if (this.level !== previous) {
+      this.fastWindows = 0;
+      this.timingEpoch++;
+    }
+  }
   private lastCompletionMs = 0;
-  private pauseEpoch = 0;
+  private timingEpoch = 0;
   private reducedFeatures = false;
   private reason = '';
 
@@ -181,7 +206,8 @@ export class GpuContext {
   setPaused(paused: boolean) {
     if (paused === this.paused) return;
     this.paused = paused;
-    this.pauseEpoch++;
+    this.costs.length = 0;
+    this.timingEpoch++;
     if (!paused && this.phase === 'reconnecting' && !this.timer) void this.connect();
     this.onChange();
   }
@@ -237,6 +263,11 @@ export class GpuContext {
       });
       if (!current()) { device.destroy(); return; }
       this.lease = new Lease(device, tier, fail);
+      this.frames = 0;
+      this.lastCompletionMs = 0;
+      this.level = 0;
+      this.fastWindows = 0;
+      this.costs.length = 0;
       device.addEventListener('uncapturederror', event => {
         event.preventDefault();
         fail(event.error instanceof GPUOutOfMemoryError ? new MemoryPressure('GPU allocation') : event.error.message);
@@ -301,10 +332,19 @@ export class GpuContext {
     this.onChange();
   }
 
-  submitted(done: Promise<void>) {
+  // GPU timings include time spent preparing an offscreen capture on the
+  // main thread. A quality change here would destroy the pending map.
+  beginReadback() {
+    this.timingEpoch++;
+    this.costs.length = 0;
+    this.slowFrames = 0;
+  }
+
+  submitted(done: Promise<void>, cpuMs = 0, settling = false) {
     const lease = this.lease!;
     const start = performance.now();
-    const epoch = this.pauseEpoch;
+    const cold = this.frames === 0;
+    const epoch = this.timingEpoch;
     void done.then(async () => {
       lease.check();
       // Queue fences include all earlier submissions. Charge a shared stall
@@ -321,7 +361,8 @@ export class GpuContext {
       this.failures = 0;
       this.status('');
       // Capture still waits for the fence and validation, and handles real failures.
-      if (this.captureMode || this.paused || epoch !== this.pauseEpoch) return;
+      if (cold || settling || this.captureMode || this.paused || epoch !== this.timingEpoch) return;
+      this.sample(Math.max(cpuMs, elapsed));
       this.slowFrames = elapsed > 900 ? this.slowFrames + 1 : 0;
       if (this.slowFrames >= 2 && lease.tier < 2) lease.fail(new MemoryPressure('Slow graphics frames'));
     }, lease.fail);

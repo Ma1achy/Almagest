@@ -143,9 +143,18 @@ export async function boot(): Promise<void> {
     runSurprise: () => history.edit(runSurprise),
     switchCameraMode: mode => history.edit(() => switchCameraMode(mode)),
   });
-  const schema = createSchema(session, {...actions, togglePointerLock: input.togglePointerLock});
+  const schema = createSchema(session, {
+    ...actions, togglePointerLock: input.togglePointerLock,
+    setExperiment(key, enabled) {
+      const url = new URL(location.href);
+      if (enabled) url.searchParams.set(key, '1');
+      else url.searchParams.delete(key);
+      url.hash = history.hash();
+      location.assign(url);
+    },
+  });
   const history = createHistory(session, schema, syncModeUi, fromHash);
-  const {refresh, updateTime, updateCamera} = installPanel(schema, history, syncModeUi);
+  const {refresh, updateTime, updateCamera} = installPanel(session, schema, history, syncModeUi);
   installHeader(session, history, () => {
     viewportCapturePending = true;
     session.markDirty();
@@ -162,7 +171,7 @@ export async function boot(): Promise<void> {
     lastFrameTime = now;
 
     if (session.advance(dtSec, input.readInput(dtSec))) updateTime();
-    const tel = session.frame(now);
+    const tel = session.frame(now, viewportCapturePending);
     if (tel) {
       renderDebugOverlay(
         overlayCanvas,

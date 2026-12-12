@@ -1,5 +1,5 @@
 import { AnalyticDiscGas } from '../physics/gas/gas-field';
-import { galaxyInput, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
+import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { GalaxyPotential, sampleTable } from '../physics/potential';
 import { MYR_PER_KPC_PER_KMS } from '../physics/units';
 import { TIERS } from '../generated/config';
@@ -139,6 +139,8 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
 }
 
 export interface GalaxyStructureContext {
+  // The LOD worker has its own URL. Carry the scene's dust choice with it.
+  readonly useDustColumn: boolean;
   gas: AnalyticDiscGas | null;
   readonly warpStart?: number;
   readonly units: { kpcPerUnit: number; m200Solar: number };
@@ -409,6 +411,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   }
 
   const ctxObj: GalaxyStructureContext = {
+    useDustColumn: USE_D1_DUST || USE_GAS_FIELD || USE_GALAXY_POTENTIAL,
     gas: null,
     ...(model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },

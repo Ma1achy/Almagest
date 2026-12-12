@@ -3,7 +3,7 @@ import { absorbedLuminosity } from './physics/dust-budget';
 import { bins, ringIndex } from './physics/gas/gas-field';
 import { solveVertical } from './physics/gas/vertical';
 import { metaArchetype, metaComponent } from './types';
-import { absolutePitchOffset, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { DUST_RD_RATIO, SCENE_RD } from './physics/units';
 import { randF32 } from '../rosse-core/rng';
 import { STREAM_PHOTO_FGSTARS } from '../rosse-core/streams';
@@ -468,7 +468,7 @@ export function generateGalaxySplats(
 
   let dustColumnBudget = 0;
   if (nDustMaxPool > 0) {
-    if (USE_D1_DUST || USE_GAS_FIELD || USE_GALAXY_POTENTIAL) {
+    if (ctx.useDustColumn) {
       dustColumnBudget = emitFractalDustSubsystem(writer, ctx, nDustMaxPool, absorbedBol, exactBudgetMode);
     } else {
       emitS0Dust(writer, ctx, nDustMaxPool, absorbedBol, exactBudgetMode);

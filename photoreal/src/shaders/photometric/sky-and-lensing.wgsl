@@ -73,13 +73,8 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     i_fg = optics_motion_blur(i_fg, p_px, w_u, h_u);
   }
 
-  // Sky, scattering and grain already occur once in the complete scene.
+  // Sky and scattering already occur once in the complete scene.
   if (obs.screen_cfg.w > 0.0) { return vec4<f32>(i_fg, tau_v); }
-
-  let sbf_str = u_sky.sky_fx_cfg.x;
-  if (debug_mode == 0u && obs.counts_pad.z == 1u && sbf_str > 0.01) {
-    i_fg = scene_sbf_grain(i_fg, p_px, t_fg, seed, sbf_str);
-  }
 
   var i_total = i_fg;
 
@@ -144,20 +139,14 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
     return filtered;
   }
   let p_px = address + 0.5;
-  let seed = obs.counts_pad.y;
   var i_total = filtered.xyz;
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
-    if (u_cam_opt.opt1.x < 0.5) { extra_disp_rgb = detector_bleed(px, py); }
+    // Ideal preview uses the expectation of the photon counter.
+    if (u_cam_opt.opt0.y == 0.0) { i_total = detector_image(p_px); }
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
-      extra_disp_rgb = extra_disp_rgb + overlay_lens_critical_line_rgb(p_px);
+      extra_disp_rgb = overlay_lens_critical_line_rgb(p_px);
     }
-  }
-
-  if (debug_mode == 0u && u_cam_opt.opt1.x > 0.5) {
-    i_total = detector_image(p_px);
-  } else if (debug_mode == 0u && u_sky.artefact_cfg.x == 3.0) {
-    i_total += particle_charge(p_px, seed)*u_cam_opt.opt1.z;
   }
   if (u_cam_opt.legacy_rgb > 0.5 && debug_mode == 0u) {
     // legacypipe sdss_rgb uses nMgy/pixel and returns display RGB directly.

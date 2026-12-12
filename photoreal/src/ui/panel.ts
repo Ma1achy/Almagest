@@ -1,3 +1,5 @@
+import type { RendererSession } from '../session/renderer-session';
+import { installObserve } from './observe';
 import { createField, element } from './fields';
 import type { Control } from './schema';
 import type { ViewerHistory } from './history';
@@ -23,7 +25,7 @@ function installSheet() {
   return expand;
 }
 
-export function installPanel(controls: Control[], history: ViewerHistory, changed: () => void) {
+export function installPanel(session:RendererSession, controls: Control[], history: ViewerHistory, changed: () => void) {
   const dock = document.querySelector<HTMLElement>('#gui-dock')!;
   const scroll = document.querySelector<HTMLElement>('.panel-scroll')!;
   const search = document.querySelector<HTMLInputElement>('#viewer-search')!;
@@ -31,11 +33,14 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
   const performance = document.querySelector<HTMLElement>('#performance-panel')!;
   const tabs = document.querySelectorAll<HTMLButtonElement>('[data-panel]');
   const expand = installSheet();
+  const observe=installObserve(session,controls,history,changed,refresh);
+  dock.prepend(observe.body);
   let current = 'galaxy';
   const sections = new Map<string, ReturnType<typeof makeSection>>();
   function makeSection(name: string, tab: string) {
     const root = element('section');
     root.dataset.section = name;
+    root.dataset.tab = tab;
     const heading = element('h2', '', name);
     const basic = element('div', 'rows');
     const advanced = element('details');
@@ -56,7 +61,6 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
       if (ongoing || c.transient) apply();
       else history.edit(apply);
       changed();
-      if (c.id === 'surveyPreset' && v === 'custom_bands') section.advanced.open = true;
     });
     const parent = c.tier === 'advanced' ? section.advanced : section.basic;
     if (c.group && parent.lastElementChild?.getAttribute('data-group') !== c.group) {
@@ -83,7 +87,8 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
 
   function refresh() {
     const query = search.value.trim().toLowerCase();
-    const clockSection = sections.get(isQuasar() && (!isMerger() || current === 'observation') ? 'Lensing' : 'Merger')!;
+    const stage=observe.refresh(current==='observation' && !query);
+    const clockSection = sections.get(isQuasar() && !isMerger() ? 'Lensing' : 'Merger')!;
     if (time.parentElement !== clockSection.basic) clockSection.basic.append(time);
     const prerequisites = new Set<string>();
     if (query) {
@@ -97,7 +102,8 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
     for (const field of fields) {
       const {c, row, sync, keywords} = field;
       const section = clock.includes(field) ? clockSection : field.section;
-      const visible = (query ? keywords.includes(query) || prerequisites.has(c.id) : section.tab === current) && (c.visibleWhen?.() ?? true);
+      const inPanel = section.tab===current && (current!=='observation' || c.section===stage);
+      const visible = (query ? keywords.includes(query) || prerequisites.has(c.id) : inPanel) && (c.visibleWhen?.() ?? true);
       row.hidden = !visible;
       if (visible) { count++; sync(); }
     }
@@ -136,10 +142,17 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
       search.blur();
     }
   };
+  const meters = fields.filter(f => f.c.id === 'filmSeconds');
+  let nextMeter = 0;
   return {
     refresh,
     updateTime: clock[0]!.sync,
     updateCamera: () => {
+      if (current === 'observation' && window.performance.now() > nextMeter) {
+        nextMeter = window.performance.now()+400;
+        observe.updateMeter();
+        for (const f of meters) if (!f.row.hidden && !f.row.contains(document.activeElement)) f.sync();
+      }
       if (current === 'navigation' || search.value) {
         for (const f of fields) if (f.c.scope === 'camera' && !f.row.hidden) f.sync();
       }

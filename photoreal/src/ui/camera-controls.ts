@@ -1,3 +1,4 @@
+import { filmCamera } from '../photometric/film/camera';
 import { CAMERA_RESPONSE_SEC, orbitDragScreenDelta, panOrbitScreenDelta, screenPointToGalaxyTarget3D, startGoToPoint3D,
   zoomOrbitAtScreenPoint, type CameraControlMode, type FlyInputState } from '../rosse-core/camera';
 import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session';
@@ -13,6 +14,24 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
   presenting(): boolean;
 }) {
   const {camera, renderer} = session;
+  function view() {
+    const id = session.obs.filmDevice;
+    return id && id !== 'telescope' ? filmCamera(camera,id,session.obs.filmCrop) : camera;
+  }
+  function pan(dx: number,dy: number) {
+    const c = view();
+    panOrbitScreenDelta(c,dx,dy);
+    camera.panGal = c.panGal;
+  }
+  function dolly(...args: [number,number,number,ReturnType<typeof renderer.getStructureAnchors>]) {
+    const c = view();
+    zoomOrbitAtScreenPoint(c,...args);
+    if (c !== camera) {
+      camera.panGal = c.panGal;
+      if (camera.orbitDistance && c.orbitDistance) camera.zoom *= camera.orbitDistance/c.orbitDistance;
+      camera.orbitDistance = c.orbitDistance;
+    }
+  }
   const {syncModeUi, toggleAllGui, toggleHelp, setAllGuiVisible, setInspectorOpen, switchCameraMode, runSurprise} = actions;
   const markDirty = () => session.markDirty();
   const viewportRoot = document.getElementById('viewport-root') as HTMLDivElement;
@@ -126,8 +145,8 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
           const nextSpeed = Math.min(Math.max((camera.flySpeed ?? 1.8) * scale, 0.001), 50.0);
           camera.flySpeed = Number(nextSpeed.toFixed(4));
         } else {
-          panOrbitScreenDelta(camera, (next.mx - pinch.mx) * sx, (next.my - pinch.my) * sy);
-          zoomOrbitAtScreenPoint(camera, scale, (next.mx - rect.left) * sx, (next.my - rect.top) * sy, renderer.getStructureAnchors());
+          pan((next.mx - pinch.mx) * sx, (next.my - pinch.my) * sy);
+          dolly(scale, (next.mx - rect.left) * sx, (next.my - rect.top) * sy, renderer.getStructureAnchors());
         }
         pinch = next;
         presentationTap = null;
@@ -166,7 +185,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
     lastMouseY = e.clientY;
 
     if (e.shiftKey || dragButton === 1 || dragButton === 2) {
-      panOrbitScreenDelta(camera, dx, dy);
+      pan(dx, dy);
     } else {
       orbitDragScreenDelta(camera, dx, dy);
     }
@@ -185,13 +204,13 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
     const rect = canvas.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * camera.width;
     const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * camera.height;
-    const target3D = screenPointToGalaxyTarget3D(camera, px, py, renderer.getStructureAnchors());
+    const target3D = screenPointToGalaxyTarget3D(view(), px, py, renderer.getStructureAnchors());
     if (camera.mode === 'fly' || e.shiftKey) {
       startGoToPoint3D(camera, target3D);
       syncModeUi();
     } else {
       camera.panGal = target3D;
-      zoomOrbitAtScreenPoint(camera, 1.65, camera.width/2, camera.height/2, renderer.getStructureAnchors());
+      dolly(1.65, camera.width/2, camera.height/2, renderer.getStructureAnchors());
     }
     markDirty();
   });
@@ -309,7 +328,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
       // response time and finish once residual motion is subpixel.
       const residual = pendingLogDolly * Math.exp(-dtSec / CAMERA_RESPONSE_SEC);
       const next = Math.abs(residual)*Math.max(camera.width,camera.height) < 0.5 ? 0 : residual;
-      zoomOrbitAtScreenPoint(camera,Math.exp(pendingLogDolly-next),...cursor,renderer.getStructureAnchors());
+      dolly(Math.exp(pendingLogDolly-next),...cursor,renderer.getStructureAnchors());
       pendingLogDolly = next;
       markDirty();
     }

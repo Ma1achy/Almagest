@@ -1,4 +1,4 @@
-import { USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
+import { maxPhysicalStarLum1e6LsunR, sampleStarPowerLawLf } from '../scene/stellar-luminosity';
 import { localDust } from '../physics/gas/gas-field';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
 import {
@@ -108,29 +108,6 @@ function encodeCellKey53(level: number, ix: number, iy: number, iz: number): num
   const ly = (iy + 32768) & 0xffff;
   const lz = (iz + 8192) & 0x3fff;
   return ((level & 0xf) * 0x4000 + lz) * 0x100000000 + (lx * 0x10000 + ly);
-}
-
-function maxPhysicalStarLum1e6LsunR(logAge: number): number {
-  if (logAge >= 9.35) return 0.014;
-  if (logAge >= 8.4) {
-    const t = (9.35 - logAge) / 0.95;
-    return 0.014 + 0.046 * t * t;
-  }
-  const t = Math.min(Math.max((8.4 - logAge) / 2.0, 0.0), 1.0);
-  return 0.060 + 0.42 * t * t;
-}
-
-/**
- * Continuous 3.5-decade Kroupa/Chabrier + RGB-tip / AGB / OB-supergiant power-law stellar luminosity draw:
- * spans ~3,000:1 between the abundant faint main-sequence/subgiant carpet and rare supergiant beacons so stars
- * NEVER cluster at a single uniform apparent brightness or size at any viewing distance!
- */
-function sampleStarPowerLawLf(uLf: number, logAge: number): number {
-  const u = Math.min(Math.max(uLf, 0.0), 1.0);
-  const beacon = u > 0.962 ? 8.5 * Math.pow((u - 0.962) / 0.038, 2.25) : 0.0;
-  const giant = 1.65 * Math.pow(u, 5.2);
-  const subgiant = 0.52 * Math.pow(u, 1.95);
-  return maxPhysicalStarLum1e6LsunR(logAge) * (0.035 + subgiant + giant + beacon);
 }
 
 // World-space 32^3 density / star-forming / dust lookup for a composed (multi-galaxy) scene, used
@@ -1284,7 +1261,7 @@ export class CameraStarfieldRefiner {
     // H II proplyds, SNRs & blue reflection nebulae at levels 4..9 (tapered at sub-parsec >=8):
     const cloudVolTaper = level <= 6 ? 1.0 : level <= 9 ? 0.5 : 0.0;
     const maxDustInCell =
-      !USE_D1_DUST && !USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && level >= 4 && cloudVolTaper > 0 && p.enableFractalDust !== false && p.dust > 1e-3 && peakDens.dustDens > 0.07
+      !ctx.useDustColumn && level >= 4 && cloudVolTaper > 0 && p.enableFractalDust !== false && p.dust > 1e-3 && peakDens.dustDens > 0.07
         ? Math.min(4, Math.ceil(peakDens.dustDens * 2.1 * cloudVolTaper))
         : 0;
     const maxHiiInCell =
@@ -1644,13 +1621,13 @@ export class CameraStarfieldRefiner {
         lum1e6Lsun: Math.max(levelLumScale * (1.35 + 2.5 * u3) * s5PillarMult, 1e-10),
         u0: isSnrShell ? 6.18 : 6.22 + 0.25 * u3,
         u1: 0.0,
-        tauV0: USE_D1_DUST || USE_GAS_FIELD || USE_GALAXY_POTENTIAL || isSnrShell ? 0 : 0.07 * p.dust,
+        tauV0: ctx.useDustColumn || isSnrShell ? 0 : 0.07 * p.dust,
         microDetail: isSnrShell ? 1.82 : 1.28,
         dustOrNeb: 0.98,
         clsId: 2,
         component: SplatComponent.CLUMP,
         archetype: SplatArchetype.HII_NEBULA,
-        isDustExtinction: !USE_D1_DUST && !USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && !isSnrShell && p.dust > 1e-4,
+        isDustExtinction: !ctx.useDustColumn && !isSnrShell && p.dust > 1e-4,
         provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
         hierarchyLevel: dispLvl,
         seedId: (cellHash + 900 + k) >>> 0,
@@ -1686,13 +1663,13 @@ export class CameraStarfieldRefiner {
         lum1e6Lsun: Math.max(levelLumScale * 1.45 * Math.min(p.dust, 1.2), 1e-10),
         u0: 6.95,
         u1: 0.0,
-        tauV0: USE_D1_DUST || USE_GAS_FIELD || USE_GALAXY_POTENTIAL ? 0 : 0.04 * p.dust,
+        tauV0: ctx.useDustColumn ? 0 : 0.04 * p.dust,
         microDetail: 1.32,
         dustOrNeb: 0.0,
         clsId: 1,
         component: SplatComponent.CLUMP,
         archetype: SplatArchetype.AGN_OUTFLOW,
-        isDustExtinction: !USE_D1_DUST && !USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && p.dust > 1e-4,
+        isDustExtinction: !ctx.useDustColumn && p.dust > 1e-4,
         provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
         hierarchyLevel: dispLvl,
         seedId: (cellHash + 1200 + k) >>> 0,

@@ -41,9 +41,9 @@ struct ProjectedSplat2D {
 // 80 bytes (5 x vec4<f32>) — 3DGRT view-space ellipsoid + physical radiative payload
 struct TileProjectedPrim {
   mu_qmax: vec4<f32>,   // xyz = mu_view (or cx_px, cy_px, inv_var_px for 2D point star); w = q_max
-  a_row0: vec4<f32>,    // xyz = A_i row 0 (1/sx' * q0_view); w = kappa_v_vol
-  a_row1: vec4<f32>,    // xyz = A_i row 1 (1/sy' * q1_view); w = micro_detail
-  a_row2: vec4<f32>,    // xyz = A_i row 2 (1/sz' * q2_view); w = bitcast<f32>(phase_seed_u32)
+  a_row0: vec4<f32>,    // xyz = A_i row 0 (1/sx' * q0_view); w = packed opacity (stellar log density if bit 23) and detail
+  a_row1: vec4<f32>,    // xyz = A_i row 1 (1/sy' * q1_view); w = packed horizontal bounds
+  a_row2: vec4<f32>,    // xyz = A_i row 2 (1/sz' * q2_view); w = phase seed or stellar continuum fractions and phase
   flux_arch: vec4<f32>, // xyz = F_obs_nmgy / (2*pi*base256^2*sx'*sy'*sz'); w = bitcast<f32>(arch | (flags << 8) | (log2_q8 << 24))
 }
 

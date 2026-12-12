@@ -89,8 +89,6 @@ export interface PhysicalCameraConfig {
   filterFracBandwidth: number;
   /** Whether realistic Fourier-optics pupil PSF spikes/rings/glare are active (false in Mode A 'ideal_space' unless optics toggled). */
   enableRealisticOptics: boolean;
-  /** Whether physical detector shot + sky + read noise is active (off by default in clean Mode A). */
-  enableDetectorNoise: boolean;
   /** Whether CCD full-well saturation clamping & vertical column bleeding are active. */
   enableSaturationBleed: boolean;
 }
@@ -1003,13 +1001,13 @@ export function evaluateDetectorElectronsAndSnr(
   const readVarPerPx = nExp * cam.readNoiseElectrons * cam.readNoiseElectrons;
 
   const totalVar =
-    signalE + Math.max(aperturePixels, 1.0) * (skyEPerPx + darkEPerPx + readVarPerPx + (cam.detectorType === 'mcp' ? 0 : nExp * cam.gainEPerAdu ** 2 / 12));
+    signalE + Math.max(aperturePixels, 1.0) * (skyEPerPx + darkEPerPx + readVarPerPx + (cam.detectorType === 'mcp' || cam.detectorType === 'ideal' ? 0 : nExp * cam.gainEPerAdu ** 2 / 12));
   const noiseSigma = Math.sqrt(Math.max(totalVar, 1e-12));
   const snr = signalE / noiseSigma;
 
   // Peak pixel receives ~28% of unresolved point-source energy
   const peakSignalPerExp = (signalE / nExp) * (aperturePixels === 1 ? 1 : 0.28) + (skyEPerPx + darkEPerPx) / nExp;
-  const fullWell = cam.detectorType === 'mcp' ? Infinity : Math.max(cam.fullWellElectrons, 100.0);
+  const fullWell = cam.detectorType === 'mcp' || cam.detectorType === 'ideal' ? Infinity : Math.max(cam.fullWellElectrons, 100.0);
   const isSaturated = peakSignalPerExp > fullWell;
   const clampedPerExp = Math.min(peakSignalPerExp, fullWell);
   const excessPerExp = Math.max(peakSignalPerExp - fullWell, 0.0);
@@ -1055,7 +1053,7 @@ export function computeStarSaturationAndSpikeReach(
   const rad = evaluateDetectorElectronsAndSnr(cam, postFlux, bandIndex, 1.0);
   const nExp = Math.max(Math.round(cam.stackCount), 1);
   const peakPerExp = (rad.signalElectrons / nExp) * 0.28;
-  const fullWell = cam.detectorType === 'mcp' ? Infinity : Math.max(cam.fullWellElectrons, 100.0);
+  const fullWell = cam.detectorType === 'mcp' || cam.detectorType === 'ideal' ? Infinity : Math.max(cam.fullWellElectrons, 100.0);
   const isSaturated = peakPerExp > fullWell;
 
   // Airy/Moffat wing falls as ~ (r / r_0)^-2.4 => saturation radius grows monotonically with (peak / fullWell)^(1/2.4)

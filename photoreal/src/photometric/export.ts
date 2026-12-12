@@ -1,3 +1,4 @@
+import { graphLink, restoreGraph } from '../graph/link';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from './scene/cosmology';
@@ -25,7 +26,7 @@ const sceneFields = [
   'quenchRadius', 'agnStrength', 'agnConeDeg', 'clumpVdi', 'tidalShells', 'streamStrength', 'mergerSep',
   'mergerAngleDeg', 'mergerMassRatio', 'collisionalRing', 'polarRing', 'polarTiltDeg', 'ramPressure',
   'ramAngleDeg', 'gcSwarm', 'winding', 'vary', 'prolate', 'boxyA4', 'isophoteTwistDeg', 'coreBreak',
-  'sbfStrength', 'jetStrength', 'jetTiltDeg', 'shellTime', 'shellAxisDeg', 'streamCount', 'outerTail',
+  'jetStrength', 'jetTiltDeg', 'shellTime', 'shellAxisDeg', 'streamCount', 'outerTail',
   'irregularMode', 'mergerActive', 'mStage', 'mTime', 'mPeri', 'mSpin1', 'mSpin2', 'mTilt', 'mEcc',
   'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
   'subjectMode', 'starSubjectBright',
@@ -35,14 +36,15 @@ const observationFields = [
   'surveyPreset', 'bandIds', 'bandWavelengthsUm', 'bandLabels', 'distanceMpc', 'redshiftZ',
   'displayPsfSigmaPx', 'exposureScale', 'enableDust', 'presentMode', 'viewSurveyMode', 'telescopeOptics',
   'provenanceFilter', 'dustStepsPerSlab', 'displayGainMult', 'halphaNarrowbandWeight', 'shaderDebugMode',
-  'enableDeepField', 'deepFieldDensity', 'spikeMode', 'spikeStrength',
+  'enableDeepField', 'deepFieldDensity', 'spikeMode',
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
-  'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'starRings', 'ccdBleed', 'luptonQ',
+  'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ',
   'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
+  'directRadiance', 'filmProgram', 'filmIndex', 'filmMeter', 'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin',
   'cameraPreset', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'stackCount',
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
-  'freezeDetectorNoise', 'detectorFrame', 'enableDetectorNoise',
+  'freezeDetectorNoise', 'detectorFrame',
   'enableSaturationBleed', 'tonemapMode', 'autoExposure', 'meteringMode', 'adaptationTimeSec',
   'displayGamut', 'displayHeadroom', 'preferHdrDisplay', 'motionBlurStrength',
 ] as const satisfies readonly (keyof ObsState)[];
@@ -127,8 +129,9 @@ function persistent(state: PersistentGalaxyState) {
 }
 
 /** Encode state into a shareable URL hash string. */
-export function encodeStateToHash(state: PersistentGalaxyState): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(persistent(state)));
+export function encodeStateToHash(state: PersistentGalaxyState, graph = false): string {
+  const saved = persistent(state);
+  const bytes = new TextEncoder().encode(JSON.stringify(graph ? {...graphLink(state), camera:saved.camera} : saved));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {
     bin += String.fromCharCode(bytes[i] ?? 0);
@@ -139,6 +142,7 @@ export function encodeStateToHash(state: PersistentGalaxyState): string {
 /** Ignore retired observer foreground keys so older scenes can still be restored. */
 export function parseGalaxyState(json: string): PersistentGalaxyState {
   const state = JSON.parse(json) as PersistentGalaxyState;
+  if (state?.obs) restoreGraph(state);
   if (state?.obs) Reflect.deleteProperty(state.obs, 'enableMilkyWayStars');
   if (state?.params) {
     const p = state.params;

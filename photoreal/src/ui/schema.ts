@@ -1,10 +1,14 @@
+import { stageFor } from '../graph/observe';
+import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
+import { idealCamera } from '../photometric/observe/detector';
+import { renderGrid } from '../photometric/scene/units';
+import { reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../photometric/presets';
-import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
-import { defaultSpikeModeForCameraPreset, PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../photometric/camera-optics';
-import type { SurveyPresetId, ViewSurveyModeId } from '../photometric/types';
+import { REGISTERED_BANDS } from '../photometric/spectra';
+import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../photometric/camera-optics';
 import { regimeLabelForWavelength } from '../session/defaults';
 import { viewpoints } from './viewpoints';
 
@@ -22,6 +26,7 @@ interface Settings {
   logarithmic?: boolean;
   wide?: boolean;
   visibleWhen?: () => boolean;
+  lockedWhen?: () => boolean;
   // Offer the prerequisite in search instead of an inoperative input.
   requires?: string;
   transient?: boolean;
@@ -53,12 +58,8 @@ const families: Record<ScenarioFamilyId, string> = {
   tng50_benchmarks: 'IllustrisTNG references',
   gz2_archetypes: 'Galaxy Zoo morphologies',
 };
-const surveys: Partial<Record<ViewSurveyModeId, SurveyPresetId>> = {
-  sdss: 'sdss_opt', decals: 'legacy_grz', hst: 'hst_true_halpha', jwst: 'phangs_jwst',
-  euclid: 'euclid_ero', roman: 'roman_wfi', galex: 'galex_uv',
-};
-
 export function createSchema(session: RendererSession, actions: {
+  setExperiment(key: 'g1b' | 'g2', enabled: boolean): void;
   applyPreset(id: string): void;
   runSurprise(): void;
   togglePointerLock(): void;
@@ -70,7 +71,9 @@ export function createSchema(session: RendererSession, actions: {
   let section = 'Scene';
   let defaults: Settings = {};
   function add(id: string, label: string, settings: Settings, scope?: Scope) {
-    controls.push({id, label, section, tab, scope, tier: 'basic', kind: 'physical', ...defaults, ...settings});
+    const owner = tab==='observation' ? stageFor.get(id) : section;
+    if (!owner) throw Error('Missing observation stage for '+id);
+    controls.push({id, label, section:owner, tab, scope, tier:'basic', kind:'physical', ...defaults, ...settings});
   }
   function bind<S extends Scope>(scope: S) {
     return (id: keyof RendererSession[S] & string, label: string, settings: Settings = {}) => {
@@ -78,6 +81,10 @@ export function createSchema(session: RendererSession, actions: {
       add(id, label, {
         read: () => target[id] as Value,
         write: value => {
+          if (id === 'pitchDeg' && USE_GALAXY_POTENTIAL) {
+            session.setParams({pitchDeg: Number(value)});
+            return;
+          }
           Reflect.set(target, id, value);
           if (scope === 'params') {
             if (id === 'arms' && Number(value) > 6) params.unrestricted = true;
@@ -149,6 +156,19 @@ export function createSchema(session: RendererSession, actions: {
   o('hgAnisotropyG', 'Forward scattering', {range: [-.5, .9, .01], help: 'Positive g_HG favours scattering along the incident ray.'});
   o('multiScatterBoost', 'Cloud glow', {range: [.2, 1.6, .02], kind: 'artistic', help: 'Boosts light scattered more than once.'});
 
+  section = 'Experimental';
+  defaults = {};
+  add('g1b', 'G1b · Galaxy potential', {
+    transient: true, read: () => USE_GALAXY_POTENTIAL,
+    write: value => actions.setExperiment('g1b', !!value),
+    caption: () => 'Use gravity to shape spiral arms and rings. Reloads the scene.',
+  });
+  add('g2', 'G2 · Volumetric gas', {
+    transient: true, read: () => USE_GAS_FIELD,
+    write: value => actions.setExperiment('g2', !!value),
+    caption: () => 'Trace dust through 3D gas clouds. Reloads the scene.',
+  });
+
   section = 'Merger';
   defaults = {};
   p('mergerActive', 'Galaxy merger');
@@ -195,124 +215,138 @@ export function createSchema(session: RendererSession, actions: {
   p('ramPressure', 'Ram pressure', {help: 'Strips gas into a tail as in jellyfish galaxies.'});
 
   tab = 'observation';
-  section = 'Filters';
   defaults = {};
-  o('viewSurveyMode', 'Observing mode', {options: {
-    'Native render': 'mode_a', 'SDSS DR17': 'sdss', 'DESI Legacy DR10': 'decals', 'Hubble ACS': 'hst',
-    'JWST NIRCam / MIRI': 'jwst', Euclid: 'euclid', 'Roman WFI': 'roman', 'GALEX ultraviolet': 'galex',
-  }, write: value => {
-    const mode = value as ViewSurveyModeId;
-    const preset = surveys[mode];
-    if (preset) session.applySurveyPreset(preset);
-    obs.viewSurveyMode = mode;
-  }});
-  const cameras = Object.values(PHYSICAL_CAMERA_PRESETS);
-  const presets = Object.values(SURVEY_PRESETS);
-  o('surveyPreset', 'Filter set', {
-    groups: Object.fromEntries(presets.map(p => [p.id, PHYSICAL_CAMERA_PRESETS[p.camera].group])),
-    options: {
-    ...Object.fromEntries(presets.map(p => [p.label, p.id])),
-    'Custom channels': 'custom_bands', 'Custom wavelength': 'custom_lambda',
-  }, write: value => {
-    // A previous observing mode would otherwise silently override the new camera.
-    obs.viewSurveyMode = 'mode_a';
-    if (value === 'custom_lambda') session.applyContinuousWavelength(obs.bandWavelengthsUm[1]);
-    else session.applySurveyPreset(value as SurveyPresetId);
-  }});
+  const onFilm = () => !!obs.filmDevice && obs.filmDevice !== 'telescope';
+  const instant = () => !!obs.filmDevice && obs.filmDevice !== 'telescope' && filmDevice(obs.filmDevice).reflection;
+  const automatic = () => obs.filmAutomatic ?? true;
+  const priority = () => obs.filmProgram ?? (instant() ? 'Auto' : 'Tv');
+  defaults = {visibleWhen:onFilm};
+  o('filmIndex','Exposure index',{visibleWhen:()=>onFilm() && automatic(), range:[6,12800,1],help:'Meter sensitivity only. Film speed stays fixed.',
+    read:()=>obs.filmIndex ?? (obs.filmDevice && obs.filmDevice!=='telescope' ? filmDevice(obs.filmDevice).stock.params.iso : 100)});
+  o('filmMeter','Capture metering',{visibleWhen:()=>onFilm() && automatic(),help:'Choose which area guides exposure.',options:{'Centre weighted':'centre','Whole frame':'whole','Centre spot':'spot'},
+    read:()=>obs.filmMeter??'centre'});
+  o('filmAperture','Aperture',{range:[1.8,16,.1],unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
+    visibleWhen:()=>onFilm() && !instant() && obs.filmDevice !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
+  o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
+    visibleWhen:()=>onFilm() && (!automatic() || priority()==='Tv'),read:()=>obs.filmSeconds ?? 1/60,
+    caption:()=> (obs.filmDevice && obs.filmDevice!=='telescope' &&
+      reciprocityWarning(filmDevice(obs.filmDevice).stock,obs.filmSeconds ?? 1/60)) ||
+      (automatic() ? session.renderer.filmReading ?? 'Metering…' :
+      instant() ? 'Modified SX-70 · f/8' : obs.filmDevice === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds')});
+  o('filmTracking','Track the stars',{read:()=>obs.filmTracking ?? false,
+    help:'Compensates for Earth’s rotation. Without tracking, stars drift at 15 arcseconds per second at the equator.'});
+  add('filmLong','Try a tracked exposure',{action:()=>{
+    obs.filmTracking = true;
+    obs.filmAutomatic = false;
+    if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmAperture = filmDevice(obs.filmDevice).lens.fRange![0];
+    if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmSeconds = trackedSeconds(obs.filmDevice);
+  },caption:()=> 'Try a tracked exposure' + (instant() ? ' · modified' : ''),
+    help:'Estimated dark-sky exposures. The SX-70 needs a modified shutter.'});
+  o('filmTemperatureC','Print temperature',{visibleWhen:instant,range:[13,28,1],unit:'°C',
+    read:()=>obs.filmTemperatureC ?? 21,help:'Estimated effect on dye transfer and colour.'});
+  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,15,1/60],unit:'min',
+    read:()=>obs.filmDevelopmentMin ?? 15,help:'Time-Zero takes about 5 min, B&W 5–10 min, modern colour 10–15 min.'});
+  tab = 'galaxy';
+  section = 'Sky';
+  o('filmSkyMag','Sky brightness',{help:'Higher magnitudes give a darker sky.',range:[16,26,.1],unit:'mag/arcsec²',read:()=>obs.filmSkyMag ?? 21.8});
+  tab = 'observation';
+  o('filmCrop','Film crop',{range:[1,6,.1],unit:'×',read:()=>obs.filmCrop ?? 1,
+    help:'Maps the current composition to a smaller central area of the film.'});
+  const telescopeStart = controls.length;
+  defaults = {};
   add('log10LambdaUm', 'Wavelength', {
-    requires: 'surveyPreset', visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'µm', range: [.12, 500, .001],
+    visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'µm', range: [.12, 500, .001],
     read: () => obs.bandWavelengthsUm[1], write: v => session.applyContinuousWavelength(Number(v)),
     caption: () => regimeLabelForWavelength(obs.bandWavelengthsUm[1]),
     help: 'Centre wavelength on a logarithmic scale. Enter the value in micrometres.',
   });
   const bands = Object.fromEntries(REGISTERED_BANDS.map(b => [b.id + ' (' + b.effectiveWavelengthUm.toFixed(2) + ' µm)', b.id]));
   ['Red', 'Green', 'Blue'].forEach((name, i) => {
-    add('band' + name[0], name + ' channel', {...advanced, options: bands, help: 'Choose a band to switch to custom channels.',
+    add('band' + name[0], name + ' channel', {options: bands, visibleWhen:()=>obs.surveyPreset!=='custom_lambda', help:'Changing a band creates a custom filter set.',
       read: () => session.customBands[i]!, write: value => {
+        obs.cameraPreset=instrument().presetId;
+        obs.viewSurveyMode='mode_a';
         session.customBands[i] = String(value);
         session.applySurveyPreset('custom_bands');
       }});
   });
 
-  section = 'Telescope';
   const instrument = () => PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(
     obs.cameraPreset, obs.viewSurveyMode, obs.surveyPreset, undefined, obs.telescopeOptics)];
-  const cameraNames = Object.fromEntries(cameras.map(c => [c.presetId, c.label]));
-  o('cameraPreset', 'Instrument', {
-    groups: Object.fromEntries(cameras.map(c => [c.presetId, c.group])),
-    optionLabel: v => v === 'auto_survey' ? 'Auto · ' + cameraNames[instrument().presetId] : undefined,
-    options: {'From filters': 'auto_survey', ...Object.fromEntries(Object.entries(cameraNames).map(([id, name]) => [name, id]))},
-    help: 'The pupil sets diffraction spikes and rings. Changing the instrument resets aperture and exposure.',
-    read: () => obs.cameraPreset ?? 'auto_survey', write: value => {
-      obs.viewSurveyMode = 'mode_a';
-      obs.cameraPreset = value === 'auto_survey' ? undefined : value as typeof obs.cameraPreset;
-      obs.apertureDiameterM = obs.focalLengthM = obs.exposureTimeSec = obs.stackCount = undefined;
-      if (obs.cameraPreset) obs.spikeMode = defaultSpikeModeForCameraPreset(obs.cameraPreset);
-      else if (obs.surveyPreset !== 'custom_bands' && obs.surveyPreset !== 'custom_lambda')
-        obs.spikeMode = SURVEY_PRESETS[obs.surveyPreset].defaultSpikeMode;
-    },
-  });
-  o('apertureDiameterM', 'Aperture', {range: [.007, 15, .001], unit: 'm', read: () => obs.apertureDiameterM ?? instrument().apertureDiameterM});
-  o('exposureTimeSec', 'Exposure', {range: [.05, 3600, .05], logarithmic: true, unit: 's', read: () => obs.exposureTimeSec ?? instrument().exposureTimeSec});
-  o('stackCount', 'Stacked exposures', {range: [1, 64, 1], read: () => obs.stackCount ?? instrument().stackCount});
-  o('enableDetectorNoise', 'Sensor noise', {visibleWhen: () => obs.viewSurveyMode === 'mode_a'});
-  o('observerLocation', 'Observer location', {options: {
+  const effectiveInstrument = () => {
+    const cam = instrument();
+    return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec) : cam;
+  };
+  o('apertureDiameterM', 'Aperture', {range: [.007, 15, .001], unit: 'm',
+    lockedWhen:()=>instrument().presetId!=='ideal_space',
+    help: 'The entrance pupil is fixed on survey cameras. Choose Ideal to change it.',
+    read: () => obs.apertureDiameterM ?? effectiveInstrument().apertureDiameterM});
+  o('exposureTimeSec', 'Shutter time', {range: [.05, 3600, .05], logarithmic: true, unit: 's',
+    help: 'Seconds per exposure in each band.',
+    read: () => obs.exposureTimeSec ?? effectiveInstrument().exposureTimeSec});
+  o('stackCount', 'Stacked exposures', {range: [1, 4096, 1], logarithmic:true, help:'Combine repeated exposures to reduce noise.', read: () => obs.stackCount ?? effectiveInstrument().stackCount});
+  tab = 'galaxy';
+  section = 'Sky';
+  o('observerLocation', 'Observer location', {help:'Set the observing site or use the instrument default.',options: {
     'From instrument': 'auto', 'At Earth or L2': 'earth', 'In situ': 'in_situ',
   }});
-  o('freezeDetectorNoise', 'Freeze sensor noise');
-  o('ccdBleed', 'Saturation bleed', {requires: 'cameraPreset', range: fraction, visibleWhen: () => instrument().detectorType === 'ccd',
-    help: 'Excess charge spills along CCD columns. Set to zero to disable.',
-    write: value => { obs.ccdBleed = Number(value); obs.enableSaturationBleed = !!value; }});
-  o('artefactMode', 'Detector artefact', {kind: 'artistic', options: {
-    None: 'none', 'Satellite trail': 'trail', 'Ghost reflection': 'ghost', 'Cosmic rays': 'cosmic',
-  }});
+  tab = 'observation';
+  o('freezeDetectorNoise', 'Hold noise sample', {help:'Reuse the same noise pattern while adjusting the image.'});
+  const electronic = () => !['ideal','mcp'].includes(instrument().detectorType);
+  o('fullWellElectrons','Pixel capacity',{visibleWhen:electronic,range:[100,10000000,1],logarithmic:true,unit:'e⁻',
+    read:()=>obs.fullWellElectrons ?? instrument().fullWellElectrons,help:'Charge a pixel can hold before clipping.'});
+  o('readNoiseElectrons','Read noise',{visibleWhen:electronic,range:[0,500,.1],unit:'e⁻',
+    read:()=>obs.readNoiseElectrons ?? instrument().readNoiseElectrons,help:'RMS noise added each time the sensor is read.'});
 
-  section = 'Stretch';
-  defaults = {kind: 'artistic', requires: 'autoExposure'};
-  const stretched = () => obs.presentMode !== 0;
-  o('autoExposure', 'Mode', {segmented: true, options: {Auto: true, Manual: false},
-    read: () => stretched() && !!obs.autoExposure, write: v => {
-      obs.autoExposure = Boolean(v);
-      if (v) obs.presentMode = 1;
-    }});
-  o('meteringMode', 'Metering', {visibleWhen: () => stretched() && !!obs.autoExposure,
+  defaults = {kind: 'artistic'};
+  const stretched = () => obs.presentMode === 1;
+  o('presentMode', 'Output', {options:{'Finished image':1,'Linear foreground':0,'Linear scene':2},
+    help:'Linear views bypass the display stretch.'});
+  o('autoExposure', 'Display stretch', {visibleWhen:stretched,help:'Adjust brightness without changing the shutter.',segmented: true, options: {Auto: true, Manual: false},
+    read: () => !!obs.autoExposure});
+  o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => stretched() && !!obs.autoExposure,
     options: {'Centre weighted': 'centre_weighted', 'Whole frame': 'whole_frame', 'Target only': 'spot_galaxy'}});
-  o('adaptationTimeSec', 'Adaptation', {visibleWhen: () => stretched() && !!obs.autoExposure, range: [.1, 4, .05], unit: 's'});
-  o('displayGainMult', 'Brightness', {visibleWhen: () => stretched() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
-  o('displayGamut', 'Canvas colour space', {visibleWhen: stretched, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
+  o('adaptationTimeSec', 'Adaptation', {help:'How quickly brightness follows changes in the scene.',visibleWhen: () => stretched() && !!obs.autoExposure, range: [.1, 4, .05], unit: 's'});
+  o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => stretched() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
+  o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: stretched, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
   o('tonemapMode', 'Tone curve', {visibleWhen: stretched,
-    options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'ACES 2': 'filmic_aces'},
+    options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'Cinematic (creative asinh)': 'cinematic_asinh', 'ACES 2': 'filmic_aces'},
     read: () => obs.tonemapMode ?? 'device',
     write: v => { obs.tonemapMode = v === 'device' ? undefined : v as typeof obs.tonemapMode; },
     help: 'Instrument uses ACES 2 for the ideal camera and an astronomical stretch for surveys.'});
+  o('halphaNarrowbandWeight','Hα weight',{help:'Contribution of narrowband hydrogen emission.',range:[0,5,.01],
+    visibleWhen:()=>obs.surveyPreset==='hst_true_halpha',read:()=>obs.halphaNarrowbandWeight??0});
   o('luptonQ', 'Compression', {range: [1.5, 16, .25], visibleWhen: () => stretched() && (obs.tonemapMode === 'lupton_asinh' || (!obs.tonemapMode && instrument().presetId !== 'ideal_space')),
     help: 'Lupton Q compresses bright regions to reveal faint structure.'});
-  o('presentMode', 'Linear output', { visibleWhen: () => !obs.autoExposure || !stretched(),
-    help: 'Canonical linear flux in nanomaggies (nMgy). Bypasses the display stretch.',
-    read: () => !stretched(), write: v => { obs.presentMode = v ? 0 : 1; obs.autoExposure = false; }});
-  o('preferHdrDisplay', 'HDR display', {...advanced, visibleWhen: () => stretched() && (obs.tonemapMode === 'filmic_aces' || (!obs.tonemapMode && instrument().presetId === 'ideal_space')), help: 'Use ACES 2 HDR on extended-range displays. Survey stretches stay at reference white.'});
+  o('preferHdrDisplay', 'HDR display', { visibleWhen: () => stretched() && (obs.tonemapMode === 'filmic_aces' || (!obs.tonemapMode && instrument().presetId === 'ideal_space')), help: 'Use ACES 2 HDR on extended-range displays. Survey stretches stay at reference white.'});
 
+  for (const control of controls.slice(telescopeStart)) {
+    const visible = control.visibleWhen;
+    control.visibleWhen = () => !onFilm() && (!visible || visible());
+  }
+  tab = 'galaxy';
   section = 'Sky';
   defaults = {};
-  o('enableDeepField', 'Background galaxies');
+  o('enableDeepField', 'Background galaxies',{help:'Include distant galaxies behind the target.'});
   o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField});
   o('cirrusStrength', 'Foreground dust', {range: [0, 1, .02], help: 'Galactic cirrus (IFN) in the foreground sky.'});
-  let savedCirrus = .14;
+  let savedSky = {enableDeepField:true,deepFieldDensity:.35,cirrusStrength:.14};
   const isolated = () => !(obs.enableDeepField && obs.deepFieldDensity) && !obs.cirrusStrength;
   add('toggleIsolated', 'Isolate galaxy', {caption: () => isolated() ? 'Restore sky' : 'Isolate galaxy', action: () => {
     if (isolated()) {
-      obs.enableDeepField = true;
-      obs.deepFieldDensity ||= .35;
-      obs.cirrusStrength = savedCirrus;
+      Object.assign(obs,savedSky);
     } else {
-      savedCirrus = obs.cirrusStrength || savedCirrus;
+      savedSky = {enableDeepField:!!obs.enableDeepField,deepFieldDensity:obs.deepFieldDensity ?? 0,cirrusStrength:obs.cirrusStrength ?? 0};
       obs.enableDeepField = false;
       obs.cirrusStrength = 0;
     }
   }});
 
   section = 'Lensing';
-  o('enableLensing', 'Strong lensing');
+  o('enableLensing', 'Strong lensing',{help:'Bend background light around the foreground mass.',write:v=>{
+    obs.enableLensing=Boolean(v);
+    if (v) obs.directRadiance=undefined;
+  }});
   defaults = {visibleWhen: () => !!obs.enableLensing, requires: 'enableLensing'};
   o('lensMode', 'Lens model', {options: {'Single galaxy': 'single', 'Quasar cross': 'quasar_cross', 'Galaxy cluster': 'cluster', 'Double ring': 'double_ring'}});
   o('einsteinRadius', 'Einstein radius', {range: [0, 3, .02], help: 'Ring radius θ_E in ' + scale + '.'});
@@ -343,15 +377,18 @@ export function createSchema(session: RendererSession, actions: {
   c('paDeg', 'Roll', {range: [-180, 180, .5], unit: degrees, help: 'Position angle of the camera.'});
   // Use the f/0.5 limit in air and the existing 4096× navigation range.
   const ideal = PHYSICAL_CAMERA_PRESETS.ideal_space;
+  tab = 'observation';
   c('focalLength_mm', 'Focal length', {
     range: [ideal.apertureDiameterM * 500, ideal.focalLengthM * 1000 * 4096, 1], logarithmic:true, unit:'mm',
-    visibleWhen: () => !fly() && instrument().presetId === 'ideal_space',
+    visibleWhen: () => !onFilm() && !fly() && instrument().presetId === 'ideal_space',
     write: value => session.setObs({focalLengthM:Number(value)/1000})});
+  tab = 'navigation';
+  section = 'Camera';
   c('digitalZoom', 'Digital zoom (crop)', {range:[1, 4096, .01], logarithmic:true, unit:'×',
-    visibleWhen: () => true, read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
+    visibleWhen: () => !onFilm(), read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
   defaults.visibleWhen = fly;
   c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Scroll to adjust.'});
-  c('fovYDeg', 'Field of view', {range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});
+  c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});
   c('freeZeroGFly', 'Free roll', {read: () => !!camera.freeZeroGFly});
   o('motionBlurStrength', 'Motion blur', {range: [0, 1, .05], kind: 'artistic'});
   add('lock', 'Lock pointer', {transient: true, action: actions.togglePointerLock, caption: () => document.pointerLockElement ? 'Release pointer' : 'Lock pointer'});

@@ -3,7 +3,7 @@
 //   .r : Solenoidal curl-warped zero-mean ridged MHD molecular dust filaments (macro 3-octave, centered at 0.5)
 //   .g : High-frequency curl-warped zero-mean ridged dust micro-fibrils (micro 3-octave, centered at 0.5)
 //   .b : Billowy cellular-ridge Stromgren H II / Carina nebula froth in [0, 1]
-//   .a : Smooth periodic 3D fBm value noise in [0, 1] (star clusters, SBF grain, IFN cirrus, cosmic web)
+//   .a : Smooth periodic 3D fBm value noise in [0, 1] (star clusters, IFN cirrus, cosmic web)
 
 @group(0) @binding(0) var out_tex: texture_storage_3d<rgba8unorm, write>;
 

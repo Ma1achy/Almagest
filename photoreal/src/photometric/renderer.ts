@@ -1,3 +1,6 @@
+import { stellarGpuTable } from './scene/stellar-luminosity';
+import { resolvedStarFracOf } from './scene/populations';
+import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD } from './physics/galaxy-model';
 import { size as gasSize, columnMips } from './physics/gas/turbulence';
@@ -7,8 +10,9 @@ import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitise, sanitiseSplats } from './gpu/context';
 import { RendererOwner } from './renderer-owner';
 
-import { detectorUniforms } from './observe/detector';
+import { detectorUniforms, idealCamera } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
+import { FilmPass } from './film/pass';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
@@ -57,8 +61,6 @@ import {
   AUTO_EXPOSURE_HIST_BINS,
   PHYSICAL_CAMERA_PRESETS,
   computeCameraPixelScaleArcsec,
-  computeEffectiveCollectingAreaM2,
-  evaluateDetectorElectronsAndSnr,
   resolveCameraPresetForState,
   type PhysicalCameraConfig,
 } from './camera-optics';
@@ -69,8 +71,10 @@ import {
   LINEAR_TAPS,
   MAX_LOD_PASSES,
   TILE_ROWS,
+  composeDisplayPass,
   createFrameContext,
   displayGraph,
+  filmSceneGraph,
   filterGraph,
   fixtureGraph,
   linearGraph,
@@ -340,7 +344,7 @@ export interface ParityFixtureInput {
   camera: CameraState;
   obs: ObsState;
   /** Opt into the full-scene tiled transport approximations without the observation sky. */
-  rasterMode?: 'physical';
+  rasterMode?: 'physical' | 'stellar';
 }
 
 /** The raster stage reads tiled transport before extra scattering and sky composition. */
@@ -404,6 +408,8 @@ export class RenderResources {
   private ext3dView: GPUTextureView | null = null;
   private ext3dSampler: GPUSampler | null = null;
 
+  private film?: FilmPass;
+  get filmReading() { return this.film?.reading; }
   telescope?: TelescopePass;
   private opticsPipe!: GPURenderPipeline;
   private opticsBg!: GPUBindGroup;
@@ -480,6 +486,8 @@ export class RenderResources {
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private detectorFrame = 0;
+  private opticalFrame: FrameTelemetry | null = null;
+  private captureFrame = 0;
   private readonly camOpticsF32 = new Float32Array(40);
   private readonly autoExpUniF32 = new Float32Array(new ArrayBuffer(64));
   private lastAutoExpEnabled = false;
@@ -509,6 +517,9 @@ export class RenderResources {
   private lastParamsEpoch = -1;
   private lastInteractiveScrub = false;
   private lastLutKey = '';
+  private meanTable?: Float32Array<ArrayBuffer>;
+  private physicalTable?: Float32Array<ArrayBuffer>;
+  private previewTableBound = false;
   private cachedLut: ReturnType<typeof compileBandLut> | null = null;
   private currentData: GeneratedSplatBuffers | null = null;
   private currentBaseStarCount = 0;
@@ -598,6 +609,7 @@ export class RenderResources {
   }
 
   dispose() {
+    this.film?.destroy();
     this.prefetch?.stop();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
@@ -609,6 +621,7 @@ export class RenderResources {
   }
 
   private invalidateBindGroups(): void {
+    this.opticalFrame = null;
     this.lodPassBgs = [null, null, null, null, null];
     this.clearBg = null;
     this.cullBg = null;
@@ -1294,16 +1307,30 @@ export class RenderResources {
     numTiles: number,
     showCritCaustics = false,
     linearStage: LinearSceneStage = 'scene',
+    fixture?: 'physical' | 'stellar',
+    preview = false,
   ): void {
     if (!this.device || !this.obsBuf || !this.bandLutBuf || !this.skyExtraBuf || !this.volUniformBuf) {
       return;
     }
 
-    const lutKey = `${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
+    // Offscreen renders also reuse the optical buffers and uniforms.
+    this.opticalFrame = null;
+    // Legacy transport probes integrate the expectation. Stellar fixtures
+    // have no separate bright-star catalogue.
+    // At reduced resolution integrate the mean instead of re-sampling
+    // a different stellar population at each preview pixel scale.
+    const resolved = fixture === 'physical' ? 1 :
+      fixture === 'stellar' || !this.currentData || !params.intrinsicLum1e6LsunR ? 0 :
+        resolvedStarFracOf(params, this.currentData.structureCtx);
+    const lutKey = `${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
       this.cachedLut = compileBandLut(obs);
-      this.supplements = displaySupplements(obs);
-      const tables = [this.cachedLut.lut, ...this.supplements.map((layer) => layer.lut)];
+      this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
+      this.physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
+      this.meanTable = undefined;
+      this.previewTableBound = false;
+      const tables = [this.physicalTable, ...this.supplements.map((layer) => layer.lut)];
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
       for (const table of tables) sanitise(table, this.owner.notice);
       tables.forEach((table, i) =>
@@ -1317,6 +1344,15 @@ export class RenderResources {
       this.lastLutKey = lutKey;
     }
     const compiledLut = this.cachedLut;
+    // The spectral integrals and supplementary filters are shared across
+    // motion/settle transitions. Only the primary table's SBF lane differs.
+    if (this.previewTableBound !== preview) {
+      const table = preview
+        ? (this.meanTable ??= sanitise(stellarGpuTable(compiledLut.lut, 1), this.owner.notice) as Float32Array<ArrayBuffer>)
+        : this.physicalTable!;
+      this.device.queue.writeBuffer(this.bandLutBuf, 0, table);
+      this.previewTableBound = preview;
+    }
 
     const rCam = cameraRotationMatrix(camera);
     const scalePx = cameraScalePx(camera);
@@ -1377,7 +1413,9 @@ export class RenderResources {
     f32[45] = compiledLut.displayWeightsRgb[1];
     f32[46] = compiledLut.displayWeightsRgb[2];
     f32[47] = compiledLut.displayGain;
-    f32[48] = isFly ? 1.0 : 0.0; f32[49] = focalPx; f32[50] = nearClip; f32[51] = compiledLut.luptonQ;
+    f32[48] = isFly ? 1.0 : 0.0; f32[49] = focalPx; f32[50] = nearClip;
+    // Creative Lupton stretch for the entire scene, after detector calibration.
+    f32[51] = obs.tonemapMode === 'cinematic_asinh' ? 120 : compiledLut.luptonQ;
     f32.set(lensSky.lensCfg1, 52);
     f32.set(lensSky.skyCfg, 56);
 
@@ -1390,7 +1428,7 @@ export class RenderResources {
 
     sanitise(f32.subarray(0, 60), this.owner.notice);
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
-    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
+    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated', preview);
   }
 
   /**
@@ -1402,6 +1440,7 @@ export class RenderResources {
     baseDisplayGain: number,
     params: ProceduralGalaxyParams,
     calibrated: boolean,
+    preview: boolean,
   ): void {
     const dev = this.device;
     if (!dev || !this.camOpticsUniformBuf || !this.autoExpUniformBuf) {
@@ -1416,7 +1455,8 @@ export class RenderResources {
       obs.telescopeOptics,
     );
     const basePreset: PhysicalCameraConfig = PHYSICAL_CAMERA_PRESETS[presetId];
-    const effCamCfg: PhysicalCameraConfig = {
+    const effCamCfg: PhysicalCameraConfig = presetId === 'ideal_space'
+      ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec) : {
       ...basePreset,
       apertureDiameterM: obs.apertureDiameterM ?? basePreset.apertureDiameterM,
       focalLengthM: camera.focalLength_mm ? camera.focalLength_mm / 1000 : basePreset.focalLengthM,
@@ -1425,31 +1465,10 @@ export class RenderResources {
       fullWellElectrons: obs.fullWellElectrons ?? basePreset.fullWellElectrons,
       readNoiseElectrons: obs.readNoiseElectrons ?? basePreset.readNoiseElectrons,
       skyMagArcsec2: obs.skyMagArcsec2 ?? basePreset.skyMagArcsec2,
-      enableDetectorNoise: obs.enableDetectorNoise ?? (obs.viewSurveyMode === 'mode_a' || !obs.viewSurveyMode ? false : basePreset.enableDetectorNoise),
       enableSaturationBleed: obs.enableSaturationBleed ?? basePreset.enableSaturationBleed,
     };
 
     this.opticalCamera = effCamCfg;
-
-    // Physical collecting-area * total-integration-time ratio relative to the preset's nominal calibration
-    const areaRef = Math.max(computeEffectiveCollectingAreaM2(basePreset), 1e-8);
-    const areaCur = Math.max(computeEffectiveCollectingAreaM2(effCamCfg), 1e-8);
-    const expRef = Math.max(basePreset.exposureTimeSec * Math.max(basePreset.stackCount, 1), 1e-5);
-    const expCur = Math.max(effCamCfg.exposureTimeSec * Math.max(effCamCfg.stackCount, 1), 1e-5);
-    const hasExplicitRadiometryOverride =
-      obs.apertureDiameterM !== undefined ||
-      obs.exposureTimeSec !== undefined ||
-      obs.stackCount !== undefined;
-    const camGainMult = hasExplicitRadiometryOverride ? (areaCur / areaRef) * (expCur / expRef) : 1.0;
-
-    // Physical detector noise & full-well mapping into scene nMgy units
-    const radUnit = evaluateDetectorElectronsAndSnr(effCamCfg, 1.0, 1, 1.0);
-    const ePerNmgy = Math.max(radUnit.signalElectrons, 1e-4);
-    const invShotGainNmgy = 1.0 / ePerNmgy;
-    const fullWellNorm = Math.min(
-      Math.max((effCamCfg.fullWellElectrons / Math.max(ePerNmgy / Math.max(effCamCfg.stackCount, 1), 1.0)) * 0.015, 0.55),
-      18.0,
-    );
 
     const spotProj = projectPoint3DToScreen(camera, 0, 0, 0);
     const spotCx = spotProj ? spotProj[0] : camera.width * 0.5;
@@ -1465,23 +1484,22 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
-    co[1] = fullWellNorm;
+    co[1] = Number(preview && presetId === 'ideal_space' && effCamCfg.stackCount === 1 && obs.artefactMode !== 'cosmic');
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     co[3] = Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
 
-    const noisy = calibrated || effCamCfg.enableDetectorNoise || (obs.viewSurveyMode ?? 'mode_a') !== 'mode_a';
-    co[4] = noisy ? 1 : 0;
     co[5] = calibrated ? 1 : 0;
-    if (noisy) {
-      // Linear captures never advance the interactive exposure sequence.
-      const frame = obs.detectorFrame ?? (obs.freezeDetectorNoise || obs.presentMode !== 1 ? 0 : this.detectorFrame++);
-      detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
-    }
+    // Freeze holds the last displayed realisation. Explicit sequence numbers
+    // are reserved for reproducible offscreen measurements.
+    const frame = obs.presentMode === 1
+      ? (obs.freezeDetectorNoise ? this.detectorFrame : ++this.detectorFrame)
+      : obs.detectorFrame ?? (calibrated && !obs.freezeDetectorNoise ? ++this.captureFrame : this.captureFrame);
+    detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
     co[34] = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
       SURVEY_PRESETS[obs.surveyPreset].stretch === 'sdss_rgb' ? 1 : 0;
-    co[6] = Math.min(invShotGainNmgy, 0.05);
-    co[7] = camGainMult * displayAreaRatio(params,camera,obs);
+    // Calibrated surface brightness is independent of exposure and area.
+    co[7] = displayAreaRatio(params,camera,obs);
     co[35] = camera.digitalZoom ?? 1;
 
     co[8] = mbDx;
@@ -1542,6 +1560,25 @@ export class RenderResources {
   }
 
   /** Read live GPU auto-exposure state `[currentMult, targetMult, meteredLum, initialized]`. */
+  // Sample rows on demand so a thumbnail never maps a full film frame.
+  async readFilmTap() {
+    const f=this.film, dev=this.device;
+    if (!f || !dev) throw Error('No film exposure');
+    const width=f.width, height=Math.min(144,f.height);
+    const row=f.stride*16;
+    const buffer=dev.createBuffer({size:height*row,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+    try {
+      const encoder=dev.createCommandEncoder();
+      for (let y=0;y<height;y++) {
+        encoder.copyBufferToBuffer(f.density,Math.floor(y*f.height/height)*row,buffer,y*row,row);
+      }
+      dev.queue.submit([encoder.finish()]);
+      await this.lease!.map(buffer);
+      this.lease!.check();
+      return {width,height,stride:f.stride,data:new Float32Array(buffer.getMappedRange()).slice()};
+    } finally { buffer.destroy(); }
+  }
+
   async readAutoExposureState(): Promise<[number, number, number, number]> {
     if (!this.device || !this.autoExpStateBuf) {
       return [1, 1, 0.24, 0];
@@ -1851,6 +1888,7 @@ export class RenderResources {
     recordTimestamps: boolean,
     isInteractiveDisplay = false,
     points?: PointSourceBuffer,
+    preview = false,
   ): {
     enc: GPUCommandEncoder;
     stats: HierarchyStats;
@@ -1864,12 +1902,23 @@ export class RenderResources {
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
+    const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
+      ? obs.filmDevice : undefined;
+    if (film) {
+      camera = filmCamera(camera,film,obs.filmCrop);
+      obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
+        motionBlurStrength:0, artefactMode:'none', viewSurveyMode:'mode_a'};
+    } else if (this.film) {
+      this.film.destroy();
+      this.film = undefined;
+    }
     const geometryPolicy = obs.presentMode === 1 ? 'native' : 'literal';
     const effCam = resolveCameraGeometry(camera, geometryPolicy, data.structureCtx.anchors);
 
     const tCpu0 = performance.now();
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-    const hierRes = this.hierarchy.update(effCam, this.lodWeightsCpu, collectDebug);
+    const levelBudget = preview ? Math.ceil(this.hierarchy.maxLevel * this.owner.renderScale) : this.hierarchy.maxLevel;
+    const hierRes = this.hierarchy.update(effCam, this.lodWeightsCpu, collectDebug, levelBudget);
     const { tasks, stats } = hierRes;
     const tAfterHier = performance.now();
 
@@ -1964,6 +2013,7 @@ export class RenderResources {
       tilesY,
       numTiles,
       showCritCaustics,
+      'scene', undefined, preview,
     );
     const tAfterUni = performance.now();
 
@@ -2006,9 +2056,10 @@ export class RenderResources {
     );
     ctx.telescope = this.telescope!;
     const supplements = !dbg && this.opticalCamera.presetId !== 'ideal_space' ? this.supplements : [];
-    ctx.telescope.prepare(
+    if (!film) ctx.telescope.prepare(
       {
         supplements,
+        bypass: !!dbg || obs.presentMode !== 1,
         pixelScaleArcsec: renderGrid(params, effCam, obs).pixelScaleArcsec,
         camera:
           dbg || obs.presentMode !== 1 ? PHYSICAL_CAMERA_PRESETS.ideal_space : this.opticalCamera,
@@ -2022,7 +2073,24 @@ export class RenderResources {
     );
     ctx.displayTarget = targetView;
     let tsMask = 0;
-    if (supplements.length) {
+    if (film) {
+      ctx.runAutoExposure = false;
+      tsMask = filmSceneGraph.execute(enc,ctx);
+      if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== this.format) {
+        this.film?.destroy();
+        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,this.format,this.lease));
+      }
+      this.film.encode(enc,ctx.telescope.scene,targetView,{
+        id: film, p3: this.gamut === 'display-p3', perPixelFlux:true,
+        cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
+        skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
+        seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
+        program: obs.filmProgram, index: obs.filmIndex, metering: obs.filmMeter,
+        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
+        temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
+        crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed,
+      });
+    } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.
       tsMask = lodWarmupGraph.execute(enc, ctx);
@@ -2125,6 +2193,8 @@ export class RenderResources {
     interactiveScrub = false,
     paramsEpoch?: number,
     points?: PointSourceBuffer,
+    settling = false,
+    noiseOnly: FrameTelemetry | null = null,
   ): FrameTelemetry {
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
@@ -2179,7 +2249,10 @@ export class RenderResources {
       };
     }
 
-    this.configureDisplay(this.device, obs);
+    // A scan is already display-referred. Negotiate a standard-range
+    // canvas with the common display owner and skip the scene ACES LUT.
+    const scan = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode;
+    this.configureDisplay(this.device, scan ? {...obs,presentMode:1,preferHdrDisplay:false} : obs);
     let ringSlot = -1;
     if (this.hasTimestampQuery && this.tsQuerySet && this.tsResolveBuf && this.tsRingReadBufs.length > 0) {
       const candidate = this.tsRingIndex % this.tsRingReadBufs.length;
@@ -2189,17 +2262,25 @@ export class RenderResources {
       }
     }
 
-    const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } =
-      this.encodeSingleDisplayFrame(
+    // Only the session can attest that the view is clean. Match the exact
+    // previous submission too, since scripted renders can replace its buffers.
+    const idle = noiseOnly && noiseOnly === this.opticalFrame && !scan && !obs.autoExposure &&
+      !obs.motionBlurStrength && !obs.freezeDetectorNoise && !obs.shaderDebugMode &&
+      !this.previewTableBound && obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
+    const target = this.context.getCurrentTexture().createView();
+    const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
+      ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
+      : this.encodeSingleDisplayFrame(
         params,
         camera,
         obs,
-        this.context.getCurrentTexture().createView(),
+        target,
         collectDebug,
         showCritCaustics,
         ringSlot >= 0,
         true,
         points,
+        !settling && this.owner.renderScale < 1 && !scan && obs.presentMode === 1 && !obs.shaderDebugMode,
       );
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
@@ -2210,9 +2291,10 @@ export class RenderResources {
 
     this.inFlightGpuFrames++;
     this.device.queue.submit([enc.finish()]);
+    this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
-    this.owner.submitted(done);
+    this.owner.submitted(done, performance.now() - t0, settling);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
     }, lease.fail);
@@ -2235,7 +2317,7 @@ export class RenderResources {
         });
     }
 
-    return {
+    const telemetry: FrameTelemetry = {
       backend: 'webgpu',
       baseSplatCount: data.count + this.currentBaseStarCount,
       activeSplatCount,
@@ -2248,6 +2330,26 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
+    };
+    this.opticalFrame = telemetry;
+    return telemetry;
+  }
+
+  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean) {
+    const start = performance.now();
+    const enc = this.device!.createCommandEncoder();
+    const frame = new Uint32Array(this.camOpticsF32.buffer);
+    frame[32] = ++this.detectorFrame;
+    this.device!.queue.writeBuffer(this.camOpticsUniformBuf!, 32 * 4, frame, 32, 1);
+    const ctx = this.frameCtx;
+    ctx.displayTarget = target;
+    ctx.tsOn = timed;
+    composeDisplayPass.encode(enc, ctx);
+    const totalMs = performance.now() - start;
+    return {
+      enc, stats: previous.hierarchy, sfStats: previous.starfield,
+      activeSplatCount: previous.activeSplatCount, tsMask: timed ? 1 << 16 : 0,
+      cpuStages: {hierarchyMs: 0, starfieldMs: 0, uniformUploadMs: totalMs, lodSpawnCpuMs: 0, totalMs},
     };
   }
 
@@ -2523,7 +2625,7 @@ export class RenderResources {
       throw new RangeError(`Invalid fixture lengths for ${numSplats} splats: ` +
         `${splatsBytes.byteLength} splat bytes, ${residualsBytes.byteLength} residual bytes`);
     }
-    if (fix.rasterMode !== undefined && fix.rasterMode !== 'physical') {
+    if (fix.rasterMode !== undefined && fix.rasterMode !== 'physical' && fix.rasterMode !== 'stellar') {
       throw new RangeError(`Unsupported fixture raster mode: ${fix.rasterMode}`);
     }
     if (!this.device || !this.cullCountPipe || !this.rasterTilesPipe || !this.skyLinearPipe) {
@@ -2554,7 +2656,7 @@ export class RenderResources {
     const dummyParams = { seed } as ProceduralGalaxyParams;
     const linearObs: ObsState = {
       ...fix.obs,
-      presentMode: fix.rasterMode === 'physical' ? 2 : 0,
+      presentMode: fix.rasterMode ? 2 : 0,
       displayPsfSigmaPx: 0,
       enableDeepField: false,
       cirrusStrength: 0,
@@ -2571,6 +2673,8 @@ export class RenderResources {
       tilesY,
       numTiles,
       false,
+      'scene',
+      fix.rasterMode,
     );
 
     const readBytes = w * h * 16;
@@ -2773,7 +2877,7 @@ export class RenderResources {
       ctx.telescope.prepare(
         {
           pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
-          camera: {
+          camera: preset === 'ideal_space' ? this.opticalCamera : {
             ...camera,
             apertureDiameterM: obs.apertureDiameterM ?? camera.apertureDiameterM,
             focalLengthM: camLocal.focalLength_mm ? camLocal.focalLength_mm / 1000 : camera.focalLengthM,

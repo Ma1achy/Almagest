@@ -132,6 +132,8 @@ export class RendererSession {
   interactiveScrub = false;
   timelinePlaying = false;
   lastTelemetry: FrameTelemetry | null = null;
+  private settleAt = Infinity;
+  private refining = false;
   private scrubSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(
@@ -232,7 +234,6 @@ export class RendererSession {
     obs.lensMode = 'single';
     obs.lensLock = true;
     obs.artefactMode = 'none';
-    obs.starRings = 0.0;
     obs.ccdBleed = 0.0;
     if (specObsPatch) {
       this.setObs(specObsPatch);
@@ -416,8 +417,14 @@ export class RendererSession {
    * Render one display frame if anything changed. Returns its telemetry, or null when nothing was
    * drawn (clean, or the GPU queue is saturated and the frame is coalesced onto the next one).
    */
-  frame(now: number): FrameTelemetry | null {
-    if (!(this.dirty || this.continuousRender)) {
+  frame(now: number, snapshot = false): FrameTelemetry | null {
+    const adaptive = this.renderer.gpu.renderScale < 1;
+    // Once input stops, retain a full-quality realisation on the canvas.
+    // Explicit continuous rendering and capture retain their normal cadence.
+    const settling = snapshot || (adaptive && !this.dirty && !this.continuousRender &&
+      (now >= this.settleAt || (this.refining && this.settleAt === Infinity)));
+    if (!(this.dirty || this.refining || this.continuousRender || settling ||
+      (!adaptive && this.obs.presentMode === 1 && !this.obs.freezeDetectorNoise))) {
       this.perfMonitor.notifyIdleTick();
       return null;
     }
@@ -434,7 +441,11 @@ export class RendererSession {
       Boolean(this.debug.showCriticalCaustics),
       this.interactiveScrub,
       this.paramsEpoch,
+      undefined,
+      settling,
+      !settling && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
     );
+    this.settleAt = settling ? Infinity : now + 220;
     this.lastTelemetry = tel;
     this.perfMonitor.recordRenderedRafFrame(
       now,
@@ -445,7 +456,8 @@ export class RendererSession {
       tel.starfield,
       tel.activeSplatCount,
     );
-    this.dirty =
+    this.dirty = false;
+    this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
       Boolean(tel.starfield.budgetExhausted) ||
       Boolean(tel.starfield.fadingIn);

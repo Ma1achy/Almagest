@@ -35,8 +35,8 @@ test('organises settings, searches hidden controls and preserves viewer actions'
   });
   const sceneBefore = await physicalState();
   await controls.getByRole('button', { name: 'Observe', exact: true }).click();
-  await expect(controls.getByRole('heading', { name: 'Telescope' })).toBeVisible();
-  await controls.getByRole('combobox', { name: 'Observing mode' }).selectOption({ label: 'JWST NIRCam / MIRI' });
+  await controls.getByRole('button', {name:'Browse library'}).click();
+  await page.getByText('Survey view · PHANGS-inspired JWST').click();
   expect(await page.evaluate(() => window.__galaxyViewer!.getState().obs.viewSurveyMode)).toBe('jwst');
   expect(await physicalState()).toEqual(sceneBefore);
 
@@ -251,16 +251,18 @@ test('edits, undoes and shares a scene with conditional settings', async ({page}
   await page.keyboard.press('Control+Shift+z');
   await expect(field('mTime')).toHaveValue('6');
   await tab('observation');
-  await field('cameraPreset').selectOption('jwst_miri');
-  await expect(field('ccdBleed')).toBeHidden();
-  await field('cameraPreset').selectOption('hst_acs');
-  await expect(field('ccdBleed')).toBeVisible();
-  await field('ccdBleed').fill('0.6');
+  for (const retired of ['cameraPreset','viewSurveyMode','surveyPreset','filmDevice','ccdBleed','artefactMode','enableDetectorNoise']) {
+    await expect(field(retired)).toHaveCount(0);
+  }
+  await page.getByRole('button', {name:'Medium',exact:true}).click();
+  await field('readNoiseElectrons').fill('6');
+  await page.getByRole('button', {name:'Display',exact:true}).click();
   await page.getByRole('button', {name: 'Auto', exact: true}).click();
   await expect(field('displayGainMult')).toBeHidden();
   await expect(field('meteringMode')).toBeVisible();
   await field('tonemapMode').selectOption('filmic_aces');
   await expect(field('luptonQ')).toBeHidden();
+  await tab('galaxy');
   await expect(field('lensMode')).toBeHidden();
   await field('enableLensing').check();
   await field('lensMode').selectOption('quasar_cross');
@@ -278,6 +280,13 @@ test('edits, undoes and shares a scene with conditional settings', async ({page}
   const before = await snapshot();
   await page.locator('#copyLink').click();
   await expect(page).toHaveURL(/#state=/);
+  // Camera v2 pins the inferred physical scale on the first round trip.
+  const scale = await page.evaluate(() => {
+    const payload = location.hash.slice(7).replace(/-/g,'+').replace(/_/g,'/');
+    return JSON.parse(atob(payload)).camera.anchor.kpcPerUnit;
+  });
+  expect(scale).toBeGreaterThan(0);
+  before.params.kpcPerUnit ??= scale;
   await page.reload();
   await page.waitForFunction(() => !!window.__galaxyViewer);
   expect(await snapshot()).toEqual(before);
@@ -288,6 +297,7 @@ test('edits, undoes and shares a scene with conditional settings', async ({page}
   await expect(field('flySpeed')).toBeVisible();
   await expect(field('zoom')).toBeHidden();
   await page.goto('/?dev=1');
+  await page.waitForFunction(() => !!window.__galaxyViewer);
   await tab('analysis');
   await expect(field('shaderDebugMode')).toBeVisible();
 });

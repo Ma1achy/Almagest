@@ -2,7 +2,7 @@
 // #import ./hash.wgsl
 // #import ./sky-geometry.wgsl
 
-// Foreground radiance includes both scattered light and surface brightness fluctuations.
+// Foreground radiance includes scattered light.
 
 // 4-Tap Optical-Depth-Guided Bilateral Upsample of Half-Res 3D Crepuscular God-Rays + Sub-Voxel Dust Silhouettes!
 fn scene_godray_upsample(
@@ -46,30 +46,6 @@ fn scene_godray_upsample(
   let t_grid_est = exp(-min(gr_samp.w * obs.k_ext_flags.xyz, vec3<f32>(20.0)));
   let m_sil = clamp(t_fg / max(t_grid_est, vec3<f32>(0.14)), vec3<f32>(0.22), vec3<f32>(1.05));
   i_fg = i_fg + gr_samp.xyz * m_sil * godray_str;
-  return i_fg;
-}
-
-  // World-Locked 3D Tonry & Schneider (1988) Poisson SBF micro-star granulation on old spheroids & S5 nuclear bulges!
-  // Silhouetted cleanly behind foreground dark dust (`t_fg`), giving S5 Galactic Centre views (`roman_30`) rich micro-star texture!
-fn scene_sbf_grain(i_fg_in: vec3<f32>, p_px: vec2<f32>, t_fg: vec3<f32>, seed: u32, sbf_str: f32) -> vec3<f32> {
-  var i_fg = i_fg_in;
-  let fg_sum = i_fg.x + i_fg.y + i_fg.z;
-  if (fg_sum > 2e-4) {
-    let ellip_w = u_sky.artefact_cfg.z;
-    // Warm stellar bulge gate (active on warm golden-amber bulge light in S2..S5 without adding noise to blue H II nebulae)
-    let warm_gate = clamp((i_fg.x / max(i_fg.z * 1.05 + 1e-4, 1e-4)) - 0.62, 0.0, 1.0);
-    let sbf_gate = max(ellip_w, warm_gate * 0.65 * clamp(0.35 + 0.65 * t_fg.x, 0.0, 1.0));
-    if (sbf_gate > 0.02) {
-      let dir_sbf = pixel_to_world_dir(p_px);
-      let sbf_off = seed_offset_uvw(seed ^ 0x31415926u);
-      let n_sbf1 = textureSampleLevel(t_turb3d, s_turb3d, dir_sbf * 14.5 + sbf_off, 0.0).w - 0.5;
-      let n_sbf2 = textureSampleLevel(t_turb3d, s_turb3d, dir_sbf * 41.0 + sbf_off * 1.63, 0.0).z - 0.5;
-      let zoom_fade = smoothstep(0.7, 2.5, u_sky.wave_and_flags.w);
-      let grain = (0.55 * n_sbf1 + 0.45 * n_sbf2) * sbf_str * sbf_gate * (0.048 + 0.095 * zoom_fade);
-      let sqrt_i = sqrt(max(i_fg, vec3<f32>(1e-6)));
-      i_fg = max(i_fg + sqrt_i * vec3<f32>(1.16, 0.97, 0.74) * grain, vec3<f32>(0.0));
-    }
-  }
   return i_fg;
 }
 

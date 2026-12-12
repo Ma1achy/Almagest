@@ -183,8 +183,6 @@ export interface ProceduralGalaxyParams {
   isophoteTwistDeg?: number;
   /** Core-Sérsic break suppression in [0, 0.8] for core-scoured cD ellipticals. */
   coreBreak?: number;
-  /** Tonry & Schneider (1988) Surface Brightness Fluctuation (SBF) stellar grain multiplier. */
-  sbfStrength?: number;
   /** Collimated relativistic synchrotron radio/optical jet strength in [0, 1] (M87 / Her A). */
   jetStrength?: number;
   /** Jet polar tilt angle relative to minor axis (deg). */
@@ -271,7 +269,6 @@ export interface ObsState {
   enableDeepField?: boolean;
   deepFieldDensity?: number;
   spikeMode?: DiffractionSpikeMode;
-  spikeStrength?: number;
 
   enableLensing?: boolean;
   /** Einstein radius theta_E in galaxy angular units (h_R equivalent on sky, 0..3.5). */
@@ -300,8 +297,6 @@ export interface ObsState {
   cirrusStrength?: number;
   /** Physical telescope/detector exposure artefact overlay ('none' | 'trail' | 'ghost' | 'cosmic'). */
   artefactMode?: ArtefactOverlayMode;
-  /** Optical pupil glare rings around bright saturated stars in [0, 1]. */
-  starRings?: number;
   /** Vertical CCD saturation bleed column intensity on extreme bright stars in [0, 1]. */
   ccdBleed?: number;
   /** Lupton (2004) asinh softening parameter Q override (defaults to active survey preset Q). */
@@ -321,6 +316,19 @@ export interface ObsState {
 
   // --- Physically Based Camera, Fourier-Optics Pupil PSF, HDR & Auto-Exposure ---
   /** Unified instrument camera preset ('ideal_space' Mode A default, or HST/JWST/Roman/Euclid/DECam/SDSS/Amateur/Human Eye). */
+  filmDevice?: import('./film/device').FilmId | 'telescope';
+  directRadiance?: boolean;
+  filmProgram?: 'Av'|'Tv'|'P'|'Auto';
+  filmIndex?: number;
+  filmMeter?: 'centre'|'whole'|'spot';
+  filmSeconds?: number;
+  filmAperture?: number;
+  filmAutomatic?: boolean;
+  filmTracking?: boolean;
+  filmCrop?: number;
+  filmSkyMag?: number;
+  filmTemperatureC?: number;
+  filmDevelopmentMin?: number;
   cameraPreset?: CameraPresetSelectionId;
   /** Primary mirror / pupil diameter D in metres (overrides preset default when set). */
   apertureDiameterM?: number;
@@ -340,13 +348,11 @@ export interface ObsState {
   eclipticLatitudeDeg?: number;
   freezeDetectorNoise?: boolean;
   detectorFrame?: number;
-  /** Optional physical detector shot + sky + read noise toggle in Mode A (off by default). */
-  enableDetectorNoise?: boolean;
   /** Optional full-well saturation & CCD vertical bleed toggle in Mode A (off by default). */
   enableSaturationBleed?: boolean;
   /** Unset follows the instrument. Keep the saved filmic_aces ID for ACES 2. */
   displayGamut?: 'srgb' | 'display-p3';
-  tonemapMode?: 'lupton_asinh' | 'filmic_aces';
+  tonemapMode?: 'cinematic_asinh' | 'lupton_asinh' | 'filmic_aces';
   /** Enable GPU log2-luminance histogram auto-exposure with temporal eye-adaptation. */
   autoExposure?: boolean;
   /** Auto-exposure scene metering mode ('whole_frame' | 'centre_weighted' | 'spot_galaxy'). */

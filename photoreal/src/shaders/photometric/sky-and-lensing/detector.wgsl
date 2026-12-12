@@ -56,26 +56,6 @@ fn particle_charge(p: vec2<f32>, seed: u32) -> vec3<f32> {
   return electrons;
 }
 
-fn normal_pair(h: vec3<u32>) -> vec2<f32> {
-  let radius = sqrt(-2.0 * log(max(u32_to_u01(h.x), 5.96e-8)));
-  let angle = 6.283185307 * u32_to_u01(h.y);
-  return radius * vec2<f32>(cos(angle), sin(angle));
-}
-
-// Invert the discrete CDF before the normal approximation is accurate.
-// Bound the tail in case f32 summation rounds the CDF just below one.
-fn photon_count(mu: f32, u: f32, normal: f32) -> f32 {
-  if (mu >= 30.0) { return max(0.0, round(mu + sqrt(mu)*normal)); }
-  var mass = exp(-mu);
-  var left = u;
-  for (var k = 0u; k < 80u; k++) {
-    if (left < mass || (mass < 1e-12 && f32(k) > mu)) { return f32(k); }
-    left -= mass;
-    mass *= mu / f32(k+1u);
-  }
-  return 80.0;
-}
-
 fn optical_at(p: vec2<f32>) -> vec3<f32> {
   let xy = vec2<u32>(clamp(floor(p),vec2<f32>(0),obs.screen_cfg.xy-1.0));
   return telescope_flux[xy.y*u32(obs.screen_cfg.x)+xy.x].xyz;
@@ -105,27 +85,9 @@ fn pixel_flux(lo: vec2<f32>, pitch: f32) -> vec3<f32> {
   return sum/(pitch*pitch);
 }
 
-fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -> vec3<f32> {
-  let key = bitcast<vec2<u32>>(cell);
-  let sensor = u_cam_opt.sensor;
-  let pattern = pcg3d_sky(key.x,key.y,u32(sensor.w));
-  let column = pcg3d_sky(key.x,0x434f4cu,u32(sensor.w));
-  let read_rms = u_cam_opt.background.w;
-  let fixed = normal_pair(pattern);
-  let response = 1.0 + sensor.y*fixed.x/sqrt(area);
-  // Residual bias after zero subtraction. Warm and hot pixels have excess
-  // dark current, so their amplitude (but never their location) varies with time.
-  let bias = select(0.0,read_rms*(0.05*fixed.y/sqrt(area)+0.1*normal_pair(column).x/pow(area,0.25)), (sensor.x > 0.0));
-  let defect = u32_to_u01(pattern.z);
-  // Illustrative 0.5 and 20 e-/s defects. Dilute a sparse defect in a bin.
-  let probability = min(sensor.x*area,1.0);
-  let hot = select(0.0,select(0.5,20.0,(defect < probability*0.1)),(defect < probability))*sensor.z/area;
-  let conversion = u_cam_opt.conversion.xyz * units;
-  let background = u_cam_opt.background.xyz;
-  let well = u_cam_opt.conversion.w;
-  // PRNU affects incident photons, including the sky, but not dark current.
-  let photons = max(flux,vec3<f32>(0))*conversion + (background - u_cam_opt.dark);
-  var mean = photons*response + u_cam_opt.dark + hot;
+fn column_spill(cell: vec2<i32>, pitch: f32, area: f32,
+                conversion: vec3<f32>, background: vec3<f32>, well: f32) -> vec3<f32> {
+  var spill = vec3<f32>(0);
   // Split the expected overflow up and down the CCD column. Each successive
   // pair receives at most two wells. Bound the gather to keep the pass local.
   if (u_cam_opt.opt3.z > 0.5 && u_sky.sky_fx_cfg.w > 0.0 && area == 1.0) {
@@ -134,11 +96,33 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
       let pos = obs.screen_cfg.xy*0.5 + vec2<f32>(cell+vec2<i32>(0,i))*pitch;
       if (pos.y >= obs.screen_cfg.y || pos.y+pitch <= 0.0) { continue; }
       let incident = pixel_flux(pos,pitch)*conversion + background;
-      mean += clamp(0.5*(incident-well)-f32(abs(i)-1)*well,vec3<f32>(0),vec3<f32>(well))*u_sky.sky_fx_cfg.w;
+      spill += clamp(0.5*(incident-well)-f32(abs(i)-1)*well,vec3<f32>(0),vec3<f32>(well))*u_sky.sky_fx_cfg.w;
     }
   }
+  return spill;
+}
+
+fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -> vec3<f32> {
+  let key = bitcast<vec2<u32>>(cell);
+  let read_rms = u_cam_opt.background.w;
+  let conversion = u_cam_opt.conversion.xyz * units;
+  let background = u_cam_opt.background.xyz;
+  let well = u_cam_opt.conversion.w;
+  // Independent Poisson processes for source, sky and dark add in charge.
+  let mean = max(flux,vec3<f32>(0))*conversion + background +
+    column_spill(cell, pitch, area, conversion, background, well);
   let gain = u_cam_opt.sampling.z;
   let count = u32(u_cam_opt.sampling.w);
+  // Independent Poisson exposures add exactly for the ideal counter
+  // (no well, read noise or ADC). Keep per-exposure cosmic rays separate.
+  if (u_cam_opt.opt1.x > 0.5 && count > 1u && u_sky.artefact_cfg.x != 3.0) {
+    var total = vec3f(0);
+    for (var b = 0u; b < 3u; b++) {
+      let h = pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
+      total[b] = photon_count(mean[b]*f32(count),u32_to_u01(h.z),normal_pair(h).x);
+    }
+    return (total/f32(count)-background)/conversion;
+  }
   var stack = vec3<f32>(0);
   for (var e = 0u; e < count; e++) {
     let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,e).x;
@@ -157,7 +141,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
       // A wide bin combines independent ADC errors. The final rounding
       // accounts for one of them and the remainder add gain²/12 each.
       let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
-      let voltage = min(charge, well*area) + electronic*g.y + bias*area;
+      let voltage = min(charge, well*area) + electronic*g.y;
       let adu = round(voltage/gain);
       stack[b] += adu*gain/area - background[b];
     }
@@ -169,6 +153,11 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
 fn detector_image(p: vec2<f32>) -> vec3<f32> {
   let pitch = u_cam_opt.sampling.x;
   let centre = obs.screen_cfg.xy*0.5;
+  // Ideal pixels coincide exactly with the raster, even on odd-sized tiers.
+  // Centre-relative binning would straddle two pixels on an odd axis.
+  if (u_cam_opt.opt1.x > 0.5) {
+    return expose(vec2<i32>(floor(p)-floor(centre)),optical_at(p),1.0,1.0,1.0);
+  }
   let units = u_cam_opt.sampling.y;
   let lo = (p-0.5-centre)/pitch;
   // A very wide field can contain millions of native pixels per fragment.
@@ -187,45 +176,4 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
     }
   }
   return sum;
-}
-
-// The old full-well calibration used integrated stellar flux. Recover it
-// locally from the optical image so extinction and pixel phase precede bleed.
-fn detector_bleed(px: u32, py: u32) -> vec3<f32> {
-  let strength = u_sky.sky_fx_cfg.w;
-  if (strength <= 0.01 || u_cam_opt.opt3.z < 0.5) { return vec3<f32>(0); }
-  let w = u32(obs.screen_cfg.x);
-  let h = u32(obs.screen_cfg.y);
-  let well = max(u_cam_opt.opt0.y, 0.85);
-  let scale = obs.display_weights.xyz * obs.display_weights.w * 0.008;
-  var bleed = vec3<f32>(0);
-  for (var y = max(py,280u)-280u; y <= min(py+280u,h-1u); y++) {
-    let i = y*w+px;
-    let cell = telescope_flux[i].xyz * scale;
-    let peak = max(cell.x,max(cell.y,cell.z));
-    if (peak < well * 0.025) { continue; }
-    // Count a flat-topped maximum only once along each column.
-    let above = telescope_flux[max(y,1u)*w-w+px].xyz * scale;
-    let below = telescope_flux[min(y+1u,h-1u)*w+px].xyz * scale;
-    if ((y>0u && peak <= max(above.x,max(above.y,above.z))) ||
-        peak < max(below.x,max(below.y,below.z))) { continue; }
-    var charge = vec3<f32>(0);
-    for (var row = max(y,3u)-3u; row <= min(y+3u,h-1u); row++) {
-      for (var x = max(px,3u)-3u; x <= min(px+3u,w-1u); x++) {
-        charge += telescope_flux[row*w+x].xyz;
-      }
-    }
-    charge *= scale;
-    let total = max(charge.x,max(charge.y,charge.z));
-    let excess = total - well;
-    if (excess <= 0.0) { continue; }
-    let extent = min(34.0 * sqrt(excess) * strength,280.0);
-    let dy = abs(f32(py)-f32(y));
-    if (extent <= 1.5 || dy >= extent) { continue; }
-    let profile = 1.0-smoothstep(0.22*extent,extent,dy);
-    let column = smoothstep(0.025,0.16,peak/total);
-    let colour = mix(charge/total,vec3<f32>(1),0.72);
-    bleed += colour * (min(excess,18.0)*strength*0.38*column*profile);
-  }
-  return bleed;
 }

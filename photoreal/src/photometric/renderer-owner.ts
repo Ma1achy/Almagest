@@ -41,6 +41,7 @@ export class RendererOwner {
   get ready() { return !this.gpu.paused && ((this.fallback && this.gpu.phase === 'starting') || this.gpu.phase === 'ready'); }
   get generation() { return this.gpu.generation; }
   get device() { return this.gpu.lease?.device; }
+  get filmReading() { return this.resources?.filmReading; }
   get telescope() { return this.resources?.telescope; }
   get maxTilePairs() { return this.current.maxTilePairs; }
   set maxTilePairs(value: number) { this.current.maxTilePairs = value; }
@@ -56,6 +57,7 @@ export class RendererOwner {
     const lease = this.gpu.lease;
     const resources = this.current;
     if (!lease) return run(resources);
+    this.gpu.beginReadback();
     try {
       const result = await lease.scope('Readback', () => run(resources));
       await lease.settled();
@@ -68,6 +70,7 @@ export class RendererOwner {
       throw error;
     }
   }
+  async readFilmTap() { return this.read(r=>r.readFilmTap()); }
   async readTileDiagnostics() { return this.read(r => r.readTileDiagnostics()); }
   async readAutoExposureState() { return this.read(r => r.readAutoExposureState()); }
   async renderFixtureLinearReadback(...args: Args<'renderFixtureLinearReadback'>) {
@@ -106,6 +109,7 @@ export class RendererOwner {
   get telemetry() {
     return {
       ...this.gpu.telemetry,
+      renderScale: this.gpu.renderScale,
       requestedStars: this.requestedStars,
       actualStars: this.actualStars,
       catalogueReduced: this.catalogueReduced,
@@ -150,9 +154,10 @@ export class RendererOwner {
     args[2] = this.filters(args[2]);
     if (!lease) return resources.render(...args);
     const camera = args[1];
-    const size = viewport(camera.width, camera.height, lease.device.limits, lease.tier);
+    const scale = args[8] ? 1 : this.gpu.renderScale;
+    const size = viewport(camera.width * scale, camera.height * scale, lease.device.limits, lease.tier);
     if (size.width !== camera.width || size.height !== camera.height) {
-      if (!lease.tier) this.gpu.downgrade('Resolution adjusted to fit the graphics device.');
+      if (!lease.tier && scale === 1) this.gpu.downgrade('Resolution adjusted to fit the graphics device.');
       args[1] = {...camera, ...size};
     }
     try {
