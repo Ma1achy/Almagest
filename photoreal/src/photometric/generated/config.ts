@@ -4365,9 +4365,9 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
   },
   "jwst_nircam_long": {
     "displayWeightsRgb": [
-      1,
-      1,
-      1
+      1.55,
+      0.8,
+      1.06
     ],
     "displayGain": 0.44,
     "displayPsfSigmaPx": 0.52,
@@ -4587,9 +4587,9 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
   },
   "wise": {
     "displayWeightsRgb": [
-      1,
-      1,
-      1
+      0.23,
+      2.1,
+      1.1
     ],
     "displayGain": 0.44,
     "displayPsfSigmaPx": 0.52,

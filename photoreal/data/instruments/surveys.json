@@ -327,7 +327,12 @@
     },
     "jwst_nircam_long": {
       "label": "JWST NIRCam long",
-      "camera": "jwst_nircam_lw"
+      "camera": "jwst_nircam_lw",
+      "displayWeightsRgb": [
+        1.55,
+        0.8,
+        1.06
+      ]
     },
     "jwst_nircam_sw_lw": {
       "label": "JWST NIRCam combined"
@@ -383,7 +388,12 @@
       "label": "Spitzer IRAC"
     },
     "wise": {
-      "label": "WISE"
+      "label": "WISE",
+      "displayWeightsRgb": [
+        0.23,
+        2.1,
+        1.1
+      ]
     },
     "galex": {
       "label": "GALEX atlas"
