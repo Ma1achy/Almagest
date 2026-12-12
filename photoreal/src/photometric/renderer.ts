@@ -1,5 +1,6 @@
 import { detectorUniforms } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
+import { FilmPass } from './film/pass';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
@@ -60,6 +61,7 @@ import {
   MAX_LOD_PASSES,
   createFrameContext,
   displayGraph,
+  filmSceneGraph,
   filterGraph,
   fixtureGraph,
   linearGraph,
@@ -402,6 +404,8 @@ export class PhotometricGalaxyRenderer {
   private ext3dView: GPUTextureView | null = null;
   private ext3dSampler: GPUSampler | null = null;
 
+  private film?: FilmPass;
+  get filmReading() { return this.film?.reading; }
   private telescope?: TelescopePass;
   private opticsPipe!: GPURenderPipeline;
   private opticsBg!: GPUBindGroup;
@@ -1327,10 +1331,10 @@ export class PhotometricGalaxyRenderer {
       return;
     }
 
-    const lutKey = `${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
+    const lutKey = `${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
       this.cachedLut = compileBandLut(obs);
-      this.supplements = displaySupplements(obs);
+      this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
       const tables = [this.cachedLut.lut, ...this.supplements.map((layer) => layer.lut)];
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
       tables.forEach((table, i) =>
@@ -1935,6 +1939,15 @@ export class PhotometricGalaxyRenderer {
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
+    const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
+      ? obs.filmDevice : undefined;
+    if (film) {
+      obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
+        motionBlurStrength:0, artefactMode:'none', viewSurveyMode:'mode_a'};
+    } else if (this.film) {
+      this.film.destroy();
+      this.film = undefined;
+    }
     const geometryPolicy = obs.presentMode === 1 ? 'native' : 'literal';
     const effCam = resolveCameraGeometry(camera, geometryPolicy, data.structureCtx.anchors);
 
@@ -2083,7 +2096,7 @@ export class PhotometricGalaxyRenderer {
     );
     ctx.telescope = this.telescope!;
     const supplements = !dbg && this.opticalCamera.presetId !== 'ideal_space' ? this.supplements : [];
-    ctx.telescope.prepare(
+    if (!film) ctx.telescope.prepare(
       {
         supplements,
         camera:
@@ -2098,7 +2111,26 @@ export class PhotometricGalaxyRenderer {
     );
     ctx.displayTarget = targetView;
     let tsMask = 0;
-    if (supplements.length) {
+    if (film) {
+      ctx.runAutoExposure = false;
+      tsMask = filmSceneGraph.execute(enc,ctx);
+      if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== this.format) {
+        this.film?.destroy();
+        this.film = new FilmPass(dev,w,h,this.format);
+      }
+      // Legacy scene is nMgy per reference pixel. Isolate the detector's
+      // 4 kpc scale and 1.06 flux correction here until S0 changes the tap.
+      const arcsec = obs.referencePixelArcsec ??
+        206265 * .004 / (Math.max(.001,obs.distanceMpc)*camera.baseScale256);
+      this.film.encode(enc,ctx.telescope.scene,targetView,{
+        id: film, cdPerUnit: 108864e-9*(1.06/arcsec)**2,
+        skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
+        seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
+        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
+        temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
+        crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed,
+      });
+    } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.
       tsMask = lodWarmupGraph.execute(enc, ctx);
@@ -2248,6 +2280,7 @@ export class PhotometricGalaxyRenderer {
 
     this.inFlightGpuFrames++;
     this.device.queue.submit([enc.finish()]);
+    this.film?.pollMeter();
     void this.device.queue
       .onSubmittedWorkDone()
       .then(() => {
