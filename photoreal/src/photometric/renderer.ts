@@ -492,7 +492,7 @@ export class RenderResources {
   private detectorFrame = 0;
   private opticalFrame: FrameTelemetry | null = null;
   private captureFrame = 0;
-  private readonly camOpticsF32 = new Float32Array(40);
+  private readonly camOpticsF32 = new Float32Array(44);
   private readonly autoExpUniF32 = new Float32Array(new ArrayBuffer(64));
   private lastAutoExpEnabled = false;
   private lastAutoExpTimeMs = -1;
@@ -1263,7 +1263,7 @@ export class RenderResources {
       entries: [
         { binding: 0, resource: { buffer: this.obsBuf! } },
         { binding: 1, resource: { buffer: this.autoExpUniformBuf! } },
-        { binding: 2, resource: { buffer: this.fgEmissionBuf! } },
+        { binding: 2, resource: { buffer: this.telescope!.result } },
         { binding: 3, resource: { buffer: this.autoExpHistBuf! } },
       ],
     });
@@ -1485,6 +1485,9 @@ export class RenderResources {
     };
 
     this.opticalCamera = effCamCfg;
+    const alexa = presetId==='alexa65';
+    const program = (presetId==='ideal_space' || alexa) && obs.exposureProgram;
+    const fNumber = effCamCfg.focalLengthM / effCamCfg.apertureDiameterM;
 
     const spotProj = projectPoint3DToScreen(camera, 0, 0, 0);
     const spotCx = spotProj ? spotProj[0] : camera.width * 0.5;
@@ -1500,7 +1503,7 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
-    co[1] = Number(preview && presetId === 'ideal_space' && effCamCfg.stackCount === 1 && obs.artefactMode !== 'cosmic');
+    co[1] = Number(!program && preview && presetId === 'ideal_space' && effCamCfg.stackCount === 1 && obs.artefactMode !== 'cosmic');
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     // The saved cinematic_asinh ID predates the fitted display curves.
     const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';
@@ -1508,6 +1511,10 @@ export class RenderResources {
       Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
 
+    co[43] = Number(!!program);
+    co[42] = Number(!!obs.surveyStretch && !program && !obs.autoExposure && !obs.tonemapMode);
+    co[40] = fNumber;
+    co[41] = effCamCfg.exposureTimeSec;
     co[5] = calibrated ? 1 : 0;
     // Freeze holds the last displayed realisation. Explicit sequence numbers
     // are reserved for reproducible offscreen measurements.
@@ -1515,7 +1522,7 @@ export class RenderResources {
       ? (obs.freezeDetectorNoise ? this.detectorFrame : ++this.detectorFrame)
       : obs.detectorFrame ?? (calibrated && !obs.freezeDetectorNoise ? ++this.captureFrame : this.captureFrame);
     detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
-    co[34] = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
+    co[34] = !program && !co[42] && obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
       SURVEY_PRESETS[obs.surveyPreset].stretch === 'sdss_rgb' ? 1 : 0;
     // Calibrated surface brightness is independent of exposure and area.
     co[7] = displayAreaRatio(params,camera,obs);
@@ -1554,12 +1561,12 @@ export class RenderResources {
     const nowMs = performance.now();
     const dtSec =
       this.lastAutoExpTimeMs > 0
-        ? Math.min(Math.max((nowMs - this.lastAutoExpTimeMs) * 1e-3, 1.0 / 240.0), 0.25)
+        ? Math.min(Math.max((nowMs - this.lastAutoExpTimeMs) * 1e-3, 1.0 / 240.0), 4.0)
         : 1.0 / 60.0;
     this.lastAutoExpTimeMs = nowMs;
 
-    const aeOn = Boolean(obs.autoExposure) && obs.presentMode === 1;
-    const snapFlag = aeOn && !this.lastAutoExpEnabled ? 1.0 : 0.0;
+    const aeOn = (!!program || Boolean(obs.autoExposure)) && (obs.presentMode === 1 || calibrated);
+    const snapFlag = aeOn && (!this.lastAutoExpEnabled || !!program !== (this.autoExpUniF32[0]!>1.5)) ? 1.0 : 0.0;
     this.lastAutoExpEnabled = aeOn;
     const meterIdx =
       obs.meteringMode === 'whole_frame' ? 0.0 : obs.meteringMode === 'spot_galaxy' ? 2.0 : 1.0;
@@ -1585,11 +1592,21 @@ export class RenderResources {
     ae[12] = spotCx;
     ae[13] = spotCy;
     ae[14] = Math.max(Math.min(camera.width, camera.height) * 0.22, 48.0);
-    ae[15] = snapFlag;
+    if (program && aeOn) {
+      ae[0] = {Auto:2, P:3, Av:4, Tv:5, M:6}[program];
+      ae[2] = alexa ? 2.8 : .5*fNumber;
+      ae[3] = alexa ? 22 : fNumber;
+      ae[7] = obs.iso ?? (alexa ? 800 : 100);
+      ae[11] = alexa ? .001 : .05;
+      ae[8] = fNumber;
+      ae[9] = effCamCfg.exposureTimeSec;
+      ae[10] = co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
+      ae[14] = Math.sqrt(.03*camera.width*camera.height/Math.PI);
+    }
+    ae[15] = calibrated ? 1 : snapFlag;
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
 
-  /** Read live GPU auto-exposure state `[currentMult, targetMult, meteredLum, initialized]`. */
   // Sample rows on demand so a thumbnail never maps a full film frame.
   async readFilmTap() {
     const f=this.film, dev=this.device;
@@ -1609,6 +1626,8 @@ export class RenderResources {
     } finally { buffer.destroy(); }
   }
 
+  // Physical modes report [seconds, f-number, cd/m², ISO]. Legacy
+  // display-only AE reports [multiplier, target, luminance, initialised].
   async readAutoExposureState(): Promise<[number, number, number, number]> {
     if (!this.device || !this.autoExpStateBuf) {
       return [1, 1, 0.24, 0];
@@ -2294,7 +2313,7 @@ export class RenderResources {
 
     // Only the session can attest that the view is clean. Match the exact
     // previous submission too, since scripted renders can replace its buffers.
-    const idle = noiseOnly && noiseOnly === this.opticalFrame && !scan && !obs.autoExposure &&
+    const idle = noiseOnly && noiseOnly === this.opticalFrame && !scan && !obs.exposureProgram && !obs.autoExposure &&
       !obs.motionBlurStrength && !obs.freezeDetectorNoise && !obs.shaderDebugMode &&
       !this.previewTableBound && obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     const target = this.context.getCurrentTexture().createView();
@@ -2921,6 +2940,7 @@ export class RenderResources {
     if (linTex) {
       ctx.linearTarget = linTex;
       ctx.linearReadback = { buffer: readBuf, bytesPerRow };
+      ctx.runAutoExposure = !!obs.exposureProgram && stage === 'calibrated';
       linearGraph.execute(enc, ctx);
     } else {
       // The raw raster stores accum_tau_v in w, before scattering and optics.

@@ -180,7 +180,9 @@ export function bandKernel(
   // used to measure diffraction has no detector charge sharing.
   const wfc = camera.presetId === 'hst_acs' && Math.abs(pixelScale / computeCameraPixelScaleArcsec(camera) - 1) < 1e-6;
   const extent = radius + Number(wfc);
-  const factor = width ? Math.max(2, Math.ceil(6 / width)) : 1;
+  // A well sampled seeing disc already spans six or more cells. Doubling
+  // that grid again can exhaust mobile memory for a GALEX mosaic.
+  const factor = width ? Math.max(1, Math.ceil(6 / width)) : 1;
   const reach = Math.ceil(Math.min(disc, extent + 32 * width) * factor);
   let k = integratePixels(fine, (step * factor) / pixelScale, 0, 0, reach);
   for (let y = -k.radius; y <= k.radius; y++)

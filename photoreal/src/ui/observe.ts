@@ -1,4 +1,5 @@
 import { alexaSpot } from '../photometric/imax-meter';
+import { hardware } from '../graph/hardware';
 import { compile, currentGraph, graph, type Stage } from '../graph/observe';
 import { filmDevice } from '../photometric/film/device';
 import { instrumentFor } from '../rosse-core/camera-state';
@@ -72,7 +73,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
               d.survey===selected.survey && (d.view??'mode_a')===(selected.view??'mode_a') &&
               (d.survey.startsWith('custom_') ? !d.instrument : d.instrument===selected.instrument)));
           const detail='film' in d ? stock!.lens.focalMm+' mm · ISO '+stock!.stock.params.iso :
-            d.instrument ? 'Use with current filters' : d.survey==='custom_lambda' ? 'Choose a wavelength' :
+            d.instrument ? hardware[d.instrument as keyof typeof hardware]?.join(' · ') ?? 'Use with current filters' : d.survey==='custom_lambda' ? 'Choose a wavelength' :
             d.survey==='custom_bands' ? 'Choose each RGB band' : SURVEY_PRESETS[d.survey].bandLabels.join(' · ');
           row.append(el('b','',d.name),el('span','',detail),el('small','',medium),el('span','','Use  ↗'));
           table.append(row);
@@ -80,7 +81,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
         match();
       }
       filter('All devices');
-      dialog.append(list,el('p','og-foot','IMAX starts at 24 fps with a 180° shutter. For galaxies, try a tracked exposure.'));
+      dialog.append(list,el('p','og-foot','Retains scene and pointing. Film uses estimated response and automatic metering by default.'));
     }
     if (!dialog.open) dialog.showModal();
   }
@@ -92,7 +93,8 @@ export function installObserve(session:RendererSession, controls:Control[], hist
     const instrument=instrumentFor(o);
     const film='film' in g.device ? filmDevice(g.device.film) : null;
     const fixed=film && film.lens.fRange![0]===film.lens.fRange![1];
-    const mode=film && (o.filmAutomatic ?? true) ? o.filmProgram ?? (fixed?'Auto':'Tv') : 'M';
+    const programmable=!film && ['ideal_space','alexa65'].includes(instrument.presetId);
+    const mode=programmable ? o.exposureProgram ?? 'M' : film && (o.filmAutomatic ?? true) ? o.filmProgram ?? (fixed?'Auto':'Tv') : 'M';
     const top=el('div','og-header');
     const name=el('div','og-name');
     name.append(el('small','','Imaging device'),el('strong','',g.device.name));
@@ -113,10 +115,16 @@ export function installObserve(session:RendererSession, controls:Control[], hist
     modes.setAttribute('role','group');
     modes.ariaLabel='Exposure mode';
     const labels={M:'Manual',Av:'Aperture priority',Tv:'Shutter priority',P:'Program',Auto:'Automatic'};
-    modes.append(el('small','',film?labels[mode]:'Manual exposure'));
-    if (film) for (const m of ['M','Av','Tv','P','Auto'] as const) {
+    modes.append(el('small','',film || programmable ? labels[mode] : o.exposureTimeSec!=null ? 'Survey override' : 'Survey plan (fixed)'));
+    if (film || programmable) for (const m of ['M','Av','Tv','P','Auto'] as const) {
       if (fixed && m!=='M' && m!=='Auto') continue;
       const option=button(m,()=>edit(()=>{
+        if (!film) {
+          o.exposureProgram=m;
+          if (m!=='Av' && m!=='M') o.apertureDiameterM=undefined;
+          if (m!=='Tv' && m!=='M') o.exposureTimeSec=undefined;
+          return;
+        }
         o.filmAutomatic=m!=='M';
         o.filmProgram=m==='M'?undefined:m;
         if (m==='Tv' && (o.filmSeconds??0)>film.body.shutterS![1]!) o.filmSeconds=1/60;
@@ -131,7 +139,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
         spot.disabled=true;
         try {
           const exposure=await alexaSpot(session);
-          if (spot.isConnected) edit(()=>session.setObs(exposure));
+          if (spot.isConnected) edit(()=>session.setObs({...exposure,exposureProgram:'M',iso:800}));
         } catch {
           spot.textContent='Meter unavailable';
         } finally {
@@ -140,19 +148,21 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       });
       modes.append(spot);
     }
-    if (!film) {
+    if (!film && !programmable) {
       const seconds=Number(field('exposureTimeSec').read!());
       const count=Number(field('stackCount').read!());
       modes.append(el('span','',count+' × '+seconds+' s · '+Number((seconds*count).toFixed(3))+' s / band'));
     }
     const help:Partial<Record<Stage,string>>={
       Optics:film ? film.lens.focalMm+' mm lens · '+(fixed?'Fixed at ƒ/'+film.lens.fRange![0]:'Crop sets the recorded area.') :
-        instrument.presetId==='alexa65' ? '50 mm · ƒ/'+(.05/(o.apertureDiameterM??instrument.apertureDiameterM)).toFixed(1)+' · EI 800' :
+        instrument.presetId==='alexa65' ? '50 mm · ƒ/'+(.05/(o.apertureDiameterM??instrument.apertureDiameterM)).toFixed(1)+' · EI '+(o.exposureProgram==='Auto'?'Auto':o.iso??800) :
         instrument.presetId==='ideal_space' ? 'Focal length sets framing. Aperture sets light collection.' :
         (o.focalLengthM??instrument.focalLengthM)+' m focal length · Fixed survey aperture.',
       Filters:film?'The emulsion sets the spectral response.':o.surveyPreset==='custom_lambda' ?
         'Set the centre wavelength in micrometres.':'Choose the band recorded for each colour.',
-      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracking compensates for the rotation of Earth.':'Set the duration and number of exposures per band.',
+      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracking compensates for the rotation of Earth.':programmable ?
+        'Reflected light · ISO 2720, K = 12.5. Evaluative metering approximates highlight protection.' :
+        'Survey timing is fixed by default. Editing the plan overrides the integration.',
       Medium:film?'Film speed · ISO '+film.stock.params.iso+' · Fixed by the film stock.' :
         instrument.detectorType.toUpperCase()+' detector · Noise is inherent to the sensor.',
       Processing:film?film.reflection?'Temperature and time control dye transfer.':'The film profile sets development and scanning.' :
@@ -160,13 +170,22 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       Display:film?'The film reader sets the final colour and contrast.':'Adjust the finished image without changing capture.',
     };
     body.replaceChildren(top,modes,strip,el('p','og-help',help[active]));
-    if (film && mode!=='M' && active==='Exposure') {
-      reading.textContent=session.renderer.filmReading || 'Metering…';
+    if ((programmable && o.exposureProgram || film && mode!=='M') && active==='Exposure') {
+      reading.textContent=film && session.renderer.filmReading || 'Metering…';
       body.append(reading);
     }
     return active;
   }
+  let polling=false;
   return {body,refresh,updateMeter:()=>{
-    if (reading.isConnected && session.renderer.filmReading) reading.textContent=session.renderer.filmReading;
+    if (!reading.isConnected || polling) return;
+    if (o.filmDevice && o.filmDevice!=='telescope') {
+      reading.textContent=session.renderer.filmReading || 'Metering…';
+    } else if (o.exposureProgram) {
+      polling=true;
+      void session.renderer.readAutoExposureState().then(([t,n,,iso])=>{
+        reading.textContent=t.toFixed(2)+' s · ƒ/'+n.toFixed(2)+' · ISO '+Math.round(iso);
+      }).catch(()=>{ reading.textContent='Metering…'; }).finally(()=>{polling=false;});
+    }
   }};
 }

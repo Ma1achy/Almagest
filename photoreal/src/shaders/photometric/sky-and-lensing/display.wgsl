@@ -28,11 +28,44 @@ fn colormap_turbo(t_in: f32) -> vec3<f32> {
 
   // HDR Exposure (incorporating GPU log2-luminance histogram auto-exposure & physical aperture/exposure radiometry!)
 fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>) -> vec3<f32> {
+  if (u_cam_opt.exposure.w>0.5) {
+    // Ideal photon counter has no ADC. Apply the exposure index only
+    // after calibration, never to the photon statistics.
+    let N = auto_exp_ro[1];
+    let H = auto_exp_ro[0]*auto_exp_ro[3]/(12.5*N*N);
+    // Map the camera meter reading to the fitted disc key. This fixed
+    // scale preserves exposure changes without metering the display again.
+    let key = select(0.18,0.012,u_cam_opt.opt0.w>1.5);
+    return max(vec3f(0),i_total*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
+  }
   let w_rgb = obs.display_weights.xyz;
   let ae_mult = clamp(auto_exp_ro[0], 0.02, 24.0);
   let cam_gain_mult = u_cam_opt.opt1.w;
   let gain = max(obs.display_weights.w, 1e-4) * ae_mult * cam_gain_mult;
   var c_lin = max(i_total * w_rgb * gain + extra_disp_rgb * ae_mult, vec3<f32>(0.0));
+
+  // Protect the sky from a steep faint-end stretch. Estimate RMS per
+  // displayed sample in calibrated flux, including native pixel binning.
+  // Keep the signed residual until after measuring colour significance.
+  if (u_cam_opt.exposure.z>0.5) {
+    let pitch = u_cam_opt.sampling.x;
+    let variance = u_cam_opt.background.xyz + vec3f(
+      u_cam_opt.background.w*u_cam_opt.background.w + u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.);
+    let sigma = sqrt(variance/u_cam_opt.sampling.w) /
+      (u_cam_opt.conversion.xyz*pitch*max(1.,pitch));
+    // A sky-saturated channel has no usable residual (e.g. MIRI F2100W).
+    // Its negative pedestal must not erase detections in other filters.
+    let usable = (u_cam_opt.background.xyz<u_cam_opt.conversion.www) |
+      vec3<bool>(u_cam_opt.conversion.w==0.);
+    let sn = select(vec3f(0),i_total/max(sigma,vec3f(1e-12)),usable);
+    c_lin = select(vec3f(0),c_lin,usable);
+    let significance = dot(sn,vec3f(.57735));
+    // Roll off chroma near the noise floor, then lift faint detections.
+    let trusted = smoothstep(.45,3.,significance);
+    let neutral = vec3f(dot(c_lin,vec3f(.333333)));
+    let faint = 1.+3.*exp(-8.*neutral.x);
+    c_lin = mix(neutral,c_lin,trusted)*trusted*faint;
+  }
 
   // Optional human-eye scotopic/mesopic Purkinje rod desaturation on faint nebulae/outer arms
   if (u_cam_opt.opt3.y > 0.5) {

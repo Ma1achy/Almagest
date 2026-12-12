@@ -9,7 +9,7 @@ const nextFrame=()=>new Promise<number>(resolve=>requestAnimationFrame(resolve))
 // readback temporarily owns the viewer's render targets.
 let pending=Promise.resolve();
 export function previews(session:RendererSession, taps:Set<Tap>, live:()=>boolean,
-                         publish:(tap:Tap,url:string)=>void, failed:()=>void) {
+                         publish:(tap:Tap,url:string)=>void, failed:()=>void, retries=1) {
   pending=pending.then(async()=>{
     const {camera,obs}=session;
     const canvas=document.createElement('canvas');
@@ -81,5 +81,15 @@ export function previews(session:RendererSession, taps:Set<Tap>, live:()=>boolea
       ctx.putImageData(img,0,0);
       if (live()) publish(tap,canvas.toDataURL());
     }
-  }).catch(error=>{if (live()) {console.warn('Observe preview',error);failed();}});
+  }).catch(error=>{
+    if (!live()) return;
+    // A tier change replaces the GPU device during readback. Requeue
+    // only the current edit, letting the readiness loop await recovery.
+    if (error?.name==='AbortError' && retries>0) {
+      previews(session,taps,live,publish,failed,retries-1);
+      return;
+    }
+    console.warn('Observe preview',error);
+    failed();
+  });
 }

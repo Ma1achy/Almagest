@@ -14,7 +14,7 @@ test('IMAX gates, shutter, metering and tracked captures',async({page})=>{
   const state=()=>page.evaluate(()=>window.__galaxyViewer!.getState().obs);
   await click('Observe');
   await select('IMAX 15/70 (Vision3 500T)');
-  expect(await state()).toMatchObject({filmSeconds:1/48,filmTracking:false});
+  expect(await state()).toMatchObject({filmProgram:'Auto',filmAutomatic:true,filmTracking:true});
   await click('Optics');
   await page.locator('#field-imaxLens').selectOption('40');
   expect(await state()).toMatchObject({filmDevice:'imax_500t_40',filmAperture:4});
@@ -26,12 +26,17 @@ test('IMAX gates, shutter, metering and tracked captures',async({page})=>{
   await click('24 fps · 180° shutter');
   expect(await state()).toMatchObject({filmSeconds:1/48,filmTracking:false,filmAutomatic:false});
   await select('IMAX digital (Alexa 65)');
+  expect(await state()).toMatchObject({exposureProgram:'Auto'});
+  await expect.poll(async()=>page.evaluate(async()=>{
+    const [t,n,,iso]=await window.__galaxyViewer!.readAutoExposureState();
+    return t!>0 && n!>=2.799 && n!<=22 && iso!>=100;
+  })).toBe(true);
   await click('Try a tracked stack');
-  expect(await state()).toMatchObject({exposureTimeSec:30,stackCount:32});
+  expect(await state()).toMatchObject({exposureProgram:'M',exposureTimeSec:30,stackCount:32});
   await click('Auto · spot');
   await expect.poll(async()=>(await state()).apertureDiameterM,{timeout:90000}).toBeGreaterThan(0);
   await click('24 fps · 180° shutter');
-  expect(await state()).toMatchObject({exposureTimeSec:1/48,stackCount:1});
+  expect(await state()).toMatchObject({exposureProgram:'M',exposureTimeSec:1/48,stackCount:1});
   await select('Hubble ACS');
   expect((await state()).apertureDiameterM).toBeUndefined();
   expect(errors).toEqual([]);

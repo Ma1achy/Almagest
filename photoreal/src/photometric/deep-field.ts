@@ -1,7 +1,7 @@
 // Conditional light cone. HDF fixes the marginal N(m), the evolving Schechter
 // prior fixes p(z,type,M | m). The same objects survive filter changes.
 import { REGISTERED_BANDS } from './generated/config';
-import sed from './default_sed_v2.json';
+import sed from './default_sed_v2.json' with {type:'json'};
 
 const filters = new Map(REGISTERED_BANDS.map((b) => [b.id, b.weights]));
 type Spectrum = { z: number; passive: boolean; slope: number; av: number; ew: number };

@@ -16,6 +16,7 @@ for (const [mm,h,v] of [[30,99.128,82.512],[40,82.704,66.680],[50,70.299,55.516]
 
 it('uses the A3X active area, native sampling and a cinema shutter',()=>{
   const {camera,params,obs}=defaultSessionState(6560,3100);
+  obs.cameraPreset=undefined;
   obs.surveyPreset='alexa65_rgb';
   const device=instrumentFor(obs);
   expect(device).toMatchObject({detectorType:'cmos_abg',pixelSizeUm:8.25,exposureTimeSec:1/48});

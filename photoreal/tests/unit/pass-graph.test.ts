@@ -91,7 +91,7 @@ describe('frame graphs', () => {
       'lod-spawn', ...RADIATIVE, 'compose-display',
     ]);
     expect(linearGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE, 'compose-linear', 'linear-readback']);
-    expect(fixtureGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE, 'fixture-readback']);
+    expect(fixtureGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE.slice(0,-1), 'fixture-readback']);
     expect(lodWarmupGraph.plan(ctx({ lodDispatches: lod }))).toEqual(['lod-spawn']);
   });
 
@@ -143,14 +143,14 @@ describe('frame graphs', () => {
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
       ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
       ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),
+      'render sky clear a=0 ts19',
+      '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
+      'telescope',
       'compute ts18',
       '  pipe autoExpClearPipe', '  bg0 autoExpClearBg', '  dispatch 1',
       '  pipe autoExpHistPipe', '  bg0 autoExpHistBg', '  dispatch 1,1,1',
       '  pipe autoExpAdaptPipe', '  bg0 autoExpAdaptBg', '  dispatch 1',
       '  end',
-      'render sky clear a=0 ts19',
-      '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
-      'telescope',
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);

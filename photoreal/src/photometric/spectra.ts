@@ -144,7 +144,7 @@ export function resolveBandWavelengthsUm(obs: ObsState): [number, number, number
   const isDisplay = obs.presentMode === 1;
   const preset =
     obs.surveyPreset !== 'custom_bands' ? SURVEY_PRESETS[obs.surveyPreset] : null;
-  if (isDisplay && preset) {
+  if (isDisplay && preset && !obs.exposureProgram) {
     return [...preset.wavelengthsUm] as [number, number, number];
   }
   const out: [number, number, number] = [0.75, 0.55, 0.44];

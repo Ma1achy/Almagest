@@ -1,0 +1,150 @@
+import {fieldTable} from '../src/photometric/deep-field';
+import {hardware} from '../src/graph/hardware';
+import {test,expect} from '@playwright/test';
+import {appendFileSync,mkdirSync,writeFileSync} from 'node:fs';
+import {PHYSICAL_CAMERA_PRESETS,REGISTERED_BANDS,SURVEY_PRESETS} from '../src/photometric/generated/config';
+import {computeCameraPixelScaleArcsec} from '../src/photometric/camera-optics';
+import {photonBudget} from '../src/photometric/observe/budget';
+import {cameraFocalPx} from '../src/rosse-core/camera';
+import type {GalaxyViewerApi} from '../src/app/viewer-api';
+
+type State=Pick<ReturnType<GalaxyViewerApi['getState']>,'camera'|'obs'>;
+function depth({camera:c,obs:o}:State, reading:number[]){
+  const pitch=206264.806/cameraFocalPx(c);
+  const x=c.width*pitch*Math.PI/1296000,y=c.height*pitch*Math.PI/1296000;
+  const area=4*Math.atan(x*y/Math.sqrt(1+x*x+y*y))*(180/Math.PI)**2;
+  const base=PHYSICAL_CAMERA_PRESETS[c.deviceId as keyof typeof PHYSICAL_CAMERA_PRESETS];
+  const focalLengthM=base.presetId==='ideal_space'?206264.806/pitch*base.pixelSizeUm*1e-6:base.focalLengthM;
+  const cam=o.exposureProgram?{...base,focalLengthM,exposureTimeSec:reading[0]!,
+    apertureDiameterM:focalLengthM/reading[1]!}:
+    {...base,stackCount:o.stackCount??base.stackCount};
+  const u=new Float32Array(40);
+  photonBudget(u,cam,o,c,o.bandWavelengthsUm);
+  const pixel=computeCameraPixelScaleArcsec(cam);
+  // Gaussian noise-equivalent area, intrinsic sigma 0.12", pixel box variance.
+  const limits=o.bandWavelengthsUm.map((wave,i)=>{
+    const band=REGISTERED_BANDS.find(b=>b.id===o.bandIds[i] && b.instrument===cam.instrument);
+    const fwhm=band?.psfFwhmArcsec??Math.hypot(.212*wave/cam.apertureDiameterM,
+      cam.seeingFwhmArcsec*(wave/.55)**-.2);
+    const sigma=Math.sqrt(.12**2+(fwhm/2.355)**2+Math.max(pixel,pitch)**2/12);
+    const pixels=Math.max(1,4*Math.PI*(sigma/pixel)**2);
+    const noise=pixels*cam.stackCount*(u[20+i]!+cam.readNoiseElectrons**2+(['ideal','mcp'].includes(cam.detectorType)?0:cam.gainEPerAdu**2/12));
+    const flux=(25+Math.sqrt(625+100*noise))/(2*u[16+i]!*cam.stackCount);
+    return {flux,sigma,mag:22.5-2.5*Math.log10(flux),i};
+  });
+  const best=limits.sort((a,b)=>a.flux-b.flux)[0]!;
+  // Each cohort's header gives its first vec4, size and sources/deg².
+  // Use the same filter-integrated fluxes as field_shell, before blending.
+  const table=fieldTable(o.bandIds,o.bandWavelengthsUm);
+  const distribution:{flux:number;count:number}[]=[];
+  const wave=o.bandWavelengthsUm[best.i]!;
+  for(let row=0;row<12;row+=4){
+    const start=4*table[row]!,size=table[row+1]!;
+    const count=area*table[row+2]!/size*(o.deepFieldDensity??.35)/.35;
+    for(let i=0;i<size;i++){
+      distribution.push({flux:table[start+8*i+best.i]!,count});
+    }
+  }
+  // Classical far-IR confusion bound (Dole et al. 2003 §6). A source
+  // list selected by detector noise alone includes unresolved blends.
+  const capacity=wave>=20 ? area*3600**2/(30*2*Math.PI*best.sigma**2) : Infinity;
+  let expected=0;
+  for(const sample of distribution.sort((a,b)=>b.flux-a.flux)){
+    if(sample.flux<best.flux)break;
+    expected+=sample.count;
+    if(expected>=capacity){
+      best.flux=sample.flux;
+      best.mag=22.5-2.5*Math.log10(best.flux);
+      break;
+    }
+  }
+  return {...best,area,pitch,expected};
+}
+
+test('deep field on each survey',async({page,isMobile},info)=>{
+  test.setTimeout(3600000);
+  const dir=process.env.FIELD_SHOTS??info.outputPath('fields');
+  mkdirSync(dir,{recursive:true});
+  const suffix=isMobile?'mobile':'desktop';
+  const log=dir+'/'+suffix+(process.env.FIELD_ONLY?'-subset':'')+'.csv';
+  writeFileSync(log,'survey,deg2,band,limitAB,expected,linear,visible\n');
+  page.on('pageerror',e=>console.log(e.message));
+  page.on('console',m=>{if(m.type()==='error') console.log(m.text().slice(0,300))});
+  if(!isMobile) await page.setViewportSize({width:800,height:536});
+  await page.goto('/',{timeout:120000});
+  await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:120000});
+  // ALEXA rebinds zoom to a fixed cinema gate. Keep the initial pointing for every telescope.
+  const surveys=Object.keys(SURVEY_PRESETS).filter(id=>id!=='alexa65_rgb');
+  for(const name of ['default',...surveys,...Object.keys(hardware),'alexa65_rgb']){
+    if(process.env.FIELD_ONLY && !process.env.FIELD_ONLY.split(',').includes(name)) continue;
+    console.log('Rendering',name);
+    const ids=hardware[name as keyof typeof hardware];
+    const bands=ids?.map(id=>REGISTERED_BANDS.find(b=>b.id===id)!.effectiveWavelengthUm);
+    const capture=()=>page.evaluate(async ({name,ids,bands})=>{
+      const v=window.__galaxyViewer!;
+      if(ids){
+        v.setSurveyPreset('hst_true_halpha');
+        v.setObs({surveyPreset:'custom_bands',cameraPreset:name as keyof typeof hardware,
+          bandIds:ids as [string,string,string],bandWavelengthsUm:bands as [number,number,number],
+          stackCount:undefined,halphaNarrowbandWeight:0});
+      }else if(name!=='default') v.setSurveyPreset(name as keyof typeof SURVEY_PRESETS);
+      const frame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+      await frame(); await frame();
+      await window.__galaxyRenderer!.waitForGpuIdle();
+      await frame(); await frame();
+      await window.__galaxyRenderer!.waitForGpuIdle();
+      const {camera,obs}=v.getState();
+      return {state:{camera,obs},reading:await v.readAutoExposureState()};
+    },{name,ids,bands});
+    const {state,reading}=await capture().catch(async e=>{
+      if(!/Graphics (device changed|unavailable)/.test(String(e))) throw e;
+      await page.reload({timeout:120000});
+      await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:120000});
+      return capture();
+    });
+    if(name==='default') await page.screenshot({path:dir+'/first-load-'+suffix+'.png',timeout:120000});
+    await page.evaluate(()=>window.__galaxyViewer!.setGuiVisible(false));
+    const png=await page.screenshot({path:dir+'/'+name+'-'+suffix+'.png',timeout:120000});
+    const d=depth(state,reading);
+    const counts=await page.evaluate(async({d,image})=>{
+      const v=window.__galaxyViewer!;
+      const {camera,obs}=v.getState();
+      const width=camera.width,height=camera.height,n=width*height;
+      const canvas=document.createElement('canvas');
+      canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext('2d')!;
+      const img=new Image(); img.src='data:image/png;base64,'+image; await img.decode();
+      ctx.drawImage(img,0,0,width,height);
+      const rgba=ctx.getImageData(0,0,width,height).data;
+      const l=(i:number)=>.2126*rgba[4*i]!+.7152*rgba[4*i+1]!+.0722*rgba[4*i+2]!;
+      const scene=async()=> (await v.renderSceneLinear({width,height,stage:'scene'})).slice(n*d.i,n*(d.i+1));
+      const sky=await scene();
+      obs.enableDeepField=false;
+      const fg=await scene();
+      obs.enableDeepField=true;
+      const diff=sky.map((f,i)=>f-fg[i]!);
+      const offsets=[-width-1,-width,-width+1,-1,1,width-1,width,width+1];
+      const r=Math.max(2,Math.ceil(.25/d.pitch)),outer=Math.max(3,Math.ceil(2*d.sigma/d.pitch));
+      let linear=0,visible=0;
+      for(let i=0;i<n;i++){
+        const x=i%width,y=Math.floor(i/width),pad=Math.max(outer,r);
+        if(x<pad||x>=width-pad||y<pad||y>=height-pad||diff[i]!<.0005*d.pitch**2||
+          !offsets.every(j=>diff[i]!>diff[i+j]!)) continue;
+        let flux=0;
+        for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)if(a*a+b*b<=r*r)flux+=diff[i+a*width+b]!;
+        if(flux<d.flux)continue;
+        linear++;
+        const ring=offsets.reduce((s,j)=>s+l(i+j*outer),0)/8;
+        if(l(i)-ring>=8)visible++;
+      }
+      return {linear,visible};
+    },{d,image:png.toString('base64')});
+    const row=[name,d.area,state.obs.bandIds[d.i],d.mag.toFixed(2),d.expected.toFixed(1),counts.linear,counts.visible].join(',');
+    console.log(row);
+    appendFileSync(log,row+'\n');
+    expect.soft(counts.linear,name).toBeGreaterThanOrEqual(counts.visible);
+    if(d.expected>=10)expect.soft(counts.linear,name).toBeGreaterThan(.3*d.expected);
+    if(counts.linear>=10)expect.soft(counts.visible,name).toBeGreaterThan(.25*counts.linear);
+    if(counts.linear>0 && counts.linear<10)expect.soft(counts.visible,name).toBeGreaterThan(0);
+  }
+});

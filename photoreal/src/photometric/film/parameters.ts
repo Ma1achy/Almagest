@@ -129,9 +129,14 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const program = frame.program;
   const priority = program === 'Av' ? 2 : program === 'P' ? 3 : program === 'Auto' ? 4 : 1;
   put(2,f,seconds,frame.automatic && (!bulb || priority > 1) ? priority : 0,+frame.tracking);
-  // Separate from the film support parameters in slot 467.
+  // The GPU determines t after these uniforms are uploaded. Tabulate
+  // reciprocity in log time so Auto never uses a stale manual duration.
+  if (frame.automatic) for (let i=0;i<=58;i++) {
+    const t=2**(i/2-10);
+    put(471+i,...layerFailure(stock,t),Math.log2(effectiveSeconds(stock,t)));
+  }
   put(470,frame.metering==='whole' ? 1 : frame.metering==='spot' ? 2 : 0,
-    cine ? cineSeconds : 0, Number(cine && stock.times?.at(-1)?.[0]===20));
+    1, cine ? cineSeconds : 0, Number(cine && stock.times?.at(-1)?.[0]===20));
   put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
   put(4,frame.index ?? p.iso,p.criticalS,p.p,body.k!);
   put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));

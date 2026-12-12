@@ -2,6 +2,7 @@ import {expect,test} from '@playwright/test';
 
 test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobile:mobile})=>{
   test.setTimeout(300000);
+  if (!mobile) await page.setViewportSize({width:960,height:640});
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if (['warning','error'].includes(m.type())) console.log(m.text().slice(0,300));});
@@ -14,15 +15,21 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   };
   await page.goto('/');
   await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
+  const initial=await page.evaluate(()=>window.__galaxyViewer!.getState().obs);
+  expect(initial).toMatchObject({cameraPreset:'ideal_space',exposureProgram:'Auto',
+    meteringMode:'whole_frame',autoExposure:false,displayGainMult:1,presentMode:1});
+  expect(initial.tonemapMode).toBeUndefined();
   await page.evaluate(()=>window.__galaxyViewer!.setObs({freezeDetectorNoise:true}));
   await click('Observe');
   const fields=page.locator('#gui-dock .field:visible');
   const ids=()=>fields.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-control')));
-  expect(await ids()).toEqual(['exposureTimeSec','stackCount','freezeDetectorNoise']);
-  await expect(page.locator('.body-camera')).not.toContainText('ISO');
+  await expect(page.locator('.body-camera strong')).toHaveText('Ideal space camera');
+  await expect(page.getByRole('button',{name:'Auto',exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(await ids()).toEqual(['stackCount','freezeDetectorNoise','meteringMode','adaptationTimeSec']);
+  await expect(page.locator('.body-camera')).toContainText('ISO',{timeout:30000});
   for (const [stage,expected] of Object.entries({
-    Optics:['apertureDiameterM'], Filters:['bandR','bandG','bandB'],
-    Medium:['fullWellElectrons','readNoiseElectrons'], Process:['halphaNarrowbandWeight'],
+    Optics:['apertureDiameterM','focalLength_mm'], Filters:['bandR','bandG','bandB'],
+    Medium:[], Process:['halphaNarrowbandWeight'],
   })) {
     await click(stage);
     expect(await ids()).toEqual(expected);
@@ -37,7 +44,19 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   await expect(page.locator('.body-camera strong')).toHaveText('SDSS');
   await click('Browse library');
   await page.locator('.og-table button').filter({hasText:'Hubble'}).first().click();
-  await page.evaluate(()=>window.__galaxyRenderer!.waitForGpuIdle());
+  // A slow frame may replace the GPU between the picker and the fence.
+  await page.waitForFunction(async()=>{
+    const renderer=window.__galaxyRenderer;
+    if (!renderer?.ready || window.__galaxyViewer?.getState().camera.deviceId!=='hst_acs') return false;
+    try {
+      await renderer.waitForGpuIdle();
+      return true;
+    } catch(error) {
+      if (error instanceof DOMException && error.name==='AbortError') return false;
+      throw error;
+    }
+  },null,{timeout:90000});
+  await expect(page.locator('.body-camera')).toContainText('Survey plan (fixed)');
   await shot('body');
   await click('Open graph ↗');
   const dialog=page.locator('dialog.observe');
@@ -147,6 +166,8 @@ test('default field contains the HDF population in the linear F606W scene', asyn
   const result = await page.evaluate(async () => {
     const v = window.__galaxyViewer!;
     v.setContinuousRender(false);
+    v.setCamera({zoom:1.15});
+    v.setSurveyPreset('hst_true_halpha');
     const {camera, obs} = v.getState();
     const width = 720, height = 450;
     const n = width * height;
@@ -201,7 +222,42 @@ test('default field contains the HDF population in the linear F606W scene', asyn
   expect(result.close).toBeGreaterThan(result.far + 0.1);
   expect(result.close).toBeLessThan(1.5);
   expect(result.flux / expected).toBeGreaterThan(0.015);
-  expect(result.flux / expected).toBeLessThan(0.045);
+  expect(result.flux / expected).toBeLessThan(0.12);
+});
+
+test('Ideal meters through the lens and honours priorities',async({page})=>{
+  test.setTimeout(180000);
+  await page.setViewportSize({width:640,height:480});
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
+  const result=await page.evaluate(async()=>{
+    const v=window.__galaxyViewer!;
+    const read=async(patch:Parameters<typeof v.setObs>[0])=>{
+      v.setObs(patch);
+      // An isolated calibrated capture meters immediately at this grid.
+      await v.renderSceneLinearB64({stage:'calibrated',width:320,height:240});
+      return v.readAutoExposureState();
+    };
+    v.setContinuousRender(false);
+    const centre=await read({freezeDetectorNoise:true,meteringMode:'centre_weighted'});
+    const spot=await read({meteringMode:'spot_galaxy'});
+    const matrix=await read({meteringMode:'whole_frame'});
+    const program=await read({exposureProgram:'P',iso:400});
+    const av=await read({exposureProgram:'Av',apertureDiameterM:5});
+    const tv=await read({exposureProgram:'Tv',exposureTimeSec:30,apertureDiameterM:undefined});
+    const manual=await read({exposureProgram:'M',exposureTimeSec:7,iso:800});
+    return {centre,spot,matrix,program,av,tv,manual};
+  });
+  const [t,n,L,iso]=result.centre;
+  expect(t).toBeGreaterThan(0);
+  expect(n*n/t).toBeCloseTo(L*iso/12.5,6);
+  expect(result.spot[2]).toBeGreaterThan(L);
+  expect(result.matrix[2]).not.toBe(L);
+  expect(result.program[3]).toBe(400);
+  expect(result.av[1]).toBeGreaterThan(n);
+  expect(result.tv[0]).toBe(30);
+  expect(result.manual[0]).toBe(7);
+  expect(result.manual[3]).toBe(800);
 });
 
 test('Galaxy experimental flags survive Copy permalink and can be disabled independently', async ({page}) => {

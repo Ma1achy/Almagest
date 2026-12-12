@@ -1,4 +1,5 @@
-import { cineSeconds, imaxFilms } from '../../data/devices/imax';
+import { imaxFilms } from '../../data/devices/imax';
+import {hardware} from './hardware';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
@@ -6,6 +7,18 @@ import { SURVEY_PRESETS } from '../photometric/spectra';
 import { instrumentFor } from '../rosse-core/camera-state';
 import type { ObsState, SurveyPresetId } from '../photometric/types';
 import type { RendererSession } from '../session/renderer-session';
+
+// Visible broad bands approximate photopic RGB. Avoid the ACS near-IR
+// channel and the illustrative narrow-band hydrogen overlay.
+export function installIdeal(o:ObsState) {
+  Object.assign(o,{
+    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'whole_frame', tonemapMode:undefined, spikeMode:'clean',
+    bandIds:['hst.acs.f625w','hst.acs.f555w','hst.acs.f475w'],
+    bandWavelengthsUm:[.62662,.533175,.470887], bandLabels:['625 nm','555 nm','475 nm'],
+    halphaNarrowbandWeight:0, autoExposure:false, presentMode:1, displayGainMult:1,
+    stackCount:undefined, apertureDiameterM:undefined, exposureTimeSec:undefined, iso:undefined,
+  });
+}
 
 export type Device = {name:string} & (
   | {film:FilmId}
@@ -48,7 +61,7 @@ export function graph(device:Device, direct=false): Graph {
   if ('film' in device && device.film.startsWith('imax_')) {
     nodes.find(n=>n.id==='Optics')!.controls.unshift('imaxLens');
     nodes.find(n=>n.id==='Exposure')!.controls.push('incidentLux','cineFrame');
-  } else if ('survey' in device && device.survey==='alexa65_rgb') {
+  } else if ('survey' in device && (device.instrument==='alexa65' || (!device.instrument && device.survey==='alexa65_rgb'))) {
     nodes.find(n=>n.id==='Exposure')!.controls.push('incidentLux','cineFrame','alexaLong');
   }
   return {device,nodes};
@@ -78,7 +91,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
   } else {
     add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
-    add('Exposure','Filtered','Dose',detector,'exposureTimeSec','stackCount','freezeDetectorNoise');
+    add('Exposure','Filtered','Dose',detector,'exposureTimeSec','iso','meteringMode','adaptationTimeSec','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');
     if (press) {
       add('Processing',recorded,'Colour','display','pressShoulder','pressDetail','pressSaturation');
@@ -87,7 +100,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
       return nodes;
     }
     add('Processing',recorded,'Colour',detector,'halphaNarrowbandWeight');
-    add('Display','Colour','Encoded','display','presentMode','autoExposure','meteringMode','adaptationTimeSec',
+    add('Display','Colour','Encoded','display','presentMode','autoExposure',
       'displayGainMult','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
   }
   return nodes;
@@ -162,9 +175,8 @@ export function compile(g:Graph) {
     delete o.pressProcessing;
     if ('film' in d) {
       const {lens}=filmDevice(d.film);
-      const cine=d.film.startsWith('imax_');
-      Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:cine ? cineSeconds : trackedSeconds(d.film),
-        filmAutomatic:false,filmProgram:undefined,filmIndex:undefined,filmMeter:cine?'spot':undefined,filmTracking:!cine,
+      Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
+        exposureProgram:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:d.film.startsWith('imax_')?'spot':undefined,filmTracking:true,
         filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
     } else {
       o.filmDevice=undefined;
@@ -185,20 +197,24 @@ export function compile(g:Graph) {
         o.spikeMode=defaultSpikeModeForCameraPreset(d.instrument);
       }
       if (d.press) installRelease(o,d.survey);
-      if (d.ideal) {
-        o.cameraPreset='ideal_space';
-        o.stackCount=undefined;
-        o.spikeMode=defaultSpikeModeForCameraPreset(o.cameraPreset);
-        o.tonemapMode=undefined;
-        o.autoExposure=!d.cinematic;
-        if (!d.cinematic) o.meteringMode='whole_frame';
-        o.displayGainMult=1;
+      if (d.instrument && d.instrument!=='ideal_space') {
+        o.exposureProgram=undefined;
+        o.iso=undefined;
+        o.surveyStretch=true;
+        if (d.instrument in hardware) {
+          session.customBands=[...hardware[d.instrument as keyof typeof hardware]];
+          session.applySurveyPreset('custom_bands');
+        }
+      }
+      if (d.ideal || d.instrument==='ideal_space') {
+        const filters={bandIds:o.bandIds, bandLabels:o.bandLabels, bandWavelengthsUm:o.bandWavelengthsUm};
+        installIdeal(o);
+        if (!d.ideal) Object.assign(o,filters);
+        session.customBands=[...o.bandIds];
         if (d.cinematic) {
           o.enableDeepField=true;
           o.deepFieldDensity=0.35;
           delete o.compactBackground;
-          o.apertureDiameterM=4;
-          o.exposureTimeSec=3600;
           o.stackCount=64;
           o.presentMode=1;
           o.tonemapMode='cinematic_asinh';

@@ -42,6 +42,7 @@ struct CameraOpticsUniform {
   chroma: f32,
   vis: f32,
   detail: f32,
+  exposure: vec4f, // base f-number, base shutter, survey stretch, physical program
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
