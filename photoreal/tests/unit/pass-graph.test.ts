@@ -25,6 +25,8 @@ function fakeBindings(): FrameBindings {
     'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
   ];
   const b = Object.fromEntries(names.map((n) => [n, n])) as Record<string, unknown>;
+  b.sortBg = ['sortBg'];
+  b.rasterBg = ['rasterBg'];
   b.lodPassBgs = ['lodBg0', 'lodBg1', 'lodBg2', 'lodBg3', 'lodBg4'];
   return b as unknown as FrameBindings;
 }

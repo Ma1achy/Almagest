@@ -4,16 +4,7 @@
 // context (inside the disc or not). Future O stage: scene (sky-layer geometry).
 
 fn sky_focal_and_pan_px() -> vec3<f32> {
-  let is_pinhole = obs.reserved0.x > 0.5;
-  if (is_pinhole) {
-    return vec3<f32>(max(obs.reserved0.y, 128.0), 0.0, 0.0);
-  }
-  let s_px = max(obs.cam_r2.w, 1e-4);
-  let f_eq = max(s_px * 14.0, 128.0);
-  let pan_gal = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
-  let pan_vx = dot(obs.cam_r0.xyz, pan_gal) * s_px;
-  let pan_vy = dot(obs.cam_r1.xyz, pan_gal) * s_px;
-  return vec3<f32>(f_eq, pan_vx, pan_vy);
+  return vec3<f32>(obs.reserved0.y, 0.0, 0.0);
 }
 
 struct ShellHit3D {

@@ -13,7 +13,8 @@
     "test:unit": "vitest run tests/unit --testTimeout=60000",
     "test:parity": "playwright test",
     "perf": "node tools/perf/run.mjs",
-    "perf:gate": "node tools/perf/run.mjs --gate"
+    "perf:gate": "node tools/perf/run.mjs --gate",
+    "generate:instruments": "node tools/generate-instruments.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
@@ -23,8 +24,5 @@
     "vite": "^6.2.0",
     "vitest": "^3.0.9",
     "wgsl_reflect": "^1.3.4"
-  },
-  "dependencies": {
-    "lil-gui": "^0.21.0"
   }
 }

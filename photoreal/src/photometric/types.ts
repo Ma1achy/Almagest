@@ -61,18 +61,7 @@ export type ViewSurveyModeId =
  */
 export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
-export type CameraPresetSelectionId =
-  | 'ideal_space'
-  | 'hst_acs'
-  | 'jwst_nircam'
-  | 'jwst_miri'
-  | 'roman_wfi'
-  | 'euclid_vis'
-  | 'galex_uv'
-  | 'decals_decam'
-  | 'sdss_2p5m'
-  | 'amateur_cmos'
-  | 'human_eye';
+export type CameraPresetSelectionId = import('./generated/config').PhysicalCameraPresetId;
 
 /**
  * GPU shader inspection modes:
@@ -101,6 +90,8 @@ export interface DebugOverlayConfig {
 }
 
 export interface ProceduralGalaxyParams {
+  /** Physical scene scale, R_d / 0.55 (kpc). */
+  kpcPerUnit?: number;
   seed: number;
   nStellar: number;
   nDustEmit: number;
@@ -345,11 +336,16 @@ export interface ObsState {
   readNoiseElectrons?: number;
   /** Sky background surface brightness in AB mag / arcsec^2 (overrides preset default when set). */
   skyMagArcsec2?: number;
+  observerLocation?: 'auto' | 'earth' | 'in_situ';
+  eclipticLatitudeDeg?: number;
+  freezeDetectorNoise?: boolean;
+  detectorFrame?: number;
   /** Optional physical detector shot + sky + read noise toggle in Mode A (off by default). */
   enableDetectorNoise?: boolean;
   /** Optional full-well saturation & CCD vertical bleed toggle in Mode A (off by default). */
   enableSaturationBleed?: boolean;
-  /** HDR display tonemap operator ('lupton_asinh' astronomical default | 'filmic_aces' cinematic). */
+  /** Unset follows the instrument. Keep the saved filmic_aces ID for ACES 2. */
+  displayGamut?: 'srgb' | 'display-p3';
   tonemapMode?: 'lupton_asinh' | 'filmic_aces';
   /** Enable GPU log2-luminance histogram auto-exposure with temporal eye-adaptation. */
   autoExposure?: boolean;
@@ -359,6 +355,8 @@ export interface ObsState {
   adaptationTimeSec?: number;
   /** Request float16 extended-range HDR WebGPU swapchain where supported by browser/display. */
   preferHdrDisplay?: boolean;
+  /** Optional host measurement of peak / reference white. Unity forces SDR. */
+  displayHeadroom?: number;
   /** Optional camera-velocity flight motion blur strength in [0, 1] (off = 0 by default). */
   motionBlurStrength?: number;
 }

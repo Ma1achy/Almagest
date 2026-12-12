@@ -22,6 +22,6 @@ export const STAGE_TAPS = {
 export type PhysicalStage = keyof typeof STAGE_TAPS;
 export type StageTap = (typeof STAGE_TAPS)[PhysicalStage];
 
-/** Raster, scene and optics share the current zoom-relative flux scale. */
+/** Raster, scene and optics share nMgy per render pixel. */
 export type SessionLinearTap =
-  'tauV' | 'raster' | typeof STAGE_TAPS.propagation | typeof STAGE_TAPS.telescope;
+  'tauV' | 'raster' | typeof STAGE_TAPS.propagation | typeof STAGE_TAPS.telescope | typeof STAGE_TAPS.calibration;

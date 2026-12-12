@@ -46,9 +46,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   }
 
   if (obs.counts_pad.z == 2u && obs.counts_pad.w == 1u) {
-    let min_wh = max(min(obs.screen_cfg.x, obs.screen_cfg.y), 1.0);
-    let px_area_scale = (256.0 / min_wh) * (256.0 / min_wh);
-    return vec4<f32>(i_fg * px_area_scale, tau_v);
+    return vec4<f32>(i_fg, tau_v);
   }
 
   let debug_mode = obs.counts_pad.w;
@@ -108,7 +106,11 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     let cirrus_str = u_sky.sky_fx_cfg.y;
     let mode_b_active = u32(round(u_sky.artefact_cfg.w)) > 0u;
 
-    i_total = i_fg + t_fg * (i_bg + i_cluster_members);
+    // Project sky radiance through the same rectilinear Jacobian as
+    // diffuse chords. The procedural sky is a relative radiance model.
+    let slope = (p_px - obs.screen_cfg.xy * 0.5) / obs.reserved0.y;
+    let omega = obs.flux_cfg.x * pow(1.0 + dot(slope,slope), -1.5);
+    i_total = i_fg + t_fg * (i_bg + i_cluster_members) * omega;
 
     // Galactic cirrus is an Earth-observer foreground that will move to the observing context with the survey foreground.
     if (cirrus_str > 1e-3 && (mode_b_active || cirrus_str > 0.35) && obs.sky_cfg.x > 0.5) {
@@ -116,50 +118,51 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       i_total = scene_galactic_cirrus(i_total, eye_3d, dir_unlens, lam_um, seed, cirrus_str, in_disc_w);
     }
 
-    // presentMode == 2u: Canonical full-scene Mode A linear flux readback in resolution-invariant nMgy/px
-    if (obs.counts_pad.z == 2u) {
-      let min_wh = max(min(obs.screen_cfg.x, obs.screen_cfg.y), 1.0);
-      let px_area_scale = (256.0 / min_wh) * (256.0 / min_wh);
-      return vec4<f32>(max(i_total, vec3<f32>(0.0)) * px_area_scale, tau_v);
+    if (u_sky.artefact_cfg.x == 1.0) {
+      i_total += satellite_trail(p_px, seed);
     }
+
   }
   return vec4<f32>(max(i_total, vec3<f32>(0.0)), tau_v);
 }
 
 @fragment
 fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
-  let px = u32(input.pos.x);
-  let py = u32(input.pos.y);
+  // Nearest-neighbour crop addresses the same detector sample (including
+  // its noise) for every replica. Linear taps retain the uncropped WCS.
+  let centre = obs.screen_cfg.xy * 0.5;
+  let crop = select(1.0, max(1.0, u_cam_opt.digital_crop), obs.counts_pad.z == 1u);
+  let address = floor(centre + (input.pos.xy - centre) / crop);
+  let px = u32(address.x);
+  let py = u32(address.y);
   let filtered = telescope_flux[py*u32(obs.screen_cfg.x)+px];
   let debug_mode = obs.counts_pad.w;
+  if (obs.counts_pad.z == 2u && u_cam_opt.opt1.y > 0.5) {
+    return vec4<f32>(detector_image(input.pos.xy),filtered.w);
+  }
   if (obs.counts_pad.z != 1u || debug_mode == 1u || debug_mode == 2u || debug_mode == 5u) {
     return filtered;
   }
-  let p_px = input.pos.xy;
+  let p_px = address + 0.5;
   let seed = obs.counts_pad.y;
   var i_total = filtered.xyz;
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
-    extra_disp_rgb = detector_bleed(px, py);
-    let art_mode = u32(round(u_sky.artefact_cfg.x));
-    if (art_mode > 0u) {
-      extra_disp_rgb = extra_disp_rgb + eval_detector_artefacts(p_px, obs.screen_cfg.xy, seed, art_mode);
-    }
-
+    if (u_cam_opt.opt1.x < 0.5) { extra_disp_rgb = detector_bleed(px, py); }
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
       extra_disp_rgb = extra_disp_rgb + overlay_lens_critical_line_rgb(p_px);
     }
   }
 
-  // Optional Live Mode B Survey Post-Process ("View as SDSS / DECaLS / HST / JWST / Euclid / Roman / GALEX")
-  // Non-destructive screen-space post-process: OFF by default (mode_b_id == 0 => pure Mode A).
-  let mode_b_id = u32(round(u_sky.artefact_cfg.w));
-  if (debug_mode == 0u && mode_b_id > 0u) {
-    i_total = detector_survey_noise(i_total, p_px, seed, mode_b_id);
-  } else if (debug_mode == 0u && u_cam_opt.opt1.x > 0.5) {
-    i_total = detector_camera_noise(i_total, px, py, seed);
+  if (debug_mode == 0u && u_cam_opt.opt1.x > 0.5) {
+    i_total = detector_image(p_px);
+  } else if (debug_mode == 0u && u_sky.artefact_cfg.x == 3.0) {
+    i_total += particle_charge(p_px, seed)*u_cam_opt.opt1.z;
   }
-
+  if (u_cam_opt.legacy_rgb > 0.5 && debug_mode == 0u) {
+    // legacypipe sdss_rgb uses nMgy/pixel and returns display RGB directly.
+    return legacy_rgb_output(i_total, obs.display_weights.xyz);
+  }
   let c_lin = display_exposure(i_total, extra_disp_rgb);
   return display_tonemap(c_lin);
 }

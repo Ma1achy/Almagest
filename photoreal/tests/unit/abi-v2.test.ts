@@ -9,13 +9,13 @@ import {
 } from '../../src/photometric/types';
 
 describe('ABI v2', () => {
-  // Independent v1 decode with D1 dust fixtures. All 15 non-population words in order,
+  // Independent v1 decode from 3f166a2. All 15 non-population words in order,
   // then class, component, provenance, flags, archetype and level as little-endian u32s.
   it.each([
-    ['spiral', 8951, 'ec3db654c0d5adf53f1ca98e6503ddf6b0bdaeaf1025adc9632cc238fb8e666e'],
-    ['barred', 9612, '6e92a90f60eb53b4bee83e5944fe85044d7a750b7794ea881d998fb66140845e'],
+    ['spiral', 8951, '6d3c5c6815784668f69c88c1f2cfeac9c2501b0dedddf1642cd1b2f74acf17b8'],
+    ['barred', 9612, '9a71308efa4c05ca4ad43f17e0b54af6fc94776a9c5eab4baf999d534a567c3d'],
     ['elliptical', 782, 'a5892ec444c505772fcd73c169ba9d51b3322ef67151f8bfc7effce551859ba0'],
-    ['antennae_merger', 9057, '5ac733cec583ac4765c0a9c029c248fffff69172c6c5f67eb6483f4ffd38e645'],
+    ['antennae_merger', 9057, '44687bb322d0cc52d3f41b0624696efec12b9e37a1af23f29dfcdfce842bf3aa'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
     const { splats, count } = generateProceduralSplats(PRESETS[name]);
     expect(count).toBe(n);
@@ -26,11 +26,8 @@ describe('ABI v2', () => {
       const m = words[o + 3]!;
       fields.set(words.subarray(o, o + 3), 21 * i);
       fields.set(words.subarray(o + 4, o + 16), 21 * i + 3);
-      fields.set(
-        [m & 255, (m >>> 8) & 15, (m >>> 12) & 3, (m >>> 14) & 7, (m >>> 20) & 7, (m >>> 17) & 7],
-        21 * i + 15,
-      );
-      if (m >>> 23 !== ((m >>> 14) & 1)) throw Error('Unexpected family or frame at ' + i);
+      fields.set([m & 255, (m >>> 8) & 15, (m >>> 12) & 3, (m >>> 14) & 7, (m >>> 20) & 7, (m >>> 17) & 7], 21 * i + 15);
+      if ((m >>> 23) !== ((m >>> 14) & 1)) throw Error('Unexpected family or frame at ' + i);
     }
     expect(createHash('sha256').update(fields).digest('hex')).toBe(hash);
   });

@@ -121,3 +121,14 @@ it.each([PRESETS.cartwheel_ring, PRESETS.polar_ring, PRESETS.jellyfish_rps])(
   'excludes non-equilibrium hosts from the axisymmetric gas model ($seed)', p => {
     expect(buildGalaxyStructureContext(p).gas).toBeNull();
   });
+
+import { galaxyScale } from '../../src/photometric/scene/units';
+
+it('shares the S0 grid with both generated and saved physical gas discs', () => {
+  for (const p of [PRESETS.spiral, PRESETS.edge_on, PRESETS.barred]) {
+    for (const params of [p, { ...p, kpcPerUnit: 6.125 }]) {
+      const ctx = buildGalaxyStructureContext(params);
+      expect(ctx.gas!.kpcPerUnit).toBeCloseTo(galaxyScale(params), 12);
+    }
+  }
+});

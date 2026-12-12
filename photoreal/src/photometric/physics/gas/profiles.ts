@@ -7,11 +7,11 @@ const area = 2 * Math.PI * 1e6; // kpc radii, pc² columns
 // Condition independent log-size and gas draws on the observed diameter
 // covariance. Gaussian posterior in ln radii, with xGASS IQR converted
 // to sigma. Broeils & Rhee 1997 A&A 324, 877 §3 (1.7 +/- 0.5).
-export function coupledDisc(rd: number, masses: GasMasses) {
+export function coupledDisc(rd: number, masses: GasMasses, anchored = false) {
   const optical = p.r25OverRd * rd * Math.exp(p.r25Scatter * normal(masses.seed, 4));
   const atomic = 10 ** (p.wangSlope * Math.log10(masses.mHIH) + p.wangIntercept) / 2;
   const vGas = (p.wangSlope * Math.LN10 * .96 / 1.349) ** 2;
-  const vDisc = .5 ** 2; // Bullock spin dispersion in ln lambda
+  const vDisc = anchored ? 0 : .5 ** 2; // Bullock spin dispersion in ln lambda
   const vOpt = p.r25Scatter ** 2;
   const residual = Math.log(atomic / (1.7 * optical)) / (vDisc + vOpt + vGas + (.5 / 1.7) ** 2);
   const mHIH = masses.mHIH * Math.exp(-residual * vGas / p.wangSlope);

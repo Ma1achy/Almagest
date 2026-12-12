@@ -1,0 +1,111 @@
+import { makeDefaultObs } from '../session/defaults';
+import { cameraFocalPx, cameraScalePx, defaultCamera, mat3ToQuat, orbitRotationMatrix, type CameraState } from './camera';
+import { PHYSICAL_CAMERA_PRESETS } from '../photometric/generated/config';
+import { resolveCameraPresetForState } from '../photometric/camera-optics';
+import { galaxyScale } from '../photometric/scene/units';
+import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
+import type { ObsState, ProceduralGalaxyParams } from '../photometric/types';
+
+type XYZ = [number, number, number];
+type Legacy = Partial<CameraState> & {persp?: number; autoPersp?: boolean};
+export interface CameraStateV2 {
+  schema: 2;
+  anchor: {frame: 'galaxy'; kpcPerUnit: number};
+  position_kpc: XYZ;
+  pivot_kpc: XYZ | null;
+  orientation: [number, number, number, number];
+  device: keyof typeof PHYSICAL_CAMERA_PRESETS;
+  focalLength_mm: number;
+  sensor: {width_mm: number; height_mm: number; pxW: number; pxH: number};
+  projection: 'rectilinear';
+  focusDistance_kpc: number | 'infinity';
+  digitalCrop: {cx: number; cy: number; factor: number} | null;
+  roll_rad: number;
+  // Retain handedness and the orbit angles even at the coordinate poles.
+  navigation: Pick<CameraState,'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
+    'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'>;
+  framingCrop: number;
+}
+
+export function instrumentFor(o: ObsState) {
+  return PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(o.cameraPreset,o.viewSurveyMode,
+    o.surveyPreset,undefined,o.telescopeOptics)];
+}
+
+export function angularDistanceKpc(o: ObsState) {
+  return 1000 * (o.redshiftZ ? luminosityDistanceMpc(o.redshiftZ) : o.distanceMpc ?? 0) / (1+(o.redshiftZ ?? 0))**2;
+}
+
+const scale = (v: XYZ, k: number) => v.map(x => x*k) as XYZ;
+
+// Legacy scenes have no detector dimensions. Use a viewport-sized sensor
+// at the device pitch. Fields wider than that patch represent a mosaic.
+// The physical field stays fixed when rendering at a different resolution.
+export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, obs: ObsState): CameraStateV2 {
+  const c = {...defaultCamera(), ...input};
+  const k = galaxyScale(params);
+  const fly = c.mode === 'fly';
+  const d = c.orbitDistance ?? (input.persp ? 1/Math.abs(input.persp) : (angularDistanceKpc(obs) || angularDistanceKpc(makeDefaultObs()))/k);
+  const r = orbitRotationMatrix(c);
+  const eye = fly ? c.flyPos! : c.panGal.map((x,i) => x + d*r[6+i]!) as XYZ;
+  const device = instrumentFor(obs);
+  const pitch = device.pixelSizeUm / 1000;
+  const fpx = fly ? cameraFocalPx(c) : cameraScalePx(c)*d;
+  const f = device.presetId === 'ideal_space' || fly ? fpx*pitch : device.focalLengthM*1000;
+  const focalLength_mm = c.deviceId === device.presetId && c.focalLength_mm ? c.focalLength_mm : f;
+  const framingCrop = c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : fpx*pitch/focalLength_mm;
+  const factor = framingCrop * (c.digitalZoom ?? 1);
+  const pitchMm = focalLength_mm * framingCrop / fpx;
+  const {inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight} = c;
+  return {
+    schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
+    pivot_kpc:fly ? null : scale(c.panGal,k),
+    orientation:fly ? c.flyQuat! : mat3ToQuat(orbitRotationMatrix({...c,winding:1})),
+    device:device.presetId, focalLength_mm,
+    sensor:{width_mm:c.width*pitchMm,height_mm:c.height*pitchMm,pxW:c.width,pxH:c.height},
+    projection:'rectilinear', focusDistance_kpc:fly ? 'infinity' : d*k,
+    digitalCrop:factor === 1 ? null : {cx:.5,cy:.5,factor}, framingCrop,
+    roll_rad:fly ? c.flyBankRad ?? 0 : paDeg*Math.PI/180,
+    navigation:{inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight},
+  };
+}
+
+export function restoreCamera(v: CameraStateV2): CameraState {
+  const {pxW,pxH,height_mm} = v.sensor;
+  const k = v.anchor.kpcPerUnit;
+  const crop = v.framingCrop ?? 1;
+  const fpx = v.focalLength_mm * pxH / height_mm * crop;
+  if (![k,fpx,pxW,pxH,crop].every(x => x > 0 && Number.isFinite(x))) throw new RangeError('Invalid camera geometry');
+  const c: CameraState = {...defaultCamera(pxW,pxH),...v.navigation,schema:2,
+    sensorShortMm:Math.min(v.sensor.width_mm,height_mm),deviceId:v.device,focalLength_mm:v.focalLength_mm,
+    framingCrop:crop,digitalZoom:(v.digitalCrop?.factor ?? 1)/crop};
+  if (v.pivot_kpc === null) {
+    return {...c,mode:'fly',flyPos:scale(v.position_kpc,1/k),flyQuat:v.orientation,flyBankRad:v.roll_rad,
+      fovYDeg:360/Math.PI*Math.atan(pxH/(2*fpx))};
+  }
+  const panGal = scale(v.pivot_kpc,1/k);
+  const orbitDistance = typeof v.focusDistance_kpc === 'number' ? v.focusDistance_kpc/k :
+    Math.hypot(...v.position_kpc.map((x,i) => x/k-panGal[i]!));
+  if (!(orbitDistance > 0 && Number.isFinite(orbitDistance))) throw new RangeError('Invalid orbit distance');
+  return {...c,mode:'orbit',panGal,orbitDistance,zoom:fpx/(orbitDistance*c.baseScale256*Math.min(pxW,pxH)/256)};
+}
+
+export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {
+  // Rebind from the legacy frame only at an import or device boundary.
+  const v = migrateCameraV1({...c,deviceId:undefined,sensorShortMm:undefined}, p, o);
+  c.schema = 2;
+  c.sensorShortMm = Math.min(v.sensor.width_mm,v.sensor.height_mm);
+  c.deviceId = v.device;
+  c.focalLength_mm = v.focalLength_mm;
+  c.framingCrop = v.framingCrop;
+  c.digitalZoom ??= 1;
+  if (c.mode !== 'fly') c.orbitDistance = (v.focusDistance_kpc as number) / v.anchor.kpcPerUnit;
+  Reflect.deleteProperty(c,'persp');
+  Reflect.deleteProperty(c,'autoPersp');
+}
+
+export function placeTarget(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {
+  const next = angularDistanceKpc(o) / galaxyScale(p);
+  if (c.orbitDistance) c.zoom *= c.orbitDistance / next;
+  c.orbitDistance = next;
+}

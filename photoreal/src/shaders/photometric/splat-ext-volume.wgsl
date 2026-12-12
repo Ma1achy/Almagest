@@ -174,7 +174,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let pos = sp.pos + res.dpos_da.xyz;
   let s_raw = max(
     sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
-    vec3<f32>(obs.flux_cfg.z),
+    vec3<f32>(MIN_SPLAT_SCALE),
   );
   let rq = quat_to_mat3_ext(sp.quat + res.dquat);
 

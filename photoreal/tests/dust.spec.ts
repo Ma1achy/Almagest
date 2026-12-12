@@ -25,9 +25,7 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
       winding: 1,
       zoom: 1,
       baseScale256: 75.9375,
-      persp: 0,
       panGal: [0, 0, 0],
-      autoPersp: true,
       flyPos: [1.88, -0.36, 0.018],
       flyQuat: [-0.5424252, -0.4484119, -0.4526484, 0.54755],
       fovYDeg: 68,
@@ -183,7 +181,7 @@ test('preserves mean dust density across the detector footprints', async ({ page
         };
       });
     },
-    [read('bake-turbulence-3d'), raster.slice(raster.indexOf('fn dust_texture'))] as const,
+    [read('bake-turbulence-3d'), raster.slice(raster.indexOf('fn dust_texture'), raster.lastIndexOf('/*endgas*/'))] as const,
   );
   for (const profile of profiles) {
     expect(Math.abs(profile.mean - 1)).toBeLessThan(0.025);

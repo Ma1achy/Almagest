@@ -1,3 +1,4 @@
+import { USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { localDust } from '../physics/gas/gas-field';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
 import {
@@ -889,7 +890,6 @@ export class CameraStarfieldRefiner {
   private baseStarCount = 0;
 
   private readonly cellCache = new Map<number, CachedCellEntry>();
-  private readonly maxCachedCells = 4096;
   private refineTick = 0;
   private readonly cellDeferredKeys = new Set<number>();
   private readonly cellBornTick = new Map<number, number>();
@@ -903,7 +903,7 @@ export class CameraStarfieldRefiner {
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
   private readonly youngAnchorIds = new Map<ClusterNebulaAnchor, number>();
 
-  constructor(private readonly trackYoungAnchors = false) {}
+  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 4096) {}
 
   /** Lightweight worker-side model setup (zero 24,000 baseStars synthesis!). */
   setWorkerContext(modelKey: string, ctx: GalaxyStructureContext): void {
@@ -973,9 +973,8 @@ export class CameraStarfieldRefiner {
       const r22 = rCam[8] ?? 1;
       const scalePx = cameraScalePx(camera);
       const focalPx = cameraFocalPx(camera);
-      const perspAbs = Math.abs(camera.persp);
       const isPinhole = camera.mode === 'fly' && Boolean(camera.flyPos);
-      const isOrthoOnly = !isPinhole && perspAbs === 0 && camera.autoPersp === false;
+      const isOrbit = !isPinhole;
       const baseFx = camera.panGal[0] ?? 0;
       const baseFy = camera.panGal[1] ?? 0;
       const baseFz = camera.panGal[2] ?? 0;
@@ -987,7 +986,7 @@ export class CameraStarfieldRefiner {
         estimateNearestStructureDistanceHr([eyeX, eyeY, eyeZ], this.ctx.anchors),
         dEyeOrbit,
       );
-      const nearClip = isOrthoOnly
+      const nearClip = isOrbit
         ? Math.max(camera.nearClip ?? 0.012, 1.5e-4)
         : Math.min(Math.max(camera.nearClip ?? 0.012, 1.5e-4), Math.max(2.0e-4, dNearStruct * 0.16));
       const fwdX = -r20;
@@ -1010,7 +1009,7 @@ export class CameraStarfieldRefiner {
       const tRayTarget = Math.min(Math.max(wPlane * tPlane + (1.0 - wPlane) * tOrigin, 0.0), 40.0);
 
       const basePx256 = camera.baseScale256 * (Math.min(camera.width, camera.height) / 256);
-      const maxEffZoom = isOrthoOnly
+      const maxEffZoom = isOrbit
         ? camera.zoom
         : focalPx / Math.max(nearClip * 0.35 * basePx256, 1e-6);
 
@@ -1021,7 +1020,7 @@ export class CameraStarfieldRefiner {
         let fx = baseFx;
         let fy = baseFy;
         let fz = baseFz;
-        if (!isOrthoOnly) {
+        if (!isOrbit) {
           // Lock octree shells strictly to camera eye (`wRemote == 0`) anywhere inside or near the galaxy disc (`dGalEye <= 1.15 * cs`),
           // guaranteeing 100% SO(3) camera-look rotation invariance and zero octree focus-jump star popping!
           const wRemote = smoothstep01(1.15 * cs, 2.40 * cs, dGalEye);
@@ -1031,19 +1030,19 @@ export class CameraStarfieldRefiner {
           fz = eyeZ + tFocus * fwdZ;
         }
         const dFocusEye = Math.hypot(fx - eyeX, fy - eyeY, fz - eyeZ);
-        const fScale = isOrthoOnly
+        const fScale = isOrbit
           ? scalePx
           : focalPx / Math.max(Math.max(dFocusEye, 1.05 * cs), nearClip);
         const focusCellPx = fScale * cs;
         if (focusCellPx < 20.0) break;
-        if ((isOrthoOnly || dFocusEye > 2.2 * cs) && focusCellPx > 3200.0) continue;
-        if (!isOrthoOnly && 1.96 * cs <= nearClip * 0.35) break;
+        if ((isOrbit || dFocusEye > 2.2 * cs) && focusCellPx > 3200.0) continue;
+        if (!isOrbit && 1.96 * cs <= nearClip * 0.35) break;
 
         const cix = Math.floor(fx / cs);
         const ciy = Math.floor(fy / cs);
         const ciz = Math.floor(fz / cs);
         let hasBulgeLobe = false;
-        if (!isOrthoOnly && lIdx <= 3 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
+        if (!isOrbit && lIdx <= 3 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
           const bOrigin = Math.hypot(eyeX + tOrigin * fwdX, eyeY + tOrigin * fwdY, eyeZ + tOrigin * fwdZ);
           const bulgeCellPx = (focalPx / Math.max(tOrigin, nearClip)) * cs;
           hasBulgeLobe = bOrigin < 1.35 && bulgeCellPx >= 26.0 && bulgeCellPx <= 2900.0;
@@ -1284,6 +1283,10 @@ export class CameraStarfieldRefiner {
 
     // H II proplyds, SNRs & blue reflection nebulae at levels 4..9 (tapered at sub-parsec >=8):
     const cloudVolTaper = level <= 6 ? 1.0 : level <= 9 ? 0.5 : 0.0;
+    const maxDustInCell =
+      !USE_D1_DUST && !USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && level >= 4 && cloudVolTaper > 0 && p.enableFractalDust !== false && p.dust > 1e-3 && peakDens.dustDens > 0.07
+        ? Math.min(4, Math.ceil(peakDens.dustDens * 2.1 * cloudVolTaper))
+        : 0;
     const maxHiiInCell =
       level >= 4 && cloudVolTaper > 0 && p.enableHiiNebulae !== false && (peakDens.sfFrac > 0.15 || nAnchors > 0)
         ? Math.min(4, Math.ceil((peakDens.sfFrac * 2.4 + (nAnchors > 0 ? 1 : 0)) * cloudVolTaper))
@@ -1291,7 +1294,7 @@ export class CameraStarfieldRefiner {
     const maxReflInCell =
       level >= 4 && level <= 8 && p.dust > 0.05 && peakDens.sfFrac > 0.12 && peakDens.dustDens > 0.10 ? 1 : 0;
 
-    const totalCap = targetStars * 2 + maxHiiInCell + maxReflInCell;
+    const totalCap = targetStars * 2 + maxDustInCell + maxHiiInCell + maxReflInCell;
     if (totalCap <= 0) {
       this.insertCache(key53, EMPTY_CELL_F32);
       return { block: EMPTY_CELL_F32, hit: false };
@@ -1563,7 +1566,50 @@ export class CameraStarfieldRefiner {
       }
     }
 
-    // Bok globules take their mass from the catalogue in dust_chord. Adding
+    // 2. Shear-aligned sub-parsec dark Bok globules & filaments (level >= 4)
+    for (let k = 0; k < maxDustInCell; k++) {
+      const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 20 + level, k, 0);
+      const x = minX + u32ToF01(h0) * cellSize;
+      const y = minY + u32ToF01(h1) * cellSize;
+      const z = Math.min(Math.max(zProbe + (u32ToF01(h2) - 0.5) * cellSize * 0.6, minZ), maxZ);
+      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
+      if (loc.dustDens < 0.05) continue;
+
+      const u3 = u32ToF01(h3);
+      const sGlob = cellSize * (0.09 + 0.11 * u3);
+      const tang = loc.tangAngle + (u3 - 0.5) * 0.42;
+      const q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
+
+      const s5BokMult = level >= 6 ? 1.95 : 0.62;
+      writer.emit({
+        x,
+        y,
+        z,
+        sx: sGlob * 1.85,
+        sy: sGlob * 0.62,
+        sz: sGlob * 0.48,
+        qx: q[0],
+        qy: q[1],
+        qz: q[2],
+        qw: q[3],
+        lum1e6Lsun: Math.max(levelLumScale * 0.14 * s5BokMult, 1e-10),
+        u0: 0.034,
+        u1: 0.3,
+        tauV0: (0.65 + 0.95 * u3) * s5BokMult * Math.min(p.dust, 1.5),
+        microDetail: 1.45,
+        dustOrNeb: 0.14,
+        clsId: 3,
+        component: SplatComponent.DUST_EMISSION,
+        archetype: SplatArchetype.FRACTAL_DUST,
+        isDustEmission: true,
+        isDustExtinction: true,
+        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
+        hierarchyLevel: dispLvl,
+        seedId: (cellHash + 500 + k) >>> 0,
+      });
+    }
+
+    // G2 only: Bok globules take their mass from the catalogue in dust_chord. Adding
     // a second extinction record here would count it again at every active
     // octree level and make the foreground column depend on the star budget.
     // For the same reason the compact H II and reflection nebulae below
@@ -1598,13 +1644,13 @@ export class CameraStarfieldRefiner {
         lum1e6Lsun: Math.max(levelLumScale * (1.35 + 2.5 * u3) * s5PillarMult, 1e-10),
         u0: isSnrShell ? 6.18 : 6.22 + 0.25 * u3,
         u1: 0.0,
-        tauV0: 0,
+        tauV0: USE_D1_DUST || USE_GAS_FIELD || USE_GALAXY_POTENTIAL || isSnrShell ? 0 : 0.07 * p.dust,
         microDetail: isSnrShell ? 1.82 : 1.28,
         dustOrNeb: 0.98,
         clsId: 2,
         component: SplatComponent.CLUMP,
         archetype: SplatArchetype.HII_NEBULA,
-        isDustExtinction: false,
+        isDustExtinction: !USE_D1_DUST && !USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && !isSnrShell && p.dust > 1e-4,
         provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
         hierarchyLevel: dispLvl,
         seedId: (cellHash + 900 + k) >>> 0,
@@ -1640,13 +1686,13 @@ export class CameraStarfieldRefiner {
         lum1e6Lsun: Math.max(levelLumScale * 1.45 * Math.min(p.dust, 1.2), 1e-10),
         u0: 6.95,
         u1: 0.0,
-        tauV0: 0,
+        tauV0: USE_D1_DUST || USE_GAS_FIELD || USE_GALAXY_POTENTIAL ? 0 : 0.04 * p.dust,
         microDetail: 1.32,
         dustOrNeb: 0.0,
         clsId: 1,
         component: SplatComponent.CLUMP,
         archetype: SplatArchetype.AGN_OUTFLOW,
-        isDustExtinction: false,
+        isDustExtinction: !USE_D1_DUST && !USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && p.dust > 1e-4,
         provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
         hierarchyLevel: dispLvl,
         seedId: (cellHash + 1200 + k) >>> 0,
@@ -1662,7 +1708,10 @@ export class CameraStarfieldRefiner {
   private insertCache(key53: number, block: Float32Array, sourceAnchors?: Int32Array): void {
     if (this.cellCache.size >= this.maxCachedCells) {
       const oldest = this.cellCache.keys().next();
-      if (!oldest.done) this.cellCache.delete(oldest.value);
+      if (!oldest.done) {
+        this.cellCache.delete(oldest.value);
+        this.cellBornTick.delete(oldest.value);
+      }
     }
     this.cellCache.set(key53, { block, sourceAnchors });
   }
@@ -1716,7 +1765,7 @@ export class CameraStarfieldRefiner {
     }
 
     const poseKey = !collectDebug
-      ? `${camera.mode ?? 'orbit'}:${camera.inclDeg}:${camera.azDeg}:${camera.paDeg}:${camera.winding}:${camera.zoom}:${camera.width}x${camera.height}:${camera.persp}:${camera.panGal[0]},${camera.panGal[1]},${camera.panGal[2]}:${camera.flyPos?.[0] ?? 0},${camera.flyPos?.[1] ?? 0},${camera.flyPos?.[2] ?? 0}:${camera.flyQuat?.[0] ?? 0},${camera.flyQuat?.[1] ?? 0},${camera.flyQuat?.[2] ?? 0},${camera.flyQuat?.[3] ?? 1}:${camera.fovYDeg ?? 55}:${camera.nearClip ?? 0.015}:${weightStartIdx}:${maxDynamicSlots}`
+      ? `${camera.mode ?? 'orbit'}:${camera.inclDeg}:${camera.azDeg}:${camera.paDeg}:${camera.winding}:${camera.zoom}:${camera.width}x${camera.height}:${camera.orbitDistance}:${camera.panGal[0]},${camera.panGal[1]},${camera.panGal[2]}:${camera.flyPos?.[0] ?? 0},${camera.flyPos?.[1] ?? 0},${camera.flyPos?.[2] ?? 0}:${camera.flyQuat?.[0] ?? 0},${camera.flyQuat?.[1] ?? 0},${camera.flyQuat?.[2] ?? 0},${camera.flyQuat?.[3] ?? 1}:${camera.fovYDeg ?? 55}:${camera.nearClip ?? 0.015}:${weightStartIdx}:${maxDynamicSlots}`
       : '';
     if (
       poseKey !== '' &&
@@ -1760,14 +1809,14 @@ export class CameraStarfieldRefiner {
     const origZ = refOrig[2] ?? 0;
     const scalePx = Math.max(cameraScalePx(camera), 1e-4);
     const focalPx = cameraFocalPx(camera);
-    const perspAbs = Math.abs(camera.persp);
+    const perspAbs = 1 / (camera.orbitDistance ?? Infinity);
     const scrCx = 0.5 * camera.width;
     const scrCy = 0.5 * camera.height;
     const scrW = camera.width;
     const scrH = camera.height;
 
     const isPinhole = camera.mode === 'fly' && Boolean(camera.flyPos);
-    const isOrthoOnly = !isPinhole && perspAbs === 0 && camera.autoPersp === false;
+    const isOrbit = !isPinhole;
     const baseFx = camera.panGal[0] ?? 0;
     const baseFy = camera.panGal[1] ?? 0;
     const baseFz = camera.panGal[2] ?? 0;
@@ -1779,7 +1828,7 @@ export class CameraStarfieldRefiner {
       estimateNearestStructureDistanceHr([eyeX, eyeY, eyeZ], this.ctx.anchors),
       dEyeOrbit,
     );
-    const nearClip = isOrthoOnly
+    const nearClip = isOrbit
       ? Math.max(camera.nearClip ?? 0.012, 1.5e-4)
       : Math.min(Math.max(camera.nearClip ?? 0.012, 1.5e-4), Math.max(2.0e-4, dNearStruct * 0.16));
     const fwdX = -r20;
@@ -1804,7 +1853,7 @@ export class CameraStarfieldRefiner {
     const tRayTarget = Math.min(Math.max(wPlane * tPlane + (1.0 - wPlane) * tOrigin, 0.0), 40.0);
 
     const basePx256 = camera.baseScale256 * (Math.min(scrW, scrH) / 256);
-    const maxEffZoom = isOrthoOnly
+    const maxEffZoom = isOrbit
       ? camera.zoom
       : focalPx / Math.max(nearClip * 0.35 * basePx256, 1e-6);
 
@@ -1817,14 +1866,14 @@ export class CameraStarfieldRefiner {
     // Pass 0 (lobe = 0): Primary camera-focus clipmap L1..L15 gets >= 46,500 slots so near-field local stars NEVER starve!
     // Pass 1 (lobe = 1): Secondary Galactic Bulge lobe (L2..L3 around (0,0,0)) uses remaining <= 7,500 headroom slots for S5 Baade's Window!
     const primarySlotCap =
-      !isOrthoOnly && dGalEye < 0.45 && tOrigin > 0.35 && tOrigin < 3.6
+      !isOrbit && dGalEye < 0.45 && tOrigin > 0.35 && tOrigin < 3.6
         ? Math.max(maxDynamicSlots - 7500, Math.floor(maxDynamicSlots * 0.85))
         : maxDynamicSlots;
 
     for (let lobe = 0; lobe < 2; lobe++) {
       const slotCap = lobe === 0 ? primarySlotCap : maxDynamicSlots;
       const maxLIdx = lobe === 0 ? CLIPMAP_LEVELS.length - 1 : 2;
-      if (lobe === 1 && (isOrthoOnly || dGalEye >= 0.45 || tOrigin <= 0.25 || tOrigin >= 3.6)) {
+      if (lobe === 1 && (isOrbit || dGalEye >= 0.45 || tOrigin <= 0.25 || tOrigin >= 3.6)) {
         break;
       }
 
@@ -1848,7 +1897,7 @@ export class CameraStarfieldRefiner {
         let fx = baseFx;
         let fy = baseFy;
         let fz = baseFz;
-        if (!isOrthoOnly) {
+        if (!isOrbit) {
           // Lock octree shells strictly to camera eye (`wRemote == 0`) anywhere inside or near the galaxy disc (`dGalEye <= 1.15 * cs`),
           // guaranteeing 100% SO(3) camera-look rotation invariance and zero octree focus-jump star popping!
           const wRemote = smoothstep01(1.15 * cs, 2.40 * cs, dGalEye);
@@ -1859,14 +1908,14 @@ export class CameraStarfieldRefiner {
         }
 
         const dFocusEye = Math.hypot(fx - eyeX, fy - eyeY, fz - eyeZ);
-        const fScale = isOrthoOnly
+        const fScale = isOrbit
           ? scalePx
           : focalPx / Math.max(Math.max(dFocusEye, 1.05 * cs), nearClip);
         const focusCellPx = fScale * cs;
         if (lobe === 0) {
           if (focusCellPx < 20.0) break;
-          if ((isOrthoOnly || dFocusEye > 2.2 * cs) && focusCellPx > 3200.0) continue;
-          if (!isOrthoOnly && 1.96 * cs <= nearClip * 0.35) break;
+          if ((isOrbit || dFocusEye > 2.2 * cs) && focusCellPx > 3200.0) continue;
+          if (!isOrbit && 1.96 * cs <= nearClip * 0.35) break;
           activeLvls = lt.level;
         }
 
@@ -1876,7 +1925,7 @@ export class CameraStarfieldRefiner {
         const cellBoundingRad = 0.867 * cs; // sqrt(3)/2 * cs
 
         let wBulgeLobe = 0.0;
-        if (!isOrthoOnly && lIdx <= 2 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
+        if (!isOrbit && lIdx <= 2 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
           const bOrigin = Math.hypot(
             eyeX + tOrigin * fwdX,
             eyeY + tOrigin * fwdY,
@@ -2013,7 +2062,7 @@ export class CameraStarfieldRefiner {
             }
             const dEyePrim = Math.hypot(px - eyeX, py - eyeY, pz - eyeZ);
             // SO(3) rotation-invariant & Orbit/Fly-identical 3D Euclidean distance from camera eye!
-            const sP = isOrthoOnly
+            const sP = isOrbit
               ? scalePx
               : focalPx / Math.max(dEyePrim, nearClip);
             const cellPx = sP * cs;

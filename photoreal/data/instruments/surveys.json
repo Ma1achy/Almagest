@@ -1,0 +1,462 @@
+{
+  "status": "unverified",
+  "note": "Display choices are illustrative. The sourced proposals and their composite_status are in registry.json.",
+  "surveys": {
+    "hst_true_halpha": {
+      "id": "hst_true_halpha",
+      "label": "Hubble ACS + Hα",
+      "bandIds": [
+        "hst.acs.f814w",
+        "hst.acs.f606w",
+        "hst.acs.f435w"
+      ],
+      "displayPsfSigmaPx": 0.52,
+      "displayWeightsRgb": [
+        0.68,
+        1.02,
+        1.62
+      ],
+      "displayGain": 0.48,
+      "luptonQ": 9.2,
+      "halphaNarrowbandWeight": 1.95,
+      "description": "ACS/WFC BVI with continuum-subtracted F658N",
+      "camera": "hst_acs",
+      "halphaBandId": "hst.acs.f658n"
+    },
+    "phangs_jwst": {
+      "id": "phangs_jwst",
+      "label": "PHANGS-inspired JWST",
+      "bandIds": [
+        "jwst.miri.f1130w",
+        "jwst.miri.f770w",
+        "jwst.nircam.f200w"
+      ],
+      "displayPsfSigmaPx": 0.58,
+      "displayWeightsRgb": [
+        0.86,
+        0.84,
+        1.34
+      ],
+      "displayGain": 0.36,
+      "luptonQ": 8.6,
+      "channelMix": [
+        [
+          {
+            "bandId": "jwst.miri.f1130w",
+            "weight": 0.52
+          },
+          {
+            "bandId": "jwst.miri.f770w",
+            "weight": 0.3
+          },
+          {
+            "bandId": "jwst.miri.f2100w",
+            "weight": 0.18
+          }
+        ],
+        [
+          {
+            "bandId": "jwst.miri.f770w",
+            "weight": 0.56
+          },
+          {
+            "bandId": "jwst.nircam.f335m",
+            "weight": 0.26
+          },
+          {
+            "bandId": "jwst.nircam.f200w",
+            "weight": 0.22
+          }
+        ],
+        [
+          {
+            "bandId": "jwst.nircam.f200w",
+            "weight": 0.86
+          },
+          {
+            "bandId": "jwst.nircam.f335m",
+            "weight": 0.14
+          }
+        ]
+      ],
+      "description": "Rosse five-band mix inspired by PHANGS-JWST",
+      "camera": "jwst_nircam"
+    },
+    "sdss_opt": {
+      "id": "sdss_opt",
+      "label": "SDSS optical",
+      "bandIds": [
+        "sdss.i",
+        "sdss.r",
+        "sdss.g"
+      ],
+      "displayPsfSigmaPx": 1.02,
+      "displayWeightsRgb": [
+        0.74,
+        1,
+        1.44
+      ],
+      "displayGain": 0.42,
+      "luptonQ": 8,
+      "description": "SDSS-style asinh",
+      "camera": "sdss_2p5m"
+    },
+    "jwst_nircam": {
+      "id": "jwst_nircam",
+      "label": "JWST stars and dust",
+      "bandIds": [
+        "jwst.nircam.f335m",
+        "jwst.nircam.f200w",
+        "jwst.nircam.f115w"
+      ],
+      "displayPsfSigmaPx": 0.54,
+      "displayWeightsRgb": [
+        1.32,
+        0.78,
+        1.04
+      ],
+      "displayGain": 0.36,
+      "luptonQ": 9.5,
+      "description": "NIRCam chromatic mix",
+      "camera": "jwst_nircam"
+    },
+    "jwst_miri": {
+      "id": "jwst_miri",
+      "label": "JWST mid infrared",
+      "bandIds": [
+        "jwst.miri.f2100w",
+        "jwst.miri.f1130w",
+        "jwst.miri.f770w"
+      ],
+      "displayPsfSigmaPx": 0.78,
+      "displayWeightsRgb": [
+        1.24,
+        0.88,
+        0.54
+      ],
+      "displayGain": 0.34,
+      "luptonQ": 7.8,
+      "channelMix": [
+        [
+          {
+            "bandId": "jwst.miri.f2100w",
+            "weight": 0.58
+          },
+          {
+            "bandId": "jwst.miri.f1130w",
+            "weight": 0.42
+          }
+        ],
+        [
+          {
+            "bandId": "jwst.miri.f1130w",
+            "weight": 0.46
+          },
+          {
+            "bandId": "jwst.miri.f770w",
+            "weight": 0.54
+          }
+        ],
+        [
+          {
+            "bandId": "jwst.miri.f770w",
+            "weight": 1
+          }
+        ]
+      ],
+      "description": "Rosse MIRI dust composite",
+      "camera": "jwst_miri"
+    },
+    "galex_uv": {
+      "id": "galex_uv",
+      "label": "GALEX ultraviolet",
+      "bandIds": [
+        "galex.nuv",
+        "galex.nuv",
+        "galex.fuv"
+      ],
+      "displayPsfSigmaPx": 1.35,
+      "displayWeightsRgb": [
+        0.86,
+        1,
+        1.38
+      ],
+      "displayGain": 0.5,
+      "luptonQ": 4.5,
+      "description": "Gil de Paz et al. UV mix",
+      "camera": "galex_uv",
+      "recipe": "galex"
+    },
+    "euclid_ero": {
+      "id": "euclid_ero",
+      "label": "Euclid early release",
+      "bandIds": [
+        "euclid.nisp.h",
+        "euclid.nisp.y",
+        "euclid.vis"
+      ],
+      "displayPsfSigmaPx": 0.56,
+      "displayWeightsRgb": [
+        0.54,
+        0.8,
+        1.62
+      ],
+      "displayGain": 0.44,
+      "luptonQ": 9.6,
+      "description": "Cuillandre et al. H, Y, VIS",
+      "camera": "euclid_vis"
+    },
+    "roman_wfi": {
+      "id": "roman_wfi",
+      "label": "Roman wide field",
+      "bandIds": [
+        "roman.wfi.f184",
+        "roman.wfi.f129",
+        "roman.wfi.f087"
+      ],
+      "displayPsfSigmaPx": 0.42,
+      "displayWeightsRgb": [
+        1.06,
+        0.88,
+        0.94
+      ],
+      "displayGain": 0.46,
+      "luptonQ": 10.2,
+      "channelMix": [
+        [
+          {
+            "bandId": "roman.wfi.f184",
+            "weight": 0.58
+          },
+          {
+            "bandId": "roman.wfi.f158",
+            "weight": 0.42
+          }
+        ],
+        [
+          {
+            "bandId": "roman.wfi.f129",
+            "weight": 0.56
+          },
+          {
+            "bandId": "roman.wfi.f106",
+            "weight": 0.44
+          }
+        ],
+        [
+          {
+            "bandId": "roman.wfi.f087",
+            "weight": 0.68
+          },
+          {
+            "bandId": "roman.wfi.f062",
+            "weight": 0.32
+          }
+        ]
+      ],
+      "description": "Illustrative Roman six-filter mix",
+      "camera": "roman_wfi"
+    },
+    "nir_roman_jwst": {
+      "id": "nir_roman_jwst",
+      "label": "Roman + JWST",
+      "bandIds": [
+        "jwst.nircam.f200w",
+        "roman.wfi.f158",
+        "jwst.nircam.f115w"
+      ],
+      "displayPsfSigmaPx": 0.64,
+      "displayWeightsRgb": [
+        1.12,
+        0.86,
+        0.96
+      ],
+      "displayGain": 0.35,
+      "luptonQ": 9,
+      "description": "Illustrative near-infrared mix",
+      "camera": "jwst_nircam"
+    }
+  },
+  "proposals": {
+    "legacy_grz": {
+      "label": "DESI Legacy grz",
+      "displayWeightsRgb": [
+        2.2,
+        3.4,
+        6
+      ],
+      "stretch": "sdss_rgb"
+    },
+    "des_gri": {
+      "label": "DES gri",
+      "stackCount": 8
+    },
+    "ps1_gri": {
+      "label": "Pan-STARRS gri"
+    },
+    "hsc_gri": {
+      "label": "Subaru HSC gri"
+    },
+    "kids_gri": {
+      "label": "KiDS gri"
+    },
+    "cfht_gri": {
+      "label": "CFHT gri"
+    },
+    "lsst_gri": {
+      "label": "Rubin LSST gri"
+    },
+    "sdss_gri": {
+      "label": "SDSS gri",
+      "luptonQ": 8
+    },
+    "euclid_vis_y_h": {
+      "label": "Euclid H Y VIS"
+    },
+    "hst_acs_bvi": {
+      "label": "Hubble ACS BVI"
+    },
+    "phangs_hst": {
+      "label": "PHANGS-inspired Hubble"
+    },
+    "hst_wfc3ir": {
+      "label": "Hubble WFC3 infrared"
+    },
+    "jwst_nircam_short": {
+      "label": "JWST NIRCam short"
+    },
+    "jwst_nircam_long": {
+      "label": "JWST NIRCam long",
+      "camera": "jwst_nircam_lw",
+      "displayWeightsRgb": [
+        1.55,
+        0.8,
+        1.06
+      ]
+    },
+    "jwst_nircam_sw_lw": {
+      "label": "JWST NIRCam combined"
+    },
+    "phangs_miri": {
+      "label": "PHANGS MIRI",
+      "channelMix": [
+        [
+          {
+            "bandId": "jwst.miri.f2100w",
+            "weight": 1
+          },
+          {
+            "bandId": "jwst.miri.f1130w",
+            "weight": 0.7
+          },
+          {
+            "bandId": "jwst.miri.f1000w",
+            "weight": 0.25
+          }
+        ],
+        [
+          {
+            "bandId": "jwst.miri.f1130w",
+            "weight": 0.4
+          },
+          {
+            "bandId": "jwst.miri.f770w",
+            "weight": 0.65
+          },
+          {
+            "bandId": "jwst.miri.f1000w",
+            "weight": 0.25
+          }
+        ],
+        [
+          {
+            "bandId": "jwst.miri.f770w",
+            "weight": 1
+          },
+          {
+            "bandId": "jwst.miri.f1000w",
+            "weight": 0.25
+          }
+        ]
+      ],
+      "description": "Lee et al. colour assignments with illustrative weights and grey F1000W"
+    },
+    "roman_wfi_3band": {
+      "label": "Roman three bands"
+    },
+    "spitzer_irac": {
+      "label": "Spitzer IRAC"
+    },
+    "wise": {
+      "label": "WISE",
+      "displayWeightsRgb": [
+        0.23,
+        2.1,
+        1.1
+      ]
+    },
+    "galex": {
+      "label": "GALEX atlas"
+    },
+    "twomass": {
+      "label": "2MASS"
+    },
+    "vista_yjks": {
+      "label": "VISTA"
+    },
+    "gaia": {
+      "label": "Gaia"
+    },
+    "herschel_pacs_spire": {
+      "label": "Herschel"
+    },
+    "ps1_yig": {
+      "label": "Pan-STARRS cutout",
+      "camera": "ps1_gpc1",
+      "bandIds": [
+        "ps1.y",
+        "ps1.i",
+        "ps1.g"
+      ],
+      "description": "PS1 cutout ordering"
+    },
+    "wise_press": {
+      "label": "WISE four bands",
+      "camera": "wise",
+      "description": "Red W4, green W3, cyan W2 and blue W1",
+      "bandIds": [
+        "wise.w4",
+        "wise.w3",
+        "wise.w1"
+      ],
+      "channelMix": [
+        [
+          {
+            "bandId": "wise.w4",
+            "weight": 1
+          }
+        ],
+        [
+          {
+            "bandId": "wise.w3",
+            "weight": 1
+          },
+          {
+            "bandId": "wise.w2",
+            "weight": 0.5
+          }
+        ],
+        [
+          {
+            "bandId": "wise.w1",
+            "weight": 1
+          },
+          {
+            "bandId": "wise.w2",
+            "weight": 0.5
+          }
+        ]
+      ]
+    }
+  }
+}

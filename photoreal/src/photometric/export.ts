@@ -1,4 +1,6 @@
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
+import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../rosse-core/camera-state';
+import { luminosityDistanceMpc } from './scene/cosmology';
 import { Word } from './generated/abi';
 import type { CameraState, GoToFlightState } from '../rosse-core/camera';
 import {
@@ -11,11 +13,11 @@ import {
 
 /** Serialise persistent galaxy state cleanly to formatted JSON. */
 export function serializeGalaxyState(state: PersistentGalaxyState): string {
-  return JSON.stringify(state, null, 2);
+  return JSON.stringify(persistent(state), null, 2);
 }
 
 const sceneFields = [
-  'seed', 'nStellar', 'nDustEmit', 'nFgStars', 'bulge', 'bulgeSize', 'bulgeFlat', 'sersicN', 'thick',
+  'kpcPerUnit', 'seed', 'nStellar', 'nDustEmit', 'nFgStars', 'bulge', 'bulgeSize', 'bulgeFlat', 'sersicN', 'thick',
   'halo', 'arms', 'pitchDeg', 'pitchOffsetDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barAngleDeg', 'ring',
   'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'photometricLit', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae',
@@ -39,15 +41,16 @@ const observationFields = [
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'starRings', 'ccdBleed', 'luptonQ',
   'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
   'cameraPreset', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'stackCount',
-  'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'enableDetectorNoise',
+  'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
+  'freezeDetectorNoise', 'detectorFrame', 'enableDetectorNoise',
   'enableSaturationBleed', 'tonemapMode', 'autoExposure', 'meteringMode', 'adaptationTimeSec',
-  'preferHdrDisplay', 'motionBlurStrength',
+  'displayGamut', 'displayHeadroom', 'preferHdrDisplay', 'motionBlurStrength',
 ] as const satisfies readonly (keyof ObsState)[];
 
 const cameraFields = [
-  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'persp', 'panGal',
+  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'panGal', 'deviceId', 'focalLength_mm', 'framingCrop', 'digitalZoom',
   'mode', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed', 'nearClip', 'flyBankRad', 'freeZeroGFly',
-  'autoPersp', 'flyVel', 'autoDistanceSpeed', 'goToFlight',
+  'flyVel', 'autoDistanceSpeed', 'goToFlight',
 ] as const satisfies readonly (keyof CameraState)[];
 
 const flightFields = [
@@ -84,7 +87,7 @@ export function snapshotViewportState(state: PersistentGalaxyState, overlay: Deb
     scene: {
       version: state.version,
       params: captureFields(state.params, sceneFields),
-      camera,
+      camera: migrateCameraV1(camera, state.params, state.obs),
       obs: captureFields(state.obs, observationFields),
     },
     debugOverlay: overlay ? captureFields(overlay, overlayFields) : null,
@@ -118,9 +121,14 @@ export async function embedViewportMetadata(png: Blob, json: string): Promise<Bl
   return new Blob([png.slice(0, endStart), chunk, end], { type: 'image/png' });
 }
 
+function persistent(state: PersistentGalaxyState) {
+  const camera = migrateCameraV1(state.camera,state.params,state.obs);
+  return {...state,camera};
+}
+
 /** Encode state into a shareable URL hash string. */
 export function encodeStateToHash(state: PersistentGalaxyState): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(state));
+  const bytes = new TextEncoder().encode(JSON.stringify(persistent(state)));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {
     bin += String.fromCharCode(bytes[i] ?? 0);
@@ -140,6 +148,13 @@ export function parseGalaxyState(json: string): PersistentGalaxyState {
     for (const key of ['ovStar', 'ovStarDist', 'ovStarAngleDeg']) {
       Reflect.deleteProperty(state.params, key);
     }
+  }
+  if (state.camera && state.params && state.obs) {
+    if (state.obs.redshiftZ) state.obs.distanceMpc = luminosityDistanceMpc(state.obs.redshiftZ);
+    const saved = state.camera as CameraState | CameraStateV2;
+    const v = 'anchor' in saved && saved.schema === 2 ? saved : migrateCameraV1(state.camera,state.params,state.obs);
+    state.camera = restoreCamera(v);
+    state.params.kpcPerUnit = v.anchor.kpcPerUnit;
   }
   return state;
 }

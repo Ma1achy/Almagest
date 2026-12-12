@@ -1,10 +1,11 @@
+import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
 import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
 import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
 import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fft2dInPlace,
   realTransfer,
@@ -12,6 +13,7 @@ import {
   computeCameraPixelScaleArcsec,
 } from '../../src/photometric/camera-optics';
 import {
+  acsPixelResponse,
   bandKernel,
   integralImage,
   kernelBlocks,
@@ -28,6 +30,10 @@ import {
 } from '../../src/photometric/gpu/frame-graph';
 import * as psf from '../../src/photometric/observe/psf';
 import { TelescopePass } from '../../src/photometric/gpu/telescope';
+
+// The synchronous FFT cases can occupy a worker for over a minute.
+// Let Vitest acknowledge progress between cases, as in splat.test.ts.
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 const sum = (a: Float64Array) => a.reduce((s, x) => s + x, 0);
 
@@ -92,6 +98,21 @@ function direct(k: Kernel, scene: Float64Array, w: number, h: number) {
 }
 
 describe('global telescope', () => {
+  it('conserves WFC charge across the handbook wavelengths and between filters', () => {
+    for (const [um, centre, side, corner] of [
+      [0.4, 0.4, 0.11, 0.04],
+      [0.55, 0.48, 0.1, 0.03],
+      [0.675, 0.56, 0.085, 0.025],
+      [0.8, 0.64, 0.07, 0.02],
+    ] as const) {
+      const response = acsPixelResponse(um);
+      expect(response.centre).toBeCloseTo(centre, 12);
+      expect(response.side).toBeCloseTo(side, 12);
+      expect(response.corner).toBeCloseTo(corner, 12);
+      expect(response.centre + 4 * (response.side + response.corner)).toBeCloseTo(1, 12);
+    }
+  });
+
   it('matches detector_psf_reference.py on shifted fine cells', () => {
     // integrate_detector_pixels(arange(25).reshape(5,5),1.8,(-.3,.4))
     const { flux } = integratePixels(
@@ -111,6 +132,20 @@ describe('global telescope', () => {
         h = 13;
       const kernels = telescopeKernels(preset);
       expect(new Set(kernels.map((k) => k.radius)).size).toBe(1);
+      if (name === 'hst') {
+        // Lone star, log age 9.58, solar metallicity, z = 0.023. Its
+        // weighted continuum should stay warm at both pixel phases.
+        const sed = [2.07916, 1, 0.51629];
+        for (const phase of [0, 0.5]) {
+          const [red, green, blue] = kernels.map(({ flux }, i) => {
+            const c = flux.length >> 1;
+            const response = flux[c]! * (1 - phase) + flux[c + 1]! * phase;
+            return sed[i]! * preset.survey.displayWeightsRgb[i]! * response;
+          });
+          expect(red!).toBeGreaterThan(green!);
+          expect(green!).toBeGreaterThan(blue!);
+        }
+      }
       for (const [band, k] of kernels.entries()) {
         // Test the actual footprint, including corners, not just the allocated extent.
         const edge = k.radius;
@@ -211,31 +246,17 @@ describe('global telescope', () => {
   });
 });
 
-it('adding blue on a bright disc cannot reduce displayed luminance', () => {
-  // Execute the production stretch in the CPU interpreter. The former peak
-  // shoulder took weighted intensity from 0.752 to 0.567 on the first step.
-  const source = `
-    struct Exposure { reserved0:vec4<f32> }
-    struct Camera { opt0:vec4<f32>, opt2:vec4<f32> }
-    var<private> obs:Exposure;
-    var<private> u_cam_opt:Camera;
-    @group(0) @binding(0) var<storage, read_write> output: array<vec4<f32>>;
-    ${display.slice(display.indexOf('fn display_tonemap'))}
-    @compute @workgroup_size(1)
-    fn main(@builtin(global_invocation_id) id: vec3<u32>){
-      obs.reserved0.w=6.0;
-      u_cam_opt.opt0.w=f32(id.x/5u);
-      output[id.x]=display_tonemap(vec3<f32>(0.9,0.9,0.9+f32(id.x%5u)));
-    }
-  `;
-  const rgb = new Float32Array(40);
-  new WgslExec(new WgslParser().parse(source)).dispatchWorkgroups('main', 10, { 0: [rgb] });
+it('adding blue on a bright disc cannot reduce displayed survey luminance', () => {
+  const pixels = Float32Array.from(Array.from({length:5}, (_, i) => [0.9,0.9,0.9+i,1]).flat());
+  toneMap(pixels);
   let last = 0;
-  for (let i = 0; i < 10; i++) {
-    const y = [0.2126, 0.7152, 0.0722].reduce((s, v, c) => s + v * rgb[i * 4 + c]! ** 2.2, 0);
-    expect(y).toBeGreaterThan(i % 5 ? last : 0);
+  for (let i = 0; i < 5; i++) {
+    const y = [0.212639006,0.715168679,0.072192315].reduce((sum, weight, c) =>
+      sum + weight * ((pixels[i*4+c]! + 0.055)/1.055)**2.4, 0);
+    expect(y).toBeGreaterThanOrEqual(last);
     last = y;
   }
+  expect(last).toBeCloseTo(1, 6);
 });
 
 it('agrees with a single zero-padded full-frame FFT for a core plus distant spikes', () => {
@@ -340,49 +361,32 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
   expect(out.reduce((a, b) => a + b, 0)).toBeCloseTo(3, 6);
 });
 
-function toneMap(pixels: Float32Array, modeSize: number) {
+// The texture-backed ACES branch runs on real WebGPU in tools/check-aces.mjs.
+function toneMap(pixels: Float32Array) {
   const code = `
-    struct Exposure { reserved0:vec4<f32> }
-    struct Camera { opt0:vec4<f32>, opt2:vec4<f32> }
-    var<private> obs:Exposure;
-    var<private> u_cam_opt:Camera;
     @group(0) @binding(0) var<storage,read_write> samples:array<vec4<f32>>;
-    ${display.slice(display.indexOf('fn display_tonemap'))}
+    ${aces.slice(aces.indexOf('fn srgb_encode'),aces.indexOf('fn aces_toe'))}
+    ${display.slice(display.indexOf('fn display_primaries'),display.indexOf('fn display_tonemap'))}
     @compute @workgroup_size(1)
     fn main(@builtin(global_invocation_id) id:vec3<u32>){
-      obs.reserved0.w=9.2;
-      u_cam_opt.opt0.w=f32(id.x/${modeSize}u);
-      u_cam_opt.opt2.w=f32(id.x/${2 * modeSize}u);
-      samples[id.x]=display_tonemap(samples[id.x].xyz);
+      samples[id.x]=vec4f(survey_output(samples[id.x].xyz,9.2,false),1);
     }`;
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', pixels.length / 4, {
     0: [pixels],
   });
 }
 
-it('matches the old unsaturated stellar colours for Lupton, filmic and HDR', () => {
-  const stars = [
-    [0.085, 0.063, 0.036, 1],
-    [0.03, 0.052, 0.09, 1],
-    [0.05, 0.05, 0.05, 1],
-  ];
-  const pixels = Float32Array.from([...stars, ...stars, ...stars].flat());
-  toneMap(pixels, 3);
-  for (let i = 0; i < 9; i++) {
-    const [r, g, b] = stars[i % 3]!;
-    const y = 0.28 * r! + 0.44 * g! + 0.28 * b!;
-    const x = y * 1.35;
-    const stretch =
-      i >= 3 && i < 6
-        ? (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)
-        : Math.asinh(9.2 * y) / (0.95 * Math.asinh(9.2));
-    const peak = (Math.max(r!, g!, b!) * stretch) / y;
-    for (let c = 0; c < 3; c++) {
-      const raw = (stars[i % 3]![c]! * stretch) / y;
-      const old = i >= 6 ? raw : (raw / (1 + peak ** 2.4) ** (1 / 2.4)) ** (1 / 2.2);
-      expect(pixels[i * 4 + c]).toBeCloseTo(old, 5);
+it('applies one photometric asinh stretch and piecewise sRGB to survey stars', () => {
+  const stars = [[0.085,0.063,0.036,1],[0.03,0.052,0.09,1],[0.0001,0.05,0.05,1]];
+  const pixels = Float32Array.from(stars.flat());
+  toneMap(pixels);
+  stars.forEach((star,i) => {
+    const y = 0.212639006*star[0]! + 0.715168679*star[1]! + 0.072192315*star[2]!;
+    for (let c=0;c<3;c++) {
+      const x = star[c]!*Math.asinh(9.2*y)/(Math.asinh(9.2)*y);
+      expect(pixels[i*4+c]).toBeCloseTo(x<=0.0031308 ? 12.92*x : 1.055*x**(1/2.4)-0.055,5);
     }
-  }
+  });
 });
 
 it('bleeds a saturated optical image only along the enabled CCD column', () => {
@@ -535,7 +539,7 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
         pixels[out.length + 4 * i + b] = v;
       }),
     );
-    toneMap(pixels, 2 * w * h);
+    toneMap(pixels);
     const delta = pixels.slice(0, out.length).map((v, i) => Math.abs(v - pixels[out.length + i]!));
     expect(Math.max(...delta)).toBeLessThanOrEqual(1 / 255);
   } finally {
@@ -564,4 +568,53 @@ it.each([256, 512, 1024])('packs exactly the reference f32 transfer at size %i',
         mismatches++;
     }
   expect(mismatches).toBe(0);
+});
+
+it('merges points once into the primary scene before pinhole readout', () => {
+  const device = {
+    limits: { minUniformBufferOffsetAlignment: 256, maxComputeWorkgroupsPerDimension: 65535 },
+    createTexture: vi.fn(),
+    createShaderModule: vi.fn(),
+    createBindGroupLayout: vi.fn(),
+    createPipelineLayout: vi.fn(),
+    createComputePipeline: ({ compute }: { compute: { entryPoint: string } }) => compute.entryPoint,
+    createBuffer: ({ size }: GPUBufferDescriptor) => ({ size, destroy: vi.fn() }),
+    createBindGroup: () => ({}),
+    queue: { writeBuffer: vi.fn() },
+  } as unknown as GPUDevice;
+  const calls: string[] = [];
+  let stage = '';
+  const encoder = {
+    copyTextureToBuffer: vi.fn(),
+    beginComputePass: () => ({
+      setPipeline: (name: string) => { stage = name; },
+      setBindGroup: vi.fn(),
+      dispatchWorkgroups: () => calls.push(stage),
+      end: vi.fn(),
+    }),
+  } as unknown as GPUCommandEncoder;
+  vi.stubGlobal('GPUBufferUsage', {})
+    .stubGlobal('GPUTextureUsage', {})
+    .stubGlobal('GPUShaderStage', {});
+  try {
+    const { camera, survey } = TELESCOPE_PRESETS.hst;
+    const grid = { camera: { ...camera, presetId: 'ideal_space' as const }, survey };
+    const points = {
+      records: { size: 32 } as GPUBuffer,
+      count: 1,
+      bandIds: survey.bandIds,
+      pixelScaleArcsec: computeCameraPixelScaleArcsec(grid.camera),
+    };
+    const pass = new TelescopePass(device, 3, 2);
+    pass.prepare(grid, points);
+    pass.encode(encoder);
+    expect(calls).toEqual(['deposit', 'mergeDeposits', 'pinhole']);
+    calls.length = 0;
+    pass.prepare({ ...grid, supplements: [{ wavelengths: [1, 1, 1], narrow: false }] }, points);
+    pass.encode(encoder, undefined, 0, {} as GPUBuffer);
+    pass.encode(encoder);
+    expect(calls).toEqual(['isolateRaster', 'pinhole', 'separate', 'deposit', 'mergeDeposits', 'pinhole']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

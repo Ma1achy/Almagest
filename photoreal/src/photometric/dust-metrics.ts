@@ -211,7 +211,7 @@ function deposit(
 // Independent projection of the packed catalogue using the registered
 // edge camera. Keep the original axial grid for the historical gate.
 export function matchedEdge(scene: GeneratedSplatBuffers, cam: CameraState, hd: number) {
-  if (cam.persp || cam.width !== cam.height || cam.mode !== 'orbit') throw Error('Expected a square orthographic view');
+  if (cam.width !== cam.height || cam.mode !== 'orbit') throw Error('Expected a square orbit view');
   const f = scene.splats, words = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const n = cam.width, scale = cameraScalePx(cam), view = cameraRotationMatrix(cam);
   const map = new Float32Array(n * n), rot = new Float64Array(9);

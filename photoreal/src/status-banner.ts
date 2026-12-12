@@ -14,6 +14,9 @@ function banner(): HTMLDivElement {
 
 export function showStatus(message: string, kind: 'error' | 'notice' = 'error'): void {
   const el = banner();
+  const lines = [...el.querySelectorAll('.status-line:not(#graphics-status)')];
+  if (lines.some(line => line.textContent === message)) return;
+  if (lines.length >= 5) lines[0]?.remove();
   const line = document.createElement('div');
   line.className = `status-line status-${kind}`;
   line.textContent = message;
@@ -39,4 +42,21 @@ export function installBuildStamp(): void {
       ? `build ${src.commit ? src.commit.slice(0, 7) : 'unknown'}${src.dirty ? '+dirty' : ''}`
       : 'dev';
   document.body.appendChild(el);
+}
+
+export function graphicsStatus(message: string, retry?: () => void): void {
+  const existing = document.getElementById('graphics-status');
+  if (!message) { existing?.remove(); return; }
+  const line = existing ?? document.createElement('div');
+  line.id = 'graphics-status';
+  line.className = 'status-line';
+  line.textContent = message;
+  if (retry) {
+    const button = document.createElement('button');
+    button.textContent = 'Retry';
+    button.style.pointerEvents = 'auto';
+    button.onclick = retry;
+    line.append(' ', button);
+  }
+  banner().prepend(line);
 }

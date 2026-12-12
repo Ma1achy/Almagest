@@ -1,3 +1,5 @@
+import type { Lease } from './context';
+import { ghostPupil } from '../observe/artefacts';
 import shader from '../../shaders/photometric/telescope.wgsl?raw';
 import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
@@ -13,7 +15,6 @@ import {
 import { POINT_SOURCE_BYTES, type PointSourceBuffer } from './scene-buffers';
 
 const stages = [
-  'deposit',
   'pinhole',
   'rows',
   'columns',
@@ -23,6 +24,8 @@ const stages = [
   'spectra',
   'accumulate',
   'inverseColumns',
+  'splitReflection',
+  'reflectPupil',
 ] as const;
 type Call = [(typeof stages)[number], number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
@@ -43,7 +46,10 @@ export class TelescopePass {
   private points?: GPUBuffer;
   private pointGroup?: GPUBindGroup;
   private readonly pointParams: GPUBuffer;
-  private pointBindings?: GPUBuffer[];
+  private readonly pointLayout: GPUBindGroupLayout;
+  private readonly deposit: GPUComputePipeline;
+  private readonly mergeDeposits: GPUComputePipeline;
+  private deposits?: GPUBuffer;
   private rasterBindings?: GPUBuffer[];
   private raster?: GPUBuffer;
   private rasterGroup?: GPUBindGroup;
@@ -54,7 +60,12 @@ export class TelescopePass {
     private device: GPUDevice,
     readonly width: number,
     readonly height: number,
+    lease?: Lease,
   ) {
+    const pipeline = (descriptor: GPUComputePipelineDescriptor) => {
+      const create = () => device.createComputePipeline(descriptor);
+      return lease ? lease.scope(`Telescope pipeline ${descriptor.compute.entryPoint}`, create) : create();
+    };
     this.pointParams = device.createBuffer({
       size: 192,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -93,12 +104,27 @@ export class TelescopePass {
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
     this.pipelines = stages.map((entryPoint) =>
-      device.createComputePipeline({ layout, compute: { module, entryPoint } }),
+      pipeline({ layout, compute: { module, entryPoint } }),
     );
+
+    // A separate layout keeps the FFT within the eight-storage-buffer limit.
+    this.pointLayout = device.createBindGroupLayout({
+      entries: [0, 1, 7, 9].map((binding) => ({
+        binding,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: { type: binding === 0 ? 'uniform' : binding === 7 ? 'read-only-storage' : 'storage' },
+      })),
+    });
+    const pointLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pointLayout] });
+    const pointPipeline = (entryPoint: string) =>
+      pipeline({ layout: pointLayout, compute: { module, entryPoint } });
+    this.deposit = pointPipeline('deposit');
+    this.mergeDeposits = pointPipeline('mergeDeposits');
   }
 
   destroy() {
     this.pointParams.destroy();
+    this.deposits?.destroy();
     this.scene.destroy();
     this.input.destroy();
     this.result.destroy();
@@ -107,13 +133,13 @@ export class TelescopePass {
 
   // Both inputs must be integrated flux per grid cell. G4/S must deduct the
   // records from the diffuse population before supplying a non-empty list.
-  prepare(grid: OpticalGrid, points?: PointSourceBuffer) {
+  prepare(grid: OpticalGrid, points?: PointSourceBuffer, ghost = false) {
     const {
       camera,
       survey: { bandIds: bands, wavelengthsUm: wavelengths },
     } = grid;
     const { device, width, height } = this;
-    const scale = computeCameraPixelScaleArcsec(camera);
+    const scale = grid.pixelScaleArcsec ?? computeCameraPixelScaleArcsec(camera);
     if (
       points &&
       (!Number.isSafeInteger(points.count) ||
@@ -126,6 +152,7 @@ export class TelescopePass {
     )
       throw new Error('Point list does not match the native scene grid');
     const key = JSON.stringify([
+      ghost,
       camera.presetId,
       camera.aureoleCorePx,
       camera.aureoleEnergyFrac,
@@ -148,6 +175,10 @@ export class TelescopePass {
     this.jobs = [];
 
     const allocate = (size: number, usage = GPUBufferUsage.STORAGE) => {
+      if (size > device.limits.maxBufferSize ||
+          ((usage & GPUBufferUsage.STORAGE) && size > device.limits.maxStorageBufferBindingSize)) {
+        throw new RangeError('Telescope buffer exceeds the graphics budget');
+      }
       const buffer = device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
       this.buffers.push(buffer);
       return buffer;
@@ -178,7 +209,7 @@ export class TelescopePass {
     const capacity = Math.min(
       sources,
       wide ? 24 : sources,
-      Math.floor(((wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
+      Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity, (wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
     );
     const scratch = allocate(r ? capacity * channels * bytes : 16);
     const acc = wide ? allocate(Math.min(capacity, outputs) * bytes) : isolated;
@@ -194,15 +225,18 @@ export class TelescopePass {
     const firstBand = [true, true, true];
     for (let layer = 0; layer <= this.layers; layer++) {
       const header = [width, height, 0, 0, 0, 0, n, 0, r, 0, 0, this.stride, layer, this.layers];
-      const controls: Call[] = [];
-      if (this.layers) controls.push(['separate', Math.ceil(width / 8), Math.ceil(height / 8), 1]);
-      if (!r) controls.push(['pinhole', Math.ceil(width / 8), Math.ceil(height / 8), 1]);
-      jobs.push({
-        layer,
-        resources: [dummy, dummy, isolated],
-        index: params.length,
-        calls: controls,
-      });
+      // Separation must finish before depositing points, even when the
+      // pinhole copies the primary scene directly instead of running an FFT.
+      const control = (stage: 'separate' | 'pinhole') => {
+        jobs.push({
+          layer,
+          resources: [dummy, dummy, isolated],
+          index: params.length,
+          calls: [[stage, Math.ceil(width / 8), Math.ceil(height / 8), 1]],
+        });
+      };
+      if (this.layers) control('separate');
+      if (!r) control('pinhole');
       params.push(header);
       if (!r) continue;
       for (let band = 0; band < 3; band += channels) {
@@ -316,6 +350,25 @@ export class TelescopePass {
         firstBand[band] = false;
       }
     }
+    if (ghost) {
+      const pupil = ghostPupil(camera, Math.max(8, Math.round(Math.min(width, height) * 0.036)));
+      const side = Math.sqrt(pupil.length);
+      // Keep the coating response tied to wavelength when readback and
+      // presentation pack the same filters in opposite orders.
+      const reflection = new Float32Array(3 + pupil.length);
+      reflection.set(wavelengths.map((um) => 0.012 + 0.068 / (1 + (um / 0.56) ** 4)));
+      reflection.set(pupil, 3);
+      jobs.push({
+        layer: this.layers,
+        resources: [allocate(16), upload(reflection), isolated],
+        index: params.length,
+        calls: [
+          ['splitReflection', 1, 1, 1],
+          ['reflectPupil', Math.ceil(side / 8), Math.ceil(side / 8), 1],
+        ],
+      });
+      params.push([width, height, 0, 0, side]);
+    }
     const alignment = device.limits.minUniformBufferOffsetAlignment;
     const stride = Math.ceil(192 / alignment) * alignment;
     const data = new Int32Array((params.length * stride) / 4);
@@ -346,17 +399,6 @@ export class TelescopePass {
       }
       this.jobs.push({ layer, group, offset: index * stride, calls });
     }
-    this.pointBindings = [
-      this.pointParams,
-      this.input,
-      this.result,
-      scratch,
-      dummy,
-      dummy,
-      roots,
-      dummy,
-      isolated,
-    ];
     this.rasterBindings = [
       uniforms,
       this.input,
@@ -370,8 +412,6 @@ export class TelescopePass {
     ];
     this.raster = undefined;
     this.rasterGroup = undefined;
-    this.points = undefined;
-    this.pointGroup = undefined;
     this.preparePoints(points);
     this.key = key;
   }
@@ -393,9 +433,25 @@ export class TelescopePass {
       this.points = records;
       this.pointGroup = undefined;
       if (records) {
-        const buffers = this.pointBindings!.slice();
-        buffers[7] = records;
-        this.pointGroup = this.bind(buffers);
+        if (this.width * this.height * 28 > this.device.limits.maxStorageBufferBindingSize ||
+            records.size > this.device.limits.maxStorageBufferBindingSize) {
+          throw new RangeError('Point deposits exceed the graphics budget');
+        }
+        // Three Q32.32 pairs and an error flag per pixel. WebGPU zeroes new
+        // storage and mergeDeposits clears it before the next point list.
+        this.deposits ??= this.device.createBuffer({
+          size: this.width * this.height * 7 * Uint32Array.BYTES_PER_ELEMENT,
+          usage: GPUBufferUsage.STORAGE,
+        });
+        this.pointGroup = this.device.createBindGroup({
+          layout: this.pointLayout,
+          entries: [
+            { binding: 0, resource: { buffer: this.pointParams } },
+            { binding: 1, resource: { buffer: this.input } },
+            { binding: 7, resource: { buffer: records } },
+            { binding: 9, resource: { buffer: this.deposits } },
+          ],
+        });
       }
     }
     if (this.count !== (points?.count ?? 0)) {
@@ -406,6 +462,15 @@ export class TelescopePass {
         new Uint32Array([this.width, this.height, 0, 0, 0, 0, 0, 0, 0, 0, this.count, this.stride]),
       );
     }
+  }
+
+  private depositPoints(pass: GPUComputePassEncoder) {
+    if (!this.pointGroup) return;
+    pass.setBindGroup(0, this.pointGroup);
+    pass.setPipeline(this.deposit);
+    pass.dispatchWorkgroups(Math.ceil(this.count / 64));
+    pass.setPipeline(this.mergeDeposits);
+    pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
   }
 
   encode(
@@ -428,11 +493,7 @@ export class TelescopePass {
         [this.width, this.height],
       );
     const pass = enc.beginComputePass({ label: 'Telescope PSF', timestampWrites });
-    if (!this.layers && this.pointGroup) {
-      pass.setBindGroup(0, this.pointGroup, [0]);
-      pass.setPipeline(this.pipelines[0]!);
-      pass.dispatchWorkgroups(Math.ceil(this.count / 64));
-    }
+    if (!this.layers) this.depositPoints(pass);
     for (const job of this.jobs) {
       if (job.layer !== layer) continue;
       const direct = raster && job.calls[0]?.[0] === 'separate';
@@ -441,11 +502,7 @@ export class TelescopePass {
         pass.setPipeline(this.pipelines[stages.indexOf(direct ? 'isolateRaster' : stage)]!);
         pass.dispatchWorkgroups(x, y, z);
       }
-      if (job.calls[0]?.[0] === 'separate' && layer === this.layers && this.pointGroup) {
-        pass.setBindGroup(0, this.pointGroup, [0]);
-        pass.setPipeline(this.pipelines[0]!);
-        pass.dispatchWorkgroups(Math.ceil(this.count / 64));
-      }
+      if (job.calls[0]?.[0] === 'separate' && layer === this.layers) this.depositPoints(pass);
     }
     pass.end();
   }

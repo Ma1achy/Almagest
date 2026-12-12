@@ -1,7 +1,7 @@
 import { coupledDisc, GasProfiles } from './gas/profiles';
 import type { GasMasses } from './gas/masses';
 import { params } from './data/params';
-import { GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
+import { SCENE_RD, GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
 import { abundanceMatch, concentration, flattening, Halo, spin, spiralHaloMass } from './halo';
 import { bar, Bulge, Disc, spiral } from './disc';
 
@@ -10,6 +10,7 @@ export interface GalaxyInput {
   gasMass: number;
   phases?: GasMasses;
   physical?: boolean;
+  anchor?: number;
   seed?: number; // omit for median priors
   bulgeFraction?: number;
   haloPrior?: 'moster' | 'spiral';
@@ -104,7 +105,8 @@ export class GalaxyPotential {
       if (Math.abs(next - rd) < rd * 1e-7) break;
       rd = next;
     }
-    const joint = input.phases && coupledDisc(rd, input.phases);
+    const joint = input.phases && coupledDisc(
+      input.anchor === undefined ? rd : input.anchor * SCENE_RD, input.phases, input.anchor !== undefined);
     if (joint) rd = joint.rd;
     this.rd = rd;
     this.kpcPerUnit = kpcPerUnit(rd);

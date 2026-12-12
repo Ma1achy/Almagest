@@ -1,3 +1,4 @@
+import { renderGrid } from './scene/units';
 /**
  * Stage S0 v5 Real-Time 3D Volumetric Dust/Gas Radiative Scattering & Crepuscular God-Ray Compiler.
  *
@@ -479,9 +480,9 @@ export class VolumetricLightingCompiler {
     u[39] = agnStr;
 
     // Write up to 24 VolumetricLightSource structs (8 floats = 32 bytes each, starting at float 40)
-    const base256 = Math.max(camera.baseScale256, 1.0);
-    // Physical 1/(4*pi) isotropic radiation dilution in base256^-2 surface-brightness units (zero artificial UV boost!)
-    const inv4PiBase2 = 1.0 / (4.0 * Math.PI * base256 * base256);
+    // Isotropic dilution at the scatterer uses the same source-plane
+    // area as direct emission. The phase integral contributes 1/(4π).
+    const pixelWeight = renderGrid(params, camera, obs).sourceArea / (4 * Math.PI);
 
     for (let i = 0; i < nKeep; i++) {
       const c = this.candidates[this.selectedOrder[i]!]!;
@@ -505,9 +506,9 @@ export class VolumetricLightingCompiler {
       u[base + 1] = c.y;
       u[base + 2] = c.z;
       u[base + 3] = c.rSoft * c.rSoft; // pre-squared r_soft^2 in h_R^2
-      u[base + 4] = this.scratchRgbA[0] * inv4PiBase2 * rankTaper;
-      u[base + 5] = this.scratchRgbA[1] * inv4PiBase2 * rankTaper;
-      u[base + 6] = this.scratchRgbA[2] * inv4PiBase2 * rankTaper;
+      u[base + 4] = this.scratchRgbA[0] * pixelWeight * rankTaper;
+      u[base + 5] = this.scratchRgbA[1] * pixelWeight * rankTaper;
+      u[base + 6] = this.scratchRgbA[2] * pixelWeight * rankTaper;
       u[base + 7] = c.coneWeight;
     }
 

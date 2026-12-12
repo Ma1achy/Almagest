@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gasShader } from '../../src/photometric/physics/gas/shader';
 
-// G2.11 shader sources. Driver register allocation can change even
+// f58d19b shader sources. Driver register allocation can change even
 // when a newly added runtime branch is never taken.
 it.each([
-  ['splat-ext-volume', 'af373521472eb3d893b3894215a159b38808cc2c52fd98bd60a0f819a28753df'],
-  ['tile-radiative-raster', 'a50232d8a5596a16b61a8ff81e09a98e1e815cd677811c0e26eb5ea0d7d92358'],
+  ['splat-ext-volume', 'ab4d5203e3a79bf67a129790b7b27a8ef07b9c70ac7dff3d82e5bfd166362e82'],
+  ['precompute-splat-lighting', 'c1710d83cd1850e104b3613b460c18abbca46498fe9e2076495a8f9d63d9d1f2'],
+  ['tile-radiative-raster', 'c17f260c02ed6bf957baa35ccb51e741315eb4670b80f809afb6fdb6d0a1f6b5'],
 ])('preserves the disabled %s module byte for byte', (name, digest) => {
   const raw = readFileSync('src/shaders/photometric/' + name + '.wgsl', 'utf8');
   expect(createHash('sha256').update(gasShader(raw, false)).digest('hex')).toBe(digest);

@@ -8,6 +8,7 @@ import {
   AUTO_EXPOSURE_MIN_LOG2,
   AUTO_EXPOSURE_MAX_LOG2,
   PHYSICAL_CAMERA_PRESETS,
+  SURVEY_PRESETS,
   EXPOSURE,
 } from './generated/config';
 export {
@@ -27,7 +28,7 @@ import type { PhysicalCameraPresetId } from './generated/config';
 export type { PhysicalCameraPresetId } from './generated/config';
 
 export type ApertureShape = 'circular' | 'hexagonal_18';
-export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina';
+export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina' | 'mcp' | 'si_as' | 'h4rg_10' | 'hgcdte' | 'insb' | 'bolometer';
 export type ExposureMeteringMode = 'whole_frame' | 'centre_weighted' | 'spot_galaxy';
 export type TonemapOperatorId = 'lupton_asinh' | 'filmic_aces';
 
@@ -42,6 +43,9 @@ export interface SpiderVaneSpec {
 
 export interface PhysicalCameraConfig {
   presetId: PhysicalCameraPresetId;
+  instrument: string | null;
+  group: string;
+  spikeMode: DiffractionSpikeMode;
   label: string;
   apertureShape: ApertureShape;
   detectorType: DetectorArchitecture;
@@ -115,25 +119,7 @@ export function makeDefaultAutoExposureConfig(): AutoExposureConfig {
 
 /** Return the authentic diffraction-spike / pupil mode for a given physical camera preset. */
 export function defaultSpikeModeForCameraPreset(presetId: PhysicalCameraPresetId): DiffractionSpikeMode {
-  switch (presetId) {
-    case 'ideal_space':
-      return 'clean';
-    case 'hst_acs':
-    case 'amateur_cmos':
-      return 'hst_4vane';
-    case 'jwst_nircam':
-    case 'jwst_miri':
-      return 'jwst_6plus2';
-    case 'roman_wfi':
-      return 'roman_6vane';
-    case 'euclid_vis':
-      return 'euclid_6vane';
-    case 'galex_uv':
-    case 'decals_decam':
-    case 'sdss_2p5m':
-    case 'human_eye':
-      return 'ground_moffat';
-  }
+  return PHYSICAL_CAMERA_PRESETS[presetId].spikeMode;
 }
 
 /** Map survey / spike / Mode B state onto the corresponding physical camera preset (survey-driven when in auto_survey!). */
@@ -177,43 +163,12 @@ export function resolveCameraPresetForState(
   if (telescopeOptics === 'hst') {
     return 'hst_acs';
   }
-  if (spikeMode === 'clean') {
-    return 'ideal_space';
-  }
-  // When spikeMode was explicitly overridden to a different instrument than the survey's default, respect it;
-  // otherwise map EVERY survey directly to its real physical telescope & camera!
   if (surveyPreset !== 'custom_bands' && surveyPreset !== 'custom_lambda') {
-    let surveyCam: PhysicalCameraPresetId = 'hst_acs';
-    switch (surveyPreset) {
-      case 'hst_true_halpha':
-        surveyCam = 'hst_acs';
-        break;
-      case 'phangs_jwst':
-      case 'jwst_nircam':
-      case 'nir_roman_jwst':
-        surveyCam = 'jwst_nircam';
-        break;
-      case 'jwst_miri':
-        surveyCam = 'jwst_miri';
-        break;
-      case 'roman_wfi':
-        surveyCam = 'roman_wfi';
-        break;
-      case 'euclid_ero':
-        surveyCam = 'euclid_vis';
-        break;
-      case 'sdss_opt':
-        surveyCam = 'sdss_2p5m';
-        break;
-      case 'galex_uv':
-        surveyCam = 'galex_uv';
-        break;
-    }
-    const defSpike = defaultSpikeModeForCameraPreset(surveyCam);
-    if (!spikeMode || spikeMode === defSpike) {
-      return surveyCam;
-    }
+    const survey = SURVEY_PRESETS[surveyPreset];
+    // Older permalinks can omit the survey. Fall through to the legacy defaults.
+    if (survey && (!spikeMode || spikeMode === survey.defaultSpikeMode)) return survey.camera;
   }
+  if (spikeMode === 'clean') return 'ideal_space';
   if (spikeMode === 'jwst_6plus2') {
     return 'jwst_nircam';
   }
@@ -1023,6 +978,7 @@ export function evaluateDetectorElectronsAndSnr(
   sourceFluxNmgy: number,
   bandIndex: 0 | 1 | 2 = 1,
   aperturePixels = 9.0,
+  zeroPoint?: number | null,
 ): DetectorRadiometryResult {
   const areaM2 = computeEffectiveCollectingAreaM2(cam);
   const pxScale = computeCameraPixelScaleArcsec(cam);
@@ -1034,7 +990,10 @@ export function evaluateDetectorElectronsAndSnr(
   const totalTime = tExp * nExp;
 
   const PHOTONS_PER_NMGY_S_M2 = 54.7987;
-  const rateFactor = PHOTONS_PER_NMGY_S_M2 * bw * areaM2 * qe;
+  // An instrumental zero point already includes the telescope and QE.
+  const nominal = PHYSICAL_CAMERA_PRESETS[cam.presetId];
+  const rateFactor = zeroPoint == null ? PHOTONS_PER_NMGY_S_M2 * bw * areaM2 * qe :
+    10 ** ((zeroPoint - 22.5) / 2.5) * areaM2 / computeEffectiveCollectingAreaM2(nominal);
 
   const signalE = Math.max(sourceFluxNmgy, 0.0) * rateFactor * totalTime;
   // Sky AB mag/arcsec^2 -> nMgy/arcsec^2 (AB ZP = 22.5 => F_nmgy = 10^((22.5 - mu_sky)/2.5))
@@ -1044,13 +1003,13 @@ export function evaluateDetectorElectronsAndSnr(
   const readVarPerPx = nExp * cam.readNoiseElectrons * cam.readNoiseElectrons;
 
   const totalVar =
-    signalE + Math.max(aperturePixels, 1.0) * (skyEPerPx + darkEPerPx + readVarPerPx);
+    signalE + Math.max(aperturePixels, 1.0) * (skyEPerPx + darkEPerPx + readVarPerPx + (cam.detectorType === 'mcp' ? 0 : nExp * cam.gainEPerAdu ** 2 / 12));
   const noiseSigma = Math.sqrt(Math.max(totalVar, 1e-12));
   const snr = signalE / noiseSigma;
 
   // Peak pixel receives ~28% of unresolved point-source energy
-  const peakSignalPerExp = (signalE / nExp) * 0.28 + skyEPerPx / nExp;
-  const fullWell = Math.max(cam.fullWellElectrons, 100.0);
+  const peakSignalPerExp = (signalE / nExp) * (aperturePixels === 1 ? 1 : 0.28) + (skyEPerPx + darkEPerPx) / nExp;
+  const fullWell = cam.detectorType === 'mcp' ? Infinity : Math.max(cam.fullWellElectrons, 100.0);
   const isSaturated = peakSignalPerExp > fullWell;
   const clampedPerExp = Math.min(peakSignalPerExp, fullWell);
   const excessPerExp = Math.max(peakSignalPerExp - fullWell, 0.0);
@@ -1096,7 +1055,7 @@ export function computeStarSaturationAndSpikeReach(
   const rad = evaluateDetectorElectronsAndSnr(cam, postFlux, bandIndex, 1.0);
   const nExp = Math.max(Math.round(cam.stackCount), 1);
   const peakPerExp = (rad.signalElectrons / nExp) * 0.28;
-  const fullWell = Math.max(cam.fullWellElectrons, 100.0);
+  const fullWell = cam.detectorType === 'mcp' ? Infinity : Math.max(cam.fullWellElectrons, 100.0);
   const isSaturated = peakPerExp > fullWell;
 
   // Airy/Moffat wing falls as ~ (r / r_0)^-2.4 => saturation radius grows monotonically with (peak / fullWell)^(1/2.4)

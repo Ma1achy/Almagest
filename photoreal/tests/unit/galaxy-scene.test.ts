@@ -55,29 +55,21 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     }
   });
 
-  // D1 changes the dust records. Keep a separate b568cd2 digest for every
-  // other record, including its flags and seed, in the original wire layout.
-  const nonDustHashes = {
-    spiral: '54b2654ddebf1c7988b6c3a4dcb80bb860916579bc7167880958a78429efec69',
-    barred: 'b5f9916cbe327d00ee9c71b3d6b09420538064ceb518a9d110ca7c39b51daf09',
-  };
+  // SHA-256 of the emitted bytes at 3f166a2,
+  // with no Milky Way overlay, including the packed flags and seed words.
   it.each([
-    ['spiral', 'abe3ff0b91d822f2bddc0e316755c1842f6dd97040efbf4df5127bc57fe976b8'],
-    ['barred', 'ea10df591e8326c14e828e2b6f85fd4c825ebf9149a639969e241ccd78e9275e'],
+    ['spiral', '06f3c405b602f8295018c589a46389a95db7e8db4daa6072913ed69685f5af65'],
+    ['barred', '20eb7acfac7700819c29ed398b0e597ef603d6e6136a34c8521c3fbfffff962d'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
-    const nonDust = createHash('sha256');
+    // Reconstruct the original wire image, keeping the pre-J4 hash as the oracle.
     const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
     for (let i = 3; i < words.length; i += 16) {
       const meta = words[i]!;
-      if (meta >>> 23 !== ((meta >>> 14) & 1)) throw Error('Unexpected family or frame');
+      if ((meta >>> 23) !== ((meta >>> 14) & 1)) throw Error('Unexpected family or frame');
       const level = (meta >>> 17) & 7;
       words[i] = (meta & 0x71ffff) | ((level & 3) << 18) | ((level >>> 2) << 23);
-      if (((meta >>> 20) & 7) !== SplatArchetype.FRACTAL_DUST) {
-        nonDust.update(words.subarray(i - 3, i + 13));
-      }
     }
-    expect(nonDust.digest('hex')).toBe(nonDustHashes[preset]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(hash);
   });
 

@@ -1,3 +1,4 @@
+import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
 // Shared app and headless defaults. Preserve the key order used by session serialisation.
 
 import { USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
@@ -13,7 +14,7 @@ export function makeDefaultObs(): ObsState {
     bandIds: [...s.bandIds] as [string, string, string],
     bandWavelengthsUm: [...s.wavelengthsUm] as [number, number, number],
     bandLabels: [...s.bandLabels] as [string, string, string],
-    distanceMpc: defaults.default_distance_mpc,
+    distanceMpc: luminosityDistanceMpc(defaults.default_redshift_z),
     redshiftZ: defaults.default_redshift_z,
     displayPsfSigmaPx: s.displayPsfSigmaPx,
     exposureScale: OBS.exposureScale,
@@ -52,12 +53,15 @@ export function makeDefaultObs(): ObsState {
     dustAlbedo: OBS.dustAlbedo,
     hgAnisotropyG: OBS.hgAnisotropyG,
     multiScatterBoost: OBS.multiScatterBoost,
-    tonemapMode: OBS.tonemapMode,
+    // Resolve the instrument's display part after survey and camera patches.
+    displayGamut: 'srgb',
     autoExposure: OBS.autoExposure,
     meteringMode: OBS.meteringMode,
     adaptationTimeSec: OBS.adaptationTimeSec,
     preferHdrDisplay: OBS.preferHdrDisplay,
     motionBlurStrength: OBS.motionBlurStrength,
+    freezeDetectorNoise: false,
+    observerLocation: 'auto',
     enableDetectorNoise: OBS.enableDetectorNoise,
     enableSaturationBleed: OBS.enableSaturationBleed,
   };

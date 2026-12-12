@@ -7,6 +7,8 @@ import { SCENE_RD } from './units';
 
 // Leave G0 images in place pending S5 and merger checks (tools/dust/G1b.md).
 // The HUD uses physical unit metadata in either mode.
+// D1 catalogue remains independently reproducible in the G0 regression suite.
+export const USE_D1_DUST = false;
 export const USE_GAS_FIELD = false;
 export const USE_GALAXY_POTENTIAL = false;
 
@@ -37,7 +39,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     : undefined;
   const phases = physical ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
   return {
-    ...(phases ? { physical, phases } : {}),
+    ...(phases ? { physical, phases, anchor: p.kpcPerUnit } : {}),
     stellarMass, bulgeFraction, seed, m200,
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (1 - bulgeFraction) * 0.25 * activity,

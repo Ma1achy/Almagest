@@ -6,4 +6,4 @@ vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
 
 // Exercise the same aperture, camera independence and aspect checks
 // under both flags without replacing any of the G0 numerical pins.
-import './dust-columns.test';
+import './dust-column-checks';

@@ -111,7 +111,7 @@ export interface CompiledLensAndSkyUniforms {
   lensCfg0: [number, number, number, number];
   /** [cos_pa, sin_pa, shear_g1, shear_g2] */
   lensCfg1: [number, number, number, number];
-  skyCfg: [enableDeepField: number, reservedPad: number, spikeMode: number, spikeStrength: number];
+  skyCfg: [enableDeepField: number, midIrDust: number, spikeMode: number, spikeStrength: number];
   /** 32 floats (128 bytes, 8 x vec4<f32>) matching WGSL SkyLensExtraUniform. */
   extraUniformF32: Float32Array<ArrayBuffer>;
 }
@@ -198,18 +198,8 @@ export function compileLensAndSkyUniforms(
   }
 
   const rCam = cameraRotationMatrix(camera);
-  const sPx = Math.max(cameraScalePx(camera), 1e-4);
-  const pxPerRad =
-    camera.mode === 'fly' ? Math.max(cameraFocalPx(camera), 128) : Math.max(sPx * 14, 128);
-  let panVxPx = 0;
-  let panVyPx = 0;
-  if (camera.mode !== 'fly') {
-    const pgx = camera.panGal[0] ?? 0;
-    const pgy = camera.panGal[1] ?? 0;
-    const pgz = camera.panGal[2] ?? 0;
-    panVxPx = ((rCam[0] ?? 1) * pgx + (rCam[1] ?? 0) * pgy + (rCam[2] ?? 0) * pgz) * sPx;
-    panVyPx = ((rCam[3] ?? 0) * pgx + (rCam[4] ?? 1) * pgy + (rCam[5] ?? 0) * pgz) * sPx;
-  }
+  // Match pixel_to_world_dir. The projected mass centre already includes pan.
+  const pxPerRad = cameraFocalPx(camera);
 
   const offXPx = (obs.sourceOffsetX ?? 0.04) * sLensPx;
   const offYPx = (obs.sourceOffsetY ?? 0.02) * sLensPx;
@@ -230,8 +220,8 @@ export function compileLensAndSkyUniforms(
     const wComp = compEnable > 0.5 ? secondaryMassRatio / (1.0 + secondaryMassRatio) : 0.0;
     const anchorCx = lensCx * (1.0 - wComp) + compCx * wComp;
     const anchorCy = lensCy * (1.0 - wComp) + compCy * wComp;
-    const dvx = (anchorCx + offXPx - camera.width * 0.5 + panVxPx) / pxPerRad;
-    const dvy = (anchorCy + offYPx - camera.height * 0.5 + panVyPx) / pxPerRad;
+    const dvx = (anchorCx + offXPx - camera.width * 0.5) / pxPerRad;
+    const dvy = (anchorCy + offYPx - camera.height * 0.5) / pxPerRad;
     const dvz = -1.0;
     const dvn = Math.hypot(dvx, dvy, dvz);
     const ux = dvx / dvn;
@@ -242,13 +232,14 @@ export function compileLensAndSkyUniforms(
     wz = (rCam[2] ?? 0) * ux + (rCam[5] ?? 0) * uy + (rCam[8] ?? 1) * uz;
   }
 
-  const srcAngScale = Math.max(((obs.sourceScale ?? 0.14) * sLensPx) / pxPerRad, 0.002);
+  const srcAngScale = Math.max(((obs.sourceScale ?? 0.14) * sLensPx) / pxPerRad, 1e-10);
   const enableSrc = (obs.enableLensedSource ?? enableLensing) && enableLensing ? 1.0 : 0.0;
 
-  // Calibrated Tolman AB surface brightness (nMgy / ref-px)
-  const distScale = Math.pow(100.0 / Math.max(obs.distanceMpc, 10.0), 2.0);
+  // Model the source at z=1.85 in nMgy/arcsec². Lensing preserves
+  // surface brightness. Only the source redshift dims it (Hogg §7),
+  // and fs_scene integrates the pixel solid angle exactly once.
   const tolmanAb = Math.pow((1.0 + 1.85) / (1.0 + zSrc), 3.0);
-  const lensFluxCalibNmgyPx = 0.24 * distScale * tolmanAb;
+  const sourceRadiance = 0.24 * tolmanAb;
 
   // Secondary redshift plane ratio for Double Einstein Ring (scales smoothly with zSrc — zero [0.5..2.04] deadzone!)
   const zInnerSrc = Math.max(zLens + 0.18, 0.28 + 0.26 * zSrc);
@@ -300,11 +291,11 @@ export function compileLensAndSkyUniforms(
     ],
     24,
   );
-  // vec4 7 (indices 28..31): detector artefact mode, calibrated lens flux scale, elliptical flag, Mode B post-process ID
+  // vec4 7 (indices 28..31): artefact mode, calibrated lens flux scale, elliptical flag, Mode B post-process ID
   extra.set(
     [
       artefactModeToIndex(obs.artefactMode),
-      lensFluxCalibNmgyPx,
+      sourceRadiance,
       isEllip,
       viewSurveyModeToIndex(obs.viewSurveyMode),
     ],
@@ -332,7 +323,7 @@ export function compileLensAndSkyUniforms(
     lensCfg1: [cosPa, sinPa, g1, g2],
     skyCfg: [
       obs.enableDeepField !== false && (obs.deepFieldDensity ?? 0.35) > 1e-4 ? 1.0 : 0.0,
-      0.0, // Reserved padding keeps the shared ObsUniform offsets stable.
+      effLambdas.every((um) => um > 5) ? 1 : 0,
       effSpikeIdx,
       effSpikeStr,
     ],

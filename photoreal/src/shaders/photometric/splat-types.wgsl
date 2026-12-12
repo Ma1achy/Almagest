@@ -1,6 +1,9 @@
 // #import ./generated/constants.wgsl
 // #import ./generated/abi.wgsl
 
+// The legacy minimum intrinsic width also bounds the extinction volume.
+const MIN_SPLAT_SCALE = 0.008;
+
 const TILE_PRIM_INDEX_MASK: u32 = (1u << TILE_PRIM_INDEX_BITS) - 1u;
 
 fn pack_tile_entry(depth13: u32, prim_idx: u32) -> u32 {
@@ -87,15 +90,15 @@ struct ObsUniform {
   inv_cam_r0: vec4<f32>,      // xyz = R^T[0,*]; w = pan_gal.x
   inv_cam_r1: vec4<f32>,      // xyz = R^T[1,*]; w = pan_gal.y
   inv_cam_r2: vec4<f32>,      // xyz = R^T[2,*]; w = pan_gal.z
-  screen_cfg: vec4<f32>,      // x = width, y = height, z = persp (0=ortho), w = supplementary LUT index (0 for the complete scene)
-  flux_cfg: vec4<f32>,        // x = base_scale_256, y = flux_cut_eps, z = min_scale_3d, w = enable_dust
+  screen_cfg: vec4<f32>,      // x = width, y = height, z = inverse orbit distance (0 for fly or parity), w = supplementary LUT index (0 for the complete scene)
+  flux_cfg: vec4<f32>,        // x = on-axis arcsec²/px, y = source area/px, z = preview area ratio, w = enable_dust
   tile_cfg: vec4<f32>,        // x = tiles_x, y = tiles_y, z = num_tiles, w = max_tile_pairs
   k_ext_flags: vec4<f32>,     // xyz = k(lambda) for 3 active bands; w = provenance_filter (-1=all)
   lens_cfg0: vec4<f32>,       // x = enable_lensing, y = einstein_r_px, z = lens_q, w = lens_core_px
   display_weights: vec4<f32>, // xyz = presentation RGB weights [w_R, w_G, w_B]; w = display_gain
   reserved0: vec4<f32>,       // x = proj_mode (0=orbit, 1=pinhole_fly), y = focal_px, z = near_clip, w = exposure_scale
   lens_cfg1: vec4<f32>,       // x = cos_lens_pa, y = sin_lens_pa, z = shear_g1, w = shear_g2
-  sky_cfg: vec4<f32>,         // x = enable_deep_field, y = reserved padding, z = spike_mode, w = spike_strength
+  sky_cfg: vec4<f32>,         // x = enable_deep_field, y = mid-IR dust emission, z = spike_mode, w = spike_strength
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
 }
 
@@ -104,8 +107,7 @@ fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {
   if (obs.reserved0.x > 0.5) {
     return ref_orig;
   }
-  let focal_55 = 0.960491 * obs.screen_cfg.y;
-  let d_eye = focal_55 / max(obs.cam_r2.w, 1e-3);
+  let d_eye = obs.reserved0.y / obs.cam_r2.w;
   return ref_orig + d_eye * obs.cam_r2.xyz;
 }
 
@@ -152,12 +154,7 @@ fn phase_from_seed_u32(seed_u: u32) -> vec3<f32> {
 
 // Aperiodic 32-bit integer lattice hash in [0, 1) (bit-identical to Python renderer.py)
 fn hash3_u01(x: u32, y: u32, z: u32, salt: u32) -> f32 {
-  let h = x * 374761393u + y * 668265263u + z * 2246822519u + salt * 3266489917u;
-  return dust_hash(h);
-}
-
-fn dust_hash(key: u32) -> f32 {
-  var h = key;
+  var h = x * 374761393u + y * 668265263u + z * 2246822519u + salt * 3266489917u;
   h = (h ^ (h >> 15u)) * 2246822519u;
   h = (h ^ (h >> 13u)) * 3266489917u;
   h = h ^ (h >> 16u);
@@ -166,33 +163,22 @@ fn dust_hash(key: u32) -> f32 {
 
 // Aperiodic 3D trilinear smooth value noise in [0, 1) (zero periodic sine/corduroy moire; shared with Python)
 fn vnoise3_f32(p: vec3<f32>, salt: u32) -> f32 {
-  return lattice_noise(max(p + vec3<f32>(128.0), vec3<f32>(0.0)), salt);
-}
-
-// Fine physical octaves cross the origin. Convert through signed integers so
-// negative cells hash independently instead of clamping half the field to zero.
-fn lattice_noise(ps: vec3<f32>, salt: u32) -> f32 {
+  let ps = max(p + vec3<f32>(128.0), vec3<f32>(0.0));
   let ip = floor(ps);
   let f = ps - ip;
   let w = f * f * (vec3<f32>(3.0) - 2.0 * f);
-  let ix = u32(i32(ip.x));
-  let iy = u32(i32(ip.y));
-  let iz = u32(i32(ip.z));
+  let ix = u32(ip.x);
+  let iy = u32(ip.y);
+  let iz = u32(ip.z);
 
-  // Neighbours differ by constant offsets modulo 2^32. Share the three
-  // coordinate products across all eight corners, including negative cells.
-  let x = 374761393u;
-  let y = 668265263u;
-  let z = 2246822519u;
-  let key = ix * x + iy * y + iz * z + salt * 3266489917u;
-  let c000 = dust_hash(key);
-  let c100 = dust_hash(key + x);
-  let c010 = dust_hash(key + y);
-  let c110 = dust_hash(key + (x + y));
-  let c001 = dust_hash(key + z);
-  let c101 = dust_hash(key + (x + z));
-  let c011 = dust_hash(key + (y + z));
-  let c111 = dust_hash(key + (x + y + z));
+  let c000 = hash3_u01(ix,      iy,      iz,      salt);
+  let c100 = hash3_u01(ix + 1u, iy,      iz,      salt);
+  let c010 = hash3_u01(ix,      iy + 1u, iz,      salt);
+  let c110 = hash3_u01(ix + 1u, iy + 1u, iz,      salt);
+  let c001 = hash3_u01(ix,      iy,      iz + 1u, salt);
+  let c101 = hash3_u01(ix + 1u, iy,      iz + 1u, salt);
+  let c011 = hash3_u01(ix,      iy + 1u, iz + 1u, salt);
+  let c111 = hash3_u01(ix + 1u, iy + 1u, iz + 1u, salt);
 
   let cx00 = mix(c000, c100, w.x);
   let cx10 = mix(c010, c110, w.x);
@@ -219,13 +205,7 @@ fn eval_dust_filament_3d(u_loc: vec3<f32>, phase: vec3<f32>, detail: f32) -> f32
   return mix(1.0, fil, clamp(detail, 0.0, 1.4));
 }
 
-// Whitening rows are rotated inverse standard deviations. Undo whitening before
-// applying a single outer scale, including when a merger permutes the long axis.
-fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
-  return vec3<f32>(1.0) / max(vec3<f32>(length(a), length(b), length(c)), vec3<f32>(1e-8));
-}
-
-// Retain the anisotropic texture recipe for the separate AGN outflow model.
+// Fast 2-tap hardware-trilinear 3D texture log-normal MHD dust turbulence (Federrath+08; E[M] == 1 across zoom)
 fn eval_dust_filament_3d_tex(
   t_turb: texture_3d<f32>,
   s_turb: sampler,
@@ -302,7 +282,7 @@ fn eval_dust_filament_3d_tex(
   // (Federrath+08 supersonic molecular filaments at S4/S5 close zoom; 0 change at S1-S2 where log2_diam_px < 5.3!)
   let close_mach = 1.0 + 0.58 * smoothstep(5.3, 7.6, log2_diam_px) + 0.24 * smoothstep(7.2, 9.2, log2_diam_px);
   let sig = 0.82 * close_mach * clamp(detail, 0.0, 1.38);
-  return clamp(exp(sig * f_norm - 0.5 * sig * sig) * ridge_mult, 0.02, 6.0);
+  return max(exp(sig * f_norm - 0.5 * sig * sig) * ridge_mult, 0.02);
 }
 
 // 3DGRT frothy wind-blown hollow Stromgren H II shell & ionization pillars (shared with Python renderer.py for present_mode == 0)
