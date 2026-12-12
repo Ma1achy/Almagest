@@ -57,7 +57,7 @@ try {
         };
       });
     }
-    await page.goto(server.url);
+    await page.goto(process.argv.includes('--g2') ? server.url + '?g2=1' : server.url);
     await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {
       timeout: 90000,
     });
@@ -169,7 +169,14 @@ try {
 async function rasterDigest({ fly, frame }) {
   const r = window.__galaxyRenderer;
   const v = window.__galaxyViewer;
-  v.setObs({ presentMode: 1, freezeDetectorNoise: true, detectorFrame: 7 });
+  // Interactive freeze holds the previous detector frame. Pin it explicitly
+  // and exclude wall-clock exposure adaptation from the display comparison.
+  r.detectorFrame = 7;
+  v.setObs({ presentMode: 1, freezeDetectorNoise: true, autoExposure: false, exposureProgram: false });
+  const canvas = document.createElement('canvas');
+  canvas.width = r.canvas.width;
+  canvas.height = r.canvas.height;
+  const ctx = canvas.getContext('2d');
   if (fly) v.setCameraMode('fly');
   v.setCamera(fly ? { flyPos: [1 + frame * 0.0003, 0, 0.05] } : { azDeg: frame * 0.03 });
   v.setContinuousRender(true);
@@ -181,6 +188,8 @@ async function rasterDigest({ fly, frame }) {
       r.render = function (...args) {
         const telemetry = render.apply(this, args);
         if (++n === 10) {
+          // Copy before the browser presents and discards the GPU canvas.
+          ctx.drawImage(r.canvas, 0, 0);
           clearTimeout(timer);
           resolve();
         }
@@ -202,9 +211,17 @@ async function rasterDigest({ fly, frame }) {
     encoder.copyBufferToBuffer(r.resources.fgTransBuf, 0, staging, size, size);
     r.device.queue.submit([encoder.finish()]);
     await staging.mapAsync(GPUMapMode.READ);
-    const hash = await crypto.subtle.digest('SHA-256', staging.getMappedRange());
-    const sha256 = Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, '0')).join('');
-    return { width, height, sha256 };
+    const digest = async data => {
+      const hash = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, '0')).join('');
+    };
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    if (!pixels.some((x, i) => i % 4 !== 3 && x)) throw Error('Empty display capture');
+    return {
+      width, height,
+      sha256: await digest(staging.getMappedRange()),
+      displaySha256: await digest(pixels),
+    };
   } finally {
     staging.destroy();
   }

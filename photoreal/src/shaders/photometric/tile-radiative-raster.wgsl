@@ -132,7 +132,31 @@ fn eval_lean_cloud_inscatter_rgb(
   return one_minus_trans * (eff_scatter * irradiance_rgb);
 }
 
-@compute @workgroup_size(16, 16, 1)
+// Bound the effective star count for every pinhole ray in the tile.
+// With D = |d|, N = |view ray| and surviving fraction F, chord_len = NF/D.
+// Cauchy gives |t|D <= |o|. The conditional depth correction satisfies
+// sqrt(F) D correction <= 0.399/sqrt(F) < 40 (F > 1e-4 after clipping).
+// Thus sqrt(F) |pitch| <= (|o| + 40)/(D focal). Only certify the order-two
+// branch, whose integral averages four exp(-|u|²/2) terms and is <= 1.
+fn sparse_stellar_tile(
+  o: vec3f, d: vec3f, dx: vec3f, dy: vec3f, focal: f32, log_density: f32,
+) -> bool {
+  // Local coordinates are 0..15. Pad both the direction variation and
+  // reciprocal, and leave a factor of two below stellar_sample's cutoff.
+  let lower = abs(d) - 16.0 * (abs(dx) + abs(dy));
+  let min_d = max(lower.x, max(lower.y, lower.z));
+  if (min_d <= 1e-6 || focal < 16.0 || log_density > 100.0) { return false; }
+  let inv = 1.01 / min_d;
+  let depth = (length(o) + 41.0) * inv;
+  // Orthogonal projection cannot increase either transverse derivative.
+  if (depth * max(length(dx), length(dy)) > 0.5) { return false; }
+  let pitch = depth / focal;
+  return exp2(log_density) * inv * pitch * pitch < 15.0;
+}
+
+// Four independent strips retain the parent tile's affine origin and list.
+// A strip has exactly one loader per chunk entry. Spill still owns a full tile.
+@compute @workgroup_size(16, 4, 1)
 fn main(
   @builtin(workgroup_id) local_tile: vec3<u32>,
   @builtin(local_invocation_id) lid: vec3<u32>,
@@ -146,7 +170,7 @@ fn main(
   }
   let info = workgroupUniformLoad(&sh_tile_meta);
   if (info.x != DEFERRED_TILE) {
-    raster_tile(wid.xy, lid.xy, tid, info.x, info.y);
+    raster_tile(wid.xy, lid.xy + vec2u(0, local_tile.z * 4u), tid, info.x, info.y);
   }
 }
 
@@ -320,6 +344,17 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           sh_ux[tid] = vec3<f32>(pl.a_row0.x, pl.a_row1.x, pl.a_row2.x) * step_persp;
           sh_uy[tid] = vec3<f32>(pl.a_row0.y, pl.a_row1.y, pl.a_row2.y) * step_persp;
           let arch = arch_u & 7u;
+          if (is_pinhole && arch == ARCHETYPE_DIFFUSE_STELLAR && (arch_u & (1u << 23u)) != 0u) {
+            let kd = unpack2x16float(bitcast<u32>(pl.a_row0.w));
+            if (kd.y <= 1.2 && sparse_stellar_tile(
+              sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], obs.reserved0.y, kd.x,
+            )) {
+              // stellar_sample returns one. Restore the original zero opacity
+              // when clearing the density tag, keeping detail and all masks.
+              sh_aabb_arch[tid].y &= ~(1u << 23u);
+              sh_kd_seed_idx[tid].x &= 0xffff0000u;
+            }
+          }
           if (is_pinhole && is_full_scene && (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW) &&
               misses_perspective_tile(sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], pl.mu_qmax.w)) {
             // Clear both masks so every pixel rejects this entry.

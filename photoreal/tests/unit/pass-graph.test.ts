@@ -140,7 +140,7 @@ describe('frame graphs', () => {
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
       ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,16,1'),
       ...cp(11, 'sortTilesPipe', 'sortBg', '4,3,1'),
-      ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,1').slice(0, -1),
+      ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,4').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
       ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
       ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),

@@ -180,3 +180,85 @@ entry. Only the workgroup vote to stop loading batches is less frequent.
 Moving the transmittance check or specialising the shader for a pinhole
 camera changed raw hashes in experiments. Neither change shipped. The
 shader retains f32 integration, support, sampling and summation order.
+
+## Round 3 on Chrome Metal
+
+Two interleaved pairs (922014f, candidate, 922014f, candidate) on the
+shared Mac, with concurrent jobs. One-minute load averages were about
+4–5 during timing. Each run used 40 warmup frames and 60 measured
+intervals. Mobile is Chrome at 390×844, 4× CPU throttling and simulated
+half GPU throughput on the host GPU. Desktop is 1920×1080. All runs
+used the interactive defaults, full scale, no catalogue reduction and
+no spills. The small sample gives no guarantee on other hardware.
+
+| View | Raster ms A1 → B1 | Raster ms A2 → B2 | Mean GPU span ms A → B | Mean fps A → B |
+|---|---:|---:|---:|---:|
+| Desktop orbit | 7.081 → 5.484 | 7.014 → 5.498 | 16.45 → 14.94 | 55.82 → 59.99 |
+| Desktop flight | 71.216 → 67.332 | 71.601 → 67.684 | 80.59 → 76.49 | 12.32 → 12.91 |
+| Mobile orbit | 5.925 → 4.371 | 5.286 → 4.159 | 8.89 → 7.55 | 55.12 → 59.04 |
+| Mobile flight | 11.431 → 11.074 | 11.555 → 11.021 | 13.22 → 12.79 | 37.92 → 39.36 |
+
+### What changed
+
+Each 16×16 tile now runs as four independent 16×4 workgroups. The Z
+index selects rows 0–3, 4–7, 8–11 or 12–15. The original tile origin,
+pixel coordinates, 64-entry batches, ordered list and transmittance
+tests are unchanged. Each strip repeats the shared loads but can retire
+independently. Spill workers still gather, sort and render whole tiles.
+
+For a pinhole stellar chord, let D be the whitened ray length, F the
+visible fraction, I the quadrature integral and ρ the stored density
+after exponentiation. The star count is ρ F I pitch² / D. The shader
+bounds 1/D across the tile using the largest component lower bound.
+The closest point satisfies |t| D ≤ |o| by Cauchy-Schwarz. Multiplying
+the conditional mean correction by D √F gives at most 0.399 / √F,
+below 40 for every surviving chord. This bounds √F |pitch| even for
+a clipped chord. A separate footprint guard ensures two-point quadrature
+on each axis, hence I ≤ 1. The shader pads the bound and requires a
+count below 15 to bypass a function that returns exactly one up to 30.
+It restores zero opacity in place of the packed density. All other
+chords use the original path.
+
+In a separate instrumented desktop flight frame at pose 40, the bound
+covered all 127.24 eligible chords per pixel on average. This avoids
+setting up about 264 million stellar samples. Every Gaussian still
+contributes in the same order. The actual fluctuation calculation was
+already inactive for those samples. The saving is limited to its setup.
+
+### Alternatives and limits
+
+* The original pixel loop already stops at the reference opacity cutoff.
+  A higher cutoff needs a bound on remaining emission, including bright
+  point stars. Rebinning depth cannot remove the overlapping chords that
+  pass support and clipping in front of that cutoff.
+* Per-tile Gaussian integrals do not determine individual pixel values.
+  Distinct Gaussians do not generally sum to one Gaussian with matching
+  moments. Intervening extinction, per-ray clipping, quadrature and
+  textured dust also prevent replacing the near field with an analytic
+  coarse volume under the requested error bound. These were rejected
+  analytically. No approximation was timed as a valid candidate.
+* Exploratory desktop runs with 16×4 strips alone gave 5.61 ms orbit
+  and 74.88 ms flight. A separate pinhole fast path changed raw hashes
+  and was discarded. Desktop flight remains far above 16.67 ms.
+
+### Image comparison
+
+Use the same version of `tools/perf/observe.mjs` on both trees with
+`--proof`. For reproducible canvas bytes the probe pins interactive
+detector frame 7 and disables exposure adaptation. It copies the canvas
+before presentation. These fixed settings change the reference hashes
+from round 2. The original probe also reproduced all eight round 2 hashes
+on the new shader.
+
+Both f32 buffers (including optical depth and overdraw) and RGBA8 canvas
+bytes matched 922014f by SHA-256 at poses 40 and 80 in all four views,
+both with default settings and with `--g2`. This gives zero observed
+linear error and 100% identical displayed pixels across 16 comparisons.
+These checks cover sampled views on Chrome Metal. SHA-256 of the eight
+newline-terminated JSON records from each `node tools/perf/observe.mjs
+--proof` run, in harness order, matched for both builds.
+
+| Renderer | Digest of stdout |
+|---|---|
+| Default | `813bd6426fd609db411f4972875db5cea5dfe18c11d39e1ce6c852307cb90e69` |
+| `--g2` | `bcf8535c0b8647a9ec5cb402bab6dbd3514962fdd5fbb21b8f4e8e9d60eca531` |

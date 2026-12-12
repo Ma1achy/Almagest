@@ -172,3 +172,26 @@ it('preserves inclusive pixel and four-row bounds in the shared tile mask', () =
   });
   expect(result.at(-1)).toBe(1 << 20);
 });
+
+it('certifies sparse pinhole tiles only with bounded directions, density and footprint', () => {
+  const result = new Uint32Array(5);
+  execute(
+    `
+    ${fn(raster, 'sparse_stellar_tile')}
+    @group(0) @binding(0) var<storage, read_write> result: array<u32>;
+    @compute @workgroup_size(1) fn main() {
+      let o = vec3f(0, 0, 2);
+      let d = vec3f(0, 0, -1);
+      let dx = vec3f(0.001, 0, 0);
+      let dy = vec3f(0, 0.001, 0);
+      result[0] = select(0u, 1u, sparse_stellar_tile(o, d, dx, dy, 1000., 10.));
+      result[1] = select(0u, 1u, sparse_stellar_tile(o, d, dx, dy, 1000., 14.));
+      result[2] = select(0u, 1u, sparse_stellar_tile(o, d, -d / 15., dy, 1000., -10.));
+      result[3] = select(0u, 1u, sparse_stellar_tile(o, d, dx * 20., dy, 1000., -10.));
+      result[4] = select(0u, 1u, sparse_stellar_tile(o, d, dx, dy, 1., -10.));
+    }
+    `,
+    [result],
+  );
+  expect(Array.from(result)).toEqual([1, 0, 0, 0, 0]);
+});
