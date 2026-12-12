@@ -1,5 +1,6 @@
 import { params as p } from '../data/params';
 import type { GalaxyPotential } from '../potential';
+import { MYR_PER_KPC_PER_KMS } from '../units';
 import { armResponse } from './arm-response';
 import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
@@ -67,11 +68,24 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
     const shock = a + (u - j) * (response.profile[(j + 1) % bins]! - a);
     const fl = ctx.wFlocc ? evalFlocculentResponse(ctx, sceneR, phi).fleece : 0;
     const branch = ctx.armBranches.length ? sp.ridge : 0;
-    const legacy = 1 + p.spurWeight * Math.max(sp.spurRidge, branch) + p.floccWeight * ctx.wFlocc * fl;
+    // Carry an arm overdensity away from the shock with the gas in
+    // the rotating pattern. Average the upstream source over surviving
+    // ages. Differential rotation winds this wake without prescribing
+    // its downstream pitch. Spur launch sites are still the G1 seeds.
+    const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
+    let wake = 0;
+    if (activity && ctx.spurs.length) {
+      for (const age of [.5 - 1 / Math.sqrt(12), .5 + 1 / Math.sqrt(12)]) {
+        const source = evalSpiralResponse(ctx, sceneR, phi - drift * age, phase);
+        wake += source.spurRidge / 2;
+      }
+    }
+    const legacy = 1 + p.spurWeight * branch + p.floccWeight * ctx.wFlocc * fl;
     const nuclear = sceneR > p.nuclearInner && sceneR < p.nuclearOuter ?
       1 + gaussian(Math.sin(Math.max(p.nuclearArms, arms) * (phi - ctx.barAngleRad -
         ctx.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent) / 2) / p.nuclearWidth) : 1;
-    W[i] = (1 + activity * barGate * (shock - 1)) * legacy * nuclear * barWeight(ctx, sceneR, phi);
+    const excess = shock - 1 + wake * Math.max(0, response.profile[0]! - 1);
+    W[i] = (1 + activity * barGate * excess) * legacy * nuclear * barWeight(ctx, sceneR, phi);
   }
   normalise(W);
   const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = m.stars.surfaceDensity(r) / 1e6;
