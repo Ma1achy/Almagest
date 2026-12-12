@@ -90,3 +90,26 @@ it('includes the optical faint tail and disjoint F150W dropouts on the same sky'
   expect(galaxies.filter((g) => g.m >= 28.5 && g.m < 29.8).length).toBeGreaterThan(9000);
   expect(fieldPopulation.some((s) => s.band === 'ir' && s.z > 6)).toBe(true);
 });
+
+it('resolves bright discs and separates optical and near-IR colour distributions', () => {
+  const bright = galaxies.filter((g) => g.m < 26.5 && g.drop > 0);
+  const uv = bright.map((g) => -2.5 * Math.log10(g.drop));
+  expect(quantile(uv, 0.84) - quantile(uv, 0.16)).toBeGreaterThan(0.7);
+  expect(bright.filter((g) => g.re >= 0.4).length / bright.length).toBeGreaterThan(0.3);
+
+  const ir = fieldTable(['jwst.nircam.f200w', 'jwst.nircam.f150w', 'jwst.nircam.f115w'], []);
+  const x: number[] = [],
+    y: number[] = [];
+  for (let j = 16; j < ir.length; j += 8) {
+    const r = ir[j]!,
+      g = ir[j + 1]!,
+      b = ir[j + 2]!;
+    if (g > 10 ** (0.4 * (22.5 - 26.5)) && b > 0) {
+      x.push(Math.log(g / b));
+      y.push(Math.log(r / g));
+    }
+  }
+  const mean = (a: number[]) => a.reduce((sum, v) => sum + v, 0) / a.length;
+  const cov = (a: number[], b: number[]) => mean(a.map((v, i) => v * b[i]!)) - mean(a) * mean(b);
+  expect(Math.abs(cov(x, y) / Math.sqrt(cov(x, x) * cov(y, y)))).toBeLessThan(0.4);
+});
