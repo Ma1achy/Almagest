@@ -68,6 +68,7 @@ import {
   LINEAR_TAPS,
   MAX_LOD_PASSES,
   TILE_ROWS,
+  composeDisplayPass,
   createFrameContext,
   displayGraph,
   filmSceneGraph,
@@ -480,6 +481,7 @@ export class RenderResources {
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private detectorFrame = 0;
+  private opticalFrame: FrameTelemetry | null = null;
   private captureFrame = 0;
   private readonly camOpticsF32 = new Float32Array(40);
   private readonly autoExpUniF32 = new Float32Array(new ArrayBuffer(64));
@@ -614,6 +616,7 @@ export class RenderResources {
   }
 
   private invalidateBindGroups(): void {
+    this.opticalFrame = null;
     this.lodPassBgs = [null, null, null, null, null];
     this.clearBg = null;
     this.cullBg = null;
@@ -1292,6 +1295,8 @@ export class RenderResources {
       return;
     }
 
+    // Offscreen renders also reuse the optical buffers and uniforms.
+    this.opticalFrame = null;
     // Legacy transport probes integrate the expectation. Stellar fixtures
     // have no separate bright-star catalogue.
     // At reduced resolution integrate the mean instead of re-sampling
@@ -2146,6 +2151,7 @@ export class RenderResources {
     paramsEpoch?: number,
     points?: PointSourceBuffer,
     settling = false,
+    noiseOnly: FrameTelemetry | null = null,
   ): FrameTelemetry {
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
@@ -2213,12 +2219,19 @@ export class RenderResources {
       }
     }
 
-    const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } =
-      this.encodeSingleDisplayFrame(
+    // Only the session can attest that the view is clean. Match the exact
+    // previous submission too, since scripted renders can replace its buffers.
+    const idle = noiseOnly && noiseOnly === this.opticalFrame && !scan && !obs.autoExposure &&
+      !obs.motionBlurStrength && !obs.freezeDetectorNoise && !obs.shaderDebugMode &&
+      !this.previewTableBound && obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
+    const target = this.context.getCurrentTexture().createView();
+    const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
+      ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
+      : this.encodeSingleDisplayFrame(
         params,
         camera,
         obs,
-        this.context.getCurrentTexture().createView(),
+        target,
         collectDebug,
         showCritCaustics,
         ringSlot >= 0,
@@ -2261,7 +2274,7 @@ export class RenderResources {
         });
     }
 
-    return {
+    const telemetry: FrameTelemetry = {
       backend: 'webgpu',
       baseSplatCount: data.count + this.currentBaseStarCount,
       activeSplatCount,
@@ -2274,6 +2287,26 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
+    };
+    this.opticalFrame = telemetry;
+    return telemetry;
+  }
+
+  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean) {
+    const start = performance.now();
+    const enc = this.device!.createCommandEncoder();
+    const frame = new Uint32Array(this.camOpticsF32.buffer);
+    frame[32] = ++this.detectorFrame;
+    this.device!.queue.writeBuffer(this.camOpticsUniformBuf!, 32 * 4, frame, 32, 1);
+    const ctx = this.frameCtx;
+    ctx.displayTarget = target;
+    ctx.tsOn = timed;
+    composeDisplayPass.encode(enc, ctx);
+    const totalMs = performance.now() - start;
+    return {
+      enc, stats: previous.hierarchy, sfStats: previous.starfield,
+      activeSplatCount: previous.activeSplatCount, tsMask: timed ? 1 << 16 : 0,
+      cpuStages: {hierarchyMs: 0, starfieldMs: 0, uniformUploadMs: totalMs, lodSpawnCpuMs: 0, totalMs},
     };
   }
 

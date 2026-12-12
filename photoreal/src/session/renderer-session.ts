@@ -437,6 +437,7 @@ export class RendererSession {
       this.paramsEpoch,
       undefined,
       settling,
+      !settling && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
     );
     this.settleAt = settling ? Infinity : now + 220;
     this.lastTelemetry = tel;
