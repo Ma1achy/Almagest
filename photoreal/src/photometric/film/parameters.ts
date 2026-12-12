@@ -1,0 +1,145 @@
+import {configureReader} from './reader';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
+
+// One exposure, layer-equivalent linear radiances on a centred crop of the
+// film gate. Kept independent of detector pixel units and display transforms.
+export interface FilmFrame {
+  id: FilmId;
+  p3?: boolean;
+  perPixelFlux?: boolean;
+  cdPerUnit: number;
+  skyCd: number;
+  seconds: number;
+  fNumber: number;
+  automatic: boolean;
+  tracking: boolean;
+  crop: number;
+  frame: number;
+  temperatureC?: number;
+  developmentMin?: number;
+}
+
+// Illustrative diffusion-transfer kinetics. The published time window
+// constrains maturity, not the individual rate constants or colour shift.
+export function transfer(temperatureC: number, minutes: number, id: FilmId = 'instant') {
+  const relativeRate = Math.exp(38000 / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
+  const time = Math.min(900, minutes*60) * relativeRate;
+  // Time-Zero: separate receiver clearing from diffusion and shutdown.
+  // Layer times estimated from diffusion distance order. Match
+  // first visibility (~10 s), strong colour (60 s), and completion (5 min).
+  if (id === 'time_zero') {
+    const elapsed = Math.max(0,Math.min(300,time)-8);
+    const [c,m,y] = [31,28,25].map(tau=>-Math.expm1(-elapsed/tau));
+    return [c!,m!,y!,Math.exp(-elapsed/15)];
+  }
+  if (id === 'sx70_bw') {
+    const silver = -Math.expm1(-Math.min(time,600)/100);
+    return [silver,silver,silver,Math.exp(-time/60)];
+  }
+  const shift = (temperatureC-21)/8;
+  const fractions = [190,165,145].map((tau,c) =>
+    -Math.expm1(-time/tau) * (1 + (c-1)*.11*shift));
+  return [...fractions,Math.exp(-time/155)];
+}
+
+// Fit to a windowed 35 mm 400T scan (freefilmgrain.org/grain/35mm-400t,
+// frame zero, assumed 24.9 mm width). Difference of Gaussians models
+// the combined cloud + reader response, including low frequency rejection.
+// Silver: two-scale fit to the cross spectrum of disjoint green sites
+// on pinga’s HexaMono 400 negative (Pixls.us, Analog Scanning Exercise
+// BW, CC BY-SA 4.0). Effective reader + silver, not grain radii. Use
+// the unobstructed right flat and a nominal 24 mm image width. Normalise the
+// convolved white field through the same circular aperture as Kodak RMS.
+export function grainKernel(pitch: number, silver: boolean, scale=1) {
+  const radius = Math.min(14, Math.floor((silver ? 42 : 49)/pitch));
+  const kernel = new Float32Array(radius*radius+1);
+  const gaussian = (r2:number, sigma:number) => Math.exp(-.5*r2*pitch*pitch/sigma**2)/sigma**2;
+  for (let i=0;i<kernel.length;i++) {
+    kernel[i] = silver
+      ? .69981*gaussian(i,5.2568)+.30019*gaussian(i,13.3181)
+      : gaussian(i,11.56*scale)-.9105*gaussian(i,14.15*scale);
+  }
+  // Discretise the 48 µm aperture using fractional area at its boundary.
+  const n = Math.ceil(24/pitch);
+  const width = 2*(radius+n)+1;
+  const response = new Float64Array(width*width);
+  let area = 0;
+  for (let y=-n;y<=n;y++) for (let x=-n;x<=n;x++) {
+    const a = Math.min(1,Math.max(0,24/pitch+.5-Math.hypot(x,y)));
+    if (!a) continue;
+    area += a;
+    for (let j=-radius;j<=radius;j++) for (let i=-radius;i<=radius;i++) {
+      const k = i*i+j*j;
+      if (k<kernel.length) response[(y+j+n+radius)*width+x+i+n+radius]! += a*kernel[k]!;
+    }
+  }
+  const norm = area/Math.sqrt(response.reduce((s,v)=>s+v*v,0));
+  return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
+}
+
+export function filmParameters(frame: FilmFrame, width: number, height: number) {
+  const {lens,body,stock,reflection,mono,reader} = filmDevice(frame.id);
+  const {params:p} = stock;
+  // Inscribe the viewport in the film gate. Overscan would extend
+  // the SX-70 fluid-trap gradient beyond the physical edge of the print.
+  const pitch = Math.min(body.formatMm![0]! / width, body.formatMm![1]! / height)*1000/frame.crop;
+  const diagonal = Math.hypot(...body.formatMm!)*500;
+  const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
+  const seconds = Math.max(body.shutterS![0]!, frame.seconds);
+  const f = lo === hi ? lo : frame.fNumber;
+  if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
+      f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
+  const data = new Float32Array(4*1024);
+  const put = (i: number, ...values: number[]) => data.set(values, 4*i);
+  const silver = mono && stock.id!=='ilford_xp2_super';
+  // Estimated cloud variance proportional to speed, plus fixed reader
+  // variance (assume equal shares on the measured 400T reference).
+  const scale = reflection || silver ? 1 : Math.sqrt((1+p.iso/400)/2);
+  const {radius,weights} = grainKernel(Math.max(pitch,2),silver,scale);
+  // Effective interimage + scanner opponent response. A/B chroma fit
+  // to Precision Camera Portra and NCPS Ektar, not isolated chemistry.
+  put(787,radius,reader?.printExponent ?? 0,reader?.opponent ?? (stock.id==='portra' ? .80 : stock.id==='ektar' ? .93 : 1));
+  if (reader?.printHalf) put(466,...reader.printHalf);
+  for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
+  put(0,width,height,pitch,diagonal);
+  put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
+  const bulb = body.bulb && seconds > body.shutterS![1]!;
+  put(2,f,seconds,Number(frame.automatic && !bulb),+frame.tracking);
+  put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
+  put(4,p.iso,p.criticalS,p.p,body.k!);
+  put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));
+  put(6,...lens.focusShiftUm!,lens.lateralUm!);
+  put(7,...p.mtf50,lens.aberrationUm!);
+  const base = stock.base;
+  put(8,...p.halo,base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
+  put(9,...p.rms,frame.frame);
+  put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
+  // Subtract the orange mask separately in each Status M channel. Anchor
+  // the scanner to a fixed grey card, never to the image being scanned.
+  const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
+  put(11,...density(-5));
+  put(12,...layerFailure(stock,seconds));
+  const reversal = stock.impl === 'photochemical_reversal';
+  put(14,+reversal,stock.times?.length ? effectiveSeconds(stock,seconds) : 0,Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));
+  // Attenuate the reference sky through the same filter as the scene.
+  put(15,...[0,1,2].map(c=>stock.transmission?.length ? layerBasis(stock,c,[.2,1],0).transmission : 1));
+  const grain = stock.grain;
+  if (!silver && !reflection && !grain?.length) {
+    // Borrow the measured 5219 envelope shape about net D=1.
+    const reference = filmDevice('vision3_500t_remjet').stock.grain!;
+    data[14*4+3] = 1;
+    for (let i=0;i<=256;i++) put(530+i,...reference.map((rows,c)=>{
+      const start = rows[0]![0]!;
+      const net = i/64-(reversal ? 0 : data[44+c]!);
+      return .001*p.rms[c]!*sample(rows,start+net)/sample(rows,start+1);
+    }));
+  }
+  if (grain?.length) {
+    for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
+  }
+  put(465,Number(frame.id==='time_zero'));
+  if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
+  if (!reflection && !mono) configureReader(data,stock,frame.id==='cinestill_print');
+  for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
+  return data;
+}

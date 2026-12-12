@@ -39,6 +39,7 @@ const observationFields = [
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ',
   'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
+  'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin',
   'cameraPreset', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'stackCount',
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
   'freezeDetectorNoise', 'detectorFrame',

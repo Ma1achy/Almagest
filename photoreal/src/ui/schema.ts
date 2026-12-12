@@ -1,3 +1,4 @@
+import { reciprocityWarning, filmDevice, stockOptions, trackedSeconds } from '../photometric/film/device';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
@@ -195,6 +196,53 @@ export function createSchema(session: RendererSession, actions: {
   p('ramPressure', 'Ram pressure', {help: 'Strips gas into a tail as in jellyfish galaxies.'});
 
   tab = 'observation';
+  section = 'Camera';
+  const onFilm = () => !!obs.filmDevice && obs.filmDevice !== 'telescope';
+  const instant = () => !!obs.filmDevice && obs.filmDevice !== 'telescope' && filmDevice(obs.filmDevice).reflection;
+  const automatic = () => obs.filmAutomatic ?? true;
+  o('filmDevice', 'Device', {wide:true, read: () => obs.filmDevice ?? 'telescope',
+    options: {
+      ...stockOptions,
+      'AE-1 · CineStill · 2383 print (estimated)':'cinestill_print',
+      Telescope:'telescope', 'AE-1 · T-ring 1000 mm f/10 · Portra 400':'prime1000', 'Canon AE-1 · FD 50 mm · Portra 400':'portra',
+      'AE-1 · Ektar · NCPS chart scan (estimated)':'ektar_lab',
+      'AE-1 · Turquoise · guide scan (estimated)':'turquoise_lab',
+      'AE-1 · Purple · guide scan (estimated)':'purple_lab',
+      'AE-1 · Metropolis · guide scan (estimated)':'metropolis_lab',
+      'AE-1 · Portra 400 · 2011 chart scan (estimated)':'portra_lab',
+      'Canon AE-1 · FD 50 mm · Ektar 100':'ektar', 'Canon AE-1 · FD 50 mm · Tri-X 400':'trix',
+      'Canon AE-1 · FD 50 mm · CineStill 800T':'cinestill', 'Polaroid SX-70 · 116 mm · ISO 160':'instant',
+    }, help:'Film speed is fixed. Faint galaxies need a tracked exposure of minutes or hours.'});
+  defaults = {visibleWhen:onFilm, requires:'filmDevice'};
+  o('filmAutomatic','Exposure mode',{read:automatic,options:{Automatic:true,Manual:false},
+    optionLabel:v => v ? (instant() ? 'Auto · ' + (session.renderer.filmReading || 'f/8') : 'Shutter priority') :
+      (instant() ? 'Manual · modified shutter' : 'Manual'),
+    help:'In low light the AE-1 meter falls back to the selected aperture. The stock SX-70 stops at about 10 s.'});
+  o('filmAperture','Aperture',{range:[1.8,16,.1],unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
+    visibleWhen:()=>onFilm() && !instant() && obs.filmDevice !== 'prime1000',help:'Used in manual mode or outside the meter range.'});
+  o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
+    visibleWhen:()=>onFilm() && !(instant() && automatic()),read:()=>obs.filmSeconds ?? 1/60,
+    caption:()=> (obs.filmDevice && obs.filmDevice!=='telescope' &&
+      reciprocityWarning(filmDevice(obs.filmDevice).stock,obs.filmSeconds ?? 1/60)) ||
+      (automatic() ? session.renderer.filmReading ?? 'Metering…' :
+      instant() ? 'Modified SX-70 · f/8' : obs.filmDevice === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds')});
+  o('filmTracking','Track the stars',{read:()=>obs.filmTracking ?? false,
+    help:'Compensates for Earth’s rotation. Without tracking, stars drift at 15 arcseconds per second at the equator.'});
+  add('filmLong','Try a tracked exposure',{action:()=>{
+    obs.filmTracking = true;
+    obs.filmAutomatic = false;
+    obs.filmAperture = 1.8;
+    if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmSeconds = trackedSeconds(obs.filmDevice);
+  },caption:()=> 'Try a tracked exposure' + (instant() ? ' · modified' : ''),
+    help:'Estimated dark-sky exposures. The SX-70 needs a modified shutter.'});
+  o('filmTemperatureC','Print temperature',{visibleWhen:instant,range:[13,28,1],unit:'°C',
+    read:()=>obs.filmTemperatureC ?? 21,help:'Estimated effect on dye transfer and colour.'});
+  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,15,1/60],unit:'min',
+    read:()=>obs.filmDevelopmentMin ?? 15,help:'Time-Zero takes about 5 min, B&W 5–10 min, modern colour 10–15 min.'});
+  o('filmSkyMag','Sky brightness',{...advanced,range:[16,26,.1],unit:'mag/arcsec²',read:()=>obs.filmSkyMag ?? 21.8});
+  o('filmCrop','Film crop',{...advanced,range:[1,6,.1],unit:'×',read:()=>obs.filmCrop ?? 1,
+    help:'Maps the current composition to a smaller central area of the film.'});
+  const telescopeStart = controls.length;
   section = 'Filters';
   defaults = {};
   o('viewSurveyMode', 'Observing mode', {options: {
@@ -291,6 +339,10 @@ export function createSchema(session: RendererSession, actions: {
     read: () => !stretched(), write: v => { obs.presentMode = v ? 0 : 1; obs.autoExposure = false; }});
   o('preferHdrDisplay', 'HDR display', {...advanced, visibleWhen: () => stretched() && (obs.tonemapMode === 'filmic_aces' || (!obs.tonemapMode && instrument().presetId === 'ideal_space')), help: 'Use ACES 2 HDR on extended-range displays. Survey stretches stay at reference white.'});
 
+  for (const control of controls.slice(telescopeStart)) {
+    const visible = control.visibleWhen;
+    control.visibleWhen = () => !onFilm() && (!visible || visible());
+  }
   section = 'Sky';
   defaults = {};
   o('enableDeepField', 'Background galaxies');
@@ -344,13 +396,13 @@ export function createSchema(session: RendererSession, actions: {
   const ideal = PHYSICAL_CAMERA_PRESETS.ideal_space;
   c('focalLength_mm', 'Focal length', {
     range: [ideal.apertureDiameterM * 500, ideal.focalLengthM * 1000 * 4096, 1], logarithmic:true, unit:'mm',
-    visibleWhen: () => !fly() && instrument().presetId === 'ideal_space',
+    visibleWhen: () => !onFilm() && !fly() && instrument().presetId === 'ideal_space',
     write: value => session.setObs({focalLengthM:Number(value)/1000})});
   c('digitalZoom', 'Digital zoom (crop)', {range:[1, 4096, .01], logarithmic:true, unit:'×',
-    visibleWhen: () => true, read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
+    visibleWhen: () => !onFilm(), read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
   defaults.visibleWhen = fly;
   c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Scroll to adjust.'});
-  c('fovYDeg', 'Field of view', {range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});
+  c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});
   c('freeZeroGFly', 'Free roll', {read: () => !!camera.freeZeroGFly});
   o('motionBlurStrength', 'Motion blur', {range: [0, 1, .05], kind: 'artistic'});
   add('lock', 'Lock pointer', {transient: true, action: actions.togglePointerLock, caption: () => document.pointerLockElement ? 'Release pointer' : 'Lock pointer'});

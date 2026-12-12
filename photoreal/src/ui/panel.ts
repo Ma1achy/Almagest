@@ -136,10 +136,16 @@ export function installPanel(controls: Control[], history: ViewerHistory, change
       search.blur();
     }
   };
+  const meters = fields.filter(f => f.c.id === 'filmSeconds' || f.c.id === 'filmAutomatic');
+  let nextMeter = 0;
   return {
     refresh,
     updateTime: clock[0]!.sync,
     updateCamera: () => {
+      if (current === 'observation' && window.performance.now() > nextMeter) {
+        nextMeter = window.performance.now()+400;
+        for (const f of meters) if (!f.row.hidden && !f.row.contains(document.activeElement)) f.sync();
+      }
       if (current === 'navigation' || search.value) {
         for (const f of fields) if (f.c.scope === 'camera' && !f.row.hidden) f.sync();
       }

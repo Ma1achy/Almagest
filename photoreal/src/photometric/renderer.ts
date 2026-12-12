@@ -1,5 +1,6 @@
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
+import { filmCamera } from './film/camera';
 import { displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -8,6 +9,7 @@ import { RendererOwner } from './renderer-owner';
 
 import { detectorUniforms } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
+import { FilmPass } from './film/pass';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
@@ -68,6 +70,7 @@ import {
   TILE_ROWS,
   createFrameContext,
   displayGraph,
+  filmSceneGraph,
   filterGraph,
   fixtureGraph,
   linearGraph,
@@ -399,6 +402,8 @@ export class RenderResources {
   private ext3dView: GPUTextureView | null = null;
   private ext3dSampler: GPUSampler | null = null;
 
+  private film?: FilmPass;
+  get filmReading() { return this.film?.reading; }
   telescope?: TelescopePass;
   private opticsPipe!: GPURenderPipeline;
   private opticsBg!: GPUBindGroup;
@@ -594,6 +599,7 @@ export class RenderResources {
   }
 
   dispose() {
+    this.film?.destroy();
     this.prefetch?.stop();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
@@ -1287,10 +1293,10 @@ export class RenderResources {
     const resolved = fixture === 'physical' ? 1 :
       fixture === 'stellar' || !this.currentData || !params.intrinsicLum1e6LsunR ? 0 :
         resolvedStarFracOf(params, this.currentData.structureCtx);
-    const lutKey = `${resolved}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
+    const lutKey = `${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
       this.cachedLut = compileBandLut(obs);
-      this.supplements = displaySupplements(obs);
+      this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
       const tables = [stellarGpuTable(this.cachedLut.lut, resolved), ...this.supplements.map((layer) => layer.lut)];
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
       for (const table of tables) sanitise(table, this.owner.notice);
@@ -1829,6 +1835,16 @@ export class RenderResources {
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
+    const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
+      ? obs.filmDevice : undefined;
+    if (film) {
+      camera = filmCamera(camera,film,obs.filmCrop);
+      obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
+        motionBlurStrength:0, artefactMode:'none', viewSurveyMode:'mode_a'};
+    } else if (this.film) {
+      this.film.destroy();
+      this.film = undefined;
+    }
     const geometryPolicy = obs.presentMode === 1 ? 'native' : 'literal';
     const effCam = resolveCameraGeometry(camera, geometryPolicy, data.structureCtx.anchors);
 
@@ -1971,7 +1987,7 @@ export class RenderResources {
     );
     ctx.telescope = this.telescope!;
     const supplements = !dbg && this.opticalCamera.presetId !== 'ideal_space' ? this.supplements : [];
-    ctx.telescope.prepare(
+    if (!film) ctx.telescope.prepare(
       {
         supplements,
         pixelScaleArcsec: renderGrid(params, effCam, obs).pixelScaleArcsec,
@@ -1987,7 +2003,23 @@ export class RenderResources {
     );
     ctx.displayTarget = targetView;
     let tsMask = 0;
-    if (supplements.length) {
+    if (film) {
+      ctx.runAutoExposure = false;
+      tsMask = filmSceneGraph.execute(enc,ctx);
+      if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== this.format) {
+        this.film?.destroy();
+        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,this.format,this.lease));
+      }
+      this.film.encode(enc,ctx.telescope.scene,targetView,{
+        id: film, p3: this.gamut === 'display-p3', perPixelFlux:true,
+        cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
+        skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
+        seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
+        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
+        temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
+        crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed,
+      });
+    } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.
       tsMask = lodWarmupGraph.execute(enc, ctx);
@@ -2144,7 +2176,10 @@ export class RenderResources {
       };
     }
 
-    this.configureDisplay(this.device, obs);
+    // A scan is already display-referred. Negotiate a standard-range
+    // canvas with the common display owner and skip the scene ACES LUT.
+    const scan = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode;
+    this.configureDisplay(this.device, scan ? {...obs,presentMode:1,preferHdrDisplay:false} : obs);
     let ringSlot = -1;
     if (this.hasTimestampQuery && this.tsQuerySet && this.tsResolveBuf && this.tsRingReadBufs.length > 0) {
       const candidate = this.tsRingIndex % this.tsRingReadBufs.length;
@@ -2175,6 +2210,7 @@ export class RenderResources {
 
     this.inFlightGpuFrames++;
     this.device.queue.submit([enc.finish()]);
+    this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
     this.owner.submitted(done);

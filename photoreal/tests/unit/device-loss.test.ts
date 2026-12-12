@@ -271,6 +271,7 @@ it('preserves packed integer fields when suppressing a non-finite splat', () => 
 
 it('waits for consecutive slow capture frames but reports real device loss across recovery', async () => {
   vi.stubEnv('VITE_ROSSE_CAPTURE', '1');
+  expect(defaultSessionState(512, 512).obs.freezeDetectorNoise).toBe(true);
   const {owner, adapters} = harness();
   await owner.connect();
   const lease = owner.lease;
@@ -336,7 +337,6 @@ it('keeps pending readbacks alive when display timings include a capture', async
   await vi.advanceTimersByTimeAsync(1);
   const stall = async (capture:boolean) => {
     const done = deferred<void>();
-    owner.submitted(done.promise);
     owner.submitted(done.promise);
     if (capture) owner.beginReadback();
     await vi.advanceTimersByTimeAsync(1000);

@@ -1,0 +1,42 @@
+[
+  {
+    "id":"prime1000","kind":"optics","impl":"pupil_optics","version":1,
+    "in":"SpectralRadiance","out":"FocalPlaneIrradiance",
+    "params":{"focalMm":1000,"fRange":[10,10],"blades":0,"transmission":0.9,"mechanicalEv":0,"lateralUm":0,"focusShiftUm":[0,0,0],"aberrationUm":0,"reflectance":0},
+    "source":"Ideal 100 mm clear aperture, 1000 mm prime focus at infinity via passive T-ring. Estimated throughput. No field curvature, seeing or tracking error."
+  },
+  {
+    "id":"fd50","kind":"optics","impl":"pupil_optics","version":1,
+    "in":"SpectralRadiance","out":"FocalPlaneIrradiance",
+    "params":{"focalMm":50,"fRange":[1.8,16],"blades":5,"transmission":0.83,"mechanicalEv":1.8,"lateralUm":3,"focusShiftUm":[-25,0,35],"aberrationUm":9,"reflectance":0.01},
+    "source":"Canon Museum fd155 S.C. II geometry. Optical coefficients estimated from the related f/1.4, no prescription."
+  },
+  {
+    "id":"sx116","kind":"optics","impl":"pupil_optics","version":1,
+    "in":"SpectralRadiance","out":"FocalPlaneIrradiance",
+    "params":{"focalMm":116,"fRange":[8,8],"blades":0,"transmission":0.75,"mechanicalEv":0.55,"lateralUm":5,"focusShiftUm":[-50,0,65],"aberrationUm":7,"reflectance":0.01},
+    "source":"Camera-wiki SX-70 geometry. Circular equivalent aperture and optical coefficients estimated."
+  },
+  {
+    "id":"ae1","kind":"exposure","impl":"focal_plane_shutter","version":1,
+    "in":"FilteredIrradiance","out":"PhotonExposure",
+    "params":{"formatMm":[36,24],"shutterS":[0.001,2],"bulb":true,"meterEv":[1,18],"k":12.5},
+    "source":"Canon Camera Museum film93, EV range at f/1.4. Assumed ISO 2720 K."
+  },
+  {
+    "id":"sx70","kind":"exposure","impl":"leaf_shutter","version":1,
+    "in":"FilteredIrradiance","out":"PhotonExposure",
+    "params":{"formatMm":[79,79],"shutterS":[0.005714,10],"bulb":false,"k":12.5},
+    "source":"Camera-wiki SX-70, conservative 10 s limit. Assumed K."
+  },
+  {"id":"lab2011","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear",
+   "params":{"printExponent":7.485087,"printHalf":[0.584169,0.551656,0.593142],"opponent":0.972555},
+   "source":"https://www.flickr.com/photos/tgray1/5429736291/ Estimated logit slope, half-density and opponent gain from A/B and D2–5 under D55. Row C held out."},
+  {"id":"ektar_reader","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear","params":{"printExponent":6.225769,"printHalf":[0.699388,0.673683,0.762824],"opponent":1.054689},"source":"https://www.flickr.com/photos/tgray1/4495894414/ Estimated logit slope, half-density and opponent gain from A/B and D2–5 under D55. Row C held out."},
+  {"id":"turquoise_reader","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear","params":{"printExponent":11.669148,"printHalf":[0.64635,0.584829,0.569678],"opponent":0.667449},"source":"https://cdn.downloads.lomography.com/downloads/turquoise-film-guide.pdf Estimated logit slope, half-density and opponent gain from A/B and D2–5 under D55. Row C held out."},
+  {"id":"purple_reader","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear","params":{"printExponent":9.361547,"printHalf":[0.721281,0.666045,0.627275],"opponent":0.579685},"source":"https://cdn.downloads.lomography.com/downloads/lomochrome-purple-film-guide.pdf Estimated logit slope, half-density and opponent gain from A/B and D2–5 under D55. Row C held out."},
+  {"id":"metropolis_reader","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear","params":{"printExponent":8.845857,"printHalf":[0.652102,0.6186,0.602497],"opponent":0.4},"source":"https://cdn.downloads.lomography.com/downloads/lomochrome-metropolis-film-guide.pdf Estimated logit slope, half-density and opponent gain from A/B and D2–5 under D55. Row C held out."},
+  {"id":"scan","kind":"processing","impl":"lab_scan","version":1,"in":"Density","out":"ColourLinear","source":"2383 bands, 3200 K, fixed technical density inversion. Estimated tone response."},
+  {"id":"print","kind":"processing","impl":"reflection_view","version":1,"in":"Density","out":"ColourLinear","source":"Estimated diffuse reflection"},
+  {"id":"srgb","kind":"display","impl":"srgb_piecewise","version":1,"in":"ColourLinear","out":"DisplayEncoded","source":"IEC 61966-2-1"}
+]

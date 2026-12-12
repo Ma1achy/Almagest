@@ -641,6 +641,11 @@ export const LINEAR_TAPS = {
 } as const satisfies Record<SessionLinearTap, unknown>;
 export type LinearTapName = keyof typeof LINEAR_TAPS;
 
+// Consumer optics consume the scene before the telescope and detector.
+export const filmSceneGraph = new PassGraph<FrameContext, never>(
+  'film-scene', FRAME_RESOURCES, [lodSpawnPass, ...TILE_RADIATIVE_PASSES, scenePass], {},
+);
+
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,

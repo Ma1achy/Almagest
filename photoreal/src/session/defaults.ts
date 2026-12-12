@@ -57,7 +57,7 @@ export function makeDefaultObs(): ObsState {
     adaptationTimeSec: OBS.adaptationTimeSec,
     preferHdrDisplay: OBS.preferHdrDisplay,
     motionBlurStrength: OBS.motionBlurStrength,
-    freezeDetectorNoise: false,
+    freezeDetectorNoise: import.meta.env.VITE_ROSSE_CAPTURE === '1',
     observerLocation: 'auto',
     enableSaturationBleed: OBS.enableSaturationBleed,
   };
