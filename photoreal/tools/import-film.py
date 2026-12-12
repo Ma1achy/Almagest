@@ -10,8 +10,8 @@ import yaml
 root = Path(sys.argv[1])
 curves = root / 'curves'
 fallback = {'tmax_p3200': 1000, 'hie': 200, 'rollei_infrared_400': 400,
-            'ektachrome_eir': 200, 'aerochrome_1443': 40, 'velvia_50': 50}
-labels = {'acros_100_ii': 'Fujifilm Acros II', 'ilford_hp5_plus': 'Ilford HP5 Plus',
+            'ektachrome_eir': 200, 'aerochrome_1443': 40, 'velvia_50': 50, 'kodachrome_64': 64}
+labels = {'hie': 'Kodak HIE + No. 25', 'acros_100_ii': 'Fujifilm Acros II', 'ilford_hp5_plus': 'Ilford HP5 Plus',
           'phoenix_200': 'Harman Phoenix 200', 'gold_200': 'Kodak Gold 200',
           'ultramax_400': 'Kodak UltraMax 400', 'rollei_infrared_400': 'Rollei IR 400 + R72',
           'aerochrome_1443': 'Aerochrome 1443 + No. 12', 'ektachrome_eir': 'Ektachrome EIR + No. 12',
@@ -58,7 +58,7 @@ def part(key, doc):
         # Treat unspecified ordinates as relative linear response.
         sensitivity.append([[float(r[0]), float(r[c]) if 'logS' in header[c]
                              else round(math.log10(max(.0001, float(r[c]))), 6)] for r in data if r[c]])
-    filt = {'rollei_infrared_400': 'hoya_r72', 'aerochrome_1443': 'wratten_12',
+    filt = {'hie': 'wratten_25', 'rollei_infrared_400': 'hoya_r72', 'aerochrome_1443': 'wratten_12',
             'ektachrome_eir': 'wratten_12'}.get(key)
     transmission = []
     if filt:
@@ -84,17 +84,23 @@ def part(key, doc):
             times[t] = [round(t*float(row[3]), 6), t]
     if key == 'acros_100_ii':
         times[119] = [119, 119]
+    grain = []
+    if key == 'vision3_500t_remjet':
+        _, rows, _ = table(prefix+'_rms_granularity')
+        grain = [[[float(r[c]), float(r[c+3])] for r in rows] for c in (1, 2, 3)]
     label = labels.get(key, key.replace('_', ' ').title())
     return dict(id=key, label=label, version=1, kind='medium', impl=impl,
                 **{'in': 'PhotonExposure', 'out': 'Density'}, source=source+' '+provenance,
                 params=dict(iso=iso, kelvin=3200 if 't_remjet' in key else 5500,
                             rms=[rms]*3, mtf50=mtf, halo=halo, criticalS=1, p=rec.get('p', .77)),
-                hd=hd, logSensitivity=sensitivity, transmission=transmission,
+                hd=hd, grain=grain, logSensitivity=sensitivity, transmission=transmission,
                 times=[times[t] for t in sorted(times)])
 
 
 docs = {p.stem: yaml.safe_load(p.read_text()) for p in sorted((root/'parts/films').glob('*.yaml'))}
-docs['velvia_50'] = {}
+# The two existing reversal parts have new independent traces in this catalogue.
+for name, rms in [('velvia_50', 9), ('kodachrome_64', 10)]:
+    docs[name] = {'params': {'granularity_rms_x1000': {'value': rms}}}
 stocks = {k: part(k, d) for k, d in docs.items() if (curves/('film_'+k+'_logsens.csv')).exists()}
 Path('data/parts/catalogue.json').write_text('{\n'+',\n'.join(
     '  '+json.dumps(k)+': '+json.dumps(v, ensure_ascii=False, allow_nan=False, separators=(',', ':'))

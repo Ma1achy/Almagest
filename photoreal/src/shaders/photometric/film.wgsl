@@ -216,7 +216,17 @@ fn develop(h: vec3f,p: vec2i) -> vec3f {
     grain[k] = select(fluctuation.y,fluctuation.x,cfg[10].y>0.0);
   }
   let aperture = 42.5389/max(3.0,cfg[0].z);
-  d += grain*cfg[9].xyz*0.001*aperture;
+  if (cfg[14].w>0.0) {
+    // Vision3 500T chart gives sigma_D vs absolute dye density. Use
+    // the same deviate at unit net density to preserve the roll.
+    for (var k=0; k<3; k++) {
+      let u = clamp(d[k]*64.0,0.0,255.999);
+      let i = 530+i32(u);
+      d[k] += grains[64*4096+i32(columns[k])].y*mix(cfg[i][k],cfg[i+1][k],fract(u))*aperture;
+    }
+  } else {
+    d += grain*cfg[9].xyz*0.001*aperture;
+  }
   return select(d,d.rrr,cfg[10].y>0.0);
 }
 

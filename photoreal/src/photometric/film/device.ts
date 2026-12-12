@@ -4,7 +4,7 @@ import media from '../../../data/parts/media.json';
 import documents from '../../../data/devices/film.json';
 
 export type FilmId = 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
-export type Medium = typeof media[number] & {times?: number[][]; transmission?: number[][]};
+export type Medium = typeof media[number] & {grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
   | 'PhotonExposure' | 'Density' | 'ColourLinear' | 'DisplayEncoded';
@@ -84,7 +84,7 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
   const curve = stock.logSensitivity[channel] ?? stock.logSensitivity[0]!;
   const weights = new Float64Array(gridUm.length);
   const a = 14387769 / stock.params.kelvin;
-  let norm = 0, sum = 0, moment = 0;
+  let norm = 0, sum = 0, moment = 0, sky = 0;
   for (let nm = curve[0]![0]!; nm <= curve.at(-1)![0]!; nm++) {
     const rest = nm / (1000 * (1+z));
     const j = gridUm.findIndex(v => v >= rest);
@@ -94,12 +94,14 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
     const w = response * (stock.transmission?.length ? sample(stock.transmission,nm) : 1);
     weights[j-1]! += (1-t)*w;
     weights[j]! += t*w;
-    norm += response * (555/nm)**3 * Math.expm1(a/555)/Math.expm1(a/nm);
+    const reference = (555/nm)**3 * Math.expm1(a/555)/Math.expm1(a/nm);
+    norm += response * reference;
+    sky += w * reference;
     moment += rest*w;
     sum += w;
   }
   if (!(norm > 0 && sum > 0)) throw Error('Film layer outside spectral library');
-  return {weights: weights.map(w => w/norm), restUm: moment/sum};
+  return {weights: weights.map(w => w/norm), restUm: moment/sum, transmission:sky/norm};
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {

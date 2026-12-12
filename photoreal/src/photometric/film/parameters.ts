@@ -1,4 +1,4 @@
-import { effectiveSeconds, filmDevice, sample, type FilmId } from './device';
+import { effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -41,7 +41,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const f = reflection ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
-  const data = new Float32Array(4*(16+514));
+  const data = new Float32Array(4*(16+771));
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   put(0,width,height,pitch,diagonal);
   put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
@@ -60,23 +60,13 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
   put(11,...density(-5));
   const reversal = stock.impl === 'photochemical_reversal';
-  put(14,+reversal,stock.times?.length ? effectiveSeconds(stock,seconds) : 0,Number(frame.perPixelFlux ?? false));
+  put(14,+reversal,stock.times?.length ? effectiveSeconds(stock,seconds) : 0,Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));
   // Attenuate the reference sky through the same filter as the scene.
-  const sky = [1,1,1];
-  if (stock.transmission?.length) {
-    for (let c=0;c<3;c++) {
-      const a = 14387769/p.kelvin;
-      const curve = stock.logSensitivity[c] ?? stock.logSensitivity[0]!;
-      let total = 0, filtered = 0;
-      for (let nm=curve[0]![0]!;nm<=curve.at(-1)![0]!;nm++) {
-        const w = 10**sample(curve,nm)/nm**5/Math.expm1(a/nm);
-        total += w;
-        filtered += w*sample(stock.transmission,nm);
-      }
-      sky[c] = filtered/total;
-    }
+  put(15,...[0,1,2].map(c=>stock.transmission?.length ? layerBasis(stock,c,[.2,1],0).transmission : 1));
+  const grain = stock.grain;
+  if (grain?.length) {
+    for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
   }
-  put(15,...sky);
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15));
   put(12,...density(Math.log10(0.65*body.k!/p.iso)));
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
