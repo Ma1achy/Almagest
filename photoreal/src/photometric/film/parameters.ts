@@ -50,14 +50,14 @@ export function transfer(temperatureC: number, minutes: number, id: FilmId = 'in
 // BW, CC BY-SA 4.0). Effective reader + silver, not grain radii. Use
 // the unobstructed right flat and a nominal 24 mm image width. Normalise the
 // convolved white field through the same circular aperture as Kodak RMS.
-export function grainKernel(pitch: number, silver: boolean) {
+export function grainKernel(pitch: number, silver: boolean, scale=1) {
   const radius = Math.min(14, Math.floor((silver ? 42 : 49)/pitch));
   const kernel = new Float32Array(radius*radius+1);
   const gaussian = (r2:number, sigma:number) => Math.exp(-.5*r2*pitch*pitch/sigma**2)/sigma**2;
   for (let i=0;i<kernel.length;i++) {
     kernel[i] = silver
       ? .69981*gaussian(i,5.2568)+.30019*gaussian(i,13.3181)
-      : gaussian(i,11.56)-.9105*gaussian(i,14.15);
+      : gaussian(i,11.56*scale)-.9105*gaussian(i,14.15*scale);
   }
   // Discretise the 48 µm aperture using fractional area at its boundary.
   const n = Math.ceil(24/pitch);
@@ -91,7 +91,11 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
   const data = new Float32Array(4*1024);
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
-  const {radius,weights} = grainKernel(Math.max(pitch,2),mono);
+  const silver = mono && stock.id!=='ilford_xp2_super';
+  // Estimated cloud variance proportional to speed, plus fixed reader
+  // variance (assume equal shares on the measured 400T reference).
+  const scale = reflection || silver ? 1 : Math.sqrt((1+p.iso/400)/2);
+  const {radius,weights} = grainKernel(Math.max(pitch,2),silver,scale);
   put(787,radius,reader?.printExponent ?? 0,reader?.printHalf ?? 1);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
   put(0,width,height,pitch,diagonal);
@@ -115,6 +119,16 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Attenuate the reference sky through the same filter as the scene.
   put(15,...[0,1,2].map(c=>stock.transmission?.length ? layerBasis(stock,c,[.2,1],0).transmission : 1));
   const grain = stock.grain;
+  if (!silver && !reflection && !grain?.length) {
+    // Borrow the measured 5219 envelope shape about net D=1.
+    const reference = filmDevice('vision3_500t_remjet').stock.grain!;
+    data[14*4+3] = 1;
+    for (let i=0;i<=256;i++) put(530+i,...reference.map((rows,c)=>{
+      const start = rows[0]![0]!;
+      const net = i/64-(reversal ? 0 : data[44+c]!);
+      return .001*p.rms[c]!*sample(rows,start+net)/sample(rows,start+1);
+    }));
+  }
   if (grain?.length) {
     for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
   }

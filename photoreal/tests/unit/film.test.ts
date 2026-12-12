@@ -20,7 +20,7 @@ it('requires a complete, ordered transmission or reflection chain', () => {
 });
 
 it('reaches nominal speed and the ISO 6 contrast point', () => {
-  for (const id of ['portra','ektar','cinestill','trix'] as const) {
+  for (const id of ['cinestill','trix'] as const) {
     const {stock, mono} = filmDevice(id);
     const x = Math.log10((mono ? .8 : Math.SQRT2)/stock.params.iso);
     const net = (x: number) => sample(stock.hd,x) - sample(stock.hd,-5);
@@ -204,4 +204,15 @@ it('uses the guide chart assignments without altering the underlying exposure cu
     expect(profile.stock).toBe(filmDevice(id).stock);
     expect(profile.reader?.printHalf).toBeGreaterThan(0);
   }
+});
+
+it('keeps absolute Kodak chart axes and the grain and resolution order',()=>{
+  const p = (id:FilmId)=>filmDevice(id).stock.params;
+  expect(filmDevice('portra').stock.hd[0]).toEqual([-3.4,.22068,.64656,.86734]);
+  expect(filmDevice('ektar').stock.hd[0]).toEqual([-2.8,.20992,.63484,.8493]);
+  expect(p('tmax_100').mtf50[0]).toBeGreaterThan(120);
+  expect(p('tmax_100').mtf50[0]).toBeGreaterThan(p('tmax_p3200').mtf50[0]!);
+  const rms = (['ektar','portra_160','portra','gold_200','superia_xtra_400'] as const)
+    .map(id=>p(id).rms[0]!);
+  expect(rms.every((v,i)=>!i||v>rms[i-1]!)).toBe(true);
 });

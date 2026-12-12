@@ -66,17 +66,52 @@ def part(key, doc):
         _, rows, origin = table(filt+'_transmission')
         transmission = [[float(r[0]), float(r[-1] or 0)] for r in rows]
         provenance += ' '+origin
-    mtf = [50]*3
+    estimates = []
+    pgi = dict(ektar_100=25, portra_160=28, portra_400=37, gold_200=44, ultramax_400=46, portra_800=48)
+    rms = params.get('granularity_rms_x1000', {}).get('value')
+    if key in ('superia_xtra_400','pro_400h','fujicolor_c200'):
+        # Equal independent layer variance, linearised visual density.
+        estimates.append(f'Fuji visual RMS {rms} at 48 um divided by norm of Rec.709 weights to estimate layer RMS')
+        rms /= math.hypot(.2126,.7152,.0722)
+    elif key in pgi or key == 'fujifilm_200':
+        index = pgi.get(key, 44)
+        estimates.append(f'Kodak PGI {index} (Ektar upper bound, Fujifilm 200 Gold proxy), '
+                         'assume 10% RMS per 4-unit JND, UltraMax at Fuji consumer layer RMS')
+        rms = 4/math.hypot(.2126,.7152,.0722)*1.1**((index-46)/4)
+    elif not rms:
+        if key=='ilford_delta_3200':
+            rms = 18
+            estimates.append('T-Max P3200 equivalent speed proxy')
+        elif mono and key != 'ilford_xp2_super':
+            rms = (10 if 'delta' in key else 17)*(iso/400)**.25
+            estimates.append('quarter-power speed law from T-Max 400 RMS 10 for Delta or Tri-X RMS 17 for conventional silver')
+        else:
+            rms = 7*(iso/500)**.25
+            estimates.append('5219 green net D=1 ~7 scaled by fourth root of speed ratio')
+    else:
+        estimates.append('reported RMS retained, assume 48 um where unspecified')
     if (curves/(prefix+'_mtf.csv')).exists():
-        h, data, _ = table(prefix+'_mtf')
-        mtf = [round(crossing([(float(r[0]), float(r[c])) for r in data if r[c]], 50, 50), 2)
-               for c in ([1, 2, 3] if len(h) == 4 else [1]*3)]
-    rms = params.get('granularity_rms_x1000', {}).get('value') or (22 if iso >= 800 else 12)
-    halo = [.0006]*3 if mono else [.0015, .0004, .0001]
-    if key.startswith('phoenix'):
-        halo = [.07, .01, .002]
-    if key == 'hie':
-        halo = [.15]*3
+        h, data, origin = table(prefix+'_mtf')
+        source += ' '+origin
+        mtf = []
+        for c in ([1,2,3] if len(h)==4 else [1]*3):
+            trace = [(float(r[0]), float(r[c])) for r in data if r[c]]
+            value = crossing(trace,50,None)
+            if value is None:
+                (x,y),(u,v) = trace[-2:]
+                value = u+(50-v)*(u-x)/(v-y) if v < y else u
+                estimates.append(f'MTF channel {c} terminal tangent or chart lower bound')
+            mtf.append(round(value,2))
+    else:
+        # Constant grain-area product as a first-order blur estimate.
+        mtf = [round((52*17 if mono and key!='ilford_xp2_super' else 60*4)/rms,2)]*3
+        estimates.append('MTF50 inverse RMS, anchored to Tri-X 52 or Portra 400 green 60')
+    # Normal-incidence base reflection, attenuated on both traversals.
+    # Assume a clearing backing OD 1, grey base OD .5 or remjet OD 2.
+    od = (0 if key=='hie' else .5 if key.startswith('fomapan') or key=='ilford_sfx_200'
+          else 2 if 'remjet' in key else 1)
+    halo = [round(.03*10**(-2*od)*v,10) for v in ([1]*3 if mono else [1,.00332/.03,.000158/.03])]
+    estimates.append(f'CineStill unbacked return proxy attenuated twice through assumed OD {od}')
     rec = params.get('reciprocity', {})
     times = {}
     for row in table('reciprocity')[1]:
@@ -85,6 +120,11 @@ def part(key, doc):
             times[t] = [round(t*float(row[3]), 6), t]
     if key == 'acros_100_ii':
         times[119] = [119, 119]
+    exponent = rec.get('p')
+    if not exponent:
+        exponent = 1
+        estimates.append('hold last measured exposure correction factor beyond data, no further loss assumed')
+    source += ' Estimates: '+'. '.join(estimates)+'.'
     grain = []
     if key == 'vision3_500t_remjet':
         _, rows, _ = table(prefix+'_rms_granularity')
@@ -93,7 +133,7 @@ def part(key, doc):
     return dict(id=key, label=label, version=1, kind='medium', impl=impl,
                 **{'in': 'PhotonExposure', 'out': 'Density'}, source=source+' '+provenance,
                 params=dict(iso=iso, kelvin=3200 if 't_remjet' in key else 5500,
-                            rms=[rms]*3, mtf50=mtf, halo=halo, criticalS=1, p=rec.get('p', .77)),
+                            rms=[rms]*3, mtf50=mtf, halo=halo, criticalS=1, p=exponent),
                 hd=hd, grain=grain, logSensitivity=sensitivity, transmission=transmission,
                 times=[times[t] for t in sorted(times)])
 
@@ -104,10 +144,16 @@ for name, rms in [('velvia_50', 9), ('kodachrome_64', 10)]:
     docs[name] = {'params': {'granularity_rms_x1000': {'value': rms}}}
 stocks = {k: part(k, d) for k, d in docs.items() if (curves/('film_'+k+'_logsens.csv')).exists()}
 
-# Interpolate variance between the existing 100 and 400 speed estimates.
-# E-4051 gives PGI 28, which is an ordering check, not RMS density.
-stocks['portra_160']['params']['rms'] = [math.sqrt(7**2 + .2*(11**2-7**2))]*3
-stocks['portra_160']['source'] += ' E-4051 p.3 PGI 28. RMS variance interpolated by speed.'
+media = json.loads(Path('data/parts/media.json').read_text())
+for medium in media:
+    name = {'portra':'portra_400','ektar':'ektar_100'}.get(medium['id'])
+    if name:
+        measured = part(name, dict(impl=medium['impl'],params=dict(iso_speed=dict(value=medium['params']['iso']))))
+        medium.update({k:v for k,v in measured.items() if k not in ('id','label')})
+    if medium['id']=='cinestill':
+        medium['params']['p'] = 1
+        medium['source'] += '' if 'No further loss' in medium['source'] else ' No further loss assumed beyond 1 s. Estimated return 0.03 from unbacked acetate Fresnel reflection less absorption.'
+Path('data/parts/media.json').write_text(json.dumps(media,ensure_ascii=False,indent=2)+'\n')
 
 # The BW curve is a print scan (Analog.Cafe, December 2021 lot), not
 # calibrated reflection sensitometry. Decode sRGB and remove our cover
@@ -172,7 +218,10 @@ tp = special('tech_pan', 'Technical Pan 2415 · Technidol', 'tmax_100', 25,
              table('film_kodak_technical_pan_2415_hd_technidol_9min')[2]+' Kodak P-255 pp.3,9,11.')
 tp['hd'] = points('kodak_technical_pan_2415_hd_technidol_9min')
 tp['logSensitivity'] = [points('kodak_technical_pan_2415_logsens')]
-tp['params']['rms'] = [5]*3
+tp['params'].update(rms=[5]*3,mtf50=[160]*3)
+tp['source'] += ' MTF50 estimated at half 320 lp/mm resolution.'
+ortho['params'].update(rms=[17*(80/400)**.25]*3,mtf50=[52*(400/80)**.25]*3)
+ortho['source'] += ' Tri-X quarter-power speed estimate for RMS and reciprocal MTF.'
 tp['times'] = [[1, 1], [15, 10]]
 
 # A plate holder cropped to the same 36 x 24 mm gate. Preserve UKST
@@ -196,7 +245,7 @@ for key, label, band in [
     spec = 'kodak_'+band
     plate = special(key, label, 'tech_pan', ei, table('film_'+spec)[2]+' '+table('film_'+hd_file)[2]+
                     ' UKST sky anchor assumed, effective EI only. IIIa-F wedge proxy for J and POSS.'
-                    ' Relative passband, ideal OG590 edge on F/4415. No extrapolated reciprocity correction.')
+                    ' Relative passband, ideal OG590 edge on F/4415. No extrapolated reciprocity correction. MTF50 estimated from half Tech Pan resolution or T-Max 400 proxy for plates.')
     curve = relative(spec)
     if key in ('iiia_f','tp4415'):
         curve = [r for r in curve if r[0] >= 590]
