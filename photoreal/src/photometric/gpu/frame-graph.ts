@@ -1,0 +1,589 @@
+/**
+ * The renderer's per-frame GPU work as pass graphs (migration step J2). Three graphs share one
+ * set of pass declarations:
+ *
+ * - `displayGraph`: LOD spawn, the tile radiative passes, then the display compose into the
+ *   canvas (tap `display`).
+ * - `linearGraph`: the tile radiative passes, the linear compose into an rgba32float target, and
+ *   its copy to a mappable buffer (taps `raster` and `scene`, which differ only in the stage word
+ *   the compose shader reads and in which passes they enable).
+ * - `fixtureGraph`: the tile radiative passes and a copy of the raw rasteriser emission buffer
+ *   (tap `fixture-raster`, the parity fixtures' readback).
+ *
+ * `lodWarmupGraph` is the LOD spawn on its own, for the linear readback's warm-up submits.
+ *
+ * Pass order, bindings, dispatch sizes and timestamp slots are exactly those of the encoder code
+ * this replaces. Which passes run is decided by the caller through the context flags, as before.
+ */
+
+import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
+
+export const EXT_VOL_NX = 96;
+export const EXT_VOL_NY = 96;
+export const EXT_VOL_NZ = 64;
+export const MAX_LOD_PASSES = 5;
+
+/** GPU objects the passes bind, resolved by the renderer just before each execution. */
+export interface FrameBindings {
+  lodPipe: GPUComputePipeline;
+  lodPassBgs: (GPUBindGroup | null)[];
+  clearTilesPipe: GPUComputePipeline;
+  clearBg: GPUBindGroup;
+  splatExtVolPipe: GPUComputePipeline;
+  splatExtVolBg: GPUBindGroup;
+  resolveExtVolPipe: GPUComputePipeline;
+  resolveExtVolBg: GPUBindGroup;
+  extAccumBuf: GPUBuffer;
+  cullCountPipe: GPUComputePipeline;
+  cullBg: GPUBindGroup;
+  precomputeLightPipe: GPUComputePipeline;
+  precomputeLightBg: GPUBindGroup;
+  prefixTilesPipe: GPUComputePipeline;
+  prefixBg: GPUBindGroup;
+  scatterTilesPipe: GPUComputePipeline;
+  scatterBg: GPUBindGroup;
+  sortTilesPipe: GPUComputePipeline;
+  sortBg: GPUBindGroup;
+  rasterTilesPipe: GPUComputePipeline;
+  rasterBg: GPUBindGroup;
+  spikeMaskPipe: GPUComputePipeline;
+  spikeMaskBg: GPUBindGroup;
+  godRayPipe: GPUComputePipeline;
+  godRayBg: GPUBindGroup;
+  godRayBilateralPipe: GPUComputePipeline;
+  godRayBilateralBg: GPUBindGroup;
+  autoExpClearPipe: GPUComputePipeline;
+  autoExpClearBg: GPUBindGroup;
+  autoExpHistPipe: GPUComputePipeline;
+  autoExpHistBg: GPUBindGroup;
+  autoExpAdaptPipe: GPUComputePipeline;
+  autoExpAdaptBg: GPUBindGroup;
+  skyDisplayPipe: GPURenderPipeline;
+  skyDisplayBg: GPUBindGroup;
+  skyLinearPipe: GPURenderPipeline;
+  skyLinearBg: GPUBindGroup;
+  fgEmissionBuf: GPUBuffer;
+}
+
+/** One LOD spawn dispatch: a run of tasks at one child level, with its uniform slot. */
+export interface LodDispatch {
+  passSlot: number;
+  workgroups: number;
+}
+
+/** Per-execution inputs. The renderer keeps one and refreshes it each frame. */
+export interface FrameContext extends TimedContext {
+  b: FrameBindings;
+  timestampWrites: (slot: number, enabled: boolean) => GPUComputePassTimestampWrites | undefined;
+  renderTimestampWrites: (
+    slot: number,
+    enabled: boolean,
+  ) => GPURenderPassTimestampWrites | undefined;
+  tsOn: boolean;
+
+  lodDispatches: readonly LodDispatch[];
+
+  activeSlots: number;
+  tilesX: number;
+  tilesY: number;
+  numTiles: number;
+  halfW: number;
+  halfH: number;
+  width: number;
+  height: number;
+
+  buildExtVolume: boolean;
+  enableVolumetrics: boolean;
+  enableGodRays: boolean;
+  buildSpikeMasks: boolean;
+  runAutoExposure: boolean;
+
+  /** Canvas view for `displayGraph`. */
+  displayTarget: GPUTextureView | null;
+  /** rgba32float target and its mappable copy for `linearGraph`. */
+  linearTarget: GPUTexture | null;
+  linearReadback: { buffer: GPUBuffer; bytesPerRow: number } | null;
+  /** Mappable copy of the raw emission buffer for `fixtureGraph`. */
+  fixtureReadback: { buffer: GPUBuffer; bytes: number } | null;
+}
+
+export function createFrameContext(
+  b: FrameBindings,
+  timestampWrites: FrameContext['timestampWrites'],
+  renderTimestampWrites: FrameContext['renderTimestampWrites'],
+): FrameContext {
+  return {
+    b,
+    timestampWrites,
+    renderTimestampWrites,
+    tsOn: false,
+    lodDispatches: [],
+    activeSlots: 0,
+    tilesX: 0,
+    tilesY: 0,
+    numTiles: 0,
+    halfW: 0,
+    halfH: 0,
+    width: 0,
+    height: 0,
+    buildExtVolume: false,
+    enableVolumetrics: false,
+    enableGodRays: false,
+    buildSpikeMasks: false,
+    runAutoExposure: false,
+    displayTarget: null,
+    linearTarget: null,
+    linearReadback: null,
+    fixtureReadback: null,
+  };
+}
+
+// --------------------------------------------------------------------------- resources
+
+const upload = (kind: 'buffer' | 'texture' = 'buffer'): ResourceDecl => ({ kind, origin: 'upload' });
+const pass = (kind: 'buffer' | 'texture' = 'buffer'): ResourceDecl => ({ kind, origin: 'pass' });
+const persistent = (kind: 'buffer' | 'texture' = 'buffer'): ResourceDecl => ({
+  kind,
+  origin: 'persistent',
+});
+const transient = (kind: 'buffer' | 'texture'): ResourceDecl => ({ kind, origin: 'transient' });
+
+/**
+ * Every resource a pass binds. Uploads are written by the CPU before the graph runs. Persistent
+ * resources are read by some pass in frames where their writer is disabled, so the reader sees
+ * the last frame's (or the initial) contents; that is today's behaviour, kept as is.
+ */
+export const FRAME_RESOURCES = {
+  obs: upload(),
+  skyExtra: upload(),
+  volUniform: upload(),
+  camOptics: upload(),
+  autoExpUniform: upload(),
+  bandLut: upload(),
+  lodUniform: upload(),
+  spawnQueue: upload(),
+  residuals: upload(),
+  lodWeights: upload(),
+  // Uploaded (macro splats and stars) and written in place by the LOD spawn.
+  splats: upload(),
+  psfSprite: upload('texture'),
+  // Baked once at init.
+  turb3d: persistent('texture'),
+
+  tileCounts: pass(),
+  tileCaps: pass(),
+  tileCursors: pass(),
+  tileOffsets: pass(),
+  tileEntries: pass(),
+  tileBounds: pass(),
+  projPrims: pass(),
+  brightSpikes: pass(),
+  extAccum: pass(),
+  fgEmission: pass(),
+  fgTrans: pass(),
+  godRayHalfA: pass('texture'),
+  autoExpHist: pass(),
+
+  // Built only when 3D dust is on, but bound by cull, god rays and the compose every frame.
+  ext3d: persistent('texture'),
+  // Written only when volumetrics and the extinction volume are both on; the raster binds it always.
+  splatLightCache: persistent(),
+  // Written only in display frames; the compose binds them always.
+  preppedSpikes: persistent(),
+  spikeTileMasks: persistent(),
+  godRayHalfB: persistent('texture'),
+  autoExpState: persistent(),
+
+  displayTarget: transient('texture'),
+  linearTarget: transient('texture'),
+  linearReadback: transient('buffer'),
+  fixtureReadback: transient('buffer'),
+} as const satisfies Record<string, ResourceDecl>;
+
+type R = keyof typeof FRAME_RESOURCES;
+type FramePass = PassDecl<FrameContext> & { reads: readonly R[]; writes: readonly R[] };
+
+const blocks = (n: number): number => Math.ceil(Math.max(n, 1) / 64);
+
+function compute(
+  enc: GPUCommandEncoder,
+  ctx: FrameContext,
+  slot: number,
+  pipe: GPUComputePipeline,
+  bg: GPUBindGroup,
+  x: number,
+  y?: number,
+  z?: number,
+): void {
+  const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(slot, ctx.tsOn) });
+  p.setPipeline(pipe);
+  p.setBindGroup(0, bg);
+  if (y === undefined) p.dispatchWorkgroups(x);
+  else p.dispatchWorkgroups(x, y, z);
+  p.end();
+}
+
+// --------------------------------------------------------------------------- passes
+
+/** LOD child synthesis, one compute pass per child level (timestamp slots 0..4). */
+export const lodSpawnPass: FramePass = {
+  name: 'lod-spawn',
+  reads: ['lodUniform', 'spawnQueue'],
+  writes: ['splats'],
+  enabled: (ctx) => ctx.lodDispatches.length > 0,
+  encode: (enc, ctx) => {
+    let mask = 0;
+    for (const d of ctx.lodDispatches) {
+      const p = enc.beginComputePass({
+        timestampWrites: ctx.timestampWrites(d.passSlot, ctx.tsOn),
+      });
+      p.setPipeline(ctx.b.lodPipe);
+      p.setBindGroup(0, ctx.b.lodPassBgs[d.passSlot]!);
+      p.dispatchWorkgroups(d.workgroups);
+      p.end();
+      if (ctx.tsOn) mask |= 1 << d.passSlot;
+    }
+    return mask;
+  },
+};
+
+/** Pass 1a: clear tile counts, cursors and the bright-star spike queue counter. */
+export const clearTilesPass: FramePass = {
+  name: 'clear-tiles',
+  reads: ['obs'],
+  writes: ['tileCounts', 'tileCaps', 'tileCursors', 'brightSpikes'],
+  timestampSlots: [5],
+  encode: (enc, ctx) =>
+    compute(enc, ctx, 5, ctx.b.clearTilesPipe, ctx.b.clearBg, Math.max(1, Math.ceil(ctx.numTiles / 256))),
+};
+
+/**
+ * Pass 1b: splat the dual-cascade 96x96x64 extinction volume into the atomic accumulator. Runs
+ * before the cull whenever 3D dust is on, so the cull and the compose sample this frame's volume.
+ */
+export const extVolumeSplatPass: FramePass = {
+  name: 'ext-volume-splat',
+  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights'],
+  writes: ['extAccum'],
+  timestampSlots: [7],
+  enabled: (ctx) => ctx.buildExtVolume,
+  encode: (enc, ctx) => {
+    enc.clearBuffer(ctx.b.extAccumBuf);
+    compute(enc, ctx, 7, ctx.b.splatExtVolPipe, ctx.b.splatExtVolBg, blocks(ctx.activeSlots));
+  },
+};
+
+/** Pass 1c: resolve the accumulator into the 3D extinction texture. */
+export const extVolumeResolvePass: FramePass = {
+  name: 'ext-volume-resolve',
+  reads: ['extAccum'],
+  writes: ['ext3d'],
+  timestampSlots: [8],
+  enabled: (ctx) => ctx.buildExtVolume,
+  encode: (enc, ctx) =>
+    compute(
+      enc,
+      ctx,
+      8,
+      ctx.b.resolveExtVolPipe,
+      ctx.b.resolveExtVolBg,
+      EXT_VOL_NX / 4,
+      EXT_VOL_NY / 4,
+      EXT_VOL_NZ / 4,
+    ),
+};
+
+/** Pass 1d: ellipsoid setup, camera-to-star dust extinction, band LUT and tile counting. */
+export const cullCountPass: FramePass = {
+  name: 'cull-count',
+  reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights', 'volUniform', 'ext3d'],
+  writes: ['projPrims', 'tileBounds', 'tileCounts', 'brightSpikes'],
+  timestampSlots: [6],
+  encode: (enc, ctx) =>
+    compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.activeSlots)),
+};
+
+/** Pass 1e: per-splat light and shadow cache. */
+export const splatLightingPass: FramePass = {
+  name: 'splat-lighting',
+  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'projPrims', 'tileBounds', 'ext3d'],
+  writes: ['splatLightCache'],
+  timestampSlots: [17],
+  enabled: (ctx) => ctx.enableVolumetrics && ctx.buildExtVolume,
+  encode: (enc, ctx) =>
+    compute(enc, ctx, 17, ctx.b.precomputeLightPipe, ctx.b.precomputeLightBg, blocks(ctx.activeSlots)),
+};
+
+/** Pass 2: single-workgroup exclusive prefix sum across tiles. */
+export const prefixTilesPass: FramePass = {
+  name: 'prefix-tiles',
+  reads: ['obs', 'tileCounts'],
+  writes: ['tileOffsets', 'tileCaps', 'tileCursors'],
+  timestampSlots: [9],
+  encode: (enc, ctx) => compute(enc, ctx, 9, ctx.b.prefixTilesPipe, ctx.b.prefixBg, 1),
+};
+
+/** Pass 3: atomic scatter into contiguous per-tile slices. */
+export const scatterTilesPass: FramePass = {
+  name: 'scatter-tiles',
+  reads: ['obs', 'tileBounds', 'tileCounts', 'tileOffsets', 'tileCaps', 'tileCursors'],
+  writes: ['tileEntries'],
+  timestampSlots: [10],
+  encode: (enc, ctx) =>
+    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots)),
+};
+
+/** Pass 4: workgroup-local bitonic sort per 16x16 tile. */
+export const sortTilesPass: FramePass = {
+  name: 'sort-tiles',
+  reads: ['obs', 'tileOffsets', 'tileCursors', 'tileCaps', 'tileEntries'],
+  writes: ['tileCaps', 'tileEntries'],
+  timestampSlots: [11],
+  encode: (enc, ctx) => compute(enc, ctx, 11, ctx.b.sortTilesPipe, ctx.b.sortBg, ctx.numTiles),
+};
+
+/** Pass 5: 16x16 front-to-back f32 radiative integrator into the emission and transmittance buffers. */
+export const rasterTilesPass: FramePass = {
+  name: 'raster-tiles',
+  reads: [
+    'obs',
+    'projPrims',
+    'tileOffsets',
+    'tileCaps',
+    'tileEntries',
+    'tileCounts',
+    'turb3d',
+    'volUniform',
+    'splatLightCache',
+  ],
+  writes: ['fgEmission', 'fgTrans'],
+  timestampSlots: [12],
+  encode: (enc, ctx) =>
+    compute(enc, ctx, 12, ctx.b.rasterTilesPipe, ctx.b.rasterBg, ctx.tilesX, ctx.tilesY, 1),
+};
+
+/** Pass 5b: post-extinction PSF sprite radii and the 64x64 screen-tile spike masks. */
+export const spikeMaskPass: FramePass = {
+  name: 'spike-mask',
+  reads: ['obs', 'brightSpikes', 'fgTrans', 'skyExtra'],
+  writes: ['preppedSpikes', 'spikeTileMasks'],
+  timestampSlots: [13],
+  enabled: (ctx) => ctx.buildSpikeMasks,
+  encode: (enc, ctx) => compute(enc, ctx, 13, ctx.b.spikeMaskPipe, ctx.b.spikeMaskBg, 1),
+};
+
+const godRaysOn = (ctx: FrameContext): boolean => ctx.enableGodRays && ctx.buildExtVolume;
+
+/** Pass 5c: half-resolution 3D crepuscular ray march. */
+export const godRayMarchPass: FramePass = {
+  name: 'god-ray-march',
+  reads: ['obs', 'volUniform', 'ext3d', 'turb3d'],
+  writes: ['godRayHalfA'],
+  timestampSlots: [14],
+  enabled: godRaysOn,
+  encode: (enc, ctx) =>
+    compute(
+      enc,
+      ctx,
+      14,
+      ctx.b.godRayPipe,
+      ctx.b.godRayBg,
+      Math.ceil(ctx.halfW / 8),
+      Math.ceil(ctx.halfH / 8),
+      1,
+    ),
+};
+
+/** Pass 5d: 3x3 optical-depth bilateral denoise of the ray march. */
+export const godRayBilateralPass: FramePass = {
+  name: 'god-ray-bilateral',
+  reads: ['godRayHalfA'],
+  writes: ['godRayHalfB'],
+  timestampSlots: [15],
+  enabled: godRaysOn,
+  encode: (enc, ctx) =>
+    compute(
+      enc,
+      ctx,
+      15,
+      ctx.b.godRayBilateralPipe,
+      ctx.b.godRayBilateralBg,
+      Math.ceil(ctx.halfW / 8),
+      Math.ceil(ctx.halfH / 8),
+      1,
+    ),
+};
+
+/** Pass 5e: 4x4-strided log2-luminance histogram and temporal eye adaptation, one compute pass. */
+export const autoExposurePass: FramePass = {
+  name: 'auto-exposure',
+  reads: ['obs', 'autoExpUniform', 'fgEmission'],
+  writes: ['autoExpHist', 'autoExpState'],
+  timestampSlots: [18],
+  enabled: (ctx) => ctx.runAutoExposure,
+  encode: (enc, ctx) => {
+    const b = ctx.b;
+    const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(18, ctx.tsOn) });
+    p.setPipeline(b.autoExpClearPipe);
+    p.setBindGroup(0, b.autoExpClearBg);
+    p.dispatchWorkgroups(1);
+
+    p.setPipeline(b.autoExpHistPipe);
+    p.setBindGroup(0, b.autoExpHistBg);
+    p.dispatchWorkgroups(Math.max(1, Math.ceil(ctx.width / 64)), Math.max(1, Math.ceil(ctx.height / 64)), 1);
+
+    p.setPipeline(b.autoExpAdaptPipe);
+    p.setBindGroup(0, b.autoExpAdaptBg);
+    p.dispatchWorkgroups(1);
+    p.end();
+  },
+};
+
+const COMPOSE_READS: readonly R[] = [
+  'obs',
+  'skyExtra',
+  'fgEmission',
+  'fgTrans',
+  'preppedSpikes',
+  'spikeTileMasks',
+  'turb3d',
+  'volUniform',
+  'godRayHalfB',
+  'ext3d',
+  'psfSprite',
+  'autoExpState',
+  'camOptics',
+];
+
+/** Pass 6: sky, lensing, optics and tone mapping into the canvas (timestamp slot 16). */
+export const composeDisplayPass: FramePass = {
+  name: 'compose-display',
+  reads: COMPOSE_READS,
+  writes: ['displayTarget'],
+  timestampSlots: [16],
+  encode: (enc, ctx) => {
+    const p = enc.beginRenderPass({
+      colorAttachments: [
+        {
+          view: ctx.displayTarget!,
+          loadOp: 'clear',
+          storeOp: 'store',
+          clearValue: { r: 0, g: 0, b: 0, a: 1 },
+        },
+      ],
+      timestampWrites: ctx.renderTimestampWrites(16, ctx.tsOn),
+    });
+    p.setPipeline(ctx.b.skyDisplayPipe);
+    p.setBindGroup(0, ctx.b.skyDisplayBg);
+    p.draw(3);
+    p.end();
+  },
+};
+
+/** Pass 6, linear variant: the same shader's linear entry into an rgba32float target. Untimed. */
+export const composeLinearPass: FramePass = {
+  name: 'compose-linear',
+  reads: COMPOSE_READS,
+  writes: ['linearTarget'],
+  encode: (enc, ctx) => {
+    const p = enc.beginRenderPass({
+      colorAttachments: [
+        {
+          view: ctx.linearTarget!.createView(),
+          loadOp: 'clear',
+          storeOp: 'store',
+          clearValue: { r: 0, g: 0, b: 0, a: 0 },
+        },
+      ],
+    });
+    p.setPipeline(ctx.b.skyLinearPipe);
+    p.setBindGroup(0, ctx.b.skyLinearBg);
+    p.draw(3);
+    p.end();
+  },
+};
+
+/** Copies the linear target into its mappable buffer (256-byte aligned rows). */
+export const linearReadbackPass: FramePass = {
+  name: 'linear-readback',
+  reads: ['linearTarget'],
+  writes: ['linearReadback'],
+  encode: (enc, ctx) => {
+    const t = ctx.linearTarget!;
+    const rb = ctx.linearReadback!;
+    enc.copyTextureToBuffer(
+      { texture: t },
+      { buffer: rb.buffer, bytesPerRow: rb.bytesPerRow, rowsPerImage: ctx.height },
+      { width: ctx.width, height: ctx.height, depthOrArrayLayers: 1 },
+    );
+  },
+};
+
+/** Copies the raw rasteriser emission buffer for the parity fixtures. */
+export const fixtureReadbackPass: FramePass = {
+  name: 'fixture-readback',
+  reads: ['fgEmission'],
+  writes: ['fixtureReadback'],
+  encode: (enc, ctx) => {
+    const rb = ctx.fixtureReadback!;
+    enc.copyBufferToBuffer(ctx.b.fgEmissionBuf, 0, rb.buffer, 0, rb.bytes);
+  },
+};
+
+/** Clear through auto exposure: the passes every graph shares, in their fixed order. */
+export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
+  clearTilesPass,
+  extVolumeSplatPass,
+  extVolumeResolvePass,
+  cullCountPass,
+  splatLightingPass,
+  prefixTilesPass,
+  scatterTilesPass,
+  sortTilesPass,
+  rasterTilesPass,
+  spikeMaskPass,
+  godRayMarchPass,
+  godRayBilateralPass,
+  autoExposurePass,
+];
+
+// --------------------------------------------------------------------------- graphs and taps
+
+/**
+ * Linear readback taps. Both read the linear compose target's mappable copy; the compose shader picks the stage
+ * from the obs word the caller writes (`stageWord`), and only the scene tap may need the extra
+ * scattering passes.
+ */
+export const LINEAR_TAPS = {
+  raster: { resource: 'linearReadback', stageWord: 1, extraScattering: false },
+  scene: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
+} as const;
+export type LinearTapName = keyof typeof LINEAR_TAPS;
+
+export const displayGraph = new PassGraph<FrameContext, 'display'>(
+  'display',
+  FRAME_RESOURCES,
+  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, composeDisplayPass],
+  { display: { resource: 'displayTarget' } },
+);
+
+export const linearGraph = new PassGraph<FrameContext, LinearTapName>(
+  'linear',
+  FRAME_RESOURCES,
+  [...TILE_RADIATIVE_PASSES, composeLinearPass, linearReadbackPass],
+  LINEAR_TAPS,
+);
+
+export const fixtureGraph = new PassGraph<FrameContext, 'fixture-raster'>(
+  'fixture',
+  FRAME_RESOURCES,
+  [...TILE_RADIATIVE_PASSES, fixtureReadbackPass],
+  { 'fixture-raster': { resource: 'fixtureReadback' } },
+);
+
+export const lodWarmupGraph = new PassGraph<FrameContext, never>(
+  'lod-warmup',
+  FRAME_RESOURCES,
+  [lodSpawnPass],
+  {},
+);

@@ -41,6 +41,22 @@ import {
   resolvePsfSpriteDetectorScaleArcsec,
   type PhysicalCameraConfig,
 } from './camera-optics';
+import {
+  EXT_VOL_NX,
+  EXT_VOL_NY,
+  EXT_VOL_NZ,
+  LINEAR_TAPS,
+  MAX_LOD_PASSES,
+  createFrameContext,
+  displayGraph,
+  fixtureGraph,
+  linearGraph,
+  lodWarmupGraph,
+  type FrameBindings,
+  type FrameContext,
+  type LinearTapName,
+  type LodDispatch,
+} from './gpu/frame-graph';
 import { compileLensAndSkyUniforms } from './lensing';
 import {
   FourArySplatHierarchy,
@@ -79,13 +95,9 @@ function resolveShaderImports(src: string): string {
 const TILE_SIZE_PX = 16;
 const SPIKE_MACRO_TILE_PX = 64;
 const TURB_3D_RES = 128;
-const EXT_VOL_NX = 96;
-const EXT_VOL_NY = 96;
-const EXT_VOL_NZ = 64;
 const DEFAULT_MAX_TILE_PAIRS = 14680064;
 const TARGET_MAX_TILE_PAIRS = 33554432; // 2^25 entries, enough for all 8,160 tiles at 1080p.
 const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
-const MAX_LOD_PASSES = 5;
 const MAX_BRIGHT_SPIKES = 256;
 const SPLAT_LIGHT_CACHE_BYTES = 64; // 4 x vec4<f32> per splat
 const TIMESTAMP_QUERY_COUNT = 40; // 20 pass slots * (begin, end)
@@ -287,7 +299,7 @@ export interface ParityFixtureInput {
 }
 
 /** The raster stage reads tiled transport before extra scattering and sky composition. */
-export type LinearSceneStage = 'raster' | 'scene';
+export type LinearSceneStage = LinearTapName;
 
 export class PhotometricGalaxyRenderer {
   private canvas: HTMLCanvasElement;
@@ -448,6 +460,14 @@ export class PhotometricGalaxyRenderer {
   private currentDynamicCap = 0;
   private modelRebuilds = 0;
   private inFlightGpuFrames = 0;
+  // Pass-graph context, reused across frames; its bindings are refreshed before each execution.
+  private readonly frameBindings = {} as FrameBindings;
+  private readonly frameCtx: FrameContext = createFrameContext(
+    this.frameBindings,
+    (slot, enabled) => this.tsWritesForSlot(slot, enabled),
+    (slot, enabled) => this.renderTsWritesForSlot(slot, enabled),
+  );
+  private readonly lodDispatches: LodDispatch[] = [];
 
   /** True when >= 2 GPU command buffers are still executing in Metal/Dawn (prevents 3-drawable swapchain stalls!). */
   isGpuQueueSaturated(): boolean {
@@ -1311,7 +1331,7 @@ export class PhotometricGalaxyRenderer {
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
     // The last word selects display debug output or the mode-2 readback stage.
-    u32[63] = obs.presentMode === 2 && linearStage === 'raster' ? 1 : dbgMode >>> 0;
+    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage].stageWord : dbgMode >>> 0;
 
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain);
@@ -1665,8 +1685,12 @@ export class PhotometricGalaxyRenderer {
     };
   }
 
-  private encodeTileRadiativePasses(
-    enc: GPUCommandEncoder,
+  /**
+   * Refresh the pass-graph context for one execution: bind groups (rebuilt after reallocation),
+   * the viewport and the pass switches. Targets and readbacks are cleared; the caller sets the
+   * ones its graph writes.
+   */
+  private prepareFrameContext(
     activeSlots: number,
     tilesX: number,
     tilesY: number,
@@ -1681,135 +1705,140 @@ export class PhotometricGalaxyRenderer {
     buildSpikeMasks: boolean,
     runAutoExposure = false,
     recordTimestamps = false,
-  ): number {
+  ): FrameContext {
     this.ensureBindGroups();
-    let tsMask = 0;
-    const tsOn = recordTimestamps && this.hasTimestampQuery && this.tsQuerySet !== null;
+    this.resolveFrameBindings();
+    const ctx = this.frameCtx;
+    ctx.tsOn = recordTimestamps && this.hasTimestampQuery && this.tsQuerySet !== null;
+    ctx.lodDispatches = this.lodDispatches;
+    ctx.activeSlots = activeSlots;
+    ctx.tilesX = tilesX;
+    ctx.tilesY = tilesY;
+    ctx.numTiles = numTiles;
+    ctx.halfW = halfW;
+    ctx.halfH = halfH;
+    ctx.width = width;
+    ctx.height = height;
+    ctx.buildExtVolume = buildExtVolume;
+    ctx.enableVolumetrics = enableVolumetrics;
+    ctx.enableGodRays = enableGodRays;
+    ctx.buildSpikeMasks = buildSpikeMasks;
+    ctx.runAutoExposure = runAutoExposure;
+    ctx.displayTarget = null;
+    ctx.linearTarget = null;
+    ctx.linearReadback = null;
+    ctx.fixtureReadback = null;
+    return ctx;
+  }
 
-    // Pass 1a (slot 5): Clear tile counts, cursors & bright-star spike queue counter
-    const clearPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(5, tsOn) });
-    clearPass.setPipeline(this.clearTilesPipe!);
-    clearPass.setBindGroup(0, this.clearBg!);
-    clearPass.dispatchWorkgroups(Math.max(1, Math.ceil(numTiles / 256)));
-    clearPass.end();
-    if (tsOn) tsMask |= 1 << 5;
+  private resolveFrameBindings(): void {
+    const b = this.frameBindings;
+    b.lodPipe = this.lodPipe!;
+    b.lodPassBgs = this.lodPassBgs;
+    b.clearTilesPipe = this.clearTilesPipe!;
+    b.clearBg = this.clearBg!;
+    b.splatExtVolPipe = this.splatExtVolPipe!;
+    b.splatExtVolBg = this.splatExtVolBg!;
+    b.resolveExtVolPipe = this.resolveExtVolPipe!;
+    b.resolveExtVolBg = this.resolveExtVolBg!;
+    b.extAccumBuf = this.extAccumBuf!;
+    b.cullCountPipe = this.cullCountPipe!;
+    b.cullBg = this.cullBg!;
+    b.precomputeLightPipe = this.precomputeLightPipe!;
+    b.precomputeLightBg = this.precomputeLightBg!;
+    b.prefixTilesPipe = this.prefixTilesPipe!;
+    b.prefixBg = this.prefixBg!;
+    b.scatterTilesPipe = this.scatterTilesPipe!;
+    b.scatterBg = this.scatterBg!;
+    b.sortTilesPipe = this.sortTilesPipe!;
+    b.sortBg = this.sortBg!;
+    b.rasterTilesPipe = this.rasterTilesPipe!;
+    b.rasterBg = this.rasterBg!;
+    b.spikeMaskPipe = this.spikeMaskPipe!;
+    b.spikeMaskBg = this.spikeMaskBg!;
+    b.godRayPipe = this.godRayPipe!;
+    b.godRayBg = this.godRayBg!;
+    b.godRayBilateralPipe = this.godRayBilateralPipe!;
+    b.godRayBilateralBg = this.godRayBilateralBg!;
+    b.autoExpClearPipe = this.autoExpClearPipe!;
+    b.autoExpClearBg = this.autoExpClearBg!;
+    b.autoExpHistPipe = this.autoExpHistPipe!;
+    b.autoExpHistBg = this.autoExpHistBg!;
+    b.autoExpAdaptPipe = this.autoExpAdaptPipe!;
+    b.autoExpAdaptBg = this.autoExpAdaptBg!;
+    b.skyDisplayPipe = this.skyDisplayPipe!;
+    b.skyDisplayBg = this.skyDisplayBg!;
+    b.skyLinearPipe = this.skyLinearPipe!;
+    b.skyLinearBg = this.skyLinearBg!;
+    b.fgEmissionBuf = this.fgEmissionBuf!;
+  }
 
-    // Pass 1b & 1c (slots 7, 8): Race-free Dual-Cascade 96x96x64 3D Extinction Volume
-    // Built BEFORE `cullCountPipe` whenever 3D dust is enabled (`buildExtVolume`) so Pass 1d (`cullCountPipe`)
-    // and Pass 6 (`sky-and-lensing.wgsl`) sample exact current-frame 3D line-of-sight star extinction!
-    if (buildExtVolume) {
-      enc.clearBuffer(this.extAccumBuf!);
-      const extSplatPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(7, tsOn) });
-      extSplatPass.setPipeline(this.splatExtVolPipe!);
-      extSplatPass.setBindGroup(0, this.splatExtVolBg!);
-      extSplatPass.dispatchWorkgroups(Math.ceil(Math.max(activeSlots, 1) / 64));
-      extSplatPass.end();
-
-      const extResPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(8, tsOn) });
-      extResPass.setPipeline(this.resolveExtVolPipe!);
-      extResPass.setBindGroup(0, this.resolveExtVolBg!);
-      extResPass.dispatchWorkgroups(EXT_VOL_NX / 4, EXT_VOL_NY / 4, EXT_VOL_NZ / 4);
-      extResPass.end();
-      if (tsOn) tsMask |= (1 << 7) | (1 << 8);
+  /**
+   * CPU half of the LOD spawn: sort the tasks by child level, upload the spawn queue, and write one
+   * uniform slot per level run (at most MAX_LOD_PASSES). Fills `lodDispatches` for the
+   * `lod-spawn` pass, which encodes one compute pass per entry.
+   */
+  private stageLodSpawn(
+    tasks: readonly { parentGlobalIndex: number; childSlotBase: number; key32: number; childLevel: number }[],
+    seed: number,
+    macroCount: number,
+  ): void {
+    const dev = this.device!;
+    this.lodDispatches.length = 0;
+    if (tasks.length === 0) return;
+    this.sortedTasksScratch.length = tasks.length;
+    for (let i = 0; i < tasks.length; i++) {
+      this.sortedTasksScratch[i] = tasks[i]!;
     }
+    this.sortedTasksScratch.sort((a, b) => a.childLevel - b.childLevel);
 
-    // Pass 1d (slot 6): 3DGRT ellipsoid setup, 3D camera-to-star dust extinction, BandLutBuffer eval & tile counting
-    const cullPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(6, tsOn) });
-    cullPass.setPipeline(this.cullCountPipe!);
-    cullPass.setBindGroup(0, this.cullBg!);
-    cullPass.dispatchWorkgroups(Math.ceil(Math.max(activeSlots, 1) / 64));
-    cullPass.end();
-    if (tsOn) tsMask |= 1 << 6;
-
-    // Pass 1e (slot 17): Per-Splat Light/Shadow Cache (uses both `proj_prims` from Pass 1d and `ext3dView` from Pass 1c)
-    if (enableVolumetrics && buildExtVolume) {
-      const lightPrePass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(17, tsOn) });
-      lightPrePass.setPipeline(this.precomputeLightPipe!);
-      lightPrePass.setBindGroup(0, this.precomputeLightBg!);
-      lightPrePass.dispatchWorkgroups(Math.ceil(Math.max(activeSlots, 1) / 64));
-      lightPrePass.end();
-      if (tsOn) tsMask |= 1 << 17;
+    if (this.spawnTasksWords.length < this.sortedTasksScratch.length * 4) {
+      this.spawnTasksWords = new Uint32Array(this.sortedTasksScratch.length * 4);
     }
-
-    // Pass 2 (slot 9): Single-workgroup exclusive prefix sum across tiles
-    const prefPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(9, tsOn) });
-    prefPass.setPipeline(this.prefixTilesPipe!);
-    prefPass.setBindGroup(0, this.prefixBg!);
-    prefPass.dispatchWorkgroups(1);
-    prefPass.end();
-    if (tsOn) tsMask |= 1 << 9;
-
-    // Pass 3 (slot 10): Atomic scatter into contiguous per-tile slices
-    const scatPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(10, tsOn) });
-    scatPass.setPipeline(this.scatterTilesPipe!);
-    scatPass.setBindGroup(0, this.scatterBg!);
-    scatPass.dispatchWorkgroups(Math.ceil(Math.max(activeSlots, 1) / 64));
-    scatPass.end();
-    if (tsOn) tsMask |= 1 << 10;
-
-    // Pass 4 (slot 11): Deterministic workgroup-local Bitonic Sort per 16x16 tile (16 KiB SRAM -> 2x occupancy)
-    const sortPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(11, tsOn) });
-    sortPass.setPipeline(this.sortTilesPipe!);
-    sortPass.setBindGroup(0, this.sortBg!);
-    sortPass.dispatchWorkgroups(numTiles);
-    sortPass.end();
-    if (tsOn) tsMask |= 1 << 11;
-
-    // Pass 5 (slot 12): 16x16 shared-memory front-to-back f32 3DGRT volumetric radiative integrator
-    const rastPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(12, tsOn) });
-    rastPass.setPipeline(this.rasterTilesPipe!);
-    rastPass.setBindGroup(0, this.rasterBg!);
-    rastPass.dispatchWorkgroups(tilesX, tilesY, 1);
-    rastPass.end();
-    if (tsOn) tsMask |= 1 << 12;
-
-    // Pass 5b (slot 13): Single-workgroup post-extinction PSF sprite radius & 64x64 screen-tile 256-bit mask builder
-    if (buildSpikeMasks) {
-      const spPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(13, tsOn) });
-      spPass.setPipeline(this.spikeMaskPipe!);
-      spPass.setBindGroup(0, this.spikeMaskBg!);
-      spPass.dispatchWorkgroups(1);
-      spPass.end();
-      if (tsOn) tsMask |= 1 << 13;
+    for (let i = 0; i < this.sortedTasksScratch.length; i++) {
+      const t = this.sortedTasksScratch[i]!;
+      const o = i * 4;
+      this.spawnTasksWords[o + 0] = t.parentGlobalIndex >>> 0;
+      this.spawnTasksWords[o + 1] = t.childSlotBase >>> 0;
+      this.spawnTasksWords[o + 2] = t.key32 >>> 0;
+      this.spawnTasksWords[o + 3] = t.childLevel >>> 0;
     }
+    dev.queue.writeBuffer(
+      this.spawnQueueBuf!,
+      0,
+      this.spawnTasksWords.buffer,
+      0,
+      this.sortedTasksScratch.length * 16,
+    );
 
-    // Pass 5c & 5d (slots 14, 15): Half-Res True 3D Crepuscular God-Ray March + 3x3 Optical-Depth Bilateral Denoiser
-    if (enableGodRays && buildExtVolume) {
-      const grWgX = Math.ceil(halfW / 8);
-      const grWgY = Math.ceil(halfH / 8);
-      const grPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(14, tsOn) });
-      grPass.setPipeline(this.godRayPipe!);
-      grPass.setBindGroup(0, this.godRayBg!);
-      grPass.dispatchWorkgroups(grWgX, grWgY, 1);
-      grPass.end();
+    let startIdx = 0;
+    let passSlot = 0;
+    while (startIdx < this.sortedTasksScratch.length && passSlot < MAX_LOD_PASSES) {
+      const lvl = this.sortedTasksScratch[startIdx]!.childLevel;
+      let endIdx = startIdx + 1;
+      while (
+        endIdx < this.sortedTasksScratch.length &&
+        this.sortedTasksScratch[endIdx]!.childLevel === lvl
+      ) {
+        endIdx++;
+      }
+      const lvlCount = endIdx - startIdx;
+      const uniOffset = passSlot * 256;
 
-      const blPass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(15, tsOn) });
-      blPass.setPipeline(this.godRayBilateralPipe!);
-      blPass.setBindGroup(0, this.godRayBilateralBg!);
-      blPass.dispatchWorkgroups(grWgX, grWgY, 1);
-      blPass.end();
-      if (tsOn) tsMask |= (1 << 14) | (1 << 15);
+      this.lodUniU32[0] = seed >>> 0;
+      this.lodUniU32[1] = lvlCount >>> 0;
+      this.lodUniU32[2] = macroCount >>> 0;
+      this.lodUniU32[3] = this.hierarchy.childPoolCapacity >>> 0;
+      this.lodUniF32[0] = this.hierarchy.etaSpread;
+      this.lodUniF32[1] = startIdx;
+      this.lodUniF32[2] = 0;
+      this.lodUniF32[3] = 0;
+      dev.queue.writeBuffer(this.lodUniformBuf!, uniOffset, this.lodUniBytes);
+      this.lodDispatches.push({ passSlot, workgroups: Math.ceil(lvlCount / 64) });
+
+      startIdx = endIdx;
+      passSlot++;
     }
-
-    // Pass 5e (slot 18): GPU 4x4-strided Log2-Luminance Histogram + Temporal Eye-Adaptation (<0.05 ms, zero CPU readback!)
-    if (runAutoExposure) {
-      const aePass = enc.beginComputePass({ timestampWrites: this.tsWritesForSlot(18, tsOn) });
-      aePass.setPipeline(this.autoExpClearPipe!);
-      aePass.setBindGroup(0, this.autoExpClearBg!);
-      aePass.dispatchWorkgroups(1);
-
-      aePass.setPipeline(this.autoExpHistPipe!);
-      aePass.setBindGroup(0, this.autoExpHistBg!);
-      aePass.dispatchWorkgroups(Math.max(1, Math.ceil(width / 64)), Math.max(1, Math.ceil(height / 64)), 1);
-
-      aePass.setPipeline(this.autoExpAdaptPipe!);
-      aePass.setBindGroup(0, this.autoExpAdaptBg!);
-      aePass.dispatchWorkgroups(1);
-      aePass.end();
-      if (tsOn) tsMask |= 1 << 18;
-    }
-
-    return tsMask;
   }
 
   private encodeSingleDisplayFrame(
@@ -1945,72 +1974,7 @@ export class PhotometricGalaxyRenderer {
 
     this.ensureBindGroups();
     const enc = dev.createCommandEncoder();
-    const tsOn = recordTimestamps && this.hasTimestampQuery && this.tsQuerySet !== null;
-    let tsMask = 0;
-
-    if (tasks.length > 0) {
-      this.sortedTasksScratch.length = tasks.length;
-      for (let i = 0; i < tasks.length; i++) {
-        this.sortedTasksScratch[i] = tasks[i]!;
-      }
-      this.sortedTasksScratch.sort((a, b) => a.childLevel - b.childLevel);
-
-      if (this.spawnTasksWords.length < this.sortedTasksScratch.length * 4) {
-        this.spawnTasksWords = new Uint32Array(this.sortedTasksScratch.length * 4);
-      }
-      for (let i = 0; i < this.sortedTasksScratch.length; i++) {
-        const t = this.sortedTasksScratch[i]!;
-        const o = i * 4;
-        this.spawnTasksWords[o + 0] = t.parentGlobalIndex >>> 0;
-        this.spawnTasksWords[o + 1] = t.childSlotBase >>> 0;
-        this.spawnTasksWords[o + 2] = t.key32 >>> 0;
-        this.spawnTasksWords[o + 3] = t.childLevel >>> 0;
-      }
-      dev.queue.writeBuffer(
-        this.spawnQueueBuf!,
-        0,
-        this.spawnTasksWords.buffer,
-        0,
-        this.sortedTasksScratch.length * 16,
-      );
-
-      let startIdx = 0;
-      let passSlot = 0;
-      while (startIdx < this.sortedTasksScratch.length && passSlot < MAX_LOD_PASSES) {
-        const lvl = this.sortedTasksScratch[startIdx]!.childLevel;
-        let endIdx = startIdx + 1;
-        while (
-          endIdx < this.sortedTasksScratch.length &&
-          this.sortedTasksScratch[endIdx]!.childLevel === lvl
-        ) {
-          endIdx++;
-        }
-        const lvlCount = endIdx - startIdx;
-        const uniOffset = passSlot * 256;
-
-        this.lodUniU32[0] = params.seed >>> 0;
-        this.lodUniU32[1] = lvlCount >>> 0;
-        this.lodUniU32[2] = data.count >>> 0;
-        this.lodUniU32[3] = this.hierarchy.childPoolCapacity >>> 0;
-        this.lodUniF32[0] = this.hierarchy.etaSpread;
-        this.lodUniF32[1] = startIdx;
-        this.lodUniF32[2] = 0;
-        this.lodUniF32[3] = 0;
-        dev.queue.writeBuffer(this.lodUniformBuf!, uniOffset, this.lodUniBytes);
-
-        const lPass = enc.beginComputePass({
-          timestampWrites: this.tsWritesForSlot(passSlot, tsOn),
-        });
-        lPass.setPipeline(this.lodPipe!);
-        lPass.setBindGroup(0, this.lodPassBgs[passSlot]!);
-        lPass.dispatchWorkgroups(Math.ceil(lvlCount / 64));
-        lPass.end();
-        if (tsOn) tsMask |= 1 << passSlot;
-
-        startIdx = endIdx;
-        passSlot++;
-      }
-    }
+    this.stageLodSpawn(tasks, params.seed, data.count);
     const tAfterLodCpu = performance.now();
 
     const isDisplay =
@@ -2030,8 +1994,7 @@ export class PhotometricGalaxyRenderer {
     const godRaysWanted =
       isDisplay && (dbg === 0 || dbg === 6) && (obs.godRayStrength ?? 0.85) > 1e-3;
 
-    tsMask |= this.encodeTileRadiativePasses(
-      enc,
+    const ctx = this.prepareFrameContext(
       activeTotalSlots,
       tilesX,
       tilesY,
@@ -2045,25 +2008,10 @@ export class PhotometricGalaxyRenderer {
       godRaysWanted,
       obs.presentMode === 1,
       obs.presentMode === 1,
-      tsOn,
+      recordTimestamps,
     );
-
-    const cPass = enc.beginRenderPass({
-      colorAttachments: [
-        {
-          view: targetView,
-          loadOp: 'clear',
-          storeOp: 'store',
-          clearValue: { r: 0, g: 0, b: 0, a: 1 },
-        },
-      ],
-      timestampWrites: this.renderTsWritesForSlot(16, tsOn),
-    });
-    cPass.setPipeline(this.skyDisplayPipe!);
-    cPass.setBindGroup(0, this.skyDisplayBg!);
-    cPass.draw(3);
-    cPass.end();
-    if (tsOn) tsMask |= 1 << 16;
+    ctx.displayTarget = targetView;
+    const tsMask = displayGraph.execute(enc, ctx);
 
     const cpuStages: CpuStageTimingsMs = {
       hierarchyMs: tAfterHier - tCpu0,
@@ -2522,8 +2470,7 @@ export class PhotometricGalaxyRenderer {
     });
 
     const enc = this.device.createCommandEncoder();
-    this.encodeTileRadiativePasses(
-      enc,
+    const ctx = this.prepareFrameContext(
       fix.numSplats,
       tilesX,
       tilesY,
@@ -2538,7 +2485,8 @@ export class PhotometricGalaxyRenderer {
       false,
       false,
     );
-    enc.copyBufferToBuffer(this.fgEmissionBuf!, 0, readBuf, 0, readBytes);
+    ctx.fixtureReadback = { buffer: readBuf, bytes: readBytes };
+    fixtureGraph.execute(enc, ctx);
     this.device.queue.submit([enc.finish()]);
 
     await readBuf.mapAsync(GPUMapMode.READ);
@@ -2634,60 +2582,12 @@ export class PhotometricGalaxyRenderer {
       if (tasks.length === 0) break;
 
       const encWarm = this.device.createCommandEncoder();
-      this.sortedTasksScratch.length = tasks.length;
-      for (let i = 0; i < tasks.length; i++) this.sortedTasksScratch[i] = tasks[i]!;
-      this.sortedTasksScratch.sort((a, b) => a.childLevel - b.childLevel);
-      if (this.spawnTasksWords.length < this.sortedTasksScratch.length * 4) {
-        this.spawnTasksWords = new Uint32Array(this.sortedTasksScratch.length * 4);
-      }
-      for (let i = 0; i < this.sortedTasksScratch.length; i++) {
-        const t = this.sortedTasksScratch[i]!;
-        const o = i * 4;
-        this.spawnTasksWords[o + 0] = t.parentGlobalIndex >>> 0;
-        this.spawnTasksWords[o + 1] = t.childSlotBase >>> 0;
-        this.spawnTasksWords[o + 2] = t.key32 >>> 0;
-        this.spawnTasksWords[o + 3] = t.childLevel >>> 0;
-      }
-      this.device.queue.writeBuffer(
-        this.spawnQueueBuf!,
-        0,
-        this.spawnTasksWords.buffer,
-        0,
-        this.sortedTasksScratch.length * 16,
-      );
-
-      let startIdx = 0;
-      let passSlot = 0;
-      while (startIdx < this.sortedTasksScratch.length && passSlot < MAX_LOD_PASSES) {
-        const lvl = this.sortedTasksScratch[startIdx]!.childLevel;
-        let endIdx = startIdx + 1;
-        while (
-          endIdx < this.sortedTasksScratch.length &&
-          this.sortedTasksScratch[endIdx]!.childLevel === lvl
-        ) {
-          endIdx++;
-        }
-        const lvlCount = endIdx - startIdx;
-        const uniOffset = passSlot * 256;
-        this.lodUniU32[0] = params.seed >>> 0;
-        this.lodUniU32[1] = lvlCount >>> 0;
-        this.lodUniU32[2] = data.count >>> 0;
-        this.lodUniU32[3] = this.hierarchy.childPoolCapacity >>> 0;
-        this.lodUniF32[0] = this.hierarchy.etaSpread;
-        this.lodUniF32[1] = startIdx;
-        this.lodUniF32[2] = 0;
-        this.lodUniF32[3] = 0;
-        this.device.queue.writeBuffer(this.lodUniformBuf!, uniOffset, this.lodUniBytes);
-
-        const lPass = encWarm.beginComputePass();
-        lPass.setPipeline(this.lodPipe);
-        lPass.setBindGroup(0, this.lodPassBgs[passSlot]!);
-        lPass.dispatchWorkgroups(Math.ceil(lvlCount / 64));
-        lPass.end();
-
-        startIdx = endIdx;
-        passSlot++;
-      }
+      this.stageLodSpawn(tasks, params.seed, data.count);
+      this.resolveFrameBindings();
+      const warmCtx = this.frameCtx;
+      warmCtx.tsOn = false;
+      warmCtx.lodDispatches = this.lodDispatches;
+      lodWarmupGraph.execute(encWarm, warmCtx);
       this.device.queue.submit([encWarm.finish()]);
     }
 
@@ -2704,7 +2604,8 @@ export class PhotometricGalaxyRenderer {
     );
     this.ensureBindGroups();
 
-    const needsExtraScattering = stage === 'scene' && (obs.godRayStrength ?? 0.85) > 1e-3;
+    const tap = LINEAR_TAPS[stage];
+    const needsExtraScattering = tap.extraScattering && (obs.godRayStrength ?? 0.85) > 1e-3;
     const volWanted =
       params.subjectMode !== 'star' &&
       params.subjectMode !== 'artefact' &&
@@ -2730,8 +2631,7 @@ export class PhotometricGalaxyRenderer {
       params.subjectMode !== 'star' &&
       params.subjectMode !== 'artefact';
     const enc = this.device.createCommandEncoder();
-    this.encodeTileRadiativePasses(
-      enc,
+    const ctx = this.prepareFrameContext(
       activeTotalSlots,
       tilesX,
       tilesY,
@@ -2746,27 +2646,9 @@ export class PhotometricGalaxyRenderer {
       false,
       false,
     );
-
-    const rPass = enc.beginRenderPass({
-      colorAttachments: [
-        {
-          view: linTex.createView(),
-          loadOp: 'clear',
-          storeOp: 'store',
-          clearValue: { r: 0, g: 0, b: 0, a: 0 },
-        },
-      ],
-    });
-    rPass.setPipeline(this.skyLinearPipe);
-    rPass.setBindGroup(0, this.skyLinearBg!);
-    rPass.draw(3);
-    rPass.end();
-
-    enc.copyTextureToBuffer(
-      { texture: linTex },
-      { buffer: readBuf, bytesPerRow, rowsPerImage: h },
-      { width: w, height: h, depthOrArrayLayers: 1 },
-    );
+    ctx.linearTarget = linTex;
+    ctx.linearReadback = { buffer: readBuf, bytesPerRow };
+    linearGraph.execute(enc, ctx);
     this.device.queue.submit([enc.finish()]);
 
     await readBuf.mapAsync(GPUMapMode.READ);

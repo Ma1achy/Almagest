@@ -1,0 +1,124 @@
+/**
+ * A small, static GPU pass graph: passes declare the resources they read and write, readback
+ * taps name the resources a caller may read out, and the executor encodes the enabled passes in
+ * declaration order. The order is the contract (it is today's encode order); the declarations
+ * document and check the data flow but never reorder anything.
+ *
+ * GPU objects are not captured here. Passes resolve pipelines, bind groups and buffers from the
+ * frame context at encode time, because the renderer recreates them on resize and reallocation.
+ */
+
+export type ResourceKind = 'buffer' | 'texture';
+
+/**
+ * Where a resource's contents come from when no earlier pass of the same graph wrote them:
+ * - `pass`: written by an earlier pass of the graph in every frame that reads it.
+ * - `upload`: written by the CPU (queue.writeBuffer / writeTexture) before the graph runs.
+ * - `persistent`: carried over from an earlier frame or graph (a conditional pass may skip
+ *   rewriting it, so a reader can see the last value written).
+ * - `transient`: created by the caller for this execution (a render or readback target).
+ */
+export type ResourceOrigin = 'pass' | 'upload' | 'persistent' | 'transient';
+
+export interface ResourceDecl {
+  readonly kind: ResourceKind;
+  readonly origin: ResourceOrigin;
+}
+
+export interface PassDecl<C> {
+  readonly name: string;
+  readonly reads: readonly string[];
+  readonly writes: readonly string[];
+  /** Timestamp-query slots this pass writes; the executor sets their mask bits when timing. */
+  readonly timestampSlots?: readonly number[];
+  /** Absent means always enabled. */
+  readonly enabled?: (ctx: C) => boolean;
+  /** May return extra timestamp mask bits for slots it chose at encode time. */
+  readonly encode: (enc: GPUCommandEncoder, ctx: C) => number | void;
+}
+
+export interface TapDecl {
+  /** The resource a caller reads back (or presents) for this tap. */
+  readonly resource: string;
+}
+
+/** What the executor needs from every frame context. */
+export interface TimedContext {
+  /** True when this execution records timestamp queries. */
+  readonly tsOn: boolean;
+}
+
+export class PassGraph<C extends TimedContext, T extends string = string> {
+  readonly name: string;
+  readonly resources: Readonly<Record<string, ResourceDecl>>;
+  readonly passes: readonly PassDecl<C>[];
+  readonly taps: Readonly<Record<T, TapDecl>>;
+
+  constructor(
+    name: string,
+    resources: Readonly<Record<string, ResourceDecl>>,
+    passes: readonly PassDecl<C>[],
+    taps: Readonly<Record<T, TapDecl>>,
+  ) {
+    this.name = name;
+    this.resources = resources;
+    this.passes = passes;
+    this.taps = taps;
+    validateGraph(this);
+  }
+
+  /** Encode every enabled pass in order; returns the timestamp mask bits they set. */
+  execute(enc: GPUCommandEncoder, ctx: C): number {
+    let tsMask = 0;
+    for (const pass of this.passes) {
+      if (pass.enabled && !pass.enabled(ctx)) continue;
+      const bits = pass.encode(enc, ctx);
+      if (typeof bits === 'number') tsMask |= bits;
+      if (ctx.tsOn && pass.timestampSlots) {
+        for (const slot of pass.timestampSlots) tsMask |= 1 << slot;
+      }
+    }
+    return tsMask;
+  }
+
+  /** Names of the passes `execute` would encode for this context, in order. */
+  plan(ctx: C): string[] {
+    return this.passes.filter((p) => !p.enabled || p.enabled(ctx)).map((p) => p.name);
+  }
+
+  tap(name: T): TapDecl {
+    return this.taps[name];
+  }
+}
+
+/**
+ * Static checks, run once at construction: every name is declared, pass names are unique, a
+ * `pass`-origin resource is written before any pass reads it, and every tap is written by a
+ * pass. A conditional writer satisfies a later reader only when the reader shares its condition,
+ * which the graph cannot see; such resources are declared `persistent` instead.
+ */
+export function validateGraph<C extends TimedContext>(graph: PassGraph<C, string>): void {
+  const where = `Pass graph '${graph.name}'`;
+  const seen = new Set<string>();
+  const written = new Set<string>();
+  for (const pass of graph.passes) {
+    if (seen.has(pass.name)) throw new Error(`${where}: duplicate pass '${pass.name}'`);
+    seen.add(pass.name);
+    for (const r of [...pass.reads, ...pass.writes]) {
+      if (!(r in graph.resources)) {
+        throw new Error(`${where}: pass '${pass.name}' names undeclared resource '${r}'`);
+      }
+    }
+    for (const r of pass.reads) {
+      if (graph.resources[r]!.origin === 'pass' && !written.has(r)) {
+        throw new Error(`${where}: pass '${pass.name}' reads '${r}' before any pass writes it`);
+      }
+    }
+    for (const r of pass.writes) written.add(r);
+  }
+  for (const [tap, decl] of Object.entries(graph.taps) as [string, TapDecl][]) {
+    if (!written.has(decl.resource)) {
+      throw new Error(`${where}: tap '${tap}' reads '${decl.resource}', which no pass writes`);
+    }
+  }
+}

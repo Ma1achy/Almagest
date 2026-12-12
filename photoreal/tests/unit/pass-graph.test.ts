@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FRAME_RESOURCES,
+  LINEAR_TAPS,
+  createFrameContext,
+  displayGraph,
+  fixtureGraph,
+  linearGraph,
+  lodWarmupGraph,
+  type FrameBindings,
+  type FrameContext,
+} from '../../src/photometric/gpu/frame-graph';
+import { PassGraph, type PassDecl, type TimedContext } from '../../src/photometric/gpu/pass-graph';
+
+/** Each GPU object is a string tag so a trace reads as the commands encoded. */
+function fakeBindings(): FrameBindings {
+  const names = [
+    'lodPipe', 'clearTilesPipe', 'clearBg', 'splatExtVolPipe', 'splatExtVolBg', 'resolveExtVolPipe',
+    'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'precomputeLightPipe',
+    'precomputeLightBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
+    'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg', 'spikeMaskPipe', 'spikeMaskBg',
+    'godRayPipe', 'godRayBg', 'godRayBilateralPipe', 'godRayBilateralBg', 'autoExpClearPipe',
+    'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
+    'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
+  ];
+  const b = Object.fromEntries(names.map((n) => [n, n])) as Record<string, unknown>;
+  b.lodPassBgs = ['lodBg0', 'lodBg1', 'lodBg2', 'lodBg3', 'lodBg4'];
+  return b as unknown as FrameBindings;
+}
+
+function recordingEncoder(trace: string[]): GPUCommandEncoder {
+  const ts = (d?: { timestampWrites?: { beginningOfPassWriteIndex?: number } }) =>
+    d?.timestampWrites ? ` ts${d.timestampWrites.beginningOfPassWriteIndex! / 2}` : '';
+  const pass = {
+    setPipeline: (p: unknown) => trace.push(`  pipe ${String(p)}`),
+    setBindGroup: (i: number, bg: unknown) => trace.push(`  bg${i} ${String(bg)}`),
+    dispatchWorkgroups: (x: number, y?: number, z?: number) =>
+      trace.push(`  dispatch ${[x, y, z].filter((v) => v !== undefined).join(',')}`),
+    draw: (n: number) => trace.push(`  draw ${n}`),
+    end: () => trace.push('  end'),
+  };
+  return {
+    beginComputePass: (d?: GPUComputePassDescriptor) => {
+      trace.push(`compute${ts(d)}`);
+      return pass;
+    },
+    beginRenderPass: (d: GPURenderPassDescriptor) => {
+      const a = [...d.colorAttachments][0]!;
+      trace.push(`render ${String(a.view)} clear a=${(a.clearValue as GPUColorDict).a}${ts(d)}`);
+      return pass;
+    },
+    clearBuffer: (b: unknown) => trace.push(`clearBuffer ${String(b)}`),
+    copyTextureToBuffer: (s: GPUTexelCopyTextureInfo, d: GPUTexelCopyBufferInfo, size: GPUExtent3DDict) =>
+      trace.push(`copyTextureToBuffer ${String(s.texture)} -> ${String(d.buffer)} row ${d.bytesPerRow} rows ${d.rowsPerImage} ${size.width}x${size.height}`),
+    copyBufferToBuffer: (s: unknown, so: number, d: unknown, dof: number, n: number) =>
+      trace.push(`copyBufferToBuffer ${String(s)}@${so} -> ${String(d)}@${dof} ${n}`),
+  } as unknown as GPUCommandEncoder;
+}
+
+function ctx(over: Partial<FrameContext> = {}): FrameContext {
+  const c = createFrameContext(
+    fakeBindings(),
+    (slot, on) => (on ? ({ beginningOfPassWriteIndex: slot * 2 } as GPUComputePassTimestampWrites) : undefined),
+    (slot, on) => (on ? ({ beginningOfPassWriteIndex: slot * 2 } as GPURenderPassTimestampWrites) : undefined),
+  );
+  Object.assign(c, {
+    activeSlots: 1000, tilesX: 4, tilesY: 3, numTiles: 12, halfW: 33, halfH: 24, width: 64, height: 48,
+  });
+  return Object.assign(c, over);
+}
+
+const RADIATIVE = [
+  'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'splat-lighting',
+  'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles', 'spike-mask', 'god-ray-march',
+  'god-ray-bilateral', 'auto-exposure',
+];
+const ALL_ON = {
+  buildExtVolume: true, enableVolumetrics: true, enableGodRays: true, buildSpikeMasks: true,
+  runAutoExposure: true,
+};
+
+describe('frame graphs', () => {
+  it('declare the encode order the renderer had before J2', () => {
+    const lod = [{ passSlot: 0, workgroups: 2 }];
+    expect(displayGraph.plan(ctx({ ...ALL_ON, lodDispatches: lod }))).toEqual([
+      'lod-spawn', ...RADIATIVE, 'compose-display',
+    ]);
+    expect(linearGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE, 'compose-linear', 'linear-readback']);
+    expect(fixtureGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE, 'fixture-readback']);
+    expect(lodWarmupGraph.plan(ctx({ lodDispatches: lod }))).toEqual(['lod-spawn']);
+  });
+
+  it('skip passes by the same switches as before', () => {
+    // Fixture readback: everything optional off.
+    expect(fixtureGraph.plan(ctx())).toEqual([
+      'clear-tiles', 'cull-count', 'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
+      'fixture-readback',
+    ]);
+    // Lighting and god rays need the extinction volume too.
+    expect(linearGraph.plan(ctx({ enableVolumetrics: true, enableGodRays: true }))).not.toContain('splat-lighting');
+    expect(linearGraph.plan(ctx({ enableVolumetrics: true, enableGodRays: true }))).not.toContain('god-ray-march');
+    expect(displayGraph.plan(ctx())).not.toContain('lod-spawn');
+  });
+
+  it('encode a full display frame command for command', () => {
+    const trace: string[] = [];
+    const c = ctx({
+      ...ALL_ON,
+      tsOn: true,
+      lodDispatches: [{ passSlot: 0, workgroups: 3 }, { passSlot: 1, workgroups: 1 }],
+      displayTarget: 'canvasView' as unknown as GPUTextureView,
+    });
+    const mask = displayGraph.execute(recordingEncoder(trace), c);
+    const cp = (ts: number, pipe: string, bg: string, d: string) =>
+      [`compute ts${ts}`, `  pipe ${pipe}`, `  bg0 ${bg}`, `  dispatch ${d}`, '  end'];
+    expect(trace).toEqual([
+      ...cp(0, 'lodPipe', 'lodBg0', '3'),
+      ...cp(1, 'lodPipe', 'lodBg1', '1'),
+      ...cp(5, 'clearTilesPipe', 'clearBg', '1'),
+      'clearBuffer extAccumBuf',
+      ...cp(7, 'splatExtVolPipe', 'splatExtVolBg', '16'),
+      ...cp(8, 'resolveExtVolPipe', 'resolveExtVolBg', '24,24,16'),
+      ...cp(6, 'cullCountPipe', 'cullBg', '16'),
+      ...cp(17, 'precomputeLightPipe', 'precomputeLightBg', '16'),
+      ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
+      ...cp(10, 'scatterTilesPipe', 'scatterBg', '16'),
+      ...cp(11, 'sortTilesPipe', 'sortBg', '12'),
+      ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,1'),
+      ...cp(13, 'spikeMaskPipe', 'spikeMaskBg', '1'),
+      ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
+      ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),
+      'compute ts18',
+      '  pipe autoExpClearPipe', '  bg0 autoExpClearBg', '  dispatch 1',
+      '  pipe autoExpHistPipe', '  bg0 autoExpHistBg', '  dispatch 1,1,1',
+      '  pipe autoExpAdaptPipe', '  bg0 autoExpAdaptBg', '  dispatch 1',
+      '  end',
+      'render canvasView clear a=1 ts16',
+      '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
+    ]);
+    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+    expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
+  });
+
+  it('record no timestamps and no mask bits when timing is off', () => {
+    const trace: string[] = [];
+    const mask = displayGraph.execute(
+      recordingEncoder(trace),
+      ctx({ ...ALL_ON, lodDispatches: [{ passSlot: 0, workgroups: 1 }], displayTarget: 'v' as unknown as GPUTextureView }),
+    );
+    expect(mask).toBe(0);
+    expect(trace.filter((l) => l.includes(' ts'))).toEqual([]);
+  });
+
+  it('end the linear graph in an untimed compose and an aligned copy, and the fixture graph in a buffer copy', () => {
+    const linTex = { createView: () => 'linView', toString: () => 'linTex' } as unknown as GPUTexture;
+    const trace: string[] = [];
+    linearGraph.execute(
+      recordingEncoder(trace),
+      ctx({ tsOn: true, linearTarget: linTex, linearReadback: { buffer: 'rb' as unknown as GPUBuffer, bytesPerRow: 1024 } }),
+    );
+    expect(trace.slice(-6)).toEqual([
+      'render linView clear a=0',
+      '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
+      'copyTextureToBuffer linTex -> rb row 1024 rows 48 64x48',
+    ]);
+    const fx: string[] = [];
+    fixtureGraph.execute(recordingEncoder(fx), ctx({ fixtureReadback: { buffer: 'rb' as unknown as GPUBuffer, bytes: 4096 } }));
+    expect(fx.at(-1)).toBe('copyBufferToBuffer fgEmissionBuf@0 -> rb@0 4096');
+  });
+
+  it('name the readback taps as graph outputs', () => {
+    expect(displayGraph.tap('display').resource).toBe('displayTarget');
+    expect(linearGraph.tap('raster').resource).toBe('linearReadback');
+    expect(linearGraph.tap('scene').resource).toBe('linearReadback');
+    expect(fixtureGraph.tap('fixture-raster').resource).toBe('fixtureReadback');
+    // The compose shader's stage word: 1 selects the raster tap, 0 the scene.
+    expect(LINEAR_TAPS.raster.stageWord).toBe(1);
+    expect(LINEAR_TAPS.scene.stageWord).toBe(0);
+  });
+});
+
+describe('pass graph validation', () => {
+  const noop = (): void => {};
+  const p = (name: string, reads: string[], writes: string[]): PassDecl<TimedContext> => ({ name, reads, writes, encode: noop });
+  const res = { up: { kind: 'buffer', origin: 'upload' }, a: { kind: 'buffer', origin: 'pass' } } as const;
+
+  it('accepts reads of uploads and of resources written earlier', () => {
+    expect(() => new PassGraph('ok', res, [p('w', ['up'], ['a']), p('r', ['a'], [])], { out: { resource: 'a' } })).not.toThrow();
+  });
+
+  it.each([
+    ['an undeclared resource', [p('w', ['nope'], [])], {}, /undeclared resource 'nope'/],
+    ['a read before its writer', [p('r', ['a'], []), p('w', [], ['a'])], {}, /reads 'a' before any pass writes it/],
+    ['a duplicate pass', [p('w', [], ['a']), p('w', [], ['a'])], {}, /duplicate pass 'w'/],
+    ['a tap nothing writes', [p('r', ['up'], [])], { out: { resource: 'a' } }, /tap 'out' reads 'a'/],
+  ])('rejects %s', (_label, passes, taps, msg) => {
+    expect(() => new PassGraph<TimedContext>('bad', res, passes, taps as Record<string, { resource: string }>)).toThrow(msg);
+  });
+
+  it('declares every frame resource it binds', () => {
+    for (const g of [displayGraph, linearGraph, fixtureGraph, lodWarmupGraph]) {
+      for (const pass of g.passes) {
+        for (const r of [...pass.reads, ...pass.writes]) expect(FRAME_RESOURCES).toHaveProperty(r);
+      }
+    }
+  });
+});
