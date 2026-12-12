@@ -163,7 +163,7 @@ fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)
 // individual layers before integrating the displaced source.
 fn scatter(p: vec2i, axis: vec2i) {
   if (any(p>=size())) { return; }
-  let sigma = vec3f(55.0/cfg[0].z);
+  let sigma = vec3f(85.0/cfg[0].z);
   dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
 }
 @compute @workgroup_size(8,8)
