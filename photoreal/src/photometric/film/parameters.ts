@@ -112,6 +112,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(7,...p.mtf50,lens.aberrationUm!);
   const base = stock.base;
   put(8,...p.halo,base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
+  // Support travel (µm), index, bare pressure plate and FD field model.
+  put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(stock.id==='cinestill'),+(lens.focalMm===50));
   put(9,...p.rms,frame.frame);
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor
