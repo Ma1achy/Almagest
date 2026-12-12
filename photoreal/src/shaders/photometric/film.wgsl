@@ -134,20 +134,25 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
   }
   return acc/norm;
 }
+// Two-scale photographic core. At a fixed density isophote the PSF falls
+// as 10^(0.4 Δm). Fit a Gaussian mixture to King & Raff (1977) Table I
+// blue, 30–300 µm, with the fixed outer wings below and σ_core=9.7 µm.
+// Width ratio 29.423/9.7 and mass .212 are a plate-derived approximation
+// to King's intermediate falloff. Scale with the actual lens/film core.
 // The intermediate scattered light remains in its incident layer.
 // A luminance-only convolution would leak IR into both visible records.
 @compute @workgroup_size(8,8)
 fn veil_x(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
   if (any(p>=size())) { return; }
-  dst[idx(p)] = vec4f(blur(p,vec2i(1,0),vec3f(32.0/cfg[0].z),vec3f(0)),1);
+  dst[idx(p)] = vec4f(blur(p,vec2i(1,0),3.0333*spread(),vec3f(0)),1);
 }
 @compute @workgroup_size(8,8)
 fn veil_y(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
   if (any(p>=size())) { return; }
-  let diffuse = blur(p,vec2i(0,1),vec3f(32.0/cfg[0].z),vec3f(0));
-  dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.008),1);
+  let diffuse = blur(p,vec2i(0,1),3.0333*spread(),vec3f(0));
+  dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.212),1);
 }
 fn lens(p: vec2i, axis: vec2i) {
   if (any(p>=size())) { return; }
@@ -268,7 +273,6 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   // King (1971, PASP 83, 199): about 5% in three decades of
   // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
   // around the core with unit-mass discs, conserving the rest locally.
-  // The intermediate scatter width and 0.8% strength are estimates.
   let near = disc(p,r*.5,0.0,false);
   let critical = disc(p,r,0.0,false);
   let far = disc(p,r*2.0,0.0,false);
