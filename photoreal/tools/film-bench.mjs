@@ -38,7 +38,7 @@ try {
           id:'portra',cdPerUnit:1,skyCd:0,seconds:1,fNumber:1.8,automatic:false,
           tracking:true,crop:1,frame:714,...patch,
         });
-        if(tap) enc.copyBufferToBuffer(pass[tap],0,read,0,pass[tap].size);
+        if(tap && tap!=='scan') enc.copyBufferToBuffer(pass[tap],0,read,0,pass[tap].size);
         device.queue.submit([enc.finish()]);
         if(name) await window.save(name,canvas.toDataURL());
         if(tap==='scan') {
