@@ -1,6 +1,128 @@
 # Measuring the photoreal deep field
 
-## What disappeared
+## Round two — the population behind the counts
+
+The measurements below supersede the Gaussian-shell results in the historical
+section. The selection remains HDF-S F606W 23.5–28.5 with the same 1,313,400
+sources/deg² and smooth count slope. A separate extrapolation from 21.5 to
+23.5 adds about 1% by number. It affects the total flux appreciably.
+
+### Model and assumptions
+
+* Sample 0.1 mag strata. Within each, weight template and redshift by
+  comoving volume times a single Schechter mass function per dex evaluated
+  at the mass required by the observed magnitude. The mass-to-magnitude
+  Jacobian is constant for each template. The evolving knees near log M=10.7,
+  faint slopes and declining normalisations are **model choices** guided by
+  [Tomczak et al. 2014](https://arxiv.org/abs/1309.5972), extrapolated outside
+  their mass range and beyond z=3. The marginal counts are imposed, so this is
+  not an independent prediction of N(m).
+* The 12 spectra use broken power laws, a 4000 Å break, wavelength-dependent
+  dust, approximate Lyα forest transmission and a Lyman limit. Integrate the
+  redshifted spectra with the registered filter weights. Custom monochromatic
+  probes sample directly. Adopt M/L in V of 3/(1+z) for passive galaxies and
+  0.72/(1+z)^1.15 for star-formers. The continuum and dust weights were tuned
+  using XDF. Flux in each band is F606W flux times its response ratio.
+  With flat Ωm=0.3 and H0=70, DL=DA(1+z)² gives bolometric surface brightness
+  scaling (1+z)^−4, with one bandwidth factor restored for fν
+  ([Hogg 1999](https://arxiv.org/abs/astro-ph/9905116)). Applying dimming
+  again in the shader would double count it.
+* Draw semi-major half-light radii with the slopes, normalisations and
+  log scatter in [van der Wel et al. 2014, Table 1](https://arxiv.org/pdf/1404.2844#page=14).
+  Hold the last bin above z=3 and bound radii to 0.025–1.65″. Inclinations are
+  isotropic with a type-dependent thickness. Approximate Sérsic curves with
+  positive Gaussian mixtures, regularise subpixel axes, and truncate at
+  max(4.5 Re, 2.3 pixels). Expect small integrated-flux errors from truncation
+  and sampling. Spiral modulation averages to zero azimuthally. Knots share
+  up to 35% of the light. The irregular probability increases with z.
+* Three independent angular density fluctuations modulate all size classes.
+  For a grid of side L, the covariance is proportional to the product over
+  axes of max(0,1−|Δx|/L). The sum at L=3,9,27″ produces projected groups.
+  Finite voxel occupancy suppresses very close pairs. This is a projected
+  correlation model without common halo redshifts. A softened 0.5″ isothermal
+  deflection with 2″ core assumes distant sources. An enabled explicit lens
+  replaces it. The unlensed Galactic point population uses a nominal
+  1,750/deg² with Planck colours and the camera's existing pupil PSF.
+  Ideal optics do not add artificial spikes.
+
+### Survey checks
+
+From photoreal, run the following with Chrome WebGPU, NumPy, SciPy and Pillow.
+
+```sh
+R="$LAB/galaxy-splat-references/segmented/fields"
+O="$LAB/galaxy-splat-scratch/feedback/deepfield/r2"
+mkdir -p "$O"
+npx vite-node tools/field-render.ts
+python3 tools/field-compare.py "$R" "$O" > "$O/statistics.txt"
+```
+
+The WebGPU probe evaluates the galaxy shells alone at 0.03″/px. It uses one
+sky seed in both filter sets. Compare the central 27″ crops with the
+[HUDF XDF](https://archive.stsci.edu/prepds/xdf/) and
+[JADES DR2](https://archive.stsci.edu/hlsp/jades) cutouts. The two survey
+pointings differ. Photometry uses the full 76.8″ and 46.08″ squares.
+Use ACS AB zero points 25.937, 26.489, 25.652 and convert JWST MJy/sr with
+pixel solid angle. Approximate the PSFs by Gaussian σ=1.35 and 0.85 pixels.
+Match the robust RMS after two-pixel Gaussian smoothing independently in
+each band to within 0.1%. The noise correlation and PSF wings still differ.
+
+Build catalogues from the images with identical 5σ local peak selection,
+0.48″ radius apertures, local sky subtraction and positive red flux.
+Fit circular PSF-convolved Sérsic growth curves in nine apertures to 0.54″.
+These fits are coarse concentration estimates. Blends, split knots, stars
+in the survey and the radius ceiling of 0.7″ can bias them. The curated
+segmented class counts would be selection biased for this comparison.
+
+Each pair below gives **survey / simulation**. Columns show detections,
+median circular Re in arcseconds and median selection-band minus red AB
+colour. XDF uses F606W−F814W and JADES uses F150W−F200W.
+
+| Magnitude | XDF N | Re | Colour | JADES N | Re | Colour |
+|---|---:|---:|---:|---:|---:|---:|
+| 21.5–23.5 | 5/5 | .19/.42 | 1.56/.43 | 12/18 | .32/.28 | .28/.36 |
+| 23.5–24.5 | 17/31 | .28/.32 | .33/.35 | 10/19 | .45/.32 | .11/.29 |
+| 24.5–25.5 | 54/45 | .42/.25 | .46/.39 | 30/33 | .25/.25 | .11/.33 |
+| 25.5–26.5 | 125/78 | .32/.25 | .27/.35 | 53/64 | .22/.19 | .06/.20 |
+| 26.5–27.5 | 189/166 | .19/.18 | .17/.31 | 65/83 | .19/.19 | .06/.12 |
+| 27.5–28.5 | 273/256 | .17/.17 | .15/.32 | 149/36 | .22/.18 | .05/.07 |
+
+| Catalogue | n=0.65, 1, 1.8, 3.8 for m<26.5 | w(0.6–1.5, 1.5–3, 3–6, 6–12″) |
+|---|---|---|
+| XDF | 26, 56, 90, 30 | .802, .104, .003, −.033 |
+| Model ACS | 13, 45, 88, 13 | .232, .217, .050, .035 |
+| JADES | 15, 30, 43, 21 | .280, .002, .007, .026 |
+| Model NIRCam | 22, 36, 68, 8 | .370, .147, −.044, −.041 |
+
+The pair estimator is DD/RR−1 with analytic square-window edge correction.
+Small-field variance is substantial. The simulation misses XDF's strongest
+close-pair excess, underproduces high concentrations, and has a redder
+faint optical median. Its F606W cut excludes many objects visible only in
+the infrared. The JADES faint bin shows the consequence most clearly.
+The CSV catalogues and percentile ranges accompany the sheets.
+
+### Viewer regression
+
+The original paired scene-peak procedure still runs before optics and
+detector noise. It counts local maxima, including stars and knots. Blending
+has the opposite effect at phone resolution. The number of galaxies drawn
+per solid angle is independent of resolution.
+
+| View | Expected galaxies, 23.5–28.5 | Peaks | Δ scene flux, nMgy |
+|---|---:|---:|---:|
+| Desktop launch | 585 | 698 | 16.78 |
+| Desktop Cinematic | 1674 | 1675 | 57.08 |
+| Chrome phone launch | 792 | 739 | 28.61 |
+| Chrome phone Cinematic | 2264 | 1791 | 85.98 |
+
+The 195 × 422 phone Cinematic tap recovers 79% of the expected count.
+The phone check uses DPR 3 emulation. The desktop WebGPU regression also
+checks for excess pairs at 0.6–1.5″ relative to 6–12″. Unit tests cover
+the marginal counts, sizes, colours, dropouts, Sérsic mix and evolution.
+
+## Historical measurements at ea5cf88
+
+### What disappeared
 
 The launch spiral and Ideal space camera have the same angular framing. At
 4ade563 the farthest shell put one candidate per ~1,305″ cell (radius 158 in
@@ -38,7 +160,7 @@ pencil beam and magnitude range, with no completeness correction. The nearer
 shells retain their older relative model. Coarse fly pixels transition to the
 integrated count-law mean with a representative colour at 1.25–1.75″/px.
 
-## Paired measurements
+### Paired measurements
 
 Toggle only enableDeepField with detectorFrame 12 for linear readbacks,
 subtract off from on in F606W, and count strict eight-neighbour maxima above
@@ -84,7 +206,7 @@ Phone after gave 58 / 10 / 128 at tier 0 and 49 / 6 / 98 at tier 2
 (88 × 192) gave 32 / 1 / 66. At this sampling the smallest galaxies blend.
 The default Ideal ACES look still hides many faint sources.
 
-## Cinematic is a creative display choice
+### Cinematic is a creative display choice
 
 [Webb’s First Deep Field](https://science.nasa.gov/asset/webb/webbs-first-deep-field-nircam-compass-image/)
 combines filter exposures spanning 12.5 hours to show a foreground cluster and

@@ -1,3 +1,4 @@
+import { fieldBytes, fieldTable } from './deep-field';
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
 import { filmCamera } from './film/camera';
@@ -426,6 +427,8 @@ export class RenderResources {
 
   // Persistent GPU uniform & LUT buffers
   private obsBuf: GPUBuffer | null = null;
+  private fieldBuffer!: GPUBuffer;
+  private fieldKey = '';
   private skyExtraBuf: GPUBuffer | null = null;
   private volUniformBuf: GPUBuffer | null = null;
   private camOpticsUniformBuf: GPUBuffer | null = null;
@@ -872,6 +875,11 @@ export class RenderResources {
       size: 256,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
+    this.fieldKey = '';
+    this.fieldBuffer = device.createBuffer({
+      size: fieldBytes,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
     this.skyExtraBuf = device.createBuffer({
       size: 128,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -1268,6 +1276,7 @@ export class RenderResources {
     });
 
     const skyEntries: GPUBindGroupEntry[] = [
+      { binding: 4, resource: { buffer: this.fieldBuffer } },
       { binding: 0, resource: { buffer: this.obsBuf! } },
       { binding: 1, resource: { buffer: this.skyExtraBuf! } },
       { binding: 2, resource: { buffer: this.fgEmissionBuf! } },
@@ -1369,6 +1378,13 @@ export class RenderResources {
       const bands = resolveBandWavelengthsUm({ ...obs, presentMode: 2 });
       lensSky.extraUniformF32[12] = bands[1];
       lensSky.extraUniformF32.set(bands, 16);
+    }
+    const fieldIds = obs.surveyPreset === 'custom_lambda' ? [] : obs.bandIds;
+    const fieldWaves = Array.from(lensSky.extraUniformF32.slice(16, 19));
+    const fieldKey = fieldIds.join(',') + '/' + fieldWaves.join(',');
+    if (this.fieldKey !== fieldKey) {
+      this.device.queue.writeBuffer(this.fieldBuffer, 0, fieldTable(fieldIds, fieldWaves));
+      this.fieldKey = fieldKey;
     }
     this.device.queue.writeBuffer(this.skyExtraBuf, 0, lensSky.extraUniformF32);
 

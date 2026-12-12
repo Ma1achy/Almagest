@@ -38,67 +38,126 @@ fn eval_galactic_cirrus_3d(u_dir: vec3<f32>, persp_scale: f32, lam_um: f32, seed
   return vec4<f32>(col * (wisp * amp), tau);
 }
 
-// Metcalfe et al. (2001), Table 10, HDF-S F606W, 23.5–28.5.
-// 1,313,400/deg². Approximate Vega as AB and fit dN/dm ∝ 10^(0.27m).
-// These are observed counts. Applying distance or Tolman dimming again
-// would count the cosmological attenuation twice.
-fn field_colour(z: f32, kind: u32) -> vec3f {
-  return k_corrected_3band_rgb(z, kind) / eval_galaxy_sed_at_band(z, kind, 0.580926);
+// Table header: three (offset, length, deg^-2, maximum Re) rows and
+// mean radiance. Each source occupies two rows (see deep-field.ts).
+
+// Cox process. The covariance of each randomly occupied cell grid is
+// proportional to its overlap volume prod(max(1-|delta_i|/L,0)).
+// Combine three scales with decreasing variance to approximate a falling w(theta).
+fn contrast(p: vec3f, scale: f32, seed: u32) -> f32 {
+  let cell = vec3i(floor(p/scale));
+  return select(-0.5,2.0,u32_to_u01(pcg3d_voxel(cell.x,cell.y,cell.z,seed).x)<0.2);
 }
 
-fn faint_field(dir: vec3f, density: f32, seed: u32) -> vec3f {
-  let pitch = sqrt(obs.flux_cfg.x);
-  let resolved = 1.0 - smoothstep(1.25, 1.75, pitch);
-  // At wide fly fields integrate the same count law instead of aliasing
-  // point samples. Mean reference-band flux per arcsec² times a proxy SED.
-  let mean = 0.003040826 * density * field_colour(1.2, 1u);
-  if (resolved == 0.0) { return mean; }
+fn field_gauss(uv: vec2f, axes: vec2f, pitch: f32) -> f32 {
+  let v = max(vec2f(0.26*pitch*pitch),axes*axes+vec2f(pitch*pitch/12.0));
+  return 0.15915494*exp(-0.5*dot(uv,uv/v))*inverseSqrt(v.x*v.y);
+}
 
-  // A unit-thick spherical shell has R² candidate voxels per steradian.
-  // Hash world coordinates so the same sources survive zoom, roll and
-  // tier changes. Additional density adds independent layers.
-  let radius = 100000.0;
-  let rate = density * 1313400.0 * 3282.80635 / (radius * radius);
-  let pos = dir * radius;
-  let reach = 0.51 * abs(dir) + vec3f(4.0 * max(0.32, 0.55*pitch) * radius / 206264.806);
-  let lo = vec3i(floor(pos - reach));
-  let hi = vec3i(floor(pos + reach));
+// Nonnegative Gaussian mixtures fitted to the enclosed Sersic light,
+// convolved component by component with the detector pixel response.
+fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f32 {
+  let axes = re*vec2f(1,shape.x);
+  let n = shape.y;
+  let a = field_gauss(uv,axes*.68,pitch);
+  let b = field_gauss(uv,axes*1.2,pitch);
+  var light = .572*a + .428*b;
+  if (n>.8) {
+    let c = field_gauss(uv,axes*.32,pitch);
+    let d = field_gauss(uv,axes*2.3,pitch);
+    light = .104*c+.386*a+.463*b+.047*d;
+    if (n>1.5) {
+      let e = field_gauss(uv,axes*.09,pitch);
+      light = .032*e+.183*c+.271*a+.311*b+.203*d;
+      if (n>3.0) { return 1.035*(.117*e+.205*c+.181*a+.207*b+.290*d); }
+    }
+  }
+  let detail = smoothstep(.8,2.5,re/pitch);
+  if (detail>0.0) {
+    let u = uv/axes;
+    if (shape.z>0.5) {
+      // Three displaced knots, sharing a fixed fraction of total flux.
+      var knots = 0.0;
+      for(var k=0; k<3; k++) {
+        let t = phase + (2.4+.65*sin(phase*5.0))*f32(k);
+        let centre = axes*vec2f(cos(t),sin(t))*(.4+.46*f32(k)+.21*sin(7.0*t));
+        knots += field_gauss(uv-centre,vec2f(.15*re),pitch);
+      }
+      light = mix(light,knots/3.0,.35*detail);
+    } else {
+      // Zero angular mean at each radius. Suppress unresolved structure.
+      let r = length(u);
+      let az = atan2(u.y,u.x+1e-7)*select(-1.0,1.0,phase>3.141593);
+      light *= 1.0+.68*detail*smoothstep(.35,1.0,r)*cos(2.0*az-5.0*log(1.0+r)+phase);
+    }
+  }
+  return light;
+}
+
+fn field_shell(dir: vec3f, pitch: f32, density: f32, seed: u32, radius: f32, cohort: u32) -> vec3f {
+  let row = field[cohort];
+  let stars = cohort==3u;
+  let rate = select(density*row.z,1750.0,stars)*3282.80635/(radius*radius);
+  let pos = dir*radius;
+  let extent = max(4.5*row.w,2.3*pitch);
+  let reach = .52*abs(dir)+vec3f(.02+extent*radius/206264.806);
+  let lo = vec3i(floor(pos-reach));
+  let hi = vec3i(floor(pos+reach));
   var sky = vec3f(0);
-  for (var layer = 0u; f32(layer) < rate; layer++) {
-    for (var z = lo.z; z <= hi.z; z++) {
-      for (var y = lo.y; y <= hi.y; y++) {
-        for (var x = lo.x; x <= hi.x; x++) {
-          let h = pcg3d_voxel(x,y,z,seed + layer);
-          if (u32_to_u01(h.x) >= rate - f32(layer)) { continue; }
+  let layers = ceil(rate*select(3.4,1.0,stars));
+  for (var layer=0u; f32(layer)<layers; layer++) {
+    for (var z=lo.z; z<=hi.z; z++) {
+      for (var y=lo.y; y<=hi.y; y++) {
+        for (var x=lo.x; x<=hi.x; x++) {
+          let h = pcg3d_voxel(x,y,z,seed+layer+cohort*821u);
+          let toss = u32_to_u01(h.x)*layers/rate;
+          if (toss>select(3.4,1.0,stars)) { continue; }
           let a = pcg3d_sky(h.x,h.y,h.z);
-          let q = vec3f(f32(x),f32(y),f32(z)) + vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
+          let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
           let r = length(q);
-          if (abs(r-radius) >= 0.5) { continue; }
+          if (abs(r-radius)>=.5) { continue; }
           let centre = q/r;
           let delta = (dir-centre)*206264.806;
-          let mag = 23.5 + log2(mix(1.0,22.387211,u32_to_u01(a.y))) / (0.27*log2(10.0));
-          let b = pcg3d_sky(a.x,a.y,a.z);
-          // Illustrative elliptical Gaussian profiles in arcsec. Convolve
-          // with pixel variance, regularising undersampled minor axes.
-          let size = (0.10 + 0.17*u32_to_u01(a.z))*exp2(-0.24*(mag-24.0));
-          let axes = size * vec2f(1.0,0.32 + 0.68*u32_to_u01(b.x));
-          let sigma = max(vec2f(0.55*pitch),sqrt(axes*axes + vec2f(pitch*pitch/12.0)));
-          if (dot(delta,delta) > 16.0*sigma.x*sigma.x) { continue; }
-          let pole = select(vec3f(0,0,1),vec3f(1,0,0),abs(centre.z)>0.9);
+          let dist = dot(delta,delta);
+          if (dist>extent*extent) { continue; }
+          if (stars) {
+            // High-latitude MW point sources. Optics supplies the pupil PSF.
+            let mag = 21.0+5.5*sqrt(u32_to_u01(a.y));
+            let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
+            let c = 14388.0/(3100.0+4700.0*u32_to_u01(a.z));
+            let colour = pow(vec3f(.59)/l,vec3f(3))*(exp(c/.59)-1.0)/(exp(vec3f(c)/l)-1.0);
+            sky += colour*pow(10.0,.4*(22.5-mag))*field_gauss(vec2f(sqrt(dist),0),vec2f(0),pitch);
+            continue;
+          }
+          let idx = u32(row.x)+2u*min(u32(row.y)-1u,u32(u32_to_u01(a.y)*row.y));
+          let source = field[idx];
+          let limit = max(4.5*source.w,2.3*pitch);
+          if (dist>limit*limit) { continue; }
+          let p = centre*206264.806;
+          let modulator = 1.0+.83*contrast(p,3,seed)+.26*contrast(p,9,seed+17u)+.11*contrast(p,27,seed+31u);
+          if (toss>modulator) { continue; }
+          let pole = select(vec3f(0,0,1),vec3f(1,0,0),abs(centre.z)>.9);
           let t = normalize(cross(centre,pole));
-          let theta = 3.14159265*u32_to_u01(b.y);
-          let axis = t*cos(theta) + cross(centre,t)*sin(theta);
-          let uv = vec2f(dot(delta,axis),dot(delta,cross(centre,axis)))/sigma;
-          let r2 = dot(uv,uv);
-          if (r2 > 16.0) { continue; }
-          let kind = select(1u,2u,u32_to_u01(b.z)>0.65);
-          let redshift = 0.3 + (mag-23.5)*0.24 + u32_to_u01(b.z);
-          let flux = pow(10.0,0.4*(22.5-mag));
-          sky += field_colour(redshift,kind)*flux*exp(-0.5*r2)/(6.2831853*sigma.x*sigma.y);
+          let theta = 3.14159265*u32_to_u01(a.z);
+          let axis = t*cos(theta)+cross(centre,t)*sin(theta);
+          let uv = vec2f(dot(delta,axis),dot(delta,cross(centre,axis)));
+          let phase = 6.2831853*u32_to_u01(pcg3d_sky(a.x,a.y,a.z).x);
+          sky += source.rgb*field_profile(uv,source.w,field[idx+1u],pitch,phase);
         }
       }
     }
   }
+  return sky;
+}
+
+fn faint_field(dir: vec3f, density: f32, seed: u32) -> vec3f {
+  let pitch = sqrt(obs.flux_cfg.x);
+  let resolved = 1.0-smoothstep(1.25,1.75,pitch);
+  let mean = field[3].rgb*density;
+  if (resolved==0.0) { return mean; }
+  let sky = field_shell(dir,pitch,density,seed,101000,0u)
+          + field_shell(dir,pitch,density,seed,69000,1u)
+          + field_shell(dir,pitch,density,seed,18000,2u);
   return mix(mean,sky,resolved);
 }
 
@@ -322,6 +381,13 @@ fn scene_background_sky(
       dir_bg_near = pixel_to_world_dir(p_px - alpha_px * 0.30);
     }
 
+    // Softened isothermal halo (sigma_v ~140 km/s, distant sources).
+    // Use the full ray trace instead whenever the explicit lens is active.
+    if (obs.lens_cfg0.x<.5) {
+      let pitch = sqrt(obs.flux_cfg.x);
+      let d = (p_px-u_sky.lens_centre.xy)*pitch;
+      dir_bg_inf = pixel_to_world_dir(p_px-.5*d/(pitch*sqrt(dot(d,d)+4.0)));
+    }
     let web_inf = eval_cosmic_web_3d(dir_bg_inf, seed ^ 0x10203040u);
     let hit_web_mid = intersect_world_shell_3d(eye_3d, dir_bg_mid, 152.0);
     let web_mid = eval_cosmic_web_3d(hit_web_mid.u_dir, seed ^ 0x50607080u);

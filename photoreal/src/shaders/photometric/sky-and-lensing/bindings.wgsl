@@ -45,6 +45,7 @@ struct CameraOpticsUniform {
 @group(0) @binding(1) var<uniform> u_sky: SkyLensExtraUniform;
 @group(0) @binding(2) var<storage, read> fg_emission: array<vec4<f32>>;
 @group(0) @binding(3) var<storage, read> fg_trans: array<vec4<f32>>;
+@group(0) @binding(4) var<storage,read> field: array<vec4f>;
 @group(0) @binding(6) var t_turb3d: texture_3d<f32>;
 @group(0) @binding(7) var s_turb3d: sampler;
 @group(0) @binding(8) var<uniform> u_vol: VolumetricUniform;
