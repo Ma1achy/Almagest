@@ -202,30 +202,31 @@ fn hash(v: vec3u) -> vec3u {
 fn develop(h: vec3f,p: vec2i) -> vec3f {
   let x = clamp((log(max(h,vec3f(1e-10)))*0.43429448+5.0)*32.0,vec3f(0),vec3f(256));
   var d = vec3f(0);
-  // Sample in micrometres so changing the exposure never changes the roll.
-  let key = vec3u(bitcast<vec2u>(vec2i(floor(um(p)))),u32(cfg[9].w));
-  let columns = hash(hash(key)+key.yzx) & vec3u(4095);
-  var grain = vec3f(0);
+  let radius = i32(cfg[787].x);
+  var noise = vec3f(0);
+  for (var y= -radius;y<=radius;y++) {
+    for (var x= -radius;x<=radius;x++) {
+      let r2 = x*x+y*y;
+      if (r2>radius*radius) { continue; }
+      let key = vec3u(bitcast<vec2u>(vec2i(floor(um(p+vec2i(x,y))))),u32(cfg[9].w));
+      let z = (hash(hash(key)+key.yzx) & vec3u(4095))+vec3u(129);
+      noise += cfg[788+r2].x*vec3f(grains[z.x].x,grains[z.y].x,grains[z.z].x);
+    }
+  }
   for (var k=0; k<3; k++) {
     let i = 16+i32(x[k]);
     d[k] = mix(cfg[i][k],cfg[i+1][k],fract(x[k]));
     let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0 || cfg[14].x>0.0);
     let a = clamp(net*64.0,0.0,127.999);
-    let j = 4096*i32(a)+i32(columns[k]);
-    let fluctuation = mix(grains[j],grains[j+4096],fract(a));
-    grain[k] = select(fluctuation.y,fluctuation.x,cfg[10].y>0.0);
-  }
-  let aperture = 42.5389/max(3.0,cfg[0].z);
-  if (cfg[14].w>0.0) {
-    // Vision3 500T chart gives sigma_D vs absolute dye density. Use
-    // the same deviate at unit net density to preserve the roll.
-    for (var k=0; k<3; k++) {
+    let j = i32(a);
+    let scale = mix(grains[j],grains[j+1],fract(a));
+    var rms = select(scale.y,scale.x,cfg[10].y>0.0)*cfg[9][k]*0.001;
+    if (cfg[14].w>0.0) {
       let u = clamp(d[k]*64.0,0.0,255.999);
-      let i = 530+i32(u);
-      d[k] += grains[64*4096+i32(columns[k])].y*mix(cfg[i][k],cfg[i+1][k],fract(u))*aperture;
+      let l = 530+i32(u);
+      rms = mix(cfg[l][k],cfg[l+1][k],fract(u));
     }
-  } else {
-    d += grain*cfg[9].xyz*0.001*aperture;
+    d[k] += rms*noise[k];
   }
   return select(d,d.rrr,cfg[10].y>0.0);
 }
@@ -315,11 +316,21 @@ fn fullscreen(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 }
 @fragment
 fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let d = src[idx(vec2i(pos.xy))].rgb;
+  // Fixed scan. Shot noise in transmitted/reflected light and equivalent
+  // dark/read noise. Estimated 100 ke- white, 30 e- read per sample.
+  let key = vec3u(vec2u(pos.xy),u32(cfg[9].w)^0xf381937bu);
+  let u = (vec3f(hash(hash(key)))+0.5)/4294967296.0;
+  let v = vec3f(hash(key.zxy))/4294967296.0;
+  let z = sqrt(-2.0*log(u))*cos(6.2831853*v);
+  var d = src[idx(vec2i(pos.xy))].rgb;
+  let signal = select(exp(-2.302585*d),d,cfg[10].x>0.0);
+  let scanLight = max(vec3f(1e-5),signal+z*sqrt(signal*100000.0+900.0)/100000.0);
+  if (cfg[10].x==0.0) { d = -log(scanLight)*0.43429448; }
+  else { d = scanLight; }
   // Residual indicator dye clears as the image emerges through the cover.
   var rgb = mix(0.85*d+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
   if (cfg[14].x>0.0) {
-    rgb = exp(-2.302585*d); // Positive transparency, Status A
+    rgb = scanLight; // Positive transparency, Status A
   } else if (cfg[10].x==0.0) {
     var net = (d-cfg[11].rgb)/(cfg[12].rgb-cfg[11].rgb);
     if (cfg[10].y==0.0) {
@@ -332,6 +343,9 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let printLight = pow(max(net,vec3f(0)),vec3f(2.6));
     rgb = printLight/(4.55556+printLight)+0.001;
   }
+  // Density coordinates retain a finite paper black. Include output
+  // quantisation dither so even a flat toe survives an 8-bit preview.
+  rgb += (u-0.5)/3294.6;
   rgb = clamp(rgb,vec3f(0),vec3f(1));
   // D65 linear sRGB to Display P3 before their shared transfer function.
   if (cfg[10].w>0.0) {

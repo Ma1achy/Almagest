@@ -51,7 +51,10 @@ export function compileDevice(doc: typeof documents[number], parts: (Medium | Ha
   return {lens, body, stock, mono, reflection};
 }
 
+// The ECN-2 proxy has very different channel variances. Preserve them
+// instead of treating the red trace as the whole 800T emulsion.
 const devices = new Map(documents.map(doc => [doc.id, compileDevice(doc)]));
+devices.get('cinestill')!.stock.grain = catalogue.vision3_500t_remjet.grain;
 // Reuse the AE-1 document with a different cassette. Instax is a
 // reflection part without a compatible camera in this library.
 export const stockOptions: Record<string,string> = {};
@@ -137,27 +140,21 @@ function covariance(d: number) {
 const unit = covariance(1);
 export const grainTable = Float32Array.from({length: 129}, (_, i) => Math.sqrt(covariance(i/64)/unit));
 
-// Precompute one density-indexed texture of fluctuation samples, shared by
-// all rolls. Each column keeps its random deviate through the whole wedge.
-// This is the large-aperture limit, not a resolved silver micrograph.
+// Density envelopes followed by a common antithetic Gaussian table.
 export function grainTexture() {
-  const width = 4096;
-  const field = new Float32Array(width*grainTable.length*2);
+  const field = new Float32Array((129+4096)*2);
+  for (let y=0;y<grainTable.length;y++) {
+    field[2*y] = Math.max(.13,grainTable[y]!);
+    field[2*y+1] = Math.max(.13,Math.sqrt(y/64));
+  }
   let state = 42613;
   const random = () => {
     state = (Math.imul(1664525,state)+1013904223) >>> 0;
     return (state+.5)/4294967296;
   };
-  for (let x=0;x<width;x+=2) {
-    const z = Math.sqrt(-2*Math.log(random()))*Math.cos(2*Math.PI*random());
-    for (let y=0;y<grainTable.length;y++) {
-      const i = 2*(y*width+x);
-      field[i] = z*Math.max(.13,grainTable[y]!);
-      field[i+1] = z*Math.max(.13,Math.sqrt(y/64));
-      // Antithetic pairs avoid biasing the scanner black point.
-      field[i+2] = -field[i]!;
-      field[i+3] = -field[i+1]!;
-    }
+  for (let x=129;x<129+4096;x+=2) {
+    field[2*x] = Math.sqrt(-2*Math.log(random()))*Math.cos(2*Math.PI*random());
+    field[2*x+2] = -field[2*x]!;
   }
   return field;
 }

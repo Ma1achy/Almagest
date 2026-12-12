@@ -29,6 +29,36 @@ export function transfer(temperatureC: number, minutes: number) {
   return [...fractions,Math.exp(-time/155)];
 }
 
+// Fit to a windowed 35 mm 400T scan (freefilmgrain.org/grain/35mm-400t,
+// frame zero, assumed 24.9 mm width). Difference of Gaussians models
+// the combined cloud + reader response, including low frequency rejection.
+// Silver has no dye diffusion: estimated 10 µm FWHM clumps. Normalise the
+// convolved white field through the same circular aperture as Kodak RMS.
+export function grainKernel(pitch: number, silver: boolean) {
+  const radius = Math.min(14, Math.floor((silver ? 14 : 49)/pitch));
+  const kernel = new Float32Array(radius*radius+1);
+  const gaussian = (r2:number, sigma:number) => Math.exp(-.5*r2*pitch*pitch/sigma**2)/sigma**2;
+  for (let i=0;i<kernel.length;i++) {
+    kernel[i] = silver ? gaussian(i,4.25) : gaussian(i,11.56)-.9105*gaussian(i,14.15);
+  }
+  // Discretise the 48 µm aperture using fractional area at its boundary.
+  const n = Math.ceil(24/pitch);
+  const width = 2*(radius+n)+1;
+  const response = new Float64Array(width*width);
+  let area = 0;
+  for (let y=-n;y<=n;y++) for (let x=-n;x<=n;x++) {
+    const a = Math.min(1,Math.max(0,24/pitch+.5-Math.hypot(x,y)));
+    if (!a) continue;
+    area += a;
+    for (let j=-radius;j<=radius;j++) for (let i=-radius;i<=radius;i++) {
+      const k = i*i+j*j;
+      if (k<kernel.length) response[(y+j+n+radius)*width+x+i+n+radius]! += a*kernel[k]!;
+    }
+  }
+  const norm = area/Math.sqrt(response.reduce((s,v)=>s+v*v,0));
+  return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
+}
+
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
   const {lens,body,stock,reflection,mono} = filmDevice(frame.id);
   const {params:p} = stock;
@@ -41,8 +71,11 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const f = reflection ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
-  const data = new Float32Array(4*(16+771));
+  const data = new Float32Array(4*1024);
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
+  const {radius,weights} = grainKernel(Math.max(pitch,2),mono);
+  put(787,radius);
+  for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
   put(0,width,height,pitch,diagonal);
   put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
   const bulb = body.bulb && seconds > body.shutterS![1]!;
