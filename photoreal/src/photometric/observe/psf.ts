@@ -86,6 +86,35 @@ function diffractionRadius(camera: PhysicalCameraConfig, lambda: number, scale: 
   return (0.206264806247 * lambda * 128) / (camera.apertureDiameterM * scale);
 }
 
+// ACS Instrument Handbook §5.6.1, central WFC pixel response at 400, 550
+// and 800 nm. Interpolate the neighbour fractions, holding the endpoints
+// outside the tabulated range. The centre retains the remaining charge.
+// https://hst-docs.stsci.edu/acsihb/chapter-5-imaging/5-6-acs-point-spread-functions
+export function acsPixelResponse(um: number) {
+  const blue = Math.max(0, Math.min(1, (0.55 - um) / 0.15));
+  const red = Math.max(0, Math.min(1, (um - 0.55) / 0.25));
+  const side = 0.1 + 0.01 * blue - 0.03 * red;
+  const corner = 0.03 + 0.01 * (blue - red);
+  return { side, corner, centre: 1 - 4 * (side + corner) };
+}
+
+// Fold the stationary, linear part of charge collection into the effective
+// PSF before the finite-frame mass correction. This applies once to all
+// incident light, including scatter, before noise or saturation.
+function diffuseCharge(flux: Float64Array, n: number, um: number) {
+  const { centre, side, corner } = acsPixelResponse(um);
+  const out = new Float64Array((n - 2) ** 2);
+  for (let y = 1; y < n - 1; y++)
+    for (let x = 1; x < n - 1; x++) {
+      const i = y * n + x;
+      out[(y - 1) * (n - 2) + x - 1] =
+        centre * flux[i]! +
+        side * (flux[i - 1]! + flux[i + 1]! + flux[i - n]! + flux[i + n]!) +
+        corner * (flux[i - n - 1]! + flux[i - n + 1]! + flux[i + n - 1]! + flux[i + n + 1]!);
+    }
+  return out;
+}
+
 export function bandKernel(
   camera: PhysicalCameraConfig,
   wavelengthUm: number,
@@ -126,8 +155,12 @@ export function bandKernel(
   const support = Math.ceil(Math.max(limit, 1.25 * outer + 16 * widest, 2));
   const radius = Math.min(maxOffset, support);
   const n = 2 * radius + 1;
+  // The WFC PRF describes adjacent native pixels. A fine angular grid
+  // used to measure diffraction has no detector charge sharing.
+  const wfc = camera.presetId === 'hst_acs' && pixelScale === computeCameraPixelScaleArcsec(camera);
+  const extent = radius + Number(wfc);
   const factor = width ? Math.max(2, Math.ceil(6 / width)) : 1;
-  const reach = Math.ceil(Math.min(disc, radius + 32 * width) * factor);
+  const reach = Math.ceil(Math.min(disc, extent + 32 * width) * factor);
   let k = integratePixels(fine, (step * factor) / pixelScale, 0, 0, reach);
   for (let y = -k.radius; y <= k.radius; y++)
     for (let x = -k.radius; x <= k.radius; x++)
@@ -149,19 +182,22 @@ export function bandKernel(
         );
     normalise(k);
   }
-  const flux = new Float64Array(n * n);
+  const stride = 2 * extent + 1;
+  const incident = new Float64Array(stride * stride);
   const amplitude = fraction > 0 ? (fraction * (beta - 1)) / (Math.PI * core ** 2) : 0;
-  for (let y = -radius; y <= radius; y++)
-    for (let x = -radius; x <= radius; x++) {
-      const d = Math.hypot(x, y);
-      const halo = amplitude ? amplitude * (1 + (d / core) ** 2) ** -beta : 0;
+  for (let y = -extent; y <= extent; y++)
+    for (let x = -extent; x <= extent; x++) {
+      const halo = amplitude ? amplitude * (1 + (Math.hypot(x, y) / core) ** 2) ** -beta : 0;
       const pupil =
         Math.max(Math.abs(x), Math.abs(y)) <= k.radius
           ? k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]!
           : 0;
-      flux[(y + radius) * n + x + radius] =
-        windowWeight(d, support) * (halo + (1 - fraction) * pupil);
+      incident[(y + extent) * stride + x + extent] = halo + (1 - fraction) * pupil;
     }
+  const flux = wfc ? diffuseCharge(incident, stride, wavelengthUm) : incident;
+  for (let y = -radius; y <= radius; y++)
+    for (let x = -radius; x <= radius; x++)
+      flux[(y + radius) * n + x + radius]! *= windowWeight(Math.hypot(x, y), support);
   return normalise({ radius, flux });
 }
 

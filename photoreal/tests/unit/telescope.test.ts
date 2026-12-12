@@ -12,6 +12,7 @@ import {
   computeCameraPixelScaleArcsec,
 } from '../../src/photometric/camera-optics';
 import {
+  acsPixelResponse,
   bandKernel,
   integralImage,
   kernelBlocks,
@@ -96,6 +97,21 @@ function direct(k: Kernel, scene: Float64Array, w: number, h: number) {
 }
 
 describe('global telescope', () => {
+  it('conserves WFC charge across the handbook wavelengths and between filters', () => {
+    for (const [um, centre, side, corner] of [
+      [0.4, 0.4, 0.11, 0.04],
+      [0.55, 0.48, 0.1, 0.03],
+      [0.675, 0.56, 0.085, 0.025],
+      [0.8, 0.64, 0.07, 0.02],
+    ] as const) {
+      const response = acsPixelResponse(um);
+      expect(response.centre).toBeCloseTo(centre, 12);
+      expect(response.side).toBeCloseTo(side, 12);
+      expect(response.corner).toBeCloseTo(corner, 12);
+      expect(response.centre + 4 * (response.side + response.corner)).toBeCloseTo(1, 12);
+    }
+  });
+
   it('matches detector_psf_reference.py on shifted fine cells', () => {
     // integrate_detector_pixels(arange(25).reshape(5,5),1.8,(-.3,.4))
     const { flux } = integratePixels(
@@ -115,6 +131,20 @@ describe('global telescope', () => {
         h = 13;
       const kernels = telescopeKernels(preset);
       expect(new Set(kernels.map((k) => k.radius)).size).toBe(1);
+      if (name === 'hst') {
+        // Lone star, log age 9.58, solar metallicity, z = 0.023. Its
+        // weighted continuum should stay warm at both pixel phases.
+        const sed = [2.07916, 1, 0.51629];
+        for (const phase of [0, 0.5]) {
+          const [red, green, blue] = kernels.map(({ flux }, i) => {
+            const c = flux.length >> 1;
+            const response = flux[c]! * (1 - phase) + flux[c + 1]! * phase;
+            return sed[i]! * preset.survey.displayWeightsRgb[i]! * response;
+          });
+          expect(red!).toBeGreaterThan(green!);
+          expect(green!).toBeGreaterThan(blue!);
+        }
+      }
       for (const [band, k] of kernels.entries()) {
         // Test the actual footprint, including corners, not just the allocated extent.
         const edge = k.radius;
