@@ -136,7 +136,6 @@ export class RendererSession {
   timelinePlaying = false;
   lastTelemetry: FrameTelemetry | null = null;
   private adaptUntil = 0;
-  private settleAt = Infinity;
   private refining = false;
   private scrubSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -434,17 +433,12 @@ export class RendererSession {
    * drawn (clean, or the GPU queue is saturated and the frame is coalesced onto the next one).
    */
   frame(now: number, snapshot = false): FrameTelemetry | null {
-    const adaptive = this.renderer.gpu.renderScale < 1;
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
     if (this.dirty) this.adaptUntil = now + (film ? .85 : this.obs.adaptationTimeSec ?? .85)*5000;
     const adapting = metering && this.obs.presentMode===1 && now<this.adaptUntil;
-    // Once input stops, retain a full-quality realisation on the canvas.
-    // Explicit continuous rendering and capture retain their normal cadence.
-    const settling = snapshot || (adaptive && !this.dirty && !this.continuousRender &&
-      (now >= this.settleAt || (this.refining && this.settleAt === Infinity)));
-    if (!(this.dirty || this.refining || this.continuousRender || adapting || settling ||
-      (!adaptive && this.obs.presentMode === 1 && !this.obs.freezeDetectorNoise))) {
+    if (!(this.dirty || this.refining || this.continuousRender || adapting || snapshot ||
+      (this.obs.presentMode === 1 && !this.obs.freezeDetectorNoise))) {
       this.perfMonitor.notifyIdleTick();
       return null;
     }
@@ -462,10 +456,9 @@ export class RendererSession {
       this.interactiveScrub,
       this.paramsEpoch,
       undefined,
-      settling,
-      !settling && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
+      snapshot,
+      !snapshot && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
     );
-    this.settleAt = settling && !adapting ? Infinity : now + 220;
     this.lastTelemetry = tel;
     this.perfMonitor.recordRenderedRafFrame(
       now,

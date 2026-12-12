@@ -66,6 +66,21 @@ fn sort_run(off: u32, cnt: u32, tid: u32, wide: bool) {
   }
   workgroupBarrier();
 
+  // Small packed lists fit in a single SIMD group on common GPUs.
+  // Unique primitive indices guarantee disjoint ranks. The load barrier
+  // above is sufficient even on devices with smaller subgroups.
+  if (!wide && cnt <= 32u) {
+    if (tid < cnt) {
+      let key = sh_packed[tid];
+      var rank = 0u;
+      for (var i = 0u; i < cnt; i++) {
+        rank += u32(sh_packed[i] < key);
+      }
+      tile_entries[off + rank] = key;
+    }
+    return;
+  }
+
   let half_n = n_pow2 >> 1u;
   let num_passes = (half_n + 255u) >> 8u;
   var k: u32 = 2u;
