@@ -8,7 +8,10 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import map_coordinates
 
 root, images = map(Path, sys.argv[1:3])
-cells = ['offoff', 'offon']
+joint = '--joint' in sys.argv[3:]
+cells = ['offoff', 'onon' if joint else 'offon']
+variant = 'G1b + G2' if joint else 'G2   /   gas only'
+prefix = 'joint-' if joint else ''
 states = {}
 for cell in cells:
     metrics = json.loads((root / cell / 'metrics.json').read_text())
@@ -75,12 +78,12 @@ def sheet(filename, rows, h):
             label = f'{pair[0][1]:g}°'
             panels = [pair[0][0], pair[1][0], sky(pair[0][1])]
         y0 = i * (h + 50)
-        for j, (im, caption) in enumerate(zip(panels, ['S0   /   flags off', 'G2   /   gas only', title])):
+        for j, (im, caption) in enumerate(zip(panels, ['S0   /   flags off', variant, title])):
             left = 8 + j * (w + 8)
             draw.text((left, y0 + 14), f'{caption}    ·    {label}', font=font)
             sheet.paste(im.resize((w, h), Image.Resampling.LANCZOS), (left, y0 + 44))
     draw.text((8, sheet.height - 33), 'Projected fields at matched scale. Exposures and passbands differ.', font=font)
-    sheet.save(root / filename)
+    sheet.save(root / (prefix + filename))
 
 
 whirl = (Image.open(images / 'm51.jpg'), 9.56 * 60 * 8580 / 206265, .39, .48)
