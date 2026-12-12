@@ -22,7 +22,7 @@ struct SkyLensExtraUniform {
 }
 
 struct CameraOpticsUniform {
-  // x = camera optics flag, y = ideal preview, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=lupton, 1=filmic_aces)
+  // x = camera optics flag, y = ideal preview, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=survey, 1=ACES, 2=Ideal, 3=Cinematic)
   opt0: vec4<f32>,
   // x = ideal render grid, y = calibrated tap, z = long-wave compression, w = display_area_ratio
   opt1: vec4<f32>,

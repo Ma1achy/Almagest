@@ -88,7 +88,7 @@ export function editor(dialog:HTMLDialogElement,session:RendererSession,controls
         (o.stackCount??hardware.stackCount)+' × '+(o.exposureTimeSec??hardware.exposureTimeSec)+' s',
       Medium:f?f.stock.id:hardware.detectorType.toUpperCase(),
       Processing:releaseFor(o)?'Presentation processing':f?f.reflection?'Dye transfer':'Scan negative':o.halphaNarrowbandWeight?'BVI + Hα':'Band composite',
-      Display:releaseFor(o)?'SDR · '+(o.displayGamut??'srgb'):f?'Film reader':o.tonemapMode??(hardware.presetId==='ideal_space'?'ACES 2':'Lupton'),
+      Display:releaseFor(o)?'SDR · '+(o.displayGamut??'srgb'):f?'Film reader':o.tonemapMode==='cinematic_asinh'?'Cinematic':o.tonemapMode??(hardware.presetId==='ideal_space'?'Ideal':'Lupton'),
     };
     for (const [stage,card] of cards) card.querySelector('small')!.textContent=names[stage];
   }

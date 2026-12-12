@@ -162,5 +162,5 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
     return press_output(i_total+extra_disp_rgb,p_px);
   }
   let c_lin = display_exposure(i_total, extra_disp_rgb);
-  return display_tonemap(c_lin);
+  return display_tonemap(c_lin,p_px);
 }

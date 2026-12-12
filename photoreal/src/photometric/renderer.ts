@@ -1431,8 +1431,7 @@ export class RenderResources {
     f32[46] = compiledLut.displayWeightsRgb[2];
     f32[47] = compiledLut.displayGain;
     f32[48] = isFly ? 1.0 : 0.0; f32[49] = focalPx; f32[50] = nearClip;
-    // Creative Lupton stretch for the entire scene, after detector calibration.
-    f32[51] = obs.tonemapMode === 'cinematic_asinh' ? 120 : compiledLut.luptonQ;
+    f32[51] = compiledLut.luptonQ;
     f32.set(lensSky.lensCfg1, 52);
     f32.set(lensSky.skyCfg, 56);
 
@@ -1503,7 +1502,10 @@ export class RenderResources {
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
     co[1] = Number(preview && presetId === 'ideal_space' && effCamCfg.stackCount === 1 && obs.artefactMode !== 'cosmic');
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
-    co[3] = Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
+    // The saved cinematic_asinh ID predates the fitted display curves.
+    const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';
+    co[3] = obs.tonemapMode === 'cinematic_asinh' ? 3 : idealLook ? 2 :
+      Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
 
     co[5] = calibrated ? 1 : 0;
@@ -1572,10 +1574,11 @@ export class RenderResources {
     ae[4] = dtSec;
     ae[5] = tauBase * 0.65; // tau_brighten -> stop down into bright cores smoothly
     ae[6] = tauBase * 1.15; // tau_darken -> dark-adapt into outer arms smoothly
-    ae[7] = 0.24; // targetKeyLuminance
-
-    ae[8] = 0.20; // min_mult
-    ae[9] = 6.50; // max_mult
+    // The disc fit already carries the exposure. Allow only modest
+    // adaptation as empty sky enters the whole-frame trimmed log mean.
+    ae[7] = idealLook ? 0.012 : 0.24;
+    ae[8] = idealLook ? 0.94 : 0.20;
+    ae[9] = idealLook ? 1.06 : 6.50;
     ae[10] = Math.max(obs.displayGainMult ?? 1.0, 0.05);
     ae[11] = baseDisplayGain * co[7]!;
 
