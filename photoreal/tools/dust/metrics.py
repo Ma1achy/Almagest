@@ -1,5 +1,6 @@
 """Use the golden runner's scene definitions, independent pages and GPU lock."""
 import json
+import os
 from copy import deepcopy
 from math import log10
 from pathlib import Path
@@ -102,7 +103,7 @@ def render(out, morphology=False, ir=False):
             spec.write_text(json.dumps(dict(stateMode='independent', viewportWidth=w,
                                             viewportHeight=h, jobs=group), indent=2))
             subprocess.run(['node', golden.BATCH_RENDERER, '--web-root', ROOT, spec,
-                            out / f'report{w}.json'], cwd=JEPA, check=True)
+                            out / f'report{w}.json'], cwd=JEPA, check=True, env={**os.environ, 'VITE_ROSSE_CAPTURE': '1'})
 
 
 def plot(out):

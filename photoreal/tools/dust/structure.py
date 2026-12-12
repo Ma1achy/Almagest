@@ -78,7 +78,11 @@ def sample(d):
     st = json.loads((d / "report512.json").read_text())["results"][0]["state"]
     cam = st["camera"]
     g = json.loads((d / "metrics.json").read_text())["catalogues"]["628"]
-    dx = g["kpcPerUnit"] / (cam["zoom"] * cam["baseScale256"] * 2)
+    scale = cam["zoom"] * cam["baseScale256"] * 2
+    if cam.get("orbitDistance") and cam.get("sensorShortMm") and cam.get("focalLength_mm"):
+        scale = (cam["focalLength_mm"] * cam.get("framingCrop", 1)
+                 * 512 / cam["sensorShortMm"] / cam["orbitDistance"])
+    dx = g["kpcPerUnit"] / scale
     a = np.fromfile(d / "spiral_faceon.f32", "<f4").reshape(512, 512)
     # M51 inclination is close to the 22 degree spiral view.
     blur = gaussian_filter(a, beam / (2.355 * dx))
