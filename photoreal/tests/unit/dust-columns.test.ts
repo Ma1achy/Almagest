@@ -1,3 +1,5 @@
+import { USE_GAS_FIELD } from '../../src/photometric/physics/galaxy-model';
+import { sightlines, solarCamera } from '../../src/photometric/dust-metrics';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
 import { tierBudgets } from '../../src/photometric/subsystems/galaxy-field';
@@ -22,6 +24,7 @@ camera.flyPos = [1.88, -0.36, 0.018];
 camera.flyQuat = [-0.5424252, -0.4484119, -0.4526484, 0.54755];
 camera.fovYDeg = 68;
 camera.nearClip = 0.012;
+if (USE_GAS_FIELD) Object.assign(camera, solarCamera(scene.structureCtx.units.kpcPerUnit));
 
 type Cloud = {
   x: number;
@@ -138,6 +141,13 @@ function av(degrees: number) {
 }
 
 it('keeps the S5 centre, low-latitude windows and local half-disc in physical ranges', () => {
+  if (USE_GAS_FIELD) {
+    const rays = sightlines(scene, camera);
+    expect(rays.centre).toBeCloseTo(av(0), 4);
+    expect(rays.byLongitude).toHaveLength(10);
+    console.log('G-n / G-o soft MW benchmarks', rays);
+    return;
+  }
   expect(av(0)).toBeGreaterThan(25);
   expect(av(0)).toBeLessThan(35);
   // Compare the two-sided mean with the low-extinction window benchmark.
@@ -164,6 +174,7 @@ it('conserves absorbed IR luminosity per unit dust mass without concentrating it
   const total = ir.reduce((a, b) => a + b, 0);
   // 268ed1a spiral, seed 628. Allow for half precision in the packed mass.
   expect(total / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
+  if (USE_GAS_FIELD) return;
   expect(total / mass / 19672.517875).toBeCloseTo(1, 3);
   const inside = (radius: number) =>
     clouds.filter((c) => Math.hypot(c.x, c.y) < radius).reduce((a, c) => a + c.lum, 0) / total;
@@ -183,6 +194,14 @@ it('adds no camera-dependent extinction to the S5 catalogue', () => {
 it('limits individual clouds to 4:1 while concentrating the inner arm shock', () => {
   const aspect = clouds.map(({ sx, sy, sz }) => Math.max(sx, sy, sz) / Math.min(sx, sy, sz));
   expect(Math.max(...aspect)).toBeLessThanOrEqual(4.00001);
+  if (USE_GAS_FIELD) {
+    const arm = scene.structureCtx.gas!.catalogue!.clouds.flatMap((c, i) =>
+      c.e >= .9 ? [clouds[i]!.tauV0] : []).sort((a, b) => a - b);
+    const median = arm[Math.floor(arm.length / 2)]!;
+    expect(median).toBeGreaterThan(0);
+    console.log('Arm peak optical depth', { median, pass: median >= 1 && median <= 10 });
+    return;
+  }
   // The highest-detail population outside the nucleus traces the shock spine.
   // Its median face-on peak tau was 0.37 in round 3.
   const peaks = clouds

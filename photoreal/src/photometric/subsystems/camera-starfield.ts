@@ -380,7 +380,7 @@ export function evalLocalGalaxyDensity3D(
     );
 
     if (ctx.gas) {
-      dustD = localDust(ctx, x, y, z) / (ctx.gas.referenceDensity || 1);
+      dustD = localDust(ctx, x, y, z) / (ctx.gas.referenceDensity || localDust(ctx, SCENE_RD, 0, 0) || 1);
     } else {
       const hzDust = Math.max(p.thick * 0.24, 0.009);
       const kin = evalSpiralKinematics(ctx, rCyl);

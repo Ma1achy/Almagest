@@ -77,6 +77,10 @@ export interface GeneratedSplatBuffers {
   ringREff: number;
 }
 
+// Fixed quadrature weights for E|Z| in the G0 thin-light aperture.
+const verticalWeights = Float64Array.from({ length: 49 }, (_, j) =>
+  Math.exp(-((j - 24) ** 2) / 32) / (4 * Math.sqrt(2 * Math.PI)));
+
 export function f16BitsToF32(h: number): number {
   const s = (h & 0x8000) !== 0 ? -1 : 1;
   const e = (h >>> 10) & 0x1f;
@@ -413,7 +417,7 @@ export function generateGalaxySplats(
 
   // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
   const gas = ctx.gas;
-  const annuli = new Float64Array(bins);
+  const annuli = new Float64Array(gas ? bins : 0);
   let moment = 0, thinLight = 0;
   let totalBolStellar = 0;
   for (let i = 0; i < writer.count; i++) {
@@ -436,7 +440,7 @@ export function generateGalaxySplats(
         const sigma = Math.hypot(2 * (a*c-b*d) * writer.buf[k]!, 2 * (b*c+a*d) * writer.buf[k+1]!,
           (1 - 2 * (a*a+b*b)) * writer.buf[k+2]!);
         for (let j = -24; j <= 24; j++)
-          moment += lr * Math.abs(z + sigma * j / 4) * Math.exp(-j*j / 32) / (4 * Math.sqrt(2 * Math.PI));
+          moment += lr * Math.abs(z + sigma * j / 4) * verticalWeights[j + 24]!;
         thinLight += lr;
       }
     }

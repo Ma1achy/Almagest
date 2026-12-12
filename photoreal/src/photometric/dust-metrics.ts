@@ -91,6 +91,7 @@ export function radialSummary(profile: number[]) {
   return {
     tauByQuarterRd: profile,
     centralTau: profile[1],
+    tauV0RT: Math.exp(sum(fit.map(Math.log)) / fit.length - 8 * slope),
     scaleOverRd: slope < 0 ? -0.25 / slope : null,
     monotoneBeyondRd: profile.slice(5).every((v, i) => v <= profile[i + 4]!),
   };
@@ -297,6 +298,7 @@ export function renderMetrics(
   const scale = cameraScalePx(cam);
   if (cam.mode === 'fly') {
     const focal = cameraFocalPx(cam);
+    const longitude = bins(10), samples = bins(10);
     const profile = bins(30),
       counts = bins(30),
       lane: number[] = [];
@@ -309,6 +311,14 @@ export function renderMetrics(
           180) /
           Math.PI,
       );
+      const lon = Math.atan2((i % w) + .5 - w / 2, focal) * 180 / Math.PI;
+      const lat = Math.atan2(Math.abs(Math.floor(i / w) + .5 - h / 2),
+        Math.hypot(focal, (i % w) + .5 - w / 2)) * 180 / Math.PI;
+      if (lat >= 3.5 && lat <= 4.5 && Math.abs(lon) < 10) {
+        const j = Math.floor((lon + 10) / 2);
+        longitude[j]! += 2.5 * Math.LOG10E * tau[i]!;
+        samples[j]!++;
+      }
       if (b < profile.length) {
         profile[b]! += tau[i]!;
         counts[b]!++;
@@ -317,8 +327,159 @@ export function renderMetrics(
     }
     const av = profile.map((t, i) => (2.5 * Math.LOG10E * t) / counts[i]!);
     const crossing = av.findIndex((t) => t < av[0]! / Math.E);
-    return { avByDegree: av, efoldDeg: crossing < 0 ? null : crossing, lane: distribution(lane) };
+    const byLongitude = longitude.map((v, i) => v / samples[i]!);
+    const avWindow = { byLongitude, median: percentile(byLongitude, .5), p25: percentile(byLongitude, .25) };
+    return { avWindow, avByDegree: av, efoldDeg: crossing < 0 ? null : crossing, lane: distribution(lane) };
   }
   if (cam.inclDeg < 45) return face(tau, w, scale, ctx, cameraRotationMatrix(cam));
   return { scale, ...edge(tau, w, scale, hd) };
+}
+
+import { params, provenance } from './physics/data/params';
+import { dispersionHI, verticalAt } from './physics/gas/vertical';
+import { fitRmol, line } from './physics/gas/pressure';
+import { dustToGas, oh12 } from './physics/gas/metallicity';
+
+import { mat3ToQuat } from '../rosse-core/camera';
+
+function percentile(values: number[], p: number) {
+  if (!values.length) return null;
+  const a = [...values].sort((x, y) => x - y);
+  const u = p * (a.length - 1), i = Math.floor(u);
+  return a[i]! + (u - i) * (a[Math.ceil(u)]! - a[i]!);
+}
+
+// The registered S5 uses the spiral preset. Preserve its solar azimuth
+// while moving to the physical observer and aiming at the centre.
+export function solarCamera(scale: number) {
+  const az = Math.atan2(-.36, 1.88), x = Math.cos(az), y = Math.sin(az);
+  const elevation = Math.atan2(params.sunZ, params.sunR), c = Math.cos(elevation), s = Math.sin(elevation);
+  const flyPos: [number, number, number] = [x * params.sunR / scale, y * params.sunR / scale, params.sunZ / scale];
+  return { flyPos, flyQuat: mat3ToQuat(new Float32Array([-y, x, 0, -x*s, -y*s, c, x*c, y*c, s])) };
+}
+
+function cdf(x: number) {
+  const t = 1 / (1 + .2316419 * Math.abs(x));
+  const tail = Math.exp(-x*x/2) / Math.sqrt(2*Math.PI) * t *
+    (.31938153 + t * (-.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x < 0 ? tail : 1 - tail;
+}
+
+// Finite Gaussian chords from the packed catalogue, independent of GPU
+// filtering. The polar benchmark is a half-column from the midplane.
+export function sightlines(scene: GeneratedSplatBuffers, cam: CameraState) {
+  const [x, y, z] = cam.flyPos!, radius = Math.hypot(x, y);
+  const f = scene.splats, u = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  const rot = new Float64Array(9);
+  const scale = scene.structureCtx.units.kpcPerUnit;
+  function trace(l: number, b: number) {
+    const polar = Math.abs(b) === 90;
+    const theta = Math.atan2(-y, -x) + l * Math.PI / 180;
+    const angle = b * Math.PI / 180 - (polar ? 0 : Math.atan2(z, radius));
+    const dx = Math.cos(theta) * Math.cos(angle), dy = Math.sin(theta) * Math.cos(angle), dz = Math.sin(angle);
+    const far = polar ? Infinity : radius / Math.cos(angle);
+    let av = 0, local = 0;
+    for (let o = 0; o < f.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+      if (metaArchetype(u[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
+      const q = o + Word.quat;
+      quatToMat3(f[q]!, f[q+1]!, f[q+2]!, f[q+3]!, rot);
+      let oo = 0, dd = 0, od = 0, min = Infinity;
+      for (let j = 0; j < 3; ++j) {
+        const s = f[o + Word.scale + j]!;
+        min = Math.min(s, min);
+        const a = ((x - f[o]!) * rot[j]! + (y - f[o+1]!) * rot[j+3]! +
+          ((polar ? 0 : z) - f[o+2]!) * rot[j+6]!) / s;
+        const d = (dx * rot[j]! + dy * rot[j+3]! + dz * rot[j+6]!) / s;
+        oo += a*a;
+        dd += d*d;
+        od += a*d;
+      }
+      const sigma = 1 / Math.sqrt(dd);
+      const amp = 2.5 * Math.LOG10E * f16BitsToF32(u[o + Word.spec23]! & 65535) *
+        sigma / min * Math.exp(-.5 * (oo - od*od/dd));
+      const near = cdf((polar ? 0 : cam.nearClip ?? 0) / sigma + od*sigma);
+      av += amp * (cdf(far / sigma + od*sigma) - near);
+      local += amp * (cdf(.5 / scale / sigma + od*sigma) - near);
+    }
+    return { av, local };
+  }
+  const rays = Array.from({ length: 10 }, (_, i) => [trace(2*i-9, 4), trace(2*i-9, -4)]);
+  const byLongitude = rays.map(pair => sum(pair.map(r => r.av)) / 2);
+  return { byLongitude, median: percentile(byLongitude, .5), centre: trace(0, 0).av,
+    pole: trace(0, 90).av, nearbyShare: ratio(sum(rays.flat().map(r => r.local)), 2 * sum(byLongitude)) };
+}
+
+function cloudFit(masses: number[]) {
+  // Fit dN/dM in equal log bins. Report unresolved slopes as null.
+  if (!masses.length) return { points: [], gamma: null };
+  const min = Math.min(...masses), max = Math.max(...masses);
+  const step = Math.log(max / min) / 10;
+  const counts = bins(10);
+  for (const mass of masses) counts[Math.min(9, Math.floor(Math.log(mass / min) / step))]!++;
+  const points = counts.flatMap((n, i) => {
+    const lo = min * Math.exp(i * step);
+    return n && step ? [[Math.log10(lo * Math.exp(step / 2)), Math.log10(n / (lo * Math.expm1(step)))]] : [];
+  });
+  return { points, gamma: points.length > 2 ? line(points).slope : null };
+}
+
+export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(scene)) {
+  const ctx = scene.structureCtx, field = ctx.gas;
+  if (!field?.catalogue) return null;
+  const { tables: t, catalogue: c, model: m } = field, g = t.profiles;
+  const { mHI, mH2 } = g.masses;
+  const at = (r: number) => verticalAt(t.vertical, r);
+  const kk = (r: number) => params.mwHeight * 1000 * Math.exp((r - params.mwRadius) / params.mwScale);
+  const profile = Array.from({ length: 101 }, (_, i) => {
+    const r = g.r25 * i / 50, v = at(r);
+    return { r, hi: g.sigmaHI(r), h2: g.sigmaH2(r), dg: dustToGas(oh12(g, r), ctx.params.dust),
+      hiPc: v.HI.hwhm, h2Pc: v.H2.hwhm, kk: kk(r) };
+  });
+  const totalFit = line(profile.slice(10).map(a => [a.r / g.r25, Math.log(a.hi + a.h2)]));
+  const h2Fit = line(profile.slice(10, 51).map(a => [a.r / m.rd, Math.log(a.h2)]));
+  const transition = g.lH2 * Math.log(g.sigmaH2(0) / g.hi0);
+  const rWang = g.rb + g.hOut * Math.log(g.hi0 / params.helium);
+  const arm = c.clouds.filter(a => a.e >= .9), ia = c.clouds.filter(a => a.e <= .1);
+  const mfArm = cloudFit(arm.map(a => a.mass)), mfIa = cloudFit(ia.map(a => a.mass));
+  const speed = sum([5, 6, 7].map(x => m.circularSpeed(x * m.rd))) / 3;
+  const groups: number[][] = [[], []];
+  for (const a of t.rings) if (a.r >= m.rd && a.r < 2 * m.rd) {
+    const r = a.r / t.kpcPerUnit;
+    const phase = evalSpiralKinematics(ctx, r).dustPhaseRad;
+    a.H2.forEach((w, j) => {
+      const phi = 2 * Math.PI * (j + .5) / a.H2.length;
+      groups[Number(evalSpiralResponse(ctx, r, phi, phase).ridge >= .5)]!.push(w * g.sigmaH2(a.r));
+    });
+  }
+  const f = scene.splats, u = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  let ir = 0;
+  for (let o = 0; o < f.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+    if (metaArchetype(u[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
+    const amp = f[o + Word.log_amp]!;
+    ir += amp > 20 ? amp : Math.log1p(Math.exp(amp));
+  }
+  const vertical = at(.5 * g.r25);
+  const keys = Object.keys(params) as (keyof typeof params)[];
+  return {
+    mHI, mH2, mDust: c.mDust, mDustDraine: c.mDust * params.dgDraine / params.dgSolar,
+    btfrResidualDex: Math.log10(g.masses.stars + mHI + mH2) - 3.85 * Math.log10(speed) - 1.99,
+    rd: m.rd, r25: g.r25, sigmaHIMax: g.hi0, hiProfileClamped: g.hiProfileClamped,
+    rHIOverR25: rWang / g.r25, wangResidualDex: Math.log10(rWang / g.rHI),
+    lH2OverRd: -1 / h2Fit.slope, gasEfoldOverR25: -1 / totalFit.slope, rmolFit: fitRmol(m, g),
+    sigmaGasAtRmol1: transition >= 0 && transition <= g.rb ? 2 * g.hi0 : null,
+    hwhmH2Pc: vertical.H2.hwhm, hwhmHIPc: vertical.HI.hwhm,
+    hiFlare: at(2*g.r25).HI.hwhm / at(.2*g.r25).HI.hwhm,
+    mwFlareResidual: Math.max(...Array.from({ length: 151 }, (_, i) => {
+      const r = 10 + i / 10;
+      return Math.abs(at(r).HI.hwhm / kk(r) - 1);
+    })),
+    sigmaHIAtR25: dispersionHI(1), tauV0RT: cat.face.tauV0RT, tauCentreAnnulus: cat.face.centralTau,
+    dustScaleOverRd: cat.face.scaleOverRd, extraplanarFraction: t.ep, extraplanarHkpc: params.epHeight,
+    cloudSlope: { arm: mfArm.gamma, interarm: mfIa.gamma }, cloudM0: { arm: Math.max(...arm.map(a => a.upper)) },
+    sigmaCloudMedian: percentile(c.clouds.map(a => a.sigma), .5), clamps: c.clamps,
+    h2Contrast: ratio(distribution(groups[1]!).mean, distribution(groups[0]!).mean),
+    closure: { dust: Math.abs(c.mDust / t.dustMass - 1), HI: Math.abs(c.mHI / mHI - 1), H2: Math.abs(c.mH2 / mH2 - 1) },
+    irClosure: ir / scene.absorbedBol1e6Lsun, absorbed: scene.absorbedBol1e6Lsun,
+    profile, mfArm, mfIa, provenance: keys.filter(k => provenance(k).gate === 'soft'),
+  };
 }

@@ -103,8 +103,14 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
     return { lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), ...ringWeights(ctx, model, g, r) };
   });
   const dustMass = rings.reduce((s, a) => s + (a.mHI + a.mH2) * a.dg, 0);
-  const vertical = solveVertical(model, g);
-  return { rings, vertical, maxR, ep, dustMass, mH2, profiles: g, kpcPerUnit: model.kpcPerUnit };
+  // In catalogue generation the measured stellar height arrives after
+  // the light pass. Only standalone contexts need the G0 prior. Cloning
+  // reads the accessor once and transfers plain arrays to the worker.
+  let vertical: ReturnType<typeof solveVertical> | undefined;
+  return { rings, maxR, ep, dustMass, mH2, profiles: g, kpcPerUnit: model.kpcPerUnit,
+    get vertical() { return vertical ??= solveVertical(model, g); },
+    set vertical(value: ReturnType<typeof solveVertical>) { vertical = value; },
+  };
 }
 
 export type GasFieldTables = ReturnType<typeof buildTables>;
@@ -157,7 +163,6 @@ export class AnalyticDiscGas implements GasField {
     this.kpcPerUnit = model.kpcPerUnit;
     this.frame = { ...ctx, gas: null };
     this.tables = buildTables(model, g, ctx);
-    this.referenceDensity = this.dustRho(g.rd / this.kpcPerUnit, 0, 0);
   }
   serialisable() { return this.tables; }
   sigma(k: Phase, r: number, phi: number) { return column(this.tables, k, r, phi); }

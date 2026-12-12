@@ -1,4 +1,7 @@
 import { KAPPA_D } from './gas/metallicity';
+import type { AnalyticDiscGas } from './gas/gas-field';
+import { verticalAt } from './gas/vertical';
+import { params } from './data/params';
 
 // Both raster and volume measure peak optical depth along the shortest
 // principal axis. The integrated column is invariant under rotation.
@@ -9,11 +12,6 @@ export function columnArea(sx: number, sy: number, sz: number) {
 export function splatTau(massDust: number, sx: number, sy: number, sz: number, kpcPerUnit: number) {
   return KAPPA_D * massDust / (2 * Math.PI * columnArea(sx, sy, sz) * (1000 * kpcPerUnit) ** 2);
 }
-
-import type { AnalyticDiscGas } from './gas/gas-field';
-import { verticalAt } from './gas/vertical';
-import { params } from './data/params';
-
 
 // Positive nodes and weights for 16-point Gauss–Legendre quadrature.
 const nodes = [

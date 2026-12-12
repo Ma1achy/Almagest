@@ -71,3 +71,11 @@ it('distributes the sandwich absorption into packed IR luminosities', () => {
   }
   expect(Math.abs(ir / scene.absorbedBol1e6Lsun - 1)).toBeLessThan(1e-6);
 });
+
+it('leaves both progenitors on the G1 path and keeps cloud positions fixed on a dust scrub', () => {
+  const merger = generateProceduralSplats({ ...PRESETS.antennae_merger, nStellar: 1200, nDustEmit: 250 });
+  expect(merger.structureCtx.gas).toBeNull();
+  const p = PRESETS.spiral;
+  const draw = (dust: number) => generateProceduralSplats({ ...p, dust }).structureCtx.gas!.catalogue!.clouds;
+  expect(draw(.1)).toEqual(draw(.11));
+});

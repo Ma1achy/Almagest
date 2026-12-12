@@ -666,7 +666,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     ctxObj.superbubbles = bubbles;
   }
 
-  if (model.profiles && (wEllip < 1 || params.polarRing)) {
+  if (USE_GAS_FIELD && model.profiles && (wEllip < 1 || params.polarRing)) {
     ctxObj.gas = new AnalyticDiscGas(model, model.profiles, ctxObj);
   }
   return ctxObj;
