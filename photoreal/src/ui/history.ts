@@ -15,9 +15,16 @@ export const migration = {
   spikeMode: null, spikeStrength: null, starRings: null, displayPsfSigmaPx: null,
 } as const;
 
-export function readLink(hash: string): Link | null {
-  const state = decodeStateFromHash(hash);
-  if (!state?.params || !state.camera || !state.obs) return null;
+export function readLink(hash: string, notice?: (message: string) => void): Link | null {
+  if (!hash.startsWith('#state=')) return null;
+  const state = hash.length <= 1024 * 1024 ? decodeStateFromHash(hash) : null;
+  if (!state?.params || !state.camera || !state.obs ||
+      ![state.params, state.camera, state.obs].every(v => typeof v === 'object' && !Array.isArray(v)) ||
+      (state.obs.bandIds !== undefined && !Array.isArray(state.obs.bandIds)) ||
+      (state.obs.bandWavelengthsUm !== undefined && !Array.isArray(state.obs.bandWavelengthsUm))) {
+    notice?.('Scene data unavailable or invalid. Using embedded defaults.');
+    return null;
+  }
   const {params, obs} = state;
   if (params.mStage !== undefined) params[migration.mStage] ??= MERGER_DEFAULT_MTIME;
   if (obs.enableSaturationBleed) obs[migration.enableSaturationBleed] ??= 1;

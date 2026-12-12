@@ -1,3 +1,7 @@
+import { Prefetch } from './prefetch';
+import { type GpuContext, type Lease, sanitise, sanitiseSplats } from './gpu/context';
+import { RendererOwner } from './renderer-owner';
+
 import { detectorUniforms } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { TelescopePass } from './gpu/telescope';
@@ -58,6 +62,7 @@ import {
   EXT_VOL_NZ,
   LINEAR_TAPS,
   MAX_LOD_PASSES,
+  TILE_ROWS,
   createFrameContext,
   displayGraph,
   filterGraph,
@@ -72,10 +77,9 @@ import {
 import { compileLensAndSkyUniforms } from './lensing';
 import {
   FourArySplatHierarchy,
-  type HierarchyDebugSnapshot,
   type HierarchyStats,
 } from './lod-cache';
-import type { LodWorkerRequest, LodWorkerResponse } from './lod-worker';
+import type { LodWorkerRequest } from './lod-worker';
 import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedural';
 import {
   BAND_LUT_TOTAL_VEC4S,
@@ -120,26 +124,6 @@ const TIMESTAMP_QUERY_COUNT = 56;
 const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 448 B <= 512 B stride
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
-
-// WebGPU validation errors and device loss arrive asynchronously, outside any try/catch.
-// On phones there is no console, so without a reporter a fault leaves only a black canvas.
-type GpuFaultReporter = (message: string) => void;
-let gpuFaultReporter: GpuFaultReporter | null = null;
-const reportedGpuFaults = new Set<string>();
-const MAX_REPORTED_GPU_FAULTS = 6;
-
-export function setGpuFaultReporter(reporter: GpuFaultReporter | null): void {
-  gpuFaultReporter = reporter;
-}
-
-function reportGpuFault(message: string): void {
-  console.error(message);
-  // Per-frame errors repeat every frame; show each distinct one once and cap the total.
-  if (!gpuFaultReporter || reportedGpuFaults.has(message)) return;
-  if (reportedGpuFaults.size >= MAX_REPORTED_GPU_FAULTS) return;
-  reportedGpuFaults.add(message);
-  gpuFaultReporter(message);
-}
 
 export interface CpuStageTimingsMs {
   hierarchyMs: number;
@@ -356,7 +340,13 @@ export interface ParityFixtureInput {
 /** The raster stage reads tiled transport before extra scattering and sky composition. */
 export type LinearSceneStage = LinearTapName;
 
-export class PhotometricGalaxyRenderer {
+export class PhotometricGalaxyRenderer extends RendererOwner {
+  constructor(canvas: HTMLCanvasElement) {
+    super(canvas, RenderResources);
+  }
+}
+
+export class RenderResources {
   private canvas: HTMLCanvasElement;
   private device: GPUDevice | null = null;
   private context: GPUCanvasContext | null = null;
@@ -368,7 +358,7 @@ export class PhotometricGalaxyRenderer {
   private tsRingReadBufs: GPUBuffer[] = [];
   private tsRingBusy: boolean[] = [];
   private tsRingIndex = 0;
-  private lastGpuPassTimings: GpuPassTimingsMs | null = null;
+  lastGpuPassTimings: GpuPassTimingsMs | null = null;
 
   // Compute & presentation pipelines
   private lodPipe: GPUComputePipeline | null = null;
@@ -402,7 +392,7 @@ export class PhotometricGalaxyRenderer {
   private ext3dView: GPUTextureView | null = null;
   private ext3dSampler: GPUSampler | null = null;
 
-  private telescope?: TelescopePass;
+  telescope?: TelescopePass;
   private opticsPipe!: GPURenderPipeline;
   private opticsBg!: GPUBindGroup;
   private opticalCamera!: PhysicalCameraConfig;
@@ -438,7 +428,7 @@ export class PhotometricGalaxyRenderer {
   private splatLightCacheBuf: GPUBuffer | null = null;
   private allocatedSplatSlots = 0;
   private residualsDirtyFromFixture = false;
-  private maxTilePairs = DEFAULT_MAX_TILE_PAIRS;
+  maxTilePairs = DEFAULT_MAX_TILE_PAIRS;
 
   private tileCountsBuf: GPUBuffer | null = null;
   private tileOffsetsBuf: GPUBuffer | null = null;
@@ -462,8 +452,9 @@ export class PhotometricGalaxyRenderer {
   private precomputeLightBg: GPUBindGroup | null = null;
   private prefixBg: GPUBindGroup | null = null;
   private scatterBg: GPUBindGroup | null = null;
-  private sortBg: GPUBindGroup | null = null;
-  private rasterBg: GPUBindGroup | null = null;
+  private readonly rowOffsets: GPUBuffer[] = [];
+  private sortBg: GPUBindGroup[] | null = null;
+  private rasterBg: GPUBindGroup[] | null = null;
   private godRayBg: GPUBindGroup | null = null;
   private godRayBilateralBg: GPUBindGroup | null = null;
   private autoExpClearBg: GPUBindGroup | null = null;
@@ -490,8 +481,7 @@ export class PhotometricGalaxyRenderer {
   private readonly hierarchy: FourArySplatHierarchy;
   private readonly starfield: CameraStarfieldRefiner;
   private readonly volCompiler = new VolumetricLightingCompiler();
-  private lodWorker: Worker | null = null;
-  private lodWorkerBusy = false;
+  readonly prefetch?: Prefetch;
   private lastPrefetchTimeMs = -1e9;
   private lodWeightsCpu = new Float32Array(0);
   private dynamicStarsCpu = new Float32Array(0);
@@ -531,6 +521,7 @@ export class PhotometricGalaxyRenderer {
   async waitForGpuIdle(): Promise<void> {
     if (this.device) {
       await this.device.queue.onSubmittedWorkDone();
+      this.lease!.check();
     }
   }
 
@@ -551,7 +542,8 @@ export class PhotometricGalaxyRenderer {
       enc.copyBufferToBuffer(tileCursorsBuf, 0, staging, n * 8, n * 4);
       enc.copyBufferToBuffer(tileOffsetsBuf, 0, staging, n * 12, n * 4);
       device.queue.submit([enc.finish()]);
-      await staging.mapAsync(GPUMapMode.READ);
+      await this.lease!.map(staging);
+      this.lease!.check();
       const data = new Uint32Array(staging.getMappedRange());
       const counts = data.slice(0, 2 * n);
       const written = data.slice(2 * n, 3 * n);
@@ -568,9 +560,8 @@ export class PhotometricGalaxyRenderer {
     }
   }
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.canvas = canvas;
-    this.hierarchy = new FourArySplatHierarchy({
+  static createHierarchy() {
+    return new FourArySplatHierarchy({
       maxLevel: defaultsRaw.hierarchy.max_level,
       childPoolCapacity: defaultsRaw.hierarchy.child_pool_capacity,
       hashCapacity: defaultsRaw.hierarchy.hash_table_capacity,
@@ -579,35 +570,30 @@ export class PhotometricGalaxyRenderer {
       rFadePx: defaultsRaw.hierarchy.r_fade_px,
       etaSpread: defaultsRaw.hierarchy.eta_spread,
     });
-    this.starfield = new CameraStarfieldRefiner();
+  }
+
+  constructor(canvas: HTMLCanvasElement, hierarchy: FourArySplatHierarchy,
+    private readonly owner: GpuContext,
+    private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers},
+    private readonly lease?: Lease) {
+    this.canvas = canvas;
+    this.hierarchy = hierarchy;
+    this.starfield = new CameraStarfieldRefiner(false, lease?.tier ? 1024 : 4096);
     this.spawnTasksWords = new Uint32Array(Math.max(1024, this.hierarchy.maxSpawnsPerFrame) * 4);
-    if (typeof Worker !== 'undefined') {
-      try {
-        this.lodWorker = new Worker(new URL('./lod-worker.ts', import.meta.url), {
-          type: 'module',
-        });
-        this.lodWorker.onmessage = (ev: MessageEvent<LodWorkerResponse>) => {
-          this.lodWorkerBusy = false;
-          const msg = ev.data;
-          if (msg?.type === 'prefetchedCells') {
-            this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries);
-          }
-        };
-        this.lodWorker.onerror = () => {
-          this.lodWorkerBusy = false;
-        };
-      } catch {
-        this.lodWorker = null;
-      }
+    if (lease && !lease.tier && typeof Worker !== 'undefined') {
+      this.prefetch = new Prefetch(msg => this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries), owner.notice);
     }
+  }
+
+  dispose() {
+    this.prefetch?.stop();
+    try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
+    this.hierarchy.clearCache();
+    this.device = null;
   }
 
   getStructureAnchors(): readonly import('./subsystems/galaxy-field').ClusterNebulaAnchor[] {
     return this.currentData?.structureCtx.anchors ?? [];
-  }
-
-  get splatBuffers(): GeneratedSplatBuffers | null {
-    return this.currentData;
   }
 
   private invalidateBindGroups(): void {
@@ -631,38 +617,12 @@ export class PhotometricGalaxyRenderer {
     this.skyLinearBg = null;
   }
 
-  async init(): Promise<'webgpu' | 'canvas2d-fallback'> {
-    if (!('gpu' in navigator)) return 'canvas2d-fallback';
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter) return 'canvas2d-fallback';
-
-    const requiredFeatures: GPUFeatureName[] = [];
-    this.hasFloat32Blendable = adapter.features.has('float32-blendable');
-    if (this.hasFloat32Blendable) {
-      requiredFeatures.push('float32-blendable');
-    }
-    this.hasTimestampQuery = adapter.features.has('timestamp-query');
-    if (this.hasTimestampQuery) {
-      requiredFeatures.push('timestamp-query');
-    }
-
-    const targetTileBytes = TARGET_MAX_TILE_PAIRS * TILE_ENTRY_BYTES;
-    const reqMaxStorage = Math.min(
-      adapter.limits.maxStorageBufferBindingSize,
-      Math.max(134217728, targetTileBytes),
-    );
-    const reqMaxBuf = Math.min(
-      adapter.limits.maxBufferSize,
-      Math.max(268435456, targetTileBytes),
-    );
-    const device = await adapter.requestDevice({
-      requiredFeatures,
-      requiredLimits: {
-        maxStorageBufferBindingSize: reqMaxStorage,
-        maxBufferSize: reqMaxBuf,
-      },
-    });
+  build(lease: Lease) {
+    const {device, tier} = lease;
     this.device = device;
+    this.hasFloat32Blendable = device.features.has('float32-blendable');
+    this.hasTimestampQuery = device.features.has('timestamp-query');
+    const targetTileBytes = TARGET_MAX_TILE_PAIRS * TILE_ENTRY_BYTES / (4 ** tier);
     const usableBytes = Math.min(
       device.limits.maxStorageBufferBindingSize,
       device.limits.maxBufferSize,
@@ -673,42 +633,8 @@ export class PhotometricGalaxyRenderer {
       1048576,
       Math.floor(usableBytes / (TILE_ENTRY_BYTES * 256)) * 256,
     );
-    // Name the GPU and the limits granted so a phone report can be diagnosed from the banner alone.
-    const gpuInfo = adapter.info;
-    const gpuLabel = [gpuInfo?.vendor, gpuInfo?.architecture, gpuInfo?.device].filter(Boolean).join(' ');
-    const limitLabel =
-      `storage ${Math.round(device.limits.maxStorageBufferBindingSize / 1048576)} MiB, ` +
-      `buffer ${Math.round(device.limits.maxBufferSize / 1048576)} MiB`;
-    // Some drivers (iOS Safari on Metal) reject a pipeline with only "createComputePipeline failed".
-    // Scope each creation so the banner names the shader entry point that the device refused.
-    const createComputePipeline = device.createComputePipeline.bind(device);
-    device.createComputePipeline = (descriptor: GPUComputePipelineDescriptor): GPUComputePipeline => {
-      const name = descriptor.label ?? descriptor.compute.entryPoint ?? 'unnamed';
-      device.pushErrorScope('internal');
-      device.pushErrorScope('validation');
-      const pipeline = createComputePipeline(descriptor);
-      for (let k = 0; k < 2; k++) {
-        void device.popErrorScope().then((err) => {
-          if (!err) return;
-          // WebKit puts the generated Metal source first and the compiler's verdict last.
-          const text = err.message.length > 400 ? `…${err.message.slice(-700)}` : err.message;
-          reportGpuFault(`Compute pipeline '${name}' failed: ${text} [${gpuLabel || 'unknown GPU'}]`);
-        });
-      }
-      return pipeline;
-    };
-    device.addEventListener('uncapturederror', (ev) => {
-      reportGpuFault(`WebGPU error: ${ev.error?.message ?? String(ev.error)}`);
-    });
-    device.lost.then((info) => {
-      this.device = null;
-      reportGpuFault(
-        `WebGPU device lost (${info.reason}): ${info.message || 'no message'} [${gpuLabel || 'unknown GPU'}; ${limitLabel}]`,
-      );
-    });
-
     const ctx = this.canvas.getContext('webgpu');
-    if (!ctx) return 'canvas2d-fallback';
+    if (!ctx) throw new Error('WebGPU canvas unavailable');
     this.context = ctx;
     this.format = navigator.gpu.getPreferredCanvasFormat();
     ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
@@ -729,13 +655,13 @@ export class PhotometricGalaxyRenderer {
       addressModeV: 'repeat',
       addressModeW: 'repeat',
     });
-    const bakePipe = device.createComputePipeline({
+    const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ code: bakeTurbulence3dWgsl }),
         entryPoint: 'main',
       },
-    });
+    }));
     const bakeEnc = device.createCommandEncoder();
     const bakePass = bakeEnc.beginComputePass();
     bakePass.setPipeline(bakePipe);
@@ -772,37 +698,37 @@ export class PhotometricGalaxyRenderer {
       addressModeW: 'clamp-to-edge',
     });
 
-    this.lodPipe = device.createComputePipeline({
+    this.lodPipe = this.lease!.scope('Pipeline lodPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ code: resolveShaderImports(splatLodWgsl) }),
         entryPoint: 'main',
       },
-    });
+    }));
 
-    this.cullCountPipe = device.createComputePipeline({
+    this.cullCountPipe = this.lease!.scope('Pipeline cullCountPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ code: resolveShaderImports(tileCullCountWgsl) }),
         entryPoint: 'main',
       },
-    });
+    }));
 
-    this.splatExtVolPipe = device.createComputePipeline({
+    this.splatExtVolPipe = this.lease!.scope('Pipeline splatExtVolPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ code: resolveShaderImports(splatExtVolumeWgsl) }),
         entryPoint: 'main',
       },
-    });
-    this.resolveExtVolPipe = device.createComputePipeline({
+    }));
+    this.resolveExtVolPipe = this.lease!.scope('Pipeline resolveExtVolPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ code: resolveShaderImports(resolveExtVolumeWgsl) }),
         entryPoint: 'main',
       },
-    });
-    this.precomputeLightPipe = device.createComputePipeline({
+    }));
+    this.precomputeLightPipe = this.lease!.scope('Pipeline precomputeLightPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
         module: device.createShaderModule({
@@ -810,91 +736,92 @@ export class PhotometricGalaxyRenderer {
         }),
         entryPoint: 'main',
       },
-    });
+    }));
 
     const prefixScatterMod = device.createShaderModule({
       code: resolveShaderImports(tilePrefixScatterWgsl),
     });
-    this.clearTilesPipe = device.createComputePipeline({
+    this.clearTilesPipe = this.lease!.scope('Pipeline clearTilesPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: prefixScatterMod, entryPoint: 'clear_tiles' },
-    });
-    this.prefixTilesPipe = device.createComputePipeline({
+    }));
+    this.prefixTilesPipe = this.lease!.scope('Pipeline prefixTilesPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: prefixScatterMod, entryPoint: 'prefix_sum_tiles' },
-    });
-    this.scatterTilesPipe = device.createComputePipeline({
+    }));
+    this.scatterTilesPipe = this.lease!.scope('Pipeline scatterTilesPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: prefixScatterMod, entryPoint: 'scatter_tiles' },
-    });
+    }));
 
     const tiles = device.createShaderModule({ code: resolveShaderImports(tileRadiativeRasterWgsl) });
-    this.sortTilesPipe = device.createComputePipeline({
+    this.sortTilesPipe = this.lease!.scope('Pipeline sortTilesPipe', () => device.createComputePipeline({
       layout: 'auto',
-      compute: { module: tiles, entryPoint: 'sort_tiles' },
-    });
-    this.rasterTilesPipe = device.createComputePipeline({
+      compute: { module: tiles, entryPoint: 'sort_tiles',
+        constants: this.owner.compactSort ? {RUN_SIZE: SPILL_RUN_SIZE} : undefined },
+    }));
+    this.rasterTilesPipe = this.lease!.scope('Pipeline rasterTilesPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: tiles, entryPoint: 'main' },
-    });
+    }));
     // WebKit (Safari 26-27, macOS and iOS) cannot specialise one shader module with two
     // values of the same override: after sort_tiles takes RUN_SIZE's default, a spill pipeline
     // from the same module fails with "createComputePipeline failed". A separate module avoids it.
     const spillTiles = device.createShaderModule({ code: resolveShaderImports(tileRadiativeRasterWgsl) });
-    this.spillPipe = device.createComputePipeline({
+    this.spillPipe = this.lease!.scope('Pipeline spillPipe', () => device.createComputePipeline({
       layout: 'auto',
-      compute: { module: spillTiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: SPILL_RUN_SIZE } },
-    });
+      compute: { module: spillTiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: this.owner.compactSort ? SPILL_RUN_SIZE / 2 : SPILL_RUN_SIZE } },
+    }));
 
-    this.godRayPipe = device.createComputePipeline({
+    this.godRayPipe = this.lease!.scope('Pipeline godRayPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ code: resolveShaderImports(volumetricGodraysWgsl) }),
         entryPoint: 'main',
       },
-    });
-    this.godRayBilateralPipe = device.createComputePipeline({
+    }));
+    this.godRayBilateralPipe = this.lease!.scope('Pipeline godRayBilateralPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ code: bilateralGodraysWgsl }),
         entryPoint: 'main',
       },
-    });
+    }));
 
     const autoExpMod = device.createShaderModule({
       code: resolveShaderImports(autoExposureHistWgsl),
     });
-    this.autoExpClearPipe = device.createComputePipeline({
+    this.autoExpClearPipe = this.lease!.scope('Pipeline autoExpClearPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: autoExpMod, entryPoint: 'clear_lum_histogram' },
-    });
-    this.autoExpHistPipe = device.createComputePipeline({
+    }));
+    this.autoExpHistPipe = this.lease!.scope('Pipeline autoExpHistPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: autoExpMod, entryPoint: 'build_lum_histogram' },
-    });
-    this.autoExpAdaptPipe = device.createComputePipeline({
+    }));
+    this.autoExpAdaptPipe = this.lease!.scope('Pipeline autoExpAdaptPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: autoExpMod, entryPoint: 'adapt_auto_exposure' },
-    });
+    }));
 
     const skyMod = device.createShaderModule({ code: skyAndLensingShaderCode() });
     this.skyShaderMod = skyMod;
-    this.skyDisplayPipe = device.createRenderPipeline({
+    this.skyDisplayPipe = this.lease!.scope('Pipeline skyDisplayPipe', () => device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: skyMod, entryPoint: 'vs_main' },
       fragment: { module: skyMod, entryPoint: 'fs_display', targets: [{ format: this.format }] },
-    });
-    this.skyLinearPipe = device.createRenderPipeline({
+    }));
+    this.skyLinearPipe = this.lease!.scope('Pipeline skyLinearPipe', () => device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: skyMod, entryPoint: 'vs_main' },
       fragment: { module: skyMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] },
-    });
+    }));
 
-    this.opticsPipe = device.createRenderPipeline({
+    this.opticsPipe = this.lease!.scope('Pipeline opticsPipe', () => device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: skyMod, entryPoint: 'vs_main' },
       fragment: { module: skyMod, entryPoint: 'fs_display', targets: [{ format: 'rgba32float' }] },
-    });
+    }));
 
     this.obsBuf = device.createBuffer({
       size: 256,
@@ -970,7 +897,6 @@ export class PhotometricGalaxyRenderer {
     }
 
     this.invalidateBindGroups();
-    return 'webgpu';
   }
 
   private ensureSplatBuffers(totalSlots: number): void {
@@ -1040,10 +966,15 @@ export class PhotometricGalaxyRenderer {
     const halfH = Math.max(1, Math.ceil(height / 2));
 
     if (this.device) {
+      const limits = this.device.limits;
+      if (![width, height].every(n => Number.isSafeInteger(n) && n > 0 && n <= limits.maxTextureDimension2D) ||
+          Math.ceil(width / 16) * 16 * height * 16 > Math.min(limits.maxStorageBufferBindingSize, limits.maxBufferSize, 128 << 20)) {
+        throw new RangeError('Requested image exceeds the graphics buffer budget');
+      }
       let changed = false;
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
-        this.telescope = new TelescopePass(this.device, width, height);
+        this.telescope = new TelescopePass(this.device, width, height, this.lease);
         changed = true;
       }
       if (!this.tileCountsBuf || this.allocatedTiles < numTiles) {
@@ -1215,10 +1146,18 @@ export class PhotometricGalaxyRenderer {
       { binding: 4, resource: { buffer: this.tileEntriesBuf! } },
     ];
     const bounds = { binding: 7, resource: { buffer: this.tileBoundsBuf! } };
-    this.sortBg = dev.createBindGroup({
-      layout: this.sortTilesPipe!.getBindGroupLayout(0),
-      entries: [...sortEntries, bounds],
-    });
+    const bands = Math.ceil(this.telescope!.height / (TILE_SIZE_PX * TILE_ROWS));
+    while (this.rowOffsets.length < bands) {
+      const buffer = dev.createBuffer({size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+      dev.queue.writeBuffer(buffer, 0, Uint32Array.of(this.rowOffsets.length * TILE_ROWS));
+      this.rowOffsets.push(buffer);
+    }
+    const bindBands = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[]) =>
+      this.rowOffsets.slice(0, bands).map(buffer => dev.createBindGroup({
+        layout: pipe.getBindGroupLayout(0),
+        entries: [...entries, {binding: 12, resource: {buffer}}],
+      }));
+    this.sortBg = bindBands(this.sortTilesPipe!, [...sortEntries, bounds]);
 
     const rasterEntries = [
       ...sortEntries,
@@ -1230,10 +1169,7 @@ export class PhotometricGalaxyRenderer {
       { binding: 10, resource: { buffer: this.volUniformBuf! } },
       { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
     ];
-    this.rasterBg = dev.createBindGroup({
-      layout: this.rasterTilesPipe!.getBindGroupLayout(0),
-      entries: rasterEntries,
-    });
+    this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
     this.spillBg = dev.createBindGroup({
       layout: this.spillPipe!.getBindGroupLayout(0),
       entries: [...rasterEntries, bounds],
@@ -1333,6 +1269,7 @@ export class PhotometricGalaxyRenderer {
       this.supplements = displaySupplements(obs);
       const tables = [this.cachedLut.lut, ...this.supplements.map((layer) => layer.lut)];
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
+      for (const table of tables) sanitise(table, this.owner.notice);
       tables.forEach((table, i) =>
         this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
       );
@@ -1411,6 +1348,7 @@ export class PhotometricGalaxyRenderer {
     // The last word selects display debug output or the mode-2 readback stage.
     u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage].stageWord : dbgMode >>> 0;
 
+    sanitise(f32.subarray(0, 60), this.owner.notice);
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
   }
@@ -1429,43 +1367,6 @@ export class PhotometricGalaxyRenderer {
     const dev = this.device;
     if (!dev || !this.camOpticsUniformBuf || !this.autoExpUniformBuf) {
       return;
-    }
-
-    const wantHdr = Boolean(obs.preferHdrDisplay) && obs.presentMode === 1;
-    if (wantHdr !== this.isHdrCanvasActive && this.context && this.skyShaderMod) {
-      let nextFmt: GPUTextureFormat = navigator.gpu.getPreferredCanvasFormat();
-      let hdrOk = false;
-      if (wantHdr) {
-        try {
-          this.context.configure({
-            device: dev,
-            format: 'rgba16float',
-            alphaMode: 'opaque',
-            toneMapping: { mode: 'extended' },
-          } as GPUCanvasConfiguration);
-          nextFmt = 'rgba16float';
-          hdrOk = true;
-        } catch {
-          this.context.configure({ device: dev, format: nextFmt, alphaMode: 'opaque' });
-          hdrOk = false;
-        }
-      } else {
-        this.context.configure({ device: dev, format: nextFmt, alphaMode: 'opaque' });
-      }
-      this.isHdrCanvasActive = hdrOk;
-      if (nextFmt !== this.format) {
-        this.format = nextFmt;
-        this.skyDisplayPipe = dev.createRenderPipeline({
-          layout: 'auto',
-          vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
-          fragment: {
-            module: this.skyShaderMod,
-            entryPoint: 'fs_display',
-            targets: [{ format: this.format }],
-          },
-        });
-        this.invalidateBindGroups();
-      }
     }
 
     const presetId = resolveCameraPresetForState(
@@ -1610,8 +1511,9 @@ export class PhotometricGalaxyRenderer {
     const enc = this.device.createCommandEncoder();
     enc.copyBufferToBuffer(this.autoExpStateBuf, 0, rb, 0, 16);
     this.device.queue.submit([enc.finish()]);
-    await rb.mapAsync(GPUMapMode.READ);
-    const f = new Float32Array(rb.getMappedRange());
+    await this.lease!.map(rb);
+    this.lease!.check();
+    const f = sanitise(new Float32Array(rb.getMappedRange()), this.owner.notice);
     const out: [number, number, number, number] = [f[0] ?? 1, f[1] ?? 1, f[2] ?? 0, f[3] ?? 0];
     rb.unmap();
     rb.destroy();
@@ -1649,7 +1551,12 @@ export class PhotometricGalaxyRenderer {
       return;
     }
 
-    const data = generateProceduralSplats(effParams);
+    // The CPU catalogue survives a reset. GPU residency and LOD weights
+    // must still be rebuilt, even on a catalogue hit.
+    const data = this.catalogue.key === key && this.catalogue.data
+      ? this.catalogue.data : generateProceduralSplats(effParams);
+    this.catalogue.key = key;
+    this.catalogue.data = data;
     this.currentData = data;
     this.lastModelKey = key;
     if (paramsEpoch !== undefined) this.lastParamsEpoch = paramsEpoch;
@@ -1657,14 +1564,13 @@ export class PhotometricGalaxyRenderer {
     this.modelRebuilds++;
 
     this.volCompiler.setModelAnchors(key, data.structureCtx);
-    if (this.lodWorker) {
+    if (this.prefetch) {
       const req: LodWorkerRequest = {
         type: 'setContext',
         modelKey: key,
         ctx: data.structureCtx,
       };
-      this.lodWorker.postMessage(req);
-      this.lodWorkerBusy = false;
+      this.prefetch.post(req);
     }
 
     const { baseStars, baseCount } = this.starfield.setModel(
@@ -1686,14 +1592,13 @@ export class PhotometricGalaxyRenderer {
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap;
     this.ensureSplatBuffers(totalSlots);
 
-    if (data.count > 0) {
-      this.device.queue.writeBuffer(
-        this.splatsBuf!,
-        0,
-        data.splats.buffer,
-        data.splats.byteOffset,
-        data.count * RADIATIVE_SPLAT_3D_FLOATS * 4,
-      );
+    // Bound the temporary copy made by writeBuffer for a large catalogue.
+    sanitiseSplats(data.splats, data.count, this.owner.notice);
+    const bytes = data.count * RADIATIVE_SPLAT_3D_BYTES;
+    const chunk = 4 << 20;
+    for (let offset = 0; offset < bytes; offset += chunk) {
+      this.device.queue.writeBuffer(this.splatsBuf!, offset, data.splats.buffer,
+        data.splats.byteOffset + offset, Math.min(chunk, bytes - offset));
     }
     if (baseCount > 0) {
       this.device.queue.writeBuffer(
@@ -1716,14 +1621,6 @@ export class PhotometricGalaxyRenderer {
       params.seed,
       defaultsRaw.hierarchy.brick_size,
     );
-  }
-
-  getHierarchy(): FourArySplatHierarchy {
-    return this.hierarchy;
-  }
-
-  getDebugSnapshot(): HierarchyDebugSnapshot | null {
-    return this.hierarchy.getDebugSnapshot();
   }
 
   getDebugOctreeBoxes(): readonly OctreeCellDebugBox[] {
@@ -1990,12 +1887,10 @@ export class PhotometricGalaxyRenderer {
     // Stream upcoming L1..L15 octree cells off-thread in background Web Worker for BOTH Orbit zoom/pan AND Fly!
     if (
       (hasLiveVelocity || Boolean(sfStats.budgetExhausted)) &&
-      this.lodWorker &&
-      !this.lodWorkerBusy &&
+      this.prefetch?.available &&
       tAfterSf - this.lastPrefetchTimeMs >= 32
     ) {
       this.lastPrefetchTimeMs = tAfterSf;
-      this.lodWorkerBusy = true;
       const poses: CameraState[] = [{ ...effCam, flyVel: undefined, goToFlight: null }];
       if (hasLiveVelocity && effCam.flyPos) {
         const [px, py, pz] = effCam.flyPos;
@@ -2029,7 +1924,7 @@ export class PhotometricGalaxyRenderer {
         knownKeys: this.starfield.getCachedKeyList(3600),
         maxNewCells: 32,
       };
-      this.lodWorker.postMessage(req);
+      this.prefetch.post(req);
     }
 
     this.writeObsAndLutBuffers(
@@ -2155,6 +2050,49 @@ export class PhotometricGalaxyRenderer {
     };
   }
 
+  // Configure before acquiring the drawable: configure() expires any current texture.
+  private configureDisplay(dev: GPUDevice, obs: ObsState) {
+    const wantHdr = !this.owner.forceSdr && Boolean(obs.preferHdrDisplay) && obs.presentMode === 1;
+    if (wantHdr !== this.isHdrCanvasActive && this.context && this.skyShaderMod) {
+      let nextFmt: GPUTextureFormat = navigator.gpu.getPreferredCanvasFormat();
+      let hdrOk = false;
+      if (wantHdr) {
+        try {
+          this.lease!.scope('HDR canvas', () => this.context!.configure({
+            device: dev,
+            format: 'rgba16float',
+            alphaMode: 'opaque',
+            toneMapping: { mode: 'extended' },
+          } as GPUCanvasConfiguration));
+          nextFmt = 'rgba16float';
+          hdrOk = true;
+        } catch {
+          this.owner.forceSdr = true;
+          this.owner.notice('Extended range unavailable — using SDR.');
+          this.context.configure({ device: dev, format: nextFmt, alphaMode: 'opaque' });
+          hdrOk = false;
+        }
+      } else {
+        this.context.configure({ device: dev, format: nextFmt, alphaMode: 'opaque' });
+      }
+      this.isHdrCanvasActive = hdrOk;
+      if (nextFmt !== this.format) {
+        this.format = nextFmt;
+        this.skyDisplayPipe = this.lease!.scope('Pipeline skyDisplayPipe', () => dev.createRenderPipeline({
+          layout: 'auto',
+          vertex: { module: this.skyShaderMod!, entryPoint: 'vs_main' },
+          fragment: {
+            module: this.skyShaderMod!,
+            entryPoint: 'fs_display',
+            targets: [{ format: this.format }],
+          },
+        }));
+        this.invalidateBindGroups();
+      }
+    }
+
+  }
+
   render(
     params: ProceduralGalaxyParams,
     camera: CameraState,
@@ -2218,6 +2156,7 @@ export class PhotometricGalaxyRenderer {
       };
     }
 
+    this.configureDisplay(this.device, obs);
     let ringSlot = -1;
     if (this.hasTimestampQuery && this.tsQuerySet && this.tsResolveBuf && this.tsRingReadBufs.length > 0) {
       const candidate = this.tsRingIndex % this.tsRingReadBufs.length;
@@ -2248,14 +2187,12 @@ export class PhotometricGalaxyRenderer {
 
     this.inFlightGpuFrames++;
     this.device.queue.submit([enc.finish()]);
-    void this.device.queue
-      .onSubmittedWorkDone()
-      .then(() => {
-        this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
-      })
-      .catch(() => {
-        this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
-      });
+    const lease = this.lease!;
+    const done = this.device.queue.onSubmittedWorkDone();
+    this.owner.submitted(done);
+    void done.then(() => {
+      if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
+    }, lease.fail);
 
     if (ringSlot >= 0 && tsMask !== 0) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -2264,13 +2201,14 @@ export class PhotometricGalaxyRenderer {
       void dstBuf
         .mapAsync(GPUMapMode.READ, 0, TIMESTAMP_FRAME_BYTES)
         .then(() => {
+          if (!lease.active) return;
           const u64 = new BigUint64Array(dstBuf.getMappedRange(0, TIMESTAMP_FRAME_BYTES));
           this.lastGpuPassTimings = decodeGpuTimestamps(u64, 0, capturedMask);
           dstBuf.unmap();
           this.tsRingBusy[ringSlot] = false;
         })
         .catch(() => {
-          this.tsRingBusy[ringSlot] = false;
+          if (lease.active) lease.mapFailed();
         });
     }
 
@@ -2317,6 +2255,9 @@ export class PhotometricGalaxyRenderer {
     }
 
     const dev = this.device;
+    if (cameras.length > Math.min(100000, dev.limits.maxBufferSize / TIMESTAMP_STRIDE_BYTES)) {
+      throw new RangeError('Camera sequence exceeds the benchmark readback budget');
+    }
     const firstCam = cameras[0]!;
     const w = Math.max(64, Math.floor(firstCam.width));
     const h = Math.max(64, Math.floor(firstCam.height));
@@ -2349,6 +2290,7 @@ export class PhotometricGalaxyRenderer {
       );
       dev.queue.submit([enc.finish()]);
       await dev.queue.onSubmittedWorkDone();
+      this.lease!.check();
     }
 
     const numFrames = cameras.length;
@@ -2368,7 +2310,7 @@ export class PhotometricGalaxyRenderer {
       dynamicPrimCount: number;
     }[] = [];
     const completionTimesMs = new Float64Array(numFrames);
-    let prevWorkDone: Promise<undefined> | null = null;
+    let prevWorkDone: Promise<void> | null = null;
     const tBenchStart = performance.now();
 
     for (let f = 0; f < numFrames; f++) {
@@ -2388,9 +2330,10 @@ export class PhotometricGalaxyRenderer {
       }
 
       dev.queue.submit([enc.finish()]);
-      const currWorkDone = dev.queue.onSubmittedWorkDone();
+      const currWorkDone = dev.queue.onSubmittedWorkDone().catch(this.lease!.fail);
       if (prevWorkDone) {
         await prevWorkDone;
+        this.lease!.check();
         completionTimesMs[f - 1] = performance.now();
       }
       prevWorkDone = currWorkDone;
@@ -2405,12 +2348,14 @@ export class PhotometricGalaxyRenderer {
     }
     if (prevWorkDone) {
       await prevWorkDone;
+      this.lease!.check();
       completionTimesMs[numFrames - 1] = performance.now();
     }
 
     let tsWords: BigUint64Array | null = null;
     if (benchTsBuf) {
-      await benchTsBuf.mapAsync(GPUMapMode.READ);
+      await this.lease!.map(benchTsBuf);
+      this.lease!.check();
       tsWords = new BigUint64Array(benchTsBuf.getMappedRange().slice(0));
       benchTsBuf.unmap();
       benchTsBuf.destroy();
@@ -2460,6 +2405,7 @@ export class PhotometricGalaxyRenderer {
           height: ch,
         };
         const lin = await this.renderSceneLinearReadback(params, cCam, obs);
+        this.lease!.check();
         let sum = 0;
         for (let i = 0; i < lin.length; i++) {
           sum += lin[i] ?? 0;
@@ -2570,6 +2516,7 @@ export class PhotometricGalaxyRenderer {
 
     const splatCopy = new Uint8Array(new ArrayBuffer(fix.splatsBytes.byteLength));
     splatCopy.set(fix.splatsBytes);
+    sanitiseSplats(new Float32Array(splatCopy.buffer), fix.numSplats, this.owner.notice);
     const resCopy = new Uint8Array(new ArrayBuffer(fix.residualsBytes.byteLength));
     resCopy.set(fix.residualsBytes);
 
@@ -2629,17 +2576,20 @@ export class PhotometricGalaxyRenderer {
     fixtureGraph.execute(enc, ctx);
     this.device.queue.submit([enc.finish()]);
 
-    await readBuf.mapAsync(GPUMapMode.READ);
-    const mapped = new Float32Array(readBuf.getMappedRange());
-    const planar = new Float32Array(3 * h * w);
-    for (let idx = 0; idx < w * h; idx++) {
-      planar[0 * h * w + idx] = mapped[idx * 4 + 0] ?? 0;
-      planar[1 * h * w + idx] = mapped[idx * 4 + 1] ?? 0;
-      planar[2 * h * w + idx] = mapped[idx * 4 + 2] ?? 0;
+    try {
+      await this.lease!.map(readBuf);
+      this.lease!.check();
+      const mapped = new Float32Array(readBuf.getMappedRange());
+      const planar = new Float32Array(3 * h * w);
+      for (let idx = 0; idx < w * h; idx++) {
+        planar[0 * h * w + idx] = mapped[idx * 4 + 0] ?? 0;
+        planar[1 * h * w + idx] = mapped[idx * 4 + 1] ?? 0;
+        planar[2 * h * w + idx] = mapped[idx * 4 + 2] ?? 0;
+      }
+      return sanitise(planar, this.owner.notice);
+    } finally {
+      readBuf.destroy();
     }
-    readBuf.unmap();
-    readBuf.destroy();
-    return planar;
   }
 
   /**
@@ -2815,24 +2765,27 @@ export class PhotometricGalaxyRenderer {
     linearGraph.execute(enc, ctx);
     this.device.queue.submit([enc.finish()]);
 
-    await readBuf.mapAsync(GPUMapMode.READ);
-    const mapped = new Float32Array(readBuf.getMappedRange());
-    const floatsPerRow = bytesPerRow / 4;
-    const planar = new Float32Array(3 * h * w);
-    for (let y = 0; y < h; y++) {
-      const rowBase = y * floatsPerRow;
-      for (let x = 0; x < w; x++) {
-        const pix = y * w + x;
-        const src = rowBase + x * 4;
-        planar[0 * h * w + pix] = mapped[src + 0] ?? 0;
-        planar[1 * h * w + pix] = mapped[src + 1] ?? 0;
-        planar[2 * h * w + pix] = mapped[src + 2] ?? 0;
+    try {
+      await this.lease!.map(readBuf);
+      this.lease!.check();
+      const mapped = new Float32Array(readBuf.getMappedRange());
+      const floatsPerRow = bytesPerRow / 4;
+      const planar = new Float32Array(3 * h * w);
+      for (let y = 0; y < h; y++) {
+        const rowBase = y * floatsPerRow;
+        for (let x = 0; x < w; x++) {
+          const pix = y * w + x;
+          const src = rowBase + x * 4;
+          planar[0 * h * w + pix] = mapped[src + 0] ?? 0;
+          planar[1 * h * w + pix] = mapped[src + 1] ?? 0;
+          planar[2 * h * w + pix] = mapped[src + 2] ?? 0;
+        }
       }
+      return sanitise(planar, this.owner.notice);
+    } finally {
+      readBuf.destroy();
+      linTex.destroy();
     }
-    readBuf.unmap();
-    readBuf.destroy();
-    linTex.destroy();
-    return planar;
   }
 
   private renderCanvas2DFallback(

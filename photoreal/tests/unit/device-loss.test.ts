@@ -1,0 +1,221 @@
+import {afterEach, beforeEach, expect, it, vi} from 'vitest';
+import {GpuContext, Lease, MemoryPressure, devicePlan, sanitise, sanitiseSplats, viewport} from '../../src/photometric/gpu/context';
+import {Prefetch} from '../../src/photometric/prefetch';
+import {readLink} from '../../src/ui/history';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return {promise, resolve};
+}
+
+function fakeAdapter() {
+  const lost = deferred<GPUDeviceLostInfo>();
+  const device = {
+    lost: lost.promise, addEventListener: vi.fn(), destroy: vi.fn(() => lost.resolve({reason: 'destroyed'} as GPUDeviceLostInfo)),
+    pushErrorScope: vi.fn(), popErrorScope: vi.fn().mockResolvedValue(null),
+  };
+  const adapter = {
+    requestDevice: vi.fn().mockResolvedValue(device),
+    features: new Set(['timestamp-query']),
+    limits: {maxTextureDimension2D: 8192, maxBufferSize: 256 << 20, maxStorageBufferBindingSize: 128 << 20},
+  };
+  return {adapter, device, lost};
+}
+
+function harness() {
+  const adapters: ReturnType<typeof fakeAdapter>[] = [];
+  const requestAdapter = vi.fn(async () => {
+    const next = fakeAdapter();
+    adapters.push(next);
+    return next.adapter;
+  });
+  vi.stubGlobal('navigator', {gpu: {requestAdapter}});
+  const build = vi.fn(), discard = vi.fn(), status = vi.fn(), notice = vi.fn();
+  const owner = new GpuContext(build, discard, status, notice);
+  return {owner, build, discard, status, notice, adapters, requestAdapter};
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+it('invalidates immediately, pauses backoff and ignores stale work and intentional destruction', async () => {
+  const {owner, adapters, discard} = harness();
+  await owner.connect();
+  const old = owner.lease!;
+  const work = deferred<void>();
+  owner.submitted(work.promise);
+  owner.setPaused(true);
+  adapters[0]!.lost.resolve({reason:'unknown'} as GPUDeviceLostInfo);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(old.active).toBe(false);
+  expect(discard).toHaveBeenCalledOnce();
+  expect(adapters).toHaveLength(1);
+  owner.setPaused(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(owner.phase).toBe('ready');
+  expect(adapters).toHaveLength(2);
+  work.resolve();
+  old.fail(Error('stale'));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(owner.frames).toBe(0);
+  owner.close();
+  await vi.runAllTimersAsync();
+  expect(owner.phase).toBe('closed');
+  expect(adapters).toHaveLength(2);
+  for (const {adapter,device} of adapters) {
+    expect(adapter.requestDevice).toHaveBeenCalledOnce();
+    expect(device.destroy).toHaveBeenCalledOnce();
+  }
+});
+
+it('backs off a missing adapter and allows manual retry', async () => {
+  const {owner, requestAdapter, status} = harness();
+  const acquire = requestAdapter.getMockImplementation()!;
+  requestAdapter.mockResolvedValue(null!);
+  await owner.connect();
+  await vi.advanceTimersByTimeAsync(1749);
+  expect(requestAdapter).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(owner.phase).toBe('failed');
+  requestAdapter.mockImplementation(acquire);
+  status.mock.calls.at(-1)![1]();
+  await vi.runAllTimersAsync();
+  expect(owner.phase).toBe('ready');
+});
+
+it('selects compatible features and limits and caps canvas allocations', () => {
+  const {adapter} = fakeAdapter();
+  const a = adapter as unknown as GPUAdapter;
+  expect(devicePlan(a, 0).descriptor.requiredFeatures).toEqual(['timestamp-query']);
+  Object.assign(adapter, {isFallbackAdapter:true});
+  expect(devicePlan(a, 0).tier).toBe(2);
+  Object.assign(adapter.limits,{maxStorageBufferBindingSize: 48 << 20});
+  expect(devicePlan(a, 0).descriptor.requiredLimits.maxStorageBufferBindingSize).toBe(48 << 20);
+  const {width,height} = viewport(20000, 14000, a.limits, 2);
+  expect(width * height * 16).toBeLessThan(48 << 20);
+  Object.assign(adapter.limits, {maxStorageBuffersPerShaderStage: 7});
+  expect(() => devicePlan(a, 0)).toThrow('maxStorageBuffersPerShaderStage');
+});
+
+it('attributes validation and OOM to their pipeline and balances scopes on throws', async () => {
+  const {device} = fakeAdapter();
+  const fail = vi.fn();
+  const lease = new Lease(device as unknown as GPUDevice, 0, fail);
+  device.popErrorScope.mockResolvedValueOnce({message:'Metal'});
+  lease.scope('Pipeline raster', () => {});
+  await vi.runAllTimersAsync();
+  expect(fail.mock.calls[0]![0].message).toContain('Pipeline raster');
+  device.popErrorScope.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce({});
+  expect(() => lease.scope('Texture', () => {throw Error('rejected');})).toThrow('Texture');
+  await vi.runAllTimersAsync();
+  expect(fail.mock.calls[1]![0]).toBeInstanceOf(MemoryPressure);
+  expect(device.popErrorScope).toHaveBeenCalledTimes(6);
+});
+
+it('destroys failed maps and ignores a stale map rejection', async () => {
+  vi.stubGlobal('GPUMapMode', {READ:1});
+  const fail = vi.fn();
+  const lease = new Lease({} as GPUDevice, 0, fail);
+  const buffer = {mapAsync: vi.fn().mockRejectedValue(Error('map')), destroy: vi.fn()};
+  for (const active of [true,false]) {
+    lease.active = active;
+    await expect(lease.map(buffer as unknown as GPUBuffer)).rejects.toThrow('map');
+    await vi.advanceTimersByTimeAsync(51);
+  }
+  expect(buffer.destroy).toHaveBeenCalledTimes(2);
+  expect(fail).toHaveBeenCalledOnce();
+});
+
+it.each(['heap','oom','slow','map'] as const)('reduces quality after %s pressure', async kind => {
+  const {owner,notice} = harness();
+  await owner.connect();
+  owner.inject(kind);
+  await vi.runAllTimersAsync();
+  expect(owner.lease!.tier).toBe(1);
+  expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced splat budget'));
+});
+
+it('replays a timed-out cell request once and falls back after worker error', async () => {
+  const workers: Worker[] = [];
+  vi.stubGlobal('Worker', class {
+    constructor() { workers.push(this as unknown as Worker); }
+    postMessage = vi.fn();
+    terminate = vi.fn();
+  });
+  const notice = vi.fn();
+  const worker = new Prefetch(vi.fn(), notice);
+  worker.post({type:'prefetch', modelKey:'scene', knownKeys:[], poses:[]});
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(workers[1]?.postMessage).toHaveBeenCalledOnce();
+  workers[1]!.onerror!(new Event('error') as ErrorEvent);
+  expect(worker.available).toBe(false);
+  expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('local generation'));
+});
+
+it('isolates non-finite samples and reports corrupt links', () => {
+  const notice = vi.fn();
+  expect([...sanitise(Float32Array.of(1, NaN, Infinity, -Infinity, -1), notice)]).toEqual([1,0,0,0,-1]);
+  expect(readLink('#state=bad', notice)).toBeNull();
+  expect(notice).toHaveBeenCalledTimes(2);
+});
+
+it('destroys a late requestDevice result after timeout and keeps the replacement', async () => {
+  const {owner,requestAdapter} = harness();
+  const first = fakeAdapter();
+  const late = deferred<typeof first.device>();
+  first.adapter.requestDevice.mockReturnValue(late.promise);
+  requestAdapter.mockResolvedValueOnce(first.adapter);
+  const connecting = owner.connect();
+  await vi.advanceTimersByTimeAsync(15251);
+  await connecting;
+  const replacement = owner.lease;
+  expect(replacement).toBeDefined();
+  late.resolve(first.device);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(first.device.destroy).toHaveBeenCalledOnce();
+  expect(owner.lease).toBe(replacement);
+});
+
+it('ignores sleeping time but backs off after two long foreground frames', async () => {
+  const {owner} = harness();
+  await owner.connect();
+  for (const sleep of [true, false, false]) {
+    expect(owner.lease!.tier).toBe(0);
+    const work = deferred<void>();
+    owner.submitted(work.promise);
+    owner.setPaused(sleep);
+    await vi.advanceTimersByTimeAsync(1000);
+    owner.setPaused(false);
+    work.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+  }
+  await vi.advanceTimersByTimeAsync(250);
+  expect(owner.lease!.tier).toBe(1);
+});
+
+it('selects a smaller sort variant and SDR after pipeline faults', async () => {
+  const {owner} = harness();
+  await owner.connect();
+  owner.fail(Error('Pipeline sortTilesPipe failed'));
+  await vi.advanceTimersByTimeAsync(250);
+  expect(owner.compactSort).toBe(true);
+  owner.fail(Error('HDR canvas failed'));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(owner.forceSdr).toBe(true);
+  expect(owner.phase).toBe('ready');
+});
+
+it('preserves packed integer fields when suppressing a non-finite splat', () => {
+  const record = new Float32Array(16);
+  const words = new Uint32Array(record.buffer);
+  for (const i of [3,13,14,15]) words[i] = 0xffffffff;
+  const notice = vi.fn();
+  sanitiseSplats(record, 1, notice);
+  expect(notice).not.toHaveBeenCalled();
+  record[0] = Infinity;
+  sanitiseSplats(record, 1, notice);
+  expect(notice).toHaveBeenCalledOnce();
+  expect(record[0]).toBe(0);
+  expect(words[15]).toBe(0xffffffff);
+});

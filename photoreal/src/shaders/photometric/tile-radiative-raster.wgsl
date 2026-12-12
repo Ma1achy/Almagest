@@ -87,9 +87,10 @@ fn eval_lean_cloud_inscatter_rgb(
 
 @compute @workgroup_size(16, 16, 1)
 fn main(
-  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(workgroup_id) local_tile: vec3<u32>,
   @builtin(local_invocation_id) lid: vec3<u32>,
 ) {
+  let wid = local_tile + vec3<u32>(0u, first_row, 0u);
   let tid = lid.y * 16u + lid.x;
   let tiles_x = u32(obs.tile_cfg.x);
   let tile_id = wid.y * tiles_x + wid.x;

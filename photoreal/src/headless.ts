@@ -1,3 +1,4 @@
+import { runFrameLoop } from './session/frame-loop';
 // Headless entry (headless.html): one RendererSession on a bare canvas, with no UI, banner or
 // stamp. Batch tools drive it through window.__galaxySession; Galaxy-JEPA's
 // tools/realism_loop/webgpu_batch_render.mjs does so when a batch spec sets `entry: "headless"`.
@@ -82,9 +83,8 @@ async function boot(): Promise<void> {
       session.advance(dtSec, NO_FLY_INPUT);
       session.frame(now);
     }
-    requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  runFrameLoop(session, canvas, tick);
 }
 
 boot().catch((error: unknown) => {

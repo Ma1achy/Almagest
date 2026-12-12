@@ -37,9 +37,9 @@ export interface FrameBindings {
   scatterTilesPipe: GPUComputePipeline;
   scatterBg: GPUBindGroup;
   sortTilesPipe: GPUComputePipeline;
-  sortBg: GPUBindGroup;
+  sortBg: GPUBindGroup[];
   rasterTilesPipe: GPUComputePipeline;
-  rasterBg: GPUBindGroup;
+  rasterBg: GPUBindGroup[];
   spillPipe: GPUComputePipeline;
   spillBg: GPUBindGroup;
   spillDispatch: GPUBuffer;
@@ -355,14 +355,28 @@ export const scatterTilesPass: FramePass = {
     compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots)),
 };
 
+// Each band has its own immutable row offset. A queue write between dispatches
+// would change the offset for all dispatches in the submitted command buffer.
+export const TILE_ROWS = 32;
+function dispatchBands(pass: GPUComputePassEncoder, ctx: FrameContext, groups: GPUBindGroup[]) {
+  for (let y = 0; y < ctx.tilesY; y += TILE_ROWS) {
+    pass.setBindGroup(0, groups[y / TILE_ROWS]!);
+    pass.dispatchWorkgroups(ctx.tilesX, Math.min(TILE_ROWS, ctx.tilesY - y), 1);
+  }
+}
+
 /** Match the raster grid so even 256 × 256 tiles fit the per-axis dispatch limit. */
 export const sortTilesPass: FramePass = {
   name: 'sort-tiles',
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries'],
   writes: ['tileOffsets', 'tileEntries'],
   timestampSlots: [11],
-  encode: (enc, ctx) =>
-    compute(enc, ctx, 11, ctx.b.sortTilesPipe, ctx.b.sortBg, ctx.tilesX, ctx.tilesY, 1),
+  encode: (enc, ctx) => {
+    const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(11, ctx.tsOn) });
+    p.setPipeline(ctx.b.sortTilesPipe);
+    dispatchBands(p, ctx, ctx.b.sortBg);
+    p.end();
+  },
 };
 
 /** Pass 5: 16x16 front-to-back f32 radiative integrator into the emission and transmittance buffers. */
@@ -385,8 +399,7 @@ export const rasterTilesPass: FramePass = {
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(12, ctx.tsOn) });
     p.setPipeline(ctx.b.rasterTilesPipe);
-    p.setBindGroup(0, ctx.b.rasterBg);
-    p.dispatchWorkgroups(ctx.tilesX, ctx.tilesY, 1);
+    dispatchBands(p, ctx, ctx.b.rasterBg);
     // Dispatch boundaries order storage accesses. Only after the first raster
     // has consumed its lists may spill workers reuse the pool.
     p.setPipeline(ctx.b.spillPipe);

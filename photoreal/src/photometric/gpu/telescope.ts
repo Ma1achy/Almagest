@@ -1,3 +1,4 @@
+import type { Lease } from './context';
 import { ghostPupil } from '../observe/artefacts';
 import shader from '../../shaders/photometric/telescope.wgsl?raw';
 import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
@@ -59,7 +60,12 @@ export class TelescopePass {
     private device: GPUDevice,
     readonly width: number,
     readonly height: number,
+    lease?: Lease,
   ) {
+    const pipeline = (descriptor: GPUComputePipelineDescriptor) => {
+      const create = () => device.createComputePipeline(descriptor);
+      return lease ? lease.scope(`Telescope pipeline ${descriptor.compute.entryPoint}`, create) : create();
+    };
     this.pointParams = device.createBuffer({
       size: 192,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -98,7 +104,7 @@ export class TelescopePass {
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
     this.pipelines = stages.map((entryPoint) =>
-      device.createComputePipeline({ layout, compute: { module, entryPoint } }),
+      pipeline({ layout, compute: { module, entryPoint } }),
     );
 
     // A separate layout keeps the FFT within the eight-storage-buffer limit.
@@ -111,7 +117,7 @@ export class TelescopePass {
     });
     const pointLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pointLayout] });
     const pointPipeline = (entryPoint: string) =>
-      device.createComputePipeline({ layout: pointLayout, compute: { module, entryPoint } });
+      pipeline({ layout: pointLayout, compute: { module, entryPoint } });
     this.deposit = pointPipeline('deposit');
     this.mergeDeposits = pointPipeline('mergeDeposits');
   }
@@ -169,6 +175,10 @@ export class TelescopePass {
     this.jobs = [];
 
     const allocate = (size: number, usage = GPUBufferUsage.STORAGE) => {
+      if (size > device.limits.maxBufferSize ||
+          ((usage & GPUBufferUsage.STORAGE) && size > device.limits.maxStorageBufferBindingSize)) {
+        throw new RangeError('Telescope buffer exceeds the graphics budget');
+      }
       const buffer = device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
       this.buffers.push(buffer);
       return buffer;
@@ -199,7 +209,7 @@ export class TelescopePass {
     const capacity = Math.min(
       sources,
       wide ? 24 : sources,
-      Math.floor(((wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
+      Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity, (wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
     );
     const scratch = allocate(r ? capacity * channels * bytes : 16);
     const acc = wide ? allocate(Math.min(capacity, outputs) * bytes) : isolated;
@@ -423,6 +433,10 @@ export class TelescopePass {
       this.points = records;
       this.pointGroup = undefined;
       if (records) {
+        if (this.width * this.height * 28 > this.device.limits.maxStorageBufferBindingSize ||
+            records.size > this.device.limits.maxStorageBufferBindingSize) {
+          throw new RangeError('Point deposits exceed the graphics budget');
+        }
         // Three Q32.32 pairs and an error flag per pixel. WebGPU zeroes new
         // storage and mergeDeposits clears it before the next point list.
         this.deposits ??= this.device.createBuffer({
