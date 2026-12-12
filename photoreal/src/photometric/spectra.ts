@@ -70,6 +70,8 @@ interface SedTableV2 {
 const bands = new Map(REGISTERED_BANDS.map(b => [b.id, b]));
 const SED_TABLE = sedTableRaw as unknown as SedTableV2;
 
+const nativeProfiles = new Map(Object.values(SED_TABLE.bands).map(b => [b.svo_filter_id, b]));
+
 type BuiltinSurveyId = Exclude<SurveyPresetId, 'custom_lambda' | 'custom_bands'>;
 
 export interface SurveyBandMixTerm {
@@ -103,8 +105,8 @@ export interface SurveyPresetConfig {
   halphaNarrowbandWeight?: number;
   /**
    * Optional presentation-mode linear multi-band RGB channel mixing matrix (e.g. 5-band PHANGS-JWST
-   * NIRCam+MIRI, 4-band Euclid VIS+NISP, 5-band Roman WFI, or 2-band GALEX synthetic-green).
-   * Pre-summed into `BandLutBuffer` on CPU in <0.15 ms so the GPU 3DGRT shader incurs zero extra cost!
+   * NIRCam+MIRI, six-band Roman WFI, or two-band GALEX synthetic green).
+   * Supplementary layers retain their own PSFs.
    */
   channelMix?: [SurveyBandMixTerm[], SurveyBandMixTerm[], SurveyBandMixTerm[]];
   description: string;
@@ -118,6 +120,7 @@ export interface RegisteredBandInfo {
   pivotWavelengthUm: number;
   instrument: string;
   throughputKind: string;
+  response: 'energy' | 'photon';
   weights: [number, number][];
   zeroPoint: number | null;
   skyMagArcsec2?: number;
@@ -204,8 +207,8 @@ function interpBandZ(
   const band = bands.get(bandId);
   if (!band) throw new Error('Unknown filter ' + bandId);
   // Preserve native FSPS/DL07 integrations only for the same SVO release.
-  const b = SED_TABLE.bands[bandId];
-  if (b?.svo_filter_id !== band.svoFilterId) {
+  const b = nativeProfiles.get(band.svoFilterId);
+  if (b?.detector_type !== band.response) {
     const grid = SED_TABLE.scrubber.wavelength_um;
     const w = new Float64Array(grid.length);
     let kExt = 0;
@@ -220,7 +223,6 @@ function interpBandZ(
     }
     return integrateSed(w, kExt);
   }
-  if (!b) throw new Error(`Unknown bandId ${bandId}`);
   const zg = SED_TABLE.grids.redshift_z;
   const zClamped = Math.min(Math.max(redshiftZ, zg[0] ?? 0), zg[zg.length - 1] ?? 0.2);
   let hi = 1;

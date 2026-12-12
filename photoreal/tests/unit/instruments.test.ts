@@ -57,3 +57,16 @@ it('packs GALEX count rates without a second area or QE factor or CCD saturation
     expect(out[20+i]).toBeCloseTo(cam.exposureTimeSec * (dark + 2.25*10**(.4*(zp-sky))),4);
   }
 });
+
+it('integrates a wide energy response and narrow photon band against the actual SED grid', async () => {
+  const { default: sed } = await import('../../src/photometric/default_sed_v2.json');
+  const { BAND_LUT_HEADER_VEC4S, observedFluxScale } = await import('../../src/photometric/spectra');
+  const obs = {...makeDefaultObs(), presentMode:2 as const, redshiftZ:0,
+    surveyPreset:'custom_bands' as const, bandIds:['wise.w3','hst.acs.f658n','jwst.nircam.f200w'] as [string,string,string]};
+  const {lut} = compileBandLut(obs);
+  obs.bandIds.forEach((id,c) => {
+    const band = bands.find(b => b.id === id)!;
+    const expected = band.weights.reduce((sum,[i,w]) => sum + w * sed.scrubber.star_cont[0]![0]![i]!,0);
+    expect(lut[BAND_LUT_HEADER_VEC4S*4+c]! / observedFluxScale(obs.distanceMpc,0)).toBeCloseTo(expected,5);
+  });
+});
