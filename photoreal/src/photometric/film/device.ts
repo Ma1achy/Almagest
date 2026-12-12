@@ -104,6 +104,11 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
     sum += w;
   }
   if (!(norm > 0 && sum > 0)) throw Error('Film layer outside spectral library');
+  // Kodak AS-77 pp. 1,3,10 and TI-2323: AR-5 aerial speed assumes
+  // daylight through No.12. Use that working illuminant for both sides
+  // of the exposure ratio. An unfiltered reference includes a large blue
+  // lobe on the IR record which cannot reach the film in this camera.
+  if (stock.id === 'aerochrome_1443' || stock.id === 'ektachrome_eir') norm = sky;
   return {weights: weights.map(w => w/norm), restUm: moment/sum, transmission:sky/norm};
 }
 

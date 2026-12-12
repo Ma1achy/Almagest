@@ -139,3 +139,14 @@ it('uses physical prime focus geometry and a fixed 100 mm entrance pupil', () =>
   expect(params[8]).toBe(10);
   expect(params[2]).toBe(24);
 });
+
+it('references AR-5 to filtered daylight without losing the near-IR record', () => {
+  const stock = filmDevice('aerochrome_1443').stock;
+  const grid = Array.from({length:601},(_,i)=>(300+i)/1000);
+  const signals = [0,1,2].map(c=>{
+    const layer = layerBasis(stock,c,grid,0);
+    expect(layer.transmission).toBeCloseTo(1,6);
+    return layer.weights.reduce((v,w,i)=>v+w*(i>=400 ? .5 : .05),0);
+  });
+  expect(signals[0]!).toBeGreaterThan(4*signals[1]!);
+});
