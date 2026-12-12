@@ -18,16 +18,24 @@ function scratch() {
 // Integrate the stellar sech² and constant spheroid curvature analytically.
 // Only the two gas densities need updating in Poisson's equation.
 export function layer(hi: number, h2: number, stars: number, z0: number, nu: number,
-  va: number, vb: number, { external, a, b } = scratch()) {
+  va: number, vb: number, { external, a, b } = scratch(),
+  radial?: (heightPc: number) => number) {
   const ext = nu * nu + gravity * stars / (2 * z0);
   const self = gravity * (hi + h2) / 4;
   const estimate = (v: number) => 2 * v * v / (self + Math.sqrt(self ** 2 + 4 * ext * v * v));
   const dz = 8 * Math.max(estimate(va), estimate(vb)) / (n - 1);
   const factor = gravity * dz * dz / 2;
   const ia = -1 / va ** 2, ib = -1 / vb ** 2;
+  // Cylindrical Poisson equation. Integrate the signed radial part
+  // twice with reflection symmetry. Spheroids already enter through nu.
+  let correction = 0, delta = radial ? -radial(0) * dz * dz / 2 : 0;
   for (let i = 0; i < n; i++) {
     const z = i * dz;
-    external[i] = (nu * z) ** 2 / 2 + gravity * stars * z0 / 2 * (z / z0 + Math.log1p(Math.exp(-2 * z / z0)) - Math.LN2);
+    if (i && radial) {
+      correction += delta;
+      delta -= radial(z) * dz * dz;
+    }
+    external[i] = correction + (nu * z) ** 2 / 2 + gravity * stars * z0 / 2 * (z / z0 + Math.log1p(Math.exp(-2 * z / z0)) - Math.LN2);
   }
   let ra = hi / (2 * estimate(va)), rb = h2 / (2 * estimate(vb));
   let sa = 0, sb = 0, iterations = 0;
@@ -74,9 +82,24 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
   const step = Math.log(3 * g.rHI / start) / 95;
   const rows = Array.from({ length: 96 }, (_, i) => {
     const r = start * Math.exp(i * step), u = r / g.r25;
+    // (1/R) d(R dPhi/dR)/dR for the same signed MN terms as the
+    // rotation curve. Use the real z dependence, since extrapolating
+    // negative midplane curvature indefinitely unbinds the gas.
+    const discs = model.atomic ? [model.stars, model.gas, model.atomic] : [model.stars, model.gas];
+    const radial = (z: number) => {
+      let laplacian = 0;
+      for (const disc of discs) {
+        const d = Math.sqrt(disc.b ** 2 + (z / 1000) ** 2);
+        for (const { gm, a } of disc.terms) {
+          const s = r * r + (a + d) ** 2;
+          laplacian += gm * (2 - 3 * r * r / s) / (s * Math.sqrt(s));
+        }
+      }
+      return laplacian / 1e6;
+    };
     // For sech²(z/z0), E|z| = z0 ln 2, including the emitted thin disc.
     return layer(g.sigmaHI(r), g.sigmaH2(r), model.stars.surfaceDensity(r) / 1e6,
-      hStarPc / Math.LN2, model.sample('nuZSph', r) / 1000, dispersionHI(u), dispersionH2(u), buf);
+      hStarPc / Math.LN2, model.sample('nuZSph', r) / 1000, dispersionHI(u), dispersionH2(u), buf, radial);
   });
   return { start, step, rows, hStarPc };
 }
