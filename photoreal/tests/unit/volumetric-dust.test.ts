@@ -17,6 +17,19 @@ describe('volumetric dust', () => {
     for (const value of result.slice(0, 3)) expect(value).toBeCloseTo(0.01, 6);
   });
 
+  it('conserves the face-on column and confines grazing extinction to the cold core', () => {
+    const [face, plane, wing, oblique] = sampleDust(`
+      result[0] = dust_core(0.0, 1.0);
+      result[1] = dust_core(0.0, 0.0);
+      result[2] = dust_core(1.0, 0.0);
+      result[3] = dust_core(0.0, -0.5);
+    `);
+    expect(face).toBeCloseTo(1, 6);
+    expect(plane).toBeCloseTo(4, 6);
+    expect(wing).toBeCloseTo(4 * Math.exp(-7.5), 6);
+    expect(oblique).toBeCloseTo(4 / Math.sqrt(4.75), 6);
+  });
+
   it('integrates beyond the midpoint, stays positive and fades unresolved chords', () => {
     const result = sampleDust(`
       let p = vec3f(0.42, 0.23, 0.0);
@@ -42,8 +55,9 @@ describe('volumetric dust', () => {
       let phase = vec3f(1.0, 0.3, -1.0);
       result[0] = dust_chord(p, d, f, phase, 1.3, 0.00015);
       result[1] = dust_chord(p, -d, f, phase, 1.3, 0.00015);
-      result[2] = dust_sample((p + d) * f, phase, 0.00015, 1.3);
-      result[3] = dust_sample((p - d) * f, phase, 0.00015, 1.3);
+      let stretched = f * vec3f(0.68, 0.95, 1.0);
+      result[2] = dust_sample((p + d) * stretched, phase, 0.00015, 1.3);
+      result[3] = dust_sample((p - d) * stretched, phase, 0.00015, 1.3);
     `);
     expect(forward).toBe(reverse);
     expect(plus).not.toBeCloseTo(minus!, 4);

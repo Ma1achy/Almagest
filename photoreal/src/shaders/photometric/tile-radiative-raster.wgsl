@@ -389,12 +389,17 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // Measure one detector pixel perpendicular to the optical axis.
               // Motion of the closest point along a grazing chord is not a
               // larger pixel and must not erase resolved transverse structure.
-              var dust_density: f32;
-              if (is_ortho) {
-                dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
-              } else {
-                dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail,
-                  sh_dust_frame[k].w, t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
+              // The thin wings converge to the analytic envelope. Skip
+              // the texture reads there and fade out isolated peaks.
+              var dust_density = 1.0;
+              if (q_perp < 7.0) {
+                if (is_ortho) {
+                  dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
+                } else {
+                  dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail,
+                    sh_dust_frame[k].w, t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
+                }
+                dust_density = mix(dust_density, 1.0, smoothstep(1.6, 7.0, q_perp));
               }
               acc_emit_tint = vec3<f32>(dust_density);
               // Unresolved opaque knots cover only part of a pixel. For
@@ -403,7 +408,17 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // as the fine ridges disappear, without dimming IR emission.
               let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
               let unresolved = smoothstep(0.00047, 0.00115, pixel) * clamp(detail, 0.0, 1.0);
-              acc_m_tau = dust_density * mix(1.0, 0.43233236, unresolved);
+              let axes = sh_dust_frame[k].xyz;
+              let sheet = smoothstep(1.4, 3.2, min(axes.x, axes.y) / axes.z);
+              let core = dust_core(u_loc.z, chord_dir.z);
+              // The closed form assumes an entire Gaussian chord. Near
+              // the eye defer to the clipped shells, blending back as
+              // the cloud subtends a smaller angle.
+              let major = max(axes.x, max(axes.y, axes.z));
+              let far = select(smoothstep(3.0 * major, 14.0 * major, sh_dust_frame[k].w), 1.0, is_ortho);
+              let smooth_mass = mix(0.20, 0.62, sheet) * far;
+              let cold = mix(1.0, core, sheet);
+              acc_m_tau = mix(dust_density * mix(1.0, 0.43233236, unresolved), cold, smooth_mass);
             } else if (arch == ARCHETYPE_HII_NEBULA) {
               let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
@@ -693,6 +708,15 @@ fn dust_sample(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
   return exp(sig * (field * 5.0) - strength * strength * bias);
 }
 
+// Embed a cold layer of one quarter the parent height in flattened clouds.
+// In whitened coordinates its density relative to the envelope is
+// 4 exp(-7.5 z²). Average over z = centre_z + t dir_z with t ~ N(0, 1).
+// A ray normal to the sheet sees the same integrated mass.
+fn dust_core(centre_z: f32, dir_z: f32) -> f32 {
+  let inv_var = 1.0 / (1.0 + 15.0 * dir_z * dir_z);
+  return 4.0 * sqrt(inv_var) * exp(-7.5 * centre_z * centre_z * inv_var);
+}
+
 fn dust_chord(
   centre: vec3<f32>, direction: vec3<f32>, frame: vec3<f32>,
   phase: vec3<f32>, detail: f32, pixel: f32,
@@ -700,8 +724,11 @@ fn dust_chord(
   if (detail <= 1e-4 || pixel >= 0.020) { return 1.0; }
   // Two equal samples one standard deviation either side of the midpoint
   // integrate a quadratic density variation against the Gaussian exactly.
-  let a = dust_sample((centre + direction) * frame, phase, pixel, detail);
-  let b = dust_sample((centre - direction) * frame, phase, pixel, detail);
+  // Elongate the distant ridges along the cloud tangent. Nearby shells
+  // retain the isotropic field to avoid directional aliasing.
+  let stretched = frame * vec3f(0.68, 0.95, 1.0);
+  let a = dust_sample((centre + direction) * stretched, phase, pixel, detail);
+  let b = dust_sample((centre - direction) * stretched, phase, pixel, detail);
   return 0.5 * (a + b);
 }
 
@@ -733,7 +760,8 @@ fn dust_foreground(
     // Beyond 4.292 sigma the Gaussian weight is below 1e-4.
     if (abs(node) > 4.291932) { continue; }
     let weight = exp(-0.5 * node * node);
-    let p = (centre + node * direction) * frame;
+    // Increase the local correlation length equally in all directions.
+    let p = (centre + node * direction) * frame * 0.85;
     density += weight * dust_sample(p, phase, t * angular_pixel, detail);
     norm += weight;
   }

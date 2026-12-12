@@ -120,6 +120,10 @@ export function emitFractalDustSubsystem(
   const hzDust = Math.max(p.thick * 0.24, 0.009);
   const hzColdGmc = Math.max(p.thick * 0.14, 0.0075);
   const coldHeight = 0.35 * Math.max(p.thick * 0.68, 0.015);
+  // The outer warp lifts isolated clouds clear of the lane. Taper the
+  // molecular component from the warp onset and redistribute its mass
+  // through the existing disc budget, leaving the stellar warp intact.
+  const warpTaper = 0.99 * smoothstep01(0.02, 0.35, p.warpStrength ?? 0);
   const densScale = Math.pow(Math.max(nMaxPool, 128) / 4000, -0.22);
   const tauScale = Math.pow(Math.max(nMaxPool, 128) / 4000, -0.56);
 
@@ -771,6 +775,7 @@ export function emitFractalDustSubsystem(
       // The rest is resolved along the chord, where it cannot move IR power
       // from many faint emitters into a single bright Gaussian.
       mass *= gmcColumn(seed, x, y, z);
+      mass *= 1 - warpTaper * smoothstep01(1.15, 1.6, radius);
     }
     if (redistribute) discMass += entrance * mass;
 
