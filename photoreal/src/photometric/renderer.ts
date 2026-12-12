@@ -1,4 +1,4 @@
-import { releaseFor } from '../graph/press';
+import { presentationSettings, releaseFor } from '../graph/press';
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
 import { filmCamera } from './film/camera';
@@ -1500,13 +1500,15 @@ export class RenderResources {
     // Calibrated surface brightness is independent of exposure and area.
     co[7] = displayAreaRatio(params,camera,obs);
     co[35] = camera.digitalZoom ?? 1;
-    const release = obs.presentMode === 1 && releaseFor(obs);
+    const release = obs.presentMode === 1 && presentationSettings(obs);
     co[31] = release ? release.shoulder : 0;
     if (release) {
       const gain = (obs.displayGainMult ?? 1) / renderGrid(params,camera,obs).solidAngleArcsec2;
       co.set(release.balance.map(w=>w*gain),28);
+      co[6] = release.longCompression;
       co[37] = release.saturation;
-      co[38] = release.vis ?? 0;
+      co[38] = release.vis;
+      co[39] = release.detail;
     }
 
     co[8] = mbDx;

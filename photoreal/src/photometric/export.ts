@@ -39,6 +39,7 @@ const observationFields = [
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ', 'pressProcessing', 'compactBackground',
+  'pressShoulder', 'pressDetail', 'pressSaturation',
   'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
   'directRadiance', 'filmProgram', 'filmIndex', 'filmMeter', 'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin',
   'cameraPreset', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'stackCount',

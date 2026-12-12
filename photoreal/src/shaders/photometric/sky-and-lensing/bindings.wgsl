@@ -24,7 +24,7 @@ struct SkyLensExtraUniform {
 struct CameraOpticsUniform {
   // x = camera optics flag, y = ideal preview, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=lupton, 1=filmic_aces)
   opt0: vec4<f32>,
-  // x = ideal render grid, y = calibrated tap, z = reserved, w = display_area_ratio
+  // x = ideal render grid, y = calibrated tap, z = long-wave compression, w = display_area_ratio
   opt1: vec4<f32>,
   // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = encoding (0 SDR, 1 extended, 2 PQ)
   opt2: vec4<f32>,
@@ -41,6 +41,7 @@ struct CameraOpticsUniform {
   p3: f32,
   chroma: f32,
   vis: f32,
+  detail: f32,
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;

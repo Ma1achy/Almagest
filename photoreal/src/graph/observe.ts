@@ -54,7 +54,7 @@ export function graph(device:Device, direct=false): Graph {
   add('Exposure','Filtered','Dose',detector,'filmSeconds','filmTracking','filmMeter','exposureTimeSec','stackCount');
   add('Medium','Dose',recorded,detector,'filmDevice','filmIndex','freezeDetectorNoise','ccdBleed');
   if ('press' in device && device.press) {
-    add('Processing',recorded,'Colour','display','displayGainMult');
+    add('Processing',recorded,'Colour','display',...presentation.flatMap<Binding>(step=>step.controls));
     nodes.at(-1)!.presentation=presentation;
     add('Display','Colour','Encoded','display','displayGamut');
   } else {

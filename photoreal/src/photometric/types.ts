@@ -302,6 +302,9 @@ export interface ObsState {
   /** Lupton (2004) asinh softening parameter Q override (defaults to active survey preset Q). */
   compactBackground?: boolean;
   pressProcessing?: boolean;
+  pressShoulder?: number;
+  pressDetail?: number;
+  pressSaturation?: number;
   luptonQ?: number;
 
   // --- Stage S0 v5 3D Volumetric Dust/Gas In-Scattering & Crepuscular God-Rays ---

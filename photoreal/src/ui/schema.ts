@@ -1,3 +1,4 @@
+import { presentationSettings } from '../graph/press';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
@@ -365,6 +366,10 @@ export function createSchema(session: RendererSession, actions: {
     options: {'Centre weighted': 'centre_weighted', 'Whole frame': 'whole_frame', 'Target only': 'spot_galaxy'}});
   o('adaptationTimeSec', 'Adaptation', {visibleWhen: () => stretched() && !!obs.autoExposure, range: [.1, 4, .05], unit: 's'});
   o('displayGainMult', 'Brightness', {visibleWhen: () => stretched() && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
+  const press = {kind:'artistic' as const, visibleWhen:()=>!!presentationSettings(obs)};
+  o('pressShoulder','HDR compression',{...press,range:[1,12,.05],read:()=>presentationSettings(obs)?.shoulder??4});
+  o('pressDetail','Local contrast',{...press,range:[0,1.5,.05],read:()=>presentationSettings(obs)?.detail??.55});
+  o('pressSaturation','Saturation',{...press,range:[0,4,.05],read:()=>presentationSettings(obs)?.saturation??1});
   o('displayGamut', 'Canvas colour space', {visibleWhen: stretched, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
   o('tonemapMode', 'Tone curve', {visibleWhen: stretched,
     options: {Instrument: 'device', Astronomical: 'lupton_asinh', 'ACES 2': 'filmic_aces'},
