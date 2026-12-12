@@ -23,8 +23,5 @@
     "vite": "^6.2.0",
     "vitest": "^3.0.9",
     "wgsl_reflect": "^1.3.4"
-  },
-  "dependencies": {
-    "lil-gui": "^0.21.0"
   }
 }

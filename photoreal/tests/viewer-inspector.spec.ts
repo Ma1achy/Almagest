@@ -16,10 +16,14 @@ test('organises settings, searches hidden controls and preserves viewer actions'
 
   const search = controls.getByRole('searchbox', { name: 'Search settings' });
   await search.fill('aperture');
-  await expect(controls.getByText('Aperture (m)', { exact: true })).toBeVisible();
+  await expect(controls.getByRole('slider', {name: 'Aperture m'})).toBeVisible();
   await expect(controls.getByText('Bulge fraction', { exact: true })).toBeHidden();
   await search.fill('camera mode');
   await expect(controls.getByRole('button', { name: 'Orbit', exact: true })).toBeVisible();
+  await search.fill('Draine');
+  await expect(controls.getByRole('slider', {name: 'Dust reflectivity'})).toBeVisible();
+  await search.fill('Orbital tilt');
+  await expect(controls.getByRole('checkbox', {name: 'Galaxy merger'})).toBeVisible();
   await search.fill('unavailable-control-key');
   await expect(controls.getByText('No settings match your search.')).toBeVisible();
   await search.press('Escape');
@@ -31,16 +35,16 @@ test('organises settings, searches hidden controls and preserves viewer actions'
   });
   const sceneBefore = await physicalState();
   await controls.getByRole('button', { name: 'Observe', exact: true }).click();
-  await expect(controls.getByRole('button', { name: 'Telescope & exposure' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(controls.getByRole('heading', { name: 'Telescope' })).toBeVisible();
   await controls.getByRole('combobox', { name: 'Observing mode' }).selectOption({ label: 'JWST NIRCam / MIRI' });
   expect(await page.evaluate(() => window.__galaxyViewer!.getState().obs.viewSurveyMode)).toBe('jwst');
   expect(await physicalState()).toEqual(sceneBefore);
 
   await controls.getByRole('button', { name: 'Navigate', exact: true }).click();
   await controls.getByRole('button', { name: 'Fly', exact: true }).click();
-  await expect(page.locator('#stat-camera')).toContainText('FLY');
+  await expect(page.locator('#stat-camera')).toContainText('Fly');
   await controls.getByRole('button', { name: 'Orbit', exact: true }).click();
-  await expect(page.locator('#stat-camera')).toContainText('ORBIT');
+  await expect(page.locator('#stat-camera')).toContainText('Orbit');
   await controls.getByRole('button', { name: 'Tools', exact: true }).click();
   await expect(controls.getByRole('heading', { name: 'Performance' })).toBeVisible();
 
@@ -68,7 +72,7 @@ test('organises settings, searches hidden controls and preserves viewer actions'
   await preset.selectOption({ label: 'Rosse · Merger: long tails (Antennae NGC 4038/39)' });
   expect(await page.evaluate(() => window.__galaxyViewer!.getState().params.seed)).toBe(4038);
   await expect(page.locator('#timeline-bar')).toBeVisible();
-  const timeline = controls.getByRole('slider');
+  const timeline = controls.getByRole('slider', {name: 'Time', exact: true});
   await expect(timeline).toBeVisible();
   const startEpoch = await timeline.inputValue();
   await timeline.fill('5');
@@ -84,9 +88,18 @@ test('fits the settings and keeps the scene available on a narrow viewport', asy
   await expect(page.locator('#stat-backend')).toContainText('WebGPU');
   const controls = page.getByRole('complementary', { name: 'Viewer controls' });
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
-  await expect(controls).toBeHidden();
-  await settings.click();
   await expect(controls).toBeVisible();
+  await expect(controls.getByRole('searchbox')).toBeHidden();
+  const handle = controls.getByRole('button', {name: 'Expand settings'});
+  const peek = (await handle.boundingBox())!;
+  await page.mouse.move(150, peek.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(150, peek.y - 100);
+  await page.mouse.up();
+  await expect(controls.getByRole('searchbox')).toBeVisible();
+  await controls.getByRole('button', {name: 'Collapse settings'}).click();
+  await expect(controls.getByRole('searchbox')).toBeHidden();
+  await controls.getByRole('button', {name: 'Galaxy', exact: true}).click();
   const box = (await controls.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
@@ -109,8 +122,7 @@ test('downloads the rendered viewport with its scene and observation settings', 
   await page.goto('/');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU');
   const controls = page.getByRole('complementary', { name: 'Viewer controls' });
-  await controls.getByRole('searchbox', { name: 'Search settings' }).fill('Save Viewport PNG');
-  const save = controls.getByRole('button', { name: 'Save Viewport PNG' });
+  const save = controls.getByRole('button', { name: 'Save PNG' });
   await expect(save).toBeVisible();
 
   // Schedule an edited scene without waiting for its next animation frame.
@@ -166,7 +178,7 @@ test('downloads the rendered viewport with its scene and observation settings', 
   expect(colourfulPixels).toBeGreaterThan(100);
 });
 
-test('refreshes the ground PSF atlas when focal length changes its sampling', async ({ page }) => {
+test('refreshes telescope kernels on sampling changes and reuses them on an unchanged grid', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 });
   await page.goto('/');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU');
@@ -175,20 +187,21 @@ test('refreshes the ground PSF atlas when focal length changes its sampling', as
     const viewer = window.__galaxyViewer!;
     const renderer = window.__galaxyRenderer!;
     viewer.setContinuousRender(false);
-    const { device, psfSpriteTex } = renderer as unknown as {
+    // TelescopePass uploads the Fourier kernels as storage buffers. Track
+    // only its own writes, excluding per-frame camera and scene uploads.
+    const {device, telescope} = renderer as unknown as {
       device: GPUDevice;
-      psfSpriteTex: GPUTexture;
+      telescope: {buffers: GPUBuffer[]};
     };
-
     const queue = device.queue;
-    const writeTexture = queue.writeTexture;
-    const uploads: Uint8Array<ArrayBuffer>[] = [];
-    queue.writeTexture = (...args: Parameters<GPUQueue['writeTexture']>) => {
-      const [destination, data] = args;
-      if (destination.texture === psfSpriteTex && ArrayBuffer.isView(data)) {
-        uploads.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice());
+    const writeBuffer = queue.writeBuffer;
+    const uploads = new Map<GPUBuffer, Float32Array<ArrayBuffer>>();
+    queue.writeBuffer = (...args: Parameters<GPUQueue['writeBuffer']>) => {
+      const [buffer, , data] = args;
+      if (data instanceof Float32Array && telescope.buffers.includes(buffer)) {
+        uploads.set(buffer, data.slice());
       }
-      writeTexture.apply(queue, args);
+      writeBuffer.apply(queue, args);
     };
 
     const steps = [
@@ -198,26 +211,83 @@ test('refreshes the ground PSF atlas when focal length changes its sampling', as
       { cameraPreset: 'sdss_2p5m', focalLengthM: 20 },
       { cameraPreset: 'hst_acs', focalLengthM: 57.6 },
       { cameraPreset: 'hst_acs', focalLengthM: 20 },
+      { cameraPreset: 'hst_acs', focalLengthM: 20 },
     ] as const;
-    const counts: number[] = [];
+    const kernels: Float32Array<ArrayBuffer>[] = [];
     try {
       for (const change of steps) {
         viewer.setObs(change);
         const { params, camera, obs } = viewer.getState();
         renderer.render(params, camera, obs);
-        counts.push(uploads.length);
+        const largest = [...uploads.values()].sort((a, b) => b.length - a.length)[0];
+        if (largest) kernels.push(largest);
+        uploads.clear();
       }
     } finally {
-      queue.writeTexture = writeTexture;
+      queue.writeBuffer = writeBuffer;
     }
-    const hashes = await Promise.all(uploads.map(async bytes => {
+    const hashes = await Promise.all(kernels.map(async bytes => {
       const digest = await crypto.subtle.digest('SHA-256', bytes);
       return Array.from(new Uint8Array(digest)).join(',');
     }));
-    return { counts, hashes };
+    return hashes;
   });
 
-  expect(samples.counts).toEqual([1, 2, 3, 3, 4, 4]);
-  expect(samples.hashes[0]).not.toEqual(samples.hashes[1]);
-  expect(samples.hashes[2]).toEqual(samples.hashes[0]);
+  expect(samples).toHaveLength(6);
+  expect(samples[0]).not.toEqual(samples[1]);
+  expect(samples[2]).toEqual(samples[0]);
+  expect(samples[4]).not.toEqual(samples[5]);
+});
+
+test('edits, undoes and shares a scene with conditional settings', async ({page}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__galaxyViewer);
+  const field = (id: string) => page.locator('#field-' + id);
+  const tab = (id: string) => page.locator('[data-panel=' + id + ']').click();
+  await field('scenarioId').selectOption({label: 'Rosse · Merger: long tails (Antennae NGC 4038/39)'});
+  await field('mTime').fill('6');
+  await page.locator('#undo').click();
+  await expect(field('mTime')).not.toHaveValue('6');
+  await page.keyboard.press('Control+Shift+z');
+  await expect(field('mTime')).toHaveValue('6');
+  await tab('observation');
+  await field('cameraPreset').selectOption('jwst_miri');
+  await expect(field('ccdBleed')).toBeHidden();
+  await field('cameraPreset').selectOption('hst_acs');
+  await expect(field('ccdBleed')).toBeVisible();
+  await field('ccdBleed').fill('0.6');
+  await page.getByRole('button', {name: 'Auto', exact: true}).click();
+  await expect(field('displayGainMult')).toBeHidden();
+  await expect(field('meteringMode')).toBeVisible();
+  await field('tonemapMode').selectOption('filmic_aces');
+  await expect(field('luptonQ')).toBeHidden();
+  await expect(field('lensMode')).toBeHidden();
+  await field('enableLensing').check();
+  await field('lensMode').selectOption('quasar_cross');
+  await expect(field('mTime')).toBeVisible();
+  await field('enableLensedSource').uncheck();
+  await expect(field('sourceOffsetX')).toBeHidden();
+  await tab('analysis');
+  await expect(field('shaderDebugMode')).toBeHidden();
+  await field('developer').check();
+  await field('showHierarchyTree').check();
+  const snapshot = () => page.evaluate(() => {
+    const {params, camera, obs, debug} = window.__galaxyViewer!.getState();
+    return JSON.parse(JSON.stringify({params, camera, obs, debug}));
+  });
+  const before = await snapshot();
+  await page.locator('#copyLink').click();
+  await expect(page).toHaveURL(/#state=/);
+  await page.reload();
+  await page.waitForFunction(() => !!window.__galaxyViewer);
+  expect(await snapshot()).toEqual(before);
+  await expect(field('scenarioId').locator('option:checked')).toHaveText(/long tails/);
+  await tab('navigation');
+  await expect(field('flySpeed')).toBeHidden();
+  await page.getByRole('button', {name: 'Fly', exact: true}).click();
+  await expect(field('flySpeed')).toBeVisible();
+  await expect(field('zoom')).toBeHidden();
+  await page.goto('/?dev=1');
+  await tab('analysis');
+  await expect(field('shaderDebugMode')).toBeVisible();
 });

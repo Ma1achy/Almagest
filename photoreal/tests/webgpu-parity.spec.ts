@@ -391,7 +391,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
 
   // 3. Test 6-DOF WASD + Q/E + Space/Shift + Scroll Speed Fly Mode + SpaceEngine 3D Octree Overlay
   await page.keyboard.press('KeyF');
-  await expect(page.locator('#stat-camera')).toContainText('FLY');
+  await expect(page.locator('#stat-camera')).toContainText('Fly');
   const speed0 = await page.evaluate(() => window.__galaxyViewer!.getState().camera.flySpeed ?? 0);
   await page.locator('#galaxy-canvas').hover({ position: { x: 640, y: 430 } });
   await page.mouse.wheel(0, -120);

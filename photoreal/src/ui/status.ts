@@ -1,0 +1,117 @@
+import type { RendererSession } from '../session/renderer-session';
+import type { FrameTelemetry } from '../photometric/renderer';
+
+export function createStatus(session: RendererSession) {
+  const {camera, obs, debug: debugCfg, perfMonitor} = session;
+  const statFps = document.getElementById('stat-fps') as HTMLElement;
+  const statGpu = document.getElementById('stat-gpu') as HTMLElement | null;
+  const statDrops = document.getElementById('stat-drops') as HTMLElement | null;
+  const statSplats = document.getElementById('stat-splats') as HTMLElement;
+  const statPool = document.getElementById('stat-pool') as HTMLElement;
+  const statBricks = document.getElementById('stat-bricks') as HTMLElement;
+  const statCamera = document.getElementById('stat-camera') as HTMLElement;
+  const statBand = document.getElementById('stat-band') as HTMLElement;
+  const perfSparkline = document.getElementById('perf-sparkline') as HTMLCanvasElement | null;
+  const debugLegend = document.getElementById('debug-legend') as HTMLElement;
+  const updateDebugLegend = (): void => {
+    const chips: [string, string][] = [];
+    const sm = obs.shaderDebugMode ?? 0;
+    if (sm === 1) {
+      chips.push(['#320a5e', 'Low τ_V'], ['#d9483b', 'Mid τ_V'], ['#fcf89e', 'High τ_V > 3']);
+    } else if (sm === 2) {
+      chips.push(
+        ['#ef4444', 'Red Trans T_R'],
+        ['#22c55e', 'Green Trans T_G'],
+        ['#3b82f6', 'Blue Trans T_B'],
+      );
+    } else if (
+      sm === 3 ||
+      (debugCfg.showSplatEllipses && debugCfg.ellipseColorBy === 'hierarchy') ||
+      debugCfg.showHierarchyTree ||
+      debugCfg.showDepthSlabPlanes
+    ) {
+      chips.push(
+        ['#388eff', 'L0 Base'],
+        ['#29eb7a', 'L1 / Octree 1'],
+        ['#ffb824', 'L2 / Octree 2'],
+        ['#fa3de0', 'L3–L12 Deep Zoom'],
+      );
+    } else if (
+      sm === 4 ||
+      (debugCfg.showSplatEllipses && debugCfg.ellipseColorBy === 'component')
+    ) {
+      chips.push(
+        ['#ffc73d', 'MGE Bulge/Ellip'],
+        ['#3d8aff', 'Disc'],
+        ['#ff7524', 'Bar'],
+        ['#eb4728', '7-Oct Curl Dust'],
+        ['#ff38b8', 'Strömgren H II'],
+        ['#2ef28f', 'Cluster'],
+        ['#e0f5ff', 'Point-PSF Star'],
+      );
+    } else if (sm === 5) {
+      chips.push(
+        ['#1f8feb', '1–15 Prims'],
+        ['#2ee685', '50 Prims'],
+        ['#f5c726', '120 Prims'],
+        ['#f03324', '220+ Overdraw'],
+      );
+    } else if (sm === 6) {
+      chips.push(
+        ['#4f9cff', 'Draine Reflection Nebulae'],
+        ['#ffd166', 'Light shafts'],
+        ['#ff8c42', 'Backlit Mie Silver-Lining'],
+      );
+    }
+    if (debugCfg.showMortonBricks) {
+      chips.push(
+        ['#2ee680', 'Brick Subdiv'],
+        ['#58a6ff', 'Brick L0'],
+        ['#f05252', 'Brick Culled'],
+      );
+    }
+    if (chips.length === 0) {
+      debugLegend.classList.add('hidden');
+      debugLegend.innerHTML = '';
+    } else {
+      debugLegend.classList.remove('hidden');
+      debugLegend.innerHTML = chips
+        .map(
+          ([col, lbl]) =>
+            `<span class="legend-chip"><span class="legend-swatch" style="background:${col}"></span>${lbl}</span>`,
+        )
+        .join('');
+    }
+  };
+
+  function update(tel: FrameTelemetry) {
+    const snap = perfMonitor.getSnapshot();
+    const h = tel.hierarchy;
+    const sf = tel.starfield;
+    const lod = snap.lodCounts;
+    statFps.textContent = snap.sampleCount
+      ? `${snap.fpsMean.toFixed(1)} fps · ${snap.rafP50Ms.toFixed(1)} ms median`
+      : 'Awaiting frames';
+    if (statGpu) statGpu.textContent = snap.hasGpuTimestamps
+      ? `${snap.gpuSpanP50Ms.toFixed(1)} ms median` : 'Timing unavailable';
+    if (statDrops) statDrops.textContent = `${snap.cpuP50Ms.toFixed(1)} ms · ${snap.longFramesOver50_0} over 50 ms`;
+    statSplats.textContent = [lod.l0, lod.l1, lod.l2, lod.l3Plus].map(n => n.toLocaleString()).join(' / ');
+    statPool.textContent = `${h.residentBlocks * 4} blocks · ${sf.cachedCells} cells`;
+    statBricks.textContent = `${h.visibleBricks} visible · ${h.culledBricks} culled`;
+    statFps.title = `95th percentile ${snap.rafP95Ms.toFixed(1)} ms · 99th percentile ${snap.rafP99Ms.toFixed(1)} ms`;
+    if (statGpu && snap.lastGpuPasses) {
+      const gp = snap.lastGpuPasses;
+      statGpu.title = `Sort ${gp.splatsCullSortMs.toFixed(1)} · Raster ${gp.rasterMs.toFixed(1)} · Volume ${gp.volumetricsMs.toFixed(1)} · Sky ${gp.composeMs.toFixed(1)} ms`;
+    }
+    if (perfSparkline) {
+      perfMonitor.renderGraphToCanvas(perfSparkline);
+    }
+
+    statCamera.textContent = camera.mode === 'fly'
+      ? `Fly · ${(camera.flySpeed ?? 2.2).toFixed(2)} /s · ${camera.fovYDeg ?? 55}°`
+      : `Orbit · ${camera.inclDeg.toFixed(1)}° / ${camera.azDeg.toFixed(1)}° · ${camera.zoom.toFixed(2)}×`;
+    statBand.textContent = [obs.presentMode === 0 ? 'Linear' : obs.enableLensing ? 'Lensed' : '', ...obs.bandIds.map((id, i) => obs.surveyPreset === 'custom_lambda'
+      ? obs.bandLabels[i] : id.split('.').pop()?.toUpperCase())].filter(Boolean).join(' · ');
+  }
+  return {update, updateDebugLegend};
+}

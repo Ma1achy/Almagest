@@ -1,0 +1,321 @@
+import { orbitDragScreenDelta, panOrbitScreenDelta, screenPointToGalaxyTarget3D, startGoToPoint3D,
+  zoomOrbitAtScreenPoint, type CameraControlMode, type FlyInputState } from '../rosse-core/camera';
+import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session';
+
+export function installCameraControls(session: RendererSession, canvas: HTMLCanvasElement, actions: {
+  syncModeUi(): void;
+  toggleAllGui(): void;
+  toggleHelp(): void;
+  setAllGuiVisible(visible: boolean): void;
+  setInspectorOpen(open: boolean, focus: boolean): void;
+  switchCameraMode(mode: CameraControlMode): void;
+  runSurprise(): void;
+  presenting(): boolean;
+}) {
+  const {camera, renderer} = session;
+  const {syncModeUi, toggleAllGui, toggleHelp, setAllGuiVisible, setInspectorOpen, switchCameraMode, runSurprise} = actions;
+  const markDirty = () => session.markDirty();
+  const viewportRoot = document.getElementById('viewport-root') as HTMLDivElement;
+  const panel = document.getElementById('imgui-hud') as HTMLElement;
+  const help = document.getElementById('help-dialog') as HTMLDialogElement;
+  let justLockedIgnoreEvents = 0;
+  const togglePointerLock = (): void => {
+    if (camera.mode !== 'fly') switchCameraMode('fly');
+    if (document.pointerLockElement === canvas) {
+      document.exitPointerLock();
+    } else {
+      justLockedIgnoreEvents = 2;
+      canvas.requestPointerLock?.();
+    }
+  };
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === canvas) {
+      justLockedIgnoreEvents = 2;
+    }
+    syncModeUi();
+  });
+
+  const keysDown = new Set<string>();
+  let dragging = false;
+  let dragButton = 0;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+  let accumYawRad = 0;
+  let accumPitchRad = 0;
+  let presentationTap: {id: number; x: number; y: number} | null = null;
+  // Active touch points. One finger orbits through the mouse path; two fingers
+  // pinch-zoom about their midpoint and pan with it.
+  const touches = new Map<number, {x: number; y: number}>();
+  let pinch: {dist: number; mx: number; my: number} | null = null;
+  const pinchState = () => {
+    const [a, b] = [...touches.values()] as [{x: number; y: number}, {x: number; y: number}];
+    return {dist: Math.max(Math.hypot(b.x - a.x, b.y - a.y), 1), mx: 0.5 * (a.x + b.x), my: 0.5 * (a.y + b.y)};
+  };
+  const releaseTouch = (e: PointerEvent) => {
+    if (!touches.delete(e.pointerId)) return;
+    pinch = touches.size >= 2 ? pinchState() : null;
+    const rest = [...touches.values()][0];
+    if (rest) {
+      // Hand the drag to the remaining finger without a jump.
+      dragging = true;
+      dragButton = 0;
+      lastMouseX = rest.x;
+      lastMouseY = rest.y;
+    }
+  };
+
+  window.addEventListener('resize', () => {
+    camera.width = Math.max(256, window.innerWidth);
+    camera.height = Math.max(256, window.innerHeight);
+    markDirty();
+  });
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (touches.size >= 2) {
+        pinch = pinchState();
+        presentationTap = null;
+      }
+    }
+    if (actions.presenting() && e.pointerType === 'touch') {
+      presentationTap = {id: e.pointerId, x: e.clientX, y: e.clientY};
+    }
+    if (
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+    ) {
+      document.activeElement.blur();
+    }
+    dragging = true;
+    dragButton = e.button;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    dragging = false;
+    releaseTouch(e);
+    if (presentationTap?.id !== e.pointerId) return;
+    const {x, y} = presentationTap;
+    presentationTap = null;
+    if (actions.presenting() && Math.hypot(e.clientX - x, e.clientY - y) < 8) toggleAllGui();
+  });
+
+  canvas.addEventListener('pointercancel', (e) => {
+    presentationTap = null;
+    dragging = false;
+    releaseTouch(e);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (touches.size >= 2 && pinch) {
+        const next = pinchState();
+        const rect = canvas.getBoundingClientRect();
+        const sx = camera.width / Math.max(rect.width, 1);
+        const sy = camera.height / Math.max(rect.height, 1);
+        const scale = next.dist / pinch.dist;
+        if (camera.mode === 'fly') {
+          const nextSpeed = Math.min(Math.max((camera.flySpeed ?? 1.8) * scale, 0.001), 50.0);
+          camera.flySpeed = Number(nextSpeed.toFixed(4));
+        } else {
+          panOrbitScreenDelta(camera, (next.mx - pinch.mx) * sx, (next.my - pinch.my) * sy);
+          zoomOrbitAtScreenPoint(camera, scale, (next.mx - rect.left) * sx, (next.my - rect.top) * sy);
+        }
+        pinch = next;
+        presentationTap = null;
+        markDirty();
+        return;
+      }
+    }
+    const isLocked = document.pointerLockElement === canvas;
+    if (camera.mode === 'fly') {
+      if (isLocked || dragging) {
+        if (isLocked && justLockedIgnoreEvents > 0) {
+          justLockedIgnoreEvents--;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+          return;
+        }
+        const rawDx = isLocked ? e.movementX : e.clientX - lastMouseX;
+        const rawDy = isLocked ? e.movementY : e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        // Clamp synthetic macOS cursor-warp spikes so pointer-lock never whips orientation!
+        const dx = Math.min(Math.max(rawDx, -140), 140);
+        const dy = Math.min(Math.max(rawDy, -140), 140);
+        const sens = 0.0024;
+        accumYawRad += dx * sens;
+        accumPitchRad += dy * sens;
+        markDirty();
+      }
+      return;
+    }
+
+    if (!dragging) return;
+    const dx = e.clientX - lastMouseX;
+    const dy = e.clientY - lastMouseY;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+
+    if (e.shiftKey || dragButton === 1 || dragButton === 2) {
+      panOrbitScreenDelta(camera, dx, dy);
+    } else {
+      orbitDragScreenDelta(camera, dx, dy);
+    }
+    markDirty();
+  });
+
+  let lastPointerPx = 0.5 * canvas.clientWidth;
+  let lastPointerPy = 0.5 * canvas.clientHeight;
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    lastPointerPx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * camera.width;
+    lastPointerPy = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * camera.height;
+  });
+
+  canvas.addEventListener('dblclick', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * camera.width;
+    const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * camera.height;
+    const target3D = screenPointToGalaxyTarget3D(camera, px, py, renderer.getStructureAnchors());
+    if (camera.mode === 'fly' || e.shiftKey) {
+      startGoToPoint3D(camera, target3D);
+      syncModeUi();
+    } else {
+      camera.panGal = target3D;
+      camera.zoom = Number(Math.min(Math.max(camera.zoom * 1.65, 0.1), 4096.0).toFixed(4));
+    }
+    markDirty();
+  });
+
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (camera.mode === 'fly') {
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        const nextSpeed = Math.min(Math.max((camera.flySpeed ?? 1.8) * factor, 0.001), 50.0);
+        camera.flySpeed = Number(nextSpeed.toFixed(4));
+        markDirty();
+      } else {
+        const rect = canvas.getBoundingClientRect();
+        const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * camera.width;
+        const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * camera.height;
+        const factor = Math.exp(-e.deltaY * 0.00145);
+        zoomOrbitAtScreenPoint(camera, factor, px, py);
+        markDirty();
+      }
+    },
+    { passive: false },
+  );
+
+  const isTypingInInput = (target: EventTarget | null): boolean => {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || target.isContentEditable;
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (isTypingInInput(e.target)) return;
+    const code = e.code;
+    if (e.key === '?' && !e.repeat) {
+      toggleHelp();
+      return;
+    }
+    if (help.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && actions.presenting()) {
+      toggleAllGui();
+      return;
+    }
+    if (code === 'Space' && e.target instanceof HTMLButtonElement) return;
+    if (code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.shiftKey) {
+        if (viewportRoot.classList.contains('ui-cinema-hidden')) {
+          setAllGuiVisible(true);
+          setInspectorOpen(true, true);
+        } else {
+          setInspectorOpen(panel.hidden, true);
+        }
+      } else {
+        toggleAllGui();
+      }
+      return;
+    }
+    if (code === 'KeyF') {
+      switchCameraMode((camera.mode ?? 'orbit') === 'orbit' ? 'fly' : 'orbit');
+      return;
+    }
+    if (code === 'KeyL' && camera.mode === 'fly') {
+      togglePointerLock();
+      return;
+    }
+    if (code === 'KeyG' && !e.metaKey && !e.ctrlKey) {
+      const target3D = screenPointToGalaxyTarget3D(
+        camera,
+        lastPointerPx,
+        lastPointerPy,
+        renderer.getStructureAnchors(),
+      );
+      startGoToPoint3D(camera, target3D);
+      syncModeUi();
+      markDirty();
+      return;
+    }
+    if (code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
+      runSurprise();
+      return;
+    }
+    if (
+      camera.mode === 'fly' &&
+      (code === 'Space' ||
+        code === 'ShiftLeft' ||
+        code === 'ShiftRight' ||
+        code === 'KeyW' ||
+        code === 'KeyA' ||
+        code === 'KeyS' ||
+        code === 'KeyD' ||
+        code === 'KeyQ' ||
+        code === 'KeyE')
+    ) {
+      e.preventDefault();
+    }
+    keysDown.add(code);
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keysDown.delete(e.code);
+  });
+
+  window.addEventListener('blur', () => {
+    keysDown.clear();
+    dragging = false;
+  });
+
+  function readInput(): FlyInputState {
+    const flying = camera.mode === 'fly';
+    const flyInput: FlyInputState = flying
+      ? {
+          forward: (keysDown.has('KeyW') ? 1 : 0) - (keysDown.has('KeyS') ? 1 : 0),
+          right: (keysDown.has('KeyD') ? 1 : 0) - (keysDown.has('KeyA') ? 1 : 0),
+          up:
+            (keysDown.has('Space') ? 1 : 0) -
+            (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') ? 1 : 0),
+          roll: (keysDown.has('KeyE') ? 1 : 0) - (keysDown.has('KeyQ') ? 1 : 0),
+          yawDeltaRad: accumYawRad,
+          pitchDeltaRad: accumPitchRad,
+        }
+      : NO_FLY_INPUT;
+    if (flying) {
+      accumYawRad = 0;
+      accumPitchRad = 0;
+    }
+
+    return flyInput;
+  }
+  return {togglePointerLock, readInput};
+}

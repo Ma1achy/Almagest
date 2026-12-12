@@ -1,0 +1,194 @@
+import { showStatus } from '../status-banner';
+import { ensureParamDefaults, makeDefaultObs } from '../session/defaults';
+import { RendererSession, defaultSessionState } from '../session/renderer-session';
+import { defaultCamera, type CameraControlMode } from '../rosse-core/camera';
+import { renderDebugOverlay } from '../photometric/debug-overlay';
+import { generateSurpriseGalaxy } from '../photometric/surprise';
+import { installViewerApi } from './viewer-api';
+import { installCameraControls } from '../ui/camera-controls';
+import { createCapture } from '../ui/capture';
+import { createStatus } from '../ui/status';
+import { createSchema } from '../ui/schema';
+import { createHistory, readLink } from '../ui/history';
+import { installHeader } from '../ui/header-actions';
+import { installPanel } from '../ui/panel';
+
+export async function boot(): Promise<void> {
+  const viewportRoot = document.getElementById('viewport-root') as HTMLDivElement;
+  const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
+  const overlayCanvas = document.getElementById('debug-overlay') as HTMLCanvasElement;
+  const panel = document.getElementById('imgui-hud') as HTMLElement;
+  const openPanel = document.getElementById('btn-open-panel') as HTMLButtonElement;
+  const closePanel = document.getElementById('btn-collapse-panel') as HTMLButtonElement;
+  const help = document.getElementById('help-dialog') as HTMLDialogElement;
+  const statBackend = document.getElementById('stat-backend') as HTMLElement;
+  const controlsHint = document.getElementById('controls-hint') as HTMLElement;
+  const btnToggleGui = document.getElementById('btn-toggle-gui') as HTMLButtonElement;
+
+  const fromHash = readLink(window.location.hash);
+  const session = await RendererSession.create(canvas, () => {
+    if (!fromHash) {
+      return defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight));
+    }
+    return {
+      params: ensureParamDefaults(fromHash.params),
+      camera: {
+        ...defaultCamera(window.innerWidth, window.innerHeight),
+        ...fromHash.camera,
+        width: Math.max(256, window.innerWidth),
+        height: Math.max(256, window.innerHeight),
+      },
+      obs: { ...makeDefaultObs(), ...fromHash.obs },
+    };
+  });
+  const { renderer, camera, debug: debugCfg } = session;
+  const backendKind = session.backend;
+  window.__galaxyRenderer = renderer;
+
+  statBackend.textContent = backendKind === 'webgpu' ? 'WebGPU' : 'Canvas 2D';
+  if (backendKind !== 'webgpu') {
+    showStatus('WebGPU is unavailable in this browser, so the renderer is on its Canvas 2D fallback.', 'notice');
+  }
+  statBackend.classList.toggle('ready', backendKind === 'webgpu');
+
+  let viewportCapturePending = false;
+  let lastHudUpdateMs = -1e9;
+  const status = createStatus(session);
+  const saveViewportPng = createCapture(session, canvas, overlayCanvas, viewportRoot);
+  let interactivePresentation = false;
+  let presentationFocus: HTMLElement | null = null;
+  const setInspectorOpen = (open: boolean, moveFocus = false): void => {
+    panel.hidden = !open;
+    openPanel.hidden = open;
+    openPanel.setAttribute('aria-expanded', String(open));
+    if (moveFocus) (open ? closePanel : openPanel).focus();
+  };
+
+  const setAllGuiVisible = (visible: boolean): void => {
+    interactivePresentation = false;
+    viewportRoot.classList.toggle('ui-cinema-hidden', !visible);
+    if (!visible && help.open) {
+      help.close();
+    }
+  };
+
+  setInspectorOpen(true);
+  closePanel.addEventListener('click', () => setInspectorOpen(false, true));
+  openPanel.addEventListener('click', () => setInspectorOpen(true, true));
+
+  const toggleHelp = (): void => {
+    if (help.open) {
+      help.close();
+    } else if (!viewportRoot.classList.contains('ui-cinema-hidden')) {
+      help.showModal();
+    }
+  };
+  document.getElementById('btn-help')?.addEventListener('click', toggleHelp);
+
+  const toggleAllGui = (): void => {
+    const currentlyHidden = viewportRoot.classList.contains('ui-cinema-hidden');
+    if (currentlyHidden) {
+      setAllGuiVisible(true);
+      if (presentationFocus?.getClientRects().length) presentationFocus.focus({preventScroll: true});
+      presentationFocus = null;
+    } else {
+      presentationFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setAllGuiVisible(false);
+      interactivePresentation = true;
+    }
+  };
+
+  const syncModeUi = () => {
+    session.markDirty();
+    const isFly = camera.mode === 'fly';
+    const isLocked = document.pointerLockElement === canvas;
+    canvas.classList.toggle('fly-cursor', isFly);
+    controlsHint.textContent = isFly
+      ? `${isLocked ? 'Pointer locked.' : 'Drag to look around.'} Use WASD to fly, Space or Shift to move up or down, and Q or E to roll. Scroll to change speed.`
+      : 'Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom, or double-click to set the orbit centre.';
+    if (!session.hasTimeline() || (!session.params.mergerActive && !session.obs.enableLensedSource)) session.timelinePlaying = false;
+    status.updateDebugLegend();
+    refresh();
+    lastHudUpdateMs = -Infinity;
+  };
+  const switchCameraMode = (targetMode: CameraControlMode): void => {
+    const cur = camera.mode ?? 'orbit';
+    if (cur === targetMode) return;
+    if (targetMode !== 'fly' && document.pointerLockElement === canvas) {
+      document.exitPointerLock();
+    }
+    session.setCameraMode(targetMode);
+    syncModeUi();
+  };
+  btnToggleGui.addEventListener('click', toggleAllGui);
+  function afterPreset() {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    syncModeUi();
+  }
+  function applyPreset(id: string) {
+    session.applyPreset(id);
+    afterPreset();
+  }
+  function runSurprise() {
+    const {params, camera, obsPatch, baseScenario} = generateSurpriseGalaxy();
+    session.applyScenarioSpec(params, camera, obsPatch, baseScenario.id);
+    afterPreset();
+  }
+  const actions = {syncModeUi, applyPreset, runSurprise, setAllGuiVisible, switchCameraMode};
+  const input = installCameraControls(session, canvas, {
+    ...actions, toggleHelp, toggleAllGui, setInspectorOpen, presenting: () => interactivePresentation,
+    runSurprise: () => history.edit(runSurprise),
+    switchCameraMode: mode => history.edit(() => switchCameraMode(mode)),
+  });
+  const schema = createSchema(session, {...actions, togglePointerLock: input.togglePointerLock});
+  const history = createHistory(session, schema, syncModeUi, fromHash);
+  const {refresh, updateTime, updateCamera} = installPanel(schema, history, syncModeUi);
+  installHeader(session, history, () => {
+    viewportCapturePending = true;
+    session.markDirty();
+  });
+  installViewerApi(session, viewportRoot, actions);
+  syncModeUi();
+
+  let lastFrameTime = performance.now();
+  const tick = (now: number): void => {
+    if (session.scriptedRafActive) {
+      requestAnimationFrame(tick);
+      return;
+    }
+    const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
+    lastFrameTime = now;
+
+    if (session.advance(dtSec, input.readInput())) updateTime();
+    const tel = session.frame(now);
+    if (tel) {
+      renderDebugOverlay(
+        overlayCanvas,
+        camera,
+        debugCfg,
+        renderer.getDebugSnapshot(),
+        4.5,
+        0.6,
+        renderer.getDebugOctreeBoxes(),
+      );
+
+      if (viewportCapturePending) {
+        viewportCapturePending = false;
+        try {
+          saveViewportPng(tel);
+        } catch (error) {
+          console.warn('Viewport PNG could not be saved', error);
+        }
+      }
+
+      // Throttle HUD DOM text & sparkline updates to ~7 Hz (140 ms) so UI layout never steals frame budget
+      updateCamera();
+      if (now - lastHudUpdateMs >= 140 || lastHudUpdateMs < 0) {
+        lastHudUpdateMs = now;
+        status.update(tel);
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
