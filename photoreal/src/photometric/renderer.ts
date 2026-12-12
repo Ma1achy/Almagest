@@ -1201,7 +1201,7 @@ export class RenderResources {
       { binding: 10, resource: { buffer: this.volUniformBuf! } },
       { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
       ...(USE_GAS_FIELD ? [
-        { binding: 12, resource: this.gasNoise!.createView() },
+        { binding: 14, resource: this.gasNoise!.createView() },
         { binding: 13, resource: this.gasSampler! },
       ] : []),
     ];

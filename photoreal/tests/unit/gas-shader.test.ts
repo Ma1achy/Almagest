@@ -14,3 +14,11 @@ it.each([
   expect(createHash('sha256').update(gasShader(raw, false)).digest('hex')).toBe(digest);
   expect(gasShader(raw, true)).toEqual(raw);
 });
+
+it('keeps the watchdog row uniform separate from G2 raster resources', () => {
+  const slots = ['tile-sort', 'tile-radiative-raster'].flatMap(name => {
+    const raw = readFileSync('src/shaders/photometric/' + name + '.wgsl', 'utf8');
+    return Array.from(raw.matchAll(/@group\(0\)\s*@binding\((\d+)\)/g), m => m[1]);
+  });
+  expect(new Set(slots).size).toBe(slots.length);
+});

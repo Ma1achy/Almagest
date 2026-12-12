@@ -17,7 +17,7 @@
 @group(0) @binding(10) var<uniform> u_vol: VolumetricUniform;
 @group(0) @binding(11) var<storage, read> splat_lights: array<SplatLightCache>;
 
-/*gas*/@group(0) @binding(12) var t_column: texture_3d<f32>;
+/*gas*/@group(0) @binding(14) var t_column: texture_3d<f32>;
 @group(0) @binding(13) var s_column: sampler;
 
 /*endgas*/const CHUNK_SIZE: u32 = 64u;
