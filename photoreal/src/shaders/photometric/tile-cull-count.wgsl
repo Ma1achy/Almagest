@@ -279,10 +279,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       return;
     }
 
-    let utx0_s = i32(floor((cx_px_s - ext_s) / f32(TILE_SIZE_PX)));
-    let utx1_s = i32(floor((cx_px_s + ext_s) / f32(TILE_SIZE_PX)));
-    let uty0_s = i32(floor((cy_px_s - ext_s) / f32(TILE_SIZE_PX)));
-    let uty1_s = i32(floor((cy_px_s + ext_s) / f32(TILE_SIZE_PX)));
+    // Display impulses reach only the two adjacent pixel centres per axis.
+    // Keep the wider Gaussian support on linear taps and overdraw debug.
+    let reach = select(ext_s, 0.5, present_mode == 1u && debug_mode == 0u);
+    let utx0_s = i32(floor((cx_px_s - reach) / f32(TILE_SIZE_PX)));
+    let utx1_s = i32(floor((cx_px_s + reach) / f32(TILE_SIZE_PX)));
+    let uty0_s = i32(floor((cy_px_s - reach) / f32(TILE_SIZE_PX)));
+    let uty1_s = i32(floor((cy_px_s + reach) / f32(TILE_SIZE_PX)));
     if (utx1_s < 0 || utx0_s >= tiles_x_i || uty1_s < 0 || uty0_s >= tiles_y_i) {
       tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
       return;

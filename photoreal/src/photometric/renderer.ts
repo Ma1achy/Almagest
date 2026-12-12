@@ -1871,7 +1871,8 @@ export class RenderResources {
 
     const tCpu0 = performance.now();
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-    const hierRes = this.hierarchy.update(effCam, this.lodWeightsCpu, collectDebug);
+    const levelBudget = preview ? Math.ceil(this.hierarchy.maxLevel * this.owner.renderScale) : this.hierarchy.maxLevel;
+    const hierRes = this.hierarchy.update(effCam, this.lodWeightsCpu, collectDebug, levelBudget);
     const { tasks, stats } = hierRes;
     const tAfterHier = performance.now();
 
