@@ -308,12 +308,14 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     // Approximate the RMS stretch of a simple shear. Filter each slice
     // at its own scale before applying bounded contrast.
     let footprint = pitch * 64. * (1. + 1.27 * r2 / (.024 + r2));
-    let a = column_sample(p / .12 + phase, footprint / .12, 1.);
-    let b = column_sample(q / .089 - phase.zxy, footprint / .089, 1.);
+    let a = column_sample(p / .18 + phase, footprint / .18, 1.);
+    let b = column_sample(q / .113 - phase.zxy, footprint / .113, 1.);
     let face = smoothstep(.3,.67,abs(d_gal_hat.z));
     // Overlapping nuclear layers dilute coherent column fluctuations.
-    diffuse = 1. + face * mix(.13,.95,smoothstep(.23,.48,r2)) *
-      (2. * smoothstep(-.13,.13,a-b) - 1.);
+    // Mix a thin shock with its two feeding streams. Exchanging
+    // independent columns flips the shock mask, giving unit mean.
+    let shock = 2. * smoothstep(-.075,.075,a-b);
+    diffuse = mix(1., mix(shock,.5*(a+b),.14), face * mix(.64,1.,smoothstep(.10,.36,r2)));
   }
 /*endgas*/  // In an external view the projected diffuse populations share a pixel.
   // Add their independent second moments after foreground extinction.
@@ -630,7 +632,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               continue;
             }
             overdraw = overdraw + 1.0;
-            let phase = phase_from_seed_u32(seed_k);
+/*gas*/            let front_phase = arch == ARCHETYPE_HII_NEBULA && detail >= 2.;
+            let phase = phase_from_seed_u32(select(seed_k, seed_k & 0xfffu, front_phase));/*endgas*//*legacy:            let phase = phase_from_seed_u32(seed_k);*/
             // Keep full 5-octave parsec-scale MHD turbulence on visible foreground clouds, gating ultra-deep octaves only on faint wings/occluded tails:
             let eff_log2_diam = select(min(log2_diam_px, 4.8), log2_diam_px, g_perp >= 0.022 && max_tr >= 0.05);
 
@@ -657,24 +660,40 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let radial = normalize(chord_dir * axes);
                 let depth = t_star * sqrt_d_v_norm2;
                 let range = max(sh_dust_frame[k].w, near_clip);
-                let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+                // Sample at the same distance used for the texture coordinates.
+                // The closest point can lie behind the near plane.
+                let pixel = select(range * step_persp, inv_s_ortho, is_ortho);
                 let local = 1.0 - smoothstep(4.0, 12.0, range / max(axes.x,max(axes.y,axes.z)));
                 let shift = mix(-dot(u_loc * axes, radial), range - depth, local);
                 let outer = max(axes.x, axes.y);
-                let length_scale = mix(clamp(outer, .012, .022), sqrt(radius * outer), local);
+                let length_scale = mix(clamp(outer, .012, .022), max(.012, sqrt(radius * outer)), local);
                 let centre = (u_loc * axes + shift * radial) / length_scale;
                 let footprint = pixel * 16.0 / length_scale;
                 if (footprint < 64.0) {
-                  // A nearby partial column averages over fewer cells.
-                  // Recover contrast through the same unit-mean density mips.
-                  let sigma = clamp(detail - 2.0 + select(.36 * local, 0., is_ortho), 0.0, 1.0);
-                  // Continue the k^-5/3 cascade below the 64^3 mesh.
-                  // Split log variance at a twelvefold scale ratio,
-                  // sampling density mips so unresolved peaks average out.
-                  let fine = select(0.0, 0.41 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
-                  dust_density = column_sample(centre * 0.25 + phase, footprint, sigma * sqrt(1.0 - fine*fine));
-                  if (fine > 0.0) {
-                    dust_density *= column_sample(centre.yzx * 3.0 - phase.zxy, 12.0 * footprint, sigma * fine);
+                  // Share the outer eddies across neighbouring packets.
+                  // Project onto a shell at each packet range. This avoids
+                  // sliding along a grazing chord or sampling behind the eye.
+                  let gas_sigma = clamp(detail - 2.0, 0., 1.);
+                  if (is_pinhole) {
+                    let eye = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+                    let world = eye + d_gal_hat * range;
+                    let seed = phase_from_seed_u32(obs.counts_pad.y);
+                    // Stretch the column along the flow. Independent long waves
+                    // displace its mid-surface so the two faces are asymmetric.
+                    let flow = vec2f(.67*world.x+.38*world.y,.93*world.y-.56*world.x);
+                    let warp = .008*sin(34.*flow.x+seed.x) + .004*sin(63.*flow.y+seed.y);
+                    let stream = vec3f(.9*flow.x,1.42*flow.y,.94*(world.z+warp));
+                    let large = column_sample(stream / .18 + seed, pixel * 550., .72);
+                    let folds = column_sample(stream.yzx / .096 + seed.zxy, pixel * 1020., .72);
+                    let small = column_sample(centre * vec3f(.11,.31,.36) + phase, 1.5*footprint,
+                      min(.95,gas_sigma + .35*local));
+                    // Each mip stores mean density. Fade to the parent column
+                    // at the packet boundary, preserving transparent wings.
+                    let weight = mix(.28,1.,smoothstep(.005,.035,axes.z)) *
+                      (1. - smoothstep(3.,9.,q_perp)) * smoothstep(.001,.018,peak_t_pix);
+                    dust_density = mix(1., mix(.5*(large+folds),small,.34), weight);
+                  } else {
+                    dust_density = column_sample(centre * .25 + phase, footprint, gas_sigma);
                   }
                 }
                 // Mix Gaussian columns with the same integrated mass.
@@ -696,14 +715,14 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let bow = .12 * phase.x * min(2., u_loc.x*u_loc.x - .5) *
                   (1. - smoothstep(2., 3.5, aspect)) * (1. - unresolved);
                 let y = dot(normal, u_loc.yz);
-                let variance = mix(.11, 1., smoothstep(.72, 1., abs(normal.y)));
+                let variance = mix(.05, .44, smoothstep(.72, 1., abs(normal.y)));
                 let inv = 1. / (variance + (1. - variance) * unresolved);
                 let core = 1.0 / (.18 + .82 * min(1., pixel*pixel/(12.*radius*radius)));
-                let compact = mix(1., core * exp(.5*q_perp*(1.-core)), .36 * smoothstep(2.3, 2.7, detail) * smoothstep(.15, .55, abs(radial.z)));
-                let lane = mix(1., sqrt(inv)*exp(.5*(y*y - (y-bow)*(y-bow)*inv)), .60);
+                let compact = mix(1., core * exp(.5*q_perp*(1.-core)), .16 * smoothstep(2.3, 2.7, detail) * smoothstep(.15, .55, abs(radial.z)));
+                let lane = mix(1., sqrt(inv)*exp(.5*(y*y - (y-bow)*(y-bow)*inv)), .70);
                 // Thick envelopes average over independent layers.
-                let cold = (1. - smoothstep(.028,.063,axes.z)) *
-                  (.54 + .46 * smoothstep(.03,.17,kappa_v * radius));
+                let cold = (1. - smoothstep(.042,.092,axes.z)) *
+                  (.92 + .08 * smoothstep(.03,.17,kappa_v * radius));
                 dust_density *= mix(compact, lane, ridge) * mix(1., diffuse, cold);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
@@ -759,11 +778,23 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // deflect their tips with the large-scale density field.
                 let finger = u_loc*vec3f(.11,.39,.39) / (1.0+.24*abs(u_loc.x));
                 let pillar = column_sample(finger+phase.zxy+.038*min(large,3.0), 2.2*footprint, 1.0);
-                let knots = large * mix(small,pillar,.43+.36*sin(phase.y));
-                let core = 12.0 * exp(-5.5*q_perp) * mix(1.0,small,.68);
+                // Limb-brighten a swept front. Multiplying a circular
+                // Gaussian by 4.5 q exp(-q) preserves the 2D integral.
+                // Dense fingers shadow their interiors and expose a skin.
+                let skin = 4.0 * pillar / ((1.0+pillar)*(1.0+pillar));
+                let rim = 4.5*q_perp*exp(-q_perp);
+                let shell = mix(1.,rim,.72) * front;
+                let knots = mix(small,large,.62) * mix(1.,skin,.75);
+                let core = 12.0 * exp(-5.5*q_perp) * mix(1.0,small,.45);
                 let resolved = smoothstep(1.5,4.0,log2_diam_px);
-                let emission = mix(.09 + .91*knots*front,core,.12+.11*sin(phase.z));
-                acc_emit_tint = vec3f(mix(1.0,emission,resolved));
+                // The same total spectrum illuminates the cloud, but its
+                // continuum comes from the embedded association. Separate
+                // the two profiles before applying foreground extinction.
+                let f = vec3u(seed_k >> 12u,seed_k >> 18u,seed_k >> 24u) & vec3u(63u);
+                let continuum = mix(1.,core,.72);
+                let line = .08 + .92*knots*shell;
+                let emission = mix(vec3f(line),vec3f(continuum),vec3f(f)/63.);
+                acc_emit_tint = mix(vec3f(1.),emission,resolved);
               }
 /*endgas*//*legacy:              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);

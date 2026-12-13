@@ -13,7 +13,7 @@ from match import BANDS, PRIOR, atmosphere, point_width, mad
 from morphology import measure, reference, votes
 
 PANEL = [1, 99, 76, 91, 48, 58, 80, 81, 10, 30, 7, 20]
-LABELS = ["Legacy", "Round 10", "Round 11"]
+LABELS = ["Legacy", "Round 11", "Round 12"]
 
 
 def read(d, i, j):
@@ -165,6 +165,7 @@ def score(d, i, j, requested):
         input_bar=p["bar"],
         input_width=p.get("barWidth"),
         input_break=p.get("discBreak"),
+        input_break_radius=p.get("discBreakRadius"),
         input_m1=p.get("lopsidedM1"),
         bar_kpc=p["barLen"] * p["kpcPerUnit"] if p["bar"] else None,
         stellar_mass=meta["mass"],
@@ -196,6 +197,9 @@ def score(d, i, j, requested):
         ):
             row[key + "_" + field] = obs[field]
         row[key + "_length_h"] = obs["coherent_h"]
+        row[key + "_length_rd"] = (
+            obs["coherent_h"] / obs["rd"] if obs["coherent_h"] else None
+        )
         row[key + "_length_r25"] = (
             obs["coherent_h"] / row["ref_r25"]
             if row["ref_r25"] and obs["coherent_h"]
@@ -319,6 +323,7 @@ def report(d, out):
         )
     for field in (
         "length_h",
+        "length_rd",
         "length_r25",
         "ellipticity",
         "bar_contrast",

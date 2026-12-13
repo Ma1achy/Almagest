@@ -41,7 +41,7 @@ export { PRESETS, type CorePresetId } from './generated/config';
 export function defaultParams(
   overrides: Partial<ProceduralGalaxyParams> = {},
 ): ProceduralGalaxyParams {
-  const p = { ...structuredClone(PRESETS.spiral), ...overrides };
+  const p = { ...structuredClone(PRESETS.spiral), stellarMixing: 1, ...overrides };
   if (USE_GALAXY_POTENTIAL) {
     p.pitchOffsetDeg ??= overrides.pitchDeg === undefined ? 0 : absolutePitchOffset(p);
   }
@@ -97,6 +97,10 @@ function heightMoment(z: number, sigma: number) {
   return sigma * (absMoment[i]! + (t - i) * (absMoment[i + 1]! - absMoment[i]!));
 }
 
+// Exponents are exact powers of two. Avoid two pow calls per
+// heating source when unpacking the catalogue.
+const halfScale = Float32Array.from({ length: 32 }, (_, i) => 2 ** (i - 15));
+
 export function f16BitsToF32(h: number): number {
   const s = (h & 0x8000) !== 0 ? -1 : 1;
   const e = (h >>> 10) & 0x1f;
@@ -105,7 +109,7 @@ export function f16BitsToF32(h: number): number {
     return m === 0 ? 0 : s * Math.pow(2, -14) * (m / 1024);
   }
   if (e === 31) return m === 0 ? s * Infinity : NaN;
-  return s * Math.pow(2, e - 15) * (1 + m / 1024);
+  return s * halfScale[e]! * (1 + m / 1024);
 }
 
 function unpackHalf2x16Bits(bits: number): [number, number] {
@@ -399,21 +403,29 @@ export function generateGalaxySplats(
   );
   const writer = new SplatBufferWriter(totalCap);
 
-  let fieldSlot: ((index: number) => boolean) | undefined;
-  if (nDiffPool > 0) {
-    fieldSlot = emitDiffuseStellarSubsystem(
-      writer,
-      ctx,
-      nDiffPool,
-      luminosity * light.diffuse,
-      exactBudgetMode,
-      light,
-    );
+  // Only the worker needs early birth sites. Stage the compact populations
+  // so resolved placement overlaps the diffuse disc without changing ABI order.
+  const early = overrides.dustBudget === undefined && options?.onBirthsReady;
+  const compact = early ? new SplatBufferWriter(nHiiMax + nAgnMax + nGcMax + nObMax) : writer;
+  function emitDisc() {
+    let fieldSlot: ((index: number) => boolean) | undefined;
+    if (nDiffPool > 0) {
+      fieldSlot = emitDiffuseStellarSubsystem(
+        writer,
+        ctx,
+        nDiffPool,
+        luminosity * light.diffuse,
+        exactBudgetMode,
+        light,
+      );
+    }
+    return fieldSlot;
   }
-  function emitRegions(donors?: readonly ObRootDonor[]) {
+  let fieldSlot = early ? undefined : emitDisc();
+  function emitRegions(target: SplatBufferWriter, donors?: readonly ObRootDonor[]) {
     if (!nHiiMax || sfActivity <= 1e-4) return;
     emitHiiNebulaeSubsystem(
-      writer,
+      target,
       ctx,
       nHiiMax,
       luminosity * light.hii * burstGain,
@@ -426,9 +438,9 @@ export function generateGalaxySplats(
   // pre-packing donors as the camera, including downstream drift.
   const capture = donorCapture ?? (ctx.gas && nHiiMax && nObMax
     ? { sceneRevision: 'local', records: [] } : undefined);
-  if (!ctx.gas) emitRegions();
+  if (!ctx.gas) emitRegions(compact);
   if (nAgnMax + nGcMax + nObMax > 0) {
-    emitStarClustersSubsystem(writer, ctx, {
+    emitStarClustersSubsystem(compact, ctx, {
       nAgnMax,
       agnLum1e6LsunR: luminosity * light.agn,
       agnStrength,
@@ -442,11 +454,20 @@ export function generateGalaxySplats(
     }, capture);
   }
 
-  // Resolved stars read only kind-1 anchors. Later nebulae add kind 2.
-  // The worker snapshots the context before region and dust emission.
-  if (overrides.dustBudget === undefined) options?.onBirthsReady?.(ctx, resolvedStarLum);
-
-  if (ctx.gas) emitRegions(nObMax ? capture?.records : undefined);
+  if (early) {
+    early(ctx, resolvedStarLum);
+    fieldSlot = emitDisc();
+    const offset = writer.count;
+    writer.words.set(compact.words.subarray(0, compact.count * RADIATIVE_SPLAT_3D_FLOATS),
+      offset * RADIATIVE_SPLAT_3D_FLOATS);
+    writer.count += compact.count;
+    for (const anchor of ctx.anchors)
+      if (anchor.macroRootSlot !== undefined) anchor.macroRootSlot += offset;
+    capture?.records.forEach((d, i, records) => {
+      records[i] = { ...d, macroIndex: d.macroIndex + offset };
+    });
+  }
+  if (ctx.gas) emitRegions(writer, nObMax ? capture?.records : undefined);
 
   // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
   const gas = ctx.gas;

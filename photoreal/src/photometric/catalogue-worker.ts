@@ -1,8 +1,7 @@
 import { TidalMap, type TidalMapInputs } from './scene/deformation';
 import { buildGalaxyScene } from './scene/galaxy-spec';
 import { assembleScene, emissionSettings, emitPlacedGalaxy, generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from './procedural';
-import { buildGalaxyStructureContext } from './subsystems/galaxy-field';
-import { CameraStarfieldRefiner, joinStars, placedStars } from './subsystems/camera-starfield';
+import { CameraStarfieldRefiner, generateBaseStars, joinStars, placedStars } from './subsystems/camera-starfield';
 import type { ProceduralGalaxyParams } from './types';
 
 interface StarJob {
@@ -11,7 +10,7 @@ interface StarJob {
 }
 
 function resolveStars({ctx, resolved}: StarJob) {
-  return new CameraStarfieldRefiner(false, 0, 0).setModel('isolated', ctx, resolved).baseStars;
+  return generateBaseStars(ctx, resolved, ctx.params.nStellar, 1, ctx.anchors).buf;
 }
 
 interface CompanionJob {
@@ -34,7 +33,8 @@ let companion: Worker | undefined;
 function progenitor(params: ProceduralGalaxyParams, map: Parameters<typeof emitPlacedGalaxy>[1],
   settings: GalaxyEmitOverrides, budget: number) {
   const data = emitPlacedGalaxy(params, map, settings);
-  const stars = placedStars(buildGalaxyStructureContext(params, false), map, budget);
+  // Dynamical progenitors have no equilibrium gas or gas birth sites.
+  const stars = placedStars(data.structureCtx, map, budget);
   return { data, stars };
 }
 
@@ -59,8 +59,14 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean) {
     let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
     const data = generateProceduralSplats(params, {
       onBirthsReady(ctx, resolved) {
-        if (resolved > 0 && params.enableCameraStars !== false && !params.scaffoldOnly)
-          pending = dispatch(worker, { ctx, resolved });
+        if (resolved <= 0 || params.enableCameraStars === false || params.scaffoldOnly ||
+            params.subjectMode === 'star' || params.subjectMode === 'artefact') return;
+        // Placement only needs the gas birth positions. Do not clone the
+        // gas tables, vertical profiles or feedback shells.
+        const anchors = ctx.gas ? ctx.anchors.filter(a => a.kind === 1) : [];
+        pending = dispatch(worker, {
+          ctx: {...ctx, gas: null, anchors, superbubbles: []}, resolved,
+        });
       },
     });
     return { data, stars: await pending ?? undefined };

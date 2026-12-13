@@ -1,7 +1,8 @@
+import { RenderResources } from '../../src/photometric/renderer';
 import { expect, it } from 'vitest';
 import { EditCache } from '../../src/photometric/scene/edit-cache';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
+import { CameraStarfieldRefiner, generateBaseStars } from '../../src/photometric/subsystems/camera-starfield';
 
 it('evicts by bytes and recency, including when replacing entries', () => {
   const cache = new EditCache<number>(10, 2);
@@ -29,4 +30,35 @@ it('reuses stellar records across foreground edits and matches a fresh draw byte
   expect(Buffer.from(first.buffer).equals(Buffer.from(draw(80, 1300, new CameraStarfieldRefiner()).buffer))).toBe(true);
   expect(draw(80, 1301) === first).toBe(false);
   expect(draw(10, 1300) === first).toBe(true);
+});
+
+it('replays the isolated base catalogue from the pre-dust worker snapshot', () => {
+  let parallel: Float32Array | undefined;
+  const data = generateProceduralSplats(PRESETS.spiral, {
+    onBirthsReady(ctx, resolved) {
+      const anchors = ctx.anchors.filter(a => a.kind === 1);
+      const copy = structuredClone({...ctx, gas: null, anchors, superbubbles: []});
+      parallel = generateBaseStars(copy, resolved, copy.params.nStellar, 1, copy.anchors).buf;
+    },
+  });
+  const serial = new CameraStarfieldRefiner(false, 0, 0)
+    .setModel('base', data.structureCtx, data.resolvedStarLum1e6LsunR).baseStars;
+  expect(serial.length).toBeGreaterThan(0);
+  expect(Buffer.from(serial.buffer).equals(Buffer.from(parallel!.buffer))).toBe(true);
+});
+
+it('notifies a history hit once, outside the input stack, without dispatching', async () => {
+  const history = new EditCache<number>(10);
+  const params = PRESETS.barred;
+  history.put(JSON.stringify(params), 1, 1);
+  const renderer: RenderResources = Object.assign(Object.create(RenderResources.prototype), {
+    history, builder: { postMessage() { throw Error('unexpected catalogue job'); } },
+  });
+  let calls = 0;
+  expect(renderer.prepareEdit(params, 1, false, () => calls++)).toBe(params);
+  expect(calls).toBe(0);
+  await Promise.resolve();
+  expect(renderer.prepareEdit(params, 1, false)).toBe(params);
+  await Promise.resolve();
+  expect(calls).toBe(1);
 });

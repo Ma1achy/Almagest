@@ -3,6 +3,7 @@ import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
 import { featherFrame, shockSite } from '../../src/photometric/physics/gas/gas-field';
+import { molecularSite } from '../../src/photometric/physics/gas/clouds';
 import { columnArea } from '../../src/photometric/physics/dust-budget';
 import {
   barDustSpine, evalSpiralKinematics, evalSpurPoint, spiralArmAngleAtR, buildGalaxyStructureContext as build,
@@ -10,11 +11,11 @@ import {
 import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
-import { recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
+import { nebularFraction, recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
 import { sfActivityOf } from '../../src/photometric/scene/populations';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { compileBandLut } from '../../src/photometric/spectra';
+import { compileBandLut, haPerMillionLsunR } from '../../src/photometric/spectra';
 import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
 import { catalogueMetrics } from '../../src/photometric/dust-metrics';
 
@@ -85,6 +86,18 @@ describe('gas-backed catalogue', () => {
     expect(writer.count).toBeGreaterThan(0);
   });
 
+  it('matches the Case B line luminosity up to the interpolated template capacity', () => {
+    for (const age of [6, 6.21, 6.47]) {
+      const capacity = haPerMillionLsunR(age, -.1);
+      expect(capacity).toBeGreaterThan(1e38);
+      const q = 1e49;
+      const fraction = nebularFraction(q, 1, age, -.1);
+      expect(fraction * capacity / recombination(q, 10).ha).toBeCloseTo(1, 10);
+      expect(nebularFraction(1e55, 1, age, -.1)).toBe(1);
+      expect(nebularFraction(q, 0, age, -.1)).toBe(0);
+    }
+  });
+
   it('conserves continuum and nebular light when resolving compact siblings', () => {
     const budgets = [380, 1520].map(count => {
       const writer = new SplatBufferWriter(count);
@@ -98,7 +111,7 @@ describe('gas-backed catalogue', () => {
     expect(budgets[0]).toBeCloseTo(budgets[1]!, 7);
   });
 
-  it('keeps the coeval continuum compact and gives cleared siblings less line emission', () => {
+  it('keeps compact fronts and gives older siblings less line emission', () => {
     const ctx = build(p);
     const writer = new SplatBufferWriter(1520);
     const knots: EmitPrimitiveArgs[] = [];
@@ -118,11 +131,40 @@ describe('gas-backed catalogue', () => {
     expect(pairs.length).toBeGreaterThan(10);
     for (const core of pairs) {
       const cleared = byId.get(core.seedId + 2)!;
+      expect(cleared.u0).toBeGreaterThan(core.u0);
       expect(cleared.dustOrNeb).toBeLessThanOrEqual(core.dustOrNeb);
       // Even after splitting, a cleared group should not collapse
       // to a single compact cluster carrying most of the blue light.
       const sigmaPc = Math.sqrt(cleared.sx * cleared.sy) * ctx.gas!.kpcPerUnit * 1000;
       expect(sigmaPc).toBeGreaterThan(7);
+    }
+  });
+
+  it('disperses older associations across the local arm normal at both radii', () => {
+    const scene = generateProceduralSplats(p, { obRootDonorSceneRevision: 'test' });
+    const ctx = scene.structureCtx, gas = ctx.gas!;
+    for (const outer of [false, true]) {
+      const young: number[] = [], old: number[] = [];
+      for (const d of scene.obRootDonors!) {
+        const site = molecularSite(gas, d.id.candidateIndex, p.seed);
+        if ((site.r > 3.85) !== outer) continue;
+        const [x, y] = d.positionHr;
+        const normal = site.phi - ctx.winding * Math.atan(ctx.tanPitch) + site.bend;
+        const dx = x * gas.kpcPerUnit - site.r * Math.cos(site.phi);
+        const dy = y * gas.kpcPerUnit - site.r * Math.sin(site.phi);
+        const offset = 1000 * (dx * Math.cos(normal) + dy * Math.sin(normal));
+        const age = 10 ** (d.logAgeYr - 6);
+        if (age < 6) young.push(offset);
+        if (age > 12 && age < 30) old.push(offset);
+      }
+      const span = (values: number[]) => {
+        expect(values.length).toBeGreaterThan(10);
+        values.sort((a, b) => a - b);
+        const q = (f: number) => values[Math.floor(f * values.length)]!;
+        console.log(outer ? 'outer' : 'inner', values.length, q(.16), q(.5), q(.84));
+        return q(.84) - q(.16);
+      };
+      expect(span(old)).toBeGreaterThan(span(young));
     }
   });
 
@@ -134,9 +176,24 @@ describe('gas-backed catalogue', () => {
       for (const b of a.structureCtx.superbubbles) {
         const d = donors.get(b.parentRank!)!;
         expect(d.logAgeYr).toBeLessThan(6 + Math.log10(12));
-        expect(d.positionHr.slice(0, 2)).toEqual([b.x, b.y]);
+        expect(d.positionHr.slice(0, 3)).toEqual([b.x, b.y, b.z]);
       }
     }
+  });
+
+  it('retains the contributing winds in donor order across shell bins', () => {
+    const ctx = generateProceduralSplats(p).structureCtx;
+    const gas = ctx.gas!;
+    const { nearby, splats } = emitGasFieldDust(gas, 512, 1);
+    let hits = 0;
+    for (const { x, y } of splats) {
+      const inside = (b: typeof ctx.superbubbles[number]) =>
+        Math.hypot(x - b.x, y - b.y) <= b.radius + 2 * (.035 / gas.kpcPerUnit + .48 * b.radius);
+      const full = ctx.superbubbles.filter(inside);
+      hits += full.length;
+      expect(nearby(x, y).filter(inside)).toEqual(full);
+    }
+    expect(hits).toBeGreaterThan(0);
   });
 
   it('produces a finite empty-gas endpoint without legacy extinction', () => {
@@ -369,8 +426,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', '0ce9afffce3baeece799fb20d96fc5778abf41b0697a12405ecd11e0be87d173'],
-    ['barred', 'a58aabcff1554c2da8d71995cd8ad257cf5367f1da8a4a9a5a77a4d77f9531c4'],
+    ['spiral', '247352e70408dd32b748bc588e8529aa8ca1a678372c190badb2ff79a7316a05'],
+    ['barred', '3c5a2a693825f22a51dd9fa3dfb7e9edc9f9cfb7c7596d8d070303b5b0bccdda'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

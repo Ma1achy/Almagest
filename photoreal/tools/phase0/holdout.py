@@ -1,4 +1,5 @@
 """Independent SGA targets, sorted before retrieval. Run with Astropy."""
+import csv
 import gzip
 import json
 from pathlib import Path
@@ -11,18 +12,18 @@ from astropy.io import fits
 from morphology_sample import GROUND, aperture_job, match, digest
 
 
-def candidates():
+def candidates(fresh=False):
     excluded = {j["name"] for j in json.load(gzip.open("gallery.json.gz"))}
     rows = []
     for path in sorted((GROUND.parent / "catalog").glob("*.json")):
         for a in json.loads(path.read_text()):
             if (
                 a["target"] not in excluded
-                and 0.72 <= a["diam_arcmin"] <= 1.35
+                and (1.35 < a["diam_arcmin"] <= 2.1 if fresh else 0.72 <= a["diam_arcmin"] <= 1.35)
                 and 0.55 <= a["axis_ratio"] <= 1
                 and 0.008 < (a["z"] or 0) < 0.06
-                and 5 < a["dec"] < 30
-                and 130 < a["ra"] < 235
+                and (0 < a["dec"] < 30 if fresh else 5 < a["dec"] < 30)
+                and (115 < a["ra"] < 250 if fresh else 130 < a["ra"] < 235)
                 and a["group_size"] == 1
                 and a["morphology"].startswith("S")
                 and not a["morphology"].startswith("S0")
@@ -31,8 +32,9 @@ def candidates():
     return sorted(rows, key=lambda j: j["catalogue"]["sga_id"])[:600]
 
 
-def prepare(d):
-    rows = candidates()
+def prepare(d, fresh=False):
+    # Use a disjoint angular diameter range for the replacement break panel.
+    rows = candidates(fresh)
     match(rows, d.parent / "gz.gz", d.parent / "s4g.dat")
     jobs = []
     for row in rows:
@@ -60,7 +62,17 @@ def prepare(d):
         if len(jobs) == 48:
             break
     assert len({j["gz"]["id"] for j in jobs}) == 48
-    original = json.loads((d.parent / "jobs.json").read_text())
+    if fresh:
+        original = []
+        for panel in ("", "held-out"):
+            with (Path("results/round12") / panel / "targets.csv").open() as f:
+                for r in csv.DictReader(f):
+                    original.append(
+                        dict(name=r["name"], gz=dict(id=r["gz"]), sha256=r["ref_sha256"])
+                    )
+        assert {j["name"] for j in jobs}.isdisjoint(j["name"] for j in original)
+    else:
+        original = json.loads((d.parent / "jobs.json").read_text())
     assert {j["gz"]["id"] for j in jobs}.isdisjoint(
         j["gz"]["id"] for j in original if "gz" in j
     )
@@ -69,4 +81,4 @@ def prepare(d):
 
 
 if __name__ == "__main__":
-    prepare(Path(sys.argv[1]))
+    prepare(Path(sys.argv[1]), "--fresh" in sys.argv)

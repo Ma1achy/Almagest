@@ -10,14 +10,14 @@ const controls = {
   barWidth: .01, kpcPerUnit: .02, barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
   vary: .02, bulge: .01, bulgeSize: .01, bulgeFlat: .01, sersicN: .05, halo: .01,
   ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02, nuclearBar: .02,
-  bpPseudobulge: .02, thick: .005, discBreak: .05, stellarTimeMyr: .25,
+  bpPseudobulge: .02, thick: .005, stellarMixing: .02, discBreakRadius: .04, discBreak: .05, stellarTimeMyr: .25,
   warpStrength: .02, warpAngleDeg: 1, lopsidedM1: .01, isophoteTwistDeg: 1,
   boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
 const host = { ...PRESETS.spiral, bar: .58, barWidth: .12, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
-  discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
+  stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
 function catalogue(p: ProceduralGalaxyParams) {
   const {splats: f} = generateProceduralSplats(p);
@@ -292,13 +292,16 @@ it('keeps compact knots and a broad underlying stream just beyond each bar end',
 });
 
 it('keeps lopsided packets and narrow-arm stellar light continuous across small edits', () => {
-  const base = { ...host, bar: .83, armWidth: .11, lopsidedM1: .56, discBreak: -.25 };
+  const base = { ...host, bar: .83, armWidth: .11, lopsidedM1: .56, discBreak: -.25,
+    discBreakRadius: 2.32, mergerSep: 1.1, mergerAngleDeg: 38, mergerMassRatio: .7 };
   const ref = catalogue(base);
   for (const [key, step] of Object.entries({
     pitchDeg: 1, bar: .01, barLen: .01, barWidth: .005, discBreak: .05,
+    discBreakRadius: .03, mergerSep: .01, mergerAngleDeg: 1, mergerMassRatio: .01,
+    vary: .01, thick: .002, warpStrength: .01, warpAngleDeg: 1, stellarTimeMyr: .1,
     armWidth: .01, lopsidedM1: .02, kpcPerUnit: .02,
   })) {
-    const value = base[key as keyof typeof base] as number;
+    const value = (base as ProceduralGalaxyParams)[key as keyof ProceduralGalaxyParams] as number ?? 0;
     const delta = (h: number) => distance(ref, catalogue({ ...base, [key]: value + h }));
     const full = delta(step);
     expect(full.retained, key).toBeGreaterThan(.995);
