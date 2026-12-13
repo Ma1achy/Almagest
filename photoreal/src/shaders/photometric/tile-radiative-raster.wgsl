@@ -2,7 +2,7 @@
 // #import ./sky-and-lensing/hash.wgsl
 
 // Pass 5: 16x16 Shared-Memory Front-to-Back f32 3DGRT Volumetric Radiative Integrator.
-//   - Fast 14-FLOP 2D screen-space Moffat path for resolved point stars (`ARCHETYPE_POINT_STAR`)
+//   - Subpixel flux assignment for resolved point stars (`ARCHETYPE_POINT_STAR`)
 /*gas*///   - Two-point Gaussian chord integration for molecular dust
 /*endgas*//*legacy://   - Flux-conserving 3-Point Gauss-Hermite front-to-back ray-chord quadrature along [t_* - dt, t_* + dt]
 //     for resolved volumetric molecular dust, Stromgren H II nebulae, and AGN outflows (`log2_diam_px > 3.8`)
@@ -23,50 +23,39 @@
 
 /*endgas*/const CHUNK_SIZE: u32 = 64u;
 
-/*gas*/// Sample the faint end of the stellar population as discrete sources
-// where the Gaussian surface-brightness approximation runs out. Jitter
-// points on fixed galaxy-frame planes. A unit-integral cubic per cell
-// preserves the mean attenuated continuum under a random translation.
-fn faint_layer(eye: vec3f, ray: vec3f, pixel: f32, salt: u32) -> f32 {
-  let side = sign(ray.z);
-  let layer = floor(eye.z * 2.0);
-  let phase = fract(eye.z * 2.0);
-  var field = 0.0;
-  for (var i = 0; i < 2; i++) {
-    let plane = (layer + f32(i) + side * 2.0) * 0.5;
-    let t = (plane - eye.z) / ray.z;
-    let p = (eye.xy + ray.xy*t) * 315.0;
-    let cell = floor(p - .5);
-    // Radius <= half a cell puts all contributing sources in 2x2.
-    let radius = clamp(510.0 * pixel * t,.22,.5);
-    let weight = smoothstep(0.0,1.0,phase);
-    var sum = 0.0;
-    // Full-cell jitter with neighbour support avoids a visible lattice.
-    for (var j = 0; j <= 1; j++) {
-      for (var k = 0; k <= 1; k++) {
-        let id = pcg3d_voxel(i32(cell.x)+k,i32(cell.y)+j,i32(plane*2.0),salt);
-        let r = (p-cell) - vec2f(f32(k),f32(j)) - vec2f(u32_to_u01(id.x),u32_to_u01(id.y));
-        let flux = .2 + 4.0 * pow(u32_to_u01(id.z),4.0);
-        let w = max(0.0,1.0-dot(r,r)/(radius*radius));
-        sum += flux * w*w*w;
-      }
-    }
-    // E[flux] = 1. The integral of the cubic is pi R² / 4.
-    field += select(1.0-weight,weight,i==1) * sum * (1.273239545/(radius*radius));
-  }
-  return field;
+@group(0) @binding(15) var<uniform> optics: CameraOpticsUniform;
+@group(0) @binding(16) var<uniform> meter: vec4f;
+@group(0) @binding(17) var continuum: texture_storage_2d<rgba32uint, write>;
+
+// Evaluate the integrated star, never the brightness of a single tap.
+// Use the preceding metered shutter/aperture (ISO is a display gain).
+// Foreground light contributes shot noise and overlapping stars contribute
+// confusion variance in one resolution element.
+fn resolved_share(star: vec3f, foreground: vec3f, neighbours: vec3f) -> f32 {
+  let pupil = optics.exposure.x / max(meter.y, 1e-6);
+  let dose = select(1., pupil*pupil*meter.x/optics.exposure.y, optics.exposure.w > .5);
+  let electrons = optics.conversion.xyz * dose * optics.sampling.w;
+  let signal = dot(star, electrons);
+  let area = max(4., optics.opt0.y*optics.opt0.y / obs.flux_cfg.x);
+  let read_noise = optics.background.w;
+  let sky = (dose * dot(optics.background.xyz, vec3f(1)) + 3. * read_noise * read_noise)
+            * optics.sampling.w / optics.sampling.y;
+  let confusion = dot(neighbours,electrons);
+  let variance = signal + area * (sky + dot(foreground,electrons)) + confusion*confusion;
+  // Smooth transition across a five-sigma catalogue limit.
+  return smoothstep(3., 7., signal * inverseSqrt(max(variance,1e-20)));
 }
 
-fn faint_stars(eye: vec3f, ray: vec3f, pixel: f32, salt: u32) -> f32 {
-  let w = smoothstep(vec3f(.40),vec3f(.90),abs(ray));
-  var stars = 0.0;
-  if (w.x>0.0) { stars += w.x * faint_layer(eye.yzx,ray.yzx,pixel,salt); }
-  if (w.y>0.0) { stars += w.y * faint_layer(eye.zxy,ray.zxy,pixel,salt+1u); }
-  if (w.z>0.0) { stars += w.z * faint_layer(eye,ray,pixel,salt+2u); }
-  return stars / (w.x+w.y+w.z);
+// Cubic B-spline assignment is a four-box convolution. Translated
+// weights sum to one and have variance 1/3 px² at every subpixel phase.
+// In particular a centred star still illuminates the adjacent pixels.
+fn stellar_weight(offset: f32) -> f32 {
+  let x = abs(offset);
+  let tail = max(0.0, 2.0 - x);
+  return select(tail*tail*tail, 4.0 - x*x*(6.0 - 3.0*x), x < 1.0) / 6.0;
 }
 
-var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
+/*gas*/var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
 /*endgas*//*legacy:// Compact 6.50 KiB workgroup SRAM layout (<= 8,192 B -> unlocks FULL 4-workgroup / 1,024-thread occupancy per Apple Silicon GPU core!)
 */var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
 var<workgroup> sh_flux_qmax: array<vec4<f32>, 64>;
@@ -326,18 +315,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     diffuse = 1. + face * mix(.13,.95,smoothstep(.23,.48,r2)) *
       (2. * smoothstep(-.13,.13,a-b) - 1.);
   }
-  var faint = 1.0;
-  if (is_pinhole && is_full_scene && debug_mode == 0u) {
-    let eye = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
-    let local = 1.0 - smoothstep(3.5,6.0,length(eye));
-    if (local > 0.0) {
-      faint = mix(1.0,faint_stars(eye,d_gal_hat,step_persp,obs.counts_pad.y),.073*local*(1.0-smoothstep(.0012,.004,step_persp)));
-    }
-  }
 /*endgas*/  // In an external view the projected diffuse populations share a pixel.
   // Add their independent second moments after foreground extinction.
   var field_light = vec3f(0);
   var field_variance = vec3f(0);
+  let split_stars = is_pinhole && present_mode == 1u && debug_mode == 0u;
+  var unresolved_rgb = vec3f(0);
+  var crowded_rgb = vec3f(0);
   var accum_rgb = vec3<f32>(0.0);
   var trans_rgb = vec3<f32>(1.0);
   var accum_tau_v: f32 = 0.0;
@@ -466,9 +450,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         let arch_word = meta_k.y;
         let arch = arch_word & 0x7u;
 
-        // Exact 2D Detector Pixel-Aperture `erf` Point-Star Integration (`coverage == STAR_IMPULSE` & `arch == ARCHETYPE_POINT_STAR`):
-        // Telescoping pixel-box integral over `[xp-0.5, xp+0.5] x [yp-0.5, yp+0.5]` preserves 100.000% of star flux at EVERY
-        // sub-pixel position (zero half-pixel twinkling!) while keeping razor-sharp 1-px space-telescope star cores!
         if (is_full_scene && coverage == STAR_IMPULSE && arch == ARCHETYPE_POINT_STAR) {
           if (!is_scatter_debug) {
             let mu_s = sh_u00[k];
@@ -477,16 +458,28 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let r2_px = dx_s * dx_s + dy_s * dy_s;
             let fq_s = sh_flux_qmax[k];
             if (r2_px <= fq_s.w) {
-              // Display optics need only the subpixel impulse. Keep the
-              // analytic pixel integral for independent raster/scene taps.
+              // The telescope PSF follows assignment. Linear diagnostics
+              // retain their independent analytic pixel integral.
               var env_s = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
-              if (obs.counts_pad.z != 1u) {
+              if (is_pinhole && present_mode == 1u) {
+                env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
+              } else if (present_mode != 1u) {
                 let k_sig = mu_s.z;
                 let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
                 let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
                 env_s = max(px_frac_x * px_frac_y, 0.0);
               }
-              accum_rgb = accum_rgb + trans_rgb * (fq_s.xyz * env_s);
+              let star = trans_rgb * fq_s.xyz;
+              let deposit = star * env_s;
+              if (split_stars && env_s > 0.) {
+                let share = resolved_share(star, accum_rgb + unresolved_rgb, crowded_rgb);
+                let point = deposit * share;
+                accum_rgb += point;
+                unresolved_rgb += deposit - point;
+                crowded_rgb += deposit;
+              } else {
+                accum_rgb += deposit;
+              }
               overdraw = overdraw + 1.0;
             }
           }
@@ -608,10 +601,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 field_light += flux;
                 field_variance += flux * flux / max(count, 1e-15);
               } else if (stellar) {
+                // The catalogue owns the bright tail. Integrate the faint
+                // population here at its actual chord depth, without a
+                // second point field modulating the entire column.
                 light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
               }
-/*gas*/              light *= faint;
-/*endgas*/              accum_rgb += trans_rgb * light;
+              accum_rgb += trans_rgb * light;
             }
             continue;
           }
@@ -973,6 +968,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       let crowded = smoothstep(.00001, .0001, inv_s_ortho);
       let amplitude = sqrt(1.0 - t) + sqrt(t) * z;
       accum_rgb += crowded * field_light * (amplitude * amplitude - 1.0);
+    }
+    if (split_stars) {
+      textureStore(continuum, vec2u(px,py), bitcast<vec4u>(vec4f(unresolved_rgb,0)));
     }
     fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
     fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw);
