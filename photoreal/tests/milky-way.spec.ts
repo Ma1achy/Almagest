@@ -47,18 +47,23 @@ const REFERENCE: Record<Key, {eso: number; gaiaDensity: number; esoBOverR: numbe
 // Locked from the default scenario at the commit that introduced this harness.
 const LOCKED: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd: number;
   darkFraction: number; medianAv: number; halpha: number; counts: [number, number, number]}> = {
-  '0,0': {sb: 1.0, bOverR: 0.2095, fwhmDeg: 3.909, logAvStd: 0.2646, darkFraction: 0.9997, medianAv: 4.067, halpha: 1.0, counts: [0, 0, 38]},
-  '30,0': {sb: 0.8387, bOverR: 0.3392, fwhmDeg: 4.689, logAvStd: 0.3666, darkFraction: 0.9072, medianAv: 4.53, halpha: 0.3577, counts: [0, 0, 0]},
-  '90,0': {sb: 0.1404, bOverR: 0.5241, fwhmDeg: 8.325, logAvStd: 0.2188, darkFraction: 1.0, medianAv: 6.624, halpha: 0.03024, counts: [0.7, 0, 0.7]},
-  '180,0': {sb: 0.07791, bOverR: 0.5412, fwhmDeg: 22.13, logAvStd: 0.1151, darkFraction: 1.0, medianAv: 2.029, halpha: 0.01604, counts: [0, 0, 0]},
-  '270,0': {sb: 0.1831, bOverR: 0.4789, fwhmDeg: 5.73, logAvStd: 0.2177, darkFraction: 1.0, medianAv: 4.062, halpha: 0.04594, counts: [0, 0, 1.3]},
-  '330,0': {sb: 0.3781, bOverR: 0.3137, fwhmDeg: 5.988, logAvStd: 0.262, darkFraction: 1.0, medianAv: 6.756, halpha: 0.1825, counts: [0, 0.7, 0.7]},
-  '0,5': {sb: 0.8428, bOverR: 0.2558, fwhmDeg: 3.88, logAvStd: 0.3728, darkFraction: 0.7723, medianAv: 1.815, halpha: 0.6156, counts: [0.7, 1.3, 18]},
-  '0,-5': {sb: 0.9261, bOverR: 0.2392, fwhmDeg: 4.136, logAvStd: 0.3084, darkFraction: 0.9258, medianAv: 2.611, halpha: 0.7403, counts: [0.7, 1.3, 2]},
-  '0,20': {sb: 0.1849, bOverR: 0.5084, fwhmDeg: 1.865, logAvStd: 0.1333, darkFraction: 0.0, medianAv: 0.3294, halpha: 0.0401, counts: [0, 0, 0]},
-  '0,-20': {sb: 0.2013, bOverR: 0.4996, fwhmDeg: 1.865, logAvStd: 0.09474, darkFraction: 0.0, medianAv: 0.3496, halpha: 0.04466, counts: [0, 0, 0]},
-  '0,90': {sb: 0.02138, bOverR: 0.5079, fwhmDeg: 39.77, logAvStd: 0.1684, darkFraction: 0.0, medianAv: 0.1867, halpha: 0.004934, counts: [0, 0, 0]},
-  '0,-90': {sb: 0.03327, bOverR: 0.6072, fwhmDeg: 39.77, logAvStd: 0.1248, darkFraction: 0.0, medianAv: 0.08147, halpha: 0.004753, counts: [0, 0, 0]},
+// Re-locked after ISM P1 (554be674, clumpy lognormal dust and one corrugation field). Against the
+// references the move is mixed: l=0 A_V and the l=30 lane width moved toward Planck; l=90/180/330 A_V
+// moved away; the b=+-5 north-south asymmetry stays reversed. The G 16-18 counts rose (l=0 38 -> 397)
+// with no change to the galaxy's stars: this local-maximum detector counts glow peaks between dust
+// clumps. TODO: a PSF-shape detector before counts are read as resolved stars.
+  '0,0': {sb: 1.0, bOverR: 0.2063, fwhmDeg: 3.909, logAvStd: 0.2476, darkFraction: 1.0, medianAv: 4.525, halpha: 1.0, counts: [0.7, 1.3, 396.7]},
+  '30,0': {sb: 1.043, bOverR: 0.3535, fwhmDeg: 4.429, logAvStd: 0.3901, darkFraction: 0.8769, medianAv: 4.452, halpha: 0.391, counts: [0, 0, 16.7]},
+  '90,0': {sb: 0.1687, bOverR: 0.5291, fwhmDeg: 7.806, logAvStd: 0.2824, darkFraction: 1.0, medianAv: 6.925, halpha: 0.03284, counts: [0.7, 0, 0]},
+  '180,0': {sb: 0.09051, bOverR: 0.5428, fwhmDeg: 23.12, logAvStd: 0.09654, darkFraction: 0.996, medianAv: 1.807, halpha: 0.0167, counts: [0, 0, 0]},
+  '270,0': {sb: 0.2297, bOverR: 0.514, fwhmDeg: 5.73, logAvStd: 0.2324, darkFraction: 1.0, medianAv: 4.131, halpha: 0.04645, counts: [0.7, 0.7, 0]},
+  '330,0': {sb: 0.4208, bOverR: 0.3183, fwhmDeg: 6.769, logAvStd: 0.2698, darkFraction: 0.9946, medianAv: 7.533, halpha: 0.1867, counts: [0, 0.7, 26.7]},
+  '0,5': {sb: 1.061, bOverR: 0.2503, fwhmDeg: 3.617, logAvStd: 0.3733, darkFraction: 0.7517, medianAv: 1.87, halpha: 0.7618, counts: [0.7, 1.3, 868]},
+  '0,-5': {sb: 0.7579, bOverR: 0.2444, fwhmDeg: 3.623, logAvStd: 0.3492, darkFraction: 0.8718, medianAv: 3.026, halpha: 0.5812, counts: [0.7, 1.3, 925.3]},
+  '0,20': {sb: 0.2161, bOverR: 0.5231, fwhmDeg: 1.395, logAvStd: 0.166, darkFraction: 0.001687, medianAv: 0.2335, halpha: 0.04111, counts: [0, 0, 0]},
+  '0,-20': {sb: 0.2305, bOverR: 0.5088, fwhmDeg: 2.101, logAvStd: 0.1722, darkFraction: 0.008435, medianAv: 0.2602, halpha: 0.04613, counts: [0, 0, 0]},
+  '0,90': {sb: 0.02345, bOverR: 0.4955, fwhmDeg: 34.06, logAvStd: 0.1305, darkFraction: 0.001012, medianAv: 0.2361, halpha: 0.005293, counts: [0, 0, 0]},
+  '0,-90': {sb: 0.0374, bOverR: 0.6049, fwhmDeg: 39.77, logAvStd: 0.1265, darkFraction: 0.0, medianAv: 0.09178, halpha: 0.005021, counts: [0, 0, 0]},
 };
 // TODO(milky-way): tighten. Ratios are relative; A_V log scatter and dark
 // fraction are absolute; counts allow 10 per deg^2 plus half the lock.
