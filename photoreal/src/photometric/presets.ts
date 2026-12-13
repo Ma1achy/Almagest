@@ -4,6 +4,7 @@ import {
   GZ2_PEAK_VOTE_ARCHETYPES,
 } from './from-votes-photometric';
 import { PRESETS as CORE_PRESETS, type CorePresetId } from './procedural';
+import { realGalaxyScenarios } from './real-galaxies';
 import { tierBudgets } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams, QualityTierId } from './types';
 
@@ -97,6 +98,7 @@ const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.ma
 
 export const ALL_SCENARIOS: readonly GalaxyScenarioSpec[] = [
   ...BUILTIN_SCENARIOS,
+  ...realGalaxyScenarios(baseGal, cleanObsPatch),
   ...GZ2_SCENARIOS,
 ];
 

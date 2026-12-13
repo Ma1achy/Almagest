@@ -231,6 +231,12 @@ export class RendererSession {
   ): void {
     const { params, camera, obs } = this;
     this.timelinePlaying = false;
+    // A real galaxy sets its measured distance. The next scenario gets the
+    // default distance and redshift back unless it sets them too.
+    if (this.activeScenario?.obsPatch?.distanceMpc !== undefined && specObsPatch?.distanceMpc === undefined) {
+      const { distanceMpc, redshiftZ } = makeDefaultObs();
+      Object.assign(obs, { distanceMpc, redshiftZ });
+    }
     if (scenarioId) {
       this.activeScenario = findScenario(scenarioId);
     }
