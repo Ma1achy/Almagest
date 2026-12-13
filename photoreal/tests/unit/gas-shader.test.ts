@@ -22,3 +22,17 @@ it('keeps the watchdog row uniform separate from G2 raster resources', () => {
   });
   expect(new Set(slots).size).toBe(slots.length);
 });
+
+it('resolves subpixel H II without changing the legacy filter', () => {
+  const raw = readFileSync('src/shaders/photometric/tile-cull-count.wgsl', 'utf8');
+  const legacy = gasShader(raw, false);
+  expect(legacy).not.toContain('compact_hii');
+  expect(legacy).toContain('let s_conv = sqrt(scale_raw * scale_raw + vec3<f32>(var_3d_aa));');
+  // Check the unresolved Gaussian in the two extreme pixel phases.
+  const variance = Number(raw.match(/select\(var_3d_aa, ([.\d]+) \//)?.[1]);
+  for (const offset of [0, .5]) {
+    let sum = 0;
+    for (let i = -6; i <= 6; i++) sum += Math.exp(-.5 * (i + offset) ** 2 / variance);
+    expect(Math.abs(sum * sum / (2 * Math.PI * variance) - 1)).toBeLessThan(.011);
+  }
+});

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { generateGalaxySplats, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import {
@@ -43,6 +43,11 @@ function covariance(buf: Float32Array, i: number): Float64Array {
 }
 
 const frob = (A: Float64Array): number => Math.sqrt(A.reduce((a, v) => a + v * v, 0));
+
+// These pre-G2 byte/height oracles describe the explicit g2=0 control.
+vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: false,
+}));
 
 describe('N galaxies, one system: GalaxySpec progenitors placed by deformation maps', () => {
   it('a single isolated galaxy is one spec with no map (the emitted buffer is used as is)', () => {

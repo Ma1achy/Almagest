@@ -1,3 +1,4 @@
+import { absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/ionisation';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
@@ -15,7 +16,141 @@ import {
   spiralArmAngleAtR,
   type GalaxyStructureContext,
 } from './galaxy-field';
-import type { SplatBufferWriter } from './writer';
+import { emitStarClustersSubsystem, type ObRootDonor } from './star-clusters';
+import { SplatBufferWriter } from './writer';
+
+function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, count: number,
+  light: number, activity: number, exact: boolean, donors?: readonly ObRootDonor[]) {
+  const gas = ctx.gas!;
+  if (!gas.tables?.mH2 || !gas.sigma) return;
+  const pc = 1000 * gas.kpcPerUnit;
+  // A standalone gas study (or hidden cluster layer) still needs
+  // physical donors. Use the structure emitter without publishing stars.
+  const ranks = 960;
+  if (!donors) {
+    const records: ObRootDonor[] = [];
+    emitStarClustersSubsystem(new SplatBufferWriter(ranks), { ...ctx, anchors: [] }, {
+      nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0,
+      nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0,
+      nObMax: ranks, obLum1e6LsunR: 1, sfActivity: activity, exactBudgetMode: true,
+    }, { sceneRevision: 'gas', records });
+    donors = records;
+  }
+  const sites = [];
+  let photons = 0;
+  const bubbles: GalaxyStructureContext['superbubbles'] = [];
+  const rate = absorbedRate(gas, activity);
+  const ledger = gas.ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0 };
+  for (const donor of donors) {
+    if (donor.id.candidateIndex >= ranks || sites.length >= count) break;
+    if (donor.logAgeYr >= 6 + Math.log10(12)) continue;
+    const site = ionisingSite(gas, donor);
+    site.weight *= 1 - smoothstep01(9, 12, site.ageMyr);
+    photons += site.weight;
+    sites.push(site);
+  }
+  ctx.superbubbles = gas.frame.superbubbles = bubbles;
+  if (!photons) return;
+  const parents = sites.length;
+  const limit = exact ? count : Math.min(4 * parents, count);
+  for (const [i, site] of sites.entries()) {
+    const share = site.weight / photons;
+    if (!share && !exact) continue;
+    // One resolved complex represents a group of neighbouring regions.
+    // Use the per-region rate for the local volume and wind, the full
+    // association rate for integrated emission.
+    const s = { ...site, q: rate * share / 8 };
+    const logAge = Math.log10(s.ageMyr) + 6;
+    const lum = light * share;
+    const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
+    const diffuse = .10 + .25 * smoothstep01(1, 6, s.ageMyr);
+    // Complex spacing follows the mean gas density. Individual compact
+    // fronts form in denser clumps within it, with fixed scatter per rank.
+    const radius = stromgrenPc(s.q * (1 - diffuse), s.density);
+    // Energy-driven wind similarity law R ~ (L/rho)^.2 t^.6.
+    // Mechanical luminosity in 10^36 erg/s is estimated from O-star Q.
+    const shell = 28 * (s.q / 1e49 / s.density) ** .2 * s.ageMyr ** .6;
+    bubbles.push({ parentRank: s.id, x: s.x, y: s.y, radius: shell / pc, aspect: 1.3, angleRad: s.tangent,
+      harmA2: .12, harmP2: s.id * 2.4, harmA3: .09, harmP3: s.id * 3.7 });
+    if (ctx.anchors.length < 1600) ctx.anchors.push({ x: s.x, y: s.y, z: s.z, radius: radius / pc,
+      lum1e6Lsun: lum, logAge, logZ: s.logZ, kind: 2 });
+    const slots = Math.floor(limit / parents) + Number(i < limit % parents);
+    const parts = Math.min(4, slots);
+    const split = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 16);
+    // An intermittent complex can be dominated by one source or
+    // contain several comparably bright knots. Keep the draw stable.
+    const secondary = .08 + .36 * split ** 2;
+    const tertiary = .0005 + .005 * split ** 2;
+    for (let j = 0; j < parts; j++) {
+      const dig = parts > 1 && j === parts - 1;
+      const compact = j === 2 ? tertiary : j === 1 ? secondary :
+        1 - (parts >= 3 ? secondary : 0) - (parts === 4 ? tertiary : 0);
+      const fraction = parts === 1 ? 1 : dig ? diffuse : (1 - diffuse) * compact;
+      // Partition the two spectra independently. A peripheral
+      // association retains blue continuum after most gas clears.
+      // Escaping ionising photons carry no coeval stars into the DIG.
+      const stars = parts === 1 ? 1 : dig ? 0 : parts < 4 ? compact :
+        j === 2 ? .4 : .6 * compact / (1 - tertiary);
+      const lineLight = fNeb * fraction;
+      const packetLight = lineLight + (1 - fNeb) * stars;
+      const q = rate * share * fraction;
+      const scatter = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 8);
+      // A porous primary front spans lower effective densities than
+      // the compact satellite. Vary radius through the Strömgren
+      // solution, keeping the photon allocation independent of density.
+      const clump = 2 ** ((j === 1 ? -.8 : -2.65) + 3.4 * scatter);
+      const density = dig ? .2 : s.density * clump;
+      const line = recombination(q, density);
+      ledger.photons += q;
+      ledger.diffuse += dig ? q : 0;
+      ledger.ha += line.ha;
+      ledger.hb += line.hb;
+      ledger.hydrogen += line.hydrogen;
+      // A parent represents a complex, not one Strömgren sphere.
+      // Place neighbouring ionisation fronts a few diameters apart
+      // along the local arm. Cap the scale at a giant complex and
+      // preserve each side's scatter across edits and packet counts.
+      const side = dig || !j ? 0 : j === 1 ? 1 : -1;
+      const spacing = 2 + 10 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j);
+      const offset = side * 240 * Math.tanh(spacing * radius / 240);
+      const direction = s.tangent + 3.5 * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 4) - .5);
+      const rise = 1.35 * offset * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 12) - .5);
+      // Projected half-light radius of a uniform sphere, matched to a
+      // Gaussian. DIG traces escaped photons over a longer mean free path.
+      const shape = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 20 + j);
+      const stretch = dig ? 1.6 : 1 + (j === 1 ? .72 : 1.10) * shape;
+      const slope = rise / (radius + 15);
+      const c = Math.cos(direction), sn = Math.sin(direction);
+      const orientation = quatFromTangentAndNormal(c, sn, slope);
+      const size = dig ? Math.hypot(shell, 265 + 175 * shape) :
+        j === 2 ? Math.hypot(3, .23 * radius) :
+        Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density);
+      // Split in the tilted local frame. Two packets have variance
+      // along x only, a regular polygon has half along each axis.
+      const packets = Math.floor(slots / parts) + Number(j < slots % parts);
+      const spread = size / (pc * Math.sqrt(2 * Math.LN2));
+      const extent = packets === 1 ? 0 : .85;
+      const sx = spread * stretch * Math.sqrt(1 - extent ** 2 * (packets === 2 ? 1 : .5));
+      const sy = spread / stretch * Math.sqrt(1 - extent ** 2 * (packets === 2 ? 0 : .5));
+      for (let k = 0; k < packets; k++) {
+        const theta = 2 * Math.PI * k / packets;
+        const dx = extent * spread * stretch * Math.cos(theta) / Math.sqrt(1 + slope ** 2);
+        const dy = extent * spread / stretch * Math.sin(theta);
+        writer.emit({
+          x: s.x + c * (offset / pc + dx) - sn * dy,
+          y: s.y + sn * (offset / pc + dx) + c * dy,
+          z: s.z + rise / pc + slope * dx, sx, sy, sz: dig ? 85 / pc : spread / stretch,
+          qx: orientation[0], qy: orientation[1], qz: orientation[2], qw: orientation[3],
+          lum1e6Lsun: lum * packetLight / packets, u0: logAge, u1: s.logZ,
+          // As for dust, detail >= 2 tags gas-backed compact radii.
+          tauV0: 0, microDetail: dig ? .1 : 2.85, dustOrNeb: packetLight ? lineLight / packetLight : 0,
+          clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
+          isDustExtinction: false, seedId: 50000 + 4 * s.id + j + 4 * ranks * k,
+        });
+      }
+    }
+  }
+}
 
 function wrapAnglePi(a: number): number {
   return ((((a + Math.PI) % (2.0 * Math.PI)) + 2.0 * Math.PI) % (2.0 * Math.PI)) - Math.PI;
@@ -47,11 +182,16 @@ export function emitHiiNebulaeSubsystem(
   totalNebLum1e6LsunR: number,
   sfActivity = 1.0,
   exactBudgetMode = false,
+  donors?: readonly ObRootDonor[],
 ): void {
   if (nMaxPool <= 0 || totalNebLum1e6LsunR <= 1e-9) return;
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return;
 
+  if (ctx.gas) return emitIonisedGas(writer, ctx, nMaxPool, totalNebLum1e6LsunR, sfActivity, exactBudgetMode, donors);
+  // Retain the non-equilibrium and explicit legacy paths. A removed
+  // equilibrium reservoir must not fall through to the independent sampler.
+  if (ctx.equilibriumGas) return;
   const sfClamped = Math.min(Math.max(sfActivity, 0.0), 1.0);
   const gActivate = exactBudgetMode ? 1.0 : Math.pow(sfClamped, 0.72);
   const nEff = gActivate * nMaxPool;

@@ -429,7 +429,8 @@ export function emitDiffuseStellarSubsystem(
   totalStellarLum1e6LsunR: number,
   exactBudgetMode = false,
   light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
-): void {
+): ((index: number) => boolean) | undefined {
+  let fieldSlot: ((index: number) => boolean) | undefined;
   if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return;
@@ -1130,6 +1131,8 @@ export function emitDiffuseStellarSubsystem(
     const scaleML = Math.max(.01, (discMass * dWSum / Math.max(wDisc, 1e-9) - thickMass) / Math.max(1e-9, thinMass));
     // A tiny exact budget may have no field slot. Fold that share back in.
     const discScale = totalStellarLum1e6LsunR * (wDisc + (fieldSum ? 0 : field)) / Math.max(dWSum, 1e-8);
+    const fieldStart = writer.count;
+    if (fieldSum) fieldSlot = index => index >= fieldStart && index < fieldStart + nDisc && isField(index - fieldStart);
     const fieldScale = fieldSum ? totalStellarLum1e6LsunR * field / fieldSum : 0;
     for (let i = 0; i < nDisc; i++) {
       const o = i * 12;
@@ -1969,4 +1972,5 @@ export function emitDiffuseStellarSubsystem(
       }
     }
   }
+  return fieldSlot;
 }

@@ -23,7 +23,50 @@
 
 /*endgas*/const CHUNK_SIZE: u32 = 64u;
 
-/*gas*/var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
+/*gas*/// Sample the faint end of the stellar population as discrete sources
+// where the Gaussian surface-brightness approximation runs out. Jitter
+// points on fixed galaxy-frame planes. A unit-integral cubic per cell
+// preserves the mean attenuated continuum under a random translation.
+fn faint_layer(eye: vec3f, ray: vec3f, pixel: f32, salt: u32) -> f32 {
+  let side = sign(ray.z);
+  let layer = floor(eye.z * 2.0);
+  let phase = fract(eye.z * 2.0);
+  var field = 0.0;
+  for (var i = 0; i < 2; i++) {
+    let plane = (layer + f32(i) + side * 2.0) * 0.5;
+    let t = (plane - eye.z) / ray.z;
+    let p = (eye.xy + ray.xy*t) * 315.0;
+    let cell = floor(p - .5);
+    // Radius <= half a cell puts all contributing sources in 2x2.
+    let radius = clamp(510.0 * pixel * t,.22,.5);
+    let weight = smoothstep(0.0,1.0,phase);
+    var sum = 0.0;
+    // Full-cell jitter with neighbour support avoids a visible lattice.
+    for (var j = 0; j <= 1; j++) {
+      for (var k = 0; k <= 1; k++) {
+        let id = pcg3d_voxel(i32(cell.x)+k,i32(cell.y)+j,i32(plane*2.0),salt);
+        let r = (p-cell) - vec2f(f32(k),f32(j)) - vec2f(u32_to_u01(id.x),u32_to_u01(id.y));
+        let flux = .2 + 4.0 * pow(u32_to_u01(id.z),4.0);
+        let w = max(0.0,1.0-dot(r,r)/(radius*radius));
+        sum += flux * w*w*w;
+      }
+    }
+    // E[flux] = 1. The integral of the cubic is pi R² / 4.
+    field += select(1.0-weight,weight,i==1) * sum * (1.273239545/(radius*radius));
+  }
+  return field;
+}
+
+fn faint_stars(eye: vec3f, ray: vec3f, pixel: f32, salt: u32) -> f32 {
+  let w = smoothstep(vec3f(.40),vec3f(.90),abs(ray));
+  var stars = 0.0;
+  if (w.x>0.0) { stars += w.x * faint_layer(eye.yzx,ray.yzx,pixel,salt); }
+  if (w.y>0.0) { stars += w.y * faint_layer(eye.zxy,ray.zxy,pixel,salt+1u); }
+  if (w.z>0.0) { stars += w.z * faint_layer(eye,ray,pixel,salt+2u); }
+  return stars / (w.x+w.y+w.z);
+}
+
+var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
 /*endgas*//*legacy:// Compact 6.50 KiB workgroup SRAM layout (<= 8,192 B -> unlocks FULL 4-workgroup / 1,024-thread occupancy per Apple Silicon GPU core!)
 */var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
 var<workgroup> sh_flux_qmax: array<vec4<f32>, 64>;
@@ -251,7 +294,15 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let hii_if = u_vol.hii_if_tint.xyz;
   let hii_strat = u_vol.hii_oiii_tint.w;
 
-  // In an external view the projected diffuse populations share a pixel.
+/*gas*/  var faint = 1.0;
+  if (is_pinhole && is_full_scene && debug_mode == 0u) {
+    let eye = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+    let local = 1.0 - smoothstep(3.5,6.0,length(eye));
+    if (local > 0.0) {
+      faint = mix(1.0,faint_stars(eye,d_gal_hat,step_persp,obs.counts_pad.y),.073*local*(1.0-smoothstep(.0012,.004,step_persp)));
+    }
+  }
+/*endgas*/  // In an external view the projected diffuse populations share a pixel.
   // Add their independent second moments after foreground extinction.
   var field_light = vec3f(0);
   var field_variance = vec3f(0);
@@ -527,7 +578,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               } else if (stellar) {
                 light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
               }
-              accum_rgb += trans_rgb * light;
+/*gas*/              light *= faint;
+/*endgas*/              accum_rgb += trans_rgb * light;
             }
             continue;
           }
@@ -571,15 +623,58 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // The Mach law is already projected. Sample once on
                 // the chord. The texture period spans 4 principal sigmas.
                 let axes = sh_dust_frame[k].xyz;
+                // Whitened closest points slide along grazing rays. Sample
+                // in physical units at the cloud range instead. The range
+                // is constant over the image of each nearby cloud.
+                let radius = min(axes.x, min(axes.y, axes.z));
+                let radial = normalize(chord_dir * axes);
+                let depth = t_star * sqrt_d_v_norm2;
+                let range = max(sh_dust_frame[k].w, near_clip);
                 let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
-                let footprint = pixel * 16.0 / min(axes.x, min(axes.y, axes.z));
+                let local = 1.0 - smoothstep(4.0, 12.0, range / max(axes.x,max(axes.y,axes.z)));
+                let shift = mix(-dot(u_loc * axes, radial), range - depth, local);
+                let length_scale = mix(radius, sqrt(radius * max(axes.x,axes.y)), local);
+                let centre = (u_loc * axes + shift * radial) / length_scale;
+                let footprint = pixel * 16.0 / length_scale;
+                // Project a filament along the local major axis. The sky
+                // normal in whitened space has a standard normal marginal.
+                // Its physical gradient sets the pixel width across it.
+                let transverse = vec2f(chord_dir.z, -chord_dir.y);
+                let side = length(transverse);
+                let normal = select(vec2f(1, 0), transverse / max(side, .0001), side > .0001);
+                let pitch = pixel * length(normal / axes.yz);
+                let cold = smoothstep(2.38, 2.68, detail);
+                let resolved = smoothstep(.15, .7, side) * (1.0 - smoothstep(.45, 1.35, pitch));
+                let ridge = cold * resolved;
                 if (footprint < 64.0) {
-                  let densities = textureSampleLevel(t_column, s_column, u_loc * 0.25 + phase,
-                    log2(max(footprint, 1.0)));
-                  let u = clamp((detail - 2.0) * 4.0, 0.0, 4.0);
-                  let i = min(u32(u), 3u);
-                  dust_density = mix(vec4f(1.0, densities.xyz)[i], densities[i], u - f32(i));
+                  // Projected Mach variance includes the coherent ridge.
+                  // Share it with the residual texture, avoiding a second
+                  // full-strength compression of the same material.
+                  let sigma = clamp(detail - 2.0, 0.0, 1.0) * mix(1.0, .72, ridge);
+                  // Continue the k^-5/3 cascade below the 64^3 mesh.
+                  // Split log variance at a twelvefold scale ratio,
+                  // sampling density mips so unresolved peaks average out.
+                  let fine = select(0.0, 0.41 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
+                  dust_density = column_sample(centre * 0.25 + phase, footprint, sigma * sqrt(1.0 - fine*fine));
+                  if (fine > 0.0) {
+                    dust_density *= column_sample(centre.yzx * 3.0 - phase.zxy, 12.0 * footprint, sigma * fine);
+                  }
                 }
+                let y = dot(normal, u_loc.yz);
+                // The compressed component has a finite thickness. Project
+                // its covariance onto the sky normal, retaining the full
+                // vertical dispersion in a grazing view.
+                let wave = sin(1.8*u_loc.x + phase.x);
+                let bend = .30*wave + .085*sin(4.3*u_loc.x + phase.y);
+                let dy = y - bend * normal.x;
+                let width = .235 + .085*sin(phase.z) + .055*wave;
+                let vertical = mix(.46, 1.0, smoothstep(.72, 1.0, abs(normal.y)));
+                let variance = dot(normal*normal, vec2f(width*width, vertical*vertical));
+                // The parent already includes the pixel variance in all
+                // axes. Restore only the part lost to compression.
+                let inv_variance = 1.0 / (variance + (1.0-variance)*pitch*pitch*.09);
+                let spine = sqrt(inv_variance)*exp(.5*(y*y - inv_variance*dy*dy));
+                dust_density *= mix(1.0, spine, (.64 + .19*sin(phase.x) + .10*wave) * ridge);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
@@ -619,7 +714,28 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 acc_emit_tint = vec3<f32>(3.0 + 3.0*log(fil/3.0));
 */              }
             } else if (arch == ARCHETYPE_HII_NEBULA) {
-              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
+/*gas*/              // Colour comes from the passband integral of the SSP and
+              // nebular spectrum. Foreground gas alone supplies extinction.
+              if (detail >= 2.0) {
+                // Clumpy recombination emission and embedded stars.
+                // Use the same unit-mean column texture in all bands.
+                let footprint = 24.0 * exp2(-log2_diam_px);
+                let large = column_sample(.19 * u_loc + phase, footprint, 1.0);
+                let small = column_sample(.78 * u_loc.yzx - phase, 4.0*footprint, 1.0);
+                // Open fronts break out on one side of the cloud. An
+                // odd gradient preserves the symmetric envelope integral.
+                let front = 1.0 + .91*sin(phase.x)*tanh(3.0*u_loc.x);
+                // Taper the fingers towards the ionising source and
+                // deflect their tips with the large-scale density field.
+                let finger = u_loc*vec3f(.11,.39,.39) / (1.0+.24*abs(u_loc.x));
+                let pillar = column_sample(finger+phase.zxy+.038*min(large,3.0), 2.2*footprint, 1.0);
+                let knots = large * mix(small,pillar,.43+.36*sin(phase.y));
+                let core = 12.0 * exp(-5.5*q_perp) * mix(1.0,small,.68);
+                let resolved = smoothstep(1.5,4.0,log2_diam_px);
+                let emission = mix(.09 + .91*knots*front,core,.12+.11*sin(phase.z));
+                acc_emit_tint = vec3f(mix(1.0,emission,resolved));
+              }
+/*endgas*//*legacy:              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
               let z_t = hii_v.z * hii_strat;
               if (z_t < 0.0) {
@@ -636,7 +752,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let tr_bok = exp(-min(hii_v.y * 0.34 * w_bok_self * k_ext, vec3<f32>(4.2)));
                 acc_emit_tint = acc_emit_tint * tr_bok * (1.0 + 0.18 * w_bok_self);
               }
-            } else {
+*/            } else {
               let u_agn = u_loc * vec3<f32>(1.8, 1.8, 0.65);
               let fil_agn = min(eval_dust_filament_3d_tex(t_turb3d, s_turb3d, u_agn, phase, detail, eff_log2_diam), 6.0);
               acc_emit_tint = vec3<f32>(fil_agn);
@@ -883,6 +999,13 @@ fn spill_tiles(
 // introduces no preferred stretch. Independent phases break up repeats.
 fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(1.0) / max(vec3<f32>(length(a), length(b), length(c)), vec3<f32>(1e-8));
+}
+
+fn column_sample(pos: vec3f, footprint: f32, sigma: f32) -> f32 {
+  let densities = textureSampleLevel(t_column, s_column, pos, log2(max(footprint, 1.0)));
+  let u = sigma * 4.0;
+  let i = min(u32(u), 3u);
+  return mix(vec4f(1.0, densities.xyz)[i], densities[i], u - f32(i));
 }
 
 fn dust_texture(q: vec3<f32>) -> vec4<f32> {

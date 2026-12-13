@@ -106,8 +106,9 @@ export class GalaxyPotential {
       if (Math.abs(next - rd) < rd * 1e-7) break;
       rd = next;
     }
-    const joint = input.phases && coupledDisc(
-      input.anchor === undefined ? rd : input.anchor * SCENE_RD, input.phases, input.anchor !== undefined);
+    // A measured size also applies to a gas-free G2 disc.
+    if (input.anchor !== undefined) rd = input.anchor * SCENE_RD;
+    const joint = input.phases && coupledDisc(rd, input.phases, input.anchor !== undefined);
     if (joint) rd = joint.rd;
     this.rd = rd;
     this.kpcPerUnit = kpcPerUnit(rd);

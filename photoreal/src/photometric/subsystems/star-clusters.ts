@@ -378,7 +378,11 @@ export function emitStarClustersSubsystem(
         x = radius * Math.cos(downstream) + g1 * dispersion;
         y = radius * Math.sin(downstream) + g2 * dispersion;
         z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .28;
-        w = column / (column + 5) * evalQuench(radius);
+        // Suppress ordinary births in the dynamically hot spheroid.
+        // Nuclear rings explicitly restore an inner star-forming population.
+        const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
+        const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)));
+        w = (.00001 + .99999 * formation) * column / (column + 5) * evalQuench(radius);
         logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
@@ -574,7 +578,8 @@ export function emitStarClustersSubsystem(
       const o = i * OB_STRIDE;
       const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
       const lum = entrance * ((budgets.obLum1e6LsunR * (scratch[o + 4] ?? 1)) / denomOb);
-      if (!exact && lum <= 1e-9) continue;
+      // Keep fading donors through the writer’s faint floor across scale edits.
+      if (!exact && lum <= 0) continue;
 
       const rx = scratch[o + 0] ?? 0;
       const ry = scratch[o + 1] ?? 0;
@@ -599,7 +604,8 @@ export function emitStarClustersSubsystem(
         u1: rLogZ,
         tauV0: 0,
         microDetail: 1.05,
-        dustOrNeb: .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
+        // Gas hosts already assign the entire recombination budget to H II and DIG.
+        dustOrNeb: ctx.gas ? 0 : .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
         clsId: 1,
         component: SplatComponent.CLUMP,
         archetype: SplatArchetype.STAR_CLUSTER,

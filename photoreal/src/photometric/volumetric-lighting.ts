@@ -379,10 +379,13 @@ export class VolumetricLightingCompiler {
           const th = barTipAngle(ctx, k);
           pushCand(rTip * Math.cos(th), rTip * Math.sin(th), 0, 0.16, ansaeLum, 9.45, 0.08, 0.12, 0.0, 25.0);
         }
-        if (params.knots > 0.08) {
+        // A bar alone does not imply a nuclear starburst. These two
+        // lights scatter the narrowband LUT through the entire bulge.
+        const nuclear = Math.min(1, Math.max(0, params.nuclearRing ?? 0));
+        if (nuclear > 0) {
           const aX2 = 0.17 * Math.max(params.barLen, 0.45);
           const barPhi = ctx.barAngleRad + Math.PI * 0.5;
-          const x2Lum = lumTot * 0.075 * ctx.wBar * Math.min(params.knots, 1.0);
+          const x2Lum = lumTot * 0.075 * nuclear * ctx.wBar * Math.min(params.knots, 1.0);
           pushCand(aX2 * Math.cos(barPhi), aX2 * Math.sin(barPhi), 0, 0.065, x2Lum, 6.42, 0.1, 0.82, 0.0, 40.0);
           pushCand(-aX2 * Math.cos(barPhi), -aX2 * Math.sin(barPhi), 0, 0.065, x2Lum, 6.42, 0.1, 0.82, 0.0, 40.0);
         }
@@ -390,7 +393,7 @@ export class VolumetricLightingCompiler {
     }
 
     // Add top OB Super-Star Clusters (blue reflection nebulae!) & Giant H II Rosettes along spiral arms / rings
-    const anchorBoost = 2.15;
+    const anchorBoost = ctx.gas ? 1 : 2.15;
     for (let i = 0; i < this.topObHiiAnchors.length && nCand < this.candidates.length; i++) {
       const a = this.topObHiiAnchors[i]!;
       const isOb = a.kind === 1;
@@ -400,9 +403,9 @@ export class VolumetricLightingCompiler {
         a.z,
         Math.max(a.radius * 0.72, 0.024),
         a.lum1e6Lsun * anchorBoost,
-        isOb ? Math.min(Math.max(a.logAge, 6.15), 7.4) : 6.32,
+        isOb || ctx.gas ? Math.min(Math.max(a.logAge, 6), 7.4) : 6.32,
         a.logZ,
-        isOb ? 0.35 : 0.92,
+        ctx.gas ? 0 : isOb ? 0.35 : 0.92,
         0.0,
         1.0,
       );

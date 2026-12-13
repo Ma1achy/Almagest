@@ -5,13 +5,13 @@ import { GalaxyPotential, type GalaxyInput } from './potential';
 import { abundanceMatch, spiralHaloMass } from './halo';
 import { SCENE_RD } from './units';
 
-// Leave G0 images in place pending S5 and merger checks (tools/dust/G1b.md).
+// g2=0 retains the legacy comparison path.
 // The HUD uses physical unit metadata in either mode.
 // D1 catalogue remains independently reproducible in the G0 regression suite.
 export const USE_D1_DUST = false;
 // Fixed for the renderer lifetime, including device recovery.
 const query = new URLSearchParams(globalThis.location?.search);
-export const USE_GAS_FIELD = query.get('g2') === '1';
+export const USE_GAS_FIELD = query.get('g2') !== '0';
 export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
 
 // The tabulation is on a heavy mass scale (5.57 at solar Z, 10 Gyr,
@@ -85,7 +85,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   const m200 = x > 0 && x < 1
     ? spiralHaloMass(stellarMass, seed) ** (1 - mix) * abundanceMatch(stellarMass, seed) ** mix
     : undefined;
-  const phases = physical ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
+  const phases = physical && p.gasFraction !== 0 ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
   if (phases && p.gasFraction != null) {
     const f = Math.max(0, Math.min(.95, p.gasFraction));
     const scale = stellarMass * f / ((1 - f) * (phases.mHI + phases.mH2));
@@ -94,7 +94,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     phases.mH2 *= scale;
   }
   return {
-    ...(phases ? { physical, phases, anchor: p.kpcPerUnit } : {}),
+    ...(physical ? { physical, phases: phases ?? undefined, anchor: p.kpcPerUnit } : {}),
     stellarMass, bulgeFraction, seed, m200,
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
