@@ -7,7 +7,7 @@ import { metaArchetype, SplatArchetype, metaComponent, SplatComponent, Word, typ
 
 const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
-  barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
+  barWidth: .01, kpcPerUnit: .02, barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
   vary: .02, bulge: .01, bulgeSize: .01, bulgeFlat: .01, sersicN: .05, halo: .01,
   ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02, nuclearBar: .02,
   bpPseudobulge: .02, thick: .005, discBreak: .05, stellarTimeMyr: .25,
@@ -15,7 +15,7 @@ const controls = {
   boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
-const host = { ...PRESETS.spiral, bar: .58, ring: .41, outerRing: .27, nuclearRing: .4,
+const host = { ...PRESETS.spiral, bar: .58, barWidth: .12, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
@@ -289,4 +289,19 @@ it('keeps compact knots and a broad underlying stream just beyond each bar end',
   }
   expect(Math.min(...compact)).toBeGreaterThan(1);
   expect(Math.min(...broad)).toBeGreaterThan(5);
+});
+
+it('keeps lopsided packets and narrow-arm stellar light continuous across small edits', () => {
+  const base = { ...host, bar: .83, armWidth: .11, lopsidedM1: .56, discBreak: -.25 };
+  const ref = catalogue(base);
+  for (const [key, step] of Object.entries({
+    pitchDeg: 1, bar: .01, barLen: .01, barWidth: .005, discBreak: .05,
+    armWidth: .01, lopsidedM1: .02, kpcPerUnit: .02,
+  })) {
+    const value = base[key as keyof typeof base] as number;
+    const delta = (h: number) => distance(ref, catalogue({ ...base, [key]: value + h }));
+    const full = delta(step);
+    expect(full.retained, key).toBeGreaterThan(.995);
+    expect(delta(step / 4).change, key).toBeLessThan(.45 * full.change + .00002);
+  }
 });

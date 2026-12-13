@@ -780,7 +780,7 @@ function generateBaseStars(
           comp = SplatComponent.BAR;
         }
 
-        if ((p.lopsidedM1 ?? 0) > 1e-3 && comp === SplatComponent.DISC) {
+        if ((p.lopsidedM1 ?? 0) > 0 && comp === SplatComponent.DISC) {
           r *= 1.0 + (p.lopsidedM1 ?? 0) * 0.38 * Math.tanh(r) * Math.cos(phi - 0.6);
           usedHubPos = false;
         }

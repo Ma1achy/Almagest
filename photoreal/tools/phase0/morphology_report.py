@@ -6,14 +6,14 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, map_coordinates
 
 from metrics import stretch
 from match import BANDS, PRIOR, atmosphere, point_width, mad
 from morphology import measure, reference, votes
 
 PANEL = [1, 99, 76, 91, 48, 58, 80, 81, 10, 30, 7, 20]
-LABELS = ["Legacy", "Round 9", "Round 10"]
+LABELS = ["Legacy", "Round 10", "Round 11"]
 
 
 def read(d, i, j):
@@ -95,6 +95,31 @@ def matched_profiles(frames, j, seeing):
         signal = np.sqrt(max(0, mad(detail[outer]) ** 2 - mad(detail[sky]) ** 2))
         level = np.median(f[outer])
         row[key + "_detail"] = signal / level if level > 0 else None
+        # Tangential contrast over 0.12h at the bright half of each ring.
+        # Use the same sky difference statistic to estimate a noise floor.
+        theta = np.arange(360) * np.pi / 180
+        q = max(0.2, j["axis_ratio"])
+        rotation = np.exp(1j * np.deg2rad(j["pa"]))
+        rings = np.arange(2, 3.41, 0.1)[:, None]
+
+        def sample(offset):
+            angle = theta + offset / rings
+            xy = h * rings * (np.cos(angle) + 1j * q * np.sin(angle)) * rotation
+            mid = (n - 1) / 2
+            return map_coordinates(f, [mid + xy.imag, mid + xy.real], order=1)
+
+        ring = sample(0)
+        difference = abs(sample(0.06) - sample(-0.06))
+        median = np.median(ring, axis=1)
+        lag = max(1, round(0.12 * h))
+        background = sky & np.roll(sky, lag, axis=1)
+        noise = np.percentile(abs(f - np.roll(f, lag, axis=1))[background], 80)
+        edges = [
+            np.sqrt(max(0, np.percentile(delta[values >= m], 80) ** 2 - noise**2)) / m
+            for delta, values, m in zip(difference, ring, median)
+            if m > 0
+        ]
+        row[key + "_edge"] = np.median(edges) if edges else None
         # Divide within narrow annuli to suppress radial gradients.
         contrast = []
         for r in np.arange(2, 3.5, 0.125):
@@ -138,6 +163,9 @@ def score(d, i, j, requested):
         else None,
         gz_pitch=wind @ [11, 20, 32] if disk and wind is not None else None,
         input_bar=p["bar"],
+        input_width=p.get("barWidth"),
+        input_break=p.get("discBreak"),
+        input_m1=p.get("lopsidedM1"),
         bar_kpc=p["barLen"] * p["kpcPerUnit"] if p["bar"] else None,
         stellar_mass=meta["mass"],
         luminosity=p["intrinsicLum1e6LsunR"],
@@ -157,6 +185,22 @@ def score(d, i, j, requested):
     row.update(matched_profiles(frames, j, meta["seeing"]))
     for key, frame in zip(("ref", "before", "after"), frames):
         obs = measure(frame[1], j)
+        if key == "ref":
+            row["ref_r25"] = obs["r25"]
+        for field in (
+            "ellipticity",
+            "bar_contrast",
+            "slope_change",
+            "break_h",
+            "asymmetry",
+        ):
+            row[key + "_" + field] = obs[field]
+        row[key + "_length_h"] = obs["coherent_h"]
+        row[key + "_length_r25"] = (
+            obs["coherent_h"] / row["ref_r25"]
+            if row["ref_r25"] and obs["coherent_h"]
+            else None
+        )
         row[key + "_bt"] = obs["bt"]
         row[key + "_rd"] = obs["rd"]
         row[key + "_a2"] = obs["bar"]
@@ -255,7 +299,7 @@ def report(d, out):
     print(
         "r PSF with field stars", sum(r["psf_stars"] > 0 for r in rows), "/", len(rows)
     )
-    for field in ("mu_core", "mu_h1", "mu_h2", "mu_h3", "contrast", "detail"):
+    for field in ("mu_core", "mu_h1", "mu_h2", "mu_h3", "contrast", "detail", "edge"):
         valid = [
             r
             for r in rows
@@ -273,6 +317,44 @@ def report(d, out):
             "median absolute errors",
             np.median(abs(a[1:] - a[0]), axis=1),
         )
+    for field in (
+        "length_h",
+        "length_r25",
+        "ellipticity",
+        "bar_contrast",
+        "a2",
+        "asymmetry",
+        "slope_change",
+    ):
+        sample = [
+            r
+            for r in rows
+            if (
+                r["ref_bar"] is not None
+                if field in ("asymmetry", "slope_change")
+                else r["gz_bar"] == 1
+            )
+        ]
+        keys = ("ref", "before", "after")
+        a = np.array(
+            [
+                [r[k + "_" + field] for k in keys]
+                for r in sample
+                if all(r[k + "_" + field] is not None for k in keys)
+            ]
+        ).T
+        if a.size:
+            print(
+                field,
+                a.shape[1],
+                "p10/50/90",
+                np.percentile(a, [10, 50, 90], axis=1).T.round(3),
+                "median absolute errors",
+                np.median(abs(a[1:] - a[0]), axis=1),
+            )
+            if field == "slope_change":
+                print("I/II/III", [[sum(x == 0), sum(x > 0), sum(x < 0)] for x in a])
+                print("break agreement", (np.sign(a[1:]) == np.sign(a[0])).sum(1))
     if jobs[PANEL[0]]["name"] == "NGC7479":
         from stellar import deproject
 

@@ -68,3 +68,26 @@ it('uses physical size to temper bar growth in extended discs', () => {
   expect(extended.bar).toBe(normal.bar);
   expect(votedBar(p, .82, .2, .9).barLen).toBeGreaterThan(votedBar(p, .82, .2, .5).barLen);
 });
+
+it('shears opposite arms continuously without detaching the bar tips', () => {
+  const separation = (lopsidedM1: number, r: number) => {
+    const ctx = buildGalaxyStructureContext(defaultParams({
+      bar: .95, barLen: .9, arms: 2, barAngleDeg: 15, lopsidedM1,
+    }));
+    return spiralArmAngleAtR(ctx, 1, r) - spiralArmAngleAtR(ctx, 0, r);
+  };
+  expect(separation(.6, .9)).toBeCloseTo(separation(0, .9), 7);
+  const shift = (step: number) => separation(step, 2) - separation(0, 2);
+  expect(Math.abs(shift(.6))).toBeGreaterThan(.4);
+  expect(shift(.01)).toBeCloseTo(2 * shift(.005), 7);
+});
+
+it('keeps image-conditioned bar dimensions continuous through the vote gate', () => {
+  const p = defaultParams({ seed: 58, kpcPerUnit: 8 });
+  for (const v of [.31, .45, .51, .74]) {
+    const a = votedBar(p, v, .16, .65);
+    const b = votedBar(p, v + .001, .161, .651);
+    expect(Math.abs(b.bar - a.bar)).toBeLessThan(.01);
+    expect(Math.abs(b.barLen - a.barLen)).toBeLessThan(.01);
+  }
+});

@@ -711,8 +711,14 @@ export function spiralArmAngleAtR(
   // increment in cot(pitch) in the outer disc.
   const d = Math.max(0, u - .075);
   const shear = smoothstep01(.55, .92, ctx.params.bar) * 2.35 * d * d / (.23 + d);
-  return barTipAngle(ctx, armK) + phaseShiftRad + ctx.winding *
-    (base + shear + ramp * (av.phase + phase - .016 * t));
+  const tip = barTipAngle(ctx, armK);
+  // A one-sided tidal distortion changes the winding of opposing
+  // streams in opposite directions. Use the radial distortion axis
+  // of the disc and leave both the tip position and tangent intact.
+  const lop = ctx.params.lopsidedM1 ?? 0;
+  const drift = lop ? .85 * lop * Math.cos(tip - .6) * smoothstep01(0, .72, u) : 0;
+  return tip + phaseShiftRad + ctx.winding *
+    (base + shear + ramp * (av.phase + phase - .016 * t) + drift);
 
 }
 

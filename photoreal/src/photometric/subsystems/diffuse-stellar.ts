@@ -689,7 +689,7 @@ export function emitDiffuseStellarSubsystem(
           // A broad, boxy inner orbital family gives way to a thinner
           // outer bar. Compress the Gaussian wings only inside the lens.
           const lens = 1 - smoothstep01(.34, .68, au);
-          const barHalfWidth = bLen * (.066 + .016 * lens);
+          const barHalfWidth = bLen * (Math.max(.04, Math.min(.25, p.barWidth ?? .066)) + .016 * lens);
           const ly = barHalfWidth * (gLat + lens * (1.6 * Math.tanh(.85 * gLat) - gLat)) + hookLocal;
 
           const xBuckle = au / 0.46;
@@ -906,7 +906,8 @@ export function emitDiffuseStellarSubsystem(
     const focus = smoothstep01(0, .45, wave);
     // Follow the requested narrow-arm width in the cross-stream
     // kernel as well as the scatter of its centres.
-    const sharpen = .38 * wave * (1 - smoothstep01(.23, .26, p.armWidth));
+    const narrow = 1 - smoothstep01(.09, .21, p.armWidth);
+    const sharpen = (.38 + .29 * narrow) * wave * (1 - smoothstep01(.23, .26, p.armWidth));
     // A spiral shock can crowd cold orbits without a Ferrers bar.
     // Keep the trapped fraction for the cavity and the ansae alone.
     // Shorter azimuthal wavelengths lose more contrast to smoothing.
@@ -1019,7 +1020,7 @@ export function emitDiffuseStellarSubsystem(
         phi = originalPhi + focus * (phi - originalPhi);
       }
 
-      if (lop > 1e-3) {
+      if (lop > 0) {
         r *= 1.0 + lop * 0.42 * Math.tanh(r) * Math.cos(phi - 0.6);
       }
 
@@ -1142,8 +1143,10 @@ export function emitDiffuseStellarSubsystem(
       // Smaller smoothing lengths reveal the non-axisymmetric
       // response in the cold disc without thinning the thick sheet.
       const cold = isThick || isPureIrregular ? 0 : shock * light.activity;
-      const smoothing = 1 - cold * (isField(i) ? .41 : .28);
-      const sx = f * (1 - .62 * knot) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
+      const outerCold = narrow * smoothstep01(.75, 1.5, r);
+      const smoothing = (1 - cold * (isField(i) ? .41 : .28))
+        * (1 - outerCold * (isThick || isPureIrregular ? 0 : .42 * wave));
+      const sx = f * (1 - .32 * outerCold) * (1 - .62 * knot) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
         + (1 - f) * smoothing * Math.min((.082 + .058 * r) * densScale, .36);
       const syBase = (.074 + .055 * r) * (1 - .30 * armNarrow);
       const sy = f * width * (.035 + .021 * r) * (1 - sharpen * smoothstep01(.45, 1.2, r)) +
@@ -1168,6 +1171,12 @@ export function emitDiffuseStellarSubsystem(
         const phase = phi - direction;
         const response = Math.sin(phase) + .36 * Math.sin(3 * phase - ctx.winding * 7 * r);
         normW *= 1 - m1 * smoothstep01(.65, 2.25, r / SCENE_RD) * response;
+      }
+      // A displaced outer disc crowds orbits on one side. Apply
+      // the same dipole to packets and field before mass normalization.
+      if (lop > 0 && !isPureIrregular) {
+        const tide = Math.min(1, lop) * smoothstep01(1.3, 2.9, r / SCENE_RD);
+        normW *= 1 + tide * (segment ? .98 : .68) * Math.cos(phi - .6);
       }
       let ml: number;
       if (isField(i)) {

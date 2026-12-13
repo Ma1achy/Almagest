@@ -5,6 +5,15 @@ import { buildGalaxyStructureContext } from './subsystems/galaxy-field';
 import { CameraStarfieldRefiner, joinStars, placedStars } from './subsystems/camera-starfield';
 import type { ProceduralGalaxyParams } from './types';
 
+interface StarJob {
+  ctx: GeneratedSplatBuffers['structureCtx'];
+  resolved: number;
+}
+
+function resolveStars({ctx, resolved}: StarJob) {
+  return new CameraStarfieldRefiner(false, 0, 0).setModel('isolated', ctx, resolved).baseStars;
+}
+
 interface CompanionJob {
   params: ProceduralGalaxyParams;
   settings: GalaxyEmitOverrides;
@@ -29,9 +38,33 @@ function progenitor(params: ProceduralGalaxyParams, map: Parameters<typeof emitP
   return { data, stars };
 }
 
+function dispatch<T>(worker: Worker, job: CompanionJob | StarJob) {
+  return new Promise<T | null>(resolve => {
+    const failed = (e?: Event) => {
+      e?.preventDefault();
+      worker.terminate();
+      companion = undefined;
+      resolve(null);
+    };
+    worker.onmessage = (e: MessageEvent<T>) => resolve(e.data);
+    worker.onerror = worker.onmessageerror = failed;
+    try { worker.postMessage(job); } catch { failed(); }
+  });
+}
+
 async function build(params: ProceduralGalaxyParams, reuse: boolean) {
   const worker = companion;
-  if (!worker || !params.mergerActive || reuse) return { data: generateProceduralSplats(params) };
+  if (!worker || reuse) return { data: generateProceduralSplats(params) };
+  if (!params.mergerActive) {
+    let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
+    const data = generateProceduralSplats(params, {
+      onBirthsReady(ctx, resolved) {
+        if (resolved > 0 && params.enableCameraStars !== false && !params.scaffoldOnly)
+          pending = dispatch(worker, { ctx, resolved });
+      },
+    });
+    return { data, stars: await pending ?? undefined };
+  }
   const scene = buildGalaxyScene(params);
   const [a, b] = scene.galaxies;
   if (!a || !b || scene.galaxies.length !== 2 || !(b.map instanceof TidalMap))
@@ -39,17 +72,7 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean) {
   const job: CompanionJob = {
     params: b.spec.params, map: b.map.m, budget: params.nStellar, settings: emissionSettings(params, scene, b.spec.params),
   };
-  const secondary = new Promise<ReturnType<typeof progenitor> | null>(resolve => {
-    const failed = (e?: Event) => {
-      e?.preventDefault();
-      worker.terminate();
-      companion = undefined;
-      resolve(null);
-    };
-    worker.onmessage = (e: MessageEvent<ReturnType<typeof progenitor>>) => resolve(e.data);
-    worker.onerror = worker.onmessageerror = failed;
-    try { worker.postMessage(job); } catch { failed(); }
-  });
+  const secondary = dispatch<ReturnType<typeof progenitor>>(worker, job);
   const primary = progenitor(a.spec.params, a.map, emissionSettings(params, scene, a.spec.params), job.budget);
   const other = await secondary ?? progenitor(b.spec.params, b.map, job.settings, job.budget);
   return {
@@ -77,7 +100,12 @@ async function prepare(event: MessageEvent<{key: string; reuseStars: boolean; pa
 // the emitter tables. A named child never creates another worker.
 const childName = 'rosse-companion';
 if (self.name === childName) {
-  self.onmessage = ({ data }: MessageEvent<CompanionJob>) => {
+  self.onmessage = ({ data }: MessageEvent<CompanionJob | StarJob>) => {
+    if ('ctx' in data) {
+      const stars = resolveStars(data);
+      self.postMessage(stars, { transfer: [stars.buffer] });
+      return;
+    }
     const part = progenitor(data.params, new TidalMap(data.map), data.settings, data.budget);
     self.postMessage(part, { transfer: [part.data.splats.buffer, part.data.residuals.buffer, part.stars.buf.buffer] });
   };

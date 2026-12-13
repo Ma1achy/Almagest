@@ -120,6 +120,8 @@ export interface ProceduralGalaxyParams {
   flocc: number;
   bar: number;
   barLen: number;
+  /** Transverse stellar dispersion as a fraction of bar semi-length. */
+  barWidth?: number;
   barAngleDeg: number;
   ring: number;
   ringR: number;

@@ -59,13 +59,20 @@ function clamp(x: number, lo: number, hi: number): number {
  * weak bars first. Mass and independent seed lanes broaden both priors.
  * Optional deprojected A2 and length are soft constraints in image replays. */
 export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: number, extent?: number) {
-  const logMass = Math.log10(stellarBudget(p).stellarMass);
+  const budget = stellarBudget(p);
+  const logMass = Math.log10(budget.stellarMass);
   const mass = smoothstep01(9.2, 11.1, logMass);
   const draw = mulberry32(p.seed ^ 0x67ac12);
   const support = a2 === undefined ? .5 : smoothstep01(.04, .25, a2);
-  const gate = smoothstep01(.22, .54, incidence);
+  const gate = smoothstep01(.31, .51, incidence);
   const strong = smoothstep01(.51, .97, incidence);
-  const bar = gate * (.39 + .32 * strong + .08 * mass + .12 * support + .09 * (draw() - .5));
+  // An optical oval constrains trapping independently of whether
+  // classifiers agree that the bar is visible.
+  const noise = draw() - .5;
+  const bar = gate * (a2 === undefined
+    ? .45 + .32 * strong + .08 * mass + .09 * noise
+    : .425 + .018 * strong + .03 * mass + .09 * support + .04 * noise
+      + .135 * smoothstep01(.08, .38, budget.bulgeLight));
   // Do not scale the full bar by an unusually extended outer disc.
   // Blend the dimensionless length with a sublinear mass-size prior
   // when a physical scale is supplied. Keep independent length scatter.
@@ -76,8 +83,8 @@ export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: numb
   const length = p.kpcPerUnit && p.kpcPerUnit > 0
     ? .45 * relative + .55 * clamp(kpc / p.kpcPerUnit, .33, 1.1)
     : relative;
-  const observed = extent === undefined ? length : clamp(extent, .45, 1.25);
-  return { bar, barLen: .42 + gate * (.68 * length + .32 * observed - .42) };
+  const observed = extent === undefined ? length : clamp(extent, .32, 1.1);
+  return { bar, barLen: .42 + gate * (.32 * length + .68 * observed - .42) };
 }
 
 /**
