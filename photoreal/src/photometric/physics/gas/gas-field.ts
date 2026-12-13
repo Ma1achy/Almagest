@@ -181,20 +181,30 @@ function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: numb
   return spiralArmAngleAtR(c, k, radius, phaseShift + bend);
 }
 
-function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
+export function featherFrame(c: GalaxyStructureContext) {
   const scale = c.units.kpcPerUnit;
   const length = Math.max(.25, c.params.barLen);
-  // Stratify the existing launch seeds along each arm. Equal steps
-  // in R correspond to equal arc lengths for a logarithmic spiral.
+  // Mandowara et al. (2022), table 4: NGC 628 spacings of
+  // 320–820 pc, growing with radius. Integrate dR/dn =
+  // sin(pitch) * (0.38 kpc + 0.16 R) along a log spiral.
+  // Keep launch ranks fixed during edits, fading at corotation.
   const start = .22 + c.wBar * (length - .22);
-  const span = Math.max(.5, Math.min(3.1, c.rCorotation) - start);
+  const pitch = Math.atan(c.tanPitch);
   const spurs = c.spurs.map((sp, i) => {
-    const r0 = start + span * (i % 24 + .5 + .31 * Math.sin(sp.meanderPhase)) / 24;
+    const rank = i % 24 + .5 + .33 * Math.sin(sp.meanderPhase);
+    const r0 = start + (start + .38 / (.16 * scale)) * Math.expm1(.16 * Math.sin(pitch) * rank);
     const kinematics = evalSpiralKinematics(c, r0);
-    return { ...sp, r0, kinematics, length: Math.min(.39, .84 * sp.length),
+    return { ...sp, r0, kinematics, length: Math.min(.46, .14 + .64 * sp.length),
       launch: front(c, sp.armIdx, r0 * scale, kinematics.dustPhaseRad) - kinematics.dustPhaseRad };
   });
-  const frame = { ...c, spurs };
+  return { ...c, spurs };
+}
+
+function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
+  const frame = featherFrame(c);
+  const { spurs } = frame;
+  const pitch = Math.atan(c.tanPitch);
+  const length = Math.max(.25, c.params.barLen);
   // Invert the shared curved bar spine on its outward branch.
   const bar: { r: number; phi: number; slope: number }[] = [];
   for (let j = 0; c.wBar && j <= 64; j++) {
@@ -213,6 +223,9 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
   const byRadius = new Map<number, { i: number; dr: number }[]>();
   for (const [i, sp] of spurs.entries()) {
     const dr = Math.tanh(8 * sp.kinematics.deltaOmega / sp.kinematics.omega) * sp.length;
+    // Keep only the outward branch. The capture fades to zero
+    // before a rank crosses corotation, even during a pitch edit.
+    if (dr <= 0) continue;
     const end = sp.r0 + dr;
     for (let j = Math.floor(10 * Math.min(sp.r0, end)); j <= 10 * Math.max(sp.r0, end); j++) {
       let list = byRadius.get(j);
@@ -220,7 +233,6 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
       list.push({ i, dr });
     }
   }
-  const pitch = Math.atan(c.tanPitch);
   const patternSpeed = field.model.sample('omega', c.rCorotation * field.kpcPerUnit);
   return { frame, length, bar, byRadius, pitch, sin: Math.sin(pitch), patternSpeed };
 }
@@ -243,7 +255,7 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
     const u = radius / length;
     const barred = c.wBar * (1 - smoothstep01(.96, 1.08, u));
     const kin = evalSpiralKinematics(c, radius);
-    const activity = weight * (1 - barred) * (.68 + .32 * kin.shockGate) *
+    const activity = weight * (1 - barred) * (.94 + .06 * kin.shockGate) *
       smoothstep01(0, .78, c.params.armStrength) * (1 - .9 * c.wFlocc);
     const base = -c.winding * pitch;
     function attract(d: number, reach: number, strength: number, tangent: number) {
@@ -253,7 +265,7 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
       ridge += w;
       bend += w * (tangent - base);
     }
-    if (barred && bar.length > 1 && radius > bar[0]!.r) {
+    if (!feather && barred && bar.length > 1 && radius > bar[0]!.r) {
       let j = 1;
       while (j < bar.length - 1 && bar[j]!.r < radius) j++;
       const a = bar[j - 1]!, b = bar[j]!;
@@ -265,13 +277,13 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
       const gradient = a.slope * (1 - u) + b.slope * u;
       const tangent = -c.winding * Math.atan2(1, c.winding * radius * gradient);
       const strength = weight * barred * smoothstep01(bar[0]!.r, bar[0]!.r + .1 * length, radius);
-      const reach = Math.min(1.5, 1.8 / r);
+      const reach = Math.min(1.5, 1.38 / r);
       attract(offset(angle), reach, .98 * strength, tangent);
       attract(offset(angle + Math.PI), reach, .98 * strength, tangent);
     }
     if (!activity || !c.armsEff) continue;
     if (feather && c.spurs.length) {
-      const reach = Math.min(.95, 1.3 / r);
+      const reach = Math.min(.95, .82 / r);
       for (const { i, dr } of byRadius.get(Math.floor(10 * radius)) ?? []) {
         const sp = c.spurs[i]!;
         const launch = sp.kinematics!;
@@ -280,16 +292,16 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
         const pt = evalSpurPoint(c, i, s);
         const d = offset(pt.phi);
         if (Math.abs(d) >= reach) continue;
-        const relative = pt.tangentAngle - pt.phi + (dr < 0 ? Math.PI : 0);
+        const relative = pt.tangentAngle - pt.phi;
         const tangent = Math.atan2(Math.sin(relative), Math.cos(relative)) - c.winding * Math.PI / 2;
         // As the radial drift changes sign, a vanishing spur must
         // lose its capture width too.
-        const fade = smoothstep01(0, .06, Math.abs(dr)) *
-          smoothstep01(0, .08, s) * (1 - smoothstep01(.45, 1, s));
-        attract(d, reach, activity * fade * (.7 + .3 * launch.shockGate), tangent);
+        const fade = smoothstep01(0, .06, dr) *
+          smoothstep01(0, .08, s) * (1 - smoothstep01(.62, 1, s));
+        attract(d, reach, activity * fade * (.95 + .05 * launch.shockGate), tangent);
       }
     } else {
-      const reach = Math.min(Math.PI, 3.8 / c.armsEff, 1.56 / (sin * r));
+      const reach = Math.min(Math.PI, 3.8 / c.armsEff, 1.22 / (sin * r));
       const next = evalSpiralKinematics(c, (r + .02) / field.kpcPerUnit);
       // Atomic material enters the shock before becoming
       // molecular. Use the relative pattern speed for a short

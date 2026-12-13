@@ -621,7 +621,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               var dust_density = 1.0;
               if (detail >= 2.0) {
                 // The Mach law is already projected. Sample once on
-                // the chord. The texture period spans 4 principal sigmas.
+                // the chord. The texture period spans four correlation lengths.
                 let axes = sh_dust_frame[k].xyz;
                 // Whitened closest points slide along grazing rays. Sample
                 // in physical units at the cloud range instead. The range
@@ -633,25 +633,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
                 let local = 1.0 - smoothstep(4.0, 12.0, range / max(axes.x,max(axes.y,axes.z)));
                 let shift = mix(-dot(u_loc * axes, radial), range - depth, local);
-                let length_scale = mix(radius, sqrt(radius * max(axes.x,axes.y)), local);
+                let outer = max(axes.x, axes.y);
+                let length_scale = mix(clamp(outer, .012, .022), sqrt(radius * outer), local);
                 let centre = (u_loc * axes + shift * radial) / length_scale;
                 let footprint = pixel * 16.0 / length_scale;
-                // Project a filament along the local major axis. The sky
-                // normal in whitened space has a standard normal marginal.
-                // Its physical gradient sets the pixel width across it.
-                let transverse = vec2f(chord_dir.z, -chord_dir.y);
-                let side = length(transverse);
-                let normal = select(vec2f(1, 0), transverse / max(side, .0001), side > .0001);
-                let pitch = pixel * length(normal / axes.yz);
-                let cold = smoothstep(2.38, 2.68, detail);
-                let resolved = smoothstep(.15, .7, side) * (1.0 - smoothstep(.45, 1.35, pitch));
-                // Only the aligned, sheared population carries a spine.
-                let ridge = cold * resolved * smoothstep(1.55, 3.65, axes.x / axes.y);
                 if (footprint < 64.0) {
-                  // Projected Mach variance includes the coherent ridge.
-                  // Share it with the residual texture, avoiding a second
-                  // full-strength compression of the same material.
-                  let sigma = clamp(detail - 2.0, 0.0, 1.0) * mix(1.0, .72, ridge);
+                  let sigma = clamp(detail - 2.0, 0.0, 1.0);
                   // Continue the k^-5/3 cascade below the 64^3 mesh.
                   // Split log variance at a twelvefold scale ratio,
                   // sampling density mips so unresolved peaks average out.
@@ -661,21 +648,23 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                     dust_density *= column_sample(centre.yzx * 3.0 - phase.zxy, 12.0 * footprint, sigma * fine);
                   }
                 }
+                // Mix Gaussian columns with the same integrated mass.
+                // Compress cold knots in both sky dimensions (factor core)
+                // and aligned fronts only across the lane (factor sqrt(inv)).
+                // Leave soft parent wings and recover the pixel variance
+                // lost to compression as the narrow component goes unresolved.
+                let across = vec2f(chord_dir.z, -chord_dir.y);
+                let side = length(across);
+                let normal = across / max(side, .0001);
+                let pitch = pixel * length(normal / axes.yz);
+                let ridge = smoothstep(2.8, 3.9, axes.x / axes.y) * smoothstep(.15, .7, side);
                 let y = dot(normal, u_loc.yz);
-                // The compressed component has a finite thickness. Project
-                // its covariance onto the sky normal, retaining the full
-                // vertical dispersion in a grazing view.
-                let wave = sin(1.8*u_loc.x + phase.x);
-                let bend = .19*wave + .055*sin(4.3*u_loc.x + phase.y);
-                let dy = y - bend * normal.x;
-                let width = .15 + .055*sin(phase.z) + .035*wave;
-                let vertical = mix(.28, 1.0, smoothstep(.72, 1.0, abs(normal.y)));
-                let variance = dot(normal*normal, vec2f(width*width, vertical*vertical));
-                // The parent already includes the pixel variance in all
-                // axes. Restore only the part lost to compression.
-                let inv_variance = 1.0 / (variance + (1.0-variance)*pitch*pitch*.09);
-                let spine = sqrt(inv_variance)*exp(.5*(y*y - inv_variance*dy*dy));
-                dust_density *= mix(1.0, spine, (.70 + .16*sin(phase.x) + .09*wave) * ridge);
+                let variance = mix(.18, 1., smoothstep(.4, 1., abs(normal.y)));
+                let inv = 1. / (variance + (1. - variance) * min(1., pitch*pitch/12.));
+                let core = 1.0 / (.18 + .82 * min(1., pixel*pixel/(12.*radius*radius)));
+                let compact = mix(1., core * exp(.5*q_perp*(1.-core)), .36 * smoothstep(2.3, 2.7, detail) * smoothstep(.15, .55, abs(radial.z)));
+                let lane = mix(1., sqrt(inv)*exp(.5*y*y*(1.-inv)), .68);
+                dust_density *= mix(compact, lane, ridge);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);

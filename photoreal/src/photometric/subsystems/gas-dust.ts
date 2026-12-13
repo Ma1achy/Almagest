@@ -65,7 +65,9 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const cold = phase === 'HI' && i % 2 === 0;
     const sz = Math.max(MIN_VOLUME_SIGMA, Math.min(width, cold ? .60 * rms : rms, phase === 'ep' ? 1000 * p.epHeight : v.hwhm / half, rms) / pc);
     const sheet = cold || phase === 'H2' || phase === 'cloud';
-    const aspect = 2.3 + (p.aspect - 2.3) * ridge;
+    // Reserve coherent shear for material captured by a front.
+    const aligned = smoothstep01(.40, .94, ridge);
+    const aspect = 1.6 + (p.aspect - 1.6) * aligned;
     let stretch = Math.sqrt(aspect);
     if (!sheet) {
       const shear = .5 * field.model.sample('gamma', r) * field.model.sample('omega', r);
@@ -86,7 +88,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
     let slope = 0;
     if (sheet) {
-      tangent += bend;
+      tangent += bend + (1 - aligned) * Math.PI * (random(seed, i, 9) - .5);
       // A bend of order one scale height over a cloud complex.
       slope = (2 * random(seed, i, 4) - 1) * Math.min(.35, rms / (sx * pc));
     }
@@ -100,7 +102,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       molecular ? dispersionH2(u25) : dispersionHI(u25);
     const mach = Math.sqrt(3) * velocity / (molecular ? .19 : cold ? .8 : 7.2);
     // Values >= 2 tag physical dust in the packed microDetail lane.
-    const detail = 2 + columnSigma(mach) * (sheet ? .80 + .20 * ridge : 1);
+    // A resolved shock already carries part of the column variance.
+    const detail = 2 + columnSigma(mach) * (sheet ? 1 - .39 * ridge : 1);
     splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
     mDust += dust;
     if (phase === 'HI') mHI += gas;
@@ -158,14 +161,14 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const angle = azimuth(row, phase === 'HI', (shift + j * goldenStep) % 1);
       const sheet = phase === 'H2' || (phase === 'HI' && i % 2 === 0);
       // Resolve the pre-shock atomic front and downstream
-      // molecular wake at fixed age ranks through the cloud lifetime.
-      const age = phase === 'HI' ? .25 * p.lifetime : -(i % 3) * p.lifetime / 4;
+      // molecular wake over the first ~2 Myr of a 20 Myr cloud life.
+      const age = phase === 'HI' ? .1 * p.lifetime : -(i % 3) * p.lifetime / 24;
       const { phi, ridge, bend } = sheet ? shockSite(field, r, angle, i % 5 < 2, age)
         : { phi: angle, ridge: 0, bend: 0 };
       const surface = phase === 'HI' ? t.profiles.sigmaHI(r) : t.profiles.sigmaH2(r);
       // Unshocked material fills the space between clouds. Only the
       // compressed fraction can support a narrow, sheared ridge.
-      const width = p.sheetWidth * (sheet ? .54 - .29 * ridge : 1) *
+      const width = p.sheetWidth * (sheet ? .34 - .15 * ridge : 1) *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;
       const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep);
