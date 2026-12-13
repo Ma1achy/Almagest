@@ -118,6 +118,44 @@ function jitter(fine: Float32Array, sigma: number): Float32Array {
   return out;
 }
 
+// Blur a fine pupil by sigma cells. A wide blur sums odd blocks of at
+// most sigma/3 cells centred on the PSF, blurs that grid and returns it
+// to the pupil cells by linear interpolation. The Gaussian gives up the
+// variance of the block and of the interpolation kernel.
+function blurPupil(fine: Float32Array, sigma: number): Float32Array {
+  const b = Math.max(1, 2 * Math.floor((sigma / 3 - 1) / 2) + 1);
+  if (b === 1) return jitter(fine, sigma);
+  const size = Math.sqrt(fine.length), m = 2 * Math.floor((size - b) / (2 * b));
+  const start = (size >> 1) - b * (m >> 1) - (b - 1) / 2;
+  const coarse = new Float32Array(m * m);
+  for (let y = 0; y < m * b; y++)
+    for (let x = 0; x < m * b; x++)
+      coarse[Math.floor(y / b) * m + Math.floor(x / b)]! += fine[(start + y) * size + start + x]! / b ** 2;
+  const blurred = jitter(coarse, Math.sqrt(sigma ** 2 - (b ** 2 - 1) / 12 - b ** 2 / 6) / b);
+  // Coarse index and weight of each pupil cell along one axis.
+  const lo = new Int32Array(size), w = new Float32Array(size);
+  for (let i = 0; i < size; i++) {
+    const u = (i - (size >> 1)) / b + (m >> 1);
+    lo[i] = Math.floor(u);
+    w[i] = u - lo[i]!;
+  }
+  const at = (y: number, x: number) => (y >= 0 && y < m && x >= 0 && x < m ? blurred[y * m + x]! : 0);
+  const rows = new Float32Array(m * size), out = new Float32Array(size * size);
+  for (let y = 0; y < m; y++)
+    for (let x = 0; x < size; x++) rows[y * size + x] = (1 - w[x]!) * at(y, lo[x]!) + w[x]! * at(y, lo[x]! + 1);
+  for (let y = 0; y < size; y++) {
+    const y0 = lo[y]!, f = w[y]!;
+    for (let x = 0; x < size; x++)
+      out[y * size + x] = (y0 >= 0 && y0 < m ? (1 - f) * rows[y0 * size + x]! : 0) +
+        (y0 + 1 >= 0 && y0 + 1 < m ? f * rows[(y0 + 1) * size + x]! : 0);
+  }
+  return out;
+}
+
+// Solved space blur per pupil and detector. It does not depend on the
+// requested pitch, so Fly and readbacks reuse it.
+const solved = new Map<string, number>();
+
 // A raised cosine has zero slope at both ends. Finish inside the
 // shortest sub-wavelength transform, before bilinear sampling sees padding.
 function windowWeight(distance: number, radius: number) {
@@ -247,14 +285,17 @@ export function bandKernel(
   const ground = camera.seeingFwhmArcsec > 0;
   const native = computeCameraPixelScaleArcsec(camera);
   let extra = registered ? 0 : camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2;
-  if (registered) {
+  const solution = JSON.stringify([key, registered, native, ground, camera.pixelResponse,
+    camera.aureoleEnergyFrac, camera.aureoleBeta, camera.aureoleCorePx]);
+  if (registered && solved.has(solution)) extra = solved.get(solution)!;
+  else if (registered) {
     // Measure the effective PSF (optics, aureole, native pixel box and
     // charge sharing) at a quarter pixel, where its width varies smoothly.
     const o = 4, cells = Math.ceil(4 * registered / step);
     const delivered = (blur: number) => {
       const sigma = blur / 2.354820045 / step;
       const centre = crop(fine!, 2 * (cells + Math.ceil(4 * sigma + 1) + 2));
-      const source = blur && !ground ? jitter(centre, sigma) : centre;
+      const source = blur && !ground ? blurPupil(centre, sigma) : centre;
       const sub = integratePixels(source, o * step / native, 0, 0, o * (Math.ceil(4 * registered / native) + 4));
       const r = sub.radius, m = 2 * r + 1;
       const f = camera.aureoleEnergyFrac, b = camera.aureoleBeta ?? 2.45, c = o * camera.aureoleCorePx;
@@ -288,6 +329,8 @@ export function bandKernel(
     // registered width.
     for (let i = 0; i < 2 && extra > 0 && !ground; i++)
       extra = Math.sqrt(Math.max(0, extra ** 2 + registered ** 2 - delivered(extra) ** 2));
+    if (solved.size >= 64) solved.delete(solved.keys().next().value!);
+    solved.set(solution, extra);
   }
   const width = extra / pixelScale;
   const atmosphere = ground && width > 0;
@@ -314,7 +357,16 @@ export function bandKernel(
   const factor = atmosphere ? Math.max(1, Math.ceil(6 / width)) : 1;
   const reach = Math.ceil(Math.min(disc, extent + (atmosphere ? 32 * width : 0)) * factor);
   // The cached pupil stays unblurred; the jitter applies to a copy.
-  const source = width && !atmosphere ? jitter(fine, extra / 2.354820045 / step) : fine;
+  // The blurred pupil shares the pupil cache, so changing pitch reuses it.
+  let source = fine;
+  if (width && !atmosphere) {
+    const blurKey = key + '|' + extra;
+    source = pupils?.get(blurKey) ?? blurPupil(fine, extra / 2.354820045 / step);
+    if (pupils && !pupils.has(blurKey)) {
+      if (pupils.size >= 8) pupils.delete(pupils.keys().next().value!);
+      pupils.set(blurKey, source);
+    }
+  }
   let k = integratePixels(source, (step * factor) / pixelScale, 0, 0, reach);
   for (let y = -k.radius; y <= k.radius; y++)
     for (let x = -k.radius; x <= k.radius; x++)
