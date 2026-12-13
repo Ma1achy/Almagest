@@ -1233,7 +1233,13 @@ export function deformSplatRange(
     // Canonical covariance; dust in disturbed flow lies along the flow instead (DUST_ALIGN).
     covarianceOf(Rq, sx, sy, sz, C0);
     C.set(C0);
-    if (svdOfDeformation(Jflow, map.scale, workspace)) {
+    // Fully relaxed material has no flow shape left (S = Sr below): its flow SVD, alignment and
+    // curvature probes would be thrown away, so they are skipped. Late in an encounter this is
+    // most of the remnant.
+    const settled = relax >= 1 && smp.Jrelax !== undefined;
+    if (settled) {
+      if (dust && disturbance) disturbance[i - start] = 1;
+    } else if (svdOfDeformation(Jflow, map.scale, workspace)) {
       if (dust) {
         const dis = flowDisturbance(Jflow, map.scale, smp.stretch);
         alignDustToFlow(C, sx, sy, sz, workspace, DUST_ALIGN * dis);
@@ -1247,7 +1253,7 @@ export function deformSplatRange(
       map.map(px, py, pz, true, smp);
       Jb.set(smp.J);
     }
-    sandwich(Jb, C, S);
+    if (!settled) sandwich(Jb, C, S);
     if (relax > 0 && smp.Jrelax) {
       // Phase-mixed material: blend the shapes as covariances. Relaxed stars are round with the
       // volume of their relaxed placement; settled gas keeps its emitted shape in the remnant disc.
@@ -1259,7 +1265,8 @@ export function deformSplatRange(
         mul3(smp.Jrelax, transpose3(smp.Jrelax, Sr), M);
         for (let k = 0; k < 9; k++) Sr[k] = g2 * M[k]!;
       }
-      for (let k = 0; k < 9; k++) S[k] = S[k]! + relax * (Sr[k]! - S[k]!);
+      if (settled) S.set(Sr);
+      else for (let k = 0; k < 9; k++) S[k] = S[k]! + relax * (Sr[k]! - S[k]!);
     }
     symEigen3(S, V, w);
     boundNeedle(w, sx, sy, sz, FLOW_ANISOTROPY_MAX);
