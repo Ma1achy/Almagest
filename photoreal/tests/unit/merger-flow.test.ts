@@ -6,6 +6,7 @@ import {
 } from '../../src/photometric/scene/deformation';
 import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { evaluateDynamicalMerger } from '../../src/photometric/sim/merger-sim';
+import { orbitRotationMatrix } from '../../src/rosse-core/camera';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, metaArchetype, metaComponent } from '../../src/photometric/types';
 
 // Splats in a merger must follow the flow that carries them, and the timeline must move them
@@ -235,6 +236,87 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
       expect(p90).toBeLessThan(0.8);
     });
 
+  /**
+   * Dust absorption 1 - exp(-column) seen from the preset's camera (384 px over 18 world units),
+   * and the fraction of its energy in structure finer than a 4 px Gaussian (positive part of the
+   * unsharp mask): high for crisp lanes, low for haze.
+   */
+  function laneCrispness(id: string, mTime: number): number {
+    const cam = findScenario(id).camera;
+    const Rv = orbitRotationMatrix({ ...cam, winding: 1 } as Parameters<typeof orbitRotationMatrix>[0]);
+    const N = 384, half = 9, px = (2 * half) / N;
+    const img = new Float64Array(N * N);
+    const outs = placed(mTime, id).map((p) => p.out);
+    const c = [0, 0, 0];
+    let cn = 0;
+    for (const b of outs) for (let i = 0; i < b.count; i++, cn++) for (let k = 0; k < 3; k++) c[k] = c[k]! + b.splats[i * F + k]!;
+    for (let k = 0; k < 3; k++) c[k] = c[k]! / cn;
+    const R = new Float64Array(9);
+    for (const b of outs) {
+      const w = wordsOf(b);
+      for (let i = 0; i < b.count; i++) {
+        const o = i * F;
+        if (metaArchetype(w[o + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
+        const tau = f16(w[o + 14]! & 0xffff);
+        const s = [b.splats[o + 4]!, b.splats[o + 5]!, b.splats[o + 6]!];
+        quatToMat3(b.splats[o + 8]!, b.splats[o + 9]!, b.splats[o + 10]!, b.splats[o + 11]!, R);
+        // Projected covariance P R diag(s^2) R^T P^T and centre.
+        const PR = [0, 1].map((a) => [0, 1, 2].map((k) => Rv[a * 3]! * R[k]! + Rv[a * 3 + 1]! * R[3 + k]! + Rv[a * 3 + 2]! * R[6 + k]!));
+        const sxx = [0, 1, 2].reduce((acc, k) => acc + PR[0]![k]! ** 2 * s[k]! ** 2, 0);
+        const syy = [0, 1, 2].reduce((acc, k) => acc + PR[1]![k]! ** 2 * s[k]! ** 2, 0);
+        const sxy = [0, 1, 2].reduce((acc, k) => acc + PR[0]![k]! * PR[1]![k]! * s[k]! ** 2, 0);
+        const det = sxx * syy - sxy * sxy;
+        if (!(det > 0)) continue;
+        const sorted = [...s].sort((x, y) => x - y);
+        const amp = (tau * sorted[1]! * sorted[2]!) / Math.sqrt(det);
+        const x = [0, 1, 2].map((k) => b.splats[o + k]! - c[k]!);
+        const u = Rv[0]! * x[0]! + Rv[1]! * x[1]! + Rv[2]! * x[2]!, v = Rv[3]! * x[0]! + Rv[4]! * x[1]! + Rv[5]! * x[2]!;
+        const r = 3 * Math.sqrt(Math.max(sxx, syy));
+        const i0 = Math.max(0, Math.floor((u - r + half) / px)), i1 = Math.min(N - 1, Math.ceil((u + r + half) / px));
+        const j0 = Math.max(0, Math.floor((v - r + half) / px)), j1 = Math.min(N - 1, Math.ceil((v + r + half) / px));
+        for (let j = j0; j <= j1; j++) {
+          for (let ii = i0; ii <= i1; ii++) {
+            const du = (ii + 0.5) * px - half - u, dv = (j + 0.5) * px - half - v;
+            const q = (du * du * syy - 2 * du * dv * sxy + dv * dv * sxx) / det;
+            if (q < 18) img[j * N + ii] = img[j * N + ii]! + amp * Math.exp(-0.5 * q);
+          }
+        }
+      }
+    }
+    const A = img.map((n) => 1 - Math.exp(-n));
+    const sg = 4, kr = 12, ker = Array.from({ length: 2 * kr + 1 }, (_, t) => Math.exp(-0.5 * ((t - kr) / sg) ** 2));
+    const ks = ker.reduce((a, b) => a + b);
+    const tmp = new Float64Array(N * N), B = new Float64Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      let a = 0;
+      for (let t = -kr; t <= kr; t++) a += ker[t + kr]! * A[j * N + Math.min(N - 1, Math.max(0, i + t))]!;
+      tmp[j * N + i] = a / ks;
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      let a = 0;
+      for (let t = -kr; t <= kr; t++) a += ker[t + kr]! * tmp[Math.min(N - 1, Math.max(0, j + t)) * N + i]!;
+      B[j * N + i] = a / ks;
+    }
+    let hp = 0, tot = 0;
+    for (let k = 0; k < N * N; k++) {
+      const h = A[k]! - B[k]!;
+      if (h > 0) hp += h * h;
+      tot += A[k]! ** 2;
+    }
+    return hp / tot;
+  }
+
+  it.each(['antennae_merger', 'rosse_merger_mice', 'rosse_merger_minor'])(
+    'draws crisp dust filaments, not haze, mid-interaction (%s, mTime 14)', (id) => {
+      // Where streams meet, the collisional mean rounded every packet (the orientation spread of a
+      // curved lane makes the mean rounder than any packet), and packets emitted standing in the
+      // disc could not turn onto the stream: a brown haze. Measured 0.052 (antennae), 0.064 (mice)
+      // and 0.053 (minor) on the previous code.
+      const crisp = laneCrispness(id, 14);
+      console.log(`${id} mTime 14: dust lane high-pass fraction ${crisp.toFixed(4)}`);
+      expect(crisp).toBeGreaterThan(0.085);
+    });
+
   it('carries young clusters and H II regions along the stream instead of the progenitor disc', () => {
     const angles: number[] = [];
     for (const { map, canon, out } of placed(10)) {
@@ -300,7 +382,10 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
           const t0 = f16(w0[i * F + 14]! & 0xffff), t1 = f16(w1[i * F + 14]! & 0xffff);
           if (t0 <= 1 || t1 <= 1) continue;
           const a = axes(canon.splats, i).s, b = axes(out.splats, i).s;
-          growth.push((b[1]! * Math.sqrt(2 * Math.log(t1))) / (map.scale * a[1]! * Math.sqrt(2 * Math.log(t0))));
+          // The emitted core is floored at the compression the design allows (tau x 1.25): the
+          // width sqrt(2 ln tau) is singular at tau -> 1, where a packet going from tau 1.00 to
+          // 1.03 read as 6x growth while its opaque core stayed a quarter of its width.
+          growth.push((b[1]! * Math.sqrt(2 * Math.log(t1))) / (map.scale * a[1]! * Math.sqrt(2 * Math.log(Math.max(t0, 1.25)))));
         }
       }
       const p99 = quantile(growth, 0.99), max = quantile(growth, 1);
