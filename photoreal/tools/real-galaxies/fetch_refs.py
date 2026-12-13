@@ -28,8 +28,14 @@ def fetch(out, ident, field):
                                         'pixscale': field['pixscale'], 'width': field['size'],
                                         'height': field['size']})
             req = urllib.request.Request(URL.format(ext=ext) + '?' + q, headers={'User-Agent': 'reference-fetch/1.0'})
-            target.write_bytes(urllib.request.urlopen(req, timeout=300).read())
-            print(ident, name, ext, target.stat().st_size)
+            for attempt in range(3):
+                try:
+                    target.write_bytes(urllib.request.urlopen(req, timeout=300).read())
+                    print(ident, name, ext, target.stat().st_size)
+                    break
+                except OSError as error:  # HTTP 504s from the cutout service
+                    print(ident, name, ext, 'attempt', attempt + 1, error)
+                    time.sleep(10 * (attempt + 1))
             time.sleep(1)
 
 

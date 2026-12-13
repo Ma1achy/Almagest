@@ -173,8 +173,13 @@ def main():
         meta = json.loads((renders / ident / 'meta.json').read_text())
         ref, ren = {}, {}
         for name in ('galex', 'optical', 'wise12', 'wise3'):
-            ref[name], _ = read_fits(refs / ident / f'{name}.fits')
             ren[name] = read_render(renders / ident / f'{name}.f32', meta['sets'][name]['shape'])
+            path = refs / ident / f'{name}.fits'
+            # A cutout the service failed to deliver compares as blank.
+            ref[name] = read_fits(path)[0] if path.exists() else np.zeros((1,) + ren[name].shape[1:])
+            if ref[name].shape[0] < {'galex': 2, 'optical': 3, 'wise12': 2, 'wise3': 1}[name]:
+                # Outside a survey footprint the viewer returns one blank plane.
+                ref[name] = np.zeros_like(ren[name])
         tau = read_render(renders / ident / 'tau.f32', meta['sets']['tau']['shape'])[0]
         fit = field['fitKpc']
         stats = {}
