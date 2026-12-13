@@ -7,7 +7,10 @@ const edits = {
   warm: { preset: 'barred' },
   preset: { preset: 'spiral' },
   mass: { params: { intrinsicLum1e6LsunR: 23000 } },
-  gasProxy: { params: { knots: .62 } },
+  // Set DIRECT_GAS=1 on builds exposing the independent gas fraction.
+  ...(process.env.DIRECT_GAS
+    ? { gasFraction: { params: { gasFraction: .32 } } }
+    : { gasProxy: { params: { knots: .62 } } }),
   bar: { params: { bar: .6 } },
   arms: { params: { arms: 3 } },
   seed: { params: { seed: 797 } },
@@ -65,6 +68,26 @@ try {
         }, scene);
         console.log([+mobile, iteration, name, ...timing].join(','));
       }
+    }
+    if (process.env.ORBIT) {
+      const fps = await page.evaluate(async () => {
+        const api = window.__galaxySession;
+        api.setScene({ preset: 'spiral' });
+        const frame = () => new Promise(requestAnimationFrame);
+        for (let i = 0; i < 15; i++) await frame();
+        await window.lastQueue.onSubmittedWorkDone();
+        const start = performance.now();
+        let frames = 0;
+        for (let i = 0; i < 90; i++) {
+          const previous = window.submissions;
+          api.setCamera({ mode: 'orbit', azDeg: i * .25 });
+          await frame();
+          if (window.submissions > previous) frames++;
+        }
+        await window.lastQueue.onSubmittedWorkDone();
+        return frames * 1000 / (performance.now() - start);
+      });
+      console.error({ mobile, fps });
     }
     await page.close();
   }
