@@ -1,4 +1,4 @@
-import { absorbedRate, nebularFraction, recombination, stromgrenPc, youngSite } from '../physics/gas/ionisation';
+import { absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/ionisation';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
@@ -16,35 +16,51 @@ import {
   spiralArmAngleAtR,
   type GalaxyStructureContext,
 } from './galaxy-field';
-import type { SplatBufferWriter } from './writer';
+import { emitStarClustersSubsystem, type ObRootDonor } from './star-clusters';
+import { SplatBufferWriter } from './writer';
 
 function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, count: number,
-  light: number, activity: number, exact: boolean) {
+  light: number, activity: number, exact: boolean, donors?: readonly ObRootDonor[]) {
   const gas = ctx.gas!;
   if (!gas.tables?.mH2 || !gas.sigma) return;
   const pc = 1000 * gas.kpcPerUnit;
+  // A standalone gas study (or hidden cluster layer) still needs
+  // physical donors. Use the structure emitter without publishing stars.
+  const ranks = 512;
+  if (!donors) {
+    const records: ObRootDonor[] = [];
+    emitStarClustersSubsystem(new SplatBufferWriter(ranks), { ...ctx, anchors: [] }, {
+      nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0,
+      nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0,
+      nObMax: ranks, obLum1e6LsunR: 1, sfActivity: activity, exactBudgetMode: true,
+    }, { sceneRevision: 'gas', records });
+    donors = records;
+  }
   const sites = [];
   let photons = 0;
   const bubbles: GalaxyStructureContext['superbubbles'] = [];
-  // Fixed parent quadrature. Finer pools resolve each complex into
-  // several packets without creating extra associations or bubbles.
-  const parents = Math.min(96, count);
-  const limit = exact ? count : Math.min(16 * parents, count);
   const rate = absorbedRate(gas, activity);
   const ledger = gas.ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0 };
-  // Three compact knots and one diffuse envelope share one association.
-  // Keep ranks across activity edits. Scale their photon rates together.
-  for (let i = 0; i < parents; i++) {
-    const s = youngSite(gas, i);
-    const q = s.q * activity;
-    photons += q;
-    sites.push({ ...s, q });
+  for (const donor of donors) {
+    if (donor.id.candidateIndex >= ranks || sites.length >= count) break;
+    if (donor.logAgeYr >= 6 + Math.log10(12)) continue;
+    const site = ionisingSite(gas, donor);
+    site.weight *= 1 - smoothstep01(9, 12, site.ageMyr);
+    photons += site.weight;
+    sites.push(site);
   }
   ctx.superbubbles = gas.frame.superbubbles = bubbles;
   if (!photons) return;
-  for (const [i, s] of sites.entries()) {
+  const parents = sites.length;
+  const limit = exact ? count : Math.min(4 * parents, count);
+  for (const [i, site] of sites.entries()) {
+    const share = site.weight / photons;
+    if (!share && !exact) continue;
+    // One resolved complex represents a group of neighbouring regions.
+    // Use the per-region rate for the local volume and wind, the full
+    // association rate for integrated emission.
+    const s = { ...site, q: rate * share / 8 };
     const logAge = Math.log10(s.ageMyr) + 6;
-    const share = s.q / photons;
     const lum = light * share;
     const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
     const diffuse = .2 + .25 * smoothstep01(1, 6, s.ageMyr);
@@ -52,8 +68,8 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     // Energy-driven wind similarity law R ~ (L/rho)^.2 t^.6.
     // Mechanical luminosity in 10^36 erg/s is estimated from O-star Q.
     const shell = 28 * (s.q / 1e49 / s.density) ** .2 * s.ageMyr ** .6;
-    bubbles.push({ x: s.x, y: s.y, radius: shell / pc, aspect: 1.3, angleRad: s.tangent,
-      harmA2: .12, harmP2: i * 2.4, harmA3: .09, harmP3: i * 3.7 });
+    bubbles.push({ parentRank: s.id, x: s.x, y: s.y, radius: shell / pc, aspect: 1.3, angleRad: s.tangent,
+      harmA2: .12, harmP2: s.id * 2.4, harmA3: .09, harmP3: s.id * 3.7 });
     if (ctx.anchors.length < 1600) ctx.anchors.push({ x: s.x, y: s.y, z: s.z, radius: radius / pc,
       lum1e6Lsun: lum, logAge, logZ: s.logZ, kind: 2 });
     const slots = Math.floor(limit / parents) + Number(i < limit % parents);
@@ -89,7 +105,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
           lum1e6Lsun: lum * fraction / packets, u0: logAge, u1: s.logZ,
           tauV0: 0, microDetail: dig ? .1 : .85, dustOrNeb: fNeb,
           clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
-          isDustExtinction: false, seedId: 50000 + 4 * i + j + 384 * k,
+          isDustExtinction: false, seedId: 50000 + 4 * s.id + j + 4 * ranks * k,
         });
       }
     }
@@ -126,12 +142,13 @@ export function emitHiiNebulaeSubsystem(
   totalNebLum1e6LsunR: number,
   sfActivity = 1.0,
   exactBudgetMode = false,
+  donors?: readonly ObRootDonor[],
 ): void {
   if (nMaxPool <= 0 || totalNebLum1e6LsunR <= 1e-9) return;
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return;
 
-  if (ctx.gas) return emitIonisedGas(writer, ctx, nMaxPool, totalNebLum1e6LsunR, sfActivity, exactBudgetMode);
+  if (ctx.gas) return emitIonisedGas(writer, ctx, nMaxPool, totalNebLum1e6LsunR, sfActivity, exactBudgetMode, donors);
   // Retain the non-equilibrium and explicit legacy paths. A removed
   // equilibrium reservoir must not fall through to the independent sampler.
   if (ctx.equilibriumGas) return;

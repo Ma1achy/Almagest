@@ -49,10 +49,30 @@ describe('gas-backed catalogue', () => {
     expect(writer.count).toBeGreaterThan(0);
   });
 
+  it('joins cavities to the observed OB rank even after drift and replacement', () => {
+    for (const stellarTimeMyr of [0, 21, 73]) {
+      const a = generateProceduralSplats({ ...p, stellarTimeMyr }, { obRootDonorSceneRevision: 'test' });
+      const donors = new Map(a.obRootDonors!.map(d => [d.id.candidateIndex, d]));
+      expect(a.structureCtx.superbubbles.length).toBeGreaterThan(0);
+      for (const b of a.structureCtx.superbubbles) {
+        const d = donors.get(b.parentRank!)!;
+        expect(d.logAgeYr).toBeLessThan(6 + Math.log10(12));
+        expect(d.positionHr.slice(0, 2)).toEqual([b.x, b.y]);
+      }
+    }
+  });
+
+  it('produces a finite empty-gas endpoint without legacy extinction', () => {
+    const a = generateProceduralSplats({ ...p, gasFraction: 0 });
+    expect(a.structureCtx.gas).toBeNull();
+    expect(a.structureCtx.units.kpcPerUnit).toBeGreaterThan(0);
+    expect(a.emittedIr1e6Lsun).toBe(0);
+  });
+
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', '8dedd6643e5fa1fb40012af5bb709b6f5bffea57b8a95d60b3a43b6b59c21c14'],
-    ['barred', '45880b81a1b761ae45e83ee25ac748575447e7e31f8d0717a045df8faf35d3da'],
+    ['spiral', 'a7bd3fc24d6bc9984b36f48dd7f810642f431d4ea461811458dc39975cdf8257'],
+    ['barred', '675253ce06accfa2309f30b3fa079f09c6bbb8f1e1eaff92228586646efafd95'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
@@ -104,6 +124,13 @@ describe('gas-backed catalogue', () => {
     ['intrinsicLum1e6LsunR', 24000, 29], ['knots', .84, .0002], ['dust', .72, .0003],
     ['bulge', .2, .0002], ['ring', 0, .0002], ['ringR', 1, .001],
     ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .2, .001],
+    ['arms', 1.9999, .0002], ['gasFraction', .23, .0001], ['stellarTimeMyr', 3, .0001],
+    ['outerRing', .2, .0002], ['nuclearRing', .2, .0002], ['nuclearBar', .2, .0002],
+    ['bulgeSize', .28, .0002], ['bulgeFlat', .78, .0002], ['sersicN', 2, .0002],
+    ['halo', .05, .0002], ['bpPseudobulge', .2, .0002], ['discBreak', .2, .0002],
+    ['lopsidedM1', .1, .0002], ['isophoteTwistDeg', 5, .01], ['boxyA4', .02, .0001],
+    ['coreBreak', .05, .0001], ['clumpVdi', .1, .0002], ['companions', .2, .0002],
+    ['ramAngleDeg', 135, .01], ['polarTiltDeg', 84, .01], ['pitchOffsetDeg', 1, .01],
     ['mTime', 1, .01], ['vary', .42, .0001], ['thick', .1, .0001],
   ] as const)('converges during %s edits around %f', (key, start, step) => {
     const at = (d: number) => draw({ ...p, [key]: start + d });

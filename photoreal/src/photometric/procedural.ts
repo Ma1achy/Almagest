@@ -10,7 +10,7 @@ import { STREAM_PHOTO_FGSTARS } from '../rosse-core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
 import { deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
-import { resolvedStarFracOf, sfActivityOf } from './scene/populations';
+import { stellarLight, sfActivityOf } from './scene/populations';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
@@ -232,6 +232,10 @@ export function generateGalaxySplats(
   const donorCapture: ObRootDonorCapture | undefined = sceneRevision === undefined
     ? undefined
     : { sceneRevision, records: [] };
+  // Empty discs have neither a Wang HI diameter nor a star-forming
+  // reservoir. Do not fall through to the legacy dust/nebula samplers.
+  if (params.gasFraction === 0 && overrides.dustBudget === undefined)
+    params = { ...params, enableFractalDust: false, enableHiiNebulae: false };
   const ctx = buildGalaxyStructureContext(params, overrides.dustBudget === undefined);
   const subj = params.subjectMode ?? 'galaxy';
   const seed = params.seed >>> 0;
@@ -370,22 +374,10 @@ export function generateGalaxySplats(
     nObMax = params.enableStarClusters === false ? 0 : Math.round(nStarTotal * 0.135);
   }
 
-  const resolvedFrac = resolvedStarFracOf(params, ctx);
-  const resolvedStarLum = params.intrinsicLum1e6LsunR * resolvedFrac;
-  const macroStellarLum = params.intrinsicLum1e6LsunR * (1.0 - resolvedFrac);
-
-  // Smooth C1 luminosity shares from 0.000 at slider = 0.00.
-  const hiiLumShare = nHiiMax > 0 ? 0.046 * Math.pow(sfActivity, 1.08) : 0.0;
-  const gcLumShare = nGcMax > 0 ? 0.0068 * Math.min(gcStrength, 1.2) : 0.0;
-  const obLumShare = nObMax > 0 ? 0.145 * Math.pow(sfActivity, 1.08) : 0.0;
-  // A scene's starburst gain (SFR relative to the isolated twin, tied to the gas it consumes) scales
-  // the young (H II + OB) light on top of the shares above: the burst adds new stars from gas and
-  // never dims the existing population, so stellar mass is conserved. 1 when isolated.
-  const burstGain = overrides.starburstGain ?? 1.0;
-  const agnLumShare = nAgnMax > 0 ? 0.052 * Math.pow(Math.min(agnStrength, 1.0), 1.05) : 0.0;
-  const clustTotShare = gcLumShare + obLumShare + agnLumShare;
-  const diffLumShare = nDiffPool > 0 ? Math.max(1.0 - hiiLumShare - clustTotShare, 0.22) : 0.0;
-  const lumShareNorm = Math.max(diffLumShare + hiiLumShare + clustTotShare, 1e-6);
+  const light = stellarLight(params, ctx);
+  const luminosity = params.intrinsicLum1e6LsunR;
+  const resolvedStarLum = luminosity * light.resolved;
+  const burstGain = overrides.starburstGain ?? 1;
 
   // Safe writer upper bound (interactive diffuse-stellar can emit up to ~1.45 * nDiffPool across all optional pools)
   const diffCapBound = exactBudgetMode ? nDiffPool : Math.ceil(nDiffPool * 1.65) + 256;
@@ -400,34 +392,44 @@ export function generateGalaxySplats(
       writer,
       ctx,
       nDiffPool,
-      macroStellarLum * (diffLumShare / lumShareNorm),
+      luminosity * light.diffuse,
       exactBudgetMode,
+      light,
     );
   }
-  if (nHiiMax > 0 && sfActivity > 1e-4) {
+  function emitRegions(donors?: readonly ObRootDonor[]) {
+    if (!nHiiMax || sfActivity <= 1e-4) return;
     emitHiiNebulaeSubsystem(
       writer,
       ctx,
       nHiiMax,
-      macroStellarLum * (hiiLumShare / lumShareNorm) * burstGain,
+      luminosity * light.hii * burstGain,
       sfActivity,
       exactBudgetMode,
+      donors,
     );
   }
+  // Preserve the legacy draw order. Gas hosts consume the very same
+  // pre-packing donors as the camera, including downstream drift.
+  const capture = donorCapture ?? (ctx.gas && nHiiMax && nObMax
+    ? { sceneRevision: 'local', records: [] } : undefined);
+  if (!ctx.gas) emitRegions();
   if (nAgnMax + nGcMax + nObMax > 0) {
     emitStarClustersSubsystem(writer, ctx, {
       nAgnMax,
-      agnLum1e6LsunR: macroStellarLum * (agnLumShare / lumShareNorm),
+      agnLum1e6LsunR: luminosity * light.agn,
       agnStrength,
       nGcMax,
-      gcLum1e6LsunR: macroStellarLum * (gcLumShare / lumShareNorm),
+      gcLum1e6LsunR: luminosity * light.gc,
       gcStrength,
       nObMax,
-      obLum1e6LsunR: macroStellarLum * (obLumShare / lumShareNorm) * burstGain,
+      obLum1e6LsunR: luminosity * light.ob * burstGain,
       sfActivity,
       exactBudgetMode,
-    }, donorCapture);
+    }, capture);
   }
+
+  if (ctx.gas) emitRegions(nObMax ? capture?.records : undefined);
 
   // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
   const gas = ctx.gas;

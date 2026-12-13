@@ -1,3 +1,5 @@
+import { stellarML, discAge } from '../physics/galaxy-model';
+import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
@@ -52,7 +54,7 @@ export function solveSersicMge15(
   const n = Math.min(Math.max(sersicN, 0.7), 8.0);
   const re = Math.max(rEff, 0.05);
   const cb = Math.min(Math.max(coreBreak, 0.0), 0.85);
-  const key = `${n.toFixed(3)}:${re.toFixed(4)}:${cb.toFixed(3)}`;
+  const key = `${n}:${re}:${cb}`;
   const cached = MGE_CACHE.get(key);
   if (cached) return cached;
 
@@ -205,48 +207,12 @@ function emitMgeSpheroid3D(opts: {
   const shells = solveSersicMge15(sersicN, rEff, coreBreak);
   const K = shells.length;
   const counts = new Int32Array(K);
-  const weights = new Float64Array(K);
-  let wTot = 0.0;
-  for (let k = 0; k < K; k++) {
-    const sh = shells[k]!;
-    if (sh.lumFrac <= 1e-7) continue;
-    const sizeWeight = Math.pow(Math.min(Math.max(sh.sigma / rEff, 0.015), 4.0), 0.35);
-    weights[k] = Math.pow(sh.lumFrac, 0.72) * sizeWeight;
-    wTot += weights[k]!;
-  }
-
-  let assigned = 0;
-  if (nSplats <= K) {
-    const order = Array.from({ length: K }, (_, k) => k).sort(
-      (a, b) => shells[b]!.lumFrac - shells[a]!.lumFrac,
-    );
-    for (let j = 0; j < nSplats; j++) {
-      counts[order[j]!] = 1;
-      assigned++;
-    }
-  } else {
-    for (let k = 0; k < K; k++) {
-      if (shells[k]!.lumFrac > 1e-6) {
-        counts[k] = 1;
-        assigned++;
-      }
-    }
-    const rem = Math.max(0, nSplats - assigned);
-    for (let k = 0; k < K; k++) {
-      if (weights[k]! > 0 && wTot > 0) {
-        const add = Math.floor((rem * weights[k]!) / wTot);
-        counts[k] = counts[k]! + add;
-        assigned += add;
-      }
-    }
-    let kCur = Math.floor(K * 0.6);
-    while (assigned < nSplats) {
-      if (shells[kCur % K]!.lumFrac > 1e-6) {
-        counts[kCur % K] = counts[kCur % K]! + 1;
-        assigned++;
-      }
-      kCur++;
-    }
+  // A reference n=2 quadrature fixes the shell IDs even as the
+  // Sérsic fit changes. Each shell still carries its actual fitted flux.
+  for (let i = 0; i < nSplats; i++) {
+    const k = i < K ? (i + 10) % K :
+      Math.min(K - 1, Math.floor(K * Math.sqrt((i - K + .5) / (nSplats - K))));
+    counts[k]!++;
   }
 
   let activeLumFrac = 0.0;
@@ -258,7 +224,7 @@ function emitMgeSpheroid3D(opts: {
   const superEllipDetail =
     Math.abs(boxyA4) > 1e-5 ? Math.min(Math.max(2.0 - 5.5 * boxyA4, 1.62), 2.52) : 0.0;
 
-  let localIdx = 0;
+
   for (let k = 0; k < K; k++) {
     const m = counts[k]!;
     if (m <= 0) continue;
@@ -278,11 +244,12 @@ function emitMgeSpheroid3D(opts: {
     const qShell = quatFromTangentAndNormal(cPa, sPa, 0, 0, 0, 1);
 
     const logR = Math.log10(Math.max(sh.sigma / Math.max(rEff, 0.06), 0.04));
-    const baseLogZ = Math.min(Math.max(0.16 - 0.26 * logR, -1.25), 0.24);
-    const baseLogAge = Math.min(Math.max(9.98 - 0.08 * Math.max(logR, -0.5), 9.65), 10.12);
+    const spheroid = component === SplatComponent.BULGE || component === SplatComponent.HALO;
+    const baseLogZ = spheroid ? 0 : Math.min(Math.max(0.16 - 0.26 * logR, -1.25), 0.24);
+    const baseLogAge = spheroid ? 10 : Math.min(Math.max(9.98 - 0.08 * Math.max(logR, -0.5), 9.65), 10.12);
 
     if (m === 1) {
-      const id = idBase + localIdx++;
+      const id = idBase + k * 512;
       writer.emit({
         x: cx,
         y: cy,
@@ -357,7 +324,7 @@ function emitMgeSpheroid3D(opts: {
 
     for (let j = 0; j < m; j++) {
       const id = idBase + k * 512 + j;
-      localIdx++;
+
       const lx = rawOff[j * 3 + 0]! * nx * axA;
       const ly = rawOff[j * 3 + 1]! * ny * axB;
       let lz = rawOff[j * 3 + 2]! * nz * axC;
@@ -384,8 +351,8 @@ function emitMgeSpheroid3D(opts: {
         qz: qShell[2],
         qw: qShell[3],
         lum1e6Lsun: lumEach,
-        u0: Math.min(10.12, baseLogAge + (uJit - 0.5) * 0.12),
-        u1: Math.min(0.24, Math.max(-1.35, baseLogZ + (uJit - 0.5) * 0.08)),
+        u0: spheroid ? baseLogAge : Math.min(10.12, baseLogAge + (uJit - 0.5) * 0.12),
+        u1: spheroid ? baseLogZ : Math.min(0.24, Math.max(-1.35, baseLogZ + (uJit - 0.5) * 0.08)),
         tauV0: 0,
         microDetail: superEllipDetail,
         dustOrNeb: 0,
@@ -459,6 +426,7 @@ export function emitDiffuseStellarSubsystem(
   nBudget: number,
   totalStellarLum1e6LsunR: number,
   exactBudgetMode = false,
+  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
 ): void {
   if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
   const p = ctx.params;
@@ -478,36 +446,48 @@ export function emitDiffuseStellarSubsystem(
   const collVal = Math.min(Math.max(p.collisionalRing ?? 0, 0), 1.0);
 
   // Smooth C1 luminosity shares from 0.000 (ZERO 0.02 / 0.03 / 0.15 step deadzones!)
-  const fStaticMerger = smoothstep01(0.0, 0.45, sepVal) * 0.32 * Math.min(p.mergerMassRatio ?? 0.55, 1.0);
-  const fDwarfComps = 0.085 * compVal;
-  const fJet = 0.058 * jetVal;
-  const fShells = 0.12 * shellVal;
-  const fStreams = 0.085 * streamVal;
-  const fOuterTail = 0.075 * tailVal;
-  const fPolar = 0.16 * polarVal;
-  const fColl = 0.24 * collVal;
+  const bulgeShare = light.bulgeLight / light.diffuse;
+  const available = 1 - bulgeShare;
+  const fStaticMerger = available * smoothstep01(0.0, 0.45, sepVal) * 0.32 * Math.min(p.mergerMassRatio ?? 0.55, 1.0);
+  const fDwarfComps = available * 0.085 * compVal;
+  const fJet = available * 0.058 * jetVal;
+  const fShells = available * 0.12 * shellVal;
+  const fStreams = available * 0.085 * streamVal;
+  const fOuterTail = available * 0.075 * tailVal;
+  const fPolar = available * 0.16 * polarVal;
+  const fColl = available * 0.24 * collVal;
 
   const hostShare = Math.max(
-    1.0 - fStaticMerger - fDwarfComps - fJet - fShells - fStreams - fOuterTail - fPolar - fColl,
-    0.24,
+    available - fStaticMerger - fDwarfComps - fJet - fShells - fStreams - fOuterTail - fPolar - fColl,
+    0,
   );
 
   const isPureIrregular = (p.irregularMode ?? 0) > 0.35;
-  const rawBulge = isPureIrregular ? 0.0 : Math.min(Math.max(p.bulge, 0), 0.995);
-  const rawHalo = Math.min(Math.max(p.halo, 0), 0.35);
+  const rawBulge = light.bulgeFraction;
+  const rawHalo = ctx.wEllip + (1 - ctx.wEllip) * Math.min(Math.max(p.halo, 0), .35);
   const barSuppression = 1.0 - smoothstep01(0.78, 0.96, rawBulge);
   const barVal = Math.min(Math.max(p.bar, 0), 1.0);
-  const ringVal = Math.min(Math.max(p.ring, 0), 1.0);
+  const innerRing = Math.min(Math.max(p.ring, 0), 1);
+  const outerRing = p.outerRing ?? (p.nRings > 1 ? innerRing :
+    innerRing * smoothstep01(.05, .38, barVal) * smoothstep01(.05, .45, innerRing));
+  const nuclearRing = p.nuclearRing ?? 0;
+  const ringVal = Math.min(1, innerRing + .54 * outerRing + .15 * nuclearRing);
   const rawBar = barVal * 0.24 * (1.0 - rawBulge) * barSuppression;
   const rawRing = ringVal * 0.15 * (1.0 - rawBulge) * barSuppression;
-  const rawDisc = Math.max(1.0 - rawBulge - rawHalo - rawBar - rawRing, 0.0);
-  const hostNorm = Math.max(rawBulge + rawHalo + rawBar + rawRing + rawDisc, 1e-6);
+  const wBulge = bulgeShare;
+  const wHalo = hostShare * rawHalo;
+  const wBar = hostShare * (1 - rawHalo) * rawBar;
+  const wRing = hostShare * (1 - rawHalo) * rawRing;
+  const wDisc = hostShare - wHalo - wBar - wRing;
 
-  const wBulge = hostShare * (rawBulge / hostNorm);
-  const wHalo = hostShare * (rawHalo / hostNorm);
-  const wBar = hostShare * (rawBar / hostNorm);
-  const wRing = hostShare * (rawRing / hostNorm);
-  const wDisc = hostShare * (rawDisc / hostNorm);
+  // Debit actual SSP mass for the bar and rings, in solar units per
+  // unit diffuse r light. Unresolved camera tracers use an effective
+  // M/L, not a second draw of the host mass. OB/HII are a young SSP
+  // quadrature and AGN continuum carries no stellar mass.
+  const tracerML = .24 + (light.discML - .24) * (1 - light.activity);
+  let discMass = ((1 - light.bulgeLight) * light.discML - light.resolved * tracerML
+    - .045 * light.ob - .02 * light.hii - 5.57 * light.gc) / light.diffuse
+    - wHalo * stellarML(10, 0) - (available - hostShare) * light.discML;
 
   // Splat capacity allocation:
   // - exactBudgetMode (small unit-test budgets <= 1800): exact sum === nBudget!
@@ -650,12 +630,12 @@ export function emitDiffuseStellarSubsystem(
       for (let i = 0; i < nBarActive; i++) {
         const id = ID_BAR + i;
         const uMode = randF32(seed, STREAM_PHOTO_STELLAR, id, 6);
-        const isX2Nuc = barVal > 0.45 && uMode < 0.09 * smoothstep01(0.45, 0.85, barVal);
+        const isX2Nuc = !exactBudgetMode && uMode < .09;
         const u = 2.0 * randF32(seed, STREAM_PHOTO_STELLAR, id, 0) - 1.0;
         const au = Math.abs(u);
         // Ferrers n=1.5 shaft + compact apocentre-crowded ansae handles (Martinez-Valpuesta+06)
         const wItem = isX2Nuc
-          ? 0.85 * (0.35 + 0.65 * x2Unquenched)
+          ? (p.nuclearBar ?? 0) * (0.35 + 0.65 * x2Unquenched)
           : Math.pow(Math.max(1.0 - 0.55 * u * u, 0.08), 1.5) +
             fAnsae * Math.exp(-Math.pow((au - 0.90) / 0.075, 2));
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nBarEff - i, 0.0), 1.0);
@@ -674,10 +654,10 @@ export function emitDiffuseStellarSubsystem(
         const o = i * 11;
 
         if (isX2Nuc) {
-          // Orthogonal x2 ILR nuclear stellar ring
-          const th = (u + 1.0) * Math.PI;
-          const lx = (bX2 * stellarExtent + gLat * 0.024 * bLen) * Math.cos(th);
-          const ly = (aX2 * stellarExtent + gLat * 0.024 * bLen) * Math.sin(th);
+          // Independently oriented secondary bar inside the ILR
+          const th = (seed % 181) * Math.PI / 180;
+          const lx = aX2 * stellarExtent * u * Math.cos(th) - gLat * .16 * bX2 * Math.sin(th);
+          const ly = aX2 * stellarExtent * u * Math.sin(th) + gLat * .16 * bX2 * Math.cos(th);
           const ltx = -bX2 * Math.sin(th);
           const lty = aX2 * Math.cos(th);
           coords[o + 0] = cB * lx - sB * ly;
@@ -743,6 +723,7 @@ export function emitDiffuseStellarSubsystem(
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nBarEff - i, 0.0), 1.0);
         const lum = entrance * ((totBarLum * (coords[o + 9] ?? 1)) / denomBar);
         if (lum <= 1e-9) continue;
+        discMass -= lum * stellarML(coords[o + 8]!, .08) / totalStellarLum1e6LsunR;
         const qBar = quatFromTangentAndNormal(coords[o + 6] ?? cB, coords[o + 7] ?? sB, 0);
 
         writer.emit({
@@ -773,7 +754,7 @@ export function emitDiffuseStellarSubsystem(
 
   // 4. Inner Resonance Ring + Fixed-Slot Smoothly Faded R1/R2 Outer Lindblad Resonance Ring!
   if (nRingMax > 0 && wRing > 1e-6 && (exactBudgetMode || ringVal > 1e-4)) {
-    const gRing = exactBudgetMode ? 1.0 : Math.pow(ringVal, 0.65);
+    const gRing = 1;
     const nRingEff = gRing * nRingMax;
     const nRingActive = exactBudgetMode ? nRingMax : Math.min(nRingMax, Math.ceil(nRingEff));
     if (nRingActive > 0) {
@@ -782,13 +763,9 @@ export function emitDiffuseStellarSubsystem(
       const rInnerSmooth = Math.max(p.ringR, 0.28) * (1.0 - ctx.wBar) + rInnerBase * ctx.wBar;
       // Unbarred and unrestricted rings remain hand-placed.
       const resonances = !p.unrestricted && barVal > 0 ? ctx.rings : null;
-      const wOlrGate =
-        p.unrestricted || p.nRings > 1
-          ? 0.0
-          : smoothstep01(0.05, 0.45, ringVal) * smoothstep01(0.05, 0.38, barVal);
-      const nRingsEff = p.unrestricted
-        ? Math.max(1, Math.min(Math.round(p.nRings), 8))
-        : Math.max(1, Math.min(Math.round(p.nRings), 2));
+      const slots = Math.min(8, Math.max(1, Math.ceil(p.nRings)));
+      const slot = (i: number) => p.unrestricted ? smoothstep01(i % slots, i % slots + 1, p.nRings) : i % 3 === 2 ? .78 * outerRing :
+        i % 9 === 1 ? .7 * nuclearRing : 1.12 * innerRing;
       const cB = Math.cos(ctx.barAngleRad);
       const sB = Math.sin(ctx.barAngleRad);
       const isR1Perp = (seed & 1) === 0;
@@ -798,24 +775,20 @@ export function emitDiffuseStellarSubsystem(
       let ringWActive = 0.0;
       for (let i = 0; i < nRingActive; i++) {
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nRingEff - i, 0.0), 1.0);
-        const isOlrSlot = !p.unrestricted && p.nRings <= 1 && i % 3 === 2;
-        ringWActive += entrance * (isOlrSlot ? 0.78 * wOlrGate : 1.12);
+        ringWActive += entrance * slot(i);
       }
       const denomRing = Math.max(ringWActive, 1e-12);
 
       for (let i = 0; i < nRingActive; i++) {
         const id = ID_RING + i;
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nRingEff - i, 0.0), 1.0);
-        const isOuterOlr = !p.unrestricted && p.nRings <= 1 && i % 3 === 2;
-        const slotWeight = isOuterOlr ? 0.78 * wOlrGate : 1.12;
-        const lum = entrance * ((totRingLum * slotWeight) / denomRing);
+        const lum = entrance * totRingLum * slot(i) / denomRing;
         if (lum <= 1e-9) continue;
-
-        const rk = i % nRingsEff;
-        const outer = isOuterOlr || (resonances !== null && rk === 1);
-        const rMajor = outer
+        const outer = !p.unrestricted && i % 3 === 2;
+        const nucleus = !p.unrestricted && i % 9 === 1;
+        const rMajor = nucleus ? (resonances?.x2 ?? .17 * rBarRef) : outer
           ? (resonances?.outer ?? Math.min(rInnerSmooth * 2.19, 3.25))
-          : (resonances?.inner ?? rInnerSmooth * (1.0 + 0.52 * rk));
+          : (resonances?.inner ?? rInnerSmooth * (p.unrestricted ? 1 + .52 * (i % slots) : 1));
         const qAxis = outer ? 0.82 : 1.0 - 0.12 * ctx.wBar;
         const aEll = outer && isR1Perp ? rMajor * qAxis : rMajor;
         const bEll = outer && isR1Perp ? rMajor : rMajor * qAxis;
@@ -850,11 +823,12 @@ export function emitDiffuseStellarSubsystem(
           randF32(seed, STREAM_PHOTO_STELLAR, id, 5),
         );
 
+        discMass -= lum * stellarML(logAge, logZ) / totalStellarLum1e6LsunR;
         writer.emit({
           x,
           y,
           z,
-          sx: 0.118 * Math.sqrt(rMajor),
+          sx: (nucleus ? .052 : .118) * Math.sqrt(rMajor),
           sy: 0.052 * Math.sqrt(rMajor),
           sz: hzRing,
           qx: qT[0],
@@ -878,35 +852,17 @@ export function emitDiffuseStellarSubsystem(
 
   // 5. Pour-Imani (2016) Dual-Population Thin + Thick Exponential Stellar Disc + Buta Bar-Swept Cavity!
   if (nDisc > 0 && wDisc > 1e-6) {
-    const nRadBins = 32;
-    const rMaxTab = 5.0;
-    const armMeanYoungTab = new Float64Array(nRadBins);
-    const armMeanOldTab = new Float64Array(nRadBins);
-    const aStr = Math.min(Math.max(p.armStrength, 0), 1.0);
-    for (let b = 0; b < nRadBins; b++) {
-      const rMid = ((b + 0.5) / nRadBins) * rMaxTab;
-      if (ctx.armsEff <= 0 || aStr <= 1e-3 || isPureIrregular) {
-        armMeanYoungTab[b] = 1.0;
-        armMeanOldTab[b] = 1.0;
-      } else {
-        let sumYoung = 0;
-        let sumOld = 0;
-        const nPhi = 48;
-        for (let ip = 0; ip < nPhi; ip++) {
-          const ph = (2 * Math.PI * ip) / nPhi;
-          const sp = evalSpiralResponse(ctx, rMid, ph, 0);
-          const pot = evalSpiralPotentialResponse(ctx, rMid, ph);
-          sumYoung += 1.0 - 0.72 * aStr + aStr * (2.75 * sp.ridge + 0.80 * sp.spurRidge);
-          sumOld += 1.0 - 0.46 * aStr + aStr * (1.42 * pot);
-        }
-        armMeanYoungTab[b] = Math.max(sumYoung / nPhi, 0.15);
-        armMeanOldTab[b] = Math.max(sumOld / nPhi, 0.25);
-      }
-    }
+    // First angular moment of a periodic Gaussian ridge. Integrating the
+    // approximate covering factor avoids a 32x48 response grid (and its
+    // discontinuous radial bins). The realised quadrature closes below.
+    const aStr = Math.min(Math.max(p.armStrength, 0), 1) * smoothstep01(0, 1, p.arms);
+    const covering = Math.min(2, p.arms) / Math.sqrt(2 * Math.PI);
+    const youngMean = 1 - .72 * aStr + aStr * 2.75 * (.15 + .42 * p.armWidth) * covering;
+    const oldMean = 1 - .46 * aStr + aStr * 1.42 * (.30 + .46 * p.armWidth) * covering;
 
     const dWeights = new Float64Array(nDisc);
     const dRec = new Float32Array(nDisc * 12);
-    let dWSum = 0;
+    let dWSum = 0, thinMass = 0, thickMass = 0;
     const lop = p.lopsidedM1 ?? 0;
     const vdi = p.clumpVdi ?? 0;
     const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
@@ -923,8 +879,13 @@ export function emitDiffuseStellarSubsystem(
       }
     }
 
+    // Fixed thick tracer IDs, variable mass per tracer (Yoachim & Dalcanton).
+    const lowMass = 1 / (1 + (light.stellarMass / 1e10) ** .68);
+    const thickLight = .065 + .21 * lowMass;
+    const breakRadius = 2.55 + 1.25 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0);
+    const slope = p.discBreak ?? .65 * Math.sin(seed * 1.33);
     const densScale = Math.pow(Math.max(nDisc, 256) / 4400, -0.24);
-    const mScale = ctx.armsEff > 2 ? 2.0 / Math.sqrt(ctx.armsEff * 2) : 1.0;
+    const mScale = p.arms > 2 ? 2.0 / Math.sqrt(p.arms * 2) : 1.0;
 
     for (let i = 0; i < nDisc; i++) {
       const id = ID_DISC + i;
@@ -974,6 +935,12 @@ export function emitDiffuseStellarSubsystem(
         isPureIrregular ? 0.65 : armBoost,
         uPop,
       );
+      logZ = Math.max(-1.45, logZ + .24 * Math.tanh(Math.log10(light.stellarMass) - 10.4));
+      // Inflow after pericentre replenishes the inner disc, not detached material.
+      const inflow = smoothstep01(0, 90, p.stellarTimeMyr ?? 0) * (1 - smoothstep01(.35, 1.3, r));
+      logAge -= inflow * light.activity * (1.72 - uPop);
+      // Outer discs turn up in age beyond the star-forming edge.
+      logAge += .45 * smoothstep01(1.2, 2.3, r) * (1 - smoothstep01(9.5, 10, logAge));
       if (isThick) {
         // Yoachim & Dalcanton (2006) / TNG50: high-|z| thick stellar discs are strictly old (>5.5 Gyr) metal-poor Pop II!
         logAge = Math.max(logAge, 9.74 + 0.28 * uPop);
@@ -1013,16 +980,16 @@ export function emitDiffuseStellarSubsystem(
 
       // Pour-Imani (2016) dual spiral wave: broad symmetric NIR potential well for >500 Myr stars,
       // narrow shock-compressed ridge for young stars!
-      const bin = Math.min(nRadBins - 1, Math.max(0, Math.floor((r / rMaxTab) * nRadBins)));
+
       let normW = 1.0;
       if (!isThick && !isPureIrregular) {
         const wYoungPop = 1.0 - smoothstep01(8.15, 8.95, logAge);
         const pot = evalSpiralPotentialResponse(ctx, r, phi);
         const youngW =
           (1.0 - 0.72 * aStr + aStr * (2.75 * sp.ridge + 0.80 * sp.spurRidge)) /
-          (armMeanYoungTab[bin] ?? 1.0);
+          youngMean;
         const oldW =
-          (1.0 - 0.46 * aStr + aStr * (1.42 * pot)) / (armMeanOldTab[bin] ?? 1.0);
+          (1.0 - 0.46 * aStr + aStr * (1.42 * pot)) / oldMean;
         normW = (wYoungPop * youngW + (1.0 - wYoungPop) * oldW) * barGap;
       }
 
@@ -1033,6 +1000,13 @@ export function emitDiffuseStellarSubsystem(
       const sy = Math.min(Math.max(syBase * densScale * mScale, 0.025), 0.32);
       const sz = Math.max(zThick * 0.76, 0.015);
 
+      const edge = Math.max(0, r / SCENE_RD - breakRadius);
+      normW *= (isThick ? 5 * thickLight : 1.25 * (1 - thickLight)) *
+        Math.exp(-slope * edge * edge / (.26 + edge));
+      const ml = stellarML(logAge, logZ);
+      if (isThick) thickMass += normW * ml;
+      else thinMass += normW * ml;
+      dRec[i * 12 + 11] = ml;
       dWeights[i] = normW;
       dWSum += normW;
       const o = i * 12;
@@ -1049,6 +1023,10 @@ export function emitDiffuseStellarSubsystem(
       dRec[o + 10] = id;
     }
 
+    // Solve the mean age of the thin component once, preserving the
+    // radial M/L ratios and every light weight. Extreme handmade mixes
+    // saturate at the oldest/youngest available SSP.
+    const scaleML = Math.max(.01, (discMass * dWSum / wDisc - thickMass) / Math.max(1e-9, thinMass));
     const totDiscLum = totalStellarLum1e6LsunR * wDisc;
     for (let i = 0; i < nDisc; i++) {
       const o = i * 12;
@@ -1068,7 +1046,7 @@ export function emitDiffuseStellarSubsystem(
         qz: q[2],
         qw: q[3],
         lum1e6Lsun: lum,
-        u0: dRec[o + 7] ?? 9.5,
+        u0: i % 5 === 0 && !isPureIrregular ? dRec[o+7]! : discAge(scaleML * dRec[o+11]!, dRec[o+8]!),
         u1: dRec[o + 8] ?? 0.0,
         tauV0: 0,
         microDetail: 0,

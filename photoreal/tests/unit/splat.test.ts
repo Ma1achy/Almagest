@@ -524,7 +524,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     expect(findScenario('Layered: edge-on, star').id).toBe('rosse_layered_edge_star');
   });
 
-  it('preserves the legacy seeded sequence across Surprise calls', () => {
+  it('replays the mass-conditioned seeded sequence across Surprise calls', () => {
     let rngState = 1354;
     const rng = (): number => {
       rngState = (rngState * 1664525 + 1013904223) >>> 0;
@@ -535,35 +535,35 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
       return { scenario: baseScenario.id, seed: params.seed, camera, artefact: obsPatch.artefactMode, rngState };
     });
 
-    // Recorded from 1cdc401. The third call generated a legacy overlay and advanced the RNG by three extra draws.
+    // Fixed latent draws for the mass-conditioned population and isotropic inclinations.
     expect(samples).toEqual([
       {
         scenario: 'cartwheel_ring',
         seed: 9147,
-        camera: { inclDeg: 70, azDeg: -86, paDeg: 84, zoom: 0.96 },
-        artefact: 'none',
-        rngState: 3845616751,
+        camera: { inclDeg: 38.795206221535125, azDeg: -86, paDeg: 84, zoom: 0.96 },
+        artefact: 'trail',
+        rngState: 118141886,
       },
       {
-        scenario: 'einstein_lens',
-        seed: 96893,
-        camera: { inclDeg: 29, azDeg: 89, paDeg: 85, zoom: 1.12 },
-        artefact: 'cosmic',
-        rngState: 2988677441,
-      },
-      {
-        scenario: 'rosse_lens_quad',
-        seed: 3558,
-        camera: { inclDeg: 24, azDeg: -5, paDeg: 81, zoom: 1.16 },
+        scenario: 'rosse_lens_giant_arc',
+        seed: 16225,
+        camera: { inclDeg: 88.15924436914521, azDeg: 26, paDeg: -41, zoom: 1.08 },
         artefact: 'none',
         rngState: 3462735949,
       },
       {
         scenario: 'gz2_many_arms',
         seed: 61883,
-        camera: { inclDeg: 83, azDeg: 7, paDeg: -24, zoom: 1.12 },
+        camera: { inclDeg: 17.829463721549036, azDeg: 7, paDeg: -24, zoom: 1.12 },
         artefact: 'none',
-        rngState: 2198077221,
+        rngState: 2722748455,
+      },
+      {
+        scenario: 'spiral',
+        seed: 73935,
+        camera: { inclDeg: 88.23183697772023, azDeg: 48, paDeg: -85, zoom: 1.15 },
+        artefact: 'none',
+        rngState: 689810449,
       },
     ]);
   });

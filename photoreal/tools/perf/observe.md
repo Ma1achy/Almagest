@@ -262,3 +262,47 @@ newline-terminated JSON records from each `node tools/perf/observe.mjs
 |---|---|
 | Default | `813bd6426fd609db411f4972875db5cea5dfe18c11d39e1ce6c852307cb90e69` |
 | `--g2` | `bcf8535c0b8647a9ec5cb402bab6dbd3514962fdd5fbb21b8f4e8e9d60eca531` |
+
+## Projected light cone
+
+The 8×8 pass now streams 64 projected profiles at a time from the 16×16
+cone bins. A halo-deflected ray that crosses into a different bin uses
+its own ordered list. Foreground stars and local companions remain in
+scene composition. Camera velocity no longer scales the background.
+
+For a comparison that holds the new sky fixed, replace the body after
+the density calculation in `field_tiles` in a separate build with
+
+```wgsl
+if (all(id.xy<vec2u(obs.screen_cfg.xy))) {
+  let sky = cone_field(pixel,pitch,density);
+  tile_sky[id.y*u32(obs.screen_cfg.x)+id.x] = vec4f(sky,1);
+}
+```
+
+Run the round 3 probes on both builds. On Chrome Metal, all 16 raw
+and display hashes matched this unbatched compute reference. The eight
+default 640×480 calibrated readbacks also matched after warmup. Forcing
+the fragment path instead matched the default display hashes but changed
+all eight G2 display hashes. The stage matters for this comparison.
+Against 0718d2d the foreground buffers matched in all 16 cases and
+the new sky changed all 16 display hashes.
+
+| Renderer | SHA-256 of proof stdout with the cone |
+|---|---|
+| Default | `91f9c2033fb32538e213e4c60c5a97083ef59547319a5f4eaef1b9b5897b049b` |
+| `--g2` | `5a2c9649dd7ad2dba9634f5e099081585e03eaa12eb1aad85dbdc2c8c50a2995` |
+
+Three alternating runs of the production builds with the same orbit
+probe gave these Chrome Metal results. Each row reports the median.
+The mobile simulation includes 4× CPU throttling. Its projection work
+increased CPU time even as the GPU span fell.
+
+| View | 0718d2d fps | Cone fps | GPU span ms before → after |
+|---|---:|---:|---:|
+| Desktop | 58.97 | 59.98 | 15.17 → 11.82 |
+| Mobile simulation | 59.90 | 58.06 | 6.75 → 6.18 |
+
+The desktop median narrowly missed the strict 60 fps gate. Unpaired
+mobile runs varied more widely, including one at 16.37 fps with a
+29.16 ms GPU span.

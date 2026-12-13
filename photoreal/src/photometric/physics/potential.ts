@@ -20,6 +20,7 @@ export interface GalaxyInput {
   lambda?: number;
   barLengthRd?: number;
   barStrength?: number;
+  barCrRatio?: number;
   arms?: number;
   armStrength?: number;
   spiralCrRd?: number;
@@ -77,7 +78,7 @@ export class GalaxyPotential {
       barLengthRd = 1.5, spiralCrRd = 3, arms = 2 } = input;
     if (![stellarMass, m200, c200, q, lambda, barLengthRd, spiralCrRd, arms].every(x => x > 0 && Number.isFinite(x))
       || !(gasMass >= 0 && Number.isFinite(gasMass)) || !(bulgeFraction >= 0 && bulgeFraction <= 1)
-      || !Number.isInteger(arms)) throw new RangeError('Invalid galaxy parameters');
+      || arms < 1) throw new RangeError('Invalid galaxy parameters');
     this.halo = new Halo(m200, c200, q);
     this.lambda = lambda;
     const components = (rd: number) => ({
@@ -118,7 +119,7 @@ export class GalaxyPotential {
     }
     this.fill();
     this.barLength = barLengthRd * rd;
-    const cr = 1.2 * this.barLength;
+    const cr = (input.barCrRatio ?? 1.2) * this.barLength;
     this.omegaBar = this.sample('omega', cr);
     this.omegaSpiral = this.sample('omega', spiralCrRd * rd);
     this.resonances = this.findResonances(this.omegaBar);
@@ -143,9 +144,13 @@ export class GalaxyPotential {
   perturbation(r: number, phi: number, myr: number): number {
     const t = myr / MYR_PER_KPC_PER_KMS;
     const { barStrength = 0, armStrength = 0, arms = 2 } = this.input;
+    // Adjacent integer Fourier modes preserve periodicity through an arm edit.
+    const m = Math.floor(arms), u = arms - m, w = u * u * (3 - 2 * u);
+    const v2 = this.circularSpeed(2 * this.rd) ** 2;
+    const mode = (n: number) => spiral(r / this.rd, phi - t * this.omegaSpiral, n,
+      Math.tan(this.pitchRad), armStrength, v2);
     return bar(r, phi - t * this.omegaBar, this.barLength, barStrength * this.circularSpeed(this.barLength) ** 2) +
-      spiral(r / this.rd, phi - t * this.omegaSpiral, arms, Math.tan(this.pitchRad),
-        armStrength, this.circularSpeed(2 * this.rd) ** 2);
+      (w === 0 ? mode(m) : (1 - w) * mode(m) + w * mode(m + 1));
   }
 
   findResonances(patternSpeed: number) {

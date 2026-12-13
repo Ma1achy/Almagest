@@ -1,22 +1,36 @@
+import * as clouds from '../physics/gas/clouds';
+import type { AnalyticDiscGas } from '../physics/gas/gas-field';
+import { oh12 } from '../physics/gas/metallicity';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
 import {
   barHook,
-  barTipRadius,
   boxMullerF32,
   evalDiscWarpZ,
   evalSpiralKinematics,
   quatFromTangentAndNormal,
   sampleSfComplexHub,
   smoothstep01,
-  spiralArmAngleAtR,
   type GalaxyStructureContext,
 } from './galaxy-field';
 import type { SplatBufferWriter } from './writer';
 
-function wrapAnglePi(a: number): number {
-  return ((((a + Math.PI) % (2.0 * Math.PI)) + 2.0 * Math.PI) % (2.0 * Math.PI)) - Math.PI;
+// ISM interface. The molecular rank supplies kpc and radians and sigma
+// supplies H2 in solar masses per pc². Legacy fields only supply sigma.
+type MolecularSites = {
+  molecularSite?(field: AnalyticDiscGas, id: number, seed: number): { r: number; phi: number };
+};
+const sites = clouds as typeof clouds & MolecularSites;
+
+export function associationClock(seed: number, index: number, timeMyr: number) {
+  // A slot hosts successive generations. At replacement both the fading
+  // association and the emerging one have zero weight and derivative.
+  const phase = clouds.random(seed, index, 10) * 72 + timeMyr;
+  const generation = Math.floor(phase / 72);
+  const ageMyr = phase - generation * 72;
+  const active = smoothstep01(0, 2, ageMyr) * (1 - smoothstep01(49, 72, ageMyr));
+  return { generation, ageMyr, weight: active / (1 + (ageMyr / 9) ** 1.25) };
 }
 
 let obScratchCap = 0;
@@ -37,6 +51,7 @@ export interface ObRootDonorId {
   readonly sceneRevision: string;
   readonly modelSeed: number;
   readonly candidateIndex: number;
+  readonly generation?: number;
 }
 
 export interface ObRootDonor {
@@ -294,7 +309,7 @@ export function emitStarClustersSubsystem(
   // =========================================================================
   const sfStr = Math.min(Math.max(budgets.sfActivity, 0.0), 1.0);
   if (budgets.nObMax > 0 && budgets.obLum1e6LsunR > 1e-9 && (exact || sfStr > 1e-4)) {
-    const gOb = exact ? 1.0 : Math.pow(sfStr, 0.72);
+    const gOb = 1;
     const nObEff = gOb * budgets.nObMax;
     const nObActive = exact ? budgets.nObMax : Math.min(budgets.nObMax, Math.ceil(nObEff));
     if (nObActive <= 0) return;
@@ -342,11 +357,29 @@ export function emitStarClustersSubsystem(
       let z = 0;
       let sz = 0.014;
       let w = 1.0;
-      let age = 6.50 + 1.15 * u2;
       let logZ = 0.0;
       let obTang = 2.0 * Math.PI * u1;
 
-      if (wEllDusty > 1e-3 && uRole < wEllDusty) {
+      const clock = associationClock(seed, i, p.stellarTimeMyr ?? 0);
+      if (ctx.gas && typeof ctx.gas.sigma === 'function') {
+        const gas = ctx.gas;
+        const site = sites.molecularSite?.(gas, i, seed);
+        const hub = sampleSfComplexHub(ctx, u1);
+        const radius = site ? site.r / gas.kpcPerUnit : hub?.rShock ?? .1 + 2 * u1;
+        const phi = site?.phi ?? hub?.phiShock ?? u0 * 2 * Math.PI;
+        const r = radius * gas.kpcPerUnit;
+        const column = Math.max(0, gas.sigma('H2', r, phi));
+        const kin = evalSpiralKinematics(ctx, radius);
+        const downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
+        const dispersion = (.012 + .005 * clock.ageMyr) / gas.kpcPerUnit;
+        x = radius * Math.cos(downstream) + g1 * dispersion;
+        y = radius * Math.sin(downstream) + g2 * dispersion;
+        z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .55;
+        w = column / (column + 5) * evalQuench(radius) / (.018 + clouds.random(seed, i, 11));
+        sz = .006 + .009 * u0 + .24 * dispersion;
+        logZ = oh12(gas.tables.profiles, r) - 8.69;
+        obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
+      } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
         // Centaurus A (NGC 5128) Warped Minor-Axis Young Blue OB Cluster Strings!
         const rEff = Math.max(p.bulgeSize * (1.0 + 0.42 * ctx.wEllip), 0.08);
         const r = rEff * (0.36 + 1.18 * Math.pow(u1, 0.78));
@@ -364,7 +397,6 @@ export function emitStarClustersSubsystem(
         z = st * ly + ct * lz;
         sz = (0.008 + 0.014 * Math.pow(u0, 2)) * rEff;
         w = (0.55 + 1.8 * Math.pow(u0, 2.5)) * evalQuench(r);
-        age = 6.55 + 0.95 * u0;
         logZ = -0.12;
       } else {
         const collShare = 0.65 * coll;
@@ -398,7 +430,6 @@ export function emitStarClustersSubsystem(
           sz = 0.010 + 0.015 * u0;
           const crescent = 1.0 + 0.36 * Math.cos(phi - 0.55);
           w = (1.85 - 0.85 * (drBehind / 0.38)) * crescent * evalQuench(rLoc);
-          age = 6.38 + 2.25 * drBehind;
           logZ = -0.25;
         } else if (ramShare > 1e-4 && uRole < (cursor += ramShare)) {
           const cRam = Math.cos(ctx.ramAngleRad);
@@ -413,7 +444,6 @@ export function emitStarClustersSubsystem(
           z = -0.14 * dist + g2 * 0.035;
           sz = 0.012 + 0.016 * u2;
           w = 1.28 * Math.exp(-0.18 * dist);
-          age = 6.55 + 0.78 * (dist / 4.3);
         } else if (sepShare > 1e-4 && uRole < (cursor += sepShare)) {
           const sepSafe = Math.max(sep, 0.35);
           const mAng = ((p.mergerAngleDeg ?? 38) * Math.PI) / 180;
@@ -427,7 +457,6 @@ export function emitStarClustersSubsystem(
           z = t * cz + g3 * 0.07;
           sz = 0.013 + 0.020 * Math.pow(u2, 2);
           w = 1.95;
-          age = 6.50 + 0.65 * u1;
         } else if (polarShare > 1e-4 && uRole < (cursor += polarShare)) {
           // Polar-Ring 2-Arm Sapphire OB Clusters (NGC 4650A — fixes missing polarRing OB branch!)
           const tilt = ((p.polarTiltDeg ?? 84) * Math.PI) / 180;
@@ -443,9 +472,8 @@ export function emitStarClustersSubsystem(
           z = st * ly + ct * lz;
           sz = 0.012 + 0.016 * u0;
           w = 1.35;
-          age = 6.55 + 0.85 * u0;
           logZ = -0.35;
-        } else if (barShare > 1e-4 && uRole < (cursor += barShare)) {
+        } else if (!exact && uRole > .84) {
           // Clumpy x2 ILR Nuclear SSC Ring (35%), Inner Bar-Lane Young/Intermediate Clusters (25%), and Bar-Tip Ansae (40%)!
           const bLen = Math.max(p.barLen, 0.25);
           const cB = Math.cos(ctx.barAngleRad);
@@ -462,7 +490,6 @@ export function emitStarClustersSubsystem(
             const ringClump = 0.65 + 0.55 * Math.pow(0.5 + 0.5 * Math.cos(3.0 * th + 1.1), 2);
             sz = 0.008 + 0.009 * u0;
             w = 1.15 * ringClump * evalQuench(Math.hypot(x, y));
-            age = 6.60 + 0.95 * u0;
             logZ = 0.12;
           } else if (u1 < 0.60) {
             const sideSign = i % 2 === 0 ? 1 : -1;
@@ -474,7 +501,6 @@ export function emitStarClustersSubsystem(
             z = g3 * 0.018;
             sz = 0.010 + 0.012 * u0;
             w = 0.68 * evalQuench(Math.hypot(x, y));
-            age = 7.05 + 1.15 * u0;
           } else {
             const tipSign = i % 2 === 0 ? 1 : -1;
             const uTip = 0.78 + 0.24 * u2;
@@ -485,122 +511,22 @@ export function emitStarClustersSubsystem(
             z = g3 * 0.018;
             sz = 0.012 + 0.015 * u0;
             w = 1.25 * evalQuench(Math.hypot(x, y));
-            age = 6.65 + 0.95 * u0;
           }
-        } else if (ctx.armsEff > 0 && (p.irregularMode ?? 0) < 0.35) {
-          // Soneira-Peebles Hierarchical OB Associations + Grasha+17 Age-Coupled Downstream Dispersion!
-          const aBlend = Math.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
-          const aPos = smoothstep01(0.0, 0.38, Math.max(p.armStrength, 0.0));
-          const bTip = barTipRadius(ctx);
-          const rMin = 0.11;
-          const r = rMin + (2.98 - rMin) * Math.pow(u1, 0.82);
-
-          if (ctx.wFlocc > 0.15 && u0 < 0.72 * ctx.wFlocc && ctx.flocWavelets.length > 0) {
-            const fw = ctx.flocWavelets[i % ctx.flocWavelets.length]!;
-            const dPhi = (u1 * 2.0 - 1.0) * fw.dPhiHalf * 1.15;
-            const phi = fw.phi0 + dPhi;
-            const rFl = Math.max(
-              0.14,
-              fw.r0 * Math.exp(chi * dPhi * fw.tanPitchLocal) + 0.022 + g1 * fw.sigR * 0.52,
-            );
-            x = rFl * Math.cos(phi);
-            y = rFl * Math.sin(phi);
-            z = evalDiscWarpZ(ctx, rFl, phi) + g2 * 0.023;
-            sz = (0.0065 + 0.013 * Math.pow(u2, 2.35)) * (1 + 0.5 * vdi);
-            const outerFadeFl = 1.0 - smoothstep01(2.35, 3.05, rFl);
-            w = (0.32 + 2.5 * Math.pow(u2, 2.7)) * outerFadeFl * evalQuench(rFl) * Math.exp(-0.38 * rFl);
-            age = 6.55 + 1.15 * u2;
-            obTang = phi + chi * (Math.PI * 0.5 - Math.atan(fw.tanPitchLocal)) + (u0 - 0.5) * 0.85;
-            logZ = Math.min(Math.max(0.08 - 0.11 * rFl, -1.3), 0.22);
-          } else if (u0 < 0.78 * aBlend && ctx.sfComplexes.length > 0) {
-            const hub = sampleSfComplexHub(ctx, u1)!;
-            const kin = evalSpiralKinematics(ctx, hub.rShock);
-            age = 6.42 + 1.38 * u2;
-            const tMyr = Math.min(Math.pow(10.0, age - 6.0), 48.0);
-            const tDyn = 0.25 + tMyr * 0.034;
-            const phiHub = hub.phiShock + kin.driftPerUnitTime * tDyn;
-            const hx = hub.rShock * Math.cos(phiHub);
-            const hy = hub.rShock * Math.sin(phiHub);
-            const uEff = Math.max(randF32(seed, STREAM_PHOTO_KNOTS, id, 10), 0.12);
-            const rLoc = Math.min(
-              0.46 * hub.radius * Math.sqrt(Math.max(Math.pow(uEff, -1.15) - 1.0, 0.0)),
-              2.7 * hub.radius,
-            );
-            // Older OB associations dissolve outward across the spiral arm (Grasha+17 PHANGS-HST)!
-            const ageDisp = 0.0040 * Math.pow(tMyr, 0.88);
-            const thLoc = 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, id, 11);
-            const ctH = Math.cos(hub.tangentAngle);
-            const stH = Math.sin(hub.tangentAngle);
-            const dPar = rLoc * Math.cos(thLoc) * 1.55 + g1 * (hub.radius * 0.26 + ageDisp);
-            const dPerp = rLoc * Math.sin(thLoc) * 0.74 + g3 * (hub.radius * 0.22 + ageDisp * 0.92);
-            const tx = hx + ctH * dPar - stH * dPerp;
-            const ty = hy + stH * dPar + ctH * dPerp;
-            const rCur = Math.max(Math.hypot(tx, ty), 0.08);
-            const phiHubPt = Math.atan2(ty, tx);
-            const phiDisc = 2.0 * Math.PI * u0;
-            const phiCur = phiDisc + aPos * wrapAnglePi(phiHubPt - phiDisc);
-            x = rCur * Math.cos(phiCur);
-            y = rCur * Math.sin(phiCur);
-            const hzOb = 0.020 + 0.014 * smoothstep01(6.65, 7.75, age);
-            z = evalDiscWarpZ(ctx, rCur, phiCur) + g2 * hzOb;
-            const uSz = randF32(seed, STREAM_PHOTO_KNOTS, id, 12);
-            sz = (0.0062 + 0.0135 * Math.pow(uSz, 2.35)) * (1 + 0.5 * vdi);
-            obTang = hub.tangentAngle + (uSz - 0.5) * 0.92;
-            const shockMod = 1.0 - aBlend + aBlend * (0.34 + 0.78 * kin.shockGate);
-            const barShearMod =
-              1.0 -
-              0.62 *
-                ctx.wBar *
-                smoothstep01(0.16, 0.34, rCur) *
-                (1.0 - smoothstep01(0.72 * bTip, 1.04 * bTip, rCur));
-            const outerFade = 1.0 - smoothstep01(2.35, 3.05, rCur);
-            w =
-              (0.28 + 2.85 * Math.pow(uSz, 2.8)) *
-              shockMod *
-              barShearMod *
-              outerFade *
-              evalQuench(rCur) *
-              Math.exp(-0.40 * rCur);
-            logZ = Math.min(Math.max(0.08 - 0.11 * rCur, -1.3), 0.22);
-          } else {
-            const armK = i % ctx.armsEff;
-            const kin = evalSpiralKinematics(ctx, r);
-            age = 6.45 + 1.35 * u2;
-            const tMyr = Math.min(Math.pow(10.0, age - 6.0), 48.0);
-            const tDyn = 0.25 + tMyr * 0.034;
-            const phaseOb = kin.dustPhaseRad + kin.driftPerUnitTime * tDyn;
-            const dispSpread = ((0.038 + 0.0038 * tMyr + 0.092 * p.flocc) / Math.max(r, 0.45)) * (2.0 - aBlend);
-            const phiTarget = spiralArmAngleAtR(ctx, armK, r, phaseOb);
-            const phiDisc = 2.0 * Math.PI * u0;
-            const phi = phiDisc + aPos * wrapAnglePi(phiTarget + g1 * dispSpread - phiDisc);
-            x = r * Math.cos(phi);
-            y = r * Math.sin(phi);
-            const hzOb = 0.020 + 0.014 * smoothstep01(6.65, 7.75, age);
-            z = evalDiscWarpZ(ctx, r, phi) + g2 * hzOb;
-            sz = (0.0065 + 0.014 * Math.pow(u0, 2.35)) * (1 + 0.5 * vdi);
-            const pitchLoc = Math.atan(ctx.tanPitch * (ctx.arms[armK]?.pitchMult ?? 1));
-            obTang = phi + chi * (Math.PI * 0.5 - pitchLoc) + (u2 - 0.5) * 0.85;
-            const shockMod = 1.0 - aBlend + aBlend * (0.32 + 0.78 * kin.shockGate);
-            const jeans1 = 0.5 + 0.5 * Math.sin(r * 4.7 + 2.0 * phi + (seed % 97) * 0.13);
-            const jeans2 = 0.5 + 0.5 * Math.cos(r * 9.3 - 3.0 * phi + (seed % 53) * 0.29);
-            const clumpGapMod = Math.max(0.12, Math.pow(0.58 * jeans1 + 0.42 * jeans2, 1.65) * 1.85);
-            const barShearMod =
-              1.0 -
-              0.62 *
-                ctx.wBar *
-                smoothstep01(0.16, 0.34, r) *
-                (1.0 - smoothstep01(0.72 * bTip, 1.04 * bTip, r));
-            const outerFade = 1.0 - smoothstep01(2.35, 3.05, r);
-            w =
-              (0.32 + 2.6 * Math.pow(u0, 2.75)) *
-              shockMod *
-              clumpGapMod *
-              barShearMod *
-              outerFade *
-              evalQuench(r) *
-              Math.exp(-0.40 * r);
-            logZ = Math.min(Math.max(0.08 - 0.11 * r, -1.3), 0.22);
-          }
+          w *= barShare / .16;
+        } else if (ctx.sfComplexes.length) {
+          const hub = sampleSfComplexHub(ctx, u1)!;
+          const r = hub.rShock;
+          const kin = evalSpiralKinematics(ctx, r);
+          const dt = clock.ageMyr;
+          const phi = hub.phiShock + kin.driftPerUnitTime * dt / 20;
+          const spread = hub.radius + .0016 * dt;
+          x = r * Math.cos(phi) + g1 * spread;
+          y = r * Math.sin(phi) + g3 * spread;
+          z = evalDiscWarpZ(ctx, r, phi) + g2 * (.016 + .0004 * dt);
+          w = hub.massWeight * (.28 + 2.6 * u0 ** 3) * evalQuench(r);
+          sz = (.007 + .012 * u0 ** 2 + .00018 * dt) * (1 + .5 * vdi);
+          obTang = hub.tangentAngle;
+          logZ = Math.max(-1.3, .08 - .11 * r);
         } else {
           const r = 0.15 + 2.4 * Math.sqrt(u1);
           const phi = 2 * Math.PI * u2;
@@ -610,12 +536,12 @@ export function emitStarClustersSubsystem(
           const irrBoost = Math.max(vdi, p.irregularMode ?? 0);
           sz = (0.012 + 0.024 * Math.pow(u0, 2)) * (1 + 0.9 * irrBoost);
           w = (0.5 + 2.2 * Math.pow(u0, 2.4)) * evalQuench(r);
-          age = 6.55 + 1.15 * u0;
           logZ = -0.15 - 0.80 * (1.0 - smoothstep01(0.02, 0.18, p.bulge)) * (ctx.armsEff === 0 ? 1 : 0);
         }
       }
 
-      w = Math.max(w, 1e-5);
+      const age = 6 + Math.log10(1 + clock.ageMyr);
+      w *= clock.weight;
 
       if (i < nObActive) {
         const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
@@ -644,7 +570,7 @@ export function emitStarClustersSubsystem(
       const o = i * OB_STRIDE;
       const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
       const lum = entrance * ((budgets.obLum1e6LsunR * (scratch[o + 4] ?? 1)) / denomOb);
-      if (lum <= 1e-9) continue;
+      if (!exact && lum <= 1e-9) continue;
 
       const rx = scratch[o + 0] ?? 0;
       const ry = scratch[o + 1] ?? 0;
@@ -669,7 +595,7 @@ export function emitStarClustersSubsystem(
         u1: rLogZ,
         tauV0: 0,
         microDetail: 1.05,
-        dustOrNeb: rAge < 6.75 ? 0.16 : 0.0,
+        dustOrNeb: .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
         clsId: 1,
         component: SplatComponent.CLUMP,
         archetype: SplatArchetype.STAR_CLUSTER,
@@ -691,7 +617,8 @@ export function emitStarClustersSubsystem(
       }
       if (donorCapture && macroIndex >= 0) {
         donorCapture.records.push({
-          id: { family: 'ob-root', sceneRevision: donorCapture.sceneRevision, modelSeed: seed, candidateIndex: i },
+          id: { family: 'ob-root', sceneRevision: donorCapture.sceneRevision, modelSeed: seed, candidateIndex: i,
+            generation: associationClock(seed, i, p.stellarTimeMyr ?? 0).generation },
           macroIndex,
           positionHr: [rx, ry, rz],
           logAgeYr: rAge,

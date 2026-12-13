@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { chromium } from '@playwright/test';
-import { fieldTable } from '../src/photometric/deep-field';
+import { projectCone } from '../src/photometric/light-cone';
+import { localBytes, fieldTable } from '../src/photometric/deep-field';
 import { skyAndLensingShaderCode } from '../src/photometric/sky-and-lensing-shader';
 const browser = await chromium.launch({
   channel: 'chrome',
@@ -25,7 +26,20 @@ try {
   ] as const) {
     if (process.env.FIELD_ONLY && !process.env.FIELD_ONLY.split(',').includes(name)) continue;
     const pitch = name === 'primer' || name === 'cosmos' ? 0.0312 : 0.03;
-    const table = fieldTable(ids, []);
+    const catalogue = fieldTable(ids, []);
+    const cone = projectCone({
+      width: n,
+      height: n,
+      eye: [0, 0, 101],
+      rotation: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
+      focal: 206264.806 / pitch,
+      density: 1,
+      seed: 534567,
+    });
+    const table = new Float32Array(catalogue.length + localBytes / 4 + cone.length);
+    table.set(catalogue);
+    table[catalogue.length + 3] = localBytes / 16;
+    table.set(cone, catalogue.length + localBytes / 4);
     const file = (process.env.OUT ?? tmpdir()) + '/' + name + '.raw';
     fs.writeFileSync(file, '');
     await page.exposeFunction(name, (b: string) =>
@@ -36,9 +50,7 @@ try {
       `
  @group(0) @binding(20) var<storage,read_write> out_field: array<vec3f>;
  @compute @workgroup_size(8,8) fn sample_field(@builtin(global_invocation_id) i:vec3u) {
-   let dir=normalize(vec3f((vec2f(i.xy)-${n / 2}.0)*${pitch}/206264.806,-1));
-   let s=534567u;
-   out_field[i.y*${n}u+i.x]=${pitch * pitch}*(field_shell(dir,${pitch},1,s,101000,0u)+field_shell(dir,${pitch},1,s,69000,1u)+field_shell(dir,${pitch},1,s,18000,2u));
+   out_field[i.y*${n}u+i.x]=${pitch * pitch}*cone_field(vec2f(i.xy)+.5,${pitch},1);
  }`;
     await page.evaluate(
       async ({ code, n, name, data }) => {
@@ -60,7 +72,6 @@ try {
         const entries = [
           { binding: 4, resource: { buffer: t } },
           { binding: 20, resource: { buffer: out } },
-          { binding: 1, resource: { buffer: buf(128, 64) } },
         ];
         const enc = device.createCommandEncoder(),
           pass = enc.beginComputePass();

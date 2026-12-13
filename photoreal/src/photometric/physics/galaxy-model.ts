@@ -19,18 +19,55 @@ function solarML(logAge: number): number {
   return g.mass_to_light_r_solar[g.log10_z_solar.indexOf(0)]![g.log10_age_yr.indexOf(logAge)]!;
 }
 
+// Same bilinear interpolation as the SED integrator. Its r-band M/L
+// sequence is monotone from 10 Myr onwards, permitting an exact inverse
+// for the phase-mixed disc population.
+const grid = sed.grids;
+function atZ(i: number, z: number) {
+  const j = z < -1 ? 0 : z < -.5 ? 1 : z < 0 ? 2 : 3;
+  const t = Math.max(0, Math.min(1, (z - grid.log10_z_solar[j]!) * (j === 3 ? 4 : 2)));
+  const tab = grid.mass_to_light_r_solar;
+  return tab[j]![i]! * (1 - t) + tab[j+1]![i]! * t;
+}
+export function stellarML(age: number, z: number) {
+  const ages = grid.log10_age_yr;
+  let i = ages.length - 2;
+  while (i > 0 && ages[i]! > age) i--;
+  const t = Math.max(0, Math.min(1, (age - ages[i]!) / (ages[i+1]! - ages[i]!)));
+  return atZ(i,z) * (1 - t) + atZ(i+1,z) * t;
+}
+export function discAge(ml: number, z: number) {
+  const ages = grid.log10_age_yr;
+  let i = ages.length - 2;
+  let hi = atZ(i + 1,z), lo = atZ(i,z);
+  while (i > 6 && lo > ml) {
+    hi = lo;
+    lo = atZ(--i,z);
+  }
+  return ages[i]! + (ages[i+1]! - ages[i]!) * Math.max(0, Math.min(1, (ml - lo)/(hi - lo)));
+}
+
 const old = solarML(10), disc = solarML(9.5), young = solarML(8.1);
 
-/** Until G3 supplies the full SFH, mix solar-metallicity SSPs by surviving
+/** Mix solar-metallicity reference SSPs by surviving
  * mass. Luminosities add, so weight L/M before inverting once for the scene. */
-export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
+export function stellarBudget(p: ProceduralGalaxyParams) {
   const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
-  const activity = Math.max(0, Math.min(1, p.knots));
+  const activity = Math.max(0, Math.min(1, p.knots * (p.gasFraction == null ? 1 : .6 + p.gasFraction)));
   const recent = 0.025 * activity;
-  const discLight = (1 - recent) / disc + recent / young;
+  const spheroid = Math.max(0, Math.min(1, (bulgeFraction - .6) / .26));
+  const oldML = disc + (old - disc) * spheroid * spheroid * (3 - 2 * spheroid);
+  const discLight = (1 - recent) / oldML + recent / young;
   const lightPerMass = bulgeFraction / old + (1 - bulgeFraction) * discLight;
   // Dark calibration scenes still need a finite coordinate frame.
   const stellarMass = Math.max(1, p.intrinsicLum1e6LsunR * 1e6 / lightPerMass);
+  const bulgeLight = bulgeFraction / old / lightPerMass;
+  const recentLight = (1 - bulgeFraction) * recent / young / lightPerMass;
+  return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity, discML: 1 / discLight };
+}
+
+export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
+  const { stellarMass, bulgeFraction, activity } = stellarBudget(p);
   const seed = p.seed >>> 0;
   // Smooth the narrow crossover so a B/T scrub does not jump between
   // halo masses. Both priors use the same scatter lane for this galaxy.
@@ -39,16 +76,28 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   const m200 = x > 0 && x < 1
     ? spiralHaloMass(stellarMass, seed) ** (1 - mix) * abundanceMatch(stellarMass, seed) ** mix
     : undefined;
-  const phases = physical ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
+  const phases = physical && p.gasFraction !== 0 ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
+  if (phases && p.gasFraction != null) {
+    const f = Math.max(0, Math.min(.95, p.gasFraction));
+    const scale = stellarMass * f / ((1 - f) * (phases.mHI + phases.mH2));
+    phases.mHI *= scale;
+    phases.mHIH *= scale;
+    phases.mH2 *= scale;
+  }
   return {
     ...(phases ? { physical, phases, anchor: p.kpcPerUnit } : {}),
     stellarMass, bulgeFraction, seed, m200,
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
-    gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (1 - bulgeFraction) * 0.25 * activity,
+    gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
+      ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),
     barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
-    barStrength: 0.05 * p.bar,
-    arms: Math.max(1, Math.round(p.arms)),
-    armStrength: p.arms > 0 ? 0.05 * p.armStrength : 0,
+    // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
+    // At log M* = 10.65–10.8, the audit peak-force estimator gives
+    // median Qb ≈ .16 (S⁴G). This is a quadrupole proxy for the bar.
+    barStrength: .12 * p.bar * (1 - bulgeFraction),
+    barCrRatio: 1.08 + .23 * (1 - p.bar) + .18 * (p.gasFraction ?? .2),
+    arms: Math.max(1, p.arms),
+    armStrength: 0.05 * p.armStrength * Math.min(1, Math.max(0, p.arms)),
     pitchOffsetDeg: p.pitchOffsetDeg ?? 0,
   };
 }

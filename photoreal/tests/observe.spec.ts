@@ -192,7 +192,19 @@ test('default field contains the HDF population in the linear F606W scene', asyn
       let flux = 0;
       for (let y=-2; y<=2; y++)
         for (let x=-2; x<=2; x++) flux += delta[i+y*width+x]!;
-      if (flux >= limit) centres.push(i);
+      // Subtract the local unresolved background before applying an
+      // isolated-source flux limit. Reject knots of a brighter peak
+      // inside the same aperture.
+      if (flux < limit || i%width<5 || i%width>=width-5 || i<5*width || i>=n-5*width) continue;
+      const ring:number[]=[];
+      let brightest = true;
+      for(let y=-5;y<=5;y++)for(let x=-5;x<=5;x++){
+        const d2=x*x+y*y, f=delta[i+y*width+x]!;
+        if(d2>=16 && d2<=25)ring.push(f);
+        if(d2<=6.25 && f>delta[i]!)brightest=false;
+      }
+      ring.sort((a,b)=>a-b);
+      if (brightest && flux-25*ring[ring.length>>1]! >= limit) centres.push(i);
     }
     // DD/RR - 1. Integrate the rectangular window overlap over an
     // annulus so a uniform population has zero expected excess.
@@ -254,7 +266,9 @@ test('Ideal meters through the lens and honours priorities',async({page})=>{
   expect(result.spot[2]).toBeGreaterThan(L);
   expect(result.matrix[2]).not.toBe(L);
   expect(result.program[3]).toBe(400);
-  expect(result.av[1]).toBeGreaterThan(n);
+  // Same focal length. Auto is a fixed 2.4 m telescope, Av opens to 5 m.
+  expect(result.av[1]/n).toBeCloseTo(2.4/5,5);
+  expect(t).toBeLessThanOrEqual(1200);
   expect(result.tv[0]).toBe(30);
   expect(result.manual[0]).toBe(7);
   expect(result.manual[3]).toBe(800);

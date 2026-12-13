@@ -820,12 +820,13 @@ export function emitFractalDustSubsystem(
   if (ctx.gas) {
     const { splats, diagnostics } = emitGasFieldDust(ctx.gas, nActive, gActivate);
     ctx.gas.catalogue = diagnostics;
+    const parents = new Map(ctx.superbubbles.map(b => [b.parentRank, b]));
     for (const [rank, s] of splats.entries()) {
       const o = rank * DUST_STRIDE;
       const r = Math.hypot(s.x, s.y, s.z);
       // Inverse-square dilution softened over the association itself.
       // Only the molecular parent receives the unresolved PDR contribution.
-      const source = s.phase === 'cloud' ? ctx.superbubbles[rank] : undefined;
+      const source = s.phase === 'cloud' ? parents.get(rank) : undefined;
       const heating = source ? Math.log10(1 + (source.radius * ctx.gas.kpcPerUnit / .025) ** 2) : 0;
       const u = Math.max(priors.heatFloor, priors.heatCentre - priors.heatGradient * r) + heating;
       const ir = s.tau * columnArea(s.sx, s.sy, s.sz) * Math.exp(-priors.heatDecay * r) * (1 + priors.heatBoost * Math.max(u, 0));

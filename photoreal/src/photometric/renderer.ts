@@ -1,5 +1,6 @@
+import { coneBytes, projectCone } from './light-cone';
+import { fieldBytes, fieldTable, localBytes, localTable } from './deep-field';
 import fieldTiles from '../shaders/photometric/field-tiles.wgsl?raw';
-import { fieldBytes, fieldTable } from './deep-field';
 import { presentationSettings, releaseFor } from '../graph/press';
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
@@ -7,7 +8,7 @@ import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD } from './physics/galaxy-model';
 import { size as gasSize, columnMips } from './physics/gas/turbulence';
-import { displayAreaRatio, renderGrid } from './scene/units';
+import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitise, sanitiseSplats } from './gpu/context';
@@ -437,6 +438,7 @@ export class RenderResources {
   private tileField = false;
   private fieldBuffer!: GPUBuffer;
   private fieldKey = '';
+  private coneKey = '';
   private skyExtraBuf: GPUBuffer | null = null;
   private volUniformBuf: GPUBuffer | null = null;
   private camOpticsUniformBuf: GPUBuffer | null = null;
@@ -884,8 +886,9 @@ export class RenderResources {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.fieldKey = '';
+    this.coneKey = '';
     this.fieldBuffer = device.createBuffer({
-      size: fieldBytes,
+      size: fieldBytes + localBytes + coneBytes,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     this.skyExtraBuf = device.createBuffer({
@@ -1382,10 +1385,26 @@ export class RenderResources {
     }
     const fieldIds = obs.surveyPreset === 'custom_lambda' ? [] : obs.bandIds;
     const fieldWaves = Array.from(lensSky.extraUniformF32.slice(16, 19));
-    const fieldKey = fieldIds.join(',') + '/' + fieldWaves.join(',');
+    const scale = galaxyScale(params);
+    const fieldKey = [params.seed, scale, obs.redshiftZ, ...fieldIds, ...fieldWaves].join('/');
     if (this.fieldKey !== fieldKey) {
       this.device.queue.writeBuffer(this.fieldBuffer, 0, fieldTable(fieldIds, fieldWaves));
+      this.device.queue.writeBuffer(this.fieldBuffer, fieldBytes,
+        localTable(params.seed, scale, obs.redshiftZ, fieldIds, fieldWaves));
       this.fieldKey = fieldKey;
+    }
+    if (obs.enableDeepField !== false) {
+      const distance = isFly ? 0 : focalPx / scalePx;
+      const eye = refOrig.map((v,i)=>(v+distance*rCam[6+i]!)*scale*.001*(1+obs.redshiftZ));
+      const density = Math.min(2.5, Math.max(0,obs.deepFieldDensity ?? .35))/.35;
+      const {width,height} = camera;
+      const seed = params.seed;
+      const key = [width,height,focalPx,...rCam,...eye,density,seed].join('/');
+      if (key !== this.coneKey) {
+        const projected = projectCone({width,height,focal:focalPx,rotation:rCam,eye,density,seed});
+        this.device.queue.writeBuffer(this.fieldBuffer, fieldBytes+localBytes, projected);
+        this.coneKey = key;
+      }
     }
     // Borrow the result buffer only before the Ideal direct convolution.
     // Survey FFTs can amplify compute/fragment rounding into a detector
@@ -1519,7 +1538,7 @@ export class RenderResources {
       Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
 
-    co[43] = Number(!!program);
+    co[43] = !alexa && program === 'Auto' ? 2 : Number(!!program);
     co[42] = Number(!!obs.surveyStretch && !program && !obs.autoExposure && !obs.tonemapMode);
     co[40] = fNumber;
     co[41] = effCamCfg.exposureTimeSec;
@@ -1596,13 +1615,17 @@ export class RenderResources {
     ae[14] = Math.max(Math.min(camera.width, camera.height) * 0.22, 48.0);
     if (program && aeOn) {
       ae[0] = {Auto:2, P:3, Av:4, Tv:5, M:6}[program];
-      ae[2] = alexa ? 2.8 : .5*fNumber;
+      // A tracked ACS-length visit. Meter the sky-subtracted subject
+      // for Ideal Auto. Keep the sky in the actual photon budget.
+      const visit = !alexa && program === 'Auto';
+      ae[6] = visit ? 1200 : 3600;
+      ae[2] = alexa ? 2.8 : visit ? fNumber : .5*fNumber;
       ae[3] = alexa ? 22 : fNumber;
       ae[7] = obs.iso ?? (alexa ? 800 : 100);
       ae[11] = alexa ? .001 : .05;
       ae[8] = fNumber;
       ae[9] = effCamCfg.exposureTimeSec;
-      ae[10] = co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
+      ae[10] = visit ? 0 : co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
       ae[14] = Math.sqrt(.03*camera.width*camera.height/Math.PI);
     }
     ae[15] = calibrated ? 1 : snapFlag;

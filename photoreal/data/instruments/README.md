@@ -14,3 +14,15 @@ The renderer uses native pre-integrated FSPS and DL07 spectra for matching profi
 Absolute photon rates use collecting area once, including when the response is already an effective area. Count calibration prefers verified instrumental zero points, including NISP, CFHT and CASU VISTA with its Vega offsets. Raw curve integrals remain separately testable. UVIS handbook values are for chip 1 and the curves are for chip 2. Roman effective-area units are inferred. OmegaCAM's ADU magnitude system is ambiguous. Relative, filter-only and uncalibrated responses supply colours and use the camera's approximate bandwidth and QE for counts. A mixed survey shares one camera and detector grid. The physical detector uses matching primary-band calibrations, with a generic rate for unmatched instruments. GALEX does not simulate source-level dead time or roll-off.
 
 The galaxy stellar, nebular and dust tables integrate bandpasses. Wavelength-only shader effects, including sky spectra, point-star colours and extinction along the line of sight, still use a single representative wavelength (delta-λ approximation). The PSF samples an approximate passband around that wavelength. The custom wavelength slider retains its synthetic Gaussian response.
+
+### DECam grz detector defaults
+
+The grz overrides in devices.json are median DECam visit calibrations at
+[35.1°, −4.1°](https://www.legacysurvey.org/viewer/exposures/?ra=35.1&dec=-4.1&layer=ls-dr10).
+See [Phase 0](../../tools/phase0/README.md) for the 10/6/7 exposure IDs and
+replay. For gain G (mean GAINA/B in electrons per ADU), the AB magnitude
+of one electron/s is CCDZPT + 2.5 log10 G. The sky in AB/arcsec² is
+CCDZPT − 2.5 log10(CCDSKYCOUNTS / 0.262²). Use the two medians separately.
+These represent one set of observing conditions. The SVO relative responses,
+AB surface brightness and colour mapping are unchanged. A measured sky
+already includes the external background. Do not add it twice.

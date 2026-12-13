@@ -1,0 +1,245 @@
+import { angularDistance, cohorts, census } from './deep-field';
+
+// Stable, equal-solid-angle sampling in latitude strips. A host-centred
+// sphere at chi(z) - D0 intersects the reference line of sight at chi(z).
+// Transform the observed counts by (chi/R)^2 to get counts per host
+// solid angle. D0 is the fiducial survey baseline, never the moving eye.
+const D0 = 101;
+const arcsec = 648000 / Math.PI;
+const pairProbability = 0.32;
+const slices = new Map<number, number[]>();
+cohorts.flat().forEach((s, i) => {
+  if (!slices.has(s.z)) slices.set(s.z, []);
+  slices.get(s.z)!.push(4 + 2 * i);
+});
+const cone = Array.from(slices, ([z, indices]) => {
+  const chi = angularDistance(z) * (1 + z);
+  const radius = chi - D0;
+  const rate =
+    (((1313400 * indices.length) / census) * (((180 / Math.PI) * chi) / radius) ** 2) /
+    (1 + pairProbability);
+  const strips = Math.ceil(Math.PI * Math.sqrt(rate));
+  return { chi, radius, indices, rate, step: Math.PI / strips, strips };
+});
+
+function mix(x: number) {
+  x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+  x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
+const tile = 16;
+export const coneBytes = 16 * 1024 * 1024;
+
+export interface Pointing {
+  width: number;
+  height: number;
+  focal: number;
+  rotation: Float32Array;
+  eye: number[];
+  seed: number;
+  density: number;
+}
+
+// Reuse projection storage across synchronous calls. The returned packed
+// table owns its bytes, so a later pointing cannot mutate an earlier one.
+let records = new Float32Array(65536);
+let bounds = new Uint32Array(records.length / 2);
+
+export function projectCone({ width, height, focal, rotation: r, eye, seed, density }: Pointing) {
+  const pitch = arcsec / focal;
+  // Transition to the integrated extragalactic light for wide angles.
+  // Bound work by solid angle as well as pixel sampling on large displays.
+  const coverage = Math.max(
+    pitch / 1.75,
+    (Math.sqrt(width * height * Math.max(1, density)) * pitch) / 1250,
+  );
+  const fade = Math.min(1, Math.max(0, (1 - coverage) * 3.5));
+  if (fade === 0 || density <= 0) return new Float32Array(4);
+  const nx = Math.ceil(width / tile),
+    ny = Math.ceil(height / tile);
+  const first = 1 + nx * ny;
+  let words = 4 * first;
+  if (words > coneBytes / 4) return new Float32Array(4);
+  const counts = new Uint32Array(nx * ny);
+  let used = 0;
+  let state = 0;
+  const random = () => mix((state = (state + 0x9e3779b9) | 0)) / 4294967296;
+  const ex = eye[0]!,
+    ey = eye[1]!,
+    ez = eye[2]!;
+  const fx = -r[6]!,
+    fy = -r[7]!,
+    fz = -r[8]!;
+  const b = ex * fx + ey * fy + ez * fz,
+    e2 = ex * ex + ey * ey + ez * ez;
+  const half = (Math.hypot(width, height) * 0.5) / focal;
+  for (const { radius: R, chi, indices, rate, step, strips } of cone) {
+    // Enclose the view cone on this sphere, including profile and pair
+    // support. The observer normally lies well inside all slices.
+    const disc = R * R - e2 + b * b;
+    if (disc <= 0) continue;
+    const d = Math.sqrt(disc) - b;
+    if (d <= 0) continue;
+    const lon = Math.atan2(ey + d * fy, ex + d * fx);
+    const lat = Math.asin(Math.max(-1, Math.min(1, (ez + d * fz) / R)));
+    const span =
+      ((half + (3.25 * pitch + 12) / arcsec) * (1 + Math.sqrt(e2) / R) * R) / Math.sqrt(disc);
+    // A grazing intersection from outside a shell is singular in this
+    // thin-slice approximation. Never enumerate a hemisphere of faint objects.
+    if (span > 0.025) continue;
+    const low = Math.max(0, Math.floor((lat - span + Math.PI / 2) / step));
+    const high = Math.min(strips - 1, Math.floor((lat + span + Math.PI / 2) / step));
+    const dl =
+      Math.abs(lat) + span >= Math.PI / 2
+        ? Math.PI
+        : Math.asin(Math.min(1, Math.sin(span) / Math.cos(lat)));
+    const cl = Math.cos(lon), sl = Math.sin(lon);
+    for (let i = low; i <= high; i++) {
+      const south = i * step - Math.PI / 2;
+      const z0 = Math.sin(south),
+        dz = Math.sin(south + step) - z0;
+      const n = Math.max(1, Math.round((2 * Math.PI * dz) / (step * step)));
+      const da = (2 * Math.PI) / n;
+      let start = Math.floor((lon - dl) / da),
+        end = Math.min(start + n - 1, Math.floor((lon + dl) / da));
+      // Clip each latitude strip against both image axes before drawing
+      // random samples. Linearise longitude about the central meridian.
+      // Bound the remainder by R*delta²/2, plus half a strip in latitude.
+      // Near a pole keep the original full range (including seam wrapping).
+      if (dl + da < .05) {
+        const delta = dl + da;
+        const mid = south + step / 2;
+        const rho = R * Math.cos(mid);
+        const x = rho * cl - ex, y = rho * sl - ey, z = R * Math.sin(mid) - ez;
+        const pair = 2 * chi / arcsec;
+        const depth = d + R * (span + step + delta) + pair;
+        // Include the largest 5.5 Re profile, the pixel kernel and a
+        // possible companion. Pad for float32 camera basis rounding.
+        const margin = R * (step + delta * delta) * .51 + pair +
+          Math.max(3.25 * depth / focal, 5.5 * 1.65 * chi / arcsec) + 1e-6 * R;
+        for (let axis = 0; axis <= 3; axis += 3) {
+          const a = r[axis]!, b = r[axis + 1]!;
+          const centre = a * x + b * y + r[axis + 2]! * z;
+          const slope = rho * (b * cl - a * sl);
+          const limit = margin + (axis === 0 ? width : height) * depth / (2 * focal);
+          if (Math.abs(slope) < 1e-10) {
+            if (Math.abs(centre) > limit) end = start - 1;
+            continue;
+          }
+          const origin = lon - centre / slope;
+          const reach = limit / Math.abs(slope);
+          start = Math.max(start, Math.floor((origin - reach) / da));
+          end = Math.min(end, Math.floor((origin + reach) / da));
+        }
+      }
+      const expected = rate * dz * da * density;
+      for (let j = start; j <= end; j++) {
+        state = mix(
+          seed ^
+            Math.imul(i, 73856093) ^
+            Math.imul((j + n) % n, 19349663) ^
+            Math.imul(indices[0]!, 83492791),
+        );
+        const count = Math.floor(expected + random());
+        for (let k = 0; k < count; k++) {
+          let u = z0 + dz * random(),
+            phi = (j + random()) * da;
+          const pair = random() < pairProbability;
+          for (let member = 0; member <= (pair ? 1 : 0); member++) {
+            // Correlated companions share the redshift slice. Uniform
+            // orientation and projected separations of ~0.4–2 arcsec.
+            if (member) {
+              const angle = random() * 2 * Math.PI;
+              const sep = ((0.4 + 1.6 * random()) * chi) / (R * arcsec);
+              const cos = Math.sqrt(1 - u * u);
+              phi += Math.atan2(
+                Math.sin(sep) * Math.sin(angle),
+                cos * Math.cos(sep) - u * Math.sin(sep) * Math.cos(angle),
+              );
+              u = u * Math.cos(sep) + cos * Math.sin(sep) * Math.cos(angle);
+            }
+            const idx = indices[Math.floor(random() * indices.length)]!;
+            const pa = random() * Math.PI,
+              phase = random() * 2 * Math.PI;
+            const rho = R * Math.sqrt(Math.max(0, 1 - u * u));
+            const x = rho * Math.cos(phi) - ex,
+              y = rho * Math.sin(phi) - ey,
+              z = R * u - ez;
+            const depth = x * fx + y * fy + z * fz;
+            if (depth <= 0) continue;
+            const scale = chi / depth;
+            const px = width / 2 + (focal * (x * r[0]! + y * r[1]! + z * r[2]!)) / depth;
+            const py = height / 2 + (focal * (x * r[3]! + y * r[4]! + z * r[5]!)) / depth;
+            const support = Math.max(3.25, (5.5 * radii[(idx - 4) / 2]! * scale) / pitch);
+            if (
+              px + support < 0 ||
+              py + support < 0 ||
+              px - support >= width ||
+              py - support >= height
+            )
+              continue;
+            // Project a fixed tangent on the sphere, preserving position angle on roll.
+            const east = Math.cos(pa),
+              north = Math.sin(pa);
+            const ax = -Math.sin(phi) * east - u * Math.cos(phi) * north;
+            const ay = Math.cos(phi) * east - u * Math.sin(phi) * north;
+            const az = (rho / R) * north;
+            const tx = ax * r[0]! + ay * r[1]! + az * r[2]!;
+            const ty = ax * r[3]! + ay * r[4]! + az * r[5]!;
+            const length = Math.sqrt(tx * tx + ty * ty);
+            const left = Math.max(0, Math.floor((px - support) / tile));
+            const right = Math.min(nx - 1, Math.floor((px + support) / tile));
+            const top = Math.max(0, Math.floor((py - support) / tile));
+            const bottom = Math.min(ny - 1, Math.floor((py + support) / tile));
+            words += 8 + (right - left + 1) * (bottom - top + 1);
+            if (words > coneBytes / 4) return new Float32Array(4);
+            if (used === records.length) {
+              const larger = new Float32Array(used * 2);
+              larger.set(records);
+              records = larger;
+              const boxes = new Uint32Array(used);
+              boxes.set(bounds);
+              bounds = boxes;
+            }
+            // Keep the original double-precision bin decisions even when
+            // a projected coordinate rounds across an edge in float32.
+            const box = used / 2;
+            bounds[box] = left;
+            bounds[box + 1] = right;
+            bounds[box + 2] = top;
+            bounds[box + 3] = bottom;
+            records[used++] = px;
+            records[used++] = py;
+            records[used++] = scale;
+            records[used++] = idx;
+            records[used++] = length ? tx / length : 1;
+            records[used++] = length ? ty / length : 0;
+            records[used++] = phase;
+            records[used++] = support;
+            for (let v = top; v <= bottom; v++)
+              for (let h = left; h <= right; h++) counts[v * nx + h]!++;
+          }
+        }
+      }
+    }
+  }
+  // Prefix counts into write cursors, then scatter in catalogue order.
+  let at = 4 * first + used;
+  const data = new Float32Array(words);
+  data.set([nx, ny, first, fade * fade * (3 - 2 * fade)]);
+  data.set(records.subarray(0, used), 4 * first);
+  for (let i = 0; i < counts.length; i++) {
+    const size = counts[i]!;
+    data[4 + 4 * i] = counts[i] = at;
+    data[5 + 4 * i] = size;
+    at += size;
+  }
+  for (let box = 0; box < used / 2; box += 4) {
+    for (let v = bounds[box + 2]!; v <= bounds[box + 3]!; v++)
+      for (let h = bounds[box]!; h <= bounds[box + 1]!; h++)
+        data[counts[v * nx + h]!++] = box / 2;
+  }
+  return data;
+}
+const radii = cohorts.flat().map((s) => s.re);

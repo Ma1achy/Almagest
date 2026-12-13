@@ -60,14 +60,14 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     }
   });
 
-  // SHA-256 of the emitted bytes at 3f166a2,
+  // SHA-256 of the emitted bytes after changing the SSP allocation and arm geometry,
   // with no Milky Way overlay, including the packed flags and seed words.
   it.each([
-    ['spiral', '06f3c405b602f8295018c589a46389a95db7e8db4daa6072913ed69685f5af65'],
-    ['barred', '20eb7acfac7700819c29ed398b0e597ef603d6e6136a34c8521c3fbfffff962d'],
+    ['spiral', 'c5c5983c9e6b06e39e7c1a70d2121549112acb95b3b93d09063a3b49f01248ce'],
+    ['barred', '1504fca90e7c1ac91e6faaf57a271cae510d01f412f968e3d514b77310251568'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
-    // Reconstruct the original wire image, keeping the pre-J4 hash as the oracle.
+    // Reconstruct the original wire image, including the pre-J4 layout conversion.
     const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
     for (let i = 3; i < words.length; i += 16) {
       const meta = words[i]!;

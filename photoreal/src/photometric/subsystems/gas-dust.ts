@@ -132,6 +132,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     else if (phase !== 'ep') mH2 += gas;
     budget += turn * tau * columnArea(sx, sy, sz);
   }
+  const shells = new Map(ctx.superbubbles.map(b => [b.parentRank, b.radius]));
   for (const [i, c] of clouds.entries()) {
     c.mass *= scale;
     c.radius *= Math.sqrt(scale);
@@ -139,7 +140,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const dg = radialPair(t, c.r).dg;
     // Convolve the natal cloud with a swept shell of equal mass.
     // The projected rms of a spherical shell is R/sqrt(3) per axis.
-    const shell = (ctx.superbubbles[i]?.radius ?? 0) * pc;
+    const shell = (shells.get(i) ?? 0) * pc;
     const width = Math.hypot(p.cloudWidth * c.radius, shell / Math.sqrt(3));
     add(i, 'cloud', c.index, c.r, c.phi, c.mass, c.mass * dg * (1 - t.ep), width);
   }

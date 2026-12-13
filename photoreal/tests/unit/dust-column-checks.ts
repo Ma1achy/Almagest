@@ -172,10 +172,10 @@ it('conserves absorbed IR luminosity per unit dust mass without concentrating it
   );
   const ir = clouds.map((c) => c.lum).sort((a, b) => b - a);
   const total = ir.reduce((a, b) => a + b, 0);
-  // 268ed1a spiral, seed 628. Allow for half precision in the packed mass.
+  // SSP-budget spiral with transient arms, seed 628. Allow for half precision in the packed mass.
   expect(total / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
   if (USE_GAS_FIELD) return;
-  expect(total / mass / 19672.517875).toBeCloseTo(1, 3);
+  expect(total / mass / 17315.261363).toBeCloseTo(1, 3);
   const inside = (radius: number) =>
     clouds.filter((c) => Math.hypot(c.x, c.y) < radius).reduce((a, c) => a + c.lum, 0) / total;
   expect(inside(0.6)).toBeGreaterThan(0.45);

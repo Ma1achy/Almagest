@@ -41,16 +41,8 @@ fn eval_galactic_cirrus_3d(u_dir: vec3<f32>, persp_scale: f32, lam_um: f32, seed
 // Table header: three (offset, length, deg^-2, maximum Re) rows and
 // mean radiance. Each source occupies two rows (see deep-field.ts).
 
-// Cox process. The covariance of each randomly occupied cell grid is
-// proportional to its overlap volume prod(max(1-|delta_i|/L,0)).
-// Combine three scales with decreasing variance to approximate a falling w(theta).
-fn contrast(p: vec3f, scale: f32, seed: u32) -> f32 {
-  let cell = vec3i(floor(p/scale));
-  return select(-0.5,2.0,u32_to_u01(pcg3d_voxel(cell.x,cell.y,cell.z,seed).x)<0.2);
-}
-
 fn field_gauss(uv: vec2f, axes: vec2f, pitch: f32) -> f32 {
-  let v = max(vec2f(0.26*pitch*pitch),axes*axes+vec2f(pitch*pitch/12.0));
+  let v = max(vec2f(0.40*pitch*pitch),axes*axes+vec2f(pitch*pitch/12.0));
   return 0.15915494*exp(-0.5*dot(uv,uv/v))*inverseSqrt(v.x*v.y);
 }
 
@@ -69,11 +61,11 @@ fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f3
     if (n>1.5) {
       let e = field_gauss(uv,axes*.09,pitch);
       light = .032*e+.183*c+.271*a+.311*b+.203*d;
-      if (n>3.0) { light = 1.035*(.117*e+.205*c+.181*a+.207*b+.290*d); }
+      if (n>3.0) { light = (.117*e+.205*c+.181*a+.207*b+.290*d); }
     }
   }
   let detail = smoothstep(.8,2.5,re/pitch);
-  if (detail>0.0) {
+  if (detail>0.0 && shape.z>=0.) {
     let u = uv/axes;
     if (shape.z>0.5) {
       // Three displaced knots, sharing a fixed fraction of total flux.
@@ -95,97 +87,117 @@ fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f3
   return light;
 }
 
-struct FieldSource {
-  centre: vec3f,
-  index: u32,
-  cell: vec3i,
-  angle: u32,
-  phase: u32,
-}
-
-// Both traversals use the same catalogue and acceptance rules. Index zero
-// is empty (four table rows are reserved for the header).
-fn field_candidate(cell: vec3i, layer: u32, cohort: u32, seed: u32, radius: f32,
-                   layers: f32, rate: f32, row: vec4f) -> FieldSource {
-  let x = cell.x;
-  let y = cell.y;
-  let z = cell.z;
-  let stars = cohort == 3u;
-  let h = pcg3d_voxel(x,y,z,seed+layer+cohort*821u);
-  let toss = u32_to_u01(h.x)*layers/rate;
-  if (toss>select(3.94,1.0,stars)) { return FieldSource(); }
-  let a = pcg3d_sky(h.x,h.y,h.z);
-  let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
-  let r = length(q);
-  if (abs(r-radius)>=.5) { return FieldSource(); }
-  let centre = q/r;
-  if (stars) { return FieldSource(centre,1u,cell,a.y,a.z); }
-  let idx = u32(row.x)+2u*min(u32(row.y)-1u,u32(u32_to_u01(a.y)*row.y));
-  let p = centre*206264.806;
-  let modulator = 1.0+1.16*contrast(p,2.6,seed)+.20*contrast(p,9,seed+17u)+.11*contrast(p,27,seed+31u);
-  if (toss>modulator) { return FieldSource(); }
-  return FieldSource(centre,idx,cell,a.z,pcg3d_sky(a.x,a.y,a.z).x);
-}
-
-fn field_light(hit: FieldSource, dir: vec3f, pitch: f32, extent: f32, stars: bool) -> vec3f {
-  let centre = hit.centre;
-  let idx = hit.index;
-  let delta = (dir-centre)*206264.806;
-  let dist = dot(delta,delta);
-  if (dist>extent*extent) { return vec3f(0); }
-  if (stars) {
-    // High-latitude MW point sources. Optics supplies the pupil PSF.
-    let mag = 21.0+5.5*sqrt(u32_to_u01(hit.angle));
-    let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
-    let c = 14388.0/(3100.0+4700.0*u32_to_u01(hit.phase));
-    let colour = pow(vec3f(.59)/l,vec3f(3))*(exp(c/.59)-1.0)/(exp(vec3f(c)/l)-1.0);
-    return colour*pow(10.0,.4*(22.5-mag))*field_gauss(vec2f(sqrt(dist),0),vec2f(0),pitch);
-  }
-  let source = field[idx];
-  let limit = max(4.5*source.w,2.3*pitch);
-  if (dist>limit*limit) { return vec3f(0); }
-  let pole = select(vec3f(0,0,1),vec3f(1,0,0),abs(centre.z)>.9);
-  let t = normalize(cross(centre,pole));
-  let theta = 3.14159265*u32_to_u01(hit.angle);
-  let axis = t*cos(theta)+cross(centre,t)*sin(theta);
-  let uv = vec2f(dot(delta,axis),dot(delta,cross(centre,axis)));
-  let phase = 6.2831853*u32_to_u01(hit.phase);
-  return source.rgb*field_profile(uv,source.w,field[idx+1u],pitch,phase);
-}
-
-fn field_shell(dir: vec3f, pitch: f32, density: f32, seed: u32, radius: f32, cohort: u32) -> vec3f {
-  let row = field[cohort];
-  let stars = cohort==3u;
-  let rate = select(density*row.z,1750.0,stars)*3282.80635/(radius*radius);
+fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
+  let radius = 5000.;
+  let rate = 1750.*3282.80635/(radius*radius);
   let pos = dir*radius;
-  let extent = max(4.5*row.w,2.3*pitch);
+  let extent = 3.25*pitch;
   let reach = .52*abs(dir)+vec3f(.02+extent*radius/206264.806);
   let lo = vec3i(floor(pos-reach));
   let hi = vec3i(floor(pos+reach));
   var sky = vec3f(0);
-  let layers = ceil(rate*select(3.94,1.0,stars));
-  for (var layer=0u; f32(layer)<layers; layer++) {
-    for (var z=lo.z; z<=hi.z; z++) {
-      for (var y=lo.y; y<=hi.y; y++) {
-        for (var x=lo.x; x<=hi.x; x++) {
-          let hit = field_candidate(vec3i(x,y,z),layer,cohort,seed,radius,layers,rate,row);
-          if (hit.index != 0u) { sky += field_light(hit,dir,pitch,extent,stars); }
-        }
+
+  for (var z=lo.z; z<=hi.z; z++) {
+    for (var y=lo.y; y<=hi.y; y++) {
+      for (var x=lo.x; x<=hi.x; x++) {
+        let h = pcg3d_voxel(x,y,z,seed+3u*821u);
+        if (u32_to_u01(h.x)>rate) { continue; }
+        let a = pcg3d_sky(h.x,h.y,h.z);
+        let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
+        let r = length(q);
+        if (abs(r-radius)>=.5) { continue; }
+        let centre = q/r;
+        let delta = (dir-centre)*206264.806;
+        let dist = dot(delta,delta);
+        if (dist>extent*extent) { continue; }
+        // High-latitude MW point sources. Optics supplies the pupil PSF.
+        let mag = 21.0+5.5*sqrt(u32_to_u01(a.y));
+        let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
+        let c = 14388.0/(3100.0+4700.0*u32_to_u01(a.z));
+        let colour = pow(vec3f(.59)/l,vec3f(3))*(exp(c/.59)-1.0)/(exp(vec3f(c)/l)-1.0);
+        sky += colour*pow(10.0,.4*(22.5-mag))*field_gauss(vec2f(sqrt(dist),0),vec2f(0),pitch);
       }
     }
   }
   return sky;
 }
 
-fn faint_field(dir: vec3f, density: f32, seed: u32) -> vec3f {
-  let pitch = sqrt(obs.flux_cfg.x);
-  let resolved = 1.0-smoothstep(1.25,1.75,pitch);
+// Indirect lists in the unlensed image plane. Lens deflection moves the
+// lookup point, never the galaxy. Source profiles are integrated before
+// the common telescope and detector passes.
+struct ConeSource {
+  pos: vec4f,
+  axes: vec4f,
+  source: vec4f,
+  shape: vec4f,
+}
+
+fn cone_source(base:u32, header:vec4f, entry:u32) -> ConeSource {
+  let j = base+u32(header.z+field[base+entry/4u][entry%4u]);
+  let pos = field[j];
+  let idx = u32(pos.w);
+  return ConeSource(pos,field[j+1u],field[idx],field[idx+1u]);
+}
+
+fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
+  let pos = hit.pos;
+  let axes = hit.axes;
+  let source = hit.source;
+  let delta = pixel-pos.xy;
+  let d2 = dot(delta,delta)/(axes.w*axes.w);
+  if (d2>=1.) { return vec3f(0); }
+  let uv = pitch*vec2f(dot(delta,axes.xy),dot(delta,vec2f(-axes.y,axes.x)));
+  let profile = field_profile(uv,source.w*pos.z,hit.shape,pitch,axes.z);
+  return (1.-smoothstep(.8,1.,d2))*pos.z*pos.z*source.rgb*profile;
+}
+
+fn cone_field(pixel:vec2f, pitch:f32, density:f32) -> vec3f {
+  let base = u32(field[3].w+field[u32(field[3].w)].w);
+  let header = field[base];
   let mean = field[3].rgb*density;
-  if (resolved==0.0) { return mean; }
-  let sky = field_shell(dir,pitch,density,seed,101000,0u)
-          + field_shell(dir,pitch,density,seed,69000,1u)
-          + field_shell(dir,pitch,density,seed,18000,2u);
-  return mix(mean,sky,resolved);
+  let cell = floor(pixel/16.);
+  if (header.w==0. || any(cell<vec2f(0)) || any(cell>=header.xy)) { return mean; }
+  let bin = field[base+1u+u32(cell.x+header.x*cell.y)];
+  var sky = vec3f(0);
+  for(var i=0u;i<u32(bin.y);i++){
+    sky += cone_light(cone_source(base,header,u32(bin.x)+i),pixel,pitch);
+  }
+  return mix(mean,sky,header.w);
+}
+
+// Host-frame kpc. A foreground satellite is not behind the host's dust.
+fn local_group(ray:vec3f, eye:vec3f, pitch:f32, transmission:vec3f) -> vec3f {
+  let base = u32(field[3].w);
+  let header = field[base];
+  let a = 1.+header.z;
+  var light = vec3f(0);
+  for(var i=0u;i<u32(header.x);i++){
+    let j = base+1u+3u*i;
+    let obj = field[j];
+    let offset = obj.xyz-eye;
+    let depth = dot(offset,ray);
+    if (depth<=0.) { continue; }
+    let residual = offset-depth*ray;
+    let limit = max(6.*obj.w,3.25*pitch*depth/206264.806);
+    if (dot(residual,residual)>limit*limit) { continue; }
+    let shape = field[j+2u];
+    let colour = field[j+1u];
+    // An oblate source has a fixed world normal. Its projected major
+    // axis is the line of nodes and q² = cos²(i) + q0² sin²(i).
+    let view = normalize(offset);
+    let nodes = cross(view,shape.xyz);
+    let axis = select(vec3f(1,0,0),nodes*inverseSqrt(max(dot(nodes,nodes),1e-12)),dot(nodes,nodes)>1e-12);
+    let mu = dot(view,shape.xyz);
+    let q = sqrt(mix(colour.w*colour.w,1.,mu*mu));
+    let xy = vec2f(dot(residual,axis),dot(residual,cross(view,axis)))*(206264.806/depth);
+    let dl = depth*.001*a*a;
+    // Negative detail flag selects a smooth, quiescent spheroid.
+    let profile = field_profile(xy,obj.w*206264.806/depth,
+      vec4f(q,shape.w,select(0.,-1.,shape.w>1.),0),pitch,shape.x*6.);
+    light += select(transmission,vec3f(1),dot(obj.xyz,ray)<0.)*colour.rgb*profile*
+      (1.-smoothstep(.8,1.,length(residual)/limit))/(dl*dl);
+  }
+  return light;
 }
 
 fn eval_deep_field_shell_3d(
@@ -380,7 +392,7 @@ fn eval_deep_field_shell_3d(
   return vec4<f32>(acc_rgb, min(acc_tau, 3.2));
 }
 
-// Deep-field background behind the foreground: cosmic-web glow, the D4..D0 shells and the lensed sources.
+// Cosmic web, projected light cone and lensed sources behind the host.
 fn scene_background_sky(
   p_px: vec2<f32>,
   eye_3d: vec3<f32>,
@@ -399,15 +411,12 @@ fn scene_background_sky(
   // Skip occluded background sky shells behind opaque foreground dust (`max(t_fg) <= 1.5e-3`).
   if (bg_visible && obs.sky_cfg.x > 0.5 && dens_raw > 1e-4) {
     let dens = select(dens_raw, dens_raw * (dens_raw / 0.35), dens_raw < 0.35);
+    var source_pixel = p_px-alpha_px;
     var dir_bg_inf = dir_unlens;
-    var dir_bg_deep = dir_unlens;
     var dir_bg_mid = dir_unlens;
-    var dir_bg_near = dir_unlens;
     if (has_lens) {
       dir_bg_inf = pixel_to_world_dir(p_px - alpha_px);
-      dir_bg_deep = pixel_to_world_dir(p_px - alpha_px * 0.88);
       dir_bg_mid = pixel_to_world_dir(p_px - alpha_px * 0.65);
-      dir_bg_near = pixel_to_world_dir(p_px - alpha_px * 0.30);
     }
 
     // Softened isothermal halo (sigma_v ~140 km/s, distant sources).
@@ -415,7 +424,8 @@ fn scene_background_sky(
     if (obs.lens_cfg0.x<.5) {
       let pitch = sqrt(obs.flux_cfg.x);
       let d = (p_px-u_sky.lens_centre.xy)*pitch;
-      dir_bg_inf = pixel_to_world_dir(p_px-.5*d/(pitch*sqrt(dot(d,d)+4.0)));
+      source_pixel = p_px-.5*d/(pitch*sqrt(dot(d,d)+4.0));
+      dir_bg_inf = pixel_to_world_dir(source_pixel);
     }
     let web_inf = eval_cosmic_web_3d(dir_bg_inf, seed ^ 0x10203040u);
     let hit_web_mid = intersect_world_shell_3d(eye_3d, dir_bg_mid, 152.0);
@@ -431,10 +441,9 @@ fn scene_background_sky(
     if (u_sky.sky_fx_cfg.z > .5) {
       i_bg += telescope_flux[u32(p_px.y)*u32(obs.screen_cfg.x)+u32(p_px.x)].xyz;
     } else {
-      i_bg += faint_field(dir_bg_inf, dens_eff / 0.35, seed ^ 0x9e3779b9u);
+      i_bg += cone_field(source_pixel,sqrt(obs.flux_cfg.x),dens_eff/.35);
     }
-    // Optional scene population for arcminute fields. The wide-field shells
-    // above have degree-scale spacing. Keep this in angular sky coordinates
+    // Optional scene population for arcminute fields. Keep this in angular sky coordinates
     // before foreground attenuation, PSF, detector and all presentation.
     if (u_sky.sky_fx_cfg.x > .5) {
       i_bg += eval_deep_field_shell_3d(
@@ -445,30 +454,6 @@ fn scene_background_sky(
 
     i_bg = i_bg + eval_calibrated_lensed_sources_rgss(p_px, alpha_px);
 
-    // D3: Cosmic Noon field & filament galaxy groups (z = 0.75 .. 2.10, 1.8-5.0 px discs, irregulars & red spheroids)
-    let sh3 = eval_deep_field_shell_3d(
-      eye_3d, dir_bg_deep, 390.0, px_per_rad, 98.0, min(0.42 * dens_eff, 0.58), 0.105, 0.102, 0.75, 2.10, web_inf, seed ^ 0x3c6ef372u, lam_um,
-    );
-    i_bg = i_bg * exp(-sh3.w) + sh3.xyz;
-
-    // D2: Intermediate-z extragalactic field (z = 0.22 .. 0.85, 3.5-10 px inclined spirals, edge-on needles & ellipticals)
-    let sh2 = eval_deep_field_shell_3d(
-      eye_3d, dir_bg_mid, 152.0, px_per_rad, 54.0, min(0.30 * dens_eff, 0.48), 0.088, 0.138, 0.22, 0.85, web_mid, seed ^ 0x517cc1b7u, lam_um,
-    );
-    i_bg = i_bg * exp(-sh2.w) + sh2.xyz;
-
-    // D1: Nearby background supercluster volume (z = 0.05 .. 0.24, 9-24 px resolved background spirals & lenticulars)
-    let sh1 = eval_deep_field_shell_3d(
-      eye_3d, dir_bg_near, 64.0, px_per_rad, 22.0, min(0.12 * dens_eff, 0.28), 0.078, 0.165, 0.05, 0.24, 0.5 * (web_inf + web_mid), seed ^ 0xbb67ae85u, lam_um,
-    );
-    i_bg = i_bg * exp(-sh1.w) + sh1.xyz;
-
-    // D0: Local Galaxy Group / Cluster 3D Environment (`R = 26 h_R`, strong 3D parallax as you orbit/fly around
-    // the target galaxy so the galaxy genuinely lives inside a 3D galaxy group rather than an infinite static skybox!)
-    let sh0_group = eval_deep_field_shell_3d(
-      eye_3d, dir_unlens, 26.0, px_per_rad, 11.5, min(0.065 * dens_eff, 0.16), 0.068, 0.195, 0.012, 0.055, 0.65, seed ^ 0x6a09e667u, lam_um,
-    );
-    i_bg = i_bg * exp(-sh0_group.w) + sh0_group.xyz;
   } else if (bg_visible) {
     i_bg = eval_calibrated_lensed_sources_rgss(p_px, alpha_px);
   }

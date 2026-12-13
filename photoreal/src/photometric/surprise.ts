@@ -1,4 +1,4 @@
-import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
+import { stellarBudget, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { ALL_SCENARIOS, ROSSE_45_SCENARIOS, type GalaxyScenarioSpec } from './presets';
 import { MERGER_DEFAULT_MTIME } from './sim/merger-sim';
 import type { ArtefactOverlayMode, MergerGalaxyType, ObsState, ProceduralGalaxyParams } from './types';
@@ -10,9 +10,9 @@ function round2(v: number): number {
 /** Hart et al. (2016) / Rosse ADR 0130 empirical spiral arm multiplicity distribution. */
 export function sampleLitArms(u: number, hasCompanion: boolean): number {
   if (u < 0.18) return 0;
-  if (hasCompanion) return 2;
+
   const v = (u - 0.18) / 0.82;
-  return v < 0.65 ? 2 : v < 0.83 ? 3 : v < 0.95 ? 4 : 1;
+  return v < (hasCompanion ? .76 : .60) ? 2 : v < 0.83 ? 3 : v < 0.95 ? 4 : 1;
 }
 
 /** Comeron et al. (2014, ARRAKIS) / Rosse ADR 0130 empirical resonance ring probability. */
@@ -69,7 +69,7 @@ export function generateSurpriseGalaxy(
   p.seed = 1 + Math.floor(r() * 99999);
   p.winding = r() < 0.5 ? -1 : 1;
   p.vary = round2(0.32 + 0.68 * r());
-  cam.inclDeg = base.params.prolate || base.id === 'edge_on' ? cam.inclDeg : Math.round(12 + r() * 75);
+  cam.inclDeg = base.params.prolate || base.id === 'edge_on' ? cam.inclDeg : Math.acos(r()) * 180 / Math.PI;
   cam.azDeg = Math.round((r() - 0.5) * 180);
   cam.paDeg = Math.round((r() - 0.5) * 180);
 
@@ -82,16 +82,40 @@ export function generateSurpriseGalaxy(
         p.bulgeFlat = sampleEllipticalAxisRatio(r());
       }
     } else {
-      p.arms = sampleLitArms(r(), (p.companions ?? 0) > 0.1);
-      p.pitchDeg = Math.round(9 + r() * 27);
-      p.bar = r() < 0.36 ? round2(0.45 + 0.5 * r()) : 0;
-      p.barLen = p.bar > 0.2 ? round2(0.75 + 0.6 * r()) : 0.6;
-      p.bpPseudobulge = p.bar > 0.55 ? round2(0.35 + 0.45 * r()) : 0;
-      p.bulge = round2(0.04 + r() * r() * 0.55);
-      p.ring = r() < sampleLitRingRate(p.bar, p.bulge) ? round2(0.55 + 0.4 * r()) : 0;
-      p.flocc = p.arms > 0 && r() < 0.28 ? round2(0.4 + 0.5 * r()) : round2(0.14 + 0.2 * r());
-      p.dust = round2(0.45 + 0.75 * r());
-      p.knots = p.arms > 0 ? round2(0.45 + 0.5 * r()) : round2(0.15 * r());
+      // A local, magnitude-selected mixture, not a cosmological mass function.
+      // Fixed latent draws keep the rest of Surprise independent of bar/ring incidence.
+      const u = Array.from({length: 23}, r);
+      const logM = 8.65 + 2.95 * Math.sqrt(u[0]!);
+      const massive = 1 / (1 + Math.exp(-3.4 * (logM - 10.3)));
+      const tides = Math.min(1, p.companions ?? 0);
+      p.lookbackGyr = 1.4 * u[1]!;
+      const epoch = p.lookbackGyr / 1.4;
+      const gas = p.gasFraction = 1 / (1 + 10 ** (.59 * (logM - 9.25) +
+        .85 * (u[2]! - .5) + .25 * tides - .19 * epoch));
+      p.bulge = .035 + (.15 + .39 * massive) * u[3]! ** 1.6 + .06 * tides;
+      p.sersicN = 1.05 + 3.8 * p.bulge + .5 * u[4]!;
+      p.bulgeSize = .09 + .4 * p.bulge + .09 * u[5]!;
+      p.arms = sampleLitArms(u[6]!, tides > .1);
+      if (p.arms === 2 && u[7]! < .4 * gas) p.arms = 3 + Number(u[7]! < .2 * gas);
+      p.armStrength = p.arms ? .46 + .48 * u[8]! : 0;
+      p.pitchDeg = 9 + 12 * gas + 14 * u[9]!;
+      p.bar = u[10]! < .25 + .14 * massive - .11 * gas - .035 * epoch
+        ? .35 + .46 * u[11]! + .12 * massive : 0;
+      p.barLen = .55 * (.50 + .34 * massive + .36 * p.bar + .4 * u[12]!);
+      p.bpPseudobulge = p.bar * (u[13]! < .05 + .82 * massive ? .8 : 0);
+      // Nair & Abraham face-on flags: inner ~37/13 percent barred/unbarred.
+      // Separate relic OLR and inner populations with a shared bar history.
+      p.ring = u[14]! < .13 + .37 * p.bar ? .5 + .46 * u[15]! : 0;
+      p.outerRing = u[16]! < .046 + .045 * p.bar + .095 * Number(p.ring > 0)
+        ? .4 + .48 * u[17]! : 0;
+      p.nRings = 1;
+      p.nuclearRing = u[18]! < .02 + .07 * p.bar * (.4 + gas) ? .8 : 0;
+      p.nuclearBar = u[19]! < .22 * massive ? p.bar : 0;
+      p.discBreak = u[20]! < .26 + .18 * tides ? -.35 : u[20]! < .72 ? .85 : 0;
+      p.flocc = .08 + .46 * gas + .34 * u[21]!;
+      p.dust = .35 + .6 * gas + .29 * massive;
+      p.knots = (.19 + .71 * gas + .19 * u[22]!) * (p.arms ? 1 : .35);
+      p.intrinsicLum1e6LsunR *= 10 ** logM / stellarBudget(p).stellarMass;
     }
 
     // 18% chance to upgrade into a fresh dynamical two-galaxy KDK encounter!
