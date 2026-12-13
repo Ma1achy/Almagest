@@ -820,16 +820,41 @@ export function emitFractalDustSubsystem(
   if (ctx.gas) {
     const { splats, diagnostics } = emitGasFieldDust(ctx.gas, nActive, gActivate);
     ctx.gas.catalogue = diagnostics;
-    const parents = new Map(ctx.superbubbles.map(b => [b.parentRank, b]));
+    // Deposit the UV field on exposed molecular surfaces, including
+    // neighbouring parcels. A shell of zero radius has zero power.
+    // The compact kernel and its derivative vanish at the search bound.
+    const uv = new Float64Array(splats.length);
+    const soft = .035 / ctx.gas.kpcPerUnit;
+    for (const b of ctx.superbubbles) {
+      const width = soft + .48 * b.radius;
+      const reach = b.radius + 2 * width;
+      const power = (b.radius / soft) ** 2;
+      const z = evalDiscWarpZ(ctx, Math.hypot(b.x, b.y), Math.atan2(b.y, b.x));
+      for (let i = 0; i < splats.length; i++) {
+        const s = splats[i]!;
+        // The catalogue stores both molecular phases first.
+        if (s.phase === 'HI' || s.phase === 'ep') break;
+        const dx = s.x - b.x, dy = s.y - b.y;
+        if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
+        const d = Math.sqrt(dx * dx + dy * dy + (s.z - z) ** 2);
+        const rim = Math.max(0, 1 - ((d - b.radius) / (2 * width)) ** 2);
+        uv[i]! += power * rim * rim;
+      }
+    }
     for (const [rank, s] of splats.entries()) {
       const o = rank * DUST_STRIDE;
       const r = Math.hypot(s.x, s.y, s.z);
-      // Inverse-square dilution softened over the association itself.
-      // Only the molecular parent receives the unresolved PDR contribution.
-      const source = s.phase === 'cloud' ? parents.get(rank) : undefined;
-      const heating = source ? Math.log10(1 + (source.radius * ctx.gas.kpcPerUnit / .025) ** 2) : 0;
+      // A porous packet exposes more of its mass to UV than an
+      // optically thick one. Model variations in covering per persistent
+      // rank. Redistribute the same absorbed bolometric budget below.
+      const holes = randF32(seed, STREAM_PHOTO_DUST, rank, 44);
+      const exposed = (.1 + 6 * holes ** 5) / (1 + .28 * s.tau);
+      // Overlapping shells share a finite illuminated area.
+      const field = exposed * (.42 + 3 * uv[rank]! / (1 + uv[rank]!));
+      const heating = Math.log10(1 + field);
       const u = Math.max(priors.heatFloor, priors.heatCentre - priors.heatGradient * r) + heating;
-      const ir = s.tau * columnArea(s.sx, s.sy, s.sz) * Math.exp(-priors.heatDecay * r) * (1 + priors.heatBoost * Math.max(u, 0));
+      const ir = s.tau * columnArea(s.sx, s.sy, s.sz) * Math.exp(-priors.heatDecay * r)
+        * (1 + priors.heatBoost * Math.max(u, 0)) * (.65 + field);
       scratch.set([s.x, s.y, s.z, s.sx, s.sy, s.sz, ...s.orientation, s.tau, ir,
         Math.max(priors.pahFloor, priors.pahCentre - priors.pahGradient * r), u, Math.min(1, priors.pdrFraction + heating * .25), s.detail, 2], o);
       discIR += ir;

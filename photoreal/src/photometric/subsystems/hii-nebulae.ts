@@ -79,8 +79,13 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     const split = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 16);
     // An intermittent complex can be dominated by one source or
     // contain several comparably bright knots. Keep the draw stable.
-    const secondary = .08 + .36 * split ** 2;
-    const tertiary = .0005 + .005 * split ** 2;
+    const secondary = .20 + .20 * split;
+    // An older satellite retains continuum as its gas clears.
+    // Use one mass partition for both spectra, with a declining
+    // ionising yield. Only the allocation changes, never the totals.
+    const lag = .5 + 3 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 17);
+    const cleared = .18 + .14 * split;
+    const tertiary = cleared * Math.exp(-lag / 2);
     for (let j = 0; j < parts; j++) {
       const dig = parts > 1 && j === parts - 1;
       const compact = j === 2 ? tertiary : j === 1 ? secondary :
@@ -90,7 +95,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // association retains blue continuum after most gas clears.
       // Escaping ionising photons carry no coeval stars into the DIG.
       const stars = parts === 1 ? 1 : dig ? 0 : parts < 4 ? compact :
-        j === 2 ? .12 : .88 * compact / (1 - tertiary);
+        j === 2 ? cleared : (1 - cleared) * compact / (1 - tertiary);
       const lineLight = fNeb * fraction;
       const packetLight = lineLight + (1 - fNeb) * stars;
       const q = rate * share * fraction;
@@ -98,7 +103,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // A porous primary front spans lower effective densities than
       // the compact satellite. Vary radius through the Strömgren
       // solution, keeping the photon allocation independent of density.
-      const clump = 2 ** ((j === 1 ? -.8 : -2.65) + 3.4 * scatter);
+      const clump = 2 ** ((j === 1 ? -.65 : -2.25) + 3.4 * scatter);
       const density = dig ? .2 : s.density * clump;
       const line = recombination(q, density);
       ledger.photons += q;
@@ -122,11 +127,11 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       const slope = rise / (radius + 15);
       const c = Math.cos(direction), sn = Math.sin(direction);
       const orientation = quatFromTangentAndNormal(c, sn, slope);
-      // Add the projected dispersion of the unresolved group (12 pc)
-      // in quadrature. The cleared association has no compact gas core.
+      // Compact fronts have a 9 pc group dispersion. The older
+      // association expands while the ionising population fades.
       const size = dig ? Math.hypot(shell, 265 + 175 * shape) :
-        j === 2 ? Math.hypot(12, .38 * radius) :
-        Math.hypot(12, Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density));
+        j === 2 ? Math.hypot(12 + lag, .28 * radius) :
+        Math.hypot(9, Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density));
       // Split in the tilted local frame. Two packets have variance
       // along x only, a regular polygon has half along each axis.
       const packets = Math.floor(slots / parts) + Number(j < slots % parts);
@@ -143,7 +148,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
           y: s.y + sn * (offset / pc + dx) + c * dy,
           z: s.z + rise / pc + slope * dx, sx, sy, sz: dig ? 85 / pc : spread / stretch,
           qx: orientation[0], qy: orientation[1], qz: orientation[2], qw: orientation[3],
-          lum1e6Lsun: lum * packetLight / packets, u0: logAge, u1: s.logZ,
+          lum1e6Lsun: lum * packetLight / packets, u0: !dig && j === 2 ? 6 + Math.log10(s.ageMyr + lag) : logAge, u1: s.logZ,
           // As for dust, detail >= 2 tags gas-backed compact radii.
           tauV0: 0, microDetail: dig ? .1 : 2.85, dustOrNeb: packetLight ? lineLight / packetLight : 0,
           clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,

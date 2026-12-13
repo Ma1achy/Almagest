@@ -3,6 +3,7 @@ import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
 import { featherFrame, shockSite } from '../../src/photometric/physics/gas/gas-field';
+import { molecularSite } from '../../src/photometric/physics/gas/clouds';
 import { columnArea } from '../../src/photometric/physics/dust-budget';
 import {
   barDustSpine, evalSpiralKinematics, evalSpurPoint, spiralArmAngleAtR, buildGalaxyStructureContext as build,
@@ -98,7 +99,7 @@ describe('gas-backed catalogue', () => {
     expect(budgets[0]).toBeCloseTo(budgets[1]!, 7);
   });
 
-  it('keeps the coeval continuum compact and gives cleared siblings less line emission', () => {
+  it('keeps compact fronts and gives older siblings less line emission', () => {
     const ctx = build(p);
     const writer = new SplatBufferWriter(1520);
     const knots: EmitPrimitiveArgs[] = [];
@@ -118,11 +119,40 @@ describe('gas-backed catalogue', () => {
     expect(pairs.length).toBeGreaterThan(10);
     for (const core of pairs) {
       const cleared = byId.get(core.seedId + 2)!;
+      expect(cleared.u0).toBeGreaterThan(core.u0);
       expect(cleared.dustOrNeb).toBeLessThanOrEqual(core.dustOrNeb);
       // Even after splitting, a cleared group should not collapse
       // to a single compact cluster carrying most of the blue light.
       const sigmaPc = Math.sqrt(cleared.sx * cleared.sy) * ctx.gas!.kpcPerUnit * 1000;
       expect(sigmaPc).toBeGreaterThan(7);
+    }
+  });
+
+  it('disperses older associations across the local arm normal at both radii', () => {
+    const scene = generateProceduralSplats(p, { obRootDonorSceneRevision: 'test' });
+    const ctx = scene.structureCtx, gas = ctx.gas!;
+    for (const outer of [false, true]) {
+      const young: number[] = [], old: number[] = [];
+      for (const d of scene.obRootDonors!) {
+        const site = molecularSite(gas, d.id.candidateIndex, p.seed);
+        if ((site.r > 3.85) !== outer) continue;
+        const [x, y] = d.positionHr;
+        const normal = site.phi - ctx.winding * Math.atan(ctx.tanPitch) + site.bend;
+        const dx = x * gas.kpcPerUnit - site.r * Math.cos(site.phi);
+        const dy = y * gas.kpcPerUnit - site.r * Math.sin(site.phi);
+        const offset = 1000 * (dx * Math.cos(normal) + dy * Math.sin(normal));
+        const age = 10 ** (d.logAgeYr - 6);
+        if (age < 6) young.push(offset);
+        if (age > 12 && age < 30) old.push(offset);
+      }
+      const span = (values: number[]) => {
+        expect(values.length).toBeGreaterThan(10);
+        values.sort((a, b) => a - b);
+        const q = (f: number) => values[Math.floor(f * values.length)]!;
+        console.log(outer ? 'outer' : 'inner', values.length, q(.16), q(.5), q(.84));
+        return q(.84) - q(.16);
+      };
+      expect(span(old)).toBeGreaterThan(span(young));
     }
   });
 
@@ -369,8 +399,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', '0ce9afffce3baeece799fb20d96fc5778abf41b0697a12405ecd11e0be87d173'],
-    ['barred', 'a58aabcff1554c2da8d71995cd8ad257cf5367f1da8a4a9a5a77a4d77f9531c4'],
+    ['spiral', 'c7d00c3a5ee45a36fc488ac7f87fecf251963a70215b01acbe66470046d34657'],
+    ['barred', '350c2dac30cd488c7098c277795ac3a185beca898b3b5ad73cc0429f431a63cd'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

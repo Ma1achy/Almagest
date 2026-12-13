@@ -319,11 +319,11 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     // Approximate the RMS stretch of a simple shear. Filter each slice
     // at its own scale before applying bounded contrast.
     let footprint = pitch * 64. * (1. + 1.27 * r2 / (.024 + r2));
-    let a = column_sample(p / .12 + phase, footprint / .12, 1.);
-    let b = column_sample(q / .089 - phase.zxy, footprint / .089, 1.);
+    let a = column_sample(p / .21 + phase, footprint / .21, 1.);
+    let b = column_sample(q / .126 - phase.zxy, footprint / .126, 1.);
     let face = smoothstep(.3,.67,abs(d_gal_hat.z));
     // Overlapping nuclear layers dilute coherent column fluctuations.
-    diffuse = 1. + face * mix(.13,.95,smoothstep(.23,.48,r2)) *
+    diffuse = 1. + face * mix(.27,.98,smoothstep(.19,.44,r2)) *
       (2. * smoothstep(-.13,.13,a-b) - 1.);
   }
   var faint = 1.0;
@@ -701,10 +701,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let bow = .12 * phase.x * min(2., u_loc.x*u_loc.x - .5) *
                   (1. - smoothstep(2., 3.5, aspect)) * (1. - unresolved);
                 let y = dot(normal, u_loc.yz);
-                let variance = mix(.11, 1., smoothstep(.72, 1., abs(normal.y)));
+                let variance = mix(.11, .44, smoothstep(.72, 1., abs(normal.y)));
                 let inv = 1. / (variance + (1. - variance) * unresolved);
                 let core = 1.0 / (.18 + .82 * min(1., pixel*pixel/(12.*radius*radius)));
-                let compact = mix(1., core * exp(.5*q_perp*(1.-core)), .36 * smoothstep(2.3, 2.7, detail) * smoothstep(.15, .55, abs(radial.z)));
+                let compact = mix(1., core * exp(.5*q_perp*(1.-core)), .16 * smoothstep(2.3, 2.7, detail) * smoothstep(.15, .55, abs(radial.z)));
                 let lane = mix(1., sqrt(inv)*exp(.5*(y*y - (y-bow)*(y-bow)*inv)), .60);
                 // Thick envelopes average over independent layers.
                 let cold = (1. - smoothstep(.028,.063,axes.z)) *

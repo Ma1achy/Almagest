@@ -67,9 +67,10 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Lifted filaments have a finite transverse scale independent of
     // the much larger scale height of the population.
     const lifted = phase === 'ep';
-    if (lifted) width = 85 + 65 * random(seed, i, 5);
+    if (lifted) width = 124 + 80 * random(seed, i, 5);
+    const thickness = cold ? .32 + .28 * inner : phase === 'HI' ? 1 : .66 + .34 * inner;
     const vertical = lifted ? width / Math.sqrt(p.aspect) :
-      Math.min(width, cold ? (.32 + .28 * inner) * rms : rms, v.hwhm / half);
+      Math.min(width, thickness * rms, v.hwhm / half);
     const sz = Math.max(MIN_VOLUME_SIGMA, vertical / pc);
     const sheet = cold || phase === 'H2' || phase === 'cloud';
     // Reserve coherent shear for material captured by a front.
@@ -83,7 +84,9 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const mixingPc = (14 + 82 * inner) * (1 - .48 * aligned);
       width = Math.hypot(width, mixingPc, inner * Math.sqrt(dust / 4));
     }
-    const loose = 1.08 + .28 * random(seed, i, 12);
+    // Even outside the main shock, shear stretches loose packets
+    // into short tributaries. The angle scatter below gives crossings.
+    const loose = 1.28 + 1.18 * random(seed, i, 12);
     const aspect = loose + (p.aspect - loose) * aligned;
     let stretch = Math.sqrt(aspect);
     if (lifted) stretch = Math.sqrt(p.aspect);
@@ -101,8 +104,15 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const sx = Math.min(major, p.aspect * Math.min(sy, sz));
     let x = r * Math.cos(phi) / field.kpcPerUnit, y = r * Math.sin(phi) / field.kpcPerUnit;
     if (phase === 'HI' || phase === 'H2') [x, y] = sweep(ctx, x, y, i, random(seed, i, 3));
+    // A corrugated cold layer shares some vertical motion across
+    // neighbouring parcels. Two independent waves have unit combined
+    // variance over phase. Keep the warm and lifted populations intact.
+    const wave = sheet ? .73 * (1 - inner) : 0;
+    const displacement = wave ? Math.sin((3.2 * x + 2.4 * y) * t.kpcPerUnit + seed)
+      + Math.sin((1.4 * x - 5.1 * y) * t.kpcPerUnit - seed) : 0;
+    const offset = sign * height * Math.sqrt(1 - wave * wave) + wave * rms * displacement;
     const z = evalDiscWarpZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
-      sign * height * Math.sqrt(Math.max(0, 1 - (sz * pc / rms) ** 2)) / pc;
+      offset * Math.sqrt(Math.max(0, 1 - (sz * pc / rms) ** 2)) / pc;
     let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
     let slope = 0;
     if (sheet) {
@@ -127,7 +137,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Values >= 2 tag physical dust in the packed microDetail lane.
     // Keep the resolved front's variance. Diffuse gas averages
     // over more independent turbulent cells along the sightline.
-    const detail = 2 + columnSigma(mach) * (sheet ? .065 + (.56 - .40 * inner) * aligned : .20);
+    const detail = 2 + columnSigma(mach) * (sheet ? .16 + (.48 - .32 * inner) * aligned : .20);
     splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
     mDust += dust;
     if (phase === 'HI') mHI += gas;
