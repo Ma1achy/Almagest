@@ -179,8 +179,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', '5f02b4c539604983a4fb0e7a6f2a1521c14398a8d2240572fe30cb0e6ff8a2c0'],
-    ['barred', '55325f6f104849d5b2b1f3a48f61c63a001069e5df8adcd308a231c7e67a190c'],
+    ['spiral', 'c971e6ba1b33d6f897d71b2c08c06e9addc40d51463a194b56899b46ec907215'],
+    ['barred', '442e5295ce41cfdb47303e133f47b31a27f988789b5abc21553af2b326c16137'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

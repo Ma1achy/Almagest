@@ -65,7 +65,9 @@ try {
             }
           }
           throw new Error('Scene did not settle within 250 frames');
-        }, scene);
+        }, process.env.FRESH ? {
+          ...scene, params: { ...scene.params, kpcPerUnit: 4 + iteration * .04 },
+        } : scene);
         console.log([+mobile, iteration, name, ...timing].join(','));
       }
     }

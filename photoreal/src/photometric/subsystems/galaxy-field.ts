@@ -702,8 +702,13 @@ export function spiralArmAngleAtR(
   const t = ctx.params.stellarTimeMyr ?? 0;
   const phase = smoothstep01(.9, 1.5, r) * av.wave * (.46 * Math.sin(5.3 * x + av.beat) +
     .18 * Math.sin(10.2 * x + 2.3 * av.wigglePhase - .017 * t));
+  // Extra shear builds beyond the ansae. A quadratic onset leaves
+  // position and tangent at launch unchanged and approaches a constant
+  // increment in cot(pitch) in the outer disc.
+  const d = Math.max(0, u - .075);
+  const shear = smoothstep01(.15, .9, ctx.params.bar) * 2.35 * d * d / (.23 + d);
   return barTipAngle(ctx, armK) + phaseShiftRad + ctx.winding *
-    (base + ramp * (av.phase + phase - .016 * t));
+    (base + shear + ramp * (av.phase + phase - .016 * t));
 
 }
 

@@ -167,6 +167,17 @@ export class RendererSession {
     this.dirty = true;
   }
 
+  private requestCatalogue(): void {
+    // Coalesce all changes in this input event, without waiting an
+    // extra display interval to start generation. frame() owns commits.
+    const epoch = this.paramsEpoch;
+    if (!this.lastTelemetry || !this.renderer.prepareEdit) return;
+    queueMicrotask(() => {
+      if (this.renderer.ready && this.dirty && epoch === this.paramsEpoch && !this.interactiveScrub && !this.timelinePlaying)
+        this.renderer.prepareEdit(this.params, epoch, false);
+    });
+  }
+
   markModelDirty(): void {
     if (this.scrubSettleTimer !== null) {
       clearTimeout(this.scrubSettleTimer);
@@ -175,12 +186,14 @@ export class RendererSession {
     this.interactiveScrub = false;
     this.paramsEpoch++;
     this.dirty = true;
+    this.requestCatalogue();
   }
 
   markScrubDirty(): void {
     this.interactiveScrub = true;
     this.paramsEpoch++;
     this.dirty = true;
+    this.requestCatalogue();
     if (this.scrubSettleTimer !== null) {
       clearTimeout(this.scrubSettleTimer);
     }
@@ -447,14 +460,18 @@ export class RendererSession {
     if (this.renderer.isGpuQueueSaturated()) return null;
     if (this.camera.deviceId !== instrumentFor(this.obs).presetId) bindCamera(this.camera,this.params,this.obs);
     const wantOverlay = anyVectorOverlayActive(this.debug, this.camera);
+    const scene = !snapshot && this.lastTelemetry && this.dirty && this.renderer.prepareEdit
+      ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
+      : this.params;
+    if (!scene) return null;
     const tel = this.renderer.render(
-      this.params,
+      scene,
       this.camera,
       this.obs,
       wantOverlay,
       Boolean(this.debug.showCriticalCaustics),
       this.interactiveScrub,
-      this.paramsEpoch,
+      scene === this.params ? this.paramsEpoch : undefined,
       undefined,
       snapshot,
       !snapshot && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
@@ -469,7 +486,7 @@ export class RendererSession {
       tel.starfield,
       tel.activeSplatCount,
     );
-    this.dirty = false;
+    this.dirty = scene !== this.params;
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
       Boolean(tel.starfield.budgetExhausted) ||

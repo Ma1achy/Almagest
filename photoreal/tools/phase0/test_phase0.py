@@ -28,6 +28,14 @@ class Protocol(unittest.TestCase):
         self.assertLess(regions["bar"][0], regions["cross"][0])
         self.assertAlmostEqual(regions["bar"][1], -2.5 * np.log10(3 / 2), places=3)
         self.assertAlmostEqual(regions["bar"][2], -2.5 * np.log10(2 / 1.4), places=3)
+        from azimuth import measure
+
+        # A constant error in the z sky changes the absolute colour but
+        # cancels in both independently constructed flux differences.
+        clean = next(measure(bands, job))
+        biased = next(measure(bands + np.array([.03, 0, 0])[:, None, None], job))
+        self.assertGreater(biased[0], clean[0])
+        np.testing.assert_allclose(biased[1:], clean[1:], atol=1e-10)
         result = profile(bands, job)
         np.testing.assert_allclose(result[7:10], [3, 2, 1.4], rtol=.06)
         self.assertLess(result[10], result[11])

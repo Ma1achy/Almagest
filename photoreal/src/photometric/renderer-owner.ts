@@ -136,6 +136,10 @@ export class RendererOwner {
     return actual;
   }
 
+  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean) {
+    return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving) : params;
+  }
+
   render(...args: Args<'render'>) {
     const resources = this.current;
     const lease = this.gpu.lease;

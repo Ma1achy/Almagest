@@ -32,14 +32,17 @@ export function relativeStarLuminosity(uLf: number): number {
 // relative weights. Normalise its brightest quantile to the physical ceiling,
 // then assign the brightest share of the light to the explicit star catalogue.
 // The LF shape is separable in age, so only one quadrature is needed per scene.
-export function unresolvedMoment(resolvedLight: number): number {
+const lfWeights = (() => {
   const bins = 4096;
   const peak = sampleStarPowerLawLf(1, 10);
-  const weights = Float64Array.from({length: bins}, (_, i) =>
+  return Float64Array.from({length: bins}, (_, i) =>
     sampleStarPowerLawLf((i + .5) / bins, 10) / peak);
-  let remaining = weights.reduce((sum, l) => sum + l, 0) * (1 - resolvedLight);
+})();
+const totalWeight = lfWeights.reduce((sum, l) => sum + l, 0);
+export function unresolvedMoment(resolvedLight: number): number {
+  let remaining = totalWeight * (1 - resolvedLight);
   let first = 0, second = 0;
-  for (const l of weights) {
+  for (const l of lfWeights) {
     const light = Math.min(remaining, l);
     first += light;
     second += light * l;

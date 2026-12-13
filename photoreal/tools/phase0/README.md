@@ -220,3 +220,145 @@ A Chrome CPU profile on the fourfold throttled mobile sequence showed the larges
 Production Chrome WebGPU with tools/perf/stellar-edits.mjs in integrated / round 7 / round 7 / integrated order. Exclude warm and iteration zero. All 48 edits per build and tier settled in one submitted frame with the same 8,400 stellar budget. Median / p90 queue completion changed from 75 / 98 to 69 / 84 ms on desktop and 219 / 294 to 182 / 276 ms under mobile emulation. The mobile mass edit median fell from 202 to 163 ms and the merger time edit from 270 to 248 ms. Host contention varied. This measures neither real phone hardware nor display scanout. The 100 ms target remains open.
 
 Two independent processes reproduced the changed hashes before repinning. The radial break, abundances, bar budget, stream positions and stellar heating affect both isolated packed controls and the gas catalogues. The two progenitors also inherit disc changes in the decoded merger fixture. The disabled gas shader hash changes because both modes share the stellar fluctuation code. No gas interface or numerical tolerance changed.
+
+### Structure round 8
+
+Compare the integrated 7ec0c7da scene and the revision with the same twelve
+jobs and visit realisations as above. Use the order in `stellar.INDICES`.
+After capturing both modes, run these in tools/phase0 with external paths.
+
+```sh
+python3 -B stellar.py "$prepared" "$before" "$after"
+python3 -B azimuth.py "$prepared" "$before" "$after"
+```
+
+The latter uses mode 1. It writes matched pictures and sectors.csv with
+15° bins after deprojection, quarter-scale-length annuli, signed flux
+in nMgy/arcsec² and AB mag/arcsec² (NaN for nonpositive flux). The
+85th percentile of sector magnitudes estimates interarm brightness.
+A sector can contain dust, companions or foreground stars. It is not
+a segmentation of individual arms.
+
+| NGC 7479 radius | Legacy μᵣ | Before | After |
+| --- | ---: | ---: | ---: |
+| 1.5h | 22.47 | 22.70 | 22.61 |
+| 2.5h | 22.86 | 22.96 | 23.11 |
+| 3h | 24.00 | 23.79 | 23.96 |
+| 3.5h | 25.36 | 24.86 | 25.34 |
+
+The excess interarm light was concentrated near the outer disc. A single
+ring formerly populated the outer resonance as well. It now populates
+the inner ring, with separate outer-ring control. Extra winding begins
+outside the bar tips. The short waves modulate the stellar stream and
+the outer cold component tapers faster than the hot disc. The population
+normalisers redistribute light within the same budget.
+
+In NGC 7479 the outer r quartile ratio goes from 2.72 to 3.71 (Legacy
+3.70). At 3.5h the median sector now runs faint. The 1.5–3h ratio
+overshoots at 3.76 versus 2.84. The normalised opposite-pixel residual
+falls from .227 to .207 versus .371. The left stream still needs more
+breaks. Avoid inferring a better asymmetry match from higher contrast. At 3h the median
+absolute difference of opposite sector fluxes divided by the median
+sector flux is .648 / .344 / .284 (Legacy / before / after). At
+3.5h the median sector magnitudes are 24.52 / 24.59 / 24.95.
+Across all twelve hosts the outer r quartile ratio is 2.19 / 2.20 /
+2.82, so the NGC 7479 gain does not generalise to the full sample.
+
+#### Where the outer r−z discrepancy arises
+
+The [DR10 cutout documentation](https://www.legacysurvey.org/dr10/description/)
+places the camera boundary at declination 32.375°. All twelve model
+captures use DECam, while seven references are BASS/MzLS. Their matched
+3h median r−z is .099. Each of the seven is bluer than every southern
+field (median .503). The separation grows from .134 mag at 0.5h to
+.404 at 3h. In sky.csv the raw survey frames for gallery indices 84,
+88 and 89 have negative median z after corner subtraction at 4–4.5h
+while r stays positive. This cannot be a physical stellar colour.
+
+The survey [documents a northern Mosaic-3 subtraction problem](https://b.legacysurvey.org/dr9/issues/)
+in extended galaxy z photometry. The [stellar transformations](https://www.legacysurvey.org/dr9/description/)
+give a north-minus-south r−z shift of about +.017 mag at PS1 g−i = 1,
+with the opposite sign to the measured offset. This is a scale check
+for continuum light, not an emission-line transformation. The raw survey
+median is .198 before matched seeing, background and noise, then .176.
+The discrepancy therefore predates replay. The sample supports a northern
+background bias but cannot separate all camera, sky and population effects
+without independent z imaging of these galaxies.
+
+In outer.csv the radial diagnostic subtracts the median 3.4–3.9h flux
+from 2.5–2.8h separately in each band before taking the colour. The
+azimuthal diagnostic subtracts the faintest r quartile from the brightest
+at 3 ± .125h using the same pixels in both bands. Both cancel a spatially
+constant sky term, and both change the population mixture. They do not
+recover the absolute colour of the faint disc. In particular NGC 7479
+itself is redder than the revised model at 3h (.436 versus .352).
+A global reduction in age, metallicity or thick-disc light to fit the
+pooled absolute colour would worsen that discrepancy.
+
+| Median r−z across hosts | Legacy | Before | After |
+| --- | ---: | ---: | ---: |
+| 3h, prior to observation replay | .198 | .397 | .400 |
+| 3h, matched | .176 | .403 | .410 |
+| Radial difference | .396 | .418 | .414 |
+| Azimuthal difference | .378 | .376 | .347 |
+| Northern fields, matched | .099 | .399 | .408 |
+| Southern fields, matched | .503 | .422 | .418 |
+
+#### Interactive generation
+
+Chrome's mobile CPU profile put base-star generation, record packing,
+vertical sampling, spur evaluation and merger deformation ahead of
+buffer uploads. The default live model now builds one full catalogue at
+a time in a worker. Newer changes coalesce while a job runs. During a
+drag or playback, the last completed sample can display while the next
+is built. Settled requests require the exact key. Explicit renders,
+readbacks and non-default experiment configurations retain synchronous
+generation. Worker failure falls back to the same full-resolution code.
+
+Recent macro and point catalogues have separate per-renderer histories
+of at most 12 entries, with 20 and 24 MiB limits on their respective
+packed buffers. These limits exclude scene tables and worker memory.
+The worker adds roughly 12.6 MB of uncompressed JavaScript. Foreground
+counts and dust sampling can reuse resolved stellar records outside a
+merger. Identical resident stars at the same offset skip upload. Changes
+to positions still require culling and sorting. There is no GPU
+catalogue generator or reduction of the sampling budget.
+
+Use `node tools/perf/stellar-edits.mjs URL` against production previews
+and repeat with `FRESH=1`, which changes physical scale each iteration
+to force unseen inputs. The latter includes the scale change in the cost.
+Discard iteration 0 and the warm scene, leaving 24 edits per run per
+viewport. Report time through settled GPU completion. The 390×844
+Chrome run uses DPR 3 and fourfold CDP CPU throttling. This does not
+emulate mobile GPU speed or guarantee identical throttling in workers.
+
+| Production preview, median / p90 ms | Before | After |
+| --- | ---: | ---: |
+| Mobile repeat | 205 / 298 | 31 / 40 |
+| Mobile fresh | 181 / 286 | 73 / 111 |
+| Desktop repeat | 68 / 97 | 30 / 37 |
+| Desktop fresh | 65 / 102 | 67 / 100 |
+
+Both runs used the same host, one pass per build, before then after.
+All 24 repeated and 17 of 24 fresh mobile edits finished below 100 ms.
+Fresh isolated edits reached 66 / 91 ms and merger edits 107 / 122 ms.
+The macro stellar budget stayed at 8400. Cold startup remains expensive.
+The first mobile merger took 1.52–1.59 seconds before and 1.61–2.05
+seconds after, included in the CSVs as iteration zero.
+
+#### Regression measurements
+
+The HST knots sweep formerly treated the stretched blue display mean as
+flux. At fixed detector noise, knots 0 → .04 changed the mean from 45.68
+to 45.60 with dust .74, while the integrated third band at the scene
+tap rose from 922.65 to 926.93. Without dust the same numbers were 48.39
+to 48.31 and 1159.78 to 1166.27. The browser test checks physical
+brightening at the linear tap across the entire sweep and preserves
+the two display discontinuity limits either side of .14.
+
+The revised knots check passed. The gallery then failed its existing
+16.67 ms frame-time requirement. At 1440×900 the GPU-synchronised
+orbit, deep zoom and flight measurements were 45.31, 163.78 and
+37.38 ms per frame, with CPU times of 1.76, 4.34 and 2.00 ms.
+These are separate from the edit benchmark. The renderer still misses
+60 fps on this machine.
