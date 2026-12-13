@@ -101,7 +101,7 @@ export function generateSurpriseGalaxy(
       p.pitchDeg = 9 + 12 * gas + 14 * u[9]!;
       p.bar = u[10]! < .25 + .14 * massive - .11 * gas - .035 * epoch
         ? .35 + .46 * u[11]! + .12 * massive : 0;
-      p.barLen = .55 * (.65 + .42 * massive + .48 * p.bar + .5 * u[12]!);
+      p.barLen = .55 * (.50 + .34 * massive + .36 * p.bar + .4 * u[12]!);
       p.bpPseudobulge = p.bar * (u[13]! < .05 + .82 * massive ? .8 : 0);
       // Nair & Abraham face-on flags: inner ~37/13 percent barred/unbarred.
       // Separate relic OLR and inner populations with a shared bar history.

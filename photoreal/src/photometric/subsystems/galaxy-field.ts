@@ -279,7 +279,10 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   const equilibrium = isolated && !params.collisionalRing && !params.polarRing && !params.ramPressure;
   const model = new GalaxyPotential(galaxyInput(params, equilibrium && USE_GAS_FIELD));
   const potential = USE_GALAXY_POTENTIAL ? model : null;
-  const pitchRad = potential?.pitchRad ?? Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
+  const requested = Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
+  // Where the molecular model supplies a rotation curve, partially
+  // couple the pattern to its swing pitch. G1b carries its own residual.
+  const pitchRad = potential?.pitchRad ?? (model.profiles ? .8 * requested + .2 * model.pitchRad : requested);
   const tanPitch = Math.tan(pitchRad);
 
   // Combine params.vary AND params.flocc continuously so the Flocculence slider is NEVER dead!
