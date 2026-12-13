@@ -43,8 +43,7 @@ export function quantile(cdf: Float64Array, u: number) {
   return { index: lo, fraction: (u - start) / (cdf[lo]! - start || 1) };
 }
 
-// Persistent mass ranks. The pooled truncated spectrum is an approximation
-// to the disc mixture. Draw positions from molecular mass, independently of
+// Persistent ranks. Draw positions from molecular mass, independently of
 // the numerical grid and of how many lower-mass objects fit in this tier.
 // The OB draw and GMC catalogue share a finite prefix. Reuse its
 // coordinates for this immutable gas pattern only. A new edit gets a
@@ -71,15 +70,27 @@ export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) 
   return site;
 }
 
+// Model a smaller bound fraction in low-pressure gas away from a
+// compression front. The transition in Msun/pc² and the half-mass floor
+// are soft priors. The rest contributes to the diffuse H2 column.
+export function boundFraction(sigma: number, ridge: number) {
+  return 1 - .5 * (1 - ridge) * (1 - smoothstep01(20, 65, sigma));
+}
+
 export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: number) {
   const t = field.tables;
-  const mf = spectrum(.75, Infinity);
-  const scale = 1 / (mf.norm * t.mH2);
+  const arm = spectrum(1, Infinity), interarm = spectrum(0, Infinity);
   const clouds = [];
   for (let i = 0; i < count; i++) {
     const { r, phi, e, ridge, bend } = molecularSite(field, i, seed);
-    const mass = p.massLo * (mf.end + (i + .5) * scale) ** (1 / (mf.gamma + 1));
+    // Invert N(>M) per unit molecular mass at the shared OB rank.
+    // Sites already sample H2, so the same fraction of ranks and of
+    // mass belongs to each environment. Unresolved mass stays diffuse.
+    const confinement = smoothstep01(.35, .95, ridge);
+    const mf = confinement === 0 ? interarm : confinement === 1 ? arm : spectrum(confinement, Infinity);
     const sigma = cloudSigma(verticalAt(t.vertical, r).pMid, e);
+    const reservoir = t.mH2 * boundFraction(sigma, ridge);
+    const mass = p.massLo * (mf.end + (i + .5) / (mf.norm * reservoir)) ** (1 / (mf.gamma + 1));
     const radius = Math.sqrt(mass / (Math.PI * sigma));
     // PHANGS-ALMA (Rosolowsky+21): roughly a factor two scatter
     // about median virial parameters 1.2 (arm) and 1.4 (interarm).

@@ -67,7 +67,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const sheet = cold || phase === 'H2' || phase === 'cloud';
     // Reserve coherent shear for material captured by a front.
     const aligned = smoothstep01(.40, .94, ridge);
-    const loose = phase === 'cloud' ? 1.45 : 1.91;
+    const loose = 1.08 + .28 * random(seed, i, 12);
     const aspect = loose + (p.aspect - loose) * aligned;
     let stretch = Math.sqrt(aspect);
     if (!sheet) {
@@ -105,7 +105,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Values >= 2 tag physical dust in the packed microDetail lane.
     // Keep the resolved front's variance. Diffuse gas averages
     // over more independent turbulent cells along the sightline.
-    const detail = 2 + columnSigma(mach) * (sheet ? .32 + .29 * ridge : .24);
+    const detail = 2 + columnSigma(mach) * (sheet ? .065 + .65 * aligned : .20);
     splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
     mDust += dust;
     if (phase === 'HI') mHI += gas;
@@ -123,10 +123,13 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const shell = (shells.get(i) ?? 0) * pc;
     // Dispersed material samples an association envelope. The
     // surrounding dust spreads at the molecular velocity dispersion
-    // for a uniform spread of ages around the mean (σ = t/√12),
-    // except where confined by a shock.
+    // up to the cloud lifetime unless confined by a shock.
     const drift = 1000 * dispersionH2(c.r / t.profiles.r25) * p.lifetime / MYR_PER_KPC_PER_KMS;
-    const width = Math.hypot(p.cloudWidth * c.radius, shell / Math.sqrt(3), (1 - c.ridge) * drift / Math.sqrt(12));
+    // A factor of two either side of the pressure radius. Outside
+    // fronts, older dispersed associations dominate the covering area.
+    const size = p.cloudWidth * c.radius * 2 ** (2 * random(seed, i, 13) - 1);
+    const dispersed = (1 - c.ridge) * drift * (.12 + .78 * random(seed, i, 14) ** .4);
+    const width = Math.hypot(size, shell / Math.sqrt(3), dispersed);
     add(i, 'cloud', c.index, c.r, c.phi, c.mass, c.mass * dg * (1 - t.ep), width, c.ridge, c.bend);
   }
   const cloudDust = mDust;
@@ -168,10 +171,11 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const { phi, ridge, bend } = sheet ? shockSite(field, r, angle, random(seed, i, 10) < .42, age, (i >> 1) % 2)
         : { phi: angle, ridge: 0, bend: 0 };
       const surface = phase === 'HI' ? t.profiles.sigmaHI(r) : t.profiles.sigmaH2(r);
-      // Retain the extended atomic foreground. Only the molecular
-      // sheets fragment into narrower strands with a range of widths.
-      const filling = phase === 'H2' ? .125 + (1 - ridge) * .21 * random(seed, i, 11) ** 2
-        : sheet ? .245 - .10 * ridge : 1;
+      // Unconfined parcels represent overlapping unresolved material.
+      // A shock reduces the covering area of both cold phases.
+      const loose = 1 - smoothstep01(.35, .95, ridge);
+      const filling = sheet ? (phase === 'H2' ? .078 : .12) +
+        loose * (.32 + .27 * random(seed, i, 11)) : 1;
       const width = p.sheetWidth * filling *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;

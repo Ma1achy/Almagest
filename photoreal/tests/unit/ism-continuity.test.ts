@@ -252,10 +252,31 @@ describe('gas-backed catalogue', () => {
         mol[k]! += r * gas.sigma('H2', r, phi);
       }
     }
-    for (const s of emitGasFieldDust(gas, 4600, 1).splats) {
+    const resolved = [0, 0], molecular = [0, 0];
+    const peaks: number[][] = [[], []];
+    const gmc = [0, 0];
+    const catalogue = emitGasFieldDust(gas, 4600, 1);
+    for (const [i, s] of catalogue.splats.entries()) {
       const r = Math.hypot(s.x, s.y) * scale;
-      if (r >= lo && r < hi) mass[arm(r, Math.atan2(s.y, s.x))]! += s.tau * columnArea(s.sx, s.sy, s.sz);
+      if (r < lo || r >= hi) continue;
+      const k = arm(r, Math.atan2(s.y, s.x));
+      const dust = s.tau * columnArea(s.sx, s.sy, s.sz);
+      mass[k]! += dust;
+      peaks[k]!.push(s.tau);
+      if (s.phase === 'cloud') {
+        gmc[k]! += catalogue.diagnostics.clouds[i]!.mass;
+        resolved[k]! += dust;
+      }
+      if (s.phase === 'cloud' || s.phase === 'H2') molecular[k]! += dust;
     }
+    const share = gmc[0]! / (gmc[0]! + gmc[1]!);
+    const median = peaks.map(a => a.sort((x, y) => x - y)[Math.floor(a.length / 2)]!);
+    console.log(name, 'interarm share of GMC mass', share, 'median packet tau', median,
+      'resolved fractions of molecular and total dust', resolved[0]! / molecular[0]!, resolved[0]! / mass[0]!);
+    expect(median[0]!).toBeLessThan(.5 * median[1]!);
+    expect(share).toBeGreaterThan(.10);
+    expect(share).toBeLessThan(.40);
+    expect(resolved[0]! / molecular[0]!).toBeLessThan(.5);
     for (const values of [mol, mass]) {
       const contrast = values[1]! / values[0]! * area[0]! / area[1]!;
       console.log(name, values === mol ? 'H2' : 'dust', contrast);
@@ -312,8 +333,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', 'aa20239c244b3db67aa9c984859fbaf19c8027ebe8215c25280c172a1a479598'],
-    ['barred', 'f6ce4c8544334741b74f282e642248dc033017de570a7c18f1c3621e2f55186b'],
+    ['spiral', '53d15410cc3c3bbbac4f905d5802fee841ce17e60b90a9bf5e9e35ab26a2e7ce'],
+    ['barred', 'd0ef36595e65afe98b929eaec9d84b9213f66624e898c1981425be638f6ba7a5'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
