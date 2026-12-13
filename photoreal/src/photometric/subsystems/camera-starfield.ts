@@ -188,9 +188,14 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
         const phi = ((ip + 0.5) * 2.0 * Math.PI) / VOL_NPHI;
         const cx = r * Math.cos(phi);
         const cy = r * Math.sin(phi);
+        // Arm, shock and spur phases are independent of height.
+        const column = {
+          stars: evalSpiralResponse(ctx, r, phi, 0),
+          gas: evalSpiralResponse(ctx, r, phi, evalSpiralKinematics(ctx, r).dustPhaseRad),
+        };
         for (let iz = 0; iz < VOL_Z.length; iz++) {
           const cz = VOL_Z[iz]!;
-          const loc = evalLocalGalaxyDensity3D(ctx, cx, cy, cz);
+          const loc = evalLocalGalaxyDensity3D(ctx, cx, cy, cz, null, column);
           if (loc.totalDens <= 1e-6 && loc.dustDens <= 1e-6) continue;
           const m = area * dZ[iz]! * norm;
           if (!map) {
@@ -277,6 +282,7 @@ export function evalLocalGalaxyDensity3D(
   y: number,
   z: number,
   mergerVol?: MergerDensityVolume | null,
+  column?: Record<'stars' | 'gas', ReturnType<typeof evalSpiralResponse>>,
 ): { totalDens: number; bulgeDens?: number; sfFrac: number; dustDens: number; tangAngle: number } {
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') {
@@ -319,7 +325,7 @@ export function evalLocalGalaxyDensity3D(
     const vert = Math.exp(-Math.abs(dz) / hz);
     const dustRadial = ctx.gas ? 0 : Math.exp(-rCyl / (LOCAL_DUST_RD_RATIO * SCENE_RD));
     const radial = ctx.potential || ctx.gas ? Math.exp(-rCyl / SCENE_RD) : dustRadial;
-    const sp = evalSpiralResponse(ctx, rCyl, phi, 0);
+    const sp = column?.stars ?? evalSpiralResponse(ctx, rCyl, phi, 0);
     tangAngle = sp.tangentAngle;
     const barGap = evalBarSweptGap(ctx, x, y);
     const armMod =
@@ -357,8 +363,7 @@ export function evalLocalGalaxyDensity3D(
       dustD = localDust(ctx, x, y, z) / (ctx.gas.referenceDensity || localDust(ctx, SCENE_RD, 0, 0) || 1);
     } else {
       const hzDust = Math.max(p.thick * 0.24, 0.009);
-      const kin = evalSpiralKinematics(ctx, rCyl);
-      const spDust = evalSpiralResponse(ctx, rCyl, phi, kin.dustPhaseRad);
+      const spDust = column?.gas ?? evalSpiralResponse(ctx, rCyl, phi, evalSpiralKinematics(ctx, rCyl).dustPhaseRad);
       dustD +=
         p.dust *
         (1.0 - ctx.wEllip) *
@@ -841,7 +846,17 @@ function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
 export class CameraStarfieldRefiner {
   private modelKey = '';
   private ctx: GalaxyStructureContext | null = null;
-  private mergerVol: MergerDensityVolume | null = null;
+  // The global view draws the mapped base catalogue without querying
+  // octree density. Construct the identical grid on its first real query.
+  private volume: MergerDensityVolume | null = null;
+  private buildVolume: (() => MergerDensityVolume) | null = null;
+  private get mergerVol() {
+    if (this.buildVolume) {
+      this.volume = this.buildVolume();
+      this.buildVolume = null;
+    }
+    return this.volume;
+  }
   private anchorBuckets = new Map<number, ClusterNebulaAnchor[]>();
   private readonly anchorGridInv = 1.0 / 0.35; // 0.35 u 3D spatial anchor buckets
 
@@ -876,7 +891,8 @@ export class CameraStarfieldRefiner {
     this.lastPoseKey = '';
     this.lastMemoStats = null;
     this.buildAnchorSpatialGrid(ctx.anchors);
-    this.mergerVol = isDynamicalMergerEnabled(ctx.params) ? sceneDensityVolumeFor(ctx.params) : null;
+    this.volume = null;
+    this.buildVolume = isDynamicalMergerEnabled(ctx.params) ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
 
   /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `lod-worker.ts`. */
@@ -1137,7 +1153,7 @@ export class CameraStarfieldRefiner {
       p.subjectMode === 'artefact' ||
       resolvedStarLum1e6LsunR <= 0
     ) {
-      this.mergerVol = null;
+      this.volume = this.buildVolume = null;
       this.baseStarsBuf = new Float32Array(new ArrayBuffer(0));
       this.baseStarCount = 0;
       return { baseStars: this.baseStarsBuf, baseCount: 0 };
@@ -1148,7 +1164,8 @@ export class CameraStarfieldRefiner {
       // canonical frame and pushed through its deformation map, exactly like its macro splats.
       const scene = buildGalaxyScene(p);
       const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics));
-      this.mergerVol = buildSceneDensityVolume(scene, ctxs);
+      this.volume = null;
+      this.buildVolume = () => buildSceneDensityVolume(scene, ctxs);
       const parts = scene.galaxies.map((g, gi) =>
         generateBaseStars(
           ctxs[gi]!,
@@ -1178,7 +1195,7 @@ export class CameraStarfieldRefiner {
       return { baseStars: this.baseStarsBuf, baseCount: total };
     }
 
-    this.mergerVol = null;
+    this.volume = this.buildVolume = null;
     const gen = generateBaseStars(ctx, resolvedStarLum1e6LsunR, p.nStellar, 1);
     this.baseStarsBuf = gen.buf;
     this.baseStarCount = gen.count;
