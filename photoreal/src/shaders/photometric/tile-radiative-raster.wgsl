@@ -52,7 +52,22 @@ fn resolved_share(star: vec3f, foreground: vec3f, neighbours: vec3f) -> f32 {
   return smoothstep(3., 7., signal * inverseSqrt(max(variance,1e-20)));
 }
 
-// Cubic B-spline assignment is a four-box convolution. Translated
+/*gas*/// A hard cutoff at T = 1e-2 dropped all light behind it. Toward the
+// bright bulge that was a one-pixel step to black, jagged along the
+// dust texture: the owner's "cliff". Fade the light still to come to
+// zero over the next decade of the clearest channel instead, so the
+// image and the transmittance behind it (field galaxies) stay continuous.
+// Light in front of T = 1e-2 is unchanged. The linear readbacks keep
+// their own cutoff. Toward the centre at a 10 degree field this costs
+// about a fifth more raster time, and less than a tenth at 68 degrees.
+fn attenuate(physical: ptr<function, vec3f>, step: vec3f, fade: bool) -> vec3f {
+  *physical *= step;
+  let t = *physical;
+  let reach = smoothstep(-6.9077553, -4.6051702, log(max(max(t.x, max(t.y, t.z)), 1e-30)));
+  return t * select(1., reach, fade);
+}
+
+/*endgas*/// Cubic B-spline assignment is a four-box convolution. Translated
 // weights sum to one and have variance 1/3 px² at every subpixel phase.
 // In particular a centred star still illuminates the adjacent pixels.
 fn stellar_weight(offset: f32) -> f32 {
@@ -317,11 +332,14 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   var crowded_rgb = vec3f(0);
   var accum_rgb = vec3<f32>(0.0);
   var trans_rgb = vec3<f32>(1.0);
-  var accum_tau_v: f32 = 0.0;
+/*gas*/  var physical_rgb = trans_rgb;
+/*endgas*/  var accum_tau_v: f32 = 0.0;
   var overdraw: f32 = 0.0;
 
-  let opaque_thresh = select(1.5e-3, 1.0e-2, present_mode == 1u);
-  var base: u32 = 0u;
+/*gas*/  // The display fades light behind the cutoff instead (see attenuate).
+  let opaque_thresh = select(1.5e-3, 1e-7, present_mode == 1u);
+/*endgas*//*legacy:  let opaque_thresh = select(1.5e-3, 1.0e-2, present_mode == 1u);
+*/  var base: u32 = 0u;
   while (base < tile_cnt) {
     let batch_len = min(CHUNK_SIZE, tile_cnt - base);
     let pixel_alive = inside && max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z)) > opaque_thresh;
@@ -860,8 +878,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 }
               }
               accum_rgb = accum_rgb + trans_rgb * (cloud_emit_rgb * phi + inscatter_rgb);
-              trans_rgb = trans_rgb * tr_step;
-              accum_tau_v = accum_tau_v + dtau_v;
+/*gas*/              trans_rgb = attenuate(&physical_rgb, tr_step, present_mode == 1u);
+/*endgas*//*legacy:              trans_rgb = trans_rgb * tr_step;
+*/              accum_tau_v = accum_tau_v + dtau_v;
             } else {
               accum_rgb = accum_rgb + trans_rgb * cloud_emit_rgb;
             }
@@ -956,8 +975,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let tau_rgb = tau_v * k_ext;
             let phi = self_atten_phi(tau_rgb);
             accum_rgb = accum_rgb + trans_rgb * emit_rgb * phi;
-            trans_rgb = trans_rgb * exp(-min(tau_rgb, vec3<f32>(30.0)));
-            accum_tau_v = accum_tau_v + tau_v;
+/*gas*/            trans_rgb = attenuate(&physical_rgb, exp(-min(tau_rgb, vec3<f32>(30.0))), present_mode == 1u);
+/*endgas*//*legacy:            trans_rgb = trans_rgb * exp(-min(tau_rgb, vec3<f32>(30.0)));
+*/            accum_tau_v = accum_tau_v + tau_v;
           } else {
             accum_rgb = accum_rgb + trans_rgb * emit_rgb;
           }
