@@ -1,3 +1,4 @@
+import { exposureLimits, shutter } from '../photometric/observe/exposure';
 import { incidentStop } from '../photometric/imax-meter';
 import { cineSeconds, lensChoices, type ImaxId } from '../../data/devices/imax';
 import { presentationSettings } from '../graph/press';
@@ -5,7 +6,7 @@ import { stageFor } from '../graph/observe';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
-import { reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
+import { type FilmId, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
@@ -21,6 +22,7 @@ type Range = [number, number, number];
 interface Settings {
   unit?: string;
   range?: Range;
+  deviceRange?: () => Range;
   options?: Record<string, Value>;
   groups?: Record<string, string>;
   help?: string;
@@ -262,23 +264,36 @@ export function createSchema(session: RendererSession, actions: {
     else Object.assign(obs,{exposureProgram:'M',iso:800,exposureTimeSec:cineSeconds,stackCount:1});
   }});
   add('alexaLong','Try a tracked stack',{visibleWhen:alexa,action:()=>{
-    Object.assign(obs,{exposureProgram:'M',iso:800,exposureTimeSec:30,stackCount:32,apertureDiameterM:undefined});
-  },help:'Simulate 32 aligned 30 s frames on a tracking mount.'});
-  o('filmAperture','Aperture',{range:[1.8,22,.1],write:value=>{
+    Object.assign(obs,{exposureProgram:'M',iso:800,exposureTimeSec:cineSeconds,stackCount:1440,apertureDiameterM:undefined});
+  },help:'30 s total at 24 fps with a 180° shutter, aligned on a tracking mount.'});
+  o('filmAperture','Aperture',{range:[1.8,22,.1],
+    deviceRange:()=>{
+      const f=filmDevice(onFilm()?obs.filmDevice as FilmId:'portra').lens.fRange!;
+      return [f[0]!,f[1]!,.1];
+    },write:value=>{
       if (!obs.filmDevice || obs.filmDevice==='telescope') return;
       const [lo,hi]=filmDevice(obs.filmDevice).lens.fRange!;
       obs.filmAperture=Math.min(hi!,Math.max(lo!,Number(value)));
     },unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
-    visibleWhen:()=>onFilm() && !instant() && obs.filmDevice !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
+    visibleWhen:()=>onFilm() && !obs.surveyReplay && !instant() && obs.filmDevice !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
-    visibleWhen:()=>onFilm() && (!automatic() || priority()==='Tv'),read:()=>obs.filmSeconds ?? 1/60,
+    deviceRange:()=>{
+      const {body}=filmDevice(onFilm()?obs.filmDevice as FilmId:'portra');
+      return [body.shutterS![0]!,body.bulb || obs.filmTracking ? 360000 : body.shutterS![1]!,.001];
+    },
+    write:value=>{
+      if (!obs.filmDevice || obs.filmDevice==='telescope') return;
+      const {body}=filmDevice(obs.filmDevice);
+      obs.filmSeconds=Math.max(body.shutterS![0]!,Math.min(Number(value),body.bulb || obs.filmTracking ? 360000 : body.shutterS![1]!));
+    },visibleWhen:()=>onFilm() && !obs.surveyReplay && (!automatic() || priority()==='Tv'),read:()=>obs.filmSeconds ?? 1/60,
     caption:()=> (obs.filmDevice && obs.filmDevice!=='telescope' &&
       reciprocityWarning(filmDevice(obs.filmDevice).stock,obs.filmSeconds ?? 1/60)) ||
       (automatic() ? session.renderer.filmReading ?? 'Metering…' :
       instant() ? 'Modified SX-70 · f/8' : obs.filmDevice === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds')});
-  o('filmTracking','Track the stars',{read:()=>obs.filmTracking ?? false,
+  o('filmTracking','Track the stars',{lockedWhen:()=>!!obs.surveyReplay,read:()=>obs.filmTracking ?? false,
     help:'Compensates for Earth’s rotation. Without tracking, stars drift at 15 arcseconds per second at the equator.'});
   add('filmLong','Try a tracked exposure',{action:()=>{
+    delete obs.surveyReplay;
     obs.filmTracking = true;
     obs.filmAutomatic = false;
     if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmAperture = filmDevice(obs.filmDevice).lens.fRange![0];
@@ -320,18 +335,27 @@ export function createSchema(session: RendererSession, actions: {
     const cam = instrument();
     return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec) : cam;
   };
+  const limits=()=>exposureLimits(instrument());
   o('apertureDiameterM', 'Aperture', {range: [.002, 2000, .0001], logarithmic:true, unit: 'm',
-    write:value=>{obs.apertureDiameterM=alexa() ? Math.max(.05/22,Math.min(.05/2.8,Number(value))) : Number(value);},
-    lockedWhen:()=>!alexa() && instrument().presetId!=='ideal_space' || !!obs.exposureProgram && !['M','Av'].includes(obs.exposureProgram),
+    deviceRange:()=>limits().eye ? [.002,.007,.0001] : alexa() ? [.05/22,.05/2.8,.00001] : [.00001,2000,.00001],
+    write:value=>{obs.apertureDiameterM=limits().eye ? Math.max(.002,Math.min(.007,Number(value))) : alexa() ? Math.max(.05/22,Math.min(.05/2.8,Number(value))) : Number(value);},
+    lockedWhen:()=>!limits().programmable && !limits().eye || !obs.exposureProgram || !['M','Av'].includes(obs.exposureProgram),
     help: 'The entrance pupil is fixed on survey cameras. Use M or Av on Ideal or ALEXA to change it.',
     read: () => obs.apertureDiameterM ?? effectiveInstrument().apertureDiameterM});
   o('exposureTimeSec', 'Shutter time', {range: [.001, 3600, .001], logarithmic: true, unit: 's',
-    visibleWhen:()=>!obs.exposureProgram || ['M','Tv'].includes(obs.exposureProgram),
+    visibleWhen:()=>!!obs.exposureProgram && ['M','Tv'].includes(obs.exposureProgram),
+    deviceRange:()=>[limits().min,shutter(instrument(),limits().max),limits().frame],
+    write:value=>{obs.exposureTimeSec=shutter(instrument(),Number(value));},
+    caption:()=>limits().min+'–'+shutter(instrument(),limits().max)+' s per frame',
     help: 'Seconds per exposure in each band.',
     read: () => obs.exposureTimeSec ?? effectiveInstrument().exposureTimeSec});
-  o('iso','ISO',{range:[100,102400,1], logarithmic:true,read:()=>obs.iso??100,
-    visibleWhen:()=>!!obs.exposureProgram && obs.exposureProgram!=='Auto'});
-  o('stackCount', 'Stacked exposures', {range: [1, 4096, 1], logarithmic:true, help:'Combine repeated exposures to reduce noise.', read: () => obs.stackCount ?? effectiveInstrument().stackCount});
+  // ACS Instrument Handbook §7.6. Gain 2 is the calibrated setting.
+  o('gainEPerAdu','Gain',{unit:'e⁻/ADU',visibleWhen:()=>!onFilm() && instrument().presetId==='hst_acs' && obs.exposureProgram==='M',
+    options:{'0.5':.5,'1':1,'1.4':1.4,'2 (calibrated)':2},read:()=>obs.gainEPerAdu ?? 2});
+  o('iso','ISO',{range:[100,102400,1],deviceRange:()=>alexa()?[200,3200,1]:[100,102400,1], logarithmic:true,read:()=>obs.iso??(alexa()?800:100),
+    visibleWhen:()=>limits().programmable && !!obs.exposureProgram && obs.exposureProgram!=='Auto'});
+  o('stackCount', 'Stacked exposures', {range: [1, 4096, 1], logarithmic:true, help:'Combine repeated exposures to reduce noise.', visibleWhen:()=>onFilm() ? !automatic() && !obs.surveyReplay : !!obs.exposureProgram && obs.exposureProgram!=='Auto' && !limits().eye,
+    read: () => obs.stackCount ?? (onFilm() ? 1 : effectiveInstrument().stackCount)});
   tab = 'galaxy';
   section = 'Sky';
   o('observerLocation', 'Observer location', {help:'Set the observing site or use the instrument default.',options: {
@@ -355,7 +379,7 @@ export function createSchema(session: RendererSession, actions: {
   o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure),
     options: {'Centre weighted': 'centre_weighted', 'Evaluative': 'whole_frame', 'Spot': 'spot_galaxy'}});
   o('adaptationTimeSec', 'Adaptation', {help:'How quickly brightness follows changes in the scene.',visibleWhen: () => stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure), range: [.1, 4, .05], unit: 's'});
-  o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => finished() && !obs.exposureProgram && !obs.autoExposure, range: [.15, 4, .05], unit: '×'});
+  o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => finished() && (!!obs.pressProcessing || !obs.exposureProgram && !obs.autoExposure), range: [.15, 4, .05], unit: '×'});
   o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: finished, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
   const press = {kind:'artistic' as const, visibleWhen:()=>!!presentationSettings(obs)};
   o('pressShoulder','HDR compression',{...press,range:[1,12,.05],read:()=>presentationSettings(obs)?.shoulder??4});
@@ -441,7 +465,7 @@ export function createSchema(session: RendererSession, actions: {
     visibleWhen: () => !onFilm(), read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
   defaults.visibleWhen = fly;
   c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Scroll to adjust.'});
-  c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [25, 105, 1], unit: degrees, read: () => camera.fovYDeg ?? 55});
+  c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [.001, 105, .001], logarithmic:true, write:value=>session.setCamera({fovYDeg:Number(value)}), unit: degrees, read: () => camera.fovYDeg ?? 55});
   c('freeZeroGFly', 'Free roll', {read: () => !!camera.freeZeroGFly});
   o('motionBlurStrength', 'Motion blur', {range: [0, 1, .05], kind: 'artistic'});
   add('lock', 'Lock pointer', {transient: true, action: actions.togglePointerLock, caption: () => document.pointerLockElement ? 'Release pointer' : 'Lock pointer'});
@@ -468,7 +492,6 @@ export function createSchema(session: RendererSession, actions: {
   d('showMortonBricks', 'Morton bricks');
   d('showSplatEllipses', 'Splat ellipses');
   d('showAxesAndDustBox', 'Galactic axes');
-  d('showFlyReticle', 'Flight reticle');
   const hierarchy = session.renderer.getHierarchy();
   const setDepth = (v: Value) => hierarchy.setRuntimeConfig({maxLevel: Number(v)});
   add('maxHierarchyLevel', 'Split depth', {options: {'0': 0, '1': 1, '2': 2, '3': 3, '4': 4},

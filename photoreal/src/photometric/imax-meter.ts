@@ -26,6 +26,6 @@ export async function alexaSpot(session:RendererSession) {
   const rate=Math.max(1e-12,luminance*800*.85/12.5);
   const f=incidentStop(20*luminance,800,.85,2.8,22);
   // A tracked stack is aligned. Expose each frame independently.
-  const seconds=(session.obs.stackCount??1)>1 ? Math.min(3600,Math.max(.001,f*f/rate)) : cineSeconds;
+  const seconds=(session.obs.stackCount??1)>1 ? Math.min(358/7200,Math.max(5/21600,f*f/rate)) : cineSeconds;
   return {apertureDiameterM:.05/f,exposureTimeSec:seconds};
 }

@@ -15,7 +15,7 @@
 .body-camera .og-header button{flex:none;padding:6px 8px}
 .og-strip{display:flex;align-items:center;margin:8px 0}
 .og-strip button{padding:2px;font-size:11px;flex:1}
-.og-strip.modes{justify-content:space-between;gap:4px}
+.og-strip.modes{justify-content:space-between;gap:4px;flex-wrap:wrap}
 .og-strip.modes button{font-size:13px}
 .modes small{font-size:13px;color:var(--label);margin-right:auto}
 .og-help{margin:10px 0 5px}

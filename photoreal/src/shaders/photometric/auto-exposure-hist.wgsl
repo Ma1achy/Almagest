@@ -21,6 +21,10 @@ struct AutoExposureUniform {
   cfg2: vec4<f32>,
   // x = spot_cx_px, y = spot_cy_px, z = spot_radius_px, w = reset_snap (1 = immediate)
   cfg3: vec4<f32>,
+  response: vec4f, // xyz native well fractions per nMgy/s, w timing table
+  sky: vec4f,      // xyz background well fractions/s, w stack limit
+  timing: vec4f,   // frame interval, read overhead, preferred duration, reads
+
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
@@ -64,6 +68,11 @@ fn build_lum_histogram(
       let physical = u_ae.cfg0.x > 1.5;
       if (physical) {
         lum = dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x + u_ae.cfg2.z;
+      }
+      if (u_ae.cfg0.x >= 7.) {
+        // Meter the first channel to fill, including its sky pedestal.
+        let rates = em*u_ae.response.xyz + u_ae.sky.xyz;
+        lum = max(rates.x,max(rates.y,rates.z));
       }
       let p_f = vec2<f32>(f32(px), f32(py));
       let scr = vec2<f32>(f32(w_u), f32(h_u));
@@ -133,6 +142,57 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   // automatic camera controls. This virtual program line is our own.
   // State for physical modes = shutter seconds, f-number, cd/m², ISO.
   let program = u_ae.cfg0.x;
+  if (program >= 7.) {
+    var t = u_ae.cfg2.y;
+    var n = u_ae.cfg2.x;
+    var count = u_ae.timing.w;
+    if (program == 7.) {
+      // The upper bin edge bounds the 99.8th percentile. Exclude rare
+      // point sources while leaving headroom for unsampled structure.
+      var cumulative = 0u;
+      var peak = exp2(AUTO_EXPOSURE_MIN_LOG2);
+      for (var i=1u; i<64u; i++) {
+        cumulative += sh_counts[i];
+        if (f32(cumulative)>=.998*f32(active_w)) {
+          peak = exp2(mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,f32(i)/63.));
+          break;
+        }
+      }
+      let safe = .55/peak;
+      let longest = u_ae.cfg1.z;
+      let shortest = u_ae.cfg2.w;
+      var dose = min(safe,clamp(u_ae.timing.z,shortest,longest));
+      let minDose = shortest*pow(n/u_ae.cfg0.w,2.);
+      dose = max(dose,minDose);
+      if (u_ae.cfg3.w==0. && auto_exp_state[2]>0.) {
+        let tau = u_ae.cfg1.y * select(1.,1.15/.65,dose>auto_exp_state[2]);
+        dose = exp2(mix(log2(auto_exp_state[2]),log2(dose),1.-exp(-u_ae.cfg1.x/tau)));
+      }
+      let frame = u_ae.timing.x;
+      t = max(shortest,floor(min(dose,longest)/frame)*frame);
+      if (u_ae.response.w==1. && abs(t-.6)<.01) { t=.5; }
+      if (u_ae.response.w==2.) {
+        let times=array<f32,8>(.4,2.,6.,12.,30.,100.,200.,400.);
+        t=.4;
+        for (var i=1u; i<8u; i++) {
+          if (times[i]<=dose) { t=times[i]; }
+        }
+      }
+      n = clamp(n*sqrt(t/dose),n,u_ae.cfg0.w);
+      // Preserve the observing budget when shortening subs for bright
+      // cores. Include the cost of reading out each integration.
+      let budget = max(4.,count)*(min(longest,u_ae.cfg2.y)+u_ae.timing.y);
+      count = clamp(round(budget/(t+u_ae.timing.y)),1.,u_ae.sky.w);
+      auto_exp_state[2] = dose;
+    } else {
+      auto_exp_state[2] = t;
+    }
+    auto_exp_state[0] = t;
+    auto_exp_state[1] = n;
+    auto_exp_state[3] = count;
+    auto_exp_state[4] = count;
+    return;
+  }
   if (program > 1.5) {
     var sum = 0.0;
     var logs = 0.0;
@@ -153,6 +213,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     if (u_ae.cfg3.w==0. && auto_exp_state[2]>0.) {
       L = exp2(mix(log2(auto_exp_state[2]),log2(L),1.-exp(-u_ae.cfg1.x/u_ae.cfg1.y)));
     }
+    let cinema = u_ae.response.w==1.;
     let base = u_ae.cfg2.x;
     var N = base;
     var t = u_ae.cfg2.y;
@@ -167,12 +228,19 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
         N = clamp(sqrt(rate*preferred),u_ae.cfg0.z,u_ae.cfg0.w);
       }
       if (program != 5.) { t = clamp(N*N/rate,u_ae.cfg2.w,u_ae.cfg1.z); }
-      if (program == 2.) { iso = clamp(12.5*N*N/(L*t),100.,102400.); }
+      if (program == 2.) { iso = clamp(12.5*N*N/(L*t),select(100.,200.,cinema),select(102400.,3200.,cinema)); }
     }
     auto_exp_state[0]=t;
     auto_exp_state[1]=N;
     auto_exp_state[2]=L;
     auto_exp_state[3]=iso;
+    // Choose the smallest stack reaching S/N 40 at the metered key.
+    // ISO changes the displayed level, never the photon budget.
+    let duration=t*pow(base/N,2.);
+    let source=max(1e-8,(L/1.08e-4-u_ae.cfg2.z)*u_ae.response.x*duration);
+    let variance=source+u_ae.response.y*duration+u_ae.response.z;
+    let required=ceil(1600.*variance/(source*source));
+    auto_exp_state[4]=max(u_ae.timing.w,clamp(required,1.,u_ae.sky.w));
     return;
   }
 

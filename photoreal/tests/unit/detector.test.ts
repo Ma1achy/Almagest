@@ -1,3 +1,4 @@
+import {exposureLimits,shutter} from '../../src/photometric/observe/exposure';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import detector from '../../src/shaders/photometric/sky-and-lensing/hash.wgsl?raw';
@@ -133,4 +134,34 @@ it('limits the Ideal Auto pupil at wide angles without changing the telescope or
   expect(wide.focalLengthM / wide.apertureDiameterM).toBeGreaterThan(1);
   expect(resized.apertureDiameterM).toBeCloseTo(2 * wide.apertureDiameterM, 10);
   expect(idealCamera(base, { ...obs, apertureDiameterM: .01 }, 540).apertureDiameterM).toBe(.01);
+});
+
+
+it('cannot get a clean 22.5 AB mag/arcsec² patch in one 0.2 s Ideal wide-angle read',()=>{
+  const cam=idealCamera(PHYSICAL_CAMERA_PRESETS.ideal_space,
+    {...makeDefaultObs(),exposureProgram:'M',exposureTimeSec:.2,stackCount:1},250);
+  const photo=(seconds:number)=>evaluateDetectorElectronsAndSnr(
+    {...cam,exposureTimeSec:seconds},250**2,1,1);
+  expect(cam.apertureDiameterM).toBeCloseTo(.00644,5);
+  expect(photo(.2).signalElectrons).toBeCloseTo(1.72,1);
+  expect(photo(1200).signalElectrons).toBeGreaterThan(10000);
+});
+
+
+it('round-trips legal manual integrations for every detector and snaps only to available read times',()=>{
+  for (const device of Object.values(PHYSICAL_CAMERA_PRESETS)) {
+    const {min,max}=exposureLimits(device);
+    expect(shutter(device,0),device.presetId).toBeCloseTo(min,6);
+    expect(shutter(device,Infinity),device.presetId).toBeLessThanOrEqual(max+1e-9);
+    for (const t of [min,device.exposureTimeSec,max]) {
+      const selected=shutter(device,t);
+      expect(shutter(device,selected),device.presetId).toBe(selected);
+    }
+  }
+  const c=PHYSICAL_CAMERA_PRESETS;
+  expect(shutter(c.human_eye,1)).toBe(.2);
+  expect(shutter(c.hst_acs,1000)).toBe(1000);
+  expect(shutter(c.hst_wfc3_uvis,.6)).toBe(.5);
+  expect(shutter(c.jwst_nircam,23)).toBe(21.474);
+  expect(shutter(c.spitzer_irac,90)).toBe(100);
 });

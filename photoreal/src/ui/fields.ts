@@ -48,7 +48,7 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       if (c.help) input.setAttribute('aria-describedby', 'hint-' + c.id);
     }
     if (c.range) {
-      const [min, max, step] = c.range;
+      let [min, max, step] = c.range;
       const slider = element('input');
       slider.type = 'range';
       associate(slider);
@@ -88,6 +88,11 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       };
       row.append(slider, value);
       sync.push(() => {
+        if (c.deviceRange) {
+          [min,max,step]=c.deviceRange();
+          Object.assign(value,{min,max});
+          if (!log) Object.assign(slider,{min,max,step});
+        }
         slider.disabled = value.disabled = c.lockedWhen?.() ?? false;
         const v = Number(read());
         slider.value = String(log ? Math.log(clamp(v) / min) / Math.log(max / min) * 10000 : v);

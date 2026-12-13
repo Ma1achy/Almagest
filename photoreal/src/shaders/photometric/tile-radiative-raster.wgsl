@@ -24,7 +24,7 @@
 /*endgas*/const CHUNK_SIZE: u32 = 64u;
 
 @group(0) @binding(15) var<uniform> optics: CameraOpticsUniform;
-@group(0) @binding(16) var<uniform> meter: vec4f;
+@group(0) @binding(16) var<uniform> plan: array<vec4f,2>;
 @group(0) @binding(17) var continuum: texture_storage_2d<rgba32uint, write>;
 
 // Evaluate the integrated star, never the brightness of a single tap.
@@ -32,14 +32,20 @@
 // Foreground light contributes shot noise and overlapping stars contribute
 // confusion variance in one resolution element.
 fn resolved_share(star: vec3f, foreground: vec3f, neighbours: vec3f) -> f32 {
+  let meter = plan[0];
   let pupil = optics.exposure.x / max(meter.y, 1e-6);
-  let dose = select(1., pupil*pupil*meter.x/optics.exposure.y, optics.exposure.w > .5);
-  let electrons = optics.conversion.xyz * dose * optics.sampling.w;
+  // The radiative pass precedes metering. Manual uses the requested
+  // plan immediately, including on the first draw after a program edit.
+  let automatic = optics.exposure.w > .5 && optics.exposure.z >= 0. &&
+    (optics.exposure.w < 2.5 || optics.exposure.z > 0.) && meter.y > 0. && plan[1].x>0.;
+  let dose = select(1., pupil*pupil*meter.x/optics.exposure.y, automatic);
+  let reads = select(optics.sampling.w,max(plan[1].x,1.),automatic && plan[1].x>0.);
+  let electrons = optics.conversion.xyz * dose * reads;
   let signal = dot(star, electrons);
   let area = max(4., optics.opt0.y*optics.opt0.y / obs.flux_cfg.x);
   let read_noise = optics.background.w;
   let sky = (dose * dot(optics.background.xyz, vec3f(1)) + 3. * read_noise * read_noise)
-            * optics.sampling.w / optics.sampling.y;
+            * reads / optics.sampling.y;
   let confusion = dot(neighbours,electrons);
   let variance = signal + area * (sky + dot(foreground,electrons)) + confusion*confusion;
   // Smooth transition across a five-sigma catalogue limit.
@@ -239,21 +245,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let yp = yp0 + fy_loc;
   let cx = obs.cam_r0.w;
   let cy = obs.cam_r1.w;
-  let is_pinhole = obs.reserved0.x > 0.5;
-  let persp = obs.screen_cfg.z;
-  let is_ortho = !is_pinhole && persp == 0.0;
-  let s_px_ortho = max(obs.cam_r2.w, 1e-4);
-  let inv_s_ortho = 1.0 / s_px_ortho;
-  let step_persp = select(
-    abs(persp) / s_px_ortho,
-    1.0 / max(obs.reserved0.y, 16.0),
-    is_pinhole,
-  );
-  let o_ray_const = select(
-    vec3<f32>(0.0, 0.0, obs.reserved0.y / s_px_ortho),
-    vec3<f32>(0.0, 0.0, 0.0),
-    is_pinhole,
-  );
+  let step_persp = 1./obs.reserved0.y;
+  let o_ray_const = vec3f(0.,0.,obs.screen_cfg.z);
+  let plane_pitch = o_ray_const.z*step_persp;
   let dv_tile0 = vec3<f32>((xp0 - cx) * step_persp, (yp0 - cy) * step_persp, -1.0);
 
   let d_v = vec3<f32>((xp-cx)*step_persp, (yp-cy)*step_persp, -1.0);
@@ -270,7 +264,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let is_full_scene = present_mode >= 1u;
   let debug_mode = select(0u, obs.counts_pad.w, present_mode == 1u);
   let is_scatter_debug = debug_mode == 6u;
-  let near_clip = max(obs.reserved0.z, 0.001);
+  let near_clip = obs.reserved0.z;
 
   let vol_scat_str = select(0.0, u_vol.cfg0.x, is_full_scene && (debug_mode == 0u || is_scatter_debug));
   let albedo_rgb = u_vol.albedo_g.xyz;
@@ -287,12 +281,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   // Independent phases per packet erase the cascade wherever sheets overlap.
   // Intersect the ray with the disc, fading to local 3D clouds at grazing angles.
   var diffuse = 1.0;
-  if (!is_pinhole && is_full_scene && abs(d_gal_hat.z) > .3) {
+  if (plane_pitch > 0. && is_full_scene && abs(d_gal_hat.z) > .3) {
     let origin = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
-    let pivot = origin + ((xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz)*inv_s_ortho;
+    let pivot = origin + ((xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz)*plane_pitch;
     let xy = pivot.xy - d_gal_hat.xy * (pivot.z / d_gal_hat.z);
     let phase = phase_from_seed_u32(obs.counts_pad.y);
-    let pitch = inv_s_ortho / abs(d_gal_hat.z);
+    let pitch = plane_pitch / abs(d_gal_hat.z);
     // Backtrace differential rotation in Cartesian coordinates. The
     // softened logarithm gives solid rotation in the core and bounded
     // shear outside it. A radius must never be a texture coordinate.
@@ -315,13 +309,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     // Mix a thin shock with its two feeding streams. Exchanging
     // independent columns flips the shock mask, giving unit mean.
     let shock = 2. * smoothstep(-.075,.075,a-b);
-    diffuse = mix(1., mix(shock,.5*(a+b),.14), face * mix(.64,1.,smoothstep(.10,.36,r2)));
+    let strength = smoothstep(0.,12.,o_ray_const.z) * face * mix(.64,1.,smoothstep(.10,.36,r2));
+    diffuse = mix(1., mix(shock,.5*(a+b),.14), strength);
   }
-/*endgas*/  // In an external view the projected diffuse populations share a pixel.
-  // Add their independent second moments after foreground extinction.
-  var field_light = vec3f(0);
-  var field_variance = vec3f(0);
-  let split_stars = is_pinhole && present_mode == 1u && debug_mode == 0u;
+/*endgas*/  let split_stars = present_mode == 1u && debug_mode == 0u;
   var unresolved_rgb = vec3f(0);
   var crowded_rgb = vec3f(0);
   var accum_rgb = vec3<f32>(0.0);
@@ -383,25 +374,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 /*endgas*//*legacy:      sh_kd_seed_idx[tid] = vec4<u32>(bitcast<u32>(pl.a_row0.w), bitcast<u32>(pl.a_row2.w), prim_idx, packed_aspect);
 */      // Precompute workgroup-shared affine ray-whitening basis ONCE per primitive (or store 2D Moffat star centre in sh_u00!)
       if (dot(pl.a_row0.xyz, pl.a_row0.xyz) >= 1e-10) {
-        if (is_ortho) {
-          let do0 = vec3<f32>((xp0 - cx) * inv_s_ortho, (yp0 - cy) * inv_s_ortho, 0.0) - pl.mu_qmax.xyz;
-          let ot0 = vec3<f32>(
-            dot(pl.a_row0.xyz, do0),
-            dot(pl.a_row1.xyz, do0),
-            dot(pl.a_row2.xyz, do0),
-          );
-          let ax = vec3<f32>(pl.a_row0.x, pl.a_row1.x, pl.a_row2.x) * inv_s_ortho;
-          let ay = vec3<f32>(pl.a_row0.y, pl.a_row1.y, pl.a_row2.y) * inv_s_ortho;
-          let dt = -vec3<f32>(pl.a_row0.z, pl.a_row1.z, pl.a_row2.z);
-          let inv_dtn = inverseSqrt(max(dot(dt, dt), 1e-12));
-          let dhat = dt * inv_dtn;
-          sh_u00[tid] = ot0 - dot(ot0, dhat) * dhat;
-          sh_ux[tid] = ax - dot(ax, dhat) * dhat;
-          sh_uy[tid] = ay - dot(ay, dhat) * dhat;
-          sh_dhat_chord[tid] = vec4<f32>(dhat, inv_dtn);
-        } else {
-          // Rebase each orbit ray at the pivot plane. Whiten only
-          // local offsets to avoid cancelling two D_A-sized f32 values.
+        {
+          // Whiten offsets at the rebased plane to retain f32 precision.
           let do_c = vec3<f32>(dv_tile0.xy * o_ray_const.z, 0.0) - pl.mu_qmax.xyz;
           sh_u00[tid] = vec3<f32>(
             dot(pl.a_row0.xyz, do_c),
@@ -417,7 +391,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           sh_ux[tid] = vec3<f32>(pl.a_row0.x, pl.a_row1.x, pl.a_row2.x) * step_persp;
           sh_uy[tid] = vec3<f32>(pl.a_row0.y, pl.a_row1.y, pl.a_row2.y) * step_persp;
           let arch = arch_u & 7u;
-          if (is_pinhole && arch == ARCHETYPE_DIFFUSE_STELLAR && (arch_u & (1u << 23u)) != 0u) {
+          if (o_ray_const.z == 0. && arch == ARCHETYPE_DIFFUSE_STELLAR && (arch_u & (1u << 23u)) != 0u) {
             let kd = unpack2x16float(bitcast<u32>(pl.a_row0.w));
             if (kd.y <= 1.2 && sparse_stellar_tile(
               sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], obs.reserved0.y, kd.x,
@@ -428,7 +402,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               sh_kd_seed_idx[tid].x &= 0xffff0000u;
             }
           }
-          if (is_pinhole && is_full_scene && (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW) &&
+          if (o_ray_const.z == 0. && is_full_scene && (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW) &&
               misses_perspective_tile(sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], pl.mu_qmax.w)) {
             // Clear both masks so every pixel rejects this entry.
             sh_aabb_arch[tid] = vec2<u32>(0u);
@@ -463,7 +437,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // The telescope PSF follows assignment. Linear diagnostics
               // retain their independent analytic pixel integral.
               var env_s = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
-              if (is_pinhole && present_mode == 1u) {
+              if (present_mode == 1u) {
                 env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
               } else if (present_mode != 1u) {
                 let k_sig = mu_s.z;
@@ -498,11 +472,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 /*gas*/        var chord_dir = sh_dhat_chord[k].xyz;
 /*endgas*/        var t_star = 0.0;
         var axial_offset = 0.0;
-        if (is_ortho) {
-          u_loc = sh_u00[k] + fx_loc * sh_ux[k] + fy_loc * sh_uy[k];
-          let dc = sh_dhat_chord[k];
-          chord_len = dc.w;
-        } else {
+        {
           let o_tilde = sh_u00[k] + o_ray_const.z * (fx_loc * sh_ux[k] + fy_loc * sh_uy[k]);
           let d_tilde = sh_dhat_chord[k].xyz + fx_loc * sh_ux[k] + fy_loc * sh_uy[k];
           dt_norm2 = max(dot(d_tilde, d_tilde), 1e-12);
@@ -521,7 +491,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         if (q_perp <= q_max_k) {
           let log2_diam_px = f32((arch_word >> 24u) & 0xffu) * 0.0625;
 
-          if (!is_ortho && is_full_scene) {
+          if (is_full_scene) {
             let erf_arg = (near_clip - t_star) * sqrt(0.5 * dt_norm2);
             if (erf_arg >= 4.25) {
               continue;
@@ -547,7 +517,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           // For a clipped chord use the conditional mean depth of the
           // surviving Gaussian, including when the observer is inside it.
           var correction = 0.0;
-          if (stellar && !is_ortho) {
+          if (stellar) {
             let q = (near_clip - t_star) * sqrt(dt_norm2);
             if (q > -4.25) {
               correction = 0.39894228 * exp(-0.5*q*q) * sqrt_d_v_norm2 / (dt_norm2 * chord_len);
@@ -555,7 +525,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           }
           // Keep the small pivot-relative offset separate from the large
           // eye distance until after rotation to preserve the material key.
-          let pitch = select((t_star+correction)/obs.reserved0.y,inv_s_ortho,is_ortho);
+          let pitch = (t_star+correction)/obs.reserved0.y;
           let view = vec3<f32>((vec2<f32>(xp,yp)-vec2<f32>(cx,cy))*pitch,-axial_offset-correction);
           let detail = kd_unpacked.y;
           let flux_k = fq_k.xyz;
@@ -570,7 +540,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               // transverse derivatives remove the along-ray displacement.
               var du = sh_ux[k];
               var dv = sh_uy[k];
-              if (!is_ortho) {
+              {
 /*gas*/                let d = chord_dir;/*endgas*//*legacy:                let d = normalize(sh_dhat_chord[k].xyz + fx_loc * du + fy_loc * dv);*/
                 du = t_star * (du - d * dot(d, du));
                 dv = t_star * (dv - d * dot(d, dv));
@@ -596,13 +566,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               }
               overdraw += 1.0;
               var light = flux_k * (chord_emit * integral);
-              if (stellar && !is_pinhole) {
-                let count = exp2(kd_unpacked.x) * chord_len * integral * pitch * pitch / sqrt_d_v_norm2;
-                let f = vec3u(seed_k >> 12u, seed_k >> 18u, seed_k >> 24u) & vec3u(63u);
-                let flux = trans_rgb * light * (vec3f(f) / 63.0);
-                field_light += flux;
-                field_variance += flux * flux / max(count, 1e-15);
-              } else if (stellar) {
+              if (stellar) {
                 // The catalogue owns the bright tail. Integrate the faint
                 // population here at its actual chord depth, without a
                 // second point field modulating the entire column.
@@ -660,41 +624,56 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let radial = normalize(chord_dir * axes);
                 let depth = t_star * sqrt_d_v_norm2;
                 let range = max(sh_dust_frame[k].w, near_clip);
-                // Sample at the same distance used for the texture coordinates.
-                // The closest point can lie behind the near plane.
-                let pixel = select(range * step_persp, inv_s_ortho, is_ortho);
+                // A range shell subtends one pixel at its axial depth.
+                // Keep the analytic ridge and core at the chord depth instead.
+                let shell_pixel = range * step_persp / sqrt_d_v_norm2;
+                let pixel = abs(t_star) * step_persp;
                 let local = 1.0 - smoothstep(4.0, 12.0, range / max(axes.x,max(axes.y,axes.z)));
                 let shift = mix(-dot(u_loc * axes, radial), range - depth, local);
                 let outer = max(axes.x, axes.y);
                 let length_scale = mix(clamp(outer, .012, .022), max(.012, sqrt(radius * outer)), local);
                 let centre = (u_loc * axes + shift * radial) / length_scale;
-                let footprint = pixel * 16.0 / length_scale;
-                if (footprint < 64.0) {
+                let footprint = shell_pixel * 16.0 / length_scale;
+                // The 64^3 grid stretches by up to ~1.6 across the flow.
+                // Only skip when even the coarsest density mip is uniform.
+                let stream_pitch = shell_pixel * 64. * 1.6;
+                let packet_pitch = 1.5 * footprint;
+                if (min(packet_pitch, stream_pitch / .18) < 64.) {
                   // Share the outer eddies across neighbouring packets.
                   // Project onto a shell at each packet range. This avoids
                   // sliding along a grazing chord or sampling behind the eye.
                   let gas_sigma = clamp(detail - 2.0, 0., 1.);
-                  if (is_pinhole) {
-                    let eye = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
-                    let world = eye + d_gal_hat * range;
-                    let seed = phase_from_seed_u32(obs.counts_pad.y);
-                    // Stretch the column along the flow. Independent long waves
-                    // displace its mid-surface so the two faces are asymmetric.
-                    let flow = vec2f(.67*world.x+.38*world.y,.93*world.y-.56*world.x);
-                    let warp = .008*sin(34.*flow.x+seed.x) + .004*sin(63.*flow.y+seed.y);
-                    let stream = vec3f(.9*flow.x,1.42*flow.y,.94*(world.z+warp));
-                    let large = column_sample(stream / .18 + seed, pixel * 550., .72);
-                    let folds = column_sample(stream.yzx / .096 + seed.zxy, pixel * 1020., .72);
-                    let small = column_sample(centre * vec3f(.11,.31,.36) + phase, 1.5*footprint,
-                      min(.95,gas_sigma + .35*local));
-                    // Each mip stores mean density. Fade to the parent column
-                    // at the packet boundary, preserving transparent wings.
-                    let weight = mix(.28,1.,smoothstep(.005,.035,axes.z)) *
-                      (1. - smoothstep(3.,9.,q_perp)) * smoothstep(.001,.018,peak_t_pix);
-                    dust_density = mix(1., mix(.5*(large+folds),small,.34), weight);
-                  } else {
-                    dust_density = column_sample(centre * .25 + phase, footprint, gas_sigma);
+                  let eye = camera_eye_world_3d(obs);
+                  let world = eye + d_gal_hat * range;
+                  let seed = phase_from_seed_u32(obs.counts_pad.y);
+                  // Stretch the column along the flow. Independent long waves
+                  // displace its mid-surface so the two faces are asymmetric.
+                  let flow = vec2f(.67*world.x+.38*world.y,.93*world.y-.56*world.x);
+                  let warp = .008*sin(34.*flow.x+seed.x) + .004*sin(63.*flow.y+seed.y);
+                  // Keep the vertical scale between the two flow scales. Tilt
+                  // two grids independently so neither repeats vertical columns
+                  // when a grazing sightline crosses several packet shells.
+                  let stream = vec3f(.9*flow.x,1.42*flow.y,1.08*(world.z+warp));
+                  let p = .6666667 * (stream.x + stream.y + stream.z) - stream;
+                  let q = .6666667 * (stream.x - stream.y + stream.z) * vec3f(1.,-1.,1.) - stream;
+                  let large = column_sample(p / .18 + seed, stream_pitch / .18, .72);
+                  let folds = column_sample(q.yzx / .096 + seed.zxy, stream_pitch / .096, .72);
+
+                  // Continue the packet's k^-5/3 cascade below the 64^3 mesh.
+                  // Split log variance at a twelvefold scale ratio and filter
+                  // each density at its own footprint.
+                  let sigma = min(.95,gas_sigma + .35*local);
+                  let uvw = centre * vec3f(.11,.31,.36);
+                  let fine = .41 * (1. - smoothstep(.5,4.,packet_pitch));
+                  var small = column_sample(uvw + phase, packet_pitch, sigma * sqrt(1. - fine*fine));
+                  if (fine > 0.) {
+                    small *= column_sample(12. * uvw.yzx - phase.zxy, 12. * packet_pitch, sigma * fine);
                   }
+                  // Each mip stores mean density. Fade to the parent column
+                  // at the packet boundary, preserving transparent wings.
+                  let weight = mix(.28,1.,smoothstep(.005,.035,axes.z)) *
+                    (1. - smoothstep(3.,9.,q_perp)) * smoothstep(.001,.018,peak_t_pix);
+                  dust_density = mix(1., mix(.5*(large+folds),small,.34), weight);
                 }
                 // Mix Gaussian columns with the same integrated mass.
                 // Compress cold knots in both sky dimensions (factor core)
@@ -725,9 +704,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   (.92 + .08 * smoothstep(.03,.17,kappa_v * radius));
                 dust_density *= mix(compact, lane, ridge) * mix(1., diffuse, cold);
               } else if (q_perp < dust_limit()) {
-                if (is_ortho) {
-                  dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
-                } else {
+                {
                   dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail,
                     sh_dust_frame[k].w, t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
                 }
@@ -746,8 +723,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // the eye defer to the clipped shells, blending back as
                 // the cloud subtends a smaller angle.
                 let major = max(axes.x, max(axes.y, axes.z));
-                let far = select(smoothstep(3.0 * major, 14.0 * major, sh_dust_frame[k].w), 1.0, is_ortho);
-                let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+                let far = smoothstep(3.0 * major, 14.0 * major, sh_dust_frame[k].w);
+                let pixel = abs(t_star) * step_persp;
                 let unresolved = smoothstep(0.00047, 0.00115, pixel) * clamp(detail, 0.0, 1.0);
                 let envelope = dust_envelope(dust_density, peak_t_pix, far, unresolved, chord_dir.z);
                 // A narrow core keeps the lane continuous. Leave enough mass
@@ -979,27 +956,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
   if (inside) {
     let pix_idx = py * w_u + px;
-    if (any(field_light > vec3f(0))) {
-      // A positive, unit-mean approximation to the unresolved luminosity
-      // function. Limit its fractional scatter in sparse fields where
-      // the explicit catalogue carries the bright tail.
-      let cv2 = field_variance / max(field_light * field_light, vec3f(1e-30));
-      // For Z ~ N(0,1), (sqrt(1-t) + sqrt(t) Z)^2 has mean 1
-      // and variance 2t(2-t). Solve for t without subtracting nearly
-      // equal numbers. Cap before the zero-mean Gaussian limit.
-      let half_cv2 = min(.5 * cv2, vec3f(.9));
-      let t = half_cv2 / (1.0 + sqrt(1.0 - half_cv2));
-      let origin = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
-      let world = origin + ((xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz)*inv_s_ortho;
-      let scale = log2(inv_s_ortho);
-      let level = floor(scale);
-      let seed = obs.counts_pad.y;
-      let pair = vec2f(stellar_field(world,level,seed),stellar_field(world,level+1.0,seed));
-      let z = dot(pair,normalize(vec2f(1.0-fract(scale),fract(scale))));
-      let crowded = smoothstep(.00001, .0001, inv_s_ortho);
-      let amplitude = sqrt(1.0 - t) + sqrt(t) * z;
-      accum_rgb += crowded * field_light * (amplitude * amplitude - 1.0);
-    }
     if (split_stars) {
       textureStore(continuum, vec2u(px,py), bitcast<vec4u>(vec4f(unresolved_rgb,0)));
     }

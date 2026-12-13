@@ -10,6 +10,7 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
     const v = window.__galaxyViewer!;
     v.setGuiVisible(false);
     v.setCameraMode('fly');
+    v.setCamera({fovYDeg:55}); // Explicit wide lens. Switching controls now retains the telescope.
     const eye = v.getState().camera.flyPos!;
     return eye.map(x => x / Math.hypot(...eye));
   });
@@ -39,37 +40,166 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
       await expect.poll(() => page.evaluate(async () =>
         (await window.__galaxyViewer!.readAutoExposureState())[3]), {timeout:30000}).toBeGreaterThan(10000);
     }
-    const png = await page.locator('#galaxy-canvas').screenshot();
-    const stats = await page.evaluate(async ({width,height,data}) => {
-      const image = new Image();
-      image.src = 'data:image/png;base64,' + data;
-      await image.decode();
-      // Sample detector centres once, independent of device pixel ratio.
-      const ctx = new OffscreenCanvas(width,height).getContext('2d')!;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image,0,0,width,height);
-      const rgb = ctx.getImageData(0,0,width,height).data;
-      const high = (i: number) => rgb[i]! -
-        (rgb[i-4]! + rgb[i+4]! + rgb[i-4*width]! + rgb[i+4*width]!) / 4;
-      let energy = 0, isolated = 0, chroma = 0, light = 0;
-      for (let y=1; y<height-1; y++) for (let x=1; x<width-1; x++) {
-        const i = 4*(width*y+x);
-        const r = high(i), b = high(i+2);
-        const residual = (r+high(i+1)+b)/3;
-        energy += residual**2;
-        chroma += (r-b)**2;
-        isolated += Number(Math.abs(residual)>20);
-        light += rgb[i+1]!;
+    for (const mode of ['fly','orbit'] as const) {
+      await page.evaluate(mode=>window.__galaxyViewer!.setCameraMode(mode),mode);
+      const png = await page.locator('#galaxy-canvas').screenshot();
+      const stats = await page.evaluate(async ({width,height,data}) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + data;
+        await image.decode();
+        // Sample detector centres once, independent of device pixel ratio.
+        const ctx = new OffscreenCanvas(width,height).getContext('2d')!;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image,0,0,width,height);
+        const rgb = ctx.getImageData(0,0,width,height).data;
+        const high = (i: number) => rgb[i]! -
+          (rgb[i-4]! + rgb[i+4]! + rgb[i-4*width]! + rgb[i+4*width]!) / 4;
+        let energy = 0, isolated = 0, chroma = 0, light = 0;
+        for (let y=1; y<height-1; y++) for (let x=1; x<width-1; x++) {
+          const i = 4*(width*y+x);
+          const r = high(i), b = high(i+2);
+          const residual = (r+high(i+1)+b)/3;
+          energy += residual**2;
+          chroma += (r-b)**2;
+          isolated += Number(Math.abs(residual)>20);
+          light += rgb[i+1]!;
+        }
+        const n = (width-2)*(height-2);
+        return {rms:Math.sqrt(energy/n), fraction:isolated/n, colour:Math.sqrt(chroma/n), mean:light/n};
+      }, {width,height,data:png.toString('base64')});
+      console.log({mode,distance,...stats});
+      // Allow sparse stellar cores and dust edges above the smooth chord
+      // reference. A blank or severely underexposed disc must also fail.
+      if (distance > -.2) expect.soft(stats.mean).toBeGreaterThan(55);
+      expect.soft(stats.rms).toBeLessThan(3);
+      expect.soft(stats.fraction).toBeLessThan(.003);
+      expect.soft(stats.colour).toBeLessThan(6);
+    }
+    await page.evaluate(()=>window.__galaxyViewer!.setCameraMode('fly'));
+  }
+});
+
+test('same sensor and pose in Orbit and Fly across the device library',async({page})=>{
+  test.setTimeout(3600000);
+  page.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,500));});
+  await page.setViewportSize({width:640,height:480});
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
+  await page.locator('[data-panel=observation]').click();
+  const names=await page.evaluate(()=>{
+    document.querySelector<HTMLButtonElement>('.body-camera .og-header button')!.click();
+    const names=Array.from(document.querySelectorAll('.og-table button b'),b=>b.textContent!);
+    document.querySelector('dialog.observe')!.dispatchEvent(new Event('cancel'));
+    return names;
+  });
+  for (const [index,name] of names.entries()) {
+    if (process.env.CAMERA_ONLY && !new RegExp(process.env.CAMERA_ONLY).test(name)) continue;
+    const metrics=await page.evaluate(async index=>{
+      const v=window.__galaxyViewer!, renderer=window.__galaxyRenderer!;
+      v.setCameraMode('orbit');
+      document.querySelector<HTMLButtonElement>('.body-camera .og-header button')!.click();
+      document.querySelectorAll<HTMLButtonElement>('.og-table button')[index]!.click();
+      v.setObs({freezeDetectorNoise:true,adaptationTimeSec:.1});
+      const {params,camera:c,obs}=v.getState();
+      const automatic=obs.filmDevice && obs.filmDevice!=='telescope' ? obs.filmAutomatic : obs.exposureProgram==='Auto';
+      const {width:w,height:h}=c;
+      const canvas=document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!;
+      const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})!;
+      const results=[];
+      // Advance the meter clock between independent pointings without
+      // changing the exposure program or the noise sequence.
+      const now=performance.now.bind(performance);
+      let offset=0;
+      performance.now=()=>now()+offset;
+      try {
+        for(const [d,inc] of [[10,0],[1.6,90.28],[.15,87]] as const) {
+          const focal=h*.5/Math.tan(55*Math.PI/360);
+          v.setCamera({mode:'orbit',inclDeg:inc,azDeg:22.43,paDeg:-32.2,panGal:[0,0,0],
+            orbitDistance:d,zoom:focal/(d*c.baseScale256*Math.min(w,h)/256)});
+          const draw=(sample=obs)=>{
+            offset+=30000;
+            renderer.render(params,c,sample);
+          };
+          const capture=(sample=obs)=>{
+            draw(sample);
+            ctx.drawImage(canvas,0,0,w,h);
+            return ctx.getImageData(0,0,w,h).data;
+          };
+          draw(); draw();
+          const a=capture();
+          v.setCameraMode('fly');
+          const b=capture();
+          let max=0,error=0;
+          for(let i=0;i<a.length;i++){
+            const delta=Math.abs(a[i]!-b[i]!);
+            error+=delta;
+            max=Math.max(max,delta);
+          }
+          // Independent equal-dose samples remove scene detail. The variance
+          // of a difference is twice that of one read.
+          const ref=capture({...obs,freezeDetectorNoise:false,detectorFrame:params.seed+30000});
+          const stats=[a,b].map(rgb=>{
+            const noise=(i:number)=>(rgb[i]!-ref[i]!)*Math.SQRT1_2;
+            const high=(i:number)=>noise(i)-(noise(i-4)+noise(i+4)+noise(i-4*w)+noise(i+4*w))/4;
+            let clips=0,energy=0,colour=0,isolated=0,light=0;
+            for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+              const i=4*(y*w+x),r=high(i),g=high(i+1),blue=high(i+2);
+              const residual=(r+g+blue)/3;
+              energy+=residual**2;
+              colour+=(r-blue)**2;
+              isolated+=Number(Math.abs(residual)>20);
+              clips+=Number(Math.max(rgb[i]!,rgb[i+1]!,rgb[i+2]!)===255);
+              light+=rgb[i+1]!;
+            }
+            const n=(w-2)*(h-2);
+            return [light/n,Math.sqrt(energy/n),isolated/n,Math.sqrt(colour/n),clips/n];
+          });
+          results.push({d,max,error:error/a.length,stats});
+        }
+      } finally {performance.now=now;}
+      // Select an actual supported time in the panel, then check that
+      // navigation and repeated metering cannot overwrite Manual.
+      const select=(label:string)=>Array.from(document.querySelectorAll<HTMLButtonElement>('.body-camera .modes button'))
+        .find(b=>b.textContent===label)!.click();
+      select('Manual');
+      const film=obs.filmDevice && obs.filmDevice!=='telescope';
+      const eye=c.deviceId==='human_eye';
+      const count=eye ? 1 : 3;
+      if (film) v.setObs({filmSeconds:2,stackCount:count});
+      else v.setObs({stackCount:count});
+      const time=film ? obs.filmSeconds! : obs.exposureTimeSec!;
+      const snapshot=JSON.stringify(obs);
+      let manual=time>0 && (film ? !obs.filmAutomatic : obs.exposureProgram==='M');
+      for (const mode of ['orbit','fly'] as const) {
+        v.setCameraMode(mode);
+        renderer.render(params,c,obs);
+        if (!film) {
+          const [t,,,,n]=await renderer.readExposurePlan();
+          manual &&= Math.abs(t-time)<.0001 && n===count;
+        }
+        manual &&= snapshot===JSON.stringify(obs);
       }
-      const n = (width-2)*(height-2);
-      return {rms:Math.sqrt(energy/n), fraction:isolated/n, colour:Math.sqrt(chroma/n), mean:light/n};
-    }, {width,height,data:png.toString('base64')});
-    console.log({distance,...stats});
-    // Allow sparse stellar cores and dust edges above the smooth chord
-    // reference. A blank or severely underexposed disc must also fail.
-    if (distance > -.2) expect.soft(stats.mean).toBeGreaterThan(55);
-    expect.soft(stats.rms).toBeLessThan(3);
-    expect.soft(stats.fraction).toBeLessThan(.003);
-    expect.soft(stats.colour).toBeLessThan(6);
+      select('Survey replay');
+      const replay=film ? !!obs.surveyReplay : !obs.exposureProgram;
+      select('Auto');
+      await renderer.waitForGpuIdle();
+      return {automatic,results,manual,replay};
+    },index);
+    console.log(name,JSON.stringify(metrics));
+    expect.soft(metrics.automatic,name).toBe(true);
+    expect.soft(metrics.manual,name+' Manual').toBe(true);
+    expect.soft(metrics.replay,name+' replay').toBe(true);
+    for(const {d,max,error,stats} of metrics.results){
+      const id=name+' '+d;
+      expect.soft(max,id).toBe(0);
+      expect.soft(error,id).toBe(0);
+      for(const s of stats) {
+        expect.soft(s[0],id).toBeGreaterThan(0);
+        expect.soft(s[1],id).toBeLessThan(3);
+        expect.soft(s[2],id).toBeLessThan(.003);
+        expect.soft(s[3],id).toBeLessThan(6);
+        expect.soft(s[4],id).toBeLessThan(.01);
+      }
+    }
   }
 });

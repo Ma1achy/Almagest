@@ -25,7 +25,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   const ids=()=>fields.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-control')));
   await expect(page.locator('.body-camera strong')).toHaveText('Ideal space camera');
   await expect(page.getByRole('button',{name:'Auto',exact:true})).toHaveAttribute('aria-pressed','true');
-  expect(await ids()).toEqual(['stackCount','freezeDetectorNoise','meteringMode','adaptationTimeSec']);
+  expect(await ids()).toEqual(['freezeDetectorNoise','meteringMode','adaptationTimeSec']);
   await expect(page.locator('.body-camera')).toContainText('ISO',{timeout:30000});
   for (const [stage,expected] of Object.entries({
     Optics:['apertureDiameterM','focalLength_mm'], Filters:['bandR','bandG','bandB'],
@@ -56,7 +56,10 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
       throw error;
     }
   },null,{timeout:90000});
-  await expect(page.locator('.body-camera')).toContainText('Survey plan (fixed)');
+  await expect(page.getByRole('button',{name:'Auto',exact:true})).toHaveAttribute('aria-pressed','true');
+  await click('Survey replay');
+  await expect(page.locator('.body-camera')).toContainText('Registered survey timing');
+  await click('Manual');
   await shot('body');
   await click('Open graph ↗');
   const dialog=page.locator('dialog.observe');
@@ -121,8 +124,12 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
     await page.locator('.og-table button').filter({hasText:name}).first().click();
     const hardware={sdss_opt:'sdss_2p5m',jwst_nircam:'jwst_nircam',hst_true_halpha:'hst_acs'};
     await page.waitForFunction(id=>window.__galaxyViewer!.getState().camera.deviceId===id,hardware[survey]);
+    await page.getByRole('button',{name:'Survey replay',exact:true}).click();
     const actual=await read();
-    await page.evaluate(pid=>window.__galaxyViewer!.setSurveyPreset(pid),survey);
+    await page.evaluate(pid=>{
+      window.__galaxyViewer!.setSurveyPreset(pid);
+      window.__galaxyViewer!.setObs({exposureProgram:undefined});
+    },survey);
     expect(actual===await read(),name).toBe(true);
   }
 });

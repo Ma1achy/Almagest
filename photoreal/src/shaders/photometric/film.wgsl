@@ -47,10 +47,10 @@ fn meterTime(stops: f32, longest: f32) -> f32 {
   return clamp(exp2(clamp(stops,log2(cfg[5].x),log2(longest))),cfg[5].x,longest);
 }
 
-var<workgroup> sums: array<vec2f,256>;
+var<workgroup> sums: array<vec3f,256>;
 @compute @workgroup_size(256)
 fn meter(@builtin(local_invocation_index) lane: u32) {
-  var acc = vec2f(0);
+  var acc = vec3f(0);
   if (cfg[2].z > 0.0) {
     // Integrate the full frame so even an unresolved star contributes.
     for (var i=i32(lane); i<size().x*size().y; i+=256) {
@@ -62,8 +62,10 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       if (cfg[470].x==1.0) { weight = 1.0; }
       if (cfg[470].x==2.0) { weight = exp(-dot(d,d)/0.005); }
       let w = weight*falloff(um(p),cfg[3].x);
-      let lum = dot(radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb,vec3f(0.21,0.72,0.07));
-      acc += vec2f(w*select(lum,log2(max(1e-15,lum)),cfg[470].x==1.),w);
+      let light = radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb;
+      let lum = dot(light,vec3f(0.21,0.72,0.07));
+      let peak = max(light.r,max(light.g,light.b));
+      acc += vec3f(w*select(lum,log2(max(1e-15,lum)),cfg[470].x==1.),w,w*peak*peak);
     }
   }
   sums[lane] = acc;
@@ -74,7 +76,12 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
   }
   if (lane==0u) {
     let mean = sums[0].x/max(sums[0].y,1e-12);
-    let logLum = select(log2(max(1e-15,mean)),mean,cfg[470].x==1. && sums[0].y>0.);
+    var logLum = select(log2(max(1e-15,mean)),mean,cfg[470].x==1. && sums[0].y>0.);
+    // For evaluative Auto protect saturated colours in the emulsion.
+    // Leave the spot and geometric meter calibrations intact.
+    if (cfg[2].z==4. && cfg[470].x==0.) {
+      logLum=max(logLum,.5*log2(max(1e-30,sums[0].z/max(1e-12,sums[0].y)))-1.);
+    }
     let measuredEV = logLum+log2(100./cfg[4].w);
     var ev = measuredEV;
     let previous = exposure.z;
@@ -134,6 +141,12 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
         else if (ev>cfg[5].w+limit) { status = 1.0; }
         else { f = meterAperture(log2(t)+logRate); }
       }
+    }
+    // Tracked stacks average independent negatives. Higher-speed
+    // emulsions need more frames to control grain. Reserve ±1 for
+    // the mechanical exposure warnings on unmodified cameras.
+    if (cfg[2].z==4. && cfg[2].w>0.) {
+      status=clamp(ceil(8.*sqrt(cfg[4].x/100.)*sqrt(max(1.,t/300.))),8.,64.);
     }
     exposure = vec4f(f,t,ev,status);
   }
@@ -413,7 +426,7 @@ fn develop(x: vec3f,p: vec2i) -> vec3f {
       let l = 530+i32(u);
       rms = mix(cfg[l][k],cfg[l+1][k],fract(u));
     }
-    d[k] += rms*noise[k];
+    d[k] += rms*noise[k]*select(cfg[12].w,inverseSqrt(max(1.,exposure.w)),exposure.w>1.);
   }
   return select(d,d.rrr,cfg[10].y>0.0);
 }
@@ -564,7 +577,7 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     clear = cfg[335].rgb;
   }
   signal = max(signal,vec3f(0));
-  let light = max(vec3f(1e-5),signal+z*sqrt(signal*100000.0+900.0)/100000.0);
+  let light = max(vec3f(1e-5),signal+z*select(cfg[12].w,inverseSqrt(max(1.,exposure.w)),exposure.w>1.)*sqrt(signal*100000.0+900.0)/100000.0);
   var rgb = light;
   if (reflection) {
     rgb = mix(0.85*light+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
@@ -587,6 +600,10 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   }
   // Density coordinates retain a finite paper black. Include output
   // quantisation dither so even a flat toe survives an 8-bit preview.
+  if (cfg[2].z==4.) {
+    let peak=max(rgb.r,max(rgb.g,rgb.b));
+    if (peak>.8) { rgb *= (.8+.18*(1.-exp((.8-peak)/.18)))/peak; }
+  }
   rgb += (u-0.5)/3294.6;
   rgb = clamp(rgb,vec3f(0),vec3f(1));
   // D65 linear sRGB to Display P3 before their shared transfer function.

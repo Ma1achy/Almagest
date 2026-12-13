@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   cameraRotationMatrix,
   computeAdaptiveNearClipHr,
+  resolveCameraGeometry,
   computeDistanceScaledSpeedMult,
   computeSharedViewDepthSlabs,
   defaultCamera,
@@ -860,7 +861,10 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
       0.016,
       anchors,
     );
-    expect(cam.nearClip!).toBeLessThan(0.002);
+    // The renderer adapts the cut for this pose. It must not ratchet
+    // down the requested clip after each fly-through.
+    expect(resolveCameraGeometry(cam,'native',anchors).nearClip!).toBeLessThan(.002);
+    expect(cam.nearClip).toBe(defaultCamera().nearClip);
     expect(computeAdaptiveNearClipHr(cam, anchors)).toBeLessThan(0.002);
     // Coasting after releasing W continues gliding smoothly instead of snapping abruptly to zero
     const posBeforeCoast = [...cam.flyPos!] as [number, number, number];

@@ -10,9 +10,8 @@
 
 import {
   cameraFocalPx,
-  cameraRefOrigin,
+  cameraFrame,
   cameraRotationMatrix,
-  cameraScalePx,
   computeSharedViewDepthSlabs,
   projectPoint3DToScreen,
   type CameraState,
@@ -118,14 +117,13 @@ function componentColorHex(sp: ActiveSplatDebug, alpha = 0.8): string {
   }
 }
 
-export function anyVectorOverlayActive(cfg: DebugOverlayConfig, cam: CameraState): boolean {
+export function anyVectorOverlayActive(cfg: DebugOverlayConfig): boolean {
   return (
     cfg.showAxesAndDustBox ||
     cfg.showDepthSlabPlanes ||
     cfg.showMortonBricks ||
     cfg.showHierarchyTree ||
-    cfg.showSplatEllipses ||
-    (cfg.showFlyReticle && cam.mode === 'fly')
+    cfg.showSplatEllipses
   );
 }
 
@@ -154,7 +152,7 @@ export function renderDebugOverlay(
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  if (!anyVectorOverlayActive(cfg, cam)) return;
+  if (!anyVectorOverlayActive(cfg)) return;
 
   // 1. Morton 64-splat frustum bricks
   if (cfg.showMortonBricks && snap) {
@@ -226,7 +224,7 @@ export function renderDebugOverlay(
     } else {
       const [s0, , dzSlab] = computeSharedViewDepthSlabs(cam, dustBoundsXy, dustBoundsZ);
       const r = cameraRotationMatrix(cam);
-      const orig = cameraRefOrigin(cam);
+      const orig = cameraFrame(cam).origin;
       const zv = s0 - 2 * dzSlab;
       const halfSpan = 2.2;
       const quadView: [number, number, number][] = [
@@ -362,12 +360,9 @@ export function renderDebugOverlay(
     const r21 = rCam[7] ?? 0;
     const r22 = rCam[8] ?? 1;
 
-    const isFly = cam.mode === 'fly';
-    const orig = cameraRefOrigin(cam);
-    const scalePx = cameraScalePx(cam);
+    const {origin:orig,shift} = cameraFrame(cam);
     const focalPx = cameraFocalPx(cam);
-    const nearClip = Math.max(cam.nearClip ?? 0.035, 0.02);
-    const perspAbs = 1 / (cam.orbitDistance ?? Infinity);
+    const nearClip = cam.nearClip ?? .012;
     const cx0 = 0.5 * cam.width;
     const cy0 = 0.5 * cam.height;
 
@@ -388,16 +383,8 @@ export function renderDebugOverlay(
       const yv = r10 * dx + r11 * dy + r12 * dz;
       const zv = r20 * dx + r21 * dy + r22 * dz;
 
-      let sEff = 0;
-      if (isFly) {
-        const depth = -zv;
-        if (depth <= nearClip) continue;
-        sEff = focalPx / depth;
-      } else {
-        const kp = perspAbs === 0 ? 1 : 1 / Math.max(1 - zv * perspAbs, 0.25);
-        sEff = scalePx * kp;
-      }
-
+      if (shift-zv <= nearClip) continue;
+      const sEff = focalPx / (shift-zv);
       const sxScreen = cx0 + xv * sEff;
       const syScreen = cy0 + yv * sEff;
       if (
@@ -455,35 +442,6 @@ export function renderDebugOverlay(
       ctx.stroke();
       drawn++;
     }
-    ctx.restore();
-  }
-
-  // 6. 6-DOF Fly Mode cockpit crosshair & speed reticle
-  if (cfg.showFlyReticle && cam.mode === 'fly') {
-    const cx = 0.5 * cam.width;
-    const cy = 0.5 * cam.height;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
-    ctx.moveTo(cx - 18, cy);
-    ctx.lineTo(cx - 6, cy);
-    ctx.moveTo(cx + 6, cy);
-    ctx.lineTo(cx + 18, cy);
-    ctx.moveTo(cx, cy - 18);
-    ctx.lineTo(cx, cy - 6);
-    ctx.moveTo(cx, cy + 6);
-    ctx.lineTo(cx, cy + 18);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.9)';
-    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(
-      flightLabel(cam, kpcPerUnit),
-      cx + 22,
-      cy + 4,
-    );
     ctx.restore();
   }
 }

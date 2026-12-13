@@ -29,10 +29,10 @@ test('IMAX gates, shutter, metering and tracked captures',async({page})=>{
   expect(await state()).toMatchObject({exposureProgram:'Auto'});
   await expect.poll(async()=>page.evaluate(async()=>{
     const [t,n,,iso]=await window.__galaxyViewer!.readAutoExposureState();
-    return t!>0 && n!>=2.799 && n!<=22 && iso!>=100;
+    return t!>0 && t!<=358/7200+1e-7 && n!>=2.799 && n!<=22 && iso!>=200 && iso!<=3200;
   })).toBe(true);
   await click('Try a tracked stack');
-  expect(await state()).toMatchObject({exposureProgram:'M',exposureTimeSec:30,stackCount:32});
+  expect(await state()).toMatchObject({exposureProgram:'M',exposureTimeSec:1/48,stackCount:1440});
   await click('Auto · spot');
   await expect.poll(async()=>(await state()).apertureDiameterM,{timeout:90000}).toBeGreaterThan(0);
   await click('24 fps · 180° shutter');

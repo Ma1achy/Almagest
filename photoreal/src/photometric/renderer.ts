@@ -1,3 +1,4 @@
+import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
 import { EditCache } from './scene/edit-cache';
 import { coneBytes, projectCone } from './light-cone';
@@ -54,9 +55,8 @@ import volumetricGodraysWgsl from '../shaders/photometric/volumetric-godrays.wgs
 import defaultsRaw from './procedural_defaults.json';
 import {
   cameraFocalPx,
-  cameraRefOrigin,
+  cameraFrame,
   cameraRotationMatrix,
-  cameraScalePx,
   projectPoint3DToScreen,
   resolveCameraGeometry,
 
@@ -505,7 +505,8 @@ export class RenderResources {
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalFrame: FrameTelemetry | null = null;
   private readonly camOpticsF32 = new Float32Array(44);
-  private readonly autoExpUniF32 = new Float32Array(new ArrayBuffer(64));
+  private readonly autoExpUniF32 = new Float32Array(28);
+  private meterKey = "";
   private lastAutoExpEnabled = false;
   private lastAutoExpTimeMs = -1;
   private prevSpotPx: [number, number] | null = null;
@@ -928,7 +929,7 @@ export class RenderResources {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.autoExpUniformBuf = device.createBuffer({
-      size: 64,
+      size: this.autoExpUniF32.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.autoExpHistBuf = device.createBuffer({
@@ -936,7 +937,7 @@ export class RenderResources {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     });
     this.autoExpStateBuf = device.createBuffer({
-      size: 16,
+      size: 32,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
@@ -1405,12 +1406,11 @@ export class RenderResources {
     }
     const compiledLut = this.cachedLut;
     const rCam = cameraRotationMatrix(camera);
-    const scalePx = cameraScalePx(camera);
     const focalPx = cameraFocalPx(camera);
-    const refOrig = cameraRefOrigin(camera);
-    const isFly = camera.mode === 'fly';
+    const {origin:refOrig,eye:position,shift} = cameraFrame(camera);
+    const scalePx = focalPx/Math.max(shift,1e-6);
     const nearClip = Math.max(camera.nearClip ?? 0.012, 1.5e-4);
-    const inverseDistance = isFly ? 0 : 1 / (camera.orbitDistance ?? Infinity);
+
     const effCamera = camera;
 
     const lensSky = compileLensAndSkyUniforms(params, effCamera, obs, showCritCaustics);
@@ -1437,8 +1437,7 @@ export class RenderResources {
       this.localKey = localKey;
     }
     if (obs.enableDeepField !== false) {
-      const distance = isFly ? 0 : focalPx / scalePx;
-      const eye = refOrig.map((v,i)=>(v+distance*rCam[6+i]!)*scale*.001*(1+obs.redshiftZ));
+      const eye = position.map(v=>v*scale*.001*(1+obs.redshiftZ));
       const density = Math.min(2.5, Math.max(0,obs.deepFieldDensity ?? .35))/.35;
       const {width,height} = camera;
       const seed = params.seed;
@@ -1485,7 +1484,7 @@ export class RenderResources {
     f32[16] = rCam[1] ?? 0; f32[17] = rCam[4] ?? 1; f32[18] = rCam[7] ?? 0; f32[19] = refOrig[1] ?? 0;
     f32[20] = rCam[2] ?? 0; f32[21] = rCam[5] ?? 0; f32[22] = rCam[8] ?? 1; f32[23] = refOrig[2] ?? 0;
 
-    f32[24] = camera.width; f32[25] = camera.height; f32[26] = inverseDistance; f32[27] = 0;
+    f32[24] = camera.width; f32[25] = camera.height; f32[26] = shift; f32[27] = 0;
     // Mode zero is the frozen Python parity ABI.
     f32[28] = grid.solidAngleArcsec2;
     f32[29] = obs.presentMode === 0 ? 1 / camera.baseScale256 ** 2 : grid.sourceArea;
@@ -1501,7 +1500,7 @@ export class RenderResources {
     f32[45] = compiledLut.displayWeightsRgb[1];
     f32[46] = compiledLut.displayWeightsRgb[2];
     f32[47] = compiledLut.displayGain;
-    f32[48] = isFly ? 1.0 : 0.0; f32[49] = focalPx; f32[50] = nearClip;
+    f32[48] = Math.hypot(...position); f32[49] = focalPx; f32[50] = nearClip;
     f32[51] = compiledLut.luptonQ;
     f32.set(lensSky.lensCfg1, 52);
     f32.set(lensSky.skyCfg, 56);
@@ -1541,13 +1540,20 @@ export class RenderResources {
       obs.telescopeOptics,
     );
     const basePreset: PhysicalCameraConfig = PHYSICAL_CAMERA_PRESETS[presetId];
+    const limits = exposureLimits(basePreset);
+    const program = obs.exposureProgram;
+    const survey = !limits.programmable && !!program;
+    const manual = program === 'M';
     const effCamCfg: PhysicalCameraConfig = presetId === 'ideal_space'
       ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec) : {
       ...basePreset,
-      apertureDiameterM: obs.apertureDiameterM ?? basePreset.apertureDiameterM,
+      apertureDiameterM: limits.eye ? Math.max(.002, Math.min(.007,obs.apertureDiameterM ?? .007))
+        : survey ? basePreset.apertureDiameterM : obs.apertureDiameterM ?? basePreset.apertureDiameterM,
       focalLengthM: camera.focalLength_mm ? camera.focalLength_mm / 1000 : basePreset.focalLengthM,
-      exposureTimeSec: obs.exposureTimeSec ?? basePreset.exposureTimeSec,
+      exposureTimeSec: manual ? shutter(basePreset,obs.exposureTimeSec ?? basePreset.exposureTimeSec)
+        : obs.exposureTimeSec ?? basePreset.exposureTimeSec,
       stackCount: obs.stackCount ?? basePreset.stackCount,
+      gainEPerAdu: manual && presetId==='hst_acs' ? obs.gainEPerAdu ?? basePreset.gainEPerAdu : basePreset.gainEPerAdu,
       fullWellElectrons: obs.fullWellElectrons ?? basePreset.fullWellElectrons,
       readNoiseElectrons: obs.readNoiseElectrons ?? basePreset.readNoiseElectrons,
       skyMagArcsec2: obs.skyMagArcsec2 ?? basePreset.skyMagArcsec2,
@@ -1556,7 +1562,10 @@ export class RenderResources {
 
     this.opticalCamera = effCamCfg;
     const alexa = presetId==='alexa65';
-    const program = (presetId==='ideal_space' || alexa) && obs.exposureProgram;
+    if (limits.eye) effCamCfg.stackCount = 1;
+    if (presetId==='hst_acs' && manual) {
+      effCamCfg.fullWellElectrons = Math.min(effCamCfg.fullWellElectrons,65535*effCamCfg.gainEPerAdu);
+    }
     const fNumber = effCamCfg.focalLengthM / effCamCfg.apertureDiameterM;
 
     const spotProj = projectPoint3DToScreen(camera, 0, 0, 0);
@@ -1582,8 +1591,8 @@ export class RenderResources {
       Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
 
-    co[43] = !alexa && program === 'Auto' ? 2 : Number(!!program);
-    co[42] = Number(!!obs.surveyStretch && !program && !obs.autoExposure && !obs.tonemapMode);
+    co[43] = survey ? 3 : !alexa && program === 'Auto' ? 2 : Number(!!program);
+    co[42] = manual && !survey ? -1 : Number(survey ? !manual : !!obs.surveyStretch && !program && !obs.autoExposure && !obs.tonemapMode);
     co[40] = fNumber;
     co[41] = effCamCfg.exposureTimeSec;
     co[5] = calibrated ? 1 : 0;
@@ -1600,7 +1609,8 @@ export class RenderResources {
     const release = obs.presentMode === 1 && presentationSettings(obs);
     co[31] = release ? release.shoulder : 0;
     if (release) {
-      const gain = (obs.displayGainMult ?? 1) / renderGrid(params,camera,obs).solidAngleArcsec2;
+      const duration = survey ? effCamCfg.exposureTimeSec/releaseFor(obs)!.seconds : 1;
+      const gain = duration * (obs.displayGainMult ?? 1) / renderGrid(params,camera,obs).solidAngleArcsec2;
       co.set(release.balance.map(w=>w*gain),28);
       co[6] = release.longCompression;
       co[37] = release.saturation;
@@ -1621,7 +1631,9 @@ export class RenderResources {
 
     const dtSec = this.exposureDelta();
     const aeOn = (!!program || Boolean(obs.autoExposure)) && (obs.presentMode === 1 || calibrated);
-    const snapFlag = aeOn && (!this.lastAutoExpEnabled || !!program !== (this.autoExpUniF32[0]!>1.5)) ? 1.0 : 0.0;
+    const meterKey = [presetId,program,obs.surveyPreset].join('/');
+    const snapFlag = aeOn && (!this.lastAutoExpEnabled || this.meterKey!==meterKey) ? 1 : 0;
+    this.meterKey = meterKey;
     this.lastAutoExpEnabled = aeOn;
     const meterIdx =
       obs.meteringMode === 'whole_frame' ? 0.0 : obs.meteringMode === 'spot_galaxy' ? 2.0 : 1.0;
@@ -1652,15 +1664,33 @@ export class RenderResources {
       // A tracked ACS-length visit. Meter the sky-subtracted subject
       // for Ideal Auto. Keep the sky in the actual photon budget.
       const visit = !alexa && program === 'Auto';
-      ae[6] = visit ? 1200 : 3600;
+      ae[6] = visit ? 1200 : limits.max;
       ae[2] = alexa ? 2.8 : visit ? fNumber : .5*fNumber;
       ae[3] = alexa ? 22 : fNumber;
       ae[7] = obs.iso ?? (alexa ? 800 : 100);
-      ae[11] = alexa ? .001 : .05;
+      ae[11] = alexa ? limits.min : .05;
       ae[8] = fNumber;
       ae[9] = effCamCfg.exposureTimeSec;
       ae[10] = visit ? 0 : co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
       ae[14] = Math.sqrt(.03*camera.width*camera.height/Math.PI);
+      // Charge per unit surface brightness, in one detector sample.
+      const area = renderGrid(params,camera,obs).solidAngleArcsec2;
+      ae[16] = co[17]! * area * co[25]! / co[41]!;
+      ae[17] = co[21]! / co[41]!;
+      ae[18] = co[23]!**2;
+      ae[27] = co[27]!;
+      // Keep the one-visit XDF calibration at survey sampling.
+      ae[23] = program==='Auto' ? alexa ? limits.maxStack : area>1 ? 64 : 1 : 1;
+      ae[19] = Number(alexa);
+    }
+    if (survey && aeOn) {
+      // 7 and 8 use a fixed detector gain. The last state word holds
+      // the number of reads instead of a photographic exposure index.
+      ae[0] = manual ? 8 : 7;
+      ae[6] = limits.max;
+      ae[11] = limits.min;
+      ae[3] = limits.eye ? effCamCfg.focalLengthM/.002 : fNumber;
+      meterResponse(ae,co,basePreset,obs);
     }
     ae[15] = calibrated ? 1 : snapFlag;
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
@@ -1698,20 +1728,25 @@ export class RenderResources {
   // Physical modes report [seconds, f-number, cd/m², ISO]. Legacy
   // display-only AE reports [multiplier, target, luminance, initialised].
   async readAutoExposureState(): Promise<[number, number, number, number]> {
+    const [t,n,l,iso]=await this.readExposurePlan();
+    return [t,n,l,iso];
+  }
+
+  async readExposurePlan(): Promise<[number,number,number,number,number]> {
     if (!this.device || !this.autoExpStateBuf) {
-      return [1, 1, 0.24, 0];
+      return [1,1,.24,0,1];
     }
     const rb = this.device.createBuffer({
-      size: 16,
+      size: 20,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     const enc = this.device.createCommandEncoder();
-    enc.copyBufferToBuffer(this.autoExpStateBuf, 0, rb, 0, 16);
+    enc.copyBufferToBuffer(this.autoExpStateBuf, 0, rb, 0, 20);
     this.device.queue.submit([enc.finish()]);
     await this.lease!.map(rb);
     this.lease!.check();
     const f = this.owner.sanitise(new Float32Array(rb.getMappedRange()));
-    const out: [number, number, number, number] = [f[0] ?? 1, f[1] ?? 1, f[2] ?? 0, f[3] ?? 0];
+    const out: [number, number, number, number, number] = [f[0] ?? 1, f[1] ?? 1, f[2] ?? 0, f[3] ?? 0, f[4] ?? 1];
     rb.unmap();
     rb.destroy();
     return out;
@@ -2101,6 +2136,8 @@ export class RenderResources {
     if (film) {
       camera = filmCamera(camera,film,obs.filmCrop);
       obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
+        cameraPreset:'ideal_space',exposureProgram:undefined,apertureDiameterM:undefined,
+        exposureTimeSec:obs.filmSeconds ?? 1/60,
         motionBlurStrength:0, artefactMode:'none', viewSurveyMode:'mode_a'};
     } else if (this.film) {
       this.film.destroy();
@@ -2121,7 +2158,6 @@ export class RenderResources {
     }
     const vel = effCam.flyVel;
     const hasLiveVelocity =
-      effCam.mode === 'fly' &&
       Boolean(vel) &&
       (vel![0] * vel![0] + vel![1] * vel![1] + vel![2] * vel![2] > 1e-8);
     const sfStats = this.starfield.updateDynamicOctree(
@@ -2274,7 +2310,7 @@ export class RenderResources {
         this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,this.format,this.lease));
       }
       this.film.encode(enc,ctx.telescope.scene,targetView,{
-        id: film, p3: this.gamut === 'display-p3', perPixelFlux:true,
+        id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3', perPixelFlux:true,
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
@@ -2297,7 +2333,7 @@ export class RenderResources {
         );
       for (let i = 0; i < supplements.length; i++) {
         selectLayer(i + 1);
-        const stationary = effCam.mode !== 'fly' && this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;
+        const stationary = this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;
         const base = FILTER_SLOTS[i];
         const timed = ctx.tsOn && base !== undefined;
         filterGraph.execute(enc, {
@@ -3068,22 +3104,10 @@ export class RenderResources {
     );
     if (stage === 'optics' || stage === 'calibrated') {
       ctx.telescope = this.telescope!;
-      const preset = resolveCameraPresetForState(
-        obs.cameraPreset,
-        obs.viewSurveyMode,
-        obs.surveyPreset,
-        undefined,
-        obs.telescopeOptics,
-      );
-      const camera = PHYSICAL_CAMERA_PRESETS[preset];
       ctx.telescope.prepare(
         {
           pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
-          camera: preset === 'ideal_space' ? this.opticalCamera : {
-            ...camera,
-            apertureDiameterM: obs.apertureDiameterM ?? camera.apertureDiameterM,
-            focalLengthM: camLocal.focalLength_mm ? camLocal.focalLength_mm / 1000 : camera.focalLengthM,
-          },
+          camera: this.opticalCamera,
           survey: { bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
         },
         points,
@@ -3136,18 +3160,13 @@ export class RenderResources {
     ctx.fillStyle = '#03050a';
     ctx.fillRect(0, 0, camera.width, camera.height);
     ctx.globalCompositeOperation = 'lighter';
-    const rCam = cameraRotationMatrix(camera);
-    const scalePx = cameraScalePx(camera);
     for (let i = 0; i < data.count; i += 4) {
       const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-      const x = (data.splats[o + Word.pos] ?? 0) - (camera.panGal[0] ?? 0);
-      const y = (data.splats[o + Word.pos + 1] ?? 0) - (camera.panGal[1] ?? 0);
-      const z = (data.splats[o + Word.pos + 2] ?? 0) - (camera.panGal[2] ?? 0);
-      const vx = (rCam[0] ?? 1) * x + (rCam[1] ?? 0) * y + (rCam[2] ?? 0) * z;
-      const vy = (rCam[3] ?? 0) * x + (rCam[4] ?? 1) * y + (rCam[5] ?? 0) * z;
-      const sx = camera.width * 0.5 + vx * scalePx;
-      const sy = camera.height * 0.5 + vy * scalePx;
-      const rad = Math.max(1.5, (data.splats[o + Word.scale] ?? 0.1) * scalePx * 0.8);
+      const pos = o + Word.pos;
+      const projected = projectPoint3DToScreen(camera,data.splats[pos]!,data.splats[pos+1]!,data.splats[pos+2]!);
+      if (!projected) continue;
+      const [sx,sy,depth] = projected;
+      const rad = Math.max(1.5,(data.splats[o+Word.scale] ?? .1)*cameraFocalPx(camera)/depth*.8);
       ctx.fillStyle = 'rgba(210,190,150,0.06)';
       ctx.beginPath();
       ctx.arc(sx, sy, rad, 0, Math.PI * 2);

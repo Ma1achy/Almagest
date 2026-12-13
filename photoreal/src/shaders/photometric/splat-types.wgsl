@@ -91,13 +91,13 @@ struct ObsUniform {
   inv_cam_r0: vec4<f32>,      // xyz = R^T[0,*]; w = pan_gal.x
   inv_cam_r1: vec4<f32>,      // xyz = R^T[1,*]; w = pan_gal.y
   inv_cam_r2: vec4<f32>,      // xyz = R^T[2,*]; w = pan_gal.z
-  screen_cfg: vec4<f32>,      // x = width, y = height, z = inverse orbit distance (0 for fly or parity), w = supplementary LUT index (0 for the complete scene)
+  screen_cfg: vec4<f32>,      // x = width, y = height, z = axial origin shift in scene units, w = supplementary LUT index (0 for the complete scene)
   flux_cfg: vec4<f32>,        // x = on-axis arcsec²/px, y = source area/px, z = preview area ratio, w = enable_dust
   tile_cfg: vec4<f32>,        // x = tiles_x, y = tiles_y, z = num_tiles, w = max_tile_pairs
   k_ext_flags: vec4<f32>,     // xyz = k(lambda) for 3 active bands; w = provenance_filter (-1=all)
   lens_cfg0: vec4<f32>,       // x = enable_lensing, y = einstein_r_px, z = lens_q, w = lens_core_px
   display_weights: vec4<f32>, // xyz = presentation RGB weights [w_R, w_G, w_B]; w = display_gain
-  reserved0: vec4<f32>,       // x = proj_mode (0=orbit, 1=pinhole_fly), y = focal_px, z = near_clip, w = exposure_scale
+  reserved0: vec4<f32>,       // x = eye radius in scene units, y = focal_px, z = near_clip, w = exposure_scale
   lens_cfg1: vec4<f32>,       // x = cos_lens_pa, y = sin_lens_pa, z = shear_g1, w = shear_g2
   sky_cfg: vec4<f32>,         // x = enable_deep_field, y = mid-IR dust emission, z = spike_mode, w = spike_strength
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
@@ -105,10 +105,7 @@ struct ObsUniform {
 
 fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {
   let ref_orig = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
-  if (obs.reserved0.x > 0.5) {
-    return ref_orig;
-  }
-  let d_eye = obs.reserved0.y / obs.cam_r2.w;
+  let d_eye = obs.screen_cfg.z;
   return ref_orig + d_eye * obs.cam_r2.xyz;
 }
 
@@ -538,22 +535,12 @@ fn eval_volumetric_inscatter_rgb(
   return one_minus_trans * (eff_scatter * irradiance_rgb);
 }
 
-// Monotonic 13-bit depth encoder [0..8190] eliminating 7-bit mantissa horizontal slab banding (`128.0 - mu_v.z` 0.5-1.0 h_R steps!):
-//   - Scene foreground star splats: 0u (always closest)
-//   - Orbit mode (`!is_pinhole`, input = view-space `z_hit` where +Z is toward camera):
-//     uniform 0.00391 h_R (~13.7 pc) linear resolution across z_hit in [-16, +16] h_R (256x finer, zero float exponent jump!)
-//   - Pinhole Fly mode (`is_pinhole`, input = positive ray distance `depth > 0`):
-//     smooth 0.18% continuous log2 depth resolution across 6.5 decades (6e-5 .. 180 h_R = 0.2 pc .. 630 kpc)!
-fn encode_view_depth13(z_or_depth: f32, is_pinhole: bool, is_fg: bool) -> u32 {
-  if (is_fg) {
-    return 0u;
-  }
-  if (is_pinhole) {
-    let lg = clamp(log2(max(z_or_depth, 6e-5)), -14.0, 7.5);
-    return clamp(u32(round((lg + 14.0) * 380.8)), 1u, 8189u);
-  }
-  let t_orb = clamp(16.0 - z_or_depth, 0.0, 32.0);
-  return clamp(u32(round(t_orb * 255.8)), 1u, 8189u);
+// Both encodings increase monotonically away from the eye. Blend into
+// linear depth around the object before log range loses local precision.
+fn encode_view_depth13(z: f32, shift: f32) -> u32 {
+  let lg = (clamp(log2(max(shift-z,6e-5)), -14.,7.5)+14.)*380.8;
+  let linear = clamp(16.-z,0.,32.)*255.8;
+  return clamp(u32(round(mix(lg,linear,smoothstep(0.,12.,shift)))),1u,8189u);
 }
 
 // Unpack signed 16-bit tile coordinate biased by +32768

@@ -1,5 +1,5 @@
 import { filmCamera } from '../photometric/film/camera';
-import { cameraFocalPx } from '../rosse-core/camera';
+import { cameraFocalPx, cameraFrame, cameraRotationMatrix } from '../rosse-core/camera';
 import { imaxFilms } from '../../data/devices/imax';
 import {hardware} from './hardware';
 import { installRelease, presentation, releaseFor, releases } from './press';
@@ -87,14 +87,14 @@ function parts(film:boolean, direct=false, press=false):Part[] {
   if (film) {
     add('Optics','Radiance','Irradiance',lens,'filmAperture','filmCrop');
     add('Filters','Irradiance','Filtered',lens);
-    add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong');
+    add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong','stackCount');
     add('Medium','Dose',recorded,detector);
     add('Processing',recorded,'Colour','display','filmTemperatureC','filmDevelopmentMin');
     add('Display','Colour','Encoded','display');
   } else {
     add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
-    add('Exposure','Filtered','Dose',detector,'exposureTimeSec','iso','meteringMode','adaptationTimeSec','stackCount','freezeDetectorNoise');
+    add('Exposure','Filtered','Dose',detector,'exposureTimeSec','gainEPerAdu','iso','meteringMode','adaptationTimeSec','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');
     if (press) {
       add('Processing',recorded,'Colour','display','pressShoulder','pressDetail','pressSaturation');
@@ -181,19 +181,24 @@ export function compile(g:Graph) {
     }
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     delete o.pressProcessing;
+    delete o.surveyReplay;
+    delete o.gainEPerAdu;
     if ('film' in d) {
-      // Telescope orbits can leave the entire subject below one film pixel.
-      // Dolly to the same pivot-plane scale for a distant overview. Leave
-      // nearby navigation and fly poses alone, including changes of lens.
+      // Preserve the projected scale of a distant overview on a film
+      // gate. Move along the same optical axis for either controller.
       const c=session.camera;
-      if (c.mode!=='fly') {
-        const scale=c.baseScale256*Math.min(c.width,c.height)/256*c.zoom;
-        const distance=cameraFocalPx(filmCamera(c,d.film))/scale;
-        if (!c.orbitDistance || c.orbitDistance>8*distance) session.setCamera({zoom:c.zoom,orbitDistance:distance});
+      const {axial,eye}=cameraFrame(c);
+      const scale=cameraFocalPx(c)/Math.max(axial,1e-9);
+      const distance=cameraFocalPx(filmCamera(c,d.film))/scale;
+      if (axial>0 && axial>8*distance) {
+        const r=cameraRotationMatrix(c);
+        const panGal=eye.map((x,i)=>x-axial*r[6+i]!) as typeof c.panGal;
+        if (c.mode==='fly') session.setCamera({flyPos:panGal.map((x,i)=>x+distance*r[6+i]!) as typeof c.panGal});
+        else session.setCamera({panGal,zoom:scale*256/(c.baseScale256*Math.min(c.width,c.height)),orbitDistance:distance});
       }
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
-        exposureProgram:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:d.film.startsWith('imax_')?'spot':undefined,filmTracking:true,
+        exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:d.film.startsWith('imax_')?'spot':undefined,filmTracking:true,
         filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
     } else {
       o.filmDevice=undefined;
@@ -214,11 +219,12 @@ export function compile(g:Graph) {
         o.spikeMode=defaultSpikeModeForCameraPreset(d.instrument);
       }
       if (d.press) installRelease(o,d.survey);
-      if (d.instrument && d.instrument!=='ideal_space') {
-        o.exposureProgram=undefined;
+      if ((d.instrument || d.survey==='custom_lambda' || d.survey==='custom_bands') && d.instrument!=='ideal_space') {
+        o.exposureProgram='Auto';
+        o.autoExposure=false;
         o.iso=undefined;
         o.surveyStretch=true;
-        if (d.instrument in hardware) {
+        if (d.instrument && d.instrument in hardware) {
           session.customBands=[...hardware[d.instrument as keyof typeof hardware]];
           session.applySurveyPreset('custom_bands');
         }

@@ -1,7 +1,7 @@
 import { filmCamera } from '../photometric/film/camera';
 import type { FilmId } from '../photometric/film/device';
 import { makeDefaultObs } from '../session/defaults';
-import { cameraFocalPx, cameraScalePx, defaultCamera, mat3ToQuat, orbitRotationMatrix, type CameraState } from './camera';
+import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, orbitRotationMatrix, type CameraState } from './camera';
 import { PHYSICAL_CAMERA_PRESETS } from '../photometric/generated/config';
 import { resolveCameraPresetForState } from '../photometric/camera-optics';
 import { galaxyScale } from '../photometric/scene/units';
@@ -48,14 +48,13 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const k = galaxyScale(params);
   const fly = c.mode === 'fly';
   const d = c.orbitDistance ?? (input.persp ? 1/Math.abs(input.persp) : (angularDistanceKpc(obs) || angularDistanceKpc(makeDefaultObs()))/k);
-  const r = orbitRotationMatrix(c);
-  const eye = fly ? c.flyPos! : c.panGal.map((x,i) => x + d*r[6+i]!) as XYZ;
+  const eye = cameraEye({...c,orbitDistance:d});
   const device = instrumentFor(obs);
   const stock = obs.filmDevice && obs.filmDevice !== 'telescope' ? obs.filmDevice : undefined;
   const film = stock && filmCamera(c,stock,obs.filmCrop);
   const alexa = device.presetId === 'alexa65';
   const pitch = alexa ? Math.min(54.12/c.width,25.58/c.height) : device.pixelSizeUm / 1000;
-  const fpx = fly ? cameraFocalPx(c) : cameraScalePx(c)*d;
+  const fpx = cameraFocalPx(c,d);
   // A wide fly view of a fixed instrument is a mosaic. Shrinking the
   // telescope to fit the viewport would saturate each well with sky alone.
   const f = device.presetId === 'ideal_space' ? fpx*pitch : device.focalLengthM*1000;
@@ -102,36 +101,49 @@ export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsStat
   // of independent samples across the target. Fit a wider mosaic on
   // device changes only, preserving manual zoom and existing links.
   const next=instrumentFor(o).presetId;
-  if (c.mode==='orbit' && c.deviceId && c.deviceId!==next && (o.surveyStretch || o.exposureProgram)) {
+  if (c.deviceId && c.deviceId!==next && (o.surveyStretch || o.exposureProgram)) {
     const wide=['herschel_pacs_phot','herschel_spire_phot','spitzer_mips24','wise'];
+    const prev=c.zoom;
     if (wide.includes(next) && c.zoom===.68) c.zoom=.22;
     if (wide.includes(c.deviceId) && !wide.includes(next) && c.zoom===.22) c.zoom=.68;
+    if (prev!==c.zoom) c.fovYDeg=360/Math.PI*Math.atan(c.height*prev/(2*cameraFocalPx(c)*c.zoom));
+  }
+  if ((next==='human_eye' && c.deviceId!==next) || (next!=='human_eye' && c.retinalFit)) {
+    // The galaxy plane normal to the optical axis is common to both
+    // controllers. Keep focal pixels / depth constant at that plane.
+    const initial = c.orbitDistance ?? angularDistanceKpc(o)/galaxyScale(p);
+    const {eye,axial} = cameraFrame({...c,orbitDistance:initial});
+    const focal = cameraFocalPx(c,initial);
+    const retina = PHYSICAL_CAMERA_PRESETS.human_eye;
+    const native = retina.focalLengthM * 1e6 / retina.pixelSizeUm;
+    let distance = axial;
+    if (next==='human_eye' && axial>0 && focal>native) {
+      distance = axial * native / focal;
+      c.retinalFit = [axial,distance];
+    } else if (next!=='human_eye' && c.retinalFit) {
+      // Only undo the fit if the observer hasn't since moved in depth.
+      const [previous,fitted] = c.retinalFit;
+      if (Math.abs(axial-fitted)<1e-9*fitted) distance = previous;
+      delete c.retinalFit;
+    }
+    if (distance!==axial) {
+      const r = cameraRotationMatrix(c);
+      const pivot = eye.map((x,i)=>x-axial*r[6+i]!) as XYZ;
+      const fittedFocal = focal * distance / axial;
+      c.fovYDeg = 360/Math.PI*Math.atan(c.height/(2*fittedFocal));
+      c.zoom = focal/axial * 256/(c.baseScale256*Math.min(c.width,c.height));
+      if (c.mode==='fly') {
+        c.flyPos = pivot.map((x,i)=>x+distance*r[6+i]!) as XYZ;
+      } else {
+        c.panGal = pivot;
+        c.orbitDistance = distance;
+      }
+    }
   }
   // Rebind from the legacy frame only at an import or device boundary.
   // Retain the telescope framing in the navigation state. The fixed film
   // gate is applied at draw, pick and serialisation time.
   const legacy = {...c,deviceId:undefined,sensorShortMm:undefined};
-  if (c.retinalFit && (next!=='human_eye' || c.mode==='fly')) {
-    // Returning directly to a telescope must restore its angular field.
-    // A dolly or flight since fitting the eye owns the new distance.
-    const [previous, fitted] = c.retinalFit;
-    if (c.mode!=='fly' && c.orbitDistance && Math.abs(c.orbitDistance-fitted)<1e-9*fitted)
-      legacy.orbitDistance = previous;
-    delete c.retinalFit;
-  }
-  if (next==='human_eye' && c.deviceId!==next && c.mode!=='fly') {
-    // At telescope distances a single retinal sample can span hundreds
-    // of screen pixels. Move the observer towards the pivot, keeping its
-    // projected scale and the eye's native pitch. Leave close poses alone.
-    const eye = PHYSICAL_CAMERA_PRESETS.human_eye;
-    const nativeFocalPx = eye.focalLengthM * 1e6 / eye.pixelSizeUm;
-    const distance = nativeFocalPx / cameraScalePx(legacy);
-    const previous = c.orbitDistance ?? angularDistanceKpc(o)/galaxyScale(p);
-    if (previous > distance) {
-      c.retinalFit = [previous,distance];
-      legacy.orbitDistance = distance;
-    }
-  }
   const v = migrateCameraV1(legacy, p, {...o,filmDevice:undefined});
   if (v.device==='alexa65') {
     c.digitalZoom=1;
@@ -144,13 +156,20 @@ export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsStat
   c.focalLength_mm = v.focalLength_mm;
   c.framingCrop = v.framingCrop;
   c.digitalZoom ??= 1;
-  if (c.mode !== 'fly') c.orbitDistance = (v.focusDistance_kpc as number) / v.anchor.kpcPerUnit;
+  c.orbitDistance = typeof v.focusDistance_kpc === 'number' ? v.focusDistance_kpc/v.anchor.kpcPerUnit : undefined;
+
   Reflect.deleteProperty(c,'persp');
   Reflect.deleteProperty(c,'autoPersp');
 }
 
 export function placeTarget(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {
   const next = angularDistanceKpc(o) / galaxyScale(p);
+  if (c.mode==='fly') {
+    const {eye,axial}=cameraFrame(c);
+    const r=cameraRotationMatrix(c);
+    c.flyPos=eye.map((x,i)=>x+(next-axial)*r[6+i]!) as XYZ;
+    return;
+  }
   if (c.orbitDistance) c.zoom *= c.orbitDistance / next;
   c.orbitDistance = next;
 }

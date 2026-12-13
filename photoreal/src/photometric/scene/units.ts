@@ -5,7 +5,7 @@ import { coupledDisc } from '../physics/gas/profiles';
 import { Halo, concentration, spin, spiralHaloMass, abundanceMatch } from '../physics/halo';
 import { luminosityDistanceMpc } from './cosmology';
 import defaults from '../procedural_defaults.json';
-import { cameraFocalPx, cameraScalePx, type CameraState } from '../../rosse-core/camera';
+import { cameraFocalPx, type CameraState } from '../../rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 
 export const ARCSEC_PER_RAD = 648000 / Math.PI;
@@ -40,7 +40,7 @@ export function galaxyScale(p: ProceduralGalaxyParams): number {
 // samples (D_A / f_px)^2 of the source plane, in squared scene units.
 export function renderGrid(p: ProceduralGalaxyParams, c: CameraState, o: ObsState) {
   const distance = o.distanceMpc * 1000 / (1 + o.redshiftZ) ** 2 / galaxyScale(p);
-  const focal = c.mode === 'fly' || c.orbitDistance ? cameraFocalPx(c) : cameraScalePx(c) * distance;
+  const focal = cameraFocalPx(c,distance);
   const pixelScaleArcsec = ARCSEC_PER_RAD / focal;
   return { pixelScaleArcsec, solidAngleArcsec2: pixelScaleArcsec ** 2, sourceArea: (distance / focal) ** 2 };
 }
