@@ -44,10 +44,10 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   expect(density(2 * SCENE_RD) / density(SCENE_RD)).toBeCloseTo(Math.exp(-1), 9);
   const { units, potential } = build(PRESETS.barred);
   expect(potential!.stars.rd / units.kpcPerUnit).toBeCloseTo(0.55, 10);
-  expect(units.kpcPerUnit).toBeCloseTo(7, 0);
+  expect(units.kpcPerUnit).toBeCloseTo(4.43428, 4);
   const camera = defaultSessionState(512, 512).camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
-    .toContain('7.12, 0.00, 0.00) kpc · 14.24 kpc/s');
+    .toContain('4.43, 0.00, 0.00) kpc · 8.87 kpc/s');
 });
 
 it('uses the same frequency tables after transfer to the LOD worker', () => {
@@ -114,7 +114,7 @@ it('starts at swing pitch and migrates an absolute permalink exactly once', () =
 it('derives each progenitor from its share of light and retains the primary frame', () => {
   const p = { ...PRESETS.antennae_merger, nStellar: 1200, nDustEmit: 250, mergerMassRatio: 0.4 };
   const { galaxies } = buildGalaxyScene(p);
-  const models = galaxies.map(g => build(g.spec.params));
+  const models = galaxies.map(g => build(g.spec.params, false));
   expect(models).toHaveLength(2);
   expect(models[0]!.units).not.toEqual(models[1]!.units);
   expect(generateProceduralSplats(p).structureCtx.units).toEqual(models[0]!.units);

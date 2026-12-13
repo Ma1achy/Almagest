@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { deformSplatRange } from '../../src/photometric/scene/deformation';
 import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
@@ -7,6 +7,11 @@ import {
   Word, copySplatRecords, metaLevel, metaFrame, withFrame, withLevelAndProvenance,
   metaProvenance, withComponent, withArchetype,
 } from '../../src/photometric/types';
+
+// These pre-G2 byte/height oracles describe the explicit g2=0 control.
+vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: false,
+}));
 
 describe('ABI v2', () => {
   // Independent v1 decode from 3f166a2. All 15 non-population words in order,
