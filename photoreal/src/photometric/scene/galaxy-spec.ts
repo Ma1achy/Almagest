@@ -233,6 +233,8 @@ export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
   const budgeted = { ...params, nDustEmit: sceneDustBudget(params, Math.round(params.nStellar) <= 1800) };
   const galaxies: PlacedGalaxy[] = ([0, 1] as const).map((g) => {
     const specParams = mergerProgenitorParams(budgeted, g, inputs);
+    specParams.stellarTimeMyr = Number.isFinite(state.timeSincePericentre)
+      ? state.timeSincePericentre * MERGER_TIME_UNIT_MYR : 0;
     return { spec: { key: g, params: specParams }, map: progenitorMap(state, g, specParams) };
   });
   const scene: GalaxyScene = { galaxies, starburstGain: state.starburstGain, dynamics: state };
