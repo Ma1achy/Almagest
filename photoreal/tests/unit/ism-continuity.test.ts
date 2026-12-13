@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
-import { shockSite } from '../../src/photometric/physics/gas/gas-field';
-import { barDustSpine, buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
+import { featherFrame, shockSite } from '../../src/photometric/physics/gas/gas-field';
+import { barDustSpine, evalSpurPoint, buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
@@ -177,10 +177,56 @@ describe('gas-backed catalogue', () => {
     expect(real).toBeGreaterThan(2 * control);
   });
 
+  it.each(['spiral', 'barred'] as const)('resolves curved, spaced %s feathers', name => {
+    const ctx = build(PRESETS[name]), gas = ctx.gas!, scale = gas.kpcPerUnit;
+    const frame = featherFrame(ctx);
+    const { splats } = emitGasFieldDust(gas, ctx.params.nDustEmit, 1);
+    const molecular = splats.filter(s => s.phase === 'cloud' || s.phase === 'H2');
+    // Interarm packets must not inherit a high axial ratio by default.
+    expect(molecular.filter(s => s.sx < 2 * s.sy).length).toBeGreaterThan(.25 * molecular.length);
+    const ridges = molecular.filter(s => s.sx > 3 * s.sy);
+    const sin = Math.sin(Math.atan(ctx.tanPitch));
+    const quantiles = (x: number[]) => [.16, .5, .84].map(q =>
+      +x.sort((a,b) => a-b)[Math.floor(q * x.length)]!.toFixed(2));
+    for (let arm = 0; arm < ctx.armsEff; arm++) {
+      const roots: number[] = [], angles: number[] = [], lengths: number[] = [], turns: number[] = [];
+      let supported = 0;
+      for (const [i, sp] of frame.spurs.entries()) {
+        if (sp.armIdx !== arm) continue;
+        const point = (s: number) => evalSpurPoint(frame, i, s);
+        const a = point(0), b = point(.5);
+        if ((b.r - a.r) * scale < .15) continue;
+        const pitch = (pt: typeof a) => Math.atan2(Math.cos(pt.tangentAngle - pt.phi),
+          ctx.winding * Math.sin(pt.tangentAngle - pt.phi));
+        angles.push((pitch(a) - Math.atan(ctx.tanPitch)) * 180 / Math.PI);
+        turns.push((pitch(a) - pitch(b)) * 180 / Math.PI);
+        roots.push(a.r * scale / sin);
+        lengths.push(Math.hypot(a.x - b.x, a.y - b.y) * scale);
+        // Require aligned centres near two distinct points downstream.
+        const near = (pt: typeof a) => ridges.some(s =>
+          ((s.x - pt.x) ** 2 + (s.y - pt.y) ** 2) * scale ** 2 < .15 ** 2);
+        if (near(point(.25)) && near(b)) supported++;
+      }
+      const gaps = roots.slice(1).map((r,i) => r - roots[i]!);
+      const spacing = quantiles(gaps)[1]!;
+      const start = .22 + ctx.wBar * (ctx.params.barLen - .22);
+      const arc = (ctx.rCorotation - start) * scale / sin;
+      console.log(name, arm, { launches: roots.length, supported, arc, perKpc: roots.length / arc,
+        turn: quantiles(turns),
+        spacing: quantiles(gaps), relativePitch: quantiles(angles), halfChord: quantiles(lengths) });
+      expect(spacing).toBeGreaterThan(.4);
+      expect(spacing).toBeLessThan(2);
+      expect(quantiles(angles)[1]).toBeGreaterThan(25);
+      expect(quantiles(lengths)[1]).toBeGreaterThan(.5);
+      expect(quantiles(turns)[1]).toBeGreaterThan(5);
+      expect(supported).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', '5f02b4c539604983a4fb0e7a6f2a1521c14398a8d2240572fe30cb0e6ff8a2c0'],
-    ['barred', '55325f6f104849d5b2b1f3a48f61c63a001069e5df8adcd308a231c7e67a190c'],
+    ['spiral', '7ca405f4347f7ce41f62047c8478d3d4fcb10ca608865fca4e3a817343bf5333'],
+    ['barred', 'b1fc8ebc553436e380879f8e266612c11e8b364268a1ccede7d2ad7bb37fdda3'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
