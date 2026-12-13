@@ -1,6 +1,7 @@
 import { bolometricUvNirPerLr } from '../../spectra';
 import { params as p } from '../data/params';
 import type { ObRootDonor } from '../../subsystems/star-clusters';
+import { molecularSite } from './clouds';
 import type { AnalyticDiscGas } from './gas-field';
 
 // Case B, low-density hydrogen, Te ~ 10^4 K. Q in photons/s, ne in cm^-3.
@@ -21,7 +22,18 @@ export function ionisingSite(field: AnalyticDiscGas, donor: ObRootDonor) {
   // flux tracks illuminated area. Use L^(2/3) as its proxy at fixed
   // volume emissivity, before the age-dependent survival factor.
   const weight = Math.cbrt(donor.luminosity1e6LsunR ** 2) * Math.exp(-Math.max(0, ageMyr - 3) / 1.25);
-  return { x, y, z, ageMyr, weight, density, logZ: donor.logZSolar,
+  // Confined birth clouds intercept more of the ionising flux.
+  // Use the natal compression, retaining the donor's drift and the
+  // integrated photon budget when normalising over all associations.
+  const birth = molecularSite(field, donor.id.candidateIndex, field.frame.params.seed >>> 0);
+  // A drifting cluster illuminates less of the natal complex.
+  // Model its projected covering with a 210 pc Gaussian and retain
+  // a diffuse floor even after the association has left the cloud.
+  const dx = x * field.kpcPerUnit - birth.r * Math.cos(birth.phi);
+  const dy = y * field.kpcPerUnit - birth.r * Math.sin(birth.phi);
+  const covering = Math.exp(-.5 * (dx * dx + dy * dy) / (.21 ** 2));
+  const intercepted = .15 + (.85 + 6 * birth.ridge ** 2) * covering;
+  return { x, y, z, ageMyr, weight: weight * intercepted, density, logZ: donor.logZSolar,
     id: donor.id.candidateIndex,
     tangent: phi + field.frame.winding * (Math.PI / 2 - Math.atan(field.frame.tanPitch)) };
 }

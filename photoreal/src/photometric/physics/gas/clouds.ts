@@ -62,7 +62,8 @@ export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) 
   // Sum of exponential variates has PDF x exp(-x).
   const r = -t.profiles.lH2 * Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
   const row = radialPair(t, r);
-  const { phi, ridge, bend } = shockSite(field, r, azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1), id % 5 < 2);
+  const angle = azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1);
+  const { phi, ridge, bend } = shockSite(field, r, angle, random(seed, id, 9) < .32, 0, id % 2);
   const inner = 1 - smoothstep01(p.inner, p.outer, r / t.profiles.r25);
   const e = Math.max(inner, smoothstep01(.9, 2, modulation(row, 'H2', phi)));
   const site = { r, phi, e, ridge, bend };

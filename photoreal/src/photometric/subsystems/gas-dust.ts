@@ -67,7 +67,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const sheet = cold || phase === 'H2' || phase === 'cloud';
     // Reserve coherent shear for material captured by a front.
     const aligned = smoothstep01(.40, .94, ridge);
-    const aspect = 1.6 + (p.aspect - 1.6) * aligned;
+    const loose = phase === 'cloud' ? 1.45 : 1.91;
+    const aspect = loose + (p.aspect - loose) * aligned;
     let stretch = Math.sqrt(aspect);
     if (!sheet) {
       const shear = .5 * field.model.sample('gamma', r) * field.model.sample('omega', r);
@@ -88,7 +89,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
     let slope = 0;
     if (sheet) {
-      tangent += bend + (1 - aligned) * Math.PI * (random(seed, i, 9) - .5);
+      tangent += bend + (1 - aligned) * 2.2 * (random(seed, i, 9) - .5);
       // A bend of order one scale height over a cloud complex.
       slope = (2 * random(seed, i, 4) - 1) * Math.min(.35, rms / (sx * pc));
     }
@@ -102,8 +103,9 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       molecular ? dispersionH2(u25) : dispersionHI(u25);
     const mach = Math.sqrt(3) * velocity / (molecular ? .19 : cold ? .8 : 7.2);
     // Values >= 2 tag physical dust in the packed microDetail lane.
-    // A resolved shock already carries part of the column variance.
-    const detail = 2 + columnSigma(mach) * (sheet ? 1 - .39 * ridge : 1);
+    // Keep the resolved front's variance. Diffuse gas averages
+    // over more independent turbulent cells along the sightline.
+    const detail = 2 + columnSigma(mach) * (sheet ? .32 + .29 * ridge : .24);
     splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
     mDust += dust;
     if (phase === 'HI') mHI += gas;
@@ -163,12 +165,14 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       // Resolve the pre-shock atomic front and downstream
       // molecular wake over the first ~2 Myr of a 20 Myr cloud life.
       const age = phase === 'HI' ? .1 * p.lifetime : -(i % 3) * p.lifetime / 24;
-      const { phi, ridge, bend } = sheet ? shockSite(field, r, angle, i % 5 < 2, age)
+      const { phi, ridge, bend } = sheet ? shockSite(field, r, angle, random(seed, i, 10) < .42, age, (i >> 1) % 2)
         : { phi: angle, ridge: 0, bend: 0 };
       const surface = phase === 'HI' ? t.profiles.sigmaHI(r) : t.profiles.sigmaH2(r);
-      // Unshocked material fills the space between clouds. Only the
-      // compressed fraction can support a narrow, sheared ridge.
-      const width = p.sheetWidth * (sheet ? .34 - .15 * ridge : 1) *
+      // Retain the extended atomic foreground. Only the molecular
+      // sheets fragment into narrower strands with a range of widths.
+      const filling = phase === 'H2' ? .125 + (1 - ridge) * .21 * random(seed, i, 11) ** 2
+        : sheet ? .245 - .10 * ridge : 1;
+      const width = p.sheetWidth * filling *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;
       const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep);

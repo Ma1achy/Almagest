@@ -657,13 +657,21 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let side = length(across);
                 let normal = across / max(side, .0001);
                 let pitch = pixel * length(normal / axes.yz);
-                let ridge = smoothstep(2.8, 3.9, axes.x / axes.y) * smoothstep(.15, .7, side);
+                let aspect = axes.x / axes.y;
+                let ridge = smoothstep(1.45, 1.95, aspect) *
+                  smoothstep(2.05, 2.20, detail) * smoothstep(.15, .7, side);
+                let unresolved = min(1., pitch*pitch/12.);
+                // Bend the cross-section of loose filaments along the major
+                // axis. Translate only the narrow component, fading the
+                // offset with its compression at the pixel scale.
+                let bow = .12 * phase.x * min(2., u_loc.x*u_loc.x - .5) *
+                  (1. - smoothstep(2., 3.5, aspect)) * (1. - unresolved);
                 let y = dot(normal, u_loc.yz);
-                let variance = mix(.18, 1., smoothstep(.4, 1., abs(normal.y)));
-                let inv = 1. / (variance + (1. - variance) * min(1., pitch*pitch/12.));
+                let variance = mix(.14, 1., smoothstep(.55, 1., abs(normal.y)));
+                let inv = 1. / (variance + (1. - variance) * unresolved);
                 let core = 1.0 / (.18 + .82 * min(1., pixel*pixel/(12.*radius*radius)));
                 let compact = mix(1., core * exp(.5*q_perp*(1.-core)), .36 * smoothstep(2.3, 2.7, detail) * smoothstep(.15, .55, abs(radial.z)));
-                let lane = mix(1., sqrt(inv)*exp(.5*y*y*(1.-inv)), .68);
+                let lane = mix(1., sqrt(inv)*exp(.5*(y*y - (y-bow)*(y-bow)*inv)), .61);
                 dust_density *= mix(compact, lane, ridge);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
