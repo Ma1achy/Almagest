@@ -476,7 +476,7 @@ export class RendererSession {
     // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
     if (this.renderer.isGpuQueueSaturated()) return null;
     this.syncInstrument();
-    const wantOverlay = anyVectorOverlayActive(this.debug, this.camera);
+    const wantOverlay = anyVectorOverlayActive(this.debug);
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;

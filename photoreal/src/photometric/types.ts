@@ -85,6 +85,7 @@ export interface DebugOverlayConfig {
   ellipseColorBy: 'component' | 'hierarchy';
   maxEllipses: number;
   ellipseSigma: number;
+  /** Retired: the flight reticle is no longer drawn. Kept so generated configs still type-check. */
   showFlyReticle: boolean;
   showCriticalCaustics?: boolean;
 }

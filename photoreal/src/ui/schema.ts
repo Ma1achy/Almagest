@@ -492,7 +492,6 @@ export function createSchema(session: RendererSession, actions: {
   d('showMortonBricks', 'Morton bricks');
   d('showSplatEllipses', 'Splat ellipses');
   d('showAxesAndDustBox', 'Galactic axes');
-  d('showFlyReticle', 'Flight reticle');
   const hierarchy = session.renderer.getHierarchy();
   const setDepth = (v: Value) => hierarchy.setRuntimeConfig({maxLevel: Number(v)});
   add('maxHierarchyLevel', 'Split depth', {options: {'0': 0, '1': 1, '2': 2, '3': 3, '4': 4},

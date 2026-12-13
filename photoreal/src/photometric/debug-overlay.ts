@@ -117,14 +117,13 @@ function componentColorHex(sp: ActiveSplatDebug, alpha = 0.8): string {
   }
 }
 
-export function anyVectorOverlayActive(cfg: DebugOverlayConfig, cam: CameraState): boolean {
+export function anyVectorOverlayActive(cfg: DebugOverlayConfig): boolean {
   return (
     cfg.showAxesAndDustBox ||
     cfg.showDepthSlabPlanes ||
     cfg.showMortonBricks ||
     cfg.showHierarchyTree ||
-    cfg.showSplatEllipses ||
-    (cfg.showFlyReticle && cam.mode === 'fly')
+    cfg.showSplatEllipses
   );
 }
 
@@ -153,7 +152,7 @@ export function renderDebugOverlay(
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  if (!anyVectorOverlayActive(cfg, cam)) return;
+  if (!anyVectorOverlayActive(cfg)) return;
 
   // 1. Morton 64-splat frustum bricks
   if (cfg.showMortonBricks && snap) {
@@ -443,35 +442,6 @@ export function renderDebugOverlay(
       ctx.stroke();
       drawn++;
     }
-    ctx.restore();
-  }
-
-  // 6. 6-DOF Fly Mode cockpit crosshair & speed reticle
-  if (cfg.showFlyReticle && cam.mode === 'fly') {
-    const cx = 0.5 * cam.width;
-    const cy = 0.5 * cam.height;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
-    ctx.moveTo(cx - 18, cy);
-    ctx.lineTo(cx - 6, cy);
-    ctx.moveTo(cx + 6, cy);
-    ctx.lineTo(cx + 18, cy);
-    ctx.moveTo(cx, cy - 18);
-    ctx.lineTo(cx, cy - 6);
-    ctx.moveTo(cx, cy + 6);
-    ctx.lineTo(cx, cy + 18);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.9)';
-    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(
-      flightLabel(cam, kpcPerUnit),
-      cx + 22,
-      cy + 4,
-    );
     ctx.restore();
   }
 }
