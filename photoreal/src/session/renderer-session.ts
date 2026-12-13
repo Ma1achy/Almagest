@@ -125,6 +125,8 @@ export class RendererSession {
   readonly perfMonitor = new FramePerformanceMonitor(240);
 
   activeScenario: GalaxyScenarioSpec = findScenario(INITIAL_SCENARIO);
+  /** Earth-foreground sky layers the loaded scenario set for itself; a saved link sets none. */
+  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength'>> = {};
   /** The tier a scenario change keeps; params.qualityTier can be patched apart from it. */
   qualityTier: QualityTierId;
   /** Red, green and blue channel band ids that the 'custom_bands' filter set uses. */
@@ -146,7 +148,9 @@ export class RendererSession {
     readonly renderer: PhotometricGalaxyRenderer,
     readonly backend: BackendKind,
     initial: SessionState,
+    scenarioId?: string,
   ) {
+    if (scenarioId) this.useScenario(findScenario(scenarioId));
     this.params = initial.params;
     this.camera = initial.camera;
     this.obs = initial.obs;
@@ -155,13 +159,22 @@ export class RendererSession {
     this.customBands = [this.obs.bandIds[0], this.obs.bandIds[1], this.obs.bandIds[2]];
   }
 
+  /** `scenarioId` names the scenario `initial` was built from; omit it for a saved link. */
   static async create(
     canvas: HTMLCanvasElement,
     initial: (renderer: PhotometricGalaxyRenderer) => SessionState,
+    scenarioId?: string,
   ): Promise<RendererSession> {
     const renderer = new PhotometricGalaxyRenderer(canvas);
     const backend = await renderer.init();
-    return new RendererSession(renderer, backend, initial(renderer));
+    return new RendererSession(renderer, backend, initial(renderer), scenarioId);
+  }
+
+  private useScenario(scenario: GalaxyScenarioSpec): void {
+    this.activeScenario = scenario;
+    const {enableForegroundStars, cirrusStrength} = scenario.obsPatch ?? {};
+    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength})
+      .filter(([, value]) => value !== undefined));
   }
 
   // ------------------------------------------------------------------ dirty tracking
@@ -237,13 +250,12 @@ export class RendererSession {
     // A scenario that is itself the Milky Way turns off the Earth-foreground
     // sky layers. The next scenario gets them back unless it sets them too.
     const sky = makeDefaultObs();
-    for (const key of ['enableForegroundStars', 'cirrusStrength'] as const) {
-      if (this.activeScenario?.obsPatch?.[key] !== undefined && specObsPatch?.[key] === undefined) {
-        Object.assign(obs, {[key]: sky[key]});
-      }
+    for (const key of Object.keys(this.scenarioSky) as (keyof typeof this.scenarioSky)[]) {
+      if (specObsPatch?.[key] === undefined) Object.assign(obs, {[key]: sky[key]});
     }
+    this.scenarioSky = {};
     if (scenarioId) {
-      this.activeScenario = findScenario(scenarioId);
+      this.useScenario(findScenario(scenarioId));
     }
     const currentTier = this.qualityTier;
     const nextParams = ensureParamDefaults(structuredClone(specParams));

@@ -31,7 +31,8 @@ export const MILKY_WAY = {
   thinDisc: { scaleLengthKpc: 2.6, scaleHeightKpc: 0.3 },
   /** Thick disc. BHG16 sec. 5.1 and Table 2: scale length 2.0 +- 0.2 kpc,
    * scale height 900 +- 180 pc, local surface density 12 +- 4 % of the thin
-   * disc. Only the height is expressible; see THICK_DISC_GAPS below. */
+   * disc. Only the height is expressible: the engine fixes the thick-disc
+   * share (1 in 5 disc splats) and its radial scale. */
   thickDisc: { scaleLengthKpc: 2.0, scaleHeightKpc: 0.9, localSurfaceDensityRatio: 0.12 },
   /** Total stellar mass, Msun. BHG16 sec. 6.4: 5 +- 1 x 10^10. */
   stellarMassMsun: 5e10,

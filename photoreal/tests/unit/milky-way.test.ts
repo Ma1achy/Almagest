@@ -90,9 +90,14 @@ describe('Milky Way scenario', () => {
     expect(phases.mH2 / phases.mHI).toBeCloseTo(.551, 2);
   });
 
-  it('returns the foreground sky layers when another scenario follows it', () => {
-    const session: RendererSession = Object.assign(Object.create(RendererSession.prototype), defaultSessionState(640, 480),
-      {activeScenario: mw, qualityTier: 'desktop_96k'});
+  it('returns the foreground sky layers when another scenario follows it, but not after a link', () => {
+    const open = (scenarioId?: string, state = defaultSessionState(640, 480)) => {
+      const session = Object.assign(Object.create(RendererSession.prototype), state,
+        {activeScenario: mw, scenarioSky: {}, qualityTier: 'desktop_96k'}) as RendererSession;
+      if (scenarioId) (session as unknown as {useScenario(s: unknown): void}).useScenario(findScenario(scenarioId));
+      return session;
+    };
+    const session = open('milky_way');
     expect(session.obs.enableForegroundStars).toBe(false);
     session.applyPreset('spiral');
     expect(session.obs.enableForegroundStars).toBe(true);
@@ -101,5 +106,12 @@ describe('Milky Way scenario', () => {
     session.applyPreset('milky_way');
     expect(session.obs.enableForegroundStars).toBe(false);
     expect(session.camera.flyPos).toEqual(SUN_POSITION);
+    // A saved link carries the user's own sky toggles; a preset change keeps them.
+    const link = open(undefined, defaultSessionState(640, 480, 'barred'));
+    link.obs.enableForegroundStars = false;
+    link.obs.cirrusStrength = .5;
+    link.applyPreset('spiral');
+    expect(link.obs.enableForegroundStars).toBe(false);
+    expect(link.obs.cirrusStrength).toBe(.5);
   });
 });

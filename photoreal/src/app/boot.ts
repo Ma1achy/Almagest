@@ -6,7 +6,7 @@ import { RendererSession, defaultSessionState } from '../session/renderer-sessio
 import { defaultCamera, type CameraControlMode } from '../rosse-core/camera';
 import { renderDebugOverlay } from '../photometric/debug-overlay';
 import { generateSurpriseGalaxy } from '../photometric/surprise';
-import { findScenario } from '../photometric/presets';
+import { INITIAL_SCENARIO } from '../photometric/generated/config';
 import { installViewerApi } from './viewer-api';
 import { installCameraControls } from '../ui/camera-controls';
 import { createCapture } from '../ui/capture';
@@ -30,7 +30,7 @@ export async function boot(): Promise<void> {
 
   const fromHash = readLink(window.location.hash, showStatus);
   // ?scenario=<id> opens another scenario's first frame, e.g. the former spiral default.
-  const scenarioId = new URLSearchParams(location.search).get('scenario') ?? undefined;
+  const scenarioId = new URLSearchParams(location.search).get('scenario') ?? INITIAL_SCENARIO;
   const session = await RendererSession.create(canvas, () => {
     if (!fromHash) {
       return defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight), scenarioId);
@@ -45,8 +45,7 @@ export async function boot(): Promise<void> {
       },
       obs: { ...makeDefaultObs(), ...fromHash.obs },
     };
-  });
-  if (scenarioId && !fromHash) session.activeScenario = findScenario(scenarioId);
+  }, fromHash ? undefined : scenarioId);
   const { renderer, camera, debug: debugCfg } = session;
   const backendKind = session.backend;
   window.__galaxyRenderer = renderer;
