@@ -174,7 +174,21 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   if (grain?.length) {
     for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
   }
-  put(465,Number(frame.id==='time_zero'));
+  // ISO speed describes the toe, not the midtone of a steep plate.
+  // Place tracked Auto's metered grey at the scanner's net .70 D for
+  // silver, or 18% green transmission on a slide. Keep EI compensation.
+  let correction = 1;
+  if (!cine && !reflection && (mono || reversal) && frame.automatic && frame.tracking && program==='Auto') {
+    const grey = reversal ? -Math.log10(.18) : density(-5)[0]!+.70;
+    let low = -5, high = 3;
+    for (let i=0;i<20;i++) {
+      const mid = (low+high)/2;
+      if ((sample(stock.hd,mid,mono ? 1 : 2)<grey)!==reversal) low=mid;
+      else high=mid;
+    }
+    correction = 10**high*p.iso/(Math.PI/4*body.k!);
+  }
+  put(465,Number(frame.id==='time_zero'),correction);
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
   if (!reflection && !mono) configureReader(data,stock,frame.id==='cinestill_print');
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));

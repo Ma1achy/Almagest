@@ -85,7 +85,23 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
           let speed = select(125.0,cfg[1].z/1000.0,cfg[2].z==4.0);
           f = clamp(sqrt(lum*cfg[4].x/(speed*cfg[4].w)),cfg[3].x,cfg[3].y);
         }
-        t = clamp(f*f*cfg[4].w/(lum*cfg[4].x),cfg[5].x,cfg[5].y);
+        let indicated = f*f*cfg[4].w/(lum*cfg[4].x);
+        t = clamp(indicated,cfg[5].x,cfg[5].y);
+        if (cfg[2].z==4.0 && cfg[2].w>0.0) {
+          // Tracked Auto can use bulb (modified shutter on instant bodies).
+          // Invert the same log-time reciprocity table used by negative().
+          let logTime = log2(indicated*cfg[465].y/cfg[1].w);
+          var lo = 0u;
+          var hi = 58u;
+          while (hi-lo>1u) {
+            let mid = (lo+hi)/2u;
+            if (cfg[471u+mid].w<logTime) { lo=mid; } else { hi=mid; }
+          }
+          let a = cfg[471u+lo].w;
+          let b = cfg[471u+hi].w;
+          let u = f32(lo)+clamp((logTime-a)/max(b-a,1e-6),0.,1.);
+          t = clamp(exp2(0.5*u-10.),cfg[5].x,360000.);
+        }
       } else {
         let limit = 2.0*log2(cfg[3].x/1.4);
         if (ev<cfg[5].z+limit) { status = -1.0; }

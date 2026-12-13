@@ -1,3 +1,5 @@
+import { filmCamera } from '../photometric/film/camera';
+import { cameraFocalPx } from '../rosse-core/camera';
 import { imaxFilms } from '../../data/devices/imax';
 import {hardware} from './hardware';
 import { installRelease, presentation, releaseFor, releases } from './press';
@@ -165,7 +167,7 @@ export function compile(g:Graph) {
     o.directRadiance=direct || undefined;
     if (direct) o.enableLensing=false;
   };
-  function install(session:Pick<RendererSession,'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'>) {
+  function install(session:Pick<RendererSession,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'>) {
     const o=session.obs, d=g.device;
     // Don't apply the Ideal disc meter to a survey with a different key.
     if (o.cameraPreset==='ideal_space' && !o.tonemapMode && o.meteringMode==='whole_frame') {
@@ -175,6 +177,15 @@ export function compile(g:Graph) {
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     delete o.pressProcessing;
     if ('film' in d) {
+      // Telescope orbits can leave the entire subject below one film pixel.
+      // Dolly to the same pivot-plane scale for a distant overview. Leave
+      // nearby navigation and fly poses alone, including changes of lens.
+      const c=session.camera;
+      if (c.mode!=='fly') {
+        const scale=c.baseScale256*Math.min(c.width,c.height)/256*c.zoom;
+        const distance=cameraFocalPx(filmCamera(c,d.film))/scale;
+        if (!c.orbitDistance || c.orbitDistance>8*distance) session.setCamera({zoom:c.zoom,orbitDistance:distance});
+      }
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
         exposureProgram:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:d.film.startsWith('imax_')?'spot':undefined,filmTracking:true,
