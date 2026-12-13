@@ -27,6 +27,7 @@ export function makeDefaultObs(): ObsState {
     shaderDebugMode: OBS.shaderDebugMode,
     enableDeepField: OBS.enableDeepField,
     deepFieldDensity: OBS.deepFieldDensity,
+    enableForegroundStars: true,
     spikeMode: s.defaultSpikeMode ?? 'hst_4vane',
     enableLensing: OBS.enableLensing,
     einsteinRadius: OBS.einsteinRadius,

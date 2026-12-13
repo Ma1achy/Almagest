@@ -38,7 +38,7 @@ try {
         viewSurveyMode:'mode_a',filmDevice:id??undefined,filmTracking:true,filmAutomatic:false,
         filmSeconds:seconds,filmAperture:2.8,filmCrop:1,filmSkyMag:23.5,
         exposureTimeSec:30,stackCount:32,presentMode:1,autoExposure:false,
-        enableDeepField:false,freezeDetectorNoise:true,detectorFrame:714,
+        enableDeepField:false,enableForegroundStars:false,freezeDetectorNoise:true,detectorFrame:714,
       }});
       for(let i=0;i<9;i++) await new Promise(requestAnimationFrame);
       return id?seconds+' s':'32 × 30 s';

@@ -116,7 +116,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       let scale = field[u32(field[3].w)].y;
       i_total += local_group(dir_unlens,eye_3d*scale,pitch,t_fg)*omega*smoothstep(0.,.06,dens_raw);
     }
-    if (obs.sky_cfg.x>.5 && dens_raw>1e-4 && pitch<1.75) {
+    if (u_sky.foreground_cfg.x>.5 && pitch<1.75) {
       i_total += foreground_stars(dir_unlens,pitch,seed)*omega*(1.0-smoothstep(1.25,1.75,pitch));
     }
 

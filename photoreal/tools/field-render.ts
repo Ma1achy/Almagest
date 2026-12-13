@@ -71,7 +71,7 @@ try {
           read = buf(size, 9);
         device.queue.writeBuffer(t, 0, new Float32Array(data));
         // The knot continuum uses the same observed wavelengths as the viewer.
-        const sky = buf(128, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+        const sky = buf(144, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
         device.queue.writeBuffer(sky, 16 * 4, new Float32Array(wavelengths));
         const entries = [
           { binding: 1, resource: { buffer: sky } },

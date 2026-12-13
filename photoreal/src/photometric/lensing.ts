@@ -112,7 +112,7 @@ export interface CompiledLensAndSkyUniforms {
   /** [cos_pa, sin_pa, shear_g1, shear_g2] */
   lensCfg1: [number, number, number, number];
   skyCfg: [enableDeepField: number, midIrDust: number, spikeMode: number, spikeStrength: number];
-  /** 32 floats (128 bytes, 8 x vec4<f32>) matching WGSL SkyLensExtraUniform. */
+  /** 36 floats (144 bytes, 9 x vec4<f32>) matching WGSL SkyLensExtraUniform. */
   extraUniformF32: Float32Array<ArrayBuffer>;
 }
 
@@ -253,7 +253,7 @@ export function compileLensAndSkyUniforms(
   const isEllip = wEll;
 
   const effLambdas = resolveBandWavelengthsUm(obs);
-  const extra = new Float32Array(new ArrayBuffer(128));
+  const extra = new Float32Array(new ArrayBuffer(144));
   // vec4 0..3 (indices 0..15): backward-compatible with S0 v3 layout
   extra.set([lensCx, lensCy, compEnable, compEinsteinPx], 0);
   extra.set([compCx, compCy, enableSrc, srcAngScale], 4);
@@ -301,6 +301,9 @@ export function compileLensAndSkyUniforms(
     ],
     28,
   );
+  // vec4 8 (indices 32..35): Galactic foreground stars. They are not part of
+  // the extragalactic deep field, so its switch and density leave them alone.
+  extra.set([obs.enableForegroundStars !== false ? 1 : 0, 0, 0, 0], 32);
 
   const isModeA = (obs.viewSurveyMode ?? 'mode_a') === 'mode_a';
   let effSpikeIdx = spikeModeToIndex(obs.spikeMode);

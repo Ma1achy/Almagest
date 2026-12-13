@@ -44,7 +44,7 @@ try {
     v.setPreset('spiral');
     v.setGuiVisible(false);
     v.setObs({cameraPreset:'hst_acs',viewSurveyMode:'mode_a',freezeDetectorNoise:true,autoExposure:false,
-      enableDeepField:false,cirrusStrength:0,redshiftZ:0,distanceMpc:100});
+      enableDeepField:false,enableForegroundStars:false,cirrusStrength:0,redshiftZ:0,distanceMpc:100});
     v.setCamera({zoom:1.05,baseScale256:75.9375,inclDeg:22,azDeg:18,paDeg:0,panGal:[0,0,0]});
   });
   async function shot(name, obs={}, camera={}) {

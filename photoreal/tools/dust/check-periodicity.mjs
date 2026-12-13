@@ -22,7 +22,7 @@ try {
         session.setScene({ preset });
         session.setCamera({ inclDeg: preset === 'spiral' ? 44.7 : 24, paDeg: 0, azDeg: 0, panGal: [0, 0, 0] });
         session.setInstrument({ obs: {
-          cameraPreset: 'ideal_space', redshiftZ: 0, distanceMpc: 15.77, enableDeepField: false,
+          cameraPreset: 'ideal_space', redshiftZ: 0, distanceMpc: 15.77, enableDeepField: false, enableForegroundStars: false,
         } });
         return (await session.readback({
           stage: 'tauV', width: 900, height: 900, geometryPolicy: 'literal', pixelScaleArcsec: .2,

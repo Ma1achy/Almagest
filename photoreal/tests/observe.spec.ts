@@ -168,6 +168,8 @@ test('default field contains the HDF population in the linear F606W scene', asyn
     v.setContinuousRender(false);
     v.setCamera({zoom:1.15});
     v.setSurveyPreset('hst_true_halpha');
+    // The HDF census is extragalactic. Exclude Milky Way stars.
+    v.setObs({enableForegroundStars:false});
     const {camera, obs} = v.getState();
     const width = 720, height = 450;
     const n = width * height;
@@ -181,6 +183,15 @@ test('default field contains the HDF population in the linear F606W scene', asyn
     obs.enableDeepField = false;
     const foreground = await scene();
     const delta = field.map((f,i) => f - foreground[i]!);
+    // Milky Way stars keep their own switch with the deep field off or empty.
+    const total = (a:number[]) => a.reduce((s,f) => s+f, 0);
+    obs.enableForegroundStars = true;
+    const stars = total(await scene()) - total(foreground);
+    obs.enableDeepField = true;
+    obs.deepFieldDensity = 0;
+    const empty = await scene();
+    obs.enableForegroundStars = false;
+    const starsInEmpty = total(empty) - total(await scene());
     const neighbours = [-width-1,-width,-width+1,-1,1,width-1,width,width+1];
     const centres: number[] = [];
     // The catalogue continues to 29.8. Apply the published 28.5
@@ -224,7 +235,39 @@ test('default field contains the HDF population in the linear F606W scene', asyn
       }
       return pairs/(peaks*(peaks-1)/2*(randomCDF(hi)-randomCDF(lo)))-1;
     }
-    return {deg2, peaks, close:excess(.6,1.5), far:excess(6,12), flux:delta.reduce((a,b)=>a+b,0)};
+    // The census covers 23.5–28.5 only. Assign each pixel above the web
+    // floor to the maximum reached by steepest ascent, and drop segments
+    // brighter than 23.5. A single V≈19 field galaxy (0.2 per frame at
+    // real counts) would otherwise decide the integrated light alone.
+    const owner = new Int32Array(n).fill(-1);
+    const climb = (i:number):number => {
+      const path:number[] = [];
+      while (owner[i] === -1) {
+        path.push(i);
+        let next = i;
+        const x = i%width;
+        for (const j of neighbours) {
+          const k = i+j;
+          if (k<0 || k>=n || Math.abs(k%width-x)>1) continue;
+          if (delta[k]! > delta[next]!) next = k;
+        }
+        if (next === i) { owner[i] = i; break; }
+        i = next;
+      }
+      for (const k of path) owner[k] = owner[i]!;
+      return owner[i]!;
+    };
+    const segments = new Map<number,number>();
+    for (let i = 0; i < n; i++) {
+      if (delta[i]! <= 5e-5) continue;
+      const peak = climb(i);
+      segments.set(peak,(segments.get(peak) ?? 0)+delta[i]!);
+    }
+    const bright = 10**(0.4*(22.5-23.5));
+    let flux = 0;
+    for (let i = 0; i < n; i++)
+      if (delta[i]! <= 5e-5 || segments.get(owner[i]!)! < bright) flux += delta[i]!;
+    return {deg2, peaks, close:excess(.6,1.5), far:excess(6,12), flux, stars, starsInEmpty};
   });
   // Metcalfe et al. Table 10. Allow for blending, dust and field variance.
   const expected = result.deg2 * 1313400;
@@ -236,6 +279,8 @@ test('default field contains the HDF population in the linear F606W scene', asyn
   expect(result.close).toBeLessThan(1.5);
   expect(result.flux / expected).toBeGreaterThan(0.015);
   expect(result.flux / expected).toBeLessThan(0.12);
+  expect(result.stars).toBeGreaterThan(0);
+  expect(result.starsInEmpty).toBeGreaterThan(0);
 });
 
 test('Ideal meters through the lens and honours priorities',async({page})=>{

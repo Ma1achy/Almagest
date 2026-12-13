@@ -316,6 +316,8 @@ describe('L0 -> L2 4-Ary Splat Hierarchy (Uint32Array open-addressing + pin-safe
     expect(decoded!.camera.zoom).toBeCloseTo(state.camera.zoom, 6);
     expect(decoded!.obs.redshiftZ).toBe(state.obs.redshiftZ);
     expect(decoded!.obs.distanceMpc).toBeCloseTo(103.69175158, 6);
+    const starless = decodeStateFromHash(encodeStateToHash({ ...state, obs: { ...state.obs, enableForegroundStars: false } }));
+    expect(starless!.obs.enableForegroundStars).toBe(false);
 
     const gen = generateProceduralSplats(state.params);
     const ply = exportSplatsToPly(gen.splats, gen.count);
@@ -579,6 +581,19 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     const uniforms = compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), obs);
     expect(uniforms.skyCfg[0]).toBe(gate);
   });
+
+  it.each([
+    [false, 0.35, undefined, 1],
+    [true, 0, undefined, 1],
+    [false, 0, true, 1],
+    [true, 0.35, false, 0],
+  ])('packs Milky Way stars independently of the deep field (enabled=%s, density=%s, stars=%s)',
+    (enableDeepField, deepFieldDensity, enableForegroundStars, gate) => {
+      const obs = { ...makeTestObs(), enableDeepField, deepFieldDensity, enableForegroundStars };
+      const { extraUniformF32 } = compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), obs);
+      expect(extraUniformF32.length).toBe(36);
+      expect(extraUniformF32[32]).toBe(gate);
+    });
 
   it('registers all 45 Rosse + 8 TNG50 + 10 GZ2 scenarios (63 total), zero-floor deep field, calibrated lensing & KDK merger', () => {
     expect(ROSSE_45_SCENARIOS.length).toBe(45);

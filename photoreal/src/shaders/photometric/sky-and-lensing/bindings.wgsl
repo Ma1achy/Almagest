@@ -19,6 +19,8 @@ struct SkyLensExtraUniform {
   sky_fx_cfg: vec4<f32>,
   // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
+  // vec4 8: x = Galactic foreground stars, yzw reserved
+  foreground_cfg: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
