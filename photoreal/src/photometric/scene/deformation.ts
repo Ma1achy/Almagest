@@ -838,6 +838,12 @@ export const FLOW_SAGITTA = 0.125;
  * bound stays DEFORM_ANISOTROPY_MAX: a longer straight splat is thickened, never thinned further.
  */
 export const FLOW_SIGMA_MAX = 6.0;
+/**
+ * Shortest cut of a splat's emitted length where the flow bends across it, as a fraction of its
+ * other stretched axes. A dust packet that loses more area than DUST_TAU_GAIN_MAX allows grows
+ * back in its plane, so cutting further only widens its opaque core (a chip).
+ */
+export const FLOW_CUT_MIN = 0.8;
 export const FLOW_ANISOTROPY_MAX = DEFORM_ANISOTROPY_MAX;
 /**
  * A dust packet's emitted elongation is the isolated disc's shear history. Where the tidal flow
@@ -1017,7 +1023,7 @@ const alignT: Vec3 = [0, 0, 0];
 const alignV: Vec3 = [0, 0, 0];
 const alignU: Vec3 = [0, 0, 0];
 
-function alignDustToFlow(C: Mat3, Rq: Mat3, sx: number, sy: number, sz: number,
+function alignDustToFlow(C: Mat3, sx: number, sy: number, sz: number,
   workspace: ReturnType<typeof polarWorkspace>, weight: number): void {
   if (!(weight > 0)) return;
   const { V, sig } = workspace;
@@ -1028,13 +1034,15 @@ function alignDustToFlow(C: Mat3, Rq: Mat3, sx: number, sy: number, sz: number,
   const a = Math.max(p, q);
   const b = Math.min(p, q);
   const t = alignT, v = alignV, u = alignU;
-  t[0] = Rq[k3]!; t[1] = Rq[3 + k3]!; t[2] = Rq[6 + k3]!;
+  // The long axis goes onto the stretch, the thin one onto the sheet's normal (canonical z) made
+  // orthogonal to it. Keeping the packet's own thin axis left packets emitted standing in the
+  // disc (thin axis in the plane) unable to turn onto an in-plane stretch: they stayed up to
+  // ~35 deg off the stream as straight sticks across curved lanes.
   v[0] = V[k1]!; v[1] = V[3 + k1]!; v[2] = V[6 + k1]!;
-  const d = v[0] * t[0] + v[1] * t[1] + v[2] * t[2];
-  for (let k = 0; k < 3; k++) v[k] = v[k]! - d * t[k]!;
-  const lv = Math.hypot(v[0], v[1], v[2]);
-  if (lv < 1e-6) return;
-  for (let k = 0; k < 3; k++) v[k] = v[k]! / lv;
+  t[0] = -v[2] * v[0]; t[1] = -v[2] * v[1]; t[2] = 1 - v[2] * v[2];
+  const lt = Math.hypot(t[0], t[1], t[2]);
+  if (lt < 1e-6) return;
+  for (let k = 0; k < 3; k++) t[k] = t[k]! / lt;
   u[0] = t[1] * v[2] - t[2] * v[1]; u[1] = t[2] * v[0] - t[0] * v[2]; u[2] = t[0] * v[1] - t[1] * v[0];
   // Disturbed gas is thicker (DUST_FLOW_THICKNESS).
   const thin = Math.max(k3 === 0 ? sx : k3 === 1 ? sy : sz, DUST_FLOW_THICKNESS * Math.sqrt(a * b));
@@ -1078,16 +1086,22 @@ function boundFlowStretch(map: DeformationMap, px: number, py: number, pz: numbe
     map.flowPoint(px - hp * v0, py - hp * v1, pz - hp * v2, b);
     if (centre) { c[0] = centre[0]; c[1] = centre[1]; c[2] = centre[2]; }
     else map.flowPoint(px, py, pz, c);
-    for (let k = 0; k < 3; k++) t[k] = 0.5 * (a[k]! - b[k]!);
-    const L0 = Math.hypot(t[0], t[1], t[2]);
-    // The arc's departure from its chord over +-hp (half the second difference), across the chord.
-    for (let k = 0; k < 3; k++) dv[k] = 0.5 * (a[k]! + b[k]!) - c[k]!;
-    if (L0 > 1e-12) {
-      const dt = (dv[0] * t[0] + dv[1] * t[1] + dv[2] * t[2]) / (L0 * L0);
-      for (let k = 0; k < 3; k++) dv[k] = dv[k]! - dt * t[k]!;
+    // The splat is drawn straight along its tangent, the image of the principal stretch (U k1).
+    // The flow's departure from that line at either probe end (the worse one) includes the
+    // curve's asymmetric (cubic, S-bend) part, which the symmetric chord sagitta missed.
+    t[0] = U[k1]!; t[1] = U[3 + k1]!; t[2] = U[6 + k1]!;
+    let dev = 0;
+    for (const e of [a, b]) {
+      for (let k = 0; k < 3; k++) m[k] = e[k]! - c[k]!;
+      const al = m[0] * t[0] + m[1] * t[1] + m[2] * t[2];
+      for (let k = 0; k < 3; k++) m[k] = m[k]! - al * t[k]!;
+      const d = Math.hypot(m[0], m[1], m[2]);
+      if (d > dev) {
+        dev = d;
+        dv[0] = m[0]; dv[1] = m[1]; dv[2] = m[2];
+      }
     }
-    const dev = Math.hypot(dv[0], dv[1], dv[2]);
-    if (L0 > 1e-12 && dev > 1e-12) {
+    if (dev > 1e-12) {
       // Width of the splat across the bend: n^T (J1 C J1^T) n with J1 = scale U diag(sc) V^T.
       const n0 = dv[0] / dev, n1 = dv[1] / dev, n2 = dv[2] / dev;
       m[0] = 0; m[1] = 0; m[2] = 0;
@@ -1098,11 +1112,20 @@ function boundFlowStretch(map: DeformationMap, px: number, py: number, pz: numbe
       const w2 = m[0] * (C[0]! * m[0] + C[1]! * m[1] + C[2]! * m[2]) +
         m[1] * (C[3]! * m[0] + C[4]! * m[1] + C[5]! * m[2]) +
         m[2] * (C[6]! * m[0] + C[7]! * m[1] + C[8]! * m[2]);
-      // The departure grows as the square of the drawn length: cut the stretch so that it stays
-      // within FLOW_SAGITTA of the width at one sigma. Never below the next axis (no axis swap).
+      // The departure grows at least as the square of the drawn length: cut it so that it stays
+      // within FLOW_SAGITTA of the width at one sigma. An emitted filament is cut too, below its
+      // own length if the flow bends across it (to FLOW_CUT_MIN of it), and never below its drawn
+      // width (no axis swap): kept at its emitted length it was a straight stick across a curved
+      // inner lane.
       const allowed = sig[k1]! * (hp / Math.max(h, 1e-12)) * Math.sqrt((FLOW_SAGITTA * Math.sqrt(Math.max(w2, 0))) / dev);
-      const next = Math.max(sc[(k1 + 1) % 3]!, sc[(k1 + 2) % 3]!, DEFORM_SIGMA_MIN);
-      sc[k1] = Math.min(sc[k1]!, Math.max(allowed, next));
+      let widest = 0;
+      for (const j of [(k1 + 1) % 3, (k1 + 2) % 3]) {
+        const x0 = V[j]!, x1 = V[3 + j]!, x2 = V[6 + j]!;
+        const hj = Math.sqrt(Math.max(x0 * (C[0]! * x0 + C[1]! * x1 + C[2]! * x2) +
+          x1 * (C[3]! * x0 + C[4]! * x1 + C[5]! * x2) + x2 * (C[6]! * x0 + C[7]! * x1 + C[8]! * x2), 0));
+        widest = Math.max(widest, sc[j]! * hj);
+      }
+      sc[k1] = Math.min(sc[k1]!, Math.max(allowed, FLOW_CUT_MIN * Math.max(sc[(k1 + 1) % 3]!, sc[(k1 + 2) % 3]!, DEFORM_SIGMA_MIN), widest / Math.max(h, 1e-12)));
     }
   }
   const floor = Math.max(sc[0]!, sc[1]!, sc[2]!) / FLOW_ANISOTROPY_MAX;
@@ -1210,10 +1233,16 @@ export function deformSplatRange(
     // Canonical covariance; dust in disturbed flow lies along the flow instead (DUST_ALIGN).
     covarianceOf(Rq, sx, sy, sz, C0);
     C.set(C0);
-    if (svdOfDeformation(Jflow, map.scale, workspace)) {
+    // Fully relaxed material has no flow shape left (S = Sr below): its flow SVD, alignment and
+    // curvature probes would be thrown away, so they are skipped. Late in an encounter this is
+    // most of the remnant.
+    const settled = relax >= 1 && smp.Jrelax !== undefined;
+    if (settled) {
+      if (dust && disturbance) disturbance[i - start] = 1;
+    } else if (svdOfDeformation(Jflow, map.scale, workspace)) {
       if (dust) {
         const dis = flowDisturbance(Jflow, map.scale, smp.stretch);
-        alignDustToFlow(C, Rq, sx, sy, sz, workspace, DUST_ALIGN * dis);
+        alignDustToFlow(C, sx, sy, sz, workspace, DUST_ALIGN * dis);
         // Gas settling into the remnant is as collisional as gas in a disturbed stream.
         if (disturbance) disturbance[i - start] = Math.max(dis, relax);
       }
@@ -1224,7 +1253,7 @@ export function deformSplatRange(
       map.map(px, py, pz, true, smp);
       Jb.set(smp.J);
     }
-    sandwich(Jb, C, S);
+    if (!settled) sandwich(Jb, C, S);
     if (relax > 0 && smp.Jrelax) {
       // Phase-mixed material: blend the shapes as covariances. Relaxed stars are round with the
       // volume of their relaxed placement; settled gas keeps its emitted shape in the remnant disc.
@@ -1236,7 +1265,8 @@ export function deformSplatRange(
         mul3(smp.Jrelax, transpose3(smp.Jrelax, Sr), M);
         for (let k = 0; k < 9; k++) Sr[k] = g2 * M[k]!;
       }
-      for (let k = 0; k < 9; k++) S[k] = S[k]! + relax * (Sr[k]! - S[k]!);
+      if (settled) S.set(Sr);
+      else for (let k = 0; k < 9; k++) S[k] = S[k]! + relax * (Sr[k]! - S[k]!);
     }
     symEigen3(S, V, w);
     boundNeedle(w, sx, sy, sz, FLOW_ANISOTROPY_MAX);
@@ -1302,6 +1332,11 @@ export function deformSplatRange(
 export const DUST_COLLISION = 0.85;
 /** Grid spacing of the collisional mean in median packet lengths (cloud-in-cell, so the kernel spans ~2 cells). Narrower grids (0.5-1.0) leave folds crossing and bent; 2 keeps lanes on the flow. */
 export const DUST_COLLISION_CELL = 2.0;
+/**
+ * |cos| of the angle between a packet's long axis and the local lane's (the mean shape's): from
+ * crossing the lane (fully collisional) to lying along it (untouched).
+ */
+export const DUST_LANE_AGREE = [0.85, 0.97] as const;
 
 export function collideDust(parts: { splats: Float32Array; count: number; flowDisturbance?: Float32Array }[]): void {
   type P = { buf: Float32Array; words: Uint32Array; o: number; dis: number };
@@ -1410,7 +1445,25 @@ export function collideDust(parts: { splats: Float32Array; count: number; flowDi
     const det = acc[0]! * (acc[3]! * acc[5]! - acc[4]! * acc[4]!) - acc[1]! * (acc[1]! * acc[5]! - acc[4]! * acc[2]!) +
       acc[2]! * (acc[1]! * acc[4]! - acc[3]! * acc[2]!);
     const nrm = Math.cbrt(Math.max(det, 1e-30));
-    const pull = DUST_COLLISION * items[k]!.dis;
+    // A packet already running along the local lane is part of it: it has nothing to collide
+    // with and keeps its own shape. Averaging it too (the orientation spread of a curved or
+    // braided lane within the kernel makes the mean rounder than any of its packets) rounded every
+    // filament where streams meet into wide, faint packets: a brown haze instead of lanes.
+    M.set([acc[0]!, acc[1]!, acc[2]!, acc[1]!, acc[3]!, acc[4]!, acc[2]!, acc[4]!, acc[5]!]);
+    symEigen3(M, V, w);
+    const e1 = w[0]! >= w[1]! ? (w[0]! >= w[2]! ? 0 : 2) : w[1]! >= w[2]! ? 1 : 2;
+    const { buf, o } = items[k]!;
+    quatToMat3(buf[o + Word.quat]!, buf[o + Word.quat + 1]!, buf[o + Word.quat + 2]!, buf[o + Word.quat + 3]!, R);
+    const sa = buf[o + Word.scale]!, sb = buf[o + Word.scale + 1]!, sc = buf[o + Word.scale + 2]!;
+    const k1 = sa >= sb ? (sa >= sc ? 0 : 2) : sb >= sc ? 1 : 2;
+    const agree = Math.abs(R[k1]! * V[e1]! + R[3 + k1]! * V[3 + e1]! + R[6 + k1]! * V[6 + e1]!);
+    // Both axes are undefined where their shapes are round: the exemption fades out there, so
+    // the result stays continuous as packets and lanes move.
+    const s2 = [sa * sa, sb * sb, sc * sc].sort((x, y) => y - x);
+    const wl = [...w].sort((x, y) => y - x);
+    const order = (x: number, y: number) => smooth01(0, 0.2, (x - y) / Math.max(x + y, 1e-30));
+    const keep = smooth01(DUST_LANE_AGREE[0], DUST_LANE_AGREE[1], agree) * order(s2[0]!, s2[1]!) * order(wl[0]!, wl[1]!);
+    const pull = DUST_COLLISION * items[k]!.dis * (1 - keep);
     for (let t = 0; t < 6; t++) out[k * 6 + t] = shape[k * 6 + t]! + pull * (acc[t]! / nrm - shape[k * 6 + t]!);
   }
   for (let k = 0; k < n; k++) {
