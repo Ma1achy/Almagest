@@ -228,3 +228,34 @@ it('applies differential failure even when no time adjustment is required',()=>{
   expect(reciprocityWarning(v,64)).toMatch(/Not recommended/);
   expect(reciprocityWarning(e,121)).toMatch(/Estimated/);
 });
+
+it('normalises K-14 dye traces in their own Status A bands',()=>{
+  const cfg=filmParameters({id:'kodachrome_64',frame:0,cdPerUnit:1,skyCd:0,
+    seconds:1,fNumber:1.8,automatic:false,tracking:false,crop:1},640,480);
+  for(const [channel,band] of [25,14,5].entries()){
+    const curve=Array.from({length:31},(_,i)=>cfg[(273+i)*4+channel]!);
+    expect(curve[band]).toBeCloseTo(1);
+    expect(Math.max(...curve)).toBeLessThan(1.1);
+  }
+});
+
+it('meters tracked plate and reversal midtones on their measured curves',()=>{
+  for(const id of ['tp4415','iiia_j','ektachrome_eir','kodachrome_64'] as const){
+    const {stock,body,mono}=filmDevice(id);
+    const cfg=filmParameters({id,frame:0,cdPerUnit:1,skyCd:0,seconds:1,fNumber:1.8,
+      automatic:true,program:'Auto',tracking:true,crop:1},640,480);
+    const h=cfg[465*4+1]!*Math.PI/4*body.k!/stock.params.iso;
+    expect(sample(stock.hd,Math.log10(h),mono?1:2)).toBeCloseTo(
+      mono ? sample(stock.hd,-5)+.7 : -Math.log10(.18),4);
+  }
+});
+
+it('validates f32 exposure inputs and uploads manual reciprocity in stops', () => {
+  const frame = {id:'portra' as const,cdPerUnit:1,skyCd:0,seconds:360000,fNumber:1.8,
+    automatic:false,tracking:true,crop:1,frame:0};
+  const data = filmParameters(frame,320,480);
+  expect(data[14*4+1]).toBeCloseTo(Math.log2(effectiveSeconds(filmDevice(frame.id).stock,frame.seconds)),5);
+  for (const field of [{skyCd:NaN},{index:0},{index:1e-40},{cdPerUnit:1e40},{seconds:Infinity}]) {
+    expect(()=>filmParameters({...frame,...field},320,480)).toThrow();
+  }
+});

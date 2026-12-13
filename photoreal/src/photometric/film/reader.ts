@@ -18,13 +18,19 @@ export function configureReader(data:Float32Array, stock:Medium, print:boolean) 
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];
   if (!rows) throw Error('Missing dye basis for '+stock.id);
+  // The K-14 table labels the 540 nm peak cyan and the 650 nm peak
+  // magenta. Undo the importer's off-band normalization after swapping
+  // the traces. Retain this stock's measured shapes and D55 weights.
+  const k14 = name==='kodachrome_64';
   const clear = [0,0,0];
   rows.forEach((row,i)=>{
     const [r,g,b,base,...weights] = row;
     const support = name==='unmasked'
       ? sample([[450,stock.hd[0]![3]!],[540,stock.hd[0]![2]!],[650,stock.hd[0]![1]!]],400+10*i)
       : base!;
-    data.set([r!,g!,b!,support],4*(273+i));
+    const cyan = k14 ? g!/rows[25]![1]! : r!;
+    const magenta = k14 ? r!/rows[14]![0]! : g!;
+    data.set([cyan,magenta,b!,support],4*(273+i));
     data.set(weights,4*(304+i));
     weights.forEach((w,k)=>clear[k]! += w*10**-support);
   });

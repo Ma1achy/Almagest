@@ -160,7 +160,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
         (o.focalLengthM??instrument.focalLengthM)+' m focal length · Fixed survey aperture.',
       Filters:film?'The emulsion sets the spectral response.':o.surveyPreset==='custom_lambda' ?
         'Set the centre wavelength in micrometres.':'Choose the band recorded for each colour.',
-      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracking compensates for the rotation of Earth.':programmable ?
+      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracked Auto extends the shutter for dark skies (modified shutter on instant cameras). Tracking compensates for Earth’s rotation.':programmable ?
         'Reflected light · ISO 2720, K = 12.5. Evaluative metering approximates highlight protection.' :
         'Survey timing is fixed by default. Editing the plan overrides the integration.',
       Medium:film?'Film speed · ISO '+film.stock.params.iso+' · Fixed by the film stock.' :

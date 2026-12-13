@@ -39,6 +39,7 @@ const DEF_BUDGET = tierBudgets(DEF_TIER);
 function baseGal(overrides: Partial<ProceduralGalaxyParams> = {}): ProceduralGalaxyParams {
   return {
     ...structuredClone(CORE_PRESETS.spiral),
+    stellarMixing: 1,
     qualityTier: DEF_TIER,
     nStellar: DEF_BUDGET.nStellarMacro,
     nDustEmit:

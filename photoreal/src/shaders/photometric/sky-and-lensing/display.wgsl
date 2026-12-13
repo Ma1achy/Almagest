@@ -62,6 +62,23 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let residual = i_total-expected;
       let sky = skyGain*(residual-.28*rms);
       signal = expected*trust + mix(sky,residual,trust*trust);
+      if (obs.reserved0.x > .5) {
+        // In Navigate, Auto can meter almost empty sky at maximum ISO.
+        // Diffraction-aperture significance above is not the S/N of a
+        // detector pixel. Estimate that separately from sky + source
+        // Poisson variance. Use the expected counts so positive noise
+        // excursions cannot select themselves into the preview.
+        let variance = rms*rms + expected /
+          max(vec3f(1e-12),u_cam_opt.conversion.xyz*dose*u_cam_opt.sampling.w);
+        let total = dot(expected,vec3f(1));
+        let sn2 = total*total / max(1e-24,dot(variance,vec3f(1)));
+        // Pool the three bands for faint detections. Restore independent
+        // colour residuals only at higher significance. Calibrated taps
+        // retain the independent native detector samples.
+        let grey = vec3f(dot(residual,vec3f(1./3.)));
+        let grain = mix(grey,residual,sn2/(sn2+400.));
+        signal = expected*trust + trust*trust*grain*(sn2/(sn2+25.));
+      }
     }
     // Exposure sets the luminance scale. The ACS display still needs
     // the same filter white balance as the fixed-exposure path.

@@ -101,3 +101,17 @@ for (const instrument of Object.keys(hardware) as (keyof typeof hardware)[]) {
     expect(s.obs.exposureTimeSec).toBeUndefined();
   });
 }
+
+it('frames distant film subjects and retains close and fly positions',()=>{
+  const s=session();
+  const plan=compile(graph({name:'AE-1',film:'portra'}));
+  s.camera.orbitDistance=20000;
+  plan.install(s);
+  expect(s.camera.orbitDistance).toBeCloseTo((50/24)*256/(s.camera.baseScale256*s.camera.zoom));
+  s.camera.orbitDistance=18;
+  plan.install(s);
+  expect(s.camera.orbitDistance).toBe(18);
+  Object.assign(s.camera,{mode:'fly',flyPos:[2,3,4]});
+  plan.install(s);
+  expect(s.camera.flyPos).toEqual([2,3,4]);
+});

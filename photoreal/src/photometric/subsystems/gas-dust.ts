@@ -91,8 +91,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Lifted filaments have a finite transverse scale independent of
     // the much larger scale height of the population.
     const lifted = phase === 'ep';
-    if (lifted) width = 155 + 85 * random(seed, i, 5);
-    const thickness = cold ? .32 + .28 * inner : phase === 'HI' ? 1 : .66 + .34 * inner;
+    if (lifted) width = 122 + 78 * random(seed, i, 5);
+    const thickness = cold ? .58 + .12 * inner : phase === 'HI' ? .93 : .90 + .10 * inner;
     const vertical = lifted ? width / Math.sqrt(p.aspect) :
       Math.min(width, thickness * rms, v.hwhm / half);
     const sz = Math.max(MIN_VOLUME_SIGMA, vertical / pc);
@@ -103,9 +103,9 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Spread the unresolved column along the local stream, retaining
     // the narrow compressed fronts and the assigned dust cross-section.
     if (sheet) {
-      // Combine a mixing length with the area occupied by a massive
-      // packet at a nominal dust loading of 4 solar masses per pc².
-      const mixingPc = (14 + 82 * inner) * (1 - .48 * aligned);
+      // Keep a finite outer mixing length so neighbouring clouds cover
+      // the lane. Add the area at a nominal loading of 4 solar masses per pc².
+      const mixingPc = (58 + 45 * inner) * (1 - .48 * aligned);
       width = Math.hypot(width, mixingPc, inner * Math.sqrt(dust / 4));
     }
     // Even outside the main shock, shear stretches loose packets
@@ -130,8 +130,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     if (phase === 'HI' || phase === 'H2') [x, y] = sweep(nearby(x, y), ctx, x, y, i, random(seed, i, 3));
     // A corrugated cold layer shares some vertical motion across
     // neighbouring parcels. Two independent waves have unit combined
-    // variance over phase. Keep the warm and lifted populations intact.
-    const wave = sheet ? .77 * (1 - .83 * inner) : 0;
+    // variance over phase. Warm HI follows the same flow more weakly.
+    const wave = sheet ? .77 * (1 - .78 * inner) : lifted ? 0 : .34;
     const displacement = wave ? Math.sin((3.2 * x + 2.4 * y) * t.kpcPerUnit + seed)
       + Math.sin((1.4 * x - 5.1 * y) * t.kpcPerUnit - seed) : 0;
     const offset = sign * height * Math.sqrt(1 - wave * wave) + wave * rms * displacement;

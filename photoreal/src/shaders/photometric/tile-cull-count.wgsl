@@ -35,7 +35,9 @@ fn find_interval(val: f32, offset: u32, count: u32) -> vec3<f32> {
 }
 
 fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool) -> vec3<f32> {
-  if (log_amp < -16.0) {
+  // The writer reserves -22 for zero. Dwarfs can be fainter than
+  // the diffuse cutoff even when their apparent flux is significant.
+  if (log_amp <= -22.0 || (log_amp < -16.0 && obs.reserved0.x < .5)) {
     return vec3<f32>(0.0);
   }
   let amp = softplus_f32(log_amp);
@@ -198,7 +200,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
-  if (max_flux_raw <= 1e-11 && tau_v0 <= 1e-5) {
+  if (max_flux_raw <= select(1e-11, 0., is_star_like && obs.reserved0.x > .5) && tau_v0 <= 1e-5) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
     return;
   }
@@ -265,8 +267,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let cx_px_s = obs.cam_r0.w + mu_v.x * s_eff_s;
     let cy_px_s = obs.cam_r1.w + mu_v.y * s_eff_s;
-    // Preserve the legacy scene tap's reconstruction footprint. The display
-    // uses the same subpixel impulse assignment as the separate point list.
+    // Preserve the legacy scene tap's reconstruction footprint.
     let reconstruction_var = 0.13;
     let inv_sqrt2_sig_s = inverseSqrt(max(2.0 * reconstruction_var, 0.04));
 
@@ -275,17 +276,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let slope = mu_v.xy * select(abs(persp) * s_eff_s / obs.cam_r2.w, s_eff_s / obs.reserved0.y, is_pinhole);
     let tot_2d_scale = source_area * s_eff_s * s_eff_s / (1.0 + dot(slope, slope));
 
-    // Four sigma plus the half diagonal includes the pixel-box tails.
-    let ext_s = 4.0 * sqrt(reconstruction_var) + sqrt(0.5);
+    // Include the corners of the separable cubic in the radial test.
+    let cubic = is_pinhole && present_mode == 1u;
+    let ext_s = select(4.0 * sqrt(reconstruction_var) + sqrt(0.5), sqrt(8.0), cubic);
 
     if (cx_px_s + ext_s < 0.0 || cx_px_s - ext_s >= w_scr || cy_px_s + ext_s < 0.0 || cy_px_s - ext_s >= h_scr) {
       tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
       return;
     }
 
-    // Display impulses reach only the two adjacent pixel centres per axis.
-    // Keep the wider Gaussian support on linear taps and overdraw debug.
-    let reach = select(ext_s, 0.5, present_mode == 1u && debug_mode == 0u);
+    // Tile boundaries are pixel edges, half a pixel before the first centre.
+    let reach = select(ext_s, select(0.5, 1.5, cubic), present_mode == 1u && debug_mode == 0u);
     let utx0_s = i32(floor((cx_px_s - reach) / f32(TILE_SIZE_PX)));
     let utx1_s = i32(floor((cx_px_s + reach) / f32(TILE_SIZE_PX)));
     let uty0_s = i32(floor((cy_px_s - reach) / f32(TILE_SIZE_PX)));

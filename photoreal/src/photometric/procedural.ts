@@ -41,7 +41,7 @@ export { PRESETS, type CorePresetId } from './generated/config';
 export function defaultParams(
   overrides: Partial<ProceduralGalaxyParams> = {},
 ): ProceduralGalaxyParams {
-  const p = { ...structuredClone(PRESETS.spiral), ...overrides };
+  const p = { ...structuredClone(PRESETS.spiral), stellarMixing: 1, ...overrides };
   if (USE_GALAXY_POTENTIAL) {
     p.pitchOffsetDeg ??= overrides.pitchDeg === undefined ? 0 : absolutePitchOffset(p);
   }
@@ -58,8 +58,8 @@ export function fromVotesPhotometric(
 }
 
 export interface ProceduralGenerationOptions {
-  /** Snapshot complete birth sites and vertical tables before dust deposition. */
-  readonly onStructure?: (ctx: GalaxyStructureContext, resolved: number) => void;
+  /** Snapshot synchronously. Emission continues appending nebulae after return. */
+  readonly onBirthsReady?: (ctx: GalaxyStructureContext, resolved: number) => void;
   /** Opt-in for canonical, camera-independent source catalogue generation. */
   readonly obRootDonorSceneRevision?: string;
 }
@@ -403,21 +403,29 @@ export function generateGalaxySplats(
   );
   const writer = new SplatBufferWriter(totalCap);
 
-  let fieldSlot: ((index: number) => boolean) | undefined;
-  if (nDiffPool > 0) {
-    fieldSlot = emitDiffuseStellarSubsystem(
-      writer,
-      ctx,
-      nDiffPool,
-      luminosity * light.diffuse,
-      exactBudgetMode,
-      light,
-    );
+  // Only the worker needs early birth sites. Stage the compact populations
+  // so resolved placement overlaps the diffuse disc without changing ABI order.
+  const early = overrides.dustBudget === undefined && options?.onBirthsReady;
+  const compact = early ? new SplatBufferWriter(nHiiMax + nAgnMax + nGcMax + nObMax) : writer;
+  function emitDisc() {
+    let fieldSlot: ((index: number) => boolean) | undefined;
+    if (nDiffPool > 0) {
+      fieldSlot = emitDiffuseStellarSubsystem(
+        writer,
+        ctx,
+        nDiffPool,
+        luminosity * light.diffuse,
+        exactBudgetMode,
+        light,
+      );
+    }
+    return fieldSlot;
   }
-  function emitRegions(donors?: readonly ObRootDonor[]) {
+  let fieldSlot = early ? undefined : emitDisc();
+  function emitRegions(target: SplatBufferWriter, donors?: readonly ObRootDonor[]) {
     if (!nHiiMax || sfActivity <= 1e-4) return;
     emitHiiNebulaeSubsystem(
-      writer,
+      target,
       ctx,
       nHiiMax,
       luminosity * light.hii * burstGain,
@@ -430,9 +438,9 @@ export function generateGalaxySplats(
   // pre-packing donors as the camera, including downstream drift.
   const capture = donorCapture ?? (ctx.gas && nHiiMax && nObMax
     ? { sceneRevision: 'local', records: [] } : undefined);
-  if (!ctx.gas) emitRegions();
+  if (!ctx.gas) emitRegions(compact);
   if (nAgnMax + nGcMax + nObMax > 0) {
-    emitStarClustersSubsystem(writer, ctx, {
+    emitStarClustersSubsystem(compact, ctx, {
       nAgnMax,
       agnLum1e6LsunR: luminosity * light.agn,
       agnStrength,
@@ -446,7 +454,20 @@ export function generateGalaxySplats(
     }, capture);
   }
 
-  if (ctx.gas) emitRegions(nObMax ? capture?.records : undefined);
+  if (early) {
+    early(ctx, resolvedStarLum);
+    fieldSlot = emitDisc();
+    const offset = writer.count;
+    writer.words.set(compact.words.subarray(0, compact.count * RADIATIVE_SPLAT_3D_FLOATS),
+      offset * RADIATIVE_SPLAT_3D_FLOATS);
+    writer.count += compact.count;
+    for (const anchor of ctx.anchors)
+      if (anchor.macroRootSlot !== undefined) anchor.macroRootSlot += offset;
+    capture?.records.forEach((d, i, records) => {
+      records[i] = { ...d, macroIndex: d.macroIndex + offset };
+    });
+  }
+  if (ctx.gas) emitRegions(writer, nObMax ? capture?.records : undefined);
 
   // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
   const gas = ctx.gas;
@@ -503,7 +524,6 @@ export function generateGalaxySplats(
     const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
     t.rings.forEach((a, i) => { annuli[i]! += reserved * (tail(a.lo) - (i + 1 === bins ? 0 : tail(a.hi))); });
   }
-  options?.onStructure?.(ctx, resolvedStarLum);
   const balance = gas && nDustMaxPool ? absorbedLuminosity(annuli, gas) : null;
   const absorbedBol = balance?.absorbed ?? totalBolStellar * meanAbsFrac;
 

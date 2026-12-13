@@ -38,6 +38,9 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   let em = fg_emission[pix_idx];
   let tr = fg_trans[pix_idx];
   var i_fg = max(em.xyz, vec3<f32>(0.0));
+  if (obs.reserved0.x > .5 && obs.counts_pad.z == 1u && obs.counts_pad.w == 0u) {
+    i_fg += stellar_continuum(vec2i(input.pos.xy));
+  }
   let tau_v = em.w;
   let t_fg = clamp(tr.xyz, vec3<f32>(0.0), vec3<f32>(1.0));
   let overdraw = tr.w;

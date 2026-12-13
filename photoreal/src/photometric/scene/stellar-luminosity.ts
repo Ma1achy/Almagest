@@ -11,11 +11,15 @@ export function maxPhysicalStarLum1e6LsunR(logAge: number): number {
   return 0.060 + 0.42 * t * t;
 }
 
-/**
- * Continuous 3.5-decade Kroupa/Chabrier + RGB-tip / AGB / OB-supergiant power-law stellar luminosity draw:
- * spans ~3,000:1 between the abundant faint main-sequence/subgiant carpet and rare supergiant beacons so stars
- * NEVER cluster at a single uniform apparent brightness or size at any viewing distance!
- */
+// Importance-sampled catalogue weights. The SSP carries the numerous
+// low-mass stars, so quantiles here are tracer ranks, not number counts.
+// Extend the bottom third down the main sequence (L scales roughly as
+// M^4), joining the giant branch without a floor of equal luminosities.
+export function mainSequenceWeight(rank: number): number {
+  const t = Math.min(1, Math.max(0, 3 * rank));
+  return (0.03 + 0.97 * t) ** 4;
+}
+
 export function sampleStarPowerLawLf(uLf: number, logAge: number): number {
   return maxPhysicalStarLum1e6LsunR(logAge) * relativeStarLuminosity(uLf);
 }
@@ -25,7 +29,7 @@ export function relativeStarLuminosity(uLf: number): number {
   const beacon = u > 0.962 ? 8.5 * Math.pow((u - 0.962) / 0.038, 2.25) : 0.0;
   const giant = 1.65 * Math.pow(u, 5.2);
   const subgiant = 0.52 * Math.pow(u, 1.95);
-  return 0.035 + subgiant + giant + beacon;
+  return (0.035 + subgiant + giant + beacon) * mainSequenceWeight(u);
 }
 
 // Tonry & Schneider (1988), AJ 96, 807. The starfield sampler returns
