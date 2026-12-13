@@ -263,6 +263,15 @@ async function main() {
                 hostSlowdown: tier.hostSlowdown,
                 longTasksOver50Ms: res.longTasks ?? 0,
               });
+              // Validate every repeat. A single tier-level canvas sample can
+              // hide later resizes, and zero GPU samples would gate on CPU alone.
+              if (res.canvas.width !== tier.viewport.width || res.canvas.height !== tier.viewport.height ||
+                  res.dpr !== tier.deviceScaleFactor) {
+                throw new Error(`${scenarioId}/${tierId}: unexpected canvas ${JSON.stringify(res.canvas)} DPR ${res.dpr}`);
+              }
+              if (!res.hasTimestampQuery || !summary.gpuSamples || !summary.gpuSpanMs.p95) {
+                throw new Error(`${scenarioId}/${tierId}: unsupported GPU timing`);
+              }
               summary.activeSplatsLast = res.activeSplatsLast;
               summary.baseSplatCount = res.baseSplatCount;
               summary.spawnFrames = res.frames.filter((f) => f.spawns > 0).length;

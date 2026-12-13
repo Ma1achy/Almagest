@@ -1,0 +1,119 @@
+{
+  "off": {
+    "brick_ci95": {
+      "camera/noise.lag1": [
+        -0.05068136467516471,
+        0.025681076188608664
+      ],
+      "camera/noise.tail_5sigma": [
+        -0.004759581496747536,
+        0.0024526606969945673
+      ]
+    },
+    "linear": {
+      "accuracy": 0.6792452830188679,
+      "fields": 106,
+      "features": [
+        "linear.rb10",
+        "linear.chroma90"
+      ],
+      "drivers": [
+        {
+          "feature": "linear.rb10",
+          "logit_gap": 0.32049547193436395,
+          "real": 0.3705262369805673,
+          "render": 0.1328510638797627
+        },
+        {
+          "feature": "linear.chroma90",
+          "logit_gap": 0.03351243279014603,
+          "real": 0.4186899378555602,
+          "render": 0.4147359918612631
+        }
+      ],
+      "correct": 144,
+      "samples": 212
+    }
+  },
+  "on": {
+    "brick_ci95": {
+      "camera/noise.lag1": [
+        -0.05035468897763882,
+        0.03717458749682245
+      ],
+      "camera/noise.tail_5sigma": [
+        -0.005544162868883386,
+        0.0031505090874834408
+      ]
+    },
+    "linear": {
+      "accuracy": 0.6462264150943396,
+      "fields": 106,
+      "features": [
+        "linear.rb10",
+        "linear.chroma90"
+      ],
+      "drivers": [
+        {
+          "feature": "linear.chroma90",
+          "logit_gap": 0.31185990680331865,
+          "real": 0.4186899378555602,
+          "render": 0.37553874722754743
+        },
+        {
+          "feature": "linear.rb10",
+          "logit_gap": 0.10487078883574513,
+          "real": 0.3705262369805673,
+          "render": 0.18854051463736798
+        }
+      ],
+      "correct": 137,
+      "samples": 212
+    }
+  },
+  "sky_null": {
+    "accuracy": 0.5754716981132075,
+    "fields": 106,
+    "features": [
+      "sky.x",
+      "sky.y",
+      "sky.low",
+      "sky.mid",
+      "sky.high"
+    ],
+    "drivers": [
+      {
+        "feature": "sky.x",
+        "logit_gap": 0.1519101635680176,
+        "real": 0.1530108989591673,
+        "render": 0.10095068120845337
+      },
+      {
+        "feature": "sky.mid",
+        "logit_gap": 0.14285998145950454,
+        "real": 2.1601540400551722e-05,
+        "render": 1.892868340560846e-05
+      },
+      {
+        "feature": "sky.y",
+        "logit_gap": -0.02205436328582032,
+        "real": 0.1255392614268942,
+        "render": 0.10873358603632573
+      },
+      {
+        "feature": "sky.high",
+        "logit_gap": -0.029326126665078004,
+        "real": 1.2338860439732637e-05,
+        "render": 1.2059093354277451e-05
+      },
+      {
+        "feature": "sky.low",
+        "logit_gap": -0.22724478795231728,
+        "real": 1.4907269728064826e-05,
+        "render": 1.2144177765789642e-05
+      }
+    ],
+    "correct": 122,
+    "samples": 212
+  }
+}

@@ -107,3 +107,19 @@ it('keeps ideal counting on an odd reduced fly grid and honours manual stacks', 
   expect(co[4]).toBe(1);
   expect([co[24],co[25],co[27]]).toEqual([1,1,3]);
 });
+
+it('uses visit-calibrated DECam electrons and sky in Legacy z/r/g order', () => {
+  const camera = PHYSICAL_CAMERA_PRESETS.decals_decam;
+  const obs = { ...makeDefaultObs(), surveyPreset: 'legacy_grz' as const,
+    bandIds: ['decam.z','decam.r','decam.g'] as [string,string,string],
+    skyMagArcsec2: undefined };
+  const out = new Float32Array(36);
+  detectorUniforms(out, camera, obs, defaultCamera(), PRESETS.spiral, [.915488,.637044,.47699], 1);
+  const pitch = .206264806247 * camera.pixelSizeUm / camera.focalLengthM;
+  for (const [i, zp, sky] of [[0,26.545675,18.753208],[1,26.653597,21.125617],[2,26.572516,21.924756]] as const) {
+    const rate = 10 ** (.4 * (zp - 22.5));
+    expect(out[16+i]! / camera.exposureTimeSec).toBeCloseTo(rate, 4);
+    const background = rate * pitch**2 * 10 ** (.4 * (22.5 - sky)) + camera.darkCurrentEPerSec;
+    expect(out[20+i]! / camera.exposureTimeSec).toBeCloseTo(background, 4);
+  }
+});
