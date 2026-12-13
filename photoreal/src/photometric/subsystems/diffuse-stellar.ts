@@ -489,7 +489,7 @@ export function emitDiffuseStellarSubsystem(
   // unit diffuse r light. Unresolved camera tracers use an effective
   // M/L, not a second draw of the host mass. OB/HII are a young SSP
   // quadrature and AGN continuum carries no stellar mass.
-  const tracerML = .24 + (light.discML - .24) * (1 - light.activity);
+  const tracerML = stellarML(light.fieldAge, 0);
   let discMass = ((1 - light.bulgeLight) * light.discML - (light.resolved + light.field) * tracerML
     - .045 * light.ob - .02 * light.hii - 5.57 * light.gc) / light.diffuse
     - wHalo * stellarML(10, 0) - (available - hostShare) * light.discML;
@@ -629,7 +629,7 @@ export function emitDiffuseStellarSubsystem(
       const x2Unquenched = 1.0 - smoothstep01(0.05, 0.30, qRad);
 
       let wMaxSum = 0.0;
-      const fAnsae = 1.35 * barVal * (0.5 + 0.5 * rawBulge);
+      const fAnsae = .72 * barVal * (0.5 + 0.5 * rawBulge);
       const coords = new Float32Array(nBarActive * 11);
 
       for (let i = 0; i < nBarActive; i++) {
@@ -680,7 +680,7 @@ export function emitDiffuseStellarSubsystem(
           const hookLocal = chi * Math.sign(u || 1) * barHook(au) * bLen;
           const hookSlope = chi * barHookDeriv(au);
           const lx = u * bLen;
-          const barHalfWidth = bLen * 0.108 * (1.0 - 0.40 * au * au);
+          const barHalfWidth = bLen * 0.132 * (1.0 - 0.40 * au * au);
           const ly = gLat * barHalfWidth + hookLocal;
 
           const xBuckle = au / 0.46;
@@ -884,9 +884,10 @@ export function emitDiffuseStellarSubsystem(
 
     // Fixed thick tracer IDs, variable mass per tracer (Yoachim & Dalcanton).
     const lowMass = 1 / (1 + (light.stellarMass / 1e10) ** .68);
+    const massMetallicity = .24 * Math.tanh(Math.log10(light.stellarMass) - 10.4);
     const thickLight = .065 + .21 * lowMass;
-    const breakRadius = 2.55 + 1.25 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0);
-    const slope = p.discBreak ?? .36 * Math.sin(seed * 1.33);
+    const breakRadius = 2.35 + 1.15 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0);
+    const slope = p.discBreak ?? .46 + .75 * Math.sin(seed * 1.33);
     const densScale = Math.pow(Math.max(nDisc, 256) / 4400, -0.24);
     const mScale = p.arms > 2 ? 2.0 / Math.sqrt(p.arms * 2) : 1.0;
 
@@ -904,12 +905,16 @@ export function emitDiffuseStellarSubsystem(
       // A randomly shifted low-discrepancy sequence covers the smooth
       // exponential without shot-noise holes. Invert (1+x) exp(-x) = 1-u
       // in log space. The sequence is independent of the live pool size.
-      const u = (offset + i * .7548776662466927) % 1;
+      // Decimating the same R2 sequence every fifth point aliases
+      // the third angular harmonic. Give each lane a translated net.
+      const lane = i % 5;
+      const sample = (i - lane) / 5;
+      const u = (offset + .2 * lane + sample * .7548776662466927) % 1;
       const t = Math.max(1e-10, -Math.log(1 - .998 * u));
       let radius = t + Math.sqrt(2 * t);
       for (let j = 0; j < 3; ++j) radius -= (radius - Math.log1p(radius) - t) * (1 + radius) / radius;
-      let r = radius * SCENE_RD * (isThick ? 1.12 : .88);
-      let phi = 2 * Math.PI * ((rotation + i * .5698402909980532) % 1);
+      let r = radius * SCENE_RD * (isThick ? 1.16 : .92);
+      let phi = 2 * Math.PI * ((rotation + .4 * lane + sample * .5698402909980532) % 1);
 
       // Importance sample narrow features directly. One fixed substream
       // traces the wave and another follows independently sheared short
@@ -935,7 +940,7 @@ export function emitDiffuseStellarSubsystem(
           const next = other === k ? angle : spiralArmAngleAtR(ctx, other, r);
           const phase = (1 - blend) * ctx.arms[k]!.beat + blend * ctx.arms[other]!.beat;
           width = 1 + .36 * Math.sin(8 * r + phase);
-          phi = angle + blend * (next - angle) + scatter * width * (.12 + .48 * p.armWidth);
+          phi = angle + blend * (next - angle) + scatter * width * (.085 + .36 * p.armWidth);
           segmentPitch *= (1 - blend) * ctx.arms[k]!.pitchMult + blend * ctx.arms[other]!.pitchMult;
           segmentWeight = .32 * (1 - ctx.wFlocc) * (1.28 + .62 * Math.sin(9*r + phase)
             + .52 * Math.sin(17*r - 2*phase));
@@ -980,10 +985,13 @@ export function emitDiffuseStellarSubsystem(
         ctx,
         r,
         isThick ? p.thick * 2.0 : Math.abs(gZ) * zThick,
-        isPureIrregular ? 0.65 : armBoost,
+        isPureIrregular ? 0.65 : (segment ? .08 : .32) * armBoost,
         uPop,
       );
-      logZ = Math.max(-1.45, logZ + .24 * Math.tanh(Math.log10(light.stellarMass) - 10.4));
+      // Thin-disc tracers already exclude the metal-poor thick component.
+      // Retain a shallow vertical gradient within the thin population.
+      const enrichment = isThick ? 0 : .45 * Math.min(Math.abs(gZ) * zThick / Math.max(p.thick, .02), 1.2);
+      logZ = Math.min(.25, Math.max(-1.45, logZ + enrichment + massMetallicity));
       // Inflow after pericentre replenishes the inner disc, not detached material.
       const inflow = smoothstep01(0, 90, p.stellarTimeMyr ?? 0) * (1 - smoothstep01(.35, 1.3, r));
       logAge -= inflow * light.activity * (1.72 - uPop);
@@ -1032,26 +1040,30 @@ export function emitDiffuseStellarSubsystem(
       const armNarrow = armBoost;
       let normW = 1;
       if (segment) {
-        normW = barGap * (1 - focus + wave * segmentWeight);
+        // Old orbit crowding strengthens outside the bar. The stars
+        // survive downstream, even where the shock no longer forms OB
+        // associations. Keep these segments broader than the birth sites.
+        const crowding = .68 + .85 * smoothstep01(start, start + .65, r);
+        normW = barGap * (1 - focus + wave * segmentWeight * crowding);
       } else if (!isThick && !isPureIrregular) {
         const pot = evalSpiralPotentialResponse(ctx, r, phi);
         const packet = .72 + .28 * Math.sin(12*r + 3*phi + seed);
         const young = 1 - smoothstep01(8.35, 9.45, logAge);
         const ridge = sp.ridge * packet + 1.25 * sp.spurRidge;
-        normW = barGap * (1 + aStr * (.24 * pot +
-          (.28 + .42 * young + 1.3 * ctx.wFlocc) * ridge));
+        normW = barGap * (1 + aStr * (.12 * pot +
+          (.12 + .18 * young + .55 * ctx.wFlocc) * ridge));
       }
 
       const f = segment ? focus : 0;
       const sx = f * (.099 + .065 * r) + (1 - f) * Math.min((.082 + .058 * r) * densScale, .36);
       const syBase = (.074 + .055 * r) * (1 - .30 * armNarrow);
-      const sy = f * width * (.044 + .027 * r) +
+      const sy = f * width * (.035 + .021 * r) +
         (1 - f) * Math.min(Math.max(syBase * densScale * mScale, .025), .32);
       const sz = Math.max(zThick * 0.76, 0.015);
 
       const edge = Math.max(0, Math.min(9, r / SCENE_RD) - breakRadius);
       normW *= (isThick ? 5 * thickLight : 1.25 * (1 - thickLight)) *
-        Math.exp(-slope * edge * edge / (.26 + edge));
+        Math.exp(-(isThick ? 0 : slope) * edge * edge / (.26 + edge));
       const ml = stellarML(logAge, logZ);
       if (isField(i)) fieldSum += normW;
       else {

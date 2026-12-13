@@ -63,7 +63,7 @@ try {
     // A broad, thin Gaussian is locally a uniform stellar sheet. Divide by
     // the analytic expectation per pixel to remove its small radial gradient.
     const stellar=[];
-    let motion, subpixelRms;
+    let motion, subpixelRms, splitRms;
     const lum=50000000, age=10, focal=1e8;
     const writer=new SplatBufferWriter(1);
     writer.emit({x:0,y:0,z:0,qx:0,qy:0,qz:0,qw:1,u0:age,u1:0,dustOrNeb:0,
@@ -82,6 +82,24 @@ try {
         // A nearby sheet is resolved. No random single-pixel peaks.
         if (!field.every((v,i)=>v===mean[i])) throw Error('Sparse stellar speckle');
         continue;
+      }
+      if (distanceMpc===25) {
+        // Each of eight overlapping sheets has fewer than 30 effective
+        // stars per pixel. Their sum must retain the unsplit SBF signal.
+        const split=new SplatBufferWriter(8);
+        for(let i=0;i<8;i++) split.emit({
+          x:0,y:0,z:0,qx:0,qy:0,qz:0,qw:1,u0:age,u1:0,dustOrNeb:0,
+          microDetail:0,clsId:0,component:1,tauV0:0,seedId:719+i,sx:1,sy:1,sz:.01,
+          lum1e6Lsun:lum/8,archetype:SplatArchetype.DIFFUSE_STELLAR});
+        const parts=await window.__galaxyRenderer.renderFixtureLinearReadback({
+          numSplats:8,splatsBytes:new Uint8Array(split.buf.buffer),
+          residualsBytes:new Uint8Array(8*SPLAT_RESIDUAL_FLOATS*4),camera,obs,rasterMode:'stellar'});
+        let delta=0,power=0;
+        for(let i=0;i<n;i++) {
+          delta+=(parts[i]-field[i])**2;
+          power+=(field[i]-mean[i])**2;
+        }
+        splitRms=Math.sqrt(delta/power);
       }
       if (distanceMpc===50) {
         // A tiny pan should change the continuous field by a small fraction
@@ -128,7 +146,7 @@ try {
       return device.createBuffer({size:bytes,usage:usage|U.COPY_DST});
     }
     const blocks={0:buffer(256,U.UNIFORM),1:buffer(128,U.UNIFORM),4:buffer(4*n,U.STORAGE|U.COPY_SRC),
-      12:buffer(16*n,U.STORAGE),15:buffer(160,U.UNIFORM)};
+      12:buffer(16*n,U.STORAGE),14:buffer(16,U.STORAGE),15:buffer(176,U.UNIFORM)};
     const group=device.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:
       Object.entries(blocks).map(([binding,buffer])=>({binding:+binding,resource:{buffer}}))});
     const out=buffer(4*n,U.MAP_READ);
@@ -141,7 +159,7 @@ try {
         const survey=SURVEY_PRESETS.sdss_gri;
         Object.assign(obs,{viewSurveyMode:'sdss',surveyPreset:'sdss_gri',bandIds:survey.bandIds,bandWavelengthsUm:survey.wavelengthsUm});
       }
-      const co=new Float32Array(40);
+      const co=new Float32Array(44);
       detectorUniforms(co,cam,obs,defaultCamera(size,size),PRESETS.spiral,obs.bandWavelengthsUm,0);
       co[24]=co[25]=1;
       async function sample(frame) {
@@ -166,10 +184,11 @@ try {
       }
     }
     device.destroy();
-    return {stellar,detector,motion,subpixelRms};
+    return {stellar,detector,motion,subpixelRms,splitRms};
   });
   console.log(results);
   writeFileSync(process.argv[2]+'/statistics.json',JSON.stringify(results,null,2));
+  assert(results.splitRms<.02);
   assert(results.motion>.99);
   assert(results.subpixelRms<.04);
   for (const s of results.stellar) {

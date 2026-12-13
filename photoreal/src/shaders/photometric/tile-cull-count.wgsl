@@ -338,6 +338,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Compact gas-backed H II packets encode physical radii. The
     // extinction volume floor applies only to absorbers here.
     vec3<f32>(select(min_s3, 1e-4, is_star_like ||
+      (is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) ||
       (archetype == ARCHETYPE_HII_NEBULA && micro_detail >= 2.0 && !is_dust_ext))),
   );
   let quat = sp.quat + res.dquat;
@@ -374,7 +375,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     depth_sort = 1e-5;
   }
 
-  let var_3d_aa = 0.09 / max(s_eff * s_eff, 1e-8);
+  // A King core has 1/sqrt(2.2) times the parent sigma. Sample
+  // subpixel cores with at least 0.55 px sigma to limit phase ripple.
+  let var_3d_aa = select(0.09, 0.67, is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) / max(s_eff * s_eff, 1e-8);
   let s_conv = sqrt(scale_raw * scale_raw + vec3<f32>(var_3d_aa));
 
   let r_cam = mat3x3<f32>(

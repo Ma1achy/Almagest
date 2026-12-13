@@ -29,7 +29,7 @@ export function galaxyScale(p: ProceduralGalaxyParams): number {
     const mass = input.m200 ?? infer(input.stellarMass, input.seed);
     const halo = new Halo(mass, concentration(mass, input.seed));
     const rd = params.sizeSpin * spin(input.seed) * halo.virialRadius() / params.reOverRd;
-    return kpcPerUnit(coupledDisc(rd, input.phases!).rd);
+    return kpcPerUnit(input.phases ? coupledDisc(rd, input.phases).rd : rd);
   }
   const mr = 4.65 - 2.5 * Math.log10(p.intrinsicLum1e6LsunR * 1e6);
   const r50 = 10 ** (-0.4 * .21 * mr - 1.31) * (1 + 10 ** (-.4 * (mr + 20.52))) ** (.53 - .21);

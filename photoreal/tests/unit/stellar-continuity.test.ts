@@ -111,3 +111,63 @@ it('preserves spiral dust heating when the camera resolves the bright tail', () 
   // The diffuse field stores its effective log age in half precision.
   expect(resolved.absorbedBol1e6Lsun / diffuse.absorbedBol1e6Lsun).toBeCloseTo(1, 4);
 });
+
+it('keeps compact clusters and expanding associations at physical sizes', () => {
+  function radii(kpcPerUnit: number) {
+    const { splats } = generateProceduralSplats({
+      ...PRESETS.spiral, kpcPerUnit, enableFractalDust: false,
+    });
+    const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+    const pc: number[] = [];
+    for (let i = 0; i < splats.length; i += 16) {
+      const id = words[i + Word.seed_id]!;
+      if (id >= 80000 && id < 90000 && metaComponent(words[i + Word.meta]!) === SplatComponent.CLUMP) {
+        pc.push(1177 * kpcPerUnit * splats[i + Word.scale + 1]!);
+      }
+    }
+    return pc.sort((a, b) => a - b);
+  }
+  const small = radii(4), large = radii(12);
+  expect(small.length).toBeGreaterThan(500);
+  expect(large).toHaveLength(small.length);
+  for (const [q, lo, hi] of [[.1, 2, 5], [.5, 25, 95], [.9, 90, 160]] as const) {
+    const i = Math.floor(q * small.length);
+    expect(small[i]).toBeGreaterThan(lo);
+    expect(small[i]).toBeLessThan(hi);
+    expect(large[i]).toBeCloseTo(small[i]!, 4);
+  }
+});
+
+it('retains a faint extended disc beyond a thin-disc truncation', () => {
+  function outer(discBreak: number) {
+    const points = catalogue({...PRESETS.spiral, discBreak, enableFractalDust: false});
+    let thin = 0, thick = 0;
+    for (const [key, v] of points) {
+      if (Math.floor(key / 1e7) !== SplatComponent.DISC || Math.hypot(v[0]!, v[1]!) < 4 * .55) continue;
+      if (key % 5 === 0) thick += v[3]!;
+      else thin += v[3]!;
+    }
+    return { thin, thick };
+  }
+  const cut = outer(.85), extended = outer(-.35);
+  expect(cut.thin).toBeLessThan(extended.thin / 2);
+  expect(cut.thick).toBeGreaterThan(0);
+  expect(cut.thick / cut.thin).toBeGreaterThan(extended.thick / extended.thin);
+});
+
+it('does not create a third harmonic in an axisymmetric field population', () => {
+  const disc = catalogue({ ...PRESETS.spiral, bar: 0, arms: 0, armStrength: 0, enableFractalDust: false });
+  // Select the unresolved field lane and measure m=3 in narrow radial bins.
+  const bins = Array.from({length: 8}, () => ({ re: 0, im: 0, n: 0 }));
+  for (const [key, [x, y]] of disc) {
+    if (Math.floor(key / 1e7) !== SplatComponent.DISC || key % 5 !== 3) continue;
+    const bin = bins[Math.floor((Math.hypot(x!, y!) - .4) / .12)];
+    if (!bin) continue;
+    const angle = 3 * Math.atan2(y!, x!);
+    bin.re += Math.cos(angle);
+    bin.im += Math.sin(angle);
+    bin.n++;
+  }
+  const amplitude = bins.map(b => Math.hypot(b.re, b.im) / b.n);
+  expect(amplitude.reduce((sum, a) => sum + a, 0) / bins.length).toBeLessThan(.2);
+});

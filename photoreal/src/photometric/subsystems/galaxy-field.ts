@@ -478,22 +478,38 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     const strength = smoothstep01(0, 1, params.arms) * smoothstep01(0, .6, params.armStrength);
     for (let g = 0; g < n; g++) {
       const u = (lane: number) => randF32(seed, STREAM_PHOTO_VARIATION, 1200 + g, lane);
-      const r = .18 + 2.78 * u(1) ** .87;
       const k = Math.floor(u(0) * m0);
       const next = Math.min(arms.length - 1, Math.floor(u(0) * (m0 + 1)));
-      const kin = evalSpiralKinematics(ctxObj, r);
-      const arm = spiralArmAngleAtR(ctxObj, k, r);
-      const target = arm + blend * (spiralArmAngleAtR(ctxObj, next, r) - arm);
-      const fragment = flocWavelets[g % flocWavelets.length]!;
+      // Older feedback cavities retain the extended parent distribution.
+      // Current star formation samples the shorter molecular scale length.
       const scattered = u(4) < .34;
-      const mix = scattered ? wFlocc : 0;
-      const radius = r + mix * (fragment.r0 - r);
-      const phi = (1 - strength) * 2 * Math.PI * u(0) +
-        strength * ((1 - mix) * (target + kin.dustPhaseRad) + mix * fragment.phi0);
-      const tang = phi + winding * (Math.PI / 2 - pitchRad);
-      const width = (.026 + .032 * radius) * (.6 + .8 * u(5));
-      const mass = Math.exp(3.4 * u(2) - .62 * radius) * (.4 + .6 * kin.shockGate);
-      tier2Centers.push({x: radius * Math.cos(phi), y: radius * Math.sin(phi), r: radius, r2: width, tang});
+      const site = (r: number, forming: boolean) => {
+        const kin = evalSpiralKinematics(ctxObj, r);
+        const arm = spiralArmAngleAtR(ctxObj, k, r);
+        const target = arm + blend * (spiralArmAngleAtR(ctxObj, next, r) - arm);
+        const fragment = flocWavelets[g % flocWavelets.length]!;
+        const mix = scattered ? wFlocc : 0;
+        const radius = r + mix * (fragment.r0 - r);
+        // Only part of the star-forming gas is caught in the shock.
+        // The rest forms stars throughout the disc, especially past
+        // corotation. The seed fixes the phase during continuous edits.
+        const capture = strength * kin.shockGate * (1 - .65 * smoothstep01(1, 2.1, r));
+        const locked = forming ? smoothstep01(0, .35, capture - .85 * u(14)) : strength;
+        const phi = (1 - locked) * 2 * Math.PI * u(forming ? 15 : 0) +
+          locked * ((1 - mix) * (target + kin.dustPhaseRad) + mix * fragment.phi0);
+        const tang = phi + winding * (Math.PI / 2 - pitchRad);
+        const width = (.026 + .032 * radius) * (.6 + .8 * u(5));
+        return { radius, phi, tang, width, shock: kin.shockGate };
+      };
+      const past = site(.18 + 2.78 * u(1) ** .87, false);
+      tier2Centers.push({x: past.radius * Math.cos(past.phi), y: past.radius * Math.sin(past.phi),
+        r: past.radius, r2: past.width, tang: past.tang});
+      // Gamma(2) is the radial law of an exponential birth disc. A
+      // smooth outer taper leaves a few distant complexes.
+      const draw = -.51 * Math.log(Math.max(1e-8, u(1) * u(13)));
+      const r = .12 + 3 * Math.tanh(draw / 3);
+      const { radius, phi, tang, width, shock } = site(r, true);
+      const mass = Math.exp(3.4 * u(2) - .62 * radius) * (.4 + .6 * shock);
       const children = 2 + Math.floor(4 * u(6));
       for (let j = 0; j < children; j++) {
         const id = 2000 + 6 * g + j;
