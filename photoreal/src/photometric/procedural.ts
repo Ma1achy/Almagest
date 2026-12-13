@@ -1,6 +1,6 @@
 import { emitFractalDustSubsystem as emitS0Dust } from './subsystems/s0-dust';
 import { absorbedLuminosity } from './physics/dust-budget';
-import { bins, ringIndex } from './physics/gas/gas-field';
+import { bins, radialPair } from './physics/gas/gas-field';
 import { solveVertical } from './physics/gas/vertical';
 import { metaArchetype, metaComponent } from './types';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
@@ -431,7 +431,13 @@ export function generateGalaxySplats(
     totalBolStellar += bol;
     if (gas) {
       const x = writer.buf[o]!, y = writer.buf[o + 1]!, z = writer.buf[o + 2]!;
-      annuli[ringIndex(gas.tables, Math.hypot(x, y) * gas.kpcPerUnit)]! += bol;
+      // Cloud-in-cell deposition keeps the absorbed luminosity continuous
+      // when an association crosses the boundary of a heating annulus.
+      const r = Math.hypot(x, y) * gas.kpcPerUnit;
+      const { a, f } = radialPair(gas.tables, r);
+      const index = a.index;
+      annuli[index]! += (1 - f) * bol;
+      annuli[index + 1]! += f * bol;
       const meta = writer.words[o + Word.meta]!;
       // Match G0's light-weighted thin-disc aperture and thick-disc IDs.
       if (Math.abs(x) <= 2.5 * SCENE_RD && metaArchetype(meta) === SplatArchetype.DIFFUSE_STELLAR &&

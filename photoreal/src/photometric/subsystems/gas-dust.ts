@@ -1,7 +1,7 @@
 import { params as p } from '../physics/data/params';
 import { columnArea, splatTau } from '../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../physics/gas/clouds';
-import { azimuth, modulation, radialPair, bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
+import { armPatterns, azimuth, modulation, radialPair, bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
 import { columnSigma } from '../physics/gas/turbulence';
 import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/vertical';
 import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../physics/units';
@@ -10,9 +10,10 @@ import { evalDiscWarpZ, evalSpurPoint, quatFromTangentAndNormal, smoothstep01, t
 const turn = Math.PI * 2;
 const half = Math.sqrt(2 * Math.LN2);
 
-// Legacy cavities only displace material. A swept rim cannot change
+// Feedback cavities only displace material. A swept rim cannot change
 // the assigned mass or consume the resolved molecular clouds.
 function sweep(ctx: GalaxyStructureContext, x: number, y: number, i: number, u: number) {
+  let xOut = x, yOut = y;
   const gate = smoothstep01(p.sweepStart, p.sweepEnd, ctx.params.knots);
   if (gate && i % 10 < p.sweptPerTen) for (const b of ctx.superbubbles) {
     const dx = x - b.x, dy = y - b.y, bound = b.radius * b.aspect * p.rimBound;
@@ -26,10 +27,11 @@ function sweep(ctx: GalaxyStructureContext, x: number, y: number, i: number, u: 
     if (q < 1) {
       const scale = 1 + gate * (1 - smoothstep01(.75, 1, q)) *
         ((p.rimStart + p.rimWidth * u) / Math.max(p.rimFloor, q) - 1);
-      return [b.x + dx * scale, b.y + dy * scale] as const;
+      xOut += dx * (scale - 1);
+      yOut += dy * (scale - 1);
     }
   }
-  return [x, y] as const;
+  return [xOut, yOut] as const;
 }
 
 export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activation: number) {
@@ -47,8 +49,23 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     orientation: number[]; tau:number; detail:number; index:number; phase:string }[] = [];
   // Sample each seeded feather in scene coordinates once. Use the local
   // tangent for entrained clouds, including inward-going outer spurs.
-  const feathers = ctx.spurs.flatMap((_, j) =>
-    Array.from({ length: 8 }, (_, k) => evalSpurPoint(ctx, j, (k + .5) / 8)));
+  // Compact support makes spatial binning exact. Insert each point into
+  // every intersecting cell, so crossing a cell edge cannot flip a tangent.
+  const cells = new Map<number, { x: number; y: number; tangentAngle: number; weight: number }[]>();
+  const inv = pc / 180;
+  for (const pattern of armPatterns(ctx)) {
+    for (let j = 0; j < pattern.ctx.spurs.length; j++) for (let k = 0; k < 8; k++) {
+      const pt = evalSpurPoint(pattern.ctx, j, (k + .5) / 8);
+      const key = Math.floor(pt.x * inv) + 65536 * Math.floor(pt.y * inv);
+      const point = { ...pt, weight: pattern.weight };
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const index = key + a + 65536 * b;
+        let list = cells.get(index);
+        if (!list) cells.set(index, list = []);
+        list.push(point);
+      }
+    }
+  }
   function add(i: number, phase: 'cloud' | 'HI' | 'H2' | 'ep', index: number,
     r: number, phi: number, gas: number, dust: number, width: number) {
     const v = verticalAt(t.vertical, r)[phase === 'HI' ? 'HI' : 'H2'];
@@ -86,9 +103,10 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     let slope = 0;
     if (cold || phase === 'H2') {
       let bend = 0, sum = 1;
-      for (const pt of feathers) {
+      const nearby = cells.get(Math.floor(x * inv) + 65536 * Math.floor(y * inv));
+      if (nearby) for (const pt of nearby) {
         const d2 = (x - pt.x) ** 2 + (y - pt.y) ** 2;
-        const w = 3 * Math.max(0, 1 - d2 * (pc / 180) ** 2) ** 2;
+        const w = 3 * pt.weight * Math.max(0, 1 - d2 * (pc / 180) ** 2) ** 2;
         if (!w) continue;
         bend += .5 * w * Math.sin(2 * (pt.tangentAngle - Math.PI / 2 - tangent));
         sum += w;

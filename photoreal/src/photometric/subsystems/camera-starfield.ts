@@ -1264,12 +1264,14 @@ export class CameraStarfieldRefiner {
       !ctx.useDustColumn && level >= 4 && cloudVolTaper > 0 && p.enableFractalDust !== false && p.dust > 1e-3 && peakDens.dustDens > 0.07
         ? Math.min(4, Math.ceil(peakDens.dustDens * 2.1 * cloudVolTaper))
         : 0;
+    // Gas-backed HII and reflection are already evaluated from the world
+    // catalogue. Streaming stars must not create a second luminous cloud.
     const maxHiiInCell =
-      level >= 4 && cloudVolTaper > 0 && p.enableHiiNebulae !== false && (peakDens.sfFrac > 0.15 || nAnchors > 0)
+      !ctx.gas && level >= 4 && cloudVolTaper > 0 && p.enableHiiNebulae !== false && (peakDens.sfFrac > 0.15 || nAnchors > 0)
         ? Math.min(4, Math.ceil((peakDens.sfFrac * 2.4 + (nAnchors > 0 ? 1 : 0)) * cloudVolTaper))
         : 0;
     const maxReflInCell =
-      level >= 4 && level <= 8 && p.dust > 0.05 && peakDens.sfFrac > 0.12 && peakDens.dustDens > 0.10 ? 1 : 0;
+      !ctx.gas && level >= 4 && level <= 8 && p.dust > 0.05 && peakDens.sfFrac > 0.12 && peakDens.dustDens > 0.10 ? 1 : 0;
 
     const totalCap = targetStars * 2 + maxDustInCell + maxHiiInCell + maxReflInCell;
     if (totalCap <= 0) {

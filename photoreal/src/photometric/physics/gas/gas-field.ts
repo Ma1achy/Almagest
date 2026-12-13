@@ -7,7 +7,7 @@ import { leroyPressure } from './pressure';
 import type { GasProfiles } from './profiles';
 import { solveVertical, verticalAt } from './vertical';
 import {
-  ringSpurs, barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics,
+  buildGalaxyStructureContext, ringSpurs, barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
 } from '../../subsystems/galaxy-field';
 
@@ -41,7 +41,8 @@ function barWeight(ctx: GalaxyStructureContext, r: number, phi: number) {
   const ring = ctx.rings?.x2 ?? p.x2Fraction * length;
   const t = Math.max(0, (Math.abs(x) / length - p.laneStart) / (1 - p.laneStart));
   const [, spine] = barDustSpine(ctx, x < 0 ? -1 : 1, t, length);
-  const lane = gaussian((y - spine) / (p.laneWidth * length));
+  const lane = gaussian((y - spine) / (p.laneWidth * length)) *
+    smoothstep01(0, p.laneStart, Math.abs(x) / length);
   const x2 = gaussian((Math.hypot(x / p.x2Ratio, y) - ring) / (p.ringWidth * length));
   const swept = evalBarSweptGap(ctx, r * Math.cos(phi), r * Math.sin(phi)) *
     (1 + ctx.params.bar * (p.laneShare * lane + p.ringShare * x2) * length / (p.ringWidth * length));
@@ -65,6 +66,8 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   // Sample the arm phase once per arm and radius. Blend the registered
   // shock profiles where two arms compete, so no nearest-arm switch can
   // advect a whole sheet. Corotation suppresses the reversal continuously.
+  // Cull wavelets once per radius, before evaluating all 64 azimuths.
+  const local = { ...ctx, flocWavelets: ctx.flocWavelets.filter(w => Math.abs(sceneR - w.r0) <= 3.8 * w.sigR) };
   const centres = ctx.arms.map((_, k) => spiralArmAngleAtR(ctx, k, sceneR, phase));
   const compression = mach * mach / (1 + mach * mach);
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
@@ -82,7 +85,7 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
       lane += gaussian(r * sin * offset / .095);
     }
     shock = 1 + compression * (shock / (norm || 1) - 1);
-    const fl = ctx.wFlocc || activity ? evalFlocculentResponse(ctx, sceneR, phi).fleece : 0;
+    const fl = ctx.wFlocc || activity ? evalFlocculentResponse(local, sceneR, phi).fleece : 0;
     // A finite residence time leaves both a compressed front and a
     // dispersed molecular component. Use the same seeded short segments
     // as the star-forming complexes, including in grand-design discs.
@@ -144,6 +147,31 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
     H2[i] = (1 - mixed) * H2[i]! + (mixed - front) * fragments[i]! + front * lanes[i]!;
     HI[i] = fragments[i]! + atomic * (HI[i]! - fragments[i]!);
   }
+  return { HI, H2, W };
+}
+
+// Cross-fade complete normalised endpoint patterns. Both are generated
+// from the same seed, using the structure subsystem's own spiral phases.
+export function armPatterns(ctx: GalaxyStructureContext) {
+  const arms = Math.max(0, Math.min(ctx.params.arms, ctx.params.unrestricted ? Infinity : 8));
+  if (Number.isInteger(arms)) return [{ ctx, weight: 1 }];
+  const f = smoothstep01(0, 1, arms % 1);
+  return [Math.floor(arms), Math.ceil(arms)].map((n, i) => ({
+    ctx: n === ctx.armsEff ? ctx : buildGalaxyStructureContext({ ...ctx.params, arms: n }, true, true),
+    weight: i ? f : 1 - f,
+  }));
+}
+
+function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number) {
+  const first = patterns[0]!;
+  const base = ringWeights(first.ctx, model, g, r);
+  if (patterns[1]) {
+    const second = patterns[1];
+    const other = ringWeights(second.ctx, model, g, r);
+    for (const k of ['HI', 'H2', 'W'] as const) for (let i = 0; i < bins; i++)
+      base[k][i] = first.weight * base[k][i]! + second.weight * other[k][i]!;
+  }
+  const { HI, H2, W } = base;
   // Shared inverse transform for GMCs, associations and diffuse parcels.
   function cumulative(a: Float64Array) {
     let sum = 0;
@@ -158,11 +186,12 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
   const ep = p.epFraction * Math.min(p.msLimit, mH2 / p.depletion / ms);
   const maxR = Math.max(12 * g.rd, g.rb + 10 * g.hOut);
   const edge = (i: number) => maxR * (i / bins) ** 1.5;
+  const patterns = armPatterns(ctx);
   const rings = Array.from({ length: bins }, (_, i) => {
     const lo = edge(i), hi = edge(i + 1), r = (lo + hi) / 2;
     const mass = (k: 'HI' | 'H2') => g.outside(k, lo) - (i === bins - 1 ? 0 : g.outside(k, hi));
     const dg = dustToGas(oh12(g, r), ctx.params.dust);
-    return { lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), ...ringWeights(ctx, model, g, r) };
+    return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), ...mixedPattern(patterns, model, g, r) };
   });
   const dustMass = rings.reduce((s, a) => s + (a.mHI + a.mH2) * a.dg, 0);
   // In catalogue generation the measured stellar height arrives after
@@ -255,6 +284,9 @@ export class AnalyticDiscGas implements GasField {
 
   constructor(readonly model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructureContext) {
     this.kpcPerUnit = model.kpcPerUnit;
+    // A worker only queries the continuous tables. Avoid cloning thousands
+    // of diagnostic cloud records and the generator back-reference per edit.
+    Object.defineProperty(this, 'catalogue', { enumerable: false, writable: true });
     this.frame = { ...ctx, gas: null };
     this.tables = buildTables(model, g, ctx);
   }

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { PRESETS } from '../../src/photometric/generated/config';
+import { buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
+import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
+import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
+import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
+import { stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
+import { sfActivityOf } from '../../src/photometric/scene/populations';
+
+const p = PRESETS.spiral;
+
+function draw(params: typeof p) {
+  const ctx = build(params);
+  const writer = new SplatBufferWriter(380);
+  const knots: EmitPrimitiveArgs[] = [];
+  writer.emit = s => knots.push(s);
+  emitHiiNebulaeSubsystem(writer, ctx, 380, 100, sfActivityOf(params));
+  const { splats } = emitGasFieldDust(ctx.gas!, 512, 1);
+  return [
+    ...knots.map(s => ({ ...s, id: s.seedId, flux: s.lum1e6Lsun })),
+    ...splats.map((s, id) => ({ ...s, id, flux: s.tau * s.sx * s.sy * 1e4 })),
+  ];
+}
+
+function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {
+  expect(a.length).toBe(b.length);
+  let sum = 0, total = 0, retained = 0;
+  for (const [i, s] of a.entries()) {
+    const t = b[i]!;
+    if (s.id === t.id) retained++;
+    const d = Math.hypot(s.x - t.x, s.y - t.y, s.z - t.z, s.sx - t.sx, s.sy - t.sy, s.sz - t.sz);
+    sum += d * s.flux + .01 * Math.abs(s.flux - t.flux);
+    total += s.flux;
+  }
+  expect(retained).toBe(a.length);
+  return sum / total;
+}
+
+describe('gas-backed catalogue', () => {
+  it('uses case B at 10,000 K and requires an actual reservoir', () => {
+    expect(stromgrenPc(1e49, 100)).toBeCloseTo(3.154, 2);
+    const ctx = build(p), writer = new SplatBufferWriter(380);
+    expect(ctx.gas).toBeTruthy();
+    emitHiiNebulaeSubsystem(writer, { ...ctx, gas: null }, 380, 100);
+    expect(writer.count).toBe(0);
+    emitHiiNebulaeSubsystem(writer, ctx, 380, 100);
+    expect(writer.count).toBeGreaterThan(0);
+  });
+
+  it('has no radial lookup jumps in molecular or metal columns', () => {
+    const g = build(p).gas!;
+    let worst = 0;
+    for (const { lo } of g.tables.rings.slice(1)) for (let j = 0; j < 128; j++) {
+      const phi = j * .05;
+      for (const sample of [(r: number) => g.sigma('H2', r, phi), (r: number) => g.tauFaceOn(r, phi)]) {
+        const a = sample(lo - 1e-8), b = sample(lo + 1e-8);
+        worst = Math.max(worst, Math.abs(a - b) / Math.max(a, b));
+      }
+    }
+    expect(worst).toBeLessThan(1e-5);
+  });
+
+  it('keeps cloud virial scatter at fixed seed', () => {
+    const { clouds } = emitGasFieldDust(build(p).gas!, 1600, 1).diagnostics;
+    const alpha = clouds.map(c => 5 * c.sigmaV ** 2 * c.radius / (.00430091 * c.mass)).sort((a,b) => a-b);
+    expect(alpha[320]).toBeGreaterThan(1);
+    expect(alpha[320]).toBeLessThan(1.6);
+    expect(alpha[540]! / alpha[100]!).toBeGreaterThan(3);
+  });
+
+  // Compare a small step with two successive halvings, including edits
+  // straddling the integer pattern switch and the bar onset.
+  it.each([
+    ['pitchDeg', 17.5, .01], ['arms', 2.4999, .0004], ['bar', .12, .0002],
+    ['bar', 0, .001], ['barLen', .55, .0002], ['barAngleDeg', 22, .01],
+    ['armStrength', .86, .0002], ['armWidth', .28, .0002], ['flocc', .24, .0002],
+    ['intrinsicLum1e6LsunR', 24000, 29], ['knots', .84, .0002], ['dust', .72, .0003],
+    ['bulge', .2, .0002], ['ring', 0, .0002], ['ringR', 1, .001],
+    ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .2, .001],
+    ['mTime', 1, .01], ['vary', .42, .0001], ['thick', .1, .0001],
+  ] as const)('converges during %s edits around %f', (key, start, step) => {
+    const at = (d: number) => draw({ ...p, [key]: start + d });
+    const base = at(0);
+    const [full, half, quarter] = [1, .5, .25].map(f => change(base, at(step * f)));
+    expect(full).toBeLessThan(.02);
+    expect(half).toBeLessThan(.8 * full! + 1e-7);
+    expect(quarter).toBeLessThan(.8 * half! + 1e-7);
+  });
+});

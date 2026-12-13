@@ -265,7 +265,7 @@ export function quatFromTangentAndNormal(
   return [qx / qn, qy / qn, qz / qn, qw / qn];
 }
 
-export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isolated = true): GalaxyStructureContext {
+export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isolated = true, patternOnly = false): GalaxyStructureContext {
   const seed = params.seed >>> 0;
   const armsEff = params.unrestricted
     ? Math.max(0, Math.round(params.arms))
@@ -303,8 +303,10 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   // Flat-core reference for G0 comparisons.
   const rCoreRot = Math.max(0.14, 0.32 - 0.14 * Math.min(params.bulge, 1.0));
   const rBarTipFull = Math.max(params.barLen, 0.25) * BAR_TIP_R;
-  const legacyCr =
-    wBar > 0.05
+  const unbarredCr = 2.35 + 0.35 * floccClamped;
+  const legacyCr = model.profiles
+    ? unbarredCr + wBar * (Math.max(1.28 * rBarTipFull, 2.22) - unbarredCr)
+    : wBar > 0.05
       ? Math.max(1.28 * rBarTipFull * wBar + (1.0 - wBar) * 2.35, 2.22)
       : 2.35 + 0.35 * floccClamped;
   const rCorotation = potential
@@ -441,6 +443,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     superbubbles: [],
     anchors: [],
   };
+
+  if (patternOnly) return ctxObj;
 
   // Populate 3-Tier Soneira-Peebles Hierarchical Star-Forming Complex Tree (D_2 = 1.20 => xi(r) ~ r^-0.80)
   // & 64 Irregular Harmonic SF-Cleared Superbubble Cavities (<0.12 ms once per model rebuild!)
@@ -816,7 +820,7 @@ export function spiralArmAngleAtR(
   const wig = av.wiggleAmp * Math.sin(av.wiggleFreq * Math.log(Math.max(r, 0.12)) + av.wigglePhase);
 
   if (ctx.wBar > 1e-4) {
-    const rClamped = ctx.wBar > 0.99 ? Math.max(r, r0) : Math.max(r, 0.08 + ctx.wBar * (r0 - 0.08));
+    const rClamped = !ctx.equilibriumGas && ctx.wBar > 0.99 ? Math.max(r, r0) : Math.max(r, 0.08 + ctx.wBar * (r0 - 0.08));
     const u = Math.log(Math.max(rClamped / r0, 1e-4));
     const pRad = Math.atan(Math.max(ctx.tanPitch * av.pitchMult, 0.075));
     const ramp = 1.0 - ctx.wBar + ctx.wBar * smoothstep01(r0, r0 + 0.65, r);
