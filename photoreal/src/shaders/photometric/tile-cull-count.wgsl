@@ -631,7 +631,16 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       material = (phase_u & 0xfffu) | (f.x << 12u) | (f.y << 18u) | (f.z << 24u);
     }
   }
-  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kd, micro_detail)));
+/*gas*/  // Compact ionised gas contains a central association and a swept
+  // recombination front. Carry their passband fractions separately.
+  // Keep the phase bits independent of colour, exposure and redshift.
+  if (is_full_scene && compact_hii && !is_dust_ext) {
+    let continuum = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, 0.0, false);
+    let fraction = clamp(continuum / max(emitted, vec3f(1e-30)), vec3f(0), vec3f(1));
+    let f = vec3u(round(63. * fraction));
+    material = (phase_u & 0xfffu) | (f.x << 12u) | (f.y << 18u) | (f.z << 24u);
+  }
+/*endgas*/  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kd, micro_detail)));
   let arch_flags_u =
     (archetype & 0x7u) |
     stellar_flag | (py_min4_u << 3u) |

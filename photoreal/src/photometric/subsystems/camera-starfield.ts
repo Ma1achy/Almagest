@@ -24,7 +24,7 @@ import {
   type CameraState,
 } from '../../rosse-core/camera';
 import { pcg4d } from '../../rosse-core/rng';
-import { deformSplatRange, type DeformationMap } from '../scene/deformation';
+import { placeBaseCatalogue, type DeformationMap } from '../scene/deformation';
 import { buildGalaxyScene, type GalaxyScene } from '../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../scene/populations';
 import { isDynamicalMergerEnabled } from '../sim/merger-sim';
@@ -567,11 +567,12 @@ interface CachedCellEntry {
  * scene's macro budget (tier and scrub detection are scene-wide) and `countShare` this spec's share
  * of the star count, so composing specs never multiplies the star budget.
  */
-function generateBaseStars(
+export function generateBaseStars(
   ctx: GalaxyStructureContext,
   resolvedStarLum1e6LsunR: number,
   budgetNStellar: number,
   countShare: number,
+  births = ctx.gas ? ctx.anchors.filter(a => a.kind === 1) : [],
 ): { buf: Float32Array<ArrayBuffer>; count: number } {
   const p = ctx.params;
   const isScrub = budgetNStellar > 1800 && budgetNStellar <= 3500;
@@ -596,7 +597,7 @@ function generateBaseStars(
   // The spheroid is already fully accounted for in its MGE. Resolved
   // light comes from the remaining disc or extended halo population.
   const time = p.stellarTimeMyr ?? 0;
-  const births = ctx.anchors.filter(a => a.kind === 1);
+  const mixing = Math.max(0, Math.min(1, p.stellarMixing ?? 0));
   // Many stars share a birth site. Only their individual age and offsets
   // vary, so evaluate the rotation curve just once per site.
   const hubs = ctx.sfComplexes.map(hub => ({
@@ -741,7 +742,7 @@ function generateBaseStars(
             const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
             const tMyr = cohort.ageMyr;
             const phiHub = hub.phiShock + hub.drift * (0.22 + tMyr * 0.032);
-            const birth = ctx.gas && births.length ? births[i % births.length] : undefined;
+            const birth = births.length ? births[i % births.length] : undefined;
             const hx = birth?.x ?? hub.rShock * Math.cos(phiHub);
             const hy = birth?.y ?? hub.rShock * Math.sin(phiHub);
             const uEff = Math.max(u2, 0.11);
@@ -799,7 +800,11 @@ function generateBaseStars(
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
         }
-        const zScale = inArm ? Math.max(p.thick * 0.34, 0.014) : Math.max(p.thick * 0.62, 0.018);
+        // Let associations flare into the outer stellar layer instead of
+        // tracing a thin parallel ribbon all the way to the truncation.
+        const flare = mixing * smoothstep01(1.45, 2.65, r);
+        const zScale = inArm ? Math.max(p.thick * (.34 + .39 * flare), .014)
+          : Math.max(p.thick * (.62 - .07 * mixing + .21 * flare), .018);
         z = evalDiscWarpZ(ctx, r, phi) + g2 * zScale;
 
         const [baseAge, baseZ, qGate] = evalTngStellarPopulation(
@@ -884,7 +889,7 @@ function generateBaseStars(
 export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | null, budget: number) {
   const part = generateBaseStars(ctx, resolvedStarLumOf(ctx.params, ctx),
     budget, ctx.params.nStellar / Math.max(budget, 1));
-  if (map) deformSplatRange(part.buf, new Uint32Array(part.buf.buffer), 0, part.count, map);
+  if (map) placeBaseCatalogue(part.buf, part.count, map);
   return part;
 }
 

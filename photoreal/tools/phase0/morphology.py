@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.ndimage import gaussian_filter, map_coordinates, maximum_filter
 from scipy.optimize import nnls
 
 from fixtures import digest
@@ -28,6 +28,18 @@ def break_fit(r, profile):
     if best >= 0.7 * rss or abs(change) < 0.3:
         return 0.0, None
     return change, radius
+
+
+def secondary(f, h):
+    """Candidate secondary for an already merger-labelled field, in image units."""
+    y, x = np.indices(f.shape) - (len(f) - 1) / 2
+    r = np.hypot(x, y) / h
+    f = gaussian_filter(f.astype(float) - np.median(f), max(1.4, 0.08 * h))
+    primary = f[r < 0.35].max()
+    mask = (maximum_filter(f, 7) == f) & (r > 0.4) & (r < 2.2) & (f > 0.23 * primary)
+    if mask.any():
+        idx = np.argmax(f * mask)
+        return (x.flat[idx] + 1j * y.flat[idx]) / h, f.flat[idx] / primary
 
 
 def measure(image, j):
@@ -113,6 +125,9 @@ def measure(image, j):
     power = abs(np.mean(modes[:, None, :] * np.exp(1j * phase), axis=0))
     k, m = np.unravel_index(power.argmax(), power.shape)
     return dict(
+        secondary=secondary(image, h)
+        if j.get("id", "").startswith("gz_mergers")
+        else None,
         bar=abs(bar),
         extent=extent,
         coherent_h=coherent_h,
@@ -190,11 +205,30 @@ def condition(j, obs):
         # aperture luminosity. Temper the correction for sky errors.
         faint = np.tanh(obs.get("outer_mu", 24) - 24)
         scale *= 1.075 - 0.025 * np.tanh(delta) - 0.05 * faint
-        p["discBreak"] = float(np.clip(0.76 + 1.6 * delta, -0.38, 2.4))
+        p["discBreak"] = float(np.clip(0.76 + 2.25 * delta, -0.38, 2.65))
+        if obs.get("break_h"):
+            # A steep taper inside 2h can exhaust the cold disc so early
+            # that the thick sheet looks like an upbend. Leave at least
+            # 1.15h of inner baseline above the 1.1h fit boundary.
+            transition = obs["break_h"] - 0.16
+            if delta > 0:
+                transition = max(2.25, transition)
+            p["discBreakRadius"] = float(
+                np.clip(transition / scale, 1.65, 3.15)
+            )
         activity = votes(j, "t04")
         sf = activity[0] if activity is not None else 0.68
         p["intrinsicLum1e6LsunR"] *= 1.10 + 0.19 * sf - 0.055 * faint
     p["kpcPerUnit"] *= scale
+    if obs.get("secondary"):
+        pos, ratio = obs["secondary"]
+        uv = pos * np.exp(-1j * np.radians(j["pa"]))
+        pos = uv.real + 1j * uv.imag / max(0.25, np.cos(np.radians(j["inc"])))
+        p.update(
+            mergerSep=0.55 * abs(pos) / scale,
+            mergerAngleDeg=np.degrees(np.angle(pos)) - 18,
+            mergerMassRatio=min(1, np.sqrt(ratio) * 1.5),
+        )
     if irr:
         return dict(
             j,
@@ -209,12 +243,16 @@ def condition(j, obs):
     # Where votes exist, finish the mass-dependent bar prior in the
     # browser after solving for the stellar mass fraction.
     prior = None
+    # The old m=2 estimate is right censored at 1.55h. Use the contiguous
+    # lobe and convert from reference h to the rescaled scene coordinate.
+    radius = obs.get("coherent_h")
+    extent = (
+        0.55 * (radius - 0.08) / scale if radius else obs.get("extent", 0.42) / scale
+    )
     if s4:
         bar = min(0.95, 4 * s4.get("BAR", 0))
     elif bar_votes is not None:
-        prior = dict(
-            incidence=incidence, a2=obs["bar"], extent=obs.get("extent", 0.42) / scale
-        )
+        prior = dict(incidence=incidence, a2=obs["bar"], extent=extent)
         bar = incidence
     else:
         bar = incidence * np.clip((obs["bar"] - 0.045) * 4, 0, 0.85)
@@ -309,7 +347,7 @@ def condition(j, obs):
         armWidth=0.09 + 0.155 * flocc - 0.035 * np.tanh(obs.get("outer_mu", 24) - 24),
         bar=bar,
         barAngleDeg=obs["angle"] - 18,
-        barLen=max(0.42 + 0.82 * bar - 0.07 * disturbance, obs.get("extent", 0.42))
+        barLen=0.25 * (0.42 + 0.82 * bar) + 0.75 * np.clip(extent, 0.3, 1.42)
         if bar
         else 0.42,
         ring=0,

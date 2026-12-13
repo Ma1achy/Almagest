@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 test('limits inside-disc speckle on the default Navigate flight', async ({page}) => {
   test.setTimeout(180000);
   await page.goto('/');
-  await page.waitForFunction(() => !!window.__galaxyViewer);
+  // The viewer can be installed while the first pipeline is compiling.
+  // Animation callbacks alone do not guarantee a rendered canvas.
+  await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 120000});
   const direction = await page.evaluate(() => {
     const v = window.__galaxyViewer!;
     v.setGuiVisible(false);
@@ -19,6 +21,18 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
       const v = window.__galaxyViewer!;
       v.setCamera({flyPos: direction.map(x => x * distance) as [number,number,number]});
       for (let i = 0; i < 45; i++) await new Promise(requestAnimationFrame);
+      // At the far side the meter can still be adapting after 45 callbacks.
+      // Compare the same settled exposure on fast and slow hosts. Check
+      // convergence independently of the display statistics under test.
+      let previous = (await v.readAutoExposureState())[2];
+      for (let attempt = 0; attempt < 24; attempt++) {
+        for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+        const current = (await v.readAutoExposureState())[2];
+        if (current > 0 && Math.abs(current - previous) < .05 * current) break;
+        if (attempt === 23) throw Error('Stellar view did not settle at ' + distance);
+        previous = current;
+      }
+      await window.__galaxyRenderer!.waitForGpuIdle();
       const {width,height} = v.getState().camera;
       return {width,height};
     }, {direction,distance});
@@ -175,9 +189,10 @@ test('same sensor and pose in Orbit and Fly across the device library',async({pa
     expect.soft(metrics.automatic,name).toBe(true);
     expect.soft(metrics.manual,name+' Manual').toBe(true);
     expect.soft(metrics.replay,name+' replay').toBe(true);
-    for(const {d,error,stats} of metrics.results){
+    for(const {d,max,error,stats} of metrics.results){
       const id=name+' '+d;
-      expect.soft(error,id).toBeLessThan(.1);
+      expect.soft(max,id).toBe(0);
+      expect.soft(error,id).toBe(0);
       for(const s of stats) {
         expect.soft(s[0],id).toBeGreaterThan(0);
         expect.soft(s[1],id).toBeLessThan(3);

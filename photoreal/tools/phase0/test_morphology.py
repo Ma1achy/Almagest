@@ -104,3 +104,35 @@ class Morphology(unittest.TestCase):
         self.assertEqual(
             NORTH_Z_BIAS, {i for i in INDICES if jobs[i]["catalogue"]["dec"] > 32.375}
         )
+
+
+class LocalStructure(unittest.TestCase):
+    def test_detects_companion_but_excludes_distant_star(self):
+        from structure_tells import cores
+
+        j = dict(size=181, params={"kpcPerUnit": 20 / 0.55}, kpc_px=1)
+        y, x = np.indices((181, 181)) - 90
+
+        def spot(dx):
+            return np.exp(-((x - dx) ** 2 + y**2) / 12)
+
+        a = spot(0) + spot(65)
+        self.assertEqual(cores(a, j)["separation"], 0)
+        self.assertAlmostEqual(cores(a + 0.5 * spot(30), j)["separation"], 1.5)
+
+    def test_opposite_bar_ends_and_single_vertical_peak(self):
+        from structure_tells import profiles
+        from edge_profiles import vertical
+
+        j = dict(
+            size=241, params={"kpcPerUnit": 24 / 0.55}, kpc_px=1, pa=0, axis_ratio=1
+        )
+        y, x = np.indices((241, 241)) - 120
+        disc = np.exp(-np.hypot(x, y) / 24)
+        bar = np.exp(-((x / 36) ** 4) - (y / 6) ** 2)
+        scores = profiles(disc + bar, j)
+        self.assertEqual(scores["bend_deg"], 0)
+        self.assertAlmostEqual(scores["end_ratio"], 1)
+        for _, _, width, peaks in vertical(np.exp(-0.5 * (y / 4) ** 2), j):
+            self.assertEqual(peaks, 1)
+            self.assertAlmostEqual(width, 4 / 24, delta=0.02)

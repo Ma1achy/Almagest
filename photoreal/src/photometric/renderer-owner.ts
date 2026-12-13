@@ -137,8 +137,12 @@ export class RendererOwner {
     return actual;
   }
 
-  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean) {
-    return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving) : params;
+  prefetchScenario(params: ProceduralGalaxyParams) {
+    if (this.bounded(params) === params) this.current.prefetchScenario(params);
+  }
+
+  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
+    return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving, ready) : params;
   }
 
   render(...args: Args<'render'>) {

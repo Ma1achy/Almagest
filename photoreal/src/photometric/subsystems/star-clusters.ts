@@ -362,6 +362,8 @@ export function emitStarClustersSubsystem(
       let obTang = 2.0 * Math.PI * u1;
 
       const clock = associationClock(seed, i, p.stellarTimeMyr ?? 0);
+      // Inverse CDF for dN/dM proportional to M^-2 over two decades.
+      const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
       if (ctx.gas && typeof ctx.gas.sigma === 'function') {
         const gas = ctx.gas;
         const site = sites.molecularSite?.(gas, i, seed);
@@ -372,12 +374,14 @@ export function emitStarClustersSubsystem(
         const column = Math.max(0, gas.sigma('H2', r, phi));
         const kin = evalSpiralKinematics(ctx, radius);
         const downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
-        // Material birth sites seed extended associations. Allow the
-        // unbound members to drift at about 10 pc/Myr in the disc.
-        const dispersion = (.045 + .010 * clock.ageMyr) / gas.kpcPerUnit;
+        // Small groups disperse early. Massive associations stay near
+        // their natal column longer. Keep the velocity draw per rank.
+        const release = smoothstep01(0, 3 + Math.sqrt(mass), clock.ageMyr);
+        const speed = .007 + .014 * clouds.random(seed, i, 15);
+        const dispersion = (.025 + release * (.065 + speed * clock.ageMyr)) / gas.kpcPerUnit;
         x = radius * Math.cos(downstream) + g1 * dispersion;
         y = radius * Math.sin(downstream) + g2 * dispersion;
-        z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .28;
+        z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .32;
         // Suppress ordinary births in the dynamically hot spheroid.
         // Nuclear rings explicitly restore an inner star-forming population.
         const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
@@ -536,8 +540,6 @@ export function emitStarClustersSubsystem(
       }
 
       const age = 6 + Math.log10(1 + clock.ageMyr);
-      // Inverse CDF for dN/dM proportional to M^-2 over two decades.
-      const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
       const radius = Math.hypot(x, y);
       // Strong shear inhibits new associations along the bar shaft.
       // Return the light to active sites at the ends and in the arms.

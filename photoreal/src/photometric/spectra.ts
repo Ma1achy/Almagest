@@ -364,10 +364,14 @@ export interface CompiledBandLut {
 // Detector taps and custom filter observations retain the normal LUT.
 function displayLine(band: string, z: number) {
   if (band !== 'hst.acs.f658n') return interpBandZ(band, z).sn;
+  return integratedBlend(.433927 / .0050488);
+}
+
+function integratedBlend(scale: number) {
   const grid = SED_TABLE.scrubber.wavelength_um;
   const i = grid.findIndex(x => x >= .65);
   const width = .5 * Math.log(grid[i + 1]! / grid[i - 1]!);
-  const factor = width * .433927 / .0050488;
+  const factor = width * scale;
   return SED_TABLE.scrubber.star_neb_delta.map(row => row.map(v =>
     factor * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
 }
@@ -507,8 +511,21 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
   };
 }
 
+// Integrate the continuum-subtracted H-alpha blend in the same coarse
+// rest-frame spectral cell as displayLine. Convert the AB r-band unit
+// (10^6 suns at 10 pc, M_r = 4.65) to spectral luminosity in erg/s/Hz.
+const haBlend = integratedBlend((2.99792458e14 / .6563) * solarLnu * 1e6);
+
+export function haPerMillionLsunR(age: number, logZ: number) {
+  return stellarGrid(age, logZ, 0, true);
+}
+
 /** Bolometric UV-NIR (0.09-3.0 um) L_{sun,bol} / L_{sun,r} lookup for CPU dust energy balance. */
 export function bolometricUvNirPerLr(log10AgeYr: number, log10ZSolar: number, fNeb: number): number {
+  return stellarGrid(log10AgeYr, log10ZSolar, fNeb, false);
+}
+
+function stellarGrid(log10AgeYr: number, log10ZSolar: number, fNeb: number, line: boolean): number {
   const ages = SED_TABLE.grids.log10_age_yr;
   const zs = SED_TABLE.grids.log10_z_solar;
   const a = Math.min(Math.max(log10AgeYr, ages[0] ?? 6), ages[ages.length - 1] ?? 10.15);
@@ -529,6 +546,8 @@ export function bolometricUvNirPerLr(log10AgeYr: number, log10ZSolar: number, fN
   const w10 = fz * (1 - fa);
   const w11 = fz * fa;
 
+  if (line) return w00 * haBlend[iz0]![ia0]! + w01 * haBlend[iz0]![ia1]! +
+    w10 * haBlend[iz1]![ia0]! + w11 * haBlend[iz1]![ia1]!;
   const bc =
     w00 * (SED_TABLE.grids.bol_uv_nir_per_lr_cont[iz0]?.[ia0] ?? 1) +
     w01 * (SED_TABLE.grids.bol_uv_nir_per_lr_cont[iz0]?.[ia1] ?? 1) +

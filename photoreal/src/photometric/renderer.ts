@@ -627,6 +627,9 @@ export class RenderResources {
         this.builder.onmessage = (event: MessageEvent<PreparedScene>) => {
           this.pendingSince = 0;
           this.prepared = event.data;
+          const ready = this.editReady;
+          this.editReady = undefined;
+          ready?.();
         };
         this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
         this.builder.onmessageerror = () => this.stopBuilder();
@@ -1761,17 +1764,44 @@ export class RenderResources {
   }
 
   private builder?: Worker;
+  private speculativeKey?: string;
+  prefetchScenario(params: ProceduralGalaxyParams) {
+    if (!this.builder || this.pendingSince || this.prepared || navigator.hardwareConcurrency < 4) return;
+    const key = JSON.stringify(params);
+    if (key === this.lastModelKey || this.history.get(key)) return;
+    this.speculativeKey = key;
+    this.pendingSince = performance.now();
+    try { this.builder.postMessage({key, params, reuseStars: false}); }
+    catch { this.stopBuilder(); }
+  }
+
+  private editReady?: () => void;
   private pendingSince = 0;
   private prepared?: PreparedScene;
 
   // One job in flight, no backlog. While it runs the event loop continues
   // to accept edits. Readbacks and explicit renders always run synchronously.
-  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean) {
+  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     if (!this.builder || this.lastParamsEpoch === epoch) return params;
     const key = JSON.stringify(params);
     if (key === this.lastModelKey || this.history.get(key)) {
-      this.prepared = undefined;
+      if (!this.speculativeKey) this.prepared = undefined;
+      // A history hit can submit as soon as the input event finishes,
+      // just like a worker reply. The session rechecks the epoch, scrub
+      // state and GPU backpressure before drawing. Frame polls omit ready.
+      if (ready && key !== this.lastModelKey) queueMicrotask(ready);
       return params;
+    }
+    // A speculative result must never become a scrub sample. During
+    // a miss let the synchronous emitter take priority over prefetch.
+    if (this.speculativeKey) {
+      if (this.pendingSince) {
+        if (this.speculativeKey !== key) return params;
+        this.editReady = ready ?? this.editReady;
+      } else {
+        if (this.speculativeKey !== key) this.prepared = undefined;
+        this.speculativeKey = undefined;
+      }
     }
     if (this.prepared?.key === key) return params;
     if (this.pendingSince) {
@@ -1783,6 +1813,7 @@ export class RenderResources {
     // next one generates. Once released, accept only the requested scene.
     const sample = moving && this.prepared ? JSON.parse(this.prepared.key) as ProceduralGalaxyParams : undefined;
     if (!sample) this.prepared = undefined;
+    this.editReady = ready;
     this.pendingSince = performance.now();
     try {
       const prior = this.currentData?.structureCtx.params;
@@ -1798,6 +1829,8 @@ export class RenderResources {
   private stopBuilder() {
     this.builder?.terminate();
     this.builder = undefined;
+    this.speculativeKey = undefined;
+    this.editReady = undefined;
     this.pendingSince = 0;
     this.prepared = undefined;
   }
@@ -1823,7 +1856,7 @@ export class RenderResources {
     // The CPU catalogue survives a reset. GPU residency and LOD weights
     // must still be rebuilt, even on a catalogue hit.
     const prepared = this.prepared?.key === key ? this.prepared : undefined;
-    this.prepared = undefined;
+    if (!this.speculativeKey || prepared) this.prepared = undefined;
     let data = this.catalogue.key === key ? this.catalogue.data : this.history.get(key);
     if (!data) {
       // The session mutates its controls in place. A retained context

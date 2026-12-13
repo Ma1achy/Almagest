@@ -24,7 +24,7 @@ import {
 } from '../rosse-core/camera';
 import { anyVectorOverlayActive } from '../photometric/debug-overlay';
 import { FramePerformanceMonitor } from '../photometric/perf-monitor';
-import { findScenario, type GalaxyScenarioSpec } from '../photometric/presets';
+import { ALL_SCENARIOS, findScenario, type GalaxyScenarioSpec } from '../photometric/presets';
 import { type CorePresetId } from '../photometric/procedural';
 import {
   PhotometricGalaxyRenderer,
@@ -174,7 +174,13 @@ export class RendererSession {
     if (!this.lastTelemetry || !this.renderer.prepareEdit) return;
     queueMicrotask(() => {
       if (this.renderer.ready && this.dirty && epoch === this.paramsEpoch && !this.interactiveScrub && !this.timelinePlaying)
-        this.renderer.prepareEdit(this.params, epoch, false);
+        this.renderer.prepareEdit(this.params, epoch, false, () => {
+          // An isolated edit need not wait another display interval after
+          // generation. Input, scripted captures and GPU backpressure still win.
+          if (this.renderer.ready && this.dirty && epoch === this.paramsEpoch &&
+              !this.scriptedRafActive && !this.interactiveScrub && !this.timelinePlaying)
+            this.frame(performance.now());
+        });
     });
   }
 
@@ -471,7 +477,7 @@ export class RendererSession {
     if (this.renderer.isGpuQueueSaturated()) return null;
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug, this.camera);
-    const scene = !snapshot && this.lastTelemetry && this.dirty && this.renderer.prepareEdit
+    const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;
     if (!scene) return null;
@@ -487,6 +493,19 @@ export class RendererSession {
       snapshot,
       !snapshot && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
     );
+    // Once at startup, use the interval after the first submission to
+    // prepare the next gallery entry at the actual session quality.
+    if (!this.lastTelemetry && !snapshot && this.renderer.prefetchScenario) {
+      const next = ALL_SCENARIOS[ALL_SCENARIOS.indexOf(this.activeScenario) + 1];
+      if (next && next.family === this.activeScenario.family) {
+        const params = ensureParamDefaults(structuredClone(next.params));
+        const tier = tierBudgets(this.qualityTier);
+        params.qualityTier = this.qualityTier;
+        params.nStellar = tier.nStellarMacro;
+        params.nDustEmit = params.dust > .01 ? tier.nDustMacro : 0;
+        this.renderer.prefetchScenario(params);
+      }
+    }
     this.lastTelemetry = tel;
     this.perfMonitor.recordRenderedRafFrame(
       now,
