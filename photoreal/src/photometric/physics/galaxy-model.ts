@@ -92,7 +92,9 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
       ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),
     barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
     // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
-    barStrength: .19 * p.bar * (1 - bulgeFraction),
+    // At log M* = 10.65–10.8, the audit peak-force estimator gives
+    // median Qb ≈ .16 (S⁴G). This is a quadrupole proxy for the bar.
+    barStrength: .12 * p.bar * (1 - bulgeFraction),
     barCrRatio: 1.08 + .23 * (1 - p.bar) + .18 * (p.gasFraction ?? .2),
     arms: Math.max(1, p.arms),
     armStrength: 0.05 * p.armStrength * Math.min(1, Math.max(0, p.arms)),
