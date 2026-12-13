@@ -251,6 +251,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let hii_if = u_vol.hii_if_tint.xyz;
   let hii_strat = u_vol.hii_oiii_tint.w;
 
+  // In an external view the projected diffuse populations share a pixel.
+  // Add their independent second moments after foreground extinction.
+  var field_light = vec3f(0);
+  var field_variance = vec3f(0);
   var accum_rgb = vec3<f32>(0.0);
   var trans_rgb = vec3<f32>(1.0);
   var accum_tau_v: f32 = 0.0;
@@ -514,7 +518,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               }
               overdraw += 1.0;
               var light = flux_k * (chord_emit * integral);
-              if (stellar) {
+              if (stellar && !is_pinhole) {
+                let count = exp2(kd_unpacked.x) * chord_len * integral * pitch * pitch / sqrt_d_v_norm2;
+                let f = vec3u(seed_k >> 12u, seed_k >> 18u, seed_k >> 24u) & vec3u(63u);
+                let flux = trans_rgb * light * (vec3f(f) / 63.0);
+                field_light += flux;
+                field_variance += flux * flux / max(count, 1e-15);
+              } else if (stellar) {
                 light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
               }
               accum_rgb += trans_rgb * light;
@@ -783,6 +793,22 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
   if (inside) {
     let pix_idx = py * w_u + px;
+    if (any(field_light > vec3f(0))) {
+      // A positive, unit-mean approximation to the unresolved luminosity
+      // function. Limit its fractional scatter in sparse fields where
+      // the explicit catalogue carries the bright tail.
+      let cv2 = field_variance / max(field_light * field_light, vec3f(1e-30));
+      let variance = log(1.0 + min(cv2, vec3f(.25)));
+      let origin = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+      let world = origin + ((xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz)*inv_s_ortho;
+      let scale = log2(inv_s_ortho) - .5;
+      let level = floor(scale);
+      let seed = obs.counts_pad.y;
+      let pair = vec2f(stellar_field(world,level,seed),stellar_field(world,level+1.0,seed));
+      let z = dot(pair,normalize(vec2f(1.0-fract(scale),fract(scale))));
+      let crowded = smoothstep(.00001, .0001, inv_s_ortho);
+      accum_rgb += crowded * field_light * (exp(sqrt(variance)*z - .5*variance) - 1.0);
+    }
     fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
     fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw);
   }

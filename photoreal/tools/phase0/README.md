@@ -51,3 +51,29 @@ With physics enabled, the median r surface brightness at h changed from 22.13 to
 | Interarm g−r | 0.66 | 0.61 | 0.67 |
 
 The cores and inner arms blend more smoothly. Blue outer arcs still look too coherent, especially in the two-arm presets. At bar strength 0.6, 15.1% of the barred preset's intrinsic r luminosity is in the bar, up from 6.8%. At 0.92 this rises to 20.7%. NGC 1097 has a fitted 19.8% bar fraction in S⁴G. Intrinsic optical fractions and fitted infrared fractions are only comparable in scale.
+
+### Round 3 calibration against 294f61b
+
+Use the twelve development fields above. Recapture both columns. The earlier table predates the final field-spectrum change. Median physics-on values follow. The quartile estimator also counts bar ends and projected contaminants.
+
+| Measurement | Tip | Round 3 | Legacy |
+|---|---:|---:|---:|
+| g contrast | 3.888 | 1.940 | 1.879 |
+| r contrast | 3.328 | 1.925 | 1.845 |
+| z contrast | 2.882 | 1.879 | 1.852 |
+| Arm g−r | 0.330 | 0.526 | 0.612 |
+| Interarm g−r | 0.543 | 0.578 | 0.673 |
+| Outer g contrast | 4.355 | 1.832 | 2.208 |
+| Outer r contrast | 3.489 | 1.819 | 2.185 |
+| Outer z contrast | 2.870 | 1.708 | 2.588 |
+| μr at 2 h | 22.920 | 22.822 | 22.398 |
+
+Sampling each of five populations by decimating the same R2 sequence gave the field stars a spurious third angular harmonic. Each now follows a translated sequence. The thick component extends through the thin-disc break. Active sites follow the molecular disc with partial trapping at spiral shocks. The 5 Myr overlap per 20 Myr cloud cycle is a modelling choice within the range discussed by [Kim et al.](https://academic.oup.com/mnras/article/516/2/3006/6673429). It sets the instantaneous allocation of recent light. The 72 Myr association clock includes subsequent drift and fading.
+
+The cluster sampler uses a truncated inverse-square mass distribution in relative units. The compact fifth follows the weak mass–size trend and few-parsec scale seen in [LEGUS](https://arxiv.org/abs/2106.12420). Loose associations expand from scales motivated by [PHANGS-HST](https://academic.oup.com/mnras/article/523/4/6061/7191271). We used the 8–64 pc watershed scales as guides to the hierarchy. Our Gaussian half-light radii are approximate. We fit neither individual clusters nor a completeness function.
+
+For the HST check, set the non-deep-field pan in a copy of capture.mjs and use a single capture job in mode 1 with the barred preset, seed 797, 4 × 10¹⁰ solar r luminosities, 6 kpc per scene unit, 14.5 Mpc, zero redshift, inclination 22°, PA 0°, panGal [0.72, 0.5, 0], hst_acs_bvi, hst_acs, 2,000 s, 768² and 0.03962 arcsec per pixel. Compare the optics F435W plane with the central 768² pixels of the [NGC 1097 PHANGS-HST F438W mosaic](https://archive.stsci.edu/hlsps/phangs-hst/ngc1097mosaic/hlsp_phangs-hst_hst_wfc3-uvis_ngc1097mosaic_f438w_v1_exp-drc-sci.fits) from NASA/ESA HST, STScI and PHANGS-HST. The median absolute residual after subtracting a Gaussian of σ = 2 pixels, divided by the image median, rose from 2.79% to 5.59%. The mosaic gives 8.55%. The fields, instruments and bandpasses differ and only the reference includes detector noise. This is a texture check.
+
+The external camera sums diffuse continuum variance after extinction and before the telescope PSF. It uses a shared material-space draw across bands and limits sparse-field RMS to 50%. The fly camera retains per-chord sampling. Run tools/grain-gates.mjs with an output directory to check crowded-field variance, motion and detector statistics.
+
+The active fraction changes the input to the existing H II and dust solvers. For the spiral preset with seed 628, intrinsic r light stays at 2.4 × 10¹⁰ solar units. The bolometric luminosity absorbed and re-emitted falls from 30,682 to 17,099 million solar units in G0 and from 18,536 to 11,644 in G2. The fixed G0 heating reference reflects this change. Recheck the energy budget when combining with ISM revisions.

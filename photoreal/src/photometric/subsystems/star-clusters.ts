@@ -1,4 +1,4 @@
-import { OB_CORE, OB_TOTAL } from '../scene/populations';
+import { galaxyScale } from '../scene/units';
 import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { oh12 } from '../physics/gas/metallicity';
@@ -322,7 +322,6 @@ export function emitStarClustersSubsystem(
       return 1.0 - qAct * (1.0 - sig);
     };
 
-    const vdi = p.clumpVdi ?? 0;
     const coll = Math.min(Math.max(p.collisionalRing ?? 0, 0), 1.0);
     const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
     const polar = Math.min(Math.max(p.polarRing ?? 0, 0), 1.0);
@@ -331,6 +330,8 @@ export function emitStarClustersSubsystem(
     const wEllDusty = ctx.wEllip * smoothstep01(0.25, 0.65, p.dust) * (1.0 - smoothstep01(0.0, 0.35, polar));
 
 
+    // Follow the camera ruler, including an explicit observation scale.
+    const pcPerUnit = 1000 * (p.kpcPerUnit ?? (ctx.gas ? ctx.units.kpcPerUnit : galaxyScale(p)));
     const scratch = ensureObScratch(budgets.nObMax);
     let wMaxSum = 0.0;
 
@@ -356,7 +357,6 @@ export function emitStarClustersSubsystem(
       let x = 0;
       let y = 0;
       let z = 0;
-      let sz = 0.014;
       let w = 1.0;
       let logZ = 0.0;
       let obTang = 2.0 * Math.PI * u1;
@@ -378,8 +378,7 @@ export function emitStarClustersSubsystem(
         x = radius * Math.cos(downstream) + g1 * dispersion;
         y = radius * Math.sin(downstream) + g2 * dispersion;
         z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .28;
-        w = column / (column + 5) * evalQuench(radius) / (.018 + clouds.random(seed, i, 11));
-        sz = .006 + .009 * u0 + .24 * dispersion;
+        w = column / (column + 5) * evalQuench(radius);
         logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
@@ -398,7 +397,6 @@ export function emitStarClustersSubsystem(
         x = lx;
         y = ct * ly - st * lz;
         z = st * ly + ct * lz;
-        sz = (0.008 + 0.014 * Math.pow(u0, 2)) * rEff;
         w = (0.55 + 1.8 * Math.pow(u0, 2.5)) * evalQuench(r);
         logZ = -0.12;
       } else {
@@ -430,7 +428,6 @@ export function emitStarClustersSubsystem(
           x = cxRim + cPa * lx - sPa * ly;
           y = cyRim + sPa * lx + cPa * ly;
           z = g3 * 0.018;
-          sz = 0.010 + 0.015 * u0;
           const crescent = 1.0 + 0.36 * Math.cos(phi - 0.55);
           w = (1.85 - 0.85 * (drBehind / 0.38)) * crescent * evalQuench(rLoc);
           logZ = -0.25;
@@ -445,7 +442,6 @@ export function emitStarClustersSubsystem(
           x = cRam * dist - sRam * lat;
           y = sRam * dist + cRam * lat;
           z = -0.14 * dist + g2 * 0.035;
-          sz = 0.012 + 0.016 * u2;
           w = 1.28 * Math.exp(-0.18 * dist);
         } else if (sepShare > 1e-4 && uRole < (cursor += sepShare)) {
           const sepSafe = Math.max(sep, 0.35);
@@ -458,7 +454,6 @@ export function emitStarClustersSubsystem(
           x = t * cx - Math.sin(mAng) * bow + g1 * 0.20;
           y = t * cy + Math.cos(mAng) * bow + g2 * 0.20;
           z = t * cz + g3 * 0.07;
-          sz = 0.013 + 0.020 * Math.pow(u2, 2);
           w = 1.95;
         } else if (polarShare > 1e-4 && uRole < (cursor += polarShare)) {
           // Polar-Ring 2-Arm Sapphire OB Clusters (NGC 4650A — fixes missing polarRing OB branch!)
@@ -473,7 +468,6 @@ export function emitStarClustersSubsystem(
           x = r * Math.cos(phi);
           y = ct * ly - st * lz;
           z = st * ly + ct * lz;
-          sz = 0.012 + 0.016 * u0;
           w = 1.35;
           logZ = -0.35;
         } else if (!exact && uRole > .84) {
@@ -491,7 +485,6 @@ export function emitStarClustersSubsystem(
             y = sB * lx + cB * ly;
             z = g3 * 0.016;
             const ringClump = 0.65 + 0.55 * Math.pow(0.5 + 0.5 * Math.cos(3.0 * th + 1.1), 2);
-            sz = 0.008 + 0.009 * u0;
             w = 1.15 * ringClump * evalQuench(Math.hypot(x, y));
             logZ = 0.12;
           } else if (u1 < 0.60) {
@@ -502,7 +495,6 @@ export function emitStarClustersSubsystem(
             x = cB * lx - sB * ly;
             y = sB * lx + cB * ly;
             z = g3 * 0.018;
-            sz = 0.010 + 0.012 * u0;
             w = 0.68 * evalQuench(Math.hypot(x, y));
           } else {
             const tipSign = i % 2 === 0 ? 1 : -1;
@@ -512,7 +504,6 @@ export function emitStarClustersSubsystem(
             x = cB * lx - sB * ly;
             y = sB * lx + cB * ly;
             z = g3 * 0.018;
-            sz = 0.012 + 0.015 * u0;
             w = 1.25 * evalQuench(Math.hypot(x, y));
           }
           w *= barShare / .16;
@@ -526,8 +517,7 @@ export function emitStarClustersSubsystem(
           x = r * Math.cos(phi) + g1 * spread;
           y = r * Math.sin(phi) + g3 * spread;
           z = evalDiscWarpZ(ctx, r, phi) + g2 * (.016 + .0004 * dt);
-          w = hub.massWeight * (.28 + 2.6 * u0 ** 3) * evalQuench(r);
-          sz = (.007 + .012 * u0 ** 2 + .00018 * dt) * (1 + .5 * vdi);
+          w = hub.massWeight * evalQuench(r);
           obTang = hub.tangentAngle;
           logZ = Math.max(-1.3, .08 - .11 * r);
         } else {
@@ -536,15 +526,22 @@ export function emitStarClustersSubsystem(
           x = r * Math.cos(phi) + 0.28 * (p.lopsidedM1 ?? 0);
           y = r * Math.sin(phi);
           z = evalDiscWarpZ(ctx, r, phi) + g2 * 0.035;
-          const irrBoost = Math.max(vdi, p.irregularMode ?? 0);
-          sz = (0.012 + 0.024 * Math.pow(u0, 2)) * (1 + 0.9 * irrBoost);
           w = (0.5 + 2.2 * Math.pow(u0, 2.4)) * evalQuench(r);
           logZ = -0.15 - 0.80 * (1.0 - smoothstep01(0.02, 0.18, p.bulge)) * (ctx.armsEff === 0 ? 1 : 0);
         }
       }
 
       const age = 6 + Math.log10(1 + clock.ageMyr);
-      w *= clock.weight;
+      // Inverse CDF for dN/dM proportional to M^-2 over two decades.
+      const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
+      const radius = Math.hypot(x, y);
+      const edge = smoothstep01(1.05, 2.35, radius);
+      w *= mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
+      // Sample both compact LEGUS clusters and expanding loose associations
+      // in the existing pool. Radii are in pc, converted to Gaussian sigma.
+      const re = i % 5 === 0 ? 3 * (mass / 4) ** .22 * Math.exp(.35 * g3)
+        : 8 * 2 ** (3 * u0) + 1.5 * clock.ageMyr;
+      const sz = re / (1.177 * pcPerUnit);
 
       if (i < nObActive) {
         const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
@@ -578,15 +575,7 @@ export function emitStarClustersSubsystem(
       const rx = scratch[o + 0] ?? 0;
       const ry = scratch[o + 1] ?? 0;
       const rz = scratch[o + 2] ?? 0;
-      // A macro source represents an association, including its unbound
-      // envelope. Keep the material birth position and age for the ISM.
-      const core = scratch[o + 3]!;
-      // A single Gaussian carries both populations. Grow its projected
-      // area with their combined light to preserve core surface brightness.
-      const coreLum = lum * (OB_CORE / OB_TOTAL);
-      const envelope = (.065 + .095 * Math.sqrt(coreLum / (coreLum + 12))) /
-        Math.max(.1, p.kpcPerUnit ?? ctx.units.kpcPerUnit);
-      const rSz = Math.sqrt((core * core + envelope * envelope) * (OB_TOTAL / OB_CORE));
+      const rSz = scratch[o + 3]!;
       const rAge = scratch[o + 5] ?? 6.8;
       const rLogZ = scratch[o + 6] ?? 0.0;
 
@@ -618,7 +607,7 @@ export function emitStarClustersSubsystem(
           x: rx,
           y: ry,
           z: rz,
-          radius: Math.max(rSz * 6.5, 0.022),
+          radius: rSz * 6.5,
           lum1e6Lsun: lum,
           logAge: rAge,
           logZ: rLogZ,
