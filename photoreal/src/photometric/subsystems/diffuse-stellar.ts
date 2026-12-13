@@ -53,7 +53,7 @@ export function solveSersicMge15(
   const n = Math.min(Math.max(sersicN, 0.7), 8.0);
   const re = Math.max(rEff, 0.05);
   const cb = Math.min(Math.max(coreBreak, 0.0), 0.85);
-  const key = `${n.toFixed(3)}:${re.toFixed(4)}:${cb.toFixed(3)}`;
+  const key = `${n}:${re}:${cb}`;
   const cached = MGE_CACHE.get(key);
   if (cached) return cached;
 
@@ -206,48 +206,12 @@ function emitMgeSpheroid3D(opts: {
   const shells = solveSersicMge15(sersicN, rEff, coreBreak);
   const K = shells.length;
   const counts = new Int32Array(K);
-  const weights = new Float64Array(K);
-  let wTot = 0.0;
-  for (let k = 0; k < K; k++) {
-    const sh = shells[k]!;
-    if (sh.lumFrac <= 1e-7) continue;
-    const sizeWeight = Math.pow(Math.min(Math.max(sh.sigma / rEff, 0.015), 4.0), 0.35);
-    weights[k] = Math.pow(sh.lumFrac, 0.72) * sizeWeight;
-    wTot += weights[k]!;
-  }
-
-  let assigned = 0;
-  if (nSplats <= K) {
-    const order = Array.from({ length: K }, (_, k) => k).sort(
-      (a, b) => shells[b]!.lumFrac - shells[a]!.lumFrac,
-    );
-    for (let j = 0; j < nSplats; j++) {
-      counts[order[j]!] = 1;
-      assigned++;
-    }
-  } else {
-    for (let k = 0; k < K; k++) {
-      if (shells[k]!.lumFrac > 1e-6) {
-        counts[k] = 1;
-        assigned++;
-      }
-    }
-    const rem = Math.max(0, nSplats - assigned);
-    for (let k = 0; k < K; k++) {
-      if (weights[k]! > 0 && wTot > 0) {
-        const add = Math.floor((rem * weights[k]!) / wTot);
-        counts[k] = counts[k]! + add;
-        assigned += add;
-      }
-    }
-    let kCur = Math.floor(K * 0.6);
-    while (assigned < nSplats) {
-      if (shells[kCur % K]!.lumFrac > 1e-6) {
-        counts[kCur % K] = counts[kCur % K]! + 1;
-        assigned++;
-      }
-      kCur++;
-    }
+  // A reference n=2 quadrature fixes the shell IDs even as the
+  // Sérsic fit changes. Each shell still carries its actual fitted flux.
+  for (let i = 0; i < nSplats; i++) {
+    const k = i < K ? (i + 10) % K :
+      Math.min(K - 1, Math.floor(K * Math.sqrt((i - K + .5) / (nSplats - K))));
+    counts[k]!++;
   }
 
   let activeLumFrac = 0.0;
@@ -259,7 +223,7 @@ function emitMgeSpheroid3D(opts: {
   const superEllipDetail =
     Math.abs(boxyA4) > 1e-5 ? Math.min(Math.max(2.0 - 5.5 * boxyA4, 1.62), 2.52) : 0.0;
 
-  let localIdx = 0;
+
   for (let k = 0; k < K; k++) {
     const m = counts[k]!;
     if (m <= 0) continue;
@@ -284,7 +248,7 @@ function emitMgeSpheroid3D(opts: {
     const baseLogAge = spheroid ? 10 : Math.min(Math.max(9.98 - 0.08 * Math.max(logR, -0.5), 9.65), 10.12);
 
     if (m === 1) {
-      const id = idBase + localIdx++;
+      const id = idBase + k * 512;
       writer.emit({
         x: cx,
         y: cy,
@@ -359,7 +323,7 @@ function emitMgeSpheroid3D(opts: {
 
     for (let j = 0; j < m; j++) {
       const id = idBase + k * 512 + j;
-      localIdx++;
+
       const lx = rawOff[j * 3 + 0]! * nx * axA;
       const ly = rawOff[j * 3 + 1]! * ny * axB;
       let lz = rawOff[j * 3 + 2]! * nz * axC;
@@ -875,31 +839,13 @@ export function emitDiffuseStellarSubsystem(
 
   // 5. Pour-Imani (2016) Dual-Population Thin + Thick Exponential Stellar Disc + Buta Bar-Swept Cavity!
   if (nDisc > 0 && wDisc > 1e-6) {
-    const nRadBins = 32;
-    const rMaxTab = 5.0;
-    const armMeanYoungTab = new Float64Array(nRadBins);
-    const armMeanOldTab = new Float64Array(nRadBins);
-    const aStr = Math.min(Math.max(p.armStrength, 0), 1.0);
-    for (let b = 0; b < nRadBins; b++) {
-      const rMid = ((b + 0.5) / nRadBins) * rMaxTab;
-      if (ctx.armsEff <= 0 || aStr <= 1e-3 || isPureIrregular) {
-        armMeanYoungTab[b] = 1.0;
-        armMeanOldTab[b] = 1.0;
-      } else {
-        let sumYoung = 0;
-        let sumOld = 0;
-        const nPhi = 48;
-        for (let ip = 0; ip < nPhi; ip++) {
-          const ph = (2 * Math.PI * ip) / nPhi;
-          const sp = evalSpiralResponse(ctx, rMid, ph, 0);
-          const pot = evalSpiralPotentialResponse(ctx, rMid, ph);
-          sumYoung += 1.0 - 0.72 * aStr + aStr * (2.75 * sp.ridge + 0.80 * sp.spurRidge);
-          sumOld += 1.0 - 0.46 * aStr + aStr * (1.42 * pot);
-        }
-        armMeanYoungTab[b] = Math.max(sumYoung / nPhi, 0.15);
-        armMeanOldTab[b] = Math.max(sumOld / nPhi, 0.25);
-      }
-    }
+    // First angular moment of a periodic Gaussian ridge. Integrating the
+    // approximate covering factor avoids a 32x48 response grid (and its
+    // discontinuous radial bins). The realised quadrature closes below.
+    const aStr = Math.min(Math.max(p.armStrength, 0), 1) * smoothstep01(0, 1, p.arms);
+    const covering = Math.min(2, p.arms) / Math.sqrt(2 * Math.PI);
+    const youngMean = 1 - .72 * aStr + aStr * 2.75 * (.15 + .42 * p.armWidth) * covering;
+    const oldMean = 1 - .46 * aStr + aStr * 1.42 * (.30 + .46 * p.armWidth) * covering;
 
     const dWeights = new Float64Array(nDisc);
     const dRec = new Float32Array(nDisc * 12);
@@ -926,7 +872,7 @@ export function emitDiffuseStellarSubsystem(
     const breakRadius = 2.55 + 1.25 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0);
     const slope = p.discBreak ?? .65 * Math.sin(seed * 1.33);
     const densScale = Math.pow(Math.max(nDisc, 256) / 4400, -0.24);
-    const mScale = ctx.armsEff > 2 ? 2.0 / Math.sqrt(ctx.armsEff * 2) : 1.0;
+    const mScale = p.arms > 2 ? 2.0 / Math.sqrt(p.arms * 2) : 1.0;
 
     for (let i = 0; i < nDisc; i++) {
       const id = ID_DISC + i;
@@ -1015,16 +961,16 @@ export function emitDiffuseStellarSubsystem(
 
       // Pour-Imani (2016) dual spiral wave: broad symmetric NIR potential well for >500 Myr stars,
       // narrow shock-compressed ridge for young stars!
-      const bin = Math.min(nRadBins - 1, Math.max(0, Math.floor((r / rMaxTab) * nRadBins)));
+
       let normW = 1.0;
       if (!isThick && !isPureIrregular) {
         const wYoungPop = 1.0 - smoothstep01(8.15, 8.95, logAge);
         const pot = evalSpiralPotentialResponse(ctx, r, phi);
         const youngW =
           (1.0 - 0.72 * aStr + aStr * (2.75 * sp.ridge + 0.80 * sp.spurRidge)) /
-          (armMeanYoungTab[bin] ?? 1.0);
+          youngMean;
         const oldW =
-          (1.0 - 0.46 * aStr + aStr * (1.42 * pot)) / (armMeanOldTab[bin] ?? 1.0);
+          (1.0 - 0.46 * aStr + aStr * (1.42 * pot)) / oldMean;
         normW = (wYoungPop * youngW + (1.0 - wYoungPop) * oldW) * barGap;
       }
 
