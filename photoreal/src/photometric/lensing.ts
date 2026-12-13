@@ -4,7 +4,7 @@ import {
   projectPoint3DToScreen,
   type CameraState,
 } from '../rosse-core/camera';
-import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from './sim/merger-sim';
+import { evaluateMergerCores, isDynamicalMergerEnabled } from './sim/merger-sim';
 import { resolveBandWavelengthsUm } from './spectra';
 import type {
   ArtefactOverlayMode,
@@ -133,7 +133,7 @@ export function compileLensAndSkyUniforms(
   let secondaryMassRatio = params.mergerMassRatio ?? 0.45;
 
   if (isDynamicalMergerEnabled(params)) {
-    const mState = evaluateDynamicalMerger(params);
+    const mState = evaluateMergerCores(params);
     primary3D = mState.core0;
     secondary3D = mState.core1;
     secondaryMassRatio = mState.gals[1].mass;

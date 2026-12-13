@@ -215,6 +215,13 @@ export function progenitorMap(
     rd: G.rd,
     tailAgeYr: Math.max(state.timeSincePericentre, 0) * MERGER_TIME_UNIT_MYR * 1e6,
     orbitNormal: [...state.orbitNormal],
+    remnant: {
+      timeSinceCoalescence: state.timeSinceCoalescence,
+      plungeAxis: [...state.plungeAxis],
+      r: state.remnantR,
+      vc: state.remnantVc,
+    },
+    dustRemaining: state.gasFraction,
   });
 }
 

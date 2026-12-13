@@ -21,7 +21,7 @@ import {
   cameraRotationMatrix,
   type CameraState,
 } from '../rosse-core/camera';
-import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from './sim/merger-sim';
+import { evaluateMergerCores, isDynamicalMergerEnabled } from './sim/merger-sim';
 import {
   BAND_LUT_HEADER_VEC4S,
   BAND_LUT_N_AGE,
@@ -222,7 +222,7 @@ export class VolumetricLightingCompiler {
     }
 
     // 3. Dual-Cascade 96x96x64 3D Extinction Volume centres & inverse half-extents
-    const dynMerger = isDynamicalMergerEnabled(params) ? evaluateDynamicalMerger(params) : null;
+    const dynMerger = isDynamicalMergerEnabled(params) ? evaluateMergerCores(params) : null;
     let c0x = 0;
     let c0y = 0;
     let c0z = 0;

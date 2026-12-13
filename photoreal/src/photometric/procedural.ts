@@ -8,7 +8,7 @@ import { DUST_RD_RATIO, SCENE_RD } from './physics/units';
 import { randF32 } from '../rosse-core/rng';
 import { STREAM_PHOTO_FGSTARS } from '../rosse-core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
-import { deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
+import { collideDust, deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
 import { stellarLight, sfActivityOf } from './scene/populations';
 import { bolometricUvNirPerLr } from './spectra';
@@ -78,6 +78,8 @@ export interface GeneratedSplatBuffers {
   hRDust: number;
   hZDust: number;
   ringREff: number;
+  /** Per splat, placed merger parts only: gas-flow disturbance for `collideDust` (not assembled). */
+  flowDisturbance?: Float32Array<ArrayBuffer>;
 }
 
 // Fixed quadrature weights for E|Z| in the G0 thin-light aperture.
@@ -165,8 +167,10 @@ export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   map: ReturnType<typeof buildGalaxyScene>['galaxies'][number]['map'],
   settings: GalaxyEmitOverrides, options?: ProceduralGenerationOptions) {
   const part = generateGalaxySplats(params, options, settings);
-  if (map) deformSplatRange(part.splats, new Uint32Array(part.splats.buffer), 0, part.count, map);
-  return part;
+  if (!map) return part;
+  const flowDisturbance = new Float32Array(part.count);
+  deformSplatRange(part.splats, new Uint32Array(part.splats.buffer), 0, part.count, map, flowDisturbance);
+  return { ...part, flowDisturbance };
 }
 
 export function assembleScene(
@@ -176,6 +180,8 @@ export function assembleScene(
   options?: ProceduralGenerationOptions,
 ): GeneratedSplatBuffers {
   const total = parts.reduce((n, part) => n + part.count, 0);
+  // Gas from every placed galaxy collides into shared lanes before the buffers are joined.
+  if (scene.dynamics) collideDust(parts);
   const splats = new Float32Array(new ArrayBuffer(Math.max(total, 1) * RADIATIVE_SPLAT_3D_FLOATS * 4));
   const words = new Uint32Array(splats.buffer);
   const anchors: ClusterNebulaAnchor[] = [];

@@ -2,6 +2,7 @@ import { TidalMap, type TidalMapInputs } from './scene/deformation';
 import { buildGalaxyScene } from './scene/galaxy-spec';
 import { assembleScene, emissionSettings, emitPlacedGalaxy, generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from './procedural';
 import { CameraStarfieldRefiner, generateBaseStars, joinStars, placedStars } from './subsystems/camera-starfield';
+import { isDynamicalMergerEnabled, prewarmMerger } from './sim/merger-sim';
 import type { ProceduralGalaxyParams } from './types';
 
 interface StarJob {
@@ -100,6 +101,27 @@ async function prepare(event: MessageEvent<{key: string; reuseStars: boolean; pa
   const transfer = [data.splats.buffer, data.residuals.buffer];
   if (stars) transfer.push(stars.buffer);
   self.postMessage(result, {transfer});
+  if (isDynamicalMergerEnabled(params)) prewarm(params);
+}
+
+// After answering a merger edit, integrate the rest of that encounter's timeline while the worker
+// is idle, a few snapshots per task so that the next edit is never queued behind it. A scrub or
+// playback to any time then finds the simulation warm.
+let prewarming: ProceduralGalaxyParams | undefined;
+function prewarm(params: ProceduralGalaxyParams) {
+  const first = !prewarming;
+  prewarming = params;
+  if (!first) return;
+  const slice = () => {
+    const p = prewarming;
+    if (!p) return;
+    if (prewarmMerger(p)) {
+      prewarming = undefined;
+      return;
+    }
+    setTimeout(slice, 0);
+  };
+  setTimeout(slice, 0);
 }
 
 // Reuse the same module URL so the browser only downloads one copy of
@@ -113,7 +135,9 @@ if (self.name === childName) {
       return;
     }
     const part = progenitor(data.params, new TidalMap(data.map), data.settings, data.budget);
-    self.postMessage(part, { transfer: [part.data.splats.buffer, part.data.residuals.buffer, part.stars.buf.buffer] });
+    const transfer: ArrayBuffer[] = [part.data.splats.buffer, part.data.residuals.buffer, part.stars.buf.buffer];
+    if (part.data.flowDisturbance) transfer.push(part.data.flowDisturbance.buffer);
+    self.postMessage(part, { transfer });
   };
 } else {
   if (navigator.hardwareConcurrency >= 4) {
