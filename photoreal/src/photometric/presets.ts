@@ -6,6 +6,10 @@ import {
 import { PRESETS as CORE_PRESETS, type CorePresetId } from './procedural';
 import { tierBudgets } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams, QualityTierId } from './types';
+import type { CameraState } from '../rosse-core/camera';
+import {
+  MILKY_WAY_FREE, MILKY_WAY_OBS, MILKY_WAY_OUTSIDE, MILKY_WAY_SCENARIO_ID, milkyWayParams, sunPose,
+} from './milky-way';
 
 export type ScenarioFamilyId =
   | 'rosse_galaxies'
@@ -29,6 +33,8 @@ export interface GalaxyScenarioSpec {
     azDeg: number;
     paDeg: number;
     zoom: number;
+    /** An observer inside the scene. The orbit angles above stay the outside view. */
+    pose?: Partial<CameraState>;
   };
   obsPatch?: Partial<ObsState>;
 }
@@ -95,8 +101,19 @@ const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.ma
   };
 });
 
+// Literature parameters with citations live in milky-way.ts.
+const MILKY_WAY_SCENARIO: GalaxyScenarioSpec = {
+  id: MILKY_WAY_SCENARIO_ID,
+  family: 'rosse_galaxies',
+  label: 'Milky Way · from the Sun',
+  params: milkyWayParams(baseGal(), MILKY_WAY_FREE),
+  camera: { ...MILKY_WAY_OUTSIDE, pose: sunPose(0, 0) },
+  obsPatch: cleanObsPatch(MILKY_WAY_OBS),
+};
+
 export const ALL_SCENARIOS: readonly GalaxyScenarioSpec[] = [
   ...BUILTIN_SCENARIOS,
+  MILKY_WAY_SCENARIO,
   ...GZ2_SCENARIOS,
 ];
 

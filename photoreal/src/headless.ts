@@ -43,8 +43,9 @@ declare global {
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
+  const scenarioId = new URLSearchParams(location.search).get('scenario') ?? undefined;
   const session = await RendererSession.create(canvas, () =>
-    defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight)),
+    defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight), scenarioId),
   );
 
   window.addEventListener('resize', () => {

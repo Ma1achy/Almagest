@@ -96,11 +96,13 @@ export const NO_FLY_INPUT: Readonly<FlyInputState> = Object.freeze({
   pitchDeltaRad: 0,
 });
 
-/** Spiral preset, default instrument, orbit camera at the given size: the app's first frame. */
-export function defaultSessionState(width: number, height: number): SessionState {
-  const scenario = findScenario(INITIAL_SCENARIO);
+/** The app's first frame: a scenario (the initial one by default), the default instrument and
+ * the scenario's camera at the given size. A scenario with an in-situ pose starts there. */
+export function defaultSessionState(width: number, height: number, scenarioId: string = INITIAL_SCENARIO): SessionState {
+  const scenario = findScenario(scenarioId);
   const obs=makeDefaultObs();
   installIdeal(obs);
+  Object.assign(obs, scenario.obsPatch);
   return {
     params: ensureParamDefaults(structuredClone(scenario.params)),
     camera: {
@@ -109,6 +111,7 @@ export function defaultSessionState(width: number, height: number): SessionState
       azDeg: scenario.camera.azDeg,
       paDeg: scenario.camera.paDeg,
       zoom: 0.68,
+      ...structuredClone(scenario.camera.pose),
     },
     obs,
   };
@@ -225,7 +228,7 @@ export class RendererSession {
   /** Replace the scene with a scenario: its params (at the current tier), framing and obs patch. */
   applyScenarioSpec(
     specParams: ProceduralGalaxyParams,
-    specCam: { inclDeg: number; azDeg: number; paDeg: number; zoom: number },
+    specCam: GalaxyScenarioSpec['camera'],
     specObsPatch?: Partial<ObsState>,
     scenarioId?: string,
   ): void {
@@ -250,6 +253,8 @@ export class RendererSession {
     camera.orbitDistance = undefined;
     camera.digitalZoom = 1;
     camera.panGal = [0, 0, 0];
+    // An in-situ observer replaces the framing above. Reset camera returns to it.
+    Object.assign(camera, structuredClone(specCam.pose));
 
     // Reset transient overlay/lens overrides cleanly while preserving user's active survey & sky toggle
     obs.enableLensing = false;
