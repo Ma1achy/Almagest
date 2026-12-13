@@ -23,6 +23,25 @@ class Morphology(unittest.TestCase):
             self.assertEqual(obs["arms"], m)
             self.assertLessEqual(abs(obs["pitch"] - p), 1)
 
+    def test_same_psf_preserves_identical_profiles(self):
+        from morphology_report import matched_profiles
+        from match import BANDS, PRIOR
+
+        j = dict(
+            pa=0,
+            size=128,
+            axis_ratio=1,
+            params={"kpcPerUnit": 20},
+            kpc_px=1,
+            scale=0.262,
+        )
+        r = np.hypot(*(np.indices((128, 128)) - 63.5))
+        image = np.stack([np.exp(-r / 11)] * 3)
+        result = matched_profiles([image] * 3, j, PRIOR[1] * (BANDS[1] / 0.55) ** 0.2)
+        self.assertEqual(result["psf_stars"], 0)
+        for prop in ("mu_core", "mu_h3", "contrast", "detail"):
+            self.assertAlmostEqual(result["ref_" + prop], result["after_" + prop])
+
     def test_sparse_questions(self):
         j = dict(gz={"t03_bar_a06_bar_count": 4, "t03_bar_a06_bar_fraction": 1})
         self.assertIsNone(votes(j, "t03"))
@@ -30,7 +49,9 @@ class Morphology(unittest.TestCase):
 
     def test_s0_and_uncertain(self):
         obs = dict(bar=0.04, angle=0, bt=0.28, rd=1, strength=0.1, arms=2, pitch=-13)
-        j = dict(morphology="S0", params={"kpcPerUnit": 5})
+        j = dict(
+            morphology="S0", params={"kpcPerUnit": 5, "intrinsicLum1e6LsunR": 25000}
+        )
         self.assertEqual(condition(j, obs)["params"]["arms"], 0)
         j.update(
             morphology="SBb",
@@ -41,6 +62,9 @@ class Morphology(unittest.TestCase):
         )
         p = condition(j, obs)["params"]
         self.assertEqual(p["bar"], 0)
+        self.assertEqual(p["arms"], 2)
+        self.assertEqual(p["pitchDeg"], 13 * 1.27)
+        p = condition(j, dict(obs, strength=0.03))["params"]
         self.assertGreaterEqual(p["arms"], 3)
         self.assertGreater(p["flocc"], 0.6)
 

@@ -1,5 +1,5 @@
-import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
-import { tierBudgets } from './subsystems/galaxy-field';
+import { absolutePitchOffset, stellarBudget, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
+import { smoothstep01, tierBudgets } from './subsystems/galaxy-field';
 import type {
   ArtefactOverlayMode,
   ObsState,
@@ -53,6 +53,31 @@ export function mulberry32(seed: number): () => number {
 
 function clamp(x: number, lo: number, hi: number): number {
   return Math.min(Math.max(x, lo), hi);
+}
+
+/** GZ2 asks about presence, not torque. A smooth incidence gate admits
+ * weak bars first. Mass and independent seed lanes broaden both priors.
+ * Optional deprojected A2 and length are soft constraints in image replays. */
+export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: number, extent?: number) {
+  const logMass = Math.log10(stellarBudget(p).stellarMass);
+  const mass = smoothstep01(9.2, 11.1, logMass);
+  const draw = mulberry32(p.seed ^ 0x67ac12);
+  const support = a2 === undefined ? .5 : smoothstep01(.04, .25, a2);
+  const gate = smoothstep01(.22, .54, incidence);
+  const strong = smoothstep01(.51, .97, incidence);
+  const bar = gate * (.39 + .32 * strong + .08 * mass + .12 * support + .09 * (draw() - .5));
+  // Do not scale the full bar by an unusually extended outer disc.
+  // Blend the dimensionless length with a sublinear mass-size prior
+  // when a physical scale is supplied. Keep independent length scatter.
+  const size = smoothstep01(9, 11.7, logMass);
+  const scatter = draw() - .5;
+  const relative = .49 + .14 * size + .17 * strong + .21 * scatter;
+  const kpc = (1.5 + 4.8 * size + 1.8 * strong) * (1 + .36 * scatter);
+  const length = p.kpcPerUnit && p.kpcPerUnit > 0
+    ? .45 * relative + .55 * clamp(kpc / p.kpcPerUnit, .33, 1.1)
+    : relative;
+  const observed = extent === undefined ? length : clamp(extent, .45, 1.25);
+  return { bar, barLen: .42 + gate * (.68 * length + .32 * observed - .42) };
 }
 
 /**
@@ -252,12 +277,9 @@ export function fromVotesPhotometricFull(
     const bsum = Math.max(v.b0 + v.b1 + v.b2 + v.b3, 1e-5);
     const vb = (0.04 * v.b0 + 0.16 * v.b1 + 0.34 * v.b2 + 0.58 * v.b3) / bsum;
     params.bulge = clamp(0.62 * vb + 0.18 * cB + 0.08 * fdev, 0.03, 0.68);
-    params.bulgeSize = 0.22 + 0.24 * cB;
+    params.bulgeSize = .075 + .14 * cB;
     params.sersicN = 1.6 + 1.8 * params.bulge;
-    // Votes measure incidence. Reserve the long, trapped bar for
-    // near-consensus cases and keep uncertain bars short and faint.
-    params.bar = .9 * v.bar ** 3;
-    params.barLen = .46 + .79 * params.bar;
+    Object.assign(params, votedBar(params, v.bar));
     params.bpPseudobulge = Math.max(0, params.bar - .35);
 
     if (v.spiral > 0.35) {
@@ -279,6 +301,7 @@ export function fromVotesPhotometricFull(
       } else {
         params.arms = topArm;
         params.flocc = topArm >= 5 ? 0.52 : 0.2 + 0.25 * v.acant;
+        params.armWidth = .14 + .14 * params.flocc;
       }
       const ws = Math.max(v.tight + v.medium + v.loose, 1e-5);
       params.pitchDeg = Math.round((10.5 * v.tight + 19.5 * v.medium + 33.5 * v.loose) / ws);

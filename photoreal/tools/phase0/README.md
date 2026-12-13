@@ -366,5 +366,11 @@ These are separate from the edit benchmark. The renderer still misses
 ### Structure round 9
 
 [Conditioned Legacy replay, morphology scores and northern sky check](MORPHOLOGY.md)
-covers 107 paired scenes. Use `./morphology.sh` for this experiment.
+covers 107 paired scenes. Use `./morphology.sh` at 49cc8fc7 for this experiment.
 The original gallery remains the control.
+
+### Structure round 10
+
+[Vote-conditioned bars, spiral fits and held-out evaluation](STRUCTURE10.md)
+covers the same panel plus 48 independent SGA targets. Run
+`./morphology.sh` for the paired round 9 and 10 replays.

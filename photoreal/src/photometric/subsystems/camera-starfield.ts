@@ -25,7 +25,7 @@ import {
   type CameraState,
 } from '../../rosse-core/camera';
 import { pcg4d } from '../../rosse-core/rng';
-import { deformSplatRange } from '../scene/deformation';
+import { deformSplatRange, type DeformationMap } from '../scene/deformation';
 import { buildGalaxyScene, type GalaxyScene } from '../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../scene/populations';
 import { isDynamicalMergerEnabled } from '../sim/merger-sim';
@@ -869,6 +869,33 @@ function generateBaseStars(
   };
 }
 
+/** Resolve and place a progenitor independently. Use the canonical
+ * context before birth anchors are appended by the macro emitter. */
+export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | null, budget: number) {
+  const part = generateBaseStars(ctx, resolvedStarLumOf(ctx.params, ctx),
+    budget, ctx.params.nStellar / Math.max(budget, 1));
+  if (map) deformSplatRange(part.buf, new Uint32Array(part.buf.buffer), 0, part.count, map);
+  return part;
+}
+
+export function joinStars(parts: ReturnType<typeof placedStars>[]) {
+  const total = parts.reduce((n, part) => n + part.count, 0);
+  const buf = new Float32Array(total * RADIATIVE_SPLAT_3D_FLOATS);
+  const words = new Uint32Array(buf.buffer);
+  let offset = 0;
+  parts.forEach((part, gi) => {
+    copySplatRecords(buf, offset, part.buf, part.count);
+    if (gi > 0) {
+      for (let i = offset; i < offset + part.count; i++) {
+        const o = i * RADIATIVE_SPLAT_3D_FLOATS + Word.seed_id;
+        words[o] = (words[o]! + (gi << 24)) >>> 0;
+      }
+    }
+    offset += part.count;
+  });
+  return buf;
+}
+
 /** World-space octree density for a composed scene (see `buildSceneDensityVolume`). */
 function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
   const scene = buildGalaxyScene(p);
@@ -1224,34 +1251,11 @@ export class CameraStarfieldRefiner {
       const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics));
       this.volume = null;
       this.buildVolume = () => buildSceneDensityVolume(scene, ctxs);
-      const parts = scene.galaxies.map((g, gi) =>
-        generateBaseStars(
-          ctxs[gi]!,
-          resolvedStarLumOf(g.spec.params, ctxs[gi]!),
-          p.nStellar,
-          g.spec.params.nStellar / Math.max(p.nStellar, 1),
-        ),
-      );
-      const total = parts.reduce((n, part) => n + part.count, 0);
-      const buf = new Float32Array(new ArrayBuffer(Math.max(total, 1) * RADIATIVE_SPLAT_3D_FLOATS * 4));
-      const words = new Uint32Array(buf.buffer);
-      let offset = 0;
-      scene.galaxies.forEach((g, gi) => {
-        const part = parts[gi]!;
-        copySplatRecords(buf, offset, part.buf, part.count);
-        if (gi > 0) {
-          for (let i = offset; i < offset + part.count; i++) {
-            const o = i * RADIATIVE_SPLAT_3D_FLOATS + 15;
-            words[o] = (words[o]! + (gi << 24)) >>> 0;
-          }
-        }
-        if (g.map) deformSplatRange(buf, words, offset, offset + part.count, g.map);
-        offset += part.count;
-      });
-      this.baseStarsBuf = buf.subarray(0, total * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>;
-      this.stars.put(key, this.baseStarsBuf, buf.byteLength);
-      this.baseStarCount = total;
-      return { baseStars: this.baseStarsBuf, baseCount: total };
+      this.baseStarsBuf = joinStars(scene.galaxies.map((g, gi) =>
+        placedStars(ctxs[gi]!, g.map, p.nStellar)));
+      this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
+      this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
+      return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
     }
 
     this.volume = this.buildVolume = null;

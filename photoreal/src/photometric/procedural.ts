@@ -137,27 +137,38 @@ export function generateProceduralSplats(
   if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {
     return generateGalaxySplats(params, options);
   }
-  return composeSceneSplats(params, scene, options);
+  const parts = scene.galaxies.map(({ spec, map }) =>
+    emitPlacedGalaxy(spec.params, map, emissionSettings(params, scene, spec.params), options));
+  return assembleScene(params, scene, parts, options);
 }
 
-function composeSceneSplats(
-  params: ProceduralGalaxyParams,
-  scene: ReturnType<typeof buildGalaxyScene>,
-  options?: ProceduralGenerationOptions,
-): GeneratedSplatBuffers {
-  const overrides: GalaxyEmitOverrides = {
+export function emissionSettings(params: ProceduralGalaxyParams,
+  scene: ReturnType<typeof buildGalaxyScene>, child: ProceduralGalaxyParams): GalaxyEmitOverrides {
+  return {
     exactBudgetMode: Math.max(0, Math.round(params.nStellar)) <= 1800,
     starburstGain: scene.starburstGain,
     foregroundLum1e6LsunR: params.intrinsicLum1e6LsunR,
+    // Interacting specs already carry their share of the scene dust floor.
+    dustBudget: scene.dynamics ? child.nDustEmit : undefined,
   };
-  const parts = scene.galaxies.map(({ spec }) =>
-    // A merger's specs already carry their share of the scene dust budget; an isolated galaxy
-    // still applies the tier floor itself, so presets that start with nDustEmit 0 keep their dust.
-    generateGalaxySplats(spec.params, options, {
-      ...overrides,
-      dustBudget: scene.dynamics ? spec.params.nDustEmit : undefined,
-    }),
-  );
+}
+
+// Each emitter owns its buffer until assembly. Placement does not read
+// the scene seed prefix, so the two tidal maps can run independently.
+export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
+  map: ReturnType<typeof buildGalaxyScene>['galaxies'][number]['map'],
+  settings: GalaxyEmitOverrides, options?: ProceduralGenerationOptions) {
+  const part = generateGalaxySplats(params, options, settings);
+  if (map) deformSplatRange(part.splats, new Uint32Array(part.splats.buffer), 0, part.count, map);
+  return part;
+}
+
+export function assembleScene(
+  params: ProceduralGalaxyParams,
+  scene: ReturnType<typeof buildGalaxyScene>,
+  parts: GeneratedSplatBuffers[],
+  options?: ProceduralGenerationOptions,
+): GeneratedSplatBuffers {
   const total = parts.reduce((n, part) => n + part.count, 0);
   const splats = new Float32Array(new ArrayBuffer(Math.max(total, 1) * RADIATIVE_SPLAT_3D_FLOATS * 4));
   const words = new Uint32Array(splats.buffer);
@@ -178,7 +189,6 @@ function composeSceneSplats(
         words[o] = (words[o]! + (gi << 24)) >>> 0;
       }
     }
-    if (g.map) deformSplatRange(splats, words, offset, offset + part.count, g.map);
     for (const a of part.structureCtx.anchors) {
       const x = g.map ? mapPoint(g.map, [a.x, a.y, a.z], a.kind === 0, smp).x : [a.x, a.y, a.z];
       anchors.push({

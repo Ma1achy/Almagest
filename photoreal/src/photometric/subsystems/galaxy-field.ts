@@ -29,6 +29,7 @@ export interface SpurVariation {
   amp: number;
   meanderPhase: number;
   launch?: number;
+  curve?: ReturnType<typeof spurCurve>;
   kinematics?: ReturnType<typeof evalSpiralKinematics>;
 }
 
@@ -462,6 +463,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   for (const sp of spurs) {
     sp.launch = spiralArmAngleAtR(ctxObj, sp.armIdx, sp.r0);
     sp.kinematics = evalSpiralKinematics(ctxObj, sp.r0);
+    sp.curve = spurCurve(ctxObj, sp);
   }
   for (const br of armBranches) br.forkPhase = spiralArmAngleAtR(ctxObj, br.parentArmIdx, br.rFork);
 
@@ -714,6 +716,36 @@ export function spiralArmAngleAtR(
 
 }
 
+function spurCurve(ctx: GalaxyStructureContext, sp: SpurVariation) {
+  const kin0 = sp.kinematics ?? evalSpiralKinematics(ctx, sp.r0);
+  const dirSgn = Math.tanh(8 * kin0.deltaOmega / kin0.omega);
+  // Differential shear q_shear = -d ln Omega / d ln R bends feather trailing downstream while keeping
+  // pitch 30-55 deg steeper than the host arm (capped at 0.26 so feathers NEVER bend parallel into stripes!)
+  const qShear = ctx.potential
+    ? 2 - 0.5 * (kin0.kappa / kin0.omega) ** 2
+    : (sp.r0 * sp.r0) / (sp.r0 * sp.r0 + ctx.rCoreRot * ctx.rCoreRot);
+  const scaleL = sp.length / Math.max(sp.r0, 0.18);
+  const invTanArm = 1.0 / Math.max(ctx.tanPitch, 0.12);
+  const invTanLaunch = 1.0 / Math.max(sp.launchTanPitch, 0.35);
+  return { dirSgn, scaleL, invTanLaunch, qShear, invTanArm, dust: kin0.dustPhaseRad };
+}
+
+// The ridge search only needs azimuth. Skip the Cartesian frame and tangent.
+function spurPolar(ctx: GalaxyStructureContext, sp: SpurVariation, curve: ReturnType<typeof spurCurve>,
+  s: number, extraPhaseRad: number) {
+  const { dirSgn, scaleL, invTanLaunch, qShear, invTanArm } = curve;
+  const r = Math.max(0.12, sp.r0 + dirSgn * s * sp.length);
+  const phiBase = (sp.launch ?? spiralArmAngleAtR(ctx, sp.armIdx, sp.r0)) + curve.dust + extraPhaseRad;
+
+  const meander = (0.022 * Math.sin(4.4 * s + sp.meanderPhase) * s) / Math.max(r, 0.25);
+  const phi =
+    phiBase +
+    ctx.winding * dirSgn * scaleL * (s * invTanLaunch + 0.26 * sp.shearFactor * qShear * s * s * invTanArm) +
+    meander;
+
+  return { r, phi };
+}
+
 /**
  * Evaluate exact 3D curved position & local tangent of sheared Kim & Ostriker feather `spurIdx` at `s in [0, 1]`.
  */
@@ -725,25 +757,9 @@ export function evalSpurPoint(
 ): { r: number; phi: number; x: number; y: number; tangentAngle: number } {
   const sp = ctx.spurs[spurIdx % Math.max(1, ctx.spurs.length)]!;
   const s = Math.min(Math.max(sFrac, 0.0), 1.0);
-  const kin0 = sp.kinematics ?? evalSpiralKinematics(ctx, sp.r0);
-  const dirSgn = Math.tanh(8 * kin0.deltaOmega / kin0.omega);
-  const r = Math.max(0.12, sp.r0 + dirSgn * s * sp.length);
-  const phiBase = (sp.launch ?? spiralArmAngleAtR(ctx, sp.armIdx, sp.r0)) + kin0.dustPhaseRad + extraPhaseRad;
-
-  // Differential shear q_shear = -d ln Omega / d ln R bends feather trailing downstream while keeping
-  // pitch 30-55 deg steeper than the host arm (capped at 0.26 so feathers NEVER bend parallel into stripes!)
-  const qShear = ctx.potential
-    ? 2 - 0.5 * (kin0.kappa / kin0.omega) ** 2
-    : (sp.r0 * sp.r0) / (sp.r0 * sp.r0 + ctx.rCoreRot * ctx.rCoreRot);
-  const scaleL = sp.length / Math.max(sp.r0, 0.18);
-  const invTanArm = 1.0 / Math.max(ctx.tanPitch, 0.12);
-  const invTanLaunch = 1.0 / Math.max(sp.launchTanPitch, 0.35);
-  const meander = (0.022 * Math.sin(4.4 * s + sp.meanderPhase) * s) / Math.max(r, 0.25);
-  const phi =
-    phiBase +
-    ctx.winding * dirSgn * scaleL * (s * invTanLaunch + 0.26 * sp.shearFactor * qShear * s * s * invTanArm) +
-    meander;
-
+  const curve = spurCurve(ctx, sp);
+  const { dirSgn, scaleL, invTanLaunch, qShear, invTanArm } = curve;
+  const { r, phi } = spurPolar(ctx, sp, curve, s, extraPhaseRad);
   const drDs = dirSgn * sp.length;
   const dphiDs =
     ctx.winding * dirSgn * scaleL * (invTanLaunch + 0.52 * sp.shearFactor * qShear * s * invTanArm) +
@@ -985,7 +1001,7 @@ function spurResponse(ctx: GalaxyStructureContext, r: number, phi: number, phase
     const dr = Math.abs(r - sp.r0);
     if (r <= sp.r0 || dr >= sp.length) continue;
     const u = Math.min(Math.max((r - sp.r0) / Math.max(sp.length, 0.1), 0.0), 1.0);
-    const pt = evalSpurPoint(ctx, s, u, phaseOffsetRad);
+    const pt = spurPolar(ctx, sp, sp.curve ?? spurCurve(ctx, sp), u, phaseOffsetRad);
     const env = sp.amp * Math.sin(u * Math.PI);
     if (cache) {
       cache.push({ phi: pt.phi, env });
