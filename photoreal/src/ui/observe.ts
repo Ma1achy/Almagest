@@ -59,7 +59,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       function filter(type:string) {
         filters.replaceChildren(search,...['All devices','Electronic','Film','Instant'].map(v=>button(v,()=>filter(v),v===type)));
         table.replaceChildren();
-        for (const d of choices(o.surveyPreset)) {
+        for (const d of choices(o.surveyPreset,selected)) {
           const stock='film' in d ? filmDevice(d.film) : null;
           const medium=stock ? stock.reflection ? 'Instant' : 'Film' : 'Electronic';
           if (type!=='All devices' && type!==medium) continue;
@@ -71,9 +71,11 @@ export function installObserve(session:RendererSession, controls:Control[], hist
           },selected===d || ('film' in d && 'film' in selected && d.film===selected.film) ||
             ('survey' in d && 'survey' in selected && !selected.ideal && !d.ideal && !selected.press && !d.press &&
               d.survey===selected.survey && (d.view??'mode_a')===(selected.view??'mode_a') &&
-              (d.survey.startsWith('custom_') ? !d.instrument : d.instrument===selected.instrument)));
+              d.instrument===selected.instrument));
           const detail='film' in d ? stock!.lens.focalMm+' mm · ISO '+stock!.stock.params.iso :
-            d.instrument ? hardware[d.instrument as keyof typeof hardware]?.join(' · ') ?? 'Use with current filters' : d.survey==='custom_lambda' ? 'Choose a wavelength' :
+            d.instrument && d.instrument in hardware ? hardware[d.instrument as keyof typeof hardware].join(' · ') :
+            d.instrument && d.survey.startsWith('custom_') ? 'Use with current filters' :
+            d.survey==='custom_lambda' ? 'Choose a wavelength' :
             d.survey==='custom_bands' ? 'Choose each RGB band' : SURVEY_PRESETS[d.survey].bandLabels.join(' · ');
           row.append(el('b','',d.name),el('span','',detail),el('small','',medium),el('span','','Use  ↗'));
           table.append(row);

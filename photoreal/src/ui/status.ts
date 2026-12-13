@@ -119,7 +119,8 @@ export function createStatus(session: RendererSession) {
     statCamera.textContent = (camera.mode === 'fly' ? 'Fly' : 'Orbit · '+label)
       + ' · '+angular.toPrecision(3)+'″/px · '+(optics.focalLength_mm ?? 0).toPrecision(4)+' mm'
       + ((camera.digitalZoom ?? 1)>1 ? ' · crop '+camera.digitalZoom?.toFixed(2)+'×' : '');
-    statBand.textContent = [obs.presentMode === 0 ? 'Linear' : obs.enableLensing ? 'Lensed' : '', ...obs.bandIds.map((id, i) => obs.surveyPreset === 'custom_lambda'
+    statBand.textContent = obs.filmDevice && obs.filmDevice !== 'telescope' ? 'Emulsion response' :
+      [obs.presentMode === 0 ? 'Linear' : obs.enableLensing ? 'Lensed' : '', ...obs.bandIds.map((id, i) => obs.surveyPreset === 'custom_lambda'
       ? obs.bandLabels[i] : id.split('.').pop()?.toUpperCase())].filter(Boolean).join(' · ');
   }
   return {update, updateDebugLegend};

@@ -298,6 +298,12 @@ export class RendererSession {
 
   // ------------------------------------------------------------------ instrument
 
+  // Commit the physical camera together with the graph, even when the GPU
+  // queue is full and the next frame will be coalesced.
+  syncInstrument(): void {
+    if (this.camera.deviceId !== instrumentFor(this.obs).presetId) bindCamera(this.camera,this.params,this.obs);
+  }
+
   setObs(patch: Partial<ObsState>): void {
     Object.assign(this.obs, patch);
     if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
@@ -305,7 +311,7 @@ export class RendererSession {
       if (this.obs.redshiftZ) this.obs.distanceMpc = luminosityDistanceMpc(this.obs.redshiftZ);
       placeTarget(this.camera,this.params,this.obs);
     }
-    if (this.camera.deviceId !== instrumentFor(this.obs).presetId) bindCamera(this.camera,this.params,this.obs);
+    this.syncInstrument();
     if (patch.focalLengthM && instrumentFor(this.obs).presetId === 'ideal_space') {
       this.camera.zoom *= patch.focalLengthM * 1000 / this.camera.focalLength_mm!;
       this.camera.focalLength_mm = patch.focalLengthM * 1000;
@@ -458,7 +464,7 @@ export class RendererSession {
     // Backpressure guard: if >= 2 GPU command buffers are already in flight in Dawn/Metal,
     // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
     if (this.renderer.isGpuQueueSaturated()) return null;
-    if (this.camera.deviceId !== instrumentFor(this.obs).presetId) bindCamera(this.camera,this.params,this.obs);
+    this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug, this.camera);
     const scene = !snapshot && this.lastTelemetry && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
