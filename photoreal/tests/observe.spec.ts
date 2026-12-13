@@ -470,6 +470,13 @@ test('cosmic rays match the ACS/WFC hit fraction and are rejected from stacks', 
   await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.deviceId==='hst_acs');
   const result = await page.evaluate(async()=>{
     const renderer = window.__galaxyRenderer!;
+    // Auto meters the new device for a few seconds. Each presented frame
+    // rewrites the shared optics uniforms, so wait for the session to idle.
+    for (let still = 0, frames = -1; still < 60;) {
+      await new Promise(requestAnimationFrame);
+      still = renderer.gpu.frames === frames ? still + 1 : 0;
+      frames = renderer.gpu.frames;
+    }
     const state = window.__galaxyViewer!.getState();
     // Crop until one display pixel samples about one native WFC pixel.
     const camera = {...state.camera,width:384,height:384,framingCrop:6*(state.camera.framingCrop ?? 1)};
