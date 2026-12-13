@@ -1,7 +1,7 @@
 import { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { GalaxyPotential, sampleTable } from '../physics/potential';
-import { MYR_PER_KPC_PER_KMS } from '../physics/units';
+import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../physics/units';
 import { TIERS } from '../generated/config';
 import defaults from '../procedural_defaults.json';
 import { randF32 } from '../../rosse-core/rng';
@@ -292,7 +292,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   // Continuous C1 morphological blend weights (zero boolean cliffs!)
   const wBar = smoothstep01(0.0, 0.32, params.bar);
   const armAct = params.armStrength * smoothstep01(0, 1, params.arms);
-  const wEllip = smoothstep01(0.58, 0.88, params.bulge) * (1.0 - smoothstep01(0.0, 0.28, armAct));
+  const wEllip = smoothstep01(0.58, 0.86, params.bulge) * (1.0 - smoothstep01(0.0, 0.28, armAct));
   const wFlocc = params.scaffoldOnly ? 0.0 : smoothstep01(0.45, 0.90, floccClamped);
 
   // The bar and the spiral can rotate independently. Use the outermost
@@ -305,8 +305,10 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   // Flat-core reference for G0 comparisons.
   const rCoreRot = Math.max(0.14, 0.32 - 0.14 * Math.min(params.bulge, 1.0));
   const rBarTipFull = Math.max(params.barLen, 0.25) * BAR_TIP_R;
-  const legacyCr = 2.35 + .35 * floccClamped +
-    wBar * (Math.max(1.28 * rBarTipFull, 2.22) - 2.35 - .35 * floccClamped);
+  // The dimensionless fallback uses the potential's 3 Rd pattern,
+  // moving out toward 4 Rd as the longer bar takes over.
+  const freeCr = 3 * SCENE_RD + .2 * floccClamped;
+  const legacyCr = freeCr + wBar * (Math.max(1.28 * rBarTipFull, 4 * SCENE_RD) - freeCr);
   const time = params.stellarTimeMyr ?? 0;
   const shear = model.sample('gamma', 2 * model.rd);
   const rCorotation = potential
@@ -338,7 +340,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     // Two winding packets per sector. Differential pattern speeds give
     // a finite beat envelope. Phase is in radians, time in Myr.
     const beat = wigglePhase + time * (.012 + .006 * gPh);
-    const wave = Math.sqrt(vary) * 1.36 * (.8 + .2 * shear) * (.75 + .25 * Math.cos(beat));
+    const wave = Math.sqrt(vary) * (1 + .42 * smoothstep01(.3, .7, vary)) * (.8 + .2 * shear) * (.75 + .25 * Math.cos(beat));
     arms.push({ pitchMult: pm, amp: amp * smoothstep01(k,k+1,params.arms),
       phase, rMax, wiggleAmp, wiggleFreq, wigglePhase, wave, beat });
   }
@@ -669,7 +671,7 @@ export function spiralArmAngleAtR(
   // The local derivative of each packet changes cot(pitch). A short
   // second mode breaks the symmetry of the longer, sheared ridge.
   const t = ctx.params.stellarTimeMyr ?? 0;
-  const phase = av.wave * (.46 * Math.sin(5.3 * x + av.beat) +
+  const phase = smoothstep01(.9, 1.5, r) * av.wave * (.46 * Math.sin(5.3 * x + av.beat) +
     .18 * Math.sin(10.2 * x + 2.3 * av.wigglePhase - .017 * t));
   return barTipAngle(ctx, armK) + phaseShiftRad + ctx.winding *
     (base + ramp * (av.phase + phase - .016 * t));
@@ -817,7 +819,7 @@ export function evalSpiralResponse(
     // Asymmetric density-wave shock profile: steeper on inner concave upstream side (chi * dPhi > 0)
     if (dPhi * chi > 0) dPhi *= 1.42;
     const outerGate = Math.exp(-Math.max(r - av.rMax, 0) * 1.4);
-    const segMod = .82 + .65 * Math.sin(6.1 * Math.log(Math.max(r, .18)) + av.beat * 1.3);
+    const segMod = 1 + (.23 + .43 * smoothstep01(.95, 1.6, r)) * Math.sin(4.6 * Math.log(Math.max(r, .18)) + av.beat);
     const resp = av.amp * segMod * outerGate * Math.exp(-0.5 * (dPhi / sigPhi) ** 2);
     if (resp > bestRidge) {
       bestRidge = resp;
@@ -898,7 +900,7 @@ export function evalTngStellarPopulation(
 
   // Inside-out disc age gradient + smooth continuous `knots` * `armBoost` rejuvenation + smooth quench blend
   const thickFrac = Math.min(zAbs / Math.max(hThick * 1.15, 0.025), 1.0);
-  const baseAge = 9.62 - 0.105 * Math.min(r, 3.2) + 0.42 * thickFrac + (jitterU - 0.5) * 0.26;
+  const baseAge = 9.51 - 0.105 * Math.min(r, 3.2) + 0.42 * thickFrac + (jitterU - 0.5) * 0.26;
   const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.2);
   const sfArm = Math.pow(Math.min(Math.max(armBoost, 0.0), 1.0), 0.72) * Math.pow(knotsCont, 0.65);
   const activeAge = baseAge - sfArm * (.76 + 0.40 * (1.0 - jitterU));
