@@ -1,0 +1,77 @@
+import { expect, it } from 'vitest';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
+import { associationClock } from '../../src/photometric/subsystems/star-clusters';
+import { metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
+
+const controls = {
+  pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
+  barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
+  vary: .02, bulge: .01, bulgeSize: .01, bulgeFlat: .01, sersicN: .05, halo: .01,
+  ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02, nuclearBar: .02,
+  bpPseudobulge: .02, thick: .005, discBreak: .05, stellarTimeMyr: .25,
+  warpStrength: .02, warpAngleDeg: 1, lopsidedM1: .01, isophoteTwistDeg: 1,
+  boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
+  polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
+} satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
+const host = { ...PRESETS.spiral, bar: .58, ring: .41, outerRing: .27, nuclearRing: .4,
+  nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
+  discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
+
+function catalogue(p: ProceduralGalaxyParams) {
+  const {splats: f} = generateProceduralSplats(p);
+  const w = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  const points = new Map<number, number[]>();
+  for (let i = 0; i < f.length; i += 16) {
+    const key = metaComponent(w[i+3]!) * 1e7 + w[i + Word.seed_id]!;
+    const a = f[i+12]!;
+    points.set(key, [f[i]!, f[i+1]!, f[i+2]!, a > 20 ? a : Math.log1p(Math.exp(a))]);
+  }
+  return points;
+}
+
+function distance(a: ReturnType<typeof catalogue>, b: ReturnType<typeof catalogue>) {
+  let shift = 0, flux = 0, common = 0;
+  for (const [id, v] of a) {
+    flux += v[3]!;
+    const q = b.get(id);
+    if (!q) { shift += v[3]!; continue; }
+    common++;
+    shift += Math.abs(v[3]! - q[3]!) + Math.min(v[3]!, q[3]!) *
+      Math.hypot(v[0]! - q[0]!, v[1]! - q[1]!, v[2]! - q[2]!);
+  }
+  for (const [id, v] of b) if (!a.has(id)) shift += v[3]!;
+  return { change: shift / flux, retained: common / Math.min(a.size, b.size) };
+}
+
+it('keeps stellar IDs and converges under step subdivision', () => {
+  const reference = catalogue(host);
+  for (const [key, step] of Object.entries(controls)) {
+    const value = (host as ProceduralGalaxyParams)[key as keyof ProceduralGalaxyParams] as number ?? 0;
+    const sweep = [1, .5, .25, .125].map(h =>
+      distance(reference, catalogue({...host, [key]: value + step * h})));
+    for (let j = 1; j < sweep.length; ++j) {
+      expect(sweep[j]!.retained, key).toBeGreaterThan(.995);
+      expect(sweep[j]!.change, key).toBeLessThan(.78 * sweep[j-1]!.change + .00002);
+    }
+  }
+});
+
+it('advances an association in Myr and extinguishes it before slot reuse', () => {
+  const start = associationClock(328, 13, 0);
+  const birth = 72 - start.ageMyr;
+  expect(associationClock(328, 13, birth - 1).ageMyr).toBeCloseTo(71);
+  expect(associationClock(328, 13, birth).weight).toBeCloseTo(0);
+  expect(associationClock(328, 13, birth + 1).generation).toBe(start.generation + 1);
+});
+
+it('recovers the assigned spheroid mass regardless of the other light pools', () => {
+  for (const enableCameraStars of [false, true]) for (const bulge of [.04, .2, .63, .86]) {
+    const p = {...host, bulge, enableCameraStars};
+    let luminosity = 0;
+    for (const [key, point] of catalogue(p)) {
+      if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
+    }
+    expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(p).stellarMass).toBeCloseTo(bulge, 5);
+  }
+});
