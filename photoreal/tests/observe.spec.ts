@@ -282,8 +282,7 @@ test('Galaxy experimental flags survive Copy permalink and can be disabled indep
     await page.locator('[data-panel=galaxy]').click();
     const section = page.locator('[data-section=Experimental]');
     for (const [key, checked] of Object.entries({g1b, g2})) {
-      const value = key === 'g2' ? (initial ? null : checked ? '1' : '0') : g1b ? '1' : null;
-      expect(new URL(page.url()).searchParams.get(key)).toBe(value);
+      expect(new URL(page.url()).searchParams.get(key)).toBe(initial ? null : checked ? '1' : key === 'g2' ? '0' : null);
       await expect(section.locator('#field-' + key)).toBeChecked({checked});
     }
   };
@@ -294,9 +293,9 @@ test('Galaxy experimental flags survive Copy permalink and can be disabled indep
   };
   await page.goto('/');
   await check(false, true, true);
-  await page.evaluate(() => window.__galaxyViewer!.setParams({seed: 628}));
   await toggle('g2');
   await check(false, false);
+  await page.evaluate(() => window.__galaxyViewer!.setParams({seed: 628}));
   await toggle('g2');
   await check(false, true);
   await toggle('g1b');

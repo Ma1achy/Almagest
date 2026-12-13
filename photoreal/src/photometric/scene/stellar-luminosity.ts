@@ -17,11 +17,15 @@ export function maxPhysicalStarLum1e6LsunR(logAge: number): number {
  * NEVER cluster at a single uniform apparent brightness or size at any viewing distance!
  */
 export function sampleStarPowerLawLf(uLf: number, logAge: number): number {
+  return maxPhysicalStarLum1e6LsunR(logAge) * relativeStarLuminosity(uLf);
+}
+
+export function relativeStarLuminosity(uLf: number): number {
   const u = Math.min(Math.max(uLf, 0.0), 1.0);
   const beacon = u > 0.962 ? 8.5 * Math.pow((u - 0.962) / 0.038, 2.25) : 0.0;
   const giant = 1.65 * Math.pow(u, 5.2);
   const subgiant = 0.52 * Math.pow(u, 1.95);
-  return maxPhysicalStarLum1e6LsunR(logAge) * (0.035 + subgiant + giant + beacon);
+  return 0.035 + subgiant + giant + beacon;
 }
 
 // Tonry & Schneider (1988), AJ 96, 807. The starfield sampler returns
@@ -58,8 +62,9 @@ const colour = stellarColourGrid();
 const fullMoment = unresolvedMoment(0);
 export function fluctuationGrid(logAge: number, iz: number, ia: number) {
   // Young associations still include rare supergiants outside the
-  // quiescent calibration. Fade to the empirical moment by 1 Gyr.
-  const t = Math.max(0, Math.min(1, (logAge - 8.1) / .9));
+  // quiescent calibration. Allow luminous intermediate-age giants to
+  // contribute up to 1.6 Gyr before applying the quiescent relation alone.
+  const t = Math.max(0, Math.min(1, (logAge - 8.1) / 1.1));
   return (1 - t) * fullMoment * maxPhysicalStarLum1e6LsunR(logAge)
     + t * fluctuationLuminosity(colour.g[iz]![ia]!, colour.i[iz]![ia]!);
 }

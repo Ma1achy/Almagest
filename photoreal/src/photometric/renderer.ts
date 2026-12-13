@@ -438,6 +438,8 @@ export class RenderResources {
   private tileField = false;
   private fieldBuffer!: GPUBuffer;
   private fieldKey = '';
+  private localKey = '';
+  private workerModelKey = '';
   private coneKey = '';
   private skyExtraBuf: GPUBuffer | null = null;
   private volUniformBuf: GPUBuffer | null = null;
@@ -886,6 +888,7 @@ export class RenderResources {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.fieldKey = '';
+    this.localKey = '';
     this.coneKey = '';
     this.fieldBuffer = device.createBuffer({
       size: fieldBytes + localBytes + coneBytes,
@@ -1386,12 +1389,18 @@ export class RenderResources {
     const fieldIds = obs.surveyPreset === 'custom_lambda' ? [] : obs.bandIds;
     const fieldWaves = Array.from(lensSky.extraUniformF32.slice(16, 19));
     const scale = galaxyScale(params);
-    const fieldKey = [params.seed, scale, obs.redshiftZ, ...fieldIds, ...fieldWaves].join('/');
+    // Distant source colours depend only on the passbands. Local
+    // neighbours also depend on the scene scale, redshift and seed.
+    const fieldKey = [...fieldIds, ...fieldWaves].join('/');
     if (this.fieldKey !== fieldKey) {
       this.device.queue.writeBuffer(this.fieldBuffer, 0, fieldTable(fieldIds, fieldWaves));
+      this.fieldKey = fieldKey;
+    }
+    const localKey = [params.seed, scale, obs.redshiftZ, fieldKey].join('/');
+    if (this.localKey !== localKey) {
       this.device.queue.writeBuffer(this.fieldBuffer, fieldBytes,
         localTable(params.seed, scale, obs.redshiftZ, fieldIds, fieldWaves));
-      this.fieldKey = fieldKey;
+      this.localKey = localKey;
     }
     if (obs.enableDeepField !== false) {
       const distance = isFly ? 0 : focalPx / scalePx;
@@ -1713,15 +1722,6 @@ export class RenderResources {
     this.modelRebuilds++;
 
     this.volCompiler.setModelAnchors(key, data.structureCtx);
-    if (this.prefetch) {
-      const req: LodWorkerRequest = {
-        type: 'setContext',
-        modelKey: key,
-        ctx: data.structureCtx,
-      };
-      this.prefetch.post(req);
-    }
-
     const { baseStars, baseCount } = this.starfield.setModel(
       key,
       data.structureCtx,
@@ -2049,6 +2049,12 @@ export class RenderResources {
       this.prefetch?.available &&
       tAfterSf - this.lastPrefetchTimeMs >= 32
     ) {
+      // Structured cloning the gas tables and anchors is useful only
+      // when we actually predict a flight. Worker messages are FIFO.
+      if (this.currentData && this.workerModelKey !== this.lastModelKey) {
+        this.prefetch.post({ type: 'setContext', modelKey: this.lastModelKey, ctx: this.currentData.structureCtx });
+        this.workerModelKey = this.lastModelKey;
+      }
       this.lastPrefetchTimeMs = tAfterSf;
       const poses: CameraState[] = [{ ...effCam, flyVel: undefined, goToFlight: null }];
       if (hasLiveVelocity && effCam.flyPos) {

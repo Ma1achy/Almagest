@@ -914,16 +914,21 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       // function. Limit its fractional scatter in sparse fields where
       // the explicit catalogue carries the bright tail.
       let cv2 = field_variance / max(field_light * field_light, vec3f(1e-30));
-      let variance = log(1.0 + min(cv2, vec3f(.64)));
+      // For Z ~ N(0,1), (sqrt(1-t) + sqrt(t) Z)^2 has mean 1
+      // and variance 2t(2-t). Solve for t without subtracting nearly
+      // equal numbers. Cap before the zero-mean Gaussian limit.
+      let half_cv2 = min(.5 * cv2, vec3f(.9));
+      let t = half_cv2 / (1.0 + sqrt(1.0 - half_cv2));
       let origin = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
       let world = origin + ((xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz)*inv_s_ortho;
-      let scale = log2(inv_s_ortho) - .5;
+      let scale = log2(inv_s_ortho);
       let level = floor(scale);
       let seed = obs.counts_pad.y;
       let pair = vec2f(stellar_field(world,level,seed),stellar_field(world,level+1.0,seed));
       let z = dot(pair,normalize(vec2f(1.0-fract(scale),fract(scale))));
       let crowded = smoothstep(.00001, .0001, inv_s_ortho);
-      accum_rgb += crowded * field_light * (exp(sqrt(variance)*z - .5*variance) - 1.0);
+      let amplitude = sqrt(1.0 - t) + sqrt(t) * z;
+      accum_rgb += crowded * field_light * (amplitude * amplitude - 1.0);
     }
     fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
     fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw);

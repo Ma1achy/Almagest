@@ -181,3 +181,42 @@ In the 12-field G2 Legacy replay the median aperture colours change as follows. 
 The centre improves. The cross-bar region gets warmer but is now .73 mag too faint. The median inner r contrast increases from 2.24 to 2.34 versus 1.85. The outer profile is too shallow and the z excess persists. A steeper age decline produced .484 / .367 at 3h and made the arms conspicuously blue. Changing the stellar age alone did little for r−z. The round 3 HST texture check falls from 7.55% to 6.29% versus 8.55%, with 74 peaks in both simulations versus 62.
 
 For NGC 7479, the G0 catalogue retains B/T .094 and a/h 2.15 versus S⁴G .083 and 2.19. The bar retains .179 of r light. Its transverse RMS inside |x| < .4a stays .075a. The share of dispersed young r light inside .6a drops from 20.0% to 3.9%. Sum intrinsic bar, disc and ring light with a unit-peak Gaussian of σ = .09a along each hook and arm. At the two tips the sums rise from 323 and 360 to 619 and 514 million solar r luminosities. Minima over 41 positions from .85a along the bar to 1.1 times the tip radius along the arm rise from 177 and 200 to 196 and 245. This tests continuity independently of dust.
+
+### Round 7 against the integrated 8315e8d7
+
+#### Light around the bar
+
+The barred preset retains a/h = 1.18/.55 = 2.15. The S⁴G comparison in round 5 gives 2.19. Before changing the populations, repeat the NGC 7479 G2 capture with volumetricScattering set to zero. Integrated g light in successive half-scale-length annuli from .5 to 2.5 h falls by 1.8%, 1.1%, 1.6% and 1.7%. In a second diagnostic, blank the unresolved field slots after decoding their luminosities for heating. The corresponding drops are 3.0%, 7.0%, 18.6% and 28.1%. These are single-scene optics measurements. Leave gas scattering and the real OB/H II sources in place.
+
+For a strong bar, reduce the share of dispersed stars, put more old stars on trapped orbits and deplete the cold disc across more of the bar. At the barred preset's activity the dispersed fraction of non-bulge r light falls from .171 to .128 including the bright tail. Apply a spread of ages to the dispersing population. Shorten the default outer falloff, and let the abundance decline steepen beyond 1.6 h, less so with a strong bar. These are phenomenological choices. The same M/L solve and heating integral still see the redistributed light.
+
+Moving half the field slots onto the arm stream produced bright, almost continuous ribbons and an r quartile contrast of 6.00 in the NGC 7479 replay (Legacy 2.84). Keep those stars in the disc. Put the knots on the existing arm stream. Compression varies with distance from launch and the arm's phase. It changes the age, projected width, vertical thickness and light together. The modulation vanishes at the hook. Test both ends for a mix of broad and compact kernels.
+
+#### Granularity
+
+For the unresolved field use the square of a shifted Gaussian. For a standard normal Z, the square of √(1−t) + √t Z has mean one and variance 2t(2−t). This puts less of the signal into rare extreme pixels than the previous lognormal at large fractional variance. Retain the predicted second moment up to variance 1.8, use a pixel-scale lattice and extend the young LF transition through log age 9.2. These choices were calibrated on the round 3 PHANGS comparison. In the crowded sheet test measured variance is within 1% of the prediction. The F435W texture rises from 7.07% to 7.66%, with 47 and 49 peaks respectively. The F438W comparison has 8.55% and 62 peaks, including detector noise.
+
+#### Matched observations
+
+Use the same twelve development fields, detector, sky and stretch as round 6. G2 is now on by default. The first column comes from Legacy and the second includes both branches through the merge.
+
+| Median | Legacy | Integrated | Round 7 |
+| --- | ---: | ---: | ---: |
+| Centre g−r | .867 | .828 | .833 |
+| Bar r magnitude | 16.40 | 16.75 | 16.56 |
+| g−r at h | .739 | .756 | .776 |
+| g−r at 3h | .613 | .609 | .570 |
+| r−z at 3h | .176 | .429 | .407 |
+| r contrast at 1.5–3h | 1.85 | 2.25 | 2.28 |
+| Outer r contrast | 2.19 | 2.14 | 2.20 |
+| μᵣ(3.5h) − μᵣ(h) | 3.16 | 2.50 | 2.75 |
+
+For NGC 7479, the cross-bar aperture fades by .125 mag and g−r increases from .706 to .714. The bar brightens by .160 mag. The pale component remains visible. The aperture was already .22 mag fainter than the reference at integration. The stronger knots raise mid-disc contrast from 2.76 to 3.09 versus 2.84. At 3h the r magnitude improves from 14.25 to 14.42 versus 14.41. The r−z colour shifts from .372 to .357 versus .436, opposite to the desired change for this galaxy. The twelve measured outer colours span −2.52 to .56, including sky-sensitive faint fields. The sample median remains too red even though g−r is now too blue. The continuum and detector response have no new colour corrections.
+
+#### Editing and reproducibility
+
+A Chrome CPU profile on the fourfold throttled mobile sequence showed the largest self time in generateBaseStars, followed by the merger integrator. The renderer also rebuilt fieldTable after seed and scale changes. Keep two seed-indexed prefixes of double-precision random draws and luminosity weights, reuse the distant field until passbands change, update the local population separately, and clone the gas and anchor context only when predicting flight. Macro generation, the current stellar positions and the merger dynamics still run synchronously. The camera catalogue test covers tier growth, geometry changes, eviction and cold regeneration.
+
+Production Chrome WebGPU with tools/perf/stellar-edits.mjs in integrated / round 7 / round 7 / integrated order. Exclude warm and iteration zero. All 48 edits per build and tier settled in one submitted frame with the same 8,400 stellar budget. Median / p90 queue completion changed from 75 / 98 to 69 / 84 ms on desktop and 219 / 294 to 182 / 276 ms under mobile emulation. The mobile mass edit median fell from 202 to 163 ms and the merger time edit from 270 to 248 ms. Host contention varied. This measures neither real phone hardware nor display scanout. The 100 ms target remains open.
+
+Two independent processes reproduced the changed hashes before repinning. The radial break, abundances, bar budget, stream positions and stellar heating affect both isolated packed controls and the gas catalogues. The two progenitors also inherit disc changes in the decoded merger fixture. The disabled gas shader hash changes because both modes share the stellar fluctuation code. No gas interface or numerical tolerance changed.
