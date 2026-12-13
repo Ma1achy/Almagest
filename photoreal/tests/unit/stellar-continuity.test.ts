@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
+import { GalaxyPotential } from '../../src/photometric/physics/potential';
+import { galaxyInput, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
 import { associationClock } from '../../src/photometric/subsystems/star-clusters';
 import { metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
 
@@ -74,4 +75,13 @@ it('recovers the assigned spheroid mass regardless of the other light pools', ()
     }
     expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(p).stellarMass).toBeCloseTo(bulge, 5);
   }
+});
+
+it('crossfades adjacent periodic forces at half an arm', () => {
+  const force = (arms: number, phi = .57) => {
+    const potential = new GalaxyPotential(galaxyInput({...host, arms}));
+    return potential.perturbation(2 * potential.rd, phi, 12);
+  };
+  expect(force(2.5)).toBeCloseTo((force(2) + force(3)) / 2, 8);
+  expect(force(2.5, .57 + Math.PI * 2)).toBeCloseTo(force(2.5), 8);
 });

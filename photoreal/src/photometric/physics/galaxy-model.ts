@@ -94,8 +94,8 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
     barStrength: .19 * p.bar * (1 - bulgeFraction),
     barCrRatio: 1.08 + .23 * (1 - p.bar) + .18 * (p.gasFraction ?? .2),
-    arms: Math.max(1, Math.round(p.arms)),
-    armStrength: p.arms > 0 ? 0.05 * p.armStrength : 0,
+    arms: Math.max(1, p.arms),
+    armStrength: 0.05 * p.armStrength * Math.min(1, Math.max(0, p.arms)),
     pitchOffsetDeg: p.pitchOffsetDeg ?? 0,
   };
 }
