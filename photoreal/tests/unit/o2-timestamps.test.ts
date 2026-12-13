@@ -18,19 +18,19 @@ it('separates filter work and overlapping Metal tiler timestamps from fragment t
   slot(26, 1, 25);
   slot(27, 25, 31);
   slot(12, 31, 40);
-  slot(18, 40, 41);
+  slot(18, 77, 78);
   slot(19, 1, 47);
   slot(13, 47, 77);
-  slot(16, 1, 78);
+  slot(16, 1, 79);
   const frame = decodeGpuTimestamps(data, 0, mask);
   expect(frame.subpasses).toMatchObject({
     filterRasterMs: 16,
     filterSceneMs: 2,
     filterTelescopeMs: 12,
-    sceneMs: 6,
+    sceneMs: 7,
     telescopeMs: 30,
     composeSkyMs: 1,
   });
-  expect(frame.totalPassesMs).toBe(77);
-  expect(frame.gpuSpanMs).toBe(77);
+  expect(frame.totalPassesMs).toBe(78);
+  expect(frame.gpuSpanMs).toBe(78);
 });

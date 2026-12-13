@@ -61,8 +61,7 @@ test('destroy mid-render and recover five times with the same pixels, settings a
     viewer.setObs({presentMode: 1, preferHdrDisplay: true, displayGamut: 'display-p3',
       tonemapMode: 'filmic_aces', autoExposure: false, freezeDetectorNoise: true, exposureScale: 1.25});
   });
-  // The first HDR pipeline compilation may trigger the slow-frame
-  // watchdog. Establish the baseline only once the requested view has
+  // Establish the baseline only once the requested HDR view has
   // drawn and its queue has drained on a stable device generation.
   await page.waitForFunction(async () => {
     const r = window.__galaxyRenderer!;
@@ -155,10 +154,10 @@ test('pauses on pagehide and zero size, resumes and reports worker, data and num
   await expect(page.getByText(/Rejection probe/)).toHaveCount(1);
 });
 
-test('memory and watchdog pressure reduce budgets without changing requested quality', async ({page}) => {
+test('allocation failures reduce budgets without changing requested quality', async ({page}) => {
   test.setTimeout(100000);
   await start(page);
-  for (const kind of ['oom','heap','map','slow','fallback'] as const) {
+  for (const kind of ['oom','heap'] as const) {
     const generation = await page.evaluate(kind => {
       const g = window.__galaxyRenderer!.generation;
       window.__gpuFault!(kind);

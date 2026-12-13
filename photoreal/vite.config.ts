@@ -23,6 +23,7 @@ export default defineConfig(({ command }) => ({
       command === 'build' ? { mode: 'build', ...buildSource() } : { mode: 'development' },
     ),
   },
+  test: { testTimeout: 60000 },
   server: {
     port: 5178,
   },

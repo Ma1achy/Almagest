@@ -66,6 +66,49 @@ fn sort_run(off: u32, cnt: u32, tid: u32, wide: bool) {
   }
   workgroupBarrier();
 
+  // Rank short packed lists without bitonic barriers.
+  // Unique primitive indices guarantee disjoint ranks. The load barrier
+  // above is sufficient even on devices with smaller subgroups.
+  if (!wide && cnt <= 128u) {
+    if (tid < cnt) {
+      let key = sh_packed[tid];
+      var rank = 0u;
+      // n_pow2 pads with UINT_MAX. Handle the two-key case separately.
+      if (cnt == 2u) {
+        rank = u32(sh_packed[tid ^ 1u] < key);
+      } else {
+        for (var i = 0u; i < cnt; i += 4u) {
+          rank += u32(sh_packed[i] < key) + u32(sh_packed[i+1u] < key)
+                + u32(sh_packed[i+2u] < key) + u32(sh_packed[i+3u] < key);
+        }
+      }
+      tile_entries[off + rank] = key;
+    }
+    return;
+  }
+
+  // One comparator per lane suffices for up to 512 packed keys.
+  // Insert a zero at the stride bit of tid to get the low pair index.
+  // Each stage visits disjoint pairs and preserves the bitonic directions.
+  if (!wide && n_pow2 <= 512u) {
+    for (var size = 2u; size <= n_pow2; size *= 2u) {
+      for (var stride = size >> 1u; stride > 0u; stride >>= 1u) {
+        if (tid < n_pow2 / 2u) {
+          let i = tid + (tid & ~(stride - 1u));
+          let a = sh_packed[i];
+          let b = sh_packed[i + stride];
+          let ascending = (i & size) == 0u;
+          sh_packed[i] = select(max(a, b), min(a, b), ascending);
+          sh_packed[i + stride] = select(min(a, b), max(a, b), ascending);
+        }
+        workgroupBarrier();
+      }
+    }
+    if (tid < cnt) { tile_entries[off + tid] = sh_packed[tid]; }
+    if (tid + 256u < cnt) { tile_entries[off + tid + 256u] = sh_packed[tid + 256u]; }
+    return;
+  }
+
   let half_n = n_pow2 >> 1u;
   let num_passes = (half_n + 255u) >> 8u;
   var k: u32 = 2u;

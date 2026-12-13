@@ -57,6 +57,8 @@ export interface FrameBindings {
   skyDisplayBg: GPUBindGroup;
   opticsPipe: GPURenderPipeline;
   opticsBg: GPUBindGroup;
+  fieldTilePipe: GPUComputePipeline;
+  fieldTileBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
@@ -92,6 +94,7 @@ export interface FrameContext extends TimedContext {
   buildExtVolume: boolean;
   enableVolumetrics: boolean;
   enableGodRays: boolean;
+  tileField?: boolean;
   runAutoExposure: boolean;
 
   telescope?: TelescopePass;
@@ -157,6 +160,7 @@ const transient = (kind: 'buffer' | 'texture'): ResourceDecl => ({ kind, origin:
 export const FRAME_RESOURCES = {
   obs: upload(),
   skyExtra: upload(),
+  fieldTable: upload(),
   volUniform: upload(),
   camOptics: upload(),
   autoExpUniform: upload(),
@@ -352,16 +356,16 @@ export const scatterTilesPass: FramePass = {
   writes: ['tileEntries', 'tileCursors'],
   timestampSlots: [10],
   encode: (enc, ctx) =>
-    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots)),
+    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots), 16, 1),
 };
 
 // Each band has its own immutable row offset. A queue write between dispatches
 // would change the offset for all dispatches in the submitted command buffer.
 export const TILE_ROWS = 32;
-function dispatchBands(pass: GPUComputePassEncoder, ctx: FrameContext, groups: GPUBindGroup[]) {
+function dispatchBands(pass: GPUComputePassEncoder, ctx: FrameContext, groups: GPUBindGroup[], strips = 1) {
   for (let y = 0; y < ctx.tilesY; y += TILE_ROWS) {
     pass.setBindGroup(0, groups[y / TILE_ROWS]!);
-    pass.dispatchWorkgroups(ctx.tilesX, Math.min(TILE_ROWS, ctx.tilesY - y), 1);
+    pass.dispatchWorkgroups(ctx.tilesX, Math.min(TILE_ROWS, ctx.tilesY - y), strips);
   }
 }
 
@@ -399,7 +403,7 @@ export const rasterTilesPass: FramePass = {
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(12, ctx.tsOn) });
     p.setPipeline(ctx.b.rasterTilesPipe);
-    dispatchBands(p, ctx, ctx.b.rasterBg);
+    dispatchBands(p, ctx, ctx.b.rasterBg, 4);
     // Dispatch boundaries order storage accesses. Only after the first raster
     // has consumed its lists may spill workers reuse the pool.
     p.setPipeline(ctx.b.spillPipe);
@@ -483,6 +487,7 @@ export const autoExposurePass: FramePass = {
 const COMPOSE_READS: readonly R[] = [
   'obs',
   'skyExtra',
+  'fieldTable',
   'fgEmission',
   'fgTrans',
   'turb3d',
@@ -540,8 +545,19 @@ export const composeLinearPass: FramePass = {
   },
 };
 
+const fieldTilePass: FramePass = {
+  name: 'field-tiles',
+  reads: ['obs', 'skyExtra', 'fieldTable'],
+  writes: ['telescopeFlux'],
+  enabled: ctx => !!ctx.tileField,
+  timestampSlots: [28],
+  encode: (enc, ctx) => compute(enc, ctx, 28, ctx.b.fieldTilePipe, ctx.b.fieldTileBg,
+    Math.ceil(ctx.width/8), Math.ceil(ctx.height/8), 1),
+};
+
 const scenePass: FramePass = {
   ...composeLinearPass,
+  reads: [...COMPOSE_READS, 'telescopeFlux'],
   name: 'scene',
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
@@ -648,7 +664,7 @@ export const filmSceneGraph = new PassGraph<FrameContext, never>(
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,
-  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, scenePass, telescopePass, autoExposurePass, composeDisplayPass],
+  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, fieldTilePass, scenePass, telescopePass, autoExposurePass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 

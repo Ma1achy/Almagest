@@ -15,14 +15,14 @@ struct SkyLensExtraUniform {
   band_lambdas_mode: vec4<f32>,
   // vec4 5: x = eta_z_primary, y = eta_inner_ratio, z = m_time_epoch, w = s_lens_px
   lens_cosmo_time: vec4<f32>,
-  // vec4 6: x = compact background, y = cirrus_strength, z = resolved field contrast, w = ccd_bleed
+  // vec4 6: x = compact background, y = cirrus_strength, z = tiled field ready, w = ccd_bleed
   sky_fx_cfg: vec4<f32>,
   // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
 }
 
 struct CameraOpticsUniform {
-  // x = camera optics flag, y = ideal preview, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=survey, 1=ACES, 2=Ideal, 3=Cinematic)
+  // x = camera optics flag, y = reserved, z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=survey, 1=ACES, 2=Ideal, 3=Cinematic)
   opt0: vec4<f32>,
   // x = ideal render grid, y = calibrated tap, z = long-wave compression, w = display_area_ratio
   opt1: vec4<f32>,

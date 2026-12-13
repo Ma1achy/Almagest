@@ -93,8 +93,15 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
 }
 
 @compute @workgroup_size(64)
-fn scatter_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let idx = gid.x;
+fn scatter_tiles(
+  @builtin(global_invocation_id) gid: vec3<u32>,
+  @builtin(num_workgroups) groups: vec3<u32>,
+) {
+  // Adjacent lanes share a splat and stripe its row across the SIMD group.
+  // Flatten the extra dispatch dimension so large catalogues still fit.
+  let lanes = groups.y;
+  let idx = (gid.x + gid.y * groups.x * 64u) / lanes;
+  let lane = gid.x % lanes;
   if (idx >= obs.counts_pad.x) {
     return;
   }
@@ -123,7 +130,7 @@ fn scatter_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
       continue;
     }
     let row_off = u32(ty) * tiles_x_u;
-    for (var tx: i32 = span.x; tx <= span.y; tx = tx + 1) {
+    for (var tx = span.x + i32(lane); tx <= span.y; tx += i32(lanes)) {
       let t = row_off + u32(tx);
       let off = tile_offsets[t];
       if (off != DEFERRED_TILE) {

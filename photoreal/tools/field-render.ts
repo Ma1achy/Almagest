@@ -1,6 +1,7 @@
 // vite-node tools/field-render.ts. Isolate the production sky functions in a
 // blank pointing, with no primary galaxy, observer stars or foreground dust.
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import { chromium } from '@playwright/test';
 import { projectCone } from '../src/photometric/light-cone';
 import { localBytes, fieldTable } from '../src/photometric/deep-field';
@@ -18,15 +19,20 @@ try {
   page.on('console', (msg) => console.log(msg.text()));
   for (const [name, n, ids] of [
     ['xdf', 2560, ['hst.acs.f814w', 'hst.acs.f606w', 'hst.acs.f435w']],
+    ['goods', 960, ['hst.acs.f775w', 'hst.acs.f606w', 'hst.acs.f435w']],
+    ['primer', 960, ['jwst.nircam.f444w', 'jwst.nircam.f200w', 'jwst.nircam.f150w']],
+    ['cosmos', 960, ['jwst.nircam.f444w', 'jwst.nircam.f277w', 'jwst.nircam.f150w']],
     ['jades', 1536, ['jwst.nircam.f200w', 'jwst.nircam.f150w', 'jwst.nircam.f115w']],
   ] as const) {
+    if (process.env.FIELD_ONLY && !process.env.FIELD_ONLY.split(',').includes(name)) continue;
+    const pitch = name === 'primer' || name === 'cosmos' ? 0.0312 : 0.03;
     const catalogue = fieldTable(ids, []);
     const cone = projectCone({
       width: n,
       height: n,
       eye: [0, 0, 101],
       rotation: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
-      focal: 206264.806 / 0.03,
+      focal: 206264.806 / pitch,
       density: 1,
       seed: 534567,
     });
@@ -34,7 +40,7 @@ try {
     table.set(catalogue);
     table[catalogue.length + 3] = localBytes / 16;
     table.set(cone, catalogue.length + localBytes / 4);
-    const file = (process.env.OUT ?? '/tmp') + '/' + name + '.raw';
+    const file = (process.env.OUT ?? tmpdir()) + '/' + name + '.raw';
     fs.writeFileSync(file, '');
     await page.exposeFunction(name, (b: string) =>
       fs.appendFileSync(file, Buffer.from(b, 'base64')),
@@ -44,7 +50,7 @@ try {
       `
  @group(0) @binding(20) var<storage,read_write> out_field: array<vec3f>;
  @compute @workgroup_size(8,8) fn sample_field(@builtin(global_invocation_id) i:vec3u) {
-   out_field[i.y*${n}u+i.x]=.0009*cone_field(vec2f(i.xy)+.5,.03,1);
+   out_field[i.y*${n}u+i.x]=${pitch * pitch}*cone_field(vec2f(i.xy)+.5,${pitch},1);
  }`;
     await page.evaluate(
       async ({ code, n, name, data }) => {

@@ -125,6 +125,32 @@ fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
 // Indirect lists in the unlensed image plane. Lens deflection moves the
 // lookup point, never the galaxy. Source profiles are integrated before
 // the common telescope and detector passes.
+struct ConeSource {
+  pos: vec4f,
+  axes: vec4f,
+  source: vec4f,
+  shape: vec4f,
+}
+
+fn cone_source(base:u32, header:vec4f, entry:u32) -> ConeSource {
+  let j = base+u32(header.z+field[base+entry/4u][entry%4u]);
+  let pos = field[j];
+  let idx = u32(pos.w);
+  return ConeSource(pos,field[j+1u],field[idx],field[idx+1u]);
+}
+
+fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
+  let pos = hit.pos;
+  let axes = hit.axes;
+  let source = hit.source;
+  let delta = pixel-pos.xy;
+  let d2 = dot(delta,delta)/(axes.w*axes.w);
+  if (d2>=1.) { return vec3f(0); }
+  let uv = pitch*vec2f(dot(delta,axes.xy),dot(delta,vec2f(-axes.y,axes.x)));
+  let profile = field_profile(uv,source.w*pos.z,hit.shape,pitch,axes.z);
+  return (1.-smoothstep(.8,1.,d2))*pos.z*pos.z*source.rgb*profile;
+}
+
 fn cone_field(pixel:vec2f, pitch:f32, density:f32) -> vec3f {
   let base = u32(field[3].w+field[u32(field[3].w)].w);
   let header = field[base];
@@ -134,18 +160,7 @@ fn cone_field(pixel:vec2f, pitch:f32, density:f32) -> vec3f {
   let bin = field[base+1u+u32(cell.x+header.x*cell.y)];
   var sky = vec3f(0);
   for(var i=0u;i<u32(bin.y);i++){
-    let entry = u32(bin.x)+i;
-    let j = base+u32(header.z+field[base+entry/4u][entry%4u]);
-    let pos = field[j];
-    let axes = field[j+1u];
-    let delta = pixel-pos.xy;
-    let d2 = dot(delta,delta)/(axes.w*axes.w);
-    if (d2>=1.) { continue; }
-    let idx = u32(pos.w);
-    let source = field[idx];
-    let uv = pitch*vec2f(dot(delta,axes.xy),dot(delta,vec2f(-axes.y,axes.x)));
-    let profile = field_profile(uv,source.w*pos.z,field[idx+1u],pitch,axes.z);
-    sky += (1.-smoothstep(.8,1.,d2))*pos.z*pos.z*source.rgb*profile;
+    sky += cone_light(cone_source(base,header,u32(bin.x)+i),pixel,pitch);
   }
   return mix(mean,sky,header.w);
 }
@@ -423,8 +438,11 @@ fn scene_background_sky(
     i_bg = void_sky + web_col * (pow(0.45 * web_inf + 0.55 * web_mid, 1.65) * min(dens_eff, 1.35));
 
     // D4 uses measured apparent counts at the default Scene density.
-    let resolved = cone_field(source_pixel,sqrt(obs.flux_cfg.x),dens_eff/.35);
-    i_bg += mix(field[3].rgb*(dens_eff/.35),resolved,u_sky.sky_fx_cfg.z);
+    if (u_sky.sky_fx_cfg.z > .5) {
+      i_bg += telescope_flux[u32(p_px.y)*u32(obs.screen_cfg.x)+u32(p_px.x)].xyz;
+    } else {
+      i_bg += cone_field(source_pixel,sqrt(obs.flux_cfg.x),dens_eff/.35);
+    }
     // Optional scene population for arcminute fields. Keep this in angular sky coordinates
     // before foreground attenuation, PSF, detector and all presentation.
     if (u_sky.sky_fx_cfg.x > .5) {

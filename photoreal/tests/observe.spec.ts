@@ -44,7 +44,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   await expect(page.locator('.body-camera strong')).toHaveText('SDSS');
   await click('Browse library');
   await page.locator('.og-table button').filter({hasText:'Hubble'}).first().click();
-  // A slow frame may replace the GPU between the picker and the fence.
+  // Allow for device loss between the picker and the fence.
   await page.waitForFunction(async()=>{
     const renderer=window.__galaxyRenderer;
     if (!renderer?.ready || window.__galaxyViewer?.getState().camera.deviceId!=='hst_acs') return false;
@@ -305,4 +305,58 @@ test('Galaxy experimental flags survive Copy permalink and can be disabled indep
   await check(true, false);
   await toggle('g1b');
   await check(false, false);
+});
+
+test('full-quality display survives zoom and device round trips', async ({page}) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({width: 640, height: 480});
+  await page.goto('/');
+  await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry);
+  const result = await page.evaluate(async () => {
+    const viewer = window.__galaxyViewer!;
+    const renderer = window.__galaxyRenderer!;
+    const canvas = document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!;
+    const {camera, params, obs} = viewer.getState();
+    viewer.setObs({freezeDetectorNoise: true, autoExposure: false, exposureProgram: undefined});
+    const zoom = 1.15;
+    async function frame(reference = false) {
+      await renderer.waitForGpuIdle();
+      // Copy synchronously, before WebGPU expires the current drawable.
+      renderer.render(params, camera, obs, false, false, false, undefined, undefined, reference);
+      if (canvas.width !== innerWidth || canvas.height !== innerHeight ||
+          renderer.telemetry.gpuTier !== 0 || renderer.telemetry.catalogueReduced)
+        throw Error('Reduced display frame');
+      const copy = document.createElement('canvas');
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      const ctx = copy.getContext('2d')!;
+      ctx.drawImage(canvas, 0, 0);
+      const rgba = ctx.getImageData(0, 0, copy.width, copy.height).data;
+      if (!rgba.some((v,i) => i % 4 !== 3 && v > 10)) throw Error('Empty display');
+      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', rgba))).join('.');
+    }
+    viewer.setCamera({zoom});
+    const initial = await frame(true);
+    for (let i = 1; i <= 10; i++) {
+      viewer.setCamera({zoom: zoom / (1 + i / 3)});
+      await renderer.waitForGpuIdle();
+      renderer.render(params, camera, obs);
+    }
+    viewer.setCamera({zoom});
+    const restored = await frame();
+    async function switchTo(survey: 'sdss_opt' | 'hst_true_halpha', device: string) {
+      viewer.setSurveyPreset(survey);
+      while (camera.deviceId !== device) await new Promise(requestAnimationFrame);
+    }
+    await switchTo('sdss_opt', 'sdss_2p5m');
+    const sdss = await frame(true);
+    await switchTo('hst_true_halpha', 'hst_acs');
+    const hst = await frame();
+    await switchTo('sdss_opt', 'sdss_2p5m');
+    const switched = await frame();
+    return {initial, restored, sdss, hst, switched};
+  });
+  expect(result.restored).toBe(result.initial);
+  expect(result.hst).not.toBe(result.sdss);
+  expect(result.switched).toBe(result.sdss);
 });

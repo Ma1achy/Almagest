@@ -20,8 +20,7 @@ export function devicePlan(adapter: GPUAdapter, pressure: number) {
     if (l[name as keyof typeof minimum] < required) throw new Error(`Graphics limit ${name} requires ${required}`);
   }
   const storage = Math.min(l.maxBufferSize, l.maxStorageBufferBindingSize, TARGET_MAX_TILE_PAIRS * 4);
-  const fallback = adapter.info?.isFallbackAdapter || (adapter as GPUAdapter & {isFallbackAdapter?: boolean}).isFallbackAdapter;
-  const tier = Math.max(pressure, fallback || storage < 64 << 20 ? 2 : storage < 128 << 20 ? 1 : 0);
+  const tier = pressure;
   const optional: GPUFeatureName[] = ['timestamp-query', 'float32-blendable'];
   return {
     tier,
@@ -105,8 +104,8 @@ export class Lease {
 
   mapFailed() {
     // A lost device rejects pending maps too. Let its loss notification win
-    // before treating a rejection as evidence that the scene is too large.
-    setTimeout(() => { if (this.active) this.fail(new MemoryPressure('Readback mapping failed')); }, 50);
+    // before reconnecting at the same quality after a map error.
+    setTimeout(() => { if (this.active) this.fail(new Error('Readback mapping failed')); }, 50);
   }
 
   scope<T>(label: string, create: () => T): T {
@@ -148,34 +147,6 @@ export class GpuContext {
   private pressure = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private fault?: Fault;
-  private slowFrames = 0;
-  private costs: number[] = [];
-  private level = 0;
-  private fastWindows = 0;
-  // Leave time for input, compositing and scheduling at 60/30 Hz.
-  private readonly mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-  private readonly budgetMs = this.mobile ? 26 : 13;
-
-  get renderScale() { return 0.8 ** this.level; }
-
-  private sample(cost: number) {
-    // Average adjacent completions (some browsers deliver fences in batches).
-    // Cap isolated compilation spikes and require sustained headroom to grow.
-    this.costs.push(Math.min(cost, this.budgetMs * 6));
-    if (this.costs.length < 8) return;
-    const ratio = this.costs.reduce((a,b) => a+b, 0) / (8 * this.budgetMs);
-    this.costs.length = 0;
-    this.fastWindows = ratio < .52 ? this.fastWindows + 1 : 0;
-    const previous = this.level;
-    if (ratio > 1.12) this.level = Math.min(this.mobile ? 3 : 7, this.level + (ratio > 2 ? 2 : 1));
-    if (this.fastWindows >= 6 && this.level) this.level--;
-    if (this.level !== previous) {
-      this.fastWindows = 0;
-      this.timingEpoch++;
-    }
-  }
-  private lastCompletionMs = 0;
-  private timingEpoch = 0;
   private reducedFeatures = false;
   private reason = '';
 
@@ -206,8 +177,6 @@ export class GpuContext {
   setPaused(paused: boolean) {
     if (paused === this.paused) return;
     this.paused = paused;
-    this.costs.length = 0;
-    this.timingEpoch++;
     if (!paused && this.phase === 'reconnecting' && !this.timer) void this.connect();
     this.onChange();
   }
@@ -255,7 +224,7 @@ export class GpuContext {
       if (!current()) return;
       if (!adapter) throw new Error('No graphics adapter available');
       if (this.fault === 'limits') throw new Error('Graphics limit maxComputeWorkgroupStorageSize');
-      const {tier, descriptor} = devicePlan(adapter, this.fault === 'fallback' ? 2 : this.pressure);
+      const {tier, descriptor} = devicePlan(adapter, this.pressure);
       if (this.reducedFeatures) descriptor.requiredFeatures = [];
       const device = await adapter.requestDevice(descriptor).catch(error => {
         if (current()) this.reducedFeatures = true;
@@ -264,10 +233,6 @@ export class GpuContext {
       if (!current()) { device.destroy(); return; }
       this.lease = new Lease(device, tier, fail);
       this.frames = 0;
-      this.lastCompletionMs = 0;
-      this.level = 0;
-      this.fastWindows = 0;
-      this.costs.length = 0;
       device.addEventListener('uncapturederror', event => {
         event.preventDefault();
         fail(event.error instanceof GPUOutOfMemoryError ? new MemoryPressure('GPU allocation') : event.error.message);
@@ -303,14 +268,14 @@ export class GpuContext {
       this.forceSdr = true;
       this.downgrade('Extended range unavailable — using SDR.');
     }
-    if (error instanceof MemoryPressure || error instanceof RangeError || /out of memory/i.test(message)) {
+    if (error instanceof MemoryPressure || /out of memory/i.test(message) ||
+        (error instanceof RangeError && /memory pressure|allocation|array buffer|typed array length/i.test(message))) {
       this.pressure = Math.min(2, (this.lease?.tier ?? this.pressure) + 1);
       this.reason = message || 'Memory pressure';
     }
     this.recoveryCount++;
     console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);
     this.release();
-    this.slowFrames = 0;
     if (++this.failures > 3) {
       this.phase = 'failed';
       this.status(`Graphics unavailable. ${message}`, () => {
@@ -332,39 +297,13 @@ export class GpuContext {
     this.onChange();
   }
 
-  // GPU timings include time spent preparing an offscreen capture on the
-  // main thread. A quality change here would destroy the pending map.
-  beginReadback() {
-    this.timingEpoch++;
-    this.costs.length = 0;
-    this.slowFrames = 0;
-  }
-
-  submitted(done: Promise<void>, cpuMs = 0, settling = false) {
+  submitted(done: Promise<void>) {
     const lease = this.lease!;
-    const start = performance.now();
-    const cold = this.frames === 0;
-    const epoch = this.timingEpoch;
-    void done.then(async () => {
-      lease.check();
-      // Queue fences include all earlier submissions. Charge a shared stall
-      // (e.g. cold pipeline compilation) only once across in-flight frames,
-      // before waiting for validation scopes that may include later work.
-      const end = performance.now();
-      const elapsed = end - Math.max(start, this.lastCompletionMs);
-      this.lastCompletionMs = end;
-      await lease.settled();
-      return elapsed;
-    }).then(elapsed => {
+    void done.then(() => lease.settled()).then(() => {
       if (!lease.active) return;
       this.frames++;
       this.failures = 0;
       this.status('');
-      // Capture still waits for the fence and validation, and handles real failures.
-      if (cold || settling || this.captureMode || this.paused || epoch !== this.timingEpoch) return;
-      this.sample(Math.max(cpuMs, elapsed));
-      this.slowFrames = elapsed > 900 ? this.slowFrames + 1 : 0;
-      if (this.slowFrames >= 2 && lease.tier < 2) lease.fail(new MemoryPressure('Slow graphics frames'));
     }, lease.fail);
   }
 
@@ -373,10 +312,9 @@ export class GpuContext {
       case 'destroy': this.lease?.device.destroy(); return;
       case 'hdr': this.forceSdr = true; this.downgrade('Extended range unavailable — using SDR.'); this.onChange(); return;
       case 'heap': this.fail(new RangeError('Catalogue allocation failed')); return;
-      case 'slow': if (!this.captureMode) this.fail(new MemoryPressure('Slow graphics frames')); return;
-      case 'oom': case 'map':
-        this.fail(new MemoryPressure({oom: 'GPU memory pressure', map: 'Readback mapping failed'}[fault]));
-        return;
+      case 'slow': return;
+      case 'map': this.fail(new Error('Readback mapping failed')); return;
+      case 'oom': this.fail(new MemoryPressure('GPU memory pressure')); return;
       default: this.fault = fault; this.fail('Graphics device lost');
     }
   }

@@ -1742,7 +1742,7 @@ export class CameraStarfieldRefiner {
     }
 
     const poseKey = !collectDebug
-      ? `${camera.mode ?? 'orbit'}:${camera.inclDeg}:${camera.azDeg}:${camera.paDeg}:${camera.winding}:${camera.zoom}:${camera.width}x${camera.height}:${camera.orbitDistance}:${camera.panGal[0]},${camera.panGal[1]},${camera.panGal[2]}:${camera.flyPos?.[0] ?? 0},${camera.flyPos?.[1] ?? 0},${camera.flyPos?.[2] ?? 0}:${camera.flyQuat?.[0] ?? 0},${camera.flyQuat?.[1] ?? 0},${camera.flyQuat?.[2] ?? 0},${camera.flyQuat?.[3] ?? 1}:${camera.fovYDeg ?? 55}:${camera.nearClip ?? 0.015}:${weightStartIdx}:${maxDynamicSlots}`
+      ? `${camera.mode ?? 'orbit'}:${camera.inclDeg}:${camera.azDeg}:${camera.paDeg}:${camera.winding}:${camera.zoom}:${cameraScalePx(camera)}:${cameraFocalPx(camera)}:${camera.width}x${camera.height}:${camera.orbitDistance}:${camera.panGal[0]},${camera.panGal[1]},${camera.panGal[2]}:${camera.flyPos?.[0] ?? 0},${camera.flyPos?.[1] ?? 0},${camera.flyPos?.[2] ?? 0}:${camera.flyQuat?.[0] ?? 0},${camera.flyQuat?.[1] ?? 0},${camera.flyQuat?.[2] ?? 0},${camera.flyQuat?.[3] ?? 1}:${camera.fovYDeg ?? 55}:${camera.nearClip ?? 0.015}:${weightStartIdx}:${maxDynamicSlots}`
       : '';
     if (
       poseKey !== '' &&

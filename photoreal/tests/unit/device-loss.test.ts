@@ -24,6 +24,7 @@ function fakeAdapter() {
     features: new Set(['timestamp-query']),
     limits: {maxTextureDimension2D: 8192, maxBufferSize: 256 << 20, maxStorageBufferBindingSize: 128 << 20},
   };
+  Object.assign(device, {limits: adapter.limits});
   return {adapter, device, lost};
 }
 
@@ -120,7 +121,7 @@ it('selects compatible features and limits and caps canvas allocations', () => {
   const a = adapter as unknown as GPUAdapter;
   expect(devicePlan(a, 0).descriptor.requiredFeatures).toEqual(['timestamp-query']);
   Object.assign(adapter, {isFallbackAdapter:true});
-  expect(devicePlan(a, 0).tier).toBe(2);
+  expect(devicePlan(a, 0).tier).toBe(0);
   Object.assign(adapter.limits,{maxStorageBufferBindingSize: 48 << 20});
   expect(devicePlan(a, 0).descriptor.requiredLimits.maxStorageBufferBindingSize).toBe(48 << 20);
   const {width,height} = viewport(20000, 14000, a.limits, 2);
@@ -158,7 +159,7 @@ it('destroys failed maps and ignores a stale map rejection', async () => {
   expect(fail).toHaveBeenCalledOnce();
 });
 
-it.each(['heap','oom','slow','map'] as const)('reduces quality after %s pressure', async kind => {
+it.each(['heap','oom'] as const)('reduces quality after %s pressure', async kind => {
   const {owner,notice} = harness();
   await owner.connect();
   owner.inject(kind);
@@ -226,7 +227,7 @@ it('counts a shared queue stall only once so a cold start cannot downgrade the c
   expect(owner.lease).toBe(lease);
 });
 
-it('ignores sleeping time but backs off after two long foreground frames', async () => {
+it('preserves full quality across sleeping and repeated slow foreground frames', async () => {
   const {owner} = harness();
   await owner.connect();
   for (const sleep of [true, false, false]) {
@@ -240,7 +241,7 @@ it('ignores sleeping time but backs off after two long foreground frames', async
     await vi.advanceTimersByTimeAsync(1);
   }
   await vi.advanceTimersByTimeAsync(250);
-  expect(owner.lease!.tier).toBe(1);
+  expect(owner.lease!.tier).toBe(0);
 });
 
 it('selects a smaller sort variant and SDR after pipeline faults', async () => {
@@ -330,28 +331,6 @@ it('reports the catalogue sent to readback and warns about caps even at tier zer
   expect(renderer.telemetry).toMatchObject({requestedStars: 8400, actualStars: 8400, catalogueReduced: false});
 });
 
-it('keeps pending readbacks alive when display timings include a capture', async () => {
-  const {owner} = harness();
-  await owner.connect();
-  owner.submitted(Promise.resolve());
-  await vi.advanceTimersByTimeAsync(1);
-  const stall = async (capture:boolean) => {
-    const done = deferred<void>();
-    owner.submitted(done.promise);
-    if (capture) owner.beginReadback();
-    await vi.advanceTimersByTimeAsync(1000);
-    done.resolve();
-    await vi.advanceTimersByTimeAsync(1);
-  };
-  await stall(true);
-  expect(owner.phase).toBe('ready');
-  await stall(false);
-  expect(owner.phase).toBe('ready');
-  await stall(false);
-  expect(owner.phase).toBe('reconnecting');
-  owner.close();
-});
-
 it.each([false,true])('responds to sustained batched fences without losing the device (capture=%s)', async capture => {
   vi.stubEnv('VITE_ROSSE_CAPTURE', capture ? '1' : '0');
   const {owner} = harness();
@@ -367,24 +346,56 @@ it.each([false,true])('responds to sustained batched fences without losing the d
     pair.resolve();
     await vi.advanceTimersByTimeAsync(1);
   }
-  expect(owner.renderScale).toBeCloseTo(capture ? 1 : .64);
+  expect(owner.telemetry).toMatchObject({gpuTier: 0, reducedFeatures: false, recoveryCount: 0});
   expect(owner.lease).toBe(lease);
   for (let i = 0; i < 96; i++) {
-    owner.submitted(Promise.resolve(), 3);
+    owner.submitted(Promise.resolve());
     await vi.advanceTimersByTimeAsync(1);
   }
-  expect(owner.renderScale).toBe(1);
+  expect(owner.telemetry).toMatchObject({gpuTier: 0, reducedFeatures: false, recoveryCount: 0});
   owner.close();
 });
 
-it('excludes readback and full-resolution settle frames from interactive pressure', async () => {
+it('ignores slow-frame fault injection and retries map failures at full quality', async () => {
   const {owner} = harness();
   await owner.connect();
-  for (let i = 0; i < 24; i++) {
-    owner.submitted(Promise.resolve(), 90, i >= 12);
-    if (i < 12) owner.beginReadback();
-    await vi.advanceTimersByTimeAsync(1);
-  }
-  expect(owner.renderScale).toBe(1);
+  owner.inject('slow');
+  expect(owner.telemetry.recoveryCount).toBe(0);
+  owner.inject('map');
+  await vi.runAllTimersAsync();
+  expect(owner.telemetry).toMatchObject({gpuTier: 0, reducedFeatures: false, recoveryCount: 1});
   owner.close();
+});
+
+it('keeps full viewport, tier and catalogue while scrubbing through slow frames', async () => {
+  vi.stubGlobal('document', {getElementById: () => null});
+  harness();
+  const render = vi.fn();
+  class Resources {
+    static createHierarchy() { return {}; }
+    build() {}
+    dispose() {}
+    render = render;
+  }
+  const owner = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);
+  await owner.init();
+  const {params, camera, obs} = defaultSessionState(1920, 1080);
+  const lease = owner.gpu.lease;
+  for (const zoom of [1, .5, .25, .125, .25, .5, .75, 1, 1, 1]) {
+    camera.zoom = zoom;
+    owner.render(params, camera, obs, false, false, true);
+    const [actual, view] = render.mock.calls.at(-1)!;
+    expect(actual).toEqual(params);
+    expect(view).toEqual(camera);
+    const fence = deferred<void>();
+    owner.gpu.submitted(fence.promise);
+    await vi.advanceTimersByTimeAsync(1100);
+    fence.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(owner.gpu.lease).toBe(lease);
+    expect(owner.telemetry).toMatchObject({
+      renderScale: 1, gpuTier: 0, recoveryCount: 0, reducedFeatures: false, catalogueReduced: false,
+    });
+  }
+  owner.gpu.close();
 });

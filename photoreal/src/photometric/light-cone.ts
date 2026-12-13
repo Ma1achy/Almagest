@@ -41,6 +41,11 @@ export interface Pointing {
   density: number;
 }
 
+// Reuse projection storage across synchronous calls. The returned packed
+// table owns its bytes, so a later pointing cannot mutate an earlier one.
+let records = new Float32Array(65536);
+let bounds = new Uint32Array(records.length / 2);
+
 export function projectCone({ width, height, focal, rotation: r, eye, seed, density }: Pointing) {
   const pitch = arcsec / focal;
   // Transition to the integrated extragalactic light for wide angles.
@@ -53,9 +58,13 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
   if (fade === 0 || density <= 0) return new Float32Array(4);
   const nx = Math.ceil(width / tile),
     ny = Math.ceil(height / tile);
-  const bins: number[][] = Array.from({ length: nx * ny }, () => []);
-  const objects: number[] = [];
-  let words = 4 * (1 + bins.length);
+  const first = 1 + nx * ny;
+  let words = 4 * first;
+  if (words > coneBytes / 4) return new Float32Array(4);
+  const counts = new Uint32Array(nx * ny);
+  let used = 0;
+  let state = 0;
+  const random = () => mix((state = (state + 0x9e3779b9) | 0)) / 4294967296;
   const ex = eye[0]!,
     ey = eye[1]!,
     ez = eye[2]!;
@@ -85,24 +94,53 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
       Math.abs(lat) + span >= Math.PI / 2
         ? Math.PI
         : Math.asin(Math.min(1, Math.sin(span) / Math.cos(lat)));
+    const cl = Math.cos(lon), sl = Math.sin(lon);
     for (let i = low; i <= high; i++) {
       const south = i * step - Math.PI / 2;
       const z0 = Math.sin(south),
         dz = Math.sin(south + step) - z0;
       const n = Math.max(1, Math.round((2 * Math.PI * dz) / (step * step)));
       const da = (2 * Math.PI) / n;
-      const start = Math.floor((lon - dl) / da),
+      let start = Math.floor((lon - dl) / da),
         end = Math.min(start + n - 1, Math.floor((lon + dl) / da));
+      // Clip each latitude strip against both image axes before drawing
+      // random samples. Linearise longitude about the central meridian.
+      // Bound the remainder by R*delta²/2, plus half a strip in latitude.
+      // Near a pole keep the original full range (including seam wrapping).
+      if (dl + da < .05) {
+        const delta = dl + da;
+        const mid = south + step / 2;
+        const rho = R * Math.cos(mid);
+        const x = rho * cl - ex, y = rho * sl - ey, z = R * Math.sin(mid) - ez;
+        const pair = 2 * chi / arcsec;
+        const depth = d + R * (span + step + delta) + pair;
+        // Include the largest 5.5 Re profile, the pixel kernel and a
+        // possible companion. Pad for float32 camera basis rounding.
+        const margin = R * (step + delta * delta) * .51 + pair +
+          Math.max(3.25 * depth / focal, 5.5 * 1.65 * chi / arcsec) + 1e-6 * R;
+        for (let axis = 0; axis <= 3; axis += 3) {
+          const a = r[axis]!, b = r[axis + 1]!;
+          const centre = a * x + b * y + r[axis + 2]! * z;
+          const slope = rho * (b * cl - a * sl);
+          const limit = margin + (axis === 0 ? width : height) * depth / (2 * focal);
+          if (Math.abs(slope) < 1e-10) {
+            if (Math.abs(centre) > limit) end = start - 1;
+            continue;
+          }
+          const origin = lon - centre / slope;
+          const reach = limit / Math.abs(slope);
+          start = Math.max(start, Math.floor((origin - reach) / da));
+          end = Math.min(end, Math.floor((origin + reach) / da));
+        }
+      }
       const expected = rate * dz * da * density;
       for (let j = start; j <= end; j++) {
-        const cell = mix(
+        state = mix(
           seed ^
             Math.imul(i, 73856093) ^
             Math.imul((j + n) % n, 19349663) ^
             Math.imul(indices[0]!, 83492791),
         );
-        let state = cell;
-        const random = () => mix((state += 0x9e3779b9)) / 4294967296;
         const count = Math.floor(expected + random());
         for (let k = 0; k < count; k++) {
           let u = z0 + dz * random(),
@@ -147,41 +185,61 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
             const ax = -Math.sin(phi) * east - u * Math.cos(phi) * north;
             const ay = Math.cos(phi) * east - u * Math.sin(phi) * north;
             const az = (rho / R) * north;
-            const theta = Math.atan2(
-              ax * r[3]! + ay * r[4]! + az * r[5]!,
-              ax * r[0]! + ay * r[1]! + az * r[2]!,
-            );
-            const id = objects.length / 4;
-            objects.push(px, py, scale, idx, Math.cos(theta), Math.sin(theta), phase, support);
-            words += 8;
-            for (
-              let v = Math.max(0, Math.floor((py - support) / tile));
-              v <= Math.min(ny - 1, Math.floor((py + support) / tile));
-              v++
-            )
-              for (
-                let h = Math.max(0, Math.floor((px - support) / tile));
-                h <= Math.min(nx - 1, Math.floor((px + support) / tile));
-                h++
-              ) {
-                if (++words > coneBytes / 4) return new Float32Array(4);
-                bins[v * nx + h]!.push(id);
-              }
+            const tx = ax * r[0]! + ay * r[1]! + az * r[2]!;
+            const ty = ax * r[3]! + ay * r[4]! + az * r[5]!;
+            const length = Math.sqrt(tx * tx + ty * ty);
+            const left = Math.max(0, Math.floor((px - support) / tile));
+            const right = Math.min(nx - 1, Math.floor((px + support) / tile));
+            const top = Math.max(0, Math.floor((py - support) / tile));
+            const bottom = Math.min(ny - 1, Math.floor((py + support) / tile));
+            words += 8 + (right - left + 1) * (bottom - top + 1);
+            if (words > coneBytes / 4) return new Float32Array(4);
+            if (used === records.length) {
+              const larger = new Float32Array(used * 2);
+              larger.set(records);
+              records = larger;
+              const boxes = new Uint32Array(used);
+              boxes.set(bounds);
+              bounds = boxes;
+            }
+            // Keep the original double-precision bin decisions even when
+            // a projected coordinate rounds across an edge in float32.
+            const box = used / 2;
+            bounds[box] = left;
+            bounds[box + 1] = right;
+            bounds[box + 2] = top;
+            bounds[box + 3] = bottom;
+            records[used++] = px;
+            records[used++] = py;
+            records[used++] = scale;
+            records[used++] = idx;
+            records[used++] = length ? tx / length : 1;
+            records[used++] = length ? ty / length : 0;
+            records[used++] = phase;
+            records[used++] = support;
+            for (let v = top; v <= bottom; v++)
+              for (let h = left; h <= right; h++) counts[v * nx + h]!++;
           }
         }
       }
     }
   }
-  const first = 1 + bins.length;
-  let at = 4 * first + objects.length;
+  // Prefix counts into write cursors, then scatter in catalogue order.
+  let at = 4 * first + used;
   const data = new Float32Array(words);
   data.set([nx, ny, first, fade * fade * (3 - 2 * fade)]);
-  data.set(objects, 4 * first);
-  bins.forEach((bin, i) => {
-    data.set([at, bin.length], 4 + 4 * i);
-    data.set(bin, at);
-    at += bin.length;
-  });
+  data.set(records.subarray(0, used), 4 * first);
+  for (let i = 0; i < counts.length; i++) {
+    const size = counts[i]!;
+    data[4 + 4 * i] = counts[i] = at;
+    data[5 + 4 * i] = size;
+    at += size;
+  }
+  for (let box = 0; box < used / 2; box += 4) {
+    for (let v = bounds[box + 2]!; v <= bounds[box + 3]!; v++)
+      for (let h = bounds[box]!; h <= bounds[box + 1]!; h++)
+        data[counts[v * nx + h]!++] = box / 2;
+  }
   return data;
 }
 const radii = cohorts.flat().map((s) => s.re);

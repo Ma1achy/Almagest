@@ -1,5 +1,208 @@
 # Measuring the photoreal deep field
 
+## Round four — sky colour and the bright population
+
+### Why XDF has red noise
+
+The round-three sheet combined F814W, F606W and F435W as RGB, with
+identical nMgy scaling. Its central 900² model patch already had nearly
+the correct **linear** standard deviations (36.64, 13.20, 21.21 versus
+36.58, 13.00, 21.24 in 10⁻⁶ nMgy per 30 mas pixel). The discrepancy
+was in the origin of signed flux. The survey was median subtracted
+including galaxies. The simulated blank sky was close to zero, while
+masked survey means were −2.88, −1.96, −1.19. The shared clip made
+more of every positive noise excursion visible, especially F814W.
+The original survey medians were +13.11, +1.15 and +0.63 before sky
+subtraction. A larger sky background in the raw red image alone cannot
+explain the display difference.
+
+[Illingworth et al. 2013, tables 3 and 4](https://arxiv.org/pdf/1305.1931)
+give the following checks in RGB order. Use a 0.35″ diameter aperture
+(109 discrete pixels). Divide 10^(0.4 × (22.5 − m₅)) by five for its
+1σ flux. The independent-pixel equivalent divides again by √109.
+
+| ACS | ks | exposures in stack | 5σ AB | aperture σ | independent σ | detector estimate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| F814W | 50.8 | 362 | 29.1 | 458 | 43.9 | 56.6 |
+| F606W | 174.4 | 286 | 30.3 | 152 | 14.5 | 14.9 |
+| F435W | 152.4 | 164 | 29.8 | 240 | 23.0 | 20.4 |
+
+For a sensitivity check use σ = 0.6 × 10^(0.4 × (22.5 − ZP)) ×
+√((sky + dark)/t + N × RN²/t²) nMgy. The 0.6 is the output/native
+linear pixel ratio for a point drop. Effective throughput is already
+in AB zeropoints 25.937, 26.489, 25.652. The mosaics are in e⁻/s,
+so applying an additional DN gain or throughput would double count.
+Use [ACS handbook table 9.1](https://hst-docs.stsci.edu/acsihb/chapter-9-exposure-time-calculations/9-2-determining-count-rates-from-sensitivities)
+average skies of 0.1036, 0.1288, 0.0308 e⁻/s/native pixel as proxies,
+assuming 0.006 dark and 4.5 e⁻ per read. These are illustrative,
+especially for F814W where using all stack reads overstates local
+coverage. Rates vary with epoch and pointing. XDF corrected post-SM4
+CTE degradation. Residual read, transfer and resampling correlations
+enter the measured spectrum and aperture variance. No single CTE gain
+is identifiable from a coadd. The point kernel (pixfrac zero) explains
+the relatively flat XDF spectrum. The measured aperture σ divided by
+(√109 × pixel σ) is 1.24, 1.20, 1.14 in the survey crop,
+including confusion. The shorter integration and lower sensitivity
+than F606W both make F814W visibly noisier.
+
+### Comparison pipeline
+
+The scene shader returns linear light. The survey comparison adds
+detector noise and sky subtraction outside the shader. Keep the camera
+gain, linear sky and display weights unchanged. Use a source veto in
+all available bands (σ=4 px blur, 3 robust σ cut, 21 px maximum filter).
+Estimate the signed residual left by median subtraction including
+unresolved wings. Fit the mean after winsorising the 10% tails within
+each survey, then average surveys equally by filter and sampling family.
+For the common NIRCam short-wave triplet, pool in units of local
+linear noise because CEERS and JADES have different detection limits.
+Restore the mean calibration depth for the JADES sheet. PRIMER and
+COSMOS-Web have distinct filter sets and use their own fitted offsets.
+Shift the masked simulation mean before stretching. This empirical
+correction includes the effects of the catalogue cutoff and crowding.
+It is specific to the comparison pipeline.
+
+Use the science mosaics to preserve the negative tail and apply the
+same release rendering to both halves. Smooth at σ=1 px, multiply each
+channel by asinh(y / 0.000032) / (4.8 y) with y the channel mean
+floored at 10⁻¹⁰ nMgy, clip to [0,1] and truncate to bytes. Publicity
+JPEGs have no uniform calibrated inverse stretch. These measurements
+describe the shared stretch, not the individual press teams' edits.
+Black is Rec.709 weighted byte luminance, chroma is max minus min and
+red fraction requires strictly greater R than both other channels.
+For two-band CANDELS use equal-weight luminance, absolute difference
+and R>G. Duplicate G into B only for viewing.
+
+### Sampling and reproduction
+
+Run from photoreal with OUT set to a fresh scratch folder, F to
+segmented/fields and R to the output directory. The feedback folder
+includes the MAST URL inventory, strip, WCS alignment and exposure
+helpers. Run strips.py, align.py and exposures.py in OUT. Download
+the three XDF 30 mas science FITS in sources.json as 814.fits,
+606.fits and 435.fits there. Use NumPy, SciPy, Pillow and Astropy.
+
+```sh
+OUT="$OUT" node_modules/.bin/vite-node tools/field-render.ts
+python3 tools/field-population.py "$F" "$OUT" "$R"
+python3 "$R/summarize.py" "$R"
+python3 tools/field-compare.py "$F" "$R" "$OUT" > "$R/statistics.txt"
+```
+
+Sample disjoint 192² tiles across the full HUDF/XDF footprint and
+in central strips of CANDELS COSMOS, UDS, EGS, GOODS-N/S, GOODS v2
+N/S and the Abell 2744 and MACS0416 Frontier Fields parallels. The
+independent GOODS reductions overlap CANDELS on the sky. Use the
+segmented JADES DR2, CEERS, PRIMER and COSMOS-Web products. For the
+latter two, align long-wave images by WCS with bilinear interpolation
+at 31.2 mas, which adds covariance. Only a narrow COSMOS-Web overlap
+supports 160² tiles. Convert MJy/sr with pixel solid angle and
+3.631 μJy per nMgy. Reject missing coverage, <40% blank sky or fewer
+than three fully blank 32² subtiles. Split by alternating neighbours
+in geometric mean linear noise. Odd and even tiles share survey
+systematics. This is an internal validation, not a new sky survey.
+
+For each field, fit eight radial bins of the normalised Hann-windowed
+periodogram to Nyquist on the calibration half. Compensate for
+the second application of the Hann window by measuring its response
+on an independent Gaussian noise draw and iterating twice. Generate fresh Fourier
+phases, resample fitted band depths and residual scatter, and add to
+independent crops of the same rendered pointing. Compare with the
+other half. This tests the noise transfer at matched depth. The
+full-size XDF and JADES sheets retain their spatial depth estimates
+from first differences and the detection-scale fit from round three.
+The model never uses real sky pixels as texture.
+
+### Population changes
+
+Keep the five optical census bins. Join the bright extension
+continuously at 23.5 AB and boost noncompact star-forming radii
+by up to 0.12 dex, tapering to zero at 27 AB. Broaden continuum
+slopes to −0.98…0.66, flatten beyond rest 0.8 μm and vary UV
+attenuation including the 2175 Å bump. Vary [O III] strength and
+Hα equivalent width separately from slope. These are phenomenological
+template choices. The two catalogue pointings guided this change.
+
+### Validation against held-out sky
+
+The 600 tiles from 14 survey products include 160 across the full
+10,500² XDF. Half serve as internal validation. The table compares
+equal-weight field means ± field SD with simulated means. Linear
+entries are σ, display entries are RMS about zero. Indices 0, 1 and 2 give
+the R/G/B order for the individual measurements in the feedback CSV.
+The ACS RGB sample comprises two GOODS reductions, two parallels
+and XDF. The NIRCam summary mixes four filter triplets.
+
+| Measurement | ACS survey | ACS model | NIRCam survey | NIRCam model |
+| --- | ---: | ---: | ---: | ---: |
+| Linear σ R | 44.65 ± 24.53 | 45.18 | 30.61 ± 10.16 | 29.29 |
+| Linear σ G | 28.39 ± 13.33 | 28.51 | 40.48 ± 16.82 | 40.05 |
+| Linear σ B | 34.24 ± 14.27 | 33.75 | 105.18 ± 93.70 | 83.90 |
+| Display R | 19.15 ± 11.92 | 18.94 | 18.86 ± 8.46 | 16.95 |
+| Display G | 12.74 ± 6.69 | 12.39 | 23.16 ± 11.04 | 20.94 |
+| Display B | 16.20 ± 8.34 | 15.46 | 36.32 ± 25.34 | 34.89 |
+| Median chroma | 15.55 ± 9.41 | 15.69 | 24.20 ± 15.53 | 23.29 |
+| Median luminance | 4.41 ± 2.95 | 4.75 | 6.21 ± 4.07 | 5.89 |
+| All black % | 21.1 ± 3.4 | 20.7 | 23.5 ± 6.9 | 24.8 |
+| Red dominant % | 27.6 ± 5.7 | 28.1 | 21.6 ± 1.4 | 21.0 |
+| G low/high power | 4.68 ± 2.54 | 4.70 | 167 ± 269 | 199 |
+
+All listed simulation means lie within the respective real field
+ranges. CANDELS two-band means are 32.0% black and 33.1% R>G versus
+29.1% and 34.4% simulated. The single ACS EGS test strip has very
+noisy outliers. NIRCam long-wave interpolation inflates low/high ratios.
+The raw NIRCam R/G sky offsets and ACS p16 luminance and chroma miss
+the field-mean range. Individual fields also have misses. In particular,
+the small COSMOS-Web sample gives a poor estimate of its blue RMS.
+The radial fit misses directional striping visible in PRIMER. Linear
+noise scales as exposure to the −0.28…−0.52 power in the six measured
+ACS field/band pairs and −0.44…−0.51 in JADES. The displayed exponents
+are −0.34…−0.44 and −0.46…−0.52.
+
+### Same-pointing checks
+
+Values below are survey / round three / round four. Noise rows use
+the same central 900² shown on each sheet. Linear ratios are σ ratios.
+The real XDF centre has less red dominance than its wider sample
+(30.3% versus 34.3% on held-out tiles). The new sheet retains some
+excess red there. The sky remains slightly brighter than the central
+reference in both sheets. JADES still lacks the large central spiral
+and bright spheroid seen on the left. These are different realizations.
+
+| Measurement | XDF | JADES |
+| --- | --- | --- |
+| Linear σ R/G | 2.81 / 2.78 / 2.78 | .88 / .88 / .89 |
+| Linear σ B/G | 1.63 / 1.61 / 1.61 | .88 / .87 / .87 |
+| Display RMS R | 9.89 / 12.65 / 10.34 | 5.35 / 7.68 / 5.26 |
+| Display RMS G | 2.75 / 4.40 / 3.01 | 6.44 / 8.56 / 6.26 |
+| Display RMS B | 6.03 / 6.96 / 5.95 | 5.74 / 7.46 / 5.51 |
+| Median chroma | 5 / 8 / 5 | 3 / 8 / 4 |
+| Median luminance | .86 / 2.57 / 1.08 | .58 / 2.50 / .72 |
+| All black % | 29.6 / 15.5 / 26.7 | 36.6 / 14.9 / 32.4 |
+| Red dominant % | 30.3 / 37.5 / 31.9 | 18.8 / 27.4 / 20.8 |
+| Detections at 27.5–28.5 | 273 / 275 / 272 | 149 / 125 / 125 |
+| Median faint radius ″ | .167 / .167 / .190 | .217 / .217 / .167 |
+| Bright detections | 202 / 141 / 148 | 109 / 106 / 134 |
+| Bright radius ≥0.3″ | 105 / 53 / 65 | 53 / 43 / 62 |
+| Bright median q | .686 / .690 / .687 | .666 / .672 / .672 |
+| Bright high n | 30 / 30 / 12 | 21 / 19 / 18 |
+| B−G width p84−p16 | .917 / .596 / .739 | .464 / .570 / .603 |
+| G−R width p84−p16 | .781 / .456 / .788 | .368 / .632 / .544 |
+| Colour correlation | .601 / .395 / .516 | .245 / .640 / .355 |
+| Close pairs % | 56 / 56 / 59 | 65 / 67 / 68 |
+
+Catalogue rows use the full cutouts and the round-three extraction.
+Bright means detection-band magnitude below 26.5. The larger optical
+discs recover some of the missing extended objects but high-n optical
+detections fall. IR colours remain too broad. Faint sizes and pair
+fractions also move away from the reference. These measurements are
+sensitive to crowding and the small number of luminous sources.
+
+Data credit goes to NASA, ESA, CSA, STScI/MAST, G. Illingworth,
+D. Magee and the XDF team, the GOODS, CANDELS and Hubble Frontier
+Fields teams, and the JADES, CEERS, PRIMER and COSMOS-Web collaborations.
+See the feedback directory for the exact release URLs and tile tables.
+
 ## Round three — joint optical and infrared selection
 
 The same sky is visible through all filters. Draw the **union** of F606W

@@ -67,3 +67,23 @@ it('draws a sparse, camera-independent local environment in kpc', () => {
   expect(bright / 100).toBeLessThan(6);
   expect(neighbours(628)).toEqual(neighbours(628));
 });
+
+it('keeps the same ordered sources in a rolled crop after rapid repointing', () => {
+  const view = {
+    ...camera,
+    rotation: new Float32Array([.8, .6, 0, .36, -.48, -.8, -.48, .64, -.6]),
+    eye: [-48.48, 64.64, -60.6],
+  };
+  const crop = sources(view);
+  expect(crop.size).toBeGreaterThan(3000);
+  const wide = sources({ ...view, width: 1200, height: 736 });
+  const inside = [...wide].filter(([, [x, y]]) =>
+    x! >= 210 && x! < 990 && y! >= 110 && y! < 626);
+  expect([...crop.keys()]).toEqual(inside.map(([id]) => id));
+
+  const before = projectCone(view);
+  const copy = before.slice();
+  projectCone(camera);
+  expect(before).toEqual(copy);
+  expect(projectCone(view)).toEqual(copy);
+});

@@ -114,7 +114,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       i_total += local_group(dir_unlens,eye_3d*scale,pitch,t_fg)*omega*smoothstep(0.,.06,dens_raw);
     }
     if (obs.sky_cfg.x>.5 && dens_raw>1e-4 && pitch<1.75) {
-      i_total += u_sky.sky_fx_cfg.z*foreground_stars(dir_unlens,pitch,seed)*omega*(1.0-smoothstep(1.25,1.75,pitch));
+      i_total += foreground_stars(dir_unlens,pitch,seed)*omega*(1.0-smoothstep(1.25,1.75,pitch));
     }
 
     // Galactic cirrus is an Earth-observer foreground that will move to the observing context with the survey foreground.
@@ -152,8 +152,7 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   var i_total = filtered.xyz;
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
-    // Ideal preview uses the expectation of the photon counter.
-    if (u_cam_opt.opt0.y == 0.0) { i_total = stack_preview(p_px); }
+    i_total = detector_image(p_px);
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
       extra_disp_rgb = overlay_lens_critical_line_rgb(p_px);
     }
