@@ -63,6 +63,7 @@ export interface SfComplexHub {
 /** Ragged harmonic supernova/OB-wind cleared ISM superbubble cavity (PHANGS-JWST Lee+23 / Barnes+23). */
 export interface SuperbubbleCavity {
   parentRank?: number;
+  z?: number;
   x: number;
   y: number;
   radius: number;
@@ -713,8 +714,14 @@ export function spiralArmAngleAtR(
   // increment in cot(pitch) in the outer disc.
   const d = Math.max(0, u - .075);
   const shear = smoothstep01(.55, .92, ctx.params.bar) * 2.35 * d * d / (.23 + d);
-  return barTipAngle(ctx, armK) + phaseShiftRad + ctx.winding *
-    (base + shear + ramp * (av.phase + phase - .016 * t));
+  const tip = barTipAngle(ctx, armK);
+  // A one-sided tidal distortion changes the winding of opposing
+  // streams in opposite directions. Use the radial distortion axis
+  // of the disc and leave both the tip position and tangent intact.
+  const lop = ctx.params.lopsidedM1 ?? 0;
+  const drift = lop ? .85 * lop * Math.cos(tip - .6) * smoothstep01(0, .72, u) : 0;
+  return tip + phaseShiftRad + ctx.winding *
+    (base + shear + ramp * (av.phase + phase - .016 * t) + drift);
 
 }
 
@@ -813,6 +820,7 @@ export function evalSpiralPotentialResponse(
   ctx: GalaxyStructureContext,
   r: number,
   phi: number,
+  residuals?: readonly number[],
 ): number {
   if (ctx.armsEff <= 0 || ctx.params.armStrength <= 1e-3) return 0;
   const rInnerCut = 0.20 + ctx.wBar * (Math.max(ctx.params.barLen, 0.25) * 0.90 - 0.20);
@@ -826,8 +834,8 @@ export function evalSpiralPotentialResponse(
   let best = 0;
   for (let k = 0; k < m; k++) {
     const av = ctx.arms[k]!;
-    const phiArm = spiralArmAngleAtR(ctx, k, r, 0.0);
-    const dPhi = ((phi - phiArm) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const dPhi = residuals?.[k] ?? (((phi - spiralArmAngleAtR(ctx, k, r)) %
+      (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
     const outerGate = Math.exp(-Math.max(r - av.rMax, 0) * 1.25);
     const segMod = 1.0 + 0.24 * Math.sin(2.8 * Math.log(Math.max(r, 0.2)) + av.wigglePhase);
     const resp = av.amp * segMod * outerGate * Math.exp(-0.5 * (dPhi / sigPhiOld) ** 2);
@@ -853,7 +861,9 @@ export function evalSpiralResponse(
   r: number,
   phi: number,
   phaseOffsetRad = 0,
+  residuals?: number[],
 ): { ridge: number; spurRidge: number; nearestArm: number; tangentAngle: number } {
+  if (residuals) residuals.length = 0;
   const chi = ctx.winding;
   if (ctx.armsEff <= 0 || ctx.params.armStrength <= 1e-3) {
     return { ridge: 0, spurRidge: 0, nearestArm: 0, tangentAngle: phi + chi * Math.PI * 0.5 };
@@ -870,6 +880,7 @@ export function evalSpiralResponse(
     const av = ctx.arms[k]!;
     const phiArm = spiralArmAngleAtR(ctx, k, r, phaseOffsetRad);
     let dPhi = ((phi - phiArm) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+    if (residuals) residuals[k] = dPhi;
     // Asymmetric density-wave shock profile: steeper on inner concave upstream side (chi * dPhi > 0)
     if (dPhi * chi > 0) dPhi *= 1.42;
     const outerGate = Math.exp(-Math.max(r - av.rMax, 0) * 1.4);

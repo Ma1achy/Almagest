@@ -1,3 +1,6 @@
+import {choices} from '../../src/ui/device-picker';
+import {cameraScalePx} from '../../src/rosse-core/camera';
+import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/rosse-core/camera-state';
 import {hardware} from '../../src/graph/hardware';
 import {expect,it} from 'vitest';
 import {compile,currentGraph,graph,library} from '../../src/graph/observe';
@@ -101,3 +104,62 @@ for (const instrument of Object.keys(hardware) as (keyof typeof hardware)[]) {
     expect(s.obs.exposureTimeSec).toBeUndefined();
   });
 }
+
+it('frames distant film subjects and retains close and fly positions',()=>{
+  const s=session();
+  const plan=compile(graph({name:'AE-1',film:'portra'}));
+  s.camera.orbitDistance=20000;
+  plan.install(s);
+  expect(s.camera.orbitDistance).toBeCloseTo((50/24)*256/(s.camera.baseScale256*s.camera.zoom));
+  s.camera.orbitDistance=18;
+  plan.install(s);
+  expect(s.camera.orbitDistance).toBe(18);
+  Object.assign(s.camera,{mode:'fly',flyPos:[2,3,4]});
+  plan.install(s);
+  expect(s.camera.flyPos).toEqual([2,3,4]);
+});
+
+it('replaces JWST filters and fits the distant overview to native retinal samples',()=>{
+  const s=session();
+  s.applySurveyPreset('jwst_feast_rgb');
+  bindCamera(s.camera,s.params,s.obs);
+  const original=s.camera.orbitDistance;
+  const before=cameraScalePx(s.camera);
+  const plan=compile(graph({name:'Human eye',instrument:'human_eye',survey:s.obs.surveyPreset}));
+  plan.install(s);
+  expect(s.obs.bandWavelengthsUm.every(w=>w>.4 && w<.7)).toBe(true);
+  expect(currentGraph(s.obs).device.name).toBe('Human eye');
+  expect(s.customBands).toEqual(s.obs.bandIds);
+  expect(s.camera.deviceId).toBe('human_eye');
+  expect(cameraScalePx(s.camera)).toBeCloseTo(before);
+  expect(s.camera.framingCrop).toBeCloseTo(1);
+  const saved=restoreCamera(migrateCameraV1(s.camera,s.params,s.obs));
+  expect(saved.orbitDistance).toBeCloseTo(s.camera.orbitDistance!);
+  s.customBands[0]='sdss.r';
+  s.applySurveyPreset('custom_bands');
+  expect(currentGraph(s.obs).device.name).toBe('Custom channels');
+  s.applySurveyPreset('jwst_feast_rgb');
+  bindCamera(saved,s.params,s.obs);
+  expect(saved.orbitDistance).toBeCloseTo(original!);
+  s.camera.orbitDistance=18;
+  bindCamera(s.camera,s.params,s.obs);
+  expect(s.camera.orbitDistance).toBeCloseTo(18);
+});
+
+it('opens the matching hardware recipe and retains explicitly edited channels',()=>{
+  const s=session();
+  const pick=(id:string)=>{
+    const devices=choices(s.obs.surveyPreset,currentGraph(s.obs).device);
+    compile(graph(devices.find(d=>'survey' in d && d.instrument===id)!)).install(s);
+  };
+  pick('jwst_miri');
+  expect(s.obs.surveyPreset).toBe('jwst_miri');
+  pick('human_eye');
+  expect(s.obs.bandIds).toEqual(hardware.human_eye);
+  pick('roman_wfi');
+  expect(s.obs.surveyPreset).toBe('roman_wfi');
+  s.customBands[0]='sdss.r';
+  s.applySurveyPreset('custom_bands');
+  pick('hst_acs');
+  expect(s.obs.bandIds[0]).toBe('sdss.r');
+});

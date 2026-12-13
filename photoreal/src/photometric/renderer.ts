@@ -13,7 +13,7 @@ import { size as gasSize, columnMips } from './physics/gas/turbulence';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
-import { type GpuContext, type Lease, sanitise, sanitiseSplats } from './gpu/context';
+import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
 import { RendererOwner } from './renderer-owner';
 
 import { detectorUniforms, idealCamera } from './observe/detector';
@@ -474,6 +474,7 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
+  private stellarContinuum?: GPUTexture;
   private fgEmissionBuf: GPUBuffer | null = null;
   private fgTransBuf: GPUBuffer | null = null;
   private allocatedPixels = 0;
@@ -625,6 +626,9 @@ export class RenderResources {
         this.builder.onmessage = (event: MessageEvent<PreparedScene>) => {
           this.pendingSince = 0;
           this.prepared = event.data;
+          const ready = this.editReady;
+          this.editReady = undefined;
+          ready?.();
         };
         this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
         this.builder.onmessageerror = () => this.stopBuilder();
@@ -637,6 +641,7 @@ export class RenderResources {
 
   dispose() {
     this.film?.destroy();
+    this.stellarContinuum?.destroy();
     this.prefetch?.stop();
     this.builder?.terminate();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
@@ -933,7 +938,7 @@ export class RenderResources {
     });
     this.autoExpStateBuf = device.createBuffer({
       size: 16,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
     this.bandLutBuf = device.createBuffer({
@@ -1058,6 +1063,13 @@ export class RenderResources {
       let changed = false;
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
+        // Full precision post-extinction star flux. Integer loads preserve
+        // the float bits on devices without float32-filterable.
+        this.stellarContinuum?.destroy();
+        this.stellarContinuum = this.device.createTexture({
+          size: [width, height], format: 'rgba32uint',
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+        });
         this.telescope = new TelescopePass(this.device, width, height, this.lease);
         changed = true;
       }
@@ -1243,7 +1255,11 @@ export class RenderResources {
       }));
     this.sortBg = bindBands(this.sortTilesPipe!, [...sortEntries, bounds]);
 
+    const continuum = this.stellarContinuum!.createView();
     const rasterEntries = [
+      { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
+      { binding: 16, resource: { buffer: this.autoExpStateBuf! } },
+      { binding: 17, resource: continuum },
       ...sortEntries,
       { binding: 1, resource: { buffer: this.projPrimsBuf! } },
       { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
@@ -1340,7 +1356,7 @@ export class RenderResources {
     });
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
-      entries: skyEntries.filter(({ binding }) => binding !== 14),
+      entries: [...skyEntries.filter(({ binding }) => binding !== 14), { binding: 19, resource: continuum }],
     });
   }
 
@@ -1377,7 +1393,7 @@ export class RenderResources {
       const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
       const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
-      for (const table of tables) sanitise(table, this.owner.notice);
+      for (const table of tables) this.owner.sanitise(table);
       tables.forEach((table, i) =>
         this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
       );
@@ -1498,7 +1514,7 @@ export class RenderResources {
     // The last word selects display debug output or the mode-2 readback stage.
     u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage === 'tauV' ? 'raster' : linearStage].stageWord : dbgMode >>> 0;
 
-    sanitise(f32.subarray(0, 60), this.owner.notice);
+    this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
   }
@@ -1705,7 +1721,7 @@ export class RenderResources {
     this.device.queue.submit([enc.finish()]);
     await this.lease!.map(rb);
     this.lease!.check();
-    const f = sanitise(new Float32Array(rb.getMappedRange()), this.owner.notice);
+    const f = this.owner.sanitise(new Float32Array(rb.getMappedRange()));
     const out: [number, number, number, number] = [f[0] ?? 1, f[1] ?? 1, f[2] ?? 0, f[3] ?? 0];
     rb.unmap();
     rb.destroy();
@@ -1713,17 +1729,44 @@ export class RenderResources {
   }
 
   private builder?: Worker;
+  private speculativeKey?: string;
+  prefetchScenario(params: ProceduralGalaxyParams) {
+    if (!this.builder || this.pendingSince || this.prepared || navigator.hardwareConcurrency < 4) return;
+    const key = JSON.stringify(params);
+    if (key === this.lastModelKey || this.history.get(key)) return;
+    this.speculativeKey = key;
+    this.pendingSince = performance.now();
+    try { this.builder.postMessage({key, params, reuseStars: false}); }
+    catch { this.stopBuilder(); }
+  }
+
+  private editReady?: () => void;
   private pendingSince = 0;
   private prepared?: PreparedScene;
 
   // One job in flight, no backlog. While it runs the event loop continues
   // to accept edits. Readbacks and explicit renders always run synchronously.
-  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean) {
+  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     if (!this.builder || this.lastParamsEpoch === epoch) return params;
     const key = JSON.stringify(params);
     if (key === this.lastModelKey || this.history.get(key)) {
-      this.prepared = undefined;
+      if (!this.speculativeKey) this.prepared = undefined;
+      // A history hit can submit as soon as the input event finishes,
+      // just like a worker reply. The session rechecks the epoch, scrub
+      // state and GPU backpressure before drawing. Frame polls omit ready.
+      if (ready && key !== this.lastModelKey) queueMicrotask(ready);
       return params;
+    }
+    // A speculative result must never become a scrub sample. During
+    // a miss let the synchronous emitter take priority over prefetch.
+    if (this.speculativeKey) {
+      if (this.pendingSince) {
+        if (this.speculativeKey !== key) return params;
+        this.editReady = ready ?? this.editReady;
+      } else {
+        if (this.speculativeKey !== key) this.prepared = undefined;
+        this.speculativeKey = undefined;
+      }
     }
     if (this.prepared?.key === key) return params;
     if (this.pendingSince) {
@@ -1735,6 +1778,7 @@ export class RenderResources {
     // next one generates. Once released, accept only the requested scene.
     const sample = moving && this.prepared ? JSON.parse(this.prepared.key) as ProceduralGalaxyParams : undefined;
     if (!sample) this.prepared = undefined;
+    this.editReady = ready;
     this.pendingSince = performance.now();
     try {
       const prior = this.currentData?.structureCtx.params;
@@ -1750,6 +1794,8 @@ export class RenderResources {
   private stopBuilder() {
     this.builder?.terminate();
     this.builder = undefined;
+    this.speculativeKey = undefined;
+    this.editReady = undefined;
     this.pendingSince = 0;
     this.prepared = undefined;
   }
@@ -1775,7 +1821,7 @@ export class RenderResources {
     // The CPU catalogue survives a reset. GPU residency and LOD weights
     // must still be rebuilt, even on a catalogue hit.
     const prepared = this.prepared?.key === key ? this.prepared : undefined;
-    this.prepared = undefined;
+    if (!this.speculativeKey || prepared) this.prepared = undefined;
     let data = this.catalogue.key === key ? this.catalogue.data : this.history.get(key);
     if (!data) {
       // The session mutates its controls in place. A retained context
@@ -2262,7 +2308,7 @@ export class RenderResources {
         );
       for (let i = 0; i < supplements.length; i++) {
         selectLayer(i + 1);
-        const stationary = this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;
+        const stationary = effCam.mode !== 'fly' && this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;
         const base = FILTER_SLOTS[i];
         const timed = ctx.tsOn && base !== undefined;
         filterGraph.execute(enc, {
@@ -2885,7 +2931,7 @@ export class RenderResources {
         planar[1 * h * w + idx] = mapped[idx * 4 + 1] ?? 0;
         planar[2 * h * w + idx] = mapped[idx * 4 + 2] ?? 0;
       }
-      return sanitise(planar, this.owner.notice);
+      return this.owner.sanitise(planar);
     } finally {
       readBuf.destroy();
     }
@@ -3089,7 +3135,7 @@ export class RenderResources {
           planar[2 * h * w + pix] = mapped[src + 2] ?? 0;
         }
       }
-      return sanitise(planar, this.owner.notice);
+      return this.owner.sanitise(planar);
     } finally {
       readBuf.destroy();
       linTex?.destroy();

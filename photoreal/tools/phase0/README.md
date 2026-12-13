@@ -373,4 +373,23 @@ The original gallery remains the control.
 
 [Vote-conditioned bars, spiral fits and held-out evaluation](STRUCTURE10.md)
 covers the same panel plus 48 independent SGA targets. Run
-`./morphology.sh` for the paired round 9 and 10 replays.
+`./morphology.sh` at 7853f3b0 for the paired round 9 and 10 replays.
+
+### Structure round 11
+
+[Bar shapes, disc breaks, winding and fresh edits](STRUCTURE11.md)
+uses the same two panels. Run `./morphology.sh` at dbb51ad2 for the paired round 10
+and 11 captures. Use commit 7853f3b0 for the earlier round 9 and 10 pair.
+
+### Structure round 12
+
+[Bar attachments, arm segments, vertical profiles and edit latency](STRUCTURE12.md)
+uses the same split and two additional edge-on controls. Run
+`./morphology.sh` at 01b3aff1 for the original paired captures.
+
+### ISM integration
+
+The previous held-out break result informed a subsequent revision.
+`./morphology.sh` now uses a separate 48-galaxy panel for validation.
+The original replay remains available with `holdout.py` without
+`--fresh`. See [ISM 14](../dust/ISM14.md) for scores and limitations.

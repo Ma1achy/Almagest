@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from '../../src/photometric/spectra';
-import { fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../src/photometric/scene/stellar-luminosity';
+import { sampleStarPowerLawLf, fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../src/photometric/scene/stellar-luminosity';
 import { instrumentFor, bindCamera } from '../../src/rosse-core/camera-state';
 import { detectorUniforms } from '../../src/photometric/observe/detector';
 import { defaultCamera } from '../../src/rosse-core/camera';
@@ -78,4 +78,14 @@ it('keeps the SDSS r mass anchor across all ages and abundances after the MaStar
   for (let i = 0; i < BAND_LUT_N_STAR; i++) {
     expect(lut[start + 4*i]! / lut[start]!).toBeCloseTo(1, 5);
   }
+});
+
+it('samples dwarfs through giant and OB tails continuously at fixed age', () => {
+  for (const age of [6.5, 10]) {
+    const lf = Array.from({length: 1001}, (_, i) => sampleStarPowerLawLf(i / 1000, age));
+    expect(lf[0]).toBeGreaterThan(0);
+    expect(lf[1000]! / lf[30]!).toBeGreaterThan(1e6);
+    expect(lf.every((v, i) => !i || v > lf[i - 1]!)).toBe(true);
+  }
+  expect(sampleStarPowerLawLf(1, 6.5)).toBeGreaterThan(10 * sampleStarPowerLawLf(1, 10));
 });

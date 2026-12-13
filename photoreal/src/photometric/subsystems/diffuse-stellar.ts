@@ -472,6 +472,14 @@ export function emitDiffuseStellarSubsystem(
   const barSuppression = 1.0 - smoothstep01(0.78, 0.96, rawBulge);
   const barVal = Math.min(Math.max(p.bar, 0), 1.0);
   const trapping = smoothstep01(.1, .9, barVal);
+  // The raw, unversioned inputs retain their original cold orbit family.
+  // Interpolate within each slot so the edit never swaps populations.
+  const mixing = Math.max(0, Math.min(1, p.stellarMixing ?? 0));
+  const mix = (cold: number, mixed: number) => (1 - mixing) * cold + mixing * mixed;
+  // An even transverse displacement bends the two ends in the same
+  // direction on the sky. Carry it into the launching stellar streams.
+  const bend = mixing * .20 * (1 - smoothstep01(.75, .94, barVal)) * ctx.wBar * Math.cos(ctx.arms[0]!.beat)
+    * smoothstep01(0, .34, p.vary ?? .42);
   const innerRing = Math.min(Math.max(p.ring, 0), 1);
   // One requested ring populates the inner resonance only. An
   // additional complete OLR ring fills the gaps between spiral packets.
@@ -631,7 +639,10 @@ export function emitDiffuseStellarSubsystem(
       const x2Unquenched = 1.0 - smoothstep01(0.05, 0.30, qRad);
 
       let wMaxSum = 0.0;
-      const fAnsae = .97 * barVal * (0.5 + 0.5 * rawBulge);
+      // The two apocentres need not be equally populated. Phase mixing
+      // weakens the handles without changing the bar luminosity.
+      const imbalance = mixing * .16 * Math.sin(ctx.arms[0]!.beat) * smoothstep01(0, .45, p.vary ?? .42);
+      const fAnsae = mix(.97, .68) * barVal * (0.5 + 0.5 * rawBulge);
       const coords = new Float32Array(nBarActive * 11);
 
       for (let i = 0; i < nBarActive; i++) {
@@ -647,8 +658,9 @@ export function emitDiffuseStellarSubsystem(
         const arcLength = Math.hypot(1, hookDerivative);
         const wItem = isX2Nuc
           ? (p.nuclearBar ?? 0) * (0.35 + 0.65 * x2Unquenched)
-          : arcLength * (1 - .48 * au ** 6) +
-            fAnsae * Math.exp(-Math.pow((au - 0.90) / 0.075, 2));
+          : (arcLength * (1 - mix(.48, .55) * au ** 6) +
+            fAnsae * Math.exp(-Math.pow((au - 0.90) / 0.075, 2))) *
+            (1 + imbalance * u * smoothstep01(.62, .90, au));
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nBarEff - i, 0.0), 1.0);
         wMaxSum += entrance * wItem;
 
@@ -684,13 +696,13 @@ export function emitDiffuseStellarSubsystem(
           coords[o + 10] = 0.0; // standard ellipsoid on x2 ring
         } else {
           const hookLocal = chi * Math.sign(u || 1) * barHook(au) * bLen;
-          const hookSlope = chi * hookDerivative;
+          const hookSlope = chi * hookDerivative + 2 * bend * u;
           const lx = u * bLen;
           // A broad, boxy inner orbital family gives way to a thinner
           // outer bar. Compress the Gaussian wings only inside the lens.
           const lens = 1 - smoothstep01(.34, .68, au);
-          const barHalfWidth = bLen * (.066 + .016 * lens);
-          const ly = barHalfWidth * (gLat + lens * (1.6 * Math.tanh(.85 * gLat) - gLat)) + hookLocal;
+          const barHalfWidth = bLen * (Math.max(.04, Math.min(.25, p.barWidth ?? .066)) + .016 * lens);
+          const ly = barHalfWidth * (gLat + lens * (1.6 * Math.tanh(.85 * gLat) - gLat)) + hookLocal + bLen * bend * u * u;
 
           const xBuckle = au / 0.46;
           const peanutLobe = bp * xBuckle * xBuckle * Math.exp(-0.68 * xBuckle * xBuckle);
@@ -893,7 +905,9 @@ export function emitDiffuseStellarSubsystem(
     const lowMass = 1 / (1 + (light.stellarMass / 1e10) ** .68);
     const massMetallicity = .24 * Math.tanh(Math.log10(light.stellarMass) - 10.4);
     const thickLight = .065 + .21 * lowMass;
-    const breakRadius = 2.15 + .88 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0);
+    const breakRadius = p.discBreakRadius === undefined
+      ? 2.15 + .88 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0)
+      : Math.max(1.2, Math.min(4, p.discBreakRadius));
     const slope = p.discBreak ?? 1.05 + .75 * Math.sin(seed * 1.33);
     const densScale = Math.pow(Math.max(nDisc, 256) / 4400, -0.24);
     const mScale = p.arms > 2 ? 2.0 / Math.sqrt(p.arms * 2) : 1.0;
@@ -906,7 +920,8 @@ export function emitDiffuseStellarSubsystem(
     const focus = smoothstep01(0, .45, wave);
     // Follow the requested narrow-arm width in the cross-stream
     // kernel as well as the scatter of its centres.
-    const sharpen = .38 * wave * (1 - smoothstep01(.23, .26, p.armWidth));
+    const narrow = 1 - smoothstep01(.09, .21, p.armWidth);
+    const sharpen = mix(.38 + .29 * narrow, .28 + .17 * narrow) * wave * (1 - smoothstep01(.23, .26, p.armWidth));
     // A spiral shock can crowd cold orbits without a Ferrers bar.
     // Keep the trapped fraction for the cavity and the ansae alone.
     // Shorter azimuthal wavelengths lose more contrast to smoothing.
@@ -918,6 +933,9 @@ export function emitDiffuseStellarSubsystem(
     const m1 = wave * (1 - .55 * multi) * smoothstep01(0, .55, p.vary ?? .42)
       * (.19 + .11 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 1));
     const direction = ctx.arms[0]!.beat;
+    // Reuse the exact angular residuals for the broad and narrow wakes.
+    const residuals: number[] = [];
+    const transient = mixing * smoothstep01(0, .38, p.vary ?? .42) * (1 - .6 * multi);
     for (let i = 0; i < nDisc; i++) {
       const id = ID_DISC + i;
       const isThick = !isPureIrregular && i % 5 === 0;
@@ -996,6 +1014,13 @@ export function emitDiffuseStellarSubsystem(
           // The short waves modulate a longer, one-sided mode. Suppress
           // the continuous stream on the weak side between associations.
           const outerStream = trapping * envelope;
+          // A sheared segment loses coherence over a few tenths of Rd.
+          // Use a separate phase per arm and fade through the old wake.
+          const packet = Math.sin(14 * distance + 2 * phase + .85 * Math.sin(9 * r - phase));
+          const loss = transient * envelope * smoothstep01(-.25, .82, packet);
+          phi += bend * Math.cos(azimuth - ctx.barAngleRad) * (1 - envelope);
+          phi += transient * (.21 * packet * envelope
+            + .28 * launch * Math.sin(phase) * smoothstep01(0, .11, distance));
           const weak = .5 - .5 * Math.cos(azimuth - direction - ctx.winding * 3 * distance);
           // Finite coherence length on both sides. Let the strong
           // arm disperse too, with independent phases for each arm.
@@ -1008,10 +1033,10 @@ export function emitDiffuseStellarSubsystem(
           const drift = trapping * Math.min(1, lop * 3) * smoothstep01(.05, .4, distance);
           phi += drift * (.21 * Math.sin(17 * distance + phase) + .13 * scatter);
           const disperse = outerStream * gap * (1 - knot);
-          width *= 1 + 1.4 * disperse;
+          width *= 1 + 1.4 * disperse + .7 * loss;
           phi += .16 * disperse * scatter;
           phi += ctx.winding * outerStream * .065 * Math.sin(31 * distance + phase);
-          segmentWeight = .30 * (1 - .83 * disperse) * (1 - ctx.wFlocc) * (1.28 + .68 * compression * (1 - launch) + 1.45 * launch)
+          segmentWeight = .30 * (1 - .76 * loss) * (1 - .83 * disperse) * (1 - ctx.wFlocc) * (1.28 + .68 * compression * (1 - launch) + launch * mix(1.45, .62 + .54 * Math.cos(phase)))
             * (1 - .81 * beat * envelope)
             * (1 + outerStream * ((2.8 * occupancy + .52) * (1 - .79 * weak) - 1));
         }
@@ -1019,7 +1044,7 @@ export function emitDiffuseStellarSubsystem(
         phi = originalPhi + focus * (phi - originalPhi);
       }
 
-      if (lop > 1e-3) {
+      if (lop > 0) {
         r *= 1.0 + lop * 0.42 * Math.tanh(r) * Math.cos(phi - 0.6);
       }
 
@@ -1030,9 +1055,9 @@ export function emitDiffuseStellarSubsystem(
       // Zero [0.04..0.06] thickness clamp deadzone!
       // Cold associations are compact vertically too. Otherwise a
       // projected knot becomes a streak along the minor axis.
-      const zThick = isThick ? Math.max(p.thick * 2.15, 0.045)
-        : Math.max(p.thick * .68 * (1 - .8 * knot), .015);
-      const flare = 1.0 + 0.16 * Math.max(r - 1.5, 0);
+      const zThick = isThick ? Math.max(p.thick * mix(2.15, 1.58), 0.045)
+        : Math.max(p.thick * mix(.68, .55) * (1 - mix(.8, .69) * knot), .015);
+      const flare = 1 + mix(.16 * Math.max(r - 1.5, 0), .38 * smoothstep01(1.45, 2.65, r));
       let x = r * Math.cos(phi);
       let y = r * Math.sin(phi);
       let z = evalDiscWarpZ(ctx, r, phi) + gZ * zThick * flare;
@@ -1051,7 +1076,7 @@ export function emitDiffuseStellarSubsystem(
       const sp =
         segment || isThick || isPureIrregular
           ? { ridge: segment ? .68 * focus : 0, spurRidge: 0, nearestArm: 0, tangentAngle: phi + ctx.winding * (Math.PI * .5 - (segment ? Math.atan(segmentPitch) : 0)) }
-          : evalSpiralResponse(ctx, r, phi, 0);
+          : evalSpiralResponse(ctx, r, phi, 0, residuals);
       const uPop = randF32(seed, STREAM_PHOTO_STELLAR, id, 5);
       const armBoost = isThick ? 0 : Math.min(sp.ridge + 0.5 * sp.spurRidge, 1.0) * aStr;
       let [logAge, logZ] = evalTngStellarPopulation(
@@ -1126,7 +1151,7 @@ export function emitDiffuseStellarSubsystem(
           + .62 * barVal + 1.5 * (shock - trapping) * (1 - smoothstep01(1.3, 1.9, r));
         normW = barGap * (1 - focus + wave * segmentWeight * crowding * (1 + 1.25 * knot));
       } else if (!isThick && !isPureIrregular) {
-        const pot = evalSpiralPotentialResponse(ctx, r, phi);
+        const pot = evalSpiralPotentialResponse(ctx, r, phi, residuals);
         // Cold stars accumulate in a broader wake around the shock.
         // Normalize with the rest of the disc, including the interarm deficit.
         const response = shock * wave * smoothstep01(start - .15, start + .35, r);
@@ -1142,8 +1167,10 @@ export function emitDiffuseStellarSubsystem(
       // Smaller smoothing lengths reveal the non-axisymmetric
       // response in the cold disc without thinning the thick sheet.
       const cold = isThick || isPureIrregular ? 0 : shock * light.activity;
-      const smoothing = 1 - cold * (isField(i) ? .41 : .28);
-      const sx = f * (1 - .62 * knot) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
+      const outerCold = narrow * smoothstep01(.75, 1.5, r);
+      const smoothing = (1 - cold * (isField(i) ? .41 : .28))
+        * (1 - outerCold * (isThick || isPureIrregular ? 0 : mix(.42, .24) * wave));
+      const sx = f * (1 - mix(.32, .18) * outerCold) * (1 - .62 * knot) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
         + (1 - f) * smoothing * Math.min((.082 + .058 * r) * densScale, .36);
       const syBase = (.074 + .055 * r) * (1 - .30 * armNarrow);
       const sy = f * width * (.035 + .021 * r) * (1 - sharpen * smoothstep01(.45, 1.2, r)) +
@@ -1168,6 +1195,12 @@ export function emitDiffuseStellarSubsystem(
         const phase = phi - direction;
         const response = Math.sin(phase) + .36 * Math.sin(3 * phase - ctx.winding * 7 * r);
         normW *= 1 - m1 * smoothstep01(.65, 2.25, r / SCENE_RD) * response;
+      }
+      // A displaced outer disc crowds orbits on one side. Apply
+      // the same dipole to packets and field before mass normalization.
+      if (lop > 0 && !isPureIrregular) {
+        const tide = Math.min(1, lop) * smoothstep01(1.3, 2.9, r / SCENE_RD);
+        normW *= 1 + tide * (segment ? .98 : .68) * Math.cos(phi - .6);
       }
       let ml: number;
       if (isField(i)) {

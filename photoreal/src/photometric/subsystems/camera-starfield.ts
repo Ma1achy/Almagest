@@ -1,5 +1,5 @@
 import { EditCache } from '../scene/edit-cache';
-import { relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
+import { mainSequenceWeight, relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
 import { localDust } from '../physics/gas/gas-field';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
 import {
@@ -25,7 +25,7 @@ import {
   type CameraState,
 } from '../../rosse-core/camera';
 import { pcg4d } from '../../rosse-core/rng';
-import { deformSplatRange, type DeformationMap } from '../scene/deformation';
+import { placeBaseCatalogue, type DeformationMap } from '../scene/deformation';
 import { buildGalaxyScene, type GalaxyScene } from '../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../scene/populations';
 import { isDynamicalMergerEnabled } from '../sim/merger-sim';
@@ -33,7 +33,7 @@ import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
   SplatComponent,
-  SplatProvenance, Word, packPopulationBits, packSplatFlags, packHalf2x16AsU32,
+  SplatProvenance, Word, metaArchetype, packPopulationBits, packSplatFlags, packHalf2x16AsU32,
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
@@ -557,11 +557,12 @@ interface CachedCellEntry {
  * scene's macro budget (tier and scrub detection are scene-wide) and `countShare` this spec's share
  * of the star count, so composing specs never multiplies the star budget.
  */
-function generateBaseStars(
+export function generateBaseStars(
   ctx: GalaxyStructureContext,
   resolvedStarLum1e6LsunR: number,
   budgetNStellar: number,
   countShare: number,
+  births = ctx.gas ? ctx.anchors.filter(a => a.kind === 1) : [],
 ): { buf: Float32Array<ArrayBuffer>; count: number } {
   const p = ctx.params;
   const isScrub = budgetNStellar > 1800 && budgetNStellar <= 3500;
@@ -586,7 +587,7 @@ function generateBaseStars(
   // The spheroid is already fully accounted for in its MGE. Resolved
   // light comes from the remaining disc or extended halo population.
   const time = p.stellarTimeMyr ?? 0;
-  const births = ctx.anchors.filter(a => a.kind === 1);
+  const mixing = Math.max(0, Math.min(1, p.stellarMixing ?? 0));
   // Many stars share a birth site. Only their individual age and offsets
   // vary, so evaluate the rotation curve just once per site.
   const hubs = ctx.sfComplexes.map(hub => ({
@@ -731,7 +732,7 @@ function generateBaseStars(
             const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
             const tMyr = cohort.ageMyr;
             const phiHub = hub.phiShock + hub.drift * (0.22 + tMyr * 0.032);
-            const birth = ctx.gas && births.length ? births[i % births.length] : undefined;
+            const birth = births.length ? births[i % births.length] : undefined;
             const hx = birth?.x ?? hub.rShock * Math.cos(phiHub);
             const hy = birth?.y ?? hub.rShock * Math.sin(phiHub);
             const uEff = Math.max(u2, 0.11);
@@ -780,7 +781,7 @@ function generateBaseStars(
           comp = SplatComponent.BAR;
         }
 
-        if ((p.lopsidedM1 ?? 0) > 1e-3 && comp === SplatComponent.DISC) {
+        if ((p.lopsidedM1 ?? 0) > 0 && comp === SplatComponent.DISC) {
           r *= 1.0 + (p.lopsidedM1 ?? 0) * 0.38 * Math.tanh(r) * Math.cos(phi - 0.6);
           usedHubPos = false;
         }
@@ -789,7 +790,11 @@ function generateBaseStars(
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
         }
-        const zScale = inArm ? Math.max(p.thick * 0.34, 0.014) : Math.max(p.thick * 0.62, 0.018);
+        // Let associations flare into the outer stellar layer instead of
+        // tracing a thin parallel ribbon all the way to the truncation.
+        const flare = mixing * smoothstep01(1.45, 2.65, r);
+        const zScale = inArm ? Math.max(p.thick * (.34 + .39 * flare), .014)
+          : Math.max(p.thick * (.62 - .07 * mixing + .21 * flare), .018);
         z = evalDiscWarpZ(ctx, r, phi) + g2 * zScale;
 
         const [baseAge, baseZ, qGate] = evalTngStellarPopulation(
@@ -838,7 +843,7 @@ function generateBaseStars(
 
   if (wSum > 1e-12) {
     // Exact single-pass power-law LF normalization (`sum(lum1e6Lsun) === resolvedStarLum1e6LsunR` to 0.0000%):
-    // Preserves the full 3,000:1 stellar luminosity hierarchy without clamping 95% of stars to a flat ceiling!
+    // One common scale preserves the LF and the reserved field luminosity.
     const scaleNorm = resolvedStarLum1e6LsunR / wSum;
 
     for (let i = 0; i < nStars; i++) {
@@ -874,7 +879,7 @@ function generateBaseStars(
 export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | null, budget: number) {
   const part = generateBaseStars(ctx, resolvedStarLumOf(ctx.params, ctx),
     budget, ctx.params.nStellar / Math.max(budget, 1));
-  if (map) deformSplatRange(part.buf, new Uint32Array(part.buf.buffer), 0, part.count, map);
+  if (map) placeBaseCatalogue(part.buf, part.count, map);
   return part;
 }
 
@@ -1545,13 +1550,12 @@ export class CameraStarfieldRefiner {
       } else if (uPop > 0.68) {
         age = 9.55 + 0.52 * (uPop - 0.68);
       }
-      // Continuous 3.5-decade Kroupa/Chabrier IMF + RGB-tip / AGB / OB-supergiant power-law LF with smooth Eddington roll-off:
-      // 96%+ crisp pinpoint/medium stars + continuous giant hierarchy + rare luminous diffraction-spike beacons (zero flat shelf!).
+      // The same dwarf branch extends below the streamed giants.
       const supergiantTail =
         uLum > 0.964 ? 26.0 * Math.pow((uLum - 0.964) / 0.036, 2.35) : 0.0;
       const giantBranch = 3.2 * Math.pow(uLum, 6.2);
       const physCeil = maxPhysicalStarLum1e6LsunR(age) * 3.4;
-      const rawLum = levelLumScale * (0.085 + 1.15 * Math.pow(uLum, 2.15) + giantBranch + supergiantTail);
+      const rawLum = levelLumScale * mainSequenceWeight(uLum) * (0.085 + 1.15 * Math.pow(uLum, 2.15) + giantBranch + supergiantTail);
       const rEdd = rawLum / Math.max(physCeil, 1e-12);
       const lum = physCeil * (rEdd / (1.0 + rEdd));
 
@@ -1905,6 +1909,7 @@ export class CameraStarfieldRefiner {
       ? camera.zoom
       : focalPx / Math.max(nearClip * 0.35 * basePx256, 1e-6);
 
+    const words = new Uint32Array(outSplats.buffer, outSplats.byteOffset, outSplats.length);
     let written = 0;
     let activeLvls = 0;
     let hits = 0;
@@ -2114,7 +2119,11 @@ export class CameraStarfieldRefiner {
               ? scalePx
               : focalPx / Math.max(dEyePrim, nearClip);
             const cellPx = sP * cs;
-            const wProj = smoothstep01(24.0, 50.0, cellPx) * (1.0 - smoothstep01(1550.0, 2950.0, cellPx));
+            // Passing close to a point cannot outgrow the PSF. Only extended
+            // primitives hand off to finer structure at high magnification.
+            const meta = words[(written + pIdx) * RADIATIVE_SPLAT_3D_FLOATS + Word.meta]!;
+            const point = isPinhole && metaArchetype(meta) === SplatArchetype.POINT_STAR;
+            const wProj = smoothstep01(24, 50, cellPx) * (point ? 1 : 1 - smoothstep01(1550, 2950, cellPx));
             const wPrim = wRad * wProj * cellFade;
             outWeights[weightStartIdx + written + pIdx] = wPrim;
             if (wPrim > maxWInCell) maxWInCell = wPrim;

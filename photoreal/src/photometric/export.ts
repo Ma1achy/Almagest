@@ -19,7 +19,7 @@ export function serializeGalaxyState(state: PersistentGalaxyState): string {
 
 const sceneFields = [
   'kpcPerUnit', 'seed', 'nStellar', 'nDustEmit', 'nFgStars', 'bulge', 'bulgeSize', 'bulgeFlat', 'sersicN', 'thick',
-  'halo', 'arms', 'pitchDeg', 'pitchOffsetDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barAngleDeg', 'ring',
+  'halo', 'arms', 'pitchDeg', 'pitchOffsetDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barWidth', 'discBreak', 'discBreakRadius', 'stellarMixing', 'barAngleDeg', 'ring',
   'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'photometricLit', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae',
   'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'lopsidedM1',
@@ -51,7 +51,7 @@ const observationFields = [
 ] as const satisfies readonly (keyof ObsState)[];
 
 const cameraFields = [
-  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'panGal', 'deviceId', 'focalLength_mm', 'framingCrop', 'digitalZoom',
+  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'retinalFit', 'panGal', 'deviceId', 'focalLength_mm', 'framingCrop', 'digitalZoom',
   'mode', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed', 'nearClip', 'flyBankRad', 'freeZeroGFly',
   'flyVel', 'autoDistanceSpeed', 'goToFlight',
 ] as const satisfies readonly (keyof CameraState)[];

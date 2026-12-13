@@ -59,7 +59,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       function filter(type:string) {
         filters.replaceChildren(search,...['All devices','Electronic','Film','Instant'].map(v=>button(v,()=>filter(v),v===type)));
         table.replaceChildren();
-        for (const d of choices(o.surveyPreset)) {
+        for (const d of choices(o.surveyPreset,selected)) {
           const stock='film' in d ? filmDevice(d.film) : null;
           const medium=stock ? stock.reflection ? 'Instant' : 'Film' : 'Electronic';
           if (type!=='All devices' && type!==medium) continue;
@@ -71,9 +71,11 @@ export function installObserve(session:RendererSession, controls:Control[], hist
           },selected===d || ('film' in d && 'film' in selected && d.film===selected.film) ||
             ('survey' in d && 'survey' in selected && !selected.ideal && !d.ideal && !selected.press && !d.press &&
               d.survey===selected.survey && (d.view??'mode_a')===(selected.view??'mode_a') &&
-              (d.survey.startsWith('custom_') ? !d.instrument : d.instrument===selected.instrument)));
+              d.instrument===selected.instrument));
           const detail='film' in d ? stock!.lens.focalMm+' mm · ISO '+stock!.stock.params.iso :
-            d.instrument ? hardware[d.instrument as keyof typeof hardware]?.join(' · ') ?? 'Use with current filters' : d.survey==='custom_lambda' ? 'Choose a wavelength' :
+            d.instrument && d.instrument in hardware ? hardware[d.instrument as keyof typeof hardware].join(' · ') :
+            d.instrument && d.survey.startsWith('custom_') ? 'Use with current filters' :
+            d.survey==='custom_lambda' ? 'Choose a wavelength' :
             d.survey==='custom_bands' ? 'Choose each RGB band' : SURVEY_PRESETS[d.survey].bandLabels.join(' · ');
           row.append(el('b','',d.name),el('span','',detail),el('small','',medium),el('span','','Use  ↗'));
           table.append(row);
@@ -160,7 +162,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
         (o.focalLengthM??instrument.focalLengthM)+' m focal length · Fixed survey aperture.',
       Filters:film?'The emulsion sets the spectral response.':o.surveyPreset==='custom_lambda' ?
         'Set the centre wavelength in micrometres.':'Choose the band recorded for each colour.',
-      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracking compensates for the rotation of Earth.':programmable ?
+      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracked Auto extends the shutter for dark skies (modified shutter on instant cameras). Tracking compensates for Earth’s rotation.':programmable ?
         'Reflected light · ISO 2720, K = 12.5. Evaluative metering approximates highlight protection.' :
         'Survey timing is fixed by default. Editing the plan overrides the integration.',
       Medium:film?'Film speed · ISO '+film.stock.params.iso+' · Fixed by the film stock.' :

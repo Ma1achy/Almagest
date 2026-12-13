@@ -112,6 +112,10 @@ export interface ProceduralGalaxyParams {
   stellarTimeMyr?: number;
   /** Outer minus inner inverse scale length, in units of 1/Rd. */
   discBreak?: number;
+  /** Transition radius in intrinsic disc scale lengths. */
+  discBreakRadius?: number;
+  /** Strength of stellar phase mixing. Omitted on original wire presets. */
+  stellarMixing?: number;
   arms: number;
   pitchDeg: number; // Absolute angle for legacy links and conditioning v1.
   pitchOffsetDeg?: number; // Residual from the swing prediction at 2 R_d.
@@ -120,6 +124,8 @@ export interface ProceduralGalaxyParams {
   flocc: number;
   bar: number;
   barLen: number;
+  /** Transverse stellar dispersion as a fraction of bar semi-length. */
+  barWidth?: number;
   barAngleDeg: number;
   ring: number;
   ringR: number;

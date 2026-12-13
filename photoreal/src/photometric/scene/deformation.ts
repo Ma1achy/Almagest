@@ -149,9 +149,7 @@ export class TidalMap implements DeformationMap {
   private readonly tear2: number;
   private readonly dA: Vec3 = [0, 0, 0];
   private readonly mA: Vec3 = [0, 0, 0];
-  private readonly mB: Vec3 = [0, 0, 0];
   private readonly mC: Vec3 = [0, 0, 0];
-  private readonly mD: Vec3 = [0, 0, 0];
   private stretchScratch = 1;
 
   constructor(readonly m: TidalMapInputs) {
@@ -184,8 +182,8 @@ export class TidalMap implements DeformationMap {
       t = (R - f.refR[lo]!) / Math.max(f.refR[lo + Word.pos + 1]! - f.refR[lo]!, 1e-9);
     }
     const i1 = Math.min(i0 + 1, nR - 1);
-    const sA = this.ringAt(i0, theta, this.mA, this.mB);
-    const sB = this.ringAt(i1, theta, this.mC, this.mD);
+    const sA = this.ringAt(i0, theta, this.mA);
+    const sB = this.ringAt(i1, theta, this.mC);
     // Radial tear: the two rings disagree by more than the tear limit -> nearest ring only.
     const dx = this.mA[0] - this.mC[0];
     const dy = this.mA[1] - this.mC[1];
@@ -197,7 +195,7 @@ export class TidalMap implements DeformationMap {
   }
 
   /** Displacement on ring `ir` at present azimuth theta into `out`; returns the stretch there. */
-  private ringAt(ir: number, theta: number, out: Vec3, scratch: Vec3): number {
+  private ringAt(ir: number, theta: number, out: Vec3): number {
     const f = this.m.flow;
     const nPhi = f.nPhi;
     let fj = ((theta - f.refPhase[ir]!) * nPhi) / (2.0 * Math.PI);
@@ -207,16 +205,16 @@ export class TidalMap implements DeformationMap {
     const u = fj - j0;
     const o0 = (ir * nPhi + j0) * 3;
     const o1 = (ir * nPhi + j1) * 3;
-    for (let a = 0; a < 3; a++) {
-      out[a] = f.disp[o0 + a]!;
-      scratch[a] = f.disp[o1 + a]!;
-    }
-    const dx = out[0] - scratch[0];
-    const dy = out[1] - scratch[1];
-    const dz = out[2] - scratch[2];
+    // Five stencil samples per point, two rings per sample. Keep both
+    // endpoints local instead of round-tripping through scratch arrays.
+    const x = f.disp[o0]!, y = f.disp[o0 + 1]!, z = f.disp[o0 + 2]!;
+    const x1 = f.disp[o1]!, y1 = f.disp[o1 + 1]!, z1 = f.disp[o1 + 2]!;
+    const dx = x - x1, dy = y - y1, dz = z - z1;
     const torn = dx * dx + dy * dy + dz * dz > this.tear2;
     const w = torn ? (u < 0.5 ? 0 : 1) : u;
-    for (let a = 0; a < 3; a++) out[a] = (1 - w) * out[a]! + w * scratch[a]!;
+    out[0] = (1 - w) * x + w * x1;
+    out[1] = (1 - w) * y + w * y1;
+    out[2] = (1 - w) * z + w * z1;
     return (1 - w) * f.stretch[ir * nPhi + j0]! + w * f.stretch[ir * nPhi + j1]!;
   }
 
@@ -240,7 +238,7 @@ export class TidalMap implements DeformationMap {
   private readonly py0: Vec3 = [0, 0, 0];
   private readonly py1: Vec3 = [0, 0, 0];
 
-  map(px: number, py: number, pz: number, hot: boolean, out: MapSample): void {
+  map(px: number, py: number, pz: number, hot: boolean, out: MapSample, positionOnly = false): void {
     const { rot: R, simPerCanonical: s, coreSim: c, frameCentre: fc, frameScale: sc } = this.m;
     if (hot) {
       // Hot spheroids phase-mix, so they ride the core rigidly (the "weak joint").
@@ -248,6 +246,7 @@ export class TidalMap implements DeformationMap {
         const q = s * (R[a * 3]! * px + R[a * 3 + 1]! * py + R[a * 3 + 2]! * pz);
         out.x[a] = (c[a]! + q - fc[a]!) * sc;
       }
+      if (positionOnly) return;
       for (let k = 0; k < 9; k++) out.J[k] = sc * s * R[k]!;
       out.stretch = 1;
       out.unbound = false;
@@ -293,6 +292,7 @@ export class TidalMap implements DeformationMap {
     out.x[0] = (this.p0[0] + nx * zs - fc[0]) * sc;
     out.x[1] = (this.p0[1] + ny * zs - fc[1]) * sc;
     out.x[2] = (this.p0[2] + nz * zs - fc[2]) * sc;
+    if (positionOnly) return;
     const J = out.J;
     J[0] = sc * jx[0]; J[1] = sc * jy[0]; J[2] = sc * s * nx;
     J[3] = sc * jx[1]; J[4] = sc * jy[1]; J[5] = sc * s * ny;
@@ -650,4 +650,28 @@ export function deformSplatRange(
 export function mapPoint(map: DeformationMap, p: Vec3, hot: boolean, out: MapSample = newMapSample()): MapSample {
   map.map(p[0], p[1], p[2], hot, out);
   return out;
+}
+
+/** A canonical base catalogue contains only point stars with identical
+ * axes and identity rotation. Tidal placement moves their centres but
+ * applies the same rigid transform to every shape, even for hot stars. */
+export function placeBaseCatalogue(buf: Float32Array, count: number, map: DeformationMap): void {
+  const words = new Uint32Array(buf.buffer, buf.byteOffset, buf.length);
+  if (!(map instanceof TidalMap) || count < 2) {
+    deformSplatRange(buf, words, 0, count, map);
+    return;
+  }
+  // Compute the common axes and rotation with the normal packing path.
+  deformSplatRange(buf, words, 0, 1, map);
+  const sample = newMapSample();
+  for (let i = 1; i < count; i++) {
+    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+    const hot = isHotComponent(metaComponent(words[o + Word.meta]!));
+    map.map(buf[o]!, buf[o+1]!, buf[o+2]!, hot, sample, true);
+    buf[o] = sample.x[0];
+    buf[o+1] = sample.x[1];
+    buf[o+2] = sample.x[2];
+    for (let j = 0; j < 3; j++) words[o + Word.scale + j] = words[Word.scale + j]!;
+    for (let j = 0; j < 4; j++) words[o + Word.quat + j] = words[Word.quat + j]!;
+  }
 }

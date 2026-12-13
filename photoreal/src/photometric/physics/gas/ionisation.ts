@@ -1,4 +1,4 @@
-import { bolometricUvNirPerLr } from '../../spectra';
+import { haPerMillionLsunR } from '../../spectra';
 import { params as p } from '../data/params';
 import type { ObRootDonor } from '../../subsystems/star-clusters';
 import { molecularSite } from './clouds';
@@ -19,9 +19,11 @@ export function ionisingSite(field: AnalyticDiscGas, donor: ObRootDonor) {
   const column = field.sigma('H2', Math.hypot(x, y) * field.kpcPerUnit, phi);
   const density = (3.5 + 1.8 * Math.sqrt(column)) / (1 + .15 * ageMyr);
   // In a porous, density-bounded complex the change in intercepted
-  // flux tracks illuminated area. Use L^(2/3) as its proxy at fixed
-  // volume emissivity, before the age-dependent survival factor.
-  const weight = Math.cbrt(donor.luminosity1e6LsunR ** 2) * Math.exp(-Math.max(0, ageMyr - 3) / 1.25);
+  // flux tracks illuminated area. Allow a declining covering
+  // fraction at high luminosity as winds open escape channels. The
+  // effective area then grows as L^0.5. Use a longer survival time
+  // for successive generations along the advancing front.
+  const weight = Math.sqrt(donor.luminosity1e6LsunR) * Math.exp(-Math.max(0, ageMyr - 3) / 2.4);
   // Confined birth clouds intercept more of the ionising flux.
   // Use the natal compression, retaining the donor's drift and the
   // integrated photon budget when normalising over all associations.
@@ -32,7 +34,7 @@ export function ionisingSite(field: AnalyticDiscGas, donor: ObRootDonor) {
   const dx = x * field.kpcPerUnit - birth.r * Math.cos(birth.phi);
   const dy = y * field.kpcPerUnit - birth.r * Math.sin(birth.phi);
   const covering = Math.exp(-.5 * (dx * dx + dy * dy) / (.21 ** 2));
-  const intercepted = .15 + (.85 + 6 * birth.ridge ** 2) * covering;
+  const intercepted = .08 + (.68 + 10 * birth.ridge ** 2) * covering;
   return { x, y, z, ageMyr, weight: weight * intercepted, density, logZ: donor.logZSolar,
     id: donor.id.candidateIndex,
     tangent: phi + field.frame.winding * (Math.PI / 2 - Math.atan(field.frame.tanPitch)) };
@@ -54,11 +56,9 @@ export function absorbedRate(field: AnalyticDiscGas, activity: number) {
   return .65 * 1.36e53 * field.tables.mH2 / p.depletion * activity;
 }
 
-// The packed ABI scales an age/metallicity-dependent FSPS nebular delta.
-// Approximate its ionising supply by the excess bolometric energy over
-// the continuum per 18 eV photon. Do not amplify a template above unity.
+// Normalise against the actual line integral of the template. Treat
+// the unresolved blend as H-alpha and never exceed the SSP capacity.
 export function nebularFraction(q: number, light: number, age: number, logZ: number) {
-  const excess = bolometricUvNirPerLr(age, logZ, 1) - bolometricUvNirPerLr(age, logZ, 0);
-  const capacity = light * Math.max(0, excess) * 3.828e39 / (18 * 1.602176634e-12);
-  return capacity ? Math.min(1, q / capacity) : 0;
+  const capacity = light * haPerMillionLsunR(age, logZ);
+  return capacity > 0 ? Math.min(1, 1.37e-12 * q / capacity) : 0;
 }

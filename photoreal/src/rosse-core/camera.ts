@@ -23,6 +23,7 @@ export interface CameraState {
   schema?: 2;
   sensorShortMm?: number;
   orbitDistance?: number; // scene units along the optical axis
+  retinalFit?: [telescopeDistance: number, eyeDistance: number];
   digitalZoom?: number; // post-readout crop
   focalLength_mm?: number;
   framingCrop?: number; // legacy telescope field relative to the native grid
