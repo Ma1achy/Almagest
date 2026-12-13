@@ -1,0 +1,2248 @@
+{
+  "version": 1,
+  "source": {
+    "commit": "0718d2d32ec9f5c61f8d9deb034a50259adbdb8b",
+    "branch": "arch/phase0",
+    "srcTree": "7aa91125772bff46c67676bd692f92715dd5be4f",
+    "srcCommit": "0718d2d32ec9f5c61f8d9deb034a50259adbdb8b",
+    "dirty": true
+  },
+  "budgetsSha256": "6c354dd392b110a89acc7dd6ef5a16e1b0c3f030434e34f54dfa59ec15ba51c4",
+  "timestampUtc": "2026-12-13T00:47:47.665Z",
+  "host": {
+    "cpu": "Apple M3 Pro",
+    "loadAvg": [
+      14.27,
+      17.95,
+      21.19
+    ],
+    "browser": "158.0.8127.108",
+    "adapter": {
+      "vendor": "apple",
+      "architecture": "metal-3",
+      "description": "Apple M3 Pro"
+    },
+    "hasTimestampQuery": true,
+    "canvas": {
+      "desktop": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "mobile": {
+        "width": 390,
+        "height": 844,
+        "dpr": 3
+      }
+    }
+  },
+  "gpuLock": "none",
+  "measureFrames": 240,
+  "settleFrames": 60,
+  "repeat": 1,
+  "scenarios": {
+    "orbit": {
+      "desktop": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 92,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 1.1,
+          "p95": 2.01,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 98.154,
+          "p95": 104.486,
+          "n": 92
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 83.4,
+          "n": 239
+        },
+        "frameCostP50Ms": 98.154,
+        "frameCostP95Ms": 104.486,
+        "projectedP95Ms": 104.486,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 92
+          },
+          "clear-tiles": {
+            "p50": 1.138,
+            "p95": 1.223,
+            "n": 92
+          },
+          "cull-count": {
+            "p50": 0.185,
+            "p95": 0.206,
+            "n": 92
+          },
+          "ext-volume-splat": {
+            "p50": 0.108,
+            "p95": 0.119,
+            "n": 92
+          },
+          "ext-volume-resolve": {
+            "p50": 0.065,
+            "p95": 0.067,
+            "n": 92
+          },
+          "splat-lighting": {
+            "p50": 0.046,
+            "p95": 0.052,
+            "n": 92
+          },
+          "prefix-tiles": {
+            "p50": 0.052,
+            "p95": 0.057,
+            "n": 92
+          },
+          "scatter-tiles": {
+            "p50": 0.114,
+            "p95": 0.12,
+            "n": 92
+          },
+          "sort-tiles": {
+            "p50": 0.425,
+            "p95": 0.43,
+            "n": 92
+          },
+          "raster-tiles": {
+            "p50": 11.228,
+            "p95": 12.03,
+            "n": 92
+          },
+          "filter-raster": {
+            "p50": 11.328,
+            "p95": 12.961,
+            "n": 92
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 92
+          },
+          "filter-telescope": {
+            "p50": 5.817,
+            "p95": 6.161,
+            "n": 92
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 92
+          },
+          "scene": {
+            "p50": 41.948,
+            "p95": 43.926,
+            "n": 92
+          },
+          "telescope": {
+            "p50": 5.626,
+            "p95": 6.578,
+            "n": 92
+          },
+          "god-ray-march": {
+            "p50": 1.533,
+            "p95": 1.698,
+            "n": 92
+          },
+          "god-ray-bilateral": {
+            "p50": 0.074,
+            "p95": 0.124,
+            "n": 92
+          },
+          "auto-exposure": {
+            "p50": 0.008,
+            "p95": 0.03,
+            "n": 92
+          },
+          "compose-display": {
+            "p50": 18.917,
+            "p95": 19.309,
+            "n": 92
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 24.47,
+          "extinction-volume": 0.173,
+          "volumetric-lighting": 1.653,
+          "display": 72.316,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.5,
+            "p95": 1.3,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.1,
+            "p95": 0.2,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.3,
+            "p95": 0.405,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 1,
+            "p95": 2,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 34951,
+        "baseSplatCount": 34951,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          104.486
+        ]
+      },
+      "mobile": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 141,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 0.6,
+          "p95": 0.8,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 26.857,
+          "p95": 27.597,
+          "n": 141
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 16.7,
+          "n": 239
+        },
+        "frameCostP50Ms": 26.857,
+        "frameCostP95Ms": 27.597,
+        "projectedP95Ms": 110.388,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 141
+          },
+          "clear-tiles": {
+            "p50": 0.019,
+            "p95": 0.024,
+            "n": 141
+          },
+          "cull-count": {
+            "p50": 0.068,
+            "p95": 0.075,
+            "n": 141
+          },
+          "ext-volume-splat": {
+            "p50": 0.11,
+            "p95": 0.114,
+            "n": 141
+          },
+          "ext-volume-resolve": {
+            "p50": 0.065,
+            "p95": 0.066,
+            "n": 141
+          },
+          "splat-lighting": {
+            "p50": 0.047,
+            "p95": 0.051,
+            "n": 141
+          },
+          "prefix-tiles": {
+            "p50": 0.034,
+            "p95": 0.038,
+            "n": 141
+          },
+          "scatter-tiles": {
+            "p50": 0.079,
+            "p95": 0.08,
+            "n": 141
+          },
+          "sort-tiles": {
+            "p50": 0.161,
+            "p95": 0.193,
+            "n": 141
+          },
+          "raster-tiles": {
+            "p50": 3.025,
+            "p95": 3.222,
+            "n": 141
+          },
+          "filter-raster": {
+            "p50": 3.079,
+            "p95": 3.272,
+            "n": 141
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 141
+          },
+          "filter-telescope": {
+            "p50": 1.31,
+            "p95": 1.356,
+            "n": 141
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 141
+          },
+          "scene": {
+            "p50": 8.103,
+            "p95": 8.633,
+            "n": 141
+          },
+          "telescope": {
+            "p50": 1.268,
+            "p95": 1.298,
+            "n": 141
+          },
+          "god-ray-march": {
+            "p50": 0.276,
+            "p95": 0.297,
+            "n": 141
+          },
+          "god-ray-bilateral": {
+            "p50": 0.012,
+            "p95": 0.013,
+            "n": 141
+          },
+          "auto-exposure": {
+            "p50": 0.007,
+            "p95": 0.008,
+            "n": 141
+          },
+          "compose-display": {
+            "p50": 9.165,
+            "p95": 9.325,
+            "n": 141
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 6.465,
+          "extinction-volume": 0.175,
+          "volumetric-lighting": 0.335,
+          "display": 19.853,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.2,
+            "p95": 0.3,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.1,
+            "p95": 0.2,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.2,
+            "p95": 0.3,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 0.5,
+            "p95": 0.8,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 34951,
+        "baseSplatCount": 34951,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          110.388
+        ]
+      }
+    },
+    "fly": {
+      "desktop": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 88,
+        "longTasksOver50Ms": 5,
+        "cpuMs": {
+          "p50": 19.3,
+          "p95": 51.23,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 48.291,
+          "p95": 430.916,
+          "n": 88
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 266.6,
+          "n": 239
+        },
+        "frameCostP50Ms": 48.291,
+        "frameCostP95Ms": 430.916,
+        "projectedP95Ms": 430.916,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 88
+          },
+          "clear-tiles": {
+            "p50": 1.084,
+            "p95": 1.283,
+            "n": 88
+          },
+          "cull-count": {
+            "p50": 0.203,
+            "p95": 0.689,
+            "n": 88
+          },
+          "ext-volume-splat": {
+            "p50": 0.096,
+            "p95": 0.156,
+            "n": 88
+          },
+          "ext-volume-resolve": {
+            "p50": 0.066,
+            "p95": 0.552,
+            "n": 88
+          },
+          "splat-lighting": {
+            "p50": 0.047,
+            "p95": 0.106,
+            "n": 88
+          },
+          "prefix-tiles": {
+            "p50": 0.055,
+            "p95": 9.207,
+            "n": 88
+          },
+          "scatter-tiles": {
+            "p50": 0.136,
+            "p95": 0.494,
+            "n": 88
+          },
+          "sort-tiles": {
+            "p50": 0.576,
+            "p95": 70.146,
+            "n": 88
+          },
+          "raster-tiles": {
+            "p50": 5.014,
+            "p95": 189.766,
+            "n": 88
+          },
+          "filter-raster": {
+            "p50": 6.215,
+            "p95": 137.133,
+            "n": 88
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 88
+          },
+          "filter-telescope": {
+            "p50": 4.655,
+            "p95": 21.867,
+            "n": 88
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 88
+          },
+          "scene": {
+            "p50": 3.516,
+            "p95": 10.555,
+            "n": 88
+          },
+          "telescope": {
+            "p50": 4.441,
+            "p95": 11.528,
+            "n": 88
+          },
+          "god-ray-march": {
+            "p50": 0.705,
+            "p95": 8.674,
+            "n": 88
+          },
+          "god-ray-bilateral": {
+            "p50": 0.076,
+            "p95": 0.58,
+            "n": 88
+          },
+          "auto-exposure": {
+            "p50": 0.008,
+            "p95": 84.206,
+            "n": 88
+          },
+          "compose-display": {
+            "p50": 0.847,
+            "p95": 2.748,
+            "n": 88
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 13.283,
+          "extinction-volume": 0.162,
+          "volumetric-lighting": 0.828,
+          "display": 13.467,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.9,
+            "p95": 2.1,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.6,
+            "p95": 32.905,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.3,
+            "p95": 0.405,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 19.1,
+            "p95": 51.025,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 36698,
+        "baseSplatCount": 34951,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          430.916
+        ]
+      },
+      "mobile": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 102,
+        "longTasksOver50Ms": 3,
+        "cpuMs": {
+          "p50": 17.6,
+          "p95": 44.6,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 12.595,
+          "p95": 181.733,
+          "n": 102
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 51.76,
+          "n": 239
+        },
+        "frameCostP50Ms": 17.6,
+        "frameCostP95Ms": 181.733,
+        "projectedP95Ms": 726.932,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 102
+          },
+          "clear-tiles": {
+            "p50": 0.023,
+            "p95": 0.038,
+            "n": 102
+          },
+          "cull-count": {
+            "p50": 0.088,
+            "p95": 0.362,
+            "n": 102
+          },
+          "ext-volume-splat": {
+            "p50": 0.087,
+            "p95": 0.157,
+            "n": 102
+          },
+          "ext-volume-resolve": {
+            "p50": 0.065,
+            "p95": 0.495,
+            "n": 102
+          },
+          "splat-lighting": {
+            "p50": 0.047,
+            "p95": 0.183,
+            "n": 102
+          },
+          "prefix-tiles": {
+            "p50": 0.035,
+            "p95": 5.175,
+            "n": 102
+          },
+          "scatter-tiles": {
+            "p50": 0.084,
+            "p95": 0.502,
+            "n": 102
+          },
+          "sort-tiles": {
+            "p50": 0.252,
+            "p95": 11.142,
+            "n": 102
+          },
+          "raster-tiles": {
+            "p50": 4.081,
+            "p95": 79.847,
+            "n": 102
+          },
+          "filter-raster": {
+            "p50": 4.604,
+            "p95": 88.156,
+            "n": 102
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 102
+          },
+          "filter-telescope": {
+            "p50": 0.749,
+            "p95": 3.908,
+            "n": 102
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 102
+          },
+          "scene": {
+            "p50": 0.69,
+            "p95": 2.175,
+            "n": 102
+          },
+          "telescope": {
+            "p50": 0.681,
+            "p95": 3.78,
+            "n": 102
+          },
+          "god-ray-march": {
+            "p50": 0.285,
+            "p95": 1.371,
+            "n": 102
+          },
+          "god-ray-bilateral": {
+            "p50": 0.014,
+            "p95": 0.119,
+            "n": 102
+          },
+          "auto-exposure": {
+            "p50": 0.007,
+            "p95": 9.776,
+            "n": 102
+          },
+          "compose-display": {
+            "p50": 0.149,
+            "p95": 0.495,
+            "n": 102
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 9.167,
+          "extinction-volume": 0.152,
+          "volumetric-lighting": 0.346,
+          "display": 2.276,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.9,
+            "p95": 1.3,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.4,
+            "p95": 27.9,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.2,
+            "p95": 0.3,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 17.5,
+            "p95": 44.5,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 36698,
+        "baseSplatCount": 34951,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          726.932
+        ]
+      }
+    },
+    "deep_zoom": {
+      "desktop": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 71,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 19.1,
+          "p95": 24.3,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 94.594,
+          "p95": 801.758,
+          "n": 71
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 516.61,
+          "n": 239
+        },
+        "frameCostP50Ms": 94.594,
+        "frameCostP95Ms": 801.758,
+        "projectedP95Ms": 801.758,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 71
+          },
+          "clear-tiles": {
+            "p50": 1.006,
+            "p95": 1.083,
+            "n": 71
+          },
+          "cull-count": {
+            "p50": 0.372,
+            "p95": 0.694,
+            "n": 71
+          },
+          "ext-volume-splat": {
+            "p50": 0.101,
+            "p95": 0.163,
+            "n": 71
+          },
+          "ext-volume-resolve": {
+            "p50": 0.065,
+            "p95": 0.511,
+            "n": 71
+          },
+          "splat-lighting": {
+            "p50": 0.027,
+            "p95": 0.142,
+            "n": 71
+          },
+          "prefix-tiles": {
+            "p50": 0.034,
+            "p95": 0.783,
+            "n": 71
+          },
+          "scatter-tiles": {
+            "p50": 0.224,
+            "p95": 0.909,
+            "n": 71
+          },
+          "sort-tiles": {
+            "p50": 0.806,
+            "p95": 54.522,
+            "n": 71
+          },
+          "raster-tiles": {
+            "p50": 37.781,
+            "p95": 215.88,
+            "n": 71
+          },
+          "filter-raster": {
+            "p50": 39.96,
+            "p95": 231.854,
+            "n": 71
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 71
+          },
+          "filter-telescope": {
+            "p50": 4.384,
+            "p95": 20.517,
+            "n": 71
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 71
+          },
+          "scene": {
+            "p50": 2.877,
+            "p95": 9.826,
+            "n": 71
+          },
+          "telescope": {
+            "p50": 4.215,
+            "p95": 19.628,
+            "n": 71
+          },
+          "god-ray-march": {
+            "p50": 1.45,
+            "p95": 8.006,
+            "n": 71
+          },
+          "god-ray-bilateral": {
+            "p50": 0.07,
+            "p95": 0.557,
+            "n": 71
+          },
+          "auto-exposure": {
+            "p50": 0.008,
+            "p95": 2.048,
+            "n": 71
+          },
+          "compose-display": {
+            "p50": 0.843,
+            "p95": 2.596,
+            "n": 71
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 80.183,
+          "extinction-volume": 0.166,
+          "volumetric-lighting": 1.547,
+          "display": 12.327,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.6,
+            "p95": 1.2,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.4,
+            "p95": 0.8,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.3,
+            "p95": 0.5,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 18.9,
+            "p95": 24.3,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 35984,
+        "baseSplatCount": 34951,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          801.758
+        ]
+      },
+      "mobile": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 97,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 19.8,
+          "p95": 34.7,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 23.134,
+          "p95": 304.104,
+          "n": 97
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 166.7,
+          "n": 239
+        },
+        "frameCostP50Ms": 23.134,
+        "frameCostP95Ms": 304.104,
+        "projectedP95Ms": 1216.416,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 97
+          },
+          "clear-tiles": {
+            "p50": 0.017,
+            "p95": 0.022,
+            "n": 97
+          },
+          "cull-count": {
+            "p50": 0.105,
+            "p95": 0.232,
+            "n": 97
+          },
+          "ext-volume-splat": {
+            "p50": 0.107,
+            "p95": 0.161,
+            "n": 97
+          },
+          "ext-volume-resolve": {
+            "p50": 0.065,
+            "p95": 0.528,
+            "n": 97
+          },
+          "splat-lighting": {
+            "p50": 0.034,
+            "p95": 0.071,
+            "n": 97
+          },
+          "prefix-tiles": {
+            "p50": 0.028,
+            "p95": 10.159,
+            "n": 97
+          },
+          "scatter-tiles": {
+            "p50": 0.092,
+            "p95": 0.957,
+            "n": 97
+          },
+          "sort-tiles": {
+            "p50": 0.159,
+            "p95": 73.847,
+            "n": 97
+          },
+          "raster-tiles": {
+            "p50": 9.679,
+            "p95": 24.576,
+            "n": 97
+          },
+          "filter-raster": {
+            "p50": 10.118,
+            "p95": 96.612,
+            "n": 97
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 97
+          },
+          "filter-telescope": {
+            "p50": 0.752,
+            "p95": 3.817,
+            "n": 97
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 97
+          },
+          "scene": {
+            "p50": 0.509,
+            "p95": 1.628,
+            "n": 97
+          },
+          "telescope": {
+            "p50": 0.702,
+            "p95": 2.111,
+            "n": 97
+          },
+          "god-ray-march": {
+            "p50": 0.295,
+            "p95": 1.588,
+            "n": 97
+          },
+          "god-ray-bilateral": {
+            "p50": 0.011,
+            "p95": 0.099,
+            "n": 97
+          },
+          "auto-exposure": {
+            "p50": 0.007,
+            "p95": 88.968,
+            "n": 97
+          },
+          "compose-display": {
+            "p50": 0.149,
+            "p95": 0.244,
+            "n": 97
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 20.198,
+          "extinction-volume": 0.172,
+          "volumetric-lighting": 0.34,
+          "display": 2.119,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.6,
+            "p95": 1.3,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.4,
+            "p95": 1.115,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.3,
+            "p95": 0.5,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 19.6,
+            "p95": 33.1,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 35852,
+        "baseSplatCount": 34951,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          1216.416
+        ]
+      }
+    },
+    "merger": {
+      "desktop": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 74,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 1.3,
+          "p95": 3.5,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 115.414,
+          "p95": 346.897,
+          "n": 74
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 251.66,
+          "n": 239
+        },
+        "frameCostP50Ms": 115.414,
+        "frameCostP95Ms": 346.897,
+        "projectedP95Ms": 346.897,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 74
+          },
+          "clear-tiles": {
+            "p50": 1.058,
+            "p95": 1.194,
+            "n": 74
+          },
+          "cull-count": {
+            "p50": 0.238,
+            "p95": 0.257,
+            "n": 74
+          },
+          "ext-volume-splat": {
+            "p50": 0.125,
+            "p95": 0.204,
+            "n": 74
+          },
+          "ext-volume-resolve": {
+            "p50": 0.065,
+            "p95": 0.474,
+            "n": 74
+          },
+          "splat-lighting": {
+            "p50": 0.057,
+            "p95": 0.177,
+            "n": 74
+          },
+          "prefix-tiles": {
+            "p50": 0.059,
+            "p95": 0.585,
+            "n": 74
+          },
+          "scatter-tiles": {
+            "p50": 0.144,
+            "p95": 0.738,
+            "n": 74
+          },
+          "sort-tiles": {
+            "p50": 0.616,
+            "p95": 26.015,
+            "n": 74
+          },
+          "raster-tiles": {
+            "p50": 18.631,
+            "p95": 52.563,
+            "n": 74
+          },
+          "filter-raster": {
+            "p50": 18.766,
+            "p95": 76.526,
+            "n": 74
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 74
+          },
+          "filter-telescope": {
+            "p50": 5.692,
+            "p95": 24.494,
+            "n": 74
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 74
+          },
+          "scene": {
+            "p50": 41.065,
+            "p95": 80.72,
+            "n": 74
+          },
+          "telescope": {
+            "p50": 5.534,
+            "p95": 24.038,
+            "n": 74
+          },
+          "god-ray-march": {
+            "p50": 1.483,
+            "p95": 8.587,
+            "n": 74
+          },
+          "god-ray-bilateral": {
+            "p50": 0.073,
+            "p95": 0.53,
+            "n": 74
+          },
+          "auto-exposure": {
+            "p50": 0.009,
+            "p95": 1.1,
+            "n": 74
+          },
+          "compose-display": {
+            "p50": 24.236,
+            "p95": 57.862,
+            "n": 74
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 39.512,
+          "extinction-volume": 0.19,
+          "volumetric-lighting": 1.613,
+          "display": 76.536,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.6,
+            "p95": 1.6,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.1,
+            "p95": 0.2,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.5,
+            "p95": 1.5,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 1.3,
+            "p95": 3.4,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 34878,
+        "baseSplatCount": 34878,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          346.897
+        ]
+      },
+      "mobile": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 181,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 1.1,
+          "p95": 2.5,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 20.488,
+          "p95": 21.169,
+          "n": 181
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 16.7,
+          "n": 239
+        },
+        "frameCostP50Ms": 20.488,
+        "frameCostP95Ms": 21.169,
+        "projectedP95Ms": 84.676,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 181
+          },
+          "clear-tiles": {
+            "p50": 0.02,
+            "p95": 0.026,
+            "n": 181
+          },
+          "cull-count": {
+            "p50": 0.069,
+            "p95": 0.087,
+            "n": 181
+          },
+          "ext-volume-splat": {
+            "p50": 0.126,
+            "p95": 0.134,
+            "n": 181
+          },
+          "ext-volume-resolve": {
+            "p50": 0.065,
+            "p95": 0.066,
+            "n": 181
+          },
+          "splat-lighting": {
+            "p50": 0.055,
+            "p95": 0.062,
+            "n": 181
+          },
+          "prefix-tiles": {
+            "p50": 0.037,
+            "p95": 0.043,
+            "n": 181
+          },
+          "scatter-tiles": {
+            "p50": 0.087,
+            "p95": 0.089,
+            "n": 181
+          },
+          "sort-tiles": {
+            "p50": 0.202,
+            "p95": 0.242,
+            "n": 181
+          },
+          "raster-tiles": {
+            "p50": 4.237,
+            "p95": 4.469,
+            "n": 181
+          },
+          "filter-raster": {
+            "p50": 4.324,
+            "p95": 4.543,
+            "n": 181
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 181
+          },
+          "filter-telescope": {
+            "p50": 1.333,
+            "p95": 1.389,
+            "n": 181
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 181
+          },
+          "scene": {
+            "p50": 8.223,
+            "p95": 8.525,
+            "n": 181
+          },
+          "telescope": {
+            "p50": 1.278,
+            "p95": 1.327,
+            "n": 181
+          },
+          "god-ray-march": {
+            "p50": 0.288,
+            "p95": 0.316,
+            "n": 181
+          },
+          "god-ray-bilateral": {
+            "p50": 0.011,
+            "p95": 0.013,
+            "n": 181
+          },
+          "auto-exposure": {
+            "p50": 0.007,
+            "p95": 0.008,
+            "n": 181
+          },
+          "compose-display": {
+            "p50": 0.149,
+            "p95": 0.15,
+            "n": 181
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 8.976,
+          "extinction-volume": 0.191,
+          "volumetric-lighting": 0.354,
+          "display": 10.99,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.5,
+            "p95": 1.1,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.05,
+            "p95": 0.1,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.4,
+            "p95": 0.9,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 1,
+            "p95": 2.205,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 34878,
+        "baseSplatCount": 34878,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          84.676
+        ]
+      }
+    },
+    "deep_field": {
+      "desktop": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 102,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 3.6,
+          "p95": 7.9,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 38.165,
+          "p95": 40.719,
+          "n": 102
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 16.8,
+          "n": 239
+        },
+        "frameCostP50Ms": 38.165,
+        "frameCostP95Ms": 40.719,
+        "projectedP95Ms": 40.719,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 102
+          },
+          "clear-tiles": {
+            "p50": 0.005,
+            "p95": 0.006,
+            "n": 102
+          },
+          "cull-count": {
+            "p50": 0.257,
+            "p95": 0.293,
+            "n": 102
+          },
+          "ext-volume-splat": {
+            "p50": 0.037,
+            "p95": 0.12,
+            "n": 102
+          },
+          "ext-volume-resolve": {
+            "p50": 0.07,
+            "p95": 0.137,
+            "n": 102
+          },
+          "splat-lighting": {
+            "p50": 0.012,
+            "p95": 0.024,
+            "n": 102
+          },
+          "prefix-tiles": {
+            "p50": 0.027,
+            "p95": 0.041,
+            "n": 102
+          },
+          "scatter-tiles": {
+            "p50": 0.156,
+            "p95": 0.19,
+            "n": 102
+          },
+          "sort-tiles": {
+            "p50": 0.919,
+            "p95": 0.982,
+            "n": 102
+          },
+          "raster-tiles": {
+            "p50": 18.888,
+            "p95": 19.546,
+            "n": 102
+          },
+          "filter-raster": {
+            "p50": 0,
+            "p95": 0,
+            "n": 102
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 102
+          },
+          "filter-telescope": {
+            "p50": 0,
+            "p95": 0,
+            "n": 102
+          },
+          "fieldTilesMs": {
+            "p50": 12.924,
+            "p95": 13.71,
+            "n": 102
+          },
+          "scene": {
+            "p50": 3.258,
+            "p95": 4.176,
+            "n": 102
+          },
+          "telescope": {
+            "p50": 0.616,
+            "p95": 0.704,
+            "n": 102
+          },
+          "god-ray-march": {
+            "p50": 0.286,
+            "p95": 0.318,
+            "n": 102
+          },
+          "god-ray-bilateral": {
+            "p50": 0.124,
+            "p95": 0.164,
+            "n": 102
+          },
+          "auto-exposure": {
+            "p50": 0.099,
+            "p95": 0.115,
+            "n": 102
+          },
+          "compose-display": {
+            "p50": 0.406,
+            "p95": 0.442,
+            "n": 102
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 20.252,
+          "extinction-volume": 0.107,
+          "volumetric-lighting": 0.422,
+          "display": 4.379,
+          "other": 12.924
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 3.3,
+            "p95": 7.2,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.2,
+            "p95": 0.3,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 3.5,
+            "p95": 7.7,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 33223,
+        "baseSplatCount": 6435,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          40.719
+        ]
+      },
+      "mobile": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 165,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 3.5,
+          "p95": 10.005,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 6.477,
+          "p95": 95.708,
+          "n": 165
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 66.7,
+          "n": 239
+        },
+        "frameCostP50Ms": 6.477,
+        "frameCostP95Ms": 95.708,
+        "projectedP95Ms": 382.832,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 165
+          },
+          "clear-tiles": {
+            "p50": 0.002,
+            "p95": 0.003,
+            "n": 165
+          },
+          "cull-count": {
+            "p50": 0.096,
+            "p95": 0.183,
+            "n": 165
+          },
+          "ext-volume-splat": {
+            "p50": 0.016,
+            "p95": 0.059,
+            "n": 165
+          },
+          "ext-volume-resolve": {
+            "p50": 0.067,
+            "p95": 0.521,
+            "n": 165
+          },
+          "splat-lighting": {
+            "p50": 0.011,
+            "p95": 0.067,
+            "n": 165
+          },
+          "prefix-tiles": {
+            "p50": 0.019,
+            "p95": 8.003,
+            "n": 165
+          },
+          "scatter-tiles": {
+            "p50": 0.04,
+            "p95": 0.06,
+            "n": 165
+          },
+          "sort-tiles": {
+            "p50": 0.152,
+            "p95": 1.251,
+            "n": 165
+          },
+          "raster-tiles": {
+            "p50": 2.405,
+            "p95": 3.228,
+            "n": 165
+          },
+          "filter-raster": {
+            "p50": 0,
+            "p95": 0,
+            "n": 165
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 165
+          },
+          "filter-telescope": {
+            "p50": 0,
+            "p95": 0,
+            "n": 165
+          },
+          "fieldTilesMs": {
+            "p50": 2.884,
+            "p95": 9.106,
+            "n": 165
+          },
+          "scene": {
+            "p50": 0.601,
+            "p95": 2.116,
+            "n": 165
+          },
+          "telescope": {
+            "p50": 0.079,
+            "p95": 0.099,
+            "n": 165
+          },
+          "god-ray-march": {
+            "p50": 0.042,
+            "p95": 0.053,
+            "n": 165
+          },
+          "god-ray-bilateral": {
+            "p50": 0.041,
+            "p95": 0.066,
+            "n": 165
+          },
+          "auto-exposure": {
+            "p50": 0.019,
+            "p95": 0.021,
+            "n": 165
+          },
+          "compose-display": {
+            "p50": 0.075,
+            "p95": 0.085,
+            "n": 165
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 2.714,
+          "extinction-volume": 0.083,
+          "volumetric-lighting": 0.094,
+          "display": 0.774,
+          "other": 2.884
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 3.1,
+            "p95": 8.405,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0,
+            "p95": 0.2,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.2,
+            "p95": 0.6,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 3.4,
+            "p95": 9.8,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 34708,
+        "baseSplatCount": 6435,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          382.832
+        ]
+      }
+    },
+    "survey": {
+      "desktop": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 92,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 1.6,
+          "p95": 4,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 725.989,
+          "p95": 791.285,
+          "n": 92
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 750,
+          "n": 239
+        },
+        "frameCostP50Ms": 725.989,
+        "frameCostP95Ms": 791.285,
+        "projectedP95Ms": 791.285,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 92
+          },
+          "clear-tiles": {
+            "p50": 0.003,
+            "p95": 1.104,
+            "n": 92
+          },
+          "cull-count": {
+            "p50": 0.244,
+            "p95": 0.317,
+            "n": 92
+          },
+          "ext-volume-splat": {
+            "p50": 0.158,
+            "p95": 0.209,
+            "n": 92
+          },
+          "ext-volume-resolve": {
+            "p50": 0.473,
+            "p95": 0.525,
+            "n": 92
+          },
+          "splat-lighting": {
+            "p50": 0.143,
+            "p95": 0.198,
+            "n": 92
+          },
+          "prefix-tiles": {
+            "p50": 0.415,
+            "p95": 1.368,
+            "n": 92
+          },
+          "scatter-tiles": {
+            "p50": 0.556,
+            "p95": 0.621,
+            "n": 92
+          },
+          "sort-tiles": {
+            "p50": 6.797,
+            "p95": 20.769,
+            "n": 92
+          },
+          "raster-tiles": {
+            "p50": 38.418,
+            "p95": 47.291,
+            "n": 92
+          },
+          "filter-raster": {
+            "p50": 100.456,
+            "p95": 281.238,
+            "n": 92
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 92
+          },
+          "filter-telescope": {
+            "p50": 282.138,
+            "p95": 312.663,
+            "n": 92
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 92
+          },
+          "scene": {
+            "p50": 73.176,
+            "p95": 80.491,
+            "n": 92
+          },
+          "telescope": {
+            "p50": 164.99,
+            "p95": 178.074,
+            "n": 92
+          },
+          "god-ray-march": {
+            "p50": 7.936,
+            "p95": 9.099,
+            "n": 92
+          },
+          "god-ray-bilateral": {
+            "p50": 0.476,
+            "p95": 0.533,
+            "n": 92
+          },
+          "auto-exposure": {
+            "p50": 1.034,
+            "p95": 6.889,
+            "n": 92
+          },
+          "compose-display": {
+            "p50": 49.409,
+            "p95": 53.224,
+            "n": 92
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 146.889,
+          "extinction-volume": 0.631,
+          "volumetric-lighting": 8.555,
+          "display": 570.747,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.7,
+            "p95": 2.1,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.1,
+            "p95": 0.3,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.3,
+            "p95": 0.805,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0.1,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 1.5,
+            "p95": 3.7,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 34951,
+        "baseSplatCount": 34951,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          791.285
+        ]
+      },
+      "mobile": {
+        "ticks": 240,
+        "renderedFrames": 240,
+        "coalescedFrames": 0,
+        "gpuSamples": 89,
+        "longTasksOver50Ms": 0,
+        "cpuMs": {
+          "p50": 1,
+          "p95": 1.4,
+          "n": 240
+        },
+        "gpuSpanMs": {
+          "p50": 140.319,
+          "p95": 157.599,
+          "n": 89
+        },
+        "presentedIntervalMs": {
+          "p50": 16.7,
+          "p95": 133.3,
+          "n": 239
+        },
+        "frameCostP50Ms": 140.319,
+        "frameCostP95Ms": 157.599,
+        "projectedP95Ms": 630.396,
+        "bound": "gpu",
+        "passes": {
+          "lod-spawn": {
+            "p50": 0,
+            "p95": 0,
+            "n": 89
+          },
+          "clear-tiles": {
+            "p50": 0.003,
+            "p95": 0.008,
+            "n": 89
+          },
+          "cull-count": {
+            "p50": 0.091,
+            "p95": 0.198,
+            "n": 89
+          },
+          "ext-volume-splat": {
+            "p50": 0.116,
+            "p95": 0.207,
+            "n": 89
+          },
+          "ext-volume-resolve": {
+            "p50": 0.074,
+            "p95": 0.526,
+            "n": 89
+          },
+          "splat-lighting": {
+            "p50": 0.057,
+            "p95": 0.179,
+            "n": 89
+          },
+          "prefix-tiles": {
+            "p50": 0.028,
+            "p95": 9.008,
+            "n": 89
+          },
+          "scatter-tiles": {
+            "p50": 0.122,
+            "p95": 0.523,
+            "n": 89
+          },
+          "sort-tiles": {
+            "p50": 4.496,
+            "p95": 11.997,
+            "n": 89
+          },
+          "raster-tiles": {
+            "p50": 4.633,
+            "p95": 8.811,
+            "n": 89
+          },
+          "filter-raster": {
+            "p50": 43.641,
+            "p95": 56.609,
+            "n": 89
+          },
+          "filter-scene": {
+            "p50": 0,
+            "p95": 0,
+            "n": 89
+          },
+          "filter-telescope": {
+            "p50": 47.031,
+            "p95": 52.442,
+            "n": 89
+          },
+          "fieldTilesMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 89
+          },
+          "scene": {
+            "p50": 12.128,
+            "p95": 14.602,
+            "n": 89
+          },
+          "telescope": {
+            "p50": 28.109,
+            "p95": 32.789,
+            "n": 89
+          },
+          "god-ray-march": {
+            "p50": 1.781,
+            "p95": 2.021,
+            "n": 89
+          },
+          "god-ray-bilateral": {
+            "p50": 0.081,
+            "p95": 0.092,
+            "n": 89
+          },
+          "auto-exposure": {
+            "p50": 4.182,
+            "p95": 10.445,
+            "n": 89
+          },
+          "compose-display": {
+            "p50": 0.185,
+            "p95": 0.503,
+            "n": 89
+          }
+        },
+        "familiesP50Ms": {
+          "lod-spawn": 0,
+          "tile-sort-raster": 53.014,
+          "extinction-volume": 0.19,
+          "volumetric-lighting": 1.919,
+          "display": 91.635,
+          "other": 0
+        },
+        "cpuStages": {
+          "hierarchyMs": {
+            "p50": 0.3,
+            "p95": 0.4,
+            "n": 240
+          },
+          "starfieldMs": {
+            "p50": 0.1,
+            "p95": 0.2,
+            "n": 240
+          },
+          "uniformUploadMs": {
+            "p50": 0.3,
+            "p95": 0.4,
+            "n": 240
+          },
+          "lodSpawnCpuMs": {
+            "p50": 0,
+            "p95": 0,
+            "n": 240
+          },
+          "totalMs": {
+            "p50": 0.9,
+            "p95": 1.105,
+            "n": 240
+          }
+        },
+        "activeSplatsLast": 34951,
+        "baseSplatCount": 34951,
+        "spawnFrames": 0,
+        "repeats": 1,
+        "spreadMs": 0,
+        "noiseMs": 0,
+        "repeatCostsMs": [
+          630.396
+        ]
+      }
+    }
+  },
+  "budgets": {
+    "ok": true,
+    "met": 0,
+    "total": 12,
+    "cells": [
+      {
+        "scenario": "orbit",
+        "tier": "desktop",
+        "budgetMs": 16.7,
+        "costMs": 104.486,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "orbit",
+        "tier": "mobile",
+        "budgetMs": 33.3,
+        "costMs": 110.388,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "fly",
+        "tier": "desktop",
+        "budgetMs": 16.7,
+        "costMs": 430.916,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "fly",
+        "tier": "mobile",
+        "budgetMs": 33.3,
+        "costMs": 726.932,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "deep_zoom",
+        "tier": "desktop",
+        "budgetMs": 16.7,
+        "costMs": 801.758,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "deep_zoom",
+        "tier": "mobile",
+        "budgetMs": 33.3,
+        "costMs": 1216.416,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "merger",
+        "tier": "desktop",
+        "budgetMs": 16.7,
+        "costMs": 346.897,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "merger",
+        "tier": "mobile",
+        "budgetMs": 33.3,
+        "costMs": 84.676,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "deep_field",
+        "tier": "desktop",
+        "budgetMs": 16.7,
+        "costMs": 40.719,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "deep_field",
+        "tier": "mobile",
+        "budgetMs": 33.3,
+        "costMs": 382.832,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "survey",
+        "tier": "desktop",
+        "budgetMs": 16.7,
+        "costMs": 791.285,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      },
+      {
+        "scenario": "survey",
+        "tier": "mobile",
+        "budgetMs": 33.3,
+        "costMs": 630.396,
+        "baselineMs": null,
+        "allowanceMs": null,
+        "status": "open-miss",
+        "informational": false
+      }
+    ]
+  }
+}

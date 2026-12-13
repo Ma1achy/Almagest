@@ -734,6 +734,9 @@
     }
   },
   "bandSettings": {
+    "decam.g": { "zeroPoint": 26.572516, "skyMagArcsec2": 21.924756 },
+    "decam.r": { "zeroPoint": 26.653597, "skyMagArcsec2": 21.125617 },
+    "decam.z": { "zeroPoint": 26.545675, "skyMagArcsec2": 18.753208 },
     "galex.fuv": {
       "skyMagArcsec2": 28.8,
       "darkCurrentEPerSec": 0.000003
