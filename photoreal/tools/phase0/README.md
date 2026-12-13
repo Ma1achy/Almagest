@@ -77,3 +77,38 @@ For the HST check, set the non-deep-field pan in a copy of capture.mjs and use a
 The external camera sums diffuse continuum variance after extinction and before the telescope PSF. It uses a shared material-space draw across bands and limits sparse-field RMS to 50%. The fly camera retains per-chord sampling. Run tools/grain-gates.mjs with an output directory to check crowded-field variance, motion and detector statistics.
 
 The active fraction changes the input to the existing H II and dust solvers. For the spiral preset with seed 628, intrinsic r light stays at 2.4 × 10¹⁰ solar units. The bolometric luminosity absorbed and re-emitted falls from 30,682 to 17,099 million solar units in G0 and from 18,536 to 11,644 in G2. The fixed G0 heating reference reflects this change. Recheck the energy budget when combining with ISM revisions.
+
+### Round 4 paired calibration against 81811a9
+
+The same twelve SGA fields serve for calibration and evaluation. Both builds were recaptured with unchanged bands, attenuation, detector seeds, seeing and display stretch. The shared depth envelope depends on both builds, so the baseline differs slightly from the previous table.
+
+The disc reference SSP moved from log age 9.5 to 9.7 (years). Convert the recent mass odds through the two r-band mass-to-light ratios to preserve the reference disc's recent light fraction. The composite is younger than that reference SSP. The existing FSPS spectra, including evolved stars, are unchanged. A first older-disc trial improved g−r but increased r−z too much. The final model retains more of the vertical abundance gradient and steepens the radial gradient inside the break. These are phenomenological priors.
+
+Compare the direction of the gradients with [MaNGA late types](https://academic.oup.com/mnras/article/502/4/5508/6141107). [MaNGA barred galaxies](https://academic.oup.com/mnras/article/534/3/2438/7789853) show a small median bar abundance enhancement of 0.028 dex at fixed radius and no universal age contrast. The mixed bar here has a single effective abundance and an intermediate-age tail. This comparison uses published population trends. It does not match individual MaNGA spectra.
+
+In colours.csv, r is an apparent AB magnitude estimated from the median surface flux times the area. Each row pairs it with g−r and r−z. Use mode 1 and the same three columns as profiles.csv. The centre is inside 0.5 h. In barred fields, measure the phase of the second angular harmonic in r from 0.6 to 1.6 h independently for each image. Compare sectors within 30° of that axis and the perpendicular axis. These apertures include projected disc and bulge light. Annular colours use ±0.125 h and the bright and faint subsets use r quartiles.
+
+| Median, physics on | Round 3 | Round 4 | Legacy |
+|---|---:|---:|---:|
+| Bar r, apparent AB | 16.34 | 16.37 | 16.40 |
+| Bar g−r | .647 | .719 | .731 |
+| Bar r−z | .599 | .642 | .504 |
+| g−r at 1 / 2 / 3 h | .611 / .577 / .560 | .672 / .625 / .612 | .739 / .635 / .613 |
+| r−z at 1 / 2 / 3 h | .549 / .501 / .498 | .595 / .528 / .502 | .470 / .350 / .176 |
+| Arm / interarm g−r | .521 / .578 | .605 / .621 | .612 / .674 |
+| Contrast g / r / z | 1.94 / 1.91 / 1.89 | 2.08 / 2.14 / 1.95 | 1.88 / 1.85 / 1.85 |
+| Outer contrast g / r / z | 1.82 / 1.83 / 1.71 | 2.05 / 2.06 / 2.01 | 2.21 / 2.19 / 2.58 |
+
+The bar model redistributes a fixed light pool into a boxy lens, a flatter major-axis profile and stronger ansae. The spiral model couples two modes of compression to width, crowding and the age of recently dispersed stars. The outer arms gain contrast. At 1.5–3 h the median now overshoots, and the model still lacks the long asymmetric segments of NGC 7479. The interarm light remains blue in g−r. Reddening the underlying population worsens r−z, particularly in the bar. The faintest outer annuli are sensitive to sky subtraction.
+
+The same HST check as round 3 finds 200 → 74 peaks versus 62 in PHANGS. Count 11 × 11 local maxima outside a ten-pixel border above 0.015 nMgy and three times the local mean (Gaussian σ = 8 pixels). Median half-height diameter remains 1.60 pixels versus 2.99. Relative high-pass texture falls from 5.59% to 4.81% versus 8.55%. Reducing the resolved fraction returns luminosity to the unresolved field. The aperture and bandpass caveats still apply.
+
+#### Interface with ISM
+
+At 2.4 × 10¹⁰ solar r luminosities and seed 628 the spiral's inferred stellar mass rises from 5.17 to 7.10 × 10¹⁰ solar masses. The potential and physical scale follow that mass. The G0 absorbed luminosity changes from 17,099 to 17,055 and G2 from 11,644 to 11,236 in millions of solar luminosities. The dusty gas solver and attenuation law are unchanged. Keep the field-slot callback on the ISM branch, including its restoration of resolved light in the heating and vertical solves. Keep only one inverse-square cluster mass draw when merging the hot-spheroid gate with round 3.
+
+A temporary integration with the in-progress ISM tree based on 248f377f retained that gate and the round 3 size law. G2 absorption was 15,086 / 14,402 / 15,609 for seeds 628 / 891 / 1300, changing by less than one part per million with camera stars toggled. These are integration diagnostics, not new standalone fixtures.
+
+#### Editing
+
+Production Chrome WebGPU ran in order 3, 4, 4, 3 under contention. Discard the warm edit and initial iteration in tools/perf/stellar-edits.mjs. All 48 measured edits per build and tier settled in one submitted frame. Desktop median / p90 rose from 65.5 / 99.6 ms to 65.9 / 113.5 ms. Emulated mobile at fourfold CPU throttling went from 174.3 / 315.7 ms to 176.5 / 323.2 ms. GPU completion excludes display scanout. The 37-control ID and step subdivision sweep and grain gates passed.

@@ -11,7 +11,7 @@ from windows import BRICKS
 
 class Protocol(unittest.TestCase):
     def test_stellar_profile(self):
-        from stellar import profile
+        from stellar import photometry, profile
 
         # Tilted exponential with a known scale length and a two-arm signal.
         y, x = np.indices((321, 321)) - 160
@@ -23,6 +23,11 @@ class Protocol(unittest.TestCase):
         self.assertAlmostEqual(flat[5] - flat[1], 5 * np.log10(np.e), delta=.03)
         arm = np.cos(2 * np.arctan2(v, u)) > 0
         bands = np.stack([light * (1 + a * arm) for a in (.4, 1, 2)])
+        regions = {name: (mr, gr, rz) for name, mr, gr, rz in
+                   photometry(bands, dict(job, preset="barred"))}
+        self.assertLess(regions["bar"][0], regions["cross"][0])
+        self.assertAlmostEqual(regions["bar"][1], -2.5 * np.log10(3 / 2), places=3)
+        self.assertAlmostEqual(regions["bar"][2], -2.5 * np.log10(2 / 1.4), places=3)
         result = profile(bands, job)
         np.testing.assert_allclose(result[7:10], [3, 2, 1.4], rtol=.06)
         self.assertLess(result[10], result[11])

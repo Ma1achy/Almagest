@@ -47,14 +47,17 @@ export function discAge(ml: number, z: number) {
   return ages[i]! + (ages[i+1]! - ages[i]!) * Math.max(0, Math.min(1, (ml - lo)/(hi - lo)));
 }
 
-const old = solarML(10), disc = solarML(9.5), young = solarML(8.1);
+const old = solarML(10), disc = solarML(9.7), young = solarML(8.1);
 
 /** Mix solar-metallicity reference SSPs by surviving
  * mass. Luminosities add, so weight L/M before inverting once for the scene. */
 export function stellarBudget(p: ProceduralGalaxyParams) {
   const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
   const activity = Math.max(0, Math.min(1, p.knots * (p.gasFraction == null ? 1 : .6 + p.gasFraction)));
-  const recent = 0.025 * activity;
+  // Hold the recent-to-field light ratio fixed when ageing the underlying
+  // disc. Convert the reference mass odds through the two SSP M/Ls.
+  const reference = .025 * activity;
+  const recent = reference / (reference + (1 - reference) * disc / solarML(9.5));
   const spheroid = Math.max(0, Math.min(1, (bulgeFraction - .6) / .26));
   const oldML = disc + (old - disc) * spheroid * spheroid * (3 - 2 * spheroid);
   const discLight = (1 - recent) / oldML + recent / young;
@@ -85,7 +88,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     phases.mH2 *= scale;
   }
   return {
-    ...(phases ? { physical, phases, anchor: p.kpcPerUnit } : {}),
+    ...(physical ? { physical, phases: phases ?? undefined, anchor: p.kpcPerUnit } : {}),
     stellarMass, bulgeFraction, seed, m200,
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null

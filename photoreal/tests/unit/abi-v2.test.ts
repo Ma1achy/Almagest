@@ -17,10 +17,10 @@ describe('ABI v2', () => {
   // Independent v1 decode of the mass-conserving stellar catalogue. All 15 non-population words in order,
   // then class, component, provenance, flags, archetype and level as little-endian u32s.
   it.each([
-    ['spiral', 8860, '169c85062a60313f9421dfd79efeef9b5d074ac4ad6e49438a9b78a13c4149e6'],
-    ['barred', 9881, 'f6ee05fec0d51a511fc60129786f9792c680c144c1df012fb085e46c4f748c3f'],
+    ['spiral', 8860, '0f0028c5ca19428d1287d9e156414018274f9b56566c7f56c020960ba16841d4'],
+    ['barred', 9881, '1f56120cbbde1bb7c6c5ab2a86aeb12796b9110d2e110644021dcee21ecae8f8'],
     ['elliptical', 782, '23bca6bbddb34b36740778a3d92d32b615fcfe92e18762f00b92dbd63289fd4e'],
-    ['antennae_merger', 8918, 'cdeb634f930ff0b5a0cd924ba9eb186bef6fda66fb5c93a63ca6e9ddc1601508'],
+    ['antennae_merger', 8918, 'e91c409d77ce22492a590e7d0cf8bafd0595f17382a9f2b5dd1cb2892cd906d2'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
     const { splats, count } = generateProceduralSplats(PRESETS[name]);
     expect(count).toBe(n);

@@ -1,3 +1,4 @@
+import { galaxyScale } from '../../src/photometric/scene/units';
 import { expect, it, vi } from 'vitest';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { decodeStateFromHash, encodeStateToHash } from '../../src/photometric/export';
@@ -44,10 +45,19 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   expect(density(2 * SCENE_RD) / density(SCENE_RD)).toBeCloseTo(Math.exp(-1), 9);
   const { units, potential } = build(PRESETS.barred);
   expect(potential!.stars.rd / units.kpcPerUnit).toBeCloseTo(0.55, 10);
-  expect(units.kpcPerUnit).toBeCloseTo(4.43428, 4);
+  // G2 conditions the spin radius on HI size after stellarBudget sets M*.
+  expect(units.kpcPerUnit).toBeCloseTo(4.707634, 5);
+  expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
   const camera = defaultSessionState(512, 512).camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
-    .toContain('4.43, 0.00, 0.00) kpc · 8.87 kpc/s');
+    .toContain('4.71, 0.00, 0.00) kpc · 9.42 kpc/s');
+});
+
+it('retains the G2 size prior or measured ruler when the last gas is removed', () => {
+  for (const kpcPerUnit of [undefined, 6]) {
+    const p = { ...PRESETS.barred, gasFraction: 0, kpcPerUnit };
+    expect(build(p).units.kpcPerUnit).toBeCloseTo(galaxyScale(p), 12);
+  }
 });
 
 it('uses the same frequency tables after transfer to the LOD worker', () => {
