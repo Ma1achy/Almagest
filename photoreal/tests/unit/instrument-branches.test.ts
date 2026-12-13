@@ -1,10 +1,11 @@
 // One instrument system: every camera is a data record feeding the same
-// stages. A literal camera id inside a stage is a per-instrument branch;
-// fold it into devices.json instead. The listed exceptions select a record
+// stages. A literal camera or survey id, or a family prefix such as
+// 'jwst_', inside a stage is a per-instrument branch; fold it into
+// devices.json or surveys.json instead. The listed exceptions select a record
 // or belong to the display transform, never to optics, detector or sky.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
 
 const STAGES = [
   'src/photometric/camera-optics.ts',
@@ -34,6 +35,7 @@ const EXCEPTIONS: Record<string, Record<string, string>> = {
     "        return surveyPreset === 'jwst_miri' ? 'jwst_miri' : 'jwst_nircam';": 'record selection',
     "        return 'euclid_vis';": 'record selection',
     "        return 'roman_wfi';": 'record selection',
+    "      case 'galex':": 'view-mode enum label, not the survey id',
     "        return 'galex_uv';": 'record selection',
     "    return 'ideal_space';": 'record selection',
     "    return surveyPreset === 'jwst_miri' ? 'jwst_miri' : 'jwst_nircam';": 'record selection',
@@ -44,6 +46,9 @@ const EXCEPTIONS: Record<string, Record<string, string>> = {
     "    return 'euclid_vis';": 'record selection',
     "    return surveyPreset === 'galex_uv' ? 'galex_uv' : surveyPreset === 'sdss_opt' ? 'sdss_2p5m' : 'decals_decam';": 'record selection',
     "  return 'hst_acs';": 'record selection',
+  },
+  'src/photometric/lensing.ts': {
+    "    case 'galex':": 'view-mode enum label, not the survey id',
   },
   'src/photometric/renderer.ts': {
     // Film devices render through the virtual camera record.
@@ -56,12 +61,16 @@ const EXCEPTIONS: Record<string, Record<string, string>> = {
 };
 
 const ids = Object.keys(PHYSICAL_CAMERA_PRESETS);
-const pattern = new RegExp(`['"\`](${ids.join('|')})['"\`]`);
+const names = [...ids, ...Object.keys(SURVEY_PRESETS)];
+const prefixes = [...new Set(names.map((id) => id.split('_')[0] + '_'))];
+const pattern = new RegExp(`['"\`](${[...names, ...prefixes].join('|')})['"\`]`);
 
 describe('instrument stages', () => {
   it('derive the camera list from the generated records', () => {
     expect(ids.length).toBeGreaterThan(20);
     expect(ids).toContain('hst_acs');
+    expect(names).toContain('ps1_gri');
+    expect(pattern.test("startsWith('jwst_')")).toBe(true);
   });
   for (const file of STAGES) {
     it(`${file} has no per-camera branches outside the listed exceptions`, () => {

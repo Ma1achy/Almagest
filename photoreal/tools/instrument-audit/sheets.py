@@ -73,8 +73,11 @@ def main():
                 if key in planes:
                     r = planes[key][ch].astype(np.float64)
                     cells.append(tile(crop(r - background(r)), sigma))
+            # One outer-annulus level: a box background would eat the aureole.
             s = star[ch].astype(np.float64)
-            cells.append(tile(crop(s - background(s), np.unravel_index(np.argmax(s), s.shape)), sigma))
+            yy, xx = np.indices(s.shape)
+            far = np.hypot(yy - s.shape[0] / 2, xx - s.shape[1] / 2) > 0.45 * s.shape[0]
+            cells.append(tile(crop(s - np.median(s[far]), np.unravel_index(np.argmax(s), s.shape)), sigma))
             rows.append((lab, meta["pixel_scale_arcsec"], cells))
         if not rows:
             continue
