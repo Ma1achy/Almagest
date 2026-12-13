@@ -626,3 +626,27 @@ fn spike_bank_count(slots: u32) -> u32 {
 fn spike_payload_offset(slots: u32, idx: u32) -> u32 {
   return spike_bank_count(slots) * MAX_BRIGHT_SPIKES + idx * 4u;
 }
+
+struct CameraOpticsUniform {
+  // x = camera optics flag, y = significance aperture (arcsec), z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=survey, 1=ACES, 2=Ideal, 3=Cinematic)
+  opt0: vec4<f32>,
+  // x = ideal render grid, y = calibrated tap, z = long-wave compression, w = display_area_ratio
+  opt1: vec4<f32>,
+  // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = encoding (0 SDR, 1 extended, 2 PQ)
+  opt2: vec4<f32>,
+  // x = aureole_boost, y = is_human_eye, z = CCD detector, w = particle response (CCD, SDSS, NIRCam, MIRI)
+  opt3: vec4<f32>,
+  conversion: vec4<f32>, // electrons/nMgy in each band, well
+  background: vec4<f32>, // sky + dark electrons per exposure, read RMS
+  sampling: vec4<f32>, // display pitch, optical units to nMgy, e-/ADU, exposures
+  press: vec4<f32>, // layer gains and HDR shoulder, zero when disabled
+  frame: u32,
+  dark: f32,
+  legacy_rgb: f32,
+  digital_crop: f32,
+  p3: f32,
+  chroma: f32,
+  vis: f32,
+  detail: f32,
+  exposure: vec4f, // base f-number, base shutter, survey stretch, physical program (2 = Ideal Auto)
+}

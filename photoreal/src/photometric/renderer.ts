@@ -474,6 +474,7 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
+  private stellarContinuum?: GPUTexture;
   private fgEmissionBuf: GPUBuffer | null = null;
   private fgTransBuf: GPUBuffer | null = null;
   private allocatedPixels = 0;
@@ -637,6 +638,7 @@ export class RenderResources {
 
   dispose() {
     this.film?.destroy();
+    this.stellarContinuum?.destroy();
     this.prefetch?.stop();
     this.builder?.terminate();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
@@ -933,7 +935,7 @@ export class RenderResources {
     });
     this.autoExpStateBuf = device.createBuffer({
       size: 16,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
     this.bandLutBuf = device.createBuffer({
@@ -1058,6 +1060,13 @@ export class RenderResources {
       let changed = false;
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
+        // Full precision post-extinction star flux. Integer loads preserve
+        // the float bits on devices without float32-filterable.
+        this.stellarContinuum?.destroy();
+        this.stellarContinuum = this.device.createTexture({
+          size: [width, height], format: 'rgba32uint',
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+        });
         this.telescope = new TelescopePass(this.device, width, height, this.lease);
         changed = true;
       }
@@ -1243,7 +1252,11 @@ export class RenderResources {
       }));
     this.sortBg = bindBands(this.sortTilesPipe!, [...sortEntries, bounds]);
 
+    const continuum = this.stellarContinuum!.createView();
     const rasterEntries = [
+      { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
+      { binding: 16, resource: { buffer: this.autoExpStateBuf! } },
+      { binding: 17, resource: continuum },
       ...sortEntries,
       { binding: 1, resource: { buffer: this.projPrimsBuf! } },
       { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
@@ -1340,7 +1353,7 @@ export class RenderResources {
     });
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
-      entries: skyEntries.filter(({ binding }) => binding !== 14),
+      entries: [...skyEntries.filter(({ binding }) => binding !== 14), { binding: 19, resource: continuum }],
     });
   }
 
@@ -2262,7 +2275,7 @@ export class RenderResources {
         );
       for (let i = 0; i < supplements.length; i++) {
         selectLayer(i + 1);
-        const stationary = this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;
+        const stationary = effCam.mode !== 'fly' && this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;
         const base = FILTER_SLOTS[i];
         const timed = ctx.tsOn && base !== undefined;
         filterGraph.execute(enc, {

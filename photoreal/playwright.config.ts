@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['dust.spec.ts', 'device-loss.spec.ts', 'webgpu-parity.spec.ts', 'viewer-inspector.spec.ts', 'observe.spec.ts', 'field.spec.ts'],
+  testMatch: ['dust.spec.ts', 'device-loss.spec.ts', 'webgpu-parity.spec.ts', 'viewer-inspector.spec.ts', 'observe.spec.ts', 'field.spec.ts', 'stellar.spec.ts'],
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
@@ -23,7 +23,7 @@ export default defineConfig({
           ],
         },
       }},
-    {name:'iPhone WebKit',testMatch:['observe.spec.ts','field.spec.ts'],grep:/switch devices|deep field on each survey/,
+    {name:'iPhone WebKit',testMatch:['observe.spec.ts','field.spec.ts', 'stellar.spec.ts'],grep:/switch devices|deep field on each survey|inside-disc speckle/,
       use:{...devices['iPhone 13'],browserName:'webkit'}},
   ],
   webServer: {
