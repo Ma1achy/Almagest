@@ -42,8 +42,8 @@ try {
         window.lastQueue = this;
       };
     });
-    await page.goto(new URL('/headless.html', origin).href);
-    await page.waitForFunction(() => window.__galaxySession && window.lastQueue);
+    await page.goto(new URL('headless.html', origin).href);
+    await page.waitForFunction(() => window.__galaxySession && window.lastQueue, undefined, { timeout: 60000 });
     for (let iteration = 0; iteration < 4; iteration++) {
       for (const [name, scene] of Object.entries(edits)) {
         const timing = await page.evaluate(async patch => {
