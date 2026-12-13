@@ -557,3 +557,66 @@ test('cosmic rays match the ACS/WFC hit fraction and are rejected from stacks', 
   const mean = (x:number[])=>x.reduce((a,b)=>a+b)/x.length;
   expect(mean(result.stack)).toBeLessThan(mean(result.single)/20);
 });
+
+test('survey colour does not depend on the exposure Auto or Manual picks',async({page})=>{
+  test.setTimeout(400000);
+  await page.setViewportSize({width:512,height:384});
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames && window.__galaxyViewer,null,{timeout:120000});
+  const hues=await page.evaluate(async()=>{
+    const tick=()=>new Promise(requestAnimationFrame);
+    const v=window.__galaxyViewer!, r=window.__galaxyRenderer!;
+    v.setGuiVisible(false);
+    v.setPreset('spiral');
+    // Median CIELAB a*, b* of 9×9-averaged unsaturated disc pixels.
+    const lab=async()=>{
+      for (let i=0;i<30;i++) await tick();
+      await r.waitForGpuIdle();
+      const {params,camera,obs}=v.getState();
+      r.render(params,camera,obs,false,false,false,undefined,undefined,true);
+      const c=document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!;
+      const copy=document.createElement('canvas');
+      const w=copy.width=c.width, h=copy.height=c.height;
+      const ctx=copy.getContext('2d')!;
+      ctx.drawImage(c,0,0);
+      const d=ctx.getImageData(0,0,w,h).data;
+      const lin=(x:number)=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;};
+      const f=(t:number)=>t>216/24389?Math.cbrt(t):(24389/27*t+16)/116;
+      const as:number[]=[], bs:number[]=[];
+      for (let y=8;y<h-8;y+=3) for (let x=8;x<w-8;x+=3) {
+        const m=[0,0,0];
+        let peak=0;
+        for (let j=-4;j<=4;j++) for (let i=-4;i<=4;i++) {
+          const k=4*((y+j)*w+x+i);
+          for (let ch=0;ch<3;ch++) { m[ch]=m[ch]!+d[k+ch]!/81; peak=Math.max(peak,d[k+ch]!); }
+        }
+        if (peak>=245) continue;
+        const [R,G,B]=m.map(lin) as [number,number,number];
+        const X=f((.4124564*R+.3575761*G+.1804375*B)/.95047), Y=f(.2126729*R+.7151522*G+.072175*B),
+          Z=f((.0193339*R+.119192*G+.9503041*B)/1.08883);
+        const L=116*Y-16;
+        if (L<30 || L>75) continue;
+        as.push(500*(X-Y)); bs.push(200*(Y-Z));
+      }
+      const med=(a:number[])=>a.sort((p,q)=>p-q)[a.length>>1]!;
+      return [med(as),med(bs)];
+    };
+    const out:Record<string,number[][]>={};
+    for (const pid of ['hst_true_halpha','sdss_gri','legacy_grz'] as const) {
+      v.setSurveyPreset(pid);
+      const rows=[];
+      for (const patch of [{exposureProgram:undefined},{exposureProgram:'Auto'},{exposureProgram:'M',exposureTimeSec:300},
+        {exposureProgram:'M',exposureTimeSec:3000}] as const) {
+        v.setObs({...patch,freezeDetectorNoise:true,detectorFrame:5});
+        rows.push(await lab());
+      }
+      out[pid]=rows;
+    }
+    return out;
+  });
+  // Survey replay is the reference. Before the fix ACS read a* -18 (green).
+  for (const [pid,[replay,...rest]] of Object.entries(hues)) for (const row of rest) {
+    expect(Math.abs(row[0]!-replay![0]!),pid+' a*').toBeLessThan(4);
+    expect(Math.abs(row[1]!-replay![1]!),pid+' b*').toBeLessThan(4);
+  }
+});

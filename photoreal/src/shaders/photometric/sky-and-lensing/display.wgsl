@@ -51,6 +51,12 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       signal = recorded +
         mix(grey,residual,sn2/(sn2+400.))*sn2/(sn2+100.);
     }
+    // Charge carries each band's own electrons per nMgy (throughput and
+    // bandwidth). Divide that back out relative to the mean before the
+    // survey white balance, otherwise the widest band tints every program
+    // exposure (ACS F606W read green) while Survey replay stays neutral.
+    let relative = conv/max(1e-30,dot(conv,vec3f(1./3.)));
+    signal /= max(relative,vec3f(1e-30));
     let neutral = vec3f(dot(signal,vec3f(.21,.72,.07)));
     if (u_cam_opt.opt3.y>.5) { signal = mix(neutral,signal,smoothstep(0.,200.,neutral.x)); }
     let rgb = max(vec3f(0),signal)*obs.display_weights.xyz;
