@@ -60,6 +60,8 @@ async function sweep(name){
       if(!adapter || adapter.info?.isFallbackAdapter)throw Error('Hardware WebGPU required');
       return [adapter.info?.vendor,adapter.info?.architecture,window.__galaxyViewer.getState().camera.orbitDistance];
     }));
+    // Keep a live reference to the same Vite module used by the renderer.
+    const diagnostics=await page.evaluateHandle(()=>import('/src/photometric/gpu/context.ts'));
     // Keep all controls mounted and preserve the actual viewport layout.
     await page.addStyleTag({content:'body *:not(#galaxy-canvas){visibility:hidden!important} #galaxy-canvas{visibility:visible!important}'});
     const click=label=>page.getByRole('button',{name:label,exact:true,includeHidden:true}).evaluate(b=>b.click());
@@ -99,6 +101,13 @@ async function sweep(name){
           // Locator screenshots pad the offscreen portion of the iPhone canvas.
           const clip=await page.locator('#galaxy-canvas').boundingBox();
           const bytes=await page.screenshot({clip,scale:'css'});
+          // Density is GPU-only in normal rendering, outside sanitise().
+          const count=await diagnostics.evaluate(async context=>{
+            const {data}=await window.__galaxyRenderer.readFilmTap();
+            if(!data.every(Number.isFinite))throw Error('Non-finite film density');
+            return context.nonFiniteCount;
+          });
+          if(count!==0)throw Error(`${name} ${view} ${film}: non-finite count ${count}`);
           const stats=measure(bytes);
           console.log(JSON.stringify({name,view,film,...stats}));
           if(stats.blank || stats.detail<10)process.exitCode=1;

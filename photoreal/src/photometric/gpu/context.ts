@@ -45,6 +45,9 @@ export function viewport(width: number, height: number, limits: GPUSupportedLimi
 
 export class MemoryPressure extends Error {}
 
+// Cumulative across frames and device recovery so short-lived faults are observable.
+export let nonFiniteCount = 0;
+
 export function sanitise(values: Float32Array, notice: (message: string) => void) {
   let count = 0;
   for (let i = 0; i < values.length; i++) {
@@ -53,6 +56,7 @@ export function sanitise(values: Float32Array, notice: (message: string) => void
       count++;
     }
   }
+  nonFiniteCount += count;
   if (count) notice('Non-finite pixel or colour values detected and replaced with zero.');
   return values;
 }
