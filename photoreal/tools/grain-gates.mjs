@@ -48,7 +48,7 @@ try {
     const { SplatBufferWriter } = await import('/src/photometric/subsystems/writer.ts');
     const { defaultCamera } = await import('/src/rosse-core/camera.ts');
     const { SplatArchetype, SPLAT_RESIDUAL_FLOATS } = await import('/src/photometric/generated/abi.ts');
-    const { unresolvedMoment,maxPhysicalStarLum1e6LsunR } = await import('/src/photometric/scene/stellar-luminosity.ts');
+    const { fluctuationGrid } = await import('/src/photometric/scene/stellar-luminosity.ts');
     const { makeDefaultObs } = await import('/src/session/defaults.ts');
     const { detectorUniforms, idealCamera } = await import('/src/photometric/observe/detector.ts');
     const { PHYSICAL_CAMERA_PRESETS, PRESETS, SURVEY_PRESETS } = await import('/src/photometric/generated/config.ts');
@@ -122,7 +122,7 @@ try {
         }
         motion=same/total;
       }
-      const lbar=unresolvedMoment(0)*maxPhysicalStarLum1e6LsunR(age);
+      const lbar=fluctuationGrid(age,3,20);
       const count=lum*(d/focal)**2/(2*Math.PI*lbar);
       const relative=Float64Array.from({length:n},(_,i)=>{
         const r2=(i%size-255.5)**2+(Math.floor(i/size)-255.5)**2;

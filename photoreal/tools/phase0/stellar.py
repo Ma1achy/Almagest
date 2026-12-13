@@ -50,6 +50,11 @@ def profile(f, j):
                 if t <= 3:
                     contrasts.append(a / b)
                     colours.append(-2.5 * np.log10([a[0] / a[1], b[0] / b[1]]))
+    # Opposite sectors cancel an ideal bisymmetric bar. The median
+    # limits contamination by unrelated sources in the outer disc.
+    disk = (radius >= 1.5) & (radius < 3.5)
+    opposite = r[::-1, ::-1]
+    asymmetry = np.median(abs(r[disk] - opposite[disk])) / max(1e-9, np.median(r[disk]))
     bright = r >= np.percentile(r, 99)
     return [
         *mu[::4],
@@ -57,6 +62,7 @@ def profile(f, j):
         *np.median(colours, axis=0),
         np.median((z - g)[bright] / (z + r + g)[bright]),
         *np.median(outer, axis=0),
+        asymmetry,
     ]
 
 
@@ -154,7 +160,7 @@ def compare(folder, before, after):
         rows,
         delimiter=",",
         fmt="%.5f",
-        header="index,mode,column,mu0.5,mu1,mu1.5,mu2,mu2.5,mu3,mu3.5,g,r,z,arm_gr,inter_gr,bright_zg,outer_g,outer_r,outer_z",
+        header="index,mode,column,mu0.5,mu1,mu1.5,mu2,mu2.5,mu3,mu3.5,g,r,z,arm_gr,inter_gr,bright_zg,outer_g,outer_r,outer_z,asymmetry_r",
     )
     data = np.array(rows).reshape(-1, 2, 3, len(rows[0]))[:, :, :, 3:]
     print(np.median(data, axis=0).round(3))

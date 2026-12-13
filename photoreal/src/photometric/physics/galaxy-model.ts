@@ -14,9 +14,15 @@ const query = new URLSearchParams(globalThis.location?.search);
 export const USE_GAS_FIELD = query.get('g2') === '1';
 export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
 
+// The tabulation is on a heavy mass scale (5.57 at solar Z, 10 Gyr,
+// vs 5.27 for Salpeter E-MILES). Adopt the Bell et al. diet Salpeter
+// normalization for surviving mass, including remnants, in every inverse.
+export const MASS_NORMALIZATION = .70;
+const massGrid = sed.grids.mass_to_light_r_solar.map(row => row.map(ml => ml * MASS_NORMALIZATION));
+
 function solarML(logAge: number): number {
   const g = sed.grids;
-  return g.mass_to_light_r_solar[g.log10_z_solar.indexOf(0)]![g.log10_age_yr.indexOf(logAge)]!;
+  return massGrid[g.log10_z_solar.indexOf(0)]![g.log10_age_yr.indexOf(logAge)]!;
 }
 
 // Same bilinear interpolation as the SED integrator. Its r-band M/L
@@ -26,7 +32,7 @@ const grid = sed.grids;
 function atZ(i: number, z: number) {
   const j = z < -1 ? 0 : z < -.5 ? 1 : z < 0 ? 2 : 3;
   const t = Math.max(0, Math.min(1, (z - grid.log10_z_solar[j]!) * (j === 3 ? 4 : 2)));
-  const tab = grid.mass_to_light_r_solar;
+  const tab = massGrid;
   return tab[j]![i]! * (1 - t) + tab[j+1]![i]! * t;
 }
 export function stellarML(age: number, z: number) {
@@ -47,7 +53,7 @@ export function discAge(ml: number, z: number) {
   return ages[i]! + (ages[i+1]! - ages[i]!) * Math.max(0, Math.min(1, (ml - lo)/(hi - lo)));
 }
 
-const old = solarML(10), disc = solarML(9.7), young = solarML(8.1);
+const old = solarML(10), disc = stellarML(9.76, 0), young = solarML(8.1);
 
 /** Mix solar-metallicity reference SSPs by surviving
  * mass. Luminosities add, so weight L/M before inverting once for the scene. */

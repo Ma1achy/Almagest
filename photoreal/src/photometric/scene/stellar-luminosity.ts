@@ -1,3 +1,4 @@
+import { stellarColourGrid } from '../spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_AGE } from '../generated/config';
 
 export function maxPhysicalStarLum1e6LsunR(logAge: number): number {
@@ -44,16 +45,34 @@ export function unresolvedMoment(resolvedLight: number): number {
   return first > 0 ? second / first : 0;
 }
 
-// The CPU still needs bolometric corrections. Reuse the fourth continuum
-// lane only in the GPU copy, where RGB already contains the band integrals.
-// All stars within an age/metallicity bin share its continuum colour, hence
-// Lbar_band = Lbar_r * SED_band / SED_r. There is no isochrone in the LUT.
+// Carlsten et al. (2019), eq. 5. SDSS g,i proxy for MegaCam.
+// Hold at the calibration endpoints. An SSP shares one continuum
+// colour, so convert the i fluctuation to solar r via Lnu_i/Lnu_r.
+export function fluctuationLuminosity(g: number, i: number) {
+  const colour = Math.min(.8, Math.max(.3, -2.5 * Math.log10(g / i)));
+  const magnitude = -3.48 + 2.48 * colour;
+  return 10 ** (.4 * (4.65 - magnitude)) / (1e6 * i);
+}
+
+const colour = stellarColourGrid();
+const fullMoment = unresolvedMoment(0);
+export function fluctuationGrid(logAge: number, iz: number, ia: number) {
+  // Young associations still include rare supergiants outside the
+  // quiescent calibration. Fade to the empirical moment by 1 Gyr.
+  const t = Math.max(0, Math.min(1, (logAge - 8.1) / .9));
+  return (1 - t) * fullMoment * maxPhysicalStarLum1e6LsunR(logAge)
+    + t * fluctuationLuminosity(colour.g[iz]![ia]!, colour.i[iz]![ia]!);
+}
+
+// Only the GPU copy repurposes the bolometric lane.
 export function stellarGpuTable(lut: Float32Array, resolvedLight: number) {
   const gpu = lut.slice();
-  const moment = resolvedLight === 1 ? 0 : unresolvedMoment(resolvedLight);
-  for (let i = 0; i < BAND_LUT_N_AGE; i++) {
-    gpu[4 * (BAND_LUT_HEADER_VEC4S + i) + 3] =
-      moment * maxPhysicalStarLum1e6LsunR(lut[LUT_AGE + i]!);
+  const fraction = unresolvedMoment(resolvedLight) / fullMoment;
+  for (let z = 0; z < colour.g.length; z++) {
+    for (let i = 0; i < BAND_LUT_N_AGE; i++) {
+      gpu[4 * (BAND_LUT_HEADER_VEC4S + z * BAND_LUT_N_AGE + i) + 3] =
+        fraction * fluctuationGrid(lut[LUT_AGE + i]!, z, i);
+    }
   }
   return gpu;
 }

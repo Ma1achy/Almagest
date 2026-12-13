@@ -33,9 +33,9 @@ it('anchors mass in baked r-band light and selects the seeded population prior',
     expect(galaxyInput({ ...p, intrinsicLum1e6LsunR: 2 * p.intrinsicLum1e6LsunR }).stellarMass)
       .toBe(2 * stellarMass);
   }
-  // FSPS solar-metallicity SSP at 10 Gyr, M/L_r = 5.57111.
+  // FSPS solar-metallicity SSP at 10 Gyr, M/L_r = 5.57111 before IMF normalization.
   expect(galaxyInput({ ...PRESETS.elliptical, bulge: 1, intrinsicLum1e6LsunR: 1 }).stellarMass)
-    .toBeCloseTo(5571110);
+    .toBeCloseTo(5571110 * .7);
 });
 
 it('uses one disc length in the camera density, catalogue, potential and HUD', () => {
@@ -47,7 +47,7 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   expect(units.kpcPerUnit).toBeCloseTo(7, 0);
   const camera = defaultSessionState(512, 512).camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
-    .toContain('7.45, 0.00, 0.00) kpc · 14.90 kpc/s');
+    .toContain('7.18, 0.00, 0.00) kpc · 14.36 kpc/s');
 });
 
 it('uses the same frequency tables after transfer to the LOD worker', () => {

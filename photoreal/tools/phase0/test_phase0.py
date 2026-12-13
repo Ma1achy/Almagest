@@ -31,6 +31,9 @@ class Protocol(unittest.TestCase):
         result = profile(bands, job)
         np.testing.assert_allclose(result[7:10], [3, 2, 1.4], rtol=.06)
         self.assertLess(result[10], result[11])
+        self.assertAlmostEqual(result[-1], 0, delta=.01)
+        asymmetric = bands * (1 + .25 * np.cos(np.arctan2(v, u)))
+        self.assertGreater(profile(asymmetric, job)[-1], .2)
 
     def test_replay(self):
         base = frozen("baseline")

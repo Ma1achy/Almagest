@@ -535,6 +535,10 @@ export function emitStarClustersSubsystem(
       // Inverse CDF for dN/dM proportional to M^-2 over two decades.
       const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
       const radius = Math.hypot(x, y);
+      // Strong shear inhibits new associations along the bar shaft.
+      // Return the light to active sites at the ends and in the arms.
+      const shear = smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen)));
+      w *= 1 - .86 * shear * (1 - ctx.wEllip);
       const edge = smoothstep01(1.05, 2.35, radius);
       w *= mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
       // Sample both compact LEGUS clusters and expanding loose associations

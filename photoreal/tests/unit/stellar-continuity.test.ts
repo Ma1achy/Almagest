@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
 import { galaxyInput, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
 import { associationClock } from '../../src/photometric/subsystems/star-clusters';
-import { metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
+import { metaArchetype, SplatArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
 
 const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
@@ -172,7 +172,7 @@ it('does not create a third harmonic in an axisymmetric field population', () =>
   expect(amplitude.reduce((sum, a) => sum + a, 0) / bins.length).toBeLessThan(.2);
 });
 
-it('keeps a broad inner bar and light at both orbital turning points', () => {
+it('keeps a narrow inner bar and light at both orbital turning points', () => {
   const p = { ...PRESETS.barred, seed: 1269899, barAngleDeg: 0, enableFractalDust: false };
   let total = 0, inner = 0, second = 0, left = 0, right = 0;
   for (const [key, point] of catalogue(p)) {
@@ -186,7 +186,10 @@ it('keeps a broad inner bar and light at both orbital turning points', () => {
     if (x < -.75) left += light;
     if (x > .75) right += light;
   }
-  expect(Math.sqrt(second / inner)).toBeGreaterThan(.14);
+  // S4G NGC 7479 has b/a = .177. A uniform ellipse would
+  // have transverse RMS of .089 a before seeing.
+  expect(Math.sqrt(second / inner)).toBeGreaterThan(.055);
+  expect(Math.sqrt(second / inner)).toBeLessThan(.10);
   expect(inner / total).toBeLessThan(.46);
   expect(Math.min(left, right) / total).toBeGreaterThan(.08);
 });
@@ -197,5 +200,48 @@ it('preserves the recent light odds when ageing the underlying disc', () => {
   const fraction = .025 * activity;
   const odds = fraction * stellarML(9.5, 0) / ((1 - fraction) * stellarML(8.1, 0));
   expect(recentLight / (1 - recentLight)).toBeCloseTo(odds, 10);
-  expect(discML).toBeCloseTo(recentLight * stellarML(8.1, 0) + (1 - recentLight) * stellarML(9.7, 0), 10);
+  expect(discML).toBeCloseTo(recentLight * stellarML(8.1, 0) + (1 - recentLight) * stellarML(9.76, 0), 10);
+});
+
+it('recovers the assigned stellar mass from the packed SSPs', () => {
+  for (const preset of [PRESETS.spiral, PRESETS.barred]) {
+    const p = {...preset, enableCameraStars: false, enableStarClusters: false, enableHiiNebulae: false};
+    const { splats, count } = generateProceduralSplats(p);
+    const w = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+    let mass = 0, light = 0;
+    for (let i = 0; i < count * 16; i += 16) {
+      if (metaArchetype(w[i + Word.meta]!) !== SplatArchetype.DIFFUSE_STELLAR) continue;
+      const s = w[i + Word.spec01]!;
+      const a = splats[i + Word.log_amp]!;
+      const lr = a > 20 ? a : Math.log1p(Math.exp(a));
+      mass += lr * stellarML(f16BitsToF32(s & 65535), f16BitsToF32(s >>> 16));
+      light += lr;
+    }
+    expect(light / p.intrinsicLum1e6LsunR).toBeCloseTo(1, 5);
+    // Allow for binary16 ages and metallicities.
+    expect(mass * 1e6 / stellarBudget(p).stellarMass).toBeCloseTo(1, 2);
+  }
+});
+
+it('keeps the spiral near the Bell et al. diet Salpeter relation at g-r = 0.6', () => {
+  const p = PRESETS.spiral;
+  const ml = stellarBudget(p).stellarMass / (p.intrinsicLum1e6LsunR * 1e6);
+  expect(Math.abs(Math.log10(ml) - (-.306 + 1.097 * .6))).toBeLessThan(.05);
+});
+
+it('builds a coherent outer m=1 response outside the narrow arm streams', () => {
+  const p = {...PRESETS.barred, enableFractalDust: false};
+  function amplitude(vary: number) {
+    let re = 0, im = 0, total = 0;
+    for (const [key, point] of catalogue({...p, vary})) {
+      if (Math.floor(key / 1e7) !== SplatComponent.DISC || key % 5 === 1) continue;
+      const r = Math.hypot(point[0]!, point[1]!);
+      if (r < 2 * .55 || r > 3.5 * .55) continue;
+      re += point[3]! * point[0]! / r;
+      im += point[3]! * point[1]! / r;
+      total += point[3]!;
+    }
+    return 2 * Math.hypot(re, im) / total;
+  }
+  expect(amplitude(.55)).toBeGreaterThan(amplitude(0) + .08);
 });

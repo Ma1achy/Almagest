@@ -112,3 +112,37 @@ A temporary integration with the in-progress ISM tree based on 248f377f retained
 #### Editing
 
 Production Chrome WebGPU ran in order 3, 4, 4, 3 under contention. Discard the warm edit and initial iteration in tools/perf/stellar-edits.mjs. All 48 measured edits per build and tier settled in one submitted frame. Desktop median / p90 rose from 65.5 / 99.6 ms to 65.9 / 113.5 ms. Emulated mobile at fourfold CPU throttling went from 174.3 / 315.7 ms to 176.5 / 323.2 ms. GPU completion excludes display scanout. The 37-control ID and step subdivision sweep and grain gates passed.
+
+### Round 5 paired calibration against 1bb4c034
+
+Use the same twelve development fields and common observation pipeline as round 4. The reference column and the two synthetic columns share the sky and noise envelope. These data were used to choose parameters. They do not test generalization.
+
+#### Continuum and surviving mass
+
+Run `python3 population.py path/to/spectra_emiles_9.0.npz` with the [pPXF E-MILES templates](https://github.com/micappe/ppxf_data). The calculation uses the local DECam and SDSS photon responses, the surviving masses and the same solar r magnitude of 4.65. At solar metallicity and 10 Gyr the original, unattenuated model gives g−r = .757 and r−z = .737. E-MILES gives .771 and .612. This locates an excess in the evolved continuum before radiative transfer. The comparison cannot distinguish giant temperatures, evolutionary lifetimes or spectral library calibration. In particular it does not establish a TP-AGB error.
+
+Use a smooth empirical correction to the evolved continuum, rising from zero at 0.70 μm to 13% at 0.85–1 μm and returning to zero by 1.4 μm. The age transition spans log years 8.8–9.25. The peak is fitted to the replay, guided by the old SSP discrepancy. The revised solar 10 Gyr colours are .757 and .586. At 5 Gyr r−z is .516 versus .577 for E-MILES. A common response is approximate across age and abundance. The correction acts at rest wavelength, including the scrubber. Native band tables use a throughput-weighted fractional approximation. Subtract the missing frequency integral from bolometric heating. Neither line flux nor telescope gains change.
+
+The solar 10 Gyr table has M/Lᵣ = 5.57, close to the E-MILES Salpeter value 5.27. Its metadata does not certify an IMF or mass return convention. Adopt 70% of the tabulated mass as a diet Salpeter approximation throughout the forward and inverse mass calculation. The disc reference is now log age 9.76 at fixed recent light odds. For seed 628, 2.4 × 10¹⁰ solar r luminosities imply 5.295 × 10¹⁰ solar masses, down from 7.10 × 10¹⁰. Compare 2.21 with 2.25 from log₁₀(M/Lᵣ) = −.306 + 1.097(g−r) at .60 ([Bell et al. 2003, Table 7](https://iopscience.iop.org/article/10.1086/378847/pdf#page=23)). This is an SDSS population check, with different passbands and dust from the spatially resolved Legacy measurements. G0 and G2 absorption for seed 628 are 16,674 and 11,352 million solar luminosities before ISM integration.
+
+#### Morphology and fluctuations
+
+[S⁴G Table 7](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/ApJS/219/4/table7) gives NGC 7479 B/T = .083, n = 1.007, Rₑ/h = 1.16/37.28 and bar b/a = .177, a/h = 81.60/37.28. NGC 4254 has B/T = .045, n = 1.573 and Rₑ/h = 8.48/39.16. These are 3.6 μm decompositions. The barred and spiral presets now have intrinsic r B/T = .094 and .074, n = 1.1 and 1.55 and Rₑ/h = .109 and .218. The barred preset retains the .06 scene-unit radius floor. Its bar has a/h = 2.15. An orbital stream starts at the bar ends with finite density. A one-sided mode changes crowding, width and phase. The first trial confined the long mode to the arm stream, giving .105 median asymmetry versus .259 in Legacy. Let the underlying disc respond too, with a rising first harmonic motivated by [Rix & Zaritsky and subsequent work](https://www.afs.enea.it/quintili/sprigal.pdf#page=12). The weaker sheared third harmonic is a modelling choice. Bar shear redistributes young association light to larger radii. The r asymmetry statistic is median absolute 180° residual divided by median brightness from 1.5 to 3.5 h. It includes contaminants and noise.
+
+Use [Carlsten et al. 2019, equation 5](https://arxiv.org/pdf/1901.07575#page=9) with SDSS g−i as a proxy for MegaCam. Clamp the colour to .3–.8 and blend from the young LF to the empirical moment by 1 Gyr. Applying a dwarf calibration to individual SSPs and sharing the SSP colour across the LF are approximations. The old solar fluctuation luminosity falls from 3,305 to 211 solar r units. In the HST test, changing the moment alone initially made no difference because the sparse-field cap dominated. Raising the RMS limit from .5 to .8 allows greater discreteness. The round 3 PHANGS comparison gives 4.81% → 7.55% high-pass texture versus 8.55%, and 74 → 74 peaks versus 62. The F438W reference includes detector noise, so agreement is not an independent SBF calibration. The linear grain test recovered .996–1.004 times the predicted crowded-field variance.
+
+| Median with physics on | Round 4 | Round 5 | Legacy |
+|---|---:|---:|---:|
+| Bar g−r | .717 | .739 | .731 |
+| Bar r−z | .641 | .530 | .504 |
+| g−r at 1 / 2 / 3 h | .671 / .625 / .612 | .659 / .622 / .613 | .739 / .635 / .613 |
+| r−z at 1 / 2 / 3 h | .595 / .528 / .500 | .449 / .392 / .359 | .470 / .350 / .176 |
+| r asymmetry | .091 | .216 | .259 |
+| Contrast g / r / z | 2.11 / 2.12 / 1.98 | 2.23 / 2.25 / 2.20 | 1.88 / 1.85 / 1.85 |
+| Outer contrast g / r / z | 2.06 / 2.05 / 2.00 | 2.19 / 2.28 / 2.23 | 2.21 / 2.19 / 2.58 |
+| μᵣ at 2 h | 22.86 | 22.77 | 22.40 |
+| μᵣ(2 h) − μᵣ(h) | 1.27 | .91 | .94 |
+
+The NGC 7479 pairing improves from .084 to .203 asymmetry versus .371 and 2.40 to 2.54 r contrast versus 2.84. The nucleus remains white under the shared stretch. The arms still have fewer sharp bends and knots. Across the full sample contrast overshoots at 1.5–3 h, especially in the strong barred preset whose bar ends are inside the aperture. The outer disc remains red in r−z. The median r profile at h is now .34 mag fainter than Legacy.
+
+Production Chrome WebGPU, rounds 4/5/5/4, under contention with other work. After excluding warm and iteration zero, all 48 edits per tier and build settled in one submitted frame. Desktop median / p90 GPU completion changed from 71.2 / 117.8 to 74.0 / 126.3 ms. Fourfold CPU-throttled mobile changed from 181.6 / 334.8 to 187.2 / 333.5 ms. This does not establish a display frame rate. The 37-control continuity sweep passed.

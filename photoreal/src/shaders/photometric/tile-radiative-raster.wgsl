@@ -798,7 +798,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       // function. Limit its fractional scatter in sparse fields where
       // the explicit catalogue carries the bright tail.
       let cv2 = field_variance / max(field_light * field_light, vec3f(1e-30));
-      let variance = log(1.0 + min(cv2, vec3f(.25)));
+      let variance = log(1.0 + min(cv2, vec3f(.64)));
       let origin = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
       let world = origin + ((xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz)*inv_s_ortho;
       let scale = log2(inv_s_ortho) - .5;

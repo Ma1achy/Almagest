@@ -672,8 +672,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (is_full_scene && debug_mode == 0u && !is_dust_emit && kappa_v_vol == 0.0 &&
       (archetype == ARCHETYPE_DIFFUSE_STELLAR || archetype == ARCHETYPE_STAR_CLUSTER)) {
     let ia = find_interval(u_vec.x, LUT_AGE, BAND_LUT_N_AGE);
-    let lbar = mix(band_lut[BAND_LUT_HEADER_VEC4S + u32(ia.x)].w,
-                    band_lut[BAND_LUT_HEADER_VEC4S + u32(ia.y)].w, ia.z);
+    let iz = find_interval(u_vec.y, 0u, BAND_LUT_N_Z);
+    let lo = BAND_LUT_HEADER_VEC4S + u32(iz.x) * BAND_LUT_N_AGE;
+    let hi = BAND_LUT_HEADER_VEC4S + u32(iz.y) * BAND_LUT_N_AGE;
+    let lbar = mix(mix(band_lut[lo + u32(ia.x)].w, band_lut[lo + u32(ia.y)].w, ia.z),
+                   mix(band_lut[hi + u32(ia.x)].w, band_lut[hi + u32(ia.y)].w, ia.z), iz.z);
     let amp = softplus_f32(log_amp) * w_lod;
     if (lbar > 0.0 && amp > 0.0) {
       stellar_flag = 1u << 23u;

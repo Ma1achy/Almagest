@@ -69,7 +69,36 @@ interface SedTableV2 {
 }
 
 const bands = new Map(REGISTERED_BANDS.map(b => [b.id, b]));
-const SED_TABLE = sedTableRaw as unknown as SedTableV2;
+// The evolved FSPS continuum rises too quickly beyond the optical
+// library join. Use a smooth rest-frame correction (phase0 README).
+// Keep the SDSS r anchor, line luminosities and DL07 tables untouched.
+function ramp(x: number) {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+}
+function evolvedDeficit(um: number) {
+  return .13 * ramp((um - .70) / .15) * (1 - ramp((um - 1) / .40));
+}
+const raw: SedTableV2 = sedTableRaw;
+const wavelengths = raw.scrubber.wavelength_um;
+const evolved = raw.grids.log10_age_yr.map(age => ramp((age - 8.8) / .45));
+const bol = raw.grids.bol_uv_nir_per_lr_cont.map(row => row.slice());
+// Integrate the removed Lnu dnu in solar bolometric units per solar r.
+// The scrubber samples are averages in equal log wavelength bins.
+const solarLnu = 4 * Math.PI * (3.085678e19 ** 2) * 3.631e-20 * 10 ** (-.4 * 4.65);
+const dLog = Math.log(wavelengths[1]! / wavelengths[0]!);
+const star_cont = raw.scrubber.star_cont.map((row, z) => row.map((spec, a) =>
+  spec.map((flux, i) => {
+    const um = wavelengths[i]!;
+    const removed = flux * evolved[a]! * evolvedDeficit(um);
+    bol[z]![a]! -= removed * solarLnu * 2.997925e14 * dLog / (um * 3.828e33);
+    return flux - removed;
+  })));
+const SED_TABLE = {
+  ...raw,
+  grids: { ...raw.grids, bol_uv_nir_per_lr_cont: bol },
+  scrubber: { ...raw.scrubber, star_cont },
+};
 
 const nativeProfiles = new Map(Object.values(SED_TABLE.bands).map(b => [b.svo_filter_id, b]));
 
@@ -236,13 +265,24 @@ function interpBandZ(
   const lerp2d = (a0: number[][], a1: number[][]): number[][] =>
     a0.map((row, i) => row.map((v, j) => (1 - t) * v + t * (a1[i]?.[j] ?? v)));
 
+  // Retain the native-resolution band integral. Fold only the smooth
+  // fractional change through the response at the observed redshift.
+  const sc = lerp2d(b.star_cont_by_z[lo] ?? [], b.star_cont_by_z[hi] ?? []);
+  let deficit = 0;
+  for (const [i, weight] of band.weights) deficit += weight * evolvedDeficit(wavelengths[i]! / (1 + zClamped));
+  if (deficit) for (const row of sc) for (let a = 0; a < row.length; a++) row[a]! *= 1 - deficit * evolved[a]!;
   return {
-    sc: lerp2d(b.star_cont_by_z[lo] ?? [], b.star_cont_by_z[hi] ?? []),
+    sc,
     sn: lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []),
     dd: lerp2d(b.dust_diff_by_z[lo] ?? [], b.dust_diff_by_z[hi] ?? []),
     dp: lerp2d(b.dust_pdr_by_z[lo] ?? [], b.dust_pdr_by_z[hi] ?? []),
     kExt: (1 - t) * (b.k_ext_by_z[lo] ?? 1) + t * (b.k_ext_by_z[hi] ?? 1),
   };
+}
+
+/** Rest-frame AB flux ratios to solar-normalized SDSS r, for LF moments. */
+export function stellarColourGrid() {
+  return { g: interpBandZ('sdss.g', 0).sc, i: interpBandZ('sdss.i', 0).sc };
 }
 
 function scrubberBandTables(

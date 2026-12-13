@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../src/photometric/spectra';
-import { stellarGpuTable, unresolvedMoment } from '../../src/photometric/scene/stellar-luminosity';
+import { fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../src/photometric/scene/stellar-luminosity';
 import { instrumentFor, bindCamera } from '../../src/rosse-core/camera-state';
 import { detectorUniforms } from '../../src/photometric/observe/detector';
 import { defaultCamera } from '../../src/rosse-core/camera';
@@ -48,4 +48,24 @@ it('bins native HST pixels in a wide flight instead of enlarging each well', () 
   bindCamera(camera, PRESETS.spiral, obs);
   expect(camera.focalLength_mm).toBeCloseTo(instrumentFor(obs).focalLengthM*1000);
   expect(camera.framingCrop).toBeLessThan(.001);
+});
+
+it('reproduces the empirical i fluctuation magnitude at fixed g-i', () => {
+  for (const gi of [.3, .55, .8]) {
+    const i = 1.2;
+    const lbar = fluctuationLuminosity(i * 10 ** (-.4 * gi), i);
+    expect(4.65 - 2.5 * Math.log10(lbar * 1e6 * i)).toBeCloseTo(-3.48 + 2.48 * gi, 8);
+  }
+});
+
+it('keeps the evolved DECam continuum near independent solar E-MILES colours', () => {
+  const obs = makeDefaultObs();
+  const { lut } = compileBandLut({
+    ...obs, presentMode: 2, redshiftZ: 0, bandIds: ['decam.z', 'decam.r', 'decam.g'],
+  });
+  const offset = 4 * (BAND_LUT_HEADER_VEC4S + 3 * BAND_LUT_N_AGE + 20);
+  const gr = -2.5 * Math.log10(lut[offset + 2]! / lut[offset + 1]!);
+  const rz = -2.5 * Math.log10(lut[offset + 1]! / lut[offset]!);
+  expect(Math.abs(gr - .771)).toBeLessThan(.04);
+  expect(Math.abs(rz - .612)).toBeLessThan(.04);
 });

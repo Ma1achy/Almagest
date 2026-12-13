@@ -130,7 +130,7 @@ export function createSchema(session: RendererSession, actions: {
   p('armStrength', 'Arm contrast', {range: fraction});
   p('bar', 'Bar strength', {range: fraction});
   defaults = advanced;
-  p('bulgeSize', 'Bulge radius', {range: [.1, 1.4, .02], help: 'Half-light radius R_e in ' + scale + '.'});
+  p('bulgeSize', 'Bulge radius', {range: [.06, 1.4, .02], help: 'Half-light radius R_e in ' + scale + '.'});
   p('bulgeFlat', 'Bulge axis ratio', {range: [.25, 1, .01], help: 'Ratio of short to long axis, q.'});
   p('prolate', 'Elongated bulge', {help: 'Prolate spheroid, as in E6/E7 ellipticals.'});
   p('sersicN', 'Light concentration', {range: [.7, 8, .05], help: 'Sérsic index n of the multi-Gaussian expansion (MGE).'});
