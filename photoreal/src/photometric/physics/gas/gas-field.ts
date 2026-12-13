@@ -137,7 +137,7 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   // redistribute gas into a narrow (95 pc sigma) front and fragments.
   // Never normalise a vanishingly weak front to a finite mass share.
   const mixed = .6 * activity * barGate;
-  const front = .275 * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
+  const front = .40 * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
   const atomic = p.hiResponse * hi / (hi + h2 || 1);
   normalise(lanes);
   for (let i = 0; i < bins; i++) {

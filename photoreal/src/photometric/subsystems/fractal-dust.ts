@@ -1,7 +1,6 @@
 import { columnArea } from '../physics/dust-budget';
 import { emitGasFieldDust } from './gas-dust';
 import { params as priors } from '../physics/data/params';
-import { dustToGas, oh12 } from '../physics/gas/metallicity';
 export { columnArea } from '../physics/dust-budget';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
@@ -134,14 +133,14 @@ export function emitFractalDustSubsystem(
    * and curling into the inner-concave spiral arm shock (+chi) at s -> 1!
    */
   const scratch = ensureDustScratch(nMaxPool);
-  const slots: number[] = [];
+
   let fixedBudget = 0;
   let discBudget = 0;
   let discMass = 0;
   let discIR = 0;
   let otherIR = 0;
 
-  for (let i = 0; i < nActive; i++) {
+  if (!ctx.gas) for (let i = 0; i < nActive; i++) {
     const id = i;
     const uRole = randF32(seed, STREAM_PHOTO_DUST, id, 0);
     const u1 = randF32(seed, STREAM_PHOTO_DUST, id, 1);
@@ -385,9 +384,6 @@ export function emitFractalDustSubsystem(
           tauV0 = (0.28 + 0.34 * (1 - dist / 3.8)) * dustStr * tauScale;
           logUmin = 0.48;
         }
-      } else if (ctx.gas) {
-        slots.push(i);
-        continue;
       } else if (barFrac > 1e-4 && uSub < (cursor += barFrac)) {
         // C1 Athanassoula Leading-Edge Bar Shocks Wrapping onto Orthogonal x2 ILR Starburst Ring!
         const bLen = Math.max(p.barLen, 0.25);
@@ -736,12 +732,6 @@ export function emitFractalDustSubsystem(
     }
 
     const entrance = exactBudgetMode ? 1 : Math.max(0, Math.min(nEff - i, 1));
-    if (ctx.gas) {
-      // Fixed-budget structures keep their G0 geometry. Convert their
-      // reference column once, since dustStr already contains the slider.
-      const g = ctx.gas.tables.profiles;
-      tauV0 *= dustToGas(oh12(g, Math.hypot(x, y) * ctx.gas.kpcPerUnit)) / priors.dgSolar;
-    }
     let mass = tauV0 * columnArea(sx, sy, sz);
     // Evaluate the radiation field after any displacement onto a bubble rim.
     const radius = Math.hypot(x, y);
@@ -827,16 +817,20 @@ export function emitFractalDustSubsystem(
     scratch[o + 16] = Number(redistribute);
   }
 
-  if (ctx.gas && slots.length) {
-    const { splats, diagnostics } = emitGasFieldDust(ctx.gas, slots.length, gActivate);
+  if (ctx.gas) {
+    const { splats, diagnostics } = emitGasFieldDust(ctx.gas, nActive, gActivate);
     ctx.gas.catalogue = diagnostics;
     for (const [rank, s] of splats.entries()) {
-      const o = slots[rank]! * DUST_STRIDE;
+      const o = rank * DUST_STRIDE;
       const r = Math.hypot(s.x, s.y, s.z);
-      const u = Math.max(priors.heatFloor, priors.heatCentre - priors.heatGradient * r);
+      // Inverse-square dilution softened over the association itself.
+      // Only the molecular parent receives the unresolved PDR contribution.
+      const source = s.phase === 'cloud' ? ctx.superbubbles[rank] : undefined;
+      const heating = source ? Math.log10(1 + (source.radius * ctx.gas.kpcPerUnit / .025) ** 2) : 0;
+      const u = Math.max(priors.heatFloor, priors.heatCentre - priors.heatGradient * r) + heating;
       const ir = s.tau * columnArea(s.sx, s.sy, s.sz) * Math.exp(-priors.heatDecay * r) * (1 + priors.heatBoost * Math.max(u, 0));
       scratch.set([s.x, s.y, s.z, s.sx, s.sy, s.sz, ...s.orientation, s.tau, ir,
-        Math.max(priors.pahFloor, priors.pahCentre - priors.pahGradient * r), u, priors.pdrFraction, s.detail, 2], o);
+        Math.max(priors.pahFloor, priors.pahCentre - priors.pahGradient * r), u, Math.min(1, priors.pdrFraction + heating * .25), s.detail, 2], o);
       discIR += ir;
     }
     discBudget = diagnostics.budget / (2 * Math.PI);

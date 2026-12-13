@@ -1,11 +1,11 @@
 import { params as p } from '../physics/data/params';
 import { columnArea, splatTau } from '../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../physics/gas/clouds';
-import { bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
+import { azimuth, modulation, radialPair, bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
 import { columnSigma } from '../physics/gas/turbulence';
 import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/vertical';
 import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../physics/units';
-import { evalDiscWarpZ, quatFromTangentAndNormal, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
+import { evalDiscWarpZ, evalSpurPoint, quatFromTangentAndNormal, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
 
 const turn = Math.PI * 2;
 const half = Math.sqrt(2 * Math.LN2);
@@ -24,64 +24,88 @@ function sweep(ctx: GalaxyStructureContext, x: number, y: number, i: number, u: 
       b.harmA3 * Math.cos(3 * theta + b.harmP3));
     const q = Math.hypot(a, v) / radius;
     if (q < 1) {
-      const scale = 1 + gate * ((p.rimStart + p.rimWidth * u) / Math.max(p.rimFloor, q) - 1);
+      const scale = 1 + gate * (1 - smoothstep01(.75, 1, q)) *
+        ((p.rimStart + p.rimWidth * u) / Math.max(p.rimFloor, q) - 1);
       return [b.x + dx * scale, b.y + dy * scale] as const;
     }
   }
   return [x, y] as const;
 }
 
-export function emitGasFieldDust(field: AnalyticDiscGas, count: number, activation: number) {
+export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activation: number) {
   const t = field.tables, ctx = field.frame, seed = ctx.params.seed >>> 0;
   const pc = 1000 * t.kpcPerUnit;
   const clouds = cloudCatalogue(field, Math.round(count * p.pool[0]!), seed);
-  const draw = new Float64Array(bins), remaining = new Float64Array(bins);
-  const entrance = (i: number) => Math.min(1, Math.max(0, activation * clouds.length - i));
-  for (let i = 0; i < clouds.length; i++) draw[clouds[i]!.index]! += clouds[i]!.mass * entrance(i);
-  let clamps = 0;
-  t.rings.forEach((a, i) => {
-    if (draw[i]! > a.mH2) clamps++;
-    remaining[i] = Math.max(0, a.mH2 - draw[i]!);
-  });
+  // Reserve molecular mass globally. A crossing of an annulus boundary
+  // cannot deplete an unrelated group of clouds in the destination row.
+  const resolved = clouds.reduce((sum, c) => sum + c.mass, 0);
+  const fraction = Math.min(.85, resolved / t.mH2);
+  const scale = resolved ? fraction * t.mH2 / resolved : 1;
+  const clamps = Number(scale < 1 - 1e-9);
   let mDust = 0, mHI = 0, mH2 = 0, budget = 0;
   const splats: { x:number; y:number; z:number; sx:number; sy:number; sz:number;
     orientation: number[]; tau:number; detail:number; index:number; phase:string }[] = [];
+  // Sample each seeded feather in scene coordinates once. Use the local
+  // tangent for entrained clouds, including inward-going outer spurs.
+  const feathers = ctx.spurs.flatMap((_, j) =>
+    Array.from({ length: 8 }, (_, k) => evalSpurPoint(ctx, j, (k + .5) / 8)));
   function add(i: number, phase: 'cloud' | 'HI' | 'H2' | 'ep', index: number,
     r: number, phi: number, gas: number, dust: number, width: number) {
     const v = verticalAt(t.vertical, r)[phase === 'HI' ? 'HI' : 'H2'];
     const u = random(seed, i, 2), sign = u < .5 ? -1 : 1;
     const q = Math.abs(2 * u - 1);
     const { index: j, fraction } = quantile(v.cdf, q);
+    const next = quantile(v.next, q);
+    const rank = j - 1 + fraction;
     const height = phase === 'ep' ? -1000 * p.epHeight * Math.log(Math.max(1e-12, 1 - q))
-      : (j - 1 + fraction) * v.step;
+      : (rank + v.blend * (next.index - 1 + next.fraction - rank)) * v.step;
     const rms = phase === 'ep' ? Math.SQRT2 * 1000 * p.epHeight : v.rms;
     // The GPU broadens sub-resolution axes before computing its volume.
     // Apply that floor here so it never boosts the assigned cross-section.
-    const sz = Math.max(MIN_VOLUME_SIGMA, Math.min(width, phase === 'ep' ? 1000 * p.epHeight : v.hwhm / half, rms) / pc);
+    // Equal-mass strata alternate cold and warm HI. For the cold
+    // component put more of the vertical variance into centroid motion.
+    const cold = phase === 'HI' && i % 2 === 0;
+    const sz = Math.max(MIN_VOLUME_SIGMA, Math.min(width, cold ? .60 * rms : rms, phase === 'ep' ? 1000 * p.epHeight : v.hwhm / half, rms) / pc);
     const shear = .5 * field.model.sample('gamma', r) * field.model.sample('omega', r);
     // The principal extension of a simple shear is the largest
     // singular value of [[1,0],[-Gamma Omega t,1]]. The spiral shock
     // compresses the normal direction by its local column jump.
     const strain = shear * p.lifetime / MYR_PER_KPC_PER_KMS;
-    const ring = t.rings[index]!;
-    const jump = Math.max(1, ring.W[Math.floor(phi * bins / turn) % bins]!);
-    const stretch = Math.sqrt(Math.min(p.aspect, jump * (Math.hypot(1, strain) + strain)));
+    const jump = Math.max(1, modulation(radialPair(t, r), 'W', phi));
+    // Sweep diffuse molecular sheets into elongated segments. Leave
+    // resolved cloud areas and the shear response of HI unchanged.
+    const compression = phase === 'H2' || cold ? Math.max(3.5, jump) : jump;
+    const stretch = Math.sqrt(Math.min(p.aspect, compression * (Math.hypot(1, strain) + strain)));
     const sy = Math.max(MIN_VOLUME_SIGMA, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
     const sx = Math.min(Math.max(sy, width * stretch / pc), p.aspect * Math.min(sy, sz));
     let x = r * Math.cos(phi) / field.kpcPerUnit, y = r * Math.sin(phi) / field.kpcPerUnit;
     if (phase === 'HI' || phase === 'H2') [x, y] = sweep(ctx, x, y, i, random(seed, i, 3));
     const z = evalDiscWarpZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
       sign * height * Math.sqrt(Math.max(0, 1 - (sz * pc / rms) ** 2)) / pc;
-    const tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
-    const orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), 0);
+    let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
+    let slope = 0;
+    if (cold || phase === 'H2') {
+      let bend = 0, sum = 1;
+      for (const pt of feathers) {
+        const d2 = (x - pt.x) ** 2 + (y - pt.y) ** 2;
+        const w = 3 * Math.max(0, 1 - d2 * (pc / 180) ** 2) ** 2;
+        if (!w) continue;
+        bend += .5 * w * Math.sin(2 * (pt.tangentAngle - Math.PI / 2 - tangent));
+        sum += w;
+      }
+      tangent += bend / sum;
+      // A bend of order one scale height over a cloud complex.
+      slope = (2 * random(seed, i, 4) - 1) * Math.min(.35, rms / (sx * pc));
+    }
+    const orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), slope);
     const tau = splatTau(dust, sx, sy, sz, t.kpcPerUnit);
     // Heyer linewidth for resolved GMCs, layer dispersion for diffuse
-    // gas. Isothermal sound speeds at 10 K (H2) and 8000 K (warm HI).
+    // gas. Isothermal sound speeds at 10 K (H2), 100 K (cold HI) and 8000 K (warm HI).
     const molecular = phase === 'cloud' || phase === 'H2';
     const u25 = r / t.profiles.r25;
     const velocity = phase === 'cloud' ? clouds[i]!.sigmaV :
       molecular ? dispersionH2(u25) : dispersionHI(u25);
-    const mach = Math.sqrt(3) * velocity / (molecular ? .19 : 7.2);
+    const mach = Math.sqrt(3) * velocity / (molecular ? .19 : cold ? .8 : 7.2);
     // Values >= 2 tag physical dust in the packed microDetail lane.
     const detail = 2 + columnSigma(mach);
     splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
@@ -91,21 +115,33 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, activati
     budget += turn * tau * columnArea(sx, sy, sz);
   }
   for (const [i, c] of clouds.entries()) {
-    const a = t.rings[c.index]!;
-    const mass = c.mass * entrance(i) * Math.min(1, a.mH2 / draw[c.index]!);
-    add(i, 'cloud', c.index, c.r, c.phi, mass, mass * a.dg * (1 - t.ep), p.cloudWidth * c.radius);
+    c.mass *= scale;
+    c.radius *= Math.sqrt(scale);
+    c.sigmaV *= scale ** .25;
+    const dg = radialPair(t, c.r).dg;
+    // Convolve the natal cloud with a swept shell of equal mass.
+    // The projected rms of a spherical shell is R/sqrt(3) per axis.
+    const shell = (ctx.superbubbles[i]?.radius ?? 0) * pc;
+    const width = Math.hypot(p.cloudWidth * c.radius, shell / Math.sqrt(3));
+    add(i, 'cloud', c.index, c.r, c.phi, c.mass, c.mass * dg * (1 - t.ep), width);
   }
+  const cloudDust = mDust;
+  const molecularDust = t.rings.reduce((s, a) => s + a.mH2 * a.dg * (1 - t.ep), 0);
+  const correction = cloudDust ? molecularDust * fraction / cloudDust : 1;
+  for (const s of splats) s.tau *= correction;
+  mDust *= correction;
+  budget *= correction;
   // Stratify in enclosed mass. Correct the small quadrature error
   // from sampling D/G at each stratum centre below.
   const molecular = Math.round(count * (p.pool[0]! + p.pool[1]!)) - clouds.length;
   const atomic = Math.round(count * p.pool[2]!);
   const halo = count - clouds.length - molecular - atomic;
-  const cdf = new Float64Array(bins), angle = new Float64Array(bins);
+  const cdf = new Float64Array(bins);
   for (const phase of ['H2', 'HI', 'ep'] as const) {
     const n = phase === 'H2' ? molecular : phase === 'HI' ? atomic : halo;
     let total = 0, dustTotal = 0;
     for (const [i, a] of t.rings.entries()) {
-      const mass = phase === 'HI' ? a.mHI : phase === 'ep' ? a.mH2 : remaining[i]!;
+      const mass = phase === 'HI' ? a.mHI : phase === 'ep' ? a.mH2 : a.mH2 * (1 - fraction);
       total += mass;
       dustTotal += phase === 'ep' ? mass / t.mH2 * t.ep * t.dustMass : mass * a.dg * (1 - t.ep);
       cdf[i] = total;
@@ -114,24 +150,19 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, activati
     // Radii increase monotonically, so the conditional distribution is
     // shared by every sample in a ring. Rotate through that CDF in rank.
     const shift = random(seed, start, 1);
-    let assigned = 0, lastRing = -1, sum = 0;
+    let assigned = 0;
     for (let j = 0; j < n; j++) {
       const i = start + j;
       const { index, fraction } = quantile(cdf, (j + random(seed, i, 0)) * total / n);
       const a = t.rings[index]!, area = Math.PI * (a.hi ** 2 - a.lo ** 2) * 1e6;
       const r = Math.sqrt(a.lo ** 2 + fraction * area / (Math.PI * 1e6));
-      const weights = phase === 'HI' ? a.HI : a.H2;
-      if (lastRing !== index) {
-        lastRing = index;
-        sum = 0;
-        for (let k = 0; k < bins; k++) angle[k] = sum += weights[k]!;
-      }
-      const az = quantile(angle, ((shift + j * goldenStep) % 1) * sum);
-      const phi = turn * (az.index + az.fraction) / bins;
-      const expected = n * (cdf[index]! - (cdf[index - 1] ?? 0)) / (total || 1);
-      const width = p.sheetWidth * Math.sqrt(area / Math.max(1, expected));
+      const row = radialPair(t, r);
+      const phi = azimuth(row, phase === 'HI', (shift + j * goldenStep) % 1);
+      const surface = phase === 'HI' ? t.profiles.sigmaHI(r) : t.profiles.sigmaH2(r);
+      const width = p.sheetWidth * (phase === 'H2' ? .70 : 1) *
+        Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;
-      const dust = phase === 'ep' ? dustTotal / n : mass * a.dg * (1 - t.ep);
+      const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep);
       assigned += dust;
       add(i, phase, index, r, phi, mass, dust, width);
     }
