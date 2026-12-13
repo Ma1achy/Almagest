@@ -38,7 +38,7 @@ import type { ObsState, ProceduralGalaxyParams } from './types';
 
 import { MAX_VOL_LIGHTS as MAX_VOLUMETRIC_LIGHTS } from './generated/abi';
 export { MAX_VOLUMETRIC_LIGHTS };
-export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 24*8=192 floats + 24 pad)
+export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 24*8=192 floats + winding + 23 pad)
 
 const V_BAND_REF_RAW = (() => {
   const x0 = (0.55 - 0.2175) / 0.042;
@@ -472,6 +472,7 @@ export class VolumetricLightingCompiler {
     u[37] = c0y;
     u[38] = c0z;
     u[39] = agnStr;
+    u[40 + MAX_VOLUMETRIC_LIGHTS * 8] = ctx.winding;
 
     // Write up to 24 VolumetricLightSource structs (8 floats = 32 bytes each, starting at float 40)
     // Isotropic dilution at the scatterer uses the same source-plane

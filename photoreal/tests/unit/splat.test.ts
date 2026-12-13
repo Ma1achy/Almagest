@@ -803,6 +803,7 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     const lut = compileBandLut(makeTestObs());
     const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, cam, makeTestObs(), lut.lut);
     expect(volU.length).toBe(256); // 1024 B
+    expect(volU[232]).toBe(spiralGen.structureCtx.winding);
     expect(volU[11]!).toBeGreaterThanOrEqual(8); // >= 8 active 3D lights (bulge + OB/H II anchors)
     expect(volU[44]! + volU[45]! + volU[46]!).toBeGreaterThan(0); // positive calibrated nMgy/ref-px irradiance
   });

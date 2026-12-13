@@ -304,17 +304,27 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     let xy = pivot.xy - d_gal_hat.xy * (pivot.z / d_gal_hat.z);
     let phase = phase_from_seed_u32(obs.counts_pad.y);
     let pitch = inv_s_ortho / abs(d_gal_hat.z);
-    // Shear stretches the correlation length in azimuth. Displace
-    // the layer with a larger eddy to break up concentric arcs.
-    let r = length(xy);
-    let warp = column_sample(vec3f(xy, .47 * r) + phase, pitch * 64., .5);
-    let uvw = vec3f(.25 * xy, r + .020 * (warp - 1.)) / .087;
-    let footprint = pitch * (64. / .087);
-    let a = column_sample(uvw + phase, footprint, 1.);
-    let b = column_sample(uvw.yzx - phase.zxy, footprint, 1.);
-    // Antisymmetric contrast has mean zero for exchangeable samples.
+    // Backtrace differential rotation in Cartesian coordinates. The
+    // softened logarithm gives solid rotation in the core and bounded
+    // shear outside it. A radius must never be a texture coordinate.
+    let r2 = dot(xy, xy);
+    let turn = -1.18 * u_vol.dust_winding * log(.024 + r2);
+    let cs = vec2f(cos(turn), sin(turn));
+    let flow = xy.x * cs + xy.y * vec2f(-cs.y, cs.x);
+    // Oblique slices through the turbulent volume with different scales
+    // and normals avoid repeating a lattice tile across the disc.
+    let warp = column_sample(vec3f(xy, dot(xy, vec2f(.51,-.37))) + phase, pitch * 64., .25);
+    let p = .032 * (warp - 1.) + flow.x * vec3f(.81,.52,-.27) + flow.y * vec3f(-.59,.69,-.42);
+    let q = .027 * (1. - warp) + flow.x * vec3f(-.44,.31,.84) + flow.y * vec3f(.76,.63,.16);
+    // Approximate the RMS stretch of a simple shear. Filter each slice
+    // at its own scale before applying bounded contrast.
+    let footprint = pitch * 64. * (1. + 1.27 * r2 / (.024 + r2));
+    let a = column_sample(p / .12 + phase, footprint / .12, 1.);
+    let b = column_sample(q / .089 - phase.zxy, footprint / .089, 1.);
     let face = smoothstep(.3,.67,abs(d_gal_hat.z));
-    diffuse = 1. + face * (2. * smoothstep(-.25,.25,a-b) - 1.);
+    // Overlapping nuclear layers dilute coherent column fluctuations.
+    diffuse = 1. + face * mix(.24,1.,smoothstep(.07,.17,r2)) *
+      (2. * smoothstep(-.13,.13,a-b) - 1.);
   }
   var faint = 1.0;
   if (is_pinhole && is_full_scene && debug_mode == 0u) {
@@ -695,8 +705,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let compact = mix(1., core * exp(.5*q_perp*(1.-core)), .36 * smoothstep(2.3, 2.7, detail) * smoothstep(.15, .55, abs(radial.z)));
                 let lane = mix(1., sqrt(inv)*exp(.5*(y*y - (y-bow)*(y-bow)*inv)), .60);
                 // Thick envelopes average over independent layers.
-                let cold = (1. - smoothstep(.018,.044,axes.z)) *
-                  (.28 + .72 * smoothstep(.035,.265,kappa_v * radius));
+                let cold = (1. - smoothstep(.028,.063,axes.z)) *
+                  (.54 + .46 * smoothstep(.03,.17,kappa_v * radius));
                 dust_density *= mix(compact, lane, ridge) * mix(1., diffuse, cold);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
