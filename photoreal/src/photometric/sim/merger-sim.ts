@@ -364,13 +364,13 @@ export function mergerProgenitorInputs(
     {
       type: ty1,
       mass: 1.0,
-      arms: Math.max(0, Math.round(p.mArms1 ?? (ty1 === 'spiral' ? Math.max(p.arms, 2) : 0))),
+      arms: Math.max(0, Math.round(p.mArms1 ?? (ty1 === 'spiral' ? p.arms : 0))),
       bar: clamp(p.mBar1 ?? p.bar, 0.0, 1.0),
     },
     {
       type: ty2,
       mass: q,
-      arms: Math.max(0, Math.round(p.mArms2 ?? (ty2 === 'spiral' ? 2 : 0))),
+      arms: Math.max(0, Math.round(p.mArms2 ?? (ty2 === 'spiral' ? p.arms : 0))),
       bar: clamp(p.mBar2 ?? 0, 0.0, 1.0),
     },
   ];

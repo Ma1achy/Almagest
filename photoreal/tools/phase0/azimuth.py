@@ -1,5 +1,5 @@
 """Matched deprojected sectors and differential colours, same inputs as stellar.py."""
-from stellar import INDICES, deproject
+from stellar import INDICES, NORTH_Z_BIAS, deproject
 from replay import (
     frozen,
     source,
@@ -88,7 +88,10 @@ def compare(folder, before, after):
             [*frames, real, *raw],
         ):
             rows = measure(f, j)
-            cols.append([idx, label, j["catalogue"]["dec"], *next(rows)])
+            absolute, radial, azimuthal = next(rows)
+            if idx in NORTH_Z_BIAS:
+                absolute = np.nan
+            cols.append([idx, label, j["catalogue"]["dec"], absolute, radial, azimuthal])
             sky.append([idx, label, *next(rows)])
             if label in ("Legacy", "Before", "After"):
                 sectors.extend([idx, label, *row] for row in rows)
