@@ -696,13 +696,21 @@
       "label": "Pan-STARRS",
       "instrument": "ps1_gpc1",
       "group": "Ground optical",
-      "base": "decals_decam"
+      "base": "decals_decam",
+      "settings": {
+        "fullWellElectrons": 60400,
+        "stackCount": 12
+      }
     },
     "subaru_hsc": {
       "label": "Subaru HSC",
       "instrument": "subaru_hsc",
       "group": "Ground optical",
-      "base": "decals_decam"
+      "base": "decals_decam",
+      "settings": {
+        "exposureTimeSec": 150,
+        "stackCount": 4
+      }
     },
     "vst_omegacam": {
       "label": "VST OmegaCAM",
@@ -736,7 +744,10 @@
       "group": "Infrared",
       "base": "decals_decam",
       "settings": {
-        "detectorType": "hgcdte"
+        "detectorType": "hgcdte",
+        "exposureTimeSec": 10,
+        "fullWellElectrons": 100000,
+        "stackCount": 40
       }
     },
     "ukirt_wfcam": {
@@ -836,7 +847,8 @@
       "group": "Infrared",
       "base": "ideal_space",
       "settings": {
-        "detectorType": "hgcdte"
+        "detectorType": "hgcdte",
+        "stackCount": 12
       }
     },
     "herschel_pacs_phot": {
@@ -892,6 +904,93 @@
     },
     "jwst.miri.f2550w": {
       "skyMagArcsec2": 13.2
+    },
+    "decam.i": {
+      "skyMagArcsec2": 20.3
+    },
+    "decam.y": {
+      "skyMagArcsec2": 18
+    },
+    "ps1.g": {
+      "skyMagArcsec2": 21.9
+    },
+    "ps1.r": {
+      "skyMagArcsec2": 21
+    },
+    "ps1.i": {
+      "skyMagArcsec2": 20.3
+    },
+    "ps1.z": {
+      "skyMagArcsec2": 19.5
+    },
+    "ps1.y": {
+      "skyMagArcsec2": 18.3
+    },
+    "hsc.g": {
+      "skyMagArcsec2": 22
+    },
+    "hsc.r": {
+      "skyMagArcsec2": 21.2
+    },
+    "hsc.i": {
+      "skyMagArcsec2": 20.4
+    },
+    "hsc.z": {
+      "skyMagArcsec2": 19.5
+    },
+    "hsc.y": {
+      "skyMagArcsec2": 18.6
+    },
+    "omegacam.u_sdss": {
+      "skyMagArcsec2": 22.6
+    },
+    "omegacam.g_sdss": {
+      "skyMagArcsec2": 22
+    },
+    "omegacam.r_sdss": {
+      "skyMagArcsec2": 21
+    },
+    "omegacam.i_sdss": {
+      "skyMagArcsec2": 19.8
+    },
+    "vista.z": {
+      "skyMagArcsec2": 19.2
+    },
+    "vista.y": {
+      "skyMagArcsec2": 17.9
+    },
+    "vista.j": {
+      "skyMagArcsec2": 17.4
+    },
+    "vista.h": {
+      "skyMagArcsec2": 15.8
+    },
+    "vista.ks": {
+      "skyMagArcsec2": 14.8
+    },
+    "2mass.j": {
+      "skyMagArcsec2": 16.8
+    },
+    "2mass.h": {
+      "skyMagArcsec2": 15.8
+    },
+    "2mass.ks": {
+      "skyMagArcsec2": 15.2
+    },
+    "ukidss.z": {
+      "skyMagArcsec2": 19.2
+    },
+    "ukidss.y": {
+      "skyMagArcsec2": 17.9
+    },
+    "ukidss.j": {
+      "skyMagArcsec2": 17
+    },
+    "ukidss.h": {
+      "skyMagArcsec2": 15.6
+    },
+    "ukidss.k": {
+      "skyMagArcsec2": 14.9
     }
   }
 }

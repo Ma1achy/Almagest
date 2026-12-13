@@ -30,7 +30,7 @@ def crop(img, centre=None):
 
 
 def tile(img, sigma):
-    v = np.arcsinh(np.nan_to_num(img) / (2 * sigma)) / np.arcsinh(400)
+    v = (np.arcsinh(np.nan_to_num(img) / sigma) + 1) / (np.arcsinh(300) + 1)
     return Image.fromarray((np.clip(v, 0, 1) * 255).astype(np.uint8)).convert("RGB")
 
 
@@ -84,7 +84,7 @@ def main():
             draw.text((8 + j * (CROP + 8), 4), head, fill="white")
         for i, (lab, scale, cells) in enumerate(rows):
             y = 20 + i * (CROP + 24)
-            draw.text((8, y), f"{job} {lab}  {scale}\"/px  asinh at 2 sigma(real)", fill="white")
+            draw.text((8, y), f"{job} {lab}  {scale}\"/px  asinh, black at -1 sigma(real)", fill="white")
             for j, c in enumerate(cells):
                 sheet.paste(c, (8 + j * (CROP + 8), y + 14))
         sheet.save(out / f"sheet-{job}.png")

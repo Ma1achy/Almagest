@@ -37,7 +37,7 @@ try {
         const s = window.__galaxySession;
         const { instrumentFor } = await import('/src/rosse-core/camera-state.ts');
         s.setScene({ preset: 'spiral', params: kind === 'star'
-          ? { subjectMode: 'star', starSubjectBright: 1.5 } : { subjectMode: 'galaxy' } });
+          ? { subjectMode: 'star', starSubjectBright: 1.5, intrinsicLum1e6LsunR: 2.4e7 } : { subjectMode: 'galaxy' } });
         s.setInstrument({ surveyPreset: j.survey, obs: {
           cameraPreset: j.camera, autoExposure: false, exposureProgram: undefined,
           enableDeepField: kind === 'field', enableForegroundStars: kind === 'field',

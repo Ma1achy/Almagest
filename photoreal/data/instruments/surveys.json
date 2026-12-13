@@ -311,7 +311,7 @@
     },
     "ps1_gri": {
       "label": "Pan-STARRS gri",
-      "noiseFootprint": 0.87
+      "noiseFootprint": 1.6
     },
     "hsc_gri": {
       "label": "Subaru HSC gri"

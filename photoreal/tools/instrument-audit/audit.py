@@ -311,6 +311,7 @@ def main():
             if lab not in entry["render"]:
                 r = stats(cal[ch].astype(np.float64), scale, fw)
                 r["scale"] = scale
+                r["channel"] = ch
                 pk = optics[ch].astype(np.float64)
                 r["psf_optics_fwhm_px"] = half_light_fwhm(pk, *np.unravel_index(np.argmax(pk), pk.shape))
                 r["psf_optics_fwhm_arcsec"] = r["psf_optics_fwhm_px"] * scale
