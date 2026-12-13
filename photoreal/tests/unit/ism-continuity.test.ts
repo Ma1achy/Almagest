@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
-import { buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
+import { shockSite } from '../../src/photometric/physics/gas/gas-field';
+import { barDustSpine, buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
@@ -138,10 +139,48 @@ describe('gas-backed catalogue', () => {
     expect(a.emittedIr1e6Lsun).toBe(0);
   });
 
+  it.each([1, -1] as const)('follows both leading bar edges for winding %i', winding => {
+    const c = build({ ...PRESETS.barred, winding });
+    const length = c.params.barLen, gas = c.gas!;
+    for (const side of [-1, 1]) for (const s of [.25, .45, .65]) {
+      const [x, y] = barDustSpine(c, side, s, length);
+      const r = Math.hypot(x, y) * gas.kpcPerUnit;
+      const target = c.barAngleRad + Math.atan2(y, x);
+      const site = shockSite(gas, r, target + .12, false);
+      expect(winding * x * y).toBeLessThan(0);
+      expect(Math.abs(site.phi - target) * r).toBeLessThan(.05);
+      expect(site.ridge).toBeGreaterThan(.9);
+    }
+  });
+
+  it('concentrates compact H II light near molecular lanes at fixed radius', () => {
+    const c = build(p), gas = c.gas!;
+    const writer = new SplatBufferWriter(1520);
+    const knots: EmitPrimitiveArgs[] = [];
+    writer.emit = s => knots.push(s);
+    emitHiiNebulaeSubsystem(writer, c, 1520, 100, sfActivityOf(p));
+    // Use diffuse H2, excluding the parent clouds themselves. Compare
+    // with quarter-turned sites to preserve the radial selection.
+    const lanes = emitGasFieldDust(gas, 4600, 1).splats.filter(
+      s => s.phase === 'H2' && s.sx > 3 * s.sy);
+    const near = (x: number, y: number) => lanes.some(s =>
+      ((s.x - x) ** 2 + (s.y - y) ** 2) * gas.kpcPerUnit ** 2 < .3 ** 2);
+    let real = 0, control = 0, total = 0;
+    for (const k of knots) {
+      if (k.microDetail < 2 || Math.hypot(k.x, k.y) < .35) continue;
+      const light = k.lum1e6Lsun * k.dustOrNeb;
+      total += light;
+      if (near(k.x, k.y)) real += light;
+      if (near(-k.y, k.x)) control += light;
+    }
+    expect(real).toBeGreaterThan(.5 * total);
+    expect(real).toBeGreaterThan(2 * control);
+  });
+
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', 'bfa37c38452b0c3799a5a8553bbafddcce5c6e38d30d93d773cd58d6a3d5d00b'],
-    ['barred', '222de1753cf1f2f6e7dd9f5faca7b45bdfb78b8581f1ae48162a774f8d1761bf'],
+    ['spiral', '5f02b4c539604983a4fb0e7a6f2a1521c14398a8d2240572fe30cb0e6ff8a2c0'],
+    ['barred', '55325f6f104849d5b2b1f3a48f61c63a001069e5df8adcd308a231c7e67a190c'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

@@ -500,7 +500,6 @@ export class RenderResources {
   private readonly obsBytes = new ArrayBuffer(256);
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
-  private detectorFrame = 0;
   private opticalFrame: FrameTelemetry | null = null;
   private captureFrame = 0;
   private readonly camOpticsF32 = new Float32Array(44);
@@ -608,7 +607,7 @@ export class RenderResources {
 
   constructor(canvas: HTMLCanvasElement, hierarchy: FourArySplatHierarchy,
     private readonly owner: GpuContext,
-    private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers},
+    private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number},
     private readonly lease?: Lease) {
     this.canvas = canvas;
     this.hierarchy = hierarchy;
@@ -1337,7 +1336,7 @@ export class RenderResources {
     numTiles: number,
     showCritCaustics = false,
     linearStage: LinearSceneStage = 'scene',
-    fixture?: 'physical' | 'stellar',
+    fixture?: 'physical' | 'stellar' | 'raw',
     allowTiles = false,
   ): void {
     if (!this.device || !this.obsBuf || !this.bandLutBuf || !this.skyExtraBuf || !this.volUniformBuf) {
@@ -1351,9 +1350,11 @@ export class RenderResources {
     const resolved = fixture === 'physical' ? 1 :
       fixture === 'stellar' || !this.currentData || !params.intrinsicLum1e6LsunR ? 0 :
         resolvedStarFracOf(params, this.currentData.structureCtx);
-    const lutKey = `${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
+    // The frozen PyTorch transport twin uses the original FSPS tables.
+    // Physical and stellar observations still use the live continuum.
+    const lutKey = `${fixture}:${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
-      this.cachedLut = compileBandLut(obs);
+      this.cachedLut = compileBandLut(obs, fixture === 'raw');
       this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
       const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
       const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
@@ -1539,7 +1540,8 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
-    co[1] = 0;
+    // Hold the significance aperture fixed in diffraction elements.
+    co[1] = .19 * 2.4 / effCamCfg.apertureDiameterM;
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     // The saved cinematic_asinh ID predates the fitted display curves.
     const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';
@@ -1555,7 +1557,7 @@ export class RenderResources {
     // Freeze holds the last displayed realisation. Explicit sequence numbers
     // are reserved for reproducible offscreen measurements.
     const frame = obs.presentMode === 1
-      ? (obs.freezeDetectorNoise ? this.detectorFrame : ++this.detectorFrame)
+      ? (obs.freezeDetectorNoise ? this.catalogue.detectorFrame : ++this.catalogue.detectorFrame)
       : obs.detectorFrame ?? (calibrated && !obs.freezeDetectorNoise ? ++this.captureFrame : this.captureFrame);
     detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
     co[34] = !program && !co[42] && obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
@@ -2420,7 +2422,7 @@ export class RenderResources {
     const enc = this.device!.createCommandEncoder();
     if (!frozen) {
       const frame = new Uint32Array(this.camOpticsF32.buffer);
-      frame[32] = ++this.detectorFrame;
+      frame[32] = ++this.catalogue.detectorFrame;
       this.device!.queue.writeBuffer(this.camOpticsUniformBuf!, 32 * 4, frame, 32, 1);
     }
     const ctx = this.frameCtx;
@@ -2769,7 +2771,7 @@ export class RenderResources {
       numTiles,
       false,
       'scene',
-      fix.rasterMode,
+      fix.rasterMode ?? 'raw',
     );
 
     const readBytes = w * h * 16;

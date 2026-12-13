@@ -3,7 +3,7 @@ import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
 import { G } from '../units';
-import { azimuth, shockAngle, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './gas-field';
+import { azimuth, shockSite, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './gas-field';
 import { verticalAt } from './vertical';
 
 export function cloudSigma(pressure: number, e: number) {
@@ -49,7 +49,7 @@ export function quantile(cdf: Float64Array, u: number) {
 // The OB draw and GMC catalogue share a finite prefix. Reuse its
 // coordinates for this immutable gas pattern only. A new edit gets a
 // new field. Changes to the vertical solver do not affect planar ranks.
-type Site = { r: number; phi: number; e: number };
+type Site = { r: number; phi: number; e: number; ridge: number; bend: number };
 const siteCache = new WeakMap<AnalyticDiscGas, Site[]>();
 export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) {
   let cache: Site[] | undefined;
@@ -62,10 +62,10 @@ export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) 
   // Sum of exponential variates has PDF x exp(-x).
   const r = -t.profiles.lH2 * Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
   const row = radialPair(t, r);
-  const phi = shockAngle(field, r, azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1), .93);
+  const { phi, ridge, bend } = shockSite(field, r, azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1), id % 5 < 2);
   const inner = 1 - smoothstep01(p.inner, p.outer, r / t.profiles.r25);
   const e = Math.max(inner, smoothstep01(.9, 2, modulation(row, 'H2', phi)));
-  const site = { r, phi, e };
+  const site = { r, phi, e, ridge, bend };
   if (cache) cache[id] = site;
   return site;
 }
@@ -76,7 +76,7 @@ export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: numb
   const scale = 1 / (mf.norm * t.mH2);
   const clouds = [];
   for (let i = 0; i < count; i++) {
-    const { r, phi, e } = molecularSite(field, i, seed);
+    const { r, phi, e, ridge, bend } = molecularSite(field, i, seed);
     const mass = p.massLo * (mf.end + (i + .5) * scale) ** (1 / (mf.gamma + 1));
     const sigma = cloudSigma(verticalAt(t.vertical, r).pMid, e);
     const radius = Math.sqrt(mass / (Math.PI * sigma));
@@ -86,7 +86,7 @@ export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: numb
       Math.cos(2 * Math.PI * random(seed, i, 6));
     const alpha = (p.virIa + e * (p.virArm - p.virIa)) * 2 ** z;
     const sigmaV = Math.sqrt(alpha * G * 1000 * mass / (5 * radius));
-    clouds.push({ mass, radius, sigma, sigmaV, r, phi, index: ringIndex(t, r), e, upper: mf.upper });
+    clouds.push({ mass, radius, sigma, sigmaV, r, phi, ridge, bend, index: ringIndex(t, r), e, upper: mf.upper });
   }
   return clouds;
 }

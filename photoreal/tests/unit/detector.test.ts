@@ -123,3 +123,14 @@ it('uses visit-calibrated DECam electrons and sky in Legacy z/r/g order', () => 
     expect(out[20+i]! / camera.exposureTimeSec).toBeCloseTo(background, 4);
   }
 });
+
+it('limits the Ideal Auto pupil at wide angles without changing the telescope or manual aperture', () => {
+  const obs = { ...makeDefaultObs(), exposureProgram: 'Auto' as const };
+  const base = PHYSICAL_CAMERA_PRESETS.ideal_space;
+  expect(idealCamera(base, obs, .2).apertureDiameterM).toBe(2.4);
+  const wide = idealCamera(base, obs, 540);
+  const resized = idealCamera(base, obs, 270);
+  expect(wide.focalLengthM / wide.apertureDiameterM).toBeGreaterThan(1);
+  expect(resized.apertureDiameterM).toBeCloseTo(2 * wide.apertureDiameterM, 10);
+  expect(idealCamera(base, { ...obs, apertureDiameterM: .01 }, 540).apertureDiameterM).toBe(.01);
+});

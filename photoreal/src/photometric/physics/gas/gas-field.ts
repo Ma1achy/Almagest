@@ -9,7 +9,7 @@ import { leroyPressure } from './pressure';
 import type { GasProfiles } from './profiles';
 import { solveVertical, verticalAt } from './vertical';
 import {
-  buildGalaxyStructureContext, ringSpurs, barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics,
+  buildGalaxyStructureContext, evalSpurPoint, ringSpurs, barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
 } from '../../subsystems/galaxy-field';
 
@@ -170,41 +170,143 @@ export function armPatterns(ctx: GalaxyStructureContext) {
   }));
 }
 
-// Resolve shock widths lost when a radial cell straddles a spiral.
-// Transport parcels within a ring so its phase mass is unchanged.
-// The displacement vanishes at the edge of each arm's catchment.
-// Use the signed shock phase (inner edge inside corotation), with a
-// weak compression through corotation to represent orbital crowding.
-const geometry = new WeakMap<AnalyticDiscGas, ReturnType<typeof armPatterns>>();
-export function shockAngle(field: AnalyticDiscGas, r: number, phi: number, coupling: number) {
-  const ctx = field.frame;
-  if (!ctx.armsEff || !ctx.params.armStrength || !coupling) return phi;
-  let patterns = geometry.get(field);
-  if (!patterns) geometry.set(field, patterns = armPatterns(ctx));
-  const radius = r / field.kpcPerUnit;
-  let delta = 0;
-  for (const pattern of patterns) {
-    const c = pattern.ctx;
-    if (!c.armsEff) continue;
-    const kin = evalSpiralKinematics(c, radius);
-    const sinPitch = c.tanPitch / Math.sqrt(1 + c.tanPitch ** 2);
-    const reach = Math.min(5.5 / c.armsEff, 1.18 / (sinPitch * r), Math.PI);
-    const strength = pattern.weight * (.52 + .48 * kin.shockGate) *
-      smoothstep01(0, .78, c.params.armStrength) * (1 - .85 * c.wFlocc) *
-      (1 - c.wBar * (1 - smoothstep01(.75, 1.12, radius / Math.max(.25, c.params.barLen))));
-    for (let k = 0; k < c.armsEff; k++) {
-      // Corrugate the front on complex and cloud scales. The two
-      // sides of a fork have the same sense of orbital drift.
-      const phase = c.arms[k]!.wigglePhase;
-      const bend = (.048 * Math.sin(6 * r + phase) + .021 * Math.sin(15 * r - phase)) /
-        Math.max(.35, r * sinPitch);
-      const centre = spiralArmAngleAtR(c, k, radius, kin.dustPhaseRad + bend);
-      const t = centre - phi;
-      const d = t - turn * Math.round(t / turn);
-      delta += strength * (.92 + .08 * Math.sin(4 * r + phase)) * d * (1 - smoothstep01(.38, 1, Math.abs(d) / reach));
+// A lane is a locus on a ring. Transport changes only azimuth, keeping
+// each stratum's mass, D/G and hydrostatic height. Tangents are measured
+// relative to the local azimuthal direction, modulo pi.
+function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: number) {
+  const radius = r / c.units.kpcPerUnit;
+  const phase = c.arms[k]!.wigglePhase;
+  const bend = (.035 * Math.sin(6 * r + phase) + .012 * Math.sin(15 * r - phase)) /
+    Math.max(.35, r * Math.sin(Math.atan(c.tanPitch)));
+  return spiralArmAngleAtR(c, k, radius, phaseShift + bend);
+}
+
+function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
+  const scale = c.units.kpcPerUnit;
+  const length = Math.max(.25, c.params.barLen);
+  // Stratify the existing launch seeds along each arm. Equal steps
+  // in R correspond to equal arc lengths for a logarithmic spiral.
+  const start = .22 + c.wBar * (length - .22);
+  const span = Math.max(.5, Math.min(3.1, c.rCorotation) - start);
+  const spurs = c.spurs.map((sp, i) => {
+    const r0 = start + span * (i % 24 + .5 + .31 * Math.sin(sp.meanderPhase)) / 24;
+    const kinematics = evalSpiralKinematics(c, r0);
+    return { ...sp, r0, kinematics, length: Math.min(.39, .84 * sp.length),
+      launch: front(c, sp.armIdx, r0 * scale, kinematics.dustPhaseRad) - kinematics.dustPhaseRad };
+  });
+  const frame = { ...c, spurs };
+  // Invert the shared curved bar spine on its outward branch.
+  const bar: { r: number; phi: number; slope: number }[] = [];
+  for (let j = 0; c.wBar && j <= 64; j++) {
+    const [x, y] = barDustSpine(c, 1, j / 64, length);
+    const r = Math.hypot(x, y);
+    // The inner hook can turn back toward the ring. Begin
+    // at its minimum radius before tabulating the outward run.
+    if (bar.length && bar[bar.length - 1]!.r >= r) bar.length = 0;
+    bar.push({ r, phi: c.barAngleRad + Math.atan2(y, x), slope: 0 });
+  }
+  for (const [i, point] of bar.entries()) {
+    const l = bar[Math.max(0, i - 1)]!, h = bar[Math.min(bar.length - 1, i + 1)]!;
+    point.slope = (h.phi - l.phi) / (h.r - l.r || 1);
+  }
+  // Bucket by radial support so the hot path visits only local spurs.
+  const byRadius = new Map<number, { i: number; dr: number }[]>();
+  for (const [i, sp] of spurs.entries()) {
+    const dr = Math.tanh(8 * sp.kinematics.deltaOmega / sp.kinematics.omega) * sp.length;
+    const end = sp.r0 + dr;
+    for (let j = Math.floor(10 * Math.min(sp.r0, end)); j <= 10 * Math.max(sp.r0, end); j++) {
+      let list = byRadius.get(j);
+      if (!list) byRadius.set(j, list = []);
+      list.push({ i, dr });
     }
   }
-  return phi + coupling * delta;
+  const pitch = Math.atan(c.tanPitch);
+  const patternSpeed = field.model.sample('omega', c.rCorotation * field.kpcPerUnit);
+  return { frame, length, bar, byRadius, pitch, sin: Math.sin(pitch), patternSpeed };
+}
+
+const geometry = new WeakMap<AnalyticDiscGas, ReturnType<typeof laneGeometryWithWeights>>();
+function laneGeometryWithWeights(field: AnalyticDiscGas) {
+  return armPatterns(field.frame).map(({ ctx, weight }) => ({ ...laneGeometry(ctx, field), weight }));
+}
+
+export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feather: boolean, upstreamMyr = 0) {
+  let patterns = geometry.get(field);
+  if (!patterns) geometry.set(field, patterns = laneGeometryWithWeights(field));
+  const radius = r / field.kpcPerUnit;
+  let delta = 0, ridge = 0, bend = 0;
+  const offset = (angle: number) => {
+    const t = angle - phi;
+    return t - turn * Math.round(t / turn);
+  };
+  for (const { frame: c, weight, length, bar, byRadius, pitch, sin, patternSpeed } of patterns) {
+    const u = radius / length;
+    const barred = c.wBar * (1 - smoothstep01(.96, 1.08, u));
+    const kin = evalSpiralKinematics(c, radius);
+    const activity = weight * (1 - barred) * (.68 + .32 * kin.shockGate) *
+      smoothstep01(0, .78, c.params.armStrength) * (1 - .9 * c.wFlocc);
+    const base = -c.winding * pitch;
+    function attract(d: number, reach: number, strength: number, tangent: number) {
+      if (Math.abs(d) >= reach) return;
+      const w = strength * (1 - smoothstep01(.68, 1, Math.abs(d) / reach));
+      delta += w * d;
+      ridge += w;
+      bend += w * (tangent - base);
+    }
+    if (barred && bar.length > 1 && radius > bar[0]!.r) {
+      let j = 1;
+      while (j < bar.length - 1 && bar[j]!.r < radius) j++;
+      const a = bar[j - 1]!, b = bar[j]!;
+      const slope = (b.phi - a.phi) / (b.r - a.r);
+      const angle = a.phi + (radius - a.r) * slope;
+      // Interpolate the tangent as well as the position so a
+      // length edit does not flip a whole packet at a table knot.
+      const u = (radius - a.r) / (b.r - a.r);
+      const gradient = a.slope * (1 - u) + b.slope * u;
+      const tangent = -c.winding * Math.atan2(1, c.winding * radius * gradient);
+      const strength = weight * barred * smoothstep01(bar[0]!.r, bar[0]!.r + .1 * length, radius);
+      const reach = Math.min(1.5, 1.8 / r);
+      attract(offset(angle), reach, .98 * strength, tangent);
+      attract(offset(angle + Math.PI), reach, .98 * strength, tangent);
+    }
+    if (!activity || !c.armsEff) continue;
+    if (feather && c.spurs.length) {
+      const reach = Math.min(.95, 1.3 / r);
+      for (const { i, dr } of byRadius.get(Math.floor(10 * radius)) ?? []) {
+        const sp = c.spurs[i]!;
+        const launch = sp.kinematics!;
+        const s = (radius - sp.r0) / dr;
+        if (!(s > 0 && s < 1)) continue;
+        const pt = evalSpurPoint(c, i, s);
+        const d = offset(pt.phi);
+        if (Math.abs(d) >= reach) continue;
+        const relative = pt.tangentAngle - pt.phi + (dr < 0 ? Math.PI : 0);
+        const tangent = Math.atan2(Math.sin(relative), Math.cos(relative)) - c.winding * Math.PI / 2;
+        // As the radial drift changes sign, a vanishing spur must
+        // lose its capture width too.
+        const fade = smoothstep01(0, .06, Math.abs(dr)) *
+          smoothstep01(0, .08, s) * (1 - smoothstep01(.45, 1, s));
+        attract(d, reach, activity * fade * (.7 + .3 * launch.shockGate), tangent);
+      }
+    } else {
+      const reach = Math.min(Math.PI, 3.8 / c.armsEff, 1.56 / (sin * r));
+      const next = evalSpiralKinematics(c, (r + .02) / field.kpcPerUnit);
+      // Atomic material enters the shock before becoming
+      // molecular. Use the relative pattern speed for a short
+      // formation lag and taper the offset into the bar.
+      const lead = upstreamMyr ? c.winding * (field.model.sample('omega', r) - patternSpeed) *
+        upstreamMyr / MYR_PER_KPC_PER_KMS * (1 - barred) : 0;
+      for (let k = 0; k < c.armsEff; k++) {
+        const angle = front(c, k, r, kin.dustPhaseRad + lead);
+        const d = offset(angle);
+        if (Math.abs(d) >= reach) continue;
+        const slope = (front(c, k, r + .02, next.dustPhaseRad + lead) - angle) / .02;
+        attract(d, reach, .99 * activity, -c.winding * Math.atan2(1, c.winding * r * slope));
+      }
+    }
+  }
+  const norm = Math.max(1, ridge);
+  return { phi: phi + delta / norm, ridge: ridge / norm, bend: bend / norm };
 }
 
 function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number, index: number) {

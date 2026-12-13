@@ -231,12 +231,13 @@ export function observedFluxScale(distanceMpc: number, redshiftZ: number): numbe
 function interpBandZ(
   bandId: string,
   redshiftZ: number,
+  fspsOnly = false,
 ): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
   const band = bands.get(bandId);
   if (!band) throw new Error('Unknown filter ' + bandId);
   // Preserve native FSPS/DL07 integrations only for the same SVO release.
-  const b = nativeProfiles.get(band.svoFilterId);
-  if (b?.detector_type !== band.response) {
+  const b = fspsOnly ? raw.bands[bandId] : nativeProfiles.get(band.svoFilterId);
+  if (!b || (!fspsOnly && b.detector_type !== band.response)) {
     const grid = SED_TABLE.scrubber.wavelength_um;
     const w = new Float64Array(grid.length);
     let kExt = 0;
@@ -267,7 +268,7 @@ function interpBandZ(
   // only the band-integrated difference between the two continua.
   const sc = lerp2d(b.star_cont_by_z[lo] ?? [], b.star_cont_by_z[hi] ?? []);
   const first = mastar.firstBin, last = first + mastar.flux[0]![0]!.length;
-  for (const [i, weight] of band.weights) {
+  if (!fspsOnly) for (const [i, weight] of band.weights) {
     const rest = wavelengths[i]! / (1 + zClamped);
     if (rest <= wavelengths[first - 1]! || rest >= wavelengths[last]!) continue;
     let j = first;
@@ -374,7 +375,7 @@ function displayLine(band: string, z: number) {
 const NARROWBAND_DISPLAY = [1, 0, 0] as const;
 
 /** Build the 331 x vec4<f32> GPU BandLutBuffer matching Python SpectralLibrary.compile_band_lut. */
-export function compileBandLut(obs: ObsState): CompiledBandLut {
+export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut {
   const fluxScale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
   const lut = new Float32Array(new ArrayBuffer(BAND_LUT_TOTAL_VEC4S * 4 * 4));
 
@@ -471,7 +472,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,obs.redshiftZ);
       const tab = layer ? integrateSed(layer.weights,attenuationKLambda(layer.restUm)) :
         obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
-          ? interpBandZ(bid, obs.redshiftZ)
+          ? interpBandZ(bid, obs.redshiftZ, fspsOnly)
           : scrubberBandTables(lam, obs.redshiftZ);
       kExt[c] = tab.kExt;
 

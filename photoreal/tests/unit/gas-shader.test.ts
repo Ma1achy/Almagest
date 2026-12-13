@@ -3,12 +3,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gasShader } from '../../src/photometric/physics/gas/shader';
 
-// b69c349 shader sources (tile-radiative-raster updated for the shared squared-normal stellar field). Driver register allocation can change even
+// b69c349 shader sources (tile-radiative-raster updated for the shared stellar field and raw PyTorch cluster kernel). Driver register allocation can change even
 // when a newly added runtime branch is never taken.
 it.each([
   ['splat-ext-volume', 'ab4d5203e3a79bf67a129790b7b27a8ef07b9c70ac7dff3d82e5bfd166362e82'],
   ['precompute-splat-lighting', 'c1710d83cd1850e104b3613b460c18abbca46498fe9e2076495a8f9d63d9d1f2'],
-  ['tile-radiative-raster', '8958caf8dde19683175a8feb6a2c437a95ed868143ebc18e3009057491f2b43c'],
+  ['tile-radiative-raster', '45d449603cf3fec307d8988d807bae2687411b8e8e9834d8a710d13b72c8d185'],
 ])('preserves the disabled %s module byte for byte', (name, digest) => {
   const raw = readFileSync('src/shaders/photometric/' + name + '.wgsl', 'utf8');
   expect(createHash('sha256').update(gasShader(raw, false)).digest('hex')).toBe(digest);

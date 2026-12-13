@@ -28,7 +28,7 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
   return column * p.intrinsicLum1e6LsunR * 1e6 / (1000*galaxyScale(p))**2 * ab(4.65 + 21.572);
 }
 
-// Auto uses a fixed space telescope. With fractional bandwidth .22,
+// Auto uses up to a 2.4 m pupil. With fractional bandwidth .22,
 // 54.7987 * pi * 1.2² * .22 * .35 = 19.09 e-/s/nMgy, matching
 // the registered ACS F555W AB zeropoint 25.704. The counter remains
 // ideal. Other programs retain the grid-tracking virtual pupil and
@@ -36,13 +36,16 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
 // An explicit shutter setting specifies the actual total per exposure.
 export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcsec: number): PhysicalCameraConfig {
   const focalPx = ARCSEC_PER_RAD / pixelArcsec;
+  // A fixed telescope cannot feed an arbitrarily wide field onto
+  // the same chip. Limit Auto to the virtual lens at wide angles.
+  const pupil = 10 * .78e-6 * focalPx;
   return {
     ...cam,
     stackCount: obs.stackCount ?? cam.stackCount,
     skyMagArcsec2: obs.skyMagArcsec2 ?? cam.skyMagArcsec2,
     focalLengthM: focalPx * cam.pixelSizeUm * 1e-6,
     qeBands: obs.exposureProgram === 'Auto' ? [.35,.35,.35] : cam.qeBands,
-    apertureDiameterM: obs.apertureDiameterM ?? (obs.exposureProgram === 'Auto' ? 2.4 : 10 * .78e-6 * focalPx),
+    apertureDiameterM: obs.apertureDiameterM ?? (obs.exposureProgram === 'Auto' ? Math.min(2.4, pupil) : pupil),
     exposureTimeSec: obs.exposureTimeSec ?? (obs.exposureProgram ? 1 : 4096) * PHYSICAL_CAMERA_PRESETS.ideal_space.exposureTimeSec,
   };
 }
