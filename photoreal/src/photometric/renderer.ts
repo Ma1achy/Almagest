@@ -917,7 +917,7 @@ export class RenderResources {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     this.skyExtraBuf = device.createBuffer({
-      size: 128,
+      size: 144,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.volUniformBuf = device.createBuffer({
@@ -2897,6 +2897,7 @@ export class RenderResources {
       presentMode: fix.rasterMode ? 2 : 0,
       displayPsfSigmaPx: 0,
       enableDeepField: false,
+      enableForegroundStars: false,
       cirrusStrength: 0,
       enableLensing: false,
       volumetricScattering: 0,

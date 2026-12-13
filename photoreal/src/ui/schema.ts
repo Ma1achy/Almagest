@@ -406,15 +406,18 @@ export function createSchema(session: RendererSession, actions: {
   o('enableDeepField', 'Background galaxies',{help:'Include distant galaxies behind the target.'});
   o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField});
   o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField});
+  o('enableForegroundStars', 'Foreground stars', {read:()=>obs.enableForegroundStars!==false, help:'Include Milky Way stars in front of the target.'});
   o('cirrusStrength', 'Foreground dust', {range: [0, 1, .02], help: 'Galactic cirrus (IFN) in the foreground sky.'});
-  let savedSky = {enableDeepField:true,deepFieldDensity:.35,cirrusStrength:.14};
-  const isolated = () => !(obs.enableDeepField && obs.deepFieldDensity) && !obs.cirrusStrength;
+  let savedSky = {enableDeepField:true,deepFieldDensity:.35,enableForegroundStars:true,cirrusStrength:.14};
+  const isolated = () => !(obs.enableDeepField && obs.deepFieldDensity) && obs.enableForegroundStars===false && !obs.cirrusStrength;
   add('toggleIsolated', 'Isolate galaxy', {caption: () => isolated() ? 'Restore sky' : 'Isolate galaxy', action: () => {
     if (isolated()) {
       Object.assign(obs,savedSky);
     } else {
-      savedSky = {enableDeepField:!!obs.enableDeepField,deepFieldDensity:obs.deepFieldDensity ?? 0,cirrusStrength:obs.cirrusStrength ?? 0};
+      savedSky = {enableDeepField:!!obs.enableDeepField,deepFieldDensity:obs.deepFieldDensity ?? 0,
+        enableForegroundStars:obs.enableForegroundStars!==false,cirrusStrength:obs.cirrusStrength ?? 0};
       obs.enableDeepField = false;
+      obs.enableForegroundStars = false;
       obs.cirrusStrength = 0;
     }
   }});

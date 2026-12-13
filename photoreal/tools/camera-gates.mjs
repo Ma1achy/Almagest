@@ -62,7 +62,7 @@ try {
   await page.evaluate(() => {
     const v = window.__galaxyViewer;
     v.setGuiVisible(false);
-    v.setObs({cameraPreset:'ideal_space',enableDeepField:false,autoExposure:false,freezeDetectorNoise:true});
+    v.setObs({cameraPreset:'ideal_space',enableDeepField:false,enableForegroundStars:false,autoExposure:false,freezeDetectorNoise:true});
     v.setCamera({inclDeg:22,azDeg:18,paDeg:0,zoom:1.05,baseScale256:75.9375,panGal:[0,0,0]});
   });
   const flight = [];

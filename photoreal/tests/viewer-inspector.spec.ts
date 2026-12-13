@@ -24,6 +24,14 @@ test('organises settings, searches hidden controls and preserves viewer actions'
   await expect(controls.getByRole('slider', {name: 'Dust reflectivity'})).toBeVisible();
   await search.fill('Orbital tilt');
   await expect(controls.getByRole('checkbox', {name: 'Galaxy merger'})).toBeVisible();
+  // Milky Way stars have their own switch, independent of the deep field.
+  await search.fill('Foreground stars');
+  const stars = controls.getByRole('checkbox', {name: 'Foreground stars'});
+  await expect(stars).toBeChecked();
+  await stars.click();
+  expect(await page.evaluate(() => window.__galaxyViewer!.getState().obs.enableForegroundStars)).toBe(false);
+  await stars.click();
+  expect(await page.evaluate(() => window.__galaxyViewer!.getState().obs.enableForegroundStars)).toBe(true);
   await search.fill('unavailable-control-key');
   await expect(controls.getByText('No settings match your search.')).toBeVisible();
   await search.press('Escape');

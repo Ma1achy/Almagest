@@ -1,4 +1,4 @@
-import { angularDistance, cohorts, census } from './deep-field';
+import { angularDistance, cohorts, census, maxFieldRadius } from './deep-field';
 
 // Stable, equal-solid-angle sampling in latitude strips. A host-centred
 // sphere at chi(z) - D0 intersects the reference line of sight at chi(z).
@@ -9,10 +9,13 @@ const arcsec = 648000 / Math.PI;
 const pairProbability = 0.32;
 const slices = new Map<number, number[]>();
 cohorts.flat().forEach((s, i) => {
-  if (!slices.has(s.z)) slices.set(s.z, []);
-  slices.get(s.z)!.push(4 + 2 * i);
+  // Independent cells for the bright extension preserve every deep ID.
+  const key = s.wide ? -s.z : s.z;
+  if (!slices.has(key)) slices.set(key, []);
+  slices.get(key)!.push(4 + 2 * i);
 });
-const cone = Array.from(slices, ([z, indices]) => {
+const cone = Array.from(slices, ([key, indices]) => {
+  const z = Math.abs(key);
   const chi = angularDistance(z) * (1 + z);
   const radius = chi - D0;
   const rate =
@@ -84,7 +87,7 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
     const lon = Math.atan2(ey + d * fy, ex + d * fx);
     const lat = Math.asin(Math.max(-1, Math.min(1, (ez + d * fz) / R)));
     const span =
-      ((half + (3.25 * pitch + 12) / arcsec) * (1 + Math.sqrt(e2) / R) * R) / Math.sqrt(disc);
+      ((half + (3.25 * pitch + 5.5 * maxFieldRadius + 2.5) / arcsec) * (1 + Math.sqrt(e2) / R) * R) / Math.sqrt(disc);
     // A grazing intersection from outside a shell is singular in this
     // thin-slice approximation. Never enumerate a hemisphere of faint objects.
     if (span > 0.025) continue;
@@ -117,7 +120,7 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
         // Include the largest 5.5 Re profile, the pixel kernel and a
         // possible companion. Pad for float32 camera basis rounding.
         const margin = R * (step + delta * delta) * .51 + pair +
-          Math.max(3.25 * depth / focal, 5.5 * 1.65 * chi / arcsec) + 1e-6 * R;
+          Math.max(3.25 * depth / focal, 5.5 * maxFieldRadius * chi / arcsec) + 1e-6 * R;
         for (let axis = 0; axis <= 3; axis += 3) {
           const a = r[axis]!, b = r[axis + 1]!;
           const centre = a * x + b * y + r[axis + 2]! * z;

@@ -120,7 +120,9 @@ test('deep field on each survey',async({page,isMobile},info)=>{
       }else if(name!=='default') v.setSurveyPreset(name as keyof typeof SURVEY_PRESETS);
       // The expected catalogue depth below uses the published integrations.
       if(name!=='default' && name!=='alexa65_rgb') v.setObs({exposureProgram:undefined});
-      v.setObs({freezeDetectorNoise:true});
+      // Count the extragalactic population only. Milky Way stars have
+      // their own switch and are not in the catalogue expectation.
+      v.setObs({freezeDetectorNoise:true,enableForegroundStars:false});
       const frame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
       await frame(); await frame();
       await window.__galaxyRenderer!.waitForGpuIdle();

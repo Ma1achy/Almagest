@@ -24,7 +24,7 @@ export interface CameraStateV2 {
   digitalCrop: {cx: number; cy: number; factor: number} | null;
   roll_rad: number;
   // Retain handedness and the orbit angles even at the coordinate poles.
-  navigation: Pick<CameraState,'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
+  navigation: Pick<CameraState,'galacticLatitudeDeg'|'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
     'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'retinalFit'>;
   framingCrop: number;
 }
@@ -62,7 +62,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const framingCrop = film?.framingCrop ?? (c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : alexa ? 1 : fpx*pitch/focalLength_mm);
   const factor = framingCrop * (film ? 1 : c.digitalZoom ?? 1);
   const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : alexa ? pitch : focalLength_mm * framingCrop / fpx;
-  const {inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit} = c;
+  const {galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit} = c;
   return {
     schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
     pivot_kpc:fly ? null : scale(c.panGal,k),
@@ -72,7 +72,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
     projection:'rectilinear', focusDistance_kpc:fly ? 'infinity' : d*k,
     digitalCrop:factor === 1 ? null : {cx:.5,cy:.5,factor}, framingCrop,
     roll_rad:fly ? c.flyBankRad ?? 0 : paDeg*Math.PI/180,
-    navigation:{inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit},
+    navigation:{galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit},
   };
 }
 

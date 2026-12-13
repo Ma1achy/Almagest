@@ -89,7 +89,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     let alpha_px = total_lens_deflection_px(p_px);
     let has_lens = dot(alpha_px, alpha_px) > 1e-6;
     let dir_unlens = pixel_to_world_dir(p_px);
-    let lam_um = u_sky.wave_and_flags.x;
+    let lam_um = u_sky.band_lambdas_mode.y;
     let dens_raw = clamp(u_sky.wave_and_flags.y, 0.0, 2.5);
     let bg_visible = max(t_fg.x, max(t_fg.y, t_fg.z)) > 1.5e-3;
 
@@ -116,7 +116,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
       let scale = field[u32(field[3].w)].y;
       i_total += local_group(dir_unlens,eye_3d*scale,pitch,t_fg)*omega*smoothstep(0.,.06,dens_raw);
     }
-    if (obs.sky_cfg.x>.5 && dens_raw>1e-4 && pitch<1.75) {
+    if (u_sky.foreground_cfg.x>.5 && pitch<1.75) {
       i_total += foreground_stars(dir_unlens,pitch,seed)*omega*(1.0-smoothstep(1.25,1.75,pitch));
     }
 

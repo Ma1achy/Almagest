@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: process.env.ROSSE_TEST_URL,
   },
   projects: [
     {name:'Safari',testMatch:['safari.spec.ts']},
@@ -27,10 +27,5 @@ export default defineConfig({
     {name:'iPhone WebKit',testMatch:['observe.spec.ts','field.spec.ts', 'stellar.spec.ts'],grep:/switch devices|deep field on each survey|inside-disc speckle/,
       use:{...devices['iPhone 13'],browserName:'webkit'}},
   ],
-  webServer: {
-    command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  globalSetup: './tools/test-preview.mjs',
 });

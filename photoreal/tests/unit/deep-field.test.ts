@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { angularDistance, fieldPopulation, fieldTable } from '../../src/photometric/deep-field';
+import { angularDistance, census, fieldPopulation, fieldTable } from '../../src/photometric/deep-field';
 
 const filters = ['hst.acs.f814w', 'hst.acs.f606w', 'hst.acs.f435w'];
 const table = fieldTable(filters, []);
@@ -42,6 +42,11 @@ it('keeps the five HDF magnitude bins and integrated reference flux independent 
   expect(mono[12]).toEqual(table[13]);
   expect(mono[12]).toBeGreaterThan(0.003);
   expect(mono[12]).toBeLessThan(0.0045);
+  // The explicit population now includes a resolved bright tail.
+  const total = galaxies.reduce((sum, _, i) => sum + mono[16 + 8 * i]!, 0)
+    * 1313400 / census / 3600 ** 2;
+  expect(total).toBeGreaterThan(0.006);
+  expect(total).toBeLessThan(0.010);
 });
 
 it('resolves the bright tail, spans inclinations and turns over in angular distance', () => {
@@ -68,7 +73,8 @@ it('retains the colour spread, Lyman dropouts, concentration mix and evolving cl
   const colours = galaxies.filter((g) => g.m < 28.5).map((g) => g.colour);
   expect(quantile(colours, 0.1)).toBeLessThan(0.1);
   expect(quantile(colours, 0.9)).toBeGreaterThan(0.48);
-  expect(quantile(colours)).toBeCloseTo(0.22, 1);
+  // XDF green minus red is ~0.27 at 25.5–26.5 (field-compare.py).
+  expect(quantile(colours)).toBeCloseTo(0.27, 1);
   expect(galaxies.filter((g) => g.z > 4 && g.drop < 0.1).length).toBeGreaterThan(40);
   expect(galaxies.filter((g) => g.n > 3).length).toBeGreaterThan(0.1 * galaxies.length);
   expect(galaxies.filter((g) => g.n === 1).length).toBeGreaterThan(3000);
@@ -112,4 +118,18 @@ it('resolves bright discs and separates optical and near-IR colour distributions
   const mean = (a: number[]) => a.reduce((sum, v) => sum + v, 0) / a.length;
   const cov = (a: number[], b: number[]) => mean(a.map((v, i) => v * b[i]!)) - mean(a) * mean(b);
   expect(Math.abs(cov(x, y) / Math.sqrt(cov(x, x) * cov(y, y)))).toBeLessThan(0.4);
+});
+
+it('extends the bright counts with resolved discs and inclination-dependent colour', () => {
+  const bright = galaxies.filter(g => g.m < 23.5);
+  const perDegree = (limit: number) => bright.filter(g => g.m < limit).length * 1313400 / census;
+  expect(perDegree(21)).toBeGreaterThan(1500);
+  expect(perDegree(21)).toBeLessThan(3500);
+  expect(perDegree(23)).toBeGreaterThan(16000);
+  expect(perDegree(23)).toBeLessThan(25000);
+  expect(bright.some(g => g.re > 1.65 && g.q < .45)).toBe(true);
+  const disc = bright.filter(g => g.n < 3);
+  const edge = disc.filter(g => g.q < .45);
+  const face = disc.filter(g => g.q > .8);
+  expect(quantile(edge.map(g => g.colour))).toBeGreaterThan(quantile(face.map(g => g.colour)));
 });

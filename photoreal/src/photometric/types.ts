@@ -284,6 +284,8 @@ export interface ObsState {
   // --- Stage S0 v3 Cosmological Deep Field & Keeton (2001) Lensing ---
   enableDeepField?: boolean;
   deepFieldDensity?: number;
+  /** Milky Way foreground stars, independent of the extragalactic field (default on). */
+  enableForegroundStars?: boolean;
   spikeMode?: DiffractionSpikeMode;
 
   enableLensing?: boolean;

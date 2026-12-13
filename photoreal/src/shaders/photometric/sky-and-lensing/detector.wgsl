@@ -201,6 +201,13 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   if (pitch < 0.25) {
     return expose(vec2<i32>(floor(lo)),optical_at(p),units,1.0/(pitch*pitch),pitch);
   }
+  // Near native sampling, fit the effective resampling footprint to
+  // clipped blank-sky covariance. Only redistribute the stochastic
+  // residual. The source PSF and confusion retain full pixel overlap.
+  let drop = mix(u_sky.wave_and_flags.x,1.,smoothstep(.05,.3,abs(pitch-1.)));
+  let inset = .5*(1.-drop);
+  var residual = vec3f(0);
+  var norm = 0.;
   let hi = lo + 1.0/pitch;
   var sum = vec3<f32>(0);
   for (var y = floor(lo.y); y < hi.y; y += 1.0) {
@@ -208,10 +215,18 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
       let addr = vec2<f32>(x,y);
       let weight = (min(hi,addr+1.0)-max(lo,addr))*pitch;
       let flux = pixel_flux(centre+addr*pitch,pitch);
-      sum += weight.x*weight.y*expose(vec2<i32>(addr),flux,units,1.0,pitch);
+      let observed = expose(vec2<i32>(addr),flux,units,1.0,pitch);
+      if (drop<1.) {
+        let w = max(vec2f(0),min(hi,addr+1.-inset)-max(lo,addr+inset));
+        residual += w.x*w.y*(observed-flux);
+        norm += w.x*w.y;
+        sum += weight.x*weight.y*flux;
+      } else {
+        sum += weight.x*weight.y*observed;
+      }
     }
   }
-  return sum;
+  return sum + residual/max(1e-8,norm);
 }
 
 // Preview a dithered stack on the ideal camera's output grid. For equal

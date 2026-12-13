@@ -3,6 +3,7 @@
 import { REGISTERED_BANDS } from './generated/config';
 import sed from './default_sed_v2.json' with { type: 'json' };
 
+const bandWaves = new Map(REGISTERED_BANDS.map(b => [b.id, b.effectiveWavelengthUm]));
 const filters = new Map(REGISTERED_BANDS.map((b) => [b.id, b.weights]));
 type Spectrum = {
   z: number;
@@ -136,14 +137,21 @@ function sample() {
   // in each bin against ACS counts. Only draw F150W sources missing from
   // ACS, retaining fixed sky positions through arbitrary filter changes.
   const limit = 29.8;
-  for (let k = 10; k < 93; k++) {
+  // Preserve the original draws, including the sparse bright tail.
+  // Add the deficit on a separate stream, carrying fractional counts
+  // across bins where even one template represents ~153 per deg².
+  let remainder = 0.5;
+  const bins = [
+    ...Array.from({ length: 83 }, (_, i) => ({ k: i + 10, wide: false })),
+    ...Array.from({ length: 60 }, (_, i) => ({ k: i - 30, wide: true })),
+  ];
+  for (const { k, wide } of bins) {
     const m = 20.5 + k / 10;
-    const count =
-      540 *
-      10 **
-        (Math.min(0, m - 28.4) * 0.27 +
-          Math.min(0, m - 23.5) * 0.5 +
-          Math.max(0, m - 28.4) * 0.21);
+    const base = 540 * 10 ** (Math.min(0, m - 28.4) * 0.27 +
+      Math.min(0, m - 23.5) * 0.5 + Math.max(0, m - 28.4) * 0.21);
+    // Approximate d log10 N / dm in the transition to the bright,
+    // Euclidean regime. Anchor continuously to the measured HDF bins.
+    const bright = 540 * 10 ** (-4.9 * 0.27 + (m - 23.5) * 0.45 + Math.min(0, m - 20.5) * 0.13);
     let optical = 0;
     for (const band of ['v', 'ir'] as const) {
       const cdf: number[] = [];
@@ -163,7 +171,14 @@ function sample() {
         cdf.push(total);
       }
       if (band === 'v') optical = total;
-      for (let j = 0; j < Math.round((count * total) / optical); j++) {
+      const expected = base * total / optical;
+      let number = Math.round(expected);
+      if (wide) {
+        remainder += Math.max(0, bright * total / optical - (k >= 10 ? number : 0));
+        number = Math.floor(remainder);
+        remainder -= number;
+      }
+      for (let j = 0; j < number; j++) {
         const mag = m + 0.1 * random();
         const draw = total * random();
         const r = rows[cdf.findIndex((x) => x >= draw)]!;
@@ -184,21 +199,30 @@ function sample() {
           bin[t]! +
           bin[t + 1]! * (mass - 10.699) +
           bin[t + 2]! * scatter;
-        const re = Math.min(1.65, Math.max(0.025, (206.265 * 10 ** logR) / r.da));
-        const thickness = r.passive || compact ? 0.54 : irregular ? 0.38 : mass < 9.5 ? 0.33 : 0.18;
+        const radius = (206.265 * 10 ** logR) / r.da;
+        // Preserve the original sampling strata independently of the
+        // profile. Bright discs include a tail of large low-SB objects.
+        const disc = r.passive || compact ? 0 : Math.min(1, Math.max(0, 27 - mag));
+        const re = Math.min(maxFieldRadius, Math.max(.025, radius * 10 ** (disc * (.105 + .045 * scatter))));
+        const thickness = r.passive || compact ? 0.54 : irregular ? 0.38 : mass < 9.5 ? 0.33 : 0.14;
         const q = Math.sqrt(thickness ** 2 + (1 - thickness ** 2) * random() ** 2);
         const bulge = r.passive || compact || (!irregular && mass > 9.25 && random() < 0.35);
         const n = bulge ? 3.8 : irregular && random() < 0.44 ? 0.65 : random() < 0.36 ? 1.8 : 1;
-        result.push({ ...r, band, mag, mass, re, q, n, irregular });
+        result.push({ ...r, band, mag, mass, re, q, n, irregular, radius, wide, disc });
       }
     }
   }
   return result;
 }
+export const maxFieldRadius = 3;
 export const fieldPopulation = sample();
 const limits = [0.23, 0.55, 1.65];
 export const cohorts = limits.map((limit, i) =>
-  fieldPopulation.filter((s) => s.re <= limit && s.re > (limits[i - 1] ?? 0)),
+  fieldPopulation.filter((s) => {
+    if (s.wide) return i === limits.length - 1;
+    const size = Math.min(1.65, s.radius);
+    return size <= limit && size > (limits[i - 1] ?? 0);
+  }),
 );
 export const census = fieldPopulation.filter(
   (s) => s.band === 'v' && s.mag >= 23.5 && s.mag < 28.5,
@@ -288,9 +312,16 @@ export function fieldTable(ids: readonly string[], wavelengths: readonly number[
   const data = new Float32Array(fieldBytes / 4);
   // Each redshift / SED grid point is shared by many masses.
   const colours = new Map<number, number[]>();
+  const waves = [0, 1, 2].map(c => {
+    const id = ids[c];
+    if (id === ref) return .59;
+    if (id === 'jwst.nircam.f150w') return 1.5;
+    return bandWaves.get(id ?? '') ?? wavelengths[c];
+  });
   let index = 4;
   for (const [i, group] of cohorts.entries()) {
-    data.set([index, group.length, (1313400 * group.length) / census, limits[i]!], 4 * i);
+    const largest = group.reduce((r, s) => Math.max(r, s.re), 0);
+    data.set([index, group.length, (1313400 * group.length) / census, largest], 4 * i);
     for (const s of group) {
       const flux = 10 ** (0.4 * (22.5 - s.mag)) / s[s.band];
       let colour = colours.get(s.template);
@@ -298,10 +329,19 @@ export function fieldTable(ids: readonly string[], wavelengths: readonly number[
         colour = [0, 1, 2].map((c) => response(s, ids[c] ?? '', wavelengths[c]!));
         colours.set(s.template, colour);
       }
+      // Longer dust columns redden inclined bright discs. Keep the
+      // selection magnitude fixed and use wavelength, never RGB slot.
+      const tilt = s.disc * (.18 + .75 * (1 - s.q));
+      const anchor = s.band === 'v' ? .59 : 1.5;
       for (let c = 0; c < 3; c++) {
+        const wave = Math.min(1.8, waves[c] ?? anchor);
         const f = flux * colour[c]!;
-        data[4 * index + c] = f;
-        data[12 + c]! += (f * 1313400) / census / 3600 ** 2;
+        data[4 * index + c] = f * (wave / anchor) ** tilt;
+        // Wide-angle fallback is the unresolved background. Smearing
+        // the resolved bright extension over the entire sphere lifts
+        // the sky even in a dark foreground dust lane. Keep the original
+        // orientation-averaged integrated light for this term.
+        if (!s.wide) data[12 + c]! += (f * 1313400) / census / 3600 ** 2;
       }
       data[4 * index + 3] = s.re;
       data.set([s.q, s.n, +s.irregular, s.z], 4 * index + 4);

@@ -10,6 +10,8 @@ export type CameraControlMode = 'orbit' | 'fly';
 export type CameraGeometryPolicy = 'literal' | 'native';
 
 export interface CameraState {
+  /** Galactic latitude of the sightline, separate from host inclination. */
+  galacticLatitudeDeg?: number;
   inclDeg: number;
   azDeg: number;
   paDeg: number;
