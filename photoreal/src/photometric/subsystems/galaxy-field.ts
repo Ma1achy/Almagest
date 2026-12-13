@@ -63,6 +63,7 @@ export interface SfComplexHub {
 /** Ragged harmonic supernova/OB-wind cleared ISM superbubble cavity (PHANGS-JWST Lee+23 / Barnes+23). */
 export interface SuperbubbleCavity {
   parentRank?: number;
+  z?: number;
   x: number;
   y: number;
   radius: number;

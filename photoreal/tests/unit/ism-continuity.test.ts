@@ -11,11 +11,11 @@ import {
 import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
-import { recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
+import { nebularFraction, recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
 import { sfActivityOf } from '../../src/photometric/scene/populations';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { compileBandLut } from '../../src/photometric/spectra';
+import { compileBandLut, haPerMillionLsunR } from '../../src/photometric/spectra';
 import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
 import { catalogueMetrics } from '../../src/photometric/dust-metrics';
 
@@ -84,6 +84,18 @@ describe('gas-backed catalogue', () => {
     expect(writer.count).toBe(0);
     emitHiiNebulaeSubsystem(writer, ctx, 380, 100);
     expect(writer.count).toBeGreaterThan(0);
+  });
+
+  it('matches the Case B line luminosity up to the interpolated template capacity', () => {
+    for (const age of [6, 6.21, 6.47]) {
+      const capacity = haPerMillionLsunR(age, -.1);
+      expect(capacity).toBeGreaterThan(1e38);
+      const q = 1e49;
+      const fraction = nebularFraction(q, 1, age, -.1);
+      expect(fraction * capacity / recombination(q, 10).ha).toBeCloseTo(1, 10);
+      expect(nebularFraction(1e55, 1, age, -.1)).toBe(1);
+      expect(nebularFraction(q, 0, age, -.1)).toBe(0);
+    }
   });
 
   it('conserves continuum and nebular light when resolving compact siblings', () => {
@@ -164,9 +176,24 @@ describe('gas-backed catalogue', () => {
       for (const b of a.structureCtx.superbubbles) {
         const d = donors.get(b.parentRank!)!;
         expect(d.logAgeYr).toBeLessThan(6 + Math.log10(12));
-        expect(d.positionHr.slice(0, 2)).toEqual([b.x, b.y]);
+        expect(d.positionHr.slice(0, 3)).toEqual([b.x, b.y, b.z]);
       }
     }
+  });
+
+  it('retains the contributing winds in donor order across shell bins', () => {
+    const ctx = generateProceduralSplats(p).structureCtx;
+    const gas = ctx.gas!;
+    const { nearby, splats } = emitGasFieldDust(gas, 512, 1);
+    let hits = 0;
+    for (const { x, y } of splats) {
+      const inside = (b: typeof ctx.superbubbles[number]) =>
+        Math.hypot(x - b.x, y - b.y) <= b.radius + 2 * (.035 / gas.kpcPerUnit + .48 * b.radius);
+      const full = ctx.superbubbles.filter(inside);
+      hits += full.length;
+      expect(nearby(x, y).filter(inside)).toEqual(full);
+    }
+    expect(hits).toBeGreaterThan(0);
   });
 
   it('produces a finite empty-gas endpoint without legacy extinction', () => {
@@ -399,8 +426,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', 'c7d00c3a5ee45a36fc488ac7f87fecf251963a70215b01acbe66470046d34657'],
-    ['barred', '350c2dac30cd488c7098c277795ac3a185beca898b3b5ad73cc0429f431a63cd'],
+    ['spiral', '000afb5107781e4ae136159805fcee53d9d2fbb861606dacb5b5d0bd8d272b5e'],
+    ['barred', '08e010d295b8368f9e0bcdbafa432c3949ed61b1f36cf07fed52da0a3297c22c'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

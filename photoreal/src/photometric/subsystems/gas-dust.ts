@@ -10,12 +10,35 @@ import { evalDiscWarpZ, quatFromTangentAndNormal, smoothstep01, type GalaxyStruc
 const turn = Math.PI * 2;
 const half = Math.sqrt(2 * Math.LN2);
 
+// Bin the compact support of each shell once for both feedback passes.
+// Insert in donor order so overlapping kernels sum in exactly the same
+// order as a full scan. Large shells use a single shared fallback list.
+type Shells = GalaxyStructureContext['superbubbles'];
+function shellLookup(ctx: GalaxyStructureContext, soft: number) {
+  const cells = new Map<number, Shells>();
+  const cell = (x: number) => Math.max(-1024, Math.min(1023, Math.floor(x * 8)));
+  for (const b of ctx.superbubbles) {
+    const reach = Math.max(b.radius * b.aspect * p.rimBound, b.radius + 2 * (soft + .48 * b.radius));
+    const lo = cell(b.x - reach), hi = cell(b.x + reach);
+    const bottom = cell(b.y - reach), top = cell(b.y + reach);
+    if ((hi - lo + 1) * (top - bottom + 1) > 256) return () => ctx.superbubbles;
+    for (let x = lo; x <= hi; x++) for (let y = bottom; y <= top; y++) {
+      const key = 2048 * x + y;
+      const list = cells.get(key);
+      if (list) list.push(b);
+      else cells.set(key, [b]);
+    }
+  }
+  const empty: Shells = [];
+  return (x: number, y: number) => cells.get(2048 * cell(x) + cell(y)) ?? empty;
+}
+
 // Feedback cavities only displace material. A swept rim cannot change
 // the assigned mass or consume the resolved molecular clouds.
-function sweep(ctx: GalaxyStructureContext, x: number, y: number, i: number, u: number) {
+function sweep(shells: Shells, ctx: GalaxyStructureContext, x: number, y: number, i: number, u: number) {
   let xOut = x, yOut = y;
   const gate = smoothstep01(p.sweepStart, p.sweepEnd, ctx.params.knots);
-  if (gate && i % 10 < p.sweptPerTen) for (const b of ctx.superbubbles) {
+  if (gate && i % 10 < p.sweptPerTen) for (const b of shells) {
     const dx = x - b.x, dy = y - b.y, bound = b.radius * b.aspect * p.rimBound;
     if (Math.abs(dx) > bound || Math.abs(dy) > bound) continue;
     const c = Math.cos(b.angleRad), s = Math.sin(b.angleRad);
@@ -37,6 +60,7 @@ function sweep(ctx: GalaxyStructureContext, x: number, y: number, i: number, u: 
 export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activation: number) {
   const t = field.tables, ctx = field.frame, seed = ctx.params.seed >>> 0;
   const pc = 1000 * t.kpcPerUnit;
+  const nearby = shellLookup(ctx, .035 / field.kpcPerUnit);
   const clouds = cloudCatalogue(field, Math.round(count * p.pool[0]!), seed);
   // Reserve molecular mass globally. A crossing of an annulus boundary
   // cannot deplete an unrelated group of clouds in the destination row.
@@ -67,7 +91,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Lifted filaments have a finite transverse scale independent of
     // the much larger scale height of the population.
     const lifted = phase === 'ep';
-    if (lifted) width = 124 + 80 * random(seed, i, 5);
+    if (lifted) width = 155 + 85 * random(seed, i, 5);
     const thickness = cold ? .32 + .28 * inner : phase === 'HI' ? 1 : .66 + .34 * inner;
     const vertical = lifted ? width / Math.sqrt(p.aspect) :
       Math.min(width, thickness * rms, v.hwhm / half);
@@ -103,15 +127,15 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const major = sheet ? aspect * sy : Math.max(sy, width * stretch / pc);
     const sx = Math.min(major, p.aspect * Math.min(sy, sz));
     let x = r * Math.cos(phi) / field.kpcPerUnit, y = r * Math.sin(phi) / field.kpcPerUnit;
-    if (phase === 'HI' || phase === 'H2') [x, y] = sweep(ctx, x, y, i, random(seed, i, 3));
+    if (phase === 'HI' || phase === 'H2') [x, y] = sweep(nearby(x, y), ctx, x, y, i, random(seed, i, 3));
     // A corrugated cold layer shares some vertical motion across
     // neighbouring parcels. Two independent waves have unit combined
     // variance over phase. Keep the warm and lifted populations intact.
-    const wave = sheet ? .73 * (1 - inner) : 0;
+    const wave = sheet ? .77 * (1 - .83 * inner) : 0;
     const displacement = wave ? Math.sin((3.2 * x + 2.4 * y) * t.kpcPerUnit + seed)
       + Math.sin((1.4 * x - 5.1 * y) * t.kpcPerUnit - seed) : 0;
     const offset = sign * height * Math.sqrt(1 - wave * wave) + wave * rms * displacement;
-    const z = evalDiscWarpZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
+    let z = evalDiscWarpZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
       offset * Math.sqrt(Math.max(0, 1 - (sz * pc / rms) ** 2)) / pc;
     let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
     let slope = 0;
@@ -124,6 +148,19 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       // Entrained material stretches away from the plane. Keep the
       // existing exponential height draw and vary the launch angle.
       slope = sign * (.6 + 2 * random(seed, i, 4));
+    }
+    // The wind sweeps the natal parcel as well as the diffuse gas.
+    // Keep the parcel on the cloud side of the source and move it
+    // towards the shell only where the wind overtakes it. A soft
+    // centre bounds the displacement when the two sites coincide.
+    const front = phase === 'cloud' ? shells.get(i) : undefined;
+    if (front && front.z !== undefined) {
+      const dx = x - front.x, dy = y - front.y, dz = z - front.z;
+      const distance = Math.hypot(dx, dy, dz, 6 / pc);
+      const push = Math.hypot(1, front.radius / distance) - 1;
+      x += dx * push;
+      y += dy * push;
+      z += dz * push;
     }
     const orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), slope);
     const tau = splatTau(dust, sx, sy, sz, t.kpcPerUnit);
@@ -144,15 +181,15 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     else if (phase !== 'ep') mH2 += gas;
     budget += turn * tau * columnArea(sx, sy, sz);
   }
-  const shells = new Map(ctx.superbubbles.map(b => [b.parentRank, b.radius]));
+  const shells = new Map(ctx.superbubbles.map(b => [b.parentRank, b]));
   for (const [i, c] of clouds.entries()) {
     c.mass *= scale;
     c.radius *= Math.sqrt(scale);
     c.sigmaV *= scale ** .25;
     const dg = radialPair(t, c.r).dg;
-    // Convolve the natal cloud with a swept shell of equal mass.
+    // Divide the shell variance between centroid motion and width.
     // The projected rms of a spherical shell is R/sqrt(3) per axis.
-    const shell = (shells.get(i) ?? 0) * pc;
+    const shell = (shells.get(i)?.radius ?? 0) * pc;
     // Dispersed material samples an association envelope. The
     // surrounding dust spreads at the molecular velocity dispersion
     // up to the cloud lifetime unless confined by a shock.
@@ -161,7 +198,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // fronts, older dispersed associations dominate the covering area.
     const size = p.cloudWidth * c.radius * 2 ** (2 * random(seed, i, 13) - 1);
     const dispersed = (1 - c.ridge) * drift * (.12 + .78 * random(seed, i, 14) ** .4);
-    const width = Math.hypot(size, shell / Math.sqrt(3), dispersed);
+    const width = Math.hypot(size, shell / Math.sqrt(6), dispersed);
     add(i, 'cloud', c.index, c.r, c.phi, c.mass, c.mass * dg * (1 - t.ep), width, c.ridge, c.bend);
   }
   const cloudDust = mDust;
@@ -225,5 +262,5 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     }
     mDust += dustTotal - assigned;
   }
-  return { splats, diagnostics: { clouds, clamps, mDust, mHI, mH2, budget } };
+  return { nearby, splats, diagnostics: { clouds, clamps, mDust, mHI, mH2, budget } };
 }

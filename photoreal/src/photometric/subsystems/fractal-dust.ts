@@ -818,22 +818,23 @@ export function emitFractalDustSubsystem(
   }
 
   if (ctx.gas) {
-    const { splats, diagnostics } = emitGasFieldDust(ctx.gas, nActive, gActivate);
+    const { nearby, splats, diagnostics } = emitGasFieldDust(ctx.gas, nActive, gActivate);
     ctx.gas.catalogue = diagnostics;
     // Deposit the UV field on exposed molecular surfaces, including
     // neighbouring parcels. A shell of zero radius has zero power.
     // The compact kernel and its derivative vanish at the search bound.
     const uv = new Float64Array(splats.length);
     const soft = .035 / ctx.gas.kpcPerUnit;
-    for (const b of ctx.superbubbles) {
-      const width = soft + .48 * b.radius;
-      const reach = b.radius + 2 * width;
-      const power = (b.radius / soft) ** 2;
-      const z = evalDiscWarpZ(ctx, Math.hypot(b.x, b.y), Math.atan2(b.y, b.x));
-      for (let i = 0; i < splats.length; i++) {
-        const s = splats[i]!;
-        // The catalogue stores both molecular phases first.
-        if (s.phase === 'HI' || s.phase === 'ep') break;
+    const heights = new Map(ctx.superbubbles.map(b =>
+      [b, b.z ?? evalDiscWarpZ(ctx, Math.hypot(b.x, b.y), Math.atan2(b.y, b.x))]));
+    for (let i = 0; i < splats.length; i++) {
+      const s = splats[i]!;
+      if (s.phase === 'HI' || s.phase === 'ep') break;
+      for (const b of nearby(s.x, s.y)) {
+        const width = soft + .48 * b.radius;
+        const reach = b.radius + 2 * width;
+        const power = (b.radius / soft) ** 2;
+        const z = heights.get(b)!;
         const dx = s.x - b.x, dy = s.y - b.y;
         if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
         const d = Math.sqrt(dx * dx + dy * dy + (s.z - z) ** 2);
@@ -855,8 +856,22 @@ export function emitFractalDustSubsystem(
       const u = Math.max(priors.heatFloor, priors.heatCentre - priors.heatGradient * r) + heating;
       const ir = s.tau * columnArea(s.sx, s.sy, s.sz) * Math.exp(-priors.heatDecay * r)
         * (1 + priors.heatBoost * Math.max(u, 0)) * (.65 + field);
-      scratch.set([s.x, s.y, s.z, s.sx, s.sy, s.sz, ...s.orientation, s.tau, ir,
-        Math.max(priors.pahFloor, priors.pahCentre - priors.pahGradient * r), u, Math.min(1, priors.pdrFraction + heating * .25), s.detail, 2], o);
+      // Avoid allocating and spreading a 17-element array per
+      // packet during each edit. Keep the scratch ABI unchanged.
+      scratch[o] = s.x;
+      scratch[o + 1] = s.y;
+      scratch[o + 2] = s.z;
+      scratch[o + 3] = s.sx;
+      scratch[o + 4] = s.sy;
+      scratch[o + 5] = s.sz;
+      for (let j = 0; j < 4; j++) scratch[o + 6 + j] = s.orientation[j]!;
+      scratch[o + 10] = s.tau;
+      scratch[o + 11] = ir;
+      scratch[o + 12] = Math.max(priors.pahFloor, priors.pahCentre - priors.pahGradient * r);
+      scratch[o + 13] = u;
+      scratch[o + 14] = Math.min(1, priors.pdrFraction + heating * .25);
+      scratch[o + 15] = s.detail;
+      scratch[o + 16] = 2;
       discIR += ir;
     }
     discBudget = diagnostics.budget / (2 * Math.PI);

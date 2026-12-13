@@ -60,7 +60,10 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     // Use the per-region rate for the local volume and wind, the full
     // association rate for integrated emission.
     const s = { ...site, q: rate * share / 8 };
-    const logAge = Math.log10(s.ageMyr) + 6;
+    // A complex forms stars over the lifetime of the expanding shell.
+    // Its emitting skin samples recent births. Keep the donor clock
+    // for drift, survival, wind radius and the cleared population.
+    const logAge = Math.log10(1 + 2 * Math.tanh((s.ageMyr - 1) / 2)) + 6;
     const lum = light * share;
     const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
     const diffuse = .10 + .25 * smoothstep01(1, 6, s.ageMyr);
@@ -70,7 +73,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     // Energy-driven wind similarity law R ~ (L/rho)^.2 t^.6.
     // Mechanical luminosity in 10^36 erg/s is estimated from O-star Q.
     const shell = 28 * (s.q / 1e49 / s.density) ** .2 * s.ageMyr ** .6;
-    bubbles.push({ parentRank: s.id, x: s.x, y: s.y, radius: shell / pc, aspect: 1.3, angleRad: s.tangent,
+    bubbles.push({ parentRank: s.id, x: s.x, y: s.y, z: s.z, radius: shell / pc, aspect: 1.3, angleRad: s.tangent,
       harmA2: .12, harmP2: s.id * 2.4, harmA3: .09, harmP3: s.id * 3.7 });
     if (ctx.anchors.length < 1600) ctx.anchors.push({ x: s.x, y: s.y, z: s.z, radius: radius / pc,
       lum1e6Lsun: lum, logAge, logZ: s.logZ, kind: 2 });
@@ -103,7 +106,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // A porous primary front spans lower effective densities than
       // the compact satellite. Vary radius through the Strömgren
       // solution, keeping the photon allocation independent of density.
-      const clump = 2 ** ((j === 1 ? -.65 : -2.25) + 3.4 * scatter);
+      const clump = 2 ** ((j === 1 ? -.25 : -1.25) + 3.4 * scatter);
       const density = dig ? .2 : s.density * clump;
       const line = recombination(q, density);
       ledger.photons += q;
@@ -117,7 +120,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // preserve each side's scatter across edits and packet counts.
       const side = dig || !j ? 0 : j === 1 ? 1 : -1;
       const spacing = 2 + 10 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j);
-      const offset = side * 240 * Math.tanh(spacing * radius / 240);
+      const offset = side * 165 * Math.tanh(spacing * radius / 165);
       const direction = s.tangent + 3.5 * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 4) - .5);
       const rise = 1.35 * offset * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 12) - .5);
       // Projected half-light radius of a uniform sphere, matched to a
@@ -127,11 +130,11 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       const slope = rise / (radius + 15);
       const c = Math.cos(direction), sn = Math.sin(direction);
       const orientation = quatFromTangentAndNormal(c, sn, slope);
-      // Compact fronts have a 9 pc group dispersion. The older
+      // Compact fronts have a 5 pc group dispersion. The older
       // association expands while the ionising population fades.
       const size = dig ? Math.hypot(shell, 265 + 175 * shape) :
         j === 2 ? Math.hypot(12 + lag, .28 * radius) :
-        Math.hypot(9, Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density));
+        Math.hypot(5, Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density));
       // Split in the tilted local frame. Two packets have variance
       // along x only, a regular polygon has half along each axis.
       const packets = Math.floor(slots / parts) + Number(j < slots % parts);

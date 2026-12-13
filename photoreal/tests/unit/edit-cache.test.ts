@@ -30,3 +30,17 @@ it('reuses stellar records across foreground edits and matches a fresh draw byte
   expect(draw(80, 1301) === first).toBe(false);
   expect(draw(10, 1300) === first).toBe(true);
 });
+
+it('replays the isolated base catalogue from the pre-dust worker snapshot', () => {
+  let parallel: Float32Array | undefined;
+  const data = generateProceduralSplats(PRESETS.spiral, {
+    onStructure(ctx, resolved) {
+      parallel = new CameraStarfieldRefiner(false, 0, 0)
+        .setModel('base', structuredClone(ctx), resolved).baseStars;
+    },
+  });
+  const serial = new CameraStarfieldRefiner(false, 0, 0)
+    .setModel('base', data.structureCtx, data.resolvedStarLum1e6LsunR).baseStars;
+  expect(serial.length).toBeGreaterThan(0);
+  expect(Buffer.from(serial.buffer).equals(Buffer.from(parallel!.buffer))).toBe(true);
+});

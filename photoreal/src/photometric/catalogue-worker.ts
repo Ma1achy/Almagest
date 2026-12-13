@@ -1,9 +1,14 @@
 import { TidalMap, type TidalMapInputs } from './scene/deformation';
 import { buildGalaxyScene } from './scene/galaxy-spec';
 import { assembleScene, emissionSettings, emitPlacedGalaxy, generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from './procedural';
-import { buildGalaxyStructureContext } from './subsystems/galaxy-field';
+import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { CameraStarfieldRefiner, joinStars, placedStars } from './subsystems/camera-starfield';
 import type { ProceduralGalaxyParams } from './types';
+
+interface BaseJob {
+  ctx: GalaxyStructureContext;
+  resolved: number;
+}
 
 interface CompanionJob {
   params: ProceduralGalaxyParams;
@@ -25,12 +30,40 @@ let companion: Worker | undefined;
 function progenitor(params: ProceduralGalaxyParams, map: Parameters<typeof emitPlacedGalaxy>[1],
   settings: GalaxyEmitOverrides, budget: number) {
   const data = emitPlacedGalaxy(params, map, settings);
-  const stars = placedStars(buildGalaxyStructureContext(params, false), map, budget);
+  // Both consumers use the canonical pre-placement pattern. Omit
+  // the emitter's mutable anchors, just like a fresh progenitor.
+  const stars = placedStars({ ...data.structureCtx, anchors: [] }, map, budget);
   return { data, stars };
+}
+
+function request<T>(worker: Worker, job: CompanionJob | BaseJob) {
+  return new Promise<T | null>(resolve => {
+    const failed = (e?: Event) => {
+      e?.preventDefault();
+      worker.terminate();
+      companion = undefined;
+      resolve(null);
+    };
+    worker.onmessage = (e: MessageEvent<T>) => resolve(e.data);
+    worker.onerror = worker.onmessageerror = failed;
+    try { worker.postMessage(job); } catch { failed(); }
+  });
 }
 
 async function build(params: ProceduralGalaxyParams, reuse: boolean) {
   const worker = companion;
+  // Isolated galaxies share one gas solve. Once the birth sites and
+  // vertical profile are final, overlap the independent base catalogue
+  // with dust deposition. Never send a live context back to the emitter.
+  if (worker && !reuse && !params.mergerActive && params.enableCameraStars !== false) {
+    let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
+    const data = generateProceduralSplats(params, {
+      onStructure(ctx, resolved) {
+        if (resolved > 0) pending = request<Float32Array<ArrayBuffer>>(worker, { ctx, resolved });
+      },
+    });
+    return { data, stars: await pending ?? undefined };
+  }
   if (!worker || !params.mergerActive || reuse) return { data: generateProceduralSplats(params) };
   const scene = buildGalaxyScene(params);
   const [a, b] = scene.galaxies;
@@ -39,17 +72,7 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean) {
   const job: CompanionJob = {
     params: b.spec.params, map: b.map.m, budget: params.nStellar, settings: emissionSettings(params, scene, b.spec.params),
   };
-  const secondary = new Promise<ReturnType<typeof progenitor> | null>(resolve => {
-    const failed = (e?: Event) => {
-      e?.preventDefault();
-      worker.terminate();
-      companion = undefined;
-      resolve(null);
-    };
-    worker.onmessage = (e: MessageEvent<ReturnType<typeof progenitor>>) => resolve(e.data);
-    worker.onerror = worker.onmessageerror = failed;
-    try { worker.postMessage(job); } catch { failed(); }
-  });
+  const secondary = request<ReturnType<typeof progenitor>>(worker, job);
   const primary = progenitor(a.spec.params, a.map, emissionSettings(params, scene, a.spec.params), job.budget);
   const other = await secondary ?? progenitor(b.spec.params, b.map, job.settings, job.budget);
   return {
@@ -77,7 +100,14 @@ async function prepare(event: MessageEvent<{key: string; reuseStars: boolean; pa
 // the emitter tables. A named child never creates another worker.
 const childName = 'rosse-companion';
 if (self.name === childName) {
-  self.onmessage = ({ data }: MessageEvent<CompanionJob>) => {
+  self.onmessage = ({ data }: MessageEvent<CompanionJob | BaseJob>) => {
+    if ('ctx' in data) {
+      const stars = new CameraStarfieldRefiner(false, 0, 0).setModel(
+        'base', data.ctx, data.resolved,
+      ).baseStars;
+      self.postMessage(stars, { transfer: [stars.buffer] });
+      return;
+    }
     const part = progenitor(data.params, new TidalMap(data.map), data.settings, data.budget);
     self.postMessage(part, { transfer: [part.data.splats.buffer, part.data.residuals.buffer, part.stars.buf.buffer] });
   };
