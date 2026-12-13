@@ -79,7 +79,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     const split = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 16);
     // An intermittent complex can be dominated by one source or
     // contain several comparably bright knots. Keep the draw stable.
-    const secondary = .015 + .31 * split ** 2;
+    const secondary = .08 + .36 * split ** 2;
     const tertiary = .0005 + .005 * split ** 2;
     for (let j = 0; j < parts; j++) {
       const dig = parts > 1 && j === parts - 1;
@@ -95,7 +95,10 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       const packetLight = lineLight + (1 - fNeb) * stars;
       const q = rate * share * fraction;
       const scatter = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 8);
-      const clump = 2 ** ((j === 1 ? .38 : -1.2) + 4.6 * scatter);
+      // A porous primary front spans lower effective densities than
+      // the compact satellite. Vary radius through the Strömgren
+      // solution, keeping the photon allocation independent of density.
+      const clump = 2 ** ((j === 1 ? -.8 : -2.65) + 3.4 * scatter);
       const density = dig ? .2 : s.density * clump;
       const line = recombination(q, density);
       ledger.photons += q;
@@ -115,7 +118,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // Projected half-light radius of a uniform sphere, matched to a
       // Gaussian. DIG traces escaped photons over a longer mean free path.
       const shape = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 20 + j);
-      const stretch = dig ? 1.6 : 1 + (j === 1 ? .72 : 1.42) * shape;
+      const stretch = dig ? 1.6 : 1 + (j === 1 ? .72 : 1.10) * shape;
       const slope = rise / (radius + 15);
       const c = Math.cos(direction), sn = Math.sin(direction);
       const orientation = quatFromTangentAndNormal(c, sn, slope);

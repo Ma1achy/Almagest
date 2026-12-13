@@ -636,8 +636,21 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let length_scale = mix(radius, sqrt(radius * max(axes.x,axes.y)), local);
                 let centre = (u_loc * axes + shift * radial) / length_scale;
                 let footprint = pixel * 16.0 / length_scale;
+                // Project a filament along the local major axis. The sky
+                // normal in whitened space has a standard normal marginal.
+                // Its physical gradient sets the pixel width across it.
+                let transverse = vec2f(chord_dir.z, -chord_dir.y);
+                let side = length(transverse);
+                let normal = select(vec2f(1, 0), transverse / max(side, .0001), side > .0001);
+                let pitch = pixel * length(normal / axes.yz);
+                let cold = smoothstep(2.38, 2.68, detail);
+                let resolved = smoothstep(.15, .7, side) * (1.0 - smoothstep(.45, 1.35, pitch));
+                let ridge = cold * resolved;
                 if (footprint < 64.0) {
-                  let sigma = clamp(detail - 2.0, 0.0, 1.0);
+                  // Projected Mach variance includes the coherent ridge.
+                  // Share it with the residual texture, avoiding a second
+                  // full-strength compression of the same material.
+                  let sigma = clamp(detail - 2.0, 0.0, 1.0) * mix(1.0, .72, ridge);
                   // Continue the k^-5/3 cascade below the 64^3 mesh.
                   // Split log variance at a twelvefold scale ratio,
                   // sampling density mips so unresolved peaks average out.
@@ -647,25 +660,21 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                     dust_density *= column_sample(centre.yzx * 3.0 - phase.zxy, 12.0 * footprint, sigma * fine);
                   }
                 }
-                // Project a thin filament along the local major axis.
-                // In whitened space the transverse coordinate is N(0,1).
-                // Replace its marginal with a displaced Gaussian, adding
-                // the pixel box variance to the intrinsic ridge width.
-                let transverse = vec2f(chord_dir.z, -chord_dir.y);
-                let side = length(transverse);
-                let normal = transverse / max(side, .0001);
                 let y = dot(normal, u_loc.yz);
-                let bend = .31*sin(2.4*u_loc.x+phase.x)+.13*sin(6.1*u_loc.x+phase.y)
-                  + .047*sin(14.0*u_loc.x+phase.z);
+                // The compressed component has a finite thickness. Project
+                // its covariance onto the sky normal, retaining the full
+                // vertical dispersion in a grazing view.
+                let wave = sin(1.8*u_loc.x + phase.x);
+                let bend = .30*wave + .085*sin(4.3*u_loc.x + phase.y);
                 let dy = y - bend * normal.x;
-                let pitch = pixel / min(axes.y, axes.z);
-                // Preserve the vertical dispersion for grazing sightlines.
-                let width = .11 + .055 * sin(phase.z);
-                let inv_variance = 1.0 / (smoothstep(.77,1.0,abs(normal.y))*.78 + width*width + pitch*pitch/12.0);
+                let width = .235 + .085*sin(phase.z) + .055*wave;
+                let vertical = mix(.46, 1.0, smoothstep(.72, 1.0, abs(normal.y)));
+                let variance = dot(normal*normal, vec2f(width*width, vertical*vertical));
+                // The parent already includes the pixel variance in all
+                // axes. Restore only the part lost to compression.
+                let inv_variance = 1.0 / (variance + (1.0-variance)*pitch*pitch*.09);
                 let spine = sqrt(inv_variance)*exp(.5*(y*y - inv_variance*dy*dy));
-                let cold = smoothstep(2.38, 2.68, detail);
-                let resolved = smoothstep(.15,.7,side)*(1.0-smoothstep(.45,1.35,pitch));
-                dust_density *= mix(1.0, spine, (.74+.19*sin(phase.x))*cold*resolved);
+                dust_density *= mix(1.0, spine, (.64 + .19*sin(phase.x) + .10*wave) * ridge);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
