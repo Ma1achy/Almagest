@@ -67,9 +67,10 @@ export interface MeasuredGalaxy {
   sfrRangeMsunPerYr: [number, number];
   /** Hydrogen mass (HI + H2, no helium), Msun. */
   hydrogenMassMsun: number;
-  dustMassMsun: number;
-  /** Radial metallicity gradient, dex/kpc. */
-  metallicityGradientDexPerKpc: number;
+  /** Dust mass, Msun; null when no measurement was adopted. */
+  dustMassMsun: number | null;
+  /** Radial metallicity gradient, dex/kpc; null when none was adopted. */
+  metallicityGradientDexPerKpc: number | null;
   /** Outermost radius with detected HI, kpc. */
   hiExtentKpc: number;
   /** Radius where the HI warp begins, kpc; null if none measured. */
@@ -79,6 +80,9 @@ export interface MeasuredGalaxy {
   armClass: 'grand' | 'multiple' | 'flocculent';
   /** Bar strength class: none, weak (SAB-like) or strong (SB-like). */
   barClass: 'none' | 'weak' | 'strong';
+  /** Fields taken from the paper body or from memory and NOT re-checked
+   * against the cited source in this round. Treat them as provisional. */
+  unverified: (keyof MeasuredGalaxy)[];
 }
 
 /** Galaxy Zoo-like arm classes mapped onto the engine's own core presets
@@ -171,6 +175,189 @@ export const M31: MeasuredGalaxy = {
   ],
   armClass: 'multiple',
   barClass: 'weak',
+  // McConnachie distance, i and PA re-checked in the Corbelli et al. body.
+  unverified: ['nearSidePaDeg'],
+};
+
+// ---------------------------------------------------------------- M33
+// Triangulum. Corbelli et al. 2014 (arXiv:1409.2665, body): D = 840 kpc
+// adopted; M* = 4.8e9 Msun; inner 3.6 um scale length 1.8 +- 0.1 kpc
+// (Verley et al. 2007, 2009); HI mass 1.53e9 and H2 3.0e8 Msun; rotation
+// curve to 23 kpc; the HI disc warps from 8 kpc outwards. U et al. 2009
+// (arXiv:0909.0032) give a TRGB modulus 24.84 (0.93 Mpc). Corbelli 2007
+// (arXiv:0712.3761): a pure disc with a weak central bar and no prominent
+// bulge or stellar halo.
+export const M33: MeasuredGalaxy = {
+  id: 'real_m33',
+  label: 'Real · Triangulum (M33)',
+  catalogueNumber: 598,
+  raDeg: 23.46204, decDeg: 30.66022,
+  distanceMpc: 0.84,
+  // Classical tilted-ring values (Corbelli & Schneider 1997, ApJ 479,
+  // 244): i ~ 54 deg, PA ~ 22 deg with the southern half receding.
+  inclinationDeg: 54,
+  recedingPaDeg: 202,
+  nearSidePaDeg: 112,
+  stellarMassMsun: 4.8e9,
+  // No measured bulge: a small nuclear component only.
+  bulgeMassFraction: 0.02,
+  bulgeSersicN: 1,
+  bulgeReKpc: 0.3,
+  boxyPeanutShare: 0,
+  discScaleLengthKpc: 1.8,
+  discScaleHeightKpc: 0.2,
+  haloLightFraction: 0,
+  // The kinematic bar (Corbelli 2007) has no measured length.
+  bar: null,
+  arms: 2,
+  pitchDeg: 30,
+  ringsKpc: [],
+  // Verley et al. 2009 (A&A 493, 453): ~0.45 Msun/yr; HerM33es estimates
+  // (Kramer et al. 2011, arXiv:1105.5219) are similar.
+  sfrMsunPerYr: 0.45,
+  sfrRangeMsunPerYr: [0.25, 0.7],
+  hydrogenMassMsun: 1.53e9 + 3.0e8,
+  dustMassMsun: null,
+  // Bresolin 2011 (arXiv:1102.0044): small scatter about the H II gradient.
+  metallicityGradientDexPerKpc: -0.04,
+  hiExtentKpc: 23,
+  warpOnsetKpc: 8,
+  satellites: [],
+  armClass: 'flocculent',
+  barClass: 'none',
+  unverified: ['inclinationDeg', 'recedingPaDeg', 'nearSidePaDeg', 'bulgeMassFraction', 'bulgeReKpc',
+    'discScaleHeightKpc', 'pitchDeg', 'sfrMsunPerYr', 'metallicityGradientDexPerKpc'],
+};
+
+// ---------------------------------------------------------------- LMC
+// Large Magellanic Cloud. Pietrzynski et al. 2019 (arXiv:1903.08096):
+// 49.59 +- 0.09 (stat) +- 0.54 (sys) kpc. van der Marel & Cioni 2001
+// (astro-ph/0105339): i = 34.7 +- 6.2 deg, line of nodes 122.5 +- 8.3 deg,
+// the NE side nearer. van der Marel 2001 (astro-ph/0105340): exponential
+// scale length 1.3-1.5 kpc and an intrinsic ellipticity of 0.31. Harris &
+// Zaritsky 2009 (arXiv:0908.1422): SFR ~0.2 Msun/yr.
+export const LMC: MeasuredGalaxy = {
+  id: 'real_lmc',
+  label: 'Real · Large Magellanic Cloud',
+  catalogueNumber: 17223,
+  raDeg: 80.89375, decDeg: -69.75611,
+  distanceMpc: 0.04959,
+  inclinationDeg: 34.7,
+  recedingPaDeg: 122.5,
+  nearSidePaDeg: 32.5,
+  // van der Marel et al. 2002 (AJ 124, 2639): ~2.7e9 Msun.
+  stellarMassMsun: 2.7e9,
+  bulgeMassFraction: 0.02,
+  bulgeSersicN: 1,
+  bulgeReKpc: 0.3,
+  boxyPeanutShare: 0,
+  discScaleLengthKpc: 1.4,
+  discScaleHeightKpc: 0.4,
+  haloLightFraction: 0,
+  // Off-centre stellar bar, ~3 deg long at PA ~120 deg (van der Marel 2001).
+  bar: { halfLengthKpc: 1.3, skyPaDeg: 120 },
+  arms: 1,
+  pitchDeg: 25,
+  ringsKpc: [],
+  sfrMsunPerYr: 0.2,
+  sfrRangeMsunPerYr: [0.1, 0.4],
+  // Staveley-Smith et al. 2003 (MNRAS 339, 87): HI ~4.4e8 Msun.
+  hydrogenMassMsun: 4.4e8,
+  dustMassMsun: null,
+  metallicityGradientDexPerKpc: null,
+  hiExtentKpc: 8,
+  warpOnsetKpc: null,
+  satellites: [],
+  armClass: 'flocculent',
+  barClass: 'strong',
+  unverified: ['recedingPaDeg', 'stellarMassMsun', 'bulgeMassFraction', 'discScaleHeightKpc', 'bar', 'pitchDeg',
+    'hydrogenMassMsun', 'hiExtentKpc'],
+};
+
+// ---------------------------------------------------------------- M81
+// de Blok et al. 2008 (arXiv:0810.2100, body): D = 3.6 Mpc, i = 59.0 deg,
+// kinematic PA (receding half) 330.2 deg; Table 3 diet-Salpeter disc and
+// bulge masses log M = 10.84 and 10.11 (the engine uses the same diet
+// Salpeter normalisation, physics/galaxy-model.ts); the central component
+// is an exponential with h = 0.25 kpc. Walter et al. 2008 (THINGS,
+// arXiv:0810.2125, Table): HI mass 3.64e9 Msun, SFR 1.06 Msun/yr.
+const M81_DISC = 10 ** 10.84, M81_BULGE = 10 ** 10.11;
+export const M81: MeasuredGalaxy = {
+  id: 'real_m81',
+  label: "Real · Bode's Galaxy (M81)",
+  catalogueNumber: 3031,
+  raDeg: 148.88822, decDeg: 69.06529,
+  distanceMpc: 3.6,
+  inclinationDeg: 59,
+  recedingPaDeg: 330.2,
+  nearSidePaDeg: 240.2,
+  stellarMassMsun: M81_DISC + M81_BULGE,
+  bulgeMassFraction: M81_BULGE / (M81_DISC + M81_BULGE),
+  bulgeSersicN: 1,
+  bulgeReKpc: 1.678 * 0.25,
+  boxyPeanutShare: 0,
+  discScaleLengthKpc: 2.7,
+  discScaleHeightKpc: 0.3,
+  haloLightFraction: 0.02,
+  bar: null,
+  arms: 2,
+  pitchDeg: 14,
+  ringsKpc: [],
+  sfrMsunPerYr: 1.06,
+  sfrRangeMsunPerYr: [0.4, 1.1],
+  hydrogenMassMsun: 3.64e9,
+  dustMassMsun: null,
+  metallicityGradientDexPerKpc: null,
+  hiExtentKpc: 20,
+  warpOnsetKpc: null,
+  satellites: [],
+  armClass: 'grand',
+  barClass: 'none',
+  unverified: ['nearSidePaDeg', 'discScaleLengthKpc', 'discScaleHeightKpc', 'haloLightFraction', 'pitchDeg',
+    'sfrRangeMsunPerYr', 'hiExtentKpc'],
+};
+
+// ---------------------------------------------------------------- M51
+// Whirlpool. McQuinn et al. 2016 (arXiv:1606.04120): TRGB 8.58 +- 0.10 Mpc.
+// Colombo et al. 2014 (arXiv:1401.3759): PA = 173 +- 3 deg, i = 22 +- 5 deg.
+// Leroy et al. 2008 (arXiv:0810.2556, Table 1 at 8.0 Mpc, rescaled here to
+// 8.58 Mpc): log M* = 10.6, stellar scale length 2.8 kpc, log M_HI = 9.5,
+// log M_H2 = 9.4 (taken to include helium), SFR 3.125 Msun/yr.
+const M51_D2 = (8.58 / 8.0) ** 2;
+export const M51: MeasuredGalaxy = {
+  id: 'real_m51',
+  label: 'Real · Whirlpool (M51 + NGC 5195)',
+  catalogueNumber: 5194,
+  raDeg: 202.46958, decDeg: 47.19526,
+  distanceMpc: 8.58,
+  inclinationDeg: 22,
+  recedingPaDeg: 173,
+  nearSidePaDeg: 83,
+  stellarMassMsun: 10 ** 10.6 * M51_D2,
+  bulgeMassFraction: 0.1,
+  bulgeSersicN: 1.5,
+  bulgeReKpc: 0.6,
+  boxyPeanutShare: 0,
+  discScaleLengthKpc: 2.8 * 8.58 / 8.0,
+  discScaleHeightKpc: 0.3,
+  haloLightFraction: 0.02,
+  bar: null,
+  arms: 2,
+  pitchDeg: 20,
+  ringsKpc: [],
+  sfrMsunPerYr: 3.125 * M51_D2,
+  sfrRangeMsunPerYr: [2.5, 4.5],
+  hydrogenMassMsun: (10 ** 9.5 + 10 ** 9.4 / HELIUM_FACTOR) * M51_D2,
+  dustMassMsun: null,
+  metallicityGradientDexPerKpc: null,
+  hiExtentKpc: 30,
+  warpOnsetKpc: null,
+  // SIMBAD J2000: NGC 5195, the interacting companion.
+  satellites: [{ name: 'NGC 5195', raDeg: 202.49829, decDeg: 47.26614 }],
+  armClass: 'grand',
+  barClass: 'none',
+  unverified: ['recedingPaDeg', 'nearSidePaDeg', 'bulgeMassFraction', 'bulgeSersicN', 'bulgeReKpc',
+    'discScaleHeightKpc', 'haloLightFraction', 'pitchDeg', 'sfrRangeMsunPerYr', 'hiExtentKpc'],
 };
 
 /** Measured properties the parameter set cannot express, per galaxy. */
@@ -185,14 +372,44 @@ export const INEXPRESSIBLE: Record<string, string[]> = {
     'Separate thin and thick disc scale lengths and heights (one `thick`).',
     'The giant stellar stream and other halo substructure.',
     'The measured metallicity gradient: abundances follow the engine mass-metallicity prior.',
+    'The measured HI mass: the engine re-derives it from the optical size, so the gas-fraction input can set the SFR (via H2) but not HI.',
+  ],
+  real_m33: [
+    'The HI warp from 8 kpc and the outer disc (stellar scale length ~6 kpc beyond the inner 1.8 kpc disc): one exponential, one warp onset at the optical edge.',
+    'The weak central bar: no measured length, and `bar` adds a stellar bar the galaxy does not show in light.',
+    'The measured flat metallicity gradient and small scatter: abundances follow the engine prior.',
+    'The measured HI mass and extent (1.53e9 Msun to 23 kpc): HI follows the optical size.',
+  ],
+  real_lmc: [
+    'The intrinsic disc ellipticity (0.31) and the off-centre bar: the disc is axisymmetric and the bar is centred.',
+    'The single dominant arm is drawn as an engine arm pattern, not the observed one-armed tidal structure.',
+    'The tidal interaction with the SMC and the Milky Way (Magellanic Bridge and Stream).',
+    'The thick, flared, warped disc (van der Marel 2004): one thickness and the optical-edge warp only.',
+    'Perspective across a 10 deg field: the orbit camera is a pinhole, but the galaxy is drawn at one distance scale.',
+  ],
+  real_m81: [
+    'The tidal HI bridges to M82 and NGC 3077: the HI is an isolated exponential disc.',
+    'The interacting group itself: M82 and NGC 3077 would be separate placed galaxies.',
+    'The measured HI mass (3.6e9 Msun): HI follows the optical size.',
+  ],
+  real_m51: [
+    'NGC 5195: the static companion (`mergerSep`) is placed by an orbital angle, not at the measured sky position, and the tidal bridge and the arm it perturbs need the dynamical merger, whose orbit is not measured.',
+    'The m = 1 and m = 3 modes (Colombo et al. 2014) and the arm-to-arm asymmetry.',
+    'The measured HI mass and tidal HI tail: HI follows the optical size.',
   ],
 };
 
 /** Galaxy-specific engine-solved constants. real-galaxies.test.ts checks
  * that each still reproduces its target, so a model change shows up there.
- * Regenerate with tools/real-galaxies/solve.ts. */
+ * Regenerate with tools/real-galaxies/solve.ts. M31 asks for the lowest
+ * pitch request on the engine's 8.7 deg floor (requests below 4.5 deg all
+ * give the floor). */
 export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: number; dust: number }> = {
   real_m31: { pitchRequestDeg: 4.5, gasFraction: 0.02249, dust: 0.396 },
+  real_m33: { pitchRequestDeg: 29.787, gasFraction: 0.44506, dust: 0.72 },
+  real_lmc: { pitchRequestDeg: 23.685, gasFraction: 0.49042, dust: 0.72 },
+  real_m81: { pitchRequestDeg: 10.987, gasFraction: 0.06732, dust: 0.72 },
+  real_m51: { pitchRequestDeg: 18.211, gasFraction: 0.2928, dust: 0.72 },
 };
 
 /** Projected sky offset of (ra, dec) from the galaxy centre: east and north, arcsec. */
@@ -270,7 +487,8 @@ export function realGalaxyStructure(g: MeasuredGalaxy): Partial<ProceduralGalaxy
     // Neutral activity: knotsRef in physics/data/gas.json, no offset from
     // the scaling-relation medians.
     knots: KNOTS_NEUTRAL,
-    // Solved so the engine dust mass equals the measured dust mass.
+    // Solved so the engine dust mass equals the measured dust mass; the
+    // engine reference (physics/data/gas.json dustRef) when none is adopted.
     dust: solved.dust,
     warpStrength: 0,
     lopsidedM1: 0,
@@ -294,7 +512,7 @@ export function realGalaxyCamera(g: MeasuredGalaxy) {
   return { inclDeg: g.inclinationDeg, azDeg: 0, paDeg: discOrientation(g).paDeg, zoom: 1 };
 }
 
-export const REAL_GALAXIES: readonly MeasuredGalaxy[] = [M31];
+export const REAL_GALAXIES: readonly MeasuredGalaxy[] = [M31, M33, LMC, M81, M51];
 
 /** Scenario specs, built with presets.ts's base and observation helpers. */
 export function realGalaxyScenarios(

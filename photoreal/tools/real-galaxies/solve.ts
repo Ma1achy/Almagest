@@ -6,7 +6,10 @@
 // Paste the printed table into SOLVED; real-galaxies.test.ts locks it.
 import { findScenario } from '../../src/photometric/presets';
 import { REAL_GALAXIES, HELIUM_FACTOR, withMeasuredMass } from '../../src/photometric/real-galaxies';
+import { params as physics } from '../../src/photometric/physics/data/params';
 import type { ProceduralGalaxyParams } from '../../src/photometric/types';
+
+const DUST_REF = physics.dustRef as number;
 import { engineGas, engineSfr } from './observables';
 
 // Bisection, or the better end of the bracket when the target is out of reach.
@@ -30,7 +33,8 @@ for (const g of REAL_GALAXIES) {
   for (let pass = 0; pass < 3; pass++) {
     p = at({ pitchDeg: bisect(1, 60, x => engineGas(at({ pitchDeg: x })).pitchDeg - g.pitchDeg, 20) });
     p = at({ gasFraction: bisect(1e-4, .95, x => engineSfr(at({ gasFraction: x })) - g.sfrMsunPerYr, 24) });
-    p = at({ dust: bisect(0, 1.6, x => engineGas(at({ dust: x })).dustMassMsun - g.dustMassMsun, 24) });
+    const dust = g.dustMassMsun;
+    p = at({ dust: dust === null ? DUST_REF : bisect(0, 1.6, x => engineGas(at({ dust: x })).dustMassMsun - dust, 24) });
   }
   const e = engineGas(p);
   out[g.id] = {
