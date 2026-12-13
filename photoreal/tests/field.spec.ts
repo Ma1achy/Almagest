@@ -56,7 +56,7 @@ function depth({camera:c,obs:o}:State, reading:number[]){
   // Each cohort's header gives its first vec4, size and sources/deg².
   // Use the same filter-integrated fluxes as cone_field, before blending.
   const table=fieldTable(o.bandIds,o.bandWavelengthsUm);
-  const distribution:{flux:number;count:number}[]=[];
+  const distribution:{flux:number;count:number;re:number}[]=[];
   const wave=o.bandWavelengthsUm[best.i]!;
   for(let row=0;row<12;row+=4){
     const start=4*table[row]!,size=table[row+1]!;
@@ -64,7 +64,7 @@ function depth({camera:c,obs:o}:State, reading:number[]){
     for(let i=0;i<size;i++){
       const j=start+8*i;
       const fraction=apertureFraction(table[j+3]!,table[j+4]!,table[j+5]!,pitch);
-      distribution.push({flux:table[j+best.i]!*fraction,count});
+      distribution.push({flux:table[j+best.i]!*fraction,count,re:table[j+3]!*Math.sqrt(table[j+4]!)});
     }
   }
   // Classical far-IR confusion bound (Dole et al. 2003 §6). A source
@@ -80,7 +80,15 @@ function depth({camera:c,obs:o}:State, reading:number[]){
       break;
     }
   }
-  return {...best,area,pitch,expected};
+  // Compare total model flux with a growth aperture for resolved galaxies.
+  // Estimate a circularised half-light radius from the detectable population,
+  // without looking at the render. Keep the aperture inside half the mean
+  // source spacing in crowded fields. The original 0.25 arcsec is a floor.
+  const detectable=distribution.filter(x=>x.flux>=best.flux).sort((a,b)=>a.re-b.re);
+  const re=detectable[Math.floor(detectable.length/2)]?.re??0;
+  const separation=Math.sqrt(area/Math.max(expected,1))*3600;
+  const aperture=Math.max(.25,Math.min(separation/2,2*Math.hypot(re,best.sigma)));
+  return {...best,area,pitch,expected,aperture};
 }
 
 test('deep field on each survey',async({page,isMobile},info)=>{
@@ -110,6 +118,7 @@ test('deep field on each survey',async({page,isMobile},info)=>{
           bandIds:ids as [string,string,string],bandWavelengthsUm:bands as [number,number,number],
           stackCount:undefined,halphaNarrowbandWeight:0});
       }else if(name!=='default') v.setSurveyPreset(name as keyof typeof SURVEY_PRESETS);
+      v.setObs({freezeDetectorNoise:true});
       const frame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
       await frame(); await frame();
       await window.__galaxyRenderer!.waitForGpuIdle();
@@ -146,15 +155,19 @@ test('deep field on each survey',async({page,isMobile},info)=>{
       obs.enableDeepField=true;
       const diff=sky.map((f,i)=>f-fg[i]!);
       const offsets=[-width-1,-width,-width+1,-1,1,width-1,width,width+1];
-      const r=Math.max(2,Math.ceil(.25/d.pitch)),outer=Math.max(3,Math.ceil(2*d.sigma/d.pitch));
+      const r=Math.max(2,Math.ceil(d.aperture/d.pitch)),outer=Math.max(3,Math.ceil(2*d.sigma/d.pitch));
       let linear=0,visible=0;
       for(let i=0;i<n;i++){
         const x=i%width,y=Math.floor(i/width),pad=Math.max(outer,r);
         if(x<pad||x>=width-pad||y<pad||y>=height-pad||diff[i]!<.0005*d.pitch**2||
           !offsets.every(j=>diff[i]!>diff[i+j]!)) continue;
-        let flux=0;
-        for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)if(a*a+b*b<=r*r)flux+=diff[i+a*width+b]!;
-        if(flux<d.flux)continue;
+        let flux=0,brightest=true;
+        for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)if(a*a+b*b<=r*r){
+          const f=diff[i+a*width+b]!;
+          if(f>diff[i]!)brightest=false;
+          flux+=f;
+        }
+        if(!brightest||flux<d.flux)continue;
         linear++;
         const ring=offsets.reduce((s,j)=>s+l(i+j*outer),0)/8;
         if(l(i)-ring>=8)visible++;

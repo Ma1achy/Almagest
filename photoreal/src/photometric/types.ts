@@ -103,6 +103,15 @@ export interface ProceduralGalaxyParams {
   sersicN: number;
   thick: number;
   halo: number;
+  /** Optional independent feature amplitudes and physical population controls. */
+  outerRing?: number;
+  nuclearRing?: number;
+  nuclearBar?: number;
+  gasFraction?: number;
+  lookbackGyr?: number;
+  stellarTimeMyr?: number;
+  /** Outer minus inner inverse scale length, in units of 1/Rd. */
+  discBreak?: number;
   arms: number;
   pitchDeg: number; // Absolute angle for legacy links and conditioning v1.
   pitchOffsetDeg?: number; // Residual from the swing prediction at 2 R_d.
