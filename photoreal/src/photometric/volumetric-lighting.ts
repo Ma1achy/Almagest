@@ -390,7 +390,7 @@ export class VolumetricLightingCompiler {
     }
 
     // Add top OB Super-Star Clusters (blue reflection nebulae!) & Giant H II Rosettes along spiral arms / rings
-    const anchorBoost = 2.15;
+    const anchorBoost = ctx.gas ? 1 : 2.15;
     for (let i = 0; i < this.topObHiiAnchors.length && nCand < this.candidates.length; i++) {
       const a = this.topObHiiAnchors[i]!;
       const isOb = a.kind === 1;
@@ -400,9 +400,9 @@ export class VolumetricLightingCompiler {
         a.z,
         Math.max(a.radius * 0.72, 0.024),
         a.lum1e6Lsun * anchorBoost,
-        isOb ? Math.min(Math.max(a.logAge, 6.15), 7.4) : 6.32,
+        isOb || ctx.gas ? Math.min(Math.max(a.logAge, 6), 7.4) : 6.32,
         a.logZ,
-        isOb ? 0.35 : 0.92,
+        ctx.gas ? 0 : isOb ? 0.35 : 0.92,
         0.0,
         1.0,
       );

@@ -561,14 +561,30 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // The Mach law is already projected. Sample once on
                 // the chord. The texture period spans 4 principal sigmas.
                 let axes = sh_dust_frame[k].xyz;
-                let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+                // Sample the surviving chord. When the eye is inside
+                // the cloud the closest point can be behind the camera.
+                var centre = u_loc;
+                var depth = t_star;
+                if (!is_ortho) {
+                  let q = (near_clip - t_star) * sqrt(dt_norm2);
+                  if (q > -4.25) {
+                    let delta = 0.39894228 * exp(-0.5*q*q) * sqrt_d_v_norm2 / (dt_norm2 * chord_len);
+                    centre += chord_dir * (delta * sqrt(dt_norm2));
+                    depth += delta;
+                  }
+                }
+                let pixel = select(abs(depth) * step_persp, inv_s_ortho, is_ortho);
                 let footprint = pixel * 16.0 / min(axes.x, min(axes.y, axes.z));
                 if (footprint < 64.0) {
-                  let densities = textureSampleLevel(t_column, s_column, u_loc * 0.25 + phase,
-                    log2(max(footprint, 1.0)));
-                  let u = clamp((detail - 2.0) * 4.0, 0.0, 4.0);
-                  let i = min(u32(u), 3u);
-                  dust_density = mix(vec4f(1.0, densities.xyz)[i], densities[i], u - f32(i));
+                  let sigma = clamp(detail - 2.0, 0.0, 1.0);
+                  // Continue the k^-5/3 cascade below the 64^3 mesh.
+                  // Split log variance at an eightfold scale ratio,
+                  // sampling density mips so unresolved peaks average out.
+                  let fine = select(0.0, 0.5 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
+                  dust_density = column_sample(centre * 0.25 + phase, footprint, sigma * sqrt(1.0 - fine*fine));
+                  if (fine > 0.0) {
+                    dust_density *= column_sample(centre.yzx * 2.0 - phase.zxy, 8.0 * footprint, sigma * fine);
+                  }
                 }
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
@@ -609,7 +625,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 acc_emit_tint = vec3<f32>(3.0 + 3.0*log(fil/3.0));
 */              }
             } else if (arch == ARCHETYPE_HII_NEBULA) {
-              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
+/*gas*/              // Colour comes from the passband integral of the SSP and
+              // nebular spectrum. Foreground gas alone supplies extinction.
+              acc_emit_tint = vec3f(1.0);
+/*endgas*//*legacy:              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
               let z_t = hii_v.z * hii_strat;
               if (z_t < 0.0) {
@@ -626,7 +645,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let tr_bok = exp(-min(hii_v.y * 0.34 * w_bok_self * k_ext, vec3<f32>(4.2)));
                 acc_emit_tint = acc_emit_tint * tr_bok * (1.0 + 0.18 * w_bok_self);
               }
-            } else {
+*/            } else {
               let u_agn = u_loc * vec3<f32>(1.8, 1.8, 0.65);
               let fil_agn = min(eval_dust_filament_3d_tex(t_turb3d, s_turb3d, u_agn, phase, detail, eff_log2_diam), 6.0);
               acc_emit_tint = vec3<f32>(fil_agn);
@@ -857,6 +876,13 @@ fn spill_tiles(
 // introduces no preferred stretch. Independent phases break up repeats.
 fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(1.0) / max(vec3<f32>(length(a), length(b), length(c)), vec3<f32>(1e-8));
+}
+
+fn column_sample(pos: vec3f, footprint: f32, sigma: f32) -> f32 {
+  let densities = textureSampleLevel(t_column, s_column, pos, log2(max(footprint, 1.0)));
+  let u = sigma * 4.0;
+  let i = min(u32(u), 3u);
+  return mix(vec4f(1.0, densities.xyz)[i], densities[i], u - f32(i));
 }
 
 fn dust_texture(q: vec3<f32>) -> vec4<f32> {

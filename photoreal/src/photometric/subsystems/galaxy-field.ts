@@ -142,6 +142,7 @@ export interface GalaxyStructureContext {
   // The LOD worker has its own URL. Carry the scene's dust choice with it.
   readonly useDustColumn: boolean;
   gas: AnalyticDiscGas | null;
+  readonly equilibriumGas: boolean;
   readonly warpStart?: number;
   readonly units: { kpcPerUnit: number; m200Solar: number };
   readonly potential: GalaxyPotential | null;
@@ -411,8 +412,9 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   }
 
   const ctxObj: GalaxyStructureContext = {
-    useDustColumn: USE_D1_DUST || USE_GAS_FIELD || USE_GALAXY_POTENTIAL,
+    useDustColumn: USE_D1_DUST || !!model.profiles || USE_GALAXY_POTENTIAL,
     gas: null,
+    equilibriumGas: !!model.profiles && wEllip < 1,
     ...(model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
     potential,
@@ -675,7 +677,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     ctxObj.superbubbles = bubbles;
   }
 
-  if (USE_GAS_FIELD && model.profiles && (wEllip < 1 || params.polarRing)) {
+  if (ctxObj.equilibriumGas && model.profiles) {
+    ctxObj.superbubbles = [];
     ctxObj.gas = new AnalyticDiscGas(model, model.profiles, ctxObj);
   }
   return ctxObj;

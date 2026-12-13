@@ -1,3 +1,4 @@
+import { stromgrenPc, youngSite } from '../physics/gas/ionisation';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
@@ -16,6 +17,60 @@ import {
   type GalaxyStructureContext,
 } from './galaxy-field';
 import type { SplatBufferWriter } from './writer';
+
+function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, count: number,
+  light: number, activity: number, exact: boolean) {
+  const gas = ctx.gas!;
+  if (!gas.tables?.mH2 || !gas.sigma) return;
+  const pc = 1000 * gas.kpcPerUnit;
+  const sites = [];
+  let photons = 0;
+  const bubbles: GalaxyStructureContext['superbubbles'] = [];
+  const limit = exact ? count : Math.min(1520, count);
+  const effective = limit;
+  // Three compact knots and one diffuse envelope share one association.
+  // Keep ranks across activity edits. Scale their photon rates together.
+  for (let i = 0; i * 4 < effective; i++) {
+    const s = youngSite(gas, i);
+    const q = s.q * activity;
+    photons += q;
+    sites.push({ ...s, q });
+  }
+  ctx.superbubbles = gas.frame.superbubbles = bubbles;
+  if (!photons) return;
+  for (const [i, s] of sites.entries()) {
+    const logAge = Math.log10(s.ageMyr) + 6;
+    const lum = light * s.q / photons;
+    const diffuse = .2 + .25 * smoothstep01(1, 6, s.ageMyr);
+    const radius = stromgrenPc(s.q * (1 - diffuse), s.density);
+    // Energy-driven wind similarity law R ~ (L/rho)^.2 t^.6.
+    // Mechanical luminosity in 10^36 erg/s is estimated from O-star Q.
+    const shell = 28 * (s.q / 1e49 / s.density) ** .2 * s.ageMyr ** .6;
+    bubbles.push({ x: s.x, y: s.y, radius: shell / pc, aspect: 1.3, angleRad: s.tangent,
+      harmA2: .12, harmP2: i * 2.4, harmA3: .09, harmP3: i * 3.7 });
+    if (ctx.anchors.length < 1600) ctx.anchors.push({ x: s.x, y: s.y, z: s.z, radius: radius / pc,
+      lum1e6Lsun: lum, logAge, logZ: s.logZ, kind: 2 });
+    const parts = Math.min(4, limit - 4 * i);
+    for (let j = 0; j < parts; j++) {
+      const dig = j === 3;
+      const fraction = parts < 4 ? 1 / parts : dig ? diffuse : (1 - diffuse) * [.6, .25, .15][j]!;
+      const offset = j === 1 ? radius : j === 2 ? -radius : 0;
+      // Projected half-light radius of a uniform sphere, matched to a
+      // Gaussian. DIG traces escaped photons over a longer mean free path.
+      const size = dig ? Math.hypot(shell, 135) :
+        Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, s.density);
+      const sigma = size / (pc * Math.sqrt(2 * Math.LN2));
+      writer.emit({
+        x: s.x + Math.cos(s.tangent) * offset / pc, y: s.y + Math.sin(s.tangent) * offset / pc,
+        z: s.z, sx: sigma, sy: sigma, sz: sigma, qx: 0, qy: 0, qz: 0, qw: 1,
+        lum1e6Lsun: lum * fraction, u0: logAge, u1: s.logZ,
+        tauV0: 0, microDetail: dig ? .1 : .85, dustOrNeb: 1,
+        clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
+        isDustExtinction: false, seedId: 50000 + 4 * i + j,
+      });
+    }
+  }
+}
 
 function wrapAnglePi(a: number): number {
   return ((((a + Math.PI) % (2.0 * Math.PI)) + 2.0 * Math.PI) % (2.0 * Math.PI)) - Math.PI;
@@ -52,6 +107,10 @@ export function emitHiiNebulaeSubsystem(
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return;
 
+  if (ctx.gas) return emitIonisedGas(writer, ctx, nMaxPool, totalNebLum1e6LsunR, sfActivity, exactBudgetMode);
+  // Retain the non-equilibrium and explicit legacy paths. A removed
+  // equilibrium reservoir must not fall through to the independent sampler.
+  if (ctx.equilibriumGas) return;
   const sfClamped = Math.min(Math.max(sfActivity, 0.0), 1.0);
   const gActivate = exactBudgetMode ? 1.0 : Math.pow(sfClamped, 0.72);
   const nEff = gActivate * nMaxPool;
