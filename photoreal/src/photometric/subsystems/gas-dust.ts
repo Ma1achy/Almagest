@@ -165,8 +165,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       cdf[i] = total;
     }
     const start = splats.length;
-    // Radii increase monotonically, so the conditional distribution is
-    // shared by every sample in a ring. Rotate through that CDF in rank.
+    // Rotate through the interpolated conditional CDF in rank.
     const shift = random(seed, start, 1);
     let assigned = 0;
     for (let j = 0; j < n; j++) {

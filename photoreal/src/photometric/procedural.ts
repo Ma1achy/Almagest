@@ -79,8 +79,21 @@ export interface GeneratedSplatBuffers {
 }
 
 // Fixed quadrature weights for E|Z| in the G0 thin-light aperture.
-const verticalWeights = Float64Array.from({ length: 49 }, (_, j) =>
-  Math.exp(-((j - 24) ** 2) / 32) / (4 * Math.sqrt(2 * Math.PI)));
+// The sum of weighted absolute offsets is piecewise linear. Tabulate
+// the 25 non-negative knots once instead of 49 samples per stellar splat.
+const absMoment = Float64Array.from({ length: 25 }, (_, k) => {
+  let sum = 0;
+  for (let j = -24; j <= 24; j++)
+    sum += Math.abs(k + j) / 4 * Math.exp(-(j ** 2) / 32) / (4 * Math.sqrt(2 * Math.PI));
+  return sum;
+});
+
+function heightMoment(z: number, sigma: number) {
+  const t = Math.abs(z) * 4 / sigma;
+  if (t >= 24 || !sigma) return Math.abs(z) * absMoment[24]! / 6;
+  const i = Math.floor(t);
+  return sigma * (absMoment[i]! + (t - i) * (absMoment[i + 1]! - absMoment[i]!));
+}
 
 export function f16BitsToF32(h: number): number {
   const s = (h & 0x8000) !== 0 ? -1 : 1;
@@ -446,8 +459,7 @@ export function generateGalaxySplats(
         const [a, b, c, d] = [writer.buf[q]!, writer.buf[q + 1]!, writer.buf[q + 2]!, writer.buf[q + 3]!];
         const sigma = Math.hypot(2 * (a*c-b*d) * writer.buf[k]!, 2 * (b*c+a*d) * writer.buf[k+1]!,
           (1 - 2 * (a*a+b*b)) * writer.buf[k+2]!);
-        for (let j = -24; j <= 24; j++)
-          moment += lr * Math.abs(z + sigma * j / 4) * verticalWeights[j + 24]!;
+        moment += lr * heightMoment(z, sigma);
         thinLight += lr;
       }
     }

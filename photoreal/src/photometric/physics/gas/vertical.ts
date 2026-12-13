@@ -88,11 +88,15 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
     const discs = model.atomic ? [model.stars, model.gas, model.atomic] : [model.stars, model.gas];
     const radial = (z: number) => {
       let laplacian = 0;
-      for (const disc of discs) {
-        const d = Math.sqrt(disc.b ** 2 + (z / 1000) ** 2);
-        for (const { gm, a } of disc.terms) {
-          const s = r * r + (a + d) ** 2;
-          laplacian += gm * (2 - 3 * r * r / s) / (s * Math.sqrt(s));
+      const z2 = z * z * 1e-6;
+      const r2 = r * r;
+      for (let k = 0; k < discs.length; ++k) {
+        const disc = discs[k]!;
+        const d = Math.sqrt(disc.b ** 2 + z2);
+        for (let j = 0; j < disc.terms.length; ++j) {
+          const { gm, a } = disc.terms[j]!;
+          const s = r2 + (a + d) ** 2;
+          laplacian += gm * (2 - 3 * r2 / s) / (s * Math.sqrt(s));
         }
       }
       return laplacian / 1e6;

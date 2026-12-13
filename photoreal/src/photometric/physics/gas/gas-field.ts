@@ -1,6 +1,8 @@
 import { params as p } from '../data/params';
 import type { GalaxyPotential } from '../potential';
 import { MYR_PER_KPC_PER_KMS } from '../units';
+import { randF32 } from '../../../rosse-core/rng';
+import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { armResponse } from './arm-response';
 import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
@@ -62,6 +64,8 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
   const W = vector(), HI = vector(), H2 = vector(), lanes = vector(), fragments = vector();
   const activity = ctx.armsEff ? Math.max(0, Math.min(1, ctx.params.armStrength)) * (1 - ctx.wFlocc) : 0;
+  const ring = Math.max(.1, ctx.params.ringR);
+  const oval = .12 * ctx.wBar;
   const barGate = 1 - ctx.wBar * (1 - smoothstep01(ctx.params.barLen, ctx.params.barLen + p.barTransition, sceneR));
   // Sample the arm phase once per arm and radius. Blend the registered
   // shock profiles where two arms compete, so no nearest-arm switch can
@@ -102,13 +106,17 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
         wake += upstream(phi - drift * age) / 2;
       }
     }
-    const legacy = 1 + p.floccWeight * ctx.wFlocc * fl;
+    const fragmentsGain = 1 + p.floccWeight * ctx.wFlocc * fl;
     const nuclear = 1 + smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) *
       (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)) *
       gaussian(Math.sin(Math.max(p.nuclearArms, arms) * (phi - ctx.barAngleRad -
         ctx.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent) / 2) / p.nuclearWidth);
+    // An oval orbit crowding term grows from zero with the ring weight.
+    const ringRadius = sceneR * (1 - oval * Math.cos(2 * (phi - ctx.barAngleRad)));
+    const crowding = 1 + 2 * Math.max(0, ctx.params.ring) *
+      gaussian((ringRadius - ring) / (.08 * ring));
     const excess = shock - 1 + wake * Math.max(0, response.profile[0]! - 1);
-    W[i] = (1 + activity * barGate * excess) * legacy * nuclear * barWeight(ctx, sceneR, phi);
+    W[i] = (1 + activity * barGate * excess) * fragmentsGain * nuclear * crowding * barWeight(ctx, sceneR, phi);
   }
   normalise(W);
   const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = m.stars.surfaceDensity(r) / 1e6;
@@ -162,7 +170,7 @@ export function armPatterns(ctx: GalaxyStructureContext) {
   }));
 }
 
-function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number) {
+function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number, index: number) {
   const first = patterns[0]!;
   const base = ringWeights(first.ctx, model, g, r);
   if (patterns[1]) {
@@ -172,10 +180,29 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
       base[k][i] = first.weight * base[k][i]! + second.weight * other[k][i]!;
   }
   const { HI, H2, W } = base;
+  // The polar mesh is a material grid. Use one seeded lognormal draw
+  // per element for both phases, with a stronger compressive response
+  // in H2. The small positive tail approximates intermittent collapse.
+  // Normalise *after* adding structure to preserve each phase integral.
+  const seed = first.ctx.params.seed;
+  for (let j = 0; j < bins; j++) {
+    const id = index * bins + j;
+    const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, randF32(seed, STREAM_PHOTO_DUST, id, 54)))) *
+      Math.cos(turn * randF32(seed, STREAM_PHOTO_DUST, id, 55));
+    const log = .3 * z + .12 * Math.max(0, z - 1.5) ** 2;
+    HI[j]! *= Math.exp(.45 * log);
+    H2[j]! *= Math.exp(log);
+  }
+  normalise(HI);
+  normalise(H2);
   // Shared inverse transform for GMCs, associations and diffuse parcels.
   function cumulative(a: Float64Array) {
     let sum = 0;
-    return a.map(x => sum += x);
+    const values = a.map(x => sum += x);
+    // Remove the mean displacement from uniform rank. This avoids
+    // dragging the whole ring when a shock crosses the angular origin.
+    const shift = values.reduce((s, x, i) => s + x - i - 1, 0) / bins;
+    return { values, shift };
   }
   return { HI, H2, W, peak: Math.max(...W), atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
 }
@@ -191,7 +218,7 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
     const lo = edge(i), hi = edge(i + 1), r = (lo + hi) / 2;
     const mass = (k: 'HI' | 'H2') => g.outside(k, lo) - (i === bins - 1 ? 0 : g.outside(k, hi));
     const dg = dustToGas(oh12(g, r), ctx.params.dust);
-    return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), ...mixedPattern(patterns, model, g, r) };
+    return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), ...mixedPattern(patterns, model, g, r, i) };
   });
   const dustMass = rings.reduce((s, a) => s + (a.mHI + a.mH2) * a.dg, 0);
   // In catalogue generation the measured stellar height arrives after
@@ -231,8 +258,9 @@ export function modulation(row: ReturnType<typeof radialPair>, key: 'W' | 'HI' |
 export function azimuth(row: ReturnType<typeof radialPair>, atomic: boolean, q: number) {
   const key = atomic ? 'atomicCDF' : 'molecularCDF';
   const x = row.a[key], y = row.b[key];
-  const at = (i: number) => x[i]! + row.f * (y[i]! - x[i]!);
-  const target = q * bins;
+  const at = (i: number) => x.values[i]! + row.f * (y.values[i]! - x.values[i]!);
+  const shift = x.shift + row.f * (y.shift - x.shift);
+  const target = ((q + 1) * bins + shift) % bins;
   let lo = 0, hi = bins - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
@@ -277,6 +305,9 @@ export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: 
 
 export class AnalyticDiscGas implements GasField {
   referenceDensity = 0;
+  // Unattenuated, pre-template ionisation ledger. The emitting regions
+  // are sub-resolution tracers, not additional gravitating mass.
+  ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0 };
   catalogue?: ReturnType<typeof import('../../subsystems/gas-dust').emitGasFieldDust>['diagnostics'];
   readonly tables: GasFieldTables;
   readonly kpcPerUnit: number;

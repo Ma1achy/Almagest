@@ -580,7 +580,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   // Continue the k^-5/3 cascade below the 64^3 mesh.
                   // Split log variance at an eightfold scale ratio,
                   // sampling density mips so unresolved peaks average out.
-                  let fine = select(0.0, 0.5 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
+                  let fine = select(0.0, 0.72 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
                   dust_density = column_sample(centre * 0.25 + phase, footprint, sigma * sqrt(1.0 - fine*fine));
                   if (fine > 0.0) {
                     dust_density *= column_sample(centre.yzx * 2.0 - phase.zxy, 8.0 * footprint, sigma * fine);
