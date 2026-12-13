@@ -58,8 +58,9 @@ fn resolved_share(star: vec3f, foreground: vec3f, neighbours: vec3f) -> f32 {
 // zero over the next decade of the clearest channel instead, so the
 // image and the transmittance behind it (field galaxies) stay continuous.
 // Light in front of T = 1e-2 is unchanged. The linear readbacks keep
-// their own cutoff. Toward the centre at a 10 degree field this costs
-// about a fifth more raster time, and less than a tenth at 68 degrees.
+// their own cutoff. Median whole-frame wall time on a shared GPU (noisy
+// by about a fifth) toward the centre went from 100-119 to 123 ms at a
+// 10 degree field, and from 39 to 41 ms at 68 degrees.
 fn attenuate(physical: ptr<function, vec3f>, step: vec3f, fade: bool) -> vec3f {
   *physical *= step;
   let t = *physical;
