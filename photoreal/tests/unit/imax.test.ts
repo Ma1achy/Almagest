@@ -58,5 +58,6 @@ it('matches a flat incident receptor to the A3X centre spot and opens time only 
   for(let c=0;c<3;c++) for(let y=30;y<34;y++) scene.fill(0,c*4096+y*64+30,c*4096+y*64+34);
   expect((await meter()).exposureTimeSec).toBe(1/48);
   session.obs.stackCount=32;
-  expect((await meter()).exposureTimeSec).toBe(3600);
+  // Open gate at 20 fps, shutter angle 358 degrees.
+  expect((await meter()).exposureTimeSec).toBe(358/(20*360));
 });

@@ -28,27 +28,86 @@ fn colormap_turbo(t_in: f32) -> vec3<f32> {
 
   // HDR Exposure (incorporating GPU log2-luminance histogram auto-exposure & physical aperture/exposure radiometry!)
 fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec3f) -> vec3<f32> {
+  if (u_cam_opt.exposure.w>2.5) {
+    // Fixed stretch in native charge units. Stacking reduces variance
+    // without raising the per-read saturation threshold.
+    let dose = auto_exp_ro[0]/u_cam_opt.exposure.y * pow(u_cam_opt.exposure.x/auto_exp_ro[1],2.);
+    let conv = dose*u_cam_opt.conversion.xyz*u_cam_opt.sampling.y;
+    let sky = dose*u_cam_opt.background.xyz;
+    let readRms = u_cam_opt.background.w;
+    let bin = min(1.,u_cam_opt.sampling.x);
+    let source = expected*conv;
+    let variance = (sky+source+readRms*readRms+u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.)*
+      (bin*bin/max(1.,auto_exp_ro[3]));
+    let total = dot(source,vec3f(1));
+    let sn2 = total*total/max(dot(variance,vec3f(1)),1e-18);
+    let well = select(65535.,u_cam_opt.conversion.w,u_cam_opt.conversion.w>0.);
+    let measured = i_total*conv;
+    var signal = measured;
+    if (u_cam_opt.exposure.z>0.) {
+      let recorded = min(source,max(vec3f(0),well-sky));
+      let residual = measured-recorded;
+      let grey = vec3f(dot(residual,vec3f(1./3.)));
+      signal = recorded +
+        mix(grey,residual,sn2/(sn2+400.))*sn2/(sn2+100.);
+    }
+    let neutral = vec3f(dot(signal,vec3f(.21,.72,.07)));
+    if (u_cam_opt.opt3.y>.5) { signal = mix(neutral,signal,smoothstep(0.,200.,neutral.x)); }
+    let rgb = max(vec3f(0),signal)*obs.display_weights.xyz;
+    // Place the shoulder relative to per-read capacity. A 1e9 well
+    // denotes absent saturation data. Use the ADC range for display.
+    let range = min(well,65535.*u_cam_opt.sampling.z);
+    let scale = max(1.,sqrt(range));
+    let linear = rgb/scale;
+    let peak = max(linear.x,max(linear.y,linear.z));
+    return linear * (.72/(1.+peak)) + extra_disp_rgb;
+  }
   if (u_cam_opt.exposure.w>0.5) {
     // Ideal photon counter has no ADC. Apply the exposure index only
     // after calibration, never to the photon statistics.
     let N = auto_exp_ro[1];
-    let H = auto_exp_ro[0]*auto_exp_ro[3]/(12.5*N*N);
+    // A tracked cinema sequence integrates the aligned frames. Each
+    // frame retains its own shutter, ADC, read noise and clipping limit.
+    let frames = select(1.,auto_exp_ro[4],u_cam_opt.opt1.x<.5);
+    let H = frames*auto_exp_ro[0]*auto_exp_ro[3]/(12.5*N*N);
     // Map the camera meter reading to the fitted disc key. This fixed
     // scale preserves exposure changes without metering the display again.
     let key = select(0.18,0.012,u_cam_opt.opt0.w>1.5);
     var signal = i_total;
+    if (u_cam_opt.opt1.x<.5 && u_cam_opt.exposure.z>=0. && frames>1.) {
+      // The cinema sensor reads once per short frame. Evaluate the
+      // variance of the aligned mean, including quantisation and native
+      // pixel binning. Apply the same faint-colour pooling as Ideal.
+      let dose=auto_exp_ro[0]/u_cam_opt.exposure.y*pow(u_cam_opt.exposure.x/N,2.);
+      let conv=dose*u_cam_opt.conversion.xyz*u_cam_opt.sampling.y;
+      let charge=expected*conv;
+      let readRms=u_cam_opt.background.w;
+      let bin=min(1.,u_cam_opt.sampling.x);
+      let variance=(charge+dose*u_cam_opt.background.xyz+readRms*readRms+
+        u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.)*bin*bin/frames;
+      let total=dot(charge,vec3f(1));
+      let sn2=total*total/max(1e-18,dot(variance,vec3f(1)));
+      let residual=i_total-expected;
+      let neutral=vec3f(dot(residual,vec3f(1./3.)));
+      let grain=mix(neutral,residual,sn2/(sn2+400.));
+      signal=(expected+grain*sn2/(sn2+400.))*sn2/(sn2+9.);
+    }
     if (u_cam_opt.exposure.w > 1.5 && u_cam_opt.opt0.w == 2.) {
       // Smooth black point in units of combined sky shot noise. Keep
       // signed calibrated data, source colours and bright knots intact.
       let pupil = u_cam_opt.exposure.x/N;
       let dose = pupil*pupil*auto_exp_ro[0]/u_cam_opt.exposure.y;
-      let rms = sqrt(u_cam_opt.background.xyz/max(1e-12,dose*u_cam_opt.sampling.w))
+      let rms = sqrt(u_cam_opt.background.xyz/max(1e-12,dose*auto_exp_ro[4]))
                 / max(vec3f(1e-12),u_cam_opt.conversion.xyz);
       // Estimate significance on a fixed multiple of the diffraction
       // scale. With a fixed pupil resizing
       // cannot switch a real source on or off. Use the expected signal
       // for this weight to avoid rectifying random positive excursions.
-      let sn = dot(expected,vec3f(1))/max(length(rms),1e-12)
+      // Anchor the stretch to one sub so the galaxy does not jump in
+      // brightness when the meter adds a read. The noise of the mean
+      // below still uses every read in the actual stack.
+      let singleRms = length(rms)*sqrt(auto_exp_ro[4]);
+      let sn = dot(expected,vec3f(1))/max(singleRms,1e-12)
               * (u_cam_opt.opt0.y/sqrt(obs.flux_cfg.x));
       // Gradual toe, with no threshold crossing at a pixel boundary.
       let knee2 = 20.*20.;
@@ -62,14 +121,14 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let residual = i_total-expected;
       let sky = skyGain*(residual-.28*rms);
       signal = expected*trust + mix(sky,residual,trust*trust);
-      if (obs.reserved0.x > .5) {
+      {
         // In Navigate, Auto can meter almost empty sky at maximum ISO.
         // Diffraction-aperture significance above is not the S/N of a
         // detector pixel. Estimate that separately from sky + source
         // Poisson variance. Use the expected counts so positive noise
         // excursions cannot select themselves into the preview.
         let variance = rms*rms + expected /
-          max(vec3f(1e-12),u_cam_opt.conversion.xyz*dose*u_cam_opt.sampling.w);
+          max(vec3f(1e-12),u_cam_opt.conversion.xyz*dose*auto_exp_ro[4]);
         let total = dot(expected,vec3f(1));
         let sn2 = total*total / max(1e-24,dot(variance,vec3f(1)));
         // Pool the three bands for faint detections. Restore independent
@@ -77,7 +136,9 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
         // retain the independent native detector samples.
         let grey = vec3f(dot(residual,vec3f(1./3.)));
         let grain = mix(grey,residual,sn2/(sn2+400.));
-        signal = expected*trust + trust*trust*grain*(sn2/(sn2+25.));
+        // Retain the XDF sky calibration on fine survey grids.
+        let wide = smoothstep(.3,3.,sqrt(obs.flux_cfg.x));
+        signal = mix(signal, expected*trust + trust*trust*grain*(sn2/(sn2+25.)),wide);
       }
     }
     // Exposure sets the luminance scale. The ACS display still needs
@@ -86,13 +147,17 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       signal *= obs.display_weights.xyz;
       // The fitted external disc key assumes a large surround of empty
       // sky. For immersed wide fields lift the midtones by one stop.
-      let eye = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
-      let local = 1.0 - smoothstep(3.5,6.0,length(eye));
-      if (obs.reserved0.x > .5 && u_cam_opt.exposure.w > 1.5) {
+      let local = 1.0 - smoothstep(3.5,6.0,obs.reserved0.x);
+      if (u_cam_opt.exposure.w > 1.5) {
         signal *= 1.0 + local;
       }
     }
-    return max(vec3f(0),signal*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
+    let exposed = max(vec3f(0),signal*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
+    if (u_cam_opt.opt1.x<.5) {
+      let peak = max(exposed.x,max(exposed.y,exposed.z));
+      return exposed/(1.+peak);
+    }
+    return exposed;
   }
   let w_rgb = obs.display_weights.xyz;
   let ae_mult = clamp(auto_exp_ro[0], 0.02, 24.0);
@@ -152,7 +217,10 @@ fn survey_output(c_lin: vec3f, q: f32, p3: bool) -> vec3f {
   let delta = (display_primaries(c_lin,p3)-vec3f(y))*(mapped/y);
   let excess = max(delta.r,max(delta.g,delta.b));
   var chroma = 1.0;
-  if (excess>1.0-mapped) { chroma = (1.0-mapped)/excess; }
+  // Reserve headroom for colour in a stretched survey. Leave the
+  // published replay transfer function unchanged.
+  let white = select(1.,.98,u_cam_opt.exposure.w>.5);
+  if (excess>white-mapped) { chroma = (white-mapped)/excess; }
   return srgb_encode(saturate(vec3f(mapped)+delta*chroma));
 }
 
@@ -174,7 +242,12 @@ fn display_tonemap(c_lin: vec3f, p: vec2f) -> vec4f {
     if (u_cam_opt.opt2.w>0.5) {
       return vec4f(hdr_output(c_lin,p3,u_cam_opt.opt2.w>1.5),1);
     }
-    return vec4f(aces_output(c_lin,p3),1);
+    var colour = aces_output(c_lin,p3);
+    if (u_cam_opt.exposure.w>0. && u_cam_opt.exposure.z>=0.) {
+      let peak = max(colour.r,max(colour.g,colour.b));
+      if (peak>.9) { colour *= (.9+.095*(1.-exp((.9 - peak)/.095)))/peak; }
+    }
+    return vec4f(colour,1);
   }
   return vec4f(survey_output(c_lin,obs.reserved0.w,p3),1);
 }

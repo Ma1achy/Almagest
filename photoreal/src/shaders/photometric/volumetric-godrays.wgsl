@@ -2,7 +2,7 @@
 
 // Pass 5c: Half-Resolution (ceil(W/2) x ceil(H/2)) True 3D Volumetric Crepuscular God-Ray &
 // Ionization Shadow-Shaft Ray-Marcher (~1.1 ms on Apple Silicon).
-//   - Works across ALL 3 camera modes (Pinhole 6-DOF Fly, Weak-Perspective Orbit, and Orthographic Orbit!)
+//   - Uses the same rebased perspective ray as the radiative pass.
 //   - Marches 16 spatial-IGN-jittered 3D steps through the Dual-Cascade 96x96x64 3D extinction volume
 //     + tenuous extra-planar/cavity halo scattering medium, casting true 3D crepuscular light shafts
 //     and bipolar AGN / starburst cones through gaps in spiral dust lanes, Parker chimneys & pillars!
@@ -66,34 +66,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let yp = (f32(gid.y) + 0.5) * 2.0;
   let cx = obs.cam_r0.w;
   let cy = obs.cam_r1.w;
-  let is_pinhole = obs.reserved0.x > 0.5;
-  let persp = obs.screen_cfg.z;
-
-  var o_ray_v = vec3<f32>(0.0);
-  var d_v = vec3<f32>(0.0, 0.0, -1.0);
-  var t_cam_min = -1e5;
-  if (is_pinhole) {
-    let f = max(obs.reserved0.y, 16.0);
-    o_ray_v = vec3<f32>(0.0);
-    d_v = normalize(vec3<f32>((xp - cx) / f, (yp - cy) / f, -1.0));
-    t_cam_min = max(obs.reserved0.z, 0.015);
-  } else if (persp != 0.0) {
-    let p_abs = abs(persp);
-    let s_px = max(obs.cam_r2.w, 1e-4);
-    // Start on the pivot plane to avoid catastrophic cancellation in
-    // the ray/halo discriminant at cosmological distances.
-    o_ray_v = vec3<f32>((xp-cx)/s_px, (yp-cy)/s_px, 0.0);
-    let dv_raw = vec3<f32>(((xp - cx) / s_px) * p_abs, ((yp - cy) / s_px) * p_abs, -1.0);
-    let dv_len = length(dv_raw);
-    d_v = dv_raw / max(dv_len, 1e-6);
-    t_cam_min = (obs.reserved0.z - 1.0/p_abs) * dv_len;
-  } else {
-    // Orthographic Orbit: o_ray_v lies on z_v = 0 midplane, so t < 0 is the front half of the galaxy!
-    let s_px = max(obs.cam_r2.w, 1e-4);
-    o_ray_v = vec3<f32>((xp - cx) / s_px, (yp - cy) / s_px, 0.0);
-    d_v = vec3<f32>(0.0, 0.0, -1.0);
-    t_cam_min = -1e5;
-  }
+  let slope = vec2f(xp-cx,yp-cy)/obs.reserved0.y;
+  let o_ray_v = vec3f(slope*obs.screen_cfg.z,0.);
+  let d_v = normalize(vec3f(slope,-1.));
+  let t_cam_min = (obs.reserved0.z-obs.screen_cfg.z)/(-d_v.z);
 
   let pan_gal = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
   let o_gal = pan_gal + vec3<f32>(
@@ -127,12 +103,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (t_exit <= t_enter + 1e-3) {
     textureStore(godray_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
     return;
-  }
-
-  // In close-range Fly mode, focus high sample density on the local 3.5 * R_loc neighbourhood around camera
-  if (is_pinhole) {
-    let max_span = max(u_vol.casc_z_cfg.z * 5.5, 4.8);
-    t_exit = min(t_exit, t_enter + max_span);
   }
 
   let n_steps: u32 = 8u;

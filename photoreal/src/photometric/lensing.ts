@@ -1,7 +1,6 @@
 import {
   cameraFocalPx,
   cameraRotationMatrix,
-  cameraScalePx,
   projectPoint3DToScreen,
   type CameraState,
 } from '../rosse-core/camera';
@@ -152,11 +151,7 @@ export function compileLensAndSkyUniforms(
   const lensCx = projPrimary ? projPrimary[0] : camera.width * 0.5;
   const lensCy = projPrimary ? projPrimary[1] : camera.height * 0.5;
 
-  let sLensPx = cameraScalePx(camera);
-  if (camera.mode === 'fly') {
-    const depth = projPrimary ? Math.max(projPrimary[2], 0.25) : 6.0;
-    sLensPx = cameraFocalPx(camera) / depth;
-  }
+  const sLensPx = cameraFocalPx(camera) / (projPrimary ? Math.max(projPrimary[2],.25) : 6);
 
   // Smooth C1 lens redshift mapping (eliminates [0.00..0.18] redshiftZ deadzone!)
   const zLens = 0.035 + 0.965 * Math.max(obs.redshiftZ, 0.0);
@@ -168,7 +163,10 @@ export function compileLensAndSkyUniforms(
   // Physical SLACS de Vaucouleurs/cuspy nuclear core (~0.004 h_R default instead of over-soft 0.04)
   const corePx = Math.max(obs.lensCoreRadius ?? 0.004, 0.0) * sLensPx;
 
-  const paRad = (((obs.lensPaDeg ?? 0) + camera.paDeg) * Math.PI) / 180;
+  const rCam = cameraRotationMatrix(camera);
+  const roll = Math.hypot(rCam[2]!,rCam[5]!)>1e-7
+    ? Math.atan2(rCam[2]!,-rCam[5]!) : Math.atan2(-rCam[1]!,rCam[0]!*camera.winding);
+  const paRad = (obs.lensPaDeg ?? 0)*Math.PI/180 + roll;
   const cosPa = Math.cos(paRad);
   const sinPa = Math.sin(paRad);
 
@@ -197,7 +195,7 @@ export function compileLensAndSkyUniforms(
     }
   }
 
-  const rCam = cameraRotationMatrix(camera);
+
   // Match pixel_to_world_dir. The projected mass centre already includes pan.
   const pxPerRad = cameraFocalPx(camera);
 

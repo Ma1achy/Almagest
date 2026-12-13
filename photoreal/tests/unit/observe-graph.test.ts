@@ -1,5 +1,5 @@
 import {choices} from '../../src/ui/device-picker';
-import {cameraScalePx} from '../../src/rosse-core/camera';
+import {cameraEye,cameraFocalPx,cameraFrame,cameraScalePx,enterFlyFromOrbit} from '../../src/rosse-core/camera';
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/rosse-core/camera-state';
 import {hardware} from '../../src/graph/hardware';
 import {expect,it} from 'vitest';
@@ -81,7 +81,7 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
 
 it('assigns the 36 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
-  const added=['compactBackground','enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const added=['gainEPerAdu','compactBackground','enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
   expect(moved).toHaveLength(36);
   expect(new Set(moved).size).toBe(36);
@@ -96,11 +96,11 @@ it('assigns the 36 inventory controls once and omits merged and retired widgets'
 });
 
 for (const instrument of Object.keys(hardware) as (keyof typeof hardware)[]) {
-  it('opens '+instrument+' with its fixed plan and registered bands',()=>{
+  it('opens '+instrument+' with automatic exposure and registered bands',()=>{
     const s=session();
     compile(graph({name:instrument,instrument,survey:s.obs.surveyPreset})).install(s);
     expect(s.obs).toMatchObject({cameraPreset:instrument,bandIds:hardware[instrument],surveyStretch:true});
-    expect(s.obs.exposureProgram).toBeUndefined();
+    expect(s.obs.exposureProgram).toBe('Auto');
     expect(s.obs.exposureTimeSec).toBeUndefined();
   });
 }
@@ -162,4 +162,33 @@ it('opens the matching hardware recipe and retains explicitly edited channels',(
   s.applySurveyPreset('custom_bands');
   pick('hst_acs');
   expect(s.obs.bandIds[0]).toBe('sdss.r');
+});
+
+it('fits and restores the same off-axis retinal view when switching devices in Fly or Orbit',()=>{
+  const s=session();
+  s.applySurveyPreset('jwst_feast_rgb');
+  s.camera.panGal=[.4,-.1,.03];
+  bindCamera(s.camera,s.params,s.obs);
+  const original=structuredClone(s.camera);
+  const scale=cameraFocalPx(original)/cameraFrame(original).axial;
+  const plan=compile(graph({name:'Human eye',instrument:'human_eye',survey:s.obs.surveyPreset}));
+  const orbit=session();
+  Object.assign(orbit.camera,original);
+  plan.install(orbit);
+  enterFlyFromOrbit(s.camera);
+  plan.install(s);
+  expect(s.camera.mode).toBe('fly');
+  expect(s.camera.framingCrop).toBeCloseTo(1,10);
+  expect(cameraFocalPx(s.camera)/cameraFrame(s.camera).axial).toBeCloseTo(scale,10);
+  cameraEye(s.camera).forEach((x,i)=>expect(x).toBeCloseTo(cameraEye(orbit.camera)[i]!,10));
+
+  const saved=restoreCamera(migrateCameraV1(s.camera,s.params,s.obs));
+  s.applySurveyPreset('jwst_feast_rgb');
+  bindCamera(saved,s.params,s.obs);
+  expect(cameraFocalPx(saved)).toBeCloseTo(cameraFocalPx(original),6);
+  cameraEye(saved).forEach((x,i)=>expect(x).toBeCloseTo(cameraEye(original)[i]!,8));
+
+  s.camera.flyPos=[2,3,4];
+  bindCamera(s.camera,s.params,s.obs);
+  expect(cameraEye(s.camera)).toEqual([2,3,4]);
 });

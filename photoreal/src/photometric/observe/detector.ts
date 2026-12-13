@@ -1,6 +1,6 @@
 import { PHYSICAL_CAMERA_PRESETS } from '../generated/config';
 import { ARCSEC_PER_RAD, galaxyScale, renderGrid, SCENE_RD } from '../scene/units';
-import { cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
+import { cameraEye, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 import { computeCameraPixelScaleArcsec, type PhysicalCameraConfig } from '../camera-optics';
 
@@ -12,15 +12,15 @@ export {skyComponents,extragalactic} from './budget';
 // Approximate the procedural disc and bulge by a double exponential and a
 // flattened Gaussian. M_sun,r ≈ 4.65 AB as in the source flux LUT.
 export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) {
-  if (!camera.flyPos || camera.mode !== 'fly' || p.subjectMode === 'star' || p.subjectMode === 'artefact') return 0;
-  const r = cameraRotationMatrix(camera);
+  if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return 0;
+  const r = cameraRotationMatrix(camera), eye = cameraEye(camera);
   const dz = (camera.nearClip ?? .012) / 8;
   const h = Math.max(.01, p.thick), q = Math.max(.1, p.bulgeFlat);
   const s = Math.max(.06, p.bulgeSize) / Math.sqrt(2 * Math.LN2);
   let column = 0;
   for (let i = 0; i < 8; i++) {
     const d = (i + .5) * dz;
-    const x = camera.flyPos[0] - d * r[6]!, y = camera.flyPos[1] - d * r[7]!, z = camera.flyPos[2] - d * r[8]!;
+    const x = eye[0] - d * r[6]!, y = eye[1] - d * r[7]!, z = eye[2] - d * r[8]!;
     const disc = Math.exp(-Math.hypot(x,y)/SCENE_RD - Math.abs(z)/h) / (4*Math.PI*h*SCENE_RD**2);
     const bulge = Math.exp(-.5*(x*x+y*y+(z/q)**2)/s**2) / ((2*Math.PI)**1.5 * q*s**3);
     column += dz * ((1-p.bulge)*disc + p.bulge*bulge);
@@ -44,8 +44,8 @@ export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcse
     stackCount: obs.stackCount ?? cam.stackCount,
     skyMagArcsec2: obs.skyMagArcsec2 ?? cam.skyMagArcsec2,
     focalLengthM: focalPx * cam.pixelSizeUm * 1e-6,
-    qeBands: obs.exposureProgram === 'Auto' ? [.35,.35,.35] : cam.qeBands,
-    apertureDiameterM: obs.apertureDiameterM ?? (obs.exposureProgram === 'Auto' ? Math.min(2.4, pupil) : pupil),
+    qeBands: obs.exposureProgram ? [.35,.35,.35] : cam.qeBands,
+    apertureDiameterM: obs.apertureDiameterM ?? (obs.exposureProgram ? Math.min(2.4, pupil) : pupil),
     exposureTimeSec: obs.exposureTimeSec ?? (obs.exposureProgram ? 1 : 4096) * PHYSICAL_CAMERA_PRESETS.ideal_space.exposureTimeSec,
   };
 }

@@ -2,7 +2,8 @@
 // pixel. Rector et al. (2007) layer stretches, then a shared intensity curve
 // inspired by Lupton et al. (2004). Never write back to a linear buffer.
 fn press_layers(flux: vec3f) -> vec3f {
-  let layer = asinh(max(vec3f(0),flux*u_cam_opt.press.xyz));
+  let duration = select(1.,auto_exp_ro[0]/u_cam_opt.exposure.y,u_cam_opt.exposure.w>2.5);
+  let layer = asinh(max(vec3f(0),flux*u_cam_opt.press.xyz*duration));
   // FEAST: retain red emission in faint dust lanes while compressing
   // the brightest long-wave continuum relative to the stellar layers.
   let k = u_cam_opt.opt1.z;

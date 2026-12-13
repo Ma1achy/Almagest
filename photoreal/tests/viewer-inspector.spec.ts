@@ -229,7 +229,7 @@ test('refreshes telescope kernels on sampling changes and reuses them on an unch
       for (const [cameraPreset, zoom] of steps) {
         viewer.setObs({cameraPreset});
         const { params, camera, obs } = viewer.getState();
-        renderer.render(params, {...camera, zoom, orbitDistance: undefined}, obs);
+        renderer.render(params, {...camera, framingCrop:(camera.framingCrop ?? 1)*zoom}, obs);
         const largest = [...uploads.values()].sort((a, b) => b.length - a.length)[0];
         if (largest) kernels.push(largest);
         uploads.clear();

@@ -83,7 +83,7 @@ export function editor(dialog:HTMLDialogElement,session:RendererSession,controls
       Propagation:o.directRadiance?'Bypassed':o.enableLensing?o.lensMode??'Lens':'Free space',
       Optics:f?f.lens.focalMm+' mm · ƒ/'+(f.reflection?8:o.filmAperture??1.8):
         hardware.presetId==='alexa65' && o.exposureProgram && !o.apertureDiameterM ? '50 mm · ƒ/2.8–22' :
-        o.exposureProgram && !o.apertureDiameterM ? 'Virtual pupil' : (o.apertureDiameterM??hardware.apertureDiameterM)+' m pupil',
+        hardware.presetId==='ideal_space' && o.exposureProgram && !o.apertureDiameterM ? 'Virtual pupil' : (o.apertureDiameterM??hardware.apertureDiameterM)+' m pupil',
       Filters:f?'Emulsion response':o.bandIds.map(id=>id.split('.').at(-1)).join(' · '),
       Exposure:f?(o.filmAutomatic??true)?o.filmProgram??'Metered':(o.filmSeconds??1/60)+' s':
         o.exposureProgram && o.exposureProgram!=='M' ? o.exposureProgram :

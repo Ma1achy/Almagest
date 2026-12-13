@@ -6,6 +6,7 @@ export function viewpoints(session: RendererSession, switchCameraMode: (mode: Ca
   return {
     flyArm: () => {
       switchCameraMode('fly');
+      session.setCamera({fovYDeg:55});
       camera.flyPos = [1.05, -1.55, 0.28];
       const lookAt: [number, number, number] = [-0.1, 0.12, 0.0];
       const fx = lookAt[0] - camera.flyPos[0];

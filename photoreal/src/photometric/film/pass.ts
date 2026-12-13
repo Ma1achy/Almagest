@@ -11,7 +11,7 @@ const bindings = {
   scatter_x: [0,1,2,3], scatter_y: [0,1,2,3],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
-  scan: [0,1],
+  scan: [0,1,3],
 };
 type Kernel = Exclude<keyof typeof bindings,'scan'>;
 
@@ -71,7 +71,7 @@ export class FilmPass {
     void (this.lease?.map(buf) ?? buf.mapAsync(GPUMapMode.READ)).then(() => {
       this.lease?.check();
       const v = new Float32Array(buf.getMappedRange());
-      const flag = v[3]! < 0 ? 'Low light · ' : v[3]! > 0 ? 'Too bright · ' : '';
+      const flag = v[3]! < 0 ? 'Low light · ' : v[3]===1 ? 'Too bright · ' : v[3]!>1 ? v[3]+' × ' : '';
       this.reading = flag + 'f/' + v[0]!.toFixed(1) + ' · ' + Number(v[1]!.toPrecision(4)) + ' s';
     }).catch(() => { this.reading = ''; }).finally(() => {
       buf.destroy();
