@@ -1,3 +1,4 @@
+import { OB_CORE, OB_TOTAL } from '../scene/populations';
 import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { oh12 } from '../physics/gas/metallicity';
@@ -580,9 +581,12 @@ export function emitStarClustersSubsystem(
       // A macro source represents an association, including its unbound
       // envelope. Keep the material birth position and age for the ISM.
       const core = scratch[o + 3]!;
-      const envelope = (.065 + .095 * Math.sqrt(lum / (lum + 12))) /
+      // A single Gaussian carries both populations. Grow its projected
+      // area with their combined light to preserve core surface brightness.
+      const coreLum = lum * (OB_CORE / OB_TOTAL);
+      const envelope = (.065 + .095 * Math.sqrt(coreLum / (coreLum + 12))) /
         Math.max(.1, p.kpcPerUnit ?? ctx.units.kpcPerUnit);
-      const rSz = Math.sqrt(core * core + envelope * envelope);
+      const rSz = Math.sqrt((core * core + envelope * envelope) * (OB_TOTAL / OB_CORE));
       const rAge = scratch[o + 5] ?? 6.8;
       const rLogZ = scratch[o + 6] ?? 0.0;
 

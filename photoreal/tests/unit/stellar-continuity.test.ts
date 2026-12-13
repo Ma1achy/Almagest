@@ -102,3 +102,12 @@ it('keeps the bar visible and the diffuse disc dominant in intrinsic r light', (
     expect(share(SplatComponent.DISC)).toBeGreaterThan(.5);
   }
 });
+
+it('preserves spiral dust heating when the camera resolves the bright tail', () => {
+  const diffuse = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: false });
+  const resolved = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: true });
+  expect(diffuse.resolvedStarLum1e6LsunR).toBe(0);
+  expect(resolved.resolvedStarLum1e6LsunR).toBeGreaterThan(0);
+  // The diffuse field stores its effective log age in half precision.
+  expect(resolved.absorbedBol1e6Lsun / diffuse.absorbedBol1e6Lsun).toBeCloseTo(1, 4);
+});

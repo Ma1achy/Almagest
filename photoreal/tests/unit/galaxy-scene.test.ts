@@ -58,8 +58,8 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
   // SHA-256 of the emitted bytes after changing the SSP allocation and arm geometry,
   // with no Milky Way overlay, including the packed flags and seed words.
   it.each([
-    ['spiral', '5b84026b3287320f11e5c61336617b06dc3967e68500c917438bfc1508534cf8'],
-    ['barred', '4ccfaff67d89241ab37aa133fcf591d07f98af4be5788a25ba751653f2aba14a'],
+    ['spiral', 'e6505882c2f5a5b5a9172d4691db9711e7d71531e32763fc41d199a096e776d5'],
+    ['barred', 'b29d27ce831e2885dac75e1a41f190f16c2d83a66ad6ed3b53a87b28a80065eb'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
     // Reconstruct the original wire image, including the pre-J4 layout conversion.

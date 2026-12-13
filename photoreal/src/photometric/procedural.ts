@@ -435,8 +435,8 @@ export function generateGalaxySplats(
       }
     }
   }
-  const effResAge = 9.9 * ctx.wEllip + (1.0 - ctx.wEllip) * (9.2 - 1.65 * sfActivity);
-  totalBolStellar += resolvedStarLum * bolometricUvNirPerLr(effResAge, 0.0, 0.0);
+  const reserved = resolvedStarLum * bolometricUvNirPerLr(light.fieldAge, 0, 0);
+  totalBolStellar += reserved;
 
   const meanAbsFrac =
     nDustMaxPool > 0 ? 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6)) : 0.0;
@@ -448,7 +448,6 @@ export function generateGalaxySplats(
     }
     // The reserved resolved-star luminosity has no macro position.
     // Integrate its exponential disc prior instead of putting it at R=0.
-    const reserved = resolvedStarLum * bolometricUvNirPerLr(effResAge, 0, 0);
     const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
     t.rings.forEach((a, i) => { annuli[i]! += reserved * (tail(a.lo) - (i + 1 === bins ? 0 : tail(a.hi))); });
   }

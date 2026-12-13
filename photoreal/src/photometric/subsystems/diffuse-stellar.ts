@@ -428,7 +428,7 @@ export function emitDiffuseStellarSubsystem(
   nBudget: number,
   totalStellarLum1e6LsunR: number,
   exactBudgetMode = false,
-  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
+  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
 ): void {
   if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
   const p = ctx.params;
@@ -449,7 +449,8 @@ export function emitDiffuseStellarSubsystem(
 
   // Smooth C1 luminosity shares from 0.000 (ZERO 0.02 / 0.03 / 0.15 step deadzones!)
   const bulgeShare = light.bulgeLight / light.diffuse;
-  const available = 1 - bulgeShare;
+  const field = light.field / light.diffuse;
+  const available = 1 - bulgeShare - field;
   const fStaticMerger = available * smoothstep01(0.0, 0.45, sepVal) * 0.32 * Math.min(p.mergerMassRatio ?? 0.55, 1.0);
   const fDwarfComps = available * 0.085 * compVal;
   const fJet = available * 0.058 * jetVal;
@@ -488,7 +489,7 @@ export function emitDiffuseStellarSubsystem(
   // M/L, not a second draw of the host mass. OB/HII are a young SSP
   // quadrature and AGN continuum carries no stellar mass.
   const tracerML = .24 + (light.discML - .24) * (1 - light.activity);
-  let discMass = ((1 - light.bulgeLight) * light.discML - light.resolved * tracerML
+  let discMass = ((1 - light.bulgeLight) * light.discML - (light.resolved + light.field) * tracerML
     - .045 * light.ob - .02 * light.hii - 5.57 * light.gc) / light.diffuse
     - wHalo * stellarML(10, 0) - (available - hostShare) * light.discML;
 
@@ -538,7 +539,7 @@ export function emitDiffuseStellarSubsystem(
       nDwarfPerSat * 3 +
       nCompMax;
     nDisc = Math.max(0, nBudget - used);
-    if (wDisc <= 1e-5 && nDisc > 0) {
+    if (wDisc + field <= 1e-5 && nDisc > 0) {
       nBulge += nDisc;
       nDisc = 0;
     }
@@ -547,7 +548,7 @@ export function emitDiffuseStellarSubsystem(
     // 15-shell 3D depth-stratified Cappellari MGE spheroids (<1.6% exact Sersic profile error with 3.4x lower full-screen overdraw)
     nBulge = wBulge > 1e-5 ? Math.max(48, Math.round(220 * sc)) : 0;
     nHalo = wHalo > 1e-5 ? Math.max(32, Math.round(64 * sc)) : 0;
-    nDisc = wDisc > 1e-5 ? Math.max(128, Math.round(2200 * sc)) : 0;
+    nDisc = wDisc + field > 1e-5 ? Math.max(128, Math.round(2200 * sc)) : 0;
     nBarMax = Math.max(32, Math.round(640 * sc));
     nRingMax = Math.max(32, Math.round(520 * sc));
     nCollMax = Math.max(32, Math.round(720 * sc));
@@ -854,13 +855,16 @@ export function emitDiffuseStellarSubsystem(
   }
 
   // 5. Pour-Imani (2016) Dual-Population Thin + Thick Exponential Stellar Disc + Buta Bar-Swept Cavity!
-  if (nDisc > 0 && wDisc > 1e-6) {
+  if (nDisc > 0 && wDisc + field > 1e-6) {
     const aStr = Math.min(Math.max(p.armStrength, 0), 1) * smoothstep01(0, 1, p.arms);
     const rotation = randF32(seed, STREAM_PHOTO_VARIATION, 57, 0);
     const offset = randF32(seed, STREAM_PHOTO_VARIATION, 57, 1);
     const dWeights = new Float64Array(nDisc);
     const dRec = new Float32Array(nDisc * 12);
-    let dWSum = 0, thinMass = 0, thickMass = 0;
+    // Reserve a fixed thin-disc lane for the unresolved field. Keep the
+    // thick (0) and spiral segment (1) lanes in the mass solve.
+    const isField = (i: number) => field > 0 && i % 5 === 3;
+    let fieldSum = 0, dWSum = 0, thinMass = 0, thickMass = 0;
     const lop = p.lopsidedM1 ?? 0;
     const vdi = p.clumpVdi ?? 0;
     const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
@@ -1048,11 +1052,14 @@ export function emitDiffuseStellarSubsystem(
       normW *= (isThick ? 5 * thickLight : 1.25 * (1 - thickLight)) *
         Math.exp(-slope * edge * edge / (.26 + edge));
       const ml = stellarML(logAge, logZ);
-      if (isThick) thickMass += normW * ml;
-      else thinMass += normW * ml;
+      if (isField(i)) fieldSum += normW;
+      else {
+        dWSum += normW;
+        if (isThick) thickMass += normW * ml;
+        else thinMass += normW * ml;
+      }
       dRec[i * 12 + 11] = ml;
       dWeights[i] = normW;
-      dWSum += normW;
       const o = i * 12;
       dRec[o + 0] = x;
       dRec[o + 1] = y;
@@ -1070,11 +1077,14 @@ export function emitDiffuseStellarSubsystem(
     // Solve the mean age of the thin component once, preserving the
     // radial M/L ratios and every light weight. Extreme handmade mixes
     // saturate at the oldest/youngest available SSP.
-    const scaleML = Math.max(.01, (discMass * dWSum / wDisc - thickMass) / Math.max(1e-9, thinMass));
-    const totDiscLum = totalStellarLum1e6LsunR * wDisc;
+    const scaleML = Math.max(.01, (discMass * dWSum / Math.max(wDisc, 1e-9) - thickMass) / Math.max(1e-9, thinMass));
+    // A tiny exact budget may have no field slot. Fold that share back in.
+    const discScale = totalStellarLum1e6LsunR * (wDisc + (fieldSum ? 0 : field)) / Math.max(dWSum, 1e-8);
+    const fieldScale = fieldSum ? totalStellarLum1e6LsunR * field / fieldSum : 0;
     for (let i = 0; i < nDisc; i++) {
       const o = i * 12;
-      const lum = (totDiscLum * (dWeights[i] ?? 1)) / Math.max(dWSum, 1e-8);
+      const unresolved = isField(i);
+      const lum = (unresolved ? fieldScale : discScale) * dWeights[i]!;
       const ang = dRec[o + 6] ?? 0;
       const q = quatFromTangentAndNormal(Math.cos(ang), Math.sin(ang), 0);
 
@@ -1090,12 +1100,12 @@ export function emitDiffuseStellarSubsystem(
         qz: q[2],
         qw: q[3],
         lum1e6Lsun: lum,
-        u0: i % 5 === 0 && !isPureIrregular ? dRec[o+7]! : discAge(scaleML * dRec[o+11]!, dRec[o+8]!),
-        u1: dRec[o + 8] ?? 0.0,
+        u0: unresolved ? light.fieldAge : i % 5 === 0 && !isPureIrregular ? dRec[o+7]! : discAge(scaleML * dRec[o+11]!, dRec[o+8]!),
+        u1: unresolved ? 0 : dRec[o + 8] ?? 0.0,
         tauV0: 0,
         microDetail: 0,
         // Leaky-HII Diffuse Ionised Gas (DIG) Balmer emission on young <20 Myr arm sheets (zero added splat width!)
-        dustOrNeb: (dRec[o + 7] ?? 9.5) < 7.3 ? 0.22 : 0,
+        dustOrNeb: !unresolved && (dRec[o + 7] ?? 9.5) < 7.3 ? 0.22 : 0,
         clsId: (dRec[o + 9] ?? 0) > 0.5 ? 1 : 0,
         component: SplatComponent.DISC,
         archetype: SplatArchetype.DIFFUSE_STELLAR,
