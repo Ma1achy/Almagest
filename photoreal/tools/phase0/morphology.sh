@@ -10,7 +10,7 @@ export HOME="$work" TMPDIR="$work" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
 fits="$disk/galaxy-splat-references/roman/venv/bin/python"
 mkdir -p "$work/control" "$work/results"
-git -C "$root" archive 49cc8fc7 src data public index.html headless.html package.json tsconfig.json |
+git -C "$root" archive 073148e4 src data public index.html headless.html package.json tsconfig.json |
   tar -x -C "$work/control"
 ln -s "$root/node_modules" "$work/control/node_modules"
 curl -fLsS --retry 3 https://gz2hart.s3.amazonaws.com/gz2_hart16.csv.gz -o "$work/gz.gz"
@@ -23,7 +23,7 @@ HASHES
 "$fits" morphology_sample.py "$work"
 mkdir -p "$work/hold"/{before,after}
 "$fits" holdout.py "$work/hold"
-git show 49cc8fc7:photoreal/tools/phase0/morphology.py > "$work/control.py"
+git show 073148e4:photoreal/tools/phase0/morphology.py > "$work/control.py"
 for panel in "$work" "$work/hold"; do
   cp "$panel/jobs.json" "$panel/before/jobs.json"
   PYTHONPATH="$PWD" python3 "$work/control.py" "$panel"

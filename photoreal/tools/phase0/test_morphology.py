@@ -2,10 +2,21 @@ import unittest
 
 import numpy as np
 
-from morphology import condition, measure, votes
+from morphology import break_fit, condition, measure, votes
 
 
 class Morphology(unittest.TestCase):
+    def test_break_sign_and_location(self):
+        r = np.linspace(0.05, 3.8, 76)
+        for change in (0, 0.8, -0.5):
+            f = np.exp(-r - change * np.maximum(0, r - 2.45))
+            slope, radius = break_fit(r, f)
+            self.assertAlmostEqual(slope, change)
+            if change:
+                self.assertAlmostEqual(radius, 2.45)
+            else:
+                self.assertIsNone(radius)
+
     def test_winding_and_count(self):
         y, x = np.indices((240, 240)) - 119.5
         plane = (x + 1j * y / 0.7) / 26
@@ -39,7 +50,7 @@ class Morphology(unittest.TestCase):
         image = np.stack([np.exp(-r / 11)] * 3)
         result = matched_profiles([image] * 3, j, PRIOR[1] * (BANDS[1] / 0.55) ** 0.2)
         self.assertEqual(result["psf_stars"], 0)
-        for prop in ("mu_core", "mu_h3", "contrast", "detail"):
+        for prop in ("mu_core", "mu_h3", "contrast", "detail", "edge"):
             self.assertAlmostEqual(result["ref_" + prop], result["after_" + prop])
 
     def test_sparse_questions(self):
@@ -77,9 +88,12 @@ class Morphology(unittest.TestCase):
             pa=0, axis_ratio=1, size=240, params={"kpcPerUnit": 26 / 0.55}, kpc_px=1
         )
         obs = measure(f, j)
+        self.assertGreater(obs["ellipticity"], 0.15)
+        self.assertGreater(obs["bar_contrast"], 2)
         self.assertAlmostEqual(obs["rd"], 1, delta=0.1)
         self.assertGreater(obs["bar"], 0.12)
         self.assertAlmostEqual(obs["extent"], 0.55 * 1.35, delta=0.12)
+        self.assertAlmostEqual(obs["coherent_h"], 1.35, delta=0.12)
         self.assertLess(measure(np.exp(-r), j)["bar"], 1e-4)
 
     def test_northern_mask_is_specific_to_the_panel(self):

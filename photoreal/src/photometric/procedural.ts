@@ -58,6 +58,8 @@ export function fromVotesPhotometric(
 }
 
 export interface ProceduralGenerationOptions {
+  /** Snapshot synchronously. Emission continues appending nebulae after return. */
+  readonly onBirthsReady?: (ctx: GalaxyStructureContext, resolved: number) => void;
   /** Opt-in for canonical, camera-independent source catalogue generation. */
   readonly obRootDonorSceneRevision?: string;
 }
@@ -439,6 +441,10 @@ export function generateGalaxySplats(
       exactBudgetMode,
     }, capture);
   }
+
+  // Resolved stars read only kind-1 anchors. Later nebulae add kind 2.
+  // The worker snapshots the context before region and dust emission.
+  if (overrides.dustBudget === undefined) options?.onBirthsReady?.(ctx, resolvedStarLum);
 
   if (ctx.gas) emitRegions(nObMax ? capture?.records : undefined);
 

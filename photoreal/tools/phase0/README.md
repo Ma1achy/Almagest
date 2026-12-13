@@ -373,4 +373,10 @@ The original gallery remains the control.
 
 [Vote-conditioned bars, spiral fits and held-out evaluation](STRUCTURE10.md)
 covers the same panel plus 48 independent SGA targets. Run
-`./morphology.sh` for the paired round 9 and 10 replays.
+`./morphology.sh` at 7853f3b0 for the paired round 9 and 10 replays.
+
+### Structure round 11
+
+[Bar shapes, disc breaks, winding and fresh edits](STRUCTURE11.md)
+uses the same two panels. Run `./morphology.sh` for the paired round 10
+and 11 captures. Use commit 7853f3b0 for the earlier round 9 and 10 pair.
