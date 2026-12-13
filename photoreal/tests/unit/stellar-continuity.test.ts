@@ -85,3 +85,29 @@ it('crossfades adjacent periodic forces at half an arm', () => {
   expect(force(2.5)).toBeCloseTo((force(2) + force(3)) / 2, 8);
   expect(force(2.5, .57 + Math.PI * 2)).toBeCloseTo(force(2.5), 8);
 });
+
+it('keeps the bar visible and the diffuse disc dominant in intrinsic r light', () => {
+  for (const bar of [.6, .92]) {
+    const p = { ...PRESETS.barred, bar, enableFractalDust: false };
+    const points = catalogue(p);
+    function share(component: number) {
+      let light = 0;
+      for (const [key, point] of points) {
+        if (Math.floor(key / 1e7) === component) light += point[3]!;
+      }
+      return light / p.intrinsicLum1e6LsunR;
+    }
+    expect(share(SplatComponent.BAR)).toBeGreaterThan(.1);
+    expect(share(SplatComponent.BAR)).toBeLessThan(.3);
+    expect(share(SplatComponent.DISC)).toBeGreaterThan(.5);
+  }
+});
+
+it('preserves spiral dust heating when the camera resolves the bright tail', () => {
+  const diffuse = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: false });
+  const resolved = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: true });
+  expect(diffuse.resolvedStarLum1e6LsunR).toBe(0);
+  expect(resolved.resolvedStarLum1e6LsunR).toBeGreaterThan(0);
+  // The diffuse field stores its effective log age in half precision.
+  expect(resolved.absorbedBol1e6Lsun / diffuse.absorbedBol1e6Lsun).toBeCloseTo(1, 4);
+});

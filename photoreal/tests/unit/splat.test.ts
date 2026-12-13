@@ -230,7 +230,8 @@ describe('Template-backed FSPS v3.2 + DL07 BandLutBuffer & procedural generator'
 
 describe('L0 -> L2 4-Ary Splat Hierarchy (Uint32Array open-addressing + pin-safe LRU)', () => {
   it('scans a protected pool at most once after exhaustion and retries next frame', () => {
-    const gen = generateProceduralSplats(defaultParams({ nStellar: 160, nDustEmit: 32 }));
+    // Keep enough eligible parents in view to exhaust the protected pool.
+    const gen = generateProceduralSplats(defaultParams({ nStellar: 512, nDustEmit: 32 }));
     const h = new FourArySplatHierarchy({ maxLevel: 2, childPoolCapacity: 64, rSplitPx: 2, rFadePx: 4 });
     h.setBaseScene(gen.splats, gen.count, 42, 32);
     const weights = new Float32Array(gen.count + h.childPoolCapacity);

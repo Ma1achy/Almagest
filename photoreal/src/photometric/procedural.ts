@@ -387,8 +387,9 @@ export function generateGalaxySplats(
   );
   const writer = new SplatBufferWriter(totalCap);
 
+  let fieldSlot: ((index: number) => boolean) | undefined;
   if (nDiffPool > 0) {
-    emitDiffuseStellarSubsystem(
+    fieldSlot = emitDiffuseStellarSubsystem(
       writer,
       ctx,
       nDiffPool,
@@ -435,12 +436,16 @@ export function generateGalaxySplats(
   const gas = ctx.gas;
   const annuli = new Float64Array(gas ? bins : 0);
   let moment = 0, thinLight = 0;
+  // Camera refinement samples the same field stars. Restore their share
+  // at the actual field positions for both heating and vertical equilibrium.
+  const restoreField = gas && fieldSlot && light.field > 0 ? light.resolved / light.field : 0;
   let totalBolStellar = 0;
   for (let i = 0; i < writer.count; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS;
     const logAmp = writer.buf[o + Word.log_amp] ?? -20;
     if (logAmp < -16) continue;
-    const lr = logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
+    let lr = logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
+    if (restoreField && fieldSlot!(i)) lr *= 1 + restoreField;
     const [u0Age, u1LogZ] = unpackHalf2x16Bits(writer.words[o + Word.spec01] ?? 0);
     const bol = lr * bolometricUvNirPerLr(u0Age, u1LogZ, writer.buf[o + Word.dust_or_neb] ?? 0);
     totalBolStellar += bol;
@@ -466,8 +471,8 @@ export function generateGalaxySplats(
       }
     }
   }
-  const effResAge = 9.9 * ctx.wEllip + (1.0 - ctx.wEllip) * (9.2 - 1.65 * sfActivity);
-  totalBolStellar += resolvedStarLum * bolometricUvNirPerLr(effResAge, 0.0, 0.0);
+  const reserved = restoreField ? 0 : resolvedStarLum * bolometricUvNirPerLr(light.fieldAge, 0, 0);
+  totalBolStellar += reserved;
 
   const meanAbsFrac =
     nDustMaxPool > 0 ? 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6)) : 0.0;
@@ -479,7 +484,6 @@ export function generateGalaxySplats(
     }
     // The reserved resolved-star luminosity has no macro position.
     // Integrate its exponential disc prior instead of putting it at R=0.
-    const reserved = resolvedStarLum * bolometricUvNirPerLr(effResAge, 0, 0);
     const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
     t.rings.forEach((a, i) => { annuli[i]! += reserved * (tail(a.lo) - (i + 1 === bins ? 0 : tail(a.hi))); });
   }

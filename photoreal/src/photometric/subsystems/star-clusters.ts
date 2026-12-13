@@ -1,3 +1,4 @@
+import { OB_CORE, OB_TOTAL } from '../scene/populations';
 import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { oh12 } from '../physics/gas/metallicity';
@@ -371,10 +372,12 @@ export function emitStarClustersSubsystem(
         const column = Math.max(0, gas.sigma('H2', r, phi));
         const kin = evalSpiralKinematics(ctx, radius);
         const downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
-        const dispersion = (.012 + .005 * clock.ageMyr) / gas.kpcPerUnit;
+        // Material birth sites seed extended associations. Allow the
+        // unbound members to drift at about 10 pc/Myr in the disc.
+        const dispersion = (.045 + .010 * clock.ageMyr) / gas.kpcPerUnit;
         x = radius * Math.cos(downstream) + g1 * dispersion;
         y = radius * Math.sin(downstream) + g2 * dispersion;
-        z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .55;
+        z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .28;
         w = column / (column + 5) * evalQuench(radius) / (.018 + clouds.random(seed, i, 11));
         sz = .006 + .009 * u0 + .24 * dispersion;
         logZ = oh12(gas.tables.profiles, r) - 8.69;
@@ -575,7 +578,15 @@ export function emitStarClustersSubsystem(
       const rx = scratch[o + 0] ?? 0;
       const ry = scratch[o + 1] ?? 0;
       const rz = scratch[o + 2] ?? 0;
-      const rSz = scratch[o + 3] ?? 0.004;
+      // A macro source represents an association, including its unbound
+      // envelope. Keep the material birth position and age for the ISM.
+      const core = scratch[o + 3]!;
+      // A single Gaussian carries both populations. Grow its projected
+      // area with their combined light to preserve core surface brightness.
+      const coreLum = lum * (OB_CORE / OB_TOTAL);
+      const envelope = (.065 + .095 * Math.sqrt(coreLum / (coreLum + 12))) /
+        Math.max(.1, p.kpcPerUnit ?? ctx.units.kpcPerUnit);
+      const rSz = Math.sqrt((core * core + envelope * envelope) * (OB_TOTAL / OB_CORE));
       const rAge = scratch[o + 5] ?? 6.8;
       const rLogZ = scratch[o + 6] ?? 0.0;
 
@@ -583,13 +594,13 @@ export function emitStarClustersSubsystem(
         x: rx,
         y: ry,
         z: rz,
-        sx: rSz,
+        sx: rSz * scratch[o + 8]!,
         sy: rSz,
         sz: Math.min(rSz * 0.96, 0.025),
-        qx: 0,
-        qy: 0,
-        qz: 0,
-        qw: 1,
+        qx: scratch[o + 9]!,
+        qy: scratch[o + 10]!,
+        qz: scratch[o + 11]!,
+        qw: scratch[o + 12]!,
         lum1e6Lsun: lum,
         u0: rAge,
         u1: rLogZ,
