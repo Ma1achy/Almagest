@@ -15,21 +15,15 @@ from fixtures import digest
 
 
 def irregular(a):
+    return aperture_job(a, image=brick_image(a))
+
+
+def aperture_job(a, image):
     c = Planck18.angular_diameter_distance(a["z"]).value
     scale = 0.262
     kpc = c * scale / 206.265
     radius = a["diam_arcmin"] * 30 / scale
     n = 2 * round(radius * 1.65)
-    planes = []
-    for b in "zrg":
-        with fits.open(GROUND / f"DR10_{a['sga_id']}_{b}.fits.fz") as hd:
-            h = hd[1]
-            x, y = np.rint(
-                WCS(h.header).world_to_pixel_values(a["ra"], a["dec"])
-            ).astype(int)
-            planes.append(h.section[y - n // 2 : y + n // 2, x - n // 2 : x + n // 2])
-    image = np.stack(planes)[:, ::-1].astype(float)
-    assert image.shape == (3, n, n) and np.isfinite(image).all()
     q = a["axis_ratio"]
     y, x = np.indices((n, n)) - (n - 1) / 2
     r = np.hypot(x, y)
@@ -61,6 +55,21 @@ def irregular(a):
         ),
     )
     return j, image
+
+
+def brick_image(a):
+    n = 2 * round(a["diam_arcmin"] * 30 / 0.262 * 1.65)
+    planes = []
+    for b in "zrg":
+        with fits.open(GROUND / f"DR10_{a['sga_id']}_{b}.fits.fz") as hd:
+            h = hd[1]
+            x, y = np.rint(
+                WCS(h.header).world_to_pixel_values(a["ra"], a["dec"])
+            ).astype(int)
+            planes.append(h.section[y - n // 2 : y + n // 2, x - n // 2 : x + n // 2])
+    image = np.stack(planes)[:, ::-1].astype(float)
+    assert image.shape == (3, n, n) and np.isfinite(image).all()
+    return image
 
 
 def sample(folder):
@@ -134,4 +143,4 @@ if __name__ == "__main__":
     (d / "after").mkdir(exist_ok=True)
     rows = sample(d)
     match(rows, d / "gz.gz", d / "s4g.dat")
-    (d / "before/jobs.json").write_text(json.dumps(rows, allow_nan=False))
+    (d / "jobs.json").write_text(json.dumps(rows, allow_nan=False))

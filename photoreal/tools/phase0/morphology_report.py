@@ -9,10 +9,11 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter
 
 from metrics import stretch
+from match import BANDS, PRIOR, atmosphere, point_width, mad
 from morphology import measure, reference, votes
 
 PANEL = [1, 99, 76, 91, 48, 58, 80, 81, 10, 30, 7, 20]
-LABELS = ["Legacy", "Round 8", "Round 9"]
+LABELS = ["Legacy", "Round 9", "Round 10"]
 
 
 def read(d, i, j):
@@ -60,10 +61,54 @@ def sheet(d, out, jobs, indices, size, columns):
     canvas.save(out, quality=96, subsampling=0)
 
 
+def matched_profiles(frames, j, seeing):
+    """Keep the historical detection aperture intact. Compare structure
+    and absolute r surface brightness at a common atmospheric resolution."""
+    n = j["size"]
+    scale = j["scale"]
+    y, x = np.indices((n, n)) - (n - 1) / 2
+    sky = np.hypot(x, y) > 0.46 * n
+    uv = (x + 1j * y) * np.exp(-1j * np.deg2rad(j["pa"]))
+    h = 0.55 * j["params"]["kpcPerUnit"] / j["kpc_px"]
+    radius = np.hypot(uv.real, uv.imag / max(0.2, j["axis_ratio"])) / h
+    width, stars = point_width(frames[0][1], sky, scale, PRIOR[1])
+    model = seeing * (BANDS[1] / 0.55) ** -0.2
+    target = 1.05 * max(width, model)
+    row = dict(
+        psf_stars=stars, legacy_fwhm=width, model_fwhm=model, matched_fwhm=target
+    )
+    for key, frame, psf in zip(
+        ("ref", "before", "after"), frames, (width, model, model)
+    ):
+        kernel = (target ** (5 / 3) - psf ** (5 / 3)) ** 0.6 / scale
+        f = atmosphere(frame[1].astype(float), kernel)
+        f -= np.median(f[sky])
+        for label, r in zip(("core", "h1", "h2", "h3"), (0.1, 1, 2, 3)):
+            intensity = np.median(f[abs(radius - r) < 0.1]) / scale**2
+            row[f"{key}_mu_{label}"] = (
+                22.5 - 2.5 * np.log10(intensity) if intensity > 0 else None
+            )
+        # Outer small-scale structure above the field floor. Use a
+        # robust scale to limit isolated foreground contamination.
+        outer = (radius >= 2) & (radius < 3.4)
+        detail = f - gaussian_filter(f, 0.13 * h)
+        signal = np.sqrt(max(0, mad(detail[outer]) ** 2 - mad(detail[sky]) ** 2))
+        level = np.median(f[outer])
+        row[key + "_detail"] = signal / level if level > 0 else None
+        # Divide within narrow annuli to suppress radial gradients.
+        contrast = []
+        for r in np.arange(2, 3.5, 0.125):
+            lo, hi = np.percentile(f[abs(radius - r) < 0.0625], [25, 75])
+            if lo > 0:
+                contrast.append(hi / lo)
+        row[key + "_contrast"] = np.median(contrast) if contrast else None
+    return row
+
+
 def score(d, i, j, requested):
     meta = json.load(open(d / "after" / f"{i}-1.json"))
     base = json.load(open(d / "before" / f"{i}-1.json"))
-    for key in ["seed", "nStellar", "bands", "seconds", "backend", "stack"]:
+    for key in ["seed", "nStellar", "bands", "seconds", "backend", "stack", "seeing"]:
         assert meta[key] == base[key], (j["name"], key)
     p = meta["spec"]
     assert abs(meta["bt"] - requested["bulgeLight"]) < 1e-5
@@ -79,6 +124,8 @@ def score(d, i, j, requested):
         name=j["name"],
         type=t,
         ref_sha256=j["sha256"],
+        source=j.get("source"),
+        seed=meta["seed"],
         axis_ratio=j["axis_ratio"],
         gz=gz.get("id"),
         separation=gz.get("separation"),
@@ -91,6 +138,9 @@ def score(d, i, j, requested):
         else None,
         gz_pitch=wind @ [11, 20, 32] if disk and wind is not None else None,
         input_bar=p["bar"],
+        bar_kpc=p["barLen"] * p["kpcPerUnit"] if p["bar"] else None,
+        stellar_mass=meta["mass"],
+        luminosity=p["intrinsicLum1e6LsunR"],
         input_arms=p["arms"],
         input_pitch=p["pitchDeg"] if p["arms"] else None,
         input_bt=meta["bt"],
@@ -103,11 +153,16 @@ def score(d, i, j, requested):
         raw_number=arms.tolist() if arms is not None else None,
         raw_winding=wind.tolist() if wind is not None else None,
     )
-    for key, frame in zip(("ref", "before", "after"), read(d, i, j)):
+    frames = read(d, i, j)
+    row.update(matched_profiles(frames, j, meta["seeing"]))
+    for key, frame in zip(("ref", "before", "after"), frames):
         obs = measure(frame[1], j)
         row[key + "_bt"] = obs["bt"]
         row[key + "_rd"] = obs["rd"]
         row[key + "_a2"] = obs["bar"]
+        row[key + "_extent_kpc"] = (
+            obs["extent"] * j["params"]["kpcPerUnit"] if obs["bar"] >= 0.12 else None
+        )
         row[key + "_bar"] = int(obs["bar"] >= 0.12) if disk else None
         row[key + "_strength"] = obs["strength"]
         row[key + "_arms"] = (
@@ -149,7 +204,7 @@ def score(d, i, j, requested):
 
 def report(d, out):
     out.mkdir(parents=True, exist_ok=True)
-    jobs = json.load(open(d / "before/jobs.json"))
+    jobs = json.load(open(d / "jobs.json"))
     requested = json.load(open(d / "after/jobs.json"))
     assert len(jobs) == len(requested)
     rows = [score(d, i, j, requested[i]) for i, j in enumerate(jobs)]
@@ -197,14 +252,40 @@ def report(d, out):
             for k in ("before", "after")
         ],
     )
-    from stellar import deproject
+    print(
+        "r PSF with field stars", sum(r["psf_stars"] > 0 for r in rows), "/", len(rows)
+    )
+    for field in ("mu_core", "mu_h1", "mu_h2", "mu_h3", "contrast", "detail"):
+        valid = [
+            r
+            for r in rows
+            if r["ref_bar"] is not None
+            and all(r[k + "_" + field] is not None for k in ("ref", "before", "after"))
+        ]
+        a = np.array(
+            [[r[k + "_" + field] for r in valid] for k in ("ref", "before", "after")]
+        )
+        print(
+            field,
+            len(valid),
+            "medians",
+            np.median(a, axis=1),
+            "median absolute errors",
+            np.median(abs(a[1:] - a[0]), axis=1),
+        )
+    if jobs[PANEL[0]]["name"] == "NGC7479":
+        from stellar import deproject
 
-    print("NGC7479 opposite pixel residual (1.5-3.5h)")
-    for frame in read(d, PANEL[0], jobs[PANEL[0]]):
-        z, _, r, _ = deproject(frame, jobs[PANEL[0]])
-        ann = (abs(z) >= 1.5) & (abs(z) < 3.5)
-        print(np.median(abs(r - r[::-1, ::-1])[ann]) / np.median(r[ann]))
-    sheet(d, out / "comparison.jpg", jobs, PANEL, 364, 2)
+        print("NGC7479 opposite pixel residual (1.5-3.5h)")
+        for frame in read(d, PANEL[0], jobs[PANEL[0]]):
+            z, _, r, _ = deproject(frame, jobs[PANEL[0]])
+            ann = (abs(z) >= 1.5) & (abs(z) < 3.5)
+            print(np.median(abs(r - r[::-1, ::-1])[ann]) / np.median(r[ann]))
+        panel = PANEL
+    else:
+        panel = range(12)
+    sheet(d, out / "comparison.jpg", jobs, panel, 364, 2)
+    sheet(d, out / "all.jpg", jobs, range(len(jobs)), 224, 3)
     for i in range(0, len(jobs), 12):
         sheet(
             d,

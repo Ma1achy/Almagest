@@ -904,6 +904,9 @@ export function emitDiffuseStellarSubsystem(
     const start = .24 + ctx.wBar * (barTipRadius(ctx) - .24);
     const wave = p.scaffoldOnly ? 0 : aStr;
     const focus = smoothstep01(0, .45, wave);
+    // Follow the requested narrow-arm width in the cross-stream
+    // kernel as well as the scatter of its centres.
+    const sharpen = .38 * wave * (1 - smoothstep01(.23, .26, p.armWidth));
     // A spiral shock can crowd cold orbits without a Ferrers bar.
     // Keep the trapped fraction for the cavity and the ansae alone.
     // Shorter azimuthal wavelengths lose more contrast to smoothing.
@@ -999,6 +1002,11 @@ export function emitDiffuseStellarSubsystem(
           const gap = smoothstep01(-.25, .8, Math.sin(19 * distance + phase)
             + .45 * Math.sin(33 * distance - phase));
           const occupancy = smoothstep01(-.8, .75, packets);
+          // In an asymmetric disc the recurrent shocks also lose phase
+          // coherence between launch and the outer envelope. Move the
+          // associations with their parent stream, including bright knots.
+          const drift = trapping * Math.min(1, lop * 3) * smoothstep01(.05, .4, distance);
+          phi += drift * (.21 * Math.sin(17 * distance + phase) + .13 * scatter);
           const disperse = outerStream * gap * (1 - knot);
           width *= 1 + 1.4 * disperse;
           phi += .16 * disperse * scatter;
@@ -1138,7 +1146,7 @@ export function emitDiffuseStellarSubsystem(
       const sx = f * (1 - .62 * knot) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
         + (1 - f) * smoothing * Math.min((.082 + .058 * r) * densScale, .36);
       const syBase = (.074 + .055 * r) * (1 - .30 * armNarrow);
-      const sy = f * width * (.035 + .021 * r) +
+      const sy = f * width * (.035 + .021 * r) * (1 - sharpen * smoothstep01(.45, 1.2, r)) +
         (1 - f) * smoothing * Math.min(Math.max(syBase * densScale * mScale, .025), .32);
       const sz = Math.max(zThick * 0.76, 0.015);
 

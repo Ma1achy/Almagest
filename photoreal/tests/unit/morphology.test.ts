@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fromVotesPhotometricFull } from '../../src/photometric/from-votes-photometric';
+import { fromVotesPhotometricFull, votedBar } from '../../src/photometric/from-votes-photometric';
 import { defaultParams } from '../../src/photometric/procedural';
 import { mergerProgenitorInputs } from '../../src/photometric/sim/merger-sim';
 import {
@@ -17,7 +17,10 @@ it('preserves weak bars and four-arm winding through the raw GZ2 mapper', () => 
     t11_arms_number_a34_4_fraction: .95,
   }).params;
   expect(map(0).bar).toBe(0);
-  expect(map(.5).bar).toBeLessThan(.2);
+  expect(map(.5).bar).toBeGreaterThan(.35);
+  expect(map(.5).bar).toBeLessThan(.6);
+  expect(map(.5).armStrength).toBe(map(0).armStrength);
+  expect(map(.99).barLen).toBeGreaterThan(map(.5).barLen);
   expect(map(.99).bar).toBeGreaterThan(.8);
   expect(map(.320001).bar - map(.319999).bar).toBeLessThan(.00001);
   expect(map(.5).arms).toBe(4);
@@ -46,4 +49,22 @@ it('keeps independent arm crests as a weak bar grows', () => {
     expect(spiralArmAngleAtR(build(.180001),0,1.3))
       .toBeCloseTo(spiralArmAngleAtR(ctx,0,1.3),3);
   }
+});
+
+it('conditions bar length and trapping on stellar mass with stable scatter', () => {
+  const row = { t03_bar_a06_bar_fraction: .8 };
+  const low = fromVotesPhotometricFull(row, 42, 500).params;
+  const high = fromVotesPhotometricFull(row, 42, 80000).params;
+  expect(high.barLen).toBeGreaterThan(low.barLen);
+  expect(high.bar).toBeGreaterThan(low.bar);
+  expect(high.barLen).not.toEqual(fromVotesPhotometricFull(row, 43, 80000).params.barLen);
+});
+
+it('uses physical size to temper bar growth in extended discs', () => {
+  const p = defaultParams({ seed: 21, kpcPerUnit: 7 });
+  const normal = votedBar(p, .82);
+  const extended = votedBar({ ...p, kpcPerUnit: 16 }, .82);
+  expect(extended.barLen).toBeLessThan(normal.barLen);
+  expect(extended.bar).toBe(normal.bar);
+  expect(votedBar(p, .82, .2, .9).barLen).toBeGreaterThan(votedBar(p, .82, .2, .5).barLen);
 });

@@ -1,0 +1,27 @@
+bar 48 39 27
+arms 45 23 34
+pitch 28 10 21
+bt 48 39 35
+GZ bar 46
+gz [25, 21] 46
+ref [33, 13] 26
+before [39, 7] 30
+after [23, 23] 40
+GZ arms 36
+gz [0, 2, 22, 6, 1, 5] 36
+ref [0, 8, 27, 1] 19
+before [0, 3, 22, 9, 1, 1] 31
+after [0, 5, 25, 6] 27
+GZ pitch 42
+gz [18, 21, 3] 42
+ref [10, 8, 24] 13
+before [10, 28, 4] 36
+after [12, 23, 7] 23
+B/T MAE 0.06978227932016855 0.07641143230727296
+r PSF with field stars 27 / 48
+mu_core 48 medians [19.45357635 20.00333014 19.45486258] median absolute errors [0.5057149  0.16798275]
+mu_h1 48 medians [21.9227531  21.96950308 21.86567655] median absolute errors [0.15477909 0.1485441 ]
+mu_h2 48 medians [23.29265458 23.31711272 23.07160717] median absolute errors [0.18469147 0.24759983]
+mu_h3 48 medians [24.88029226 24.88925451 24.48414226] median absolute errors [0.27693133 0.43642197]
+contrast 48 medians [1.94503151 1.57534088 1.68602598] median absolute errors [0.29609968 0.35432234]
+detail 48 medians [0.11090481 0.06139037 0.05576789] median absolute errors [0.04693458 0.05632893]

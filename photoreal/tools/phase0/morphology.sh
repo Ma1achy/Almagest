@@ -10,7 +10,7 @@ export HOME="$work" TMPDIR="$work" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
 fits="$disk/galaxy-splat-references/roman/venv/bin/python"
 mkdir -p "$work/control" "$work/results"
-git -C "$root" archive 9120b75e src data public index.html headless.html package.json tsconfig.json |
+git -C "$root" archive 49cc8fc7 src data public index.html headless.html package.json tsconfig.json |
   tar -x -C "$work/control"
 ln -s "$root/node_modules" "$work/control/node_modules"
 curl -fLsS --retry 3 https://gz2hart.s3.amazonaws.com/gz2_hart16.csv.gz -o "$work/gz.gz"
@@ -21,11 +21,18 @@ curl -fLsS --retry 3 https://www.oulu.fi/astronomy/S4G_PIPELINE4/s4g_p4_table8.d
 HASHES
 )
 "$fits" morphology_sample.py "$work"
-python3 morphology.py "$work"
-node capture.mjs "$work/control" "$work/before" --on-only
-node capture.mjs "$root" "$work/after" --on-only
-python3 morphology_report.py "$work" "$work/results" | tee "$work/results/summary.txt"
-python3 zoo_population.py "$work/gz.gz" > "$work/results/population.json"
-"$fits" cross_sky.py "$work"
-cp "$work/sky.csv" "$work/results/"
-echo "Results in $work/results"
+mkdir -p "$work/hold"/{before,after}
+"$fits" holdout.py "$work/hold"
+git show 49cc8fc7:photoreal/tools/phase0/morphology.py > "$work/control.py"
+for panel in "$work" "$work/hold"; do
+  cp "$panel/jobs.json" "$panel/before/jobs.json"
+  PYTHONPATH="$PWD" python3 "$work/control.py" "$panel"
+  mv "$panel/after/jobs.json" "$panel/before/jobs.json"
+  python3 morphology.py "$panel"
+  node capture.mjs "$work/control" "$panel/before" --on-only
+  node capture.mjs "$root" "$panel/after" --on-only
+  mkdir -p "$panel/results"
+  python3 morphology_report.py "$panel" "$panel/results" | tee "$panel/results/summary.txt"
+  python3 bar_distribution.py "$work/s4g.dat" "$panel/results/targets.csv" > "$panel/results/bars.txt"
+done
+echo "Results in $work/results and $work/hold/results"

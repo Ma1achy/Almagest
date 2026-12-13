@@ -43,7 +43,14 @@ try {
             if (flags.stellarBudget(p).bulgeLight<j.bulgeLight) lo=p.bulge;
             else hi=p.bulge;
           }
-          s.setScene({params:{bulge:p.bulge,pitchDeg:p.pitchDeg}});
+          let bar = {};
+          if (j.barPrior) {
+            const {votedBar} = await import('/src/photometric/from-votes-photometric.ts');
+            const {incidence, a2, extent} = j.barPrior;
+            bar = votedBar(p, incidence, a2, extent);
+            bar.bpPseudobulge = .46 * bar.bar;
+          }
+          s.setScene({params:{bulge:p.bulge,pitchDeg:p.pitchDeg,...bar}});
         }
         s.setInstrument({surveyPreset:j.survey,obs:{
           cameraPreset:j.camera, redshiftZ:j.z, distanceMpc:j.distance, autoExposure:false,
@@ -70,7 +77,7 @@ try {
           frames.push([t,r.b64]);
         }
         if (Math.abs(obs.distanceMpc/(1+obs.redshiftZ)**2/j.distance-1)>1e-4 || params.kpcPerUnit!==j.params.kpcPerUnit) throw Error("Scale mismatch");
-        const audit = j.bulgeLight === undefined ? {} : {spec:params,bt:flags.stellarBudget(params).bulgeLight};
+        const audit = j.bulgeLight === undefined ? {} : {spec:params,mass:flags.stellarBudget(params).stellarMass,bt:flags.stellarBudget(params).bulgeLight};
         return {frames,...audit,seeing:device.seeingFwhmArcsec,nStellar:params.nStellar,seconds,stack,backend:s.backend,seed:params.seed,bands:obs.bandIds};
       },{j:job,mode});
       const data = new Map(frames.map(([t,b])=>[t,Buffer.from(b,'base64')]));

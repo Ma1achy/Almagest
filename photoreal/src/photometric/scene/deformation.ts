@@ -154,7 +154,7 @@ export class TidalMap implements DeformationMap {
   private readonly mD: Vec3 = [0, 0, 0];
   private stretchScratch = 1;
 
-  constructor(private readonly m: TidalMapInputs) {
+  constructor(readonly m: TidalMapInputs) {
     this.scale = m.frameScale * m.simPerCanonical;
     this.tailAgeYr = Math.max(m.tailAgeYr, 0);
     this.tear2 = (TEAR_RD * m.rd) ** 2;
@@ -341,7 +341,10 @@ export function symEigen3(S: Mat3, V: Mat3, w: Float64Array): void {
     const off = S[1]! * S[1]! + S[2]! * S[2]! + S[5]! * S[5]!;
     const diag = S[0]! * S[0]! + S[4]! * S[4]! + S[8]! * S[8]!;
     if (off <= 1e-30 * Math.max(diag, 1e-300)) break;
-    for (const [p, q] of [[0, 1], [0, 2], [1, 2]] as const) {
+    // Fixed Jacobi order (0,1), (0,2), (1,2), without per-sweep arrays.
+    for (let pair = 0; pair < 3; pair++) {
+      const p = pair === 2 ? 1 : 0;
+      const q = pair === 0 ? 1 : 2;
       const apq = S[p * 3 + q]!;
       if (Math.abs(apq) < 1e-300) continue;
       const app = S[p * 4]!;
@@ -442,6 +445,16 @@ function isPositionOnly(archetype: number): boolean {
   );
 }
 
+// Reuse the polar decomposition workspace for a whole stream. Each
+// accepted column is overwritten, including the rank-two completion.
+function polarWorkspace() {
+  return {
+    F: new Float64Array(9), Ft: new Float64Array(9), FtF: new Float64Array(9),
+    U: new Float64Array(9), V: new Float64Array(9), w: new Float64Array(3),
+    sig: [0, 0, 0], sc: [0, 0, 0], ok: [false, false, false],
+  };
+}
+
 /**
  * With `rotationOnly`, J becomes scale * (the rotation of F's polar decomposition, F = R U): the
  * local turn of the flow without its stretch.
@@ -449,31 +462,28 @@ function isPositionOnly(archetype: number): boolean {
  * Clamp the singular values of F = J / scale to [DEFORM_SIGMA_MIN, DEFORM_SIGMA_MAX] in place:
  * F = U S V^T -> U clamp(S) V^T. Rank-deficient directions borrow U from the other two columns.
  */
-export function clampDeformation(J: Mat3, scale: number, rotationOnly = false): boolean {
-  const F = new Float64Array(9);
+export function clampDeformation(J: Mat3, scale: number, rotationOnly = false,
+  workspace = polarWorkspace()): boolean {
+  const { F, Ft, FtF, V, w, U, sig, sc, ok } = workspace;
   for (let k = 0; k < 9; k++) F[k] = J[k]! / scale;
-  const Ft = transpose3(F, new Float64Array(9));
-  const FtF = mul3(Ft, F, new Float64Array(9));
-  const V = new Float64Array(9);
-  const w = new Float64Array(3);
+  transpose3(F, Ft);
+  mul3(Ft, F, FtF);
   symEigen3(FtF, V, w);
-  const U = new Float64Array(9);
   // Forming FᵀF squares the condition number. Round-off in a null direction therefore
   // looks like a singular value of order sqrt(epsilon) times the largest stretch.
-  const tolerance = 1e-7 * Math.max(1, Math.sqrt(Math.max(...w)));
-  const sig = [0, 0, 0];
-  const ok = [false, false, false];
+  const tolerance = 1e-7 * Math.max(1, Math.sqrt(Math.max(w[0]!, w[1]!, w[2]!)));
+  let nOk = 0;
   for (let k = 0; k < 3; k++) {
     sig[k] = Math.sqrt(Math.max(w[k]!, 0));
-    if (sig[k]! > tolerance) {
+    ok[k] = sig[k]! > tolerance;
+    if (ok[k]) {
       for (let r = 0; r < 3; r++) {
         U[r * 3 + k] =
           (F[r * 3]! * V[k]! + F[r * 3 + 1]! * V[3 + k]! + F[r * 3 + 2]! * V[6 + k]!) / sig[k]!;
       }
-      ok[k] = true;
+      nOk++;
     }
   }
-  const nOk = ok.filter(Boolean).length;
   if (nOk < 2) {
     // Collapsed to a line or a point: no usable shape left; the caller falls back to the rigid J.
     return false;
@@ -491,7 +501,7 @@ export function clampDeformation(J: Mat3, scale: number, rotationOnly = false): 
     const m = sig.indexOf(Math.min(...sig));
     for (let r = 0; r < 3; r++) U[r * 3 + m] = -U[r * 3 + m]!;
   }
-  const sc = rotationOnly ? [1, 1, 1] : sig.map((v) => Math.min(Math.max(v, DEFORM_SIGMA_MIN), DEFORM_SIGMA_MAX));
+  for (let k = 0; k < 3; k++) sc[k] = rotationOnly ? 1 : Math.min(Math.max(sig[k]!, DEFORM_SIGMA_MIN), DEFORM_SIGMA_MAX);
   const floor = Math.max(...sc) / DEFORM_ANISOTROPY_MAX;
   for (let k = 0; k < 3; k++) sc[k] = Math.max(sc[k]!, floor);
   for (let r = 0; r < 3; r++) {
@@ -551,6 +561,7 @@ export function deformSplatRange(
   map: DeformationMap,
 ): void {
   const smp = newMapSample();
+  const workspace = polarWorkspace();
   const Rq = new Float64Array(9);
   const M = new Float64Array(9);
   const Mt = new Float64Array(9);
@@ -575,7 +586,7 @@ export function deformSplatRange(
     const rigidShape = map.kind === 'rigid' || hot || isPositionOnly(archetype) || isTurnOnly(archetype);
     if (map.kind !== 'rigid' && !hot) {
       if (isPositionOnly(archetype)) map.map(px, py, pz, true, smp); // rigid J only
-      else if (isTurnOnly(archetype) && !clampDeformation(smp.J, map.scale, true)) map.map(px, py, pz, true, smp);
+      else if (isTurnOnly(archetype) && !clampDeformation(smp.J, map.scale, true, workspace)) map.map(px, py, pz, true, smp);
     }
 
     const sx = buf[o + Word.scale]!;
@@ -598,7 +609,7 @@ export function deformSplatRange(
       continue;
     }
 
-    if (!clampDeformation(smp.J, map.scale)) map.map(px, py, pz, true, smp);
+    if (!clampDeformation(smp.J, map.scale, false, workspace)) map.map(px, py, pz, true, smp);
     // A = J R diag(s); Sigma' = A A^T.
     mul3(smp.J, Rq, M);
     for (let r = 0; r < 3; r++) {

@@ -1,6 +1,16 @@
-import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedural';
-import { CameraStarfieldRefiner } from './subsystems/camera-starfield';
+import { TidalMap, type TidalMapInputs } from './scene/deformation';
+import { buildGalaxyScene } from './scene/galaxy-spec';
+import { assembleScene, emissionSettings, emitPlacedGalaxy, generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from './procedural';
+import { buildGalaxyStructureContext } from './subsystems/galaxy-field';
+import { CameraStarfieldRefiner, joinStars, placedStars } from './subsystems/camera-starfield';
 import type { ProceduralGalaxyParams } from './types';
+
+interface CompanionJob {
+  params: ProceduralGalaxyParams;
+  settings: GalaxyEmitOverrides;
+  map: TidalMapInputs;
+  budget: number;
+}
 
 export interface PreparedScene {
   key: string;
@@ -8,12 +18,52 @@ export interface PreparedScene {
   stars?: Float32Array<ArrayBuffer>;
 }
 
-self.onmessage = (event: MessageEvent<{key: string; reuseStars: boolean; params: ProceduralGalaxyParams}>) => {
+// The renderer permits one request in flight. Warm a single helper
+// alongside the first edit, and fall back to local placement if nested
+// workers are unavailable. The integrator and assembly run exactly once.
+let companion: Worker | undefined;
+function progenitor(params: ProceduralGalaxyParams, map: Parameters<typeof emitPlacedGalaxy>[1],
+  settings: GalaxyEmitOverrides, budget: number) {
+  const data = emitPlacedGalaxy(params, map, settings);
+  const stars = placedStars(buildGalaxyStructureContext(params, false), map, budget);
+  return { data, stars };
+}
+
+async function build(params: ProceduralGalaxyParams, reuse: boolean) {
+  const worker = companion;
+  if (!worker || !params.mergerActive || reuse) return { data: generateProceduralSplats(params) };
+  const scene = buildGalaxyScene(params);
+  const [a, b] = scene.galaxies;
+  if (!a || !b || scene.galaxies.length !== 2 || !(b.map instanceof TidalMap))
+    return { data: generateProceduralSplats(params) };
+  const job: CompanionJob = {
+    params: b.spec.params, map: b.map.m, budget: params.nStellar, settings: emissionSettings(params, scene, b.spec.params),
+  };
+  const secondary = new Promise<ReturnType<typeof progenitor> | null>(resolve => {
+    const failed = (e?: Event) => {
+      e?.preventDefault();
+      worker.terminate();
+      companion = undefined;
+      resolve(null);
+    };
+    worker.onmessage = (e: MessageEvent<ReturnType<typeof progenitor>>) => resolve(e.data);
+    worker.onerror = worker.onmessageerror = failed;
+    try { worker.postMessage(job); } catch { failed(); }
+  });
+  const primary = progenitor(a.spec.params, a.map, emissionSettings(params, scene, a.spec.params), job.budget);
+  const other = await secondary ?? progenitor(b.spec.params, b.map, job.settings, job.budget);
+  return {
+    data: assembleScene(params, scene, [primary.data, other.data]),
+    stars: joinStars([primary.stars, other.stars]),
+  };
+}
+
+async function prepare(event: MessageEvent<{key: string; reuseStars: boolean; params: ProceduralGalaxyParams}>) {
   const {key, params} = event.data;
-  const data = generateProceduralSplats(params);
+  const { data, stars: placed } = await build(params, event.data.reuseStars);
   const stars = event.data.reuseStars ? undefined :
     new CameraStarfieldRefiner(false, 0, 0).setModel(
-      key, data.structureCtx, data.resolvedStarLum1e6LsunR,
+      key, data.structureCtx, data.resolvedStarLum1e6LsunR, placed,
     ).baseStars;
   // Arrays are owned by the receiving renderer after this call. Structure
   // tables use the same plain-data lookup path as the LOD worker.
@@ -21,4 +71,22 @@ self.onmessage = (event: MessageEvent<{key: string; reuseStars: boolean; params:
   const transfer = [data.splats.buffer, data.residuals.buffer];
   if (stars) transfer.push(stars.buffer);
   self.postMessage(result, {transfer});
-};
+}
+
+// Reuse the same module URL so the browser only downloads one copy of
+// the emitter tables. A named child never creates another worker.
+const childName = 'rosse-companion';
+if (self.name === childName) {
+  self.onmessage = ({ data }: MessageEvent<CompanionJob>) => {
+    const part = progenitor(data.params, new TidalMap(data.map), data.settings, data.budget);
+    self.postMessage(part, { transfer: [part.data.splats.buffer, part.data.residuals.buffer, part.stars.buf.buffer] });
+  };
+} else {
+  if (navigator.hardwareConcurrency >= 4) {
+    try {
+      companion = new Worker(self.location.href, { type: 'module', name: childName });
+      companion.onerror = e => { e.preventDefault(); companion?.terminate(); companion = undefined; };
+    } catch { /* Serial path. */ }
+  }
+  self.onmessage = prepare;
+}
