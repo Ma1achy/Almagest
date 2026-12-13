@@ -19,12 +19,15 @@ import ism_stats as S
 import windows as W
 
 # Dimensionless statistics compared with the references. Pixel-unit
-# statistics (S3.peak_lag, S6.mean_segment_px, S8.median_r_px) are recorded
-# but not ranked, because the pixel scales differ.
+# lengths and per-pixel densities (S3.peak_lag, S5.v1_at_0, S6.ridge_frac,
+# S6.mean_segment_px, S6.segments_per_1e4, S8.count_per_1e4,
+# S8.median_r_px, S10.n_per_1e4) are recorded but not ranked: the sim
+# box has no pc scale. S6.xi is ranked against the sky (reference: the
+# plane) but not against the sims (reference: B).
 RANKED = ['S1.sigma_s', 'S1.skew_s', 'S1.kurt_s', 'S1.tail_alpha', 'S2.slope_s', 'S2.slope_N', 'S2.aniso_s',
           'S3.slope', 'S4.s1_slope', 'S4.s2_mean', 'S4.s2_par_perp', 'S4.s1_aniso_mean', 'S5.v2_asym',
-          'S5.v2_dev', 'S5.v1_at_0', 'S6.ridge_frac', 'S6.r2', 'S6.xi', 'S8.porosity', 'S8.rim_contrast',
-          'S8.count_per_1e4', 'S10.beta']
+          'S5.v2_dev', 'S6.r2', 'S6.xi', 'S8.porosity', 'S8.rim_contrast', 'S10.beta']
+FLOORS = (1e-3, 1e-2, 1e-1)
 
 
 def load(dump):
@@ -77,8 +80,20 @@ def renders(maps):
             f = floor_rel(a)
             rec = dict(stage=m['stage'], pcPerPx=m['pcPerPx'], median=float(np.median(a)))
             if m['pose'].startswith('faceon_10pc'):
-                hp = highpass(np.maximum(a, f), 50)
-                rec['S_highpass500pc'] = S.s_vector(hp, apodise=True)
+                med = float(np.median(a[a > 0]))
+                rec['gap_frac'] = float((a < 0.1 * med).mean())
+                rec['zero_frac'] = float((a <= 0).mean())
+                # Floors 1e-3 .. 1e-1 of the median before logs: rank only what does not move.
+                byfloor = []
+                for k in FLOORS:
+                    hp = highpass(np.maximum(a, k * med), 50)
+                    v = S.s_vector(hp, apodise=True)
+                    l = np.log(hp)
+                    v['S1.p_width'] = float(0.5 * (np.percentile(l, 84) - np.percentile(l, 16)))
+                    byfloor.append(v)
+                rec['S_highpass500pc'] = byfloor[0]
+                rec['floor_spread'] = {key: float(max(v[key] for v in byfloor) - min(v[key] for v in byfloor))
+                                       for key in byfloor[0] if all(np.isfinite(v[key]) for v in byfloor)}
             if m['pose'] == 'faceon_25pc' and m['stage'] == 'tauV':
                 rec['stationarity_1kpc'] = patches(a, 40, 0.05)
                 ys, xs = np.nonzero(a > 0.05)
@@ -94,6 +109,8 @@ def renders(maps):
             out['inside'][m['pose']] = dict(median=float(np.median(a)), S_detrended=S.s_vector(S.detrend_rows(a)))
         elif m['scene'] == 'milky-way-like':
             w = next(x for x in W.windows() if x['name'] == m['pose'])
+            out['earth_zero_frac'] = out.get('earth_zero_frac', {})
+            out['earth_zero_frac'][f"{m['pose']}_{m['stage']}"] = float((a <= 0).mean())
             img = S.smooth(a, W.beam_sigma_px())
             rec = W.window_stats(img, w, floor=1e-4 if m['stage'] == 'tauV' else floor_rel(img))
             out['earth'].setdefault(m['pose'], {})[m['stage']] = rec
@@ -117,16 +134,21 @@ def compare(r, sims, sky):
     # (a) External disc, 10 pc patches (texture only) against the stationary MHD boxes.
     proj = [a for b in sims['boxes'] for a in b['axes']]
     for k in RANKED:
+        if k == 'S6.xi':
+            continue
         ref = np.array([p[k] if k != 'S6.xi' else p.get('S6.xi_B') for p in proj], dtype=object)
         ref = np.array([x for x in ref if x is not None], np.float64)
         ref = ref[np.isfinite(ref)]
-        vals = [d['tauV']['S_highpass500pc'].get(k) for p, d in r['external'].items() if p.startswith('faceon_10pc')]
+        recs = [d['tauV'] for p, d in r['external'].items() if p.startswith('faceon_10pc')]
+        vals = [x['S_highpass500pc'].get(k) for x in recs]
         vals = [v for v in vals if v is not None and np.isfinite(v)]
         if not vals or ref.size < 2:
             continue
         mu, sd = float(ref.mean()), float(ref.std(ddof=1))
+        spread = max(x['floor_spread'].get(k, np.inf) for x in recs)
         rows.append(dict(ref='sim MHD_256 (9 projections)', stat=k, render=float(np.median(vals)), ref_mean=mu, ref_sd=sd,
-                         z=z(float(np.median(vals)), mu, sd)))
+                         z=z(float(np.median(vals)), mu, sd), floor_spread=spread,
+                         ranked=bool(spread < 0.5 * sd or spread < 0.25 * abs(float(np.median(vals)) - mu))))
     # (b) Earth view: windows on the Milky Way stand-in against Planck / Finkbeiner.
     for tag, key in (('tauV', 'dust_tauV'), ('lineHa', 'halpha')):
         skyw = {w['window']: w for w in sky[key]}
@@ -150,9 +172,10 @@ def compare(r, sims, sky):
                 k_n = len(vals)
                 stat = {'median': 'ln median tau_V', 'cosecant': 'd ln median / d|b| (per deg)'}.get(k, k)
                 mu, sd = float(ref.mean()), float(ref.std(ddof=1))
+                # The render line tap is unattenuated and the sky map is not: record, do not rank.
                 rows.append(dict(ref=f'sky {tag} |b| {band} ({ref.size} windows; render {k_n})', stat=stat, render=float(np.median(vals)),
-                                 ref_mean=mu, ref_sd=sd, z=z(float(np.median(vals)), mu, sd)))
-    rows.sort(key=lambda x: -abs(x['z']) if x['z'] is not None else 0)
+                                 ref_mean=mu, ref_sd=sd, z=z(float(np.median(vals)), mu, sd), ranked=tag == 'tauV'))
+    rows.sort(key=lambda x: (not x['ranked'], -abs(x['z']) if x['z'] is not None else 0))
     return rows
 
 
@@ -172,10 +195,10 @@ def main():
         f.write('\n')
     rows = compare(r, sims, sky)
     with open(os.path.join(W.REF, 'baseline-compare.json'), 'w') as f:
-        json.dump(S.to_jsonable(dict(provenance=dict(prov, method='z = (median render value over poses - ref mean) / ref sd; sd is the scatter across projections (sims) or across the 12 windows of a latitude band (sky); detrended maps; ranked by |z|'), rows=rows)), f, indent=1)
+        json.dump(S.to_jsonable(dict(provenance=dict(prov, method='z = (median render value over poses - ref mean) / ref sd; ranked: sim rows whose value moves across log floors 1e-3..1e-1 of the median by < 0.5 sd or < 0.25 of the offset, and sky tau_V rows; lineHa rows are recorded only (unattenuated render tap against observed H-alpha); sd is the scatter across projections (sims) or across the 12 windows of a latitude band (sky); detrended maps; ranked by |z|'), rows=rows)), f, indent=1)
         f.write('\n')
-    for x in rows[:25]:
-        print(f"{x['ref']:<34} {x['stat']:<30} render {x['render']:9.3f}  ref {x['ref_mean']:9.3f} ± {x['ref_sd']:.3f}  z {x['z'] if x['z'] is None else round(x['z'], 1)}")
+    for x in rows:
+        print(f"{'R' if x['ranked'] else '-'} {x['ref']:<44} {x['stat']:<30} render {x['render']:9.3f}  ref {x['ref_mean']:9.3f} ± {x['ref_sd']:.3f}  z {x['z'] if x['z'] is None else round(x['z'], 1)}")
 
 
 if __name__ == '__main__':

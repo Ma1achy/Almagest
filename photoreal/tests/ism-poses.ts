@@ -1,7 +1,8 @@
 // Standard poses for the ISM statistics baseline (DESIGN §2.1, §6 P0).
 // Every pose names its galaxy explicitly, so the baseline does not move
 // when the page default changes. The Earth view uses MILKY_WAY_LIKE until
-// arch/milky-way lands; then point EARTH_SCENE at its preset (one line).
+// arch/milky-way lands; then point EARTH_SCENE at its preset and set
+// EARTH_KPC_PER_UNIT (hence SUN_POS and SUN_NEAR_CLIP) and R0, z_sun from it.
 import { readFileSync } from 'node:fs';
 
 // Read, not imported: Playwright's Node loader rejects bare JSON imports.
@@ -19,21 +20,21 @@ export const SPIRAL_KPC_PER_UNIT = 4.737963903587083;
 // A literature Milky Way stand-in on the 'barred' preset, independent of
 // arch/milky-way. Disc scale length 2.6 kpc (Bland-Hawthorn & Gerhard
 // 2016, arXiv:1602.07702) sets kpcPerUnit = 2.6 / SCENE_RD; R0 = 8.2 kpc
-// and z_sun = 21 pc are from the same review. Bar angle 27 deg, pitch
+// and z_sun = 25 pc are from the same review. Bar angle 27 deg, pitch
 // 12 deg and L_r ~ 5e10 Lsun are round literature values, not fits.
-const KPC_PER_UNIT = 2.6 / 0.55;
+export const EARTH_KPC_PER_UNIT = 2.6 / 0.55;
 export const MILKY_WAY_LIKE: Scene = {
   preset: 'barred',
   params: {
-    seed: 1952, kpcPerUnit: KPC_PER_UNIT, arms: 2, pitchDeg: 12, barAngleDeg: 27,
+    seed: 1952, kpcPerUnit: EARTH_KPC_PER_UNIT, arms: 2, pitchDeg: 12, barAngleDeg: 27,
     intrinsicLum1e6LsunR: 50000,
   },
 };
 export const EARTH_SCENE: Scene = MILKY_WAY_LIKE;
 /** The Sun on +x of the galaxy, looking in towards l = 0 along -x. */
-export const SUN_POS: [number, number, number] = [8.2 / KPC_PER_UNIT, 0, 0.021 / KPC_PER_UNIT];
+export const SUN_POS: [number, number, number] = [8.2 / EARTH_KPC_PER_UNIT, 0, 0.025 / EARTH_KPC_PER_UNIT];
 /** Near clip in scene units (about 10 pc): keeps the local column. */
-export const SUN_NEAR_CLIP = 0.01 / KPC_PER_UNIT;
+export const SUN_NEAR_CLIP = 0.01 / EARTH_KPC_PER_UNIT;
 
 export const OBS_LINEAR = {
   autoExposure: false, freezeDetectorNoise: true, motionBlurStrength: 0, displayGainMult: 1,

@@ -20,11 +20,14 @@ async function boot(page: Page, scene: Scene) {
 
 type Read = { stage: string; width: number; height: number; pixelScaleArcsec?: number };
 
+// Frames to let the catalogue and LOD settle before each readback.
+const SETTLE = Number(process.env.ISM_SETTLE_FRAMES ?? 30);
+
 async function read(page: Page, r: Read): Promise<Float32Array> {
-  const b64 = await page.evaluate(async (opts) => {
-    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+  const b64 = await page.evaluate(async ([opts, settle]) => {
+    for (let i = 0; i < settle; i++) await new Promise(requestAnimationFrame);
     return (await window.__galaxyViewer!.renderSceneLinearB64(opts as never)).b64;
-  }, r);
+  }, [r, SETTLE] as const);
   const buf = Buffer.from(b64, 'base64');
   return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
 }
