@@ -228,7 +228,8 @@ test('default field contains the HDF population in the linear F606W scene', asyn
   });
   // Metcalfe et al. Table 10. Allow for blending, dust and field variance.
   const expected = result.deg2 * 1313400;
-  expect(expected).toBeCloseTo(585, -1);
+  // The default G2 size law changes the angular area at fixed scene zoom.
+  expect(expected).toBeCloseTo(603, -1);
   expect(result.peaks / expected).toBeGreaterThan(0.8);
   expect(result.peaks / expected).toBeLessThan(1.2);
   expect(result.close).toBeGreaterThan(result.far + 0.1);

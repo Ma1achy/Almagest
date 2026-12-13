@@ -807,6 +807,22 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(volU[44]! + volU[45]! + volU[46]!).toBeGreaterThan(0); // positive calibrated nMgy/ref-px irradiance
   });
 
+  it('requires actual young anchors for nuclear scattering even in a knot-rich bar', () => {
+    const p = { ...PRESETS.barred, knots: 1 };
+    const ctx = buildGalaxyStructureContext(p);
+    const compiler = new VolumetricLightingCompiler();
+    const obs = makeTestObs();
+    const lut = compileBandLut(obs).lut;
+    const camera = defaultCamera(512, 512);
+    compiler.setModelAnchors('empty', ctx);
+    // Only the central bulge and both bar ends are present.
+    const lights = compiler.compile(p, ctx, camera, obs, lut);
+    expect(lights[11]).toBe(3);
+    for (const offset of [48, 56]) {
+      expect(Math.hypot(lights[offset]!, lights[offset + 1]!)).toBeCloseTo(barTipRadius(ctx));
+    }
+  });
+
   it('ignores legacy preview grain strengths', () => {
     const camera = defaultCamera(512, 512);
     const observation = makeTestObs();

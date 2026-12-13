@@ -250,6 +250,9 @@ select:focus-visible, summary:focus-visible, label:focus-visible {
 
 #help-dialog::backdrop { background: #000a; }
 .help-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.credits { margin-top: 16px; border-top: var(--hairline); font-size: 13px; line-height: 1.5; }
+.credits h3 { margin: 12px 0 4px; font-size: 14px; }
+.credits a { color: inherit; text-underline-offset: 2px; }
 .help-header h2 { margin: 0; font-size: 17px; }
 #controls-hint { color: var(--muted); line-height: 1.55; }
 .shortcut-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 12px; margin: 12px 0 0; font-size: 13px; }

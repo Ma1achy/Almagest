@@ -245,3 +245,48 @@ it('builds a coherent outer m=1 response outside the narrow arm streams', () => 
   }
   expect(amplitude(.55)).toBeGreaterThan(amplitude(0) + .08);
 });
+
+it('depletes the unresolved young field inside a strong bar and populates both hooks', () => {
+  for (const winding of [-1, 1] as const) {
+    const p = { ...PRESETS.barred, winding, barAngleDeg: 0, enableFractalDust: false };
+    let inner = 0, field = 0, bar = 0;
+    const ends = [0, 0];
+    for (const [key, [x, y, , lum]] of catalogue(p)) {
+      const component = Math.floor(key / 1e7);
+      if (component === SplatComponent.DISC && key % 5 === 3) {
+        field += lum!;
+        if (Math.hypot(x!, y!) < .6 * p.barLen) inner += lum!;
+      }
+      if (component === SplatComponent.BAR) {
+        bar += lum!;
+        const side = Math.sign(x!);
+        if (side * y! * winding > .14 * p.barLen && Math.abs(x!) > .9 * p.barLen) {
+          const k = side > 0 ? 0 : 1;
+          ends[k]! += lum!;
+        }
+      }
+    }
+    expect(inner / field).toBeLessThan(.06);
+    expect(Math.min(...ends) / bar).toBeGreaterThan(.025);
+  }
+});
+
+it('keeps compact knots and a broad underlying stream just beyond each bar end', () => {
+  const p = {...PRESETS.barred, seed: 1269899, barAngleDeg: 0};
+  const {splats} = generateProceduralSplats(p);
+  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+  const compact = [0, 0], broad = [0, 0];
+  for (let i = 0; i < splats.length; i += 16) {
+    const id = words[i + Word.seed_id]!;
+    if (id < 400000 || id >= 410000 || id % 10 !== 6) continue;
+    const r = Math.hypot(splats[i]!, splats[i+1]!);
+    if (r < p.barLen || r > 1.35 * p.barLen) continue;
+    const side = splats[i]! > 0 ? 1 : 0;
+    const major = splats[i + Word.scale]!;
+    const vertical = splats[i + Word.scale + 2]!;
+    if (major < .06 && vertical < .025) compact[side]!++;
+    if (major > .10 && vertical > .04) broad[side]!++;
+  }
+  expect(Math.min(...compact)).toBeGreaterThan(1);
+  expect(Math.min(...broad)).toBeGreaterThan(5);
+});

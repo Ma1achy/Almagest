@@ -436,9 +436,9 @@ export function generateGalaxySplats(
   const gas = ctx.gas;
   const annuli = new Float64Array(gas ? bins : 0);
   let moment = 0, thinLight = 0;
-  // Camera refinement samples the same field stars. Restore their share
-  // at the actual field positions for both heating and vertical equilibrium.
-  const restoreField = gas && fieldSlot && light.field > 0 ? light.resolved / light.field : 0;
+  // Restore the resolved fraction at its parent field slots. The
+  // radial population gradient also applies to the heating sources.
+  const restoreField = fieldSlot && light.field > 0 ? light.resolved / light.field : 0;
   let totalBolStellar = 0;
   for (let i = 0; i < writer.count; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS;
@@ -482,7 +482,7 @@ export function generateGalaxySplats(
       t.vertical = solveVertical(gas.model, t.profiles, moment / thinLight * gas.kpcPerUnit * 1000);
       gas.referenceDensity = gas.dustRho(SCENE_RD, 0, 0);
     }
-    // The reserved resolved-star luminosity has no macro position.
+    // Tiny budgets can lack field slots for the reserved stars.
     // Integrate its exponential disc prior instead of putting it at R=0.
     const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
     t.rings.forEach((a, i) => { annuli[i]! += reserved * (tail(a.lo) - (i + 1 === bins ? 0 : tail(a.hi))); });

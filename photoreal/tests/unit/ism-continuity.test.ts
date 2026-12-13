@@ -45,13 +45,13 @@ function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {
 }
 
 describe('gas-backed catalogue', () => {
-  it('requires nuclear activity for the two young bar lights', () => {
+  it('never invents nuclear sources from bar or ring strength', () => {
     const obs = makeDefaultObs();
     const { lut } = compileBandLut(obs);
     function lights(nuclearRing: number) {
       const params = { ...p, nuclearRing };
       const ctx = build(params);
-      // No catalogue anchors here. Vary only the synthetic nuclear pair.
+      // Without catalogue anchors even an active ring has no young point sources.
       const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs, lut);
       return Array.from({ length: u[11]! }, (_, i) => {
         const k = 40 + i * 8;
@@ -59,7 +59,7 @@ describe('gas-backed catalogue', () => {
       }).filter(r => r > 0 && r < .15).length;
     }
     expect(lights(0)).toBe(0);
-    expect(lights(.5)).toBe(2);
+    expect(lights(.5)).toBe(0);
   });
 
   it('keeps a declining optical dust profile and closes the energy budget', () => {
@@ -179,8 +179,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', '6ba66e63e62aae228e873204a8be6deb552b2b775dd443fc0f968efaadd7a73a'],
-    ['barred', '17b4a3db3df0b67e460c2d118dda283cdaad1bda50588c61ec876a5068ad1b9a'],
+    ['spiral', '5f02b4c539604983a4fb0e7a6f2a1521c14398a8d2240572fe30cb0e6ff8a2c0'],
+    ['barred', '55325f6f104849d5b2b1f3a48f61c63a001069e5df8adcd308a231c7e67a190c'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

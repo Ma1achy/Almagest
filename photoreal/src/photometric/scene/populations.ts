@@ -66,7 +66,10 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const recent = duty * Math.min(disc * .32, budget.recentLight + disc * .16 * Math.max(0, activity - budget.activity));
   // The camera samples just the bright tail of the field population.
   // Its unresolved members retain the same effective spectrum in the disc.
-  const fieldDisc = Math.min(.21, .032 + .155 * activity ** .85 + .022 * (1 - p.bulge));
+  // Bar shear reduces the share of recently dispersed stars. Return
+  // the light to the mass-bearing population before splitting the LF.
+  const trapped = smoothstep01(.1, .9, p.bar) * (1 - ctx.wEllip);
+  const fieldDisc = Math.min(.21, .032 + (.155 - .055 * trapped) * activity ** .85 + .022 * (1 - p.bulge));
   const field = p.scaffoldOnly ? 0 : disc * (1 - ctx.wEllip) *
     (fieldDisc - (resolved > 0 ? brightTail(activity) : 0));
   const fieldAge = 9.9 * ctx.wEllip + (1 - ctx.wEllip) * (9.45 - .65 * activity);

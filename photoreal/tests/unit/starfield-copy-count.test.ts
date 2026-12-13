@@ -44,3 +44,25 @@ it('marks a changed partial cell prefix for reupload and reuses identical prefix
   expect(capture(initialCount + 1).splatsChanged).toBe(false);
   expect(capture(initialCount)).toMatchObject({ dynamicPrimCount: initialCount, splatsChanged: true });
 });
+
+it('reuses only seed variates across tier, population and geometry edits', () => {
+  const refiner = new CameraStarfieldRefiner();
+  function render(seed: number, bar: number, tier: 'desktop_96k' | 'laptop_32k') {
+    const model = generateProceduralSplats({
+      ...PRESETS.barred, seed, bar, qualityTier: tier, knots: .3 + .5 * bar,
+    });
+    const {baseStars} = refiner.setModel(JSON.stringify([seed, bar, tier]),
+      model.structureCtx, model.resolvedStarLum1e6LsunR);
+    return Buffer.from(baseStars.buffer, baseStars.byteOffset, baseStars.byteLength);
+  }
+  const small = render(1749, .3, 'laptop_32k');
+  const large = render(1749, .8, 'desktop_96k');
+  expect(large.length).toBeGreaterThan(small.length);
+  expect(small.equals(render(1749, .3, 'laptop_32k'))).toBe(true);
+  const edited = render(1749, .3, 'desktop_96k');
+  expect(large.equals(edited)).toBe(false);
+  // Evict both cached seeds, then compare the cold draw byte for byte.
+  render(1750, .3, 'laptop_32k');
+  render(1751, .3, 'laptop_32k');
+  expect(large.equals(render(1749, .8, 'desktop_96k'))).toBe(true);
+});

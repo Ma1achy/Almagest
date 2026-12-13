@@ -1,4 +1,4 @@
-import { maxPhysicalStarLum1e6LsunR, sampleStarPowerLawLf } from '../scene/stellar-luminosity';
+import { relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
 import { localDust } from '../physics/gas/gas-field';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
 import {
@@ -489,6 +489,43 @@ let baseStarScratchCap = 0;
 let baseStarF32 = new Float32Array(0);
 const BASE_STAR_STRIDE = 8;
 
+// Seed-only variates survive geometry, gas and population edits. Keep
+// doubles through normalization so warm and cold catalogues pack alike.
+// Cache at most two prefixes (the two progenitors of an interacting pair).
+const DRAW_STRIDE = 9;
+const drawCache = new Map<number, Float64Array>();
+function baseDraws(seed: number, count: number) {
+  const prior = drawCache.get(seed);
+  const size = count * DRAW_STRIDE;
+  if (prior && prior.length >= size) return prior;
+  const data = new Float64Array(size);
+  if (prior) data.set(prior);
+  for (let i = (prior?.length ?? 0) / DRAW_STRIDE; i < count; i++) {
+    const [h0, h1, h2, h3] = pcg4d(seed, STREAM_OCTREE_BASE, i, 0);
+    const [h4, h5, h6, h7] = pcg4d(seed, STREAM_OCTREE_BASE, i, 1);
+    const u0 = u32ToF01(h0);
+    const u1 = Math.max(u32ToF01(h1), 1e-6);
+    const u2 = Math.max(u32ToF01(h2), 1e-6);
+    const u3 = u32ToF01(h3);
+    const g1 = boxMullerF32(Math.max(u32ToF01(h4), 1e-6), u32ToF01(h5));
+    const g2 = boxMullerF32(Math.max(u32ToF01(h6), 1e-6), u32ToF01(h7));
+
+    const j = i * DRAW_STRIDE;
+    data[j] = u0;
+    data[j+1] = u1;
+    data[j+2] = u2;
+    data[j+3] = u3;
+    data[j+4] = g1;
+    data[j+5] = g2;
+    data[j+6] = relativeStarLuminosity(u32ToF01(h2 ^ h6));
+    data[j+7] = u32ToF01(h0 ^ h5);
+    data[j+8] = -(Math.log(u1) + Math.log(u2));
+  }
+  if (!prior && drawCache.size === 2) drawCache.delete(drawCache.keys().next().value!);
+  drawCache.set(seed, data);
+  return data;
+}
+
 function ensureBaseStarScratch(n: number): Float32Array {
   if (n > baseStarScratchCap) {
     baseStarScratchCap = Math.max(n, 24576);
@@ -552,6 +589,7 @@ function generateBaseStars(
     cos: Math.cos(hub.tangentAngle), sin: Math.sin(hub.tangentAngle),
   }));
   const scratch = ensureBaseStarScratch(nStars);
+  const draws = baseDraws(seed, nStars);
   let wSum = 0;
 
   const sep = p.mergerSep ?? 0;
@@ -560,17 +598,16 @@ function generateBaseStars(
   const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
   const polar = Math.min(Math.max(p.polarRing ?? 0, 0), 1.0);
   const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.0);
+  const aBlend = Math.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
+  const aPos = smoothstep01(0, .55, p.armStrength) * smoothstep01(0, 1, p.arms);
+  const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
   const haloShare = ctx.wEllip * (1 - .45 * polar);
 
   for (let i = 0; i < nStars; i++) {
-    const [h0, h1, h2, h3] = pcg4d(seed, STREAM_OCTREE_BASE, i, 0);
-    const [h4, h5, h6, h7] = pcg4d(seed, STREAM_OCTREE_BASE, i, 1);
-    const u0 = u32ToF01(h0);
-    const u1 = Math.max(u32ToF01(h1), 1e-6);
-    const u2 = Math.max(u32ToF01(h2), 1e-6);
-    const u3 = u32ToF01(h3);
-    const g1 = boxMullerF32(Math.max(u32ToF01(h4), 1e-6), u32ToF01(h5));
-    const g2 = boxMullerF32(Math.max(u32ToF01(h6), 1e-6), u32ToF01(h7));
+    const j = i * DRAW_STRIDE;
+    const u0 = draws[j]!, u1 = draws[j+1]!, u2 = draws[j+2]!, u3 = draws[j+3]!;
+    const g1 = draws[j+4]!, g2 = draws[j+5]!, relative = draws[j+6]!;
+    const uHr = draws[j+7]!, radial = draws[j+8]!;
 
     let x = 0;
     let y = 0;
@@ -594,7 +631,7 @@ function generateBaseStars(
       z = lz;
       age = 9.82 + 0.28 * u3;
       logZ = -.25 - .4 * u1;
-      w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
+      w = maxPhysicalStarLum1e6LsunR(age) * relative;
       comp = SplatComponent.HALO;
     } else {
       const uSub = (u0 - haloShare) / Math.max(1.0 - haloShare, 1e-5);
@@ -628,7 +665,7 @@ function generateBaseStars(
         }
         z = g2 * 0.024;
         logZ = -0.25;
-        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
+        w = maxPhysicalStarLum1e6LsunR(age) * relative;
         comp = SplatComponent.RING;
       } else if (sepShare > 1e-4 && uSub < collShare + sepShare) {
         const sepSafe = Math.max(sep, 0.35);
@@ -659,7 +696,7 @@ function generateBaseStars(
           z = cz + Math.sin(tiltC) * ly + Math.cos(tiltC) * lz;
           age = 6.7 + 2.6 * u2;
         }
-        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
+        w = maxPhysicalStarLum1e6LsunR(age) * relative;
       } else if (polarShare > 1e-4 && uSub < collShare + sepShare + polarShare) {
         const tilt = ((p.polarTiltDeg ?? 84) * Math.PI) / 180;
         const r = 1.48 + 0.86 * u2;
@@ -672,19 +709,17 @@ function generateBaseStars(
         z = Math.sin(tilt) * ly + Math.cos(tilt) * lz;
         age = 6.8 + 1.8 * u3;
         logZ = -0.35;
-        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age);
+        w = maxPhysicalStarLum1e6LsunR(age) * relative;
         comp = SplatComponent.RING;
       } else {
-        let r = Math.min(-(Math.log(u1) + Math.log(u2)) * (ctx.potential ? SCENE_RD : 0.56), 4.4);
+        let r = Math.min(radial * (ctx.potential ? SCENE_RD : 0.56), 4.4);
         let phi = 2 * Math.PI * u3;
-        const aBlend = Math.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
-        const aPos = smoothstep01(0, .55, p.armStrength) * smoothstep01(0, 1, p.arms);
         let inArm = false;
         let usedHubPos = false;
 
-        const cohort = associationClock(seed, i, time);
-        if ((p.irregularMode ?? 0) < .35 && i % 100 < 64) {
-          const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
+        const cohort = (p.irregularMode ?? 0) < .35 && i % 100 < 64
+          ? associationClock(seed, i, time) : null;
+        if (cohort) {
           if (i % 100 < 44 && ctx.sfComplexes.length > 0) {
             // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
             const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
@@ -714,7 +749,7 @@ function generateBaseStars(
           } else {
             // Shifted Freeman (1970) exponential disc Gamma(2, 0.52) starting smoothly at rMin:
             // eliminates Math.max(rMin, r) boundary ring at r=0.16 while keeping true inner-disc concentration!
-            r = rMin + Math.min(-(Math.log(u1) + Math.log(u2)) * 0.52, 3.55 - Math.min(rMin, 2.5));
+            r = rMin + Math.min(radial * 0.52, 3.55 - Math.min(rMin, 2.5));
             const m = Math.max(1, Math.min(p.arms, ctx.arms.length));
             const floor = Math.floor(m);
             const armK = Math.floor(u0 * floor);
@@ -759,11 +794,10 @@ function generateBaseStars(
           u0,
         );
         logZ = baseZ;
-        const uHr = u32ToF01(h0 ^ h5);
         // Short-lived (<25 Myr) sapphire OB supergiants stay strictly confined to spiral arms (<1% inter-arm runaways),
         // while phase-mixed (150 Myr - 1.2 Gyr) warm-white/golden A/F & red-clump giants populate the whole thin disc!
         const youngGate = knotsCont * qGate * (inArm ? aPos : .012);
-        const association = inArm && uHr < .58;
+        const association = cohort && uHr < .58;
         if (comp === SplatComponent.BAR) age = 9.45 + .55 * uHr;
         else if (association) age = 6 + Math.log10(1 + cohort.ageMyr);
         else age = Math.min(baseAge, 8.24 + 1.72 * uHr);
@@ -780,7 +814,7 @@ function generateBaseStars(
         }
 
         const barGap = comp === SplatComponent.DISC ? evalBarSweptGap(ctx, x, y) : 1.0;
-        w = sampleStarPowerLawLf(u32ToF01(h2 ^ h6), age) * (1.0 + 0.35 * aBlend * (inArm ? 1 : 0)) * barGap;
+        w = (maxPhysicalStarLum1e6LsunR(age) * relative) * (1.0 + 0.35 * aBlend * (inArm ? 1 : 0)) * barGap;
         if (association) w *= youngGate * cohort.weight * 4;
       }
     }

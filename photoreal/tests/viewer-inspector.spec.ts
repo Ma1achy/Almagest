@@ -50,6 +50,9 @@ test('organises settings, searches hidden controls and preserves viewer actions'
 
   await page.keyboard.press('Shift+Slash');
   await expect(page.getByRole('dialog')).toBeVisible();
+  const credits = page.getByRole('dialog').getByRole('region', {name: 'Credits'});
+  await expect(credits.getByText('MaStar population models')).toBeVisible();
+  await expect(credits.getByText('CC BY 4.0')).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
   await controls.getByRole('button', { name: 'Close settings' }).click();
