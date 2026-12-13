@@ -646,18 +646,32 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   let eye = camera_eye_world_3d(obs);
                   let world = eye + d_gal_hat * range;
                   let seed = phase_from_seed_u32(obs.counts_pad.y);
-                  // Stretch the column along the flow. Independent long waves
-                  // displace its mid-surface so the two faces are asymmetric.
-                  let flow = vec2f(.67*world.x+.38*world.y,.93*world.y-.56*world.x);
+                  // Stretch the column along the local flow. Backtrace a third
+                  // of the face-on differential rotation: the strain of one
+                  // eddy turnover, not of the arm, about 2.2:1 along a
+                  // trailing spiral. A fixed galaxy-wide stretch instead lies
+                  // along some sightlines, whose eddies then fan out from
+                  // their vanishing points, and straight rays now curve
+                  // through the periodic box.
+                  let r2 = dot(world.xy, world.xy);
+                  let turn = -.39 * u_vol.dust_winding * log(.024 + r2);
+                  let cs = vec2f(cos(turn), sin(turn));
+                  let flow = 1.13 * (world.x * cs + world.y * vec2f(-cs.y, cs.x));
+                  // Independent long waves displace the mid-surface so the
+                  // two faces are asymmetric.
                   let warp = .008*sin(34.*flow.x+seed.x) + .004*sin(63.*flow.y+seed.y);
-                  // Keep the vertical scale between the two flow scales. Tilt
-                  // two grids independently so neither repeats vertical columns
-                  // when a grazing sightline crosses several packet shells.
-                  let stream = vec3f(.9*flow.x,1.42*flow.y,1.08*(world.z+warp));
+                  // The shear shortens eddies across the flow. Stratification
+                  // bounds their height at least as much, so a sightline along
+                  // the flow does not see columns taller than they are wide.
+                  let strain = .78 * r2 / (.024 + r2);
+                  let stretch = .5 * (strain + sqrt(4. + strain * strain));
+                  let stream = vec3f(flow,1.13*stretch*(world.z+warp));
                   let p = .6666667 * (stream.x + stream.y + stream.z) - stream;
                   let q = .6666667 * (stream.x - stream.y + stream.z) * vec3f(1.,-1.,1.) - stream;
-                  let large = column_sample(p / .18 + seed, stream_pitch / .18, .72);
-                  let folds = column_sample(q.yzx / .096 + seed.zxy, stream_pitch / .096, .72);
+                  // Filter at the largest stretch.
+                  let sheared = stream_pitch * stretch / 1.6;
+                  let large = column_sample(p / .18 + seed, sheared / .18, .72);
+                  let folds = column_sample(q.yzx / .096 + seed.zxy, sheared / .096, .72);
 
                   // Continue the packet's k^-5/3 cascade below the 64^3 mesh.
                   // Split log variance at a twelvefold scale ratio and filter

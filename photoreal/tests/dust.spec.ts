@@ -85,8 +85,14 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
       centre: centreSum / (410 * 14),
     };
   }, png.toString('base64'));
+  // This pose looks at the galactic centre. Dust off the plane is now
+  // sheared along the flow and flattened, so dy > dx (1.24).
+  // The ESO/S. Brunier panorama (eso0932a, CC BY 4.0) reprojected to the
+  // same field gives 1.02 unblurred, dominated by resolved stars this
+  // view still lacks, and 1.21-1.35 once a 4 px blur removes them.
+  // Vertical columns give dy < dx; the lower bound is unchanged.
   expect(ratio).toBeGreaterThanOrEqual(0.95);
-  expect(ratio).toBeLessThanOrEqual(1.1);
+  expect(ratio).toBeLessThanOrEqual(1.3);
   // At this 68 degree field the two strips span ±5.4 and ±1.1
   // degrees. Require an extended foreground as well as a denser
   // midplane. A thin opaque line cannot satisfy the broad median.
@@ -98,6 +104,84 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
   // Keep the centre anchor and the same six-code tolerance on both.
   expect(Math.abs(band - 124)).toBeLessThan(6);
   expect(Math.abs(centre - 70.1)).toBeLessThan(6);
+});
+
+// Looking along the plane from inside the disc, the sheared and stratified
+// ISM is flattened: eddies are narrower vertically than along the flow.
+// Measure the projected column, independent of stars and exposure.
+test('flattens inside-disc dust along the plane, without columns', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.goto('/');
+  await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 90000});
+  const ratios = await page.evaluate(async () => {
+    const viewer = window.__galaxyViewer!;
+    viewer.setGuiVisible(false);
+    viewer.setPreset('spiral');
+    viewer.setCameraMode('fly');
+    const width = 480, height = 320, fov = 68;
+    const result: Record<string, number> = {};
+    // Galactic longitude 0 looks at the centre along -x.
+    for (const l of [0, 180, 90, 270]) {
+      const c = Math.cos(l * Math.PI / 180), s = Math.sin(l * Math.PI / 180);
+      // Rows of R_cam: right, down, back. Level horizon, forward (-c, -s, 0).
+      const m = [s, -c, 0, 0, 0, -1, c, s, 0];
+      const tr = m[0]! + m[4]! + m[8]!;
+      let q: [number, number, number, number];
+      if (tr > 0) {
+        const k = 2 * Math.sqrt(tr + 1);
+        q = [(m[7]! - m[5]!) / k, (m[2]! - m[6]!) / k, (m[3]! - m[1]!) / k, k / 4];
+      } else if (m[0]! > m[8]!) {
+        const k = 2 * Math.sqrt(1 + m[0]! - m[4]! - m[8]!);
+        q = [k / 4, (m[1]! + m[3]!) / k, (m[2]! + m[6]!) / k, (m[7]! - m[5]!) / k];
+      } else {
+        const k = 2 * Math.sqrt(1 + m[8]! - m[0]! - m[4]!);
+        q = [(m[2]! + m[6]!) / k, (m[5]! + m[7]!) / k, k / 4, (m[3]! - m[1]!) / k];
+      }
+      viewer.setCamera({ flyPos: [1.9, 0, 0.012], flyQuat: q, flyBankRad: 0, fovYDeg: fov });
+      for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+      const tau = await viewer.renderSceneLinear({ width, height, stage: 'tauV' });
+      // High-pass log column: subtract a 6 px Gaussian to remove the layer.
+      const g = Float64Array.from(tau, v => Math.log(Math.max(v, 1e-4)));
+      const r = 6, k = Array.from({ length: 6 * r + 1 }, (_, i) => Math.exp(-.5 * ((i - 3 * r) / r) ** 2));
+      const norm = k.reduce((a, b) => a + b);
+      const blur = (src: Float64Array, dx: number, dy: number) => Float64Array.from(src, (_, i) => {
+        const x = i % width, y = (i - x) / width;
+        let sum = 0;
+        for (let j = 0; j < k.length; j++) {
+          const xx = Math.min(width - 1, Math.max(0, x + dx * (j - 3 * r)));
+          const yy = Math.min(height - 1, Math.max(0, y + dy * (j - 3 * r)));
+          sum += k[j]! * src[yy * width + xx]!;
+        }
+        return sum / norm;
+      });
+      const smooth = blur(blur(g, 1, 0), 0, 1);
+      const f = 0.5 * height / Math.tan(fov * Math.PI / 360);
+      let gx = 0, gy = 0;
+      for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+        const X = (x + .5 - width / 2) / f, Y = (y + .5 - height / 2) / f;
+        const lat = Math.abs(Math.atan2(Y, Math.hypot(1, X))) * 180 / Math.PI;
+        if (lat < 3 || lat > 30 || Math.abs(Math.atan(X)) * 180 / Math.PI > 30) continue;
+        const h = (i: number) => g[i]! - smooth[i]!;
+        const i = y * width + x;
+        gx += ((h(i + 1) - h(i - 1)) / 2) ** 2;
+        gy += ((h(i + width) - h(i - width)) / 2) ** 2;
+      }
+      result[l] = gx / gy;
+    }
+    return result;
+  });
+  console.log(ratios);
+  // aa37aa20 gave 1.10 and 1.06 toward the centre and anticentre:
+  // columns as tall as they were wide. Along the flow (l = 90, 270) eddies
+  // are seen end-on and the ratio stays near 0.8, as before.
+  expect(ratios[0]).toBeLessThan(0.8);
+  expect(ratios[180]).toBeLessThan(0.8);
+  // Neither columns nor horizontal banding in any direction.
+  for (const ratio of Object.values(ratios)) {
+    expect(ratio).toBeGreaterThan(0.35);
+    expect(ratio).toBeLessThan(1);
+  }
 });
 
 // Use the same filtered RGBA8 volume as the renderer. A synthetic noise
