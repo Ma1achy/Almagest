@@ -1,4 +1,4 @@
-import { stromgrenPc, youngSite } from '../physics/gas/ionisation';
+import { absorbedRate, nebularFraction, recombination, stromgrenPc, youngSite } from '../physics/gas/ionisation';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
@@ -26,11 +26,15 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   const sites = [];
   let photons = 0;
   const bubbles: GalaxyStructureContext['superbubbles'] = [];
-  const limit = exact ? count : Math.min(1520, count);
-  const effective = limit;
+  // Fixed parent quadrature. Finer pools resolve each complex into
+  // several packets without creating extra associations or bubbles.
+  const parents = Math.min(96, count);
+  const limit = exact ? count : Math.min(16 * parents, count);
+  const rate = absorbedRate(gas, activity);
+  const ledger = gas.ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0 };
   // Three compact knots and one diffuse envelope share one association.
   // Keep ranks across activity edits. Scale their photon rates together.
-  for (let i = 0; i * 4 < effective; i++) {
+  for (let i = 0; i < parents; i++) {
     const s = youngSite(gas, i);
     const q = s.q * activity;
     photons += q;
@@ -40,7 +44,9 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   if (!photons) return;
   for (const [i, s] of sites.entries()) {
     const logAge = Math.log10(s.ageMyr) + 6;
-    const lum = light * s.q / photons;
+    const share = s.q / photons;
+    const lum = light * share;
+    const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
     const diffuse = .2 + .25 * smoothstep01(1, 6, s.ageMyr);
     const radius = stromgrenPc(s.q * (1 - diffuse), s.density);
     // Energy-driven wind similarity law R ~ (L/rho)^.2 t^.6.
@@ -50,24 +56,42 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       harmA2: .12, harmP2: i * 2.4, harmA3: .09, harmP3: i * 3.7 });
     if (ctx.anchors.length < 1600) ctx.anchors.push({ x: s.x, y: s.y, z: s.z, radius: radius / pc,
       lum1e6Lsun: lum, logAge, logZ: s.logZ, kind: 2 });
-    const parts = Math.min(4, limit - 4 * i);
+    const slots = Math.floor(limit / parents) + Number(i < limit % parents);
+    const parts = Math.min(4, slots);
     for (let j = 0; j < parts; j++) {
-      const dig = j === 3;
-      const fraction = parts < 4 ? 1 / parts : dig ? diffuse : (1 - diffuse) * [.6, .25, .15][j]!;
-      const offset = j === 1 ? radius : j === 2 ? -radius : 0;
+      const dig = parts > 1 && j === parts - 1;
+      const compact = parts === 2 ? 1 : parts === 3 ? [.7, .3][j] : [.6, .25, .15][j];
+      const fraction = parts === 1 ? 1 : dig ? diffuse : (1 - diffuse) * compact!;
+      const q = rate * share * fraction;
+      const line = recombination(q, dig ? .2 : s.density);
+      ledger.photons += q;
+      ledger.diffuse += dig ? q : 0;
+      ledger.ha += line.ha;
+      ledger.hb += line.hb;
+      ledger.hydrogen += line.hydrogen;
+      const offset = dig ? 0 : j === 1 ? radius : j === 2 ? -radius : 0;
       // Projected half-light radius of a uniform sphere, matched to a
       // Gaussian. DIG traces escaped photons over a longer mean free path.
       const size = dig ? Math.hypot(shell, 135) :
         Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, s.density);
-      const sigma = size / (pc * Math.sqrt(2 * Math.LN2));
-      writer.emit({
-        x: s.x + Math.cos(s.tangent) * offset / pc, y: s.y + Math.sin(s.tangent) * offset / pc,
-        z: s.z, sx: sigma, sy: sigma, sz: sigma, qx: 0, qy: 0, qz: 0, qw: 1,
-        lum1e6Lsun: lum * fraction, u0: logAge, u1: s.logZ,
-        tauV0: 0, microDetail: dig ? .1 : .85, dustOrNeb: 1,
-        clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
-        isDustExtinction: false, seedId: 50000 + 4 * i + j,
-      });
+      // A ring of equal packets with covariance matched to the
+      // parent Gaussian. Preserve centroid and mean squared radius.
+      const packets = Math.floor(slots / parts) + Number(j < slots % parts);
+      const spread = size / (pc * Math.sqrt(2 * Math.LN2));
+      const extent = packets === 1 ? 0 : .85 * spread;
+      const sigma = Math.sqrt(spread ** 2 - .5 * extent ** 2);
+      for (let k = 0; k < packets; k++) {
+        const theta = s.tangent + 2 * Math.PI * k / packets;
+        writer.emit({
+          x: s.x + Math.cos(s.tangent) * offset / pc + extent * Math.cos(theta),
+          y: s.y + Math.sin(s.tangent) * offset / pc + extent * Math.sin(theta),
+          z: s.z, sx: sigma, sy: sigma, sz: spread, qx: 0, qy: 0, qz: 0, qw: 1,
+          lum1e6Lsun: lum * fraction / packets, u0: logAge, u1: s.logZ,
+          tauV0: 0, microDetail: dig ? .1 : .85, dustOrNeb: fNeb,
+          clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
+          isDustExtinction: false, seedId: 50000 + 4 * i + j + 384 * k,
+        });
+      }
     }
   }
 }

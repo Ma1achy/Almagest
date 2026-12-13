@@ -377,7 +377,8 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
     expect(line!.lut[offSc]).toBe(0);
     for (let c = 0; c < 3; c++) {
       const extra = line!.lut[offSn + c]!;
-      expect(extra).toBeGreaterThan(0);
+      if (c === 0) expect(extra).toBeGreaterThan(0);
+      else expect(extra).toBe(0);
       expect((lutNoHa.lut[offSn + c]! + extra) / lutHa.lut[offSn + c]!).toBeCloseTo(1, 6);
     }
     expect(displaySupplements({ ...hstObs, presentMode: 2 })).toEqual([]);

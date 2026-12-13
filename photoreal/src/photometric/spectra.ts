@@ -305,7 +305,9 @@ export interface CompiledBandLut {
   luptonQ: number;
 }
 
-const BALMER_RGB = [1.35, 0.03, 0.14] as const;
+// Only the explicit HST display supplement assigns F658N to an RGB
+// channel. Keep the line in red. Science taps integrate each filter.
+const NARROWBAND_DISPLAY = [1, 0, 0] as const;
 
 /** Build the 331 x vec4<f32> GPU BandLutBuffer matching Python SpectralLibrary.compile_band_lut. */
 export function compileBandLut(obs: ObsState): CompiledBandLut {
@@ -370,7 +372,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       });
       kExt[c] = wNorm > 1e-8 ? kWeighted / wNorm : 1.0;
 
-      const haMult = BALMER_RGB[c]! * halphaWeight;
+      const haMult = NARROWBAND_DISPLAY[c]! * halphaWeight;
       for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
         for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
           let scSum = 0;
@@ -410,7 +412,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       kExt[c] = tab.kExt;
 
       // Hubble Heritage narrowband H-alpha + Case-B H-beta Balmer excess (R + 4% G + 34% B -> vivid Balmer ruby-rose!)
-      const haMult = BALMER_RGB[c]! * halphaWeight;
+      const haMult = NARROWBAND_DISPLAY[c]! * halphaWeight;
 
       for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
         for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
@@ -520,7 +522,7 @@ export function displaySupplements(obs: ObsState) {
   const bandId = preset?.halphaBandId;
   if (ha > 0 && bandId)
     layer(
-      BALMER_RGB.map((weight) => ({
+      NARROWBAND_DISPLAY.map((weight) => ({
         bandId,
         weight: ha * weight,
         nebularDeltaOnly: true,
