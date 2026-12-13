@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
 import { buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
-import { stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
+import { recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
 import { sfActivityOf } from '../../src/photometric/scene/populations';
 
 const p = PRESETS.spiral;
@@ -45,6 +47,31 @@ describe('gas-backed catalogue', () => {
     expect(writer.count).toBe(0);
     emitHiiNebulaeSubsystem(writer, ctx, 380, 100);
     expect(writer.count).toBeGreaterThan(0);
+  });
+
+  // New active-field witnesses coexist with the pre-G2 ABI controls.
+  it.each([
+    ['spiral', '8dedd6643e5fa1fb40012af5bb709b6f5bffea57b8a95d60b3a43b6b59c21c14'],
+    ['barred', '45880b81a1b761ae45e83ee25ac748575447e7e31f8d0717a045df8faf35d3da'],
+  ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
+    const { splats } = generateProceduralSplats(PRESETS[name]);
+    expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
+  });
+
+  it('keeps the same parents, photon budget and clearing across a fourfold packet change', () => {
+    const measure = (n: number) => {
+      const ctx = build(p);
+      emitHiiNebulaeSubsystem(new SplatBufferWriter(n), ctx, n, 100, p.knots);
+      return { bubbles: ctx.superbubbles, ledger: ctx.gas!.ionised };
+    };
+    const a = measure(380), b = measure(1520);
+    expect(a.bubbles.length).toBeGreaterThan(0);
+    expect(a.bubbles).toEqual(b.bubbles);
+    expect(a.ledger.photons / b.ledger.photons).toBeCloseTo(1, 12);
+    expect(a.ledger.diffuse / b.ledger.diffuse).toBeCloseTo(1, 12);
+    expect(a.ledger.ha / a.ledger.hb).toBeCloseTo(2.86, 10);
+    const screen = recombination(1e49, 100, 1);
+    expect(screen.ha / screen.hb).toBeCloseTo(2.86 * Math.exp(.346), 10);
   });
 
   it('has no radial lookup jumps in molecular or metal columns', () => {

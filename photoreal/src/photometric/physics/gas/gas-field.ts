@@ -273,8 +273,8 @@ export function azimuth(row: ReturnType<typeof radialPair>, atomic: boolean, q: 
 
 // The LOD worker receives plain data. Keep every lookup independent
 // of prototype methods and of the G1b geometry switch.
-function column(t: GasFieldTables, phase: Phase, r: number, phi: number) {
-  const g = t.profiles, a = radialPair(t, r);
+function column(t: GasFieldTables, phase: Phase, r: number, phi: number, a = radialPair(t, r)) {
+  const g = t.profiles;
   if (phase === 'HI') return modulation(a, 'HI', phi) * g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
   const molecular = modulation(a, 'H2', phi) * Math.exp(-r / g.lH2) / (turn * g.lH2 ** 2 * 1e6);
   // ep is lifted dust, expressed as an equivalent column at local D/G.
@@ -284,19 +284,19 @@ function column(t: GasFieldTables, phase: Phase, r: number, phi: number) {
 function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: number, z: number, phase?: Phase) {
   const radius = Math.hypot(x, y), r = radius * t.kpcPerUnit, phi = Math.atan2(y, x);
   const height = Math.abs(z - evalDiscWarpZ(ctx, radius, phi)) * t.kpcPerUnit * 1000;
-  const v = verticalAt(t.vertical, r);
+  const v = verticalAt(t.vertical, r), pair = radialPair(t, r);
   const layer = (k: 'HI' | 'H2') => {
     const f = v[k], u = height / f.step - .5, j = Math.floor(u);
     if (j >= 15) return 0;
     const slope = (i: number) => i >= 15 ? 0 :
       (1 - f.blend) * (f.cdf[i + 1]! - f.cdf[i]!) + f.blend * (f.next[i + 1]! - f.next[i]!);
     const left = slope(Math.max(j, 0));
-    return column(t, k, r, phi) * (left + (u - j) * (slope(j + 1) - left)) / (2 * f.step);
+    return column(t, k, r, phi, pair) * (left + (u - j) * (slope(j + 1) - left)) / (2 * f.step);
   };
   if (phase === 'HI' || phase === 'H2') return layer(phase);
-  const ep = column(t, 'ep', r, phi) * Math.exp(-height / (1000 * p.epHeight)) / (2000 * p.epHeight);
+  const ep = column(t, 'ep', r, phi, pair) * Math.exp(-height / (1000 * p.epHeight)) / (2000 * p.epHeight);
   if (phase === 'ep') return ep;
-  return radialPair(t, r).dg * ((1 - t.ep) * (layer('HI') + layer('H2')) + ep);
+  return pair.dg * ((1 - t.ep) * (layer('HI') + layer('H2')) + ep);
 }
 
 export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: number) {
@@ -317,8 +317,12 @@ export class AnalyticDiscGas implements GasField {
     this.kpcPerUnit = model.kpcPerUnit;
     // A worker only queries the continuous tables. Avoid cloning thousands
     // of diagnostic cloud records and the generator back-reference per edit.
-    Object.defineProperty(this, 'catalogue', { enumerable: false, writable: true });
     this.frame = { ...ctx, gas: null };
+    Object.defineProperties(this, {
+      catalogue: { enumerable: false, writable: true },
+      frame: { enumerable: false },
+      model: { enumerable: false },
+    });
     this.tables = buildTables(model, g, ctx);
   }
   serialisable() { return this.tables; }

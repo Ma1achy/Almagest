@@ -281,6 +281,7 @@ export function evalLocalGalaxyDensity3D(
   y: number,
   z: number,
   mergerVol?: MergerDensityVolume | null,
+  sampleGas = true,
 ): { totalDens: number; bulgeDens?: number; sfFrac: number; dustDens: number; tangAngle: number } {
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') {
@@ -358,7 +359,7 @@ export function evalLocalGalaxyDensity3D(
     );
 
     if (ctx.gas) {
-      dustD = localDust(ctx, x, y, z) / (ctx.gas.referenceDensity || localDust(ctx, SCENE_RD, 0, 0) || 1);
+      if (sampleGas) dustD = localDust(ctx, x, y, z) / (ctx.gas.referenceDensity || localDust(ctx, SCENE_RD, 0, 0) || 1);
     } else {
       const hzDust = Math.max(p.thick * 0.24, 0.009);
       const kin = evalSpiralKinematics(ctx, rCyl);
@@ -1460,7 +1461,9 @@ export class CameraStarfieldRefiner {
       }
 
       const uAccept = u32ToF01(h3);
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
+      // Stellar rejection uses totalDens and sfFrac only. The enclosing
+      // cell already sampled its dust, and extinction is evaluated on GPU.
+      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol, false);
       const acceptProb = loc.totalDens / Math.max(peakDens.totalDens * 1.05, 0.02);
       if (uAccept > acceptProb) continue;
 
