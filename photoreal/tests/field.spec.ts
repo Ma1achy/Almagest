@@ -159,12 +159,27 @@ test('deep field on each survey',async({page,isMobile},info)=>{
         const ring=offsets.reduce((s,j)=>s+l(i+j*outer),0)/8;
         if(l(i)-ring>=8)visible++;
       }
-      return {linear,visible};
+      // Probe the outer 14% on each side of the launch spiral. The
+      // median should stay dark but the sky must retain shot noise.
+      let black=0,dark=0,samples=0;
+      for(let y=0;y<height;y++)for(let x=0;x<Math.floor(.14*width);x++){
+        for(const i of [y*width+x,(y+1)*width-1-x]){
+          const value=l(i);
+          samples++;
+          if(value===0)black++;
+          if(value<24)dark++;
+        }
+      }
+      return {linear,visible,black:black/samples,dark:dark/samples};
     },{d,image:png.toString('base64')});
     const row=[name,d.area,state.obs.bandIds[d.i],d.mag.toFixed(2),d.expected.toFixed(1),counts.linear,counts.visible].join(',');
     console.log(row);
     appendFileSync(log,row+'\n');
     if(name==='default'){
+      if(!isMobile){
+        expect(counts.black).toBeLessThan(.9);
+        expect(counts.dark).toBeGreaterThan(.5);
+      }
       // The 1.2 ks F555W-equivalent visit must not silently return to
       // grid-dependent collecting area or ultra-deep integration.
       expect(reading[0]).toBeCloseTo(1200,1);

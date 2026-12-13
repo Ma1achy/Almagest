@@ -50,8 +50,17 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let sn = dot(expected,vec3f(1))/max(length(rms),1e-12)
               * (.19/sqrt(obs.flux_cfg.x));
       // Gradual toe, with no threshold crossing at a pixel boundary.
-      let trust = sn*sn/(sn*sn+20.*20.);
-      signal = mix(expected,signal,trust)*trust;
+      let knee2 = 20.*20.;
+      let trust = sn*sn/(sn*sn+knee2);
+      // The old double weighting erased sky shot noise at zero signal.
+      // Set the preview black point in sky sigma (mean of the round-four
+      // XDF masked offsets / blurred RMS). Use one achromatic display
+      // gain fitted to the red RMS, leaving the detector colours intact.
+      // Surface-brightness noise scales inversely with pixel width.
+      let skyGain = .38*min(1.,sqrt(obs.flux_cfg.x)/.19);
+      let residual = i_total-expected;
+      let sky = skyGain*(residual-.28*rms);
+      signal = expected*trust + mix(sky,residual,trust*trust);
     }
     return max(vec3f(0),signal*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
   }
