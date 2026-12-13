@@ -338,7 +338,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   var overdraw: f32 = 0.0;
 
 /*gas*/  // The display fades light behind the cutoff instead (see attenuate).
-  let opaque_thresh = select(1.5e-3, 1e-7, present_mode == 1u);
+  // The column readback (stage bit 8) never terminates a ray.
+  let column_readback = present_mode == 2u && (obs.counts_pad.w & 0x100u) != 0u;
+  let opaque_thresh = select(select(1.5e-3, 1e-7, present_mode == 1u), 0.0, column_readback);
 /*endgas*//*legacy:  let opaque_thresh = select(1.5e-3, 1.0e-2, present_mode == 1u);
 */  var base: u32 = 0u;
   while (base < tile_cnt) {

@@ -361,12 +361,16 @@ export interface ParityFixtureInput {
  * The raster stage reads tiled transport before extra scattering and sky composition.
  * `emissionNoDust` is the raster with extinction off. `lineHa` is the
  * continuum-subtracted Hα blend (F658N flux density) before attenuation.
+ * `tauVColumn` is `tauV` with ray termination off, for column statistics:
+ * `tauV` stops accumulating once the clearest channel transmits 1.5e-3
+ * (tau_V near 7.7). Each packet's optical depth is still clamped at 18.
  */
-export type LinearSceneStage = LinearTapName | 'tauV' | 'emissionNoDust' | 'lineHa';
+export type LinearSceneStage = LinearTapName | 'tauV' | 'tauVColumn' | 'emissionNoDust' | 'lineHa';
+const isTauStage = (stage: LinearSceneStage) => stage === 'tauV' || stage === 'tauVColumn';
 
 // Taps derived from the raster by obs and LUT changes, not by new passes.
 function linearTapOf(stage: LinearSceneStage): LinearTapName {
-  return stage === 'tauV' || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
+  return isTauStage(stage) || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
 }
 
 export class PhotometricGalaxyRenderer extends RendererOwner {
@@ -1521,7 +1525,9 @@ export class RenderResources {
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
     // The last word selects display debug output or the mode-2 readback stage.
-    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearTapOf(linearStage)].stageWord : dbgMode >>> 0;
+    // Bit 8 turns off ray termination in the raster for `tauVColumn`.
+    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearTapOf(linearStage)].stageWord |
+      (linearStage === 'tauVColumn' ? 0x100 : 0) : dbgMode >>> 0;
 
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
@@ -2984,7 +2990,7 @@ export class RenderResources {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
-    if (stage !== 'tauV' && stage !== 'emissionNoDust' && stage !== 'lineHa' &&
+    if (!isTauStage(stage) && stage !== 'emissionNoDust' && stage !== 'lineHa' &&
         stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);
     }
@@ -3086,7 +3092,7 @@ export class RenderResources {
       params.subjectMode !== 'artefact' &&
       needsExtraScattering;
 
-    const linTex = stage === 'tauV' ? null : this.device.createTexture({
+    const linTex = isTauStage(stage) ? null : this.device.createTexture({
       size: [w, h, 1],
       format: 'rgba32float',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,

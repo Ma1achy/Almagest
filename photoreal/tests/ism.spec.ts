@@ -23,6 +23,10 @@ type Read = { stage: string; width: number; height: number; pixelScaleArcsec?: n
 // Frames to let the catalogue and LOD settle before each readback.
 const SETTLE = Number(process.env.ISM_SETTLE_FRAMES ?? 30);
 
+// Column statistics read tau_V with ray termination off (renderer.ts
+// `tauVColumn`): the `tauV` tap stops near tau_V 7.7 and would cut the tail.
+const COLUMN = (stage: string) => stage === 'tauV' ? 'tauVColumn' : stage;
+
 async function read(page: Page, r: Read): Promise<Float32Array> {
   const b64 = await page.evaluate(async ([opts, settle]) => {
     for (let i = 0; i < settle; i++) await new Promise(requestAnimationFrame);
@@ -53,6 +57,16 @@ test('derives the emissionNoDust and lineHa taps from the raster', async ({ page
   // The display LUT comes back: the raster is unchanged after the taps.
   expect(Array.from(await read(page, { stage: 'raster', ...size }))).toEqual(Array.from(raster));
   expect(sum(tau)).toBeGreaterThan(0);
+  // The column tap only continues rays the tauV tap terminated: it agrees
+  // below the cutoff and is never smaller.
+  const column = await read(page, { stage: 'tauVColumn', ...size });
+  let below = 0, smaller = 0;
+  for (let i = 0; i < tau.length; i++) {
+    if (tau[i]! < 5 && Math.abs(column[i]! - tau[i]!) > 1e-4 * tau[i]! + 1e-6) below++;
+    if (column[i]! < tau[i]! * (1 - 1e-4) - 1e-6) smaller++;
+  }
+  expect(below).toBe(0);
+  expect(smaller).toBe(0);
   // Dust off removes all extinction and never darkens a pixel.
   await page.evaluate(() => window.__galaxyViewer!.setObs({ enableDust: false }));
   expect(sum(await read(page, { stage: 'tauV', ...size }))).toBe(0);
@@ -108,7 +122,7 @@ test('records the ISM baseline maps', async ({ page }) => {
     }, [p.incl, [p.panKpc[0] / kpcPerUnit, p.panKpc[1] / kpcPerUnit, 0]] as const);
     const pixelScaleArcsec = p.pcPerPx / (1000 * daKpc) * 206264.806;
     for (const stage of ['tauV', 'lineHa', 'emissionNoDust']) {
-      const data = await read(page, { stage, width: p.width, height: p.height, pixelScaleArcsec });
+      const data = await read(page, { stage: COLUMN(stage), width: p.width, height: p.height, pixelScaleArcsec });
       save(`${p.name}_${stage}`, data, {
         scene: 'spiral', pose: p.name, stage, width: p.width, height: p.height, channels: stage === 'tauV' ? 1 : 3,
         pcPerPx: p.pcPerPx, kpcPerUnit, inclDeg: p.incl, panKpc: p.panKpc,
@@ -121,7 +135,7 @@ test('records the ISM baseline maps', async ({ page }) => {
   for (const l of INSIDE_LONGITUDES) {
     await page.evaluate(([pos, q]) => window.__galaxyViewer!.setCamera({ flyPos: pos, flyQuat: q, flyBankRad: 0, fovYDeg: 68 }),
       [INSIDE_POS, skyQuat(l, 0)] as const);
-    const data = await read(page, { stage: 'tauV', width: 480, height: 320 });
+    const data = await read(page, { stage: COLUMN('tauV'), width: 480, height: 320 });
     save(`inside_l${l}_tauV`, data, { scene: 'spiral', pose: `inside_l${l}`, stage: 'tauV', width: 480, height: 320, channels: 1, fovYDeg: 68, l });
   }
 
@@ -133,7 +147,7 @@ test('records the ISM baseline maps', async ({ page }) => {
       flyPos: pos, flyQuat: q, flyBankRad: 0, fovYDeg: fov, nearClip: near,
     }), [SUN_POS, skyQuat(w.l, w.bCentre), w.fovY, SUN_NEAR_CLIP] as const);
     for (const stage of ['tauV', 'lineHa']) {
-      const data = await read(page, { stage, width: w.width, height: w.height });
+      const data = await read(page, { stage: COLUMN(stage), width: w.width, height: w.height });
       save(`earth_${w.name}_${stage}`, data, {
         scene: 'milky-way-like', pose: w.name, stage, width: w.width, height: w.height, channels: stage === 'tauV' ? 1 : 3,
         l: w.l, bCentre: w.bCentre, fovYDeg: w.fovY,
