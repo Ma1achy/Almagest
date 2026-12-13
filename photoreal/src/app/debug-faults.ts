@@ -1,4 +1,4 @@
-import { sanitise, type Fault } from '../photometric/gpu/context';
+import { type Fault } from '../photometric/gpu/context';
 import type { PhotometricGalaxyRenderer } from '../photometric/renderer';
 import { showStatus } from '../status-banner';
 import { readLink } from '../ui/history';
@@ -16,7 +16,7 @@ export function installFaults(renderer: PhotometricGalaxyRenderer) {
   window.__gpuFault = kind => {
     switch (kind) {
       case 'worker': case 'timeout': renderer.restartWorker(); break;
-      case 'numeric': sanitise(Float32Array.of(NaN, Infinity), renderer.gpu.notice); break;
+      case 'numeric': renderer.gpu.sanitise(Float32Array.of(NaN, Infinity)); break;
       case 'asset': readLink('#state=invalid', showStatus); break;
       case 'exception': window.dispatchEvent(new ErrorEvent('error', {message: 'Exception probe'})); break;
       case 'rejection': window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', {

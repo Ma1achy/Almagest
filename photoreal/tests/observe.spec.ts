@@ -363,3 +363,20 @@ test('full-quality display survives zoom and device round trips', async ({page})
   expect(result.hst).not.toBe(result.sdss);
   expect(result.switched).toBe(result.sdss);
 });
+
+import { displayFrame } from './display-frame';
+
+test('Human eye resolves native samples after JWST', async ({page}) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({width:960,height:640});
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames);
+  await page.evaluate(()=>window.__galaxyViewer!.setSurveyPreset('jwst_feast_rgb'));
+  await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.deviceId==='jwst_nircam');
+  const frame = await page.evaluate(displayFrame,'Human eye');
+  expect(frame.device).toBe('human_eye');
+  expect(frame.invalid).toBe(0);
+  expect(frame.variation).toBeGreaterThan(.05);
+  await expect(page.locator('.body-camera strong')).toHaveText('Human eye');
+  await expect(page.locator('#stat-band')).toHaveText('F625W · F555W · F475W');
+});

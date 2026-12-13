@@ -25,7 +25,7 @@ export interface CameraStateV2 {
   roll_rad: number;
   // Retain handedness and the orbit angles even at the coordinate poles.
   navigation: Pick<CameraState,'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
-    'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'>;
+    'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'retinalFit'>;
   framingCrop: number;
 }
 
@@ -63,7 +63,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const framingCrop = film?.framingCrop ?? (c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : alexa ? 1 : fpx*pitch/focalLength_mm);
   const factor = framingCrop * (film ? 1 : c.digitalZoom ?? 1);
   const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : alexa ? pitch : focalLength_mm * framingCrop / fpx;
-  const {inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight} = c;
+  const {inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit} = c;
   return {
     schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
     pivot_kpc:fly ? null : scale(c.panGal,k),
@@ -73,7 +73,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
     projection:'rectilinear', focusDistance_kpc:fly ? 'infinity' : d*k,
     digitalCrop:factor === 1 ? null : {cx:.5,cy:.5,factor}, framingCrop,
     roll_rad:fly ? c.flyBankRad ?? 0 : paDeg*Math.PI/180,
-    navigation:{inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight},
+    navigation:{inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit},
   };
 }
 
@@ -110,7 +110,29 @@ export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsStat
   // Rebind from the legacy frame only at an import or device boundary.
   // Retain the telescope framing in the navigation state. The fixed film
   // gate is applied at draw, pick and serialisation time.
-  const v = migrateCameraV1({...c,deviceId:undefined,sensorShortMm:undefined}, p, {...o,filmDevice:undefined});
+  const legacy = {...c,deviceId:undefined,sensorShortMm:undefined};
+  if (c.retinalFit && (next!=='human_eye' || c.mode==='fly')) {
+    // Returning directly to a telescope must restore its angular field.
+    // A dolly or flight since fitting the eye owns the new distance.
+    const [previous, fitted] = c.retinalFit;
+    if (c.mode!=='fly' && c.orbitDistance && Math.abs(c.orbitDistance-fitted)<1e-9*fitted)
+      legacy.orbitDistance = previous;
+    delete c.retinalFit;
+  }
+  if (next==='human_eye' && c.deviceId!==next && c.mode!=='fly') {
+    // At telescope distances a single retinal sample can span hundreds
+    // of screen pixels. Move the observer towards the pivot, keeping its
+    // projected scale and the eye's native pitch. Leave close poses alone.
+    const eye = PHYSICAL_CAMERA_PRESETS.human_eye;
+    const nativeFocalPx = eye.focalLengthM * 1e6 / eye.pixelSizeUm;
+    const distance = nativeFocalPx / cameraScalePx(legacy);
+    const previous = c.orbitDistance ?? angularDistanceKpc(o)/galaxyScale(p);
+    if (previous > distance) {
+      c.retinalFit = [previous,distance];
+      legacy.orbitDistance = distance;
+    }
+  }
+  const v = migrateCameraV1(legacy, p, {...o,filmDevice:undefined});
   if (v.device==='alexa65') {
     c.digitalZoom=1;
     c.fovYDeg=360/Math.PI*Math.atan(v.sensor.height_mm/(2*v.focalLength_mm));

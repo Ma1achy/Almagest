@@ -195,3 +195,32 @@ it('certifies sparse pinhole tiles only with bounded directions, density and foo
   );
   expect(Array.from(result)).toEqual([1, 0, 0, 0, 0]);
 });
+
+it('scatters each clipped row once across lane, group and slot boundaries', () => {
+  // One more column than lanes, one more primitive than a dispatch block.
+  // Exercise the real index arithmetic and atomic cursors without assuming
+  // anything about the order in which invocations reserve slots.
+  const count = 65, width = 17;
+  const obs = new Uint32Array(64);
+  new Float32Array(obs.buffer).set([width, 1, width, width * count], 32);
+  obs[60] = count;
+  const bounds = new Uint32Array(count * 4);
+  for (let i = 0; i < count; i++) bounds.set([0x80007fff, 0x80008011, 0, 1], i * 4);
+  const offsets = Uint32Array.from({length: width}, (_, i) => i * count);
+  offsets[7] = deferred;
+  const cursors = new Uint32Array(width);
+  const entries = new Uint32Array(width * count + 1).fill(deferred);
+  const unused = new Uint32Array(1);
+  // wgsl_reflect iterates the characters of a single size ('64' becomes
+  // 6 by 4). Spell out the two default dimensions for the interpreter.
+  const code = [abi, types, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('scatter_tiles', [2,16,1], {
+    0: [obs, bounds, unused, offsets, unused, cursors, entries, unused],
+  });
+  for (let i = 0; i < width; i++) {
+    expect(cursors[i]).toBe(i === 7 ? 0 : count);
+    const row = entries.slice(i * count, (i+1) * count).sort();
+    expect(row).toEqual(Uint32Array.from({length: count}, (_, j) => i === 7 ? deferred : j));
+  }
+  expect(entries.at(-1)).toBe(deferred);
+});

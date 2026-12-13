@@ -51,7 +51,7 @@ const observationFields = [
 ] as const satisfies readonly (keyof ObsState)[];
 
 const cameraFields = [
-  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'panGal', 'deviceId', 'focalLength_mm', 'framingCrop', 'digitalZoom',
+  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'retinalFit', 'panGal', 'deviceId', 'focalLength_mm', 'framingCrop', 'digitalZoom',
   'mode', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed', 'nearClip', 'flyBankRad', 'freeZeroGFly',
   'flyVel', 'autoDistanceSpeed', 'goToFlight',
 ] as const satisfies readonly (keyof CameraState)[];

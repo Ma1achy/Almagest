@@ -399,3 +399,10 @@ it('keeps full viewport, tier and catalogue while scrubbing through slow frames'
   }
   owner.gpu.close();
 });
+
+it('counts invalid samples before replacement across readbacks',()=>{
+  const {owner}=harness();
+  owner.sanitise(Float32Array.of(1,NaN,Infinity));
+  owner.sanitise(Float32Array.of(-Infinity,0));
+  expect(owner.nonFiniteCount).toBe(3);
+});
