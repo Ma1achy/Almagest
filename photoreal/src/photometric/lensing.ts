@@ -260,10 +260,11 @@ export function compileLensAndSkyUniforms(
   extra.set([wx, wy, wz, zSrc], 8);
   extra.set(
     [
-      effLambdas[1],
+      // Effective registered sky-noise footprint in detector pixels.
+      obs.surveyPreset === 'legacy_grz' ? .8 : obs.surveyPreset === 'ps1_gri' ? .87 : 1,
       obs.deepFieldDensity ?? 0.35,
       showCritCaustics ? 1.0 : 0.0,
-      camera.zoom,
+      Math.abs(camera.galacticLatitudeDeg ?? 55),
     ],
     12,
   );

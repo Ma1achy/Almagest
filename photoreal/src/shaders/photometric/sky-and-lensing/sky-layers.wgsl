@@ -48,7 +48,7 @@ fn field_gauss(uv: vec2f, axes: vec2f, pitch: f32) -> f32 {
 
 // Nonnegative Gaussian mixtures fitted to the enclosed Sersic light,
 // convolved component by component with the detector pixel response.
-fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f32 {
+fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> vec3f {
   let axes = re*vec2f(1,shape.x);
   let n = shape.y;
   let a = field_gauss(uv,axes*.68,pitch);
@@ -68,28 +68,66 @@ fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f3
   if (detail>0.0 && shape.z>=0.) {
     let u = uv/axes;
     if (shape.z>0.5) {
-      // Three displaced knots, sharing a fixed fraction of total flux.
-      var knots = 0.0;
+      // Patchy dust and age gradients tilt each knot's continuum.
+      // Partition the parent flux separately in every observed band.
+      let wave = clamp(u_sky.band_lambdas_mode.xyz/(.55*(1.+shape.w)),vec3f(.18),vec3f(2.));
+      var knots = vec3f(0);
+      var weights = vec3f(0);
       for(var k=0; k<3; k++) {
         let t = phase + (2.4+.65*sin(phase*5.0))*f32(k);
         let centre = axes*vec2f(cos(t),sin(t))*(.4+.46*f32(k)+.21*sin(7.0*t));
-        knots += field_gauss(uv-centre,vec2f(re*(.13+.025*f32(k))),pitch);
+        let age = cos(phase*3.+2.094395*f32(k));
+        let weight = exp(.85*sin(4.*t)+1.45*age*log(wave));
+        let width = re*(.15+.07*sin(3.*t)+.035*age);
+        knots += weight*field_gauss(uv-centre,vec2f(width),pitch);
+        weights += weight;
       }
-      light = mix(light,knots/3.0,(.29+.13*sin(phase))*detail);
+      return mix(vec3f(light),knots/weights,(.34+.16*sin(phase))*detail);
     } else {
-      if (n>3.0) { return light; }
+      if (n>3.0) { return vec3f(light); }
       // Zero angular mean at each radius. Suppress unresolved structure.
       let r = length(u);
       let az = atan2(u.y,u.x+1e-7)*select(-1.0,1.0,phase>3.141593);
       light *= 1.0+.68*detail*smoothstep(.35,1.0,r)*cos(2.0*az-5.0*log(1.0+r)+phase);
     }
   }
-  return light;
+  return vec3f(light);
+}
+
+// Gaia DR3 G counts per square degree in half-degree cones. Interpolate
+// cumulative counts in |b|, then invert in log N. The two end sightlines
+// are NGC 6744 and M51. Longitude and extinction scatter remain unresolved.
+fn star_counts(latitude:f32) -> array<f32,6> {
+  let low = array<f32,6>(409,1718,5913,9859,15654,23906);
+  let mid = array<f32,6>(155,525,1350,2050,3100,4600);
+  let high = array<f32,6>(81,281,719,1101,1694,2967);
+  var counts:array<f32,6>;
+  for(var i=0;i<6;i++) {
+    let disc = smoothstep(0.,1.,clamp((latitude-26.1)/14.,0.,1.));
+    counts[i] = mix(mix(low[i],mid[i],disc),high[i],smoothstep(40.1,68.6,latitude));
+  }
+  return counts;
+}
+
+fn star_magnitude(rank:f32, counts:array<f32,6>) -> f32 {
+  let edges = array<f32,6>(14,16,18,19,20,21);
+  if (rank<counts[0]) { return 14.+log(max(1e-6,rank/counts[0]))/1.04; }
+  for (var i=1;i<6;i++) {
+    if (rank<counts[i]) {
+      let fraction = log(rank/counts[i-1])/log(counts[i]/counts[i-1]);
+      return mix(edges[i-1],edges[i],fraction);
+    }
+  }
+  // A finite column of faint dwarfs beyond the Gaia sample.
+  return 21.-2.*log(max(.0001,2.-rank/counts[5]));
 }
 
 fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
-  let radius = 5000.;
-  let rate = 1750.*3282.80635/(radius*radius);
+  // A fixed sphere and random density rank keep positions stationary
+  // through camera, latitude and exposure edits.
+  let radius = 13000.;
+  let counts = star_counts(u_sky.wave_and_flags.w);
+  let per_degree = radius*radius/3282.80635;
   let pos = dir*radius;
   let extent = 3.25*pitch;
   let reach = .52*abs(dir)+vec3f(.02+extent*radius/206264.806);
@@ -101,7 +139,8 @@ fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
     for (var y=lo.y; y<=hi.y; y++) {
       for (var x=lo.x; x<=hi.x; x++) {
         let h = pcg3d_voxel(x,y,z,seed+3u*821u);
-        if (u32_to_u01(h.x)>rate) { continue; }
+        let rank = u32_to_u01(h.x)*per_degree;
+        if (rank>=2.*counts[5]) { continue; }
         let a = pcg3d_sky(h.x,h.y,h.z);
         let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
         let r = length(q);
@@ -110,11 +149,10 @@ fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
         let delta = (dir-centre)*206264.806;
         let dist = dot(delta,delta);
         if (dist>extent*extent) { continue; }
-        // High-latitude MW point sources. Optics supplies the pupil PSF.
-        let mag = 21.0+5.5*sqrt(u32_to_u01(a.y));
+        let mag = star_magnitude(rank,counts);
         let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
-        let c = 14388.0/(3100.0+4700.0*u32_to_u01(a.z));
-        let colour = pow(vec3f(.59)/l,vec3f(3))*(exp(c/.59)-1.0)/(exp(vec3f(c)/l)-1.0);
+        let c = 14388.0/(3000.+4800.*pow(u32_to_u01(a.z),1.+smoothstep(14.,23.,mag)));
+        let colour = pow(vec3f(.64)/l,vec3f(3))*(exp(c/.64)-1.0)/(exp(vec3f(c)/l)-1.0);
         sky += colour*pow(10.0,.4*(22.5-mag))*field_gauss(vec2f(sqrt(dist),0),vec2f(0),pitch);
       }
     }

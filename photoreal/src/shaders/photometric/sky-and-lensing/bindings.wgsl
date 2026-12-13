@@ -9,7 +9,7 @@ struct SkyLensExtraUniform {
   comp_and_src: vec4<f32>,
   // vec4 2: xyz = lensed_source_dir_world, w = source_redshift_z
   source_dir_z: vec4<f32>,
-  // vec4 3: x = band_mid_lambda_um, y = deep_field_density, z = show_crit_caustics, w = zoom_level
+  // vec4 3: x = registered noise footprint, y = deep_field_density, z = show_crit_caustics, w = absolute Galactic latitude (degrees)
   wave_and_flags: vec4<f32>,
   // vec4 4: xyz = (lambda_r_um, lambda_g_um, lambda_b_um), w = lens_mode_id (0=single,1=quasar,2=cluster,3=double)
   band_lambdas_mode: vec4<f32>,

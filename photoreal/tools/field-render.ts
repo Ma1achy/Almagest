@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { chromium } from '@playwright/test';
+import { REGISTERED_BANDS } from '../src/photometric/generated/config';
 import { projectCone } from '../src/photometric/light-cone';
 import { localBytes, fieldTable } from '../src/photometric/deep-field';
 import { skyAndLensingShaderCode } from '../src/photometric/sky-and-lensing-shader';
@@ -53,7 +54,7 @@ try {
    out_field[i.y*${n}u+i.x]=${pitch * pitch}*cone_field(vec2f(i.xy)+.5,${pitch},1);
  }`;
     await page.evaluate(
-      async ({ code, n, name, data }) => {
+      async ({ code, n, name, data, wavelengths }) => {
         const device = await (await navigator.gpu.requestAdapter())!.requestDevice();
         device.onuncapturederror = (e) => console.log(e.error.message);
         const module = device.createShaderModule({ code });
@@ -69,7 +70,11 @@ try {
           out = buf(size, 132),
           read = buf(size, 9);
         device.queue.writeBuffer(t, 0, new Float32Array(data));
+        // The knot continuum uses the same observed wavelengths as the viewer.
+        const sky = buf(128, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+        device.queue.writeBuffer(sky, 16 * 4, new Float32Array(wavelengths));
         const entries = [
+          { binding: 1, resource: { buffer: sky } },
           { binding: 4, resource: { buffer: t } },
           { binding: 20, resource: { buffer: out } },
         ];
@@ -94,7 +99,8 @@ try {
         }
         device.destroy();
       },
-      { code, n, name, data: Array.from(table) },
+      { code, n, name, data: Array.from(table),
+        wavelengths: ids.map(id => REGISTERED_BANDS.find(b => b.id === id)!.effectiveWavelengthUm) },
     );
     console.log(file);
   }

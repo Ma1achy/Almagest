@@ -86,7 +86,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     let alpha_px = total_lens_deflection_px(p_px);
     let has_lens = dot(alpha_px, alpha_px) > 1e-6;
     let dir_unlens = pixel_to_world_dir(p_px);
-    let lam_um = u_sky.wave_and_flags.x;
+    let lam_um = u_sky.band_lambdas_mode.y;
     let dens_raw = clamp(u_sky.wave_and_flags.y, 0.0, 2.5);
     let bg_visible = max(t_fg.x, max(t_fg.y, t_fg.z)) > 1.5e-3;
 
