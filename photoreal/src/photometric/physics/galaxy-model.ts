@@ -25,7 +25,7 @@ const old = solarML(10), disc = solarML(9.5), young = solarML(8.1);
  * mass. Luminosities add, so weight L/M before inverting once for the scene. */
 export function stellarBudget(p: ProceduralGalaxyParams) {
   const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
-  const activity = Math.max(0, Math.min(1, p.knots));
+  const activity = Math.max(0, Math.min(1, p.knots * (p.gasFraction == null ? 1 : .6 + p.gasFraction)));
   const recent = 0.025 * activity;
   const discLight = (1 - recent) / disc + recent / young;
   const lightPerMass = bulgeFraction / old + (1 - bulgeFraction) * discLight;
@@ -47,13 +47,23 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     ? spiralHaloMass(stellarMass, seed) ** (1 - mix) * abundanceMatch(stellarMass, seed) ** mix
     : undefined;
   const phases = physical ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
+  if (phases && p.gasFraction != null) {
+    const f = Math.max(0, Math.min(.95, p.gasFraction));
+    const scale = stellarMass * f / ((1 - f) * (phases.mHI + phases.mH2));
+    phases.mHI *= scale;
+    phases.mHIH *= scale;
+    phases.mH2 *= scale;
+  }
   return {
     ...(phases ? { physical, phases, anchor: p.kpcPerUnit } : {}),
     stellarMass, bulgeFraction, seed, m200,
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
-    gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (1 - bulgeFraction) * 0.25 * activity,
+    gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
+      ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),
     barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
-    barStrength: 0.05 * p.bar,
+    // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
+    barStrength: .19 * p.bar * (1 - bulgeFraction),
+    barCrRatio: 1.08 + .23 * (1 - p.bar) + .18 * (p.gasFraction ?? .2),
     arms: Math.max(1, Math.round(p.arms)),
     armStrength: p.arms > 0 ? 0.05 * p.armStrength : 0,
     pitchOffsetDeg: p.pitchOffsetDeg ?? 0,

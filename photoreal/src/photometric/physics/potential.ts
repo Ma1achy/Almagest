@@ -20,6 +20,7 @@ export interface GalaxyInput {
   lambda?: number;
   barLengthRd?: number;
   barStrength?: number;
+  barCrRatio?: number;
   arms?: number;
   armStrength?: number;
   spiralCrRd?: number;
@@ -118,7 +119,7 @@ export class GalaxyPotential {
     }
     this.fill();
     this.barLength = barLengthRd * rd;
-    const cr = 1.2 * this.barLength;
+    const cr = (input.barCrRatio ?? 1.2) * this.barLength;
     this.omegaBar = this.sample('omega', cr);
     this.omegaSpiral = this.sample('omega', spiralCrRd * rd);
     this.resonances = this.findResonances(this.omegaBar);

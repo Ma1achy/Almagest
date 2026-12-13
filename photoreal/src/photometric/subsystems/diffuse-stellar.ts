@@ -502,7 +502,11 @@ export function emitDiffuseStellarSubsystem(
   const rawHalo = Math.min(Math.max(p.halo, 0), 0.35);
   const barSuppression = 1.0 - smoothstep01(0.78, 0.96, rawBulge);
   const barVal = Math.min(Math.max(p.bar, 0), 1.0);
-  const ringVal = Math.min(Math.max(p.ring, 0), 1.0);
+  const innerRing = Math.min(Math.max(p.ring, 0), 1);
+  const outerRing = p.outerRing ?? (p.nRings > 1 ? innerRing :
+    innerRing * smoothstep01(.05, .38, barVal) * smoothstep01(.05, .45, innerRing));
+  const nuclearRing = p.nuclearRing ?? barVal * smoothstep01(.35, .8, barVal);
+  const ringVal = Math.min(1, innerRing + .54 * outerRing + .15 * nuclearRing);
   const rawBar = barVal * 0.24 * (1.0 - rawBulge) * barSuppression;
   const rawRing = ringVal * 0.15 * (1.0 - rawBulge) * barSuppression;
   const wBulge = bulgeShare;
@@ -652,12 +656,12 @@ export function emitDiffuseStellarSubsystem(
       for (let i = 0; i < nBarActive; i++) {
         const id = ID_BAR + i;
         const uMode = randF32(seed, STREAM_PHOTO_STELLAR, id, 6);
-        const isX2Nuc = barVal > 0.45 && uMode < 0.09 * smoothstep01(0.45, 0.85, barVal);
+        const isX2Nuc = uMode < .09;
         const u = 2.0 * randF32(seed, STREAM_PHOTO_STELLAR, id, 0) - 1.0;
         const au = Math.abs(u);
         // Ferrers n=1.5 shaft + compact apocentre-crowded ansae handles (Martinez-Valpuesta+06)
         const wItem = isX2Nuc
-          ? 0.85 * (0.35 + 0.65 * x2Unquenched)
+          ? (p.nuclearBar ?? 0) * (0.35 + 0.65 * x2Unquenched)
           : Math.pow(Math.max(1.0 - 0.55 * u * u, 0.08), 1.5) +
             fAnsae * Math.exp(-Math.pow((au - 0.90) / 0.075, 2));
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nBarEff - i, 0.0), 1.0);
@@ -676,10 +680,10 @@ export function emitDiffuseStellarSubsystem(
         const o = i * 11;
 
         if (isX2Nuc) {
-          // Orthogonal x2 ILR nuclear stellar ring
-          const th = (u + 1.0) * Math.PI;
-          const lx = (bX2 * stellarExtent + gLat * 0.024 * bLen) * Math.cos(th);
-          const ly = (aX2 * stellarExtent + gLat * 0.024 * bLen) * Math.sin(th);
+          // Independently oriented secondary bar inside the ILR
+          const th = (seed % 181) * Math.PI / 180;
+          const lx = aX2 * stellarExtent * u * Math.cos(th) - gLat * .16 * bX2 * Math.sin(th);
+          const ly = aX2 * stellarExtent * u * Math.sin(th) + gLat * .16 * bX2 * Math.cos(th);
           const ltx = -bX2 * Math.sin(th);
           const lty = aX2 * Math.cos(th);
           coords[o + 0] = cB * lx - sB * ly;
@@ -775,7 +779,7 @@ export function emitDiffuseStellarSubsystem(
 
   // 4. Inner Resonance Ring + Fixed-Slot Smoothly Faded R1/R2 Outer Lindblad Resonance Ring!
   if (nRingMax > 0 && wRing > 1e-6 && (exactBudgetMode || ringVal > 1e-4)) {
-    const gRing = exactBudgetMode ? 1.0 : Math.pow(ringVal, 0.65);
+    const gRing = 1;
     const nRingEff = gRing * nRingMax;
     const nRingActive = exactBudgetMode ? nRingMax : Math.min(nRingMax, Math.ceil(nRingEff));
     if (nRingActive > 0) {
@@ -784,13 +788,8 @@ export function emitDiffuseStellarSubsystem(
       const rInnerSmooth = Math.max(p.ringR, 0.28) * (1.0 - ctx.wBar) + rInnerBase * ctx.wBar;
       // Unbarred and unrestricted rings remain hand-placed.
       const resonances = !p.unrestricted && barVal > 0 ? ctx.rings : null;
-      const wOlrGate =
-        p.unrestricted || p.nRings > 1
-          ? 0.0
-          : smoothstep01(0.05, 0.45, ringVal) * smoothstep01(0.05, 0.38, barVal);
-      const nRingsEff = p.unrestricted
-        ? Math.max(1, Math.min(Math.round(p.nRings), 8))
-        : Math.max(1, Math.min(Math.round(p.nRings), 2));
+      const slot = (i: number) => i % 3 === 2 ? .78 * outerRing :
+        i % 9 === 1 ? .7 * nuclearRing : 1.12 * innerRing;
       const cB = Math.cos(ctx.barAngleRad);
       const sB = Math.sin(ctx.barAngleRad);
       const isR1Perp = (seed & 1) === 0;
@@ -800,24 +799,20 @@ export function emitDiffuseStellarSubsystem(
       let ringWActive = 0.0;
       for (let i = 0; i < nRingActive; i++) {
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nRingEff - i, 0.0), 1.0);
-        const isOlrSlot = !p.unrestricted && p.nRings <= 1 && i % 3 === 2;
-        ringWActive += entrance * (isOlrSlot ? 0.78 * wOlrGate : 1.12);
+        ringWActive += entrance * slot(i);
       }
       const denomRing = Math.max(ringWActive, 1e-12);
 
       for (let i = 0; i < nRingActive; i++) {
         const id = ID_RING + i;
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nRingEff - i, 0.0), 1.0);
-        const isOuterOlr = !p.unrestricted && p.nRings <= 1 && i % 3 === 2;
-        const slotWeight = isOuterOlr ? 0.78 * wOlrGate : 1.12;
-        const lum = entrance * ((totRingLum * slotWeight) / denomRing);
+        const lum = entrance * totRingLum * slot(i) / denomRing;
         if (lum <= 1e-9) continue;
-
-        const rk = i % nRingsEff;
-        const outer = isOuterOlr || (resonances !== null && rk === 1);
-        const rMajor = outer
+        const outer = i % 3 === 2;
+        const nucleus = i % 9 === 1;
+        const rMajor = nucleus ? (resonances?.x2 ?? .17 * rBarRef) : outer
           ? (resonances?.outer ?? Math.min(rInnerSmooth * 2.19, 3.25))
-          : (resonances?.inner ?? rInnerSmooth * (1.0 + 0.52 * rk));
+          : (resonances?.inner ?? rInnerSmooth);
         const qAxis = outer ? 0.82 : 1.0 - 0.12 * ctx.wBar;
         const aEll = outer && isR1Perp ? rMajor * qAxis : rMajor;
         const bEll = outer && isR1Perp ? rMajor : rMajor * qAxis;
@@ -856,7 +851,7 @@ export function emitDiffuseStellarSubsystem(
           x,
           y,
           z,
-          sx: 0.118 * Math.sqrt(rMajor),
+          sx: (nucleus ? .052 : .118) * Math.sqrt(rMajor),
           sy: 0.052 * Math.sqrt(rMajor),
           sz: hzRing,
           qx: qT[0],
@@ -925,6 +920,11 @@ export function emitDiffuseStellarSubsystem(
       }
     }
 
+    // Fixed thick tracer IDs, variable mass per tracer (Yoachim & Dalcanton).
+    const lowMass = 1 / (1 + (light.stellarMass / 1e10) ** .68);
+    const thickLight = .065 + .21 * lowMass;
+    const breakRadius = 2.55 + 1.25 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0);
+    const slope = p.discBreak ?? .65 * Math.sin(seed * 1.33);
     const densScale = Math.pow(Math.max(nDisc, 256) / 4400, -0.24);
     const mScale = ctx.armsEff > 2 ? 2.0 / Math.sqrt(ctx.armsEff * 2) : 1.0;
 
@@ -1035,6 +1035,9 @@ export function emitDiffuseStellarSubsystem(
       const sy = Math.min(Math.max(syBase * densScale * mScale, 0.025), 0.32);
       const sz = Math.max(zThick * 0.76, 0.015);
 
+      const edge = Math.max(0, r / SCENE_RD - breakRadius);
+      normW *= (isThick ? 5 * thickLight : 1.25 * (1 - thickLight)) *
+        Math.exp(-slope * edge * edge / (.26 + edge));
       dWeights[i] = normW;
       dWSum += normW;
       const o = i * 12;
