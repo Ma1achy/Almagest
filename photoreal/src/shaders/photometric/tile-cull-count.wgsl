@@ -37,7 +37,7 @@ fn find_interval(val: f32, offset: u32, count: u32) -> vec3<f32> {
 fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool) -> vec3<f32> {
   // The writer reserves -22 for zero. Dwarfs can be fainter than
   // the diffuse cutoff even when their apparent flux is significant.
-  if (log_amp <= -22.0 || (log_amp < -16.0 && obs.reserved0.x < .5)) {
+  if (log_amp <= -22.0) {
     return vec3<f32>(0.0);
   }
   let amp = softplus_f32(log_amp);
@@ -200,7 +200,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
-  if (max_flux_raw <= select(1e-11, 0., is_star_like && obs.reserved0.x > .5) && tau_v0 <= 1e-5) {
+  if (max_flux_raw <= select(1e-11, 0., is_star_like) && tau_v0 <= 1e-5) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
     return;
   }
@@ -212,11 +212,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let r2 = obs.cam_r2.xyz;
   let mu_v = vec3<f32>(dot(r0, p_rel), dot(r1, p_rel), dot(r2, p_rel));
 
-  let is_pinhole = obs.reserved0.x > 0.5;
-  // Never force `depth13 = 0u` on 3D stars: every star (in-galaxy or placed 3D star) sorts at its true 3D view depth
-  // in BOTH Orbit and Fly modes so foreground 3D galaxy dust clouds genuinely obscure & redden stars behind them!
-  let is_fg_2d = false;
-  let persp = obs.screen_cfg.z;
+  let shift = obs.screen_cfg.z;
   let w_scr = obs.screen_cfg.x;
   let h_scr = obs.screen_cfg.y;
   let tiles_x_u = u32(obs.tile_cfg.x);
@@ -234,37 +230,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // =========================================================================
   // Assign point flux before the global telescope pass.
   if (is_star_like && is_full_scene) {
-    var s_eff_s = 1.0;
-    var depth_sort_s = 1.0;
-
-    if (is_pinhole) {
-      let depth = -mu_v.z;
-      let near_clip = max(obs.reserved0.z, 1.5e-4);
-      if (depth <= near_clip) {
-        tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-        return;
-      }
-      let focal_px = max(obs.reserved0.y, 16.0);
-      s_eff_s = focal_px / depth;
-      depth_sort_s = depth;
-
-    } else {
-      var k_p = 1.0;
-      if (persp != 0.0) {
-        let denom = 1.0 - mu_v.z * abs(persp);
-        if (denom <= obs.reserved0.z * abs(persp)) {
-          tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-          return;
-        }
-        k_p = 1.0 / denom;
-      }
-      s_eff_s = obs.cam_r2.w * k_p;
-      depth_sort_s = max(128.0 - mu_v.z, 1e-3);
+    let depth = shift-mu_v.z;
+    if (depth <= obs.reserved0.z) {
+      tile_bounds[idx] = vec4u(0);
+      return;
     }
-    if (is_fg_2d) {
-      depth_sort_s = 1e-5;
-    }
-
+    let s_eff_s = obs.reserved0.y/depth;
     let cx_px_s = obs.cam_r0.w + mu_v.x * s_eff_s;
     let cy_px_s = obs.cam_r1.w + mu_v.y * s_eff_s;
     // Preserve the legacy scene tap's reconstruction footprint.
@@ -273,11 +244,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // The LUT gives integrated flux at D_A (including the spectral
     // correction). Use the actual range for an off-axis point source.
-    let slope = mu_v.xy * select(abs(persp) * s_eff_s / obs.cam_r2.w, s_eff_s / obs.reserved0.y, is_pinhole);
+    let slope = mu_v.xy/depth;
     let tot_2d_scale = source_area * s_eff_s * s_eff_s / (1.0 + dot(slope, slope));
 
     // Include the corners of the separable cubic in the radial test.
-    let cubic = is_pinhole && present_mode == 1u;
+    let cubic = present_mode == 1u;
     let ext_s = select(4.0 * sqrt(reconstruction_var) + sqrt(0.5), sqrt(8.0), cubic);
 
     if (cx_px_s + ext_s < 0.0 || cx_px_s - ext_s >= w_scr || cy_px_s + ext_s < 0.0 || cy_px_s - ext_s >= h_scr) {
@@ -309,7 +280,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       vec4<f32>(emitted * tot_2d_scale, bitcast<f32>(arch_flags_s)),
     );
 
-    let depth13_s = encode_view_depth13(select(mu_v.z, depth_sort_s, is_pinhole), is_pinhole, is_fg_2d);
+    let depth13_s = encode_view_depth13(mu_v.z,shift);
     tile_bounds[idx] = vec4<u32>(
       pack_tile_i16(utx0_s) | (pack_tile_i16(uty0_s) << 16u),
       pack_tile_i16(utx1_s) | (pack_tile_i16(uty1_s) << 16u),
@@ -344,37 +315,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   );
   let quat = sp.quat + res.dquat;
 
-  var s_eff = 1.0;
-  var k_persp = 1.0;
-  var depth_sort = 1.0;
   let s_max_raw = max(scale_raw.x, max(scale_raw.y, scale_raw.z));
-
-  if (is_pinhole) {
-    let depth = -mu_v.z;
-    let near_clip = max(obs.reserved0.z, 1.5e-4);
-    if (depth + 3.6 * s_max_raw <= near_clip) {
-      tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-      return;
-    }
-    let focal_px = max(obs.reserved0.y, 16.0);
-    let safe_depth = max(depth, max(near_clip, 0.42 * s_max_raw));
-    s_eff = focal_px / safe_depth;
-    depth_sort = max(depth, near_clip * 0.25);
-  } else {
-    if (persp != 0.0) {
-      let denom = 1.0 - mu_v.z * abs(persp);
-      if (denom <= obs.reserved0.z * abs(persp)) {
-        tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-        return;
-      }
-      k_persp = 1.0 / denom;
-    }
-    s_eff = obs.cam_r2.w * k_persp;
-    depth_sort = max(128.0 - mu_v.z, 1e-3);
+  let depth = shift-mu_v.z;
+  if (depth + 3.6*s_max_raw <= obs.reserved0.z) {
+    tile_bounds[idx] = vec4u(0);
+    return;
   }
-  if (is_fg_2d) {
-    depth_sort = 1e-5;
-  }
+  let s_eff = obs.reserved0.y / max(depth,max(obs.reserved0.z,.42*s_max_raw));
 
   // A King core has 1/sqrt(2.2) times the parent sigma. Sample
   // subpixel cores with at least 0.55 px sigma to limit phase ripple.
@@ -413,14 +360,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let s_min_raw = max(min(scale_raw.x, min(scale_raw.y, scale_raw.z)), 1e-5);
   let kappa_v_vol = tau_v0 * (vol_raw / (s_min_raw * vol_conv));
 
-  var d_centre = vec3<f32>(0.0, 0.0, -1.0);
-  if (is_pinhole) {
-    let dz_safe = max(-mu_v.z, 0.04);
-    d_centre = vec3<f32>(mu_v.x / dz_safe, mu_v.y / dz_safe, -1.0);
-  } else if (persp != 0.0) {
-    let pk = abs(persp) * k_persp;
-    d_centre = vec3<f32>(mu_v.x * pk, mu_v.y * pk, -1.0);
-  }
+  let d_centre = vec3f(mu_v.xy/max(depth,.04),-1.);
   let dt_c = vec3<f32>(dot(a0, d_centre), dot(a1, d_centre), dot(a2, d_centre));
   let chord_c = sqrt(dot(d_centre, d_centre) / max(dot(dt_c, dt_c), 1e-12));
 
@@ -457,8 +397,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     present_mode == 2u && archetype == ARCHETYPE_DIFFUSE_STELLAR);
 
   // =========================================================================
-  // Exact Screen-Space Bounding Ellipse (Orthographic Schur Complement OR
-  // Projective ray-quadric dual cone for both eye- and pivot-relative frames.)
+  // Exact screen-space bounding ellipse from the projective ray-quadric dual cone.
   // =========================================================================
   var cx_bound_px = obs.cam_r0.w + mu_v.x * s_eff;
   var cy_bound_px = obs.cam_r1.w + mu_v.y * s_eff;
@@ -467,20 +406,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var rho_2d = 0.0;
   var can_use_conic = is_full_scene;
 
-  if (!is_pinhole && persp == 0.0) {
-    // Exact orthographic Schur complement of Sigma_v = M M^T
-    let var_x = (m0.x * m0.x + m1.x * m1.x + m2.x * m2.x) * s_eff * s_eff;
-    let var_y = (m0.y * m0.y + m1.y * m1.y + m2.y * m2.y) * s_eff * s_eff;
-    let cov_xy = (m0.x * m0.y + m1.x * m1.y + m2.x * m2.y) * s_eff * s_eff;
-    let sqrt_q = sqrt(q_max) * 1.06;
-    ext_x = max(sqrt_q * sqrt(max(var_x, 0.25)), 1.25);
-    ext_y = max(sqrt_q * sqrt(max(var_y, 0.25)), 1.25);
-    rho_2d = clamp(cov_xy / max(sqrt(max(var_x, 1e-4) * max(var_y, 1e-4)), 1e-4), -0.992, 0.992);
-  } else {
-    // Exact view-Z support radius of the oriented q_max ellipsoid: culls splats strictly behind near plane!
-    let p_abs = obs.cam_r2.w / obs.reserved0.y;
-    let eye_v = select(vec3<f32>(0.0, 0.0, 1.0 / p_abs), vec3<f32>(0.0, 0.0, 0.0), is_pinhole);
-    let f_eff = select(obs.cam_r2.w / p_abs, max(obs.reserved0.y, 16.0), is_pinhole);
+  {
+    let eye_v = vec3f(0.,0.,shift);
+    let f_eff = obs.reserved0.y;
     let d_near = obs.reserved0.z;
     let r_vz = sqrt(max(q_max * (m0.z * m0.z + m1.z * m1.z + m2.z * m2.z), 0.0)) * 1.04;
     if ((eye_v.z - mu_v.z) + r_vz <= d_near) {
@@ -718,10 +646,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     vec4<f32>(emitted * norm_vol, bitcast<f32>(arch_flags_u)),
   );
 
-  // Global splat-consistent 13-bit view depth (`0.00391 h_R` linear in Orbit, `0.18%` log2 in Fly):
-  //   - 256x finer than `128.0 - mu_v.z` 7-bit mantissa (eliminates 0.5-1.0 h_R horizontal depth-slab banding!)
-  //   - Identical across every 16x16 tile touched by the splat (guarantees ZERO 16x16 tile-boundary sort flips!)
-  let depth13_c = encode_view_depth13(select(mu_v.z, depth_sort, is_pinhole), is_pinhole, is_fg_2d);
+  let depth13_c = encode_view_depth13(mu_v.z,shift);
   let use_conic = can_use_conic && ((uty1 - uty0) >= 4) && ((utx1 - utx0) >= 4);
   let rho_q = u32(clamp(round(rho_2d * 2048.0 + 2048.0), 0.0, 4095.0));
   let b_word = prio_tag | select(0u, 4u, use_conic) | (rho_q << 8u);

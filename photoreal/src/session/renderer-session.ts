@@ -269,10 +269,12 @@ export class RendererSession {
     if (USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined && patch.pitchOffsetDeg === undefined) {
       this.params.pitchOffsetDeg = absolutePitchOffset(this.params);
     }
+    const ratio = galaxyScale(this.params)/before;
     if (this.camera.orbitDistance) {
-      const ratio = galaxyScale(this.params)/before;
       this.camera.orbitDistance /= ratio;
       this.camera.zoom *= ratio;
+    } else if (ratio!==1 && this.camera.flyPos) {
+      this.camera.flyPos=this.camera.flyPos.map(x=>x/ratio) as typeof this.camera.flyPos;
     }
     this.markModelDirty();
   }
@@ -317,6 +319,8 @@ export class RendererSession {
     const obs = this.obs;
     delete obs.pressProcessing;
     obs.surveyPreset = pid;
+    delete obs.gainEPerAdu;
+    delete obs.surveyReplay;
     if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
       const s = SURVEY_PRESETS[pid];
       obs.bandIds = [...s.bandIds] as [string, string, string];
@@ -328,7 +332,8 @@ export class RendererSession {
       // Switching survey automatically adopts that survey's exact physical camera, pupil diffraction spikes & detector defaults!
       if (obs.exposureProgram) obs.meteringMode = 'centre_weighted';
       obs.cameraPreset = undefined;
-      obs.exposureProgram = undefined;
+      obs.exposureProgram = 'Auto';
+      obs.autoExposure = false;
       obs.surveyStretch = true;
       obs.iso = undefined;
       if (pid==='alexa65_rgb') {
@@ -392,10 +397,11 @@ export class RendererSession {
   // ------------------------------------------------------------------ camera
 
   setCamera(patch: Partial<CameraState>): void {
+    if (patch.mode) this.setCameraMode(patch.mode);
     if (patch.zoom !== undefined || 'persp' in patch) this.camera.orbitDistance = undefined;
     Object.assign(this.camera, patch);
     if (patch.zoom !== undefined || patch.fovYDeg !== undefined || 'persp' in patch ||
-        patch.baseScale256 !== undefined || patch.mode !== undefined) bindCamera(this.camera,this.params,this.obs);
+        patch.baseScale256 !== undefined || patch.orbitDistance !== undefined) bindCamera(this.camera,this.params,this.obs);
     this.markDirty();
   }
 
@@ -408,7 +414,6 @@ export class RendererSession {
     } else {
       enterOrbitFromFly(this.camera);
     }
-    bindCamera(this.camera,this.params,this.obs);
     this.markDirty();
     return true;
   }
@@ -521,7 +526,7 @@ export class RendererSession {
         const ratio = grid.pixelScaleArcsec / units.pixelScaleArcsec;
         camSnap.zoom *= ratio;
         if (camSnap.sensorShortMm) camSnap.sensorShortMm /= ratio;
-        if (camSnap.mode === 'fly') camSnap.fovYDeg = 360 / Math.PI * Math.atan(height * units.pixelScaleArcsec * Math.PI / 1296000);
+        camSnap.fovYDeg = 360 / Math.PI * Math.atan(height * units.pixelScaleArcsec * Math.PI / 1296000);
       }
       const planar = await this.renderer.renderSceneLinearReadback(
         this.params, camSnap, obsSnap, options?.stage, options?.geometryPolicy,

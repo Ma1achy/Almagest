@@ -17,6 +17,7 @@ export interface FilmFrame {
   index?: number;
   metering?: 'centre'|'whole'|'spot';
   tracking: boolean;
+  stackCount?: number;
   crop: number;
   frame: number;
   temperatureC?: number;
@@ -149,13 +150,14 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
   put(468,-1.19545,904.6);
   put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]));
+  // Independent registered scans averaged in density space.
   put(9,...p.rms,frame.frame);
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor
   // the scanner to a fixed grey card, never to the image being scanned.
   const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
   put(11,...density(-5));
-  put(12,...layerFailure(stock,seconds));
+  put(12,...layerFailure(stock,seconds),1/Math.sqrt(frame.stackCount ?? 1));
   const reversal = stock.impl === 'photochemical_reversal';
   // Manual exposures use the same log-seconds convention as the Auto table.
   put(14,+reversal,Math.log2(effectiveSeconds(stock,seconds)),Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));

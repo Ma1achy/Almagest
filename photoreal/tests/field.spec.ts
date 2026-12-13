@@ -35,7 +35,7 @@ function depth({camera:c,obs:o}:State, reading:number[]){
   const base=PHYSICAL_CAMERA_PRESETS[c.deviceId as keyof typeof PHYSICAL_CAMERA_PRESETS];
   const focalLengthM=base.presetId==='ideal_space'?206264.806/pitch*base.pixelSizeUm*1e-6:base.focalLengthM;
   const instrument=base.presetId==='ideal_space' && o.exposureProgram==='Auto' ? {...base,qeBands:[.35,.35,.35] as [number,number,number],stackCount:o.stackCount??1}:base;
-  const cam=o.exposureProgram?{...instrument,focalLengthM,exposureTimeSec:reading[0]!,
+  const cam=o.exposureProgram?{...instrument,focalLengthM,stackCount:reading[4]!,exposureTimeSec:reading[0]!,
     apertureDiameterM:focalLengthM/reading[1]!}:
     {...base,stackCount:o.stackCount??base.stackCount};
   const u=new Float32Array(40);
@@ -118,6 +118,8 @@ test('deep field on each survey',async({page,isMobile},info)=>{
           bandIds:ids as [string,string,string],bandWavelengthsUm:bands as [number,number,number],
           stackCount:undefined,halphaNarrowbandWeight:0});
       }else if(name!=='default') v.setSurveyPreset(name as keyof typeof SURVEY_PRESETS);
+      // The expected catalogue depth below uses the published integrations.
+      if(name!=='default' && name!=='alexa65_rgb') v.setObs({exposureProgram:undefined});
       v.setObs({freezeDetectorNoise:true});
       const frame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
       await frame(); await frame();
@@ -125,7 +127,7 @@ test('deep field on each survey',async({page,isMobile},info)=>{
       await frame(); await frame();
       await window.__galaxyRenderer!.waitForGpuIdle();
       const {camera,obs}=v.getState();
-      return {state:{camera,obs},reading:await v.readAutoExposureState()};
+      return {state:{camera,obs},reading:await window.__galaxyRenderer!.readExposurePlan()};
     },{name,ids,bands});
     const {state,reading}=await capture().catch(async e=>{
       if(!/Graphics (device changed|unavailable)/.test(String(e))) throw e;

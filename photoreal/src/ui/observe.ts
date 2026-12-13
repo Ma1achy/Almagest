@@ -1,7 +1,8 @@
+import { shutter } from '../photometric/observe/exposure';
 import { alexaSpot } from '../photometric/imax-meter';
 import { hardware } from '../graph/hardware';
 import { compile, currentGraph, graph, type Stage } from '../graph/observe';
-import { filmDevice } from '../photometric/film/device';
+import { filmDevice, trackedSeconds } from '../photometric/film/device';
 import { instrumentFor } from '../rosse-core/camera-state';
 import type { RendererSession } from '../session/renderer-session';
 import { element as el, observeButton as button } from './fields';
@@ -94,7 +95,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
     const film='film' in g.device ? filmDevice(g.device.film) : null;
     const fixed=film && film.lens.fRange![0]===film.lens.fRange![1];
     const programmable=!film && ['ideal_space','alexa65'].includes(instrument.presetId);
-    const mode=programmable ? o.exposureProgram ?? 'M' : film && (o.filmAutomatic ?? true) ? o.filmProgram ?? (fixed?'Auto':'Tv') : 'M';
+    const mode=!film ? o.exposureProgram ?? 'M' : film && (o.filmAutomatic ?? true) ? o.filmProgram ?? (fixed?'Auto':'Tv') : 'M';
     const top=el('div','og-header');
     const name=el('div','og-name');
     name.append(el('small','','Imaging device'),el('strong','',g.device.name));
@@ -115,21 +116,27 @@ export function installObserve(session:RendererSession, controls:Control[], hist
     modes.setAttribute('role','group');
     modes.ariaLabel='Exposure mode';
     const labels={M:'Manual',Av:'Aperture priority',Tv:'Shutter priority',P:'Program',Auto:'Automatic'};
-    modes.append(el('small','',film || programmable ? labels[mode] : o.exposureTimeSec!=null ? 'Survey override' : 'Survey plan (fixed)'));
-    if (film || programmable) for (const m of ['M','Av','Tv','P','Auto'] as const) {
-      if (fixed && m!=='M' && m!=='Auto') continue;
-      const option=button(m,()=>edit(()=>{
+    const replay=film ? !!o.surveyReplay : !o.exposureProgram;
+    modes.append(el('small','',replay ? 'Survey replay' : labels[mode]));
+    for (const m of ['Auto','M','Av','Tv','P'] as const) {
+      if ((fixed || !film && !programmable) && m!=='M' && m!=='Auto') continue;
+      const option=button(m==='M'?'Manual':m,()=>edit(()=>{
+        o.surveyReplay=undefined;
         if (!film) {
           o.exposureProgram=m;
+          if (m==='M') o.exposureTimeSec=shutter(instrument,o.exposureTimeSec ?? instrument.exposureTimeSec);
+          o.autoExposure=false;
+          if (m==='Auto') o.gainEPerAdu=o.iso=o.stackCount=undefined;
           if (m!=='Av' && m!=='M') o.apertureDiameterM=undefined;
           if (m!=='Tv' && m!=='M') o.exposureTimeSec=undefined;
           return;
         }
         o.filmAutomatic=m!=='M';
+        if (m==='Auto') o.stackCount=undefined;
         o.filmProgram=m==='M'?undefined:m;
         if (m==='Tv' && (o.filmSeconds??0)>film.body.shutterS![1]!) o.filmSeconds=1/60;
-      }),mode===m);
-      option.ariaPressed=String(mode===m);
+      }),!replay && mode===m);
+      option.ariaPressed=String(!replay && mode===m);
       option.title=labels[m];
       modes.append(option);
     }
@@ -148,21 +155,40 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       });
       modes.append(spot);
     }
-    if (!film && !programmable) {
-      const seconds=Number(field('exposureTimeSec').read!());
-      const count=Number(field('stackCount').read!());
-      modes.append(el('span','',count+' × '+seconds+' s · '+Number((seconds*count).toFixed(3))+' s / band'));
+    {
+      const preset=button('Survey replay',()=>edit(()=>{
+        if (film && o.filmDevice && o.filmDevice!=='telescope') {
+          o.filmAutomatic=false;
+          o.filmProgram=undefined;
+          o.filmTracking=true;
+          o.filmSeconds=trackedSeconds(o.filmDevice);
+          o.filmAperture=film.lens.fRange![0];
+          o.stackCount=1;
+          o.surveyReplay=true;
+          return;
+        }
+        o.exposureProgram=undefined;
+        o.autoExposure=false;
+        o.apertureDiameterM=o.iso=o.exposureTimeSec=o.gainEPerAdu=undefined;
+        o.stackCount=o.surveyPreset==='custom_bands' || o.surveyPreset==='custom_lambda'
+          ? undefined : SURVEY_PRESETS[o.surveyPreset].stackCount;
+      }),replay);
+      preset.title=film || programmable ? 'Reference exposure for this device' : 'Replay the registered survey integration';
+      preset.ariaPressed=String(replay);
+      modes.append(preset);
     }
     const help:Partial<Record<Stage,string>>={
       Optics:film ? film.lens.focalMm+' mm lens · '+(fixed?'Fixed at ƒ/'+film.lens.fRange![0]:'Crop sets the recorded area.') :
         instrument.presetId==='alexa65' ? '50 mm · ƒ/'+(.05/(o.apertureDiameterM??instrument.apertureDiameterM)).toFixed(1)+' · EI '+(o.exposureProgram==='Auto'?'Auto':o.iso??800) :
+        instrument.presetId==='human_eye' ? 'Pupil diameter · 2–7 mm.' :
         instrument.presetId==='ideal_space' ? 'Focal length sets framing. Aperture sets light collection.' :
         (o.focalLengthM??instrument.focalLengthM)+' m focal length · Fixed survey aperture.',
       Filters:film?'The emulsion sets the spectral response.':o.surveyPreset==='custom_lambda' ?
         'Set the centre wavelength in micrometres.':'Choose the band recorded for each colour.',
       Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracked Auto extends the shutter for dark skies (modified shutter on instant cameras). Tracking compensates for Earth’s rotation.':programmable ?
         'Reflected light · ISO 2720, K = 12.5. Evaluative metering approximates highlight protection.' :
-        'Survey timing is fixed by default. Editing the plan overrides the integration.',
+        (replay ? 'Registered survey timing. ' : 'Auto protects highlights and stacks shorter exposures. ')+
+        (instrument.detectorType==='retina'?'One retinal integration.':instrument.presetId==='hst_acs'?'ACS gain 2 e⁻/ADU is calibrated.':instrument.gainEPerAdu+' e⁻/ADU · fixed gain.'),
       Medium:film?'Film speed · ISO '+film.stock.params.iso+' · Fixed by the film stock.' :
         instrument.detectorType.toUpperCase()+' detector · Noise is inherent to the sensor.',
       Processing:film?film.reflection?'Temperature and time control dye transfer.':'The film profile sets development and scanning.' :
@@ -170,7 +196,12 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       Display:film?'The film reader sets the final colour and contrast.':'Adjust the finished image without changing capture.',
     };
     body.replaceChildren(top,modes,strip,el('p','og-help',help[active]));
-    if ((programmable && o.exposureProgram || film && mode!=='M') && active==='Exposure') {
+    if (replay && !film && active==='Exposure') {
+      const t=Number(field('exposureTimeSec').read!());
+      const count=Number(field('stackCount').read!());
+      body.append(el('p','og-foot',count+' × '+t+' s · '+(count*t)+' s / band'));
+    }
+    if ((!film && o.exposureProgram || film && mode!=='M') && active==='Exposure') {
       reading.textContent=film && session.renderer.filmReading || 'Metering…';
       body.append(reading);
     }
@@ -180,11 +211,12 @@ export function installObserve(session:RendererSession, controls:Control[], hist
   return {body,refresh,updateMeter:()=>{
     if (!reading.isConnected || polling) return;
     if (o.filmDevice && o.filmDevice!=='telescope') {
-      reading.textContent=session.renderer.filmReading || 'Metering…';
+      reading.textContent=(session.renderer.filmReading || 'Metering…');
     } else if (o.exposureProgram) {
       polling=true;
-      void session.renderer.readAutoExposureState().then(([t,n,,iso])=>{
-        reading.textContent=t.toFixed(2)+' s · ƒ/'+n.toFixed(2)+' · ISO '+Math.round(iso);
+      void session.renderer.readExposurePlan().then(([t,n,,iso,count])=>{
+        const photo=['ideal_space','alexa65'].includes(instrumentFor(o).presetId);
+        reading.textContent=Math.round(count)+' × '+Number(t.toFixed(3))+' s · ƒ/'+n.toFixed(2)+(photo?' · ISO '+Math.round(iso):'');
       }).catch(()=>{ reading.textContent='Metering…'; }).finally(()=>{polling=false;});
     }
   }};

@@ -11,9 +11,9 @@
 import { STANDALONE } from './generated/config';
 import {
   cameraFocalPx,
-  cameraRefOrigin,
+  cameraFrame,
   cameraRotationMatrix,
-  cameraScalePx,
+  cameraViewKey,
   type CameraState,
 } from '../rosse-core/camera';
 import { randF32 } from '../rosse-core/rng';
@@ -655,7 +655,7 @@ export class FourArySplatHierarchy {
   ): { tasks: SpawnTaskGpu[]; activeTotalSlots: number; stats: HierarchyStats; weightsUnchanged?: boolean } {
     const nBase = this.baseCount;
     const poseKey = !collectDebug && nBase > 0
-      ? `${cam.mode ?? 'orbit'}:${cam.inclDeg}:${cam.azDeg}:${cam.paDeg}:${cam.winding}:${cam.zoom}:${cameraScalePx(cam)}:${cameraFocalPx(cam)}:${cam.width}x${cam.height}:${cam.orbitDistance}:${cam.panGal[0]},${cam.panGal[1]},${cam.panGal[2]}:${cam.flyPos?.[0] ?? 0},${cam.flyPos?.[1] ?? 0},${cam.flyPos?.[2] ?? 0}:${cam.flyQuat?.[0] ?? 0},${cam.flyQuat?.[1] ?? 0},${cam.flyQuat?.[2] ?? 0},${cam.flyQuat?.[3] ?? 1}:${cam.fovYDeg ?? 55}:${cam.nearClip ?? 0.015}:${this.maxLevel}:${this.rSplitPx}:${this.rFadePx}`
+      ? `${cameraViewKey(cam)}:${this.maxLevel}:${this.rSplitPx}:${this.rFadePx}`
       : '';
     if (
       poseKey !== '' &&
@@ -793,26 +793,20 @@ export class FourArySplatHierarchy {
     const r21 = rCam[7] ?? 0;
     const r22 = rCam[8] ?? 1;
 
-    const isFly = cam.mode === 'fly';
-    const refOrig = cameraRefOrigin(cam);
+    const {origin:refOrig,shift} = cameraFrame(cam);
     const panX = refOrig[0] ?? 0;
     const panY = refOrig[1] ?? 0;
     const panZ = refOrig[2] ?? 0;
-    const scalePx = cameraScalePx(cam);
+
     const focalPx = cameraFocalPx(cam);
     const nearClip = Math.max(cam.nearClip ?? 0.012, 1.5e-4);
-    const perspAbs = 1 / (cam.orbitDistance ?? Infinity);
+
     const cx = 0.5 * cam.width;
     const cy = 0.5 * cam.height;
 
     const effScaleAtZView = (zv: number): number => {
-      if (isFly) {
-        const depth = -zv;
-        if (depth <= nearClip) return 0;
-        return focalPx / depth;
-      }
-      const kp = perspAbs === 0 ? 1 : 1 / Math.max(1 - zv * perspAbs, 0.25);
-      return scalePx * kp;
+      const depth = shift-zv;
+      return depth <= nearClip ? 0 : focalPx/depth;
     };
 
     const projMajorRadiusPx = (buf: Float32Array, off: number): number => {
@@ -1021,8 +1015,8 @@ export class FourArySplatHierarchy {
         const zv = r20 * dx + r21 * dy + r22 * dz;
         if (zv > zFront) zFront = zv;
         if (zv < zBack) zBack = zv;
-        if (isFly) {
-          const depth = -zv;
+        {
+          const depth = shift-zv;
           if (depth > nearClip) {
             anyInFront = true;
             const sEff = focalPx / depth;
@@ -1035,19 +1029,10 @@ export class FourArySplatHierarchy {
           } else {
             anyBehind = true;
           }
-        } else {
-          anyInFront = true;
-          const sEff = effScaleAtZView(zv);
-          const sx = cx + xv * sEff;
-          const sy = cy + yv * sEff;
-          if (sx < sMinX) sMinX = sx;
-          if (sy < sMinY) sMinY = sy;
-          if (sx > sMaxX) sMaxX = sx;
-          if (sy > sMaxY) sMaxY = sy;
         }
       }
 
-      if (isFly && !anyInFront) {
+      if (!anyInFront) {
         culledBricks++;
         if (collectDebug) {
           dbgBricks.push({
@@ -1064,9 +1049,9 @@ export class FourArySplatHierarchy {
         continue;
       }
 
-      // If brick straddles near plane in Fly Mode, treat as visible and candidate for subdivision
-      const straddlesNear = isFly && anyBehind && anyInFront;
-      const closestZView = isFly ? Math.min(zFront, -nearClip) : zFront;
+      // Keep a brick crossing the near plane visible and eligible for subdivision.
+      const straddlesNear = anyBehind && anyInFront;
+      const closestZView = Math.min(zFront, shift-nearClip);
       const sEffMax = effScaleAtZView(closestZView);
       const brickMaxRadPx = br.maxScale3D * sEffMax;
       const pad = Math.max(4.5 * brickMaxRadPx, 24);

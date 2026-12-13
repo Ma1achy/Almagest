@@ -1,7 +1,7 @@
 import { bandKernel } from '../../src/photometric/observe/psf';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { cameraRotationMatrix, cameraFocalPx, cameraScalePx, defaultCamera, projectPoint3DToScreen, resolveCameraGeometry,
+import { cameraEye, enterFlyFromOrbit, enterOrbitFromFly, cameraRotationMatrix, cameraFocalPx, cameraScalePx, defaultCamera, projectPoint3DToScreen, resolveCameraGeometry,
   screenPointToGalaxyTarget3D, zoomOrbitAtScreenPoint, type CameraState } from '../../src/rosse-core/camera';
 import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../src/rosse-core/camera-state';
 import { defaultSessionState } from '../../src/session/renderer-session';
@@ -166,4 +166,21 @@ describe('film camera v2', () => {
     expect(restored.orbitDistance).toBeCloseTo(8);
     expect(cameraFocalPx(restored)).toBeCloseTo(1000*100/24);
   });
+});
+
+
+it('preserves off-axis poses, lens and angular sampling across both controller switches',()=>{
+  for (const winding of [1,-1] as const) for (const d of [.15,1.6,10,1e5]) {
+    const {camera:c,obs,params}=defaultSessionState(1100,860);
+    Object.assign(c,{winding,panGal:[.4,-.1,.03],orbitDistance:d,
+      inclDeg:d===10 ? 0 : 90.28,azDeg:22.43,paDeg:-32.2});
+    bindCamera(c,params,obs);
+    const rotation=cameraRotationMatrix(c), eye=cameraEye(c), grid=renderGrid(params,c,obs);
+    for (const change of [enterFlyFromOrbit,enterOrbitFromFly]) {
+      change(c);
+      expect(cameraRotationMatrix(c)).toEqual(rotation);
+      cameraEye(c).forEach((x,i)=>expect(x).toBeCloseTo(eye[i]!,10));
+      expect(renderGrid(params,c,obs)).toEqual(grid);
+    }
+  }
 });

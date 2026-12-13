@@ -334,6 +334,7 @@ export interface ObsState {
   /** Unified instrument camera preset ('ideal_space' Mode A default, or HST/JWST/Roman/Euclid/DECam/SDSS/Amateur/Human Eye). */
   filmDevice?: import('./film/device').FilmId | 'telescope';
   directRadiance?: boolean;
+  surveyReplay?: boolean;
   surveyStretch?: boolean;
   exposureProgram?: 'Auto'|'P'|'Av'|'Tv'|'M';
   iso?: number;
@@ -356,6 +357,7 @@ export interface ObsState {
   /** Single-frame exposure time t_exp in seconds (overrides preset default when set). */
   exposureTimeSec?: number;
   /** Number of stacked exposures N_exp (overrides preset default when set). */
+  gainEPerAdu?: number;
   stackCount?: number;
   /** Full-well capacity in electrons per pixel per exposure (overrides preset default when set). */
   fullWellElectrons?: number;

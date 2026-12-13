@@ -78,7 +78,7 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
 
 it('assigns the 36 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
-  const added=['compactBackground','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const added=['gainEPerAdu','compactBackground','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
   expect(moved).toHaveLength(36);
   expect(new Set(moved).size).toBe(36);
@@ -93,11 +93,11 @@ it('assigns the 36 inventory controls once and omits merged and retired widgets'
 });
 
 for (const instrument of Object.keys(hardware) as (keyof typeof hardware)[]) {
-  it('opens '+instrument+' with its fixed plan and registered bands',()=>{
+  it('opens '+instrument+' with automatic exposure and registered bands',()=>{
     const s=session();
     compile(graph({name:instrument,instrument,survey:s.obs.surveyPreset})).install(s);
     expect(s.obs).toMatchObject({cameraPreset:instrument,bandIds:hardware[instrument],surveyStretch:true});
-    expect(s.obs.exposureProgram).toBeUndefined();
+    expect(s.obs.exposureProgram).toBe('Auto');
     expect(s.obs.exposureTimeSec).toBeUndefined();
   });
 }

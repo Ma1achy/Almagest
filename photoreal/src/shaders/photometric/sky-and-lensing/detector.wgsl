@@ -117,7 +117,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
   let mean = max(flux,vec3<f32>(0))*conversion + background +
     column_spill(cell, pitch, area, conversion, background, well);
   let gain = u_cam_opt.sampling.z;
-  let count = u32(u_cam_opt.sampling.w);
+  let count = u32(select(u_cam_opt.sampling.w,auto_exp_ro[4],u_cam_opt.exposure.w>.5));
   // Independent Poisson exposures add exactly for the ideal counter
   // (no well, read noise or ADC). Keep per-exposure cosmic rays separate.
   if (u_cam_opt.opt1.x > 0.5 && count > 1u && u_sky.artefact_cfg.x != 3.0) {
@@ -127,6 +127,23 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
       total[b] = photon_count(mean[b]*f32(count),u32_to_u01(h.z),normal_pair(h).x);
     }
     return (total/f32(count)-background)/conversion;
+  }
+  // Long, aligned CMOS sequences. Far from saturation the Poisson
+  // charges add exactly and the summed Gaussian read variance is Nσ².
+  // Aggregate quantisation as for a spatial bin above one native pixel.
+  // Retain the full per-frame path for particles and possible overflow.
+  if (count>64u && u_cam_opt.exposure.w==1. && well>0. &&
+      u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<vec3f(well))) {
+    let samples=area*f32(count);
+    let electronic=sqrt(samples*read_rms*read_rms+(samples-1.)*gain*gain/12.);
+    var recorded=vec3f(0);
+    for (var b=0u; b<3u; b++) {
+      let h=pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
+      let g=normal_pair(h);
+      let charge=photon_count(mean[b]*samples,u32_to_u01(h.z),g.x);
+      recorded[b]=round((charge+electronic*g.y)/gain)*gain/samples;
+    }
+    return (recorded-background)/conversion;
   }
   var stack = vec3<f32>(0);
   for (var e = 0u; e < count; e++) {

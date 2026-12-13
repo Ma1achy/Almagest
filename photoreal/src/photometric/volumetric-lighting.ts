@@ -17,7 +17,7 @@ import { renderGrid } from './scene/units';
 
 import {
   cameraFocalPx,
-  cameraRefOrigin,
+  cameraFrame,
   cameraRotationMatrix,
   type CameraState,
 } from '../rosse-core/camera';
@@ -241,23 +241,21 @@ export class VolumetricLightingCompiler {
       Math.max(4.6, (gas.profiles.rHI + 4 * gas.profiles.hOut) / gas.kpcPerUnit) : 4.6;
     const e0Z = dynMerger ? 2.4 : 1.65;
 
-    const isFly = camera.mode === 'fly';
+
     const rCam = cameraRotationMatrix(camera);
-    const refOrig = cameraRefOrigin(camera);
+    const {origin:refOrig,shift,axial} = cameraFrame(camera);
     const fwdX = -(rCam[6] ?? 0);
     const fwdY = -(rCam[7] ?? 0);
     const fwdZ = -(rCam[8] ?? 1);
     const focalPx = cameraFocalPx(camera);
     const basePx256 = camera.baseScale256 * (Math.min(camera.width, camera.height) / 256);
-    const effZoom = isFly
-      ? Math.max(focalPx / Math.max(0.85 * basePx256, 1.0), 1.5)
-      : Math.max(camera.zoom, 0.25);
+    const effZoom = Math.max(.25,focalPx / (Math.max(.85,axial)*basePx256));
     const rLoc = Math.min(Math.max(3.2 / effZoom, 0.016), 1.85);
     const e1Xy = rLoc;
     const e1Z = Math.max(0.58 * rLoc, 0.012);
-    const c1x = isFly ? (refOrig[0] ?? 0) + 0.85 * rLoc * fwdX : (camera.panGal[0] ?? 0);
-    const c1y = isFly ? (refOrig[1] ?? 0) + 0.85 * rLoc * fwdY : (camera.panGal[1] ?? 0);
-    const c1z = isFly ? (refOrig[2] ?? 0) + 0.85 * rLoc * fwdZ : (camera.panGal[2] ?? 0);
+    const c1x = refOrig[0] + Math.max(.85*rLoc-shift,0)*fwdX;
+    const c1y = refOrig[1] + Math.max(.85*rLoc-shift,0)*fwdY;
+    const c1z = refOrig[2] + Math.max(.85*rLoc-shift,0)*fwdZ;
 
     // 4. AGN / Nuclear Starburst Bicone axis & opening angle
     const agnStr = Math.min(Math.max(params.agnStrength ?? 0, 0), 1.0);

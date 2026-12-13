@@ -10,9 +10,8 @@
 
 import {
   cameraFocalPx,
-  cameraRefOrigin,
+  cameraFrame,
   cameraRotationMatrix,
-  cameraScalePx,
   computeSharedViewDepthSlabs,
   projectPoint3DToScreen,
   type CameraState,
@@ -226,7 +225,7 @@ export function renderDebugOverlay(
     } else {
       const [s0, , dzSlab] = computeSharedViewDepthSlabs(cam, dustBoundsXy, dustBoundsZ);
       const r = cameraRotationMatrix(cam);
-      const orig = cameraRefOrigin(cam);
+      const orig = cameraFrame(cam).origin;
       const zv = s0 - 2 * dzSlab;
       const halfSpan = 2.2;
       const quadView: [number, number, number][] = [
@@ -362,12 +361,9 @@ export function renderDebugOverlay(
     const r21 = rCam[7] ?? 0;
     const r22 = rCam[8] ?? 1;
 
-    const isFly = cam.mode === 'fly';
-    const orig = cameraRefOrigin(cam);
-    const scalePx = cameraScalePx(cam);
+    const {origin:orig,shift} = cameraFrame(cam);
     const focalPx = cameraFocalPx(cam);
-    const nearClip = Math.max(cam.nearClip ?? 0.035, 0.02);
-    const perspAbs = 1 / (cam.orbitDistance ?? Infinity);
+    const nearClip = cam.nearClip ?? .012;
     const cx0 = 0.5 * cam.width;
     const cy0 = 0.5 * cam.height;
 
@@ -388,16 +384,8 @@ export function renderDebugOverlay(
       const yv = r10 * dx + r11 * dy + r12 * dz;
       const zv = r20 * dx + r21 * dy + r22 * dz;
 
-      let sEff = 0;
-      if (isFly) {
-        const depth = -zv;
-        if (depth <= nearClip) continue;
-        sEff = focalPx / depth;
-      } else {
-        const kp = perspAbs === 0 ? 1 : 1 / Math.max(1 - zv * perspAbs, 0.25);
-        sEff = scalePx * kp;
-      }
-
+      if (shift-zv <= nearClip) continue;
+      const sEff = focalPx / (shift-zv);
       const sxScreen = cx0 + xv * sEff;
       const syScreen = cy0 + yv * sEff;
       if (
