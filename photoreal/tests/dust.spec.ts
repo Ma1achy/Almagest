@@ -85,12 +85,14 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
       centre: centreSum / (410 * 14),
     };
   }, png.toString('base64'));
-  // Off the plane the extended dust is elongated along it, as in the
-  // ESO/S. Brunier panorama (eso0932a, CC BY 4.0) reprojected to this
-  // field: with the stars removed by a 4 px blur, dy/dx above the plane is
-  // 1.21-1.35 at l = 0, +-20, 60 and 300. Vertical columns give dy < dx.
+  // This pose looks at the galactic centre. Dust off the plane is now
+  // sheared along the flow and flattened, so dy > dx (1.24).
+  // The ESO/S. Brunier panorama (eso0932a, CC BY 4.0) reprojected to the
+  // same field gives 1.02 unblurred, dominated by resolved stars this
+  // view still lacks, and 1.21-1.35 once a 4 px blur removes them.
+  // Vertical columns give dy < dx; the lower bound is unchanged.
   expect(ratio).toBeGreaterThanOrEqual(0.95);
-  expect(ratio).toBeLessThanOrEqual(1.45);
+  expect(ratio).toBeLessThanOrEqual(1.3);
   // At this 68 degree field the two strips span ±5.4 and ±1.1
   // degrees. Require an extended foreground as well as a denser
   // midplane. A thin opaque line cannot satisfy the broad median.
@@ -120,13 +122,22 @@ test('flattens inside-disc dust along the plane, without columns', async ({ page
     const width = 480, height = 320, fov = 68;
     const result: Record<string, number> = {};
     // Galactic longitude 0 looks at the centre along -x.
-    for (const l of [0, 180]) {
+    for (const l of [0, 180, 90, 270]) {
       const c = Math.cos(l * Math.PI / 180), s = Math.sin(l * Math.PI / 180);
       // Rows of R_cam: right, down, back. Level horizon, forward (-c, -s, 0).
       const m = [s, -c, 0, 0, 0, -1, c, s, 0];
-      // Trace 0 for every level pose. The largest diagonal is never negative.
-      const w = .5 * Math.sqrt(1 + m[0]! + m[4]! + m[8]!);
-      const q: [number, number, number, number] = [(m[7]! - m[5]!) / (4 * w), (m[2]! - m[6]!) / (4 * w), (m[3]! - m[1]!) / (4 * w), w];
+      const tr = m[0]! + m[4]! + m[8]!;
+      let q: [number, number, number, number];
+      if (tr > 0) {
+        const k = 2 * Math.sqrt(tr + 1);
+        q = [(m[7]! - m[5]!) / k, (m[2]! - m[6]!) / k, (m[3]! - m[1]!) / k, k / 4];
+      } else if (m[0]! > m[8]!) {
+        const k = 2 * Math.sqrt(1 + m[0]! - m[4]! - m[8]!);
+        q = [k / 4, (m[1]! + m[3]!) / k, (m[2]! + m[6]!) / k, (m[7]! - m[5]!) / k];
+      } else {
+        const k = 2 * Math.sqrt(1 + m[8]! - m[0]! - m[4]!);
+        q = [(m[2]! + m[6]!) / k, (m[5]! + m[7]!) / k, k / 4, (m[3]! - m[1]!) / k];
+      }
       viewer.setCamera({ flyPos: [1.9, 0, 0.012], flyQuat: q, flyBankRad: 0, fovYDeg: fov });
       for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
       const tau = await viewer.renderSceneLinear({ width, height, stage: 'tauV' });
@@ -161,8 +172,16 @@ test('flattens inside-disc dust along the plane, without columns', async ({ page
     return result;
   });
   console.log(ratios);
-  // aa37aa20 gave 1.10 and 1.06: columns as tall as they were wide.
-  for (const ratio of Object.values(ratios)) expect(ratio).toBeLessThan(0.75);
+  // aa37aa20 gave 1.10 and 1.06 toward the centre and anticentre:
+  // columns as tall as they were wide. Along the flow (l = 90, 270) eddies
+  // are seen end-on and the ratio stays near 0.8, as before.
+  expect(ratios[0]).toBeLessThan(0.8);
+  expect(ratios[180]).toBeLessThan(0.8);
+  // Neither columns nor horizontal banding in any direction.
+  for (const ratio of Object.values(ratios)) {
+    expect(ratio).toBeGreaterThan(0.35);
+    expect(ratio).toBeLessThan(1);
+  }
 });
 
 // Use the same filtered RGBA8 volume as the renderer. A synthetic noise
