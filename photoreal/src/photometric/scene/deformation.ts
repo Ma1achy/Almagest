@@ -21,7 +21,8 @@
  */
 
 import { Word, metaComponent, metaArchetype, withComponent } from '../generated/abi';
-import type { MergerFlowLattice } from '../sim/merger-sim';
+import { hermiteWeights, type MergerFlowLattice } from '../sim/merger-sim';
+import { columnArea } from '../physics/dust-budget';
 import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../types';
 
 export type Vec3 = [number, number, number];
@@ -45,6 +46,10 @@ export interface MapSample {
   stretch: number;
   /** True once the sample has left its progenitor: beyond the Jacobi radius and stretched. */
   unbound: boolean;
+  /** Graded version of `unbound` in [0, 1], continuous in position and time. */
+  tidal?: number;
+  /** Phase mixing into the remnant in [0, 1] (see `MergerFlowLattice.relax`). */
+  relax?: number;
   /** Dissipated orbital energy fraction [0, 1], when modelled. */
   shock?: number;
   /** Compression rate −d ln det J / dt in yr⁻¹, when modelled. */
@@ -70,7 +75,12 @@ export interface DeformationMap {
    * have formed from the torn-off disc's arm wave, so their population is aged by it.
    */
   readonly tailAgeYr: number;
-  map(px: number, py: number, pz: number, hot: boolean, out: MapSample): void;
+  /**
+   * `role` and `seed` only matter once material has relaxed into a merger remnant: stars are
+   * placed in the spheroid by their persistent seed, gas settles into the remnant's disc.
+   */
+  map(px: number, py: number, pz: number, hot: boolean, out: MapSample, positionOnly?: boolean,
+    role?: RelaxRole, seed?: number): void;
 }
 
 /**
@@ -112,13 +122,12 @@ export class RigidMap implements DeformationMap {
 
 /**
  * "Unbound" proxy (no energies are stored): the material sits beyond its progenitor's Jacobi radius
- * and has been carried out to well beyond its initial orbit.
+ * and has been carried out to well beyond its initial orbit. Graded, not a switch, so a tail's
+ * population ages continuously as it is torn off.
  */
-const UNBOUND_STRETCH = 1.8;
-/** Corner displacements further apart than this many progenitor disc scale lengths are a tear. */
-const TEAR_RD = 2.5;
-/** Canonical half-step for the Jacobian's central differences (emitter units; disc scale 0.55). */
-const FD_H = 0.05;
+const UNBOUND_STRETCH = [1.5, 2.2] as const;
+/** Emitter disc scale length (canonical units, `EMITTER_DISC_SCALE`). */
+const EMITTER_SCALE = 0.55;
 
 export interface TidalMapInputs {
   /** Progenitor core, simulation coordinates. */
@@ -136,40 +145,231 @@ export interface TidalMapInputs {
   flow: MergerFlowLattice;
   /** Jacobi radius (sim units). */
   jacobiR: number;
-  /** Progenitor disc scale length (sim units), sets the tear threshold. */
+  /** Progenitor disc scale length (sim units). */
   rd: number;
   /** See `DeformationMap.tailAgeYr`. */
   tailAgeYr: number;
+  /** Unit orbital angular momentum (sim frame): the remnant's spin axis after coalescence. */
+  orbitNormal?: Vec3;
 }
 
+/** Flattening of the relaxed stellar remnant (axis ratio of an E3-E4 spheroid). */
+const REMNANT_FLATTENING = 0.65;
+/** Thickening of a relaxed stellar splat across the former disc plane. */
+const REMNANT_THICKEN = 2.5;
+/** Settled gas contracts (it dissipates energy and keeps its angular momentum) into a thin disc. */
+const SETTLED_GAS_CONTRACT = 0.6;
+const SETTLED_GAS_THIN = 0.5;
+/** Fraction of the outer settled gas plane still tilted to the progenitor disc: a warped lane. */
+const SETTLED_GAS_WARP = 0.55;
+
+/** Three uniforms in [0, 1) from a splat's persistent seed (integer avalanche hash). */
+function seedUniforms(seed: number, out: number[]): void {
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  for (let k = 0; k < 3; k++) {
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+    h = (h ^ (h >>> 16)) >>> 0;
+    out[k] = h / 4294967296;
+  }
+}
+
+/** How a relaxed sample is placed: stars join the spheroid, gas (and what forms in it) settles. */
+export type RelaxRole = 'star' | 'gas';
+
+function smooth01(e0: number, e1: number, x: number): number {
+  const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The flow map of a disc progenitor, evaluated as one C1 interpolant with an analytic gradient.
+ *
+ * The lattice is sampled with Catmull-Rom cubics: periodic in label azimuth and non-uniform in
+ * radius (`hermiteWeights`). Its Jacobian is therefore continuous across cells, so neighbouring
+ * splats are sheared by nearly the same F and their shapes line up along the stream. The previous
+ * bilinear lattice with nearest-node "tear" switches and a five-point finite-difference Jacobian
+ * gave each splat in a torn cell an unrelated F (crossed dust needles, rows of identical copies)
+ * and made splats jump as a switch flipped.
+ *
+ * A canonical point (R, theta) is the material element with label azimuth
+ * theta + psi(R) - refPhase(R) (see `MergerFlowLattice.psi`): pattern transport in the bound disc,
+ * material transport once a ring is torn, so a tail's splats each ride one tracer and move
+ * continuously as the timeline plays.
+ */
 export class TidalMap implements DeformationMap {
   readonly kind = 'tidal' as const;
   readonly scale: number;
   readonly tailAgeYr: number;
-  private readonly tear2: number;
-  private readonly dA: Vec3 = [0, 0, 0];
-  private readonly mA: Vec3 = [0, 0, 0];
-  private readonly mC: Vec3 = [0, 0, 0];
+  /** d(a, b)/d(px, py): canonical mid-plane to disc-plane simulation coordinates. */
+  private readonly ab: Float64Array;
+  private readonly cosPsi: Float64Array;
+  private readonly sinPsi: Float64Array;
+  private readonly idxR = new Int32Array(4);
+  private readonly wR = new Float64Array(4);
+  private readonly dwR = new Float64Array(4);
+  private readonly P: Vec3 = [0, 0, 0];
+  private readonly dPa: Vec3 = [0, 0, 0];
+  private readonly dPb: Vec3 = [0, 0, 0];
+  private readonly D: Vec3 = [0, 0, 0];
+  private readonly dD: Vec3 = [0, 0, 0];
   private stretchScratch = 1;
+  private relaxScratch = 0;
+  private relaxAcc = 0;
+  private readonly uni = [0, 0, 0];
+  /** Remnant frame (sim): E1, E2 in the orbital plane, L the orbital spin; sY the canonical y sign. */
+  private readonly remnant: { E1: Vec3; E2: Vec3; L: Vec3; sY: number };
 
   constructor(readonly m: TidalMapInputs) {
     this.scale = m.frameScale * m.simPerCanonical;
     this.tailAgeYr = Math.max(m.tailAgeYr, 0);
-    this.tear2 = (TEAR_RD * m.rd) ** 2;
+    const { rot: R, simPerCanonical: s, e1, e2 } = m;
+    const col = (c: number, e: Vec3) => s * (R[c]! * e[0] + R[3 + c]! * e[1] + R[6 + c]! * e[2]);
+    this.ab = new Float64Array([col(0, e1), col(1, e1), col(0, e2), col(1, e2)]);
+    const psi = m.flow.psi ?? new Float64Array(m.flow.nR);
+    this.cosPsi = psi.map(Math.cos);
+    this.sinPsi = psi.map(Math.sin);
+    const L: Vec3 = m.orbitNormal ? [...m.orbitNormal] : [...m.n];
+    const d = e1[0] * L[0] + e1[1] * L[1] + e1[2] * L[2];
+    let E1: Vec3 = [e1[0] - d * L[0], e1[1] - d * L[1], e1[2] - d * L[2]];
+    let l1 = Math.hypot(E1[0], E1[1], E1[2]);
+    if (l1 < 1e-6) {
+      E1 = [...e2];
+      l1 = 1;
+    }
+    E1 = [E1[0] / l1, E1[1] / l1, E1[2] / l1];
+    const E2: Vec3 = [L[1] * E1[2] - L[2] * E1[1], L[2] * E1[0] - L[0] * E1[2], L[0] * E1[1] - L[1] * E1[0]];
+    // Canonical y maps to sY e2 (see canonicalToDiscBasis): keep the same handedness when settled.
+    const sY = R[1]! * e2[0] + R[4]! * e2[1] + R[7]! * e2[2] >= 0 ? 1 : -1;
+    this.remnant = { E1, E2, L, sY };
   }
 
-  /** Flow displacement (sim units) at sim-frame disc-plane polar position (R, theta). */
-  private flowAt(R: number, theta: number, out: Vec3): number {
+  /**
+   * Relaxed placement (sim units) of canonical (px, py, pz) into out, its Jacobian per canonical
+   * length into Jr. Stars: a flattened spheroid with the orbital phase and inclination mixed by the
+   * splat's own seed (so the arm pattern dissolves, and the result is static in the remnant frame).
+   * Gas: a contracted thin disc in the orbital plane, tilting towards the progenitor's plane outside
+   * (a warped lane, Centaurus A), keeping the canonical azimuth so lanes stay coherent.
+   */
+  private relaxed(px: number, py: number, pz: number, role: RelaxRole, seed: number, out: Vec3, Jr: Mat3): void {
+    const { simPerCanonical: s, coreSim: c, n } = this.m;
+    const { E1, E2, L, sY } = this.remnant;
+    if (role === 'star') {
+      const u = this.uni;
+      seedUniforms(seed, u);
+      const r = Math.hypot(px, py, pz);
+      const cz = 2 * u[0]! - 1;
+      const sz = Math.sqrt(Math.max(0, 1 - cz * cz));
+      const ph = 2 * Math.PI * u[1]!;
+      const a = s * r * sz * Math.cos(ph);
+      const b = s * r * sz * Math.sin(ph);
+      const h = s * r * REMNANT_FLATTENING * cz;
+      for (let k = 0; k < 3; k++) out[k] = c[k]! + a * E1[k]! + b * E2[k]! + h * L[k]!;
+      // Shapes: the canonical axes turned into a randomly inclined orbital plane, thickened.
+      const ci = 2 * u[2]! - 1;
+      const si = Math.sqrt(Math.max(0, 1 - ci * ci));
+      const ca = Math.cos(ph), sa = Math.sin(ph);
+      const tz: Vec3 = [-si * sa, si * ca, ci];
+      const tx: Vec3 = [ca, sa, 0];
+      const ty: Vec3 = [tz[1] * tx[2] - tz[2] * tx[1], tz[2] * tx[0] - tz[0] * tx[2], tz[0] * tx[1] - tz[1] * tx[0]];
+      for (let k = 0; k < 3; k++) {
+        const col = (v: Vec3, f: number) => f * s * (v[0] * E1[k]! + v[1] * E2[k]! + v[2] * L[k]!);
+        Jr[k * 3] = col(tx, 1);
+        Jr[k * 3 + 1] = col(ty, sY);
+        Jr[k * 3 + 2] = col(tz, sY * REMNANT_THICKEN);
+      }
+      return;
+    }
+    const R = Math.hypot(px, py);
+    const rs = SETTLED_GAS_CONTRACT * R;
+    const w = SETTLED_GAS_WARP * smooth01(1.0 * EMITTER_SCALE, 3.0 * EMITTER_SCALE, rs);
+    // The progenitor normal in the canonical sense (canonical z -> sY n).
+    let g: Vec3 = [L[0] + w * (sY * n[0] - L[0]), L[1] + w * (sY * n[1] - L[1]), L[2] + w * (sY * n[2] - L[2])];
+    const gl = Math.hypot(g[0], g[1], g[2]) || 1;
+    g = [g[0] / gl, g[1] / gl, g[2] / gl];
+    const d = E1[0] * g[0] + E1[1] * g[1] + E1[2] * g[2];
+    let f1: Vec3 = [E1[0] - d * g[0], E1[1] - d * g[1], E1[2] - d * g[2]];
+    const fl = Math.hypot(f1[0], f1[1], f1[2]) || 1;
+    f1 = [f1[0] / fl, f1[1] / fl, f1[2] / fl];
+    const f2: Vec3 = [g[1] * f1[2] - g[2] * f1[1], g[2] * f1[0] - g[0] * f1[2], g[0] * f1[1] - g[1] * f1[0]];
+    const kc = s * SETTLED_GAS_CONTRACT;
+    const kz = s * SETTLED_GAS_THIN;
+    for (let k = 0; k < 3; k++) {
+      out[k] = c[k]! + kc * (px * f1[k]! + sY * py * f2[k]!) + kz * sY * pz * g[k]!;
+      Jr[k * 3] = kc * f1[k]!;
+      Jr[k * 3 + 1] = kc * sY * f2[k]!;
+      Jr[k * 3 + 2] = kz * sY * g[k]!;
+    }
+  }
+
+  /**
+   * Displacement of ring `ir` at label azimuth `lambda` into this.D, its derivative with respect to
+   * lambda into this.dD; returns the stretch there.
+   */
+  private ringAt(ir: number, lambda: number): number {
     const f = this.m.flow;
+    const nPhi = f.nPhi;
+    let fj = (lambda * nPhi) / (2.0 * Math.PI);
+    fj -= Math.floor(fj / nPhi) * nPhi;
+    const j0 = Math.min(Math.floor(fj), nPhi - 1);
+    const t = fj - j0;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const w0 = 0.5 * (-t3 + 2 * t2 - t);
+    const w1 = 0.5 * (3 * t3 - 5 * t2 + 2);
+    const w2 = 0.5 * (-3 * t3 + 4 * t2 + t);
+    const w3 = 0.5 * (t3 - t2);
+    const k = nPhi / (2.0 * Math.PI);
+    const g0 = 0.5 * (-3 * t2 + 4 * t - 1) * k;
+    const g1 = 0.5 * (9 * t2 - 10 * t) * k;
+    const g2 = 0.5 * (-9 * t2 + 8 * t + 1) * k;
+    const g3 = 0.5 * (3 * t2 - 2 * t) * k;
+    const base = ir * nPhi;
+    const n0 = base + ((j0 + nPhi - 1) % nPhi);
+    const n1 = base + j0;
+    const n2 = base + ((j0 + 1) % nPhi);
+    const n3 = base + ((j0 + 2) % nPhi);
+    const d = f.disp;
+    for (let a = 0; a < 3; a++) {
+      const v0 = d[n0 * 3 + a]!, v1 = d[n1 * 3 + a]!, v2 = d[n2 * 3 + a]!, v3 = d[n3 * 3 + a]!;
+      this.D[a] = w0 * v0 + w1 * v1 + w2 * v2 + w3 * v3;
+      this.dD[a] = g0 * v0 + g1 * v1 + g2 * v2 + g3 * v3;
+    }
+    const rx = f.relax;
+    this.relaxScratch = rx ? w0 * rx[n0]! + w1 * rx[n1]! + w2 * rx[n2]! + w3 * rx[n3]! : 0;
+    const st = f.stretch;
+    return w0 * st[n0]! + w1 * st[n1]! + w2 * st[n2]! + w3 * st[n3]!;
+  }
+
+  /**
+   * Deformed mid-plane point (sim units) of disc-plane coordinates (a, b) into this.P, with its
+   * derivatives along a and b into this.dPa and this.dPb.
+   */
+  private midPlane(a: number, b: number): void {
+    const f = this.m.flow;
+    const { e1, e2, coreSim: c } = this.m;
     const nR = f.nR;
-    let i0 = 0;
-    let t = 0;
+    const R = Math.hypot(a, b);
+    const theta = Math.atan2(b, a);
+    const invR = R > 1e-9 ? 1 / R : 0;
+    const dRa = a * invR, dRb = b * invR;
+    const dTa = -b * invR * invR, dTb = a * invR * invR;
+    const idx = this.idxR;
+    const w = this.wR;
+    const dw = this.dwR;
     let fade = 1;
+    let dFade = 0;
+    let nRing = 4;
     if (R <= f.refR[0]!) {
       // Inside the innermost ring the displacement fades to the core's own (zero by definition).
-      fade = R / Math.max(f.refR[0]!, 1e-6);
+      const r0 = Math.max(f.refR[0]!, 1e-6);
+      fade = R / r0;
+      dFade = 1 / r0;
+      idx[0] = 0; w[0] = 1; dw[0] = 0;
+      nRing = 1;
     } else if (R >= f.refR[nR - 1]!) {
-      i0 = nR - 1;
+      idx[0] = nR - 1; w[0] = 1; dw[0] = 0;
+      nRing = 1;
     } else {
       let lo = 0;
       let hi = nR - 1;
@@ -178,67 +378,51 @@ export class TidalMap implements DeformationMap {
         if (f.refR[mid]! <= R) lo = mid;
         else hi = mid;
       }
-      i0 = lo;
-      t = (R - f.refR[lo]!) / Math.max(f.refR[lo + Word.pos + 1]! - f.refR[lo]!, 1e-9);
+      const t = (R - f.refR[lo]!) / Math.max(f.refR[lo + 1]! - f.refR[lo]!, 1e-9);
+      hermiteWeights(lo, t, f.refR, nR, idx, w, dw);
     }
-    const i1 = Math.min(i0 + 1, nR - 1);
-    const sA = this.ringAt(i0, theta, this.mA);
-    const sB = this.ringAt(i1, theta, this.mC);
-    // Radial tear: the two rings disagree by more than the tear limit -> nearest ring only.
-    const dx = this.mA[0] - this.mC[0];
-    const dy = this.mA[1] - this.mC[1];
-    const dz = this.mA[2] - this.mC[2];
-    const torn = dx * dx + dy * dy + dz * dz > this.tear2;
-    const w = torn ? (t < 0.5 ? 0 : 1) : t;
-    for (let a = 0; a < 3; a++) out[a] = fade * ((1 - w) * this.mA[a]! + w * this.mC[a]!);
-    return (1 - w) * sA + w * sB;
+    // Each ring is sampled at its own label: the canonical azimuth advanced by that ring's material
+    // phase psi_j, less its unperturbed rotation. The unperturbed point turns with it, so a torn
+    // ring reproduces its tracers exactly and every splat keeps one label on every ring as time
+    // advances (an interpolated psi would drift the label at the differential rotation rate).
+    const psiArr = f.psi;
+    let stretch = 0;
+    let relax = 0;
+    const P = this.P, dPa = this.dPa, dPb = this.dPb;
+    for (let k = 0; k < 3; k++) {
+      P[k] = c[k]!;
+      dPa[k] = 0;
+      dPb[k] = 0;
+    }
+    for (let j = 0; j < nRing; j++) {
+      const ir = idx[j]!;
+      const wj = w[j]!;
+      const dwj = dw[j]!;
+      const cp = psiArr ? this.cosPsi[ir]! : 1;
+      const sp = psiArr ? this.sinPsi[ir]! : 0;
+      const ar = cp * a - sp * b;
+      const br = sp * a + cp * b;
+      stretch += wj * this.ringAt(ir, theta + (psiArr ? psiArr[ir]! : 0) - f.refPhase[ir]!);
+      relax += wj * this.relaxScratch;
+      const D = this.D, dD = this.dD;
+      const fw = fade * wj;
+      const dfw = fade * dwj + dFade * wj;
+      for (let k = 0; k < 3; k++) {
+        const u = ar * e1[k]! + br * e2[k]!;
+        P[k] = P[k]! + wj * u + fw * D[k]!;
+        dPa[k] = dPa[k]! + dwj * dRa * u + wj * (cp * e1[k]! + sp * e2[k]!) + dfw * dRa * D[k]! + fw * dD[k]! * dTa;
+        dPb[k] = dPb[k]! + dwj * dRb * u + wj * (-sp * e1[k]! + cp * e2[k]!) + dfw * dRb * D[k]! + fw * dD[k]! * dTb;
+      }
+    }
+    this.stretchScratch = nRing === 1 && fade < 1 ? 1 + fade * (stretch - 1) : stretch;
+    this.relaxAcc = Math.min(Math.max(relax, 0), 1);
   }
 
-  /** Displacement on ring `ir` at present azimuth theta into `out`; returns the stretch there. */
-  private ringAt(ir: number, theta: number, out: Vec3): number {
-    const f = this.m.flow;
-    const nPhi = f.nPhi;
-    let fj = ((theta - f.refPhase[ir]!) * nPhi) / (2.0 * Math.PI);
-    fj -= Math.floor(fj / nPhi) * nPhi;
-    const j0 = Math.min(Math.floor(fj), nPhi - 1);
-    const j1 = (j0 + 1) % nPhi;
-    const u = fj - j0;
-    const o0 = (ir * nPhi + j0) * 3;
-    const o1 = (ir * nPhi + j1) * 3;
-    // Five stencil samples per point, two rings per sample. Keep both
-    // endpoints local instead of round-tripping through scratch arrays.
-    const x = f.disp[o0]!, y = f.disp[o0 + 1]!, z = f.disp[o0 + 2]!;
-    const x1 = f.disp[o1]!, y1 = f.disp[o1 + 1]!, z1 = f.disp[o1 + 2]!;
-    const dx = x - x1, dy = y - y1, dz = z - z1;
-    const torn = dx * dx + dy * dy + dz * dz > this.tear2;
-    const w = torn ? (u < 0.5 ? 0 : 1) : u;
-    out[0] = (1 - w) * x + w * x1;
-    out[1] = (1 - w) * y + w * y1;
-    out[2] = (1 - w) * z + w * z1;
-    return (1 - w) * f.stretch[ir * nPhi + j0]! + w * f.stretch[ir * nPhi + j1]!;
-  }
+  private readonly xr: Vec3 = [0, 0, 0];
+  private readonly Jr = new Float64Array(9);
 
-  /** Deformed mid-plane point (sim units) of canonical (px, py, 0). */
-  private midPlane(px: number, py: number, out: Vec3): void {
-    const { rot: R, simPerCanonical: s, coreSim: c, e1, e2 } = this.m;
-    const qx = s * (R[0]! * px + R[1]! * py);
-    const qy = s * (R[3]! * px + R[4]! * py);
-    const qz = s * (R[6]! * px + R[7]! * py);
-    const a = qx * e1[0] + qy * e1[1] + qz * e1[2];
-    const b = qx * e2[0] + qy * e2[1] + qz * e2[2];
-    this.stretchScratch = this.flowAt(Math.hypot(a, b), Math.atan2(b, a), this.dA);
-    out[0] = c[0] + qx + this.dA[0];
-    out[1] = c[1] + qy + this.dA[1];
-    out[2] = c[2] + qz + this.dA[2];
-  }
-
-  private readonly p0: Vec3 = [0, 0, 0];
-  private readonly px0: Vec3 = [0, 0, 0];
-  private readonly px1: Vec3 = [0, 0, 0];
-  private readonly py0: Vec3 = [0, 0, 0];
-  private readonly py1: Vec3 = [0, 0, 0];
-
-  map(px: number, py: number, pz: number, hot: boolean, out: MapSample, positionOnly = false): void {
+  map(px: number, py: number, pz: number, hot: boolean, out: MapSample, positionOnly = false,
+    role: RelaxRole = 'gas', seed = 0): void {
     const { rot: R, simPerCanonical: s, coreSim: c, frameCentre: fc, frameScale: sc } = this.m;
     if (hot) {
       // Hot spheroids phase-mix, so they ride the core rigidly (the "weak joint").
@@ -250,24 +434,23 @@ export class TidalMap implements DeformationMap {
       for (let k = 0; k < 9; k++) out.J[k] = sc * s * R[k]!;
       out.stretch = 1;
       out.unbound = false;
+      out.tidal = 0;
+      out.relax = 0;
       return;
     }
-    this.midPlane(px - FD_H, py, this.px0);
-    this.midPlane(px + FD_H, py, this.px1);
-    this.midPlane(px, py - FD_H, this.py0);
-    this.midPlane(px, py + FD_H, this.py1);
-    this.midPlane(px, py, this.p0);
+    const ab = this.ab;
+    this.midPlane(ab[0]! * px + ab[1]! * py, ab[2]! * px + ab[3]! * py);
+    const P = this.P, dPa = this.dPa, dPb = this.dPb;
     const stretch = this.stretchScratch;
-    const inv = 1.0 / (2.0 * FD_H);
     const jx: Vec3 = [
-      (this.px1[0] - this.px0[0]) * inv,
-      (this.px1[1] - this.px0[1]) * inv,
-      (this.px1[2] - this.px0[2]) * inv,
+      dPa[0] * ab[0]! + dPb[0] * ab[2]!,
+      dPa[1] * ab[0]! + dPb[1] * ab[2]!,
+      dPa[2] * ab[0]! + dPb[2] * ab[2]!,
     ];
     const jy: Vec3 = [
-      (this.py1[0] - this.py0[0]) * inv,
-      (this.py1[1] - this.py0[1]) * inv,
-      (this.py1[2] - this.py0[2]) * inv,
+      dPa[0] * ab[1]! + dPb[0] * ab[3]!,
+      dPa[1] * ab[1]! + dPb[1] * ab[3]!,
+      dPa[2] * ab[1]! + dPb[2] * ab[3]!,
     ];
     // Third column: the deformed sheet's unit normal, thickness preserved. Oriented like the
     // rigid image of canonical z so a non-folded sheet keeps its handedness.
@@ -284,22 +467,30 @@ export class TidalMap implements DeformationMap {
       ny /= nl;
       nz /= nl;
     }
-    // Freeze the normal across each splat. The first two columns omit sc * s * pz times
-    // dn/dpx and dn/dpy: differentiating the sampled normal would require a second stencil
-    // across piecewise-interpolated flow cells. The omission vanishes in the mid-plane but
-    // can under- or overestimate off-plane covariance where the sheet bends sharply.
+    // Freeze the normal across each splat: the first two columns omit s * pz times dn/dpx and
+    // dn/dpy, which vanish in the mid-plane.
     const zs = s * pz;
-    out.x[0] = (this.p0[0] + nx * zs - fc[0]) * sc;
-    out.x[1] = (this.p0[1] + ny * zs - fc[1]) * sc;
-    out.x[2] = (this.p0[2] + nz * zs - fc[2]) * sc;
+    const rho = this.relaxAcc;
+    const xr = this.xr, Jr = this.Jr;
+    if (rho > 0) this.relaxed(px, py, pz, role, seed, xr, Jr);
+    const mx = P[0] + nx * zs, my = P[1] + ny * zs, mz = P[2] + nz * zs;
+    out.x[0] = (mx + rho * (xr[0] - mx) - fc[0]) * sc;
+    out.x[1] = (my + rho * (xr[1] - my) - fc[1]) * sc;
+    out.x[2] = (mz + rho * (xr[2] - mz) - fc[2]) * sc;
     if (positionOnly) return;
     const J = out.J;
     J[0] = sc * jx[0]; J[1] = sc * jy[0]; J[2] = sc * s * nx;
     J[3] = sc * jx[1]; J[4] = sc * jy[1]; J[5] = sc * s * ny;
     J[6] = sc * jx[2]; J[7] = sc * jy[2]; J[8] = sc * s * nz;
+    if (rho > 0) for (let k = 0; k < 9; k++) J[k] = J[k]! + rho * (sc * Jr[k]! - J[k]!);
+    out.relax = rho;
     out.stretch = stretch;
-    const dr = Math.hypot(this.p0[0] - c[0], this.p0[1] - c[1], this.p0[2] - c[2]);
-    out.unbound = stretch > UNBOUND_STRETCH && dr > this.m.jacobiR;
+    const dr = Math.hypot(P[0] - c[0], P[1] - c[1], P[2] - c[2]);
+    const tidal = smooth01(UNBOUND_STRETCH[0], UNBOUND_STRETCH[1], stretch) *
+      smooth01(0.8 * this.m.jacobiR, 1.2 * this.m.jacobiR, dr);
+    // Material relaxed into the remnant is no longer a tail.
+    out.tidal = tidal * (1 - rho);
+    out.unbound = out.tidal > 0.5;
   }
 }
 
@@ -425,24 +616,121 @@ export const DEFORM_ANISOTROPY_MAX = 3.0;
 
 /**
  * Archetypes younger than the encounter: H II regions, star clusters and resolved stars formed in
- * (or are points of) the present gas, so they ride the flow but are not sheared by its history.
+ * (or are points of) the present gas. They ride the flow and lie along it (their emitted axes are
+ * carried by F, so a cluster complex born on an arm that became a tail runs along the tail) but
+ * keep their emitted sizes: they are not sheared by the encounter's history. Keeping the
+ * progenitor's original disc orientation instead left them as flat ellipses crossing the stream.
  */
-/**
- * Dust clouds are dissipative and self-gravitating: a molecular cloud lives 20-30 Myr, far shorter
- * than a tidal tail, so its shape is set by its present state, not stretched by the encounter's
- * history. Clouds ride the flow and turn with it (the polar rotation of F) but keep their emitted
- * shape. Shearing them through J was what turned filaments into hair and nuclear spray.
- */
-function isTurnOnly(archetype: number): boolean {
-  return archetype === SplatArchetype.FRACTAL_DUST;
-}
-
-function isPositionOnly(archetype: number): boolean {
+function isConvected(archetype: number): boolean {
   return (
     archetype === SplatArchetype.HII_NEBULA ||
     archetype === SplatArchetype.STAR_CLUSTER ||
     archetype === SplatArchetype.POINT_STAR
   );
+}
+
+/**
+ * Rotation (row-major, columns = new axes) that carries emitted axes Rq (columns, sizes sx, sy, sz)
+ * along F = J / scale: the largest axis goes to F a, the next to the part of F b orthogonal to it.
+ * Axes keep their column, so the sizes stay attached. False when F collapses them.
+ */
+export function convectAxes(J: Mat3, Rq: Mat3, sx: number, sy: number, sz: number, out: Mat3): boolean {
+  const s = [sx, sy, sz];
+  const k1 = s[0]! >= s[1]! ? (s[0]! >= s[2]! ? 0 : 2) : s[1]! >= s[2]! ? 1 : 2;
+  const r1 = (k1 + 1) % 3;
+  const r2 = (k1 + 2) % 3;
+  const k2 = s[r1]! >= s[r2]! ? r1 : r2;
+  const k3 = 3 - k1 - k2;
+  const push = (k: number): Vec3 => [
+    J[0]! * Rq[k]! + J[1]! * Rq[3 + k]! + J[2]! * Rq[6 + k]!,
+    J[3]! * Rq[k]! + J[4]! * Rq[3 + k]! + J[5]! * Rq[6 + k]!,
+    J[6]! * Rq[k]! + J[7]! * Rq[3 + k]! + J[8]! * Rq[6 + k]!,
+  ];
+  const u = push(k1);
+  const lu = Math.hypot(u[0], u[1], u[2]);
+  if (!(lu > 1e-12)) return false;
+  for (let a = 0; a < 3; a++) u[a] = u[a]! / lu;
+  const v = push(k2);
+  const d = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
+  for (let a = 0; a < 3; a++) v[a] = v[a]! - d * u[a]!;
+  const lv = Math.hypot(v[0], v[1], v[2]);
+  if (!(lv > 1e-9 * lu)) return false;
+  for (let a = 0; a < 3; a++) v[a] = v[a]! / lv;
+  // The third axis completes a proper rotation whatever the column order.
+  const parity = (k2 - k1 + 3) % 3 === 1 ? 1 : -1;
+  const w: Vec3 = [
+    parity * (u[1] * v[2] - u[2] * v[1]),
+    parity * (u[2] * v[0] - u[0] * v[2]),
+    parity * (u[0] * v[1] - u[1] * v[0]),
+  ];
+  for (let a = 0; a < 3; a++) {
+    out[a * 3 + k1] = u[a]!;
+    out[a * 3 + k2] = v[a]!;
+    out[a * 3 + k3] = w[a]!;
+  }
+  return true;
+}
+
+/**
+ * Dust and gas share the stars' flow: Sigma' = J Sigma J^T within the bounds below, so dust packets
+ * stretch along the tidal stream into lanes that curve with it. The optical depth is diluted by the
+ * growth of the projected cross-section (dust mass is conserved) and may rise at most by this factor
+ * where the flow compresses, so no cloud turns into an opaque chip.
+ */
+export const DUST_TAU_GAIN_MAX = 1.25;
+/**
+ * A dust packet's emitted elongation is the isolated disc's shear. Where the tidal flow takes over
+ * that history is replaced: the packet is rounded (same cross-section) before F stretches it, so
+ * its long axis is the flow's and neighbouring packets line up into a lane that curves with the
+ * stream. Kept emitted needles crossed at random angles (straight dark sticks). A Gaussian cannot
+ * bend, so dust is also stretched less than stars: a long straight stick would cut across the
+ * stream's curvature, where several short packets follow it.
+ */
+export const DUST_FLOW_ASPECT = 1.3;
+export const DUST_SIGMA_MAX = 2.0;
+
+/** In-plane log anisotropy of F = J / scale (canonical x and y columns): 0 for a rotation. */
+export function inPlaneShear(J: Mat3, scale: number): number {
+  const a = (J[0]! ** 2 + J[3]! ** 2 + J[6]! ** 2) / (scale * scale);
+  const b = (J[0]! * J[1]! + J[3]! * J[4]! + J[6]! * J[7]!) / (scale * scale);
+  const c = (J[1]! ** 2 + J[4]! ** 2 + J[7]! ** 2) / (scale * scale);
+  const h = Math.hypot(0.5 * (a - c), b);
+  const hi = 0.5 * (a + c) + h;
+  const lo = Math.max(0.5 * (a + c) - h, 1e-12 * hi);
+  return 0.5 * Math.log(hi / lo);
+}
+
+/**
+ * Disturbed gas is also thicker: shocks and the tide raise its dispersion, and a warped, folded
+ * sheet seen edge-on is a line whose direction changes from packet to packet. Packets in disturbed
+ * material keep at least this ratio of thickness to in-plane size.
+ */
+export const DUST_FLOW_THICKNESS = 0.35;
+
+/**
+ * Disturbance of the material at a sample in [0, 1]: in-plane shear of F or displacement from its
+ * initial orbit (stretch). Zero for the rigid placement of an undisturbed disc.
+ */
+export function flowDisturbance(J: Mat3, scale: number, stretch: number): number {
+  const a = Math.min(Math.max((inPlaneShear(J, scale) - 0.1) / 0.6, 0), 1);
+  const b = Math.min(Math.max((stretch - 1.15) / 0.45, 0), 1);
+  const t = Math.max(a, b);
+  return t * t * (3 - 2 * t);
+}
+
+function roundDustForFlow(w: number, thick: number, sx: number, sy: number, sz: number): [number, number, number] {
+  if (w <= 0) return [sx, sy, sz];
+  const s = [sx, sy, sz];
+  const k3 = sx <= sy ? (sx <= sz ? 0 : 2) : sy <= sz ? 1 : 2;
+  const k1 = s[(k3 + 1) % 3]! >= s[(k3 + 2) % 3]! ? (k3 + 1) % 3 : (k3 + 2) % 3;
+  const k2 = 3 - k1 - k3;
+  const g = Math.sqrt(s[k1]! * s[k2]!);
+  const la = Math.log(s[k1]! / s[k2]!);
+  const r = Math.exp(0.5 * ((1 - w) * la + w * Math.min(la, Math.log(DUST_FLOW_ASPECT))));
+  s[k1] = g * r;
+  s[k2] = g / r;
+  s[k3] = Math.max(s[k3]!, thick * DUST_FLOW_THICKNESS * g);
+  return [s[0]!, s[1]!, s[2]!];
 }
 
 // Reuse the polar decomposition workspace for a whole stream. Each
@@ -463,7 +751,7 @@ function polarWorkspace() {
  * F = U S V^T -> U clamp(S) V^T. Rank-deficient directions borrow U from the other two columns.
  */
 export function clampDeformation(J: Mat3, scale: number, rotationOnly = false,
-  workspace = polarWorkspace()): boolean {
+  workspace = polarWorkspace(), sigmaMax = DEFORM_SIGMA_MAX): boolean {
   const { F, Ft, FtF, V, w, U, sig, sc, ok } = workspace;
   for (let k = 0; k < 9; k++) F[k] = J[k]! / scale;
   transpose3(F, Ft);
@@ -501,7 +789,7 @@ export function clampDeformation(J: Mat3, scale: number, rotationOnly = false,
     const m = sig.indexOf(Math.min(...sig));
     for (let r = 0; r < 3; r++) U[r * 3 + m] = -U[r * 3 + m]!;
   }
-  for (let k = 0; k < 3; k++) sc[k] = rotationOnly ? 1 : Math.min(Math.max(sig[k]!, DEFORM_SIGMA_MIN), DEFORM_SIGMA_MAX);
+  for (let k = 0; k < 3; k++) sc[k] = rotationOnly ? 1 : Math.min(Math.max(sig[k]!, DEFORM_SIGMA_MIN), sigmaMax);
   const floor = Math.max(...sc) / DEFORM_ANISOTROPY_MAX;
   for (let k = 0; k < 3; k++) sc[k] = Math.max(sc[k]!, floor);
   for (let r = 0; r < 3; r++) {
@@ -578,23 +866,41 @@ export function deformSplatRange(
     const px = buf[o]!;
     const py = buf[o + Word.pos + 1]!;
     const pz = buf[o + Word.pos + 2]!;
-    map.map(px, py, pz, hot, smp);
+    const role: RelaxRole = archetype === SplatArchetype.FRACTAL_DUST || archetype === SplatArchetype.HII_NEBULA ||
+      archetype === SplatArchetype.STAR_CLUSTER ? 'gas' : 'star';
+    map.map(px, py, pz, hot, smp, false, role, words[o + Word.seed_id]!);
     buf[o] = smp.x[0];
     buf[o + Word.pos + 1] = smp.x[1];
     buf[o + Word.pos + 2] = smp.x[2];
-    const unbound = smp.unbound;
-    const rigidShape = map.kind === 'rigid' || hot || isPositionOnly(archetype) || isTurnOnly(archetype);
-    if (map.kind !== 'rigid' && !hot) {
-      if (isPositionOnly(archetype)) map.map(px, py, pz, true, smp); // rigid J only
-      else if (isTurnOnly(archetype) && !clampDeformation(smp.J, map.scale, true, workspace)) map.map(px, py, pz, true, smp);
-    }
+    const tidal = smp.tidal ?? (smp.unbound ? 1 : 0);
+    const rigidShape = map.kind === 'rigid' || hot;
 
     const sx = buf[o + Word.scale]!;
     const sy = buf[o + Word.scale + 1]!;
     const sz = buf[o + Word.scale + 2]!;
     quatToMat3(buf[o + Word.quat]!, buf[o + Word.quat + 1]!, buf[o + Word.quat + 2]!, buf[o + Word.quat + 3]!, Rq);
 
-    if (rigidShape) {
+    // An isotropic splat has no axis to carry: the rigid turn gives the same covariance and keeps
+    // the shared shape of a point-star catalogue (`placeBaseCatalogue`).
+    const isotropic = sx === sy && sy === sz;
+    if (!rigidShape && !isotropic && isConvected(archetype)) {
+      // Carry the emitted axes by F, largest first, and re-orthonormalise; sizes scale rigidly.
+      if (convectAxes(smp.J, Rq, sx, sy, sz, M)) {
+        const q = mat3ToQuatXyzw(M);
+        const s = map.scale;
+        buf[o + Word.scale] = Math.max(sx * s, 1e-4);
+        buf[o + Word.scale + 1] = Math.max(sy * s, 1e-4);
+        buf[o + Word.scale + 2] = Math.max(sz * s, 1e-4);
+        buf[o + Word.quat] = q[0];
+        buf[o + Word.quat + 1] = q[1];
+        buf[o + Word.quat + 2] = q[2];
+        buf[o + Word.quat + 3] = q[3];
+        continue;
+      }
+    }
+
+    if (rigidShape || isConvected(archetype)) {
+      if (!rigidShape) map.map(px, py, pz, true, smp);
       // J = s * R: rotate the quaternion and scale the axes, keeping axis order (boxy shapes).
       const s = map.scale;
       for (let k = 0; k < 9; k++) M[k] = smp.J[k]! / s;
@@ -609,17 +915,28 @@ export function deformSplatRange(
       continue;
     }
 
-    if (!clampDeformation(smp.J, map.scale, false, workspace)) map.map(px, py, pz, true, smp);
+
+    const dust = archetype === SplatArchetype.FRACTAL_DUST;
+    let ex = sx, ey = sy, ez = sz;
+    if (dust) {
+      // Gas settling into the remnant has lost its disc's shear history too, but it is thin again.
+      const disturbed = flowDisturbance(smp.J, map.scale, smp.stretch);
+      const relax = smp.relax ?? 0;
+      [ex, ey, ez] = roundDustForFlow(Math.max(disturbed, relax), disturbed * (1 - relax), sx, sy, sz);
+    }
+    if (!clampDeformation(smp.J, map.scale, false, workspace, dust ? DUST_SIGMA_MAX : DEFORM_SIGMA_MAX)) {
+      map.map(px, py, pz, true, smp);
+    }
     // A = J R diag(s); Sigma' = A A^T.
     mul3(smp.J, Rq, M);
     for (let r = 0; r < 3; r++) {
-      M[r * 3] = M[r * 3]! * sx;
-      M[r * 3 + 1] = M[r * 3 + 1]! * sy;
-      M[r * 3 + 2] = M[r * 3 + 2]! * sz;
+      M[r * 3] = M[r * 3]! * ex;
+      M[r * 3 + 1] = M[r * 3 + 1]! * ey;
+      M[r * 3 + 2] = M[r * 3 + 2]! * ez;
     }
     mul3(M, transpose3(M, Mt), S);
     symEigen3(S, V, w);
-    boundNeedle(w, sx, sy, sz);
+    boundNeedle(w, ex, ey, ez);
     if (det3(V) < 0) {
       V[2] = -V[2]!;
       V[5] = -V[5]!;
@@ -634,13 +951,33 @@ export function deformSplatRange(
     buf[o + Word.quat + 2] = q[2];
     buf[o + Word.quat + 3] = q[3];
 
-    if (unbound && comp === SplatComponent.DISC) {
-      words[o + Word.meta] = withComponent(pop, SplatComponent.TIDAL);
+    if (archetype === SplatArchetype.FRACTAL_DUST) {
+      // Conserve dust mass: tau times the projected cross-section (two largest axes) is fixed.
+      const before = map.scale * map.scale * columnArea(sx, sy, sz);
+      const after = columnArea(buf[o + Word.scale]!, buf[o + Word.scale + 1]!, buf[o + Word.scale + 2]!);
+      const ratio = before / Math.max(after, 1e-30);
+      if (ratio > DUST_TAU_GAIN_MAX) {
+        // Compressed beyond the bound (gas settling into the remnant disc): the packet keeps its
+        // mass by covering more of the sheet, not by turning opaque. Thickness is kept.
+        const grow = Math.sqrt(ratio / DUST_TAU_GAIN_MAX);
+        const a = buf[o + Word.scale]!, b = buf[o + Word.scale + 1]!, c = buf[o + Word.scale + 2]!;
+        const k3 = a <= b ? (a <= c ? 0 : 2) : b <= c ? 1 : 2;
+        for (let k = 0; k < 3; k++) if (k !== k3) buf[o + Word.scale + k] = buf[o + Word.scale + k]! * grow;
+      }
+      const gain = Math.min(ratio, DUST_TAU_GAIN_MAX);
+      const packed = words[o + Word.spec23]!;
+      words[o + Word.spec23] = packHalf2x16AsU32(f16BitsToF32(packed & 0xffff) * gain, f16BitsToF32(packed >>> 16));
+    }
+
+    if (tidal > 0 && comp === SplatComponent.DISC) {
+      if (tidal > 0.5) words[o + Word.meta] = withComponent(pop, SplatComponent.TIDAL);
       if (archetype === SplatArchetype.DIFFUSE_STELLAR && map.tailAgeYr > 0) {
+        // Stars torn off with the disc stop being replenished by its arm wave: age them by the
+        // time since the tail formed, graded with how far the material has left.
         const packed = words[o + Word.spec01]!;
         const logAge = f16BitsToF32(packed & 0xffff);
         const logZ = f16BitsToF32(packed >>> 16);
-        words[o + Word.spec01] = packHalf2x16AsU32(Math.log10(Math.pow(10, logAge) + map.tailAgeYr), logZ);
+        words[o + Word.spec01] = packHalf2x16AsU32(Math.log10(Math.pow(10, logAge) + tidal * map.tailAgeYr), logZ);
       }
     }
   }
@@ -667,7 +1004,7 @@ export function placeBaseCatalogue(buf: Float32Array, count: number, map: Deform
   for (let i = 1; i < count; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS;
     const hot = isHotComponent(metaComponent(words[o + Word.meta]!));
-    map.map(buf[o]!, buf[o+1]!, buf[o+2]!, hot, sample, true);
+    map.map(buf[o]!, buf[o+1]!, buf[o+2]!, hot, sample, true, 'star', words[o + Word.seed_id]!);
     buf[o] = sample.x[0];
     buf[o+1] = sample.x[1];
     buf[o+2] = sample.x[2];

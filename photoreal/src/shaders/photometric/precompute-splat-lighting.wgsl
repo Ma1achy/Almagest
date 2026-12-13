@@ -129,8 +129,12 @@ fn main(
   let d2_0 = dot(to_0, to_0);
   l0_hat = to_0 * inverseSqrt(max(d2_0, 1e-6));
   let c0_fac = eval_agn_bicone_factor(-l0_hat, u_vol.agn_cone, lp0.flux_cone.w);
-  l0_irr = lp0.flux_cone.xyz * (c0_fac * vol_scat_str / (d2_0 + lp0.pos_rad.w));
-  if (max(l0_irr.x, max(l0_irr.y, l0_irr.z)) > 1e-6) {
+/*gas*/  // Irradiance averaged over the cloud: a source inside or beside a cloud of size s lights it
+  // like one at distance ~s, not as a point at the cloud centre (a flat, saturated disc).
+  let s_cloud2 = s_mean * s_mean;
+  l0_irr = lp0.flux_cone.xyz * (c0_fac * vol_scat_str / (d2_0 + lp0.pos_rad.w + s_cloud2));
+/*endgas*//*legacy:  l0_irr = lp0.flux_cone.xyz * (c0_fac * vol_scat_str / (d2_0 + lp0.pos_rad.w));
+*/  if (max(l0_irr.x, max(l0_irr.y, l0_irr.z)) > 1e-6) {
 /*gas*/    l0_tau_sh = march_splat_shadow_4tap(p_gal_c, l0_pos_eff, lp0.pos_rad.w, t_skip) * select(0.72, 1.0, is_dust);
 /*endgas*//*legacy:    l0_tau_sh = march_splat_shadow_4tap(p_gal_c, l0_pos_eff, lp0.pos_rad.w, t_skip) * 0.72;
 */    has_light = true;
@@ -169,8 +173,9 @@ fn main(
     let to_1 = lp1.pos_rad.xyz - p_gal_c;
     let d2_1 = dot(to_1, to_1);
     l1_hat = to_1 * inverseSqrt(max(d2_1, 1e-6));
-    l1_irr = lp1.flux_cone.xyz * (vol_scat_str / (d2_1 + lp1.pos_rad.w));
-    if (max(l1_irr.x, max(l1_irr.y, l1_irr.z)) > 1e-6) {
+/*gas*/    l1_irr = lp1.flux_cone.xyz * (vol_scat_str / (d2_1 + lp1.pos_rad.w + s_cloud2));
+/*endgas*//*legacy:    l1_irr = lp1.flux_cone.xyz * (vol_scat_str / (d2_1 + lp1.pos_rad.w));
+*/    if (max(l1_irr.x, max(l1_irr.y, l1_irr.z)) > 1e-6) {
       l1_tau_sh = march_splat_shadow_4tap(p_gal_c, lp1.pos_rad.xyz, lp1.pos_rad.w, t_skip);
       has_light = true;
     }

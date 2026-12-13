@@ -20,7 +20,7 @@ describe('ABI v2', () => {
     ['spiral', 8860, '1582de0d2279b84a97c85bff6466beaf2b4be37fb9a1b9fdda9f98ae4e7e67d4'],
     ['barred', 9708, 'bc0da88f93f86cfe66550cf62b75a806cb052de1947a115362bef18878f12700'],
     ['elliptical', 782, '23bca6bbddb34b36740778a3d92d32b615fcfe92e18762f00b92dbd63289fd4e'],
-    ['antennae_merger', 8918, 'f20f72e67857746e90a0f1c27eeaee2e09e5429c8f697b79846f816451108684'],
+    ['antennae_merger', 8918, '4a398b91e2337b026bb3b0178d51cd49bfc6275c0160217d0f6345eba5479a49'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
     const { splats, count } = generateProceduralSplats(PRESETS[name]);
     expect(count).toBe(n);
