@@ -245,3 +245,28 @@ it('builds a coherent outer m=1 response outside the narrow arm streams', () => 
   }
   expect(amplitude(.55)).toBeGreaterThan(amplitude(0) + .08);
 });
+
+it('depletes the unresolved young field inside a strong bar and populates both hooks', () => {
+  for (const winding of [-1, 1] as const) {
+    const p = { ...PRESETS.barred, winding, barAngleDeg: 0, enableFractalDust: false };
+    let inner = 0, field = 0, bar = 0;
+    const ends = [0, 0];
+    for (const [key, [x, y, , lum]] of catalogue(p)) {
+      const component = Math.floor(key / 1e7);
+      if (component === SplatComponent.DISC && key % 5 === 3) {
+        field += lum!;
+        if (Math.hypot(x!, y!) < .6 * p.barLen) inner += lum!;
+      }
+      if (component === SplatComponent.BAR) {
+        bar += lum!;
+        const side = Math.sign(x!);
+        if (side * y! * winding > .14 * p.barLen && Math.abs(x!) > .9 * p.barLen) {
+          const k = side > 0 ? 0 : 1;
+          ends[k]! += lum!;
+        }
+      }
+    }
+    expect(inner / field).toBeLessThan(.06);
+    expect(Math.min(...ends) / bar).toBeGreaterThan(.025);
+  }
+});

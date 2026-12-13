@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../src/photometric/spectra';
+import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from '../../src/photometric/spectra';
 import { fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../src/photometric/scene/stellar-luminosity';
 import { instrumentFor, bindCamera } from '../../src/rosse-core/camera-state';
 import { detectorUniforms } from '../../src/photometric/observe/detector';
@@ -68,4 +68,14 @@ it('keeps the evolved DECam continuum near independent solar E-MILES colours', (
   const rz = -2.5 * Math.log10(lut[offset + 1]! / lut[offset]!);
   expect(Math.abs(gr - .771)).toBeLessThan(.04);
   expect(Math.abs(rz - .612)).toBeLessThan(.04);
+});
+
+it('keeps the SDSS r mass anchor across all ages and abundances after the MaStar join', () => {
+  const { lut } = compileBandLut({
+    ...makeDefaultObs(), presentMode: 2, redshiftZ: 0, bandIds: ['sdss.i', 'sdss.r', 'sdss.g'],
+  });
+  const start = BAND_LUT_HEADER_VEC4S * 4 + 1;
+  for (let i = 0; i < BAND_LUT_N_STAR; i++) {
+    expect(lut[start + 4*i]! / lut[start]!).toBeCloseTo(1, 5);
+  }
 });

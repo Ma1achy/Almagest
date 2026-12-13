@@ -11,8 +11,8 @@ import { renderGrid } from './scene/units';
  *  3. Dual-Cascade 96x96x64 3D Extinction Volume bounds (Cascade 0: macro galaxy; Cascade 1:
  *     zoom-adaptive camera-local parsec-scale Bok globules & elephant-trunk pillars).
  *  4. Zero-allocation Top-24 3D Luminous Source List (`VolumetricLightSource[24]`) combining
- *     the Galactic Bulge + collimated AGN Bicone, Companion Merger Core, Bar Ansae / x2 Nuclear
- *     Starburst Hotspots, and importance-ranked OB Super-Star Clusters & Giant H II Rosettes.
+ *     the Galactic Bulge + collimated AGN Bicone, Companion Merger Core, Bar Ansae,
+ *     and importance-ranked OB Super-Star Clusters & Giant H II Rosettes.
  */
 
 import {
@@ -371,20 +371,14 @@ export class VolumetricLightingCompiler {
         );
       }
 
-      // Bar-tip ansae + x2 ILR nuclear starburst twin peaks when bar is prominent
+      // Bar-tip ansae. Nuclear star formation illuminates the dust through
+      // the actual OB/H II anchors below. A bar alone supplies no burst.
       if (ctx.wBar > 0.12 && ctx.wEllip < 0.75) {
         const rTip = barTipRadius(ctx);
         const ansaeLum = lumTot * 0.065 * ctx.wBar * (1.0 - ctx.wEllip);
         for (let k = 0; k < 2; k++) {
           const th = barTipAngle(ctx, k);
           pushCand(rTip * Math.cos(th), rTip * Math.sin(th), 0, 0.16, ansaeLum, 9.45, 0.08, 0.12, 0.0, 25.0);
-        }
-        if (params.knots > 0.08) {
-          const aX2 = 0.17 * Math.max(params.barLen, 0.45);
-          const barPhi = ctx.barAngleRad + Math.PI * 0.5;
-          const x2Lum = lumTot * 0.075 * ctx.wBar * Math.min(params.knots, 1.0);
-          pushCand(aX2 * Math.cos(barPhi), aX2 * Math.sin(barPhi), 0, 0.065, x2Lum, 6.42, 0.1, 0.82, 0.0, 40.0);
-          pushCand(-aX2 * Math.cos(barPhi), -aX2 * Math.sin(barPhi), 0, 0.065, x2Lum, 6.42, 0.1, 0.82, 0.0, 40.0);
         }
       }
     }
