@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['dust.spec.ts', 'device-loss.spec.ts', 'webgpu-parity.spec.ts', 'viewer-inspector.spec.ts', 'observe.spec.ts', 'field.spec.ts', 'stellar.spec.ts'],
+  testMatch: ['dust.spec.ts', 'device-loss.spec.ts', 'webgpu-parity.spec.ts', 'viewer-inspector.spec.ts', 'observe.spec.ts', 'field.spec.ts', 'stellar.spec.ts', 'ism.spec.ts'],
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,

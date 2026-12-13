@@ -10,7 +10,7 @@
  */
 
 import type { TelescopePass } from './telescope';
-import { type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
+import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ } from '../generated/abi';
 
@@ -653,7 +653,7 @@ export const LINEAR_TAPS = {
   [STAGE_TAPS.calibration]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
   [STAGE_TAPS.telescope]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
   scene: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
-} as const satisfies Record<Exclude<SessionLinearTap, 'tauV'>, unknown>;
+} as const satisfies Record<Exclude<SessionLinearTap, 'tauV' | RasterVariantTap>, unknown>;
 export type LinearTapName = keyof typeof LINEAR_TAPS;
 
 // Consumer optics consume the scene before the telescope and detector.

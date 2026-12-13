@@ -511,6 +511,35 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
   };
 }
 
+/**
+ * Line-only readback (`lineHa`): the continuum-subtracted Hα blend as an
+ * F658N flux density in every channel, before attenuation. Stellar
+ * continuum and dust emission are zero. The bolometric ratios in w are
+ * kept, so stellar density estimates and culling bounds are unchanged.
+ */
+export function compileHalphaLineLut(obs: ObsState): CompiledBandLut {
+  const compiled = compileBandLut(obs);
+  const lut = compiled.lut;
+  const fluxScale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
+  const line = displayLine('hst.acs.f658n', obs.redshiftZ);
+  const offSc = BAND_LUT_HEADER_VEC4S * 4;
+  const offSn = (BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR) * 4;
+  const offDd = (BAND_LUT_HEADER_VEC4S + 2 * BAND_LUT_N_STAR) * 4;
+  for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
+    for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
+      const idx = (iz * BAND_LUT_N_AGE + ia) * 4;
+      for (let c = 0; c < 3; c++) {
+        lut[offSc + idx + c] = 0;
+        lut[offSn + idx + c] = (line[iz]?.[ia] ?? 0) * fluxScale;
+      }
+    }
+  }
+  for (let i = 0; i < 2 * BAND_LUT_N_DUST; i++) {
+    for (let c = 0; c < 3; c++) lut[offDd + 4 * i + c] = 0;
+  }
+  return compiled;
+}
+
 // Integrate the continuum-subtracted H-alpha blend in the same coarse
 // rest-frame spectral cell as displayLine. Convert the AB r-band unit
 // (10^6 suns at 10 pc, M_r = 4.65) to spectral luminosity in erg/s/Hz.

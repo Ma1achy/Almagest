@@ -1,0 +1,924 @@
+{
+ "provenance": {
+  "renderer_commit": "20c608b9 plus the P0 readback taps (no change to rendered maps)",
+  "computed": "2026-12-13",
+  "poses": "tests/ism-poses.ts; spiral = preset spiral seed 628; Earth = MILKY_WAY_LIKE stand-in on preset barred",
+  "readback": "renderSceneLinearB64 stages tauV, lineHa, emissionNoDust (GPU readback, no CPU proxy)",
+  "code": "tools/ism-distill/baseline.py",
+  "method": "z = (median render value over poses - ref mean) / ref sd; sd is the scatter across projections (sims) or across the 12 windows of a latitude band (sky); detrended maps; ranked by |z|"
+ },
+ "rows": [
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S8.count_per_1e4",
+   "render": 11.577606,
+   "ref_mean": 1.085069,
+   "ref_sd": 0.525512,
+   "z": 19.966307
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S6.r2",
+   "render": 0.992923,
+   "ref_mean": 0.123839,
+   "ref_sd": 0.04994,
+   "z": 17.402436
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S6.r2",
+   "render": 0.537318,
+   "ref_mean": 0.072972,
+   "ref_sd": 0.027787,
+   "z": 16.711135
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S1.tail_alpha",
+   "render": -24.663716,
+   "ref_mean": -3.564223,
+   "ref_sd": 1.304699,
+   "z": -16.171918
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S4.s1_slope",
+   "render": -0.016427,
+   "ref_mean": 0.656857,
+   "ref_sd": 0.048514,
+   "z": -13.878055
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S1.sigma_s",
+   "render": 1.63241,
+   "ref_mean": 0.359254,
+   "ref_sd": 0.094648,
+   "z": 13.451461
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S5.v1_at_0",
+   "render": 0.044689,
+   "ref_mean": 0.019078,
+   "ref_sd": 0.002036,
+   "z": 12.581845
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S4.s1_aniso_mean",
+   "render": 0.193446,
+   "ref_mean": 0.031131,
+   "ref_sd": 0.01324,
+   "z": 12.259365
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S4.s2_mean",
+   "render": -3.268375,
+   "ref_mean": -2.794963,
+   "ref_sd": 0.039027,
+   "z": -12.13033
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S6.r2",
+   "render": 0.918767,
+   "ref_mean": 0.168997,
+   "ref_sd": 0.083668,
+   "z": 8.961239
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S4.s2_par_perp",
+   "render": 0.16602,
+   "ref_mean": 0.52296,
+   "ref_sd": 0.040154,
+   "z": -8.889202
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S2.slope_s",
+   "render": -0.984688,
+   "ref_mean": -2.892533,
+   "ref_sd": 0.220037,
+   "z": 8.670546
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S4.s2_mean",
+   "render": -3.481056,
+   "ref_mean": -2.848876,
+   "ref_sd": 0.073429,
+   "z": -8.60945
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S2.slope_s",
+   "render": -6.138615,
+   "ref_mean": -1.81043,
+   "ref_sd": 0.556511,
+   "z": -7.777351
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S3.slope",
+   "render": -0.585309,
+   "ref_mean": 0.595067,
+   "ref_sd": 0.166958,
+   "z": -7.069895
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S2.slope_s",
+   "render": -5.243866,
+   "ref_mean": -2.605399,
+   "ref_sd": 0.392998,
+   "z": -6.713689
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S2.slope_N",
+   "render": -2.681087,
+   "ref_mean": -1.729417,
+   "ref_sd": 0.147524,
+   "z": -6.45095
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S4.s1_slope",
+   "render": 0.764862,
+   "ref_mean": 0.500543,
+   "ref_sd": 0.045488,
+   "z": 5.810788
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S6.ridge_frac",
+   "render": 0.0375,
+   "ref_mean": 0.182737,
+   "ref_sd": 0.025047,
+   "z": -5.798622
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S2.slope_N",
+   "render": -6.431209,
+   "ref_mean": -1.726082,
+   "ref_sd": 0.815125,
+   "z": -5.772277
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S6.ridge_frac",
+   "render": 0.01263,
+   "ref_mean": 0.167287,
+   "ref_sd": 0.027602,
+   "z": -5.603206
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S2.slope_N",
+   "render": -5.195208,
+   "ref_mean": -2.588899,
+   "ref_sd": 0.475254,
+   "z": -5.484028
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S2.slope_s",
+   "render": -2.635384,
+   "ref_mean": -1.886528,
+   "ref_sd": 0.137604,
+   "z": -5.442094
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S2.slope_N",
+   "render": -1.012404,
+   "ref_mean": -2.641701,
+   "ref_sd": 0.305344,
+   "z": 5.335939
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S6.ridge_frac",
+   "render": 0.25738,
+   "ref_mean": 0.218845,
+   "ref_sd": 0.008814,
+   "z": 4.372068
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S3.slope",
+   "render": 2.136477,
+   "ref_mean": 0.596317,
+   "ref_sd": 0.371574,
+   "z": 4.144966
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S2.aniso_s",
+   "render": 0.003177,
+   "ref_mean": 0.490826,
+   "ref_sd": 0.129173,
+   "z": -3.77515
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S6.xi",
+   "render": 0.57872,
+   "ref_mean": 0.09221,
+   "ref_sd": 0.129682,
+   "z": 3.751555
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S1.tail_alpha",
+   "render": -11.327742,
+   "ref_mean": -4.993685,
+   "ref_sd": 1.709741,
+   "z": -3.704688
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S4.s1_slope",
+   "render": 0.641641,
+   "ref_mean": 0.535043,
+   "ref_sd": 0.02962,
+   "z": 3.598813
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S3.slope",
+   "render": 1.064452,
+   "ref_mean": 0.586659,
+   "ref_sd": 0.136045,
+   "z": 3.512019
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S6.xi",
+   "render": 0.92691,
+   "ref_mean": 0.138256,
+   "ref_sd": 0.234822,
+   "z": 3.358519
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S5.v2_dev",
+   "render": 1.26111,
+   "ref_mean": 0.667784,
+   "ref_sd": 0.178841,
+   "z": 3.317619
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S4.s1_slope",
+   "render": 1.049953,
+   "ref_mean": 0.713014,
+   "ref_sd": 0.105234,
+   "z": 3.201795
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S4.s2_par_perp",
+   "render": 0.802077,
+   "ref_mean": 0.385317,
+   "ref_sd": 0.130343,
+   "z": 3.197416
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S8.porosity",
+   "render": 0.132084,
+   "ref_mean": 0.055813,
+   "ref_sd": 0.024248,
+   "z": 3.145453
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S4.s2_par_perp",
+   "render": 0.718473,
+   "ref_mean": 0.254526,
+   "ref_sd": 0.154701,
+   "z": 2.998994
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S5.v1_at_0",
+   "render": 0.001204,
+   "ref_mean": 0.014811,
+   "ref_sd": 0.005043,
+   "z": -2.698246
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S1.skew_s",
+   "render": -1.313276,
+   "ref_mean": 0.202719,
+   "ref_sd": 0.568818,
+   "z": -2.665168
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S6.r2",
+   "render": 0.228797,
+   "ref_mean": 0.105854,
+   "ref_sd": 0.047563,
+   "z": 2.584814
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S4.s1_slope",
+   "render": 1.051484,
+   "ref_mean": 0.506624,
+   "ref_sd": 0.211345,
+   "z": 2.578066
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S1.tail_alpha",
+   "render": -1.874218,
+   "ref_mean": -7.260422,
+   "ref_sd": 2.127211,
+   "z": 2.53205
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S1.tail_alpha",
+   "render": -9.254064,
+   "ref_mean": -5.789616,
+   "ref_sd": 1.383625,
+   "z": -2.503892
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S4.s2_mean",
+   "render": -3.13268,
+   "ref_mean": -2.940822,
+   "ref_sd": 0.079158,
+   "z": -2.423751
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S5.v2_dev",
+   "render": 1.653435,
+   "ref_mean": 0.624717,
+   "ref_sd": 0.460294,
+   "z": 2.234916
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S8.rim_contrast",
+   "render": 0.750076,
+   "ref_mean": 0.615956,
+   "ref_sd": 0.060657,
+   "z": 2.211123
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S5.v2_dev",
+   "render": 0.330858,
+   "ref_mean": 0.250479,
+   "ref_sd": 0.038186,
+   "z": 2.104926
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S4.s1_aniso_mean",
+   "render": 0.093393,
+   "ref_mean": 0.050001,
+   "ref_sd": 0.020711,
+   "z": 2.095121
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S3.slope",
+   "render": 0.836928,
+   "ref_mean": 0.57441,
+   "ref_sd": 0.125558,
+   "z": 2.090815
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S4.s1_aniso_mean",
+   "render": 0.10265,
+   "ref_mean": 0.062372,
+   "ref_sd": 0.020189,
+   "z": 1.995029
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S5.v2_dev",
+   "render": 1.564753,
+   "ref_mean": 1.064768,
+   "ref_sd": 0.254294,
+   "z": 1.966173
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "d ln median / d|b| (per deg)",
+   "render": -0.186753,
+   "ref_mean": -0.079806,
+   "ref_sd": 0.057842,
+   "z": -1.848942
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S1.sigma_s",
+   "render": 0.295878,
+   "ref_mean": 0.610312,
+   "ref_sd": 0.170366,
+   "z": -1.845638
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S1.skew_s",
+   "render": -0.426489,
+   "ref_mean": 0.73069,
+   "ref_sd": 0.645916,
+   "z": -1.791532
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S6.xi",
+   "render": 0.328936,
+   "ref_mean": 0.146268,
+   "ref_sd": 0.10395,
+   "z": 1.757261
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S2.aniso_s",
+   "render": 0.265377,
+   "ref_mean": 0.744234,
+   "ref_sd": 0.27774,
+   "z": -1.724124
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S5.v1_at_0",
+   "render": 0.002266,
+   "ref_mean": 0.018222,
+   "ref_sd": 0.009361,
+   "z": -1.704456
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S3.slope",
+   "render": 1.30218,
+   "ref_mean": 0.768483,
+   "ref_sd": 0.318428,
+   "z": 1.676035
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S5.v1_at_0",
+   "render": 0.01569,
+   "ref_mean": 0.02259,
+   "ref_sd": 0.004119,
+   "z": -1.675235
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S2.aniso_s",
+   "render": 0.41141,
+   "ref_mean": 0.645861,
+   "ref_sd": 0.141839,
+   "z": -1.652935
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S1.sigma_s",
+   "render": 0.248783,
+   "ref_mean": 0.423875,
+   "ref_sd": 0.114804,
+   "z": -1.525139
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S4.s1_aniso_mean",
+   "render": 0.120508,
+   "ref_mean": 0.09008,
+   "ref_sd": 0.020125,
+   "z": 1.511938
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 10)",
+   "stat": "S10.beta",
+   "render": 1.944284,
+   "ref_mean": 1.680844,
+   "ref_sd": 0.175283,
+   "z": 1.502941
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S1.sigma_s",
+   "render": 0.260072,
+   "ref_mean": 0.349936,
+   "ref_sd": 0.060576,
+   "z": -1.483503
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S5.v2_asym",
+   "render": -0.074495,
+   "ref_mean": 0.207848,
+   "ref_sd": 0.190362,
+   "z": -1.483189
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S2.aniso_s",
+   "render": 1.912017,
+   "ref_mean": 1.20624,
+   "ref_sd": 0.487652,
+   "z": 1.447297
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S2.aniso_s",
+   "render": 0.438177,
+   "ref_mean": 0.889634,
+   "ref_sd": 0.315342,
+   "z": -1.431642
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S6.xi",
+   "render": 0.368231,
+   "ref_mean": 0.117868,
+   "ref_sd": 0.176773,
+   "z": 1.416302
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S4.s1_aniso_mean",
+   "render": 0.082654,
+   "ref_mean": 0.052637,
+   "ref_sd": 0.021207,
+   "z": 1.41546
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S2.slope_s",
+   "render": -2.182909,
+   "ref_mean": -2.052984,
+   "ref_sd": 0.096725,
+   "z": -1.343244
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S8.rim_contrast",
+   "render": 0.0,
+   "ref_mean": 0.493071,
+   "ref_sd": 0.373691,
+   "z": -1.319459
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S4.s2_par_perp",
+   "render": 0.377096,
+   "ref_mean": 0.311493,
+   "ref_sd": 0.052061,
+   "z": 1.26013
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S5.v2_asym",
+   "render": 1.0,
+   "ref_mean": 0.546386,
+   "ref_sd": 0.371017,
+   "z": 1.222622
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S1.kurt_s",
+   "render": -0.744459,
+   "ref_mean": 0.140558,
+   "ref_sd": 0.768375,
+   "z": -1.151803
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S6.ridge_frac",
+   "render": 0.209408,
+   "ref_mean": 0.219585,
+   "ref_sd": 0.008895,
+   "z": -1.144235
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S1.kurt_s",
+   "render": 2.978878,
+   "ref_mean": 1.408731,
+   "ref_sd": 1.477249,
+   "z": 1.062886
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S1.sigma_s",
+   "render": 0.271543,
+   "ref_mean": 0.526527,
+   "ref_sd": 0.244713,
+   "z": -1.041969
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S6.r2",
+   "render": 0.233182,
+   "ref_mean": 0.144782,
+   "ref_sd": 0.085136,
+   "z": 1.038339
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S8.count_per_1e4",
+   "render": 0.0,
+   "ref_mean": 1.974826,
+   "ref_sd": 2.111138,
+   "z": -0.935432
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S4.s2_par_perp",
+   "render": 0.32563,
+   "ref_mean": 0.283364,
+   "ref_sd": 0.045717,
+   "z": 0.924518
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S4.s2_mean",
+   "render": -2.907464,
+   "ref_mean": -2.952851,
+   "ref_sd": 0.054637,
+   "z": 0.830693
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S8.porosity",
+   "render": 0.0,
+   "ref_mean": 0.02538,
+   "ref_sd": 0.030748,
+   "z": -0.82542
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S1.kurt_s",
+   "render": -0.05984,
+   "ref_mean": 0.848782,
+   "ref_sd": 1.151992,
+   "z": -0.78874
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S2.slope_N",
+   "render": -2.118895,
+   "ref_mean": -2.018406,
+   "ref_sd": 0.130004,
+   "z": -0.772968
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S5.v2_asym",
+   "render": 1.0,
+   "ref_mean": 0.534917,
+   "ref_sd": 0.637979,
+   "z": 0.728996
+  },
+  {
+   "ref": "sky lineHa |b| mid (12 windows; render 7)",
+   "stat": "S1.tail_alpha",
+   "render": -5.973705,
+   "ref_mean": -4.419735,
+   "ref_sd": 2.224456,
+   "z": -0.698584
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S5.v1_at_0",
+   "render": 0.01432,
+   "ref_mean": 0.018473,
+   "ref_sd": 0.006089,
+   "z": -0.682217
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S8.rim_contrast",
+   "render": 0.0,
+   "ref_mean": 0.183711,
+   "ref_sd": 0.271833,
+   "z": -0.675822
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S8.rim_contrast",
+   "render": 0.0,
+   "ref_mean": 0.188803,
+   "ref_sd": 0.28108,
+   "z": -0.671703
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 4)",
+   "stat": "S10.beta",
+   "render": 1.998679,
+   "ref_mean": 1.8374,
+   "ref_sd": 0.240286,
+   "z": 0.671196
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S8.count_per_1e4",
+   "render": 0.0,
+   "ref_mean": 0.271267,
+   "ref_sd": 0.435259,
+   "z": -0.623232
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S1.skew_s",
+   "render": -0.202587,
+   "ref_mean": -0.029395,
+   "ref_sd": 0.301124,
+   "z": -0.575153
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S4.s2_mean",
+   "render": -2.906807,
+   "ref_mean": -2.888135,
+   "ref_sd": 0.0325,
+   "z": -0.574547
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "d ln median / d|b| (per deg)",
+   "render": -0.182421,
+   "ref_mean": -0.21761,
+   "ref_sd": 0.065793,
+   "z": 0.534841
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S8.count_per_1e4",
+   "render": 0.0,
+   "ref_mean": 0.238715,
+   "ref_sd": 0.450485,
+   "z": -0.529907
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S1.kurt_s",
+   "render": -0.02119,
+   "ref_mean": 1.103239,
+   "ref_sd": 2.197308,
+   "z": -0.51173
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S8.porosity",
+   "render": 0.0,
+   "ref_mean": 0.004357,
+   "ref_sd": 0.009255,
+   "z": -0.470735
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S6.ridge_frac",
+   "render": 0.205391,
+   "ref_mean": 0.193053,
+   "ref_sd": 0.026368,
+   "z": 0.467884
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S8.porosity",
+   "render": 0.0,
+   "ref_mean": 0.004128,
+   "ref_sd": 0.00886,
+   "z": -0.465869
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S10.beta",
+   "render": 1.686436,
+   "ref_mean": 1.779951,
+   "ref_sd": 0.220769,
+   "z": -0.423586
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S1.skew_s",
+   "render": 0.203526,
+   "ref_mean": 0.420904,
+   "ref_sd": 0.559129,
+   "z": -0.38878
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "d ln median / d|b| (per deg)",
+   "render": -0.053836,
+   "ref_mean": -0.062045,
+   "ref_sd": 0.02286,
+   "z": 0.359103
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S8.porosity",
+   "render": 0.0,
+   "ref_mean": 7e-05,
+   "ref_sd": 0.000244,
+   "z": -0.288675
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S8.rim_contrast",
+   "render": 0.0,
+   "ref_mean": 0.04495,
+   "ref_sd": 0.155712,
+   "z": -0.288675
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "S8.count_per_1e4",
+   "render": 0.0,
+   "ref_mean": 0.054254,
+   "ref_sd": 0.18794,
+   "z": -0.288675
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S5.v2_dev",
+   "render": 0.736254,
+   "ref_mean": 0.659849,
+   "ref_sd": 0.280866,
+   "z": 0.272034
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "ln median tau_V",
+   "render": 0.431473,
+   "ref_mean": 0.531128,
+   "ref_sd": 0.370119,
+   "z": -0.26925
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S1.skew_s",
+   "render": 0.289864,
+   "ref_mean": 0.362377,
+   "ref_sd": 0.298325,
+   "z": -0.243065
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "S5.v2_asym",
+   "render": 0.4875,
+   "ref_mean": 0.372805,
+   "ref_sd": 0.521299,
+   "z": 0.220017
+  },
+  {
+   "ref": "sky tauV |b| mid (12 windows; render 12)",
+   "stat": "ln median tau_V",
+   "render": -1.117142,
+   "ref_mean": -1.004502,
+   "ref_sd": 0.526239,
+   "z": -0.214047
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S1.kurt_s",
+   "render": 0.213631,
+   "ref_mean": 0.303332,
+   "ref_sd": 0.564642,
+   "z": -0.158863
+  },
+  {
+   "ref": "sky tauV |b| low (12 windows; render 12)",
+   "stat": "S5.v2_asym",
+   "render": 0.405128,
+   "ref_mean": 0.475991,
+   "ref_sd": 0.466555,
+   "z": -0.151884
+  },
+  {
+   "ref": "sim MHD_256 (9 projections)",
+   "stat": "S6.xi",
+   "render": 0.054048,
+   "ref_mean": 0.038869,
+   "ref_sd": 0.103787,
+   "z": 0.146254
+  },
+  {
+   "ref": "sky lineHa |b| low (12 windows; render 8)",
+   "stat": "d ln median / d|b| (per deg)",
+   "render": -0.122716,
+   "ref_mean": -0.118303,
+   "ref_sd": 0.065397,
+   "z": -0.067479
+  }
+ ]
+}
