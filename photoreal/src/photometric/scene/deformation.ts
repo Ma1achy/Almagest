@@ -50,6 +50,12 @@ export interface MapSample {
   tidal?: number;
   /** Phase mixing into the remnant in [0, 1] (see `MergerFlowLattice.relax`). */
   relax?: number;
+  /**
+   * When `relax` > 0: the Jacobians of the flow and of the relaxed placement separately (J blends
+   * them). Shapes are blended as covariances, never through a blend of two unrelated Jacobians.
+   */
+  Jflow?: Mat3;
+  Jrelax?: Mat3;
   /** Dissipated orbital energy fraction [0, 1], when modelled. */
   shock?: number;
   /** Compression rate −d ln det J / dt in yr⁻¹, when modelled. */
@@ -81,6 +87,18 @@ export interface DeformationMap {
    */
   map(px: number, py: number, pz: number, hot: boolean, out: MapSample, positionOnly?: boolean,
     role?: RelaxRole, seed?: number): void;
+  /**
+   * World position of a cold canonical point under the flow alone (no relaxation). Lets a splat
+   * measure how far the flow bends across its own footprint. Absent for linear maps.
+   */
+  flowPoint?(px: number, py: number, pz: number, out: Vec3): void;
+  /**
+   * Canonical size of the flow lattice cell at (px, py): structure finer than this is not resolved
+   * by the map, so a splat's straightness is judged over at least this distance.
+   */
+  cellSize?(px: number, py: number): number;
+  /** Dust left after the starburst consumed its share of the gas (1 = all; see `gasFraction`). */
+  readonly dustRemaining?: number;
 }
 
 /**
@@ -151,22 +169,45 @@ export interface TidalMapInputs {
   tailAgeYr: number;
   /** Unit orbital angular momentum (sim frame): the remnant's spin axis after coalescence. */
   orbitNormal?: Vec3;
+  /** Coalesced remnant (see `EvaluatedMergerState`): clock, plunge axis and rotation curve. */
+  remnant?: { timeSinceCoalescence: number; plungeAxis: Vec3; r: Float64Array; vc: Float64Array };
+  /** See `DeformationMap.dustRemaining`. */
+  dustRemaining?: number;
 }
 
 /** Flattening of the relaxed stellar remnant (axis ratio of an E3-E4 spheroid). */
 const REMNANT_FLATTENING = 0.65;
-/** Thickening of a relaxed stellar splat across the former disc plane. */
-const REMNANT_THICKEN = 2.5;
+/** Thickening of a relaxed stellar splat across the former disc plane (its volume grows by this). */
+export const REMNANT_THICKEN = 2.5;
+/**
+ * Hernquist scale of the relaxed spheroid in emitter disc scale lengths: the remnant keeps the
+ * progenitor's half-mass radius (1.68 h = 2.414 a). Its projected profile is close to r^1/4.
+ */
+const REMNANT_HERNQUIST_A = 0.7;
+/**
+ * Outer disc stars (beyond ~2 scale lengths) released on nearly radial orbits along the final
+ * plunge: up to this fraction of them phase-wrap into shells instead of joining the smooth body.
+ */
+const SHELL_FRACTION = 0.55;
+/** Half-opening angle (rad) of the cones the shell orbits fill about the plunge axis. */
+const SHELL_OPENING = 0.75;
+/** Tangential over volume-equivalent size of a shell star's splat (radially thin by its square). */
+const SHELL_TANGENTIAL = 1.6;
+/**
+ * Spread of release phase (orbits) among shell stars. The phase is otherwise set by the apocentre
+ * alone, so the caustics stay sharp; the spread only softens them by the release time.
+ */
+const SHELL_PHASE_SPREAD = 0.03;
 /** Settled gas contracts (it dissipates energy and keeps its angular momentum) into a thin disc. */
 const SETTLED_GAS_CONTRACT = 0.6;
 const SETTLED_GAS_THIN = 0.5;
 /** Fraction of the outer settled gas plane still tilted to the progenitor disc: a warped lane. */
 const SETTLED_GAS_WARP = 0.55;
 
-/** Three uniforms in [0, 1) from a splat's persistent seed (integer avalanche hash). */
+/** Uniforms in [0, 1) from a splat's persistent seed (integer avalanche hash), one per out slot. */
 function seedUniforms(seed: number, out: number[]): void {
   let h = (seed ^ 0x9e3779b9) >>> 0;
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < out.length; k++) {
     h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
     h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
     h = (h ^ (h >>> 16)) >>> 0;
@@ -216,7 +257,10 @@ export class TidalMap implements DeformationMap {
   private stretchScratch = 1;
   private relaxScratch = 0;
   private relaxAcc = 0;
-  private readonly uni = [0, 0, 0];
+  private readonly uni = [0, 0, 0, 0, 0];
+  /** Unit vectors across the plunge axis (sim frame). */
+  private readonly plunge?: { A: Vec3; B1: Vec3; B2: Vec3 };
+  readonly dustRemaining: number;
   /** Remnant frame (sim): E1, E2 in the orbital plane, L the orbital spin; sY the canonical y sign. */
   private readonly remnant: { E1: Vec3; E2: Vec3; L: Vec3; sY: number };
 
@@ -242,6 +286,34 @@ export class TidalMap implements DeformationMap {
     // Canonical y maps to sY e2 (see canonicalToDiscBasis): keep the same handedness when settled.
     const sY = R[1]! * e2[0] + R[4]! * e2[1] + R[7]! * e2[2] >= 0 ? 1 : -1;
     this.remnant = { E1, E2, L, sY };
+    this.dustRemaining = Math.min(Math.max(m.dustRemaining ?? 1, 0), 1);
+    if (m.remnant) {
+      const A = m.remnant.plungeAxis;
+      const t: Vec3 = Math.abs(A[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const dd = t[0] * A[0] + t[1] * A[1] + t[2] * A[2];
+      let B1: Vec3 = [t[0] - dd * A[0], t[1] - dd * A[1], t[2] - dd * A[2]];
+      const lb = Math.hypot(B1[0], B1[1], B1[2]);
+      B1 = [B1[0] / lb, B1[1] / lb, B1[2] / lb];
+      const B2: Vec3 = [A[1] * B1[2] - A[2] * B1[1], A[2] * B1[0] - A[0] * B1[2], A[0] * B1[1] - A[1] * B1[0]];
+      this.plunge = { A: [...A], B1, B2 };
+    }
+  }
+
+  /** Remnant circular speed at r (sim units), log-linear in the tabulated curve. */
+  private remnantVc(r: number): number {
+    const { r: rr, vc } = this.m.remnant!;
+    const n = rr.length;
+    if (r <= rr[0]!) return vc[0]!;
+    if (r >= rr[n - 1]!) return vc[n - 1]! * Math.sqrt(rr[n - 1]! / r);
+    let lo = 0;
+    let hi = n - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (rr[mid]! <= r) lo = mid;
+      else hi = mid;
+    }
+    const t = Math.log(r / rr[lo]!) / Math.log(rr[hi]! / rr[lo]!);
+    return vc[lo]! + t * (vc[hi]! - vc[lo]!);
   }
 
   /**
@@ -257,26 +329,64 @@ export class TidalMap implements DeformationMap {
     if (role === 'star') {
       const u = this.uni;
       seedUniforms(seed, u);
-      const r = Math.hypot(px, py, pz);
-      const cz = 2 * u[0]! - 1;
-      const sz = Math.sqrt(Math.max(0, 1 - cz * cz));
-      const ph = 2 * Math.PI * u[1]!;
-      const a = s * r * sz * Math.cos(ph);
-      const b = s * r * sz * Math.sin(ph);
-      const h = s * r * REMNANT_FLATTENING * cz;
-      for (let k = 0; k < 3; k++) out[k] = c[k]! + a * E1[k]! + b * E2[k]! + h * L[k]!;
-      // Shapes: the canonical axes turned into a randomly inclined orbital plane, thickened.
-      const ci = 2 * u[2]! - 1;
-      const si = Math.sqrt(Math.max(0, 1 - ci * ci));
-      const ca = Math.cos(ph), sa = Math.sin(ph);
-      const tz: Vec3 = [-si * sa, si * ca, ci];
-      const tx: Vec3 = [ca, sa, 0];
-      const ty: Vec3 = [tz[1] * tx[2] - tz[2] * tx[1], tz[2] * tx[0] - tz[0] * tx[2], tz[0] * tx[1] - tz[1] * tx[0]];
-      for (let k = 0; k < 3; k++) {
-        const col = (v: Vec3, f: number) => f * s * (v[0] * E1[k]! + v[1] * E2[k]! + v[2] * L[k]!);
-        Jr[k * 3] = col(tx, 1);
-        Jr[k * 3 + 1] = col(ty, sY);
-        Jr[k * 3 + 2] = col(tz, sY * REMNANT_THICKEN);
+      const x = Math.hypot(px, py) / EMITTER_SCALE;
+      const pl = this.plunge;
+      const rem = this.m.remnant;
+      const aH = REMNANT_HERNQUIST_A * EMITTER_SCALE * s;
+      // Splat size follows the change of spacing between its place in the disc (surface density
+      // e^-x, spacing e^(x/2)) and in the spheroid (Hernquist density, spacing r^1/3 (r + a)),
+      // both normalised at the half-light radius, so the remnant's sparse outskirts stay smooth
+      // instead of breaking into isolated balls.
+      const spacing = (r: number) => Math.cbrt(Math.max(r, 1e-3 * aH)) * (r + aH);
+      const sizeAt = (r: number) => Math.min(Math.max(
+        (spacing(r) / spacing(2.414 * aH)) * Math.exp(-0.5 * (x - 1.68)), 0.6), 3.0) * Math.cbrt(REMNANT_THICKEN);
+      // Columns of the relaxed shape (unit-volume canonical splat -> world), into Jr.
+      const shape = (f1: Vec3, f2: Vec3, f3: Vec3, k1: number, k2: number, k3: number) => {
+        for (let k = 0; k < 3; k++) {
+          Jr[k * 3] = s * k1 * f1[k]!;
+          Jr[k * 3 + 1] = s * k2 * f2[k]!;
+          Jr[k * 3 + 2] = s * k3 * f3[k]!;
+        }
+      };
+      if (pl && rem && u[3]! < SHELL_FRACTION * smooth01(1.5, 3.0, x)) {
+        // A radial orbit through the centre, in a cone about the plunge axis. Its period grows with
+        // its apocentre, so after coalescence the population phase-wraps: stars pile up at their
+        // turning points in interleaved shells on alternate sides that move outward with time
+        // (Quinn 1984). Each star moves continuously; nothing is re-drawn as time advances.
+        const ra = s * Math.hypot(px, py) * (1.1 + 0.6 * u[4]!);
+        const period = (2 * Math.PI * ra) / Math.max(this.remnantVc(ra), 1e-6);
+        const phase = Math.max(rem.timeSinceCoalescence, 0) / period + SHELL_PHASE_SPREAD * u[2]!;
+        const xs = ra * Math.sin(2 * Math.PI * phase);
+        const th = SHELL_OPENING * Math.sqrt(u[0]!);
+        const ps = 2 * Math.PI * u[1]!;
+        const ct = Math.cos(th), st = Math.sin(th), cp = Math.cos(ps), sp = Math.sin(ps);
+        const dir: Vec3 = [0, 0, 0], t1: Vec3 = [0, 0, 0];
+        for (let k = 0; k < 3; k++) {
+          dir[k] = ct * pl.A[k]! + st * (cp * pl.B1[k]! + sp * pl.B2[k]!);
+          t1[k] = -st * pl.A[k]! + ct * (cp * pl.B1[k]! + sp * pl.B2[k]!);
+          out[k] = c[k]! + xs * dir[k]!;
+        }
+        const t2: Vec3 = [dir[1] * t1[2] - dir[2] * t1[1], dir[2] * t1[0] - dir[0] * t1[2], dir[0] * t1[1] - dir[1] * t1[0]];
+        // A shell is a caustic in radius: stars of neighbouring energies bunch radially at their
+        // turning points while the cone spreads them across it. The splat is a radially thin cap.
+        const k = sizeAt(ra);
+        shape(t1, t2, dir, k * SHELL_TANGENTIAL, k * SHELL_TANGENTIAL, k / (SHELL_TANGENTIAL * SHELL_TANGENTIAL));
+      } else {
+        // The smooth body: the disc's enclosed light fraction at the splat's radius mapped to a
+        // fraction of a flattened Hernquist spheroid (violent relaxation keeps the ordering in
+        // binding energy, not the orbits), at a direction drawn from its seed.
+        const q = 0.93 * Math.sqrt(1 - (1 + x) * Math.exp(-x));
+        const r = (aH * q) / (1 - q);
+        const cz = 2 * u[0]! - 1;
+        const sz = Math.sqrt(Math.max(0, 1 - cz * cz));
+        const ph = 2 * Math.PI * u[1]!;
+        const a = r * sz * Math.cos(ph);
+        const b = r * sz * Math.sin(ph);
+        const h = r * REMNANT_FLATTENING * cz;
+        for (let k = 0; k < 3; k++) out[k] = c[k]! + a * E1[k]! + b * E2[k]! + h * L[k]!;
+        // A phase-mixed spheroid has no local shear: relaxed body splats are round.
+        const k = sizeAt(r);
+        shape(E1, [sY * E2[0], sY * E2[1], sY * E2[2]], [sY * L[0], sY * L[1], sY * L[2]], k, k, k);
       }
       return;
     }
@@ -420,6 +530,57 @@ export class TidalMap implements DeformationMap {
 
   private readonly xr: Vec3 = [0, 0, 0];
   private readonly Jr = new Float64Array(9);
+  private readonly jx: Vec3 = [0, 0, 0];
+  private readonly jy: Vec3 = [0, 0, 0];
+  private readonly nrm: Vec3 = [0, 0, 0];
+
+  /**
+   * The deformed sheet at canonical (px, py): mid-plane point into this.P, the images of the
+   * canonical x and y axes into this.jx and this.jy, and the sheet's unit normal into this.nrm
+   * (oriented like the rigid image of canonical z, so a non-folded sheet keeps its handedness).
+   */
+  private sheet(px: number, py: number): void {
+    const ab = this.ab;
+    this.midPlane(ab[0]! * px + ab[1]! * py, ab[2]! * px + ab[3]! * py);
+    const dPa = this.dPa, dPb = this.dPb, jx = this.jx, jy = this.jy, R = this.m.rot;
+    for (let k = 0; k < 3; k++) {
+      jx[k] = dPa[k]! * ab[0]! + dPb[k]! * ab[2]!;
+      jy[k] = dPa[k]! * ab[1]! + dPb[k]! * ab[3]!;
+    }
+    let nx = jx[1] * jy[2] - jx[2] * jy[1];
+    let ny = jx[2] * jy[0] - jx[0] * jy[2];
+    let nz = jx[0] * jy[1] - jx[1] * jy[0];
+    const nl = Math.hypot(nx, ny, nz);
+    if (nl < 1e-12) {
+      nx = R[2]!;
+      ny = R[5]!;
+      nz = R[8]!;
+    } else {
+      nx /= nl;
+      ny /= nl;
+      nz /= nl;
+    }
+    this.nrm[0] = nx;
+    this.nrm[1] = ny;
+    this.nrm[2] = nz;
+  }
+
+  cellSize(px: number, py: number): number {
+    const f = this.m.flow;
+    const s = this.m.simPerCanonical;
+    const R = Math.hypot(px, py);
+    const Rs = R * s;
+    let k = 0;
+    while (k < f.nR - 2 && f.refR[k + 1]! < Rs) k++;
+    return Math.max((2 * Math.PI * R) / f.nPhi, (f.refR[k + 1]! - f.refR[k]!) / s);
+  }
+
+  flowPoint(px: number, py: number, pz: number, out: Vec3): void {
+    const { simPerCanonical: s, frameCentre: fc, frameScale: sc } = this.m;
+    this.sheet(px, py);
+    const zs = s * pz;
+    for (let k = 0; k < 3; k++) out[k] = (this.P[k]! + this.nrm[k]! * zs - fc[k]!) * sc;
+  }
 
   map(px: number, py: number, pz: number, hot: boolean, out: MapSample, positionOnly = false,
     role: RelaxRole = 'gas', seed = 0): void {
@@ -438,35 +599,10 @@ export class TidalMap implements DeformationMap {
       out.relax = 0;
       return;
     }
-    const ab = this.ab;
-    this.midPlane(ab[0]! * px + ab[1]! * py, ab[2]! * px + ab[3]! * py);
-    const P = this.P, dPa = this.dPa, dPb = this.dPb;
+    this.sheet(px, py);
+    const P = this.P, jx = this.jx, jy = this.jy;
+    const [nx, ny, nz] = this.nrm;
     const stretch = this.stretchScratch;
-    const jx: Vec3 = [
-      dPa[0] * ab[0]! + dPb[0] * ab[2]!,
-      dPa[1] * ab[0]! + dPb[1] * ab[2]!,
-      dPa[2] * ab[0]! + dPb[2] * ab[2]!,
-    ];
-    const jy: Vec3 = [
-      dPa[0] * ab[1]! + dPb[0] * ab[3]!,
-      dPa[1] * ab[1]! + dPb[1] * ab[3]!,
-      dPa[2] * ab[1]! + dPb[2] * ab[3]!,
-    ];
-    // Third column: the deformed sheet's unit normal, thickness preserved. Oriented like the
-    // rigid image of canonical z so a non-folded sheet keeps its handedness.
-    let nx = jx[1] * jy[2] - jx[2] * jy[1];
-    let ny = jx[2] * jy[0] - jx[0] * jy[2];
-    let nz = jx[0] * jy[1] - jx[1] * jy[0];
-    const nl = Math.hypot(nx, ny, nz);
-    if (nl < 1e-12) {
-      nx = R[2]!;
-      ny = R[5]!;
-      nz = R[8]!;
-    } else {
-      nx /= nl;
-      ny /= nl;
-      nz /= nl;
-    }
     // Freeze the normal across each splat: the first two columns omit s * pz times dn/dpx and
     // dn/dpy, which vanish in the mid-plane.
     const zs = s * pz;
@@ -482,7 +618,15 @@ export class TidalMap implements DeformationMap {
     J[0] = sc * jx[0]; J[1] = sc * jy[0]; J[2] = sc * s * nx;
     J[3] = sc * jx[1]; J[4] = sc * jy[1]; J[5] = sc * s * ny;
     J[6] = sc * jx[2]; J[7] = sc * jy[2]; J[8] = sc * s * nz;
-    if (rho > 0) for (let k = 0; k < 9; k++) J[k] = J[k]! + rho * (sc * Jr[k]! - J[k]!);
+    if (rho > 0) {
+      const Jf = (out.Jflow ??= new Float64Array(9));
+      const Jq = (out.Jrelax ??= new Float64Array(9));
+      for (let k = 0; k < 9; k++) {
+        Jf[k] = J[k]!;
+        Jq[k] = sc * Jr[k]!;
+        J[k] = J[k]! + rho * (Jq[k]! - J[k]!);
+      }
+    }
     out.relax = rho;
     out.stretch = stretch;
     const dr = Math.hypot(P[0] - c[0], P[1] - c[1], P[2] - c[2]);
@@ -679,15 +823,30 @@ export function convectAxes(J: Mat3, Rq: Mat3, sx: number, sy: number, sz: numbe
  */
 export const DUST_TAU_GAIN_MAX = 1.25;
 /**
- * A dust packet's emitted elongation is the isolated disc's shear. Where the tidal flow takes over
- * that history is replaced: the packet is rounded (same cross-section) before F stretches it, so
- * its long axis is the flow's and neighbouring packets line up into a lane that curves with the
- * stream. Kept emitted needles crossed at random angles (straight dark sticks). A Gaussian cannot
- * bend, so dust is also stretched less than stars: a long straight stick would cut across the
- * stream's curvature, where several short packets follow it.
+ * A Gaussian cannot bend, so a splat may only be stretched along the flow as far as the flow is
+ * straight across it. The flow is probed one canonical sigma either side of the splat along its
+ * principal stretch; the curve's departure from its chord there grows with the square of the
+ * length, and the stretch is cut so that departure stays within this fraction of the splat's own
+ * width across the bend. Straight streams keep their full stretch (a tail is a smooth ribbon of
+ * overlapping splats), curved lanes are drawn by short packets that each lie along the curve. A
+ * fixed cap instead drew every sheared splat as the same 3:1 straight stick, which neither fits a
+ * curved lane nor covers a long straight tail.
  */
-export const DUST_FLOW_ASPECT = 1.3;
-export const DUST_SIGMA_MAX = 2.0;
+export const FLOW_SAGITTA = 0.125;
+/**
+ * Safety bound on the flow stretch once it is straight enough (footprint, not physics). The needle
+ * bound stays DEFORM_ANISOTROPY_MAX: a longer straight splat is thickened, never thinned further.
+ */
+export const FLOW_SIGMA_MAX = 6.0;
+export const FLOW_ANISOTROPY_MAX = DEFORM_ANISOTROPY_MAX;
+/**
+ * A dust packet's emitted elongation is the isolated disc's shear history. Where the tidal flow
+ * takes over (`flowDisturbance`), its long axis is turned onto the flow's principal stretch with
+ * its emitted sizes and thickness kept: covariances are blended, so the turn is continuous. Kept
+ * emitted needles crossed at random angles (straight dark sticks); rounding them instead (the
+ * previous fix) widened thin opaque filaments into opaque blobs ("chips").
+ */
+export const DUST_ALIGN = 1.0;
 
 /** In-plane log anisotropy of F = J / scale (canonical x and y columns): 0 for a rotation. */
 export function inPlaneShear(J: Mat3, scale: number): number {
@@ -718,21 +877,6 @@ export function flowDisturbance(J: Mat3, scale: number, stretch: number): number
   return t * t * (3 - 2 * t);
 }
 
-function roundDustForFlow(w: number, thick: number, sx: number, sy: number, sz: number): [number, number, number] {
-  if (w <= 0) return [sx, sy, sz];
-  const s = [sx, sy, sz];
-  const k3 = sx <= sy ? (sx <= sz ? 0 : 2) : sy <= sz ? 1 : 2;
-  const k1 = s[(k3 + 1) % 3]! >= s[(k3 + 2) % 3]! ? (k3 + 1) % 3 : (k3 + 2) % 3;
-  const k2 = 3 - k1 - k3;
-  const g = Math.sqrt(s[k1]! * s[k2]!);
-  const la = Math.log(s[k1]! / s[k2]!);
-  const r = Math.exp(0.5 * ((1 - w) * la + w * Math.min(la, Math.log(DUST_FLOW_ASPECT))));
-  s[k1] = g * r;
-  s[k2] = g / r;
-  s[k3] = Math.max(s[k3]!, thick * DUST_FLOW_THICKNESS * g);
-  return [s[0]!, s[1]!, s[2]!];
-}
-
 // Reuse the polar decomposition workspace for a whole stream. Each
 // accepted column is overwritten, including the rank-two completion.
 function polarWorkspace() {
@@ -752,7 +896,34 @@ function polarWorkspace() {
  */
 export function clampDeformation(J: Mat3, scale: number, rotationOnly = false,
   workspace = polarWorkspace(), sigmaMax = DEFORM_SIGMA_MAX): boolean {
-  const { F, Ft, FtF, V, w, U, sig, sc, ok } = workspace;
+  if (!svdOfDeformation(J, scale, workspace, rotationOnly)) return false;
+  const { sig, sc } = workspace;
+  for (let k = 0; k < 3; k++) sc[k] = rotationOnly ? 1 : Math.min(Math.max(sig[k]!, DEFORM_SIGMA_MIN), sigmaMax);
+  const floor = Math.max(...sc) / DEFORM_ANISOTROPY_MAX;
+  for (let k = 0; k < 3; k++) sc[k] = Math.max(sc[k]!, floor);
+  rebuildDeformation(J, scale, workspace);
+  return true;
+}
+
+/** J = scale * U diag(workspace.sc) V^T. */
+function rebuildDeformation(J: Mat3, scale: number, workspace: ReturnType<typeof polarWorkspace>): void {
+  const { U, V, sc } = workspace;
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      let acc = 0;
+      for (let k = 0; k < 3; k++) acc += U[r * 3 + k]! * sc[k]! * V[c * 3 + k]!;
+      J[r * 3 + c] = scale * acc;
+    }
+  }
+}
+
+/**
+ * F = J / scale = U diag(sig) V^T into the workspace (columns of U and V; rank-deficient columns
+ * of U completed from the other two). False when F collapses to a line or a point.
+ */
+function svdOfDeformation(J: Mat3, scale: number, workspace: ReturnType<typeof polarWorkspace>,
+  rotationOnly = false): boolean {
+  const { F, Ft, FtF, V, w, U, sig, ok } = workspace;
   for (let k = 0; k < 9; k++) F[k] = J[k]! / scale;
   transpose3(F, Ft);
   mul3(Ft, F, FtF);
@@ -789,19 +960,6 @@ export function clampDeformation(J: Mat3, scale: number, rotationOnly = false,
     const m = sig.indexOf(Math.min(...sig));
     for (let r = 0; r < 3; r++) U[r * 3 + m] = -U[r * 3 + m]!;
   }
-  for (let k = 0; k < 3; k++) sc[k] = rotationOnly ? 1 : Math.min(Math.max(sig[k]!, DEFORM_SIGMA_MIN), sigmaMax);
-  const floor = Math.max(...sc) / DEFORM_ANISOTROPY_MAX;
-  for (let k = 0; k < 3; k++) sc[k] = Math.max(sc[k]!, floor);
-  for (let r = 0; r < 3; r++) {
-    for (let c = 0; c < 3; c++) {
-      let acc = 0;
-      for (let k = 0; k < 3; k++) {
-        const sk = sc[k]!;
-        acc += U[r * 3 + k]! * sk * V[c * 3 + k]!;
-      }
-      J[r * 3 + c] = scale * acc;
-    }
-  }
   return true;
 }
 
@@ -812,11 +970,12 @@ export function clampDeformation(J: Mat3, scale: number, rotationOnly = false,
  * hair; here the middle axis is thickened instead, keeping the major axis, orientation and flux.
  * Eigenvalues `w` are variances, modified in place.
  */
-export function boundNeedle(w: Float64Array, sx: number, sy: number, sz: number): void {
+export function boundNeedle(w: Float64Array, sx: number, sy: number, sz: number,
+  anisotropyMax = DEFORM_ANISOTROPY_MAX): void {
   const lo = Math.min(sx, sy, sz);
   const hi = Math.max(sx, sy, sz);
   const mid = sx + sy + sz - lo - hi;
-  const limit = Math.max(hi / Math.max(mid, 1e-12), DEFORM_ANISOTROPY_MAX);
+  const limit = Math.max(hi / Math.max(mid, 1e-12), anisotropyMax);
   let kMax = 0;
   for (let k = 1; k < 3; k++) if (w[k]! > w[kMax]!) kMax = k;
   const a = (kMax + 1) % 3;
@@ -824,6 +983,130 @@ export function boundNeedle(w: Float64Array, sx: number, sy: number, sz: number)
   const kMid = w[a]! >= w[b]! ? a : b;
   const floor = w[kMax]! / (limit * limit);
   if (w[kMid]! < floor) w[kMid] = floor;
+}
+
+/** out = R diag(sx^2, sy^2, sz^2) R^T. */
+function covarianceOf(R: Mat3, sx: number, sy: number, sz: number, out: Mat3): Mat3 {
+  const v0 = sx * sx, v1 = sy * sy, v2 = sz * sz;
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      out[r * 3 + c] = R[r * 3]! * v0 * R[c * 3]! + R[r * 3 + 1]! * v1 * R[c * 3 + 1]! + R[r * 3 + 2]! * v2 * R[c * 3 + 2]!;
+    }
+  }
+  return out;
+}
+
+const sandwichTmp = new Float64Array(9);
+/** out = J C J^T (out may not alias J or C). */
+function sandwich(J: Mat3, C: Mat3, out: Mat3): Mat3 {
+  mul3(J, C, sandwichTmp);
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      out[r * 3 + c] = sandwichTmp[r * 3]! * J[c * 3]! + sandwichTmp[r * 3 + 1]! * J[c * 3 + 1]! + sandwichTmp[r * 3 + 2]! * J[c * 3 + 2]!;
+    }
+  }
+  return out;
+}
+
+/**
+ * Turn a dust packet's emitted in-plane long axis onto the flow's principal stretch (the right
+ * singular vector of F in the workspace), keeping its sizes and its thin axis, by blending the
+ * canonical covariance C towards the aligned one with weight `weight` (see DUST_ALIGN).
+ */
+const alignT: Vec3 = [0, 0, 0];
+const alignV: Vec3 = [0, 0, 0];
+const alignU: Vec3 = [0, 0, 0];
+
+function alignDustToFlow(C: Mat3, Rq: Mat3, sx: number, sy: number, sz: number,
+  workspace: ReturnType<typeof polarWorkspace>, weight: number): void {
+  if (!(weight > 0)) return;
+  const { V, sig } = workspace;
+  const k1 = sig[0]! >= sig[1]! ? (sig[0]! >= sig[2]! ? 0 : 2) : sig[1]! >= sig[2]! ? 1 : 2;
+  const k3 = sx <= sy ? (sx <= sz ? 0 : 2) : sy <= sz ? 1 : 2;
+  const p = k3 === 0 ? sy : sx;
+  const q = k3 === 2 ? sy : sz;
+  const a = Math.max(p, q);
+  const b = Math.min(p, q);
+  const t = alignT, v = alignV, u = alignU;
+  t[0] = Rq[k3]!; t[1] = Rq[3 + k3]!; t[2] = Rq[6 + k3]!;
+  v[0] = V[k1]!; v[1] = V[3 + k1]!; v[2] = V[6 + k1]!;
+  const d = v[0] * t[0] + v[1] * t[1] + v[2] * t[2];
+  for (let k = 0; k < 3; k++) v[k] = v[k]! - d * t[k]!;
+  const lv = Math.hypot(v[0], v[1], v[2]);
+  if (lv < 1e-6) return;
+  for (let k = 0; k < 3; k++) v[k] = v[k]! / lv;
+  u[0] = t[1] * v[2] - t[2] * v[1]; u[1] = t[2] * v[0] - t[0] * v[2]; u[2] = t[0] * v[1] - t[1] * v[0];
+  // Disturbed gas is thicker (DUST_FLOW_THICKNESS).
+  const thin = Math.max(k3 === 0 ? sx : k3 === 1 ? sy : sz, DUST_FLOW_THICKNESS * Math.sqrt(a * b));
+  const a2 = a * a, b2 = b * b, c2 = thin * thin;
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      const al = a2 * v[r]! * v[c]! + b2 * u[r]! * u[c]! + c2 * t[r]! * t[c]!;
+      C[r * 3 + c] = C[r * 3 + c]! + weight * (al - C[r * 3 + c]!);
+    }
+  }
+}
+
+function flowProbe() {
+  return {
+    a: [0, 0, 0] as Vec3, b: [0, 0, 0] as Vec3, c: [0, 0, 0] as Vec3,
+    t: [0, 0, 0] as Vec3, dv: [0, 0, 0] as Vec3, m: [0, 0, 0] as Vec3,
+  };
+}
+
+/**
+ * Singular values to draw a flow splat with (into workspace.sc), from F's (workspace.sig): bounded
+ * to [DEFORM_SIGMA_MIN, FLOW_SIGMA_MAX], the principal stretch cut where the flow bends across the
+ * splat (FLOW_SAGITTA), then the anisotropy bound. C is the canonical covariance.
+ */
+function boundFlowStretch(map: DeformationMap, px: number, py: number, pz: number, C: Mat3,
+  workspace: ReturnType<typeof polarWorkspace>, probe: ReturnType<typeof flowProbe>, centre?: Vec3): void {
+  const { sig, sc, U, V } = workspace;
+  for (let k = 0; k < 3; k++) sc[k] = Math.min(Math.max(sig[k]!, DEFORM_SIGMA_MIN), FLOW_SIGMA_MAX);
+  const k1 = sig[0]! >= sig[1]! ? (sig[0]! >= sig[2]! ? 0 : 2) : sig[1]! >= sig[2]! ? 1 : 2;
+  if (map.flowPoint && sig[k1]! > 1.05) {
+    const v0 = V[k1]!, v1 = V[3 + k1]!, v2 = V[6 + k1]!;
+    // One canonical sigma of the splat along the principal stretch.
+    const h = Math.sqrt(Math.max(
+      v0 * (C[0]! * v0 + C[1]! * v1 + C[2]! * v2) +
+      v1 * (C[3]! * v0 + C[4]! * v1 + C[5]! * v2) +
+      v2 * (C[6]! * v0 + C[7]! * v1 + C[8]! * v2), 0));
+    // Probe over at least one lattice cell: folds between nodes are not seen inside a cell.
+    const hp = Math.max(h, map.cellSize?.(px, py) ?? 0);
+    const { a, b, c, t, dv, m } = probe;
+    map.flowPoint(px + hp * v0, py + hp * v1, pz + hp * v2, a);
+    map.flowPoint(px - hp * v0, py - hp * v1, pz - hp * v2, b);
+    if (centre) { c[0] = centre[0]; c[1] = centre[1]; c[2] = centre[2]; }
+    else map.flowPoint(px, py, pz, c);
+    for (let k = 0; k < 3; k++) t[k] = 0.5 * (a[k]! - b[k]!);
+    const L0 = Math.hypot(t[0], t[1], t[2]);
+    // The arc's departure from its chord over +-hp (half the second difference), across the chord.
+    for (let k = 0; k < 3; k++) dv[k] = 0.5 * (a[k]! + b[k]!) - c[k]!;
+    if (L0 > 1e-12) {
+      const dt = (dv[0] * t[0] + dv[1] * t[1] + dv[2] * t[2]) / (L0 * L0);
+      for (let k = 0; k < 3; k++) dv[k] = dv[k]! - dt * t[k]!;
+    }
+    const dev = Math.hypot(dv[0], dv[1], dv[2]);
+    if (L0 > 1e-12 && dev > 1e-12) {
+      // Width of the splat across the bend: n^T (J1 C J1^T) n with J1 = scale U diag(sc) V^T.
+      const n0 = dv[0] / dev, n1 = dv[1] / dev, n2 = dv[2] / dev;
+      m[0] = 0; m[1] = 0; m[2] = 0;
+      for (let k = 0; k < 3; k++) {
+        const un = (U[k]! * n0 + U[3 + k]! * n1 + U[6 + k]! * n2) * sc[k]! * map.scale;
+        for (let r = 0; r < 3; r++) m[r] = m[r]! + V[r * 3 + k]! * un;
+      }
+      const w2 = m[0] * (C[0]! * m[0] + C[1]! * m[1] + C[2]! * m[2]) +
+        m[1] * (C[3]! * m[0] + C[4]! * m[1] + C[5]! * m[2]) +
+        m[2] * (C[6]! * m[0] + C[7]! * m[1] + C[8]! * m[2]);
+      // The departure grows as the square of the drawn length: cut the stretch so that it stays
+      // within FLOW_SAGITTA of the width at one sigma. Never below the next axis (no axis swap).
+      const allowed = sig[k1]! * (hp / Math.max(h, 1e-12)) * Math.sqrt((FLOW_SAGITTA * Math.sqrt(Math.max(w2, 0))) / dev);
+      const next = Math.max(sc[(k1 + 1) % 3]!, sc[(k1 + 2) % 3]!, DEFORM_SIGMA_MIN);
+      sc[k1] = Math.min(sc[k1]!, Math.max(allowed, next));
+    }
+  }
+  const floor = Math.max(sc[0]!, sc[1]!, sc[2]!) / FLOW_ANISOTROPY_MAX;
+  for (let k = 0; k < 3; k++) sc[k] = Math.max(sc[k]!, floor);
 }
 
 function f16BitsToF32(h: number): number {
@@ -847,15 +1130,21 @@ export function deformSplatRange(
   start: number,
   end: number,
   map: DeformationMap,
+  /** Optional per-splat output (index i - start): how disturbed the gas flow is, for `collideDust`. */
+  disturbance?: Float32Array,
 ): void {
   const smp = newMapSample();
   const workspace = polarWorkspace();
   const Rq = new Float64Array(9);
   const M = new Float64Array(9);
-  const Mt = new Float64Array(9);
   const S = new Float64Array(9);
   const V = new Float64Array(9);
   const w = new Float64Array(3);
+  const C0 = new Float64Array(9);
+  const C = new Float64Array(9);
+  const Jb = new Float64Array(9);
+  const Sr = new Float64Array(9);
+  const probe = flowProbe();
   for (let i = start; i < end; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS;
     const pop = words[o + Word.meta]!;
@@ -915,28 +1204,42 @@ export function deformSplatRange(
       continue;
     }
 
-
     const dust = archetype === SplatArchetype.FRACTAL_DUST;
-    let ex = sx, ey = sy, ez = sz;
-    if (dust) {
-      // Gas settling into the remnant has lost its disc's shear history too, but it is thin again.
-      const disturbed = flowDisturbance(smp.J, map.scale, smp.stretch);
-      const relax = smp.relax ?? 0;
-      [ex, ey, ez] = roundDustForFlow(Math.max(disturbed, relax), disturbed * (1 - relax), sx, sy, sz);
-    }
-    if (!clampDeformation(smp.J, map.scale, false, workspace, dust ? DUST_SIGMA_MAX : DEFORM_SIGMA_MAX)) {
+    const relax = smp.relax ?? 0;
+    const Jflow = relax > 0 && smp.Jflow ? smp.Jflow : smp.J;
+    // Canonical covariance; dust in disturbed flow lies along the flow instead (DUST_ALIGN).
+    covarianceOf(Rq, sx, sy, sz, C0);
+    C.set(C0);
+    if (svdOfDeformation(Jflow, map.scale, workspace)) {
+      if (dust) {
+        const dis = flowDisturbance(Jflow, map.scale, smp.stretch);
+        alignDustToFlow(C, Rq, sx, sy, sz, workspace, DUST_ALIGN * dis);
+        // Gas settling into the remnant is as collisional as gas in a disturbed stream.
+        if (disturbance) disturbance[i - start] = Math.max(dis, relax);
+      }
+      // The flow position is the mapped one unless the splat is relaxing.
+      boundFlowStretch(map, px, py, pz, C, workspace, probe, relax > 0 ? undefined : smp.x);
+      rebuildDeformation(Jb, map.scale, workspace);
+    } else {
       map.map(px, py, pz, true, smp);
+      Jb.set(smp.J);
     }
-    // A = J R diag(s); Sigma' = A A^T.
-    mul3(smp.J, Rq, M);
-    for (let r = 0; r < 3; r++) {
-      M[r * 3] = M[r * 3]! * ex;
-      M[r * 3 + 1] = M[r * 3 + 1]! * ey;
-      M[r * 3 + 2] = M[r * 3 + 2]! * ez;
+    sandwich(Jb, C, S);
+    if (relax > 0 && smp.Jrelax) {
+      // Phase-mixed material: blend the shapes as covariances. Relaxed stars are round with the
+      // volume of their relaxed placement; settled gas keeps its emitted shape in the remnant disc.
+      sandwich(smp.Jrelax, C0, Sr);
+      if (role === 'star') {
+        // Relaxed stars lose their disc shape: the relaxed Jacobian is the whole shape, applied
+        // to the emitted splat's volume-equivalent sphere.
+        const g2 = Math.cbrt(Math.max(det3(C0), 0));
+        mul3(smp.Jrelax, transpose3(smp.Jrelax, Sr), M);
+        for (let k = 0; k < 9; k++) Sr[k] = g2 * M[k]!;
+      }
+      for (let k = 0; k < 9; k++) S[k] = S[k]! + relax * (Sr[k]! - S[k]!);
     }
-    mul3(M, transpose3(M, Mt), S);
     symEigen3(S, V, w);
-    boundNeedle(w, ex, ey, ez);
+    boundNeedle(w, sx, sy, sz, FLOW_ANISOTROPY_MAX);
     if (det3(V) < 0) {
       V[2] = -V[2]!;
       V[5] = -V[5]!;
@@ -951,8 +1254,9 @@ export function deformSplatRange(
     buf[o + Word.quat + 2] = q[2];
     buf[o + Word.quat + 3] = q[3];
 
-    if (archetype === SplatArchetype.FRACTAL_DUST) {
-      // Conserve dust mass: tau times the projected cross-section (two largest axes) is fixed.
+    if (dust) {
+      // Conserve dust mass: tau times the projected cross-section (two largest axes) is fixed,
+      // less the dust the starburst consumed with its gas (astration, `dustRemaining`).
       const before = map.scale * map.scale * columnArea(sx, sy, sz);
       const after = columnArea(buf[o + Word.scale]!, buf[o + Word.scale + 1]!, buf[o + Word.scale + 2]!);
       const ratio = before / Math.max(after, 1e-30);
@@ -964,7 +1268,7 @@ export function deformSplatRange(
         const k3 = a <= b ? (a <= c ? 0 : 2) : b <= c ? 1 : 2;
         for (let k = 0; k < 3; k++) if (k !== k3) buf[o + Word.scale + k] = buf[o + Word.scale + k]! * grow;
       }
-      const gain = Math.min(ratio, DUST_TAU_GAIN_MAX);
+      const gain = Math.min(ratio, DUST_TAU_GAIN_MAX) * (map.dustRemaining ?? 1);
       const packed = words[o + Word.spec23]!;
       words[o + Word.spec23] = packHalf2x16AsU32(f16BitsToF32(packed & 0xffff) * gain, f16BitsToF32(packed >>> 16));
     }
@@ -980,6 +1284,162 @@ export function deformSplatRange(
         words[o + Word.spec01] = packHalf2x16AsU32(Math.log10(Math.pow(10, logAge) + tidal * map.tailAgeYr), logZ);
       }
     }
+  }
+}
+
+/**
+ * Gas is collisional. The flow map is the stars' (collisionless) one, so where it folds a disc over
+ * itself, or carries one disc through the other, dust packets from distant parts of the discs end
+ * up in the same place moving in different directions, and drawn as is they cross like straight
+ * sticks. Real gas streams cannot interpenetrate: they shock and share one lane. Each dust packet
+ * therefore takes the local mass-weighted mean shape of the dust around it (shape tensors
+ * normalised to unit volume, cloud-in-cell over grid cells of DUST_COLLISION_CELL median packet
+ * lengths), at its own volume. Coherent streams keep their lanes; where comparable streams cross,
+ * the mean is round in the plane they share (thermalised gas) instead of picking either direction, so the result is
+ * continuous as streams move through each other. Positions, light and dust mass are unchanged:
+ * where the new shape covers less of the sky the packet grows in its plane, as for compression.
+ */
+export const DUST_COLLISION = 0.85;
+/** Grid spacing of the collisional mean in median packet lengths (cloud-in-cell, so the kernel spans ~2 cells). Narrower grids (0.5-1.0) leave folds crossing and bent; 2 keeps lanes on the flow. */
+export const DUST_COLLISION_CELL = 2.0;
+
+export function collideDust(parts: { splats: Float32Array; count: number; flowDisturbance?: Float32Array }[]): void {
+  type P = { buf: Float32Array; words: Uint32Array; o: number; dis: number };
+  const items: P[] = [];
+  for (const part of parts) {
+    const words = new Uint32Array(part.splats.buffer, part.splats.byteOffset, part.count * RADIATIVE_SPLAT_3D_FLOATS);
+    for (let i = 0; i < part.count; i++) {
+      const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+      if (metaArchetype(words[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
+      items.push({ buf: part.splats, words, o, dis: part.flowDisturbance?.[i] ?? 1 });
+    }
+  }
+  const n = items.length;
+  if (n < 2) return;
+  const shape = new Float64Array(n * 6);
+  const vol = new Float64Array(n);
+  const mass = new Float64Array(n);
+  const majors = new Float64Array(n);
+  const R = new Float64Array(9);
+  for (let k = 0; k < n; k++) {
+    const { buf, words, o } = items[k]!;
+    const a = buf[o + Word.scale]!, b = buf[o + Word.scale + 1]!, c = buf[o + Word.scale + 2]!;
+    quatToMat3(buf[o + Word.quat]!, buf[o + Word.quat + 1]!, buf[o + Word.quat + 2]!, buf[o + Word.quat + 3]!, R);
+    const g = Math.cbrt(a * b * c);
+    vol[k] = g;
+    // Unit-volume shape tensor (upper triangle: xx, xy, xz, yy, yz, zz).
+    const va = (a / g) ** 2, vb = (b / g) ** 2, vc = (c / g) ** 2;
+    let t = k * 6;
+    for (let r = 0; r < 3; r++) {
+      for (let q = r; q < 3; q++) {
+        shape[t++] = R[r * 3]! * va * R[q * 3]! + R[r * 3 + 1]! * vb * R[q * 3 + 1]! + R[r * 3 + 2]! * vc * R[q * 3 + 2]!;
+      }
+    }
+    mass[k] = Math.max(f16BitsToF32(words[o + Word.spec23]! & 0xffff), 0) * columnArea(a, b, c);
+    majors[k] = Math.max(a, b, c);
+  }
+  // One collision length per scene: the median packet length (continuous as packets move). The
+  // local mean is a cloud-in-cell deposit of mass-weighted shapes on a grid of that spacing,
+  // gathered back trilinearly: a smooth kernel about two cells wide that changes continuously as
+  // packets move, in time linear in the number of packets.
+  const ell = Float64Array.from(majors).sort()[n >> 1]!;
+  if (!(ell > 0)) return;
+  const inv = 1 / (DUST_COLLISION_CELL * ell);
+  // Cells live in an open-addressing hash (at most 8n of them); each packet keeps its 8 slots.
+  let cap = 16;
+  while (cap < 16 * n) cap <<= 1;
+  const keys = new Int32Array(cap * 3);
+  const slotOf = new Int32Array(cap).fill(-1);
+  const grid = new Float64Array(8 * n * 7);
+  let used = 0;
+  const cells = new Int32Array(n * 8);
+  const wts = new Float64Array(n * 8);
+  for (let k = 0; k < n; k++) {
+    const { buf, o } = items[k]!;
+    let bx = 0, by = 0, bz = 0, fx = 0, fy = 0, fz = 0;
+    for (let a = 0; a < 3; a++) {
+      const u = buf[o + a]! * inv - 0.5;
+      const f = Math.floor(u);
+      if (a === 0) { bx = f; fx = u - f; } else if (a === 1) { by = f; fy = u - f; } else { bz = f; fz = u - f; }
+    }
+    for (let c = 0; c < 8; c++) {
+      const ix = bx + (c & 1), iy = by + ((c >> 1) & 1), iz = bz + ((c >> 2) & 1);
+      let h = (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791)) & (cap - 1);
+      while (slotOf[h]! >= 0 && (keys[h * 3] !== ix || keys[h * 3 + 1] !== iy || keys[h * 3 + 2] !== iz)) h = (h + 1) & (cap - 1);
+      if (slotOf[h]! < 0) {
+        slotOf[h] = used++;
+        keys[h * 3] = ix;
+        keys[h * 3 + 1] = iy;
+        keys[h * 3 + 2] = iz;
+      }
+      cells[k * 8 + c] = slotOf[h]!;
+      wts[k * 8 + c] = (c & 1 ? fx : 1 - fx) * ((c >> 1) & 1 ? fy : 1 - fy) * ((c >> 2) & 1 ? fz : 1 - fz);
+    }
+  }
+  for (let k = 0; k < n; k++) {
+    for (let c = 0; c < 8; c++) {
+      const wk = mass[k]! * wts[k * 8 + c]!;
+      if (!(wk > 0)) continue;
+      const at = cells[k * 8 + c]! * 7;
+      for (let t = 0; t < 6; t++) grid[at + t] = grid[at + t]! + wk * shape[k * 6 + t]!;
+      grid[at + 6] = grid[at + 6]! + wk;
+    }
+  }
+  const M = new Float64Array(9);
+  const V = new Float64Array(9);
+  const w = new Float64Array(3);
+  const out = new Float64Array(n * 6);
+  const acc = new Float64Array(6);
+  for (let k = 0; k < n; k++) {
+    if (!(items[k]!.dis > 0)) continue;
+    acc.fill(0);
+    let wsum = 0;
+    for (let c = 0; c < 8; c++) {
+      const at = cells[k * 8 + c]!;
+      const wc = wts[k * 8 + c]!;
+      for (let t = 0; t < 6; t++) acc[t] = acc[t]! + wc * grid[at * 7 + t]!;
+      wsum += wc * grid[at * 7 + 6]!;
+    }
+    if (!(wsum > 0)) {
+      out.set(shape.subarray(k * 6, k * 6 + 6), k * 6);
+      continue;
+    }
+    // Mean shape at unit volume, blended with the packet's own. A single undisturbed stream has
+    // nothing to collide with: the pull scales with the packet's disturbance.
+    for (let t = 0; t < 6; t++) acc[t] = acc[t]! / wsum;
+    const det = acc[0]! * (acc[3]! * acc[5]! - acc[4]! * acc[4]!) - acc[1]! * (acc[1]! * acc[5]! - acc[4]! * acc[2]!) +
+      acc[2]! * (acc[1]! * acc[4]! - acc[3]! * acc[2]!);
+    const nrm = Math.cbrt(Math.max(det, 1e-30));
+    const pull = DUST_COLLISION * items[k]!.dis;
+    for (let t = 0; t < 6; t++) out[k * 6 + t] = shape[k * 6 + t]! + pull * (acc[t]! / nrm - shape[k * 6 + t]!);
+  }
+  for (let k = 0; k < n; k++) {
+    const { buf, words, o, dis } = items[k]!;
+    if (!(dis > 0)) continue;
+    const t = out.subarray(k * 6, k * 6 + 6);
+    const g2 = vol[k]! * vol[k]!;
+    M.set([t[0]! * g2, t[1]! * g2, t[2]! * g2, t[1]! * g2, t[3]! * g2, t[4]! * g2, t[2]! * g2, t[4]! * g2, t[5]! * g2]);
+    symEigen3(M, V, w);
+    if (det3(V) < 0) {
+      V[2] = -V[2]!;
+      V[5] = -V[5]!;
+      V[8] = -V[8]!;
+    }
+    const before = columnArea(buf[o + Word.scale]!, buf[o + Word.scale + 1]!, buf[o + Word.scale + 2]!);
+    const sz = [0, 1, 2].map((i) => Math.max(Math.sqrt(Math.max(w[i]!, 0)), 1e-4));
+    const after = columnArea(sz[0]!, sz[1]!, sz[2]!);
+    if (after < before) {
+      // Keep the mass at the same optical depth: cover the lost area in the packet's plane.
+      const grow = Math.sqrt(before / after);
+      const k3 = sz[0]! <= sz[1]! ? (sz[0]! <= sz[2]! ? 0 : 2) : sz[1]! <= sz[2]! ? 1 : 2;
+      for (let i = 0; i < 3; i++) if (i !== k3) sz[i] = sz[i]! * grow;
+    } else {
+      const packed = words[o + Word.spec23]!;
+      words[o + Word.spec23] = packHalf2x16AsU32(f16BitsToF32(packed & 0xffff) * (before / after), f16BitsToF32(packed >>> 16));
+    }
+    const qn = mat3ToQuatXyzw(V);
+    for (let i = 0; i < 3; i++) buf[o + Word.scale + i] = sz[i]!;
+    for (let i = 0; i < 4; i++) buf[o + Word.quat + i] = qn[i]!;
   }
 }
 

@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { emissionSettings, generateGalaxySplats, generateProceduralSplats } from '../../src/photometric/procedural';
 import {
-  deformSplatRange, newMapSample, quatToMat3, symEigen3, type DeformationMap,
+  collideDust, deformSplatRange, newMapSample, quatToMat3, symEigen3, type DeformationMap,
 } from '../../src/photometric/scene/deformation';
 import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { evaluateDynamicalMerger } from '../../src/photometric/sim/merger-sim';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, metaArchetype } from '../../src/photometric/types';
+import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, metaArchetype, metaComponent } from '../../src/photometric/types';
 
 // Splats in a merger must follow the flow that carries them, and the timeline must move them
 // continuously. Every check here measures the output buffer or the map's own positions, never the
@@ -16,11 +16,15 @@ import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, metaArchetype } from '../../
 const F = RADIATIVE_SPLAT_3D_FLOATS;
 type Buf = { splats: Float32Array; count: number };
 
-const antennae = (mTime: number) => ({ ...structuredClone(findScenario('antennae_merger').params), mTime });
-const emit = (mTime: number): Buf => {
-  const g = generateProceduralSplats(antennae(mTime));
+const PRESETS = ['antennae_merger', 'rosse_merger_mice', 'rosse_merger_coalescing', 'rosse_merger_minor'] as const;
+const scenario = (id: string, mTime: number) => ({ ...structuredClone(findScenario(id).params), mTime });
+const antennae = (mTime: number) => scenario('antennae_merger', mTime);
+const emitScene = (id: string, mTime: number): Buf => {
+  const g = generateProceduralSplats(scenario(id, mTime));
   return { splats: g.splats.slice(), count: g.count };
 };
+const emit = (mTime: number): Buf => emitScene('antennae_merger', mTime);
+const softplus = (x: number) => (x > 30 ? x : Math.log1p(Math.exp(x)));
 const wordsOf = (b: Buf) => new Uint32Array(b.splats.buffer, b.splats.byteOffset, b.count * F);
 const f16 = (h: number): number => {
   const s = h & 0x8000 ? -1 : 1, e = (h >>> 10) & 31, m = h & 1023;
@@ -116,22 +120,42 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     expect(r.turn99).toBeLessThan(25);
   });
 
-  /** Canonical and placed buffers of each progenitor, so every packet is known at both ends. */
-  function placed(mTime: number) {
-    const params = antennae(mTime);
+  // The other encounters late in the timeline, where the owner saw the animation break up.
+  it.each(PRESETS.slice(1).flatMap((id) => [16, 20, 23].map((t) => [id, t] as const)))(
+    'is temporally coherent late in the %s timeline (mTime %d)', (id, t) => {
+      const r = temporal(emitScene(id, t - 0.035), emitScene(id, t), emitScene(id, t + 0.035));
+      console.log(`${id} mTime ${t}: speed99 ${r.speed99.toFixed(3)}, acc99 ${r.acc99.toFixed(3)}, ` +
+        `|d log amp|99 ${r.amp99.toFixed(3)}, turn99 ${r.turn99.toFixed(1)} deg`);
+      expect(r.missing).toBe(0);
+      expect(r.speed99).toBeLessThan(0.15);
+      expect(r.acc99).toBeLessThan(0.1);
+      expect(r.amp99).toBeLessThan(0.1);
+      expect(r.turn99).toBeLessThan(25);
+    });
+
+  /**
+   * Canonical and placed buffers of each progenitor, so every packet is known at both ends. Placed
+   * as the scene assembles them: each galaxy through its map, then the dust of both collides.
+   */
+  function placed(mTime: number, id = 'antennae_merger') {
+    const params = scenario(id, mTime);
     const scene = buildGalaxyScene(params);
-    return scene.galaxies.map(({ spec, map }) => {
+    const parts = scene.galaxies.map(({ spec, map }) => {
       const canon = generateGalaxySplats(spec.params, undefined, emissionSettings(params, scene, spec.params));
       const out = canon.splats.slice();
-      deformSplatRange(out, new Uint32Array(out.buffer), 0, canon.count, map!);
-      return { map: map!, canon: { splats: canon.splats, count: canon.count }, out: { splats: out, count: canon.count } };
+      const flowDisturbance = new Float32Array(canon.count);
+      deformSplatRange(out, new Uint32Array(out.buffer), 0, canon.count, map!, flowDisturbance);
+      return { map: map!, canon: { splats: canon.splats, count: canon.count }, out: { splats: out, count: canon.count, flowDisturbance } };
     });
+    collideDust(parts.map((p) => p.out));
+    return parts;
   }
 
-  it.each([10, 14])('aligns dust with the local stretch of the flow and lines neighbours up into lanes (mTime %d)', (mTime) => {
+  it.each(PRESETS.flatMap((id) => [10, 14].map((t) => [id, t] as const)))(
+    'aligns dust with the local stretch of the flow and lines neighbours up into lanes (%s, mTime %d)', (id, mTime) => {
     const angles: number[] = [];
     const pairs: number[] = [];
-    for (const { map, canon, out } of placed(mTime)) {
+    for (const { map, canon, out } of placed(mTime, id)) {
       const w = wordsOf(canon);
       const stream: { x: number[]; d: number[]; s: number; e: number }[] = [];
       for (let i = 0; i < canon.count; i++) {
@@ -153,16 +177,63 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     }
     const median = quantile(angles, 0.5);
     const neighbours = quantile(pairs, 0.5);
-    console.log(`mTime ${mTime}: ${angles.length} dust packets in stretched flow, median angle to the stretch ${median.toFixed(1)} deg; ` +
+    console.log(`${id} mTime ${mTime}: ${angles.length} dust packets in stretched flow, median angle to the stretch ${median.toFixed(1)} deg; ` +
       `${pairs.length} neighbour pairs, median crossing angle ${neighbours.toFixed(1)} deg`);
     expect(angles.length).toBeGreaterThan(200);
     // Random orientations would give a median near 60 deg (3D) or 45 deg (in a sheet).
     expect(median).toBeLessThan(20);
     // Lanes rather than lattices: overlapping sticks crossed at random in the sheet would give
-    // 45 deg (the emitted needles measured 43-49 deg).
+    // 45 deg (the emitted needles measured 43-49 deg). Gas streams from different folds of the
+    // stellar flow cannot pass through each other (collideDust); without that they crossed at
+    // 43-53 deg once aligned, and the previous round's rounding left the Mice at 38.5 deg.
     expect(pairs.length).toBeGreaterThan(1000);
-    expect(neighbours).toBeLessThan(35);
+    expect(neighbours).toBeLessThan(25);
   });
+
+  it.each(PRESETS.filter((id) => id !== 'rosse_merger_coalescing').flatMap((id) => [10, 14].map((t) => [id, t] as const)))(
+    'draws dust filaments that bend with the flow instead of straight sticks across it (%s, mTime %d)', (id, mTime) => {
+      // Follow the flow's material line from the packet centre to the ends of its long axis (one
+      // sigma) and measure how far it leaves the packet's straight axis, over the packet's width.
+      // Positions come from the map alone. A fixed 3:1 stretch cap drew straight sticks that left
+      // curved lanes by 0.9-1.7 widths (p90) on the previous code.
+      const ratios: number[] = [];
+      for (const { map, canon, out } of placed(mTime, id)) {
+        const w = wordsOf(canon);
+        const c0 = newMapSample(), a = newMapSample();
+        for (let i = 0; i < canon.count; i++) {
+          if (metaArchetype(w[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
+          const px = canon.splats[i * F]!, py = canon.splats[i * F + 1]!, pz = canon.splats[i * F + 2]!;
+          map.map(px, py, pz, false, c0, false, 'gas', 0);
+          if ((c0.relax ?? 0) > 0.05) continue;
+          const ax = axes(out.splats, i);
+          if (ax.s[0]! < 2 * ax.s[1]!) continue;
+          const J = c0.J;
+          const jx = [J[0]!, J[3]!, J[6]!], jy = [J[1]!, J[4]!, J[7]!];
+          const g11 = jx[0]! ** 2 + jx[1]! ** 2 + jx[2]! ** 2, g22 = jy[0]! ** 2 + jy[1]! ** 2 + jy[2]! ** 2;
+          const g12 = jx[0]! * jy[0]! + jx[1]! * jy[1]! + jx[2]! * jy[2]!;
+          const r1 = jx[0]! * ax.major[0]! + jx[1]! * ax.major[1]! + jx[2]! * ax.major[2]!;
+          const r2 = jy[0]! * ax.major[0]! + jy[1]! * ax.major[1]! + jy[2]! * ax.major[2]!;
+          const det = g11 * g22 - g12 * g12;
+          if (!(det > 1e-12)) continue;
+          // The canonical direction whose image is the packet's axis, scaled to its length.
+          let u = [(g22 * r1 - g12 * r2) / det, (g11 * r2 - g12 * r1) / det];
+          const img = Math.hypot(...[0, 1, 2].map((k) => jx[k]! * u[0]! + jy[k]! * u[1]!));
+          u = u.map((x) => (x * ax.s[0]!) / img);
+          let worst = 0;
+          for (const sg of [1, -1]) {
+            map.map(px + sg * u[0]!, py + sg * u[1]!, pz, false, a, true);
+            const d = [0, 1, 2].map((k) => a.x[k]! - out.splats[i * F + k]!);
+            const along = d[0]! * ax.major[0]! + d[1]! * ax.major[1]! + d[2]! * ax.major[2]!;
+            worst = Math.max(worst, Math.sqrt(Math.max(d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2 - along * along, 0)));
+          }
+          ratios.push(worst / ax.s[1]!);
+        }
+      }
+      const p90 = quantile(ratios, 0.9);
+      console.log(`${id} mTime ${mTime}: ${ratios.length} elongated packets, flow departure over width p50 ${quantile(ratios, 0.5).toFixed(2)}, p90 ${p90.toFixed(2)}`);
+      expect(ratios.length).toBeGreaterThan(500);
+      expect(p90).toBeLessThan(0.8);
+    });
 
   it('carries young clusters and H II regions along the stream instead of the progenitor disc', () => {
     const angles: number[] = [];
@@ -191,8 +262,10 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     expect(quantile(angles, 0.9)).toBeLessThan(10);
   });
 
-  it.each([10, 18, 24])('conserves dust mass and bounds compression, so no cloud turns into an opaque chip (mTime %d)', (mTime) => {
+  it.each([10, 18, 24])('conserves dust mass less what the starburst consumed, and bounds compression (mTime %d)', (mTime) => {
     let before = 0, after = 0, tau0 = 0, tau1 = 0;
+    // Dust is consumed with the gas it lives in (astration): the gas left over an isolated twin.
+    const gas = evaluateDynamicalMerger(antennae(mTime)).gasFraction;
     for (const { map, canon, out } of placed(mTime)) {
       const w0 = wordsOf(canon), w1 = wordsOf(out);
       for (let i = 0; i < canon.count; i++) {
@@ -205,11 +278,36 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
         tau1 = Math.max(tau1, t1);
       }
     }
-    console.log(`mTime ${mTime}: dust column integral ${(after / before).toFixed(4)} of emitted, peak tau ${tau0.toFixed(2)} -> ${tau1.toFixed(2)}`);
-    expect(after / before).toBeLessThan(1.0 + 1e-3);
-    expect(after / before).toBeGreaterThan(0.9);
+    console.log(`mTime ${mTime}: dust column integral ${(after / before).toFixed(4)} of emitted (gas left ${gas.toFixed(4)}), ` +
+      `peak tau ${tau0.toFixed(2)} -> ${tau1.toFixed(2)}`);
+    expect(gas).toBeLessThan(1);
+    expect(after / (before * gas)).toBeLessThan(1.0 + 1e-3);
+    expect(after / (before * gas)).toBeGreaterThan(0.9);
     expect(tau1).toBeLessThanOrEqual(1.25 * tau0 * 1.001);
   });
+
+  it.each(PRESETS.flatMap((id) => [16, 20, 24].map((t) => [id, t] as const)))(
+    'never widens an opaque dust core into a chip (%s, mTime %d)', (id, mTime) => {
+      // A packet is opaque out to where its column falls to tau = 1: sqrt(2 ln tau) of its width.
+      // Rounding needles, or blending the flow's and the remnant's Jacobians while relaxing, turned
+      // thin opaque filaments into opaque blobs: on the previous code this width grew p99 3.8-7.8x
+      // (max 8-18x) late in the timeline, the chips seen late in the animation.
+      const growth: number[] = [];
+      for (const { map, canon, out } of placed(mTime, id)) {
+        const w0 = wordsOf(canon), w1 = wordsOf(out);
+        for (let i = 0; i < canon.count; i++) {
+          if (metaArchetype(w0[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
+          const t0 = f16(w0[i * F + 14]! & 0xffff), t1 = f16(w1[i * F + 14]! & 0xffff);
+          if (t0 <= 1 || t1 <= 1) continue;
+          const a = axes(canon.splats, i).s, b = axes(out.splats, i).s;
+          growth.push((b[1]! * Math.sqrt(2 * Math.log(t1))) / (map.scale * a[1]! * Math.sqrt(2 * Math.log(t0))));
+        }
+      }
+      const p99 = quantile(growth, 0.99), max = quantile(growth, 1);
+      console.log(`${id} mTime ${mTime}: ${growth.length} opaque packets, core width growth p99 ${p99.toFixed(2)}, max ${max.toFixed(2)}`);
+      expect(p99).toBeLessThan(2.5);
+      expect(max).toBeLessThan(4);
+    });
 
   it('settles the remnant: relaxed stars at rest in the remnant frame, gas and dust in a thin central disc', () => {
     const late = evaluateDynamicalMerger(antennae(24));
@@ -240,9 +338,95 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     console.log(`remnant dust within 1.2: ${pts.length} packets, axis ratio ${flat.toFixed(3)}`);
     expect(pts.length).toBeGreaterThan(500);
     expect(flat).toBeLessThan(0.3);
-    // Relaxed stars do not move with the timeline: the remnant is static in its own frame.
+    // Relaxed stars move slowly with the timeline (only shell stars on their radial orbits).
     const r = temporal(emit(23.9), emit(23.95), emit(24));
     expect(r.speed99).toBeLessThan(0.15);
     expect(r.acc99).toBeLessThan(0.02);
+  });
+
+  /**
+   * Remnant stars along the final plunge, from the map's positions for a dense exponential-disc
+   * sample of each progenitor: counts in bins of the signed distance along the plunge axis, within
+   * a cone about it. A shell is a caustic: a local maximum whose outer side falls off sharply.
+   */
+  function plungeProfile(id: string, mTime: number) {
+    const params = scenario(id, mTime);
+    const scene = buildGalaxyScene(params);
+    const A = scene.dynamics!.plungeAxis;
+    const nb = 60, span = 6, prof = new Float64Array(nb);
+    const smp = newMapSample();
+    const centre = scene.dynamics!.core0;
+    for (const { map } of scene.galaxies) {
+      for (let i = 0; i < 40000; i++) {
+        const u1 = (i * 0.7548776662) % 1, u2 = (i * 0.569840291) % 1;
+        // Invert the exponential disc's enclosed fraction (scale length 0.55) by Newton steps.
+        let R = 1.4;
+        for (let it = 0; it < 30; it++) {
+          const x = R / 0.55;
+          R = Math.max(R - (1 - (1 + x) * Math.exp(-x) - 0.995 * u1) / ((x * Math.exp(-x)) / 0.55), 1e-4);
+        }
+        map!.map(R * Math.cos(2 * Math.PI * u2), R * Math.sin(2 * Math.PI * u2), 0, false, smp, false, 'star', (i * 2654435761) >>> 0);
+        const x = [0, 1, 2].map((k) => smp.x[k]! - centre[k]!);
+        const along = x[0]! * A[0] + x[1]! * A[1] + x[2]! * A[2];
+        const perp = Math.sqrt(Math.max(x[0]! ** 2 + x[1]! ** 2 + x[2]! ** 2 - along * along, 0));
+        const b = Math.floor(((along + span) / (2 * span)) * nb);
+        if (perp <= 0.8 * Math.abs(along) && b >= 0 && b < nb) prof[b]!++;
+      }
+    }
+    const w = (2 * span) / nb, peak = Math.max(...prof), shells: number[] = [];
+    for (let b = 2; b < nb - 2; b++) {
+      const r = -span + (b + 0.5) * w;
+      const v = prof[b]!;
+      if (Math.abs(r) < 1 || v < 0.01 * peak || !(v >= prof[b - 1]! && v > prof[b + 1]!)) continue;
+      const outside = r > 0 ? Math.min(prof[b + 1]!, prof[b + 2]!) : Math.min(prof[b - 1]!, prof[b - 2]!);
+      if (v > 1.6 * outside + 2) shells.push(r);
+    }
+    return { shells, tCoal: scene.dynamics!.timeSinceCoalescence };
+  }
+
+  it('builds interleaved Malin-Carter shells that move outward after coalescence', () => {
+    // Stars released on radial orbits along the plunge phase-wrap: the caustics sit on both sides
+    // of the remnant and their radii grow with time (Quinn 1984). Before, relaxed stars were placed
+    // at their own disc radius in random directions: no shells at all.
+    const early = plungeProfile('rosse_merger_coalescing', 16);
+    const late = plungeProfile('rosse_merger_coalescing', 24);
+    console.log(`coalescing: shells at ${early.shells.map((r) => r.toFixed(1)).join(', ')} (t since coalescence ${early.tCoal.toFixed(1)}); ` +
+      `at ${late.shells.map((r) => r.toFixed(1)).join(', ')} (${late.tCoal.toFixed(1)})`);
+    for (const p of [early, late]) {
+      expect(p.shells.length).toBeGreaterThanOrEqual(3);
+      expect(p.shells.some((r) => r > 0) && p.shells.some((r) => r < 0)).toBe(true);
+    }
+    const outer = (p: { shells: number[] }) => Math.max(...p.shells.map(Math.abs));
+    expect(outer(late)).toBeGreaterThan(outer(early));
+    const antennae = plungeProfile('antennae_merger', 24);
+    console.log(`antennae remnant: shells at ${antennae.shells.map((r) => r.toFixed(1)).join(', ')}`);
+    expect(antennae.shells.length).toBeGreaterThanOrEqual(2);
+    // Shells need time after coalescence to wrap: the Mice have only just merged at mTime 22.
+    const young = plungeProfile('rosse_merger_mice', 22);
+    expect(young.tCoal).toBeLessThan(2);
+    expect(young.shells.length).toBe(0);
+  });
+
+  it('returns tail light to the remnant as the tails disperse (tidal light fraction only)', () => {
+    // Light in TIDAL splats from the interaction to the remnant: the tails thin out as they
+    // stretch and their bound part falls back. (Surface brightness along a tail does not yet fall
+    // towards its tip: the restricted dynamics collect tail material at the turnaround.)
+    for (const id of ['antennae_merger', 'rosse_merger_mice']) {
+      const tail = (t: number) => {
+        const g = emitScene(id, t);
+        const w = wordsOf(g);
+        let all = 0, tidal = 0;
+        for (let i = 0; i < g.count; i++) {
+          if (metaArchetype(w[i * F + 3]!) !== SplatArchetype.DIFFUSE_STELLAR) continue;
+          const l = softplus(g.splats[i * F + 12]!);
+          all += l;
+          if (metaComponent(w[i * F + 3]!) === SplatComponent.TIDAL) tidal += l;
+        }
+        return tidal / all;
+      };
+      const a = tail(12), b = tail(24);
+      console.log(`${id}: tidal light fraction ${a.toFixed(3)} at mTime 12, ${b.toFixed(3)} at mTime 24`);
+      expect(b).toBeLessThan(0.8 * a);
+    }
   });
 });

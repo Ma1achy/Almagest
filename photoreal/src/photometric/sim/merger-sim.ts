@@ -153,6 +153,17 @@ export interface EvaluatedMergerState {
   presetTimeSincePericentre: number;
   periRadii: number[];
   apoRadii: number[];
+  /** Simulation time since the nuclei coalesced (negative before; -Infinity if they never do). */
+  timeSinceCoalescence: number;
+  /**
+   * Unit direction (simulation frame) of the secondary's final radial plunge onto the primary.
+   * Stars released on radial orbits along it phase-wrap into interleaved shells (Quinn 1984).
+   */
+  plungeAxis: [number, number, number];
+  /** Circular speed of the coalesced remnant (both potentials about one centre) on `remnantR`. */
+  remnantVc: Float64Array;
+  /** Radii (simulation units, increasing) of `remnantVc`. */
+  remnantR: Float64Array;
 }
 
 /**
@@ -210,8 +221,11 @@ interface CachedMergerSim {
   relaxSnaps: Float32Array;
   /** Snapshots integrated so far. Later ones are integrated on first use. */
   recorded: number;
-  /** Continue the integration until snapshot `snap` has been recorded. */
-  advanceTo: (snap: number) => void;
+  /**
+   * Continue the integration until snapshot `snap` has been recorded, or (idle-time work) until
+   * `budgetMs` has passed; integration resumes exactly where it stopped.
+   */
+  advanceTo: (snap: number, budgetMs?: number) => void;
   /** Integration step of each snapshot. */
   snapSteps: Int32Array;
   /** Step of the first pericentre (> last step if none). */
@@ -222,6 +236,13 @@ interface CachedMergerSim {
   frameScale: number;
   periRadii: number[];
   apoRadii: number[];
+  /** Step at which the nuclei coalesced (> last step if never). */
+  coalescedStep: number;
+  /** Complete core track, 6 floats per integration step (known before any tracer is integrated). */
+  coreTrack: Float32Array;
+  plungeAxis: [number, number, number];
+  remnantR: Float64Array;
+  remnantVc: Float64Array;
 }
 
 const SIM_CACHE = new Map<string, CachedMergerSim>();
@@ -919,6 +940,33 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
       }
     }
   }
+  // The secondary's final plunge: the separation direction when the cores were last a few summed
+  // scale lengths apart before coalescing. Fixed per encounter, so shells never change axis.
+  const plungeAxis: [number, number, number] = [1, 0, 0];
+  {
+    const sepAt = (k: number): number => {
+      const o = k * 6;
+      return Math.hypot(coreTrackPos[o + 3]! - coreTrackPos[o]!, coreTrackPos[o + 4]! - coreTrackPos[o + 1]!,
+        coreTrackPos[o + 5]! - coreTrackPos[o + 2]!);
+    };
+    const sepP = 2.5 * (gals[0].rd + gals[1].rd);
+    let kP = Math.min(coalescedStep, totalSteps);
+    while (kP > 0 && sepAt(kP) < sepP) kP--;
+    const o = kP * 6;
+    const d = [coreTrackPos[o + 3]! - coreTrackPos[o]!, coreTrackPos[o + 4]! - coreTrackPos[o + 1]!,
+      coreTrackPos[o + 5]! - coreTrackPos[o + 2]!];
+    const l = Math.hypot(d[0]!, d[1]!, d[2]!);
+    if (l > 1e-9) for (let a = 0; a < 3; a++) plungeAxis[a] = d[a]! / l;
+  }
+  // Circular speed of the remnant: both potentials about one centre, the satellite halo as stripped
+  // by the end of the encounter.
+  const remnantR = new Float64Array(40);
+  const remnantVc = new Float64Array(40);
+  for (let k = 0; k < 40; k++) {
+    const r = 0.02 * Math.pow(30 / 0.02, k / 39);
+    remnantR[k] = r;
+    remnantVc[k] = Math.hypot(circularSpeed3D(gals[0], r, 1.0), circularSpeed3D(gals[1], r, satHaloShare[totalSteps]!));
+  }
   // Local orbital period per lattice ring.
   const ringPeriod = sheetsMeta.map((sm) => Array.from(sm.rInit, (r) => (2 * Math.PI * r) / circularSpeed3D(gals[sm.gal], r, 1.0)));
   // Per reference ring: the material weight so far (monotone) and the phase at the last snapshot.
@@ -935,6 +983,9 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const cellComX = new Float32Array(nCells);
   const cellComY = new Float32Array(nCells);
   const cellComZ = new Float32Array(nCells);
+  cellHead.fill(-1);
+  const touched = new Int32Array(Math.max(nGasTotal, 1));
+  let nTouched = 0;
 
   const runCollisionalGasAndTailSelfGravity = (stepK: number, dtColl: number): void => {
     if (nGasTotal <= 0) return;
@@ -949,11 +1000,16 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     const midBy = 0.5 * (c0y + c1y);
     const midBz = 0.5 * (c0z + c1z);
 
-    cellHead.fill(-1);
-    cellMass.fill(0);
-    cellComX.fill(0);
-    cellComY.fill(0);
-    cellComZ.fill(0);
+    // Clear only the cells the previous pass filled (at most one per gas particle).
+    for (let k = 0; k < nTouched; k++) {
+      const cid = touched[k]!;
+      cellHead[cid] = -1;
+      cellMass[cid] = 0;
+      cellComX[cid] = 0;
+      cellComY[cid] = 0;
+      cellComZ[cid] = 0;
+    }
+    nTouched = 0;
 
     const invCell = HASH_GRID_N / (2.0 * HASH_GRID_SPAN);
     const hColl = 0.22;
@@ -972,6 +1028,7 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
       const gz = Math.floor((xs[o + 2]! - midBz + HASH_GRID_SPAN) * invCell);
       if (gx >= 0 && gx < HASH_GRID_N && gy >= 0 && gy < HASH_GRID_N && gz >= 0 && gz < HASH_GRID_N) {
         const cid = (gz * HASH_GRID_N + gy) * HASH_GRID_N + gx;
+        if (cellHead[cid] === -1) touched[nTouched++] = cid;
         nextGas[g] = cellHead[cid]!;
         cellHead[cid] = g;
         const mG = galArr[idx] === 0 ? 1.0 : q;
@@ -1296,8 +1353,10 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   }
   kickTracers(0, MERGER_DT * 0.5);
   kickRef(MERGER_DT * 0.5);
-  const advanceTo = (snap: number): void => {
+  const advanceTo = (snap: number, budgetMs = Infinity): void => {
+    const deadline = budgetMs < Infinity ? performance.now() + budgetMs : Infinity;
     while (snapPtr <= Math.min(snap, nSnapsTotal - 1) && st < totalSteps) {
+      if (deadline < Infinity && performance.now() > deadline) break;
       for (let j = 0; j < nTracers * 3; j++) {
         xs[j] = xs[j]! + vs[j]! * MERGER_DT;
       }
@@ -1355,6 +1414,11 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     frameScale,
     periRadii,
     apoRadii,
+    coalescedStep,
+    coreTrack: coreTrackPos,
+    plungeAxis,
+    remnantR,
+    remnantVc,
   };
   if (SIM_CACHE.size >= MAX_CACHE) {
     const oldest = SIM_CACHE.keys().next().value;
@@ -1420,16 +1484,24 @@ export function hermiteWeights(
  * Snapshots are blended with a C1 cubic in simulation time, so the cores, the reference rings and
  * every lattice node move with continuous velocity as the timeline plays: no kink at a snapshot.
  */
-export function evaluateDynamicalMerger(
-  p: ProceduralGalaxyParams,
-  opts: MergerEvalOptions = {},
-): EvaluatedMergerState {
-  const sim = buildMergerSim(p, opts);
-  const mTime = p.mTime ?? MERGER_DEFAULT_MTIME;
+/**
+ * Integrate the encounter's timeline for about `budgetMs` (the whole of it, in slices short enough
+ * that an edit arriving meanwhile is never queued behind one). Returns true once every snapshot is
+ * recorded. Idle-time work: a later scrub anywhere on the timeline then evaluates a warm
+ * simulation. Resuming is exact, so this changes no result.
+ */
+export function prewarmMerger(p: ProceduralGalaxyParams, budgetMs = 4): boolean {
+  const sim = buildMergerSim(p);
+  const total = sim.nSnapsChosen + sim.nSnapsFuture;
+  if (sim.recorded < total) sim.advanceTo(total - 1, budgetMs);
+  return sim.recorded >= total;
+}
+
+/** Snapshots and C1 weights of the timeline coordinate `mTime` (see `evaluateDynamicalMerger`). */
+function timelineSample(sim: CachedMergerSim, mTime: number) {
   const n1 = sim.nSnapsChosen;
   const n2 = sim.nSnapsFuture;
   const nSnaps = n1 + n2;
-
   // Continuous snapshot coordinate u: [0, n1 - 1] up to the preset moment, then the future.
   let u = n1 - 1;
   if (mTime < MERGER_DEFAULT_MTIME - 1e-3 && n1 > 1) {
@@ -1444,6 +1516,42 @@ export function evaluateDynamicalMerger(
   const idx = new Int32Array(4);
   const wt = new Float64Array(4);
   hermiteWeights(s0, alpha, sim.snapSteps, nSnaps, idx, wt);
+  return { n1, s0, s1, alpha, idx, wt };
+}
+
+/** Framed world-space cores at the snapshot step `snapSteps[i]`, blended with weights `wt`. */
+function blendCores(sim: CachedMergerSim, idx: Int32Array, wt: Float64Array): number[] {
+  const raw = [0, 0, 0, 0, 0, 0];
+  for (let j = 0; j < 4; j++) {
+    const k = sim.snapSteps[idx[j]!]! * 6;
+    for (let a = 0; a < 6; a++) raw[a] = raw[a]! + wt[j]! * sim.coreTrack[k + a]!;
+  }
+  return raw;
+}
+
+/**
+ * The two framed cores at `params.mTime` only. The core track is complete once the encounter is
+ * built, so this never integrates the tracers: callers that only place the nuclei (extinction
+ * volume, lensing) must not pay for (or block on) the flow maps of a cold scrub.
+ */
+export function evaluateMergerCores(p: ProceduralGalaxyParams): {
+  core0: [number, number, number]; core1: [number, number, number]; gals: [MergerGalFrame, MergerGalFrame];
+} {
+  const sim = buildMergerSim(p);
+  const { idx, wt } = timelineSample(sim, p.mTime ?? MERGER_DEFAULT_MTIME);
+  const raw = blendCores(sim, idx, wt);
+  const sc = sim.frameScale, fc = sim.frameCentre;
+  const framed = (o: number): [number, number, number] =>
+    [(raw[o]! - fc[0]) * sc, (raw[o + 1]! - fc[1]) * sc, (raw[o + 2]! - fc[2]) * sc];
+  return { core0: framed(0), core1: framed(3), gals: sim.gals };
+}
+
+export function evaluateDynamicalMerger(
+  p: ProceduralGalaxyParams,
+  opts: MergerEvalOptions = {},
+): EvaluatedMergerState {
+  const sim = buildMergerSim(p, opts);
+  const { n1, s0, s1, alpha, idx, wt } = timelineSample(sim, p.mTime ?? MERGER_DEFAULT_MTIME);
   sim.advanceTo(idx[3]!);
 
   const b0 = 1.0 - alpha;
@@ -1456,11 +1564,7 @@ export function evaluateDynamicalMerger(
     const o = snap * 6 + gal * 3;
     return [sim.coreSnaps[o]!, sim.coreSnaps[o + 1]!, sim.coreSnaps[o + 2]!];
   };
-  const raw = [0, 0, 0, 0, 0, 0];
-  for (let j = 0; j < 4; j++) {
-    const o = idx[j]! * 6;
-    for (let a = 0; a < 6; a++) raw[a] = raw[a]! + wt[j]! * sim.coreSnaps[o + a]!;
-  }
+  const raw = blendCores(sim, idx, wt);
   const [rawC0x, rawC0y, rawC0z, rawC1x, rawC1y, rawC1z] = raw as [number, number, number, number, number, number];
 
   const m0 = sim.gals[0].mass;
@@ -1583,5 +1687,9 @@ export function evaluateDynamicalMerger(
     presetTimeSincePericentre,
     periRadii: sim.periRadii,
     apoRadii: sim.apoRadii,
+    timeSinceCoalescence: sim.coalescedStep > lastStep ? -Infinity : (stepNow - sim.coalescedStep) * MERGER_DT,
+    plungeAxis: sim.plungeAxis,
+    remnantR: sim.remnantR,
+    remnantVc: sim.remnantVc,
   };
 }
