@@ -692,8 +692,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   let sheared = stream_pitch * stretch / 1.6;
                   // Continue the cascade one twelvefold octave below the
                   // stream mesh where the pixel resolves it (see `small`).
-                  let eddy = .41 * (1. - smoothstep(.5,4.,sheared / .096));
-                  let swirl = .41 * eddy * (1. - smoothstep(.5,4.,12. * sheared / .096));
+                  let eddy = .47 * (1. - smoothstep(.5,4.,sheared / .096));
+                  let swirl = .47 * eddy * (1. - smoothstep(.5,4.,12. * sheared / .096));
                   let coarse = .72 * sqrt(1. - eddy*eddy - swirl*swirl);
                   var large = column_sample(p / .18 + seed, sheared / .18, coarse);
                   var folds = column_sample(q.yzx / .096 + seed.zxy, sheared / .096, coarse);
@@ -713,12 +713,15 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   // Sub-Alfvenic structure stretches along the mean field,
                   // which follows the packet's major axis (DESIGN.md R5).
                   let uvw = centre * vec3f(.31 / u_vol.dust_ism.z, .31, .36);
-                  // Each twelvefold octave carries 0.41^2 of the log variance
-                  // of the one above (k^-5/3). Keep adding octaves until
-                  // the pixel resolves no more of the cascade.
-                  let fine = .41 * (1. - smoothstep(.5,4.,packet_pitch));
-                  let finer = .41 * fine * (1. - smoothstep(.5,4.,12. * packet_pitch));
-                  let finest = .41 * finer * (1. - smoothstep(.5,4.,144. * packet_pitch));
+                  // Each twelvefold octave carries 0.47^2 of the log variance
+                  // of the one above. That is shallower than k^-5/3 (0.41^2):
+                  // 0.41 steepened the Earth-view |b| 2-10 ln-column spectrum
+                  // to slope_N z -2.2 against Planck (sky-earth.json), 0.47
+                  // gives -1.0 (slope_s -1.5 -> +0.4). Keep adding octaves
+                  // until the pixel resolves no more of the cascade.
+                  let fine = .47 * (1. - smoothstep(.5,4.,packet_pitch));
+                  let finer = .47 * fine * (1. - smoothstep(.5,4.,12. * packet_pitch));
+                  let finest = .47 * finer * (1. - smoothstep(.5,4.,144. * packet_pitch));
                   var small = column_sample(uvw + phase, packet_pitch,
                     sigma * sqrt(1. - fine*fine - finer*finer - finest*finest));
                   if (fine > 0.) {
