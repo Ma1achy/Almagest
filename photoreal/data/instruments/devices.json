@@ -4,9 +4,31 @@
   "bases": {
     "alexa65": {
       "source": "ARRI Rental ALEXA 65, A3X, 6560 × 3100. Estimated 50 mm f/2.8, QE, gain, dark and dual-gain equivalent well/read pair (~14.3 stops).",
-      "optics": {"apertureDiameterM":0.017857142857142856,"focalLengthM":0.05,"enableRealisticOptics":true,"seeingFwhmArcsec":1.5,"aureoleEnergyFrac":0.003},
-      "detector": {"detectorType":"cmos_abg","pixelSizeUm":8.25,"qeBands":[0.45,0.55,0.4],"gainEPerAdu":1,"fullWellElectrons":80000,"readNoiseElectrons":4,"darkCurrentEPerSec":0.2},
-      "exposure": {"exposureTimeSec":0.020833333333333332,"stackCount":1,"skyMagArcsec2":21.8}
+      "optics": {
+        "apertureDiameterM": 0.017857142857142856,
+        "focalLengthM": 0.05,
+        "enableRealisticOptics": true,
+        "seeingFwhmArcsec": 1.5,
+        "aureoleEnergyFrac": 0.003
+      },
+      "detector": {
+        "detectorType": "cmos_abg",
+        "pixelSizeUm": 8.25,
+        "qeBands": [
+          0.45,
+          0.55,
+          0.4
+        ],
+        "gainEPerAdu": 1,
+        "fullWellElectrons": 80000,
+        "readNoiseElectrons": 4,
+        "darkCurrentEPerSec": 0.2
+      },
+      "exposure": {
+        "exposureTimeSec": 0.020833333333333332,
+        "stackCount": 1,
+        "skyMagArcsec2": 21.8
+      }
     },
     "ideal_space": {
       "optics": {
@@ -91,7 +113,8 @@
         "spiderVanes": [
           {
             "angleDeg": 90,
-            "widthFrac": 0.015
+            "widthFrac": 0.015,
+            "halfChord": true
           },
           {
             "angleDeg": 30,
@@ -133,7 +156,8 @@
         "spiderVanes": [
           {
             "angleDeg": 90,
-            "widthFrac": 0.015
+            "widthFrac": 0.015,
+            "halfChord": true
           },
           {
             "angleDeg": 30,
@@ -476,26 +500,92 @@
     }
   },
   "devices": {
-    "alexa65": {"label":"IMAX digital (Alexa 65)","group":"Cinema","instrument":null,"base":"alexa65"},
+    "alexa65": {
+      "label": "IMAX digital (Alexa 65)",
+      "group": "Cinema",
+      "instrument": null,
+      "base": "alexa65",
+      "settings": {
+        "timing": {
+          "programmable": true,
+          "minSec": 0.0002314814814814815,
+          "maxSec": 0.04972222222222222,
+          "frameSec": 4.6296296296296296e-06,
+          "overheadSec": 0
+        },
+        "lens": {
+          "fNumberRange": [
+            2.8,
+            22
+          ],
+          "exposureIndex": 800,
+          "exposureIndexRange": [
+            200,
+            3200
+          ]
+        }
+      }
+    },
     "ideal_space": {
       "label": "Ideal",
       "group": "Space optical",
       "instrument": null,
-      "base": "ideal_space"
+      "base": "ideal_space",
+      "settings": {
+        "virtualCamera": true,
+        "timing": {
+          "programmable": true,
+          "maxSec": 3600
+        }
+      }
     },
     "hst_acs": {
       "label": "Hubble ACS",
       "group": "Space optical",
       "instrument": "hst_acs_wfc",
       "base": "hst_acs",
-      "telescope": "hst_ota"
+      "telescope": "hst_ota",
+      "settings": {
+        "timing": {
+          "frameSec": 0.1,
+          "minSec": 0.5,
+          "maxSec": 3600,
+          "overheadSec": 100
+        },
+        "selectableGain": {
+          "adcMax": 65535
+        },
+        "pixelResponse": {
+          "um": [
+            0.4,
+            0.55,
+            0.8
+          ],
+          "side": [
+            0.11,
+            0.1,
+            0.07
+          ],
+          "corner": [
+            0.04,
+            0.03,
+            0.02
+          ]
+        }
+      }
     },
     "jwst_nircam": {
       "label": "JWST NIRCam short",
       "group": "Infrared",
       "instrument": "jwst_nircam",
       "base": "jwst_nircam",
-      "channel": "SW"
+      "channel": "SW",
+      "settings": {
+        "timing": {
+          "frameSec": 10.737
+        }
+      },
+      "relay": true
     },
     "jwst_miri": {
       "label": "JWST MIRI",
@@ -505,8 +595,16 @@
       "settings": {
         "detectorType": "si_as",
         "gainEPerAdu": 4.4,
-        "readNoiseElectrons": 14
-      }
+        "readNoiseElectrons": 14,
+        "timing": {
+          "frameSec": 2.775
+        },
+        "thermal": {
+          "kelvin": 48,
+          "emissivity": 0.04
+        }
+      },
+      "relay": true
     },
     "roman_wfi": {
       "label": "Roman WFI",
@@ -535,7 +633,7 @@
         "detectorType": "mcp",
         "fullWellElectrons": 0,
         "seeingFwhmArcsec": 0,
-        "darkCurrentEPerSec": 0.000009,
+        "darkCurrentEPerSec": 9e-06,
         "skyMagArcsec2": 27.6,
         "pixelSizeUm": 21.802071239506017,
         "stackCount": 1
@@ -557,7 +655,9 @@
       "base": "sdss_2p5m",
       "settings": {
         "skyMagArcsec2": 20.84,
-        "darkCurrentEPerSec": 0.01
+        "darkCurrentEPerSec": 0.01,
+        "aureoleBeta": 1.245,
+        "aureoleOuterArcsec": 480
       }
     },
     "amateur_cmos": {
@@ -570,26 +670,47 @@
       "label": "Human eye",
       "group": "Ground optical",
       "instrument": null,
-      "base": "human_eye"
+      "base": "human_eye",
+      "settings": {
+        "timing": {
+          "minSec": 0.01,
+          "maxSec": 0.2,
+          "maxStack": 1
+        }
+      }
     },
     "jwst_nircam_lw": {
       "label": "JWST NIRCam long",
       "instrument": "jwst_nircam",
       "group": "Infrared",
       "base": "jwst_nircam",
-      "channel": "LW"
+      "channel": "LW",
+      "settings": {
+        "timing": {
+          "frameSec": 10.737
+        }
+      },
+      "relay": true
     },
     "ps1_gpc1": {
       "label": "Pan-STARRS",
       "instrument": "ps1_gpc1",
       "group": "Ground optical",
-      "base": "decals_decam"
+      "base": "decals_decam",
+      "settings": {
+        "fullWellElectrons": 60400,
+        "stackCount": 12
+      }
     },
     "subaru_hsc": {
       "label": "Subaru HSC",
       "instrument": "subaru_hsc",
       "group": "Ground optical",
-      "base": "decals_decam"
+      "base": "decals_decam",
+      "settings": {
+        "exposureTimeSec": 150,
+        "stackCount": 4
+      }
     },
     "vst_omegacam": {
       "label": "VST OmegaCAM",
@@ -623,7 +744,10 @@
       "group": "Infrared",
       "base": "decals_decam",
       "settings": {
-        "detectorType": "hgcdte"
+        "detectorType": "hgcdte",
+        "exposureTimeSec": 10,
+        "fullWellElectrons": 100000,
+        "stackCount": 40
       }
     },
     "ukirt_wfcam": {
@@ -651,7 +775,16 @@
       "instrument": "hst_wfc3_uvis",
       "group": "Space optical",
       "base": "hst_acs",
-      "telescope": "hst_ota"
+      "telescope": "hst_ota",
+      "settings": {
+        "timing": {
+          "frameSec": 0.1,
+          "minSec": 0.5,
+          "maxSec": 3600,
+          "overheadSec": 96,
+          "forbiddenSec": 0.6
+        }
+      }
     },
     "hst_wfc3_ir": {
       "label": "Hubble WFC3 IR",
@@ -682,7 +815,21 @@
       "settings": {
         "detectorType": "insb",
         "pixelSizeUm": 30,
-        "exposureTimeSec": 30
+        "exposureTimeSec": 30,
+        "timing": {
+          "minSec": 0.4,
+          "maxSec": 400,
+          "allowedSec": [
+            0.4,
+            2,
+            6,
+            12,
+            30,
+            100,
+            200,
+            400
+          ]
+        }
       }
     },
     "spitzer_mips24": {
@@ -700,7 +847,8 @@
       "group": "Infrared",
       "base": "ideal_space",
       "settings": {
-        "detectorType": "hgcdte"
+        "detectorType": "hgcdte",
+        "stackCount": 12
       }
     },
     "herschel_pacs_phot": {
@@ -734,19 +882,115 @@
     }
   },
   "bandSettings": {
-    "decam.g": { "zeroPoint": 26.572516, "skyMagArcsec2": 21.924756 },
-    "decam.r": { "zeroPoint": 26.653597, "skyMagArcsec2": 21.125617 },
-    "decam.z": { "zeroPoint": 26.545675, "skyMagArcsec2": 18.753208 },
+    "decam.g": {
+      "zeroPoint": 26.572516,
+      "skyMagArcsec2": 21.924756
+    },
+    "decam.r": {
+      "zeroPoint": 26.653597,
+      "skyMagArcsec2": 21.125617
+    },
+    "decam.z": {
+      "zeroPoint": 26.545675,
+      "skyMagArcsec2": 18.753208
+    },
     "galex.fuv": {
       "skyMagArcsec2": 28.8,
-      "darkCurrentEPerSec": 0.000003
+      "darkCurrentEPerSec": 3e-06
     },
     "galex.nuv": {
       "skyMagArcsec2": 27.6,
-      "darkCurrentEPerSec": 0.000009
+      "darkCurrentEPerSec": 9e-06
     },
     "jwst.miri.f2550w": {
       "skyMagArcsec2": 13.2
+    },
+    "decam.i": {
+      "skyMagArcsec2": 20.3
+    },
+    "decam.y": {
+      "skyMagArcsec2": 18
+    },
+    "ps1.g": {
+      "skyMagArcsec2": 21.9
+    },
+    "ps1.r": {
+      "skyMagArcsec2": 21
+    },
+    "ps1.i": {
+      "skyMagArcsec2": 20.3
+    },
+    "ps1.z": {
+      "skyMagArcsec2": 19.5
+    },
+    "ps1.y": {
+      "skyMagArcsec2": 18.3
+    },
+    "hsc.g": {
+      "skyMagArcsec2": 22
+    },
+    "hsc.r": {
+      "skyMagArcsec2": 21.2
+    },
+    "hsc.i": {
+      "skyMagArcsec2": 20.4
+    },
+    "hsc.z": {
+      "skyMagArcsec2": 19.5
+    },
+    "hsc.y": {
+      "skyMagArcsec2": 18.6
+    },
+    "omegacam.u_sdss": {
+      "skyMagArcsec2": 22.6
+    },
+    "omegacam.g_sdss": {
+      "skyMagArcsec2": 22
+    },
+    "omegacam.r_sdss": {
+      "skyMagArcsec2": 21
+    },
+    "omegacam.i_sdss": {
+      "skyMagArcsec2": 19.8
+    },
+    "vista.z": {
+      "skyMagArcsec2": 19.2
+    },
+    "vista.y": {
+      "skyMagArcsec2": 17.9
+    },
+    "vista.j": {
+      "skyMagArcsec2": 17.4
+    },
+    "vista.h": {
+      "skyMagArcsec2": 15.8
+    },
+    "vista.ks": {
+      "skyMagArcsec2": 14.8
+    },
+    "2mass.j": {
+      "skyMagArcsec2": 16.8
+    },
+    "2mass.h": {
+      "skyMagArcsec2": 15.8
+    },
+    "2mass.ks": {
+      "skyMagArcsec2": 15.2
+    },
+    "ukidss.z": {
+      "skyMagArcsec2": 19.2
+    },
+    "ukidss.y": {
+      "skyMagArcsec2": 17.9
+    },
+    "ukidss.j": {
+      "skyMagArcsec2": 17
+    },
+    "ukidss.h": {
+      "skyMagArcsec2": 15.6
+    },
+    "ukidss.k": {
+      "skyMagArcsec2": 14.9
     }
   }
 }

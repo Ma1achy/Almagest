@@ -13,7 +13,7 @@ import {
   computeCameraPixelScaleArcsec,
 } from '../../src/photometric/camera-optics';
 import {
-  acsPixelResponse,
+  pixelResponse,
   bandKernel,
   integralImage,
   kernelBlocks,
@@ -22,6 +22,7 @@ import {
   type Kernel,
 } from '../../src/photometric/observe/psf';
 import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
 import {
   linearGraph,
   displayGraph,
@@ -105,7 +106,7 @@ describe('global telescope', () => {
       [0.675, 0.56, 0.085, 0.025],
       [0.8, 0.64, 0.07, 0.02],
     ] as const) {
-      const response = acsPixelResponse(um);
+      const response = pixelResponse(PHYSICAL_CAMERA_PRESETS.hst_acs.pixelResponse!, um);
       expect(response.centre).toBeCloseTo(centre, 12);
       expect(response.side).toBeCloseTo(side, 12);
       expect(response.corner).toBeCloseTo(corner, 12);
@@ -598,7 +599,7 @@ it('merges points once into the primary scene before pinhole readout', () => {
     .stubGlobal('GPUShaderStage', {});
   try {
     const { camera, survey } = TELESCOPE_PRESETS.hst;
-    const grid = { camera: { ...camera, presetId: 'ideal_space' as const }, survey };
+    const grid = { camera: { ...camera, presetId: 'ideal_space' as const, virtualCamera: true }, survey };
     const points = {
       records: { size: 32 } as GPUBuffer,
       count: 1,
@@ -634,7 +635,7 @@ it('reuses only the angular pupil across fly zoom and preserves the sampled kern
 });
 
 it('spreads stellar fluctuations through the ideal PSF before readout', () => {
-  const camera = {...TELESCOPE_PRESETS.hst.camera, presetId:'ideal_space' as const, apertureDiameterM:1.609};
+  const camera = {...TELESCOPE_PRESETS.hst.camera, presetId:'ideal_space' as const, virtualCamera:true, apertureDiameterM:1.609};
   const k = bandKernel(camera, .78, 1);
   expect(k.flux[4]).toBeGreaterThan(.97);
   expect(k.flux[1]).toBeGreaterThan(.004);

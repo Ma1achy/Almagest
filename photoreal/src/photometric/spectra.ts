@@ -138,6 +138,8 @@ export interface SurveyPresetConfig {
    */
   channelMix?: [SurveyBandMixTerm[], SurveyBandMixTerm[], SurveyBandMixTerm[]];
   description: string;
+  /** Effective sky-noise footprint of one native pixel in the coadd (1 = no resampling correlation). */
+  noiseFootprint?: number;
 }
 
 export interface RegisteredBandInfo {

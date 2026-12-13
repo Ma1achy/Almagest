@@ -297,6 +297,7 @@
   "proposals": {
     "legacy_grz": {
       "label": "DESI Legacy grz",
+      "noiseFootprint": 0.8,
       "displayWeightsRgb": [
         2.2,
         3.4,
@@ -309,7 +310,8 @@
       "stackCount": 8
     },
     "ps1_gri": {
-      "label": "Pan-STARRS gri"
+      "label": "Pan-STARRS gri",
+      "noiseFootprint": 1.6
     },
     "hsc_gri": {
       "label": "Subaru HSC gri"

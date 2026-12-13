@@ -2100,7 +2100,25 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "alexa65",
     "label": "IMAX digital (Alexa 65)",
     "group": "Cinema",
-    "instrument": null
+    "instrument": null,
+    "timing": {
+      "programmable": true,
+      "minSec": 0.0002314814814814815,
+      "maxSec": 0.04972222222222222,
+      "frameSec": 0.0000046296296296296296,
+      "overheadSec": 0
+    },
+    "lens": {
+      "fNumberRange": [
+        2.8,
+        22
+      ],
+      "exposureIndex": 800,
+      "exposureIndexRange": [
+        200,
+        3200
+      ]
+    }
   },
   "ideal_space": {
     "apertureShape": "circular",
@@ -2134,7 +2152,12 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "ideal_space",
     "label": "Ideal",
     "group": "Space optical",
-    "instrument": null
+    "instrument": null,
+    "virtualCamera": true,
+    "timing": {
+      "programmable": true,
+      "maxSec": 3600
+    }
   },
   "hst_acs": {
     "apertureShape": "circular",
@@ -2177,7 +2200,33 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "hst_acs",
     "label": "Hubble ACS",
     "group": "Space optical",
-    "instrument": "hst_acs_wfc"
+    "instrument": "hst_acs_wfc",
+    "timing": {
+      "frameSec": 0.1,
+      "minSec": 0.5,
+      "maxSec": 3600,
+      "overheadSec": 100
+    },
+    "selectableGain": {
+      "adcMax": 65535
+    },
+    "pixelResponse": {
+      "um": [
+        0.4,
+        0.55,
+        0.8
+      ],
+      "side": [
+        0.11,
+        0.1,
+        0.07
+      ],
+      "corner": [
+        0.04,
+        0.03,
+        0.02
+      ]
+    }
   },
   "jwst_nircam": {
     "apertureShape": "hexagonal_18",
@@ -2187,7 +2236,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015
+        "widthFrac": 0.015,
+        "halfChord": true
       },
       {
         "angleDeg": 30,
@@ -2224,7 +2274,10 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "jwst_nircam",
     "label": "JWST NIRCam short",
     "group": "Infrared",
-    "instrument": "jwst_nircam"
+    "instrument": "jwst_nircam",
+    "timing": {
+      "frameSec": 10.737
+    }
   },
   "jwst_miri": {
     "apertureShape": "hexagonal_18",
@@ -2234,7 +2287,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015
+        "widthFrac": 0.015,
+        "halfChord": true
       },
       {
         "angleDeg": 30,
@@ -2271,7 +2325,14 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "jwst_miri",
     "label": "JWST MIRI",
     "group": "Infrared",
-    "instrument": "jwst_miri_imager"
+    "instrument": "jwst_miri_imager",
+    "timing": {
+      "frameSec": 2.775
+    },
+    "thermal": {
+      "kelvin": 48,
+      "emissivity": 0.04
+    }
   },
   "roman_wfi": {
     "apertureShape": "circular",
@@ -2519,7 +2580,9 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "sdss_2p5m",
     "label": "SDSS",
     "group": "Ground optical",
-    "instrument": "sdss_imaging_camera"
+    "instrument": "sdss_imaging_camera",
+    "aureoleBeta": 1.245,
+    "aureoleOuterArcsec": 480
   },
   "amateur_cmos": {
     "apertureShape": "circular",
@@ -2596,7 +2659,12 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "human_eye",
     "label": "Human eye",
     "group": "Ground optical",
-    "instrument": null
+    "instrument": null,
+    "timing": {
+      "minSec": 0.01,
+      "maxSec": 0.2,
+      "maxStack": 1
+    }
   },
   "jwst_nircam_lw": {
     "apertureShape": "hexagonal_18",
@@ -2606,7 +2674,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015
+        "widthFrac": 0.015,
+        "halfChord": true
       },
       {
         "angleDeg": 30,
@@ -2643,7 +2712,10 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "jwst_nircam_lw",
     "label": "JWST NIRCam long",
     "group": "Infrared",
-    "instrument": "jwst_nircam"
+    "instrument": "jwst_nircam",
+    "timing": {
+      "frameSec": 10.737
+    }
   },
   "ps1_gpc1": {
     "apertureShape": "circular",
@@ -2676,12 +2748,12 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
       0.78
     ],
     "gainEPerAdu": 1,
-    "fullWellElectrons": 1000000000,
+    "fullWellElectrons": 60400,
     "readNoiseElectrons": 8,
     "darkCurrentEPerSec": 0,
     "enableSaturationBleed": true,
     "exposureTimeSec": 43,
-    "stackCount": 1,
+    "stackCount": 12,
     "skyMagArcsec2": 21,
     "presetId": "ps1_gpc1",
     "label": "Pan-STARRS",
@@ -2723,8 +2795,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "readNoiseElectrons": 4.5,
     "darkCurrentEPerSec": 0.00039,
     "enableSaturationBleed": true,
-    "exposureTimeSec": 90,
-    "stackCount": 1,
+    "exposureTimeSec": 150,
+    "stackCount": 4,
     "skyMagArcsec2": 21,
     "presetId": "subaru_hsc",
     "label": "Subaru HSC",
@@ -2891,12 +2963,12 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
       0.78
     ],
     "gainEPerAdu": 4.19,
-    "fullWellElectrons": 1000000000,
+    "fullWellElectrons": 100000,
     "readNoiseElectrons": 24,
     "darkCurrentEPerSec": 0.2,
     "enableSaturationBleed": false,
-    "exposureTimeSec": 90,
-    "stackCount": 1,
+    "exposureTimeSec": 10,
+    "stackCount": 40,
     "skyMagArcsec2": 21,
     "presetId": "vista_vircam",
     "label": "VISTA",
@@ -3030,7 +3102,14 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "hst_wfc3_uvis",
     "label": "Hubble WFC3 UVIS",
     "group": "Space optical",
-    "instrument": "hst_wfc3_uvis"
+    "instrument": "hst_wfc3_uvis",
+    "timing": {
+      "frameSec": 0.1,
+      "minSec": 0.5,
+      "maxSec": 3600,
+      "overheadSec": 96,
+      "forbiddenSec": 0.6
+    }
   },
   "hst_wfc3_ir": {
     "apertureShape": "circular",
@@ -3157,7 +3236,21 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "spitzer_irac",
     "label": "Spitzer IRAC",
     "group": "Infrared",
-    "instrument": "spitzer_irac"
+    "instrument": "spitzer_irac",
+    "timing": {
+      "minSec": 0.4,
+      "maxSec": 400,
+      "allowedSec": [
+        0.4,
+        2,
+        6,
+        12,
+        30,
+        100,
+        200,
+        400
+      ]
+    }
   },
   "spitzer_mips24": {
     "apertureShape": "circular",
@@ -3220,7 +3313,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "darkCurrentEPerSec": 0,
     "enableSaturationBleed": false,
     "exposureTimeSec": 7.7,
-    "stackCount": 1,
+    "stackCount": 12,
     "skyMagArcsec2": 32,
     "presetId": "wise",
     "label": "WISE",
@@ -3347,7 +3440,7 @@ export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
   {"id":"hst.wfc3.f275w","svoFilterId":"HST/WFC3_UVIS2.F275W","instrument":"hst_wfc3_uvis","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.271386,"pivotWavelengthUm":0.270292,"zeroPoint":24.158,"weights":[[21,0.00004079505278873576],[22,0.0007385696917938987],[23,0.0048543553796521685],[24,0.02029561651363971],[25,0.09736713559861483],[26,0.21702633592470477],[27,0.21181443293099717],[28,0.16693299840523876],[29,0.1339526705882732],[30,0.10589709906068678],[31,0.039826587623021596],[32,0.0012334201594248844],[33,0.000019983071163461424]]},
   {"id":"hst.wfc3.f336w","svoFilterId":"HST/WFC3_UVIS2.F336W","instrument":"hst_wfc3_uvis","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.335911,"pivotWavelengthUm":0.33546,"zeroPoint":24.692,"weights":[[29,1.1501550955869385e-8],[30,0.0009909142439711379],[31,0.07047841115386291],[32,0.21341816867032296],[33,0.23338045953999956],[34,0.2267042630125693],[35,0.19011997566740169],[36,0.06455038318464763],[37,0.00035741302567370676]]},
   {"id":"sdss.u","svoFilterId":"SLOAN/SDSS.u","instrument":"sdss_imaging_camera","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.360804,"pivotWavelengthUm":0.355652,"zeroPoint":null,"skyMagArcsec2":22.01,"weights":[[30,0.00015290294404491565],[31,0.006613169654587958],[32,0.051616667902302994],[33,0.12511449864541718],[34,0.18121027245554344],[35,0.2158989779255619],[36,0.22234611187846035],[37,0.15888506316421488],[38,0.03669425246112201],[39,0.0014611496043574492],[40,0.000006933364386975815]]},
-  {"id":"omegacam.u_sdss","svoFilterId":"Paranal/OmegaCAM.u_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.360556,"pivotWavelengthUm":0.356962,"zeroPoint":null,"weights":[[32,0.011695420439249376],[33,0.1298447558333766],[34,0.19382807174102962],[35,0.22431064414760304],[36,0.2486960843420064],[37,0.17186320246523845],[38,0.018983221269992384],[39,0.0007735625493186021],[40,0.000005037212185581638]]},
+  {"id":"omegacam.u_sdss","svoFilterId":"Paranal/OmegaCAM.u_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.360556,"pivotWavelengthUm":0.356962,"zeroPoint":null,"skyMagArcsec2":22.6,"weights":[[32,0.011695420439249376],[33,0.1298447558333766],[34,0.19382807174102962],[35,0.22431064414760304],[36,0.2486960843420064],[37,0.17186320246523845],[38,0.018983221269992384],[39,0.0007735625493186021],[40,0.000005037212185581638]]},
   {"id":"megacam.u","svoFilterId":"CFHT/MegaCam.u","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.374703,"pivotWavelengthUm":0.367612,"zeroPoint":25.74,"weights":[[30,1.508092712414068e-8],[31,0.00040071150091702167],[32,0.0150209231661679],[33,0.07058444210270537],[34,0.12187137742843089],[35,0.15744725284066466],[36,0.2011945175034956],[37,0.24339679355850738],[38,0.18320931777142618],[39,0.006874649046757729]]},
   {"id":"lsst_v1.u","svoFilterId":"LSST/LSST.u","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.37512,"pivotWavelengthUm":0.368004,"zeroPoint":null,"weights":[[32,0.00411076459116694],[33,0.05114274324588083],[34,0.12400071024034921],[35,0.17870627943828457],[36,0.22889061924352744],[37,0.25073862168375355],[38,0.14370741698418382],[39,0.018702844572853764]]},
   {"id":"lsst.u","svoFilterId":"LSST/LSSTv19.u","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.376629,"pivotWavelengthUm":0.370637,"zeroPoint":null,"skyMagArcsec2":22.99,"weights":[[32,0.00015158843863252104],[33,0.017713940950555656],[34,0.09659185902670511],[35,0.17938615516464326],[36,0.24570492257810184],[37,0.2906730898605287],[38,0.16085731108526094],[39,0.00892113289557201]]},
@@ -3358,16 +3451,16 @@ export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
   {"id":"hst.acs.f435w","svoFilterId":"HST/ACS_WFC.F435W","instrument":"hst_acs_wfc","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.434162,"pivotWavelengthUm":0.432985,"zeroPoint":25.652,"weights":[[34,3.8864811203123446e-7],[35,0.0007477089676585044],[36,0.016830862598915888],[37,0.062350528292118026],[38,0.11101786085668762],[39,0.14010150528012777],[40,0.15653628448816495],[41,0.16583330060074317],[42,0.1711538518343854],[43,0.14893599980174876],[44,0.02647405760508903],[45,0.00001765102624897706]]},
   {"id":"hsc.nb468","svoFilterId":"Subaru/HSC.NB468_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.468851,"pivotWavelengthUm":0.468879,"zeroPoint":null,"weights":[[42,0.2315870323441524],[43,0.7607140034387654],[44,0.007698964217082231]]},
   {"id":"sdss.g","svoFilterId":"SLOAN/SDSS.g","instrument":"sdss_imaging_camera","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.467178,"pivotWavelengthUm":0.47025,"zeroPoint":null,"skyMagArcsec2":21.84,"weights":[[35,0.000002706806450524358],[36,0.00034428085719350853],[37,0.004988081018692618],[38,0.034509986476535685],[39,0.07593418456342496],[40,0.09960933828649605],[41,0.11418846485995084],[42,0.12572524698184045],[43,0.134218961853423],[44,0.14002050998659196],[45,0.14520589173080206],[46,0.10678094131467926],[47,0.017796534912700234],[48,0.0006306732452060095],[49,0.00004419710601288168]]},
-  {"id":"omegacam.g_sdss","svoFilterId":"Paranal/OmegaCAM.g_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.467869,"pivotWavelengthUm":0.471199,"zeroPoint":null,"weights":[[36,0.0000016878291736884324],[37,0.00026559902015433425],[38,0.011733599658796461],[39,0.08257909938940022],[40,0.12038104402957202],[41,0.12521465340359755],[42,0.12769709049394226],[43,0.12836284765917652],[44,0.13102567551979316],[45,0.12834938077848096],[46,0.11188721336985806],[47,0.031818663132553944],[48,0.0006725636204535768],[49,0.000010882095047187028]]},
+  {"id":"omegacam.g_sdss","svoFilterId":"Paranal/OmegaCAM.g_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.467869,"pivotWavelengthUm":0.471199,"zeroPoint":null,"skyMagArcsec2":22,"weights":[[36,0.0000016878291736884324],[37,0.00026559902015433425],[38,0.011733599658796461],[39,0.08257909938940022],[40,0.12038104402957202],[41,0.12521465340359755],[42,0.12769709049394226],[43,0.12836284765917652],[44,0.13102567551979316],[45,0.12834938077848096],[46,0.11188721336985806],[47,0.031818663132553944],[48,0.0006725636204535768],[49,0.000010882095047187028]]},
   {"id":"hst.acs.f475w","svoFilterId":"HST/ACS_WFC.F475W","instrument":"hst_acs_wfc","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.470887,"pivotWavelengthUm":0.474694,"zeroPoint":26.045,"weights":[[36,6.809981374413207e-8],[37,0.0013535193611022528],[38,0.027223514765060405],[39,0.07575077856527614],[40,0.10319213316459909],[41,0.11566197695105797],[42,0.11943865430141486],[43,0.12218587486564923],[44,0.12353265498977345],[45,0.12337628519762292],[46,0.11765656009865666],[47,0.06877248369696973],[48,0.0018469699061414646],[49,0.00000852603686214887]]},
   {"id":"megacam.g","svoFilterId":"CFHT/MegaCam.g","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.472106,"pivotWavelengthUm":0.476398,"zeroPoint":27.11,"weights":[[36,7.45276450006709e-7],[37,0.00017888817272948568],[38,0.02674453623197538],[39,0.08983996583784674],[40,0.099831146768663],[41,0.10475685663651173],[42,0.11142738297997247],[43,0.11636887247979935],[44,0.11837462747556965],[45,0.12005571176807182],[46,0.11815509169389053],[47,0.0882439595296693],[48,0.0060222151488504025]]},
   {"id":"bass.g","svoFilterId":"BOK/BASS.g","instrument":"desi_legacy_imaging_surveys","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.47293,"pivotWavelengthUm":0.476948,"zeroPoint":null,"psfFwhmArcsec":1.61,"weights":[[37,0.00013082218339242142],[38,0.02324438005972228],[39,0.08294430684741949],[40,0.09970436721786656],[41,0.10576476511596765],[42,0.10763270654178743],[43,0.11760254938591777],[44,0.12566985279270373],[45,0.12898614694713612],[46,0.12745883598459654],[47,0.07793445197832721],[48,0.002926814945162533]]},
   {"id":"lsst_v1.g","svoFilterId":"LSST/LSST.g","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.474066,"pivotWavelengthUm":0.478226,"zeroPoint":null,"weights":[[37,0.0007316020260684627],[38,0.0215610034075435],[39,0.07251052994153925],[40,0.10143060696217626],[41,0.10921768842075283],[42,0.11456633445357065],[43,0.11828751125899578],[44,0.12058492594999663],[45,0.12156485052520886],[46,0.1214212911324543],[47,0.08469381442189991],[48,0.01342929311444882],[49,5.483853446790092e-7]]},
   {"id":"lsst.g","svoFilterId":"LSST/LSSTv19.g","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.474431,"pivotWavelengthUm":0.478616,"zeroPoint":null,"skyMagArcsec2":22.26,"weights":[[37,0.000312345513069486],[38,0.02175680696344615],[39,0.07662815141369464],[40,0.09568941423836404],[41,0.10530629195429604],[42,0.11300766531783592],[43,0.11850171338516784],[44,0.12253167724104314],[45,0.1244773751780236],[46,0.1252242550931684],[47,0.0844922627903685],[48,0.01204966014782944],[49,0.00002238076369272748]]},
-  {"id":"hsc.g","svoFilterId":"Subaru/HSC.g","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.475871,"pivotWavelengthUm":0.479821,"zeroPoint":null,"psfFwhmArcsec":0.79,"weights":[[37,0.000010151374222558313],[38,0.014899701560572074],[39,0.06983244192791703],[40,0.08916122958403128],[41,0.10244928105055369],[42,0.11410868032749485],[43,0.12246643934349913],[44,0.12937008629590793],[45,0.135967653561557],[46,0.1414705388537272],[47,0.0788700768863828],[48,0.001393025516288061],[49,6.937178466430348e-7]]},
+  {"id":"hsc.g","svoFilterId":"Subaru/HSC.g","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.475871,"pivotWavelengthUm":0.479821,"zeroPoint":null,"skyMagArcsec2":22,"psfFwhmArcsec":0.79,"weights":[[37,0.000010151374222558313],[38,0.014899701560572074],[39,0.06983244192791703],[40,0.08916122958403128],[41,0.10244928105055369],[42,0.11410868032749485],[43,0.12246643934349913],[44,0.12937008629590793],[45,0.135967653561557],[46,0.1414705388537272],[47,0.0788700768863828],[48,0.001393025516288061],[49,6.937178466430348e-7]]},
   {"id":"decam.g","svoFilterId":"CTIO/DECam.g","instrument":"ctio_blanco_decam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.47699,"pivotWavelengthUm":0.480849,"zeroPoint":26.572516,"skyMagArcsec2":21.924756,"psfFwhmArcsec":1.11,"weights":[[37,0.0001417932451344434],[38,0.021557179512068012],[39,0.06595958660106839],[40,0.08226376507438687],[41,0.09827297478590155],[42,0.11109573170450911],[43,0.12123931360685943],[44,0.12960993218206154],[45,0.13759323026185089],[46,0.1454107778596176],[47,0.08578126671939382],[48,0.0010744484471484194]]},
   {"id":"megacam.g_gen1","svoFilterId":"CFHT/MegaCam.g_1","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.480342,"pivotWavelengthUm":0.484642,"zeroPoint":27,"weights":[[38,0.0003556974018150021],[39,0.032635065710501066],[40,0.1022766209261464],[41,0.11582936036368024],[42,0.12273633793773778],[43,0.12666562622797017],[44,0.12864492484645884],[45,0.12128120102780801],[46,0.11943805932741754],[47,0.09937847096585081],[48,0.03023277328121215],[49,0.0005258619834019557]]},
-  {"id":"ps1.g","svoFilterId":"PAN-STARRS/PS1.g","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.481016,"pivotWavelengthUm":0.484911,"zeroPoint":24.555498643149782,"psfFwhmArcsec":1.47,"weights":[[37,0.000009656378530517136],[38,0.009883970188928514],[39,0.04999233106477503],[40,0.07510652703490182],[41,0.09826994197394229],[42,0.11487741003629919],[43,0.12312602867861462],[44,0.13556042870955798],[45,0.13808408467189068],[46,0.1436844757983987],[47,0.10519623637000063],[48,0.0062089090941601826]]},
+  {"id":"ps1.g","svoFilterId":"PAN-STARRS/PS1.g","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.481016,"pivotWavelengthUm":0.484911,"zeroPoint":24.555498643149782,"skyMagArcsec2":21.9,"psfFwhmArcsec":1.47,"weights":[[37,0.000009656378530517136],[38,0.009883970188928514],[39,0.04999233106477503],[40,0.07510652703490182],[41,0.09826994197394229],[42,0.11487741003629919],[43,0.12312602867861462],[44,0.13556042870955798],[45,0.13808408467189068],[46,0.1436844757983987],[47,0.10519623637000063],[48,0.0062089090941601826]]},
   {"id":"gaia.bp","svoFilterId":"GAIA/GAIA3.Gbp","instrument":"gaia_astro_photometer","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.503575,"pivotWavelengthUm":0.510971,"zeroPoint":25.354,"weights":[[32,0.0000049188274620842215],[33,0.003607864914356401],[34,0.019819646953242943],[35,0.021697075748656022],[36,0.021977190249416932],[37,0.01932481559454499],[38,0.035051531109843014],[39,0.053737845182767925],[40,0.06090268697215112],[41,0.06381174535085767],[42,0.06517866057893483],[43,0.06555780274634071],[44,0.06595359788209922],[45,0.0655795657290772],[46,0.0650138700756807],[47,0.0645853021682785],[48,0.06384078282449443],[49,0.06525020811980288],[50,0.06527537525623978],[51,0.06651790270964208],[52,0.04298557158720611],[53,0.00431720309417124],[54,0.000008749642963067638],[55,8.496287690024122e-8],[56,1.7188934541894422e-9]]},
   {"id":"hsc.nb515","svoFilterId":"Subaru/HSC.NB515_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.515448,"pivotWavelengthUm":0.51548,"zeroPoint":null,"weights":[[44,0.0000012171840846439346],[45,0.601165807316236],[46,0.39883297549967933]]},
   {"id":"hsc.nb527","svoFilterId":"Subaru/HSC.NB527_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.525326,"pivotWavelengthUm":0.525345,"zeroPoint":null,"weights":[[45,0.09858518521700883],[46,0.8768952929711332],[47,0.024519521811858038]]},
@@ -3377,14 +3470,14 @@ export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
   {"id":"hst.acs.f606w","svoFilterId":"HST/ACS_WFC.F606W","instrument":"hst_acs_wfc","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.580926,"pivotWavelengthUm":0.592188,"zeroPoint":26.489,"weights":[[42,0.0015813455715936147],[43,0.03503908189389922],[44,0.0736926122228301],[45,0.08010187630178238],[46,0.08391191198932178],[47,0.08900867464327544],[48,0.09130654896918494],[49,0.09323549312231758],[50,0.09465501072828834],[51,0.09538489069648952],[52,0.09645094171018316],[53,0.09573475291799056],[54,0.06649527530508288],[55,0.003401583927760439]]},
   {"id":"sdss.r","svoFilterId":"SLOAN/SDSS.r","instrument":"sdss_imaging_camera","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.614112,"pivotWavelengthUm":0.617558,"zeroPoint":null,"skyMagArcsec2":20.84,"weights":[[46,0.000142799725400511],[47,0.02650421533840347],[48,0.1282389772390303],[49,0.18036277821717003],[50,0.19206587302560016],[51,0.19856202686572214],[52,0.19095117646900583],[53,0.07997037775853018],[54,0.003127384587464062],[55,0.00007439077367335944]]},
   {"id":"hsc.r2","svoFilterId":"Subaru/HSC.r2_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"energy","effectiveWavelengthUm":0.613027,"pivotWavelengthUm":0.618313,"zeroPoint":null,"weights":[[44,0.0001677242061644635],[45,0.001506794853321347],[46,0.0031653513695377054],[47,0.07456485462456432],[48,0.1572685834304935],[49,0.15402240776514864],[50,0.14859378987845],[51,0.143440254723115],[52,0.1386739178022428],[53,0.13009475420851013],[54,0.04691999436290814],[55,0.001338553302113387],[56,0.00024301947343063825]]},
-  {"id":"ps1.r","svoFilterId":"PAN-STARRS/PS1.r","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.615547,"pivotWavelengthUm":0.62012,"zeroPoint":24.76024678808361,"psfFwhmArcsec":1.31,"weights":[[46,0.0005463561093381833],[47,0.05599524728573464],[48,0.14144861197431674],[49,0.15172144466546061],[50,0.15933268432643358],[51,0.1631315750154149],[52,0.16741275261709795],[53,0.13766151416390393],[54,0.022726743767554996],[55,0.00002307007474451969]]},
+  {"id":"ps1.r","svoFilterId":"PAN-STARRS/PS1.r","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.615547,"pivotWavelengthUm":0.62012,"zeroPoint":24.76024678808361,"skyMagArcsec2":21,"psfFwhmArcsec":1.31,"weights":[[46,0.0005463561093381833],[47,0.05599524728573464],[48,0.14144861197431674],[49,0.15172144466546061],[50,0.15933268432643358],[51,0.1631315750154149],[52,0.16741275261709795],[53,0.13766151416390393],[54,0.022726743767554996],[55,0.00002307007474451969]]},
   {"id":"lsst.r","svoFilterId":"LSST/LSSTv19.r","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.61604,"pivotWavelengthUm":0.620754,"zeroPoint":null,"skyMagArcsec2":21.2,"weights":[[45,0.00000898255285582756],[46,0.0016171285918291907],[47,0.05841962341319657],[48,0.13918254850491568],[49,0.14908432876234387],[50,0.1542781844748486],[51,0.16078673063452711],[52,0.16715076019524427],[53,0.1423617857639436],[54,0.027091385550030978],[55,0.000018541556264378517]]},
   {"id":"gaia.g","svoFilterId":"GAIA/GAIA3.G","instrument":"gaia_astro_photometer","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.582239,"pivotWavelengthUm":0.621759,"zeroPoint":25.801,"weights":[[32,0.000004906036032171262],[33,0.0012573518683887863],[34,0.006206103684238456],[35,0.008504503053790774],[36,0.007825998379173445],[37,0.009122503786793986],[38,0.01847092346628457],[39,0.028985149481577828],[40,0.035003813350929835],[41,0.03843906054026377],[42,0.04075229392382557],[43,0.04237251279228621],[44,0.043698843743165926],[45,0.04475395701923999],[46,0.04566797419408819],[47,0.04654021854453688],[48,0.04724738006379549],[49,0.04795048684833298],[50,0.048544104026472606],[51,0.04909492987136253],[52,0.049366905330417585],[53,0.049293643280768906],[54,0.04861090378661818],[55,0.04704086477070541],[56,0.0442486688189447],[57,0.040070759032459026],[58,0.03452328939186164],[59,0.027938674797564574],[60,0.020853199923331],[61,0.01400302317421537],[62,0.008152552195503777],[63,0.003871416656687446],[64,0.0013414050342359133],[65,0.00024077200592602073],[66,9.071261803871899e-7]]},
   {"id":"lsst_v1.r","svoFilterId":"LSST/LSST.r","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.617234,"pivotWavelengthUm":0.621782,"zeroPoint":null,"weights":[[46,0.001073608608043498],[47,0.04656204981671613],[48,0.13570728507058236],[49,0.1545504093838114],[50,0.1586459558689172],[51,0.1642593889919971],[52,0.16892511386099474],[53,0.14124389780197777],[54,0.02901281283189584],[55,0.0000194777650640185]]},
-  {"id":"hsc.r","svoFilterId":"Subaru/HSC.r","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.616633,"pivotWavelengthUm":0.621844,"zeroPoint":null,"psfFwhmArcsec":0.75,"weights":[[44,0.00011803609049197656],[45,0.0010971504382158157],[46,0.002531036518846592],[47,0.06407979524363218],[48,0.14096407530344165],[49,0.14607549675799084],[50,0.14908654676048427],[51,0.1508034842388711],[52,0.15025633933683735],[53,0.14219979409988354],[54,0.05103741082092243],[55,0.0014764737554750719],[56,0.00027436063490727353]]},
+  {"id":"hsc.r","svoFilterId":"Subaru/HSC.r","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.616633,"pivotWavelengthUm":0.621844,"zeroPoint":null,"skyMagArcsec2":21.2,"psfFwhmArcsec":0.75,"weights":[[44,0.00011803609049197656],[45,0.0010971504382158157],[46,0.002531036518846592],[47,0.06407979524363218],[48,0.14096407530344165],[49,0.14607549675799084],[50,0.14908654676048427],[51,0.1508034842388711],[52,0.15025633933683735],[53,0.14219979409988354],[54,0.05103741082092243],[55,0.0014764737554750719],[56,0.00027436063490727353]]},
   {"id":"megacam.r_gen1","svoFilterId":"CFHT/MegaCam.r_1","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.620719,"pivotWavelengthUm":0.624527,"zeroPoint":26.5,"weights":[[46,0.00047171337487493547],[47,0.017389842710911735],[48,0.11176956831016448],[49,0.15845640239330921],[50,0.17958051704755548],[51,0.19485425995534214],[52,0.17899699734826566],[53,0.13538598376757696],[54,0.02301852467698725],[55,0.00007619041501210566]]},
   {"id":"ps1.w","svoFilterId":"PAN-STARRS/PS1.w","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.59807,"pivotWavelengthUm":0.628591,"zeroPoint":26.03616676066367,"weights":[[37,0.00004044489664670892],[38,0.001858320619222441],[39,0.014213786330035779],[40,0.0238832343046408],[41,0.03126482628271268],[42,0.03648740912838881],[43,0.03914552809908129],[44,0.041717116331982315],[45,0.04382174070815286],[46,0.04674436605811651],[47,0.04992660967022673],[48,0.05266751451305799],[49,0.05564441738923669],[50,0.058794436320396846],[51,0.06210509969736679],[52,0.06512709166055865],[53,0.06672904394117857],[54,0.0682377039336853],[55,0.06886633147342294],[56,0.06481593882864378],[57,0.06756901774656188],[58,0.03870403118894694],[59,0.001627756538524501],[60,0.000008234339212195569]]},
-  {"id":"omegacam.r_sdss","svoFilterId":"Paranal/OmegaCAM.r_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.624129,"pivotWavelengthUm":0.628595,"zeroPoint":null,"weights":[[46,0.00031907574048436153],[47,0.016050799524085106],[48,0.11051190254105783],[49,0.16403014745429548],[50,0.16757480629005933],[51,0.1623271986167392],[52,0.16106841498549898],[53,0.1519947123110028],[54,0.061276096312516216],[55,0.004844270091496716],[56,0.0000025761327639702874]]},
+  {"id":"omegacam.r_sdss","svoFilterId":"Paranal/OmegaCAM.r_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.624129,"pivotWavelengthUm":0.628595,"zeroPoint":null,"skyMagArcsec2":21,"weights":[[46,0.00031907574048436153],[47,0.016050799524085106],[48,0.11051190254105783],[49,0.16403014745429548],[50,0.16757480629005933],[51,0.1623271986167392],[52,0.16106841498549898],[53,0.1519947123110028],[54,0.061276096312516216],[55,0.004844270091496716],[56,0.0000025761327639702874]]},
   {"id":"roman.wfi.f062","svoFilterId":"Roman/WFI.F062","instrument":"roman_wfi","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.614154,"pivotWavelengthUm":0.62908,"zeroPoint":26.73386567784075,"psfFwhmArcsec":0.058,"weights":[[42,0.00012541615137164582],[43,0.011386091101864587],[44,0.04723924951156844],[45,0.053266203005185024],[46,0.05734875605562067],[47,0.06418589401271518],[48,0.07284489990394054],[49,0.08179938842540588],[50,0.08853192593319893],[51,0.09194609260453454],[52,0.0933760718524432],[53,0.0926701495341435],[54,0.09247223614531902],[55,0.09103648425317765],[56,0.0568612386810634],[57,0.004906339285962821],[58,0.0000035635424847666807]]},
   {"id":"hst.acs.f625w","svoFilterId":"HST/ACS_WFC.F625W","instrument":"hst_acs_wfc","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.62662,"pivotWavelengthUm":0.631185,"zeroPoint":25.895,"weights":[[46,0.00004033314973616299],[47,0.021494751232533128],[48,0.10466933606229795],[49,0.1426844941078448],[50,0.15560802314403013],[51,0.16506776279411672],[52,0.1684386357934934],[53,0.16681008551862836],[54,0.0747617400736242],[55,0.00042483812369526695]]},
   {"id":"megacam.r","svoFilterId":"CFHT/MegaCam.r","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.633565,"pivotWavelengthUm":0.638259,"zeroPoint":26.74,"weights":[[47,0.0003780970184992667],[48,0.07858331126455391],[49,0.1576766626707334],[50,0.15684383446494024],[51,0.1559715514827206],[52,0.1566822432146272],[53,0.15307242177935257],[54,0.12523410876367638],[55,0.015557769340896355]]},
@@ -3399,29 +3492,29 @@ export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
   {"id":"hsc.nb718","svoFilterId":"Subaru/HSC.NB718_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.716552,"pivotWavelengthUm":0.71658,"zeroPoint":null,"weights":[[53,0.00003469910575868444],[54,0.4817093125314559],[55,0.5182272140225139],[56,0.000028774340271501943]]},
   {"id":"sdss.i","svoFilterId":"SLOAN/SDSS.i","instrument":"sdss_imaging_camera","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.745789,"pivotWavelengthUm":0.748998,"zeroPoint":null,"skyMagArcsec2":20.16,"weights":[[51,0.00001304983913279],[52,0.0007212689513008733],[53,0.046193567787933126],[54,0.20429681854808074],[55,0.23549130258875953],[56,0.19833141364944834],[57,0.18174112607097526],[58,0.12242667420290713],[59,0.010704793292226174],[60,0.00007998506923595085]]},
   {"id":"lsst_v1.i","svoFilterId":"LSST/LSST.i","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.750097,"pivotWavelengthUm":0.753228,"zeroPoint":null,"weights":[[52,0.000013936109928207276],[53,0.03541269462518482],[54,0.18098562956006614],[55,0.21782006801896078],[56,0.2048562465365848],[57,0.21352968495977553],[58,0.13775635695897187],[59,0.009625383230527827]]},
-  {"id":"ps1.i","svoFilterId":"PAN-STARRS/PS1.i","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.750303,"pivotWavelengthUm":0.753496,"zeroPoint":24.738884866663383,"psfFwhmArcsec":1.19,"weights":[[52,0.00003168205740613308],[53,0.03347590608119921],[54,0.18795833063456996],[55,0.21341464364953894],[56,0.2008165279086903],[57,0.20688021255992942],[58,0.14893661987212134],[59,0.00848607723654472]]},
+  {"id":"ps1.i","svoFilterId":"PAN-STARRS/PS1.i","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.750303,"pivotWavelengthUm":0.753496,"zeroPoint":24.738884866663383,"skyMagArcsec2":20.3,"psfFwhmArcsec":1.19,"weights":[[52,0.00003168205740613308],[53,0.03347590608119921],[54,0.18795833063456996],[55,0.21341464364953894],[56,0.2008165279086903],[57,0.20688021255992942],[58,0.14893661987212134],[59,0.00848607723654472]]},
   {"id":"megacam.i_gen2","svoFilterId":"CFHT/MegaCam.i_2","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.749731,"pivotWavelengthUm":0.754283,"zeroPoint":26.42479055006742,"weights":[[51,0.0000011706015943876687],[52,0.0011814496206693286],[53,0.07399138697222214],[54,0.19291859377953405],[55,0.19232153404111602],[56,0.17040576758940015],[57,0.16258324646285421],[58,0.1399783714756014],[59,0.06549339338055114],[60,0.0011250860764569974]]},
   {"id":"lsst.i","svoFilterId":"LSST/LSSTv19.i","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.751617,"pivotWavelengthUm":0.754928,"zeroPoint":null,"skyMagArcsec2":20.48,"weights":[[52,0.0003616151748769297],[53,0.03669983752618434],[54,0.1751692000909482],[55,0.20903101596657542],[56,0.1999359831157267],[57,0.21135230532406885],[58,0.15232018667882216],[59,0.015129856122797372]]},
-  {"id":"omegacam.i_sdss","svoFilterId":"Paranal/OmegaCAM.i_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.750773,"pivotWavelengthUm":0.755508,"zeroPoint":null,"weights":[[51,0.00019516763290636685],[52,0.0035528331253737644],[53,0.07723039779283307],[54,0.18197009955001453],[55,0.18442597043472783],[56,0.17176303879565694],[57,0.16461565876690432],[58,0.14284104509741227],[59,0.06960051545951108],[60,0.003693332837414902],[61,0.0001119405072448177]]},
+  {"id":"omegacam.i_sdss","svoFilterId":"Paranal/OmegaCAM.i_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.750773,"pivotWavelengthUm":0.755508,"zeroPoint":null,"skyMagArcsec2":19.8,"weights":[[51,0.00019516763290636685],[52,0.0035528331253737644],[53,0.07723039779283307],[54,0.18197009955001453],[55,0.18442597043472783],[56,0.17176303879565694],[57,0.16461565876690432],[58,0.14284104509741227],[59,0.06960051545951108],[60,0.003693332837414902],[61,0.0001119405072448177]]},
   {"id":"megacam.i_gen1","svoFilterId":"CFHT/MegaCam.i_1","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"energy","effectiveWavelengthUm":0.761375,"pivotWavelengthUm":0.765353,"zeroPoint":26.38,"weights":[[52,0.00032477254720521015],[53,0.011559601037736681],[54,0.13448421375240616],[55,0.22668222027478258],[56,0.20322157287037032],[57,0.17591076862764823],[58,0.14620582838901097],[59,0.08818986733692194],[60,0.01314658807685992],[61,0.00027213234488965884],[62,0.0000024347421684499844]]},
   {"id":"megacam.i","svoFilterId":"CFHT/MegaCam.i","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.76412,"pivotWavelengthUm":0.768293,"zeroPoint":26.22,"weights":[[53,0.005005853874691947],[54,0.143679416572913],[55,0.20652161379223444],[56,0.18679553848726344],[57,0.17987115399665582],[58,0.15746587443238358],[59,0.11010400995444047],[60,0.010556538889417441]]},
   {"id":"hst.acs.f775w","svoFilterId":"HST/ACS_WFC.F775W","instrument":"hst_acs_wfc","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.765244,"pivotWavelengthUm":0.769347,"zeroPoint":25.658,"weights":[[51,0.0000014183161816536007],[52,0.00043705156290447465],[53,0.011549567899475715],[54,0.12105345182483497],[55,0.20177564449541552],[56,0.20024309407792684],[57,0.18235587597719066],[58,0.16154224816132304],[59,0.11113246433441552],[60,0.009908803502660426],[61,3.798476710440643e-7]]},
   {"id":"hsc.i2","svoFilterId":"Subaru/HSC.i2_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"energy","effectiveWavelengthUm":0.767662,"pivotWavelengthUm":0.772072,"zeroPoint":null,"weights":[[51,0.000015439324802911057],[52,0.0007626150093506796],[53,0.007158192851756316],[54,0.13069703534468],[55,0.1882527393177879],[56,0.18340469921529723],[57,0.17681429221792824],[58,0.1690862785590329],[59,0.12761546184679864],[60,0.01532394908967971],[61,0.0008692972228854512]]},
-  {"id":"hsc.i","svoFilterId":"Subaru/HSC.i","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.768236,"pivotWavelengthUm":0.772701,"zeroPoint":null,"psfFwhmArcsec":0.61,"weights":[[51,0.000015057539466942031],[52,0.0007501229147153714],[53,0.007129471854318255],[54,0.13050725527700363],[55,0.187309061924253],[56,0.17626635410927557],[57,0.1785456502606437],[58,0.17155359926847621],[59,0.13080580287866003],[60,0.01619481388156841],[61,0.0009228100916188586]]},
+  {"id":"hsc.i","svoFilterId":"Subaru/HSC.i","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.768236,"pivotWavelengthUm":0.772701,"zeroPoint":null,"skyMagArcsec2":20.4,"psfFwhmArcsec":0.61,"weights":[[51,0.000015057539466942031],[52,0.0007501229147153714],[53,0.007129471854318255],[54,0.13050725527700363],[55,0.187309061924253],[56,0.17626635410927557],[57,0.1785456502606437],[58,0.17155359926847621],[59,0.13080580287866003],[60,0.01619481388156841],[61,0.0009228100916188586]]},
   {"id":"gaia.rp","svoFilterId":"GAIA/GAIA3.Grp","instrument":"gaia_astro_photometer","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.761996,"pivotWavelengthUm":0.776902,"zeroPoint":25.104,"weights":[[50,0.0012843559426958674],[51,0.05262743584747939],[52,0.09191141770074102],[53,0.09521909102677735],[54,0.09608275586231742],[55,0.0965394403051436],[56,0.09646953492130857],[57,0.09343129150803896],[58,0.09089819524941217],[59,0.08440164826623718],[60,0.072471974456209],[61,0.05747016482112141],[62,0.039716505913055276],[63,0.02227463167532927],[64,0.007992608746409181],[65,0.001152161693342396],[66,0.00005678606438214652]]},
-  {"id":"decam.i","svoFilterId":"CTIO/DECam.i","instrument":"ctio_blanco_decam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.77743,"pivotWavelengthUm":0.781458,"zeroPoint":null,"psfFwhmArcsec":0.88,"weights":[[52,0.0000011386040238526215],[53,0.000614017302284539],[54,0.06759964019681043],[55,0.18360672552863988],[56,0.1794793809207988],[57,0.19115425919755955],[58,0.19078085396450253],[59,0.16526334391345776],[60,0.02150064037192277]]},
+  {"id":"decam.i","svoFilterId":"CTIO/DECam.i","instrument":"ctio_blanco_decam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.77743,"pivotWavelengthUm":0.781458,"zeroPoint":null,"skyMagArcsec2":20.3,"psfFwhmArcsec":0.88,"weights":[[52,0.0000011386040238526215],[53,0.000614017302284539],[54,0.06759964019681043],[55,0.18360672552863988],[56,0.1794793809207988],[57,0.19115425919755955],[58,0.19078085396450253],[59,0.16526334391345776],[60,0.02150064037192277]]},
   {"id":"hst.wfc3.f814w","svoFilterId":"HST/WFC3_UVIS2.F814W","instrument":"hst_wfc3_uvis","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.795484,"pivotWavelengthUm":0.80293,"zeroPoint":25.126,"weights":[[53,0.00017207569862426567],[54,0.07448661655115515],[55,0.17440914236525543],[56,0.16200827698603879],[57,0.1406517843979899],[58,0.12049577515462696],[59,0.10307272156618792],[60,0.08862418705793511],[61,0.07378627373709366],[62,0.05244445587250646],[63,0.009845307913225382],[64,0.0000033826993609210865]]},
   {"id":"hst.acs.f814w","svoFilterId":"HST/ACS_WFC.F814W","instrument":"hst_acs_wfc","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.797339,"pivotWavelengthUm":0.804553,"zeroPoint":25.937,"weights":[[52,0.000003385285138012056],[53,0.003576245427107657],[54,0.07251881551238945],[55,0.151981679007896],[56,0.15554751440970244],[57,0.1446551659519754],[58,0.13141019858207298],[59,0.11468293971319245],[60,0.0956777126959186],[61,0.07434507452624332],[62,0.04904581937301727],[63,0.006555016766749547],[64,4.327485969995023e-7]]},
   {"id":"hsc.nb816","svoFilterId":"Subaru/HSC.NB816_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.816771,"pivotWavelengthUm":0.816809,"zeroPoint":null,"weights":[[57,0.008165501402374032],[58,0.8388638578360575],[59,0.1529706407615684]]},
-  {"id":"ps1.z","svoFilterId":"PAN-STARRS/PS1.z","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.866836,"pivotWavelengthUm":0.86742,"zeroPoint":24.325203629825545,"psfFwhmArcsec":1.14,"weights":[[57,0.0007481424142279497],[58,0.11218654548540387],[59,0.30997039449176406],[60,0.303614554816427],[61,0.2350809749195616],[62,0.03838640455897669],[63,0.000012983313638835458]]},
+  {"id":"ps1.z","svoFilterId":"PAN-STARRS/PS1.z","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.866836,"pivotWavelengthUm":0.86742,"zeroPoint":24.325203629825545,"skyMagArcsec2":19.5,"psfFwhmArcsec":1.14,"weights":[[57,0.0007481424142279497],[58,0.11218654548540387],[59,0.30997039449176406],[60,0.303614554816427],[61,0.2350809749195616],[62,0.03838640455897669],[63,0.000012983313638835458]]},
   {"id":"lsst.z","svoFilterId":"LSST/LSSTv19.z","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.866827,"pivotWavelengthUm":0.867499,"zeroPoint":null,"skyMagArcsec2":19.6,"weights":[[57,0.001979680286186588],[58,0.11882999469791697],[59,0.30033255969886097],[60,0.3021683522493918],[61,0.23331574109679493],[62,0.04337152855393301],[63,0.000002143416915758167]]},
   {"id":"lsst_v1.z","svoFilterId":"LSST/LSST.z","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.86789,"pivotWavelengthUm":0.868506,"zeroPoint":null,"weights":[[57,0.001169114676531743],[58,0.1092015314145243],[59,0.2965620300034068],[60,0.3084521834037642],[61,0.24146898345325668],[62,0.04314615704851619]]},
   {"id":"roman.wfi.f087","svoFilterId":"Roman/WFI.F087","instrument":"roman_wfi","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.865097,"pivotWavelengthUm":0.869598,"zeroPoint":26.401455823979617,"psfFwhmArcsec":0.073,"weights":[[54,8.097330114568597e-8],[55,0.0015305176011711139],[56,0.05136602570598541],[57,0.12760441723139052],[58,0.1368799733884154],[59,0.1405183427292665],[60,0.14574104303895172],[61,0.15179055826689247],[62,0.15056145780765592],[63,0.08758132519907162],[64,0.006423608402704596],[65,0.0000026496551936320693]]},
-  {"id":"vista.z","svoFilterId":"Paranal/VISTA.Z","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.878899,"pivotWavelengthUm":0.879359,"zeroPoint":26.03,"weights":[[57,0.000036017799997766455],[58,0.03384386108296408],[59,0.249432063767111],[60,0.3207331085155334],[61,0.3168732789059164],[62,0.07905305732264628],[63,0.000028612605831144603]]},
+  {"id":"vista.z","svoFilterId":"Paranal/VISTA.Z","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.878899,"pivotWavelengthUm":0.879359,"zeroPoint":26.03,"skyMagArcsec2":19.2,"weights":[[57,0.000036017799997766455],[58,0.03384386108296408],[59,0.249432063767111],[60,0.3207331085155334],[61,0.3168732789059164],[62,0.07905305732264628],[63,0.000028612605831144603]]},
   {"id":"megacam.z_gen1","svoFilterId":"CFHT/MegaCam.z_1","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.879344,"pivotWavelengthUm":0.8815,"zeroPoint":25.34,"weights":[[57,0.002296454252648946],[58,0.1041434468566376],[59,0.29345676727701053],[60,0.25088661473410195],[61,0.1656699750674762],[62,0.08628936773752244],[63,0.05799320660666703],[64,0.030203560883888102],[65,0.008859147707424934],[66,0.00020145887662210665]]},
-  {"id":"ukidss.z","svoFilterId":"UKIRT/UKIDSS.Z","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.8817,"pivotWavelengthUm":0.882635,"zeroPoint":null,"weights":[[58,0.018626316759984086],[59,0.2204883698986462],[60,0.33373172997900097],[61,0.33364192980519697],[62,0.09349059915095775],[63,0.00002105440621407953]]},
+  {"id":"ukidss.z","svoFilterId":"UKIRT/UKIDSS.Z","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.8817,"pivotWavelengthUm":0.882635,"zeroPoint":null,"skyMagArcsec2":19.2,"weights":[[58,0.018626316759984086],[59,0.2204883698986462],[60,0.33373172997900097],[61,0.33364192980519697],[62,0.09349059915095775],[63,0.00002105440621407953]]},
   {"id":"omegacam.z_sdss","svoFilterId":"Paranal/OmegaCAM.z_SDSS","instrument":"vst_omegacam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.888162,"pivotWavelengthUm":0.888856,"zeroPoint":null,"weights":[[57,0.000013236279288754231],[58,0.008285975276955446],[59,0.20457159449901638],[60,0.35088243934620345],[61,0.24622864674465975],[62,0.15049762420933027],[63,0.03866824037532771],[64,0.0008522432692182826]]},
-  {"id":"hsc.z","svoFilterId":"Subaru/HSC.z","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.890654,"pivotWavelengthUm":0.89085,"zeroPoint":null,"psfFwhmArcsec":0.68,"weights":[[58,0.0004803512552667336],[59,0.10283688736993703],[60,0.390206049074162],[61,0.38220985335755486],[62,0.12364238392232867],[63,0.0006244750207505795]]},
+  {"id":"hsc.z","svoFilterId":"Subaru/HSC.z","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.890654,"pivotWavelengthUm":0.89085,"zeroPoint":null,"skyMagArcsec2":19.5,"psfFwhmArcsec":0.68,"weights":[[58,0.0004803512552667336],[59,0.10283688736993703],[60,0.390206049074162],[61,0.38220985335755486],[62,0.12364238392232867],[63,0.0006244750207505795]]},
   {"id":"sdss.z","svoFilterId":"SLOAN/SDSS.z","instrument":"sdss_imaging_camera","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.892278,"pivotWavelengthUm":0.894671,"zeroPoint":null,"skyMagArcsec2":18.96,"weights":[[56,0.000010979544719887722],[57,0.0019329852217453013],[58,0.05702188517905886],[59,0.22173093459473245],[60,0.26914999402159834],[61,0.1952514992141007],[62,0.11553882679846415],[63,0.08474277595422149],[64,0.040469498561973856],[65,0.010798776168853308],[66,0.00296562078024369],[67,0.0003862239602879413]]},
   {"id":"megacam.z","svoFilterId":"CFHT/MegaCam.z","instrument":"cfht_megacam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.896953,"pivotWavelengthUm":0.897962,"zeroPoint":25.02,"weights":[[58,0.0005719499479839404],[59,0.1435153011616814],[60,0.36353533095995877],[61,0.25159808879426293],[62,0.13406898285582358],[63,0.08499234215780813],[64,0.02167858506642262],[65,0.00003941905605877475]]},
   {"id":"jwst.nircam_v2022.f090w","svoFilterId":"JWST/NIRCam.F090W","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":0.898498,"pivotWavelengthUm":0.902153,"zeroPoint":null,"psfFwhmArcsec":0.033,"weights":[[56,4.032065647997339e-9],[57,0.027745864224084888],[58,0.12655115818707863],[59,0.14501231449964977],[60,0.15128229295825013],[61,0.15533377704302953],[62,0.16034829887507934],[63,0.16189729393758237],[64,0.07107093089199598],[65,0.0007580653511834634]]},
@@ -3432,24 +3525,24 @@ export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
   {"id":"hsc.nb921","svoFilterId":"Subaru/HSC.NB921_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.920205,"pivotWavelengthUm":0.920459,"zeroPoint":null,"weights":[[60,0.00005289217076934748],[61,0.5495536853426677],[62,0.4502615365034086],[63,0.00013188598315438518]]},
   {"id":"hsc.nb926","svoFilterId":"Subaru/HSC.NB926_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.925475,"pivotWavelengthUm":0.925346,"zeroPoint":null,"weights":[[60,0.000009127342746875036],[61,0.40309460822901855],[62,0.5966041773526716],[63,0.0002920870755629212]]},
   {"id":"hsc.ib945","svoFilterId":"Subaru/HSC.IB945_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.944219,"pivotWavelengthUm":0.944704,"zeroPoint":null,"weights":[[61,0.05572287921328928],[62,0.7199285281476303],[63,0.22405941443696092],[64,0.00028917820211947314]]},
-  {"id":"ps1.y","svoFilterId":"PAN-STARRS/PS1.y","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.96136,"pivotWavelengthUm":0.962779,"zeroPoint":23.33290494215288,"psfFwhmArcsec":1.09,"weights":[[60,0.00002387491789079868],[61,0.09325911437853893],[62,0.39636961927319997],[63,0.31493901138947217],[64,0.14986246233153408],[65,0.03848037665111218],[66,0.006813836759338866],[67,0.00025170429891307913]]},
+  {"id":"ps1.y","svoFilterId":"PAN-STARRS/PS1.y","instrument":"ps1_gpc1","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":0.96136,"pivotWavelengthUm":0.962779,"zeroPoint":23.33290494215288,"skyMagArcsec2":18.3,"psfFwhmArcsec":1.09,"weights":[[60,0.00002387491789079868],[61,0.09325911437853893],[62,0.39636961927319997],[63,0.31493901138947217],[64,0.14986246233153408],[65,0.03848037665111218],[66,0.006813836759338866],[67,0.00025170429891307913]]},
   {"id":"hsc.nb973","svoFilterId":"Subaru/HSC.NB973_filter","instrument":"subaru_hsc","throughputKind":"filter_only","response":"photon","effectiveWavelengthUm":0.969723,"pivotWavelengthUm":0.969719,"zeroPoint":null,"weights":[[62,0.11973376190307086],[63,0.8644064093169223],[64,0.015859828780006812]]},
   {"id":"lsst_v1.y","svoFilterId":"LSST/LSST.y","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.971182,"pivotWavelengthUm":0.973005,"zeroPoint":null,"weights":[[61,0.06347145604332496],[62,0.3079256877140405],[63,0.3330521827743351],[64,0.21284045998244014],[65,0.07291474306406663],[66,0.009612911251332434],[67,0.00018255917046010038]]},
   {"id":"lsst.y","svoFilterId":"LSST/LSSTv19.y","instrument":"rubin_lsstcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.973259,"pivotWavelengthUm":0.975052,"zeroPoint":null,"skyMagArcsec2":18.61,"weights":[[60,0.00024234534035944471],[61,0.045943351214569314],[62,0.2972323557714348],[63,0.3488714000822084],[64,0.2222126806806688],[65,0.0755260502560921],[66,0.009788822590873198],[67,0.0001829940637938026]]},
-  {"id":"hsc.y","svoFilterId":"Subaru/HSC.Y","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.975962,"pivotWavelengthUm":0.977507,"zeroPoint":null,"psfFwhmArcsec":0.68,"weights":[[60,0.00006301864382898241],[61,0.018242485550267737],[62,0.2717372869906342],[63,0.3948630595860219],[64,0.23874990649680797],[65,0.0695687727636119],[66,0.006774859895980529],[67,6.10072846937334e-7]]},
-  {"id":"decam.y","svoFilterId":"CTIO/DECam.Y","instrument":"ctio_blanco_decam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.988645,"pivotWavelengthUm":0.989611,"zeroPoint":null,"psfFwhmArcsec":0.9,"weights":[[61,0.00012143519128494525],[62,0.11011417866538804],[63,0.45626305797456024],[64,0.32587905256118266],[65,0.10031663963725762],[66,0.007305635970326543]]},
-  {"id":"vista.y","svoFilterId":"Paranal/VISTA.Y","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.019644,"pivotWavelengthUm":1.021071,"zeroPoint":25.68,"weights":[[61,0.00007730337300436631],[62,0.008039719545684047],[63,0.18946925495221736],[64,0.3753867670943849],[65,0.3480422251217864],[66,0.07783289239327949],[67,0.0011465600462728118],[68,0.000005277473370707199]]},
-  {"id":"ukidss.y","svoFilterId":"UKIRT/UKIDSS.Y","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.0305,"pivotWavelengthUm":1.031407,"zeroPoint":null,"weights":[[62,0.0007909847264812401],[63,0.12816556000379253],[64,0.3378075939047615],[65,0.3609366319714533],[66,0.16986670790538896],[67,0.0024325214881223394]]},
+  {"id":"hsc.y","svoFilterId":"Subaru/HSC.Y","instrument":"subaru_hsc","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.975962,"pivotWavelengthUm":0.977507,"zeroPoint":null,"skyMagArcsec2":18.6,"psfFwhmArcsec":0.68,"weights":[[60,0.00006301864382898241],[61,0.018242485550267737],[62,0.2717372869906342],[63,0.3948630595860219],[64,0.23874990649680797],[65,0.0695687727636119],[66,0.006774859895980529],[67,6.10072846937334e-7]]},
+  {"id":"decam.y","svoFilterId":"CTIO/DECam.Y","instrument":"ctio_blanco_decam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":0.988645,"pivotWavelengthUm":0.989611,"zeroPoint":null,"skyMagArcsec2":18,"psfFwhmArcsec":0.9,"weights":[[61,0.00012143519128494525],[62,0.11011417866538804],[63,0.45626305797456024],[64,0.32587905256118266],[65,0.10031663963725762],[66,0.007305635970326543]]},
+  {"id":"vista.y","svoFilterId":"Paranal/VISTA.Y","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.019644,"pivotWavelengthUm":1.021071,"zeroPoint":25.68,"skyMagArcsec2":17.9,"weights":[[61,0.00007730337300436631],[62,0.008039719545684047],[63,0.18946925495221736],[64,0.3753867670943849],[65,0.3480422251217864],[66,0.07783289239327949],[67,0.0011465600462728118],[68,0.000005277473370707199]]},
+  {"id":"ukidss.y","svoFilterId":"UKIRT/UKIDSS.Y","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.0305,"pivotWavelengthUm":1.031407,"zeroPoint":null,"skyMagArcsec2":17.9,"weights":[[62,0.0007909847264812401],[63,0.12816556000379253],[64,0.3378075939047615],[65,0.3609366319714533],[66,0.16986670790538896],[67,0.0024325214881223394]]},
   {"id":"hst.wfc3.f105w","svoFilterId":"HST/WFC3_IR.F105W","instrument":"hst_wfc3_ir","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.043083,"pivotWavelengthUm":1.055025,"zeroPoint":26.266,"weights":[[59,0.0000012260173309463179],[60,0.0005034931136986082],[61,0.05562846414114469],[62,0.11479243959210142],[63,0.12106379796809467],[64,0.12511881836234873],[65,0.1325094671634609],[66,0.1354784502020369],[67,0.13573735451806612],[68,0.1353481296915706],[69,0.04378917608161736],[70,0.00002918314852905692]]},
   {"id":"roman.wfi.f106","svoFilterId":"Roman/WFI.F106","instrument":"roman_wfi","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":1.046504,"pivotWavelengthUm":1.056652,"zeroPoint":26.46065362928786,"psfFwhmArcsec":0.087,"weights":[[60,0.00004557170884263365],[61,0.016151340557601205],[62,0.10807548046850585],[63,0.14360246391979867],[64,0.1434413436054601],[65,0.14269172893700177],[66,0.14320972740148688],[67,0.14333524023172223],[68,0.12562081913267806],[69,0.03348173037253096],[70,0.0003445536643716539]]},
   {"id":"euclid.nisp.y","svoFilterId":"Euclid/NISP.Y","instrument":"euclid_nisp_p","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.06886,"pivotWavelengthUm":1.078539,"zeroPoint":24.95,"skyMagArcsec2":22.1,"psfFwhmArcsec":0.35,"weights":[[61,8.906301918594515e-7],[62,0.035506514916787704],[63,0.13969460306928044],[64,0.1484932018348688],[65,0.1479565306719986],[66,0.1463394756630902],[67,0.14605616936692345],[68,0.14761453856855938],[69,0.08714103197219074],[70,0.0011970433061087523]]},
   {"id":"hst.wfc3.f110w","svoFilterId":"HST/WFC3_IR.F110W","instrument":"hst_wfc3_ir","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.120052,"pivotWavelengthUm":1.153446,"zeroPoint":26.822,"psfFwhmArcsec":0.13,"weights":[[59,3.682634466760904e-7],[60,0.002975449808259955],[61,0.04339001045119492],[62,0.06739920118107671],[63,0.0722068979546823],[64,0.0748977965012307],[65,0.07967482824991273],[66,0.08240898106796644],[67,0.08355351973196967],[68,0.08563794950126422],[69,0.08787146138765951],[70,0.08986681408956144],[71,0.09094106722754705],[72,0.08887902450969419],[73,0.04962511271076251],[74,0.0006715173637710332]]},
   {"id":"jwst.nircam.f115w","svoFilterId":"JWST/NIRCam2025.F115W","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.143159,"pivotWavelengthUm":1.154078,"zeroPoint":27.572274828679287,"psfFwhmArcsec":0.04,"weights":[[63,0.0011199723619366932],[64,0.06290725754885959],[65,0.12731196416517276],[66,0.1300831965554136],[67,0.14193823776617448],[68,0.16161766892740836],[69,0.1673197720170517],[70,0.16712825270409737],[71,0.04050014338093366],[72,0.0000735345729517049]]},
   {"id":"jwst.nircam_v2022.f115w","svoFilterId":"JWST/NIRCam.F115W","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.143362,"pivotWavelengthUm":1.154261,"zeroPoint":null,"psfFwhmArcsec":0.04,"weights":[[63,0.0011114226768272055],[64,0.06254512073330644],[65,0.12663527831983531],[66,0.12989380966376413],[67,0.1421902715451168],[68,0.1617416960001511],[69,0.16795065958980845],[70,0.16742003572397182],[71,0.04043351220330132],[72,0.000078193543917246]]},
-  {"id":"2mass.j","svoFilterId":"2MASS/2MASS.J","instrument":"twomass_camera","throughputKind":"relative_normalised_peak1","response":"photon","effectiveWavelengthUm":1.235,"pivotWavelengthUm":1.239309,"zeroPoint":null,"weights":[[65,0.00009072721140961944],[66,0.017936522608867276],[67,0.0796020709644745],[68,0.15248034240761993],[69,0.2091361033946792],[70,0.22443537184873022],[71,0.20220928176678818],[72,0.11070270294865893],[73,0.003096626437437522],[74,0.0003102504113345924]]},
+  {"id":"2mass.j","svoFilterId":"2MASS/2MASS.J","instrument":"twomass_camera","throughputKind":"relative_normalised_peak1","response":"photon","effectiveWavelengthUm":1.235,"pivotWavelengthUm":1.239309,"zeroPoint":null,"skyMagArcsec2":16.8,"weights":[[65,0.00009072721140961944],[66,0.017936522608867276],[67,0.0796020709644745],[68,0.15248034240761993],[69,0.2091361033946792],[70,0.22443537184873022],[71,0.20220928176678818],[72,0.11070270294865893],[73,0.003096626437437522],[74,0.0003102504113345924]]},
   {"id":"hst.wfc3.f125w","svoFilterId":"HST/WFC3_IR.F125W","instrument":"hst_wfc3_ir","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.236355,"pivotWavelengthUm":1.248607,"zeroPoint":26.229,"weights":[[65,0.0000198224486096584],[66,0.03128875642262754],[67,0.13118591857144452],[68,0.1446496091720512],[69,0.1485946089456426],[70,0.1522639322656877],[71,0.15358118862281245],[72,0.15298215334385648],[73,0.08448923226484142],[74,0.0009447779424262929]]},
-  {"id":"ukidss.j","svoFilterId":"UKIRT/UKIDSS.J","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.2483,"pivotWavelengthUm":1.250118,"zeroPoint":null,"weights":[[67,0.0017399593066870613],[68,0.12135902708812998],[69,0.26085577173802],[70,0.2834270599252523],[71,0.26873582598162],[72,0.0638358060234156],[73,0.00004654993687512264]]},
-  {"id":"vista.j","svoFilterId":"Paranal/VISTA.J","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.248104,"pivotWavelengthUm":1.252525,"zeroPoint":26.290000000000003,"weights":[[66,1.708677494709181e-7],[67,0.002439429236954637],[68,0.1267961976086955],[69,0.25587820323444915],[70,0.26209186989497457],[71,0.2545431966142393],[72,0.09733188423564539],[73,0.0009153465427317474],[74,0.0000037017645602054665]]},
+  {"id":"ukidss.j","svoFilterId":"UKIRT/UKIDSS.J","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.2483,"pivotWavelengthUm":1.250118,"zeroPoint":null,"skyMagArcsec2":17,"weights":[[67,0.0017399593066870613],[68,0.12135902708812998],[69,0.26085577173802],[70,0.2834270599252523],[71,0.26873582598162],[72,0.0638358060234156],[73,0.00004654993687512264]]},
+  {"id":"vista.j","svoFilterId":"Paranal/VISTA.J","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.248104,"pivotWavelengthUm":1.252525,"zeroPoint":26.290000000000003,"skyMagArcsec2":17.4,"weights":[[66,1.708677494709181e-7],[67,0.002439429236954637],[68,0.1267961976086955],[69,0.25587820323444915],[70,0.26209186989497457],[71,0.2545431966142393],[72,0.09733188423564539],[73,0.0009153465427317474],[74,0.0000037017645602054665]]},
   {"id":"roman.wfi.f129","svoFilterId":"Roman/WFI.F129","instrument":"roman_wfi","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":1.275999,"pivotWavelengthUm":1.290134,"zeroPoint":26.476713629304484,"psfFwhmArcsec":0.106,"weights":[[65,7.886741914864144e-8],[66,0.0016260996180558352],[67,0.05481160679802],[68,0.13437003257708494],[69,0.1428271593110651],[70,0.143577227567306],[71,0.14396111890253016],[72,0.14435923298220515],[73,0.14342860638300148],[74,0.08467397130403215],[75,0.006362334774218455],[76,0.0000025309150615827477]]},
   {"id":"euclid.nisp.j","svoFilterId":"Euclid/NISP.J","instrument":"euclid_nisp_p","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.342262,"pivotWavelengthUm":1.362063,"zeroPoint":25.19,"skyMagArcsec2":22.2,"psfFwhmArcsec":0.34,"weights":[[67,0.00012721276425988438],[68,0.057351917028510634],[69,0.12172593797308927],[70,0.12304534774539423],[71,0.1234201610267012],[72,0.12428713314641865],[73,0.12307899258879366],[74,0.12200897378039434],[75,0.12156317743635986],[76,0.08074045745906734],[77,0.002650689051010899]]},
   {"id":"hst.wfc3.f140w","svoFilterId":"HST/WFC3_IR.F140W","instrument":"hst_wfc3_ir","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.373466,"pivotWavelengthUm":1.392321,"zeroPoint":26.454,"psfFwhmArcsec":0.141,"weights":[[67,0.000009635661322130997],[68,0.003378761478424976],[69,0.08528812104392883],[70,0.125988063594019],[71,0.12849105396630356],[72,0.12862753291129847],[73,0.1267007607118282],[74,0.129049134197826],[75,0.12794957720820277],[76,0.11573036674519495],[77,0.028773697100988933],[78,0.000013295380662105999]]},
@@ -3462,11 +3555,11 @@ export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
   {"id":"roman.wfi.f158","svoFilterId":"Roman/WFI.F158","instrument":"roman_wfi","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":1.557783,"pivotWavelengthUm":1.574867,"zeroPoint":26.511236818108564,"psfFwhmArcsec":0.128,"weights":[[71,0.00004165928355526559],[72,0.014861057930363603],[73,0.10380472474093384],[74,0.14092901793434318],[75,0.1420012896139116],[76,0.14284553663164273],[77,0.1444756586593352],[78,0.1462507116509045],[79,0.12955203153482509],[80,0.03486972117593564],[81,0.0003685908442494647]]},
   {"id":"jwst.nircam.f162m","svoFilterId":"JWST/NIRCam2025.F162M","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.624308,"pivotWavelengthUm":1.627222,"zeroPoint":27.100664817623517,"psfFwhmArcsec":0.055,"weights":[[74,0.0000032513964675603067],[75,0.01835891800839766],[76,0.24572802848823633],[77,0.33585266687904974],[78,0.3184904598551546],[79,0.08140163360916378],[80,0.00016504176353034195]]},
   {"id":"jwst.nircam_v2022.f162m","svoFilterId":"JWST/NIRCam.F162M","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.624333,"pivotWavelengthUm":1.627247,"zeroPoint":null,"psfFwhmArcsec":0.055,"weights":[[74,0.000006713957644150372],[75,0.01844679331771398],[76,0.2453653150912034],[77,0.33576662466091467],[78,0.3189660059391525],[79,0.08127160717134993],[80,0.00017693986202134136]]},
-  {"id":"ukidss.h","svoFilterId":"UKIRT/UKIDSS.H","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.6313,"pivotWavelengthUm":1.635434,"zeroPoint":null,"weights":[[74,0.011021298139820621],[75,0.12896044414301835],[76,0.19943007619121803],[77,0.20697931564409208],[78,0.20092673760773413],[79,0.18120497668016006],[80,0.07014296904765072],[81,0.0013341825463062066]]},
-  {"id":"vista.h","svoFilterId":"Paranal/VISTA.H","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.634774,"pivotWavelengthUm":1.643275,"zeroPoint":26.83,"weights":[[73,0.00002097692438292204],[74,0.0037325426099091515],[75,0.10959739432861093],[76,0.19767304523337276],[77,0.20070426829725915],[78,0.20685011372688908],[79,0.2003849822757112],[80,0.07975107402419529],[81,0.001285520771412399],[82,8.18082571414779e-8]]},
+  {"id":"ukidss.h","svoFilterId":"UKIRT/UKIDSS.H","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.6313,"pivotWavelengthUm":1.635434,"zeroPoint":null,"skyMagArcsec2":15.6,"weights":[[74,0.011021298139820621],[75,0.12896044414301835],[76,0.19943007619121803],[77,0.20697931564409208],[78,0.20092673760773413],[79,0.18120497668016006],[80,0.07014296904765072],[81,0.0013341825463062066]]},
+  {"id":"vista.h","svoFilterId":"Paranal/VISTA.H","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":1.634774,"pivotWavelengthUm":1.643275,"zeroPoint":26.83,"skyMagArcsec2":15.8,"weights":[[73,0.00002097692438292204],[74,0.0037325426099091515],[75,0.10959739432861093],[76,0.19767304523337276],[77,0.20070426829725915],[78,0.20685011372688908],[79,0.2003849822757112],[80,0.07975107402419529],[81,0.001285520771412399],[82,8.18082571414779e-8]]},
   {"id":"jwst.nircam.f164n","svoFilterId":"JWST/NIRCam2025.F164N","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.644589,"pivotWavelengthUm":1.644508,"zeroPoint":24.60428861322438,"psfFwhmArcsec":0.056,"weights":[[76,0.0000022684339975940498],[77,0.4825548914930821],[78,0.5174330109642984],[79,0.00000982910862181212]]},
   {"id":"jwst.nircam_v2022.f164n","svoFilterId":"JWST/NIRCam.F164N","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.644618,"pivotWavelengthUm":1.644536,"zeroPoint":null,"psfFwhmArcsec":0.056,"weights":[[76,0.00000485207490080767],[77,0.4820798644141395],[78,0.5178996288595193],[79,0.00001565465144036642]]},
-  {"id":"2mass.h","svoFilterId":"2MASS/2MASS.H","instrument":"twomass_camera","throughputKind":"relative_normalised_peak1","response":"photon","effectiveWavelengthUm":1.662,"pivotWavelengthUm":1.649495,"zeroPoint":null,"weights":[[73,0.00000786275064412552],[74,0.0012190313179034512],[75,0.06496952756208023],[76,0.19945943421256496],[77,0.21925867277555292],[78,0.2283549326522905],[79,0.21584412810549083],[80,0.07028790863701982],[81,0.0005985019864532262]]},
+  {"id":"2mass.h","svoFilterId":"2MASS/2MASS.H","instrument":"twomass_camera","throughputKind":"relative_normalised_peak1","response":"photon","effectiveWavelengthUm":1.662,"pivotWavelengthUm":1.649495,"zeroPoint":null,"skyMagArcsec2":15.8,"weights":[[73,0.00000786275064412552],[74,0.0012190313179034512],[75,0.06496952756208023],[76,0.19945943421256496],[77,0.21925867277555292],[78,0.2283549326522905],[79,0.21584412810549083],[80,0.07028790863701982],[81,0.0005985019864532262]]},
   {"id":"jwst.nircam_v2022.f150w2","svoFilterId":"JWST/NIRCam.F150W2","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.479371,"pivotWavelengthUm":1.659211,"zeroPoint":null,"psfFwhmArcsec":0.045,"weights":[[61,0.000014517232374887578],[62,0.0001620514387916141],[63,0.0028985544769959517],[64,0.022543553074828186],[65,0.0330025980620903],[66,0.035145703249505646],[67,0.03685162206428132],[68,0.036414942461353864],[69,0.033301799701467696],[70,0.04041294204004057],[71,0.04116566225198165],[72,0.04208245442858857],[73,0.041493416504980854],[74,0.035137484522701004],[75,0.04394751768025836],[76,0.04635187050513224],[77,0.04668209679897816],[78,0.04712528231283138],[79,0.04755987648849439],[80,0.04817580547853196],[81,0.04841992140142758],[82,0.04864682967814554],[83,0.04895600454547088],[84,0.049078380365073754],[85,0.04751995752621083],[86,0.04131983871722831],[87,0.03208047430703618],[88,0.003507498790776458],[89,0.0000013438944219589763]]},
   {"id":"jwst.nircam.f150w2","svoFilterId":"JWST/NIRCam2025.F150W2","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.484094,"pivotWavelengthUm":1.672016,"zeroPoint":29.282807112130094,"psfFwhmArcsec":0.045,"weights":[[58,0.00000858430560858103],[59,0.00008038318399012635],[60,0.00009485964385647937],[61,0.00008969701795647332],[62,0.00016992221951599536],[63,0.002901814782467243],[64,0.022573842666044296],[65,0.03298947806693718],[66,0.03493344666563103],[67,0.03646511802594336],[68,0.036018707067661256],[69,0.03283243428194809],[70,0.03991901826184502],[71,0.04054067587972047],[72,0.04144573827992669],[73,0.04082084036975002],[74,0.03457079387068421],[75,0.043272443777913935],[76,0.045814637582121634],[77,0.04611316404402164],[78,0.04637513010124461],[79,0.04671029199317357],[80,0.04724841660373705],[81,0.04741799868769693],[82,0.0471898384834644],[83,0.04696982307838692],[84,0.04675611967780269],[85,0.04470069847812767],[86,0.038826029304345255],[87,0.04261996205386165],[88,0.013530091544615427]]},
   {"id":"euclid.nisp.h","svoFilterId":"Euclid/NISP.H","instrument":"euclid_nisp_p","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":1.741063,"pivotWavelengthUm":1.76488,"zeroPoint":25.11,"skyMagArcsec2":22.3,"psfFwhmArcsec":0.35,"weights":[[74,0.0000045347861151392945],[75,0.026565357251722075],[76,0.11813361248311521],[77,0.12711051473404913],[78,0.12707997780389516],[79,0.1275675948439068],[80,0.1278737249033823],[81,0.12834032885778923],[82,0.1261269664461399],[83,0.08718526721997791],[84,0.004012120669907114]]},
@@ -3482,9 +3575,9 @@ export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
   {"id":"jwst.nircam.f212n","svoFilterId":"JWST/NIRCam2025.F212N","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":2.121117,"pivotWavelengthUm":2.121242,"zeroPoint":24.76930112173326,"psfFwhmArcsec":0.072,"weights":[[84,0.4346497934149469],[85,0.5653433494945608],[86,0.000006857090492150929]]},
   {"id":"jwst.nircam_v2022.f212n","svoFilterId":"JWST/NIRCam.F212N","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":2.121193,"pivotWavelengthUm":2.121318,"zeroPoint":null,"psfFwhmArcsec":0.072,"weights":[[84,0.43366377397783007],[85,0.5663246082389682],[86,0.000011617783201695171]]},
   {"id":"roman.wfi.f213","svoFilterId":"Roman/WFI.F213","instrument":"roman_wfi","throughputKind":"effective_area_m2","response":"photon","effectiveWavelengthUm":2.111687,"pivotWavelengthUm":2.122996,"zeroPoint":26.016416755688283,"psfFwhmArcsec":0.169,"weights":[[81,0.0015876046332041255],[82,0.07202284381820175],[83,0.20176543119636595],[84,0.2182597729141733],[85,0.22050012916115924],[86,0.20580821178640465],[87,0.07816578805996256],[88,0.0018902184305283275]]},
-  {"id":"vista.ks","svoFilterId":"Paranal/VISTA.Ks","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":2.143542,"pivotWavelengthUm":2.152167,"zeroPoint":26.46,"weights":[[81,0.00003159406483226108],[82,0.011311532446037716],[83,0.13113518019029305],[84,0.23900158023739726],[85,0.26468831235574086],[86,0.2551131407581124],[87,0.09675210308633796],[88,0.001961852921768361],[89,0.0000047039394800908215]]},
-  {"id":"2mass.ks","svoFilterId":"2MASS/2MASS.Ks","instrument":"twomass_camera","throughputKind":"relative_normalised_peak1","response":"photon","effectiveWavelengthUm":2.159,"pivotWavelengthUm":2.163861,"zeroPoint":null,"weights":[[82,0.0060331737606767865],[83,0.10048824764495722],[84,0.2250315401039884],[85,0.2704936161351892],[86,0.28102192011976995],[87,0.11530615128604518],[88,0.0016253509493732703]]},
-  {"id":"ukidss.k","svoFilterId":"UKIRT/UKIDSS.K","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":2.201,"pivotWavelengthUm":2.205835,"zeroPoint":null,"weights":[[82,0.001699525649483717],[83,0.05419272377971541],[84,0.1916308820759067],[85,0.23103986736910737],[86,0.23222546345057307],[87,0.20814936198613476],[88,0.07968252540373992],[89,0.0013796502853390294]]},
+  {"id":"vista.ks","svoFilterId":"Paranal/VISTA.Ks","instrument":"vista_vircam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":2.143542,"pivotWavelengthUm":2.152167,"zeroPoint":26.46,"skyMagArcsec2":14.8,"weights":[[81,0.00003159406483226108],[82,0.011311532446037716],[83,0.13113518019029305],[84,0.23900158023739726],[85,0.26468831235574086],[86,0.2551131407581124],[87,0.09675210308633796],[88,0.001961852921768361],[89,0.0000047039394800908215]]},
+  {"id":"2mass.ks","svoFilterId":"2MASS/2MASS.Ks","instrument":"twomass_camera","throughputKind":"relative_normalised_peak1","response":"photon","effectiveWavelengthUm":2.159,"pivotWavelengthUm":2.163861,"zeroPoint":null,"skyMagArcsec2":15.2,"weights":[[82,0.0060331737606767865],[83,0.10048824764495722],[84,0.2250315401039884],[85,0.2704936161351892],[86,0.28102192011976995],[87,0.11530615128604518],[88,0.0016253509493732703]]},
+  {"id":"ukidss.k","svoFilterId":"UKIRT/UKIDSS.K","instrument":"ukirt_wfcam","throughputKind":"system_incl_atmosphere","response":"photon","effectiveWavelengthUm":2.201,"pivotWavelengthUm":2.205835,"zeroPoint":null,"skyMagArcsec2":14.9,"weights":[[82,0.001699525649483717],[83,0.05419272377971541],[84,0.1916308820759067],[85,0.23103986736910737],[86,0.23222546345057307],[87,0.20814936198613476],[88,0.07968252540373992],[89,0.0013796502853390294]]},
   {"id":"jwst.nircam.f250m","svoFilterId":"JWST/NIRCam2025.F250M","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":2.500461,"pivotWavelengthUm":2.503123,"zeroPoint":26.540874624863765,"psfFwhmArcsec":0.085,"weights":[[87,0.00007719437054283525],[88,0.19114889945216482],[89,0.487187358830254],[90,0.3142583333225363],[91,0.007328214024502263]]},
   {"id":"jwst.nircam_v2022.f250m","svoFilterId":"JWST/NIRCam.F250M","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":2.50058,"pivotWavelengthUm":2.503233,"zeroPoint":null,"psfFwhmArcsec":0.085,"weights":[[87,0.00007898144806680052],[88,0.1899640284772515],[89,0.4883104273988015],[90,0.3143023167240417],[91,0.007344245951838646]]},
   {"id":"jwst.nircam_v2022.f277w","svoFilterId":"JWST/NIRCam.F277W","instrument":"jwst_nircam","throughputKind":"system_no_atmosphere","response":"photon","effectiveWavelengthUm":2.727858,"pivotWavelengthUm":2.76174,"zeroPoint":null,"psfFwhmArcsec":0.092,"weights":[[87,0.0005232225996741873],[88,0.05005942290627604],[89,0.13228332475208468],[90,0.14221500188582367],[91,0.14482481278565013],[92,0.14475224488590313],[93,0.14293570080315865],[94,0.1326120095953986],[95,0.09824455820519762],[96,0.011453510467903077],[97,0.0000961911129303617]]},
@@ -4043,6 +4136,7 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "luptonQ": 8,
     "description": "VERIFIED legacypipe sdss_rgb: nanomaggies; scales g 6.0->B, r 3.4->G, z 2.2->R; img'=max(0,img*scale+0.03); I=mean(img'); f=asinh(20 I)/sqrt(20); plane=clip(img'*f/I,0,1). North: bass.g/bass.r/mzls.z.",
     "label": "DESI Legacy grz",
+    "noiseFootprint": 0.8,
     "stretch": "sdss_rgb",
     "id": "legacy_grz",
     "camera": "decals_decam",
@@ -4105,6 +4199,7 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "luptonQ": 8,
     "description": "VERIFIED PS1 cutout colour image maps y->R, i->G, g->B; stretch undocumented",
     "label": "Pan-STARRS gri",
+    "noiseFootprint": 1.6,
     "id": "ps1_gri",
     "camera": "ps1_gpc1",
     "bandIds": [

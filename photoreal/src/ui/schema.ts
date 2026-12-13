@@ -350,7 +350,7 @@ export function createSchema(session: RendererSession, actions: {
     help: 'Seconds per exposure in each band.',
     read: () => obs.exposureTimeSec ?? effectiveInstrument().exposureTimeSec});
   // ACS Instrument Handbook §7.6. Gain 2 is the calibrated setting.
-  o('gainEPerAdu','Gain',{unit:'e⁻/ADU',visibleWhen:()=>!onFilm() && instrument().presetId==='hst_acs' && obs.exposureProgram==='M',
+  o('gainEPerAdu','Gain',{unit:'e⁻/ADU',visibleWhen:()=>!onFilm() && !!instrument().selectableGain && obs.exposureProgram==='M',
     options:{'0.5':.5,'1':1,'1.4':1.4,'2 (calibrated)':2},read:()=>obs.gainEPerAdu ?? 2});
   o('iso','ISO',{range:[100,102400,1],deviceRange:()=>alexa()?[200,3200,1]:[100,102400,1], logarithmic:true,read:()=>obs.iso??(alexa()?800:100),
     visibleWhen:()=>limits().programmable && !!obs.exposureProgram && obs.exposureProgram!=='Auto'});

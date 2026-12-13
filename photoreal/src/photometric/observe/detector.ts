@@ -1,4 +1,3 @@
-import { PHYSICAL_CAMERA_PRESETS } from '../generated/config';
 import { ARCSEC_PER_RAD, galaxyScale, renderGrid, SCENE_RD } from '../scene/units';
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
@@ -46,7 +45,7 @@ export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcse
     focalLengthM: focalPx * cam.pixelSizeUm * 1e-6,
     qeBands: obs.exposureProgram ? [.35,.35,.35] : cam.qeBands,
     apertureDiameterM: obs.apertureDiameterM ?? (obs.exposureProgram ? Math.min(2.4, pupil) : pupil),
-    exposureTimeSec: obs.exposureTimeSec ?? (obs.exposureProgram ? 1 : 4096) * PHYSICAL_CAMERA_PRESETS.ideal_space.exposureTimeSec,
+    exposureTimeSec: obs.exposureTimeSec ?? (obs.exposureProgram ? 1 : 4096) * cam.exposureTimeSec,
   };
 }
 
@@ -65,7 +64,7 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   out[19] = cam.detectorType === 'mcp' || cam.detectorType === 'ideal' ? 0 : cam.fullWellElectrons;
   out[23] = cam.readNoiseElectrons;
   // pixel_flux returns a mean. Convert it to integrated native flux once.
-  out[4] = Number(cam.presetId === 'ideal_space');
+  out[4] = Number(!!cam.virtualCamera);
   const pitch = out[4] ? 1 : scale / renderGrid(params, camera, obs).pixelScaleArcsec;
   out.set([pitch, pitch ** 2, cam.gainEPerAdu, n], 24);
   new Uint32Array(out.buffer, out.byteOffset)[32] = frame;

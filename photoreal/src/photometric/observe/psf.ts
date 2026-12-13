@@ -5,6 +5,7 @@ import {
   fft2dInPlace,
   realTransfer,
   type PhysicalCameraConfig,
+  type PixelResponseTable,
 } from '../camera-optics';
 import type { TelescopePreset } from './telescope';
 
@@ -75,6 +76,86 @@ function seeing(k: Kernel, fwhm: number) {
   return { radius: n / 2, flux };
 }
 
+// Abramowitz & Stegun 7.1.26, |error| < 1.5e-7.
+function erf(x: number) {
+  const t = 1 / (1 + .3275911 * Math.abs(x));
+  const y = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x);
+  return Math.sign(x) * y;
+}
+
+// Central even-sided window of a fine pupil grid, keeping its cell centres.
+function crop(fine: Float32Array, side: number): Float32Array {
+  const size = Math.sqrt(fine.length);
+  if (side >= size) return fine;
+  const shift = (size >> 1) - (side >> 1), out = new Float32Array(side * side);
+  for (let y = 0; y < side; y++) out.set(fine.subarray((y + shift) * size + shift, (y + shift) * size + shift + side), y * side);
+  return out;
+}
+
+// Space blur (pointing jitter, detector diffusion): a cell-integrated
+// Gaussian applied separably to the angular PSF before pixel binning, so
+// its cost is set by the pupil grid rather than the requested pitch.
+function jitter(fine: Float32Array, sigma: number): Float32Array {
+  const size = Math.sqrt(fine.length);
+  const reach = Math.ceil(4 * sigma + 1);
+  const w = Array.from({ length: 2 * reach + 1 }, (_, i) =>
+    .5 * (erf((i - reach + .5) / (Math.SQRT2 * sigma)) - erf((i - reach - .5) / (Math.SQRT2 * sigma))));
+  const rows = new Float32Array(size * size), out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      let v = 0;
+      for (let d = Math.max(-reach, -x); d <= Math.min(reach, size - 1 - x); d++)
+        v += fine[y * size + x + d]! * w[reach - d]!;
+      rows[y * size + x] = v;
+    }
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      let v = 0;
+      for (let d = Math.max(-reach, -y); d <= Math.min(reach, size - 1 - y); d++)
+        v += rows[(y + d) * size + x]! * w[reach - d]!;
+      out[y * size + x] = v;
+    }
+  return out;
+}
+
+// Blur a fine pupil by sigma cells. A wide blur sums odd blocks of at
+// most sigma/3 cells centred on the PSF, blurs that grid and returns it
+// to the pupil cells by linear interpolation. The Gaussian gives up the
+// variance of the block and of the interpolation kernel.
+function blurPupil(fine: Float32Array, sigma: number): Float32Array {
+  const b = Math.max(1, 2 * Math.floor((sigma / 3 - 1) / 2) + 1);
+  if (b === 1) return jitter(fine, sigma);
+  const size = Math.sqrt(fine.length), m = 2 * Math.floor((size - b) / (2 * b));
+  const start = (size >> 1) - b * (m >> 1) - (b - 1) / 2;
+  const coarse = new Float32Array(m * m);
+  for (let y = 0; y < m * b; y++)
+    for (let x = 0; x < m * b; x++)
+      coarse[Math.floor(y / b) * m + Math.floor(x / b)]! += fine[(start + y) * size + start + x]! / b ** 2;
+  const blurred = jitter(coarse, Math.sqrt(sigma ** 2 - (b ** 2 - 1) / 12 - b ** 2 / 6) / b);
+  // Coarse index and weight of each pupil cell along one axis.
+  const lo = new Int32Array(size), w = new Float32Array(size);
+  for (let i = 0; i < size; i++) {
+    const u = (i - (size >> 1)) / b + (m >> 1);
+    lo[i] = Math.floor(u);
+    w[i] = u - lo[i]!;
+  }
+  const at = (y: number, x: number) => (y >= 0 && y < m && x >= 0 && x < m ? blurred[y * m + x]! : 0);
+  const rows = new Float32Array(m * size), out = new Float32Array(size * size);
+  for (let y = 0; y < m; y++)
+    for (let x = 0; x < size; x++) rows[y * size + x] = (1 - w[x]!) * at(y, lo[x]!) + w[x]! * at(y, lo[x]! + 1);
+  for (let y = 0; y < size; y++) {
+    const y0 = lo[y]!, f = w[y]!;
+    for (let x = 0; x < size; x++)
+      out[y * size + x] = (y0 >= 0 && y0 < m ? (1 - f) * rows[y0 * size + x]! : 0) +
+        (y0 + 1 >= 0 && y0 + 1 < m ? f * rows[(y0 + 1) * size + x]! : 0);
+  }
+  return out;
+}
+
+// Solved space blur per pupil and detector. It does not depend on the
+// requested pitch, so Fly and readbacks reuse it.
+const solved = new Map<string, number>();
+
 // A raised cosine has zero slope at both ends. Finish inside the
 // shortest sub-wavelength transform, before bilinear sampling sees padding.
 function windowWeight(distance: number, radius: number) {
@@ -83,27 +164,54 @@ function windowWeight(distance: number, radius: number) {
   return 0.5 + 0.5 * Math.cos((Math.PI * (distance / radius - 0.65)) / 0.35);
 }
 
+// FWHM in pixels of a sampled kernel: twice the radius of the equal-area
+// disc above half maximum, on a 4x bilinear upsampling of the centre.
+export function kernelFwhm({ flux, radius }: Kernel) {
+  const n = 2 * radius + 1, h = Math.min(radius, 12), m = 8 * h + 1;
+  const at = (x: number, y: number) => flux[(y + radius) * n + x + radius]!;
+  let peak = 0;
+  const up = new Float64Array(m * m);
+  for (let j = 0; j < m; j++)
+    for (let i = 0; i < m; i++) {
+      const x = i / 4 - h, y = j / 4 - h;
+      const x0 = Math.min(h - 1, Math.floor(x)), y0 = Math.min(h - 1, Math.floor(y));
+      const fx = x - x0, fy = y - y0;
+      const v = (1 - fx) * (1 - fy) * at(x0, y0) + fx * (1 - fy) * at(x0 + 1, y0) +
+        (1 - fx) * fy * at(x0, y0 + 1) + fx * fy * at(x0 + 1, y0 + 1);
+      up[j * m + i] = v;
+      peak = Math.max(peak, v);
+    }
+  let count = 0;
+  for (const v of up) if (v >= peak / 2) count++;
+  return 2 * Math.sqrt(count / 16 / Math.PI);
+}
+
 function diffractionRadius(camera: PhysicalCameraConfig, lambda: number, scale: number) {
   return (0.206264806247 * lambda * 128) / (camera.apertureDiameterM * scale);
 }
 
-// ACS Instrument Handbook §5.6.1, central WFC pixel response at 400, 550
-// and 800 nm. Interpolate the neighbour fractions, holding the endpoints
-// outside the tabulated range. The centre retains the remaining charge.
+// Linear charge sharing with the native neighbours. Interpolate the
+// tabulated side and corner fractions, holding the endpoints outside the
+// tabulated range. The centre retains the remaining charge. ACS/WFC uses
+// Instrument Handbook §5.6.1 at 400, 550 and 800 nm:
 // https://hst-docs.stsci.edu/acsihb/chapter-5-imaging/5-6-acs-point-spread-functions
-export function acsPixelResponse(um: number) {
-  const blue = Math.max(0, Math.min(1, (0.55 - um) / 0.15));
-  const red = Math.max(0, Math.min(1, (um - 0.55) / 0.25));
-  const side = 0.1 + 0.01 * blue - 0.03 * red;
-  const corner = 0.03 + 0.01 * (blue - red);
+export function pixelResponse(table: PixelResponseTable, um: number) {
+  const at = (values: readonly number[]) => {
+    const x = table.um;
+    if (um <= x[0]!) return values[0]!;
+    for (let i = 1; i < x.length; i++)
+      if (um <= x[i]!) return values[i - 1]! + (values[i]! - values[i - 1]!) * (um - x[i - 1]!) / (x[i]! - x[i - 1]!);
+    return values[values.length - 1]!;
+  };
+  const side = at(table.side), corner = at(table.corner);
   return { side, corner, centre: 1 - 4 * (side + corner) };
 }
 
 // Fold the stationary, linear part of charge collection into the effective
 // PSF before the finite-frame mass correction. This applies once to all
 // incident light, including scatter, before noise or saturation.
-function diffuseCharge(flux: Float64Array, n: number, um: number) {
-  const { centre, side, corner } = acsPixelResponse(um);
+function diffuseCharge(flux: Float64Array, n: number, table: PixelResponseTable, um: number) {
+  const { centre, side, corner } = pixelResponse(table, um);
   const out = new Float64Array((n - 2) ** 2);
   for (let y = 1; y < n - 1; y++)
     for (let x = 1; x < n - 1; x++) {
@@ -114,6 +222,14 @@ function diffuseCharge(flux: Float64Array, n: number, um: number) {
         corner * (flux[i - n - 1]! + flux[i - n + 1]! + flux[i + n - 1]! + flux[i + n + 1]!);
     }
   return out;
+}
+
+// The registered delivered FWHM of a band (survey median or flight
+// measurement), including the native pixel. Nearest registered filter.
+function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
+  return REGISTERED_BANDS.filter(b => b.instrument === camera.instrument &&
+    Math.abs(b.effectiveWavelengthUm - um) < .03 && b.psfFwhmArcsec)
+    .sort((a, b) => Math.abs(a.effectiveWavelengthUm - um) - Math.abs(b.effectiveWavelengthUm - um))[0]?.psfFwhmArcsec;
 }
 
 export function bandKernel(
@@ -128,8 +244,10 @@ export function bandKernel(
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
-  if (camera.presetId === 'ideal_space' || (camera.presetId === 'alexa65' &&
-      .206264806247 * longest <= .1 * camera.apertureDiameterM * pixelScale)) {
+  const registered = registeredFwhm(camera, wavelengthUm);
+  const blur = registered ?? camera.seeingFwhmArcsec;
+  if (camera.virtualCamera || (.206264806247 * longest <= .1 * camera.apertureDiameterM * pixelScale &&
+      blur <= .1 * pixelScale)) {
     // At <= 0.1 px lambda/D the Airy core is inside the central pixel.
     // Integrate the ring-averaged wings (lambda/D)/(pi*r)^3 over the
     // eight neighbouring unit squares. Fold the outer tail into the core.
@@ -160,31 +278,96 @@ export function bandKernel(
   // Keep the chromatic scale of the vanes inside one shared outer disc.
   const disc = diffractionRadius(camera, wavelengthUm, pixelScale);
   const outer = diffractionRadius(camera, longest, pixelScale);
-  // GALEX resolution is set by the delay-line detector, independent of seeing.
-  const measured = camera.detectorType === 'mcp' ? REGISTERED_BANDS.find(b =>
-    b.instrument === camera.instrument && Math.abs(b.effectiveWavelengthUm - wavelengthUm) < .03)?.psfFwhmArcsec : undefined;
-  const width = (measured ?? camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2) / pixelScale;
-  const widest = Math.max(width, camera.seeingFwhmArcsec * (shortest / 0.55) ** -0.2 / pixelScale);
+  // Ground cameras add Kolmogorov seeing, space cameras a Gaussian for
+  // jitter and detector diffusion. With a registered FWHM, solve the extra
+  // width in quadrature against the optics alone on the native grid, so
+  // the delivered core matches the instrument rather than a nominal pupil.
+  const ground = camera.seeingFwhmArcsec > 0;
+  const native = computeCameraPixelScaleArcsec(camera);
+  let extra = registered ? 0 : camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2;
+  const solution = JSON.stringify([key, registered, native, ground, camera.pixelResponse,
+    camera.aureoleEnergyFrac, camera.aureoleBeta, camera.aureoleCorePx]);
+  if (registered && solved.has(solution)) extra = solved.get(solution)!;
+  else if (registered) {
+    // Measure the effective PSF (optics, aureole, native pixel box and
+    // charge sharing) at a quarter pixel, where its width varies smoothly.
+    const o = 4, cells = Math.ceil(4 * registered / step);
+    const delivered = (blur: number) => {
+      const sigma = blur / 2.354820045 / step;
+      const centre = crop(fine!, 2 * (cells + Math.ceil(4 * sigma + 1) + 2));
+      const source = blur && !ground ? blurPupil(centre, sigma) : centre;
+      const sub = integratePixels(source, o * step / native, 0, 0, o * (Math.ceil(4 * registered / native) + 4));
+      const r = sub.radius, m = 2 * r + 1;
+      const f = camera.aureoleEnergyFrac, b = camera.aureoleBeta ?? 2.45, c = o * camera.aureoleCorePx;
+      const amplitude = f > 0 ? f * (b - 1) / (Math.PI * c ** 2) / o ** 2 : 0;
+      const sum = sub.flux.reduce((a, v) => a + v, 0);
+      const incident = sub.flux.map((v, i) => (1 - f) * v / sum +
+        (amplitude ? amplitude * (1 + Math.hypot(i % m - r, Math.floor(i / m) - r) ** 2 / c ** 2) ** -b : 0));
+      // Box of one native pixel, then the native neighbours' charge sharing.
+      const box = new Float64Array(m * m), rows = new Float64Array(m * m);
+      for (let y = 0; y < m; y++)
+        for (let x = 0; x < m; x++)
+          for (let d = -o / 2; d < o / 2; d++) rows[y * m + x]! += incident[y * m + Math.min(m - 1, Math.max(0, x + d))]!;
+      for (let y = 0; y < m; y++)
+        for (let x = 0; x < m; x++)
+          for (let d = -o / 2; d < o / 2; d++) box[y * m + x]! += rows[Math.min(m - 1, Math.max(0, y + d)) * m + x]!;
+      let effective = box;
+      if (camera.pixelResponse) {
+        const { centre: w0, side, corner } = pixelResponse(camera.pixelResponse, wavelengthUm);
+        const at = (x: number, y: number) => box[Math.min(m - 1, Math.max(0, y)) * m + Math.min(m - 1, Math.max(0, x))]!;
+        effective = box.map((v, i) => {
+          const x = i % m, y = Math.floor(i / m);
+          return w0 * v + side * (at(x - o, y) + at(x + o, y) + at(x, y - o) + at(x, y + o)) +
+            corner * (at(x - o, y - o) + at(x + o, y - o) + at(x - o, y + o) + at(x + o, y + o));
+        });
+      }
+      return kernelFwhm({ radius: r, flux: effective }) * native / o;
+    };
+    extra = Math.sqrt(Math.max(0, registered ** 2 - delivered(0) ** 2));
+    // A diffraction core and its aureole do not add in quadrature. Two
+    // fixed-point steps on the native grid bring a space core to the
+    // registered width.
+    for (let i = 0; i < 2 && extra > 0 && !ground; i++)
+      extra = Math.sqrt(Math.max(0, extra ** 2 + registered ** 2 - delivered(extra) ** 2));
+    if (solved.size >= 64) solved.delete(solved.keys().next().value!);
+    solved.set(solution, extra);
+  }
+  const width = extra / pixelScale;
+  const atmosphere = ground && width > 0;
+  // Every band shares one support. A few pixels of space jitter fit inside it.
+  const bluest = ground ? registeredFwhm(camera, shortest) ?? camera.seeingFwhmArcsec * (shortest / 0.55) ** -0.2 : 0;
+  const widest = Math.max(atmosphere ? width : 0, bluest / pixelScale);
   const fraction = camera.aureoleEnergyFrac;
   const core = (camera.aureoleCorePx * computeCameraPixelScaleArcsec(camera)) / pixelScale;
-  const sdss = camera.presetId === 'sdss_2p5m';
-  const beta = sdss ? 2.49 / 2 : 2.45;
-  const limit = sdss
-    ? 480 / pixelScale
+  const beta = camera.aureoleBeta ?? 2.45;
+  const limit = camera.aureoleOuterArcsec
+    ? camera.aureoleOuterArcsec / pixelScale
     : core * Math.sqrt(Math.max(0, (fraction / 1e-5) ** (1 / (beta - 1)) - 1));
   // Leave a smooth scatter-only tail beyond the diffraction pattern.
   const support = Math.ceil(Math.max(limit, 1.25 * outer + 16 * widest, 2));
   const radius = Math.min(maxOffset, support);
   const n = 2 * radius + 1;
-  // The WFC PRF describes adjacent native pixels. A fine angular grid
-  // used to measure diffraction has no detector charge sharing.
-  const wfc = camera.presetId === 'hst_acs' && Math.abs(pixelScale / computeCameraPixelScaleArcsec(camera) - 1) < 1e-6;
-  const extent = radius + Number(wfc);
+  // The pixel response describes adjacent native pixels. A fine angular
+  // grid used to measure diffraction has no detector charge sharing.
+  const response = Math.abs(pixelScale / computeCameraPixelScaleArcsec(camera) - 1) < 1e-6
+    ? camera.pixelResponse : undefined;
+  const extent = radius + Number(!!response);
   // A well sampled seeing disc already spans six or more cells. Doubling
   // that grid again can exhaust mobile memory for a GALEX mosaic.
-  const factor = width ? Math.max(1, Math.ceil(6 / width)) : 1;
-  const reach = Math.ceil(Math.min(disc, extent + 32 * width) * factor);
-  let k = integratePixels(fine, (step * factor) / pixelScale, 0, 0, reach);
+  const factor = atmosphere ? Math.max(1, Math.ceil(6 / width)) : 1;
+  const reach = Math.ceil(Math.min(disc, extent + (atmosphere ? 32 * width : 0)) * factor);
+  // The cached pupil stays unblurred; the jitter applies to a copy.
+  // The blurred pupil shares the pupil cache, so changing pitch reuses it.
+  let source = fine;
+  if (width && !atmosphere) {
+    const blurKey = key + '|' + extra;
+    source = pupils?.get(blurKey) ?? blurPupil(fine, extra / 2.354820045 / step);
+    if (pupils && !pupils.has(blurKey)) {
+      if (pupils.size >= 8) pupils.delete(pupils.keys().next().value!);
+      pupils.set(blurKey, source);
+    }
+  }
+  let k = integratePixels(source, (step * factor) / pixelScale, 0, 0, reach);
   for (let y = -k.radius; y <= k.radius; y++)
     for (let x = -k.radius; x <= k.radius; x++)
       k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]! *= windowWeight(
@@ -192,7 +375,7 @@ export function bandKernel(
         disc * factor,
       );
   normalise(k);
-  if (width) {
+  if (atmosphere) {
     // Apply seeing above detector Nyquist to avoid alternating sidelobes.
     const blurred = seeing(k, width * factor);
     k = integratePixels(Float32Array.from(blurred.flux), 1 / factor, 0, 0, radius);
@@ -217,7 +400,7 @@ export function bandKernel(
           : 0;
       incident[(y + extent) * stride + x + extent] = halo + (1 - fraction) * pupil;
     }
-  const flux = wfc ? diffuseCharge(incident, stride, wavelengthUm) : incident;
+  const flux = response ? diffuseCharge(incident, stride, response, wavelengthUm) : incident;
   for (let y = -radius; y <= radius; y++)
     for (let x = -radius; x <= radius; x++)
       flux[(y + radius) * n + x + radius]! *= windowWeight(Math.hypot(x, y), support);

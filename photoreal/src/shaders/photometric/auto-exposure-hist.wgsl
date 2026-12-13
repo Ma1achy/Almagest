@@ -21,9 +21,12 @@ struct AutoExposureUniform {
   cfg2: vec4<f32>,
   // x = spot_cx_px, y = spot_cy_px, z = spot_radius_px, w = reset_snap (1 = immediate)
   cfg3: vec4<f32>,
-  response: vec4f, // xyz native well fractions per nMgy/s, w timing table
+  response: vec4f, // xyz native well fractions per nMgy/s, w frame time the flight software skips
   sky: vec4f,      // xyz background well fractions/s, w stack limit
   timing: vec4f,   // frame interval, read overhead, preferred duration, reads
+  // Survey programs: a menu of up to eight frame times (zero = unused).
+  // Photographic programs: times.xy is the lens body's exposure index range.
+  times: array<vec4f, 2>,
 
 }
 
@@ -170,12 +173,12 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       }
       let frame = u_ae.timing.x;
       t = max(shortest,floor(min(dose,longest)/frame)*frame);
-      if (u_ae.response.w==1. && abs(t-.6)<.01) { t=.5; }
-      if (u_ae.response.w==2.) {
-        let times=array<f32,8>(.4,2.,6.,12.,30.,100.,200.,400.);
-        t=.4;
+      if (u_ae.response.w>0. && abs(t-u_ae.response.w)<.01) { t=max(shortest,t-frame); }
+      if (u_ae.times[0].x>0.) {
+        t=u_ae.times[0].x;
         for (var i=1u; i<8u; i++) {
-          if (times[i]<=dose) { t=times[i]; }
+          let menu=u_ae.times[i/4u][i%4u];
+          if (menu>0. && menu<=dose) { t=menu; }
         }
       }
       n = clamp(n*sqrt(t/dose),n,u_ae.cfg0.w);
@@ -213,7 +216,6 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     if (u_ae.cfg3.w==0. && auto_exp_state[2]>0.) {
       L = exp2(mix(log2(auto_exp_state[2]),log2(L),1.-exp(-u_ae.cfg1.x/u_ae.cfg1.y)));
     }
-    let cinema = u_ae.response.w==1.;
     let base = u_ae.cfg2.x;
     var N = base;
     var t = u_ae.cfg2.y;
@@ -228,7 +230,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
         N = clamp(sqrt(rate*preferred),u_ae.cfg0.z,u_ae.cfg0.w);
       }
       if (program != 5.) { t = clamp(N*N/rate,u_ae.cfg2.w,u_ae.cfg1.z); }
-      if (program == 2.) { iso = clamp(12.5*N*N/(L*t),select(100.,200.,cinema),select(102400.,3200.,cinema)); }
+      if (program == 2.) { iso = clamp(12.5*N*N/(L*t),u_ae.times[0].x,u_ae.times[0].y); }
     }
     auto_exp_state[0]=t;
     auto_exp_state[1]=N;
