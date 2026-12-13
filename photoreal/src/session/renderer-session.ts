@@ -234,6 +234,14 @@ export class RendererSession {
   ): void {
     const { params, camera, obs } = this;
     this.timelinePlaying = false;
+    // A scenario that is itself the Milky Way turns off the Earth-foreground
+    // sky layers. The next scenario gets them back unless it sets them too.
+    const sky = makeDefaultObs();
+    for (const key of ['enableForegroundStars', 'cirrusStrength'] as const) {
+      if (this.activeScenario?.obsPatch?.[key] !== undefined && specObsPatch?.[key] === undefined) {
+        Object.assign(obs, {[key]: sky[key]});
+      }
+    }
     if (scenarioId) {
       this.activeScenario = findScenario(scenarioId);
     }

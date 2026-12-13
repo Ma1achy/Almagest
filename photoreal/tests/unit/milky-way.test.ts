@@ -6,7 +6,7 @@ import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy
 import { params as physics } from '../../src/photometric/physics/data/params';
 import { galaxyScale } from '../../src/photometric/scene/units';
 import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
-import { defaultSessionState } from '../../src/session/renderer-session';
+import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 
 const mw = findScenario('milky_way');
 const p = mw.params;
@@ -88,5 +88,18 @@ describe('Milky Way scenario', () => {
     // TODO(milky-way): the engine's xCOLD GASS split gives H2/HI near 0.55;
     // Heyer & Dame 2015 and Kalberla & Kerp 2009 give about 0.12.
     expect(phases.mH2 / phases.mHI).toBeCloseTo(.551, 2);
+  });
+
+  it('returns the foreground sky layers when another scenario follows it', () => {
+    const session: RendererSession = Object.assign(Object.create(RendererSession.prototype), defaultSessionState(640, 480),
+      {activeScenario: mw, qualityTier: 'desktop_96k'});
+    expect(session.obs.enableForegroundStars).toBe(false);
+    session.applyPreset('spiral');
+    expect(session.obs.enableForegroundStars).toBe(true);
+    expect(session.obs.cirrusStrength).toBe(defaultSessionState(640, 480, 'spiral').obs.cirrusStrength);
+    expect(session.camera.mode).toBe('orbit');
+    session.applyPreset('milky_way');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    expect(session.camera.flyPos).toEqual(SUN_POSITION);
   });
 });
