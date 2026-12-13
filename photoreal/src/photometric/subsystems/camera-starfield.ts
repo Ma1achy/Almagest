@@ -586,6 +586,7 @@ function generateBaseStars(
   // The spheroid is already fully accounted for in its MGE. Resolved
   // light comes from the remaining disc or extended halo population.
   const time = p.stellarTimeMyr ?? 0;
+  const mixing = Math.max(0, Math.min(1, p.stellarMixing ?? 0));
   const births = ctx.anchors.filter(a => a.kind === 1);
   // Many stars share a birth site. Only their individual age and offsets
   // vary, so evaluate the rotation curve just once per site.
@@ -789,7 +790,11 @@ function generateBaseStars(
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
         }
-        const zScale = inArm ? Math.max(p.thick * 0.34, 0.014) : Math.max(p.thick * 0.62, 0.018);
+        // Let associations flare into the outer stellar layer instead of
+        // tracing a thin parallel ribbon all the way to the truncation.
+        const flare = mixing * smoothstep01(1.45, 2.65, r);
+        const zScale = inArm ? Math.max(p.thick * (.34 + .39 * flare), .014)
+          : Math.max(p.thick * (.62 - .07 * mixing + .21 * flare), .018);
         z = evalDiscWarpZ(ctx, r, phi) + g2 * zScale;
 
         const [baseAge, baseZ, qGate] = evalTngStellarPopulation(

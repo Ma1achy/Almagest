@@ -83,8 +83,8 @@ export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: numb
   const length = p.kpcPerUnit && p.kpcPerUnit > 0
     ? .45 * relative + .55 * clamp(kpc / p.kpcPerUnit, .33, 1.1)
     : relative;
-  const observed = extent === undefined ? length : clamp(extent, .32, 1.1);
-  return { bar, barLen: .42 + gate * (.32 * length + .68 * observed - .42) };
+  const observed = extent === undefined ? length : clamp(extent, .28, 1.42);
+  return { bar, barLen: .42 + gate * (.13 * length + .87 * observed - .42) };
 }
 
 /**
@@ -174,6 +174,7 @@ export function fromVotesPhotometricFull(
     bulgeFlat: 0.78,
     sersicN: 2.2,
     thick: 0.1,
+    stellarMixing: 1,
     halo: 0.06,
     arms: 2,
     pitchDeg: 18,

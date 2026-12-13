@@ -378,5 +378,11 @@ covers the same panel plus 48 independent SGA targets. Run
 ### Structure round 11
 
 [Bar shapes, disc breaks, winding and fresh edits](STRUCTURE11.md)
-uses the same two panels. Run `./morphology.sh` for the paired round 10
+uses the same two panels. Run `./morphology.sh` at dbb51ad2 for the paired round 10
 and 11 captures. Use commit 7853f3b0 for the earlier round 9 and 10 pair.
+
+### Structure round 12
+
+[Bar attachments, arm segments, vertical profiles and edit latency](STRUCTURE12.md)
+uses the same split and two additional edge-on controls. Run
+`./morphology.sh` for the paired 63949c45 and round 12 captures.
