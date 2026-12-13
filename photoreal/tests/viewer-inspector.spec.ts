@@ -31,7 +31,9 @@ test('organises settings, searches hidden controls and preserves viewer actions'
 
   const physicalState = () => page.evaluate(() => {
     const {params, camera} = window.__galaxyViewer!.getState();
-    return {params, camera};
+    // Instruments change sensor and focal length while preserving the view.
+    const {deviceId, focalLength_mm, framingCrop, sensorShortMm, ...pose} = camera;
+    return {params, pose};
   });
   const sceneBefore = await physicalState();
   await controls.getByRole('button', { name: 'Observe', exact: true }).click();
@@ -39,6 +41,7 @@ test('organises settings, searches hidden controls and preserves viewer actions'
   await page.getByText('Survey view · PHANGS-inspired JWST').click();
   expect(await page.evaluate(() => window.__galaxyViewer!.getState().obs.viewSurveyMode)).toBe('jwst');
   expect(await physicalState()).toEqual(sceneBefore);
+  expect(await page.evaluate(() => window.__galaxyViewer!.getState().camera.deviceId)).toBe('jwst_nircam');
 
   await controls.getByRole('button', { name: 'Navigate', exact: true }).click();
   await controls.getByRole('button', { name: 'Fly', exact: true }).click();
@@ -157,7 +160,7 @@ test('downloads the rendered viewport with its scene and observation settings', 
   expect(metadata).toMatchObject({
     version: 1,
     viewport: { width: canvasSize[0], height: canvasSize[1] },
-    scene: { params: { seed: 70325 }, camera: { inclDeg: 44 }, obs: { enableDust: false } },
+    scene: { params: { seed: 70325 }, camera: { schema: 2, navigation: { inclDeg: 44 } }, obs: { enableDust: false } },
     render: { backend: 'webgpu', interactiveScrub: false },
     source: { mode: 'build' },
   });
@@ -207,21 +210,18 @@ test('refreshes telescope kernels on sampling changes and reuses them on an unch
       writeBuffer.apply(queue, args);
     };
 
+    // These instruments have fixed optics. Change the angular render grid
+    // directly, independently of the viewer's digital crop.
     const steps = [
-      { cameraPreset: 'sdss_2p5m', focalLengthM: 12.5 },
-      { cameraPreset: 'sdss_2p5m', focalLengthM: 6 },
-      { cameraPreset: 'sdss_2p5m', focalLengthM: 12.5 },
-      { cameraPreset: 'sdss_2p5m', focalLengthM: 20 },
-      { cameraPreset: 'hst_acs', focalLengthM: 57.6 },
-      { cameraPreset: 'hst_acs', focalLengthM: 20 },
-      { cameraPreset: 'hst_acs', focalLengthM: 20 },
+      ['sdss_2p5m', 1], ['sdss_2p5m', .5], ['sdss_2p5m', 1], ['sdss_2p5m', 2],
+      ['hst_acs', 1], ['hst_acs', 2], ['hst_acs', 2],
     ] as const;
     const kernels: Float32Array<ArrayBuffer>[] = [];
     try {
-      for (const change of steps) {
-        viewer.setObs(change);
+      for (const [cameraPreset, zoom] of steps) {
+        viewer.setObs({cameraPreset});
         const { params, camera, obs } = viewer.getState();
-        renderer.render(params, camera, obs);
+        renderer.render(params, {...camera, zoom, orbitDistance: undefined}, obs);
         const largest = [...uploads.values()].sort((a, b) => b.length - a.length)[0];
         if (largest) kernels.push(largest);
         uploads.clear();
@@ -257,12 +257,17 @@ test('edits, undoes and shares a scene with conditional settings', async ({page}
   for (const retired of ['cameraPreset','viewSurveyMode','surveyPreset','filmDevice','ccdBleed','artefactMode','enableDetectorNoise']) {
     await expect(field(retired)).toHaveCount(0);
   }
+  // The ideal photon counter has no electronic read noise.
+  await page.getByRole('button', {name:'Browse library'}).click();
+  await page.locator('.og-table button').filter({hasText:'Hubble'}).first().click();
   await page.getByRole('button', {name:'Medium',exact:true}).click();
   await field('readNoiseElectrons').fill('6');
   await page.getByRole('button', {name:'Display',exact:true}).click();
   await page.getByRole('button', {name: 'Auto', exact: true}).click();
   await expect(field('displayGainMult')).toBeHidden();
+  await page.getByRole('button', {name:'Exposure',exact:true}).click();
   await expect(field('meteringMode')).toBeVisible();
+  await page.getByRole('button', {name:'Display',exact:true}).click();
   await field('tonemapMode').selectOption('filmic_aces');
   await expect(field('luptonQ')).toBeHidden();
   await tab('galaxy');

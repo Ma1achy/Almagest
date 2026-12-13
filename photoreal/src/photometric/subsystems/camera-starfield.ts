@@ -1,3 +1,4 @@
+import { EditCache } from '../scene/edit-cache';
 import { relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
 import { localDust } from '../physics/gas/gas-field';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
@@ -32,7 +33,7 @@ import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
   SplatComponent,
-  SplatProvenance,
+  SplatProvenance, Word, packPopulationBits, packSplatFlags, packHalf2x16AsU32,
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
@@ -52,7 +53,7 @@ import {
   type ClusterNebulaAnchor,
   type GalaxyStructureContext,
 } from './galaxy-field';
-import { SplatBufferWriter } from './writer';
+import { invSoftplusF32, SplatBufferWriter } from './writer';
 
 export interface OctreeCellDebugBox {
   level: number;
@@ -484,10 +485,15 @@ const SORTED_CELL_OFFSETS_5X5X5: readonly [number, number, number][] = (() => {
 
 const EMPTY_CELL_F32 = new Float32Array(0);
 
+// Two spectral classes per four-bit component.
+const pointMeta = Uint32Array.from({length: 32}, (_, i) =>
+  packPopulationBits(i & 1, i >> 1, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
+    packSplatFlags({archetype: SplatArchetype.POINT_STAR})));
+
 // Reusable SoA scratch buffer for baseStars generation (zero 24,000-object heap churn!)
 let baseStarScratchCap = 0;
 let baseStarF32 = new Float32Array(0);
-const BASE_STAR_STRIDE = 8;
+const BASE_STAR_STRIDE = 7;
 
 // Seed-only variates survive geometry, gas and population edits. Keep
 // doubles through normalization so warm and cold catalogues pack alike.
@@ -827,7 +833,6 @@ function generateBaseStars(
     scratch[o + 4] = age;
     scratch[o + 5] = logZ;
     scratch[o + 6] = comp;
-    scratch[o + 7] = i;
     wSum += w;
   }
 
@@ -841,30 +846,20 @@ function generateBaseStars(
       const age = scratch[o + 4] ?? 9.2;
       const w = scratch[o + 3] ?? 0;
       const finalLum = w * scaleNorm;
-      writer.emit({
-        x: scratch[o + 0] ?? 0,
-        y: scratch[o + 1] ?? 0,
-        z: scratch[o + 2] ?? 0,
-        sx: 0.0005,
-        sy: 0.0005,
-        sz: 0.0005,
-        qx: 0,
-        qy: 0,
-        qz: 0,
-        qw: 1,
-        lum1e6Lsun: Math.max(finalLum, 1e-9),
-        u0: age,
-        u1: scratch[o + 5] ?? 0,
-        tauV0: 0,
-        microDetail: 0,
-        dustOrNeb: 0,
-        clsId: age < 7.5 ? 1 : 0,
-        component: scratch[o + 6] ?? SplatComponent.DISC,
-        archetype: SplatArchetype.POINT_STAR,
-        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-        hierarchyLevel: 0,
-        seedId: 200000 + (scratch[o + 7] ?? i),
-      });
+      // Fresh zeroed storage supplies the null dust, nebular and
+      // quaternion xyz lanes. All point sources have the same PSF size.
+      const j = i * RADIATIVE_SPLAT_3D_FLOATS;
+      const component = scratch[o + 6]!;
+      writer.buf[j + Word.pos] = scratch[o]!;
+      writer.buf[j + Word.pos + 1] = scratch[o + 1]!;
+      writer.buf[j + Word.pos + 2] = scratch[o + 2]!;
+      writer.words[j + Word.meta] = pointMeta[2 * component + +(age < 7.5)]!;
+      writer.buf[j + Word.scale] = writer.buf[j + Word.scale + 1] = writer.buf[j + Word.scale + 2] = .0005;
+      writer.buf[j + Word.quat + 3] = 1;
+      writer.buf[j + Word.log_amp] = finalLum <= 1e-9 ? -22 : invSoftplusF32(finalLum);
+      writer.words[j + Word.spec01] = packHalf2x16AsU32(age, scratch[o + 5]!);
+      writer.words[j + Word.seed_id] = 200000 + i;
+      writer.count++;
     }
   }
 
@@ -881,6 +876,14 @@ function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
     scene,
     scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics)),
   );
+}
+
+// Foreground counts and dust sampling do not affect stellar kinematics,
+// birth anchors or the LF. Mergers split budgets, so retain all inputs.
+export function starInputs(p: ProceduralGalaxyParams) {
+  return JSON.stringify(isDynamicalMergerEnabled(p) ? p : {
+    ...p, nFgStars: 0, nDustEmit: 0, enableFractalDust: undefined,
+  });
 }
 
 export class CameraStarfieldRefiner {
@@ -900,6 +903,7 @@ export class CameraStarfieldRefiner {
   private anchorBuckets = new Map<number, ClusterNebulaAnchor[]>();
   private readonly anchorGridInv = 1.0 / 0.35; // 0.35 u 3D spatial anchor buckets
 
+  private readonly stars: EditCache<Float32Array<ArrayBuffer>>;
   private baseStarsBuf: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(0));
   private baseStarCount = 0;
 
@@ -917,7 +921,10 @@ export class CameraStarfieldRefiner {
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
   private readonly youngAnchorIds = new Map<ClusterNebulaAnchor, number>();
 
-  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 4096) {}
+  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 4096,
+    historyBytes = 24 << 20) {
+    this.stars = new EditCache(historyBytes);
+  }
 
   /** Lightweight worker-side model setup (zero 24,000 baseStars synthesis!). */
   setWorkerContext(modelKey: string, ctx: GalaxyStructureContext): void {
@@ -1170,6 +1177,7 @@ export class CameraStarfieldRefiner {
     modelKey: string,
     ctx: GalaxyStructureContext,
     resolvedStarLum1e6LsunR: number,
+    prepared?: Float32Array<ArrayBuffer>,
   ): { baseStars: Float32Array<ArrayBuffer>; baseCount: number } {
     if (modelKey === this.modelKey && this.ctx) {
       return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
@@ -1198,7 +1206,18 @@ export class CameraStarfieldRefiner {
       return { baseStars: this.baseStarsBuf, baseCount: 0 };
     }
 
-    if (isDynamicalMergerEnabled(p)) {
+    const merger = isDynamicalMergerEnabled(p);
+    const key = JSON.stringify([resolvedStarLum1e6LsunR, starInputs(p)]);
+    const cached = this.stars.get(key) ?? prepared;
+    if (prepared && prepared === cached) this.stars.put(key, prepared, prepared.buffer.byteLength);
+    if (cached) {
+      this.volume = null;
+      this.buildVolume = merger ? () => sceneDensityVolumeFor(p) : null;
+      this.baseStarsBuf = cached;
+      this.baseStarCount = cached.length / RADIATIVE_SPLAT_3D_FLOATS;
+      return {baseStars: cached, baseCount: this.baseStarCount};
+    }
+    if (merger) {
       // Composed scene: every galaxy's resolved stars come from its own spec, sampled in its
       // canonical frame and pushed through its deformation map, exactly like its macro splats.
       const scene = buildGalaxyScene(p);
@@ -1230,12 +1249,14 @@ export class CameraStarfieldRefiner {
         offset += part.count;
       });
       this.baseStarsBuf = buf.subarray(0, total * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>;
+      this.stars.put(key, this.baseStarsBuf, buf.byteLength);
       this.baseStarCount = total;
       return { baseStars: this.baseStarsBuf, baseCount: total };
     }
 
     this.volume = this.buildVolume = null;
     const gen = generateBaseStars(ctx, resolvedStarLum1e6LsunR, p.nStellar, 1);
+    this.stars.put(key, gen.buf, gen.buf.byteLength);
     this.baseStarsBuf = gen.buf;
     this.baseStarCount = gen.count;
     return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };

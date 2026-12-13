@@ -11,7 +11,8 @@ type Args<K extends keyof RenderResources> = RenderResources[K] extends (...args
 // Keep viewer and inspector references stable. Everything reachable through
 // resources, including frame-graph bindings and pending maps, is disposable.
 export class RendererOwner {
-  private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers} = {};
+  // Frozen detector noise belongs to the observation, across device generations.
+  private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number} = {detectorFrame: 0};
   private resources?: RenderResources;
   private readonly hierarchy: ReturnType<typeof RenderResources.createHierarchy>;
   readonly gpu: GpuContext;
@@ -133,6 +134,10 @@ export class RendererOwner {
     this.actualStars = actual.nStellar;
     this.catalogueReduced = limited;
     return actual;
+  }
+
+  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean) {
+    return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving) : params;
   }
 
   render(...args: Args<'render'>) {

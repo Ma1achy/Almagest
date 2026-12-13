@@ -473,8 +473,9 @@ export function emitDiffuseStellarSubsystem(
   const barVal = Math.min(Math.max(p.bar, 0), 1.0);
   const trapping = smoothstep01(.1, .9, barVal);
   const innerRing = Math.min(Math.max(p.ring, 0), 1);
-  const outerRing = p.outerRing ?? (p.nRings > 1 ? innerRing :
-    innerRing * smoothstep01(.05, .38, barVal) * smoothstep01(.05, .45, innerRing));
+  // One requested ring populates the inner resonance only. An
+  // additional complete OLR ring fills the gaps between spiral packets.
+  const outerRing = p.outerRing ?? innerRing * smoothstep01(1, 2, p.nRings);
   const nuclearRing = p.nuclearRing ?? 0;
   const ringVal = Math.min(1, innerRing + .54 * outerRing + .15 * nuclearRing);
   // Fraction of the remaining diffuse disc, including trapped stars.
@@ -964,7 +965,7 @@ export function emitDiffuseStellarSubsystem(
           const envelope = smoothstep01(start, start + .5, r);
           width = 1 - .22 * compression + .16 * beat * envelope;
           crest = smoothstep01(.15, 1.6, compression);
-          phi = azimuth + ctx.winding * envelope * (.28 * beat + .065 * compression)
+          phi = azimuth + ctx.winding * envelope * ((.28 - .15 * trapping) * beat + .065 * compression)
             + scatter * width * (.055 + .29 * p.armWidth);
           segmentPitch *= (1 - blend) * ctx.arms[k]!.pitchMult + blend * ctx.arms[other]!.pitchMult;
           // The coherent launch precedes the shearing packets. Match the
@@ -984,8 +985,15 @@ export function emitDiffuseStellarSubsystem(
           crest += (1 - crest) * knot;
           width *= 1 - .71 * knot;
           segmentPitch *= 1 - .5 * launch;
+          // The short waves modulate a longer, one-sided mode. Suppress
+          // the continuous stream on the weak side between associations.
+          const outerStream = trapping * envelope;
+          const weak = .5 - .5 * Math.cos(azimuth - direction - ctx.winding * 3 * distance);
+          const occupancy = smoothstep01(-.8, .75, packets);
+          phi += ctx.winding * outerStream * .065 * Math.sin(31 * distance + phase);
           segmentWeight = .30 * (1 - ctx.wFlocc) * (1.28 + .68 * compression * (1 - launch) + 1.45 * launch)
-            * (1 - .81 * beat * envelope);
+            * (1 - .81 * beat * envelope)
+            * (1 + outerStream * ((2.8 * occupancy + .52) * (1 - .79 * weak) - 1));
         }
         r = originalR + focus * (r - originalR);
         phi = originalPhi + focus * (phi - originalPhi);
@@ -1099,10 +1107,14 @@ export function emitDiffuseStellarSubsystem(
         normW = barGap * (1 - focus + wave * segmentWeight * crowding * (1 + 1.25 * knot));
       } else if (!isThick && !isPureIrregular) {
         const pot = evalSpiralPotentialResponse(ctx, r, phi);
+        // Cold stars accumulate in a broader wake around the shock.
+        // Normalize with the rest of the disc, including the interarm deficit.
+        const response = trapping * wave * smoothstep01(start - .15, start + .35, r);
+        normW *= 1 + response * (2.1 * pot - .72);
         const packet = .72 + .28 * Math.sin(12*r + 3*phi + seed);
         const young = 1 - smoothstep01(8.35, 9.45, logAge);
         const ridge = sp.ridge * packet + 1.25 * sp.spurRidge;
-        normW = barGap * (1 + aStr * (.12 * pot +
+        normW *= barGap * (1 + aStr * (.12 * pot +
           (.12 + .18 * young + .55 * ctx.wFlocc + (isField(i) ? .25 * trapping : 0)) * ridge));
       }
 
@@ -1121,6 +1133,10 @@ export function emitDiffuseStellarSubsystem(
       const edge = Math.max(0, Math.min(9, r / SCENE_RD) - breakRadius);
       normW *= (isThick ? 5 * thickLight : 1.25 * (1 - thickLight)) *
         Math.exp(-(isThick ? 0 : slope) * edge * edge / (.26 + edge));
+      // Confine the cold response to the star-forming disc. The hotter
+      // sheet extends further and has a shallower taper.
+      const rim = trapping * focus * smoothstep01(2.65, 3.85, r / SCENE_RD);
+      normW *= 1 - rim * (isThick ? .36 : segment ? .87 : .55);
       // Bar trapping depletes the inner cold disc. Redistribute
       // the same light through the existing population normalizers.
       if (!isThick && !isPureIrregular) {

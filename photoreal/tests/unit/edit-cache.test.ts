@@ -1,0 +1,32 @@
+import { expect, it } from 'vitest';
+import { EditCache } from '../../src/photometric/scene/edit-cache';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
+
+it('evicts by bytes and recency, including when replacing entries', () => {
+  const cache = new EditCache<number>(10, 2);
+  cache.put('a', 1, 3);
+  cache.put('b', 2, 4);
+  expect(cache.get('a')).toBe(1);
+  cache.put('c', 3, 3);
+  expect(cache.get('b')).toBeUndefined();
+  cache.put('a', 4, 8);
+  expect(cache.get('c')).toBeUndefined();
+  cache.put('a', 5, 11);
+  expect(cache.get('a')).toBeUndefined();
+});
+
+it('reuses stellar records across foreground edits and matches a fresh draw byte for byte', () => {
+  const field = new CameraStarfieldRefiner();
+  const draw = (nFgStars: number, seed: number, refiner = field) => {
+    const model = generateProceduralSplats({...PRESETS.barred, nFgStars, seed});
+    return refiner.setModel(JSON.stringify([nFgStars, seed]), model.structureCtx,
+      model.resolvedStarLum1e6LsunR).baseStars;
+  };
+  const first = draw(10, 1300);
+  expect(first.length).toBeGreaterThan(0);
+  expect(draw(80, 1300) === first).toBe(true);
+  expect(Buffer.from(first.buffer).equals(Buffer.from(draw(80, 1300, new CameraStarfieldRefiner()).buffer))).toBe(true);
+  expect(draw(80, 1301) === first).toBe(false);
+  expect(draw(10, 1300) === first).toBe(true);
+});

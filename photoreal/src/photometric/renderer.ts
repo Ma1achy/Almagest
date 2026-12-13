@@ -1,3 +1,5 @@
+import type { PreparedScene } from './catalogue-worker';
+import { EditCache } from './scene/edit-cache';
 import { coneBytes, projectCone } from './light-cone';
 import { fieldBytes, fieldTable, localBytes, localTable } from './deep-field';
 import fieldTiles from '../shaders/photometric/field-tiles.wgsl?raw';
@@ -6,7 +8,7 @@ import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
-import { USE_GAS_FIELD } from './physics/galaxy-model';
+import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { size as gasSize, columnMips } from './physics/gas/turbulence';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
@@ -103,7 +105,7 @@ import {
   resolveBandWavelengthsUm,
 } from './spectra';
 import {
-  CameraStarfieldRefiner,
+  CameraStarfieldRefiner, starInputs,
   type CameraStarfieldStats,
   type OctreeCellDebugBox,
 } from './subsystems/camera-starfield';
@@ -500,7 +502,6 @@ export class RenderResources {
   private readonly obsBytes = new ArrayBuffer(256);
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
-  private detectorFrame = 0;
   private opticalFrame: FrameTelemetry | null = null;
   private captureFrame = 0;
   private readonly camOpticsF32 = new Float32Array(44);
@@ -528,6 +529,8 @@ export class RenderResources {
     childLevel: number;
   }[] = [];
 
+  private readonly history = new EditCache<GeneratedSplatBuffers>(20 << 20);
+  private residentStars?: Float32Array;
   private lastModelKey = '';
   private lastParamsEpoch = -1;
   private lastLutKey = '';
@@ -608,12 +611,25 @@ export class RenderResources {
 
   constructor(canvas: HTMLCanvasElement, hierarchy: FourArySplatHierarchy,
     private readonly owner: GpuContext,
-    private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers},
+    private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number},
     private readonly lease?: Lease) {
     this.canvas = canvas;
     this.hierarchy = hierarchy;
     this.starfield = new CameraStarfieldRefiner(false, lease?.tier ? 1024 : 4096);
     this.spawnTasksWords = new Uint32Array(Math.max(1024, this.hierarchy.maxSpawnsPerFrame) * 4);
+    // The worker has its own URL. Non-default experiment flags must
+    // stay on the path which loaded the page's galaxy model.
+    if (lease && !lease.tier && USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && typeof Worker !== 'undefined') {
+      try {
+        this.builder = new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'});
+        this.builder.onmessage = (event: MessageEvent<PreparedScene>) => {
+          this.pendingSince = 0;
+          this.prepared = event.data;
+        };
+        this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
+        this.builder.onmessageerror = () => this.stopBuilder();
+      } catch { this.stopBuilder(); }
+    }
     if (lease && !lease.tier && typeof Worker !== 'undefined') {
       this.prefetch = new Prefetch(msg => this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries), owner.notice);
     }
@@ -622,6 +638,7 @@ export class RenderResources {
   dispose() {
     this.film?.destroy();
     this.prefetch?.stop();
+    this.builder?.terminate();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
     this.device = null;
@@ -1337,7 +1354,7 @@ export class RenderResources {
     numTiles: number,
     showCritCaustics = false,
     linearStage: LinearSceneStage = 'scene',
-    fixture?: 'physical' | 'stellar',
+    fixture?: 'physical' | 'stellar' | 'raw',
     allowTiles = false,
   ): void {
     if (!this.device || !this.obsBuf || !this.bandLutBuf || !this.skyExtraBuf || !this.volUniformBuf) {
@@ -1351,9 +1368,11 @@ export class RenderResources {
     const resolved = fixture === 'physical' ? 1 :
       fixture === 'stellar' || !this.currentData || !params.intrinsicLum1e6LsunR ? 0 :
         resolvedStarFracOf(params, this.currentData.structureCtx);
-    const lutKey = `${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
+    // The frozen PyTorch transport twin uses the original FSPS tables.
+    // Physical and stellar observations still use the live continuum.
+    const lutKey = `${fixture}:${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
-      this.cachedLut = compileBandLut(obs);
+      this.cachedLut = compileBandLut(obs, fixture === 'raw');
       this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
       const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
       const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
@@ -1556,7 +1575,7 @@ export class RenderResources {
     // Freeze holds the last displayed realisation. Explicit sequence numbers
     // are reserved for reproducible offscreen measurements.
     const frame = obs.presentMode === 1
-      ? (obs.freezeDetectorNoise ? this.detectorFrame : ++this.detectorFrame)
+      ? (obs.freezeDetectorNoise ? this.catalogue.detectorFrame : ++this.catalogue.detectorFrame)
       : obs.detectorFrame ?? (calibrated && !obs.freezeDetectorNoise ? ++this.captureFrame : this.captureFrame);
     detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
     co[34] = !program && !co[42] && obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
@@ -1693,6 +1712,48 @@ export class RenderResources {
     return out;
   }
 
+  private builder?: Worker;
+  private pendingSince = 0;
+  private prepared?: PreparedScene;
+
+  // One job in flight, no backlog. While it runs the event loop continues
+  // to accept edits. Readbacks and explicit renders always run synchronously.
+  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean) {
+    if (!this.builder || this.lastParamsEpoch === epoch) return params;
+    const key = JSON.stringify(params);
+    if (key === this.lastModelKey || this.history.get(key)) {
+      this.prepared = undefined;
+      return params;
+    }
+    if (this.prepared?.key === key) return params;
+    if (this.pendingSince) {
+      if (performance.now() - this.pendingSince < 2000) return null;
+      this.stopBuilder();
+      return params;
+    }
+    // During a drag or playback, display a completed sample while the
+    // next one generates. Once released, accept only the requested scene.
+    const sample = moving && this.prepared ? JSON.parse(this.prepared.key) as ProceduralGalaxyParams : undefined;
+    if (!sample) this.prepared = undefined;
+    this.pendingSince = performance.now();
+    try {
+      const prior = this.currentData?.structureCtx.params;
+      const reuseStars = !!prior && starInputs(prior) === starInputs(params);
+      this.builder.postMessage({key, params, reuseStars});
+    } catch {
+      this.stopBuilder();
+      return params;
+    }
+    return sample ?? null;
+  }
+
+  private stopBuilder() {
+    this.builder?.terminate();
+    this.builder = undefined;
+    this.pendingSince = 0;
+    this.prepared = undefined;
+  }
+
   private rebuildModelIfNeeded(
     params: ProceduralGalaxyParams,
     paramsEpoch?: number,
@@ -1713,13 +1774,22 @@ export class RenderResources {
 
     // The CPU catalogue survives a reset. GPU residency and LOD weights
     // must still be rebuilt, even on a catalogue hit.
-    const data = this.catalogue.key === key && this.catalogue.data
-      ? this.catalogue.data : generateProceduralSplats(params);
+    const prepared = this.prepared?.key === key ? this.prepared : undefined;
+    this.prepared = undefined;
+    let data = this.catalogue.key === key ? this.catalogue.data : this.history.get(key);
+    if (!data) {
+      // The session mutates its controls in place. A retained context
+      // must see the parameters which produced its own stars and gas.
+      data = prepared?.data ?? generateProceduralSplats(structuredClone(params));
+      this.history.put(key, data, data.splats.buffer.byteLength + data.residuals.buffer.byteLength);
+    }
+    const prior = this.currentData;
+    const buffer = this.splatsBuf;
     this.catalogue.key = key;
     this.catalogue.data = data;
     this.currentData = data;
     this.lastModelKey = key;
-    if (paramsEpoch !== undefined) this.lastParamsEpoch = paramsEpoch;
+    this.lastParamsEpoch = paramsEpoch ?? -1;
     this.modelRebuilds++;
 
     this.volCompiler.setModelAnchors(key, data.structureCtx);
@@ -1727,6 +1797,7 @@ export class RenderResources {
       key,
       data.structureCtx,
       data.resolvedStarLum1e6LsunR,
+      prepared?.stars,
     );
     this.currentBaseStarCount = baseCount;
     const budgets = tierBudgets(params.qualityTier);
@@ -1750,7 +1821,12 @@ export class RenderResources {
       this.device.queue.writeBuffer(this.splatsBuf!, offset, data.splats.buffer,
         data.splats.byteOffset + offset, Math.min(chunk, bytes - offset));
     }
-    if (baseCount > 0) {
+    // Child slots end immediately before this block. A resized macro
+    // pool, fixture upload or replacement buffer invalidates residency.
+    const resident = buffer === this.splatsBuf && !this.residualsDirtyFromFixture &&
+      prior?.count === data.count && this.residentStars === baseStars;
+    this.residentStars = baseStars;
+    if (baseCount > 0 && !resident) {
       this.device.queue.writeBuffer(
         this.splatsBuf!,
         macroAndLodSlots * RADIATIVE_SPLAT_3D_FLOATS * 4,
@@ -2421,7 +2497,7 @@ export class RenderResources {
     const enc = this.device!.createCommandEncoder();
     if (!frozen) {
       const frame = new Uint32Array(this.camOpticsF32.buffer);
-      frame[32] = ++this.detectorFrame;
+      frame[32] = ++this.catalogue.detectorFrame;
       this.device!.queue.writeBuffer(this.camOpticsUniformBuf!, 32 * 4, frame, 32, 1);
     }
     const ctx = this.frameCtx;
@@ -2770,7 +2846,7 @@ export class RenderResources {
       numTiles,
       false,
       'scene',
-      fix.rasterMode,
+      fix.rasterMode ?? 'raw',
     );
 
     const readBytes = w * h * 16;

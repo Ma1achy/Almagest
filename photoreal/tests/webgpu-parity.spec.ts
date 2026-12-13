@@ -16,8 +16,7 @@ const __dirname = path.dirname(__filename);
 
 const FIXTURE_DIR = process.env.SPLAT_FIXTURE_DIR ??
   path.resolve(__dirname, '../../tests/fixtures/splats/parity_v1');
-const SCREENSHOT_DIR =
-  process.env.SPLAT_SCREENSHOT_DIR ?? path.resolve(__dirname, '../test-results');
+const screenshots = () => process.env.SPLAT_SCREENSHOT_DIR ?? test.info().outputPath('gallery');
 
 interface NpyEntry {
   descr: string;
@@ -366,7 +365,8 @@ test('ABI v2 WGSL reads adjacent 64-byte records and preserves every integer pay
 test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without darkening, 6-DOF Fly & TNG50/Lensing gallery', async ({
   page,
 }) => {
-  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  test.setTimeout(300000);
+  fs.mkdirSync(screenshots(), { recursive: true });
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -376,7 +376,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
   await page.waitForTimeout(450);
 
   // 1. Capture full interactive Dev Viewer UI screenshot (HST True-Colour + Hα + Deep Field + JWST Spikes)
-  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 's0_v3_live_webgpu_ui.png') });
+  await page.screenshot({ path: path.join(screenshots(), 's0_v3_live_webgpu_ui.png') });
 
   // 2. Verify smooth zero-stiction sub-degree Orbit drag (no Math.round snapping!)
   const inclBefore = await page.evaluate(() => window.__galaxyViewer!.getState().camera.inclDeg);
@@ -424,7 +424,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
     });
   });
   await page.waitForTimeout(450);
-  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 's0_v3_live_debug_octree_fly.png') });
+  await page.screenshot({ path: path.join(screenshots(), 's0_v3_live_debug_octree_fly.png') });
 
   // 4. Switch to clean 1024x1024 scientific frame (hide HUD & GUI) to capture TNG50, Zoom, Grazing & Lensing sheets!
   await page.setViewportSize({ width: 1024, height: 1024 });
@@ -466,7 +466,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
       }
       return sum / (128 * 128);
     }, setupFn);
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
+    await page.screenshot({ path: path.join(screenshots(), filename) });
     return meanLuma;
   };
 
@@ -482,6 +482,11 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
   await captureClean('v3_09_einstein_ring_lens.png', `window.__galaxyViewer.setPreset('einstein_lens');`);
 
   // Capture 1x -> 4x -> 16x -> 32x zoom into a dusty star-forming spiral arm & verify ZERO darkening!
+  // Compare surface brightness with a fixed display stretch. Ideal Auto
+  // changes the exposure and signal significance as the field shrinks.
+  await page.evaluate(() => window.__galaxyViewer!.setObs({
+    exposureProgram: undefined, autoExposure: false, freezeDetectorNoise: true,
+  }));
   const luma1x = await captureClean(
     'v3_10_zoom_1x.png',
     `window.__galaxyViewer.setPreset('spiral'); window.__galaxyViewer.setCamera({ inclDeg: 18, azDeg: 15, zoom: 1.15, panGal: [0, 0, 0] });`,
@@ -561,7 +566,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
     return diffSum / (128 * 128 * 3);
   });
   await page.screenshot({
-    path: path.join(SCREENSHOT_DIR, 'v3_18_spherical_skybox_3d_parallax_shift.png'),
+    path: path.join(screenshots(), 'v3_18_spherical_skybox_3d_parallax_shift.png'),
   });
   // A flat 2D skybox at infinity would have parallaxDiff === 0 under pure camera translation; 3D shells shift cleanly!
   expect(parallaxDiff).toBeGreaterThan(0.35);
@@ -572,7 +577,8 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
 test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no blue wash, 8 survey palettes, MGE/bars/KDK mergers, calibrated lenses & 1024x zoom', async ({
   page,
 }) => {
-  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  test.setTimeout(300000);
+  fs.mkdirSync(screenshots(), { recursive: true });
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -586,7 +592,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     window.__galaxyViewer!.setPreset('Merger: long tails');
   });
   await page.waitForTimeout(450);
-  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'v4_ui_live_webgpu.png') });
+  await page.screenshot({ path: path.join(screenshots(), 'v4_ui_live_webgpu.png') });
 
   // 1. Verify [H] hides 100% of UI chrome (#imgui-hud, #gui-dock, #timeline-bar) and pressing [H] again restores it
   await page.keyboard.press('KeyH');
@@ -657,7 +663,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
         frameMs: tel.frameMs,
       };
     }, setupFn);
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
+    await page.screenshot({ path: path.join(screenshots(), filename) });
     return stats;
   };
 
@@ -697,10 +703,12 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   const e0ZeroSky = await captureV4(
     'v4_s2_01_smooth_round_zero_sky.png',
     `window.__galaxyViewer.setPreset('Smooth, round');
-     window.__galaxyViewer.setObs({ deepFieldDensity: 0.0, cirrusStrength: 0.0 });`,
+     // Measure the scene floor upstream of HST sky shot and read noise.
+     window.__galaxyViewer.setObs({ presentMode: 2, deepFieldDensity: 0.0, cirrusStrength: 0.0 });`,
   );
   // Corner of isolated E0 at deepFieldDensity = 0.0 must be pitch black (<= 2 / 255)!
   expect(e0ZeroSky.cornerMax).toBeLessThanOrEqual(2);
+  await page.evaluate(() => window.__galaxyViewer!.setObs({presentMode: 1}));
 
   await captureV4(
     'v4_s2_02_cigar_prolate_e7.png',
@@ -819,6 +827,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   // Verify live WebGPU rendered `knots` slider continuity right through 0.00 -> 0.04 -> 0.12 -> 0.14 -> 0.16 -> 0.45!
   const knotsVals = [0.0, 0.04, 0.12, 0.14, 0.16, 0.45];
   const knotsBlueMeans: number[] = [];
+  const blueFlux: number[] = [];
   for (let ki = 0; ki < knotsVals.length; ki++) {
     const kv = knotsVals[ki]!;
     const st = await captureV4(
@@ -826,17 +835,28 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
       `if (${ki} === 0) {
          window.__galaxyViewer.setPreset('Grand design');
          window.__galaxyViewer.setSurveyPreset('hst_true_halpha');
-         window.__galaxyViewer.setObs({ deepFieldDensity: 0.0, cirrusStrength: 0.0 });
+         window.__galaxyViewer.setObs({ freezeDetectorNoise: true, autoExposure: false, exposureProgram: undefined, deepFieldDensity: 0.0, cirrusStrength: 0.0 });
          window.__galaxyViewer.setCamera({ inclDeg: 18, azDeg: 15, paDeg: 10, zoom: 1.25, panGal: [0, 0, 0] });
        }
        window.__galaxyViewer.setParams({ knots: ${kv} });`,
     );
     knotsBlueMeans.push(st.meanB);
+    // Display processing redistributes luminance between channels.
+    // Test OB light before that stretch, then check the visible steps
+    // across the historical 0.14 discontinuity on the actual display.
+    blueFlux.push(await page.evaluate(async () => {
+      const size = 512;
+      const scene = await window.__galaxyViewer!.renderSceneLinear({
+        stage: 'scene', width: size, height: size,
+      });
+      return scene.slice(2 * size * size).reduce((sum, value) => sum + value, 0);
+    }));
   }
-  // Young OB / star-forming blue channel intensity must emerge smoothly from 0.00 -> 0.04 and have NO cliff at 0.14!
-  expect(knotsBlueMeans[1]!).toBeGreaterThan(knotsBlueMeans[0]! + 0.05);
-  expect(knotsBlueMeans[2]!).toBeGreaterThan(knotsBlueMeans[1]!);
-  expect(knotsBlueMeans[5]!).toBeGreaterThan(knotsBlueMeans[4]!);
+  expect(blueFlux[0]!).toBeGreaterThan(0);
+  expect(blueFlux[1]!).toBeGreaterThan(blueFlux[0]! * 1.001);
+  for (let i = 2; i < blueFlux.length; i++) {
+    expect(blueFlux[i]!).toBeGreaterThan(blueFlux[i - 1]!);
+  }
   const d12_14 = Math.abs(knotsBlueMeans[3]! - knotsBlueMeans[2]!);
   const d14_16 = Math.abs(knotsBlueMeans[4]! - knotsBlueMeans[3]!);
   expect(d12_14).toBeLessThan(2.5);

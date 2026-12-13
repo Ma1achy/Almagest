@@ -865,6 +865,15 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let q_taper_sc = select(1.0, smoothstep(q_max_k, q_max_k * 0.45, q_3d), is_full_scene);
             let king = ((0.62 * 2.2 * exp(-1.1 * q_sc)) + 0.38 * 0.65 * exp(-0.36 * q_sc)) * q_taper_sc * unres_fade;
             env_emit = king;
+            if (!is_full_scene) {
+              // Frozen transport twin uses the original King mixture
+              // and seed-space granularity before cluster refinement.
+              env_emit = 0.62 * 2.2 * exp(-1.1 * q_3d) + 0.38 * 0.65 * exp(-0.325 * q_3d);
+              if (detail > 1e-4) {
+                let ng = vnoise3_f32(u_loc * 3.4 + phase * 6.13, 0x165667b1u);
+                env_emit *= mix(1.0, clamp(0.58 + 1.15 * ng * ng, 0.38, 1.85), clamp(detail, 0.0, 1.0));
+              }
+            }
             env_tau = 0.0;
           } else if (arch == ARCHETYPE_POINT_STAR) {
             env_emit = 0.84 * 1.35 * exp(-0.675 * q_3d) + 0.16 * 0.32 * exp(-0.16 * q_3d);

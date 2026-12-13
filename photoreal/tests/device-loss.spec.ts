@@ -58,8 +58,9 @@ test('destroy mid-render and recover five times with the same pixels, settings a
     const viewer = window.__galaxyViewer!;
     viewer.setGuiVisible(false);
     viewer.setCamera({azDeg: 43, inclDeg: 29, zoom: 1.37});
+    // Ideal Auto adapts even with legacy autoExposure off. Hold the meter fixed.
     viewer.setObs({presentMode: 1, preferHdrDisplay: true, displayGamut: 'display-p3',
-      tonemapMode: 'filmic_aces', autoExposure: false, freezeDetectorNoise: true, exposureScale: 1.25});
+      tonemapMode: 'filmic_aces', autoExposure: false, exposureProgram:'M', freezeDetectorNoise: true, exposureScale: 1.25});
   });
   // Establish the baseline only once the requested HDR view has
   // drawn and its queue has drained on a stable device generation.

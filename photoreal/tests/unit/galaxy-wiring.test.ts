@@ -75,7 +75,7 @@ it('uses the same frequency tables after transfer to the LOD worker', () => {
 });
 
 it.each([1300, 1301])('places the x2, inner and R1/R2 rings at bar resonances for seed %i', seed => {
-  const scene = generateProceduralSplats({ ...PRESETS.barred, seed, ringR: 3.5 });
+  const scene = generateProceduralSplats({ ...PRESETS.barred, seed, nRings: 2, ringR: 3.5 });
   const c = scene.structureCtx;
   const m = c.potential!;
   const { inner, outer, x2 } = c.rings!;
