@@ -49,6 +49,19 @@ describe('gas-backed catalogue', () => {
     expect(writer.count).toBeGreaterThan(0);
   });
 
+  it('conserves continuum and nebular light when resolving compact siblings', () => {
+    const budgets = [380, 1520].map(count => {
+      const writer = new SplatBufferWriter(count);
+      const knots: EmitPrimitiveArgs[] = [];
+      writer.emit = s => knots.push(s);
+      emitHiiNebulaeSubsystem(writer, build(p), count, 100, sfActivityOf(p));
+      expect(knots.reduce((sum, s) => sum + s.lum1e6Lsun, 0)).toBeCloseTo(100, 7);
+      return knots.reduce((sum, s) => sum + s.lum1e6Lsun * s.dustOrNeb, 0);
+    });
+    expect(budgets[0]).toBeGreaterThan(0);
+    expect(budgets[0]).toBeCloseTo(budgets[1]!, 7);
+  });
+
   it('joins cavities to the observed OB rank even after drift and replacement', () => {
     for (const stellarTimeMyr of [0, 21, 73]) {
       const a = generateProceduralSplats({ ...p, stellarTimeMyr }, { obRootDonorSceneRevision: 'test' });
@@ -71,8 +84,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', 'a7bd3fc24d6bc9984b36f48dd7f810642f431d4ea461811458dc39975cdf8257'],
-    ['barred', '675253ce06accfa2309f30b3fa079f09c6bbb8f1e1eaff92228586646efafd95'],
+    ['spiral', '6ddb930c98cdfbc75e26ffdca88b062d29f5aa4575a94414cb56bcb2ebde9ad5'],
+    ['barred', '5367de113585a75440a961609466d4f6b2c9f1f2f038f76863975f5e9336e92d'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

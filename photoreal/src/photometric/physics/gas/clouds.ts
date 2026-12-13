@@ -3,7 +3,7 @@ import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
 import { G } from '../units';
-import { azimuth, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './gas-field';
+import { azimuth, shockAngle, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './gas-field';
 import { verticalAt } from './vertical';
 
 export function cloudSigma(pressure: number, e: number) {
@@ -46,15 +46,28 @@ export function quantile(cdf: Float64Array, u: number) {
 // Persistent mass ranks. The pooled truncated spectrum is an approximation
 // to the disc mixture. Draw positions from molecular mass, independently of
 // the numerical grid and of how many lower-mass objects fit in this tier.
+// The OB draw and GMC catalogue share a finite prefix. Reuse its
+// coordinates for this immutable gas pattern only. A new edit gets a
+// new field. Changes to the vertical solver do not affect planar ranks.
+type Site = { r: number; phi: number; e: number };
+const siteCache = new WeakMap<AnalyticDiscGas, Site[]>();
 export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) {
+  let cache: Site[] | undefined;
+  if (seed === (field.frame.params.seed >>> 0) && id >= 0 && id < 4096) {
+    cache = siteCache.get(field);
+    if (!cache) siteCache.set(field, cache = []);
+    if (cache[id]) return cache[id];
+  }
   const t = field.tables;
   // Sum of exponential variates has PDF x exp(-x).
   const r = -t.profiles.lH2 * Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
   const row = radialPair(t, r);
-  const phi = azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1);
+  const phi = shockAngle(field, r, azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1), .93);
   const inner = 1 - smoothstep01(p.inner, p.outer, r / t.profiles.r25);
   const e = Math.max(inner, smoothstep01(.9, 2, modulation(row, 'H2', phi)));
-  return { r, phi, e };
+  const site = { r, phi, e };
+  if (cache) cache[id] = site;
+  return site;
 }
 
 export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: number) {

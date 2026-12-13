@@ -2,6 +2,7 @@ import { bolometricUvNirPerLr } from '../../spectra';
 import { params as p } from '../data/params';
 import type { ObRootDonor } from '../../subsystems/star-clusters';
 import type { AnalyticDiscGas } from './gas-field';
+
 // Case B, low-density hydrogen, Te ~ 10^4 K. Q in photons/s, ne in cm^-3.
 export function stromgrenPc(q: number, ne: number) {
   return Math.cbrt(3 * q / (4 * Math.PI * 2.59e-13 * ne * ne)) / 3.085677581e18;
@@ -15,8 +16,11 @@ export function ionisingSite(field: AnalyticDiscGas, donor: ObRootDonor) {
   const ageMyr = 10 ** (donor.logAgeYr - 6);
   const phi = Math.atan2(y, x);
   const column = field.sigma('H2', Math.hypot(x, y) * field.kpcPerUnit, phi);
-  const density = (1.25 + .8 * Math.sqrt(column)) / (1 + .15 * ageMyr);
-  const weight = donor.luminosity1e6LsunR * Math.exp(-Math.max(0, ageMyr - 3) / 1.25);
+  const density = (3.5 + 1.8 * Math.sqrt(column)) / (1 + .15 * ageMyr);
+  // In a porous, density-bounded complex the change in intercepted
+  // flux tracks illuminated area. Use L^(2/3) as its proxy at fixed
+  // volume emissivity, before the age-dependent survival factor.
+  const weight = Math.cbrt(donor.luminosity1e6LsunR ** 2) * Math.exp(-Math.max(0, ageMyr - 3) / 1.25);
   return { x, y, z, ageMyr, weight, density, logZ: donor.logZSolar,
     id: donor.id.candidateIndex,
     tangent: phi + field.frame.winding * (Math.PI / 2 - Math.atan(field.frame.tanPitch)) };

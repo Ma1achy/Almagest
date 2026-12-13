@@ -1,7 +1,7 @@
 import { params as p } from '../physics/data/params';
 import { columnArea, splatTau } from '../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../physics/gas/clouds';
-import { armPatterns, azimuth, modulation, radialPair, bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
+import { armPatterns, azimuth, shockAngle, modulation, radialPair, bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
 import { columnSigma } from '../physics/gas/turbulence';
 import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/vertical';
 import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../physics/units';
@@ -52,7 +52,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
   // Compact support makes spatial binning exact. Insert each point into
   // every intersecting cell, so crossing a cell edge cannot flip a tangent.
   const cells = new Map<number, { x: number; y: number; tangentAngle: number; weight: number }[]>();
-  const inv = pc / 180;
+  const inv = pc / 280;
   for (const pattern of armPatterns(ctx)) {
     for (let j = 0; j < pattern.ctx.spurs.length; j++) for (let k = 0; k < 8; k++) {
       const pt = evalSpurPoint(pattern.ctx, j, (k + .5) / 8);
@@ -102,16 +102,26 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
     let slope = 0;
     if (cold || phase === 'H2') {
-      let bend = 0, sum = 1;
+      let bend = 0, sum = 1, pullX = 0, pullY = 0;
       const nearby = cells.get(Math.floor(x * inv) + 65536 * Math.floor(y * inv));
       if (nearby) for (const pt of nearby) {
         const d2 = (x - pt.x) ** 2 + (y - pt.y) ** 2;
-        const w = 3 * pt.weight * Math.max(0, 1 - d2 * (pc / 180) ** 2) ** 2;
+        const w = 5 * pt.weight * Math.max(0, 1 - d2 * inv ** 2) ** 2;
         if (!w) continue;
         bend += .5 * w * Math.sin(2 * (pt.tangentAngle - Math.PI / 2 - tangent));
+        // Compress across the feather, preserving along-spur spacing.
+        const nx = -Math.sin(pt.tangentAngle), ny = Math.cos(pt.tangentAngle);
+        const shift = (pt.x - x) * nx + (pt.y - y) * ny;
+        pullX += w * shift * nx;
+        pullY += w * shift * ny;
         sum += w;
       }
       tangent += bend / sum;
+      // Apply the tangential part only so entrainment cannot
+      // transport material across the radial mass profile.
+      const shift = (pullY * x - pullX * y) / (sum * Math.max(1e-10, x*x + y*y));
+      const cos = Math.cos(shift), sin = Math.sin(shift);
+      [x, y] = [x * cos - y * sin, x * sin + y * cos];
       // A bend of order one scale height over a cloud complex.
       slope = (2 * random(seed, i, 4) - 1) * Math.min(.35, rms / (sx * pc));
     }
@@ -175,9 +185,10 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const a = t.rings[index]!, area = Math.PI * (a.hi ** 2 - a.lo ** 2) * 1e6;
       const r = Math.sqrt(a.lo ** 2 + fraction * area / (Math.PI * 1e6));
       const row = radialPair(t, r);
-      const phi = azimuth(row, phase === 'HI', (shift + j * goldenStep) % 1);
+      const angle = azimuth(row, phase === 'HI', (shift + j * goldenStep) % 1);
+      const phi = shockAngle(field, r, angle, phase === 'H2' ? .97 : phase === 'HI' && i % 2 === 0 ? .82 : 0);
       const surface = phase === 'HI' ? t.profiles.sigmaHI(r) : t.profiles.sigmaH2(r);
-      const width = p.sheetWidth * (phase === 'H2' ? .70 : 1) *
+      const width = p.sheetWidth * (phase === 'H2' ? .48 : phase === 'HI' && i % 2 === 0 ? .58 : 1) *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;
       const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep);

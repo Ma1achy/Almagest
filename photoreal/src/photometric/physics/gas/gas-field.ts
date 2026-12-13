@@ -170,6 +170,43 @@ export function armPatterns(ctx: GalaxyStructureContext) {
   }));
 }
 
+// Resolve shock widths lost when a radial cell straddles a spiral.
+// Transport parcels within a ring so its phase mass is unchanged.
+// The displacement vanishes at the edge of each arm's catchment.
+// Use the signed shock phase (inner edge inside corotation), with a
+// weak compression through corotation to represent orbital crowding.
+const geometry = new WeakMap<AnalyticDiscGas, ReturnType<typeof armPatterns>>();
+export function shockAngle(field: AnalyticDiscGas, r: number, phi: number, coupling: number) {
+  const ctx = field.frame;
+  if (!ctx.armsEff || !ctx.params.armStrength || !coupling) return phi;
+  let patterns = geometry.get(field);
+  if (!patterns) geometry.set(field, patterns = armPatterns(ctx));
+  const radius = r / field.kpcPerUnit;
+  let delta = 0;
+  for (const pattern of patterns) {
+    const c = pattern.ctx;
+    if (!c.armsEff) continue;
+    const kin = evalSpiralKinematics(c, radius);
+    const sinPitch = c.tanPitch / Math.sqrt(1 + c.tanPitch ** 2);
+    const reach = Math.min(5.5 / c.armsEff, 1.18 / (sinPitch * r), Math.PI);
+    const strength = pattern.weight * (.52 + .48 * kin.shockGate) *
+      smoothstep01(0, .78, c.params.armStrength) * (1 - .85 * c.wFlocc) *
+      (1 - c.wBar * (1 - smoothstep01(.75, 1.12, radius / Math.max(.25, c.params.barLen))));
+    for (let k = 0; k < c.armsEff; k++) {
+      // Corrugate the front on complex and cloud scales. The two
+      // sides of a fork have the same sense of orbital drift.
+      const phase = c.arms[k]!.wigglePhase;
+      const bend = (.048 * Math.sin(6 * r + phase) + .021 * Math.sin(15 * r - phase)) /
+        Math.max(.35, r * sinPitch);
+      const centre = spiralArmAngleAtR(c, k, radius, kin.dustPhaseRad + bend);
+      const t = centre - phi;
+      const d = t - turn * Math.round(t / turn);
+      delta += strength * (.92 + .08 * Math.sin(4 * r + phase)) * d * (1 - smoothstep01(.38, 1, Math.abs(d) / reach));
+    }
+  }
+  return phi + coupling * delta;
+}
+
 function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number, index: number) {
   const first = patterns[0]!;
   const base = ringWeights(first.ctx, model, g, r);
@@ -207,6 +244,21 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
   return { HI, H2, W, peak: Math.max(...W), atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
 }
 
+// The fibre abundance fit applies to HII regions. For an enriched
+// atomic disc try a mixed neutral reservoir instead of extrapolating
+// that gradient into HI. Fall back to the low-metallicity law in
+// dwarfs and outside the optical disc.
+export function discDustRatio(g: GasProfiles, r: number, dust: number) {
+  const x = oh12(g, r);
+  const prior = dustToGas(x, dust);
+  // Trial 1% dust mass fraction for enriched neutral gas.
+  const neutral = .010 * Math.min(p.dgLimit, Math.max(0, dust / p.dustRef));
+  const fraction = g.sigmaHI(r) / (g.sigmaHI(r) + g.sigmaH2(r) || 1);
+  const mix = smoothstep01(7.95, 8.13, x) * smoothstep01(-.025, .62, fraction) *
+    (1 - smoothstep01(.95, 1.55, r / g.r25));
+  return prior + mix * (neutral - prior);
+}
+
 function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructureContext) {
   const { stars, mH2 } = g.masses;
   const ms = 10 ** (p.msSlope * Math.log10(stars) + p.msIntercept);
@@ -217,7 +269,7 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
   const rings = Array.from({ length: bins }, (_, i) => {
     const lo = edge(i), hi = edge(i + 1), r = (lo + hi) / 2;
     const mass = (k: 'HI' | 'H2') => g.outside(k, lo) - (i === bins - 1 ? 0 : g.outside(k, hi));
-    const dg = dustToGas(oh12(g, r), ctx.params.dust);
+    const dg = discDustRatio(g, r, ctx.params.dust);
     return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), ...mixedPattern(patterns, model, g, r, i) };
   });
   const dustMass = rings.reduce((s, a) => s + (a.mHI + a.mH2) * a.dg, 0);

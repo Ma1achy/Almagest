@@ -26,7 +26,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   const pc = 1000 * gas.kpcPerUnit;
   // A standalone gas study (or hidden cluster layer) still needs
   // physical donors. Use the structure emitter without publishing stars.
-  const ranks = 512;
+  const ranks = 960;
   if (!donors) {
     const records: ObRootDonor[] = [];
     emitStarClustersSubsystem(new SplatBufferWriter(ranks), { ...ctx, anchors: [] }, {
@@ -78,6 +78,10 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       const dig = parts > 1 && j === parts - 1;
       const compact = parts === 2 ? 1 : parts === 3 ? [.7, .3][j] : [.6, .25, .15][j];
       const fraction = parts === 1 ? 1 : dig ? diffuse : (1 - diffuse) * compact!;
+      // Keep the stellar continuum of the unresolved association on
+      // the envelope. Conserve both sum(L) and sum(L * fNeb), so
+      // concentrating line emission cannot create broadband energy.
+      const continuum = parts === 1 ? 1 : dig ? 1 - (1 - diffuse) * fNeb : fraction * fNeb;
       const q = rate * share * fraction;
       const line = recombination(q, dig ? .2 : s.density);
       ledger.photons += q;
@@ -85,7 +89,13 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       ledger.ha += line.ha;
       ledger.hb += line.hb;
       ledger.hydrogen += line.hydrogen;
-      const offset = dig ? 0 : j === 1 ? radius : j === 2 ? -radius : 0;
+      // A parent represents a complex, not one Strömgren sphere.
+      // Place neighbouring ionisation fronts a few diameters apart
+      // along the local arm. Cap the scale at a giant complex and
+      // preserve each side's scatter across edits and packet counts.
+      const side = dig || !j ? 0 : j === 1 ? 1 : -1;
+      const spacing = 5 + 4 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j);
+      const offset = side * 400 * Math.tanh(spacing * radius / 400);
       // Projected half-light radius of a uniform sphere, matched to a
       // Gaussian. DIG traces escaped photons over a longer mean free path.
       const size = dig ? Math.hypot(shell, 135) :
@@ -102,8 +112,8 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
           x: s.x + Math.cos(s.tangent) * offset / pc + extent * Math.cos(theta),
           y: s.y + Math.sin(s.tangent) * offset / pc + extent * Math.sin(theta),
           z: s.z, sx: sigma, sy: sigma, sz: spread, qx: 0, qy: 0, qz: 0, qw: 1,
-          lum1e6Lsun: lum * fraction / packets, u0: logAge, u1: s.logZ,
-          tauV0: 0, microDetail: dig ? .1 : .85, dustOrNeb: fNeb,
+          lum1e6Lsun: lum * continuum / packets, u0: logAge, u1: s.logZ,
+          tauV0: 0, microDetail: dig ? .1 : .85, dustOrNeb: continuum ? fNeb * fraction / continuum : 0,
           clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
           isDustExtinction: false, seedId: 50000 + 4 * s.id + j + 4 * ranks * k,
         });

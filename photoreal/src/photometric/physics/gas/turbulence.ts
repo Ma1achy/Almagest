@@ -57,7 +57,7 @@ export function turbulentCube() {
 }
 
 // Preintegrate the *density* (never the logarithm) over dyadic
-// footprints. The four channels bracket sigma_lnN at 0.25 intervals.
+// footprints. The four channels bracket the driving amplitude at 0.25 intervals.
 // Linear interpolation preserves the DC term at all Mach numbers.
 export function columnMips() {
   const field = turbulentCube();
@@ -65,8 +65,14 @@ export function columnMips() {
   for (let c = 0; c < 4; ++c) {
     const sigma = (c + 1) / 4;
     let sum = 0;
-    for (let i = 0; i < field.length; i++)
-      sum += level[4*i+c] = Math.exp(sigma * (field[i]! / 255 - .5) * 10);
+    for (let i = 0; i < field.length; i++) {
+      // Thin compressed sheets on folded level surfaces. The ridge
+      // term is integrated before filtering, just like the diffuse
+      // component. It cannot create mass in an unresolved pixel.
+      const z = (field[i]! / 255 - .5) * 10;
+      const rim = Math.exp(-.5 * ((z - .8) / .24) ** 2);
+      sum += level[4*i+c] = Math.exp(sigma * (.92 * z + 2.65 * rim));
+    }
     for (let i = c; i < level.length; i += 4) level[i]! *= field.length / sum;
   }
   const result = [];
