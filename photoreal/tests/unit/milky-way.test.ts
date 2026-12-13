@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../src/rosse-core/camera';
+import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/photometric/milky-way';
+import { findScenario } from '../../src/photometric/presets';
+import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
+import { params as physics } from '../../src/photometric/physics/data/params';
+import { galaxyScale } from '../../src/photometric/scene/units';
+import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
+import { defaultSessionState } from '../../src/session/renderer-session';
+
+const mw = findScenario('milky_way');
+const p = mw.params;
+const kpc = (units: number) => units * MILKY_WAY_KPC_PER_UNIT;
+
+describe('Milky Way scenario', () => {
+  it('is the default scene, seen from the Sun toward Sgr A*', () => {
+    const {params, camera, obs} = defaultSessionState(960, 640);
+    expect(params.seed).toBe(p.seed);
+    expect(camera.mode).toBe('fly');
+    expect(camera.flyPos).toEqual(SUN_POSITION);
+    expect(camera.fovYDeg).toBe(MILKY_WAY.panoramaFovYDeg);
+    // The optical axis points at the Galactic Centre, the origin.
+    const centre = projectPoint3DToScreen(camera, 0, 0, 0)!;
+    expect(centre[0]).toBeCloseTo(480, 6);
+    expect(centre[1]).toBeCloseTo(320 + cameraFocalPx(camera) * SUN_POSITION[2] / SUN_POSITION[0], 3);
+    // The Milky Way is the scene. Its foreground layers would count it twice.
+    expect(obs.enableForegroundStars).toBe(false);
+    expect(obs.cirrusStrength).toBe(0);
+  });
+
+  it('places the Sun at R0 and z0, and converts the literature masses', () => {
+    expect(kpc(SUN_POSITION[0])).toBeCloseTo(8.2, 9);
+    expect(kpc(SUN_POSITION[2]) * 1000).toBeCloseTo(20.8, 6);
+    expect(galaxyScale(p)).toBeCloseTo(2.6 / 0.55, 9);
+    const budget = stellarBudget(p);
+    expect(budget.stellarMass / 1e10).toBeCloseTo(5, 6);
+    expect(budget.bulgeFraction * budget.stellarMass / 1e10).toBeCloseTo(1.55, 6);
+    expect(kpc(p.barLen)).toBeCloseTo(5, 9);
+    expect(p.arms).toBe(4);
+  });
+
+  it('winds four arms at the literature pitch with the Sun between Sagittarius-Carina and Perseus', () => {
+    const ctx = buildGalaxyStructureContext(p);
+    expect(Math.atan(ctx.tanPitch) * 180 / Math.PI).toBeCloseTo(MILKY_WAY.pitchDeg, 1);
+    const ridges: number[] = [];
+    let previous = 0, rising = false;
+    for (let r = 1; r < 3.1; r += .004) {
+      const v = evalSpiralResponse(ctx, r, 0).ridge;
+      if (v < previous && rising && previous > .15) ridges.push(kpc(r));
+      rising = v > previous;
+      previous = v;
+    }
+    const nearest = (target: number) => Math.min(...ridges.map(r => Math.abs(r - target)));
+    // Reid et al. 2019 along the Sun-GC line: Sagittarius-Carina about 6.6
+    // kpc, Local about 8.6-8.9 kpc, Perseus about 9.9 kpc.
+    expect(nearest(6.6)).toBeLessThan(.25);
+    expect(nearest(8.8)).toBeLessThan(.25);
+    expect(nearest(9.85)).toBeLessThan(.25);
+    expect(evalSpiralResponse(ctx, SUN_POSITION[0], 0).ridge).toBeLessThan(.05);
+  });
+
+  it('puts the near end of the bar at positive longitude, rotates toward l = 90 and trails its arms', () => {
+    const angle = p.barAngleDeg * Math.PI / 180;
+    const end = [p.barLen * Math.cos(angle), p.barLen * Math.sin(angle), 0];
+    const toEnd = end.map((x, i) => x - SUN_POSITION[i]!);
+    const l = Math.atan2(toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
+    expect(l).toBeGreaterThan(0);
+    // Galactic longitude increases to the left on the rendered sky.
+    const camera = {...defaultSessionState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
+    expect(projectPoint3DToScreen(camera, end[0]!, end[1]!, end[2]!)![0]).toBeLessThan(480);
+    // The emitter spins about -winding z (scene/deformation.ts).
+    const spin = [0, 0, -(p.winding ?? 1)];
+    const velocity = [spin[1]! * SUN_POSITION[2] - spin[2]! * SUN_POSITION[1], spin[2]! * SUN_POSITION[0] - spin[0]! * SUN_POSITION[2], 0];
+    const toward90 = galacticDirection(90, 0);
+    expect(velocity[0]! * toward90[0] + velocity[1]! * toward90[1]).toBeGreaterThan(0);
+    // Trailing: arm azimuth falls behind the rotation with radius.
+    const ctx = buildGalaxyStructureContext(p);
+    const sense = Math.sign(spin[2]!);
+    expect(sense * (spiralArmAngleAtR(ctx, 0, 2.4) - spiralArmAngleAtR(ctx, 0, 1.6))).toBeLessThan(0);
+  });
+
+  it('locks the gas and star-formation figures the engine derives', () => {
+    const phases = galaxyInput(p).phases!;
+    const sfr = phases.mH2 / (physics.depletion as number);
+    // Licquia & Newman 2015 1.65 +- 0.19, Chomiuk & Povich 2011 1.9 +- 0.4.
+    expect(sfr).toBeGreaterThan(1.6);
+    expect(sfr).toBeLessThan(2.1);
+    // TODO(milky-way): the engine's xCOLD GASS split gives H2/HI near 0.55;
+    // Heyer & Dame 2015 and Kalberla & Kerp 2009 give about 0.12.
+    expect(phases.mH2 / phases.mHI).toBeCloseTo(.551, 2);
+  });
+});

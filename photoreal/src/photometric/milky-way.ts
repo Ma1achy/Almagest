@@ -11,8 +11,9 @@
 // is toward l = 90 at the Sun, which is a spin about +z here; the emitter
 // spins about -winding z, hence winding -1. Arms then trail by
 // construction (scene/deformation.ts, canonicalToDiscBasis).
+// This module stays free of the physics imports so the Playwright harness
+// can share its frame; presets.ts solves the luminosity.
 import { mat3ToQuat, type CameraState } from '../rosse-core/camera';
-import { stellarBudget } from './physics/galaxy-model';
 import { SCENE_RD } from './physics/units';
 import type { ObsState, ProceduralGalaxyParams } from './types';
 
@@ -128,7 +129,7 @@ const gasMsun = MILKY_WAY.heliumFactor * (MILKY_WAY.hiMassMsun + MILKY_WAY.h2Mas
 
 /** Scene parameters. Every value is either converted from MILKY_WAY or
  * marked as a free amplitude with no direct literature counterpart. */
-const structure: Partial<ProceduralGalaxyParams> = {
+export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   kpcPerUnit: MILKY_WAY_KPC_PER_UNIT,
   bulge: bulgeFraction,
   bulgeSize: unit(bulgeReKpc),
@@ -145,7 +146,7 @@ const structure: Partial<ProceduralGalaxyParams> = {
   // The emitter blends 0.8 of the requested pitch with 0.2 of the swing
   // pitch of the rotation curve (21.7 deg here, subsystems/galaxy-field.ts).
   // This request gives the literature 12 deg (milky-way.test.ts).
-  pitchDeg: 9.57,
+  pitchDeg: 9.26,
   // Free amplitudes: arm contrast, width and flocculence have no single
   // literature value. The Milky Way's arms are moderate, not grand design.
   armStrength: 0.62,
@@ -162,22 +163,13 @@ const structure: Partial<ProceduralGalaxyParams> = {
   lopsidedM1: 0,
 };
 
-/** Solve the r-band luminosity that gives the literature stellar mass
- * through the engine's own mass-to-light (physics/galaxy-model.ts). */
-export function milkyWayParams(base: ProceduralGalaxyParams, free: Partial<ProceduralGalaxyParams>): ProceduralGalaxyParams {
-  const p = { ...base, ...structure, ...free };
-  const lightPerMass = p.intrinsicLum1e6LsunR * 1e6 / stellarBudget(p).stellarMass;
-  p.intrinsicLum1e6LsunR = MILKY_WAY.stellarMassMsun * lightPerMass / 1e6;
-  return p;
-}
-
 /** Free parameters chosen against the harness, not taken from literature.
  * The seed places the arms (subsystems/galaxy-field.ts, barTipAngle). */
 export const MILKY_WAY_FREE: Partial<ProceduralGalaxyParams> = {
-  // Along the Sun's azimuth this seed puts arm ridges at 6.6 kpc
-  // (Sagittarius-Carina), 8.8 kpc (Local), 9.8 kpc (Perseus) and 13 kpc
+  // Along the Sun's azimuth this seed puts arm ridges at 6.5 kpc
+  // (Sagittarius-Carina), 8.75 kpc (Local), 10.0 kpc (Perseus) and 13.6 kpc
   // (Outer), with the Sun between ridges (Reid et al. 2019, Fig. 1).
-  seed: 1498,
+  seed: 1719,
   dust: 0.74,
   // Star-formation activity. With the engine's gas scaling the molecular
   // mass over its 2.2 Gyr depletion time gives 2.0 Msun/yr, inside the
@@ -192,5 +184,7 @@ export const MILKY_WAY_OBS: Partial<ObsState> = {
   cirrusStrength: 0,
 };
 
-/** Outside framing for Reset camera: a 30 deg tilt shows bar and arms. */
-export const MILKY_WAY_OUTSIDE = { inclDeg: 30, azDeg: 0, paDeg: 0, zoom: 0.8 };
+/** Outside view: face-on from the north Galactic pole with the Sun below the
+ * centre and l = 90 deg on the left, as in the NASA/JPL-Caltech/R. Hurt map
+ * (ESO eso1339e). Orbit rows at az 90 deg are right = -y, down = +x. */
+export const MILKY_WAY_OUTSIDE = { inclDeg: 0, azDeg: 90, paDeg: 0, zoom: 0.8 };
