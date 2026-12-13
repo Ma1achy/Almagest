@@ -11,6 +11,7 @@ import {
   RigidMap,
   symEigen3,
   DEFORM_ANISOTROPY_MAX,
+  DUST_TAU_GAIN_MAX,
   type DeformationMap,
   type MapSample,
 } from '../../src/photometric/scene/deformation';
@@ -41,6 +42,11 @@ function covariance(buf: Float32Array, i: number): Float64Array {
   }
   return S;
 }
+
+const f16 = (h: number): number => {
+  const s = h & 0x8000 ? -1 : 1, e = (h >>> 10) & 31, m = h & 1023;
+  return e === 0 ? s * 2 ** -14 * m / 1024 : e === 31 ? NaN : s * 2 ** (e - 15) * (1 + m / 1024);
+};
 
 const frob = (A: Float64Array): number => Math.sqrt(A.reduce((a, v) => a + v * v, 0));
 
@@ -218,7 +224,7 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     }
   });
 
-  it('Sigma\' = J Sigma J^T: a constant shear inside the clamp is exact unless it would make a needle; dust only turns', () => {
+  it('Sigma\' = J Sigma J^T: a constant shear inside the clamp is exact unless it would make a needle; dust follows the stretch and keeps its mass', () => {
     const src = generateProceduralSplats({ ...PRESETS.spiral, nStellar: 600, nDustEmit: 120 });
     const A = new Float64Array([1.6, 0.35, 0.0, -0.2, 0.8, 0.1, 0.05, 0.0, 1.0]);
     const shear: DeformationMap = {
@@ -239,6 +245,17 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     let checked = 0;
     let bounded = 0;
     let turned = 0;
+    const dustAngles: number[] = [];
+    let massChecked = 0;
+    // Principal stretch of A on the canonical plane: top eigenvector of A2 A2^T, A2 = A's x and y columns.
+    const A2 = new Float64Array(9);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) A2[r * 3 + c] = A[r * 3]! * A[c * 3]! + A[r * 3 + 1]! * A[c * 3 + 1]!;
+    const stretchDir = (() => {
+      const V = new Float64Array(9), w = new Float64Array(3);
+      symEigen3(A2, V, w);
+      const k = [0, 1, 2].sort((a, b) => w[b]! - w[a]!)[0]!;
+      return [V[k]!, V[3 + k]!, V[6 + k]!];
+    })();
     // Polar rotation of A by Higham's iteration R <- (R + R^-T) / 2, independent of the code under test.
     let Rp = new Float64Array(A);
     for (let it = 0; it < 60; it++) {
@@ -264,18 +281,23 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
       const arch = (pop >>> 20) & 7;
       if (comp === SplatComponent.BULGE || comp === SplatComponent.HALO || arch > 1) continue;
       if (arch === 1) {
-        // Dust clouds turn with the flow (polar rotation of A) and keep their emitted shape.
-        const S0 = covariance(src.splats, i);
-        const S1 = covariance(buf, i);
-        const E = new Float64Array(9);
-        for (let r = 0; r < 3; r++) {
-          for (let c = 0; c < 3; c++) {
-            let acc = 0;
-            for (let k = 0; k < 3; k++) for (let l = 0; l < 3; l++) acc += Rp[r * 3 + k]! * S0[k * 3 + l]! * Rp[c * 3 + l]!;
-            E[r * 3 + c] = acc;
-          }
+        // Dust shares the flow: in a sheared region its emitted (isolated-disc) elongation is
+        // replaced by the flow's, so its long axis lies along A's principal in-plane stretch, and
+        // its mass (tau times the projected cross-section) is conserved.
+        const e1 = eig(covariance(buf, i));
+        const cos = Math.abs(e1.v[0]! * stretchDir[0]! + e1.v[1]! * stretchDir[1]! + e1.v[2]! * stretchDir[2]!);
+        dustAngles.push((Math.acos(Math.min(1, cos)) * 180) / Math.PI);
+        const t0 = f16(new Uint32Array(src.splats.buffer, src.splats.byteOffset)[i * F + 14]! & 0xffff);
+        const t1 = f16(words[i * F + 14]! & 0xffff);
+        const area = (b: Float32Array) => {
+          const s = [b[i * F + 4]!, b[i * F + 5]!, b[i * F + 6]!].sort((a, c) => c - a);
+          return s[0]! * s[1]!;
+        };
+        if (t0 > 0) {
+          expect(Math.abs((t1 * area(buf)) / (t0 * area(src.splats)) - 1)).toBeLessThan(2e-3);
+          massChecked++;
         }
-        expect(frob(E.map((v, k) => v - S1[k]!)) / frob(E)).toBeLessThan(2e-3);
+        expect(t1).toBeLessThanOrEqual(DUST_TAU_GAIN_MAX * t0 * 1.001);
         turned++;
         continue;
       }
@@ -306,9 +328,12 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
         bounded++;
       }
     }
-    console.log(`shear: ${checked} exact, ${bounded} needle-bounded, ${turned} dust turned`);
+    const medianDust = [...dustAngles].sort((a, b) => a - b)[Math.floor(dustAngles.length / 2)]!;
+    console.log(`shear: ${checked} exact, ${bounded} needle-bounded, ${turned} dust packets (${massChecked} with tau), median angle to the stretch ${medianDust.toFixed(1)} deg`);
     expect(checked).toBeGreaterThan(100);
     expect(turned).toBeGreaterThan(20);
+    expect(medianDust).toBeLessThan(15);
+    expect(massChecked).toBeGreaterThan(20);
   });
 
   // Widest pericentre. At the first timeline instant the companion is ~33 r_d away and no step has

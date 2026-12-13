@@ -111,6 +111,13 @@ export interface ProceduralGalaxyParams {
   gasFraction?: number;
   lookbackGyr?: number;
   stellarTimeMyr?: number;
+  /**
+   * Set on a merger progenitor's spec (never on a scene): the galaxy is emitted to be carried by a
+   * tidal flow map. Its legacy H II regions then use the structured, gas-backed nebula profile
+   * (clumpy fronts with embedded clusters) instead of a single smooth Gaussian, which saturated
+   * into flat, hard-edged ellipses in a starburst.
+   */
+  tidalProgenitor?: boolean;
   /** Outer minus inner inverse scale length, in units of 1/Rd. */
   discBreak?: number;
   /** Transition radius in intrinsic disc scale lengths. */

@@ -90,6 +90,21 @@ export interface MergerFlowLattice {
   disp: Float32Array;
   /** Current distance from the progenitor's core over the initial radius, per node. */
   stretch: Float32Array;
+  /**
+   * Material phase advance per ring (rad): the part of the ring's unperturbed rotation since the
+   * tidal onset during which the ring moved as material rather than as a pattern. A canonical point
+   * at azimuth theta is the material element with label azimuth theta + psi - refPhase. Zero for an
+   * unperturbed disc (pattern transport: the canonical image stays put); equal to the rotation since
+   * onset for a torn ring (material transport: each splat rides one tracer, so tails do not slide
+   * along themselves as time advances).
+   */
+  psi: Float64Array;
+  /**
+   * Relaxation per node in [0, 1]: how far the material has phase-mixed into the remnant after the
+   * nuclei coalesced (bound material, over ~1.5 local orbital periods). Monotone in time. Relaxed
+   * stars belong to the remnant spheroid, relaxed gas to its settled disc (`TidalMap`).
+   */
+  relax?: Float32Array;
 }
 
 export interface EvaluatedMergerState {
@@ -131,6 +146,11 @@ export interface EvaluatedMergerState {
   starburstGain: number;
   /** Simulation time since the first pericentre (negative before it; -Infinity if none yet). */
   timeSincePericentre: number;
+  /**
+   * `timeSincePericentre` at the preset moment (mTime = 10), independent of mTime. The emitters'
+   * clock is held here across the timeline (see `buildGalaxyScene`).
+   */
+  presetTimeSincePericentre: number;
   periRadii: number[];
   apoRadii: number[];
 }
@@ -184,6 +204,14 @@ interface CachedMergerSim {
   shockSnaps: Float32Array;
   /** Gas left relative to an isolated twin, exp(-excess consumption), per snapshot. */
   gasSnaps: Float32Array;
+  /** Material phase advance per snapshot and reference ring (rad); see `MergerFlowLattice.psi`. */
+  psiSnaps: Float64Array;
+  /** Relaxation per snapshot and stellar lattice node; see `MergerFlowLattice.relax`. */
+  relaxSnaps: Float32Array;
+  /** Snapshots integrated so far. Later ones are integrated on first use. */
+  recorded: number;
+  /** Continue the integration until snapshot `snap` has been recorded. */
+  advanceTo: (snap: number) => void;
   /** Integration step of each snapshot. */
   snapSteps: Int32Array;
   /** Step of the first pericentre (> last step if none). */
@@ -197,6 +225,15 @@ interface CachedMergerSim {
 }
 
 const SIM_CACHE = new Map<string, CachedMergerSim>();
+
+/** 90th-percentile ring stretch over which a ring turns from pattern to material transport. */
+const RING_MATERIAL_ONSET = [1.2, 1.6] as const;
+/** Nuclei closer than this many summed disc scale lengths have coalesced. */
+const COALESCED_SEP_RD = 0.3;
+/** Local orbital periods over which bound material phase-mixes after coalescence. */
+const RELAX_PERIODS = 1.0;
+/** Bound material lies within these many disc scale lengths of the remnant (relaxation fades out). */
+const RELAX_BOUND_RD = [4.0, 8.0] as const;
 
 function clamp(x: number, lo: number, hi: number): number {
   return Math.min(Math.max(x, lo), hi);
@@ -866,6 +903,29 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const refSnaps = new Float64Array(nSnapsTotal * nRefRings * 3);
   const shockSnaps = new Float32Array(nSnapsTotal);
   const gasSnaps = new Float32Array(nSnapsTotal);
+  const psiSnaps = new Float64Array(nSnapsTotal * nRefRings);
+  const relaxSnaps = new Float32Array(nSnapsTotal * nStellar);
+  const nodeRelax = new Float32Array(nStellar);
+  // Coalescence from the complete core track; relaxation clocks start there.
+  let coalescedStep = totalSteps + 1;
+  if (!isolate) {
+    const sepC = COALESCED_SEP_RD * (gals[0].rd + gals[1].rd);
+    for (let k = 0; k <= totalSteps; k++) {
+      const o = k * 6;
+      if (Math.hypot(coreTrackPos[o + 3]! - coreTrackPos[o]!, coreTrackPos[o + 4]! - coreTrackPos[o + 1]!,
+        coreTrackPos[o + 5]! - coreTrackPos[o + 2]!) < sepC) {
+        coalescedStep = k;
+        break;
+      }
+    }
+  }
+  // Local orbital period per lattice ring.
+  const ringPeriod = sheetsMeta.map((sm) => Array.from(sm.rInit, (r) => (2 * Math.PI * r) / circularSpeed3D(gals[sm.gal], r, 1.0)));
+  // Per reference ring: the material weight so far (monotone) and the phase at the last snapshot.
+  const ringMaterial = new Float64Array(nRefRings);
+  const ringPrevPhase = new Float64Array(nRefRings);
+  const ringPsi = new Float64Array(nRefRings);
+  const ringStretch = new Float64Array(SHEET_NPHI);
 
   // Zero-allocation 3D spatial hash for sticky-particle gas shocks & outer-tail TDG self-gravity
   const nCells = HASH_GRID_N * HASH_GRID_N * HASH_GRID_N;
@@ -1065,6 +1125,51 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     }
     shockSnaps[snapIdx] = curShockRate;
     gasSnaps[snapIdx] = Math.exp(-excessGasConsumed);
+    // A ring turns from pattern to material transport once part of it is torn off. The 90th
+    // percentile of its stretch is the onset measure; the weight never falls back, because torn
+    // material does not rejoin the density wave. The phase it accrues as material is psi.
+    for (const sm of sheetsMeta) {
+      const c = sm.gal === 0 ? 0 : 3;
+      const cx = coreTrackPos[co + c]!, cy = coreTrackPos[co + c + 1]!, cz = coreTrackPos[co + c + 2]!;
+      for (let ir = 0; ir < sm.nR; ir++) {
+        const k = sm.refBase + ir;
+        for (let ip = 0; ip < sm.nPhi; ip++) {
+          const o = (sm.offset + ir * sm.nPhi + ip) * 3;
+          ringStretch[ip] = Math.hypot(xs[o]! - cx, xs[o + 1]! - cy, xs[o + 2]! - cz) / sm.rInit[ir]!;
+        }
+        ringStretch.sort();
+        const q90 = ringStretch[Math.floor(0.9 * (sm.nPhi - 1))]!;
+        const u = clamp((q90 - RING_MATERIAL_ONSET[0]) / (RING_MATERIAL_ONSET[1] - RING_MATERIAL_ONSET[0]), 0, 1);
+        // After the nuclei coalesce no part of either disc is a density wave any more.
+        const uc = clamp((stepK - coalescedStep) * MERGER_DT / 0.5, 0, 1);
+        const m = Math.max(ringMaterial[k]!, u * u * (3 - 2 * u), uc * uc * (3 - 2 * uc));
+        if (snapIdx > 0) ringPsi[k] = ringPsi[k]! + 0.5 * (m + ringMaterial[k]!) * (refPhase[k]! - ringPrevPhase[k]!);
+        ringMaterial[k] = m;
+        ringPrevPhase[k] = refPhase[k]!;
+        psiSnaps[snapIdx * nRefRings + k] = ringPsi[k]!;
+      }
+    }
+    // Bound material phase-mixes into the remnant once the nuclei have coalesced.
+    if (stepK > coalescedStep) {
+      const age = (stepK - coalescedStep) * MERGER_DT;
+      sheetsMeta.forEach((sm, si) => {
+        const c = sm.gal === 0 ? 0 : 3;
+        const cx = coreTrackPos[co + c]!, cy = coreTrackPos[co + c + 1]!, cz = coreTrackPos[co + c + 2]!;
+        const rd = gals[sm.gal].rd;
+        for (let ir = 0; ir < sm.nR; ir++) {
+          const u = clamp(age / (RELAX_PERIODS * ringPeriod[si]![ir]!), 0, 1);
+          const clock = u * u * (3 - 2 * u);
+          for (let ip = 0; ip < sm.nPhi; ip++) {
+            const node = sm.offset + ir * sm.nPhi + ip;
+            const o = node * 3;
+            const d = Math.hypot(xs[o]! - cx, xs[o + 1]! - cy, xs[o + 2]! - cz) / rd;
+            const b = clamp((RELAX_BOUND_RD[1] - d) / (RELAX_BOUND_RD[1] - RELAX_BOUND_RD[0]), 0, 1);
+            nodeRelax[node] = Math.max(nodeRelax[node]!, clock * b * b * (3 - 2 * b));
+          }
+        }
+      });
+    }
+    relaxSnaps.set(nodeRelax, snapIdx * nStellar);
   };
 
   // Reference-ring KDK, the same scheme and step as the perturbed tracers, in the progenitor's own
@@ -1181,40 +1286,48 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     }
   };
 
+  // The integration is resumable: a scene at or before the preset moment never pays for the
+  // future segment, and scrubbing past it integrates only up to the snapshot it needs. Resuming
+  // runs exactly the same sequence of steps, so the result does not depend on when it happens.
   let snapPtr = 0;
+  let st = 0;
   if (snapSteps[snapPtr] === 0) {
     recordSnap(snapPtr++, 0);
   }
   kickTracers(0, MERGER_DT * 0.5);
   kickRef(MERGER_DT * 0.5);
-  for (let st = 0; st < totalSteps; st++) {
-    for (let j = 0; j < nTracers * 3; j++) {
-      xs[j] = xs[j]! + vs[j]! * MERGER_DT;
+  const advanceTo = (snap: number): void => {
+    while (snapPtr <= Math.min(snap, nSnapsTotal - 1) && st < totalSteps) {
+      for (let j = 0; j < nTracers * 3; j++) {
+        xs[j] = xs[j]! + vs[j]! * MERGER_DT;
+      }
+      driftRef();
+      const nextSt = st + 1;
+      kickTracers(nextSt, nextSt === totalSteps ? MERGER_DT * 0.5 : MERGER_DT);
+      kickRef(nextSt === totalSteps ? MERGER_DT * 0.5 : MERGER_DT);
+      if (nextSt % GAS_COLL_EVERY === 0) {
+        runCollisionalGasAndTailSelfGravity(nextSt, MERGER_DT * GAS_COLL_EVERY);
+      }
+      if (snapPtr < snapSteps.length && snapSteps[snapPtr] === nextSt) {
+        recordSnap(snapPtr++, nextSt);
+      }
+      st = nextSt;
     }
-    driftRef();
-    const nextSt = st + 1;
-    kickTracers(nextSt, nextSt === totalSteps ? MERGER_DT * 0.5 : MERGER_DT);
-    kickRef(nextSt === totalSteps ? MERGER_DT * 0.5 : MERGER_DT);
-    if (nextSt % GAS_COLL_EVERY === 0) {
-      runCollisionalGasAndTailSelfGravity(nextSt, MERGER_DT * GAS_COLL_EVERY);
-    }
-    if (snapPtr < snapSteps.length && snapSteps[snapPtr] === nextSt) {
-      recordSnap(snapPtr++, nextSt);
-    }
-  }
+    sim.recorded = snapPtr;
+  };
 
   // Framing centre and scale at the preset's chosen moment (`mTime = 10`)
-  const chosenSnap = nSnapsChosen - 1;
-  const coChosen = chosenSnap * 6;
+  // The core track is complete; the frame does not wait for the tracers.
+  const coChosen = stepsChosen * 6;
   const w0Frame = gals[0].mass / MtBary;
   const w1Frame = gals[1].mass / MtBary;
-  const midX = w0Frame * coreSnaps[coChosen + 0]! + w1Frame * coreSnaps[coChosen + 3]!;
-  const midY = w0Frame * coreSnaps[coChosen + 1]! + w1Frame * coreSnaps[coChosen + 4]!;
-  const midZ = w0Frame * coreSnaps[coChosen + 2]! + w1Frame * coreSnaps[coChosen + 5]!;
+  const midX = w0Frame * coreTrackPos[coChosen + 0]! + w1Frame * coreTrackPos[coChosen + 3]!;
+  const midY = w0Frame * coreTrackPos[coChosen + 1]! + w1Frame * coreTrackPos[coChosen + 4]!;
+  const midZ = w0Frame * coreTrackPos[coChosen + 2]! + w1Frame * coreTrackPos[coChosen + 5]!;
   const chosenSep = Math.hypot(
-    coreSnaps[coChosen + 3]! - coreSnaps[coChosen + 0]!,
-    coreSnaps[coChosen + 4]! - coreSnaps[coChosen + 1]!,
-    coreSnaps[coChosen + 5]! - coreSnaps[coChosen + 2]!,
+    coreTrackPos[coChosen + 3]! - coreTrackPos[coChosen + 0]!,
+    coreTrackPos[coChosen + 4]! - coreTrackPos[coChosen + 1]!,
+    coreTrackPos[coChosen + 5]! - coreTrackPos[coChosen + 2]!,
   );
   const frameScale = clamp(1.78 / Math.max(1.0, 0.30 * chosenSep + 0.68), 0.68, 1.78);
 
@@ -1230,6 +1343,10 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     refSnaps,
     shockSnaps,
     gasSnaps,
+    psiSnaps,
+    relaxSnaps,
+    recorded: snapPtr,
+    advanceTo,
     snapSteps: Int32Array.from(snapSteps),
     firstPeriStep,
     gals,
@@ -1253,9 +1370,55 @@ export function sfrEnhancementFromShock(rate: number): number {
 }
 
 /**
+ * Weights of a C1 cubic through samples at non-uniform knots tau[k] (Catmull-Rom tangents
+ * m_k = (f_{k+1} - f_{k-1}) / (tau_{k+1} - tau_{k-1}), one-sided at the ends), on the interval
+ * [k, k + 1] at fraction t. Returns the four sample indices and weights (they sum to one). Shared by
+ * the time interpolation here and the space interpolation of the flow map.
+ */
+export function hermiteWeights(
+  k: number, t: number, tau: ArrayLike<number>, n: number,
+  idx: Int32Array, w: Float64Array, dw?: Float64Array,
+): void {
+  const km = Math.max(k - 1, 0);
+  const k1 = Math.min(k + 1, n - 1);
+  const k2 = Math.min(k + 2, n - 1);
+  idx[0] = km; idx[1] = k; idx[2] = k1; idx[3] = k2;
+  const d = tau[k1]! - tau[k]!;
+  const dl = tau[k1]! - tau[km]!;
+  const dr = tau[k2]! - tau[k]!;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const h00 = 2 * t3 - 3 * t2 + 1;
+  const h10 = t3 - 2 * t2 + t;
+  const h01 = -2 * t3 + 3 * t2;
+  const h11 = t3 - t2;
+  const a = dl > 0 ? d / dl : 0;
+  const b = dr > 0 ? d / dr : 0;
+  w[0] = -h10 * a;
+  w[1] = h00 - h11 * b;
+  w[2] = h01 + h10 * a;
+  w[3] = h11 * b;
+  if (dw) {
+    // d/dtau = (d/dt) / d.
+    const inv = d > 0 ? 1 / d : 0;
+    const g00 = 6 * t2 - 6 * t;
+    const g10 = 3 * t2 - 4 * t + 1;
+    const g01 = -g00;
+    const g11 = 3 * t2 - 2 * t;
+    dw[0] = -g10 * a * inv;
+    dw[1] = (g00 - g11 * b) * inv;
+    dw[2] = (g01 + g10 * a) * inv;
+    dw[3] = g11 * b * inv;
+  }
+}
+
+/**
  * Evaluate the cached two-galaxy integration at timeline coordinate `params.mTime`
  * (`mTime = 10.0` => the preset's exact chosen `mStage`) as cores plus one flow map per disc
  * progenitor. Nothing here is a density: emitters own the light, the map only moves it.
+ *
+ * Snapshots are blended with a C1 cubic in simulation time, so the cores, the reference rings and
+ * every lattice node move with continuous velocity as the timeline plays: no kink at a snapshot.
  */
 export function evaluateDynamicalMerger(
   p: ProceduralGalaxyParams,
@@ -1265,24 +1428,23 @@ export function evaluateDynamicalMerger(
   const mTime = p.mTime ?? MERGER_DEFAULT_MTIME;
   const n1 = sim.nSnapsChosen;
   const n2 = sim.nSnapsFuture;
+  const nSnaps = n1 + n2;
 
-  let s0 = n1 - 1;
-  let s1 = n1 - 1;
-  let alpha = 0.0;
+  // Continuous snapshot coordinate u: [0, n1 - 1] up to the preset moment, then the future.
+  let u = n1 - 1;
   if (mTime < MERGER_DEFAULT_MTIME - 1e-3 && n1 > 1) {
-    const f = clamp(mTime / MERGER_DEFAULT_MTIME, 0.0, 1.0) * (n1 - 1);
-    s0 = Math.floor(f);
-    s1 = Math.min(n1 - 1, s0 + 1);
-    alpha = f - s0;
+    u = clamp(mTime / MERGER_DEFAULT_MTIME, 0.0, 1.0) * (n1 - 1);
   } else if (mTime > MERGER_DEFAULT_MTIME + 1e-3 && n2 > 0) {
-    const f =
-      clamp((mTime - MERGER_DEFAULT_MTIME) / (MERGER_MAX_MTIME - MERGER_DEFAULT_MTIME), 0.0, 1.0) *
-      n2;
-    const base = n1 - 1 + Math.floor(f);
-    s0 = Math.min(n1 + n2 - 1, base);
-    s1 = Math.min(n1 + n2 - 1, s0 + 1);
-    alpha = f - Math.floor(f);
+    u = n1 - 1 + clamp((mTime - MERGER_DEFAULT_MTIME) / (MERGER_MAX_MTIME - MERGER_DEFAULT_MTIME), 0.0, 1.0) * n2;
   }
+  u = Math.min(u, nSnaps - 1);
+  const s0 = Math.min(Math.floor(u), nSnaps - 1);
+  const s1 = Math.min(s0 + 1, nSnaps - 1);
+  const alpha = u - s0;
+  const idx = new Int32Array(4);
+  const wt = new Float64Array(4);
+  hermiteWeights(s0, alpha, sim.snapSteps, nSnaps, idx, wt);
+  sim.advanceTo(idx[3]!);
 
   const b0 = 1.0 - alpha;
   const sc = sim.frameScale;
@@ -1290,18 +1452,16 @@ export function evaluateDynamicalMerger(
   const fcy = sim.frameCentre[1];
   const fcz = sim.frameCentre[2];
 
-  const co0 = s0 * 6;
-  const co1 = s1 * 6;
   const coreAt = (snap: number, gal: 0 | 1): [number, number, number] => {
     const o = snap * 6 + gal * 3;
     return [sim.coreSnaps[o]!, sim.coreSnaps[o + 1]!, sim.coreSnaps[o + 2]!];
   };
-  const rawC0x = sim.coreSnaps[co0 + 0]! * b0 + sim.coreSnaps[co1 + 0]! * alpha;
-  const rawC0y = sim.coreSnaps[co0 + 1]! * b0 + sim.coreSnaps[co1 + 1]! * alpha;
-  const rawC0z = sim.coreSnaps[co0 + 2]! * b0 + sim.coreSnaps[co1 + 2]! * alpha;
-  const rawC1x = sim.coreSnaps[co0 + 3]! * b0 + sim.coreSnaps[co1 + 3]! * alpha;
-  const rawC1y = sim.coreSnaps[co0 + 4]! * b0 + sim.coreSnaps[co1 + 4]! * alpha;
-  const rawC1z = sim.coreSnaps[co0 + 5]! * b0 + sim.coreSnaps[co1 + 5]! * alpha;
+  const raw = [0, 0, 0, 0, 0, 0];
+  for (let j = 0; j < 4; j++) {
+    const o = idx[j]! * 6;
+    for (let a = 0; a < 6; a++) raw[a] = raw[a]! + wt[j]! * sim.coreSnaps[o + a]!;
+  }
+  const [rawC0x, rawC0y, rawC0z, rawC1x, rawC1y, rawC1z] = raw as [number, number, number, number, number, number];
 
   const m0 = sim.gals[0].mass;
   const m1 = sim.gals[1].mass;
@@ -1349,8 +1509,12 @@ export function evaluateDynamicalMerger(
     const refR = new Float64Array(sm.nR);
     const refPhase = new Float64Array(sm.nR);
     const refZ = new Float64Array(sm.nR);
-    for (const [snap, w] of [[s0, b0], [s1, alpha]] as const) {
-      if (w <= 0) continue;
+    const psi = new Float64Array(sm.nR);
+    const relax = new Float32Array(nVerts);
+    for (let j = 0; j < 4; j++) {
+      const snap = idx[j]!;
+      const w = wt[j]!;
+      if (w === 0) continue;
       const core = coreAt(snap, sm.gal);
       const ro = snap * sim.nRefRings * 3;
       const po = snap * sim.nTracers * 3;
@@ -1362,6 +1526,7 @@ export function evaluateDynamicalMerger(
         refR[ir] = refR[ir]! + w * rr;
         refPhase[ir] = refPhase[ir]! + w * ph;
         refZ[ir] = refZ[ir]! + w * rz;
+        psi[ir] = psi[ir]! + w * sim.psiSnaps[snap * sim.nRefRings + k]!;
         for (let ip = 0; ip < sm.nPhi; ip++) {
           const node = ir * sm.nPhi + ip;
           const o = (sm.offset + node) * 3;
@@ -1376,10 +1541,12 @@ export function evaluateDynamicalMerger(
             r2 += rel * rel;
           }
           stretch[node] = stretch[node]! + (w * Math.sqrt(r2)) / Math.max(sm.rInit[ir]!, 1e-4);
+          relax[node] = relax[node]! + w * sim.relaxSnaps[snap * sim.nStellar + sm.offset + node]!;
         }
       }
     }
-    flows[sm.gal] = { gal: sm.gal, nR: sm.nR, nPhi: sm.nPhi, refR, refPhase, refZ, disp, stretch };
+    for (let k = 0; k < nVerts; k++) relax[k] = clamp(relax[k]!, 0, 1);
+    flows[sm.gal] = { gal: sm.gal, nR: sm.nR, nPhi: sm.nPhi, refR, refPhase, refZ, disp, stretch, psi, relax };
   }
 
   const shockDissipation = Math.max(0.0, sim.shockSnaps[s0]! * b0 + sim.shockSnaps[s1]! * alpha);
@@ -1389,6 +1556,8 @@ export function evaluateDynamicalMerger(
   const lastStep = sim.snapSteps[sim.snapSteps.length - 1]!;
   const timeSincePericentre =
     sim.firstPeriStep > lastStep ? -Infinity : (stepNow - sim.firstPeriStep) * MERGER_DT;
+  const presetTimeSincePericentre =
+    sim.firstPeriStep > lastStep ? -Infinity : (sim.snapSteps[n1 - 1]! - sim.firstPeriStep) * MERGER_DT;
 
   return {
     core0: c0,
@@ -1411,6 +1580,7 @@ export function evaluateDynamicalMerger(
     gasFraction,
     starburstGain: sfrEnhancement * gasFraction,
     timeSincePericentre,
+    presetTimeSincePericentre,
     periRadii: sim.periRadii,
     apoRadii: sim.apoRadii,
   };

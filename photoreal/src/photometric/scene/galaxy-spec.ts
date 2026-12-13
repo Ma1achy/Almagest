@@ -153,6 +153,7 @@ export function mergerProgenitorParams(
     ...p,
     seed: childSeed(p.seed, gIdx),
     mergerActive: false,
+    tidalProgenitor: true,
     mergerSep: 0,
     companions: 0,
     nStellar: Math.round(p.nStellar * share),
@@ -213,6 +214,7 @@ export function progenitorMap(
     jacobiR: state.jacobiR[gIdx],
     rd: G.rd,
     tailAgeYr: Math.max(state.timeSincePericentre, 0) * MERGER_TIME_UNIT_MYR * 1e6,
+    orbitNormal: [...state.orbitNormal],
   });
 }
 
@@ -233,8 +235,13 @@ export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
   const budgeted = { ...params, nDustEmit: sceneDustBudget(params, Math.round(params.nStellar) <= 1800) };
   const galaxies: PlacedGalaxy[] = ([0, 1] as const).map((g) => {
     const specParams = mergerProgenitorParams(budgeted, g, inputs);
-    specParams.stellarTimeMyr = Number.isFinite(state.timeSincePericentre)
-      ? state.timeSincePericentre * MERGER_TIME_UNIT_MYR : 0;
+    // The emitters' clock is held at the preset moment across the timeline. Canonical splats are
+    // the material labels of the flow map; letting the arm pattern, association drift and
+    // generations move them as mTime plays slid them through torn and phase-mixed regions of the
+    // map, where a tiny canonical step is a large jump. Motion comes from the map; the young
+    // light follows the starburst history continuously through `starburstGain`.
+    specParams.stellarTimeMyr = Number.isFinite(state.presetTimeSincePericentre)
+      ? Math.max(state.presetTimeSincePericentre, 0) * MERGER_TIME_UNIT_MYR : 0;
     return { spec: { key: g, params: specParams }, map: progenitorMap(state, g, specParams) };
   });
   const scene: GalaxyScene = { galaxies, starburstGain: state.starburstGain, dynamics: state };
