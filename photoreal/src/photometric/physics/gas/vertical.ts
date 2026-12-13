@@ -114,7 +114,7 @@ export function verticalAt(t: VerticalTable, r: number) {
   function phase(k: 'HI' | 'H2') {
     const x = a[k], y = b[k];
     return { hwhm: mix(x.hwhm, y.hwhm), mean: mix(x.mean, y.mean), rms: mix(x.rms, y.rms),
-      rho: mix(x.rho, y.rho), step: mix(x.step, y.step), cdf: x.cdf };
+      rho: mix(x.rho, y.rho), step: mix(x.step, y.step), cdf: x.cdf, next: y.cdf, blend: u - i };
   }
   return { HI: phase('HI'), H2: phase('H2'), pMid: mix(a.pMid, b.pMid) };
 }

@@ -7,7 +7,7 @@ import { leroyPressure } from './pressure';
 import type { GasProfiles } from './profiles';
 import { solveVertical, verticalAt } from './vertical';
 import {
-  ringSpurs, barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics, evalSpiralResponse,
+  ringSpurs, barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
 } from '../../subsystems/galaxy-field';
 
@@ -43,8 +43,9 @@ function barWeight(ctx: GalaxyStructureContext, r: number, phi: number) {
   const [, spine] = barDustSpine(ctx, x < 0 ? -1 : 1, t, length);
   const lane = gaussian((y - spine) / (p.laneWidth * length));
   const x2 = gaussian((Math.hypot(x / p.x2Ratio, y) - ring) / (p.ringWidth * length));
-  return evalBarSweptGap(ctx, r * Math.cos(phi), r * Math.sin(phi)) *
+  const swept = evalBarSweptGap(ctx, r * Math.cos(phi), r * Math.sin(phi)) *
     (1 + ctx.params.bar * (p.laneShare * lane + p.ringShare * x2) * length / (p.ringWidth * length));
+  return 1 + (swept - 1) * (1 - smoothstep01(.88, 1, r / length));
 }
 
 function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number) {
@@ -58,18 +59,36 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   const phase = evalSpiralKinematics(ctx, sceneR).dustPhaseRad;
   const upstream = ringSpurs(ctx, sceneR, phase);
   const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
-  const W = vector(), HI = vector(), H2 = vector();
-  const activity = ctx.armsEff ? Math.min(1, ctx.params.armStrength) * (1 - ctx.wFlocc) : 0;
+  const W = vector(), HI = vector(), H2 = vector(), lanes = vector(), fragments = vector();
+  const activity = ctx.armsEff ? Math.max(0, Math.min(1, ctx.params.armStrength)) * (1 - ctx.wFlocc) : 0;
   const barGate = 1 - ctx.wBar * (1 - smoothstep01(ctx.params.barLen, ctx.params.barLen + p.barTransition, sceneR));
+  // Sample the arm phase once per arm and radius. Blend the registered
+  // shock profiles where two arms compete, so no nearest-arm switch can
+  // advect a whole sheet. Corotation suppresses the reversal continuously.
+  const centres = ctx.arms.map((_, k) => spiralArmAngleAtR(ctx, k, sceneR, phase));
+  const compression = mach * mach / (1 + mach * mach);
+  const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
   for (let i = 0; i < bins; i++) {
     const phi = turn * (i + .5) / bins;
-    const sp = evalSpiralResponse(ctx, sceneR, phi, phase);
-    const centre = spiralArmAngleAtR(ctx, sp.nearestArm, sceneR, phase);
-    const u = ((phi - centre) * arms * ctx.winding * Math.sign(mach) / turn % 1 + 1) % 1 * bins;
-    const j = Math.floor(u), a = response.profile[j]!;
-    const shock = a + (u - j) * (response.profile[(j + 1) % bins]! - a);
-    const fl = ctx.wFlocc ? evalFlocculentResponse(ctx, sceneR, phi).fleece : 0;
-    const branch = ctx.armBranches.length ? sp.ridge : 0;
+    let shock = 0, norm = 0, lane = 0;
+    for (const centre of centres) {
+      const d = phi - centre;
+      const offset = d - turn * Math.round(d / turn);
+      const u = (offset * direction % bins + bins) % bins;
+      const j = Math.floor(u), a = response.profile[j]!;
+      const w = gaussian(offset * arms / 1.35);
+      norm += w;
+      shock += w * (a + (u - j) * (response.profile[(j + 1) % bins]! - a));
+      lane += gaussian(r * sin * offset / .095);
+    }
+    shock = 1 + compression * (shock / (norm || 1) - 1);
+    const fl = ctx.wFlocc || activity ? evalFlocculentResponse(ctx, sceneR, phi).fleece : 0;
+    // A finite residence time leaves both a compressed front and a
+    // dispersed molecular component. Use the same seeded short segments
+    // as the star-forming complexes, including in grand-design discs.
+    lanes[i] = lane * compression;
+    fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
+
     // Carry an arm overdensity away from the shock with the gas in
     // the rotating pattern. Average the upstream source over surviving
     // ages. Differential rotation winds this wake without prescribing
@@ -80,10 +99,11 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
         wake += upstream(phi - drift * age) / 2;
       }
     }
-    const legacy = 1 + p.spurWeight * branch + p.floccWeight * ctx.wFlocc * fl;
-    const nuclear = sceneR > p.nuclearInner && sceneR < p.nuclearOuter ?
-      1 + gaussian(Math.sin(Math.max(p.nuclearArms, arms) * (phi - ctx.barAngleRad -
-        ctx.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent) / 2) / p.nuclearWidth) : 1;
+    const legacy = 1 + p.floccWeight * ctx.wFlocc * fl;
+    const nuclear = 1 + smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) *
+      (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)) *
+      gaussian(Math.sin(Math.max(p.nuclearArms, arms) * (phi - ctx.barAngleRad -
+        ctx.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent) / 2) / p.nuclearWidth);
     const excess = shock - 1 + wake * Math.max(0, response.profile[0]! - 1);
     W[i] = (1 + activity * barGate * excess) * legacy * nuclear * barWeight(ctx, sceneR, phi);
   }
@@ -112,8 +132,24 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   }
   normalise(H2);
   normalise(HI);
-  for (let i = 0; i < bins; i++) HI[i] = 1 + p.hiResponse * (HI[i]! - 1);
-  return { HI, H2, W, peak: Math.max(...W) };
+  normalise(fragments);
+  // Soft morphology parameters. Let an increasingly strong pattern
+  // redistribute gas into a narrow (95 pc sigma) front and fragments.
+  // Never normalise a vanishingly weak front to a finite mass share.
+  const mixed = .6 * activity * barGate;
+  const front = .275 * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
+  const atomic = p.hiResponse * hi / (hi + h2 || 1);
+  normalise(lanes);
+  for (let i = 0; i < bins; i++) {
+    H2[i] = (1 - mixed) * H2[i]! + (mixed - front) * fragments[i]! + front * lanes[i]!;
+    HI[i] = fragments[i]! + atomic * (HI[i]! - fragments[i]!);
+  }
+  // Shared inverse transform for GMCs, associations and diffuse parcels.
+  function cumulative(a: Float64Array) {
+    let sum = 0;
+    return a.map(x => sum += x);
+  }
+  return { HI, H2, W, peak: Math.max(...W), atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
 }
 
 function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructureContext) {
@@ -149,12 +185,41 @@ function weight(a: Float64Array, phi: number) {
   return a[i % bins]! * (1 - u + i) + a[(i + 1) % bins]! * (u - i);
 }
 
+// Interpolate between centres (not edges) of the stretched mesh.
+// Use these same two rows for the inverse angular CDF and opacity.
+export function radialPair(t: GasFieldTables, r: number) {
+  const i = ringIndex(t, r);
+  const j = Math.max(0, Math.min(bins - 2, r < t.rings[i]!.r ? i - 1 : i));
+  const a = t.rings[j]!, b = t.rings[j + 1]!;
+  const f = Math.max(0, Math.min(1, (r - a.r) / (b.r - a.r)));
+  return { a, b, f, dg: a.dg + f * (b.dg - a.dg) };
+}
+
+export function modulation(row: ReturnType<typeof radialPair>, key: 'W' | 'HI' | 'H2', phi: number) {
+  return (1 - row.f) * weight(row.a[key], phi) + row.f * weight(row.b[key], phi);
+}
+
+export function azimuth(row: ReturnType<typeof radialPair>, atomic: boolean, q: number) {
+  const key = atomic ? 'atomicCDF' : 'molecularCDF';
+  const x = row.a[key], y = row.b[key];
+  const at = (i: number) => x[i]! + row.f * (y[i]! - x[i]!);
+  const target = q * bins;
+  let lo = 0, hi = bins - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (at(mid) < target) lo = mid + 1;
+    else hi = mid;
+  }
+  const start = lo ? at(lo - 1) : 0;
+  return turn * (lo + (target - start) / (at(lo) - start || 1)) / bins;
+}
+
 // The LOD worker receives plain data. Keep every lookup independent
 // of prototype methods and of the G1b geometry switch.
 function column(t: GasFieldTables, phase: Phase, r: number, phi: number) {
-  const g = t.profiles, a = t.rings[ringIndex(t, r)]!;
-  if (phase === 'HI') return weight(a.HI, phi) * g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
-  const molecular = weight(a.H2, phi) * Math.exp(-r / g.lH2) / (turn * g.lH2 ** 2 * 1e6);
+  const g = t.profiles, a = radialPair(t, r);
+  if (phase === 'HI') return modulation(a, 'HI', phi) * g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
+  const molecular = modulation(a, 'H2', phi) * Math.exp(-r / g.lH2) / (turn * g.lH2 ** 2 * 1e6);
   // ep is lifted dust, expressed as an equivalent column at local D/G.
   return molecular * (phase === 'H2' ? t.mH2 : a.dg ? t.ep * t.dustMass / a.dg : 0);
 }
@@ -164,14 +229,17 @@ function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: n
   const height = Math.abs(z - evalDiscWarpZ(ctx, radius, phi)) * t.kpcPerUnit * 1000;
   const v = verticalAt(t.vertical, r);
   const layer = (k: 'HI' | 'H2') => {
-    const f = v[k], j = Math.floor(height / f.step);
+    const f = v[k], u = height / f.step - .5, j = Math.floor(u);
     if (j >= 15) return 0;
-    return column(t, k, r, phi) * (f.cdf[j + 1]! - f.cdf[j]!) / (2 * f.step);
+    const slope = (i: number) => i >= 15 ? 0 :
+      (1 - f.blend) * (f.cdf[i + 1]! - f.cdf[i]!) + f.blend * (f.next[i + 1]! - f.next[i]!);
+    const left = slope(Math.max(j, 0));
+    return column(t, k, r, phi) * (left + (u - j) * (slope(j + 1) - left)) / (2 * f.step);
   };
   if (phase === 'HI' || phase === 'H2') return layer(phase);
   const ep = column(t, 'ep', r, phi) * Math.exp(-height / (1000 * p.epHeight)) / (2000 * p.epHeight);
   if (phase === 'ep') return ep;
-  return t.rings[ringIndex(t, r)]!.dg * ((1 - t.ep) * (layer('HI') + layer('H2')) + ep);
+  return radialPair(t, r).dg * ((1 - t.ep) * (layer('HI') + layer('H2')) + ep);
 }
 
 export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: number) {
@@ -196,7 +264,7 @@ export class AnalyticDiscGas implements GasField {
   dustRho(x: number, y: number, z: number) { return density(this.tables, this.frame, x, y, z); }
   tauFaceOn(r: number, phi: number) {
     const t = this.tables;
-    return KAPPA_D * t.rings[ringIndex(t, r)]!.dg *
+    return KAPPA_D * radialPair(t, r).dg *
       ((1 - t.ep) * (this.sigma('HI', r, phi) + this.sigma('H2', r, phi)) + this.sigma('ep', r, phi));
   }
   annulusMass(phase: Phase, lo: number, hi: number): number {
