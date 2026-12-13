@@ -249,3 +249,13 @@ it('meters tracked plate and reversal midtones on their measured curves',()=>{
       mono ? sample(stock.hd,-5)+.7 : -Math.log10(.18),4);
   }
 });
+
+it('validates f32 exposure inputs and uploads manual reciprocity in stops', () => {
+  const frame = {id:'portra' as const,cdPerUnit:1,skyCd:0,seconds:360000,fNumber:1.8,
+    automatic:false,tracking:true,crop:1,frame:0};
+  const data = filmParameters(frame,320,480);
+  expect(data[14*4+1]).toBeCloseTo(Math.log2(effectiveSeconds(filmDevice(frame.id).stock,frame.seconds)),5);
+  for (const field of [{skyCd:NaN},{index:0},{index:1e-40},{cdPerUnit:1e40},{seconds:Infinity}]) {
+    expect(()=>filmParameters({...frame,...field},320,480)).toThrow();
+  }
+});

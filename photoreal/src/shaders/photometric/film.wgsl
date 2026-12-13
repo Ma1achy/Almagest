@@ -17,16 +17,34 @@ fn um(p: vec2i) -> vec2f { return (vec2f(p)+0.5-0.5*cfg[0].xy)*cfg[0].z; }
 fn falloff(pos: vec2f, f: f32) -> f32 {
   let h2 = dot(pos,pos);
   let cosine2 = 1.0/(1.0+h2/(cfg[1].z*cfg[1].z));
-  let clipping = cfg[3].w * pow(cfg[3].x/f,4.0)*h2/(cfg[0].w*cfg[0].w);
+  let pupilRatio = cfg[3].x/f;
+  let square = pupilRatio*pupilRatio;
+  let clipping = cfg[3].w*square*square*h2/(cfg[0].w*cfg[0].w);
   return cosine2*cosine2*exp2(-clipping);
 }
 
 // S0 flux includes the rectilinear cos³ solid angle. Undo it before
 // integrating drift or applying the lens cos⁴. Bench input is radiance.
+// Inspect exponent bits before arithmetic. Fast math can fold x != x away.
+// Leave headroom for the full-frame reduction (at most 2^23 pixels),
+// projection and the optical row integrals. Scene storage is rgba32float.
+fn validFlux(value: vec3f) -> bool {
+  return all((bitcast<vec3u>(value) & vec3u(0x7fffffffu)) < vec3u(0x7f800000u));
+}
 fn radiance(p: vec2i) -> vec3f {
+  let flux = src[idx(p)].rgb;
+  if (!validFlux(flux)) { return vec3f(0); }
   let slope = um(p)/cfg[1].z;
-  let factor = pow(1.0+dot(slope,slope),1.5*cfg[14].z);
-  return src[idx(p)].rgb*factor;
+  let sec2 = 1.0+dot(slope,slope);
+  let factor = select(1.,sec2*sqrt(sec2),cfg[14].z>0.);
+  return clamp(flux,vec3f(0),vec3f(1e30/max(1.,cfg[1].x)))*factor;
+}
+
+fn meterAperture(stops: f32) -> f32 {
+  return clamp(exp2(clamp(.5*stops,log2(cfg[3].x),log2(cfg[3].y))),cfg[3].x,cfg[3].y);
+}
+fn meterTime(stops: f32, longest: f32) -> f32 {
+  return clamp(exp2(clamp(stops,log2(cfg[5].x),log2(longest))),cfg[5].x,longest);
 }
 
 var<workgroup> sums: array<vec2f,256>;
@@ -37,6 +55,8 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     // Integrate the full frame so even an unresolved star contributes.
     for (var i=i32(lane); i<size().x*size().y; i+=256) {
       let p = vec2i(i%size().x,i/size().x);
+      // Drop both numerator and weight, including for geometric metering.
+      if (!validFlux(src[idx(p)].rgb)) { continue; }
       let d = um(p)/(cfg[0].xy*cfg[0].z);
       var weight = 0.25+0.75*exp(-dot(d,d)/0.18);
       if (cfg[470].x==1.0) { weight = 1.0; }
@@ -54,9 +74,15 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
   }
   if (lane==0u) {
     let mean = sums[0].x/max(sums[0].y,1e-12);
-    let measured = max(1e-15,select(mean,exp2(mean),cfg[470].x==1.));
-    let ev = mix(exposure.z,log2(measured*100.0/cfg[4].w),cfg[470].y);
-    let lum = exp2(ev)*cfg[4].w/100.;
+    let logLum = select(log2(max(1e-15,mean)),mean,cfg[470].x==1. && sums[0].y>0.);
+    let measuredEV = logLum+log2(100./cfg[4].w);
+    var ev = measuredEV;
+    let previous = exposure.z;
+    if (cfg[470].y<1. && (bitcast<u32>(previous)&0x7fffffffu)<0x7f800000u) {
+      ev = mix(previous,measuredEV,cfg[470].y);
+    }
+    // Work in stops until after the physical shutter/aperture limits.
+    let logRate = ev+log2(cfg[4].x/100.);
     var f = cfg[2].x;
     var t = cfg[2].y;
     var status = 0.0;
@@ -64,33 +90,33 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       if (cfg[470].z>0.0) {
         // Reflected-light spot meter. Account for lens transmission.
         // Auto holds the shutter angle unless tracking a single frame.
-        let rate = lum*cfg[4].x*cfg[1].w/cfg[4].w;
+        let rateEV = logRate+log2(cfg[1].w);
         let tracked = cfg[2].w>0.0;
         if (cfg[2].z>=3.0) { t = cfg[470].z; }
         if (cfg[2].z!=2.0) {
-          f = clamp(sqrt(t*rate),cfg[3].x,cfg[3].y);
+          f = meterAperture(log2(t)+rateEV);
         }
         if (cfg[2].z==2.0 || (cfg[2].z>=3.0 && tracked)) {
-          var wanted = f*f/rate;
-          if (cfg[470].w>0.0 && wanted>1.0) {
-            wanted *= min(2.0,pow(wanted,log2(2.0)/log2(10.0)));
+          var wanted = 2.*log2(f)-rateEV;
+          if (cfg[470].w>0.0 && wanted>0.0) {
+            wanted += min(1.,wanted/log2(10.));
           }
-          t = clamp(wanted,cfg[5].x,select(cfg[5].y,360000.0,tracked));
+          t = meterTime(wanted,select(cfg[5].y,360000.0,tracked));
         }
-        if (t*rate<f*f*0.99) { status = -1.0; }
-        if (t*rate>f*f*1.01 && t<=1.0) { status = 1.0; }
+        if (log2(t)+rateEV<log2(f*f*0.99)) { status = -1.0; }
+        if (log2(t)+rateEV>log2(f*f*1.01) && t<=1.0) { status = 1.0; }
       } else if (cfg[10].x>0.0 || cfg[2].z>=2.0) {
         // Program uses 1/125 s, Auto uses the reciprocal focal length.
         if (cfg[2].z>=3.0) {
           let speed = select(125.0,cfg[1].z/1000.0,cfg[2].z==4.0);
-          f = clamp(sqrt(lum*cfg[4].x/(speed*cfg[4].w)),cfg[3].x,cfg[3].y);
+          f = meterAperture(logRate-log2(speed));
         }
-        let indicated = f*f*cfg[4].w/(lum*cfg[4].x);
-        t = clamp(indicated,cfg[5].x,cfg[5].y);
+        let indicatedEV = 2.*log2(f)-logRate;
+        t = meterTime(indicatedEV,cfg[5].y);
         if (cfg[2].z==4.0 && cfg[2].w>0.0) {
           // Tracked Auto can use bulb (modified shutter on instant bodies).
           // Invert the same log-time reciprocity table used by negative().
-          let logTime = log2(indicated*cfg[465].y/cfg[1].w);
+          let logTime = indicatedEV+log2(cfg[465].y/cfg[1].w);
           var lo = 0u;
           var hi = 58u;
           while (hi-lo>1u) {
@@ -106,7 +132,7 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
         let limit = 2.0*log2(cfg[3].x/1.4);
         if (ev<cfg[5].z+limit) { status = -1.0; }
         else if (ev>cfg[5].w+limit) { status = 1.0; }
-        else { f = clamp(sqrt(t*lum*cfg[4].x/cfg[4].w),cfg[3].x,cfg[3].y); }
+        else { f = meterAperture(log2(t)+logRate); }
       }
     }
     exposure = vec4f(f,t,ev,status);
@@ -160,7 +186,8 @@ fn spread() -> vec3f {
   let f = exposure.x;
   let airy = 0.437*f*vec3f(0.64,0.55,0.46);
   let axial = cfg[6].xyz/(4.0*f);
-  let spherical = cfg[7].w*pow(cfg[3].x/f,3.0);
+  let ratio = cfg[3].x/f;
+  let spherical = cfg[7].w*ratio*ratio*ratio;
   let scatter = 187.39/cfg[7].xyz;
   return sqrt(airy*airy+axial*axial+spherical*spherical+scatter*scatter)/cfg[0].z;
 }
@@ -176,7 +203,12 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
     acc += w*src[idx(p+i*axis)].rgb;
     norm += w;
   }
-  return acc/norm;
+  // A displaced kernel can miss the truncated window entirely. Its
+  // narrow-kernel limit is the nearest sample at the displaced centre.
+  if (all(norm>vec3f(1e-30))) { return acc/norm; }
+  let q = vec3i(round(shift));
+  let nearest = vec3f(src[idx(p+axis*q.x)].r,src[idx(p+axis*q.y)].g,src[idx(p+axis*q.z)].b);
+  return select(nearest,acc/max(norm,vec3f(1e-30)),norm>vec3f(1e-30));
 }
 // Two-scale photographic core. At a fixed density isophote the PSF falls
 // as 10^(0.4 Δm). Fit a Gaussian mixture to King & Raff (1977) Table I
@@ -197,7 +229,8 @@ fn veil_y(@builtin(global_invocation_id) g: vec3u) {
   if (any(p>=size())) { return; }
   // Comatic fan represented by a displaced fraction of the broad PSF.
   // Transverse coma scales with image height and pupil radius squared.
-  let tail = um(p)/cfg[0].w*cfg[467].w*48.0*pow(cfg[3].x/exposure.x,2.0)/cfg[0].z;
+  let ratio = cfg[3].x/exposure.x;
+  let tail = um(p)/cfg[0].w*cfg[467].w*48.0*ratio*ratio/cfg[0].z;
   let sigma = 3.0333*spread();
   let x = i32(floor(-tail.x));
   let fan = mix(blur(p+vec2i(x,0),vec2i(0,1),sigma,vec3f(-tail.y)),
@@ -348,8 +381,13 @@ fn hash(v: vec3u) -> vec3u {
   h = (h^(h>>vec3u(16)))*3266489917u;
   return h^(h>>vec3u(16));
 }
-fn develop(h: vec3f,p: vec2i) -> vec3f {
-  let x = clamp((log(max(h,vec3f(1e-10)))*0.43429448+5.0)*32.0,vec3f(0),vec3f(256));
+// H&D is tabulated in log10 lux seconds. Never form the linear dose.
+fn doseIndex(e: vec3f, failure: vec3f, stops: f32) -> vec3f {
+  let logH = log2(max(e,vec3f(1e-37)))+log2(max(failure,vec3f(1e-37)))+stops;
+  let index = clamp((logH*0.30103+5.)*32.,vec3f(0),vec3f(256));
+  return select(index,vec3f(0),min(e,failure)<=vec3f(0));
+}
+fn develop(x: vec3f,p: vec2i) -> vec3f {
   var d = vec3f(0);
   let radius = i32(cfg[787].x);
   var noise = vec3f(0);
@@ -363,8 +401,8 @@ fn develop(h: vec3f,p: vec2i) -> vec3f {
     }
   }
   for (var k=0; k<3; k++) {
-    let i = 16+i32(x[k]);
-    d[k] = mix(cfg[i][k],cfg[i+1][k],fract(x[k]));
+    let i = min(255,i32(x[k]));
+    d[k] = mix(cfg[16+i][k],cfg[17+i][k],x[k]-f32(i));
     let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0 || cfg[14].x>0.0);
     let a = clamp(net*64.0,0.0,127.999);
     let j = i32(a);
@@ -428,17 +466,17 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     returnRed = cfg[8].x*back.r/(1.0+cfg[8].x);
     e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
   }
-  var effective = select(min(t,cfg[4].y*pow(t/cfg[4].y,cfg[4].z)),cfg[14].y,cfg[14].y>0.0);
+  var effectiveEV = cfg[14].y;
   var failure = cfg[12].rgb;
   if (cfg[2].z>0.) {
     let u = clamp(2.*(log2(t)+10.),0.,58.);
     let i = min(57u,u32(u));
     let response = mix(cfg[471u+i],cfg[472u+i],u-f32(i));
     failure = response.rgb;
-    effective = exp2(response.w);
+    effectiveEV = response.w;
   }
-  let h = e*failure*(0.78539816*cfg[1].w*effective/(f*f));
-  var density = develop(h,p);
+  let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f));
+  var density = develop(doseIndex(e,failure,stops),p);
   if (cfg[10].x>0.0) {
     // A small spread gradient at the fluid trap changes local transfer.
     let edge = max(abs(um(p).x),abs(um(p).y));
@@ -456,12 +494,19 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   dst[idx(p)] = vec4f(density,returnedLux);
 }
 
+// Absolute optical density is nonnegative, but grain and dye fits can
+// undershoot zero. Preserve that noise. 10^30 leaves room in f32 for
+// spectral integration and 100 ke- conversion even for invalid densities.
+fn transmission(density: vec3f) -> vec3f {
+  return exp(-2.302585*clamp(density,vec3f(-30),vec3f(40)));
+}
+
 // Integral film: lateral diffusion acts on transferred dye, then light
 // scatters in the white TiO₂ layer after conversion to reflectance.
 fn transport(p: vec2i,axis: vec2i,sigma: f32,reflect: bool) {
   if (any(p>=size())) { return; }
   var signal = blur(p,axis,vec3f(sigma/cfg[0].z),vec3f(0));
-  if (reflect) { signal = exp(-2.302585*signal); }
+  if (reflect) { signal = transmission(signal); }
   dst[idx(p)] = vec4f(signal,1);
 }
 @compute @workgroup_size(8,8)
@@ -477,6 +522,25 @@ fn white_y(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2
 fn fullscreen(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(vec2f(f32((i<<1u)&2u),f32(i&2u))*2.0-1.0,0,1);
 }
+fn gaussian(u: vec3f,v: vec3f) -> vec3f {
+  // Smallest midpoint of a 32-bit uniform. The last midpoint rounds to 1.
+  let radial = clamp(u,vec3f(0.5/4294967296.),vec3f(1));
+  return sqrt(max(vec3f(0),-2.*log(radial)))*cos(6.2831853*v);
+}
+
+// Scale numerator and denominator by exp(-max(0,x)) so both exponentials
+// are <= 1. black is the linear Cineon offset (zero for ordinary scans).
+fn printRatio(x: vec3f, black: vec3f, scale: f32) -> vec3f {
+  let inv = exp(-max(x,vec3f(0)));
+  let value = max(vec3f(0),exp(min(x,vec3f(0)))-black*inv);
+  return value/(scale*(1.-black)*inv+value);
+}
+
+fn encodeRGB(rgb: vec3f) -> vec3f {
+  let threshold = vec3f(0.0031308);
+  return select(12.92*rgb,1.055*pow(max(rgb,threshold),vec3f(1.0/2.4))-0.055,rgb>threshold);
+}
+
 @fragment
 fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   // Fixed scan. Shot noise in transmitted/reflected light and equivalent
@@ -484,18 +548,18 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let key = vec3u(vec2u(pos.xy),u32(cfg[9].w)^0xf381937bu);
   let u = (vec3f(hash(hash(key)))+0.5)/4294967296.0;
   let v = vec3f(hash(key.zxy))/4294967296.0;
-  let z = sqrt(-2.0*log(u))*cos(6.2831853*v);
+  let z = gaussian(u,v);
   var d = src[idx(vec2i(pos.xy))].rgb;
   let slide = cfg[14].x>0.0;
   let reflection = cfg[10].x>0.0;
-  var signal = select(exp(-2.302585*d),d,reflection);
-  var clear = exp(-2.302585*cfg[11].rgb);
+  var signal = select(transmission(d),d,reflection);
+  var clear = transmission(cfg[11].rgb);
   if (!reflection && cfg[10].y==0.0) {
     let dyes = select(d-cfg[11].rgb,d,slide);
     signal = vec3f(0);
     for (var j=0; j<31; j++) {
       let basis = cfg[273+j];
-      signal += cfg[304+j].rgb*exp(-2.302585*(basis.w+dot(basis.rgb,dyes)));
+      signal += cfg[304+j].rgb*transmission(vec3f(basis.w+dot(basis.rgb,dyes)));
     }
     clear = cfg[335].rgb;
   }
@@ -505,19 +569,12 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   if (reflection) {
     rgb = mix(0.85*light+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
   } else if (!slide) {
-    let measured = log(clear/light)*0.43429448;
+    let measured = (log(max(clear,vec3f(1e-37)))-log(light))*0.43429448;
     let net = mix(vec3f(dot(measured,vec3f(1.0/3.0))),measured,cfg[787].z);
     // Technical inversion, fixed density slope and printer grey.
     let grey = select(vec3f(.59),vec3f(.70),cfg[10].y>0.0);
-    var exposureRatio = exp(6.447238*(net-grey));
-    if (cfg[787].w>0.0) {
-      // Vision3: Cineon-style Dmin reference (code 95). Remove the
-      // inverse-log offset in linear light, retaining unity at grey.
-      // ECN-2 removes rem-jet. Exposed sky stays above base plus fog.
-      let black = exp(-6.447238*grey);
-      exposureRatio = max(vec3f(0),(exposureRatio-black)/(1.0-black));
-    }
-    rgb = exposureRatio/(4.555556+exposureRatio);
+    let black = select(vec3f(0),exp(-6.447238*grey),cfg[787].w>0.);
+    rgb = printRatio(6.447238*(net-grey),black,4.555556);
     if (cfg[335].w>0.0) {
       for (var c=0; c<3; c++) {
         let x = clamp((net[c]+.25)*64.0,0.0,127.999);
@@ -525,7 +582,7 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         rgb[c] = mix(cfg[j][c],cfg[j+1][c],fract(x));
       }
     } else if (cfg[787].y>0.0) {
-      rgb = 1.0/(1.0+exp(-cfg[787].y*(net-cfg[466].rgb)));
+      rgb = printRatio(cfg[787].y*(net-cfg[466].rgb),vec3f(0),1.);
     }
   }
   // Density coordinates retain a finite paper black. Include output
@@ -537,5 +594,5 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     rgb = mat3x3f(vec3f(.822462,.033194,.017083),vec3f(.177538,.966806,.072397),
                   vec3f(0,0,.910520))*rgb;
   }
-  return vec4f(select(12.92*rgb,1.055*pow(rgb,vec3f(1.0/2.4))-0.055,rgb>vec3f(0.0031308)),1);
+  return vec4f(encodeRGB(rgb),1);
 }

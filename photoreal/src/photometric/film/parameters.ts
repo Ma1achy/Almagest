@@ -157,7 +157,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(11,...density(-5));
   put(12,...layerFailure(stock,seconds));
   const reversal = stock.impl === 'photochemical_reversal';
-  put(14,+reversal,stock.times?.length ? effectiveSeconds(stock,seconds) : 0,Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));
+  // Manual exposures use the same log-seconds convention as the Auto table.
+  put(14,+reversal,Math.log2(effectiveSeconds(stock,seconds)),Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));
   // Attenuate the reference sky through the same filter as the scene.
   put(15,...[0,1,2].map(c=>stock.transmission?.length ? layerBasis(stock,c,[.2,1],0).transmission : 1));
   const grain = stock.grain;
@@ -192,5 +193,13 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
   if (!reflection && !mono) configureReader(data,stock,frame.id==='cinestill_print');
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
+  // Reject subnormal divisors and log arguments too. GPUs can flush
+  // them to zero even when JS considers the original double positive.
+  const positive = [pitch,diagonal,frame.cdPerUnit,lens.focalMm!,lens.transmission!,
+    f,seconds,lo,frame.index ?? p.iso,body.k!,...body.shutterS!,...p.mtf50,correction];
+  if (!data.every(Number.isFinite) || frame.skyCd > 1e30 ||
+      positive.some(value=>Math.fround(value)<2**-126) || (base && base.index<=1)) {
+    throw Error('Invalid film calibration or exposure');
+  }
   return data;
 }
