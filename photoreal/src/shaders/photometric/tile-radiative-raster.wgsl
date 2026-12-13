@@ -645,7 +645,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let pitch = pixel * length(normal / axes.yz);
                 let cold = smoothstep(2.38, 2.68, detail);
                 let resolved = smoothstep(.15, .7, side) * (1.0 - smoothstep(.45, 1.35, pitch));
-                let ridge = cold * resolved;
+                // Only the aligned, sheared population carries a spine.
+                let ridge = cold * resolved * smoothstep(1.55, 3.65, axes.x / axes.y);
                 if (footprint < 64.0) {
                   // Projected Mach variance includes the coherent ridge.
                   // Share it with the residual texture, avoiding a second
@@ -665,16 +666,16 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // its covariance onto the sky normal, retaining the full
                 // vertical dispersion in a grazing view.
                 let wave = sin(1.8*u_loc.x + phase.x);
-                let bend = .30*wave + .085*sin(4.3*u_loc.x + phase.y);
+                let bend = .19*wave + .055*sin(4.3*u_loc.x + phase.y);
                 let dy = y - bend * normal.x;
-                let width = .235 + .085*sin(phase.z) + .055*wave;
-                let vertical = mix(.46, 1.0, smoothstep(.72, 1.0, abs(normal.y)));
+                let width = .15 + .055*sin(phase.z) + .035*wave;
+                let vertical = mix(.28, 1.0, smoothstep(.72, 1.0, abs(normal.y)));
                 let variance = dot(normal*normal, vec2f(width*width, vertical*vertical));
                 // The parent already includes the pixel variance in all
                 // axes. Restore only the part lost to compression.
                 let inv_variance = 1.0 / (variance + (1.0-variance)*pitch*pitch*.09);
                 let spine = sqrt(inv_variance)*exp(.5*(y*y - inv_variance*dy*dy));
-                dust_density *= mix(1.0, spine, (.64 + .19*sin(phase.x) + .10*wave) * ridge);
+                dust_density *= mix(1.0, spine, (.70 + .16*sin(phase.x) + .09*wave) * ridge);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);

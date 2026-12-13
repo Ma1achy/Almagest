@@ -1530,7 +1530,8 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
-    co[1] = 0;
+    // Hold the significance aperture fixed in diffraction elements.
+    co[1] = .19 * 2.4 / effCamCfg.apertureDiameterM;
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     // The saved cinematic_asinh ID predates the fitted display curves.
     const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';

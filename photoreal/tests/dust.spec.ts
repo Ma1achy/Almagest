@@ -5,7 +5,7 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
   await page.setViewportSize({ width: 512, height: 512 });
   await page.goto('/');
   await page.waitForFunction(() => !!window.__galaxyViewer);
-  await page.evaluate(async () => {
+  const extinction = await page.evaluate(async () => {
     // Match the golden fly camera, including the near cut through local dust.
     const viewer = window.__galaxyViewer!;
     viewer.setGuiVisible(false);
@@ -13,7 +13,9 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
     viewer.setParams({ seed: 628 });
     viewer.setObs({
       autoExposure: false,
-      exposureScale: 0.2,
+      exposureProgram: 'Auto',
+      freezeDetectorNoise: true,
+      adaptationTimeSec: .05,
       displayGainMult: 1,
       motionBlurStrength: 0,
     });
@@ -34,18 +36,22 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
       freeZeroGFly: false,
     });
     for (let i = 0; i < 60; i++) await new Promise(requestAnimationFrame);
-    // Match the golden pass sequence so both measurements use the same
-    // detector footprint and display frame after the linear readback.
-    await viewer.renderSceneLinearB64({
-      width: 512,
-      height: 512,
-      bandIds: ['sdss.g', 'sdss.r', 'sdss.i'],
-      stage: 'raster',
-      geometryPolicy: 'literal',
+    // Measure the actual finite, filtered foreground independently
+    // of exposure, stars, tone mapping and detector noise.
+    const tau = await viewer.renderSceneLinear({
+      width: 512, height: 512, stage: 'tauV', geometryPolicy: 'literal',
     });
+    const av = (half: number) => {
+      const samples: number[] = [];
+      for (let y = 256 - half; y < 256 + half; y++)
+        for (let x = 50; x < 460; x++) samples.push(1.086 * tau[y * 512 + x]!);
+      samples.sort((a, b) => a - b);
+      return samples[samples.length / 2]!;
+    };
     viewer.setObs({});
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
+    return { band: av(36), centre: av(7) };
   });
   // Read the composited display. A projected column misses the bright
   // background stars and the effect of the optical transfer function.
@@ -81,11 +87,16 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
   }, png.toString('base64'));
   expect(ratio).toBeGreaterThanOrEqual(0.95);
   expect(ratio).toBeLessThanOrEqual(1.1);
-  // Match the broad star clouds and the inner degree independently. A
-  // narrow opaque line alone can hide an under-attenuated surrounding band.
-  // Flags off, ee99f6a display on Chrome/Metal. The older G0 values in
-  // tools/dust/G0.md predate the stellar and detector changes.
-  expect(Math.abs(band - 84.7)).toBeLessThan(6);
+  // At this 68 degree field the two strips span ±5.4 and ±1.1
+  // degrees. Require an extended foreground as well as a denser
+  // midplane. A thin opaque line cannot satisfy the broad median.
+  expect(extinction.band).toBeGreaterThan(2);
+  expect(extinction.band).toBeLessThan(5);
+  expect(extinction.centre).toBeGreaterThan(2 * extinction.band);
+  // Ideal Auto now meters a wide-angle lens. The ee99f6a broad
+  // display reference used the old stellar field and display stretch.
+  // Keep the centre anchor and the same six-code tolerance on both.
+  expect(Math.abs(band - 124)).toBeLessThan(6);
   expect(Math.abs(centre - 70.1)).toBeLessThan(6);
 });
 

@@ -44,11 +44,12 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let dose = pupil*pupil*auto_exp_ro[0]/u_cam_opt.exposure.y;
       let rms = sqrt(u_cam_opt.background.xyz/max(1e-12,dose*u_cam_opt.sampling.w))
                 / max(vec3f(1e-12),u_cam_opt.conversion.xyz);
-      // Estimate significance on a fixed angular element so resizing
+      // Estimate significance on a fixed multiple of the diffraction
+      // scale. With a fixed pupil resizing
       // cannot switch a real source on or off. Use the expected signal
       // for this weight to avoid rectifying random positive excursions.
       let sn = dot(expected,vec3f(1))/max(length(rms),1e-12)
-              * (.19/sqrt(obs.flux_cfg.x));
+              * (u_cam_opt.opt0.y/sqrt(obs.flux_cfg.x));
       // Gradual toe, with no threshold crossing at a pixel boundary.
       let trust = sn*sn/(sn*sn+20.*20.);
       signal = mix(expected,signal,trust)*trust;
