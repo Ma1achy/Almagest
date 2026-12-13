@@ -74,6 +74,7 @@ import {
   findScenario,
   ROSSE_45_SCENARIOS,
 } from '../../src/photometric/presets';
+import { REAL_GALAXIES } from '../../src/photometric/real-galaxies';
 import { generateSurpriseGalaxy } from '../../src/photometric/surprise';
 import {
   evaluateDynamicalMerger,
@@ -609,7 +610,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     expect(ALL_SCENARIOS.filter((s) => s.family === 'tng50_benchmarks').length).toBe(8);
     expect(ALL_SCENARIOS.filter((s) => s.family === 'gz2_archetypes').length).toBe(10);
     expect(ALL_SCENARIOS.filter((s) => s.id === 'milky_way').length).toBe(1);
-    expect(ALL_SCENARIOS.length).toBe(64);
+    expect(ALL_SCENARIOS.length).toBe(64 + REAL_GALAXIES.length);
 
     // Zero-floor continuous deepFieldDensity = 0.0 -> exact 0.0 in skyCfg[0] (no 0.2 minimum floor!)
     const cam = defaultCamera(512, 512);

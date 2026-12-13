@@ -125,8 +125,8 @@ export class RendererSession {
   readonly perfMonitor = new FramePerformanceMonitor(240);
 
   activeScenario: GalaxyScenarioSpec = findScenario(INITIAL_SCENARIO);
-  /** Earth-foreground sky layers the loaded scenario set for itself; a saved link sets none. */
-  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength'>> = {};
+  /** Earth-foreground sky layers and observer distance the loaded scenario set for itself; a saved link sets none. */
+  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength' | 'distanceMpc' | 'redshiftZ'>> = {};
   /** The tier a scenario change keeps; params.qualityTier can be patched apart from it. */
   qualityTier: QualityTierId;
   /** Red, green and blue channel band ids that the 'custom_bands' filter set uses. */
@@ -172,8 +172,8 @@ export class RendererSession {
 
   private useScenario(scenario: GalaxyScenarioSpec): void {
     this.activeScenario = scenario;
-    const {enableForegroundStars, cirrusStrength} = scenario.obsPatch ?? {};
-    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength})
+    const {enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ} = scenario.obsPatch ?? {};
+    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ})
       .filter(([, value]) => value !== undefined));
   }
 
@@ -248,7 +248,8 @@ export class RendererSession {
     const { params, camera, obs } = this;
     this.timelinePlaying = false;
     // A scenario that is itself the Milky Way turns off the Earth-foreground
-    // sky layers. The next scenario gets them back unless it sets them too.
+    // sky layers, and a real galaxy sets its measured distance. The next
+    // scenario gets the defaults back unless it sets them too.
     const sky = makeDefaultObs();
     for (const key of Object.keys(this.scenarioSky) as (keyof typeof this.scenarioSky)[]) {
       if (specObsPatch?.[key] === undefined) Object.assign(obs, {[key]: sky[key]});
