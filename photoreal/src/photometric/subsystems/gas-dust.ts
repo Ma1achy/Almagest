@@ -47,15 +47,16 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
   let mDust = 0, mHI = 0, mH2 = 0, budget = 0;
   const splats: { x:number; y:number; z:number; sx:number; sy:number; sz:number;
     orientation: number[]; tau:number; detail:number; index:number; phase:string }[] = [];
-  // Sample each seeded feather in scene coordinates once. Use the local
-  // tangent for entrained clouds, including inward-going outer spurs.
+  // Follow eight of the 24 seeded spurs per arm to leave gaps between
+  // neighbouring feathers. Use the local tangent for entrained clouds,
+  // including inward-going outer spurs.
   // Compact support makes spatial binning exact. Insert each point into
   // every intersecting cell, so crossing a cell edge cannot flip a tangent.
   const cells = new Map<number, { x: number; y: number; tangentAngle: number; weight: number }[]>();
-  const inv = pc / 280;
+  const inv = pc / 520;
   for (const pattern of armPatterns(ctx)) {
-    for (let j = 0; j < pattern.ctx.spurs.length; j++) for (let k = 0; k < 8; k++) {
-      const pt = evalSpurPoint(pattern.ctx, j, (k + .5) / 8);
+    for (let j = 0; j < pattern.ctx.spurs.length; j += 3) for (let k = 0; k < 12; k++) {
+      const pt = evalSpurPoint(pattern.ctx, j, (k + .5) / 12);
       const key = Math.floor(pt.x * inv) + 65536 * Math.floor(pt.y * inv);
       const point = { ...pt, weight: pattern.weight };
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -89,26 +90,29 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // compresses the normal direction by its local column jump.
     const strain = shear * p.lifetime / MYR_PER_KPC_PER_KMS;
     const jump = Math.max(1, modulation(radialPair(t, r), 'W', phi));
-    // Sweep diffuse molecular sheets into elongated segments. Leave
-    // resolved cloud areas and the shear response of HI unchanged.
-    const compression = phase === 'H2' || cold ? Math.max(3.5, jump) : jump;
-    const stretch = Math.sqrt(Math.min(p.aspect, compression * (Math.hypot(1, strain) + strain)));
+    // Shear cold material into sheets while retaining the warm gas response.
+    const sheet = cold || phase === 'H2';
+    const stretch = Math.sqrt(sheet ? p.aspect : Math.min(p.aspect, jump * (Math.hypot(1, strain) + strain)));
     const sy = Math.max(MIN_VOLUME_SIGMA, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
-    const sx = Math.min(Math.max(sy, width * stretch / pc), p.aspect * Math.min(sy, sz));
+    const major = sheet ? p.aspect * sy : Math.max(sy, width * stretch / pc);
+    const sx = Math.min(major, p.aspect * Math.min(sy, sz));
     let x = r * Math.cos(phi) / field.kpcPerUnit, y = r * Math.sin(phi) / field.kpcPerUnit;
     if (phase === 'HI' || phase === 'H2') [x, y] = sweep(ctx, x, y, i, random(seed, i, 3));
     const z = evalDiscWarpZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
       sign * height * Math.sqrt(Math.max(0, 1 - (sz * pc / rms) ** 2)) / pc;
     let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
     let slope = 0;
-    if (cold || phase === 'H2') {
+    if (sheet) {
+      // Alternate sheared shock material and downstream feathers.
+      // Narrow arm ridges keep their tangent through a spur launch.
+      const ridge = i % 3 !== 0;
       let bend = 0, sum = 1, pullX = 0, pullY = 0;
-      const nearby = cells.get(Math.floor(x * inv) + 65536 * Math.floor(y * inv));
+      const nearby = ridge ? undefined : cells.get(Math.floor(x * inv) + 65536 * Math.floor(y * inv));
       if (nearby) for (const pt of nearby) {
         const d2 = (x - pt.x) ** 2 + (y - pt.y) ** 2;
-        const w = 5 * pt.weight * Math.max(0, 1 - d2 * inv ** 2) ** 2;
+        const w = 9 * pt.weight * Math.max(0, 1 - d2 * inv ** 2) ** 2;
         if (!w) continue;
-        bend += .5 * w * Math.sin(2 * (pt.tangentAngle - Math.PI / 2 - tangent));
+        bend += .68 * w * Math.sin(2 * (pt.tangentAngle - Math.PI / 2 - tangent));
         // Compress across the feather, preserving along-spur spacing.
         const nx = -Math.sin(pt.tangentAngle), ny = Math.cos(pt.tangentAngle);
         const shift = (pt.x - x) * nx + (pt.y - y) * ny;
@@ -118,7 +122,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       }
       // A dispersed population of short crossing filaments survives
       // between the coherent ridges. Retain its orientation across edits.
-      tangent += bend / sum + (i % 3 === 0 ? 1.1 : .14) * (random(seed, i, 5) - .5);
+      tangent += bend / sum + (ridge ? .13 : 1.35 / sum + .18) * (random(seed, i, 5) - .5);
       // Apply the tangential part only so entrainment cannot
       // transport material across the radial mass profile.
       const shift = (pullY * x - pullX * y) / (sum * Math.max(1e-10, x*x + y*y));
@@ -188,7 +192,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const r = Math.sqrt(a.lo ** 2 + fraction * area / (Math.PI * 1e6));
       const row = radialPair(t, r);
       const angle = azimuth(row, phase === 'HI', (shift + j * goldenStep) % 1);
-      const phi = shockAngle(field, r, angle, phase === 'H2' ? (i % 3 === 0 ? .46 : 1) : phase === 'HI' && i % 2 === 0 ? .82 : 0);
+      const sheet = phase === 'H2' || (phase === 'HI' && i % 2 === 0);
+      const phi = shockAngle(field, r, angle, !sheet ? 0 : i % 3 === 0 ? .32 : 1.08);
       const surface = phase === 'HI' ? t.profiles.sigmaHI(r) : t.profiles.sigmaH2(r);
       const width = p.sheetWidth * (phase === 'H2' ? .35 : phase === 'HI' && i % 2 === 0 ? .58 : 1) *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));

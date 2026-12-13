@@ -77,19 +77,25 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     const slots = Math.floor(limit / parents) + Number(i < limit % parents);
     const parts = Math.min(4, slots);
     const split = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 16);
-    const secondary = .25 + .08 * split;
-    const tertiary = .1375 + .05 * split;
+    // An intermittent complex can be dominated by one source or
+    // contain several comparably bright knots. Keep the draw stable.
+    const secondary = .015 + .31 * split ** 2;
+    const tertiary = .0005 + .005 * split ** 2;
     for (let j = 0; j < parts; j++) {
       const dig = parts > 1 && j === parts - 1;
       const compact = j === 2 ? tertiary : j === 1 ? secondary :
         1 - (parts >= 3 ? secondary : 0) - (parts === 4 ? tertiary : 0);
       const fraction = parts === 1 ? 1 : dig ? diffuse : (1 - diffuse) * compact;
-      // Keep some coeval continuum with the compact line emitters.
-      // Conserve both sum(L) and sum(L * fNeb) across packet budgets.
-      const compactLight = fNeb + .35 * (1 - fNeb);
-      const continuum = parts === 1 ? 1 : dig ? 1 - (1 - diffuse) * compactLight : fraction * compactLight;
+      // Partition the two spectra independently. A peripheral
+      // association retains blue continuum after most gas clears.
+      // Escaping ionising photons carry no coeval stars into the DIG.
+      const stars = parts === 1 ? 1 : dig ? 0 : parts < 4 ? compact :
+        j === 2 ? .4 : .6 * compact / (1 - tertiary);
+      const lineLight = fNeb * fraction;
+      const packetLight = lineLight + (1 - fNeb) * stars;
       const q = rate * share * fraction;
-      const clump = 2 ** (.6 + 2 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 8));
+      const scatter = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 8);
+      const clump = 2 ** ((j === 1 ? .38 : -1.2) + 4.6 * scatter);
       const density = dig ? .2 : s.density * clump;
       const line = recombination(q, density);
       ledger.photons += q;
@@ -102,29 +108,39 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // along the local arm. Cap the scale at a giant complex and
       // preserve each side's scatter across edits and packet counts.
       const side = dig || !j ? 0 : j === 1 ? 1 : -1;
-      const spacing = 7 + 4 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j);
-      const offset = side * 400 * Math.tanh(spacing * radius / 400);
-      const direction = s.tangent + 1.65 * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 4) - .5);
-      const rise = .72 * offset * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 12) - .5);
+      const spacing = 2 + 10 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j);
+      const offset = side * 240 * Math.tanh(spacing * radius / 240);
+      const direction = s.tangent + 3.5 * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 4) - .5);
+      const rise = 1.35 * offset * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 12) - .5);
       // Projected half-light radius of a uniform sphere, matched to a
       // Gaussian. DIG traces escaped photons over a longer mean free path.
-      const size = dig ? Math.hypot(shell, 135) :
+      const shape = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 20 + j);
+      const stretch = dig ? 1.6 : 1 + (j === 1 ? .72 : 1.42) * shape;
+      const slope = rise / (radius + 15);
+      const c = Math.cos(direction), sn = Math.sin(direction);
+      const orientation = quatFromTangentAndNormal(c, sn, slope);
+      const size = dig ? Math.hypot(shell, 265 + 175 * shape) :
+        j === 2 ? Math.hypot(3, .23 * radius) :
         Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density);
-      // A ring of equal packets with covariance matched to the
-      // parent Gaussian. Preserve centroid and mean squared radius.
+      // Split in the tilted local frame. Two packets have variance
+      // along x only, a regular polygon has half along each axis.
       const packets = Math.floor(slots / parts) + Number(j < slots % parts);
       const spread = size / (pc * Math.sqrt(2 * Math.LN2));
-      const extent = packets === 1 ? 0 : .85 * spread;
-      const sigma = Math.sqrt(spread ** 2 - .5 * extent ** 2);
+      const extent = packets === 1 ? 0 : .85;
+      const sx = spread * stretch * Math.sqrt(1 - extent ** 2 * (packets === 2 ? 1 : .5));
+      const sy = spread / stretch * Math.sqrt(1 - extent ** 2 * (packets === 2 ? 0 : .5));
       for (let k = 0; k < packets; k++) {
-        const theta = s.tangent + 2 * Math.PI * k / packets;
+        const theta = 2 * Math.PI * k / packets;
+        const dx = extent * spread * stretch * Math.cos(theta) / Math.sqrt(1 + slope ** 2);
+        const dy = extent * spread / stretch * Math.sin(theta);
         writer.emit({
-          x: s.x + Math.cos(direction) * offset / pc + extent * Math.cos(theta),
-          y: s.y + Math.sin(direction) * offset / pc + extent * Math.sin(theta),
-          z: s.z + rise / pc, sx: sigma, sy: sigma, sz: spread, qx: 0, qy: 0, qz: 0, qw: 1,
-          lum1e6Lsun: lum * continuum / packets, u0: logAge, u1: s.logZ,
+          x: s.x + c * (offset / pc + dx) - sn * dy,
+          y: s.y + sn * (offset / pc + dx) + c * dy,
+          z: s.z + rise / pc + slope * dx, sx, sy, sz: dig ? 85 / pc : spread / stretch,
+          qx: orientation[0], qy: orientation[1], qz: orientation[2], qw: orientation[3],
+          lum1e6Lsun: lum * packetLight / packets, u0: logAge, u1: s.logZ,
           // As for dust, detail >= 2 tags gas-backed compact radii.
-          tauV0: 0, microDetail: dig ? .1 : 2.85, dustOrNeb: continuum ? fNeb * fraction / continuum : 0,
+          tauV0: 0, microDetail: dig ? .1 : 2.85, dustOrNeb: packetLight ? lineLight / packetLight : 0,
           clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
           isDustExtinction: false, seedId: 50000 + 4 * s.id + j + 4 * ranks * k,
         });

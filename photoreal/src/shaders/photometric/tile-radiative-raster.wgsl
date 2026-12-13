@@ -641,27 +641,31 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   // Continue the k^-5/3 cascade below the 64^3 mesh.
                   // Split log variance at a twelvefold scale ratio,
                   // sampling density mips so unresolved peaks average out.
-                  let fine = select(0.0, 0.34 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
+                  let fine = select(0.0, 0.41 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
                   dust_density = column_sample(centre * 0.25 + phase, footprint, sigma * sqrt(1.0 - fine*fine));
                   if (fine > 0.0) {
                     dust_density *= column_sample(centre.yzx * 3.0 - phase.zxy, 12.0 * footprint, sigma * fine);
                   }
                 }
-                // A compressed spine embedded in each cold sheet. The
-                // Gaussian chord average tends to one along the normal.
-                let cold = smoothstep(2.45, 2.73, detail);
-                let resolved = 1.0 - smoothstep(.12,.55,pixel / axes.y);
-                // Corrugate the centre of the ridge along its length.
-                // Renormalise the shifted Gaussian against the parent.
-                let bend = .38*sin(2.7*u_loc.x+phase.x)+.14*sin(7.1*u_loc.x+phase.y);
-                // Average the density ratio N(bend,1/36) / N(0,1) over
-                // the whitened chord y + t dir_y, t ~ N(0,1).
-                let y = u_loc.y;
-                let v = chord_dir.y*chord_dir.y;
-                let inv = 1.0 / (1.0 + 35.0*v);
-                let exponent = -35.0*y*y + 36.0*bend*(2.0*y - (1.0-v)*bend);
-                let spine = 6.0*sqrt(inv)*exp(.5*exponent*inv);
-                dust_density *= mix(1.0, spine, .74*cold*resolved);
+                // Project a thin filament along the local major axis.
+                // In whitened space the transverse coordinate is N(0,1).
+                // Replace its marginal with a displaced Gaussian, adding
+                // the pixel box variance to the intrinsic ridge width.
+                let transverse = vec2f(chord_dir.z, -chord_dir.y);
+                let side = length(transverse);
+                let normal = transverse / max(side, .0001);
+                let y = dot(normal, u_loc.yz);
+                let bend = .31*sin(2.4*u_loc.x+phase.x)+.13*sin(6.1*u_loc.x+phase.y)
+                  + .047*sin(14.0*u_loc.x+phase.z);
+                let dy = y - bend * normal.x;
+                let pitch = pixel / min(axes.y, axes.z);
+                // Preserve the vertical dispersion for grazing sightlines.
+                let width = .11 + .055 * sin(phase.z);
+                let inv_variance = 1.0 / (smoothstep(.77,1.0,abs(normal.y))*.78 + width*width + pitch*pitch/12.0);
+                let spine = sqrt(inv_variance)*exp(.5*(y*y - inv_variance*dy*dy));
+                let cold = smoothstep(2.38, 2.68, detail);
+                let resolved = smoothstep(.15,.7,side)*(1.0-smoothstep(.45,1.35,pitch));
+                dust_density *= mix(1.0, spine, (.74+.19*sin(phase.x))*cold*resolved);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
@@ -709,10 +713,18 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let footprint = 24.0 * exp2(-log2_diam_px);
                 let large = column_sample(.19 * u_loc + phase, footprint, 1.0);
                 let small = column_sample(.78 * u_loc.yzx - phase, 4.0*footprint, 1.0);
-                let knots = large * small;
-                let core = 49.0 * exp(-24.0*q_perp);
-                let resolved = smoothstep(.8,2.8,log2_diam_px);
-                acc_emit_tint = vec3f(mix(1.0,.86*knots+.14*core,resolved));
+                // Open fronts break out on one side of the cloud. An
+                // odd gradient preserves the symmetric envelope integral.
+                let front = 1.0 + .91*sin(phase.x)*tanh(3.0*u_loc.x);
+                // Taper the fingers towards the ionising source and
+                // deflect their tips with the large-scale density field.
+                let finger = u_loc*vec3f(.11,.39,.39) / (1.0+.24*abs(u_loc.x));
+                let pillar = column_sample(finger+phase.zxy+.038*min(large,3.0), 2.2*footprint, 1.0);
+                let knots = large * mix(small,pillar,.43+.36*sin(phase.y));
+                let core = 12.0 * exp(-5.5*q_perp) * mix(1.0,small,.68);
+                let resolved = smoothstep(1.5,4.0,log2_diam_px);
+                let emission = mix(.09 + .91*knots*front,core,.12+.11*sin(phase.z));
+                acc_emit_tint = vec3f(mix(1.0,emission,resolved));
               }
 /*endgas*//*legacy:              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);

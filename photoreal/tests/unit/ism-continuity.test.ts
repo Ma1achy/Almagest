@@ -94,6 +94,30 @@ describe('gas-backed catalogue', () => {
     expect(budgets[0]).toBeCloseTo(budgets[1]!, 7);
   });
 
+  it('keeps the coeval continuum compact and gives cleared siblings less line emission', () => {
+    const ctx = build(p);
+    const writer = new SplatBufferWriter(1520);
+    const knots: EmitPrimitiveArgs[] = [];
+    writer.emit = s => knots.push(s);
+    emitHiiNebulaeSubsystem(writer, ctx, 1520, 100, sfActivityOf(p));
+    const compact = knots.filter(k => k.microDetail >= 2);
+    const diffuse = knots.filter(k => k.microDetail < 2 && k.lum1e6Lsun > 0);
+    expect(diffuse.length).toBeGreaterThan(0);
+    for (const k of diffuse) {
+      expect(k.dustOrNeb).toBeCloseTo(1, 10);
+      expect(k.sx).toBeGreaterThan(3 * k.sz);
+    }
+    const aspect = compact.map(k => k.sx / k.sy);
+    expect(Math.max(...aspect) / Math.min(...aspect)).toBeGreaterThan(3);
+    const byId = new Map(compact.map(k => [k.seedId, k]));
+    const pairs = compact.filter(k => (k.seedId - 50000) % 4 === 0 && byId.has(k.seedId + 2));
+    expect(pairs.length).toBeGreaterThan(10);
+    for (const core of pairs) {
+      const cleared = byId.get(core.seedId + 2)!;
+      expect(cleared.dustOrNeb).toBeLessThanOrEqual(core.dustOrNeb);
+    }
+  });
+
   it('joins cavities to the observed OB rank even after drift and replacement', () => {
     for (const stellarTimeMyr of [0, 21, 73]) {
       const a = generateProceduralSplats({ ...p, stellarTimeMyr }, { obRootDonorSceneRevision: 'test' });
@@ -116,8 +140,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', 'e990617d9b0b2d3cb7b18465f4f8747e0f12ad04faf2cd4904e0a85dc57c6779'],
-    ['barred', 'a17f39dd355c2d2c83ec06cb679346485b1db8eab00e841c80250c15b7368ba6'],
+    ['spiral', '6b89a853925e50e5d9d7fd706dbc396bf56a9bb760df4a0b8caffb224ab4576f'],
+    ['barred', '80628f7a6268b08674b80fcad8f95a8b4ff2c83c590be47e828c33ff9dd51c75'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
