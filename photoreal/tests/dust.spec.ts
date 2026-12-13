@@ -287,3 +287,114 @@ test('preserves mean dust density across the detector footprints', async ({ page
     expect(profile.sigmaLn).toBeGreaterThan(0.85);
   }
 });
+
+// The owner's "cliff" (iPhone, aa37aa2): zoomed in from inside the disc
+// toward the centre, the lit lane edge broke into a jagged one-pixel step
+// to black. A column rises steeply but continuously into the lane, so the
+// displayed brightness and colour may change per pixel only as fast as the
+// column allows. Measure both along every image column and compare each
+// one-pixel step with the column step at the same place.
+test('keeps the lane edge toward the centre as continuous as its column', async ({ page }) => {
+  test.setTimeout(120000);
+  const width = 480, height = 320;
+  await page.setViewportSize({ width, height });
+  await page.goto('/');
+  await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 90000});
+  const views: Record<string, unknown> = {};
+  for (const [name, l, fov] of [['centre', 0, 10], ['centre-wide', 0, 20], ['anticentre', 180, 10]] as const) {
+    const tau = await page.evaluate(async ({ l, fov, width, height }) => {
+      const viewer = window.__galaxyViewer!;
+      viewer.setGuiVisible(false);
+      viewer.setPreset('spiral');
+      viewer.setObs({ autoExposure: false, exposureProgram: 'Auto', freezeDetectorNoise: true, motionBlurStrength: 0 });
+      viewer.setCameraMode('fly');
+      // Rows of R_cam: right, down, back. Level horizon, forward (-c, -s, 0).
+      const c = Math.cos(l * Math.PI / 180), s = Math.sin(l * Math.PI / 180);
+      const m = [s, -c, 0, 0, 0, -1, c, s, 0];
+      const tr = m[0]! + m[4]! + m[8]!;
+      let q: [number, number, number, number];
+      if (tr > 0) {
+        const k = 2 * Math.sqrt(tr + 1);
+        q = [(m[7]! - m[5]!) / k, (m[2]! - m[6]!) / k, (m[3]! - m[1]!) / k, k / 4];
+      } else if (m[0]! > m[8]!) {
+        const k = 2 * Math.sqrt(1 + m[0]! - m[4]! - m[8]!);
+        q = [k / 4, (m[1]! + m[3]!) / k, (m[2]! + m[6]!) / k, (m[7]! - m[5]!) / k];
+      } else {
+        const k = 2 * Math.sqrt(1 + m[8]! - m[0]! - m[4]!);
+        q = [(m[2]! + m[6]!) / k, (m[5]! + m[7]!) / k, k / 4, (m[3]! - m[1]!) / k];
+      }
+      // Near the Sun's radius, just above the mid-plane.
+      viewer.setCamera({ flyPos: [2.7, 0, 0.012], flyQuat: q, flyBankRad: 0, fovYDeg: fov });
+      for (let i = 0; i < 40; i++) await new Promise(requestAnimationFrame);
+      await window.__galaxyRenderer!.waitForGpuIdle();
+      return viewer.renderSceneLinear({ width, height, stage: 'tauV' });
+    }, { l, fov, width, height });
+    await page.evaluate(async () => {
+      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+      await window.__galaxyRenderer!.waitForGpuIdle();
+    });
+    const png = await page.locator('#galaxy-canvas').screenshot();
+    if (process.env.ROSSE_CLIFF_DUMP) {
+      const { writeFileSync } = await import('node:fs');
+      writeFileSync(`${process.env.ROSSE_CLIFF_DUMP}/${name}.png`, png);
+      writeFileSync(`${process.env.ROSSE_CLIFF_DUMP}/${name}.tau.json`, JSON.stringify(tau));
+    }
+    views[name] = await page.evaluate(async ({ data, tau, width, height }) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const ctx = new OffscreenCanvas(width, height).getContext('2d')!;
+      ctx.drawImage(image, 0, 0, width, height);
+      const rgba = ctx.getImageData(0, 0, width, height).data;
+      const linear = (v: number) => {
+        const x = v / 255;
+        return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
+      };
+      // Floor at a few display codes so detector black does not dominate.
+      const floor = linear(4);
+      const lum = new Float64Array(width * height), hue = new Float64Array(width * height);
+      for (let i = 0; i < width * height; i++) {
+        const r = linear(rgba[4 * i]!) + floor, g = linear(rgba[4 * i + 1]!) + floor, b = linear(rgba[4 * i + 2]!) + floor;
+        lum[i] = Math.log(.2126 * r + .7152 * g + .0722 * b);
+        hue[i] = Math.log(r / b);
+      }
+      // An eleven-pixel horizontal median removes stars, whose halo
+      // spans up to nine pixels at this scale, and keeps any step that
+      // runs along the lane.
+      const median = (src: ArrayLike<number>) => Float64Array.from({ length: width * height }, (_, i) => {
+        const x = i % width;
+        const w: number[] = [];
+        for (let d = -5; d <= 5; d++) w.push(src[i + Math.min(width - 1 - x, Math.max(-x, d))]!);
+        return w.sort((a, b) => a - b)[5]!;
+      });
+      const L = median(lum), H = median(hue), T = median(tau);
+      // A background seen through the column changes by at most d(tau) in
+      // log brightness, and by about half that in log(R/B) (Cardelli et al.
+      // 1989, A_B - A_R = 0.56 A_V). Resolved dust texture adds a little.
+      // The readback stops once its clearest band reaches T = 1.5e-3,
+      // near tau_V = 7.4, so deeper columns are censored. Compare only
+      // measured columns. The aa37aa2 cliff lay at tau_V 5.4 to 7.5.
+      let cliffs = 0, worst = 0, worstHue = 0, columns = 0;
+      for (let x = 24; x < width - 24; x++) {
+        let cliff = false;
+        columns++;
+        for (let y = 8; y < height - 9; y++) {
+          const i = y * width + x;
+          if (Math.max(T[i]!, T[i + width]!) >= 7) continue;
+          const dtau = Math.abs(T[i + width]! - T[i]!);
+          const dl = Math.abs(L[i + width]! - L[i]!) - 1.2 * dtau;
+          const dh = Math.abs(H[i + width]! - H[i]!) - .6 * dtau;
+          worst = Math.max(worst, dl);
+          worstHue = Math.max(worstHue, dh);
+          if (dl > .35 || dh > .2) cliff = true;
+        }
+        if (cliff) cliffs++;
+      }
+      return { cliffColumns: cliffs / columns, worst, worstHue };
+    }, { data: png.toString('base64'), tau, width, height });
+  }
+  console.log(JSON.stringify(views));
+  for (const view of Object.values(views) as { cliffColumns: number }[]) {
+    expect(view.cliffColumns).toBeLessThan(.02);
+  }
+});
