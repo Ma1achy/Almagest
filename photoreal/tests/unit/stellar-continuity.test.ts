@@ -171,3 +171,31 @@ it('does not create a third harmonic in an axisymmetric field population', () =>
   const amplitude = bins.map(b => Math.hypot(b.re, b.im) / b.n);
   expect(amplitude.reduce((sum, a) => sum + a, 0) / bins.length).toBeLessThan(.2);
 });
+
+it('keeps a broad inner bar and light at both orbital turning points', () => {
+  const p = { ...PRESETS.barred, seed: 1269899, barAngleDeg: 0, enableFractalDust: false };
+  let total = 0, inner = 0, second = 0, left = 0, right = 0;
+  for (const [key, point] of catalogue(p)) {
+    if (Math.floor(key / 1e7) !== SplatComponent.BAR) continue;
+    const x = point[0]! / p.barLen, y = point[1]! / p.barLen, light = point[3]!;
+    total += light;
+    if (Math.abs(x) < .4) {
+      inner += light;
+      second += light * y * y;
+    }
+    if (x < -.75) left += light;
+    if (x > .75) right += light;
+  }
+  expect(Math.sqrt(second / inner)).toBeGreaterThan(.14);
+  expect(inner / total).toBeLessThan(.46);
+  expect(Math.min(left, right) / total).toBeGreaterThan(.08);
+});
+
+it('preserves the recent light odds when ageing the underlying disc', () => {
+  const p = { ...PRESETS.spiral, bulge: 0 };
+  const { activity, recentLight, discML } = stellarBudget(p);
+  const fraction = .025 * activity;
+  const odds = fraction * stellarML(9.5, 0) / ((1 - fraction) * stellarML(8.1, 0));
+  expect(recentLight / (1 - recentLight)).toBeCloseTo(odds, 10);
+  expect(discML).toBeCloseTo(recentLight * stellarML(8.1, 0) + (1 - recentLight) * stellarML(9.7, 0), 10);
+});

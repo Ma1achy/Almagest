@@ -6,6 +6,7 @@ then the before and after capture directories. No per-frame display gains.
 """
 
 from pathlib import Path
+import csv
 import sys
 
 import numpy as np
@@ -17,7 +18,7 @@ from replay import background, digest, frozen, match, observe, picture, source
 INDICES = [9, 107, 84, 99, 56, 66, 88, 89, 18, 38, 15, 28]
 
 
-def profile(f, j):
+def deproject(f, j):
     # Frozen jobs already convert the catalogue PA to the detector frame.
     # A moment-based PA can instead lock onto the bar in face-on fields.
     n = j["size"]
@@ -26,7 +27,12 @@ def profile(f, j):
     z, r, g = gaussian_filter(f, (0, 0.055 * h, 0.055 * h))
     pa = np.deg2rad(j["pa"])
     uv = (x + 1j * y) * np.exp(-1j * pa)
-    radius = np.hypot(uv.real, uv.imag / j["axis_ratio"]) / h
+    return (uv.real + 1j * uv.imag / j["axis_ratio"]) / h, z, r, g
+
+
+def profile(f, j):
+    plane, z, r, g = deproject(f, j)
+    radius = abs(plane)
     mu, contrasts, colours, outer = [], [], [], []
     for t in np.arange(0.5, 3.6, 0.125):
         ann = abs(radius - t) < 0.0625
@@ -54,6 +60,34 @@ def profile(f, j):
     ]
 
 
+def photometry(f, j):
+    """Observed colours and aperture magnitudes. Region names are proxies."""
+    plane, z, r, g = deproject(f, j)
+    radius = abs(plane)
+    regions = {"centre": radius < 0.5}
+    if j["preset"] == "barred":
+        # Infer the projected bar axis independently in each image.
+        inner = (radius > 0.6) & (radius < 1.6)
+        phase = np.exp(2j * np.angle(plane))
+        angle = np.angle(np.sum(r[inner] * phase[inner]))
+        aligned = (phase * np.exp(-1j * angle)).real
+        regions["bar"] = inner & (aligned > 0.5)
+        regions["cross"] = inner & (aligned < -0.5)
+    for t in np.arange(0.5, 3.6, 0.5):
+        ann = abs(radius - t) < 0.125
+        regions[f"h{t}"] = ann
+        if 1.5 <= t <= 3:
+            lo, hi = np.percentile(r[ann], [25, 75])
+            regions[f"bright{t}"] = ann & (r >= hi)
+            regions[f"faint{t}"] = ann & (r <= lo)
+    for name, mask in regions.items():
+        # Median surface flux times area reduces foreground contamination.
+        flux = np.array([np.median(c[mask]) for c in (g, r, z)]) * mask.sum()
+        if np.all(flux > 0):
+            mg, mr, mz = 22.5 - 2.5 * np.log10(flux)
+            yield name, mr, mg - mr, mr - mz
+
+
 def colour(f):
     _, r, g = gaussian_filter(f, (0, 2, 2))
     c = np.clip(-2.5 * np.log10(g.clip(1e-8) / r.clip(1e-8)), 0, 1)
@@ -66,8 +100,9 @@ def colour(f):
 def compare(folder, before, after):
     visits = [dict(np.load(folder / f"{b}.npz")) for b in "zrg"]
     jobs = frozen("gallery")
-    sheets = [Image.new("RGB", (1050, 4 * 375)) for _ in range(2)]
+    sheets = [Image.new("RGB", (1050, len(INDICES) * 375)) for _ in range(2)]
     rows = []
+    colours = []
     for i, idx in enumerate(INDICES):
         j = jobs[idx]
         real = np.load(folder / f"ref{i}.npy")
@@ -94,8 +129,9 @@ def compare(folder, before, after):
                 )
             frames = match(images, j, bg)
             for k, f in enumerate(frames):
+                colours.extend((idx, mode, k, *row) for row in photometry(f, j))
                 rows.append([idx, mode, k, *profile(f, j)])
-                if i < 4 and mode == 1:
+                if mode == 1:
                     for sheet, img in zip(sheets, [picture(f, j), colour(f)]):
                         x, y = k * 350, i * 375
                         sheet.paste(
@@ -107,6 +143,10 @@ def compare(folder, before, after):
                             j["name"] + "   " + ["Legacy", "Before", "After"][k],
                             fill="white",
                         )
+    with (after / "colours.csv").open("w", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow(["index", "mode", "column", "region", "r", "gr", "rz"])
+        writer.writerows(colours)
     for sheet, name in zip(sheets, ["legacy", "gr"]):
         sheet.save(after / (name + ".png"))
     np.savetxt(

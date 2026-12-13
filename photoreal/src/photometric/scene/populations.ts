@@ -27,7 +27,9 @@ export function sfActivityOf(params: ProceduralGalaxyParams): number {
 // population. The remaining light belongs to dispersed disc stars.
 const OB_TOTAL = .22;
 
-const brightTail = (activity: number) => .005 + .009 * activity;
+// At PHANGS resolution only the brightest giants and supergiants
+// are separate peaks. Partition the field light before normalising the LF.
+const brightTail = (activity: number) => .0012 + .0022 * activity;
 
 // Reserve only the bright tail for point tracers. Unresolved stars stay
 // in the continuous SSP even when camera refinement is enabled.

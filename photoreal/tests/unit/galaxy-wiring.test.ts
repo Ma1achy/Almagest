@@ -47,7 +47,7 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   expect(units.kpcPerUnit).toBeCloseTo(7, 0);
   const camera = defaultSessionState(512, 512).camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
-    .toContain('7.12, 0.00, 0.00) kpc · 14.24 kpc/s');
+    .toContain('7.45, 0.00, 0.00) kpc · 14.90 kpc/s');
 });
 
 it('uses the same frequency tables after transfer to the LOD worker', () => {

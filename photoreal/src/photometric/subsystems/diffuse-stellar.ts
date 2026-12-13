@@ -628,7 +628,7 @@ export function emitDiffuseStellarSubsystem(
       const x2Unquenched = 1.0 - smoothstep01(0.05, 0.30, qRad);
 
       let wMaxSum = 0.0;
-      const fAnsae = .72 * barVal * (0.5 + 0.5 * rawBulge);
+      const fAnsae = .97 * barVal * (0.5 + 0.5 * rawBulge);
       const coords = new Float32Array(nBarActive * 11);
 
       for (let i = 0; i < nBarActive; i++) {
@@ -637,10 +637,10 @@ export function emitDiffuseStellarSubsystem(
         const isX2Nuc = !exactBudgetMode && uMode < .09;
         const u = 2.0 * randF32(seed, STREAM_PHOTO_STELLAR, id, 0) - 1.0;
         const au = Math.abs(u);
-        // Ferrers n=1.5 shaft + compact apocentre-crowded ansae handles (Martinez-Valpuesta+06)
+        // Flat inner profile, steep outer taper and apocentre crowding at the ansae.
         const wItem = isX2Nuc
           ? (p.nuclearBar ?? 0) * (0.35 + 0.65 * x2Unquenched)
-          : Math.pow(Math.max(1.0 - 0.55 * u * u, 0.08), 1.5) +
+          : Math.pow(Math.max(1.0 - 0.94 * au ** 6, 0.06), .65) +
             fAnsae * Math.exp(-Math.pow((au - 0.90) / 0.075, 2));
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nBarEff - i, 0.0), 1.0);
         wMaxSum += entrance * wItem;
@@ -679,8 +679,11 @@ export function emitDiffuseStellarSubsystem(
           const hookLocal = chi * Math.sign(u || 1) * barHook(au) * bLen;
           const hookSlope = chi * barHookDeriv(au);
           const lx = u * bLen;
-          const barHalfWidth = bLen * 0.132 * (1.0 - 0.40 * au * au);
-          const ly = gLat * barHalfWidth + hookLocal;
+          // A broad, boxy inner orbital family gives way to a thinner
+          // outer bar. Compress the Gaussian wings only inside the lens.
+          const lens = 1 - smoothstep01(.34, .68, au);
+          const barHalfWidth = bLen * (.103 + .065 * lens);
+          const ly = barHalfWidth * (gLat + lens * (1.6 * Math.tanh(.85 * gLat) - gLat)) + hookLocal;
 
           const xBuckle = au / 0.46;
           const peanutLobe = bp * xBuckle * xBuckle * Math.exp(-0.68 * xBuckle * xBuckle);
@@ -698,13 +701,8 @@ export function emitDiffuseStellarSubsystem(
           const arcTx = -chi * Math.sin(phiWorld);
           const arcTy = chi * Math.cos(phiWorld);
           const isAnsa = smoothstep01(0.76, 0.92, au);
-          // ~15% intermediate-age (0.6-2.0 Gyr A/F stars) bar disc-trapped population prevents pitch-black UV bar holes!
-          const barAge =
-            uMode > 0.85
-              ? 8.78 + 0.52 * uJit
-              : au > 0.80
-                ? 9.40 + (uJit - 0.5) * 0.32
-                : 9.62 + (uJit - 0.5) * 0.22;
+          const barAge = uMode > .90 ? 9.1 + .4 * uJit
+            : 9.78 - .1 * au + .28 * (uJit - .5);
 
           coords[o + 0] = x;
           coords[o + 1] = y;
@@ -720,6 +718,9 @@ export function emitDiffuseStellarSubsystem(
         }
       }
 
+      // Effective abundance of the mixed inner population, used in
+      // both the mass debit and the emitted spectrum.
+      const barLogZ = -.07;
       const totBarLum = totalStellarLum1e6LsunR * wBar;
       const denomBar = Math.max(wMaxSum, 1e-12);
       for (let i = 0; i < nBarActive; i++) {
@@ -727,7 +728,7 @@ export function emitDiffuseStellarSubsystem(
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nBarEff - i, 0.0), 1.0);
         const lum = entrance * ((totBarLum * (coords[o + 9] ?? 1)) / denomBar);
         if (lum <= 1e-9) continue;
-        discMass -= lum * stellarML(coords[o + 8]!, .08) / totalStellarLum1e6LsunR;
+        discMass -= lum * stellarML(coords[o + 8]!, barLogZ) / totalStellarLum1e6LsunR;
         const qBar = quatFromTangentAndNormal(coords[o + 6] ?? cB, coords[o + 7] ?? sB, 0);
 
         writer.emit({
@@ -743,7 +744,7 @@ export function emitDiffuseStellarSubsystem(
           qw: qBar[3],
           lum1e6Lsun: lum,
           u0: coords[o + 8] ?? 9.7,
-          u1: 0.08,
+          u1: barLogZ,
           tauV0: 0,
           microDetail: coords[o + 10] ?? 2.26,
           dustOrNeb: 0,
@@ -919,7 +920,7 @@ export function emitDiffuseStellarSubsystem(
       // traces the wave and another follows independently sheared short
       // arcs. Fade their light, never reassign an ID on a flocc edit.
       const segment = !isPureIrregular && i % 5 === 1 && wave > 0;
-      let segmentWeight = 0, segmentPitch = ctx.tanPitch, width = 1;
+      let segmentWeight = 0, segmentPitch = ctx.tanPitch, width = 1, crest = 0;
       if (segment) {
         const originalR = r, originalPhi = phi;
         const scatter = boxMullerF32(u1, u2);
@@ -938,11 +939,14 @@ export function emitDiffuseStellarSubsystem(
           const other = blend ? Math.floor(pick * (whole + 1)) : k;
           const next = other === k ? angle : spiralArmAngleAtR(ctx, other, r);
           const phase = (1 - blend) * ctx.arms[k]!.beat + blend * ctx.arms[other]!.beat;
-          width = 1 + .36 * Math.sin(8 * r + phase);
+          // Interference of two sheared modes. At a crest the same
+          // stream narrows and carries younger, more luminous stars.
+          const compression = Math.sin(9*r + phase) + .75 * Math.sin(17*r - 2*phase);
+          width = 1 - .25 * compression;
+          crest = smoothstep01(.15, 1.6, compression);
           phi = angle + blend * (next - angle) + scatter * width * (.085 + .36 * p.armWidth);
           segmentPitch *= (1 - blend) * ctx.arms[k]!.pitchMult + blend * ctx.arms[other]!.pitchMult;
-          segmentWeight = .32 * (1 - ctx.wFlocc) * (1.28 + .62 * Math.sin(9*r + phase)
-            + .52 * Math.sin(17*r - 2*phase));
+          segmentWeight = .32 * (1 - ctx.wFlocc) * (1.28 + .71 * compression);
         }
         r = originalR + focus * (r - originalR);
         phi = originalPhi + focus * (phi - originalPhi);
@@ -984,18 +988,24 @@ export function emitDiffuseStellarSubsystem(
         ctx,
         r,
         isThick ? p.thick * 2.0 : Math.abs(gZ) * zThick,
-        isPureIrregular ? 0.65 : (segment ? .08 : .32) * armBoost,
+        isPureIrregular ? 0.65 : (segment ? .08 + 2.15 * crest : .32) * armBoost,
         uPop,
       );
-      // Thin-disc tracers already exclude the metal-poor thick component.
-      // Retain a shallow vertical gradient within the thin population.
-      const enrichment = isThick ? 0 : .45 * Math.min(Math.abs(gZ) * zThick / Math.max(p.thick, .02), 1.2);
-      logZ = Math.min(.25, Math.max(-1.45, logZ + enrichment + massMetallicity));
+      // Retain the vertical gradient of each population. Inside the
+      // break the combined radial slope is -0.25 dex per scene unit.
+      // Beyond it revert to the shallower base gradient.
+      const enrichment = isThick ? 0 : .21 * Math.min(Math.abs(gZ) * zThick / Math.max(p.thick, .02), 1.2);
+      logZ = Math.min(.25, Math.max(-1.45, logZ + enrichment + massMetallicity - .14 * Math.min(r, 2)));
       // Inflow after pericentre replenishes the inner disc, not detached material.
       const inflow = smoothstep01(0, 90, p.stellarTimeMyr ?? 0) * (1 - smoothstep01(.35, 1.3, r));
       logAge -= inflow * light.activity * (1.72 - uPop);
       // Outer discs turn up in age beyond the star-forming edge.
       logAge += .45 * smoothstep01(1.2, 2.3, r) * (1 - smoothstep01(9.5, 10, logAge));
+      // Post-cloud stars disperse on a shorter clock than the mixed
+      // disc. Keep a young tail only near a compression maximum, fading
+      // into the older arm downstream and inside quenched regions.
+      const emerging = crest * crest * focus * light.activity * smoothstep01(.3, .9, uPop);
+      logAge += emerging * (8.1 - logAge) * smoothstep01(p.quenchRadius ?? 0, (p.quenchRadius ?? 0) + .25, r);
       if (isThick) {
         // Yoachim & Dalcanton (2006) / TNG50: high-|z| thick stellar discs are strictly old (>5.5 Gyr) metal-poor Pop II!
         logAge = Math.max(logAge, 9.74 + 0.28 * uPop);
@@ -1042,7 +1052,8 @@ export function emitDiffuseStellarSubsystem(
         // Old orbit crowding strengthens outside the bar. The stars
         // survive downstream, even where the shock no longer forms OB
         // associations. Keep these segments broader than the birth sites.
-        const crowding = .68 + .85 * smoothstep01(start, start + .65, r);
+        const crowding = .50 + .58 * smoothstep01(start, start + .65, r)
+          + 2.55 * smoothstep01(2.45 * SCENE_RD, 3.15 * SCENE_RD, r);
         normW = barGap * (1 - focus + wave * segmentWeight * crowding);
       } else if (!isThick && !isPureIrregular) {
         const pot = evalSpiralPotentialResponse(ctx, r, phi);
@@ -1054,7 +1065,7 @@ export function emitDiffuseStellarSubsystem(
       }
 
       const f = segment ? focus : 0;
-      const sx = f * (.099 + .065 * r) + (1 - f) * Math.min((.082 + .058 * r) * densScale, .36);
+      const sx = f * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging) + (1 - f) * Math.min((.082 + .058 * r) * densScale, .36);
       const syBase = (.074 + .055 * r) * (1 - .30 * armNarrow);
       const sy = f * width * (.035 + .021 * r) +
         (1 - f) * Math.min(Math.max(syBase * densScale * mScale, .025), .32);
