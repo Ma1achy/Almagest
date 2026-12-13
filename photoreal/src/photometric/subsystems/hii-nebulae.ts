@@ -90,7 +90,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // association retains blue continuum after most gas clears.
       // Escaping ionising photons carry no coeval stars into the DIG.
       const stars = parts === 1 ? 1 : dig ? 0 : parts < 4 ? compact :
-        j === 2 ? .4 : .6 * compact / (1 - tertiary);
+        j === 2 ? .12 : .88 * compact / (1 - tertiary);
       const lineLight = fNeb * fraction;
       const packetLight = lineLight + (1 - fNeb) * stars;
       const q = rate * share * fraction;
@@ -122,9 +122,11 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       const slope = rise / (radius + 15);
       const c = Math.cos(direction), sn = Math.sin(direction);
       const orientation = quatFromTangentAndNormal(c, sn, slope);
+      // Add the projected dispersion of the unresolved group (12 pc)
+      // in quadrature. The cleared association has no compact gas core.
       const size = dig ? Math.hypot(shell, 265 + 175 * shape) :
-        j === 2 ? Math.hypot(3, .23 * radius) :
-        Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density);
+        j === 2 ? Math.hypot(12, .38 * radius) :
+        Math.hypot(12, Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density));
       // Split in the tilted local frame. Two packets have variance
       // along x only, a regular polygon has half along each axis.
       const packets = Math.floor(slots / parts) + Number(j < slots % parts);

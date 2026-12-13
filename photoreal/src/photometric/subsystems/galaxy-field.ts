@@ -430,7 +430,9 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   const ctxObj: GalaxyStructureContext = {
     useDustColumn: USE_D1_DUST || !!model.profiles || USE_GALAXY_POTENTIAL,
     gas: null,
-    equilibriumGas: !!model.profiles && wEllip < 1,
+    // A settled gas layer can orbit a spheroid. The stellar arm weight
+    // must not switch an isolated dusty host to the merger sampler.
+    equilibriumGas: !!model.profiles,
     ...(model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
     potential,
