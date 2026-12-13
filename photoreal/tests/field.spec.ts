@@ -101,7 +101,7 @@ test('deep field on each survey',async({page,isMobile},info)=>{
   page.on('pageerror',e=>console.log(e.message));
   page.on('console',m=>{if(m.type()==='error') console.log(m.text().slice(0,300))});
   if(!isMobile) await page.setViewportSize({width:800,height:536});
-  await page.goto('/',{timeout:120000});
+  await page.goto('/?scenario=spiral',{timeout:120000});
   await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:120000});
   // ALEXA rebinds zoom to a fixed cinema gate. Keep the initial pointing for every telescope.
   const surveys=Object.keys(SURVEY_PRESETS).filter(id=>id!=='alexa65_rgb');

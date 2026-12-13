@@ -100,6 +100,7 @@ import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedur
 import {
   BAND_LUT_TOTAL_VEC4S,
   compileBandLut,
+  compileHalphaLineLut,
   displaySupplements,
   SURVEY_PRESETS,
   resolveBandWavelengthsUm,
@@ -356,8 +357,17 @@ export interface ParityFixtureInput {
   rasterMode?: 'physical' | 'stellar';
 }
 
-/** The raster stage reads tiled transport before extra scattering and sky composition. */
-export type LinearSceneStage = LinearTapName | 'tauV';
+/**
+ * The raster stage reads tiled transport before extra scattering and sky composition.
+ * `emissionNoDust` is the raster with extinction off. `lineHa` is the
+ * continuum-subtracted Hα blend (F658N flux density) before attenuation.
+ */
+export type LinearSceneStage = LinearTapName | 'tauV' | 'emissionNoDust' | 'lineHa';
+
+// Taps derived from the raster by obs and LUT changes, not by new passes.
+function linearTapOf(stage: LinearSceneStage): LinearTapName {
+  return stage === 'tauV' || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
+}
 
 export class PhotometricGalaxyRenderer extends RendererOwner {
   constructor(canvas: HTMLCanvasElement) {
@@ -1386,9 +1396,10 @@ export class RenderResources {
         resolvedStarFracOf(params, this.currentData.structureCtx);
     // The frozen PyTorch transport twin uses the original FSPS tables.
     // Physical and stellar observations still use the live continuum.
-    const lutKey = `${fixture}:${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
+    const lineOnly = obs.presentMode === 2 && linearStage === 'lineHa';
+    const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
-      this.cachedLut = compileBandLut(obs, fixture === 'raw');
+      this.cachedLut = lineOnly ? compileHalphaLineLut(obs) : compileBandLut(obs, fixture === 'raw');
       this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
       const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
       const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
@@ -1510,7 +1521,7 @@ export class RenderResources {
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
     // The last word selects display debug output or the mode-2 readback stage.
-    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage === 'tauV' ? 'raster' : linearStage].stageWord : dbgMode >>> 0;
+    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearTapOf(linearStage)].stageWord : dbgMode >>> 0;
 
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
@@ -2973,7 +2984,8 @@ export class RenderResources {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
-    if (stage !== 'tauV' && stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
+    if (stage !== 'tauV' && stage !== 'emissionNoDust' && stage !== 'lineHa' &&
+        stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);
     }
     if (
@@ -2994,6 +3006,7 @@ export class RenderResources {
       viewSurveyMode: stage === 'calibrated' ? obs.viewSurveyMode : 'mode_a',
       displayPsfSigmaPx: 0.0,
       shaderDebugMode: 0,
+      ...(stage === 'emissionNoDust' || stage === 'lineHa' ? { enableDust: false } : {}),
     };
 
     // Warm-up hierarchy spawns (up to 3 passes) so L0..L2 children are fully resident
@@ -3062,7 +3075,7 @@ export class RenderResources {
     );
     this.ensureBindGroups();
 
-    const tap = LINEAR_TAPS[stage === 'tauV' ? 'raster' : stage];
+    const tap = LINEAR_TAPS[linearTapOf(stage)];
     const needsExtraScattering = tap.extraScattering && (obs.godRayStrength ?? 0.85) > 1e-3;
     const volWanted =
       params.subjectMode !== 'star' &&
@@ -3085,7 +3098,7 @@ export class RenderResources {
     });
 
     const extVolWanted =
-      obs.enableDust &&
+      linearSceneObs.enableDust &&
       params.subjectMode !== 'star' &&
       params.subjectMode !== 'artefact';
     const enc = this.device.createCommandEncoder();

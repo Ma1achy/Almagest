@@ -15,7 +15,7 @@ try {
   page.setDefaultTimeout(180000);
   page.on('pageerror',console.error);
   page.on('console',m=>{if(m.type()==='error') console.error(m.text().slice(0,500));});
-  await page.goto(server.resolvedUrls.local[0]+'headless.html',{timeout:180000});
+  await page.goto(server.resolvedUrls.local[0]+'headless.html?scenario=spiral',{timeout:180000});
   await page.waitForFunction(()=>window.__galaxySession);
   const frames=[];
   for(const [id,aspect,label] of [

@@ -4997,7 +4997,7 @@ export const CAMERA = {
   "freeZeroGFly": false,
   "autoPersp": true
 } as const;
-export const INITIAL_SCENARIO = "spiral";
+export const INITIAL_SCENARIO = "milky_way";
 export const ELLIPTICAL_BASE: Partial<ProceduralGalaxyParams> = {
   "bulge": 0.94,
   "bulgeSize": 0.62,

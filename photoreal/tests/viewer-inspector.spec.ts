@@ -5,7 +5,7 @@ test('organises settings, searches hidden controls and preserves viewer actions'
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU');
 
   const controls = page.getByRole('complementary', { name: 'Viewer controls' });
@@ -98,7 +98,7 @@ test('organises settings, searches hidden controls and preserves viewer actions'
 
 test('fits the settings and keeps the scene available on a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU');
   const controls = page.getByRole('complementary', { name: 'Viewer controls' });
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
@@ -133,7 +133,7 @@ test('fits the settings and keeps the scene available on a narrow viewport', asy
 
 test('downloads the rendered viewport with its scene and observation settings', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 960, height: 540 });
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU');
   const controls = page.getByRole('complementary', { name: 'Viewer controls' });
   const save = controls.getByRole('button', { name: 'Save PNG' });
@@ -194,7 +194,7 @@ test('downloads the rendered viewport with its scene and observation settings', 
 
 test('refreshes telescope kernels on sampling changes and reuses them on an unchanged grid', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 });
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU');
 
   const samples = await page.evaluate(async () => {
@@ -251,7 +251,7 @@ test('refreshes telescope kernels on sampling changes and reuses them on an unch
 });
 
 test('edits, undoes and shares a scene with conditional settings', async ({page}) => {
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => !!window.__galaxyViewer);
   const field = (id: string) => page.locator('#field-' + id);
   const tab = (id: string) => page.locator('[data-panel=' + id + ']').click();
@@ -312,7 +312,7 @@ test('edits, undoes and shares a scene with conditional settings', async ({page}
   await page.getByRole('button', {name: 'Fly', exact: true}).click();
   await expect(field('flySpeed')).toBeVisible();
   await expect(field('zoom')).toBeHidden();
-  await page.goto('/?dev=1');
+  await page.goto('/?dev=1&scenario=spiral');
   await page.waitForFunction(() => !!window.__galaxyViewer);
   await tab('analysis');
   await expect(field('shaderDebugMode')).toBeVisible();

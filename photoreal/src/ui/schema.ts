@@ -475,7 +475,10 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Viewpoints';
   defaults = {};
   const views = viewpoints(session, actions.switchCameraMode);
-  add('resetCam', 'Reset camera', {action: views.resetCam});
+  // With an in-situ observer the orbit framing is the view from outside.
+  const inSitu = () => !!session.activeScenario.camera.pose;
+  add('resetCam', 'Reset camera', {action: views.resetCam, caption: () => inSitu() ? 'Outside view' : 'Reset camera'});
+  add('observer', 'From the Sun', {action: views.observer, visibleWhen: inSitu});
   add('flyArm', 'Inside a spiral arm', {action: views.flyArm});
   add('zoomArm', 'Spiral arm close-up · 48×', {action: views.zoomArm});
 

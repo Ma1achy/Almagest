@@ -20,7 +20,7 @@ describe('physical camera', () => {
   });
 
   it('keeps a picked feature under the cursor and the optical field fixed over four decades', () => {
-    const {camera:c,params:p,obs:o} = defaultSessionState(800,600);
+    const {camera:c,params:p,obs:o} = defaultSessionState(800,600,'spiral');
     bindCamera(c,p,o);
     const f = cameraFocalPx(c);
     const start = c.orbitDistance!;
@@ -36,7 +36,7 @@ describe('physical camera', () => {
   });
 
   it('G4.5 preserves the sampled ACS half-maximum width on a dolly', () => {
-    const {camera:c,params:p,obs:o} = defaultSessionState(512,512);
+    const {camera:c,params:p,obs:o} = defaultSessionState(512,512,'spiral');
     o.cameraPreset = 'hst_acs';
     const lens = PHYSICAL_CAMERA_PRESETS.hst_acs;
     const pitch = computeCameraPixelScaleArcsec(lens);
@@ -62,7 +62,7 @@ describe('physical camera', () => {
   });
 
   it('G4.5 scales angular area as 1/N² at fixed pupil, preserves it when moving', () => {
-    const {camera:c,params:p,obs:o} = defaultSessionState(512,512);
+    const {camera:c,params:p,obs:o} = defaultSessionState(512,512,'spiral');
     o.cameraPreset = 'ideal_space';
     bindCamera(c,p,o);
     const grid = () => renderGrid(p,c,o);
@@ -78,7 +78,7 @@ describe('physical camera', () => {
   });
 
   it('keeps preview visibility independent of render resolution and focal length', () => {
-    const {camera:c,params:p,obs:o} = defaultSessionState(512,512);
+    const {camera:c,params:p,obs:o} = defaultSessionState(512,512,'spiral');
     o.cameraPreset = 'ideal_space';
     bindCamera(c,p,o);
     const preview = () => renderGrid(p,c,o).sourceArea * displayAreaRatio(p,c,o);
@@ -90,7 +90,7 @@ describe('physical camera', () => {
   });
 
   it('G4.4 preserves local surface brightness and gives Tolman dimming at fixed rest frequency', () => {
-    const {camera:c,params:p,obs:o} = defaultSessionState(512,512);
+    const {camera:c,params:p,obs:o} = defaultSessionState(512,512,'spiral');
     bindCamera(c,p,o);
     function brightness(z: number, d: number) {
       o.redshiftZ=z;
@@ -105,7 +105,7 @@ describe('physical camera', () => {
   });
 
   it.each(['ideal_space','hst_acs'] as const)('reads v1 and writes a stable physical %s link', device => {
-    const state = {...defaultSessionState(800,600),version:'galaxy-jepa-s0-v5' as const};
+    const state = {...defaultSessionState(800,600,'spiral'),version:'galaxy-jepa-s0-v5' as const};
     state.obs.cameraPreset=device;
     const old = {...state,camera:{...state.camera,zoom:3,persp:0,autoPersp:true}};
     const first = decodeStateFromHash('#state='+Buffer.from(JSON.stringify(old)).toString('base64url'))!;
@@ -133,7 +133,7 @@ for (const [id,s] of Object.entries(scenes)) {
     const old = {...defaultCamera(512,512),...s.camera};
     if (s.camera.persp) Object.assign(old,{orbitDistance:1/s.camera.persp});
     const p = findScenario(s.preset).params;
-    const v = migrateCameraV1({...old,orbitDistance:undefined},p,defaultSessionState(512,512).obs);
+    const v = migrateCameraV1({...old,orbitDistance:undefined},p,defaultSessionState(512,512,'spiral').obs);
     const c = resolveCameraGeometry(restoreCamera(v),'native');
     let worst=0;
     // Probe a 3D volume around the centre of the field, including off-axis depths.
@@ -156,7 +156,7 @@ for (const [id,s] of Object.entries(scenes)) {
 
 describe('film camera v2', () => {
   it('saves the gate and crop with the dolly position, independently of the telescope', () => {
-    const {camera,params,obs} = defaultSessionState(1500,1000);
+    const {camera,params,obs} = defaultSessionState(1500,1000,'spiral');
     const v = migrateCameraV1({...camera,orbitDistance:8},params,{...obs,filmDevice:'portra',filmCrop:2});
     expect(v.device).toBe('portra');
     expect(v.sensor).toMatchObject({width_mm:36,height_mm:24});
@@ -171,7 +171,7 @@ describe('film camera v2', () => {
 
 it('preserves off-axis poses, lens and angular sampling across both controller switches',()=>{
   for (const winding of [1,-1] as const) for (const d of [.15,1.6,10,1e5]) {
-    const {camera:c,obs,params}=defaultSessionState(1100,860);
+    const {camera:c,obs,params}=defaultSessionState(1100,860,'spiral');
     Object.assign(c,{winding,panGal:[.4,-.1,.03],orbitDistance:d,
       inclDeg:d===10 ? 0 : 90.28,azDeg:22.43,paDeg:-32.2});
     bindCamera(c,params,obs);

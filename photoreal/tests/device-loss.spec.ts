@@ -6,7 +6,7 @@ declare global {
 
 async function start(page: Page) {
   await page.setViewportSize({width: 640, height: 536});
-  await page.goto('/?gpuDebug');
+  await page.goto('/?gpuDebug&scenario=spiral');
   await page.waitForFunction(() => window.__galaxyRenderer?.gpu.frames);
 }
 
@@ -189,7 +189,7 @@ test('recovers from a stale Pages bundle after bounded reloads', async ({page}) 
     attempts++;
     return attempts <= 2 ? route.abort() : route.continue();
   });
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyRenderer?.gpu.frames);
   expect(attempts).toBe(3);
 });

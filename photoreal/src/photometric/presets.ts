@@ -7,6 +7,11 @@ import { PRESETS as CORE_PRESETS, type CorePresetId } from './procedural';
 import { realGalaxyScenarios } from './real-galaxies';
 import { tierBudgets } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams, QualityTierId } from './types';
+import type { CameraState } from '../rosse-core/camera';
+import { stellarBudget } from './physics/galaxy-model';
+import {
+  MILKY_WAY, MILKY_WAY_FREE, MILKY_WAY_OBS, MILKY_WAY_OUTSIDE, MILKY_WAY_SCENARIO_ID, MILKY_WAY_STRUCTURE, sunPose,
+} from './milky-way';
 
 export type ScenarioFamilyId =
   | 'rosse_galaxies'
@@ -30,6 +35,8 @@ export interface GalaxyScenarioSpec {
     azDeg: number;
     paDeg: number;
     zoom: number;
+    /** An observer inside the scene. The orbit angles above stay the outside view. */
+    pose?: Partial<CameraState>;
   };
   obsPatch?: Partial<ObsState>;
 }
@@ -96,8 +103,28 @@ const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.ma
   };
 });
 
+/** Literature parameters with citations live in milky-way.ts. Solve the r-band
+ * luminosity that gives the literature stellar mass through the engine's own
+ * mass-to-light (physics/galaxy-model.ts). */
+function milkyWayParams(): ProceduralGalaxyParams {
+  const p = baseGal({ ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
+  const lightPerMass = p.intrinsicLum1e6LsunR * 1e6 / stellarBudget(p).stellarMass;
+  p.intrinsicLum1e6LsunR = MILKY_WAY.stellarMassMsun * lightPerMass / 1e6;
+  return p;
+}
+
+const MILKY_WAY_SCENARIO: GalaxyScenarioSpec = {
+  id: MILKY_WAY_SCENARIO_ID,
+  family: 'rosse_galaxies',
+  label: 'Milky Way · from the Sun',
+  params: milkyWayParams(),
+  camera: { ...MILKY_WAY_OUTSIDE, pose: sunPose(0, 0) },
+  obsPatch: cleanObsPatch(MILKY_WAY_OBS),
+};
+
 export const ALL_SCENARIOS: readonly GalaxyScenarioSpec[] = [
   ...BUILTIN_SCENARIOS,
+  MILKY_WAY_SCENARIO,
   ...realGalaxyScenarios(baseGal, cleanObsPatch),
   ...GZ2_SCENARIOS,
 ];

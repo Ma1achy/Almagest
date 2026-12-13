@@ -42,7 +42,7 @@ test('real Safari WebGPU across Navigate and the Observe library',async({baseURL
     }
     await command('/timeouts',{script:120000});
     await command('/window/rect',{width:960,height:720});
-    const load=()=>command('/url',{url:baseURL});
+    const load=()=>command('/url',{url:new URL('/?scenario=spiral',baseURL).href});
     async function sample(target:string|number) {
       const result=await command('/execute/async',{
         script:'const done=arguments[1]; ('+displayFrame.toString()+')(arguments[0]).then(done,e=>done({failure:String(e)}))',

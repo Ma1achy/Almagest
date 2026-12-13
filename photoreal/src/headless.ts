@@ -7,6 +7,7 @@ import { runFrameLoop } from './session/frame-loop';
 
 import type { CameraControlMode, CameraState } from './rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './photometric/types';
+import { INITIAL_SCENARIO } from './photometric/generated/config';
 import {
   NO_FLY_INPUT,
   RendererSession,
@@ -43,9 +44,10 @@ declare global {
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
+  const scenarioId = new URLSearchParams(location.search).get('scenario') ?? INITIAL_SCENARIO;
   const session = await RendererSession.create(canvas, () =>
-    defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight)),
-  );
+    defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight), scenarioId),
+  scenarioId);
 
   window.addEventListener('resize', () => {
     session.setCamera({

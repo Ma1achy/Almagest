@@ -1,0 +1,13 @@
+{
+ "description": "Earth-view sky windows shared by tools/ism-distill/skymaps.py (HEALPix reprojection) and tests/ism-poses.ts (renderer fly camera). Each window is a gnomonic (pinhole) image centred at (l, b_centre) with the horizon level: image x along increasing l, image y down (towards decreasing b). Focal length f = 0.5 height / tan(fovYDeg / 2) px; pixel (i, j) centre has tangent-plane coordinates X = (j + 0.5 - width / 2) / f, Y = (i + 0.5 - height / 2) / f.",
+ "frame": "Galactic: x towards l = 0, y towards l = 90, z towards the north Galactic pole. The renderer places the observer on +x of the galaxy and looks inwards, so its world frame is this one rotated by 180 degrees about z.",
+ "width": 240,
+ "longitudes": [0, 30, 90, 180, 270, 330],
+ "bands": [
+  {"name": "low", "bDeg": [2, 10], "height": 64},
+  {"name": "mid", "bDeg": [10, 30], "height": 160}
+ ],
+ "signs": [1, -1],
+ "pixelArcmin": 7.5,
+ "note": "fovYDeg = bDeg[1] - bDeg[0]; the width spans about +-14.7 deg of longitude at the centre row."
+}

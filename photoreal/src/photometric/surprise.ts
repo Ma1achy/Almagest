@@ -58,9 +58,10 @@ export function generateSurpriseGalaxy(
   r: () => number = Math.random,
 ): SurpriseGalaxyResult {
   // Exclude pure calibration-only artefact exposures from base draw so Surprise always produces a rich scene.
-  // A real galaxy at its measured distance is one measured object, not a population draw.
+  // An in-situ observer (the Milky Way from the Sun) or a real galaxy at its
+  // measured distance is one measured galaxy, not a population draw.
   const pool = (ROSSE_45_SCENARIOS.length > 0 ? ALL_SCENARIOS : ALL_SCENARIOS).filter(
-    (s) => s.params.subjectMode !== 'artefact' && s.obsPatch?.distanceMpc === undefined,
+    (s) => s.params.subjectMode !== 'artefact' && !s.camera.pose && s.obsPatch?.distanceMpc === undefined,
   );
   const base = pool[Math.floor(r() * pool.length)] ?? pool[0]!;
   const p: ProceduralGalaxyParams = structuredClone(base.params);

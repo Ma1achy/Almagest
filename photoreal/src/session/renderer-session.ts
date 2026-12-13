@@ -96,11 +96,13 @@ export const NO_FLY_INPUT: Readonly<FlyInputState> = Object.freeze({
   pitchDeltaRad: 0,
 });
 
-/** Spiral preset, default instrument, orbit camera at the given size: the app's first frame. */
-export function defaultSessionState(width: number, height: number): SessionState {
-  const scenario = findScenario(INITIAL_SCENARIO);
+/** The app's first frame: a scenario (the initial one by default), the default instrument and
+ * the scenario's camera at the given size. A scenario with an in-situ pose starts there. */
+export function defaultSessionState(width: number, height: number, scenarioId: string = INITIAL_SCENARIO): SessionState {
+  const scenario = findScenario(scenarioId);
   const obs=makeDefaultObs();
   installIdeal(obs);
+  Object.assign(obs, scenario.obsPatch);
   return {
     params: ensureParamDefaults(structuredClone(scenario.params)),
     camera: {
@@ -109,6 +111,7 @@ export function defaultSessionState(width: number, height: number): SessionState
       azDeg: scenario.camera.azDeg,
       paDeg: scenario.camera.paDeg,
       zoom: 0.68,
+      ...structuredClone(scenario.camera.pose),
     },
     obs,
   };
@@ -122,6 +125,8 @@ export class RendererSession {
   readonly perfMonitor = new FramePerformanceMonitor(240);
 
   activeScenario: GalaxyScenarioSpec = findScenario(INITIAL_SCENARIO);
+  /** Earth-foreground sky layers and observer distance the loaded scenario set for itself; a saved link sets none. */
+  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength' | 'distanceMpc' | 'redshiftZ'>> = {};
   /** The tier a scenario change keeps; params.qualityTier can be patched apart from it. */
   qualityTier: QualityTierId;
   /** Red, green and blue channel band ids that the 'custom_bands' filter set uses. */
@@ -143,7 +148,9 @@ export class RendererSession {
     readonly renderer: PhotometricGalaxyRenderer,
     readonly backend: BackendKind,
     initial: SessionState,
+    scenarioId?: string,
   ) {
+    if (scenarioId) this.useScenario(findScenario(scenarioId));
     this.params = initial.params;
     this.camera = initial.camera;
     this.obs = initial.obs;
@@ -152,13 +159,22 @@ export class RendererSession {
     this.customBands = [this.obs.bandIds[0], this.obs.bandIds[1], this.obs.bandIds[2]];
   }
 
+  /** `scenarioId` names the scenario `initial` was built from; omit it for a saved link. */
   static async create(
     canvas: HTMLCanvasElement,
     initial: (renderer: PhotometricGalaxyRenderer) => SessionState,
+    scenarioId?: string,
   ): Promise<RendererSession> {
     const renderer = new PhotometricGalaxyRenderer(canvas);
     const backend = await renderer.init();
-    return new RendererSession(renderer, backend, initial(renderer));
+    return new RendererSession(renderer, backend, initial(renderer), scenarioId);
+  }
+
+  private useScenario(scenario: GalaxyScenarioSpec): void {
+    this.activeScenario = scenario;
+    const {enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ} = scenario.obsPatch ?? {};
+    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ})
+      .filter(([, value]) => value !== undefined));
   }
 
   // ------------------------------------------------------------------ dirty tracking
@@ -225,20 +241,22 @@ export class RendererSession {
   /** Replace the scene with a scenario: its params (at the current tier), framing and obs patch. */
   applyScenarioSpec(
     specParams: ProceduralGalaxyParams,
-    specCam: { inclDeg: number; azDeg: number; paDeg: number; zoom: number },
+    specCam: GalaxyScenarioSpec['camera'],
     specObsPatch?: Partial<ObsState>,
     scenarioId?: string,
   ): void {
     const { params, camera, obs } = this;
     this.timelinePlaying = false;
-    // A real galaxy sets its measured distance. The next scenario gets the
-    // default distance and redshift back unless it sets them too.
-    if (this.activeScenario?.obsPatch?.distanceMpc !== undefined && specObsPatch?.distanceMpc === undefined) {
-      const { distanceMpc, redshiftZ } = makeDefaultObs();
-      Object.assign(obs, { distanceMpc, redshiftZ });
+    // A scenario that is itself the Milky Way turns off the Earth-foreground
+    // sky layers, and a real galaxy sets its measured distance. The next
+    // scenario gets the defaults back unless it sets them too.
+    const sky = makeDefaultObs();
+    for (const key of Object.keys(this.scenarioSky) as (keyof typeof this.scenarioSky)[]) {
+      if (specObsPatch?.[key] === undefined) Object.assign(obs, {[key]: sky[key]});
     }
+    this.scenarioSky = {};
     if (scenarioId) {
-      this.activeScenario = findScenario(scenarioId);
+      this.useScenario(findScenario(scenarioId));
     }
     const currentTier = this.qualityTier;
     const nextParams = ensureParamDefaults(structuredClone(specParams));
@@ -256,6 +274,8 @@ export class RendererSession {
     camera.orbitDistance = undefined;
     camera.digitalZoom = 1;
     camera.panGal = [0, 0, 0];
+    // An in-situ observer replaces the framing above. Reset camera returns to it.
+    Object.assign(camera, structuredClone(specCam.pose));
 
     // Reset transient overlay/lens overrides cleanly while preserving user's active survey & sky toggle
     obs.enableLensing = false;

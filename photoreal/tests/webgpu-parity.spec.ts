@@ -170,7 +170,7 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
   page,
 }) => {
   const { scenes, manifest } = readManifest();
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU', { timeout: 15_000 });
 
   const summaryRows: string[] = [];
@@ -371,7 +371,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU', { timeout: 15_000 });
   await page.waitForTimeout(450);
 
@@ -583,7 +583,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await expect(page.locator('#stat-backend')).toContainText('WebGPU', { timeout: 15_000 });
   await page.waitForTimeout(500);
 
