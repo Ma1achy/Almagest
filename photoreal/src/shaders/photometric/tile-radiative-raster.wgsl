@@ -323,7 +323,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     let b = column_sample(q / .089 - phase.zxy, footprint / .089, 1.);
     let face = smoothstep(.3,.67,abs(d_gal_hat.z));
     // Overlapping nuclear layers dilute coherent column fluctuations.
-    diffuse = 1. + face * mix(.24,1.,smoothstep(.07,.17,r2)) *
+    diffuse = 1. + face * mix(.13,.95,smoothstep(.23,.48,r2)) *
       (2. * smoothstep(-.13,.13,a-b) - 1.);
   }
   var faint = 1.0;
@@ -670,7 +670,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let centre = (u_loc * axes + shift * radial) / length_scale;
                 let footprint = pixel * 16.0 / length_scale;
                 if (footprint < 64.0) {
-                  let sigma = clamp(detail - 2.0, 0.0, 1.0);
+                  // A nearby partial column averages over fewer cells.
+                  // Recover contrast through the same unit-mean density mips.
+                  let sigma = clamp(detail - 2.0 + select(.36 * local, 0., is_ortho), 0.0, 1.0);
                   // Continue the k^-5/3 cascade below the 64^3 mesh.
                   // Split log variance at a twelvefold scale ratio,
                   // sampling density mips so unresolved peaks average out.

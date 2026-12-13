@@ -62,15 +62,32 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Apply that floor here so it never boosts the assigned cross-section.
     // Equal-mass strata alternate cold and warm HI. For the cold
     // component put more of the vertical variance into centroid motion.
+    const inner = 1 - smoothstep01(.7, 3, r);
     const cold = phase === 'HI' && i % 2 === 0;
-    const sz = Math.max(MIN_VOLUME_SIGMA, Math.min(width, cold ? .60 * rms : rms, phase === 'ep' ? 1000 * p.epHeight : v.hwhm / half, rms) / pc);
+    // Lifted filaments have a finite transverse scale independent of
+    // the much larger scale height of the population.
+    const lifted = phase === 'ep';
+    if (lifted) width = 85 + 65 * random(seed, i, 5);
+    const vertical = lifted ? width / Math.sqrt(p.aspect) :
+      Math.min(width, cold ? (.32 + .28 * inner) * rms : rms, v.hwhm / half);
+    const sz = Math.max(MIN_VOLUME_SIGMA, vertical / pc);
     const sheet = cold || phase === 'H2' || phase === 'cloud';
     // Reserve coherent shear for material captured by a front.
     const aligned = smoothstep01(.40, .94, ridge);
+    // In the inner disc a packet samples many overlapping clouds.
+    // Spread the unresolved column along the local stream, retaining
+    // the narrow compressed fronts and the assigned dust cross-section.
+    if (sheet) {
+      // Combine a mixing length with the area occupied by a massive
+      // packet at a nominal dust loading of 4 solar masses per pc².
+      const mixingPc = (14 + 82 * inner) * (1 - .48 * aligned);
+      width = Math.hypot(width, mixingPc, inner * Math.sqrt(dust / 4));
+    }
     const loose = 1.08 + .28 * random(seed, i, 12);
     const aspect = loose + (p.aspect - loose) * aligned;
     let stretch = Math.sqrt(aspect);
-    if (!sheet) {
+    if (lifted) stretch = Math.sqrt(p.aspect);
+    else if (!sheet) {
       const shear = .5 * field.model.sample('gamma', r) * field.model.sample('omega', r);
       // The principal extension of a simple shear is the largest
       // singular value of [[1,0],[-Gamma Omega t,1]]. The spiral shock
@@ -89,9 +106,14 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
     let slope = 0;
     if (sheet) {
-      tangent += bend + (1 - aligned) * 2.2 * (random(seed, i, 9) - .5);
+      tangent += bend + (1 - aligned) * (2.2 - 1.6 * inner) * (random(seed, i, 9) - .5);
       // A bend of order one scale height over a cloud complex.
       slope = (2 * random(seed, i, 4) - 1) * Math.min(.35, rms / (sx * pc));
+    }
+    if (lifted) {
+      // Entrained material stretches away from the plane. Keep the
+      // existing exponential height draw and vary the launch angle.
+      slope = sign * (.6 + 2 * random(seed, i, 4));
     }
     const orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), slope);
     const tau = splatTau(dust, sx, sy, sz, t.kpcPerUnit);
@@ -105,7 +127,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Values >= 2 tag physical dust in the packed microDetail lane.
     // Keep the resolved front's variance. Diffuse gas averages
     // over more independent turbulent cells along the sightline.
-    const detail = 2 + columnSigma(mach) * (sheet ? .065 + .65 * aligned : .20);
+    const detail = 2 + columnSigma(mach) * (sheet ? .065 + (.56 - .40 * inner) * aligned : .20);
     splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
     mDust += dust;
     if (phase === 'HI') mHI += gas;

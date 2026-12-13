@@ -119,6 +119,10 @@ describe('gas-backed catalogue', () => {
     for (const core of pairs) {
       const cleared = byId.get(core.seedId + 2)!;
       expect(cleared.dustOrNeb).toBeLessThanOrEqual(core.dustOrNeb);
+      // Even after splitting, a cleared group should not collapse
+      // to a single compact cluster carrying most of the blue light.
+      const sigmaPc = Math.sqrt(cleared.sx * cleared.sy) * ctx.gas!.kpcPerUnit * 1000;
+      expect(sigmaPc).toBeGreaterThan(7);
     }
   });
 
@@ -331,10 +335,42 @@ describe('gas-backed catalogue', () => {
     }
   });
 
+  it('keeps elongated, inclined extraplanar packets within the lifted dust budget', () => {
+    const gas = build(PRESETS.edge_on).gas!;
+    const { splats, diagnostics } = emitGasFieldDust(gas, 2048, 1);
+    const lifted = splats.filter(s => s.phase === 'ep');
+    expect(lifted.length).toBeGreaterThan(0);
+    let area = 0;
+    for (const s of lifted) {
+      area += 2 * Math.PI * s.tau * columnArea(s.sx, s.sy, s.sz);
+      expect(s.sx / Math.max(s.sy, s.sz)).toBeGreaterThan(2);
+      // Vertical component of the rotated major axis.
+      const [x, y, z, w] = s.orientation;
+      expect(Math.abs(2 * (x! * z! - w! * y!))).toBeGreaterThan(.5);
+    }
+    expect(area / diagnostics.budget).toBeCloseTo(gas.tables.ep, 7);
+  });
+
+  it.each(['quenched_s0', 'elliptical'] as const)('settles dust in an isolated %s gas layer', name => {
+    const params = { ...PRESETS[name], gasFraction: .06, dust: .7 };
+    const scene = generateProceduralSplats(params);
+    const gas = scene.structureCtx.gas!;
+    expect(gas.catalogue!.mDust).toBeGreaterThan(0);
+    expect(gas.catalogue!.mDust / gas.tables.dustMass).toBeCloseTo(1, 6);
+    expect(scene.absorbedBol1e6Lsun).toBeGreaterThan(0);
+    expect(scene.emittedIr1e6Lsun / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
+    const { splats } = emitGasFieldDust(gas, 1024, 1);
+    const disc = splats.filter(s => s.phase !== 'ep');
+    const radial = disc.reduce((sum, s) => sum + s.x ** 2 + s.y ** 2, 0);
+    const vertical = disc.reduce((sum, s) => sum + s.z ** 2 + s.sz ** 2, 0);
+    expect(vertical).toBeLessThan(.1 * radial);
+    expect(generateProceduralSplats({ ...params, gasFraction: 0 }).dustColumnBudget).toBe(0);
+  });
+
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', '92dca25a1b7c0515973a77ed9f07d6d05dfaf25f2f9a93ce4314ec7937ed7ed8'],
-    ['barred', '8e18267c153fa90108a31b108d669185acb2fe5505476a42fa553477c3eff74b'],
+    ['spiral', '0ce9afffce3baeece799fb20d96fc5778abf41b0697a12405ecd11e0be87d173'],
+    ['barred', 'a58aabcff1554c2da8d71995cd8ad257cf5367f1da8a4a9a5a77a4d77f9531c4'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
