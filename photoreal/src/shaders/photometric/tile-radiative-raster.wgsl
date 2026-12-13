@@ -20,6 +20,8 @@
 
 /*gas*/@group(0) @binding(14) var t_column: texture_3d<f32>;
 @group(0) @binding(13) var s_column: sampler;
+// Planar slices with the spectrum of a projected column (turbulence.ts columnTile).
+@group(0) @binding(18) var t_disc: texture_3d<f32>;
 
 /*endgas*/const CHUNK_SIZE: u32 = 64u;
 
@@ -303,30 +305,29 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     let xy = pivot.xy - d_gal_hat.xy * (pivot.z / d_gal_hat.z);
     let phase = phase_from_seed_u32(obs.counts_pad.y);
     let pitch = plane_pitch / abs(d_gal_hat.z);
-    // Backtrace differential rotation in Cartesian coordinates. The
-    // softened logarithm gives solid rotation in the core and bounded
-    // shear outside it. A radius must never be a texture coordinate.
+    // Backtrace differential rotation over one eddy turnover (eddy_shear).
+    // A radius must never be a texture coordinate.
     let r2 = dot(xy, xy);
-    let turn = -1.18 * u_vol.dust_winding * log(.024 + r2);
-    let cs = vec2f(cos(turn), sin(turn));
+    let shear = eddy_shear(sqrt(r2));
+    let cs = vec2f(cos(shear.x), sin(shear.x));
     let flow = xy.x * cs + xy.y * vec2f(-cs.y, cs.x);
     // Oblique slices through the turbulent volume with different scales
     // and normals avoid repeating a lattice tile across the disc.
     let warp = column_sample(vec3f(xy, dot(xy, vec2f(.51,-.37))) + phase, pitch * 64., .25);
     let p = .032 * (warp - 1.) + flow.x * vec3f(.81,.52,-.27) + flow.y * vec3f(-.59,.69,-.42);
     let q = .027 * (1. - warp) + flow.x * vec3f(-.44,.31,.84) + flow.y * vec3f(.76,.63,.16);
-    // Approximate the RMS stretch of a simple shear. Filter each slice
-    // at its own scale before applying bounded contrast.
-    let footprint = pitch * 64. * (1. + 1.27 * r2 / (.024 + r2));
-    let a = column_sample(p / .18 + phase, footprint / .18, 1.);
-    let b = column_sample(q / .113 - phase.zxy, footprint / .113, 1.);
+    // A simple shear of strain gamma stretches eddies by its largest
+    // singular value. Filter each slice at its own scale.
+    let footprint = pitch * 64. * .5 * (shear.y + sqrt(4. + shear.y * shear.y));
+    // Two independent unit-mean lognormal columns at two scales: a
+    // continuous cascade with unit mean, no level-set mask and no gaps.
+    let sigma = u_vol.dust_disc_sigma;
+    let a = disc_sample(p / DISC_A + phase, footprint / DISC_A, sigma);
+    let b = disc_sample(q / DISC_B - phase.zxy, footprint / DISC_B, sigma);
     let face = smoothstep(.3,.67,abs(d_gal_hat.z));
     // Overlapping nuclear layers dilute coherent column fluctuations.
-    // Mix a thin shock with its two feeding streams. Exchanging
-    // independent columns flips the shock mask, giving unit mean.
-    let shock = 2. * smoothstep(-.075,.075,a-b);
     let strength = smoothstep(0.,12.,o_ray_const.z) * face * mix(.64,1.,smoothstep(.10,.36,r2));
-    diffuse = mix(1., mix(shock,.5*(a+b),.14), strength);
+    diffuse = mix(1., a * b, strength);
   }
 /*endgas*/  let split_stars = present_mode == 1u && debug_mode == 0u;
   var unresolved_rgb = vec3f(0);
@@ -663,20 +664,19 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   // Share the outer eddies across neighbouring packets.
                   // Project onto a shell at each packet range. This avoids
                   // sliding along a grazing chord or sampling behind the eye.
-                  let gas_sigma = clamp(detail - 2.0, 0., 1.);
+                  let gas_sigma = clamp((detail - 2.0) * u_vol.dust_ism.y, 0., 1.);
                   let eye = camera_eye_world_3d(obs);
                   let world = eye + d_gal_hat * range;
                   let seed = phase_from_seed_u32(obs.counts_pad.y);
-                  // Stretch the column along the local flow. Backtrace a third
-                  // of the face-on differential rotation: the strain of one
-                  // eddy turnover, not of the arm, about 2.2:1 along a
-                  // trailing spiral. A fixed galaxy-wide stretch instead lies
+                  // Stretch the column along the local flow. Backtrace the
+                  // differential rotation of one eddy turnover, not of the
+                  // arm (eddy_shear). A fixed galaxy-wide stretch instead lies
                   // along some sightlines, whose eddies then fan out from
                   // their vanishing points, and straight rays now curve
                   // through the periodic box.
                   let r2 = dot(world.xy, world.xy);
-                  let turn = -.39 * u_vol.dust_winding * log(.024 + r2);
-                  let cs = vec2f(cos(turn), sin(turn));
+                  let shear = eddy_shear(sqrt(r2));
+                  let cs = vec2f(cos(shear.x), sin(shear.x));
                   let flow = 1.13 * (world.x * cs + world.y * vec2f(-cs.y, cs.x));
                   // Independent long waves displace the mid-surface so the
                   // two faces are asymmetric.
@@ -684,25 +684,51 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   // The shear shortens eddies across the flow. Stratification
                   // bounds their height at least as much, so a sightline along
                   // the flow does not see columns taller than they are wide.
-                  let strain = .78 * r2 / (.024 + r2);
-                  let stretch = .5 * (strain + sqrt(4. + strain * strain));
+                  let stretch = .5 * (shear.y + sqrt(4. + shear.y * shear.y));
                   let stream = vec3f(flow,1.13*stretch*(world.z+warp));
                   let p = .6666667 * (stream.x + stream.y + stream.z) - stream;
                   let q = .6666667 * (stream.x - stream.y + stream.z) * vec3f(1.,-1.,1.) - stream;
                   // Filter at the largest stretch.
                   let sheared = stream_pitch * stretch / 1.6;
-                  let large = column_sample(p / .18 + seed, sheared / .18, .72);
-                  let folds = column_sample(q.yzx / .096 + seed.zxy, sheared / .096, .72);
+                  // Continue the cascade one twelvefold octave below the
+                  // stream mesh where the pixel resolves it (see `small`).
+                  let eddy = .41 * (1. - smoothstep(.5,4.,sheared / .096));
+                  let swirl = .41 * eddy * (1. - smoothstep(.5,4.,12. * sheared / .096));
+                  let coarse = .72 * sqrt(1. - eddy*eddy - swirl*swirl);
+                  var large = column_sample(p / .18 + seed, sheared / .18, coarse);
+                  var folds = column_sample(q.yzx / .096 + seed.zxy, sheared / .096, coarse);
+                  if (eddy > 0.) {
+                    large *= column_sample(12. * p.zxy / .18 - seed.yzx, 12. * sheared / .18, .72 * eddy);
+                    folds *= column_sample(12. * q / .096 + seed.yxz, 12. * sheared / .096, .72 * eddy);
+                  }
+                  if (swirl > 0.) {
+                    large *= column_sample(144. * p.yzx / .18 + seed.zyx, 144. * sheared / .18, .72 * swirl);
+                    folds *= column_sample(144. * q.zxy / .096 - seed.xzy, 144. * sheared / .096, .72 * swirl);
+                  }
 
                   // Continue the packet's k^-5/3 cascade below the 64^3 mesh.
                   // Split log variance at a twelvefold scale ratio and filter
                   // each density at its own footprint.
                   let sigma = min(.95,gas_sigma + .35*local);
-                  let uvw = centre * vec3f(.11,.31,.36);
+                  // Sub-Alfvenic structure stretches along the mean field,
+                  // which follows the packet's major axis (DESIGN.md R5).
+                  let uvw = centre * vec3f(.31 / u_vol.dust_ism.z, .31, .36);
+                  // Each twelvefold octave carries 0.41^2 of the log variance
+                  // of the one above (k^-5/3). Keep adding octaves until
+                  // the pixel resolves no more of the cascade.
                   let fine = .41 * (1. - smoothstep(.5,4.,packet_pitch));
-                  var small = column_sample(uvw + phase, packet_pitch, sigma * sqrt(1. - fine*fine));
+                  let finer = .41 * fine * (1. - smoothstep(.5,4.,12. * packet_pitch));
+                  let finest = .41 * finer * (1. - smoothstep(.5,4.,144. * packet_pitch));
+                  var small = column_sample(uvw + phase, packet_pitch,
+                    sigma * sqrt(1. - fine*fine - finer*finer - finest*finest));
                   if (fine > 0.) {
                     small *= column_sample(12. * uvw.yzx - phase.zxy, 12. * packet_pitch, sigma * fine);
+                  }
+                  if (finer > 0.) {
+                    small *= column_sample(144. * uvw.zxy + phase.yzx, 144. * packet_pitch, sigma * finer);
+                  }
+                  if (finest > 0.) {
+                    small *= column_sample(1728. * uvw - phase.yxz, 1728. * packet_pitch, sigma * finest);
                   }
                   // Each mip stores mean density. Fade to the parent column
                   // at the packet boundary, preserving transparent wings.
@@ -1072,11 +1098,37 @@ fn dust_axes(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(1.0) / max(vec3<f32>(length(a), length(b), length(c)), vec3<f32>(1e-8));
 }
 
-fn column_sample(pos: vec3f, footprint: f32, sigma: f32) -> f32 {
-  let densities = textureSampleLevel(t_column, s_column, pos, log2(max(footprint, 1.0)));
+// Periods of the two disc column slices in scene units. Each tile holds
+// wavelengths of 1/2 to 1/32 of its period, so together they span the
+// cascade from the kpc complexes down to the packets.
+const DISC_A: f32 = .5;
+const DISC_B: f32 = .18;
+
+// Differential rotation backtrace over one eddy turnover (DESIGN.md R4)
+// and its local strain q Omega t_e, interpolated in sqrt(R) from the
+// table of gas-field.ts shearTable.
+fn eddy_shear(r: f32) -> vec2f {
+  let u = clamp(15. * sqrt(r / max(u_vol.dust_ism.w, 1e-6)), 0., 15.);
+  let i = min(u32(u), 14u);
+  let j = i + 1u;
+  let a = u_vol.dust_shear[i / 4u][i % 4u];
+  let b = u_vol.dust_shear[j / 4u][j % 4u];
+  // R d/dR = (u / 2) d/du.
+  return vec2f(u_vol.dust_winding * mix(a, b, u - f32(i)), .5 * u * abs(b - a));
+}
+
+fn sigma_channel(densities: vec4f, sigma: f32) -> f32 {
   let u = sigma * 4.0;
   let i = min(u32(u), 3u);
   return mix(vec4f(1.0, densities.xyz)[i], densities[i], u - f32(i));
+}
+
+fn column_sample(pos: vec3f, footprint: f32, sigma: f32) -> f32 {
+  return sigma_channel(textureSampleLevel(t_column, s_column, pos, log2(max(footprint, 1.0))), sigma);
+}
+
+fn disc_sample(pos: vec3f, footprint: f32, sigma: f32) -> f32 {
+  return sigma_channel(textureSampleLevel(t_disc, s_column, pos, log2(max(footprint, 1.0))), sigma);
 }
 
 fn dust_texture(q: vec3<f32>) -> vec4<f32> {

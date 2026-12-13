@@ -101,9 +101,16 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
   expect(extinction.centre).toBeGreaterThan(2 * extinction.band);
   // Ideal Auto now meters a wide-angle lens. The ee99f6a broad
   // display reference used the old stellar field and display stretch.
-  // Keep the centre anchor and the same six-code tolerance on both.
-  expect(Math.abs(band - 124)).toBeLessThan(6);
-  expect(Math.abs(centre - 70.1)).toBeLessThan(6);
+  // Keep the same six-code tolerance on both.
+  // The cold gas layer and its young stars are now corrugated (35 pc rms,
+  // 2 kpc; gas.json). At this eye the local layer lies 44 pc lower, so the
+  // eye sits 129 pc above it instead of 85 and the foreground lane is
+  // shallower on screen. Measured on the same build: with corrugationPc 0
+  // the strips read 124.9 and 72.1 (the previous anchors, 124 and 70.1);
+  // with 35 pc they read 130.3 and 81.7. The projected column medians
+  // above move only from 3.27 to 3.17 (band) and 8.36 to 8.35 (centre).
+  expect(Math.abs(band - 130.3)).toBeLessThan(6);
+  expect(Math.abs(centre - 81.7)).toBeLessThan(6);
 });
 
 // Looking along the plane from inside the disc, the sheared and stratified

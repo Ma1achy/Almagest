@@ -35,10 +35,13 @@ import {
   type GalaxyStructureContext,
 } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams } from './types';
+import { columnSigma, discSigma, fieldStretch, regimeWeight } from './physics/gas/turbulence';
+import { params as gasPriors } from './physics/data/params';
 
 import { MAX_VOL_LIGHTS as MAX_VOLUMETRIC_LIGHTS } from './generated/abi';
 export { MAX_VOLUMETRIC_LIGHTS };
-export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 24*8=192 floats + winding + 23 pad)
+export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 24*8=192 floats + winding + disc sigma + 2 pad + ISM 4 + shear 16)
+const ISM_OFFSET = 236;
 
 const V_BAND_REF_RAW = (() => {
   const x0 = (0.55 - 0.2175) / 0.042;
@@ -471,6 +474,21 @@ export class VolumetricLightingCompiler {
     u[38] = c0z;
     u[39] = agnStr;
     u[40 + MAX_VOLUMETRIC_LIGHTS * 8] = ctx.winding;
+    // ISM regime (DESIGN.md R1, R5) from the live parameters, so an edit
+    // shows in the next frame. The column sigma of the packets follows b at
+    // the catalogue settle; until then scale it by the ratio at Ms 10.
+    const alfven = params.alfvenMach ?? gasPriors.alfvenMach;
+    const settled = ctx.params.drivingB ?? gasPriors.drivingB;
+    u[40 + MAX_VOLUMETRIC_LIGHTS * 8 + 1] = discSigma(params.drivingB ?? gasPriors.drivingB);
+    u[ISM_OFFSET] = regimeWeight(alfven);
+    u[ISM_OFFSET + 1] = columnSigma(10, params.drivingB ?? gasPriors.drivingB) / columnSigma(10, settled);
+    u[ISM_OFFSET + 2] = fieldStretch(alfven);
+    // Differential rotation backtrace over one eddy turnover (gas-field.ts shearTable).
+    const shear = ctx.gas?.tables.shear;
+    if (shear) {
+      u[ISM_OFFSET + 3] = shear.maxR / ctx.gas!.tables.kpcPerUnit;
+      u.set(shear.turn, ISM_OFFSET + 4);
+    }
 
     // Write up to 24 VolumetricLightSource structs (8 floats = 32 bytes each, starting at float 40)
     // Isotropic dilution at the scatterer uses the same source-plane

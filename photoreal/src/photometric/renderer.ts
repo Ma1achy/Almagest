@@ -10,7 +10,7 @@ import { resolvedStarFracOf } from './scene/populations';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
-import { size as gasSize, columnMips } from './physics/gas/turbulence';
+import { size as gasSize, columnMips, columnTile } from './physics/gas/turbulence';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -423,6 +423,7 @@ export class RenderResources {
   private turb3dView: GPUTextureView | null = null;
   private gasSampler: GPUSampler | null = null;
   private gasNoise: GPUTexture | null = null;
+  private gasColumn: GPUTexture | null = null;
   private turb3dSampler: GPUSampler | null = null;
 
   // Dual-Cascade 96x96x64 3D Extinction Volume + clamp-to-edge trilinear sampler
@@ -735,11 +736,15 @@ export class RenderResources {
     this.turb3dView = this.turb3dTex.createView({ dimension: '3d' });
     if (USE_GAS_FIELD) {
       const size = [gasSize, gasSize, gasSize] as const;
-      const levels = columnMips();
-      this.gasNoise = device.createTexture({ size, dimension: '3d', format: 'rgba16float',
-        mipLevelCount: levels.length, usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-      levels.forEach(({ n, data }, mipLevel) => device.queue.writeTexture({ texture: this.gasNoise!, mipLevel },
-        data, { bytesPerRow: n * 8, rowsPerImage: n }, [n,n,n]));
+      const tile = (levels: ReturnType<typeof columnMips>) => {
+        const texture = device.createTexture({ size, dimension: '3d', format: 'rgba16float',
+          mipLevelCount: levels.length, usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
+        levels.forEach(({ n, data }, mipLevel) => device.queue.writeTexture({ texture, mipLevel },
+          data, { bytesPerRow: n * 8, rowsPerImage: n }, [n,n,n]));
+        return texture;
+      };
+      this.gasNoise = tile(columnMips());
+      this.gasColumn = tile(columnTile());
       this.gasSampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear',
         addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
     }
@@ -1285,6 +1290,7 @@ export class RenderResources {
       ...(USE_GAS_FIELD ? [
         { binding: 14, resource: this.gasNoise!.createView() },
         { binding: 13, resource: this.gasSampler! },
+        { binding: 18, resource: this.gasColumn!.createView() },
       ] : []),
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);

@@ -425,9 +425,12 @@ describe('gas-backed catalogue', () => {
   });
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
+  // ISM P1 moved packets: loose parcels take their shape and orientation
+  // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
+  // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   it.each([
-    ['spiral', '247352e70408dd32b748bc588e8529aa8ca1a678372c190badb2ff79a7316a05'],
-    ['barred', '3c5a2a693825f22a51dd9fa3dfb7e9edc9f9cfb7c7596d8d070303b5b0bccdda'],
+    ['spiral', 'badcb3ec29f5551625875aa3b1d091c08c90def262c15ebd4654561b40240680'],
+    ['barred', '6001031e84532ed3bb3537b3d798fbcf5bd6ca1665a12b15b5cc3bce58575ed0'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

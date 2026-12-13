@@ -31,8 +31,14 @@ export const MILKY_WAY_LIKE: Scene = {
   },
 };
 export const EARTH_SCENE: Scene = MILKY_WAY_LIKE;
+/**
+ * Height in pc of the corrugated gas layer (evalCorrugationZ) under the
+ * Sun in EARTH_SCENE; ism-poses.test.ts keeps it in step. z_sun is
+ * measured from the local layer, so the Sun sits 25 pc above it.
+ */
+export const SUN_LAYER_PC = -51.13;
 /** The Sun on +x of the galaxy, looking in towards l = 0 along -x. */
-export const SUN_POS: [number, number, number] = [8.2 / EARTH_KPC_PER_UNIT, 0, 0.025 / EARTH_KPC_PER_UNIT];
+export const SUN_POS: [number, number, number] = [8.2 / EARTH_KPC_PER_UNIT, 0, (0.025 + SUN_LAYER_PC / 1000) / EARTH_KPC_PER_UNIT];
 /** Near clip in scene units (about 10 pc): keeps the local column. */
 export const SUN_NEAR_CLIP = 0.01 / EARTH_KPC_PER_UNIT;
 

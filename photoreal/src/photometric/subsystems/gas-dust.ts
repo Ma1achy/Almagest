@@ -1,11 +1,11 @@
 import { params as p } from '../physics/data/params';
 import { columnArea, splatTau } from '../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../physics/gas/clouds';
-import { azimuth, shockSite, modulation, radialPair, bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
+import { azimuth, eddyStrain, shockSite, modulation, radialPair, bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
 import { columnSigma } from '../physics/gas/turbulence';
 import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/vertical';
 import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../physics/units';
-import { evalDiscWarpZ, quatFromTangentAndNormal, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
+import { evalYoungMidplaneZ, quatFromTangentAndNormal, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
 
 const turn = Math.PI * 2;
 const half = Math.sqrt(2 * Math.LN2);
@@ -55,6 +55,18 @@ function sweep(shells: Shells, ctx: GalaxyStructureContext, x: number, y: number
     }
   }
   return [xOut, yOut] as const;
+}
+
+// A parcel of aspect `a0` (major axis at `angle` from the azimuth towards
+// increasing radius) after a simple shear of strain `gamma`, whose sign is
+// the rotation sense. Returns the aspect and the major-axis angle.
+export function shearShape(a0: number, angle: number, gamma: number) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  // C = F R diag(a0^2, 1) R^T F^T with F = [[1, gamma], [0, 1]].
+  const xx0 = a0 * a0 * c * c + s * s, yy = a0 * a0 * s * s + c * c, xy0 = (a0 * a0 - 1) * c * s;
+  const xx = xx0 + 2 * gamma * xy0 + gamma * gamma * yy, xy = xy0 + gamma * yy;
+  const mean = (xx + yy) / 2, root = Math.hypot((xx - yy) / 2, xy);
+  return { aspect: Math.sqrt((mean + root) / Math.max(mean - root, 1e-12)), angle: .5 * Math.atan2(2 * xy, xx - yy) };
 }
 
 export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activation: number) {
@@ -108,20 +120,20 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const mixingPc = (58 + 45 * inner) * (1 - .48 * aligned);
       width = Math.hypot(width, mixingPc, inner * Math.sqrt(dust / 4));
     }
-    // Even outside the main shock, shear stretches loose packets
-    // into short tributaries. The angle scatter below gives crossings.
+    // Loose parcels start with random shapes and orientations and are
+    // sheared by differential rotation for their age, at most one eddy
+    // turnover, after which turbulence replaces them (DESIGN.md R4).
+    // The age is uniform over the turnover; its strain is q Omega / nu_z.
     const loose = 1.28 + 1.18 * random(seed, i, 12);
-    const aspect = loose + (p.aspect - loose) * aligned;
+    const sheared = shearShape(loose, Math.PI * (random(seed, i, 9) - .5),
+      ctx.winding * random(seed, i, 15) * eddyStrain(field.model, r));
+    const aspect = sheared.aspect + (p.aspect - sheared.aspect) * aligned;
     let stretch = Math.sqrt(aspect);
     if (lifted) stretch = Math.sqrt(p.aspect);
     else if (!sheet) {
-      const shear = .5 * field.model.sample('gamma', r) * field.model.sample('omega', r);
-      // The principal extension of a simple shear is the largest
-      // singular value of [[1,0],[-Gamma Omega t,1]]. The spiral shock
-      // compresses the normal direction by its local column jump.
-      const strain = shear * p.lifetime / MYR_PER_KPC_PER_KMS;
+      // The spiral shock compresses the normal direction by its local column jump.
       const jump = Math.max(1, modulation(radialPair(t, r), 'W', phi));
-      stretch = Math.sqrt(Math.min(p.aspect, jump * (Math.hypot(1, strain) + strain)));
+      stretch = Math.sqrt(Math.min(p.aspect, jump * sheared.aspect));
     }
     const sy = Math.max(MIN_VOLUME_SIGMA, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
     const major = sheet ? aspect * sy : Math.max(sy, width * stretch / pc);
@@ -135,12 +147,14 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const displacement = wave ? Math.sin((3.2 * x + 2.4 * y) * t.kpcPerUnit + seed)
       + Math.sin((1.4 * x - 5.1 * y) * t.kpcPerUnit - seed) : 0;
     const offset = sign * height * Math.sqrt(1 - wave * wave) + wave * rms * displacement;
-    let z = evalDiscWarpZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
+    let z = evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
       offset * Math.sqrt(Math.max(0, 1 - (sz * pc / rms) ** 2)) / pc;
-    let tangent = phi - ctx.winding * Math.atan(ctx.tanPitch);
+    // Fronts lie along the arm; loose parcels along their sheared axis.
+    const arm = -ctx.winding * Math.atan(ctx.tanPitch);
+    let tangent = phi + (lifted ? arm : arm + (1 - aligned) * (-sheared.angle - arm));
     let slope = 0;
     if (sheet) {
-      tangent += bend + (1 - aligned) * (2.2 - 1.6 * inner) * (random(seed, i, 9) - .5);
+      tangent += bend;
       // A bend of order one scale height over a cloud complex.
       slope = (2 * random(seed, i, 4) - 1) * Math.min(.35, rms / (sx * pc));
     }

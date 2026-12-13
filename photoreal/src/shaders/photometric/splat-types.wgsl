@@ -67,7 +67,7 @@ struct VolumetricLightSource {
   flux_cone: vec4<f32>, // xyz = F_obs_nmgy / (4 * pi * base256^2); w = cone_weight (>0: AGN bicone)
 }
 
-// 944 bytes (padded to 1024 B on host) — Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
+// 1024 bytes — Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
 struct VolumetricUniform {
   cfg0: vec4<f32>,          // x = vol_scatter_str, y = god_ray_str, z = multi_scatter_boost, w = dust_param
   albedo_g: vec4<f32>,      // xyz = Draine(2003) 3-band albedo omega(lam_R,G,B); w = mean_hg_g
@@ -81,6 +81,9 @@ struct VolumetricUniform {
   ambient_cfg: vec4<f32>,   // xyz = halo centre; w = agn_strength
   lights: array<VolumetricLightSource, 24>,
   dust_winding: f32,        // sign of the disc flow in galaxy coordinates
+  dust_disc_sigma: f32,     // channel sigma of each of the two per-pixel disc column slices
+  dust_ism: vec4<f32>,      // x = sub-Alfvenic regime weight, y = column sigma scale (b edit), z = stretch along B, w = shear table radius
+  dust_shear: array<vec4<f32>, 4>, // backtrace angle over one eddy turnover at R = w (k / 15)^2
 }
 
 // 256 bytes (16 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration

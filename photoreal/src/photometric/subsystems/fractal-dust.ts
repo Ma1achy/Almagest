@@ -11,7 +11,7 @@ import {
   boxMullerF32,
   evalArmBranchAngleAtR,
   evalBarSweptGap,
-  evalDiscWarpZ,
+  evalYoungMidplaneZ,
   evalFlocculentResponse,
   evalSpiralKinematics,
   evalSpurPoint,
@@ -489,7 +489,7 @@ export function emitFractalDustSubsystem(
           );
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
-          midplane = evalDiscWarpZ(ctx, r, phi);
+          midplane = evalYoungMidplaneZ(ctx, r, phi);
           const fl = evalFlocculentResponse(ctx, r, phi, -0.02);
           const tangFl = fl.tangentAngle + (u2 - 0.5) * 0.28;
           q = quatFromTangentAndNormal(Math.cos(tangFl), Math.sin(tangFl), 0);
@@ -515,7 +515,7 @@ export function emitFractalDustSubsystem(
           const r = pt.r;
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
-          midplane = evalDiscWarpZ(ctx, r, phi);
+          midplane = evalYoungMidplaneZ(ctx, r, phi);
           const tangSpur = pt.tangentAngle + (u3 - 0.5) * 0.18;
           q = quatFromTangentAndNormal(Math.cos(tangSpur), Math.sin(tangSpur), 0);
           sx = (0.048 + 0.032 * u2) * densScale;
@@ -546,7 +546,7 @@ export function emitFractalDustSubsystem(
           const phi = phiDisc + aPos * wrapAnglePi(phiTarget + oneSided - phiDisc);
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
-          midplane = evalDiscWarpZ(ctx, r, phi);
+          midplane = evalYoungMidplaneZ(ctx, r, phi);
           const pitchBr = Math.atan(br.tanPitchBranch);
           const tang = phi + chi * (Math.PI * 0.5 - pitchBr) + (u2 - 0.5) * 0.22;
           q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
@@ -585,7 +585,7 @@ export function emitFractalDustSubsystem(
           const phi = phiDisc + aPos * wrapAnglePi(phiTarget + dPhiShock - phiDisc);
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
-          midplane = evalDiscWarpZ(ctx, r, phi);
+          midplane = evalYoungMidplaneZ(ctx, r, phi);
           let pitchLoc = Math.atan(ctx.tanPitch * (ctx.arms[armK]?.pitchMult ?? 1));
           if (ctx.wBar > 1e-3) {
             const uLog = Math.min(Math.max(Math.log(Math.max(r, rMin) / rMin), 0.0), 0.5);
@@ -632,7 +632,7 @@ export function emitFractalDustSubsystem(
         const corrZ = 0.012 * Math.sin(3.0 * phi + r * 2.5);
         x = r * Math.cos(phi);
         y = r * Math.sin(phi);
-        const baseZ = evalDiscWarpZ(ctx, r, phi) + corrZ;
+        const baseZ = evalYoungMidplaneZ(ctx, r, phi) + corrZ;
         const gap = evalBarSweptGap(ctx, x, y);
         const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.2);
         const isChimneySlot = i % 7 === 0 && r < 2.25;
@@ -826,7 +826,7 @@ export function emitFractalDustSubsystem(
     const uv = new Float64Array(splats.length);
     const soft = .035 / ctx.gas.kpcPerUnit;
     const heights = new Map(ctx.superbubbles.map(b =>
-      [b, b.z ?? evalDiscWarpZ(ctx, Math.hypot(b.x, b.y), Math.atan2(b.y, b.x))]));
+      [b, b.z ?? evalYoungMidplaneZ(ctx, Math.hypot(b.x, b.y), Math.atan2(b.y, b.x))]));
     for (let i = 0; i < splats.length; i++) {
       const s = splats[i]!;
       if (s.phase === 'HI' || s.phase === 'ep') break;

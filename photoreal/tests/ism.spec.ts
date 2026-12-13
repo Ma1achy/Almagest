@@ -156,3 +156,71 @@ test('records the ISM baseline maps', async ({ page }) => {
   }
   expect(meta.length).toBeGreaterThan(0);
 });
+
+// Face-on 10 pc patch of the spiral, 256 px (2.56 kpc) at 4 kpc.
+async function faceOn(page: Page, pcPerPx: number, size = 256) {
+  const obs = await page.evaluate(() => window.__galaxyViewer!.getState().obs);
+  const daKpc = obs.distanceMpc * 1000 / (1 + obs.redshiftZ) ** 2;
+  await page.evaluate(([pan]) => {
+    const v = window.__galaxyViewer!;
+    v.setCameraMode('orbit');
+    v.setCamera({ inclDeg: 0, azDeg: 0, paDeg: 0, panGal: [pan, 0, 0] });
+  }, [4 / SPIRAL_KPC_PER_UNIT] as const);
+  return read(page, { stage: 'tauVColumn', width: size, height: size, pixelScaleArcsec: pcPerPx / (1000 * daKpc) * 206264.806 });
+}
+
+// T1-mean (DESIGN.md P1): every regime tile stores unit-mean density at
+// every mip, so the mean column over a region does not depend on the
+// footprint or on the field-aligned regime.
+test('preserves the mean column across footprints and regimes', async ({ page }) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({ width: 512, height: 512 });
+  await boot(page, SPIRAL_SCENE);
+  const means: Record<string, number> = {};
+  for (const ma of [.5, 3]) {
+    await page.evaluate(m => window.__galaxyViewer!.setParams({ alfvenMach: m }), ma);
+    // The same 2.56 kpc square at 10, 20 and 40 pc per pixel.
+    for (const [pc, size] of [[10, 256], [20, 128], [40, 64]] as const) means[`${ma}_${pc}`] = sum(await faceOn(page, pc, size)) / size ** 2;
+  }
+  console.log('mean tau_V', means);
+  const ref = means['0.5_10']!;
+  for (const v of Object.values(means)) expect(Math.abs(v / ref - 1)).toBeLessThan(.03);
+});
+
+// T-cont (DESIGN.md section 6): a 1% change of a new physical parameter
+// changes the tau map by O(1%) and moves no pixel by more than 5 sigma of
+// the seed-to-seed scatter. ism-p1.test.ts checks the splat identities.
+test('changes the column continuously with the ISM parameters', async ({ page }) => {
+  test.setTimeout(240000);
+  await page.setViewportSize({ width: 512, height: 512 });
+  await boot(page, SPIRAL_SCENE);
+  const base = await faceOn(page, 10);
+  await page.evaluate(() => window.__galaxyViewer!.setParams({ seed: 629 }));
+  const other = await faceOn(page, 10);
+  await page.evaluate(() => window.__galaxyViewer!.setParams({ seed: 628 }));
+  let seedVar = 0;
+  for (let i = 0; i < base.length; i++) seedVar += (other[i]! - base[i]!) ** 2;
+  const seedSigma = Math.sqrt(seedVar / base.length);
+  const norm = Math.sqrt(base.reduce((s, v) => s + v * v, 0));
+  const defaults = await page.evaluate(() => {
+    const p = window.__galaxyViewer!.getState().params;
+    return { alfvenMach: p.alfvenMach ?? 1.5, drivingB: p.drivingB ?? .4 };
+  });
+  const out: Record<string, { l2: number; jump: number }> = {};
+  for (const [key, value] of Object.entries(defaults)) {
+    await page.evaluate(([k, v]) => window.__galaxyViewer!.setParams({ [k]: v }), [key, value * 1.01] as const);
+    const tau = await faceOn(page, 10);
+    let d2 = 0, jump = 0;
+    for (let i = 0; i < base.length; i++) {
+      d2 += (tau[i]! - base[i]!) ** 2;
+      jump = Math.max(jump, Math.abs(tau[i]! - base[i]!) / seedSigma);
+    }
+    out[key] = { l2: Math.sqrt(d2) / norm, jump };
+    await page.evaluate(([k, v]) => window.__galaxyViewer!.setParams({ [k]: v }), [key, value] as const);
+  }
+  console.log('T-cont', JSON.stringify(out), 'seed sigma', seedSigma);
+  for (const r of Object.values(out)) {
+    expect(r.l2).toBeLessThan(.03);
+    expect(r.jump).toBeLessThan(5);
+  }
+});

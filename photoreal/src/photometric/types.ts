@@ -109,6 +109,14 @@ export interface ProceduralGalaxyParams {
   nuclearRing?: number;
   nuclearBar?: number;
   gasFraction?: number;
+  /**
+   * Turbulent Alfven Mach number of the cold ISM relative to the mean
+   * field (DESIGN.md R5). Below about 1 the structure turns sheet-like
+   * and stretched along the field. Default `alfvenMach` in gas.json.
+   */
+  alfvenMach?: number;
+  /** Turbulent driving parameter b, 1/3 solenoidal to 1 compressive (R1). Default `drivingB` in gas.json. */
+  drivingB?: number;
   lookbackGyr?: number;
   stellarTimeMyr?: number;
   /**
