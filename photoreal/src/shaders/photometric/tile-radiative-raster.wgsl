@@ -294,7 +294,29 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let hii_if = u_vol.hii_if_tint.xyz;
   let hii_strat = u_vol.hii_oiii_tint.w;
 
-/*gas*/  var faint = 1.0;
+/*gas*/  // The unresolved cold phase shares one projected turbulent column.
+  // Independent phases per packet erase the cascade wherever sheets overlap.
+  // Intersect the ray with the disc, fading to local 3D clouds at grazing angles.
+  var diffuse = 1.0;
+  if (!is_pinhole && is_full_scene && abs(d_gal_hat.z) > .3) {
+    let origin = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+    let pivot = origin + ((xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz)*inv_s_ortho;
+    let xy = pivot.xy - d_gal_hat.xy * (pivot.z / d_gal_hat.z);
+    let phase = phase_from_seed_u32(obs.counts_pad.y);
+    let pitch = inv_s_ortho / abs(d_gal_hat.z);
+    // Shear stretches the correlation length in azimuth. Displace
+    // the layer with a larger eddy to break up concentric arcs.
+    let r = length(xy);
+    let warp = column_sample(vec3f(xy, .47 * r) + phase, pitch * 64., .5);
+    let uvw = vec3f(.25 * xy, r + .020 * (warp - 1.)) / .087;
+    let footprint = pitch * (64. / .087);
+    let a = column_sample(uvw + phase, footprint, 1.);
+    let b = column_sample(uvw.yzx - phase.zxy, footprint, 1.);
+    // Antisymmetric contrast has mean zero for exchangeable samples.
+    let face = smoothstep(.3,.67,abs(d_gal_hat.z));
+    diffuse = 1. + face * (2. * smoothstep(-.25,.25,a-b) - 1.);
+  }
+  var faint = 1.0;
   if (is_pinhole && is_full_scene && debug_mode == 0u) {
     let eye = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
     let local = 1.0 - smoothstep(3.5,6.0,length(eye));
@@ -667,12 +689,15 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let bow = .12 * phase.x * min(2., u_loc.x*u_loc.x - .5) *
                   (1. - smoothstep(2., 3.5, aspect)) * (1. - unresolved);
                 let y = dot(normal, u_loc.yz);
-                let variance = mix(.14, 1., smoothstep(.55, 1., abs(normal.y)));
+                let variance = mix(.11, 1., smoothstep(.72, 1., abs(normal.y)));
                 let inv = 1. / (variance + (1. - variance) * unresolved);
                 let core = 1.0 / (.18 + .82 * min(1., pixel*pixel/(12.*radius*radius)));
                 let compact = mix(1., core * exp(.5*q_perp*(1.-core)), .36 * smoothstep(2.3, 2.7, detail) * smoothstep(.15, .55, abs(radial.z)));
-                let lane = mix(1., sqrt(inv)*exp(.5*(y*y - (y-bow)*(y-bow)*inv)), .61);
-                dust_density *= mix(compact, lane, ridge);
+                let lane = mix(1., sqrt(inv)*exp(.5*(y*y - (y-bow)*(y-bow)*inv)), .60);
+                // Thick envelopes average over independent layers.
+                let cold = (1. - smoothstep(.018,.044,axes.z)) *
+                  (.28 + .72 * smoothstep(.035,.265,kappa_v * radius));
+                dust_density *= mix(compact, lane, ridge) * mix(1., diffuse, cold);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
