@@ -76,12 +76,71 @@ function seeing(k: Kernel, fwhm: number) {
   return { radius: n / 2, flux };
 }
 
+// Abramowitz & Stegun 7.1.26, |error| < 1.5e-7.
+function erf(x: number) {
+  const t = 1 / (1 + .3275911 * Math.abs(x));
+  const y = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x);
+  return Math.sign(x) * y;
+}
+
+// Space blur (pointing jitter, detector diffusion): a pixel-integrated
+// Gaussian applied separably on the detector grid, conserving flux.
+function jitter(k: Kernel, fwhm: number, maxRadius: number): Kernel {
+  const sigma = fwhm / 2.354820045;
+  const reach = Math.ceil(4 * sigma);
+  const w = Array.from({ length: 2 * reach + 1 }, (_, i) =>
+    .5 * (erf((i - reach + .5) / (Math.SQRT2 * sigma)) - erf((i - reach - .5) / (Math.SQRT2 * sigma))));
+  const radius = Math.min(maxRadius, k.radius + reach), n = 2 * radius + 1, m = 2 * k.radius + 1;
+  const rows = new Float64Array(m * n), out = new Float64Array(n * n);
+  for (let y = 0; y < m; y++)
+    for (let x = 0; x < m; x++) {
+      const v = k.flux[y * m + x]!;
+      if (!v) continue;
+      for (let d = -reach; d <= reach; d++) {
+        const X = x - k.radius + d;
+        if (Math.abs(X) <= radius) rows[y * n + X + radius]! += v * w[d + reach]!;
+      }
+    }
+  for (let y = 0; y < m; y++)
+    for (let x = 0; x < n; x++) {
+      const v = rows[y * n + x]!;
+      if (!v) continue;
+      for (let d = -reach; d <= reach; d++) {
+        const Y = y - k.radius + d;
+        if (Math.abs(Y) <= radius) out[(Y + radius) * n + x]! += v * w[d + reach]!;
+      }
+    }
+  return { radius, flux: out };
+}
+
 // A raised cosine has zero slope at both ends. Finish inside the
 // shortest sub-wavelength transform, before bilinear sampling sees padding.
 function windowWeight(distance: number, radius: number) {
   if (distance >= radius) return 0;
   if (distance <= 0.65 * radius) return 1;
   return 0.5 + 0.5 * Math.cos((Math.PI * (distance / radius - 0.65)) / 0.35);
+}
+
+// FWHM in pixels of a sampled kernel: twice the radius of the equal-area
+// disc above half maximum, on a 4x bilinear upsampling of the centre.
+export function kernelFwhm({ flux, radius }: Kernel) {
+  const n = 2 * radius + 1, h = Math.min(radius, 12), m = 8 * h + 1;
+  const at = (x: number, y: number) => flux[(y + radius) * n + x + radius]!;
+  let peak = 0;
+  const up = new Float64Array(m * m);
+  for (let j = 0; j < m; j++)
+    for (let i = 0; i < m; i++) {
+      const x = i / 4 - h, y = j / 4 - h;
+      const x0 = Math.min(h - 1, Math.floor(x)), y0 = Math.min(h - 1, Math.floor(y));
+      const fx = x - x0, fy = y - y0;
+      const v = (1 - fx) * (1 - fy) * at(x0, y0) + fx * (1 - fy) * at(x0 + 1, y0) +
+        (1 - fx) * fy * at(x0, y0 + 1) + fx * fy * at(x0 + 1, y0 + 1);
+      up[j * m + i] = v;
+      peak = Math.max(peak, v);
+    }
+  let count = 0;
+  for (const v of up) if (v >= peak / 2) count++;
+  return 2 * Math.sqrt(count / 16 / Math.PI);
 }
 
 function diffractionRadius(camera: PhysicalCameraConfig, lambda: number, scale: number) {
@@ -122,6 +181,14 @@ function diffuseCharge(flux: Float64Array, n: number, table: PixelResponseTable,
   return out;
 }
 
+// The registered delivered FWHM of a band (survey median or flight
+// measurement), including the native pixel. Nearest registered filter.
+function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
+  return REGISTERED_BANDS.filter(b => b.instrument === camera.instrument &&
+    Math.abs(b.effectiveWavelengthUm - um) < .03 && b.psfFwhmArcsec)
+    .sort((a, b) => Math.abs(a.effectiveWavelengthUm - um) - Math.abs(b.effectiveWavelengthUm - um))[0]?.psfFwhmArcsec;
+}
+
 export function bandKernel(
   camera: PhysicalCameraConfig,
   wavelengthUm: number,
@@ -134,10 +201,8 @@ export function bandKernel(
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
-  // Photon-counting detectors have a registered per-band resolution, independent of seeing.
-  const measured = camera.bandPsf ? REGISTERED_BANDS.find(b =>
-    b.instrument === camera.instrument && Math.abs(b.effectiveWavelengthUm - wavelengthUm) < .03)?.psfFwhmArcsec : undefined;
-  const blur = measured ?? camera.seeingFwhmArcsec;
+  const registered = registeredFwhm(camera, wavelengthUm);
+  const blur = registered ?? camera.seeingFwhmArcsec;
   if (camera.virtualCamera || (.206264806247 * longest <= .1 * camera.apertureDiameterM * pixelScale &&
       blur <= .1 * pixelScale)) {
     // At <= 0.1 px lambda/D the Airy core is inside the central pixel.
@@ -170,8 +235,28 @@ export function bandKernel(
   // Keep the chromatic scale of the vanes inside one shared outer disc.
   const disc = diffractionRadius(camera, wavelengthUm, pixelScale);
   const outer = diffractionRadius(camera, longest, pixelScale);
-  const width = (measured ?? camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2) / pixelScale;
-  const widest = Math.max(width, camera.seeingFwhmArcsec * (shortest / 0.55) ** -0.2 / pixelScale);
+  // Ground cameras add Kolmogorov seeing, space cameras a Gaussian for
+  // jitter and detector diffusion. With a registered FWHM, solve the extra
+  // width in quadrature against the optics alone on the native grid, so
+  // the delivered core matches the instrument rather than a nominal pupil.
+  const ground = camera.seeingFwhmArcsec > 0;
+  const native = computeCameraPixelScaleArcsec(camera);
+  let extra = registered ? 0 : camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2;
+  if (registered) {
+    const optics = integratePixels(fine, step / native, 0, 0, Math.ceil(4 * registered / native) + 2);
+    normalise(optics);
+    const response = camera.pixelResponse ? {
+      radius: optics.radius - 1,
+      flux: diffuseCharge(optics.flux, 2 * optics.radius + 1, camera.pixelResponse, wavelengthUm),
+    } : optics;
+    const fwhm = kernelFwhm(response) * native;
+    extra = Math.sqrt(Math.max(0, registered ** 2 - fwhm ** 2));
+  }
+  const width = extra / pixelScale;
+  const atmosphere = ground && width > 0;
+  // Every band shares one support. A few pixels of space jitter fit inside it.
+  const bluest = ground ? registeredFwhm(camera, shortest) ?? camera.seeingFwhmArcsec * (shortest / 0.55) ** -0.2 : 0;
+  const widest = Math.max(atmosphere ? width : 0, bluest / pixelScale);
   const fraction = camera.aureoleEnergyFrac;
   const core = (camera.aureoleCorePx * computeCameraPixelScaleArcsec(camera)) / pixelScale;
   const beta = camera.aureoleBeta ?? 2.45;
@@ -189,7 +274,7 @@ export function bandKernel(
   const extent = radius + Number(!!response);
   // A well sampled seeing disc already spans six or more cells. Doubling
   // that grid again can exhaust mobile memory for a GALEX mosaic.
-  const factor = width ? Math.max(1, Math.ceil(6 / width)) : 1;
+  const factor = atmosphere ? Math.max(1, Math.ceil(6 / width)) : 1;
   const reach = Math.ceil(Math.min(disc, extent + 32 * width) * factor);
   let k = integratePixels(fine, (step * factor) / pixelScale, 0, 0, reach);
   for (let y = -k.radius; y <= k.radius; y++)
@@ -199,7 +284,8 @@ export function bandKernel(
         disc * factor,
       );
   normalise(k);
-  if (width) {
+  if (width && !atmosphere) k = normalise(jitter(k, width, radius));
+  if (atmosphere) {
     // Apply seeing above detector Nyquist to avoid alternating sidelobes.
     const blurred = seeing(k, width * factor);
     k = integratePixels(Float32Array.from(blurred.flux), 1 / factor, 0, 0, radius);

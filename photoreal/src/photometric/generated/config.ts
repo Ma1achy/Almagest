@@ -2494,8 +2494,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "galex_uv",
     "label": "GALEX",
     "group": "Ultraviolet",
-    "instrument": "galex",
-    "bandPsf": true
+    "instrument": "galex"
   },
   "decals_decam": {
     "apertureShape": "circular",

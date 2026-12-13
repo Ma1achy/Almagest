@@ -131,8 +131,6 @@ export interface PhysicalCameraConfig {
   aureoleBeta?: number;
   /** Measured outer extent of the aureole (arcsec). Default: its 1e-5 energy contour. */
   aureoleOuterArcsec?: number;
-  /** The registered per-band PSF FWHM replaces the seeing model (photon-counting detectors). */
-  bandPsf?: boolean;
   /** Charge sharing on the native grid, folded into the effective PSF. */
   pixelResponse?: PixelResponseTable;
   timing?: ExposureTiming;

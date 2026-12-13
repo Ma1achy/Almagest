@@ -636,8 +636,7 @@
         "darkCurrentEPerSec": 9e-06,
         "skyMagArcsec2": 27.6,
         "pixelSizeUm": 21.802071239506017,
-        "stackCount": 1,
-        "bandPsf": true
+        "stackCount": 1
       }
     },
     "decals_decam": {
