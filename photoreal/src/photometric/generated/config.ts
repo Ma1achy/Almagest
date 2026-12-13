@@ -2100,7 +2100,25 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "alexa65",
     "label": "IMAX digital (Alexa 65)",
     "group": "Cinema",
-    "instrument": null
+    "instrument": null,
+    "timing": {
+      "programmable": true,
+      "minSec": 0.0002314814814814815,
+      "maxSec": 0.04972222222222222,
+      "frameSec": 0.0000046296296296296296,
+      "overheadSec": 0
+    },
+    "lens": {
+      "fNumberRange": [
+        2.8,
+        22
+      ],
+      "exposureIndex": 800,
+      "exposureIndexRange": [
+        200,
+        3200
+      ]
+    }
   },
   "ideal_space": {
     "apertureShape": "circular",
@@ -2134,7 +2152,12 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "ideal_space",
     "label": "Ideal",
     "group": "Space optical",
-    "instrument": null
+    "instrument": null,
+    "virtualCamera": true,
+    "timing": {
+      "programmable": true,
+      "maxSec": 3600
+    }
   },
   "hst_acs": {
     "apertureShape": "circular",
@@ -2177,7 +2200,33 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "hst_acs",
     "label": "Hubble ACS",
     "group": "Space optical",
-    "instrument": "hst_acs_wfc"
+    "instrument": "hst_acs_wfc",
+    "timing": {
+      "frameSec": 0.1,
+      "minSec": 0.5,
+      "maxSec": 3600,
+      "overheadSec": 100
+    },
+    "selectableGain": {
+      "adcMax": 65535
+    },
+    "pixelResponse": {
+      "um": [
+        0.4,
+        0.55,
+        0.8
+      ],
+      "side": [
+        0.11,
+        0.1,
+        0.07
+      ],
+      "corner": [
+        0.04,
+        0.03,
+        0.02
+      ]
+    }
   },
   "jwst_nircam": {
     "apertureShape": "hexagonal_18",
@@ -2187,7 +2236,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015
+        "widthFrac": 0.015,
+        "halfChord": true
       },
       {
         "angleDeg": 30,
@@ -2224,7 +2274,10 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "jwst_nircam",
     "label": "JWST NIRCam short",
     "group": "Infrared",
-    "instrument": "jwst_nircam"
+    "instrument": "jwst_nircam",
+    "timing": {
+      "frameSec": 10.737
+    }
   },
   "jwst_miri": {
     "apertureShape": "hexagonal_18",
@@ -2234,7 +2287,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015
+        "widthFrac": 0.015,
+        "halfChord": true
       },
       {
         "angleDeg": 30,
@@ -2271,7 +2325,14 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "jwst_miri",
     "label": "JWST MIRI",
     "group": "Infrared",
-    "instrument": "jwst_miri_imager"
+    "instrument": "jwst_miri_imager",
+    "timing": {
+      "frameSec": 2.775
+    },
+    "thermal": {
+      "kelvin": 48,
+      "emissivity": 0.04
+    }
   },
   "roman_wfi": {
     "apertureShape": "circular",
@@ -2433,7 +2494,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "galex_uv",
     "label": "GALEX",
     "group": "Ultraviolet",
-    "instrument": "galex"
+    "instrument": "galex",
+    "bandPsf": true
   },
   "decals_decam": {
     "apertureShape": "circular",
@@ -2519,7 +2581,9 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "sdss_2p5m",
     "label": "SDSS",
     "group": "Ground optical",
-    "instrument": "sdss_imaging_camera"
+    "instrument": "sdss_imaging_camera",
+    "aureoleBeta": 1.245,
+    "aureoleOuterArcsec": 480
   },
   "amateur_cmos": {
     "apertureShape": "circular",
@@ -2596,7 +2660,12 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "human_eye",
     "label": "Human eye",
     "group": "Ground optical",
-    "instrument": null
+    "instrument": null,
+    "timing": {
+      "minSec": 0.01,
+      "maxSec": 0.2,
+      "maxStack": 1
+    }
   },
   "jwst_nircam_lw": {
     "apertureShape": "hexagonal_18",
@@ -2606,7 +2675,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015
+        "widthFrac": 0.015,
+        "halfChord": true
       },
       {
         "angleDeg": 30,
@@ -2643,7 +2713,10 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "jwst_nircam_lw",
     "label": "JWST NIRCam long",
     "group": "Infrared",
-    "instrument": "jwst_nircam"
+    "instrument": "jwst_nircam",
+    "timing": {
+      "frameSec": 10.737
+    }
   },
   "ps1_gpc1": {
     "apertureShape": "circular",
@@ -3030,7 +3103,14 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "hst_wfc3_uvis",
     "label": "Hubble WFC3 UVIS",
     "group": "Space optical",
-    "instrument": "hst_wfc3_uvis"
+    "instrument": "hst_wfc3_uvis",
+    "timing": {
+      "frameSec": 0.1,
+      "minSec": 0.5,
+      "maxSec": 3600,
+      "overheadSec": 96,
+      "forbiddenSec": 0.6
+    }
   },
   "hst_wfc3_ir": {
     "apertureShape": "circular",
@@ -3157,7 +3237,21 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "spitzer_irac",
     "label": "Spitzer IRAC",
     "group": "Infrared",
-    "instrument": "spitzer_irac"
+    "instrument": "spitzer_irac",
+    "timing": {
+      "minSec": 0.4,
+      "maxSec": 400,
+      "allowedSec": [
+        0.4,
+        2,
+        6,
+        12,
+        30,
+        100,
+        200,
+        400
+      ]
+    }
   },
   "spitzer_mips24": {
     "apertureShape": "circular",
@@ -4043,6 +4137,7 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "luptonQ": 8,
     "description": "VERIFIED legacypipe sdss_rgb: nanomaggies; scales g 6.0->B, r 3.4->G, z 2.2->R; img'=max(0,img*scale+0.03); I=mean(img'); f=asinh(20 I)/sqrt(20); plane=clip(img'*f/I,0,1). North: bass.g/bass.r/mzls.z.",
     "label": "DESI Legacy grz",
+    "noiseFootprint": 0.8,
     "stretch": "sdss_rgb",
     "id": "legacy_grz",
     "camera": "decals_decam",
@@ -4105,6 +4200,7 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "luptonQ": 8,
     "description": "VERIFIED PS1 cutout colour image maps y->R, i->G, g->B; stretch undocumented",
     "label": "Pan-STARRS gri",
+    "noiseFootprint": 0.87,
     "id": "ps1_gri",
     "camera": "ps1_gpc1",
     "bandIds": [

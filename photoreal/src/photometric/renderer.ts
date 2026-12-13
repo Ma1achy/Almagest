@@ -505,7 +505,7 @@ export class RenderResources {
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalFrame: FrameTelemetry | null = null;
   private readonly camOpticsF32 = new Float32Array(44);
-  private readonly autoExpUniF32 = new Float32Array(28);
+  private readonly autoExpUniF32 = new Float32Array(36);
   private meterKey = "";
   private lastAutoExpEnabled = false;
   private lastAutoExpTimeMs = -1;
@@ -1453,8 +1453,8 @@ export class RenderResources {
     // code change, and multi-filter draws accumulate in this buffer.
     const grid = renderGrid(params, camera, obs);
     this.tileField = allowTiles && obs.presentMode === 1 && !obs.shaderDebugMode &&
-      resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
-        obs.surveyPreset, undefined, obs.telescopeOptics) === 'ideal_space' &&
+      !!PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
+        obs.surveyPreset, undefined, obs.telescopeOptics)].virtualCamera &&
       lensSky.lensCfg0[0]! < .5 && lensSky.skyCfg[0]! > .5 && lensSky.extraUniformF32[13]! > .0001 &&
       grid.pixelScaleArcsec < .35;
     lensSky.extraUniformF32[26] = Number(this.tileField);
@@ -1544,7 +1544,7 @@ export class RenderResources {
     const program = obs.exposureProgram;
     const survey = !limits.programmable && !!program;
     const manual = program === 'M';
-    const effCamCfg: PhysicalCameraConfig = presetId === 'ideal_space'
+    const effCamCfg: PhysicalCameraConfig = basePreset.virtualCamera
       ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec) : {
       ...basePreset,
       apertureDiameterM: limits.eye ? Math.max(.002, Math.min(.007,obs.apertureDiameterM ?? .007))
@@ -1553,7 +1553,7 @@ export class RenderResources {
       exposureTimeSec: manual ? shutter(basePreset,obs.exposureTimeSec ?? basePreset.exposureTimeSec)
         : obs.exposureTimeSec ?? basePreset.exposureTimeSec,
       stackCount: obs.stackCount ?? basePreset.stackCount,
-      gainEPerAdu: manual && presetId==='hst_acs' ? obs.gainEPerAdu ?? basePreset.gainEPerAdu : basePreset.gainEPerAdu,
+      gainEPerAdu: manual && basePreset.selectableGain ? obs.gainEPerAdu ?? basePreset.gainEPerAdu : basePreset.gainEPerAdu,
       fullWellElectrons: obs.fullWellElectrons ?? basePreset.fullWellElectrons,
       readNoiseElectrons: obs.readNoiseElectrons ?? basePreset.readNoiseElectrons,
       skyMagArcsec2: obs.skyMagArcsec2 ?? basePreset.skyMagArcsec2,
@@ -1561,10 +1561,11 @@ export class RenderResources {
     };
 
     this.opticalCamera = effCamCfg;
-    const alexa = presetId==='alexa65';
+    // A lens body sets its own f-number range and exposure index.
+    const lens = basePreset.lens;
     if (limits.eye) effCamCfg.stackCount = 1;
-    if (presetId==='hst_acs' && manual) {
-      effCamCfg.fullWellElectrons = Math.min(effCamCfg.fullWellElectrons,65535*effCamCfg.gainEPerAdu);
+    if (basePreset.selectableGain && manual) {
+      effCamCfg.fullWellElectrons = Math.min(effCamCfg.fullWellElectrons,basePreset.selectableGain.adcMax*effCamCfg.gainEPerAdu);
     }
     const fNumber = effCamCfg.focalLengthM / effCamCfg.apertureDiameterM;
 
@@ -1591,7 +1592,7 @@ export class RenderResources {
       Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
     co[36] = Number(this.gamut === 'display-p3');
 
-    co[43] = survey ? 3 : !alexa && program === 'Auto' ? 2 : Number(!!program);
+    co[43] = survey ? 3 : !lens && program === 'Auto' ? 2 : Number(!!program);
     co[42] = manual && !survey ? -1 : Number(survey ? !manual : !!obs.surveyStretch && !program && !obs.autoExposure && !obs.tonemapMode);
     co[40] = fNumber;
     co[41] = effCamCfg.exposureTimeSec;
@@ -1663,12 +1664,12 @@ export class RenderResources {
       ae[0] = {Auto:2, P:3, Av:4, Tv:5, M:6}[program];
       // A tracked ACS-length visit. Meter the sky-subtracted subject
       // for Ideal Auto. Keep the sky in the actual photon budget.
-      const visit = !alexa && program === 'Auto';
+      const visit = !lens && program === 'Auto';
       ae[6] = visit ? 1200 : limits.max;
-      ae[2] = alexa ? 2.8 : visit ? fNumber : .5*fNumber;
-      ae[3] = alexa ? 22 : fNumber;
-      ae[7] = obs.iso ?? (alexa ? 800 : 100);
-      ae[11] = alexa ? limits.min : .05;
+      ae[2] = lens ? lens.fNumberRange[0] : visit ? fNumber : .5*fNumber;
+      ae[3] = lens ? lens.fNumberRange[1] : fNumber;
+      ae[7] = obs.iso ?? lens?.exposureIndex ?? 100;
+      ae[11] = lens ? limits.min : .05;
       ae[8] = fNumber;
       ae[9] = effCamCfg.exposureTimeSec;
       ae[10] = visit ? 0 : co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
@@ -1680,8 +1681,9 @@ export class RenderResources {
       ae[18] = co[23]!**2;
       ae[27] = co[27]!;
       // Keep the one-visit XDF calibration at survey sampling.
-      ae[23] = program==='Auto' ? alexa ? limits.maxStack : area>1 ? 64 : 1 : 1;
-      ae[19] = Number(alexa);
+      ae[23] = program==='Auto' ? lens ? limits.maxStack : area>1 ? 64 : 1 : 1;
+      ae[19] = 0;
+      ae.set([...lens?.exposureIndexRange ?? [100,102400],0,0,0,0,0,0],28);
     }
     if (survey && aeOn) {
       // 7 and 8 use a fixed detector gain. The last state word holds
@@ -2284,7 +2286,7 @@ export class RenderResources {
       recordTimestamps,
     );
     ctx.telescope = this.telescope!;
-    const supplements = !dbg && this.opticalCamera.presetId !== 'ideal_space' ? this.supplements : [];
+    const supplements = !dbg && !this.opticalCamera.virtualCamera ? this.supplements : [];
     if (!film) ctx.telescope.prepare(
       {
         supplements,

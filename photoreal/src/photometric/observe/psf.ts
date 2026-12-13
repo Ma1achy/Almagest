@@ -5,6 +5,7 @@ import {
   fft2dInPlace,
   realTransfer,
   type PhysicalCameraConfig,
+  type PixelResponseTable,
 } from '../camera-optics';
 import type { TelescopePreset } from './telescope';
 
@@ -87,23 +88,28 @@ function diffractionRadius(camera: PhysicalCameraConfig, lambda: number, scale: 
   return (0.206264806247 * lambda * 128) / (camera.apertureDiameterM * scale);
 }
 
-// ACS Instrument Handbook §5.6.1, central WFC pixel response at 400, 550
-// and 800 nm. Interpolate the neighbour fractions, holding the endpoints
-// outside the tabulated range. The centre retains the remaining charge.
+// Linear charge sharing with the native neighbours. Interpolate the
+// tabulated side and corner fractions, holding the endpoints outside the
+// tabulated range. The centre retains the remaining charge. ACS/WFC uses
+// Instrument Handbook §5.6.1 at 400, 550 and 800 nm:
 // https://hst-docs.stsci.edu/acsihb/chapter-5-imaging/5-6-acs-point-spread-functions
-export function acsPixelResponse(um: number) {
-  const blue = Math.max(0, Math.min(1, (0.55 - um) / 0.15));
-  const red = Math.max(0, Math.min(1, (um - 0.55) / 0.25));
-  const side = 0.1 + 0.01 * blue - 0.03 * red;
-  const corner = 0.03 + 0.01 * (blue - red);
+export function pixelResponse(table: PixelResponseTable, um: number) {
+  const at = (values: readonly number[]) => {
+    const x = table.um;
+    if (um <= x[0]!) return values[0]!;
+    for (let i = 1; i < x.length; i++)
+      if (um <= x[i]!) return values[i - 1]! + (values[i]! - values[i - 1]!) * (um - x[i - 1]!) / (x[i]! - x[i - 1]!);
+    return values[values.length - 1]!;
+  };
+  const side = at(table.side), corner = at(table.corner);
   return { side, corner, centre: 1 - 4 * (side + corner) };
 }
 
 // Fold the stationary, linear part of charge collection into the effective
 // PSF before the finite-frame mass correction. This applies once to all
 // incident light, including scatter, before noise or saturation.
-function diffuseCharge(flux: Float64Array, n: number, um: number) {
-  const { centre, side, corner } = acsPixelResponse(um);
+function diffuseCharge(flux: Float64Array, n: number, table: PixelResponseTable, um: number) {
+  const { centre, side, corner } = pixelResponse(table, um);
   const out = new Float64Array((n - 2) ** 2);
   for (let y = 1; y < n - 1; y++)
     for (let x = 1; x < n - 1; x++) {
@@ -128,8 +134,12 @@ export function bandKernel(
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
-  if (camera.presetId === 'ideal_space' || (camera.presetId === 'alexa65' &&
-      .206264806247 * longest <= .1 * camera.apertureDiameterM * pixelScale)) {
+  // Photon-counting detectors have a registered per-band resolution, independent of seeing.
+  const measured = camera.bandPsf ? REGISTERED_BANDS.find(b =>
+    b.instrument === camera.instrument && Math.abs(b.effectiveWavelengthUm - wavelengthUm) < .03)?.psfFwhmArcsec : undefined;
+  const blur = measured ?? camera.seeingFwhmArcsec;
+  if (camera.virtualCamera || (.206264806247 * longest <= .1 * camera.apertureDiameterM * pixelScale &&
+      blur <= .1 * pixelScale)) {
     // At <= 0.1 px lambda/D the Airy core is inside the central pixel.
     // Integrate the ring-averaged wings (lambda/D)/(pi*r)^3 over the
     // eight neighbouring unit squares. Fold the outer tail into the core.
@@ -160,26 +170,23 @@ export function bandKernel(
   // Keep the chromatic scale of the vanes inside one shared outer disc.
   const disc = diffractionRadius(camera, wavelengthUm, pixelScale);
   const outer = diffractionRadius(camera, longest, pixelScale);
-  // GALEX resolution is set by the delay-line detector, independent of seeing.
-  const measured = camera.detectorType === 'mcp' ? REGISTERED_BANDS.find(b =>
-    b.instrument === camera.instrument && Math.abs(b.effectiveWavelengthUm - wavelengthUm) < .03)?.psfFwhmArcsec : undefined;
   const width = (measured ?? camera.seeingFwhmArcsec * (wavelengthUm / 0.55) ** -0.2) / pixelScale;
   const widest = Math.max(width, camera.seeingFwhmArcsec * (shortest / 0.55) ** -0.2 / pixelScale);
   const fraction = camera.aureoleEnergyFrac;
   const core = (camera.aureoleCorePx * computeCameraPixelScaleArcsec(camera)) / pixelScale;
-  const sdss = camera.presetId === 'sdss_2p5m';
-  const beta = sdss ? 2.49 / 2 : 2.45;
-  const limit = sdss
-    ? 480 / pixelScale
+  const beta = camera.aureoleBeta ?? 2.45;
+  const limit = camera.aureoleOuterArcsec
+    ? camera.aureoleOuterArcsec / pixelScale
     : core * Math.sqrt(Math.max(0, (fraction / 1e-5) ** (1 / (beta - 1)) - 1));
   // Leave a smooth scatter-only tail beyond the diffraction pattern.
   const support = Math.ceil(Math.max(limit, 1.25 * outer + 16 * widest, 2));
   const radius = Math.min(maxOffset, support);
   const n = 2 * radius + 1;
-  // The WFC PRF describes adjacent native pixels. A fine angular grid
-  // used to measure diffraction has no detector charge sharing.
-  const wfc = camera.presetId === 'hst_acs' && Math.abs(pixelScale / computeCameraPixelScaleArcsec(camera) - 1) < 1e-6;
-  const extent = radius + Number(wfc);
+  // The pixel response describes adjacent native pixels. A fine angular
+  // grid used to measure diffraction has no detector charge sharing.
+  const response = Math.abs(pixelScale / computeCameraPixelScaleArcsec(camera) - 1) < 1e-6
+    ? camera.pixelResponse : undefined;
+  const extent = radius + Number(!!response);
   // A well sampled seeing disc already spans six or more cells. Doubling
   // that grid again can exhaust mobile memory for a GALEX mosaic.
   const factor = width ? Math.max(1, Math.ceil(6 / width)) : 1;
@@ -217,7 +224,7 @@ export function bandKernel(
           : 0;
       incident[(y + extent) * stride + x + extent] = halo + (1 - fraction) * pupil;
     }
-  const flux = wfc ? diffuseCharge(incident, stride, wavelengthUm) : incident;
+  const flux = response ? diffuseCharge(incident, stride, response, wavelengthUm) : incident;
   for (let y = -radius; y <= radius; y++)
     for (let x = -radius; x <= radius; x++)
       flux[(y + radius) * n + x + radius]! *= windowWeight(Math.hypot(x, y), support);

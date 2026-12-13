@@ -14,7 +14,7 @@ const columns = {
 const flatten = ({optics, detector, exposure}) => ({...optics, ...detector, ...exposure});
 const defaults = flatten(bases.ideal_space);
 const cameras = {};
-for (const [presetId, {instrument, telescope, base, channel, label, group, settings}] of Object.entries(devices)) {
+for (const [presetId, {instrument, telescope, base, channel, label, group, settings, relay}] of Object.entries(devices)) {
   const camera = { ...defaults, ...flatten(bases[base]), presetId, label, group, instrument };
   if (instrument) {
     if (!fields[instrument]) throw Error(instrument);
@@ -29,15 +29,16 @@ for (const [presetId, {instrument, telescope, base, channel, label, group, setti
       if (typeof value === 'number') camera[key] = value;
     }
     // A relay changes the plate scale relative to the bare telescope.
+    // Its pixel scale then sets the effective focal length.
     const scale = spec.pixel_scale_arcsec?.value ?? ref?.pixel_scale_arcsec?.value ?? ref?.map_pixel_scale_arcsec?.value;
     const pitch = channel ? scale[channel] : scale;
-    if (typeof pitch === 'number' && (!spec.focal_length_m?.value || instrument.startsWith('jwst_') || settings?.pixelSizeUm))
+    if (typeof pitch === 'number' && (!spec.focal_length_m?.value || relay || settings?.pixelSizeUm))
       camera.focalLengthM = .206264806247 * (settings?.pixelSizeUm ?? camera.pixelSizeUm) / pitch;
     else if (typeof pitch === 'number' && !spec.pixel_size_um?.value)
       camera.pixelSizeUm = pitch * camera.focalLengthM / .206264806247;
     Object.assign(camera, settings);
     if (camera.detectorType !== 'ccd') camera.enableSaturationBleed = false;
-  }
+  } else Object.assign(camera, settings);
   for (const key in defaults)
     if (camera[key] == null || Number.isNaN(camera[key])) throw Error(presetId + '.' + key);
   cameras[presetId] = camera;

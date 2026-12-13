@@ -35,7 +35,6 @@ import {
   PSF_SPRITE_ATLAS_W,
   buildDualScaleFourierPsfSpriteRgba16,
   computeEffectiveCollectingAreaM2,
-  computeExcessFocalPsfSigmaPx,
   computeMonochromaticFourierPsf,
   computeStarSaturationAndSpikeReach,
   defaultSpikeModeForCameraPreset,
@@ -1189,17 +1188,6 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
       expect(defaultSpikeModeForCameraPreset(camId)).toBe(expectedSpike);
     }
 
-    // Nominal Mode A space telescopes add 0.0 px excess blur; shrinking D or switching to MIRI/Human-Eye adds global diffraction PSF
-    expect(computeExcessFocalPsfSigmaPx(PHYSICAL_CAMERA_PRESETS.hst_acs, 0.55, 0.52, false)).toBe(0.0);
-    expect(
-      computeExcessFocalPsfSigmaPx(
-        { ...PHYSICAL_CAMERA_PRESETS.hst_acs, apertureDiameterM: 0.4 },
-        0.55,
-        0.52,
-        false,
-      ),
-    ).toBeGreaterThan(1.0);
-    expect(computeExcessFocalPsfSigmaPx(PHYSICAL_CAMERA_PRESETS.jwst_miri, 11.3, 0.52, false)).toBeGreaterThan(0.25);
   });
 });
 

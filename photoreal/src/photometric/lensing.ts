@@ -6,6 +6,7 @@ import {
 } from '../rosse-core/camera';
 import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from './sim/merger-sim';
 import { resolveBandWavelengthsUm } from './spectra';
+import { SURVEY_PRESETS } from './generated/config';
 import type {
   ArtefactOverlayMode,
   DiffractionSpikeMode,
@@ -258,8 +259,9 @@ export function compileLensAndSkyUniforms(
   extra.set([wx, wy, wz, zSrc], 8);
   extra.set(
     [
-      // Effective registered sky-noise footprint in detector pixels.
-      obs.surveyPreset === 'legacy_grz' ? .8 : obs.surveyPreset === 'ps1_gri' ? .87 : 1,
+      // Effective coadd sky-noise footprint in detector pixels, from the survey record.
+      obs.surveyPreset === 'custom_lambda' || obs.surveyPreset === 'custom_bands' ? 1
+        : SURVEY_PRESETS[obs.surveyPreset]?.noiseFootprint ?? 1,
       obs.deepFieldDensity ?? 0.35,
       showCritCaustics ? 1.0 : 0.0,
       Math.abs(camera.galacticLatitudeDeg ?? 55),

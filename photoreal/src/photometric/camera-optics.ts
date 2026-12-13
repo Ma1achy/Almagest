@@ -39,6 +39,40 @@ export interface SpiderVaneSpec {
   widthFrac: number;
   /** Optional tangential offset from pupil centre as a fraction of radius R = D/2 (e.g. Roman WFI struts). */
   offsetFrac?: number;
+  /** The strut spans only the half chord on its positive axis (the JWST upper strut). */
+  halfChord?: boolean;
+}
+
+/** Linear charge sharing with native neighbours, tabulated against wavelength (µm). */
+export interface PixelResponseTable {
+  um: readonly number[];
+  side: readonly number[];
+  corner: readonly number[];
+}
+
+/** Shutter and readout timing. Unset fields keep the generic electronic shutter. */
+export interface ExposureTiming {
+  /** Sampling interval (s). Exposure times are whole multiples of it. */
+  frameSec?: number;
+  minSec?: number;
+  /** Longest single integration (s). Defaults to the registered exposure. */
+  maxSec?: number;
+  /** Readout cost per integration (s). Defaults to one frame. */
+  overheadSec?: number;
+  /** A discrete menu of frame times, replacing the frame multiples. */
+  allowedSec?: readonly number[];
+  /** A multiple of the frame that the flight software does not offer, taken one frame shorter. */
+  forbiddenSec?: number;
+  /** Any time between the limits, as in a virtual or cinema camera. */
+  programmable?: boolean;
+  maxStack?: number;
+}
+
+/** A cinema or photographic lens body: f-number range and exposure index. */
+export interface LensBody {
+  fNumberRange: readonly [number, number];
+  exposureIndex: number;
+  exposureIndexRange: readonly [number, number];
 }
 
 export interface PhysicalCameraConfig {
@@ -91,6 +125,22 @@ export interface PhysicalCameraConfig {
   enableRealisticOptics: boolean;
   /** Whether CCD full-well saturation clamping & vertical column bleeding are active. */
   enableSaturationBleed: boolean;
+  /** A virtual camera at the observer: pupil and focal length follow the render grid. */
+  virtualCamera?: boolean;
+  /** Moffat index of the scattering aureole. Default 2.45. */
+  aureoleBeta?: number;
+  /** Measured outer extent of the aureole (arcsec). Default: its 1e-5 energy contour. */
+  aureoleOuterArcsec?: number;
+  /** The registered per-band PSF FWHM replaces the seeing model (photon-counting detectors). */
+  bandPsf?: boolean;
+  /** Charge sharing on the native grid, folded into the effective PSF. */
+  pixelResponse?: PixelResponseTable;
+  timing?: ExposureTiming;
+  /** Thermal emission of the warm optics as a grey body. */
+  thermal?: { kelvin: number; emissivity: number };
+  /** Manual exposures may change gain; the ADC then clips at adcMax counts. */
+  selectableGain?: { adcMax: number };
+  lens?: LensBody;
 }
 
 export interface AutoExposureConfig {
@@ -180,42 +230,6 @@ export function resolveCameraPresetForState(
     return surveyPreset === 'galex_uv' ? 'galex_uv' : surveyPreset === 'sdss_opt' ? 'sdss_2p5m' : 'decals_decam';
   }
   return 'hst_acs';
-}
-
-/**
- * Compute excess global focal-plane core PSF sigma (in screen pixels) beyond the splat rasterizer's
- * sub-pixel display kernel (`splatDisplayPsfSigmaPx`), so:
- *   - Default Mode A space telescopes (HST/JWST NIRCam/Roman/Euclid at nominal D) have `0.0 px` extra blur
- *     (preserving 100% of razor-sharp 1-2 px Mode A detail!), while
- *   - Shrinking `apertureDiameterM`, switching to `JWST MIRI` mid-IR (7.7-21 um), `SDSS 2.5m` / `DECam` ground seeing,
- *     `GALEX UV` MCP optics, or `Human Eye (7 mm)` physically softens the entire global scene according to
- *     Fraunhofer diffraction (lambda / D) + Kolmogorov seeing!
- */
-export function computeExcessFocalPsfSigmaPx(
-  cam: PhysicalCameraConfig,
-  midWavelengthUm: number,
-  splatDisplayPsfSigmaPx: number,
-  isModeB: boolean,
-): number {
-  if (!cam.enableRealisticOptics || cam.presetId === 'ideal_space') {
-    return 0.0;
-  }
-  const basePreset = PHYSICAL_CAMERA_PRESETS[cam.presetId] ?? cam;
-  const dRatio = Math.max(basePreset.apertureDiameterM, 1e-4) / Math.max(cam.apertureDiameterM, 1e-4);
-  // Diffraction FWHM in screen px relative to nominal space-telescope sampling
-  const miriScale = cam.presetId === 'jwst_miri' ? 1.48 : Math.min(Math.max(midWavelengthUm / 2.2, 1.0), 2.4);
-  const diffSigmaPx = 0.44 * dRatio * (cam.presetId === 'jwst_miri' || midWavelengthUm > 4.5 ? miriScale : 1.0);
-  const pxScale = Math.max(computeCameraPixelScaleArcsec(cam), 0.02);
-  // In Mode A native view, atmospheric seeing blur is only applied at full survey scale in Mode B or when explicitly inspecting ground/eye presets
-  const seeingWeight = isModeB ? 1.0 : cam.presetId === 'human_eye' || cam.presetId === 'amateur_cmos' ? 0.65 : 0.28;
-  const seeingSigmaPx =
-    cam.seeingFwhmArcsec > 0.05
-      ? (cam.seeingFwhmArcsec / (2.3548 * Math.max(pxScale, cam.seeingFwhmArcsec * 0.42))) * seeingWeight
-      : 0.0;
-  const totalCamSigmaPx = Math.hypot(diffSigmaPx, seeingSigmaPx);
-  const baseKernel = Math.max(splatDisplayPsfSigmaPx, 0.46);
-  const excess2 = totalCamSigmaPx * totalCamSigmaPx - baseKernel * baseKernel;
-  return excess2 > 0.04 ? Math.min(Math.sqrt(excess2), 3.6) : 0.0;
 }
 
 /** Compute plate scale in arcsec/pixel from focal length f (m) and pixel pitch (um). */
@@ -354,9 +368,8 @@ export function evaluatePupilSample(
     const along = nx * ct + ny * st;
     const perp = -nx * st + ny * ct - off;
     const halfW = Math.max(v.widthFrac, 0.002);
-    // Offset/tripod struts (JWST 90 deg upper strut or Roman V-struts) can be single-sided or full-chord:
-    const isSingleArm = cam.apertureShape === 'hexagonal_18' && Math.abs(v.angleDeg - 90.0) < 1.0;
-    if (isSingleArm && along < -0.05) {
+    // Offset/tripod struts (JWST upper strut or Roman V-struts) can be single-sided or full-chord.
+    if (v.halfChord && along < -0.05) {
       continue;
     }
     const overlap = Math.max(
@@ -814,7 +827,7 @@ export function buildDualScaleFourierPsfSpriteRgba16(
   // Screen-pixel plate scale anchored to critical space-telescope focal-plane sampling (~1.15 px Airy FWHM at D = dBase,
   // ~1.65 px for mid-IR JWST MIRI 7.7-21 um diffraction!), so doubling `cam.apertureDiameterM` sharpens FWHM by 2x!
   const airyBaseArcsec = (1.028 * ((refLamUm * 1e-6) / dBase) * 206264.806247);
-  const airySamplePx = cam.presetId === 'jwst_miri' || refLamUm > 4.5 ? 1.65 : 1.15;
+  const airySamplePx = refLamUm > 4.5 ? 1.65 : 1.15;
   const screenPxArcsec = resolvePsfSpriteDetectorScaleArcsec(cam) ?? airyBaseArcsec / airySamplePx;
 
   // Relative chromatic wavelengths normalized around mid-band so inter-band rainbow dispersion is preserved

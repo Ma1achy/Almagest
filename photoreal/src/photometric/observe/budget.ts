@@ -31,17 +31,19 @@ function planck(um: number, kelvin: number) {
 
 export function skyComponents(id: PhysicalCameraConfig['presetId'], um: number, latitude: number,
   location: ObsState['observerLocation'], localR = 0) {
-  const ground = PHYSICAL_CAMERA_PRESETS[id].seeingFwhmArcsec > 0;
-  const earth = location === 'earth' || (location !== 'in_situ' && id !== 'ideal_space');
+  const camera = PHYSICAL_CAMERA_PRESETS[id];
+  const ground = camera.seeingFwhmArcsec > 0;
+  const earth = location === 'earth' || (location !== 'in_situ' && !camera.virtualCamera);
   // ACS Handbook §9.4 high/low V endpoints. Assume fixed elongation and V ≈ AB.
   const zodiacal = earth ? ab(22.1 + 1.2 * Math.abs(Math.sin(latitude * Math.PI / 180))) *
     (planck(um, 5772) / planck(.55, 5772) + 1e-7 * planck(um, 270)) : 0;
   const ebl = extragalactic(um);
   // Anchor the total at typical r sky, removing the average external light first.
   // SDSS DR7 r quartiles 20.70–21.03. No lunar or airmass inputs in this scene.
-  const airglow = earth && ground ? (ab(PHYSICAL_CAMERA_PRESETS[id].skyMagArcsec2) -
+  const airglow = earth && ground ? (ab(camera.skyMagArcsec2) -
     ab(22.7) * planck(.618, 5772) / planck(.55, 5772) - extragalactic(.618)) : 0;
-  const thermal = id === 'jwst_miri' ? .04 * planck(um, 48) : 0;
+  // Warm optics radiate as a grey body (the MIRI telescope background).
+  const thermal = camera.thermal ? camera.thermal.emissivity * planck(um, camera.thermal.kelvin) : 0;
   const galactic = localR * planck(um, 4800) / planck(.618, 4800);
   return { ebl, zodiacal, airglow, thermal, galactic, total: ebl + zodiacal + airglow + thermal + galactic };
 }
