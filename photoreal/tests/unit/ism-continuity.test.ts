@@ -3,7 +3,10 @@ import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
 import { featherFrame, shockSite } from '../../src/photometric/physics/gas/gas-field';
-import { barDustSpine, evalSpurPoint, buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
+import { columnArea } from '../../src/photometric/physics/dust-budget';
+import {
+  barDustSpine, evalSpiralKinematics, evalSpurPoint, spiralArmAngleAtR, buildGalaxyStructureContext as build,
+} from '../../src/photometric/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
@@ -153,7 +156,32 @@ describe('gas-backed catalogue', () => {
     }
   });
 
-  it('concentrates compact H II light near molecular lanes at fixed radius', () => {
+  it.each([1, -1] as const)('confines strong feather capture to the trailing side for winding %i', winding => {
+    const c = build({ ...p, bar: 0, winding }), gas = c.gas!;
+    const sin = Math.sin(Math.atan(c.tanPitch));
+    let captured = 0, upstream = 0;
+    for (let r = 1.5; r < 6; r += .06) {
+      const radius = r / gas.kpcPerUnit;
+      const phase = evalSpiralKinematics(c, radius).dustPhaseRad;
+      const fronts = c.arms.map((_, k) => spiralArmAngleAtR(c, k, radius, phase));
+      for (let j = 0; j < 128; j++) {
+        const site = shockSite(gas, r, j * Math.PI / 64, true, 0, j % 2);
+        if (site.ridge < .94) continue;
+        const offsets = fronts.map(angle => {
+          const a = angle - site.phi;
+          return winding * r * sin * Math.atan2(Math.sin(a), Math.cos(a));
+        });
+        const nearest = offsets.reduce((a, b) => Math.abs(a) < Math.abs(b) ? a : b);
+        // Ignore the finite width of the launch front itself.
+        if (nearest > .15) captured++;
+        if (nearest < -.15) upstream++;
+      }
+    }
+    expect(captured).toBeGreaterThan(100);
+    expect(upstream).toBe(0);
+  });
+
+  function association(p: typeof PRESETS.spiral) {
     const c = build(p), gas = c.gas!;
     const writer = new SplatBufferWriter(1520);
     const knots: EmitPrimitiveArgs[] = [];
@@ -163,18 +191,77 @@ describe('gas-backed catalogue', () => {
     // with quarter-turned sites to preserve the radial selection.
     const lanes = emitGasFieldDust(gas, 4600, 1).splats.filter(
       s => s.phase === 'H2' && s.sx > 3 * s.sy);
-    const near = (x: number, y: number) => lanes.some(s =>
-      ((s.x - x) ** 2 + (s.y - y) ** 2) * gas.kpcPerUnit ** 2 < .3 ** 2);
-    let real = 0, control = 0, total = 0;
-    for (const k of knots) {
-      if (k.microDetail < 2 || Math.hypot(k.x, k.y) < .35) continue;
-      const light = k.lum1e6Lsun * k.dustOrNeb;
-      total += light;
-      if (near(k.x, k.y)) real += light;
-      if (near(-k.y, k.x)) control += light;
+    const radii = [.15, .30, .50];
+    const fractions = (rotated: boolean) => {
+      let total = 0;
+      const sums = radii.map(() => 0);
+      for (const k of knots) {
+        if (k.microDetail < 2 || Math.hypot(k.x, k.y) < .35) continue;
+        const light = k.lum1e6Lsun * k.dustOrNeb;
+        total += light;
+        const x = rotated ? -k.y : k.x, y = rotated ? k.x : k.y;
+        let d2 = Infinity;
+        for (const s of lanes) d2 = Math.min(d2, (s.x - x) ** 2 + (s.y - y) ** 2);
+        for (const [i, r] of radii.entries()) if (d2 * gas.kpcPerUnit ** 2 < r * r) sums[i]! += light;
+      }
+      return sums.map(sum => sum / total);
+    };
+    return { real: fractions(false), control: fractions(true) };
+  }
+
+  it('concentrates compact H II light near molecular lanes at fixed radius', () => {
+    const { real, control } = association(p);
+    expect(real[1]!).toBeGreaterThan(.5);
+    expect(real[1]!).toBeGreaterThan(2 * control[1]!);
+  });
+
+  it.each(['spiral', 'barred'] as const)('checks %s association across seeds and distances', name => {
+    const samples = [628, 1300, 1365, 3627, 4535, 1566, 715, 42].map(seed => association({ ...PRESETS[name], seed }));
+    for (const [i, pc] of [150, 300, 500].entries()) {
+      const median = (key: 'real' | 'control') => {
+        const sorted = samples.map(s => s[key][i]!).sort((a, b) => a - b);
+        return (sorted[3]! + sorted[4]!) / 2;
+      };
+      console.log(name, pc, median('real'), median('control'));
+      expect(median('real')).toBeGreaterThan(2 * median('control'));
+      if (pc === 300) {
+        expect(median('real')).toBeGreaterThan(.75);
+        expect(Math.min(...samples.map(s => s.real[i]!))).toBeGreaterThan(.5);
+      }
     }
-    expect(real).toBeGreaterThan(.5 * total);
-    expect(real).toBeGreaterThan(2 * control);
+  }, 30000);
+
+  it.each(['spiral', 'barred'] as const)('measures %s surface contrast outside the bar', name => {
+    const c = build(PRESETS[name]), gas = c.gas!, scale = gas.kpcPerUnit;
+    const lo = Math.max(2, 1.1 * c.params.barLen * c.wBar * scale), hi = c.rCorotation * scale;
+    const sin = Math.sin(Math.atan(c.tanPitch));
+    // A 1 kpc wide arm mask independent of catalogue elongation.
+    const arm = (r: number, phi: number) => {
+      const phase = evalSpiralKinematics(c, r / scale).dustPhaseRad;
+      return Number(c.arms.some((_, k) => {
+        const d = phi - spiralArmAngleAtR(c, k, r / scale, phase);
+        return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * r * sin < .5;
+      }));
+    };
+    const mass = [0, 0], area = [0, 0], mol = [0, 0];
+    for (let i = 0; i < 64; i++) {
+      const r = lo + (hi - lo) * (i + .5) / 64;
+      for (let j = 0; j < 128; j++) {
+        const phi = j * Math.PI / 64, k = arm(r, phi);
+        area[k]! += r;
+        mol[k]! += r * gas.sigma('H2', r, phi);
+      }
+    }
+    for (const s of emitGasFieldDust(gas, 4600, 1).splats) {
+      const r = Math.hypot(s.x, s.y) * scale;
+      if (r >= lo && r < hi) mass[arm(r, Math.atan2(s.y, s.x))]! += s.tau * columnArea(s.sx, s.sy, s.sz);
+    }
+    for (const values of [mol, mass]) {
+      const contrast = values[1]! / values[0]! * area[0]! / area[1]!;
+      console.log(name, values === mol ? 'H2' : 'dust', contrast);
+      expect(contrast).toBeGreaterThan(2);
+      expect(contrast).toBeLessThan(5);
+    }
   });
 
   it.each(['spiral', 'barred'] as const)('resolves curved, spaced %s feathers', name => {
@@ -225,8 +312,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', '590abc7d8cc50d5b1ac22b562ee852723c4277ca5fb0d60ac5d58790c8852433'],
-    ['barred', '60595780e5340a5fa0dda7adc3a2377c29b9262573648a5e45eb8d691b1ee6d4'],
+    ['spiral', 'aa20239c244b3db67aa9c984859fbaf19c8027ebe8215c25280c172a1a479598'],
+    ['barred', 'f6ce4c8544334741b74f282e642248dc033017de570a7c18f1c3621e2f55186b'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
