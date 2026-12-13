@@ -13,7 +13,7 @@ try {
   const page = await browser.newPage({ viewport: {width: 512,height: 512} });
   page.on('pageerror', console.error);
   page.on('console', m => { if (m.type() === 'error') console.error(m.text()); });
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(server.resolvedUrls.local[0]+'?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyRenderer);
   const results = await page.evaluate(async () => {
     const { SplatBufferWriter } = await import('/src/photometric/subsystems/writer.ts');

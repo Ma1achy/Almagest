@@ -11,7 +11,7 @@ import { expect, it } from 'vitest';
 
 it.each([['hst_acs', .0496], ['sdss_2p5m', .396]] as const)(
   'uses the %s native pitch once per axis on the render grid', (id, expected) => {
-    const {camera, params, obs} = defaultSessionState(512,512);
+    const {camera, params, obs} = defaultSessionState(512,512,'spiral');
     obs.cameraPreset = id;
     bindCamera(camera,params,obs);
     const device = PHYSICAL_CAMERA_PRESETS[id];
@@ -29,7 +29,7 @@ it.each([['hst_acs', .0496], ['sdss_2p5m', .396]] as const)(
   });
 
 it('projects the locked source through the same panned pinhole and conserves its radiance', () => {
-  const {camera, params, obs} = defaultSessionState(512,512);
+  const {camera, params, obs} = defaultSessionState(512,512,'spiral');
   Object.assign(obs,{enableLensing:true,lensLock:true,sourceOffsetX:.05,sourceOffsetY:-.02,
     sourceScale:.14,sourceRedshiftZ:1.85});
   camera.panGal = [.15,-.09,.02];
@@ -50,7 +50,7 @@ it('projects the locked source through the same panned pinhole and conserves its
 });
 
 it('keeps Mode B SDSS r seeing in arcseconds on the spiral render grid', () => {
-  const {camera, obs} = defaultSessionState(512,512);
+  const {camera, obs} = defaultSessionState(512,512,'spiral');
   const params = findScenario('spiral').params;
   Object.assign(obs,{surveyPreset:'sdss_opt', viewSurveyMode:'sdss'});
   Object.assign(camera,{zoom:1.05,baseScale256:75.9375});

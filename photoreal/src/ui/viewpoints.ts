@@ -36,6 +36,11 @@ export function viewpoints(session: RendererSession, switchCameraMode: (mode: Ca
       if (camera.orbitDistance) camera.orbitDistance *= camera.zoom/48;
       camera.zoom = 48;
     },
+    // A scenario with an in-situ observer (the Milky Way) returns to it.
+    observer: () => {
+      const pose = session.activeScenario.camera.pose;
+      if (pose) session.setCamera(structuredClone(pose));
+    },
     resetCam: () => {
       switchCameraMode('orbit');
       camera.mode = 'orbit';

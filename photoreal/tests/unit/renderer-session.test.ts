@@ -42,8 +42,8 @@ describe('readback units', () => {
 
 describe('default session state', () => {
   it('is the spiral scenario at the requested size with independent objects per call', () => {
-    const a = defaultSessionState(640, 480);
-    const b = defaultSessionState(640, 480);
+    const a = defaultSessionState(640, 480, 'spiral');
+    const b = defaultSessionState(640, 480, 'spiral');
     expect(a.camera.width).toBe(640);
     expect(a.camera.height).toBe(480);
     expect(a.obs.surveyPreset).toBe('hst_true_halpha');
@@ -54,7 +54,7 @@ describe('default session state', () => {
   });
 
   it('has no Milky Way foreground in the default session or any preset', () => {
-    const { params, obs } = defaultSessionState(640, 480);
+    const { params, obs } = defaultSessionState(640, 480, 'spiral');
     expect(obs).not.toHaveProperty('enableMilkyWayStars');
     for (const scenario of ALL_SCENARIOS) {
       expect(scenario.obsPatch, scenario.id).not.toHaveProperty('enableMilkyWayStars');
@@ -75,7 +75,7 @@ describe('default session state', () => {
   it.each(['v2', 'v3', 'v4', 'v5'] as const)(
     'ignores removed foreground fields in saved %s scenes and links',
     (version) => {
-      const defaults = defaultSessionState(640, 480);
+      const defaults = defaultSessionState(640, 480, 'spiral');
       const state = {
         ...defaults,
         version: `galaxy-jepa-s0-${version}` as const,

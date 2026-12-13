@@ -24,7 +24,7 @@ try {
       Object.defineProperty(GPUAdapter.prototype,'features',{get:()=>new Set()});
     });
     page.on('pageerror',console.error);
-    await page.goto(server.resolvedUrls.local[0]);
+    await page.goto(server.resolvedUrls.local[0]+'?scenario=spiral');
     await page.waitForFunction(()=>window.__galaxyViewer && window.__galaxyRenderer?.ready);
     await page.addStyleTag({content:'.status-notice { display:none }'});
     await page.evaluate(()=>{

@@ -48,7 +48,7 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   // G2 conditions the spin radius on HI size after stellarBudget sets M*.
   expect(units.kpcPerUnit).toBeCloseTo(4.442411, 5);
   expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
-  const camera = defaultSessionState(512, 512).camera;
+  const camera = defaultSessionState(512, 512, 'spiral').camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
     .toContain('4.44, 0.00, 0.00) kpc · 8.88 kpc/s');
 });
@@ -109,7 +109,7 @@ it('starts at swing pitch and migrates an absolute permalink exactly once', () =
   const absolute = defaultParams({ pitchDeg: 14.5 });
   expect(Math.atan(build(absolute).tanPitch) * 180 / Math.PI).toBeCloseTo(14.5, 10);
   const old = {
-    ...defaultSessionState(512, 512), version: 'galaxy-jepa-s0-v4' as const,
+    ...defaultSessionState(512, 512, 'spiral'), version: 'galaxy-jepa-s0-v4' as const,
     params: { ...PRESETS.spiral, pitchDeg: 14.5 },
   };
   const migrated = decodeStateFromHash(encodeStateToHash(old))!;

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('limits inside-disc speckle on the default Navigate flight', async ({page}) => {
   test.setTimeout(180000);
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   // The viewer can be installed while the first pipeline is compiling.
   // Animation callbacks alone do not guarantee a rendered canvas.
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 120000});
@@ -83,7 +83,7 @@ test('same sensor and pose in Orbit and Fly across the device library',async({pa
   test.setTimeout(3600000);
   page.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,500));});
   await page.setViewportSize({width:640,height:480});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
   await page.locator('[data-panel=observation]').click();
   const names=await page.evaluate(()=>{

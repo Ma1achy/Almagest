@@ -13,7 +13,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
     const b=page.getByRole('button',{name,exact:true});
     if (mobile) await b.tap(); else await b.click();
   };
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
   const initial=await page.evaluate(()=>window.__galaxyViewer!.getState().obs);
   expect(initial).toMatchObject({artefactMode:'none',cameraPreset:'ideal_space',exposureProgram:'Auto',
@@ -109,7 +109,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
 test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
   test.setTimeout(300000);
   await page.setViewportSize({width:640,height:480});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>!!window.__galaxyViewer);
   await page.evaluate(()=>window.__galaxyViewer!.setObs({freezeDetectorNoise:true,detectorFrame:7}));
   await page.locator('[data-panel=observation]').click();
@@ -137,7 +137,7 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
 test('presentation processing preserves every linear tap',async({page})=>{
   test.setTimeout(300000);
   await page.setViewportSize({width:640,height:480});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>!!window.__galaxyViewer);
   await page.locator('[data-panel=observation]').click();
   await page.getByText('Browse library').click();
@@ -168,7 +168,7 @@ test('presentation processing preserves every linear tap',async({page})=>{
 
 test('default field contains the HDF population in the linear F606W scene', async ({page}) => {
   test.setTimeout(180000);
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry);
   const result = await page.evaluate(async () => {
     const v = window.__galaxyViewer!;
@@ -293,7 +293,7 @@ test('default field contains the HDF population in the linear F606W scene', asyn
 test('Ideal meters through the lens and honours priorities',async({page})=>{
   test.setTimeout(180000);
   await page.setViewportSize({width:640,height:480});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
   const result=await page.evaluate(async()=>{
     const v=window.__galaxyViewer!;
@@ -343,7 +343,7 @@ test('Galaxy experimental flags survive Copy permalink and can be disabled indep
     await page.locator('#field-' + key).click();
     await page.waitForURL(url => url.href !== old);
   };
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await check(false, true, true);
   await toggle('g2');
   await check(false, false);
@@ -365,7 +365,7 @@ test('Galaxy experimental flags survive Copy permalink and can be disabled indep
 test('full-quality display survives zoom and device round trips', async ({page}) => {
   test.setTimeout(180000);
   await page.setViewportSize({width: 640, height: 480});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry);
   const result = await page.evaluate(async () => {
     const viewer = window.__galaxyViewer!;
@@ -421,7 +421,7 @@ import { displayFrame } from './display-frame';
 test('Human eye resolves native samples after JWST', async ({page}) => {
   test.setTimeout(180000);
   await page.setViewportSize({width:960,height:640});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames);
   await page.evaluate(()=>window.__galaxyViewer!.setSurveyPreset('jwst_feast_rgb'));
   await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.deviceId==='jwst_nircam');
@@ -436,7 +436,7 @@ test('Human eye resolves native samples after JWST', async ({page}) => {
 test('a stationary manual exposure repeats across 30 display frames', async ({page}) => {
   test.setTimeout(180000);
   await page.setViewportSize({width:384,height:384});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames);
   const result = await page.evaluate(async()=>{
     const renderer = window.__galaxyRenderer!;
@@ -465,7 +465,7 @@ test('a stationary manual exposure repeats across 30 display frames', async ({pa
 test('the presented Auto view holds still with cosmic rays on', async ({page}) => {
   test.setTimeout(180000);
   await page.setViewportSize({width:384,height:384});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames && window.__galaxyViewer);
   // The owner's iPhone state: default Auto metering with an explicit overlay.
   await page.evaluate(()=>window.__galaxyViewer!.setObs({artefactMode:'cosmic'}));
@@ -509,7 +509,7 @@ test('the presented Auto view holds still with cosmic rays on', async ({page}) =
 // affected in a 1000 s exposure. See docs/cosmic-rays.md.
 test('cosmic rays match the ACS/WFC hit fraction and are rejected from stacks', async ({page}) => {
   test.setTimeout(300000);
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames && window.__galaxyViewer);
   await page.evaluate(()=>window.__galaxyViewer!.setSurveyPreset('hst_true_halpha'));
   await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.deviceId==='hst_acs');
@@ -561,7 +561,7 @@ test('cosmic rays match the ACS/WFC hit fraction and are rejected from stacks', 
 test('survey colour does not depend on the exposure Auto or Manual picks',async({page})=>{
   test.setTimeout(400000);
   await page.setViewportSize({width:512,height:384});
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames && window.__galaxyViewer,null,{timeout:120000});
   const hues=await page.evaluate(async()=>{
     const tick=()=>new Promise(requestAnimationFrame);

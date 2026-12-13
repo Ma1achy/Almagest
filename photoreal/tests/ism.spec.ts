@@ -7,7 +7,7 @@ import {
 } from './ism-poses';
 
 async function boot(page: Page, scene: Scene) {
-  await page.goto('/');
+  await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, { timeout: 90000 });
   await page.evaluate(([s, obs]) => {
     const v = window.__galaxyViewer!;

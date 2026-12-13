@@ -29,7 +29,7 @@ try {
       return shader;
     };
   });
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(server.resolvedUrls.local[0]+'?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyRenderer);
   if (!await page.evaluate(()=>window.__galaxyRenderer.ready)) {
     await page.waitForTimeout(3000);

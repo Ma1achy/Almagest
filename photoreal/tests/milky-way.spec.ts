@@ -1,0 +1,203 @@
+import { writeFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { MILKY_WAY, sunPose } from '../src/photometric/milky-way';
+
+// The Milky Way reference harness. Render the default scenario from the Sun
+// at fixed Galactic pointings and measure the statistics that
+// tools/milky-way/refs.py measures on open all-sky references:
+//   ESO/S. Brunier panorama eso0932a (CC BY 4.0),
+//   ESA/Gaia EDR3 colour and density maps (CC BY-SA 3.0 IGO),
+//   Planck 2015 Commander thermal dust (ESA, public),
+//   Finkbeiner 2003 H-alpha composite (public, NASA LAMBDA),
+//   Gaia DR3 star counts from the ESA archive (public).
+// The references stay in scratch; only their statistics appear below.
+//
+// Every render value is locked at the current figure with a deliberately
+// loose tolerance. TODO(milky-way): tighten each tolerance as the engine
+// approaches the reference column, and move the lock toward it.
+
+const W = 240, H = 160, FOV = MILKY_WAY.panoramaFovYDeg;
+const POINTINGS = [[0, 0], [30, 0], [90, 0], [180, 0], [270, 0], [330, 0],
+  [0, 5], [0, -5], [0, 20], [0, -20], [0, 90], [0, -90]] as const;
+type Key = `${number},${number}`;
+
+// tools/milky-way/refs.py on the references above, 480 x 320 at 40 deg.
+// SB and H-alpha are relative to (0,0); colour is mean blue over red in
+// display-decoded linear RGB; A_V uses E(B-V) = 1.49e4 tau_353 (Planck 2013
+// XI) and R_V = 3.1. Star counts are Gaia DR3 per deg^2 in a 0.2 deg cone.
+const REFERENCE: Record<Key, {eso: number; gaiaDensity: number; esoBOverR: number; gaiaBOverR: number;
+  fwhmDeg: number; logAvStd: number; darkFraction: number; medianAv: number; halpha: number;
+  gaiaCounts: [number, number, number]}> = {
+  '0,0': {eso: 1.0, gaiaDensity: 1.0, esoBOverR: 0.758, gaiaBOverR: 0.441, fwhmDeg: 1.82, logAvStd: 0.354, darkFraction: 1.0, medianAv: 5.39, halpha: 1.0, gaiaCounts: [1321, 4687, 15756]},
+  '30,0': {eso: 0.124, gaiaDensity: 0.59, esoBOverR: 0.824, gaiaBOverR: 0.43, fwhmDeg: 1.82, logAvStd: 0.345, darkFraction: 1.0, medianAv: 5.67, halpha: 0.292, gaiaCounts: [462, 2626, 13130]},
+  '90,0': {eso: 0.138, gaiaDensity: 0.428, esoBOverR: 1.02, gaiaBOverR: 0.756, fwhmDeg: 6.11, logAvStd: 0.237, darkFraction: 1.0, medianAv: 5.8, halpha: 1.44, gaiaCounts: [1401, 5387, 19950]},
+  '180,0': {eso: 0.148, gaiaDensity: 0.231, esoBOverR: 1.09, gaiaBOverR: 1.1, fwhmDeg: 10.1, logAvStd: 0.169, darkFraction: 1.0, medianAv: 3.39, halpha: 0.303, gaiaCounts: [684, 1814, 6454]},
+  '270,0': {eso: 0.174, gaiaDensity: 0.356, esoBOverR: 1.08, gaiaBOverR: 0.834, fwhmDeg: 5.73, logAvStd: 0.29, darkFraction: 0.985, medianAv: 4.17, halpha: 2.08, gaiaCounts: [390, 844, 3135]},
+  '330,0': {eso: 0.485, gaiaDensity: 0.772, esoBOverR: 0.884, gaiaBOverR: 0.547, fwhmDeg: 1.69, logAvStd: 0.35, darkFraction: 1.0, medianAv: 4.9, halpha: 0.859, gaiaCounts: [844, 3971, 16894]},
+  '0,5': {eso: 0.364, gaiaDensity: 0.927, esoBOverR: 0.621, gaiaBOverR: 0.352, fwhmDeg: 1.94, logAvStd: 0.344, darkFraction: 0.976, medianAv: 3.59, halpha: 0.633, gaiaCounts: [915, 9319, 65938]},
+  '0,-5': {eso: 1.07, gaiaDensity: 1.07, esoBOverR: 0.827, gaiaBOverR: 0.614, fwhmDeg: 1.94, logAvStd: 0.465, darkFraction: 0.804, medianAv: 1.71, halpha: 0.79, gaiaCounts: [3756, 27844, 135266]},
+  '0,20': {eso: 0.0382, gaiaDensity: 0.198, esoBOverR: 1.08, gaiaBOverR: 1.09, fwhmDeg: 0.81, logAvStd: 0.284, darkFraction: 0.481, medianAv: 0.959, halpha: 0.706, gaiaCounts: [366, 1170, 4584]},
+  '0,-20': {eso: 0.032, gaiaDensity: 0.255, esoBOverR: 1.06, gaiaBOverR: 1.21, fwhmDeg: 1.04, logAvStd: 0.187, darkFraction: 0.0112, medianAv: 0.285, halpha: 0.0748, gaiaCounts: [422, 1798, 6677]},
+  '0,90': {eso: 0.0128, gaiaDensity: 0.000854, esoBOverR: 1.05, gaiaBOverR: 1.37, fwhmDeg: 39.9, logAvStd: 0.282, darkFraction: 0.0, medianAv: 0.0317, halpha: 0.0147, gaiaCounts: [127, 159, 438]},
+  '0,-90': {eso: 0.0118, gaiaDensity: 0.000888, esoBOverR: 1.0, gaiaBOverR: 1.37, fwhmDeg: 39.9, logAvStd: 0.187, darkFraction: 0.0, medianAv: 0.0327, halpha: 0.0153, gaiaCounts: [159, 215, 350]},
+};
+
+// Current renders of the default scenario. TODO(milky-way): every
+// tolerance below is a lock, not a target; tighten as rounds converge.
+// Locked from the default scenario at the commit that introduced this harness.
+const LOCKED: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd: number;
+  darkFraction: number; medianAv: number; halpha: number; counts: [number, number, number]}> = {
+  '0,0': {sb: 1.0, bOverR: 0.2095, fwhmDeg: 3.909, logAvStd: 0.2646, darkFraction: 0.9997, medianAv: 4.067, halpha: 1.0, counts: [0, 0, 38]},
+  '30,0': {sb: 0.8387, bOverR: 0.3392, fwhmDeg: 4.689, logAvStd: 0.3666, darkFraction: 0.9072, medianAv: 4.53, halpha: 0.3577, counts: [0, 0, 0]},
+  '90,0': {sb: 0.1404, bOverR: 0.5241, fwhmDeg: 8.325, logAvStd: 0.2188, darkFraction: 1.0, medianAv: 6.624, halpha: 0.03024, counts: [0.7, 0, 0.7]},
+  '180,0': {sb: 0.07791, bOverR: 0.5412, fwhmDeg: 22.13, logAvStd: 0.1151, darkFraction: 1.0, medianAv: 2.029, halpha: 0.01604, counts: [0, 0, 0]},
+  '270,0': {sb: 0.1831, bOverR: 0.4789, fwhmDeg: 5.73, logAvStd: 0.2177, darkFraction: 1.0, medianAv: 4.062, halpha: 0.04594, counts: [0, 0, 1.3]},
+  '330,0': {sb: 0.3781, bOverR: 0.3137, fwhmDeg: 5.988, logAvStd: 0.262, darkFraction: 1.0, medianAv: 6.756, halpha: 0.1825, counts: [0, 0.7, 0.7]},
+  '0,5': {sb: 0.8428, bOverR: 0.2558, fwhmDeg: 3.88, logAvStd: 0.3728, darkFraction: 0.7723, medianAv: 1.815, halpha: 0.6156, counts: [0.7, 1.3, 18]},
+  '0,-5': {sb: 0.9261, bOverR: 0.2392, fwhmDeg: 4.136, logAvStd: 0.3084, darkFraction: 0.9258, medianAv: 2.611, halpha: 0.7403, counts: [0.7, 1.3, 2]},
+  '0,20': {sb: 0.1849, bOverR: 0.5084, fwhmDeg: 1.865, logAvStd: 0.1333, darkFraction: 0.0, medianAv: 0.3294, halpha: 0.0401, counts: [0, 0, 0]},
+  '0,-20': {sb: 0.2013, bOverR: 0.4996, fwhmDeg: 1.865, logAvStd: 0.09474, darkFraction: 0.0, medianAv: 0.3496, halpha: 0.04466, counts: [0, 0, 0]},
+  '0,90': {sb: 0.02138, bOverR: 0.5079, fwhmDeg: 39.77, logAvStd: 0.1684, darkFraction: 0.0, medianAv: 0.1867, halpha: 0.004934, counts: [0, 0, 0]},
+  '0,-90': {sb: 0.03327, bOverR: 0.6072, fwhmDeg: 39.77, logAvStd: 0.1248, darkFraction: 0.0, medianAv: 0.08147, halpha: 0.004753, counts: [0, 0, 0]},
+};
+// TODO(milky-way): tighten. Ratios are relative; A_V log scatter and dark
+// fraction are absolute; counts allow 10 per deg^2 plus half the lock.
+const TOLERANCE = {sb: .3, bOverR: .1, fwhmDeg: .25, logAvStd: .06, darkFraction: .08, medianAv: .25, halpha: .5};
+
+const box = (img: ArrayLike<number>, plane: number, half: number) => {
+  const t = Math.tan(FOV * Math.PI / 360) / (H / 2);
+  const n = Math.round(Math.tan(half * Math.PI / 180) / t);
+  let sum = 0, count = 0;
+  for (let y = H / 2 - n; y < H / 2 + n; y++)
+    for (let x = W / 2 - n; x < W / 2 + n; x++) { sum += img[plane * W * H + y * W + x]!; count++; }
+  return sum / count;
+};
+
+// Median A_V per row over the central 20 deg of longitude.
+function dustStats(tau: ArrayLike<number>) {
+  const t = Math.tan(FOV * Math.PI / 360) / (H / 2);
+  const n = Math.round(Math.tan(10 * Math.PI / 180) / t);
+  const lat: number[] = [], profile: number[] = [], core: number[] = [];
+  for (let y = 0; y < H; y++) {
+    const row: number[] = [];
+    for (let x = W / 2 - n; x < W / 2 + n; x++) row.push(1.086 * tau[y * W + x]!);
+    row.sort((a, b) => a - b);
+    lat.push(Math.atan((H / 2 - y - .5) * t) * 180 / Math.PI);
+    profile.push(row[row.length >> 1]!);
+    if (Math.abs(lat[y]!) < 5) core.push(...row);
+  }
+  const peak = Math.max(...profile);
+  const above = lat.filter((_, i) => profile[i]! >= .5 * peak);
+  const logs = core.map(v => Math.log10(Math.max(v, 1e-3)));
+  const mean = logs.reduce((a, b) => a + b, 0) / logs.length;
+  core.sort((a, b) => a - b);
+  return {
+    fwhmDeg: above.length ? Math.max(...above) - Math.min(...above) : 0,
+    logAvStd: Math.sqrt(logs.reduce((a, b) => a + (b - mean) ** 2, 0) / logs.length),
+    darkFraction: core.filter(v => v > 1).length / core.length,
+    medianAv: core[core.length >> 1]!,
+  };
+}
+
+// Point sources per deg^2 in G < 14, 14-16 and 16-18 from a 1 deg field:
+// local maxima of the linear G image, flux summed over 3 x 3 pixels less
+// the 5 x 5 ring median.
+function starCounts(g: ArrayLike<number>, w: number, h: number, fovDeg: number) {
+  const counts: [number, number, number] = [0, 0, 0];
+  for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) {
+    const v = g[y * w + x]!;
+    let peak = true, sum = 0;
+    const ring: number[] = [];
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      const u = g[(y + j) * w + x + i]!;
+      if (Math.abs(i) <= 1 && Math.abs(j) <= 1) { if ((i || j) && u >= v) peak = false; sum += u; }
+      else ring.push(u);
+    }
+    if (!peak) continue;
+    ring.sort((a, b) => a - b);
+    const flux = sum - 9 * ring[ring.length >> 1]!;
+    if (!(flux > 0)) continue;
+    const mag = 22.5 - 2.5 * Math.log10(flux);
+    if (mag < 14) counts[0]++;
+    else if (mag < 16) counts[1]++;
+    else if (mag < 18) counts[2]++;
+  }
+  const area = fovDeg * fovDeg * w / h;
+  return counts.map(c => c / area) as [number, number, number];
+}
+
+async function measure(page: Page) {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const [l, b] of POINTINGS) {
+    const wide = sunPose(l, b, FOV), narrow = sunPose(l, b, 1);
+    const r = await page.evaluate(async ({wide, narrow, W, H}) => {
+      const v = window.__galaxyViewer!;
+      v.setCamera(wide);
+      for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
+      const gaia = await v.renderSceneLinear({width: W, height: H, bandIds: ['gaia.rp', 'gaia.g', 'gaia.bp']});
+      const ha = await v.renderSceneLinear({width: W, height: H, bandIds: ['hst.acs.f658n', 'hst.acs.f625w', 'hst.acs.f555w']});
+      const tau = await v.renderSceneLinear({width: W, height: H, stage: 'tauV'});
+      v.setCamera(narrow);
+      for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
+      const stars = await v.renderSceneLinear({width: 384, height: 256, bandIds: ['gaia.g', 'gaia.g', 'gaia.g']});
+      return {gaia, ha, tau, stars: stars.slice(0, 384 * 256)};
+    }, {wide, narrow, W, H});
+    if (process.env.MW_SHEET_DIR) {
+      // Display frames and linear planes for the comparison sheets (scratch only).
+      const dir = process.env.MW_SHEET_DIR;
+      await page.evaluate(async wide => {
+        window.__galaxyViewer!.setCamera(wide);
+        for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+      }, wide);
+      await page.locator('#galaxy-canvas').screenshot({path: `${dir}/display_${l}_${b}.png`});
+      writeFileSync(`${dir}/gaia_${l}_${b}.f32`, Buffer.from(new Float32Array(r.gaia).buffer));
+      writeFileSync(`${dir}/tau_${l}_${b}.f32`, Buffer.from(new Float32Array(r.tau.slice(0, W * H)).buffer));
+    }
+    const rp = box(r.gaia, 0, 5), g = box(r.gaia, 1, 5), bp = box(r.gaia, 2, 5);
+    // H-alpha proxy: F658N less the F625W continuum, both in nMgy (AB), so a
+    // flat f_nu continuum cancels. Relative to (0,0) like the reference.
+    const halpha = Math.max(0, box(r.ha, 0, 5) - box(r.ha, 1, 5));
+    out[`${l},${b}`] = {g, bOverR: bp / rp, halphaExcess: halpha, ...dustStats(r.tau),
+      counts: starCounts(r.stars, 384, 256, 1)};
+  }
+  const g0 = out['0,0']!.g as number, h0 = out['0,0']!.halphaExcess as number;
+  for (const s of Object.values(out)) {
+    s.sb = (s.g as number) / g0;
+    s.halphaExcess = (s.halphaExcess as number) / h0;
+  }
+  return out;
+}
+
+test('Milky Way from the Sun against all-sky references', async ({page}) => {
+  test.setTimeout(600000);
+  await page.setViewportSize({width: 960, height: 640});
+  await page.goto('/');
+  await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 120000});
+  await page.evaluate(() => {
+    const v = window.__galaxyViewer!;
+    v.setGuiVisible(false);
+    v.setObs({freezeDetectorNoise: true});
+  });
+  const stats = await measure(page);
+  const rows = Object.entries(stats).map(([key, s]) => {
+    const ref = REFERENCE[key as Key]!;
+    return {pointing: key, sb: s.sb, refEso: ref.eso, refGaia: ref.gaiaDensity, bOverR: s.bOverR,
+      refEsoBOverR: ref.esoBOverR, refGaiaBOverR: ref.gaiaBOverR, fwhmDeg: s.fwhmDeg, refFwhm: ref.fwhmDeg,
+      logAvStd: s.logAvStd, refLogAvStd: ref.logAvStd, darkFraction: s.darkFraction, refDark: ref.darkFraction,
+      medianAv: s.medianAv, refAv: ref.medianAv, halpha: s.halphaExcess, refHalpha: ref.halpha,
+      counts: s.counts, refCounts: ref.gaiaCounts};
+  });
+  console.table(rows);
+  if (process.env.MW_HARNESS_OUT) writeFileSync(process.env.MW_HARNESS_OUT, JSON.stringify(rows, null, 1));
+  for (const row of rows) {
+    const lock = LOCKED[row.pointing as Key]!;
+    const relative = (key: 'sb' | 'bOverR' | 'fwhmDeg' | 'medianAv' | 'halpha') =>
+      expect(Math.abs(row[key] as number - lock[key]), `${row.pointing} ${key}`).toBeLessThanOrEqual(TOLERANCE[key] * lock[key] + 1e-6);
+    const absolute = (key: 'logAvStd' | 'darkFraction') =>
+      expect(Math.abs(row[key] as number - lock[key]), `${row.pointing} ${key}`).toBeLessThanOrEqual(TOLERANCE[key]);
+    relative('sb'); relative('bOverR'); relative('fwhmDeg'); relative('medianAv'); relative('halpha');
+    absolute('logAvStd'); absolute('darkFraction');
+    (row.counts as number[]).forEach((count, i) =>
+      expect(Math.abs(count - lock.counts[i]!), `${row.pointing} counts ${i}`).toBeLessThanOrEqual(10 + lock.counts[i]! / 2));
+  }
+});

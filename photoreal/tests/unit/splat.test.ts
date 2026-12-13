@@ -604,11 +604,12 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
       expect(extraUniformF32[32]).toBe(gate);
     });
 
-  it('registers all 45 Rosse + 8 TNG50 + 10 GZ2 scenarios (63 total), zero-floor deep field, calibrated lensing & KDK merger', () => {
+  it('registers all 45 Rosse + 8 TNG50 + 10 GZ2 scenarios and the Milky Way (64 total), zero-floor deep field, calibrated lensing & KDK merger', () => {
     expect(ROSSE_45_SCENARIOS.length).toBe(45);
     expect(ALL_SCENARIOS.filter((s) => s.family === 'tng50_benchmarks').length).toBe(8);
     expect(ALL_SCENARIOS.filter((s) => s.family === 'gz2_archetypes').length).toBe(10);
-    expect(ALL_SCENARIOS.length).toBe(63);
+    expect(ALL_SCENARIOS.filter((s) => s.id === 'milky_way').length).toBe(1);
+    expect(ALL_SCENARIOS.length).toBe(64);
 
     // Zero-floor continuous deepFieldDensity = 0.0 -> exact 0.0 in skyCfg[0] (no 0.2 minimum floor!)
     const cam = defaultCamera(512, 512);

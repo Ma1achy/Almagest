@@ -8,7 +8,7 @@ import {RendererSession,defaultSessionState} from '../../src/session/renderer-se
 import {decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/photometric/export';
 
 function session():RendererSession {
-  return Object.assign(Object.create(RendererSession.prototype),defaultSessionState(640,480));
+  return Object.assign(Object.create(RendererSession.prototype),defaultSessionState(640,480,'spiral'));
 }
 
 for (const device of library) it('lowers and restores '+device.name,()=>{

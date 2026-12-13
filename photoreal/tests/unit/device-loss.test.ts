@@ -272,7 +272,7 @@ it('preserves packed integer fields when suppressing a non-finite splat', () => 
 
 it('waits for consecutive slow capture frames but reports real device loss across recovery', async () => {
   vi.stubEnv('VITE_ROSSE_CAPTURE', '1');
-  expect(defaultSessionState(512, 512).obs.freezeDetectorNoise).toBe(true);
+  expect(defaultSessionState(512, 512, 'spiral').obs.freezeDetectorNoise).toBe(true);
   const {owner, adapters} = harness();
   await owner.connect();
   const lease = owner.lease;
@@ -319,7 +319,7 @@ it('reports the catalogue sent to readback and warns about caps even at tier zer
   const renderer = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);
   vi.spyOn(renderer.gpu, 'notice').mockImplementation(() => {});
   await renderer.init();
-  const {params, camera, obs} = defaultSessionState(640, 480);
+  const {params, camera, obs} = defaultSessionState(640, 480, 'spiral');
   params.nStellar = 220000;
   await renderer.renderSceneLinearReadback(params, camera, obs);
   expect(renderer.telemetry).toMatchObject({
@@ -379,7 +379,7 @@ it('keeps full viewport, tier and catalogue while scrubbing through slow frames'
   }
   const owner = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);
   await owner.init();
-  const {params, camera, obs} = defaultSessionState(1920, 1080);
+  const {params, camera, obs} = defaultSessionState(1920, 1080, 'spiral');
   const lease = owner.gpu.lease;
   for (const zoom of [1, .5, .25, .125, .25, .5, .75, 1, 1, 1]) {
     camera.zoom = zoom;
