@@ -14,7 +14,7 @@ import { size as gasSize, columnMips } from './physics/gas/turbulence';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
-import { type GpuContext, type Lease, sanitise, sanitiseSplats } from './gpu/context';
+import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
 import { RendererOwner } from './renderer-owner';
 
 import { detectorUniforms, idealCamera } from './observe/detector';
@@ -1391,7 +1391,7 @@ export class RenderResources {
       const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
       const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
-      for (const table of tables) sanitise(table, this.owner.notice);
+      for (const table of tables) this.owner.sanitise(table);
       tables.forEach((table, i) =>
         this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
       );
@@ -1510,7 +1510,7 @@ export class RenderResources {
     // The last word selects display debug output or the mode-2 readback stage.
     u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearStage === 'tauV' ? 'raster' : linearStage].stageWord : dbgMode >>> 0;
 
-    sanitise(f32.subarray(0, 60), this.owner.notice);
+    this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
   }
@@ -1753,7 +1753,7 @@ export class RenderResources {
     this.device.queue.submit([enc.finish()]);
     await this.lease!.map(rb);
     this.lease!.check();
-    const f = sanitise(new Float32Array(rb.getMappedRange()), this.owner.notice);
+    const f = this.owner.sanitise(new Float32Array(rb.getMappedRange()));
     const out: [number, number, number, number, number] = [f[0] ?? 1, f[1] ?? 1, f[2] ?? 0, f[3] ?? 0, f[4] ?? 1];
     rb.unmap();
     rb.destroy();
@@ -2934,7 +2934,7 @@ export class RenderResources {
         planar[1 * h * w + idx] = mapped[idx * 4 + 1] ?? 0;
         planar[2 * h * w + idx] = mapped[idx * 4 + 2] ?? 0;
       }
-      return sanitise(planar, this.owner.notice);
+      return this.owner.sanitise(planar);
     } finally {
       readBuf.destroy();
     }
@@ -3126,7 +3126,7 @@ export class RenderResources {
           planar[2 * h * w + pix] = mapped[src + 2] ?? 0;
         }
       }
-      return sanitise(planar, this.owner.notice);
+      return this.owner.sanitise(planar);
     } finally {
       readBuf.destroy();
       linTex?.destroy();

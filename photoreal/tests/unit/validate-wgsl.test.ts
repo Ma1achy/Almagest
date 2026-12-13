@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,5 +65,26 @@ describe('offline WGSL identifier validation', () => {
       }
     `);
     expect(result.status, result.stderr).toBe(0);
+  });
+});
+
+describe('portable tile pipeline', () => {
+  const shader = (name: string) => readFileSync(new URL(
+    '../../src/shaders/photometric/' + name + '.wgsl', import.meta.url), 'utf8')
+    .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
+
+  it('keeps the baseline free of optional subgroup and read-write texture operations', () => {
+    for (const stage of ['tile-cull-count','tile-prefix-scatter','tile-sort','tile-radiative-raster',
+      'telescope','sky-and-lensing','sky-and-lensing/bindings','sky-and-lensing/detector']) {
+      expect(shader(stage),stage).not.toMatch(/\bsubgroup\w*\b|texture_storage_\w+\s*<[^>]*\bread_write\b/);
+    }
+  });
+
+  it('publishes shared strip entries before reading them and fences reuse', () => {
+    const source = shader('tile-radiative-raster');
+    const batch = source.slice(source.indexOf('while (base < tile_cnt)'),source.indexOf('base = base + CHUNK_SIZE'));
+    expect(batch).toMatch(/sh_aabb_arch\[tid\]\s*=[\s\S]*workgroupBarrier\(\);[\s\S]*sh_aabb_arch\[k\][\s\S]*workgroupBarrier\(\);\s*$/);
+    expect(source).toMatch(/workgroupUniformLoad\(&sh_tile_meta\)/);
+    expect(source).toMatch(/atomicAdd\(&sh_gathered,[\s\S]*?workgroupBarrier\(\);\s*storageBarrier\(\);[\s\S]*?atomicLoad\(&sh_gathered\)/);
   });
 });

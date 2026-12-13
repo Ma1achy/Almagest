@@ -10,6 +10,7 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
   },
   projects: [
+    {name:'Safari',testMatch:['safari.spec.ts']},
     {name:'desktop',use:{
         channel: 'chrome',
         headless: true,

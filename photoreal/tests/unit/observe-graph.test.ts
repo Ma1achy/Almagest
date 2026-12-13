@@ -1,3 +1,6 @@
+import {choices} from '../../src/ui/device-picker';
+import {cameraEye,cameraFocalPx,cameraFrame,cameraScalePx,enterFlyFromOrbit} from '../../src/rosse-core/camera';
+import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/rosse-core/camera-state';
 import {hardware} from '../../src/graph/hardware';
 import {expect,it} from 'vitest';
 import {compile,currentGraph,graph,library} from '../../src/graph/observe';
@@ -114,4 +117,78 @@ it('frames distant film subjects and retains close and fly positions',()=>{
   Object.assign(s.camera,{mode:'fly',flyPos:[2,3,4]});
   plan.install(s);
   expect(s.camera.flyPos).toEqual([2,3,4]);
+});
+
+it('replaces JWST filters and fits the distant overview to native retinal samples',()=>{
+  const s=session();
+  s.applySurveyPreset('jwst_feast_rgb');
+  bindCamera(s.camera,s.params,s.obs);
+  const original=s.camera.orbitDistance;
+  const before=cameraScalePx(s.camera);
+  const plan=compile(graph({name:'Human eye',instrument:'human_eye',survey:s.obs.surveyPreset}));
+  plan.install(s);
+  expect(s.obs.bandWavelengthsUm.every(w=>w>.4 && w<.7)).toBe(true);
+  expect(currentGraph(s.obs).device.name).toBe('Human eye');
+  expect(s.customBands).toEqual(s.obs.bandIds);
+  expect(s.camera.deviceId).toBe('human_eye');
+  expect(cameraScalePx(s.camera)).toBeCloseTo(before);
+  expect(s.camera.framingCrop).toBeCloseTo(1);
+  const saved=restoreCamera(migrateCameraV1(s.camera,s.params,s.obs));
+  expect(saved.orbitDistance).toBeCloseTo(s.camera.orbitDistance!);
+  s.customBands[0]='sdss.r';
+  s.applySurveyPreset('custom_bands');
+  expect(currentGraph(s.obs).device.name).toBe('Custom channels');
+  s.applySurveyPreset('jwst_feast_rgb');
+  bindCamera(saved,s.params,s.obs);
+  expect(saved.orbitDistance).toBeCloseTo(original!);
+  s.camera.orbitDistance=18;
+  bindCamera(s.camera,s.params,s.obs);
+  expect(s.camera.orbitDistance).toBeCloseTo(18);
+});
+
+it('opens the matching hardware recipe and retains explicitly edited channels',()=>{
+  const s=session();
+  const pick=(id:string)=>{
+    const devices=choices(s.obs.surveyPreset,currentGraph(s.obs).device);
+    compile(graph(devices.find(d=>'survey' in d && d.instrument===id)!)).install(s);
+  };
+  pick('jwst_miri');
+  expect(s.obs.surveyPreset).toBe('jwst_miri');
+  pick('human_eye');
+  expect(s.obs.bandIds).toEqual(hardware.human_eye);
+  pick('roman_wfi');
+  expect(s.obs.surveyPreset).toBe('roman_wfi');
+  s.customBands[0]='sdss.r';
+  s.applySurveyPreset('custom_bands');
+  pick('hst_acs');
+  expect(s.obs.bandIds[0]).toBe('sdss.r');
+});
+
+it('fits and restores the same off-axis retinal view when switching devices in Fly or Orbit',()=>{
+  const s=session();
+  s.applySurveyPreset('jwst_feast_rgb');
+  s.camera.panGal=[.4,-.1,.03];
+  bindCamera(s.camera,s.params,s.obs);
+  const original=structuredClone(s.camera);
+  const scale=cameraFocalPx(original)/cameraFrame(original).axial;
+  const plan=compile(graph({name:'Human eye',instrument:'human_eye',survey:s.obs.surveyPreset}));
+  const orbit=session();
+  Object.assign(orbit.camera,original);
+  plan.install(orbit);
+  enterFlyFromOrbit(s.camera);
+  plan.install(s);
+  expect(s.camera.mode).toBe('fly');
+  expect(s.camera.framingCrop).toBeCloseTo(1,10);
+  expect(cameraFocalPx(s.camera)/cameraFrame(s.camera).axial).toBeCloseTo(scale,10);
+  cameraEye(s.camera).forEach((x,i)=>expect(x).toBeCloseTo(cameraEye(orbit.camera)[i]!,10));
+
+  const saved=restoreCamera(migrateCameraV1(s.camera,s.params,s.obs));
+  s.applySurveyPreset('jwst_feast_rgb');
+  bindCamera(saved,s.params,s.obs);
+  expect(cameraFocalPx(saved)).toBeCloseTo(cameraFocalPx(original),6);
+  cameraEye(saved).forEach((x,i)=>expect(x).toBeCloseTo(cameraEye(original)[i]!,8));
+
+  s.camera.flyPos=[2,3,4];
+  bindCamera(s.camera,s.params,s.obs);
+  expect(cameraEye(s.camera)).toEqual([2,3,4]);
 });

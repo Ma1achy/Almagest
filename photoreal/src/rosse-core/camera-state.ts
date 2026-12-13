@@ -25,7 +25,7 @@ export interface CameraStateV2 {
   roll_rad: number;
   // Retain handedness and the orbit angles even at the coordinate poles.
   navigation: Pick<CameraState,'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
-    'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'>;
+    'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'retinalFit'>;
   framingCrop: number;
 }
 
@@ -62,7 +62,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const framingCrop = film?.framingCrop ?? (c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : alexa ? 1 : fpx*pitch/focalLength_mm);
   const factor = framingCrop * (film ? 1 : c.digitalZoom ?? 1);
   const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : alexa ? pitch : focalLength_mm * framingCrop / fpx;
-  const {inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight} = c;
+  const {inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit} = c;
   return {
     schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
     pivot_kpc:fly ? null : scale(c.panGal,k),
@@ -72,7 +72,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
     projection:'rectilinear', focusDistance_kpc:fly ? 'infinity' : d*k,
     digitalCrop:factor === 1 ? null : {cx:.5,cy:.5,factor}, framingCrop,
     roll_rad:fly ? c.flyBankRad ?? 0 : paDeg*Math.PI/180,
-    navigation:{inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight},
+    navigation:{inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit},
   };
 }
 
@@ -108,10 +108,43 @@ export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsStat
     if (wide.includes(c.deviceId) && !wide.includes(next) && c.zoom===.22) c.zoom=.68;
     if (prev!==c.zoom) c.fovYDeg=360/Math.PI*Math.atan(c.height*prev/(2*cameraFocalPx(c)*c.zoom));
   }
+  if ((next==='human_eye' && c.deviceId!==next) || (next!=='human_eye' && c.retinalFit)) {
+    // The galaxy plane normal to the optical axis is common to both
+    // controllers. Keep focal pixels / depth constant at that plane.
+    const initial = c.orbitDistance ?? angularDistanceKpc(o)/galaxyScale(p);
+    const {eye,axial} = cameraFrame({...c,orbitDistance:initial});
+    const focal = cameraFocalPx(c,initial);
+    const retina = PHYSICAL_CAMERA_PRESETS.human_eye;
+    const native = retina.focalLengthM * 1e6 / retina.pixelSizeUm;
+    let distance = axial;
+    if (next==='human_eye' && axial>0 && focal>native) {
+      distance = axial * native / focal;
+      c.retinalFit = [axial,distance];
+    } else if (next!=='human_eye' && c.retinalFit) {
+      // Only undo the fit if the observer hasn't since moved in depth.
+      const [previous,fitted] = c.retinalFit;
+      if (Math.abs(axial-fitted)<1e-9*fitted) distance = previous;
+      delete c.retinalFit;
+    }
+    if (distance!==axial) {
+      const r = cameraRotationMatrix(c);
+      const pivot = eye.map((x,i)=>x-axial*r[6+i]!) as XYZ;
+      const fittedFocal = focal * distance / axial;
+      c.fovYDeg = 360/Math.PI*Math.atan(c.height/(2*fittedFocal));
+      c.zoom = focal/axial * 256/(c.baseScale256*Math.min(c.width,c.height));
+      if (c.mode==='fly') {
+        c.flyPos = pivot.map((x,i)=>x+distance*r[6+i]!) as XYZ;
+      } else {
+        c.panGal = pivot;
+        c.orbitDistance = distance;
+      }
+    }
+  }
   // Rebind from the legacy frame only at an import or device boundary.
   // Retain the telescope framing in the navigation state. The fixed film
   // gate is applied at draw, pick and serialisation time.
-  const v = migrateCameraV1({...c,deviceId:undefined,sensorShortMm:undefined}, p, {...o,filmDevice:undefined});
+  const legacy = {...c,deviceId:undefined,sensorShortMm:undefined};
+  const v = migrateCameraV1(legacy, p, {...o,filmDevice:undefined});
   if (v.device==='alexa65') {
     c.digitalZoom=1;
     c.fovYDeg=360/Math.PI*Math.atan(v.sensor.height_mm/(2*v.focalLength_mm));

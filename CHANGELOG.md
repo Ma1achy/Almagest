@@ -106,6 +106,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Photoreal Observe now fits distant views to the human eye’s native sampling and selects visible bands after infrared surveys. The browser suite checks local image variation and can run the installed Safari through WebDriver.
+
 - CI's GPU tests timed out from `gif.html` on: every page that builds a galaxy compiled the stipple pipeline, and on SwiftShader that took 5 to 9 minutes, because each of its hundred or so inlined `sin_f` and `cos_f` (`src/shaders/common/math.wgsl`) had branches and early returns. They are branch-free now, with the same results bit for bit, and the pipeline compiles in a few seconds again (1.7 s before `barEnds`).
   - The sky and merger-sky pages had outgrown the 600 s a page has (795 s and 1554 s on CI, all cases passing). Their cases are now shared between pages, as the lens presets' are: `sky.html` (the unlensed field), `sky-lens.html`, `sky-lens-auto.html` and `sky-lens-lit.html`, and `merger-sky.html` to `merger-sky-4.html`. The sky page and merger-sky stream per-view progress to the CI log, and the stipple page names the first samples that differ.
   - The stipple page allows the stellar populations' 3 class differences on SwiftShader to every case with `popAuto` (ADR 0090), not only those named for it: its spacing cull keeps a star by the built-in `exp`, and `Loose, open arms s7, spiralLit` had one sample (#2707) whose draw lies 5 ULP under its threshold, on the other side of it on CI's SwiftShader. Neither engine's output changes.

@@ -16,7 +16,7 @@ export function installIdeal(o:ObsState) {
   Object.assign(o,{
     observerLocation:o.observerLocation==='in_situ'?'in_situ':'earth',
     cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'whole_frame', tonemapMode:undefined, spikeMode:'clean',
-    bandIds:['hst.acs.f625w','hst.acs.f555w','hst.acs.f475w'],
+    bandIds:[...hardware.human_eye],
     bandWavelengthsUm:[.62662,.533175,.470887], bandLabels:['625 nm','555 nm','475 nm'],
     halphaNarrowbandWeight:0, autoExposure:false, presentMode:1, displayGainMult:1,
     stackCount:undefined, apertureDiameterM:undefined, exposureTimeSec:undefined, iso:undefined,
@@ -137,10 +137,15 @@ export function currentGraph(o:ObsState):Graph {
   const preset=releaseFor(o) ?? library.find(d=>'survey' in d && !d.press && d.survey===survey && !forced &&
     (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic : !o.cameraPreset && !o.telescopeOptics));
   if (preset) return graph(preset,o.directRadiance);
+  // Hardware with no survey recipe uses registered custom bands. Recover
+  // its identity on restore, until the user edits a channel.
+  const channels=hardware[camera.presetId as keyof typeof hardware];
+  if (survey==='custom_bands' && channels?.every((id,i)=>id===o.bandIds[i]))
+    return graph({name:camera.label,survey,instrument:camera.presetId},o.directRadiance);
   const name=survey==='custom_lambda' ? 'Custom wavelength' : survey==='custom_bands' ? 'Custom channels' :
     forced ? 'Survey view · '+camera.label : o.cameraPreset || o.telescopeOptics ? camera.label :
     SURVEY_PRESETS[survey]?.label ?? camera.label;
-  return graph({name,survey,view,instrument:o.cameraPreset},o.directRadiance);
+  return graph({name,survey,view,instrument:survey.startsWith('custom_') ? undefined : o.cameraPreset},o.directRadiance);
 }
 
 // Resolve in dependency order before mutating session state. Only the existing
@@ -167,7 +172,7 @@ export function compile(g:Graph) {
     o.directRadiance=direct || undefined;
     if (direct) o.enableLensing=false;
   };
-  function install(session:Pick<RendererSession,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'>) {
+  function install(session:Pick<RendererSession,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'|'syncInstrument'>) {
     const o=session.obs, d=g.device;
     // Don't apply the Ideal disc meter to a survey with a different key.
     if (o.cameraPreset==='ideal_space' && !o.tonemapMode && o.meteringMode==='whole_frame') {
@@ -241,6 +246,7 @@ export function compile(g:Graph) {
       }
     }
     route(o);
+    session.syncInstrument();
   }
   return {passes,route,install};
 }
