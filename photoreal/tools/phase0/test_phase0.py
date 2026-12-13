@@ -10,6 +10,23 @@ from windows import BRICKS
 
 
 class Protocol(unittest.TestCase):
+    def test_stellar_profile(self):
+        from stellar import profile
+
+        # Tilted exponential with a known scale length and a two-arm signal.
+        y, x = np.indices((321, 321)) - 160
+        u, v = y / 40, -x / 24
+        light = np.exp(-np.hypot(u, v))
+        job = dict(size=321, params={"kpcPerUnit": 8}, kpc_px=.11,
+                   pa=90, axis_ratio=.6, scale=.262)
+        flat = profile(np.stack([light] * 3), job)
+        self.assertAlmostEqual(flat[5] - flat[1], 5 * np.log10(np.e), delta=.03)
+        arm = np.cos(2 * np.arctan2(v, u)) > 0
+        bands = np.stack([light * (1 + a * arm) for a in (.4, 1, 2)])
+        result = profile(bands, job)
+        np.testing.assert_allclose(result[7:10], [3, 2, 1.4], rtol=.06)
+        self.assertLess(result[10], result[11])
+
     def test_replay(self):
         base = frozen("baseline")
         self.assertTrue(base["tip"].startswith("0718d2d"))

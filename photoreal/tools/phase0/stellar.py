@@ -1,0 +1,151 @@
+"""Compare two capture.mjs directories on the same Legacy spiral subsample.
+
+Use the listed gallery indices in order in jobs.json for prepare.py and both
+captures. Pass the directory with prepare.py and exposures.py outputs first,
+then the before and after capture directories. No per-frame display gains.
+"""
+
+from pathlib import Path
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import gaussian_filter
+
+from replay import background, digest, frozen, match, observe, picture, source
+
+INDICES = [9, 107, 84, 99, 56, 66, 88, 89, 18, 38, 15, 28]
+
+
+def profile(f, j):
+    # Frozen jobs already convert the catalogue PA to the detector frame.
+    # A moment-based PA can instead lock onto the bar in face-on fields.
+    n = j["size"]
+    h = 0.55 * j["params"]["kpcPerUnit"] / j["kpc_px"]
+    y, x = np.indices((n, n)) - (n - 1) / 2
+    z, r, g = gaussian_filter(f, (0, 0.055 * h, 0.055 * h))
+    pa = np.deg2rad(j["pa"])
+    uv = (x + 1j * y) * np.exp(-1j * pa)
+    radius = np.hypot(uv.real, uv.imag / j["axis_ratio"]) / h
+    mu, contrasts, colours, outer = [], [], [], []
+    for t in np.arange(0.5, 3.6, 0.125):
+        ann = abs(radius - t) < 0.0625
+        mu.append(22.5 - 2.5 * np.log10(max(1e-9, np.median(r[ann]) / j["scale"] ** 2)))
+        if t >= 1.5:
+            lo, hi = np.percentile(r[ann], [25, 75])
+            # Same r-selected quartiles for all bands. Exclude sky-dominated bins.
+            a, b = [
+                np.array([np.median(c[m]) for c in (g, r, z)])
+                for m in (ann & (r >= hi), ann & (r <= lo))
+            ]
+            if np.all(b > 0) and np.all(a > 0):
+                if t >= 2.25:  # beyond the 1.18 scene-unit barred preset
+                    outer.append(a / b)
+                if t <= 3:
+                    contrasts.append(a / b)
+                    colours.append(-2.5 * np.log10([a[0] / a[1], b[0] / b[1]]))
+    bright = r >= np.percentile(r, 99)
+    return [
+        *mu[::4],
+        *np.median(contrasts, axis=0),
+        *np.median(colours, axis=0),
+        np.median((z - g)[bright] / (z + r + g)[bright]),
+        *np.median(outer, axis=0),
+    ]
+
+
+def colour(f):
+    _, r, g = gaussian_filter(f, (0, 2, 2))
+    c = np.clip(-2.5 * np.log10(g.clip(1e-8) / r.clip(1e-8)), 0, 1)
+    rgb = np.stack([c, 0.5 + 0.4 * (1 - abs(2 * c - 1)), 1 - c], axis=-1)
+    sky = r[:8]
+    rgb[r < 5 * 1.4826 * np.median(abs(sky - np.median(sky)))] = 0
+    return Image.fromarray((255 * rgb).astype("uint8"))
+
+
+def compare(folder, before, after):
+    visits = [dict(np.load(folder / f"{b}.npz")) for b in "zrg"]
+    jobs = frozen("gallery")
+    sheets = [Image.new("RGB", (1050, 4 * 375)) for _ in range(2)]
+    rows = []
+    for i, idx in enumerate(INDICES):
+        j = jobs[idx]
+        real = np.load(folder / f"ref{i}.npy")
+        assert digest(real) == j["sha256"]
+        bg = background(folder, j)
+        for mode in (0, 1):
+            meta = j["captures"][mode]
+            images = [real]
+            for p in (before, after):
+                images.append(
+                    np.stack(
+                        [
+                            observe(
+                                b,
+                                visits[k],
+                                meta["seconds"][k],
+                                meta["stack"],
+                                [meta["seed"], k],
+                                j["scale"],
+                            )
+                            for k, b in enumerate(source(p, i, j, mode))
+                        ]
+                    )
+                )
+            frames = match(images, j, bg)
+            for k, f in enumerate(frames):
+                rows.append([idx, mode, k, *profile(f, j)])
+                if i < 4 and mode == 1:
+                    for sheet, img in zip(sheets, [picture(f, j), colour(f)]):
+                        x, y = k * 350, i * 375
+                        sheet.paste(
+                            img.resize((350, 350), Image.Resampling.LANCZOS),
+                            (x, y + 25),
+                        )
+                        ImageDraw.Draw(sheet).text(
+                            (x + 8, y + 5),
+                            j["name"] + "   " + ["Legacy", "Before", "After"][k],
+                            fill="white",
+                        )
+    for sheet, name in zip(sheets, ["legacy", "gr"]):
+        sheet.save(after / (name + ".png"))
+    np.savetxt(
+        after / "profiles.csv",
+        rows,
+        delimiter=",",
+        fmt="%.5f",
+        header="index,mode,column,mu0.5,mu1,mu1.5,mu2,mu2.5,mu3,mu3.5,g,r,z,arm_gr,inter_gr,bright_zg,outer_g,outer_r,outer_z",
+    )
+    data = np.array(rows).reshape(-1, 2, 3, len(rows[0]))[:, :, :, 3:]
+    print(np.median(data, axis=0).round(3))
+    radial_profiles(data, after)
+
+
+def radial_profiles(data, after):
+    # Salo et al. 2015 Table 7 (VizieR J/ApJS/219/4). The fitted exponential
+    # components have different scale lengths. Use each system's outer h
+    # and compare only slopes, never absolute optical and IR magnitudes.
+    discs = {
+        "NGC 1097": [(81.90, 20.813)],
+        "NGC 4254": [(13.76, 18.837), (39.16, 19.520)],
+    }
+    x = np.arange(0.5, 3.6, 0.5)
+    curves = {}
+    for name, parts in discs.items():
+        radius = x * parts[-1][0]
+        light = sum(10 ** (-0.4 * mu) * np.exp(-radius / h) for h, mu in parts)
+        curves[name] = -2.5 * np.log10(light / light[1])
+    for col, name in enumerate(["Legacy", "Before", "After"]):
+        mu = data[:, 1, col, :7]
+        curves[name] = np.median(mu - mu[:, 1:2], axis=0)
+    np.savetxt(
+        after / "radial.csv",
+        np.column_stack([x, *curves.values()]),
+        delimiter=",",
+        fmt="%.4f",
+        header="R/h," + ",".join(curves),
+    )
+
+
+if __name__ == "__main__":
+    compare(*map(Path, sys.argv[1:]))

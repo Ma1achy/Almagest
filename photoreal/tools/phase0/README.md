@@ -29,3 +29,25 @@ The sky endpoint uses a σ=2 pixel high-pass, MAD scale, lag-1, two-sided 5σ ta
 Legacy Surveys imaging credit D. Lang (Perimeter Institute) and the [Legacy Surveys collaboration](https://www.legacysurvey.org/acknowledgment/). See gallery.json.gz for per-source credits and licence terms.
 
 The independent sky tile gets one further Lanczos-3 transfer for viewer-grid hosts. Its subpixel phase is drawn uniformly from a stable SGA seed and shared across bands. It is an approximation to a tangent-plane mapping over a small field. Native brick hosts bypass that step. The real-vs-real classifier uses the four peripheral corners, subject to at least half the pixels surviving source masks, before common PSF or depth matching. It can detect different depths, pointings or reductions even after the galaxy is excluded. [Archived post-intervention pairs](results/after.json.gz) support a CPU replay of scores without any image files.
+
+## Paired stellar structure check
+
+`stellar.py` compares two builds on six spiral and six barred Legacy jobs. This is a development subset. The same twelve jobs determine the settings and the reported measurements. Start with the exposure products from run.sh. For the reference directory and each of the two capture directories, write jobs.json from the frozen gallery in the order given by stellar.INDICES. Use prepare.py on the reference directory and capture.mjs on each build as above. Then run `python3 stellar.py reference before after` from this directory. The output files go in the after directory.
+
+* Both builds receive the same measured sky and detector seeds, then share a PSF and noise envelope with the reference in each mode. The two synthetic slots in match.py now represent builds at a fixed physics mode. Legacy and g−r sheets show the physics-on mode. The colour scale runs from blue at 0 to red at 1 mag. Black masks low r signal.
+* profiles.csv records gallery index, mode (0 off, 1 on), column (0 real, 1 before, 2 after), r surface brightness in AB mag/arcsec² and contrast in g, r and z. Use the frozen PA, axis ratio and the same 0.55 scene-unit ruler h for all three images. Smooth by 0.055 h and compare the medians of the brightest and faintest r quartiles in annuli of width 0.125 h. Report the median over 1.5–3 h and separately 2.25–3.5 h to avoid the long preset bar. This proxy includes dust, knots and projected contaminants. It does not identify physical arm boundaries. The g−r colours use the same quartiles. bright_zg is the median normalized z minus g in the brightest r percentile after smoothing.
+* radial.csv subtracts each profile's value at h before taking the sample median. Compare these shapes with the exponential terms in [Salo et al. 2015, Table 7](https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=J/ApJS/219/4/table7) for NGC 1097 and NGC 4254. The S⁴G values describe 3.6 μm disc fits using each object's outer scale length. The Legacy profiles include all optical components.
+
+### Round 2 calibration against 6fb3688
+
+With physics enabled, the median r surface brightness at h changed from 22.13 to 21.67 AB mag/arcsec², compared with 21.50 for Legacy. At 2 h it remained faint at 22.87 versus 22.40. From h to 3 h the median decline changed from 1.94 to 2.27 mag, compared with 2.28 for Legacy and 2.17 and 2.45 for the NGC 1097 and NGC 4254 disc fits.
+
+| Median over 1.5–3 h | Before | After | Legacy |
+|---|---:|---:|---:|
+| g contrast | 5.52 | 3.63 | 1.88 |
+| r contrast | 3.86 | 3.09 | 1.83 |
+| z contrast | 3.00 | 2.64 | 1.85 |
+| Arm g−r | 0.28 | 0.37 | 0.61 |
+| Interarm g−r | 0.66 | 0.61 | 0.67 |
+
+The cores and inner arms blend more smoothly. Blue outer arcs still look too coherent, especially in the two-arm presets. At bar strength 0.6, 15.1% of the barred preset's intrinsic r luminosity is in the bar, up from 6.8%. At 0.92 this rises to 20.7%. NGC 1097 has a fitted 19.8% bar fraction in S⁴G. Intrinsic optical fractions and fitted infrared fractions are only comparable in scale.

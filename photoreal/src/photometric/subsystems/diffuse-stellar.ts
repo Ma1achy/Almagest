@@ -7,6 +7,8 @@ import { SplatArchetype, SplatComponent } from '../types';
 import {
   BAR_TIP_R,
   barHook,
+  barTipRadius,
+  spiralArmAngleAtR,
   barHookDeriv,
   boxMullerF32,
   evalBarSweptGap,
@@ -472,8 +474,9 @@ export function emitDiffuseStellarSubsystem(
     innerRing * smoothstep01(.05, .38, barVal) * smoothstep01(.05, .45, innerRing));
   const nuclearRing = p.nuclearRing ?? 0;
   const ringVal = Math.min(1, innerRing + .54 * outerRing + .15 * nuclearRing);
-  const rawBar = barVal * 0.24 * (1.0 - rawBulge) * barSuppression;
-  const rawRing = ringVal * 0.15 * (1.0 - rawBulge) * barSuppression;
+  // Fraction of the remaining diffuse disc, including trapped stars.
+  const rawBar = barVal * (.37 - .10 * barVal) * barSuppression;
+  const rawRing = ringVal * 0.062 * (1.0 - rawBulge) * barSuppression;
   const wBulge = bulgeShare;
   const wHalo = hostShare * rawHalo;
   const wBar = hostShare * (1 - rawHalo) * rawBar;
@@ -624,7 +627,7 @@ export function emitDiffuseStellarSubsystem(
       const x2Unquenched = 1.0 - smoothstep01(0.05, 0.30, qRad);
 
       let wMaxSum = 0.0;
-      const fAnsae = 1.45 * barVal * (0.5 + 0.5 * rawBulge);
+      const fAnsae = 1.35 * barVal * (0.5 + 0.5 * rawBulge);
       const coords = new Float32Array(nBarActive * 11);
 
       for (let i = 0; i < nBarActive; i++) {
@@ -675,7 +678,7 @@ export function emitDiffuseStellarSubsystem(
           const hookLocal = chi * Math.sign(u || 1) * barHook(au) * bLen;
           const hookSlope = chi * barHookDeriv(au);
           const lx = u * bLen;
-          const barHalfWidth = bLen * 0.135 * (1.0 - 0.40 * au * au);
+          const barHalfWidth = bLen * 0.108 * (1.0 - 0.40 * au * au);
           const ly = gLat * barHalfWidth + hookLocal;
 
           const xBuckle = au / 0.46;
@@ -699,8 +702,8 @@ export function emitDiffuseStellarSubsystem(
             uMode > 0.85
               ? 8.78 + 0.52 * uJit
               : au > 0.80
-                ? 9.18 + (uJit - 0.5) * 0.4
-                : 9.82 + (uJit - 0.5) * 0.22;
+                ? 9.40 + (uJit - 0.5) * 0.32
+                : 9.62 + (uJit - 0.5) * 0.22;
 
           coords[o + 0] = x;
           coords[o + 1] = y;
@@ -852,14 +855,9 @@ export function emitDiffuseStellarSubsystem(
 
   // 5. Pour-Imani (2016) Dual-Population Thin + Thick Exponential Stellar Disc + Buta Bar-Swept Cavity!
   if (nDisc > 0 && wDisc > 1e-6) {
-    // First angular moment of a periodic Gaussian ridge. Integrating the
-    // approximate covering factor avoids a 32x48 response grid (and its
-    // discontinuous radial bins). The realised quadrature closes below.
     const aStr = Math.min(Math.max(p.armStrength, 0), 1) * smoothstep01(0, 1, p.arms);
-    const covering = Math.min(2, p.arms) / Math.sqrt(2 * Math.PI);
-    const youngMean = 1 - .72 * aStr + aStr * 2.75 * (.15 + .42 * p.armWidth) * covering;
-    const oldMean = 1 - .46 * aStr + aStr * 1.42 * (.30 + .46 * p.armWidth) * covering;
-
+    const rotation = randF32(seed, STREAM_PHOTO_VARIATION, 57, 0);
+    const offset = randF32(seed, STREAM_PHOTO_VARIATION, 57, 1);
     const dWeights = new Float64Array(nDisc);
     const dRec = new Float32Array(nDisc * 12);
     let dWSum = 0, thinMass = 0, thickMass = 0;
@@ -883,18 +881,63 @@ export function emitDiffuseStellarSubsystem(
     const lowMass = 1 / (1 + (light.stellarMass / 1e10) ** .68);
     const thickLight = .065 + .21 * lowMass;
     const breakRadius = 2.55 + 1.25 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0);
-    const slope = p.discBreak ?? .65 * Math.sin(seed * 1.33);
+    const slope = p.discBreak ?? .36 * Math.sin(seed * 1.33);
     const densScale = Math.pow(Math.max(nDisc, 256) / 4400, -0.24);
     const mScale = p.arms > 2 ? 2.0 / Math.sqrt(p.arms * 2) : 1.0;
 
+    const armCount = Math.max(1, Math.min(ctx.armsEff, p.arms));
+    const whole = Math.floor(armCount);
+    const blend = smoothstep01(whole, whole + 1, armCount);
+    const start = .24 + ctx.wBar * (barTipRadius(ctx) - .24);
+    const wave = p.scaffoldOnly ? 0 : aStr;
+    const focus = smoothstep01(0, .45, wave);
     for (let i = 0; i < nDisc; i++) {
       const id = ID_DISC + i;
       const isThick = !isPureIrregular && i % 5 === 0;
       const u1 = Math.max(randF32(seed, STREAM_PHOTO_STELLAR, id, 0), 1e-6);
       const u2 = Math.max(randF32(seed, STREAM_PHOTO_STELLAR, id, 1), 1e-6);
-      const hR = isThick ? 1.18 : 1.0;
-      let r = Math.min(-(Math.log(u1) + Math.log(u2)) * SCENE_RD * hR, 4.75);
-      let phi = 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_STELLAR, id, 2);
+      // A randomly shifted low-discrepancy sequence covers the smooth
+      // exponential without shot-noise holes. Invert (1+x) exp(-x) = 1-u
+      // in log space. The sequence is independent of the live pool size.
+      const u = (offset + i * .7548776662466927) % 1;
+      const t = Math.max(1e-10, -Math.log(1 - .998 * u));
+      let radius = t + Math.sqrt(2 * t);
+      for (let j = 0; j < 3; ++j) radius -= (radius - Math.log1p(radius) - t) * (1 + radius) / radius;
+      let r = radius * SCENE_RD * (isThick ? 1.12 : .88);
+      let phi = 2 * Math.PI * ((rotation + i * .5698402909980532) % 1);
+
+      // Importance sample narrow features directly. One fixed substream
+      // traces the wave and another follows independently sheared short
+      // arcs. Fade their light, never reassign an ID on a flocc edit.
+      const segment = !isPureIrregular && i % 5 === 1 && wave > 0;
+      let segmentWeight = 0, segmentPitch = ctx.tanPitch, width = 1;
+      if (segment) {
+        const originalR = r, originalPhi = phi;
+        const scatter = boxMullerF32(u1, u2);
+        if (i % 10 === 1) {
+          const arc = ctx.flocWavelets[Math.floor(i / 10) % ctx.flocWavelets.length]!;
+          const along = (u - .5) * 3 * arc.dPhiHalf;
+          segmentPitch = arc.tanPitchLocal;
+          phi = arc.phi0 + along;
+          r = arc.r0 * Math.exp(ctx.winding * along * segmentPitch + .055 * scatter);
+          segmentWeight = (.04 + 1.9 * ctx.wFlocc) * arc.amp * r * Math.exp(1.65 - r / SCENE_RD);
+        } else {
+          r = start + .38 * radius;
+          const pick = randF32(seed, STREAM_PHOTO_STELLAR, id, 7);
+          const k = Math.floor(pick * whole);
+          const angle = spiralArmAngleAtR(ctx, k, r);
+          const other = blend ? Math.floor(pick * (whole + 1)) : k;
+          const next = other === k ? angle : spiralArmAngleAtR(ctx, other, r);
+          const phase = (1 - blend) * ctx.arms[k]!.beat + blend * ctx.arms[other]!.beat;
+          width = 1 + .36 * Math.sin(8 * r + phase);
+          phi = angle + blend * (next - angle) + scatter * width * (.12 + .48 * p.armWidth);
+          segmentPitch *= (1 - blend) * ctx.arms[k]!.pitchMult + blend * ctx.arms[other]!.pitchMult;
+          segmentWeight = .32 * (1 - ctx.wFlocc) * (1.28 + .62 * Math.sin(9*r + phase)
+            + .52 * Math.sin(17*r - 2*phase));
+        }
+        r = originalR + focus * (r - originalR);
+        phi = originalPhi + focus * (phi - originalPhi);
+      }
 
       if (lop > 1e-3) {
         r *= 1.0 + lop * 0.42 * Math.tanh(r) * Math.cos(phi - 0.6);
@@ -923,8 +966,8 @@ export function emitDiffuseStellarSubsystem(
       }
 
       const sp =
-        isThick || isPureIrregular
-          ? { ridge: 0, spurRidge: 0, nearestArm: 0, tangentAngle: phi + ctx.winding * Math.PI * 0.5 }
+        segment || isThick || isPureIrregular
+          ? { ridge: segment ? .68 * focus : 0, spurRidge: 0, nearestArm: 0, tangentAngle: phi + ctx.winding * (Math.PI * .5 - (segment ? Math.atan(segmentPitch) : 0)) }
           : evalSpiralResponse(ctx, r, phi, 0);
       const uPop = randF32(seed, STREAM_PHOTO_STELLAR, id, 5);
       const armBoost = isThick ? 0 : Math.min(sp.ridge + 0.5 * sp.spurRidge, 1.0) * aStr;
@@ -953,7 +996,8 @@ export function emitDiffuseStellarSubsystem(
       }
 
       // Buta (2017) bar-swept kidney-bean cavity evacuation & age quenching beside the bar shaft!
-      const barGap = isThick || isPureIrregular ? 1.0 : evalBarSweptGap(ctx, x, y);
+      // Old phase-mixed stars partially fill the star formation desert.
+      const barGap = isThick || isPureIrregular ? 1 : .78 + .22 * evalBarSweptGap(ctx, x, y);
       if (barGap < 0.99) {
         logAge = Math.min(10.05, logAge + 0.36 * (1.0 - barGap));
       }
@@ -978,29 +1022,29 @@ export function emitDiffuseStellarSubsystem(
         }
       }
 
-      // Pour-Imani (2016) dual spiral wave: broad symmetric NIR potential well for >500 Myr stars,
-      // narrow shock-compressed ridge for young stars!
-
-      let normW = 1.0;
-      if (!isThick && !isPureIrregular) {
-        const wYoungPop = 1.0 - smoothstep01(8.15, 8.95, logAge);
+      // Mix the old density wave with shorter-lived, sheared segments.
+      // The same local compression changes the width and the SSP age.
+      const armNarrow = armBoost;
+      let normW = 1;
+      if (segment) {
+        normW = barGap * (1 - focus + wave * segmentWeight);
+      } else if (!isThick && !isPureIrregular) {
         const pot = evalSpiralPotentialResponse(ctx, r, phi);
-        const youngW =
-          (1.0 - 0.72 * aStr + aStr * (2.75 * sp.ridge + 0.80 * sp.spurRidge)) /
-          youngMean;
-        const oldW =
-          (1.0 - 0.46 * aStr + aStr * (1.42 * pot)) / oldMean;
-        normW = (wYoungPop * youngW + (1.0 - wYoungPop) * oldW) * barGap;
+        const packet = .72 + .28 * Math.sin(12*r + 3*phi + seed);
+        const young = 1 - smoothstep01(8.35, 9.45, logAge);
+        const ridge = sp.ridge * packet + 1.25 * sp.spurRidge;
+        normW = barGap * (1 + aStr * (.24 * pot +
+          (.28 + .42 * young + 1.3 * ctx.wFlocc) * ridge));
       }
 
-      // Continuous sy narrowing along spiral ridges (ZERO sp.ridge > 0.35 jump!)
-      const armNarrow = isThick ? 0.0 : aStr * sp.ridge;
-      const sx = Math.min(Math.max((0.095 + 0.056 * r) * densScale, 0.034), 0.36);
-      const syBase = (0.088 + 0.052 * r) * (1.0 - 0.44 * armNarrow);
-      const sy = Math.min(Math.max(syBase * densScale * mScale, 0.025), 0.32);
+      const f = segment ? focus : 0;
+      const sx = f * (.099 + .065 * r) + (1 - f) * Math.min((.082 + .058 * r) * densScale, .36);
+      const syBase = (.074 + .055 * r) * (1 - .30 * armNarrow);
+      const sy = f * width * (.044 + .027 * r) +
+        (1 - f) * Math.min(Math.max(syBase * densScale * mScale, .025), .32);
       const sz = Math.max(zThick * 0.76, 0.015);
 
-      const edge = Math.max(0, r / SCENE_RD - breakRadius);
+      const edge = Math.max(0, Math.min(9, r / SCENE_RD) - breakRadius);
       normW *= (isThick ? 5 * thickLight : 1.25 * (1 - thickLight)) *
         Math.exp(-slope * edge * edge / (.26 + edge));
       const ml = stellarML(logAge, logZ);

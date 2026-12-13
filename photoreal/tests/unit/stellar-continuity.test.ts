@@ -85,3 +85,20 @@ it('crossfades adjacent periodic forces at half an arm', () => {
   expect(force(2.5)).toBeCloseTo((force(2) + force(3)) / 2, 8);
   expect(force(2.5, .57 + Math.PI * 2)).toBeCloseTo(force(2.5), 8);
 });
+
+it('keeps the bar visible and the diffuse disc dominant in intrinsic r light', () => {
+  for (const bar of [.6, .92]) {
+    const p = { ...PRESETS.barred, bar, enableFractalDust: false };
+    const points = catalogue(p);
+    function share(component: number) {
+      let light = 0;
+      for (const [key, point] of points) {
+        if (Math.floor(key / 1e7) === component) light += point[3]!;
+      }
+      return light / p.intrinsicLum1e6LsunR;
+    }
+    expect(share(SplatComponent.BAR)).toBeGreaterThan(.1);
+    expect(share(SplatComponent.BAR)).toBeLessThan(.3);
+    expect(share(SplatComponent.DISC)).toBeGreaterThan(.5);
+  }
+});

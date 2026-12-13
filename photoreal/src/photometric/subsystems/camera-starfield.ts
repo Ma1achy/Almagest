@@ -46,7 +46,6 @@ import {
   evalSpiralResponse,
   evalTngStellarPopulation,
   quatFromTangentAndNormal,
-  sampleSfComplexHub,
   smoothstep01,
   spiralArmAngleAtR,
   tierBudgets,
@@ -544,6 +543,13 @@ function generateBaseStars(
   // light comes from the remaining disc or extended halo population.
   const time = p.stellarTimeMyr ?? 0;
   const births = ctx.anchors.filter(a => a.kind === 1);
+  // Many stars share a birth site. Only their individual age and offsets
+  // vary, so evaluate the rotation curve just once per site.
+  const hubs = ctx.sfComplexes.map(hub => ({
+    ...hub,
+    drift: evalSpiralKinematics(ctx, hub.rShock).driftPerUnitTime,
+    cos: Math.cos(hub.tangentAngle), sin: Math.sin(hub.tangentAngle),
+  }));
   const scratch = ensureBaseStarScratch(nStars);
   let wSum = 0;
 
@@ -680,10 +686,9 @@ function generateBaseStars(
           const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
           if (i % 100 < 44 && ctx.sfComplexes.length > 0) {
             // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
-            const hub = sampleSfComplexHub(ctx, u1)!;
-            const kin = evalSpiralKinematics(ctx, hub.rShock);
+            const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
             const tMyr = cohort.ageMyr;
-            const phiHub = hub.phiShock + kin.driftPerUnitTime * (0.22 + tMyr * 0.032);
+            const phiHub = hub.phiShock + hub.drift * (0.22 + tMyr * 0.032);
             const birth = ctx.gas && births.length ? births[i % births.length] : undefined;
             const hx = birth?.x ?? hub.rShock * Math.cos(phiHub);
             const hy = birth?.y ?? hub.rShock * Math.sin(phiHub);
@@ -693,8 +698,8 @@ function generateBaseStars(
               2.8 * hub.radius,
             );
             const ageDisp = 0.0028 * Math.pow(tMyr, 0.85);
-            const ctH = Math.cos(hub.tangentAngle);
-            const stH = Math.sin(hub.tangentAngle);
+            const ctH = hub.cos;
+            const stH = hub.sin;
             const dPar = rLoc * Math.cos(2.0 * Math.PI * u3) * 1.55 + g1 * (hub.radius * 0.25 + ageDisp);
             const dPerp = rLoc * Math.sin(2.0 * Math.PI * u3) * 0.70 + g2 * (hub.radius * 0.20 + ageDisp);
             const tx = hx + ctH * dPar - stH * dPerp;
@@ -715,7 +720,7 @@ function generateBaseStars(
             const kin = evalSpiralKinematics(ctx, r);
             const tMyr = cohort.ageMyr;
             const phaseTarget = kin.dustPhaseRad + kin.driftPerUnitTime * (0.24 + tMyr * 0.03);
-            const scatter = ((0.048 + 0.125 * p.flocc) / Math.max(m * .5, 1)) * (1.7 - 0.7 * aBlend);
+            const scatter = ((0.15 + 0.35 * p.flocc) / Math.max(m * .5, 1)) * (1.7 - 0.7 * aBlend);
             const phiArm = spiralArmAngleAtR(ctx, armK, r, phaseTarget) + g1 * scatter;
             const next = floor === m ? phiArm :
               spiralArmAngleAtR(ctx, Math.floor(u0 * (floor+1)), r, phaseTarget) + g1 * scatter;

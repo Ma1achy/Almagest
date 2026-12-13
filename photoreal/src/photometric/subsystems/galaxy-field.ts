@@ -29,6 +29,7 @@ export interface SpurVariation {
   amp: number;
   meanderPhase: number;
   launch?: number;
+  kinematics?: ReturnType<typeof evalSpiralKinematics>;
 }
 
 /** Major outer-disc spiral arm bifurcation / branch (M51 / M74 / M101 secondary arm forks). */
@@ -454,7 +455,11 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
 
   // Store launch phases once rather than evaluating the same packets
   // thousands of times in the stellar, dust and nebular response kernels.
-  for (const sp of spurs) sp.launch = spiralArmAngleAtR(ctxObj, sp.armIdx, sp.r0);
+  // Launch conditions are shared by every sample along this feather.
+  for (const sp of spurs) {
+    sp.launch = spiralArmAngleAtR(ctxObj, sp.armIdx, sp.r0);
+    sp.kinematics = evalSpiralKinematics(ctxObj, sp.r0);
+  }
   for (const br of armBranches) br.forkPhase = spiralArmAngleAtR(ctxObj, br.parentArmIdx, br.rFork);
 
   if (!params.scaffoldOnly) {
@@ -692,7 +697,7 @@ export function evalSpurPoint(
 ): { r: number; phi: number; x: number; y: number; tangentAngle: number } {
   const sp = ctx.spurs[spurIdx % Math.max(1, ctx.spurs.length)]!;
   const s = Math.min(Math.max(sFrac, 0.0), 1.0);
-  const kin0 = evalSpiralKinematics(ctx, sp.r0);
+  const kin0 = sp.kinematics ?? evalSpiralKinematics(ctx, sp.r0);
   const dirSgn = Math.tanh(8 * kin0.deltaOmega / kin0.omega);
   const r = Math.max(0.12, sp.r0 + dirSgn * s * sp.length);
   const phiBase = (sp.launch ?? spiralArmAngleAtR(ctx, sp.armIdx, sp.r0)) + kin0.dustPhaseRad + extraPhaseRad;
