@@ -5,7 +5,8 @@ import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../physics/units';
 import { TIERS } from '../generated/config';
 import defaults from '../procedural_defaults.json';
 import { randF32 } from '../../rosse-core/rng';
-import { STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
+import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
+import { params as gasPriors } from '../physics/data/params';
 import type { ProceduralGalaxyParams, QualityTierId } from '../types';
 
 export interface ArmVariation {
@@ -174,6 +175,8 @@ export interface GalaxyStructureContext {
   flocWavelets: FlocWavelet[];
   sfComplexes: SfComplexHub[];
   superbubbles: SuperbubbleCavity[];
+  /** Corrugation of the gas layer and the stars born from it (evalCorrugationZ). Plain data for the worker. */
+  corrugation: Corrugation;
   anchors: ClusterNebulaAnchor[];
 }
 
@@ -457,6 +460,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     flocWavelets,
     sfComplexes: [],
     superbubbles: [],
+    // Only gas-backed discs have a cold layer to corrugate.
+    corrugation: corrugation(seed, model.profiles ? gasPriors.corrugationPc : 0, gasPriors.corrugationKpc),
     anchors: [],
   };
 
@@ -673,6 +678,43 @@ export function evalBarSweptGap(ctx: GalaxyStructureContext, x: number, y: numbe
 }
 
 /** 3D integral-sign outer disc S-warp z_warp(R, phi) in scene units (van der Kruit & Searle / NGC 4013). */
+// The mid-plane of the cold ISM is corrugated on kpc scales by tens to
+// hundreds of pc (the Radcliffe Wave, which carries the gas and the young
+// stars born in it together; HI corrugations in edge-on discs). Eight
+// plane waves with stratified directions and log-uniform wavelengths
+// within a factor of two of `kpc`, summing to an rms of `pcRms`.
+// Continuous in both parameters and in position.
+export interface Corrugation { amplitudePc: number; waves: number[] }
+export function corrugation(seed: number, pcRms: number, kpc: number): Corrugation {
+  const waves: number[] = [];
+  for (let j = 0; j < 8; j++) {
+    const angle = 2 * Math.PI * (j + randF32(seed, STREAM_PHOTO_DUST, j, 50)) / 8;
+    const k = 2 * Math.PI / (kpc * 2 ** (randF32(seed, STREAM_PHOTO_DUST, j, 51) - .5));
+    waves.push(k * Math.cos(angle), k * Math.sin(angle), 2 * Math.PI * randF32(seed, STREAM_PHOTO_DUST, j, 52));
+  }
+  return { amplitudePc: pcRms * Math.SQRT2 / Math.sqrt(8), waves };
+}
+
+/**
+ * Height of the corrugated gas layer above the warped disc plane, in scene
+ * units. The stiff inner disc (within 0.7-3 kpc) stays flat, so the nuclear
+ * lane stays on the nucleus. Every gas and young component adds this to
+ * evalDiscWarpZ (evalYoungMidplaneZ); old stellar discs do not.
+ */
+export function evalCorrugationZ(ctx: GalaxyStructureContext, x: number, y: number): number {
+  const c = ctx.corrugation;
+  if (!c?.amplitudePc) return 0;
+  const kpc = ctx.units.kpcPerUnit, xk = x * kpc, yk = y * kpc;
+  let sum = 0;
+  for (let j = 0; j < c.waves.length; j += 3) sum += Math.sin(c.waves[j]! * xk + c.waves[j + 1]! * yk + c.waves[j + 2]!);
+  return smoothstep01(.7, 3, Math.hypot(xk, yk)) * c.amplitudePc * sum / (1000 * kpc);
+}
+
+/** Mid-plane of the gas layer and of the stars it forms: the warp plus the corrugation. */
+export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
+  return evalDiscWarpZ(ctx, r, phi) + evalCorrugationZ(ctx, r * Math.cos(phi), r * Math.sin(phi));
+}
+
 export function evalDiscWarpZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
   const wStr = ctx.params.warpStrength ?? 0;
   // Garcia-Ruiz et al. 2002 (astro-ph/0207112), Briggs 1990.

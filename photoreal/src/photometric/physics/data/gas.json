@@ -380,6 +380,41 @@
       "prov": "c",
       "gate": "soft"
     },
+    "alfvenMach": {
+      "value": 1.5,
+      "unit": "1",
+      "source": "Beck 2015 arXiv:1509.04522 (spiral discs: ordered field a few uG against 10 km/s turbulence, so the Alfven Mach number relative to the mean field is of order 1-2); Planck XXXV arXiv:1502.04123 (diffuse ISM near trans-Alfvenic)",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "drivingB": {
+      "value": 0.4,
+      "unit": "1",
+      "source": "Federrath+2010 arXiv:0905.1060 (b = 1/3 solenoidal, 1 compressive; 0.4 for natural mixed driving); MHD_256 Ms 2 gives 0.43 (DESIGN.md section 2.0)",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "fieldStretch": {
+      "value": 2,
+      "unit": "1",
+      "source": "Structure-function ratio perpendicular/parallel to B of 1.8-2.2 at lag 4 in The Well MHD_64 at MA 0.7 (Burkhart+2020 arXiv:2010.11227; DESIGN.md section 2.0), 1.0 at MA 2: the length stretch along B of the sub-Alfvenic regime",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "corrugationPc": {
+      "value": 35,
+      "unit": "pc",
+      "source": "HI corrugation amplitudes 50-100 pc, rms 35-71 pc (Spicker & Feitzinger 1986 A&A 163, 43); Radcliffe Wave peak 160 pc, damped (Alves+2020 arXiv:2001.08748). The low end: 70 pc steepened the Earth-view |b| 2-10 ln-column spectrum to z -3.4 against Planck (ism-reference/sky-earth.json), 35 pc gives -1.5",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "corrugationKpc": {
+      "value": 2,
+      "unit": "kpc",
+      "source": "Alves+2020 arXiv:2001.08748 (Radcliffe Wave mean period about 2 kpc)",
+      "prov": "c",
+      "gate": "soft"
+    },
     "msLimit": {
       "value": 1.7,
       "unit": "1",

@@ -10,7 +10,7 @@ import { resolvedStarFracOf } from './scene/populations';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
-import { size as gasSize, columnMips } from './physics/gas/turbulence';
+import { size as gasSize, columnMips, columnTile } from './physics/gas/turbulence';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -361,12 +361,16 @@ export interface ParityFixtureInput {
  * The raster stage reads tiled transport before extra scattering and sky composition.
  * `emissionNoDust` is the raster with extinction off. `lineHa` is the
  * continuum-subtracted Hα blend (F658N flux density) before attenuation.
+ * `tauVColumn` is `tauV` with ray termination off, for column statistics:
+ * `tauV` stops accumulating once the clearest channel transmits 1.5e-3
+ * (tau_V near 7.7). Each packet's optical depth is still clamped at 18.
  */
-export type LinearSceneStage = LinearTapName | 'tauV' | 'emissionNoDust' | 'lineHa';
+export type LinearSceneStage = LinearTapName | 'tauV' | 'tauVColumn' | 'emissionNoDust' | 'lineHa';
+const isTauStage = (stage: LinearSceneStage) => stage === 'tauV' || stage === 'tauVColumn';
 
 // Taps derived from the raster by obs and LUT changes, not by new passes.
 function linearTapOf(stage: LinearSceneStage): LinearTapName {
-  return stage === 'tauV' || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
+  return isTauStage(stage) || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
 }
 
 export class PhotometricGalaxyRenderer extends RendererOwner {
@@ -419,6 +423,7 @@ export class RenderResources {
   private turb3dView: GPUTextureView | null = null;
   private gasSampler: GPUSampler | null = null;
   private gasNoise: GPUTexture | null = null;
+  private gasColumn: GPUTexture | null = null;
   private turb3dSampler: GPUSampler | null = null;
 
   // Dual-Cascade 96x96x64 3D Extinction Volume + clamp-to-edge trilinear sampler
@@ -731,11 +736,15 @@ export class RenderResources {
     this.turb3dView = this.turb3dTex.createView({ dimension: '3d' });
     if (USE_GAS_FIELD) {
       const size = [gasSize, gasSize, gasSize] as const;
-      const levels = columnMips();
-      this.gasNoise = device.createTexture({ size, dimension: '3d', format: 'rgba16float',
-        mipLevelCount: levels.length, usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-      levels.forEach(({ n, data }, mipLevel) => device.queue.writeTexture({ texture: this.gasNoise!, mipLevel },
-        data, { bytesPerRow: n * 8, rowsPerImage: n }, [n,n,n]));
+      const tile = (levels: ReturnType<typeof columnMips>) => {
+        const texture = device.createTexture({ size, dimension: '3d', format: 'rgba16float',
+          mipLevelCount: levels.length, usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
+        levels.forEach(({ n, data }, mipLevel) => device.queue.writeTexture({ texture, mipLevel },
+          data, { bytesPerRow: n * 8, rowsPerImage: n }, [n,n,n]));
+        return texture;
+      };
+      this.gasNoise = tile(columnMips());
+      this.gasColumn = tile(columnTile());
       this.gasSampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear',
         addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
     }
@@ -1281,6 +1290,7 @@ export class RenderResources {
       ...(USE_GAS_FIELD ? [
         { binding: 14, resource: this.gasNoise!.createView() },
         { binding: 13, resource: this.gasSampler! },
+        { binding: 18, resource: this.gasColumn!.createView() },
       ] : []),
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
@@ -1521,7 +1531,9 @@ export class RenderResources {
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
     // The last word selects display debug output or the mode-2 readback stage.
-    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearTapOf(linearStage)].stageWord : dbgMode >>> 0;
+    // Bit 8 turns off ray termination in the raster for `tauVColumn`.
+    u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearTapOf(linearStage)].stageWord |
+      (linearStage === 'tauVColumn' ? 0x100 : 0) : dbgMode >>> 0;
 
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
@@ -2986,7 +2998,7 @@ export class RenderResources {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
-    if (stage !== 'tauV' && stage !== 'emissionNoDust' && stage !== 'lineHa' &&
+    if (!isTauStage(stage) && stage !== 'emissionNoDust' && stage !== 'lineHa' &&
         stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);
     }
@@ -3088,7 +3100,7 @@ export class RenderResources {
       params.subjectMode !== 'artefact' &&
       needsExtraScattering;
 
-    const linTex = stage === 'tauV' ? null : this.device.createTexture({
+    const linTex = isTauStage(stage) ? null : this.device.createTexture({
       size: [w, h, 1],
       format: 'rgba32float',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,

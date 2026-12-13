@@ -42,6 +42,7 @@ import {
   buildGalaxyStructureContext,
   evalBarSweptGap,
   evalDiscWarpZ,
+  evalCorrugationZ,
   evalSpiralKinematics,
   evalSpiralResponse,
   evalTngStellarPopulation,
@@ -822,6 +823,8 @@ export function generateBaseStars(
         if (comp === SplatComponent.BAR) age = 9.45 + .55 * uHr;
         else if (association) age = 6 + Math.log10(1 + cohort.ageMyr);
         else age = Math.min(baseAge, 8.24 + 1.72 * uHr);
+        // Associations still ride the corrugated gas layer they formed in.
+        if (association && comp !== SplatComponent.BAR) z += evalCorrugationZ(ctx, x, y);
 
         // Physics fix: ICM ram pressure displaces ONLY collisional gas-born young stars (<80 Myr)!
         if (ram > 1e-4 && age < 7.9 && r > 1.02) {

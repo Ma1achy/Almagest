@@ -581,7 +581,7 @@ export class RendererSession {
       const planar = await this.renderer.renderSceneLinearReadback(
         this.params, camSnap, obsSnap, options?.stage, options?.geometryPolicy,
       );
-      if (options?.stage === 'tauV') units.fluxUnit = 'dimensionless';
+      if (options?.stage === 'tauV' || options?.stage === 'tauVColumn') units.fluxUnit = 'dimensionless';
       return { planar, width, height, stage: options?.stage ?? 'scene', ...units };
     } finally {
       this.scriptedRafActive = prevScripted;

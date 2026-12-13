@@ -8,7 +8,7 @@ import { SplatArchetype, SplatComponent } from '../types';
 import {
   barHook,
   boxMullerF32,
-  evalDiscWarpZ,
+  evalYoungMidplaneZ,
   evalSpiralKinematics,
   quatFromTangentAndNormal,
   sampleSfComplexHub,
@@ -381,7 +381,7 @@ export function emitStarClustersSubsystem(
         const dispersion = (.025 + release * (.065 + speed * clock.ageMyr)) / gas.kpcPerUnit;
         x = radius * Math.cos(downstream) + g1 * dispersion;
         y = radius * Math.sin(downstream) + g2 * dispersion;
-        z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .32;
+        z = evalYoungMidplaneZ(ctx, radius, downstream) + g3 * dispersion * .32;
         // Suppress ordinary births in the dynamically hot spheroid.
         // Nuclear rings explicitly restore an inner star-forming population.
         const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
@@ -524,7 +524,7 @@ export function emitStarClustersSubsystem(
           const spread = hub.radius + .0016 * dt;
           x = r * Math.cos(phi) + g1 * spread;
           y = r * Math.sin(phi) + g3 * spread;
-          z = evalDiscWarpZ(ctx, r, phi) + g2 * (.016 + .0004 * dt);
+          z = evalYoungMidplaneZ(ctx, r, phi) + g2 * (.016 + .0004 * dt);
           w = hub.massWeight * evalQuench(r);
           obTang = hub.tangentAngle;
           logZ = Math.max(-1.3, .08 - .11 * r);
@@ -533,7 +533,7 @@ export function emitStarClustersSubsystem(
           const phi = 2 * Math.PI * u2;
           x = r * Math.cos(phi) + 0.28 * (p.lopsidedM1 ?? 0);
           y = r * Math.sin(phi);
-          z = evalDiscWarpZ(ctx, r, phi) + g2 * 0.035;
+          z = evalYoungMidplaneZ(ctx, r, phi) + g2 * 0.035;
           w = (0.5 + 2.2 * Math.pow(u0, 2.4)) * evalQuench(r);
           logZ = -0.15 - 0.80 * (1.0 - smoothstep01(0.02, 0.18, p.bulge)) * (ctx.armsEff === 0 ? 1 : 0);
         }

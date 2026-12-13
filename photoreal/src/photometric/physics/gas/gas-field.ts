@@ -9,7 +9,7 @@ import { leroyPressure } from './pressure';
 import type { GasProfiles } from './profiles';
 import { solveVertical, verticalAt } from './vertical';
 import {
-  buildGalaxyStructureContext, evalSpurPoint, ringSpurs, barDustSpine, evalBarSweptGap, evalDiscWarpZ, evalSpiralKinematics,
+  buildGalaxyStructureContext, evalSpurPoint, ringSpurs, barDustSpine, evalBarSweptGap, evalYoungMidplaneZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
 } from '../../subsystems/galaxy-field';
 
@@ -387,6 +387,32 @@ export function discDustRatio(g: GasProfiles, r: number, dust: number) {
   return prior + mix * (neutral - prior);
 }
 
+// Differential rotation shears turbulent structure until the next eddy
+// turnover replaces it (DESIGN.md R4). A hydrostatic layer has
+// h = sigma / nu_z, so the turnover L_inj / sigma is about 1 / nu_z and the
+// strain is q Omega / nu_z (0.3-0.7 here). Backtracing radius R by
+// turn(R) = integral of dOmega / nu_z rotates the texture by an angle
+// whose radial derivative, R dturn/dR, is that local strain. Sampled at
+// R = maxR (k / 15)^2; the shader interpolates in sqrt(R).
+export const SHEAR_SAMPLES = 16;
+export const eddyStrain = (model: GalaxyPotential, r: number) =>
+  model.sample('gamma', r) * model.sample('omega', r) / model.sample('nuZ', r);
+function shearTable(model: GalaxyPotential, maxR: number) {
+  const turn = new Array<number>(SHEAR_SAMPLES).fill(0), steps = 32;
+  let angle = 0, omega = model.sample('omega', 0);
+  for (let k = 1; k < SHEAR_SAMPLES; k++) {
+    for (let j = 1; j <= steps; j++) {
+      const r = maxR * ((k - 1 + j / steps) / (SHEAR_SAMPLES - 1)) ** 2;
+      const next = model.sample('omega', r);
+      const mid = maxR * ((k - 1 + (j - .5) / steps) / (SHEAR_SAMPLES - 1)) ** 2;
+      angle += (next - omega) / model.sample('nuZ', mid);
+      omega = next;
+    }
+    turn[k] = angle;
+  }
+  return { maxR, turn };
+}
+
 function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructureContext) {
   const { stars, mH2 } = g.masses;
   const ms = 10 ** (p.msSlope * Math.log10(stars) + p.msIntercept);
@@ -405,7 +431,7 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
   // the light pass. Only standalone contexts need the G0 prior. Cloning
   // reads the accessor once and transfers plain arrays to the worker.
   let vertical: ReturnType<typeof solveVertical> | undefined;
-  return { rings, maxR, ep, dustMass, mH2, profiles: g, kpcPerUnit: model.kpcPerUnit,
+  return { rings, maxR, ep, dustMass, mH2, profiles: g, kpcPerUnit: model.kpcPerUnit, shear: shearTable(model, maxR),
     get vertical() { return vertical ??= solveVertical(model, g); },
     set vertical(value: ReturnType<typeof solveVertical>) { vertical = value; },
   };
@@ -463,7 +489,7 @@ function column(t: GasFieldTables, phase: Phase, r: number, phi: number, a = rad
 
 function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: number, z: number, phase?: Phase) {
   const radius = Math.hypot(x, y), r = radius * t.kpcPerUnit, phi = Math.atan2(y, x);
-  const height = Math.abs(z - evalDiscWarpZ(ctx, radius, phi)) * t.kpcPerUnit * 1000;
+  const height = Math.abs(z - evalYoungMidplaneZ(ctx, radius, phi)) * t.kpcPerUnit * 1000;
   const v = verticalAt(t.vertical, r), pair = radialPair(t, r);
   const layer = (k: 'HI' | 'H2') => {
     const f = v[k], u = height / f.step - .5, j = Math.floor(u);

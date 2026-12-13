@@ -188,7 +188,7 @@ def main():
     sky = json.load(open(os.path.join(W.REF, 'sky-earth.json')))
     prov = dict(renderer_commit=sha, computed=str(date.today()),
                 poses='tests/ism-poses.ts; spiral = preset spiral seed 628; Earth = MILKY_WAY_LIKE stand-in on preset barred',
-                readback='renderSceneLinearB64 stages tauV, lineHa, emissionNoDust (GPU readback, no CPU proxy)',
+                readback='renderSceneLinearB64 stages tauVColumn (tau_V, ray termination off), lineHa, emissionNoDust (GPU readback, no CPU proxy)',
                 code='tools/ism-distill/baseline.py')
     with open(os.path.join(W.REF, 'baseline-renders.json'), 'w') as f:
         json.dump(S.to_jsonable(dict(provenance=prov, **r)), f, indent=1)

@@ -6,7 +6,7 @@ import {
   barHook,
   barTipRadius,
   boxMullerF32,
-  evalDiscWarpZ,
+  evalYoungMidplaneZ,
   evalFlocculentResponse,
   evalSpiralKinematics,
   evalSpurPoint,
@@ -458,7 +458,7 @@ export function emitHiiNebulaeSubsystem(
           );
           x = rFl * Math.cos(phi);
           y = rFl * Math.sin(phi);
-          z = evalDiscWarpZ(ctx, rFl, phi) + g2 * 0.018;
+          z = evalYoungMidplaneZ(ctx, rFl, phi) + g2 * 0.018;
           tang = evalFlocculentResponse(ctx, rFl, phi, 0.016).tangentAngle + (uPareto - 0.5) * 0.85;
         } else if (u2 < 0.84 * aBlend && ctx.sfComplexes.length > 0) {
           // 84% drawn from shared Soneira-Peebles Tier-3 GMA Proto-Cluster Hubs with EFF power-law sub-clustering!
@@ -485,7 +485,7 @@ export function emitHiiNebulaeSubsystem(
           const phiBlend = phiDisc + aPos * wrapAnglePi(phiHubPt - phiDisc);
           x = rHubPt * Math.cos(phiBlend);
           y = rHubPt * Math.sin(phiBlend);
-          z = evalDiscWarpZ(ctx, rHubPt, phiBlend) + g2 * 0.017;
+          z = evalYoungMidplaneZ(ctx, rHubPt, phiBlend) + g2 * 0.017;
           tang = hub.tangentAngle + (uPareto - 0.5) * 0.94;
           shockMod = 1.0 - aBlend + aBlend * (0.34 + 0.82 * kin.shockGate);
         } else if (u2 < (0.84 + 0.08) * aBlend && ctx.spurs.length > 0) {
@@ -496,7 +496,7 @@ export function emitHiiNebulaeSubsystem(
           const phi = phiDisc + aPos * wrapAnglePi(pt.phi + g1 * 0.028 - phiDisc);
           x = pt.r * Math.cos(phi);
           y = pt.r * Math.sin(phi);
-          z = evalDiscWarpZ(ctx, pt.r, phi) + g2 * 0.017;
+          z = evalYoungMidplaneZ(ctx, pt.r, phi) + g2 * 0.017;
           tang = pt.tangentAngle + (uPareto - 0.5) * 0.85;
         } else {
           const armK = i % ctx.armsEff;
@@ -510,7 +510,7 @@ export function emitHiiNebulaeSubsystem(
           const phi = phiDisc + aPos * wrapAnglePi(phiTarget + g1 * scatterPhi - phiDisc);
           x = rDraw * Math.cos(phi);
           y = rDraw * Math.sin(phi);
-          z = evalDiscWarpZ(ctx, rDraw, phi) + g2 * 0.018;
+          z = evalYoungMidplaneZ(ctx, rDraw, phi) + g2 * 0.018;
           const pitchLoc = Math.atan(ctx.tanPitch * (ctx.arms[armK]?.pitchMult ?? 1));
           tang = phi + chi * (Math.PI * 0.5 - pitchLoc) + (uPareto - 0.5) * 0.88;
           shockMod = 1.0 - aBlend + aBlend * (0.28 + 0.85 * kin.shockGate);
@@ -546,7 +546,7 @@ export function emitHiiNebulaeSubsystem(
         const phi = 2.0 * Math.PI * u2;
         x = r * Math.cos(phi) + 0.32 * (p.lopsidedM1 ?? 0);
         y = r * Math.sin(phi);
-        z = evalDiscWarpZ(ctx, r, phi) + g2 * 0.024;
+        z = evalYoungMidplaneZ(ctx, r, phi) + g2 * 0.024;
         const irrBoost = Math.max(vdi, p.irregularMode ?? 0);
         size = (0.012 + 0.030 * Math.pow(uPareto, 2.1)) * (1.0 + 0.75 * irrBoost);
         weight = (0.35 + 2.8 * Math.pow(uPareto, 2.8)) * (1.0 + 1.4 * irrBoost) * evalQuench(r);
