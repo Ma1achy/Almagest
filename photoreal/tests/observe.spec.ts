@@ -228,7 +228,8 @@ test('default field contains the HDF population in the linear F606W scene', asyn
   });
   // Metcalfe et al. Table 10. Allow for blending, dust and field variance.
   const expected = result.deg2 * 1313400;
-  expect(expected).toBeCloseTo(585, -1);
+  // The default G2 size law changes the angular area at fixed scene zoom.
+  expect(expected).toBeCloseTo(603, -1);
   expect(result.peaks / expected).toBeGreaterThan(0.8);
   expect(result.peaks / expected).toBeLessThan(1.2);
   expect(result.close).toBeGreaterThan(result.far + 0.1);
@@ -276,12 +277,13 @@ test('Ideal meters through the lens and honours priorities',async({page})=>{
 
 test('Galaxy experimental flags survive Copy permalink and can be disabled independently', async ({page}) => {
   test.setTimeout(240000);
-  const check = async (g1b: boolean, g2: boolean) => {
+  const check = async (g1b: boolean, g2: boolean, initial = false) => {
     await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry);
     await page.locator('[data-panel=galaxy]').click();
     const section = page.locator('[data-section=Experimental]');
     for (const [key, checked] of Object.entries({g1b, g2})) {
-      expect(new URL(page.url()).searchParams.get(key)).toBe(checked ? '1' : null);
+      const value = key === 'g2' ? (initial ? null : checked ? '1' : '0') : g1b ? '1' : null;
+      expect(new URL(page.url()).searchParams.get(key)).toBe(value);
       await expect(section.locator('#field-' + key)).toBeChecked({checked});
     }
   };
@@ -291,8 +293,10 @@ test('Galaxy experimental flags survive Copy permalink and can be disabled indep
     await page.waitForURL(url => url.href !== old);
   };
   await page.goto('/');
-  await check(false, false);
+  await check(false, true, true);
   await page.evaluate(() => window.__galaxyViewer!.setParams({seed: 628}));
+  await toggle('g2');
+  await check(false, false);
   await toggle('g2');
   await check(false, true);
   await toggle('g1b');

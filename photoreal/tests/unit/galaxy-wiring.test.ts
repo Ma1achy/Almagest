@@ -1,3 +1,4 @@
+import { galaxyScale } from '../../src/photometric/scene/units';
 import { expect, it, vi } from 'vitest';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { decodeStateFromHash, encodeStateToHash } from '../../src/photometric/export';
@@ -44,10 +45,19 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   expect(density(2 * SCENE_RD) / density(SCENE_RD)).toBeCloseTo(Math.exp(-1), 9);
   const { units, potential } = build(PRESETS.barred);
   expect(potential!.stars.rd / units.kpcPerUnit).toBeCloseTo(0.55, 10);
-  expect(units.kpcPerUnit).toBeCloseTo(7, 0);
+  // G2 conditions the spin radius on HI size after stellarBudget sets M*.
+  expect(units.kpcPerUnit).toBeCloseTo(4.442411, 5);
+  expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
   const camera = defaultSessionState(512, 512).camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
-    .toContain('7.18, 0.00, 0.00) kpc · 14.36 kpc/s');
+    .toContain('4.44, 0.00, 0.00) kpc · 8.88 kpc/s');
+});
+
+it('retains the G2 size prior or measured ruler when the last gas is removed', () => {
+  for (const kpcPerUnit of [undefined, 6]) {
+    const p = { ...PRESETS.barred, gasFraction: 0, kpcPerUnit };
+    expect(build(p).units.kpcPerUnit).toBeCloseTo(galaxyScale(p), 12);
+  }
 });
 
 it('uses the same frequency tables after transfer to the LOD worker', () => {
@@ -114,7 +124,7 @@ it('starts at swing pitch and migrates an absolute permalink exactly once', () =
 it('derives each progenitor from its share of light and retains the primary frame', () => {
   const p = { ...PRESETS.antennae_merger, nStellar: 1200, nDustEmit: 250, mergerMassRatio: 0.4 };
   const { galaxies } = buildGalaxyScene(p);
-  const models = galaxies.map(g => build(g.spec.params));
+  const models = galaxies.map(g => build(g.spec.params, false));
   expect(models).toHaveLength(2);
   expect(models[0]!.units).not.toEqual(models[1]!.units);
   expect(generateProceduralSplats(p).structureCtx.units).toEqual(models[0]!.units);

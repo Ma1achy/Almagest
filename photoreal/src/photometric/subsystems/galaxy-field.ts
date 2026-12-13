@@ -61,6 +61,7 @@ export interface SfComplexHub {
 
 /** Ragged harmonic supernova/OB-wind cleared ISM superbubble cavity (PHANGS-JWST Lee+23 / Barnes+23). */
 export interface SuperbubbleCavity {
+  parentRank?: number;
   x: number;
   y: number;
   radius: number;
@@ -147,6 +148,7 @@ export interface GalaxyStructureContext {
   // The LOD worker has its own URL. Carry the scene's dust choice with it.
   readonly useDustColumn: boolean;
   gas: AnalyticDiscGas | null;
+  readonly equilibriumGas: boolean;
   readonly warpStart?: number;
   readonly units: { kpcPerUnit: number; m200Solar: number };
   readonly potential: GalaxyPotential | null;
@@ -268,7 +270,7 @@ export function quatFromTangentAndNormal(
   return [qx / qn, qy / qn, qz / qn, qw / qn];
 }
 
-export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isolated = true): GalaxyStructureContext {
+export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isolated = true, patternOnly = false): GalaxyStructureContext {
   const seed = params.seed >>> 0;
   const armsEff = params.unrestricted
     ? Math.max(0, Math.ceil(params.arms))
@@ -425,8 +427,9 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   }
 
   const ctxObj: GalaxyStructureContext = {
-    useDustColumn: USE_D1_DUST || USE_GAS_FIELD || USE_GALAXY_POTENTIAL,
+    useDustColumn: USE_D1_DUST || !!model.profiles || USE_GALAXY_POTENTIAL,
     gas: null,
+    equilibriumGas: !!model.profiles && wEllip < 1,
     ...(model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
     potential,
@@ -462,6 +465,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   }
   for (const br of armBranches) br.forkPhase = spiralArmAngleAtR(ctxObj, br.parentArmIdx, br.rFork);
 
+  if (patternOnly) return ctxObj;
   if (!params.scaffoldOnly) {
     // A seed fixes the material sites. Environment changes their sizes and
     // weights, never the mapping of a given birth ID into the catalogue.
@@ -560,7 +564,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     ctxObj.superbubbles = bubbles;
   }
 
-  if (USE_GAS_FIELD && model.profiles && (wEllip < 1 || params.polarRing)) {
+  if (ctxObj.equilibriumGas && model.profiles) {
+    ctxObj.superbubbles = [];
     ctxObj.gas = new AnalyticDiscGas(model, model.profiles, ctxObj);
   }
   return ctxObj;

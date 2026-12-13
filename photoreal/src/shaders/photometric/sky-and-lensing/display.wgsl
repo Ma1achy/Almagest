@@ -53,6 +53,18 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let trust = sn*sn/(sn*sn+20.*20.);
       signal = mix(expected,signal,trust)*trust;
     }
+    // Exposure sets the luminance scale. The ACS display still needs
+    // the same filter white balance as the fixed-exposure path.
+    if (u_cam_opt.opt0.w>1.5) {
+      signal *= obs.display_weights.xyz;
+      // The fitted external disc key assumes a large surround of empty
+      // sky. For immersed wide fields lift the midtones by one stop.
+      let eye = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+      let local = 1.0 - smoothstep(3.5,6.0,length(eye));
+      if (obs.reserved0.x > .5 && u_cam_opt.exposure.w > 1.5) {
+        signal *= 1.0 + local;
+      }
+    }
     return max(vec3f(0),signal*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
   }
   let w_rgb = obs.display_weights.xyz;

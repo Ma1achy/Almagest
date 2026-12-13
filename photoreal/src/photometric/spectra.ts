@@ -354,7 +354,24 @@ export interface CompiledBandLut {
   luptonQ: number;
 }
 
-const BALMER_RGB = [1.35, 0.03, 0.14] as const;
+// Only the explicit HST display supplement assigns F658N to an RGB
+// channel. Keep the line in red. Science taps integrate each filter.
+// Rest-frame line supplement only. The scrubber's 236 Å cell
+// dilutes Hα relative to ACS F658N. Subtract a local linear baseline
+// and convert the integrated blend to a photon-weighted flux density.
+// T(6563) / integral(T d ln lambda) from HST__ACS_WFC.F658N.csv.
+// Detector taps and custom filter observations retain the normal LUT.
+function displayLine(band: string, z: number) {
+  if (band !== 'hst.acs.f658n') return interpBandZ(band, z).sn;
+  const grid = SED_TABLE.scrubber.wavelength_um;
+  const i = grid.findIndex(x => x >= .65);
+  const width = .5 * Math.log(grid[i + 1]! / grid[i - 1]!);
+  const factor = width * .433927 / .0050488;
+  return SED_TABLE.scrubber.star_neb_delta.map(row => row.map(v =>
+    factor * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
+}
+
+const NARROWBAND_DISPLAY = [1, 0, 0] as const;
 
 /** Build the 331 x vec4<f32> GPU BandLutBuffer matching Python SpectralLibrary.compile_band_lut. */
 export function compileBandLut(obs: ObsState): CompiledBandLut {
@@ -397,7 +414,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
     : 0;
   const haSn =
     halphaWeight > 0 && preset?.halphaBandId
-      ? interpBandZ(preset.halphaBandId, obs.redshiftZ).sn
+      ? displayLine(preset.halphaBandId, obs.redshiftZ)
       : null;
 
   for (let c = 0; c < 3; c++) {
@@ -419,7 +436,7 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
       });
       kExt[c] = wNorm > 1e-8 ? kWeighted / wNorm : 1.0;
 
-      const haMult = BALMER_RGB[c]! * halphaWeight;
+      const haMult = NARROWBAND_DISPLAY[c]! * halphaWeight;
       for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
         for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
           let scSum = 0;
@@ -458,8 +475,8 @@ export function compileBandLut(obs: ObsState): CompiledBandLut {
           : scrubberBandTables(lam, obs.redshiftZ);
       kExt[c] = tab.kExt;
 
-      // Hubble Heritage narrowband H-alpha + Case-B H-beta Balmer excess (R + 4% G + 34% B -> vivid Balmer ruby-rose!)
-      const haMult = BALMER_RGB[c]! * halphaWeight;
+      // Rest-frame narrowband supplement in the red display channel.
+      const haMult = NARROWBAND_DISPLAY[c]! * halphaWeight;
 
       for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
         for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
@@ -547,6 +564,7 @@ export function displaySupplements(obs: ObsState) {
       const tab = band
         ? interpBandZ(term.bandId, obs.redshiftZ)
         : scrubberBandTables(wavelength, obs.redshiftZ);
+      if (narrow && term.nebularDeltaOnly) tab.sn = displayLine(term.bandId, obs.redshiftZ);
       let offset = BAND_LUT_HEADER_VEC4S * 4 + c;
       for (const table of [tab.sc, tab.sn, tab.dd, tab.dp]) {
         for (const row of table)
@@ -569,7 +587,7 @@ export function displaySupplements(obs: ObsState) {
   const bandId = preset?.halphaBandId;
   if (ha > 0 && bandId)
     layer(
-      BALMER_RGB.map((weight) => ({
+      NARROWBAND_DISPLAY.map((weight) => ({
         bandId,
         weight: ha * weight,
         nebularDeltaOnly: true,

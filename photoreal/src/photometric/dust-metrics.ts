@@ -1,3 +1,4 @@
+import { discDustRatio } from './physics/gas/gas-field';
 import {
   cameraScalePx,
   cameraRotationMatrix,
@@ -369,7 +370,6 @@ export function renderMetrics(
 import { params, provenance } from './physics/data/params';
 import { dispersionHI, verticalAt } from './physics/gas/vertical';
 import { fitRmol, line } from './physics/gas/pressure';
-import { dustToGas, oh12 } from './physics/gas/metallicity';
 
 import { mat3ToQuat } from '../rosse-core/camera';
 
@@ -465,7 +465,7 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
   const kk = (r: number) => params.mwHeight * 1000 * Math.exp((r - params.mwRadius) / params.mwScale);
   const profile = Array.from({ length: 101 }, (_, i) => {
     const r = g.r25 * i / 50, v = at(r);
-    return { r, hi: g.sigmaHI(r), h2: g.sigmaH2(r), dg: dustToGas(oh12(g, r), ctx.params.dust),
+    return { r, hi: g.sigmaHI(r), h2: g.sigmaH2(r), dg: discDustRatio(g, r, ctx.params.dust),
       hiPc: v.HI.hwhm, h2Pc: v.H2.hwhm, kk: kk(r) };
   });
   const totalFit = line(profile.slice(10).map(a => [a.r / g.r25, Math.log(a.hi + a.h2)]));

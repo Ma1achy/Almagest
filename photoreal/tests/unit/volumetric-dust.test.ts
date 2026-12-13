@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { sampleDust } from './dust-wgsl';
 import { PRESETS } from '../../src/photometric/procedural';
 import { emitFractalDustSubsystem } from '../../src/photometric/subsystems/fractal-dust';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
+
+// These pre-G2 byte/height oracles describe the explicit g2=0 control.
+vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: false,
+}));
 
 describe('volumetric dust', () => {
   it('undoes whitening for equal physical steps on a rotated 20:1 cloud', () => {

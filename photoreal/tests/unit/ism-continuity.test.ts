@@ -1,0 +1,212 @@
+import { createHash } from 'node:crypto';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { describe, expect, it } from 'vitest';
+import { PRESETS } from '../../src/photometric/generated/config';
+import { buildGalaxyStructureContext as build } from '../../src/photometric/subsystems/galaxy-field';
+import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
+import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
+import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
+import { recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
+import { sfActivityOf } from '../../src/photometric/scene/populations';
+import { defaultCamera } from '../../src/rosse-core/camera';
+import { makeDefaultObs } from '../../src/session/defaults';
+import { compileBandLut } from '../../src/photometric/spectra';
+import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
+import { catalogueMetrics } from '../../src/photometric/dust-metrics';
+
+const p = PRESETS.spiral;
+
+function draw(params: typeof p) {
+  const ctx = build(params);
+  const writer = new SplatBufferWriter(380);
+  const knots: EmitPrimitiveArgs[] = [];
+  writer.emit = s => knots.push(s);
+  emitHiiNebulaeSubsystem(writer, ctx, 380, 100, sfActivityOf(params));
+  const { splats } = emitGasFieldDust(ctx.gas!, 512, 1);
+  return [
+    ...knots.map(s => ({ ...s, id: s.seedId, flux: s.lum1e6Lsun })),
+    ...splats.map((s, id) => ({ ...s, id, flux: s.tau * s.sx * s.sy * 1e4 })),
+  ];
+}
+
+function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {
+  expect(a.length).toBe(b.length);
+  let sum = 0, total = 0, retained = 0;
+  for (const [i, s] of a.entries()) {
+    const t = b[i]!;
+    if (s.id === t.id) retained++;
+    const d = Math.hypot(s.x - t.x, s.y - t.y, s.z - t.z, s.sx - t.sx, s.sy - t.sy, s.sz - t.sz);
+    sum += d * s.flux + .01 * Math.abs(s.flux - t.flux);
+    total += s.flux;
+  }
+  expect(retained).toBe(a.length);
+  return sum / total;
+}
+
+describe('gas-backed catalogue', () => {
+  it('never invents nuclear sources from bar or ring strength', () => {
+    const obs = makeDefaultObs();
+    const { lut } = compileBandLut(obs);
+    function lights(nuclearRing: number) {
+      const params = { ...p, nuclearRing };
+      const ctx = build(params);
+      // Without catalogue anchors even an active ring has no young point sources.
+      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs, lut);
+      return Array.from({ length: u[11]! }, (_, i) => {
+        const k = 40 + i * 8;
+        return Math.hypot(u[k]!, u[k + 1]!);
+      }).filter(r => r > 0 && r < .15).length;
+    }
+    expect(lights(0)).toBe(0);
+    expect(lights(.5)).toBe(0);
+  });
+
+  it('keeps a declining optical dust profile and closes the energy budget', () => {
+    const scene = generateProceduralSplats(p);
+    const { scaleOverRd: scale, tauByQuarterRd: tau } = catalogueMetrics(scene).face;
+    expect(scale).toBeGreaterThan(1);
+    expect(scale).toBeLessThan(4);
+    // Compare the outer optical disc (3.5 Rd) to the first fitted bin.
+    expect(tau[14]!).toBeLessThan(.5 * tau[4]!);
+    expect(scene.emittedIr1e6Lsun / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
+  });
+
+  it('uses case B at 10,000 K and requires an actual reservoir', () => {
+    expect(stromgrenPc(1e49, 100)).toBeCloseTo(3.154, 2);
+    const ctx = build(p), writer = new SplatBufferWriter(380);
+    expect(ctx.gas).toBeTruthy();
+    emitHiiNebulaeSubsystem(writer, { ...ctx, gas: null }, 380, 100);
+    expect(writer.count).toBe(0);
+    emitHiiNebulaeSubsystem(writer, ctx, 380, 100);
+    expect(writer.count).toBeGreaterThan(0);
+  });
+
+  it('conserves continuum and nebular light when resolving compact siblings', () => {
+    const budgets = [380, 1520].map(count => {
+      const writer = new SplatBufferWriter(count);
+      const knots: EmitPrimitiveArgs[] = [];
+      writer.emit = s => knots.push(s);
+      emitHiiNebulaeSubsystem(writer, build(p), count, 100, sfActivityOf(p));
+      expect(knots.reduce((sum, s) => sum + s.lum1e6Lsun, 0)).toBeCloseTo(100, 7);
+      return knots.reduce((sum, s) => sum + s.lum1e6Lsun * s.dustOrNeb, 0);
+    });
+    expect(budgets[0]).toBeGreaterThan(0);
+    expect(budgets[0]).toBeCloseTo(budgets[1]!, 7);
+  });
+
+  it('keeps the coeval continuum compact and gives cleared siblings less line emission', () => {
+    const ctx = build(p);
+    const writer = new SplatBufferWriter(1520);
+    const knots: EmitPrimitiveArgs[] = [];
+    writer.emit = s => knots.push(s);
+    emitHiiNebulaeSubsystem(writer, ctx, 1520, 100, sfActivityOf(p));
+    const compact = knots.filter(k => k.microDetail >= 2);
+    const diffuse = knots.filter(k => k.microDetail < 2 && k.lum1e6Lsun > 0);
+    expect(diffuse.length).toBeGreaterThan(0);
+    for (const k of diffuse) {
+      expect(k.dustOrNeb).toBeCloseTo(1, 10);
+      expect(k.sx).toBeGreaterThan(3 * k.sz);
+    }
+    const aspect = compact.map(k => k.sx / k.sy);
+    expect(Math.max(...aspect) / Math.min(...aspect)).toBeGreaterThan(3);
+    const byId = new Map(compact.map(k => [k.seedId, k]));
+    const pairs = compact.filter(k => (k.seedId - 50000) % 4 === 0 && byId.has(k.seedId + 2));
+    expect(pairs.length).toBeGreaterThan(10);
+    for (const core of pairs) {
+      const cleared = byId.get(core.seedId + 2)!;
+      expect(cleared.dustOrNeb).toBeLessThanOrEqual(core.dustOrNeb);
+    }
+  });
+
+  it('joins cavities to the observed OB rank even after drift and replacement', () => {
+    for (const stellarTimeMyr of [0, 21, 73]) {
+      const a = generateProceduralSplats({ ...p, stellarTimeMyr }, { obRootDonorSceneRevision: 'test' });
+      const donors = new Map(a.obRootDonors!.map(d => [d.id.candidateIndex, d]));
+      expect(a.structureCtx.superbubbles.length).toBeGreaterThan(0);
+      for (const b of a.structureCtx.superbubbles) {
+        const d = donors.get(b.parentRank!)!;
+        expect(d.logAgeYr).toBeLessThan(6 + Math.log10(12));
+        expect(d.positionHr.slice(0, 2)).toEqual([b.x, b.y]);
+      }
+    }
+  });
+
+  it('produces a finite empty-gas endpoint without legacy extinction', () => {
+    const a = generateProceduralSplats({ ...p, gasFraction: 0 });
+    expect(a.structureCtx.gas).toBeNull();
+    expect(a.structureCtx.units.kpcPerUnit).toBeGreaterThan(0);
+    expect(a.emittedIr1e6Lsun).toBe(0);
+  });
+
+  // New active-field witnesses coexist with the pre-G2 ABI controls.
+  it.each([
+    ['spiral', 'f032890318a9eac0fd64ed142884da0505f33997d9f487377f345faf24d9d0df'],
+    ['barred', '5dd35cb71c05795293f82983bde078672d966d6cd1e2d116fd3eb6ae385cb4cc'],
+  ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
+    const { splats } = generateProceduralSplats(PRESETS[name]);
+    expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
+  });
+
+  it('keeps the same parents, photon budget and clearing across a fourfold packet change', () => {
+    const measure = (n: number) => {
+      const ctx = build(p);
+      emitHiiNebulaeSubsystem(new SplatBufferWriter(n), ctx, n, 100, p.knots);
+      return { bubbles: ctx.superbubbles, ledger: ctx.gas!.ionised };
+    };
+    const a = measure(380), b = measure(1520);
+    expect(a.bubbles.length).toBeGreaterThan(0);
+    expect(a.bubbles).toEqual(b.bubbles);
+    expect(a.ledger.photons / b.ledger.photons).toBeCloseTo(1, 12);
+    expect(a.ledger.diffuse / b.ledger.diffuse).toBeCloseTo(1, 12);
+    expect(a.ledger.ha / a.ledger.hb).toBeCloseTo(2.86, 10);
+    const screen = recombination(1e49, 100, 1);
+    expect(screen.ha / screen.hb).toBeCloseTo(2.86 * Math.exp(.346), 10);
+  });
+
+  it('has no radial lookup jumps in molecular or metal columns', () => {
+    const g = build(p).gas!;
+    let worst = 0;
+    for (const { lo } of g.tables.rings.slice(1)) for (let j = 0; j < 128; j++) {
+      const phi = j * .05;
+      for (const sample of [(r: number) => g.sigma('H2', r, phi), (r: number) => g.tauFaceOn(r, phi)]) {
+        const a = sample(lo - 1e-8), b = sample(lo + 1e-8);
+        worst = Math.max(worst, Math.abs(a - b) / Math.max(a, b));
+      }
+    }
+    expect(worst).toBeLessThan(1e-5);
+  });
+
+  it('keeps cloud virial scatter at fixed seed', () => {
+    const { clouds } = emitGasFieldDust(build(p).gas!, 1600, 1).diagnostics;
+    const alpha = clouds.map(c => 5 * c.sigmaV ** 2 * c.radius / (.00430091 * c.mass)).sort((a,b) => a-b);
+    expect(alpha[320]).toBeGreaterThan(1);
+    expect(alpha[320]).toBeLessThan(1.6);
+    expect(alpha[540]! / alpha[100]!).toBeGreaterThan(3);
+  });
+
+  // Compare a small step with two successive halvings, including edits
+  // straddling the integer pattern switch and the bar onset.
+  it.each([
+    ['pitchDeg', 17.5, .01], ['arms', 2.4999, .0004], ['bar', .12, .0002],
+    ['bar', 0, .001], ['barLen', .55, .0002], ['barAngleDeg', 22, .01],
+    ['armStrength', .86, .0002], ['armWidth', .28, .0002], ['flocc', .24, .0002],
+    ['intrinsicLum1e6LsunR', 24000, 29], ['knots', .84, .0002], ['dust', .72, .0003],
+    ['bulge', .2, .0002], ['ring', 0, .0002], ['ringR', 1, .001],
+    ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .2, .001],
+    ['arms', 1.9999, .0002], ['gasFraction', .23, .0001], ['stellarTimeMyr', 3, .0001],
+    ['outerRing', .2, .0002], ['nuclearRing', .2, .0002], ['nuclearBar', .2, .0002],
+    ['bulgeSize', .28, .0002], ['bulgeFlat', .78, .0002], ['sersicN', 2, .0002],
+    ['halo', .05, .0002], ['bpPseudobulge', .2, .0002], ['discBreak', .2, .0002],
+    ['lopsidedM1', .1, .0002], ['isophoteTwistDeg', 5, .01], ['boxyA4', .02, .0001],
+    ['coreBreak', .05, .0001], ['clumpVdi', .1, .0002], ['companions', .2, .0002],
+    ['ramAngleDeg', 135, .01], ['polarTiltDeg', 84, .01], ['pitchOffsetDeg', 1, .01],
+    ['mTime', 1, .01], ['vary', .42, .0001], ['thick', .1, .0001],
+  ] as const)('converges during %s edits around %f', (key, start, step) => {
+    const at = (d: number) => draw({ ...p, [key]: start + d });
+    const base = at(0);
+    const [full, half, quarter] = [1, .5, .25].map(f => change(base, at(step * f)));
+    expect(full).toBeLessThan(.02);
+    expect(half).toBeLessThan(.8 * full! + 1e-7);
+    expect(quarter).toBeLessThan(.8 * half! + 1e-7);
+  });
+});

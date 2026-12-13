@@ -148,6 +148,7 @@ export async function boot(): Promise<void> {
     setExperiment(key, enabled) {
       const url = new URL(location.href);
       if (enabled) url.searchParams.set(key, '1');
+      else if (key === 'g2') url.searchParams.set(key, '0');
       else url.searchParams.delete(key);
       url.hash = history.hash();
       location.assign(url);
