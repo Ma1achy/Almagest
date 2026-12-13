@@ -1,7 +1,7 @@
 import { stellarBudget, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { ALL_SCENARIOS, ROSSE_45_SCENARIOS, type GalaxyScenarioSpec } from './presets';
 import { MERGER_DEFAULT_MTIME } from './sim/merger-sim';
-import type { ArtefactOverlayMode, MergerGalaxyType, ObsState, ProceduralGalaxyParams } from './types';
+import type { MergerGalaxyType, ObsState, ProceduralGalaxyParams } from './types';
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
@@ -144,7 +144,8 @@ export function generateSurpriseGalaxy(
     }
   }
 
-  // Occasionally add a detector artefact to a non-star exposure.
+  // Even a named trail/ghost preset contributes only its subject to Surprise.
+  obsPatch.artefactMode = 'none';
   if (p.subjectMode !== 'star') {
     // Discard the old overlay draws so seeded artefacts and later Surprise calls stay in sequence.
     if (r() < 0.13) {
@@ -152,8 +153,7 @@ export function generateSurpriseGalaxy(
       r();
       r();
     }
-    const arts: ArtefactOverlayMode[] = ['trail', 'ghost', 'cosmic'];
-    obsPatch.artefactMode = r() < 0.06 ? (arts[Math.floor(r() * 3)] ?? 'none') : (obsPatch.artefactMode ?? 'none');
+    if (r() < 0.06) r();
   }
 
   if (USE_GALAXY_POTENTIAL && p.arms > 0) p.pitchOffsetDeg = absolutePitchOffset(p);

@@ -462,8 +462,7 @@ export class RendererSession {
     const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
     if (this.dirty) this.adaptUntil = now + (film ? .85 : this.obs.adaptationTimeSec ?? .85)*5000;
     const adapting = metering && this.obs.presentMode===1 && now<this.adaptUntil;
-    if (!(this.dirty || this.refining || this.continuousRender || adapting || snapshot ||
-      (this.obs.presentMode === 1 && !this.obs.freezeDetectorNoise))) {
+    if (!(this.dirty || this.refining || this.continuousRender || adapting || snapshot)) {
       this.perfMonitor.notifyIdleTick();
       return null;
     }

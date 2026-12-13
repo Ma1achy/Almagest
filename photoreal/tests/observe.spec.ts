@@ -16,7 +16,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   await page.goto('/');
   await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
   const initial=await page.evaluate(()=>window.__galaxyViewer!.getState().obs);
-  expect(initial).toMatchObject({cameraPreset:'ideal_space',exposureProgram:'Auto',
+  expect(initial).toMatchObject({artefactMode:'none',cameraPreset:'ideal_space',exposureProgram:'Auto',
     meteringMode:'whole_frame',autoExposure:false,displayGainMult:1,presentMode:1});
   expect(initial.tonemapMode).toBeUndefined();
   await page.evaluate(()=>window.__galaxyViewer!.setObs({freezeDetectorNoise:true}));
@@ -379,4 +379,122 @@ test('Human eye resolves native samples after JWST', async ({page}) => {
   expect(frame.variation).toBeGreaterThan(.05);
   await expect(page.locator('.body-camera strong')).toHaveText('Human eye');
   await expect(page.locator('#stat-band')).toHaveText('F625W · F555W · F475W');
+});
+
+test('a stationary manual exposure repeats across 30 display frames', async ({page}) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({width:384,height:384});
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames);
+  const result = await page.evaluate(async()=>{
+    const renderer = window.__galaxyRenderer!;
+    const {params,camera,obs} = window.__galaxyViewer!.getState();
+    Object.assign(obs,{autoExposure:false,exposureProgram:undefined,exposureTimeSec:500,
+      freezeDetectorNoise:false,artefactMode:'cosmic',stackCount:1});
+    const canvas = document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!;
+    const copy = document.createElement('canvas');
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const ctx = copy.getContext('2d',{willReadFrequently:true})!;
+    let first:Uint8ClampedArray | undefined;
+    for (let i=0;i<30;i++) {
+      await renderer.waitForGpuIdle();
+      renderer.render(params,camera,obs,false,false,false,undefined,undefined,true);
+      ctx.drawImage(canvas,0,0);
+      const bytes = ctx.getImageData(0,0,copy.width,copy.height).data;
+      if (!first) first = bytes;
+      else if (bytes.some((v,j)=>v!==first![j])) return i;
+    }
+    return new Set(first).size > 16 ? 30 : 0;
+  });
+  expect(result).toBe(30);
+});
+
+test('the presented Auto view holds still with cosmic rays on', async ({page}) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({width:384,height:384});
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames && window.__galaxyViewer);
+  // The owner's iPhone state: default Auto metering with an explicit overlay.
+  await page.evaluate(()=>window.__galaxyViewer!.setObs({artefactMode:'cosmic'}));
+  await page.waitForTimeout(7000);
+  const result = await page.evaluate(async()=>{
+    const renderer = window.__galaxyRenderer!;
+    const canvas = document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!;
+    const copy = document.createElement('canvas');
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const ctx = copy.getContext('2d',{willReadFrequently:true})!;
+    // An idle session presents nothing new, so the shown picture is unchanged.
+    const frames = renderer.gpu.frames;
+    for (let i=0;i<30;i++) await new Promise(requestAnimationFrame);
+    const rendered = renderer.gpu.frames-frames;
+    // A presented WebGPU canvas expires, so capture forced redraws of the same
+    // state. Each forced redraw also steps the settled meter by a few parts in
+    // 1e8, which may move a rare pixel across one output level. A new noise or
+    // particle realisation would instead change most pixels.
+    const {params,camera,obs} = window.__galaxyViewer!.getState();
+    let first:Uint8ClampedArray | undefined, changed = 0, step = 0;
+    for (let i=0;i<30;i++) {
+      await renderer.waitForGpuIdle();
+      renderer.render(params,camera,obs,false,false,false,undefined,undefined,true);
+      ctx.drawImage(canvas,0,0);
+      const bytes = ctx.getImageData(0,0,copy.width,copy.height).data;
+      if (!first) { first = bytes; continue; }
+      let n = 0;
+      bytes.forEach((v,j)=>{ if (v!==first![j]) { n++; step = Math.max(step,Math.abs(v-first![j]!)); } });
+      changed = Math.max(changed,n/bytes.length);
+    }
+    return {rendered,changed,step,levels:new Set(first).size};
+  });
+  expect(result.levels).toBeGreaterThan(16);
+  expect(result.rendered).toBe(0);
+  expect(result.changed).toBeLessThan(1e-4);
+  expect(result.step).toBeLessThanOrEqual(1);
+});
+
+// ACS Instrument Handbook (WFC, cosmic rays): 1.5 to 3 percent of pixels are
+// affected in a 1000 s exposure. See docs/cosmic-rays.md.
+test('cosmic rays match the ACS/WFC hit fraction and are rejected from stacks', async ({page}) => {
+  test.setTimeout(300000);
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames && window.__galaxyViewer);
+  await page.evaluate(()=>window.__galaxyViewer!.setSurveyPreset('hst_true_halpha'));
+  await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.deviceId==='hst_acs');
+  const result = await page.evaluate(async()=>{
+    const renderer = window.__galaxyRenderer!;
+    const state = window.__galaxyViewer!.getState();
+    // Crop until one display pixel samples about one native WFC pixel.
+    const camera = {...state.camera,width:384,height:384,framingCrop:6*(state.camera.framingCrop ?? 1)};
+    const base = {...state.obs,freezeDetectorNoise:true,autoExposure:false,exposureProgram:undefined,
+      exposureTimeSec:1000};
+    const read = (artefactMode:'none'|'cosmic',stackCount:number,detectorFrame=11)=>
+      renderer.renderSceneLinearReadback(state.params,camera,{...base,artefactMode,stackCount,detectorFrame},'calibrated');
+    const clean = await read('none',1), other = await read('none',1,12);
+    // @ts-expect-error private uniform shadow: display pixels per native pixel
+    const pitch = renderer.resources.camOpticsF32[24] as number;
+    const n = clean.length/3;
+    // Two noise realisations: the robust spread of their difference is √2 σ.
+    const sigma = [0,1,2].map(b=>{
+      const d = Array.from({length:n},(_,i)=>Math.abs(other[b*n+i]!-clean[b*n+i]!)).sort((x,y)=>x-y);
+      return d[n>>1]!/0.6745/Math.SQRT2;
+    });
+    // The same seeds draw the same photons and reads, so only the hits differ.
+    const hits = (a:Float32Array,b:Float32Array,scale:number)=>[0,1,2].map(k=>{
+      let c=0;
+      for (let i=0;i<n;i++) if (a[k*n+i]!-b[k*n+i]! > 5*sigma[k]!*scale) c++;
+      return c/n;
+    });
+    const single = hits(await read('cosmic',1),clean,1);
+    const stack = hits(await read('cosmic',4),await read('none',4),.5);
+    return {pitch,single,stack};
+  });
+  expect(result.pitch).toBeGreaterThan(1);
+  expect(result.pitch).toBeLessThan(1.5);
+  for (const fraction of result.single) {
+    expect(fraction).toBeGreaterThan(.01);
+    expect(fraction).toBeLessThan(.035);
+  }
+  const mean = (x:number[])=>x.reduce((a,b)=>a+b)/x.length;
+  expect(mean(result.stack)).toBeLessThan(mean(result.single)/20);
 });

@@ -1,7 +1,6 @@
 import { absolutePitchOffset, stellarBudget, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { smoothstep01, tierBudgets } from './subsystems/galaxy-field';
 import type {
-  ArtefactOverlayMode,
   ObsState,
   ProceduralGalaxyParams,
   QualityTierId,
@@ -223,12 +222,12 @@ export function fromVotesPhotometricFull(
 
   // Task 01 Branch A: Star or artefact
   if (v.star > v.smooth && v.star > v.feat) {
-    const isStar = rr() < 0.7;
-    const arts: ArtefactOverlayMode[] = ['trail', 'ghost', 'cosmic'];
-    params.subjectMode = isStar ? 'star' : 'artefact';
+    // The joint vote cannot identify a detector defect. Preserve the old draw order.
+    const drewStar = rr() < 0.7;
+    params.subjectMode = 'star';
     params.starSubjectBright = Number((0.48 + 0.48 * rr()).toFixed(2));
     params.nDustEmit = 0;
-    obsPatch.artefactMode = isStar ? 'none' : arts[Math.floor(rr() * 3)]!;
+    if (!drewStar) rr();
     obsPatch.ccdBleed = rr() < 0.5 ? Number((0.3 + 0.45 * rr()).toFixed(2)) : 0;
     return {
       params,

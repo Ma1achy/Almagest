@@ -6,6 +6,14 @@ import {
   buildGalaxyStructureContext, spiralArmAngleAtR,
 } from '../../src/photometric/subsystems/galaxy-field';
 
+it('maps joint star/artefact votes without turning on overlays', () => {
+  for (let seed = 1; seed <= 64; seed++) {
+    const result = fromVotesPhotometricFull({t01_smooth_or_features_a03_star_or_artifact_fraction: 1}, seed);
+    expect(result.params.subjectMode).toBe('star');
+    expect(result.obsPatch.artefactMode).toBe('none');
+  }
+});
+
 it('preserves weak bars and four-arm winding through the raw GZ2 mapper', () => {
   const map = (bar: number) => fromVotesPhotometricFull({
     t03_bar_a06_bar_fraction: bar,

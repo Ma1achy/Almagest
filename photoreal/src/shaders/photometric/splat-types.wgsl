@@ -634,7 +634,7 @@ struct CameraOpticsUniform {
   opt1: vec4<f32>,
   // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = encoding (0 SDR, 1 extended, 2 PQ)
   opt2: vec4<f32>,
-  // x = aureole_boost, y = is_human_eye, z = CCD detector, w = particle response (CCD, SDSS, NIRCam, MIRI)
+  // x = particle arrivals per pixel per second, y = is_human_eye, z = CCD detector, w = particle response (space, ground, IR, Si:As)
   opt3: vec4<f32>,
   conversion: vec4<f32>, // electrons/nMgy in each band, well
   background: vec4<f32>, // sky + dark electrons per exposure, read RMS

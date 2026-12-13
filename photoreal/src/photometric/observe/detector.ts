@@ -55,6 +55,12 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   const scale = computeCameraPixelScaleArcsec(cam);
   const n = Math.max(1, Math.round(cam.stackCount));
   photonBudget(out,cam,obs,camera,bands,localForeground(params,camera));
+  // Effective particles/cm²/s after shielding and selection. See docs/cosmic-rays.md.
+  const ground = cam.seeingFwhmArcsec > 0;
+  const ir = ['h2rg','h4rg_10','hgcdte','insb','si_as'].includes(cam.detectorType);
+  const flux = ['retina','mcp','bolometer'].includes(cam.detectorType) ? 0 : ground ? .025 : ir ? 4 : 1;
+  out[12] = flux * (cam.pixelSizeUm * 1e-4) ** 2;
+  out[15] = cam.detectorType === 'si_as' ? 3 : ir ? 2 : ground ? 1 : 0;
   // Zero well selects Poisson event counting, bypassing charge storage and ADC.
   out[19] = cam.detectorType === 'mcp' || cam.detectorType === 'ideal' ? 0 : cam.fullWellElectrons;
   out[23] = cam.readNoiseElectrons;
@@ -64,4 +70,18 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   out.set([pitch, pitch ** 2, cam.gainEPerAdu, n], 24);
   new Uint32Array(out.buffer, out.byteOffset)[32] = frame;
   out[33] = cam.darkCurrentEPerSec * cam.exposureTimeSec;
+}
+
+// The shader mixes this with the scene seed, pixel, filter and sub-exposure.
+// Quantise pointing and log scale to keep nearby views on common random
+// numbers through small motions. Meter adaptation changes the dose in place.
+export function exposureSeed(c: CameraState, cam: PhysicalCameraConfig, bands: readonly number[]) {
+  let seed = 2166136261;
+  const mix = (value: number) => { seed = Math.imul(seed ^ Math.round(value), 16777619); };
+  for (const ch of cam.presetId) mix(ch.charCodeAt(0));
+  for (const angle of [c.inclDeg,c.azDeg,c.paDeg]) mix(angle / 5);
+  for (const x of (c.mode === 'fly' ? [...c.flyPos ?? [], ...c.flyQuat ?? []] : c.panGal)) mix(x * 10);
+  for (const x of [c.zoom,cam.exposureTimeSec,cam.apertureDiameterM,cam.focalLengthM]) mix(Math.log2(x)*4);
+  for (const wavelength of bands) mix(wavelength*1000);
+  return seed >>> 0;
 }

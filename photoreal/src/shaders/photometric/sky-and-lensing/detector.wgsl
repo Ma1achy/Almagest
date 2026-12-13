@@ -1,56 +1,63 @@
 // #import ./bindings.wgsl
 // #import ./hash.wgsl
 
-// Charge arrives downstream of the photon statistics. Use detector pixels,
-// independent of camera zoom, and draw each event from its own seeded cell.
-fn particle_charge(p: vec2<f32>, seed: u32) -> vec3<f32> {
-  let detector = u32(u_cam_opt.opt3.w);
-  let ground = detector == 1u;
-  let infrared = detector >= 2u;
-  let pitch = select(select(79.0,114.0,ground),92.0,infrared);
-  let cell = vec2<i32>(floor(p/pitch));
-  var electrons = vec3<f32>(0);
-  // Neighbouring cells contribute tracks across boundaries without clipping.
+// Poisson arrivals in fixed 16x16 native-pixel cells. Exponential waiting
+// times keep existing events in place as the shutter stays open longer.
+// The union of three filter exposures has three times the single-band rate.
+fn particle_charge(p: vec2f, seed: u32, area: f32) -> vec3f {
+  let det = u32(u_cam_opt.opt3.w);
+  let ir = det >= 2u;
+  let seconds = select(u_cam_opt.exposure.y,auto_exp_ro[0],u_cam_opt.exposure.w>0.5);
+  let rate = u_cam_opt.opt3.x * seconds;
+  var electrons = vec3f(0);
+  if (rate <= 0.0) { return electrons; }
+  let scale = select(1.0, 6.0, det == 1u);
+  // Unresolved bins and very long integrations: approximate each event
+  // by its integrated charge, bounding work independent of field width.
+  if (area > 1.0 || rate > 0.025) {
+    let addr = bitcast<vec2u>(vec2i(floor(p)));
+    for (var b = 0u; b < 3u; b++) {
+      let h = pcg3d_sky(addr.x,addr.y,seed ^ (887u+b));
+      electrons[b] = scale*1200.0*photon_count(rate*area,u32_to_u01(h.z),normal_pair(h).x);
+    }
+    return electrons;
+  }
+  let cell = vec2i(floor(p/16.0));
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
-      let key = cell + vec2<i32>(x,y);
-      let h = pcg3d_sky(bitcast<u32>(key.x),bitcast<u32>(key.y),seed ^ 887u);
-      let centre = (vec2<f32>(key)+vec2<f32>(u32_to_u01(h.x),u32_to_u01(h.y))) * pitch;
-      let d = p-centre;
-      if (dot(d,d) > 1024.0) { continue; }
-      let shape = pcg3d_sky(h.x,h.y,h.z);
-      let incidence = u32_to_u01(shape.x);
-      let angle = 6.2831853*u32_to_u01(h.z);
-      let along = vec2<f32>(cos(angle),sin(angle));
-      let normal = vec2<f32>(-along.y,along.x);
-      let energy = exp(2.5*u32_to_u01(shape.y));
-      // Coarse ground pixels favour compact hits. Oblique CCD crossings
-      // leave a long tail of grazing tracks with a kink and uneven ionisation.
-      let span = select(21.0,10.0,ground)*pow(incidence,5.5);
-      let t = clamp(dot(d,along),0.0,span);
-      let bend = (u32_to_u01(shape.z)-0.5)*t*(1.0-t/max(span,0.01));
-      let r = d-along*t-normal*(bend+0.24*sin(t*1.45));
-      let width = select(0.29,0.42,infrared)+0.18*u32_to_u01(h.y ^ h.z)+0.12*t/max(span,1.0);
-      let bead = pcg3d_sky(h.x,u32(t*0.75),h.y);
-      let deposit = 0.4+1.5*u32_to_u01(bead.x);
-      var charge = select(2600.0,950.0,ground)*energy*deposit*exp(-0.5*dot(r,r)/(width*width));
-      if (infrared && incidence > 0.85) {
-        // Compact NIRCam snowballs and broader MIRI showers with scattered
-        // secondaries. A diffuse charge halo surrounds the high-energy core.
-        let radius = select(1.3,3.2,detector == 3u)+0.21*energy;
-        let r2 = dot(d,d)/(radius*radius);
-        charge = 105000.0*exp(-1.6*r2)+4200.0*exp(-0.13*r2);
-        for (var k = 0u; k < 12u; k++) {
-          let s = pcg3d_sky(h.z,h.y,k);
-          let offset = vec2<f32>(u32_to_u01(s.x),u32_to_u01(s.y))-0.5;
-          let delta = d-radius*7.0*offset;
-          charge += 16000.0*u32_to_u01(s.z)*exp(-dot(delta,delta));
+      let key = cell + vec2i(x,y);
+      let stream = pcg3d_sky(bitcast<u32>(key.x),bitcast<u32>(key.y),seed ^ 887u);
+      var remaining = 768.0*rate;
+      for (var i = 0u; i < 64u; i++) {
+        let h = pcg3d_sky(stream.x,stream.y,stream.z+i);
+        remaining += log(max(u32_to_u01(h.z),1e-8));
+        if (remaining < 0.0) { break; }
+        let d = p - (vec2f(key)+vec2f(u32_to_u01(h.x),u32_to_u01(h.y)))*16.0;
+        if (dot(d,d) > 256.0) { continue; }
+        let shape = pcg3d_sky(h.x,h.y,h.z);
+        let angle = 6.2831853*u32_to_u01(shape.x);
+        let along = vec2f(cos(angle),sin(angle));
+        let incidence = u32_to_u01(shape.y);
+        let span = select(12.0,24.0,det == 1u)*pow(incidence,4.0);
+        let t = clamp(dot(d,along),-0.5*span,0.5*span);
+        let bits = pcg3d_sky(shape.x,shape.y,shape.z);
+        let bend = (u32_to_u01(bits.x)-0.5)*abs(t);
+        let r = d-along*t-vec2f(-along.y,along.x)*bend;
+        let width = select(0.46,0.62,ir);
+        // Normalise the Gaussian cross-section plus two half-disc ends.
+        // Longer paths ionise more silicon. Allow local straggling.
+        let w = 2.506628*width;
+        let bead = pcg3d_sky(bits.x,u32(t+16.0),bits.y);
+        let energy = scale*(550.0+600.0*u32_to_u01(shape.z)+210.0*span);
+        var charge = energy*(0.8+0.4*u32_to_u01(bead.x))*exp(-0.5*dot(r,r)/(width*width))/(w*(span+w));
+        if (ir && u32_to_u01(bits.y) < 0.001) {
+          // Rare compact snowballs or broader Si:As showers.
+          let radius = select(1.4,3.0,det == 3u);
+          let r2 = dot(d,d)/(radius*radius);
+          charge = 105000.0*exp(-1.6*r2)+4200.0*exp(-0.3*r2);
         }
+        electrons[bits.z % 3u] += charge;
       }
-      // Separate filter exposures can record a hit in only one band.
-      var hit = vec3<f32>(0);
-      hit[(h.x ^ h.y) % 3u] = charge;
-      electrons += hit;
     }
   }
   return electrons;
@@ -129,30 +136,37 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
     return (total/f32(count)-background)/conversion;
   }
   var stack = vec3<f32>(0);
+  var accepted = vec3f(0);
+  var lowest = vec3f(3.4e38);
+  // One-sided model sigma clipping in electrons. The noiseless scene
+  // supplies the expectation even for small stacks and bright stars.
+  let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
+  let expected = select(mean, min(mean,vec3f(well)),well > 0.0);
+  let limit = expected*area + 5.0*sqrt(expected*area + electronic*electronic + gain*gain/12.0) + 3.0;
   for (var e = 0u; e < count; e++) {
     let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,e).x;
     var hit = vec3<f32>(0);
     if (u_sky.artefact_cfg.x == 3.0) {
-      hit = particle_charge(vec2<f32>(cell)+0.5,seed);
+      hit = particle_charge(vec2<f32>(cell)+0.5,seed,area);
     }
     for (var b = 0u; b < 3u; b++) {
       let h = pcg3d_sky(key.x,key.y,seed ^ (b*0x9e3779b9u));
       let g = normal_pair(h);
       let charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b];
-      if (well == 0.0) {
-        stack[b] += charge/area - background[b];
-        continue;
+      var sample = charge;
+      if (well > 0.0) {
+        let voltage = min(charge, well*area) + electronic*g.y;
+        sample = round(voltage/gain)*gain;
       }
-      // A wide bin combines independent ADC errors. The final rounding
-      // accounts for one of them and the remainder add gain²/12 each.
-      let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
-      let voltage = min(charge, well*area) + electronic*g.y;
-      let adu = round(voltage/gain);
-      stack[b] += adu*gain/area - background[b];
+      lowest[b] = min(lowest[b],sample);
+      if (count >= 3u && u_sky.artefact_cfg.x == 3.0 && sample > limit[b]) { continue; }
+      stack[b] += sample;
+      accepted[b] += 1.0;
     }
   }
-  // Keep negative residuals until display stretch. Clipping here biases sky apertures.
-  return stack / (conversion*f32(count));
+  // Fall back to the least contaminated sample if every read was flagged.
+  let combined = select(lowest,stack/max(accepted,vec3f(1)),accepted > vec3f(0));
+  return (combined/area-background)/conversion;
 }
 
 fn detector_image(p: vec2<f32>) -> vec3<f32> {

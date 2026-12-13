@@ -16,7 +16,7 @@ import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
 import { RendererOwner } from './renderer-owner';
 
-import { detectorUniforms, idealCamera } from './observe/detector';
+import { exposureSeed, detectorUniforms, idealCamera } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { FilmPass } from './film/pass';
 import { TelescopePass } from './gpu/telescope';
@@ -504,7 +504,6 @@ export class RenderResources {
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalFrame: FrameTelemetry | null = null;
-  private captureFrame = 0;
   private readonly camOpticsF32 = new Float32Array(44);
   private readonly autoExpUniF32 = new Float32Array(new ArrayBuffer(64));
   private lastAutoExpEnabled = false;
@@ -1588,12 +1587,11 @@ export class RenderResources {
     co[40] = fNumber;
     co[41] = effCamCfg.exposureTimeSec;
     co[5] = calibrated ? 1 : 0;
-    // Freeze holds the last displayed realisation. Explicit sequence numbers
-    // are reserved for reproducible offscreen measurements.
-    const frame = obs.presentMode === 1
-      ? (obs.freezeDetectorNoise ? this.catalogue.detectorFrame : ++this.catalogue.detectorFrame)
-      : obs.detectorFrame ?? (calibrated && !obs.freezeDetectorNoise ? ++this.captureFrame : this.captureFrame);
-    detectorUniforms(co, effCamCfg, obs, camera, params, resolveBandWavelengthsUm({...obs, presentMode: 2}), frame);
+    const bands = resolveBandWavelengthsUm({...obs, presentMode: 2});
+    const frame = obs.detectorFrame ?? (obs.freezeDetectorNoise ? this.catalogue.detectorFrame
+      : exposureSeed(camera, effCamCfg, bands));
+    if (obs.presentMode === 1) this.catalogue.detectorFrame = frame;
+    detectorUniforms(co, effCamCfg, obs, camera, params, bands, frame);
     co[34] = !program && !co[42] && obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
       SURVEY_PRESETS[obs.surveyPreset].stretch === 'sdss_rgb' ? 1 : 0;
     // Calibrated surface brightness is independent of exposure and area.
@@ -1616,18 +1614,9 @@ export class RenderResources {
       / renderGrid(params,camera,obs).pixelScaleArcsec;
     co[11] = this.encoding === 'pq' ? 2 : Number(this.encoding === 'extended');
 
-    co[12] = effCamCfg.presetId === 'human_eye' ? 1.65 : 1.0;
     co[13] = effCamCfg.detectorType === 'retina' ? 1.0 : 0.0;
     // An explicit scene bleed strength also applies to otherwise clean CCD presets.
     co[14] = effCamCfg.detectorType === 'ccd' ? 1 : 0;
-    co[15] =
-      presetId === 'jwst_nircam' || presetId === 'jwst_nircam_lw'
-        ? 2
-        : presetId === 'jwst_miri'
-          ? 3
-          : presetId === 'sdss_2p5m'
-            ? 1
-            : 0;
     dev.queue.writeBuffer(this.camOpticsUniformBuf, 0, co);
 
     const dtSec = this.exposureDelta();
@@ -2473,7 +2462,7 @@ export class RenderResources {
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     const target = this.context.getCurrentTexture().createView();
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
-      ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0, !!obs.freezeDetectorNoise)
+      ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
       : this.encodeSingleDisplayFrame(
         params,
         camera,
@@ -2538,14 +2527,9 @@ export class RenderResources {
     return telemetry;
   }
 
-  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean, frozen: boolean) {
+  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean) {
     const start = performance.now();
     const enc = this.device!.createCommandEncoder();
-    if (!frozen) {
-      const frame = new Uint32Array(this.camOpticsF32.buffer);
-      frame[32] = ++this.catalogue.detectorFrame;
-      this.device!.queue.writeBuffer(this.camOpticsUniformBuf!, 32 * 4, frame, 32, 1);
-    }
     const ctx = this.frameCtx;
     ctx.displayTarget = target;
     ctx.tsOn = timed;

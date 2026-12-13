@@ -525,6 +525,14 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     expect(findScenario('Layered: edge-on, star').id).toBe('rosse_layered_edge_star');
   });
 
+  it('never inherits or adds an overlay in 200 Surprise draws', () => {
+    let state = 1354;
+    const rng = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < 200; i++) {
+      expect(generateSurpriseGalaxy(rng).obsPatch.artefactMode).toBe('none');
+    }
+  });
+
   it('replays the mass-conditioned seeded sequence across Surprise calls', () => {
     let rngState = 1354;
     const rng = (): number => {
@@ -542,7 +550,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
         scenario: 'cartwheel_ring',
         seed: 9147,
         camera: { inclDeg: 38.795206221535125, azDeg: -86, paDeg: 84, zoom: 0.96 },
-        artefact: 'trail',
+        artefact: 'none',
         rngState: 118141886,
       },
       {
