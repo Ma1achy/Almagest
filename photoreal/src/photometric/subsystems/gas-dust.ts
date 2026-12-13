@@ -116,7 +116,9 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
         pullY += w * shift * ny;
         sum += w;
       }
-      tangent += bend / sum;
+      // A dispersed population of short crossing filaments survives
+      // between the coherent ridges. Retain its orientation across edits.
+      tangent += bend / sum + (i % 3 === 0 ? 1.1 : .14) * (random(seed, i, 5) - .5);
       // Apply the tangential part only so entrainment cannot
       // transport material across the radial mass profile.
       const shift = (pullY * x - pullX * y) / (sum * Math.max(1e-10, x*x + y*y));
@@ -186,9 +188,9 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const r = Math.sqrt(a.lo ** 2 + fraction * area / (Math.PI * 1e6));
       const row = radialPair(t, r);
       const angle = azimuth(row, phase === 'HI', (shift + j * goldenStep) % 1);
-      const phi = shockAngle(field, r, angle, phase === 'H2' ? .97 : phase === 'HI' && i % 2 === 0 ? .82 : 0);
+      const phi = shockAngle(field, r, angle, phase === 'H2' ? (i % 3 === 0 ? .46 : 1) : phase === 'HI' && i % 2 === 0 ? .82 : 0);
       const surface = phase === 'HI' ? t.profiles.sigmaHI(r) : t.profiles.sigmaH2(r);
-      const width = p.sheetWidth * (phase === 'H2' ? .48 : phase === 'HI' && i % 2 === 0 ? .58 : 1) *
+      const width = p.sheetWidth * (phase === 'H2' ? .35 : phase === 'HI' && i % 2 === 0 ? .58 : 1) *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;
       const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep);

@@ -8,6 +8,11 @@ import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
 import { recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
 import { sfActivityOf } from '../../src/photometric/scene/populations';
+import { defaultCamera } from '../../src/rosse-core/camera';
+import { makeDefaultObs } from '../../src/session/defaults';
+import { compileBandLut } from '../../src/photometric/spectra';
+import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
+import { catalogueMetrics } from '../../src/photometric/dust-metrics';
 
 const p = PRESETS.spiral;
 
@@ -39,6 +44,33 @@ function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {
 }
 
 describe('gas-backed catalogue', () => {
+  it('requires nuclear activity for the two young bar lights', () => {
+    const obs = makeDefaultObs();
+    const { lut } = compileBandLut(obs);
+    function lights(nuclearRing: number) {
+      const params = { ...p, nuclearRing };
+      const ctx = build(params);
+      // No catalogue anchors here. Vary only the synthetic nuclear pair.
+      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs, lut);
+      return Array.from({ length: u[11]! }, (_, i) => {
+        const k = 40 + i * 8;
+        return Math.hypot(u[k]!, u[k + 1]!);
+      }).filter(r => r > 0 && r < .15).length;
+    }
+    expect(lights(0)).toBe(0);
+    expect(lights(.5)).toBe(2);
+  });
+
+  it('keeps a declining optical dust profile and closes the energy budget', () => {
+    const scene = generateProceduralSplats(p);
+    const { scaleOverRd: scale, tauByQuarterRd: tau } = catalogueMetrics(scene).face;
+    expect(scale).toBeGreaterThan(1);
+    expect(scale).toBeLessThan(4);
+    // Compare the outer optical disc (3.5 Rd) to the first fitted bin.
+    expect(tau[14]!).toBeLessThan(.5 * tau[4]!);
+    expect(scene.emittedIr1e6Lsun / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
+  });
+
   it('uses case B at 10,000 K and requires an actual reservoir', () => {
     expect(stromgrenPc(1e49, 100)).toBeCloseTo(3.154, 2);
     const ctx = build(p), writer = new SplatBufferWriter(380);
@@ -84,8 +116,8 @@ describe('gas-backed catalogue', () => {
 
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   it.each([
-    ['spiral', 'e2c84193bb45bca623f9eb6749c262c1216f5e15d56ad202b5ebd1adb851a23d'],
-    ['barred', '9f48798385e20dcdfaa6dd8c41d77a16d8928a2d44b36fda46da853541674e50'],
+    ['spiral', '4d608d7534764e8b864ed5f2180462404b316474ee5988f5a17b6b14842d3e6c'],
+    ['barred', 'a3a912e6305f44d085a78241b53758d8a0f9420b94033fe8aef2c78c8941924c'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

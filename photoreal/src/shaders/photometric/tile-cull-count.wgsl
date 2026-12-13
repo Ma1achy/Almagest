@@ -335,7 +335,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // =========================================================================
   let scale_raw = max(
     sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
-    vec3<f32>(select(min_s3, 1e-4, is_star_like)),
+    // Compact gas-backed H II packets encode physical radii. The
+    // extinction volume floor applies only to absorbers here.
+    vec3<f32>(select(min_s3, 1e-4, is_star_like ||
+      (archetype == ARCHETYPE_HII_NEBULA && micro_detail >= 2.0 && !is_dust_ext))),
   );
   let quat = sp.quat + res.dquat;
 

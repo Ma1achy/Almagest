@@ -379,10 +379,13 @@ export class VolumetricLightingCompiler {
           const th = barTipAngle(ctx, k);
           pushCand(rTip * Math.cos(th), rTip * Math.sin(th), 0, 0.16, ansaeLum, 9.45, 0.08, 0.12, 0.0, 25.0);
         }
-        if (params.knots > 0.08) {
+        // A bar alone does not imply a nuclear starburst. These two
+        // lights scatter the narrowband LUT through the entire bulge.
+        const nuclear = Math.min(1, Math.max(0, params.nuclearRing ?? 0));
+        if (nuclear > 0) {
           const aX2 = 0.17 * Math.max(params.barLen, 0.45);
           const barPhi = ctx.barAngleRad + Math.PI * 0.5;
-          const x2Lum = lumTot * 0.075 * ctx.wBar * Math.min(params.knots, 1.0);
+          const x2Lum = lumTot * 0.075 * nuclear * ctx.wBar * Math.min(params.knots, 1.0);
           pushCand(aX2 * Math.cos(barPhi), aX2 * Math.sin(barPhi), 0, 0.065, x2Lum, 6.42, 0.1, 0.82, 0.0, 40.0);
           pushCand(-aX2 * Math.cos(barPhi), -aX2 * Math.sin(barPhi), 0, 0.065, x2Lum, 6.42, 0.1, 0.82, 0.0, 40.0);
         }

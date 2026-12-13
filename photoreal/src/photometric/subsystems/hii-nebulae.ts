@@ -63,7 +63,9 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     const logAge = Math.log10(s.ageMyr) + 6;
     const lum = light * share;
     const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
-    const diffuse = .2 + .25 * smoothstep01(1, 6, s.ageMyr);
+    const diffuse = .10 + .25 * smoothstep01(1, 6, s.ageMyr);
+    // Complex spacing follows the mean gas density. Individual compact
+    // fronts form in denser clumps within it, with fixed scatter per rank.
     const radius = stromgrenPc(s.q * (1 - diffuse), s.density);
     // Energy-driven wind similarity law R ~ (L/rho)^.2 t^.6.
     // Mechanical luminosity in 10^36 erg/s is estimated from O-star Q.
@@ -74,16 +76,22 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       lum1e6Lsun: lum, logAge, logZ: s.logZ, kind: 2 });
     const slots = Math.floor(limit / parents) + Number(i < limit % parents);
     const parts = Math.min(4, slots);
+    const split = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 16);
+    const secondary = .25 + .08 * split;
+    const tertiary = .1375 + .05 * split;
     for (let j = 0; j < parts; j++) {
       const dig = parts > 1 && j === parts - 1;
-      const compact = parts === 2 ? 1 : parts === 3 ? [.7, .3][j] : [.6, .25, .15][j];
-      const fraction = parts === 1 ? 1 : dig ? diffuse : (1 - diffuse) * compact!;
-      // Keep the stellar continuum of the unresolved association on
-      // the envelope. Conserve both sum(L) and sum(L * fNeb), so
-      // concentrating line emission cannot create broadband energy.
-      const continuum = parts === 1 ? 1 : dig ? 1 - (1 - diffuse) * fNeb : fraction * fNeb;
+      const compact = j === 2 ? tertiary : j === 1 ? secondary :
+        1 - (parts >= 3 ? secondary : 0) - (parts === 4 ? tertiary : 0);
+      const fraction = parts === 1 ? 1 : dig ? diffuse : (1 - diffuse) * compact;
+      // Keep some coeval continuum with the compact line emitters.
+      // Conserve both sum(L) and sum(L * fNeb) across packet budgets.
+      const compactLight = fNeb + .35 * (1 - fNeb);
+      const continuum = parts === 1 ? 1 : dig ? 1 - (1 - diffuse) * compactLight : fraction * compactLight;
       const q = rate * share * fraction;
-      const line = recombination(q, dig ? .2 : s.density);
+      const clump = 2 ** (.6 + 2 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 8));
+      const density = dig ? .2 : s.density * clump;
+      const line = recombination(q, density);
       ledger.photons += q;
       ledger.diffuse += dig ? q : 0;
       ledger.ha += line.ha;
@@ -94,12 +102,14 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // along the local arm. Cap the scale at a giant complex and
       // preserve each side's scatter across edits and packet counts.
       const side = dig || !j ? 0 : j === 1 ? 1 : -1;
-      const spacing = 5 + 4 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j);
+      const spacing = 7 + 4 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j);
       const offset = side * 400 * Math.tanh(spacing * radius / 400);
+      const direction = s.tangent + 1.65 * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 4) - .5);
+      const rise = .72 * offset * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 12) - .5);
       // Projected half-light radius of a uniform sphere, matched to a
       // Gaussian. DIG traces escaped photons over a longer mean free path.
       const size = dig ? Math.hypot(shell, 135) :
-        Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, s.density);
+        Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density);
       // A ring of equal packets with covariance matched to the
       // parent Gaussian. Preserve centroid and mean squared radius.
       const packets = Math.floor(slots / parts) + Number(j < slots % parts);
@@ -109,11 +119,12 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       for (let k = 0; k < packets; k++) {
         const theta = s.tangent + 2 * Math.PI * k / packets;
         writer.emit({
-          x: s.x + Math.cos(s.tangent) * offset / pc + extent * Math.cos(theta),
-          y: s.y + Math.sin(s.tangent) * offset / pc + extent * Math.sin(theta),
-          z: s.z, sx: sigma, sy: sigma, sz: spread, qx: 0, qy: 0, qz: 0, qw: 1,
+          x: s.x + Math.cos(direction) * offset / pc + extent * Math.cos(theta),
+          y: s.y + Math.sin(direction) * offset / pc + extent * Math.sin(theta),
+          z: s.z + rise / pc, sx: sigma, sy: sigma, sz: spread, qx: 0, qy: 0, qz: 0, qw: 1,
           lum1e6Lsun: lum * continuum / packets, u0: logAge, u1: s.logZ,
-          tauV0: 0, microDetail: dig ? .1 : .85, dustOrNeb: continuum ? fNeb * fraction / continuum : 0,
+          // As for dust, detail >= 2 tags gas-backed compact radii.
+          tauV0: 0, microDetail: dig ? .1 : 2.85, dustOrNeb: continuum ? fNeb * fraction / continuum : 0,
           clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
           isDustExtinction: false, seedId: 50000 + 4 * s.id + j + 4 * ranks * k,
         });

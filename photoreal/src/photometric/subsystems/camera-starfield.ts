@@ -896,7 +896,7 @@ export class CameraStarfieldRefiner {
     this.prevCopiedCount = -1;
     this.lastPoseKey = '';
     this.lastMemoStats = null;
-    this.buildAnchorSpatialGrid(ctx.anchors);
+    this.resetAnchorSpatialGrid(ctx.anchors);
     this.volume = null;
     this.buildVolume = isDynamicalMergerEnabled(ctx.params) ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
@@ -1076,34 +1076,35 @@ export class CameraStarfieldRefiner {
     return this.modelKey;
   }
 
-  private buildAnchorSpatialGrid(anchors: readonly ClusterNebulaAnchor[]): void {
+  private resetAnchorSpatialGrid(anchors: readonly ClusterNebulaAnchor[]): void {
     this.anchorBuckets.clear();
     this.youngAnchorIds.clear();
-    const inv = this.anchorGridInv;
-    for (let i = 0; i < anchors.length; i++) {
-      const a = anchors[i]!;
-      if (this.trackYoungAnchors && a.kind === 1) this.youngAnchorIds.set(a, i);
-      const reach = Math.max(a.radius * 3.5, 0.04);
-      const x0 = Math.floor((a.x - reach) * inv);
-      const x1 = Math.floor((a.x + reach) * inv);
-      const y0 = Math.floor((a.y - reach) * inv);
-      const y1 = Math.floor((a.y + reach) * inv);
-      const z0 = Math.floor((a.z - reach) * inv);
-      const z1 = Math.floor((a.z + reach) * inv);
-      for (let bz = z0; bz <= z1; bz++) {
-        for (let by = y0; by <= y1; by++) {
-          for (let bx = x0; bx <= x1; bx++) {
-            const key = encodeCellKey53(1, bx, by, bz);
-            let list = this.anchorBuckets.get(key);
-            if (!list) {
-              list = [];
-              this.anchorBuckets.set(key, list);
-            }
-            if (list.length < 24) list.push(a);
-          }
-        }
-      }
+    if (this.trackYoungAnchors) {
+      anchors.forEach((a, i) => { if (a.kind === 1) this.youngAnchorIds.set(a, i); });
     }
+  }
+
+  // Large associations span thousands of cells. Invert the old scatter:
+  // gather only the visited buckets, in catalogue order, with the same
+  // inclusive bounds and the same cap before the spherical test.
+  private anchorBucket(bx: number, by: number, bz: number) {
+    const key = encodeCellKey53(1, bx, by, bz);
+    let list = this.anchorBuckets.get(key);
+    if (list) return list;
+    list = [];
+    const inv = this.anchorGridInv;
+    for (const a of this.ctx!.anchors) {
+      const reach = Math.max(a.radius * 3.5, 0.04);
+      if (Math.floor((a.x - reach) * inv) > bx || Math.floor((a.x + reach) * inv) < bx ||
+          Math.floor((a.y - reach) * inv) > by || Math.floor((a.y + reach) * inv) < by ||
+          Math.floor((a.z - reach) * inv) > bz || Math.floor((a.z + reach) * inv) < bz) continue;
+      list.push(a);
+      if (list.length === 24) break;
+    }
+    // Bound empty-space travel as well as populated buckets.
+    if (this.anchorBuckets.size >= this.maxCachedCells) this.anchorBuckets.clear();
+    this.anchorBuckets.set(key, list);
+    return list;
   }
 
   private queryNearbyAnchors(
@@ -1114,11 +1115,9 @@ export class CameraStarfieldRefiner {
     out: ClusterNebulaAnchor[],
   ): number {
     out.length = 0;
-    if (this.anchorBuckets.size === 0) return 0;
+    if (!this.ctx?.anchors.length) return 0;
     const inv = this.anchorGridInv;
-    const key = encodeCellKey53(1, Math.floor(cx * inv), Math.floor(cy * inv), Math.floor(cz * inv));
-    const list = this.anchorBuckets.get(key);
-    if (!list) return 0;
+    const list = this.anchorBucket(Math.floor(cx * inv), Math.floor(cy * inv), Math.floor(cz * inv));
     for (let i = 0; i < list.length; i++) {
       const a = list[i]!;
       const maxD = a.radius * 3.5 + halfDiag;
@@ -1149,7 +1148,7 @@ export class CameraStarfieldRefiner {
     this.prevCopiedCount = -1;
     this.lastPoseKey = '';
     this.lastMemoStats = null;
-    this.buildAnchorSpatialGrid(ctx.anchors);
+    this.resetAnchorSpatialGrid(ctx.anchors);
 
     const p = ctx.params;
     if (
@@ -1258,7 +1257,11 @@ export class CameraStarfieldRefiner {
     // Multiscale volume-density taper at fine shells (level >= 7): keeps S3-S5 (L1..L6) densely populated
     // while preventing sub-parsec L8..L15 cells from exceeding physical parsec density or flooding the camera near-plane!
     const subParsecVolTaper = level <= 6 ? 1.0 : Math.max(0.06, Math.pow(0.58, level - 6));
-    const fieldTargetStars = Math.min(76, Math.max(0, Math.round(effectiveDens * 68 * subParsecVolTaper)));
+    // The exponential disc is already down to ~4% of its central
+    // density at the solar circle. Sample the local faint population
+    // more deeply as the clipmap reaches individual stellar scales.
+    const sampling = ctx.gas ? 1 + 12 * smoothstep01(1, 4, level) : 1;
+    const fieldTargetStars = Math.min(76, Math.max(0, Math.round(effectiveDens * 68 * sampling * subParsecVolTaper)));
     const anchorTargetStars =
       nAnchors > 0 ? Math.min(38, Math.max(2, Math.round(nAnchors * (level >= 6 ? 14 : 11) * Math.max(subParsecVolTaper, 0.25)))) : 0;
     const targetStars = fieldTargetStars + anchorTargetStars;

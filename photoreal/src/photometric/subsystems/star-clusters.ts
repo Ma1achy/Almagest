@@ -378,7 +378,11 @@ export function emitStarClustersSubsystem(
         x = radius * Math.cos(downstream) + g1 * dispersion;
         y = radius * Math.sin(downstream) + g2 * dispersion;
         z = evalDiscWarpZ(ctx, radius, downstream) + g3 * dispersion * .28;
-        w = column / (column + 5) * evalQuench(radius) / (.018 + clouds.random(seed, i, 11));
+        // Suppress ordinary births in the dynamically hot spheroid.
+        // Nuclear rings explicitly restore an inner star-forming population.
+        const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
+        const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)));
+        w = (.00001 + .99999 * formation) * column / (column + 5) * evalQuench(radius) / (.018 + clouds.random(seed, i, 11));
         sz = .006 + .009 * u0 + .24 * dispersion;
         logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
@@ -606,7 +610,8 @@ export function emitStarClustersSubsystem(
         u1: rLogZ,
         tauV0: 0,
         microDetail: 1.05,
-        dustOrNeb: .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
+        // Gas hosts already assign the entire recombination budget to H II and DIG.
+        dustOrNeb: ctx.gas ? 0 : .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
         clsId: 1,
         component: SplatComponent.CLUMP,
         archetype: SplatArchetype.STAR_CLUSTER,

@@ -23,7 +23,50 @@
 
 /*endgas*/const CHUNK_SIZE: u32 = 64u;
 
-/*gas*/var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
+/*gas*/// Sample the faint end of the stellar population as discrete sources
+// where the Gaussian surface-brightness approximation runs out. Jitter
+// points on fixed galaxy-frame planes. A unit-integral cubic per cell
+// preserves the mean attenuated continuum under a random translation.
+fn faint_layer(eye: vec3f, ray: vec3f, pixel: f32, salt: u32) -> f32 {
+  let side = sign(ray.z);
+  let layer = floor(eye.z * 2.0);
+  let phase = fract(eye.z * 2.0);
+  var field = 0.0;
+  for (var i = 0; i < 2; i++) {
+    let plane = (layer + f32(i) + side * 2.0) * 0.5;
+    let t = (plane - eye.z) / ray.z;
+    let p = (eye.xy + ray.xy*t) * 315.0;
+    let cell = floor(p - .5);
+    // Radius <= half a cell puts all contributing sources in 2x2.
+    let radius = clamp(510.0 * pixel * t,.22,.5);
+    let weight = smoothstep(0.0,1.0,phase);
+    var sum = 0.0;
+    // Full-cell jitter with neighbour support avoids a visible lattice.
+    for (var j = 0; j <= 1; j++) {
+      for (var k = 0; k <= 1; k++) {
+        let id = pcg3d_voxel(i32(cell.x)+k,i32(cell.y)+j,i32(plane*2.0),salt);
+        let r = (p-cell) - vec2f(f32(k),f32(j)) - vec2f(u32_to_u01(id.x),u32_to_u01(id.y));
+        let flux = .2 + 4.0 * pow(u32_to_u01(id.z),4.0);
+        let w = max(0.0,1.0-dot(r,r)/(radius*radius));
+        sum += flux * w*w*w;
+      }
+    }
+    // E[flux] = 1. The integral of the cubic is pi R² / 4.
+    field += select(1.0-weight,weight,i==1) * sum * (1.273239545/(radius*radius));
+  }
+  return field;
+}
+
+fn faint_stars(eye: vec3f, ray: vec3f, pixel: f32, salt: u32) -> f32 {
+  let w = smoothstep(vec3f(.40),vec3f(.90),abs(ray));
+  var stars = 0.0;
+  if (w.x>0.0) { stars += w.x * faint_layer(eye.yzx,ray.yzx,pixel,salt); }
+  if (w.y>0.0) { stars += w.y * faint_layer(eye.zxy,ray.zxy,pixel,salt+1u); }
+  if (w.z>0.0) { stars += w.z * faint_layer(eye,ray,pixel,salt+2u); }
+  return stars / (w.x+w.y+w.z);
+}
+
+var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
 /*endgas*//*legacy:// Compact 6.50 KiB workgroup SRAM layout (<= 8,192 B -> unlocks FULL 4-workgroup / 1,024-thread occupancy per Apple Silicon GPU core!)
 */var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
 var<workgroup> sh_flux_qmax: array<vec4<f32>, 64>;
@@ -251,7 +294,15 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let hii_if = u_vol.hii_if_tint.xyz;
   let hii_strat = u_vol.hii_oiii_tint.w;
 
-  var accum_rgb = vec3<f32>(0.0);
+/*gas*/  var faint = 1.0;
+  if (is_pinhole && is_full_scene && debug_mode == 0u) {
+    let eye = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+    let local = 1.0 - smoothstep(3.5,6.0,length(eye));
+    if (local > 0.0) {
+      faint = mix(1.0,faint_stars(eye,d_gal_hat,step_persp,obs.counts_pad.y),.073*local*(1.0-smoothstep(.0012,.004,step_persp)));
+    }
+  }
+/*endgas*/  var accum_rgb = vec3<f32>(0.0);
   var trans_rgb = vec3<f32>(1.0);
   var accum_tau_v: f32 = 0.0;
   var overdraw: f32 = 0.0;
@@ -517,7 +568,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               if (stellar) {
                 light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
               }
-              accum_rgb += trans_rgb * light;
+/*gas*/              light *= faint;
+/*endgas*/              accum_rgb += trans_rgb * light;
             }
             continue;
           }
@@ -561,31 +613,45 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // The Mach law is already projected. Sample once on
                 // the chord. The texture period spans 4 principal sigmas.
                 let axes = sh_dust_frame[k].xyz;
-                // Sample the surviving chord. When the eye is inside
-                // the cloud the closest point can be behind the camera.
-                var centre = u_loc;
-                var depth = t_star;
-                if (!is_ortho) {
-                  let q = (near_clip - t_star) * sqrt(dt_norm2);
-                  if (q > -4.25) {
-                    let delta = 0.39894228 * exp(-0.5*q*q) * sqrt_d_v_norm2 / (dt_norm2 * chord_len);
-                    centre += chord_dir * (delta * sqrt(dt_norm2));
-                    depth += delta;
-                  }
-                }
-                let pixel = select(abs(depth) * step_persp, inv_s_ortho, is_ortho);
-                let footprint = pixel * 16.0 / min(axes.x, min(axes.y, axes.z));
+                // Whitened closest points slide along grazing rays. Sample
+                // in physical units at the cloud range instead. The range
+                // is constant over the image of each nearby cloud.
+                let radius = min(axes.x, min(axes.y, axes.z));
+                let radial = normalize(chord_dir * axes);
+                let depth = t_star * sqrt_d_v_norm2;
+                let range = max(sh_dust_frame[k].w, near_clip);
+                let pixel = select(abs(t_star) * step_persp, inv_s_ortho, is_ortho);
+                let local = 1.0 - smoothstep(4.0, 12.0, range / max(axes.x,max(axes.y,axes.z)));
+                let shift = mix(-dot(u_loc * axes, radial), range - depth, local);
+                let length_scale = mix(radius, sqrt(radius * max(axes.x,axes.y)), local);
+                let centre = (u_loc * axes + shift * radial) / length_scale;
+                let footprint = pixel * 16.0 / length_scale;
                 if (footprint < 64.0) {
                   let sigma = clamp(detail - 2.0, 0.0, 1.0);
                   // Continue the k^-5/3 cascade below the 64^3 mesh.
                   // Split log variance at a twelvefold scale ratio,
                   // sampling density mips so unresolved peaks average out.
-                  let fine = select(0.0, 0.72 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
+                  let fine = select(0.0, 0.34 * (1.0 - smoothstep(0.5, 4.0, footprint)), !is_ortho);
                   dust_density = column_sample(centre * 0.25 + phase, footprint, sigma * sqrt(1.0 - fine*fine));
                   if (fine > 0.0) {
                     dust_density *= column_sample(centre.yzx * 3.0 - phase.zxy, 12.0 * footprint, sigma * fine);
                   }
                 }
+                // A compressed spine embedded in each cold sheet. The
+                // Gaussian chord average tends to one along the normal.
+                let cold = smoothstep(2.45, 2.73, detail);
+                let resolved = 1.0 - smoothstep(.12,.55,pixel / axes.y);
+                // Corrugate the centre of the ridge along its length.
+                // Renormalise the shifted Gaussian against the parent.
+                let bend = .38*sin(2.7*u_loc.x+phase.x)+.14*sin(7.1*u_loc.x+phase.y);
+                // Average the density ratio N(bend,1/36) / N(0,1) over
+                // the whitened chord y + t dir_y, t ~ N(0,1).
+                let y = u_loc.y;
+                let v = chord_dir.y*chord_dir.y;
+                let inv = 1.0 / (1.0 + 35.0*v);
+                let exponent = -35.0*y*y + 36.0*bend*(2.0*y - (1.0-v)*bend);
+                let spine = 6.0*sqrt(inv)*exp(.5*exponent*inv);
+                dust_density *= mix(1.0, spine, .74*cold*resolved);
               } else if (q_perp < dust_limit()) {
                 if (is_ortho) {
                   dust_density = dust_chord(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail, inv_s_ortho);
@@ -627,7 +693,17 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             } else if (arch == ARCHETYPE_HII_NEBULA) {
 /*gas*/              // Colour comes from the passband integral of the SSP and
               // nebular spectrum. Foreground gas alone supplies extinction.
-              acc_emit_tint = vec3f(1.0);
+              if (detail >= 2.0) {
+                // Clumpy recombination emission and embedded stars.
+                // Use the same unit-mean column texture in all bands.
+                let footprint = 24.0 * exp2(-log2_diam_px);
+                let large = column_sample(.19 * u_loc + phase, footprint, 1.0);
+                let small = column_sample(.78 * u_loc.yzx - phase, 4.0*footprint, 1.0);
+                let knots = large * small;
+                let core = 49.0 * exp(-24.0*q_perp);
+                let resolved = smoothstep(.8,2.8,log2_diam_px);
+                acc_emit_tint = vec3f(mix(1.0,.86*knots+.14*core,resolved));
+              }
 /*endgas*//*legacy:              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
               let z_t = hii_v.z * hii_strat;
