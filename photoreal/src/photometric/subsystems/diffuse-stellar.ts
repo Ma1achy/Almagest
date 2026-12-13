@@ -1,3 +1,4 @@
+import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
@@ -278,8 +279,9 @@ function emitMgeSpheroid3D(opts: {
     const qShell = quatFromTangentAndNormal(cPa, sPa, 0, 0, 0, 1);
 
     const logR = Math.log10(Math.max(sh.sigma / Math.max(rEff, 0.06), 0.04));
-    const baseLogZ = Math.min(Math.max(0.16 - 0.26 * logR, -1.25), 0.24);
-    const baseLogAge = Math.min(Math.max(9.98 - 0.08 * Math.max(logR, -0.5), 9.65), 10.12);
+    const spheroid = component === SplatComponent.BULGE;
+    const baseLogZ = spheroid ? 0 : Math.min(Math.max(0.16 - 0.26 * logR, -1.25), 0.24);
+    const baseLogAge = spheroid ? 10 : Math.min(Math.max(9.98 - 0.08 * Math.max(logR, -0.5), 9.65), 10.12);
 
     if (m === 1) {
       const id = idBase + localIdx++;
@@ -384,8 +386,8 @@ function emitMgeSpheroid3D(opts: {
         qz: qShell[2],
         qw: qShell[3],
         lum1e6Lsun: lumEach,
-        u0: Math.min(10.12, baseLogAge + (uJit - 0.5) * 0.12),
-        u1: Math.min(0.24, Math.max(-1.35, baseLogZ + (uJit - 0.5) * 0.08)),
+        u0: spheroid ? baseLogAge : Math.min(10.12, baseLogAge + (uJit - 0.5) * 0.12),
+        u1: spheroid ? baseLogZ : Math.min(0.24, Math.max(-1.35, baseLogZ + (uJit - 0.5) * 0.08)),
         tauV0: 0,
         microDetail: superEllipDetail,
         dustOrNeb: 0,
@@ -459,6 +461,7 @@ export function emitDiffuseStellarSubsystem(
   nBudget: number,
   totalStellarLum1e6LsunR: number,
   exactBudgetMode = false,
+  light = stellarLight(ctx.params, ctx),
 ): void {
   if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
   const p = ctx.params;
@@ -478,36 +481,35 @@ export function emitDiffuseStellarSubsystem(
   const collVal = Math.min(Math.max(p.collisionalRing ?? 0, 0), 1.0);
 
   // Smooth C1 luminosity shares from 0.000 (ZERO 0.02 / 0.03 / 0.15 step deadzones!)
-  const fStaticMerger = smoothstep01(0.0, 0.45, sepVal) * 0.32 * Math.min(p.mergerMassRatio ?? 0.55, 1.0);
-  const fDwarfComps = 0.085 * compVal;
-  const fJet = 0.058 * jetVal;
-  const fShells = 0.12 * shellVal;
-  const fStreams = 0.085 * streamVal;
-  const fOuterTail = 0.075 * tailVal;
-  const fPolar = 0.16 * polarVal;
-  const fColl = 0.24 * collVal;
+  const bulgeShare = light.bulgeLight / light.diffuse;
+  const available = 1 - bulgeShare;
+  const fStaticMerger = available * smoothstep01(0.0, 0.45, sepVal) * 0.32 * Math.min(p.mergerMassRatio ?? 0.55, 1.0);
+  const fDwarfComps = available * 0.085 * compVal;
+  const fJet = available * 0.058 * jetVal;
+  const fShells = available * 0.12 * shellVal;
+  const fStreams = available * 0.085 * streamVal;
+  const fOuterTail = available * 0.075 * tailVal;
+  const fPolar = available * 0.16 * polarVal;
+  const fColl = available * 0.24 * collVal;
 
   const hostShare = Math.max(
-    1.0 - fStaticMerger - fDwarfComps - fJet - fShells - fStreams - fOuterTail - fPolar - fColl,
-    0.24,
+    available - fStaticMerger - fDwarfComps - fJet - fShells - fStreams - fOuterTail - fPolar - fColl,
+    0,
   );
 
   const isPureIrregular = (p.irregularMode ?? 0) > 0.35;
-  const rawBulge = isPureIrregular ? 0.0 : Math.min(Math.max(p.bulge, 0), 0.995);
+  const rawBulge = light.bulgeFraction;
   const rawHalo = Math.min(Math.max(p.halo, 0), 0.35);
   const barSuppression = 1.0 - smoothstep01(0.78, 0.96, rawBulge);
   const barVal = Math.min(Math.max(p.bar, 0), 1.0);
   const ringVal = Math.min(Math.max(p.ring, 0), 1.0);
   const rawBar = barVal * 0.24 * (1.0 - rawBulge) * barSuppression;
   const rawRing = ringVal * 0.15 * (1.0 - rawBulge) * barSuppression;
-  const rawDisc = Math.max(1.0 - rawBulge - rawHalo - rawBar - rawRing, 0.0);
-  const hostNorm = Math.max(rawBulge + rawHalo + rawBar + rawRing + rawDisc, 1e-6);
-
-  const wBulge = hostShare * (rawBulge / hostNorm);
-  const wHalo = hostShare * (rawHalo / hostNorm);
-  const wBar = hostShare * (rawBar / hostNorm);
-  const wRing = hostShare * (rawRing / hostNorm);
-  const wDisc = hostShare * (rawDisc / hostNorm);
+  const wBulge = bulgeShare;
+  const wHalo = hostShare * rawHalo;
+  const wBar = hostShare * rawBar;
+  const wRing = hostShare * rawRing;
+  const wDisc = hostShare - wHalo - wBar - wRing;
 
   // Splat capacity allocation:
   // - exactBudgetMode (small unit-test budgets <= 1800): exact sum === nBudget!

@@ -21,9 +21,9 @@ function solarML(logAge: number): number {
 
 const old = solarML(10), disc = solarML(9.5), young = solarML(8.1);
 
-/** Until G3 supplies the full SFH, mix solar-metallicity SSPs by surviving
+/** Mix solar-metallicity reference SSPs by surviving
  * mass. Luminosities add, so weight L/M before inverting once for the scene. */
-export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
+export function stellarBudget(p: ProceduralGalaxyParams) {
   const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
   const activity = Math.max(0, Math.min(1, p.knots));
   const recent = 0.025 * activity;
@@ -31,6 +31,13 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   const lightPerMass = bulgeFraction / old + (1 - bulgeFraction) * discLight;
   // Dark calibration scenes still need a finite coordinate frame.
   const stellarMass = Math.max(1, p.intrinsicLum1e6LsunR * 1e6 / lightPerMass);
+  const bulgeLight = bulgeFraction / old / lightPerMass;
+  const recentLight = (1 - bulgeFraction) * recent / young / lightPerMass;
+  return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity, discML: 1 / discLight };
+}
+
+export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
+  const { stellarMass, bulgeFraction, activity } = stellarBudget(p);
   const seed = p.seed >>> 0;
   // Smooth the narrow crossover so a B/T scrub does not jump between
   // halo masses. Both priors use the same scatter lane for this galaxy.
