@@ -128,7 +128,7 @@ export function barHookDeriv(u: number): number {
 
 /**
  * C-infinity generalized variable-pitch bar-departure winding integral at u = ln(R / r0) >= 0.
- * At `wBar = 1` (`bar >= 0.32`), matches Rosse ADR 0121 bit-for-bit (`p0 = 0.5*p, b = p`).
+ * At `wBar = 1` (`bar >= 0.65`), matches Rosse ADR 0121 bit-for-bit (`p0 = 0.5*p, b = p`).
  * As `wBar -> 0` (`bar -> 0`), smoothly converges to pure logarithmic spiral `u / tan(p)` with ZERO step jump!
  */
 export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
@@ -296,7 +296,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     : Math.min(baseVary * (0.68 + 0.75 * floccClamped) + 0.34 * floccClamped, 1.55);
 
   // Continuous C1 morphological blend weights (zero boolean cliffs!)
-  const wBar = smoothstep01(0.0, 0.32, params.bar);
+  const wBar = smoothstep01(0.0, 0.65, params.bar);
   const armAct = params.armStrength * smoothstep01(0, 1, params.arms);
   const wEllip = smoothstep01(0.58, 0.86, params.bulge) * (1.0 - smoothstep01(0.0, 0.28, armAct));
   const wFlocc = params.scaffoldOnly ? 0.0 : smoothstep01(0.45, 0.90, floccClamped);
@@ -700,13 +700,15 @@ export function spiralArmAngleAtR(
   // The local derivative of each packet changes cot(pitch). A short
   // second mode breaks the symmetry of the longer, sheared ridge.
   const t = ctx.params.stellarTimeMyr ?? 0;
-  const phase = smoothstep01(.9, 1.5, r) * av.wave * (.46 * Math.sin(5.3 * x + av.beat) +
+  // Bound angular scatter relative to the inter-arm separation.
+  const spacing = Math.min(1, 2 / Math.max(1, ctx.params.arms));
+  const phase = spacing * smoothstep01(.9, 1.5, r) * av.wave * (.46 * Math.sin(5.3 * x + av.beat) +
     .18 * Math.sin(10.2 * x + 2.3 * av.wigglePhase - .017 * t));
   // Extra shear builds beyond the ansae. A quadratic onset leaves
   // position and tangent at launch unchanged and approaches a constant
   // increment in cot(pitch) in the outer disc.
   const d = Math.max(0, u - .075);
-  const shear = smoothstep01(.15, .9, ctx.params.bar) * 2.35 * d * d / (.23 + d);
+  const shear = smoothstep01(.55, .92, ctx.params.bar) * 2.35 * d * d / (.23 + d);
   return barTipAngle(ctx, armK) + phaseShiftRad + ctx.winding *
     (base + shear + ramp * (av.phase + phase - .016 * t));
 

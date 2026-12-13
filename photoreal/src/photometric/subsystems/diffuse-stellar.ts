@@ -904,10 +904,15 @@ export function emitDiffuseStellarSubsystem(
     const start = .24 + ctx.wBar * (barTipRadius(ctx) - .24);
     const wave = p.scaffoldOnly ? 0 : aStr;
     const focus = smoothstep01(0, .45, wave);
+    // A spiral shock can crowd cold orbits without a Ferrers bar.
+    // Keep the trapped fraction for the cavity and the ansae alone.
+    // Shorter azimuthal wavelengths lose more contrast to smoothing.
+    const multi = smoothstep01(2, 3, p.arms);
+    const shock = trapping + (1 - trapping) * (.48 + .38 * multi) * focus * (1 - .8 * ctx.wFlocc);
     // A coherent m=1 response in the underlying disc, distinct from
     // the editable radial distortion. Grow towards the outer disc
     // (Rix & Zaritsky 1995). Normalize each light pool after weighting.
-    const m1 = wave * smoothstep01(0, .55, p.vary ?? .42)
+    const m1 = wave * (1 - .55 * multi) * smoothstep01(0, .55, p.vary ?? .42)
       * (.19 + .11 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 1));
     const direction = ctx.arms[0]!.beat;
     for (let i = 0; i < nDisc; i++) {
@@ -961,11 +966,11 @@ export function emitDiffuseStellarSubsystem(
           // A slow one-sided mode changes the run of pitch and
           // crowding over a longer arc than the short shocks.
           const azimuth = angle + blend * (next - angle);
-          const beat = Math.sin(azimuth - direction - ctx.winding * 1.65 * (r - start));
+          const beat = (1 - .6 * multi) * Math.sin(azimuth - direction - ctx.winding * 1.65 * (r - start));
           const envelope = smoothstep01(start, start + .5, r);
           width = 1 - .22 * compression + .16 * beat * envelope;
           crest = smoothstep01(.15, 1.6, compression);
-          phi = azimuth + ctx.winding * envelope * ((.28 - .15 * trapping) * beat + .065 * compression)
+          phi = azimuth + ctx.winding * envelope * ((.28 - .15 * shock) * beat * mScale + .065 * compression)
             + scatter * width * (.055 + .29 * p.armWidth);
           segmentPitch *= (1 - blend) * ctx.arms[k]!.pitchMult + blend * ctx.arms[other]!.pitchMult;
           // The coherent launch precedes the shearing packets. Match the
@@ -977,7 +982,7 @@ export function emitDiffuseStellarSubsystem(
           const distance = r - start;
           const packets = Math.sin(78 * distance + phase + Math.sin(32 * distance))
             + .68 * Math.sin(121 * distance - phase);
-          knot = trapping * focus * smoothstep01(.01, .07, distance)
+          knot = shock * focus * smoothstep01(.01, .07, distance)
             * smoothstep01(.18, 1.15, packets);
           // Reduce the spread of the centres as well as the width of
           // each kernel. The uncompressed population bridges the gaps.
@@ -989,9 +994,16 @@ export function emitDiffuseStellarSubsystem(
           // the continuous stream on the weak side between associations.
           const outerStream = trapping * envelope;
           const weak = .5 - .5 * Math.cos(azimuth - direction - ctx.winding * 3 * distance);
+          // Finite coherence length on both sides. Let the strong
+          // arm disperse too, with independent phases for each arm.
+          const gap = smoothstep01(-.25, .8, Math.sin(19 * distance + phase)
+            + .45 * Math.sin(33 * distance - phase));
           const occupancy = smoothstep01(-.8, .75, packets);
+          const disperse = outerStream * gap * (1 - knot);
+          width *= 1 + 1.4 * disperse;
+          phi += .16 * disperse * scatter;
           phi += ctx.winding * outerStream * .065 * Math.sin(31 * distance + phase);
-          segmentWeight = .30 * (1 - ctx.wFlocc) * (1.28 + .68 * compression * (1 - launch) + 1.45 * launch)
+          segmentWeight = .30 * (1 - .83 * disperse) * (1 - ctx.wFlocc) * (1.28 + .68 * compression * (1 - launch) + 1.45 * launch)
             * (1 - .81 * beat * envelope)
             * (1 + outerStream * ((2.8 * occupancy + .52) * (1 - .79 * weak) - 1));
         }
@@ -1103,13 +1115,13 @@ export function emitDiffuseStellarSubsystem(
         // associations. Keep these segments broader than the birth sites.
         const crowding = .22 + .28 * smoothstep01(start, start + .65, r)
           + (4.15 - 1.52 * barVal) * smoothstep01(2.6 * SCENE_RD, 3.25 * SCENE_RD, r)
-          + .62 * barVal;
+          + .62 * barVal + 1.5 * (shock - trapping) * (1 - smoothstep01(1.3, 1.9, r));
         normW = barGap * (1 - focus + wave * segmentWeight * crowding * (1 + 1.25 * knot));
       } else if (!isThick && !isPureIrregular) {
         const pot = evalSpiralPotentialResponse(ctx, r, phi);
         // Cold stars accumulate in a broader wake around the shock.
         // Normalize with the rest of the disc, including the interarm deficit.
-        const response = trapping * wave * smoothstep01(start - .15, start + .35, r);
+        const response = shock * wave * smoothstep01(start - .15, start + .35, r);
         normW *= 1 + response * (2.1 * pot - .72);
         const packet = .72 + .28 * Math.sin(12*r + 3*phi + seed);
         const young = 1 - smoothstep01(8.35, 9.45, logAge);
@@ -1121,7 +1133,7 @@ export function emitDiffuseStellarSubsystem(
       const f = segment ? focus : 0;
       // Smaller smoothing lengths reveal the non-axisymmetric
       // response in the cold disc without thinning the thick sheet.
-      const cold = isThick || isPureIrregular ? 0 : trapping * light.activity;
+      const cold = isThick || isPureIrregular ? 0 : shock * light.activity;
       const smoothing = 1 - cold * (isField(i) ? .41 : .28);
       const sx = f * (1 - .62 * knot) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
         + (1 - f) * smoothing * Math.min((.082 + .058 * r) * densScale, .36);
@@ -2010,7 +2022,12 @@ export function emitDiffuseStellarSubsystem(
             randF32(seed, STREAM_PHOTO_STELLAR, id, 4),
             randF32(seed, STREAM_PHOTO_STELLAR, id, 5),
           );
-          const armW = 0.5 + 0.5 * Math.cos(2 * (phi - 2.6 * Math.log(r + 0.18)));
+          const m = Math.max(0, p.mArms2 ?? p.arms);
+          const mode = Math.floor(m);
+          const blend = smoothstep01(mode, mode + 1, m);
+          const angle = phi - ctx.winding * Math.log(r / compScale + .18) / ctx.tanPitch;
+          const armW = .5 + .5 * p.armStrength * ((mode ? (1 - blend) * Math.cos(mode * angle) : 0)
+            + blend * Math.cos((mode + 1) * angle));
           const lx = r * Math.cos(phi);
           const ly = r * Math.sin(phi);
           const lz = gZ * 0.045 * compScale;

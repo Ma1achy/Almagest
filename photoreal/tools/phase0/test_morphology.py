@@ -1,0 +1,68 @@
+import unittest
+
+import numpy as np
+
+from morphology import condition, measure, votes
+
+
+class Morphology(unittest.TestCase):
+    def test_winding_and_count(self):
+        y, x = np.indices((240, 240)) - 119.5
+        plane = (x + 1j * y / 0.7) / 26
+        job = dict(
+            pa=0, axis_ratio=0.7, size=240, params={"kpcPerUnit": 26 / 0.55}, kpc_px=1
+        )
+        for m, p in [(1, -23), (2, 17), (3, 12), (4, -28), (5, 15)]:
+            r = abs(plane)
+            a = np.exp(-r) * (
+                1
+                + 0.36
+                * np.cos(m * (np.angle(plane) - np.log(r) / np.tan(np.radians(p))))
+            )
+            obs = measure(a, job)
+            self.assertEqual(obs["arms"], m)
+            self.assertLessEqual(abs(obs["pitch"] - p), 1)
+
+    def test_sparse_questions(self):
+        j = dict(gz={"t03_bar_a06_bar_count": 4, "t03_bar_a06_bar_fraction": 1})
+        self.assertIsNone(votes(j, "t03"))
+        self.assertIsNone(votes(j, "t11"))
+
+    def test_s0_and_uncertain(self):
+        obs = dict(bar=0.04, angle=0, bt=0.28, rd=1, strength=0.1, arms=2, pitch=-13)
+        j = dict(morphology="S0", params={"kpcPerUnit": 5})
+        self.assertEqual(condition(j, obs)["params"]["arms"], 0)
+        j.update(
+            morphology="SBb",
+            gz={
+                "t11_n_count": 20,
+                **{f"t11_n_a{i}_fraction": float(i == 5) for i in range(6)},
+            },
+        )
+        p = condition(j, obs)["params"]
+        self.assertEqual(p["bar"], 0)
+        self.assertGreaterEqual(p["arms"], 3)
+        self.assertGreater(p["flocc"], 0.6)
+
+    def test_photometric_extent_and_bar(self):
+        y, x = np.indices((240, 240)) - 119.5
+        z = (x + 1j * y) / 26
+        r = abs(z)
+        f = (r < 4) * np.exp(-r) * (1 + 0.6 * np.cos(2 * np.angle(z)) * (r < 1.35))
+        j = dict(
+            pa=0, axis_ratio=1, size=240, params={"kpcPerUnit": 26 / 0.55}, kpc_px=1
+        )
+        obs = measure(f, j)
+        self.assertAlmostEqual(obs["rd"], 1, delta=0.1)
+        self.assertGreater(obs["bar"], 0.12)
+        self.assertAlmostEqual(obs["extent"], 0.55 * 1.35, delta=0.12)
+        self.assertLess(measure(np.exp(-r), j)["bar"], 1e-4)
+
+    def test_northern_mask_is_specific_to_the_panel(self):
+        from stellar import NORTH_Z_BIAS, INDICES
+        from replay import frozen
+
+        jobs = frozen("gallery")
+        self.assertEqual(
+            NORTH_Z_BIAS, {i for i in INDICES if jobs[i]["catalogue"]["dec"] > 32.375}
+        )

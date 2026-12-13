@@ -254,9 +254,11 @@ export function fromVotesPhotometricFull(
     params.bulge = clamp(0.62 * vb + 0.18 * cB + 0.08 * fdev, 0.03, 0.68);
     params.bulgeSize = 0.22 + 0.24 * cB;
     params.sersicN = 1.6 + 1.8 * params.bulge;
-    params.bar = v.bar > 0.32 ? clamp(0.35 + 0.65 * v.bar, 0, 0.96) : v.bar * 0.4;
-    params.barLen = params.bar > 0.25 ? 0.72 + 0.52 * params.bar : 0.55;
-    params.bpPseudobulge = params.bar > 0.55 ? 0.55 * params.bar : 0;
+    // Votes measure incidence. Reserve the long, trapped bar for
+    // near-consensus cases and keep uncertain bars short and faint.
+    params.bar = .9 * v.bar ** 3;
+    params.barLen = .46 + .79 * params.bar;
+    params.bpPseudobulge = Math.max(0, params.bar - .35);
 
     if (v.spiral > 0.35) {
       params.armStrength = clamp(0.56 + 0.36 * v.spiral, 0.35, 0.92);
@@ -304,8 +306,11 @@ export function fromVotesPhotometricFull(
     params.mTilt = Math.round(18 + 38 * rr());
     params.mType1 = red > 0.65 ? 'elliptical' : 'spiral';
     params.mType2 = red > 0.65 ? 'elliptical' : rr() < 0.75 ? 'spiral' : 'elliptical';
-    params.mArms1 = Math.max(2, params.arms || 2);
-    params.mArms2 = 2;
+    params.mArms1 = params.arms;
+    // The vote describes the host. Give an unresolved spiral secondary
+    // its own stable multiplicity without consuming the scenario RNG.
+    const draw = mulberry32(seed ^ 0x79b9)();
+    params.mArms2 = params.mType2 === 'spiral' ? (draw < .6 ? 2 : draw < .8 ? 3 : draw < .95 ? 4 : 1) : 0;
     params.mFriction = 0.45;
     zoom = 0.92;
   }

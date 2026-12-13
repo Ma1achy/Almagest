@@ -18,6 +18,10 @@ from replay import background, digest, frozen, match, observe, picture, source
 INDICES = [9, 107, 84, 99, 56, 66, 88, 89, 18, 38, 15, 28]
 
 
+# Paired exclusion for absolute outer r-z only. See cross_sky.py.
+NORTH_Z_BIAS = {107, 84, 99, 66, 88, 89, 38}
+
+
 def deproject(f, j):
     # Frozen jobs already convert the catalogue PA to the detector frame.
     # A moment-based PA can instead lock onto the bar in face-on fields.
@@ -135,7 +139,10 @@ def compare(folder, before, after):
                 )
             frames = match(images, j, bg)
             for k, f in enumerate(frames):
-                colours.extend((idx, mode, k, *row) for row in photometry(f, j))
+                for name, mr, gr, rz in photometry(f, j):
+                    if idx in NORTH_Z_BIAS and name in ("h3.0", "bright3.0", "faint3.0", "h3.5"):
+                        rz = np.nan
+                    colours.append((idx, mode, k, name, mr, gr, rz))
                 rows.append([idx, mode, k, *profile(f, j)])
                 if mode == 1:
                     for sheet, img in zip(sheets, [picture(f, j), colour(f)]):

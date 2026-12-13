@@ -17,7 +17,7 @@ try {
     '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist',
     '--disable-crash-reporter', '--disk-cache-dir='+join(tmp,'chrome-cache'),
   ]});
-  for (const mode of [0,1]) {
+  for (const mode of process.argv.includes('--on-only') ? [1] : [0,1]) {
     const page = await browser.newPage({viewport:{width:384,height:384}});
     page.on('pageerror', e => console.error(e.message));
     page.on('console', m => { if (m.type()==='error') console.error(m.text().slice(0,350)); });
@@ -33,6 +33,18 @@ try {
         if (+flags.USE_GAS_FIELD!==mode || +(flags.USE_D1_DUST || flags.USE_GALAXY_POTENTIAL)!==mode)
           throw Error('Experiment flags changed');
         s.setScene({preset:j.preset, params:j.params});
+        if (j.bulgeLight !== undefined) {
+          // Solve in surviving mass space, including the young light
+          // fraction. Set the pitch residual against the final mass model.
+          const p = {...s.state().params};
+          let lo=0, hi=1;
+          for (let step=0; step<24; ++step) {
+            p.bulge=(lo+hi)/2;
+            if (flags.stellarBudget(p).bulgeLight<j.bulgeLight) lo=p.bulge;
+            else hi=p.bulge;
+          }
+          s.setScene({params:{bulge:p.bulge,pitchDeg:p.pitchDeg}});
+        }
         s.setInstrument({surveyPreset:j.survey,obs:{
           cameraPreset:j.camera, redshiftZ:j.z, distanceMpc:j.distance, autoExposure:false,
           enableDeepField:j.part==='deep field', freezeDetectorNoise:true,
@@ -58,7 +70,8 @@ try {
           frames.push([t,r.b64]);
         }
         if (Math.abs(obs.distanceMpc/(1+obs.redshiftZ)**2/j.distance-1)>1e-4 || params.kpcPerUnit!==j.params.kpcPerUnit) throw Error("Scale mismatch");
-        return {frames,seeing:device.seeingFwhmArcsec,nStellar:params.nStellar,seconds,stack,backend:s.backend,seed:params.seed,bands:obs.bandIds};
+        const audit = j.bulgeLight === undefined ? {} : {spec:params,bt:flags.stellarBudget(params).bulgeLight};
+        return {frames,...audit,seeing:device.seeingFwhmArcsec,nStellar:params.nStellar,seconds,stack,backend:s.backend,seed:params.seed,bands:obs.bandIds};
       },{j:job,mode});
       const data = new Map(frames.map(([t,b])=>[t,Buffer.from(b,'base64')]));
       const plane=job.size*job.size*4;

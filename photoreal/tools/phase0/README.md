@@ -362,3 +362,9 @@ orbit, deep zoom and flight measurements were 45.31, 163.78 and
 37.38 ms per frame, with CPU times of 1.76, 4.34 and 2.00 ms.
 These are separate from the edit benchmark. The renderer still misses
 60 fps on this machine.
+
+### Structure round 9
+
+[Conditioned Legacy replay, morphology scores and northern sky check](MORPHOLOGY.md)
+covers 107 paired scenes. Use `./morphology.sh` for this experiment.
+The original gallery remains the control.
