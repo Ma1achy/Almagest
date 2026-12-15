@@ -257,11 +257,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let dt = lattice;
         let step_w = dt * d_len;
         if (occupied) {
-          // The field is filtered to an eighth of the step where that is
-          // wider than the footprint: the 16 accumulated frames stratify each
-          // step into 16 samples, two per filter width, so the mean resolves
-          // what this filter keeps without aliasing.
-          let f = dust_field(ps, max(fp, 0.12 * step_w));
+          // The field is filtered to a fraction of the step where that is
+          // wider than the footprint. The first frame (one sample per step,
+          // resolved by the spatial tent) keeps an eighth; the accumulated
+          // frames, which stratify each step into 16 samples, a thirty-third,
+          // so the mean resolves the field along the ray four times finer.
+          let f = dust_field(ps, max(fp, select(0.03, 0.12, u_acc.w >= 1.0) * step_w));
           let dtau = s.x * f * step_w;
           let tr = exp(-k_ext * tau);
           let half_step = exp(-0.5 * k_ext * dtau);
