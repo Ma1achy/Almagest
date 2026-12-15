@@ -621,6 +621,15 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let net = mix(vec3f(dot(rel,vec3f(1.0/3.0))),rel,cfg[787].z)+grey;
     let black = select(vec3f(0),exp(-6.447238*grey),cfg[787].w>0.);
     rgb = printRatio(6.447238*(net-grey),black,4.555556);
+    // Scanner black point (cfg 1005.x, 0-1): the operator sets each
+    // channel's black on the unexposed film (net density 0), so the
+    // film base scans neutral at the mean of the channel blacks.
+    if (cfg[1005].x>0.0) {
+      let base = mix(vec3f(dot(-centre,vec3f(1.0/3.0))),-centre,cfg[787].z)+grey;
+      let bk = printRatio(6.447238*(base-grey),black,4.555556);
+      let m = dot(bk,vec3f(1.0/3.0));
+      rgb = mix(rgb,(rgb-bk)/max(vec3f(1.0)-bk,vec3f(1e-3))*(1.0-m)+m,cfg[1005].x);
+    }
     if (cfg[335].w>0.0) {
       for (var c=0; c<3; c++) {
         let x = clamp((net[c]+.25)*64.0,0.0,127.999);

@@ -29,6 +29,10 @@ it('holds per-stock behaviour in data, not in stock-id branches', () => {
   expect(portra[467*4+2]).toBe(0);
   expect(filmParameters({...frame,id:'vision3_500t_remjet'},64,64)[787*4+3]).toBe(1);
   expect(filmDevice('ilford_xp2_super' as FilmId).stock.chromogenic).toBe(true);
+  // Scanner black point on the base: 800T night scans read neutral blacks.
+  expect(filmParameters({...frame,id:'cinestill'},64,64)[1005*4]).toBe(1);
+  expect(portra[1005*4]).toBe(0);
+  expect(filmParameters({...frame,id:'cinestill_print'},64,64)[1005*4]).toBe(0);
 });
 
 it('balances each colour negative scan on its own box-speed grey card', () => {
