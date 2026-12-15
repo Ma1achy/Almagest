@@ -66,6 +66,16 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
   }
   expect(Math.sqrt(z2 / sum)).toBeGreaterThan(100);
   expect(Math.sqrt(z2 / sum)).toBeLessThan(200);
+  // Planck GNILC polar apertures (tools/milky-way/sky.py). Check
+  // the smooth field independently of the packet renderer, with the
+  // same 25% A_V tolerance as the all-sky harness.
+  for (const [sign, av] of [[1, .04027], [-1, .03936]] as const) {
+    let column = 0;
+    for (let d = 1; d < 3000; d += 2) {
+      column += dustSmooth(m, [8.2 / k, 0, (20.8 + sign*d) / (1000*k)]) * .002 / k;
+    }
+    expect(Math.abs(1.086 * column / av - 1)).toBeLessThan(.25);
+  }
   const profile = Array.from({ length: 16 }, (_, i) => {
     let tau = 0;
     for (let j = 0; j < 64; j++) tau += gas.diffuseTauFaceOn((i + .5) * g.rd / 4, (j + .5) * Math.PI / 32);

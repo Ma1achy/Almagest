@@ -407,7 +407,7 @@ export class DustVolume {
    * from frame to frame while the camera moves within a voxel pair.
    */
   writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, kpcPerUnit = 1,
-    ism: { alfvenMach?: number; drivingB?: number; localIsm?: number } = {}): void {
+    ism: { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number } = {}): void {
     const fp = defaultDustFieldParams(kpcPerUnit, camera.winding);
     // Shear comes from the raster's table, which already carries the winding.
     // The ISM parameters act on the field as they did on the packets
@@ -485,7 +485,10 @@ export class DustVolume {
     u[24] = DV_LEVELS;
     u[25] = enabled && (vol[15] ?? 0) > 0 ? 1 : 0;
     u[26] = 1;
-    u.set(localCavity(kpcPerUnit, ism.localIsm ?? 0), 28);
+    // Gas packets are already swept into the measured Bubble wall
+    // (gas-dust.ts). A second, 400 pc mask would erase the polar dust.
+    // Keep the nearby cloud catalogue independent of the legacy mask.
+    u.set(localCavity(kpcPerUnit, (ism.localBubble ?? 0) > 0 ? 0 : ism.localIsm ?? 0), 28);
     // Per cloud: centre and tau_V0 / s_min, then its axes over their sigmas
     // (rows of the map to unit-variance coordinates).
     const clouds = localClouds(kpcPerUnit, ism.localIsm ?? 0).slice(0, DV_CLOUDS);

@@ -873,16 +873,16 @@
       "gate": "hard"
     },
     "bubbleSouth": {
-      "value": 250,
+      "value": 200,
       "unit": "pc",
-      "source": "Shell 200-300 pc towards the south Galactic pole, Pelgrims+2020 arXiv:1911.09691",
+      "source": "Edenhofer+2024 arXiv:2308.01295 doi:10.5281/zenodo.10658339, South polar dust onset from peak median extinction density within the 20 x 10 deg aperture, 35 pc smoothing (tools/milky-way/poles.py)",
       "prov": "Abs",
       "gate": "soft"
     },
     "bubbleNorth": {
-      "value": 1000,
+      "value": 141,
       "unit": "pc",
-      "source": "Open to the north (Local Chimney): no wall through the dust layer, O'Neill+2024 arXiv:2403.04961; Pelgrims+2020",
+      "source": "Edenhofer+2024 arXiv:2308.01295 doi:10.5281/zenodo.10658339, North polar dust onset from peak median extinction density within the 20 x 10 deg aperture, 35 pc smoothing (tools/milky-way/poles.py)",
       "prov": "Abs",
       "gate": "soft"
     },
