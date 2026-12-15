@@ -49,6 +49,43 @@ function barWeight(ctx: GalaxyStructureContext, flow: BarFlow | null, r: number,
   return 1 + ctx.wBar * (d - 1) * (1 - smoothstep01(.88, 1, r / length));
 }
 
+// In-place radix-2 complex FFT (n a power of two).
+function fft(re: Float64Array, im: Float64Array, inverse: boolean) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j]!, re[i]!]; [im[i], im[j]] = [im[j]!, im[i]!]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = (inverse ? 2 : -2) * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let j = 0; j < len / 2; j++) {
+        const u = i + j, v = u + len / 2;
+        const xr = re[v]! * cr - im[v]! * ci, xi = re[v]! * ci + im[v]! * cr;
+        re[v] = re[u]! - xr; im[v] = im[u]! - xi;
+        re[u]! += xr; im[u]! += xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+// a <- a (*) kernel, periodic.
+function circularConvolve(a: Float64Array, kernel: Float64Array) {
+  const n = a.length, ar = Float64Array.from(a), ai = new Float64Array(n), kr = Float64Array.from(kernel), ki = new Float64Array(n);
+  fft(ar, ai, false);
+  fft(kr, ki, false);
+  for (let i = 0; i < n; i++) {
+    const r = ar[i]! * kr[i]! - ai[i]! * ki[i]!;
+    ai[i] = ar[i]! * ki[i]! + ai[i]! * kr[i]!;
+    ar[i] = r;
+  }
+  fft(ar, ai, true);
+  for (let i = 0; i < n; i++) a[i] = ar[i]! / n;
+}
+
 // Cold neutral medium share of the atomic gas. Two-phase equilibrium
 // gives more CNM at higher pressure (Wolfire+2003): 40% at the solar
 // circle (Heiles & Troland 2003), falling to 15-20% in the outer disc
@@ -150,12 +187,25 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   const reach = Math.min(n / 2, Math.ceil(4 * sigma));
   // Atomic gas leaving the shock re-expands over the same distance, so
   // the atomic lane has the molecular wake's width.
-  const raw = H2.slice(), rawHI = HI.slice();
-  for (let j = 1; j <= reach; ++j) {
-    const w = gaussian(j / sigma) * (j === n / 2 ? .5 : 1);
-    for (let i = 0; i < n; ++i) {
-      H2[i]! += w * (raw[(i + j) % n]! + raw[(i + n - j) % n]!);
-      HI[i]! += w * (rawHI[(i + j) % n]! + rawHI[(i + n - j) % n]!);
+  if (n > bins) {
+    // Map resolution: the same periodic kernel by FFT (O(n log n)).
+    const kernel = new Float64Array(n);
+    kernel[0] = 1;
+    for (let j = 1; j <= reach; ++j) {
+      const w = gaussian(j / sigma) * (j === n / 2 ? .5 : 1);
+      kernel[j]! += w;
+      kernel[(n - j) % n]! += w;
+    }
+    circularConvolve(H2, kernel);
+    circularConvolve(HI, kernel);
+  } else {
+    const raw = H2.slice(), rawHI = HI.slice();
+    for (let j = 1; j <= reach; ++j) {
+      const w = gaussian(j / sigma) * (j === n / 2 ? .5 : 1);
+      for (let i = 0; i < n; ++i) {
+        H2[i]! += w * (raw[(i + j) % n]! + raw[(i + n - j) % n]!);
+        HI[i]! += w * (rawHI[(i + j) % n]! + rawHI[(i + n - j) % n]!);
+      }
     }
   }
   normalise(H2);

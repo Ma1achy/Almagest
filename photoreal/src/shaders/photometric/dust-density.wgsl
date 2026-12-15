@@ -22,7 +22,7 @@
 //
 // Host contract, besides dust-field.wgsl's (u_dust_field, dust_tile, dust_shear):
 //   u_gas: GasMapParams
-//   fn gas_map(i: vec2i) -> vec4f   textureLoad of the 512 x 512 face-on map
+//   fn gas_map(i: vec2i) -> vec4f   textureLoad of the geom.z x geom.w face-on map
 //                                   (x radial, y azimuth): tau_V of H2, cold
 //                                   HI, warm HI, lifted
 //   fn gas_aux(i: vec2i) -> vec4f   same grid: x mid-plane z (scene units),
@@ -31,15 +31,13 @@
 //                                   weight (unit integral, per scene unit^2)
 // Bilinear filtering is done here (textureLoad), so the CPU twin matches.
 
-const GAS_MAP_R: i32 = 512;
-const GAS_MAP_PHI: i32 = 512;
 const GAS_TABLE: i32 = 64;
 const DUST_BAND_TOP: f32 = 1e30;
 const DUST_FIELD_VARIANCE: f32 = 3.61000000;  // density.ts FIELD_VARIANCE
 const DUST_GAIN_MAX: f32 = 1.00745973;  // density.ts GAIN_MAX
 
 struct GasMapParams {
-  geom: vec4f,      // x rMin (scene units), y ln(rMax / rMin), z, w map size
+  geom: vec4f,      // x rMin (scene units), y ln(rMax / rMin), zw map size (radial rows, azimuth columns)
   bubble0: vec4f,   // xyz centre, w in-plane radius
   bubble1: vec4f,   // x north, y south, z shell, w on (> 0)
   misc: vec4f,      // x lifted scale height, y driving b, z DIG scale height (scene units), w DIG fraction
@@ -49,28 +47,32 @@ struct GasMapParams {
 }
 
 fn gas_bilinear_map(u: f32, v: f32) -> vec4f {
-  let x = clamp(u * f32(GAS_MAP_R) - 0.5, 0.0, f32(GAS_MAP_R - 1));
-  let y = v * f32(GAS_MAP_PHI) - 0.5;
-  let i = min(i32(floor(x)), GAS_MAP_R - 2);
+  let n_r = i32(u_gas.geom.z);
+  let n_phi = i32(u_gas.geom.w);
+  let x = clamp(u * f32(n_r) - 0.5, 0.0, f32(n_r - 1));
+  let y = v * f32(n_phi) - 0.5;
+  let i = min(i32(floor(x)), n_r - 2);
   let jf = floor(y);
   let fx = x - f32(i);
   let fy = y - jf;
-  let j0 = ((i32(jf) % GAS_MAP_PHI) + GAS_MAP_PHI) % GAS_MAP_PHI;
-  let j1 = (j0 + 1) % GAS_MAP_PHI;
+  let j0 = ((i32(jf) % n_phi) + n_phi) % n_phi;
+  let j1 = (j0 + 1) % n_phi;
   let a = mix(gas_map(vec2i(i, j0)), gas_map(vec2i(i, j1)), fy);
   let b = mix(gas_map(vec2i(i + 1, j0)), gas_map(vec2i(i + 1, j1)), fy);
   return mix(a, b, fx);
 }
 
 fn gas_bilinear_aux(u: f32, v: f32) -> vec4f {
-  let x = clamp(u * f32(GAS_MAP_R) - 0.5, 0.0, f32(GAS_MAP_R - 1));
-  let y = v * f32(GAS_MAP_PHI) - 0.5;
-  let i = min(i32(floor(x)), GAS_MAP_R - 2);
+  let n_r = i32(u_gas.geom.z);
+  let n_phi = i32(u_gas.geom.w);
+  let x = clamp(u * f32(n_r) - 0.5, 0.0, f32(n_r - 1));
+  let y = v * f32(n_phi) - 0.5;
+  let i = min(i32(floor(x)), n_r - 2);
   let jf = floor(y);
   let fx = x - f32(i);
   let fy = y - jf;
-  let j0 = ((i32(jf) % GAS_MAP_PHI) + GAS_MAP_PHI) % GAS_MAP_PHI;
-  let j1 = (j0 + 1) % GAS_MAP_PHI;
+  let j0 = ((i32(jf) % n_phi) + n_phi) % n_phi;
+  let j1 = (j0 + 1) % n_phi;
   let a = mix(gas_aux(vec2i(i, j0)), gas_aux(vec2i(i, j1)), fy);
   let b = mix(gas_aux(vec2i(i + 1, j0)), gas_aux(vec2i(i + 1, j1)), fy);
   return mix(a, b, fx);
@@ -110,7 +112,7 @@ fn dust_phases(p: vec3f) -> DustPhases {
   let dz = p.z - aux.x;
   let h = max(hr.xyz, vec3f(1e-9));
   // Nothing beyond the outermost row.
-  let edge = clamp((1.0 - u) * f32(GAS_MAP_R), 0.0, 1.0);
+  let edge = clamp((1.0 - u) * u_gas.geom.z, 0.0, 1.0);
   let m = gas_bilinear_map(u, v);
   let g = exp(-0.5 * (dz / h) * (dz / h)) / (2.506628275 * h);
   let he = u_gas.misc.x;

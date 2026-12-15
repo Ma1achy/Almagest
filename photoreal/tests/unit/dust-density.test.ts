@@ -49,8 +49,8 @@ function runWgsl(m: GasMaps, body: string, n: number) {
     @group(0) @binding(3) var<storage, read> u_gas: GasMapParams;
     @group(0) @binding(4) var<storage, read> u_dust_field: DustFieldParams;
     @group(0) @binding(5) var<storage, read> pts: array<vec4f>;
-    fn gas_map(i: vec2i) -> vec4f { return gas_data[i.x * GAS_MAP_PHI + i.y]; }
-    fn gas_aux(i: vec2i) -> vec4f { return aux_data[i.x * GAS_MAP_PHI + i.y]; }
+    fn gas_map(i: vec2i) -> vec4f { return gas_data[i.x * i32(u_gas.geom.w) + i.y]; }
+    fn gas_aux(i: vec2i) -> vec4f { return aux_data[i.x * i32(u_gas.geom.w) + i.y]; }
     fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
     @compute @workgroup_size(1) fn main() { ${body} }`;
   const result = new Float32Array(n);

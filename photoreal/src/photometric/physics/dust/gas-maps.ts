@@ -48,18 +48,23 @@ export const DIG_HEIGHT_KPC = 1;
 /** Log-density variance of supersonic isothermal turbulence. */
 export const logVariance = (mach: number) => Math.log(1 + p.drivingB ** 2 * mach * mach);
 
-export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame): GasMaps {
+/**
+ * Rasterise the gas rules. nR x nPhi defaults to the full 512^2; a coarse
+ * map (64^2, 128^2) serves the first frame of an edit while the full one
+ * builds. The size travels in GasMapParams.geom.zw.
+ */
+export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, nR = GAS_MAP_R, nPhi = GAS_MAP_PHI): GasMaps {
   const t = gas.tables, g = t.profiles, k = t.kpcPerUnit;
   const rMinKpc = .02, rMaxKpc = t.maxR;
   const lnSpan = Math.log(rMaxKpc / rMinKpc);
   const patterns = armPatterns(ctx);
-  const map = new Float32Array(4 * GAS_MAP_R * GAS_MAP_PHI);
-  const aux = new Float32Array(4 * GAS_MAP_R * GAS_MAP_PHI);
+  const map = new Float32Array(4 * nR * nPhi);
+  const aux = new Float32Array(4 * nR * nPhi);
   let sfrTotal = 0;
   // Scene-unit area of a log-polar cell in row i.
   const cellArea = (i: number) => {
-    const lo = rMinKpc * Math.exp(lnSpan * i / GAS_MAP_R) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / GAS_MAP_R) / k;
-    return Math.PI * (hi * hi - lo * lo) / GAS_MAP_PHI;
+    const lo = rMinKpc * Math.exp(lnSpan * i / nR) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / nR) / k;
+    return Math.PI * (hi * hi - lo * lo) / nPhi;
   };
   // Rows are stored in the arm's frame: azimuth minus the arm phase at that
   // radius (linear between GAS_TABLE knots), so bilinear interpolation
@@ -75,13 +80,13 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     const i = Math.min(Math.floor(x), GAS_TABLE - 2);
     return Math.fround(shift[i]! + (x - i) * (shift[i + 1]! - shift[i]!));
   };
-  for (let i = 0; i < GAS_MAP_R; i++) {
-    const r = rMinKpc * Math.exp(lnSpan * (i + .5) / GAS_MAP_R);
-    const offset = shiftAt((i + .5) / GAS_MAP_R);
+  for (let i = 0; i < nR; i++) {
+    const r = rMinKpc * Math.exp(lnSpan * (i + .5) / nR);
+    const offset = shiftAt((i + .5) / nR);
     // The same arm, bar and wake response as the 64-bin mesh, at map resolution.
-    let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, GAS_MAP_PHI, offset);
+    let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, nPhi, offset);
     if (patterns[1]) {
-      const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, GAS_MAP_PHI, offset);
+      const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, nPhi, offset);
       const wa = patterns[0]!.weight, wb = patterns[1].weight;
       w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W,
         cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!) };
@@ -91,8 +96,8 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     const h2 = Math.exp(-r / g.lH2) / (2 * Math.PI * g.lH2 ** 2 * 1e6);
     const lift = (1 - pair.f) * pair.a.lift + pair.f * pair.b.lift;
     const kd = KAPPA_D * pair.dg, ep = t.ep;
-    for (let j = 0; j < GAS_MAP_PHI; j++) {
-      const o = 4 * (i * GAS_MAP_PHI + j);
+    for (let j = 0; j < nPhi; j++) {
+      const o = 4 * (i * nPhi + j);
       const sHI = w.HI[j]! * hi, sH2 = w.H2[j]! * h2;
       map[o] = kd * (1 - ep) * sH2 * t.mH2;
       // Cold and warm HI from the local pressure (gas-field.ts coldFraction);
@@ -102,7 +107,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
       map[o + 2] = kd * (1 - ep) * (1 - cold) * p.warmDust * sHI;
       // Lifted dust follows where superbubbles break out (gas-field.ts column).
       map[o + 3] = pair.dg ? KAPPA_D * sH2 * lift * ep * t.dustMass : 0;
-      const phi = 2 * Math.PI * (j + .5) / GAS_MAP_PHI + offset;
+      const phi = 2 * Math.PI * (j + .5) / nPhi + offset;
       aux[o] = evalYoungMidplaneZ(ctx, r / k, phi);
       // Star formation follows the molecular gas at a fixed depletion time
       // (Leroy+2013): Msun / yr per scene unit^2.
@@ -115,7 +120,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
   // Young-star weight: unit integral over the disc.
   if (sfrTotal > 0) for (let o = 2; o < aux.length; o += 4) aux[o]! /= sfrTotal;
   const params = new Float32Array(4 * GAS_PARAM_VEC4);
-  params.set([rMinKpc / k, lnSpan, GAS_MAP_R, GAS_MAP_PHI], 0);
+  params.set([rMinKpc / k, lnSpan, nR, nPhi], 0);
   const bubble = localBubble(ctx, k);
   if (bubble) params.set([...bubble.centre, bubble.radius, bubble.north, bubble.south, bubble.shell, 1], 4);
   params.set([p.epHeight / k, p.drivingB, DIG_HEIGHT_KPC / k, DIG_FRACTION], 12);

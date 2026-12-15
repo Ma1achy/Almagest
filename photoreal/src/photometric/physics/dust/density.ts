@@ -17,21 +17,22 @@
 // E[F] = 1, so the residual is unbiased about rho_smooth.
 import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, dustFrame, type DustFieldParams,
   type ShearFn, type TileSampler } from './field';
-import { GAS_MAP_PHI, GAS_MAP_R, GAS_TABLE, type GasMaps } from './gas-maps';
+import { GAS_TABLE, type GasMaps } from './gas-maps';
 
 /** Total log-density variance of the calibrated field at unit strength. */
 export const FIELD_VARIANCE = DUST_OCTAVES.reduce((s, o) => s + o.sigma * o.sigma, 0);
 /** Largest gain the baked tile can deliver: its strongest channel over the strongest octave. */
 export const GAIN_MAX = CHANNEL_SIGMA[3] / Math.max(...DUST_OCTAVES.map(o => o.sigma));
 
-function bilinear(data: Float32Array, u: number, v: number, c: number) {
+function bilinear(m: GasMaps, data: Float32Array, u: number, v: number, c: number) {
   // u radial (clamped), v azimuth (wrapped); texel centres at i + .5.
-  const x = Math.min(Math.max(u * GAS_MAP_R - .5, 0), GAS_MAP_R - 1);
-  const y = v * GAS_MAP_PHI - .5;
-  const i = Math.min(Math.floor(x), GAS_MAP_R - 2), j = Math.floor(y);
+  const nR = m.params[2]!, nPhi = m.params[3]!;
+  const x = Math.min(Math.max(u * nR - .5, 0), nR - 1);
+  const y = v * nPhi - .5;
+  const i = Math.min(Math.floor(x), nR - 2), j = Math.floor(y);
   const fx = x - i, fy = y - j;
-  const j0 = ((j % GAS_MAP_PHI) + GAS_MAP_PHI) % GAS_MAP_PHI, j1 = (j0 + 1) % GAS_MAP_PHI;
-  const at = (a: number, b: number) => data[4 * (a * GAS_MAP_PHI + b) + c]!;
+  const j0 = ((j % nPhi) + nPhi) % nPhi, j1 = (j0 + 1) % nPhi;
+  const at = (a: number, b: number) => data[4 * (a * nPhi + b) + c]!;
   return (at(i, j0) * (1 - fy) + at(i, j1) * fy) * (1 - fx) + (at(i + 1, j0) * (1 - fy) + at(i + 1, j1) * fy) * fx;
 }
 
@@ -51,24 +52,24 @@ export function dustPhases(m: GasMaps, world: readonly [number, number, number])
   const h = row(m, u, 0), variance = row(m, u, 1);
   const turns = (Math.atan2(y, x) - h[3]!) / (2 * Math.PI);
   const v = turns - Math.floor(turns);
-  const dz = z - bilinear(m.aux, u, v, 0);
+  const dz = z - bilinear(m, m.aux, u, v, 0);
   // Nothing beyond the outermost row.
-  const edge = Math.min(1, Math.max(0, (1 - u) * GAS_MAP_R));
+  const edge = Math.min(1, Math.max(0, (1 - u) * m.params[2]!));
   const gauss = (c: number) => {
     const s = Math.max(h[c]!, 1e-9);
     return Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s);
   };
   const he = q[12]!;
   const b = bubble(m, x, y, z) * edge;
-  const rho = [0, 1, 2].map(c => bilinear(m.map, u, v, c) * gauss(c) * b);
-  rho.push(bilinear(m.map, u, v, 3) * Math.exp(-Math.abs(dz) / he) / (2 * he) * b);
+  const rho = [0, 1, 2].map(c => bilinear(m, m.map, u, v, c) * gauss(c) * b);
+  rho.push(bilinear(m, m.map, u, v, 3) * Math.exp(-Math.abs(dz) / he) / (2 * he) * b);
   const hd = q[14]!, dig = q[15]!;
-  const thin = gauss(0) * edge, ha = bilinear(m.aux, u, v, 1);
+  const thin = gauss(0) * edge, ha = bilinear(m, m.aux, u, v, 1);
   return {
     rho, variance,
     hii: ha * (1 - dig) * thin,
     dig: ha * dig * edge * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
-    young: bilinear(m.aux, u, v, 2) * thin,
+    young: bilinear(m, m.aux, u, v, 2) * thin,
   };
 }
 
@@ -76,8 +77,8 @@ export function dustPhases(m: GasMaps, world: readonly [number, number, number])
 export function mapColumn(m: GasMaps, x: number, y: number) {
   const q = m.params, u = Math.log(Math.max(Math.hypot(x, y), 1e-9) / q[0]!) / q[1]!;
   const turns = (Math.atan2(y, x) - row(m, u, 0)[3]!) / (2 * Math.PI), v = turns - Math.floor(turns);
-  const edge = Math.min(1, Math.max(0, (1 - u) * GAS_MAP_R));
-  return [0, 1, 2, 3].reduce((s, c) => s + bilinear(m.map, u, v, c), 0) * edge;
+  const edge = Math.min(1, Math.max(0, (1 - u) * m.params[2]!));
+  return [0, 1, 2, 3].reduce((s, c) => s + bilinear(m, m.map, u, v, c), 0) * edge;
 }
 
 /** Local Bubble multiplier: empty inside, full beyond the shell. */
