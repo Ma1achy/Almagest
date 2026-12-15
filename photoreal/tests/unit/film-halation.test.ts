@@ -1,112 +1,83 @@
-import {it, expect} from 'vitest';
-import {filmDevice, haloReturn, haloMatrix, type FilmId} from '../../src/photometric/film/device';
-import {filmParameters} from '../../src/photometric/film/parameters';
+import {it,expect} from 'vitest';
+import {filmDevice,library,type FilmId,type Medium} from '../../src/photometric/film/device';
+import {bands,reflectance,support,transport} from '../../src/photometric/film/halation-mc';
+import {projectKernels,stencils} from '../../src/photometric/film/halation';
 
-// Forward fit of CineStill 800T against isolated clipped sources in 66
-// night scans (tools/film/halo.py on scans and on bench --halation discs
-// with matched core size; numbers in media.json halation.source). Real red
-// excess (cores >= 0.1 mm) holds ~0.8 to 0.25 mm from the core edge, then
-// 0.44 at 0.35, 0.12 at 0.5 and 0.04 at 0.7 mm; beyond 0.7 mm the excess is
-// neutral lens glare, not halation.
-const frame = {id:'cinestill' as FilmId,cdPerUnit:1,skyCd:0,seconds:1/60,fNumber:2.8,
-  automatic:false,tracking:true,crop:1,frame:0};
+const stock=filmDevice('cinestill').stock;
+const sum=(a:Float64Array)=>a.reduce((s,x)=>s+x,0);
 
-it('derives the unbacked return from total internal reflection in the base', () => {
-  const {stock} = filmDevice('cinestill');
-  const n = stock.base!.index, rf = ((n-1)/(n+1))**2;
-  const trapped = 1-(1-rf)/(n*n);
-  expect(trapped).toBeCloseTo(.5606,3);
-  const back = haloReturn(stock);
-  // Fresnel alone (the old estimate) cannot reach the measured fringe.
-  expect(back[0]!).toBeGreaterThan(4*rf);
-  expect(back[0]!).toBeCloseTo(.22,2);
-  // The matched sodium, red and green signals constrain both directions.
-  // Returned green must excite red more strongly than green.
-  const M = haloMatrix(stock);
-  expect(M[1]![0]!/M[0]![0]!).toBeGreaterThan(.12);
-  expect(M[1]![0]!/M[0]![0]!).toBeLessThan(.25);
-  expect(M[1]![1]!/M[0]![0]!).toBeLessThan(.02);
-  expect(M[0]![1]!).toBeGreaterThan(4*M[1]![1]!);
-  expect(M.flat().every(v=>v>=0)).toBe(true);
-  expect(back[2]!/back[0]!).toBeLessThan(.02);
-  expect(stock.params.halo.map((h,i)=>Math.abs(h-back[i]!)<1e-3*back[0]!)).toEqual([true,true,true]);
-});
-
-it('rejects invalid measured returns', () => {
-  const {stock} = filmDevice('cinestill');
-  for (const greenToRed of [-.01,NaN,Infinity]) {
-    expect(() => haloMatrix({...stock,halation:{...stock.halation,greenToRed}})).toThrow();
-  }
-});
-
-it('puts the halo energy where the measured fringe is', () => {
-  const data = filmParameters(frame,64,64);
-  const critical = data[8*4+3]!;          // µm
-  expect(critical/1000).toBeCloseTo(.232,2);
-  // Energy-weighted mean midpoint radius of the lobes, in mm on film.
-  let w = 0, r = 0, inside = 0, far = 0;
-  for (let i=0;i<5;i++) {
-    const [weight,outer,inner] = [0,1,2].map(k=>data[(1008+i)*4+k]!) as [number,number,number];
-    const mid = critical*outer*(1+inner)/2/1000;
-    w += weight; r += weight*mid;
-    if (outer<=1) inside += weight;
-    if (inner*outer*critical/1000>.5) far += weight;
-  }
-  expect(w).toBeCloseTo(1,3);
-  expect(r/w).toBeGreaterThan(.25);
-  expect(r/w).toBeLessThan(.4);
-  // Little energy inside the critical ring, and little beyond 0.5 mm.
-  expect(inside).toBeLessThan(.06);
-  expect(far).toBeLessThan(.05);
-});
-
-const supports = ['cinestill','phoenix_200','phoenix_ii_200','switch_azure','harman_red','hie'] as FilmId[];
-
-it.each(supports)('scales the ring and exponential skirt with the support on %s', id => {
-  const cfg = filmParameters({...frame,id},64,64);
-  const base = filmDevice(id).stock.base!;
-  expect(cfg[35]).toBeCloseTo(2000*base.mm/Math.sqrt(base.index**2-1),3);
-  const lobes = Array.from({length:5},(_,i) => {
-    const offset = 4*(1008+i);
-    const weight = cfg[offset]!, outer = cfg[offset+1]!, inner = outer*cfg[offset+2]!;
-    expect(weight).toBeGreaterThan(0);
-    expect(inner).toBeLessThan(outer);
-    return {weight,outer,inner};
-  });
-  const ring = lobes[0]!;
-  expect((ring.inner+ring.outer)/2).toBeCloseTo(1,5);
-  expect(ring.weight).toBeGreaterThan(.5);
-  expect(lobes.reduce((sum,l)=>sum+l.weight,0)).toBeCloseTo(1,6);
-  let last = 1;
-  const remaining = (r:number) => (r+.55)*Math.exp((1-r)/.55);
-  for (const l of lobes.slice(1)) {
-    expect(l.inner).toBeCloseTo(last,5);
-    expect(l.weight/(1-ring.weight)).toBeCloseTo((remaining(last)-remaining(l.outer))/(remaining(1)-remaining(4)),5);
-    last = l.outer;
-  }
-  expect(last).toBeCloseTo(4);
-});
-
-it('keeps backed stocks far below the unbacked return', () => {
-  const unbacked = haloReturn(filmDevice('cinestill').stock)[0]!;
-  for (const id of ['portra','ektar','portra_800','vision3_500t_remjet','gold_200'] as FilmId[]) {
-    expect(haloReturn(filmDevice(id).stock)[0]!).toBeLessThan(unbacked/50);
-  }
-});
-
-it('leaves uniform fields of any colour unchanged by the return matrix', () => {
-  for (const id of [...supports,'portra'] as FilmId[]) {
-    const cfg = filmParameters({id, cdPerUnit: 1, skyCd: 0, crop: 1, frame: 1, stackCount: 1, automatic: false, tracking: false, seconds: 1/60, fNumber: 4} as any, 64, 64);
-    const row = (i: number) => Array.from(cfg).slice(4*i, 4*i+3) as number[];
-    for (const i of [0,1,2]) {
-      expect(row(1017+i).every(x => x >= 0)).toBe(true);
+it('accounts for incident energy, including filter, backing and Fresnel escape',()=>{
+  for(const id of ['cinestill','harman_red','hie','portra','vision3_500t_remjet'] as FilmId[]) {
+    for(const nm of bands) {
+      const {direct,returned,escape,backing,filter,residual}=transport(filmDevice(id).stock,nm,2,512);
+      const deposited=[...direct,...returned].reduce((s,a)=>s+sum(a),0);
+      expect(deposited+escape+backing+filter+residual).toBeCloseTo(1,9);
+      expect(residual).toBeLessThan(.0001);
     }
-    for (const e of [[1,0,0],[0,1,0],[0,0,1],[.3,.8,.1]]) {
-      const out = [0,1,2].map(i => [row(1014+i), row(1017+i)].reduce((s, r) => s+r.reduce((a, v, j) => a+v*e[j]!, 0), 0));
-      out.forEach((v, i) => {
-        expect(v).toBeCloseTo(e[i]!, 6);
-        expect(Math.max(v, e[i]!/(1+cfg[32+i]!))).toBeCloseTo(e[i]!, 6);
-      });
+  }
+});
+
+it('samples reproducible paths with an aperture-dependent angular distribution',()=>{
+  const run=(f:number)=>transport(stock,635,f,1000).returned[0];
+  expect(run(2)).toEqual(run(2));
+  expect(run(2)).not.toEqual(run(11));
+  expect(reflectance(1.48,1)).toBeCloseTo(.03746,4);
+  expect(reflectance(1.48,.7)).toBe(1);
+});
+
+it('finds the critical knee from photon paths independently of the geometric prediction',()=>{
+  const start=performance.now();
+  const {out}=projectKernels(stock);
+  const red=out[0]![3]!;
+  const irradiance=red.map((v,i)=>i>80 ? v/i : 0);
+  const peak=2*irradiance.indexOf(Math.max(...irradiance));
+  const half=2*irradiance.findIndex(v=>v>.5*Math.max(...irradiance));
+  console.log({peak,half,returned:sum(red),compileMs:performance.now()-start});
+  expect(half).toBeCloseTo(233,-1);
+  expect(Math.abs(peak-233)).toBeLessThan(25);
+});
+
+it('projects distinct line spectra before they collapse into the same record',()=>{
+  const line=(nm:number)=>({nm:[350,nm-.1,nm,nm+.1,950],fnu:[0,0,1,0,0]});
+  const {out,flat}=projectKernels(stock,[line(620),line(650),line(589)]);
+  expect(flat[4]).toBe(0);
+  expect(flat[5]).toBe(0);
+  expect(flat[6]).toBeGreaterThan(0);
+  expect(sum(out[0]![3]!)/flat[0]!).not.toBeCloseTo(sum(out[0]![7]!)/flat[1]!,2);
+});
+
+it('carries a fractional-wavelength H-alpha component with zero net change on flats',()=>{
+  const {out}=projectKernels(stock,undefined,656.28);
+  const nm=Array.from({length:701},(_,i)=>300+i);
+  const line=projectKernels(stock,[{nm,fnu:nm.map(n=>Math.max(0,1-Math.abs(656.28-n)))}]);
+  for(const [i,row] of out.entries()) {
+    expect(sum(row[12]!)).toBeCloseTo(0,6);
+    expect(sum(row[3]!)+sum(row[15]!)).toBeCloseTo(sum(line.out[i]![3]!)/line.flat[0]!,6);
+    expect(row[15]!.some(v=>v!==0)).toBe(true);
+  }
+});
+
+it('preserves flat fields across every scale and aperture',()=>{
+  for(const pitch of [6,12,47]) {
+    const start=performance.now();
+    const {levels,flat}=stencils(stock,pitch);
+    console.log({pitch,ms:performance.now()-start,taps:levels.map(a=>a.length/36)});
+    for(let f=0;f<2;f++) for(let j=0;j<3;j++) for(let c=0;c<3;c++) {
+      let mass=0;
+      for(const level of levels) for(let i=4+16*f+4*j+c;i<level.length;i+=36) mass+=8*level[i]!;
+      expect(mass).toBeCloseTo(flat[4*c+j]!,6);
+    }
+  }
+});
+
+it('covers each support, suppressing backed film and bypassing instant stocks',()=>{
+  for(const s of library.filter(p=>p.kind==='medium') as Medium[]) {
+    if (!s.base) { expect(s.params.halo).toEqual([0,0,0]); continue; }
+    const {out}=projectKernels(s);
+    for(const records of out) {
+      for(let c=0;c<3;c++) expect(sum(records[5*c]!)).toBeCloseTo(1,6);
+      const returned=sum(records[3]!);
+      if (support(s).od>=1) expect(returned).toBeLessThan(.01);
     }
   }
 });
