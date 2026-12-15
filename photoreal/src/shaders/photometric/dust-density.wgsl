@@ -4,7 +4,8 @@
 //
 //   dust_smooth(world)                  rho_smooth, tau_V per scene unit
 //   dust_density(world, footprint)      (rho_smooth, rho_residual, s2): diffuse dust
-//   dust_clumped(world, footprint)      (mean, residual, s2): clumped molecular dust
+//   dust_clumped(world, footprint)      (mean, residual, s2): clumped molecular dust,
+//                                       named clouds included in the mean
 //   dust_gain(world)                    the octaves' Mach gain at a point
 //   dust_field_band(world, fine, coarse)  product of the octaves resolved at
 //                                       `fine` but not at `coarse` (unit mean;
@@ -31,6 +32,11 @@
 //                                   (erg/s per scene unit^2), z young-star
 //                                   weight (unit integral, per scene unit^2),
 //                                   w clumped molecular tau_V (face-on)
+//   fn gas_cloud(i: i32) -> vec4f   row i of the named-cloud buffer (named-clouds.ts,
+//                                   gas-maps.ts packClouds): 4 rows per cloud, count
+//                                   u_gas.clouds.x; [4k] centre xyz, w dust mass
+//                                   (tau_V scene unit^2); [4k+1..3] unit axis xyz,
+//                                   w sigma, major (largest sigma) first
 // Bilinear filtering is done here (textureLoad), so the CPU twin matches.
 
 const GAS_TABLE: i32 = 64;
@@ -46,6 +52,7 @@ struct GasMapParams {
   // Per radial row: [2 k] rms heights of H2, cold HI, warm HI; [2 k + 1]
   // their log-density variance ln(1 + b^2 M^2), and the lifted gas's.
   rows: array<vec4f, 128>,  // [2 k].w: arm phase (rad) of the rows' frame
+  clouds: vec4f,    // x named clouds in gas_cloud
 }
 
 fn gas_bilinear_map(u: f32, v: f32) -> vec4f {
@@ -215,14 +222,40 @@ fn dust_density(world: vec3f, footprint: f32) -> vec3f {
 // Clumped molecular dust: (mean, resolved residual, s2). Its log variance
 // is the molecular ln(1 + b^2 M^2); s2 holds the octaves below the
 // footprint plus the excess the tile cannot carry (closure applies it).
+// Named clouds (density.ts cloudDensity): Gaussian ellipsoids broadened by
+// the footprint, so an unresolved cloud keeps its mass.
+fn dust_clouds(world: vec3f, footprint: f32) -> f32 {
+  let f2 = footprint * footprint;
+  var rho = 0.0;
+  let n = i32(u_gas.clouds.x);
+  for (var k = 0; k < n; k++) {
+    let c = gas_cloud(4 * k);
+    let d = world - c.xyz;
+    let major = gas_cloud(4 * k + 1);
+    if (dot(d, d) > 25.0 * (major.w * major.w + f2)) { continue; }
+    var q = 0.0;
+    var norm = 15.749609945;  // (2 pi)^1.5
+    for (var a = 1; a <= 3; a++) {
+      let ax = gas_cloud(4 * k + a);
+      let s2 = ax.w * ax.w + f2;
+      let x = dot(d, ax.xyz);
+      q += x * x / s2;
+      norm *= sqrt(s2);
+    }
+    rho += c.w * exp(-0.5 * q) / norm;
+  }
+  return rho;
+}
+
 fn dust_clumped(world: vec3f, footprint: f32) -> vec3f {
   let ph = dust_phases(world);
-  if (ph.clumped <= 0.0) { return vec3f(0.0); }
+  let mean = ph.clumped + dust_clouds(world, footprint);
+  if (mean <= 0.0) { return vec3f(0.0); }
   let want = ph.variance.x;
   let gain = min(DUST_GAIN_MAX, sqrt(want / DUST_FIELD_VARIANCE)) * u_dust_field.shape.x;
   let f = dust_field_band_g(world, gain, footprint, DUST_BAND_TOP);
   let excess = max(0.0, want - gain * gain * DUST_FIELD_VARIANCE);
-  return vec3f(ph.clumped, ph.clumped * (f - 1.0), dust_s2_band_g(world, gain, 0.0, footprint) + excess);
+  return vec3f(mean, mean * (f - 1.0), dust_s2_band_g(world, gain, 0.0, footprint) + excess);
 }
 
 fn gas_emission(world: vec3f, footprint: f32) -> vec4f {

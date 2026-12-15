@@ -18,7 +18,7 @@
 // E[F] = 1, so the residual is unbiased about rho_smooth.
 import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, dustFrame, type DustFieldParams,
   type ShearFn, type TileSampler } from './field';
-import { GAS_TABLE, type GasMaps } from './gas-maps';
+import { CLOUD_ROWS, GAS_PARAM_VEC4, GAS_TABLE, type GasMaps } from './gas-maps';
 
 /** Total log-density variance of the calibrated field at unit strength. */
 export const FIELD_VARIANCE = DUST_OCTAVES.reduce((s, o) => s + o.sigma * o.sigma, 0);
@@ -80,7 +80,56 @@ export function mapColumn(m: GasMaps, x: number, y: number) {
   const q = m.params, u = Math.log(Math.max(Math.hypot(x, y), 1e-9) / q[0]!) / q[1]!;
   const turns = (Math.atan2(y, x) - row(m, u, 0)[3]!) / (2 * Math.PI), v = turns - Math.floor(turns);
   const edge = Math.min(1, Math.max(0, (1 - u) * m.params[2]!));
-  return ([0, 1, 2, 3].reduce((s, c) => s + bilinear(m, m.map, u, v, c), 0) + bilinear(m, m.aux, u, v, 3)) * edge;
+  return ([0, 1, 2, 3].reduce((s, c) => s + bilinear(m, m.map, u, v, c), 0) + bilinear(m, m.aux, u, v, 3)) * edge
+    + cloudColumn(m, x, y);
+}
+
+/** Number of named clouds in the maps. */
+export function cloudCount(m: GasMaps) {
+  return m.params[4 * (GAS_PARAM_VEC4 - 1)]!;
+}
+
+/**
+ * Named-cloud dust density (tau_V per scene unit) at a point, each cloud's
+ * Gaussian broadened by the footprint (the sample kernel's sigma), so an
+ * unresolved cloud keeps its mass as a smooth blob.
+ */
+export function cloudDensity(m: GasMaps, world: readonly [number, number, number], footprint: number) {
+  const c = m.clouds, f2 = footprint * footprint;
+  let rho = 0;
+  for (let k = 0; k < cloudCount(m); k++) {
+    const o = 4 * CLOUD_ROWS * k;
+    const d = [world[0] - c[o]!, world[1] - c[o + 1]!, world[2] - c[o + 2]!];
+    if (d[0]! * d[0]! + d[1]! * d[1]! + d[2]! * d[2]! > 25 * (c[o + 7]! * c[o + 7]! + f2)) continue;
+    let q = 0, norm = 15.749609945;  // (2 pi)^1.5
+    for (let a = 1; a <= 3; a++) {
+      const b = o + 4 * a, s2 = c[b + 3]! * c[b + 3]! + f2;
+      const x = d[0]! * c[b]! + d[1]! * c[b + 1]! + d[2]! * c[b + 2]!;
+      q += x * x / s2;
+      norm *= Math.sqrt(s2);
+    }
+    rho += c[o + 3]! * Math.exp(-.5 * q) / norm;
+  }
+  return rho;
+}
+
+/** Face-on column (tau_V) of the named clouds at a point of the plane. */
+export function cloudColumn(m: GasMaps, x: number, y: number) {
+  const c = m.clouds;
+  let tau = 0;
+  for (let k = 0; k < cloudCount(m); k++) {
+    const o = 4 * CLOUD_ROWS * k;
+    // Covariance projected on the plane: sum_a s_a^2 a_xy a_xy^T.
+    let cxx = 0, cxy = 0, cyy = 0;
+    for (let a = 1; a <= 3; a++) {
+      const b = o + 4 * a, s2 = c[b + 3]! * c[b + 3]!;
+      cxx += s2 * c[b]! * c[b]!; cxy += s2 * c[b]! * c[b + 1]!; cyy += s2 * c[b + 1]! * c[b + 1]!;
+    }
+    const det = cxx * cyy - cxy * cxy, dx = x - c[o]!, dy = y - c[o + 1]!;
+    if (!(det > 0)) continue;
+    tau += c[o + 3]! * Math.exp(-.5 * (cyy * dx * dx - 2 * cxy * dx * dy + cxx * dy * dy) / det) / (2 * Math.PI * Math.sqrt(det));
+  }
+  return tau;
 }
 
 /** Local Bubble multiplier: empty inside, full beyond the shell. */
@@ -182,11 +231,12 @@ export function dustDensity(m: GasMaps, p: DustFieldParams, tile: TileSampler, w
 export function dustClumped(m: GasMaps, p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number],
   footprint: number, shear?: ShearFn): [number, number, number] {
   const e = dustPhases(m, world);
-  if (!(e.clumped > 0)) return [0, 0, 0];
+  const mean = e.clumped + cloudDensity(m, world, footprint);
+  if (!(mean > 0)) return [0, 0, 0];
   const want = e.variance[0]!, gain = Math.min(GAIN_MAX, Math.sqrt(want / FIELD_VARIANCE)) * p.strength;
   const f = dustFieldBand(p, tile, world, gain, footprint, Infinity, shear);
   const excess = Math.max(0, want - gain * gain * FIELD_VARIANCE);
-  return [e.clumped, e.clumped * (f - 1), dustS2Band(p, world, gain, 0, footprint, shear) + excess];
+  return [mean, mean * (f - 1), dustS2Band(p, world, gain, 0, footprint, shear) + excess];
 }
 
 /**
