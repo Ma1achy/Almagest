@@ -47,11 +47,32 @@ fn meterTime(stops: f32, longest: f32) -> f32 {
   return clamp(exp2(clamp(stops,log2(cfg[5].x),log2(longest))),cfg[5].x,longest);
 }
 
+// The scene texture is mutable. Compare actual RGB bits, including NaNs,
+// and keep the old negative until either light or exposure has changed.
+struct FilmState {
+  dirty: atomic<u32>,
+  measured: vec3f,
+}
+@group(0) @binding(9) var<storage,read_write> state: FilmState;
+@group(0) @binding(10) var<storage,read_write> dispatch: array<vec4u,3>;
+
+@compute @workgroup_size(8,8)
+fn compare_scene(@builtin(global_invocation_id) gid: vec3u) {
+  let p = vec2i(gid.xy);
+  if (any(p>=size())) { return; }
+  let i = idx(p);
+  if (any(bitcast<vec3u>(src[i].rgb)!=bitcast<vec3u>(dst[i].rgb))) {
+    dst[i] = src[i];
+    if (atomicLoad(&state.dirty)==0u) { atomicStore(&state.dirty,1u); }
+  }
+}
+
 var<workgroup> sums: array<vec3f,256>;
 @compute @workgroup_size(256)
 fn meter(@builtin(local_invocation_index) lane: u32) {
   var acc = vec3f(0);
-  if (cfg[2].z > 0.0) {
+  let changed = atomicLoad(&state.dirty)!=0u;
+  if (changed && cfg[2].z > 0.0) {
     // Integrate the full frame so even an unresolved star contributes.
     for (var i=i32(lane); i<size().x*size().y; i+=256) {
       let p = vec2i(i%size().x,i/size().x);
@@ -75,6 +96,10 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     workgroupBarrier();
   }
   if (lane==0u) {
+    // Auto adaptation still advances every frame, using the exact
+    // previous reduction when neither the light nor the controls changed.
+    if (changed) { state.measured = sums[0]; }
+    else { sums[0] = state.measured; }
     let mean = sums[0].x/max(sums[0].y,1e-12);
     var logLum = select(log2(max(1e-15,mean)),mean,cfg[470].x==1. && sums[0].y>0.);
     // For evaluative Auto protect saturated colours in the emulsion.
@@ -148,6 +173,11 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     if (cfg[2].z==4. && cfg[2].w>0.) {
       status=clamp(ceil(8.*sqrt(cfg[4].x/100.)*sqrt(max(1.,t/300.))),8.,64.);
     }
+    let update = changed || any(exposure.xyw!=vec3f(f,t,status));
+    let dims = (vec2u(size())+7u)/8u;
+    dispatch[0] = vec4u(select(0u,dims.x,update),dims.y,1u,0u);
+    dispatch[1] = vec4u(select(0u,(u32(size().y)+63u)/64u,update),1u,1u,0u);
+    dispatch[2] = vec4u(u32(update),1u,1u,0u);
     exposure = vec4f(f,t,ev,status);
   }
 }

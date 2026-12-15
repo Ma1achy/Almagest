@@ -9,7 +9,7 @@ import { instantParameters } from './instant';
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
 const bindings = {
-  meter: [0,1,3], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
+  compare_scene: [0,1,2,9], meter: [0,1,3,9,10], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
   veil_x: [0,1,2,3], veil_y: [0,1,2,3],
   scatter_x: [0,1,2,3], scatter_y: [0,1,2,3],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], grain_field: [0,5,8], negative: [0,1,2,3,4,5,8],
@@ -37,6 +37,9 @@ export class FilmPass {
   private print!: Float32Array<ArrayBuffer>;
   private groups = new Map<string, GPUBindGroup>();
   private rows: GPUBuffer;
+  private sceneInput: GPUBuffer;
+  private state: GPUBuffer;
+  private dispatch: GPUBuffer;
   private instant: GPUBuffer;
   private ambient: GPUBuffer;
   readonly stride: number;
@@ -55,6 +58,9 @@ export class FilmPass {
     this.density = allocate();
     this.scratch = allocate();
     this.rows = allocate();
+    this.sceneInput = allocate();
+    this.state = allocate(32);
+    this.dispatch = device.createBuffer({size:48,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
     this.fieldNoise = allocate();
     this.instant = allocate(4*4*24);
     this.ambient = allocate(16);
@@ -103,8 +109,8 @@ export class FilmPass {
   }
 
   destroy() {
-    for (const buffer of [this.parameters,this.meter,this.density,this.scratch,this.rows,this.grain,
-      this.instant,this.ambient,this.fieldNoise]) buffer.destroy();
+    for (const buffer of [this.parameters,this.meter,this.density,this.scratch,this.rows,this.grain,this.sceneInput,
+      this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch]) buffer.destroy();
   }
 
   encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame) {
@@ -134,13 +140,16 @@ export class FilmPass {
       this.device.queue.writeBuffer(this.parameters,i*4,params.subarray(i,i+1));
     }
     const a = this.density, b = this.scratch;
-    enc.copyTextureToBuffer({texture:scene},{buffer:a,bytesPerRow:this.stride*16},[this.width,this.height]);
+    // Rows are free until projection. Use them to compare against the
+    // saved input without overwriting either density or the final print.
+    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same ? 0 : 1));
+    enc.copyTextureToBuffer({texture:scene},{buffer:same ? this.rows : this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
       const key = name==='scan' && input===b ? 'scan-print' : name;
       const cached = this.groups.get(key);
       if (cached) return cached;
-      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise];
+      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch];
       const created = this.device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:bindings[name].map(binding => ({binding,resource:{buffer:resources[binding]!}}))});
       this.groups.set(key,created);
@@ -151,13 +160,17 @@ export class FilmPass {
       const pipe = this.pipelines.get(name)!;
       pass.setPipeline(pipe);
       pass.setBindGroup(0,group(name,pipe,input,output));
-      if (name === 'meter' || name === 'leak_ambient') pass.dispatchWorkgroups(1);
+      if (same && name!=='compare_scene' && name!=='meter') {
+        const offset = name==='leak_ambient' ? 32 : name==='prefix_rows' || name==='prefix_flux' ? 16 : 0;
+        pass.dispatchWorkgroupsIndirect(this.dispatch,offset);
+      } else if (name === 'meter' || name === 'leak_ambient') pass.dispatchWorkgroups(1);
       else if (name === 'prefix_rows' || name === 'prefix_flux') pass.dispatchWorkgroups(Math.ceil(this.height/64));
       else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
     };
-    run('meter',a);
-    if (!frame.tracking) run('prefix_flux',a,this.rows);
-    run('project',a,b);
+    if (same) run('compare_scene',this.rows,this.sceneInput);
+    run('meter',this.sceneInput);
+    if (!frame.tracking) run('prefix_flux',this.sceneInput,this.rows);
+    run('project',this.sceneInput,b);
     run('veil_x',b,this.rows);
     run('lens_x',b,a);
     run('lens_y',a,b);
