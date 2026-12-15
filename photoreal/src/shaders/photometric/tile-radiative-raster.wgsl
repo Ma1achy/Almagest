@@ -712,7 +712,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   let sigma = min(.95,gas_sigma + .35*local);
                   // Sub-Alfvenic structure stretches along the mean field,
                   // which follows the packet's major axis (DESIGN.md R5).
-                  let uvw = centre * vec3f(.31 / u_vol.dust_ism.z, .31, .36);
+                  // One world field: key the cascade to the flow-aligned galaxy frame,
+                  // so neighbouring packets continue the same eddies (no per-packet ovals).
+                  let uvw = stream * vec3f(18. / u_vol.dust_ism.z, 18., 20.9);
                   // Each twelvefold octave carries 0.47^2 of the log variance
                   // of the one above. That is shallower than k^-5/3 (0.41^2):
                   // 0.41 steepened the Earth-view |b| 2-10 ln-column spectrum
@@ -722,16 +724,16 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   let fine = .47 * (1. - smoothstep(.5,4.,packet_pitch));
                   let finer = .47 * fine * (1. - smoothstep(.5,4.,12. * packet_pitch));
                   let finest = .47 * finer * (1. - smoothstep(.5,4.,144. * packet_pitch));
-                  var small = column_sample(uvw + phase, packet_pitch,
+                  var small = column_sample(uvw + seed, packet_pitch,
                     sigma * sqrt(1. - fine*fine - finer*finer - finest*finest));
                   if (fine > 0.) {
-                    small *= column_sample(12. * uvw.yzx - phase.zxy, 12. * packet_pitch, sigma * fine);
+                    small *= column_sample(12. * uvw.yzx - seed.zxy, 12. * packet_pitch, sigma * fine);
                   }
                   if (finer > 0.) {
-                    small *= column_sample(144. * uvw.zxy + phase.yzx, 144. * packet_pitch, sigma * finer);
+                    small *= column_sample(144. * uvw.zxy + seed.yzx, 144. * packet_pitch, sigma * finer);
                   }
                   if (finest > 0.) {
-                    small *= column_sample(1728. * uvw - phase.yxz, 1728. * packet_pitch, sigma * finest);
+                    small *= column_sample(1728. * uvw - seed.yxz, 1728. * packet_pitch, sigma * finest);
                   }
                   // Each mip stores mean density. Fade to the parent column
                   // at the packet boundary, preserving transparent wings.
@@ -766,7 +768,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // Thick envelopes average over independent layers.
                 let cold = (1. - smoothstep(.042,.092,axes.z)) *
                   (.92 + .08 * smoothstep(.03,.17,kappa_v * radius));
-                dust_density *= mix(compact, lane, ridge) * mix(1., diffuse, cold);
+                dust_density *= mix(1., diffuse, cold);
               } else if (q_perp < dust_limit()) {
                 {
                   dust_density = dust_foreground(u_loc, chord_dir, sh_dust_frame[k].xyz, phase, detail,
