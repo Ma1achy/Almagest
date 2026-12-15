@@ -84,7 +84,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
   const splats: { x:number; y:number; z:number; sx:number; sy:number; sz:number;
     orientation: number[]; tau:number; detail:number; index:number; phase:string }[] = [];
   function add(i: number, phase: 'cloud' | 'HI' | 'H2' | 'ep', index: number,
-    r: number, phi: number, gas: number, dust: number, width: number, ridge = 0, bend = 0) {
+    r: number, phi: number, gas: number, dust: number, width: number, ridge = 0, bend = 0, cold = false) {
     const v = verticalAt(t.vertical, r)[phase === 'HI' ? 'HI' : 'H2'];
     const u = random(seed, i, 2), sign = u < .5 ? -1 : 1;
     const q = Math.abs(2 * u - 1);
@@ -93,7 +93,6 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const rank = j - 1 + fraction;
     // Cold HI is a thinner layer than the warm medium that sets the HI
     // solution: scale its heights by the ratio of the dispersions.
-    const cold = phase === 'HI' && i % 2 === 0;
     const chill = cold ? Math.min(1, p.sigmaCold / dispersionHI(r / t.profiles.r25)) : 1;
     const height = phase === 'ep' ? -1000 * p.epHeight * Math.log(Math.max(1e-12, 1 - q))
       : (rank + v.blend * (next.index - 1 + next.fraction - rank)) * v.step * chill;
@@ -113,12 +112,15 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // the thickness at the whole cold layer left no scatter at all, so every
     // cold sheet sat exactly on the mid-plane.)
     const thickness = cold ? .58 + .12 * inner : phase === 'HI' ? .93 : .90 + .10 * inner;
-    const vertical = lifted ? width / Math.sqrt(p.aspect) :
-      Math.min(width, thickness * rms, v.hwhm / half);
-    const sz = Math.max(MIN_VOLUME_SIGMA, vertical / pc);
     const sheet = cold || phase === 'H2' || phase === 'cloud';
     // Reserve coherent shear for material captured by a front.
     const aligned = smoothstep01(.40, .94, ridge);
+    // Gas crossing a spiral or bar shock splashes upward: the post-shock
+    // layer is thicker than the layer upstream (hydraulic jump).
+    const splash = sheet ? 1 + (p.shockSplash - 1) * aligned : 1;
+    const vertical = lifted ? width / Math.sqrt(p.aspect) :
+      Math.min(width, splash * thickness * rms, splash * v.hwhm / half);
+    let sz = Math.max(MIN_VOLUME_SIGMA, vertical / pc);
     // In the inner disc a packet samples many overlapping clouds.
     // Spread the unresolved column along the local stream, retaining
     // the narrow compressed fronts and the assigned dust cross-section.
@@ -143,9 +145,9 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const jump = Math.max(1, modulation(radialPair(t, r), 'W', phi));
       stretch = Math.sqrt(Math.min(p.aspect, jump * sheared.aspect));
     }
-    const sy = Math.max(MIN_VOLUME_SIGMA, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
+    let sy = Math.max(MIN_VOLUME_SIGMA, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
     const major = sheet ? aspect * sy : Math.max(sy, width * stretch / pc);
-    const sx = Math.min(major, p.aspect * Math.min(sy, sz));
+    let sx = Math.min(major, p.aspect * Math.min(sy, sz));
     let x = r * Math.cos(phi) / field.kpcPerUnit, y = r * Math.sin(phi) / field.kpcPerUnit;
     if (phase === 'HI' || phase === 'H2') [x, y] = sweep(nearby(x, y), ctx, x, y, i, random(seed, i, 3));
     // A corrugated cold layer shares some vertical motion across
@@ -175,14 +177,28 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Keep the parcel on the cloud side of the source and move it
     // towards the shell only where the wind overtakes it. A soft
     // centre bounds the displacement when the two sites coincide.
+    // The shell breaks out vertically, where the layer is thin; the dense
+    // natal gas stays in the layer and is swept sideways into a rim
+    // tangent to the bubble (Weaver+1977; Kim & Ostriker 2018), not lifted
+    // into a column. Thin it radially to the shell and lay it along the rim.
     const front = phase === 'cloud' ? shells.get(i) : undefined;
     if (front && front.z !== undefined) {
-      const dx = x - front.x, dy = y - front.y, dz = z - front.z;
-      const distance = Math.hypot(dx, dy, dz, 6 / pc);
+      const dx = x - front.x, dy = y - front.y;
+      const distance = Math.hypot(dx, dy, 6 / pc);
       const push = Math.hypot(1, front.radius / distance) - 1;
       x += dx * push;
       y += dy * push;
-      z += dz * push;
+      const swept = smoothstep01(0, 1, front.radius / distance);
+      if (swept > 0) {
+        const turnTo = Math.atan2(dy, dx) - tangent;
+        tangent += swept * (turnTo - Math.PI * Math.round(turnTo / Math.PI));
+        slope *= 1 - swept;
+        // Mass-conserving: the rim is longer along the shell and as thin
+        // as the swept layer across it, within the 4:1 packet bound.
+        const thin = Math.min(sy, sz);
+        sx = Math.min(p.aspect * thin, Math.max(sx, swept * front.radius));
+        sz = Math.min(sz, Math.max(sy, sz * (1 - swept)));
+      }
     }
     const orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), slope);
     const tau = splatTau(dust, sx, sy, sz, t.kpcPerUnit);
@@ -255,7 +271,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const r = Math.sqrt(a.lo ** 2 + fraction * area / (Math.PI * 1e6));
       const row = radialPair(t, r);
       const angle = azimuth(row, phase === 'HI', (shift + j * goldenStep) % 1);
-      const sheet = phase === 'H2' || (phase === 'HI' && i % 2 === 0);
+      const cold = phase === 'HI' && i % 2 === 0;
+      const sheet = phase === 'H2' || cold;
       // Resolve the pre-shock atomic front and downstream
       // molecular wake over the first ~2 Myr of a 20 Myr cloud life.
       const age = phase === 'HI' ? .1 * p.lifetime : -(i % 3) * p.lifetime / 24;
@@ -278,7 +295,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const mass = total / n;
       const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep);
       assigned += dust;
-      add(i, phase, index, r, phi, mass, dust, width, ridge, bend);
+      add(i, phase, index, r, phi, mass, dust, width, ridge, bend, cold);
     }
     // Preserve the exact phase integral despite sampling the metallicity
     // at discrete positions. Never borrow mass from another phase.

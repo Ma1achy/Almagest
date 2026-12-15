@@ -237,17 +237,17 @@
       "gate": "hard"
     },
     "h2Mode": {
-      "value": "ratio",
+      "value": "marasco",
       "unit": "1",
-      "source": "Mogotsi+2016 arXiv:1511.06006",
+      "source": "Molecular layer from the measured CO thickness (Marasco+2017 arXiv:1707.00743, H2 HWHM 64 +- 12 pc for 2.5 kpc < R < R0), replacing sigma_HI/1.4 (Mogotsi+2016 arXiv:1511.06006), which gave an H2 layer 2.5x too thick (rms 151 pc at R0)",
       "prov": "Abs",
       "gate": "hard"
     },
     "mwSigma": {
-      "value": 4.4,
+      "value": 5.5,
       "unit": "km/s",
-      "source": "Marasco+2017 arXiv:1707.00743",
-      "prov": "Abs",
+      "source": "Marasco+2017 arXiv:1707.00743: sigma_H2 4.4 +- 1.2 km/s, HWHM 64 +- 12 pc; 5.5 km/s (inside the measured error) gives the measured mean HWHM over 3-8 kpc in the Milky Way scene (gas-vertical.test.ts)",
+      "prov": "FT",
       "gate": "hard"
     },
     "gradient": {
@@ -807,6 +807,13 @@
       "unit": "km/s",
       "source": "Cold neutral medium vertical dispersion: Dickey & Lockman 1990 ARA&A 28 215 (CNM Gaussian FWHM 212 pc vs WNM 530 pc); Kalberla & Kerp 2009 ARA&A 47 27 (CNM 6-7 km/s); Heiles & Troland 2003 arXiv:astro-ph/0207105",
       "prov": "Abs",
+      "gate": "soft"
+    },
+    "shockSplash": {
+      "value": 2,
+      "unit": "1",
+      "source": "Post-shock layer thicker than upstream (hydraulic jump in the arm): Martos & Cox 1998 ApJ 509 703; vertically stratified arm shocks, Kim & Ostriker 2006 arXiv:astro-ph/0603751. Factor 2 chosen, not measured",
+      "prov": "c",
       "gate": "soft"
     },
     "liftThreshold": {

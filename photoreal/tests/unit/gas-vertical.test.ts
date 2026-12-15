@@ -3,6 +3,7 @@ import { PRESETS } from '../../src/photometric/generated/config';
 import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
 import { G } from '../../src/photometric/physics/units';
+import { findScenario } from '../../src/photometric/presets';
 import { layer, solveVertical, verticalAt } from '../../src/photometric/physics/gas/vertical';
 
 it('recovers the pure self-gravitating isothermal sheet', () => {
@@ -27,4 +28,16 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('measures M15 for $se
   });
   const ms = times.sort((a, b) => a - b)[5]!;
   console.log({ hi, h2, flare, ms, pass: hi >= 100 && hi <= 250 && flare >= 5 && flare <= 8 && ms < 2 });
+});
+
+// Marasco+2017 (arXiv:1707.00743): outside the central depression and
+// inside the solar circle the Milky Way's molecular layer has a "fairly
+// constant" HWHM of 64 +- 12 pc (HI 202 +- 28 pc).
+it('matches the measured Milky Way molecular and atomic layer thickness', () => {
+  const m = new GalaxyPotential(galaxyInput(findScenario('milky_way')!.params, true)), g = m.profiles!;
+  const t = solveVertical(m, g);
+  const radii = [3, 4, 5, 6, 7, 8];
+  const mean = (k: 'H2' | 'HI') => radii.reduce((s, r) => s + verticalAt(t, r)[k].hwhm, 0) / radii.length;
+  expect(Math.abs(mean('H2') - 64)).toBeLessThanOrEqual(12);
+  expect(Math.abs(mean('HI') - 202)).toBeLessThanOrEqual(2 * 28);
 });
