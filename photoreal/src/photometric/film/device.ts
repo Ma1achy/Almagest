@@ -168,6 +168,12 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
   return {weights: weights.map(w => w/norm), restUm: moment/sum, transmission:sky/norm};
 }
 
+// Project a round trip through the support at the critical angle.
+// Return the radius in µm, the same unit as the sampling pitch.
+export function criticalRadiusUm(base: Medium['base']) {
+  return base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0;
+}
+
 // Diffuse light in a base of index n: all of it beyond the critical angle
 // (1 - 1/n² of a Lambertian flux) is totally internally reflected at the
 // back surface; the escaping 1/n² is Fresnel-reflected at normal

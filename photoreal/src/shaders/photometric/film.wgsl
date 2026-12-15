@@ -279,7 +279,10 @@ fn scatter(p: vec2i, axis: vec2i) {
   let travel = cfg[467].x/cfg[467].y;
   let cone = travel/(4.0*exposure.x);
   let gauge = 0.02*cfg[8].w;
-  let scatterUm = vec3f(78,84,91)*sqrt(travel/172.0);
+  // When the long paths are in the exponential skirt, only the
+  // narrow residual spread belongs in the prefilter.
+  let dispersion = select(1.0,cfg[1013].y,cfg[1013].y>0.0);
+  let scatterUm = dispersion*vec3f(78,84,91)*sqrt(travel/172.0);
   let width = sqrt(scatterUm*scatterUm+cone*cone+gauge*gauge);
   let sigma = select(vec3f(85),width,travel>0.0)/cfg[0].z;
   dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
@@ -309,12 +312,17 @@ fn annulus(centre: vec2f, slope: vec2f, radius: f32, inner: f32) -> vec3f {
     let hi = scale*r*sqrt(max(0.0,1.0-y*y));
     let lo = scale*r*sqrt(max(0.0,inner*inner-y*y));
     acc += chord(x,j,hi)-chord(x,j,lo);
-    area += 2.0*(hi-lo);
+    // Prefix integrals clip to the active width. Normalize by the
+    // same chord length so a flat field stays flat at the frame edge.
+    let width = cfg[0].x;
+    let outerSpan = clamp(x+hi,0.0,width)-clamp(x-hi,0.0,width);
+    let innerSpan = clamp(x+lo,0.0,width)-clamp(x-lo,0.0,width);
+    area += outerSpan-innerSpan;
   }
   return max(vec3f(0),acc/max(area,1e-6));
 }
 
-fn supportReturn(p: vec2i, r: f32) -> vec3f {
+fn supportReturn(p: vec2i, r: f32) -> vec4f {
   let slope = um(p)/cfg[1].z;
   let n = cfg[467].y;
   // Snell in tangent coordinates. Direct rays stay below critical.
@@ -341,7 +349,9 @@ fn supportReturn(p: vec2i, r: f32) -> vec3f {
   let plate = cfg[1013].x*cfg[467].z;
   memory = mix(memory,1.0,plate);
   let scale = 1.0+memory*cfg[467].x/(cfg[1].z*n);
-  return mix(back,fill,plate)/(scale*scale);
+  // Apply the same geometric dilution to the local subtraction and
+  // the returning flux. A constant field then has zero net transfer.
+  return vec4f(mix(back,fill,plate),1.0/(scale*scale));
 }
 
 fn disc(p: vec2i, radius: f32) -> vec3f {
@@ -500,11 +510,13 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   e = e*0.98+0.005*(near+critical+far+outer)+ghost;
   var returnRed = 0.0;
   if (cfg[8].x>0.0) {
-    let back = supportReturn(p,r);
+    let support = supportReturn(p,r);
+    let back = support.rgb;
     // e' = (I+M)^-1 e + (I+M)^-1 M back (rows in cfg 1014..1019).
     let ret = vec3f(dot(cfg[1017].xyz,back),dot(cfg[1018].xyz,back),dot(cfg[1019].xyz,back));
-    returnRed = ret.r;
-    e = vec3f(dot(cfg[1014].xyz,e),dot(cfg[1015].xyz,e),dot(cfg[1016].xyz,e))+ret;
+    returnRed = ret.r*support.w;
+    let direct = vec3f(dot(cfg[1014].xyz,e),dot(cfg[1015].xyz,e),dot(cfg[1016].xyz,e));
+    e = mix(e,direct+ret,support.w);
   }
   var effectiveEV = cfg[14].y;
   var failure = cfg[12].rgb;

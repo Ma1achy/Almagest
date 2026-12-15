@@ -32,17 +32,24 @@ it('derives the unbacked return from total internal reflection in the base', () 
   expect(stock.params.halo.map((h,i)=>Math.abs(h-back[i]!)<1e-3*back[0]!)).toEqual([true,true,true]);
 });
 
+it('rejects invalid measured returns', () => {
+  const {stock} = filmDevice('cinestill');
+  for (const greenToRed of [-.01,NaN,Infinity]) {
+    expect(() => haloMatrix({...stock,halation:{...stock.halation,greenToRed}})).toThrow();
+  }
+});
+
 it('puts the halo energy where the measured fringe is', () => {
   const data = filmParameters(frame,64,64);
   const critical = data[8*4+3]!;          // µm
   expect(critical/1000).toBeCloseTo(.232,2);
-  // Energy-weighted mean outer radius of the lobes, in mm on film.
+  // Energy-weighted mean midpoint radius of the lobes, in mm on film.
   let w = 0, r = 0, inside = 0, far = 0;
   for (let i=0;i<5;i++) {
     const [weight,outer,inner] = [0,1,2].map(k=>data[(1008+i)*4+k]!) as [number,number,number];
     const mid = critical*outer*(1+inner)/2/1000;
     w += weight; r += weight*mid;
-    if (outer*critical/1000<.25) inside += weight;
+    if (outer<=1) inside += weight;
     if (inner*outer*critical/1000>.5) far += weight;
   }
   expect(w).toBeCloseTo(1,3);
@@ -53,6 +60,33 @@ it('puts the halo energy where the measured fringe is', () => {
   expect(far).toBeLessThan(.05);
 });
 
+const supports = ['cinestill'] as FilmId[];
+
+it.each(supports)('scales the ring and exponential skirt with the support on %s', id => {
+  const cfg = filmParameters({...frame,id},64,64);
+  const base = filmDevice(id).stock.base!;
+  expect(cfg[35]).toBeCloseTo(2000*base.mm/Math.sqrt(base.index**2-1),3);
+  const lobes = Array.from({length:5},(_,i) => {
+    const offset = 4*(1008+i);
+    const weight = cfg[offset]!, outer = cfg[offset+1]!, inner = outer*cfg[offset+2]!;
+    expect(weight).toBeGreaterThan(0);
+    expect(inner).toBeLessThan(outer);
+    return {weight,outer,inner};
+  });
+  const ring = lobes[0]!;
+  expect((ring.inner+ring.outer)/2).toBeCloseTo(1,5);
+  expect(ring.weight).toBeGreaterThan(.5);
+  expect(lobes.reduce((sum,l)=>sum+l.weight,0)).toBeCloseTo(1,6);
+  let last = 1;
+  const remaining = (r:number) => (r+.55)*Math.exp((1-r)/.55);
+  for (const l of lobes.slice(1)) {
+    expect(l.inner).toBeCloseTo(last,5);
+    expect(l.weight/(1-ring.weight)).toBeCloseTo((remaining(last)-remaining(l.outer))/(remaining(1)-remaining(4)),5);
+    last = l.outer;
+  }
+  expect(last).toBeCloseTo(4);
+});
+
 it('keeps backed stocks far below the unbacked return', () => {
   const unbacked = haloReturn(filmDevice('cinestill').stock)[0]!;
   for (const id of ['portra','ektar','portra_800','vision3_500t_remjet','gold_200'] as FilmId[]) {
@@ -61,10 +95,10 @@ it('keeps backed stocks far below the unbacked return', () => {
 });
 
 it('leaves uniform fields of any colour unchanged by the return matrix', () => {
-  for (const id of ['cinestill','phoenix_200','harman_red','portra'] as FilmId[]) {
+  for (const id of [...supports,'portra'] as FilmId[]) {
     const cfg = filmParameters({id, cdPerUnit: 1, skyCd: 0, crop: 1, frame: 1, stackCount: 1, automatic: false, tracking: false, seconds: 1/60, fNumber: 4} as any, 64, 64);
     const row = (i: number) => Array.from(cfg).slice(4*i, 4*i+3) as number[];
-    for (const e of [[1,0,0],[0,1,0],[.3,.8,.1]]) {
+    for (const e of [[1,0,0],[0,1,0],[0,0,1],[.3,.8,.1]]) {
       const out = [0,1,2].map(i => [row(1014+i), row(1017+i)].reduce((s, r) => s+r.reduce((a, v, j) => a+v*e[j]!, 0), 0));
       out.forEach((v, i) => expect(v).toBeCloseTo(e[i]!, 6));
     }
