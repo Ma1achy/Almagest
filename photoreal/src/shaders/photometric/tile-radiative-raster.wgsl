@@ -116,7 +116,42 @@ fn stellar_field(world: vec3<f32>, level: f32, seed: u32) -> f32 {
 // Tonry & Schneider (1988). Only crowded populations admit an unresolved
 // Gaussian SBF approximation. In sparse chords the persistent point catalogue
 // supplies discrete stars. Keep the residual continuum at its expectation.
-fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
+/*gas*/// A young arm segment is a stellar complex: associations and clusters
+// over a fainter stream, not one smooth kernel. Modulate its light with
+// two octaves of the baked zero-mean fBm (channel a, mean 0.5, standard
+// deviation about 0.17), fixed to the record so it moves with it. The
+// modulation is linear and clipped only below 1.7 sigma, so the mean
+// light is kept to about one percent; contrast is about 4:1 at full
+// strength. Strength 0 is the smooth stream.
+fn complex_clumps(u: vec3<f32>, phase: vec3<f32>, strength: f32) -> f32 {
+  let ph = phase * 0.318309886;
+  let a = textureSampleLevel(t_turb3d, s_turb3d, u * 0.30 + ph, 0.0).w;
+  let b = textureSampleLevel(t_turb3d, s_turb3d, u * 0.75 - ph * 1.7 + vec3<f32>(0.37, 0.61, 0.19), 0.0).w;
+  return max(1.0 + 2.8 * strength * ((a - 0.5) + 0.7 * (b - 0.5)), 0.0);
+}
+/*endgas*//*gas*/// Projected King (1962) cluster profile in the splat's sigma units, with
+// the same unit flux as exp(-q/2): integral over the image plane is 2 pi.
+// The tidal radius sits at 2 sigma, inside the smallest cull support
+// (q = 4.5), so the edge is the cluster's own and not the cut. Young
+// clusters and associations have c = log10(rt/rc) = 1, globulars 1.5
+// (Harris 1996 median). The cull adds 0.67 px^2 to the variance for
+// anti-aliasing; widen the core by the same blur, so an unresolved
+// cluster stays a smooth PSF-scale bump and a resolved one a sharp core.
+fn king_projected(q: f32, log2_diam_px: f32, detail: f32) -> f32 {
+  let x_t = 2.0;
+  if (q >= x_t * x_t) { return 0.0; }
+  let sig_px = 0.5 * exp2(log2_diam_px);
+  let aa = min(0.67 / max(sig_px * sig_px, 1e-6), 1.0);
+  let r_c = x_t / select(10.0, 31.6, detail < 1.0);
+  let a2 = r_c * r_c * (1.0 - aa) + 1.385 * aa;
+  let xt2 = x_t * x_t / a2;
+  let c = inverseSqrt(1.0 + xt2);
+  let norm = 3.14159265 * a2 * (log(1.0 + xt2) - 4.0 * c * (sqrt(1.0 + xt2) - 1.0) + c * c * xt2);
+  let v = inverseSqrt(1.0 + q / a2) - c;
+  return 6.28318531 * v * v / norm;
+}
+
+/*endgas*/fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
   let count = column * pitch * pitch / norm;
   if (count <= 30.0) { return vec3<f32>(1); }
   let origin = vec3<f32>(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
@@ -945,7 +980,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               env_emit = g;
               env_tau = g;
             }
-          } else if (arch == ARCHETYPE_FRACTAL_DUST) {
+/*gas*/            if (is_full_scene && detail > 0.0 && detail <= 1.0) {
+              env_emit *= complex_clumps(u_loc, phase_from_seed_u32(seed_k), detail);
+            }
+/*endgas*/          } else if (arch == ARCHETYPE_FRACTAL_DUST) {
             let phase = phase_from_seed_u32(seed_k);
 /*gas*/            // Only the canonical Python parity path reaches this branch.
 /*endgas*/            let g = exp(-0.5 * q_3d) * eval_dust_filament_3d(u_loc, phase, detail);
@@ -958,7 +996,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let r_u = sqrt(max(q_3d, 0.0));
             env_tau = g * smoothstep(0.45, 1.35, r_u) * 1.25;
           } else if (arch == ARCHETYPE_STAR_CLUSTER) {
-            // Smoothly hand off unresolved L0 cluster puff to resolved dynamic-octree King/EFF individual stars
+/*gas*/            // The unresolved light of a cluster: its brightest members are
+            // separate point stars, so this is what remains below them.
+            if (is_full_scene) {
+              env_emit = king_projected(q_3d, log2_diam_px, detail);
+            } else {
+              let phase = phase_from_seed_u32(seed_k);
+/*endgas*//*legacy:            // Smoothly hand off unresolved L0 cluster puff to resolved dynamic-octree King/EFF individual stars
             // (`CameraStarfieldRefiner` spawns thousands of stars around `ctx.anchors` as `log2_diam_px` crosses 3.8..6.0;
             // fading the unresolved diffuse ball eliminates giant circular blue dandelion puffballs at S3/S4/S5 while
             // keeping `present_mode == 0u` (`is_full_scene == false`) at 100.00% flux conservation!):
@@ -979,7 +1023,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let king = ((0.62 * 2.2 * exp(-1.1 * q_sc)) + 0.38 * 0.65 * exp(-0.36 * q_sc)) * q_taper_sc * unres_fade;
             env_emit = king;
             if (!is_full_scene) {
-              // Frozen transport twin uses the original King mixture
+*/              // Frozen transport twin uses the original King mixture
               // and seed-space granularity before cluster refinement.
               env_emit = 0.62 * 2.2 * exp(-1.1 * q_3d) + 0.38 * 0.65 * exp(-0.325 * q_3d);
               if (detail > 1e-4) {

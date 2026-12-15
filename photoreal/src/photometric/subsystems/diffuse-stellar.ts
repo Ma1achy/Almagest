@@ -1233,7 +1233,10 @@ export function emitDiffuseStellarSubsystem(
       dRec[o + 6] = sp.tangentAngle;
       dRec[o + 7] = logAge;
       dRec[o + 8] = logZ;
-      dRec[o + 9] = armNarrow > 0.25 ? 1 : 0;
+      // Sign: arm class. Magnitude above one: the segment's share of
+      // young associations, rendered as clumps rather than one smooth
+      // kernel (a stellar complex is an aggregate, not a Gaussian).
+      dRec[o + 9] = (armNarrow > 0.25 ? 1 : -1) * (1 + f);
       dRec[o + 10] = id;
     }
 
@@ -1286,10 +1289,10 @@ export function emitDiffuseStellarSubsystem(
         u0: unresolved || (i % 5 === 0 && !isPureIrregular) ? dRec[o+7]! : discAge(scaleML * dRec[o+11]!, dRec[o+8]!),
         u1: dRec[o + 8] ?? 0.0,
         tauV0: 0,
-        microDetail: 0,
+        microDetail: Math.abs(dRec[o + 9] ?? 1) - 1,
         // Leaky-HII Diffuse Ionised Gas (DIG) Balmer emission on young <20 Myr arm sheets (zero added splat width!)
         dustOrNeb: !unresolved && (dRec[o + 7] ?? 9.5) < 7.3 ? 0.22 : 0,
-        clsId: (dRec[o + 9] ?? 0) > 0.5 ? 1 : 0,
+        clsId: (dRec[o + 9] ?? -1) > 0 ? 1 : 0,
         component: SplatComponent.DISC,
         archetype: SplatArchetype.DIFFUSE_STELLAR,
         seedId: dRec[o + 10] ?? i,
