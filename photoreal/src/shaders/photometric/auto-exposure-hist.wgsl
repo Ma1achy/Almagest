@@ -276,13 +276,15 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       }
       cum += c;
     }
-    let mean = select(highlight-5.,logs/max(kept,1e-6),kept>0.);
+    let mean = select(highlight-6.5,logs/max(kept,1e-6),kept>0.);
     let pattern = u32(round(u_ae.cfg0.y));
-    // Matrix keeps highlights within five stops of the key; highlight
-    // weighting places them there. Centre and spot read the zone alone.
+    // The 99.5th percentile sits 6.5 stops over the meter reading at the
+    // camera curve's white (ACES 2 reaches 0.9 at 10x the 0.09 key).
+    // Matrix keeps highlights at or below it; highlight weighting puts
+    // them there. Centre and spot read their zone alone.
     var average = exp2(mean);
-    if (pattern == 0u) { average = exp2(max(mean,highlight-5.)); }
-    if (pattern == 3u) { average = exp2(highlight-5.); }
+    if (pattern == 0u) { average = exp2(max(mean,highlight-6.5)); }
+    if (pattern == 3u) { average = exp2(highlight-6.5); }
     // V-band approximation, 1 nMgy/arcsec² = 22.5 AB mag/arcsec².
     var L = max(1e-10,average*1.08e-4);
     if (u_ae.cfg3.w==0. && auto_exp_state[2]>0.) {
