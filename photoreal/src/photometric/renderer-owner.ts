@@ -70,6 +70,10 @@ export class RendererOwner {
     }
   }
   async readFilmTap() { return this.read(r=>r.readFilmTap()); }
+  async renderFilmPreview(...args: Args<'renderFilmPreview'>) {
+    args[0] = this.bounded(args[0]);
+    return this.read(r => r.renderFilmPreview(...args));
+  }
   async readTileDiagnostics() { return this.read(r => r.readTileDiagnostics()); }
   async readExposurePlan() { return this.read(r => r.readExposurePlan()); }
   async readAutoExposureState() { return this.read(r => r.readAutoExposureState()); }
