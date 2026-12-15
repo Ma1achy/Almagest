@@ -22,6 +22,14 @@ export class HalationPass {
 
   private static cache=new WeakMap<GPUDevice,{reduce:GPUComputePipeline;convolve:GPUComputePipeline}>();
 
+  static async warmup(device:GPUDevice) {
+    if (this.cache.has(device)) return;
+    const module=device.createShaderModule({code,label:'Film transport'});
+    const pipeline=(entryPoint:string)=>device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}});
+    const [reduce,convolve]=await Promise.all([pipeline('reduceField'),pipeline('convolve')]);
+    if (!this.cache.has(device)) this.cache.set(device,{reduce,convolve});
+  }
+
   static prepare(device:GPUDevice) {
     const existing=this.cache.get(device);
     if (existing) return existing;

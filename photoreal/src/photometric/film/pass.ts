@@ -15,6 +15,13 @@ const bindings = {
 };
 type Kernel = Exclude<keyof typeof bindings,'scan'>;
 
+// Integral transfer and drift are compiled only when first used.
+const common=['meter','prefix_rows','project','veil_x','veil_y','lens_x','lens_y','negative'] as const;
+function scanPipeline(module:GPUShaderModule,format:GPUTextureFormat):GPURenderPipelineDescriptor {
+  return {layout:'auto',vertex:{module,entryPoint:'fullscreen'},
+    fragment:{module,entryPoint:'scan',targets:[{format}]}};
+}
+
 export class FilmPass {
   private pipelines: Map<Kernel,GPUComputePipeline>;
   private module: GPUShaderModule;
@@ -58,16 +65,33 @@ export class FilmPass {
     scans:Map<GPUTextureFormat,GPURenderPipeline>;
   }>();
 
+  // Let the driver compile independent entry points concurrently with
+  // the display LUT loads. Synchronous construction is still supported
+  // for callers that use the pass without a renderer.
+  static async warmup(device:GPUDevice,formats:GPUTextureFormat[]) {
+    if (this.cache.has(device)) return;
+    const module=device.createShaderModule({code:source,label:'Film camera'});
+    const compute=new Map<Kernel,GPUComputePipeline>();
+    const scans=new Map<GPUTextureFormat,GPURenderPipeline>();
+    await Promise.all([
+      HalationPass.warmup(device),
+      ...common.map(async entryPoint=>{
+        compute.set(entryPoint,await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}}));
+      }),
+      ...Array.from(new Set(formats),async format=>{
+        scans.set(format,await device.createRenderPipelineAsync(scanPipeline(module,format)));
+      }),
+    ]);
+    if (!this.cache.has(device)) this.cache.set(device,{module,compute,scans});
+  }
+
   static prepare(device:GPUDevice,format:GPUTextureFormat) {
     let camera=this.cache.get(device);
     if (!camera) {
       HalationPass.prepare(device);
       const module=device.createShaderModule({code:source,label:'Film camera'});
       const compute=new Map<Kernel,GPUComputePipeline>();
-      // Compile the common path up front. Integral transfer and drift
-      // pipelines are shared too, but only needed on their first use.
-      for (const entryPoint of ['meter','prefix_rows','project','veil_x','veil_y',
-                                'lens_x','lens_y','negative'] as const) {
+      for (const entryPoint of common) {
         compute.set(entryPoint,device.createComputePipeline({layout:'auto',compute:{module,entryPoint}}));
       }
       camera={module,compute,scans:new Map()};
@@ -76,10 +100,7 @@ export class FilmPass {
     const {module,compute,scans}=camera;
     let display=scans.get(format);
     if (!display) {
-      display=device.createRenderPipeline({
-        layout:'auto',vertex:{module,entryPoint:'fullscreen'},
-        fragment:{module,entryPoint:'scan',targets:[{format}]},
-      });
+      display=device.createRenderPipeline(scanPipeline(module,format));
       scans.set(format,display);
     }
     return {module,compute,display};

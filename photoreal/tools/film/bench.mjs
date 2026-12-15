@@ -105,7 +105,7 @@ try {
     if (timing) {
       // Device and JS modules loaded, no FilmPass, pipelines or stencils yet.
       const start=performance.now();
-      FilmPass.prepare(device,'rgba8unorm');
+      await FilmPass.warmup(device,['rgba8unorm']);
       const setup=performance.now();
       const first=bench(1024,768);
       const allocated=performance.now();

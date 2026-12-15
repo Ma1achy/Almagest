@@ -698,6 +698,7 @@ export class RenderResources {
     const [srgb, p3] = await Promise.all([
       loadDisplayLut(lease.device, 'srgb', lease),
       loadDisplayLut(lease.device, 'display-p3', lease),
+      FilmPass.warmup(lease.device,[navigator.gpu.getPreferredCanvasFormat(),'rgba8unorm']),
     ]);
     lease.scope('Graphics initialisation', () => {
       this.displayLuts = {srgb, 'display-p3': p3};
@@ -728,8 +729,6 @@ export class RenderResources {
     this.outputRequest = '';
     this.gamut = 'srgb';
     this.format = navigator.gpu.getPreferredCanvasFormat();
-    FilmPass.prepare(device,this.format);
-    FilmPass.prepare(device,'rgba8unorm');
     ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
 
     // 1. Bake seamless periodic 128^3 rgba8unorm 3D turbulence volume once at startup (< 1 ms)
