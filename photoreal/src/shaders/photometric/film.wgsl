@@ -538,14 +538,42 @@ fn transport(p: vec2i,axis: vec2i,sigma: f32,reflect: bool) {
   if (reflect) { signal = transmission(signal); }
   dst[idx(p)] = vec4f(signal,1);
 }
+// Broad neutral veil: front-sheet and air-gap reflections of the print's
+// own light, carried in w between the two white passes.
+fn veil(p: vec2i,axis: vec2i,sigma: f32,carried: bool) -> f32 {
+  let r = min(96,i32(ceil(3.4*sigma)));
+  var acc = 0.0;
+  var norm = 0.0;
+  for (var i= -r; i<=r; i++) {
+    let w = exp(-0.5*f32(i*i)/max(sigma*sigma,0.012));
+    let v = src[idx(p+i*axis)];
+    acc += w*select(dot(v.rgb,vec3f(1.0/3.0)),v.w,carried);
+    norm += w;
+  }
+  return acc/norm;
+}
+// Diffusion-transfer bloom (cfg[1020]): dye σ, white-layer σ, veil share
+// and veil σ in µm, from the stock's instant data.
 @compute @workgroup_size(8,8)
-fn dye_x(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(1,0),20.0,false); }
+fn dye_x(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(1,0),cfg[1020].x,false); }
 @compute @workgroup_size(8,8)
-fn dye_y(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(0,1),20.0,true); }
+fn dye_y(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(0,1),cfg[1020].x,true); }
 @compute @workgroup_size(8,8)
-fn white_x(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(1,0),55.0,false); }
+fn white_x(@builtin(global_invocation_id) g: vec3u) {
+  let p = vec2i(g.xy);
+  if (any(p>=size())) { return; }
+  let rgb = blur(p,vec2i(1,0),vec3f(cfg[1020].y/cfg[0].z),vec3f(0));
+  let w = select(0.0,veil(p,vec2i(1,0),cfg[1020].w/cfg[0].z,false),cfg[1020].z>0.0);
+  dst[idx(p)] = vec4f(rgb,w);
+}
 @compute @workgroup_size(8,8)
-fn white_y(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(0,1),55.0,false); }
+fn white_y(@builtin(global_invocation_id) g: vec3u) {
+  let p = vec2i(g.xy);
+  if (any(p>=size())) { return; }
+  var rgb = blur(p,vec2i(0,1),vec3f(cfg[1020].y/cfg[0].z),vec3f(0));
+  if (cfg[1020].z>0.0) { rgb = mix(rgb,vec3f(veil(p,vec2i(0,1),cfg[1020].w/cfg[0].z,true)),cfg[1020].z); }
+  dst[idx(p)] = vec4f(rgb,1);
+}
 
 @vertex
 fn fullscreen(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {

@@ -242,6 +242,11 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     correction = 10**high*p.iso/(Math.PI/4*body.k!);
   }
   put(465,0,correction);
+  if (reflection) {
+    // Bloom widens as the receiver ages (aging.bloom per year past expiry).
+    const k = stock.instant!, age = Math.max(0,frame.ageYears ?? 0);
+    put(1020,(k.dyeUm ?? 20)*(1+(k.aging?.bloom ?? 0)*age),k.whiteUm ?? 55,k.veil ?? 0,k.veilUm ?? 2000);
+  }
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
   if (!reflection && !mono) configureReader(data,stock,print);
   // Per-emulsion scanner balance (film term) on plain negative scans.

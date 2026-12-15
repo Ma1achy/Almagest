@@ -17,8 +17,11 @@ export interface InstantChemistry {
   opacifier: number[]; white: number[]; flare: number; residual?: number[];
   crosstalk?: number[][]; tone?: number[]; trap?: {um: number; loss: number};
   spread?: {streak?: number; shortfall?: number; rollerMm?: number; roller?: number; spots?: number; bubbles?: number; crystals?: number; unspread?: number[]};
-  aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number};
+  aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number; bloom?: number};
   opacifierOD?: number;
+  // Lateral dye and white-layer diffusion (σ µm) and the front-sheet veil
+  // (share, σ µm). Integral and peel-apart prints have no base halation.
+  dyeUm?: number; whiteUm?: number; veil?: number; veilUm?: number;
 }
 // Physical print: overall size, image window and its centre offset from
 // the print centre (mm, +y down), border reflectance per frame edition,
@@ -58,8 +61,8 @@ const ports: Record<string, [Port, Port]> = {
 // Instant overlays add chemistry and picker metadata to the four
 // instant parts that predate instant.json, without editing those files.
 const overlay = (part: Medium): Medium => {
-  const extra = (instant.existing as Record<string,Partial<Medium>>)[part.id];
-  return extra ? {...part, ...extra, source: part.source+' '+extra.source} : part;
+  const extra = (instant.existing as unknown as Record<string,Omit<Partial<Medium>,"params"> & {params?: Partial<Medium["params"]>}>)[part.id];
+  return extra ? {...part, ...extra, params: {...part.params, ...extra.params}, source: part.source+' '+extra.source} : part;
 };
 const instantStocks = Object.values(instant.stocks) as unknown as Medium[];
 export const library: (Medium | Hardware)[] = [...hardware, ...imaxHardware, imax.doubleX,

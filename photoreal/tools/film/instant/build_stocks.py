@@ -348,7 +348,7 @@ def main():
                        ' Cleared in sodium sulfite (chemistry.md 1.5). 160-180 lp/mm. Pod spread texture shared with the print.',
                        meta('Polaroid', era, 'Pack 3.25×4.25' if '665' in sid else '4×5', 'peel-apart negative', None, cams),
                        impl='photochemical_bw', spread=SPREAD['peel'], aging=AGING['peel'])
-        entry['params'].update(rms=[11, 11, 11], mtf50=[70, 70, 70], halo=[0.0004, 0.0004, 0.0004])
+        entry['params'].update(rms=[11, 11, 11], mtf50=[70, 70, 70], halo=[0, 0, 0])
         entry['base'] = trix['base']
         add(entry)
     # FP-100C reclaimed: the dye releasers that did not transfer stay in the negative,
@@ -363,7 +363,7 @@ def main():
                    'bleached, blue-stained base (chemistry.md 1.5: bleach removes the black backing). No published negative curve. '
                    'Scanned unmasked.', meta('Fujifilm', [2002, 2016], 'Pack 3.25×4.25', 'peel-apart negative', None, ['land_195']),
                    impl='photochemical_negative', spectral=fp_spec, spread=SPREAD['peel'], aging=AGING['peel'])
-    entry['params'].update(rms=[14, 14, 14], mtf50=[30, 30, 30], halo=[0.0004, 0.0004, 0.0004])
+    entry['params'].update(rms=[14, 14, 14], mtf50=[30, 30, 30], halo=[0, 0, 0])
     entry['base'] = trix['base']
     add(entry)
     add(medium('polaroid_sx70_1972', 'Polaroid SX-70 Land Film (1972)', hd_table(c('polaroid_600_corp'), 150, stretch=0.8), False, 150,
