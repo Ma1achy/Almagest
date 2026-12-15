@@ -337,9 +337,9 @@ fn space_camera_output(rgb: vec3f, cinematic: bool, p3: bool) -> vec3f {
   let fit = select(vec3f(0.460,0.726,0.947),vec3f(0.914,0.622,1.258),cinematic);
   let z = pow(y/fit.x,fit.y)*pow(1.0+y/0.16,fit.z);
   let mapped = 0.963*z/(1.0+z)*(y/(y+0.000095));
-  let delta = (display_primaries(colour,p3)/y-1.0)*mapped;
-  let high = max(1e-7,max(delta.r,max(delta.g,delta.b)));
-  let low = max(1e-7,-min(delta.r,min(delta.g,delta.b)));
-  let chroma = min(mix(1.32,0.82,smoothstep(0.025,0.30,y)),min((0.984-mapped)/high,0.98*mapped/low));
-  return srgb_encode(vec3f(mapped)+chroma*delta);
+  // Colour as every camera family carries it: the scene ratios, cut only
+  // by the constant-luminance gamut fit. A fixed 0.82 chroma above y=0.3
+  // and a headroom cap halved the ln(R/B) gain of the reddened disc from
+  // outside (0.46 at i60, 0.32 at i20z4, against 0.9 inside).
+  return tone_output(colour,y,mapped,0.984,p3);
 }
