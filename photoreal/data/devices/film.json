@@ -9,5 +9,6 @@
   {"id": "ektar_lab", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "ektar"}, {"kind": "processing", "part": "ektar_reader"}, {"kind": "display", "part": "srgb"}]},
   {"id": "turquoise_lab", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "turquoise"}, {"kind": "processing", "part": "turquoise_reader"}, {"kind": "display", "part": "srgb"}]},
   {"id": "purple_lab", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "purple"}, {"kind": "processing", "part": "purple_reader"}, {"kind": "display", "part": "srgb"}]},
-  {"id": "metropolis_lab", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "metropolis"}, {"kind": "processing", "part": "metropolis_reader"}, {"kind": "display", "part": "srgb"}]}
+  {"id": "metropolis_lab", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "metropolis"}, {"kind": "processing", "part": "metropolis_reader"}, {"kind": "display", "part": "srgb"}]},
+  {"id": "cinestill_print", "version": 1, "stages": [{"kind": "optics", "part": "fd50"}, {"kind": "exposure", "part": "ae1"}, {"kind": "medium", "part": "cinestill"}, {"kind": "processing", "part": "print2383"}, {"kind": "display", "part": "srgb"}]}
 ]

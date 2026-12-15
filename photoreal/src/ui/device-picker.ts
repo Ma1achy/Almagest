@@ -6,7 +6,7 @@ import type { SurveyPresetId, ViewSurveyModeId } from '../photometric/types';
 
 import { surveys } from '../graph/link';
 
-const films = {
+export const films: Record<string,string> = {
   ...stockOptions,
   'AE-1 · CineStill · 2383 print (estimated)':'cinestill_print',
   'AE-1 · T-ring 1000 mm f/10 · Portra 400':'prime1000', 'Canon AE-1 · FD 50 mm · Portra 400':'portra',

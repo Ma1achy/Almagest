@@ -10,6 +10,7 @@ import type { ViewerHistory } from './history';
 import type { Control } from './schema';
 import { editor } from './observe-editor';
 import { choices } from './device-picker';
+import { chainStrip, openBag } from './film-bag';
 import { SURVEY_PRESETS } from '../photometric/spectra';
 import './observe.css';
 
@@ -198,6 +199,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       Display:film?'The film reader sets the final colour and contrast.':'Adjust the finished image without changing capture.',
     };
     body.replaceChildren(top,modes,strip,el('p','og-help',help[active]));
+    if (film) top.after(chainStrip(session,slot=>openBag(session,history,changed,slot).dialog.addEventListener('close',refreshPanel)));
     if (replay && !film && active==='Exposure') {
       const t=Number(field('exposureTimeSec').read!());
       const count=Number(field('stackCount').read!());

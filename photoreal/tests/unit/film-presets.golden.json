@@ -1,0 +1,1202 @@
+{
+ "portra": {
+  "stock": "portra",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "d51c703e8423184e",
+   "871737ab83f5d874"
+  ],
+  "tracked": 475,
+  "fov": 25.3607669836,
+  "lut": "d6968f884b924c2a"
+ },
+ "portra_lab": {
+  "stock": "portra",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "ed8c59ae4fd492c7",
+   "db5bb54712c93eed"
+  ],
+  "tracked": 475,
+  "fov": 25.3607669836,
+  "lut": "d6968f884b924c2a"
+ },
+ "prime1000": {
+  "stock": "portra",
+  "focal": 1000,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "bf4569826188b130",
+   "ad115c3ad250c80e"
+  ],
+  "tracked": 14660,
+  "fov": 1.28910065695,
+  "lut": "d6968f884b924c2a"
+ },
+ "ektar": {
+  "stock": "ektar",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "60495e61ba7cd4f6",
+   "824882f8bb2ade10"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "3d53a9aae0e8c2e5"
+ },
+ "trix": {
+  "stock": "trix",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "73600b8c332df1ee",
+   "c93673c6b5d687c6"
+  ],
+  "tracked": 10518,
+  "fov": 25.3607669836,
+  "lut": "8b10e5bf9cb37626"
+ },
+ "cinestill": {
+  "stock": "cinestill",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "6b6dbaa7c2c778d6",
+   "cac70c9dbb843df8"
+  ],
+  "tracked": 238,
+  "fov": 25.3607669836,
+  "lut": "4de7bc3d3466108e"
+ },
+ "instant": {
+  "stock": "instant",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "fa839996d843ae25",
+   "7173d198beb6abaf"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "19f4de6ec65b7c23"
+ },
+ "ektar_lab": {
+  "stock": "ektar",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "79d5d05b0e8c53d0",
+   "cd9ce6cb5a57a366"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "3d53a9aae0e8c2e5"
+ },
+ "turquoise_lab": {
+  "stock": "turquoise",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "82e3f560e5deceb2",
+   "54f88552eb984dff"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "1e4249a7413d9e82"
+ },
+ "purple_lab": {
+  "stock": "purple",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "52e3505692b29e18",
+   "296bb7ad26277b73"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "d00311b4f45ee66e"
+ },
+ "metropolis_lab": {
+  "stock": "metropolis",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "f74efded68f8cdea",
+   "7c8430d26419d37c"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "0724a63db4a04b7a"
+ },
+ "imax_500t_30": {
+  "stock": "vision3_500t_remjet",
+  "focal": 30,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "948b1e5df5edd0a5",
+   "6fb9a69ae9a09cf8"
+  ],
+  "tracked": 2873,
+  "fov": 72.5154373427,
+  "lut": "2001821fd3f00cb6"
+ },
+ "imax_500t_40": {
+  "stock": "vision3_500t_remjet",
+  "focal": 40,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "c9306c19bc1b4e85",
+   "c1586757b782b11f"
+  ],
+  "tracked": 3753,
+  "fov": 57.6284605533,
+  "lut": "2001821fd3f00cb6"
+ },
+ "imax_500t_50": {
+  "stock": "vision3_500t_remjet",
+  "focal": 50,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "a6af73751c42df9a",
+   "d1638a27064f70fa"
+  ],
+  "tracked": 1839,
+  "fov": 47.5049891595,
+  "lut": "2001821fd3f00cb6"
+ },
+ "imax_500t_80": {
+  "stock": "vision3_500t_remjet",
+  "focal": 80,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "3fb0c7ebca19dbf0",
+   "6b2eb767d8c74bfc"
+  ],
+  "tracked": 1839,
+  "fov": 30.7566639741,
+  "lut": "2001821fd3f00cb6"
+ },
+ "imax_250d_30": {
+  "stock": "vision3_250d_remjet",
+  "focal": 30,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "c818704e7b76e1d5",
+   "ff8187c1a2212971"
+  ],
+  "tracked": 5747,
+  "fov": 72.5154373427,
+  "lut": "ab9adf612702da20"
+ },
+ "imax_250d_40": {
+  "stock": "vision3_250d_remjet",
+  "focal": 40,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "0a13f0d755ec0bca",
+   "0d9f76f715c18d55"
+  ],
+  "tracked": 7506,
+  "fov": 57.6284605533,
+  "lut": "ab9adf612702da20"
+ },
+ "imax_250d_50": {
+  "stock": "vision3_250d_remjet",
+  "focal": 50,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "1c9a001e2ff48b50",
+   "745542a8eccab155"
+  ],
+  "tracked": 3678,
+  "fov": 47.5049891595,
+  "lut": "ab9adf612702da20"
+ },
+ "imax_250d_80": {
+  "stock": "vision3_250d_remjet",
+  "focal": 80,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "b83d391f43e97d19",
+   "9fa94adea5223f03"
+  ],
+  "tracked": 3678,
+  "fov": 30.7566639741,
+  "lut": "ab9adf612702da20"
+ },
+ "imax_50d_30": {
+  "stock": "vision3_50d_remjet",
+  "focal": 30,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "fdb8f7ca4f313c63",
+   "968cffca137dcefb"
+  ],
+  "tracked": 14367,
+  "fov": 72.5154373427,
+  "lut": "2882e02ce447bb9c"
+ },
+ "imax_50d_40": {
+  "stock": "vision3_50d_remjet",
+  "focal": 40,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "98bce2567be05da1",
+   "aee53050fdf812a2"
+  ],
+  "tracked": 18765,
+  "fov": 57.6284605533,
+  "lut": "2882e02ce447bb9c"
+ },
+ "imax_50d_50": {
+  "stock": "vision3_50d_remjet",
+  "focal": 50,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "9059e4fb45b5b000",
+   "62d12cbfc1d0459d"
+  ],
+  "tracked": 9195,
+  "fov": 47.5049891595,
+  "lut": "2882e02ce447bb9c"
+ },
+ "imax_50d_80": {
+  "stock": "vision3_50d_remjet",
+  "focal": 80,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "ecfacb5d19430393",
+   "afbf6c1fb4634bef"
+  ],
+  "tracked": 9195,
+  "fov": 30.7566639741,
+  "lut": "2882e02ce447bb9c"
+ },
+ "imax_doublex_30": {
+  "stock": "double_x_5222",
+  "focal": 30,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "1c4f45b971333fb8",
+   "56d7a30d8a960734"
+  ],
+  "tracked": 2873,
+  "fov": 72.5154373427,
+  "lut": "2ed378e7bac62cba"
+ },
+ "imax_doublex_40": {
+  "stock": "double_x_5222",
+  "focal": 40,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "cadc93cdcebbc682",
+   "0e3901f3f0b02add"
+  ],
+  "tracked": 3753,
+  "fov": 57.6284605533,
+  "lut": "2ed378e7bac62cba"
+ },
+ "imax_doublex_50": {
+  "stock": "double_x_5222",
+  "focal": 50,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "669cc288a51a6ce4",
+   "a1d45e01ab9c8b42"
+  ],
+  "tracked": 1839,
+  "fov": 47.5049891595,
+  "lut": "2ed378e7bac62cba"
+ },
+ "imax_doublex_80": {
+  "stock": "double_x_5222",
+  "focal": 80,
+  "format": [
+   70.41,
+   52.63
+  ],
+  "frames": [
+   "ed575542e8f1dd37",
+   "22968dd8df12591a"
+  ],
+  "tracked": 1839,
+  "fov": 30.7566639741,
+  "lut": "2ed378e7bac62cba"
+ },
+ "cinestill_print": {
+  "stock": "cinestill",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "b78afdf6f77c75bc",
+   "5fc2e2fff578d516"
+  ],
+  "tracked": 238,
+  "fov": 25.3607669836,
+  "lut": "4de7bc3d3466108e"
+ },
+ "acros_100_ii": {
+  "stock": "acros_100_ii",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "436a41f4d88f12dd",
+   "19a06a72c2a2ec1e"
+  ],
+  "tracked": 2687,
+  "fov": 25.3607669836,
+  "lut": "9b908d2e3e65ed46"
+ },
+ "aerochrome_1443": {
+  "stock": "aerochrome_1443",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "3802d01aed2a0337",
+   "4df720ffe872164d"
+  ],
+  "tracked": 4750,
+  "fov": 25.3607669836,
+  "lut": "5d2ce0965dc8e85c"
+ },
+ "ektachrome_e100": {
+  "stock": "ektachrome_e100",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "37f6538011a95a9f",
+   "fa9f695869c7d327"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "df209d72bdfbbe8e"
+ },
+ "ektachrome_eir": {
+  "stock": "ektachrome_eir",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "b63e432de7c12e8d",
+   "74585081b9b2e23c"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "432913c217fe3195"
+ },
+ "fomapan_100": {
+  "stock": "fomapan_100",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "e5ab36657ba4a640",
+   "20e447d554678ab4"
+  ],
+  "tracked": 114892,
+  "fov": 25.3607669836,
+  "lut": "3499e5a7784e5b4e"
+ },
+ "fomapan_400": {
+  "stock": "fomapan_400",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "f8fdd7cc9a2c7c91",
+   "05ff255cc1469968"
+  ],
+  "tracked": 6695,
+  "fov": 25.3607669836,
+  "lut": "7ea679d9426cb69f"
+ },
+ "fujicolor_c200": {
+  "stock": "fujicolor_c200",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "1906c73079940cb5",
+   "a9ae87662c5eeec9"
+  ],
+  "tracked": 2979,
+  "fov": 25.3607669836,
+  "lut": "31508cd5bc5029b7"
+ },
+ "fujifilm_200": {
+  "stock": "fujifilm_200",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "928557bb547c0c76",
+   "e9fdb5879869d16b"
+  ],
+  "tracked": 950,
+  "fov": 25.3607669836,
+  "lut": "b334ae10f93e4050"
+ },
+ "gold_200": {
+  "stock": "gold_200",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "4b4e5b6c8c8423db",
+   "337fc9b62feec092"
+  ],
+  "tracked": 950,
+  "fov": 25.3607669836,
+  "lut": "0724a63db4a04b7a"
+ },
+ "hie": {
+  "stock": "hie",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "9758195a280b461f",
+   "592566e0fcfdabb3"
+  ],
+  "tracked": 1520,
+  "fov": 25.3607669836,
+  "lut": "3b349e3dee8914f6"
+ },
+ "ilford_delta_100": {
+  "stock": "ilford_delta_100",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "da00bb54ac3c93b3",
+   "e514513bd6053f03"
+  ],
+  "tracked": 13528,
+  "fov": 25.3607669836,
+  "lut": "81a2688e87478936"
+ },
+ "ilford_delta_3200": {
+  "stock": "ilford_delta_3200",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "b9f9cbee10821fcb",
+   "a31f2668c4d0f8c8"
+  ],
+  "tracked": 1073,
+  "fov": 25.3607669836,
+  "lut": "aacf6346165f148e"
+ },
+ "ilford_delta_400": {
+  "stock": "ilford_delta_400",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "3768d80032d9848a",
+   "d29c1e8bf0900391"
+  ],
+  "tracked": 5945,
+  "fov": 25.3607669836,
+  "lut": "e0944d3bb08ff9f2"
+ },
+ "ilford_fp4_plus": {
+  "stock": "ilford_fp4_plus",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "beb3887f4ef51833",
+   "285c069aefab2b84"
+  ],
+  "tracked": 10212,
+  "fov": 25.3607669836,
+  "lut": "5cdc0cc6eb8242b9"
+ },
+ "ilford_hp5_plus": {
+  "stock": "ilford_hp5_plus",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "de7fe36559a96660",
+   "8ec35496a149f7d3"
+  ],
+  "tracked": 3210,
+  "fov": 25.3607669836,
+  "lut": "b28c5d72841ad44e"
+ },
+ "ilford_pan_f_plus": {
+  "stock": "ilford_pan_f_plus",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "50465d4f3c83b581",
+   "c16bba5880d2b512"
+  ],
+  "tracked": 57691,
+  "fov": 25.3607669836,
+  "lut": "eb50dceb8f78ff83"
+ },
+ "ilford_sfx_200": {
+  "stock": "ilford_sfx_200",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "2cfb3b1429164b4a",
+   "1e1ab7e95d4be158"
+  ],
+  "tracked": 18119,
+  "fov": 25.3607669836,
+  "lut": "f31c1115ddd56064"
+ },
+ "ilford_xp2_super": {
+  "stock": "ilford_xp2_super",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "54f8657aeb4d2ac6",
+   "d510375b22049c69"
+  ],
+  "tracked": 3210,
+  "fov": 25.3607669836,
+  "lut": "a92b4326d82257d0"
+ },
+ "kodachrome_25": {
+  "stock": "kodachrome_25",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "10b89b1f8e151338",
+   "04d49cc7378d64f0"
+  ],
+  "tracked": 10748,
+  "fov": 25.3607669836,
+  "lut": "b8b06a0705f12aac"
+ },
+ "phoenix_200": {
+  "stock": "phoenix_200",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "7178b8910c8074db",
+   "bb2aeb72c16f08c2"
+  ],
+  "tracked": 7958,
+  "fov": 25.3607669836,
+  "lut": "4512ab8008f3814b"
+ },
+ "phoenix_ii_200": {
+  "stock": "phoenix_ii_200",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "352fb9be090f5324",
+   "4adab6cdd3b9da3a"
+  ],
+  "tracked": 7958,
+  "fov": 25.3607669836,
+  "lut": "746eb29b0b575ee5"
+ },
+ "portra_160": {
+  "stock": "portra_160",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "48b6f231ecd32f1b",
+   "8a3c2b0227dc18ad"
+  ],
+  "tracked": 1188,
+  "fov": 25.3607669836,
+  "lut": "769507188f66fbfc"
+ },
+ "portra_800": {
+  "stock": "portra_800",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "2757b36fad1e8004",
+   "696ad672de6f27c3"
+  ],
+  "tracked": 238,
+  "fov": 25.3607669836,
+  "lut": "93643012edb3b552"
+ },
+ "pro_400h": {
+  "stock": "pro_400h",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "bac2988f0f373518",
+   "04e98c90f8ce804a"
+  ],
+  "tracked": 2218,
+  "fov": 25.3607669836,
+  "lut": "db11bf61e766de57"
+ },
+ "provia_100f": {
+  "stock": "provia_100f",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "dc8ac4030da1d4dd",
+   "f551b2e2bdf810d0"
+  ],
+  "tracked": 2394,
+  "fov": 25.3607669836,
+  "lut": "0e53a31ed431dd34"
+ },
+ "rollei_infrared_400": {
+  "stock": "rollei_infrared_400",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "b91c4116c17a38f9",
+   "d965e4fc7fb3c0eb"
+  ],
+  "tracked": 10476,
+  "fov": 25.3607669836,
+  "lut": "28a12e2832ba59b8"
+ },
+ "superia_xtra_400": {
+  "stock": "superia_xtra_400",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "5480550d270ae002",
+   "ba87e84188c5ea35"
+  ],
+  "tracked": 1327,
+  "fov": 25.3607669836,
+  "lut": "7b8262bc3ce761fb"
+ },
+ "tmax_100": {
+  "stock": "tmax_100",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "ac3f99473dac15f4",
+   "7db17ed02e96b2d5"
+  ],
+  "tracked": 5106,
+  "fov": 25.3607669836,
+  "lut": "e7edcd134d8a6b3f"
+ },
+ "tmax_400": {
+  "stock": "tmax_400",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "51414844ea1268a2",
+   "0117ad39e7e2ef01"
+  ],
+  "tracked": 2563,
+  "fov": 25.3607669836,
+  "lut": "a5f4817d1927bd2c"
+ },
+ "tmax_p3200": {
+  "stock": "tmax_p3200",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "ffee01fcd58dc206",
+   "cef01850ec6c43df"
+  ],
+  "tracked": 190,
+  "fov": 25.3607669836,
+  "lut": "dc030c832989d4e0"
+ },
+ "ultramax_400": {
+  "stock": "ultramax_400",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "d19b65f544509ad7",
+   "f44a7b420f2d65c1"
+  ],
+  "tracked": 475,
+  "fov": 25.3607669836,
+  "lut": "8e0736f8db582ffc"
+ },
+ "velvia_100": {
+  "stock": "velvia_100",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "2bd713ed08ed2bd6",
+   "d62bac63df7b7424"
+  ],
+  "tracked": 3793,
+  "fov": 25.3607669836,
+  "lut": "ba7007645cf5db69"
+ },
+ "vision3_200t_remjet": {
+  "stock": "vision3_200t_remjet",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "d53a8b830a913a2b",
+   "9c471a020d661292"
+  ],
+  "tracked": 950,
+  "fov": 25.3607669836,
+  "lut": "9bdbe2faafec3094"
+ },
+ "vision3_250d_remjet": {
+  "stock": "vision3_250d_remjet",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "2dd0bf5a17c8d7ba",
+   "b64f4a5965358096"
+  ],
+  "tracked": 1520,
+  "fov": 25.3607669836,
+  "lut": "ab9adf612702da20"
+ },
+ "vision3_500t_remjet": {
+  "stock": "vision3_500t_remjet",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "97f2f4a3eeb1de55",
+   "95330ba75a315900"
+  ],
+  "tracked": 380,
+  "fov": 25.3607669836,
+  "lut": "2001821fd3f00cb6"
+ },
+ "vision3_50d_remjet": {
+  "stock": "vision3_50d_remjet",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "2c450d7973b93c81",
+   "569f00d3a9b20e9d"
+  ],
+  "tracked": 3800,
+  "fov": 25.3607669836,
+  "lut": "2882e02ce447bb9c"
+ },
+ "velvia_50": {
+  "stock": "velvia_50",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "1491fde332575a97",
+   "6aeef3deb4d05ffb"
+  ],
+  "tracked": 21395,
+  "fov": 25.3607669836,
+  "lut": "38db7eadfcbfdb7e"
+ },
+ "kodachrome_64": {
+  "stock": "kodachrome_64",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "821291e0d8ee4f1b",
+   "1f845699aa43116d"
+  ],
+  "tracked": 3740,
+  "fov": 25.3607669836,
+  "lut": "e8a9f5326e80b867"
+ },
+ "sx70_bw": {
+  "stock": "sx70_bw",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "b032912a6c5fa19c",
+   "6ef2b97a3bb2807d"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "time_zero": {
+  "stock": "time_zero",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "a04a19d9f451c241",
+   "365054e8f39c5f69"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "ilford_ortho_plus": {
+  "stock": "ilford_ortho_plus",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "6cd2c6a36e46831a",
+   "679a4c3ee8683a35"
+  ],
+  "tracked": 26431,
+  "fov": 25.3607669836,
+  "lut": "21205d4396668f91"
+ },
+ "tech_pan": {
+  "stock": "tech_pan",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "b41977741f2b7b1e",
+   "e3cfee14601b2af2"
+  ],
+  "tracked": 22181,
+  "fov": 25.3607669836,
+  "lut": "4de3e6425a8bcc4d"
+ },
+ "iiia_j": {
+  "stock": "iiia_j",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "e8a6cc94a1bb05f9",
+   "e33c9f6a48b079e8"
+  ],
+  "tracked": 3169,
+  "fov": 25.3607669836,
+  "lut": "8ee3c134d7170c1a"
+ },
+ "iiia_f": {
+  "stock": "iiia_f",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "e8a6cc94a1bb05f9",
+   "e33c9f6a48b079e8"
+  ],
+  "tracked": 3169,
+  "fov": 25.3607669836,
+  "lut": "7b78f4919f097470"
+ },
+ "tp4415": {
+  "stock": "tp4415",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "563d5e322b0207c7",
+   "b92d4d2899e539cb"
+  ],
+  "tracked": 4607,
+  "fov": 25.3607669836,
+  "lut": "380d58d6536afc46"
+ },
+ "poss_o": {
+  "stock": "poss_o",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "e8a6cc94a1bb05f9",
+   "e33c9f6a48b079e8"
+  ],
+  "tracked": 3169,
+  "fov": 25.3607669836,
+  "lut": "9c85d5ff2c6c86d5"
+ },
+ "poss_e": {
+  "stock": "poss_e",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "e8a6cc94a1bb05f9",
+   "e33c9f6a48b079e8"
+  ],
+  "tracked": 3169,
+  "fov": 25.3607669836,
+  "lut": "004ad5c7236fd47e"
+ },
+ "harman_red": {
+  "stock": "harman_red",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "258ff2b0c53160c8",
+   "25b17fbc549e2750"
+  ],
+  "tracked": 14730,
+  "fov": 25.3607669836,
+  "lut": "515d9c1eef04198f"
+ },
+ "purple": {
+  "stock": "purple",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "176cd10c57a66871",
+   "9c6ecfaea3474a13"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "d00311b4f45ee66e"
+ },
+ "metropolis": {
+  "stock": "metropolis",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "176cd10c57a66871",
+   "9c6ecfaea3474a13"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "0724a63db4a04b7a"
+ },
+ "turquoise": {
+  "stock": "turquoise",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "176cd10c57a66871",
+   "9c6ecfaea3474a13"
+  ],
+  "tracked": 1900,
+  "fov": 25.3607669836,
+  "lut": "1e4249a7413d9e82"
+ },
+ "switch_azure": {
+  "stock": "switch_azure",
+  "focal": 50,
+  "format": [
+   36,
+   24
+  ],
+  "frames": [
+   "fc7a96ed2098c72e",
+   "e0f81ccf782c4f52"
+  ],
+  "tracked": 14730,
+  "fov": 25.3607669836,
+  "lut": "59fc0cd8332be04f"
+ }
+}
