@@ -738,6 +738,83 @@
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
+    },
+    "barCrRatio": {
+      "value": 1.2,
+      "unit": "bar length",
+      "source": "Aguerri+2015 arXiv:1507.05417 (R = 1.2 +- 0.2, fast bars)",
+      "prov": "Abs",
+      "gate": "soft"
+    },
+    "barForceRadius": {
+      "value": 0.55,
+      "unit": "bar length",
+      "source": "Laurikainen & Salo 2002 arXiv:astro-ph/0110259 (Q_T peak 0.4-0.7 bar length)",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "barQ": {
+      "value": 0.45,
+      "unit": "1",
+      "source": "Buta & Block 2001 arXiv:astro-ph/0103146 (Q_b 0.1-0.6); scene bar weight 1 -> Q_b 0.45",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "barDamping": {
+      "value": 0.1,
+      "unit": "kappa(L/2)",
+      "source": "Damped linear orbits: Lindblad & Lindblad 1994 ASPC 66 29; Wada 1994 PASJ 46 165; Binney & Tremaine 2008 eq. 3.148; lambda/kappa 0.1-0.3; Sormani, Binney & Magorrian 2015 arXiv:1502.02740",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "barOrbitCap": {
+      "value": 0.6,
+      "unit": "R0",
+      "source": "Damped linear orbits: Lindblad & Lindblad 1994 ASPC 66 29; Wada 1994 PASJ 46 165; Binney & Tremaine 2008 eq. 3.148; linear amplitude saturated below orbit crossing of the centre; Sormani, Binney & Magorrian 2015 arXiv:1502.02740",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "barSpurGap": {
+      "value": 0.03,
+      "unit": "bar length",
+      "source": "Damped bar flow (bar-flow.ts); feather spacing and length as in bar lanes of NGC 1365/1097 (Elmegreen+2009 HST feathers; Sormani+2015 arXiv:1502.02740): launches every 0.05-0.125 L",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "barSpurMin": {
+      "value": 0.05,
+      "unit": "bar length",
+      "source": "Damped bar flow (bar-flow.ts); feather spacing and length as in bar lanes of NGC 1365/1097 (Elmegreen+2009 HST feathers; Sormani+2015 arXiv:1502.02740)",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "barSpurSpan": {
+      "value": 0.12,
+      "unit": "bar length",
+      "source": "Damped bar flow (bar-flow.ts); feather spacing and length as in bar lanes of NGC 1365/1097 (Elmegreen+2009 HST feathers; Sormani+2015 arXiv:1502.02740)",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "barCapture": {
+      "value": 2.5,
+      "unit": "ridge FWHM",
+      "source": "Shock capture reach in units of the flow ridge width (bar-flow.ts); shock width as in Sormani+2015 arXiv:1502.02740",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "sigmaCold": {
+      "value": 7,
+      "unit": "km/s",
+      "source": "Cold neutral medium vertical dispersion: Dickey & Lockman 1990 ARA&A 28 215 (CNM Gaussian FWHM 212 pc vs WNM 530 pc); Kalberla & Kerp 2009 ARA&A 47 27 (CNM 6-7 km/s); Heiles & Troland 2003 arXiv:astro-ph/0207105",
+      "prov": "Abs",
+      "gate": "soft"
+    },
+    "liftThreshold": {
+      "value": 0.0014,
+      "unit": "Msun/yr/kpc2",
+      "source": "Rossa & Dettmar 2003 arXiv:astro-ph/0304393: extraplanar emission above L_FIR/D25^2 = 3.2e40 erg/s/kpc2, SFR = 4.5e-44 L_FIR (Kennicutt 1998)",
+      "prov": "c",
+      "gate": "soft"
     }
   }
 }

@@ -91,22 +91,28 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const { index: j, fraction } = quantile(v.cdf, q);
     const next = quantile(v.next, q);
     const rank = j - 1 + fraction;
+    // Cold HI is a thinner layer than the warm medium that sets the HI
+    // solution: scale its heights by the ratio of the dispersions.
+    const cold = phase === 'HI' && i % 2 === 0;
+    const chill = cold ? Math.min(1, p.sigmaCold / dispersionHI(r / t.profiles.r25)) : 1;
     const height = phase === 'ep' ? -1000 * p.epHeight * Math.log(Math.max(1e-12, 1 - q))
-      : (rank + v.blend * (next.index - 1 + next.fraction - rank)) * v.step;
-    const rms = phase === 'ep' ? Math.SQRT2 * 1000 * p.epHeight : v.rms;
+      : (rank + v.blend * (next.index - 1 + next.fraction - rank)) * v.step * chill;
+    const rms = phase === 'ep' ? Math.SQRT2 * 1000 * p.epHeight : chill * v.rms;
     // The GPU broadens sub-resolution axes before computing its volume.
     // Apply that floor here so it never boosts the assigned cross-section.
     // Equal-mass strata alternate cold and warm HI. For the cold
     // component put more of the vertical variance into centroid motion.
     const inner = 1 - smoothstep01(.7, 3, r);
-    const cold = phase === 'HI' && i % 2 === 0;
     // Lifted filaments have a finite transverse scale independent of
     // the much larger scale height of the population.
     const lifted = phase === 'ep';
     if (lifted) width = 122 + 78 * random(seed, i, 5);
-    const thickness = cold ? .58 + .12 * inner : phase === 'HI' ? .93 : .90 + .10 * inner;
+    // A packet is a Gaussian at most 4:1 across, so a cold sheet keeps
+    // the thickness of the full layer and the thinner cold layer shows
+    // as less centroid scatter about the corrugated mid-plane.
+    const thickness = cold ? Math.min(.58 + .12 * inner, chill) : phase === 'HI' ? .93 : .90 + .10 * inner;
     const vertical = lifted ? width / Math.sqrt(p.aspect) :
-      Math.min(width, thickness * rms, v.hwhm / half);
+      Math.min(width, thickness * v.rms, v.hwhm / half);
     const sz = Math.max(MIN_VOLUME_SIGMA, vertical / pc);
     const sheet = cold || phase === 'H2' || phase === 'cloud';
     // Reserve coherent shear for material captured by a front.
@@ -231,7 +237,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const n = phase === 'H2' ? molecular : phase === 'HI' ? atomic : halo;
     let total = 0, dustTotal = 0;
     for (const [i, a] of t.rings.entries()) {
-      const mass = phase === 'HI' ? a.mHI : phase === 'ep' ? a.mH2 : a.mH2 * (1 - fraction);
+      const mass = phase === 'HI' ? a.mHI : phase === 'ep' ? a.mH2 * a.lift : a.mH2 * (1 - fraction);
       total += mass;
       dustTotal += phase === 'ep' ? mass / t.mH2 * t.ep * t.dustMass : mass * a.dg * (1 - t.ep);
       cdf[i] = total;
@@ -257,8 +263,14 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       // Unconfined parcels represent overlapping unresolved material.
       // A shock reduces the covering area of both cold phases.
       const loose = 1 - smoothstep01(.35, .95, ridge);
-      const filling = sheet ? (phase === 'H2' ? .078 : .12) +
-        loose * (.32 + .27 * random(seed, i, 11)) : 1;
+      // Unshocked cold atomic gas between the arms is a sheared,
+      // overlapping web that covers its annulus on the packet scale
+      // (CNM covering factor of order unity above ~100 pc: Heiles &
+      // Troland 2003; Kalberla & Kerp 2009), so a loose atomic parcel
+      // spreads over nearly its full share of the area and the gaps keep
+      // a low contrast. Molecular parcels stay clumpy.
+      const filling = sheet ? (phase === 'H2' ? .078 + loose * (.32 + .27 * random(seed, i, 11))
+        : .12 + loose * (.62 + .24 * random(seed, i, 11))) : 1;
       const width = p.sheetWidth * filling *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;

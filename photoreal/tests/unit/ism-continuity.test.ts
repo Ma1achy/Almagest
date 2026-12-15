@@ -6,7 +6,7 @@ import { featherFrame, shockSite } from '../../src/photometric/physics/gas/gas-f
 import { molecularSite } from '../../src/photometric/physics/gas/clouds';
 import { columnArea } from '../../src/photometric/physics/dust-budget';
 import {
-  barDustSpine, evalSpiralKinematics, evalSpurPoint, spiralArmAngleAtR, buildGalaxyStructureContext as build,
+  evalSpiralKinematics, evalSpurPoint, spiralArmAngleAtR, buildGalaxyStructureContext as build,
 } from '../../src/photometric/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
@@ -204,17 +204,29 @@ describe('gas-backed catalogue', () => {
   });
 
   it.each([1, -1] as const)('follows both leading bar edges for winding %i', winding => {
+    // The lane is the leading density ridge of the damped bar flow.
     const c = build({ ...PRESETS.barred, winding });
-    const length = c.params.barLen, gas = c.gas!;
-    for (const side of [-1, 1]) for (const s of [.25, .45, .65]) {
-      const [x, y] = barDustSpine(c, side, s, length);
-      const r = Math.hypot(x, y) * gas.kpcPerUnit;
-      const target = c.barAngleRad + Math.atan2(y, x);
-      const site = shockSite(gas, r, target + .12, false);
+    const gas = c.gas!, flow = gas.tables.bar!, sense = winding < 0 ? 1 : -1;
+    const deep = flow.ridge.filter(q => q.depth > 4 && q.r > .2 * flow.length);
+    expect(deep.length).toBeGreaterThan(10);
+    for (const side of [0, Math.PI]) for (const q of deep) {
+      const x = q.r * Math.cos(sense * q.theta + side), y = q.r * Math.sin(sense * q.theta + side);
       expect(winding * x * y).toBeLessThan(0);
-      expect(Math.abs(site.phi - target) * r).toBeLessThan(.05);
-      expect(site.ridge).toBeGreaterThan(.9);
+      // Gas displaced 0.12 rad either side is pulled at least halfway in.
+      const target = c.barAngleRad + sense * q.theta + side;
+      for (const d of [-.12, .12]) {
+        const site = shockSite(gas, q.r, target + d, false);
+        const miss = Math.atan2(Math.sin(site.phi - target), Math.cos(site.phi - target));
+        expect(Math.abs(miss)).toBeLessThan(.06);
+        expect(site.ridge).toBeGreaterThan(.45);
+      }
     }
+    // Width and depth vary along the lane (orbit crowding), and it
+    // turns through a quadrant into the nuclear ring.
+    const depths = flow.ridge.map(q => q.depth), widths = flow.ridge.map(q => q.width);
+    expect(Math.max(...depths) / Math.min(...depths)).toBeGreaterThan(2);
+    expect(Math.max(...widths) / Math.min(...widths)).toBeGreaterThan(2);
+    expect(flow.ridge[0]!.theta - flow.ridge[flow.ridge.length - 1]!.theta).toBeGreaterThan(Math.PI / 3);
   });
 
   it.each([1, -1] as const)('confines strong feather capture to the trailing side for winding %i', winding => {
@@ -429,8 +441,8 @@ describe('gas-backed catalogue', () => {
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   it.each([
-    ['spiral', 'badcb3ec29f5551625875aa3b1d091c08c90def262c15ebd4654561b40240680'],
-    ['barred', '6001031e84532ed3bb3537b3d798fbcf5bd6ca1665a12b15b5cc3bce58575ed0'],
+    ['spiral', 'd253595a0920a9b133675a9ab7cab1593d6862efeab13122a974d716ecbbef75'],
+    ['barred', '02bd72a67fdb0140f590f853d8ad562292b859e4e2f5adcf52ee2309e230fe10'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
