@@ -10,6 +10,7 @@
 // finest clipmap voxel (18 pc in the Milky Way, 8 deg at 140 pc), so the
 // march integrates each one's Gaussian column along the ray exactly
 // (dust-volume-march.wgsl, dv_clouds) instead of depositing it.
+import { params as gas } from '../physics/data/params';
 import localIsm from '../physics/data/local-ism.json';
 import { MILKY_WAY, galacticDirection } from '../milky-way';
 
@@ -19,8 +20,13 @@ export function sunScene(kpcPerUnit: number): [number, number, number] {
 }
 
 /** Local Bubble: centre, in-plane and vertical semi-axes (scene units) and interior density floor. */
-export function localCavity(kpcPerUnit: number, strength: number): Float32Array {
+export function localCavity(kpcPerUnit: number, strength: number, bubble = 0): Float32Array {
   const s = sunScene(kpcPerUnit);
+  if (bubble > 0) {
+    const unit = bubble / (1000 * kpcPerUnit);
+    return Float32Array.of(...s, unit * gas.bubbleRadius, unit * gas.bubbleNorth, 0,
+      unit * gas.bubbleSouth, gas.bubbleShell / gas.bubbleRadius);
+  }
   const c = localIsm.cavity;
   return Float32Array.of(s[0], s[1], s[2], c.radiusPc / 1000 / kpcPerUnit,
     c.heightPc / 1000 / kpcPerUnit, 1 - strength * (1 - c.floor), 0, 0);

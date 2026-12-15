@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { localCavity } from '../../src/photometric/subsystems/local-ism';
 import { findScenario } from '../../src/photometric/presets';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { atomicColumn } from '../../src/photometric/physics/gas/profiles';
@@ -25,6 +26,12 @@ it('conserves measured MW HI through the centre, solar plateau, outer peak and t
 it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
   const gas = buildGalaxyStructureContext(findScenario('milky_way')!.params).gas!;
   const g = gas.tables.profiles, k = gas.kpcPerUnit, m = buildGasMaps(gas);
+  // The clipmap and the continuous field must reconstruct one wall.
+  const c = localCavity(k, gas.frame.params.localIsm ?? 0, gas.frame.params.localBubble);
+  expect(c.slice(0, 5)).toEqual(m.params.slice(4, 9));
+  expect(c[6]).toBe(m.params[9]);
+  expect(c[7]).toBeCloseTo(m.params[10]! / m.params[7]!, 6);
+  expect(localCavity(k, 0)[5]).toBe(1);
   const n = m.params[3]!;
   let luminosity = 0, young = 0;
   for (let i = 0; i < n; i++) {

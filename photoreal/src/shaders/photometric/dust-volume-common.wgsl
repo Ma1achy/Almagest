@@ -39,6 +39,7 @@ struct DustClip {
   cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w = named clouds
   // Local Bubble (subsystems/local-ism.ts): [0] xyz centre, w in-plane
   // semi-axis; [1] x vertical semi-axis, y interior density (1 = none).
+  // For gas packets [1].xz hold north/south heights, w shell/radius.
   cav: array<vec4<f32>, 2>,
   // Named clouds (cfg.w of them, subsystems/local-ism.ts), four rows each:
   // centre and tau_V0 / s_min, then the axes over their sigmas.
@@ -52,6 +53,11 @@ fn dv_cavity(p: vec3<f32>) -> f32 {
   let h = clip.cav[1];
   if (h.y >= 1.0) { return 1.0; }
   let d = p - c.xyz;
+  if (h.w > 0.) {
+    // Match gas_bubble in dust-density.wgsl after voxel interpolation.
+    let r = length(vec2f(length(d.xy) / c.w, d.z / select(h.z, h.x, d.z > 0.)));
+    return smoothstep(1., 1. + h.w, r);
+  }
   let q = sqrt(dot(d.xy, d.xy) / (c.w * c.w) + d.z * d.z / (h.x * h.x));
   return mix(h.y, 1.0, smoothstep(0.8, 1.2, q));
 }

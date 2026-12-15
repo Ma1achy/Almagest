@@ -24,6 +24,7 @@ Run `sky.py` with the earth-view directory, Planck GNILC opacity map and LAMBDA 
 | 0,20 | fwhmDeg | 1.395 → 0.4624 | Planck |
 | 0,20 | darkFraction | 0.001687 → 0.7463 | Planck |
 | 0,20 | medianAv | 0.2335 → 1.406 | Planck |
+| 0,-20 | bOverR | 0.5088 → 0.4739 | Gaia |
 | 0,-20 | sb | 0.2305 → 0.2292 | Gaia |
 | 0,-20 | halpha | 0.04613 → 0.07477 | Finkbeiner |
 | 0,-20 | fwhmDeg | 2.101 → 0.4624 | Planck |
@@ -34,6 +35,7 @@ Run `sky.py` with the earth-view directory, Planck GNILC opacity map and LAMBDA 
 | 0,5 | darkFraction | 0.7517 → 0.9376 | Planck |
 | 0,5 | medianAv | 1.87 → 2.981 | Planck |
 | 0,5 | counts2 | 868 → 65938 | Gaia counts |
+| 0,-5 | darkFraction | 0.8718 → 0.7112 | Planck |
 | 0,-5 | sb | 0.7579 → 1.247 | Gaia |
 | 0,-5 | halpha | 0.5812 → 0.7894 | Finkbeiner |
 | 0,-5 | fwhmDeg | 3.623 → 1.294 | Planck |
@@ -58,6 +60,7 @@ Run `sky.py` with the earth-view directory, Planck GNILC opacity map and LAMBDA 
 | 180,0 | halpha | 0.0167 → 0.3029 | Finkbeiner |
 | 180,0 | fwhmDeg | 23.12 → 9.881 | Planck |
 | 180,0 | medianAv | 2.325 → 2.963 | Planck |
+| 270,0 | fwhmDeg | 5.73 → 5.469 | Planck |
 | 270,0 | sb | 0.2297 → 0.332 | Gaia |
 | 270,0 | halpha | 0.04645 → 2.08 | Finkbeiner |
 | 270,0 | medianAv | 4.131 → 4.631 | Planck |

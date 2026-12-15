@@ -485,10 +485,9 @@ export class DustVolume {
     u[24] = DV_LEVELS;
     u[25] = enabled && (vol[15] ?? 0) > 0 ? 1 : 0;
     u[26] = 1;
-    // Gas packets are already swept into the measured Bubble wall
-    // (gas-dust.ts). A second, 400 pc mask would erase the polar dust.
-    // Keep the nearby cloud catalogue independent of the legacy mask.
-    u.set(localCavity(kpcPerUnit, (ism.localBubble ?? 0) > 0 ? 0 : ism.localIsm ?? 0), 28);
+    // Packet kernels and voxel filtering can extend back into the Bubble.
+    // Reconstruct the same boundary instead of applying the legacy 400 pc mask.
+    u.set(localCavity(kpcPerUnit, ism.localIsm ?? 0, ism.localBubble), 28);
     // Per cloud: centre and tau_V0 / s_min, then its axes over their sigmas
     // (rows of the map to unit-variance coordinates).
     const clouds = localClouds(kpcPerUnit, ism.localIsm ?? 0).slice(0, DV_CLOUDS);
