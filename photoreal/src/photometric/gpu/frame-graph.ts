@@ -324,8 +324,12 @@ export const dustVolumePass: FramePass = {
   reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'ext3d'],
   writes: ['dustVolume'],
   timestampSlots: [29, 30],
-  encode: (enc, ctx) => ctx.b.dustVolume.encode(
-    enc, ctx.activeSlots, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn)),
+  encode: (enc, ctx) => {
+    const r = ctx.b.dustVolume.encode(
+      enc, ctx.activeSlots, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn));
+    // A cached frame reports 0 for the pass it skipped, not the last run's time.
+    return { skipped: (r.deposited ? 0 : 1 << 30) | (r.marched ? 0 : 1 << 29) };
+  },
 };
 
 /** Pass 1e: per-splat light and shadow cache. */
@@ -715,8 +719,9 @@ export const filterGraph = new PassGraph<FrameContext, never>(
     clearTilesPass,
     cullCountPass,
     // Emission is per filter; the march re-runs with this filter's flux.
-    { ...dustVolumePass, name: 'filter-dust-volume', timestampSlots: [], encode: (enc, ctx) =>
-      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined, false) },
+    { ...dustVolumePass, name: 'filter-dust-volume', timestampSlots: [], encode: (enc, ctx) => {
+      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined, false);
+    } },
     prefixTilesPass,
     scatterTilesPass,
     sortTilesPass,

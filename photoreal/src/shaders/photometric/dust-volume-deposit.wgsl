@@ -10,8 +10,9 @@
 // level for its footprint, keeps the finer packets' mass.
 // The discrete kernel is normalised on the actual stencil, so the deposited
 // mass equals the packet's (tau_V0 * 2 pi * V / s_min), whatever its size.
-// The emission channel carries the packet's emitted band flux times the
-// source area per pixel (cull pass), integrated to the same total, plus the
+// The emission channel carries the packet's emitted band flux per unit
+// source area (cull pass; the march multiplies by the area per pixel),
+// integrated to the same total, plus the
 // starlight it scatters: kappa k(lambda) albedo HG(cos) irradiance e^-tau
 // for the bulge and the brightest local source, shadowed through the
 // shared extinction volume (as precompute-splat-lighting does per packet).
@@ -100,7 +101,9 @@ fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32) -> vec3<f32> {
       sum += scatter_one(dot(to1 * inverseSqrt(max(d21, 1e-6)), view), irr1, shadow_tau(pos, l1.pos_rad.xyz, l1.pos_rad.w, skip), k);
     }
   }
-  return sum;
+  // Light fluxes carry the source area per pixel (volumetric-lighting.ts);
+  // the volume is deposited per unit source area.
+  return sum / max(obs.flux_cfg.y, 1e-30);
 }
 
 fn dv_quat(q_in: vec4<f32>) -> mat3x3<f32> {

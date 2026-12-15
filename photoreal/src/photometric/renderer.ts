@@ -2254,7 +2254,8 @@ export class RenderResources {
         0,
         activeTotalSlots * 4,
       );
-      this.dustVolume.markInputsChanged();
+      // A new pose recomputes the weights; the deposit only cares when one differs.
+      this.dustVolume.noteLodWeights(this.lodWeightsCpu, activeTotalSlots);
     }
 
     // Prefetch ahead of flight without deferring visible cells.

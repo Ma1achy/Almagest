@@ -61,23 +61,62 @@ export class DustVolume {
   // reads, the packet buffers or the active count); otherwise the frame
   // just marches, and a frame with nothing new reuses the march too.
   private dataVersion = 0;
-  private volKey = '';
-  private obsKey = '';
+  /** What the deposit reads from the volumetric and observation uniforms (no camera). */
+  private depKeyIn = '';
+  /** Everything the march reads from them (camera, screen, source area, phase). */
+  private marchKeyIn = '';
   private fieldKey = '';
+  private lodCopy = new Float32Array(0);
+  private lodCount = -1;
   /** The band table the cull's packet emission comes from. */
   lutKey: unknown = '';
   private lastDeposit = '';
   private lastMarch = '';
-  /** Packet, residual or LOD-weight buffers were written. */
+  /** Packet or residual buffers were written, or LOD children spawned. */
   markInputsChanged(): void {
     this.dataVersion++;
   }
-  /** The frame's volumetric uniform and observation floats (camera, screen, flux, k, near clip, counts). */
+  /**
+   * The LOD weights were rewritten. A new pose recomputes them all, though
+   * most poses change none, so the deposit is redone only when one differs.
+   */
+  noteLodWeights(w: Float32Array, n: number): void {
+    if (this.lodCopy.length < n) this.lodCopy = new Float32Array(Math.max(n, this.lodCopy.length * 2));
+    let same = n === this.lodCount;
+    for (let i = 0; i < n; i++) {
+      if (this.lodCopy[i] !== w[i]) { same = false; this.lodCopy[i] = w[i]!; }
+    }
+    this.lodCount = n;
+    if (!same) this.dataVersion++;
+  }
+  /**
+   * The frame's volumetric uniform and observation floats. The deposit is per
+   * unit source area (the march multiplies by flux_cfg.y), so its key holds
+   * the light fluxes over that area. The extinction cascade centres move by
+   * f32 noise as the camera orbits; they are keyed to 1/64 of a cascade-1
+   * voxel (shadows from a volume that far away are the same).
+   */
   noteInputs(vol: Float32Array | null, obs: Float32Array): void {
-    this.volKey = vol ? Array.prototype.join.call(vol) : '';
     const counts = new Uint32Array(obs.buffer, obs.byteOffset + 240, 4);
+    const j = (a: Float32Array) => Array.prototype.join.call(a);
+    // Deposit: enable dust (31), supplementary LUT (27), k(lambda) and the
+    // provenance filter (36..39), active count, mode and debug word.
+    const area = obs[29] ?? 1;
+    let dep = `${obs[27]},${obs[31]}|${j(obs.subarray(36, 40))}|${counts[0]},${counts[2]},${counts[3]}`;
+    if (vol) {
+      const q = Math.max(vol[23] ?? 0, 1e-9) / 64;
+      const cas = Array.from(vol.subarray(12, 24), (x, i) => (i % 4 === 3 || i >= 8 ? x : Math.round(x / q)));
+      dep += `|${j(vol.subarray(0, 12))}|${cas.join()}|${j(vol.subarray(24, 28))}`;
+      const n = Math.min(Math.round(vol[11] ?? 0), 24);
+      for (let i = 0; i < n; i++) {
+        const b = 40 + i * 8;
+        dep += `|${j(vol.subarray(b, b + 4))},${[4, 5, 6].map((k) => (vol[b + k]! / area).toPrecision(6))},${vol[b + 7]}`;
+      }
+    }
     // Not the exposure (reserved0.w) or the noise seed (counts.y).
-    this.obsKey = `${Array.prototype.join.call(obs.subarray(0, 32))}|${Array.prototype.join.call(obs.subarray(36, 40))}|${obs[48]},${obs[49]},${obs[50]}|${counts[0]},${counts[2]},${counts[3]}`;
+    this.marchKeyIn = `${vol ? j(vol) : ''}|${j(obs.subarray(0, 32))}|${obs[48]},${obs[49]},${obs[50]}`;
+    // The phase function is still evaluated in the deposit.
+    this.depKeyIn = `${dep}|${j(obs.subarray(0, 27))}`;
   }
 
   init(
@@ -357,6 +396,7 @@ export class DustVolume {
   /**
    * Deposit and resolve every level (coarsest first) in one timed pass, then march in another.
    * `cacheable` false (per-filter passes, whose emission differs) always rebuilds.
+   * Returns which of the two passes ran; a skipped pass writes no timestamps.
    */
   encode(
     enc: GPUCommandEncoder,
@@ -364,9 +404,9 @@ export class DustVolume {
     depositTimestamps: GPUComputePassTimestampWrites | undefined,
     marchTimestamps: GPUComputePassTimestampWrites | undefined,
     cacheable = true,
-  ): void {
-    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${activeSlots}|${this.enabled}|${Array.prototype.join.call(this.clipF32)}|${this.volKey}|${this.obsKey}`;
-    const marchKey = `${depKey}|${this.fieldKey}|${this.halfW}x${this.halfH}`;
+  ): { deposited: boolean; marched: boolean } {
+    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${activeSlots}|${this.enabled}|${Array.prototype.join.call(this.clipF32)}|${this.depKeyIn}`;
+    const marchKey = `${depKey}|${this.marchKeyIn}|${this.fieldKey}|${this.halfW}x${this.halfH}`;
     const deposit = !cacheable || depKey !== this.lastDeposit;
     const march = deposit || marchKey !== this.lastMarch;
     this.lastDeposit = cacheable ? depKey : '';
@@ -391,17 +431,14 @@ export class DustVolume {
         d.dispatchWorkgroups(DV_N / 4, DV_N / 4, DV_NZ / 4);
       }
       d.end();
-    } else if (depositTimestamps) {
-      enc.beginComputePass({ timestampWrites: depositTimestamps }).end();
     }
-    if (!march) {
-      if (marchTimestamps) enc.beginComputePass({ timestampWrites: marchTimestamps }).end();
-      return;
-    }
+    const deposited = this.enabled && deposit;
+    if (!march) return { deposited, marched: false };
     const p = enc.beginComputePass({ timestampWrites: marchTimestamps });
     p.setPipeline(this.marchPipe!);
     p.setBindGroup(0, this.marchBg!);
     p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
     p.end();
+    return { deposited, marched: true };
   }
 }

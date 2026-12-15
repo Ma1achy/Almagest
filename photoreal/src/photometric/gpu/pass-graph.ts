@@ -33,8 +33,18 @@ export interface PassDecl<C> {
   readonly timestampSlots?: readonly number[];
   /** Absent means always enabled. */
   readonly enabled?: (ctx: C) => boolean;
-  /** May return extra timestamp mask bits for slots it chose at encode time. */
-  readonly encode: (enc: GPUCommandEncoder, ctx: C) => number | void;
+  /**
+   * May return extra timestamp mask bits for slots it chose at encode time,
+   * or `{ skipped }`: declared slots it left unwritten this frame (a cached
+   * pass). Their bits stay clear, so the readback reports 0 for them rather
+   * than whatever an earlier frame left in the query set.
+   */
+  readonly encode: (enc: GPUCommandEncoder, ctx: C) => number | PassTimestamps | void;
+}
+
+export interface PassTimestamps {
+  readonly extra?: number;
+  readonly skipped?: number;
 }
 
 export interface TapDecl {
@@ -73,9 +83,12 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
     for (const pass of this.passes) {
       if (pass.enabled && !pass.enabled(ctx)) continue;
       const bits = pass.encode(enc, ctx);
-      if (typeof bits === 'number') tsMask |= bits;
+      const r = typeof bits === 'number' ? { extra: bits } : bits ?? {};
+      tsMask |= r.extra ?? 0;
       if (ctx.tsOn && pass.timestampSlots) {
-        for (const slot of pass.timestampSlots) tsMask |= 1 << slot;
+        for (const slot of pass.timestampSlots) {
+          if (((r.skipped ?? 0) & (1 << slot)) === 0) tsMask |= 1 << slot;
+        }
       }
     }
     return tsMask;

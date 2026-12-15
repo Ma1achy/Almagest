@@ -224,7 +224,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         t += dt;
       }
     }
-    emis /= d_len * d_len * d_len;
+    // The deposit is per unit source area.
+    emis *= obs.flux_cfg.y / (d_len * d_len * d_len);
     // Depth at each seventh of the column, interpolating the crossings.
     let tail_lo = select(start, cross[max(k, 1u) - 1u], k > 0u);
     let tail_end = clamp(2.0 * tail_c / max(tail_m, 1e-20) - tail_lo, tail_lo, max(finish, tail_lo));
