@@ -183,10 +183,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let step_w = dt * d_len;
         if (occupied) {
           // Field structure much finer than the step would be sampled once
-          // per segment and alias into per-pixel noise; the true column
-          // averages it along the segment. Filter to an eighth of the step
-          // (measured at 1 deg from the Sun: 1% pixel-scale and 5.5%
-          // 0.1-deg-scale contrast, against 2.8% and 6.7% for packet dust).
+          // per segment and alias into per-pixel noise, since this march has
+          // no temporal accumulation. Filtering to an eighth of the step is a
+          // stopgap against dust_field's contract (march at the footprint):
+          // at 1 deg from the Sun it gives 0.6% pixel-scale and 2.6%
+          // 0.1-deg-scale contrast, against 2.8% and 6.7% for packet dust.
           let f = dust_field(p, max(fp, 0.12 * step_w));
           let dtau = s.x * f * step_w;
           let tr = exp(-k_ext * tau);

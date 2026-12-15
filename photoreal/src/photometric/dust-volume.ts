@@ -128,6 +128,9 @@ export class DustVolume {
           { texture: this.tile!, mipLevel: level }, data, { bytesPerRow: n * 8, rowsPerImage: n }, [n, n, n]));
         this.tileReady = true;
         worker.terminate();
+        // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
+        (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
+        globalThis.dispatchEvent?.(new Event('rosse:dust-field-ready'));
       };
     } catch {
       // No module workers: keep the flat field.
