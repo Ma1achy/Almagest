@@ -383,6 +383,14 @@ export interface ObsState {
   filmPresentation?: 'image' | 'print' | 'table';
   /** Print frame edition (white, black, gold, ...). */
   filmFrameEdition?: string;
+  /** Index of this exposure in a time-lapse or cine sequence. Each frame of
+   *  real film is a fresh piece of emulsion, so its grain is independent.
+   *  Unset or 0 keeps the still frame's grain fixed. */
+  filmExposureIndex?: number;
+  /** Live view as cine: draw new grain whenever the exposure changes (pose,
+   *  time, aperture), using the detector exposure seed. Respects
+   *  freezeDetectorNoise. Off keeps grain fixed to the gate. */
+  filmGrainPerExposure?: boolean;
   cameraPreset?: CameraPresetSelectionId;
   /** Primary mirror / pupil diameter D in metres (overrides preset default when set). */
   apertureDiameterM?: number;

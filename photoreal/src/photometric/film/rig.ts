@@ -50,7 +50,7 @@ function stockItem(part: Medium & {label?: string; holder?: string}): Item {
   const tungsten = part.params.kelvin < 4500;
   const plate = part.holder === 'plate';
   const infrared = /\b(IR|EIR|HIE|infrared|Aerochrome)\b/i.test(name);
-  const formats = m.formats ?? (instant ? ['integral'] : plate ? ['plate'] : cine ? ['135', '65'] : ['135', '120']);
+  const formats = m.formats ?? (instant ? ['integral'] : plate ? ['plate'] : cine ? ['135', '65'] : ['135']);
   const tags = [kind, mono ? 'black and white bw monochrome' : 'colour color', tungsten ? 'tungsten 3200K' : 'daylight 5500K',
     kind === 'slide' ? 'reversal transparency positive' : '', cine ? 'cine motion picture' : '', infrared ? 'infrared ir' : '',
     plate ? 'plate astro survey' : '', ...formats.map(f => f === '65' ? '65mm imax' : f === '135' ? '35mm 135' : f)];

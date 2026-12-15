@@ -12,8 +12,38 @@ const aliases: Record<string,keyof typeof spectra> = {
   portra:'portra_400',ektar:'ektar_100',cinestill:'vision3_500t_remjet',
   phoenix_200:'unmasked',phoenix_ii_200:'unmasked',harman_red:'unmasked',switch_azure:'unmasked',
   purple:'gold_200',metropolis:'gold_200',turquoise:'gold_200',
+  // Dye spectra not published separately: nearest Fujicolor sibling.
+  pro_160ns:'pro_400h',cinestill_50d:'vision3_50d_remjet',superia_200:'superia_xtra_400',natura_1600:'superia_xtra_400',
   fp100c_negative:'unmasked'
 };
+
+// Scanner film term. A lab scanner is set up per emulsion (film channel
+// setup, or an IT8 profile for slides) so that a grey card exposed at box
+// speed under the stock's rated illuminant reproduces grey. Return the
+// reader's net density of that card per channel (negatives), or the
+// transmitted signal per channel (slides).
+export function scanGrey(stock:Medium) {
+  const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
+  const rows = spectra[name];
+  if (!rows) return undefined;
+  const x = Math.log10(8.125/stock.params.iso);
+  // Slides are read on absolute density; negatives net of the mask.
+  const slide = stock.impl === 'photochemical_reversal';
+  const dyes = [1,2,3].map(c=>sample(stock.hd,x,c)-(slide ? 0 : sample(stock.hd,-5,c)));
+  const clear=[0,0,0], signal=[0,0,0];
+  const k14 = name==='kodachrome_64';
+  rows.forEach((row,i)=>{
+    const [r,g,b,base,...weights] = row;
+    const support = name==='unmasked'
+      ? sample([[450,stock.hd[0]![3]!],[540,stock.hd[0]![2]!],[650,stock.hd[0]![1]!]],400+10*i)
+      : base!;
+    const cyan = k14 ? g!/rows[25]![1]! : r!;
+    const magenta = k14 ? r!/rows[14]![0]! : g!;
+    const d = support+cyan*dyes[0]!+magenta*dyes[1]!+b!*dyes[2]!;
+    weights.forEach((w,k)=>{ clear[k]! += w*10**-support; signal[k]! += w*10**-d; });
+  });
+  return slide ? signal : clear.map((c,k)=>Math.log10(c/signal[k]!));
+}
 
 export function configureReader(data:Float32Array, stock:Medium, print:boolean) {
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
