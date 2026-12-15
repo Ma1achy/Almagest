@@ -11,6 +11,7 @@
 const DV_N: u32 = 128u;
 const DV_NZ: u32 = 64u;
 const DV_LEVELS: u32 = 6u;
+const DV_CLOUDS: u32 = 24u;
 // Fixed point of the atomic extinction accumulator (tau_V per scene unit).
 const DV_EMIT_COUNTS: f32 = 4194304.0;
 // Stored emission = emissivity * 2048 / (brightest single-packet voxel
@@ -35,10 +36,13 @@ fn dv_zr(l: u32) -> f32 { return DV_ZR[min(l, 5u)]; }
 
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
-  cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w = unused
+  cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w = named clouds
   // Local Bubble (subsystems/local-ism.ts): [0] xyz centre, w in-plane
   // semi-axis; [1] x vertical semi-axis, y interior density (1 = none).
   cav: array<vec4<f32>, 2>,
+  // Named clouds (cfg.w of them, subsystems/local-ism.ts), four rows each:
+  // centre and tau_V0 / s_min, then the axes over their sigmas.
+  clouds: array<vec4<f32>, 96>,
 }
 
 // Density multiplier of the cavity around the Sun: the interior floor

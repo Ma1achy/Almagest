@@ -9,11 +9,13 @@ import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core
 import { DUST_TILE, defaultDustFieldParams, dustFieldUniform } from './physics/dust/field';
 import { params as gasPriors } from './physics/data/params';
 import { columnSigma, fieldStretch } from './physics/gas/turbulence';
-import { localCavity } from './subsystems/local-ism';
+import { localCavity, localClouds } from './subsystems/local-ism';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
+/** Named clouds the march integrates analytically (DV_CLOUDS in dust-volume-common.wgsl). */
+export const DV_CLOUDS = 24;
 // z voxel / xy voxel per level (DV_ZR in dust-volume-common.wgsl).
 const DV_ZR = [0.25, 0.25, 0.25, 0.25, 0.125, 0.0625] as const;
 /**
@@ -92,7 +94,7 @@ export class DustVolume {
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
-  private readonly clipF32 = new Float32Array(36);
+  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS);
   enabled = false;
   // Deposit cache: the levels are rebuilt only when an input changes (the
   // clipmap placement, the volumetric and observation uniforms the deposit
@@ -206,7 +208,7 @@ export class DustVolume {
     });
     this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     this.peak = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.clipBuf = device.createBuffer({ size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.clipBuf = device.createBuffer({ size: this.clipF32.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
@@ -478,8 +480,23 @@ export class DustVolume {
     u[24] = DV_LEVELS;
     u[25] = enabled && (vol[15] ?? 0) > 0 ? 1 : 0;
     u[26] = 1;
-    u[27] = 0;
     u.set(localCavity(kpcPerUnit, ism.localIsm ?? 0), 28);
+    // Per cloud: centre and tau_V0 / s_min, then its axes over their sigmas
+    // (rows of the map to unit-variance coordinates).
+    const clouds = localClouds(kpcPerUnit, ism.localIsm ?? 0).slice(0, DV_CLOUDS);
+    u.fill(0, 36);
+    clouds.forEach((c, i) => {
+      const o = 36 + 16 * i;
+      const [x, y, z, w] = c.quat;
+      const axes = [
+        [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)],
+        [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)],
+        [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)],
+      ];
+      u.set([...c.pos, c.tauV0 / Math.min(...c.scale)], o);
+      axes.forEach((a, k) => u.set(a.map(v => v / c.scale[k]!), o + 4 + 4 * k));
+    });
+    u[27] = clouds.length;
     this.enabled = u[25] === 1;
     queue.writeBuffer(this.clipBuf!, 0, u);
   }

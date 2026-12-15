@@ -155,6 +155,56 @@ fn dv_sample(lambda: f32) -> vec2<f32> {
   return vec2<f32>(floor(lambda), lambda - floor(lambda));
 }
 
+// Named clouds (clip.clouds): each is a Gaussian 1-30 pc across, under the
+// finest voxel, so its column along the ray is integrated exactly,
+// tau = (tau_V0 / s_min) |dir| sqrt(2 pi) e^(-q_min / 2) / (sqrt(2 pi) |M dir|)
+// with M the rows axis_k / sigma_k, and it enters the march as a screen at
+// its closest approach. The field modulates it by its own detail under the
+// cloud's size (fine octaves over the field filtered to the cloud), so the
+// cloud keeps its measured mean column and gains the field's texture.
+struct DvCloudHits {
+  t: array<f32, 24>,
+  tau: array<f32, 24>,
+  n: u32,
+}
+
+fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f32, fp_per_t: f32) -> DvCloudHits {
+  var h: DvCloudHits;
+  h.n = 0u;
+  let nc = min(u32(clip.cfg.w), DV_CLOUDS);
+  for (var i = 0u; i < nc; i++) {
+    let c = clip.clouds[4u * i];
+    let m = mat3x3<f32>(clip.clouds[4u * i + 1u].xyz, clip.clouds[4u * i + 2u].xyz, clip.clouds[4u * i + 3u].xyz);
+    // u(t) = M (eye + t dir - c); WGSL matrices are column-major, so M v is v * m.
+    let u0 = (eye - c.xyz) * m;
+    let v = dir * m;
+    let vv = max(dot(v, v), 1e-30);
+    let ts = -dot(u0, v) / vv;
+    let q = max(dot(u0, u0) - dot(u0, v) * dot(u0, v) / vv, 0.0);
+    if (q > 30.0 || ts <= t_lo || ts >= t_hi) { continue; }
+    let p = eye + ts * dir;
+    // The cloud's size along its widest axis: 1 / smallest row norm.
+    let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
+    let fp = max(ts, 0.0) * fp_per_t;
+    // Half the field's log contrast: a cloud is one realisation, and its
+    // measured column is a 2 deg median, not the mean of a lognormal tail.
+    let ratio = clamp(dust_field(p, max(fp, 0.02 * s_big)) / max(dust_field(p, 2.0 * s_big), 1e-3), 0.0, 8.0);
+    let detail = mix(1.0, ratio, 0.5);
+    let col = c.w * d_len * exp(-0.5 * q) / sqrt(vv) * detail;
+    // Insertion by depth.
+    var j = h.n;
+    while (j > 0u && h.t[j - 1u] > ts) {
+      h.t[j] = h.t[j - 1u];
+      h.tau[j] = h.tau[j - 1u];
+      j -= 1u;
+    }
+    h.t[j] = ts;
+    h.tau[j] = col;
+    h.n += 1u;
+  }
+  return h;
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let dims = textureDimensions(out_t);
@@ -207,9 +257,35 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       e_max = max(e_max, bitcast<f32>(peak[j - 1u]) / (w * w * w * dv_zr(j - 1u)));
       dv_inv_store[j - 1u] = max(e_max, 1e-30) / DV_EMIT_STORE;
     }
+    let hits = dv_cloud_hits(eye, dir, d_len, t0, t1, d_len * pix);
+    var ci = 0u;
     if (t1 > t0) {
       var t = t0;
-      for (var i = 0u; i < DV_MAX_STEPS && t < t1; i++) {
+      for (var i = 0u; i < DV_MAX_STEPS && (t < t1 || ci < hits.n); i++) {
+        // Named clouds the march has passed: a screen at their closest approach.
+        while (ci < hits.n && (hits.t[ci] < t || t >= t1)) {
+          let tc = hits.t[ci];
+          let dtau = hits.tau[ci];
+          ci += 1u;
+          if (dtau <= 0.0) { continue; }
+          let next = tau + dtau;
+          if (tau <= 0.0) { start = tc; }
+          let k0 = k;
+          while (k < DV_CROSS && next >= dv_cross_level(k)) {
+            cross[k] = tc;
+            k += 1u;
+          }
+          if (k > k0) {
+            tail_m = next - dv_cross_level(k - 1u);
+            tail_c = tail_m * tc;
+          } else {
+            tail_m += dtau;
+            tail_c += dtau * tc;
+          }
+          finish = max(finish, tc);
+          tau = next;
+        }
+        if (t >= t1 || k_max * tau > 11.0) { break; }
         let p = eye + t * dir;
         let fp = max(t + shift, 0.0) * d_len * pix;
         let lam = dv_lambda(p, fp);
