@@ -37,10 +37,11 @@ export interface InstantChemistry {
   spread?: Spread;
   aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number; bloom?: number;
     speed?: number[]; mottle?: number; opacifier?: number};
-  // Lateral dye and white-layer diffusion (σ µm) and the front-sheet veil
-  // (share, σ µm).
-  // Integral and peel-apart prints have no base halation.
-  dyeUm?: number; whiteUm?: number; veil?: number; veilUm?: number;
+  // Lateral dye diffusion through the reagent, MTF [1+(2πfb)²]^-0.77 with
+  // b in µm (CHEMISTRY.md §4.7); white-layer blur (σ µm) and the
+  // front-sheet veil (share, σ µm). Integral and peel-apart prints have no
+  // base halation.
+  transferUm?: number; whiteUm?: number; veil?: number; veilUm?: number;
   // Receiver fog per °C above 24 °C.
   heatFog?: number;
 }

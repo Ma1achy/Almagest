@@ -88,6 +88,10 @@ BW_PULL = {'polaroid_55': {'pullS': 20, 'dyeEa': 60000, 'timingEa': 60000},
            'polaroid_672': {'pullS': 45},
            'fp3000b': {'tauS': [5, 5, 5], 'pullS': 15, 'dyeEa': 37000, 'timingEa': 37000},
            'fp100b': {'tauS': [11, 11, 11], 'pullS': 30, 'dyeEa': 40000, 'timingEa': 40000}}
+# Dye transfer blur b (µm) of MTF [1+(2πfb)²]^-0.77 (CHEMISTRY.md §4.7): 83 µm fits
+# the T-600 sheet (MTF50 2.45 lp/mm); other families scale by resolving power [INF].
+TRANSFER_UM = {'corp_integral': 83, 'sx70_1972': 83, 'bv_integral': 83, 'impossible_early': 83, 'impossible_late': 83,
+               'instax': 50, 'peel': 58, 'peel_bw': 33}
 # B&W integral (B.V. B&W, Duochrome, Impossible silver): blue-grey veil [INF].
 MONO_INTEGRAL = dict(tauS=[150, 150, 150], delayS=20, clockS=600,
                      clearing={'od': [0.6, 0.5, 0.4], 'halfS': [200, 200, 200], 'k': 2.4})
@@ -218,6 +222,7 @@ def medium(sid, label, hd, mono, iso, chem, source, meta, impl='instant_diffusio
     k = json.loads(json.dumps(FAMILIES[chem]))
     if mono and chem in INTEGRAL:
         k.update(json.loads(json.dumps(MONO_INTEGRAL)))
+    k['transferUm'] = TRANSFER_UM[chem]
     # Temperature: the pH clock (ΔE) carries the hot/cold Dmax change. Only
     # Corp film has its own hot/cold curves, so only it gets a residual
     # per-channel yield, fitted jointly with the clock (corp_yield()).
@@ -404,7 +409,7 @@ def main():
                'H&D and spectral: ' + src('fp100c') + ' 90 s at 25 °C; early peel magenta-red, late peel green.',
                meta('Fujifilm', [2002, 2016], 'Pack 3.25×4.25', 'peel-apart positive', None, ['land_250']),
                print_=pr('pack', {'white': [0.89, 0.89, 0.88]}), spread=SPREAD['peel'], aging=AGING['peel'],
-               spectral=fp_spec, extra={'tauS': tau_of(25, [1.3, 1.1, 1.0]), 'pullS': 90, 'dyeEa': 43000, 'timingEa': 43000}))
+               spectral=fp_spec, extra={'tauS': tau_of(25, [1.3, 1.1, 1.0]), 'pullS': 90, 'dyeEa': 43000, 'timingEa': 43000, 'transferUm': 42}))
     for sid, label, key, iso, era in (('fp3000b', 'Fujifilm FP-3000B', 'fp3000b', 3200, [1996, 2016]),
                                       ('fp100b', 'Fujifilm FP-100B', 'fp100b', 100, [2002, 2010])):
         add(medium(sid, label, hd_table(c(key), iso, absolute=True), True, iso, 'peel_bw',
@@ -547,7 +552,7 @@ def main():
             fam = medium(sid, '', [[0, 0, 0, 0]], mono, 100, chem, '', {})['instant']
             for key in legacy:
                 base.pop(key, None)
-            for key in ('tauS', 'delayS', 'clockS', 'dyeEa', 'timingEa', 'clearing', 'opacifierOD', 'opacifierMinOD',
+            for key in ('transferUm', 'tauS', 'delayS', 'clockS', 'dyeEa', 'timingEa', 'clearing', 'opacifierOD', 'opacifierMinOD',
                         'opacifierS', 'tempYield', 'tempShift'):
                 if key in fam:
                     base[key] = fam[key]

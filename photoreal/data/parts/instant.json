@@ -414,6 +414,7 @@
      "loss": 0.065
     },
     "heatFog": 0.002,
+    "transferUm": 83,
     "tempYield": [
      0.00092,
      0.00143,
@@ -921,6 +922,7 @@
      "loss": 0.065
     },
     "heatFog": 0.002,
+    "transferUm": 83,
     "tempYield": [
      0.00092,
      0.00143,
@@ -1400,6 +1402,7 @@
      "loss": 0.065
     },
     "heatFog": 0.002,
+    "transferUm": 83,
     "tempYield": [
      0.00092,
      0.00143,
@@ -1905,6 +1908,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -2414,6 +2418,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -2923,6 +2928,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -3432,6 +3438,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -3808,6 +3815,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -4167,6 +4175,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -4516,6 +4525,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -4865,6 +4875,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -5214,6 +5225,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -5563,6 +5575,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -6045,6 +6058,7 @@
      "loss": 0.12
     },
     "heatFog": 0.006,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -6553,6 +6567,7 @@
      "loss": 0.1
     },
     "heatFog": 0.005,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -7077,6 +7092,7 @@
      "loss": 0.1
     },
     "heatFog": 0.005,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -7456,6 +7472,7 @@
      "loss": 0.12
     },
     "heatFog": 0.006,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -7813,6 +7830,7 @@
      "loss": 0.12
     },
     "heatFog": 0.006,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -8170,6 +8188,7 @@
      "loss": 0.1
     },
     "heatFog": 0.005,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -8510,6 +8529,7 @@
      "loss": 0.04
     },
     "heatFog": 0.002,
+    "transferUm": 50,
     "tempYield": [
      0.0,
      0.0,
@@ -8779,6 +8799,7 @@
      "loss": 0.04
     },
     "heatFog": 0.002,
+    "transferUm": 50,
     "tempYield": [
      0.0,
      0.0,
@@ -9025,6 +9046,7 @@
      "loss": 0.04
     },
     "heatFog": 0.002,
+    "transferUm": 50,
     "tempYield": [
      0.0,
      0.0,
@@ -9486,6 +9508,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 42,
     "tempYield": [
      0.0,
      0.0,
@@ -9812,6 +9835,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -10134,6 +10158,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -10600,6 +10625,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -11089,6 +11115,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -11578,6 +11605,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -12061,6 +12089,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -12410,6 +12439,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -12712,6 +12742,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -13045,6 +13076,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -13360,6 +13392,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -13836,6 +13869,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -14298,6 +14332,7 @@
      "loss": 0.065
     },
     "heatFog": 0.002,
+    "transferUm": 83,
     "tempYield": [
      0.00092,
      0.00143,
@@ -14650,6 +14685,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -14985,6 +15021,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -15315,6 +15352,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -15649,6 +15687,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -15982,6 +16021,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -16316,6 +16356,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -16777,6 +16818,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -17234,6 +17276,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -17691,6 +17734,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -18019,6 +18063,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -18352,6 +18397,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -18681,6 +18727,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -19008,6 +19055,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -19463,6 +19511,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -19925,6 +19974,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -20253,6 +20303,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 33,
     "tempYield": [
      0.0,
      0.0,
@@ -20714,6 +20765,7 @@
     ],
     "flare": 0.003,
     "heatFog": 0.003,
+    "transferUm": 58,
     "tempYield": [
      0.0,
      0.0,
@@ -21194,6 +21246,7 @@
      "loss": 0.1
     },
     "heatFog": 0.005,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -21573,6 +21626,7 @@
      "loss": 0.1
     },
     "heatFog": 0.005,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -22064,6 +22118,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -22439,6 +22494,7 @@
      "loss": 0.08
     },
     "heatFog": 0.004,
+    "transferUm": 83,
     "tempYield": [
      0.0,
      0.0,
@@ -22564,6 +22620,7 @@
     },
     "opacifierMinOD": 1.5,
     "opacifierS": 120,
+    "transferUm": 83,
     "tauS": [
      264.0,
      252.0,
@@ -22677,6 +22734,7 @@
     },
     "opacifierMinOD": 1.5,
     "opacifierS": 156,
+    "transferUm": 83,
     "tauS": [
      58.5,
      51.75,
@@ -22756,6 +22814,7 @@
     },
     "opacifierMinOD": 1.5,
     "opacifierS": 120,
+    "transferUm": 83,
     "tauS": [
      150,
      150,
@@ -22832,6 +22891,7 @@
     "dyeEa": 43000,
     "timingEa": 60000,
     "opacifierMinOD": 7,
+    "transferUm": 50,
     "tauS": [
      65.0,
      78.0,
@@ -22914,6 +22974,7 @@
     "dyeEa": 43000,
     "timingEa": 60000,
     "opacifierMinOD": 7,
+    "transferUm": 50,
     "tauS": [
      65.0,
      78.0,

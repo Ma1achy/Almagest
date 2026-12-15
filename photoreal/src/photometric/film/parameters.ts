@@ -76,6 +76,8 @@ export const developC = (frame: Pick<FilmFrame,'temperatureC'|'pocket'>) =>
 // The opacifier veil is a reflection density per channel clearing as a
 // sigmoid in time, with half-times that scale like the clock.
 export const clockExponent = 1.15;
+// σ (µm) of the Gaussian with the MTF50 of [1+(2πfb)²]^-0.77.
+export const transferSigma = (b: number) => Math.sqrt(Math.LN2/2)*2*b/Math.sqrt(2**(1/.77)-1);
 export interface Development {
   tau: number[]; t: number; kd: number; a: number; delay: number;
   norm: number[]; yieldT: number[]; veil: number[]; veilK: number; halfS: number[]; fast: number; fastS: number;
@@ -299,9 +301,12 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   }
   put(465,0,correction);
   if (reflection) {
+    // Dye transfer blur: a Gaussian with the same MTF50 as the long-tailed
+    // [1+(2πfb)²]^-0.77 (σ = 0.974 b). The tail and its scaling with
+    // reagent thickness are not modelled (a per-pixel σ is not separable).
     // Bloom widens as the receiver ages (aging.bloom per year past expiry).
     const k = stock.instant!;
-    put(1020,(k.dyeUm ?? 20)*(1+(k.aging?.bloom ?? 0)*age),k.whiteUm ?? 55,k.veil ?? 0,k.veilUm ?? 2000);
+    put(1020,transferSigma(k.transferUm ?? 0)*(1+(k.aging?.bloom ?? 0)*age),k.whiteUm ?? 55,k.veil ?? 0,k.veilUm ?? 2000);
   }
   // Transfer and veil are per pixel in instant.wgsl (they follow the reagent).
   if (reflection) put(13,1,1,1,0);

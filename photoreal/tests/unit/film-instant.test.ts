@@ -4,7 +4,7 @@ import instantData from '../../data/parts/instant.json';
 import hardware from '../../data/parts/cameras.json';
 import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../src/photometric/film/device';
 import {catalogue, check, rigId, rigOf} from '../../src/photometric/film/rig';
-import {developAt, development, effectiveAge, filmParameters, transfer, type FilmFrame} from '../../src/photometric/film/parameters';
+import {developAt, development, effectiveAge, transferSigma, filmParameters, transfer, type FilmFrame} from '../../src/photometric/film/parameters';
 import {ejectionTransmission, instantParameters, leakFamilies} from '../../src/photometric/film/instant';
 
 const frame = (id: FilmId, extra: Partial<FilmFrame> = {}): FilmFrame => ({id, cdPerUnit:2, skyCd:.001, seconds:1/125,
@@ -106,6 +106,11 @@ it('follows CHEMISTRY.md: pH clock, veil sigmoid, Instax order, hot 600 loss', (
   // Peel-apart: on-time pull is the curve; a short pull leaves cyan short.
   const short = transfer(21,0.25,'polacolor_669');
   expect(short[0]!).toBeLessThan(short[2]!);
+  // Dye transfer blur: the Gaussian shares the T-600 MTF50 (2.45 lp/mm by the sheet).
+  const sigma = transferSigma(filmDevice('polaroid_600').stock.instant!.transferUm!)/1000;
+  const f50 = Math.sqrt(Math.LN2/2)/(Math.PI*sigma);
+  expect(f50).toBeGreaterThan(2.2); expect(f50).toBeLessThan(2.6);
+  expect((1+(2*Math.PI*f50*.083)**2)**-.77).toBeCloseTo(.5,6);
   // Corp opacifier keeps ejection fog far below an early Impossible's.
   const fog = (id: FilmId) => ejectionTransmission(frame(id,{}));
   expect(fog('impossible_px70_color_ff')).toBeGreaterThan(1e3*fog('polaroid_600'));
