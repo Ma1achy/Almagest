@@ -120,7 +120,9 @@ try {
           for (let c = 0; c < 3; c++) full.data[4*(y*720+x)+c] = gain*h[i][c];
         }
         const variants = {clean: {}, defects: {dust: .7, hair: .6, scratches: .5, pressureMarks: .6},
-          leak: {lightPiping: .6, backingFog: .5, frameNumber: 1}, aged15: {ageYears: 15}, aged15hot: {ageYears: 15, storageC: 32}};
+          leak: {lightPiping: .6, backingFog: .5, frameNumber: 1}, aged15: {ageYears: 15}, aged15hot: {ageYears: 15, storageC: 32},
+          // Common practice: rate expired film about a stop slower per decade.
+          aged15comp: {ageYears: 15, seconds: .01*2**1.5}, aged15hotcomp: {ageYears: 15, storageC: 32, seconds: .01*2**3}};
         for (const [tag, v] of Object.entries(variants)) await full.run({id, fNumber, crop: 1, ...v}, 'scan', id+'-'+tag);
       }
       return {defects: true};
