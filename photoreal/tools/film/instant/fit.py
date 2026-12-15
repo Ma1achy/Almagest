@@ -31,9 +31,11 @@ MEDIA = {m['id']: m for m in json.loads((ROOT / 'data/parts/media.json').read_te
 REFS = {
     'polaroid_600': ['polaroid_600'], 'polaroid_sx70_1972': ['sx70_original'],
     'polaroid_bv_color_600': ['polaroid_bv_color_600', 'polaroid_bv_color_gen2'],
-    'polaroid_bv_color_itype': ['polaroid_bv_color_600', 'polaroid_bv_color_gen2'],
-    'polaroid_bv_color_sx70': ['polaroid_bv_color_600', 'polaroid_bv_color_sx70'],
-    'polaroid_go_color': ['polaroid_bv_color_600'],
+    'polaroid_bv_color_itype': ['polaroid_bv_color_itype', 'polaroid_bv_color_gen2'],
+    'polaroid_bv_color_sx70': ['polaroid_bv_color_sx70'],
+    'polaroid_spectra': ['spectra'], 'polacolor_679': ['polaroid_679'], 'polacolor_690': ['polaroid_690'],
+    'polacolor_809': ['polaroid_8x10'],
+    'polaroid_go_color': ['polaroid_go'],
     'polaroid_bv_bw': ['polaroid_bv_bw'],
     'impossible_px70_color_ff': ['impossible_early_color'],
     'impossible_px680_color_protection': ['impossible_px680_color'],
@@ -175,7 +177,9 @@ def saturation(sid, previous):
 
 def main():
     out = {}
-    old = json.loads((HERE / 'fit.json').read_text()) if (HERE / 'fit.json').exists() else {}
+    import os
+    prev = os.environ.get('INSTANT_PREVIOUS_FIT')  # fit used for the renders in INSTANT_RENDER_SUMMARY
+    old = json.loads(Path(prev).read_text()) if prev else {}
     for sid in REFS:
         r = fit(sid)
         if r and len(part(sid)['hd'][0]) == 4 and sid in DATA['stocks']:

@@ -50,7 +50,7 @@ FAMILIES = {
                             white=[0.84, 0.84, 0.82], flare=0.005, opacifierOD=5.6, trap={'um': 4000, 'loss': 0.1}),
     # Fujifilm Instax: dark carbon opacifier, AF3-076E time-density curve
     # (49 % at 1 min, 75 % at 2 min, 89 % at 3 min -> tau 84 s, delay 3.4 s).
-    'instax': dict(delayS=3.4, tauS=[90, 84, 78], clearDelayS=2, clearS=20, capS=900, activation=38000,
+    'instax': dict(delayS=3.4, tauS=[90, 84, 78], clearDelayS=2, clearS=45, capS=900, activation=38000,
                    opacifier=[0.025, 0.025, 0.03], white=[0.87, 0.87, 0.86], flare=0.004, opacifierOD=7,
                    trap={'um': 2000, 'loss': 0.04}),
     # Peel-apart: development hidden in the sandwich; "time" is the time to peel.
@@ -333,10 +333,11 @@ def main():
     trix = next(m for m in json.loads((ROOT / 'data/parts/media.json').read_text()) if m['id'] == 'trix')
     for sid, label, key, iso, cams, era in (
             ('polaroid_665_negative', 'Polaroid 665 P/N (negative)', 'polaroid_665_pn', 80, ['land_195'], [1961, 2008]),
-            ('polaroid_55_negative', 'Polaroid Type 55 P/N (negative)', 'polaroid_55_pn', 50, ['lf_545_neg'], [1961, 2008])):
+            ('polaroid_55_negative', 'Polaroid Type 55 P/N (negative)', 'polaroid_55_pn', 25, ['lf_545_neg'], [1961, 2008])):
         ch = c(key)
         grid, pos = resample(ch['mono'])
-        offset = math.log10(6.3 / iso) - x_at(grid, pos, 0.75)  # same exposure axis as the print
+        print_iso = 50 if '55' in sid else iso  # Type 55 negatives want about EI 25 (one stop more than the print)
+        offset = math.log10(6.3 / print_iso) - x_at(grid, pos, 0.75)  # same exposure axis as the print
         g2, neg = resample(ch['negative_transmission'])
         hd = [[round(float(x + offset), 4), round(float(d), 4)] for x, d in zip(g2, neg)]
         hd = [[round(hd[0][0] - 1.5, 4), hd[0][1]]] + hd + [[round(hd[-1][0] + 1.5, 4), hd[-1][1]]]
@@ -349,14 +350,14 @@ def main():
         entry['base'] = trix['base']
         add(entry)
     # FP-100C reclaimed: the dye releasers that did not transfer stay in the negative,
-    # so its dye density is the complement of the print's (estimated 0.8 efficiency),
+    # so its dye density is the complement of the print's (estimated 0.55 efficiency),
     # on a stained base left after the black backing is bleached off.
     fp = hd_table(c('fp100c'), 100, absolute=True)
     dmax = [max(r[j] for r in fp) for j in (1, 2, 3)]
     stain = [0.22, 0.30, 0.42]
-    neg = [[r[0]] + [round(stain[j] + 0.8 * (dmax[j] - r[j + 1]), 4) for j in range(3)] for r in fp]
+    neg = [[r[0]] + [round(stain[j] + 0.55 * (dmax[j] - r[j + 1]), 4) for j in range(3)] for r in fp]
     entry = medium('fp100c_negative', 'Fujifilm FP-100C (reclaimed negative)', neg, False, 100, 'peel',
-                   'Estimated: complement of the FP-100C print curve (' + src('fp100c') + ') at 0.8 dye efficiency on a '
+                   'Estimated: complement of the FP-100C print curve (' + src('fp100c') + ') at 0.55 dye efficiency on a '
                    'bleached, blue-stained base (chemistry.md 1.5: bleach removes the black backing). No published negative curve. '
                    'Scanned unmasked.', meta('Fujifilm', [2002, 2016], 'Pack 3.25×4.25', 'peel-apart negative', None, ['land_195']),
                    impl='photochemical_negative', spectral=fp_spec, spread=SPREAD['peel'], aging=AGING['peel'])
