@@ -3,9 +3,11 @@
 // #import ./dust-field.wgsl
 
 // Half-resolution front-to-back march of the dust clipmap. Per texel it
-// writes the depths at which the cumulative V-band optical depth crosses
-// fixed levels (DV_TAU_LEVELS), the depth where the dust ends, the total
-// tau_V and the dust emission already attenuated by the dust in front.
+// writes eight depths: where the dust starts, where the cumulative V-band
+// optical depth reaches k/7 of its total (k = 1..6) and where it ends, plus
+// the total tau_V and the dust emission attenuated by the dust in front.
+// Quantiles of the ray's own column keep tau(t) continuous in the total,
+// so neighbouring pixels never switch between different depth profiles.
 // The raster reads these to give every splat the dust transmittance at its
 // own depth. Depths are axial (view z) relative to the rebased origin
 // (u = t - shift, obs.screen_cfg.z), so they keep f32 precision for a
@@ -28,8 +30,10 @@
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(15) var<storage, read> occupancy: array<u32>;
 
-const DV_TAU_LEVELS = array<f32, 7>(0.003, 0.02, 0.07, 0.2, 0.5, 1.2, 3.0);
-const DV_MAX_STEPS: u32 = 320u;
+// Absolute crossing levels recorded during the march (0.002 * 1.5^j).
+const DV_CROSS: u32 = 24u;
+fn dv_cross_level(j: u32) -> f32 { return 0.002 * pow(1.5, f32(j)); }
+const DV_MAX_STEPS: u32 = 1024u;
 
 fn dv_level(l: u32, p: vec3<f32>) -> vec4<f32> {
   let u = dv_uvw(clip.lv[l], p);
@@ -74,7 +78,11 @@ fn spatial_ign(px: u32, py: u32) -> f32 {
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let dims = textureDimensions(out_t);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
-  var knots = array<f32, 8>(-1e30, -1e30, -1e30, -1e30, -1e30, -1e30, -1e30, -1e30);
+  var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
+  var cross: array<f32, 24>;
+  var start = 0.0;
+  var finish = 0.0;
+  var k = 0u;
   var tau = 0.0;
   var emis = vec3<f32>(0.0);
   var dbg = vec4<f32>(0.0);
@@ -109,7 +117,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (t1 > t0) {
       var t = t0;
       var first = true;
-      var k = 0u;
       let jitter = spatial_ign(gid.x, gid.y);
       for (var i = 0u; i < DV_MAX_STEPS && t < t1; i++) {
         let p = eye + t * dir;
@@ -139,7 +146,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         // World step: about 0.8 voxel along the ray (z voxels are half),
         // never much below the pixel footprint.
-        var step_w = max(1.1 * vox * mix(1.0, DV_ZRATIO, dz), 0.6 * fp);
+        var step_w = max(1.4 * vox * mix(1.0, DV_ZRATIO, dz), 0.6 * fp);
         var s = dv_level(l, p);
         if (ls.y > 0.0) {
           let c = select(vec4<f32>(0.0), dv_level(l + 1u, p), l + 1u < n);
@@ -154,12 +161,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           let half_step = exp(-0.5 * k_ext * dtau);
           emis += tr * half_step * s.yzw * (f * step_w * e_scale);
           let next = tau + dtau;
-          while (k < 7u && next >= DV_TAU_LEVELS[k]) {
-            let a = (DV_TAU_LEVELS[k] - tau) / max(dtau, 1e-12);
-            knots[k] = t - 0.5 * dt + a * dt;
+          if (tau <= 0.0 && dtau > 0.0) { start = t - 0.5 * dt; }
+          while (k < DV_CROSS && next >= dv_cross_level(k)) {
+            let a = (dv_cross_level(k) - tau) / max(dtau, 1e-12);
+            cross[k] = t - 0.5 * dt + a * dt;
             k += 1u;
           }
-          if (dtau > 0.0) { knots[7] = t + 0.5 * dt; }
+          if (dtau > 0.0) { finish = t + 0.5 * dt; }
           tau = next;
           if (k_max * tau > 11.0) { break; }
         } else {
@@ -169,6 +177,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       }
     }
     emis /= d_len * d_len * d_len;
+    // Depth at each seventh of the column, interpolating the crossings.
+    knots[0] = start;
+    knots[7] = finish;
+    for (var q = 1u; q < 7u; q++) {
+      let goal = tau * f32(q) / 7.0;
+      var lo_tau = 0.0;
+      var lo_t = start;
+      var hi_tau = tau;
+      var hi_t = finish;
+      for (var j = 0u; j < k; j++) {
+        let lv = dv_cross_level(j);
+        if (lv <= goal) { lo_tau = lv; lo_t = cross[j]; }
+        else { hi_tau = lv; hi_t = cross[j]; break; }
+      }
+      knots[q] = mix(lo_t, hi_t, clamp((goal - lo_tau) / max(hi_tau - lo_tau, 1e-12), 0.0, 1.0));
+    }
   }
   textureStore(out_a, vec2<i32>(gid.xy), vec4<f32>(knots[0], knots[1], knots[2], knots[3]));
   textureStore(out_b, vec2<i32>(gid.xy), vec4<f32>(knots[4], knots[5], knots[6], knots[7]));

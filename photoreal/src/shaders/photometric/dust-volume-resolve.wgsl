@@ -11,6 +11,7 @@
 @group(0) @binding(4) var s_coarse: sampler;
 @group(0) @binding(5) var out_level: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(6) var<storage, read_write> occupancy: array<u32>;
+@group(0) @binding(7) var<storage, read> peak: array<u32, 8>;
 
 @compute @workgroup_size(4, 4, 4)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -18,11 +19,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let l = level.x;
   let b = clip.lv[l];
   let i = dv_index(gid.x, gid.y, gid.z) * 4u;
+  // Emission counts back to emissivity (per scene unit^3), times cfg.z
+  // so the f16 store keeps the faint end.
+  let vox_vol = b.w * b.w * b.w * DV_ZRATIO;
+  let e_unit = bitcast<f32>(peak[l]) / DV_EMIT_COUNTS / vox_vol * clip.cfg.z;
   var v = vec4<f32>(
     f32(accum[i]) / DV_FIXED,
-    bitcast<f32>(accum[i + 1u]),
-    bitcast<f32>(accum[i + 2u]),
-    bitcast<f32>(accum[i + 3u]),
+    f32(accum[i + 1u]) * e_unit,
+    f32(accum[i + 2u]) * e_unit,
+    f32(accum[i + 3u]) * e_unit,
   );
   if (l + 1u < u32(clip.cfg.x)) {
     let p = b.xyz + (vec3<f32>(gid) + 0.5) * vec3<f32>(b.w, b.w, b.w * DV_ZRATIO);

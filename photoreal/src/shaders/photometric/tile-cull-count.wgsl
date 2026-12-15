@@ -201,10 +201,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
-  // The full scene shades dust as one volume (dust-volume-*.wgsl), never
-  // as packets. Hand the packet's band emission to the deposit and keep it
-  // out of the tile lists. The parity path (mode 0) keeps its chords.
-  if (is_full_scene && archetype == ARCHETYPE_FRACTAL_DUST) {
+  // The full scene shades dust and ionised gas as one volume
+  // (dust-volume-*.wgsl), never as packets. Hand the packet's band emission
+  // to the deposit and keep it out of the tile lists. The parity path
+  // (mode 0) keeps its chords.
+  if (is_full_scene && (archetype == ARCHETYPE_FRACTAL_DUST || archetype == ARCHETYPE_HII_NEBULA)) {
     dust_emit[idx] = vec4<f32>(emitted * obs.flux_cfg.y, 0.0);
     tile_bounds[idx] = vec4<u32>(0u);
     return;

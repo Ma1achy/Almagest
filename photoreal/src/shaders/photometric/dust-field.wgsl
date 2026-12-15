@@ -28,9 +28,12 @@ fn df_octave(pos: vec3f, pitch: f32, sigma: f32) -> f32 {
   return df_channel(textureSampleLevel(t_noise, s_noise, pos, log2(max(pitch, 1.0))), sigma);
 }
 
-const DF_OCTAVES: u32 = 6u;
+// Each column tile holds wavelengths from 1/2 to 1/32 of its period, so
+// octaves a decade apart still form a continuous cascade.
+const DF_OCTAVES: u32 = 4u;
 
 fn dust_field(world: vec3f, footprint: f32) -> f32 {
+  if (clip.cfg.w <= 0.) { return 1.; }
   // Flow frame: backtrace the differential rotation over one eddy
   // turnover, so eddies are sheared along the local flow (gas-field.ts).
   let r = length(world.xy);
@@ -48,10 +51,10 @@ fn dust_field(world: vec3f, footprint: f32) -> f32 {
     let pitch = footprint * 64. / scale;
     let fade = 1. - smoothstep(.6, 2.5, pitch);
     if (fade <= 0.) { break; }
-    f *= df_octave(p / scale + seed * f32(i + 1u), pitch, clip.cfg.w * fade * select(.62, .78, i < 2u));
+    f *= df_octave(p / scale + seed * f32(i + 1u), pitch, clip.cfg.w * fade * select(.75, .85, i < 1u));
     p = vec3f(2. * p.x - p.y + 2. * p.z, 2. * p.x + 2. * p.y - p.z, -p.x + 2. * p.y + 2. * p.z) / 3.
         + .035 * scale * (f - 1.); // warp the next octave by this one
-    scale *= .29;
+    scale *= .1;
   }
   return f;
 }

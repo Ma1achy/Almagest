@@ -12,6 +12,7 @@ const DV_N: u32 = 128u;
 const DV_NZ: u32 = 64u;
 const DV_LEVELS: u32 = 6u;
 // Fixed point of the atomic extinction accumulator (tau_V per scene unit).
+const DV_EMIT_COUNTS: f32 = 4194304.0;
 const DV_FIXED: f32 = 4096.0;
 // z voxel relative to the xy voxel: discs are thin.
 const DV_ZRATIO: f32 = 0.5;

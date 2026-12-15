@@ -11,8 +11,9 @@ export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
 const DV_ZRATIO = 0.5;
-// Emission is stored in rgba16float after multiplying by this factor.
-export const DV_EMISSION_SCALE = 1;
+// Emission is stored in rgba16float after multiplying by this factor, so
+// the faint end of a level (1e-7 of its peak) stays above f16 subnormals.
+export const DV_EMISSION_SCALE = 1024;
 // Scale of the per-octave lognormal sigma of dust_field (1 = shader defaults).
 export const DV_FIELD_SIGMA = 0.7;
 // The volume replaces dust chords in the full scene. Development A/B only.
@@ -40,6 +41,9 @@ export class DustVolume {
   private noiseSampler: GPUSampler | null = null;
   private hasNoise = false;
   private depositPipe: GPUComputePipeline | null = null;
+  private measurePipe: GPUComputePipeline | null = null;
+  private depositLayout: GPUBindGroupLayout | null = null;
+  private peak: GPUBuffer | null = null;
   private resolvePipe: GPUComputePipeline | null = null;
   private marchPipe: GPUComputePipeline | null = null;
   private depositBgs: GPUBindGroup[] = [];
@@ -71,7 +75,7 @@ export class DustVolume {
       this.storageViews.push(tex.createView({ dimension: '3d' }));
       this.sampledViews.push(tex.createView({ dimension: '3d' }));
       const buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(buf, 0, Uint32Array.of(l, (DEBUG.includes('noatomic') ? 1 : 0) | (DEBUG.includes('noop') ? 2 : 0), 0, 0));
+      device.queue.writeBuffer(buf, 0, Uint32Array.of(l, 0, 0, 0));
       this.levelBufs.push(buf);
     }
     this.accum = device.createBuffer({
@@ -79,6 +83,7 @@ export class DustVolume {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    this.peak = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.clipBuf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
@@ -91,7 +96,23 @@ export class DustVolume {
       layout: 'auto',
       compute: { module: device.createShaderModule({ code }), entryPoint: 'main' },
     });
-    this.depositPipe = pipe(shaders.deposit);
+    // The measure and deposit entry points share one explicit layout.
+    const C = GPUShaderStage.COMPUTE;
+    const buf = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type } });
+    this.depositLayout = device.createBindGroupLayout({
+      entries: [
+        buf(0, 'uniform'), buf(1, 'uniform'), buf(2, 'uniform'),
+        buf(3, 'read-only-storage'), buf(4, 'read-only-storage'), buf(5, 'read-only-storage'),
+        buf(6, 'storage'), buf(7, 'storage'), buf(8, 'uniform'),
+        { binding: 9, visibility: C, texture: { sampleType: 'float', viewDimension: '3d' } },
+        { binding: 10, visibility: C, sampler: { type: 'filtering' } },
+        buf(11, 'storage'),
+      ],
+    });
+    const depositModule = device.createShaderModule({ code: shaders.deposit });
+    const layout = device.createPipelineLayout({ bindGroupLayouts: [this.depositLayout] });
+    this.depositPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'main' } });
+    this.measurePipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'measure' } });
     this.resolvePipe = pipe(shaders.resolve);
     this.marchPipe = pipe(shaders.march);
     this.ensureHalf(64, 64);
@@ -155,12 +176,13 @@ export class DustVolume {
     return this.half.map((t, i) => ({ binding: 19 + i, resource: t.createView() }));
   }
 
-  bind(obs: GPUBuffer, vol: GPUBuffer, splats: GPUBuffer, residuals: GPUBuffer, lodWeights: GPUBuffer): void {
+  bind(obs: GPUBuffer, vol: GPUBuffer, splats: GPUBuffer, residuals: GPUBuffer, lodWeights: GPUBuffer,
+    ext3d: GPUTextureView, ext3dSampler: GPUSampler): void {
     const dev = this.device!;
     if (this.marchBg) return;
     for (let l = 0; l < DV_LEVELS; l++) {
       this.depositBgs.push(dev.createBindGroup({
-        layout: this.depositPipe!.getBindGroupLayout(0),
+        layout: this.depositLayout!,
         entries: [
           { binding: 0, resource: { buffer: obs } },
           { binding: 1, resource: { buffer: this.clipBuf! } },
@@ -170,6 +192,10 @@ export class DustVolume {
           { binding: 5, resource: { buffer: lodWeights } },
           { binding: 6, resource: { buffer: this.dustEmit! } },
           { binding: 7, resource: { buffer: this.accum! } },
+          { binding: 8, resource: { buffer: vol } },
+          { binding: 9, resource: ext3d },
+          { binding: 10, resource: ext3dSampler },
+          { binding: 11, resource: { buffer: this.peak! } },
         ],
       }));
       this.resolveBgs.push(dev.createBindGroup({
@@ -183,6 +209,7 @@ export class DustVolume {
           { binding: 4, resource: this.sampler! },
           { binding: 5, resource: this.storageViews[l]! },
           { binding: 6, resource: { buffer: this.occupancy! } },
+          { binding: 7, resource: { buffer: this.peak! } },
         ],
       }));
     }
@@ -222,7 +249,13 @@ export class DustVolume {
     // the finer levels follow the camera. Sizes do not change with zoom,
     // so zooming never re-voxelises the field.
     const e0 = 2 ** Math.ceil(Math.log2(galE * 1.05)) / 2 ** (DV_LEVELS - 1);
-    for (let l = 0; l < DV_LEVELS; l++) {
+    // Coarse to fine: each level centres ahead of the pivot, keeps the
+    // galaxy mid-plane inside its middle (dust lives there), and nests in
+    // the level above with a two-voxel margin so the pull-down chain is
+    // unbroken. Then it snaps to two of its own voxels.
+    let parentLo: number[] | null = null;
+    let parentHi: number[] | null = null;
+    for (let l = DV_LEVELS - 1; l >= 0; l--) {
       const e = e0 * 2 ** l;
       const ez = e * DV_ZRATIO * (DV_NZ / DV_N);
       const v = (2 * e) / DV_N;
@@ -230,18 +263,27 @@ export class DustVolume {
       const ahead = Math.max(0.6 * e - dEye, 0);
       const half = [e, e, ez];
       const reach = [Math.max(galE - e, 0), Math.max(galE - e, 0), Math.max(galEz - ez, 0)];
+      const lo: number[] = [];
       for (let k = 0; k < 3; k++) {
-        const c = pivot[k]! + fwd[k]! * ahead;
-        const cc = Math.min(Math.max(c, galC[k]! - reach[k]!), galC[k]! + reach[k]!);
+        let c = pivot[k]! + fwd[k]! * ahead;
+        if (k === 2) c = Math.min(Math.max(c, galC[2]! - 0.5 * ez), galC[2]! + 0.5 * ez);
+        c = Math.min(Math.max(c, galC[k]! - reach[k]!), galC[k]! + reach[k]!);
         const pitch = 2 * (k < 2 ? v : vz);
-        u[l * 4 + k] = Math.floor((cc - half[k]!) / pitch) * pitch;
+        if (parentLo && parentHi) {
+          const margin = 2 * pitch;
+          c = Math.min(Math.max(c, parentLo[k]! + half[k]! + margin), parentHi[k]! - half[k]! - margin);
+        }
+        lo.push(Math.round((c - half[k]!) / pitch) * pitch);
+        u[l * 4 + k] = lo[k]!;
       }
       u[l * 4 + 3] = v;
+      parentLo = lo;
+      parentHi = lo.map((x, k) => x + 2 * half[k]!);
     }
     u[24] = DV_LEVELS;
     u[25] = enabled && DUST_VOLUME && (vol[15] ?? 0) > 0 ? 1 : 0;
     u[26] = DEBUG.includes('noemit') ? 0 : DV_EMISSION_SCALE;
-    u[27] = DEBUG.includes('dbg') ? -1 : this.hasNoise ? DV_FIELD_SIGMA : 0;
+    u[27] = DEBUG.includes('dbg') ? -1 : DEBUG.includes('nonoise') ? 0 : this.hasNoise ? DV_FIELD_SIGMA : 0;
     this.enabled = u[25] === 1;
     queue.writeBuffer(this.clipBuf!, 0, u);
   }
@@ -253,19 +295,24 @@ export class DustVolume {
     timestampWrites: GPUComputePassTimestampWrites | undefined,
   ): void {
     // Disabled: the march writes an empty volume without reading the levels.
-    if (this.enabled) enc.clearBuffer(this.occupancy!);
+    if (this.enabled) {
+      enc.clearBuffer(this.occupancy!);
+      enc.clearBuffer(this.peak!);
+    }
+    const groups = Math.ceil(Math.max(activeSlots, 1) / 64);
     for (let l = DV_LEVELS - 1; l >= 0 && this.enabled; l--) {
       enc.clearBuffer(this.accum!);
-      if (DEBUG.includes('nodeposit')) continue;
-      if (DEBUG.includes('top') && l < DV_LEVELS - 1) continue;
-      const lv = /lv(\d)/.exec(DEBUG);
-      if (lv && Number(lv[1]) !== l) continue;
       const d = enc.beginComputePass();
-      d.setPipeline(this.depositPipe!);
       d.setBindGroup(0, this.depositBgs[l]!);
-      d.dispatchWorkgroups(Math.ceil(Math.max(activeSlots, 1) / 64));
+      d.setPipeline(this.measurePipe!);
+      d.dispatchWorkgroups(groups);
       d.end();
-      if (DEBUG.includes('noresolve')) continue;
+      // A new pass so the level's peak is complete before the deposit reads it.
+      const e = enc.beginComputePass();
+      e.setBindGroup(0, this.depositBgs[l]!);
+      e.setPipeline(this.depositPipe!);
+      e.dispatchWorkgroups(groups);
+      e.end();
       const p = enc.beginComputePass();
       p.setPipeline(this.resolvePipe!);
       p.setBindGroup(0, this.resolveBgs[l]!);
@@ -274,7 +321,6 @@ export class DustVolume {
     }
     // Timestamps cover the march only (the deposit is timed separately in development).
     const p = enc.beginComputePass({ timestampWrites });
-    if (DEBUG.includes('nomarch')) { p.end(); return; }
     p.setPipeline(this.marchPipe!);
     p.setBindGroup(0, this.marchBg!);
     p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);

@@ -321,7 +321,7 @@ export const cullCountPass: FramePass = {
 /** Pass 1d': dust clipmap deposit and resolve, then the half-resolution dust march (slot 29). */
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
-  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit'],
+  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'ext3d'],
   writes: ['dustVolume'],
   timestampSlots: [29],
   encode: (enc, ctx) => ctx.b.dustVolume.encode(enc, ctx.activeSlots, ctx.timestampWrites(29, ctx.tsOn)),

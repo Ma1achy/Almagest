@@ -46,51 +46,40 @@ var<private> dv_inv_lo: vec4f;
 var<private> dv_inv_hi: vec4f;
 var<private> dv_on: bool;
 
-const DV_LEVELS_TAU = array<f32, 8>(0.003, 0.02, 0.07, 0.2, 0.5, 1.2, 3.0, 1e30);
-
 // Returns (total tau_V, emission rgb) and fills the private segment table.
+// Each march texel stores the depths of the start, the six interior
+// sevenths and the end of its column. Blend depths weighted by column.
 fn dv_setup(px: u32, py: u32) -> vec4f {
   let dims = vec2<i32>(textureDimensions(t_dv_t));
   let u = vec2f(f32(px), f32(py)) * 0.5 - 0.25;
   let j0 = vec2<i32>(floor(u));
   let fr = u - floor(u);
-  var amount = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
-  var moment = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
   var sum = vec4f(0.);
+  var m_lo = vec4f(0.);
+  var m_hi = vec4f(0.);
+  var mass = 0.;
   for (var c = 0; c < 4; c++) {
     let off = vec2<i32>(c & 1, c >> 1);
     let j = clamp(j0 + off, vec2<i32>(0), dims - 1);
     let wv = select(1. - fr, fr, off == vec2<i32>(1));
     let w = wv.x * wv.y;
-    let ka = textureLoad(t_dv_a, j, 0);
-    let kb = textureLoad(t_dv_b, j, 0);
     let tt = textureLoad(t_dv_t, j, 0);
     sum += w * tt;
-    let d = array<f32, 7>(ka.x, ka.y, ka.z, ka.w, kb.x, kb.y, kb.z);
-    var prev = 0.;
-    for (var k = 0; k < 8; k++) {
-      let level = DV_LEVELS_TAU[k];
-      let a = clamp(tt.x - prev, 0., level - prev);
-      var e = kb.w;
-      if (k < 7) { if (d[k] > -1e29) { e = d[k]; } }
-      amount[k] += w * a;
-      moment[k] += w * a * e;
-      prev = level;
-    }
+    let wt = w * tt.x;
+    mass += wt;
+    m_lo += wt * textureLoad(t_dv_a, j, 0);
+    m_hi += wt * textureLoad(t_dv_b, j, 0);
   }
-  var end = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
-  var last = -1e30;
-  for (var k = 0; k < 8; k++) {
-    let e = select(last, moment[k] / amount[k], amount[k] > 1e-12);
-    end[k] = max(e, last);
-    last = end[k];
-  }
-  dv_amount_lo = vec4f(amount[0], amount[1], amount[2], amount[3]);
-  dv_amount_hi = vec4f(amount[4], amount[5], amount[6], amount[7]);
-  let e_lo = vec4f(end[0], end[1], end[2], end[3]);
-  let e_hi = vec4f(end[4], end[5], end[6], end[7]);
-  dv_start_lo = vec4f(end[0] * 0.999, end[0], end[1], end[2]);
-  dv_start_hi = vec4f(end[3], end[4], end[5], end[6]);
+  // Depths: start, q1..q6, end. Segment k runs from depth k-1 to depth k.
+  let d_lo = m_lo / max(mass, 1e-20);
+  var d_hi = m_hi / max(mass, 1e-20);
+  let seg = sum.x / 7.;
+  dv_amount_lo = vec4f(seg, seg, seg, seg);
+  dv_amount_hi = vec4f(seg, seg, seg, 0.);
+  let e_lo = vec4f(d_lo.y, d_lo.z, d_lo.w, d_hi.x);
+  let e_hi = vec4f(d_hi.y, d_hi.z, d_hi.w, d_hi.w + 1.);
+  dv_start_lo = d_lo;
+  dv_start_hi = vec4f(d_hi.x, d_hi.y, d_hi.z, d_hi.w);
   dv_inv_lo = 1. / max(e_lo - dv_start_lo, vec4f(1e-7));
   dv_inv_hi = 1. / max(e_hi - dv_start_hi, vec4f(1e-7));
   return sum;

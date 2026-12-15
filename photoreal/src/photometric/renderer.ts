@@ -1217,7 +1217,8 @@ export class RenderResources {
         { binding: 8, resource: { buffer: this.dustVolume.dustEmit! } },
       ],
     });
-    this.dustVolume.bind(this.obsBuf!, this.volUniformBuf!, this.splatsBuf!, this.residualsBuf!, this.lodWeightsBuf!);
+    this.dustVolume.bind(this.obsBuf!, this.volUniformBuf!, this.splatsBuf!, this.residualsBuf!, this.lodWeightsBuf!,
+      this.ext3dView!, this.ext3dSampler!);
 
     this.splatExtVolBg = dev.createBindGroup({
       layout: this.splatExtVolPipe!.getBindGroupLayout(0),
