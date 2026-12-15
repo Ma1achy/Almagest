@@ -19,25 +19,33 @@ const DV_EMIT_COUNTS: f32 = 4194304.0;
 // faint end reaches 3e-11 of the peak.
 const DV_EMIT_STORE: f32 = 2048.0;
 const DV_FIXED: f32 = 4096.0;
-// z voxel relative to the xy voxel: discs are thin. Packets route by their
-// largest (in-plane) axis, so a flat dust packet sits where the xy voxel is
-// about its width; 1/16 keeps three z voxels per vertical sigma there
-// (a 120 pc thick packet on a 590 pc level gets 37 pc z voxels). At 1/4
-// the layer was smeared over 150 pc voxels: seen from inside the disc,
-// a lane opaque to |b| ~ 4 deg and trilinear terraces in latitude.
-const DV_ZRATIO: f32 = 0.0625;
+// z voxel relative to the xy voxel, per level: discs are thin. Packets route
+// by their largest (in-plane) axis, so a flat dust packet sits where the xy
+// voxel is about its width. The three coarsest levels share one z voxel
+// (37 pc for the Milky Way), three per vertical sigma of the diffuse layer;
+// at a fixed 1/4 the coarsest smeared it over 150 pc voxels (seen from
+// inside the disc: a lane opaque to |b| ~ 4 deg). The finer levels keep 1/4
+// so their boxes stay thick enough for a ray leaving the plane at a few
+// degrees to stay in fine voxels.
+const DV_ZR = array<f32, 6>(0.25, 0.25, 0.25, 0.25, 0.125, 0.0625);
+fn dv_zr(l: u32) -> f32 { return DV_ZR[min(l, 5u)]; }
 
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
   cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w = unused
 }
 
-fn dv_size(v: f32) -> vec3<f32> {
-  return vec3<f32>(f32(DV_N) * v, f32(DV_N) * v, f32(DV_NZ) * v * DV_ZRATIO);
+// Every importer declares `clip: DustClip`.
+fn dv_vox(l: u32) -> vec3<f32> {
+  let v = clip.lv[l].w;
+  return vec3<f32>(v, v, v * dv_zr(l));
+}
+fn dv_size(l: u32) -> vec3<f32> {
+  return dv_vox(l) * vec3<f32>(f32(DV_N), f32(DV_N), f32(DV_NZ));
 }
 
-fn dv_uvw(lv: vec4<f32>, p: vec3<f32>) -> vec3<f32> {
-  return (p - lv.xyz) / dv_size(lv.w);
+fn dv_uvw(l: u32, p: vec3<f32>) -> vec3<f32> {
+  return (p - clip.lv[l].xyz) / dv_size(l);
 }
 
 fn dv_index(x: u32, y: u32, z: u32) -> u32 {

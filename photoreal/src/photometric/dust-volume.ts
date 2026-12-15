@@ -13,9 +13,8 @@ import { columnSigma, fieldStretch } from './physics/gas/turbulence';
 export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
-// z voxel / xy voxel (dust-volume-common.wgsl): a level spans E/32 above
-// and below the mid-plane, and its z voxels resolve the dust layer's height.
-const DV_ZRATIO = 0.0625;
+// z voxel / xy voxel per level (DV_ZR in dust-volume-common.wgsl).
+const DV_ZR = [0.25, 0.25, 0.25, 0.25, 0.125, 0.0625] as const;
 
 export interface DustVolumeShaders {
   deposit: string;
@@ -296,9 +295,9 @@ export class DustVolume {
     let parentHi: number[] | null = null;
     for (let l = DV_LEVELS - 1; l >= 0; l--) {
       const e = e0 * 2 ** l;
-      const ez = e * DV_ZRATIO * (DV_NZ / DV_N);
+      const ez = e * DV_ZR[l]! * (DV_NZ / DV_N);
       const v = (2 * e) / DV_N;
-      const vz = v * DV_ZRATIO;
+      const vz = v * DV_ZR[l]!;
       const ahead = Math.max(0.6 * e - dEye, 0);
       const half = [e, e, ez];
       const reach = [Math.max(galE - e, 0), Math.max(galE - e, 0), Math.max(galEz - ez, 0)];

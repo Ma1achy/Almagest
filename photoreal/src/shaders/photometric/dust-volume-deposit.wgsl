@@ -136,7 +136,7 @@ fn inverse3(m: mat3x3<f32>) -> mat3x3<f32> {
 
 fn inside(l: u32, lo: vec3<f32>, hi: vec3<f32>) -> bool {
   let b = clip.lv[l];
-  let top = b.xyz + dv_size(b.w);
+  let top = b.xyz + dv_size(l);
   return all(lo >= b.xyz) && all(hi <= top);
 }
 
@@ -217,7 +217,7 @@ fn measure_one(idx: u32) -> f32 {
   }
   dust_emit[idx] = vec4<f32>(emit, 1.0);
   let v = clip.lv[level.x].w;
-  let vox = vec3<f32>(v, v, v * DV_ZRATIO);
+  let vox = dv_vox(level.x);
   let vox_vol = vox.x * vox.y * vox.z;
   // Largest share of the packet's emission one voxel receives: all of it
   // for a cloud-in-cell point, the kernel peak for a stencil.
@@ -277,7 +277,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let pos = p.pos;
   let b = clip.lv[level.x];
   let vxy = b.w;
-  let vz = b.w * DV_ZRATIO;
+  let vz = b.w * dv_zr(level.x);
   let vox3 = vec3<f32>(vxy, vxy, vz);
   let vox_vol = vxy * vxy * vz;
   let emits = max(emit.x, max(emit.y, emit.z)) > 0.0;

@@ -60,7 +60,7 @@ fn dv_level(l: u32, p: vec3<f32>) -> vec4<f32> {
 }
 
 fn dv_level_raw(l: u32, p: vec3<f32>) -> vec4<f32> {
-  let u = dv_uvw(clip.lv[l], p);
+  let u = dv_uvw(l, p);
   switch l {
     case 0u: { return textureSampleLevel(t_l0, s_lv, u, 0.0); }
     case 1u: { return textureSampleLevel(t_l1, s_lv, u, 0.0); }
@@ -73,7 +73,7 @@ fn dv_level_raw(l: u32, p: vec3<f32>) -> vec4<f32> {
 
 // 1 well inside level l, fading to 0 over the outer few voxels.
 fn dv_inside(l: u32, p: vec3<f32>) -> f32 {
-  let u = abs(dv_uvw(clip.lv[l], p) * 2.0 - 1.0);
+  let u = abs(dv_uvw(l, p) * 2.0 - 1.0);
   let m = max(u.x, max(u.y, u.z));
   return 1.0 - smoothstep(0.86, 0.96, m);
 }
@@ -127,7 +127,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Slab test against the coarsest level (axial parameter t).
     let top = clip.lv[n - 1u];
     let lo = top.xyz;
-    let hi = top.xyz + dv_size(top.w);
+    let hi = top.xyz + dv_size(n - 1u);
     let inv = 1.0 / select(dir, vec3<f32>(1e-12), abs(dir) < vec3<f32>(1e-12));
     let ta = (lo - eye) * inv;
     let tb = (hi - eye) * inv;
@@ -141,7 +141,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var e_max = 0.0;
     for (var j = n; j > 0u; j--) {
       let w = clip.lv[j - 1u].w;
-      e_max = max(e_max, bitcast<f32>(peak[j - 1u]) / (w * w * w * DV_ZRATIO));
+      e_max = max(e_max, bitcast<f32>(peak[j - 1u]) / (w * w * w * dv_zr(j - 1u)));
       dv_inv_store[j - 1u] = max(e_max, 1e-30) / DV_EMIT_STORE;
     }
     if (t1 > t0) {
@@ -159,15 +159,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         let vox = clip.lv[l].w;
         // Jump to the exit of an empty brick.
-        let bu = dv_uvw(clip.lv[l], p) * vec3<f32>(f32(DV_BRICKS_XY), f32(DV_BRICKS_XY), f32(DV_BRICKS_Z));
+        let bu = dv_uvw(l, p) * vec3<f32>(f32(DV_BRICKS_XY), f32(DV_BRICKS_XY), f32(DV_BRICKS_Z));
         let bc = clamp(vec3<i32>(floor(bu)), vec3<i32>(0), vec3<i32>(i32(DV_BRICKS_XY) - 1, i32(DV_BRICKS_XY) - 1, i32(DV_BRICKS_Z) - 1));
         if (occupancy[dv_brick_index(l, bc)] == 0u) {
-          let bsize = vec3<f32>(vox, vox, vox * DV_ZRATIO) * f32(DV_BRICK);
+          let bsize = dv_vox(l) * f32(DV_BRICK);
           let blo = clip.lv[l].xyz + vec3<f32>(bc) * bsize;
           let bound = select(blo, blo + bsize, dir > vec3<f32>(0.0));
           let tx = (bound - p) * inv;
           let exit = min(tx.x, min(tx.y, tx.z));
-          t += max(exit, 0.0) + 0.05 * vox * DV_ZRATIO / d_len;
+          t += max(exit, 0.0) + 0.05 * vox * dv_zr(l) / d_len;
           continue;
         }
         // World step: 1.4 voxels along the ray (z voxels are finer), never
@@ -178,7 +178,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         // into per-pixel noise (a per-pixel jitter decorrelated them).
         // Snapping to a global lattice instead cost 15x: every change of
         // level or footprint left a sliver step.
-        let base_w = max(1.4 * vox * mix(1.0, DV_ZRATIO, dz), 0.6 * fp);
+        // 1.4 voxels along the axis the ray crosses fastest: z voxels are
+        // 16x finer, so a ray climbing at a few degrees must not skip them.
+        let base_w = max(1.4 * vox / max(sqrt(1.0 - dz * dz), dz / dv_zr(l)), 0.6 * fp);
         var s = dv_level(l, p);
         if (ls.y > 0.0) {
           let c = select(vec4<f32>(0.0), dv_level(l + 1u, p), l + 1u < n);
