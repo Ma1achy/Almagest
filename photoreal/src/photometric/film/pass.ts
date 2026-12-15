@@ -96,7 +96,7 @@ export class FilmPass {
     this.rows = allocate();
     this.sceneInput = allocate();
     this.state = allocate(32);
-    this.dispatch = device.createBuffer({size:48,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
+    this.dispatch = device.createBuffer({size:80,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
     this.fieldNoise = allocate();
     this.instant = allocate(4*4*24);
     this.ambient = allocate(16);
@@ -205,12 +205,15 @@ export class FilmPass {
       const pipe = this.pipelines.get(name)!;
       pass.setPipeline(pipe);
       pass.setBindGroup(0,group(name,pipe,input,output));
-      if (same && name!=='compare_scene' && name!=='meter') {
-        const offset = name==='leak_ambient' ? 32 : name==='prefix_rows' || name==='prefix_flux' ? 16 : 0;
-        pass.dispatchWorkgroupsIndirect(this.dispatch,offset);
-      } else if (name === 'meter' || name === 'leak_ambient') pass.dispatchWorkgroups(1);
-      else if (name === 'prefix_rows' || name === 'prefix_flux') pass.dispatchWorkgroups(Math.ceil(this.height/64));
-      else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
+      if (name==='meter' || name==='grain_field' || name==='compare_scene') {
+        if (name==='meter') pass.dispatchWorkgroups(1);
+        else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
+      } else {
+        // Four-word records written by meter, zero width on cache hits.
+        const slot = name==='prefix_rows' ? 1 : name==='leak_ambient' ? 2 :
+          name==='negative' ? 3 : name==='prefix_flux' ? 4 : 0;
+        pass.dispatchWorkgroupsIndirect(this.dispatch,slot*16);
+      }
     };
     if (same) run('compare_scene',this.rows,this.sceneInput);
     run('meter',this.sceneInput);

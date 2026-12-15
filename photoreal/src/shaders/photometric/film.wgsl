@@ -54,7 +54,7 @@ struct FilmState {
   measured: vec3f,
 }
 @group(0) @binding(9) var<storage,read_write> state: FilmState;
-@group(0) @binding(10) var<storage,read_write> dispatch: array<vec4u,3>;
+@group(0) @binding(10) var<storage,read_write> dispatch: array<vec4u,5>;
 
 @compute @workgroup_size(8,8)
 fn compare_scene(@builtin(global_invocation_id) gid: vec3u) {
@@ -178,6 +178,12 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     dispatch[0] = vec4u(select(0u,dims.x,update),dims.y,1u,0u);
     dispatch[1] = vec4u(select(0u,(u32(size().y)+63u)/64u,update),1u,1u,0u);
     dispatch[2] = vec4u(u32(update),1u,1u,0u);
+    // The wide negative group keeps neighbouring lanes on the same
+    // prefix row. A sub-threshold shutter never reads its prefixes.
+    let negativeGrid = (vec2u(size())+vec2u(31,1))/vec2u(32,2);
+    dispatch[3] = vec4u(select(0u,negativeGrid.x,update),negativeGrid.y,1u,0u);
+    let drift = (1.0-cfg[2].w)*t*15.04/206265.0*cfg[1].z/cfg[0].z;
+    dispatch[4] = vec4u(select(0u,(u32(size().y)+63u)/64u,update && drift>0.009),1u,1u,0u);
     exposure = vec4f(f,t,ev,status);
   }
 }
@@ -212,6 +218,7 @@ fn integral(x: f32,y: i32) -> vec3f {
   return rowIntegral(x,rowStart(y));
 }
 fn chord(x: f32,y: i32,r: f32) -> vec3f {
+  if (r==0.0) { return vec3f(0); }
   let base = rowStart(y);
   return rowIntegral(x+r,base)-rowIntegral(x-r,base);
 }
@@ -260,6 +267,41 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
   let nearest = vec3f(src[idx(p+axis*q.x)].r,src[idx(p+axis*q.y)].g,src[idx(p+axis*q.z)].b);
   return select(nearest,acc/max(norm,vec3f(1e-30)),norm>vec3f(1e-30));
 }
+// Uniform, centred kernels share both taps and weights within an 8x8
+// group. A 48-pixel halo fits in 16 KiB. Wider kernels keep full support
+// via the general gather. All lanes participate, including partial tiles.
+var<workgroup> tile: array<vec3f,832>;
+var<workgroup> weights: array<vec3f,97>;
+fn centredBlur(p: vec2i, axis: vec2i, sigma: vec3f) -> vec3f {
+  let reach = 3.4*sigma;
+  let r = min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
+  let local = p%vec2i(8);
+  let lane = local.y*8+local.x;
+  let stride = 8+2*r;
+  if (r<=48) {
+    let variance = max(sigma*sigma,vec3f(0.012));
+    for (var i=lane; i<=2*r; i+=64) {
+      let delta = vec3f(f32(i-r));
+      weights[i] = exp(-0.5*delta*delta/variance);
+    }
+    for (var i=lane; i<8*stride; i+=64) {
+      let offset = select(vec2i(i%stride,i/stride),vec2i(i%8,i/8),axis.y==1);
+      tile[i] = src[idx(p-local+offset-axis*r)].rgb;
+    }
+  }
+  workgroupBarrier();
+  if (r>48) { return blur(p,axis,sigma,vec3f(0)); }
+  let base = select(local.y*stride+local.x,lane,axis.y==1);
+  let step = select(1,8,axis.y==1);
+  var acc = vec3f(0);
+  var norm = vec3f(0);
+  for (var i=0; i<=2*r; i++) {
+    acc += weights[i]*tile[base+i*step];
+    norm += weights[i];
+  }
+  return acc/norm;
+}
+
 // Two-scale photographic core. At a fixed density isophote the PSF falls
 // as 10^(0.4 Δm). Fit a Gaussian mixture to King & Raff (1977) Table I
 // blue, 30–300 µm, with the fixed outer wings below and σ_core=9.7 µm.
@@ -270,8 +312,9 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
 @compute @workgroup_size(8,8)
 fn veil_x(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
+  let v = centredBlur(p,vec2i(1,0),3.0333*spread());
   if (any(p>=size())) { return; }
-  dst[idx(p)] = vec4f(blur(p,vec2i(1,0),3.0333*spread(),vec3f(0)),1);
+  dst[idx(p)] = vec4f(v,1);
 }
 @compute @workgroup_size(8,8)
 fn veil_y(@builtin(global_invocation_id) g: vec3u) {
@@ -309,7 +352,6 @@ fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)
 // Irradiation and angular dispersion on the return legs. Apply to
 // individual layers before integrating the displaced source.
 fn scatter(p: vec2i, axis: vec2i) {
-  if (any(p>=size())) { return; }
   // Uniform circular cone: one-axis RMS slope = 1/(4N). Add
   // independent support gauge spread (2% RMS) and wavelength-dependent
   // forward scattering. Retain the previous optical veil for no support.
@@ -319,7 +361,9 @@ fn scatter(p: vec2i, axis: vec2i) {
   let scatterUm = vec3f(78,84,91)*sqrt(travel/172.0);
   let width = sqrt(scatterUm*scatterUm+cone*cone+gauge*gauge);
   let sigma = select(vec3f(85),width,travel>0.0)/cfg[0].z;
-  dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
+  let v = centredBlur(p,axis,sigma);
+  if (any(p>=size())) { return; }
+  dst[idx(p)] = vec4f(v,1);
 }
 @compute @workgroup_size(8,8)
 fn scatter_x(@builtin(global_invocation_id) g: vec3u) { scatter(vec2i(g.xy),vec2i(1,0)); }
@@ -567,7 +611,7 @@ fn wings(p: vec2i, centre: vec3f, f: f32) -> vec3f {
   return mix(centre,acc/norm,portion);
 }
 
-@compute @workgroup_size(8,8)
+@compute @workgroup_size(32,2)
 fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
   if (any(p>=size())) { return; }
@@ -618,8 +662,8 @@ fn transmission(density: vec3f) -> vec3f {
 // Integral film: lateral diffusion acts on transferred dye, then light
 // scatters in the white TiO₂ layer after conversion to reflectance.
 fn transport(p: vec2i,axis: vec2i,sigma: f32,reflect: bool) {
+  var signal = centredBlur(p,axis,vec3f(sigma/cfg[0].z));
   if (any(p>=size())) { return; }
-  var signal = blur(p,axis,vec3f(sigma/cfg[0].z),vec3f(0));
   if (reflect) { signal = transmission(signal); }
   dst[idx(p)] = vec4f(signal,1);
 }
