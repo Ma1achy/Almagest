@@ -21,7 +21,7 @@ export function leakColour(id: FilmId, kelvin: number) {
 // Flags in row 0 decide which passes run: a sealed body skips the leak
 // dispatch entirely, so its output is unchanged bit for bit.
 export function instantParameters(frame: FilmFrame) {
-  const {stock, body, mono, reflection} = filmDevice(frame.id, frame.body);
+  const {stock, body, mono, reflection} = filmDevice(frame.id);
   const data = new Float32Array(4*24);
   const put = (i: number, ...v: number[]) => data.set(v, 4*i);
   const k = stock.instant;

@@ -58,7 +58,7 @@ try {
       }
       const {canvas, ctx, pass, tex} = cache.get(key);
       const id = run.frame.id;
-      const {stock, lens} = filmDevice(id, run.frame.body);
+      const {stock, lens} = filmDevice(id);
       const a = 14387769/stock.params.kelvin;
       const planck = nm.map(x => (555/x)**3*Math.expm1(a/555)/Math.expm1(a/x));
       const M = [0, 1, 2].map(c => {

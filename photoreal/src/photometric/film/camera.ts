@@ -3,8 +3,8 @@ import { filmDevice, viewExtentMm, type FilmId, type Presentation } from './devi
 
 // Keep the dolly position. A telescope's mosaic, sensor and focal length
 // do not travel with the observer when they pick up a film camera.
-export function filmCamera(camera: CameraState, id: FilmId, crop = 1, bodyId?: string, presentation?: Presentation): CameraState {
-  const {body,lens,stock} = filmDevice(id, bodyId);
+export function filmCamera(camera: CameraState, id: FilmId, crop = 1, presentation?: Presentation): CameraState {
+  const {body,lens,stock} = filmDevice(id);
   const {width,height} = camera;
   const view = viewExtentMm(stock, body.formatMm!, presentation);
   const pitch = (view === body.formatMm ? Math.min : Math.max)(view[0]! / width, view[1]! / height);

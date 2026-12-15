@@ -7,7 +7,8 @@ import instant from '../../../data/parts/instant.json';
 import documents from '../../../data/devices/film.json';
 
 export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
-  | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | keyof typeof catalogue | keyof typeof instant.stocks;
+  | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | keyof typeof catalogue | keyof typeof instant.stocks
+  | `rig:${string}`;
 // Diffusion-transfer chemistry and print. Every instant type is data in
 // this one model (see data/parts/instant.json and data/devices/README.md).
 export interface InstantChemistry {
@@ -26,7 +27,9 @@ export interface PrintGeometry {sizeMm: number[]; offsetMm: number[]; frames: Re
 export interface PickerInfo {label?: string; maker?: string; era?: (number|null)[]; format?: string; type?: string; frame?: string; cameras?: string[]; frames?: string[]}
 export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & PickerInfo & {hdIlluminant?:string; base?: {mm:number;index:number}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]; instant?: InstantChemistry; print?: PrintGeometry};
 export interface Leak {family: string; strength: number; probability: number; idleS: number; kelvin: number; doseLuxS?: number; width?: number}
-type Hardware = typeof hardware[number] & {label?: string; maker?: string; lens?: string; leak?: Leak};
+export type Hardware = typeof hardware[number] & {label?: string; maker?: string; lens?: string};
+export type Stage = {kind:string; part:string};
+export type FilmDocument = {id:string; version:number; stages:Stage[]};
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
   | 'PhotonExposure' | 'Density' | 'ColourLinear' | 'DisplayEncoded';
 const ports: Record<string, [Port, Port]> = {
@@ -44,9 +47,9 @@ const overlay = (part: Medium): Medium => {
   return extra ? {...part, ...extra, source: part.source+' '+extra.source} : part;
 };
 const instantStocks = Object.values(instant.stocks) as unknown as Medium[];
-const library: (Medium | Hardware)[] = [...hardware, ...imaxHardware, imax.doubleX,
+export const library: (Medium | Hardware)[] = [...hardware, ...imaxHardware, imax.doubleX,
   ...(media as Medium[]).map(overlay), ...(Object.values(catalogue) as Medium[]).map(overlay), ...instantStocks];
-export function compileDevice(doc: typeof documents[number], parts: (Medium | Hardware)[] = library) {
+export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = library) {
   const registry = new Map(parts.map(part => [part.id, part]));
   if (registry.size !== parts.length || doc.version !== 1) throw Error('Invalid device library');
   let port: Port = 'SpectralRadiance';
@@ -77,16 +80,18 @@ export function compileDevice(doc: typeof documents[number], parts: (Medium | Ha
       row.length !== (curve === stock.hd && !mono ? 4 : 2) || !row.every(Number.isFinite) ||
       (i && row[0]! <= curve[i-1]![0]!))) throw Error('Invalid film curve');
   }
-  return {lens, body, stock, mono, reflection, reader:(chain[3] as Hardware).params};
+  // Motion-picture bodies take cine apertures; the 2383 stage prints instead of scanning.
+  const cine = chain[1]!.impl === 'rotary_shutter';
+  return {lens, body, stock, mono, reflection, cine, print:chain[3]!.id === 'print2383',
+    reader:(chain[3] as Hardware).params};
 }
+export type FilmDevice = ReturnType<typeof compileDevice>;
 
-// The ECN-2 proxy has very different channel variances. Preserve them
-// instead of treating the red trace as the whole 800T emulsion.
-const devices = new Map(documents.map(doc => [doc.id, compileDevice(doc)]));
-for (const doc of imaxDocuments) {
-  const device = compileDevice(doc);
+// Calibrations that belong to a body, not to the emulsion alone. The
+// still-camera catalogue stays independent of the IMAX bulletin readings.
+function calibrate(device: FilmDevice) {
+  if (!device.cine) return device;
   // Legacy rem-jet 5219 bulletin, 10 s indicated: +1 stop and CC10R.
-  // Keep the still-camera catalogue independent of this calibration.
   if (device.stock.id==='vision3_500t_remjet') device.stock = {...device.stock,
     times:[[1,1],[20,10]],cc:[[1,''],[10,'CC10R']]};
   const id=device.stock.id;
@@ -94,22 +99,30 @@ for (const doc of imaxDocuments) {
     const grain=imax.daylightGrain[id];
     device.stock={...device.stock,grain,source:device.stock.source+' IMAX override: '+imax.grainSource};
   }
-  devices.set(doc.id,device);
+  return device;
 }
-devices.set('cinestill_print',devices.get('cinestill')!);
+
+// The ECN-2 proxy has very different channel variances. Preserve them
+// instead of treating the red trace as the whole 800T emulsion.
+const devices = new Map<string,FilmDevice>(documents.map(doc => [doc.id, compileDevice(doc)]));
+// Named devices are parameter sets over the same stages. Swapping a stage
+// recompiles a composed document; nothing here branches on a device id.
+export const presetDocuments: FilmDocument[] = [...documents, ...imaxDocuments];
+for (const doc of imaxDocuments) devices.set(doc.id,calibrate(compileDevice(doc)));
+// Shared with every later composition that loads this emulsion.
 devices.get('cinestill')!.stock.grain = catalogue.vision3_500t_remjet.grain;
 // Reuse the AE-1 document with a different cassette. Instant stocks name
 // their compatible bodies; the first is the default camera.
 export const stockOptions: Record<string,string> = {};
 const parts = new Map(library.map(part => [part.id, part]));
 const instantDoc = documents.find(d=>d.id === 'instant')!;
-export function cameraDocument(stockId: string, bodyId?: string) {
+export function cameraDocument(stockId: string): FilmDocument {
   const stock = parts.get(stockId) as Medium;
   const instantStock = stock.impl === 'instant_diffusion_transfer' || !!stock.instant;
   const doc = structuredClone(instantStock ? instantDoc : documents.find(d=>d.id === 'portra')!);
   doc.id = stock.id;
   doc.stages[2]!.part = stock.id;
-  const id = bodyId ?? stock.cameras?.[0];
+  const id = stock.cameras?.[0];
   if (id) {
     const body = parts.get(id) as Hardware;
     if (body.lens) doc.stages[0]!.part = body.lens;
@@ -119,22 +132,14 @@ export function cameraDocument(stockId: string, bodyId?: string) {
   return doc;
 }
 for (const stock of [...Object.values(catalogue) as Medium[], ...instantStocks].map(overlay)) {
-  if (stock.id.startsWith('instax_') && !stock.cameras) continue;
   const instantStock = stock.impl === 'instant_diffusion_transfer' || !!stock.instant;
-  devices.set(stock.id,compileDevice(cameraDocument(stock.id)));
+  const doc = cameraDocument(stock.id);
+  devices.set(doc.id,compileDevice(doc));
+  presetDocuments.push(doc);
   const holder = 'holder' in stock && stock.holder === 'plate';
   const body = stock.cameras?.[0] ? parts.get(stock.cameras[0]) as Hardware : undefined;
   const camera = holder ? '36×24 plate gate · FD 50' : body?.label ?? (instantStock ? 'Polaroid' : 'AE-1');
   stockOptions[camera+' · '+stock.label+' (estimated)'] = stock.id;
-}
-
-// Picker metadata for every instant type and its compatible bodies.
-export function instantCatalogue() {
-  return [...devices.values()].filter(d=>d.stock.instant && devices.get(d.stock.id)===d).map(({stock}) => ({
-    id: stock.id, label: stock.label, maker: stock.maker, era: stock.era, format: stock.format, type: stock.type,
-    frame: stock.frame, frames: Object.keys(stock.print?.frames ?? {}), mono: stock.logSensitivity.length===1, iso: stock.params.iso,
-    cameras: (stock.cameras ?? []).map(id => ({id, label: (parts.get(id) as Hardware).label ?? id})),
-  }));
 }
 
 // Area shown in the viewport: the exposed gate, the whole print, or the
@@ -146,14 +151,18 @@ export function viewExtentMm(stock: Medium, gateMm: number[], presentation: Pres
   return stock.print.sizeMm.map(v => v*margin);
 }
 
-// Optionally load the stock into another compatible body (and its lens).
-export function filmDevice(id: FilmId, body?: string) {
-  const device = devices.get(id);
+const rig = /^rig:([\w-]+)\.([\w-]+)\.([\w-]+)\.([\w-]+)$/;
+export function filmDevice(id: FilmId) {
+  let device = devices.get(id);
+  const stages = !device && rig.exec(id);
+  if (stages) {
+    const kinds = ['optics','exposure','medium','processing'];
+    const doc = {id, version:1, stages:[...kinds.map((kind,i)=>({kind,part:stages[i+1]!})),{kind:'display',part:'srgb'}]};
+    device = calibrate(compileDevice(doc));
+    devices.set(id,device);
+  }
   if (!device) throw Error('Unknown film device');
-  if (!body || body === (device as {bodyId?:string}).bodyId) return device;
-  const key = id+'@'+body;
-  if (!devices.has(key)) devices.set(key,{...compileDevice(cameraDocument(id,body)),bodyId:body} as typeof device);
-  return devices.get(key)!;
+  return device;
 }
 
 export function sample(rows: number[][], x: number, column = 1) {
@@ -250,7 +259,8 @@ export function grainTexture() {
 export function trackedSeconds(id: FilmId) {
   if (filmDevice(id).reflection) return 300000;
   const {stock,lens} = filmDevice(id);
-  const target = 190000/stock.params.iso * (id === 'prime1000' || id.startsWith('imax_') ? (lens.fRange![0]!/1.8)**2 : 1);
+  // Scaled from the f/1.8 standard lens at full aperture.
+  const target = 190000/stock.params.iso * (lens.fRange![0]!/1.8)**2;
   let lo = 1, hi = 360000;
   for (let i=0;i<24;i++) {
     const mid = (lo+hi)/2;

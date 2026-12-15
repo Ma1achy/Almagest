@@ -371,8 +371,6 @@ export interface ObsState {
   filmSkyMag?: number;
   filmTemperatureC?: number;
   filmDevelopmentMin?: number;
-  /** Compatible camera body for the film stock (data/parts/cameras.json id). */
-  filmBody?: string;
   /** Light-leak strength multiplier on the body's data; 0 = sealed. */
   filmLeak?: number;
   /** Light-leak style override (film/instant.ts leakFamilies). */

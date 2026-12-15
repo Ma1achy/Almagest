@@ -4,6 +4,7 @@ import { imaxFilms } from '../../data/devices/imax';
 import {hardware} from './hardware';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
+import { filmName } from '../photometric/film/rig';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
 import { SURVEY_PRESETS } from '../photometric/spectra';
 import { instrumentFor } from '../rosse-core/camera-state';
@@ -61,7 +62,7 @@ export interface Graph {device:Device; nodes:Part[]}
 // Keep the inactive propagation part available for reconnecting.
 export function graph(device:Device, direct=false): Graph {
   const nodes=parts('film' in device,direct,'press' in device && device.press);
-  if ('film' in device && device.film.startsWith('imax_')) {
+  if ('film' in device && filmDevice(device.film).cine) {
     nodes.find(n=>n.id==='Optics')!.controls.unshift('imaxLens');
     nodes.find(n=>n.id==='Exposure')!.controls.push('incidentLux','cineFrame');
   } else if ('survey' in device && (device.instrument==='alexa65' || (!device.instrument && device.survey==='alexa65_rgb'))) {
@@ -127,7 +128,7 @@ export function currentGraph(o:ObsState):Graph {
     const device=library.find(d=>'film' in d && d.film===stock);
     const alternative=imaxFilms.find(d=>d.film.slice(0,-2)===stock.slice(0,-2));
     if (alternative) return graph({...alternative,film:stock},o.directRadiance);
-    return graph(device ?? {name:stock.replaceAll('_',' '),film:stock},o.directRadiance);
+    return graph(device ?? {name:filmName(stock),film:stock},o.directRadiance);
   }
   const camera=instrumentFor(o);
   const survey=o.surveyPreset;
@@ -198,7 +199,7 @@ export function compile(g:Graph) {
       }
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
-        exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:d.film.startsWith('imax_')?'spot':undefined,filmTracking:true,
+        exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:filmDevice(d.film).cine?'spot':undefined,filmTracking:true,
         filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
     } else {
       o.filmDevice=undefined;

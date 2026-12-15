@@ -656,6 +656,7 @@ export class RenderResources {
 
   dispose() {
     this.film?.destroy();
+    this.previewFilm?.destroy();
     this.stellarContinuum?.destroy();
     this.prefetch?.stop();
     this.builder?.terminate();
@@ -1732,6 +1733,47 @@ export class RenderResources {
   }
 
   // Sample rows on demand so a thumbnail never maps a full film frame.
+  private previewFilm?: FilmPass;
+  private previewFormat?: GPUTextureFormat;
+  // An sRGB thumbnail of this view through another film rig. A separate
+  // small film pass keeps the viewer's meter state; the next viewer frame
+  // restores its own LUT and viewport buffers.
+  async renderFilmPreview(params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState) {
+    const dev = this.device;
+    if (!dev || !obs.filmDevice || obs.filmDevice === 'telescope') throw Error('No film preview');
+    const width = Math.max(64, Math.floor(camera.width)), height = Math.max(64, Math.floor(camera.height));
+    const row = Math.ceil(width*4/256)*256;
+    const texture = dev.createTexture({size:[width,height], format:'rgba8unorm',
+      usage:GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC});
+    const buffer = dev.createBuffer({size:row*height, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
+    const t0 = performance.now();
+    let cpuMs = 0;
+    try {
+      const main = this.film;
+      this.film = this.previewFilm;
+      this.previewFormat = 'rgba8unorm';
+      try {
+        const {enc} = this.encodeSingleDisplayFrame(params, {...camera, width, height}, obs, texture.createView(), false, false, false);
+        enc.copyTextureToBuffer({texture}, {buffer, bytesPerRow:row}, [width, height]);
+        dev.queue.submit([enc.finish()]);
+        cpuMs = performance.now() - t0;
+      } finally {
+        this.previewFilm = this.film;
+        this.film = main;
+        this.previewFormat = undefined;
+      }
+      await this.lease!.map(buffer);
+      this.lease!.check();
+      const src = new Uint8Array(buffer.getMappedRange());
+      const pixels = new Uint8ClampedArray(width*height*4);
+      for (let y = 0; y < height; y++) pixels.set(src.subarray(y*row, y*row + width*4), y*width*4);
+      return {width, height, pixels, cpuMs};
+    } finally {
+      buffer.destroy();
+      texture.destroy();
+    }
+  }
+
   async readFilmTap() {
     const f=this.film, dev=this.device;
     if (!f || !dev) throw Error('No film exposure');
@@ -2159,7 +2201,7 @@ export class RenderResources {
     const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
       ? obs.filmDevice : undefined;
     if (film) {
-      camera = filmCamera(camera,film,obs.filmCrop,obs.filmBody,obs.filmPresentation);
+      camera = filmCamera(camera,film,obs.filmCrop,obs.filmPresentation);
       obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
         cameraPreset:'ideal_space',exposureProgram:undefined,apertureDiameterM:undefined,
         exposureTimeSec:obs.filmSeconds ?? 1/60,
@@ -2330,19 +2372,20 @@ export class RenderResources {
     if (film) {
       ctx.runAutoExposure = false;
       tsMask = filmSceneGraph.execute(enc,ctx);
-      if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== this.format) {
+      const format = this.previewFormat ?? this.format;
+      if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== format) {
         this.film?.destroy();
-        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,this.format,this.lease));
+        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,format,this.lease));
       }
       this.film.encode(enc,ctx.telescope.scene,targetView,{
-        id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3', perPixelFlux:true,
+        id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
         program: obs.filmProgram, index: obs.filmIndex, metering: obs.filmMeter,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
-        body: obs.filmBody, leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears,
+        leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears,
         spread: obs.filmSpread, presentation: obs.filmPresentation, frameEdition: obs.filmFrameEdition,
         crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed,
       });

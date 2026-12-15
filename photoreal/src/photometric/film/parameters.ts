@@ -22,8 +22,6 @@ export interface FilmFrame {
   frame: number;
   temperatureC?: number;
   developmentMin?: number;
-  /** Compatible body id (cameras.json) to load the stock into. */
-  body?: string;
   /** Light-leak strength multiplier on the body's data; 0 = sealed. */
   leak?: number;
   /** Leak geometry family override (film/instant.ts leakFamilies). */
@@ -110,7 +108,7 @@ const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
 
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
-  const {lens,body,stock,reflection,mono,reader} = filmDevice(frame.id,frame.body);
+  const {lens,body,stock,reflection,mono,reader,cine,print} = filmDevice(frame.id);
   const {params:p} = stock;
   // Inscribe the viewport in the film gate. Overscan would extend
   // the SX-70 fluid-trap gradient beyond the physical edge of the print.
@@ -121,7 +119,6 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
-  const cine = frame.id.startsWith('imax_');
   const f = cine ? Math.max(lo,Math.min(hi,frame.fNumber)) : lo === hi ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
@@ -213,7 +210,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   }
   put(465,0,correction);
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
-  if (!reflection && !mono) configureReader(data,stock,frame.id==='cinestill_print');
+  if (!reflection && !mono) configureReader(data,stock,print);
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
   // Reject subnormal divisors and log arguments too. GPUs can flush
   // them to zero even when JS considers the original double positive.
