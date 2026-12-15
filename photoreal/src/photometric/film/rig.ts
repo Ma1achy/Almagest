@@ -96,7 +96,8 @@ export function catalogue(): Item[] {
     return slot === 'stock' ? [stockItem(part as Medium)] : [hardwareItem(slot, part as Hardware)];
   });
 }
-export const item = (slot: Slot, id: string) => catalogue().find(i => i.slot === slot && i.id === id)!;
+let byId: Map<string, Item> | undefined;
+export const item = (slot: Slot, id: string) => (byId ??= new Map(catalogue().map(i => [i.slot + ':' + i.id, i]))).get(slot + ':' + id)!;
 
 export function rigOf(id: FilmId): Rig {
   const doc = presetDocuments.find(d => d.id === id);
@@ -119,19 +120,22 @@ export function rigName(rig: Rig) {
 
 const list = (names: string[]) => names.length < 3 ? names.join(' or ') : names.slice(0, -1).join(', ') + ' or ' + names.at(-1);
 
+const clash = (lens: Item, body: Item) => lens.mount !== 'any' && body.mount !== 'any' && lens.mount !== body.mount;
+const fits = (stock: Item, body: Item) => stock.formats!.filter(f => body.formats!.includes(f));
+
 // Physical fit first: mount, film format, then the processing route.
 export function rules(rig: Rig): Issue[] {
   const lens = item('lens', rig.lens), body = item('body', rig.body), stock = item('stock', rig.stock), reader = item('reader', rig.reader);
   if (!lens || !body || !stock || !reader) return slots.filter(s => !item(s, rig[s])).map(slot => ({slot, message: 'This part is not in the library.'}));
   const issues: Issue[] = [];
-  if (lens.mount !== 'any' && body.mount !== 'any' && lens.mount !== body.mount) {
+  if (clash(lens, body)) {
     const own = catalogue().filter(i => i.slot === 'lens' && i.mount === body.mount).map(i => i.name);
     const home = catalogue().find(i => i.slot === 'body' && i.mount === lens.mount && meta('body', i.id).fixed);
     issues.push({slot: 'lens', message: meta('body', rig.body).fixed ? `The ${body.name} has a built-in ${list(own)}.` :
       home ? `The ${lens.name} is built into the ${home.name} and cannot be removed.` :
       `${lens.name} has ${article(lens.mount!)} ${lens.mount} mount; the ${body.name} takes ${body.mount} lenses${own.length ? ' such as the ' + own[0] : ''}.`});
   }
-  const formats = stock.formats!.filter(f => body.formats!.includes(f));
+  const formats = fits(stock, body);
   if (!formats.length) {
     const takes = catalogue().filter(i => i.slot === 'stock' && i.formats!.some(f => body.formats!.includes(f)));
     const kinds = [...new Set(takes.map(i => i.name.replace(/ ·.*$/, '')))].slice(0, 3);
@@ -206,9 +210,18 @@ export function nearest(rig: Rig, keep: Slot): Rig | undefined {
     return c;
   };
   const candidates: [number, Rig][] = [];
-  for (const lens of options('lens')) for (const body of options('body')) for (const stock of options('stock')) for (const reader of options('reader')) {
-    const r = {lens, body, stock, reader};
-    if (!rules(r).some(i => !i.note)) candidates.push([cost(r), r]);
+  // Skip mount and format clashes before building the remaining stages.
+  for (const lens of options('lens')) for (const body of options('body')) {
+    const L = item('lens', lens), B = item('body', body);
+    if (L && B && clash(L, B)) continue;
+    for (const stock of options('stock')) {
+      const S = item('stock', stock);
+      if (S && B && !fits(S, B).length) continue;
+      for (const reader of options('reader')) {
+        const r = {lens, body, stock, reader};
+        if (!rules(r).some(i => !i.note)) candidates.push([cost(r), r]);
+      }
+    }
   }
   candidates.sort((a, b) => a[0] - b[0]);
   return candidates.find(([c, r]) => c > 0 && valid(r))?.[1];
