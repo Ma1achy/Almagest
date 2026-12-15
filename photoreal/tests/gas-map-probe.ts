@@ -2,7 +2,7 @@ import { PRESETS } from '../src/photometric/generated/config';
 import { findScenario } from '../src/photometric/presets';
 import { buildGalaxyStructureContext } from '../src/photometric/subsystems/galaxy-field';
 import { buildGasMaps } from '../src/photometric/physics/dust/gas-maps';
-import { createGasMapBuilder } from '../src/photometric/physics/dust/gas-compute';
+import { createGasMapProducer } from '../src/photometric/physics/dust/gas-compute';
 
 // Relative L1 error separately for every channel. H-alpha alone would
 // otherwise dominate the auxiliary plane by ~40 orders of magnitude.
@@ -32,9 +32,21 @@ export async function measure() {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) throw new Error('No WebGPU adapter');
   const device = await adapter.requestDevice();
+  const initial = buildGalaxyStructureContext(PRESETS.spiral);
   const start = performance.now();
-  const build = await createGasMapBuilder(device);
+  const producer = createGasMapProducer(device);
+  const preview = producer.preview(initial.gas!, initial);
+  await device.queue.onSubmittedWorkDone();
+  const previewMs = performance.now() - start;
+  const build = await producer.ready;
   const compileMs = performance.now() - start;
+  const settled = build(initial.gas!, initial);
+  await device.queue.onSubmittedWorkDone();
+  const settledMs = performance.now() - start;
+  settled.destroy();
+  const reference = buildGasMaps(initial.gas!, initial, 64, 64);
+  const previewError = Math.max(await compare(device, preview.map, reference.map), await compare(device, preview.aux, reference.aux));
+  preview.destroy();
   const rows = [];
   for (const [name, params] of [
     ['spiral', PRESETS.spiral], ['MW', findScenario('milky_way')!.params],
@@ -44,7 +56,7 @@ export async function measure() {
     for (const n of [64, 512]) {
       device.pushErrorScope('validation');
       const t = performance.now();
-      const gpu = build(gas, ctx, n);
+      const gpu = n === 64 ? producer.preview(gas, ctx) : build(gas, ctx, n);
       const submitMs = performance.now() - t;
       await device.queue.onSubmittedWorkDone();
       const readyMs = performance.now() - t;
@@ -53,11 +65,11 @@ export async function measure() {
       const t0 = performance.now();
       const cpu = buildGasMaps(gas, ctx, n, n);
       const cpuMs = performance.now() - t0;
-      rows.push({ name, n, compileMs, submitMs, readyMs, cpuMs,
+      rows.push({ name, n, submitMs, readyMs, cpuMs,
         mapError: await compare(device, gpu.map, cpu.map), auxError: await compare(device, gpu.aux, cpu.aux) });
       gpu.destroy();
     }
   }
   device.destroy();
-  return rows;
+  return { previewMs, compileMs, settledMs, previewError, rows };
 }

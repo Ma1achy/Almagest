@@ -6,7 +6,7 @@ import { armPatterns, barFront, barSense, ringParameters, type AnalyticDiscGas }
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
 import { ringSpurData, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
-import { GAS_MAP_R, prepareGasMaps } from './gas-maps';
+import { buildGasMaps, GAS_MAP_R, prepareGasMaps } from './gas-maps';
 
 const turn = Math.PI * 2;
 
@@ -74,6 +74,49 @@ export interface GasTextures {
   destroy(): void;
 }
 
+function upload(device: GPUDevice, values: Float32Array, usage = GPUBufferUsage.STORAGE) {
+  const buffer = device.createBuffer({ size: values.byteLength, usage, mappedAtCreation: true });
+  new Float32Array(buffer.getMappedRange()).set(values);
+  buffer.unmap();
+  return buffer;
+}
+
+function outputs(device: GPUDevice, n: number, params: Float32Array, clouds: Float32Array): GasTextures {
+  const texture = () => device.createTexture({ size: [n, n], format: 'rgba32float',
+    usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING |
+      GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
+  const map = texture(), aux = texture();
+  const uniform = upload(device, params, GPUBufferUsage.UNIFORM), catalogue = upload(device, clouds);
+  return { map, aux, params: uniform, clouds: catalogue,
+    destroy() { map.destroy(); aux.destroy(); uniform.destroy(); catalogue.destroy(); } };
+}
+
+/** Per-device entry point. Call preview synchronously on edits. Await
+ * ready once before building the settled map for the latest edit. The
+ * caller owns each returned texture pair and destroys it on replacement.
+ * The CPU twin covers only the interval before pipeline compilation. */
+export function createGasMapProducer(device: GPUDevice) {
+  let compiled: Awaited<ReturnType<typeof createGasMapBuilder>> | undefined;
+  // Allow a synchronous first preview to enter the device queue first.
+  const ready = Promise.resolve().then(() => createGasMapBuilder(device)).then(build => compiled = build);
+  function preview(gas: AnalyticDiscGas, ctx = gas.frame) {
+    const n = 64;
+    if (compiled) return compiled(gas, ctx, n);
+    const cpu = buildGasMaps(gas, ctx, n, n);
+    const result = outputs(device, n, cpu.params, cpu.clouds);
+    const pixels = new Float32Array(n * n * 4);
+    for (const key of ['map', 'aux'] as const) {
+      // CPU [radius][azimuth] -> texture x=radius, y=azimuth.
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        for (let c = 0; c < 4; c++) pixels[4 * (j*n+i) + c] = cpu[key][4 * (i*n+j) + c]!;
+      }
+      device.queue.writeTexture({ texture: result[key] }, pixels, { bytesPerRow: n*16 }, [n, n]);
+    }
+    return result;
+  }
+  return { preview, ready };
+}
+
 /** Create once per device during renderer initialisation. Build at 64
  * during an edit, then 512 once settled. Queue order makes the returned
  * textures immediately bindable by subsequent march commands. */
@@ -86,18 +129,9 @@ export async function createGasMapBuilder(device: GPUDevice) {
   return (gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R): GasTextures => {
     if (!Number.isInteger(n) || n < 2 || n > 512 || (n & (n - 1))) throw new RangeError('Expected power of two, 2..512');
     const { data, list, params, clouds, count } = descriptors(gas, ctx, n);
-    const upload = (values: Float32Array, usage = GPUBufferUsage.STORAGE) => {
-      const buffer = device.createBuffer({ size: values.byteLength, usage, mappedAtCreation: true });
-      new Float32Array(buffer.getMappedRange()).set(values);
-      buffer.unmap();
-      return buffer;
-    };
-    const rows = upload(data), sparse = upload(list);
+    const rows = upload(device, data), sparse = upload(device, list);
     const weights = device.createBuffer({ size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE });
-    const texture = () => device.createTexture({ size: [n, n], format: 'rgba32float',
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
-    const map = texture(), aux = texture();
-    const uniform = upload(params, GPUBufferUsage.UNIFORM), catalogue = upload(clouds);
+    const result = outputs(device, n, params, clouds);
     const encoder = device.createCommandEncoder();
     const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[], x: number, y: number) => {
       const pass = encoder.beginComputePass();
@@ -109,10 +143,9 @@ export async function createGasMapBuilder(device: GPUDevice) {
     const common = [{ binding: 0, resource: { buffer: rows } }, { binding: 2, resource: { buffer: weights } }];
     dispatch(rings, [...common, { binding: 1, resource: { buffer: sparse } }], n, count);
     dispatch(finish, [...common, { binding: 1, resource: { buffer: sparse } },
-      { binding: 3, resource: map.createView() }, { binding: 4, resource: aux.createView() }], Math.ceil(n / 8), Math.ceil(n / 8));
+      { binding: 3, resource: result.map.createView() }, { binding: 4, resource: result.aux.createView() }], Math.ceil(n / 8), Math.ceil(n / 8));
     device.queue.submit([encoder.finish()]);
     rows.destroy(); sparse.destroy(); weights.destroy();
-    return { map, aux, params: uniform, clouds: catalogue,
-      destroy() { map.destroy(); aux.destroy(); uniform.destroy(); catalogue.destroy(); } };
+    return result;
   };
 }
