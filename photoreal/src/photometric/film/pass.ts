@@ -1,5 +1,6 @@
 import type { Lease } from '../gpu/context';
-import { grainTexture } from './device';
+import {HalationPass} from './halation-pass';
+import { filmDevice, grainTexture } from './device';
 import source from '../../shaders/photometric/film.wgsl?raw';
 import { filmParameters, type FilmFrame } from './parameters';
 
@@ -8,7 +9,6 @@ import { filmParameters, type FilmFrame } from './parameters';
 const bindings = {
   meter: [0,1,3], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
   veil_x: [0,1,2,3], veil_y: [0,1,2,3],
-  scatter_x: [0,1,2,3], scatter_y: [0,1,2,3],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1,3],
@@ -23,6 +23,7 @@ export class FilmPass {
   readonly density: GPUBuffer;
   readonly scratch: GPUBuffer;
   private grain: GPUBuffer;
+  private transport: HalationPass;
   private rows: GPUBuffer;
   readonly stride: number;
 
@@ -40,6 +41,7 @@ export class FilmPass {
     this.density = allocate();
     this.scratch = allocate();
     this.rows = allocate();
+    this.transport=new HalationPass(device);
     const module = device.createShaderModule({code:source,label:'Film camera'});
     for (const entryPoint of Object.keys(bindings)) {
       if (entryPoint !== 'scan') this.pipelines.set(entryPoint as Kernel,
@@ -80,6 +82,7 @@ export class FilmPass {
   }
 
   destroy() {
+    this.transport.destroy();
     for (const buffer of [this.parameters,this.meter,this.density,this.scratch,this.rows,this.grain]) buffer.destroy();
   }
 
@@ -91,9 +94,13 @@ export class FilmPass {
     this.lastTracking=frame.tracking;
     this.lastStock=frame.automatic ? frame.id : undefined;
     this.lastMeterTime=now;
-    this.device.queue.writeBuffer(this.parameters,0,params);
+
     const a = this.density, b = this.scratch;
-    enc.copyTextureToBuffer({texture:scene},{buffer:a,bytesPerRow:this.stride*16},[this.width,this.height]);
+    const {stock,reflection}=filmDevice(frame.id);
+    if (!reflection) this.transport.configure(stock,params,a,b,frame.spectra,frame.lineNm);
+    this.device.queue.writeBuffer(this.parameters,0,params);
+    const input=reflection ? a : b;
+    enc.copyTextureToBuffer({texture:scene},{buffer:input,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
       const resources = [this.parameters,input,output,this.meter,this.rows,this.grain];
@@ -109,18 +116,15 @@ export class FilmPass {
       else if (name === 'prefix_rows' || name === 'prefix_flux') pass.dispatchWorkgroups(Math.ceil(this.height/64));
       else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
     };
-    run('meter',a);
-    if (!frame.tracking) run('prefix_flux',a,this.rows);
-    run('project',a,b);
+    run('meter',input);
+    if (!frame.tracking) run('prefix_flux',input,this.rows);
+    run('project',input,reflection ? b : a);
+    if (!reflection) this.transport.encode(pass,this.meter);
     run('veil_x',b,this.rows);
     run('lens_x',b,a);
     run('lens_y',a,b);
     run('veil_y',this.rows,b);
-    // Keep b sharp for direct exposure. Only the reflected paths
-    // sample the irradiated source, via its horizontal integrals.
-    run('scatter_x',b,this.rows);
-    run('scatter_y',this.rows,a);
-    run('prefix_rows',a,this.rows);
+    run('prefix_rows',b,this.rows);
     run('negative',b,a);
     if (params[40]) {
       run('dye_x',a,b);

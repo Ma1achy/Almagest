@@ -31,13 +31,14 @@ fn falloff(pos: vec2f, f: f32) -> f32 {
 fn validFlux(value: vec3f) -> bool {
   return all((bitcast<vec3u>(value) & vec3u(0x7fffffffu)) < vec3u(0x7f800000u));
 }
-fn radiance(p: vec2i) -> vec3f {
+fn radiance(p: vec2i) -> vec4f {
   let flux = src[idx(p)].rgb;
-  if (!validFlux(flux)) { return vec3f(0); }
+  if (!validFlux(flux)) { return vec4f(0); }
   let slope = um(p)/cfg[1].z;
   let sec2 = 1.0+dot(slope,slope);
   let factor = select(1.,sec2*sqrt(sec2),cfg[14].z>0.);
-  return clamp(flux,vec3f(0),vec3f(1e30/max(1.,cfg[1].x)))*factor;
+  let line = select(0.,src[idx(p)].w,cfg[14].z>0.);
+  return clamp(vec4f(flux,line),vec4f(0),vec4f(1e30/max(1.,cfg[1].x)))*factor;
 }
 
 fn meterAperture(stops: f32) -> f32 {
@@ -62,7 +63,9 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       if (cfg[470].x==1.0) { weight = 1.0; }
       if (cfg[470].x==2.0) { weight = exp(-dot(d,d)/0.005); }
       let w = weight*falloff(um(p),cfg[3].x);
-      let light = radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb;
+      let v = radiance(p).rgb;
+      let records = vec3f(dot(cfg[1021].xyz,v),dot(cfg[1022].xyz,v),dot(cfg[1023].xyz,v));
+      let light = select(records,v,cfg[10].x>0.)*cfg[1].x+cfg[1].y*cfg[15].rgb;
       let lum = dot(light,vec3f(0.21,0.72,0.07));
       let peak = max(light.r,max(light.g,light.b));
       acc += vec3f(w*select(lum,log2(max(1e-15,lum)),cfg[470].x==1.),w,w*peak*peak);
@@ -157,25 +160,25 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
 fn prefix(gid: vec3u, flux: bool) {
   let y = i32(gid.x);
   if (y>=size().y) { return; }
-  var total = vec3f(0);
+  var total = vec4f(0);
   for (var x=0; x<size().x; x++) {
     let i = idx(vec2i(x,y));
     if (flux) { total += radiance(vec2i(x,y)); }
-    else { total += src[i].rgb; }
-    dst[i] = vec4f(total,1);
+    else { total += src[i]; }
+    dst[i] = total;
   }
 }
 @compute @workgroup_size(64)
 fn prefix_flux(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,true); }
 @compute @workgroup_size(64)
 fn prefix_rows(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,false); }
-fn integral(x: f32,y: i32) -> vec3f {
+fn integral(x: f32,y: i32) -> vec4f {
   let u = clamp(x,0.0,cfg[0].x);
   let i = i32(u);
-  let a = select(vec3f(0),rows[idx(vec2i(i-1,y))].rgb,i>0);
-  return mix(a,rows[idx(vec2i(i,y))].rgb,fract(u));
+  let a = select(vec4f(0),rows[idx(vec2i(i-1,y))],i>0);
+  return mix(a,rows[idx(vec2i(i,y))],fract(u));
 }
-fn chord(x: f32,y: i32,r: f32) -> vec3f {
+fn chord(x: f32,y: i32,r: f32) -> vec4f {
   return integral(x+r,y)-integral(x-r,y);
 }
 fn extendedChord(x: f32,y: i32,r: f32) -> vec3f {
@@ -183,7 +186,7 @@ fn extendedChord(x: f32,y: i32,r: f32) -> vec3f {
   // Renormalising a clipped chord would overweight sources near
   // the border, particularly in the outer reflection lobes.
   let width = cfg[0].x;
-  var sum = chord(x,y,r);
+  var sum = chord(x,y,r).rgb;
   if (x<r) {
     sum += min(2.0*r,r-x)*rows[idx(vec2i(0,y))].rgb;
   }
@@ -206,8 +209,8 @@ fn project(@builtin(global_invocation_id) gid: vec3u) {
     let x = f32(p.x)+0.5;
     colour = chord(x,p.y,0.5*max(1.0,drift))/max(1.0,drift);
   }
-  let e = (colour*cfg[1].x+cfg[1].y*cfg[15].rgb)*falloff(um(p),exposure.x);
-  dst[idx(p)] = vec4f(e,1);
+  let e = (colour*cfg[1].x+cfg[1].y*vec4f(cfg[15].rgb,0))*falloff(um(p),exposure.x);
+  dst[idx(p)] = e;
 }
 
 // Gaussian equivalent of the Airy core (FWHM 1.03 λN), defocus disc
@@ -266,7 +269,7 @@ fn veil_y(@builtin(global_invocation_id) g: vec3u) {
   let fan = mix(blur(p+vec2i(x,0),vec2i(0,1),sigma,vec3f(-tail.y)),
                 blur(p+vec2i(x+1,0),vec2i(0,1),sigma,vec3f(-tail.y)),fract(-tail.x));
   let diffuse = mix(blur(p,vec2i(0,1),sigma,vec3f(0)),fan,0.45);
-  dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.212),1);
+  dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.212),dst[idx(p)].w);
 }
 fn lens(p: vec2i, axis: vec2i) {
   if (any(p>=size())) { return; }
@@ -279,95 +282,24 @@ fn lens(p: vec2i, axis: vec2i) {
   let focus = h2/(4.0*exposure.x*cfg[0].z);
   let variance = mix(65.0*65.0,145.0*145.0,radial*radial/max(h2,1e-8));
   let sigma = sqrt(spread()*spread()+focus*focus*variance);
-  dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(shift,0,-shift)),1);
+  dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(shift,0,-shift)),src[idx(p)].w);
 }
 @compute @workgroup_size(8,8)
 fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0)); }
 @compute @workgroup_size(8,8)
 fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)); }
 
-// Irradiation and angular dispersion on the return legs. Apply to
-// individual layers before integrating the displaced source.
-fn scatter(p: vec2i, axis: vec2i) {
-  if (any(p>=size())) { return; }
-  // Uniform circular cone: one-axis RMS slope = 1/(4N). Add
-  // independent support gauge spread (2% RMS) and wavelength-dependent
-  // forward scattering. Retain the previous optical veil for no support.
-  let travel = cfg[467].x/cfg[467].y;
-  let cone = travel/(4.0*exposure.x);
-  let gauge = 0.02*cfg[8].w;
-  // When the long paths are in the exponential skirt, only the
-  // narrow residual spread belongs in the prefilter.
-  let dispersion = select(1.0,cfg[1013].y,cfg[1013].y>0.0);
-  let scatterUm = dispersion*vec3f(78,84,91)*sqrt(travel/172.0);
-  let width = sqrt(scatterUm*scatterUm+cone*cone+gauge*gauge);
-  let sigma = select(vec3f(85),width,travel>0.0)/cfg[0].z;
-  dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
-}
-@compute @workgroup_size(8,8)
-fn scatter_x(@builtin(global_invocation_id) g: vec3u) { scatter(vec2i(g.xy),vec2i(1,0)); }
-@compute @workgroup_size(8,8)
-fn scatter_y(@builtin(global_invocation_id) g: vec3u) { scatter(vec2i(g.xy),vec2i(0,1)); }
-
-// Integrate a projected annulus against row prefixes. The critical
-// angle itself is invariant. Approximate the scattered lobe around it
-// by projecting a tilted circular bundle onto the flat support. For
-// A = I + slope slope^T, a horizontal slice of the ellipse has centre
-// Axy/Ayy * y and half-width sqrt(det(A)/Ayy)*sqrt(r²-y²/Ayy).
-fn annulus(centre: vec2f, slope: vec2f, radius: f32, inner: f32) -> vec3f {
+// Optical glare and pupil only. Integrate circular chords on row prefixes.
+fn disc(p: vec2i, radius: f32) -> vec3f {
   let r = max(radius,0.85);
-  let yy = 1.0+slope.y*slope.y;
-  let shear = slope.x*slope.y/yy;
-  let scale = sqrt((1.0+dot(slope,slope))/yy);
-  let extent = r*sqrt(yy);
   var acc = vec3f(0);
   var area = 0.0;
-  for (var j=i32(ceil(centre.y-extent)); j<=i32(floor(centre.y+extent)); j++) {
-    let dy = f32(j)-centre.y;
-    let y = dy/extent;
-    let x = centre.x+0.5+shear*dy;
-    let hi = scale*r*sqrt(max(0.0,1.0-y*y));
-    let lo = scale*r*sqrt(max(0.0,inner*inner-y*y));
-    acc += extendedChord(x,j,hi)-extendedChord(x,j,lo);
-    area += 2.0*(hi-lo);
+  for (var j= -i32(r); j<=i32(r); j++) {
+    let dx = sqrt(max(0.,r*r-f32(j*j)));
+    acc += extendedChord(f32(p.x)+.5,p.y+j,dx);
+    area += 2.*dx;
   }
   return max(vec3f(0),acc/max(area,1e-6));
-}
-
-fn supportReturn(p: vec2i, r: f32) -> vec4f {
-  let slope = um(p)/cfg[1].z;
-  let n = cfg[467].y;
-  // Snell in tangent coordinates. Direct rays stay below critical.
-  // Scatter redistributes them, retaining less directional memory
-  // on longer paths. Different centroids give the halo its skew.
-  // Per-stock lobes (cfg 1008..1012): weight, outer radius in units of
-  // the critical radius, inner/outer ratio and directional memory.
-  let drift = cfg[467].x/cfg[0].z*slope/sqrt(n*n+(n*n-1.0)*dot(slope,slope));
-  let pos = vec2f(p);
-  var back = vec3f(0);
-  var fill = vec3f(0);
-  var memory = 0.0;
-  for (var i=0; i<5; i++) {
-    let lobe = cfg[1008+i];
-    if (lobe.x<=0.0) { continue; }
-    back += lobe.x*annulus(pos-lobe.w*drift,slope,r*lobe.y,lobe.z);
-    memory += lobe.x*lobe.w;
-  }
-  fill = annulus(pos-drift,slope,r,0.0);
-  // Bare pressure plate: diffuse subcritical return within the escape
-  // cone. Repartition the model total. A divergent chief-ray field
-  // dilutes flux by the inverse area magnification. Use the first-order
-  // Jacobian averaged over paths (the drift fractions above).
-  let plate = cfg[1013].x*cfg[467].z;
-  memory = mix(memory,1.0,plate);
-  let scale = 1.0+memory*cfg[467].x/(cfg[1].z*n);
-  // Apply the same geometric dilution to the local subtraction and
-  // the returning flux. A constant field then has zero net transfer.
-  return vec4f(mix(back,fill,plate),1.0/(scale*scale));
-}
-
-fn disc(p: vec2i, radius: f32) -> vec3f {
-  return annulus(vec2f(p),vec2f(0),radius,0.0);
 }
 
 // Intersect the current horizontal pupil interval with a circular rim.
@@ -409,7 +341,7 @@ fn pupil(p: vec2i, f: f32) -> vec3f {
     span = clipRim(span,y,field*(4.731/1.618),9.575/1.618);
     if (span.y>span.x) {
       let edges = centre.x+0.5+radius*span;
-      sum += integral(edges.y,j)-integral(edges.x,j);
+      sum += (integral(edges.y,j)-integral(edges.x,j)).rgb;
     }
   }
   // Unclipped area retains vignetting. The Jacobian preserves point flux.
@@ -506,34 +438,18 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
   if (any(p>=size())) { return; }
   let pitch = cfg[0].z;
-  let r = cfg[8].w/pitch;
   let f = exposure.x;
   let t = exposure.y;
   var e = wings(p,src[idx(p)].rgb,f);
   let ghost = pupil(p,f)*cfg[10].z*cfg[469].rgb;
-  // King (1971, PASP 83, 199): about 5% in three decades of
-  // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
-  // around the core with unit-mass discs, conserving the rest locally.
-  let wing = 233.0/pitch; // optical fit in microns independent of support
-  let near = disc(p,wing*.5);
-  let critical = disc(p,wing);
-  let far = disc(p,wing*2.0);
-  let outer = disc(p,wing*4.0);
-  e = e*0.98+0.005*(near+critical+far+outer)+ghost;
-  var returnRed = 0.0;
-  if (cfg[8].x>0.0) {
-    let support = supportReturn(p,r);
-    let back = support.rgb;
-    // e' = (I+M)^-1 e + (I+M)^-1 M back (rows in cfg 1014..1019).
-    let ret = vec3f(dot(cfg[1017].xyz,back),dot(cfg[1018].xyz,back),dot(cfg[1019].xyz,back));
-    returnRed = ret.r*support.w;
-    let direct = vec3f(dot(cfg[1014].xyz,e),dot(cfg[1015].xyz,e),dot(cfg[1016].xyz,e));
-    // Inverting the uniform-field calibration can subtract more than
-    // a weak layer contains at the centre of a narrow-band light. Keep
-    // its direct (single-layer) share. This bound is inactive on flats.
-    let local = e/(vec3f(1)+cfg[8].rgb);
-    e = max(local,mix(e,direct+ret,support.w));
+  // Transmission film already includes continuous optical glare in the
+  // multiscale pass. Instant cameras bypass that pass entirely.
+  if (cfg[10].x>0.) {
+    let wing = 233.0/pitch;
+    e = e*.98+.005*(disc(p,wing*.5)+disc(p,wing)+disc(p,wing*2.)+disc(p,wing*4.));
   }
+  e += ghost;
+  let returnRed=src[idx(p)].w;
   var effectiveEV = cfg[14].y;
   var failure = cfg[12].rgb;
   if (cfg[2].z>0.) {

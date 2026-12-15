@@ -1,11 +1,15 @@
+import type {Spectrum} from './halation';
 import {cineSeconds} from '../../../data/devices/imax';
 import {configureReader, scanGrey} from './reader';
-import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, haloMatrix, criticalRadiusUm, type FilmId, type Medium } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, type FilmId, type Medium } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
 export interface FilmFrame {
   id: FilmId;
+  // When supplied, scene RGB contains amplitudes of these spectra.
+  spectra?: Spectrum[];
+  lineNm?: number;
   p3?: boolean;
   perPixelFlux?: boolean;
   cdPerUnit: number;
@@ -116,33 +120,6 @@ function coating(n: number) {
   return reflectance.map(r=>r/mean);
 }
 
-function invert3(m: number[][]) {
-  const [[a,b,c],[d,e,f],[g,h,i]] = m as [number[],number[],number[]] as any;
-  const A=e*i-f*h, B=f*g-d*i, C=d*h-e*g, det=a*A+b*B+c*C;
-  return [[A,c*h-b*i,b*f-c*e],[B,a*i-c*g,c*d-a*f],[C,b*g-a*h,a*e-b*d]].map(r=>r.map(v=>v/det));
-}
-
-export const defaultLobes = [[.528,1.18,1/1.18,.78],[.352,1.65,1.18/1.65,.4],[.08,2.7,2/2.7,.25],
-  [.03,1,.75,1],[.01,1,0,1]];
-
-// A narrow peak at the critical radius plus the area integral of
-// exp(-(r-1)/decay) in four contiguous annuli. The median R-G tails
-// on sodium and red signals have e-fold lengths 89 and 168 µm on
-// 127 µm acetate. Scale their midpoint with the critical radius.
-function reflectionLobes() {
-  const decay = .55;
-  const remaining = (r: number) => (r+decay)*Math.exp((1-r)/decay);
-  const edges = [1,1.35,1.85,2.6,4];
-  const mass = remaining(1)-remaining(4);
-  const tail = edges.slice(1).map((outer,i) => {
-    const inner = edges[i]!;
-    const share = (remaining(inner)-remaining(outer))/mass;
-    return [.42*share,outer,inner/outer,[.5,.35,.25,.15][i]!];
-  });
-  return [[.58,1.05,.95/1.05,.78],...tail];
-}
-const ringLobes = reflectionLobes();
-
 const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
 
@@ -192,22 +169,6 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(6,...lens.focusShiftUm!,lens.lateralUm!);
   put(7,...p.mtf50,lens.aberrationUm!);
   const base = stock.base;
-  put(8,...haloReturn(stock),criticalRadiusUm(base));
-  // Support-return lobes: [weight, outer radius / critical radius,
-  // inner/outer, directional memory]. Fitted to lamp profiles; a stock
-  // may override them with measured halation data.
-  const lobes = stock.halation?.lobes ?? (stock.halation?.emulsion ? ringLobes : defaultLobes);
-  lobes.forEach((lobe,i)=>put(1008+i,...lobe));
-  put(1013,stock.halation?.plate ?? .04, lobes === ringLobes ? .3 : 0);
-  // e' = (I+M)^-1 (e + M back): a uniform field (back = e) is unchanged
-  // for any source colour. Rows of A = (I+M)^-1 in 1014..1016, of A M in
-  // 1017..1019 (1020 belongs to the instant stages).
-  const M = haloMatrix(stock);
-  const A = invert3(M.map((row,i)=>row.map((v,j)=>v+(i===j?1:0))));
-  for (let i=0;i<3;i++) {
-    put(1014+i,...A[i]!);
-    put(1017+i,...[0,1,2].map(j=>[0,1,2].reduce((s,k)=>s+A[i]![k]!*M[k]![j]!,0)));
-  }
   // Support travel (µm), index, bare pressure plate and FD field model.
   put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(base?.backing==='none'),+(!cine && lens.focalMm===50));
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.

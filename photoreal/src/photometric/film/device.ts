@@ -17,12 +17,7 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // development in layer j (density per density). Neutral exposures are
   // unchanged, so datasheet (neutral) curves remain exact.
   interimage?: {k: number[][]; source?: string};
-  // Support-return lobes and pressure-plate share (see defaultLobes).
-  // emulsion: fraction of each layer's exposure carried diffusely to the
-  // base and re-absorbed by that layer on return (unbacked); backingOD:
-  // anti-halation density crossed twice. With both, the return is
-  // derived from the base index instead of params.halo.
-  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; cross?: number; greenToRed?: number; order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+  halation?: {order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 export type Hardware = typeof hardware[number];
 export type Stage = {kind:string; part:string};
 export type FilmDocument = {id:string; version:number; stages:Stage[]};
@@ -172,33 +167,6 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
 // Return the radius in µm, the same unit as the sampling pitch.
 export function criticalRadiusUm(base: Medium['base']) {
   return base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0;
-}
-
-// Diffuse light in a base of index n: all of it beyond the critical angle
-// (1 - 1/n² of a Lambertian flux) is totally internally reflected at the
-// back surface; the escaping 1/n² is Fresnel-reflected at normal
-// incidence (R ≈ 4 %). Rem-jet or AH dye is crossed twice.
-export function haloReturn(stock: Medium) {
-  const h = stock.halation;
-  if (!h?.emulsion || !stock.base) return stock.params.halo;
-  const n = stock.base.index, fresnel = ((n-1)/(n+1))**2;
-  const trapped = 1-(1-fresnel)/(n*n);
-  return h.emulsion.map((e,c)=>e*trapped*10**(-2*(h.backingOD?.[c] ?? 0)));
-}
-
-// Per-layer return as a non-negative 3x3 matrix M (row: receiving layer,
-// column: source layer). Returned light is red-filtered by the emulsion
-// above the base, so it also exposes the green layer: halation.cross is
-// that green share of the red return (M_GR = cross*M_RR).
-export function haloMatrix(stock: Medium) {
-  const d = haloReturn(stock);
-  const m = [[d[0]!,0,0],[0,d[1]!,0],[0,0,d[2]!]];
-  // Effective red response to the green band, relative to M_RR.
-  // Narrow cyan LEDs have almost no direct red-layer exposure.
-  m[0]![1] = (stock.halation?.greenToRed ?? 0)*d[0]!;
-  m[1]![0] = (stock.halation?.cross ?? 0)*d[0]!;
-  if (m.flat().some(v => !Number.isFinite(v) || v < 0)) throw Error('Invalid halation return');
-  return m;
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {
