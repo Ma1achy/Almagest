@@ -699,8 +699,8 @@ export class RenderResources {
 
   async build(lease: Lease) {
     const [srgb, p3] = await Promise.all([
-      loadDisplayLut(lease.device, 'srgb', lease),
-      loadDisplayLut(lease.device, 'display-p3', lease),
+      loadDisplayLut(lease.device, 'srgb', lease, false),
+      loadDisplayLut(lease.device, 'display-p3', lease, false),
     ]);
     lease.scope('Graphics initialisation', () => {
       this.displayLuts = {srgb, 'display-p3': p3};
