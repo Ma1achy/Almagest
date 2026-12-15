@@ -1,6 +1,6 @@
 import {cineSeconds} from '../../../data/devices/imax';
 import {configureReader, scanGrey} from './reader';
-import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, type FilmId, type Medium } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, viewExtentMm, type FilmId, type Medium, type Presentation } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -22,32 +22,41 @@ export interface FilmFrame {
   frame: number;
   temperatureC?: number;
   developmentMin?: number;
+  /** Light-leak strength multiplier on the body's data; 0 = sealed. */
+  leak?: number;
+  /** Leak geometry family override (film/instant.ts leakFamilies). */
+  leakStyle?: string;
+  /** Years past expiry of an instant pack. */
+  ageYears?: number;
+  /** Pod-spread artefact strength multiplier; 0 = perfect spread. */
+  spread?: number;
+  /** Show the gate only, the whole print with its border, or the print on a table. */
+  presentation?: Presentation;
+  /** Frame edition (a key of the stock's print.frames, e.g. 'white', 'black'). */
+  frameEdition?: string;
   // Sequence index. Every exposure of a time-lapse or cine run lands on
   // new emulsion with independent grain; 0 or unset leaves a still fixed.
   exposure?: number;
 }
 
-// Illustrative diffusion-transfer kinetics. The published time window
-// constrains maturity, not the individual rate constants or colour shift.
-export function transfer(temperatureC: number, minutes: number, id: string = 'instant') {
-  const relativeRate = Math.exp(38000 / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
-  const time = Math.min(900, minutes*60) * relativeRate;
-  // Time-Zero: separate receiver clearing from diffusion and shutdown.
-  // Layer times estimated from diffusion distance order. Match
-  // first visibility (~10 s), strong colour (60 s), and completion (5 min).
-  if (id === 'time_zero') {
-    const elapsed = Math.max(0,Math.min(300,time)-8);
-    const [c,m,y] = [31,28,25].map(tau=>-Math.expm1(-elapsed/tau));
-    return [c!,m!,y!,Math.exp(-elapsed/15)];
-  }
-  if (id === 'sx70_bw') {
-    const silver = -Math.expm1(-Math.min(time,600)/100);
-    return [silver,silver,silver,Math.exp(-time/60)];
-  }
-  const shift = (temperatureC-21)/8;
-  const fractions = [190,165,145].map((tau,c) =>
-    -Math.expm1(-time/tau) * (1 + (c-1)*.11*shift));
-  return [...fractions,Math.exp(-time/155)];
+// Diffusion-transfer kinetics from the stock's chemistry data. Arrhenius
+// rate (activation J/mol) scales elapsed time. Each dye (or the silver)
+// reaches the receiver after a delay with its own time constant, and the
+// reaction stops at capS effective seconds when the timing layer drops pH.
+// Temperature changes the final yield per channel (tempYield per °C).
+// The opacifier clears after its own delay; drift is the slow post-
+// development shift in the print. Returns [c,m,y transfer, opacity].
+export function transfer(temperatureC: number, minutes: number, id: FilmId = 'instant') {
+  const k = filmDevice(id).stock.instant;
+  if (!k) throw Error('Not an instant medium');
+  const relativeRate = Math.exp(k.activation / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
+  const real = Math.max(0, minutes*60);
+  const time = Math.min(k.capS, real * relativeRate);
+  const settle = k.drift ? -Math.expm1(-real*relativeRate/(k.driftS ?? 3600)) : 0;
+  const fractions = k.tauS.map((tau,c) => -Math.expm1(-Math.max(0,time-k.delayS)/tau) *
+    (1 + k.tempYield[c]!*(temperatureC-21)) * (1 + (k.drift?.[c] ?? 0)*settle));
+  const opacity = k.clearS > 0 ? Math.exp(-Math.max(0,time-k.clearDelayS)/k.clearS) : 0;
+  return [...fractions, opacity];
 }
 
 // Fit to a windowed 35 mm 400T scan (freefilmgrain.org/grain/35mm-400t,
@@ -129,7 +138,10 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const {params:p} = stock;
   // Inscribe the viewport in the film gate. Overscan would extend
   // the SX-70 fluid-trap gradient beyond the physical edge of the print.
-  const pitch = Math.min(body.formatMm![0]! / width, body.formatMm![1]! / height)*1000/frame.crop;
+  const view = viewExtentMm(stock, body.formatMm!, frame.presentation);
+  // A print presentation fits the whole sheet inside the viewport instead.
+  const fit = view === body.formatMm ? Math.min : Math.max;
+  const pitch = fit(view[0]! / width, view[1]! / height)*1000/frame.crop;
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
@@ -158,9 +170,15 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(2,f,seconds,frame.automatic && (!bulb || priority > 1) ? priority : 0,+frame.tracking);
   // The GPU determines t after these uniforms are uploaded. Tabulate
   // reciprocity in log time so Auto never uses a stale manual duration.
+  // Diffusion-transfer temperature: each layer's curve moves along log H
+  // (cold is slower, so denser in the positive), as on the 600 sheet.
+  const chem = stock.instant;
+  const warm = (frame.temperatureC ?? 21)-21;
+  const tempGain = [0,1,2].map(c => chem?.tempShift ? 10**(-chem.tempShift[c]!*warm) : 1);
+  const failure = (t: number) => layerFailure(stock,t).map((g,c)=>g*tempGain[c]!);
   if (frame.automatic) for (let i=0;i<=58;i++) {
     const t=2**(i/2-10);
-    put(471+i,...layerFailure(stock,t),Math.log2(effectiveSeconds(stock,t)));
+    put(471+i,...failure(t),Math.log2(effectiveSeconds(stock,t)));
   }
   put(470,frame.metering==='whole' ? 1 : frame.metering==='spot' ? 2 : 0,
     1, cine ? cineSeconds : 0, Number(cine && stock.times?.at(-1)?.[0]===20));
@@ -189,7 +207,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // the scanner to a fixed grey card, never to the image being scanned.
   const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
   put(11,...density(-5));
-  put(12,...layerFailure(stock,seconds),1/Math.sqrt(frame.stackCount ?? 1));
+  put(12,...failure(seconds),1/Math.sqrt(frame.stackCount ?? 1));
   const reversal = stock.impl === 'photochemical_reversal';
   // Manual exposures use the same log-seconds convention as the Auto table.
   put(14,+reversal,Math.log2(effectiveSeconds(stock,seconds)),Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));
@@ -223,8 +241,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     }
     correction = 10**high*p.iso/(Math.PI/4*body.k!);
   }
-  put(465,Number(stock.id==='time_zero'),correction);
-  if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,stock.id));
+  put(465,0,correction);
+  if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
   if (!reflection && !mono) configureReader(data,stock,print);
   // Per-emulsion scanner balance (film term) on plain negative scans.
   // Lab readers carry their own fitted printer points; the ECP print

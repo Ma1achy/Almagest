@@ -689,6 +689,36 @@
   "fov": 25.3607669836,
   "lut": "a92b4326d82257d0"
  },
+ "instax_mini": {
+  "stock": "instax_mini",
+  "focal": 60,
+  "format": [
+   46,
+   62
+  ],
+  "frames": [
+   "330b2d961b98d491",
+   "cbd1934186c801e4"
+  ],
+  "tracked": 300000,
+  "fov": 26.9463162255,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "instax_wide": {
+  "stock": "instax_wide",
+  "focal": 95,
+  "format": [
+   99,
+   62
+  ],
+  "frames": [
+   "496f78be8893934f",
+   "727ef31806e89604"
+  ],
+  "tracked": 300000,
+  "fov": 36.0764969579,
+  "lut": "c52eb4b64304d286"
+ },
  "kodachrome_25": {
   "stock": "kodachrome_25",
   "focal": 50,
@@ -997,7 +1027,7 @@
    79
   ],
   "frames": [
-   "66ffa6e9dfe1ec9c",
+   "0f944d2e28b10159",
    "e0ee51be65c561af"
   ],
   "tracked": 300000,
@@ -1012,8 +1042,8 @@
    79
   ],
   "frames": [
-   "b4482d54e994a816",
-   "f3ab30da9fbc2d74"
+   "bfd61abd92d9d59b",
+   "ff74d08a538f5ad2"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1273,5 +1303,545 @@
   "tracked": 3800,
   "fov": 25.3607669836,
   "lut": "2882e02ce447bb9c"
+ },
+ "polaroid_600": {
+  "stock": "polaroid_600",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "5fcd9bd4aa68badd",
+   "46e694aa2aac5912"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_779": {
+  "stock": "polaroid_779",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "57fde9cad2933709",
+   "ce9583f3f9d3a9f5"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_spectra": {
+  "stock": "polaroid_spectra",
+  "focal": 125,
+  "format": [
+   92,
+   73
+  ],
+  "frames": [
+   "b35a6ced09d0a183",
+   "46b2bf59819e8c33"
+  ],
+  "tracked": 300000,
+  "fov": 25.9055290268,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_bv_color_600": {
+  "stock": "polaroid_bv_color_600",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "7c5424bff5591e6a",
+   "2e013e21d53c1f86"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_bv_color_itype": {
+  "stock": "polaroid_bv_color_itype",
+  "focal": 102.35,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "9e27113d6497876a",
+   "9c8bbd5e6d8137ea"
+  ],
+  "tracked": 300000,
+  "fov": 27.1221712617,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_bv_color_sx70": {
+  "stock": "polaroid_bv_color_sx70",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "19805b0343dba8f4",
+   "43ab0915879a1e4f"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_go_color": {
+  "stock": "polaroid_go_color",
+  "focal": 51.1,
+  "format": [
+   47,
+   46
+  ],
+  "frames": [
+   "1394a5abbd0af4a3",
+   "5e2052911e905dd0"
+  ],
+  "tracked": 300000,
+  "fov": 32.0721191191,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_bv_bw": {
+  "stock": "polaroid_bv_bw",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "2ca58615b1f56a91",
+   "d0c350620333577f"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_duochrome_blue": {
+  "stock": "polaroid_duochrome_blue",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "a147d587be3a2867",
+   "047b89c1116cb800"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_duochrome_red": {
+  "stock": "polaroid_duochrome_red",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "a147d587be3a2867",
+   "047b89c1116cb800"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_duochrome_green": {
+  "stock": "polaroid_duochrome_green",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "a147d587be3a2867",
+   "047b89c1116cb800"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_duochrome_yellow": {
+  "stock": "polaroid_duochrome_yellow",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "a147d587be3a2867",
+   "047b89c1116cb800"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_reclaimed_blue": {
+  "stock": "polaroid_reclaimed_blue",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "b51e7028667426b2",
+   "f0d68cec14dc7f22"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "impossible_px70_color_ff": {
+  "stock": "impossible_px70_color_ff",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "661f06ac95423522",
+   "f3c305544e896ce9"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "impossible_px680_color_protection": {
+  "stock": "impossible_px680_color_protection",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "3effeb574e8056cc",
+   "0bc3a6acf0bd1ebe"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "impossible_color_gen3": {
+  "stock": "impossible_color_gen3",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "5122191929a36120",
+   "0af59bf7ef9d46a4"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "impossible_px100_silver_shade": {
+  "stock": "impossible_px100_silver_shade",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "fa4cbfc6003bebce",
+   "8555a4f241944ca5"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "impossible_px600_silver_shade": {
+  "stock": "impossible_px600_silver_shade",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "a2961e38ff05ca79",
+   "6bfbc85948343a4a"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "impossible_bw_gen2": {
+  "stock": "impossible_bw_gen2",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "91898544b7aed460",
+   "c027538bd9a019c8"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "b28c5d72841ad44e"
+ },
+ "instax_square": {
+  "stock": "instax_square",
+  "focal": 65.75,
+  "format": [
+   62,
+   62
+  ],
+  "frames": [
+   "65118a5671826d03",
+   "c87ce7b5acbbe43b"
+  ],
+  "tracked": 300000,
+  "fov": 32.838045137,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "instax_mini_monochrome": {
+  "stock": "instax_mini_monochrome",
+  "focal": 60,
+  "format": [
+   46,
+   62
+  ],
+  "frames": [
+   "8b2c7407dc43fa39",
+   "45a9b9ebbd7001c7"
+  ],
+  "tracked": 300000,
+  "fov": 26.9463162255,
+  "lut": "b28c5d72841ad44e"
+ },
+ "instax_square_monochrome": {
+  "stock": "instax_square_monochrome",
+  "focal": 65.75,
+  "format": [
+   62,
+   62
+  ],
+  "frames": [
+   "f4bf065b239dad2a",
+   "1f1b4d9163f36f15"
+  ],
+  "tracked": 300000,
+  "fov": 32.838045137,
+  "lut": "b28c5d72841ad44e"
+ },
+ "fp100c": {
+  "stock": "fp100c",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "176006fe71a1bdb9",
+   "91968b22b04f7902"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "4b90b93c9661a845"
+ },
+ "fp3000b": {
+  "stock": "fp3000b",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "8c22c18cf2111e11",
+   "58d0011eb07a3637"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "b28c5d72841ad44e"
+ },
+ "fp100b": {
+  "stock": "fp100b",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "5d74dcb69d2fa367",
+   "bd1d907dcd351809"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polacolor_669": {
+  "stock": "polacolor_669",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "c561af1f48bed8f9",
+   "e8b809e5e92a5cf4"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polacolor_679": {
+  "stock": "polacolor_679",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "92a58be5df8bb320",
+   "42fc7120771cd4d9"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polacolor_690": {
+  "stock": "polacolor_690",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "beaabff6efea8a3b",
+   "dc9682f9991a1f79"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polacolor_809": {
+  "stock": "polacolor_809",
+  "focal": 300,
+  "format": [
+   242,
+   190
+  ],
+  "frames": [
+   "2cf416c583b6d53c",
+   "88a679e147107f41"
+  ],
+  "tracked": 300000,
+  "fov": 28.2970658919,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_665": {
+  "stock": "polaroid_665",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "aabc1df879b2c4f0",
+   "c4bf9413dda625eb"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_55": {
+  "stock": "polaroid_55",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "4c19035bbb2cfad0",
+   "19443de6bc3f3d64"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_665_negative": {
+  "stock": "polaroid_665_negative",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "43766167f8f7d77c",
+   "c5911307adc7117c"
+  ],
+  "tracked": 163844,
+  "fov": 29.193151051,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_55_negative": {
+  "stock": "polaroid_55_negative",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "03f5f341b0489336",
+   "847899cedea943af"
+  ],
+  "tracked": 360000,
+  "fov": 26.7204368895,
+  "lut": "b28c5d72841ad44e"
+ },
+ "fp100c_negative": {
+  "stock": "fp100c_negative",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "a036cb6243f80d73",
+   "ac84a3c74654b919"
+  ],
+  "tracked": 123963,
+  "fov": 29.193151051,
+  "lut": "4b90b93c9661a845"
+ },
+ "polaroid_sx70_1972": {
+  "stock": "polaroid_sx70_1972",
+  "focal": 116,
+  "format": [
+   79,
+   79
+  ],
+  "frames": [
+   "843f33a4cbe8b719",
+   "307d83a42db3ae6e"
+  ],
+  "tracked": 300000,
+  "fov": 24.0292404449,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_672": {
+  "stock": "polaroid_672",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "b58251864ea47d56",
+   "c34a1e427fb53d53"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "b28c5d72841ad44e"
  }
 }

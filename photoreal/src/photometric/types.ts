@@ -373,6 +373,18 @@ export interface ObsState {
   filmSkyMag?: number;
   filmTemperatureC?: number;
   filmDevelopmentMin?: number;
+  /** Light-leak strength multiplier on the body's data; 0 = sealed. */
+  filmLeak?: number;
+  /** Light-leak style override (film/instant.ts leakFamilies). */
+  filmLeakStyle?: string;
+  /** Instant pack age past expiry, years. */
+  filmAgeYears?: number;
+  /** Pod-spread artefact strength (0 = perfect spread, 1 = stock default). */
+  filmSpread?: number;
+  /** Show the exposed image, the whole print, or the print on a table. */
+  filmPresentation?: 'image' | 'print' | 'table';
+  /** Print frame edition (white, black, gold, ...). */
+  filmFrameEdition?: string;
   /** Index of this exposure in a time-lapse or cine sequence. Each frame of
    *  real film is a fresh piece of emulsion, so its grain is independent.
    *  Unset or 0 keeps the still frame's grain fixed. */

@@ -37,9 +37,10 @@ it('holds per-stock behaviour in data, not in stock-id branches', () => {
 
 it('balances each colour negative scan on its own box-speed grey card', () => {
   for (const id of ids) {
-    const {stock,mono,reflection} = filmDevice(id);
+    const {stock,mono,reflection,lens} = filmDevice(id);
     if (mono || reflection || stock.impl!=='photochemical_negative' || stock.scan?.balance===false) continue;
-    const data = filmParameters({...frame,id},64,64);
+    // Pack and large-format bodies stop down further than f/4.
+    const data = filmParameters({...frame,id,fNumber:Math.max(frame.fNumber,lens.fRange![0]!)},64,64);
     const grey = scanGrey(stock)!;
     expect(data[1004*4+3]).toBe(1);
     // Centred on the common printer grey, offsets equal the card's cast.
