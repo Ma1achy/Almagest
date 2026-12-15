@@ -29,7 +29,7 @@ def main():
     b = json.load(open(bench))
     result = {'_about': 'Render statistics from tools/film/bench.mjs + stats.py (BabelColor ColorChecker under 5500 K '
                         'Planck, 18% grey at box speed; negatives scanned with the per-stock film term) and medians of '
-                        'reference photographs (stats.py images; scene-dependent, a sanity check only). Hues in degrees '
+                        'reference photographs (stats.py images; scene-dependent, a sanity check only). Tungsten-balanced stocks (800T, Vision3 T) read ~16 C* blue on this daylight chart, ~3 under tungsten. Hues in degrees '
                         'CIELAB, chroma C*. Grain: 48 um aperture RMS x1000 at net D 1.0 against the datasheet value; '
                         'PSD slope of scan luminance at 4000 ppi.'}
     for sid, s in sorted(b.items()):
