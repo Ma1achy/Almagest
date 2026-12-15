@@ -716,7 +716,7 @@ export const filterGraph = new PassGraph<FrameContext, never>(
     cullCountPass,
     // Emission is per filter; the march re-runs with this filter's flux.
     { ...dustVolumePass, name: 'filter-dust-volume', timestampSlots: [], encode: (enc, ctx) =>
-      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined) },
+      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined, false) },
     prefixTilesPass,
     scatterTilesPass,
     sortTilesPass,

@@ -548,6 +548,8 @@ export class RenderResources {
   private readonly starfield: CameraStarfieldRefiner;
   private readonly volCompiler = new VolumetricLightingCompiler();
   private readonly dustVolume = new DustVolume();
+  /** The frame's compiled volumetric uniform (dust volume cache key). */
+  private dustVolumeVol: Float32Array | null = null;
   readonly prefetch?: Prefetch;
   private lastPrefetchTimeMs = -1e9;
   private lodWeightsCpu = new Float32Array(0);
@@ -1453,6 +1455,7 @@ export class RenderResources {
       this.lastLutKey = lutKey;
     }
     const compiledLut = this.cachedLut;
+    this.dustVolume.lutKey = this.lastLutKey;
     const rCam = cameraRotationMatrix(camera);
     const focalPx = cameraFocalPx(camera);
     const {origin:refOrig,eye:position,shift} = cameraFrame(camera);
@@ -1517,10 +1520,12 @@ export class RenderResources {
         compiledLut.lut,
       );
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
+      this.dustVolumeVol = volBytes;
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
         new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, params.kpcPerUnit ?? 1, params);
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
+      this.dustVolumeVol = null;
       this.dustVolume.writeUniforms(this.device.queue, effCamera, new Float32Array(24), false);
     }
 
@@ -1567,6 +1572,7 @@ export class RenderResources {
 
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
+    this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
   }
 
@@ -1945,6 +1951,7 @@ export class RenderResources {
     for (let offset = 0; offset < bytes; offset += chunk) {
       this.device.queue.writeBuffer(this.splatsBuf!, offset, data.splats.buffer,
         data.splats.byteOffset + offset, Math.min(chunk, bytes - offset));
+    this.dustVolume.markInputsChanged();
     }
     // Child slots end immediately before this block. A resized macro
     // pool, fixture upload or replacement buffer invalidates residency.
@@ -1963,6 +1970,7 @@ export class RenderResources {
     if (this.residualsDirtyFromFixture) {
       const zeroRes = new Float32Array(new ArrayBuffer(this.allocatedSplatSlots * SPLAT_RESIDUAL_FLOATS * 4));
       this.device.queue.writeBuffer(this.residualsBuf!, 0, zeroRes);
+    this.dustVolume.markInputsChanged();
       this.residualsDirtyFromFixture = false;
     }
 
@@ -2027,6 +2035,7 @@ export class RenderResources {
     const ctx = this.frameCtx;
     ctx.tsOn = recordTimestamps && this.hasTimestampQuery && this.tsQuerySet !== null;
     ctx.lodDispatches = this.lodDispatches;
+    if (this.lodDispatches.length > 0) this.dustVolume.markInputsChanged();
     ctx.activeSlots = activeSlots;
     ctx.tilesX = tilesX;
     ctx.tilesY = tilesY;
@@ -2245,6 +2254,7 @@ export class RenderResources {
         0,
         activeTotalSlots * 4,
       );
+      this.dustVolume.markInputsChanged();
     }
 
     // Prefetch ahead of flight without deferring visible cells.
@@ -2945,6 +2955,7 @@ export class RenderResources {
     const ones = new Float32Array(new ArrayBuffer(fix.numSplats * 4));
     ones.fill(1.0);
     this.device.queue.writeBuffer(this.lodWeightsBuf!, 0, ones);
+    this.dustVolume.markInputsChanged();
 
     // Raw parity fixtures (Mode 0) and physical fixture probes keep their literal input geometry.
     const dummyParams = { seed } as ProceduralGalaxyParams;
@@ -3093,6 +3104,7 @@ export class RenderResources {
         0,
         activeTotalSlots * 4,
       );
+      this.dustVolume.markInputsChanged();
       this.ensureBindGroups();
 
       if (tasks.length === 0) break;

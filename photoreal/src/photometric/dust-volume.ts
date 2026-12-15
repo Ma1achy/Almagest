@@ -56,6 +56,29 @@ export class DustVolume {
   private emitCap = 0;
   private readonly clipF32 = new Float32Array(28);
   enabled = false;
+  // Deposit cache: the levels are rebuilt only when an input changes (the
+  // clipmap placement, the volumetric and observation uniforms the deposit
+  // reads, the packet buffers or the active count); otherwise the frame
+  // just marches, and a frame with nothing new reuses the march too.
+  private dataVersion = 0;
+  private volKey = '';
+  private obsKey = '';
+  private fieldKey = '';
+  /** The band table the cull's packet emission comes from. */
+  lutKey: unknown = '';
+  private lastDeposit = '';
+  private lastMarch = '';
+  /** Packet, residual or LOD-weight buffers were written. */
+  markInputsChanged(): void {
+    this.dataVersion++;
+  }
+  /** The frame's volumetric uniform and observation floats (camera, screen, flux, k, near clip, counts). */
+  noteInputs(vol: Float32Array | null, obs: Float32Array): void {
+    this.volKey = vol ? Array.prototype.join.call(vol) : '';
+    const counts = new Uint32Array(obs.buffer, obs.byteOffset + 240, 4);
+    // Not the exposure (reserved0.w) or the noise seed (counts.y).
+    this.obsKey = `${Array.prototype.join.call(obs.subarray(0, 32))}|${Array.prototype.join.call(obs.subarray(36, 40))}|${obs[48]},${obs[49]},${obs[50]}|${counts[0]},${counts[2]},${counts[3]}`;
+  }
 
   init(
     device: GPUDevice,
@@ -173,6 +196,8 @@ export class DustVolume {
   }
 
   invalidate(): void {
+    this.lastDeposit = '';
+    this.lastMarch = '';
     this.depositBgs = [];
     this.resolveBgs = [];
     this.marchBg = null;
@@ -261,7 +286,10 @@ export class DustVolume {
     fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
     fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
     if (!this.tileReady) fp.strength = 0;
-    queue.writeBuffer(this.fieldBuf!, 0, dustFieldUniform(fp));
+    this.fieldKey = '';
+    const fieldU = dustFieldUniform(fp);
+    this.fieldKey = Array.prototype.join.call(fieldU);
+    queue.writeBuffer(this.fieldBuf!, 0, fieldU);
     const u = this.clipF32;
     const galC = [vol[12] ?? 0, vol[13] ?? 0, vol[14] ?? 0];
     const galE = 1 / Math.max(vol[15] ?? 0.2, 1e-6);
@@ -326,15 +354,25 @@ export class DustVolume {
     queue.writeBuffer(this.clipBuf!, 0, u);
   }
 
-  /** Deposit and resolve every level (coarsest first) in one timed pass, then march in another. */
+  /**
+   * Deposit and resolve every level (coarsest first) in one timed pass, then march in another.
+   * `cacheable` false (per-filter passes, whose emission differs) always rebuilds.
+   */
   encode(
     enc: GPUCommandEncoder,
     activeSlots: number,
     depositTimestamps: GPUComputePassTimestampWrites | undefined,
     marchTimestamps: GPUComputePassTimestampWrites | undefined,
+    cacheable = true,
   ): void {
+    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${activeSlots}|${this.enabled}|${Array.prototype.join.call(this.clipF32)}|${this.volKey}|${this.obsKey}`;
+    const marchKey = `${depKey}|${this.fieldKey}|${this.halfW}x${this.halfH}`;
+    const deposit = !cacheable || depKey !== this.lastDeposit;
+    const march = deposit || marchKey !== this.lastMarch;
+    this.lastDeposit = cacheable ? depKey : '';
+    this.lastMarch = cacheable ? marchKey : '';
     // Disabled: the march writes an empty volume without reading the levels.
-    if (this.enabled) {
+    if (this.enabled && deposit) {
       enc.clearBuffer(this.occupancy!);
       enc.clearBuffer(this.peak!);
       // Dispatches in one pass see each other's writes, level by level.
@@ -355,6 +393,10 @@ export class DustVolume {
       d.end();
     } else if (depositTimestamps) {
       enc.beginComputePass({ timestampWrites: depositTimestamps }).end();
+    }
+    if (!march) {
+      if (marchTimestamps) enc.beginComputePass({ timestampWrites: marchTimestamps }).end();
+      return;
     }
     const p = enc.beginComputePass({ timestampWrites: marchTimestamps });
     p.setPipeline(this.marchPipe!);
