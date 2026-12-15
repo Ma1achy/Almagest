@@ -1,0 +1,207 @@
+// The dust density function rho_dust(world; footprint): the one source of
+// dust for the march. CPU twin: physics/dust/density.ts (keep both in step).
+// #import ./dust-field.wgsl
+//
+//   dust_smooth(world)                  rho_smooth, tau_V per scene unit
+//   dust_density(world, footprint)      (rho_smooth, rho_residual, s2)
+//   dust_gain(world)                    the octaves' Mach gain at a point
+//   dust_field_band(world, fine, coarse)  product of the octaves resolved at
+//                                       `fine` but not at `coarse` (unit mean;
+//                                       F(fp) = band(fp, l) band(l, inf))
+//   dust_s2_band(world, fine, coarse)   their log-density variance
+//   gas_emission(world, footprint)      (j_gas smooth, j_gas residual,
+//                                       j_young smooth, j_young residual)
+// Pass DUST_BAND_TOP as `coarse` for the top of the field.
+//
+// rho_smooth = sum_p map_p(R, phi) vertical_p(z - z0) bubble: deterministic,
+// no noise, two bilinear map reads. rho_residual = rho_smooth (F - 1), with F
+// the unit-mean octave field whose total log variance is the local
+// mass-weighted ln(1 + b^2 M^2) of the phases; E[F] = 1 so the split is
+// unbiased. s2 is the log-density variance of the octaves the footprint
+// leaves out (the march's clumping closure owns it).
+//
+// Host contract, besides dust-field.wgsl's (u_dust_field, dust_tile, dust_shear):
+//   u_gas: GasMapParams
+//   fn gas_map(i: vec2i) -> vec4f   textureLoad of the 512 x 512 face-on map
+//                                   (x radial, y azimuth): tau_V of H2, cold
+//                                   HI, warm HI, lifted
+//   fn gas_aux(i: vec2i) -> vec4f   same grid: x mid-plane z (scene units),
+//                                   y face-on H-alpha of star formation
+//                                   (erg/s per scene unit^2), z young-star
+//                                   weight (unit integral, per scene unit^2)
+// Bilinear filtering is done here (textureLoad), so the CPU twin matches.
+
+const GAS_MAP_R: i32 = 512;
+const GAS_MAP_PHI: i32 = 512;
+const GAS_TABLE: i32 = 64;
+const DUST_BAND_TOP: f32 = 1e30;
+const DUST_FIELD_VARIANCE: f32 = 3.61000000;  // density.ts FIELD_VARIANCE
+
+struct GasMapParams {
+  geom: vec4f,      // x rMin (scene units), y ln(rMax / rMin), z, w map size
+  bubble0: vec4f,   // xyz centre, w in-plane radius
+  bubble1: vec4f,   // x north, y south, z shell, w on (> 0)
+  misc: vec4f,      // x lifted scale height, y driving b, z DIG scale height (scene units), w DIG fraction
+  // Per radial row: [2 k] rms heights of H2, cold HI, warm HI; [2 k + 1]
+  // their log-density variance ln(1 + b^2 M^2), and the lifted gas's.
+  rows: array<vec4f, 128>,
+}
+
+fn gas_bilinear_map(u: f32, v: f32) -> vec4f {
+  let x = clamp(u * f32(GAS_MAP_R) - 0.5, 0.0, f32(GAS_MAP_R - 1));
+  let y = v * f32(GAS_MAP_PHI) - 0.5;
+  let i = min(i32(floor(x)), GAS_MAP_R - 2);
+  let jf = floor(y);
+  let fx = x - f32(i);
+  let fy = y - jf;
+  let j0 = ((i32(jf) % GAS_MAP_PHI) + GAS_MAP_PHI) % GAS_MAP_PHI;
+  let j1 = (j0 + 1) % GAS_MAP_PHI;
+  let a = mix(gas_map(vec2i(i, j0)), gas_map(vec2i(i, j1)), fy);
+  let b = mix(gas_map(vec2i(i + 1, j0)), gas_map(vec2i(i + 1, j1)), fy);
+  return mix(a, b, fx);
+}
+
+fn gas_bilinear_aux(u: f32, v: f32) -> vec4f {
+  let x = clamp(u * f32(GAS_MAP_R) - 0.5, 0.0, f32(GAS_MAP_R - 1));
+  let y = v * f32(GAS_MAP_PHI) - 0.5;
+  let i = min(i32(floor(x)), GAS_MAP_R - 2);
+  let jf = floor(y);
+  let fx = x - f32(i);
+  let fy = y - jf;
+  let j0 = ((i32(jf) % GAS_MAP_PHI) + GAS_MAP_PHI) % GAS_MAP_PHI;
+  let j1 = (j0 + 1) % GAS_MAP_PHI;
+  let a = mix(gas_aux(vec2i(i, j0)), gas_aux(vec2i(i, j1)), fy);
+  let b = mix(gas_aux(vec2i(i + 1, j0)), gas_aux(vec2i(i + 1, j1)), fy);
+  return mix(a, b, fx);
+}
+
+fn gas_row(u: f32, k: i32) -> vec4f {
+  let x = clamp(u * f32(GAS_TABLE) - 0.5, 0.0, f32(GAS_TABLE - 1));
+  let i = min(i32(floor(x)), GAS_TABLE - 2);
+  return mix(u_gas.rows[2 * i + k], u_gas.rows[2 * (i + 1) + k], x - f32(i));
+}
+
+fn gas_bubble(p: vec3f) -> f32 {
+  if (u_gas.bubble1.w <= 0.0) { return 1.0; }
+  let c = u_gas.bubble0;
+  let dz = p.z - c.z;
+  let d = length(vec2f(length(p.xy - c.xy) / c.w, dz / select(u_gas.bubble1.y, u_gas.bubble1.x, dz > 0.0)));
+  let e = 1.0 + u_gas.bubble1.z / c.w;
+  return smoothstep(1.0, e, d);
+}
+
+struct DustPhases {
+  rho: vec4f,       // per phase (H2, cold HI, warm HI, lifted), tau_V per scene unit
+  variance: vec4f,  // per phase ln(1 + b^2 M^2)
+  hii: f32,         // H-alpha of H II regions, erg/s per scene unit^3
+  dig: f32,         // H-alpha of diffuse ionised gas
+  young: f32,       // young-star weight per scene unit^3
+}
+
+fn dust_phases(p: vec3f) -> DustPhases {
+  let r = length(p.xy);
+  let u = log(max(r, 1e-9) / u_gas.geom.x) / u_gas.geom.y;
+  let v = fract(atan2(p.y, p.x) / 6.283185307 + 1.0);
+  let aux = gas_bilinear_aux(u, v);
+  let dz = p.z - aux.x;
+  let h = max(gas_row(u, 0).xyz, vec3f(1e-9));
+  let m = gas_bilinear_map(u, v);
+  let g = exp(-0.5 * (dz / h) * (dz / h)) / (2.506628275 * h);
+  let he = u_gas.misc.x;
+  let hd = u_gas.misc.z;
+  let b = gas_bubble(p);
+  var res: DustPhases;
+  res.rho = vec4f(m.xyz * g, m.w * exp(-abs(dz) / he) / (2.0 * he)) * b;
+  res.variance = gas_row(u, 1);
+  res.hii = aux.y * (1.0 - u_gas.misc.w) * g.x;
+  res.dig = aux.y * u_gas.misc.w * exp(-abs(dz) / hd) / (2.0 * hd);
+  res.young = aux.z * g.x;
+  return res;
+}
+
+fn dust_smooth(p: vec3f) -> f32 {
+  let d = dust_phases(p).rho;
+  return d.x + d.y + d.z + d.w;
+}
+
+fn dust_gain_of(ph: DustPhases) -> f32 {
+  let total = ph.rho.x + ph.rho.y + ph.rho.z + ph.rho.w;
+  if (total <= 0.0) { return 0.0; }
+  return sqrt(dot(ph.rho, ph.variance) / total / DUST_FIELD_VARIANCE) * u_dust_field.shape.x;
+}
+
+fn dust_gain(world: vec3f) -> f32 {
+  return dust_gain_of(dust_phases(world));
+}
+
+fn dust_octave_width(frame_w: f32, k: u32, f: f32, frequency: f32) -> f32 {
+  return f / u_dust_field.scale.x * max(frame_w, u_dust_field.scale.w * DUST_BAND[k].x) * frequency;
+}
+
+fn dust_field_band_g(world: vec3f, gain: f32, fine: f32, coarse: f32) -> f32 {
+  if (gain <= 0.0) { return 1.0; }
+  let frame = dust_frame(world);
+  let scale = u_dust_field.scale;
+  let q = frame.xyz / scale.x;
+  let uv = 0.5 * q.xy;
+  let warp = 0.33 * (
+    sin(vec3f(0.51, 1.87, 1.32) * uv.x + vec3f(1.73, -0.43, 1.47) * uv.y) +
+    sin(vec3f(-1.13, 2.17, 1.57) * uv.x + vec3f(2.31, 1.37, -1.11) * uv.y) +
+    sin(vec3f(1.67, 0.79, 0.53) * uv.x + vec3f(1.06, -1.89, 2.07) * uv.y));
+  var density = 1.0;
+  var frequency = 1.0;
+  for (var k = 0u; k < 12u; k++) {
+    let band = DUST_BAND[k];
+    let width = dust_octave_width(frame.w, k, fine, frequency);
+    if (width < 0.5 && !(dust_octave_width(frame.w, k, coarse, frequency) < 0.5)) {
+      let sigma = band.z * gain;
+      let pos = vec3f(q.xy, q.z * band.x) + warp;
+      let uvw = (DUST_ROT[k] * pos) * frequency + dust_octave_offset(f32(k)) + u_dust_field.phase.xyz;
+      let lod = log2(width * DUST_TILE_N);
+      let t = dust_tile(uvw, max(max(0.0, lod), 2.0 * lod - 4.0));
+      let w = clamp((sigma - 0.36) * 5.0, 0.0, 2.0);
+      let fine2 = mix(t.z, t.w, clamp(u_dust_field.shape.z - 1.0, 0.0, 1.0));
+      let d = mix(mix(t.x, t.y, min(w, 1.0)), fine2, max(w - 1.0, 0.0));
+      density *= 1.0 + min(sigma / 0.36, 1.0) * (d - 1.0);
+    }
+    frequency *= scale.y * band.y;
+  }
+  return density;
+}
+
+fn dust_field_band(world: vec3f, fine: f32, coarse: f32) -> f32 {
+  return dust_field_band_g(world, dust_gain(world), fine, coarse);
+}
+
+fn dust_s2_band_g(world: vec3f, gain: f32, fine: f32, coarse: f32) -> f32 {
+  let frame_w = dust_frame(world).w;
+  var s2 = 0.0;
+  var frequency = 1.0;
+  for (var k = 0u; k < 12u; k++) {
+    if (dust_octave_width(frame_w, k, fine, frequency) < 0.5 && !(dust_octave_width(frame_w, k, coarse, frequency) < 0.5)) {
+      let s = DUST_BAND[k].z * gain;
+      s2 += s * s;
+    }
+    frequency *= u_dust_field.scale.y * DUST_BAND[k].y;
+  }
+  return s2;
+}
+
+fn dust_s2_band(world: vec3f, fine: f32, coarse: f32) -> f32 {
+  return dust_s2_band_g(world, dust_gain(world), fine, coarse);
+}
+
+fn dust_density(world: vec3f, footprint: f32) -> vec3f {
+  let ph = dust_phases(world);
+  let rho_s = ph.rho.x + ph.rho.y + ph.rho.z + ph.rho.w;
+  if (rho_s <= 0.0) { return vec3f(0.0); }
+  let gain = dust_gain_of(ph);
+  let f = dust_field_band_g(world, gain, footprint, DUST_BAND_TOP);
+  return vec3f(rho_s, rho_s * (f - 1.0), dust_s2_band_g(world, gain, 0.0, footprint));
+}
+
+fn gas_emission(world: vec3f, footprint: f32) -> vec4f {
+  let ph = dust_phases(world);
+  let f = dust_field_band_g(world, dust_gain_of(ph), footprint, DUST_BAND_TOP) - 1.0;
+  return vec4f(ph.hii + ph.dig, ph.hii * f, ph.young, ph.young * f);
+}

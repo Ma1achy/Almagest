@@ -1,0 +1,171 @@
+// The dust density function: rho_dust(world; footprint), the one source of
+// dust for every renderer. CPU twin of dust-density.wgsl (keep both in step).
+//
+//   rho_smooth   = sum_phase map_p(R, phi) * vertical_p(z - z0) * bubble
+//   rho_residual = rho_smooth * (F - 1)
+//   s2           = log-density variance the footprint leaves unresolved
+//   gas emission   H-alpha of star formation and diffuse ionised gas, and
+//                  the young-star weight, with the same smooth + residual split
+//
+// map_p is the face-on tau_V of phase p (gas-maps.ts); vertical_p a unit
+// Gaussian of the phase's rms height (lifted dust: exponential). F is the
+// unit-mean multi-octave field of field.ts, each octave's log contrast
+// scaled so the field's total log variance is the local mass-weighted
+// ln(1 + b^2 M^2) of the phases present: cold, molecular arm gas is
+// clumpy, warm interarm gas smooth. Octaves the footprint does not resolve
+// are left out of F and returned as s2 for the march's clumping closure.
+// E[F] = 1, so the residual is unbiased about rho_smooth.
+import { DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, dustFrame, type DustFieldParams,
+  type ShearFn, type TileSampler } from './field';
+import { GAS_MAP_PHI, GAS_MAP_R, GAS_TABLE, type GasMaps } from './gas-maps';
+
+/** Total log-density variance of the calibrated field at unit strength. */
+export const FIELD_VARIANCE = DUST_OCTAVES.reduce((s, o) => s + o.sigma * o.sigma, 0);
+
+function bilinear(data: Float32Array, u: number, v: number, c: number) {
+  // u radial (clamped), v azimuth (wrapped); texel centres at i + .5.
+  const x = Math.min(Math.max(u * GAS_MAP_R - .5, 0), GAS_MAP_R - 1);
+  const y = v * GAS_MAP_PHI - .5;
+  const i = Math.min(Math.floor(x), GAS_MAP_R - 2), j = Math.floor(y);
+  const fx = x - i, fy = y - j;
+  const j0 = ((j % GAS_MAP_PHI) + GAS_MAP_PHI) % GAS_MAP_PHI, j1 = (j0 + 1) % GAS_MAP_PHI;
+  const at = (a: number, b: number) => data[4 * (a * GAS_MAP_PHI + b) + c]!;
+  return (at(i, j0) * (1 - fy) + at(i, j1) * fy) * (1 - fx) + (at(i + 1, j0) * (1 - fy) + at(i + 1, j1) * fy) * fx;
+}
+
+function row(m: GasMaps, u: number, k: number) {
+  const x = Math.min(Math.max(u * GAS_TABLE - .5, 0), GAS_TABLE - 1);
+  const i = Math.min(Math.floor(x), GAS_TABLE - 2), f = x - i;
+  const a = 4 * (4 + 2 * i + k), b = 4 * (4 + 2 * (i + 1) + k), q = m.params;
+  return [0, 1, 2, 3].map(c => q[a + c]! + f * (q[b + c]! - q[a + c]!));
+}
+
+/** Per-phase smooth density (tau_V per scene unit), Mach log variances and emission inputs at a point. */
+export function dustPhases(m: GasMaps, world: readonly [number, number, number]) {
+  const [x, y, z] = world, q = m.params;
+  const r = Math.hypot(x, y);
+  const u = Math.log(Math.max(r, 1e-9) / q[0]!) / q[1]!;
+  const v = (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1;
+  const dz = z - bilinear(m.aux, u, v, 0);
+  const h = row(m, u, 0), variance = row(m, u, 1);
+  const gauss = (c: number) => {
+    const s = Math.max(h[c]!, 1e-9);
+    return Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s);
+  };
+  const he = q[12]!;
+  const b = bubble(m, x, y, z);
+  const rho = [0, 1, 2].map(c => bilinear(m.map, u, v, c) * gauss(c) * b);
+  rho.push(bilinear(m.map, u, v, 3) * Math.exp(-Math.abs(dz) / he) / (2 * he) * b);
+  const hd = q[14]!, dig = q[15]!;
+  const thin = gauss(0), ha = bilinear(m.aux, u, v, 1);
+  return {
+    rho, variance,
+    hii: ha * (1 - dig) * thin,
+    dig: ha * dig * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
+    young: bilinear(m.aux, u, v, 2) * thin,
+  };
+}
+
+/** Local Bubble multiplier: empty inside, full beyond the shell. */
+export function bubble(m: GasMaps, x: number, y: number, z: number) {
+  const q = m.params;
+  if (!(q[11]! > 0)) return 1;
+  const dz = z - q[6]!;
+  const d = Math.hypot(Math.hypot(x - q[4]!, y - q[5]!) / q[7]!, dz / (dz > 0 ? q[8]! : q[9]!));
+  const e = 1 + q[10]! / q[7]!;
+  const t = Math.min(1, Math.max(0, (d - 1) / (e - 1)));
+  return t * t * (3 - 2 * t);
+}
+
+export function dustSmooth(m: GasMaps, world: readonly [number, number, number]) {
+  return dustPhases(m, world).rho.reduce((s, d) => s + d, 0);
+}
+
+/** Field gain: the octaves' log contrast scale giving the local mass-weighted ln(1 + b^2 M^2). */
+export function dustGain(m: GasMaps, p: DustFieldParams, world: readonly [number, number, number]) {
+  const { rho, variance } = dustPhases(m, world);
+  const total = rho.reduce((s, d) => s + d, 0);
+  if (!(total > 0)) return 0;
+  return Math.sqrt(rho.reduce((s, d, c) => s + d * variance[c]!, 0) / total / FIELD_VARIANCE) * p.strength;
+}
+
+// Octave k is resolved at filter scale f when its filtered width is under
+// half a period (the dust_field cut). A band [fine, coarse) holds the
+// octaves resolved at `fine` but not at `coarse`.
+function octaveWidth(p: DustFieldParams, stretch: number, k: number, f: number, frequency: number) {
+  return f * Math.max(stretch, p.vertical * DUST_OCTAVES[k]!.vertical) * frequency / p.topPeriod;
+}
+
+/**
+ * Product of the field octaves in the band [fine, coarse) (scene units;
+ * coarse = Infinity for the top), at gain `gain`. Unit mean per band, so
+ * F(fp) = band(fp, l) * band(l, Infinity) for any l.
+ */
+export function dustFieldBand(p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number], gain: number,
+  fine: number, coarse: number, shear?: ShearFn) {
+  if (!(gain > 0)) return 1;
+  const { q, stretch } = dustFrame(p, world, shear);
+  const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod;
+  const u = 0.5 * x, w = 0.5 * y;
+  const dx = x + 0.33 * (Math.sin(1.73 * w + 0.51 * u) + Math.sin(2.31 * w - 1.13 * u) + Math.sin(1.06 * w + 1.67 * u));
+  const dy = y + 0.33 * (Math.sin(1.87 * u - 0.43 * w) + Math.sin(2.17 * u + 1.37 * w) + Math.sin(0.79 * u - 1.89 * w));
+  const dzw = 0.33 * (Math.sin(1.32 * u + 1.47 * w) + Math.sin(1.57 * u - 1.11 * w) + Math.sin(0.53 * u + 2.07 * w));
+  let density = 1, frequency = 1;
+  for (let k = 0; k < DUST_OCTAVES.length; k++) {
+    const oc = DUST_OCTAVES[k]!;
+    const width = octaveWidth(p, stretch, k, fine, frequency);
+    if (width < .5 && !(octaveWidth(p, stretch, k, coarse, frequency) < .5)) {
+      const sigma = oc.sigma * gain;
+      const R = OCTAVE_ROTATIONS[k]!, o = OCTAVE_OFFSETS[k]!;
+      const zz = dzw + q[2] * oc.vertical / p.topPeriod;
+      const coord = (r: number) => (R[3 * r]! * dx + R[3 * r + 1]! * dy + R[3 * r + 2]! * zz) * frequency + o[r]! + p.phase[r]!;
+      const lod = Math.log2(width * DUST_TILE);
+      const t = tile([coord(0), coord(1), coord(2)], Math.max(0, lod, 2 * lod - 4));
+      const mix = Math.min(2, Math.max(0, (sigma - 0.36) * 5));
+      const fine2 = t[2] + Math.min(1, Math.max(0, p.regime - 1)) * (t[3] - t[2]);
+      const d = mix < 1 ? t[0] + mix * (t[1] - t[0]) : t[1] + (mix - 1) * (fine2 - t[1]);
+      density *= 1 + Math.min(sigma / 0.36, 1) * (d - 1);
+    }
+    frequency *= p.ratio * oc.ratioScale;
+  }
+  return density;
+}
+
+/** Log-density variance of the octaves in the band [fine, coarse) at gain `gain`. */
+export function dustS2Band(p: DustFieldParams, world: readonly [number, number, number], gain: number, fine: number, coarse: number,
+  shear?: ShearFn) {
+  const { stretch } = dustFrame(p, world, shear);
+  let s2 = 0, frequency = 1;
+  for (let k = 0; k < DUST_OCTAVES.length; k++) {
+    if (octaveWidth(p, stretch, k, fine, frequency) < .5 && !(octaveWidth(p, stretch, k, coarse, frequency) < .5)) {
+      s2 += (DUST_OCTAVES[k]!.sigma * gain) ** 2;
+    }
+    frequency *= p.ratio * DUST_OCTAVES[k]!.ratioScale;
+  }
+  return s2;
+}
+
+/** [rho_smooth, rho_residual, s2] for a filter footprint (scene units). */
+export function dustDensity(m: GasMaps, p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number],
+  footprint: number, shear?: ShearFn): [number, number, number] {
+  const smooth = dustSmooth(m, world);
+  if (!(smooth > 0)) return [0, 0, 0];
+  const gain = dustGain(m, p, world);
+  const f = dustFieldBand(p, tile, world, gain, footprint, Infinity, shear);
+  return [smooth, smooth * (f - 1), dustS2Band(p, world, gain, 0, footprint, shear)];
+}
+
+/**
+ * [j_gas smooth, j_gas residual, j_young smooth, j_young residual] for a footprint.
+ * j_gas: H-alpha emissivity (erg/s per scene unit^3) of H II regions (in the
+ * molecular layer, clumped by the field) plus diffuse ionised gas (smooth).
+ * j_young: young-star weight per scene unit^3 (unit integral over the
+ * galaxy), clumped by the same field. Band conversion belongs to the optics.
+ */
+export function gasEmission(m: GasMaps, p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number],
+  footprint: number, shear?: ShearFn): [number, number, number, number] {
+  const e = dustPhases(m, world);
+  const gain = dustGain(m, p, world);
+  const f = dustFieldBand(p, tile, world, gain, footprint, Infinity, shear) - 1;
+  return [e.hii + e.dig, e.hii * f, e.young, e.young * f];
+}

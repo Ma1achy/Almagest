@@ -1,0 +1,119 @@
+// Face-on gas maps: the gas rules (gas-field.ts) rasterised once per galaxy
+// onto a log-polar grid, as the face-on V optical depth of each phase. The
+// dust density function (density.ts, dust-density.wgsl) samples them; it
+// needs no other global pass. Log-polar keeps the cell about 1.2% of the
+// radius in both directions, so a 100-300 pc arm lane is resolved from the
+// nuclear ring to the outer disc.
+import { params as p } from '../data/params';
+import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
+import { KAPPA_D } from '../gas/metallicity';
+import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
+import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+
+export const GAS_MAP_R = 512;
+export const GAS_MAP_PHI = 512;
+/** Radial rows of the per-phase height and Mach table (uniform). */
+export const GAS_TABLE = 64;
+/** vec4s in the GasMapParams uniform: geometry, bubble x2, mach, then height and Mach-variance rows. */
+export const GAS_PARAM_VEC4 = 4 + 2 * GAS_TABLE;
+/** Phases, in map channel order. */
+export const GAS_PHASES = ['H2', 'HIcold', 'HIwarm', 'lifted'] as const;
+
+export interface GasMaps {
+  /** GAS_PARAM_VEC4 vec4s (see dust-density.wgsl GasMapParams). */
+  params: Float32Array;
+  /** rgba per texel, row-major [r][phi]: face-on tau_V of H2, cold HI, warm HI, lifted. */
+  map: Float32Array;
+  /** rgba per texel: r mid-plane z (scene units), g face-on H-alpha of star formation (erg/s per scene unit^2), b young-star weight (unit integral, per scene unit^2), a reserved. */
+  aux: Float32Array;
+  rMin: number;
+  lnSpan: number;
+}
+
+// Isothermal sound speeds (km/s): 10 K molecular, 100 K cold and 8000 K
+// warm atomic gas, as gas-dust.ts. The 3D Mach number of the layer's
+// turbulence sets each phase's log-density variance, ln(1 + b^2 M^2)
+// (Padoan & Nordlund 2011; Federrath+2008).
+const SOUND = { H2: .19, HIcold: .8, HIwarm: 7.2 } as const;
+
+// H-alpha per unit star formation, Kennicutt 1998 ARA&A 36 189 (Salpeter
+// IMF): 1.26e41 erg/s per Msun/yr.
+export const HALPHA_PER_SFR = 1.26e41;
+// Diffuse ionised gas: about half the H-alpha of a star-forming disc
+// (Oey+2007 ApJ 661 801, mean 0.59 in SINGG), in a layer of ~1 kpc scale
+// height (Reynolds layer; Haffner+1999 ApJ 523 223).
+export const DIG_FRACTION = .5;
+export const DIG_HEIGHT_KPC = 1;
+
+/** Log-density variance of supersonic isothermal turbulence. */
+export const logVariance = (mach: number) => Math.log(1 + p.drivingB ** 2 * mach * mach);
+
+export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame): GasMaps {
+  const t = gas.tables, g = t.profiles, k = t.kpcPerUnit;
+  const rMinKpc = .02, rMaxKpc = t.maxR;
+  const lnSpan = Math.log(rMaxKpc / rMinKpc);
+  const patterns = armPatterns(ctx);
+  const map = new Float32Array(4 * GAS_MAP_R * GAS_MAP_PHI);
+  const aux = new Float32Array(4 * GAS_MAP_R * GAS_MAP_PHI);
+  // Cold and warm HI share the atomic column equally, as the packet
+  // strata did (Heiles & Troland 2003: CNM ~ 40-60% of the HI mass).
+  const cold = .5;
+  let sfrTotal = 0;
+  // Scene-unit area of a log-polar cell in row i.
+  const cellArea = (i: number) => {
+    const lo = rMinKpc * Math.exp(lnSpan * i / GAS_MAP_R) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / GAS_MAP_R) / k;
+    return Math.PI * (hi * hi - lo * lo) / GAS_MAP_PHI;
+  };
+  for (let i = 0; i < GAS_MAP_R; i++) {
+    const r = rMinKpc * Math.exp(lnSpan * (i + .5) / GAS_MAP_R);
+    // The same arm, bar and wake response as the 64-bin mesh, at map resolution.
+    let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, GAS_MAP_PHI);
+    if (patterns[1]) {
+      const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, GAS_MAP_PHI);
+      const wa = patterns[0]!.weight, wb = patterns[1].weight;
+      w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W };
+    }
+    const pair = radialPair(t, r);
+    const hi = g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
+    const h2 = Math.exp(-r / g.lH2) / (2 * Math.PI * g.lH2 ** 2 * 1e6);
+    const lift = (1 - pair.f) * pair.a.lift + pair.f * pair.b.lift;
+    const kd = KAPPA_D * pair.dg, ep = t.ep;
+    for (let j = 0; j < GAS_MAP_PHI; j++) {
+      const o = 4 * (i * GAS_MAP_PHI + j);
+      const sHI = w.HI[j]! * hi, sH2 = w.H2[j]! * h2;
+      map[o] = kd * (1 - ep) * sH2 * t.mH2;
+      map[o + 1] = kd * (1 - ep) * cold * sHI;
+      map[o + 2] = kd * (1 - ep) * (1 - cold) * sHI;
+      // Lifted dust follows where superbubbles break out (gas-field.ts column).
+      map[o + 3] = pair.dg ? KAPPA_D * sH2 * lift * ep * t.dustMass : 0;
+      const phi = 2 * Math.PI * (j + .5) / GAS_MAP_PHI;
+      aux[o] = evalYoungMidplaneZ(ctx, r / k, phi);
+      // Star formation follows the molecular gas at a fixed depletion time
+      // (Leroy+2013): Msun / yr per scene unit^2.
+      const sfr = sH2 * t.mH2 * 1e6 / p.depletion * k * k;
+      aux[o + 1] = HALPHA_PER_SFR * sfr;
+      aux[o + 2] = sfr;
+      sfrTotal += sfr * cellArea(i);
+    }
+  }
+  // Young-star weight: unit integral over the disc.
+  if (sfrTotal > 0) for (let o = 2; o < aux.length; o += 4) aux[o]! /= sfrTotal;
+  const params = new Float32Array(4 * GAS_PARAM_VEC4);
+  params.set([rMinKpc / k, lnSpan, GAS_MAP_R, GAS_MAP_PHI], 0);
+  const bubble = localBubble(ctx, k);
+  if (bubble) params.set([...bubble.centre, bubble.radius, bubble.north, bubble.south, bubble.shell, 1], 4);
+  params.set([p.epHeight / k, p.drivingB, DIG_HEIGHT_KPC / k, DIG_FRACTION], 12);
+  // Radial rows at the map's log radii: Gaussian rms heights (scene units)
+  // and per-phase log-density variance.
+  for (let row = 0; row < GAS_TABLE; row++) {
+    const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
+    const v = verticalAt(t.vertical, r), u25 = r / g.r25;
+    const chill = Math.min(1, p.sigmaCold / dispersionHI(u25));
+    const o = 4 * (4 + 2 * row);
+    params.set([v.H2.rms / 1000 / k, chill * v.HI.rms / 1000 / k, v.HI.rms / 1000 / k, 0], o);
+    const mach = (s: number, c: number) => Math.sqrt(3) * s / c;
+    params.set([logVariance(mach(dispersionH2(u25), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
+      logVariance(mach(dispersionHI(u25), SOUND.HIwarm)), logVariance(1)], o + 4);
+  }
+  return { params, map, aux, rMin: rMinKpc / k, lnSpan };
+}

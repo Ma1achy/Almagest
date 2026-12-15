@@ -28,12 +28,11 @@ export interface GasField {
 
 export const bins = 64;
 const turn = 2 * Math.PI;
-const vector = () => new Float64Array(bins);
 const gaussian = (x: number) => Math.exp(-.5 * x * x);
 function normalise(a: Float64Array) {
-  const mean = a.reduce((s, v) => s + v) / bins;
+  const mean = a.reduce((s, v) => s + v) / a.length;
   if (!mean) return a.fill(1);
-  for (let i = 0; i < bins; i++) a[i]! /= mean;
+  for (let i = 0; i < a.length; i++) a[i]! /= mean;
 }
 
 // The bar's gas response from damped orbits (bar-flow.ts): offset
@@ -50,7 +49,7 @@ function barWeight(ctx: GalaxyStructureContext, flow: BarFlow | null, r: number,
   return 1 + ctx.wBar * (d - 1) * (1 - smoothstep01(.88, 1, r / length));
 }
 
-function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null) {
+export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
   const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
   const omega = m.sample('omega', r), pattern = m.sample('omega', ctx.rCorotation * m.kpcPerUnit);
@@ -61,7 +60,7 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   const phase = evalSpiralKinematics(ctx, sceneR).dustPhaseRad;
   const upstream = ringSpurs(ctx, sceneR, phase);
   const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
-  const W = vector(), HI = vector(), H2 = vector(), lanes = vector(), fragments = vector();
+  const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
   const activity = ctx.armsEff ? Math.max(0, Math.min(1, ctx.params.armStrength)) * (1 - ctx.wFlocc) : 0;
   const ring = Math.max(.1, ctx.params.ringR);
   const oval = .12 * ctx.wBar;
@@ -74,8 +73,8 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   const centres = ctx.arms.map((_, k) => spiralArmAngleAtR(ctx, k, sceneR, phase));
   const compression = mach * mach / (1 + mach * mach);
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
-  for (let i = 0; i < bins; i++) {
-    const phi = turn * (i + .5) / bins;
+  for (let i = 0; i < n; i++) {
+    const phi = turn * (i + .5) / n;
     let shock = 0, norm = 0, lane = 0;
     for (const centre of centres) {
       const d = phi - centre;
@@ -120,7 +119,7 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   normalise(W);
   const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = m.stars.surfaceDensity(r) / 1e6;
   const meanP = leroyPressure(hi + h2, stars, g.rd);
-  for (let i = 0; i < bins; i++) {
+  for (let i = 0; i < n; i++) {
     const w = W[i]!;
     const q = (leroyPressure((hi + h2) * w, stars, g.rd) / meanP) ** p.pressureIndex;
     // Avoid loss of the minority phase in molecular-dominated cells.
@@ -131,13 +130,13 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   // Spread the molecular response over the distance travelled in one
   // cloud lifetime at the effective gas speed. Convert the width normal
   // to the arm into azimuthal bins at this radius. Wrap across phase zero.
-  const sigma = p.cEff * p.lifetime / MYR_PER_KPC_PER_KMS * bins / (turn * r * sin);
-  const reach = Math.min(bins / 2, Math.ceil(4 * sigma));
+  const sigma = p.cEff * p.lifetime / MYR_PER_KPC_PER_KMS * n / (turn * r * sin);
+  const reach = Math.min(n / 2, Math.ceil(4 * sigma));
   const raw = H2.slice();
   for (let j = 1; j <= reach; ++j) {
-    const w = gaussian(j / sigma) * (j === bins / 2 ? .5 : 1);
-    for (let i = 0; i < bins; ++i) {
-      H2[i]! += w * (raw[(i + j) % bins]! + raw[(i + bins - j) % bins]!);
+    const w = gaussian(j / sigma) * (j === n / 2 ? .5 : 1);
+    for (let i = 0; i < n; ++i) {
+      H2[i]! += w * (raw[(i + j) % n]! + raw[(i + n - j) % n]!);
     }
   }
   normalise(H2);
@@ -150,7 +149,7 @@ function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProf
   const front = .49 * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
   const atomic = p.hiResponse * hi / (hi + h2 || 1);
   normalise(lanes);
-  for (let i = 0; i < bins; i++) {
+  for (let i = 0; i < n; i++) {
     H2[i] = (1 - mixed) * H2[i]! + (mixed - front) * fragments[i]! + front * lanes[i]!;
     HI[i] = fragments[i]! + atomic * (HI[i]! - fragments[i]!);
   }
