@@ -36,6 +36,7 @@ const GAS_MAP_PHI: i32 = 512;
 const GAS_TABLE: i32 = 64;
 const DUST_BAND_TOP: f32 = 1e30;
 const DUST_FIELD_VARIANCE: f32 = 3.61000000;  // density.ts FIELD_VARIANCE
+const DUST_GAIN_MAX: f32 = 1.00745973;  // density.ts GAIN_MAX
 
 struct GasMapParams {
   geom: vec4f,      // x rMin (scene units), y ln(rMax / rMin), z, w map size
@@ -44,7 +45,7 @@ struct GasMapParams {
   misc: vec4f,      // x lifted scale height, y driving b, z DIG scale height (scene units), w DIG fraction
   // Per radial row: [2 k] rms heights of H2, cold HI, warm HI; [2 k + 1]
   // their log-density variance ln(1 + b^2 M^2), and the lifted gas's.
-  rows: array<vec4f, 128>,
+  rows: array<vec4f, 128>,  // [2 k].w: arm phase (rad) of the rows' frame
 }
 
 fn gas_bilinear_map(u: f32, v: f32) -> vec4f {
@@ -101,21 +102,26 @@ struct DustPhases {
 fn dust_phases(p: vec3f) -> DustPhases {
   let r = length(p.xy);
   let u = log(max(r, 1e-9) / u_gas.geom.x) / u_gas.geom.y;
-  let v = fract(atan2(p.y, p.x) / 6.283185307 + 1.0);
+  // Rows are stored in the arm's frame (gas-maps.ts): row w is the arm phase.
+  let hr = gas_row(u, 0);
+  let turns = (atan2(p.y, p.x) - hr.w) / 6.283185307;
+  let v = turns - floor(turns);
   let aux = gas_bilinear_aux(u, v);
   let dz = p.z - aux.x;
-  let h = max(gas_row(u, 0).xyz, vec3f(1e-9));
+  let h = max(hr.xyz, vec3f(1e-9));
+  // Nothing beyond the outermost row.
+  let edge = clamp((1.0 - u) * f32(GAS_MAP_R), 0.0, 1.0);
   let m = gas_bilinear_map(u, v);
   let g = exp(-0.5 * (dz / h) * (dz / h)) / (2.506628275 * h);
   let he = u_gas.misc.x;
   let hd = u_gas.misc.z;
-  let b = gas_bubble(p);
+  let b = gas_bubble(p) * edge;
   var res: DustPhases;
   res.rho = vec4f(m.xyz * g, m.w * exp(-abs(dz) / he) / (2.0 * he)) * b;
   res.variance = gas_row(u, 1);
-  res.hii = aux.y * (1.0 - u_gas.misc.w) * g.x;
-  res.dig = aux.y * u_gas.misc.w * exp(-abs(dz) / hd) / (2.0 * hd);
-  res.young = aux.z * g.x;
+  res.hii = aux.y * (1.0 - u_gas.misc.w) * g.x * edge;
+  res.dig = aux.y * u_gas.misc.w * edge * exp(-abs(dz) / hd) / (2.0 * hd);
+  res.young = aux.z * g.x * edge;
   return res;
 }
 
@@ -127,7 +133,7 @@ fn dust_smooth(p: vec3f) -> f32 {
 fn dust_gain_of(ph: DustPhases) -> f32 {
   let total = ph.rho.x + ph.rho.y + ph.rho.z + ph.rho.w;
   if (total <= 0.0) { return 0.0; }
-  return sqrt(dot(ph.rho, ph.variance) / total / DUST_FIELD_VARIANCE) * u_dust_field.shape.x;
+  return min(DUST_GAIN_MAX, sqrt(dot(ph.rho, ph.variance) / total / DUST_FIELD_VARIANCE)) * u_dust_field.shape.x;
 }
 
 fn dust_gain(world: vec3f) -> f32 {

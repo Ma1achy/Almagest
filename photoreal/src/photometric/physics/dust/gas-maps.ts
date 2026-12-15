@@ -8,7 +8,7 @@ import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
 import { KAPPA_D } from '../gas/metallicity';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
-import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
 export const GAS_MAP_R = 512;
 export const GAS_MAP_PHI = 512;
@@ -22,7 +22,7 @@ export const GAS_PHASES = ['H2', 'HIcold', 'HIwarm', 'lifted'] as const;
 export interface GasMaps {
   /** GAS_PARAM_VEC4 vec4s (see dust-density.wgsl GasMapParams). */
   params: Float32Array;
-  /** rgba per texel, row-major [r][phi]: face-on tau_V of H2, cold HI, warm HI, lifted. */
+  /** rgba per texel, row-major [r][phi - arm phase(r)]: face-on tau_V of H2, cold HI, warm HI, lifted. */
   map: Float32Array;
   /** rgba per texel: r mid-plane z (scene units), g face-on H-alpha of star formation (erg/s per scene unit^2), b young-star weight (unit integral, per scene unit^2), a reserved. */
   aux: Float32Array;
@@ -64,12 +64,27 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     const lo = rMinKpc * Math.exp(lnSpan * i / GAS_MAP_R) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / GAS_MAP_R) / k;
     return Math.PI * (hi * hi - lo * lo) / GAS_MAP_PHI;
   };
+  // Rows are stored in the arm's frame: azimuth minus the arm phase at that
+  // radius (linear between GAS_TABLE knots), so bilinear interpolation
+  // between rows follows a lane instead of combing it into beads.
+  const shift = new Float64Array(GAS_TABLE);
+  for (let row = 0; row < GAS_TABLE; row++) {
+    const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE) / k;
+    const a = ctx.armsEff ? spiralArmAngleAtR(ctx, 0, r, evalSpiralKinematics(ctx, r).dustPhaseRad) : 0;
+    shift[row] = row ? a - 2 * Math.PI * Math.round((a - shift[row - 1]!) / (2 * Math.PI)) : a;
+  }
+  const shiftAt = (u: number) => {
+    const x = Math.min(Math.max(u * GAS_TABLE - .5, 0), GAS_TABLE - 1);
+    const i = Math.min(Math.floor(x), GAS_TABLE - 2);
+    return Math.fround(shift[i]! + (x - i) * (shift[i + 1]! - shift[i]!));
+  };
   for (let i = 0; i < GAS_MAP_R; i++) {
     const r = rMinKpc * Math.exp(lnSpan * (i + .5) / GAS_MAP_R);
+    const offset = shiftAt((i + .5) / GAS_MAP_R);
     // The same arm, bar and wake response as the 64-bin mesh, at map resolution.
-    let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, GAS_MAP_PHI);
+    let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, GAS_MAP_PHI, offset);
     if (patterns[1]) {
-      const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, GAS_MAP_PHI);
+      const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, GAS_MAP_PHI, offset);
       const wa = patterns[0]!.weight, wb = patterns[1].weight;
       w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W };
     }
@@ -86,7 +101,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
       map[o + 2] = kd * (1 - ep) * (1 - cold) * sHI;
       // Lifted dust follows where superbubbles break out (gas-field.ts column).
       map[o + 3] = pair.dg ? KAPPA_D * sH2 * lift * ep * t.dustMass : 0;
-      const phi = 2 * Math.PI * (j + .5) / GAS_MAP_PHI;
+      const phi = 2 * Math.PI * (j + .5) / GAS_MAP_PHI + offset;
       aux[o] = evalYoungMidplaneZ(ctx, r / k, phi);
       // Star formation follows the molecular gas at a fixed depletion time
       // (Leroy+2013): Msun / yr per scene unit^2.
@@ -110,7 +125,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     const v = verticalAt(t.vertical, r), u25 = r / g.r25;
     const chill = Math.min(1, p.sigmaCold / dispersionHI(u25));
     const o = 4 * (4 + 2 * row);
-    params.set([v.H2.rms / 1000 / k, chill * v.HI.rms / 1000 / k, v.HI.rms / 1000 / k, 0], o);
+    params.set([v.H2.rms / 1000 / k, chill * v.HI.rms / 1000 / k, v.HI.rms / 1000 / k, shift[row]!], o);
     const mach = (s: number, c: number) => Math.sqrt(3) * s / c;
     params.set([logVariance(mach(dispersionH2(u25), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
       logVariance(mach(dispersionHI(u25), SOUND.HIwarm)), logVariance(1)], o + 4);

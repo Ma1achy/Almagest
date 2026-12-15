@@ -15,12 +15,14 @@
 // clumpy, warm interarm gas smooth. Octaves the footprint does not resolve
 // are left out of F and returned as s2 for the march's clumping closure.
 // E[F] = 1, so the residual is unbiased about rho_smooth.
-import { DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, dustFrame, type DustFieldParams,
+import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, dustFrame, type DustFieldParams,
   type ShearFn, type TileSampler } from './field';
 import { GAS_MAP_PHI, GAS_MAP_R, GAS_TABLE, type GasMaps } from './gas-maps';
 
 /** Total log-density variance of the calibrated field at unit strength. */
 export const FIELD_VARIANCE = DUST_OCTAVES.reduce((s, o) => s + o.sigma * o.sigma, 0);
+/** Largest gain the baked tile can deliver: its strongest channel over the strongest octave. */
+export const GAIN_MAX = CHANNEL_SIGMA[3] / Math.max(...DUST_OCTAVES.map(o => o.sigma));
 
 function bilinear(data: Float32Array, u: number, v: number, c: number) {
   // u radial (clamped), v azimuth (wrapped); texel centres at i + .5.
@@ -45,25 +47,37 @@ export function dustPhases(m: GasMaps, world: readonly [number, number, number])
   const [x, y, z] = world, q = m.params;
   const r = Math.hypot(x, y);
   const u = Math.log(Math.max(r, 1e-9) / q[0]!) / q[1]!;
-  const v = (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1;
-  const dz = z - bilinear(m.aux, u, v, 0);
+  // Rows are stored in the arm's frame (gas-maps.ts): h[3] is the arm phase.
   const h = row(m, u, 0), variance = row(m, u, 1);
+  const turns = (Math.atan2(y, x) - h[3]!) / (2 * Math.PI);
+  const v = turns - Math.floor(turns);
+  const dz = z - bilinear(m.aux, u, v, 0);
+  // Nothing beyond the outermost row.
+  const edge = Math.min(1, Math.max(0, (1 - u) * GAS_MAP_R));
   const gauss = (c: number) => {
     const s = Math.max(h[c]!, 1e-9);
     return Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s);
   };
   const he = q[12]!;
-  const b = bubble(m, x, y, z);
+  const b = bubble(m, x, y, z) * edge;
   const rho = [0, 1, 2].map(c => bilinear(m.map, u, v, c) * gauss(c) * b);
   rho.push(bilinear(m.map, u, v, 3) * Math.exp(-Math.abs(dz) / he) / (2 * he) * b);
   const hd = q[14]!, dig = q[15]!;
-  const thin = gauss(0), ha = bilinear(m.aux, u, v, 1);
+  const thin = gauss(0) * edge, ha = bilinear(m.aux, u, v, 1);
   return {
     rho, variance,
     hii: ha * (1 - dig) * thin,
-    dig: ha * dig * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
+    dig: ha * dig * edge * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
     young: bilinear(m.aux, u, v, 2) * thin,
   };
+}
+
+/** Face-on tau_V of all phases at a point of the plane (no bubble). */
+export function mapColumn(m: GasMaps, x: number, y: number) {
+  const q = m.params, u = Math.log(Math.max(Math.hypot(x, y), 1e-9) / q[0]!) / q[1]!;
+  const turns = (Math.atan2(y, x) - row(m, u, 0)[3]!) / (2 * Math.PI), v = turns - Math.floor(turns);
+  const edge = Math.min(1, Math.max(0, (1 - u) * GAS_MAP_R));
+  return [0, 1, 2, 3].reduce((s, c) => s + bilinear(m.map, u, v, c), 0) * edge;
 }
 
 /** Local Bubble multiplier: empty inside, full beyond the shell. */
@@ -86,7 +100,7 @@ export function dustGain(m: GasMaps, p: DustFieldParams, world: readonly [number
   const { rho, variance } = dustPhases(m, world);
   const total = rho.reduce((s, d) => s + d, 0);
   if (!(total > 0)) return 0;
-  return Math.sqrt(rho.reduce((s, d, c) => s + d * variance[c]!, 0) / total / FIELD_VARIANCE) * p.strength;
+  return Math.min(GAIN_MAX, Math.sqrt(rho.reduce((s, d, c) => s + d * variance[c]!, 0) / total / FIELD_VARIANCE)) * p.strength;
 }
 
 // Octave k is resolved at filter scale f when its filtered width is under

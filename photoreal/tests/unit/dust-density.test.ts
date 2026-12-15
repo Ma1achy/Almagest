@@ -3,7 +3,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import fieldWgsl from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import densityWgsl from '../../src/shaders/photometric/dust-density.wgsl?raw';
 import { defaultDustFieldParams, dustFieldUniform, type TileSampler } from '../../src/photometric/physics/dust/field';
-import { dustDensity, dustFieldBand, dustGain, dustS2Band, dustSmooth, FIELD_VARIANCE, gasEmission } from '../../src/photometric/physics/dust/density';
+import { dustDensity, dustFieldBand, GAIN_MAX, mapColumn, dustGain, dustS2Band, dustSmooth, FIELD_VARIANCE, gasEmission } from '../../src/photometric/physics/dust/density';
 import { buildGasMaps, GAS_MAP_PHI, GAS_MAP_R, GAS_PARAM_VEC4, type GasMaps } from '../../src/photometric/physics/dust/gas-maps';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { findScenario } from '../../src/photometric/presets';
@@ -30,7 +30,7 @@ function synthetic(): GasMaps {
   const params = new Float32Array(4 * GAS_PARAM_VEC4);
   params.set([.01, Math.log(300), GAS_MAP_R, GAS_MAP_PHI, .6, .1, .02, .03, .1, .05, .01, 1, .05, .4, .1, .5]);
   for (let r = 0; r < 64; r++) {
-    params.set([.004 + 1e-4 * r, .008, .02, 0], 4 * (4 + 2 * r));
+    params.set([.004 + 1e-4 * r, .008, .02, .07 * r], 4 * (4 + 2 * r));
     params.set([2.8, 1.5, .3, .15], 4 * (5 + 2 * r));
   }
   return { params, map, aux, rMin: .01, lnSpan: Math.log(300) };
@@ -86,6 +86,12 @@ describe('dust density function', () => {
     }
   });
 
+  it('shares its constants with the WGSL', () => {
+    const num = (name: string) => Number(densityWgsl.match(new RegExp(`const ${name}: f32 = ([0-9.e+-]+);`))![1]);
+    expect(num('DUST_FIELD_VARIANCE')).toBeCloseTo(FIELD_VARIANCE, 6);
+    expect(num('DUST_GAIN_MAX')).toBeCloseTo(GAIN_MAX, 6);
+  });
+
   it('splits the field into bands with unit-mean factors and complementary variance', () => {
     const w = [.61, .12, .021] as const, g = dustGain(m, fp, w);
     const fine = .0003, mid = .003;
@@ -120,12 +126,7 @@ describe('gas maps', () => {
       let column = 0;
       const dz = .2 / 1000 / k, n = 40000;
       for (let s = -n; s <= n; s++) column += at(s * dz) * dz;
-      const u = Math.log(x / maps.params[0]!) / maps.params[1]! * GAS_MAP_R - .5;
-      const v = phi / (2 * Math.PI) * GAS_MAP_PHI - .5;
-      const ii = Math.floor(u), jj = Math.floor(v);
-      const cell = (a: number, b: number) => [0, 1, 2, 3].reduce((s, c) => s + maps.map[4 * (a * GAS_MAP_PHI + b) + c]!, 0);
-      const fu = u - ii, fv = v - jj;
-      const face = (cell(ii, jj) * (1 - fv) + cell(ii, jj + 1) * fv) * (1 - fu) + (cell(ii + 1, jj) * (1 - fv) + cell(ii + 1, jj + 1) * fv) * fu;
+      const face = mapColumn(maps, x * Math.cos(phi), x * Math.sin(phi));
       expect(column / face).toBeCloseTo(1, 2);
     }
   }, 60000);

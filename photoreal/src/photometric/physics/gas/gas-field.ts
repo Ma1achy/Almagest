@@ -49,7 +49,7 @@ function barWeight(ctx: GalaxyStructureContext, flow: BarFlow | null, r: number,
   return 1 + ctx.wBar * (d - 1) * (1 - smoothstep01(.88, 1, r / length));
 }
 
-export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins) {
+export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
   const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
   const omega = m.sample('omega', r), pattern = m.sample('omega', ctx.rCorotation * m.kpcPerUnit);
@@ -74,7 +74,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   const compression = mach * mach / (1 + mach * mach);
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
   for (let i = 0; i < n; i++) {
-    const phi = turn * (i + .5) / n;
+    const phi = turn * (i + .5) / n + offset;
     let shock = 0, norm = 0, lane = 0;
     for (const centre of centres) {
       const d = phi - centre;
