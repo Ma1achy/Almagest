@@ -7,6 +7,7 @@ import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/gala
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
 import { type FilmId, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
+import { leakFamilies, type LeakFamily } from '../photometric/film/instant';
 import { rigOf, swap } from '../photometric/film/rig';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
@@ -23,6 +24,7 @@ type Range = [number, number, number];
 interface Settings {
   unit?: string;
   range?: Range;
+  deviceOptions?: () => string[];
   deviceRange?: () => Range;
   options?: Record<string, Value>;
   groups?: Record<string, string>;
@@ -223,7 +225,8 @@ export function createSchema(session: RendererSession, actions: {
   tab = 'observation';
   defaults = {};
   const onFilm = () => !!obs.filmDevice && obs.filmDevice !== 'telescope';
-  const instant = () => !!obs.filmDevice && obs.filmDevice !== 'telescope' && filmDevice(obs.filmDevice).reflection;
+  const device = () => filmDevice(obs.filmDevice as FilmId);
+  const instant = () => onFilm() && device().reflection;
   const automatic = () => obs.filmAutomatic ?? true;
   const priority = () => obs.filmProgram ?? (instant() ? 'Auto' : 'Tv');
   defaults = {visibleWhen:onFilm};
@@ -302,10 +305,31 @@ export function createSchema(session: RendererSession, actions: {
     if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmSeconds = trackedSeconds(obs.filmDevice);
   },caption:()=> 'Try a tracked exposure' + (instant() ? ' · modified' : ''),
     help:'Estimated dark-sky exposures. The SX-70 needs a modified shutter.'});
-  o('filmTemperatureC','Print temperature',{visibleWhen:instant,range:[13,28,1],unit:'°C',
+  const leakNames: Record<LeakFamily,string> = {
+    door_seal:'Door seal', advance:'Advance side', end_of_roll:'Roll end', red_window:'Red window',
+    toy:'Toy camera', bellows:'Bellows pinhole', ejection:'Pre-ejection fog', xray:'X-ray fog', expired:'Expiry fog',
+  };
+  const leakStrength = () => obs.filmLeak ?? (device().body.leak ? 1 : 0);
+  o('filmLeak','Light leak',{range:[0,10,.1],unit:'×',read:leakStrength,
+    caption:()=> leakStrength() === 0 ? 'Sealed body' : 'Set to 0 to seal the body.'});
+  o('filmLeakStyle','Leak style',{options:Object.fromEntries(leakFamilies.map(key=>[leakNames[key],key])),
+    read:()=>obs.filmLeakStyle ?? device().body.leak?.family ?? 'door_seal'});
+  o('filmGrainPerExposure','New grain per exposure',{read:()=>obs.filmGrainPerExposure ?? false,
+    help:'Enable for sequences. Leave off for fixed grain in a still. Frozen detector noise keeps the seed fixed.'});
+  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,60,1/60],unit:'min',
+    read:()=>obs.filmDevelopmentMin ?? 15,help:'Colour can continue to settle after the initial development.'});
+  o('filmTemperatureC','Print temperature',{visibleWhen:instant,range:[8,35,1],unit:'°C',
     read:()=>obs.filmTemperatureC ?? 21,help:'Estimated effect on dye transfer and colour.'});
-  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,15,1/60],unit:'min',
-    read:()=>obs.filmDevelopmentMin ?? 15,help:'Time-Zero takes about 5 min, B&W 5–10 min, modern colour 10–15 min.'});
+  o('filmAgeYears','Past expiry',{visibleWhen:instant,range:[0,30,.5],unit:'yr',read:()=>obs.filmAgeYears ?? 0,
+    help:'Years since the pack expired. Age can add fog, fade dyes and reduce contrast.'});
+  o('filmSpread','Pod spread defects',{visibleWhen:instant,range:[0,5,.1],unit:'×',read:()=>obs.filmSpread ?? 1,
+    help:'0 gives even developer coverage. 1 uses the stock’s usual spread defects.'});
+  const editions = () => Object.keys(device().stock.print?.frames ?? {});
+  o('filmPresentation','Presentation',{visibleWhen:()=>instant() && !!device().stock.print,
+    options:{Image:'image',Print:'print','Print on table':'table'},read:()=>obs.filmPresentation ?? 'image'});
+  o('filmFrameEdition','Frame edition',{deviceOptions:editions,
+    visibleWhen:()=>instant() && (obs.filmPresentation ?? 'image') !== 'image' && editions().length > 1,
+    read:()=>obs.filmFrameEdition ?? editions()[0]!});
   tab = 'galaxy';
   section = 'Sky';
   o('filmSkyMag','Sky brightness',{help:'Higher magnitudes give a darker sky.',range:[16,26,.1],unit:'mag/arcsec²',read:()=>obs.filmSkyMag ?? 21.8});
