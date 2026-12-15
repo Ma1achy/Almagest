@@ -81,17 +81,13 @@ def surrogate(stock, p, e0, mono):
     else:
         d = np.stack([np.interp(x[:, c] - bal[c], hd[:, 0], hd[:, c + 1]) for c in range(3)], 1)
         dmin = hd[:, 1:].min(0)
-    # Transfer at 21 °C, 15 min (the render default).
-    real, tau = 900.0, np.array(k['tauS'], float)
-    time = min(real, k['capS'])
-    settle = 1 - np.exp(-real / k.get('driftS', 3600)) if k.get('drift') else 0
-    frac = (1 - np.exp(-max(0, time - k['delayS']) / tau)) * (1 + np.array(k.get('drift', [0, 0, 0])) * settle)
-    opacity = np.exp(-max(0, time - k['clearDelayS']) / k['clearS']) if k['clearS'] > 0 else 0
-    d, dmin = d * frac, dmin * frac
+    # The render default is a print fully developed at 21 °C (peel-apart:
+    # pulled on time), where every transfer fraction is 1 and the opacifier
+    # veil has cleared (parameters.ts development()).
     net = np.maximum(d - dmin, 0)
     net = np.maximum(net @ np.array(k.get('crosstalk', np.eye(3))).T, 0) * np.array(k.get('tone', [1, 1, 1])) * tone
     refl = np.array(k['white']) * 10 ** -(dmin + net) + k['flare']
-    refl = (refl * (1 - opacity) + np.array(k['opacifier']) * opacity) * np.array(k.get('residual', [1, 1, 1])) * res
+    refl = refl * np.array(k.get('residual', [1, 1, 1])) * res
     frames = stock.get('print', {}).get('frames', {'white': [0.86, 0.86, 0.84]})
     border = np.array(next(iter(frames.values())))
     if border.mean() < 0.2:

@@ -108,14 +108,14 @@
  "polaroid_bv_color_600": {
   "instant": {
    "tone": [
-    1.0729,
-    0.9415,
-    0.8334
+    1.1081,
+    0.9936,
+    0.8781
    ],
    "residual": [
-    1.0307,
+    1.0647,
     1.0,
-    0.8457
+    0.7512
    ]
   },
   "fitted": {
@@ -152,23 +152,23 @@
   },
   "source": "Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_600, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9924 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
   "balance": [
-   0.0299,
+   0.0108,
    0.0,
-   -0.1003
+   -0.1685
   ],
   "saturation": 0.9924
  },
  "polaroid_bv_color_itype": {
   "instant": {
    "tone": [
-    1.2889,
-    1.0756,
-    0.914
+    1.3305,
+    1.0795,
+    0.9043
    ],
    "residual": [
-    1.1128,
+    1.1095,
     1.0,
-    0.7377
+    0.7074
    ]
   },
   "fitted": {
@@ -205,23 +205,23 @@
   },
   "source": "Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_itype, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.8376 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
   "balance": [
-   -0.0253,
+   -0.0524,
    0.0,
-   -0.0856
+   -0.1534
   ],
   "saturation": 0.8376
  },
  "polaroid_bv_color_sx70": {
   "instant": {
    "tone": [
-    1.01,
-    0.8008,
-    0.6663
+    1.0976,
+    0.8326,
+    0.7216
    ],
    "residual": [
-    1.1188,
+    1.1268,
     1.0,
-    0.8333
+    0.8297
    ]
   },
   "fitted": {
@@ -258,9 +258,9 @@
   },
   "source": "Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_bv_color_sx70; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.1119 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
   "balance": [
-   0.0086,
+   0.0186,
    0.0,
-   -0.0396
+   -0.1346
   ],
   "saturation": 1.1119
  },
@@ -532,14 +532,14 @@
  "polaroid_bv_bw": {
   "instant": {
    "tone": [
-    1.1818,
-    1.2103,
-    1.2162
+    1.1972,
+    1.2122,
+    1.1932
    ],
    "residual": [
-    1.1413,
+    1.139,
     1.0,
-    0.814
+    0.8152
    ]
   },
   "fitted": {
@@ -579,14 +579,14 @@
  "impossible_px70_color_ff": {
   "instant": {
    "tone": [
-    1.0899,
-    1.0657,
-    0.889
+    0.8757,
+    0.7649,
+    0.7197
    ],
    "residual": [
-    1.0753,
+    0.9967,
     1.0,
-    0.854
+    0.8719
    ]
   },
   "fitted": {
@@ -623,23 +623,23 @@
   },
   "source": "Tone, residual tint and log H balance fitted to 24 reference prints (impossible_early_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
   "balance": [
-   0.0106,
+   -0.0109,
    0.0,
-   0.1631
+   0.1214
   ],
   "saturation": 1.15
  },
  "impossible_px680_color_protection": {
   "instant": {
    "tone": [
-    0.9291,
-    1.0237,
-    0.9971
+    0.7409,
+    0.7712,
+    0.7045
    ],
    "residual": [
-    1.0791,
+    1.1056,
     1.0,
-    0.9067
+    0.8155
    ]
   },
   "fitted": {
@@ -676,23 +676,23 @@
   },
   "source": "Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px680_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
   "balance": [
-   0.0308,
+   0.0476,
    0.0,
-   0.0056
+   -0.0382
   ],
   "saturation": 1.15
  },
  "impossible_color_gen3": {
   "instant": {
    "tone": [
-    1.2498,
-    1.1431,
-    1.0149
+    1.1309,
+    0.9989,
+    0.9999
    ],
    "residual": [
-    1.0383,
+    0.994,
     1.0,
-    0.7305
+    0.9559
    ]
   },
   "fitted": {
@@ -729,23 +729,23 @@
   },
   "source": "Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9315 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
   "balance": [
-   0.052,
+   0.039,
    0.0,
-   -0.1677
+   -0.0875
   ],
   "saturation": 0.9315
  },
  "impossible_px100_silver_shade": {
   "instant": {
    "tone": [
-    0.8541,
-    1.046,
-    1.4307
+    0.8722,
+    0.9786,
+    1.1592
    ],
    "residual": [
-    1.0907,
+    1.0705,
     1.0,
-    0.8663
+    0.8631
    ]
   },
   "fitted": {
@@ -1319,14 +1319,14 @@
  "impossible_px600_silver_shade": {
   "instant": {
    "tone": [
-    1.0758,
-    1.2719,
-    1.2387
+    1.2831,
+    1.3319,
+    1.1723
    ],
    "residual": [
-    1.0692,
+    1.0443,
     1.0,
-    0.859
+    0.8899
    ]
   },
   "source": "Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py."

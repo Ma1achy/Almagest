@@ -76,12 +76,12 @@ it('uses a fixed SX-70 aperture and refuses impossible AE-1 settings', () => {
   expect(() => filmParameters({...frame,id:'portra'},1000,1000)).toThrow();
 });
 
-it('finishes transfer at room temperature, with opposite cold and warm casts', () => {
-  const cold = transfer(13,15), warm = transfer(28,15);
-  expect(cold[0]!).toBeGreaterThan(cold[2]!);
-  expect(warm[0]!).toBeLessThan(warm[2]!);
-  expect(transfer(21,15)[0]).toBeGreaterThan(.99);
-  expect(transfer(21,0)[3]).toBe(1);
+it('finishes transfer at room temperature; heat cuts the slowest dye short', () => {
+  expect(transfer(21,undefined).slice(0,3).every(f => Math.abs(f-1)<1e-9)).toBe(true);
+  const hot = transfer(35,undefined), cold = transfer(10,undefined);
+  expect(hot[0]!).toBeLessThan(hot[2]!);
+  expect(cold[0]!).toBeGreaterThan(hot[0]!);
+  expect(transfer(21,0)[3]).toBeGreaterThan(.3);
 });
 
 it('keeps the FD field fixed through a dolly and in fly mode', () => {
@@ -157,9 +157,9 @@ it('keeps integral silver achromatic and separates clearing from colour transfer
   expect(bw.mono && bw.reflection).toBe(true);
   expect(sample(bw.stock.hd,-2)).toBeGreaterThan(sample(bw.stock.hd,-1));
   expect(filmDevice('time_zero').stock.params.iso).toBe(150);
-  expect(transfer(21,0,'time_zero')[3]).toBe(1);
-  expect(transfer(21,1,'time_zero')[0]).toBeGreaterThan(.8);
-  expect(transfer(21,5,'time_zero')[0]).toBeGreaterThan(.99);
+  expect(transfer(21,0,'time_zero')[3]).toBeGreaterThan(.3);
+  expect(transfer(21,1,'time_zero')[0]).toBeGreaterThan(.6);
+  expect(transfer(21,5,'time_zero')[0]).toBeGreaterThan(.93);
 });
 
 it('uses conditioned plate passbands once and preserves redscale crossover', () => {

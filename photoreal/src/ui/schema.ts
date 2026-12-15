@@ -306,8 +306,12 @@ export function createSchema(session: RendererSession, actions: {
     help:'Estimated dark-sky exposures. The SX-70 needs a modified shutter.'});
   o('filmTemperatureC','Development temperature',{visibleWhen:instant,range:[5,35,1],unit:'°C',
     read:()=>obs.filmTemperatureC ?? 21,help:'Cold prints develop slower, bluer and flatter; hot prints warmer.'});
-  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,60,1/60],unit:'min',
-    read:()=>obs.filmDevelopmentMin ?? 15,help:'Time-Zero takes about 5 min, B&W 5–10 min, modern colour 10–15 min. Peel-apart: time before peeling.'});
+  // The slider's end is a fully developed print (or, peel-apart, the nominal pull).
+  const settled = 120;
+  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,settled,1/60],unit:'min',
+    read:()=>obs.filmDevelopmentMin ?? (filmDevice(obs.filmDevice as FilmId).stock.instant?.pullS ?? settled*60)/60,
+    write:value=>{obs.filmDevelopmentMin=Number(value)>=settled ? undefined : Number(value);},
+    help:'Time-Zero takes about 3 min, B&W 5–10 min, modern colour 10–15 min, early Impossible far longer; the end of the slider is fully developed. Peel-apart: time before peeling (default the maker\'s time).'});
   const stock = () => filmDevice(obs.filmDevice as FilmId).stock;
   const peel = () => instant() && /peel-apart/.test(stock().type ?? '');
   o('filmPullSpeed','Pull speed',{visibleWhen:peel,range:[.25,4,.05],unit:'×',read:()=>obs.filmPullSpeed ?? 1,

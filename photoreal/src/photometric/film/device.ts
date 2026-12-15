@@ -18,20 +18,31 @@ export interface Spread {streak?: number; shortfall?: number; rollerMm?: number;
 // Diffusion-transfer chemistry and print. Every instant type is data in
 // this one model (see data/parts/instant.json and data/devices/README.md).
 export interface InstantChemistry {
-  delayS: number; tauS: number[]; clearDelayS: number; clearS: number; capS: number; activation: number;
-  tempYield: number[]; tempShift?: number[]; drift?: number[]; driftS?: number;
-  opacifier: number[]; white: number[]; flare: number; residual?: number[];
+  // Development kinetics (CHEMISTRY.md §4): dye transfer time constants per
+  // dye (cyan, magenta, yellow; s at 21 °C, nominal reagent), onset delay,
+  // pH-clock time scale a0, dye-diffusion and timing-layer activation
+  // energies (J/mol), and for peel-apart the nominal pull time that the
+  // H&D curve was measured at.
+  tauS: number[]; delayS: number; clockS: number; dyeEa: number; timingEa: number; pullS?: number;
+  tempYield: number[]; tempShift?: number[];
+  // Opacifier veil (integral films): reflection density per channel that
+  // clears as a sigmoid of time (half-times at 21 °C, exponent k), with an
+  // optional fast clearing-layer share and time.
+  clearing?: {od: number[]; halfS: number[]; k?: number; fast?: number; fastS?: number};
+  // Opacifier transmission density over time for fog after ejection:
+  // O(t) = min + (od - min)/(1 + (t/s)^6).
+  opacifierOD?: number; opacifierMinOD?: number; opacifierS?: number;
+  white: number[]; flare: number; residual?: number[];
   crosstalk?: number[][]; tone?: number[]; trap?: {um: number; loss: number};
   spread?: Spread;
   aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number; bloom?: number;
     speed?: number[]; mottle?: number; opacifier?: number};
-  opacifierOD?: number;
   // Lateral dye and white-layer diffusion (σ µm) and the front-sheet veil
-  // (share, σ µm). Integral and peel-apart prints have no base halation.
+  // (share, σ µm).
+  // Integral and peel-apart prints have no base halation.
   dyeUm?: number; whiteUm?: number; veil?: number; veilUm?: number;
-  // Per dye layer and opacifier-clearing activation energies (J/mol), and
-  // receiver fog per °C above 24 °C.
-  layerActivation?: number[]; clearActivation?: number; heatFog?: number;
+  // Receiver fog per °C above 24 °C.
+  heatFog?: number;
 }
 // Physical print: overall size, image window and its centre offset from
 // the print centre (mm, +y down), border reflectance per frame edition,

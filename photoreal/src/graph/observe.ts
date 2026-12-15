@@ -202,7 +202,7 @@ export function compile(g:Graph) {
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
         exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:filmDevice(d.film).cine?'spot':undefined,filmTracking:true,
-        filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
+        filmCrop:1,filmDevelopmentMin:undefined,filmTemperatureC:21});
     } else {
       o.filmDevice=undefined;
       const previous=instrumentFor(o);

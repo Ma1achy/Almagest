@@ -104,35 +104,76 @@ fn reagent(p: vec2i) -> vec2f {
   return vec2f(max(h,0.0),m);
 }
 
+
+// Relative reagent thickness for the development clock (1 = nominal).
+fn thickness(layer: vec2f) -> f32 {
+  return max(0.05,mix(1.0,layer.x,ip[0].y));
+}
+
+// Transfer fraction per dye (CHEMISTRY.md §4.3-4.4): the pH clock stops
+// diffusion at θ = a·atan(t/a) with a ∝ h^β, each dye arrives after the
+// delay with τ ∝ h, normalised to the fitted curve, times the yield.
+fn transferred(h: f32) -> vec3f {
+  if (ip[0].z==0.0) { return vec3f(1); }
+  let a = ip[31].y*pow(h,ip[31].w);
+  let t = ip[30].w;
+  let theta = select(a*atan(t/max(a,1e-6)),a*1.5707963,t<0.0);
+  let u = max(0.0,ip[31].x*theta-ip[31].z);
+  return (1.0-exp(-u/(ip[30].xyz*h)))/ip[32].xyz*ip[33].xyz;
+}
+
+// Opacifier veil reflection density (§4.5): a sigmoid in time per channel,
+// half-times ∝ h^β, plus any fast clearing-layer share.
+fn veiled(h: f32) -> vec3f {
+  let t = ip[30].w;
+  if (ip[0].z==0.0 || t<0.0) { return vec3f(0); }
+  let s = pow(h,ip[31].w);
+  let k = ip[15].w;
+  let slow = 1.0/(1.0+pow(vec3f(t)/(ip[34].xyz*s),vec3f(k)));
+  let fast = 1.0/(1.0+pow(t/(ip[35].x*s),k));
+  return ip[15].rgb*mix(slow,vec3f(fast),ip[34].w);
+}
+
 @compute @workgroup_size(8,8)
 fn spread(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
   if (any(p>=size())) { return; }
   let i = idx(p);
   var d = dst[i].rgb;
-  let dmin = ip[17].rgb;
+  let layer = reagent(p);
+  let f = transferred(thickness(layer));
+  var dmin = ip[17].rgb;
   // Net image density: unwanted dye absorption, then silver tone, then
   // fading and fog with age. Chemistry cannot create negative density.
   var net = max(d-dmin,vec3f(0));
   net = max(vec3f(0),vec3f(dot(ip[5].xyz,net),dot(ip[6].xyz,net),dot(ip[7].xyz,net)));
+  if (ip[32].w>0.0) {
+    // Short-pulled B&W: lower slope and Dmax, Dmin unchanged.
+    let g = min(f,vec3f(1));
+    net = min(net*(0.75+0.25*g),vec3f(ip[33].w)*(0.92+0.08*g));
+  } else {
+    net *= f;
+    dmin *= f;
+  }
   net *= ip[8].rgb*ip[12].rgb;
   d = dmin+net+ip[8].w;
-  // Development efficiency follows reagent thickness and the trap edge.
+  // Development efficiency follows reagent supply and the trap edge.
   let pos = um(p);
   let edge = min(ip[1].x-abs(pos.x),ip[1].y-abs(pos.y));
   let trap = 1.0-ip[5].w*(1.0-smoothstep(0.0,ip[6].w,edge));
-  let layer = reagent(p);
   d *= trap*mix(1.0,clamp(layer.x,0.0,1.3),ip[0].y);
   dst[i] = vec4f(d,dst[i].w);
 }
 
 fn finish(p: vec2i, light: vec3f) -> vec3f {
-  // Receiver white (TiO₂ with any yellowing) and surface flare.
-  var rgb = ip[14].rgb*ip[13].rgb*light+ip[14].w;
+  let layer = reagent(p);
+  // Receiver white (TiO₂ with any yellowing) under the opacifier veil still
+  // clearing (a density in front of the image), then surface flare.
+  var rgb = ip[14].rgb*ip[13].rgb*light*pow(vec3f(10.0),-veiled(thickness(layer)))+ip[14].w;
   // Where no reagent arrived the negative shows through the clear sheet.
-  rgb = mix(ip[11].rgb,rgb,mix(1.0,reagent(p).y,ip[0].y));
-  // Opacifier still clearing, then any lasting residual tint.
-  return mix(rgb,ip[15].rgb,ip[15].w)*ip[16].rgb;
+  rgb = mix(ip[11].rgb,rgb,mix(1.0,layer.y,ip[0].y));
+  // Any lasting residual tint.
+  return rgb*ip[16].rgb;
 }
 
 // Edge notches cut into the sheet (Type 55 and 665 negatives carry a code

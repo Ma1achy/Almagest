@@ -1,5 +1,5 @@
 import { filmDevice, layerBasis, type FilmId } from './device';
-import { developC, effectiveAge, transfer, type Defect, type FilmFrame } from './parameters';
+import { clockExponent, developC, development, effectiveAge, type Defect, type FilmFrame } from './parameters';
 import type { Spread } from './device';
 
 // Leak geometry families (film/leak.wgsl). Index order is the shader code.
@@ -21,7 +21,7 @@ export function leakColour(id: FilmId, kelvin: number) {
 // Light-leak, pod-spread, aging and print parameters (vec4 rows).
 // Flags in row 0 decide which passes run: a sealed body skips the leak
 // dispatch entirely, so its output is unchanged bit for bit.
-export const instantRows = 32;
+export const instantRows = 36;
 export function instantParameters(frame: FilmFrame) {
   const {stock, body, mono, reflection} = filmDevice(frame.id);
   const data = new Float32Array(4*instantRows);
@@ -35,8 +35,10 @@ export function instantParameters(frame: FilmFrame) {
   // Ejection fog passes the opacifier first. Unknown bodies borrow a
   // modest aged-seal strength when the user asks for a leak.
   const ageYears = effectiveAge(frame);
-  // Aged opacifier lets more ambient light through on ejection.
-  const opacity = family === 'ejection' ? 10**-Math.max(0,(k?.opacifierOD ?? 7)-(k?.aging?.opacifier ?? 0)*ageYears) : 1;
+  // Fog on ejection: the opacifier's mean transmission while development
+  // runs (CHEMISTRY.md §4.6). It thins from od to min over about s
+  // seconds; age thins it further. Unshielded light then fogs the print.
+  const opacity = family === 'ejection' && k ? ejectionTransmission(frame) : 1;
   const own = leak && family === leak.family ? leak.strength : family==='ejection' || code >= 7 ? 1 : 1e-4;
   // Shielding the print as it ejects (frog tongue, dark slide) blocks the light.
   const shield = family === 'ejection' ? 1-.98*Math.min(1,Math.max(0,frame.shield ?? 0)) : 1;
@@ -49,7 +51,7 @@ export function instantParameters(frame: FilmFrame) {
   const pull = (s.pull ?? 0)*Math.abs(Math.log(Math.max(.05,frame.pullSpeed ?? 1)));
   const aging = k?.aging ?? {};
   const deficit = Math.min(1.6, ((s.shortfall ?? 0)*user('gaps') + (aging.shortfall ?? 0)*ageYears*spreadGain) + .5*pull*user('gaps'));
-  const spreadOn = !!k && (spreadGain > 0 || ageYears > 0 || !!k.crosstalk || !!k.tone || !!k.trap);
+  const spreadOn = !!k && (reflection || spreadGain > 0 || ageYears > 0 || !!k.crosstalk || !!k.tone || !!k.trap);
   put(0, +(strength > 0), spreadGain, +(!!k && reflection), frame.frame);
   put(1, body.formatMm![0]!*500, body.formatMm![1]!*500, +mono, +spreadOn);
   put(2, code, strength, leak?.idleS ?? 1, leak?.probability ?? 1);
@@ -80,12 +82,28 @@ export function instantParameters(frame: FilmFrame) {
   put(12, ...[0,1,2].map(c => contrast*Math.exp(-(aging.fade?.[c] ?? 0)*ageYears)));
   put(13, ...[0,1,2].map(c => Math.exp(-(aging.stain?.[c] ?? 0)*ageYears)));
   put(14, ...k.white, k.flare);
-  const [c,mg,y,veil] = reflection ? transfer(developC(frame), frame.developmentMin ?? 15, frame.id) : [1,1,1,0];
-  put(15, ...k.opacifier, veil!);
+  // Development: transfer and veil are evaluated per pixel in spread() and
+  // finish() from these terms, because they follow the reagent thickness.
+  if (reflection) {
+    const dev = development(developC(frame), frame.developmentMin, frame.id);
+    put(15, ...dev.veil, dev.veilK);
+    put(30, ...dev.tau, Number.isFinite(dev.t) ? dev.t : -1);
+    put(31, dev.kd, dev.a, dev.delay, clockExponent);
+    // Short-pulled B&W loses slope and Dmax, not Dmin (CHEMISTRY.md §4.4).
+    put(32, ...dev.norm, +(mono && k.pullS !== undefined));
+    const column = (i: number) => stock.hd.map(row => row[mono ? 1 : i+1]!);
+    put(33, ...dev.yieldT, Math.max(...column(0))-Math.min(...column(0)));
+    put(34, ...dev.halfS, dev.fast);
+    put(35, dev.fastS);
+  } else {
+    put(30, 1, 1, 1, -1);
+    put(31, 0, 0, 0, clockExponent);
+    put(32, 1, 1, 1, 0);
+    put(33, 1, 1, 1, 0);
+  }
   put(16, ...(k.residual ?? [1,1,1]));
-  // Transferred minimum density (positive highlights, negative toe),
-  // scaled by the transfer fractions as in negative().
-  put(17, ...[c!,mg!,y!].map((f,i) => f*Math.min(...stock.hd.map(row => row[mono ? 1 : i+1]!))));
+  // Untransferred minimum density; spread() applies the transfer.
+  put(17, ...[0,1,2].map(i => Math.min(...stock.hd.map(row => row[mono ? 1 : i+1]!))));
   const sheet = stock.print;
   const mode = ['image','print','table'].indexOf(frame.presentation ?? 'image');
   if (sheet && mode > 0) {
@@ -109,4 +127,20 @@ export function instantParameters(frame: FilmFrame) {
     }
   }
   return data;
+}
+
+// Mean opacifier transmission over the development time a (the timing
+// layer's time scale) for fog from light at ejection.
+export function ejectionTransmission(frame: FilmFrame) {
+  const k = filmDevice(frame.id).stock.instant!;
+  const dev = development(developC(frame), undefined, frame.id);
+  const loss = (k.aging?.opacifier ?? 0)*effectiveAge(frame);
+  const od = Math.max(0, (k.opacifierOD ?? 7)-loss), low = Math.max(0, Math.min(od, (k.opacifierMinOD ?? od)-loss));
+  const scale = k.opacifierS ?? Infinity, n = 64;
+  let sum = 0;
+  for (let i=0;i<n;i++) {
+    const t = (i+.5)/n*dev.a;
+    sum += 10**-(low+(od-low)/(1+(t/scale)**6));
+  }
+  return sum/n;
 }
