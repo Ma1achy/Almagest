@@ -27,9 +27,12 @@ export class DustVolume {
   private levels: GPUTexture[] = [];
   private storageViews: GPUTextureView[] = [];
   private sampledViews: GPUTextureView[] = [];
+  /** Per level: the scattered light's direction moment F and luminance S. */
+  private momentLevels: GPUTexture[] = [];
   private accum: GPUBuffer | null = null;
   /** Ping-pong of the coarse-only field (G) the resolve pulls down level by level. */
   private gTex: GPUTexture[] = [];
+  private gMomentTex: GPUTexture[] = [];
   private clipBuf: GPUBuffer | null = null;
   private occupancy: GPUBuffer | null = null;
   private levelBufs: GPUBuffer[] = [];
@@ -61,23 +64,74 @@ export class DustVolume {
   // reads, the packet buffers or the active count); otherwise the frame
   // just marches, and a frame with nothing new reuses the march too.
   private dataVersion = 0;
-  private volKey = '';
-  private obsKey = '';
+  /** What the deposit reads from the volumetric and observation uniforms (no camera). */
+  private depKeyIn = '';
+  /** Everything the march reads from them (camera, screen, source area, phase). */
+  private marchKeyIn = '';
   private fieldKey = '';
+  private lodCopy = new Float32Array(0);
+  /** Slots past this hold stars only (the starfield's count changes as the camera moves). */
+  packetSlots = Infinity;
+  /** Extinction cascade centres the levels were deposited with. */
+  private cascRef: number[] = [];
+  private lodCount = -1;
   /** The band table the cull's packet emission comes from. */
   lutKey: unknown = '';
   private lastDeposit = '';
   private lastMarch = '';
-  /** Packet, residual or LOD-weight buffers were written. */
+  /** Packet or residual buffers were written, or LOD children spawned. */
   markInputsChanged(): void {
     this.dataVersion++;
   }
-  /** The frame's volumetric uniform and observation floats (camera, screen, flux, k, near clip, counts). */
+  /**
+   * The LOD weights were rewritten. A new pose recomputes them all, though
+   * most poses change none, so the deposit is redone only when one differs.
+   */
+  noteLodWeights(w: Float32Array, n: number): void {
+    if (this.lodCopy.length < n) this.lodCopy = new Float32Array(Math.max(n, this.lodCopy.length * 2));
+    let same = n === this.lodCount;
+    for (let i = 0; i < n; i++) {
+      if (this.lodCopy[i] !== w[i]) { same = false; this.lodCopy[i] = w[i]!; }
+    }
+    this.lodCount = n;
+    if (!same) this.dataVersion++;
+  }
+  /**
+   * The frame's volumetric uniform and observation floats. The deposit is per
+   * unit source area (the march multiplies by flux_cfg.y), so its key holds
+   * the light fluxes over that area. The extinction cascade-1 centre drifts
+   * by a fraction of a voxel as the camera orbits (cameraFrame's origin);
+   * the shadows the deposit samples change by the resampling only, so a
+   * drift under a quarter voxel does not redo the deposit.
+   */
   noteInputs(vol: Float32Array | null, obs: Float32Array): void {
-    this.volKey = vol ? Array.prototype.join.call(vol) : '';
     const counts = new Uint32Array(obs.buffer, obs.byteOffset + 240, 4);
+    const j = (a: Float32Array) => Array.prototype.join.call(a);
+    // Deposit: enable dust (31), supplementary LUT (27), k(lambda) and the
+    // provenance filter (36..39), active count, mode and debug word.
+    const area = obs[29] ?? 1;
+    let dep = `${obs[27]},${obs[31]}|${j(obs.subarray(36, 40))}|${counts[2]},${counts[3]}`;
+    if (vol) {
+      // Cascade centres within a quarter of a cascade-1 voxel of the ones
+      // deposited with count as unmoved (hysteresis, so no boundary flicker).
+      const q = Math.max(vol[23] ?? 0, 1e-9) / 4;
+      const now = Array.from(vol.subarray(12, 24));
+      const moved = this.cascRef.length !== 12 ||
+        now.some((x, i) => (i % 4 === 3 || i >= 8 ? x !== this.cascRef[i] : Math.abs(x - this.cascRef[i]!) > q));
+      if (moved) this.cascRef = now;
+      const cas = this.cascRef;
+      // Scatter strength, multiple-scatter boost, albedo, light count, cascades, AGN cone.
+      dep += `|${[0, 2, 4, 5, 6, 11].map((i) => vol[i])}|${cas.join()}|${j(vol.subarray(24, 28))}`;
+      const n = Math.min(Math.round(vol[11] ?? 0), 24);
+      for (let i = 0; i < n; i++) {
+        const b = 40 + i * 8;
+        dep += `|${j(vol.subarray(b, b + 4))},${[4, 5, 6].map((k) => (vol[b + k]! / area).toPrecision(6))},${vol[b + 7]}`;
+      }
+    }
     // Not the exposure (reserved0.w) or the noise seed (counts.y).
-    this.obsKey = `${Array.prototype.join.call(obs.subarray(0, 32))}|${Array.prototype.join.call(obs.subarray(36, 40))}|${obs[48]},${obs[49]},${obs[50]}|${counts[0]},${counts[2]},${counts[3]}`;
+    this.marchKeyIn = `${vol ? j(vol) : ''}|${j(obs.subarray(0, 32))}|${obs[48]},${obs[49]},${obs[50]}`;
+    // No camera: the march evaluates the phase function.
+    this.depKeyIn = dep;
   }
 
   init(
@@ -93,21 +147,26 @@ export class DustVolume {
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       });
       this.levels.push(tex);
+      this.momentLevels.push(device.createTexture({
+        size: [DV_N, DV_N, DV_NZ], dimension: '3d', format: 'rgba16float',
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      }));
       this.storageViews.push(tex.createView({ dimension: '3d' }));
       this.sampledViews.push(tex.createView({ dimension: '3d' }));
       const buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(buf, 0, Uint32Array.of(l, 0, 0, 0));
       this.levelBufs.push(buf);
     }
-    for (let k = 0; k < 2; k++) {
-      this.gTex.push(device.createTexture({
+    for (let k = 0; k < 4; k++) {
+      (k < 2 ? this.gTex : this.gMomentTex).push(device.createTexture({
         size: [DV_N, DV_N, DV_NZ], dimension: '3d', format: 'rgba16float',
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
     }
-    // Eight counters per voxel: own-level packets (mass, rgb), finer packets.
+    // Sixteen counters per voxel: own-level packets (mass, J rgb, F xyz, S),
+    // then finer packets.
     this.accum = device.createBuffer({
-      size: DV_N * DV_N * DV_NZ * 32,
+      size: DV_N * DV_N * DV_NZ * 64,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
@@ -174,7 +233,8 @@ export class DustVolume {
   ensureEmit(cap: number): boolean {
     if (this.dustEmit && this.emitCap >= cap) return false;
     this.dustEmit?.destroy();
-    this.dustEmit = this.device!.createBuffer({ size: Math.max(cap, 1) * 16, usage: GPUBufferUsage.STORAGE });
+    // Two words per packet: emission (and the scattered light, once added), then F and S.
+    this.dustEmit = this.device!.createBuffer({ size: Math.max(cap, 1) * 32, usage: GPUBufferUsage.STORAGE });
     this.emitCap = cap;
     this.invalidate();
     return true;
@@ -243,6 +303,9 @@ export class DustVolume {
           { binding: 6, resource: { buffer: this.occupancy! } },
           { binding: 7, resource: { buffer: this.peak! } },
           { binding: 8, resource: this.gTex[l % 2]!.createView({ dimension: '3d' }) },
+          { binding: 9, resource: this.gMomentTex[(l + 1) % 2]!.createView({ dimension: '3d' }) },
+          { binding: 10, resource: this.momentLevels[l]!.createView({ dimension: '3d' }) },
+          { binding: 11, resource: this.gMomentTex[l % 2]!.createView({ dimension: '3d' }) },
         ],
       }));
     }
@@ -260,6 +323,7 @@ export class DustVolume {
         { binding: 17, resource: { buffer: this.fieldBuf! } },
         { binding: 18, resource: this.tile!.createView({ dimension: '3d' }) },
         { binding: 19, resource: this.tileSampler! },
+        ...this.momentLevels.map((t, i) => ({ binding: 20 + i, resource: t.createView({ dimension: '3d' }) })),
       ],
     });
   }
@@ -357,6 +421,7 @@ export class DustVolume {
   /**
    * Deposit and resolve every level (coarsest first) in one timed pass, then march in another.
    * `cacheable` false (per-filter passes, whose emission differs) always rebuilds.
+   * Returns which of the two passes ran; a skipped pass writes no timestamps.
    */
   encode(
     enc: GPUCommandEncoder,
@@ -364,9 +429,11 @@ export class DustVolume {
     depositTimestamps: GPUComputePassTimestampWrites | undefined,
     marchTimestamps: GPUComputePassTimestampWrites | undefined,
     cacheable = true,
-  ): void {
-    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${activeSlots}|${this.enabled}|${Array.prototype.join.call(this.clipF32)}|${this.volKey}|${this.obsKey}`;
-    const marchKey = `${depKey}|${this.fieldKey}|${this.halfW}x${this.halfH}`;
+  ): { deposited: boolean; marched: boolean } {
+    // Only packet slots deposit; the starfield's count past them moves with the camera.
+    const slots = Math.min(activeSlots, this.packetSlots);
+    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32)}|${this.depKeyIn}`;
+    const marchKey = `${depKey}|${this.marchKeyIn}|${this.fieldKey}|${this.halfW}x${this.halfH}`;
     const deposit = !cacheable || depKey !== this.lastDeposit;
     const march = deposit || marchKey !== this.lastMarch;
     this.lastDeposit = cacheable ? depKey : '';
@@ -376,12 +443,12 @@ export class DustVolume {
       enc.clearBuffer(this.occupancy!);
       enc.clearBuffer(this.peak!);
       // Dispatches in one pass see each other's writes, level by level.
-      const groups = Math.ceil(Math.max(activeSlots, 1) / 64);
+      const groups = Math.ceil(Math.max(slots, 1) / 64);
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
       for (let l = DV_LEVELS - 1; l >= 0; l--) {
         d.setBindGroup(0, this.depositBgs[l]!);
         d.setPipeline(this.clearPipe!);
-        d.dispatchWorkgroups((DV_N * DV_N * DV_NZ * 8) / 256);
+        d.dispatchWorkgroups((DV_N * DV_N * DV_NZ * 16) / 512);
         d.setPipeline(this.measurePipe!);
         d.dispatchWorkgroups(groups);
         d.setPipeline(this.depositPipe!);
@@ -391,17 +458,14 @@ export class DustVolume {
         d.dispatchWorkgroups(DV_N / 4, DV_N / 4, DV_NZ / 4);
       }
       d.end();
-    } else if (depositTimestamps) {
-      enc.beginComputePass({ timestampWrites: depositTimestamps }).end();
     }
-    if (!march) {
-      if (marchTimestamps) enc.beginComputePass({ timestampWrites: marchTimestamps }).end();
-      return;
-    }
+    const deposited = this.enabled && deposit;
+    if (!march) return { deposited, marched: false };
     const p = enc.beginComputePass({ timestampWrites: marchTimestamps });
     p.setPipeline(this.marchPipe!);
     p.setBindGroup(0, this.marchBg!);
     p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
     p.end();
+    return { deposited, marched: true };
   }
 }

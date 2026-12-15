@@ -10,8 +10,9 @@
 // level for its footprint, keeps the finer packets' mass.
 // The discrete kernel is normalised on the actual stencil, so the deposited
 // mass equals the packet's (tau_V0 * 2 pi * V / s_min), whatever its size.
-// The emission channel carries the packet's emitted band flux times the
-// source area per pixel (cull pass), integrated to the same total, plus the
+// The emission channel carries the packet's emitted band flux per unit
+// source area (cull pass; the march multiplies by the area per pixel),
+// integrated to the same total, plus the
 // starlight it scatters: kappa k(lambda) albedo HG(cos) irradiance e^-tau
 // for the bulge and the brightest local source, shadowed through the
 // shared extinction volume (as precompute-splat-lighting does per packet).
@@ -49,30 +50,48 @@ fn shadow_tau(p: vec3<f32>, light: vec3<f32>, r_soft2: f32, skip: f32) -> f32 {
   return min(tau, 22.0);
 }
 
-fn scatter_one(cos_t: f32, irr: vec3<f32>, tau: f32, k: vec3<f32>) -> vec3<f32> {
+// Scattered light leaves a packet as J * phase(cos theta), with theta between
+// the light's direction and the view. The deposit is view independent: it
+// stores J (band weights with the phase function's mean of 1), the moment
+// F = sum(lum(J_i) g_i/g h_i) along each light's direction h_i (a second
+// order term scatters with 0.55 g) and S = sum(lum(J_i)), all mass and
+// k(lambda) weighted. The march applies phase_draine_hg along F with
+// g |F|/S (dust-volume-march.wgsl). That is exact only for one light and
+// single scattering; the second-order lobe (HG at 0.55 g) and several light
+// directions collapse into one lobe that keeps the first angular moment.
+struct Scatter {
+  j: vec3<f32>,
+  f: vec3<f32>,
+  s: f32,
+}
+
+fn scatter_one(acc: ptr<function, Scatter>, h: vec3<f32>, irr: vec3<f32>, tau: f32, k: vec3<f32>, km: vec3<f32>) {
   let alb = u_vol.albedo_g.xyz;
-  let g = u_vol.hg_g_cnt.xyz;
-  let ph = vec3<f32>(phase_draine_hg(cos_t, g.x), phase_draine_hg(cos_t, g.y), phase_draine_hg(cos_t, g.z));
-  let ph1 = vec3<f32>(phase_draine_hg(cos_t, .55 * g.x), phase_draine_hg(cos_t, .55 * g.y), phase_draine_hg(cos_t, .55 * g.z));
   let a0 = exp(-min(tau * k, vec3<f32>(24.0)));
   // Second order: light that scatters once on the way keeps part of the column.
   let ms = exp(-min(.45 * tau * k, vec3<f32>(24.0))) * (1.0 - a0) * .5 * clamp(u_vol.cfg0.z, .2, 1.6);
-  return irr * (alb * ph * a0 + alb * alb * ph1 * 1.18 * ms);
+  let w1 = km * irr * alb * a0;
+  let w2 = km * irr * alb * alb * 1.18 * ms;
+  let l1 = (w1.x + w1.y + w1.z) / 3.0;
+  let l2 = (w2.x + w2.y + w2.z) / 3.0;
+  (*acc).j += w1 + w2;
+  (*acc).f += (l1 + 0.55 * l2) * h;
+  (*acc).s += l1 + l2;
 }
 
-// Scattered-light source function per unit tau_V at a packet (rgb).
-fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32) -> vec3<f32> {
+// Scattered starlight of a packet (k(lambda)-weighted mass km) per unit
+// source area, before the phase function.
+fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32, km: vec3<f32>) -> Scatter {
+  var acc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
   let n = min(u32(round(u_vol.hg_g_cnt.w)), MAX_VOL_LIGHTS);
   let debug_mode = select(0u, obs.counts_pad.w, obs.counts_pad.z == 1u);
   let strength = select(0.0, u_vol.cfg0.x, debug_mode == 0u || debug_mode == 6u);
   if (strength <= 1e-3 || n == 0u || max(u_vol.albedo_g.x, max(u_vol.albedo_g.y, u_vol.albedo_g.z)) <= 1e-3) {
-    return vec3<f32>(0.0);
+    return acc;
   }
   let k = obs.k_ext_flags.xyz;
-  let view = normalize(pos - camera_eye_world_3d(obs));
   let skip = max(s_min * 1.65, u_vol.casc_z_cfg.w * 0.85);
   let cloud2 = s_mean * s_mean;
-  var sum = vec3<f32>(0.0);
   let l0 = u_vol.lights[0];
   let r0 = sqrt(max(l0.pos_rad.w, 1e-4));
   let p0 = l0.pos_rad.xyz + vec3<f32>(0.0, 0.0, clamp(pos.z * 3.5, -1.0, 1.0) * r0 * 0.85);
@@ -81,7 +100,7 @@ fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32) -> vec3<f32> {
   let h0 = to0 * inverseSqrt(max(d20, 1e-6));
   let irr0 = l0.flux_cone.xyz * (eval_agn_bicone_factor(-h0, u_vol.agn_cone, l0.flux_cone.w) * strength / (d20 + l0.pos_rad.w + cloud2));
   if (max(irr0.x, max(irr0.y, irr0.z)) > 1e-6) {
-    sum += scatter_one(dot(h0, view), irr0, shadow_tau(pos, p0, l0.pos_rad.w, skip), k);
+    scatter_one(&acc, h0, irr0, shadow_tau(pos, p0, l0.pos_rad.w, skip), k, km);
   }
   var best = 0u;
   var best_e = 0.0;
@@ -97,10 +116,16 @@ fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32) -> vec3<f32> {
     let d21 = dot(to1, to1);
     let irr1 = l1.flux_cone.xyz * (strength / (d21 + l1.pos_rad.w + cloud2));
     if (max(irr1.x, max(irr1.y, irr1.z)) > 1e-6) {
-      sum += scatter_one(dot(to1 * inverseSqrt(max(d21, 1e-6)), view), irr1, shadow_tau(pos, l1.pos_rad.xyz, l1.pos_rad.w, skip), k);
+      scatter_one(&acc, to1 * inverseSqrt(max(d21, 1e-6)), irr1, shadow_tau(pos, l1.pos_rad.xyz, l1.pos_rad.w, skip), k, km);
     }
   }
-  return sum;
+  // Light fluxes carry the source area per pixel (volumetric-lighting.ts);
+  // the volume is deposited per unit source area.
+  let inv_area = 1.0 / max(obs.flux_cfg.y, 1e-30);
+  acc.j *= inv_area;
+  acc.f *= inv_area;
+  acc.s *= inv_area;
+  return acc;
 }
 
 fn dv_quat(q_in: vec4<f32>) -> mat3x3<f32> {
@@ -146,7 +171,7 @@ struct Packet {
   rq: mat3x3<f32>,
   mass: f32,
   emit: vec3<f32>,
-  // Accumulator channel offset: 0 at the packet's own level, 4 above it.
+  // Accumulator channel offset: 0 at the packet's own level, 8 above it.
   chan: u32,
 }
 
@@ -168,7 +193,7 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
   let is_ext = (meta_flags(pop_u) & 4u) != 0u;
   let tau_v0 = select(0.0, max(u_vec.z, 0.0), is_ext && enable_dust) * w_lod;
-  let emit = dust_emit[idx].xyz;
+  let emit = dust_emit[2u * idx].xyz;
   if (tau_v0 <= 1e-5 && max(emit.x, max(emit.y, emit.z)) <= 0.0) { return false; }
 
   let pos = sp.pos + res.dpos_da.xyz;
@@ -190,7 +215,7 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
     if (span <= exp2(f32(k)) && inside(k, pos - ext, pos + ext)) { l = k; break; }
   }
   if (l > level.x) { return false; }
-  (*p).chan = select(4u, 0u, l == level.x);
+  (*p).chan = select(8u, 0u, l == level.x);
   let s_min = max(min(s_raw.x, min(s_raw.y, s_raw.z)), 1e-5);
   (*p).pos = pos;
   (*p).s_raw = s_raw;
@@ -208,14 +233,20 @@ fn measure_one(idx: u32) -> f32 {
   var p: Packet;
   if (!route(idx, &p)) { return 0.0; }
   // The cull pass rewrites the packet's own emission each frame with w = 0;
-  // w = 1 marks it as already holding its scattered light.
+  // w = 1 marks it as already holding its scattered light, and the second
+  // word the scattered light's direction moment F and luminance S.
   var emit = p.emit;
-  if (p.mass > 0.0 && dust_emit[idx].w < 0.5) {
-    let s_min = max(min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z)), 1e-5);
-    // Scattered light integrates to mass * k(lambda) * source over the packet.
-    emit += p.mass * obs.k_ext_flags.xyz * inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min);
+  if (dust_emit[2u * idx].w < 0.5) {
+    var sc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
+    if (p.mass > 0.0) {
+      let s_min = max(min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z)), 1e-5);
+      // Scattered light integrates to mass * k(lambda) * source over the packet.
+      sc = inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min, p.mass * obs.k_ext_flags.xyz);
+    }
+    emit += sc.j;
+    dust_emit[2u * idx] = vec4<f32>(emit, 1.0);
+    dust_emit[2u * idx + 1u] = vec4<f32>(sc.f, sc.s);
   }
-  dust_emit[idx] = vec4<f32>(emit, 1.0);
   let v = clip.lv[level.x].w;
   let vox = dv_vox(level.x);
   let vox_vol = vox.x * vox.y * vox.z;
@@ -254,15 +285,25 @@ fn emission_fixed() -> f32 {
   return DV_EMIT_COUNTS / max(bitcast<f32>(atomicLoad(&peak[level.x])), 1e-30);
 }
 
-// Adds e counts, carrying the rounding remainder to the packet's next
-// voxel so faint packets keep their total (within one count).
-fn add_emission(i: u32, e: vec3<f32>, carry: ptr<function, vec3<f32>>) {
+// Adds e counts (emission J) and m counts (scattering moment F, signed, and
+// luminance S), carrying the rounding remainders to the packet's next voxel
+// so faint packets keep their total (within one count).
+fn add_emission(i: u32, e: vec3<f32>, m: vec4<f32>, carry: ptr<function, vec3<f32>>, carry_m: ptr<function, vec4<f32>>) {
   let exact = e + *carry;
   let q = vec3<u32>(clamp(round(exact), vec3<f32>(0.0), vec3<f32>(4e9)));
   *carry = exact - vec3<f32>(q);
   if (q.x > 0u) { atomicAdd(&accum[i + 1u], q.x); }
   if (q.y > 0u) { atomicAdd(&accum[i + 2u], q.y); }
   if (q.z > 0u) { atomicAdd(&accum[i + 3u], q.z); }
+  if (m.w <= 0.0 && all(*carry_m == vec4<f32>(0.0))) { return; }
+  let exact_m = m + *carry_m;
+  let qm = vec4<i32>(clamp(round(exact_m), vec4<f32>(-2e9), vec4<f32>(2e9)));
+  *carry_m = exact_m - vec4<f32>(qm);
+  // Two's complement: adding a negative count wraps to the signed sum.
+  if (qm.x != 0) { atomicAdd(&accum[i + 4u], bitcast<u32>(qm.x)); }
+  if (qm.y != 0) { atomicAdd(&accum[i + 5u], bitcast<u32>(qm.y)); }
+  if (qm.z != 0) { atomicAdd(&accum[i + 6u], bitcast<u32>(qm.z)); }
+  if (qm.w != 0) { atomicAdd(&accum[i + 7u], bitcast<u32>(qm.w)); }
 }
 
 // Pass B (per level): deposit mass and emission.
@@ -270,7 +311,9 @@ fn add_emission(i: u32, e: vec3<f32>, carry: ptr<function, vec3<f32>>) {
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var p: Packet;
   if (!route(gid.x, &p)) { return; }
-  let emit = dust_emit[gid.x].xyz * emission_fixed();
+  let ef = emission_fixed();
+  let emit = dust_emit[2u * gid.x].xyz * ef;
+  let mom = dust_emit[2u * gid.x + 1u] * ef;
   let mass = p.mass;
   let s_raw = p.s_raw;
   let rq = p.rq;
@@ -282,6 +325,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let vox_vol = vxy * vxy * vz;
   let emits = max(emit.x, max(emit.y, emit.z)) > 0.0;
   var e_carry = vec3<f32>(0.0);
+  var m_carry = vec4<f32>(0.0);
   let cov0 = world_cov(rq, s_raw, vec3<f32>(0.0));
   let sd0 = sqrt(vec3<f32>(cov0[0][0], cov0[1][1], cov0[2][2]));
   // A packet under half a voxel on every world axis is a point at this
@@ -298,10 +342,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       if (any(v < vec3<i32>(0)) || any(v >= vec3<i32>(i32(DV_N), i32(DV_N), i32(DV_NZ)))) { continue; }
       let wv = select(1.0 - fr, fr, o == vec3<i32>(1));
       let w = wv.x * wv.y * wv.z / vox_vol;
-      let i = dv_index(u32(v.x), u32(v.y), u32(v.z)) * 8u + p.chan;
+      let i = dv_index(u32(v.x), u32(v.y), u32(v.z)) * 16u + p.chan;
       let q = u32(max(round(mass * w * DV_FIXED), 0.0));
       if (q > 0u) { atomicAdd(&accum[i], q); }
-      if (emits) { add_emission(i, emit * (w * vox_vol), &e_carry); }
+      if (emits) { add_emission(i, emit * (w * vox_vol), mom * (w * vox_vol), &e_carry, &m_carry); }
     }
     return;
   }
@@ -338,6 +382,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let k_scale = mass / (norm * vox_vol);
   // Counts per voxel: the fixed point is per unit emissivity x voxel volume.
   let e_scale = emit / norm;
+  let m_scale = mom / norm;
   var carry = 0.0;
   for (var iz = lo.z; iz <= hi.z; iz++) {
     for (var iy = lo.y; iy <= hi.y; iy++) {
@@ -346,13 +391,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let q2 = dot(dp, icov * dp);
         if (q2 < 5.5) {
           let w = exp(-0.5 * q2);
-          let i = dv_index(u32(ix), u32(iy), u32(iz)) * 8u + p.chan;
+          let i = dv_index(u32(ix), u32(iy), u32(iz)) * 16u + p.chan;
           // Carry fractional counts so the total error is under one count.
           let exact = k_scale * w * DV_FIXED + carry;
           let q = u32(max(round(exact), 0.0));
           carry = exact - f32(q);
           if (q > 0u) { atomicAdd(&accum[i], q); }
-          if (emits) { add_emission(i, e_scale * w, &e_carry); }
+          if (emits) { add_emission(i, e_scale * w, m_scale * w, &e_carry, &m_carry); }
         }
       }
     }
@@ -363,6 +408,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 // clear, measure, deposit and resolve share one compute pass.
 @compute @workgroup_size(256)
 fn clear_accum(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let i = gid.x + gid.y * 65535u * 256u;
-  if (i < arrayLength(&accum)) { atomicStore(&accum[i], 0u); }
+  // Two words per invocation keeps the 16 per voxel inside one dispatch row.
+  let i = 2u * gid.x;
+  if (i + 1u < arrayLength(&accum)) {
+    atomicStore(&accum[i], 0u);
+    atomicStore(&accum[i + 1u], 0u);
+  }
 }

@@ -31,6 +31,13 @@
 @group(0) @binding(17) var<uniform> u_dust_field: DustFieldParams;
 @group(0) @binding(18) var t_dust_tile: texture_3d<f32>;
 @group(0) @binding(19) var s_dust_tile: sampler;
+// Scattered light per level: direction moment F (rgb) and luminance S (a).
+@group(0) @binding(20) var t_m0: texture_3d<f32>;
+@group(0) @binding(21) var t_m1: texture_3d<f32>;
+@group(0) @binding(22) var t_m2: texture_3d<f32>;
+@group(0) @binding(23) var t_m3: texture_3d<f32>;
+@group(0) @binding(24) var t_m4: texture_3d<f32>;
+@group(0) @binding(25) var t_m5: texture_3d<f32>;
 
 // dust-field.wgsl host: the baked tile (repeat, trilinear, 7 mips) and the
 // raster's differential-rotation backtrace (eddy_shear table in u_vol).
@@ -69,6 +76,39 @@ fn dv_level_raw(l: u32, p: vec3<f32>) -> vec4<f32> {
     case 4u: { return textureSampleLevel(t_l4, s_lv, u, 0.0); }
     default: { return textureSampleLevel(t_l5, s_lv, u, 0.0); }
   }
+}
+
+fn dv_moment(l: u32, p: vec3<f32>) -> vec4<f32> {
+  let u = dv_uvw(l, p);
+  var m: vec4<f32>;
+  switch l {
+    case 0u: { m = textureSampleLevel(t_m0, s_lv, u, 0.0); }
+    case 1u: { m = textureSampleLevel(t_m1, s_lv, u, 0.0); }
+    case 2u: { m = textureSampleLevel(t_m2, s_lv, u, 0.0); }
+    case 3u: { m = textureSampleLevel(t_m3, s_lv, u, 0.0); }
+    case 4u: { m = textureSampleLevel(t_m4, s_lv, u, 0.0); }
+    default: { m = textureSampleLevel(t_m5, s_lv, u, 0.0); }
+  }
+  return m * dv_inv_store[min(l, 5u)];
+}
+
+// Emissivity toward the viewer. The deposit stores J (emission plus
+// scattered light with the phase function's mean of 1) and, for the
+// scattered part, its luminance S and the moment F of its light
+// directions (dust-volume-deposit.wgsl). The scattered fraction S/lum(J)
+// takes phase_draine_hg along F with g |F|/S. Exact only for one light and
+// single scattering; otherwise the lobes (second order at 0.55 g, several
+// light directions) collapse into one that keeps the first angular moment,
+// with the band-mean scattered fraction applied to every band.
+fn dv_phase(j: vec3<f32>, m: vec4<f32>, ray: vec3<f32>) -> vec3<f32> {
+  let lum = (j.x + j.y + j.z) / 3.0;
+  if (m.w <= 0.0 || lum <= 0.0) { return j; }
+  let a = clamp(m.w / lum, 0.0, 1.0);
+  let fl = length(m.xyz);
+  let c = select(0.0, dot(m.xyz, ray) / fl, fl > 0.0);
+  let g = u_vol.hg_g_cnt.xyz * clamp(fl / m.w, 0.0, 1.0);
+  let ph = vec3<f32>(phase_draine_hg(c, g.x), phase_draine_hg(c, g.y), phase_draine_hg(c, g.z));
+  return j * ((1.0 - a) + a * ph);
 }
 
 // 1 well inside level l, fading to 0 over the outer few voxels.
@@ -135,6 +175,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let t1 = min(min(max(ta.x, tb.x), max(ta.y, tb.y)), max(ta.z, tb.z));
     t0 = max(t0, obs.reserved0.z - shift);
     let k_ext = obs.k_ext_flags.xyz;
+    let ray = dir / d_len;
     let k_max = max(k_ext.x, max(k_ext.y, k_ext.z));
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     let dz = abs(dir.z) / d_len;
@@ -182,9 +223,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         // 16x finer, so a ray climbing at a few degrees must not skip them.
         let base_w = max(1.4 * vox / max(sqrt(1.0 - dz * dz), dz / dv_zr(l)), 0.6 * fp);
         var s = dv_level(l, p);
+        var sm = dv_moment(l, p);
         if (ls.y > 0.0) {
-          let c = select(vec4<f32>(0.0), dv_level(l + 1u, p), l + 1u < n);
-          s = mix(s, c, ls.y);
+          let up = l + 1u < n;
+          s = mix(s, select(vec4<f32>(0.0), dv_level(l + 1u, p), up), ls.y);
+          sm = mix(sm, select(vec4<f32>(0.0), dv_moment(l + 1u, p), up), ls.y);
         }
         let occupied = s.x > 0.0 || any(s.yzw > vec3<f32>(0.0));
         let lattice = select(1.6, 1.0, occupied) * base_w / d_len;
@@ -201,7 +244,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           let dtau = s.x * f * step_w;
           let tr = exp(-k_ext * tau);
           let half_step = exp(-0.5 * k_ext * dtau);
-          emis += tr * half_step * s.yzw * (f * step_w);
+          emis += tr * half_step * dv_phase(s.yzw, sm, ray) * (f * step_w);
           let next = tau + dtau;
           if (tau <= 0.0 && dtau > 0.0) { start = t - 0.5 * dt; }
           let k0 = k;
@@ -224,7 +267,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         t += dt;
       }
     }
-    emis /= d_len * d_len * d_len;
+    // The deposit is per unit source area.
+    emis *= obs.flux_cfg.y / (d_len * d_len * d_len);
     // Depth at each seventh of the column, interpolating the crossings.
     let tail_lo = select(start, cross[max(k, 1u) - 1u], k > 0u);
     let tail_end = clamp(2.0 * tail_c / max(tail_m, 1e-20) - tail_lo, tail_lo, max(finish, tail_lo));
