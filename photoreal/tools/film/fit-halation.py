@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from halo_source import measure, RINGS
+from halo_source import measure, RINGS, excess_lab, STEPS
 
 
 def measurements(folder):
@@ -42,7 +42,12 @@ def profile(group):
 
 
 def colour(group, ring):
-    values = [r['rings'][ring]['ex_lab'] for r in group if r['rings'][ring]['ex_lab']]
+    if isinstance(ring, str):
+        values = [r['rings'][ring]['ex_lab'] for r in group]
+    else:
+        values = [excess_lab(np.array(r['profile'][ring][1:])) for r in group
+                  if None not in r['profile'][ring][1:]]
+    values = [v for v in values if v is not None]
     if not values:
         return None
     _, c, h = np.array(values).T
@@ -71,20 +76,36 @@ def score(real, folder):
     pairs, losses = {}, []
     table = ['| Source | n | .1 mm scan | render | .25 mm scan | render | .5 mm scan | render |',
              '|---|---:|---:|---:|---:|---:|---:|---:|']
+    angles, errors = [], []
+    bins = ('| Source | Image | ' + ' | '.join(f'{v:g}' for v in
+            (STEPS[3:10]+STEPS[4:11])/2) + ' |\n|---|---|' + '---:|'*7)
+    hues, reds = ['## Excess hue in degrees by distance from clipped edge (mm)', '', bins], [
+        '## Median linear red excess by distance from clipped edge (mm)', '', bins]
     for name, matches in groups.items():
         pairs[name] = [[r[k] for r in pair for k in ('file', 'centre', 'px_mm')] for pair in matches]
         scans, renders = zip(*matches)
         radial = np.mean(abs(profile(scans)-profile(renders)))
+        errors.extend([radial]*len(scans))
+        for label, group in [('Scan', scans), ('Render', renders)]:
+            prefix = f'| {name} | {label} | '
+            reds.append(prefix+' | '.join(f'{v:.3f}' for v in profile(group))+' |')
+            colours = [colour(group, i) for i in range(4, 11)]
+            hues.append(prefix+' | '.join(cell(z).split('/')[0] for z in colours)+' |')
         cells = [name, str(len(scans))]
         for ring in RINGS:
             a, b = colour(scans, ring), colour(renders, ring)
             cells.extend((cell(a), cell(b)))
             if a is not None and b is not None:
+                angles.extend([abs(np.angle(a/b, deg=True))]*len(scans))
                 losses.extend([radial+abs(a-b)/100]*len(scans))
         table.append('| '+' | '.join(cells)+' |')
     if not losses:
         raise ValueError('No matched source colours')
     (folder/'pairs.json').write_text(json.dumps(pairs))
+    table.extend(['', *hues, '', *reds, '',
+                  f'Count-weighted absolute error is {np.mean(errors):.4f} in linear red '
+                  f'and {np.mean(angles):.1f}° in hue over defined pairs. '
+                  f'Joint loss is {np.mean(losses):.4f}.'])
     (folder/'comparison.md').write_text('\n'.join(table)+'\n')
     print(folder, len(groups), 'types, loss', np.mean(losses))
 
