@@ -46,7 +46,30 @@
      "loss": 0.065
     }
    },
-   "source": "Kinetics, casts and opacifier unchanged from the original illustrative parameters.ts model (190/165/145 s, clear 155 s, .11 yield per 8 C, teal opacifier, .85 white, .004 flare, 6.5% fluid-trap loss over 3 mm)."
+   "source": "Kinetics, casts and opacifier unchanged from the original illustrative parameters.ts model (190/165/145 s, clear 155 s, .11 yield per 8 C, teal opacifier, .85 white, .004 flare, 6.5% fluid-trap loss over 3 mm).",
+   "print": {
+    "sizeMm": [
+     88.9,
+     107.9
+    ],
+    "offsetMm": [
+     0,
+     -8.9
+    ],
+    "frames": {
+     "white": [
+      0.86,
+      0.86,
+      0.84
+     ],
+     "black": [
+      0.035,
+      0.035,
+      0.035
+     ]
+    },
+    "texture": 0.012
+   }
   },
   "time_zero": {
    "maker": "Polaroid",
@@ -109,7 +132,25 @@
      "loss": 0.065
     }
    },
-   "source": "Former time_zero branch of transfer() and its Instax side-absorption shader branch, moved to data unchanged."
+   "source": "Former time_zero branch of transfer() and its Instax side-absorption shader branch, moved to data unchanged.",
+   "print": {
+    "sizeMm": [
+     88.9,
+     107.9
+    ],
+    "offsetMm": [
+     0,
+     -8.9
+    ],
+    "frames": {
+     "white": [
+      0.86,
+      0.86,
+      0.84
+     ]
+    },
+    "texture": 0.012
+   }
   },
   "sx70_bw": {
    "maker": "Polaroid B.V.",
@@ -155,7 +196,25 @@
      "loss": 0.065
     }
    },
-   "source": "Former sx70_bw branch of transfer() moved to data unchanged."
+   "source": "Former sx70_bw branch of transfer() moved to data unchanged.",
+   "print": {
+    "sizeMm": [
+     88.9,
+     107.9
+    ],
+    "offsetMm": [
+     0,
+     -8.9
+    ],
+    "frames": {
+     "white": [
+      0.86,
+      0.86,
+      0.84
+     ]
+    },
+    "texture": 0.012
+   }
   },
   "instax_mini": {
    "maker": "Fujifilm",
@@ -203,7 +262,25 @@
     },
     "opacifierOD": 7
    },
-   "source": "Picker metadata and provisional dye-release kinetics: visible after about 10 s, near full at 90 s, final after 5 min (Fujifilm datasheet development note)."
+   "source": "Picker metadata and provisional dye-release kinetics: visible after about 10 s, near full at 90 s, final after 5 min (Fujifilm datasheet development note).",
+   "print": {
+    "sizeMm": [
+     54,
+     86
+    ],
+    "offsetMm": [
+     0,
+     -5.5
+    ],
+    "frames": {
+     "white": [
+      0.88,
+      0.88,
+      0.87
+     ]
+    },
+    "texture": 0.006
+   }
   },
   "instax_wide": {
    "maker": "Fujifilm",
@@ -250,7 +327,25 @@
     },
     "opacifierOD": 7
    },
-   "source": "Picker metadata and provisional dye-release kinetics: visible after about 10 s, near full at 90 s, final after 5 min (Fujifilm datasheet development note)."
+   "source": "Picker metadata and provisional dye-release kinetics: visible after about 10 s, near full at 90 s, final after 5 min (Fujifilm datasheet development note).",
+   "print": {
+    "sizeMm": [
+     108,
+     86
+    ],
+    "offsetMm": [
+     0,
+     -5
+    ],
+    "frames": {
+     "white": [
+      0.88,
+      0.88,
+      0.87
+     ]
+    },
+    "texture": 0.006
+   }
   }
  }
 }

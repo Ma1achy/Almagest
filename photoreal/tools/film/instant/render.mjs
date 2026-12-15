@@ -58,7 +58,7 @@ try {
       }
       const {canvas, ctx, pass, tex} = cache.get(key);
       const id = run.frame.id;
-      const {stock} = filmDevice(id);
+      const {stock, lens} = filmDevice(id, run.frame.body);
       const a = 14387769/stock.params.kelvin;
       const planck = nm.map(x => (555/x)**3*Math.expm1(a/555)/Math.expm1(a/x));
       const M = [0, 1, 2].map(c => {
@@ -71,7 +71,7 @@ try {
       for (let i = 0; i < w*h; i++) for (let c = 0; c < 3; c++)
         data[4*i+c] = M[c][0]*rgb[3*i] + M[c][1]*rgb[3*i+1] + M[c][2]*rgb[3*i+2];
       device.queue.writeTexture({texture: tex}, data, {bytesPerRow: w*16}, [w, h]);
-      const frame = {cdPerUnit: scene.cdPerUnit ?? 3000, skyCd: 0, seconds: 1/125, fNumber: 8,
+      const frame = {cdPerUnit: scene.cdPerUnit ?? 3000, skyCd: 0, seconds: 1/125, fNumber: Math.min(lens.fRange[1], Math.max(8, lens.fRange[0])),
         automatic: true, program: 'Auto', tracking: false, crop: 1, frame: 714, ...run.frame};
       // Two encodes settle the temporal meter blend, as in the app.
       for (let k = 0; k < 3; k++) {

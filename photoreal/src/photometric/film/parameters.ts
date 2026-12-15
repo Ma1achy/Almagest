@@ -1,6 +1,6 @@
 import {cineSeconds} from '../../../data/devices/imax';
 import {configureReader} from './reader';
-import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, viewExtentMm, type FilmId, type Presentation } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -22,6 +22,8 @@ export interface FilmFrame {
   frame: number;
   temperatureC?: number;
   developmentMin?: number;
+  /** Compatible body id (cameras.json) to load the stock into. */
+  body?: string;
   /** Light-leak strength multiplier on the body's data; 0 = sealed. */
   leak?: number;
   /** Leak geometry family override (film/instant.ts leakFamilies). */
@@ -30,6 +32,10 @@ export interface FilmFrame {
   ageYears?: number;
   /** Pod-spread artefact strength multiplier; 0 = perfect spread. */
   spread?: number;
+  /** Show the gate only, the whole print with its border, or the print on a table. */
+  presentation?: Presentation;
+  /** Frame edition (a key of the stock's print.frames, e.g. 'white', 'black'). */
+  frameEdition?: string;
 }
 
 // Diffusion-transfer kinetics from the stock's chemistry data. Arrhenius
@@ -104,11 +110,14 @@ const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
 
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
-  const {lens,body,stock,reflection,mono,reader} = filmDevice(frame.id);
+  const {lens,body,stock,reflection,mono,reader} = filmDevice(frame.id,frame.body);
   const {params:p} = stock;
   // Inscribe the viewport in the film gate. Overscan would extend
   // the SX-70 fluid-trap gradient beyond the physical edge of the print.
-  const pitch = Math.min(body.formatMm![0]! / width, body.formatMm![1]! / height)*1000/frame.crop;
+  const view = viewExtentMm(stock, body.formatMm!, frame.presentation);
+  // A print presentation fits the whole sheet inside the viewport instead.
+  const fit = view === body.formatMm ? Math.min : Math.max;
+  const pitch = fit(view[0]! / width, view[1]! / height)*1000/frame.crop;
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);

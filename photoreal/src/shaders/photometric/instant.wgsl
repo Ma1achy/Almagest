@@ -5,6 +5,7 @@
 // The reagent layer is recomputed analytically in both from the exposure
 // seed, so pod-spread defects are stable while nothing changes.
 @group(0) @binding(0) var<storage,read> cfg: array<vec4f>;
+@group(0) @binding(1) var<storage,read> src: array<vec4f>;
 @group(0) @binding(2) var<storage,read_write> dst: array<vec4f>;
 @group(0) @binding(6) var<storage,read> ip: array<vec4f>;
 
@@ -101,17 +102,47 @@ fn spread(@builtin(global_invocation_id) gid: vec3u) {
   dst[i] = vec4f(d,dst[i].w);
 }
 
-@compute @workgroup_size(8,8)
-fn print(@builtin(global_invocation_id) gid: vec3u) {
-  let p = vec2i(gid.xy);
-  if (any(p>=size())) { return; }
-  let i = idx(p);
-  let light = dst[i].rgb;
+fn finish(p: vec2i, light: vec3f) -> vec3f {
   // Receiver white (TiO₂ with any yellowing) and surface flare.
   var rgb = ip[14].rgb*ip[13].rgb*light+ip[14].w;
   // Where no reagent arrived the negative shows through the clear sheet.
   rgb = mix(ip[11].rgb,rgb,mix(1.0,reagent(p).y,ip[0].y));
   // Opacifier still clearing, then any lasting residual tint.
-  rgb = mix(rgb,ip[15].rgb,ip[15].w)*ip[16].rgb;
-  dst[i] = vec4f(rgb,1);
+  return mix(rgb,ip[15].rgb,ip[15].w)*ip[16].rgb;
+}
+
+// Presentation: the image window sits off-centre in the print (SX-70's
+// wide bottom border holds the spent pod). Gather the gate through that
+// offset, then the border edition and, on a table, a soft shadow.
+@compute @workgroup_size(8,8)
+fn print(@builtin(global_invocation_id) gid: vec3u) {
+  let p = vec2i(gid.xy);
+  if (any(p>=size())) { return; }
+  let mode = ip[20].w;
+  if (mode==0.0) {
+    dst[idx(p)] = vec4f(finish(p,src[idx(p)].rgb),1);
+    return;
+  }
+  let q = um(p);
+  let offset = ip[18].zw;
+  let gate = ip[1].xy;
+  let film = p-vec2i(round(offset/cfg[0].z));
+  let rel = q-offset;
+  // Ragged reagent margin on peel-apart prints.
+  let ragged = ip[21].w*vec2f(noise1(rel.y/1500.0,31u),noise1(rel.x/1500.0,37u));
+  let inside = abs(rel)-(gate+ragged);
+  let printEdge = abs(q)-ip[18].xy;
+  let grain = 1.0+ip[19].w*(0.6*noise1(q.x/90.0+0.37*floor(q.y/90.0),41u)+0.4*noise1(q.y/23.0,43u));
+  var rgb = ip[19].rgb*grain;
+  if (all(inside<vec2f(0))) {
+    rgb = finish(film,src[idx(film)].rgb);
+    let rim = -max(inside.x,inside.y);
+    rgb = mix(ip[21].rgb,rgb,smoothstep(0.0,400.0,rim)*0.6+0.4*step(150.0,rim));
+  }
+  if (any(printEdge>vec2f(0))) {
+    // Table: matte surface with a soft contact shadow from the print.
+    let gap = length(max(printEdge-vec2f(-1500.0,-2500.0),vec2f(0)));
+    rgb = ip[20].rgb*(1.0-0.45*exp(-gap/2500.0))*grain;
+  }
+  dst[idx(p)] = vec4f(rgb,1);
 }

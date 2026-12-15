@@ -21,11 +21,11 @@ export function leakColour(id: FilmId, kelvin: number) {
 // Flags in row 0 decide which passes run: a sealed body skips the leak
 // dispatch entirely, so its output is unchanged bit for bit.
 export function instantParameters(frame: FilmFrame) {
-  const {stock, body, mono, reflection} = filmDevice(frame.id);
+  const {stock, body, mono, reflection} = filmDevice(frame.id, frame.body);
   const data = new Float32Array(4*24);
   const put = (i: number, ...v: number[]) => data.set(v, 4*i);
   const k = stock.instant;
-  const leak = body.leak as {family:string;strength:number;probability:number;idleS:number;kelvin:number;doseLuxS?:number;width?:number} | undefined;
+  const leak = body.leak as {family:string;strength:number;probability:number;idleS:number;kelvin:number;doseLuxS?:number;width?:number;baseSide?:number} | undefined;
   const user = frame.leak ?? (leak ? 1 : 0);
   const family = frame.leakStyle ?? leak?.family ?? 'door_seal';
   const code = leakFamilies.indexOf(family as LeakFamily);
@@ -44,7 +44,12 @@ export function instantParameters(frame: FilmFrame) {
   put(0, +(strength > 0), spreadGain, +(!!k && reflection), frame.frame);
   put(1, body.formatMm![0]!*500, body.formatMm![1]!*500, +mono, +spreadOn);
   put(2, code, strength, leak?.idleS ?? 1, leak?.probability ?? 1);
-  put(3, ...(strength > 0 ? leakColour(frame.id, leak?.kelvin ?? 2900) : [0,0,0]), leak?.doseLuxS ?? .02);
+  // Light entering through the base meets the red-sensitive layer first;
+  // the green layer and, behind the yellow filter, the blue layer see
+  // progressively less (estimated through-pack transmissions).
+  const back = mono ? 0 : leak?.baseSide ?? (['door_seal','red_window','toy','advance','end_of_roll'].includes(family) ? .6 : 0);
+  const colour = strength > 0 ? leakColour(frame.id, leak?.kelvin ?? 2900).map((w,c)=>w*(1-back+back*[1,.35,.06][c]!)) : [0,0,0];
+  put(3, ...colour, leak?.doseLuxS ?? .02);
   put(4, leak?.width ?? .15);
   if (!k) return data;
   const m = k.crosstalk ?? [[1,0,0],[0,1,0],[0,0,1]];
@@ -66,5 +71,16 @@ export function instantParameters(frame: FilmFrame) {
   // Transferred minimum density (positive highlights, negative toe),
   // scaled by the transfer fractions as in negative().
   put(17, ...[c!,mg!,y!].map((f,i) => f*Math.min(...stock.hd.map(row => row[mono ? 1 : i+1]!))));
+  const sheet = stock.print;
+  const mode = ['image','print','table'].indexOf(frame.presentation ?? 'image');
+  if (sheet && mode > 0) {
+    const edition = sheet.frames[frame.frameEdition ?? Object.keys(sheet.frames)[0]!];
+    if (!edition) throw Error('Unknown frame edition');
+    put(18, ...sheet.sizeMm.map(v=>v*500), ...sheet.offsetMm.map(v=>v*1000));
+    put(19, ...edition, sheet.texture ?? .015);
+    // Neutral grey card table under the same light.
+    put(20, .30, .29, .27, mode);
+    put(21, ...(sheet.edge ?? [.2,.18,.15]), (sheet.raggedMm ?? 0)*1000);
+  }
   return data;
 }

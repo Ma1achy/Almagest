@@ -16,7 +16,7 @@ const bindings = {
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1,3],
   // In-place stages in their own modules: leak.wgsl and instant.wgsl.
-  leak_ambient: [0,2,7], leak: [0,2,3,6,7], spread: [0,2,6], print: [0,2,6],
+  leak_ambient: [0,2,7], leak: [0,2,3,6,7], spread: [0,2,6], print: [0,1,2,6],
 };
 const modules: Partial<Record<keyof typeof bindings,'leak'|'instant'>> = {
   leak_ambient:'leak', leak:'leak', spread:'instant', print:'instant'};
@@ -153,14 +153,14 @@ export class FilmPass {
       run('dye_y',b,a);
       run('white_x',a,b);
       run('white_y',b,a);
-      if (print[2]) run('print',a,a);
+      if (print[2]) run('print',a,b);
     }
     pass.end();
     const draw = enc.beginRenderPass({colorAttachments:[{
       view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
     }]});
     draw.setPipeline(this.display);
-    draw.setBindGroup(0,group('scan',this.display,a));
+    draw.setBindGroup(0,group('scan',this.display,params[40] && print[2] ? b : a));
     draw.draw(3);
     draw.end();
   }

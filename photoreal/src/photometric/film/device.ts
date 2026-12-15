@@ -19,8 +19,12 @@ export interface InstantChemistry {
   aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number};
   opacifierOD?: number;
 }
+// Physical print: overall size, image window and its centre offset from
+// the print centre (mm, +y down), border reflectance per frame edition,
+// border texture and the ragged reagent edge of peel-apart prints.
+export interface PrintGeometry {sizeMm: number[]; offsetMm: number[]; frames: Record<string, number[]>; texture?: number; raggedMm?: number; edge?: number[]}
 export interface PickerInfo {label?: string; maker?: string; era?: (number|null)[]; format?: string; type?: string; frame?: string; cameras?: string[]; frames?: string[]}
-export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & PickerInfo & {hdIlluminant?:string; base?: {mm:number;index:number}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]; instant?: InstantChemistry};
+export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & PickerInfo & {hdIlluminant?:string; base?: {mm:number;index:number}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]; instant?: InstantChemistry; print?: PrintGeometry};
 export interface Leak {family: string; strength: number; probability: number; idleS: number; kelvin: number; doseLuxS?: number; width?: number}
 type Hardware = typeof hardware[number] & {label?: string; maker?: string; lens?: string; leak?: Leak};
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
@@ -108,7 +112,7 @@ export function cameraDocument(stockId: string, bodyId?: string) {
   const id = bodyId ?? stock.cameras?.[0];
   if (id) {
     const body = parts.get(id) as Hardware;
-    doc.stages[0]!.part = body.lens!;
+    if (body.lens) doc.stages[0]!.part = body.lens;
     doc.stages[1]!.part = body.id;
     doc.stages[3]!.part = stock.impl === 'instant_diffusion_transfer' ? 'print' : 'scan';
   }
@@ -133,10 +137,23 @@ export function instantCatalogue() {
   }));
 }
 
-export function filmDevice(id: FilmId) {
+// Area shown in the viewport: the exposed gate, the whole print, or the
+// print lying on a table with a margin around it.
+export type Presentation = 'image' | 'print' | 'table';
+export function viewExtentMm(stock: Medium, gateMm: number[], presentation: Presentation = 'image') {
+  if (presentation === 'image' || !stock.print) return gateMm;
+  const margin = presentation === 'table' ? 1.25 : 1;
+  return stock.print.sizeMm.map(v => v*margin);
+}
+
+// Optionally load the stock into another compatible body (and its lens).
+export function filmDevice(id: FilmId, body?: string) {
   const device = devices.get(id);
   if (!device) throw Error('Unknown film device');
-  return device;
+  if (!body || body === (device as {bodyId?:string}).bodyId) return device;
+  const key = id+'@'+body;
+  if (!devices.has(key)) devices.set(key,{...compileDevice(cameraDocument(id,body)),bodyId:body} as typeof device);
+  return devices.get(key)!;
 }
 
 export function sample(rows: number[][], x: number, column = 1) {
