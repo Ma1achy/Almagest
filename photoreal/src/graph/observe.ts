@@ -5,6 +5,7 @@ import {hardware} from './hardware';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
+import { defects, type Defect } from '../photometric/film/parameters';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
 import { SURVEY_PRESETS } from '../photometric/spectra';
 import { instrumentFor } from '../rosse-core/camera-state';
@@ -46,7 +47,7 @@ type Port = 'Radiance'|'Irradiance'|'Filtered'|'Dose'|'Charge'|'Density'|'Colour
 export type Stage = 'Scene'|'Propagation'|'Optics'|'Filters'|'Exposure'|'Medium'|'Processing'|'Display';
 export type Tap = 'raster'|'scene'|'optics'|'calibrated'|'display'|'density';
 type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm'
-  | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics';
+  | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics' | `filmDefect_${Defect}`;
 export interface Part {
   id: Stage;
   source: Stage | null;
@@ -88,9 +89,10 @@ function parts(film:boolean, direct=false, press=false):Part[] {
   if (film) {
     add('Optics','Radiance','Irradiance',lens,'filmAperture','filmCrop');
     add('Filters','Irradiance','Filtered',lens);
-    add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong','stackCount');
-    add('Medium','Dose',recorded,detector);
-    add('Processing',recorded,'Colour','display','filmTemperatureC','filmDevelopmentMin');
+    add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong','stackCount','filmLeak','filmLeakStyle');
+    add('Medium','Dose',recorded,detector,'filmAgeYears','filmStorageC');
+    add('Processing',recorded,'Colour','display','filmTemperatureC','filmDevelopmentMin','filmPocket','filmShield','filmPullSpeed','filmSpread',
+      ...defects.map(d=>`filmDefect_${d}` as const),'filmPresentation','filmFrameEdition');
     add('Display','Colour','Encoded','display');
   } else {
     add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');

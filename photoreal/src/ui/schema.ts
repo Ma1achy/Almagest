@@ -6,8 +6,10 @@ import { stageFor } from '../graph/observe';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
-import { type FilmId, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
+import { type FilmId, type Medium, library, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
 import { rigOf, swap } from '../photometric/film/rig';
+import { defects, type Defect } from '../photometric/film/parameters';
+import { leakFamilies } from '../photometric/film/instant';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
@@ -302,10 +304,47 @@ export function createSchema(session: RendererSession, actions: {
     if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmSeconds = trackedSeconds(obs.filmDevice);
   },caption:()=> 'Try a tracked exposure' + (instant() ? ' · modified' : ''),
     help:'Estimated dark-sky exposures. The SX-70 needs a modified shutter.'});
-  o('filmTemperatureC','Print temperature',{visibleWhen:instant,range:[13,28,1],unit:'°C',
-    read:()=>obs.filmTemperatureC ?? 21,help:'Estimated effect on dye transfer and colour.'});
-  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,15,1/60],unit:'min',
-    read:()=>obs.filmDevelopmentMin ?? 15,help:'Time-Zero takes about 5 min, B&W 5–10 min, modern colour 10–15 min.'});
+  o('filmTemperatureC','Development temperature',{visibleWhen:instant,range:[5,35,1],unit:'°C',
+    read:()=>obs.filmTemperatureC ?? 21,help:'Cold prints develop slower, bluer and flatter; hot prints warmer.'});
+  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,60,1/60],unit:'min',
+    read:()=>obs.filmDevelopmentMin ?? 15,help:'Time-Zero takes about 5 min, B&W 5–10 min, modern colour 10–15 min. Peel-apart: time before peeling.'});
+  const stock = () => filmDevice(obs.filmDevice as FilmId).stock;
+  const peel = () => instant() && /peel-apart/.test(stock().type ?? '');
+  o('filmPullSpeed','Pull speed',{visibleWhen:peel,range:[.25,4,.05],unit:'×',read:()=>obs.filmPullSpeed ?? 1,
+    help:'Relative to a steady pull. Jerky, fast or slow pulls streak and skip the reagent.'});
+  o('filmShield','Shield on ejection',{visibleWhen:()=>instant() && !peel(),range:[0,1,.05],read:()=>obs.filmShield ?? 0,
+    help:'0 ejects into the scene light, which lightly fogs new Polaroid film; 1 is a frog tongue or dark box.'});
+  o('filmPocket','Develop in a pocket',{visibleWhen:instant,read:()=>obs.filmPocket ?? false,
+    help:'Old cold-weather advice: keep the print against your body (about 30 °C) while it develops.'});
+  o('filmAgeYears','Years past expiry',{visibleWhen:instant,range:[0,40,.5],unit:'yr',read:()=>obs.filmAgeYears ?? 0,
+    help:'Dried pods spread short, dyes fade, speed and contrast drop, the opacifier weakens.'});
+  o('filmStorageC','Storage temperature',{visibleWhen:()=>instant() && (obs.filmAgeYears ?? 0)>0,range:[0,45,1],unit:'°C',
+    read:()=>obs.filmStorageC ?? 21,help:'Heat ages a pack faster (about twice per 10 °C); a fridge slows it.'});
+  o('filmSpread','Spread defects',{visibleWhen:instant,range:[0,3,.05],unit:'×',read:()=>obs.filmSpread ?? 1,
+    help:'All pod-spread defects together. 0 is a perfect spread.'});
+  const defectLabels: Record<Defect,[string,string]> = {
+    roller:['Roller dirt','A speck on a roller repeats down the print at the roller circumference.'],
+    gaps:['Chemistry gaps','Untouched patches at the trailing edge and corners.'],
+    pressure:['Pressure lines','Bands across the spread where the roller gap changed.'],
+    blob:['Reagent blob','Excess reagent bunched at the trailing edge.'],
+    streak:['Spread streaks','Streaks along the spread from an uneven roller gap.'],
+    bubbles:['Bubbles','Unspread discs.'],
+    crystals:['Crystals','Crystalline blotches of poor transfer.'],
+    mottle:['Mottle','Uneven, blotchy transfer as the reagent dries.'],
+  };
+  for (const d of defects) add('filmDefect_'+d,defectLabels[d][0],{visibleWhen:instant,range:[0,4,.05],unit:'×',
+    read:()=>obs.filmDefects?.[d] ?? 1,write:value=>{obs.filmDefects={...obs.filmDefects,[d]:Number(value)};},
+    help:defectLabels[d][1]});
+  o('filmLeak','Light leaks',{visibleWhen:onFilm,range:[0,10,.05],unit:'×',read:()=>obs.filmLeak ?? (filmDevice(obs.filmDevice as FilmId).body.leak ? 1 : 0),
+    help:'Stray light through the body. 0 is sealed; leaky bodies (Holga, Diana, old seals) start at 1.'});
+  o('filmLeakStyle','Leak style',{visibleWhen:()=>onFilm() && (obs.filmLeak ?? 0)>0,
+    options:Object.fromEntries(leakFamilies.map(f=>[f.replaceAll('_',' '),f])),
+    read:()=>obs.filmLeakStyle ?? String((filmDevice(obs.filmDevice as FilmId).body.leak as {family?:string}|undefined)?.family ?? 'door_seal')});
+  o('filmPresentation','Show',{visibleWhen:()=>instant() && !!stock().print,options:{'Image':'image','Whole print':'print','Print on a table':'table'},
+    read:()=>obs.filmPresentation ?? 'image'});
+  o('filmFrameEdition','Frame',{visibleWhen:()=>instant() && (obs.filmPresentation ?? 'image')!=='image',
+    options:Object.fromEntries([...new Set(library.flatMap(p=>Object.keys((p as Medium).print?.frames ?? {})))].map(f=>[f,f])),
+    read:()=>obs.filmFrameEdition ?? Object.keys(stock().print?.frames ?? {white:0})[0]!});
   tab = 'galaxy';
   section = 'Sky';
   o('filmSkyMag','Sky brightness',{help:'Higher magnitudes give a darker sky.',range:[16,26,.1],unit:'mag/arcsec²',read:()=>obs.filmSkyMag ?? 21.8});
