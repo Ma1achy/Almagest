@@ -1,0 +1,95 @@
+import {it, expect} from 'vitest';
+import {createHash} from 'node:crypto';
+import instantData from '../../data/parts/instant.json';
+import hardware from '../../data/parts/cameras.json';
+import {filmDevice, instantCatalogue, stockOptions, type FilmId} from '../../src/photometric/film/device';
+import {filmParameters, transfer, type FilmFrame} from '../../src/photometric/film/parameters';
+import {instantParameters, leakFamilies} from '../../src/photometric/film/instant';
+
+const frame = (id: FilmId, extra: Partial<FilmFrame> = {}): FilmFrame => ({id, cdPerUnit:2, skyCd:.001, seconds:1/125,
+  fNumber:Math.max(8, filmDevice(id, extra.body).lens.fRange![0]!), automatic:false, tracking:false, crop:1, frame:3, ...extra});
+
+it('keeps sealed roll-film bodies bit-identical to the pre-leak parameters', () => {
+  // SHA-1 of filmParameters at 4054b87b (before instant.json and leak.wgsl).
+  const d = filmParameters({...frame('portra'),program:'Av',automatic:true} as FilmFrame,640,480);
+  expect(createHash('sha1').update(Buffer.from(d.buffer)).digest('hex').slice(0,12)).toBe(BASE_PORTRA);
+  for (const id of ['portra','trix','cinestill','ektar','velvia_50'] as FilmId[]) {
+    // The leak flag gates both dispatches in FilmPass.encode.
+    expect(instantParameters(frame(id))[0], id).toBe(0);
+    expect(instantParameters(frame(id))[7], id).toBe(0);
+  }
+});
+const BASE_PORTRA = '728f6fafc26f';
+
+it('gives every instant type picker metadata and a compatible camera', () => {
+  const list = instantCatalogue();
+  expect(list.length).toBeGreaterThanOrEqual(38);
+  for (const t of list) {
+    for (const key of ['label','maker','era','format','type','frame'] as const) expect(t[key], t.id+' '+key).toBeTruthy();
+    expect(t.cameras.length, t.id).toBeGreaterThan(0);
+    for (const c of t.cameras) expect(() => filmDevice(t.id as FilmId, c.id), t.id+'@'+c.id).not.toThrow();
+  }
+  // Reclaimed negatives are scanned transmissions in bulb bodies.
+  for (const id of ['polaroid_665_negative','polaroid_55_negative','fp100c_negative'] as FilmId[]) {
+    const d = filmDevice(id);
+    expect(d.reflection).toBe(false);
+    expect(d.body.bulb).toBe(true);
+  }
+  expect(Object.values(stockOptions)).toContain('polaroid_600');
+});
+
+it('reads all diffusion-transfer kinetics from data, with no per-stock code', () => {
+  for (const id of Object.keys(instantData.stocks) as FilmId[]) {
+    if (!filmDevice(id).reflection) continue;
+    const early = transfer(21,0.05,id), late = transfer(21,120,id);
+    expect(late[1]!, id).toBeGreaterThan(early[1]!);
+    expect(late[3]!, id).toBeLessThan(.02);
+    expect(late.every(Number.isFinite), id).toBe(true);
+  }
+  // Instax AF3-076E time-density: ~49 % at 1 min, ~89 % at 3 min.
+  expect(transfer(21,1,'instax_mini')[1]).toBeCloseTo(.49,1);
+  expect(transfer(21,3,'instax_mini')[1]).toBeCloseTo(.88,1);
+  // Polaroid B.V. is still developing at 5 min, unlike Time-Zero.
+  expect(transfer(21,5,'polaroid_bv_color_600')[1]).toBeLessThan(.8);
+  expect(transfer(21,5,'time_zero')[1]).toBeGreaterThan(.99);
+});
+
+it('moves cold Corp prints denser and cold B.V. prints lighter, per layer', () => {
+  const gain = (id: FilmId, t: number) => filmParameters(frame(id,{temperatureC:t}),400,400).slice(48,51);
+  const corp = gain('polaroid_600',13), bv = gain('polaroid_bv_color_600',13);
+  expect(corp[0]!).toBeLessThan(1);  // less exposure reaches the red record: denser cyan
+  expect(bv[0]!).toBeGreaterThan(1);
+  expect(corp[0]!).toBeLessThan(corp[2]!); // bluer
+  expect(gain('polaroid_600',21)[0]).toBeCloseTo(1,6);
+});
+
+it('draws leaks and pod spread deterministically per exposure seed', () => {
+  const a = instantParameters(frame('portra',{body:'holga'}));
+  expect(a).toEqual(instantParameters(frame('portra',{body:'holga'})));
+  expect(a[0]).toBe(1);
+  expect(instantParameters(frame('portra',{body:'holga',leak:0}))[0]).toBe(0);
+  expect(instantParameters(frame('portra',{body:'holga',frame:4}))[3]).toBe(4);
+  for (const style of leakFamilies) expect(() => instantParameters(frame('trix',{leak:1,leakStyle:style}))).not.toThrow();
+  expect(() => instantParameters(frame('trix',{leak:1,leakStyle:'sunroof'}))).toThrow();
+  // Leak colour: base-side stray light is red-heavy on colour negative, grey on silver.
+  const colour = instantParameters(frame('portra',{body:'ae1_aged'})).slice(12,15);
+  expect(colour[0]!).toBeGreaterThan(colour[1]!);
+  expect(colour[1]!).toBeGreaterThan(colour[2]!);
+  const grey = instantParameters(frame('trix',{body:'ae1_aged'})).slice(12,15);
+  expect(grey[0]).toBeCloseTo(grey[2]!,6);
+  // Ejection fog is attenuated by the opacifier: weaker opacifier, more fog.
+  const fog = (id: FilmId) => instantParameters(frame(id))[9]!;
+  expect(fog('impossible_px70_color_ff')).toBeGreaterThan(100*fog('polaroid_600'));
+  // Aging dries the reagent: a later front, faded dyes.
+  const old = instantParameters(frame('polaroid_600',{ageYears:10}));
+  expect(old[36]!).toBeGreaterThan(instantParameters(frame('polaroid_600'))[36]!);
+  expect(old[48]!).toBeLessThan(1);
+});
+
+it('declares every camera body with a lens and keeps physical apertures', () => {
+  const ids = new Set(hardware.map(p=>p.id));
+  for (const part of hardware as {id:string;kind:string;lens?:string;params?:{fRange?:number[]}}[]) {
+    if (part.lens) expect(ids.has(part.lens), part.id).toBe(true);
+    if (part.kind==='optics') expect(part.params!.fRange![0]!).toBeGreaterThanOrEqual(1);
+  }
+});

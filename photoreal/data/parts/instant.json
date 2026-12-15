@@ -13952,15 +13952,15 @@
     "lomo_instant"
    ],
    "instant": {
-    "delayS": 5,
+    "delayS": 3.4,
     "tauS": [
-     40,
-     35,
-     30
+     90,
+     84,
+     78
     ],
-    "clearDelayS": 3,
-    "clearS": 25,
-    "capS": 600,
+    "clearDelayS": 2,
+    "clearS": 20,
+    "capS": 900,
     "activation": 38000,
     "tempYield": [
      -0.01375,
@@ -13968,9 +13968,9 @@
      0.01375
     ],
     "opacifier": [
-     0.03,
-     0.04,
-     0.05
+     0.025,
+     0.025,
+     0.03
     ],
     "white": [
      0.85,
@@ -13994,7 +13994,7 @@
      0.9961
     ]
    },
-   "source": "Picker metadata and provisional dye-release kinetics: visible after about 10 s, near full at 90 s, final after 5 min (Fujifilm datasheet development note). Tone, residual tint and log H balance fitted to 52 reference prints (instax_mini, lomo_instant; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+   "source": "Picker metadata; dye-release kinetics from the AF3-076E time-density curve (49 % at 1 min, 75 % at 2 min, 89 % at 3 min: tau 84 s after 3.4 s); dark carbon opacifier, no teal phase. Tone, residual tint and log H balance fitted to 52 reference prints (instax_mini, lomo_instant; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
    "print": {
     "sizeMm": [
      54,
@@ -14027,15 +14027,15 @@
     "instax_wide300"
    ],
    "instant": {
-    "delayS": 5,
+    "delayS": 3.4,
     "tauS": [
-     40,
-     35,
-     30
+     90,
+     84,
+     78
     ],
-    "clearDelayS": 3,
-    "clearS": 25,
-    "capS": 600,
+    "clearDelayS": 2,
+    "clearS": 20,
+    "capS": 900,
     "activation": 38000,
     "tempYield": [
      -0.01375,
@@ -14043,9 +14043,9 @@
      0.01375
     ],
     "opacifier": [
-     0.03,
-     0.04,
-     0.05
+     0.025,
+     0.025,
+     0.03
     ],
     "white": [
      0.85,
@@ -14069,7 +14069,7 @@
      1.0178
     ]
    },
-   "source": "Picker metadata and provisional dye-release kinetics: visible after about 10 s, near full at 90 s, final after 5 min (Fujifilm datasheet development note). Tone, residual tint and log H balance fitted to 29 reference prints (instax_wide; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+   "source": "Picker metadata; dye-release kinetics from the AF3-076E time-density curve (49 % at 1 min, 75 % at 2 min, 89 % at 3 min: tau 84 s after 3.4 s); dark carbon opacifier, no teal phase. Tone, residual tint and log H balance fitted to 29 reference prints (instax_wide; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
    "print": {
     "sizeMm": [
      108,
