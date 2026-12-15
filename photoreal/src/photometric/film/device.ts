@@ -10,7 +10,7 @@ export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | '
   | `rig:${string}`;
 export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & {hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
   // Scanner film term and chroma response; Cineon black for ECN-2.
-  scan?: {opponent?: number; balance?: boolean; cineon?: boolean};
+  scan?: {opponent?: number; balance?: boolean; cineon?: boolean; black?: number; source?: string};
   // Dye-image monochrome (XP2): grain follows dye clouds, not silver.
   chromogenic?: boolean;
   // DIR-coupler interimage: k[i][j] is the inhibition of layer i by

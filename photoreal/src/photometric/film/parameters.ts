@@ -240,6 +240,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
       put(1004,...grey.map(g=>g-mean+.59),1);
     }
   }
+  // Scanner black point on the film base (negative scans; 0 = off).
+  if (!reflection && !mono && !print && !reader?.printHalf) put(1005,stock.scan?.black ?? 0,0,0,0);
   // Interimage matrix rows, applied only on colour records.
   const k = stock.interimage?.k;
   if (k && !mono && !reflection) {
