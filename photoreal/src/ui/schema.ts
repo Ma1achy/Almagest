@@ -1,12 +1,13 @@
 import { exposureLimits, shutter } from '../photometric/observe/exposure';
 import { incidentStop } from '../photometric/imax-meter';
-import { cineSeconds, lensChoices, type ImaxId } from '../../data/devices/imax';
+import { cineSeconds, lensChoices } from '../../data/devices/imax';
 import { presentationSettings } from '../graph/press';
 import { stageFor } from '../graph/observe';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
 import { type FilmId, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
+import { rigOf, swap } from '../photometric/film/rig';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
@@ -230,11 +231,12 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>obs.filmIndex ?? (obs.filmDevice && obs.filmDevice!=='telescope' ? filmDevice(obs.filmDevice).stock.params.iso : 100)});
   o('filmMeter','Capture metering',{visibleWhen:()=>onFilm() && automatic(),help:'Choose which area guides exposure.',options:{'Centre weighted':'centre','Evaluative':'whole','Centre spot':'spot'},
     read:()=>obs.filmMeter??'centre'});
-  const imax = () => obs.filmDevice?.startsWith('imax_') ?? false;
+  const imax = () => onFilm() && filmDevice(obs.filmDevice as FilmId).cine;
+  const lensOf = () => rigOf(obs.filmDevice as FilmId).lens;
   const alexa = () => !onFilm() && instrument().presetId==='alexa65';
   add('imaxLens','IMAX lens',{options:lensChoices,visibleWhen:imax,
-    read:()=>obs.filmDevice?.slice(-2) ?? '50',write:value=>{
-      const id=(obs.filmDevice!.slice(0,-2)+value) as ImaxId;
+    read:()=>imax() ? String(filmDevice(obs.filmDevice as FilmId).lens.focalMm) : '50',write:value=>{
+      const id=swap(rigOf(obs.filmDevice as FilmId),'lens','imax'+value).id;
       obs.filmDevice=id;
       obs.filmAperture=filmDevice(id).lens.fRange![0];
     }});
@@ -242,12 +244,12 @@ export function createSchema(session: RendererSession, actions: {
     visibleWhen:()=>alexa() || (imax() && !automatic()),
     help:'Enter measured incident light to set the iris at 24 fps, 180°. Shows the equivalent reading at the current stop.',
     read:()=>{
-      const film=imax() ? filmDevice(obs.filmDevice as ImaxId) : null;
+      const film=imax() ? filmDevice(obs.filmDevice as FilmId) : null;
       const f=film ? obs.filmAperture??2.8 : .05/(obs.apertureDiameterM??.05/2.8);
       return 250*f*f/(cineSeconds*(film?.stock.params.iso??800)*.85);
     },write:value=>{
       if (imax()) {
-        const {lens,stock}=filmDevice(obs.filmDevice as ImaxId);
+        const {lens,stock}=filmDevice(obs.filmDevice as FilmId);
         obs.filmAperture=incidentStop(Number(value),stock.params.iso,lens.transmission!,lens.fRange![0]!,lens.fRange![1]!);
         obs.filmSeconds=cineSeconds;
         obs.filmTracking=false;
@@ -275,7 +277,7 @@ export function createSchema(session: RendererSession, actions: {
       const [lo,hi]=filmDevice(obs.filmDevice).lens.fRange!;
       obs.filmAperture=Math.min(hi!,Math.max(lo!,Number(value)));
     },unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
-    visibleWhen:()=>onFilm() && !obs.surveyReplay && !instant() && obs.filmDevice !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
+    visibleWhen:()=>onFilm() && !obs.surveyReplay && !instant() && lensOf() !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
     deviceRange:()=>{
       const {body}=filmDevice(onFilm()?obs.filmDevice as FilmId:'portra');
@@ -289,7 +291,7 @@ export function createSchema(session: RendererSession, actions: {
     caption:()=> (obs.filmDevice && obs.filmDevice!=='telescope' &&
       reciprocityWarning(filmDevice(obs.filmDevice).stock,obs.filmSeconds ?? 1/60)) ||
       (automatic() ? session.renderer.filmReading ?? 'Metering…' :
-      instant() ? 'Modified SX-70 · f/8' : obs.filmDevice === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds')});
+      instant() ? 'Modified SX-70 · f/8' : lensOf() === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds')});
   o('filmTracking','Track the stars',{lockedWhen:()=>!!obs.surveyReplay,read:()=>obs.filmTracking ?? false,
     help:'Compensates for Earth’s rotation. Without tracking, stars drift at 15 arcseconds per second at the equator.'});
   add('filmLong','Try a tracked exposure',{action:()=>{

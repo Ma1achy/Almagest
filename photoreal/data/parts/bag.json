@@ -1,0 +1,64 @@
+{
+  "source": "Picker metadata only: names, mounts, formats and eras for choosing parts. Optical and photographic behaviour lives in the parts themselves.",
+  "lenses": {
+    "fd50": {"name": "Canon FD 50 mm ƒ/1.8", "maker": "Canon", "mount": "FD", "era": 1976},
+    "prime1000": {"name": "1000 mm ƒ/10 telescope · T-ring", "maker": "Telescope", "mount": "FD", "era": 1970},
+    "sx116": {"name": "SX-70 116 mm ƒ/8", "maker": "Polaroid", "mount": "SX-70", "era": 1972},
+    "imax30": {"name": "ZEISS F-Distagon 30 mm", "maker": "ZEISS", "mount": "IMAX", "era": 1986},
+    "imax40": {"name": "ZEISS Distagon 40 mm", "maker": "ZEISS", "mount": "IMAX", "era": 1986},
+    "imax50": {"name": "ZEISS Distagon 50 mm", "maker": "ZEISS", "mount": "IMAX", "era": 1986},
+    "imax80": {"name": "ZEISS Planar 80 mm", "maker": "ZEISS", "mount": "IMAX", "era": 1986}
+  },
+  "bodies": {
+    "ae1": {"name": "Canon AE-1", "maker": "Canon", "mount": "FD", "formats": ["135", "plate"], "era": 1976, "format": "35 mm still"},
+    "sx70": {"name": "Polaroid SX-70", "maker": "Polaroid", "mount": "SX-70", "formats": ["integral"], "era": 1972, "format": "Integral instant"},
+    "imax65": {"name": "IMAX MSM 15/70", "maker": "MSM", "mount": "IMAX", "formats": ["65"], "era": 1990, "format": "65 mm 15-perf cine"}
+  },
+  "readers": {
+    "scan": {"name": "Neutral scan", "note": "Fixed technical density inversion"},
+    "print": {"name": "Instant print", "note": "Diffuse reflection print"},
+    "print2383": {"name": "Kodak 2383 print", "note": "Motion-picture print film", "impls": ["photochemical_negative"]},
+    "lab2011": {"name": "Lab scan · 2011 chart", "stocks": ["portra"]},
+    "ektar_reader": {"name": "Lab scan · NCPS chart", "stocks": ["ektar"]},
+    "turquoise_reader": {"name": "Guide scan", "stocks": ["turquoise"]},
+    "purple_reader": {"name": "Guide scan", "stocks": ["purple"]},
+    "metropolis_reader": {"name": "Guide scan", "stocks": ["metropolis"]}
+  },
+  "stocks": {
+    "portra": {"name": "Kodak Portra 400", "era": 2006},
+    "ektar": {"name": "Kodak Ektar 100", "era": 2008},
+    "trix": {"name": "Kodak Tri-X 400", "era": 1954},
+    "cinestill": {"name": "CineStill 800T", "maker": "CineStill", "era": 2012, "formats": ["135"]},
+    "instant": {"name": "Polaroid SX-70 colour", "maker": "Polaroid", "era": 1972},
+    "double_x_5222": {"name": "Kodak Double-X 5222", "era": 1959},
+    "time_zero": {"maker": "Polaroid", "era": 1980},
+    "sx70_bw": {"maker": "Polaroid", "era": 2010},
+    "instax_mini": {"maker": "Fujifilm", "era": 1998, "formats": ["instax"]},
+    "instax_wide": {"maker": "Fujifilm", "era": 1999, "formats": ["instax"]},
+    "kodachrome_25": {"era": 1974}, "kodachrome_64": {"era": 1974},
+    "ektachrome_e100": {"era": 2018}, "tech_pan": {"era": 1977}, "poss_o": {"era": 1949}, "poss_e": {"era": 1949},
+    "velvia_50": {"era": 1990}, "velvia_100": {"era": 2005}, "provia_100f": {"era": 2000},
+    "acros_100_ii": {"era": 2019}, "portra_160": {"era": 2006}, "portra_800": {"era": 2006},
+    "pro_400h": {"era": 2004}, "superia_xtra_400": {"era": 1998}, "gold_200": {"era": 1988},
+    "ultramax_400": {"era": 1997}, "phoenix_200": {"era": 2023},
+    "phoenix_ii_200": {"era": 2025}, "harman_red": {"era": 2024}, "switch_azure": {"era": 2025},
+    "vision3_50d_remjet": {"era": 2011}, "vision3_200t_remjet": {"era": 2010},
+    "vision3_250d_remjet": {"era": 2007}, "vision3_500t_remjet": {"era": 2007},
+    "ilford_hp5_plus": {"era": 1989}, "ilford_fp4_plus": {"era": 1990}, "ilford_pan_f_plus": {"era": 1992},
+    "ilford_delta_100": {"era": 1992}, "ilford_delta_400": {"era": 1990}, "ilford_delta_3200": {"era": 1998},
+    "ilford_xp2_super": {"era": 1998}, "ilford_ortho_plus": {"era": 2019},
+    "tmax_100": {"era": 1986}, "tmax_400": {"era": 1986}, "tmax_p3200": {"era": 1988}
+  },
+  "cine": ["vision3_", "double_x"],
+  "makers": [
+    ["Kodak", "kodak", "portra", "ektar", "ektachrome", "kodachrome", "aerochrome", "tmax", "tri-x", "vision3", "gold", "ultramax", "hie", "tech pan", "iiia", "103a", "double-x"],
+    ["Fujifilm", "fuji", "velvia", "provia", "superia", "acros", "pro 400h", "instax"],
+    ["Ilford", "ilford", "ortho plus"],
+    ["Harman", "harman"],
+    ["Lomography", "lomochrome"],
+    ["Foma", "fomapan"],
+    ["Rollei", "rollei"],
+    ["Polaroid", "polaroid", "sx-70", "time-zero"],
+    ["CineStill", "cinestill"]
+  ]
+}
