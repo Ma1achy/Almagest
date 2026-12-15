@@ -208,7 +208,15 @@ try {
       // density confounds grain, direct PSF, toe and the reflected light.
       // Still test the developed colour at that same physical radius.
       const profile=radial.map(([r,g,b,light,n],i)=>[i*pitch,r/n,g/n,b/n,light/n]);
-      const peak=profile.reduce((best,row)=>row[4]>best[4]?row:best);
+      // The Fresnel return inside the lens cone can be brighter than the
+      // off-axis ring. Critical radius locates the steep rising edge, while
+      // the finite emulsion and pixel aperture shift the maximum outwards.
+      const {base}=filmDevice('cinestill').stock;
+      const cone=2000*base.mm/(2*1.8*base.index);
+      const outside=profile.filter(row=>row[0]>cone);
+      const peak=outside.reduce((best,row)=>row[4]>best[4]?row:best);
+      const knee=outside.find(row=>row[4]>=.5*peak[4]);
+      metrics[background?'ringPeakOverSky':'ringPeak']=peak;
       if(!background) {
         metrics.returnProfile=profile;
         metrics.returnFraction=sum/(speed*1e5);
@@ -222,7 +230,7 @@ try {
           return s+m*fraction;
         },0);
       }
-      return peak;
+      return knee;
     }
     metrics.ring=await haloProfile(0);
     metrics.ringOverSky=await haloProfile(.1*speed);
