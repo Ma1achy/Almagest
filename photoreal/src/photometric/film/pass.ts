@@ -22,8 +22,44 @@ const modules: Partial<Record<keyof typeof bindings,'leak'|'instant'>> = {
   leak_ambient:'leak', leak:'leak', spread:'instant', print:'instant'};
 type Kernel = Exclude<keyof typeof bindings,'scan'>;
 
+// Pipelines depend on the device, and only the scan depends on format.
+// The viewer, thumbnails and resized viewports share the same compilation.
+const pipelineCache = new WeakMap<GPUDevice,ReturnType<typeof compileFilm>>();
+function filmPipelines(device: GPUDevice) {
+  let cache = pipelineCache.get(device);
+  if (!cache) {
+    cache = compileFilm(device);
+    pipelineCache.set(device,cache);
+  }
+  return cache;
+}
+
+function compileFilm(device: GPUDevice) {
+  const module = device.createShaderModule({code:source,label:'Film camera'});
+  const extra = {
+    leak: device.createShaderModule({code:leakSource,label:'Film light leaks'}),
+    instant: device.createShaderModule({code:instantSource,label:'Instant print'}),
+  };
+  const descriptors = new Map<Kernel,GPUComputePipelineDescriptor>();
+  for (const entryPoint of Object.keys(bindings) as (keyof typeof bindings)[]) {
+    if (entryPoint==='scan') continue;
+    const owner = modules[entryPoint];
+    descriptors.set(entryPoint,{layout:'auto',compute:{module:owner ? extra[owner] : module,entryPoint}});
+  }
+  const scan = (format: GPUTextureFormat): GPURenderPipelineDescriptor => ({
+    layout:'auto', vertex:{module,entryPoint:'fullscreen'},
+    fragment:{module,entryPoint:'scan',targets:[{format}]},
+  });
+  const displays = new Map<GPUTextureFormat,GPURenderPipeline>();
+  function display(format: GPUTextureFormat) {
+    if (!displays.has(format)) displays.set(format,device.createRenderPipeline(scan(format)));
+    return displays.get(format)!;
+  }
+  return {descriptors,scan,display,displays,compute:new Map<Kernel,GPUComputePipeline>()};
+}
+
 export class FilmPass {
-  private pipelines = new Map<Kernel,GPUComputePipeline>();
+  private pipelines: Map<Kernel,GPUComputePipeline>;
   private display: GPURenderPipeline;
   private parameters: GPUBuffer;
   readonly meter: GPUBuffer;
@@ -64,20 +100,29 @@ export class FilmPass {
     this.fieldNoise = allocate();
     this.instant = allocate(4*4*24);
     this.ambient = allocate(16);
-    const module = device.createShaderModule({code:source,label:'Film camera'});
-    const extra = {
-      leak: device.createShaderModule({code:leakSource,label:'Film light leaks'}),
-      instant: device.createShaderModule({code:instantSource,label:'Instant print'}),
-    };
-    for (const entryPoint of Object.keys(bindings) as (keyof typeof bindings)[]) {
-      const owner = modules[entryPoint];
-      if (entryPoint !== 'scan') this.pipelines.set(entryPoint as Kernel,
-        device.createComputePipeline({layout:'auto',compute:{module:owner ? extra[owner] : module,entryPoint}}));
+    const cache = filmPipelines(device);
+    this.pipelines = cache.compute;
+    this.display = cache.display(format);
+    // The synchronous API also serves offline renderers and callers that
+    // start drawing while background compilation is still pending.
+    for (const [name,desc] of cache.descriptors) {
+      if (!this.pipelines.has(name)) this.pipelines.set(name,device.createComputePipeline(desc));
     }
-    this.display = device.createRenderPipeline({
-      layout:'auto', vertex:{module,entryPoint:'fullscreen'},
-      fragment:{module,entryPoint:'scan',targets:[{format}]},
-    });
+  }
+
+  static async warmup(device: GPUDevice, format: GPUTextureFormat) {
+    const cache = filmPipelines(device);
+    await Promise.all([
+      ...Array.from(cache.descriptors, async ([name,desc])=>{
+        if (cache.compute.has(name)) return;
+        const pipe = await device.createComputePipelineAsync(desc);
+        // Keep existing bind groups compatible if first draw won the race.
+        if (!cache.compute.has(name)) cache.compute.set(name,pipe);
+      }),
+      device.createRenderPipelineAsync(cache.scan(format)).then(pipe=>{
+        if (!cache.displays.has(format)) cache.displays.set(format,pipe);
+      }),
+    ]);
   }
 
   private lastMeterTime = 0;

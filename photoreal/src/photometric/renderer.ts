@@ -916,6 +916,9 @@ export class RenderResources {
     }));
     this.skyShaderMod = skyMod;
     this.createDisplayPipeline(device);
+    // Compile off the first film frame. Device loss discards the cache,
+    // and the scoped synchronous path handles failures on actual use.
+    void FilmPass.warmup(device,this.format).catch(()=>{});
     this.skyLinearPipe = this.lease!.scope('Pipeline skyLinearPipe', () => device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: skyMod, entryPoint: 'vs_main' },
