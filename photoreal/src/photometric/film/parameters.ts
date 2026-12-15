@@ -28,8 +28,18 @@ export interface FilmFrame {
   leakStyle?: string;
   /** Years past expiry of an instant pack. */
   ageYears?: number;
+  /** Mean storage temperature since manufacture (°C); heat ages faster. */
+  storageC?: number;
   /** Pod-spread artefact strength multiplier; 0 = perfect spread. */
   spread?: number;
+  /** Per-defect multipliers on the stock and body defaults (1 = typical). */
+  defects?: Partial<Record<Defect, number>>;
+  /** Peel-apart pull speed relative to a steady pull (1); uneven pulls streak and skip. */
+  pullSpeed?: number;
+  /** Ejection shielding: 0 ejected into the scene light, 1 frog tongue or dark slide. */
+  shield?: number;
+  /** Developed in a pocket against the body (about 30 °C) whatever the ambient. */
+  pocket?: boolean;
   /** Show the gate only, the whole print with its border, or the print on a table. */
   presentation?: Presentation;
   /** Frame edition (a key of the stock's print.frames, e.g. 'white', 'black'). */
@@ -46,16 +56,40 @@ export interface FilmFrame {
 // Temperature changes the final yield per channel (tempYield per °C).
 // The opacifier clears after its own delay; drift is the slow post-
 // development shift in the print. Returns [c,m,y transfer, opacity].
+// Pod-spread and print defects with their own user multipliers.
+export const defects = ['roller','gaps','pressure','blob','streak','bubbles','crystals','mottle'] as const;
+export type Defect = typeof defects[number];
+// Aging is a chemical rate: storage heat accelerates it with an estimated
+// Q10 of 2 (Ea ≈ 52 kJ/mol), as for dye and reagent decay near room
+// temperature. Returns years-equivalent at 21 °C.
+export function effectiveAge(frame: Pick<FilmFrame,'ageYears'|'storageC'>) {
+  const t = frame.storageC ?? 21;
+  return Math.max(0,frame.ageYears ?? 0)*Math.exp(52000/8.314*(1/294.15-1/(t+273.15)));
+}
+
+// Temperature the print develops at: the ambient, or body heat in a pocket.
+export const developC = (frame: Pick<FilmFrame,'temperatureC'|'pocket'>) =>
+  frame.pocket ? Math.max(frame.temperatureC ?? 21, 30) : frame.temperatureC ?? 21;
+
 export function transfer(temperatureC: number, minutes: number, id: FilmId = 'instant') {
   const k = filmDevice(id).stock.instant;
   if (!k) throw Error('Not an instant medium');
-  const relativeRate = Math.exp(k.activation / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
+  // Arrhenius rates relative to 21 °C. Each dye layer may have its own
+  // activation (development and diffusion through its own interlayers),
+  // which is what turns a cold or hot print blue or yellow-red; the
+  // opacifier clears at its own rate; the timing layer stops all of them.
+  const rate = (ea: number) => Math.exp(ea / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
+  const relativeRate = rate(k.activation);
   const real = Math.max(0, minutes*60);
-  const time = Math.min(k.capS, real * relativeRate);
+  const stop = k.capS/relativeRate;
   const settle = k.drift ? -Math.expm1(-real*relativeRate/(k.driftS ?? 3600)) : 0;
-  const fractions = k.tauS.map((tau,c) => -Math.expm1(-Math.max(0,time-k.delayS)/tau) *
-    (1 + k.tempYield[c]!*(temperatureC-21)) * (1 + (k.drift?.[c] ?? 0)*settle));
-  const opacity = k.clearS > 0 ? Math.exp(-Math.max(0,time-k.clearDelayS)/k.clearS) : 0;
+  const fractions = k.tauS.map((tau,c) => {
+    const time = Math.min(real,stop)*rate(k.layerActivation?.[c] ?? k.activation);
+    return -Math.expm1(-Math.max(0,time-k.delayS)/tau) *
+      (1 + k.tempYield[c]!*(temperatureC-21)) * (1 + (k.drift?.[c] ?? 0)*settle);
+  });
+  const clear = Math.min(real,stop)*rate(k.clearActivation ?? k.activation);
+  const opacity = k.clearS > 0 ? Math.exp(-Math.max(0,clear-k.clearDelayS)/k.clearS) : 0;
   return [...fractions, opacity];
 }
 
@@ -173,8 +207,11 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Diffusion-transfer temperature: each layer's curve moves along log H
   // (cold is slower, so denser in the positive), as on the 600 sheet.
   const chem = stock.instant;
-  const warm = (frame.temperatureC ?? 21)-21;
-  const tempGain = [0,1,2].map(c => chem?.tempShift ? 10**(-chem.tempShift[c]!*warm) : 1);
+  const warm = developC(frame)-21;
+  // Expired packs lose speed per layer (aging.speed, log H per year).
+  const age = effectiveAge(frame);
+  const tempGain = [0,1,2].map(c => (chem?.tempShift ? 10**(-chem.tempShift[c]!*warm) : 1)*
+    10**(-(chem?.aging?.speed?.[c] ?? 0)*age));
   const failure = (t: number) => layerFailure(stock,t).map((g,c)=>g*tempGain[c]!);
   if (frame.automatic) for (let i=0;i<=58;i++) {
     const t=2**(i/2-10);
@@ -244,10 +281,10 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(465,0,correction);
   if (reflection) {
     // Bloom widens as the receiver ages (aging.bloom per year past expiry).
-    const k = stock.instant!, age = Math.max(0,frame.ageYears ?? 0);
+    const k = stock.instant!;
     put(1020,(k.dyeUm ?? 20)*(1+(k.aging?.bloom ?? 0)*age),k.whiteUm ?? 55,k.veil ?? 0,k.veilUm ?? 2000);
   }
-  if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
+  if (reflection) put(13,...transfer(developC(frame), frame.developmentMin ?? 15,frame.id));
   if (!reflection && !mono) configureReader(data,stock,print);
   // Per-emulsion scanner balance (film term) on plain negative scans.
   // Lab readers carry their own fitted printer points; the ECP print
