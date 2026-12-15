@@ -320,20 +320,26 @@ fn supportReturn(p: vec2i, r: f32) -> vec3f {
   // Snell in tangent coordinates. Direct rays stay below critical.
   // Scatter redistributes them, retaining less directional memory
   // on longer paths. Different centroids give the halo its skew.
+  // Per-stock lobes (cfg 1008..1012): weight, outer radius in units of
+  // the critical radius, inner/outer ratio and directional memory.
   let drift = cfg[467].x/cfg[0].z*slope/sqrt(n*n+(n*n-1.0)*dot(slope,slope));
   let pos = vec2f(p);
-  let first = annulus(pos-0.78*drift,slope,r*1.18,1.0/1.18);
-  let skirt = annulus(pos-0.4*drift,slope,r*1.65,1.18/1.65);
-  let second = annulus(pos-0.25*drift,slope,r*2.7,2.0/2.7);
-  let sub = annulus(pos-drift,slope,r,0.75);
-  let fill = annulus(pos-drift,slope,r,0.0);
-  let back = 0.01*fill+0.03*sub+0.528*first+0.352*skirt+0.08*second;
+  var back = vec3f(0);
+  var fill = vec3f(0);
+  var memory = 0.0;
+  for (var i=0; i<5; i++) {
+    let lobe = cfg[1008+i];
+    if (lobe.x<=0.0) { continue; }
+    back += lobe.x*annulus(pos-lobe.w*drift,slope,r*lobe.y,lobe.z);
+    memory += lobe.x*lobe.w;
+  }
+  fill = annulus(pos-drift,slope,r,0.0);
   // Bare pressure plate: diffuse subcritical return within the escape
   // cone. Repartition the model total. A divergent chief-ray field
   // dilutes flux by the inverse area magnification. Use the first-order
   // Jacobian averaged over paths (the drift fractions above).
-  let plate = 0.04*cfg[467].z;
-  let memory = mix(0.04+0.528*0.78+0.352*0.4+0.08*0.25,1.0,plate);
+  let plate = cfg[1013].x*cfg[467].z;
+  memory = mix(memory,1.0,plate);
   let scale = 1.0+memory*cfg[467].x/(cfg[1].z*n);
   return mix(back,fill,plate)/(scale*scale);
 }

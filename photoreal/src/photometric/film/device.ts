@@ -15,7 +15,9 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // DIR-coupler interimage: k[i][j] is the inhibition of layer i by
   // development in layer j (density per density). Neutral exposures are
   // unchanged, so datasheet (neutral) curves remain exact.
-  interimage?: {k: number[][]; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+  interimage?: {k: number[][]; source?: string};
+  // Support-return lobes and pressure-plate share (see defaultLobes).
+  halation?: {lobes?: number[][]; plate?: number; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
   | 'PhotonExposure' | 'Density' | 'ColourLinear' | 'DisplayEncoded';

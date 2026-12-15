@@ -21,6 +21,8 @@ const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? pro
 const only = arg('--stocks')?.split(',');
 const sheets = process.argv.includes('--sheets');
 const grain = !process.argv.includes('--no-grain');
+const halation = process.argv.includes('--halation');
+const chartsOn = !process.argv.includes('--no-charts');
 const chart = JSON.parse(readFileSync(arg('--chart') ?? '$LAB/refs/film/chart/babel.json', 'utf8'));
 const port = Number(arg('--port') ?? 5274);
 
@@ -37,7 +39,7 @@ try {
   await page.exposeFunction('save', (name, url) =>
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.exposeFunction('emit', (id, json) => writeFileSync(join(out, id + '.json'), json));
-  const done = await page.evaluate(async ({chart, only, sheets, grain}) => {
+  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn}) => {
     const {FilmPass} = await import('/src/photometric/film/pass.ts');
     const {filmDevice, layerBasis, stockOptions, sample} = await import('/src/photometric/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -122,13 +124,13 @@ try {
       };
       const result = {id, label: stock.label ?? id, iso: stock.params.iso, kelvin: stock.params.kelvin,
         impl: stock.impl, mono, reflection, charts: {}, ramp: null, grain: null};
-      for (const ev of [-3, -2, -1, 0, 1, 2, 3])
+      if (chartsOn) for (const ev of [-3, -2, -1, 0, 1, 2, 3])
         result.charts['day'+(ev < 0 ? ev : '+'+ev)] = await render(chart.patches, illum.day, ev, id+'-chart'+ev);
-      result.charts.tungsten = await render(chart.patches, illum.tungsten, 0, id+'-tungsten');
+      if (chartsOn) result.charts.tungsten = await render(chart.patches, illum.tungsten, 0, id+'-tungsten');
       // Neutral wedge: 24 patches spaced 1/2 stop from -8 to +3.5 stops about 18% grey.
       const wedge = Array.from({length: 24}, (_, i) => chart.nm.map(() => .18*2**((i-16)/2)));
-      result.ramp = await render(wedge, illum.day, 0, id+'-ramp');
-      result.ramp.stops = Array.from({length: 24}, (_, i) => (i-16)/2);
+      if (chartsOn) result.ramp = await render(wedge, illum.day, 0, id+'-ramp');
+      if (chartsOn) result.ramp.stops = Array.from({length: 24}, (_, i) => (i-16)/2);
       if (grain) {
         // Flat field at net green density 1.0 (Kodak/Fuji RMS convention),
         // sampled at 4000 ppi (6.35 µm). Report the 48 µm aperture RMS, the
@@ -189,11 +191,51 @@ try {
         }
         result.grain.psd = bins.map(([p, n], k) => [k*1000/(N*pitch), n ? p/n : 0]);
       }
+      if (halation && !reflection) {
+        // Night-scene halation targets at 12 µm film pitch (a 3000 px
+        // 135 scan): tungsten-white discs of 0.05, 0.3 and 1.2 mm and a
+        // lit window edge, on a dim background 6 stops below grey, at
+        // +4, +7 and +10 stops over grey. Scans and returned light saved.
+        const W = 768, H = 512, pitch = 12;
+        const hb = bench(W, H);
+        const crop = short*1000/H/pitch;
+        const lamp = integrate(chart.nm.map(() => 1), illum.tungsten);
+        const grey = .65*12.5/stock.params.iso;
+        result.halation = {pitchUm: pitch, sources: [[192, 128, 25], [576, 128, 150], [192, 384, 600]],
+          edge: [384, 768, 256, 512], stops: [4, 7, 10], profiles: {}};
+        for (const stops of [4, 7, 10]) {
+          hb.data.fill(0);
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const k = 4*(y*W+x);
+            let level = .18*2**-6;
+            for (const [cx, cy, um] of result.halation.sources)
+              if (Math.hypot(x+.5-cx, y+.5-cy)*pitch <= Math.max(um/2, pitch*.5)) level = 2**stops*.18;
+            if (x >= 384 && y >= 256 && x < 640 && y < 448) level = 2**stops*.18/4;
+            for (let c = 0; c < 3; c++) hb.data[k+c] = gain*grey*level/.18*lamp[c];
+          }
+          const patch = {id, fNumber, crop};
+          const scan = await hb.run(patch, 'scan', 'halo-'+id+'-'+stops);
+          const dens = await hb.run(patch, 'density');
+          // Radial scan profiles (sRGB code values) around each source.
+          result.halation.profiles[stops] = result.halation.sources.map(([cx, cy]) => {
+            const rows = Array.from({length: 90}, () => [0, 0, 0, 0, 0]);
+            for (let y = cy-89; y <= cy+89; y++) for (let x = cx-89; x <= cx+89; x++) {
+              const r = Math.round(Math.hypot(x+.5-cx, y+.5-cy));
+              if (r >= 90 || y < 0 || x < 0 || y >= H || x >= W) continue;
+              const k = 4*(y*W+x);
+              for (let c = 0; c < 3; c++) rows[r][c] += scan[k+c];
+              rows[r][3] += dens[k+3];
+              rows[r][4]++;
+            }
+            return rows.map(([r, g, b, ret, n], i) => [i*pitch, r/n, g/n, b/n, ret/n]);
+          });
+        }
+      }
       if (errors.length) throw Error(errors[0]);
       await window.emit(id, JSON.stringify(result));
     }
     return ids.length;
-  }, {chart, only, sheets, grain});
+  }, {chart, only, sheets, grain, halation, chartsOn});
   console.log('stocks', done);
 } finally {
   await browser.close();

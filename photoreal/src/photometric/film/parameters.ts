@@ -107,6 +107,11 @@ function coating(n: number) {
   return reflectance.map(r=>r/mean);
 }
 
+// Shape of the support return (lamp-profile fit, commit ee39635b):
+// critical ring, scattered skirt, second bounce, sub-critical and fill.
+export const defaultLobes = [[.528,1.18,1/1.18,.78],[.352,1.65,1.18/1.65,.4],[.08,2.7,2/2.7,.25],
+  [.03,1,.75,1],[.01,1,0,1]];
+
 const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
 
@@ -157,6 +162,12 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(7,...p.mtf50,lens.aberrationUm!);
   const base = stock.base;
   put(8,...p.halo,base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
+  // Support-return lobes: [weight, outer radius / critical radius,
+  // inner/outer, directional memory]. Fitted to lamp profiles; a stock
+  // may override them with measured halation data.
+  const lobes = stock.halation?.lobes ?? defaultLobes;
+  lobes.forEach((lobe,i)=>put(1008+i,...lobe));
+  put(1013,stock.halation?.plate ?? .04);
   // Support travel (µm), index, bare pressure plate and FD field model.
   put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(base?.backing==='none'),+(!cine && lens.focalMm===50));
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
