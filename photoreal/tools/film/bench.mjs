@@ -24,9 +24,20 @@ const grain = !process.argv.includes('--no-grain');
 const halation = process.argv.includes('--halation');
 const chartsOn = !process.argv.includes('--no-charts');
 const night = process.argv.includes('--night');
+const sourcesOn = process.argv.includes('--sources');
 const nightPx = Number(arg('--night-px') ?? 768);
 const chart = JSON.parse(readFileSync(arg('--chart') ?? '$LAB/refs/film/chart/babel.json', 'utf8'));
 const port = Number(arg('--port') ?? 5274);
+// --spd <dir>: measured source spectra (CSV nm,value on 360-900 nm), kept
+// outside the repo (CIE 15:2018, LICA-UCM, NIST CQS; see NOTES).
+const SPD_FILES = {sodium_hps: 'lica_HPS_2005K', sodium_lps: 'lica_LPS_1701K', led_3000: 'lica_LED_street_3045K_Madrid',
+  led_4000: 'lica_LED_street_3969K', led_5000: 'lica_LED_5945K_white', mercury: 'philips_H38HT-100_mercury_clear',
+  metal_halide: 'lica_MH_4044K', fluorescent: 'cie_FL11', neon_red: 'lica_neon_red_penray', neon_blue: 'lica_neon_blue_tube',
+  led_red: 'lica_LED_traffic_red_634', led_green: 'lica_LED_traffic_green_501', led_amber: 'lica_LED_amber_596',
+  led_tail: 'led_red_AlInGaP_627dom_synth', halogen: 'lica_halogen_2911K', moon: 'moon_full_synth_HSRSx62231'};
+const spdDir = arg('--spd');
+const measured = spdDir ? Object.fromEntries(Object.entries(SPD_FILES).map(([k, f]) => [k,
+  readFileSync(join(spdDir, f+'.csv'), 'utf8').trim().split('\n').slice(1).map(r => Number(r.split(',')[1] || NaN))])) : null;
 
 // --root <photoreal dir> renders another checkout (e.g. a baseline worktree).
 const server = await createServer({configFile: false, envFile: false, root: arg('--root') ?? join(here, '..', '..'),
@@ -42,7 +53,7 @@ try {
   await page.exposeFunction('save', (name, url) =>
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.exposeFunction('emit', (id, json) => writeFileSync(join(out, id + '.json'), json));
-  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn, night, nightPx}) => {
+  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured}) => {
     const {FilmPass} = await import('/src/photometric/film/pass.ts');
     const {filmDevice, layerBasis, stockOptions, sample} = await import('/src/photometric/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -234,6 +245,37 @@ try {
           });
         }
       }
+      if (sourcesOn && !reflection) {
+        // Real source types (tools/film/scenes.mjs): emission spectra on a
+        // 1 nm grid through the stock's own layer basis, luminance in cd/m².
+        // Night exposure f/2 1/30 s at box speed; day sunny-16 (f/16, 1/ISO)
+        // plus one stop for backlight. 12 µm pitch (3000 px 135 scan); three object
+        // scales and source luminance -9/-6/-3/0 stops (real scans clip far less
+        // than nominal lamp luminances suggest; matched by core size).
+        const S = await import('/tools/film/scenes.mjs');
+        if (measured) S.useMeasured(measured);
+        const g1 = S.nm.map(n => n/1000);
+        const resp = [0, 1, 2].map(c => layerBasis(stock, c, g1, 0).weights);
+        const fnu = s => s.map((v, i) => v*S.nm[i]**2);
+        // Unit reference: the renderer's Planck(3200 K) normalised at 555 nm.
+        const ref = S.nm.map(l => (555/l)**3*Math.expm1(14387769/3200/555)/Math.expm1(14387769/3200/l));
+        const Yref = ref.reduce((a, v, i) => a+v/S.nm[i]**2*S.vbar[i], 0);
+        const integrate1 = spd => resp.map(row => row.reduce((a, w, i) => a+w*fnu(spd)[i]*Yref, 0));
+        const W = 640, H = 512, pitch = 12, sb = bench(W, H);
+        const crop = short*1000/H/pitch;
+        const grey = .65*12.5/stock.params.iso;
+        const iso = stock.params.iso;
+        result.sources = {pitchUm: pitch, W, H, renders: []};
+        for (const s of [.25, .5, 1]) for (const ev of [-9, -6, -3, 0]) {
+          for (const scene of [...S.scenes(s), ...S.dayScenes(s)]) {
+            const Lmid = scene.day ? 12.5*256/2 : 12.5*4*30/iso;
+            sb.data.set(S.paint(scene, W, H, pitch, spd => integrate1(spd).map(x => x*2**ev), gain*grey/Lmid));
+            const name = `src-${id}-${scene.name}-s${s}-e${ev}`;
+            await sb.run({id, fNumber, crop}, 'scan', name);
+            result.sources.renders.push({name, type: scene.type, scale: s, ev, LmidCd: Lmid});
+          }
+        }
+      }
       if (night && !reflection) {
         // Synthetic night street, full 36 mm frame at 768 px (47 µm, like
         // a 1000 px web scan). Exposure for the lit facades; lamps, neon
@@ -277,7 +319,7 @@ try {
       await window.emit(id, JSON.stringify(result));
     }
     return ids.length;
-  }, {chart, only, sheets, grain, halation, chartsOn, night, nightPx});
+  }, {chart, only, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured});
   console.log('stocks', done);
 } finally {
   await browser.close();

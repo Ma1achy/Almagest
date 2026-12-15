@@ -212,6 +212,12 @@ try {
       if(!background) {
         metrics.returnProfile=profile;
         metrics.returnFraction=sum/(speed*1e5);
+        // Expected share h/(1+h) of the red support return: the unbacked
+        // TIR return derived from stock data (haloReturn), not the old
+        // Fresnel-only .03 (see film-halation.test.ts and stock provenance).
+        const {haloReturn}=await import('/src/photometric/film/device.ts');
+        const h=haloReturn(filmDevice('cinestill').stock)[0];
+        metrics.expectedReturn=h/(1+h);
       }
       return peak;
     }
@@ -487,7 +493,7 @@ try {
     assert.ok(Math.abs(darkRadius/(254/Math.sqrt(1.48**2-1))-1)<.1 && red>green && red>blue);
     const [radius,r,g,b] = results.ringOverSky;
     assert.ok(Math.abs(radius/(254/Math.sqrt(1.48**2-1))-1)<.1 && r>g && g>b);
-    assert.ok(Math.abs(results.returnFraction-.03/1.03)<.0001);
+    assert.ok(Math.abs(results.returnFraction-results.expectedReturn)<.0001 && results.expectedReturn>.15);
     assert.ok(results.reciprocity.every(d=>Math.abs(d)<.015));
     assert.ok(Object.values(results.wedge).every(d=>d<.03));
     assert.ok(Math.abs(results.grain.trix[1]/17-1)<.07);
