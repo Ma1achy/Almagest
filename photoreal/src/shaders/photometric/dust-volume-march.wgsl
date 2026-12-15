@@ -1,0 +1,410 @@
+// #import ./splat-types.wgsl
+// #import ./dust-volume-common.wgsl
+// #import ./dust-field.wgsl
+
+// Half-resolution front-to-back march of the dust clipmap. Per texel it
+// writes eight depths: where the dust starts, where the cumulative V-band
+// optical depth reaches k/7 of its total (k = 1..6) and where it ends, plus
+// the total tau_V and the dust emission attenuated by the dust in front.
+// Quantiles of the ray's own column keep tau(t) continuous in the total,
+// so neighbouring pixels never switch between different depth profiles.
+// The raster reads these to give every splat the dust transmittance at its
+// own depth. Depths are axial (view z) relative to the rebased origin
+// (u = t - shift, obs.screen_cfg.z), so they keep f32 precision for a
+// distant eye exactly as the raster's own axial offsets do.
+
+@group(0) @binding(0) var<uniform> obs: ObsUniform;
+@group(0) @binding(1) var<uniform> clip: DustClip;
+@group(0) @binding(2) var<uniform> u_vol: VolumetricUniform;
+@group(0) @binding(3) var t_l0: texture_3d<f32>;
+@group(0) @binding(4) var t_l1: texture_3d<f32>;
+@group(0) @binding(5) var t_l2: texture_3d<f32>;
+@group(0) @binding(6) var t_l3: texture_3d<f32>;
+@group(0) @binding(7) var t_l4: texture_3d<f32>;
+@group(0) @binding(8) var t_l5: texture_3d<f32>;
+@group(0) @binding(9) var s_lv: sampler;
+@group(0) @binding(12) var out_a: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(15) var<storage, read> occupancy: array<u32>;
+@group(0) @binding(16) var<storage, read> peak: array<u32, 8>;
+@group(0) @binding(17) var<uniform> u_dust_field: DustFieldParams;
+@group(0) @binding(18) var t_dust_tile: texture_3d<f32>;
+@group(0) @binding(19) var s_dust_tile: sampler;
+// Scattered light per level: direction moment F (rgb) and luminance S (a).
+@group(0) @binding(20) var t_m0: texture_3d<f32>;
+@group(0) @binding(21) var t_m1: texture_3d<f32>;
+@group(0) @binding(22) var t_m2: texture_3d<f32>;
+@group(0) @binding(23) var t_m3: texture_3d<f32>;
+@group(0) @binding(24) var t_m4: texture_3d<f32>;
+@group(0) @binding(25) var t_m5: texture_3d<f32>;
+// Temporal accumulation (DustVolume.encode). xyz = this frame's point of
+// the R3 sequence (step, x, y in [0, 1)), rotated per texel by dv_jitter;
+// w = weight of this frame in the running mean (1 for the first frame
+// after a change, which the spatial pass then resolves).
+@group(0) @binding(26) var<uniform> u_acc: vec4<f32>;
+@group(0) @binding(27) var prev_a: texture_2d<f32>;
+@group(0) @binding(28) var prev_b: texture_2d<f32>;
+@group(0) @binding(29) var prev_t: texture_2d<f32>;
+
+// dust-field.wgsl host: the baked tile (repeat, trilinear, 7 mips) and the
+// raster's differential-rotation backtrace (eddy_shear table in u_vol).
+fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {
+  return textureSampleLevel(t_dust_tile, s_dust_tile, uvw, lod);
+}
+
+fn dust_shear(r: f32) -> vec2f {
+  let u = clamp(15. * sqrt(r / max(u_vol.dust_ism.w, 1e-6)), 0., 15.);
+  let i = min(u32(u), 14u);
+  let j = i + 1u;
+  let a = u_vol.dust_shear[i / 4u][i % 4u];
+  let b = u_vol.dust_shear[j / 4u][j % 4u];
+  return vec2f(u_vol.dust_winding * mix(a, b, u - f32(i)), .5 * u * abs(b - a));
+}
+
+// This frame's jitter for one texel: the frame's low-discrepancy point
+// rotated by the texel's place in a 2 x 2 tile (4 points of the same R3
+// sequence; Cranley-Patterson rotation). Every frame, the first included,
+// is then an unbiased sample of the converged mean, and the first frame's
+// error is a period-2 pattern that its 3 x 3 tent (dust-volume-spatial.wgsl)
+// weights equally (1 2 1 per axis gives each parity 2), so no pattern is left: a camera move shows a slightly softer image,
+// not a different one.
+fn dv_jitter(g: vec2<u32>) -> vec3<f32> {
+  let i = f32((g.x & 1u) + 2u * (g.y & 1u));
+  let r = fract(vec3<f32>(0.8191725, 0.6710436, 0.5497005) * i);
+  return fract(u_acc.xyz + r);
+}
+
+// Per level: stored emission back to emissivity (resolve's DV_EMIT_STORE scale).
+var<private> dv_inv_store: array<f32, 6>;
+
+// Absolute crossing levels recorded during the march (0.002 * 1.5^j).
+const DV_CROSS: u32 = 24u;
+fn dv_cross_level(j: u32) -> f32 { return 0.002 * pow(1.5, f32(j)); }
+const DV_MAX_STEPS: u32 = 1024u;
+
+fn dv_level(l: u32, p: vec3<f32>) -> vec4<f32> {
+  return dv_level_raw(l, p) * vec4<f32>(1.0, vec3<f32>(dv_inv_store[min(l, 5u)]));
+}
+
+fn dv_level_raw(l: u32, p: vec3<f32>) -> vec4<f32> {
+  let u = dv_uvw(l, p);
+  switch l {
+    case 0u: { return textureSampleLevel(t_l0, s_lv, u, 0.0); }
+    case 1u: { return textureSampleLevel(t_l1, s_lv, u, 0.0); }
+    case 2u: { return textureSampleLevel(t_l2, s_lv, u, 0.0); }
+    case 3u: { return textureSampleLevel(t_l3, s_lv, u, 0.0); }
+    case 4u: { return textureSampleLevel(t_l4, s_lv, u, 0.0); }
+    default: { return textureSampleLevel(t_l5, s_lv, u, 0.0); }
+  }
+}
+
+fn dv_moment(l: u32, p: vec3<f32>) -> vec4<f32> {
+  let u = dv_uvw(l, p);
+  var m: vec4<f32>;
+  switch l {
+    case 0u: { m = textureSampleLevel(t_m0, s_lv, u, 0.0); }
+    case 1u: { m = textureSampleLevel(t_m1, s_lv, u, 0.0); }
+    case 2u: { m = textureSampleLevel(t_m2, s_lv, u, 0.0); }
+    case 3u: { m = textureSampleLevel(t_m3, s_lv, u, 0.0); }
+    case 4u: { m = textureSampleLevel(t_m4, s_lv, u, 0.0); }
+    default: { m = textureSampleLevel(t_m5, s_lv, u, 0.0); }
+  }
+  return m * dv_inv_store[min(l, 5u)];
+}
+
+// Emissivity toward the viewer. The deposit stores J (emission plus
+// scattered light with the phase function's mean of 1) and, for the
+// scattered part, its luminance S and the moment F of its light
+// directions (dust-volume-deposit.wgsl). The scattered fraction S/lum(J)
+// takes phase_draine_hg along F with g |F|/S. Exact only for one light and
+// single scattering; otherwise the lobes (second order at 0.55 g, several
+// light directions) collapse into one that keeps the first angular moment,
+// with the band-mean scattered fraction applied to every band.
+fn dv_phase(j: vec3<f32>, m: vec4<f32>, ray: vec3<f32>) -> vec3<f32> {
+  let lum = (j.x + j.y + j.z) / 3.0;
+  if (m.w <= 0.0 || lum <= 0.0) { return j; }
+  let a = clamp(m.w / lum, 0.0, 1.0);
+  let fl = length(m.xyz);
+  let c = select(0.0, dot(m.xyz, ray) / fl, fl > 0.0);
+  let g = u_vol.hg_g_cnt.xyz * clamp(fl / m.w, 0.0, 1.0);
+  let ph = vec3<f32>(phase_draine_hg(c, g.x), phase_draine_hg(c, g.y), phase_draine_hg(c, g.z));
+  return j * ((1.0 - a) + a * ph);
+}
+
+// 1 well inside level l, fading to 0 over the outer few voxels.
+fn dv_inside(l: u32, p: vec3<f32>) -> f32 {
+  let u = abs(dv_uvw(l, p) * 2.0 - 1.0);
+  let m = max(u.x, max(u.y, u.z));
+  return 1.0 - smoothstep(0.86, 0.96, m);
+}
+
+// Continuous level: the finest level holding p whose voxel is no finer
+// than the footprint. Returns (level, blend to the next coarser).
+fn dv_lambda(p: vec3<f32>, footprint: f32) -> f32 {
+  let n = u32(clip.cfg.x);
+  var lc = f32(n);
+  for (var l = 0u; l < n; l++) {
+    let c = dv_inside(l, p);
+    if (c > 0.0) { lc = f32(l) + 1.0 - c; break; }
+  }
+  return max(lc, log2(max(footprint / clip.lv[0].w, 1e-6)));
+}
+
+fn dv_sample(lambda: f32) -> vec2<f32> {
+  return vec2<f32>(floor(lambda), lambda - floor(lambda));
+}
+
+// Named clouds (clip.clouds): each is a Gaussian 1-30 pc across, under the
+// finest voxel, so its column along the ray is integrated exactly,
+// tau = (tau_V0 / s_min) |dir| sqrt(2 pi) e^(-q_min / 2) / (sqrt(2 pi) |M dir|)
+// with M the rows axis_k / sigma_k, and it enters the march as a screen at
+// its closest approach. The field modulates it by its own detail under the
+// cloud's size (fine octaves over the field filtered to the cloud), so the
+// cloud keeps its measured mean column and gains the field's texture.
+struct DvCloudHits {
+  t: array<f32, 24>,
+  tau: array<f32, 24>,
+  n: u32,
+}
+
+fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f32, fp_per_t: f32) -> DvCloudHits {
+  var h: DvCloudHits;
+  h.n = 0u;
+  let nc = min(u32(clip.cfg.w), DV_CLOUDS);
+  for (var i = 0u; i < nc; i++) {
+    let c = clip.clouds[4u * i];
+    let m = mat3x3<f32>(clip.clouds[4u * i + 1u].xyz, clip.clouds[4u * i + 2u].xyz, clip.clouds[4u * i + 3u].xyz);
+    // u(t) = M (eye + t dir - c); WGSL matrices are column-major, so M v is v * m.
+    let u0 = (eye - c.xyz) * m;
+    let v = dir * m;
+    let vv = max(dot(v, v), 1e-30);
+    let ts = -dot(u0, v) / vv;
+    let q = max(dot(u0, u0) - dot(u0, v) * dot(u0, v) / vv, 0.0);
+    if (q > 30.0 || ts <= t_lo || ts >= t_hi) { continue; }
+    let p = eye + ts * dir;
+    // The cloud's size along its widest axis: 1 / smallest row norm.
+    let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
+    let fp = max(ts, 0.0) * fp_per_t;
+    // Half the field's log contrast: a cloud is one realisation, and its
+    // measured column is a 2 deg median, not the mean of a lognormal tail.
+    let ratio = clamp(dust_field(p, max(fp, 0.02 * s_big)) / max(dust_field(p, 2.0 * s_big), 1e-3), 0.0, 8.0);
+    let detail = mix(1.0, ratio, 0.5);
+    let col = c.w * d_len * exp(-0.5 * q) / sqrt(vv) * detail;
+    // Insertion by depth.
+    var j = h.n;
+    while (j > 0u && h.t[j - 1u] > ts) {
+      h.t[j] = h.t[j - 1u];
+      h.tau[j] = h.tau[j - 1u];
+      j -= 1u;
+    }
+    h.t[j] = ts;
+    h.tau[j] = col;
+    h.n += 1u;
+  }
+  return h;
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let dims = textureDimensions(out_t);
+  if (gid.x >= dims.x || gid.y >= dims.y) { return; }
+  var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
+  var cross: array<f32, 24>;
+  var start = 0.0;
+  var finish = 0.0;
+  var k = 0u;
+  var tau = 0.0;
+  var emis = vec3<f32>(0.0);
+  // Optical depth above the last crossing level and its depth moment: the
+  // final interval ends where linear growth would put that centroid, so the
+  // knots stay continuous as the total passes a crossing level. (The last
+  // step with any dust ended it before; a trace of distant dust moved the
+  // upper knots by kiloparsecs, drawing tau contours across the starlight.)
+  var tail_m = 0.0;
+  var tail_c = 0.0;
+  let n = u32(clip.cfg.x);
+  if (clip.cfg.y > 0.5 && n > 0u) {
+    let focal = obs.reserved0.y;
+    let jit = dv_jitter(gid.xy);
+    let xp = f32(gid.x) * 2.0 + 2.0 * jit.y;
+    let yp = f32(gid.y) * 2.0 + 2.0 * jit.z;
+    let d_v = vec3<f32>((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
+    let d_len = length(d_v);
+    let dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
+    let shift = obs.screen_cfg.z;
+    let pan = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
+    let o_v = vec3<f32>(d_v.xy * shift, 0.0);
+    let eye = pan + vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
+    // Slab test against the coarsest level (axial parameter t).
+    let top = clip.lv[n - 1u];
+    let lo = top.xyz;
+    let hi = top.xyz + dv_size(n - 1u);
+    let inv = 1.0 / select(dir, vec3<f32>(1e-12), abs(dir) < vec3<f32>(1e-12));
+    let ta = (lo - eye) * inv;
+    let tb = (hi - eye) * inv;
+    var t0 = max(max(min(ta.x, tb.x), min(ta.y, tb.y)), min(ta.z, tb.z));
+    let t1 = min(min(max(ta.x, tb.x), max(ta.y, tb.y)), max(ta.z, tb.z));
+    t0 = max(t0, obs.reserved0.z - shift);
+    let k_ext = obs.k_ext_flags.xyz;
+    let ray = dir / d_len;
+    let k_max = max(k_ext.x, max(k_ext.y, k_ext.z));
+    let pix = 2.0 / focal; // half-resolution footprint per unit range
+    let dz = abs(dir.z) / d_len;
+    var e_max = 0.0;
+    for (var j = n; j > 0u; j--) {
+      let w = clip.lv[j - 1u].w;
+      e_max = max(e_max, bitcast<f32>(peak[j - 1u]) / (w * w * w * dv_zr(j - 1u)));
+      dv_inv_store[j - 1u] = max(e_max, 1e-30) / DV_EMIT_STORE;
+    }
+    let hits = dv_cloud_hits(eye, dir, d_len, t0, t1, d_len * pix);
+    var ci = 0u;
+    if (t1 > t0) {
+      var t = t0;
+      for (var i = 0u; i < DV_MAX_STEPS && (t < t1 || ci < hits.n); i++) {
+        // Named clouds the march has passed: a screen at their closest approach.
+        while (ci < hits.n && (hits.t[ci] < t || t >= t1)) {
+          let tc = hits.t[ci];
+          let dtau = hits.tau[ci];
+          ci += 1u;
+          if (dtau <= 0.0) { continue; }
+          let next = tau + dtau;
+          if (tau <= 0.0) { start = tc; }
+          let k0 = k;
+          while (k < DV_CROSS && next >= dv_cross_level(k)) {
+            cross[k] = tc;
+            k += 1u;
+          }
+          if (k > k0) {
+            tail_m = next - dv_cross_level(k - 1u);
+            tail_c = tail_m * tc;
+          } else {
+            tail_m += dtau;
+            tail_c += dtau * tc;
+          }
+          finish = max(finish, tc);
+          tau = next;
+        }
+        if (t >= t1 || k_max * tau > 11.0) { break; }
+        let p = eye + t * dir;
+        let fp = max(t + shift, 0.0) * d_len * pix;
+        let lam = dv_lambda(p, fp);
+        let ls = dv_sample(lam);
+        let l = u32(ls.x);
+        if (l >= n) {
+          // In the fade margin of the coarsest box: nothing to sample yet.
+          t += clip.lv[n - 1u].w / d_len;
+          continue;
+        }
+        let vox = clip.lv[l].w;
+        // Jump to the exit of an empty brick.
+        let bu = dv_uvw(l, p) * vec3<f32>(f32(DV_BRICKS_XY), f32(DV_BRICKS_XY), f32(DV_BRICKS_Z));
+        let bc = clamp(vec3<i32>(floor(bu)), vec3<i32>(0), vec3<i32>(i32(DV_BRICKS_XY) - 1, i32(DV_BRICKS_XY) - 1, i32(DV_BRICKS_Z) - 1));
+        if (occupancy[dv_brick_index(l, bc)] == 0u) {
+          let bsize = dv_vox(l) * f32(DV_BRICK);
+          let blo = clip.lv[l].xyz + vec3<f32>(bc) * bsize;
+          let bound = select(blo, blo + bsize, dir > vec3<f32>(0.0));
+          let tx = (bound - p) * inv;
+          let exit = min(tx.x, min(tx.y, tx.z));
+          t += max(exit, 0.0) + 0.05 * vox * dv_zr(l) / d_len;
+          continue;
+        }
+        // World step: 1.4 voxels along the ray (z voxels are finer), never
+        // much below the pixel footprint. Every ray steps from its entry
+        // into the coarsest box; the sample inside each step is jittered
+        // (below). Snapping to a global lattice instead cost 15x: every
+        // change of level or footprint left a sliver step.
+        // 1.4 voxels along the axis the ray crosses fastest: z voxels are
+        // 16x finer, so a ray climbing at a few degrees must not skip them.
+        let base_w = max(1.4 * vox / max(sqrt(1.0 - dz * dz), dz / dv_zr(l)), 0.6 * fp);
+        // Accumulated frames sample each segment at a jittered point
+        // (stratified over the frames), so their mean resolves the column
+        // along the ray at the step over the frame count.
+        let ps = p + (jit.x - 0.5) * (base_w / d_len) * dir;
+        var s = dv_level(l, ps);
+        var sm = dv_moment(l, ps);
+        if (ls.y > 0.0) {
+          let up = l + 1u < n;
+          s = mix(s, select(vec4<f32>(0.0), dv_level(l + 1u, ps), up), ls.y);
+          sm = mix(sm, select(vec4<f32>(0.0), dv_moment(l + 1u, ps), up), ls.y);
+        }
+        let occupied = s.x > 0.0 || any(s.yzw > vec3<f32>(0.0));
+        let lattice = select(1.6, 1.0, occupied) * base_w / d_len;
+        let dt = lattice;
+        let step_w = dt * d_len;
+        if (occupied) {
+          // The field is filtered to a fraction of the step where that is
+          // wider than the footprint. The first frame (one sample per step,
+          // resolved by the spatial tent) keeps an eighth; the accumulated
+          // frames, which stratify each step into 16 samples, a thirty-third,
+          // so the mean resolves the field along the ray four times finer.
+          let f = dust_field(ps, max(fp, select(0.03, 0.12, u_acc.w >= 1.0) * step_w)) * dv_cavity(ps);
+          let dtau = s.x * f * step_w;
+          let tr = exp(-k_ext * tau);
+          let half_step = exp(-0.5 * k_ext * dtau);
+          emis += tr * half_step * dv_phase(s.yzw, sm, ray) * (f * step_w);
+          let next = tau + dtau;
+          if (tau <= 0.0 && dtau > 0.0) { start = t - 0.5 * dt; }
+          let k0 = k;
+          while (k < DV_CROSS && next >= dv_cross_level(k)) {
+            let a = (dv_cross_level(k) - tau) / max(dtau, 1e-12);
+            cross[k] = t - 0.5 * dt + a * dt;
+            k += 1u;
+          }
+          if (k > k0) {
+            tail_m = next - dv_cross_level(k - 1u);
+            tail_c = tail_m * 0.5 * (cross[k - 1u] + t + 0.5 * dt);
+          } else {
+            tail_m += dtau;
+            tail_c += dtau * t;
+          }
+          if (dtau > 0.0) { finish = t + 0.5 * dt; }
+          tau = next;
+          if (k_max * tau > 11.0) { break; }
+        }
+        t += dt;
+      }
+    }
+    // The deposit is per unit source area.
+    emis *= obs.flux_cfg.y / (d_len * d_len * d_len);
+    // Depth at each seventh of the column, interpolating the crossings.
+    let tail_lo = select(start, cross[max(k, 1u) - 1u], k > 0u);
+    let tail_end = clamp(2.0 * tail_c / max(tail_m, 1e-20) - tail_lo, tail_lo, max(finish, tail_lo));
+    let end = select(finish, tail_end, tail_m > 0.0);
+    knots[0] = start;
+    knots[7] = end;
+    for (var q = 1u; q < 7u; q++) {
+      let goal = tau * f32(q) / 7.0;
+      var lo_tau = 0.0;
+      var lo_t = start;
+      var hi_tau = tau;
+      var hi_t = end;
+      for (var j = 0u; j < k; j++) {
+        let lv = dv_cross_level(j);
+        if (lv <= goal) { lo_tau = lv; lo_t = cross[j]; }
+        else { hi_tau = lv; hi_t = cross[j]; break; }
+      }
+      knots[q] = mix(lo_t, hi_t, clamp((goal - lo_tau) / max(hi_tau - lo_tau, 1e-12), 0.0, 1.0));
+    }
+  }
+  var ka = vec4<f32>(knots[0], knots[1], knots[2], knots[3]);
+  var kb = vec4<f32>(knots[4], knots[5], knots[6], knots[7]);
+  var ot = vec4<f32>(tau, emis);
+  let w = u_acc.w;
+  if (w < 1.0) {
+    // Running mean of tau and emission; the depths are column-weighted, as
+    // the raster blends neighbouring texels (an empty frame has no depths).
+    let pt = textureLoad(prev_t, vec2<i32>(gid.xy), 0);
+    let wp = (1.0 - w) * pt.x;
+    let wc = w * tau;
+    let wk = wc / max(wp + wc, 1e-30);
+    if (wp + wc > 0.0) {
+      ka = mix(textureLoad(prev_a, vec2<i32>(gid.xy), 0), ka, wk);
+      kb = mix(textureLoad(prev_b, vec2<i32>(gid.xy), 0), kb, wk);
+    }
+    ot = mix(pt, ot, w);
+  }
+  textureStore(out_a, vec2<i32>(gid.xy), ka);
+  textureStore(out_b, vec2<i32>(gid.xy), kb);
+  textureStore(out_t, vec2<i32>(gid.xy), ot);
+}

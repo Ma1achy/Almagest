@@ -1,0 +1,252 @@
+// World-space substructure below the gas deposit's outer scale.
+// Each octave samples one narrow band of log density. RGB encode the same
+// band at three contrasts so interpolation stays in *density* space:
+// all mips, intermediate gains and partially resolved bands have mean one.
+// Alpha carries an independent realisation for the finest structure.
+import { randF32 } from '../../../rosse-core/rng';
+import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
+import { f32ToF16Bits } from '../../types';
+
+export const DUST_TILE = 64;
+export const CHANNEL_SIGMA = [0.36, 0.56, 0.76, 0.76] as const;
+const SEED = 0x5d057;
+const draw = (k: number, axis: number) => randF32(SEED + 400, STREAM_PHOTO_DUST, k, axis);
+
+// P_log(k) ~ k^-2.8 gives rms per octave ~ k^0.1. Normalise in quadrature.
+const gain = 1.07;
+const sigma0 = 1.9 * Math.sqrt((gain ** 2 - 1) / (gain ** 24 - 1));
+export const DUST_OCTAVES = [1, 1.5, 2, 2.25, 2.5, 2.75, 3, 3.2, 3.4, 3.6, 3.8, 4].map((vertical, k) => ({
+  vertical,
+  ratioScale: 0.965 + 0.07 * draw(k, 3),
+  sigma: sigma0 * gain ** k,
+}));
+
+// ------------------------------------------------------------------ bake
+
+export function fft3(re: Float64Array, im: Float64Array, n: number, inverse: boolean) {
+  const swaps: number[] = [];
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    while (j & bit) { j ^= bit; bit >>= 1; }
+    j ^= bit;
+    if (i < j) swaps.push(i, j);
+  }
+  const sign = inverse ? 1 : -1;
+  for (const stride of [1, n, n * n]) {
+    for (let line = 0; line < n * n; line++) {
+      const start = line % stride + Math.floor(line / stride) * n * stride;
+      for (let k = 0; k < swaps.length; k += 2) {
+        const x = start + swaps[k]! * stride, y = start + swaps[k + 1]! * stride;
+        const r = re[x]!, m = im[x]!;
+        re[x] = re[y]!; im[x] = im[y]!; re[y] = r; im[y] = m;
+      }
+      for (let half = 1; half < n; half *= 2) {
+        for (let j = 0; j < half; j++) {
+          const a = sign * Math.PI * j / half, c = Math.cos(a), s = Math.sin(a);
+          for (let k = j; k < n; k += 2 * half) {
+            const x = start + k * stride, y = x + half * stride;
+            const r = re[y]! * c - im[y]! * s, m = im[y]! * c + re[y]! * s;
+            re[y] = re[x]! - r; im[y] = im[x]! - m;
+            re[x]! += r; im[x]! += m;
+          }
+        }
+      }
+    }
+  }
+}
+
+const freq = (i: number, n: number) => (i < n / 2 ? i : i - n);
+
+/** Random complex spectrum with 3D power k^-slope on kmin <= |k| <= kmax (cycles per tile). */
+function spectrum(n: number, slope: number, salt: number, kmin: number, kmax = n / 2) {
+  const re = new Float64Array(n ** 3), im = new Float64Array(n ** 3);
+  for (let i = 0; i < n ** 3; i++) {
+    const k = Math.hypot(freq(i % n, n), freq((i / n | 0) % n, n), freq(i / (n * n) | 0, n));
+    if (k < kmin || k > kmax) continue;
+    const amp = k ** (-slope / 2);
+    const u = Math.max(randF32(SEED + salt, STREAM_PHOTO_DUST, i, 0), 1e-12), v = randF32(SEED + salt, STREAM_PHOTO_DUST, i, 1);
+    const r = amp * Math.sqrt(-2 * Math.log(u));
+    re[i] = r * Math.cos(2 * Math.PI * v);
+    im[i] = r * Math.sin(2 * Math.PI * v);
+  }
+  return { re, im };
+}
+
+function standardise(f: Float64Array) {
+  let m = 0, v = 0;
+  for (const x of f) m += x;
+  m /= f.length;
+  for (const x of f) v += (x - m) ** 2;
+  const s = Math.sqrt(v / f.length) || 1;
+  for (let i = 0; i < f.length; i++) f[i] = (f[i]! - m) / s;
+  return f;
+}
+
+// A band spans a little over an octave so independently rotated copies
+// overlap. No DC or wavelengths longer than the tile period.
+export function dustTileLogFields(n = DUST_TILE) {
+  function band(salt: number) {
+    const { re, im } = spectrum(n, 2.8, salt, 1, 2.5);
+    fft3(re, im, n, true);
+    return standardise(re);
+  }
+  return { base: band(3), detail: band(6) };
+}
+
+export function bakeDustTile(n = DUST_TILE) {
+  const { base, detail } = dustTileLogFields(n);
+  let level = new Float32Array(4 * n ** 3);
+  for (let c = 0; c < 4; c++) {
+    const band = c === 3 ? detail : base;
+    let sum = 0;
+    for (let i = 0; i < n ** 3; i++) sum += level[4 * i + c] = Math.exp(CHANNEL_SIGMA[c]! * band[i]!);
+    for (let i = 0; i < n ** 3; i++) level[4 * i + c]! *= n ** 3 / sum;
+  }
+  const levels: { n: number; data: Float32Array }[] = [];
+  for (let m = n; ; m >>= 1) {
+    levels.push({ n: m, data: level });
+    if (m === 1) return levels;
+    const h = m >> 1, next = new Float32Array(4 * h ** 3);
+    for (let z = 0; z < m; z++) for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
+      const src = 4 * (x + m * (y + m * z)), dst = 4 * ((x >> 1) + h * ((y >> 1) + h * (z >> 1)));
+      for (let c = 0; c < 4; c++) next[dst + c]! += level[src + c]! / 8;
+    }
+    level = next;
+  }
+}
+
+export const dustTileF16 = (levels = bakeDustTile()) =>
+  levels.map(({ n, data }) => ({ n, data: Uint16Array.from(data, f32ToF16Bits) }));
+
+// ------------------------------------------------------------------ runtime twin
+
+export interface DustFieldParams {
+  /** Period of the coarsest octave in scene units. */
+  topPeriod: number;
+  /** Period ratio between octaves. */
+  ratio: number;
+  /** Multiplier on the host's backtrace (angle, strain); with the log-spiral default it is gamma = R dtheta/dR (signed by winding) and structure stretches by (|g| + sqrt(4 + g^2)) / 2. */
+  shear: number;
+  /** Core radius (scene units) inside which the log-spiral default shear fades. */
+  core: number;
+  /** Vertical compression of structure. */
+  vertical: number;
+  /** Global contrast multiplier on each octave (1 = calibrated). */
+  strength: number;
+  /** Relative field alignment, blending in the alternate fine structure above unity. */
+  regime: number;
+  phase: [number, number, number];
+}
+
+export const DUST_FIELD_FLOATS = 12;
+export function dustFieldUniform(p: DustFieldParams) {
+  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength, p.core, p.regime, 0, ...p.phase, 0);
+}
+
+// Shoemake uniform unit quaternion from independent PCG draws. Bake
+// these matrices into WGSL constants to keep hashing out of the march.
+export const OCTAVE_ROTATIONS = DUST_OCTAVES.map((_, k) => {
+  const u = draw(k, 0), a = 2 * Math.PI * draw(k, 1), b = 2 * Math.PI * draw(k, 2);
+  const x = Math.sqrt(1 - u) * Math.sin(a), y = Math.sqrt(1 - u) * Math.cos(a);
+  const z = Math.sqrt(u) * Math.sin(b), w = Math.sqrt(u) * Math.cos(b);
+  return [
+    1 - 2*(y * y + z * z), 2*(x * y - z * w), 2*(x * z + y * w),
+    2*(x * y + z * w), 1 - 2*(x * x + z * z), 2*(y * z - x * w),
+    2*(x * z - y * w), 2*(y * z + x * w), 1 - 2*(x * x + y * y),
+  ];
+});
+// Golden-ratio offsets per octave (tile units) so octaves never share a lattice origin.
+export const OCTAVE_OFFSETS = DUST_OCTAVES.map((_, k) => [0.6180339 * (k + 1) % 1, 0.7548777 * (k + 1) % 1, 0.5698403 * (k + 1) % 1]);
+
+/** Host shear (backtrace angle, strain) at radius r: the raster passes eddy_shear. */
+export type ShearFn = (r: number) => readonly [number, number];
+
+/** Default host shear: theta = ln R (unit strain everywhere), faded inside the core. */
+export const logSpiralShear = (p: DustFieldParams): ShearFn => r => {
+  const c2 = p.core * p.core, r2 = r * r;
+  return [0.5 * Math.log((r2 + c2) / c2), r2 / (r2 + c2)];
+};
+
+/** Map world to the sheared flow frame; returns the frame point and the largest stretch of the map. */
+export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)) {
+  const [angle, strain] = shear(Math.hypot(w[0], w[1]));
+  const theta = angle * p.shear, g = strain * p.shear;
+  const c = Math.cos(theta), s = Math.sin(theta);
+  const stretch = Math.max(0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)), p.vertical);
+  return { q: [c * w[0] - s * w[1], s * w[0] + c * w[1], w[2] * p.vertical] as const, stretch };
+}
+
+export type TileSampler = (uvw: readonly [number, number, number], lod: number) => readonly [number, number, number, number];
+
+/** Trilinear periodic sampler with mip interpolation over a baked tile (texel centres at (i + .5) / n). */
+export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSampler {
+  const fetch = (lv: { n: number; data: Float32Array }, u: readonly number[]) => {
+    const n = lv.n, out = [0, 0, 0, 0];
+    // All levels are powers of two. Avoid allocating eight index arrays
+    // per sample when measuring whole volumes.
+    const x = u[0]! * n - 0.5, y = u[1]! * n - 0.5, z = u[2]! * n - 0.5;
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+    const tx = x - i, ty = y - j, tz = z - k, mask = n - 1;
+    for (let b = 0; b < 8; b++) {
+      const ix = (i + (b & 1)) & mask, iy = (j + ((b >> 1) & 1)) & mask, iz = (k + (b >> 2)) & mask;
+      const wgt = (b & 1 ? tx : 1 - tx) * (b & 2 ? ty : 1 - ty) * (b & 4 ? tz : 1 - tz);
+      const base = 4 * (ix + n * (iy + n * iz));
+      for (let c = 0; c < 4; c++) out[c]! += wgt * lv.data[base + c]!;
+    }
+    return out;
+  };
+  return (uvw, lod) => {
+    const top = levels.length - 1;
+    const l = Math.min(Math.max(lod, 0), top), l0 = Math.floor(l), fr = l - l0;
+    const a = fetch(levels[l0]!, uvw);
+    if (fr === 0 || l0 === top) return a as [number, number, number, number];
+    const b = fetch(levels[l0 + 1]!, uvw);
+    return a.map((v, i) => v + fr * (b[i]! - v)) as [number, number, number, number];
+  };
+}
+
+/** CPU twin of dust_field (dust-field.wgsl). */
+export function dustField(p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number], footprint: number, shear?: ShearFn) {
+  const { q, stretch } = dustFrame(p, world, shear);
+  if (footprint * stretch >= 0.5 * p.topPeriod || p.strength === 0) return 1;
+  // Break near-repeats of individual rotated lattices with a smooth
+  // displacement in the disc, shared across scales to keep folds coherent.
+  const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod;
+  const u = 0.5 * x, v = 0.5 * y;
+  const dx = x + 0.33 * (Math.sin(1.73 * v + 0.51 * u) + Math.sin(2.31 * v - 1.13 * u) + Math.sin(1.06 * v + 1.67 * u));
+  const dy = y + 0.33 * (Math.sin(1.87 * u - 0.43 * v) + Math.sin(2.17 * u + 1.37 * v) + Math.sin(0.79 * u - 1.89 * v));
+  const dz = 0.33 * (Math.sin(1.32 * u + 1.47 * v) + Math.sin(1.57 * u - 1.11 * v) + Math.sin(0.53 * u + 2.07 * v));
+  let density = 1, frequency = 1;
+  for (let k = 0; k < DUST_OCTAVES.length; k++) {
+    const oc = DUST_OCTAVES[k]!;
+    const width = footprint * Math.max(stretch, p.vertical * oc.vertical) * frequency / p.topPeriod;
+    if (width >= 0.5) break;
+    const R = OCTAVE_ROTATIONS[k]!, o = OCTAVE_OFFSETS[k]!;
+    const z = dz + q[2] * oc.vertical / p.topPeriod;
+    const coord = (r: number) => (R[3 * r]! * dx + R[3 * r + 1]! * dy + R[3 * r + 2]! * z) * frequency + o[r]! + p.phase[r]!;
+    // Fade the last mip to the mean at Nyquist (two samples per period).
+    const lod = Math.log2(width * DUST_TILE);
+    const t = tile([coord(0), coord(1), coord(2)], Math.max(0, lod, 2 * lod - 4));
+    const sigma = oc.sigma * p.strength;
+    const mix = Math.min(2, Math.max(0, (sigma - 0.36) * 5));
+    const fine = t[2] + Math.min(1, Math.max(0, p.regime - 1)) * (t[3] - t[2]);
+    const d = mix < 1 ? t[0] + mix * (t[1] - t[0]) : t[1] + (mix - 1) * (fine - t[1]);
+    density *= 1 + Math.min(sigma / 0.36, 1) * (d - 1);
+    frequency *= p.ratio * oc.ratioScale;
+  }
+  return density;
+}
+
+/** Defaults in kpc, converted to scene units. */
+export function defaultDustFieldParams(kpcPerUnit: number, winding = 1): DustFieldParams {
+  return {
+    topPeriod: 0.15 / kpcPerUnit,
+    ratio: 2,
+    shear: 0.8 * Math.sign(winding || 1),
+    core: 1.0 / kpcPerUnit,
+    vertical: 1,
+    strength: 1.0,
+    regime: 1.0,
+    phase: [0.137, 0.611, 0.293],
+  };
+}

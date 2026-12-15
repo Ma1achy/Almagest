@@ -55,7 +55,7 @@ fn splat_into_cascade(
   let s_eff = sqrt(s_raw * s_raw + vox_sig * vox_sig);
   let vol_raw = s_raw.x * s_raw.y * s_raw.z;
   let vol_eff = max(s_eff.x * s_eff.y * s_eff.z, 1e-12);
-  let s_min_raw = max(min(s_raw.x, min(s_raw.y, s_raw.z)), 1e-4);
+  let s_min_raw = /*gas*/min(s_raw.x, min(s_raw.y, s_raw.z))/*endgas*//*legacy:max(min(s_raw.x, min(s_raw.y, s_raw.z)), 1e-4)*/;
   // 1 / sqrt(2 * pi) = 0.39894228 normalises the 1D Gaussian line integral int exp(-0.5*(z/s)^2) dz == sqrt(2*pi)*s to tau_v0
   let kappa_peak = 0.39894228 * tau_v0 * (vol_raw / (s_min_raw * vol_eff));
   if (kappa_peak <= 2e-4) {
@@ -172,9 +172,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   let pos = sp.pos + res.dpos_da.xyz;
-  let s_raw = max(
+/*gas*/  // The packet's own size (no raster floor): the cascades convolve it with
+  // their voxel (s_eff), so its mass stays the packet's at any size.
+/*endgas*/  let s_raw = max(
     sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
-    vec3<f32>(MIN_SPLAT_SCALE),
+    vec3<f32>(/*gas*/1e-6/*endgas*//*legacy:MIN_SPLAT_SCALE*/),
   );
   let rq = quat_to_mat3_ext(sp.quat + res.dquat);
 

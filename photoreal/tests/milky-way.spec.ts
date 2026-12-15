@@ -178,6 +178,8 @@ test('Milky Way from the Sun against all-sky references', async ({page}) => {
   await page.setViewportSize({width: 960, height: 640});
   await page.goto('/');
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 120000});
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   await page.evaluate(() => {
     const v = window.__galaxyViewer!;
     v.setGuiVisible(false);

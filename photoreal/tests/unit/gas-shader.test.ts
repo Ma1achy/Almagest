@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gasShader } from '../../src/photometric/physics/gas/shader';
 
-// b69c349 shader sources (tile-radiative-raster updated for shared perspective rays and stellar assignment). Driver register allocation can change even
+// b69c349 shader sources (tile-radiative-raster updated for shared perspective rays and stellar assignment,
+// then for the dust volume: bindings 19-21 and transmittance at each splat's depth). Driver register allocation can change even
 // when a newly added runtime branch is never taken.
 it.each([
   ['splat-ext-volume', 'ab4d5203e3a79bf67a129790b7b27a8ef07b9c70ac7dff3d82e5bfd166362e82'],
   ['precompute-splat-lighting', 'c1710d83cd1850e104b3613b460c18abbca46498fe9e2076495a8f9d63d9d1f2'],
-  ['tile-radiative-raster', '03e08eaedd1819a64e7bd1c2cc2c97eb613a0e5dfbe050f54bdf39c39df1d5b2'],
+  ['tile-radiative-raster', 'a03d7e113def37edf500acee3995746a9133e11d983457386f17fa2a80318e21'],
 ])('preserves the disabled %s module byte for byte', (name, digest) => {
   const raw = readFileSync('src/shaders/photometric/' + name + '.wgsl', 'utf8');
   expect(createHash('sha256').update(gasShader(raw, false)).digest('hex')).toBe(digest);
