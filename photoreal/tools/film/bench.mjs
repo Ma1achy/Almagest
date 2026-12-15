@@ -23,10 +23,12 @@ const sheets = process.argv.includes('--sheets');
 const grain = !process.argv.includes('--no-grain');
 const halation = process.argv.includes('--halation');
 const chartsOn = !process.argv.includes('--no-charts');
+const night = process.argv.includes('--night');
 const chart = JSON.parse(readFileSync(arg('--chart') ?? '$LAB/refs/film/chart/babel.json', 'utf8'));
 const port = Number(arg('--port') ?? 5274);
 
-const server = await createServer({configFile: false, envFile: false, root: join(here, '..', '..'),
+// --root <photoreal dir> renders another checkout (e.g. a baseline worktree).
+const server = await createServer({configFile: false, envFile: false, root: arg('--root') ?? join(here, '..', '..'),
   server: {host: '127.0.0.1', port, strictPort: true}});
 await server.listen();
 const browser = await chromium.launch({channel: 'chrome',
@@ -39,7 +41,7 @@ try {
   await page.exposeFunction('save', (name, url) =>
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.exposeFunction('emit', (id, json) => writeFileSync(join(out, id + '.json'), json));
-  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn}) => {
+  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn, night}) => {
     const {FilmPass} = await import('/src/photometric/film/pass.ts');
     const {filmDevice, layerBasis, stockOptions, sample} = await import('/src/photometric/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -231,11 +233,49 @@ try {
           });
         }
       }
+      if (night && !reflection) {
+        // Synthetic night street, full 36 mm frame at 768 px (47 µm, like
+        // a 1000 px web scan). Exposure for the lit facades; lamps, neon
+        // and headlights are 6-10 stops over. All spectra enter as
+        // reflectance x illuminant through the stock's own layer basis.
+        const W = 768, H = 512, nb = bench(W, H);
+        const planckK = (kelvin) => { const a = 14387769/kelvin;
+          return chart.nm.map(nm => (555/nm)**3*Math.expm1(a/555)/Math.expm1(a/nm)); };
+        const flat = chart.nm.map(() => 1);
+        const grey = .65*12.5/stock.params.iso*2;
+        const L = (rho, spd, stops) => integrate(rho, spd).map(x => gain*grey*x*2**stops);
+        const sky = L(chart.patches[12], illum.day, -7.5), wall = L(chart.patches[21], planckK(2800), -4.5);
+        const win = L(flat, planckK(3000), 0.5), sodium = L(flat, planckK(2100), 8);
+        const head = L(flat, planckK(4300), 10), neonR = L(chart.patches[14], planckK(3000), 6.5);
+        const neonC = L(chart.patches[17], illum.day, 6.5), neonM = L(chart.patches[16], illum.day, 6.5);
+        let seed = 7;
+        const rnd = () => (seed = (Math.imul(seed, 1664525)+1013904223) >>> 0)/4294967296;
+        const blocks = Array.from({length: 7}, (_, i) => [i*110+rnd()*20, 120+rnd()*180, 90+rnd()*20]);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          let v = y > 430 ? L(chart.patches[22], planckK(2800), -6) : sky;
+          for (const [bx, top, bw] of blocks) if (x >= bx && x < bx+bw && y >= top && y <= 430) {
+            v = wall;
+            const wx = (x-bx)%18, wy = (y-top)%26;
+            if (wx > 5 && wx < 14 && wy > 7 && wy < 19 && ((Math.floor((x-bx)/18)*7+Math.floor((y-top)/26)*3)%5) < 3) v = win;
+          }
+          if (Math.abs(x-150) < 3 && y > 200 && y < 330) v = neonR;
+          if (Math.abs(y-210) < 3 && x > 300 && x < 460) v = neonC;
+          if (Math.hypot(x-600, y-250) < 30 && Math.hypot(x-600, y-250) > 26) v = neonM;
+          for (const lx of [80, 280, 480, 680]) {
+            if (Math.abs(x-lx) < 1.5 && y > 330 && y < 430) v = L(chart.patches[23], planckK(2800), -5);
+            if (Math.hypot(x-lx, y-328) < 3.2) v = sodium;
+          }
+          for (const hx of [360, 392]) if (Math.hypot(x-hx, y-410) < 4.5) v = head;
+          if (Math.hypot(x-560, y-418) < 3) v = L(chart.patches[14], planckK(3000), 7);
+          nb.data.set([v[0], v[1], v[2]], 4*(y*W+x));
+        }
+        await nb.run({id, fNumber, crop: 1}, 'scan', 'night-'+id);
+      }
       if (errors.length) throw Error(errors[0]);
       await window.emit(id, JSON.stringify(result));
     }
     return ids.length;
-  }, {chart, only, sheets, grain, halation, chartsOn});
+  }, {chart, only, sheets, grain, halation, chartsOn, night});
   console.log('stocks', done);
 } finally {
   await browser.close();

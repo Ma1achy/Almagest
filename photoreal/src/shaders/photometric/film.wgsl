@@ -420,20 +420,27 @@ fn develop(x: vec3f,p: vec2i) -> vec3f {
     }
   }
   for (var k=0; k<3; k++) {
-    let i = min(255,i32(x[k]));
-    d[k] = mix(cfg[16+i][k],cfg[17+i][k],x[k]-f32(i));
-    // Interimage (DIR) term. Layer k is inhibited by development in its
-    // neighbours. The datasheet curves already include the inhibition a
-    // neutral exposure produces, so correct only by how much less (or
-    // more) each neighbour developed than it would at this layer's dose.
+    var xk = x[k];
+    // Interimage (DIR) term, as a shift of this layer's effective log
+    // exposure (development inhibition). The datasheet curves already
+    // include the inhibition a neutral exposure produces, so shift only
+    // by how much less (or more) each neighbour developed than it would
+    // at this layer's dose, in units of this layer's mid-scale gamma
+    // (cfg 1003, signed; negative for reversal). Saturates at the toe
+    // and shoulder and never leaves the measured curve.
     if (cfg[1000].w>0.0) {
+      let i0 = min(255,i32(x[k]));
+      var shift = 0.0;
       for (var j=0; j<3; j++) {
-        let own = mix(cfg[16+i][j],cfg[17+i][j],x[k]-f32(i));
+        let own = mix(cfg[16+i0][j],cfg[17+i0][j],x[k]-f32(i0));
         let m = min(255,i32(x[j]));
         let actual = mix(cfg[16+m][j],cfg[17+m][j],x[j]-f32(m));
-        d[k] += cfg[1000+k][j]*(own-actual);
+        shift += cfg[1000+k][j]*(own-actual);
       }
+      xk = clamp(x[k]+32.0*shift/cfg[1003][k],0.0,256.0);
     }
+    let i = min(255,i32(xk));
+    d[k] = mix(cfg[16+i][k],cfg[17+i][k],xk-f32(i));
     let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0 || cfg[14].x>0.0);
     let a = clamp(net*64.0,0.0,127.999);
     let j = i32(a);

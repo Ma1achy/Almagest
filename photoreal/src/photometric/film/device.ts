@@ -17,7 +17,11 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // unchanged, so datasheet (neutral) curves remain exact.
   interimage?: {k: number[][]; source?: string};
   // Support-return lobes and pressure-plate share (see defaultLobes).
-  halation?: {lobes?: number[][]; plate?: number; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+  // emulsion: fraction of each layer's exposure carried diffusely to the
+  // base and re-absorbed by that layer on return (unbacked); backingOD:
+  // anti-halation density crossed twice. With both, the return is
+  // derived from the base index instead of params.halo.
+  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
   | 'PhotonExposure' | 'Density' | 'ColourLinear' | 'DisplayEncoded';
@@ -140,6 +144,18 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
   // lobe on the IR record which cannot reach the film in this camera.
   if (stock.hdIlluminant === 'daylight+W12') norm = sky;
   return {weights: weights.map(w => w/norm), restUm: moment/sum, transmission:sky/norm};
+}
+
+// Diffuse light in a base of index n: all of it beyond the critical angle
+// (1 - 1/n² of a Lambertian flux) is totally internally reflected at the
+// back surface; the escaping 1/n² is Fresnel-reflected at normal
+// incidence (R ≈ 4 %). Rem-jet or AH dye is crossed twice.
+export function haloReturn(stock: Medium) {
+  const h = stock.halation;
+  if (!h?.emulsion || !stock.base) return stock.params.halo;
+  const n = stock.base.index, fresnel = ((n-1)/(n+1))**2;
+  const trapped = 1-(1-fresnel)/(n*n);
+  return h.emulsion.map((e,c)=>e*trapped*10**(-2*(h.backingOD?.[c] ?? 0)));
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {

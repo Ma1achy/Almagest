@@ -1,6 +1,6 @@
 import {cineSeconds} from '../../../data/devices/imax';
 import {configureReader, scanGrey} from './reader';
-import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, type FilmId, type Medium } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -85,6 +85,15 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
   return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
 }
 
+// Signed mid-scale gamma of each layer about the box-speed grey card.
+export function midGamma(stock: Medium) {
+  const x = Math.log10(8.125/stock.params.iso);
+  return [1,2,3].map(c=>{
+    const g = (sample(stock.hd,x+.3,c)-sample(stock.hd,x-.3,c))/.6;
+    return Math.abs(g)<.05 ? Math.sign(g || 1)*.05 : g;
+  });
+}
+
 // Grain key in the shader is a float, exact only below 2^24. Mix the
 // sequence index so consecutive exposures draw unrelated grain fields.
 export function grainSeed(frame: number, exposure: number) {
@@ -135,9 +144,10 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // variance (assume equal shares on the measured 400T reference).
   const scale = reflection || silver ? 1 : Math.sqrt((1+p.iso/400)/2);
   const {radius,weights} = grainKernel(Math.max(pitch,2),silver,scale);
-  // Scanner opponent (chroma) response: the reader's, else the stock's
-  // fitted scan term (see media.json provenance), else unity.
-  put(787,radius,reader?.printExponent ?? 0,reader?.opponent ?? stock.scan?.opponent ?? 1,
+  // Scanner opponent (chroma) response: a stock override, else the
+  // reader's (lab readers and the plain scan), else unity. The ECP print
+  // path is an optical print: no scanner response.
+  put(787,radius,reader?.printExponent ?? 0,stock.scan?.opponent ?? (frame.id==='cinestill_print' ? 1 : reader?.opponent ?? 1),
     +!!stock.scan?.cineon);
   if (reader?.printHalf) put(466,...reader.printHalf);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
@@ -161,7 +171,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(6,...lens.focusShiftUm!,lens.lateralUm!);
   put(7,...p.mtf50,lens.aberrationUm!);
   const base = stock.base;
-  put(8,...p.halo,base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
+  put(8,...haloReturn(stock),base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
   // Support-return lobes: [weight, outer radius / critical radius,
   // inner/outer, directional memory]. Fitted to lamp profiles; a stock
   // may override them with measured halation data.
@@ -232,6 +242,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const k = stock.interimage?.k;
   if (k && !mono && !reflection) {
     for (let i=0;i<3;i++) put(1000+i,...[0,1,2].map(j=>i===j ? 0 : k[i]![j]!),i ? 0 : 1);
+    put(1003,...midGamma(stock));
   }
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
   // Reject subnormal divisors and log arguments too. GPUs can flush

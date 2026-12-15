@@ -1,7 +1,7 @@
 [
   {
     "id": "portra",
-    "scan": {"opponent": 0.8, "source": "Effective interimage + scanner opponent response, A/B chroma fit to Precision Camera Portra chart scans (previously hard-coded in parameters.ts)."},
+    "interimage": {"k":[[0,0.0475,0.0475],[0.1175,0,0.1175],[0.0475,0.0475,0]],"source":"Portra: ratio ~1.27/1.55/1.27. Targets from /interimage.md: Kodak US 6,589,721 B1 Table XIX (Advantix 400: 1.36/2.18/1.44), Agfa US 4,830,954 (+15/35/30 %), Shuto et al. IS&T 1997 Fig. 2 (Provia/Astia ~1.7), Sasaki 1989 (Reala). Per-stock values are estimates within the published ranges; 0.08 removed for mask and unwanted-dye absorption already in the dye spectra, then halved: the dye-spectra scan already matches the Portra/Ektar chart chroma anchors without DIR, so only the chemical share is added (estimate)."},
     "kind": "medium",
     "impl": "photochemical_negative",
     "version": 1,
@@ -958,7 +958,7 @@
   },
   {
     "id": "ektar",
-    "scan": {"opponent": 0.93, "source": "Effective interimage + scanner opponent response, A/B chroma fit to NCPS Ektar chart scans (previously hard-coded in parameters.ts)."},
+    "interimage": {"k":[[0,0.105,0.105],[0.225,0,0.225],[0.105,0.105,0]],"source":"Ektar: ratio ~1.5/2.0/1.5. Targets from /interimage.md: Kodak US 6,589,721 B1 Table XIX (Advantix 400: 1.36/2.18/1.44), Agfa US 4,830,954 (+15/35/30 %), Shuto et al. IS&T 1997 Fig. 2 (Provia/Astia ~1.7), Sasaki 1989 (Reala). Per-stock values are estimates within the published ranges; 0.08 removed for mask and unwanted-dye absorption already in the dye spectra, then halved: the dye-spectra scan already matches the Portra/Ektar chart chroma anchors without DIR, so only the chemical share is added (estimate)."},
     "kind": "medium",
     "impl": "photochemical_negative",
     "version": 1,
@@ -1981,6 +1981,7 @@
   },
   {
     "id": "cinestill",
+    "interimage": {"k":[[0,0.06,0.06],[0.1425,0,0.1425],[0.06,0.06,0]],"source":"Vision3 / ECN-2: ratio ~1.32/1.65/1.32. Targets from /interimage.md: Kodak US 6,589,721 B1 Table XIX (Advantix 400: 1.36/2.18/1.44), Agfa US 4,830,954 (+15/35/30 %), Shuto et al. IS&T 1997 Fig. 2 (Provia/Astia ~1.7), Sasaki 1989 (Reala). Per-stock values are estimates within the published ranges; 0.08 removed for mask and unwanted-dye absorption already in the dye spectra, then halved: the dye-spectra scan already matches the Portra/Ektar chart chroma anchors without DIR, so only the chemical share is added (estimate)."},
     "kind": "medium",
     "impl": "photochemical_negative",
     "version": 1,
