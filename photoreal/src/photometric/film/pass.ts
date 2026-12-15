@@ -2,7 +2,8 @@ import type { Lease } from '../gpu/context';
 import {HalationPass} from './halation-pass';
 import { filmDevice, grainTexture } from './device';
 import source from '../../shaders/photometric/film.wgsl?raw';
-import { filmParameters, type FilmFrame } from './parameters';
+import {stencils} from './halation';
+import { filmPitch, filmParameters, type FilmFrame } from './parameters';
 
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
@@ -68,12 +69,13 @@ export class FilmPass {
   // Let the driver compile independent entry points concurrently with
   // the display LUT loads. Synchronous construction is still supported
   // for callers that use the pass without a renderer.
-  static async warmup(device:GPUDevice,formats:GPUTextureFormat[]) {
+  static async warmup(device:GPUDevice,formats:GPUTextureFormat[],
+                      first?:Pick<FilmFrame,'id'|'crop'|'lineNm'> & {width:number;height:number}) {
     if (this.cache.has(device)) return;
     const module=device.createShaderModule({code:source,label:'Film camera'});
     const compute=new Map<Kernel,GPUComputePipeline>();
     const scans=new Map<GPUTextureFormat,GPURenderPipeline>();
-    await Promise.all([
+    const compilation=Promise.all([
       HalationPass.warmup(device),
       ...common.map(async entryPoint=>{
         compute.set(entryPoint,await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}}));
@@ -82,6 +84,19 @@ export class FilmPass {
         scans.set(format,await device.createRenderPipelineAsync(scanPipeline(module,format)));
       }),
     ]);
+    // A standalone viewer can already know its gate and stock. Integrate
+    // the radial tables while the driver compiles the camera pipelines.
+    if (first) {
+      const {stock,reflection}=filmDevice(first.id);
+      if (!reflection) {
+        const pitch=filmPitch(first.id,first.width,first.height,first.crop);
+        const layered=stock.id==='cinestill';
+        for(let speed=0;speed<(layered ? 3 : 1);speed++) {
+          stencils(stock,Math.fround(pitch),undefined,first.lineNm,speed,layered);
+        }
+      }
+    }
+    await compilation;
     if (!this.cache.has(device)) this.cache.set(device,{module,compute,scans});
   }
 

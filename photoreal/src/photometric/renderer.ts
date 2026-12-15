@@ -695,15 +695,18 @@ export class RenderResources {
   }
 
   async build(lease: Lease) {
-    const [srgb, p3] = await Promise.all([
-      loadDisplayLut(lease.device, 'srgb', lease),
-      loadDisplayLut(lease.device, 'display-p3', lease),
+    // Film pipelines and the main graph share only the device. Let the
+    // main graph start building as soon as its display LUTs are ready.
+    await Promise.all([
       FilmPass.warmup(lease.device,[navigator.gpu.getPreferredCanvasFormat(),'rgba8unorm']),
+      Promise.all([
+        loadDisplayLut(lease.device, 'srgb', lease),
+        loadDisplayLut(lease.device, 'display-p3', lease),
+      ]).then(([srgb, p3]) => lease.scope('Graphics initialisation', () => {
+        this.displayLuts = {srgb, 'display-p3': p3};
+        this.buildResources(lease);
+      })),
     ]);
-    lease.scope('Graphics initialisation', () => {
-      this.displayLuts = {srgb, 'display-p3': p3};
-      this.buildResources(lease);
-    });
   }
 
   private buildResources(lease: Lease) {

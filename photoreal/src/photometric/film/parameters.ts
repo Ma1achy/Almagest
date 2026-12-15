@@ -123,12 +123,17 @@ function coating(n: number) {
 const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
 
+export function filmPitch(id:FilmId, width:number, height:number, crop:number) {
+  const {body}=filmDevice(id);
+  return Math.min(body.formatMm![0]! / width, body.formatMm![1]! / height)*1000/crop;
+}
+
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
   const {lens,body,stock,reflection,mono,reader,cine,print} = filmDevice(frame.id);
   const {params:p} = stock;
   // Inscribe the viewport in the film gate. Overscan would extend
   // the SX-70 fluid-trap gradient beyond the physical edge of the print.
-  const pitch = Math.min(body.formatMm![0]! / width, body.formatMm![1]! / height)*1000/frame.crop;
+  const pitch = filmPitch(frame.id,width,height,frame.crop);
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
