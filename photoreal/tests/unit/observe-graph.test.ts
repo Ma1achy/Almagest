@@ -71,12 +71,12 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
     stackCount:64,enableDeepField:true,deepFieldDensity:0.35,presentMode:1,autoExposure:false,
     tonemapMode:'cinematic_asinh'});
   select('Ideal space camera');
-  expect(s.obs).toMatchObject({exposureProgram:'Auto',autoExposure:false,meteringMode:'whole_frame',displayGainMult:1});
+  expect(s.obs).toMatchObject({exposureProgram:'Auto',autoExposure:false,meteringMode:'matrix',displayGainMult:1});
   expect(s.obs.tonemapMode).toBeUndefined();
   expect(s.obs.stackCount).toBeUndefined();
   expect(s.obs.exposureTimeSec).toBeUndefined();
   select('Hubble ACS');
-  expect(s.obs).toMatchObject({autoExposure:false,meteringMode:'centre_weighted'});
+  expect(s.obs).toMatchObject({autoExposure:false,meteringMode:'matrix'});
 });
 
 it('assigns the 36 inventory controls once and omits merged and retired widgets',()=>{

@@ -81,7 +81,7 @@ export class TelescopePass {
       size: this.stride * height * 16,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
     });
-    this.result = device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE });
+    this.result = device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const module = device.createShaderModule({
       code: resolveWgslModule('telescope.wgsl', {
         'telescope.wgsl': shader,

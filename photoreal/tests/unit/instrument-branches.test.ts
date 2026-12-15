@@ -55,8 +55,6 @@ const EXCEPTIONS: Record<string, Record<string, string>> = {
     "        cameraPreset:'ideal_space',exposureProgram:undefined,apertureDiameterM:undefined,": 'record selection',
     // Default tone curve: the display transform (owned by the display pipeline).
     "    const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';": 'display default',
-    "      Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');": 'display default',
-    "    const aces = obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : preset === 'ideal_space';": 'display default',
   },
 };
 

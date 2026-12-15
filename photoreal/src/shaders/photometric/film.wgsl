@@ -59,7 +59,7 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       if (!validFlux(src[idx(p)].rgb)) { continue; }
       let d = um(p)/(cfg[0].xy*cfg[0].z);
       var weight = 0.25+0.75*exp(-dot(d,d)/0.18);
-      if (cfg[470].x==1.0) { weight = 1.0; }
+      if (cfg[470].x==1.0 || cfg[470].x==3.0) { weight = 1.0; }
       if (cfg[470].x==2.0) { weight = exp(-dot(d,d)/0.005); }
       let w = weight*falloff(um(p),cfg[3].x);
       let light = radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb;
@@ -81,6 +81,11 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     // Leave the spot and geometric meter calibrations intact.
     if (cfg[2].z==4. && cfg[470].x==0.) {
       logLum=max(logLum,.5*log2(max(1e-30,sums[0].z/max(1e-12,sums[0].y)))-1.);
+    }
+    // Highlight weighting: the RMS channel peak is dominated by the
+    // brightest areas. Place it one stop under the reading.
+    if (cfg[470].x==3.) {
+      logLum=.5*log2(max(1e-30,sums[0].z/max(1e-12,sums[0].y)))+1.;
     }
     let measuredEV = logLum+log2(100./cfg[4].w);
     var ev = measuredEV;

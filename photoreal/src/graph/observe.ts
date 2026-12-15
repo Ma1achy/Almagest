@@ -16,7 +16,7 @@ import type { RendererSession } from '../session/renderer-session';
 export function installIdeal(o:ObsState) {
   Object.assign(o,{
     observerLocation:o.observerLocation==='in_situ'?'in_situ':'earth',
-    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'whole_frame', tonemapMode:undefined, spikeMode:'clean',
+    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'matrix', tonemapMode:undefined, spikeMode:'clean',
     bandIds:[...hardware.human_eye],
     bandWavelengthsUm:[.62662,.533175,.470887], bandLabels:['625 nm','555 nm','475 nm'],
     halphaNarrowbandWeight:0, autoExposure:false, presentMode:1, displayGainMult:1,
@@ -88,7 +88,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
   if (film) {
     add('Optics','Radiance','Irradiance',lens,'filmAperture','filmCrop');
     add('Filters','Irradiance','Filtered',lens);
-    add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong','stackCount');
+    add('Exposure','Filtered','Dose',detector,'filmSeconds','meteringMode','filmIndex','filmTracking','filmLong','stackCount');
     add('Medium','Dose',recorded,detector);
     add('Processing',recorded,'Colour','display','filmTemperatureC','filmDevelopmentMin');
     add('Display','Colour','Encoded','display');
@@ -176,10 +176,9 @@ export function compile(g:Graph) {
   function install(session:Pick<RendererSession,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'|'syncInstrument'>) {
     const o=session.obs, d=g.device;
     // Don't apply the Ideal disc meter to a survey with a different key.
-    if (o.cameraPreset==='ideal_space' && !o.tonemapMode && o.meteringMode==='whole_frame') {
-      o.autoExposure=false;
-      o.meteringMode='centre_weighted';
-    }
+    // Each device brings its own metering default; bodies set theirs below.
+    o.autoExposure=false;
+    o.meteringMode='matrix';
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     delete o.pressProcessing;
     delete o.surveyReplay;
@@ -199,7 +198,7 @@ export function compile(g:Graph) {
       }
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
-        exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:filmDevice(d.film).cine?'spot':undefined,filmTracking:true,
+        exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,meteringMode:filmDevice(d.film).cine?'spot':'centre',filmTracking:true,
         filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
     } else {
       o.filmDevice=undefined;

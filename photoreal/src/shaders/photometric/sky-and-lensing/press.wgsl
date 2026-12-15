@@ -2,8 +2,10 @@
 // pixel. Rector et al. (2007) layer stretches, then a shared intensity curve
 // inspired by Lupton et al. (2004). Never write back to a linear buffer.
 fn press_layers(flux: vec3f) -> vec3f {
-  let duration = select(1.,auto_exp_ro[0]/u_cam_opt.exposure.y,u_cam_opt.exposure.w>2.5);
-  let layer = asinh(max(vec3f(0),flux*u_cam_opt.press.xyz*duration));
+  // Scale to the frame's white level (sky already subtracted), so the
+  // release looks the same at any exposure; exposure sets only noise.
+  let white = max(display_levels().y,1e-30);
+  let layer = asinh(max(vec3f(0),flux*u_cam_opt.press.xyz/white));
   // FEAST: retain red emission in faint dust lanes while compressing
   // the brightest long-wave continuum relative to the stellar layers.
   let k = u_cam_opt.opt1.z;
@@ -29,7 +31,7 @@ fn press_output(flux: vec3f, p: vec2f) -> vec4f {
   var surround = 0.0;
   for (var i=0; i<4; i++) {
     let q = clamp(p+offsets[i]*4.0,vec2f(.5),obs.screen_cfg.xy-.5);
-    surround += .25*press_intensity(press_layers(optical_at(q)));
+    surround += .25*press_intensity(press_layers(black_point(optical_at(q),display_levels().x)));
   }
   let detail = clamp((y-surround)/(.25+y+surround),-.5,.5);
   // Smooth toe suppresses low-level sky grain without a hard black cut.

@@ -17,7 +17,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
   const initial=await page.evaluate(()=>window.__galaxyViewer!.getState().obs);
   expect(initial).toMatchObject({artefactMode:'none',cameraPreset:'ideal_space',exposureProgram:'Auto',
-    meteringMode:'whole_frame',autoExposure:false,displayGainMult:1,presentMode:1});
+    meteringMode:'matrix',autoExposure:false,displayGainMult:1,presentMode:1});
   expect(initial.tonemapMode).toBeUndefined();
   await page.evaluate(()=>window.__galaxyViewer!.setObs({freezeDetectorNoise:true}));
   await click('Observe');
@@ -95,7 +95,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   await click('Av');
   expect(await page.evaluate(()=>window.__galaxyViewer!.getState().obs.filmProgram)).toBe('Av');
   await click('Exposure');
-  expect(await ids()).toContain('filmMeter');
+  expect(await ids()).toContain('meteringMode');
   expect(await ids()).not.toContain('filmSeconds');
   await click('Optics');
   expect(await ids()).toContain('filmAperture');
@@ -304,9 +304,9 @@ test('Ideal meters through the lens and honours priorities',async({page})=>{
       return v.readAutoExposureState();
     };
     v.setContinuousRender(false);
-    const centre=await read({freezeDetectorNoise:true,meteringMode:'centre_weighted'});
-    const spot=await read({meteringMode:'spot_galaxy'});
-    const matrix=await read({meteringMode:'whole_frame'});
+    const centre=await read({freezeDetectorNoise:true,meteringMode:'centre'});
+    const spot=await read({meteringMode:'spot'});
+    const matrix=await read({meteringMode:'matrix'});
     const program=await read({exposureProgram:'P',iso:400});
     const av=await read({exposureProgram:'Av',apertureDiameterM:5});
     const tv=await read({exposureProgram:'Tv',exposureTimeSec:30,apertureDiameterM:undefined});

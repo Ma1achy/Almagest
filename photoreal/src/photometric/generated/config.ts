@@ -3425,7 +3425,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
 };
 export const EXPOSURE: AutoExposureConfig = {
   "enabled": false,
-  "meteringMode": "centre_weighted",
+  "meteringMode": "matrix",
   "lowPercentile": 0.45,
   "highPercentile": 0.985,
   "adaptationTimeSec": 0.85,
@@ -5171,7 +5171,7 @@ export const OBS = {
   "multiScatterBoost": 1,
   "tonemapMode": "lupton_asinh",
   "autoExposure": false,
-  "meteringMode": "centre_weighted",
+  "meteringMode": "matrix",
   "adaptationTimeSec": 0.85,
   "preferHdrDisplay": false,
   "motionBlurStrength": 0,

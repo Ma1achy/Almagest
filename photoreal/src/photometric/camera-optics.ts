@@ -29,7 +29,9 @@ export type { PhysicalCameraPresetId } from './generated/config';
 
 export type ApertureShape = 'circular' | 'hexagonal_18';
 export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina' | 'mcp' | 'si_as' | 'h4rg_10' | 'hgcdte' | 'insb' | 'bolometer';
-export type ExposureMeteringMode = 'whole_frame' | 'centre_weighted' | 'spot_galaxy';
+/** Metering pattern shared by every camera, survey program and film body. */
+export type ExposureMeteringMode = 'matrix' | 'centre' | 'spot' | 'highlight';
+export const METERING_PATTERNS: readonly ExposureMeteringMode[] = ['matrix','centre','spot','highlight'];
 export type TonemapOperatorId = 'lupton_asinh' | 'filmic_aces';
 
 export interface SpiderVaneSpec {
@@ -143,7 +145,8 @@ export interface PhysicalCameraConfig {
 
 export interface AutoExposureConfig {
   enabled: boolean;
-  meteringMode: ExposureMeteringMode;
+  /** Generated legacy name; the renderer reads ObsState.meteringMode. */
+  meteringMode: string;
   /** Lower histogram percentile (in [0, 1]) used to anchor midtone exposure. */
   lowPercentile: number;
   /** Upper histogram percentile (in [0, 1]) used to protect bright cores from clipping. */

@@ -15,7 +15,7 @@ export interface FilmFrame {
   automatic: boolean;
   program?: 'Av'|'Tv'|'P'|'Auto';
   index?: number;
-  metering?: 'centre'|'whole'|'spot';
+  metering?: 'matrix'|'centre'|'spot'|'highlight';
   tracking: boolean;
   stackCount?: number;
   crop: number;
@@ -180,7 +180,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     const t=2**(i/2-10);
     put(471+i,...failure(t),Math.log2(effectiveSeconds(stock,t)));
   }
-  put(470,frame.metering==='whole' ? 1 : frame.metering==='spot' ? 2 : 0,
+  put(470,frame.metering==='matrix' ? 1 : frame.metering==='spot' ? 2 : frame.metering==='highlight' ? 3 : 0,
     1, cine ? cineSeconds : 0, Number(cine && stock.times?.at(-1)?.[0]===20));
   put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
   put(4,frame.index ?? p.iso,p.criticalS,p.p,body.k!);

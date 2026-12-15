@@ -368,7 +368,7 @@ export class RendererSession {
       obs.halphaNarrowbandWeight = s.halphaNarrowbandWeight ?? 0;
       obs.luptonQ = s.luptonQ ?? 6.2;
       // Switching survey automatically adopts that survey's exact physical camera, pupil diffraction spikes & detector defaults!
-      if (obs.exposureProgram) obs.meteringMode = 'centre_weighted';
+      obs.meteringMode = 'matrix';
       obs.cameraPreset = undefined;
       obs.exposureProgram = 'Auto';
       obs.autoExposure = false;
@@ -376,7 +376,6 @@ export class RendererSession {
       obs.iso = undefined;
       if (pid==='alexa65_rgb') {
         obs.exposureProgram='Auto';
-        obs.meteringMode='whole_frame';
         obs.iso=800;
         obs.surveyStretch=undefined;
         obs.autoExposure=false;

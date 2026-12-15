@@ -26,6 +26,26 @@ fn colormap_turbo(t_in: f32) -> vec3<f32> {
   );
 }
 
+// Black point at the sky background, on luminance so colour is kept.
+// `black` is in the units of `c`. The toe is a hyperbola one fifth of the
+// black level wide: no threshold, and noise at the sky level survives.
+fn black_point(c: vec3f, black: f32) -> vec3f {
+  if (black <= 0.0) { return c; }
+  let y = dot(c,vec3f(0.212639,0.715169,0.072192));
+  if (y <= 0.0) { return vec3f(0); }
+  let d = y-black;
+  let e = .2*black;
+  return c*(.5*(d+sqrt(d*d+e*e))/y);
+}
+
+// Display levels from the meter in calibrated surface brightness per
+// render pixel: x = black, y = white minus black (0 when unmetered).
+fn display_levels() -> vec2f {
+  let black = auto_exp_ro[5]*obs.flux_cfg.x;
+  let white = auto_exp_ro[6]*obs.flux_cfg.x;
+  return select(vec2f(0),vec2f(black,white-black),white>black);
+}
+
   // HDR Exposure (incorporating GPU log2-luminance histogram auto-exposure & physical aperture/exposure radiometry!)
 fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec3f) -> vec3<f32> {
   if (u_cam_opt.exposure.w>2.5) {
@@ -59,12 +79,22 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
     signal /= max(relative,vec3f(1e-30));
     let neutral = vec3f(dot(signal,vec3f(.21,.72,.07)));
     if (u_cam_opt.opt3.y>.5) { signal = mix(neutral,signal,smoothstep(0.,200.,neutral.x)); }
+    // White balance without changing luminance, so the levels metered
+    // in calibrated flux apply to the balanced image.
+    let w = obs.display_weights.xyz/max(1e-30,dot(obs.display_weights.xyz,vec3f(0.212639,0.715169,0.072192)));
+    let levels = display_levels();
+    let mean_conv = dot(conv,vec3f(1./3.));
+    if (levels.y > 0.0) {
+      // Survey convention (Lupton et al. 2004): subtract the sky, scale
+      // calibrated flux to the frame's white level, then asinh in
+      // survey_output. The levels are fractions of the frame, so the
+      // stretch is the same at any exposure; exposure sets only noise.
+      let rgb = black_point(signal,levels.x*mean_conv)*w;
+      return max(vec3f(0),rgb)/(levels.y*mean_conv) + extra_disp_rgb;
+    }
     let rgb = max(vec3f(0),signal)*obs.display_weights.xyz;
-    // Place the shoulder relative to per-read capacity. A 1e9 well
-    // denotes absent saturation data. Use the ADC range for display.
     let range = min(well,65535.*u_cam_opt.sampling.z);
-    let scale = max(1.,sqrt(range));
-    let linear = rgb/scale;
+    let linear = rgb/max(1.,sqrt(range));
     let peak = max(linear.x,max(linear.y,linear.z));
     return linear * (.72/(1.+peak)) + extra_disp_rgb;
   }
@@ -76,9 +106,12 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
     // frame retains its own shutter, ADC, read noise and clipping limit.
     let frames = select(1.,auto_exp_ro[4],u_cam_opt.opt1.x<.5);
     let H = frames*auto_exp_ro[0]*auto_exp_ro[3]/(12.5*N*N);
-    // Map the camera meter reading to the fitted disc key. This fixed
-    // scale preserves exposure changes without metering the display again.
-    let key = select(0.18,0.012,u_cam_opt.opt0.w>1.5);
+    // Map the camera meter reading to its key. The meter is a log mean,
+    // and space is a low-key scene: Reinhard et al. (2002) put the log
+    // average of low-key scenes at 0.09. The cinematic look keeps its
+    // fitted disc key. A fixed scale preserves exposure changes without
+    // metering the display again.
+    let key = select(0.09,0.012,u_cam_opt.opt0.w>2.5);
     var signal = i_total;
     if (u_cam_opt.opt1.x<.5 && u_cam_opt.exposure.z>=0. && frames>1.) {
       // The cinema sensor reads once per short frame. Evaluate the
@@ -149,21 +182,12 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
     }
     // Exposure sets the luminance scale. The ACS display still needs
     // the same filter white balance as the fixed-exposure path.
-    if (u_cam_opt.opt0.w>1.5) {
+    if (u_cam_opt.opt0.w>0.5) {
       signal *= obs.display_weights.xyz;
-      // The fitted external disc key assumes a large surround of empty
-      // sky. For immersed wide fields lift the midtones by one stop.
-      let local = 1.0 - smoothstep(3.5,6.0,obs.reserved0.x);
-      if (u_cam_opt.exposure.w > 1.5) {
-        signal *= 1.0 + local;
-      }
     }
-    let exposed = max(vec3f(0),signal*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
-    if (u_cam_opt.opt1.x<.5) {
-      let peak = max(exposed.x,max(exposed.y,exposed.z));
-      return exposed/(1.+peak);
-    }
-    return exposed;
+    // Camera tone curves carry their own shoulder; the survey stretch is
+    // asinh. Neither wants a second compression here.
+    return max(vec3f(0),signal*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
   }
   let w_rgb = obs.display_weights.xyz;
   let ae_mult = clamp(auto_exp_ro[0], 0.02, 24.0);
@@ -240,10 +264,13 @@ fn legacy_rgb_output(flux: vec3f, weights: vec3f) -> vec4f {
 
 fn display_tonemap(c_lin: vec3f, p: vec2f) -> vec4f {
   let p3 = u_cam_opt.p3>0.5;
-  if (u_cam_opt.opt0.w>1.5) {
+  if (u_cam_opt.opt0.w>2.5) {
     let y = dot(c_lin,vec3f(0.212639,0.715169,0.072192));
-    return vec4f(space_camera_output(c_lin*highlight_scale(p,y),u_cam_opt.opt0.w>2.5,p3),1);
+    return vec4f(space_camera_output(c_lin*highlight_scale(p,y),true,p3),1);
   }
+  // The Ideal camera renders like a camera: the ACES 2 output transform,
+  // whose toe and mid-tone contrast put empty sky near black and whose
+  // shoulder holds stars and the bulge.
   if (u_cam_opt.opt0.w>0.5) {
     if (u_cam_opt.opt2.w>0.5) {
       return vec4f(hdr_output(c_lin,p3,u_cam_opt.opt2.w>1.5),1);
