@@ -197,9 +197,14 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   if (tau_v0 <= 1e-5 && max(emit.x, max(emit.y, emit.z)) <= 0.0) { return false; }
 
   let pos = sp.pos + res.dpos_da.xyz;
+  // The packet's own size: no raster floor (MIN_SPLAT_SCALE, 38 pc in the
+  // Milky Way). The deposit convolves every packet with its voxel and
+  // assigns sub-voxel packets cloud-in-cell, so a small cloud routes to the
+  // finest level that holds it and keeps its true mass; floored, a 5 pc
+  // cloud gained (floor / sigma)^2 of mass and spread over 15 deg at 140 pc.
   let s_raw = max(
     sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
-    vec3<f32>(MIN_SPLAT_SCALE),
+    vec3<f32>(DV_MIN_SCALE),
   );
   let rq = dv_quat(sp.quat + res.dquat);
   let s_max = max(s_raw.x, max(s_raw.y, s_raw.z));
@@ -216,7 +221,7 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   }
   if (l > level.x) { return false; }
   (*p).chan = select(8u, 0u, l == level.x);
-  let s_min = max(min(s_raw.x, min(s_raw.y, s_raw.z)), 1e-5);
+  let s_min = min(s_raw.x, min(s_raw.y, s_raw.z));
   (*p).pos = pos;
   (*p).s_raw = s_raw;
   (*p).rq = rq;
@@ -239,7 +244,7 @@ fn measure_one(idx: u32) -> f32 {
   if (dust_emit[2u * idx].w < 0.5) {
     var sc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
     if (p.mass > 0.0) {
-      let s_min = max(min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z)), 1e-5);
+      let s_min = min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z));
       // Scattered light integrates to mass * k(lambda) * source over the packet.
       sc = inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min, p.mass * obs.k_ext_flags.xyz);
     }

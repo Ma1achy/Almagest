@@ -19,6 +19,9 @@ const DV_EMIT_COUNTS: f32 = 4194304.0;
 // faint end reaches 3e-11 of the peak.
 const DV_EMIT_STORE: f32 = 2048.0;
 const DV_FIXED: f32 = 4096.0;
+// Smallest packet axis the deposit takes (scene units): only a guard
+// against degenerate scales, far under any level's voxel.
+const DV_MIN_SCALE: f32 = 1e-6;
 // z voxel relative to the xy voxel, per level: discs are thin. Packets route
 // by their largest (in-plane) axis, so a flat dust packet sits where the xy
 // voxel is about its width. The three coarsest levels share one z voxel
