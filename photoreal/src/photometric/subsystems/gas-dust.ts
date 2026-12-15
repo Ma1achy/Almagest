@@ -107,12 +107,14 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // the much larger scale height of the population.
     const lifted = phase === 'ep';
     if (lifted) width = 122 + 78 * random(seed, i, 5);
-    // A packet is a Gaussian at most 4:1 across, so a cold sheet keeps
-    // the thickness of the full layer and the thinner cold layer shows
-    // as less centroid scatter about the corrugated mid-plane.
-    const thickness = cold ? Math.min(.58 + .12 * inner, chill) : phase === 'HI' ? .93 : .90 + .10 * inner;
+    // A cold cloud is thinner than the cold layer it belongs to; the rest
+    // of the layer's variance is centroid scatter about the corrugated
+    // mid-plane. Both scale with the cold layer, not the warm one. (Capping
+    // the thickness at the whole cold layer left no scatter at all, so every
+    // cold sheet sat exactly on the mid-plane.)
+    const thickness = cold ? .58 + .12 * inner : phase === 'HI' ? .93 : .90 + .10 * inner;
     const vertical = lifted ? width / Math.sqrt(p.aspect) :
-      Math.min(width, thickness * v.rms, v.hwhm / half);
+      Math.min(width, thickness * rms, v.hwhm / half);
     const sz = Math.max(MIN_VOLUME_SIGMA, vertical / pc);
     const sheet = cold || phase === 'H2' || phase === 'cloud';
     // Reserve coherent shear for material captured by a front.
