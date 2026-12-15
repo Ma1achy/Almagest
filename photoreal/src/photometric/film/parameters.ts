@@ -1,6 +1,6 @@
 import {cineSeconds} from '../../../data/devices/imax';
-import {configureReader} from './reader';
-import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, type FilmId } from './device';
+import {configureReader, scanGrey} from './reader';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, type FilmId, type Medium } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -22,6 +22,9 @@ export interface FilmFrame {
   frame: number;
   temperatureC?: number;
   developmentMin?: number;
+  // Sequence index. Every exposure of a time-lapse or cine run lands on
+  // new emulsion with independent grain; 0 or unset leaves a still fixed.
+  exposure?: number;
 }
 
 // Illustrative diffusion-transfer kinetics. The published time window
@@ -82,6 +85,24 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
   return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
 }
 
+// Signed mid-scale gamma of each layer about the box-speed grey card.
+export function midGamma(stock: Medium) {
+  const x = Math.log10(8.125/stock.params.iso);
+  return [1,2,3].map(c=>{
+    const g = (sample(stock.hd,x+.3,c)-sample(stock.hd,x-.3,c))/.6;
+    return Math.abs(g)<.05 ? Math.sign(g || 1)*.05 : g;
+  });
+}
+
+// Grain key in the shader is a float, exact only below 2^24. Mix the
+// sequence index so consecutive exposures draw unrelated grain fields.
+export function grainSeed(frame: number, exposure: number) {
+  if (!exposure) return frame;
+  let h = (Math.imul(exposure|0, 0x9e3779b1) ^ (frame >>> 0)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  return (h ^ (h >>> 13)) & 0xffffff;
+}
+
 // Relative intensity of a single quarter-wave MgF2 film at normal incidence.
 // Use the device's specified mean per-surface reflectance for absolute scale.
 function coating(n: number) {
@@ -94,6 +115,11 @@ function coating(n: number) {
   const mean = reflectance.reduce((sum,r)=>sum+r,0)/3;
   return reflectance.map(r=>r/mean);
 }
+
+// Shape of the support return (lamp-profile fit, commit ee39635b):
+// critical ring, scattered skirt, second bounce, sub-critical and fill.
+export const defaultLobes = [[.528,1.18,1/1.18,.78],[.352,1.65,1.18/1.65,.4],[.08,2.7,2/2.7,.25],
+  [.03,1,.75,1],[.01,1,0,1]];
 
 const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
@@ -112,15 +138,16 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
   const data = new Float32Array(4*1024);
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
-  const silver = mono && stock.id!=='ilford_xp2_super';
+  const silver = mono && !stock.chromogenic;
   // Estimated cloud variance proportional to speed, plus fixed reader
   // variance (assume equal shares on the measured 400T reference).
   const scale = reflection || silver ? 1 : Math.sqrt((1+p.iso/400)/2);
   const {radius,weights} = grainKernel(Math.max(pitch,2),silver,scale);
-  // Effective interimage + scanner opponent response. A/B chroma fit
-  // to Precision Camera Portra and NCPS Ektar, not isolated chemistry.
-  put(787,radius,reader?.printExponent ?? 0,reader?.opponent ?? (stock.id==='portra' ? .80 : stock.id==='ektar' ? .93 : 1),
-    +stock.id.startsWith('vision3_'));
+  // Scanner opponent (chroma) response: a stock override, else the
+  // reader's (lab readers and the plain scan), else unity. The ECP print
+  // path is an optical print: no scanner response.
+  put(787,radius,reader?.printExponent ?? 0,stock.scan?.opponent ?? (print ? 1 : reader?.opponent ?? 1),
+    +!!stock.scan?.cineon);
   if (reader?.printHalf) put(466,...reader.printHalf);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
   put(0,width,height,pitch,diagonal);
@@ -143,14 +170,20 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(6,...lens.focusShiftUm!,lens.lateralUm!);
   put(7,...p.mtf50,lens.aberrationUm!);
   const base = stock.base;
-  put(8,...p.halo,base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
+  put(8,...haloReturn(stock),base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
+  // Support-return lobes: [weight, outer radius / critical radius,
+  // inner/outer, directional memory]. Fitted to lamp profiles; a stock
+  // may override them with measured halation data.
+  const lobes = stock.halation?.lobes ?? defaultLobes;
+  lobes.forEach((lobe,i)=>put(1008+i,...lobe));
+  put(1013,stock.halation?.plate ?? .04);
   // Support travel (µm), index, bare pressure plate and FD field model.
-  put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(stock.id==='cinestill'),+(!cine && lens.focalMm===50));
+  put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(base?.backing==='none'),+(!cine && lens.focalMm===50));
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
   put(468,-1.19545,904.6);
   put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]));
   // Independent registered scans averaged in density space.
-  put(9,...p.rms,frame.frame);
+  put(9,...p.rms,grainSeed(frame.frame,frame.exposure ?? 0));
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor
   // the scanner to a fixed grey card, never to the image being scanned.
@@ -193,6 +226,26 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(465,Number(stock.id==='time_zero'),correction);
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,stock.id));
   if (!reflection && !mono) configureReader(data,stock,print);
+  // Per-emulsion scanner balance (film term) on plain negative scans.
+  // Lab readers carry their own fitted printer points; the ECP print
+  // path uses printer lights. Redscale-type looks may opt out in data.
+  if (!reflection && !mono && !print && !reader?.printHalf && stock.scan?.balance !== false) {
+    const grey = scanGrey(stock);
+    if (grey && reversal) {
+      // Diagonal gain about the geometric mean: the card keeps its level.
+      const mean = Math.cbrt(grey[0]!*grey[1]!*grey[2]!);
+      put(1004,...grey.map(g=>mean/g),2);
+    } else if (grey) {
+      const mean = (grey[0]!+grey[1]!+grey[2]!)/3;
+      put(1004,...grey.map(g=>g-mean+.59),1);
+    }
+  }
+  // Interimage matrix rows, applied only on colour records.
+  const k = stock.interimage?.k;
+  if (k && !mono && !reflection) {
+    for (let i=0;i<3;i++) put(1000+i,...[0,1,2].map(j=>i===j ? 0 : k[i]![j]!),i ? 0 : 1);
+    put(1003,...midGamma(stock));
+  }
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
   // Reject subnormal divisors and log arguments too. GPUs can flush
   // them to zero even when JS considers the original double positive.

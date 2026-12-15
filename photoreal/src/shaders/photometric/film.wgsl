@@ -320,20 +320,26 @@ fn supportReturn(p: vec2i, r: f32) -> vec3f {
   // Snell in tangent coordinates. Direct rays stay below critical.
   // Scatter redistributes them, retaining less directional memory
   // on longer paths. Different centroids give the halo its skew.
+  // Per-stock lobes (cfg 1008..1012): weight, outer radius in units of
+  // the critical radius, inner/outer ratio and directional memory.
   let drift = cfg[467].x/cfg[0].z*slope/sqrt(n*n+(n*n-1.0)*dot(slope,slope));
   let pos = vec2f(p);
-  let first = annulus(pos-0.78*drift,slope,r*1.18,1.0/1.18);
-  let skirt = annulus(pos-0.4*drift,slope,r*1.65,1.18/1.65);
-  let second = annulus(pos-0.25*drift,slope,r*2.7,2.0/2.7);
-  let sub = annulus(pos-drift,slope,r,0.75);
-  let fill = annulus(pos-drift,slope,r,0.0);
-  let back = 0.01*fill+0.03*sub+0.528*first+0.352*skirt+0.08*second;
+  var back = vec3f(0);
+  var fill = vec3f(0);
+  var memory = 0.0;
+  for (var i=0; i<5; i++) {
+    let lobe = cfg[1008+i];
+    if (lobe.x<=0.0) { continue; }
+    back += lobe.x*annulus(pos-lobe.w*drift,slope,r*lobe.y,lobe.z);
+    memory += lobe.x*lobe.w;
+  }
+  fill = annulus(pos-drift,slope,r,0.0);
   // Bare pressure plate: diffuse subcritical return within the escape
   // cone. Repartition the model total. A divergent chief-ray field
   // dilutes flux by the inverse area magnification. Use the first-order
   // Jacobian averaged over paths (the drift fractions above).
-  let plate = 0.04*cfg[467].z;
-  let memory = mix(0.04+0.528*0.78+0.352*0.4+0.08*0.25,1.0,plate);
+  let plate = cfg[1013].x*cfg[467].z;
+  memory = mix(memory,1.0,plate);
   let scale = 1.0+memory*cfg[467].x/(cfg[1].z*n);
   return mix(back,fill,plate)/(scale*scale);
 }
@@ -414,8 +420,27 @@ fn develop(x: vec3f,p: vec2i) -> vec3f {
     }
   }
   for (var k=0; k<3; k++) {
-    let i = min(255,i32(x[k]));
-    d[k] = mix(cfg[16+i][k],cfg[17+i][k],x[k]-f32(i));
+    var xk = x[k];
+    // Interimage (DIR) term, as a shift of this layer's effective log
+    // exposure (development inhibition). The datasheet curves already
+    // include the inhibition a neutral exposure produces, so shift only
+    // by how much less (or more) each neighbour developed than it would
+    // at this layer's dose, in units of this layer's mid-scale gamma
+    // (cfg 1003, signed; negative for reversal). Saturates at the toe
+    // and shoulder and never leaves the measured curve.
+    if (cfg[1000].w>0.0) {
+      let i0 = min(255,i32(x[k]));
+      var shift = 0.0;
+      for (var j=0; j<3; j++) {
+        let own = mix(cfg[16+i0][j],cfg[17+i0][j],x[k]-f32(i0));
+        let m = min(255,i32(x[j]));
+        let actual = mix(cfg[16+m][j],cfg[17+m][j],x[j]-f32(m));
+        shift += cfg[1000+k][j]*(own-actual);
+      }
+      xk = clamp(x[k]+32.0*shift/cfg[1003][k],0.0,256.0);
+    }
+    let i = min(255,i32(xk));
+    d[k] = mix(cfg[16+i][k],cfg[17+i][k],xk-f32(i));
     let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0 || cfg[14].x>0.0);
     let a = clamp(net*64.0,0.0,127.999);
     let j = i32(a);
@@ -579,13 +604,21 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   signal = max(signal,vec3f(0));
   let light = max(vec3f(1e-5),signal+z*select(cfg[12].w,inverseSqrt(max(1.,exposure.w)),exposure.w>1.)*sqrt(signal*100000.0+900.0)/100000.0);
   var rgb = light;
+  if (slide && cfg[1004].w>1.5) {
+    // Slide scanner IT8 profile: per-stock diagonal gain (cfg 1004).
+    rgb = light*cfg[1004].rgb;
+  }
   if (reflection) {
     rgb = mix(0.85*light+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
   } else if (!slide) {
     let measured = (log(max(clear,vec3f(1e-37)))-log(light))*0.43429448;
-    let net = mix(vec3f(dot(measured,vec3f(1.0/3.0))),measured,cfg[787].z);
-    // Technical inversion, fixed density slope and printer grey.
+    // Technical inversion, fixed density slope and printer grey. The
+    // scanner's film term (cfg 1004) centres each channel on the stock's
+    // own grey card; the opponent mix then acts about that grey.
     let grey = select(vec3f(.59),vec3f(.70),cfg[10].y>0.0);
+    let centre = select(grey,cfg[1004].rgb,cfg[1004].w>0.0 && cfg[1004].w<1.5);
+    let rel = measured-centre;
+    let net = mix(vec3f(dot(rel,vec3f(1.0/3.0))),rel,cfg[787].z)+grey;
     let black = select(vec3f(0),exp(-6.447238*grey),cfg[787].w>0.);
     rgb = printRatio(6.447238*(net-grey),black,4.555556);
     if (cfg[335].w>0.0) {

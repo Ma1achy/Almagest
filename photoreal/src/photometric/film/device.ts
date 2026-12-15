@@ -8,7 +8,21 @@ import documents from '../../../data/devices/film.json';
 export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
   | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>
   | `rig:${string}`;
-export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & {hdIlluminant?:string; base?: {mm:number;index:number}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & {hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
+  // Scanner film term and chroma response; Cineon black for ECN-2.
+  scan?: {opponent?: number; balance?: boolean; cineon?: boolean};
+  // Dye-image monochrome (XP2): grain follows dye clouds, not silver.
+  chromogenic?: boolean;
+  // DIR-coupler interimage: k[i][j] is the inhibition of layer i by
+  // development in layer j (density per density). Neutral exposures are
+  // unchanged, so datasheet (neutral) curves remain exact.
+  interimage?: {k: number[][]; source?: string};
+  // Support-return lobes and pressure-plate share (see defaultLobes).
+  // emulsion: fraction of each layer's exposure carried diffusely to the
+  // base and re-absorbed by that layer on return (unbacked); backingOD:
+  // anti-halation density crossed twice. With both, the return is
+  // derived from the base index instead of params.halo.
+  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 export type Hardware = typeof hardware[number];
 export type Stage = {kind:string; part:string};
 export type FilmDocument = {id:string; version:number; stages:Stage[]};
@@ -152,6 +166,18 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
   // lobe on the IR record which cannot reach the film in this camera.
   if (stock.hdIlluminant === 'daylight+W12') norm = sky;
   return {weights: weights.map(w => w/norm), restUm: moment/sum, transmission:sky/norm};
+}
+
+// Diffuse light in a base of index n: all of it beyond the critical angle
+// (1 - 1/n² of a Lambertian flux) is totally internally reflected at the
+// back surface; the escaping 1/n² is Fresnel-reflected at normal
+// incidence (R ≈ 4 %). Rem-jet or AH dye is crossed twice.
+export function haloReturn(stock: Medium) {
+  const h = stock.halation;
+  if (!h?.emulsion || !stock.base) return stock.params.halo;
+  const n = stock.base.index, fresnel = ((n-1)/(n+1))**2;
+  const trapped = 1-(1-fresnel)/(n*n);
+  return h.emulsion.map((e,c)=>e*trapped*10**(-2*(h.backingOD?.[c] ?? 0)));
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {

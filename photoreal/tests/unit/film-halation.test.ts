@@ -1,0 +1,58 @@
+import {it, expect} from 'vitest';
+import {filmDevice, haloReturn, type FilmId} from '../../src/photometric/film/device';
+import {filmParameters} from '../../src/photometric/film/parameters';
+
+// Forward fit of CineStill 800T against isolated clipped sources in 66
+// night scans (tools/film/halo.py on scans and on bench --halation discs
+// with matched core size; numbers in media.json halation.source). Real red
+// excess (cores >= 0.1 mm) holds ~0.8 to 0.25 mm from the core edge, then
+// 0.44 at 0.35, 0.12 at 0.5 and 0.04 at 0.7 mm; beyond 0.7 mm the excess is
+// neutral lens glare, not halation.
+const frame = {id:'cinestill' as FilmId,cdPerUnit:1,skyCd:0,seconds:1/60,fNumber:2.8,
+  automatic:false,tracking:true,crop:1,frame:0};
+
+it('derives the unbacked return from total internal reflection in the base', () => {
+  const {stock} = filmDevice('cinestill');
+  const n = stock.base!.index, rf = ((n-1)/(n+1))**2;
+  const trapped = 1-(1-rf)/(n*n);
+  expect(trapped).toBeCloseTo(.5606,3);
+  const back = haloReturn(stock);
+  // Fresnel alone (the old estimate) cannot reach the measured fringe.
+  expect(back[0]!).toBeGreaterThan(4*rf);
+  expect(back[0]!).toBeCloseTo(.22,2);
+  // Most green by the core comes from core spread through the shoulder;
+  // the returned green sets the fringe hue (red-orange, not magenta) and
+  // is under a tenth of the red.
+  expect(back[1]!/back[0]!).toBeGreaterThan(.03);
+  expect(back[1]!/back[0]!).toBeLessThan(.12);
+  expect(back[2]!/back[0]!).toBeLessThan(.02);
+  expect(stock.params.halo.map((h,i)=>Math.abs(h-back[i]!)<1e-3*back[0]!)).toEqual([true,true,true]);
+});
+
+it('puts the halo energy where the measured fringe is', () => {
+  const data = filmParameters(frame,64,64);
+  const critical = data[8*4+3]!;          // µm
+  expect(critical/1000).toBeCloseTo(.232,2);
+  // Energy-weighted mean outer radius of the lobes, in mm on film.
+  let w = 0, r = 0, inside = 0, far = 0;
+  for (let i=0;i<5;i++) {
+    const [weight,outer,inner] = [0,1,2].map(k=>data[(1008+i)*4+k]!) as [number,number,number];
+    const mid = critical*outer*(1+inner)/2/1000;
+    w += weight; r += weight*mid;
+    if (outer*critical/1000<.25) inside += weight;
+    if (inner*outer*critical/1000>.5) far += weight;
+  }
+  expect(w).toBeCloseTo(1,3);
+  expect(r/w).toBeGreaterThan(.25);
+  expect(r/w).toBeLessThan(.4);
+  // Little energy inside the critical ring, and little beyond 0.5 mm.
+  expect(inside).toBeLessThan(.06);
+  expect(far).toBeLessThan(.05);
+});
+
+it('keeps backed stocks far below the unbacked return', () => {
+  const unbacked = haloReturn(filmDevice('cinestill').stock)[0]!;
+  for (const id of ['portra','ektar','portra_800','vision3_500t_remjet','gold_200'] as FilmId[]) {
+    expect(haloReturn(filmDevice(id).stock)[0]!).toBeLessThan(unbacked/50);
+  }
+});
