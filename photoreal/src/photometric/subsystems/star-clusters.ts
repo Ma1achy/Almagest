@@ -17,6 +17,7 @@ import {
 } from './galaxy-field';
 import { maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
 import { invSoftplusF32, type SplatBufferWriter } from './writer';
+import { kingTidalPerSigma, sampleKingRadius } from './cluster-king';
 
 // ISM interface. The molecular rank supplies kpc and radians and sigma
 // supplies H2 in solar masses per pc². Legacy fields only supply sigma.
@@ -35,9 +36,15 @@ export function associationClock(seed: number, index: number, timeMyr: number) {
   return { generation, ageMyr, weight: active / (1 + (ageMyr / 9) ** 1.25) };
 }
 
-/** Point-star members drawn per young cluster: its brightest stars. */
-export const OB_MEMBERS = 6;
-const MEMBER_SEED_BASE = 1 << 22;
+/** Most member stars drawn per cluster: its brightest stars. */
+export const CLUSTER_MEMBERS = 16;
+/** Faintest member drawn, 1e-5 x 1e6 Lsun (10 Lsun in R, near A0 V). */
+export const MEMBER_FLOOR_1E6_LSUN = 1e-5;
+export const MEMBER_SEED_BASE = 1 << 22;
+/** Globular-cluster members follow the young ones in seed space. */
+export const GC_MEMBER_SEED_BASE = MEMBER_SEED_BASE + (1 << 20);
+/** King concentrations log10(r_t / r_c): loose associations, young massive clusters, globulars. */
+const C_ASSOCIATION = 0.5, C_YOUNG = 1.0, C_GLOBULAR = 1.5;
 
 /**
  * Expected luminosities of a young cluster's brightest stars, ranked.
@@ -46,18 +53,83 @@ const MEMBER_SEED_BASE = 1 << 22;
  * population spans four decades below the brightest star alive at this
  * age, the j-th brightest has L_j = 1 / (j / A + 1 / Lmax) with
  * A = L / ln(1e4): a small group is dominated by a few stars, a massive
- * cluster saturates at many stars near Lmax. The rest stays diffuse.
+ * cluster saturates at many stars near Lmax. Members fade out smoothly
+ * through the drawing floor, so none pops as the cluster evolves; the
+ * light below them and beyond the member cap is unresolved.
  */
-export function clusterMemberLuminosities(lum1e6LsunR: number, logAgeYr: number, out = new Float64Array(OB_MEMBERS)) {
+export function clusterMemberLuminosities(lum1e6LsunR: number, logAgeYr: number, out = new Float64Array(CLUSTER_MEMBERS)) {
   const a = lum1e6LsunR / Math.log(1e4);
   const top = maxPhysicalStarLum1e6LsunR(logAgeYr);
-  for (let j = 0; j < OB_MEMBERS; j++) out[j] = a > 0 ? 1 / ((j + 1) / a + 1 / top) : 0;
+  for (let j = 0; j < out.length; j++) {
+    const l = a > 0 ? 1 / ((j + 1) / a + 1 / top) : 0;
+    const faded = l * smoothstep01(.25 * MEMBER_FLOOR_1E6_LSUN, MEMBER_FLOOR_1E6_LSUN, l);
+    // The writer cannot store less than 0.01 Lsun; keep that in the remainder.
+    out[j] = faded >= 1e-8 ? faded : 0;
+  }
   return out;
+}
+
+interface ClusterFrame {
+  x: number; y: number; z: number;
+  /** Record axes: half-light-matched Gaussian sigmas. */
+  ax: number; ay: number; az: number;
+  q: readonly [number, number, number, number];
+  logAge: number; logZ: number; c: number;
+}
+
+/**
+ * Members as point stars at King radii, drawn once per cluster: the same
+ * stars at every distance and every frame. Whether one shows as a separate
+ * star is decided by the observation (PSF, crowding and the limiting
+ * magnitude), not here. Returns the member light the writer could not take.
+ */
+function emitMembers(
+  writer: SplatBufferWriter, seed: number, streamId: number, lum: Float64Array,
+  f: ClusterFrame, seedBase: number, component: number,
+): number {
+  const kt = kingTidalPerSigma(f.c);
+  const [qx, qy, qz, qw] = f.q;
+  let lost = 0;
+  // Every slot is a persistent star; a faded one carries no light.
+  for (let j = 0; j < lum.length; j++) {
+    const l = lum[j]!;
+    const r = kt * sampleKingRadius(f.c, randF32(seed, STREAM_PHOTO_KNOTS, streamId, 20 + 3 * j));
+    const cosT = 2 * randF32(seed, STREAM_PHOTO_KNOTS, streamId, 21 + 3 * j) - 1;
+    const ph = 2 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, streamId, 22 + 3 * j);
+    const sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));
+    const vx = r * sinT * Math.cos(ph) * f.ax, vy = r * sinT * Math.sin(ph) * f.ay, vz = r * cosT * f.az;
+    // Rotate the record frame to the scene: v + 2w(q x v) + 2 q x (q x v).
+    const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx);
+    const index = writer.emit({
+      x: f.x + vx + qw * tx + (qy * tz - qz * ty),
+      y: f.y + vy + qw * ty + (qz * tx - qx * tz),
+      z: f.z + vz + qw * tz + (qx * ty - qy * tx),
+      sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1,
+      lum1e6Lsun: l,
+      u0: f.logAge,
+      u1: f.logZ,
+      tauV0: 0,
+      microDetail: 0,
+      dustOrNeb: 0,
+      clsId: 1,
+      component,
+      archetype: SplatArchetype.POINT_STAR,
+      seedId: seedBase + j,
+    });
+    if (index < 0) lost += l;
+    else if (l < 1e-8) writer.buf[index * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] = -30;
+  }
+  return lost;
+}
+
+/** A full writer returns member light to the cluster's unresolved record. */
+function restoreLost(writer: SplatBufferWriter, macro: number, unresolved: number) {
+  writer.buf[macro * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] = unresolved <= 1e-9 ? -22 : invSoftplusF32(unresolved);
 }
 
 let obScratchCap = 0;
 let obF32 = new Float32Array(0);
-const OB_STRIDE = 13;
+const OB_STRIDE = 14;
 
 function ensureObScratch(n: number): Float32Array {
   if (n > obScratchCap) {
@@ -233,6 +305,7 @@ export function emitStarClustersSubsystem(
       const rScale =
         Math.max(p.bulgeSize * (1.0 + 0.38 * ctx.wEllip), 0.08) * (1.0 + 0.35 * Math.min(gcStr, 1.0));
 
+      const memberLum = new Float64Array(CLUSTER_MEMBERS);
       let gcWActiveSum = 0.0;
       const gcRecs = new Float32Array(nGcActive * 6);
 
@@ -299,7 +372,11 @@ export function emitStarClustersSubsystem(
           });
         }
 
-        writer.emit({
+        // The brightest giants are point stars; the record keeps the rest.
+        clusterMemberLuminosities(exact ? 0 : lum, 10.06, memberLum);
+        let resolved = 0;
+        for (let j = 0; j < CLUSTER_MEMBERS; j++) resolved += memberLum[j]!;
+        const macro = writer.emit({
           x: wx,
           y: wy,
           z: wz,
@@ -310,17 +387,24 @@ export function emitStarClustersSubsystem(
           qy: 0,
           qz: 0,
           qw: 1,
-          lum1e6Lsun: lum,
+          lum1e6Lsun: lum - resolved,
           u0: 10.06,
           u1: logZ,
           tauV0: 0,
-          microDetail: 0.7,
+          // King concentration of the unresolved remainder.
+          microDetail: C_GLOBULAR,
           dustOrNeb: 0,
           clsId: 0,
           component: SplatComponent.HALO,
           archetype: SplatArchetype.STAR_CLUSTER,
           seedId: 70000 + i,
         });
+        if (macro >= 0 && !exact) {
+          const lost = emitMembers(writer, seed, 30000 + i, memberLum,
+            { x: wx, y: wy, z: wz, ax: sz, ay: sz, az: sz, q: [0, 0, 0, 1], logAge: 10.06, logZ, c: C_GLOBULAR },
+            GC_MEMBER_SEED_BASE + i * CLUSTER_MEMBERS, SplatComponent.HALO);
+          if (lost > 0) restoreLost(writer, macro, lum - resolved + lost);
+        }
       }
     }
   }
@@ -593,11 +677,12 @@ export function emitStarClustersSubsystem(
         scratch[o + 10] = qOb[1];
         scratch[o + 11] = qOb[2];
         scratch[o + 12] = qOb[3];
+        scratch[o + 13] = i % 5 === 0 ? C_YOUNG : C_ASSOCIATION;
       }
     }
 
     const denomOb = Math.max(wMaxSum, 1e-12);
-    const memberLum = new Float64Array(OB_MEMBERS);
+    const memberLum = new Float64Array(CLUSTER_MEMBERS);
     const members: { macro: number; lum: number; i: number; members: number }[] = [];
     for (let i = 0; i < nObActive; i++) {
       const o = i * OB_STRIDE;
@@ -615,10 +700,10 @@ export function emitStarClustersSubsystem(
 
       // The brightest members are separate point stars. The macro
       // record keeps the unresolved remainder, so the total is unchanged.
-      // An exact budget partitions the splat count, so it keeps them diffuse.
+      // An exact budget partitions the splat count, so all stays unresolved.
       clusterMemberLuminosities(exact ? 0 : Math.max(lum, 0), rAge, memberLum);
       let resolved = 0;
-      for (let j = 0; j < OB_MEMBERS; j++) resolved += memberLum[j]!;
+      for (let j = 0; j < CLUSTER_MEMBERS; j++) resolved += memberLum[j]!;
       const macroIndex = writer.emit({
         x: rx,
         y: ry,
@@ -634,7 +719,8 @@ export function emitStarClustersSubsystem(
         u0: rAge,
         u1: rLogZ,
         tauV0: 0,
-        microDetail: 1.05,
+        // King concentration of the unresolved remainder.
+        microDetail: scratch[o + 13]!,
         // Gas hosts already assign the entire recombination budget to H II and DIG.
         dustOrNeb: ctx.gas ? 0 : .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
         clsId: 1,
@@ -656,7 +742,7 @@ export function emitStarClustersSubsystem(
           ...(macroIndex >= 0 ? { macroRootSlot: macroIndex } : {}),
         });
       }
-      if (macroIndex >= 0 && resolved > 0) members.push({ macro: macroIndex, lum, i, members: resolved });
+      if (macroIndex >= 0 && !exact) members.push({ macro: macroIndex, lum, i, members: resolved });
       if (donorCapture && macroIndex >= 0) {
         donorCapture.records.push({
           id: { family: 'ob-root', sceneRevision: donorCapture.sceneRevision, modelSeed: seed, candidateIndex: i,
@@ -670,50 +756,17 @@ export function emitStarClustersSubsystem(
       }
     }
 
-    // Members follow the association's own extent and orientation, drawn
-    // once per rank: the same stars at every distance and every frame.
-    // Whether one shows as a separate star is decided by the observation
-    // (PSF, crowding and the limiting magnitude), not here.
     for (const m of members) {
       const o = m.i * OB_STRIDE;
-      const rx = scratch[o]!, ry = scratch[o + 1]!, rz = scratch[o + 2]!;
       const rSz = scratch[o + 3]!;
-      const ax = rSz * scratch[o + 8]!, ay = rSz, az = Math.min(rSz * 0.96, 0.025);
-      const qz = scratch[o + 11]!, qw = scratch[o + 12]!;
-      // The record frame is a rotation about the disc normal.
-      const cT = 1 - 2 * qz * qz, sT = 2 * qz * qw;
       clusterMemberLuminosities(m.lum, scratch[o + 5]!, memberLum);
-      let lost = 0;
-      for (let j = 0; j < OB_MEMBERS; j++) {
-        const id = 40000 + m.i;
-        const g = (k: number) => Math.max(-1.6, Math.min(1.6, boxMullerF32(
-          randF32(seed, STREAM_PHOTO_KNOTS, id, 20 + 6 * j + 2 * k),
-          randF32(seed, STREAM_PHOTO_KNOTS, id, 21 + 6 * j + 2 * k))));
-        const lx = g(0) * ax, ly = g(1) * ay, lz = g(2) * az;
-        // Below the writer's floor (0.01 Lsun) a member stays diffuse.
-        const index = memberLum[j]! < 1e-8 ? -1 : writer.emit({
-          x: rx + cT * lx - sT * ly,
-          y: ry + sT * lx + cT * ly,
-          z: rz + lz,
-          sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1,
-          lum1e6Lsun: memberLum[j]!,
-          u0: scratch[o + 5]!,
-          u1: scratch[o + 6]!,
-          tauV0: 0,
-          microDetail: 0,
-          dustOrNeb: 0,
-          clsId: 1,
-          component: SplatComponent.CLUMP,
-          archetype: SplatArchetype.POINT_STAR,
-          seedId: MEMBER_SEED_BASE + m.i * OB_MEMBERS + j,
-        });
-        if (index < 0) lost += memberLum[j]!;
-      }
-      // A full writer keeps the light in the cluster record.
-      if (lost > 0) {
-        const unresolved = m.lum - m.members + lost;
-        writer.buf[m.macro * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] = unresolved <= 1e-9 ? -22 : invSoftplusF32(unresolved);
-      }
+      const lost = emitMembers(writer, seed, 40000 + m.i, memberLum, {
+        x: scratch[o]!, y: scratch[o + 1]!, z: scratch[o + 2]!,
+        ax: rSz * scratch[o + 8]!, ay: rSz, az: Math.min(rSz * 0.96, 0.025),
+        q: [scratch[o + 9]!, scratch[o + 10]!, scratch[o + 11]!, scratch[o + 12]!],
+        logAge: scratch[o + 5]!, logZ: scratch[o + 6]!, c: scratch[o + 13]!,
+      }, MEMBER_SEED_BASE + m.i * CLUSTER_MEMBERS, SplatComponent.CLUMP);
+      if (lost > 0) restoreLost(writer, m.macro, m.lum - m.members + lost);
     }
   }
 }

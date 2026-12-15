@@ -169,7 +169,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let present_mode = obs.counts_pad.z;
   let is_full_scene = present_mode >= 1u;
   let is_star_like = archetype == ARCHETYPE_POINT_STAR || is_fg_star;
-
+/*gas*/  // A cluster's members are point stars. Its unresolved remainder is
+  // an emissivity field for the volume march, never a splat on screen.
+  if (is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) {
+    tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
+    return;
+  }
+/*endgas*/
   let min_s3 = MIN_SPLAT_SCALE;
   let pos = sp.pos + res.dpos_da.xyz;
 
