@@ -124,6 +124,7 @@ test('film camera bag swaps stages, searches, explains and round-trips',async({p
 
 test('film camera bag settings change the image and survive a permalink',async({page,isMobile})=>{
   test.setTimeout(180000);
+  if (isMobile) await page.setViewportSize({width:390,height:844});
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   const tap=async(locator:ReturnType<Page['locator']>)=>isMobile ? locator.tap() : locator.click();
@@ -135,7 +136,9 @@ test('film camera bag settings change the image and survive a permalink',async({
     await input.press('Enter');
   };
   const shot=async(name:string)=>{
-    if (process.env.FILM_SHOTS) await page.screenshot({path:process.env.FILM_SHOTS+'/'+name+(isMobile?'-iphone-webkit':'-desktop')+'.png'});
+    if (!process.env.FILM_SHOTS) return;
+    await page.locator('.panel-scroll').evaluate(panel=>panel.scrollTop=panel.scrollHeight);
+    await page.screenshot({scale:'css',path:process.env.FILM_SHOTS+'/'+name+(isMobile?'-iphone-webkit':'-desktop')+'.png'});
   };
   // Read a fresh drawable before WebGPU releases it at presentation.
   const image=()=>page.evaluate(async()=>{
