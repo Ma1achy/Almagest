@@ -268,12 +268,12 @@ try {
         const iso = stock.params.iso;
         result.sources = {pitchUm: pitch, W, H, renders: []};
         for (const s of [.25, .5, 1]) for (const ev of [-6, -3, 0, 3, 6]) {
-          for (const scene of [...S.scenes(s), ...S.dayScenes(s)].filter(x => !sceneOnly || sceneOnly.includes(x.name))) {
+          for (const scene of [...S.scenes(s, id, ev), ...S.dayScenes(s)].filter(x => !sceneOnly || sceneOnly.includes(x.name))) {
             const Lmid = scene.day ? 12.5*256/2 : 12.5*4*30/iso;
-            sb.data.set(S.paint(scene, W, H, pitch, spd => integrate1(spd).map(x => x*2**ev), gain*grey/Lmid));
+            sb.data.set(S.paint(scene, W, H, pitch, integrate1, gain*grey/Lmid*(scene.day ? 2**ev : 1)));
             const name = `src-${id}-${scene.name}-s${s}-e${ev}`;
             await sb.run({id, fNumber, crop}, 'scan', name);
-            result.sources.renders.push({name, type: scene.type, scale: s, ev, LmidCd: Lmid});
+            result.sources.renders.push({name, type: scene.type, scale: s, ev, sourceEV: scene.sourceEV ?? ev, LmidCd: Lmid});
           }
         }
       }

@@ -77,7 +77,20 @@ const test = {ellipse: inEllipse, rect: inRect, seg: inSeg};
 // ordered list of opaque items. `s` scales object size (distance), `L` the
 // source luminance (cd/m²).
 const lamp = (spd, L) => ({spd, L});
-export function scenes(s = 1) {
+// Effective radiance offsets for the 800T bench only. Match the area of
+// the central clipped component (any channel >= 245) to the median scan
+// diameter, refining the -6..+6 EV sweep in 0.1 stop steps. These include
+// unknown camera exposure. Keep the physical lamp library unchanged.
+// Scale 1: green 342 µm, red 182, HPS 249, tungsten 199, pink neon 223.
+// Scale .5: fluorescent 246, white points 132, tail 211. Window .25: 142.
+// The fixed lunar disc cannot match the lone 135 µm crop by radiance.
+const sourceStops800T = {
+  traffic_green: 1.2, traffic_red: -3, sodium_hps: -3.5, bulb_tungsten: .1,
+  fluorescent: -2.7, led_street_cool: -4.6, led_street_warm: -4.4,
+  neon_other: 2.2, window_warm: .7, tail_light: -.4,
+};
+
+export function scenes(s = 1, stock, ev = 0) {
   const pole = (x, top) => ({shape: 'rect', p: [x-20*s, top, x+20*s, 1e9], spd: 'sodium_hps', L: .4});
   const streetLamp = (spd, L, rx, ry, name) => ({name, type: name, bg: {spd: 'sky_night', L: .05, ground: {spd: spd, L: 1.5}},
     items: [pole(-700*s, -60*s), {shape: 'rect', p: [-700*s, -110*s, 0, -60*s], spd: spd, L: .4},
@@ -109,7 +122,7 @@ export function scenes(s = 1) {
       {shape: 'rect', p: [-300*s, -450*s, 300*s, 450*s], ...lamp(spd, L)},
       {shape: 'rect', p: [-12*s, -450*s, 12*s, 450*s], spd: 'tungsten', L: .8},
       {shape: 'rect', p: [-300*s, -10*s, 300*s, 10*s], spd: 'tungsten', L: .3}]});
-  return [
+  const night = [
     streetLamp('sodium_hps', 5e4, 160, 60, 'sodium_hps'),
     streetLamp('sodium_lps', 7.5e4, 220, 50, 'sodium_lps'),
     streetLamp('led_3000', 5e4, 170, 45, 'led_street_warm'),
@@ -134,6 +147,15 @@ export function scenes(s = 1) {
       items: [{shape: 'seg', p: [-1e9, -300*s, 1e9, -300*s, 6*s], spd: 'tungsten', L: .1},
         {shape: 'ellipse', p: [0, 0, 45*s, 60*s], spd: 'tungsten', L: 3e4}]},
   ];
+  // Vary only emitting surfaces. The background and unlit signals
+  // must not brighten with the source or they clip into the same disc.
+  for (const scene of night) {
+    const offset = stock === 'cinestill' ? sourceStops800T[scene.name] ?? 0 : 0;
+    const peak = Math.max(...scene.items.map(item => item.L));
+    for (const item of scene.items) if (item.L === peak) item.L *= 2**(ev+offset);
+    scene.sourceEV = ev+offset;
+  }
+  return night;
 }
 
 // Daylight: sky behind dark branches and leaves, and a specular sun glint.
