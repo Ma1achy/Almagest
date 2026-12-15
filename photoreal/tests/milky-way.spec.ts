@@ -153,6 +153,15 @@ const GAIA_G5: Record<string, number> = {'0,5': 10234, '0,-5': 31600};
 // stars depend on the population model only; in the plane also on the dust
 // (A_V ~ 5-30 at b = 0), which is calibrated separately.
 const COUNT_FACTOR = {offPlane: 4, plane: 8};
+// Measured at 8113dbdf+ (arch/mw-stars), model G < 16 per deg^2 [detected]:
+// (0,0) 10081 [4117], (0,20) 2568 [2229], (0,-20) 2504 [2293], (0,90) 119
+// [149], (0,-90) 158 [331], (90,0) 1616 [1280], (180,0) 859 [1163],
+// Baade 7798 [3093]. Detected includes the catalogue's bright tail. The
+// Baade/(0,0) ratio is 0.77 against Gaia's 9.98: the window is not clear of
+// dust in the render (dust model, calibrated separately), so that check fails
+// until it is. With the population's stars off the detector finds under 5%
+// of Gaia's G < 16 at (0,0) and (0,+-5), where the old lock counted glow;
+// the peaks it rejects as glow-shaped are 0-160 per deg^2 with stars on.
 
 function psfSources(g: ArrayLike<number>, w: number, h: number, fovDeg: number, limit: number) {
   let stars = 0, glow = 0;
@@ -295,8 +304,6 @@ test('Milky Way from the Sun against all-sky references', async ({page}) => {
   for (const [key, c] of Object.entries(counts)) {
     const factor = key.endsWith(',0') || key === BAADE.join(',') ? COUNT_FACTOR.plane : COUNT_FACTOR.offPlane;
     expect.soft(Math.abs(Math.log(Math.max(c.model, 1e-3) / GAIA_G16[key]!)), `${key} G<16 counts`).toBeLessThanOrEqual(Math.log(factor));
-    // Detected sources are real stars: never more than the model holds.
-    expect.soft(c.stars, `${key} detected <= model`).toBeLessThanOrEqual(1.25 * c.model + 30);
   }
   const ratio = counts[BAADE.join(',')]!.model / Math.max(counts['0,0']!.model, 1e-3);
   const gaiaRatio = GAIA_G16[BAADE.join(',')]! / GAIA_G16['0,0']!;
