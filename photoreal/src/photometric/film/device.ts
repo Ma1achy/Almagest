@@ -7,7 +7,15 @@ import documents from '../../../data/devices/film.json';
 
 export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
   | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>;
-export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & {hdIlluminant?:string; base?: {mm:number;index:number}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & {hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
+  // Scanner film term and chroma response; Cineon black for ECN-2.
+  scan?: {opponent?: number; balance?: boolean; cineon?: boolean};
+  // Dye-image monochrome (XP2): grain follows dye clouds, not silver.
+  chromogenic?: boolean;
+  // DIR-coupler interimage: k[i][j] is the inhibition of layer i by
+  // development in layer j (density per density). Neutral exposures are
+  // unchanged, so datasheet (neutral) curves remain exact.
+  interimage?: {k: number[][]; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 type Hardware = typeof hardware[number];
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
   | 'PhotonExposure' | 'Density' | 'ColourLinear' | 'DisplayEncoded';

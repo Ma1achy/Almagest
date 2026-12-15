@@ -625,6 +625,9 @@ export class RenderResources {
     });
   }
 
+  // Detector exposure seed of the latest frame. Film may reuse it so a
+  // live, moving view draws new grain per exposure like cine film.
+  private exposureSeed = 0;
   constructor(canvas: HTMLCanvasElement, hierarchy: FourArySplatHierarchy,
     private readonly owner: GpuContext,
     private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number},
@@ -1624,6 +1627,7 @@ export class RenderResources {
     const frame = obs.detectorFrame ?? (obs.freezeDetectorNoise ? this.catalogue.detectorFrame
       : exposureSeed(camera, effCamCfg, bands));
     if (obs.presentMode === 1) this.catalogue.detectorFrame = frame;
+    this.exposureSeed = frame;
     detectorUniforms(co, effCamCfg, obs, camera, params, bands, frame);
     co[34] = !program && !co[42] && obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' &&
       SURVEY_PRESETS[obs.surveyPreset].stretch === 'sdss_rgb' ? 1 : 0;
@@ -2342,7 +2346,7 @@ export class RenderResources {
         program: obs.filmProgram, index: obs.filmIndex, metering: obs.filmMeter,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
-        crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed,
+        crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed, exposure: obs.filmExposureIndex ?? (obs.filmGrainPerExposure ? this.exposureSeed : 0),
       });
     } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector

@@ -14,6 +14,30 @@ const aliases: Record<string,keyof typeof spectra> = {
   purple:'gold_200',metropolis:'gold_200',turquoise:'gold_200'
 };
 
+// Scanner film term. A lab scanner is set up per emulsion so that a grey
+// card exposed at box speed under the stock's rated illuminant prints
+// grey. Return the reader's net density of that card in each channel.
+export function scanGrey(stock:Medium) {
+  const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
+  const rows = spectra[name];
+  if (!rows) return undefined;
+  const x = Math.log10(8.125/stock.params.iso);
+  const dyes = [1,2,3].map(c=>sample(stock.hd,x,c)-sample(stock.hd,-5,c));
+  const clear=[0,0,0], signal=[0,0,0];
+  const k14 = name==='kodachrome_64';
+  rows.forEach((row,i)=>{
+    const [r,g,b,base,...weights] = row;
+    const support = name==='unmasked'
+      ? sample([[450,stock.hd[0]![3]!],[540,stock.hd[0]![2]!],[650,stock.hd[0]![1]!]],400+10*i)
+      : base!;
+    const cyan = k14 ? g!/rows[25]![1]! : r!;
+    const magenta = k14 ? r!/rows[14]![0]! : g!;
+    const d = support+cyan*dyes[0]!+magenta*dyes[1]!+b!*dyes[2]!;
+    weights.forEach((w,k)=>{ clear[k]! += w*10**-support; signal[k]! += w*10**-d; });
+  });
+  return clear.map((c,k)=>Math.log10(c/signal[k]!));
+}
+
 export function configureReader(data:Float32Array, stock:Medium, print:boolean) {
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];

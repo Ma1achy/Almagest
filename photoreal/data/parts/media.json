@@ -1,6 +1,7 @@
 [
   {
     "id": "portra",
+    "scan": {"opponent": 0.8, "source": "Effective interimage + scanner opponent response, A/B chroma fit to Precision Camera Portra chart scans (previously hard-coded in parameters.ts)."},
     "kind": "medium",
     "impl": "photochemical_negative",
     "version": 1,
@@ -957,6 +958,7 @@
   },
   {
     "id": "ektar",
+    "scan": {"opponent": 0.93, "source": "Effective interimage + scanner opponent response, A/B chroma fit to NCPS Ektar chart scans (previously hard-coded in parameters.ts)."},
     "kind": "medium",
     "impl": "photochemical_negative",
     "version": 1,
@@ -2173,6 +2175,7 @@
       ]
     ],
     "base": {
+      "backing": "none",
       "mm": 0.127,
       "index": 1.48,
       "material": "acetate",

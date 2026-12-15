@@ -416,6 +416,18 @@ fn develop(x: vec3f,p: vec2i) -> vec3f {
   for (var k=0; k<3; k++) {
     let i = min(255,i32(x[k]));
     d[k] = mix(cfg[16+i][k],cfg[17+i][k],x[k]-f32(i));
+    // Interimage (DIR) term. Layer k is inhibited by development in its
+    // neighbours. The datasheet curves already include the inhibition a
+    // neutral exposure produces, so correct only by how much less (or
+    // more) each neighbour developed than it would at this layer's dose.
+    if (cfg[1000].w>0.0) {
+      for (var j=0; j<3; j++) {
+        let own = mix(cfg[16+i][j],cfg[17+i][j],x[k]-f32(i));
+        let m = min(255,i32(x[j]));
+        let actual = mix(cfg[16+m][j],cfg[17+m][j],x[j]-f32(m));
+        d[k] += cfg[1000+k][j]*(own-actual);
+      }
+    }
     let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0 || cfg[14].x>0.0);
     let a = clamp(net*64.0,0.0,127.999);
     let j = i32(a);
@@ -583,9 +595,13 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     rgb = mix(0.85*light+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
   } else if (!slide) {
     let measured = (log(max(clear,vec3f(1e-37)))-log(light))*0.43429448;
-    let net = mix(vec3f(dot(measured,vec3f(1.0/3.0))),measured,cfg[787].z);
-    // Technical inversion, fixed density slope and printer grey.
+    // Technical inversion, fixed density slope and printer grey. The
+    // scanner's film term (cfg 1004) centres each channel on the stock's
+    // own grey card; the opponent mix then acts about that grey.
     let grey = select(vec3f(.59),vec3f(.70),cfg[10].y>0.0);
+    let centre = select(grey,cfg[1004].rgb,cfg[1004].w>0.0);
+    let rel = measured-centre;
+    let net = mix(vec3f(dot(rel,vec3f(1.0/3.0))),rel,cfg[787].z)+grey;
     let black = select(vec3f(0),exp(-6.447238*grey),cfg[787].w>0.);
     rgb = printRatio(6.447238*(net-grey),black,4.555556);
     if (cfg[335].w>0.0) {
