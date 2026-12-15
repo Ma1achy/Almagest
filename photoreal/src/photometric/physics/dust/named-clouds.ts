@@ -79,13 +79,17 @@ export function namedClouds(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = 
     if (!pair.dg) continue;
     // Gaussian of the same mean column as the cloud's disc: 2 pi s^2 = pi R^2.
     const s = c.radius / Math.SQRT2 / 1000 / k;
-    // On the corrugated mid-plane, scattered through the molecular layer.
+    // The molecular layer flattens the largest clouds: at most 0.9 of its rms
+    // thick (gas-dust.ts H2 sheets), the rest of the layer's variance as
+    // centroid scatter about the corrugated mid-plane.
+    const rms = verticalAt(t.vertical, c.r).H2.rms / 1000 / k;
+    const sz = Math.min(s, .9 * rms), spread = Math.sqrt(Math.max(0, rms * rms - sz * sz));
     const u = Math.max(1e-9, random(seed, i, 11));
-    const dz = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random(seed, i, 12)) * verticalAt(t.vertical, c.r).H2.rms / 1000 / k;
+    const dz = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random(seed, i, 12)) * spread;
     const x = c.r * Math.cos(c.phi) / k, y = c.r * Math.sin(c.phi) / k;
     out.push({ centre: [x, y, evalYoungMidplaneZ(ctx, c.r / k, c.phi) + dz],
       mass: KAPPA_D * pair.dg * (1 - t.ep) * c.mass / (1e6 * k * k),
-      axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], sigma: [s, s, s], gasMsun: c.mass, rKpc: c.r, name: `GMC ${i}` });
+      axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], sigma: [s, s, sz], gasMsun: c.mass, rKpc: c.r, name: `GMC ${i}` });
   }
   if ((ctx.params.localBubble ?? 0) > 0) out.push(...localComplexes(gas, k));
   return out;

@@ -464,9 +464,9 @@ export const M106: MeasuredGalaxy = {
   hydrogenMassMsun: 5.55e9 * (7.6 / 7.31) ** 2 + 1e9 * (7.6 / 7.2) ** 2,
   dustMassMsun: 7.534e7 * M106_D2,
   metallicityGradientDexPerKpc: -0.010,
-  // Bresolin 2011 (arXiv:1101.0369), R23 tied to the Te scale by four
-  // auroral-line H II regions; Kudritzki et al. 2014 (arXiv:1311.4877)
-  // renormalise it to 7.6 Mpc: central 8.49, -0.010 dex/kpc.
+  // Bresolin 2011 (arXiv:1101.0369) eq. 2: R23 on the Pilyugin & Thuan
+  // 2005 calibration, 8.49 - 0.011 R_kpc at 7.2 Mpc, agreeing with the four
+  // auroral-line (Te) H II regions; -0.010 at 7.6 Mpc (Kudritzki+2014).
   gasOH: [8.49, -0.010],
   // HI radius at 1 Msun/pc^2 as an extent proxy (Ponomareva Table 6).
   hiExtentKpc: 35.4 / 2 * 7.6 / 7.31, warpOnsetKpc: null,
