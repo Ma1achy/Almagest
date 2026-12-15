@@ -20,17 +20,13 @@ it('derives the unbacked return from total internal reflection in the base', () 
   // Fresnel alone (the old estimate) cannot reach the measured fringe.
   expect(back[0]!).toBeGreaterThan(4*rf);
   expect(back[0]!).toBeCloseTo(.22,2);
-  // The returned green sets the fringe hue. Matched by source type
-  // (sodium, tungsten, fluorescent; bench --sources vs labelled scans),
-  // the scans need G/R near .18: .08 left sodium and tungsten fringes
-  // 10-15 degrees too red and the tungsten fringe G = B (crimson), .31
-  // turned fluorescent and sodium fringes yellow.
-  // Green comes from returned red (cross term), not from green: green
-  // signal halos are orange in the scans.
+  // The matched sodium, red and green signals constrain both directions.
+  // Returned green must excite red more strongly than green.
   const M = haloMatrix(stock);
   expect(M[1]![0]!/M[0]![0]!).toBeGreaterThan(.12);
   expect(M[1]![0]!/M[0]![0]!).toBeLessThan(.25);
   expect(M[1]![1]!/M[0]![0]!).toBeLessThan(.02);
+  expect(M[0]![1]!).toBeGreaterThan(4*M[1]![1]!);
   expect(M.flat().every(v=>v>=0)).toBe(true);
   expect(back[2]!/back[0]!).toBeLessThan(.02);
   expect(stock.params.halo.map((h,i)=>Math.abs(h-back[i]!)<1e-3*back[0]!)).toEqual([true,true,true]);

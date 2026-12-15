@@ -212,12 +212,11 @@ try {
       if(!background) {
         metrics.returnProfile=profile;
         metrics.returnFraction=sum/(speed*1e5);
-        // Expected share h/(1+h) of the red support return: the unbacked
-        // TIR return derived from stock data (haloReturn), not the old
-        // Fresnel-only .03 (see film-halation.test.ts and stock provenance).
-        const {haloReturn}=await import('/src/photometric/film/device.ts');
-        const h=haloReturn(filmDevice('cinestill').stock)[0];
-        metrics.expectedReturn=h/(1+h);
+        // Red row sum of (I+M)^-1 M for a neutral point. The blue
+        // record is independent, so solve the red/green block directly.
+        const {haloMatrix}=await import('/src/photometric/film/device.ts');
+        const [[a,b],[c,d]]=haloMatrix(filmDevice('cinestill').stock);
+        metrics.expectedReturn=1-(1+d-b)/((1+a)*(1+d)-b*c);
       }
       return peak;
     }

@@ -22,7 +22,7 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // base and re-absorbed by that layer on return (unbacked); backingOD:
   // anti-halation density crossed twice. With both, the return is
   // derived from the base index instead of params.halo.
-  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; cross?: number; order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; cross?: number; greenToRed?: number; order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 export type Hardware = typeof hardware[number];
 export type Stage = {kind:string; part:string};
 export type FilmDocument = {id:string; version:number; stages:Stage[]};
@@ -187,8 +187,11 @@ export function haloReturn(stock: Medium) {
 export function haloMatrix(stock: Medium) {
   const d = haloReturn(stock);
   const m = [[d[0]!,0,0],[0,d[1]!,0],[0,0,d[2]!]];
+  // Effective red response to the green band, relative to M_RR.
+  // Narrow cyan LEDs have almost no direct red-layer exposure.
+  m[0]![1] = (stock.halation?.greenToRed ?? 0)*d[0]!;
   m[1]![0] = (stock.halation?.cross ?? 0)*d[0]!;
-  if (m.flat().some(v => !(v >= 0))) throw Error('Negative halation return');
+  if (m.flat().some(v => !Number.isFinite(v) || v < 0)) throw Error('Invalid halation return');
   return m;
 }
 
