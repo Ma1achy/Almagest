@@ -50,7 +50,7 @@ def excess_lab(ex):
     return lab(np.maximum(ex*.18/Y, 0))
 
 
-def measure(path, frame_mm, maxside=3000, tiles=None):
+def measure(path, frame_mm, maxside=3000, tiles=None, emitter=None):
     im = Image.open(path).convert('RGB')
     if max(im.size) > maxside:
         im.thumbnail((maxside, maxside))
@@ -61,6 +61,14 @@ def measure(path, frame_mm, maxside=3000, tiles=None):
     lab_, n = ndi.label(sat)
     if n == 0:
         return []
+    # On the synthetic bench the emitter position is known. Avoid counting
+    # grain islands, clipped rings or the inactive traffic lights as sources.
+    if emitter is not None:
+        component = lab_[emitter]
+        if not component:
+            return []
+        sat = lab_ == component
+        lab_, n = ndi.label(sat)
     sizes = ndi.sum(sat, lab_, range(1, n+1))
     dist_all = ndi.distance_transform_edt(~sat)*mm
     boxes = ndi.find_objects(lab_)

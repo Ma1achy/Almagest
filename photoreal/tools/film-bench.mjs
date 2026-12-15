@@ -212,11 +212,15 @@ try {
       if(!background) {
         metrics.returnProfile=profile;
         metrics.returnFraction=sum/(speed*1e5);
-        // Red row sum of (I+M)^-1 M for a neutral point. The blue
-        // record is independent, so solve the red/green block directly.
-        const {haloMatrix}=await import('/src/photometric/film/device.ts');
-        const [[a,b],[c,d]]=haloMatrix(filmDevice('cinestill').stock);
-        metrics.expectedReturn=1-(1+d-b)/((1+a)*(1+d)-b*c);
+        // Integrate the projected red response over this finite square.
+        // A grazing ray can leave the 3.072 mm crop before returning.
+        const {projectKernels}=await import('/src/photometric/film/halation.ts');
+        const {out}=projectKernels(filmDevice('cinestill').stock);
+        const extent=w*pitch/2;
+        metrics.expectedReturn=out[0][3].reduce((s,m,i)=>{
+          const fraction=2*i<=extent ? 1 : Math.max(0,1-4*Math.acos(extent/(2*i))/Math.PI);
+          return s+m*fraction;
+        },0);
       }
       return peak;
     }
