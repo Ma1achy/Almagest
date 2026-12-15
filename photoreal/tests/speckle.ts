@@ -85,9 +85,30 @@ export function pixelGaussian(d: number, sigma: number) {
  * (a power law gamma<1 scales sigma by 1/sqrt(gamma)) and its toe can narrow
  * the faintest by a little; never below .8 of the PSF. */
 const WIDTHS = [.8, 1, 1.25, 1.6, 2];
+/** Coarse start of the search; the pattern search refines all three. */
 const OFFSETS = Array.from({length: 11}, (_, i) => -.5 + i * .1);
 
 interface Fit { x: number; y: number; a: number; ox: number; oy: number; s: number }
+
+/** Search lattice: offsets in .005 px within +-.6 px; widths .8-2x the PSF
+ * in 1% steps. Profiles are cached per lattice point. */
+const O_STEP = .005, O_MAX = 120, K_MAX = Math.ceil(Math.log(WIDTHS[WIDTHS.length - 1]! / WIDTHS[0]!) / Math.log(1.01));
+class Lattice {
+  private cache: (Float32Array | undefined)[] = [];
+  readonly sigma: number;
+  constructor(sigma: number) { this.sigma = sigma; }
+  width(k: number) { return this.sigma * WIDTHS[0]! * 1.01 ** k; }
+  axis(oi: number, k: number) {
+    const key = k * (2 * O_MAX + 1) + oi + O_MAX;
+    let p = this.cache[key];
+    if (!p) {
+      p = new Float32Array(2 * REACH + 1);
+      for (let j = 0; j < p.length; j++) p[j] = pixelGaussian(j - REACH - oi * O_STEP, this.width(k));
+      this.cache[key] = p;
+    }
+    return p;
+  }
+}
 
 function axis(o: number, s: number) {
   const p = new Float32Array(2 * REACH + 1);
@@ -95,45 +116,51 @@ function axis(o: number, s: number) {
   return p;
 }
 
-/** Least-squares flux for a PSF at sub-pixel offset (ox, oy) and width s;
- * returns the chi^2 reduction (dp^2/pp) and the flux. */
-function gainOf(win: Float32Array, use: Uint8Array, px: Float32Array, py: Float32Array) {
-  const side = px.length;
-  let dp = 0, pp = 0;
-  for (let v = 0; v < side; v++) for (let u = 0; u < side; u++) {
-    const k = v * side + u;
-    if (!use[k]) continue;
-    const p = px[u]! * py[v]!;
-    dp += win[k]! * p; pp += p * p;
+let fitFlux = 0;
+/** chi^2 reduction (dp^2/pp) of the least-squares flux for one PSF; the
+ * flux is left in fitFlux. */
+function gainOf(win: Float32Array, use: Float32Array, px: Float32Array, py: Float32Array) {
+  // win is zero where use is zero, so only pp needs the mask.
+  let dp = 0, pp = 0, k = 0;
+  for (let v = 0; v < 7; v++) {
+    const qy = py[v]!;
+    let rowDp = 0, rowPp = 0;
+    for (let u = 0; u < 7; u++, k++) {
+      const p = px[u]!;
+      rowDp += win[k]! * p; rowPp += use[k]! * p * p;
+    }
+    dp += rowDp * qy; pp += rowPp * qy * qy;
   }
-  return dp > 0 && pp > 0 ? [dp * dp / pp, dp / pp] as const : [-1, 0] as const;
+  if (dp <= 0 || pp <= 0) return -1;
+  fitFlux = dp / pp;
+  return dp * dp / pp;
 }
 
+const START_OFFSETS = [-100, -50, 0, 50, 100];
+const START_K = [0, Math.round(K_MAX / 2), K_MAX];
+const MOVES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
+
 /** Flux, sub-pixel position and width of one source: a coarse grid, then a
- * shrinking pattern search. */
-function fitSource(win: Float32Array, use: Uint8Array, sigma: number): Fit | undefined {
-  let best = -1, ox = 0, oy = 0, s = sigma, a = 0;
-  const lo = WIDTHS[0]! * sigma, hi = WIDTHS[WIDTHS.length - 1]! * sigma;
-  for (const f of WIDTHS) {
-    const ps = OFFSETS.map(o => axis(o, f * sigma));
-    for (let j = 0; j < OFFSETS.length; j++) for (let i = 0; i < OFFSETS.length; i++) {
-      const [g, flux] = gainOf(win, use, ps[i]!, ps[j]!);
-      if (g > best) { best = g; ox = OFFSETS[i]!; oy = OFFSETS[j]!; s = f * sigma; a = flux; }
-    }
+ * shrinking pattern search on the lattice. */
+function fitSource(win: Float32Array, use: Float32Array, L: Lattice): Fit | undefined {
+  let best = -1, ox = 0, oy = 0, k = 0, a = 0;
+  for (const k0 of START_K) for (const y0 of START_OFFSETS) for (const x0 of START_OFFSETS) {
+    const g = gainOf(win, use, L.axis(x0, k0), L.axis(y0, k0));
+    if (g > best) { best = g; ox = x0; oy = y0; k = k0; a = fitFlux; }
   }
   if (best < 0) return undefined;
-  for (const step of [.04, .02, .01, .005]) {
+  for (const step of [16, 8, 4, 2, 1]) {
     for (let moved = true, n = 0; moved && n < 8; n++) {
       moved = false;
-      for (const [dx, dy, ds] of [[step, 0, 0], [-step, 0, 0], [0, step, 0], [0, -step, 0], [0, 0, step], [0, 0, -step]] as const) {
-        const tx = Math.min(.6, Math.max(-.6, ox + dx)), ty = Math.min(.6, Math.max(-.6, oy + dy));
-        const ts = Math.min(hi, Math.max(lo, s * (1 + 2 * ds)));
-        const [g, flux] = gainOf(win, use, axis(tx, ts), axis(ty, ts));
-        if (g > best * (1 + 1e-6)) { best = g; ox = tx; oy = ty; s = ts; a = flux; moved = true; }
+      for (const [dx, dy, dk] of MOVES) {
+        const tx = Math.min(O_MAX, Math.max(-O_MAX, ox + dx * step)), ty = Math.min(O_MAX, Math.max(-O_MAX, oy + dy * step));
+        const tk = Math.min(K_MAX, Math.max(0, k + dk * step));
+        const g = gainOf(win, use, L.axis(tx, tk), L.axis(ty, tk));
+        if (g > best * (1 + 1e-6)) { best = g; ox = tx; oy = ty; k = tk; a = fitFlux; moved = true; }
       }
     }
   }
-  return {x: 0, y: 0, a, ox, oy, s};
+  return {x: 0, y: 0, a, ox: ox * O_STEP, oy: oy * O_STEP, s: L.width(k)};
 }
 
 export interface SpatialOptions {
@@ -164,8 +191,8 @@ export function psfResidual(img: Rgba, opts: SpatialOptions) {
     peaks.push(i);
   }
   peaks.sort((a, b) => d[b]! - d[a]!);
-  const side = 2 * REACH + 1, sigma = opts.sigma;
-  const win = new Float32Array(side * side), use = new Uint8Array(side * side);
+  const side = 2 * REACH + 1, lattice = new Lattice(opts.sigma);
+  const win = new Float32Array(side * side), use = new Float32Array(side * side);
   const fits: Fit[] = [];
   const model = new Float32Array(w * h);
   const apply = (f: Fit, sign: number) => {
@@ -183,9 +210,9 @@ export function psfResidual(img: Rgba, opts: SpatialOptions) {
       const inside = x >= 0 && y >= 0 && x < w && y < h;
       const j = y * w + x;
       use[k] = Number(inside && !sat[j]);
-      win[k] = inside ? d[j]! - model[j]! : 0;
+      win[k] = use[k] ? d[j]! - model[j]! : 0;
     }
-    const f = fitSource(win, use, sigma);
+    const f = fitSource(win, use, lattice);
     if (f) { f.x = px; f.y = py; }
     return f;
   };

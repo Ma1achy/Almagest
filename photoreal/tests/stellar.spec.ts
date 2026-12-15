@@ -4,7 +4,7 @@ import { starPsfSigma } from '../src/photometric/scene/star-counts';
 import { laplacianSpeckle, spatialSpeckle, SPECKLE_FRACTION, SPECKLE_RMS, temporalSpeckle } from './speckle';
 
 test('limits inside-disc speckle on the default Navigate flight', async ({page}) => {
-  test.setTimeout(180000);
+  test.setTimeout(420000); // PSF fits take seconds per frame on the CPU
   await page.goto('/?scenario=spiral');
   // The viewer can be installed while the first pipeline is compiling.
   // Animation callbacks alone do not guarantee a rendered canvas.
@@ -69,8 +69,10 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
     const plan = await page.evaluate(async () => {
       const v = window.__galaxyViewer!;
       const [t,,,iso,count] = await window.__galaxyRenderer!.readExposurePlan();
+      const {obs} = v.getState();
+      const held = {exposureProgram:obs.exposureProgram, exposureTimeSec:obs.exposureTimeSec, iso:obs.iso, stackCount:obs.stackCount};
       v.setObs({exposureProgram:'M', exposureTimeSec:t, iso, stackCount:Math.round(count)});
-      return v.getState().camera;
+      return {...v.getState().camera, held};
     });
     await settle(page);
     const a = await grab(page, width, height);
@@ -90,14 +92,18 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
     const repeat = await grab(page, width, height);
     const to = {rotation: cameraRotationMatrix(moved), focal: cameraFocalPx(moved)};
     const temporal = temporalSpeckle(a.image, b.image, from, to, repeat.image);
-    console.log({temporal: true, distance, ...temporal});
+    console.log({temporal: true, distance, ...temporal, from, to});
+    if (process.env.SPECKLE_DUMP) {
+      const fs = await import('node:fs');
+      fs.writeFileSync(`${process.env.SPECKLE_DUMP}/temporal-${distance}.json`, JSON.stringify({from, to, width, height}));
+    }
     expect.soft(temporal.rms, `temporal ${distance} rms`).toBeLessThan(SPECKLE_RMS);
     expect.soft(temporal.fraction, `temporal ${distance} fraction`).toBeLessThan(SPECKLE_FRACTION);
-    await page.evaluate(q => {
+    await page.evaluate(({q, held}) => {
       const v = window.__galaxyViewer!;
-      v.setObs({exposureProgram:'Auto'});
+      v.setObs(held);
       v.setCamera({flyQuat: q});
-    }, plan.flyQuat!);
+    }, {q: plan.flyQuat!, held: plan.held});
   }
 });
 
@@ -138,6 +144,7 @@ async function grab(page: Page, width: number, height: number) {
   if (process.env.SPECKLE_DUMP) {
     const fs = await import('node:fs');
     const name = `${process.env.SPECKLE_DUMP}/${Date.now()}-${width}x${height}.rgba`;
+    // Frames are written in capture order: fly, orbit, then t, t+1, t+1 again per stop.
     fs.writeFileSync(name, image.data);
   }
   return {image, colour: out.colour, mean: out.mean};
