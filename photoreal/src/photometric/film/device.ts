@@ -3,12 +3,29 @@ import imax from '../../../data/parts/imax.json';
 import catalogue from '../../../data/parts/catalogue.json';
 import hardware from '../../../data/parts/cameras.json';
 import media from '../../../data/parts/media.json';
+import instant from '../../../data/parts/instant.json';
 import documents from '../../../data/devices/film.json';
 
 export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
-  | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | Exclude<keyof typeof catalogue,'instax_mini'|'instax_wide'>
+  | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | keyof typeof catalogue | keyof typeof instant.stocks
   | `rig:${string}`;
-export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & {hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
+// Diffusion-transfer chemistry and print. Every instant type is data in
+// this one model (see data/parts/instant.json and data/devices/README.md).
+export interface InstantChemistry {
+  delayS: number; tauS: number[]; clearDelayS: number; clearS: number; capS: number; activation: number;
+  tempYield: number[]; tempShift?: number[]; drift?: number[]; driftS?: number;
+  opacifier: number[]; white: number[]; flare: number; residual?: number[];
+  crosstalk?: number[][]; tone?: number[]; trap?: {um: number; loss: number};
+  spread?: {streak?: number; shortfall?: number; rollerMm?: number; roller?: number; spots?: number; bubbles?: number; crystals?: number; unspread?: number[]};
+  aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number};
+  opacifierOD?: number;
+}
+// Physical print: overall size, image window and its centre offset from
+// the print centre (mm, +y down), border reflectance per frame edition,
+// border texture and the ragged reagent edge of peel-apart prints.
+export interface PrintGeometry {sizeMm: number[]; offsetMm: number[]; frames: Record<string, number[]>; texture?: number; raggedMm?: number; edge?: number[]}
+export interface PickerInfo {label?: string; maker?: string; era?: (number|null)[]; format?: string; type?: string; frame?: string; cameras?: string[]; frames?: string[]}
+export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & PickerInfo & {hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
   // Scanner film term and chroma response; Cineon black for ECN-2.
   scan?: {opponent?: number; balance?: boolean; cineon?: boolean; black?: number; source?: string};
   // Dye-image monochrome (XP2): grain follows dye clouds, not silver.
@@ -22,8 +39,10 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // base and re-absorbed by that layer on return (unbacked); backingOD:
   // anti-halation density crossed twice. With both, the return is
   // derived from the base index instead of params.halo.
-  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
-export type Hardware = typeof hardware[number];
+  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][];
+  instant?: InstantChemistry; print?: PrintGeometry};
+export interface Leak {family: string; strength: number; probability: number; idleS: number; kelvin: number; doseLuxS?: number; width?: number}
+export type Hardware = typeof hardware[number] & {label?: string; maker?: string; lens?: string};
 export type Stage = {kind:string; part:string};
 export type FilmDocument = {id:string; version:number; stages:Stage[]};
 type Port = 'SpectralRadiance' | 'FocalPlaneIrradiance' | 'FilteredIrradiance'
@@ -36,7 +55,15 @@ const ports: Record<string, [Port, Port]> = {
   display: ['ColourLinear', 'DisplayEncoded'],
 };
 
-export const library: (Medium | Hardware)[] = [...hardware, ...imaxHardware, imax.doubleX, ...media, ...Object.values(catalogue)];
+// Instant overlays add chemistry and picker metadata to the four
+// instant parts that predate instant.json, without editing those files.
+const overlay = (part: Medium): Medium => {
+  const extra = (instant.existing as Record<string,Partial<Medium>>)[part.id];
+  return extra ? {...part, ...extra, source: part.source+' '+extra.source} : part;
+};
+const instantStocks = Object.values(instant.stocks) as unknown as Medium[];
+export const library: (Medium | Hardware)[] = [...hardware, ...imaxHardware, imax.doubleX,
+  ...(media as Medium[]).map(overlay), ...(Object.values(catalogue) as Medium[]).map(overlay), ...instantStocks];
 export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = library) {
   const registry = new Map(parts.map(part => [part.id, part]));
   if (registry.size !== parts.length || doc.version !== 1) throw Error('Invalid device library');
@@ -99,20 +126,44 @@ export const presetDocuments: FilmDocument[] = [...documents, ...imaxDocuments];
 for (const doc of imaxDocuments) devices.set(doc.id,calibrate(compileDevice(doc)));
 // Shared with every later composition that loads this emulsion.
 devices.get('cinestill')!.stock.grain = catalogue.vision3_500t_remjet.grain;
-// Reuse the AE-1 document with a different cassette. Instax is a
-// reflection part without a compatible camera in this library.
+// Reuse the AE-1 document with a different cassette. Instant stocks name
+// their compatible bodies; the first is the default camera.
 export const stockOptions: Record<string,string> = {};
-for (const stock of Object.values(catalogue)) {
-  if (stock.id.startsWith('instax_')) continue;
-  const instant = stock.impl === 'instant_diffusion_transfer';
-  const doc = structuredClone(documents.find(d=>d.id === (instant ? 'instant' : 'portra'))!);
+const parts = new Map(library.map(part => [part.id, part]));
+const instantDoc = documents.find(d=>d.id === 'instant')!;
+export function cameraDocument(stockId: string): FilmDocument {
+  const stock = parts.get(stockId) as Medium;
+  const instantStock = stock.impl === 'instant_diffusion_transfer' || !!stock.instant;
+  const doc = structuredClone(instantStock ? instantDoc : documents.find(d=>d.id === 'portra')!);
   doc.id = stock.id;
   doc.stages[2]!.part = stock.id;
+  const id = stock.cameras?.[0];
+  if (id) {
+    const body = parts.get(id) as Hardware;
+    if (body.lens) doc.stages[0]!.part = body.lens;
+    doc.stages[1]!.part = body.id;
+    doc.stages[3]!.part = stock.impl === 'instant_diffusion_transfer' ? 'print' : 'scan';
+  }
+  return doc;
+}
+for (const stock of [...Object.values(catalogue) as Medium[], ...instantStocks].map(overlay)) {
+  const instantStock = stock.impl === 'instant_diffusion_transfer' || !!stock.instant;
+  const doc = cameraDocument(stock.id);
   devices.set(doc.id,compileDevice(doc));
   presetDocuments.push(doc);
   const holder = 'holder' in stock && stock.holder === 'plate';
-  const camera = holder ? '36×24 plate gate · FD 50' : instant ? 'Polaroid' : 'AE-1';
+  const body = stock.cameras?.[0] ? parts.get(stock.cameras[0]) as Hardware : undefined;
+  const camera = holder ? '36×24 plate gate · FD 50' : body?.label ?? (instantStock ? 'Polaroid' : 'AE-1');
   stockOptions[camera+' · '+stock.label+' (estimated)'] = stock.id;
+}
+
+// Area shown in the viewport: the exposed gate, the whole print, or the
+// print lying on a table with a margin around it.
+export type Presentation = 'image' | 'print' | 'table';
+export function viewExtentMm(stock: Medium, gateMm: number[], presentation: Presentation = 'image') {
+  if (presentation === 'image' || !stock.print) return gateMm;
+  const margin = presentation === 'table' ? 1.25 : 1;
+  return stock.print.sizeMm.map(v => v*margin);
 }
 
 const rig = /^rig:([\w-]+)\.([\w-]+)\.([\w-]+)\.([\w-]+)$/;
