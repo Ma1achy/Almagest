@@ -103,3 +103,18 @@ it('preserves reference dose at each speed and field endpoint',()=>{
     for(const rows of out) for(const c of [0,5,10]) expect(sum(rows[c]!)).toBeCloseTo(1,6);
   }
 });
+
+it('keeps the cached continuum neutral when adding a red line at every depth',()=>{
+  for(let speed=0;speed<3;speed++) {
+    const {levels}=stencils(stock,24,undefined,656.28,speed,true);
+    for(let f=0;f<4;f++) {
+      let flux=0,change=0;
+      for(const level of levels) for(let i=4+36*(f>>1)+16*(f%2);i<level.length;i+=72) {
+        flux+=8*level[i+12]!;
+        change+=Math.abs(level[i+12]!);
+      }
+      expect(flux).toBeCloseTo(0,6);
+      expect(change).toBeGreaterThan(0);
+    }
+  }
+});

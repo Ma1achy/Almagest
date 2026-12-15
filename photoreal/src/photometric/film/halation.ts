@@ -37,7 +37,9 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
   const table=tables['../../../data/halation/'+stock.id+'.json']!;
   let data=decoded.get(stock.id);
   if (!data) {
-    data=table.data.map(byBand=>byBand.map(row=>row.map(unpack)));
+    // A monochromatic correction only touches the adjacent bands.
+    // Leave other wavelengths and speed populations packed until used.
+    data=table.data.map(byBand=>byBand.map(()=>[]));
     // Only retain expanded paths for the last few stock switches.
     if (decoded.size>=4) decoded.delete(decoded.keys().next().value!);
     decoded.set(stock.id,data);
@@ -77,7 +79,9 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
         const column=out[f]![4*j+c]!, diagnostic=out[f]![4*j+3]!;
         band.forEach((e,i)=>{
           if (!e) return;
-          const d=rows[i]![record]!, r=rows[i]![record+count]!;
+          const packed=table.data[f]![i]!;
+          const d=rows[i]![record]??=unpack(packed[record]!);
+          const r=rows[i]![record+count]??=unpack(packed[record+count]!);
           let sum=0;
           for(let k=0;k<bins;k++) sum+=d[k]!+r[k]!;
           const scale=e/(sum*(sources ? 1 : total));
@@ -89,18 +93,24 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
       });
     }
   }
-  // Alpha contains the nebular share of the red record. Replace its
-  // continuum PSF by the line PSF without changing its integrated energy.
-  if (lineNm && !sources) {
-    const line={nm,fnu:nm.map(n=>Math.max(0,1-Math.abs(n-lineNm)))};
-    const response=projectKernels(stock,[line],undefined,speed);
-    if (response.flat[0]!>0) out.forEach((cols,f)=>{
-      for(const c of [0,3]) for(let k=0;k<bins;k++) {
+  if (lineNm && !sources) applyLine(stock,out,lineNm,speed);
+  return {out,flat};
+}
+
+// Alpha contains the nebular share of the red record. Replace its
+// continuum PSF by the line PSF without changing its integrated energy.
+function applyLine(stock:Medium,out:Float64Array[][],lineNm:number,speed:number) {
+  const nm=Array.from({length:701},(_,i)=>300+i);
+  const line={nm,fnu:nm.map(n=>Math.max(0,1-Math.abs(n-lineNm)))};
+  const response=projectKernels(stock,[line],undefined,speed);
+  if (response.flat[0]!>0) out.forEach((cols,f)=>{
+    for(const c of [0,3]) {
+      if (cols[12+c]===empty) cols[12+c]=new Float64Array(bins);
+      for(let k=0;k<bins;k++) {
         cols[12+c]![k]=response.out[f]![c]![k]!/response.flat[0]!-cols[c]![k]!;
       }
-    });
-  }
-  return {out,flat};
+    }
+  });
 }
 
 // Integrate each radial mass against separable linear pixel tents on a
@@ -185,9 +195,10 @@ export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:n
   const key=stock.id+':'+pitch+':'+lineNm+':'+speed+':'+field;
   const cached=!sources && recent.get(key);
   if (cached) return cached;
-  const {out,flat}=stock.id==='cinestill' && !sources && !lineNm ?
-    continuum(speed) : projectKernels(stock,sources,lineNm,speed);
   const layered=stock.id==='cinestill';
+  const useReference=layered && !sources;
+  const {out,flat}=useReference ? continuum(speed) : projectKernels(stock,sources,lineNm,speed);
+  if (useReference && lineNm) applyLine(stock,out,lineNm,speed);
   if (geometry?.pitch!==pitch || geometry.layered!==layered) geometry=quadrature(pitch,layered);
   // Split off the diffuse lens share at the measured flat response.
   // Ignore second-order scattering of this already diffuse 2%. Keep the
