@@ -14773,7 +14773,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/52fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/52fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 29 reference prints (lf_type52; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 400,
     "kelvin": 5500,
@@ -15066,9 +15066,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.2456,
+     1.2239,
+     1.2306
+    ],
+    "residual": [
+     0.9991,
      1.0,
-     1.02
+     0.9909
     ]
    },
    "print": {
@@ -15104,7 +15109,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/53fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/53fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 30 reference prints (lf_type53; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 800,
     "kelvin": 5500,
@@ -15397,9 +15402,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.3157,
+     1.2991,
+     1.2763
+    ],
+    "residual": [
+     0.9978,
      1.0,
-     1.02
+     0.9861
     ]
    },
    "print": {
@@ -15435,7 +15445,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 39 reference prints (lf_type54; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -15732,9 +15742,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.1977,
+     1.1992,
+     1.1945
+    ],
+    "residual": [
+     0.9976,
      1.0,
-     1.02
+     0.9898
     ]
    },
    "print": {
@@ -15770,7 +15785,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/57fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/57fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 39 reference prints (lf_type57; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 3000,
     "kelvin": 5500,
@@ -16066,9 +16081,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.1848,
+     1.1942,
+     1.1937
+    ],
+    "residual": [
+     1.0019,
      1.0,
-     1.02
+     0.9811
     ]
    },
    "print": {
@@ -16104,7 +16124,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/72fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/72fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 33 reference prints (lf_type72; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 400,
     "kelvin": 5500,
@@ -16401,9 +16421,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.3453,
+     1.3616,
+     1.343
+    ],
+    "residual": [
+     0.9988,
      1.0,
-     1.02
+     0.9815
     ]
    },
    "print": {
@@ -16439,7 +16464,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. No 58 data sheet survives: Polacolor ER curve used as an estimate. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. No 58 data sheet survives: Polacolor ER curve used as an estimate. Tone, residual tint and log H balance fitted to 20 reference prints (lf_type58; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 75,
     "kelvin": 5500,
@@ -16471,183 +16496,183 @@
     ],
     [
      -2.8154,
-     1.732,
+     1.7314,
      2.228,
      1.785
     ],
     [
      -2.7154,
-     1.723,
+     1.7225,
      2.217,
-     1.778
+     1.7783
     ],
     [
      -2.6154,
-     1.716,
+     1.7153,
      2.204,
-     1.768
+     1.7684
     ],
     [
      -2.5154,
-     1.706,
+     1.7054,
      2.192,
-     1.75
+     1.7508
     ],
     [
      -2.4154,
-     1.697,
+     1.6961,
      2.174,
-     1.736
+     1.7366
     ],
     [
      -2.3154,
-     1.683,
+     1.6821,
      2.147,
-     1.713
+     1.714
     ],
     [
      -2.2154,
-     1.67,
+     1.6683,
      2.113,
-     1.679
+     1.6805
     ],
     [
      -2.1154,
-     1.645,
+     1.6429,
      2.063,
-     1.635
+     1.6369
     ],
     [
      -2.0154,
-     1.613,
+     1.6101,
      2.0,
-     1.583
+     1.5852
     ],
     [
      -1.9154,
-     1.569,
+     1.5648,
      1.925,
-     1.522
+     1.5246
     ],
     [
      -1.8154,
-     1.506,
+     1.5009,
      1.809,
-     1.447
+     1.4502
     ],
     [
      -1.7154,
-     1.43,
+     1.4234,
      1.677,
-     1.364
+     1.3676
     ],
     [
      -1.6154,
-     1.332,
+     1.3242,
      1.548,
-     1.268
+     1.2721
     ],
     [
      -1.5154,
-     1.215,
+     1.2066,
      1.398,
-     1.172
+     1.1761
     ],
     [
      -1.4154,
-     1.09,
+     1.0805,
      1.256,
-     1.057
+     1.0619
     ],
     [
      -1.3154,
-     0.948,
+     0.9382,
      1.09,
-     0.961
+     0.9651
     ],
     [
      -1.2154,
-     0.801,
+     0.7922,
      0.937,
-     0.842
+     0.8471
     ],
     [
      -1.1154,
-     0.669,
+     0.6616,
      0.8,
-     0.748
+     0.752
     ],
     [
      -1.0154,
-     0.558,
+     0.5512,
      0.674,
-     0.659
+     0.6628
     ],
     [
      -0.9154,
-     0.456,
+     0.4504,
      0.543,
-     0.548
+     0.5528
     ],
     [
      -0.8154,
-     0.372,
+     0.3678,
      0.461,
-     0.479
+     0.482
     ],
     [
      -0.7154,
-     0.31,
+     0.3066,
      0.385,
-     0.407
+     0.4101
     ],
     [
      -0.6154,
-     0.26,
+     0.2574,
      0.322,
-     0.347
+     0.3496
     ],
     [
      -0.5154,
-     0.221,
+     0.2192,
      0.277,
-     0.295
+     0.2972
     ],
     [
      -0.4154,
-     0.194,
+     0.1925,
      0.241,
-     0.254
+     0.2558
     ],
     [
      -0.3154,
-     0.172,
+     0.1709,
      0.217,
-     0.232
+     0.2329
     ],
     [
      -0.2154,
-     0.156,
+     0.1551,
      0.195,
-     0.208
+     0.209
     ],
     [
      -0.1154,
-     0.143,
+     0.1423,
      0.177,
-     0.188
+     0.1889
     ],
     [
      -0.0154,
-     0.132,
+     0.1317,
      0.165,
-     0.176
+     0.1765
     ],
     [
      0.0846,
      0.127,
      0.157,
-     0.172
+     0.1722
     ],
     [
      1.5846,
@@ -16861,7 +16886,17 @@
      ],
      "mottle": 0.008,
      "bloom": 0.02
-    }
+    },
+    "tone": [
+     1.2221,
+     1.0679,
+     1.322
+    ],
+    "residual": [
+     1.0027,
+     1.0,
+     0.9249
+    ]
    },
    "print": {
     "sizeMm": [
@@ -16896,7 +16931,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 25 reference prints (lf_type59; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -16930,179 +16965,179 @@
      -2.8434,
      1.732,
      2.228,
-     1.785
+     1.7839
     ],
     [
      -2.7434,
-     1.723,
+     1.7243,
      2.217,
-     1.778
+     1.7765
     ],
     [
      -2.6434,
-     1.716,
+     1.717,
      2.204,
-     1.768
+     1.7652
     ],
     [
      -2.5434,
-     1.706,
+     1.7075,
      2.192,
-     1.75
+     1.7479
     ],
     [
      -2.4434,
-     1.697,
+     1.6983,
      2.174,
-     1.736
+     1.7325
     ],
     [
      -2.3434,
-     1.683,
+     1.6851,
      2.147,
-     1.713
+     1.7078
     ],
     [
      -2.2434,
-     1.67,
+     1.6719,
      2.113,
-     1.679
+     1.6723
     ],
     [
      -2.1434,
-     1.645,
+     1.6487,
      2.063,
-     1.635
+     1.627
     ],
     [
      -2.0434,
-     1.613,
+     1.6177,
      2.0,
-     1.583
+     1.5737
     ],
     [
      -1.9434,
-     1.569,
+     1.5755,
      1.925,
-     1.522
+     1.5105
     ],
     [
      -1.8434,
-     1.506,
+     1.5153,
      1.809,
-     1.447
+     1.4343
     ],
     [
      -1.7434,
-     1.43,
+     1.4412,
      1.677,
-     1.364
+     1.3493
     ],
     [
      -1.6434,
-     1.332,
+     1.3464,
      1.548,
-     1.268
+     1.2533
     ],
     [
      -1.5434,
-     1.215,
+     1.2322,
      1.398,
-     1.172
+     1.1544
     ],
     [
      -1.4434,
-     1.09,
+     1.1084,
      1.256,
-     1.057
+     1.0423
     ],
     [
      -1.3434,
-     0.948,
+     0.9689,
      1.09,
-     0.961
+     0.9428
     ],
     [
      -1.2434,
-     0.801,
+     0.8226,
      0.937,
-     0.842
+     0.8276
     ],
     [
      -1.1434,
-     0.669,
+     0.6884,
      0.8,
-     0.748
+     0.7344
     ],
     [
      -1.0434,
-     0.558,
+     0.5743,
      0.674,
-     0.659
+     0.642
     ],
     [
      -0.9434,
-     0.456,
+     0.471,
      0.543,
-     0.548
+     0.5374
     ],
     [
      -0.8434,
-     0.372,
+     0.3843,
      0.461,
-     0.479
+     0.468
     ],
     [
      -0.7434,
-     0.31,
+     0.3191,
      0.385,
-     0.407
+     0.3978
     ],
     [
      -0.6434,
-     0.26,
+     0.2674,
      0.322,
-     0.347
+     0.339
     ],
     [
      -0.5434,
-     0.221,
+     0.2267,
      0.277,
-     0.295
+     0.2887
     ],
     [
      -0.4434,
-     0.194,
+     0.198,
      0.241,
-     0.254
+     0.2506
     ],
     [
      -0.3434,
-     0.172,
+     0.1752,
      0.217,
-     0.232
+     0.2283
     ],
     [
      -0.2434,
-     0.156,
+     0.1584,
      0.195,
-     0.208
+     0.2049
     ],
     [
      -0.1434,
-     0.143,
+     0.1449,
      0.177,
-     0.188
+     0.1862
     ],
     [
      -0.0434,
-     0.132,
+     0.1336,
      0.165,
-     0.176
+     0.1754
     ],
     [
      0.0566,
-     0.127,
+     0.1277,
      0.157,
      0.172
     ],
@@ -17319,7 +17354,17 @@
      ],
      "mottle": 0.008,
      "bloom": 0.02
-    }
+    },
+    "tone": [
+     1.2168,
+     0.9872,
+     1.1154
+    ],
+    "residual": [
+     0.9303,
+     1.0,
+     0.9733
+    ]
    },
    "print": {
     "sizeMm": [
@@ -17354,7 +17399,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/t79fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/t79fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 33 reference prints (lf_type79; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -17392,177 +17437,177 @@
     ],
     [
      -2.773,
-     1.677,
+     1.6761,
      2.034,
      1.371
     ],
     [
      -2.673,
-     1.672,
+     1.6711,
      2.031,
      1.371
     ],
     [
      -2.573,
-     1.667,
+     1.6656,
      2.025,
-     1.369
+     1.3696
     ],
     [
      -2.473,
-     1.659,
+     1.6564,
      2.012,
-     1.366
+     1.3669
     ],
     [
      -2.373,
-     1.644,
+     1.641,
      1.996,
-     1.361
+     1.3626
     ],
     [
      -2.273,
-     1.627,
+     1.6221,
      1.976,
-     1.348
+     1.352
     ],
     [
      -2.173,
-     1.599,
+     1.5915,
      1.948,
-     1.336
+     1.3397
     ],
     [
      -2.073,
-     1.556,
+     1.5436,
      1.897,
-     1.31
+     1.3181
     ],
     [
      -1.973,
-     1.485,
+     1.47,
      1.82,
-     1.275
+     1.2859
     ],
     [
      -1.873,
-     1.399,
+     1.3815,
      1.733,
-     1.217
+     1.235
     ],
     [
      -1.773,
-     1.299,
+     1.2808,
      1.611,
-     1.136
+     1.1612
     ],
     [
      -1.673,
-     1.195,
+     1.1758,
      1.487,
-     1.048
+     1.0754
     ],
     [
      -1.573,
-     1.085,
+     1.0649,
      1.343,
-     0.954
+     0.9832
     ],
     [
      -1.473,
-     0.97,
+     0.95,
      1.186,
-     0.856
+     0.8865
     ],
     [
      -1.373,
-     0.856,
+     0.8343,
      1.03,
-     0.734
+     0.7719
     ],
     [
      -1.273,
-     0.732,
+     0.7133,
      0.86,
-     0.625
+     0.6589
     ],
     [
      -1.173,
-     0.625,
+     0.6075,
      0.708,
-     0.519
+     0.552
     ],
     [
      -1.073,
-     0.525,
+     0.5096,
      0.575,
-     0.438
+     0.4632
     ],
     [
      -0.973,
-     0.437,
+     0.4232,
      0.46,
-     0.365
+     0.3877
     ],
     [
      -0.873,
-     0.358,
+     0.3463,
      0.377,
-     0.301
+     0.3209
     ],
     [
      -0.773,
-     0.291,
+     0.2817,
      0.312,
-     0.261
+     0.2734
     ],
     [
      -0.673,
-     0.238,
+     0.2321,
      0.259,
-     0.214
+     0.2286
     ],
     [
      -0.573,
-     0.204,
+     0.2001,
      0.223,
-     0.184
+     0.1933
     ],
     [
      -0.473,
-     0.182,
+     0.1788,
      0.2,
-     0.17
+     0.1744
     ],
     [
      -0.373,
-     0.164,
+     0.1614,
      0.185,
-     0.152
+     0.1576
     ],
     [
      -0.273,
-     0.149,
+     0.1478,
      0.17,
-     0.142
+     0.1451
     ],
     [
      -0.173,
-     0.142,
+     0.1406,
      0.158,
-     0.129
+     0.133
     ],
     [
      -0.073,
-     0.134,
+     0.1328,
      0.151,
-     0.116
+     0.12
     ],
     [
      0.027,
      0.127,
      0.147,
-     0.109
+     0.1112
     ],
     [
      1.527,
@@ -17777,7 +17822,17 @@
      ],
      "mottle": 0.008,
      "bloom": 0.02
-    }
+    },
+    "tone": [
+     1.2366,
+     1.1085,
+     1.5388
+    ],
+    "residual": [
+     0.9777,
+     1.0,
+     0.9469
+    ]
    },
    "print": {
     "sizeMm": [
@@ -17812,7 +17867,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_type664; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -18108,9 +18163,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.3376,
+     1.3413,
+     1.2933
+    ],
+    "residual": [
+     0.9988,
      1.0,
-     1.02
+     0.9872
     ]
    },
    "print": {
@@ -18146,7 +18206,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/667fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2, 'T-87, T-667 & Viva 3000'); digitised from the vector paths of the plot (exact path coordinates, not) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/667fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2, 'T-87, T-667 & Viva 3000'); digitised from the vector paths of the plot (exact path coordinates, not) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 22 reference prints (lf_type667; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 3000,
     "kelvin": 5500,
@@ -18442,9 +18502,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.426,
+     1.4456,
+     1.4144
+    ],
+    "residual": [
+     0.9972,
      1.0,
-     1.02
+     0.9757
     ]
    },
    "print": {
@@ -18480,7 +18545,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/53fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/53fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 21 reference prints (lf_type803; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 800,
     "kelvin": 5500,
@@ -18772,9 +18837,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.2116,
+     1.2204,
+     1.2167
+    ],
+    "residual": [
+     0.9976,
      1.0,
-     1.02
+     0.9902
     ]
    },
    "print": {
@@ -18804,7 +18874,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_type804; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -19100,9 +19170,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.5624,
+     1.5937,
+     1.5653
+    ],
+    "residual": [
+     0.9938,
      1.0,
-     1.02
+     0.9846
     ]
    },
    "print": {
@@ -19132,7 +19207,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 44 reference prints (lf_p20x24_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -19166,179 +19241,179 @@
      -2.8434,
      1.732,
      2.228,
-     1.785
+     1.7847
     ],
     [
      -2.7434,
-     1.723,
+     1.7242,
      2.217,
-     1.778
+     1.7775
     ],
     [
      -2.6434,
-     1.716,
+     1.7169,
      2.204,
-     1.768
+     1.7672
     ],
     [
      -2.5434,
-     1.706,
+     1.7073,
      2.192,
-     1.75
+     1.7493
     ],
     [
      -2.4434,
-     1.697,
+     1.6982,
      2.174,
-     1.736
+     1.7349
     ],
     [
      -2.3434,
-     1.683,
+     1.6849,
      2.147,
-     1.713
+     1.7114
     ],
     [
      -2.2434,
-     1.67,
+     1.6717,
      2.113,
-     1.679
+     1.6769
     ],
     [
      -2.1434,
-     1.645,
+     1.6483,
      2.063,
-     1.635
+     1.6326
     ],
     [
      -2.0434,
-     1.613,
+     1.6173,
      2.0,
-     1.583
+     1.5801
     ],
     [
      -1.9434,
-     1.569,
+     1.5749,
      1.925,
-     1.522
+     1.5185
     ],
     [
      -1.8434,
-     1.506,
+     1.5144,
      1.809,
-     1.447
+     1.4431
     ],
     [
      -1.7434,
-     1.43,
+     1.4401,
      1.677,
-     1.364
+     1.3595
     ],
     [
      -1.6434,
-     1.332,
+     1.345,
      1.548,
-     1.268
+     1.2635
     ],
     [
      -1.5434,
-     1.215,
+     1.2306,
      1.398,
-     1.172
+     1.1666
     ],
     [
      -1.4434,
-     1.09,
+     1.1066,
      1.256,
-     1.057
+     1.0525
     ],
     [
      -1.3434,
-     0.948,
+     0.9669,
      1.09,
-     0.961
+     0.9554
     ],
     [
      -1.2434,
-     0.801,
+     0.8206,
      0.937,
-     0.842
+     0.8376
     ],
     [
      -1.1434,
-     0.669,
+     0.6866,
      0.8,
-     0.748
+     0.7438
     ],
     [
      -1.0434,
-     0.558,
+     0.5728,
      0.674,
-     0.659
+     0.6538
     ],
     [
      -0.9434,
-     0.456,
+     0.4696,
      0.543,
-     0.548
+     0.5448
     ],
     [
      -0.8434,
-     0.372,
+     0.3832,
      0.461,
-     0.479
+     0.4756
     ],
     [
      -0.7434,
-     0.31,
+     0.3182,
      0.385,
-     0.407
+     0.4042
     ],
     [
      -0.6434,
-     0.26,
+     0.2666,
      0.322,
-     0.347
+     0.3446
     ],
     [
      -0.5434,
-     0.221,
+     0.2262,
      0.277,
-     0.295
+     0.2931
     ],
     [
      -0.4434,
-     0.194,
+     0.1976,
      0.241,
-     0.254
+     0.253
     ],
     [
      -0.3434,
-     0.172,
+     0.1749,
      0.217,
-     0.232
+     0.2309
     ],
     [
      -0.2434,
-     0.156,
+     0.1581,
      0.195,
-     0.208
+     0.2071
     ],
     [
      -0.1434,
-     0.143,
+     0.1447,
      0.177,
-     0.188
+     0.1874
     ],
     [
      -0.0434,
-     0.132,
+     0.1335,
      0.165,
-     0.176
+     0.1758
     ],
     [
      0.0566,
-     0.127,
+     0.1277,
      0.157,
      0.172
     ],
@@ -19554,7 +19629,17 @@
      ],
      "mottle": 0.008,
      "bloom": 0.02
-    }
+    },
+    "tone": [
+     1.3977,
+     1.3058,
+     1.343
+    ],
+    "residual": [
+     0.9959,
+     1.0,
+     0.9735
+    ]
    },
    "print": {
     "sizeMm": [
@@ -20052,7 +20137,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_p20x24_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 400,
     "kelvin": 5500,
@@ -20348,9 +20433,14 @@
      "bloom": 0.02
     },
     "tone": [
-     0.99,
+     1.1304,
+     1.153,
+     1.1698
+    ],
+    "residual": [
+     1.0005,
      1.0,
-     1.02
+     0.9837
     ]
    },
    "print": {
@@ -20386,7 +20476,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 8 reference prints (lf_p40x80; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -20424,177 +20514,177 @@
     ],
     [
      -2.7434,
-     1.723,
+     1.7241,
      2.217,
-     1.778
+     1.7793
     ],
     [
      -2.6434,
-     1.716,
+     1.7169,
      2.204,
-     1.768
+     1.7698
     ],
     [
      -2.5434,
-     1.706,
+     1.7072,
      2.192,
-     1.75
+     1.7532
     ],
     [
      -2.4434,
-     1.697,
+     1.6981,
      2.174,
-     1.736
+     1.7385
     ],
     [
      -2.3434,
-     1.683,
+     1.6847,
      2.147,
-     1.713
+     1.7171
     ],
     [
      -2.2434,
-     1.67,
+     1.6716,
      2.113,
-     1.679
+     1.6851
     ],
     [
      -2.1434,
-     1.645,
+     1.6481,
      2.063,
-     1.635
+     1.6429
     ],
     [
      -2.0434,
-     1.613,
+     1.617,
      2.0,
-     1.583
+     1.5924
     ],
     [
      -1.9434,
-     1.569,
+     1.5745,
      1.925,
-     1.522
+     1.533
     ],
     [
      -1.8434,
-     1.506,
+     1.5138,
      1.809,
-     1.447
+     1.4605
     ],
     [
      -1.7434,
-     1.43,
+     1.4394,
      1.677,
-     1.364
+     1.3789
     ],
     [
      -1.6434,
-     1.332,
+     1.3442,
      1.548,
-     1.268
+     1.2853
     ],
     [
      -1.5434,
-     1.215,
+     1.2295,
      1.398,
-     1.172
+     1.1893
     ],
     [
      -1.4434,
-     1.09,
+     1.1055,
      1.256,
-     1.057
+     1.0777
     ],
     [
      -1.3434,
-     0.948,
+     0.9656,
      1.09,
-     0.961
+     0.9783
     ],
     [
      -1.2434,
-     0.801,
+     0.8192,
      0.937,
-     0.842
+     0.8634
     ],
     [
      -1.1434,
-     0.669,
+     0.6854,
      0.8,
-     0.748
+     0.7649
     ],
     [
      -1.0434,
-     0.558,
+     0.5718,
      0.674,
-     0.659
+     0.675
     ],
     [
      -0.9434,
-     0.456,
+     0.4686,
      0.543,
-     0.548
+     0.568
     ],
     [
      -0.8434,
-     0.372,
+     0.3824,
      0.461,
-     0.479
+     0.4914
     ],
     [
      -0.7434,
-     0.31,
+     0.3177,
      0.385,
-     0.407
+     0.42
     ],
     [
      -0.6434,
-     0.26,
+     0.2662,
      0.322,
-     0.347
+     0.3578
     ],
     [
      -0.5434,
-     0.221,
+     0.2258,
      0.277,
-     0.295
+     0.3044
     ],
     [
      -0.4434,
-     0.194,
+     0.1973,
      0.241,
-     0.254
+     0.2614
     ],
     [
      -0.3434,
-     0.172,
+     0.1747,
      0.217,
-     0.232
+     0.236
     ],
     [
      -0.2434,
-     0.156,
+     0.158,
      0.195,
-     0.208
+     0.2123
     ],
     [
      -0.1434,
-     0.143,
+     0.1446,
      0.177,
-     0.188
+     0.1916
     ],
     [
      -0.0434,
-     0.132,
+     0.1334,
      0.165,
-     0.176
+     0.1782
     ],
     [
      0.0566,
-     0.127,
+     0.1276,
      0.157,
-     0.172
+     0.1727
     ],
     [
      1.5566,
@@ -20808,7 +20898,17 @@
      ],
      "mottle": 0.008,
      "bloom": 0.02
-    }
+    },
+    "tone": [
+     1.6,
+     1.5186,
+     1.5171
+    ],
+    "residual": [
+     0.9732,
+     1.0,
+     0.9616
+    ]
    },
    "print": {
     "sizeMm": [
@@ -20843,7 +20943,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Emulsion as impossible_color_gen3 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. Impossible Color 3.0: visible ~5 min, 90 % at ~20 min, set at ~1 h; warm: yellow, cool: green shadows (reviews). Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9315 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Emulsion as impossible_color_gen3 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. Impossible Color 3.0: visible ~5 min, 90 % at ~20 min, set at ~1 h; warm: yellow, cool: green shadows (reviews). Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9315 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/. 8×10: Tone, residual tint and log H balance fitted to 28 reference prints (lf_impossible_8x10_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -20875,183 +20975,183 @@
     ],
     [
      -3.1172,
-     1.876,
+     1.877,
      2.013,
-     1.8332
+     1.8331
     ],
     [
      -3.0372,
-     1.8775,
+     1.8785,
      2.013,
-     1.835
+     1.8336
     ],
     [
      -2.9572,
-     1.879,
+     1.878,
      2.01,
      1.835
     ],
     [
      -2.8772,
-     1.8775,
+     1.8743,
      2.004,
-     1.8348
+     1.835
     ],
     [
      -2.7972,
-     1.8729,
+     1.8666,
      1.99,
-     1.8318
+     1.8342
     ],
     [
      -2.7172,
-     1.8639,
+     1.8527,
      1.972,
-     1.8188
+     1.8292
     ],
     [
      -2.6372,
-     1.8478,
+     1.8264,
      1.936,
-     1.8022
+     1.8154
     ],
     [
      -2.5572,
-     1.817,
+     1.7835,
      1.876,
-     1.748
+     1.7912
     ],
     [
      -2.4772,
-     1.7688,
+     1.7206,
      1.787,
-     1.6608
+     1.7303
     ],
     [
      -2.3972,
-     1.6995,
+     1.6293,
      1.68,
-     1.5481
+     1.638
     ],
     [
      -2.3172,
-     1.5985,
+     1.4997,
      1.519,
-     1.3919
+     1.5165
     ],
     [
      -2.2372,
-     1.4564,
+     1.3385,
      1.357,
-     1.157
+     1.3443
     ],
     [
      -2.1572,
-     1.2868,
+     1.1584,
      1.156,
-     0.9348
+     1.112
     ],
     [
      -2.0772,
-     1.1021,
+     0.9619,
      0.939,
-     0.7301
+     0.8933
     ],
     [
      -1.9972,
-     0.9004,
+     0.7569,
      0.724,
-     0.5328
+     0.6901
     ],
     [
      -1.9172,
-     0.6939,
+     0.57,
      0.552,
-     0.3866
+     0.5032
     ],
     [
      -1.8372,
-     0.5156,
+     0.4228,
      0.449,
-     0.2895
+     0.3669
     ],
     [
      -1.7572,
-     0.3821,
+     0.3143,
      0.342,
-     0.2234
+     0.2761
     ],
     [
      -1.6772,
-     0.2845,
+     0.2406,
      0.256,
-     0.185
+     0.2156
     ],
     [
      -1.5972,
-     0.2214,
+     0.1983,
      0.209,
-     0.1446
+     0.1768
     ],
     [
      -1.5172,
-     0.1882,
+     0.1765,
      0.1845,
-     0.1301
+     0.1417
     ],
     [
      -1.4372,
-     0.1713,
+     0.1641,
      0.16,
-     0.1203
+     0.1281
     ],
     [
      -1.3572,
-     0.1609,
+     0.1575,
      0.155,
-     0.1128
+     0.1188
     ],
     [
      -1.2772,
-     0.156,
+     0.1553,
      0.152,
-     0.1107
+     0.1124
     ],
     [
      -1.1972,
-     0.155,
+     0.154,
      0.149,
-     0.108
+     0.1102
     ],
     [
      -1.1172,
-     0.1535,
+     0.1514,
      0.147,
      0.108
     ],
     [
      -1.0372,
-     0.1505,
+     0.1484,
      0.145,
      0.108
     ],
     [
      -0.9572,
-     0.1475,
+     0.145,
      0.143,
-     0.1083
+     0.1081
     ],
     [
      -0.8772,
-     0.1439,
+     0.1415,
      0.141,
-     0.1113
+     0.1089
     ],
     [
      -0.7972,
-     0.1405,
+     0.1388,
      0.139,
-     0.114
+     0.1118
     ],
     [
      -0.7172,
@@ -21298,14 +21398,14 @@
      "bloom": 0.03
     },
     "tone": [
-     1.1309,
-     0.9989,
-     0.9999
+     1.3176,
+     1.2165,
+     1.1207
     ],
     "residual": [
-     0.994,
+     1.0013,
      1.0,
-     0.9559
+     0.88
     ],
     "crosstalk": [
      [
@@ -21357,7 +21457,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Emulsion as impossible_bw_gen2 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Emulsion as impossible_bw_gen2 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Research notes and digitised curves: $LAB/refs/film/instant-research/. 8×10: Tone, residual tint fitted to 26 reference prints (lf_impossible_8x10_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -21678,9 +21778,14 @@
      "bloom": 0.03
     },
     "tone": [
+     1.0814,
+     1.0279,
+     1.026
+    ],
+    "residual": [
+     0.9993,
      1.0,
-     1.0,
-     1.05
+     0.9837
     ]
    },
    "print": {
@@ -22225,7 +22330,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Emulsion as polaroid_bv_bw (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. H&D shape: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) stretched to the 3.5-stop B&W range measured by Analog.Cafe. 5–10 min. Tone, residual tint fitted to 22 reference prints (polaroid_bv_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Emulsion as polaroid_bv_bw (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. H&D shape: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) stretched to the 3.5-stop B&W range measured by Analog.Cafe. 5–10 min. Tone, residual tint fitted to 22 reference prints (polaroid_bv_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/. 8×10: Tone, residual tint fitted to 23 reference prints (lf_bv_8x10_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -22542,14 +22647,14 @@
      "bloom": 0.03
     },
     "tone": [
-     1.1972,
-     1.2122,
-     1.1932
+     1.1556,
+     1.0955,
+     1.1158
     ],
     "residual": [
-     1.139,
+     1.0081,
      1.0,
-     0.8152
+     0.9871
     ]
    },
    "print": {

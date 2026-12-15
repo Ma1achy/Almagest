@@ -537,6 +537,14 @@ def main():
         # The 8×10 trap has no acid neutraliser: paste bunches and browns at the trap end.
         e['instant']['spread'] = {**e['instant'].get('spread', {}), 'blob': 0.6}
         e['source'] = 'Emulsion as ' + base + ' (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor.' + lf_note + ' ' + e['source']
+        fit = FIT.get(sid, {})  # the 8×10 prints' own fit, on top of the base emulsion's
+        e['instant'].update(fit.get('instant', {}))
+        if fit.get('balance') and len(e['hd'][0]) == 4:
+            hd = e['hd']
+            e['hd'] = [[r[0]] + [round(float(np.interp(r[0] - fit['balance'][j], [q[0] for q in hd], [q[j + 1] for q in hd])), 4)
+                                 for j in range(3)] for r in hd]
+        if fit.get('source'):
+            e['source'] += ' 8×10: ' + fit['source']
         add(e)
 
     if '--write' in sys.argv:
