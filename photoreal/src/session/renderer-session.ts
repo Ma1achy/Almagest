@@ -544,6 +544,7 @@ export class RendererSession {
     this.dirty = scene !== this.params;
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
+      Boolean(tel.dustAccumulating) ||
       Boolean(tel.starfield.budgetExhausted) ||
       Boolean(tel.starfield.fadingIn);
     return tel;

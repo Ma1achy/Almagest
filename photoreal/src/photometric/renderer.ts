@@ -47,6 +47,7 @@ import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl
 import dustVolumeDepositWgsl from '../shaders/photometric/dust-volume-deposit.wgsl?raw';
 import dustVolumeResolveWgsl from '../shaders/photometric/dust-volume-resolve.wgsl?raw';
 import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?raw';
+import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wgsl?raw';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatExtVolumeWgsl from '../shaders/photometric/splat-ext-volume.wgsl?raw';
@@ -347,6 +348,8 @@ export interface FrameTelemetry {
   hasTimestampQuery?: boolean;
   cpuStages?: CpuStageTimingsMs;
   gpuPasses?: GpuPassTimingsMs | null;
+  /** The dust march is still adding frames to its running mean. */
+  dustAccumulating?: boolean;
 }
 
 export interface ParityFixtureInput {
@@ -588,6 +591,11 @@ export class RenderResources {
   }
 
   /** Wait until all submitted WebGPU command buffers have finished executing. */
+  /** The dust march is still adding frames to its running mean (the display keeps drawing until it holds). */
+  get dustAccumulating(): boolean {
+    return this.dustVolume.accumulating;
+  }
+
   async waitForGpuIdle(): Promise<void> {
     if (this.device) {
       await this.device.queue.onSubmittedWorkDone();
@@ -778,6 +786,7 @@ export class RenderResources {
       deposit: resolveShaderImports(dustVolumeDepositWgsl),
       resolve: resolveShaderImports(dustVolumeResolveWgsl),
       march: resolveShaderImports(dustVolumeMarchWgsl),
+      spatial: dustVolumeSpatialWgsl,
     }));
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
@@ -2566,6 +2575,8 @@ export class RenderResources {
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     const target = this.context.getCurrentTexture().createView();
+    // An explicit snapshot is the converged dust march, as a readback is.
+    this.dustVolume.converge = snapshot;
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
       ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
       : this.encodeSingleDisplayFrame(
@@ -2579,6 +2590,7 @@ export class RenderResources {
         points,
         snapshot,
       );
+    this.dustVolume.converge = false;
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -2627,6 +2639,7 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
+      dustAccumulating: this.dustVolume.accumulating,
     };
     this.opticalFrame = telemetry;
     return telemetry;
@@ -3188,15 +3201,21 @@ export class RenderResources {
         obs.artefactMode === 'ghost',
       );
     }
-    if (linTex) {
-      ctx.linearTarget = linTex;
-      ctx.linearReadback = { buffer: readBuf, bytesPerRow };
-      ctx.runAutoExposure = !!obs.exposureProgram && stage === 'calibrated';
-      linearGraph.execute(enc, ctx);
-    } else {
-      // The raw raster stores accum_tau_v in w, before scattering and optics.
-      ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
-      fixtureGraph.execute(enc, ctx);
+    // A capture is the converged dust march: every accumulated frame at once.
+    this.dustVolume.converge = true;
+    try {
+      if (linTex) {
+        ctx.linearTarget = linTex;
+        ctx.linearReadback = { buffer: readBuf, bytesPerRow };
+        ctx.runAutoExposure = !!obs.exposureProgram && stage === 'calibrated';
+        linearGraph.execute(enc, ctx);
+      } else {
+        // The raw raster stores accum_tau_v in w, before scattering and optics.
+        ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
+        fixtureGraph.execute(enc, ctx);
+      }
+    } finally {
+      this.dustVolume.converge = false;
     }
     this.device.queue.submit([enc.finish()]);
 

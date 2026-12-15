@@ -53,6 +53,8 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
     viewer.setObs({});
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
+    // The readback re-sized the march; let the display's running mean hold.
+    for (let i = 0; i < 120 && window.__galaxyRenderer!.dustAccumulating; i++) await new Promise(requestAnimationFrame);
     return { band: av(36), centre: av(7) };
   });
   // Read the composited display. A projected column misses the bright
@@ -344,6 +346,8 @@ test('keeps the lane edge toward the centre as continuous as its column', async 
     }, { l, fov, width, height });
     await page.evaluate(async () => {
       for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+      // The readback re-sized the march; let the display's running mean hold.
+      for (let i = 0; i < 120 && window.__galaxyRenderer!.dustAccumulating; i++) await new Promise(requestAnimationFrame);
       await window.__galaxyRenderer!.waitForGpuIdle();
     });
     const png = await page.locator('#galaxy-canvas').screenshot();

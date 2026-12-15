@@ -15,11 +15,31 @@ export const DV_NZ = 64;
 export const DV_LEVELS = 6;
 // z voxel / xy voxel per level (DV_ZR in dust-volume-common.wgsl).
 const DV_ZR = [0.25, 0.25, 0.25, 0.25, 0.125, 0.0625] as const;
+/**
+ * Frames in the march's running mean. Each samples every segment at a
+ * jittered point and the ray at a jittered point of its 2x2 pixel block
+ * (an R3 low-discrepancy sequence, frame 0 centred); then the march holds.
+ */
+export const DV_ACC_FRAMES = 16;
+/**
+ * Still frames before the running mean starts. A drag that updates the
+ * camera every second or third display frame then shows frame 0 every
+ * frame, instead of alternating frame 0 with a two-frame mean (flicker).
+ */
+export const DV_ACC_DELAY = 3;
+/** Jitter of accumulated frame j: (step, x, y) in [0, 1), frame 0 centred (0.5). */
+export function dvJitter(j: number): [number, number, number] {
+  // Roberts' R3 sequence: powers of the inverse plastic-number generalisation.
+  const g = 1.2207440846057596;
+  const a = [1 / g, 1 / (g * g), 1 / (g * g * g)];
+  return a.map((x) => (0.5 + j * x) % 1) as [number, number, number];
+}
 
 export interface DustVolumeShaders {
   deposit: string;
   resolve: string;
   march: string;
+  spatial: string;
 }
 
 export class DustVolume {
@@ -49,10 +69,24 @@ export class DustVolume {
   private peak: GPUBuffer | null = null;
   private resolvePipe: GPUComputePipeline | null = null;
   private marchPipe: GPUComputePipeline | null = null;
+  private spatialPipe: GPUComputePipeline | null = null;
+  private spatialBg: GPUBindGroup | null = null;
   private depositBgs: GPUBindGroup[] = [];
   private resolveBgs: GPUBindGroup[] = [];
-  private marchBg: GPUBindGroup | null = null;
+  /** One march bind group per accumulated frame (its jitter and blend target). */
+  private marchBgs: GPUBindGroup[] = [];
+  private accBufs: GPUBuffer[] = [];
+  /** The raster reads `half`; frames after the first march into `scratch`, then copy. */
   private half: GPUTexture[] = [];
+  private scratch: GPUTexture[] = [];
+  /** Frames in the running mean since the march inputs last changed. */
+  private accFrames = 0;
+  /** Display frames since the march inputs last changed. */
+  private stillFrames = 0;
+  /** Readback captures and snapshots run every accumulated frame in one encode. */
+  converge = false;
+  /** A per-filter (uncached) march ran since the last cached one. */
+  private filtered = false;
   private halfW = 0;
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
@@ -200,6 +234,12 @@ export class DustVolume {
     this.clearPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'clear_accum' } });
     this.resolvePipe = pipe(shaders.resolve);
     this.marchPipe = pipe(shaders.march);
+    this.spatialPipe = pipe(shaders.spatial);
+    for (let j = 0; j < DV_ACC_FRAMES; j++) {
+      const b = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1)));
+      this.accBufs.push(b);
+    }
     this.ensureHalf(64, 64);
     this.fieldBuf = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.tile = device.createTexture({
@@ -243,12 +283,14 @@ export class DustVolume {
   /** Half-resolution march outputs. Returns true when reallocated. */
   ensureHalf(w: number, h: number): boolean {
     if (this.half.length && this.halfW === w && this.halfH === h) return false;
-    for (const t of this.half) t.destroy();
-    this.half = [0, 1, 2].map(() => this.device!.createTexture({
+    for (const t of [...this.half, ...this.scratch]) t.destroy();
+    const make = () => [0, 1, 2].map(() => this.device!.createTexture({
       size: [w, h, 1],
       format: 'rgba32float',
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
     }));
+    this.half = make();
+    this.scratch = make();
     this.halfW = w;
     this.halfH = h;
     this.invalidate();
@@ -260,7 +302,14 @@ export class DustVolume {
     this.lastMarch = '';
     this.depositBgs = [];
     this.resolveBgs = [];
-    this.marchBg = null;
+    this.marchBgs = [];
+    this.spatialBg = null;
+    this.accFrames = 0;
+  }
+
+  /** The march is still accumulating frames: keep drawing until it holds. */
+  get accumulating(): boolean {
+    return this.enabled && this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES;
   }
 
   /** Raster bindings 19..21. */
@@ -271,7 +320,7 @@ export class DustVolume {
   bind(obs: GPUBuffer, vol: GPUBuffer, splats: GPUBuffer, residuals: GPUBuffer, lodWeights: GPUBuffer,
     ext3d: GPUTextureView, ext3dSampler: GPUSampler): void {
     const dev = this.device!;
-    if (this.marchBg) return;
+    if (this.marchBgs.length) return;
     for (let l = 0; l < DV_LEVELS; l++) {
       this.depositBgs.push(dev.createBindGroup({
         layout: this.depositLayout!,
@@ -309,22 +358,37 @@ export class DustVolume {
         ],
       }));
     }
-    this.marchBg = dev.createBindGroup({
-      layout: this.marchPipe!.getBindGroupLayout(0),
+    // Every frame marches into the scratch set. Frame 0 (blend weight 1,
+    // reads nothing) is resolved into the raster's set by a 3 x 3 tent;
+    // later frames blend the raster's set with themselves, then copy back.
+    this.spatialBg = dev.createBindGroup({
+      layout: this.spatialPipe!.getBindGroupLayout(0),
       entries: [
-        { binding: 0, resource: { buffer: obs } },
-        { binding: 1, resource: { buffer: this.clipBuf! } },
-        { binding: 2, resource: { buffer: vol } },
-        ...this.sampledViews.map((v, i) => ({ binding: 3 + i, resource: v })),
-        { binding: 9, resource: this.sampler! },
-        ...this.half.map((t, i) => ({ binding: 12 + i, resource: t.createView() })),
-        { binding: 15, resource: { buffer: this.occupancy! } },
-        { binding: 16, resource: { buffer: this.peak! } },
-        { binding: 17, resource: { buffer: this.fieldBuf! } },
-        { binding: 18, resource: this.tile!.createView({ dimension: '3d' }) },
-        { binding: 19, resource: this.tileSampler! },
-        ...this.momentLevels.map((t, i) => ({ binding: 20 + i, resource: t.createView({ dimension: '3d' }) })),
+        ...this.scratch.map((t, i) => ({ binding: i, resource: t.createView() })),
+        ...this.half.map((t, i) => ({ binding: 3 + i, resource: t.createView() })),
       ],
+    });
+    this.marchBgs = this.accBufs.map((acc) => {
+      const [out, prev] = [this.scratch, this.half];
+      return dev.createBindGroup({
+        layout: this.marchPipe!.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: obs } },
+          { binding: 1, resource: { buffer: this.clipBuf! } },
+          { binding: 2, resource: { buffer: vol } },
+          ...this.sampledViews.map((v, i) => ({ binding: 3 + i, resource: v })),
+          { binding: 9, resource: this.sampler! },
+          ...out.map((t, i) => ({ binding: 12 + i, resource: t.createView() })),
+          { binding: 15, resource: { buffer: this.occupancy! } },
+          { binding: 16, resource: { buffer: this.peak! } },
+          { binding: 17, resource: { buffer: this.fieldBuf! } },
+          { binding: 18, resource: this.tile!.createView({ dimension: '3d' }) },
+          { binding: 19, resource: this.tileSampler! },
+          ...this.momentLevels.map((t, i) => ({ binding: 20 + i, resource: t.createView({ dimension: '3d' }) })),
+          { binding: 26, resource: { buffer: acc } },
+          ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),
+        ],
+      });
     });
   }
 
@@ -460,12 +524,38 @@ export class DustVolume {
       d.end();
     }
     const deposited = this.enabled && deposit;
-    if (!march) return { deposited, marched: false };
-    const p = enc.beginComputePass({ timestampWrites: marchTimestamps });
-    p.setPipeline(this.marchPipe!);
-    p.setBindGroup(0, this.marchBg!);
-    p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
-    p.end();
+    // A change restarts the running mean; once it holds every frame, the
+    // march stops and the result stays bit-identical.
+    if (march) this.accFrames = this.stillFrames = 0;
+    else if (!this.enabled || this.accFrames >= DV_ACC_FRAMES) return { deposited, marched: false };
+    else if (!this.converge && ++this.stillFrames < DV_ACC_DELAY) return { deposited, marched: false };
+    // Per-filter passes overwrite the levels and the march every frame, so
+    // with supplementary filters the march cannot accumulate: frame 0 only,
+    // then hold (unless a capture converges it here).
+    if (!cacheable) this.filtered = true;
+    const frames = cacheable ? (this.converge ? DV_ACC_FRAMES - this.accFrames : 1) : 1;
+    for (let f = 0; f < frames; f++) {
+      const j = this.accFrames++;
+      const p = enc.beginComputePass({ timestampWrites: f === 0 ? marchTimestamps : undefined });
+      p.setPipeline(this.marchPipe!);
+      p.setBindGroup(0, this.marchBgs[j]!);
+      p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+      if (j === 0) {
+        p.setPipeline(this.spatialPipe!);
+        p.setBindGroup(0, this.spatialBg!);
+        p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+      }
+      p.end();
+      if (j > 0) {
+        for (let i = 0; i < 3; i++) {
+          enc.copyTextureToTexture({ texture: this.scratch[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
+        }
+      }
+    }
+    if (cacheable && this.filtered) {
+      this.filtered = false;
+      this.accFrames = DV_ACC_FRAMES;
+    }
     return { deposited, marched: true };
   }
 }

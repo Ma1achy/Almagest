@@ -53,6 +53,8 @@ export class RendererOwner {
   getStructureAnchors() { return this.resources?.getStructureAnchors() ?? []; }
   isGpuQueueSaturated() { return !this.ready || !!this.resources?.isGpuQueueSaturated(); }
   async waitForGpuIdle() { await this.current.waitForGpuIdle(); }
+  /** The dust march is still adding frames to its running mean. */
+  get dustAccumulating() { return !!this.resources?.dustAccumulating; }
   private async read<T>(run: (resources: RenderResources) => Promise<T>) {
     const lease = this.gpu.lease;
     const resources = this.current;

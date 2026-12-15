@@ -38,6 +38,14 @@
 @group(0) @binding(23) var t_m3: texture_3d<f32>;
 @group(0) @binding(24) var t_m4: texture_3d<f32>;
 @group(0) @binding(25) var t_m5: texture_3d<f32>;
+// Temporal accumulation (DustVolume.encode). xyz = this frame's point of
+// the R3 sequence (step, x, y in [0, 1)), rotated per texel by dv_jitter;
+// w = weight of this frame in the running mean (1 for the first frame
+// after a change, which the spatial pass then resolves).
+@group(0) @binding(26) var<uniform> u_acc: vec4<f32>;
+@group(0) @binding(27) var prev_a: texture_2d<f32>;
+@group(0) @binding(28) var prev_b: texture_2d<f32>;
+@group(0) @binding(29) var prev_t: texture_2d<f32>;
 
 // dust-field.wgsl host: the baked tile (repeat, trilinear, 7 mips) and the
 // raster's differential-rotation backtrace (eddy_shear table in u_vol).
@@ -52,6 +60,19 @@ fn dust_shear(r: f32) -> vec2f {
   let a = u_vol.dust_shear[i / 4u][i % 4u];
   let b = u_vol.dust_shear[j / 4u][j % 4u];
   return vec2f(u_vol.dust_winding * mix(a, b, u - f32(i)), .5 * u * abs(b - a));
+}
+
+// This frame's jitter for one texel: the frame's low-discrepancy point
+// rotated by the texel's place in a 2 x 2 tile (4 points of the same R3
+// sequence; Cranley-Patterson rotation). Every frame, the first included,
+// is then an unbiased sample of the converged mean, and the first frame's
+// error is a period-2 pattern that its 3 x 3 tent (dust-volume-spatial.wgsl)
+// weights equally (1 2 1 per axis gives each parity 2), so no pattern is left: a camera move shows a slightly softer image,
+// not a different one.
+fn dv_jitter(g: vec2<u32>) -> vec3<f32> {
+  let i = f32((g.x & 1u) + 2u * (g.y & 1u));
+  let r = fract(vec3<f32>(0.8191725, 0.6710436, 0.5497005) * i);
+  return fract(u_acc.xyz + r);
 }
 
 // Per level: stored emission back to emissivity (resolve's DV_EMIT_STORE scale).
@@ -155,8 +176,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let n = u32(clip.cfg.x);
   if (clip.cfg.y > 0.5 && n > 0u) {
     let focal = obs.reserved0.y;
-    let xp = f32(gid.x) * 2.0 + 1.0;
-    let yp = f32(gid.y) * 2.0 + 1.0;
+    let jit = dv_jitter(gid.xy);
+    let xp = f32(gid.x) * 2.0 + 2.0 * jit.y;
+    let yp = f32(gid.y) * 2.0 + 2.0 * jit.z;
     let d_v = vec3<f32>((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
     let d_len = length(d_v);
     let dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
@@ -213,34 +235,33 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         // World step: 1.4 voxels along the ray (z voxels are finer), never
         // much below the pixel footprint. Every ray steps from its entry
-        // into the coarsest box without jitter, so neighbouring pixels
-        // sample the field at nearly the same depths and structure finer
-        // than the step stays coherent across the image instead of turning
-        // into per-pixel noise (a per-pixel jitter decorrelated them).
-        // Snapping to a global lattice instead cost 15x: every change of
-        // level or footprint left a sliver step.
+        // into the coarsest box; the sample inside each step is jittered
+        // (below). Snapping to a global lattice instead cost 15x: every
+        // change of level or footprint left a sliver step.
         // 1.4 voxels along the axis the ray crosses fastest: z voxels are
         // 16x finer, so a ray climbing at a few degrees must not skip them.
         let base_w = max(1.4 * vox / max(sqrt(1.0 - dz * dz), dz / dv_zr(l)), 0.6 * fp);
-        var s = dv_level(l, p);
-        var sm = dv_moment(l, p);
+        // Accumulated frames sample each segment at a jittered point
+        // (stratified over the frames), so their mean resolves the column
+        // along the ray at the step over the frame count.
+        let ps = p + (jit.x - 0.5) * (base_w / d_len) * dir;
+        var s = dv_level(l, ps);
+        var sm = dv_moment(l, ps);
         if (ls.y > 0.0) {
           let up = l + 1u < n;
-          s = mix(s, select(vec4<f32>(0.0), dv_level(l + 1u, p), up), ls.y);
-          sm = mix(sm, select(vec4<f32>(0.0), dv_moment(l + 1u, p), up), ls.y);
+          s = mix(s, select(vec4<f32>(0.0), dv_level(l + 1u, ps), up), ls.y);
+          sm = mix(sm, select(vec4<f32>(0.0), dv_moment(l + 1u, ps), up), ls.y);
         }
         let occupied = s.x > 0.0 || any(s.yzw > vec3<f32>(0.0));
         let lattice = select(1.6, 1.0, occupied) * base_w / d_len;
         let dt = lattice;
         let step_w = dt * d_len;
         if (occupied) {
-          // Field structure much finer than the step would be sampled once
-          // per segment and alias into per-pixel noise, since this march has
-          // no temporal accumulation. Filtering to an eighth of the step is a
-          // stopgap against dust_field's contract (march at the footprint):
-          // at 1 deg from the Sun it gives 0.6% pixel-scale and 2.6%
-          // 0.1-deg-scale contrast, against 2.8% and 6.7% for packet dust.
-          let f = dust_field(p, max(fp, 0.12 * step_w));
+          // The field is filtered to an eighth of the step where that is
+          // wider than the footprint: the 16 accumulated frames stratify each
+          // step into 16 samples, two per filter width, so the mean resolves
+          // what this filter keeps without aliasing.
+          let f = dust_field(ps, max(fp, 0.12 * step_w));
           let dtau = s.x * f * step_w;
           let tr = exp(-k_ext * tau);
           let half_step = exp(-0.5 * k_ext * dtau);
@@ -289,7 +310,24 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       knots[q] = mix(lo_t, hi_t, clamp((goal - lo_tau) / max(hi_tau - lo_tau, 1e-12), 0.0, 1.0));
     }
   }
-  textureStore(out_a, vec2<i32>(gid.xy), vec4<f32>(knots[0], knots[1], knots[2], knots[3]));
-  textureStore(out_b, vec2<i32>(gid.xy), vec4<f32>(knots[4], knots[5], knots[6], knots[7]));
-  textureStore(out_t, vec2<i32>(gid.xy), vec4<f32>(tau, emis));
+  var ka = vec4<f32>(knots[0], knots[1], knots[2], knots[3]);
+  var kb = vec4<f32>(knots[4], knots[5], knots[6], knots[7]);
+  var ot = vec4<f32>(tau, emis);
+  let w = u_acc.w;
+  if (w < 1.0) {
+    // Running mean of tau and emission; the depths are column-weighted, as
+    // the raster blends neighbouring texels (an empty frame has no depths).
+    let pt = textureLoad(prev_t, vec2<i32>(gid.xy), 0);
+    let wp = (1.0 - w) * pt.x;
+    let wc = w * tau;
+    let wk = wc / max(wp + wc, 1e-30);
+    if (wp + wc > 0.0) {
+      ka = mix(textureLoad(prev_a, vec2<i32>(gid.xy), 0), ka, wk);
+      kb = mix(textureLoad(prev_b, vec2<i32>(gid.xy), 0), kb, wk);
+    }
+    ot = mix(pt, ot, w);
+  }
+  textureStore(out_a, vec2<i32>(gid.xy), ka);
+  textureStore(out_b, vec2<i32>(gid.xy), kb);
+  textureStore(out_t, vec2<i32>(gid.xy), ot);
 }
