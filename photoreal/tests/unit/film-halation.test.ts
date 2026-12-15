@@ -20,11 +20,13 @@ it('derives the unbacked return from total internal reflection in the base', () 
   // Fresnel alone (the old estimate) cannot reach the measured fringe.
   expect(back[0]!).toBeGreaterThan(4*rf);
   expect(back[0]!).toBeCloseTo(.22,2);
-  // Most green by the core comes from core spread through the shoulder;
-  // the returned green sets the fringe hue (red-orange, not magenta) and
-  // is under a tenth of the red.
-  expect(back[1]!/back[0]!).toBeGreaterThan(.03);
-  expect(back[1]!/back[0]!).toBeLessThan(.12);
+  // The returned green sets the fringe hue. Matched by source type
+  // (sodium, tungsten, fluorescent; bench --sources vs labelled scans),
+  // the scans need G/R near .18: .08 left sodium and tungsten fringes
+  // 10-15 degrees too red and the tungsten fringe G = B (crimson), .31
+  // turned fluorescent and sodium fringes yellow.
+  expect(back[1]!/back[0]!).toBeGreaterThan(.12);
+  expect(back[1]!/back[0]!).toBeLessThan(.25);
   expect(back[2]!/back[0]!).toBeLessThan(.02);
   expect(stock.params.halo.map((h,i)=>Math.abs(h-back[i]!)<1e-3*back[0]!)).toEqual([true,true,true]);
 });
