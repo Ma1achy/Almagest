@@ -21,6 +21,15 @@ it('keeps sealed roll-film bodies bit-identical to the pre-leak parameters', () 
 });
 const BASE_PORTRA = '728f6fafc26f';
 
+it('leaves roll-film parameters untouched by the instant and leak controls', () => {
+  // Invariant behind the pinned hash above (re-pin it if portra's data changes).
+  for (const id of ['portra','trix','velvia_50'] as FilmId[]) {
+    const base = filmParameters(frame(id),640,480);
+    const extra = filmParameters(frame(id,{leak:0,spread:3,ageYears:5,presentation:'print',temperatureC:30}),640,480);
+    expect(extra, id).toEqual(base);
+  }
+});
+
 it('gives every instant type picker metadata and a compatible camera', () => {
   const list = instantCatalogue();
   expect(list.length).toBeGreaterThanOrEqual(38);

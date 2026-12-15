@@ -132,7 +132,7 @@ for (const stock of [...Object.values(catalogue) as Medium[], ...instantStocks].
 export function instantCatalogue() {
   return [...devices.values()].filter(d=>d.stock.instant && devices.get(d.stock.id)===d).map(({stock}) => ({
     id: stock.id, label: stock.label, maker: stock.maker, era: stock.era, format: stock.format, type: stock.type,
-    frame: stock.frame, frames: stock.frames, mono: stock.logSensitivity.length===1, iso: stock.params.iso,
+    frame: stock.frame, frames: Object.keys(stock.print?.frames ?? {}), mono: stock.logSensitivity.length===1, iso: stock.params.iso,
     cameras: (stock.cameras ?? []).map(id => ({id, label: (parts.get(id) as Hardware).label ?? id})),
   }));
 }

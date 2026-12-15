@@ -35,7 +35,7 @@ REFS = {
     'polaroid_bv_color_sx70': ['polaroid_bv_color_sx70'],
     'polaroid_spectra': ['spectra'], 'polacolor_679': ['polaroid_679'], 'polacolor_690': ['polaroid_690'],
     'polacolor_809': ['polaroid_8x10'],
-    'polaroid_go_color': ['polaroid_go'],
+    'polaroid_go_color': ['polaroid_bv_color_600'],
     'polaroid_bv_bw': ['polaroid_bv_bw'],
     'impossible_px70_color_ff': ['impossible_early_color'],
     'impossible_px680_color_protection': ['impossible_px680_color'],
@@ -44,17 +44,24 @@ REFS = {
     'impossible_px600_silver_shade': ['impossible_px600_silver_shade'],
     'instax_square': ['instax_square'], 'instax_mini_monochrome': ['instax_monochrome'],
     'fp100c': ['fp100c_positive'], 'fp3000b': ['fp3000b'], 'fp100b': ['fp100b'],
-    'polacolor_669': ['polaroid_669'], 'polaroid_665': ['polaroid_665_positive'], 'polaroid_55': ['type55_positive'],
+    'polacolor_669': ['polaroid_669'], 'polaroid_665': ['polaroid_665_positive'], 'polaroid_55': ['type55_positive'], 'polaroid_672': ['polaroid_672_bw'],
     # Existing parts (overlay fits): Time-Zero and the two Instax formats.
     'time_zero': ['time_zero'], 'instax_mini': ['instax_mini', 'lomo_instant'], 'instax_wide': ['instax_wide'],
 }
+
+
+SHEET = {'polaroid_600', 'polaroid_779', 'polaroid_spectra', 'polacolor_669', 'polacolor_679', 'polacolor_690', 'polacolor_809',
+         'polaroid_665', 'polaroid_55', 'fp100c', 'fp3000b', 'fp100b', 'instax_mini', 'instax_wide', 'instax_square',
+         'polaroid_672', 'time_zero'}
 
 
 def part(sid):
     if sid in DATA['stocks']:
         return DATA['stocks'][sid]
     base = CAT.get(sid) or MEDIA[sid]
-    return {**base, **DATA['existing'].get(sid, {}), 'instant': {**DATA['existing'][sid]['instant']}}
+    # Fit the overlay from its unfitted chemistry so repeated runs do not compound.
+    chem = {k: v for k, v in DATA['existing'][sid]['instant'].items() if k not in ('tone', 'residual')}
+    return {**base, **DATA['existing'].get(sid, {}), 'instant': chem}
 
 
 def lab(rgb):
@@ -102,7 +109,7 @@ def target(folders):
     vals = {'shadow': [], 'mid': [], 'high': [], 'range': []}
     for f in folders:
         s = SUMMARY.get(f)
-        if not s or s['n'] < 2:
+        if not s or s['n'] < 2 or s['bordered'] < 0.4 * s['n']:
             continue
         for name in ('shadow', 'mid', 'high'):
             v = s.get('neutral_' + name)
@@ -118,6 +125,8 @@ def fit(sid):
     stock = part(sid)
     mono = len(stock['hd'][0]) == 2
     fixed = mono or sid not in DATA['stocks']  # catalogue curves are not reshifted
+    # Datasheet curves keep their own Dmax/contrast: web scans set black points.
+    sheet = sid in SHEET
     t = target(REFS[sid])
     if t['range'][0] is None:
         return None
@@ -132,7 +141,7 @@ def fit(sid):
                 r += list(w * (cast - np.array(v)) / 2.0)  # 2 ΔE units per sigma
         r.append((rng - t['range'][0]) / 0.08)
         # Priors: datasheet balance within ~0.05 log H, tone and tint near 1.
-        r += list((p[:2]) / (0.001 if fixed else 0.06)) + list((p[2:5] - 1) / 0.25) + list((p[5:] - 1) / 0.06)
+        r += list((p[:2]) / (0.001 if fixed else 0.06)) + list((p[2:5] - 1) / (0.002 if sheet else 0.25)) + list((p[5:] - 1) / 0.06)
         if mono:
             r += list((p[2:5] - p[3]) / 0.03) if not stock['instant'].get('tone') else []
         return np.array(r)
@@ -149,7 +158,8 @@ def fit(sid):
            'fitted': {'casts': [[round(float(v), 2) for v in c] for c in casts], 'range': round(float(rng), 3),
                       'target': {k: (None if v[0] is None else np.round(v[0], 2).tolist()) for k, v in t.items()}},
            'source': f"Tone, residual tint{'' if mono else ' and log H balance'} fitted to {n} reference prints "
-                     f"({', '.join(REFS[sid])}; tools/film/instant/summary.json) by tools/film/instant/fit.py."}
+                     f"({', '.join(REFS[sid])}; tools/film/instant/summary.json) by tools/film/instant/fit.py. "
+                     f"References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."}
     if not fixed:
         res['balance'] = [round(float(p[0]), 4), 0.0, round(float(p[1]), 4)]
     return res
@@ -172,7 +182,7 @@ def saturation(sid, previous):
     ref = lambda s: np.mean([SUMMARY[f]['chroma']['median'][0] for f in REFS[s] if f in SUMMARY])
     bias = np.mean([R[s]['chroma']['median'][0] / ref(s) for s in ('fp100c', 'instax_wide')])
     g = (bias * ref(sid) / R[sid]['chroma']['median'][0]) ** 0.5
-    return round(float(np.clip(g, 0.7, 1.3) * previous), 4)
+    return round(float(np.clip(np.clip(g, 0.85, 1.15) * previous, 0.75, 1.15)), 4)
 
 
 def main():

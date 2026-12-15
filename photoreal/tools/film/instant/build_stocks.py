@@ -1,6 +1,6 @@
 """Generate data/parts/instant.json stocks from datasheet curves and fits.
 
-python3 -I tools/film/instant/build_stocks.py CURVES.json [--write]
+python3 -I tools/film/instant/build_stocks.py "$LAB/refs/film/instant-research/curves.json" [--write]
 
 CURVES.json: research digitisation (not committed; provenance per entry is
 copied into each stock's source). Everything here is data for the one
@@ -25,6 +25,7 @@ FIT = json.loads((Path(__file__).parent / 'fit.json').read_text()) if (Path(__fi
 # Proxies for spectral sensitivity where the sheet's own was not digitised.
 SPECTRAL_COLOUR = CAT['instax_mini']['logSensitivity']
 SPECTRAL_MONO = CAT['sx70_bw']['logSensitivity']
+RESEARCH = ' Research notes and digitised curves: $LAB/refs/film/instant-research/.'
 NOISE = {'rms': [13, 12, 14], 'halo': [0, 0, 0], 'mtf50': [28, 30, 26]}
 
 # Chemistry families (kinetics at 21 °C, opacifier, white, temperature).
@@ -160,6 +161,7 @@ def medium(sid, label, hd, mono, iso, chem, source, meta, impl='instant_diffusio
              'hdIlluminant': 'reference', 'hd': hd,
              'logSensitivity': spectral or (SPECTRAL_MONO if mono else SPECTRAL_COLOUR),
              **meta, 'instant': k}
+    entry['source'] += RESEARCH
     if print_: entry['print'] = print_
     return entry
 
@@ -220,7 +222,7 @@ def main():
             ('polaroid_bv_color_sx70', 'Polaroid Color SX-70', 160, ['sx70'], 'SX-70', [2017, None])):
         add(medium(sid, label, hd_table(c('polaroid_600_corp'), iso, stretch=0.85), False, iso, 'bv_integral',
                    'BV colour: ' + bv_note + temp_note, meta('Polaroid B.V.', era, fmt, 'integral', None, cams),
-                   print_=pr('bv', {'white': WHITE, 'black': BLACK, 'round': WHITE}), spread=integral, aging=AGING['bv']))
+                   print_=pr('bv', {'white': WHITE, 'black': BLACK}), spread=integral, aging=AGING['bv']))
     add(medium('polaroid_go_color', 'Polaroid Go Color', hd_table(c('polaroid_600_corp'), 640, stretch=0.85), False, 640, 'bv_integral',
                'As Color 600 in Go format (polaroid.com: same chemistry, 47×46 mm image).' + bv_note,
                meta('Polaroid B.V.', [2021, None], 'Go', 'integral', None, ['polaroid_go']),
@@ -369,6 +371,11 @@ def main():
                'Wikipedia SX-70). No curve published: 600 sheet shape at lower contrast; casts fitted to reference prints.' ,
                meta('Polaroid', [1972, 1980], 'SX-70', 'integral', None, ['sx70']), print_=pr('sx70', {'white': WHITE}),
                spread=integral, aging=AGING['corp'], extra={'tauS': [150, 130, 115], 'clearS': 90}))
+    add(medium('polaroid_672', 'Polapan 400 (672)', hd_table(c('polapan_400_572'), 400), True, 400, 'peel_bw',
+               'H&D: ' + src('polapan_400_572') + ' (672 pack and 572 sheet share the sheet). 45 s at 21 °C, 30 s at 24–35 °C.',
+               meta('Polaroid', [1990, 2008], 'Pack 3.25×4.25', 'peel-apart positive', None, ['land_250']),
+               print_=pr('pack', {'white': [0.9, 0.9, 0.88]}), spread=SPREAD['peel'], aging=AGING['peel'],
+               extra={'tauS': [11, 11, 11], 'tone': [0.98, 1.0, 1.03]}))
     if '--write' in sys.argv:
         data = json.loads(INSTANT.read_text())
         data['stocks'] = stocks
