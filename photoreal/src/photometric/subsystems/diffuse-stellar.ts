@@ -1009,7 +1009,9 @@ export function emitDiffuseStellarSubsystem(
           // each kernel. The uncompressed population bridges the gaps.
           phi -= .82 * knot * scatter * width * (.055 + .29 * p.armWidth);
           crest += (1 - crest) * knot;
-          width *= 1 - .71 * knot;
+          // A knot is denser and younger, not a smaller kernel: compact
+          // associations are drawn as OB clusters with member stars, and
+          // a shrunken packet would be one isolated puff of their light.
           segmentPitch *= 1 - .5 * launch;
           // The short waves modulate a longer, one-sided mode. Suppress
           // the continuous stream on the weak side between associations.
@@ -1170,7 +1172,7 @@ export function emitDiffuseStellarSubsystem(
       const outerCold = narrow * smoothstep01(.75, 1.5, r);
       const smoothing = (1 - cold * (isField(i) ? .41 : .28))
         * (1 - outerCold * (isThick || isPureIrregular ? 0 : mix(.42, .24) * wave));
-      const sx = f * (1 - mix(.32, .18) * outerCold) * (1 - .62 * knot) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
+      const sx = f * (1 - mix(.32, .18) * outerCold) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
         + (1 - f) * smoothing * Math.min((.082 + .058 * r) * densScale, .36);
       const syBase = (.074 + .055 * r) * (1 - .30 * armNarrow);
       const sy = f * width * (.035 + .021 * r) * (1 - sharpen * smoothstep01(.45, 1.2, r)) +

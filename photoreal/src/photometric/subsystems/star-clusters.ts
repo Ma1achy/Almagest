@@ -47,24 +47,43 @@ export const GC_MEMBER_SEED_BASE = MEMBER_SEED_BASE + (1 << 20);
 const C_ASSOCIATION = 0.5, C_YOUNG = 1.0, C_GLOBULAR = 1.5;
 
 /**
- * Expected luminosities of a young cluster's brightest stars, ranked.
- * The massive-star luminosity function is close to dN/dL ~ L^-2 (a
- * Salpeter IMF with L ~ M^2.5-3 above 10 Msun). Normalised so the
- * population spans four decades below the brightest star alive at this
- * age, the j-th brightest has L_j = 1 / (j / A + 1 / Lmax) with
- * A = L / ln(1e4): a small group is dominated by a few stars, a massive
- * cluster saturates at many stars near Lmax. Members fade out smoothly
- * through the drawing floor, so none pops as the cluster evolves; the
- * light below them and beyond the member cap is unresolved.
+ * Luminosities of a cluster's brightest stars, ranked. The massive-star
+ * luminosity function is close to dN/dL ~ L^-2 (a Salpeter IMF with
+ * L ~ M^2.5-3 above 10 Msun). Normalised so the population spans four
+ * decades below the brightest star alive at this age, the expected
+ * number brighter than L is N(>L) = A (1/L - 1/Lmax), A = L_tot / ln(1e4).
+ * The j-th brightest of a random draw sits at the j-th arrival T_j of a
+ * unit Poisson process: L_j = 1 / (T_j / A + 1 / Lmax). memberRanks()
+ * draws T_j once per cluster; the default is the expectation T_j = j + 1.
+ * A small group is dominated by a few stars, a massive cluster saturates
+ * near Lmax. Members fade out smoothly through the drawing floor, so none
+ * pops as the cluster evolves; the light below them and beyond the member
+ * cap is unresolved.
  */
-export function clusterMemberLuminosities(lum1e6LsunR: number, logAgeYr: number, out = new Float64Array(CLUSTER_MEMBERS)) {
+export function clusterMemberLuminosities(
+  lum1e6LsunR: number, logAgeYr: number, out = new Float64Array(CLUSTER_MEMBERS), ranks?: Float64Array,
+) {
   const a = lum1e6LsunR / Math.log(1e4);
   const top = maxPhysicalStarLum1e6LsunR(logAgeYr);
+  let sum = 0;
   for (let j = 0; j < out.length; j++) {
-    const l = a > 0 ? 1 / ((j + 1) / a + 1 / top) : 0;
+    const l = a > 0 ? 1 / ((ranks?.[j] ?? j + 1) / a + 1 / top) : 0;
     const faded = l * smoothstep01(.25 * MEMBER_FLOOR_1E6_LSUN, MEMBER_FLOOR_1E6_LSUN, l);
     // The writer cannot store less than 0.01 Lsun; keep that in the remainder.
     out[j] = faded >= 1e-8 ? faded : 0;
+    sum += out[j]!;
+  }
+  // A lucky draw cannot hold more than most of the cluster's light.
+  if (sum > .9 * lum1e6LsunR) for (let j = 0; j < out.length; j++) out[j]! *= .9 * lum1e6LsunR / sum;
+  return out;
+}
+
+/** Poisson arrival ranks of one cluster's members, fixed by its seed. */
+export function memberRanks(seed: number, streamId: number, out = new Float64Array(CLUSTER_MEMBERS)) {
+  let t = 0;
+  for (let j = 0; j < out.length; j++) {
+    t -= Math.log(1 - .999999 * randF32(seed, STREAM_PHOTO_KNOTS, streamId, 80 + j));
+    out[j] = t;
   }
   return out;
 }
@@ -117,7 +136,8 @@ function emitMembers(
       seedId: seedBase + j,
     });
     if (index < 0) lost += l;
-    else if (l < 1e-8) writer.buf[index * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] = -30;
+    // exp(-200) is zero in f32, so the point cull skips a faded slot.
+    else if (l < 1e-8) writer.buf[index * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] = -200;
   }
   return lost;
 }
@@ -305,7 +325,7 @@ export function emitStarClustersSubsystem(
       const rScale =
         Math.max(p.bulgeSize * (1.0 + 0.38 * ctx.wEllip), 0.08) * (1.0 + 0.35 * Math.min(gcStr, 1.0));
 
-      const memberLum = new Float64Array(CLUSTER_MEMBERS);
+      const memberLum = new Float64Array(CLUSTER_MEMBERS), ranks = new Float64Array(CLUSTER_MEMBERS);
       let gcWActiveSum = 0.0;
       const gcRecs = new Float32Array(nGcActive * 6);
 
@@ -373,7 +393,7 @@ export function emitStarClustersSubsystem(
         }
 
         // The brightest giants are point stars; the record keeps the rest.
-        clusterMemberLuminosities(exact ? 0 : lum, 10.06, memberLum);
+        clusterMemberLuminosities(exact ? 0 : lum, 10.06, memberLum, memberRanks(seed, 30000 + i, ranks));
         let resolved = 0;
         for (let j = 0; j < CLUSTER_MEMBERS; j++) resolved += memberLum[j]!;
         const macro = writer.emit({
@@ -682,7 +702,7 @@ export function emitStarClustersSubsystem(
     }
 
     const denomOb = Math.max(wMaxSum, 1e-12);
-    const memberLum = new Float64Array(CLUSTER_MEMBERS);
+    const memberLum = new Float64Array(CLUSTER_MEMBERS), ranks = new Float64Array(CLUSTER_MEMBERS);
     const members: { macro: number; lum: number; i: number; members: number }[] = [];
     for (let i = 0; i < nObActive; i++) {
       const o = i * OB_STRIDE;
@@ -701,7 +721,7 @@ export function emitStarClustersSubsystem(
       // The brightest members are separate point stars. The macro
       // record keeps the unresolved remainder, so the total is unchanged.
       // An exact budget partitions the splat count, so all stays unresolved.
-      clusterMemberLuminosities(exact ? 0 : Math.max(lum, 0), rAge, memberLum);
+      clusterMemberLuminosities(exact ? 0 : Math.max(lum, 0), rAge, memberLum, memberRanks(seed, 40000 + i, ranks));
       let resolved = 0;
       for (let j = 0; j < CLUSTER_MEMBERS; j++) resolved += memberLum[j]!;
       const macroIndex = writer.emit({
@@ -759,7 +779,7 @@ export function emitStarClustersSubsystem(
     for (const m of members) {
       const o = m.i * OB_STRIDE;
       const rSz = scratch[o + 3]!;
-      clusterMemberLuminosities(m.lum, scratch[o + 5]!, memberLum);
+      clusterMemberLuminosities(m.lum, scratch[o + 5]!, memberLum, memberRanks(seed, 40000 + m.i, ranks));
       const lost = emitMembers(writer, seed, 40000 + m.i, memberLum, {
         x: scratch[o]!, y: scratch[o + 1]!, z: scratch[o + 2]!,
         ax: rSz * scratch[o + 8]!, ay: rSz, az: Math.min(rSz * 0.96, 0.025),

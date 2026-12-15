@@ -3,7 +3,7 @@ import { SCENARIO_BY_ID } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { metaArchetype } from '../../src/photometric/generated/abi';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, Word } from '../../src/photometric/types';
-import { CLUSTER_MEMBERS, clusterMemberLuminosities } from '../../src/photometric/subsystems/star-clusters';
+import { CLUSTER_MEMBERS, clusterMemberLuminosities, memberRanks } from '../../src/photometric/subsystems/star-clusters';
 import { clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, sampleKingRadius } from '../../src/photometric/subsystems/cluster-king';
 
 const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
@@ -24,6 +24,17 @@ describe('young cluster members', () => {
       }
     }
     expect(clusterMemberLuminosities(0, 6.5).every(v => v === 0)).toBe(true);
+  });
+
+  it('draws each cluster\'s stars from the luminosity function, not one template', () => {
+    // Poisson arrival ranks: T_j has mean j + 1 over many clusters.
+    const n = 4000, mean = new Float64Array(CLUSTER_MEMBERS);
+    for (let i = 0; i < n; i++) memberRanks(7, 40000 + i).forEach((t, j) => { mean[j]! += t / n; });
+    mean.forEach((m, j) => expect(Math.abs(m / (j + 1) - 1)).toBeLessThan(.06));
+    const a = clusterMemberLuminosities(.05, 6.6, undefined, memberRanks(7, 40001));
+    const b = clusterMemberLuminosities(.05, 6.6, undefined, memberRanks(7, 40002));
+    expect(a[0]).not.toBe(b[0]);
+    expect(a.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(.9 * .05);
   });
 
   it.each(['spiral', 'milky_way'])('conserves each donor\'s light in %s', id => {
