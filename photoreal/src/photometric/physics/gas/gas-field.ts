@@ -507,8 +507,10 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
 export function discDustRatio(g: GasProfiles, r: number, dust: number) {
   const x = oh12(g, r);
   const prior = dustToGas(x, dust);
-  // Adopt 0.88% dust mass fraction for enriched neutral gas.
-  const neutral = .0088 * Math.min(p.dgLimit, Math.max(0, dust / p.dustRef));
+  // Adopt 0.88% dust mass fraction for enriched neutral gas at the solar
+  // circle, scaled with the abundance like any metal (D/G ~ Z above the
+  // break, Remy-Ruyer+2014).
+  const neutral = .0088 * Math.min(p.dgLimit, Math.max(0, dust / p.dustRef)) * 10 ** (x - p.neutralOH);
   const fraction = g.sigmaHI(r) / (g.sigmaHI(r) + g.sigmaH2(r) || 1);
   const mix = smoothstep01(7.95, 8.13, x) * smoothstep01(-.025, .54, fraction) *
     (1 - smoothstep01(.82, 1.20, r / g.r25));
@@ -697,6 +699,20 @@ export class AnalyticDiscGas implements GasField {
     return KAPPA_D * radialPair(t, r).dg *
       ((1 - t.ep) * (this.sigma('HI', r, phi) * modulation(radialPair(t, r), 'carrying', phi) + this.sigma('H2', r, phi)) +
         this.sigma('ep', r, phi));
+  }
+  /**
+   * Face-on tau_V of the diffuse dust only: the atomic carrier, the
+   * diffuse molecular disc (diffuseH2, Pety+2013) and the lifted layer.
+   * The rest of the molecular dust is the clumped component (clouds and
+   * star-forming regions), which radiative-transfer fits of discs do not
+   * see as a smooth layer (Popescu+2011 arXiv:1011.2942); their central
+   * face-on tau compares with this one.
+   */
+  diffuseTauFaceOn(r: number, phi: number) {
+    const t = this.tables;
+    return KAPPA_D * radialPair(t, r).dg *
+      ((1 - t.ep) * (this.sigma('HI', r, phi) * modulation(radialPair(t, r), 'carrying', phi) +
+        p.diffuseH2 * this.sigma('H2', r, phi)) + this.sigma('ep', r, phi));
   }
   annulusMass(phase: Phase, lo: number, hi: number): number {
     const t = this.tables, g = t.profiles;

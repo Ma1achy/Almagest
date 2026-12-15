@@ -446,8 +446,8 @@ describe('gas-backed catalogue', () => {
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   it.each([
-    ['spiral', '8bec098b88dc124ad1aa4653e2a5cb924380c8ecda5fc99d5a054721d00c2dea'],
-    ['barred', '0e40ebc1eca55d78f2771cda99c1ba908eff8e33048105cc3b1dee757a157f1d'],
+    ['spiral', '34a047e23e29423673a1dde67e94d52f804690ed1675f0f72fb037c9ff3d6bcd'],
+    ['barred', '0a3977f1f1406698ae853e73ddbfd84ee619bccb553273b4204fa1bd576768a2'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

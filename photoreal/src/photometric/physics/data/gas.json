@@ -443,6 +443,20 @@
       "prov": "Abs",
       "gate": "hard"
     },
+    "neutralOH": {
+      "value": 8.156,
+      "unit": "dex",
+      "source": "Abundance of the Milky Way scene at R0 on the fibre (Pilyugin & Thuan) scale (oh12), where the neutral dust mass fraction 0.88% applies; D/G proportional to Z (Remy-Ruyer+2014 arXiv:1312.3442 slope 1 above the break)",
+      "prov": "derived",
+      "gate": "soft"
+    },
+    "diffuseH2": {
+      "value": 0.4,
+      "unit": "1",
+      "source": "Share of the molecular gas in a smooth, extended component rather than clouds: (50 +- 10)% of the CO emission of M51 on scales above 1.3 kpc, Pety+2013 arXiv:1304.1396 (lower bound adopted: a thick diffuse molecular disc)",
+      "prov": "Abs",
+      "gate": "soft"
+    },
     "cnmSolar": {
       "value": 0.4,
       "unit": "1",

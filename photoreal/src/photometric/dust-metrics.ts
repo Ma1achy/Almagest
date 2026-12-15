@@ -492,6 +492,13 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
     ir += amp > 20 ? amp : Math.log1p(Math.exp(amp));
   }
   const vertical = at(.5 * g.r25);
+  // The RT-comparable central tau is that of the diffuse dust alone
+  // (Popescu+2011): fit the same quarter-Rd annuli as the face-on map.
+  const diffuse = radialSummary(Array.from({ length: 16 }, (_, i) => {
+    let s = 0;
+    for (let j = 0; j < 64; j++) s += field.diffuseTauFaceOn((i + .5) * m.rd / 4, (j + .5) * Math.PI / 32);
+    return s / 64;
+  }));
   const keys = Object.keys(params) as (keyof typeof params)[];
   return {
     mHI, mH2, mDust: c.mDust, mDustDraine: c.mDust * params.dgDraine / params.dgSolar,
@@ -506,7 +513,7 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
       const r = 10 + i / 10;
       return Math.abs(at(r).HI.hwhm / kk(r) - 1);
     })),
-    sigmaHIAtR25: dispersionHI(1), tauV0RT: cat.face.tauV0RT, tauCentreAnnulus: cat.face.centralTau,
+    sigmaHIAtR25: dispersionHI(1), tauV0RT: diffuse.tauV0RT, tauV0Total: cat.face.tauV0RT, tauCentreAnnulus: cat.face.centralTau,
     dustScaleOverRd: cat.face.scaleOverRd, extraplanarFraction: t.ep, extraplanarHkpc: params.epHeight,
     cloudSlope: { arm: mfArm.gamma, interarm: mfIa.gamma }, cloudM0: { arm: Math.max(...arm.map(a => a.upper)) },
     sigmaCloudMedian: percentile(c.clouds.map(a => a.sigma), .5), clamps: c.clamps,
