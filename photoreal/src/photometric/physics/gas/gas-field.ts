@@ -97,6 +97,33 @@ export const coldFraction = (pressure: number) =>
 // warm phase at its relative dust-to-gas ratio.
 export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
 
+function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, r: number, n: number, offset: number) {
+  const lanes = new Float64Array(n);
+  const length = Math.max(ctx.params.barLen, p.barMinimum);
+  if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= length) return { front: 0, lanes };
+  const at = sceneR * flow.length / length, ridge = flow.ridge;
+  let k = -1;
+  for (let j = 1; j < ridge.length; j++) {
+    const a = ridge[j - 1]!.r, b = ridge[j]!.r;
+    if ((at - a) * (at - b) <= 0) { k = j; break; }
+  }
+  if (k < 0) return { front: 0, lanes };
+  const a = ridge[k - 1]!, b = ridge[k]!, f = (at - a.r) / (b.r - a.r || 1);
+  const theta = a.theta + f * (b.theta - a.theta), depth = a.depth + f * (b.depth - a.depth);
+  const front = .49 * ctx.wBar * smoothstep01(1.2, 3, depth) * (1 - smoothstep01(.88, 1, sceneR / length));
+  if (!(front > 0)) return { front: 0, lanes };
+  const centre = ctx.barAngleRad + barSense(ctx) * theta;
+  for (let i = 0; i < n; i++) {
+    const phi = turn * (i + .5) / n + offset;
+    for (const s of [0, Math.PI]) {
+      const d = phi - centre - s;
+      lanes[i]! += gaussian(r * (d - turn * Math.round(d / turn)) / .095);
+    }
+  }
+  normalise(lanes);
+  return { front, lanes };
+}
+
 export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
   const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
@@ -226,6 +253,19 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     HI[i] = fragments[i]! * (cold[i]! * HI[i]! + 1 - cold[i]!);
   }
   normalise(HI);
+  // The bar's leading shock collects the cold gas of its orbit-crowding
+  // ridge (bar-flow.ts) into a narrow lane, as the arm front does, in
+  // proportion to the crowding depth. Both lanes, bar end to nuclear ring.
+  // A 95 pc lane is below the 64-bin mesh's azimuthal cell, so only the
+  // map resolution carries it; the mesh keeps the crowding ridge.
+  const bar = n > bins ? barLane(ctx, flow, sceneR, r, n, offset) : { front: 0, lanes: W };
+  if (bar.front > 0) {
+    for (let i = 0; i < n; i++) {
+      H2[i] = (1 - bar.front) * H2[i]! + bar.front * bar.lanes[i]!;
+      HI[i] = (1 - bar.front * cold[i]!) * HI[i]! + bar.front * cold[i]! * bar.lanes[i]!;
+    }
+    normalise(HI);
+  }
   return { HI, H2, W, cold };
 }
 
