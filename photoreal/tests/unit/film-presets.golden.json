@@ -1358,7 +1358,7 @@
   ],
   "frames": [
    "0ea673bfed7b8083",
-   "79a582090c62976e"
+   "43e82907f9ff4943"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1373,7 +1373,7 @@
   ],
   "frames": [
    "a0d6cd84f7ed0473",
-   "952efc1a110e7b17"
+   "8a31441ef7251921"
   ],
   "tracked": 300000,
   "fov": 27.1221712617,
@@ -1388,7 +1388,7 @@
   ],
   "frames": [
    "eb3f2494f0c56e9e",
-   "4208cce148fbc7a5"
+   "0a4567c3bc11b4df"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1403,7 +1403,7 @@
   ],
   "frames": [
    "8d31589ae0590318",
-   "eaaa50fff0391cd3"
+   "9efa5fe6eb95b296"
   ],
   "tracked": 300000,
   "fov": 32.0721191191,
@@ -1418,7 +1418,7 @@
   ],
   "frames": [
    "31294e2c1ff48ee3",
-   "e9e73dc0aeea4f95"
+   "d05165f40c07cc50"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1433,7 +1433,7 @@
   ],
   "frames": [
    "075acdcb2d21a138",
-   "bf42184c4e0b02a4"
+   "754fd30eabfdc9f3"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1448,7 +1448,7 @@
   ],
   "frames": [
    "075acdcb2d21a138",
-   "bf42184c4e0b02a4"
+   "754fd30eabfdc9f3"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1463,7 +1463,7 @@
   ],
   "frames": [
    "075acdcb2d21a138",
-   "bf42184c4e0b02a4"
+   "754fd30eabfdc9f3"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1478,7 +1478,7 @@
   ],
   "frames": [
    "075acdcb2d21a138",
-   "bf42184c4e0b02a4"
+   "754fd30eabfdc9f3"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1493,7 +1493,7 @@
   ],
   "frames": [
    "f98135b9dd162959",
-   "e5de77d92a61d17a"
+   "9f8225bc1bf4121a"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1508,7 +1508,7 @@
   ],
   "frames": [
    "c427350bec2927fa",
-   "5196b4a8605f394d"
+   "34bf03c38dbe41f5"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1523,7 +1523,7 @@
   ],
   "frames": [
    "31d554208e9d53b0",
-   "cd2c89f90e67aa43"
+   "dbf280fba9d35962"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1538,7 +1538,7 @@
   ],
   "frames": [
    "431971b87b5d97f0",
-   "79e115511bb4c6e5"
+   "1b1dd2098be304dd"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1553,7 +1553,7 @@
   ],
   "frames": [
    "bcdea1f88409a991",
-   "63c4cd9a15b0631d"
+   "096c566a8360f642"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1568,7 +1568,7 @@
   ],
   "frames": [
    "6862853b8524b08e",
-   "0f5e563e4a88763a"
+   "160626603d0c48df"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1583,7 +1583,7 @@
   ],
   "frames": [
    "2da6a8dbc04c361c",
-   "1c36f3bb757a670b"
+   "7f08f4b3207c7e84"
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
@@ -1762,8 +1762,8 @@
    89
   ],
   "frames": [
-   "bb0a7e843a31b628",
-   "6427f697656ef8b8"
+   "d5f882a76755685d",
+   "4785243c80c6abe5"
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
@@ -1792,8 +1792,8 @@
    89
   ],
   "frames": [
-   "6ab1010eea9fe09c",
-   "67bb9e467c286c64"
+   "4d59ca397cf84252",
+   "f52e22bd45ec5e75"
   ],
   "tracked": 360000,
   "fov": 26.7204368895,
@@ -1842,6 +1842,306 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_52": {
+  "stock": "polaroid_52",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "ca7819724332c2ea",
+   "11a86c3c54af8c84"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_53": {
+  "stock": "polaroid_53",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "b61a6ddf94a389bb",
+   "baf234067ca7916b"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_54": {
+  "stock": "polaroid_54",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "e80dfeb4c8505d7b",
+   "9ce72711469180f1"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_57": {
+  "stock": "polaroid_57",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "76b54c6808cdabd9",
+   "a764aee577ac761f"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_72": {
+  "stock": "polaroid_72",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "55d661b147f052a6",
+   "ef3717e305094ca0"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polacolor_58": {
+  "stock": "polacolor_58",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "e16ecf504147a5f5",
+   "e621ae98a8f81b3e"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polacolor_59": {
+  "stock": "polacolor_59",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "ca80210b3ecc6860",
+   "361d4dda5794e38a"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polacolor_79": {
+  "stock": "polacolor_79",
+  "focal": 150,
+  "format": [
+   114,
+   89
+  ],
+  "frames": [
+   "db2decb1d9cd4c86",
+   "4fd7d1adc3dda748"
+  ],
+  "tracked": 300000,
+  "fov": 26.7204368895,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polaroid_664": {
+  "stock": "polaroid_664",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "0dad46aa40f57514",
+   "eaaa69e0313877c2"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_667": {
+  "stock": "polaroid_667",
+  "focal": 114,
+  "format": [
+   95,
+   73
+  ],
+  "frames": [
+   "0294f6dec47b0266",
+   "f026b65b8f374337"
+  ],
+  "tracked": 300000,
+  "fov": 29.193151051,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_803": {
+  "stock": "polaroid_803",
+  "focal": 300,
+  "format": [
+   242,
+   190
+  ],
+  "frames": [
+   "12332ed4338e981f",
+   "32a296fa968d93ab"
+  ],
+  "tracked": 300000,
+  "fov": 28.2970658919,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polaroid_804": {
+  "stock": "polaroid_804",
+  "focal": 300,
+  "format": [
+   242,
+   190
+  ],
+  "frames": [
+   "5f9fcdc7f5524067",
+   "a7406f2a28967052"
+  ],
+  "tracked": 300000,
+  "fov": 28.2970658919,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polacolor_20x24": {
+  "stock": "polacolor_20x24",
+  "focal": 600,
+  "format": [
+   610,
+   508
+  ],
+  "frames": [
+   "086542a9e5cf92fb",
+   "f76609e526aef082"
+  ],
+  "tracked": 300000,
+  "fov": 35.2509723479,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polacolor7_20x24": {
+  "stock": "polacolor7_20x24",
+  "focal": 600,
+  "format": [
+   610,
+   508
+  ],
+  "frames": [
+   "513c8a83d2db289d",
+   "c42cf57e33092daa"
+  ],
+  "tracked": 300000,
+  "fov": 35.2509723479,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "polapan_20x24": {
+  "stock": "polapan_20x24",
+  "focal": 600,
+  "format": [
+   610,
+   508
+  ],
+  "frames": [
+   "bee24fb439561aed",
+   "d794b2638c8021ad"
+  ],
+  "tracked": 300000,
+  "fov": 35.2509723479,
+  "lut": "b28c5d72841ad44e"
+ },
+ "polacolor_40x80": {
+  "stock": "polacolor_40x80",
+  "focal": 1980,
+  "format": [
+   2032,
+   1016
+  ],
+  "frames": [
+   "495fe61e91681ae1",
+   "74504503c0553ac9"
+  ],
+  "tracked": 300000,
+  "fov": 28.7794975503,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "impossible_8x10_color": {
+  "stock": "impossible_8x10_color",
+  "focal": 300,
+  "format": [
+   242,
+   190
+  ],
+  "frames": [
+   "b5e4ebb8d6be3e71",
+   "5b3e63497f948c5c"
+  ],
+  "tracked": 300000,
+  "fov": 28.2970658919,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "impossible_8x10_bw": {
+  "stock": "impossible_8x10_bw",
+  "focal": 300,
+  "format": [
+   242,
+   190
+  ],
+  "frames": [
+   "f3bcb783a2a060d8",
+   "edc40d94f1290d4a"
+  ],
+  "tracked": 300000,
+  "fov": 28.2970658919,
+  "lut": "b28c5d72841ad44e"
+ },
+ "bv_8x10_color": {
+  "stock": "bv_8x10_color",
+  "focal": 300,
+  "format": [
+   242,
+   190
+  ],
+  "frames": [
+   "2ced171f064f1e61",
+   "be5b00769d5bffcd"
+  ],
+  "tracked": 300000,
+  "fov": 28.2970658919,
+  "lut": "3e93c612dc2a6d55"
+ },
+ "bv_8x10_bw": {
+  "stock": "bv_8x10_bw",
+  "focal": 300,
+  "format": [
+   242,
+   190
+  ],
+  "frames": [
+   "4af2051ce635fb56",
+   "8ad571cc813ddb67"
+  ],
+  "tracked": 300000,
+  "fov": 28.2970658919,
   "lut": "b28c5d72841ad44e"
  }
 }

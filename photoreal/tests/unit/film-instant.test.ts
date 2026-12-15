@@ -4,7 +4,7 @@ import instantData from '../../data/parts/instant.json';
 import hardware from '../../data/parts/cameras.json';
 import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../src/photometric/film/device';
 import {catalogue, check, rigId, rigOf} from '../../src/photometric/film/rig';
-import {filmParameters, transfer, type FilmFrame} from '../../src/photometric/film/parameters';
+import {effectiveAge, filmParameters, transfer, type FilmFrame} from '../../src/photometric/film/parameters';
 import {instantParameters, leakFamilies} from '../../src/photometric/film/instant';
 
 const frame = (id: FilmId, extra: Partial<FilmFrame> = {}): FilmFrame => ({id, cdPerUnit:2, skyCd:.001, seconds:1/125,
@@ -115,4 +115,35 @@ it('declares every camera body with a lens and keeps physical apertures', () => 
     if (part.lens) expect(ids.has(part.lens), part.id).toBe(true);
     if (part.kind==='optics') expect(part.params!.fRange![0]!).toBeGreaterThanOrEqual(1);
   }
+});
+
+it('ages with storage heat and exposes each spread defect as a seeded control', () => {
+  expect(effectiveAge({ageYears:5,storageC:31})).toBeCloseTo(10,0);
+  expect(effectiveAge({ageYears:5})).toBeCloseTo(5,6);
+  const id = 'impossible_px70_color_ff' as FilmId;
+  const base = instantParameters(frame(id));
+  expect(instantParameters(frame(id))).toEqual(base);
+  // Each control scales its own row only.
+  const none = instantParameters(frame(id,{defects:{roller:0,gaps:0,streak:0,bubbles:0,crystals:0}}));
+  expect(none[9*4+2]).toBe(0); expect(none[7*4+3]).toBe(0); expect(none[10*4]).toBe(0);
+  expect(none[9*4]).toBe(0);
+  // An uneven pull streaks peel-apart prints; aging dries the pod into mottle and slows the film.
+  const pulled = instantParameters(frame('fp100c' as FilmId,{pullSpeed:3}));
+  expect(pulled[7*4+3]!).toBeGreaterThan(instantParameters(frame('fp100c' as FilmId))[7*4+3]!);
+  expect(instantParameters(frame(id,{ageYears:10}))[22*4+2]!).toBeGreaterThan(base[22*4+2]!);
+});
+
+it('sizes large-format prints, grain and view from the format', () => {
+  // The same 640 px view spans more film on bigger formats: coarser pitch,
+  // so grain and dye bloom (fixed in µm) are finer relative to the frame.
+  const pitch = (id: FilmId) => filmParameters(frame(id),640,480)[0*4+2]!;
+  const p45 = pitch('polacolor_59' as FilmId), p810 = pitch('polacolor_809' as FilmId), p2024 = pitch('polacolor_20x24' as FilmId);
+  expect(p810/p45).toBeCloseTo(241/114,1);
+  expect(p2024).toBeGreaterThan(2*p810);
+  // Real lenses per format: a 300 mm lens is long on 4×5 and normal on 8×10.
+  const fov = (id: FilmId) => { const {lens, body} = filmDevice(id); return 2*Math.atan(body.formatMm![0]!/2/lens.focalMm!); };
+  expect(fov(rigId({lens:'lf_300',body:'lf_545',stock:'polacolor_59',reader:'print'}))).toBeLessThan(fov(rigId({lens:'lf_300',body:'lf_8x10',stock:'polacolor_809',reader:'print'})));
+  // Each 4×5 emulsion sold as 55x pack fits the 550 holder as well as the 545.
+  expect(check({lens:'lf_150',body:'lf_550',stock:'polacolor_59',reader:'print'}).filter(i=>!i.note)).toEqual([]);
+  expect(check({lens:'lf_150',body:'lf_550',stock:'polaroid_57',reader:'print'}).filter(i=>!i.note)).not.toEqual([]);
 });

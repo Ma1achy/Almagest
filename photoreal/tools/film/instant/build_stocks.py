@@ -29,6 +29,10 @@ RESEARCH = ' Research notes and digitised curves: $LAB/refs/film/instant-researc
 NOISE = {'rms': [13, 12, 14], 'halo': [0, 0, 0], 'mtf50': [28, 30, 26]}
 
 # Chemistry families (kinetics at 21 °C, opacifier, white, temperature).
+# layerActivation (estimated): the yellow layer (blue record) has the highest
+# activation in B.V./Impossible chemistry, so cold prints lag in yellow (blue
+# cast) and hot prints run yellow-red, as their guidance describes; the
+# opacifier clears with a lower activation. heatFog: receiver fog per °C above 24.
 # temp: per-°C log H shift (+ = slower, lighter) and per-°C yield change,
 # fitted from the Polaroid 600 sheet's 55 °F / 70 °F / 95 °F curves below.
 POLAROID_WHITE = [0.86, 0.86, 0.84]
@@ -36,56 +40,84 @@ FAMILIES = {
     # Polaroid Corp integral (600, 779, Spectra): ~3 min to completion.
     'corp_integral': dict(delayS=4, tauS=[55, 48, 42], clearDelayS=4, clearS=30, capS=600, activation=38000,
                           opacifier=[0.02, 0.06, 0.07], white=[0.85, 0.85, 0.85], flare=0.004, opacifierOD=7,
-                          trap={'um': 3000, 'loss': 0.065}),
+                          trap={'um': 3000, 'loss': 0.065}, heatFog=0.002),
     # Polaroid B.V. 2017+: first image 1-2 min, 10-15 min official, sets over ~1 h.
     'bv_integral': dict(delayS=40, tauS=[260, 230, 200], clearDelayS=30, clearS=160, capS=1800, activation=45000,
                         drift=[0.04, 0.02, -0.03], driftS=2400, opacifier=[0.02, 0.06, 0.08],
-                        white=[0.84, 0.84, 0.83], flare=0.005, opacifierOD=6.3, trap={'um': 3500, 'loss': 0.08}),
+                        white=[0.84, 0.84, 0.83], flare=0.005, opacifierOD=6.3, trap={'um': 3500, 'loss': 0.08},
+                        layerActivation=[42750, 45000, 51750], clearActivation=36000, heatFog=0.004),
     # Impossible 2010-2014: slow (10-40 min), weak opacifier needing shielding.
     'impossible_early': dict(delayS=90, tauS=[700, 600, 520], clearDelayS=60, clearS=500, capS=3600, activation=50000,
                              drift=[0.05, 0.03, -0.06], driftS=7200, opacifier=[0.03, 0.07, 0.10],
-                             white=[0.82, 0.82, 0.79], flare=0.006, opacifierOD=5.4, trap={'um': 4500, 'loss': 0.12}),
+                             white=[0.82, 0.82, 0.79], flare=0.006, opacifierOD=5.4, trap={'um': 4500, 'loss': 0.12},
+                             layerActivation=[47500, 50000, 57500], clearActivation=40000, heatFog=0.006),
     # Impossible 2015-2017 (Gen 2/3): visible ~5 min, 90 % at 20 min.
     'impossible_late': dict(delayS=60, tauS=[480, 420, 380], clearDelayS=40, clearS=300, capS=3600, activation=48000,
                             drift=[0.04, 0.02, -0.04], driftS=3600, opacifier=[0.02, 0.06, 0.08],
-                            white=[0.84, 0.84, 0.82], flare=0.005, opacifierOD=5.6, trap={'um': 4000, 'loss': 0.1}),
+                            white=[0.84, 0.84, 0.82], flare=0.005, opacifierOD=5.6, trap={'um': 4000, 'loss': 0.1},
+                            layerActivation=[45600, 48000, 55200], clearActivation=38400, heatFog=0.005),
     # Fujifilm Instax: dark carbon opacifier, AF3-076E time-density curve
     # (49 % at 1 min, 75 % at 2 min, 89 % at 3 min -> tau 84 s, delay 3.4 s).
     'instax': dict(delayS=3.4, tauS=[90, 84, 78], clearDelayS=2, clearS=45, capS=900, activation=38000,
                    opacifier=[0.025, 0.025, 0.03], white=[0.87, 0.87, 0.86], flare=0.004, opacifierOD=7,
-                   trap={'um': 2000, 'loss': 0.04}),
+                   trap={'um': 2000, 'loss': 0.04}, heatFog=0.002),
     # Peel-apart: development hidden in the sandwich; "time" is the time to peel.
     'peel': dict(delayS=3, tauS=[22, 19, 17], clearDelayS=0, clearS=0, capS=600, activation=38000,
-                 opacifier=[0, 0, 0], white=[0.88, 0.88, 0.87], flare=0.003, opacifierOD=9),
+                 opacifier=[0, 0, 0], white=[0.88, 0.88, 0.87], flare=0.003, opacifierOD=9, heatFog=0.003),
     'peel_bw': dict(delayS=2, tauS=[7, 7, 7], clearDelayS=0, clearS=0, capS=600, activation=38000,
-                    opacifier=[0, 0, 0], white=[0.88, 0.88, 0.87], flare=0.003, opacifierOD=9),
+                    opacifier=[0, 0, 0], white=[0.88, 0.88, 0.87], flare=0.003, opacifierOD=9, heatFog=0.003),
 }
-SPREAD = {  # default pod-spread texture (multiplied by the user's spread strength)
-    'integral': {'streak': 0.02, 'rollerMm': 19.0, 'roller': 0.0, 'spots': 0, 'unspread': [0.10, 0.09, 0.08]},
+SPREAD = {  # default pod-spread texture (multiplied by the user's spread strength and per-defect controls)
+    # Estimates: pressure lines across the spread, reagent blob at the trap,
+    # mottle, and pull = streak gain per |ln pull speed| on peel-apart.
+    'integral': {'streak': 0.02, 'rollerMm': 19.0, 'roller': 0.0, 'spots': 0, 'unspread': [0.10, 0.09, 0.08],
+                 'pressure': 0.2, 'blob': 0.15},
     'impossible': {'streak': 0.05, 'shortfall': 0.06, 'rollerMm': 19.0, 'roller': 0.15, 'spots': 1, 'bubbles': 1,
-                   'crystals': 1, 'unspread': [0.14, 0.12, 0.10]},
-    'peel': {'streak': 0.03, 'rollerMm': 0, 'unspread': [0.9, 0.9, 0.88]},
+                   'crystals': 1, 'unspread': [0.14, 0.12, 0.10], 'pressure': 0.4, 'blob': 0.5, 'mottle': 0.08},
+    'peel': {'streak': 0.03, 'rollerMm': 0, 'unspread': [0.9, 0.9, 0.88], 'pressure': 0.15, 'pull': 0.04},
 }
-AGING = {  # per year past expiry (directions from chemistry.md §6)
-    'corp': {'fade': [0.05, 0.02, 0.01], 'fog': 0.01, 'shortfall': 0.03, 'stain': [0.0, 0.01, 0.03], 'contrast': 0.03},
-    'bv': {'fade': [0.08, 0.03, 0.02], 'fog': 0.015, 'shortfall': 0.05, 'stain': [0.0, 0.012, 0.035], 'contrast': 0.05},
-    'instax': {'fade': [0.02, 0.03, 0.02], 'fog': 0.01, 'shortfall': 0.01, 'stain': [0.0, 0.0, 0.015], 'contrast': 0.02},
-    'peel': {'fade': [0.03, 0.02, 0.02], 'fog': 0.01, 'shortfall': 0.02, 'stain': [0.0, 0.005, 0.02], 'contrast': 0.03},
+AGING = {  # per year past expiry (directions from chemistry.md §6; speed log H, opacifier OD, bloom fraction: estimates)
+    'corp': {'fade': [0.05, 0.02, 0.01], 'fog': 0.01, 'shortfall': 0.03, 'stain': [0.0, 0.01, 0.03], 'contrast': 0.03,
+             'speed': [0.012, 0.01, 0.008], 'mottle': 0.01, 'opacifier': 0.1, 'bloom': 0.02},
+    'bv': {'fade': [0.08, 0.03, 0.02], 'fog': 0.015, 'shortfall': 0.05, 'stain': [0.0, 0.012, 0.035], 'contrast': 0.05,
+           'speed': [0.018, 0.015, 0.012], 'mottle': 0.015, 'opacifier': 0.15, 'bloom': 0.03},
+    'instax': {'fade': [0.02, 0.03, 0.02], 'fog': 0.01, 'shortfall': 0.01, 'stain': [0.0, 0.0, 0.015], 'contrast': 0.02,
+               'speed': [0.005, 0.005, 0.005], 'mottle': 0.004, 'opacifier': 0.05, 'bloom': 0.01},
+    'peel': {'fade': [0.03, 0.02, 0.02], 'fog': 0.01, 'shortfall': 0.02, 'stain': [0.0, 0.005, 0.02], 'contrast': 0.03,
+             'speed': [0.01, 0.01, 0.01], 'mottle': 0.008, 'bloom': 0.02},
 }
 SX = {'sizeMm': [88.9, 107.9], 'offsetMm': [0, -8.9], 'texture': 0.012}
 BV = {'sizeMm': [88, 107], 'offsetMm': [0, -8.5], 'texture': 0.012}
+# Peel-apart and 8×10 sheets lie landscape, as their camera gates do.
 PRINT = {
     'sx70': SX, 'bv': BV,
     'spectra': {'sizeMm': [102, 105], 'offsetMm': [0, -7], 'texture': 0.012},
     'go': {'sizeMm': [53.9, 66.6], 'offsetMm': [0, -5.2], 'texture': 0.012},
-    'pack': {'sizeMm': [83, 108], 'offsetMm': [0, 0], 'texture': 0.02, 'raggedMm': 0.8, 'edge': [0.25, 0.22, 0.2]},
-    'four5': {'sizeMm': [102, 127], 'offsetMm': [0, 0], 'texture': 0.02, 'raggedMm': 1.0, 'edge': [0.25, 0.22, 0.2]},
-    'eight10': {'sizeMm': [203, 254], 'offsetMm': [0, -3], 'texture': 0.02},
+    'pack': {'sizeMm': [108, 83], 'offsetMm': [0, 0], 'texture': 0.02, 'raggedMm': 0.8, 'edge': [0.25, 0.22, 0.2]},
+    'four5': {'sizeMm': [127, 102], 'offsetMm': [0, 0], 'texture': 0.02, 'raggedMm': 1.0, 'edge': [0.25, 0.22, 0.2]},
+    'eight10': {'sizeMm': [254, 203], 'offsetMm': [0, 0], 'texture': 0.02},
+    # 4×5 pack (550 holder): image 89×117 mm; sheet size estimated.
+    'four5pack': {'sizeMm': [140, 108], 'offsetMm': [-4, 0], 'texture': 0.02, 'raggedMm': 1.0, 'edge': [0.25, 0.22, 0.2]},
+    # Impossible / B.V. integral 8×10: 325×215 mm sheet, 241×190 mm image; the
+    # trap end is longer than the pod end (split estimated, 59 / 25 mm).
+    'eight10int': {'sizeMm': [325, 215], 'offsetMm': [-17, 0], 'texture': 0.012},
+    # 20×24: ≈508×610 mm image on a ≈560 mm wide sheet with a long pod end (estimates).
+    'p20x24': {'sizeMm': [740, 560], 'offsetMm': [-45, 0], 'texture': 0.02, 'raggedMm': 6, 'edge': [0.3, 0.27, 0.22]},
+    'p40x80': {'sizeMm': [2130, 1100], 'offsetMm': [-30, 0], 'texture': 0.02, 'raggedMm': 12, 'edge': [0.3, 0.27, 0.22]},
     'mini': {'sizeMm': [54, 86], 'offsetMm': [0, -5.5], 'texture': 0.006},
     'wide': {'sizeMm': [108, 86], 'offsetMm': [0, -5], 'texture': 0.006},
     'square': {'sizeMm': [72, 86], 'offsetMm': [0, -5], 'texture': 0.006},
 }
 WHITE, BLACK = [0.86, 0.86, 0.84], [0.035, 0.035, 0.035]
+NOTCHES = {}  # edge notches per negative: none measured in the refs
+# Type 55 P/N edge code: two rows of punched holes along one short edge,
+# measured on refs type55_negative/flickr_49680572182 and flickr_4766813547
+# (image gate 89 mm = 1080 px): pitch 29 px = 2.4 mm, hole 18 px = 1.5 mm,
+# rows 26 px = 2.15 mm apart, outer row 0.75 mm in, running 3 on / 1 off;
+# the inner row holds about half its slots (19 of 37). Which short edge it
+# sits on relative to the tab is not known from the scans.
+CODES = {'polaroid_55_negative': {'edge': 'right', 'pitchMm': 2.4, 'diaMm': 1.5, 'insetMm': 0.75,
+                                  'rowGapMm': 2.15, 'rows': 2, 'fill': 0.5}}
 GOLD, SILVER = [0.55, 0.42, 0.18], [0.6, 0.61, 0.62]
 
 
@@ -185,6 +217,11 @@ def temp_model(c600):
 
 def main():
     curves = json.loads(Path(sys.argv[1]).read_text())
+    lf = Path(sys.argv[1]).with_name('curves-lf.json')  # large-format sheets (large-format.md)
+    if lf.exists():
+        for k, v in json.loads(lf.read_text()).items():
+            if not k.startswith('_'):  # 'same_as' entries alias an existing sheet's curve
+                curves[k] = {**curves[v['same_as']], 'source': v.get('source', '')} if 'same_as' in v else v
     global TEMP
     TEMP = temp_model(curves['polaroid_600_corp'])
     src = lambda key: f"{curves[key].get('source', '')} ({curves[key].get('obtained', curves[key].get('method', ''))[:160]})"
@@ -350,6 +387,12 @@ def main():
                        impl='photochemical_bw', spread=SPREAD['peel'], aging=AGING['peel'])
         entry['params'].update(rms=[11, 11, 11], mtf50=[70, 70, 70], halo=[0, 0, 0])
         entry['base'] = trix['base']
+        # The scanned sheet: clear base past the reagent margin, a fog line at
+        # the reagent front and a few lift-off flecks from peeling (estimates).
+        entry['print'] = {'sizeMm': [127, 102] if '55' in sid else [108, 83], 'offsetMm': [0, 0], 'frames': {'scan': [0, 0, 0]},
+                          'raggedMm': 1.2, 'edgeFog': 0.35, 'liftoff': 2, 'notches': NOTCHES.get(sid, [])}
+        if sid in CODES:
+            entry['print']['codes'] = CODES[sid]
         add(entry)
     # FP-100C reclaimed: the dye releasers that did not transfer stay in the negative,
     # so its dye density is the complement of the print's (estimated 0.55 efficiency),
@@ -376,6 +419,58 @@ def main():
                meta('Polaroid', [1990, 2008], 'Pack 3.25×4.25', 'peel-apart positive', None, ['land_250']),
                print_=pr('pack', {'white': [0.9, 0.9, 0.88]}), spread=SPREAD['peel'], aging=AGING['peel'],
                extra={'tauS': [11, 11, 11], 'tone': [0.98, 1.0, 1.03]}))
+    # --- Large format: 4×5 sheet and pack, 3¼×4¼ pack, 8×10, 20×24, 40×80 -------------------
+    # Development times are the data sheets' 21 °C values; tau = time / 3
+    # (95 % transfer). Curves shared within an emulsion family per large-format.md.
+    lf_note = ' Format, ISO and development time: refs/film/instant-research/large-format.md.'
+    for sid, label, key, iso, era, fmt, pkey, cams, dev, mono, extra in (
+            ('polaroid_52', 'Polapan Pro 400 (52 / 552)', 'polapan_52', 400, [1959, 2008], '4×5', 'four5', ['lf_545', 'lf_550'], 20, True, {}),
+            ('polaroid_53', 'Polaroid 53 / 553 (ISO 800)', 'polaroid_53', 800, [1983, 2008], '4×5', 'four5', ['lf_545', 'lf_550'], 45, True, {}),
+            ('polaroid_54', 'Polapan Pro 100 (54 / 554)', 'polapan_pro100_54', 100, [1994, 2008], '4×5', 'four5', ['lf_545', 'lf_550'], 45, True, {}),
+            ('polaroid_57', 'Polaroid 57 (ISO 3000)', 'polaroid_57_667', 3000, [1971, 2008], '4×5', 'four5', ['lf_545'], 20, True, {}),
+            ('polaroid_72', 'Polapan 400 (72 / 572)', 'polapan_400_72', 400, [1990, 2008], '4×5', 'four5', ['lf_545', 'lf_550'], 45, True, {}),
+            ('polacolor_58', 'Polacolor 58 (4×5, ER curve stand-in)', 'polacolor_er_669', 75, [1963, 1976], '4×5', 'four5', ['lf_545'], 60, False,
+             {'source': ' No 58 data sheet survives: Polacolor ER curve used as an estimate.'}),
+            ('polacolor_59', 'Polacolor ER (59 / 559)', 'polacolor_er_669', 80, [1980, 2008], '4×5', 'four5', ['lf_545', 'lf_550'], 60, False, {}),
+            ('polacolor_79', 'Polacolor Pro 100 (79 / 579)', 'polacolor_pro100_t79', 100, [1995, 2008], '4×5', 'four5', ['lf_545', 'lf_550'], 90, False, {}),
+            ('polaroid_664', 'Polapan Pro 100 pack (664)', 'polapan_pro100_54', 100, [1994, 2008], 'Pack 3.25×4.25', 'pack', ['land_250'], 45, True, {}),
+            ('polaroid_667', 'Polaroid 667 (ISO 3000 pack)', 'polaroid_667_pack', 3000, [1971, 2008], 'Pack 3.25×4.25', 'pack', ['land_250'], 45, True, {}),
+            ('polaroid_803', 'Polaroid 803 (8×10 B&W, ISO 800)', 'polaroid_53', 800, [1983, 2008], '8×10', 'eight10', ['lf_8x10'], 45, True, {}),
+            ('polaroid_804', 'Polapan Pro 100 8×10 (804)', 'polapan_pro100_54', 100, [1994, 2008], '8×10', 'eight10', ['lf_8x10'], 45, True, {}),
+            ('polacolor_20x24', 'Polacolor ER 20×24', 'polacolor_er_669', 80, [1978, 2008], '20×24', 'p20x24', ['p20x24'], 80, False, {}),
+            ('polacolor7_20x24', 'Polacolor 7 20×24 (690 chemistry, ISO est.)', 'polacolor_690', 100, [1995, 2008], '20×24', 'p20x24', ['p20x24'], 90, False, {}),
+            ('polapan_20x24', 'Polapan 400 20×24 (ISO est.)', 'polapan_400_572', 400, [1978, 2008], '20×24', 'p20x24', ['p20x24'], 45, True, {}),
+            ('polacolor_40x80', 'Polacolor ER 40×80 (museum camera)', 'polacolor_er_669', 80, [1976, 1990], '40×80', 'p40x80', ['p40x80'], 90, False, {})):
+        tau = dev / 3
+        ch = c(key)
+        if mono:
+            hd = hd_table({'mono': ch['mono']}, iso)
+            add(medium(sid, label, hd, True, iso, 'peel_bw', 'H&D: ' + src(key) + ' Anchored at H(D=.75)=6.3/ISO lux s.' + lf_note + extra.get('source', ''),
+                       meta('Polaroid', era, fmt, 'peel-apart positive', None, cams),
+                       print_=pr(pkey, {'white': [0.9, 0.9, 0.88]}), spread=SPREAD['peel'], aging=AGING['peel'],
+                       extra={'tauS': [tau] * 3, 'tone': [0.99, 1.0, 1.02]}))
+        else:
+            add(medium(sid, label, hd_table(ch, iso), False, iso, 'peel',
+                       'H&D: ' + src(key) + ' Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy.' + lf_note + extra.get('source', ''),
+                       meta('Polaroid', era, fmt, 'peel-apart positive', None, cams),
+                       print_=pr(pkey, {'white': [0.88, 0.88, 0.86]}), spread=SPREAD['peel'], aging=AGING['peel'],
+                       extra={'tauS': [tau * 1.15, tau, tau * 0.9]}))
+    stocks['polacolor_809']['cameras'] = ['lf_8x10']
+    # Impossible and B.V. 8×10 are integral sheets run through the 81-12 processor:
+    # the same emulsions as their 600-format siblings, ISO 640, B.V. 8×10 "silver" frame.
+    for sid, base, label, era, maker in (
+            ('impossible_8x10_color', 'impossible_color_gen3', 'Impossible Color 8×10', [2014, 2017], 'Impossible Project'),
+            ('impossible_8x10_bw', 'impossible_bw_gen2', 'Impossible B&W 8×10', [2013, 2017], 'Impossible Project'),
+            ('bv_8x10_color', 'polaroid_bv_color_600', 'Polaroid Color 8×10', [2017, None], 'Polaroid B.V.'),
+            ('bv_8x10_bw', 'polaroid_bv_bw', 'Polaroid B&W 8×10', [2017, None], 'Polaroid B.V.')):
+        e = json.loads(json.dumps(stocks[base]))
+        e.update(id=sid, label=label, era=era, maker=maker, format='8×10', type='integral', cameras=['lf_8x10'])
+        e['print'] = pr('eight10int', {'silver': [0.6, 0.61, 0.62], 'white': WHITE})
+        # The 8×10 trap has no acid neutraliser: paste bunches and browns at the trap end.
+        e['instant']['spread'] = {**e['instant'].get('spread', {}), 'blob': 0.6}
+        e['source'] = 'Emulsion as ' + base + ' (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor.' + lf_note + ' ' + e['source']
+        add(e)
+
     if '--write' in sys.argv:
         data = json.loads(INSTANT.read_text())
         data['stocks'] = stocks
