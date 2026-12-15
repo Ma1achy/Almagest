@@ -2,10 +2,12 @@ import {it, expect} from 'vitest';
 import {filmDevice, haloReturn, type FilmId} from '../../src/photometric/film/device';
 import {filmParameters} from '../../src/photometric/film/parameters';
 
-// Forward fit of CineStill 800T against 56 isolated clipped sources in 66
-// night scans (tools/film/halo.py; numbers in media.json halation.source).
-// Real fringe: peaks at 0.3 mm from the core, half red excess by 0.4 mm,
-// gone by 0.8 mm; G/R of the excess 0.34-0.40 beyond 0.2 mm.
+// Forward fit of CineStill 800T against isolated clipped sources in 66
+// night scans (tools/film/halo.py on scans and on bench --halation discs
+// with matched core size; numbers in media.json halation.source). Real red
+// excess (cores >= 0.1 mm) holds ~0.8 to 0.25 mm from the core edge, then
+// 0.44 at 0.35, 0.12 at 0.5 and 0.04 at 0.7 mm; beyond 0.7 mm the excess is
+// neutral lens glare, not halation.
 const frame = {id:'cinestill' as FilmId,cdPerUnit:1,skyCd:0,seconds:1/60,fNumber:2.8,
   automatic:false,tracking:true,crop:1,frame:0};
 
@@ -17,9 +19,12 @@ it('derives the unbacked return from total internal reflection in the base', () 
   const back = haloReturn(stock);
   // Fresnel alone (the old estimate) cannot reach the measured fringe.
   expect(back[0]!).toBeGreaterThan(4*rf);
-  expect(back[0]!).toBeCloseTo(.2,2);
-  expect(back[1]!/back[0]!).toBeGreaterThan(.15);
-  expect(back[1]!/back[0]!).toBeLessThan(.4);
+  expect(back[0]!).toBeCloseTo(.22,2);
+  // The green excess by the core (0.34/0.23/0.16 at 0.09/0.12/0.17 mm)
+  // is already reached by core spread through the shoulder with no green
+  // return at all; the returned green is a few percent of the red.
+  expect(back[1]!/back[0]!).toBeGreaterThan(.01);
+  expect(back[1]!/back[0]!).toBeLessThan(.08);
   expect(back[2]!/back[0]!).toBeLessThan(.02);
   expect(stock.params.halo.map((h,i)=>Math.abs(h-back[i]!)<1e-3*back[0]!)).toEqual([true,true,true]);
 });

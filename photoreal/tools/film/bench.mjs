@@ -196,24 +196,24 @@ try {
       }
       if (halation && !reflection) {
         // Night-scene halation targets at 12 µm film pitch (a 3000 px
-        // 135 scan): tungsten-white discs of 0.05, 0.3 and 1.2 mm and a
-        // lit window edge, on a dim background 6 stops below grey, at
-        // +4, +7 and +10 stops over grey. Scans and returned light saved.
-        const W = 768, H = 512, pitch = 12;
+        // 135 scan): tungsten-white discs of 0.025, 0.15, 0.3 and 0.6 mm, 3 mm
+        // apart, and a lit window edge, on a dim background 6 stops below grey, at
+        // +4, +7, +10 and +13 stops over grey. Scans and returned light saved.
+        const W = 1088, H = 640, pitch = 12;
         const hb = bench(W, H);
         const crop = short*1000/H/pitch;
         const lamp = integrate(chart.nm.map(() => 1), illum.tungsten);
         const grey = .65*12.5/stock.params.iso;
-        result.halation = {pitchUm: pitch, sources: [[192, 128, 25], [576, 128, 150], [192, 384, 600]],
-          edge: [384, 768, 256, 512], stops: [4, 7, 10], profiles: {}};
-        for (const stops of [4, 7, 10]) {
+        result.halation = {pitchUm: pitch, sources: [[160, 200, 25], [416, 200, 150], [672, 200, 300], [928, 200, 600]],
+          edge: [160, 928, 520, 640], stops: [4, 7, 10, 13], profiles: {}};
+        for (const stops of result.halation.stops) {
           hb.data.fill(0);
           for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
             const k = 4*(y*W+x);
             let level = .18*2**-6;
             for (const [cx, cy, um] of result.halation.sources)
               if (Math.hypot(x+.5-cx, y+.5-cy)*pitch <= Math.max(um/2, pitch*.5)) level = 2**stops*.18;
-            if (x >= 384 && y >= 256 && x < 640 && y < 448) level = 2**stops*.18/4;
+            if (x >= 160 && y >= 520 && x < 928) level = 2**stops*.18/4;
             for (let c = 0; c < 3; c++) hb.data[k+c] = gain*grey*level/.18*lamp[c];
           }
           const patch = {id, fNumber, crop};
@@ -246,7 +246,7 @@ try {
         const grey = .65*12.5/stock.params.iso*2;
         const L = (rho, spd, stops) => integrate(rho, spd).map(x => gain*grey*x*2**stops);
         const sky = L(chart.patches[12], illum.day, -7.5), wall = L(chart.patches[21], planckK(2800), -3);
-        const win = L(flat, planckK(3000), 0.5), sodium = L(flat, planckK(2100), 8);
+        const win = L(flat, planckK(3000), 2.5), sodium = L(flat, planckK(2100), 8);
         const head = L(flat, planckK(4300), 10), neonR = L(chart.patches[14], planckK(3000), 6.5);
         const neonC = L(chart.patches[17], illum.day, 6.5), neonM = L(chart.patches[16], illum.day, 6.5);
         let seed = 7;

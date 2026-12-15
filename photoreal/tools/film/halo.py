@@ -26,7 +26,9 @@ from scipy import ndimage as ndi
 Image.MAX_IMAGE_PIXELS = 400_000_000
 LUT = np.arange(256)/255.0
 LUT = np.where(LUT <= .04045, LUT/12.92, ((LUT+.055)/1.055)**2.4)
-STEPS = np.array([.025, .05, .075, .1, .15, .2, .3, .4, .6, .8, 1.0, 1.3])
+STEPS = np.array([.025, .05, .075, .1, .15, .2, .3, .4, .6, .8, 1.0, 1.25, 1.5])
+BG = (2.0, 2.4)   # background annulus (mm from the core edge)
+ISO = 2.0         # no other clipped pixel within this distance
 
 
 def measure(path, frame_mm, maxside=3000):
@@ -49,19 +51,19 @@ def measure(path, frame_mm, maxside=3000):
             continue
         sl = boxes[k]
         cy, cx = (sl[0].start+sl[0].stop)//2, (sl[1].start+sl[1].stop)//2
-        rad = int(1.6/mm)+(sl[0].stop-sl[0].start)
+        rad = int(2.5/mm)+(sl[0].stop-sl[0].start)
         y0, y1, x0, x1 = max(0, cy-rad), min(h, cy+rad), max(0, cx-rad), min(w, cx+rad)
         core = lab[y0:y1, x0:x1] == k+1
         others = sat[y0:y1, x0:x1] & ~core
         d = ndi.distance_transform_edt(~core)*mm
-        # Isolated: no other clipped pixel within 1.2 mm of this core.
-        if (others & (d < 1.2)).any():
+        # Isolated: no other clipped pixel within ISO mm of this core.
+        if (others & (d < ISO)).any():
             continue
         if min(cy, cx, h-cy, w-cx) < rad//2:
             continue
         patch = a[y0:y1, x0:x1]
         lin = LUT[patch]
-        bgmask = (d > 1.3) & (d < 1.6) & ~others
+        bgmask = (d > BG[0]) & (d < BG[1]) & ~others
         if bgmask.sum() < 20:
             continue
         bg = np.median(lin[bgmask], 0)
@@ -74,8 +76,15 @@ def measure(path, frame_mm, maxside=3000):
             if m.sum() < 3:
                 rows.append(None)
                 continue
-            rows.append({'r': float((lo+hi)/2), 'code': patch[m].mean(0).round(1).tolist(),
-                         'excess': (lin[m].mean(0)-bg).round(5).tolist()})
+            ex = lin[m].mean(0)-bg
+            Y = float(ex @ np.array([.2126, .7152, .0722]))
+            # Hue of the mean colour (sRGB code values, CIELAB-free proxy):
+            # angle in the R-G / (R+G)/2-B opponent plane, degrees.
+            c = patch[m].mean(0)
+            hue = float(np.degrees(np.arctan2(np.sqrt(3)*(c[1]-c[2]), 2*c[0]-c[1]-c[2])) % 360)
+            rows.append({'r': float((lo+hi)/2), 'code': c.round(1).tolist(),
+                         'excess': ex.round(5).tolist(), 'Y': round(Y, 5), 'hue': round(hue, 1),
+                         'noise': round(float(lin[m].std(0).mean()/np.sqrt(m.sum())), 5)})
         if any(r is None for r in rows[:6]):
             continue
         rg = np.array([r['code'][0]-r['code'][1] if r else 0 for r in rows])
@@ -107,6 +116,13 @@ def summary(sources):
         res[tag] = {'n': len(group), 'reach_mm': round(float(np.median([s['reach_mm'] for s in group])), 4) if group else None,
                     'core_mm': round(float(np.median([s['core_mm'] for s in group])), 4) if group else None}
     # Median R-G code-value fringe by distance.
+    def prof(key, f):
+        return [[float(STEPS[i]), round(float(np.median([f(s['profile'][i]) for s in sources if s['profile'][i]])), 4)]
+                for i in range(len(STEPS)) if any(s['profile'][i] for s in sources)]
+    # Excess luminance relative to the first ring outside the core, so
+    # sources of unknown brightness can be compared by shape.
+    res['Yrel_by_r'] = prof('Y', lambda r: r['Y'])
+    res['hue_by_r'] = prof('hue', lambda r: r['hue'])
     res['rg_by_r'] = [[float(STEPS[i]), round(float(np.median([s['profile'][i]['code'][0]-s['profile'][i]['code'][1]
                        for s in sources if s['profile'][i]])), 1)] for i in range(len(STEPS))
                       if any(s['profile'][i] for s in sources)]
