@@ -17,10 +17,8 @@
 // isolated knots); clamping the footprint to a long step instead blurs the
 // image (slope -5.5). Measured in /tmp/dust-noise/lab stepcheck.py.
 //
-// Cost per call: one tile fetch per resolved octave, at most 5 (a trilinear
-// mip-interpolated fetch is 16 texels in hardware). Octaves whose period the
-// footprint no longer resolves are skipped, so distant samples cost 1-2.
-// No other texture reads, no loops over neighbours, no branches per mode.
+// One filtered read per resolved band. Stop as soon as even the longest
+// wavelength in a band would fall below two samples per cycle.
 
 struct DustFieldParams {
   scale: vec4f,   // x top period (scene units), y period ratio, z shear multiplier (turnovers; B stretch), w vertical compression
@@ -29,22 +27,37 @@ struct DustFieldParams {
 }
 
 const DUST_TILE_N: f32 = 64.0;
-const DUST_MAX_LOD: f32 = 6.0;  // log2(DUST_TILE_N): one texel left = the tile mean (exactly 1)
 
-// Exact rotation by an irrational angle, R = 1/3 (1 2 2; 2 1 -2; -2 2 -1),
-// raised to the power k + 1 for octave k (rows as in field.ts).
-const DUST_ROT = array<mat3x3f, 5>(
-  mat3x3f(1. / 3., 2. / 3., -2. / 3., 2. / 3., 1. / 3., 2. / 3., 2. / 3., -2. / 3., -1. / 3.),
-  mat3x3f(1. / 9., 8. / 9., 4. / 9., 8. / 9., 1. / 9., -4. / 9., -4. / 9., 4. / 9., -7. / 9.),
-  mat3x3f(25. / 27., 2. / 27., 10. / 27., 2. / 27., 25. / 27., -10. / 27., -10. / 27., 10. / 27., 23. / 27.),
-  mat3x3f(49. / 81., 32. / 81., -56. / 81., 32. / 81., 49. / 81., 56. / 81., 56. / 81., -56. / 81., 17. / 81.),
-  mat3x3f(1. / 243., 242. / 243., 22. / 243., 242. / 243., 1. / 243., -22. / 243., -22. / 243., 22. / 243., -241. / 243.),
+// Generated from field.ts OCTAVE_ROTATIONS (rows transposed to WGSL
+// columns) and DUST_OCTAVES (vertical compression, ratio scale, sigma).
+const DUST_ROT = array<mat3x3f, 12>(
+  mat3x3f(0.300353421, -0.818969559, 0.488954684, 0.575161898, -0.253432305, -0.777792298, 0.760905128, 0.514840682, 0.394920826),
+  mat3x3f(-0.343195804, 0.348357610, -0.872274966, -0.939254815, -0.123203993, 0.320345389, 0.004126995, 0.929229655, 0.369479656),
+  mat3x3f(-0.494484607, -0.866042079, 0.073865355, 0.812200795, -0.430129326, 0.394104849, -0.309539727, 0.254872281, 0.916092396),
+  mat3x3f(0.871747253, 0.112095830, -0.476960430, 0.062826960, -0.991014603, -0.118079762, -0.485911000, 0.072969734, -0.870956898),
+  mat3x3f(0.844936240, 0.466329815, 0.261952771, -0.031744824, -0.445167884, 0.894884250, 0.533924168, -0.764435778, -0.361334920),
+  mat3x3f(0.895559869, -0.394474297, 0.205821649, -0.444891477, -0.786990272, 0.427455126, -0.006640425, -0.474379954, -0.880295157),
+  mat3x3f(-0.462462879, -0.750462919, 0.472158333, -0.443916694, -0.264992767, -0.855988786, 0.767506387, -0.605462005, -0.210593700),
+  mat3x3f(0.178717437, -0.159299200, -0.970919071, -0.298337916, -0.949121850, 0.100807747, -0.937579099, 0.271645870, -0.217149615),
+  mat3x3f(0.226611448, -0.931320436, -0.285113131, 0.185879829, 0.328701258, -0.925961215, 0.956083647, 0.156836632, 0.247601151),
+  mat3x3f(0.459708229, 0.388244142, 0.798708226, 0.459884270, -0.873465362, 0.159889710, 0.759720213, 0.293810734, -0.580086589),
+  mat3x3f(-0.511436251, 0.303083421, -0.804097880, 0.577948669, -0.571161160, -0.582881004, -0.635931047, -0.762833775, 0.116945863),
+  mat3x3f(-0.428656292, -0.892046883, -0.143199655, 0.247145500, -0.268231956, 0.931112624, -0.869006838, 0.363736134, 0.335444689),
 );
-
-// Per octave: channel weights at regime 0 and 1, and the contrast w.
-const DUST_LO = array<vec3f, 5>(vec3f(1., 0., 0.), vec3f(1., 0., 0.), vec3f(0., 1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., 1.));
-const DUST_HI = array<vec3f, 5>(vec3f(1., 0., 0.), vec3f(0., 1., 0.), vec3f(0., .5, .5), vec3f(0., .5, .5), vec3f(0., 0., 1.));
-const DUST_W = array<f32, 5>(1.0, 0.9, 0.75, 0.67, 0.45);
+const DUST_BAND = array<vec3f, 12>(
+  vec3f(1.000000000, 1.010601411, 0.358396980),
+  vec3f(1.500000000, 0.989679153, 0.383484769),
+  vec3f(2.000000000, 1.034682519, 0.410328702),
+  vec3f(2.250000000, 1.024206195, 0.439051712),
+  vec3f(2.500000000, 0.972764722, 0.469785331),
+  vec3f(2.750000000, 0.983971020, 0.502670305),
+  vec3f(3.000000000, 1.006720498, 0.537857226),
+  vec3f(3.200000000, 1.028878273, 0.575507232),
+  vec3f(3.400000000, 0.997967827, 0.615792738),
+  vec3f(3.600000000, 1.022897604, 0.658898230),
+  vec3f(3.800000000, 0.967619765, 0.705021106),
+  vec3f(4.000000000, 1.018913037, 0.754372583),
+);
 
 fn dust_octave_offset(k: f32) -> vec3f {
   return fract(vec3f(0.6180339, 0.7548777, 0.5698403) * (k + 1.0));
@@ -75,20 +88,33 @@ fn dust_frame(world: vec3f) -> vec4f {
 // sample in scene units. Returns a unit-mean density multiplier >= 0.
 fn dust_field(world: vec3f, footprint: f32) -> f32 {
   let frame = dust_frame(world);
-  let q = frame.xyz;
-  let fp = max(footprint, 1e-12) * frame.w * DUST_TILE_N;
+  let scale = u_dust_field.scale;
+  let fp = max(footprint, 1e-12) / scale.x;
+  if (fp * frame.w >= 0.5 || u_dust_field.shape.x == 0.0) { return 1.0; }
+  let q = frame.xyz / scale.x;
+  // A common, smooth phase displacement breaks the near-periods of
+  // individual bands, even where the host supplies no differential shear.
+  let uv = 0.5 * q.xy;
+  let warp = 0.33 * (
+    sin(vec3f(0.51, 1.87, 1.32) * uv.x + vec3f(1.73, -0.43, 1.47) * uv.y) +
+    sin(vec3f(-1.13, 2.17, 1.57) * uv.x + vec3f(2.31, 1.37, -1.11) * uv.y) +
+    sin(vec3f(1.67, 0.79, 0.53) * uv.x + vec3f(1.06, -1.89, 2.07) * uv.y));
   var density = 1.0;
-  var regime = 0.5;
-  var period = u_dust_field.scale.x;
-  for (var k = 0u; k < 5u; k++) {
-    let lod = log2(fp / period);
-    if (lod >= DUST_MAX_LOD) { break; }
-    let uvw = (DUST_ROT[k] * q) / period + dust_octave_offset(f32(k)) + u_dust_field.phase.xyz;
-    let t = dust_tile(uvw, max(lod, 0.0));
-    if (k == 0u) { regime = clamp(0.5 + u_dust_field.shape.z * (t.w - 0.5), 0.0, 1.0); }
-    let d = dot(t.xyz, mix(DUST_LO[k], DUST_HI[k], regime));
-    density *= 1.0 + min(DUST_W[k] * u_dust_field.shape.x, 1.0) * (d - 1.0);
-    period /= u_dust_field.scale.y;
+  var frequency = 1.0;
+  for (var k = 0u; k < 12u; k++) {
+    let band = DUST_BAND[k];
+    let width = fp * max(frame.w, scale.w * band.x) * frequency;
+    if (width >= 0.5) { break; }
+    let pos = vec3f(q.xy, q.z * band.x) + warp;
+    let uvw = (DUST_ROT[k] * pos) * frequency + dust_octave_offset(f32(k)) + u_dust_field.phase.xyz;
+    let lod = log2(width * DUST_TILE_N);
+    let t = dust_tile(uvw, max(max(0.0, lod), 2.0 * lod - 4.0));
+    let sigma = band.z * u_dust_field.shape.x;
+    let w = clamp((sigma - 0.36) * 5.0, 0.0, 2.0);
+    let fine = mix(t.z, t.w, clamp(u_dust_field.shape.z - 1.0, 0.0, 1.0));
+    let d = mix(mix(t.x, t.y, min(w, 1.0)), fine, max(w - 1.0, 0.0));
+    density *= 1.0 + min(sigma / 0.36, 1.0) * (d - 1.0);
+    frequency *= scale.y * band.y;
   }
   return density;
 }
