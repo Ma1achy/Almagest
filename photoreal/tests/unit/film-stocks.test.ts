@@ -154,3 +154,18 @@ it('ages raw stock: fog lifts the negative base and lowers slide Dmax', () => {
   const frozen = aged(stock,analyticalHD(stock),{ageYears:10,storageC:-18},false)(-6);
   for (let c=0;c<3;c++) { expect(frozen[c]!).toBeGreaterThan(fresh[c]!); expect(frozen[c]!).toBeLessThan(old[c]!); }
 });
+
+// Handling defects are off by default, seeded per exposure like grain, and
+// fog only the leader frames 1-3 (data/parts/defects.json).
+it('uploads handling defects as controls with the grain seed', () => {
+  const at = (extra: object) => filmParameters({...frame,id:'portra',...extra},64,64);
+  const clean = at({});
+  expect([...clean.slice(1018*4,1020*4)].slice(0,3).concat([...clean.slice(1019*4,1020*4)])).toEqual([0,0,0,0,0,0,0]);
+  const a = at({dust:.5,exposure:3}), b = at({dust:.5,exposure:4});
+  expect(a[1018*4]).toBe(.5);
+  expect(a[1018*4+3]).toBe(a[9*4+3]);
+  expect(a[1018*4+3]).not.toBe(b[1018*4+3]);
+  expect([1,2,3,4].map(n=>at({frameNumber:n})[1019*4+1])).toEqual([1,.4,.12,0].map(Math.fround));
+  // Stray light enters through the base: the red layer takes most.
+  expect(clean[1022*4]!).toBeGreaterThan(clean[1022*4+2]!);
+});

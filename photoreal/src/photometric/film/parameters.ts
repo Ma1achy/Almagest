@@ -1,6 +1,7 @@
 import {cineSeconds} from '../../../data/devices/imax';
 import {analyticalHD, configureReader, scanGrey} from './reader';
 import ageing from '../../../data/parts/ageing.json';
+import defects from '../../../data/parts/defects.json';
 import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, type FilmId, type Medium } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
@@ -28,6 +29,16 @@ export interface FilmFrame {
   ageYears?: number;
   storageC?: number;
   doseMRPerYear?: number;
+  // Handling defects, 0-1 each, seeded per exposure (defects.json).
+  dust?: number;
+  hair?: number;
+  scratches?: number;
+  lightPiping?: number;
+  backingFog?: number;
+  pressureMarks?: number;
+  // Position on the roll (1 = first frame after the leader); frames 1-3
+  // carry daylight-loading fog.
+  frameNumber?: number;
   // Sequence index. Every exposure of a time-lapse or cine run lands on
   // new emulsion with independent grain; 0 or unset leaves a still fixed.
   exposure?: number;
@@ -97,9 +108,9 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
 export function aged(stock: Medium, hd: number[][], frame: Pick<FilmFrame,'ageYears'|'storageC'|'doseMRPerYear'>, mono: boolean) {
   const curve = (c: number) => (x: number) => sample(hd,x,mono ? 1 : c+1);
   const years = frame.ageYears ?? 0;
-  const rates = (ageing as Record<string,unknown>)[stock.impl] as {fog:number[];speedStops:number[];gamma:number} | undefined;
+  const rates = (ageing as Record<string,unknown>)[stock.impl] as {kJPerMol:number;fog:number[];speedStops:number[];gamma:number[]} | undefined;
   if (!(years > 0) || !rates) return (x: number) => [0,1,2].map(c => curve(c)(x));
-  const thermal = years*Math.exp(ageing.kJPerMol*1000/8.314*(1/(ageing.referenceC+273.15)-1/((frame.storageC ?? ageing.referenceC)+273.15)));
+  const thermal = years*Math.exp((stock.ageing?.kJPerMol ?? rates.kJPerMol)*1000/8.314*(1/(ageing.referenceC+273.15)-1/((frame.storageC ?? ageing.defaultStorageC)+273.15)));
   const speed = .8/stock.params.iso, r = ageing.radiation;
   const radiation = r.flash*(stock.params.iso/400)**r.isoPower*((frame.doseMRPerYear ?? r.doseMRPerYear)/r.doseMRPerYear)*years*speed;
   const layers = [0,1,2].map(c => {
@@ -109,7 +120,7 @@ export function aged(stock: Medium, hd: number[][], frame: Pick<FilmFrame,'ageYe
     let lo = -12, hi = 3;
     for (let i=0;i<40;i++) { const mid=(lo+hi)/2; if (Math.abs(d(mid)-unexposed)<target) lo=mid; else hi=mid; }
     const flash = radiation+(target>0 ? 10**lo : 0);
-    const shift = rates.speedStops[c]!*thermal*Math.LOG10E*Math.LN2, gamma = rates.gamma**thermal;
+    const shift = rates.speedStops[c]!*thermal*Math.LOG10E*Math.LN2, gamma = rates.gamma[c]!**thermal;
     // Contrast falls about the fogged base, so fog itself is kept.
     const base = d(Math.log10(flash || 1e-30));
     return (x: number) => base+gamma*(d(Math.log10(10**(x-shift)+flash))-base);
@@ -215,7 +226,14 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(468,-1.19545,904.6);
   put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]));
   // Independent registered scans averaged in density space.
-  put(9,...p.rms,grainSeed(frame.frame,frame.exposure ?? 0));
+  {
+    const seed = grainSeed(frame.frame,frame.exposure ?? 0), n = frame.frameNumber ?? 0;
+    const leader = n>=1 && n<=defects.leader.length ? defects.leader[n-1]! : 0;
+    put(1018,frame.dust ?? 0,frame.hair ?? 0,frame.scratches ?? 0,seed);
+    put(1019,frame.lightPiping ?? 0,leader,frame.backingFog ?? 0,frame.pressureMarks ?? 0);
+    put(1022,...defects.throughBase.map(w=>w*defects.flash*.8/p.iso),0);
+    put(1021,width*pitch/2,height*pitch/2,defects.dustDensity,defects.scratchDensity);
+  }
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor
   // the scanner to a fixed grey card, never to the image being scanned.
@@ -223,6 +241,9 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // reads back the datasheet's integral Status densities.
   const hd = mono || reflection ? stock.hd : analyticalHD(stock);
   const density = aged(stock,hd,frame,mono);
+  // Aged film: grain coarsens with fog (ageing.json grain.perFogD).
+  const fog = [0,1,2].map(c=>Math.abs(density(-9)[c]!-sample(hd,-9,mono ? 1 : c+1)));
+  put(9,...p.rms.map((r,c)=>r*(1+ageing.grain.perFogD*fog[c]!)),grainSeed(frame.frame,frame.exposure ?? 0));
   put(11,...density(-5));
   put(12,...layerFailure(stock,seconds),1/Math.sqrt(frame.stackCount ?? 1));
   const reversal = stock.impl === 'photochemical_reversal';

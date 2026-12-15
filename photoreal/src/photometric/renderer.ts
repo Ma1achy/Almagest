@@ -2389,6 +2389,8 @@ export class RenderResources {
         program: obs.filmProgram, index: obs.filmIndex, metering: obs.filmMeter,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin, ageYears: obs.filmAgeYears, storageC: obs.filmStorageC, doseMRPerYear: obs.filmDoseMRPerYear,
+        dust: obs.filmDust, hair: obs.filmHair, scratches: obs.filmScratches, lightPiping: obs.filmLightPiping,
+        backingFog: obs.filmBackingFog, pressureMarks: obs.filmPressureMarks, frameNumber: obs.filmFrameNumber,
         crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed, exposure: obs.filmExposureIndex ?? (obs.filmGrainPerExposure ? this.exposureSeed : 0),
       });
     } else if (supplements.length) {

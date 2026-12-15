@@ -456,6 +456,74 @@ fn develop(x: vec3f,p: vec2i) -> vec3f {
   return select(d,d.rrr,cfg[10].y>0.0);
 }
 
+
+// Handling defects (data/parts/defects.json), seeded per exposure like
+// grain (cfg 1018.w). Film coordinates in um from the frame centre; x is
+// the transport direction. cfg 1018: dust, hair, scratch amounts, seed;
+// 1019: edge light-piping, leader (frames 1-3), 120 backing-paper fog,
+// pressure marks; 1022: fog flash per layer (lux s at amount 1), unused;
+// 1021: frame half-size (um), particle density, scratch density.
+fn rnd(i: u32, k: u32) -> vec3f {
+  return vec3f(hash(vec3u(i,k,bitcast<u32>(cfg[1018].w))))/4294967296.0;
+}
+// Opaque matter on the film at scan time: dust, hairs and scratches.
+fn specks(q: vec2f) -> f32 {
+  let half = cfg[1021].xy;
+  var d = 0.0;
+  let dust = u32(cfg[1018].x*48.0);
+  for (var i=0u; i<dust; i++) {
+    let a = rnd(i,1u);
+    let c = (a.xy*2.0-1.0)*half;
+    let r = 4.0*pow(15.0,a.z);  // 4-60 um, mostly small
+    let v = length((q-c)*vec2f(1.0,1.0+0.6*rnd(i,2u).x));
+    d += cfg[1021].z*(1.0-smoothstep(r-2.0,r+2.0,v));
+  }
+  let hairs = u32(cfg[1018].y*4.0);
+  for (var i=0u; i<hairs; i++) {
+    let a = rnd(i,3u); let b = rnd(i,4u);
+    let c = (a.xy*2.0-1.0)*half;
+    let dir = vec2f(cos(6.2832*a.z),sin(6.2832*a.z));
+    let len = 800.0+4000.0*b.x;
+    let w = 6.0+10.0*b.y;
+    let t = clamp(dot(q-c,dir),-len,len);
+    let bend = 0.25*(b.z-0.5)*t*t/len;
+    let near = q-c-dir*t-vec2f(-dir.y,dir.x)*bend;
+    d += cfg[1021].z*(1.0-smoothstep(w*0.5-1.0,w*0.5+1.0,length(near)));
+  }
+  let scratches = u32(cfg[1018].z*6.0);
+  for (var i=0u; i<scratches; i++) {
+    let a = rnd(i,5u);
+    let y = (a.x*2.0-1.0)*half.y+30.0*sin(q.x/(4000.0+9000.0*a.y)+6.2832*a.z);
+    let w = 2.0+8.0*rnd(i,6u).x;
+    d += cfg[1021].w*(1.0-smoothstep(w*0.5-1.0,w*0.5+1.0,abs(q.y-y)));
+  }
+  return min(d,4.0);
+}
+// Stray light reaching the emulsion through the base: edge light piping,
+// daylight loading on the first frames, light past 120 backing paper.
+fn leak(q: vec2f) -> vec3f {
+  let half = cfg[1021].xy;
+  let edge = half.y-abs(q.y);
+  var f = cfg[1019].x*exp(-max(edge,0.0)/900.0);
+  f += cfg[1019].z*exp(-max(edge,0.0)/2500.0)*(0.7+0.3*sin(q.x/1700.0+6.2832*rnd(0u,7u).x));
+  f += cfg[1019].y*exp(-max(q.x+half.x,0.0)/(0.35*half.x));
+  return f*cfg[1022].rgb;
+}
+// Pressure-plate and roller marks: local sensitisation along transport.
+fn pressure(q: vec2f) -> f32 {
+  var d = 0.0;
+  for (var i=0u; i<3u; i++) {
+    let a = rnd(i,8u);
+    let y = (a.x*2.0-1.0)*cfg[1021].y;
+    d += (a.z-0.35)*exp(-abs(q.y-y)/(40.0+200.0*a.y));
+  }
+  return 0.06*cfg[1019].w*d;
+}
+fn fogged(x: vec3f, p: vec2i) -> vec3f {
+  if (cfg[1019].x+cfg[1019].y+cfg[1019].z<=0.0) { return x; }
+  let h = pow(vec3f(10.0),x/32.0-5.0)*select(vec3f(1.0),vec3f(0.0),x<=vec3f(0.0));
+  return clamp((log(h+leak(um(p)))*0.43429448+5.0)*32.0,vec3f(0),vec3f(256));
+}
 // Each straight blade contributes a pair of diffraction wings normal
 // to the edge. Approximate the far-field sinc² envelope by its 1/r²
 // average outside the Gaussian core. Wing energy is an estimate.
@@ -514,7 +582,8 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     effectiveEV = response.w;
   }
   let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f));
-  var density = develop(doseIndex(e,failure,stops),p);
+  var density = develop(fogged(doseIndex(e,failure,stops),p),p);
+  density += vec3f(pressure(um(p)))*select(1.0,-1.0,cfg[14].x>0.0);
   if (cfg[10].x>0.0) {
     // A small spread gradient at the fluid trap changes local transfer.
     let edge = max(abs(um(p).x),abs(um(p).y));
@@ -589,15 +658,16 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let z = gaussian(u,v);
   var d = src[idx(vec2i(pos.xy))].rgb;
   let slide = cfg[14].x>0.0;
+  let speck = select(0.0,specks(um(vec2i(pos.xy))),cfg[1018].x+cfg[1018].y+cfg[1018].z>0.0);
   let reflection = cfg[10].x>0.0;
-  var signal = select(transmission(d),d,reflection);
+  var signal = select(transmission(d+speck),d*exp2(-3.3219*speck),reflection);
   var clear = transmission(cfg[11].rgb);
   if (!reflection && cfg[10].y==0.0) {
     let dyes = select(d-cfg[11].rgb,d,slide);
     signal = vec3f(0);
     for (var j=0; j<31; j++) {
       let basis = cfg[273+j];
-      signal += cfg[304+j].rgb*transmission(vec3f(basis.w+dot(basis.rgb,dyes)));
+      signal += cfg[304+j].rgb*transmission(vec3f(basis.w+dot(basis.rgb,dyes)+speck));
     }
     clear = cfg[335].rgb;
   }

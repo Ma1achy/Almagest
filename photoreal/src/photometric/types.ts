@@ -375,10 +375,21 @@ export interface ObsState {
    *  real film is a fresh piece of emulsion, so its grain is independent.
    *  Unset or 0 keeps the still frame's grain fixed. */
   /** Expired film: years from manufacture to exposure, storage temperature
-   *  (°C, default 24) and background dose (mR/yr, default 80). Unset = fresh. */
+   *  (°C, default 21) and background dose (mR/yr, default 80). Unset = fresh. */
   filmAgeYears?: number;
   filmStorageC?: number;
   filmDoseMRPerYear?: number;
+  /** Handling defects, 0-1 each, seeded per exposure like grain: dust specks,
+   *  hairs, transport scratches, edge light piping, 120 backing-paper fog,
+   *  pressure-plate marks. filmFrameNumber: position on the roll (frames
+   *  1-3 carry daylight-loading fog). */
+  filmDust?: number;
+  filmHair?: number;
+  filmScratches?: number;
+  filmLightPiping?: number;
+  filmBackingFog?: number;
+  filmPressureMarks?: number;
+  filmFrameNumber?: number;
   filmExposureIndex?: number;
   /** Live view as cine: draw new grain whenever the exposure changes (pose,
    *  time, aperture), using the detector exposure seed. Respects

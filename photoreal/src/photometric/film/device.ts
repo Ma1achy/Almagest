@@ -23,6 +23,8 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // sensitivity = S_R - k S_CL in linear units, on the datasheet's common
   // log scale; the neutral reference is renormalised with it.
   fourthLayer?: {k: number; logSensitivity: number[][]; source?: string};
+  // Raw-stock ageing overrides (data/parts/ageing.json holds class values).
+  ageing?: {kJPerMol?: number; source?: string};
   // Support-return lobes and pressure-plate share (see defaultLobes).
   // emulsion: fraction of each layer's exposure carried diffusely to the
   // base and re-absorbed by that layer on return (unbacked); backingOD:
