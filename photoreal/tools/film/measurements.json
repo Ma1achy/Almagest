@@ -1,0 +1,2370 @@
+{
+ "_about": "Render statistics from tools/film/bench.mjs + stats.py (BabelColor ColorChecker under 5500 K Planck, 18% grey at box speed; negatives scanned with the per-stock film term) and medians of reference photographs (stats.py images; scene-dependent, a sanity check only). Hues in degrees CIELAB, chroma C*. Grain: 48 um aperture RMS x1000 at net D 1.0 against the datasheet value; PSD slope of scan luminance at 4000 ppi.",
+ "acros_100_ii": {
+  "label": "Fujifilm Acros II",
+  "render": {
+   "neutralChroma": 0.07,
+   "chroma": 0.09,
+   "skinHue": 299.0,
+   "skinChroma": 0.1,
+   "foliageHue": 266.7,
+   "skyHue": 343.9,
+   "midGamma": 1.388,
+   "toeStop": -4.5,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 7.02,
+   "datasheet": [
+    7,
+    7,
+    7
+   ],
+   "psdSlope": -1.547
+  }
+ },
+ "aerochrome_1443": {
+  "label": "Aerochrome 1443 + No. 12",
+  "render": {
+   "neutralChroma": 3.63,
+   "chroma": 23.64,
+   "skinHue": 71.3,
+   "skinChroma": 36.3,
+   "foliageHue": 267.6,
+   "skyHue": 259.2,
+   "midGamma": 2.967,
+   "toeStop": -2.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 24.84,
+   "datasheet": [
+    23,
+    23,
+    23
+   ],
+   "psdSlope": -0.861
+  }
+ },
+ "cinestill": {
+  "label": "cinestill",
+  "render": {
+   "neutralChroma": 15.72,
+   "chroma": 29.84,
+   "skinHue": 297.9,
+   "skinChroma": 10.6,
+   "foliageHue": 187.7,
+   "skyHue": 271.5,
+   "midGamma": 1.15,
+   "toeStop": -4.5,
+   "shoulderStop": 3.0
+  },
+  "grain": {
+   "rms48": 8.0,
+   "datasheet": [
+    6,
+    8,
+    19
+   ],
+   "psdSlope": -4.159
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    0.0,
+    -0.1
+   ],
+   "skin": [
+    52.7,
+    21.83
+   ],
+   "foliage": [
+    114.1,
+    17.12
+   ],
+   "sky": [
+    254.4,
+    12.34
+   ],
+   "chroma": 10.13,
+   "L": [
+    3.31,
+    6.43,
+    28.74,
+    76.23,
+    92.06
+   ]
+  }
+ },
+ "cinestill_50d": {
+  "label": "CineStill 50D",
+  "render": {
+   "neutralChroma": 2.48,
+   "chroma": 30.73,
+   "skinHue": 50.0,
+   "skinChroma": 14.3,
+   "foliageHue": 121.6,
+   "skyHue": 262.8,
+   "midGamma": 0.963,
+   "toeStop": -5.0,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 4.98,
+   "datasheet": [
+    4.6,
+    4.4,
+    8.2
+   ],
+   "psdSlope": -0.898
+  }
+ },
+ "ektachrome_e100": {
+  "label": "Ektachrome E100",
+  "render": {
+   "neutralChroma": 1.63,
+   "chroma": 40.21,
+   "skinHue": 58.3,
+   "skinChroma": 25.4,
+   "foliageHue": 107.1,
+   "skyHue": 272.3,
+   "midGamma": 1.595,
+   "toeStop": -3.5,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 8.68,
+   "datasheet": [
+    8,
+    8,
+    8
+   ],
+   "psdSlope": -1.282
+  }
+ },
+ "ektachrome_eir": {
+  "label": "Ektachrome EIR + No. 12",
+  "render": {
+   "neutralChroma": 1.0,
+   "chroma": 0.71,
+   "skinHue": 70.5,
+   "skinChroma": 1.0,
+   "foliageHue": 23.3,
+   "skyHue": 21.9,
+   "midGamma": 0.084,
+   "toeStop": 0.5,
+   "shoulderStop": 3.5
+  },
+  "grain": {
+   "rms48": 18.34,
+   "datasheet": [
+    17,
+    17,
+    17
+   ],
+   "psdSlope": -1.911
+  }
+ },
+ "ektar": {
+  "label": "ektar",
+  "render": {
+   "neutralChroma": 2.41,
+   "chroma": 37.85,
+   "skinHue": 42.3,
+   "skinChroma": 21.2,
+   "foliageHue": 121.1,
+   "skyHue": 250.0,
+   "midGamma": 1.211,
+   "toeStop": -4.0,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 3.51,
+   "datasheet": [
+    3.24,
+    3.24,
+    3.24
+   ],
+   "psdSlope": -0.906
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    0.0,
+    0.0
+   ],
+   "skin": [
+    57.1,
+    23.68
+   ],
+   "foliage": [
+    106.7,
+    18.83
+   ],
+   "sky": [
+    254.4,
+    13.02
+   ],
+   "chroma": 14.68,
+   "L": [
+    2.82,
+    8.0,
+    54.97,
+    89.33,
+    93.8
+   ]
+  }
+ },
+ "fomapan_100": {
+  "label": "Fomapan 100",
+  "render": {
+   "neutralChroma": 0.04,
+   "chroma": 0.09,
+   "skinHue": 298.3,
+   "skinChroma": 0.0,
+   "foliageHue": 268.5,
+   "skyHue": 336.3,
+   "midGamma": 0.798,
+   "toeStop": -4.0,
+   "shoulderStop": 0.0
+  },
+  "grain": {
+   "rms48": 13.6,
+   "datasheet": [
+    13.5,
+    13.5,
+    13.5
+   ],
+   "psdSlope": -1.567
+  }
+ },
+ "fomapan_200": {
+  "label": "Fomapan 200 Creative",
+  "render": {
+   "neutralChroma": 0.04,
+   "chroma": 0.06,
+   "skinHue": 291.7,
+   "skinChroma": 0.0,
+   "foliageHue": 263.3,
+   "skyHue": 341.8,
+   "midGamma": 0.56,
+   "toeStop": -3.5,
+   "shoulderStop": -0.5
+  },
+  "grain": {
+   "rms48": 14.1,
+   "datasheet": [
+    14,
+    14,
+    14
+   ],
+   "psdSlope": -1.568
+  }
+ },
+ "fomapan_400": {
+  "label": "Fomapan 400",
+  "render": {
+   "neutralChroma": 0.04,
+   "chroma": 0.08,
+   "skinHue": 290.7,
+   "skinChroma": 0.0,
+   "foliageHue": 268.5,
+   "skyHue": 340.0,
+   "midGamma": 0.723,
+   "toeStop": -4.0,
+   "shoulderStop": 0.0
+  },
+  "grain": {
+   "rms48": 17.55,
+   "datasheet": [
+    17.5,
+    17.5,
+    17.5
+   ],
+   "psdSlope": -1.57
+  }
+ },
+ "fujicolor_c200": {
+  "label": "Fujicolor C200",
+  "render": {
+   "neutralChroma": 1.91,
+   "chroma": 33.61,
+   "skinHue": 52.5,
+   "skinChroma": 9.6,
+   "foliageHue": 118.8,
+   "skyHue": 255.8,
+   "midGamma": 0.932,
+   "toeStop": -5.0,
+   "shoulderStop": 1.0
+  },
+  "grain": {
+   "rms48": 5.76,
+   "datasheet": [
+    5.34,
+    5.34,
+    5.34
+   ],
+   "psdSlope": -1.582
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    0.0,
+    0.43
+   ],
+   "skin": [
+    55.85,
+    20.8
+   ],
+   "foliage": [
+    113.95,
+    16.97
+   ],
+   "sky": [
+    251.5,
+    11.37
+   ],
+   "chroma": 10.48,
+   "L": [
+    3.91,
+    9.09,
+    49.45,
+    92.09,
+    95.61
+   ]
+  }
+ },
+ "fujifilm_200": {
+  "label": "Fujifilm 200",
+  "render": {
+   "neutralChroma": 1.91,
+   "chroma": 32.44,
+   "skinHue": 47.6,
+   "skinChroma": 12.5,
+   "foliageHue": 121.3,
+   "skyHue": 257.2,
+   "midGamma": 0.944,
+   "toeStop": -5.0,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 5.49,
+   "datasheet": [
+    5.09,
+    5.09,
+    5.09
+   ],
+   "psdSlope": -1.634
+  }
+ },
+ "gold_200": {
+  "label": "Kodak Gold 200",
+  "render": {
+   "neutralChroma": 1.85,
+   "chroma": 32.38,
+   "skinHue": 39.0,
+   "skinChroma": 20.2,
+   "foliageHue": 117.8,
+   "skyHue": 258.5,
+   "midGamma": 1.29,
+   "toeStop": -4.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 5.49,
+   "datasheet": [
+    5.09,
+    5.09,
+    5.09
+   ],
+   "psdSlope": -1.595
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    0.0,
+    0.65
+   ],
+   "skin": [
+    60.75,
+    22.09
+   ],
+   "foliage": [
+    113.3,
+    19.1
+   ],
+   "sky": [
+    250.2,
+    13.74
+   ],
+   "chroma": 11.46,
+   "L": [
+    3.16,
+    7.71,
+    48.96,
+    88.77,
+    95.66
+   ]
+  }
+ },
+ "harman_red": {
+  "label": "Harman Red 125",
+  "render": {
+   "neutralChroma": 14.25,
+   "chroma": 19.91,
+   "skinHue": 44.1,
+   "skinChroma": 19.3,
+   "foliageHue": 250.2,
+   "skyHue": 92.3,
+   "midGamma": 1.957,
+   "toeStop": -2.5,
+   "shoulderStop": 1.0
+  },
+  "grain": {
+   "rms48": 18.81,
+   "datasheet": [
+    17,
+    17,
+    17
+   ],
+   "psdSlope": -1.469
+  }
+ },
+ "hie": {
+  "label": "Kodak HIE + No. 25",
+  "render": {
+   "neutralChroma": 0.05,
+   "chroma": 0.06,
+   "skinHue": 297.5,
+   "skinChroma": 0.1,
+   "foliageHue": 289.1,
+   "skyHue": 339.8,
+   "midGamma": 1.434,
+   "toeStop": -2.5,
+   "shoulderStop": 3.5
+  },
+  "grain": {
+   "rms48": 18.9,
+   "datasheet": [
+    18,
+    18,
+    18
+   ],
+   "psdSlope": -1.572
+  }
+ },
+ "iiia_f": {
+  "label": "IIIa-F + OG590",
+  "render": {
+   "neutralChroma": 0.05,
+   "chroma": 0.08,
+   "skinHue": 158.2,
+   "skinChroma": 0.0,
+   "foliageHue": 268.3,
+   "skyHue": 338.4,
+   "midGamma": 0.467,
+   "toeStop": -4.0,
+   "shoulderStop": -0.5
+  },
+  "grain": {
+   "rms48": 5.2,
+   "datasheet": [
+    5,
+    5,
+    5
+   ],
+   "psdSlope": -1.356
+  }
+ },
+ "iiia_j": {
+  "label": "IIIa-J + GG385",
+  "render": {
+   "neutralChroma": 0.05,
+   "chroma": 0.09,
+   "skinHue": 283.8,
+   "skinChroma": 0.0,
+   "foliageHue": 263.0,
+   "skyHue": 288.2,
+   "midGamma": 0.467,
+   "toeStop": -4.0,
+   "shoulderStop": -0.5
+  },
+  "grain": {
+   "rms48": 5.2,
+   "datasheet": [
+    5,
+    5,
+    5
+   ],
+   "psdSlope": -1.356
+  }
+ },
+ "ilford_delta_100": {
+  "label": "Ilford Delta 100",
+  "render": {
+   "neutralChroma": 0.06,
+   "chroma": 0.08,
+   "skinHue": 296.9,
+   "skinChroma": 0.1,
+   "foliageHue": 262.4,
+   "skyHue": 332.9,
+   "midGamma": 1.648,
+   "toeStop": -4.0,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 7.09,
+   "datasheet": [
+    7.07,
+    7.07,
+    7.07
+   ],
+   "psdSlope": -1.552
+  }
+ },
+ "ilford_delta_3200": {
+  "label": "Ilford Delta 3200",
+  "render": {
+   "neutralChroma": 0.09,
+   "chroma": 0.1,
+   "skinHue": 294.6,
+   "skinChroma": 0.1,
+   "foliageHue": 270.9,
+   "skyHue": 341.1,
+   "midGamma": 1.398,
+   "toeStop": -4.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 17.98,
+   "datasheet": [
+    18,
+    18,
+    18
+   ],
+   "psdSlope": -1.57
+  }
+ },
+ "ilford_delta_400": {
+  "label": "Ilford Delta 400",
+  "render": {
+   "neutralChroma": 0.08,
+   "chroma": 0.1,
+   "skinHue": 299.0,
+   "skinChroma": 0.1,
+   "foliageHue": 266.0,
+   "skyHue": 340.0,
+   "midGamma": 1.664,
+   "toeStop": -4.5,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 10.0,
+   "datasheet": [
+    10,
+    10,
+    10
+   ],
+   "psdSlope": -1.553
+  }
+ },
+ "ilford_fp4_plus": {
+  "label": "Ilford Fp4 Plus",
+  "render": {
+   "neutralChroma": 0.06,
+   "chroma": 0.08,
+   "skinHue": 298.9,
+   "skinChroma": 0.1,
+   "foliageHue": 269.1,
+   "skyHue": 342.0,
+   "midGamma": 1.669,
+   "toeStop": -4.0,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 12.71,
+   "datasheet": [
+    12.71,
+    12.71,
+    12.71
+   ],
+   "psdSlope": -1.567
+  }
+ },
+ "ilford_hp5_plus": {
+  "label": "Ilford HP5 Plus",
+  "render": {
+   "neutralChroma": 0.07,
+   "chroma": 0.08,
+   "skinHue": 302.5,
+   "skinChroma": 0.1,
+   "foliageHue": 266.1,
+   "skyHue": 339.6,
+   "midGamma": 1.529,
+   "toeStop": -4.5,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 16.98,
+   "datasheet": [
+    17,
+    17,
+    17
+   ],
+   "psdSlope": -1.57
+  }
+ },
+ "ilford_ortho_plus": {
+  "label": "Ortho Plus \u00b7 ID-11 8 min",
+  "render": {
+   "neutralChroma": 0.07,
+   "chroma": 0.06,
+   "skinHue": 295.8,
+   "skinChroma": 0.1,
+   "foliageHue": 264.7,
+   "skyHue": 340.3,
+   "midGamma": 1.428,
+   "toeStop": -4.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 11.37,
+   "datasheet": [
+    11.37,
+    11.37,
+    11.37
+   ],
+   "psdSlope": -1.569
+  }
+ },
+ "ilford_pan_f_plus": {
+  "label": "Ilford Pan F Plus",
+  "render": {
+   "neutralChroma": 0.05,
+   "chroma": 0.08,
+   "skinHue": 299.7,
+   "skinChroma": 0.1,
+   "foliageHue": 265.7,
+   "skyHue": 338.7,
+   "midGamma": 1.639,
+   "toeStop": -4.5,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 10.12,
+   "datasheet": [
+    10.11,
+    10.11,
+    10.11
+   ],
+   "psdSlope": -1.566
+  }
+ },
+ "ilford_sfx_200": {
+  "label": "Ilford Sfx 200",
+  "render": {
+   "neutralChroma": 0.08,
+   "chroma": 0.11,
+   "skinHue": 297.4,
+   "skinChroma": 0.1,
+   "foliageHue": 265.3,
+   "skyHue": 336.5,
+   "midGamma": 1.559,
+   "toeStop": -4.5,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 14.34,
+   "datasheet": [
+    14.3,
+    14.3,
+    14.3
+   ],
+   "psdSlope": -1.566
+  }
+ },
+ "ilford_xp2_super": {
+  "label": "Ilford Xp2 Super",
+  "render": {
+   "neutralChroma": 0.08,
+   "chroma": 0.1,
+   "skinHue": 298.0,
+   "skinChroma": 0.1,
+   "foliageHue": 265.7,
+   "skyHue": 340.5,
+   "midGamma": 1.374,
+   "toeStop": -4.0,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 6.66,
+   "datasheet": [
+    6.62,
+    6.62,
+    6.62
+   ],
+   "psdSlope": -3.172
+  }
+ },
+ "kodachrome_25": {
+  "label": "Kodachrome 25",
+  "render": {
+   "neutralChroma": 6.71,
+   "chroma": 38.55,
+   "skinHue": 60.6,
+   "skinChroma": 20.1,
+   "foliageHue": 106.6,
+   "skyHue": 285.4,
+   "midGamma": 1.589,
+   "toeStop": -3.5,
+   "shoulderStop": 3.0
+  },
+  "grain": {
+   "rms48": 9.77,
+   "datasheet": [
+    9,
+    9,
+    9
+   ],
+   "psdSlope": -0.809
+  }
+ },
+ "kodachrome_64": {
+  "label": "Kodachrome 64",
+  "render": {
+   "neutralChroma": 5.2,
+   "chroma": 37.85,
+   "skinHue": 58.9,
+   "skinChroma": 21.1,
+   "foliageHue": 106.1,
+   "skyHue": 280.9,
+   "midGamma": 1.553,
+   "toeStop": -3.5,
+   "shoulderStop": 3.0
+  },
+  "grain": {
+   "rms48": 10.84,
+   "datasheet": [
+    10,
+    10,
+    10
+   ],
+   "psdSlope": -1.088
+  }
+ },
+ "metropolis": {
+  "label": "LomoChrome Metropolis \u00b7 EI 100 proxy",
+  "render": {
+   "neutralChroma": 1.85,
+   "chroma": 32.38,
+   "skinHue": 39.0,
+   "skinChroma": 20.2,
+   "foliageHue": 117.8,
+   "skyHue": 258.5,
+   "midGamma": 1.29,
+   "toeStop": -4.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 5.49,
+   "datasheet": [
+    5.09,
+    5.09,
+    5.09
+   ],
+   "psdSlope": -1.113
+  }
+ },
+ "natura_1600": {
+  "label": "Fujicolor Natura 1600",
+  "render": {
+   "neutralChroma": 4.44,
+   "chroma": 34.49,
+   "skinHue": 48.1,
+   "skinChroma": 24.7,
+   "foliageHue": 125.6,
+   "skyHue": 269.4,
+   "midGamma": 1.695,
+   "toeStop": -3.5,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 9.81,
+   "datasheet": [
+    9.34,
+    9.34,
+    9.34
+   ],
+   "psdSlope": -3.439
+  }
+ },
+ "phoenix_200": {
+  "label": "Harman Phoenix 200",
+  "render": {
+   "neutralChroma": 2.6,
+   "chroma": 43.64,
+   "skinHue": 53.5,
+   "skinChroma": 36.9,
+   "foliageHue": 121.7,
+   "skyHue": 265.6,
+   "midGamma": 2.85,
+   "toeStop": -2.0,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 18.68,
+   "datasheet": [
+    17,
+    17,
+    17
+   ],
+   "psdSlope": -1.912
+  }
+ },
+ "phoenix_ii_200": {
+  "label": "Harman Phoenix II 200 \u00b7 speculative H&D",
+  "render": {
+   "neutralChroma": 2.2,
+   "chroma": 40.51,
+   "skinHue": 49.2,
+   "skinChroma": 29.6,
+   "foliageHue": 123.3,
+   "skyHue": 259.2,
+   "midGamma": 2.413,
+   "toeStop": -2.5,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 14.47,
+   "datasheet": [
+    13.04,
+    13.04,
+    13.04
+   ],
+   "psdSlope": -1.844
+  }
+ },
+ "portra": {
+  "label": "portra",
+  "render": {
+   "neutralChroma": 1.96,
+   "chroma": 30.9,
+   "skinHue": 44.5,
+   "skinChroma": 17.5,
+   "foliageHue": 118.6,
+   "skyHue": 254.8,
+   "midGamma": 1.166,
+   "toeStop": -4.0,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 4.63,
+   "datasheet": [
+    4.31,
+    4.31,
+    4.31
+   ],
+   "psdSlope": -1.91
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    -1.33,
+    0.94
+   ],
+   "skin": [
+    61.4,
+    27.11
+   ],
+   "foliage": [
+    114.35,
+    17.4
+   ],
+   "sky": [
+    245.7,
+    12.87
+   ],
+   "chroma": 14.96,
+   "L": [
+    1.88,
+    3.41,
+    36.57,
+    82.48,
+    94.1
+   ]
+  }
+ },
+ "portra_160": {
+  "label": "Portra 160",
+  "render": {
+   "neutralChroma": 2.57,
+   "chroma": 27.53,
+   "skinHue": 41.0,
+   "skinChroma": 18.0,
+   "foliageHue": 121.5,
+   "skyHue": 245.9,
+   "midGamma": 1.18,
+   "toeStop": -3.5,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 3.76,
+   "datasheet": [
+    3.47,
+    3.47,
+    3.47
+   ],
+   "psdSlope": -1.166
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    0.0,
+    0.0
+   ],
+   "skin": [
+    55.8,
+    17.06
+   ],
+   "foliage": [
+    112.95,
+    17.45
+   ],
+   "sky": [
+    249.75,
+    10.61
+   ],
+   "chroma": 8.28,
+   "L": [
+    4.6,
+    10.34,
+    51.11,
+    88.71,
+    94.32
+   ]
+  }
+ },
+ "portra_800": {
+  "label": "Portra 800",
+  "render": {
+   "neutralChroma": 1.76,
+   "chroma": 29.45,
+   "skinHue": 41.8,
+   "skinChroma": 19.3,
+   "foliageHue": 119.5,
+   "skyHue": 260.0,
+   "midGamma": 1.254,
+   "toeStop": -4.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 5.97,
+   "datasheet": [
+    5.6,
+    5.6,
+    5.6
+   ],
+   "psdSlope": -2.673
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    0.0,
+    0.31
+   ],
+   "skin": [
+    58.45,
+    24.23
+   ],
+   "foliage": [
+    111.2,
+    17.69
+   ],
+   "sky": [
+    249.8,
+    10.48
+   ],
+   "chroma": 12.71,
+   "L": [
+    3.07,
+    6.43,
+    46.79,
+    82.75,
+    93.31
+   ]
+  }
+ },
+ "poss_e": {
+  "label": "103a-E \u00b7 POSS I",
+  "render": {
+   "neutralChroma": 0.05,
+   "chroma": 0.08,
+   "skinHue": 158.2,
+   "skinChroma": 0.0,
+   "foliageHue": 266.2,
+   "skyHue": 338.0,
+   "midGamma": 0.467,
+   "toeStop": -4.0,
+   "shoulderStop": -0.5
+  },
+  "grain": {
+   "rms48": 5.2,
+   "datasheet": [
+    5,
+    5,
+    5
+   ],
+   "psdSlope": -1.356
+  }
+ },
+ "poss_o": {
+  "label": "103a-O \u00b7 POSS I",
+  "render": {
+   "neutralChroma": 0.05,
+   "chroma": 0.09,
+   "skinHue": 327.2,
+   "skinChroma": 0.0,
+   "foliageHue": 262.0,
+   "skyHue": 22.1,
+   "midGamma": 0.467,
+   "toeStop": -4.0,
+   "shoulderStop": -0.5
+  },
+  "grain": {
+   "rms48": 5.2,
+   "datasheet": [
+    5,
+    5,
+    5
+   ],
+   "psdSlope": -1.356
+  }
+ },
+ "pro_160ns": {
+  "label": "Fujicolor Pro 160NS",
+  "render": {
+   "neutralChroma": 3.32,
+   "chroma": 32.16,
+   "skinHue": 40.2,
+   "skinChroma": 17.7,
+   "foliageHue": 128.1,
+   "skyHue": 261.0,
+   "midGamma": 1.143,
+   "toeStop": -4.5,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 4.32,
+   "datasheet": [
+    4.0,
+    4.0,
+    4.0
+   ],
+   "psdSlope": -1.156
+  }
+ },
+ "pro_400h": {
+  "label": "Pro 400H",
+  "render": {
+   "neutralChroma": 4.36,
+   "chroma": 27.46,
+   "skinHue": 39.1,
+   "skinChroma": 22.0,
+   "foliageHue": 128.5,
+   "skyHue": 260.4,
+   "midGamma": 1.409,
+   "toeStop": -3.0,
+   "shoulderStop": 3.5
+  },
+  "grain": {
+   "rms48": 5.73,
+   "datasheet": [
+    5.34,
+    5.34,
+    5.34
+   ],
+   "psdSlope": -2.116
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    -0.47,
+    0.01
+   ],
+   "skin": [
+    55.95,
+    17.44
+   ],
+   "foliage": [
+    116.9,
+    19.14
+   ],
+   "sky": [
+    247.1,
+    11.61
+   ],
+   "chroma": 12.42,
+   "L": [
+    3.42,
+    9.81,
+    47.49,
+    90.5,
+    94.63
+   ]
+  }
+ },
+ "provia_100f": {
+  "label": "Provia 100F",
+  "render": {
+   "neutralChroma": 5.83,
+   "chroma": 39.39,
+   "skinHue": 70.2,
+   "skinChroma": 23.6,
+   "foliageHue": 107.6,
+   "skyHue": 283.0,
+   "midGamma": 1.728,
+   "toeStop": -3.5,
+   "shoulderStop": 3.0
+  },
+  "grain": {
+   "rms48": 8.71,
+   "datasheet": [
+    8,
+    8,
+    8
+   ],
+   "psdSlope": -1.28
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    0.7,
+    -0.09
+   ],
+   "skin": [
+    56.95,
+    22.89
+   ],
+   "foliage": [
+    106.55,
+    21.72
+   ],
+   "sky": [
+    269.5,
+    13.46
+   ],
+   "chroma": 19.47,
+   "L": [
+    2.88,
+    4.42,
+    35.14,
+    83.42,
+    92.38
+   ]
+  }
+ },
+ "purple": {
+  "label": "LomoChrome Purple \u00b7 EI 100",
+  "render": {
+   "neutralChroma": 2.35,
+   "chroma": 36.08,
+   "skinHue": 356.1,
+   "skinChroma": 25.5,
+   "foliageHue": 314.5,
+   "skyHue": 161.3,
+   "midGamma": 1.29,
+   "toeStop": -4.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 5.49,
+   "datasheet": [
+    5.09,
+    5.09,
+    5.09
+   ],
+   "psdSlope": -1.113
+  }
+ },
+ "rollei_infrared_400": {
+  "label": "Rollei IR 400 + R72",
+  "render": {
+   "neutralChroma": 0.01,
+   "chroma": 0.02,
+   "skinHue": 280.8,
+   "skinChroma": 0.0,
+   "foliageHue": 175.1,
+   "skyHue": 347.7,
+   "midGamma": 0.366,
+   "toeStop": -0.5,
+   "shoulderStop": 3.5
+  },
+  "grain": {
+   "rms48": 11.0,
+   "datasheet": [
+    11,
+    11,
+    11
+   ],
+   "psdSlope": -1.563
+  }
+ },
+ "superia_200": {
+  "label": "Fujicolor Superia 200",
+  "render": {
+   "neutralChroma": 3.44,
+   "chroma": 29.24,
+   "skinHue": 63.1,
+   "skinChroma": 7.5,
+   "foliageHue": 123.9,
+   "skyHue": 232.3,
+   "midGamma": 0.824,
+   "toeStop": -5.5,
+   "shoulderStop": 0.5
+  },
+  "grain": {
+   "rms48": 5.77,
+   "datasheet": [
+    5.34,
+    5.34,
+    5.34
+   ],
+   "psdSlope": -1.645
+  }
+ },
+ "superia_xtra_400": {
+  "label": "Superia Xtra 400",
+  "render": {
+   "neutralChroma": 1.78,
+   "chroma": 35.67,
+   "skinHue": 48.0,
+   "skinChroma": 12.0,
+   "foliageHue": 120.1,
+   "skyHue": 257.3,
+   "midGamma": 1.095,
+   "toeStop": -4.5,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 5.74,
+   "datasheet": [
+    5.34,
+    5.34,
+    5.34
+   ],
+   "psdSlope": -2.31
+  },
+  "reference": {
+   "n": 34,
+   "neutral_ab": [
+    -0.66,
+    1.19
+   ],
+   "skin": [
+    55.05,
+    19.48
+   ],
+   "foliage": [
+    112.45,
+    17.52
+   ],
+   "sky": [
+    255.7,
+    15.05
+   ],
+   "chroma": 14.03,
+   "L": [
+    2.96,
+    5.08,
+    33.39,
+    89.62,
+    96.32
+   ]
+  }
+ },
+ "switch_azure": {
+  "label": "Harman Switch Azure",
+  "render": {
+   "neutralChroma": 1.77,
+   "chroma": 39.51,
+   "skinHue": 265.4,
+   "skinChroma": 26.9,
+   "foliageHue": 165.5,
+   "skyHue": 51.8,
+   "midGamma": 2.428,
+   "toeStop": -2.5,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 14.46,
+   "datasheet": [
+    13.04,
+    13.04,
+    13.04
+   ],
+   "psdSlope": -1.389
+  }
+ },
+ "sx70_bw": {
+  "label": "SX-70 B&W",
+  "render": {
+   "neutralChroma": 0.05,
+   "chroma": 0.05,
+   "skinHue": 121.6,
+   "skinChroma": 0.0,
+   "foliageHue": 78.0,
+   "skyHue": 152.1,
+   "midGamma": 1.832,
+   "toeStop": -2.0,
+   "shoulderStop": 1.0
+  },
+  "grain": {
+   "rms48": 1.56,
+   "datasheet": [
+    13,
+    12,
+    14
+   ],
+   "psdSlope": -0.39
+  }
+ },
+ "tech_pan": {
+  "label": "Technical Pan 2415 \u00b7 Technidol",
+  "render": {
+   "neutralChroma": 0.07,
+   "chroma": 0.1,
+   "skinHue": 295.8,
+   "skinChroma": 0.1,
+   "foliageHue": 262.9,
+   "skyHue": 340.7,
+   "midGamma": 1.353,
+   "toeStop": -4.0,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 5.05,
+   "datasheet": [
+    5,
+    5,
+    5
+   ],
+   "psdSlope": -1.516
+  }
+ },
+ "time_zero": {
+  "label": "Time-Zero Supercolor",
+  "render": {
+   "neutralChroma": 4.99,
+   "chroma": 40.52,
+   "skinHue": 35.6,
+   "skinChroma": 12.0,
+   "foliageHue": 124.7,
+   "skyHue": 284.0,
+   "midGamma": 1.2,
+   "toeStop": -4.0,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 1.26,
+   "datasheet": [
+    13,
+    12,
+    14
+   ],
+   "psdSlope": -0.138
+  }
+ },
+ "tmax_100": {
+  "label": "Tmax 100",
+  "render": {
+   "neutralChroma": 0.06,
+   "chroma": 0.1,
+   "skinHue": 295.9,
+   "skinChroma": 0.1,
+   "foliageHue": 263.1,
+   "skyHue": 338.2,
+   "midGamma": 1.308,
+   "toeStop": -4.0,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 8.01,
+   "datasheet": [
+    8,
+    8,
+    8
+   ],
+   "psdSlope": -1.551
+  }
+ },
+ "tmax_400": {
+  "label": "Tmax 400",
+  "render": {
+   "neutralChroma": 0.08,
+   "chroma": 0.07,
+   "skinHue": 293.2,
+   "skinChroma": 0.1,
+   "foliageHue": 268.8,
+   "skyHue": 336.1,
+   "midGamma": 1.416,
+   "toeStop": -4.0,
+   "shoulderStop": 3.0
+  },
+  "grain": {
+   "rms48": 10.0,
+   "datasheet": [
+    10,
+    10,
+    10
+   ],
+   "psdSlope": -1.559
+  }
+ },
+ "tmax_p3200": {
+  "label": "Tmax P3200",
+  "render": {
+   "neutralChroma": 0.09,
+   "chroma": 0.1,
+   "skinHue": 292.4,
+   "skinChroma": 0.1,
+   "foliageHue": 266.4,
+   "skyHue": 340.0,
+   "midGamma": 1.436,
+   "toeStop": -4.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 17.98,
+   "datasheet": [
+    18,
+    18,
+    18
+   ],
+   "psdSlope": -1.57
+  }
+ },
+ "tp4415": {
+  "label": "Hypered Tech Pan 4415 + OG590",
+  "render": {
+   "neutralChroma": 0.04,
+   "chroma": 0.04,
+   "skinHue": 158.2,
+   "skinChroma": 0.0,
+   "foliageHue": 267.8,
+   "skyHue": 14.1,
+   "midGamma": 0.063,
+   "toeStop": -3.5,
+   "shoulderStop": -0.5
+  },
+  "grain": {
+   "rms48": 5.62,
+   "datasheet": [
+    5,
+    5,
+    5
+   ],
+   "psdSlope": -1.438
+  }
+ },
+ "trix": {
+  "label": "trix",
+  "render": {
+   "neutralChroma": 0.09,
+   "chroma": 0.11,
+   "skinHue": 300.2,
+   "skinChroma": 0.1,
+   "foliageHue": 266.1,
+   "skyHue": 339.2,
+   "midGamma": 1.425,
+   "toeStop": -4.0,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 16.98,
+   "datasheet": [
+    17,
+    17,
+    17
+   ],
+   "psdSlope": -1.569
+  }
+ },
+ "turquoise": {
+  "label": "LomoChrome Turquoise \u00b7 EI 100",
+  "render": {
+   "neutralChroma": 1.11,
+   "chroma": 31.21,
+   "skinHue": 273.2,
+   "skinChroma": 20.0,
+   "foliageHue": 171.8,
+   "skyHue": 59.4,
+   "midGamma": 1.29,
+   "toeStop": -4.0,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 5.49,
+   "datasheet": [
+    5.09,
+    5.09,
+    5.09
+   ],
+   "psdSlope": -1.113
+  }
+ },
+ "ultramax_400": {
+  "label": "Kodak UltraMax 400",
+  "render": {
+   "neutralChroma": 1.47,
+   "chroma": 32.55,
+   "skinHue": 43.4,
+   "skinChroma": 18.6,
+   "foliageHue": 118.8,
+   "skyHue": 262.2,
+   "midGamma": 1.124,
+   "toeStop": -4.5,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 5.73,
+   "datasheet": [
+    5.34,
+    5.34,
+    5.34
+   ],
+   "psdSlope": -2.289
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    0.0,
+    0.0
+   ],
+   "skin": [
+    57.75,
+    22.23
+   ],
+   "foliage": [
+    108.8,
+    19.02
+   ],
+   "sky": [
+    250.15,
+    10.57
+   ],
+   "chroma": 13.17,
+   "L": [
+    3.26,
+    9.91,
+    47.73,
+    92.97,
+    96.36
+   ]
+  }
+ },
+ "velvia_100": {
+  "label": "Velvia 100",
+  "render": {
+   "neutralChroma": 1.44,
+   "chroma": 57.08,
+   "skinHue": 56.7,
+   "skinChroma": 35.4,
+   "foliageHue": 111.7,
+   "skyHue": 282.8,
+   "midGamma": 1.703,
+   "toeStop": -3.5,
+   "shoulderStop": 2.0
+  },
+  "grain": {
+   "rms48": 8.71,
+   "datasheet": [
+    8,
+    8,
+    8
+   ],
+   "psdSlope": -1.276
+  }
+ },
+ "velvia_50": {
+  "label": "Velvia 50",
+  "render": {
+   "neutralChroma": 7.24,
+   "chroma": 40.55,
+   "skinHue": 81.1,
+   "skinChroma": 26.5,
+   "foliageHue": 103.0,
+   "skyHue": 286.2,
+   "midGamma": 1.731,
+   "toeStop": -3.5,
+   "shoulderStop": 2.5
+  },
+  "grain": {
+   "rms48": 9.75,
+   "datasheet": [
+    9,
+    9,
+    9
+   ],
+   "psdSlope": -0.934
+  },
+  "reference": {
+   "n": 35,
+   "neutral_ab": [
+    1.11,
+    0.29
+   ],
+   "skin": [
+    56.0,
+    21.54
+   ],
+   "foliage": [
+    108.5,
+    18.74
+   ],
+   "sky": [
+    264.3,
+    18.62
+   ],
+   "chroma": 19.88,
+   "L": [
+    2.35,
+    4.79,
+    37.79,
+    78.5,
+    89.68
+   ]
+  }
+ },
+ "vision3_200t_remjet": {
+  "label": "Vision3 200T Remjet",
+  "render": {
+   "neutralChroma": 16.36,
+   "chroma": 33.1,
+   "skinHue": 304.5,
+   "skinChroma": 10.6,
+   "foliageHue": 185.5,
+   "skyHue": 266.8,
+   "midGamma": 0.934,
+   "toeStop": -7.5,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 6.79,
+   "datasheet": [
+    5.2,
+    6.3,
+    15.2
+   ],
+   "psdSlope": -1.934
+  }
+ },
+ "vision3_250d_remjet": {
+  "label": "Vision3 250D Remjet",
+  "render": {
+   "neutralChroma": 2.88,
+   "chroma": 31.56,
+   "skinHue": 52.4,
+   "skinChroma": 15.0,
+   "foliageHue": 120.0,
+   "skyHue": 258.0,
+   "midGamma": 1.008,
+   "toeStop": -6.0,
+   "shoulderStop": 1.0
+  },
+  "grain": {
+   "rms48": 6.78,
+   "datasheet": [
+    5.3,
+    6.3,
+    13.3
+   ],
+   "psdSlope": -2.174
+  }
+ },
+ "vision3_500t_remjet": {
+  "label": "Vision3 500T Remjet",
+  "render": {
+   "neutralChroma": 16.47,
+   "chroma": 31.17,
+   "skinHue": 290.3,
+   "skinChroma": 9.5,
+   "foliageHue": 188.9,
+   "skyHue": 264.0,
+   "midGamma": 0.985,
+   "toeStop": -7.0,
+   "shoulderStop": 1.5
+  },
+  "grain": {
+   "rms48": 7.97,
+   "datasheet": [
+    6.4,
+    7,
+    19
+   ],
+   "psdSlope": -3.579
+  }
+ },
+ "vision3_50d_remjet": {
+  "label": "Vision3 50D Remjet",
+  "render": {
+   "neutralChroma": 2.56,
+   "chroma": 31.19,
+   "skinHue": 50.1,
+   "skinChroma": 14.3,
+   "foliageHue": 121.5,
+   "skyHue": 262.6,
+   "midGamma": 0.974,
+   "toeStop": -5.5,
+   "shoulderStop": 1.0
+  },
+  "grain": {
+   "rms48": 4.76,
+   "datasheet": [
+    4.6,
+    4.4,
+    8.2
+   ],
+   "psdSlope": -0.906
+  }
+ },
+ "_halation": {
+  "ref-800t": {
+   "n": 35,
+   "reach_mm": 0.6,
+   "half_mm": 0.4,
+   "gr_0.1": 0.606,
+   "gr_0.2": 0.405,
+   "gr_0.4": 0.374,
+   "ring_frac": 0.486,
+   "small": {
+    "n": 25,
+    "reach_mm": 0.4,
+    "core_mm": 0.1139
+   },
+   "large": {
+    "n": 10,
+    "reach_mm": 0.8,
+    "core_mm": 0.1962
+   },
+   "Yrel_by_r": [
+    [
+     0.025,
+     0.8828
+    ],
+    [
+     0.05,
+     0.7502
+    ],
+    [
+     0.075,
+     0.5759
+    ],
+    [
+     0.1,
+     0.4322
+    ],
+    [
+     0.15,
+     0.3552
+    ],
+    [
+     0.2,
+     0.2922
+    ],
+    [
+     0.3,
+     0.2147
+    ],
+    [
+     0.4,
+     0.1226
+    ],
+    [
+     0.6,
+     0.0592
+    ],
+    [
+     0.8,
+     0.0381
+    ],
+    [
+     1.0,
+     0.0325
+    ],
+    [
+     1.25,
+     0.0293
+    ],
+    [
+     1.5,
+     0.0142
+    ]
+   ],
+   "hue_by_r": [
+    [
+     0.025,
+     53.4
+    ],
+    [
+     0.05,
+     41.0
+    ],
+    [
+     0.075,
+     36.1
+    ],
+    [
+     0.1,
+     32.1
+    ],
+    [
+     0.15,
+     26.5
+    ],
+    [
+     0.2,
+     23.2
+    ],
+    [
+     0.3,
+     22.6
+    ],
+    [
+     0.4,
+     26.9
+    ],
+    [
+     0.6,
+     32.1
+    ],
+    [
+     0.8,
+     65.1
+    ],
+    [
+     1.0,
+     87.0
+    ],
+    [
+     1.25,
+     95.4
+    ],
+    [
+     1.5,
+     103.1
+    ]
+   ],
+   "rg_by_r": [
+    [
+     0.025,
+     5.2
+    ],
+    [
+     0.05,
+     13.9
+    ],
+    [
+     0.075,
+     26.5
+    ],
+    [
+     0.1,
+     47.0
+    ],
+    [
+     0.15,
+     61.1
+    ],
+    [
+     0.2,
+     66.6
+    ],
+    [
+     0.3,
+     73.4
+    ],
+    [
+     0.4,
+     55.4
+    ],
+    [
+     0.6,
+     17.1
+    ],
+    [
+     0.8,
+     5.3
+    ],
+    [
+     1.0,
+     -1.0
+    ],
+    [
+     1.25,
+     -3.7
+    ],
+    [
+     1.5,
+     -4.3
+    ]
+   ]
+  },
+  "ref-cinestill-50d": {
+   "n": 1,
+   "reach_mm": 0.0,
+   "half_mm": 0.05,
+   "gr_0.1": 1.2,
+   "gr_0.2": 1.31,
+   "gr_0.4": 1.307,
+   "ring_frac": 1.0,
+   "small": {
+    "n": 0,
+    "reach_mm": null,
+    "core_mm": null
+   },
+   "large": {
+    "n": 1,
+    "reach_mm": 0.0,
+    "core_mm": 0.4055
+   },
+   "rg_by_r": [
+    [
+     0.025,
+     -7.2
+    ],
+    [
+     0.05,
+     -7.2
+    ],
+    [
+     0.075,
+     -8.8
+    ],
+    [
+     0.1,
+     -9.9
+    ],
+    [
+     0.15,
+     -11.7
+    ],
+    [
+     0.2,
+     -14.2
+    ],
+    [
+     0.3,
+     -11.6
+    ],
+    [
+     0.4,
+     -12.7
+    ],
+    [
+     0.6,
+     -13.0
+    ],
+    [
+     0.8,
+     -14.6
+    ],
+    [
+     1.0,
+     -13.5
+    ],
+    [
+     1.3,
+     -10.7
+    ]
+   ]
+  },
+  "ref-portra-800": {
+   "n": 14,
+   "reach_mm": 1.3,
+   "half_mm": 0.125,
+   "gr_0.1": 0.3935,
+   "gr_0.2": 0.3395,
+   "gr_0.4": 0.335,
+   "ring_frac": 0.5,
+   "small": {
+    "n": 10,
+    "reach_mm": 1.3,
+    "core_mm": 0.1054
+   },
+   "large": {
+    "n": 4,
+    "reach_mm": 1.15,
+    "core_mm": 0.2113
+   },
+   "rg_by_r": [
+    [
+     0.025,
+     6.1
+    ],
+    [
+     0.05,
+     29.6
+    ],
+    [
+     0.075,
+     50.1
+    ],
+    [
+     0.1,
+     61.6
+    ],
+    [
+     0.15,
+     58.6
+    ],
+    [
+     0.2,
+     65.1
+    ],
+    [
+     0.3,
+     54.8
+    ],
+    [
+     0.4,
+     38.7
+    ],
+    [
+     0.6,
+     29.3
+    ],
+    [
+     0.8,
+     22.7
+    ],
+    [
+     1.0,
+     21.6
+    ],
+    [
+     1.3,
+     21.1
+    ]
+   ]
+  },
+  "ref-tri-x": {
+   "n": 9,
+   "reach_mm": 0.0,
+   "half_mm": 0.075,
+   "gr_0.1": 1.0,
+   "gr_0.2": 1.0,
+   "gr_0.4": 1.0,
+   "ring_frac": 0.778,
+   "small": {
+    "n": 6,
+    "reach_mm": 0.0,
+    "core_mm": 0.0464
+   },
+   "large": {
+    "n": 3,
+    "reach_mm": 0.0,
+    "core_mm": 0.2646
+   },
+   "rg_by_r": [
+    [
+     0.025,
+     0.0
+    ],
+    [
+     0.05,
+     0.0
+    ],
+    [
+     0.075,
+     0.0
+    ],
+    [
+     0.1,
+     0.0
+    ],
+    [
+     0.15,
+     0.0
+    ],
+    [
+     0.2,
+     0.0
+    ],
+    [
+     0.3,
+     0.0
+    ],
+    [
+     0.4,
+     0.0
+    ],
+    [
+     0.6,
+     0.0
+    ],
+    [
+     0.8,
+     0.0
+    ],
+    [
+     1.0,
+     0.0
+    ],
+    [
+     1.3,
+     0.0
+    ]
+   ]
+  },
+  "ref-vision3-remjet-removed": {
+   "n": 15,
+   "reach_mm": 0.3,
+   "half_mm": 0.1,
+   "gr_0.1": 1.077,
+   "gr_0.2": 0.946,
+   "gr_0.4": 0.983,
+   "ring_frac": 0.6,
+   "small": {
+    "n": 11,
+    "reach_mm": 1.3,
+    "core_mm": 0.0454
+   },
+   "large": {
+    "n": 4,
+    "reach_mm": 0.0,
+    "core_mm": 0.4731
+   },
+   "rg_by_r": [
+    [
+     0.025,
+     2.3
+    ],
+    [
+     0.05,
+     6.3
+    ],
+    [
+     0.075,
+     3.6
+    ],
+    [
+     0.1,
+     6.8
+    ],
+    [
+     0.15,
+     7.1
+    ],
+    [
+     0.2,
+     4.6
+    ],
+    [
+     0.3,
+     10.8
+    ],
+    [
+     0.4,
+     5.6
+    ],
+    [
+     0.6,
+     4.4
+    ],
+    [
+     0.8,
+     10.0
+    ],
+    [
+     1.0,
+     7.5
+    ],
+    [
+     1.3,
+     4.2
+    ]
+   ]
+  },
+  "render-cinestill": {
+   "n": 10,
+   "reach_mm": 0.6,
+   "half_mm": 0.125,
+   "gr_0.1": 0.363,
+   "gr_0.2": 0.205,
+   "gr_0.4": 0.126,
+   "ring_frac": 0.5,
+   "small": {
+    "n": 7,
+    "reach_mm": 0.6,
+    "core_mm": 0.0742
+   },
+   "large": {
+    "n": 3,
+    "reach_mm": 0.8,
+    "core_mm": 0.3017
+   },
+   "Yrel_by_r": [
+    [
+     0.025,
+     0.693
+    ],
+    [
+     0.05,
+     0.2017
+    ],
+    [
+     0.075,
+     0.1338
+    ],
+    [
+     0.1,
+     0.1217
+    ],
+    [
+     0.15,
+     0.1097
+    ],
+    [
+     0.2,
+     0.0899
+    ],
+    [
+     0.3,
+     0.0607
+    ],
+    [
+     0.4,
+     0.0307
+    ],
+    [
+     0.6,
+     0.0081
+    ],
+    [
+     0.8,
+     0.0013
+    ],
+    [
+     1.0,
+     0.0002
+    ],
+    [
+     1.25,
+     -0.0001
+    ],
+    [
+     1.5,
+     -0.0002
+    ]
+   ],
+   "hue_by_r": [
+    [
+     0.025,
+     229.2
+    ],
+    [
+     0.05,
+     243.0
+    ],
+    [
+     0.075,
+     20.0
+    ],
+    [
+     0.1,
+     19.95
+    ],
+    [
+     0.15,
+     19.85
+    ],
+    [
+     0.2,
+     19.15
+    ],
+    [
+     0.3,
+     15.7
+    ],
+    [
+     0.4,
+     10.6
+    ],
+    [
+     0.6,
+     276.45
+    ],
+    [
+     0.8,
+     310.35
+    ],
+    [
+     1.0,
+     263.2
+    ],
+    [
+     1.25,
+     254.9
+    ],
+    [
+     1.5,
+     251.7
+    ]
+   ],
+   "rg_by_r": [
+    [
+     0.025,
+     -2.0
+    ],
+    [
+     0.05,
+     18.7
+    ],
+    [
+     0.075,
+     24.7
+    ],
+    [
+     0.1,
+     28.8
+    ],
+    [
+     0.15,
+     36.9
+    ],
+    [
+     0.2,
+     48.7
+    ],
+    [
+     0.3,
+     63.6
+    ],
+    [
+     0.4,
+     58.1
+    ],
+    [
+     0.6,
+     24.2
+    ],
+    [
+     0.8,
+     5.6
+    ],
+    [
+     1.0,
+     1.2
+    ],
+    [
+     1.25,
+     0.8
+    ],
+    [
+     1.5,
+     0.7
+    ]
+   ]
+  }
+ }
+}

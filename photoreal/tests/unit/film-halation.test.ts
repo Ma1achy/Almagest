@@ -20,11 +20,11 @@ it('derives the unbacked return from total internal reflection in the base', () 
   // Fresnel alone (the old estimate) cannot reach the measured fringe.
   expect(back[0]!).toBeGreaterThan(4*rf);
   expect(back[0]!).toBeCloseTo(.22,2);
-  // The green excess by the core (0.34/0.23/0.16 at 0.09/0.12/0.17 mm)
-  // is already reached by core spread through the shoulder with no green
-  // return at all; the returned green is a few percent of the red.
-  expect(back[1]!/back[0]!).toBeGreaterThan(.01);
-  expect(back[1]!/back[0]!).toBeLessThan(.08);
+  // Most green by the core comes from core spread through the shoulder;
+  // the returned green sets the fringe hue (red-orange, not magenta) and
+  // is under a tenth of the red.
+  expect(back[1]!/back[0]!).toBeGreaterThan(.03);
+  expect(back[1]!/back[0]!).toBeLessThan(.12);
   expect(back[2]!/back[0]!).toBeLessThan(.02);
   expect(stock.params.halo.map((h,i)=>Math.abs(h-back[i]!)<1e-3*back[0]!)).toEqual([true,true,true]);
 });
