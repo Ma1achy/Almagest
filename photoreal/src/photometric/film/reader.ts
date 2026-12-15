@@ -11,7 +11,9 @@ const printHD = [
 const aliases: Record<string,keyof typeof spectra> = {
   portra:'portra_400',ektar:'ektar_100',cinestill:'vision3_500t_remjet',
   phoenix_200:'unmasked',phoenix_ii_200:'unmasked',harman_red:'unmasked',switch_azure:'unmasked',
-  purple:'gold_200',metropolis:'gold_200',turquoise:'gold_200'
+  purple:'gold_200',metropolis:'gold_200',turquoise:'gold_200',
+  // Dye spectra not published separately: nearest Fujicolor sibling.
+  pro_160ns:'pro_400h',superia_200:'superia_xtra_400',natura_1600:'superia_xtra_400'
 };
 
 // Scanner film term. A lab scanner is set up per emulsion so that a grey

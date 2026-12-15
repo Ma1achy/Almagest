@@ -949,10 +949,10 @@
     ],
     "cc": [],
     "base": {
-      "mm": 0.127,
-      "index": 1.48,
-      "material": "acetate",
-      "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+      "mm": 0.1,
+      "index": 1.65,
+      "material": "polyester",
+      "source": "Kodak E-4050 (Jan 2025) p.1: 0.10 mm ESTAR (polyester) base for 135 and 120 (2016 sheets said 0.13 mm acetate). Index of PET ~1.65."
     },
     "hdIlluminant": "reference"
   },
@@ -1846,10 +1846,10 @@
     ],
     "cc": [],
     "base": {
-      "mm": 0.127,
-      "index": 1.48,
-      "material": "acetate",
-      "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+      "mm": 0.1,
+      "index": 1.65,
+      "material": "polyester",
+      "source": "Kodak E-4046 (Jan 2025) p.1: 0.10 mm ESTAR (polyester) base for 135 and 120 (2016 sheets said 0.13 mm acetate). Index of PET ~1.65."
     },
     "hdIlluminant": "reference"
   },
