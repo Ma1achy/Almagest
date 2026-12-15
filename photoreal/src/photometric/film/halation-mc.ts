@@ -5,9 +5,13 @@ import {sample, type Medium} from './device';
 // Include UV and IR tails for plates and extended-red stocks.
 export const bands = [365,390,415,440,460,480,500,520,540,555,570,580,589,596,605,620,635,650,670,695,720,760,810,870];
 export const bins = 1501; // 2 µm centres, last cell includes overflow
-// Joint fit of the 800T coating, used as a prior for the other stocks.
+// Legacy prior for the other stocks.
 // See tools/film/halation.md for the sweep and source measurements.
 export const coating = {um:17, scatter:.12, g:.72};
+
+// The reverse lobe represents reflection from tabular grain faces.
+// A normal gelatin/AgX interface gives about 3.6% (estimate).
+export const negative800 = {...coating, back:((2.2-1.5)/(2.2+1.5))**2};
 
 export function support(stock:Medium) {
   const base = stock.base!;
@@ -32,7 +36,8 @@ export const edgeSlope = .45;
 // Beer-Lambert absorption along each free flight. Importance sample the
 // deposit depth from the truncated exponential, continuing with the exact
 // surviving weight. Angles are relative to the normal in index-matched gel.
-export function transport(stock:Medium, nm:number, f:number, photons:number, fit=coating, chief=0, camera=gate) {
+export function transport(stock:Medium, nm:number, f:number, photons:number, fit:typeof coating & {back?:number}=stock.id==='cinestill' ? negative800 : coating,
+                          chief=0, camera=gate, separatePlate=false) {
   const {od,n,um,reverse} = support(stock);
   const mono = stock.logSensitivity.length===1;
   const depth = stock.id==='rollei_infrared_400' ? 7.5 : fit.um;
@@ -62,19 +67,20 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
   }
   const layers=Array.from({length:detailed ? 3 : 1},()=>({
     direct:stock.logSensitivity.map(()=>new Float64Array(bins)),
+    plate:separatePlate ? stock.logSensitivity.map(()=>new Float64Array(bins)) : [],
     returned:stock.logSensitivity.map(()=>new Float64Array(bins))
   }));
   const bulk=od+(detailed ? camera.baseOD : 0);
   let seed = 0x7a41 + nm;
   const random = () => ((seed=(Math.imul(seed,1664525)+1013904223)>>>0)+.5)/4294967296;
-  let escape=0, filter=0, backing=0, residual=0;
+  let overflow=0, escape=0, filter=0, backing=0, residual=0;
   for (let k=0;k<photons;k++) {
     const slope2 = (k+random())/photons/(4*f*f);
     const az=chief ? 2*Math.PI*random() : 0;
     const sx=chief+Math.sqrt(slope2)*Math.cos(az), sy=Math.sqrt(slope2)*Math.sin(az);
     const refract=1/(n*Math.sqrt(1+sx*sx+sy*sy));
     let u=sx*refract, v=sy*refract, w=Math.sqrt(1-u*u-v*v);
-    let x=0, y=0, z=0, i=0, energy=1/photons, reflected=false;
+    let x=0, y=0, z=0, i=0, energy=1/photons, reflected=false, plate=false;
     if (reverse) {
       x=um*u/w;
       energy*=10**(-od/w);
@@ -92,6 +98,14 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
         const s = -Math.log1p(-random()*loss)/a;
         const r = Math.sqrt((x+s*u)**2+(y+s*v)**2)/2;
         const {direct,returned}=layers[speed(i)]!;
+        if (r>bins-1) overflow+=energy*loss;
+        if (plate && separatePlate) {
+          // Diagnostic only. The plate subset is included in returned.
+          const row=layers[speed(i)]!.plate[c]!;
+          const j=Math.min(bins-2,Math.floor(r)), t=Math.min(1,r-j);
+          row[j]!+=energy*loss*(1-t);
+          row[j+1]!+=energy*loss*t;
+        }
         const row = (reflected ? returned : direct)[c]!;
         const j = Math.min(bins-2,Math.floor(r)), t=Math.min(1,r-j);
         row[j]!+=energy*loss*(1-t);
@@ -101,7 +115,10 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
       x+=u*d; y+=v*d; z+=w*d;
       if (path<face) {
         // Inverse Henyey–Greenstein CDF, rotated into the current ray frame.
-        const g=detailed && c>=0 ? size[i]!/(size[i]!+1) : fit.g, h=random();
+        const grain=detailed && c>=0;
+        const reverseLobe=grain && fit.back && random()<fit.back;
+        const g=grain ? (reverseLobe ? -1 : 1)*size[i]!/(size[i]!+1) : fit.g;
+        const h=random();
         const cos=g===0 ? 2*h-1 : (1+g*g-((1-g*g)/(1-g+2*g*h))**2)/(2*g);
         const phi=2*Math.PI*random(), sin=Math.sqrt(Math.max(0,1-cos*cos));
         const b=sin*Math.cos(phi), l=sin*Math.sin(phi);
@@ -157,6 +174,7 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
           backing+=energy*(1-keep);
           energy*=keep;
           if (random()*keep<R) { w=-w; continue; }
+          plate=true;
           let a=n*u,b=n*v;
           for(let visit=0;visit<32;visit++) {
             const dz=camera.gap/Math.sqrt(1-a*a-b*b);
@@ -184,5 +202,5 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
     for(const layer of layers) layer[key][c]!.forEach((mass,i)=>total[i]!+=mass);
     return total;
   });
-  return {direct:combine('direct'),returned:combine('returned'),layers,escape,filter,backing,residual};
+  return {direct:combine('direct'),returned:combine('returned'),layers,overflow,escape,filter,backing,residual};
 }

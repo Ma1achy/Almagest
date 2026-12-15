@@ -32,8 +32,19 @@ fn reduceField(@builtin(global_invocation_id) gid:vec3u) {
   let q=p*2;
   outputField[p.y*grid.stride+p.x]=.25*(fine(q)+fine(q+vec2i(1,0))+fine(q+vec2i(0,1))+fine(q+1));
 }
+// Symmetric continuation keeps a uniform exposure uniform without
+// extending a bright edge pixel into an entire half-plane. Handle
+// tiny levels where an offset can cross both boundaries.
+fn boundary(p:vec2i, extent:vec2i) -> vec2i {
+  if(grid.field.x==0. || (all(p>=vec2i(0)) && all(p<extent))) {
+    return clamp(p,vec2i(0),extent-1);
+  }
+  let period=2*extent;
+  let t=max(p,-1-p)%period;
+  return min(t,period-1-t);
+}
 fn fetch(p:vec2i) -> vec4f {
-  let q=clamp(p,vec2i(0),grid.size-1);
+  let q=boundary(p,grid.size);
   return inputField[q.y*grid.stride+q.x];
 }
 fn four(p:vec2i,d:vec2i) -> vec4f {
@@ -41,7 +52,7 @@ fn four(p:vec2i,d:vec2i) -> vec4f {
   return fetch(p+d)+fetch(p-d)+fetch(p+e)+fetch(p-e);
 }
 fn parent(p:vec2i) -> vec4f {
-  let q=clamp(p,vec2i(0),(grid.size-1)/2);
+  let q=boundary(p,(grid.size+1)/2);
   return coarse[q.y*((grid.size.x+1)/2)+q.x];
 }
 @compute @workgroup_size(8,8)
