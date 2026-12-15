@@ -1,7 +1,7 @@
 import {it, expect} from 'vitest';
 import {filmDevice, presetDocuments, type FilmId} from '../../src/photometric/film/device';
 import {filmParameters} from '../../src/photometric/film/parameters';
-import {catalogue, check, normaliseFilm, rigId, rigOf, swap, valid} from '../../src/photometric/film/rig';
+import {catalogue, check, item, normaliseFilm, rigId, rigOf, swap, valid} from '../../src/photometric/film/rig';
 
 it('round-trips every named device through its four stages', () => {
   for (const {id} of presetDocuments) {
@@ -65,4 +65,9 @@ it('falls back from a damaged or incompatible link', () => {
   expect(normaliseFilm('rig:nope.ae1.trix.scan')).toBe('trix');
   expect(normaliseFilm('rig:garbage')).toBe('portra');
   expect(normaliseFilm('rig:fd50.ae1.velvia_50.scan')).toBe('velvia_50');
+});
+
+it('defaults fresh grain per exposure on cine bodies only', () => {
+  expect(item('body','imax65').grainPerExposure).toBe(true);
+  expect(item('body','ae1').grainPerExposure).toBe(false);
 });

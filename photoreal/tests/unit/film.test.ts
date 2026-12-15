@@ -19,13 +19,16 @@ it('requires a complete, ordered transmission or reflection chain', () => {
   expect(() => compileDevice(doc)).toThrow();
 });
 
-it('reaches nominal speed and the ISO 6 contrast point', () => {
+it('reaches nominal speed and the box-speed development contrast', () => {
   for (const id of ['cinestill','trix'] as const) {
     const {stock, mono} = filmDevice(id);
     const x = Math.log10((mono ? .8 : Math.SQRT2)/stock.params.iso);
     const net = (x: number) => sample(stock.hd,x) - sample(stock.hd,-5);
     expect(net(x)).toBeCloseTo(mono ? .1 : .15, 3);
-    if (mono) expect(net(x+1.3)-net(x)).toBeCloseTo(.8, 3);
+    // Kodak's box-speed development (F-4017 p.7, T-MAX Developer 6 min,
+    // CI 0.56) gives 0.67 D over the ISO 6 1.3 log H interval, not the
+    // 0.80 of ISO 6 development: the curve is the datasheet's (2026 audit).
+    if (mono) expect(net(x+1.3)-net(x)).toBeCloseTo(.67, 2);
   }
 });
 
@@ -39,8 +42,8 @@ it('matches F-4017 time compensation to within a sixth of a stop', () => {
 
 it('integrates one reference lux second on each layer', () => {
   const grid = Array.from({length:501}, (_,i) => (250+i)/1000);
-  for (const id of ['portra','ektar','cinestill','trix','instant'] as const) {
-    const {stock} = filmDevice(id);
+  for (const id of ['portra','ektar','cinestill','trix','instant','pro_400h'] as const) {
+    const {stock} = filmDevice(id as FilmId);
     const a = 14387769/stock.params.kelvin;
     for (let c=0;c<3;c++) {
       const {weights} = layerBasis(stock,c,grid,0);
@@ -51,6 +54,15 @@ it('integrates one reference lux second on each layer', () => {
   }
 });
 
+
+it('gives Fuji 4th-layer stocks a negative red lobe near 510 nm only', () => {
+  const grid = Array.from({length:501}, (_,i) => (250+i)/1000);
+  const red = (id: string) => layerBasis(filmDevice(id as FilmId).stock,0,grid,0).weights;
+  const lobe = red('pro_400h');
+  expect(Math.min(...lobe.slice(250,265))).toBeLessThan(0);
+  expect(lobe.slice(310).every(w=>w>=0)).toBe(true);
+  expect(red('fujicolor_c200').every(w=>w>=0)).toBe(true);
+});
 
 it('compiles film responses independently of the selected telescope filters', () => {
   const obs = {...makeDefaultObs(),presentMode:1 as const,filmDevice:'portra' as const};

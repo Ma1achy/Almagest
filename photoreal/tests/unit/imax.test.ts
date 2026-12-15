@@ -3,6 +3,7 @@ import {imaxFilms} from '../../data/devices/imax';
 import {filmDevice,effectiveSeconds,sample,trackedSeconds} from '../../src/photometric/film/device';
 import {filmCamera} from '../../src/photometric/film/camera';
 import {filmParameters} from '../../src/photometric/film/parameters';
+import {analyticalHD} from '../../src/photometric/film/reader';
 import {defaultCamera,cameraFocalPx} from '../../src/rosse-core/camera';
 import {migrateCameraV1, instrumentFor} from '../../src/rosse-core/camera-state';
 import {defaultSessionState} from '../../src/session/renderer-session';
@@ -35,7 +36,11 @@ it('packs Kodak density readings, physical pitch, meter region and support separ
     expect(cfg[2]).toBeCloseTo(10);
     expect(cfg[470*4]).toBe(2);
     expect(cfg[467*4]).toBeCloseTo(254);
-    expect(cfg[4*(16+112)]).toBeCloseTo([.88,.796,.471,1.02][i]!,2);
+    // Kodak's (integral Status M) readings at log H -1.5; the uploaded
+    // table holds the analytical dye amounts that read back to them.
+    // Double-X: H-1-5222 p.3 6.5 min curve re-traced (2026 audit), 0.96.
+    expect(sample(stock.hd,-1.5)).toBeCloseTo([.88,.796,.471,.96][i]!,2);
+    expect(cfg[4*(16+112)]).toBeCloseTo(sample(analyticalHD(stock),-1.5),4);
     expect(effectiveSeconds(stock,1/48)).toBeCloseTo(1/48,8);
     expect(effectiveSeconds(stock,20)).toBeCloseTo(i<2?10:20);
     expect(trackedSeconds(id)).toBeGreaterThan(300);

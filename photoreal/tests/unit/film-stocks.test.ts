@@ -1,7 +1,7 @@
 import {it, expect} from 'vitest';
 import {filmDevice, sample, stockOptions, type FilmId} from '../../src/photometric/film/device';
-import {filmParameters, grainSeed} from '../../src/photometric/film/parameters';
-import {scanGrey} from '../../src/photometric/film/reader';
+import {aged, filmParameters, grainSeed} from '../../src/photometric/film/parameters';
+import {analyticalHD, scanGrey, statusMatrix, statusRead} from '../../src/photometric/film/reader';
 import catalogue from '../../data/parts/catalogue.json';
 
 const frame = {id:'portra' as FilmId,cdPerUnit:1,skyCd:0,seconds:1/100,fNumber:4,
@@ -83,11 +83,13 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
   for (const id of ids) {
     const {stock} = filmDevice(id);
     if (!stock.interimage) continue;
+    // The uploaded table holds analytical dye amounts (see below).
+    const hd = analyticalHD(stock);
     const data = filmParameters({...frame,id},64,64);
     expect(data[1000*4+3]).toBe(1);
     for (const logH of [-3,-2,-1.5,-1,0]) {
       const d = develop(data,[logH,logH,logH]);
-      for (let c=0;c<3;c++) expect(d[c]!).toBeCloseTo(sample(stock.hd,logH,c+1),4);
+      for (let c=0;c<3;c++) expect(d[c]!).toBeCloseTo(sample(hd,logH,c+1),4);
     }
     // Separation exposure: one layer varies, the others are held at the
     // grey dose. The varying layer's gamma must exceed its neutral gamma
@@ -96,16 +98,16 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
     for (let c=0;c<3;c++) {
       const at = (dx: number) => develop(data,[0,1,2].map(j=>j===c ? grey+dx : grey))[c]!;
       const separation = (at(.15)-at(-.15))/.3;
-      const neutral = (sample(stock.hd,grey+.15,c+1)-sample(stock.hd,grey-.15,c+1))/.3;
+      const neutral = (sample(hd,grey+.15,c+1)-sample(hd,grey-.15,c+1))/.3;
       const k = stock.interimage.k[c]!;
       const expected = [0,1,2].reduce((s,j)=>s+(j===c ? 0 : k[j]!*
-        (sample(stock.hd,grey+.15,j+1)-sample(stock.hd,grey-.15,j+1))/.3),0);
+        (sample(hd,grey+.15,j+1)-sample(hd,grey-.15,j+1))/.3),0);
       expect(Math.sign(stock.impl==='photochemical_reversal' ? -separation : separation)).toBe(1);
       // First-order in k; allow 10 % for curvature at strong (Velvia) settings.
       expect(Math.abs(separation-neutral-expected)).toBeLessThan(.1*Math.abs(expected)+.01);
       // Never leaves the measured curve: no density below the stock's Dmin.
       const far = develop(data,[0,1,2].map(j=>j===c ? grey-2 : grey+1.5))[c]!;
-      const dmin = Math.min(...stock.hd.map(r=>r[c+1]!));
+      const dmin = Math.min(...hd.map(r=>r[c+1]!));
       expect(far).toBeGreaterThanOrEqual(dmin-1e-4);
     }
   }
@@ -113,4 +115,42 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
   for (const s of Object.values(catalogue) as {interimage?: {k:number[][]}}[]) {
     for (const row of s.interimage?.k ?? []) for (const v of row) expect(v>=0 && v<.6).toBe(true);
   }
+});
+
+// Datasheet curves are integral Status densities (ANSI/ISO 5-3): the
+// analytical dye amounts the film develops must read back to them.
+it('develops analytical dye amounts that read back the datasheet Status densities', () => {
+  for (const id of ids) {
+    const {stock} = filmDevice(id);
+    const m = statusMatrix(stock);
+    if (!m || stock.hd[0]!.length!==4) continue;
+    const hd = analyticalHD(stock);
+    hd.forEach((row,i)=>{
+      const read = statusRead(stock,row.slice(1));
+      for (let c=0;c<3;c++) expect(read[c]!).toBeCloseTo(stock.hd[i]![c+1]!,4);
+    });
+    // Off-diagonal unwanted absorption is a fraction of each dye's own read.
+    for (let c=0;c<3;c++) for (let j=0;j<3;j++) if (c!==j) expect(m[c]![j]!).toBeLessThan(.35*m[j]![j]!);
+  }
+});
+
+// Expired film (data/parts/ageing.json): fog as an equivalent flash on
+// each layer, toe speed loss and contrast loss; fresh film is untouched.
+it('ages raw stock: fog lifts the negative base and lowers slide Dmax', () => {
+  const at = (id: string, ageYears: number, x: number) => {
+    const {stock} = filmDevice(id as FilmId);
+    return aged(stock,analyticalHD(stock),{ageYears},false)(x);
+  };
+  expect(at('portra',0,-1)).toEqual(at('portra',0,-1).map(v=>v));
+  const fresh = at('portra',0,-6), old = at('portra',10,-6);
+  for (let c=0;c<3;c++) expect(old[c]!).toBeGreaterThan(fresh[c]!);
+  // Blue and green records fog first; the red layer is thermally stable.
+  expect(old[2]!-fresh[2]!).toBeGreaterThan(old[0]!-fresh[0]!);
+  const slide = at('velvia_50',0,-6), expired = at('velvia_50',10,-6);
+  for (let c=0;c<3;c++) expect(expired[c]!).toBeLessThan(slide[c]!);
+  // Cold storage slows thermal drift; radiation fog remains (freezing
+  // does not stop it: Kodak E-30).
+  const {stock} = filmDevice('portra');
+  const frozen = aged(stock,analyticalHD(stock),{ageYears:10,storageC:-18},false)(-6);
+  for (let c=0;c<3;c++) { expect(frozen[c]!).toBeGreaterThan(fresh[c]!); expect(frozen[c]!).toBeLessThan(old[c]!); }
 });

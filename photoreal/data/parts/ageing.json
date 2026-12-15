@@ -1,0 +1,9 @@
+{
+ "source": "Raw-stock ageing before exposure (expired film). Radiation fog acts as a uniform flash (Nozawa, Ikoma, Okano, J. Soc. Photogr. Sci. Tech. Japan 64(2):92, 2001, Figs 3, 5, 6: linear in dose; 6 months in Osaka: ISO 100 +0.03, ISO 400 ~+0.06, ISO 1600 +0.12 D; red-layer fog not thermal) and scales with speed (Kodak storage information: EI 500 shows about 3x the change of EI 125; Kodak E-30 and TIB 5202: freezing does not stop it). flash = radiation.flash x (ISO/400)^radiation.isoPower x (dose/radiation.doseMRPerYear) x years, in units of the speed-point exposure (0.8/ISO lux s). Thermal drift is Arrhenius about 24 C with activation energy kJPerMol (DFI/Bigourdan accelerated-ageing review range 80-120). Per-class thermal rates (fog D/yr per layer R,G,B, speed loss stops/yr, gamma factor per year) are ESTIMATES: no public per-layer measurements were found (2026 audit); Kodak E-30 says colour films drift more because layers age differently, and Nozawa found the red layer thermally stable, so B and G fog first. Fog is applied as the equivalent flash on each layer's own curve, so reversal film loses Dmax.",
+ "radiation": {"flash": 0.5, "isoPower": 0.6, "doseMRPerYear": 80},
+ "kJPerMol": 90,
+ "referenceC": 24,
+ "photochemical_negative": {"fog": [0.002, 0.008, 0.010], "speedStops": [0.03, 0.04, 0.06], "gamma": 0.985},
+ "photochemical_reversal": {"fog": [0.006, 0.012, 0.012], "speedStops": [0.04, 0.06, 0.05], "gamma": 0.98},
+ "photochemical_bw": {"fog": [0.006, 0.006, 0.006], "speedStops": [0.02, 0.02, 0.02], "gamma": 0.99}
+}

@@ -374,6 +374,11 @@ export interface ObsState {
   /** Index of this exposure in a time-lapse or cine sequence. Each frame of
    *  real film is a fresh piece of emulsion, so its grain is independent.
    *  Unset or 0 keeps the still frame's grain fixed. */
+  /** Expired film: years from manufacture to exposure, storage temperature
+   *  (°C, default 24) and background dose (mR/yr, default 80). Unset = fresh. */
+  filmAgeYears?: number;
+  filmStorageC?: number;
+  filmDoseMRPerYear?: number;
   filmExposureIndex?: number;
   /** Live view as cine: draw new grain whenever the exposure changes (pose,
    *  time, aperture), using the detector exposure seed. Respects
