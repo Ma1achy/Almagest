@@ -164,11 +164,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           continue;
         }
         // World step: 1.4 voxels along the ray (z voxels are finer), never
-        // much below the pixel footprint. Samples sit on one lattice of
-        // that step from the ray's entry, shared by neighbouring pixels,
-        // so field structure finer than the step stays coherent across
-        // the image instead of turning into per-pixel noise (a per-pixel
-        // jitter decorrelated them).
+        // much below the pixel footprint. Every ray steps from its entry
+        // into the coarsest box without jitter, so neighbouring pixels
+        // sample the field at nearly the same depths and structure finer
+        // than the step stays coherent across the image instead of turning
+        // into per-pixel noise (a per-pixel jitter decorrelated them).
+        // Snapping to a global lattice instead cost 15x: every change of
+        // level or footprint left a sliver step.
         let base_w = max(1.4 * vox * mix(1.0, DV_ZRATIO, dz), 0.6 * fp);
         var s = dv_level(l, p);
         if (ls.y > 0.0) {
@@ -177,8 +179,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         let occupied = s.x > 0.0 || any(s.yzw > vec3<f32>(0.0));
         let lattice = select(1.6, 1.0, occupied) * base_w / d_len;
-        let t_next = t0 + (floor((t - t0) / lattice) + 1.0) * lattice;
-        let dt = max(t_next - t, 1e-7);
+        let dt = lattice;
         let step_w = dt * d_len;
         if (occupied) {
           // Field structure much finer than the step would be sampled once
