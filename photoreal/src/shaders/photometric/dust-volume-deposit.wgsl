@@ -368,6 +368,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let lo = max(c - h, vec3<i32>(0));
   let hi = min(c + h, vec3<i32>(i32(DV_N) - 1, i32(DV_N) - 1, i32(DV_NZ) - 1));
   if (any(hi < lo)) { return; }
+  // Nothing in this z half: skip the norm (the other half deposits it).
+  if (min(hi.z, z0 + i32(DV_NZ / 2u) - 1) < max(lo.z, z0)) { return; }
 
   // A kernel of at least 0.55 voxel sigma sums to its integral within a
   // fraction of a percent (Poisson summation), times the chi-square(3)
@@ -390,7 +392,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Deposit into this z half only; the norm above is the whole stencil's.
   let zlo = max(lo.z, z0);
   let zhi = min(hi.z, z0 + i32(DV_NZ / 2u) - 1);
-  if (zhi < zlo) { return; }
   let k_scale = mass / (norm * vox_vol);
   // Counts per voxel: the fixed point is per unit emissivity x voxel volume.
   let e_scale = emit / norm;
