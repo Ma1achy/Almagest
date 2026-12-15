@@ -728,6 +728,8 @@ export class RenderResources {
     this.outputRequest = '';
     this.gamut = 'srgb';
     this.format = navigator.gpu.getPreferredCanvasFormat();
+    FilmPass.prepare(device,this.format);
+    FilmPass.prepare(device,'rgba8unorm');
     ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
 
     // 1. Bake seamless periodic 128^3 rgba8unorm 3D turbulence volume once at startup (< 1 ms)

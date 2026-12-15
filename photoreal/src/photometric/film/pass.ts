@@ -16,7 +16,7 @@ const bindings = {
 type Kernel = Exclude<keyof typeof bindings,'scan'>;
 
 export class FilmPass {
-  private pipelines = new Map<Kernel,GPUComputePipeline>();
+  private pipelines: Map<Kernel,GPUComputePipeline>;
   private display: GPURenderPipeline;
   private parameters: GPUBuffer;
   readonly meter: GPUBuffer;
@@ -42,15 +42,42 @@ export class FilmPass {
     this.scratch = allocate();
     this.rows = allocate();
     this.transport=new HalationPass(device);
-    const module = device.createShaderModule({code:source,label:'Film camera'});
-    for (const entryPoint of Object.keys(bindings)) {
-      if (entryPoint !== 'scan') this.pipelines.set(entryPoint as Kernel,
-        device.createComputePipeline({layout:'auto',compute:{module,entryPoint}}));
+    const programs=FilmPass.prepare(device,format);
+    this.pipelines=programs.compute;
+    this.display=programs.display;
+  }
+
+  // Compile alongside the scene graph. Reuse only immutable pipelines,
+  // never per-view meter history or image buffers.
+  private static cache=new WeakMap<GPUDevice,{
+    module:GPUShaderModule;
+    compute:Map<Kernel,GPUComputePipeline>;
+    scans:Map<GPUTextureFormat,GPURenderPipeline>;
+  }>();
+
+  static prepare(device:GPUDevice,format:GPUTextureFormat) {
+    let camera=this.cache.get(device);
+    if (!camera) {
+      HalationPass.prepare(device);
+      const module=device.createShaderModule({code:source,label:'Film camera'});
+      const compute=new Map<Kernel,GPUComputePipeline>();
+      for (const entryPoint of Object.keys(bindings)) {
+        if (entryPoint!=='scan') compute.set(entryPoint as Kernel,
+          device.createComputePipeline({layout:'auto',compute:{module,entryPoint}}));
+      }
+      camera={module,compute,scans:new Map()};
+      this.cache.set(device,camera);
     }
-    this.display = device.createRenderPipeline({
-      layout:'auto', vertex:{module,entryPoint:'fullscreen'},
-      fragment:{module,entryPoint:'scan',targets:[{format}]},
-    });
+    const {module,compute,scans}=camera;
+    let display=scans.get(format);
+    if (!display) {
+      display=device.createRenderPipeline({
+        layout:'auto',vertex:{module,entryPoint:'fullscreen'},
+        fragment:{module,entryPoint:'scan',targets:[{format}]},
+      });
+      scans.set(format,display);
+    }
+    return {compute,display};
   }
 
   private lastMeterTime = 0;

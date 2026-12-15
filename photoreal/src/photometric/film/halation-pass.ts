@@ -19,11 +19,22 @@ export class HalationPass {
   private key='';
   private flat=new Float32Array(12);
 
-  constructor(private device:GPUDevice) {
+  private static cache=new WeakMap<GPUDevice,{reduce:GPUComputePipeline;convolve:GPUComputePipeline}>();
+
+  static prepare(device:GPUDevice) {
+    const existing=this.cache.get(device);
+    if (existing) return existing;
     const module=device.createShaderModule({code,label:'Film transport'});
     const pipeline=(entryPoint:string)=>device.createComputePipeline({layout:'auto',compute:{module,entryPoint}});
-    this.reduce=pipeline('reduceField');
-    this.convolve=pipeline('convolve');
+    const programs={reduce:pipeline('reduceField'),convolve:pipeline('convolve')};
+    this.cache.set(device,programs);
+    return programs;
+  }
+
+  constructor(private device:GPUDevice) {
+    const programs=HalationPass.prepare(device);
+    this.reduce=programs.reduce;
+    this.convolve=programs.convolve;
   }
 
   destroy() {
