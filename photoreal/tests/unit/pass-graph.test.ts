@@ -34,6 +34,7 @@ function fakeBindings(): FrameBindings {
       march?: GPUComputePassTimestampWrites) => {
       enc.beginComputePass({ timestampWrites: deposit }).end();
       enc.beginComputePass({ timestampWrites: march }).end();
+      return { deposited: true, marched: true };
     },
   };
   return b as unknown as FrameBindings;
@@ -167,6 +168,17 @@ describe('frame graphs', () => {
     ]);
     const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
+  });
+
+  it('leave the mask bits of a cached dust pass clear, so its time reads 0', () => {
+    const b = fakeBindings() as unknown as { dustVolume: { encode: () => { deposited: boolean; marched: boolean } } };
+    b.dustVolume.encode = () => ({ deposited: false, marched: true });
+    const mask = displayGraph.execute(
+      recordingEncoder([]),
+      ctx({ ...ALL_ON, tsOn: true, b: b as unknown as FrameBindings, displayTarget: 'v' as unknown as GPUTextureView }),
+    );
+    expect(mask & (1 << 30)).toBe(0);
+    expect(mask & (1 << 29)).not.toBe(0);
   });
 
   it('record no timestamps and no mask bits when timing is off', () => {
