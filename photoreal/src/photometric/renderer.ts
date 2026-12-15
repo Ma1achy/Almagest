@@ -2213,6 +2213,8 @@ export class RenderResources {
 
     const tCpu0 = performance.now();
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
+    // Stars follow; dust and H II packets only ever sit in these slots.
+    this.dustVolume.packetSlots = macroAndLodSlots;
     const hierRes = this.hierarchy.update(effCam, this.lodWeightsCpu, collectDebug);
     const { tasks, stats } = hierRes;
     const tAfterHier = performance.now();
@@ -2255,7 +2257,7 @@ export class RenderResources {
         activeTotalSlots * 4,
       );
       // A new pose recomputes the weights; the deposit only cares when one differs.
-      this.dustVolume.noteLodWeights(this.lodWeightsCpu, activeTotalSlots);
+      this.dustVolume.noteLodWeights(this.lodWeightsCpu, Math.min(activeTotalSlots, macroAndLodSlots));
     }
 
     // Prefetch ahead of flight without deferring visible cells.
@@ -3072,7 +3074,7 @@ export class RenderResources {
     const camLocal = resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-
+    this.dustVolume.packetSlots = macroAndLodSlots;
     let activeTotalSlots = macroAndLodSlots;
     for (let warm = 0; warm < 3; warm++) {
       const { tasks } = this.hierarchy.update(camLocal, this.lodWeightsCpu, false);

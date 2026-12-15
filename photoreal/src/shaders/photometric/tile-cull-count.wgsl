@@ -208,7 +208,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (is_full_scene && (archetype == ARCHETYPE_FRACTAL_DUST || archetype == ARCHETYPE_HII_NEBULA)) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
     // does not depend on the camera's distance or focal length.
-    dust_emit[idx] = vec4<f32>(emitted, 0.0);
+    dust_emit[2u * idx] = vec4<f32>(emitted, 0.0);
     tile_bounds[idx] = vec4<u32>(0u);
     return;
   }

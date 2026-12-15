@@ -5,6 +5,8 @@
 // finer level. The level stores G plus the finer packets deposited here
 // at this resolution, so each level holds the whole field.
 // r = kappa_V (per scene unit), gba = emissivity (scaled by clip.cfg.z).
+// The second texture holds the scattered light's direction moment F (rgb,
+// signed) and luminance S (a), at the emissivity's scale.
 
 @group(0) @binding(0) var<uniform> clip: DustClip;
 @group(0) @binding(1) var<uniform> level: vec4<u32>;
@@ -15,13 +17,22 @@
 @group(0) @binding(6) var<storage, read_write> occupancy: array<u32>;
 @group(0) @binding(7) var<storage, read> peak: array<u32, 8>;
 @group(0) @binding(8) var out_g: texture_storage_3d<rgba16float, write>;
+@group(0) @binding(9) var t_coarse_b: texture_3d<f32>;
+@group(0) @binding(10) var out_level_b: texture_storage_3d<rgba16float, write>;
+@group(0) @binding(11) var out_g_b: texture_storage_3d<rgba16float, write>;
+
+// Signed counts (two's complement sums of the deposit's atomics).
+fn moment(i: u32) -> vec4<f32> {
+  return vec4<f32>(f32(bitcast<i32>(accum[i])), f32(bitcast<i32>(accum[i + 1u])),
+    f32(bitcast<i32>(accum[i + 2u])), f32(bitcast<i32>(accum[i + 3u])));
+}
 
 @compute @workgroup_size(4, 4, 4)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (gid.x >= DV_N || gid.y >= DV_N || gid.z >= DV_NZ) { return; }
   let l = level.x;
   let b = clip.lv[l];
-  let i = dv_index(gid.x, gid.y, gid.z) * 8u;
+  let i = dv_index(gid.x, gid.y, gid.z) * 16u;
   // Emission counts back to emissivity (per scene unit^3), then to this
   // level's storage scale (DV_EMIT_STORE).
   let n = u32(clip.cfg.x);
@@ -42,17 +53,24 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let from_coarse = vec4<f32>(1.0, vec3<f32>(store * max(e_max_c, 1e-30) / DV_EMIT_STORE));
   let scale = vec4<f32>(1.0 / DV_FIXED, vec3<f32>(e_unit * store));
   var v = vec4<f32>(f32(accum[i]), f32(accum[i + 1u]), f32(accum[i + 2u]), f32(accum[i + 3u])) * scale;
-  let fine = vec4<f32>(f32(accum[i + 4u]), f32(accum[i + 5u]), f32(accum[i + 6u]), f32(accum[i + 7u])) * scale;
+  let fine = vec4<f32>(f32(accum[i + 8u]), f32(accum[i + 9u]), f32(accum[i + 10u]), f32(accum[i + 11u])) * scale;
+  let m_scale = scale.y;
+  var m = moment(i + 4u) * m_scale;
+  let m_fine = moment(i + 12u) * m_scale;
   if (l + 1u < n) {
     let p = b.xyz + (vec3<f32>(gid) + 0.5) * dv_vox(l);
     let u = dv_uvw(l + 1u, p);
     if (all(u >= vec3<f32>(0.0)) && all(u <= vec3<f32>(1.0))) {
       v += textureSampleLevel(t_coarse, s_coarse, u, 0.0) * from_coarse;
+      m += textureSampleLevel(t_coarse_b, s_coarse, u, 0.0) * from_coarse.y;
     }
   }
   textureStore(out_g, vec3<i32>(gid), min(v, vec4<f32>(60000.0)));
+  textureStore(out_g_b, vec3<i32>(gid), clamp(m, vec4<f32>(-60000.0), vec4<f32>(60000.0)));
   v += fine;
+  m += m_fine;
   textureStore(out_level, vec3<i32>(gid), min(v, vec4<f32>(60000.0)));
+  textureStore(out_level_b, vec3<i32>(gid), clamp(m, vec4<f32>(-60000.0), vec4<f32>(60000.0)));
   if (v.x > 0.0 || any(v.yzw > vec3<f32>(0.0))) {
     // Mark this brick and, for a voxel on a brick face, the neighbour that
     // trilinear sampling reaches. Racing stores all write the same value.
