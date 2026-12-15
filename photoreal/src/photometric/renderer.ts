@@ -2159,7 +2159,7 @@ export class RenderResources {
     const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
       ? obs.filmDevice : undefined;
     if (film) {
-      camera = filmCamera(camera,film,obs.filmCrop);
+      camera = filmCamera(camera,film,obs.filmCrop,obs.filmBody,obs.filmPresentation);
       obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
         cameraPreset:'ideal_space',exposureProgram:undefined,apertureDiameterM:undefined,
         exposureTimeSec:obs.filmSeconds ?? 1/60,
@@ -2342,6 +2342,8 @@ export class RenderResources {
         program: obs.filmProgram, index: obs.filmIndex, metering: obs.filmMeter,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
+        body: obs.filmBody, leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears,
+        spread: obs.filmSpread, presentation: obs.filmPresentation, frameEdition: obs.filmFrameEdition,
         crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed,
       });
     } else if (supplements.length) {

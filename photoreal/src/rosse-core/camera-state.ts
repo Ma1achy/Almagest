@@ -51,7 +51,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const eye = cameraEye({...c,orbitDistance:d});
   const device = instrumentFor(obs);
   const stock = obs.filmDevice && obs.filmDevice !== 'telescope' ? obs.filmDevice : undefined;
-  const film = stock && filmCamera(c,stock,obs.filmCrop);
+  const film = stock && filmCamera(c,stock,obs.filmCrop,obs.filmBody,obs.filmPresentation);
   const alexa = device.presetId === 'alexa65';
   const pitch = alexa ? Math.min(54.12/c.width,25.58/c.height) : device.pixelSizeUm / 1000;
   const fpx = cameraFocalPx(c,d);
