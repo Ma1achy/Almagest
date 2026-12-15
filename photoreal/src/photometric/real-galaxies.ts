@@ -37,6 +37,9 @@ export interface MeasuredGalaxy {
   raDeg: number;
   decDeg: number;
   distanceMpc: number;
+  /** Observed total B magnitude and B-V colour (comparison only). */
+  totalBMag?: number;
+  bMinusV?: number;
   /** Disc inclination, deg (0 = face-on). */
   inclinationDeg: number;
   /** Sky position angle of the receding major-axis end, deg N through E. */
@@ -360,6 +363,106 @@ export const M51: MeasuredGalaxy = {
     'discScaleHeightKpc', 'haloLightFraction', 'pitchDeg', 'sfrRangeMsunPerYr', 'hiExtentKpc'],
 };
 
+// ---------------------------------------------------------------- NGC 4565 and M106
+// Verified for both: observed B_T and (B-V)_T from RC3 (de Vaucouleurs et al.
+// 1991, VizieR VII/155/rc3), comparison only. The model solves intrinsic r
+// luminosity from mass and derives colours from populations and extinction.
+// Nersesian et al. 2019 (DustPedia, VizieR J/A+A/624/A80, DL14 rows 540,
+// 398): M*, SFR +/- 1 sigma and Md, rescaled as D^2. Companion coordinates
+// from MNRAS 516, 1741 (2022), Table 1. All values checked except the
+// proxies/estimates listed in unverified. Null means no value adopted.
+const NEEDLE_KPC = 11900 * ARCSEC;
+const NEEDLE_D2 = (11.9 / 12.0781322) ** 2;
+export const NGC4565: MeasuredGalaxy = {
+  id: 'real_ngc4565',
+  label: 'Real · Needle Galaxy (NGC 4565)',
+  catalogueNumber: 4565,
+  // PASJ 78, L27 (2026), Table 1: J2000, distance and PA. NW recedes
+  // (Zschaechner et al. 2012, arXiv:1210.0609).
+  raDeg: 189.08658, decDeg: 25.98767,
+  distanceMpc: 11.9,
+  totalBMag: 10.42, bMinusV: 0.84,
+  // De Looze et al. 2012, The dust energy balance in the edge-on spiral
+  // galaxy NGC 4565, Table 2: inclination, stellar disc, outer bulge.
+  inclinationDeg: 87.25,
+  recedingPaDeg: 314,
+  nearSidePaDeg: 44, // inferred from the NE dust silhouette
+  stellarMassMsun: 1.025e11 * NEEDLE_D2,
+  // V-band B/D = 0.47 used as a composite mass proxy. Kormendy &
+  // Barentine 2010 (ApJL 715, L176): PB/T ~0.06 inside the boxy bar.
+  bulgeMassFraction: 0.47 / 1.47,
+  bulgeSersicN: 2.12,
+  bulgeReKpc: 20.2 * NEEDLE_KPC,
+  boxyPeanutShare: 1 - 0.06 / (0.47 / 1.47),
+  discScaleLengthKpc: 102 * NEEDLE_KPC,
+  discScaleHeightKpc: 8.2 * NEEDLE_KPC,
+  haloLightFraction: 0.02,
+  // Zschaechner et al. 2012 (ApJ 760, 37): bar half-length 1.25 arcmin.
+  // Assume side-on projection and weak contrast. Sb arm geometry assumed.
+  bar: { halfLengthKpc: 75 * NEEDLE_KPC, skyPaDeg: 134 },
+  arms: 2, pitchDeg: 15,
+  ringsKpc: [],
+  sfrMsunPerYr: 0.9208 * NEEDLE_D2,
+  sfrRangeMsunPerYr: [0.7244 * NEEDLE_D2, 1.1172 * NEEDLE_D2],
+  // De Looze et al.: HI + CO-inferred H2 at 16.9 Mpc. Their diffuse
+  // dust disc (223 x 2.5 arcsec) and ring (146 arcsec) are distinct.
+  hydrogenMassMsun: (1.8e10 + 2.9e9) * (11.9 / 16.9) ** 2,
+  dustMassMsun: 1.209e8 * NEEDLE_D2,
+  metallicityGradientDexPerKpc: null,
+  // Approximate asymmetric extent and warp (Zschaechner Fig. 8).
+  hiExtentKpc: 35, warpOnsetKpc: 25,
+  satellites: [{ name: 'NGC 4562', raDeg: 188.89458, decDeg: 25.85036 }],
+  armClass: 'multiple', barClass: 'weak',
+  unverified: ['nearSidePaDeg', 'bulgeMassFraction', 'boxyPeanutShare', 'haloLightFraction',
+    'bar', 'barClass', 'arms', 'armClass', 'pitchDeg', 'hiExtentKpc', 'warpOnsetKpc'],
+};
+
+const M106_KPC = 7600 * ARCSEC;
+const M106_D2 = (7.6 / 7.620789565) ** 2;
+export const M106: MeasuredGalaxy = {
+  id: 'real_m106',
+  label: 'Real · M106 (NGC 4258)',
+  catalogueNumber: 4258,
+  // DustPedia J2000. Humphreys et al. 2013 (arXiv:1307.6031), water masers.
+  raDeg: 184.74000, decDeg: 47.30388,
+  distanceMpc: 7.6,
+  totalBMag: 9.10, bMinusV: 0.69,
+  // Davis et al. 2017 (arXiv:1707.04001), GALEX NUV pitch and inclination.
+  // Krause et al. 2007 (A&A 467, 1037), Table 1: SAB(s)bc, PA -30,
+  // HI bar PA 10. SW near (MNRAS 406, 181). Ponomareva et al. 2016
+  // (arXiv:1609.00378), Table 5 confirms NW receding (331 +/- 1 deg).
+  inclinationDeg: 67.2,
+  recedingPaDeg: 330, nearSidePaDeg: 240,
+  stellarMassMsun: 5.709e10 * M106_D2,
+  // Saglia et al. 2016 (ApJ 818, 47), Table 20. Light B/T as a mass
+  // proxy; the classical vs pseudo classification is disputed (Davis).
+  bulgeMassFraction: 0.09,
+  bulgeSersicN: 2.91,
+  bulgeReKpc: 17.12 * M106_KPC,
+  boxyPeanutShare: 0,
+  discScaleLengthKpc: 87.6 * M106_KPC,
+  discScaleHeightKpc: 0.3, // thin-disc estimate
+  haloLightFraction: 0.02,
+  // ROSAT Observations of NGC 4258 (doi:10.1017/S025292110007158X):
+  // ~3 arcmin full bar. Treat half that angular length as a proxy.
+  bar: { halfLengthKpc: 90 * M106_KPC, skyPaDeg: 10 },
+  arms: 2, pitchDeg: 13.2,
+  ringsKpc: [],
+  sfrMsunPerYr: 1.043 * M106_D2,
+  sfrRangeMsunPerYr: [0.7555 * M106_D2, 1.3305 * M106_D2],
+  // Ponomareva Tables 1, 6: HI at 7.31 Mpc. Krause et al. p. 1041:
+  // inner H2 at 7.2 Mpc (uncertain CO conversion along the jets).
+  hydrogenMassMsun: 5.55e9 * (7.6 / 7.31) ** 2 + 1e9 * (7.6 / 7.2) ** 2,
+  dustMassMsun: 7.534e7 * M106_D2,
+  metallicityGradientDexPerKpc: null,
+  // HI radius at 1 Msun/pc^2 as an extent proxy (Ponomareva Table 6).
+  hiExtentKpc: 35.4 / 2 * 7.6 / 7.31, warpOnsetKpc: null,
+  satellites: [{ name: 'NGC 4248', raDeg: 184.45917, decDeg: 47.40928 }],
+  armClass: 'grand', barClass: 'weak',
+  unverified: ['bulgeMassFraction', 'boxyPeanutShare', 'discScaleHeightKpc',
+    'haloLightFraction', 'bar', 'armClass'],
+};
+
 /** Measured properties the parameter set cannot express, per galaxy. */
 export const INEXPRESSIBLE: Record<string, string[]> = {
   real_m31: [
@@ -392,6 +495,15 @@ export const INEXPRESSIBLE: Record<string, string[]> = {
     'The interacting group itself: M82 and NGC 3077 would be separate placed galaxies.',
     'The measured HI mass (3.6e9 Msun): HI follows the optical size.',
   ],
+  real_ngc4565: [
+    'One bulge approximates both the boxy bar and the compact pseudobulge. Their scale heights cannot be specified separately.',
+    'The narrow dust lane, molecular ring and warped outer HI layer have no independent profiles. HI mass follows optical size.',
+    'NGC 4562 has no placed satellite representation.',
+  ],
+  real_m106: [
+    'Jet-driven shocks produce the anomalous H-alpha, X-ray and radio arms (Wilson et al. 2001, ApJ 560, 689). The two stellar arms exclude these shocks. A generic AGN jet cannot trace their curved paths.',
+    'The nuclear maser disc and NGC 4248 are absent. HI mass and radius follow optical size.',
+  ],
   real_m51: [
     'NGC 5195: the static companion (`mergerSep`) is placed by an orbital angle, not at the measured sky position, and the tidal bridge and the arm it perturbs need the dynamical merger, whose orbit is not measured.',
     'The m = 1 and m = 3 modes (Colombo et al. 2014) and the arm-to-arm asymmetry.',
@@ -409,6 +521,8 @@ export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: numb
   real_m33: { pitchRequestDeg: 29.787, gasFraction: 0.44506, dust: 0.72 },
   real_lmc: { pitchRequestDeg: 23.685, gasFraction: 0.49042, dust: 0.72 },
   real_m81: { pitchRequestDeg: 10.987, gasFraction: 0.06732, dust: 0.72 },
+  real_ngc4565: { pitchRequestDeg: 12.353, gasFraction: 0.04996, dust: 0.7635 },
+  real_m106: { pitchRequestDeg: 9.64, gasFraction: 0.08959, dust: 1.2785 },
   real_m51: { pitchRequestDeg: 18.211, gasFraction: 0.2928, dust: 0.72 },
 };
 
@@ -512,7 +626,7 @@ export function realGalaxyCamera(g: MeasuredGalaxy) {
   return { inclDeg: g.inclinationDeg, azDeg: 0, paDeg: discOrientation(g).paDeg, zoom: 1 };
 }
 
-export const REAL_GALAXIES: readonly MeasuredGalaxy[] = [M31, M33, LMC, M81, M51];
+export const REAL_GALAXIES: readonly MeasuredGalaxy[] = [M31, M33, LMC, M81, M51, NGC4565, M106];
 
 /** Scenario specs, built with presets.ts's base and observation helpers. */
 export function realGalaxyScenarios(
