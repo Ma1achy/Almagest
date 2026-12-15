@@ -43,6 +43,12 @@ import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl
 import bilateralGodraysWgsl from '../shaders/photometric/bilateral-godrays.wgsl?raw';
 import precomputeSplatLightingWgsl from '../shaders/photometric/precompute-splat-lighting.wgsl?raw';
 import resolveExtVolumeWgsl from '../shaders/photometric/resolve-ext-volume.wgsl?raw';
+import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
+import dustVolumeDepositWgsl from '../shaders/photometric/dust-volume-deposit.wgsl?raw';
+import dustVolumeResolveWgsl from '../shaders/photometric/dust-volume-resolve.wgsl?raw';
+import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?raw';
+import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
+import { DustVolume } from './dust-volume';
 import splatExtVolumeWgsl from '../shaders/photometric/splat-ext-volume.wgsl?raw';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
 import { skyAndLensingShaderCode, SKY_AND_LENSING_SOURCES } from './sky-and-lensing-shader';
@@ -128,6 +134,8 @@ function resolveShaderImports(src: string): string {
     ...SKY_AND_LENSING_SOURCES,
     'entry.wgsl': gasShader(src, USE_GAS_FIELD),
     'tile-sort.wgsl': tileSortWgsl,
+    'dust-volume-common.wgsl': dustVolumeCommonWgsl,
+    'dust-field.wgsl': dustFieldWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,
     '../../rosse-core/noise.wgsl': noiseWgsl,
   });
@@ -137,7 +145,7 @@ const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
 const SPLAT_LIGHT_CACHE_BYTES = 64; // 4 x vec4<f32> per splat
 // Four pairs per supplementary layer leave the primary graph's slots intact.
 const FILTER_SLOTS = [20, 24];
-const TIMESTAMP_QUERY_COUNT = 58;
+const TIMESTAMP_QUERY_COUNT = 60;
 const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 464 B <= 512 B stride
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
@@ -157,6 +165,7 @@ export interface GpuSubpassTimingsMs {
   extSplatMs: number;
   extResolveMs: number;
   precomputeLightMs?: number;
+  dustVolumeMs?: number;
   prefixMs: number;
   scatterMs: number;
   sortMs: number;
@@ -256,6 +265,7 @@ export function decodeGpuTimestamps(
   const extSplatMs = durMs(7);
   const extResolveMs = durMs(8);
   const precomputeLightMs = durMs(17);
+  const dustVolumeMs = durMs(29);
   const prefixMs = durMs(9);
   const scatterMs = durMs(10);
   const sortMs = durMs(11);
@@ -283,7 +293,7 @@ export function decodeGpuTimestamps(
 
   const splatsCullSortMs = lodSpawnMs + clearMs + cullCountMs + prefixMs + scatterMs + sortMs;
   const rasterMs = rasterTilesMs + filterRasterMs;
-  const volumetricsMs = extSplatMs + extResolveMs + precomputeLightMs + godRayMarchMs + godRayBilateralMs;
+  const volumetricsMs = extSplatMs + extResolveMs + precomputeLightMs + godRayMarchMs + godRayBilateralMs + dustVolumeMs;
   const composeMs =
     fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs;
   const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
@@ -302,6 +312,7 @@ export function decodeGpuTimestamps(
       extSplatMs,
       extResolveMs,
       precomputeLightMs,
+      dustVolumeMs,
       prefixMs,
       scatterMs,
       sortMs,
@@ -533,6 +544,7 @@ export class RenderResources {
   private readonly hierarchy: FourArySplatHierarchy;
   private readonly starfield: CameraStarfieldRefiner;
   private readonly volCompiler = new VolumetricLightingCompiler();
+  private readonly dustVolume = new DustVolume();
   readonly prefetch?: Prefetch;
   private lastPrefetchTimeMs = -1e9;
   private lodWeightsCpu = new Float32Array(0);
@@ -670,6 +682,7 @@ export class RenderResources {
 
   private invalidateBindGroups(): void {
     this.opticalFrame = null;
+    this.dustVolume.invalidate();
     this.lodPassBgs = [null, null, null, null, null];
     this.clearBg = null;
     this.cullBg = null;
@@ -756,6 +769,12 @@ export class RenderResources {
       addressModeV: 'repeat',
       addressModeW: 'repeat',
     });
+    this.lease!.scope('Dust volume', () => this.dustVolume.init(device, {
+      deposit: resolveShaderImports(dustVolumeDepositWgsl),
+      resolve: resolveShaderImports(dustVolumeResolveWgsl),
+      march: resolveShaderImports(dustVolumeMarchWgsl),
+    }, this.gasNoise ? { view: this.gasNoise.createView(), sampler: this.gasSampler! } : null,
+    { view: this.turb3dView!, sampler: this.turb3dSampler! }));
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
@@ -1055,6 +1074,7 @@ export class RenderResources {
     });
     this.lodWeightsCpu = new Float32Array(new ArrayBuffer(cap * 4));
     this.allocatedSplatSlots = cap;
+    this.dustVolume.ensureEmit(cap);
     this.residualsDirtyFromFixture = false;
     this.invalidateBindGroups();
   }
@@ -1150,6 +1170,7 @@ export class RenderResources {
         changed = true;
       }
 
+      if (this.dustVolume.ensureHalf(halfW, halfH)) changed = true;
       if (changed) {
         this.invalidateBindGroups();
       }
@@ -1193,8 +1214,10 @@ export class RenderResources {
         { binding: 5, resource: { buffer: this.projPrimsBuf! } },
         { binding: 6, resource: { buffer: this.tileBoundsBuf! } },
         { binding: 7, resource: { buffer: this.tileCountsBuf! } },
+        { binding: 8, resource: { buffer: this.dustVolume.dustEmit! } },
       ],
     });
+    this.dustVolume.bind(this.obsBuf!, this.volUniformBuf!, this.splatsBuf!, this.residualsBuf!, this.lodWeightsBuf!);
 
     this.splatExtVolBg = dev.createBindGroup({
       layout: this.splatExtVolPipe!.getBindGroupLayout(0),
@@ -1287,6 +1310,7 @@ export class RenderResources {
       { binding: 9, resource: this.turb3dSampler! },
       { binding: 10, resource: { buffer: this.volUniformBuf! } },
       { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
+      ...this.dustVolume.rasterEntries(),
       ...(USE_GAS_FIELD ? [
         { binding: 14, resource: this.gasNoise!.createView() },
         { binding: 13, resource: this.gasSampler! },
@@ -1490,8 +1514,11 @@ export class RenderResources {
         compiledLut.lut,
       );
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
+      this.dustVolume.writeUniforms(this.device.queue, effCamera,
+        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true);
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
+      this.dustVolume.writeUniforms(this.device.queue, effCamera, new Float32Array(24), false);
     }
 
     const f32 = this.obsF32;
@@ -2031,6 +2058,7 @@ export class RenderResources {
     b.extAccumBuf = this.extAccumBuf!;
     b.cullCountPipe = this.cullCountPipe!;
     b.cullBg = this.cullBg!;
+    b.dustVolume = this.dustVolume;
     b.precomputeLightPipe = this.precomputeLightPipe!;
     b.precomputeLightBg = this.precomputeLightBg!;
     b.prefixTilesPipe = this.prefixTilesPipe!;
