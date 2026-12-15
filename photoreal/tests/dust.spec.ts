@@ -67,21 +67,39 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
     const ctx = new OffscreenCanvas(512, 512).getContext('2d')!;
     ctx.drawImage(image, 0, 0);
     const pixels = ctx.getImageData(0, 0, 512, 512).data;
-    const grey = (x: number, y: number) => {
-      const i = (y * 512 + x) * 4;
-      return (pixels[i]! + pixels[i + 1]! + pixels[i + 2]!) / 3;
-    };
+    const raw = new Float32Array(512 * 512);
+    for (let i = 0; i < 512 * 512; i++) raw[i] = (pixels[4 * i]! + pixels[4 * i + 1]! + pixels[4 * i + 2]!) / 3;
+    const grey = (x: number, y: number) => raw[y * 512 + x]!;
     let dx = 0,
-      dy = 0,
-      sum = 0,
-      centreSum = 0;
+      dy = 0;
     for (let x = 50; x < 460; x++) {
       for (let y = 40; y < 200; y++) {
         if (x > 50) dx += Math.abs(grey(x, y) - grey(x - 1, y));
         if (y > 40) dy += Math.abs(grey(x, y) - grey(x, y - 1));
       }
-      for (let y = 220; y < 292; y++) sum += grey(x, y);
-      for (let y = 249; y < 263; y++) centreSum += grey(x, y);
+    }
+    // The strips are read after the same 4 px (sigma) Gaussian blur as the
+    // panorama they are compared with, so resolved stars do not set them.
+    const k = Array.from({ length: 25 }, (_, i) => Math.exp(-0.5 * ((i - 12) / 4) ** 2));
+    const ks = k.reduce((a, b) => a + b, 0);
+    const blur = (src: Float32Array, sx: number, sy: number) => {
+      const out = new Float32Array(src.length);
+      for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+        let a = 0;
+        for (let j = 0; j < 25; j++) {
+          const xx = Math.min(Math.max(x + (j - 12) * sx, 0), 511), yy = Math.min(Math.max(y + (j - 12) * sy, 0), 511);
+          a += k[j]! * src[yy * 512 + xx]!;
+        }
+        out[y * 512 + x] = a / ks;
+      }
+      return out;
+    };
+    const soft = blur(blur(raw, 1, 0), 0, 1);
+    let sum = 0,
+      centreSum = 0;
+    for (let x = 50; x < 460; x++) {
+      for (let y = 220; y < 292; y++) sum += soft[y * 512 + x]!;
+      for (let y = 249; y < 263; y++) centreSum += soft[y * 512 + x]!;
     }
     return {
       ratio: dy / (410 * 159) / (dx / (409 * 160)),
@@ -103,18 +121,20 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
   expect(extinction.band).toBeGreaterThan(2);
   expect(extinction.band).toBeLessThan(5);
   expect(extinction.centre).toBeGreaterThan(2 * extinction.band);
-  // Ideal Auto now meters a wide-angle lens. The ee99f6a broad
-  // display reference used the old stellar field and display stretch.
-  // Keep the same six-code tolerance on both.
-  // The cold gas layer and its young stars are now corrugated (35 pc rms,
-  // 2 kpc; gas.json). At this eye the local layer lies 44 pc lower, so the
-  // eye sits 129 pc above it instead of 85 and the foreground lane is
-  // shallower on screen. Measured on the same build: with corrugationPc 0
-  // the strips read 124.9 and 72.1 (the previous anchors, 124 and 70.1);
-  // with 35 pc they read 130.3 and 81.7. The projected column medians
-  // above move only from 3.27 to 3.17 (band) and 8.36 to 8.35 (centre).
-  expect(Math.abs(band - 130.3)).toBeLessThan(6);
-  expect(Math.abs(centre - 81.7)).toBeLessThan(6);
+  // The displayed lane against a photograph: the mid-plane strip's mean
+  // grey over the band's, after the 4 px blur. The ESO/S. Brunier
+  // panorama (eso0932a, CC BY 4.0, 6000 x 3000) is equirectangular at
+  // 16.67 px/deg with longitude increasing to the left, centred at
+  // (l, b) = (3.1, -1.8) deg, not (0, 0): Antares, M8 and M16 all sit
+  // +52 px, -30 px from where a (0, 0) centre puts them (the LMC, SMC and
+  // M31 within 3 deg). Reprojected gnomonically to this 68 deg, 512 px
+  // field toward l = 0 and blurred alike, it reads band 84.7, centre 74.2,
+  // contrast 0.877; toward l = -10, -5, +5, +10 it reads 0.868, 0.886,
+  // 0.859, 0.807, and moving its centre by 1 deg in b gives 0.877-0.928.
+  // The tolerance is that spread (0.07). This replaces the 8-bit strip
+  // greys snapshotted from an earlier render (130.3 / 81.7), which depend
+  // on exposure and stretch rather than on the sky.
+  expect(Math.abs(centre / band - 0.877)).toBeLessThan(0.07);
 });
 
 // Looking along the plane from inside the disc, the sheared and stratified
