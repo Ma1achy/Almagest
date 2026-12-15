@@ -2,7 +2,8 @@
 // march at every step. Swap this file for a better F; the contract is only
 //   fn dust_field(world: vec3f, footprint: f32) -> f32   (unit mean, >= 0)
 // where `footprint` is the pixel's size at `world` in scene units. Octaves
-// finer than the footprint fade to exactly one, so nothing aliases.
+// finer than the footprint are read at the mip of that footprint (their
+// local mean), so nothing aliases and the mean is kept.
 //
 // Requires from the including module: `u_vol: VolumetricUniform`,
 // `t_noise: texture_3d<f32>` (the 64^3 unit-mean lognormal column mips,
@@ -48,10 +49,12 @@ fn dust_field(world: vec3f, footprint: f32) -> f32 {
   // Rotate every octave so lattice axes never line up.
   var p = stream;
   for (var i = 0u; i < DF_OCTAVES; i++) {
+    // The mip at the footprint is the octave's local mean (every mip is
+    // unit mean), so the mean column does not depend on the footprint. An
+    // octave whose texel exceeds the whole tile is exactly one.
     let pitch = footprint * 64. / scale;
-    let fade = 1. - smoothstep(.6, 2.5, pitch);
-    if (fade <= 0.) { break; }
-    f *= df_octave(p / scale + seed * f32(i + 1u), pitch, clip.cfg.w * fade * select(.75, .85, i < 1u));
+    if (pitch >= 64.) { break; }
+    f *= df_octave(p / scale + seed * f32(i + 1u), pitch, clip.cfg.w * select(.75, .85, i < 1u));
     p = vec3f(2. * p.x - p.y + 2. * p.z, 2. * p.x + 2. * p.y - p.z, -p.x + 2. * p.y + 2. * p.z) / 3.
         + .035 * scale * (f - 1.); // warp the next octave by this one
     scale *= .1;

@@ -19,21 +19,33 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let l = level.x;
   let b = clip.lv[l];
   let i = dv_index(gid.x, gid.y, gid.z) * 4u;
-  // Emission counts back to emissivity (per scene unit^3), times cfg.z
-  // so the f16 store keeps the faint end.
+  // Emission counts back to emissivity (per scene unit^3), then to this
+  // level's storage scale (DV_EMIT_STORE).
+  let n = u32(clip.cfg.x);
   let vox_vol = b.w * b.w * b.w * DV_ZRATIO;
   let e_unit = bitcast<f32>(peak[l]) / DV_EMIT_COUNTS / vox_vol * clip.cfg.z;
+  var e_max = 0.0;
+  for (var k = l; k < n; k++) {
+    let w = clip.lv[k].w;
+    e_max = max(e_max, bitcast<f32>(peak[k]) / (w * w * w * DV_ZRATIO));
+  }
+  let store = DV_EMIT_STORE / max(e_max, 1e-30);
+  // The coarser level's own storage scale (its maximum excludes this level).
+  var e_max_c = 0.0;
+  for (var k = l + 1u; k < n; k++) {
+    let w = clip.lv[k].w;
+    e_max_c = max(e_max_c, bitcast<f32>(peak[k]) / (w * w * w * DV_ZRATIO));
+  }
+  let from_coarse = vec4<f32>(1.0, vec3<f32>(store * max(e_max_c, 1e-30) / DV_EMIT_STORE));
   var v = vec4<f32>(
     f32(accum[i]) / DV_FIXED,
-    f32(accum[i + 1u]) * e_unit,
-    f32(accum[i + 2u]) * e_unit,
-    f32(accum[i + 3u]) * e_unit,
+    vec3<f32>(f32(accum[i + 1u]), f32(accum[i + 2u]), f32(accum[i + 3u])) * (e_unit * store),
   );
-  if (l + 1u < u32(clip.cfg.x)) {
+  if (l + 1u < n) {
     let p = b.xyz + (vec3<f32>(gid) + 0.5) * vec3<f32>(b.w, b.w, b.w * DV_ZRATIO);
     let u = dv_uvw(clip.lv[l + 1u], p);
     if (all(u >= vec3<f32>(0.0)) && all(u <= vec3<f32>(1.0))) {
-      v += textureSampleLevel(t_coarse, s_coarse, u, 0.0);
+      v += textureSampleLevel(t_coarse, s_coarse, u, 0.0) * from_coarse;
     }
   }
   textureStore(out_level, vec3<i32>(gid), min(v, vec4<f32>(60000.0)));

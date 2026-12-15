@@ -110,6 +110,26 @@ fn dv_quat(q_in: vec4<f32>) -> mat3x3<f32> {
 }
 
 
+// World covariance of the packet convolved with the voxel (0.3 voxel^2 per
+// world axis: the box variance 1/12 plus trilinear reconstruction). The
+// voxel term is anisotropic (z voxels are finer), so it is added in world
+// axes; a flat packet keeps its thin axis.
+fn world_cov(rq: mat3x3<f32>, s: vec3<f32>, vox: vec3<f32>) -> mat3x3<f32> {
+  let m = mat3x3<f32>(rq[0] * s.x, rq[1] * s.y, rq[2] * s.z);
+  var c = m * transpose(m);
+  c[0][0] += 0.3 * vox.x * vox.x;
+  c[1][1] += 0.3 * vox.y * vox.y;
+  c[2][2] += 0.3 * vox.z * vox.z;
+  return c;
+}
+
+fn inverse3(m: mat3x3<f32>) -> mat3x3<f32> {
+  let a = m[0]; let b = m[1]; let c = m[2];
+  let r0 = cross(b, c); let r1 = cross(c, a); let r2 = cross(a, b);
+  let inv_det = 1.0 / dot(a, r0);
+  return transpose(mat3x3<f32>(r0, r1, r2)) * inv_det;
+}
+
 fn inside(l: u32, lo: vec3<f32>, hi: vec3<f32>) -> bool {
   let b = clip.lv[l];
   let top = b.xyz + dv_size(b.w);
@@ -127,7 +147,7 @@ struct Packet {
 // The packet if it deposits into this dispatch's level. Every dispatch routes
 // the same way, so each packet lands in exactly one level.
 fn route(idx: u32, p: ptr<function, Packet>) -> bool {
-  if (idx >= obs.counts_pad.x || clip.cfg.y < 0.5 || (level.y & 2u) != 0u) { return false; }
+  if (idx >= obs.counts_pad.x || clip.cfg.y < 0.5) { return false; }
   let w_lod = lod_weights[idx];
   if (w_lod <= 1e-6) { return false; }
   let sp = base_splats[idx];
@@ -175,26 +195,48 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
 
 // Pass A (per level): add scattered starlight to the packet's emission
 // and record the level's largest emissivity, which sets the fixed point.
-@compute @workgroup_size(64)
-fn measure(@builtin(global_invocation_id) gid: vec3<u32>) {
+var<workgroup> wg_peak: atomic<u32>;
+
+fn measure_one(idx: u32) -> f32 {
   var p: Packet;
-  if (!route(gid.x, &p)) { return; }
+  if (!route(idx, &p)) { return 0.0; }
   // The cull pass rewrites the packet's own emission each frame with w = 0;
   // w = 1 marks it as already holding its scattered light.
   var emit = p.emit;
-  if (p.mass > 0.0 && dust_emit[gid.x].w < 0.5) {
+  if (p.mass > 0.0 && dust_emit[idx].w < 0.5 && level.y == 0u) {
     let s_min = max(min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z)), 1e-5);
     // Scattered light integrates to mass * k(lambda) * source over the packet.
     emit += p.mass * obs.k_ext_flags.xyz * inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min);
   }
-  dust_emit[gid.x] = vec4<f32>(emit, 1.0);
+  dust_emit[idx] = vec4<f32>(emit, 1.0);
   let v = clip.lv[level.x].w;
-  let vox_vol = v * v * v * DV_ZRATIO;
-  let s_eff = sqrt(p.s_raw * p.s_raw + vec3<f32>(0.3 * v * v));
-  // Largest share of the packet's emission one voxel receives.
-  let kernel = max(15.7496099 * 0.8613614 * s_eff.x * s_eff.y * s_eff.z, vox_vol);
-  let e = max(emit.x, max(emit.y, emit.z)) * vox_vol / kernel;
-  if (e > 0.0 && e < 1e30) { atomicMax(&peak[level.x], bitcast<u32>(e)); }
+  let vox = vec3<f32>(v, v, v * DV_ZRATIO);
+  let vox_vol = vox.x * vox.y * vox.z;
+  // Largest share of the packet's emission one voxel receives: all of it
+  // for a cloud-in-cell point, the kernel peak for a stencil.
+  let cov = world_cov(p.rq, p.s_raw, vec3<f32>(0.0));
+  let point = all(sqrt(vec3<f32>(cov[0][0], cov[1][1], cov[2][2])) <= 0.5 * vox);
+  let kernel = max(15.7496099 * 0.8613614 * sqrt(max(determinant(world_cov(p.rq, p.s_raw, vox)), 0.0)), vox_vol);
+  let share = select(vox_vol / kernel, 1.0, point);
+  let e = max(emit.x, max(emit.y, emit.z)) * share;
+  return select(0.0, e, e > 0.0 && e < 1e30);
+}
+
+// Pass A (per level): add scattered starlight to the packet's emission
+// and record the level's largest emissivity, which sets the fixed point.
+// One global atomic per workgroup: a single address shared by every
+// packet would serialise the pass.
+@compute @workgroup_size(64)
+fn measure(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
+  if (li == 0u) { atomicStore(&wg_peak, 0u); }
+  workgroupBarrier();
+  let e = measure_one(gid.x);
+  if (e > 0.0) { atomicMax(&wg_peak, bitcast<u32>(e)); }
+  workgroupBarrier();
+  if (li == 0u) {
+    let m = atomicLoad(&wg_peak);
+    if (m > 0u) { atomicMax(&peak[level.x], m); }
+  }
 }
 
 // Emission fixed point (DV_EMIT_COUNTS at the level's brightest packet
@@ -205,8 +247,12 @@ fn emission_fixed() -> f32 {
   return DV_EMIT_COUNTS / max(bitcast<f32>(atomicLoad(&peak[level.x])), 1e-30);
 }
 
-fn add_emission(i: u32, e: vec3<f32>) {
-  let q = vec3<u32>(clamp(round(e), vec3<f32>(0.0), vec3<f32>(4e9)));
+// Adds e counts, carrying the rounding remainder to the packet's next
+// voxel so faint packets keep their total (within one count).
+fn add_emission(i: u32, e: vec3<f32>, carry: ptr<function, vec3<f32>>) {
+  let exact = e + *carry;
+  let q = vec3<u32>(clamp(round(exact), vec3<f32>(0.0), vec3<f32>(4e9)));
+  *carry = exact - vec3<f32>(q);
   if (q.x > 0u) { atomicAdd(&accum[i + 1u], q.x); }
   if (q.y > 0u) { atomicAdd(&accum[i + 2u], q.y); }
   if (q.z > 0u) { atomicAdd(&accum[i + 3u], q.z); }
@@ -217,23 +263,26 @@ fn add_emission(i: u32, e: vec3<f32>) {
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var p: Packet;
   if (!route(gid.x, &p)) { return; }
-  if ((level.y & 1u) != 0u) { return; }
   let emit = dust_emit[gid.x].xyz * emission_fixed();
   let mass = p.mass;
   let s_raw = p.s_raw;
   let rq = p.rq;
   let pos = p.pos;
-  let s_max = max(s_raw.x, max(s_raw.y, s_raw.z));
   let b = clip.lv[level.x];
   let vxy = b.w;
   let vz = b.w * DV_ZRATIO;
+  let vox3 = vec3<f32>(vxy, vxy, vz);
   let vox_vol = vxy * vxy * vz;
   let emits = max(emit.x, max(emit.y, emit.z)) > 0.0;
-  // A packet under half a voxel is a point at this resolution: cloud-in-cell
-  // (trilinear) assignment conserves its mass with eight atomics instead of
-  // a Gaussian stencil. Most packets land here, so this bounds the cost.
-  if (s_max <= 0.5 * vxy) {
-    let g = (pos - b.xyz) / vec3<f32>(vxy, vxy, vz) - 0.5;
+  var e_carry = vec3<f32>(0.0);
+  let cov0 = world_cov(rq, s_raw, vec3<f32>(0.0));
+  let sd0 = sqrt(vec3<f32>(cov0[0][0], cov0[1][1], cov0[2][2]));
+  // A packet under half a voxel on every world axis is a point at this
+  // resolution: cloud-in-cell (trilinear) assignment conserves its mass
+  // with eight atomics instead of a Gaussian stencil. Most packets land
+  // here, so this bounds the cost.
+  if (all(sd0 <= 0.5 * vox3)) {
+    let g = (pos - b.xyz) / vox3 - 0.5;
     let g0 = vec3<i32>(floor(g));
     let fr = g - floor(g);
     for (var c = 0u; c < 8u; c++) {
@@ -245,20 +294,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       let i = dv_index(u32(v.x), u32(v.y), u32(v.z)) * 4u;
       let q = u32(max(round(mass * w * DV_FIXED), 0.0));
       if (q > 0u) { atomicAdd(&accum[i], q); }
-      if (emits) { add_emission(i, emit * (w * vox_vol)); }
+      if (emits) { add_emission(i, emit * (w * vox_vol), &e_carry); }
     }
     return;
   }
-  // Convolve with the voxel so a sub-voxel packet keeps its cross-section.
-  let s_eff = sqrt(s_raw * s_raw + vec3<f32>(0.3 * vxy * vxy));
-  let inv0 = rq[0] / s_eff.x;
-  let inv1 = rq[1] / s_eff.y;
-  let inv2 = rq[2] / s_eff.z;
-  let r = 2.35 * sqrt(
-    rq[0] * rq[0] * s_eff.x * s_eff.x + rq[1] * rq[1] * s_eff.y * s_eff.y + rq[2] * rq[2] * s_eff.z * s_eff.z);
-  let f = (pos - b.xyz) / vec3<f32>(vxy, vxy, vz);
+  // Gaussian stencil of the voxel-convolved world covariance.
+  let cov = world_cov(rq, s_raw, vox3);
+  let icov = inverse3(cov);
+  let r = 2.35 * sqrt(vec3<f32>(cov[0][0], cov[1][1], cov[2][2]));
+  let f = (pos - b.xyz) / vox3;
   let c = vec3<i32>(floor(f));
-  let h_full = vec3<i32>(ceil(r / vec3<f32>(vxy, vxy, vz)));
+  let h_full = vec3<i32>(ceil(r / vox3));
   let h = min(h_full, vec3<i32>(8, 8, 12));
   let lo = max(c - h, vec3<i32>(0));
   let hi = min(c + h, vec3<i32>(i32(DV_N) - 1, i32(DV_N) - 1, i32(DV_NZ) - 1));
@@ -268,15 +314,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // fraction of a percent (Poisson summation), times the chi-square(3)
   // mass inside q < 5.5. Only a truncated stencil (packets larger than
   // the coarsest level resolves) needs the explicit sum.
-  var norm = 15.7496099 * 0.8613614 * s_eff.x * s_eff.y * s_eff.z / vox_vol;
+  var norm = 15.7496099 * 0.8613614 * sqrt(max(determinant(cov), 0.0)) / vox_vol;
   if (any(h_full > h) || any(c - h < vec3<i32>(0)) || any(c + h >= vec3<i32>(i32(DV_N), i32(DV_N), i32(DV_NZ)))) {
     norm = 0.0;
     for (var iz = lo.z; iz <= hi.z; iz++) {
       for (var iy = lo.y; iy <= hi.y; iy++) {
         for (var ix = lo.x; ix <= hi.x; ix++) {
-          let dp = b.xyz + (vec3<f32>(f32(ix), f32(iy), f32(iz)) + 0.5) * vec3<f32>(vxy, vxy, vz) - pos;
-          let u = vec3<f32>(dot(inv0, dp), dot(inv1, dp), dot(inv2, dp));
-          let q2 = dot(u, u);
+          let dp = b.xyz + (vec3<f32>(f32(ix), f32(iy), f32(iz)) + 0.5) * vox3 - pos;
+          let q2 = dot(dp, icov * dp);
           if (q2 < 5.5) { norm += exp(-0.5 * q2); }
         }
       }
@@ -290,9 +335,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var iz = lo.z; iz <= hi.z; iz++) {
     for (var iy = lo.y; iy <= hi.y; iy++) {
       for (var ix = lo.x; ix <= hi.x; ix++) {
-        let dp = b.xyz + (vec3<f32>(f32(ix), f32(iy), f32(iz)) + 0.5) * vec3<f32>(vxy, vxy, vz) - pos;
-        let u = vec3<f32>(dot(inv0, dp), dot(inv1, dp), dot(inv2, dp));
-        let q2 = dot(u, u);
+        let dp = b.xyz + (vec3<f32>(f32(ix), f32(iy), f32(iz)) + 0.5) * vox3 - pos;
+        let q2 = dot(dp, icov * dp);
         if (q2 < 5.5) {
           let w = exp(-0.5 * q2);
           let i = dv_index(u32(ix), u32(iy), u32(iz)) * 4u;
@@ -301,9 +345,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           let q = u32(max(round(exact), 0.0));
           carry = exact - f32(q);
           if (q > 0u) { atomicAdd(&accum[i], q); }
-          if (emits) { add_emission(i, e_scale * w); }
+          if (emits) { add_emission(i, e_scale * w, &e_carry); }
         }
       }
     }
   }
+}
+
+// Clears the accumulator inside the deposit pass, so every level's
+// clear, measure, deposit and resolve share one compute pass.
+@compute @workgroup_size(256)
+fn clear_accum(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x + gid.y * 65535u * 256u;
+  if (i < arrayLength(&accum)) { atomicStore(&accum[i], 0u); }
 }

@@ -13,13 +13,18 @@ const DV_NZ: u32 = 64u;
 const DV_LEVELS: u32 = 6u;
 // Fixed point of the atomic extinction accumulator (tau_V per scene unit).
 const DV_EMIT_COUNTS: f32 = 4194304.0;
+// Stored emission = emissivity * 2048 / (brightest single-packet voxel
+// emissivity of this level and every coarser one), so a level and the
+// coarser levels it pulls down both fit f16 with 30x headroom, and the
+// faint end reaches 3e-11 of the peak.
+const DV_EMIT_STORE: f32 = 2048.0;
 const DV_FIXED: f32 = 4096.0;
 // z voxel relative to the xy voxel: discs are thin.
-const DV_ZRATIO: f32 = 0.5;
+const DV_ZRATIO: f32 = 0.25;
 
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
-  cfg: vec4<f32>,          // x = levels, y = enabled, z = emission scale (stored = physical * z), w = field sigma scale
+  cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w = field sigma scale
 }
 
 fn dv_size(v: f32) -> vec3<f32> {

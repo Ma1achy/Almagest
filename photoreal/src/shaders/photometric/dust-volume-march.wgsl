@@ -29,6 +29,10 @@
 @group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(15) var<storage, read> occupancy: array<u32>;
+@group(0) @binding(16) var<storage, read> peak: array<u32, 8>;
+
+// Per level: stored emission back to emissivity (resolve's DV_EMIT_STORE scale).
+var<private> dv_inv_store: array<f32, 6>;
 
 // Absolute crossing levels recorded during the march (0.002 * 1.5^j).
 const DV_CROSS: u32 = 24u;
@@ -36,6 +40,10 @@ fn dv_cross_level(j: u32) -> f32 { return 0.002 * pow(1.5, f32(j)); }
 const DV_MAX_STEPS: u32 = 1024u;
 
 fn dv_level(l: u32, p: vec3<f32>) -> vec4<f32> {
+  return dv_level_raw(l, p) * vec4<f32>(1.0, vec3<f32>(dv_inv_store[min(l, 5u)]));
+}
+
+fn dv_level_raw(l: u32, p: vec3<f32>) -> vec4<f32> {
   let u = dv_uvw(clip.lv[l], p);
   switch l {
     case 0u: { return textureSampleLevel(t_l0, s_lv, u, 0.0); }
@@ -70,10 +78,6 @@ fn dv_sample(lambda: f32) -> vec2<f32> {
   return vec2<f32>(floor(lambda), lambda - floor(lambda));
 }
 
-fn spatial_ign(px: u32, py: u32) -> f32 {
-  return fract(52.9829189 * fract(f32(px) * 0.06711056 + f32(py) * 0.00583715));
-}
-
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let dims = textureDimensions(out_t);
@@ -85,7 +89,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var k = 0u;
   var tau = 0.0;
   var emis = vec3<f32>(0.0);
-  var dbg = vec4<f32>(0.0);
   let n = u32(clip.cfg.x);
   if (clip.cfg.y > 0.5 && n > 0u) {
     let focal = obs.reserved0.y;
@@ -112,17 +115,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let k_max = max(k_ext.x, max(k_ext.y, k_ext.z));
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     let dz = abs(dir.z) / d_len;
-    let e_scale = 1.0 / max(clip.cfg.z, 1e-30);
-    dbg = vec4<f32>(t0, t1, shift, 0.0);
+    var e_max = 0.0;
+    for (var j = n; j > 0u; j--) {
+      let w = clip.lv[j - 1u].w;
+      e_max = max(e_max, bitcast<f32>(peak[j - 1u]) / (w * w * w * DV_ZRATIO));
+      dv_inv_store[j - 1u] = max(e_max, 1e-30) / DV_EMIT_STORE;
+    }
     if (t1 > t0) {
       var t = t0;
-      var first = true;
-      let jitter = spatial_ign(gid.x, gid.y);
       for (var i = 0u; i < DV_MAX_STEPS && t < t1; i++) {
         let p = eye + t * dir;
         let fp = max(t + shift, 0.0) * d_len * pix;
         let lam = dv_lambda(p, fp);
-        if (i == 0u) { dbg.w = lam; }
         let ls = dv_sample(lam);
         let l = u32(ls.x);
         if (l >= n) {
@@ -141,25 +145,36 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           let tx = (bound - p) * inv;
           let exit = min(tx.x, min(tx.y, tx.z));
           t += max(exit, 0.0) + 0.05 * vox * DV_ZRATIO / d_len;
-          first = true;
           continue;
         }
-        // World step: about 0.8 voxel along the ray (z voxels are half),
-        // never much below the pixel footprint.
-        var step_w = max(1.4 * vox * mix(1.0, DV_ZRATIO, dz), 0.6 * fp);
+        // World step: 1.4 voxels along the ray (z voxels are finer), never
+        // much below the pixel footprint. Samples sit on one lattice of
+        // that step from the ray's entry, shared by neighbouring pixels,
+        // so field structure finer than the step stays coherent across
+        // the image instead of turning into per-pixel noise (a per-pixel
+        // jitter decorrelated them).
+        let base_w = max(1.4 * vox * mix(1.0, DV_ZRATIO, dz), 0.6 * fp);
         var s = dv_level(l, p);
         if (ls.y > 0.0) {
           let c = select(vec4<f32>(0.0), dv_level(l + 1u, p), l + 1u < n);
           s = mix(s, c, ls.y);
         }
-        if (first) { step_w *= jitter; first = false; }
-        let dt = step_w / d_len;
-        if (s.x > 0.0 || any(s.yzw > vec3<f32>(0.0))) {
-          let f = dust_field(p, fp);
+        let occupied = s.x > 0.0 || any(s.yzw > vec3<f32>(0.0));
+        let lattice = select(1.6, 1.0, occupied) * base_w / d_len;
+        let t_next = t0 + (floor((t - t0) / lattice) + 1.0) * lattice;
+        let dt = max(t_next - t, 1e-7);
+        let step_w = dt * d_len;
+        if (occupied) {
+          // Field structure much finer than the step would be sampled once
+          // per segment and alias into per-pixel noise; the true column
+          // averages it along the segment. Filter to an eighth of the step
+          // (measured at 1 deg from the Sun: 1% pixel-scale and 5.5%
+          // 0.1-deg-scale contrast, against 2.8% and 6.7% for packet dust).
+          let f = dust_field(p, max(fp, 0.12 * step_w));
           let dtau = s.x * f * step_w;
           let tr = exp(-k_ext * tau);
           let half_step = exp(-0.5 * k_ext * dtau);
-          emis += tr * half_step * s.yzw * (f * step_w * e_scale);
+          emis += tr * half_step * s.yzw * (f * step_w);
           let next = tau + dtau;
           if (tau <= 0.0 && dtau > 0.0) { start = t - 0.5 * dt; }
           while (k < DV_CROSS && next >= dv_cross_level(k)) {
@@ -170,10 +185,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           if (dtau > 0.0) { finish = t + 0.5 * dt; }
           tau = next;
           if (k_max * tau > 11.0) { break; }
-        } else {
-          step_w *= 1.6;
         }
-        t += max(step_w / d_len, 1e-7);
+        t += dt;
       }
     }
     emis /= d_len * d_len * d_len;
@@ -196,5 +209,5 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   textureStore(out_a, vec2<i32>(gid.xy), vec4<f32>(knots[0], knots[1], knots[2], knots[3]));
   textureStore(out_b, vec2<i32>(gid.xy), vec4<f32>(knots[4], knots[5], knots[6], knots[7]));
-  textureStore(out_t, vec2<i32>(gid.xy), select(vec4<f32>(tau, emis), dbg, clip.cfg.w < 0.0));
+  textureStore(out_t, vec2<i32>(gid.xy), vec4<f32>(tau, emis));
 }

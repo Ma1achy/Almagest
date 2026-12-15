@@ -318,13 +318,14 @@ export const cullCountPass: FramePass = {
     compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.activeSlots)),
 };
 
-/** Pass 1d': dust clipmap deposit and resolve, then the half-resolution dust march (slot 29). */
+/** Pass 1d': dust clipmap deposit and resolve (slot 30), then the half-resolution dust march (slot 29). */
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
   reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'ext3d'],
   writes: ['dustVolume'],
-  timestampSlots: [29],
-  encode: (enc, ctx) => ctx.b.dustVolume.encode(enc, ctx.activeSlots, ctx.timestampWrites(29, ctx.tsOn)),
+  timestampSlots: [29, 30],
+  encode: (enc, ctx) => ctx.b.dustVolume.encode(
+    enc, ctx.activeSlots, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn)),
 };
 
 /** Pass 1e: per-splat light and shadow cache. */
@@ -715,7 +716,7 @@ export const filterGraph = new PassGraph<FrameContext, never>(
     cullCountPass,
     // Emission is per filter; the march re-runs with this filter's flux.
     { ...dustVolumePass, name: 'filter-dust-volume', timestampSlots: [], encode: (enc, ctx) =>
-      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined) },
+      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined) },
     prefixTilesPass,
     scatterTilesPass,
     sortTilesPass,

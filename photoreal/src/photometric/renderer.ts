@@ -145,8 +145,8 @@ const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
 const SPLAT_LIGHT_CACHE_BYTES = 64; // 4 x vec4<f32> per splat
 // Four pairs per supplementary layer leave the primary graph's slots intact.
 const FILTER_SLOTS = [20, 24];
-const TIMESTAMP_QUERY_COUNT = 60;
-const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 464 B <= 512 B stride
+const TIMESTAMP_QUERY_COUNT = 62;
+const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 496 B <= 512 B stride
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
 
@@ -166,6 +166,7 @@ export interface GpuSubpassTimingsMs {
   extResolveMs: number;
   precomputeLightMs?: number;
   dustVolumeMs?: number;
+  dustDepositMs?: number;
   prefixMs: number;
   scatterMs: number;
   sortMs: number;
@@ -266,6 +267,7 @@ export function decodeGpuTimestamps(
   const extResolveMs = durMs(8);
   const precomputeLightMs = durMs(17);
   const dustVolumeMs = durMs(29);
+  const dustDepositMs = durMs(30);
   const prefixMs = durMs(9);
   const scatterMs = durMs(10);
   const sortMs = durMs(11);
@@ -293,7 +295,7 @@ export function decodeGpuTimestamps(
 
   const splatsCullSortMs = lodSpawnMs + clearMs + cullCountMs + prefixMs + scatterMs + sortMs;
   const rasterMs = rasterTilesMs + filterRasterMs;
-  const volumetricsMs = extSplatMs + extResolveMs + precomputeLightMs + godRayMarchMs + godRayBilateralMs + dustVolumeMs;
+  const volumetricsMs = extSplatMs + extResolveMs + precomputeLightMs + godRayMarchMs + godRayBilateralMs + dustVolumeMs + dustDepositMs;
   const composeMs =
     fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs;
   const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
@@ -313,6 +315,7 @@ export function decodeGpuTimestamps(
       extResolveMs,
       precomputeLightMs,
       dustVolumeMs,
+      dustDepositMs,
       prefixMs,
       scatterMs,
       sortMs,

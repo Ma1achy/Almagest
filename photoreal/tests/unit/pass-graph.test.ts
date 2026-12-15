@@ -28,6 +28,14 @@ function fakeBindings(): FrameBindings {
   b.sortBg = ['sortBg'];
   b.rasterBg = ['rasterBg'];
   b.lodPassBgs = ['lodBg0', 'lodBg1', 'lodBg2', 'lodBg3', 'lodBg4'];
+  // The dust volume encodes its own passes; the trace shows its timed march.
+  b.dustVolume = {
+    encode: (enc: GPUCommandEncoder, _slots: number, deposit?: GPUComputePassTimestampWrites,
+      march?: GPUComputePassTimestampWrites) => {
+      enc.beginComputePass({ timestampWrites: deposit }).end();
+      enc.beginComputePass({ timestampWrites: march }).end();
+    },
+  };
   return b as unknown as FrameBindings;
 }
 
@@ -75,7 +83,7 @@ function ctx(over: Partial<FrameContext> = {}): FrameContext {
 }
 
 const RADIATIVE = [
-  'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'splat-lighting',
+  'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'dust-volume', 'splat-lighting',
   'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles', 'god-ray-march',
   'god-ray-bilateral', 'auto-exposure',
 ];
@@ -98,7 +106,7 @@ describe('frame graphs', () => {
   it('skip passes by the same switches as before', () => {
     // Fixture readback: everything optional off.
     expect(fixtureGraph.plan(ctx())).toEqual([
-      'clear-tiles', 'cull-count', 'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
+      'clear-tiles', 'cull-count', 'dust-volume', 'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
       'fixture-readback',
     ]);
     // Lighting and god rays need the extinction volume too.
@@ -136,6 +144,7 @@ describe('frame graphs', () => {
       ...cp(7, 'splatExtVolPipe', 'splatExtVolBg', '16'),
       ...cp(8, 'resolveExtVolPipe', 'resolveExtVolBg', '24,24,16'),
       ...cp(6, 'cullCountPipe', 'cullBg', '16'),
+      'compute ts30', '  end', 'compute ts29', '  end',
       ...cp(17, 'precomputeLightPipe', 'precomputeLightBg', '16'),
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
       ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,16,1'),
@@ -156,7 +165,7 @@ describe('frame graphs', () => {
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28];
+    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
   });
 

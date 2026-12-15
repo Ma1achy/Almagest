@@ -10,10 +10,9 @@ import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core
 export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
-const DV_ZRATIO = 0.5;
-// Emission is stored in rgba16float after multiplying by this factor, so
-// the faint end of a level (1e-7 of its peak) stays above f16 subnormals.
-export const DV_EMISSION_SCALE = 1024;
+// z voxel / xy voxel: a level spans E/8 above and below the mid-plane, so
+// the coarse levels a distant column passes through still resolve the dust layer.
+const DV_ZRATIO = 0.25;
 // Scale of the per-octave lognormal sigma of dust_field (1 = shader defaults).
 export const DV_FIELD_SIGMA = 0.7;
 // The volume replaces dust chords in the full scene. Development A/B only.
@@ -42,6 +41,7 @@ export class DustVolume {
   private hasNoise = false;
   private depositPipe: GPUComputePipeline | null = null;
   private measurePipe: GPUComputePipeline | null = null;
+  private clearPipe: GPUComputePipeline | null = null;
   private depositLayout: GPUBindGroupLayout | null = null;
   private peak: GPUBuffer | null = null;
   private resolvePipe: GPUComputePipeline | null = null;
@@ -75,7 +75,7 @@ export class DustVolume {
       this.storageViews.push(tex.createView({ dimension: '3d' }));
       this.sampledViews.push(tex.createView({ dimension: '3d' }));
       const buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(buf, 0, Uint32Array.of(l, 0, 0, 0));
+      device.queue.writeBuffer(buf, 0, Uint32Array.of(l, DEBUG.includes('noscatter') ? 1 : 0, 0, 0));
       this.levelBufs.push(buf);
     }
     this.accum = device.createBuffer({
@@ -113,6 +113,7 @@ export class DustVolume {
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.depositLayout] });
     this.depositPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'main' } });
     this.measurePipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'measure' } });
+    this.clearPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'clear_accum' } });
     this.resolvePipe = pipe(shaders.resolve);
     this.marchPipe = pipe(shaders.march);
     this.ensureHalf(64, 64);
@@ -225,6 +226,7 @@ export class DustVolume {
         { binding: 11, resource: this.noiseSampler! },
         ...this.half.map((t, i) => ({ binding: 12 + i, resource: t.createView() })),
         { binding: 15, resource: { buffer: this.occupancy! } },
+        { binding: 16, resource: { buffer: this.peak! } },
       ],
     });
   }
@@ -243,7 +245,19 @@ export class DustVolume {
     const eye = cameraEye(camera);
     const r = cameraRotationMatrix(camera);
     const fwd = [-(r[6] ?? 0), -(r[7] ?? 0), -(r[8] ?? 1)];
-    const pivot = camera.mode === 'fly' ? eye : camera.panGal;
+    // The pivot depends on the pose alone (Orbit and Fly at one pose render
+    // the same frame): the eye inside the galaxy box, otherwise where the
+    // view axis meets the mid-plane, or its closest approach to the centre.
+    const inBox = Math.abs(eye[0] - galC[0]!) < galE && Math.abs(eye[1] - galC[1]!) < galE && Math.abs(eye[2] - galC[2]!) < galEz;
+    let along = (galC[0]! - eye[0]) * fwd[0]! + (galC[1]! - eye[1]) * fwd[1]! + (galC[2]! - eye[2]) * fwd[2]!;
+    if (Math.abs(fwd[2]!) > 1e-6) {
+      const hit = (galC[2]! - eye[2]) / fwd[2]!;
+      const hx = eye[0] + fwd[0]! * hit - galC[0]!;
+      const hy = eye[1] + fwd[1]! * hit - galC[1]!;
+      if (hit > 0 && Math.hypot(hx, hy) < galE) along = hit;
+    }
+    along = Math.max(along, 0);
+    const pivot: [number, number, number] = inBox ? [eye[0], eye[1], eye[2]] : [eye[0] + fwd[0]! * along, eye[1] + fwd[1]! * along, eye[2] + fwd[2]! * along];
     const dEye = Math.hypot(eye[0] - pivot[0], eye[1] - pivot[1], eye[2] - pivot[2]);
     // The coarsest level spans the galaxy box (within a factor of two);
     // the finer levels follow the camera. Sizes do not change with zoom,
@@ -282,45 +296,43 @@ export class DustVolume {
     }
     u[24] = DV_LEVELS;
     u[25] = enabled && DUST_VOLUME && (vol[15] ?? 0) > 0 ? 1 : 0;
-    u[26] = DEBUG.includes('noemit') ? 0 : DV_EMISSION_SCALE;
-    u[27] = DEBUG.includes('dbg') ? -1 : DEBUG.includes('nonoise') ? 0 : this.hasNoise ? DV_FIELD_SIGMA : 0;
+    u[26] = 1;
+    u[27] = DEBUG.includes('nonoise') ? 0 : this.hasNoise ? Number(/sig([\d.]+)/.exec(DEBUG)?.[1] ?? DV_FIELD_SIGMA) : 0;
     this.enabled = u[25] === 1;
     queue.writeBuffer(this.clipBuf!, 0, u);
   }
 
-  /** Deposit and resolve every level (coarsest first), then march. One timed compute pass each. */
+  /** Deposit and resolve every level (coarsest first) in one timed pass, then march in another. */
   encode(
     enc: GPUCommandEncoder,
     activeSlots: number,
-    timestampWrites: GPUComputePassTimestampWrites | undefined,
+    depositTimestamps: GPUComputePassTimestampWrites | undefined,
+    marchTimestamps: GPUComputePassTimestampWrites | undefined,
   ): void {
     // Disabled: the march writes an empty volume without reading the levels.
     if (this.enabled) {
       enc.clearBuffer(this.occupancy!);
       enc.clearBuffer(this.peak!);
-    }
-    const groups = Math.ceil(Math.max(activeSlots, 1) / 64);
-    for (let l = DV_LEVELS - 1; l >= 0 && this.enabled; l--) {
-      enc.clearBuffer(this.accum!);
-      const d = enc.beginComputePass();
-      d.setBindGroup(0, this.depositBgs[l]!);
-      d.setPipeline(this.measurePipe!);
-      d.dispatchWorkgroups(groups);
+      // Dispatches in one pass see each other's writes, level by level.
+      const groups = Math.ceil(Math.max(activeSlots, 1) / 64);
+      const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
+      for (let l = DV_LEVELS - 1; l >= 0; l--) {
+        d.setBindGroup(0, this.depositBgs[l]!);
+        d.setPipeline(this.clearPipe!);
+        d.dispatchWorkgroups((DV_N * DV_N * DV_NZ * 4) / 256);
+        d.setPipeline(this.measurePipe!);
+        d.dispatchWorkgroups(groups);
+        d.setPipeline(this.depositPipe!);
+        d.dispatchWorkgroups(groups);
+        d.setPipeline(this.resolvePipe!);
+        d.setBindGroup(0, this.resolveBgs[l]!);
+        d.dispatchWorkgroups(DV_N / 4, DV_N / 4, DV_NZ / 4);
+      }
       d.end();
-      // A new pass so the level's peak is complete before the deposit reads it.
-      const e = enc.beginComputePass();
-      e.setBindGroup(0, this.depositBgs[l]!);
-      e.setPipeline(this.depositPipe!);
-      e.dispatchWorkgroups(groups);
-      e.end();
-      const p = enc.beginComputePass();
-      p.setPipeline(this.resolvePipe!);
-      p.setBindGroup(0, this.resolveBgs[l]!);
-      p.dispatchWorkgroups(DV_N / 4, DV_N / 4, DV_NZ / 4);
-      p.end();
+    } else if (depositTimestamps) {
+      enc.beginComputePass({ timestampWrites: depositTimestamps }).end();
     }
-    // Timestamps cover the march only (the deposit is timed separately in development).
-    const p = enc.beginComputePass({ timestampWrites });
+    const p = enc.beginComputePass({ timestampWrites: marchTimestamps });
     p.setPipeline(this.marchPipe!);
     p.setBindGroup(0, this.marchBg!);
     p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
