@@ -56,7 +56,7 @@ fn clear_lum_histogram(@builtin(local_invocation_index) tid: u32) {
 //   1 centre     Gaussian, sigma 0.2 half-heights: about two thirds of the
 //                weight inside the central circle a third of the frame high
 //   2 spot       Gaussian on about 3% of the frame (sigma 0.124)
-//   3 highlight  uniform; the statistic places highlights below clipping
+//   3 highlight  uniform; holds highlights 1.5 stops under the matrix guard
 fn metering_weight(pattern: u32, r2: f32) -> f32 {
   if (pattern == 1u) { return 0.005 + exp(-r2/(2.0*0.2*0.2)); }
   if (pattern == 2u) { return exp(-r2/(2.0*0.124*0.124)); }
@@ -280,11 +280,14 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     let pattern = u32(round(u_ae.cfg0.y));
     // The 99.5th percentile sits 6.5 stops over the meter reading at the
     // camera curve's white (ACES 2 reaches 0.9 at 10x the 0.09 key).
-    // Matrix keeps highlights at or below it; highlight weighting puts
-    // them there. Centre and spot read their zone alone.
+    // Matrix keeps highlights at or below it. Highlight weighting holds
+    // them 1.5 stops lower, inside the shoulder (ACES 2 ~0.8), and like a
+    // body's highlight mode never exposes brighter than the mean: placing
+    // p99.5 at white overexposed the low-contrast view from the Sun
+    // (floor .56, median .74). Centre and spot read their zone alone.
     var average = exp2(mean);
     if (pattern == 0u) { average = exp2(max(mean,highlight-6.5)); }
-    if (pattern == 3u) { average = exp2(highlight-6.5); }
+    if (pattern == 3u) { average = exp2(max(mean,highlight-5.0)); }
     // V-band approximation, 1 nMgy/arcsec² = 22.5 AB mag/arcsec².
     var L = max(1e-10,average*1.08e-4);
     if (u_ae.cfg3.w==0. && auto_exp_state[2]>0.) {
