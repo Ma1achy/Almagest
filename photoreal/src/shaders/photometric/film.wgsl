@@ -199,14 +199,21 @@ fn prefix(gid: vec3u, flux: bool) {
 fn prefix_flux(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,true); }
 @compute @workgroup_size(64)
 fn prefix_rows(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,false); }
-fn integral(x: f32,y: i32) -> vec3f {
+fn rowStart(y: i32) -> i32 {
+  return clamp(y,0,size().y-1)*((size().x+15)/16*16);
+}
+fn rowIntegral(x: f32,base: i32) -> vec3f {
   let u = clamp(x,0.0,cfg[0].x);
   let i = i32(u);
-  let a = select(vec3f(0),rows[idx(vec2i(i-1,y))].rgb,i>0);
-  return mix(a,rows[idx(vec2i(i,y))].rgb,fract(u));
+  let a = select(vec3f(0),rows[base+max(i-1,0)].rgb,i>0);
+  return mix(a,rows[base+min(i,size().x-1)].rgb,fract(u));
+}
+fn integral(x: f32,y: i32) -> vec3f {
+  return rowIntegral(x,rowStart(y));
 }
 fn chord(x: f32,y: i32,r: f32) -> vec3f {
-  return integral(x+r,y)-integral(x-r,y);
+  let base = rowStart(y);
+  return rowIntegral(x+r,base)-rowIntegral(x-r,base);
 }
 
 @compute @workgroup_size(8,8)
@@ -374,8 +381,28 @@ fn supportReturn(p: vec2i, r: f32) -> vec3f {
   return mix(back,fill,plate)/(scale*scale);
 }
 
-fn disc(p: vec2i, radius: f32) -> vec3f {
-  return annulus(vec2f(p),vec2f(0),radius,0.0);
+// Radial convolution via a mixture of uniform discs. For a stepped
+// radial profile, multiply each outward drop in density by its disc area
+// to obtain the mass coefficient (signed for non-monotone kernels).
+// Horizontal integration uses the shared row prefixes in O(1) per
+// slice. The vertical sum retains fractional edges and f32 tap order.
+fn radialDisc(p: vec2i, radius: f32) -> vec3f {
+  let r = max(radius,0.85);
+  let centre = vec2f(p);
+  var acc = vec3f(0);
+  var area = 0.0;
+  for (var j=i32(ceil(centre.y-r)); j<=i32(floor(centre.y+r)); j++) {
+    let y = (f32(j)-centre.y)/r;
+    let halfWidth = r*sqrt(max(0.0,1.0-y*y));
+    acc += chord(centre.x+0.5,j,halfWidth);
+    area += 2.0*halfWidth;
+  }
+  return max(vec3f(0),acc/max(area,1e-6));
+}
+
+fn radialConvolution(p: vec2i, radii: vec4f, masses: vec4f) -> vec3f {
+  return masses.x*radialDisc(p,radii.x)+masses.y*radialDisc(p,radii.y)
+       + masses.z*radialDisc(p,radii.z)+masses.w*radialDisc(p,radii.w);
 }
 
 // Intersect the current horizontal pupil interval with a circular rim.
@@ -391,7 +418,7 @@ fn clipRim(span: vec2f, y: f32, centre: vec2f, radius: f32) -> vec2f {
 fn pupil(p: vec2i, f: f32) -> vec3f {
   if (cfg[10].z==0.0) { return vec3f(0); }
   if (cfg[467].w==0.0) {
-    return disc(size()-1-p,320.0*cfg[3].x/(f*cfg[0].z));
+    return radialDisc(size()-1-p,320.0*cfg[3].x/(f*cfg[0].z));
   }
   let mag = cfg[468].x;
   let stop = f/cfg[3].x;
@@ -554,11 +581,8 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
   // around the core with unit-mass discs, conserving the rest locally.
   let wing = 233.0/pitch; // optical fit in microns independent of support
-  let near = disc(p,wing*.5);
-  let critical = disc(p,wing);
-  let far = disc(p,wing*2.0);
-  let outer = disc(p,wing*4.0);
-  e = e*0.98+0.005*(near+critical+far+outer)+ghost;
+  let halo = radialConvolution(p,wing*vec4f(.5,1,2,4),vec4f(1));
+  e = e*0.98+0.005*halo+ghost;
   var returnRed = 0.0;
   if (cfg[8].x>0.0) {
     let back = supportReturn(p,r);
