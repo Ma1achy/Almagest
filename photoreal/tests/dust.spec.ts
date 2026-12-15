@@ -5,6 +5,8 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
   await page.setViewportSize({ width: 512, height: 512 });
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => !!window.__galaxyViewer);
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   const extinction = await page.evaluate(async () => {
     // Match the golden fly camera, including the near cut through local dust.
     const viewer = window.__galaxyViewer!;
@@ -121,6 +123,8 @@ test('flattens inside-disc dust along the plane, without columns', async ({ page
   await page.setViewportSize({ width: 640, height: 480 });
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 90000});
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   const ratios = await page.evaluate(async () => {
     const viewer = window.__galaxyViewer!;
     viewer.setGuiVisible(false);
@@ -307,6 +311,8 @@ test('keeps the lane edge toward the centre as continuous as its column', async 
   await page.setViewportSize({ width, height });
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 90000});
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   const views: Record<string, unknown> = {};
   for (const [name, l, fov] of [['centre', 0, 10], ['centre-wide', 0, 20], ['anticentre', 180, 10]] as const) {
     const tau = await page.evaluate(async ({ l, fov, width, height }) => {

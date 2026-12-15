@@ -7,6 +7,8 @@
  */
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { DUST_TILE, defaultDustFieldParams, dustFieldUniform } from './physics/dust/field';
+import { params as gasPriors } from './physics/data/params';
+import { columnSigma, fieldStretch } from './physics/gas/turbulence';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -234,10 +236,21 @@ export class DustVolume {
    * stays inside the galaxy box and snaps to two of its own voxels, so the deposit is identical
    * from frame to frame while the camera moves within a voxel pair.
    */
-  writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, kpcPerUnit = 1): void {
+  writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, kpcPerUnit = 1,
+    ism: { alfvenMach?: number; drivingB?: number } = {}): void {
     const fp = defaultDustFieldParams(kpcPerUnit, camera.winding);
     // Shear comes from the raster's table, which already carries the winding.
+    // The ISM parameters act on the field as they did on the packets
+    // (volumetric-lighting.ts): b scales the log-column width relative to
+    // the calibrated default, and a sub-Alfvenic field moves more octaves
+    // to the field-aligned (filament) mix. Both are smooth in the parameter
+    // and keep every channel's unit mean. (Scaling the shear instead would
+    // rotate the far disc by many radians per percent.)
+    const b = ism.drivingB ?? gasPriors.drivingB;
+    const ma = ism.alfvenMach ?? gasPriors.alfvenMach;
     fp.shear = Math.abs(fp.shear);
+    fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
+    fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
     if (!this.tileReady) fp.strength = 0;
     queue.writeBuffer(this.fieldBuf!, 0, dustFieldUniform(fp));
     const u = this.clipF32;

@@ -9,6 +9,8 @@ import {
 async function boot(page: Page, scene: Scene) {
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, { timeout: 90000 });
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   await page.evaluate(([s, obs]) => {
     const v = window.__galaxyViewer!;
     v.setGuiVisible(false);

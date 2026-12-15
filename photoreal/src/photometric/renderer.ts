@@ -1518,7 +1518,7 @@ export class RenderResources {
       );
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
-        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, params.kpcPerUnit ?? 1);
+        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, params.kpcPerUnit ?? 1, params);
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
       this.dustVolume.writeUniforms(this.device.queue, effCamera, new Float32Array(24), false);
