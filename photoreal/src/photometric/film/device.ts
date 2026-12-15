@@ -22,7 +22,7 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // base and re-absorbed by that layer on return (unbacked); backingOD:
   // anti-halation density crossed twice. With both, the return is
   // derived from the base index instead of params.halo.
-  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
+  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; cross?: number; order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][]};
 export type Hardware = typeof hardware[number];
 export type Stage = {kind:string; part:string};
 export type FilmDocument = {id:string; version:number; stages:Stage[]};
@@ -178,6 +178,18 @@ export function haloReturn(stock: Medium) {
   const n = stock.base.index, fresnel = ((n-1)/(n+1))**2;
   const trapped = 1-(1-fresnel)/(n*n);
   return h.emulsion.map((e,c)=>e*trapped*10**(-2*(h.backingOD?.[c] ?? 0)));
+}
+
+// Per-layer return as a non-negative 3x3 matrix M (row: receiving layer,
+// column: source layer). Returned light is red-filtered by the emulsion
+// above the base, so it also exposes the green layer: halation.cross is
+// that green share of the red return (M_GR = cross*M_RR).
+export function haloMatrix(stock: Medium) {
+  const d = haloReturn(stock);
+  const m = [[d[0]!,0,0],[0,d[1]!,0],[0,0,d[2]!]];
+  m[1]![0] = (stock.halation?.cross ?? 0)*d[0]!;
+  if (m.flat().some(v => !(v >= 0))) throw Error('Negative halation return');
+  return m;
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {

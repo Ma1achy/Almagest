@@ -1,6 +1,6 @@
 import {cineSeconds} from '../../../data/devices/imax';
 import {configureReader, scanGrey} from './reader';
-import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, type FilmId, type Medium } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, haloMatrix, type FilmId, type Medium } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -118,6 +118,12 @@ function coating(n: number) {
 
 // Shape of the support return (lamp-profile fit, commit ee39635b):
 // critical ring, scattered skirt, second bounce, sub-critical and fill.
+function invert3(m: number[][]) {
+  const [[a,b,c],[d,e,f],[g,h,i]] = m as [number[],number[],number[]] as any;
+  const A=e*i-f*h, B=f*g-d*i, C=d*h-e*g, det=a*A+b*B+c*C;
+  return [[A,c*h-b*i,b*f-c*e],[B,a*i-c*g,c*d-a*f],[C,b*g-a*h,a*e-b*d]].map(r=>r.map(v=>v/det));
+}
+
 export const defaultLobes = [[.528,1.18,1/1.18,.78],[.352,1.65,1.18/1.65,.4],[.08,2.7,2/2.7,.25],
   [.03,1,.75,1],[.01,1,0,1]];
 
@@ -177,6 +183,15 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const lobes = stock.halation?.lobes ?? defaultLobes;
   lobes.forEach((lobe,i)=>put(1008+i,...lobe));
   put(1013,stock.halation?.plate ?? .04);
+  // e' = (I+M)^-1 (e + M back): a uniform field (back = e) is unchanged
+  // for any source colour. Rows of A = (I+M)^-1 in 1014..1016, of A M in
+  // 1017..1019 (1020 belongs to the instant stages).
+  const M = haloMatrix(stock);
+  const A = invert3(M.map((row,i)=>row.map((v,j)=>v+(i===j?1:0))));
+  for (let i=0;i<3;i++) {
+    put(1014+i,...A[i]!);
+    put(1017+i,...[0,1,2].map(j=>[0,1,2].reduce((s,k)=>s+A[i]![k]!*M[k]![j]!,0)));
+  }
   // Support travel (µm), index, bare pressure plate and FD field model.
   put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(base?.backing==='none'),+(!cine && lens.focalMm===50));
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.

@@ -501,8 +501,10 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   var returnRed = 0.0;
   if (cfg[8].x>0.0) {
     let back = supportReturn(p,r);
-    returnRed = cfg[8].x*back.r/(1.0+cfg[8].x);
-    e = (e+cfg[8].xyz*back)/(1.0+cfg[8].xyz);
+    // e' = (I+M)^-1 e + (I+M)^-1 M back (rows in cfg 1014..1019).
+    let ret = vec3f(dot(cfg[1017].xyz,back),dot(cfg[1018].xyz,back),dot(cfg[1019].xyz,back));
+    returnRed = ret.r;
+    e = vec3f(dot(cfg[1014].xyz,e),dot(cfg[1015].xyz,e),dot(cfg[1016].xyz,e))+ret;
   }
   var effectiveEV = cfg[14].y;
   var failure = cfg[12].rgb;

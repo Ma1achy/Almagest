@@ -1,5 +1,5 @@
 import {it, expect} from 'vitest';
-import {filmDevice, haloReturn, type FilmId} from '../../src/photometric/film/device';
+import {filmDevice, haloReturn, haloMatrix, type FilmId} from '../../src/photometric/film/device';
 import {filmParameters} from '../../src/photometric/film/parameters';
 
 // Forward fit of CineStill 800T against isolated clipped sources in 66
@@ -25,8 +25,13 @@ it('derives the unbacked return from total internal reflection in the base', () 
   // the scans need G/R near .18: .08 left sodium and tungsten fringes
   // 10-15 degrees too red and the tungsten fringe G = B (crimson), .31
   // turned fluorescent and sodium fringes yellow.
-  expect(back[1]!/back[0]!).toBeGreaterThan(.12);
-  expect(back[1]!/back[0]!).toBeLessThan(.25);
+  // Green comes from returned red (cross term), not from green: green
+  // signal halos are orange in the scans.
+  const M = haloMatrix(stock);
+  expect(M[1]![0]!/M[0]![0]!).toBeGreaterThan(.12);
+  expect(M[1]![0]!/M[0]![0]!).toBeLessThan(.25);
+  expect(M[1]![1]!/M[0]![0]!).toBeLessThan(.02);
+  expect(M.flat().every(v=>v>=0)).toBe(true);
   expect(back[2]!/back[0]!).toBeLessThan(.02);
   expect(stock.params.halo.map((h,i)=>Math.abs(h-back[i]!)<1e-3*back[0]!)).toEqual([true,true,true]);
 });
@@ -56,5 +61,16 @@ it('keeps backed stocks far below the unbacked return', () => {
   const unbacked = haloReturn(filmDevice('cinestill').stock)[0]!;
   for (const id of ['portra','ektar','portra_800','vision3_500t_remjet','gold_200'] as FilmId[]) {
     expect(haloReturn(filmDevice(id).stock)[0]!).toBeLessThan(unbacked/50);
+  }
+});
+
+it('leaves uniform fields of any colour unchanged by the return matrix', () => {
+  for (const id of ['cinestill','phoenix_200','harman_red','portra'] as FilmId[]) {
+    const cfg = filmParameters({id, cdPerUnit: 1, skyCd: 0, crop: 1, frame: 1, stackCount: 1, automatic: false, tracking: false, seconds: 1/60, fNumber: 4} as any, 64, 64);
+    const row = (i: number) => Array.from(cfg).slice(4*i, 4*i+3) as number[];
+    for (const e of [[1,0,0],[0,1,0],[.3,.8,.1]]) {
+      const out = [0,1,2].map(i => [row(1014+i), row(1017+i)].reduce((s, r) => s+r.reduce((a, v, j) => a+v*e[j]!, 0), 0));
+      out.forEach((v, i) => expect(v).toBeCloseTo(e[i]!, 6));
+    }
   }
 });
