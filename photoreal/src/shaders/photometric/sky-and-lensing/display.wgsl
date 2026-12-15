@@ -320,14 +320,13 @@ fn highlight_scale(p: vec2f, y: f32) -> f32 {
   return pow(min(1.0,0.055/y+sum/8.0),0.68);
 }
 
-// Approximate the CIE 1931 2° observer from the balanced ACS bands.
-// Integrate piecewise linear bases at 434/581/797 nm under D65, then
-// XYZ to Rec.709, normalising each row for neutral white. Retain part
-// of the original palette for the narrowband line and arm colour.
+// The cinematic look differs from the Ideal camera only in its tone
+// curve. Colour is the same scene ratios: a 0.42 mix toward an ACS-band
+// CIE observer matrix cut the ln(R/B) gain of the reddened disc to
+// 0.75-0.83 (chroma.py, i60/i20z4/sun/arm), and the Ideal camera, which
+// keeps 0.95-0.99, never applied it.
 fn space_camera_output(rgb: vec3f, cinematic: bool, p3: bool) -> vec3f {
-  let observer = mat3x3f(0.18949,-0.00854,-0.00276,
-    0.95226,0.76082,0.06686, -0.14175,0.24772,0.93590);
-  let colour = mix(rgb,observer*rgb,0.42);
+  let colour = rgb;
   let y = dot(colour,vec3f(0.212639,0.715169,0.072192));
   if (y<=0.0) { return vec3f(0); }
 
