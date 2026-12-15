@@ -209,5 +209,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
   }
 
-  textureStore(godray_out, vec2<i32>(gid.xy), vec4<f32>(accum_shaft, tau_view_grid));
+  // rgba16float: an out-of-range shaft near a bright nucleus would store Inf, and a
+  // later transform spreads Inf over its whole tile. 6e4 sits below the f16 maximum.
+  let shaft = clamp(select(vec3<f32>(0.0), accum_shaft, accum_shaft == accum_shaft), vec3<f32>(0.0), vec3<f32>(6.0e4));
+  textureStore(godray_out, vec2<i32>(gid.xy), vec4<f32>(shaft, clamp(tau_view_grid, 0.0, 6.0e4)));
 }

@@ -655,3 +655,43 @@ it('spreads stellar fluctuations through the ideal PSF before readout', () => {
   }
   expect(out.reduce((sum,v)=>sum+v,0)).toBeCloseTo(65,5);
 });
+
+// One overflowing, NaN or negative point once painted a saturated magenta
+// impulse; a wide PSF then spread it over a whole 512 px transform tile.
+it('keeps exact flux for stars past magnitude -1.6 and drops non-finite points', () => {
+  // The interpreter mis-steps the bilinear loop in deposit, so drive the
+  // accumulator itself: one point per pixel, all three bands.
+  const probe = `
+    @compute @workgroup_size(1)
+    fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+      let star = points[id.x];
+      for (var b=0u; b<3u; b++) { addFlux(DEPOSIT_WORDS*id.x, b, star.fluxNmgy[b]); }
+    }`;
+  const exec = new WgslExec(new WgslParser().parse(records + '\n' + telescope + probe));
+  const side = 4;
+  const cfg = new Uint32Array(24);
+  cfg.set([side, side], 0);
+  cfg[11] = side; // scene stride
+  const stars = [
+    [3.7e12, 6.1e9, 2.5],
+    [NaN, Infinity, 1],
+    [-5, 0, 4],
+  ];
+  // PointSource: vec2 position at 0, vec3 flux at 16 bytes, 32-byte stride.
+  const points = new Float32Array(8 * stars.length);
+  stars.forEach((f, k) => points.set(f, 8 * k + 4));
+  const scene = new Float32Array(4 * side * side);
+  const deposits = new Uint32Array(9 * side * side);
+  const bindings = { 0: cfg, 1: scene, 7: points, 9: deposits };
+  // Twice, so the words carry across invocations as they do between stars.
+  exec.dispatchWorkgroups('probe', stars.length, { 0: bindings });
+  exec.dispatchWorkgroups('probe', stars.length, { 0: bindings });
+  exec.dispatchWorkgroups('mergeDeposits', [1, 1, 1], { 0: bindings });
+  const at = (k: number, b: number) => scene[4 * k + b]!;
+  for (let b = 0; b < 3; b++) expect(at(0, b) / (2 * Math.fround(stars[0]![b]!))).toBeCloseTo(1, 6);
+  // Only the finite, positive band of each bad point survives.
+  expect([at(1, 0), at(1, 1), at(1, 2)]).toEqual([0, 0, 2]);
+  expect([at(2, 0), at(2, 1), at(2, 2)]).toEqual([0, 0, 8]);
+  expect(scene.every(Number.isFinite)).toBe(true);
+  expect(deposits.every((w) => w === 0)).toBe(true);
+});

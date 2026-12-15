@@ -30,5 +30,5 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
   }
   let out_rgb = sum_rgb / max(sum_w, 1e-5);
-  textureStore(godray_blur_out, p_c, vec4<f32>(out_rgb, tau_c));
+  textureStore(godray_blur_out, p_c, vec4<f32>(clamp(out_rgb, vec3<f32>(0.0), vec3<f32>(6.0e4)), tau_c));
 }

@@ -440,14 +440,14 @@ export class TelescopePass {
       this.points = records;
       this.pointGroup = undefined;
       if (records) {
-        if (this.width * this.height * 28 > this.device.limits.maxStorageBufferBindingSize ||
+        if (this.width * this.height * 36 > this.device.limits.maxStorageBufferBindingSize ||
             records.size > this.device.limits.maxStorageBufferBindingSize) {
           throw new RangeError('Point deposits exceed the graphics budget');
         }
-        // Three Q32.32 pairs and an error flag per pixel. WebGPU zeroes new
+        // Three Q64.32 triples per pixel. WebGPU zeroes new
         // storage and mergeDeposits clears it before the next point list.
         this.deposits ??= this.device.createBuffer({
-          size: this.width * this.height * 7 * Uint32Array.BYTES_PER_ELEMENT,
+          size: this.width * this.height * 9 * Uint32Array.BYTES_PER_ELEMENT,
           usage: GPUBufferUsage.STORAGE,
         });
         this.pointGroup = this.device.createBindGroup({

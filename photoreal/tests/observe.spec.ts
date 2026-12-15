@@ -620,3 +620,26 @@ test('survey colour does not depend on the exposure Auto or Manual picks',async(
     expect(Math.abs(row[1]!-replay![1]!),pid+' b*').toBeLessThan(4);
   }
 });
+
+// A non-finite pixel at the nucleus once became an orange, magenta or black
+// 512 px square after the wide PSF transform on iPhone. Keep the linear frame
+// finite where the galaxy is brightest, across the survey PSF paths.
+test('keeps the nucleus frame finite through every PSF path',async({page})=>{
+  test.setTimeout(240000);
+  await page.goto('/');
+  await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
+  for (const surveyPreset of [undefined,'hst_true_halpha','legacy_grz'] as const) {
+    for (const [inclDeg,zoom] of [[75,1],[88,6]] as const) {
+      const bad=await page.evaluate(async({surveyPreset,inclDeg,zoom})=>{
+        const v=window.__galaxyViewer!;
+        if (surveyPreset) v.setSurveyPreset(surveyPreset);
+        v.setCameraMode('orbit');
+        v.setCamera({inclDeg,azDeg:47,zoom});
+        for (let i=0;i<15;i++) await new Promise(requestAnimationFrame);
+        const f=await v.renderSceneLinear({});
+        return f.filter(x=>!Number.isFinite(x)||x<0).length;
+      },{surveyPreset,inclDeg,zoom});
+      expect(bad,`${surveyPreset??'default'} incl ${inclDeg} zoom ${zoom}`).toBe(0);
+    }
+  }
+});

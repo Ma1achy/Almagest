@@ -41,7 +41,8 @@ fn isolateRaster(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy >= cfg.size)) { return; }
   let p = id.y*cfg.size.x+id.x;
   let i = 4u*(id.y*cfg.stride+id.x);
-  let rgb = max(vec3<f32>(transfer[2u*p],transfer[2u*p+1u].x),vec3<f32>(0));
+  let raw = vec3<f32>(transfer[2u*p],transfer[2u*p+1u].x);
+  let rgb = vec3<f32>(flux(raw.x),flux(raw.y),flux(raw.z));
   scene[i] = rgb.x;
   scene[i+1u] = rgb.y;
   scene[i+2u] = rgb.z;
@@ -77,28 +78,42 @@ fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 // WebKit cannot translate a float compare-and-swap loop. Accumulate unsigned
-// Q32.32 nMgy instead, with a seventh word to flag bad flux in any band.
+// Q64.32 nMgy in three words per band, so the brightest stars in the sky
+// (well past magnitude -20 in one pixel) keep their exact flux for
+// saturation and bleed instead of overflowing.
 @group(0) @binding(9) var<storage, read_write> deposits: array<atomic<u32>>;
 const unit = 4294967296.0f;
+const DEPOSIT_WORDS = 9u;
 
-fn addFlux(pixel: u32, band: u32, flux: f32) {
-  if (!(flux >= 0.0 && flux < unit)) {
-    atomicStore(&deposits[pixel+6u],1u);
-    return;
-  }
-  // Split before conversion so both words fit even above one nMgy.
-  let hi = u32(flux);
-  let lo = u32(round(fract(flux)*unit));
-  let i = pixel + 2u*band;
+// Bit test rather than a float compare: fast-math compilers may fold isnan away.
+fn finite(v: f32) -> bool { return (bitcast<u32>(v) & 0x7f800000u) != 0x7f800000u; }
+// Flux is finite and non-negative; anything else carries none.
+fn flux(v: f32) -> f32 { return select(0.0, v, finite(v) && v > 0.0); }
+
+fn addFlux(pixel: u32, band: u32, amount: f32) {
+  // Non-finite or negative flux has no physical value. Drop it; never let one
+  // bad sample reach the PSF convolution, which would spread it over a tile.
+  if (!finite(amount) || !(amount > 0.0)) { return; }
+  var top = floor(amount / unit);
+  var rest = amount - top*unit;
+  if (rest >= unit) { top += 1.0; rest -= unit; }
+  let whole = floor(rest);
+  let hi = u32(whole);
+  // 4294967040 is the largest f32 below 2^32; clamp before converting.
+  let lo = u32(min(round((rest-whole)*unit), 4294967040.0));
+  let i = pixel + 3u*band;
   let old = atomicAdd(&deposits[i],lo);
   // Each wrap belongs to exactly one invocation. The next dispatch sees
-  // both words complete, so the two adds need no common critical section.
+  // all words complete, so the adds need no common critical section.
   let carry = select(0u,1u,old > 0xffffffffu-lo);
   let increment = hi+carry;
+  var carry2 = 0u;
   if (increment != 0u) {
     let prior = atomicAdd(&deposits[i+1u],increment);
-    if (prior > 0xffffffffu-increment) { atomicStore(&deposits[pixel+6u],1u); }
+    carry2 = select(0u,1u,prior > 0xffffffffu-increment);
   }
+  let upper = u32(top)+carry2;
+  if (upper != 0u) { atomicAdd(&deposits[i+2u],upper); }
 }
 
 // Subpixel impulses use cloud-in-cell assignment. The point list is disjoint
@@ -115,7 +130,7 @@ fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
       let w = select(1.0-f.x,f.x,x==1u) * select(1.0-f.y,f.y,y==1u);
       if (w == 0.0) { continue; }
       let pos = vec2<u32>(p) + vec2<u32>(x,y);
-      let pixel = 7u*(pos.y*cfg.size.x+pos.x);
+      let pixel = DEPOSIT_WORDS*(pos.y*cfg.size.x+pos.x);
       for (var b=0u; b<3u; b++) {
         addFlux(pixel,b,w*star.fluxNmgy[b]);
       }
@@ -126,23 +141,18 @@ fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
 @compute @workgroup_size(8,8)
 fn mergeDeposits(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy >= cfg.size)) { return; }
-  let pixel = 7u*(id.y*cfg.size.x+id.x);
+  let pixel = DEPOSIT_WORDS*(id.y*cfg.size.x+id.x);
   let dst = 4u*(id.y*cfg.stride+id.x);
-  let invalid = atomicLoad(&deposits[pixel+6u]) != 0u;
-  atomicStore(&deposits[pixel+6u],0u);
   for (var b=0u; b<3u; b++) {
-    let i = pixel + 2u*b;
+    let i = pixel + 3u*b;
     let lo = atomicLoad(&deposits[i]);
     let hi = atomicLoad(&deposits[i+1u]);
+    let top = atomicLoad(&deposits[i+2u]);
     atomicStore(&deposits[i],0u);
     atomicStore(&deposits[i+1u],0u);
-    // Make negative flux or overflow conspicuous as a saturated magenta
-    // impulse instead of silently wrapping into a plausible measurement.
-    if (invalid) {
-      scene[dst+b] = select(unit,0.0,b==1u);
-    } else if ((lo | hi) != 0u) {
-      let flux = f32(hi) + f32(lo)/unit;
-      scene[dst+b] += flux;
+    atomicStore(&deposits[i+2u],0u);
+    if ((lo | hi | top) != 0u) {
+      scene[dst+b] += f32(top)*unit + f32(hi) + f32(lo)/unit;
     }
   }
 }
@@ -159,7 +169,10 @@ fn source(p: vec2<i32>, channel: u32) -> f32 {
   let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
   let mass = prefix(hi,channel)-prefix(vec2<u32>(lo.x,hi.y),channel)-prefix(vec2<u32>(hi.x,lo.y),channel)+prefix(lo,channel);
   let i = u32(p.y)*cfg.stride+u32(p.x);
-  return scene[4u*i+cfg.band+channel] / mass;
+  let v = scene[4u*i+cfg.band+channel];
+  // A transform spreads every input over its whole tile: one non-finite or
+  // negative pixel would paint a square. Such a pixel carries no flux.
+  return flux(v) / mass;
 }
 
 var<workgroup> line: array<vec2<f32>,1024>;
@@ -314,7 +327,8 @@ fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: 
 fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy>=cfg.size)) { return; }
   for (var b=0u;b<4u;b++) {
-    let centre = scene[4u*(id.y*cfg.stride+id.x)+b];
+    let stored = scene[4u*(id.y*cfg.stride+id.x)+b];
+    let centre = select(stored, flux(stored), b < 3u);
     var value = centre;
     // Direct jobs reuse the six FFT scheduling words for RGB side/corner
     // weights. Zero weights give an exact copy for diagnostic taps.
@@ -327,7 +341,7 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
           for (var x = -1; x <= 1; x++) {
             let p = vec2<i32>(id.xy)+vec2<i32>(x,y);
             if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { continue; }
-            let sample = scene[4u*(u32(p.y)*cfg.stride+u32(p.x))+b];
+            let sample = flux(scene[4u*(u32(p.y)*cfg.stride+u32(p.x))+b]);
             value += (sample-centre)*select(w.x,w.y,x*y != 0);
           }
         }
