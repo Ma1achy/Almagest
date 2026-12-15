@@ -93,6 +93,11 @@ export interface DebugOverlayConfig {
 export interface ProceduralGalaxyParams {
   /** Physical scene scale, R_d / 0.55 (kpc). */
   kpcPerUnit?: number;
+  /**
+   * The Sun's neighbourhood (0..1): the Local Bubble cavity around the Sun
+   * (subsystems/local-ism.ts). The Milky Way scene sets 1.
+   */
+  localIsm?: number;
   seed: number;
   nStellar: number;
   nDustEmit: number;

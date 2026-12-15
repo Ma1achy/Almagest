@@ -33,6 +33,20 @@ fn dv_zr(l: u32) -> f32 { return DV_ZR[min(l, 5u)]; }
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
   cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w = unused
+  // Local Bubble (subsystems/local-ism.ts): [0] xyz centre, w in-plane
+  // semi-axis; [1] x vertical semi-axis, y interior density (1 = none).
+  cav: array<vec4<f32>, 2>,
+}
+
+// Density multiplier of the cavity around the Sun: the interior floor
+// inside the ellipsoid, rising to 1 across its walls (0.8-1.2 of the radius).
+fn dv_cavity(p: vec3<f32>) -> f32 {
+  let c = clip.cav[0];
+  let h = clip.cav[1];
+  if (h.y >= 1.0) { return 1.0; }
+  let d = p - c.xyz;
+  let q = sqrt(dot(d.xy, d.xy) / (c.w * c.w) + d.z * d.z / (h.x * h.x));
+  return mix(h.y, 1.0, smoothstep(0.8, 1.2, q));
 }
 
 // Every importer declares `clip: DustClip`.

@@ -262,7 +262,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           // resolved by the spatial tent) keeps an eighth; the accumulated
           // frames, which stratify each step into 16 samples, a thirty-third,
           // so the mean resolves the field along the ray four times finer.
-          let f = dust_field(ps, max(fp, select(0.03, 0.12, u_acc.w >= 1.0) * step_w));
+          let f = dust_field(ps, max(fp, select(0.03, 0.12, u_acc.w >= 1.0) * step_w)) * dv_cavity(ps);
           let dtau = s.x * f * step_w;
           let tr = exp(-k_ext * tau);
           let half_step = exp(-0.5 * k_ext * dtau);

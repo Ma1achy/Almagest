@@ -1,0 +1,10 @@
+{
+  "schema": "rosse-physics-v1",
+  "about": "The Sun's neighbourhood: the Local Bubble cavity the dust march carves around the Sun (subsystems/local-ism.ts).",
+  "cavity": {
+    "radiusPc": 110,
+    "heightPc": 400,
+    "floor": 0.02,
+    "source": "Local Bubble: walls 100-150 pc in the plane toward Oph, Pipe, CrA, Taurus (Lallement+2014 arXiv:1401.5916; Pelgrims+2020 arXiv:2004.02955), open toward both Galactic poles (chimney; Planck A_V 0.02-0.04 at |b| = 90); interior n_H ~ 0.005-0.05 cm^-3 against ~1 in the cold layer."
+  }
+}

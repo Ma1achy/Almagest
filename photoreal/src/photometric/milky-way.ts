@@ -162,6 +162,8 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   companions: 0,
   warpStrength: 0,
   lopsidedM1: 0,
+  // The Sun's neighbourhood: the Local Bubble (physics/data/local-ism.json).
+  localIsm: 1,
 };
 
 /** Free parameters chosen against the harness, not taken from literature.

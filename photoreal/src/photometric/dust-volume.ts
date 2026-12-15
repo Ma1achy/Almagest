@@ -9,6 +9,7 @@ import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core
 import { DUST_TILE, defaultDustFieldParams, dustFieldUniform } from './physics/dust/field';
 import { params as gasPriors } from './physics/data/params';
 import { columnSigma, fieldStretch } from './physics/gas/turbulence';
+import { localCavity } from './subsystems/local-ism';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -91,7 +92,7 @@ export class DustVolume {
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
-  private readonly clipF32 = new Float32Array(28);
+  private readonly clipF32 = new Float32Array(36);
   enabled = false;
   // Deposit cache: the levels are rebuilt only when an input changes (the
   // clipmap placement, the volumetric and observation uniforms the deposit
@@ -205,7 +206,7 @@ export class DustVolume {
     });
     this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     this.peak = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.clipBuf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.clipBuf = device.createBuffer({ size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
@@ -399,7 +400,7 @@ export class DustVolume {
    * from frame to frame while the camera moves within a voxel pair.
    */
   writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, kpcPerUnit = 1,
-    ism: { alfvenMach?: number; drivingB?: number } = {}): void {
+    ism: { alfvenMach?: number; drivingB?: number; localIsm?: number } = {}): void {
     const fp = defaultDustFieldParams(kpcPerUnit, camera.winding);
     // Shear comes from the raster's table, which already carries the winding.
     // The ISM parameters act on the field as they did on the packets
@@ -478,6 +479,7 @@ export class DustVolume {
     u[25] = enabled && (vol[15] ?? 0) > 0 ? 1 : 0;
     u[26] = 1;
     u[27] = 0;
+    u.set(localCavity(kpcPerUnit, ism.localIsm ?? 0), 28);
     this.enabled = u[25] === 1;
     queue.writeBuffer(this.clipBuf!, 0, u);
   }
