@@ -240,18 +240,36 @@ fn display_primaries(rgb: vec3f, p3: bool) -> vec3f {
 // reference white is the SDR endpoint, with no second tone curve.
 fn survey_output(c_lin: vec3f, q: f32, p3: bool) -> vec3f {
   let y = dot(c_lin,vec3f(0.212639006,0.715168679,0.072192315));
-  if (y<=0.0) { return vec3f(0); }
   var mapped = y;
   if (q>0.0) { mapped = asinh(q*y)/asinh(q); }
-  if (mapped>=1.0) { return vec3f(1); }
-  let delta = (display_primaries(c_lin,p3)-vec3f(y))*(mapped/y);
-  let excess = max(delta.r,max(delta.g,delta.b));
-  var chroma = 1.0;
   // Reserve headroom for colour in a stretched survey. Leave the
   // published replay transfer function unchanged.
-  let white = select(1.,.98,u_cam_opt.exposure.w>.5);
-  if (excess>white-mapped) { chroma = (white-mapped)/excess; }
+  return tone_output(c_lin,y,mapped,select(1.,.98,u_cam_opt.exposure.w>.5),p3);
+}
+
+// Map luminance through a tone curve and carry the scene's colour ratios
+// unchanged: chroma scales with the tone, and is reduced only by what a
+// pixel needs to stay inside the display gamut at constant luminance.
+// So reddening keeps its full chroma until a highlight nears white, and
+// colour never depends on exposure.
+fn tone_output(c_lin: vec3f, y: f32, mapped: f32, white: f32, p3: bool) -> vec3f {
+  if (y<=0.0) { return vec3f(0); }
+  if (mapped>=1.0) { return vec3f(1); }
+  let delta = (display_primaries(c_lin,p3)-vec3f(y))*(mapped/y);
+  let high = max(delta.r,max(delta.g,delta.b));
+  let low = -min(delta.r,min(delta.g,delta.b));
+  var chroma = 1.0;
+  if (high>white-mapped) { chroma = (white-mapped)/high; }
+  if (low>mapped) { chroma = min(chroma,mapped/low); }
   return srgb_encode(saturate(vec3f(mapped)+delta*chroma));
+}
+
+// The ACES 2 tone scale (SDR, 100 nit) on luminance, as aces_output
+// evaluates it for a neutral input.
+fn aces_tonescale(y: f32) -> f32 {
+  let v = 0.793700572*max(y,0.0);
+  let f = 1.04710376*pow(v/(v+0.730092137),1.15);
+  return min(1.0,f*f/(f+0.04));
 }
 
 // The input is already integrated over the render pixel.
@@ -268,19 +286,18 @@ fn display_tonemap(c_lin: vec3f, p: vec2f) -> vec4f {
     let y = dot(c_lin,vec3f(0.212639,0.715169,0.072192));
     return vec4f(space_camera_output(c_lin*highlight_scale(p,y),true,p3),1);
   }
-  // The Ideal camera renders like a camera: the ACES 2 output transform,
-  // whose toe and mid-tone contrast put empty sky near black and whose
-  // shoulder holds stars and the bulge.
+  // The Ideal camera renders like a camera: the ACES 2 tone scale, whose
+  // toe and mid-tone contrast put empty sky near black and whose shoulder
+  // holds stars and the bulge.
   if (u_cam_opt.opt0.w>0.5) {
     if (u_cam_opt.opt2.w>0.5) {
       return vec4f(hdr_output(c_lin,p3,u_cam_opt.opt2.w>1.5),1);
     }
-    var colour = aces_output(c_lin,p3);
-    if (u_cam_opt.exposure.w>0. && u_cam_opt.exposure.z>=0.) {
-      let peak = max(colour.r,max(colour.g,colour.b));
-      if (peak>.9) { colour *= (.9+.095*(1.-exp((.9 - peak)/.095)))/peak; }
-    }
-    return vec4f(colour,1);
+    // ACES 2's tone scale on luminance with the scene's colour ratios.
+    // Its JMh path to white desaturated the reddened disc (ln R/B gain
+    // 0.72 in the brightest third at i60); this keeps it near 1.
+    let y = dot(c_lin,vec3f(0.212639006,0.715168679,0.072192315));
+    return vec4f(tone_output(c_lin,y,aces_tonescale(y),.98,p3),1);
   }
   return vec4f(survey_output(c_lin,obs.reserved0.w,p3),1);
 }
