@@ -17,6 +17,7 @@ type Kernel = Exclude<keyof typeof bindings,'scan'>;
 
 export class FilmPass {
   private pipelines: Map<Kernel,GPUComputePipeline>;
+  private module: GPUShaderModule;
   private display: GPURenderPipeline;
   private parameters: GPUBuffer;
   readonly meter: GPUBuffer;
@@ -43,6 +44,7 @@ export class FilmPass {
     this.rows = allocate();
     this.transport=new HalationPass(device);
     const programs=FilmPass.prepare(device,format);
+    this.module=programs.module;
     this.pipelines=programs.compute;
     this.display=programs.display;
   }
@@ -61,9 +63,11 @@ export class FilmPass {
       HalationPass.prepare(device);
       const module=device.createShaderModule({code:source,label:'Film camera'});
       const compute=new Map<Kernel,GPUComputePipeline>();
-      for (const entryPoint of Object.keys(bindings)) {
-        if (entryPoint!=='scan') compute.set(entryPoint as Kernel,
-          device.createComputePipeline({layout:'auto',compute:{module,entryPoint}}));
+      // Compile the common path up front. Integral transfer and drift
+      // pipelines are shared too, but only needed on their first use.
+      for (const entryPoint of ['meter','prefix_rows','project','veil_x','veil_y',
+                                'lens_x','lens_y','negative'] as const) {
+        compute.set(entryPoint,device.createComputePipeline({layout:'auto',compute:{module,entryPoint}}));
       }
       camera={module,compute,scans:new Map()};
       this.cache.set(device,camera);
@@ -77,7 +81,7 @@ export class FilmPass {
       });
       scans.set(format,display);
     }
-    return {compute,display};
+    return {module,compute,display};
   }
 
   private lastMeterTime = 0;
@@ -136,7 +140,11 @@ export class FilmPass {
     };
     const pass = enc.beginComputePass();
     const run = (name: Kernel, input: GPUBuffer, output?: GPUBuffer) => {
-      const pipe = this.pipelines.get(name)!;
+      let pipe = this.pipelines.get(name);
+      if (!pipe) {
+        pipe = this.device.createComputePipeline({layout:'auto',compute:{module:this.module,entryPoint:name}});
+        this.pipelines.set(name,pipe);
+      }
       pass.setPipeline(pipe);
       pass.setBindGroup(0,group(name,pipe,input,output));
       if (name === 'meter') pass.dispatchWorkgroups(1);
