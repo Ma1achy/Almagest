@@ -3,7 +3,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import fieldWgsl from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import densityWgsl from '../../src/shaders/photometric/dust-density.wgsl?raw';
 import { defaultDustFieldParams, dustFieldUniform, type TileSampler } from '../../src/photometric/physics/dust/field';
-import { dustDensity, dustFieldBand, GAIN_MAX, mapColumn, dustGain, dustS2Band, dustSmooth, FIELD_VARIANCE, gasEmission } from '../../src/photometric/physics/dust/density';
+import { dustClumped, dustDensity, dustFieldBand, dustPhases, GAIN_MAX, mapColumn, dustGain, dustS2Band, dustSmooth, FIELD_VARIANCE, gasEmission } from '../../src/photometric/physics/dust/density';
 import { buildGasMaps, GAS_MAP_PHI, GAS_MAP_R, GAS_PARAM_VEC4, type GasMaps } from '../../src/photometric/physics/dust/gas-maps';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { findScenario } from '../../src/photometric/presets';
@@ -25,7 +25,7 @@ function synthetic(): GasMaps {
     const o = 4 * (i * GAS_MAP_PHI + j), a = 2 * Math.PI * j / GAS_MAP_PHI;
     const arm = Math.exp(-8 * (1 - Math.cos(2 * a - .02 * i)));
     map.set([.4 * arm, .2 + .3 * arm, .3, .02], o);
-    aux.set([.001 * Math.sin(a), 1e3 * arm, 1e-3 * (1 + arm), 0], o);
+    aux.set([.001 * Math.sin(a), 1e3 * arm, 1e-3 * (1 + arm), .6 * arm], o);
   }
   const params = new Float32Array(4 * GAS_PARAM_VEC4);
   params.set([.01, Math.log(300), GAS_MAP_R, GAS_MAP_PHI, .6, .1, .02, .03, .1, .05, .01, 1, .05, .4, .1, .5]);
@@ -73,12 +73,16 @@ describe('dust density function', () => {
       result[10u * i + 4u] = e.x; result[10u * i + 5u] = e.y; result[10u * i + 6u] = e.z; result[10u * i + 7u] = e.w;
       result[10u * i + 8u] = dust_field_band(p.xyz, p.w, 4.0 * p.w + 0.002);
       result[10u * i + 9u] = dust_s2_band(p.xyz, p.w, 4.0 * p.w + 0.002);
-    }`, 10 * n);
+      let c = dust_clumped(p.xyz, p.w);
+      result[10u * ${n}u + 3u * i] = c.x; result[10u * ${n}u + 3u * i + 1u] = c.y; result[10u * ${n}u + 3u * i + 2u] = c.z;
+    }`, 13 * n);
     for (const [i, p] of POINTS.entries()) {
       const w = [p[0], p[1], p[2]] as const;
       const d = dustDensity(m, fp, tile, w, p[3]), e = gasEmission(m, fp, tile, w, p[3]);
       const g = dustGain(m, fp, w);
       const cpu = [dustSmooth(m, w), ...d, ...e, dustFieldBand(fp, tile, w, g, p[3], 4 * p[3] + .002), dustS2Band(fp, w, g, p[3], 4 * p[3] + .002)];
+      const cl = dustClumped(m, fp, tile, w, p[3]);
+      for (const [k, v] of cl.entries()) expect(Math.abs(out[10 * n + 3 * i + k]! - v), `point ${i} clumped ${k}`).toBeLessThanOrEqual(2e-4 * Math.abs(v) + 1e-9);
       for (const [k, v] of cpu.entries()) {
         // f32 against f64: relative 2e-4.
         expect(Math.abs(out[10 * i + k]! - v), `point ${i} term ${k}`).toBeLessThanOrEqual(2e-4 * Math.abs(v) + 1e-9);
@@ -116,13 +120,17 @@ describe('gas maps', () => {
       let map = 0, mesh = 0;
       for (let j = 0; j < GAS_MAP_PHI; j++) {
         const o = 4 * (i * GAS_MAP_PHI + j);
-        map += maps.map[o]! + maps.map[o + 1]! + maps.map[o + 2]! + maps.map[o + 3]!;
+        map += maps.map[o]! + maps.map[o + 1]! + maps.map[o + 2]! + maps.map[o + 3]! + maps.aux[o + 3]!;
       }
       for (let j = 0; j < 64; j++) mesh += gas.tauFaceOn(r, 2 * Math.PI * (j + .5) / 64);
       expect(map / GAS_MAP_PHI / (mesh / 64)).toBeCloseTo(1, 1);
       // Vertical integral of rho_smooth through the disc equals the map column.
       const x = r / k, phi = 1.1;
-      const at = (z: number) => dustSmooth(maps, [x * Math.cos(phi), x * Math.sin(phi), z]);
+      // Diffuse plus clumped dust.
+      const at = (z: number) => {
+        const w = [x * Math.cos(phi), x * Math.sin(phi), z] as const;
+        return dustSmooth(maps, w) + dustPhases(maps, w).clumped;
+      };
       let column = 0;
       const dz = .2 / 1000 / k, n = 40000;
       for (let s = -n; s <= n; s++) column += at(s * dz) * dz;

@@ -1,7 +1,8 @@
 // The dust density function: rho_dust(world; footprint), the one source of
 // dust for every renderer. CPU twin of dust-density.wgsl (keep both in step).
 //
-//   rho_smooth   = sum_phase map_p(R, phi) * vertical_p(z - z0) * bubble
+//   rho_smooth   = sum_phase map_p(R, phi) * vertical_p(z - z0) * bubble  (diffuse dust)
+//   clumped      = molecular cloud dust, its own mean, residual and s2 (dustClumped)
 //   rho_residual = rho_smooth * (F - 1)
 //   s2           = log-density variance the footprint leaves unresolved
 //   gas emission   H-alpha of star formation and diffuse ionised gas, and
@@ -67,18 +68,19 @@ export function dustPhases(m: GasMaps, world: readonly [number, number, number])
   const thin = gauss(0) * edge, ha = bilinear(m, m.aux, u, v, 1);
   return {
     rho, variance,
+    clumped: bilinear(m, m.aux, u, v, 3) * gauss(0) * b,
     hii: ha * (1 - dig) * thin,
     dig: ha * dig * edge * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
     young: bilinear(m, m.aux, u, v, 2) * thin,
   };
 }
 
-/** Face-on tau_V of all phases at a point of the plane (no bubble). */
+/** Face-on tau_V of all dust, diffuse and clumped, at a point of the plane (no bubble). */
 export function mapColumn(m: GasMaps, x: number, y: number) {
   const q = m.params, u = Math.log(Math.max(Math.hypot(x, y), 1e-9) / q[0]!) / q[1]!;
   const turns = (Math.atan2(y, x) - row(m, u, 0)[3]!) / (2 * Math.PI), v = turns - Math.floor(turns);
   const edge = Math.min(1, Math.max(0, (1 - u) * m.params[2]!));
-  return [0, 1, 2, 3].reduce((s, c) => s + bilinear(m, m.map, u, v, c), 0) * edge;
+  return ([0, 1, 2, 3].reduce((s, c) => s + bilinear(m, m.map, u, v, c), 0) + bilinear(m, m.aux, u, v, 3)) * edge;
 }
 
 /** Local Bubble multiplier: empty inside, full beyond the shell. */
@@ -168,6 +170,23 @@ export function dustDensity(m: GasMaps, p: DustFieldParams, tile: TileSampler, w
   const gain = dustGain(m, p, world);
   const f = dustFieldBand(p, tile, world, gain, footprint, Infinity, shear);
   return [smooth, smooth * (f - 1), dustS2Band(p, world, gain, 0, footprint, shear)];
+}
+
+/**
+ * Clumped molecular dust: [mean, resolved residual, s2] for a footprint.
+ * Its log variance is ln(1 + b^2 M^2) of the molecular gas; the octaves
+ * resolved at the footprint carry what the tile can (gain up to
+ * GAIN_MAX), and s2 is everything finer plus the excess the tile cannot
+ * carry, which the march's clumping closure applies.
+ */
+export function dustClumped(m: GasMaps, p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number],
+  footprint: number, shear?: ShearFn): [number, number, number] {
+  const e = dustPhases(m, world);
+  if (!(e.clumped > 0)) return [0, 0, 0];
+  const want = e.variance[0]!, gain = Math.min(GAIN_MAX, Math.sqrt(want / FIELD_VARIANCE)) * p.strength;
+  const f = dustFieldBand(p, tile, world, gain, footprint, Infinity, shear);
+  const excess = Math.max(0, want - gain * gain * FIELD_VARIANCE);
+  return [e.clumped, e.clumped * (f - 1), dustS2Band(p, world, gain, 0, footprint, shear) + excess];
 }
 
 /**

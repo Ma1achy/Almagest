@@ -3,7 +3,8 @@
 // #import ./dust-field.wgsl
 //
 //   dust_smooth(world)                  rho_smooth, tau_V per scene unit
-//   dust_density(world, footprint)      (rho_smooth, rho_residual, s2)
+//   dust_density(world, footprint)      (rho_smooth, rho_residual, s2): diffuse dust
+//   dust_clumped(world, footprint)      (mean, residual, s2): clumped molecular dust
 //   dust_gain(world)                    the octaves' Mach gain at a point
 //   dust_field_band(world, fine, coarse)  product of the octaves resolved at
 //                                       `fine` but not at `coarse` (unit mean;
@@ -28,7 +29,8 @@
 //   fn gas_aux(i: vec2i) -> vec4f   same grid: x mid-plane z (scene units),
 //                                   y face-on H-alpha of star formation
 //                                   (erg/s per scene unit^2), z young-star
-//                                   weight (unit integral, per scene unit^2)
+//                                   weight (unit integral, per scene unit^2),
+//                                   w clumped molecular tau_V (face-on)
 // Bilinear filtering is done here (textureLoad), so the CPU twin matches.
 
 const GAS_TABLE: i32 = 64;
@@ -99,6 +101,7 @@ struct DustPhases {
   hii: f32,         // H-alpha of H II regions, erg/s per scene unit^3
   dig: f32,         // H-alpha of diffuse ionised gas
   young: f32,       // young-star weight per scene unit^3
+  clumped: f32,     // clumped molecular dust, tau_V per scene unit (mean)
 }
 
 fn dust_phases(p: vec3f) -> DustPhases {
@@ -124,6 +127,7 @@ fn dust_phases(p: vec3f) -> DustPhases {
   res.hii = aux.y * (1.0 - u_gas.misc.w) * g.x * edge;
   res.dig = aux.y * u_gas.misc.w * edge * exp(-abs(dz) / hd) / (2.0 * hd);
   res.young = aux.z * g.x * edge;
+  res.clumped = aux.w * g.x * b;
   return res;
 }
 
@@ -206,6 +210,19 @@ fn dust_density(world: vec3f, footprint: f32) -> vec3f {
   let gain = dust_gain_of(ph);
   let f = dust_field_band_g(world, gain, footprint, DUST_BAND_TOP);
   return vec3f(rho_s, rho_s * (f - 1.0), dust_s2_band_g(world, gain, 0.0, footprint));
+}
+
+// Clumped molecular dust: (mean, resolved residual, s2). Its log variance
+// is the molecular ln(1 + b^2 M^2); s2 holds the octaves below the
+// footprint plus the excess the tile cannot carry (closure applies it).
+fn dust_clumped(world: vec3f, footprint: f32) -> vec3f {
+  let ph = dust_phases(world);
+  if (ph.clumped <= 0.0) { return vec3f(0.0); }
+  let want = ph.variance.x;
+  let gain = min(DUST_GAIN_MAX, sqrt(want / DUST_FIELD_VARIANCE)) * u_dust_field.shape.x;
+  let f = dust_field_band_g(world, gain, footprint, DUST_BAND_TOP);
+  let excess = max(0.0, want - gain * gain * DUST_FIELD_VARIANCE);
+  return vec3f(ph.clumped, ph.clumped * (f - 1.0), dust_s2_band_g(world, gain, 0.0, footprint) + excess);
 }
 
 fn gas_emission(world: vec3f, footprint: f32) -> vec4f {

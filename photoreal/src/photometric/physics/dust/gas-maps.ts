@@ -22,9 +22,9 @@ export const GAS_PHASES = ['H2', 'HIcold', 'HIwarm', 'lifted'] as const;
 export interface GasMaps {
   /** GAS_PARAM_VEC4 vec4s (see dust-density.wgsl GasMapParams). */
   params: Float32Array;
-  /** rgba per texel, row-major [r][phi - arm phase(r)]: face-on tau_V of H2, cold HI, warm HI, lifted. */
+  /** rgba per texel, row-major [r][phi - arm phase(r)]: face-on tau_V of diffuse H2, cold HI, warm HI, lifted. */
   map: Float32Array;
-  /** rgba per texel: r mid-plane z (scene units), g face-on H-alpha of star formation (erg/s per scene unit^2), b young-star weight (unit integral, per scene unit^2), a reserved. */
+  /** rgba per texel: r mid-plane z (scene units), g face-on H-alpha of star formation (erg/s per scene unit^2), b young-star weight (unit integral, per scene unit^2), a clumped molecular tau_V (face-on). */
   aux: Float32Array;
   rMin: number;
   lnSpan: number;
@@ -99,7 +99,11 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     for (let j = 0; j < nPhi; j++) {
       const o = 4 * (i * nPhi + j);
       const sHI = w.HI[j]! * hi, sH2 = w.H2[j]! * h2;
-      map[o] = kd * (1 - ep) * sH2 * t.mH2;
+      // Molecular dust: the diffuse molecular disc (Pety+2013) stays in the
+      // smooth map; the rest is the clumped component (clouds), in aux.w.
+      const h2Dust = kd * (1 - ep) * sH2 * t.mH2;
+      map[o] = p.diffuseH2 * h2Dust;
+      aux[o + 3] = (1 - p.diffuseH2) * h2Dust;
       // Cold and warm HI from the local pressure (gas-field.ts coldFraction);
       // the warm phase at its depleted dust-to-gas ratio.
       const cold = w.cold[j]!;
