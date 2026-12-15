@@ -1,0 +1,256 @@
+{
+ "stocks": {},
+ "existing": {
+  "instant": {
+   "label": "SX-70 Color (2020 proxy)",
+   "maker": "Polaroid B.V.",
+   "era": [
+    2020,
+    null
+   ],
+   "format": "SX-70",
+   "type": "integral",
+   "frame": "white",
+   "cameras": [
+    "sx70"
+   ],
+   "instant": {
+    "delayS": 0,
+    "tauS": [
+     190,
+     165,
+     145
+    ],
+    "clearDelayS": 0,
+    "clearS": 155,
+    "capS": 900,
+    "activation": 38000,
+    "tempYield": [
+     -0.01375,
+     0,
+     0.01375
+    ],
+    "opacifier": [
+     0.015,
+     0.055,
+     0.067
+    ],
+    "white": [
+     0.85,
+     0.85,
+     0.85
+    ],
+    "flare": 0.004,
+    "trap": {
+     "um": 3000,
+     "loss": 0.065
+    }
+   },
+   "source": "Kinetics, casts and opacifier unchanged from the original illustrative parameters.ts model (190/165/145 s, clear 155 s, .11 yield per 8 C, teal opacifier, .85 white, .004 flare, 6.5% fluid-trap loss over 3 mm)."
+  },
+  "time_zero": {
+   "maker": "Polaroid",
+   "era": [
+    1979,
+    2006
+   ],
+   "format": "SX-70",
+   "type": "integral",
+   "frame": "white",
+   "cameras": [
+    "sx70"
+   ],
+   "instant": {
+    "delayS": 8,
+    "tauS": [
+     31,
+     28,
+     25
+    ],
+    "clearDelayS": 8,
+    "clearS": 15,
+    "capS": 300,
+    "activation": 38000,
+    "tempYield": [
+     0,
+     0,
+     0
+    ],
+    "opacifier": [
+     0.015,
+     0.055,
+     0.067
+    ],
+    "white": [
+     0.85,
+     0.85,
+     0.85
+    ],
+    "flare": 0.004,
+    "crosstalk": [
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0,
+      -0.18,
+      1
+     ]
+    ],
+    "trap": {
+     "um": 3000,
+     "loss": 0.065
+    }
+   },
+   "source": "Former time_zero branch of transfer() and its Instax side-absorption shader branch, moved to data unchanged."
+  },
+  "sx70_bw": {
+   "maker": "Polaroid B.V.",
+   "era": [
+    2017,
+    null
+   ],
+   "format": "SX-70",
+   "type": "integral",
+   "frame": "white",
+   "cameras": [
+    "sx70"
+   ],
+   "instant": {
+    "delayS": 0,
+    "tauS": [
+     100,
+     100,
+     100
+    ],
+    "clearDelayS": 0,
+    "clearS": 60,
+    "capS": 600,
+    "activation": 38000,
+    "tempYield": [
+     0,
+     0,
+     0
+    ],
+    "opacifier": [
+     0.015,
+     0.055,
+     0.067
+    ],
+    "white": [
+     0.85,
+     0.85,
+     0.85
+    ],
+    "flare": 0.004,
+    "trap": {
+     "um": 3000,
+     "loss": 0.065
+    }
+   },
+   "source": "Former sx70_bw branch of transfer() moved to data unchanged."
+  },
+  "instax_mini": {
+   "maker": "Fujifilm",
+   "era": [
+    1998,
+    null
+   ],
+   "format": "Instax Mini",
+   "type": "integral",
+   "frame": "white",
+   "cameras": [
+    "instax_mini12",
+    "lomo_instant"
+   ],
+   "instant": {
+    "delayS": 5,
+    "tauS": [
+     40,
+     35,
+     30
+    ],
+    "clearDelayS": 3,
+    "clearS": 25,
+    "capS": 600,
+    "activation": 38000,
+    "tempYield": [
+     -0.01375,
+     0,
+     0.01375
+    ],
+    "opacifier": [
+     0.03,
+     0.04,
+     0.05
+    ],
+    "white": [
+     0.85,
+     0.85,
+     0.85
+    ],
+    "flare": 0.004,
+    "trap": {
+     "um": 2000,
+     "loss": 0.04
+    },
+    "opacifierOD": 7
+   },
+   "source": "Picker metadata and provisional dye-release kinetics: visible after about 10 s, near full at 90 s, final after 5 min (Fujifilm datasheet development note)."
+  },
+  "instax_wide": {
+   "maker": "Fujifilm",
+   "era": [
+    1999,
+    null
+   ],
+   "format": "Instax Wide",
+   "type": "integral",
+   "frame": "white",
+   "cameras": [
+    "instax_wide300"
+   ],
+   "instant": {
+    "delayS": 5,
+    "tauS": [
+     40,
+     35,
+     30
+    ],
+    "clearDelayS": 3,
+    "clearS": 25,
+    "capS": 600,
+    "activation": 38000,
+    "tempYield": [
+     -0.01375,
+     0,
+     0.01375
+    ],
+    "opacifier": [
+     0.03,
+     0.04,
+     0.05
+    ],
+    "white": [
+     0.85,
+     0.85,
+     0.85
+    ],
+    "flare": 0.004,
+    "trap": {
+     "um": 2000,
+     "loss": 0.04
+    },
+    "opacifierOD": 7
+   },
+   "source": "Picker metadata and provisional dye-release kinetics: visible after about 10 s, near full at 90 s, final after 5 min (Fujifilm datasheet development note)."
+  }
+ }
+}

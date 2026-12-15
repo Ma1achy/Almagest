@@ -490,17 +490,8 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   }
   let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f));
   var density = develop(doseIndex(e,failure,stops),p);
-  if (cfg[10].x>0.0) {
-    // A small spread gradient at the fluid trap changes local transfer.
-    let edge = max(abs(um(p).x),abs(um(p).y));
-    let transfer = 1.0-0.065*smoothstep(36500.0,39500.0,edge);
-    density *= cfg[13].rgb*transfer;
-    if (cfg[465].x>0.0) {
-      // Estimate reduction from Instax M side absorption at 450 nm
-      // (~.36 relative to green). Preserve support and yellow density.
-      density.b -= min(max(0.0,density.b-.22*cfg[13].b),.18*max(0.0,density.g-.22*cfg[13].g));
-    }
-  }
+  // Transfer fractions. Spread, trap and dye chemistry follow in instant.wgsl.
+  if (cfg[10].x>0.0) { density *= cfg[13].rgb; }
   // Preserve the returned red illuminance in the unused density alpha
   // for radiometric tests, before reciprocity, grain and H&D.
   let returnedLux = returnRed*0.78539816*cfg[1].w/(f*f);
@@ -580,7 +571,7 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let light = max(vec3f(1e-5),signal+z*select(cfg[12].w,inverseSqrt(max(1.,exposure.w)),exposure.w>1.)*sqrt(signal*100000.0+900.0)/100000.0);
   var rgb = light;
   if (reflection) {
-    rgb = mix(0.85*light+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
+    rgb = light; // print white, flare and opacifier: instant.wgsl
   } else if (!slide) {
     let measured = (log(max(clear,vec3f(1e-37)))-log(light))*0.43429448;
     let net = mix(vec3f(dot(measured,vec3f(1.0/3.0))),measured,cfg[787].z);

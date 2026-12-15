@@ -22,29 +22,34 @@ export interface FilmFrame {
   frame: number;
   temperatureC?: number;
   developmentMin?: number;
+  /** Light-leak strength multiplier on the body's data; 0 = sealed. */
+  leak?: number;
+  /** Leak geometry family override (film/instant.ts leakFamilies). */
+  leakStyle?: string;
+  /** Years past expiry of an instant pack. */
+  ageYears?: number;
+  /** Pod-spread artefact strength multiplier; 0 = perfect spread. */
+  spread?: number;
 }
 
-// Illustrative diffusion-transfer kinetics. The published time window
-// constrains maturity, not the individual rate constants or colour shift.
+// Diffusion-transfer kinetics from the stock's chemistry data. Arrhenius
+// rate (activation J/mol) scales elapsed time. Each dye (or the silver)
+// reaches the receiver after a delay with its own time constant, and the
+// reaction stops at capS effective seconds when the timing layer drops pH.
+// Temperature changes the final yield per channel (tempYield per °C).
+// The opacifier clears after its own delay; drift is the slow post-
+// development shift in the print. Returns [c,m,y transfer, opacity].
 export function transfer(temperatureC: number, minutes: number, id: FilmId = 'instant') {
-  const relativeRate = Math.exp(38000 / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
-  const time = Math.min(900, minutes*60) * relativeRate;
-  // Time-Zero: separate receiver clearing from diffusion and shutdown.
-  // Layer times estimated from diffusion distance order. Match
-  // first visibility (~10 s), strong colour (60 s), and completion (5 min).
-  if (id === 'time_zero') {
-    const elapsed = Math.max(0,Math.min(300,time)-8);
-    const [c,m,y] = [31,28,25].map(tau=>-Math.expm1(-elapsed/tau));
-    return [c!,m!,y!,Math.exp(-elapsed/15)];
-  }
-  if (id === 'sx70_bw') {
-    const silver = -Math.expm1(-Math.min(time,600)/100);
-    return [silver,silver,silver,Math.exp(-time/60)];
-  }
-  const shift = (temperatureC-21)/8;
-  const fractions = [190,165,145].map((tau,c) =>
-    -Math.expm1(-time/tau) * (1 + (c-1)*.11*shift));
-  return [...fractions,Math.exp(-time/155)];
+  const k = filmDevice(id).stock.instant;
+  if (!k) throw Error('Not an instant medium');
+  const relativeRate = Math.exp(k.activation / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
+  const real = Math.max(0, minutes*60);
+  const time = Math.min(k.capS, real * relativeRate);
+  const settle = k.drift ? -Math.expm1(-real*relativeRate/(k.driftS ?? 3600)) : 0;
+  const fractions = k.tauS.map((tau,c) => -Math.expm1(-Math.max(0,time-k.delayS)/tau) *
+    (1 + k.tempYield[c]!*(temperatureC-21)) * (1 + (k.drift?.[c] ?? 0)*settle));
+  const opacity = k.clearS > 0 ? Math.exp(-Math.max(0,time-k.clearDelayS)/k.clearS) : 0;
+  return [...fractions, opacity];
 }
 
 // Fit to a windowed 35 mm 400T scan (freefilmgrain.org/grain/35mm-400t,
@@ -191,7 +196,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     }
     correction = 10**high*p.iso/(Math.PI/4*body.k!);
   }
-  put(465,Number(frame.id==='time_zero'),correction);
+  put(465,0,correction);
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
   if (!reflection && !mono) configureReader(data,stock,frame.id==='cinestill_print');
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
