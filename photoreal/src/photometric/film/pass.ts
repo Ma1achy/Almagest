@@ -12,7 +12,7 @@ const bindings = {
   meter: [0,1,3], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
   veil_x: [0,1,2,3], veil_y: [0,1,2,3],
   scatter_x: [0,1,2,3], scatter_y: [0,1,2,3],
-  lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
+  lens_x: [0,1,2,3], lens_y: [0,1,2,3], grain_field: [0,5,8], negative: [0,1,2,3,4,5,8],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1,3],
   // In-place stages in their own modules: leak.wgsl and instant.wgsl.
@@ -30,6 +30,12 @@ export class FilmPass {
   readonly density: GPUBuffer;
   readonly scratch: GPUBuffer;
   private grain: GPUBuffer;
+  private fieldNoise: GPUBuffer;
+  private grainParams?: Float32Array;
+  private lastFrame?: FilmFrame;
+  private params!: Float32Array<ArrayBuffer>;
+  private print!: Float32Array<ArrayBuffer>;
+  private groups = new Map<string, GPUBindGroup>();
   private rows: GPUBuffer;
   private instant: GPUBuffer;
   private ambient: GPUBuffer;
@@ -49,6 +55,7 @@ export class FilmPass {
     this.density = allocate();
     this.scratch = allocate();
     this.rows = allocate();
+    this.fieldNoise = allocate();
     this.instant = allocate(4*4*24);
     this.ambient = allocate(16);
     const module = device.createShaderModule({code:source,label:'Film camera'});
@@ -97,27 +104,47 @@ export class FilmPass {
 
   destroy() {
     for (const buffer of [this.parameters,this.meter,this.density,this.scratch,this.rows,this.grain,
-      this.instant,this.ambient]) buffer.destroy();
+      this.instant,this.ambient,this.fieldNoise]) buffer.destroy();
   }
 
   encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame) {
-    const params = filmParameters(frame,this.width,this.height);
+    const last = this.lastFrame;
+    // FilmFrame contains only scalar values. Snapshot it since callers can
+    // mutate the same object, including dropping optional overrides.
+    const same = last && Object.keys(last).length===Object.keys(frame).length &&
+      (Object.keys(frame) as (keyof FilmFrame)[]).every(k=>Object.is(last[k],frame[k]));
+    if (!same) {
+      const params = filmParameters(frame,this.width,this.height);
+      this.print = instantParameters(frame);
+      this.params = params;
+      this.lastFrame = {...frame};
+    }
+    const {params,print} = this;
     const now=performance.now();
     params[470*4+1]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
       -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
     this.lastTracking=frame.tracking;
     this.lastStock=frame.automatic ? frame.id : undefined;
     this.lastMeterTime=now;
-    this.device.queue.writeBuffer(this.parameters,0,params);
-    const print = instantParameters(frame);
-    this.device.queue.writeBuffer(this.instant,0,print);
+    if (!same) {
+      this.device.queue.writeBuffer(this.parameters,0,params);
+      this.device.queue.writeBuffer(this.instant,0,print);
+    } else if (frame.automatic) {
+      const i = 470*4+1;
+      this.device.queue.writeBuffer(this.parameters,i*4,params.subarray(i,i+1));
+    }
     const a = this.density, b = this.scratch;
     enc.copyTextureToBuffer({texture:scene},{buffer:a,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
-      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient];
-      return this.device.createBindGroup({layout:pipe.getBindGroupLayout(0),
+      const key = name==='scan' && input===b ? 'scan-print' : name;
+      const cached = this.groups.get(key);
+      if (cached) return cached;
+      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise];
+      const created = this.device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:bindings[name].map(binding => ({binding,resource:{buffer:resources[binding]!}}))});
+      this.groups.set(key,created);
+      return created;
     };
     const pass = enc.beginComputePass();
     const run = (name: Kernel, input: GPUBuffer, output?: GPUBuffer) => {
@@ -145,6 +172,14 @@ export class FilmPass {
     if (print[0]) {
       run('leak_ambient',b,b);
       run('leak',b,b);
+    }
+    // Width and height are immutable. Only pitch, exposure seed, radius
+    // and the radial weights affect this field, even across stock changes.
+    const prev = this.grainParams;
+    if (!prev || (prev!==params && (prev[2]!==params[2] || prev[39]!==params[39] ||
+        prev[787*4]!==params[787*4] || params.subarray(788*4,985*4).some((v,i)=>v!==prev[788*4+i])))) {
+      run('grain_field',a);
+      this.grainParams = params;
     }
     run('negative',b,a);
     if (print[7]) run('spread',a,a);

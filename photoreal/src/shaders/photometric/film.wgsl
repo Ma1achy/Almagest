@@ -406,19 +406,50 @@ fn doseIndex(e: vec3f, failure: vec3f, stops: f32) -> vec3f {
   let index = clamp((logH*0.30103+5.)*32.,vec3f(0),vec3f(256));
   return select(index,vec3f(0),min(e,failure)<=vec3f(0));
 }
-fn develop(x: vec3f,p: vec2i) -> vec3f {
-  var d = vec3f(0);
+// Grain coordinates extend beyond the film gate. Hash the halo too,
+// without clamping at the tile boundary. Keep the original tap order.
+@group(0) @binding(8) var<storage,read_write> fieldNoise: array<vec4f>;
+var<workgroup> grainTile: array<vec3f,1024>;
+
+fn whiteNoise(p: vec2i) -> vec3f {
+  let key = vec3u(bitcast<vec2u>(vec2i(floor(um(p)))),u32(cfg[9].w));
+  let z = (hash(hash(key)+key.yzx) & vec3u(4095))+vec3u(129);
+  return vec3f(grains[z.x].x,grains[z.y].x,grains[z.z].x);
+}
+
+@compute @workgroup_size(8,8)
+fn grain_field(@builtin(global_invocation_id) gid: vec3u,
+               @builtin(local_invocation_id) lid: vec3u) {
+  let p = vec2i(gid.xy);
+  let local = vec2i(lid.xy);
   let radius = i32(cfg[787].x);
+  let side = 8+2*radius;
+  if (side<=32) {
+    for (var i=local.y*8+local.x; i<side*side; i+=64) {
+      grainTile[i] = whiteNoise(p-local+vec2i(i%side,i/side)-radius);
+    }
+  }
+  workgroupBarrier();
+  if (any(p>=size())) { return; }
   var noise = vec3f(0);
   for (var y= -radius;y<=radius;y++) {
     for (var x= -radius;x<=radius;x++) {
       let r2 = x*x+y*y;
       if (r2>radius*radius) { continue; }
-      let key = vec3u(bitcast<vec2u>(vec2i(floor(um(p+vec2i(x,y))))),u32(cfg[9].w));
-      let z = (hash(hash(key)+key.yzx) & vec3u(4095))+vec3u(129);
-      noise += cfg[788+r2].x*vec3f(grains[z.x].x,grains[z.y].x,grains[z.z].x);
+      if (side<=32) {
+        let q = local+vec2i(x,y)+radius;
+        noise += cfg[788+r2].x*grainTile[q.y*side+q.x];
+      } else {
+        noise += cfg[788+r2].x*whiteNoise(p+vec2i(x,y));
+      }
     }
   }
+  fieldNoise[idx(p)] = vec4f(noise,0);
+}
+
+fn develop(x: vec3f,p: vec2i) -> vec3f {
+  var d = vec3f(0);
+  let noise = fieldNoise[idx(p)].rgb;
   for (var k=0; k<3; k++) {
     var xk = x[k];
     // Interimage (DIR) term, as a shift of this layer's effective log
