@@ -79,7 +79,7 @@ it('draws leaks and pod spread deterministically per exposure seed', () => {
   expect(grey[0]).toBeCloseTo(grey[2]!,6);
   // Ejection fog is attenuated by the opacifier: weaker opacifier, more fog.
   const fog = (id: FilmId) => instantParameters(frame(id))[9]!;
-  expect(fog('impossible_px70_color_ff')).toBeGreaterThan(100*fog('polaroid_600'));
+  expect(fog('impossible_px70_color_ff')).toBeGreaterThan(10*fog('polaroid_600'));
   // Aging dries the reagent: a later front, faded dyes.
   const old = instantParameters(frame('polaroid_600',{ageYears:10}));
   expect(old[36]!).toBeGreaterThan(instantParameters(frame('polaroid_600'))[36]!);

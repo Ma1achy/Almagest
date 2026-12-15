@@ -33,7 +33,7 @@ REFS = {
     'polaroid_bv_color_600': ['polaroid_bv_color_600', 'polaroid_bv_color_gen2'],
     'polaroid_bv_color_itype': ['polaroid_bv_color_600', 'polaroid_bv_color_gen2'],
     'polaroid_bv_color_sx70': ['polaroid_bv_color_600', 'polaroid_bv_color_sx70'],
-    'polaroid_go_color': ['polaroid_go', 'polaroid_bv_color_600'],
+    'polaroid_go_color': ['polaroid_bv_color_600'],
     'polaroid_bv_bw': ['polaroid_bv_bw'],
     'impossible_px70_color_ff': ['impossible_early_color'],
     'impossible_px680_color_protection': ['impossible_px680_color'],
@@ -153,10 +153,36 @@ def fit(sid):
     return res
 
 
+def saturation(sid, previous):
+    """Chroma of renders of the Kodak scenes vs real prints, damped.
+
+    Scene content differs, so the ratio is calibrated on two datasheet
+    stocks (FP-100C, Instax Wide), and the correction is square-rooted
+    and limited to ±30 % per pass. Needs render-summary.json from a
+    previous render (path in INSTANT_RENDER_SUMMARY)."""
+    import os
+    path = os.environ.get('INSTANT_RENDER_SUMMARY')
+    if not path or sid in ('fp100c', 'instax_wide'):
+        return None
+    R = json.loads(Path(path).read_text())
+    if sid not in R:
+        return None
+    ref = lambda s: np.mean([SUMMARY[f]['chroma']['median'][0] for f in REFS[s] if f in SUMMARY])
+    bias = np.mean([R[s]['chroma']['median'][0] / ref(s) for s in ('fp100c', 'instax_wide')])
+    g = (bias * ref(sid) / R[sid]['chroma']['median'][0]) ** 0.5
+    return round(float(np.clip(g, 0.7, 1.3) * previous), 4)
+
+
 def main():
     out = {}
+    old = json.loads((HERE / 'fit.json').read_text()) if (HERE / 'fit.json').exists() else {}
     for sid in REFS:
         r = fit(sid)
+        if r and len(part(sid)['hd'][0]) == 4 and sid in DATA['stocks']:
+            g = saturation(sid, old.get(sid, {}).get('saturation', 1.0))
+            if g:
+                r['saturation'] = g
+                r['source'] += f' Saturation {g} from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).'
         if r:
             out[sid] = r
             f = r['fitted']

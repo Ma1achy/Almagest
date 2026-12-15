@@ -43,7 +43,7 @@ FAMILIES = {
     # Impossible 2010-2014: slow (10-40 min), weak opacifier needing shielding.
     'impossible_early': dict(delayS=90, tauS=[700, 600, 520], clearDelayS=60, clearS=500, capS=3600, activation=50000,
                              drift=[0.05, 0.03, -0.06], driftS=7200, opacifier=[0.03, 0.07, 0.10],
-                             white=[0.82, 0.82, 0.79], flare=0.006, opacifierOD=4.6, trap={'um': 4500, 'loss': 0.12}),
+                             white=[0.82, 0.82, 0.79], flare=0.006, opacifierOD=5.4, trap={'um': 4500, 'loss': 0.12}),
     # Impossible 2015-2017 (Gen 2/3): visible ~5 min, 90 % at 20 min.
     'impossible_late': dict(delayS=60, tauS=[480, 420, 380], clearDelayS=40, clearS=300, capS=3600, activation=48000,
                             drift=[0.04, 0.02, -0.04], driftS=3600, opacifier=[0.02, 0.06, 0.08],
@@ -145,6 +145,11 @@ def medium(sid, label, hd, mono, iso, chem, source, meta, impl='instant_diffusio
     if extra: k.update(extra)
     fit = FIT.get(sid, {})
     k.update(fit.get('instant', {}))
+    if fit.get('saturation') and not mono:
+        # Net-density saturation that keeps neutrals: g I + (1-g)/3 J, composed with any crosstalk.
+        g = fit['saturation']
+        sat = g * np.eye(3) + (1 - g) / 3
+        k['crosstalk'] = np.round(sat @ np.array(k.get('crosstalk', np.eye(3))), 4).tolist()
     if fit.get('balance') and not mono:
         hd = [[r[0]] + [round(float(np.interp(r[0] - fit['balance'][j], [q[0] for q in hd], [q[j + 1] for q in hd])), 4)
                         for j in range(3)] for r in hd]
@@ -224,7 +229,7 @@ def main():
                'H&D shape: ' + src('polapan_400_572') + ' stretched to the 3.5-stop B&W range measured by Analog.Cafe. 5–10 min.',
                meta('Polaroid B.V.', [2017, None], '600', 'integral', None, ['p600', 'polaroid_now']),
                print_=pr('bv', {'white': WHITE, 'black': BLACK}), spread=integral, aging=AGING['bv'],
-               extra={'tauS': [150, 150, 150], 'tone': [1.0, 1.0, 1.04]}))
+               extra={'tauS': [150, 150, 150], 'tone': [0.94, 1.0, 1.12]}))
     # Duochrome: a silver-free two-dye image; tone sets the relative dye densities.
     for colour, tone in (('blue', [1.0, 0.72, 0.30]), ('red', [0.28, 1.0, 0.85]), ('green', [0.95, 0.35, 1.0]),
                          ('yellow', [0.25, 0.32, 1.0])):
@@ -253,7 +258,7 @@ def main():
                'Impossible Color Protection 2012–14: warm, off colours, low contrast, 30–40 min (forum reports). Casts fitted to reference prints.',
                meta('Impossible Project', [2012, 2014], '600', 'integral', None, ['p600']),
                print_=pr('sx70', {'white': WHITE, 'black': BLACK, 'gold': GOLD, 'silver': SILVER}), spread=imp, aging=AGING['bv'],
-               extra={'crosstalk': [[0.85, 0.1, 0.05], [0.08, 0.84, 0.08], [0.05, 0.1, 0.85]], 'opacifierOD': 5.4}))
+               extra={'crosstalk': [[0.85, 0.1, 0.05], [0.08, 0.84, 0.08], [0.05, 0.1, 0.85]], 'opacifierOD': 5.8}))
     add(medium('impossible_color_gen3', 'Impossible Color (Gen 3, 2016)', hd_table(c('polaroid_600_corp'), 640, stretch=0.8),
                False, 640, 'impossible_late',
                'Impossible Color 3.0: visible ~5 min, 90 % at ~20 min, set at ~1 h; warm: yellow, cool: green shadows (reviews).',
@@ -261,9 +266,9 @@ def main():
                print_=pr('sx70', {'white': WHITE, 'black': BLACK}), spread=imp, aging=AGING['bv']))
     for sid, label, era, extra in (
             ('impossible_px100_silver_shade', 'Impossible PX 100 Silver Shade', [2010, 2012],
-             {'tone': [0.82, 1.0, 1.32], 'tauS': [400, 400, 400]}),
+             {'tone': [0.7, 0.95, 1.5], 'tauS': [400, 400, 400], 'opacifierOD': 5.6}),
             ('impossible_px600_silver_shade', 'Impossible PX 600 Silver Shade', [2010, 2013],
-             {'tone': [0.9, 1.0, 1.18], 'tauS': [300, 300, 300]}),
+             {'tone': [0.82, 1.0, 1.35], 'tauS': [300, 300, 300], 'opacifierOD': 5.6}),
             ('impossible_bw_gen2', 'Impossible B&W (Gen 2, 2015)', [2015, 2017], {'tone': [1.0, 1.0, 1.05], 'tauS': [120, 120, 120]})):
         add(medium(sid, label, hd_table(c('polapan_400_572'), 640 if '600' in sid or 'gen2' in sid else 150,
                                        stretch=0.65 if 'px' in sid else 0.85), True,
