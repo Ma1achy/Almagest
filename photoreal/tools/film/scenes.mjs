@@ -85,7 +85,7 @@ const lamp = (spd, L) => ({spd, L});
 // Scale .5: fluorescent 246, white points 132, tail 211. Window .25: 142.
 // The fixed lunar disc cannot match the lone 135 µm crop by radiance.
 const sourceStops800T = {
-  traffic_green: 1.2, traffic_red: -3, sodium_hps: -3.5, bulb_tungsten: .1,
+  traffic_green: 1.1, traffic_red: -3, sodium_hps: -3.5, bulb_tungsten: .1,
   fluorescent: -2.7, led_street_cool: -4.6, led_street_warm: -4.4,
   neon_other: 2.2, window_warm: .7, tail_light: -.4,
 };

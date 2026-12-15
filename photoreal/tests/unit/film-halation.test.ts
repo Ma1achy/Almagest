@@ -98,9 +98,15 @@ it('leaves uniform fields of any colour unchanged by the return matrix', () => {
   for (const id of [...supports,'portra'] as FilmId[]) {
     const cfg = filmParameters({id, cdPerUnit: 1, skyCd: 0, crop: 1, frame: 1, stackCount: 1, automatic: false, tracking: false, seconds: 1/60, fNumber: 4} as any, 64, 64);
     const row = (i: number) => Array.from(cfg).slice(4*i, 4*i+3) as number[];
+    for (const i of [0,1,2]) {
+      expect(row(1017+i).every(x => x >= 0)).toBe(true);
+    }
     for (const e of [[1,0,0],[0,1,0],[0,0,1],[.3,.8,.1]]) {
       const out = [0,1,2].map(i => [row(1014+i), row(1017+i)].reduce((s, r) => s+r.reduce((a, v, j) => a+v*e[j]!, 0), 0));
-      out.forEach((v, i) => expect(v).toBeCloseTo(e[i]!, 6));
+      out.forEach((v, i) => {
+        expect(v).toBeCloseTo(e[i]!, 6);
+        expect(Math.max(v, e[i]!/(1+cfg[32+i]!))).toBeCloseTo(e[i]!, 6);
+      });
     }
   }
 });

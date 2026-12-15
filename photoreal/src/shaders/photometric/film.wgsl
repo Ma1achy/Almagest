@@ -516,7 +516,11 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     let ret = vec3f(dot(cfg[1017].xyz,back),dot(cfg[1018].xyz,back),dot(cfg[1019].xyz,back));
     returnRed = ret.r*support.w;
     let direct = vec3f(dot(cfg[1014].xyz,e),dot(cfg[1015].xyz,e),dot(cfg[1016].xyz,e));
-    e = mix(e,direct+ret,support.w);
+    // Inverting the uniform-field calibration can subtract more than
+    // a weak layer contains at the centre of a narrow-band light. Keep
+    // its direct (single-layer) share. This bound is inactive on flats.
+    let local = e/(vec3f(1)+cfg[8].rgb);
+    e = max(local,mix(e,direct+ret,support.w));
   }
   var effectiveEV = cfg[14].y;
   var failure = cfg[12].rgb;
