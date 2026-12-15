@@ -9,9 +9,13 @@
 // the differential-rotation backtrace (angle, strain) at galactocentric
 // radius r: the raster's eddy_shear(r), or dust_log_spiral_shear(r) below.
 //
-// Footprint: pass the larger of the pixel footprint and the march step
-// length at the sample. A point sample per step of an octave finer than the
-// step aliases along the ray (heavy tails, isolated knots, flicker).
+// Footprint: pass the pixel footprint at the sample. The march must resolve
+// along the ray what the footprint resolves across it: steps of about the
+// footprint, or jittered steps accumulated over frames. A fixed step much
+// longer than the footprint point-samples fine octaves along the ray (lab:
+// column tails -3.9 instead of -5.5, E(k) slope -1.8 instead of -2.35, and
+// isolated knots); clamping the footprint to a long step instead blurs the
+// image (slope -5.5). Measured in /tmp/dust-noise/lab stepcheck.py.
 //
 // Cost per call: one tile fetch per resolved octave, at most 5 (a trilinear
 // mip-interpolated fetch is 16 texels in hardware). Octaves whose period the

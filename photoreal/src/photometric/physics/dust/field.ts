@@ -389,12 +389,15 @@ export function defaultDustFieldParams(kpcPerUnit: number, winding = 1): DustFie
   return {
     topPeriod: 1.0 / kpcPerUnit,
     ratio: 4.0,
-    // Fitted to the Planck Earth-view windows (sky-earth.json) in the lab:
-    // sigma_lnN, tail, E(k) slope, anisotropy, Minkowski asymmetry, ridges.
+    // Fitted to the Planck Earth-view windows (sky-earth.json) in the lab
+    // with a converged march (steps ~1% of range): sigma_lnN .65/.60 (Planck
+    // .63/.64), tail -5.1/-4.4 (-5.3/-4.2), E(k) slope -2.05/-1.94
+    // (-2.08/-1.73), Minkowski asymmetry 1/1 (1/1), low|mid latitude.
+    // Anisotropy .43/.53 is more horizontal than Planck's .63/.83.
     shear: 0.8 * Math.sign(winding || 1),
     core: 1.0 / kpcPerUnit,
     vertical: 1.1,
-    strength: 0.85,
+    strength: 1.0,
     regime: 1.0,
     phase: [0.137, 0.611, 0.293],
   };
