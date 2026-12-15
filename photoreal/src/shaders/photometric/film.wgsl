@@ -178,6 +178,23 @@ fn integral(x: f32,y: i32) -> vec3f {
 fn chord(x: f32,y: i32,r: f32) -> vec3f {
   return integral(x+r,y)-integral(x-r,y);
 }
+fn extendedChord(x: f32,y: i32,r: f32) -> vec3f {
+  // Extend the edge samples, matching idx() on the vertical axis.
+  // Renormalising a clipped chord would overweight sources near
+  // the border, particularly in the outer reflection lobes.
+  let width = cfg[0].x;
+  var sum = chord(x,y,r);
+  if (x<r) {
+    sum += min(2.0*r,r-x)*rows[idx(vec2i(0,y))].rgb;
+  }
+  if (x+r>width) {
+    let last = i32(width)-1;
+    let edge = rows[idx(vec2i(last,y))].rgb;
+    let prev = select(vec3f(0),rows[idx(vec2i(last-1,y))].rgb,last>0);
+    sum += min(2.0*r,x+r-width)*(edge-prev);
+  }
+  return sum;
+}
 
 @compute @workgroup_size(8,8)
 fn project(@builtin(global_invocation_id) gid: vec3u) {
@@ -311,13 +328,8 @@ fn annulus(centre: vec2f, slope: vec2f, radius: f32, inner: f32) -> vec3f {
     let x = centre.x+0.5+shear*dy;
     let hi = scale*r*sqrt(max(0.0,1.0-y*y));
     let lo = scale*r*sqrt(max(0.0,inner*inner-y*y));
-    acc += chord(x,j,hi)-chord(x,j,lo);
-    // Prefix integrals clip to the active width. Normalize by the
-    // same chord length so a flat field stays flat at the frame edge.
-    let width = cfg[0].x;
-    let outerSpan = clamp(x+hi,0.0,width)-clamp(x-hi,0.0,width);
-    let innerSpan = clamp(x+lo,0.0,width)-clamp(x-lo,0.0,width);
-    area += outerSpan-innerSpan;
+    acc += extendedChord(x,j,hi)-extendedChord(x,j,lo);
+    area += 2.0*(hi-lo);
   }
   return max(vec3f(0),acc/max(area,1e-6));
 }

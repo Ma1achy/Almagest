@@ -79,15 +79,15 @@ const test = {ellipse: inEllipse, rect: inRect, seg: inSeg};
 const lamp = (spd, L) => ({spd, L});
 // Effective radiance offsets for the 800T bench only. Match the area of
 // the central clipped component (any channel >= 245) to the median scan
-// diameter, refining the -6..+6 EV sweep in 0.1 stop steps. These include
+// diameter. Refine the -6..+6 EV sweep near clipping. Offsets include
 // unknown camera exposure. Keep the physical lamp library unchanged.
 // Scale 1: green 342 µm, red 182, HPS 249, tungsten 199, pink neon 223.
 // Scale .5: fluorescent 246, white points 132, tail 211. Window .25: 142.
 // The fixed lunar disc cannot match the lone 135 µm crop by radiance.
 const sourceStops800T = {
-  traffic_green: 1.1, traffic_red: -3, sodium_hps: -3.5, bulb_tungsten: .1,
+  traffic_green: 1.05, traffic_red: -3, sodium_hps: -3.5, bulb_tungsten: -.05,
   fluorescent: -2.7, led_street_cool: -4.6, led_street_warm: -4.4,
-  neon_other: 2.2, window_warm: .7, tail_light: -.4,
+  neon_other: 2.12, window_warm: .7, tail_light: -.4,
 };
 
 export function scenes(s = 1, stock, ev = 0) {
