@@ -2,6 +2,7 @@ import type { ObsState, PersistentGalaxyState } from '../photometric/types';
 import { PHYSICAL_CAMERA_PRESETS } from '../photometric/camera-optics';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
 import { continuousWavelengthTriplet } from '../session/defaults';
+import { normaliseFilm } from '../photometric/film/rig';
 
 export const surveys = {
   sdss: 'sdss_opt', decals: 'legacy_grz', hst: 'hst_true_halpha', jwst: 'phangs_jwst',
@@ -38,6 +39,8 @@ export function restoreGraph(state: Saved) {
     });
     delete state.graph;
   }
+  // A composed film key is data from the link. Repair it before any compile.
+  if (obs.filmDevice && obs.filmDevice!=='telescope') obs.filmDevice=normaliseFilm(obs.filmDevice);
   // Old links sometimes put UI ids in controls instead of storing the
   // resolved fields. Never run preset handlers: they clear manual overrides.
   const old=(key:string):unknown=>Reflect.get(obs,key) ?? controls[key];

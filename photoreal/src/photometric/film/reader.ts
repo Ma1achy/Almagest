@@ -70,3 +70,13 @@ export function configureReader(data:Float32Array, stock:Medium, print:boolean) 
     data.set([.8,.53,.27].map((light,c)=>10**-sample(printHD,light+.56-net,c+1)),4*(336+i));
   }
 }
+
+// The same dye spectra configureReader loads: cyan, magenta and yellow
+// densities at 400–700 nm in 10 nm steps. Silver and instant images have none.
+export function dyeBasis(stock:Medium) {
+  const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
+  const rows = spectra[name];
+  if (!rows) return undefined;
+  const k14 = name==='kodachrome_64';
+  return rows.map(([r,g,b])=>k14 ? [g!/rows[25]![1]!,r!/rows[14]![0]!,b!] : [r!,g!,b!]);
+}

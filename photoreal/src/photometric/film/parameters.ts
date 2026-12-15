@@ -29,7 +29,7 @@ export interface FilmFrame {
 
 // Illustrative diffusion-transfer kinetics. The published time window
 // constrains maturity, not the individual rate constants or colour shift.
-export function transfer(temperatureC: number, minutes: number, id: FilmId = 'instant') {
+export function transfer(temperatureC: number, minutes: number, id: string = 'instant') {
   const relativeRate = Math.exp(38000 / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
   const time = Math.min(900, minutes*60) * relativeRate;
   // Time-Zero: separate receiver clearing from diffusion and shutdown.
@@ -125,7 +125,7 @@ const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
 
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
-  const {lens,body,stock,reflection,mono,reader} = filmDevice(frame.id);
+  const {lens,body,stock,reflection,mono,reader,cine,print} = filmDevice(frame.id);
   const {params:p} = stock;
   // Inscribe the viewport in the film gate. Overscan would extend
   // the SX-70 fluid-trap gradient beyond the physical edge of the print.
@@ -133,7 +133,6 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
-  const cine = frame.id.startsWith('imax_');
   const f = cine ? Math.max(lo,Math.min(hi,frame.fNumber)) : lo === hi ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
@@ -147,7 +146,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Scanner opponent (chroma) response: a stock override, else the
   // reader's (lab readers and the plain scan), else unity. The ECP print
   // path is an optical print: no scanner response.
-  put(787,radius,reader?.printExponent ?? 0,stock.scan?.opponent ?? (frame.id==='cinestill_print' ? 1 : reader?.opponent ?? 1),
+  put(787,radius,reader?.printExponent ?? 0,stock.scan?.opponent ?? (print ? 1 : reader?.opponent ?? 1),
     +!!stock.scan?.cineon);
   if (reader?.printHalf) put(466,...reader.printHalf);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
@@ -224,9 +223,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     }
     correction = 10**high*p.iso/(Math.PI/4*body.k!);
   }
-  put(465,Number(frame.id==='time_zero'),correction);
-  if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
-  const print = frame.id==='cinestill_print';
+  put(465,Number(stock.id==='time_zero'),correction);
+  if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,stock.id));
   if (!reflection && !mono) configureReader(data,stock,print);
   // Per-emulsion scanner balance (film term) on plain negative scans.
   // Lab readers carry their own fitted printer points; the ECP print
