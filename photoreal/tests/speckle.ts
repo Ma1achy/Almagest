@@ -23,6 +23,9 @@ export const SPECKLE_LEVEL = 20;
 const REACH = 3;
 /** Saturated display value: such pixels are lower bounds and are not fitted. */
 const SATURATED = 254;
+/** Least share of a window's light a PSF fit must explain to be a source. A
+ * 1 px spike fitted by the narrowest allowed PSF (.8 sigma) explains ~.67. */
+const SHAPE = .7;
 
 export function luminance(img: Rgba) {
   const {width: w, height: h, data} = img;
@@ -88,7 +91,7 @@ const WIDTHS = [.8, 1, 1.25, 1.6, 2];
 /** Coarse start of the search; the pattern search refines all three. */
 const OFFSETS = Array.from({length: 11}, (_, i) => -.5 + i * .1);
 
-interface Fit { x: number; y: number; a: number; ox: number; oy: number; s: number }
+interface Fit { x: number; y: number; a: number; ox: number; oy: number; s: number; explained: number; left: number }
 
 /** Search lattice: offsets in .005 px within +-.6 px; widths .8-2x the PSF
  * in 1% steps. Profiles are cached per lattice point. */
@@ -160,7 +163,9 @@ function fitSource(win: Float32Array, use: Float32Array, L: Lattice): Fit | unde
       }
     }
   }
-  return {x: 0, y: 0, a, ox: ox * O_STEP, oy: oy * O_STEP, s: L.width(k)};
+  let energy = 0;
+  for (let i = 0; i < win.length; i++) energy += win[i]! * win[i]!;
+  return {x: 0, y: 0, a, ox: ox * O_STEP, oy: oy * O_STEP, s: L.width(k), explained: best / energy, left: energy - best};
 }
 
 export interface SpatialOptions {
@@ -181,6 +186,14 @@ export function psfResidual(img: Rgba, opts: SpatialOptions) {
   const d = new Float32Array(w * h);
   for (let i = 0; i < d.length; i++) d[i] = lum[i]! - bg[i]!;
   const threshold = opts.threshold ?? 4;
+  // Pixel noise from the median absolute deviation of the background-
+  // subtracted frame: a fit whose leftover exceeds the window's noise and
+  // which explains under SHAPE of its window's light is not PSF-shaped.
+  const sample: number[] = [];
+  for (let i = 0; i < d.length; i += 7) sample.push(Math.abs(d[i]!));
+  sample.sort((a, b) => a - b);
+  const noise = 1.4826 * (sample[sample.length >> 1] ?? 0) + .5;
+  const window = (2 * REACH + 1) ** 2;
   const peaks: number[] = [];
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x, v = d[i]!;
@@ -204,7 +217,7 @@ export function psfResidual(img: Rgba, opts: SpatialOptions) {
       model[j] = model[j]! + sign * f.a * mx[u]! * my[v]!;
     }
   };
-  const fitAt = (px: number, py: number) => {
+  const fitAt = (px: number, py: number, judge: boolean) => {
     for (let v = 0; v < side; v++) for (let u = 0; u < side; u++) {
       const x = px + u - REACH, y = py + v - REACH, k = v * side + u;
       const inside = x >= 0 && y >= 0 && x < w && y < h;
@@ -212,19 +225,20 @@ export function psfResidual(img: Rgba, opts: SpatialOptions) {
       use[k] = Number(inside && !sat[j]);
       win[k] = use[k] ? d[j]! - model[j]! : 0;
     }
-    const f = fitSource(win, use, lattice);
+    let f = fitSource(win, use, lattice);
+    if (f && judge && f.explained < SHAPE && f.left > 4 * window * noise * noise) f = undefined;
     if (f) { f.x = px; f.y = py; }
     return f;
   };
   // Brightest first, each fitted to what earlier fits left; then every
   // source is fitted again with its neighbours' models in place.
   for (const i of peaks) {
-    const f = fitAt(i % w, (i / w) | 0);
+    const f = fitAt(i % w, (i / w) | 0, false);
     if (f) { apply(f, 1); fits.push(f); }
   }
   for (const f of fits) {
     apply(f, -1);
-    const g = fitAt(f.x, f.y);
+    const g = fitAt(f.x, f.y, true);
     if (g) Object.assign(f, g);
     apply(f, f.a > 0 && g ? 1 : 0);
   }
