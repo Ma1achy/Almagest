@@ -27,7 +27,7 @@
     "id":"double_x_5222","kind":"medium","impl":"photochemical_bw","version":1,
     "in":"PhotonExposure","out":"Density",
     "source":"Kodak H-1-5222 pp 2–3 https://www.kodak.com/content/products-brochures/Film/DOUBLEX-Technical-Data-EN.pdf Daylight EI 250, 6.5 min D-96 at 21 C, gamma 0.66, Status M blue. Hand readings, D=.3 spectral trace. Last tangent and support return estimated. No correction through 1 s, held beyond.",
-    "params":{"iso":250,"kelvin":5500,"rms":[14,14,14],"mtf50":[42,42,42],"halo":[0.0001,0.0001,0.0001],"criticalS":1,"p":1},
+    "params":{"iso":250,"kelvin":5500,"rms":[14,14,14],"mtf50":[42,42,42],"backingOD":0.25,"criticalS":1,"p":1},
     "base":{"mm":0.127,"index":1.48},
     "hd":[[-3,0.22],[-2.75,0.26],[-2.5,0.36],[-2.25,0.51],[-2,0.68],[-1.75,0.85],[-1.5,1.02],[-1.25,1.19],[-1,1.36],[-0.75,1.52],[-0.4,1.7],[0,1.9],[0.5,2.1],[1,2.24],[1.5,2.29]],
     "logSensitivity":[[[400,2],[425,2.08],[450,1.99],[475,1.79],[500,1.56],[515,1.51],[550,1.63],[575,1.68],[600,1.58],[620,1.6],[630,1.53],[640,1.2],[650,0.61],[660,0.04],[670,-0.52]]]
