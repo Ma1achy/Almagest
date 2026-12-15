@@ -61,7 +61,10 @@ These are modelling assumptions specific to this clear-base proxy.
   of one per record, divided equally between its populations.
 * Use radii 0.55, 0.32 and 0.18 µm. With size parameter x = 2πnr/λ,
   approximate the scattering rate by 0.12/(1+(3/x)⁴) per µm and HG
-  anisotropy by x/(1+x). The passive layers use 0.012 per µm and g =
+  anisotropy by ±x/(1+x). The reverse lobe weight is the estimated
+  normal-incidence AgX/gel Fresnel contrast ((2.2−1.5)/(2.2+1.5))².
+  This is a prior for the two directions seen in Müssig (2000),
+  figs. 4–6. It is not an angular measurement of 800T. The passive layers use 0.012 per µm and g =
   0.72. These approximate a forward-scattering population, without
   solving for tabular grain shapes or their individual speeds.
 * Keep the 127 µm support. Assume single-pass bulk OD 0.005 and
@@ -114,7 +117,8 @@ It applies a dyadic box pyramid, translated separable tent functions and
 bilinear synthesis. The CPU integrates azimuth into the tents and stores
 one octant with eightfold multiplicity. Scales crossfade without a cutoff
 in the film profile. This multiscale approximation uses no Gaussian
-fit. At the edges the field is extended by replication. The convolution
+fit. At the edges 800T mirrors the field for convolution and synthesis.
+Other stocks retain replication. The convolution
 runs on projected exposure before field-dependent lens blur, H&D and grain.
 This commutes exactly with spatially invariant blur and approximately
 with the field-dependent terms. The separate 2% King lens wing bypasses
@@ -144,7 +148,44 @@ chroma at each measured distance, weighted by crop count. Missing positive
 excess has no defined hue. This avoids giving a near-neutral crop the
 same hue penalty as a saturated red signal.
 
-## Previous coating selection for the common prior
+## Centre-referenced control for 800T
+
+The December labels include repeat filenames with underscores instead of
+hyphens. Keep the original file order for the individual comparisons.
+Use distinct directories for different exposures. From photoreal with
+ROOT set to the external film-halation data directory, SCANS to the
+cinestill-800t folder and OUT to an empty scratch directory, run
+
+```sh
+node_modules/.bin/vite-node tools/film/transport-audit.ts > "$OUT/paths.json"
+for ev in 3 8 bracket; do
+  python3 tools/film/centre-audit.py "$OUT/paths.json" "$ROOT/m800/real_q.json" \
+    "$SCANS" "$ROOT/research/spd" "$OUT/$ev" "$ev"
+done
+python3 tools/film/centre-report.py "$ROOT/m800/real_q.json" "$OUT/8" \
+  "$OUT/bracket" "$OUT/pairs" > "$OUT/bright.md"
+```
+
+Omit the final EV argument to score the common +2 through +9 bracket
+on the three points in flickr-55636574371. Regenerate the raw paths
+with MC_FIT overrides for thickness (um) or reverse probability (back).
+At +3 the 15, 17 and 19.4 µm two-lobe models scored 0.06616, 0.06576
+and 0.06584. The one-lobe control at 17 scored 0.06573. Keep the 17 µm
+two-lobe hypothesis with no peak constraint. Neither thickness nor the
+reverse fraction is well identified by a single clipped frame.
+
+The CPU audit integrates the full lens wing before transport. It tags all
+plate visits in the same random walk and conditions each component on the
+same total absorption. No exposure adjustment follows ablation. The
+direct, rear and plate stages use a common simple positive after H&D.
+Chemistry adds interimage and adjacency. The scan uses the film parameter
+table, then the grain run includes both grain and scanner noise. Compression
+is a parallel scan with flat-equivalent continuum kernels. These controls
+omit off-axis optics, blade diffraction and GPU sampling approximations.
+The script uses clipped support as an upper-bound proxy for source area.
+No gauge or HDR reconstruction is implied.
+
+## Historical coating sweep for the other stocks
 
 The three candidates below were compared with the previous lens-wing
 approximation held fixed, before replacing the optical discs with the
@@ -168,9 +209,7 @@ stock reference spectrum. They describe the off-axis red return in the
 neighbourhood of the TIR transition. The geometric critical radius for
 127 µm acetate is 232.8 µm. The return reaches half-height there and
 continues rising due to the finite depth of scattering and reabsorption.
-The maximum is broad and sensitive to sampling noise. The middle candidate
-is the only one within 25 µm of the target peak and costs 2.7% in joint
-loss against the lowest-scoring candidate. Use this coating as an
-unmeasured prior for other stocks, with their own spectral curves,
+The maximum is broad and sensitive to sampling noise. The original peak-based selection is superseded for 800T.
+Other stocks retain the historical prior, their own spectral curves,
 order, base and backing. This small sweep does not uniquely identify
 physical scatter parameters.
