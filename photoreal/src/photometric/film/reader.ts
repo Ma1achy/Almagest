@@ -11,7 +11,8 @@ const printHD = [
 const aliases: Record<string,keyof typeof spectra> = {
   portra:'portra_400',ektar:'ektar_100',cinestill:'vision3_500t_remjet',
   phoenix_200:'unmasked',phoenix_ii_200:'unmasked',harman_red:'unmasked',switch_azure:'unmasked',
-  purple:'gold_200',metropolis:'gold_200',turquoise:'gold_200'
+  purple:'gold_200',metropolis:'gold_200',turquoise:'gold_200',
+  fp100c_negative:'unmasked'
 };
 
 export function configureReader(data:Float32Array, stock:Medium, print:boolean) {

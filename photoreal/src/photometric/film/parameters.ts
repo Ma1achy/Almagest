@@ -146,9 +146,15 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(2,f,seconds,frame.automatic && (!bulb || priority > 1) ? priority : 0,+frame.tracking);
   // The GPU determines t after these uniforms are uploaded. Tabulate
   // reciprocity in log time so Auto never uses a stale manual duration.
+  // Diffusion-transfer temperature: each layer's curve moves along log H
+  // (cold is slower, so denser in the positive), as on the 600 sheet.
+  const k = stock.instant;
+  const warm = (frame.temperatureC ?? 21)-21;
+  const tempGain = [0,1,2].map(c => k?.tempShift ? 10**(-k.tempShift[c]!*warm) : 1);
+  const failure = (t: number) => layerFailure(stock,t).map((g,c)=>g*tempGain[c]!);
   if (frame.automatic) for (let i=0;i<=58;i++) {
     const t=2**(i/2-10);
-    put(471+i,...layerFailure(stock,t),Math.log2(effectiveSeconds(stock,t)));
+    put(471+i,...failure(t),Math.log2(effectiveSeconds(stock,t)));
   }
   put(470,frame.metering==='whole' ? 1 : frame.metering==='spot' ? 2 : 0,
     1, cine ? cineSeconds : 0, Number(cine && stock.times?.at(-1)?.[0]===20));
@@ -171,7 +177,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // the scanner to a fixed grey card, never to the image being scanned.
   const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
   put(11,...density(-5));
-  put(12,...layerFailure(stock,seconds),1/Math.sqrt(frame.stackCount ?? 1));
+  put(12,...failure(seconds),1/Math.sqrt(frame.stackCount ?? 1));
   const reversal = stock.impl === 'photochemical_reversal';
   // Manual exposures use the same log-seconds convention as the Auto table.
   put(14,+reversal,Math.log2(effectiveSeconds(stock,seconds)),Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));

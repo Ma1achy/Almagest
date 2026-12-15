@@ -1,0 +1,1143 @@
+{
+ "polaroid_600": {
+  "instant": {
+   "tone": [
+    1.006,
+    1.0213,
+    1.1141
+   ],
+   "residual": [
+    1.0211,
+    1.0,
+    0.9023
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     2.05,
+     2.17
+    ],
+    [
+     -0.18,
+     1.94
+    ],
+    [
+     0.74,
+     0.83
+    ]
+   ],
+   "range": 1.707,
+   "target": {
+    "shadow": [
+     0.51,
+     4.11
+    ],
+    "mid": [
+     0.21,
+     1.57
+    ],
+    "high": [
+     0.6,
+     3.02
+    ],
+    "range": 1.72
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 23 reference prints (polaroid_600; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0228,
+   0.0,
+   -0.0358
+  ]
+ },
+ "polaroid_sx70_1972": {
+  "instant": {
+   "tone": [
+    1.2318,
+    1.2958,
+    1.2793
+   ],
+   "residual": [
+    1.0053,
+    1.0,
+    0.8632
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     2.24,
+     0.22
+    ],
+    [
+     -2.01,
+     5.0
+    ],
+    [
+     -0.79,
+     3.11
+    ]
+   ],
+   "range": 1.959,
+   "target": {
+    "shadow": [
+     1.53,
+     2.23
+    ],
+    "mid": [
+     -1.96,
+     4.89
+    ],
+    "high": [
+     -1.46,
+     5.66
+    ],
+    "range": 2.06
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 22 reference prints (sx70_original; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0028,
+   0.0,
+   0.0136
+  ]
+ },
+ "polaroid_bv_color_600": {
+  "instant": {
+   "tone": [
+    0.9019,
+    0.828,
+    0.8951
+   ],
+   "residual": [
+    1.0536,
+    1.0,
+    0.9367
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.0,
+     0.21
+    ],
+    [
+     -1.37,
+     -0.57
+    ],
+    [
+     2.1,
+     -0.18
+    ]
+   ],
+   "range": 1.448,
+   "target": {
+    "shadow": [
+     -1.04,
+     0.94
+    ],
+    "mid": [
+     -1.09,
+     -0.96
+    ],
+    "high": [
+     3.24,
+     1.84
+    ],
+    "range": 1.42
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 15 reference prints (polaroid_bv_color_600, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0242,
+   0.0,
+   -0.0443
+  ]
+ },
+ "polaroid_bv_color_itype": {
+  "instant": {
+   "tone": [
+    0.9019,
+    0.828,
+    0.8951
+   ],
+   "residual": [
+    1.0536,
+    1.0,
+    0.9367
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.0,
+     0.21
+    ],
+    [
+     -1.37,
+     -0.57
+    ],
+    [
+     2.1,
+     -0.18
+    ]
+   ],
+   "range": 1.448,
+   "target": {
+    "shadow": [
+     -1.04,
+     0.94
+    ],
+    "mid": [
+     -1.09,
+     -0.96
+    ],
+    "high": [
+     3.24,
+     1.84
+    ],
+    "range": 1.42
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 15 reference prints (polaroid_bv_color_600, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0242,
+   0.0,
+   -0.0443
+  ]
+ },
+ "polaroid_bv_color_sx70": {
+  "instant": {
+   "tone": [
+    0.8678,
+    0.836,
+    0.934
+   ],
+   "residual": [
+    1.0496,
+    1.0,
+    0.9528
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.98,
+     1.89
+    ],
+    [
+     -1.74,
+     -0.45
+    ],
+    [
+     2.16,
+     -1.03
+    ]
+   ],
+   "range": 1.449,
+   "target": {
+    "shadow": [
+     0.87,
+     3.1
+    ],
+    "mid": [
+     -1.7,
+     -0.94
+    ],
+    "high": [
+     3.37,
+     0.7
+    ],
+    "range": 1.42
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 12 reference prints (polaroid_bv_color_600, polaroid_bv_color_sx70; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0046,
+   0.0,
+   -0.0481
+  ]
+ },
+ "polaroid_go_color": {
+  "instant": {
+   "tone": [
+    1.0051,
+    0.9924,
+    1.0637
+   ],
+   "residual": [
+    1.0338,
+    1.0,
+    0.9454
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     1.78,
+     0.59
+    ],
+    [
+     0.08,
+     -1.22
+    ],
+    [
+     1.69,
+     -0.75
+    ]
+   ],
+   "range": 1.645,
+   "target": {
+    "shadow": [
+     0.63,
+     2.02
+    ],
+    "mid": [
+     0.3,
+     -1.54
+    ],
+    "high": [
+     2.29,
+     0.79
+    ],
+    "range": 1.65
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 16 reference prints (polaroid_go, polaroid_bv_color_600; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0173,
+   0.0,
+   -0.0389
+  ]
+ },
+ "polaroid_bv_bw": {
+  "instant": {
+   "tone": [
+    1.2223,
+    1.332,
+    1.3812
+   ],
+   "residual": [
+    1.0662,
+    1.0,
+    0.9027
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     1.76,
+     2.7
+    ],
+    [
+     2.56,
+     5.51
+    ],
+    [
+     0.78,
+     5.15
+    ]
+   ],
+   "range": 1.882,
+   "target": {
+    "shadow": [
+     3.01,
+     2.58
+    ],
+    "mid": [
+     2.19,
+     5.94
+    ],
+    "high": [
+     2.3,
+     7.49
+    ],
+    "range": 2.01
+   }
+  },
+  "source": "Tone, residual tint fitted to 7 reference prints (polaroid_bv_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "impossible_px70_color_ff": {
+  "instant": {
+   "tone": [
+    0.8082,
+    0.7684,
+    0.8217
+   ],
+   "residual": [
+    1.02,
+    1.0,
+    0.8777
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.77,
+     2.32
+    ],
+    [
+     -1.33,
+     3.32
+    ],
+    [
+     -0.5,
+     3.79
+    ]
+   ],
+   "range": 1.321,
+   "target": {
+    "shadow": [
+     -3.03,
+     2.97
+    ],
+    "mid": [
+     -0.53,
+     2.88
+    ],
+    "high": [
+     -0.98,
+     6.55
+    ],
+    "range": 1.28
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 22 reference prints (impossible_early_color; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0351,
+   0.0,
+   -0.0371
+  ]
+ },
+ "impossible_px680_color_protection": {
+  "instant": {
+   "tone": [
+    0.9393,
+    1.0039,
+    1.0287
+   ],
+   "residual": [
+    1.0202,
+    1.0,
+    0.8979
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     3.35,
+     1.24
+    ],
+    [
+     1.42,
+     2.08
+    ],
+    [
+     -0.02,
+     2.8
+    ]
+   ],
+   "range": 1.591,
+   "target": {
+    "shadow": [
+     2.47,
+     2.31
+    ],
+    "mid": [
+     1.72,
+     1.8
+    ],
+    "high": [
+     -0.22,
+     5.09
+    ],
+    "range": 1.59
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 22 reference prints (impossible_px680_color; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0166,
+   0.0,
+   -0.0236
+  ]
+ },
+ "impossible_color_gen3": {
+  "instant": {
+   "tone": [
+    1.0388,
+    0.9729,
+    1.0408
+   ],
+   "residual": [
+    1.0002,
+    1.0,
+    0.8779
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.41,
+     0.98
+    ],
+    [
+     -3.52,
+     0.37
+    ],
+    [
+     -1.0,
+     2.87
+    ]
+   ],
+   "range": 1.636,
+   "target": {
+    "shadow": [
+     -1.63,
+     2.08
+    ],
+    "mid": [
+     -3.27,
+     0.0
+    ],
+    "high": [
+     -1.86,
+     5.33
+    ],
+    "range": 1.64
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 22 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0111,
+   0.0,
+   -0.0359
+  ]
+ },
+ "impossible_px100_silver_shade": {
+  "instant": {
+   "tone": [
+    0.7733,
+    0.8162,
+    0.8814
+   ],
+   "residual": [
+    1.0211,
+    1.0,
+    0.9673
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.71,
+     4.79
+    ],
+    [
+     0.49,
+     5.19
+    ],
+    [
+     -0.08,
+     2.61
+    ]
+   ],
+   "range": 1.314,
+   "target": {
+    "shadow": [
+     -0.56,
+     6.6
+    ],
+    "mid": [
+     0.83,
+     4.38
+    ],
+    "high": [
+     0.23,
+     3.81
+    ],
+    "range": 1.28
+   }
+  },
+  "source": "Tone, residual tint fitted to 22 reference prints (impossible_px100_silver_shade; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "impossible_px600_silver_shade": {
+  "instant": {
+   "tone": [
+    0.9987,
+    1.0565,
+    1.1053
+   ],
+   "residual": [
+    1.0322,
+    1.0,
+    0.9235
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.98,
+     3.32
+    ],
+    [
+     0.77,
+     5.25
+    ],
+    [
+     -0.44,
+     4.81
+    ]
+   ],
+   "range": 1.607,
+   "target": {
+    "shadow": [
+     3.64,
+     4.98
+    ],
+    "mid": [
+     -0.05,
+     4.61
+    ],
+    "high": [
+     0.31,
+     6.95
+    ],
+    "range": 1.62
+   }
+  },
+  "source": "Tone, residual tint fitted to 22 reference prints (impossible_px600_silver_shade; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "instax_square": {
+  "instant": {
+   "tone": [
+    0.9561,
+    1.1328,
+    1.1742
+   ],
+   "residual": [
+    0.9855,
+    1.0,
+    1.0058
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     3.35,
+     0.51
+    ],
+    [
+     1.42,
+     2.46
+    ],
+    [
+     -0.39,
+     -0.18
+    ]
+   ],
+   "range": 1.896,
+   "target": {
+    "shadow": [
+     6.02,
+     2.83
+    ],
+    "mid": [
+     1.0,
+     2.35
+    ],
+    "high": [
+     -0.71,
+     -0.57
+    ],
+    "range": 1.94
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 25 reference prints (instax_square; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   0.0224,
+   0.0,
+   0.0053
+  ]
+ },
+ "instax_mini_monochrome": {
+  "instant": {
+   "tone": [
+    1.2501,
+    1.2641,
+    1.2476
+   ],
+   "residual": [
+    0.9971,
+    1.0,
+    0.9956
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.27,
+     -0.26
+    ],
+    [
+     0.34,
+     -0.27
+    ],
+    [
+     -0.12,
+     0.12
+    ]
+   ],
+   "range": 1.992,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 2.14
+   }
+  },
+  "source": "Tone, residual tint fitted to 25 reference prints (instax_monochrome; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "fp100c": {
+  "instant": {
+   "tone": [
+    1.0569,
+    1.0381,
+    1.0123
+   ],
+   "residual": [
+    0.9966,
+    1.0,
+    1.0036
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.99,
+     -1.34
+    ],
+    [
+     0.08,
+     -2.24
+    ],
+    [
+     -0.42,
+     -2.39
+    ]
+   ],
+   "range": 1.959,
+   "target": {
+    "shadow": [
+     1.27,
+     -0.81
+    ],
+    "mid": [
+     -0.05,
+     -2.37
+    ],
+    "high": [
+     -0.44,
+     -2.45
+    ],
+    "range": 1.97
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 23 reference prints (fp100c_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   0.0104,
+   0.0,
+   -0.0075
+  ]
+ },
+ "fp3000b": {
+  "instant": {
+   "tone": [
+    1.2213,
+    1.2289,
+    1.2222
+   ],
+   "residual": [
+    0.9981,
+    1.0,
+    0.9979
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.23,
+     -0.17
+    ],
+    [
+     0.22,
+     -0.14
+    ],
+    [
+     -0.07,
+     0.06
+    ]
+   ],
+   "range": 1.921,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 1.98
+   }
+  },
+  "source": "Tone, residual tint fitted to 25 reference prints (fp3000b; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "fp100b": {
+  "instant": {
+   "tone": [
+    1.254,
+    1.2629,
+    1.2548
+   ],
+   "residual": [
+    0.9979,
+    1.0,
+    0.9976
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.23,
+     -0.18
+    ],
+    [
+     0.27,
+     -0.17
+    ],
+    [
+     -0.09,
+     0.07
+    ]
+   ],
+   "range": 2.05,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 2.12
+   }
+  },
+  "source": "Tone, residual tint fitted to 21 reference prints (fp100b; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "polacolor_669": {
+  "instant": {
+   "tone": [
+    1.0601,
+    0.9206,
+    1.0189
+   ],
+   "residual": [
+    0.9189,
+    1.0,
+    0.9791
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     4.94,
+     -5.36
+    ],
+    [
+     1.87,
+     -2.31
+    ],
+    [
+     -0.86,
+     1.85
+    ]
+   ],
+   "range": 1.712,
+   "target": {
+    "shadow": [
+     1.45,
+     -3.6
+    ],
+    "mid": [
+     2.85,
+     -2.88
+    ],
+    "high": [
+     -3.67,
+     1.68
+    ],
+    "range": 1.7
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 26 reference prints (polaroid_669; tools/film/instant/summary.json) by tools/film/instant/fit.py.",
+  "balance": [
+   -0.0161,
+   0.0,
+   -0.0394
+  ]
+ },
+ "polaroid_665": {
+  "instant": {
+   "tone": [
+    1.4481,
+    1.4665,
+    1.4418
+   ],
+   "residual": [
+    1.0073,
+    1.0,
+    0.9755
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.41,
+     -0.27
+    ],
+    [
+     0.69,
+     -0.19
+    ],
+    [
+     0.06,
+     0.7
+    ]
+   ],
+   "range": 2.126,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.04,
+     0.05
+    ],
+    "high": [
+     0.51,
+     1.1
+    ],
+    "range": 2.3
+   }
+  },
+  "source": "Tone, residual tint fitted to 10 reference prints (polaroid_665_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "polaroid_55": {
+  "instant": {
+   "tone": [
+    1.4068,
+    1.442,
+    1.4209
+   ],
+   "residual": [
+    0.9941,
+    1.0,
+    0.987
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.5,
+     -0.24
+    ],
+    [
+     0.65,
+     -0.3
+    ],
+    [
+     -0.18,
+     0.0
+    ]
+   ],
+   "range": 1.989,
+   "target": {
+    "shadow": [
+     0.0,
+     0.43
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 2.17
+   }
+  },
+  "source": "Tone, residual tint fitted to 15 reference prints (type55_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "time_zero": {
+  "instant": {
+   "tone": [
+    0.9874,
+    0.9351,
+    1.1278
+   ],
+   "residual": [
+    0.9592,
+    1.0,
+    0.8808
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.84,
+     -2.89
+    ],
+    [
+     -3.13,
+     1.91
+    ],
+    [
+     -2.98,
+     3.93
+    ]
+   ],
+   "range": 1.741,
+   "target": {
+    "shadow": [
+     0.11,
+     0.95
+    ],
+    "mid": [
+     -3.1,
+     0.64
+    ],
+    "high": [
+     -5.18,
+     6.49
+    ],
+    "range": 1.73
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 24 reference prints (time_zero; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "instax_mini": {
+  "instant": {
+   "tone": [
+    1.0769,
+    1.1707,
+    1.1924
+   ],
+   "residual": [
+    0.9984,
+    1.0,
+    0.9961
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     1.87,
+     -0.52
+    ],
+    [
+     1.81,
+     1.11
+    ],
+    [
+     0.22,
+     -0.25
+    ]
+   ],
+   "range": 1.938,
+   "target": {
+    "shadow": [
+     2.32,
+     1.49
+    ],
+    "mid": [
+     1.67,
+     0.72
+    ],
+    "high": [
+     0.21,
+     -0.05
+    ],
+    "range": 1.95
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 52 reference prints (instax_mini, lomo_instant; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ },
+ "instax_wide": {
+  "instant": {
+   "tone": [
+    1.2161,
+    1.2786,
+    1.2351
+   ],
+   "residual": [
+    0.9939,
+    1.0,
+    1.0178
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     1.54,
+     -1.95
+    ],
+    [
+     1.84,
+     -1.7
+    ],
+    [
+     0.44,
+     -1.42
+    ]
+   ],
+   "range": 2.004,
+   "target": {
+    "shadow": [
+     3.04,
+     0.8
+    ],
+    "mid": [
+     1.51,
+     -2.12
+    ],
+    "high": [
+     0.53,
+     -1.78
+    ],
+    "range": 2.04
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 29 reference prints (instax_wide; tools/film/instant/summary.json) by tools/film/instant/fit.py."
+ }
+}

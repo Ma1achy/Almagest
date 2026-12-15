@@ -12,7 +12,7 @@ export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | '
 // this one model (see data/parts/instant.json and data/devices/README.md).
 export interface InstantChemistry {
   delayS: number; tauS: number[]; clearDelayS: number; clearS: number; capS: number; activation: number;
-  tempYield: number[]; tempGain?: number; drift?: number[]; driftS?: number;
+  tempYield: number[]; tempShift?: number[]; drift?: number[]; driftS?: number;
   opacifier: number[]; white: number[]; flare: number; residual?: number[];
   crosstalk?: number[][]; tone?: number[]; trap?: {um: number; loss: number};
   spread?: {streak?: number; shortfall?: number; rollerMm?: number; roller?: number; spots?: number; bubbles?: number; crystals?: number; unspread?: number[]};
