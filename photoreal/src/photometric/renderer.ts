@@ -2502,6 +2502,7 @@ export class RenderResources {
     points?: PointSourceBuffer,
     snapshot = false,
     noiseOnly: FrameTelemetry | null = null,
+    progressive = false,
   ): FrameTelemetry {
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
@@ -2575,8 +2576,9 @@ export class RenderResources {
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     const target = this.context.getCurrentTexture().createView();
-    // An explicit snapshot is the converged dust march, as a readback is.
-    this.dustVolume.converge = snapshot;
+    // Every frame is the converged dust march (as a readback is) unless the
+    // caller redraws until settled: the session refines over frames instead.
+    this.dustVolume.converge = snapshot || !progressive;
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
       ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
       : this.encodeSingleDisplayFrame(

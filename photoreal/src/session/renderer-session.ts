@@ -517,6 +517,9 @@ export class RendererSession {
       undefined,
       snapshot,
       !snapshot && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
+      // The session redraws while the dust march refines (telemetry
+      // dustAccumulating), so it may show the first frame of the mean.
+      !snapshot,
     );
     // Once at startup, use the interval after the first submission to
     // prepare the next gallery entry at the actual session quality.
