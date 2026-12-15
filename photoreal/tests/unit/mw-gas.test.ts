@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { atomicColumn } from '../../src/photometric/physics/gas/profiles';
-import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { buildGasMaps, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/photometric/physics/dust/gas-maps';
 import { dustSmooth } from '../../src/photometric/physics/dust/density';
 import { radialSummary } from '../../src/photometric/dust-metrics';
 
@@ -26,6 +26,17 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
   const gas = buildGalaxyStructureContext(findScenario('milky_way')!.params).gas!;
   const g = gas.tables.profiles, k = gas.kpcPerUnit, m = buildGasMaps(gas);
   const n = m.params[3]!;
+  let luminosity = 0, young = 0;
+  for (let i = 0; i < n; i++) {
+    const r = m.rMin * Math.exp(i * m.lnSpan / n);
+    const area = Math.PI * r * r * Math.expm1(2 * m.lnSpan / n) / n;
+    for (let j = 0; j < n; j++) {
+      luminosity += m.aux[4 * (i*n+j) + 1]! * area;
+      young += m.aux[4 * (i*n+j) + 2]! * area;
+    }
+  }
+  expect(young).toBeCloseTo(1, 5);
+  expect(luminosity * HALPHA_UNIT / HALPHA_PER_SFR).toBeCloseTo(g.masses.mH2 / g.masses.depletion, 2);
   for (const r of [.5 * g.r25, .7 * g.r25]) {
     const i = Math.round(Math.log(r / (m.rMin * k)) / m.lnSpan * m.params[2]! - .5);
     const row = Array.from({ length: n }, (_, j) => {

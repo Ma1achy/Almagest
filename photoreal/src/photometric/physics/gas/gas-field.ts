@@ -97,22 +97,28 @@ export const coldFraction = (pressure: number) =>
 // warm phase at its relative dust-to-gas ratio.
 export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
 
-function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, r: number, n: number, offset: number) {
-  const lanes = new Float64Array(n);
+export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number) {
   const length = Math.max(ctx.params.barLen, p.barMinimum);
-  if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= length) return { front: 0, lanes };
+  if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= length) return { front: 0, centre: 0 };
   const at = sceneR * flow.length / length, ridge = flow.ridge;
   let k = -1;
   for (let j = 1; j < ridge.length; j++) {
     const a = ridge[j - 1]!.r, b = ridge[j]!.r;
     if ((at - a) * (at - b) <= 0) { k = j; break; }
   }
-  if (k < 0) return { front: 0, lanes };
+  if (k < 0) return { front: 0, centre: 0 };
   const a = ridge[k - 1]!, b = ridge[k]!, f = (at - a.r) / (b.r - a.r || 1);
   const theta = a.theta + f * (b.theta - a.theta), depth = a.depth + f * (b.depth - a.depth);
   const front = .49 * ctx.wBar * smoothstep01(1.2, 3, depth) * (1 - smoothstep01(.88, 1, sceneR / length));
-  if (!(front > 0)) return { front: 0, lanes };
+  if (!(front > 0)) return { front: 0, centre: 0 };
   const centre = ctx.barAngleRad + barSense(ctx) * theta;
+  return { centre, front };
+}
+
+function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, r: number, n: number, offset: number) {
+  const lanes = new Float64Array(n);
+  const { centre, front } = barFront(ctx, flow, sceneR);
+  if (!front) return { front, lanes };
   for (let i = 0; i < n; i++) {
     const phi = turn * (i + .5) / n + offset;
     for (const s of [0, Math.PI]) {
@@ -124,7 +130,7 @@ function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: numb
   return { front, lanes };
 }
 
-export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
+export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, n: number) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
   const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
   const omega = m.sample('omega', r), pattern = m.sample('omega', ctx.rCorotation * m.kpcPerUnit);
@@ -133,9 +139,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   const qs = Math.min(limit, p.qsBase + p.qsSlope * ctx.params.armStrength);
   const response = armResponse(mach, qs, m.sample('gamma', r), sin, turn * r * omega * sin / (arms * p.cEff), arms);
   const phase = evalSpiralKinematics(ctx, sceneR).dustPhaseRad;
-  const upstream = ringSpurs(ctx, sceneR, phase);
   const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
-  const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
   const activity = ctx.armsEff ? Math.max(0, Math.min(1, ctx.params.armStrength)) * (1 - ctx.wFlocc) : 0;
   const ring = Math.max(.1, ctx.params.ringR);
   const oval = .12 * ctx.wBar;
@@ -156,9 +160,17 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   // adding its top-hat variance to the equal-area Gaussian width.
   const capture = g.ring ? .14 * smoothstep01(0, .05, activity * barGate * qs)
     * smoothstep01(1, 2, Math.abs(mach) * p.cEff / .8) : 0;
-  const sheet = new Float64Array(n);
   const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12));
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
+  return { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction };
+}
+
+export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
+  const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction } =
+    ringParameters(ctx, m, g, r, n);
+  const upstream = ringSpurs(ctx, sceneR, phase);
+  const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
+  const sheet = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const phi = turn * (i + .5) / n + offset;
     let shock = 0, norm = 0, lane = 0;

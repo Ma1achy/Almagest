@@ -1071,12 +1071,17 @@ function spurResponse(ctx: GalaxyStructureContext, r: number, phi: number, phase
 
 // A ring evaluates the same upstream feathers at 128 phases. Cache
 // the launch geometry once and avoid reevaluating unrelated arm light.
-export function ringSpurs(ctx: GalaxyStructureContext, r: number, phase: number) {
+export function ringSpurData(ctx: GalaxyStructureContext, r: number, phase: number) {
   const { innerGate, sigPhi } = armEnvelope(ctx, r);
-  if (!ctx.armsEff || ctx.params.armStrength <= 1e-3 || innerGate <= 1e-3) return () => 0;
+  if (!ctx.armsEff || ctx.params.armStrength <= 1e-3 || innerGate <= 1e-3) return { cache: [], sigPhi, grand: 0, innerGate };
   const grand = ctx.wFlocc > 1e-3 ? 1 - .8 * ctx.wFlocc : 1;
   const cache: { phi: number; env: number }[] = [];
   spurResponse(ctx, r, 0, phase, sigPhi, cache);
+  return { cache, sigPhi, grand, innerGate };
+}
+
+export function ringSpurs(ctx: GalaxyStructureContext, r: number, phase: number) {
+  const { cache, sigPhi, grand, innerGate } = ringSpurData(ctx, r, phase);
   return (phi: number) => {
     let best = 0;
     for (const pt of cache) {

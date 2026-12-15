@@ -241,7 +241,7 @@ export function dustClumped(m: GasMaps, p: DustFieldParams, tile: TileSampler, w
 
 /**
  * [j_gas smooth, j_gas residual, j_young smooth, j_young residual] for a footprint.
- * j_gas: H-alpha emissivity (erg/s per scene unit^3) of H II regions (in the
+ * j_gas: H-alpha emissivity (10^41 erg/s per scene unit^3) of H II regions (in the
  * molecular layer, clumped by the field) plus diffuse ionised gas (smooth).
  * j_young: young-star weight per scene unit^3 (unit integral over the
  * galaxy), clumped by the same field. Band conversion belongs to the optics.

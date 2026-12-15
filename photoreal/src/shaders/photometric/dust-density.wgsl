@@ -11,6 +11,8 @@
 //                                       `fine` but not at `coarse` (unit mean;
 //                                       F(fp) = band(fp, l) band(l, inf))
 //   dust_s2_band(world, fine, coarse)   their log-density variance
+//   H-alpha (both j_gas channels and aux.y) uses units of 10^41 erg/s
+//   to fit f32. Apply the scale in the host flux conversion.
 //   gas_emission(world, footprint)      (j_gas smooth, j_gas residual,
 //                                       j_young smooth, j_young residual)
 // Pass DUST_BAND_TOP as `coarse` for the top of the field.
@@ -29,7 +31,7 @@
 //                                   HI, warm HI, lifted
 //   fn gas_aux(i: vec2i) -> vec4f   same grid: x mid-plane z (scene units),
 //                                   y face-on H-alpha of star formation
-//                                   (erg/s per scene unit^2), z young-star
+//                                   (10^41 erg/s per scene unit^2), z young-star
 //                                   weight (unit integral, per scene unit^2),
 //                                   w clumped molecular tau_V (face-on)
 //   fn gas_cloud(i: i32) -> vec4f   row i of the named-cloud buffer (named-clouds.ts,
@@ -105,7 +107,7 @@ fn gas_bubble(p: vec3f) -> f32 {
 struct DustPhases {
   rho: vec4f,       // per phase (H2, cold HI, warm HI, lifted), tau_V per scene unit
   variance: vec4f,  // per phase ln(1 + b^2 M^2)
-  hii: f32,         // H-alpha of H II regions, erg/s per scene unit^3
+  hii: f32,         // H-alpha of H II regions, 10^41 erg/s per scene unit^3
   dig: f32,         // H-alpha of diffuse ionised gas
   young: f32,       // young-star weight per scene unit^3
   clumped: f32,     // clumped molecular dust, tau_V per scene unit (mean)

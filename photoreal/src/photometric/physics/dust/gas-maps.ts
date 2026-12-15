@@ -28,7 +28,7 @@ export interface GasMaps {
   params: Float32Array;
   /** rgba per texel, row-major [r][phi - arm phase(r)]: face-on tau_V of diffuse H2, cold HI, warm HI, lifted. */
   map: Float32Array;
-  /** rgba per texel: r mid-plane z (scene units), g face-on H-alpha of star formation (erg/s per scene unit^2), b young-star weight (unit integral, per scene unit^2), a clumped molecular tau_V (face-on). */
+  /** rgba per texel: r mid-plane z (scene units), g face-on H-alpha of star formation (10^41 erg/s per scene unit^2), b young-star weight (unit integral, per scene unit^2), a clumped molecular tau_V (face-on). */
   aux: Float32Array;
   /** Named clouds, CLOUD_ROWS vec4s each (named-clouds.ts); the count is params[4 * (GAS_PARAM_VEC4 - 1)]. */
   clouds: Float32Array;
@@ -45,6 +45,9 @@ const SOUND = { H2: .19, HIcold: .8, HIwarm: 7.2 } as const;
 // H-alpha per unit star formation, Kennicutt 1998 ARA&A 36 189 (Salpeter
 // IMF): 1.26e41 erg/s per Msun/yr.
 export const HALPHA_PER_SFR = 1.26e41;
+// Both column and volume emissivity in cgs overflow f32. Restore this
+// factor in double precision when converting the march output to flux.
+export const HALPHA_UNIT = 1e41;
 // Diffuse ionised gas: about half the H-alpha of a star-forming disc
 // (Oey+2007 ApJ 661 801, mean 0.59 in SINGG), in a layer of ~1 kpc scale
 // height (Reynolds layer; Haffner+1999 ApJ 523 223).
@@ -54,24 +57,17 @@ export const DIG_HEIGHT_KPC = 1;
 /** Log-density variance of supersonic isothermal turbulence. */
 export const logVariance = (mach: number) => Math.log(1 + p.drivingB ** 2 * mach * mach);
 
-/**
- * Rasterise the gas rules. nR x nPhi defaults to the full 512^2; a coarse
- * map (64^2, 128^2) serves the first frame of an edit while the full one
- * builds. The size travels in GasMapParams.geom.zw.
- */
-export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, nR = GAS_MAP_R, nPhi = GAS_MAP_PHI,
-  named = true): GasMaps {
+// Both rasterisers share the radial solve. Each azimuthal response has
+// unit mean, so the SFR integral and the mass available to named clouds
+// are known before dispatch, without reading any GPU texels back.
+export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, nR: number, nPhi: number, named: boolean) {
   const t = gas.tables, g = t.profiles, k = t.kpcPerUnit;
   const rMinKpc = .02, rMaxKpc = t.maxR;
   const lnSpan = Math.log(rMaxKpc / rMinKpc);
-  const patterns = armPatterns(ctx);
-  const map = new Float32Array(4 * nR * nPhi);
-  const aux = new Float32Array(4 * nR * nPhi);
-  let sfrTotal = 0;
-  // Scene-unit area of a log-polar cell in row i.
-  const cellArea = (i: number) => {
+  // Scene-unit area of a full log-polar row.
+  const rowArea = (i: number) => {
     const lo = rMinKpc * Math.exp(lnSpan * i / nR) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / nR) / k;
-    return Math.PI * (hi * hi - lo * lo) / nPhi;
+    return Math.PI * (hi * hi - lo * lo);
   };
   // Rows are stored in the arm's frame: azimuth minus the arm phase at that
   // radius (linear between GAS_TABLE knots), so bilinear interpolation
@@ -87,58 +83,32 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     const i = Math.min(Math.floor(x), GAS_TABLE - 2);
     return Math.fround(shift[i]! + (x - i) * (shift[i + 1]! - shift[i]!));
   };
-  for (let i = 0; i < nR; i++) {
-    const r = rMinKpc * Math.exp(lnSpan * (i + .5) / nR);
-    const offset = shiftAt((i + .5) / nR);
-    // The same arm, bar and wake response as the 64-bin mesh, at map resolution.
-    let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, nPhi, offset);
-    if (patterns[1]) {
-      const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, nPhi, offset);
-      const wa = patterns[0]!.weight, wb = patterns[1].weight;
-      w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W,
-        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!) };
-    }
-    const pair = radialPair(t, r);
-    const hi = atomicColumn(g, r);
-    const h2 = molecularColumn(g, r) / g.masses.mH2;
-    const lift = (1 - pair.f) * pair.a.lift + pair.f * pair.b.lift;
-    const kd = KAPPA_D * pair.dg, ep = t.ep;
-    for (let j = 0; j < nPhi; j++) {
-      const o = 4 * (i * nPhi + j);
-      const sHI = w.HI[j]! * hi, sH2 = w.H2[j]! * h2;
-      // Molecular dust: the diffuse molecular disc (Pety+2013) stays in the
-      // smooth map; the rest is the clumped component (clouds), in aux.w.
-      const h2Dust = kd * (1 - ep) * sH2 * t.mH2;
-      map[o] = p.diffuseH2 * h2Dust;
-      aux[o + 3] = (1 - p.diffuseH2) * h2Dust;
-      // Cold and warm HI from the local pressure (gas-field.ts coldFraction);
-      // the warm phase at its depleted dust-to-gas ratio.
-      const cold = w.cold[j]!;
-      map[o + 1] = kd * (1 - ep) * cold * sHI;
-      map[o + 2] = kd * (1 - ep) * (1 - cold) * p.warmDust * sHI;
-      // Lifted dust follows where superbubbles break out (gas-field.ts column).
-      map[o + 3] = pair.dg ? KAPPA_D * sH2 * lift * ep * t.dustMass : 0;
-      const phi = 2 * Math.PI * (j + .5) / nPhi + offset;
-      aux[o] = evalYoungMidplaneZ(ctx, r / k, phi);
-      // Star formation follows the molecular gas at the galaxy's depletion
-      // time (Leroy+2013, or mH2 / measured SFR): Msun / yr per scene unit^2.
-      const sfr = sH2 * t.mH2 * 1e6 / t.depletion * k * k;
-      aux[o + 1] = HALPHA_PER_SFR * sfr;
-      aux[o + 2] = sfr;
-      sfrTotal += sfr * cellArea(i);
-    }
-  }
-  // Young-star weight: unit integral over the disc.
-  if (sfrTotal > 0) for (let o = 2; o < aux.length; o += 4) aux[o]! /= sfrTotal;
   // Named clouds take their dust out of the clumped map nearby: within a
   // radial Gaussian of the field's top period (0.6 kpc) or three cloud
   // sigmas, in proportion to the clumped mass there, so the mean is kept.
   const clouds = named ? namedClouds(gas, ctx) : [];
   const rowMass = new Float64Array(nR), taken = new Float64Array(nR);
-  for (let i = 0; i < nR; i++) for (let j = 0; j < nPhi; j++) rowMass[i]! += aux[4 * (i * nPhi + j) + 3]! * cellArea(i);
+  let sfrTotal = 0;
+  const rows = Array.from({ length: nR }, (_, i) => {
+    const r = rMinKpc * Math.exp(lnSpan * (i + .5) / nR);
+    const offset = shiftAt((i + .5) / nR);
+    const pair = radialPair(t, r);
+    const hi = atomicColumn(g, r);
+    const h2 = molecularColumn(g, r) / g.masses.mH2;
+    const lift = (1 - pair.f) * pair.a.lift + pair.f * pair.b.lift;
+    const kd = KAPPA_D * pair.dg, ep = t.ep;
+    const area = rowArea(i);
+    const molecular = kd * (1 - ep) * h2 * t.mH2;
+    const sfr = h2 * t.mH2 * 1e6 / t.depletion * k * k;
+    rowMass[i] = area * (1 - p.diffuseH2) * molecular;
+    sfrTotal += area * sfr;
+    return { r, offset, atomic: kd * (1 - ep) * hi, diffuse: p.diffuseH2 * molecular,
+      clumped: (1 - p.diffuseH2) * molecular, lifted: pair.dg ? KAPPA_D * h2 * lift * ep * t.dustMass : 0,
+      ha: HALPHA_PER_SFR / HALPHA_UNIT * sfr, young: sfr };
+  });
   for (const c of clouds) {
     const width = Math.max(.3, 3 * c.sigma[0] * k);
-    const w = Array.from(rowMass, (m, i) => m * Math.exp(-.5 * ((rMinKpc * Math.exp(lnSpan * (i + .5) / nR) - c.rKpc) / width) ** 2));
+    const w = Array.from(rowMass, (m, i) => m * Math.exp(-.5 * ((rows[i]!.r - c.rKpc) / width) ** 2));
     const sum = w.reduce((a, b) => a + b, 0);
     if (sum > 0) for (let i = 0; i < nR; i++) taken[i]! += c.mass * w[i]! / sum;
   }
@@ -147,8 +117,8 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     const cut = Math.min(taken[i]!, rowMass[i]!);
     removed += cut;
     wanted += taken[i]!;
-    const keep = rowMass[i]! > 0 ? 1 - cut / rowMass[i]! : 1;
-    for (let j = 0; j < nPhi; j++) aux[4 * (i * nPhi + j) + 3]! *= keep;
+    rows[i]!.clumped *= rowMass[i]! > 0 ? 1 - cut / rowMass[i]! : 1;
+    if (sfrTotal > 0) rows[i]!.young /= sfrTotal;
   }
   // Where a row had less clumped dust than its clouds, shrink them all.
   if (wanted > removed) for (const c of clouds) c.mass *= removed / wanted;
@@ -170,7 +140,44 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     params.set([logVariance(mach(dispersionH2(u25), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
       logVariance(mach(dispersionHI(u25), SOUND.HIwarm)), logVariance(1)], o + 4);
   }
-  return { params, map, aux, clouds: packClouds(clouds), rMin: rMinKpc / k, lnSpan };
+  return { rows, params, clouds: packClouds(clouds), rMin: rMinKpc / k, lnSpan };
+}
+
+/**
+ * Rasterise the gas rules. nR x nPhi defaults to the full 512^2; a coarse
+ * map (64^2, 128^2) serves the first frame of an edit while the full one
+ * builds. The size travels in GasMapParams.geom.zw.
+ */
+export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, nR = GAS_MAP_R, nPhi = GAS_MAP_PHI,
+  named = true): GasMaps {
+  const { rows, ...header } = prepareGasMaps(gas, ctx, nR, nPhi, named);
+  const t = gas.tables, g = t.profiles;
+  const patterns = armPatterns(ctx);
+  const map = new Float32Array(4 * nR * nPhi);
+  const aux = new Float32Array(4 * nR * nPhi);
+  for (const [i, row] of rows.entries()) {
+    const { r, offset } = row;
+    // The same arm, bar and wake response as the 64-bin mesh, at map resolution.
+    let w = ringWeights(patterns[0]!.ctx, gas.model, g, r, t.bar, nPhi, offset);
+    if (patterns[1]) {
+      const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, nPhi, offset);
+      const wa = patterns[0]!.weight, wb = patterns[1].weight;
+      w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W,
+        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!) };
+    }
+    for (let j = 0; j < nPhi; j++) {
+      const o = 4 * (i * nPhi + j), h2 = w.H2[j]!, hi = row.atomic * w.HI[j]!, cold = w.cold[j]!;
+      map[o] = row.diffuse * h2;
+      map[o + 1] = cold * hi;
+      map[o + 2] = (1 - cold) * p.warmDust * hi;
+      map[o + 3] = row.lifted * h2;
+      aux[o] = evalYoungMidplaneZ(ctx, r / t.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + offset);
+      aux[o + 1] = row.ha * h2;
+      aux[o + 2] = row.young * h2;
+      aux[o + 3] = row.clumped * h2;
+    }
+  }
+  return { ...header, map, aux };
 }
 
 /** Pack clouds as CLOUD_ROWS vec4s each. */
