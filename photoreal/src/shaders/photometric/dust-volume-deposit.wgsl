@@ -56,7 +56,9 @@ fn shadow_tau(p: vec3<f32>, light: vec3<f32>, r_soft2: f32, skip: f32) -> f32 {
 // F = sum(lum(J_i) g_i/g h_i) along each light's direction h_i (a second
 // order term scatters with 0.55 g) and S = sum(lum(J_i)), all mass and
 // k(lambda) weighted. The march applies phase_draine_hg along F with
-// g |F|/S (dust-volume-march.wgsl), exact for one light per voxel.
+// g |F|/S (dust-volume-march.wgsl). That is exact only for one light and
+// single scattering; the second-order lobe (HG at 0.55 g) and several light
+// directions collapse into one lobe that keeps the first angular moment.
 struct Scatter {
   j: vec3<f32>,
   f: vec3<f32>,

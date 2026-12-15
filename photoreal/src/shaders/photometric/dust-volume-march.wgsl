@@ -96,8 +96,10 @@ fn dv_moment(l: u32, p: vec3<f32>) -> vec4<f32> {
 // scattered light with the phase function's mean of 1) and, for the
 // scattered part, its luminance S and the moment F of its light
 // directions (dust-volume-deposit.wgsl). The scattered fraction S/lum(J)
-// takes phase_draine_hg along F with g |F|/S: exact for one light per
-// voxel, and it keeps the first angular moment of a mixture.
+// takes phase_draine_hg along F with g |F|/S. Exact only for one light and
+// single scattering; otherwise the lobes (second order at 0.55 g, several
+// light directions) collapse into one that keeps the first angular moment,
+// with the band-mean scattered fraction applied to every band.
 fn dv_phase(j: vec3<f32>, m: vec4<f32>, ray: vec3<f32>) -> vec3<f32> {
   let lum = (j.x + j.y + j.z) / 3.0;
   if (m.w <= 0.0 || lum <= 0.0) { return j; }
