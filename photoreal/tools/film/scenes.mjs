@@ -139,8 +139,11 @@ export function dayScenes(s = 1) {
   const branches = [[-2000, 900, 2000, -300, 40], [-400, 2000, 300, -2000, 30], [0, 0, 1500, 1200, 18], [-900, -800, 200, 300, 14]];
   const leaves = Array.from({length: 40}, (_, i) => [((i*977)%3000-1500)*s, ((i*613)%2400-1200)*s, (60+(i*37)%90)*s, (30+(i*53)%60)*s]);
   return [
-    {name: 'sky_edge', type: 'sky_edge', day: true, bg: {spd: 'sky', L: 6e3},
-      items: [...branches.map(([a, b, c, d, w]) => ({shape: 'seg', p: [a*s, b*s, c*s, d*s, w*s], spd: 'daylight', L: 150})),
+    {name: 'sky_edge', type: 'sky_edge', day: true, bg: {spd: 'sky', L: 2e4},
+      // Tree mass (lower half, ragged crown) against the sky, with branches.
+      items: [{shape: 'rect', p: [-1e9, 300, 1e9, 1e9], spd: 'daylight', L: 150},
+        ...Array.from({length: 12}, (_, i) => ({shape: 'ellipse', p: [-3600+i*650, 300, 420, 260+(i*137)%200], spd: 'daylight', L: 150})),
+        ...branches.map(([a, b, c, d, w]) => ({shape: 'seg', p: [a*s, b*s, c*s, d*s, w*s], spd: 'daylight', L: 150})),
         ...leaves.map(p => ({shape: 'ellipse', p, spd: 'daylight', L: 300}))]},
     {name: 'sun', type: 'sun', day: true, bg: {spd: 'daylight', L: 300},
       items: [{shape: 'ellipse', p: [0, 0, 60*s, 60*s], spd: 'daylight', L: 5e6}]},

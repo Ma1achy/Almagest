@@ -25,6 +25,7 @@ const halation = process.argv.includes('--halation');
 const chartsOn = !process.argv.includes('--no-charts');
 const night = process.argv.includes('--night');
 const sourcesOn = process.argv.includes('--sources');
+const sceneOnly = arg('--scenes')?.split(',');
 const nightPx = Number(arg('--night-px') ?? 768);
 const chart = JSON.parse(readFileSync(arg('--chart') ?? '$LAB/refs/film/chart/babel.json', 'utf8'));
 const port = Number(arg('--port') ?? 5274);
@@ -53,7 +54,7 @@ try {
   await page.exposeFunction('save', (name, url) =>
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.exposeFunction('emit', (id, json) => writeFileSync(join(out, id + '.json'), json));
-  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured}) => {
+  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured, sceneOnly}) => {
     const {FilmPass} = await import('/src/photometric/film/pass.ts');
     const {filmDevice, layerBasis, stockOptions, sample} = await import('/src/photometric/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -267,7 +268,7 @@ try {
         const iso = stock.params.iso;
         result.sources = {pitchUm: pitch, W, H, renders: []};
         for (const s of [.25, .5, 1]) for (const ev of [-9, -6, -3, 0]) {
-          for (const scene of [...S.scenes(s), ...S.dayScenes(s)]) {
+          for (const scene of [...S.scenes(s), ...S.dayScenes(s)].filter(x => !sceneOnly || sceneOnly.includes(x.name))) {
             const Lmid = scene.day ? 12.5*256/2 : 12.5*4*30/iso;
             sb.data.set(S.paint(scene, W, H, pitch, spd => integrate1(spd).map(x => x*2**ev), gain*grey/Lmid));
             const name = `src-${id}-${scene.name}-s${s}-e${ev}`;
@@ -319,7 +320,7 @@ try {
       await window.emit(id, JSON.stringify(result));
     }
     return ids.length;
-  }, {chart, only, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured});
+  }, {chart, only, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured, sceneOnly});
   console.log('stocks', done);
 } finally {
   await browser.close();
