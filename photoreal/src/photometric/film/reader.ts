@@ -13,7 +13,7 @@ const aliases: Record<string,keyof typeof spectra> = {
   phoenix_200:'unmasked',phoenix_ii_200:'unmasked',harman_red:'unmasked',switch_azure:'unmasked',
   purple:'gold_200',metropolis:'gold_200',turquoise:'gold_200',
   // Dye spectra not published separately: nearest Fujicolor sibling.
-  pro_160ns:'pro_400h',superia_200:'superia_xtra_400',natura_1600:'superia_xtra_400'
+  pro_160ns:'pro_400h',cinestill_50d:'vision3_50d_remjet',superia_200:'superia_xtra_400',natura_1600:'superia_xtra_400'
 };
 
 // Scanner film term. A lab scanner is set up per emulsion (film channel
