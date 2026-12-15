@@ -12,6 +12,7 @@ import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { size as gasSize, columnMips, columnTile } from './physics/gas/turbulence';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
+import { STAR_FIELD_HEADER, starFieldHeader } from './scene/star-counts';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
@@ -490,6 +491,10 @@ export class RenderResources {
   private allocatedTiles = 0;
 
   private stellarContinuum?: GPUTexture;
+  /** Resolved stars of the diffuse population, per pixel (star-population.wgsl). */
+  private starFieldBuf: GPUBuffer | null = null;
+  private starFieldKey = '';
+  private starImage?: GPUTexture;
   private fgEmissionBuf: GPUBuffer | null = null;
   private fgTransBuf: GPUBuffer | null = null;
   private allocatedPixels = 0;
@@ -578,6 +583,40 @@ export class RenderResources {
     }
   }
 
+  /** Resolved-star field of the last raster (star-population.wgsl), decoded. Tests and diagnostics only. */
+  async readStarField() {
+    const image = this.starImage;
+    if (!this.device || !image) return null;
+    const {width, height} = image;
+    const row = Math.ceil(width * 16 / 256) * 256;
+    const buffer = this.device.createBuffer({size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
+    const enc = this.device.createCommandEncoder();
+    enc.copyTextureToBuffer({texture: image}, {buffer, bytesPerRow: row}, [width, height]);
+    this.device.queue.submit([enc.finish()]);
+    await buffer.mapAsync(GPUMapMode.READ);
+    const words = new Uint32Array(buffer.getMappedRange().slice(0));
+    buffer.destroy();
+    const half = (h: number) => {
+      const e = (h >> 10) & 31, f = h & 1023, v = e === 0 ? f * 2 ** -24 : e === 31 ? Infinity : (1 + f / 1024) * 2 ** (e - 15);
+      return h & 0x8000 ? -v : v;
+    };
+    // Per pixel: N(<m) at the four edges (isolated limit last), that limit, the drawn
+    // (confusion) limit, resolved R, G, B (linear).
+    const out = new Float32Array(width * height * 9);
+    const lin = (h: number) => { const v = half(h); return v < -99 ? 0 : 2 ** v; };
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const at = (y * row) / 4 + x * 4, o = (y * width + x) * 9;
+      const w = [0, 1, 2, 3].map(k => words[at + k]!);
+      out.set([lin(w[0]! & 0xffff), lin(w[0]! >>> 16), lin(w[1]! & 0xffff), lin(w[1]! >>> 16),
+        half(w[2]! & 0xffff), half(w[2]! >>> 16)], o);
+      const g = lin(w[3]! & 0xffff);
+      out[o + 6] = g * 2 ** ((((w[3]! >>> 16) & 255) - 128) / 32);
+      out[o + 7] = g;
+      out[o + 8] = g * 2 ** (((w[3]! >>> 24) - 128) / 32);
+    }
+    return {width, height, data: Array.from(out)};
+  }
+
   /** Snapshot the most recently submitted tile pass only when requested by tests or perf. */
   async readTileDiagnostics() {
     const { device, tileCountsBuf, tileCursorsBuf, tileOffsetsBuf } = this;
@@ -657,6 +696,8 @@ export class RenderResources {
   dispose() {
     this.film?.destroy();
     this.stellarContinuum?.destroy();
+    this.starImage?.destroy();
+    this.starFieldBuf?.destroy();
     this.prefetch?.stop();
     this.builder?.terminate();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
@@ -1089,6 +1130,14 @@ export class RenderResources {
           size: [width, height], format: 'rgba32uint',
           usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
         });
+        this.starImage?.destroy();
+        this.starImage = this.device.createTexture({
+          size: [width, height], format: 'rgba32uint',
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
+        });
+        this.starFieldBuf ??= this.device.createBuffer({
+          size: STAR_FIELD_HEADER * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
         this.telescope = new TelescopePass(this.device, width, height, this.lease);
         changed = true;
       }
@@ -1279,6 +1328,8 @@ export class RenderResources {
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
       { binding: 16, resource: { buffer: this.autoExpStateBuf! } },
       { binding: 17, resource: continuum },
+      { binding: 20, resource: { buffer: this.starFieldBuf! } },
+      { binding: 21, resource: this.starImage!.createView() },
       ...sortEntries,
       { binding: 1, resource: { buffer: this.projPrimsBuf! } },
       { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
@@ -1355,6 +1406,8 @@ export class RenderResources {
       { binding: 12, resource: { buffer: this.telescope!.result } },
       { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
+      { binding: 20, resource: { buffer: this.starFieldBuf! } },
+      { binding: 21, resource: this.starImage!.createView() },
     ];
 
     const outputEntries = skyEntries.filter(({ binding }) => [0, 1, 12, 14, 15].includes(binding));
@@ -1444,6 +1497,12 @@ export class RenderResources {
     const fieldIds = obs.surveyPreset === 'custom_lambda' ? [] : obs.bandIds;
     const fieldWaves = Array.from(lensSky.extraUniformF32.slice(16, 19));
     const scale = galaxyScale(params);
+    const starsOn = params.enablePopulationStars !== false;
+    const starKey = `${scale}:${starsOn}`;
+    if (this.starFieldBuf && this.starFieldKey !== starKey) {
+      this.device.queue.writeBuffer(this.starFieldBuf, 0, starFieldHeader(starsOn, scale * 1000));
+      this.starFieldKey = starKey;
+    }
     // Distant source colours depend only on the passbands. Local
     // neighbours also depend on the scene scale, redshift and seed.
     const fieldKey = [...fieldIds, ...fieldWaves].join('/');

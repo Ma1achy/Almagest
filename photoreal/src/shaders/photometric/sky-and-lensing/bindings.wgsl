@@ -35,3 +35,6 @@ struct SkyLensExtraUniform {
 @group(0) @binding(12) var<storage, read> telescope_flux: array<vec4<f32>>;
 @group(0) @binding(14) var<storage, read> auto_exp_ro: array<f32>;
 @group(0) @binding(15) var<uniform> u_cam_opt: CameraOpticsUniform;
+@group(0) @binding(20) var<uniform> star_header: array<vec4f, 24>;
+@group(0) @binding(21) var star_image: texture_2d<u32>;
+// #import ../star-population.wgsl

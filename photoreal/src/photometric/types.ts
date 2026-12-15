@@ -161,6 +161,8 @@ export interface ProceduralGalaxyParams {
   enableHiiNebulae?: boolean;
   enableStarClusters?: boolean;
   enableCameraStars?: boolean;
+  /** Resolved stars of the diffuse population (scene/star-counts.ts). Off keeps all its light diffuse. */
+  enablePopulationStars?: boolean;
 
   /** Boxy/peanut X-shaped pseudobulge strength in [0, 1] (bar buckling). */
   bpPseudobulge?: number;

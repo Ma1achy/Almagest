@@ -28,6 +28,9 @@
 @group(0) @binding(15) var<uniform> optics: CameraOpticsUniform;
 @group(0) @binding(16) var<uniform> plan: array<vec4f,2>;
 @group(0) @binding(17) var continuum: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(20) var<uniform> star_header: array<vec4f, 24>;
+@group(0) @binding(21) var star_image: texture_storage_2d<rgba32uint, write>;
+// #import ./star-population.wgsl
 
 // Evaluate the integrated star, never the brightness of a single tap.
 // Use the preceding metered shutter/aperture (ISO is a display gain).
@@ -52,6 +55,96 @@ fn resolved_share(star: vec3f, foreground: vec3f, neighbours: vec3f) -> f32 {
   let variance = signal + area * (sky + dot(foreground,electrons)) + confusion*confusion;
   // Smooth transition across a five-sigma catalogue limit.
   return smoothstep(3., 7., signal * inverseSqrt(max(variance,1e-20)));
+}
+
+// Detector terms of a point source, as in resolved_share: x = electrons per
+// nMgy (all bands, flat in nMgy), y = background variance in electrons over
+// one PSF area (sky, read noise and `foreground`), z = that area in pixels.
+fn star_detector(foreground: vec3f) -> vec3f {
+  let meter = plan[0];
+  let pupil = optics.exposure.x / max(meter.y, 1e-6);
+  let automatic = optics.exposure.w > .5 && optics.exposure.z >= 0. &&
+    (optics.exposure.w < 2.5 || optics.exposure.z > 0.) && meter.y > 0. && plan[1].x>0.;
+  let dose = select(1., pupil*pupil*meter.x/optics.exposure.y, automatic);
+  let reads = select(optics.sampling.w,max(plan[1].x,1.),automatic && plan[1].x>0.);
+  let electrons = optics.conversion.xyz * dose * reads;
+  let area = max(4., optics.opt0.y*optics.opt0.y / obs.flux_cfg.x);
+  let read_noise = optics.background.w;
+  let sky = (dose * dot(optics.background.xyz, vec3f(1)) + 3. * read_noise * read_noise)
+            * reads / optics.sampling.y;
+  return vec3f(dot(electrons, vec3f(1)), area * (max(sky, 0.) + dot(max(foreground, vec3f(0)), electrons)), area);
+}
+
+// Faintest apparent magnitude (middle band) of an isolated point at three
+// sigma, the lower edge of resolved_share. The march splits here; the
+// confusion limit (end of raster_tile) then moves the limit brighter.
+fn star_cut_mag(det: vec3f) -> f32 {
+  let x = .5 * (9. + sqrt(81. + 36. * det.y));
+  return clamp(22.5 - 2.5 * log(max(x / max(det.x, 1e-30), 1e-30)) / log(10.), 0., 30.);
+}
+
+// Inverse error function, single precision (Giles 2010).
+fn star_erfinv(x: f32) -> f32 {
+  var w = -log(max((1. - x) * (1. + x), 1e-30));
+  var p: f32;
+  if (w < 5.) {
+    w -= 2.5;
+    p = 2.81022636e-08; p = 3.43273939e-07 + p*w; p = -3.5233877e-06 + p*w; p = -4.39150654e-06 + p*w;
+    p = 0.00021858087 + p*w; p = -0.00125372503 + p*w; p = -0.00417768164 + p*w; p = 0.246640727 + p*w;
+    p = 1.50140941 + p*w;
+  } else {
+    w = sqrt(w) - 3.;
+    p = -0.000200214257; p = 0.000100950558 + p*w; p = 0.00134934322 + p*w; p = -0.00367342844 + p*w;
+    p = 0.00573950773 + p*w; p = -0.0076224613 + p*w; p = 0.00943887047 + p*w; p = 1.00167406 + p*w;
+    p = 2.83297682 + p*w;
+  }
+  return p * x;
+}
+
+// Split a stellar chord's light at its own depth. Three Gauss-Hermite nodes
+// along the chord (centre t, deviation sigma, distance pc per unit t)
+// carry the extinction in front of them. Light of stars brighter than the
+// cut goes to the resolved account and its luminosity to distance-modulus
+// bins; the rest is returned as diffuse light.
+fn split_resolved(light: vec3f, t: f32, sigma: f32, near: f32, pc: f32, trans: vec3f, cut: f32,
+                  bins: ptr<function, array<f32, STAR_BINS>>, stars: ptr<function, vec3f>) -> vec3f {
+  let extinction = -2.5 * log(max(trans.y, 1e-30)) / log(10.);
+  // Gauss-Hermite nodes when the chord lies in front of the near plane;
+  // otherwise the 1/6, 1/2 and 5/6 quantiles of the surviving Gaussian, so
+  // an observer inside a splat sees its light at the depths it occupies.
+  let lower = (near - t) / max(sigma, 1e-12);
+  let clipped = lower > -1.7320508;
+  let below = .5 * (1. + erf_approx_f32(lower * .70710678));
+  var nodes = vec3f(-1.7320508, 0., 1.7320508);
+  var weights = vec3f(.16666667, .66666667, .16666667);
+  if (clipped) {
+    for (var i = 0; i < 3; i++) {
+      let u = below + (f32(2 * i + 1) / 6.) * (1. - below);
+      nodes[i] = max(1.41421356 * star_erfinv(clamp(2. * u - 1., -.9999999, .9999999)), lower);
+    }
+    weights = vec3f(1. / 3.);
+  }
+  let nearest = max(t + nodes.x * sigma, near) * pc;
+  // The brightest diffuse star at the nearest node is below the cut.
+  if (5. * log(max(nearest, 1e-3) / 10.) / log(10.) + extinction + STAR_LF_TOP > cut) { return light; }
+  var resolved = 0.0;
+  for (var i = 0; i < 3; i++) {
+    let node = t + nodes[i] * sigma;
+    let w = weights[i];
+    let d = max(max(node, near) * pc, 1e-3);
+    let modulus = 5. * log(d / 10.) / log(10.);
+    let q = star_light_brighter(cut - modulus - extinction);
+    resolved += w * q;
+    // Light in units of one M = 0 star, before extinction.
+    let lum = w * light.y * 1e-9 * (d / 10.) * (d / 10.);
+    let x = clamp((modulus + extinction) / STAR_BIN_STEP, 0., f32(STAR_BINS) - 1.001);
+    let k = u32(x);
+    let f = x - f32(k);
+    (*bins)[k] += lum * (1. - f);
+    (*bins)[k + 1u] += lum * f;
+  }
+  *stars += trans * light * resolved;
+  return light * (1. - resolved);
 }
 
 /*gas*/// A hard cutoff at T = 1e-2 dropped all light behind it. Toward the
@@ -337,6 +430,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 /*gas*/  var physical_rgb = trans_rgb;
 /*endgas*/  var accum_tau_v: f32 = 0.0;
   var overdraw: f32 = 0.0;
+  // Resolved stars of the diffuse population (star-population.wgsl).
+  let star_on = is_full_scene && debug_mode == 0u && star_hdr(0u) > .5;
+  let star_pc = star_hdr(1u) * sqrt_d_v_norm2;
+  let star_cut = star_cut_mag(star_detector(vec3f(0)));
+  var star_bins: array<f32, STAR_BINS>;
+  var star_rgb = vec3f(0);
 
 /*gas*/  // The display fades light behind the cutoff instead (see attenuate).
   // The column readback (stage bit 8) never terminates a ray.
@@ -593,6 +692,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // population here at its actual chord depth, without a
                 // second point field modulating the entire column.
                 light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
+              }
+              // Every star of the population, including sparse tiles whose
+              // fluctuation tag was cleared.
+              if (star_on) {
+                light = split_resolved(light, t_star, inverseSqrt(dt_norm2), near_clip, star_pc, trans_rgb,
+                                       star_cut, &star_bins, &star_rgb);
               }
               accum_rgb += trans_rgb * light;
             }
@@ -1002,6 +1107,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           if (stellar) {
             emit_rgb *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
           }
+          if (star_on && (arch == ARCHETYPE_DIFFUSE_STELLAR || arch == ARCHETYPE_STAR_CLUSTER)) {
+            emit_rgb = split_resolved(emit_rgb, t_star, inverseSqrt(dt_norm2), near_clip, star_pc, trans_rgb,
+                                      star_cut, &star_bins, &star_rgb);
+          }
           let tau_v = clamp(kappa_v * chord_tau * env_tau, 0.0, 18.0);
           if (tau_v > 1e-5) {
             let tau_rgb = tau_v * k_ext;
@@ -1022,6 +1131,42 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
   if (inside) {
     let pix_idx = py * w_u + px;
+    if (star_hdr(0u) > .5) {
+      // Confusion limit: a star is drawn only if it stands at seven sigma
+      // (fully resolved in resolved_share)
+      // over the sky, the pixel's light and the fluctuation of all fainter
+      // stars in one PSF area (resolved_share's confusion term). Bin k
+      // holds stars at apparent modulus 2k: light ell_k = lum_k F0_k with
+      // F0_k = 1e9 10^(-0.8 k), squared flux lum_k F0_k^2 per unit square.
+      // Stars between the drawn and the isolated limit stay smooth (sky pass).
+      let det = star_detector(accum_rgb + star_rgb);
+      var lo = 0.;
+      var hi = star_cut;
+      for (var it = 0; it < 14; it++) {
+        let m = .5 * (lo + hi);
+        var fluct = 0.0;
+        for (var k = 0u; k < STAR_BINS; k++) {
+          let f0 = 1e9 * exp2(-2.6575425 * f32(k));
+          let faint = star_square_brighter(30.) - star_square_brighter(m - STAR_BIN_STEP * f32(k));
+          fluct += star_bins[k] * f0 * f0 * max(faint, 0.);
+        }
+        let signal = det.x * exp2(1.3287712 * (22.5 - m));
+        let noise = sqrt(signal + det.y + det.z * fluct * det.x * det.x);
+        if (signal >= 7. * noise) { lo = m; } else { hi = m; }
+      }
+      let drawn = min(star_cut, lo);
+      // Cumulative counts at the edges, faintest last (the cut).
+      var counts: array<f32, 4>;
+      for (var j = 0u; j < STAR_EDGES; j++) {
+        let m = star_cut - STAR_EDGE_STEP * f32(STAR_EDGES - 1u - j);
+        var n = 0.0;
+        for (var k = 0u; k < STAR_BINS; k++) {
+          if (star_bins[k] > 0.) { n += star_bins[k] * star_brighter(m - STAR_BIN_STEP * f32(k)); }
+        }
+        counts[j] = n;
+      }
+      textureStore(star_image, vec2u(px, py), star_pack(counts, star_cut, drawn, star_rgb));
+    }
     if (split_stars) {
       textureStore(continuum, vec2u(px,py), bitcast<vec4u>(vec4f(unresolved_rgb,0)));
     }

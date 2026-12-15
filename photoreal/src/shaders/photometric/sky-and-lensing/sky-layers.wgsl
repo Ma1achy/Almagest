@@ -521,3 +521,173 @@ fn scene_galactic_cirrus(
     i_scene = i_scene * exp(-cirrus.w) + cirrus.xyz;
   return i_scene;
 }
+
+// Resolved stars of the diffuse population (star-population.wgsl). The
+// raster leaves cumulative counts N(<m) per pixel at STAR_EDGES apparent
+// magnitudes and the light those stars carry. Candidates sit at fixed sky
+// directions on shells of a world grid, level k holding 4^k per steradian,
+// so a star keeps its place and rank under rotation and zoom. A candidate
+// exists while its rank is below the drawn count at its own pixel, and its
+// magnitude is the count curve inverted at that rank: a star crossing the
+// limit appears at the limit. Light beyond the per-pixel cap stays smooth.
+// Expected drawn plus smooth light equals the resolved light exactly.
+
+fn star_load(q: vec2i) -> StarPixel { return star_unpack(textureLoad(star_image, q, 0)); }
+
+fn star_omega(c: vec2f) -> f32 {
+  let slope = (c - obs.screen_cfg.xy * 0.5) / obs.reserved0.y;
+  return obs.flux_cfg.x * pow(1.0 + dot(slope, slope), -1.5) / 4.25451703e10;
+}
+
+fn star_edge(s: StarPixel, j: u32) -> f32 {
+  return s.cut - STAR_EDGE_STEP * f32(STAR_EDGES - 1u - j);
+}
+
+// Counts with an empty bright edge borrow a negligible floor so every
+// segment has a finite log slope.
+fn star_n(s: StarPixel, j: u32) -> f32 { return max(s.n[j], s.n[STAR_EDGES - 1u] * 1e-9 + 1e-30); }
+
+fn star_slope(s: StarPixel, j: u32) -> f32 {
+  return log(star_n(s, j + 1u) / star_n(s, j)) / STAR_EDGE_STEP;
+}
+
+// Steeper than the flux slope (0.4 ln 10) so the bright tail converges.
+fn star_tail_slope(s: StarPixel) -> f32 { return max(star_slope(s, 0u), 1.4); }
+
+// Expected light (middle band, nMgy) of the stars ranked below `limit`
+// in the piecewise exponential count model.
+fn star_model_light(s: StarPixel, limit: f32) -> f32 {
+  let beta = 0.92103404;
+  let n0 = star_n(s, 0u);
+  let a0 = star_tail_slope(s);
+  let m0 = star_edge(s, 0u);
+  if (limit <= n0) {
+    let m = m0 + log(max(limit, 1e-30) / n0) / a0;
+    return a0 * limit * exp(beta * (22.5 - m)) / (a0 - beta);
+  }
+  var light = a0 * n0 * exp(beta * (22.5 - m0)) / (a0 - beta);
+  for (var j = 0u; j + 1u < STAR_EDGES; j++) {
+    let nj = star_n(s, j);
+    if (nj >= limit) { break; }
+    let a = max(star_slope(s, j), 1e-6);
+    let span = select(STAR_EDGE_STEP, log(limit / nj) / a, star_n(s, j + 1u) > limit);
+    let g = a - beta;
+    let part = select((exp(g * span) - 1.0) / g, span, abs(g) < 1e-3);
+    light += a * nj * exp(beta * (22.5 - star_edge(s, j))) * part;
+  }
+  return light;
+}
+
+fn star_magnitude_at(s: StarPixel, rank: f32) -> f32 {
+  let n0 = star_n(s, 0u);
+  if (rank < n0) { return star_edge(s, 0u) + log(max(rank, 1e-30) / n0) / star_tail_slope(s); }
+  for (var j = 0u; j + 1u < STAR_EDGES; j++) {
+    if (rank < star_n(s, j + 1u)) {
+      return star_edge(s, j) + log(rank / star_n(s, j)) / max(star_slope(s, j), 1e-6);
+    }
+  }
+  return s.cut;
+}
+
+fn star_spline(offset: f32) -> f32 {
+  let x = abs(offset);
+  let tail = max(0.0, 2.0 - x);
+  return select(tail*tail*tail, 4.0 - x*x*(6.0 - 3.0*x), x < 1.0) / 6.0;
+}
+
+// Count brighter than m in the piecewise model (inverse of star_magnitude_at).
+fn star_count_at(s: StarPixel, m: f32) -> f32 {
+  let m0 = star_edge(s, 0u);
+  if (m <= m0) { return star_n(s, 0u) * exp(star_tail_slope(s) * (m - m0)); }
+  for (var j = 0u; j + 1u < STAR_EDGES; j++) {
+    if (m <= star_edge(s, j + 1u)) { return star_n(s, j) * exp(star_slope(s, j) * (m - star_edge(s, j))); }
+  }
+  return s.n[STAR_EDGES - 1u];
+}
+
+// Stars drawn: brighter than the confusion limit and at most one per ten
+// PSF areas (separable sources; Hogg 2001, AJ 121, 1207, sec. 3), with the
+// header cap as the sky pass's loop guard. The PSF area is resolved_share's.
+fn star_drawn(s: StarPixel) -> f32 {
+  let area = max(4., u_cam_opt.opt0.y * u_cam_opt.opt0.y / obs.flux_cfg.x);
+  return min(min(star_count_at(s, s.drawn), s.n[STAR_EDGES - 1u]), min(star_hdr(2u), .1 / area));
+}
+
+// A star fades in over the last part of the drawn ranks, so a moving limit
+// (zoom, exposure, crowding) never switches a bright star on at once.
+const STAR_FADE = .6;
+fn star_fade(x: f32) -> f32 { return 1. - smoothstep(STAR_FADE, 1., x); }
+
+fn population_stars(p: vec2f, w: u32, h: u32) -> vec3f {
+  let size = vec2i(i32(w), i32(h));
+  let own = star_load(vec2i(p));
+  let cubic = obs.counts_pad.z == 1u;
+  let reach = select(1.0, 2.0, cubic);
+  // Bound the candidate ranks (per steradian) from this pixel and its neighbours.
+  var bound = 0.0;
+  let offsets = array<vec2i, 5>(vec2i(0), vec2i(-2, 0), vec2i(2, 0), vec2i(0, -2), vec2i(0, 2));
+  for (var i = 0; i < 5; i++) {
+    let q = clamp(vec2i(p) + offsets[i], vec2i(0), size - 1);
+    bound = max(bound, star_drawn(star_load(q)) / star_omega(vec2f(q) + .5));
+  }
+  var sky = vec3f(0);
+  // Light not drawn stays smooth at this pixel: stars ranked past the drawn
+  // count, and the faded share of those fading in below it.
+  if (own.rgb.y > 0.) {
+    let all = star_model_light(own, own.n[STAR_EDGES - 1u]);
+    let top = star_drawn(own);
+    var drawn = star_model_light(own, STAR_FADE * top);
+    var previous = drawn;
+    for (var i = 1; i <= 4; i++) {
+      let next = star_model_light(own, mix(STAR_FADE, 1., f32(i) / 4.) * top);
+      drawn += (next - previous) * star_fade(mix(STAR_FADE, 1., (f32(i) - .5) / 4.));
+      previous = next;
+    }
+    sky += own.rgb * max(0., 1. - drawn / max(all, 1e-30));
+  }
+  if (bound <= 0.) { return sky; }
+  let dir = pixel_to_world_dir(p);
+  let angle = (reach + .5) * sqrt(obs.flux_cfg.x) / 206264.806;
+  let salt = obs.counts_pad.y ^ 0x5bd1e995u;
+  var start = 0.0;
+  var radius = 1.0;
+  for (var k = 0u; k < 22u && start < bound; k++) {
+    let density = radius * radius;
+    let pos = dir * radius;
+    let ext = .52 * abs(dir) + vec3f(.02 + angle * radius);
+    let lo = vec3i(floor(pos - ext));
+    let hi = vec3i(floor(pos + ext));
+    for (var z = lo.z; z <= hi.z; z++) {
+      for (var y = lo.y; y <= hi.y; y++) {
+        for (var x = lo.x; x <= hi.x; x++) {
+          let hsh = pcg3d_voxel(x, y, z, salt + k * 0x632be5abu);
+          let rank = start + u32_to_u01(hsh.x) * density;
+          if (rank >= bound) { continue; }
+          let a = pcg3d_sky(hsh.x, hsh.y, hsh.z);
+          let q = vec3f(f32(x), f32(y), f32(z)) + vec3f(u32_to_u01(hsh.y), u32_to_u01(hsh.z), u32_to_u01(a.x));
+          let r = length(q);
+          if (abs(r - radius) >= .5) { continue; }
+          let c = world_dir_to_pixel(q / r);
+          if (c.z <= 0.) { continue; }
+          let d = p - c.xy;
+          if (abs(d.x) >= reach || abs(d.y) >= reach) { continue; }
+          let cell = clamp(vec2i(floor(c.xy)), vec2i(0), size - 1);
+          let s = star_load(cell);
+          let n = rank * star_omega(c.xy);
+          if (n >= star_drawn(s) || s.rgb.y <= 0.) { continue; }
+          let m = star_magnitude_at(s, n);
+          let scale = s.rgb.y / max(star_model_light(s, s.n[STAR_EDGES - 1u]), 1e-30);
+          let tilt = (u32_to_u01(a.y) - .5) * .6;
+          // Unit-mean tilt: E[exp(t)] = sinh(.3)/.3 for t uniform in +-.3.
+          let colour = vec3f(s.rgb.x * exp(tilt) / 1.0150756, s.rgb.y, s.rgb.z * exp(-tilt) / 1.0150756) / s.rgb.y;
+          let weight = select(max(1. - abs(d.x), 0.) * max(1. - abs(d.y), 0.), star_spline(d.x) * star_spline(d.y), cubic)
+                       * star_fade(n / star_drawn(s));
+          sky += colour * (exp(0.92103404 * (22.5 - m)) * scale * weight);
+        }
+      }
+    }
+    start += density;
+    radius *= 2.0;
+  }
+  return sky;
+}
