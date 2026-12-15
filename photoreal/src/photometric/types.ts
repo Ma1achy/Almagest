@@ -163,6 +163,8 @@ export interface ProceduralGalaxyParams {
   enableCameraStars?: boolean;
   /** Resolved stars of the diffuse population (scene/star-counts.ts). Off keeps all its light diffuse. */
   enablePopulationStars?: boolean;
+  /** Real catalogue stars around the Sun (scene/solar-neighbourhood.ts). The Milky Way only. */
+  solarNeighbourhood?: boolean;
 
   /** Boxy/peanut X-shaped pseudobulge strength in [0, 1] (bar buckling). */
   bpPseudobulge?: number;

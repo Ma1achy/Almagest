@@ -249,7 +249,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Include the corners of the separable cubic in the radial test.
     let cubic = present_mode == 1u;
-    let ext_s = select(4.0 * sqrt(reconstruction_var) + sqrt(0.5), sqrt(8.0), cubic);
+    // Display stars reach STAR_PSF_REACH (3 px) per axis (star-population.wgsl).
+    let ext_s = select(4.0 * sqrt(reconstruction_var) + sqrt(0.5), 4.5, cubic);
 
     if (cx_px_s + ext_s < 0.0 || cx_px_s - ext_s >= w_scr || cy_px_s + ext_s < 0.0 || cy_px_s - ext_s >= h_scr) {
       tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -257,7 +258,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // Tile boundaries are pixel edges, half a pixel before the first centre.
-    let reach = select(ext_s, select(0.5, 1.5, cubic), present_mode == 1u && debug_mode == 0u);
+    let reach = select(ext_s, select(0.5, 3.5, cubic), present_mode == 1u && debug_mode == 0u);
     let utx0_s = i32(floor((cx_px_s - reach) / f32(TILE_SIZE_PX)));
     let utx1_s = i32(floor((cx_px_s + reach) / f32(TILE_SIZE_PX)));
     let uty0_s = i32(floor((cy_px_s - reach) / f32(TILE_SIZE_PX)));

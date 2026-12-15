@@ -527,12 +527,32 @@ fn scene_galactic_cirrus(
 // magnitudes and the light those stars carry. Candidates sit at fixed sky
 // directions on shells of a world grid, level k holding 4^k per steradian,
 // so a star keeps its place and rank under rotation and zoom. A candidate
-// exists while its rank is below the drawn count at its own pixel, and its
-// magnitude is the count curve inverted at that rank: a star crossing the
-// limit appears at the limit. Light beyond the per-pixel cap stays smooth.
-// Expected drawn plus smooth light equals the resolved light exactly.
+// exists while its rank is below the drawn count where it falls, and its
+// magnitude is the count curve, interpolated between pixel centres,
+// inverted at that rank: a star crossing the limit appears at the limit and
+// nothing changes as it crosses a pixel edge. Every star is drawn as its
+// Nyquist reconstruction (star_psf_axis). Light beyond the drawn count
+// stays smooth; expected drawn plus smooth light equals the resolved light.
 
 fn star_load(q: vec2i) -> StarPixel { return star_unpack(textureLoad(star_image, q, 0)); }
+
+// The star field at a sub-pixel position, bilinear between pixel centres.
+fn star_sample(c: vec2f, size: vec2i) -> StarPixel {
+  let f = c - .5;
+  let base = vec2i(floor(f));
+  let t = f - floor(f);
+  var mixed = StarPixel(array<f32, 4>(0., 0., 0., 0.), 0., 0., vec3f(0));
+  for (var j = 0; j < 4; j++) {
+    let o = vec2i(j & 1, j >> 1);
+    let w = select(1. - t.x, t.x, o.x == 1) * select(1. - t.y, t.y, o.y == 1);
+    let s = star_load(clamp(base + o, vec2i(0), size - 1));
+    for (var e = 0u; e < STAR_EDGES; e++) { mixed.n[e] += w * s.n[e]; }
+    mixed.cut += w * s.cut;
+    mixed.drawn += w * s.drawn;
+    mixed.rgb += w * s.rgb;
+  }
+  return mixed;
+}
 
 fn star_omega(c: vec2f) -> f32 {
   let slope = (c - obs.screen_cfg.xy * 0.5) / obs.reserved0.y;
@@ -589,28 +609,10 @@ fn star_magnitude_at(s: StarPixel, rank: f32) -> f32 {
   return s.cut;
 }
 
-fn star_spline(offset: f32) -> f32 {
-  let x = abs(offset);
-  let tail = max(0.0, 2.0 - x);
-  return select(tail*tail*tail, 4.0 - x*x*(6.0 - 3.0*x), x < 1.0) / 6.0;
-}
-
-// Count brighter than m in the piecewise model (inverse of star_magnitude_at).
-fn star_count_at(s: StarPixel, m: f32) -> f32 {
-  let m0 = star_edge(s, 0u);
-  if (m <= m0) { return star_n(s, 0u) * exp(star_tail_slope(s) * (m - m0)); }
-  for (var j = 0u; j + 1u < STAR_EDGES; j++) {
-    if (m <= star_edge(s, j + 1u)) { return star_n(s, j) * exp(star_slope(s, j) * (m - star_edge(s, j))); }
-  }
-  return s.n[STAR_EDGES - 1u];
-}
-
-// Stars drawn: brighter than the confusion limit and at most one per ten
-// PSF areas (separable sources; Hogg 2001, AJ 121, 1207, sec. 3), with the
-// header cap as the sky pass's loop guard. The PSF area is resolved_share's.
+// Stars drawn per pixel: all brighter than the isolated detection limit,
+// at most STAR_PIXEL_CAP per pixel (scene/star-counts.ts).
 fn star_drawn(s: StarPixel) -> f32 {
-  let area = max(4., u_cam_opt.opt0.y * u_cam_opt.opt0.y / obs.flux_cfg.x);
-  return min(min(star_count_at(s, s.drawn), s.n[STAR_EDGES - 1u]), min(star_hdr(2u), .1 / area));
+  return min(s.n[STAR_EDGES - 1u], star_hdr(2u));
 }
 
 // A star fades in over the last part of the drawn ranks, so a moving limit
@@ -621,15 +623,17 @@ fn star_fade(x: f32) -> f32 { return 1. - smoothstep(STAR_FADE, 1., x); }
 fn population_stars(p: vec2f, w: u32, h: u32) -> vec3f {
   let size = vec2i(i32(w), i32(h));
   let own = star_load(vec2i(p));
-  let cubic = obs.counts_pad.z == 1u;
-  let reach = select(1.0, 2.0, cubic);
+  let reach = STAR_PSF_REACH + .5;
+  let sigma = star_psf_sigma();
   // Bound the candidate ranks (per steradian) from this pixel and its neighbours.
   var bound = 0.0;
-  let offsets = array<vec2i, 5>(vec2i(0), vec2i(-2, 0), vec2i(2, 0), vec2i(0, -2), vec2i(0, 2));
+  let offsets = array<vec2i, 5>(vec2i(0), vec2i(-3, 0), vec2i(3, 0), vec2i(0, -3), vec2i(0, 3));
   for (var i = 0; i < 5; i++) {
     let q = clamp(vec2i(p) + offsets[i], vec2i(0), size - 1);
     bound = max(bound, star_drawn(star_load(q)) / star_omega(vec2f(q) + .5));
   }
+  // The interpolated field can exceed the corner samples by a little.
+  bound *= 1.25;
   var sky = vec3f(0);
   // Light not drawn stays smooth at this pixel: stars ranked past the drawn
   // count, and the faded share of those fading in below it.
@@ -647,7 +651,7 @@ fn population_stars(p: vec2f, w: u32, h: u32) -> vec3f {
   }
   if (bound <= 0.) { return sky; }
   let dir = pixel_to_world_dir(p);
-  let angle = (reach + .5) * sqrt(obs.flux_cfg.x) / 206264.806;
+  let angle = reach * sqrt(obs.flux_cfg.x) / 206264.806;
   let salt = obs.counts_pad.y ^ 0x5bd1e995u;
   var start = 0.0;
   var radius = 1.0;
@@ -670,18 +674,17 @@ fn population_stars(p: vec2f, w: u32, h: u32) -> vec3f {
           let c = world_dir_to_pixel(q / r);
           if (c.z <= 0.) { continue; }
           let d = p - c.xy;
-          if (abs(d.x) >= reach || abs(d.y) >= reach) { continue; }
-          let cell = clamp(vec2i(floor(c.xy)), vec2i(0), size - 1);
-          let s = star_load(cell);
+          if (abs(d.x) > STAR_PSF_REACH || abs(d.y) > STAR_PSF_REACH) { continue; }
+          let s = star_sample(c.xy, size);
           let n = rank * star_omega(c.xy);
-          if (n >= star_drawn(s) || s.rgb.y <= 0.) { continue; }
+          let top = star_drawn(s);
+          if (n >= top || s.rgb.y <= 0.) { continue; }
           let m = star_magnitude_at(s, n);
           let scale = s.rgb.y / max(star_model_light(s, s.n[STAR_EDGES - 1u]), 1e-30);
           let tilt = (u32_to_u01(a.y) - .5) * .6;
           // Unit-mean tilt: E[exp(t)] = sinh(.3)/.3 for t uniform in +-.3.
           let colour = vec3f(s.rgb.x * exp(tilt) / 1.0150756, s.rgb.y, s.rgb.z * exp(-tilt) / 1.0150756) / s.rgb.y;
-          let weight = select(max(1. - abs(d.x), 0.) * max(1. - abs(d.y), 0.), star_spline(d.x) * star_spline(d.y), cubic)
-                       * star_fade(n / star_drawn(s));
+          let weight = star_psf_axis(d.x, sigma) * star_psf_axis(d.y, sigma) * star_fade(n / top);
           sky += colour * (exp(0.92103404 * (22.5 - m)) * scale * weight);
         }
       }

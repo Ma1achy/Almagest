@@ -12,7 +12,9 @@ import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { size as gasSize, columnMips, columnTile } from './physics/gas/turbulence';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
-import { STAR_FIELD_HEADER, starFieldHeader } from './scene/star-counts';
+import { STAR_FIELD_HEADER, starFieldHeader, starPsfSigma } from './scene/star-counts';
+import { CATALOGUE_V, EXTINCTION_A0, EXTINCTION_H } from './scene/solar-neighbourhood';
+import { SUN_POSITION } from './milky-way';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
@@ -1502,9 +1504,11 @@ export class RenderResources {
     const fieldWaves = Array.from(lensSky.extraUniformF32.slice(16, 19));
     const scale = galaxyScale(params);
     const starsOn = params.enablePopulationStars !== false;
-    const starKey = `${scale}:${starsOn}`;
+    const starPsf = starPsfSigma(this.telescope?.coreSigmaPx ?? 0);
+    const starKey = `${scale}:${starsOn}:${starPsf}:${!!params.solarNeighbourhood}`;
     if (this.starFieldBuf && this.starFieldKey !== starKey) {
-      this.device.queue.writeBuffer(this.starFieldBuf, 0, starFieldHeader(starsOn, scale * 1000));
+      this.device.queue.writeBuffer(this.starFieldBuf, 0, starFieldHeader(starsOn, scale * 1000, starPsf,
+        params.solarNeighbourhood ? { sun: SUN_POSITION, limitV: CATALOGUE_V, a0: EXTINCTION_A0, heightKpc: EXTINCTION_H } : undefined));
       this.starFieldKey = starKey;
     }
     // Distant source colours depend only on the passbands. Local

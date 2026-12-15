@@ -23,6 +23,53 @@ struct StarPixel {
 
 fn star_hdr(i: u32) -> f32 { return star_header[i / 4u][i % 4u]; }
 
+// Header slots past the tables (scene/star-counts.ts, starFieldHeader).
+const STAR_HDR_SUN = 84u;      // xyz: the Sun, scene units
+const STAR_HDR_CATALOGUE = 87u; // faintest catalogue V seen from the Sun; < -50 without a catalogue
+const STAR_HDR_EXTINCTION = 88u; // mean V extinction a0 (mag/kpc), layer scale height (kpc)
+const STAR_HDR_PSF = 90u;      // Gaussian sigma (px) of a point source's reconstruction
+
+// Stars the solar-neighbourhood catalogue owns (scene/solar-neighbourhood.ts):
+// those brighter than the returned absolute magnitude at world position p,
+// which the Sun sees brighter than the catalogue limit under the mean
+// extinction. Without a catalogue nothing is owned.
+fn star_owned_mag(p: vec3f) -> f32 {
+  let limit = star_hdr(STAR_HDR_CATALOGUE);
+  if (limit < -50.) { return -99.; }
+  let rel = (p - vec3f(star_hdr(STAR_HDR_SUN), star_hdr(STAR_HDR_SUN + 1u), star_hdr(STAR_HDR_SUN + 2u))) * star_hdr(1u);
+  let d = max(length(rel), 1e-3);
+  let a0 = star_hdr(STAR_HDR_EXTINCTION);
+  let h = star_hdr(STAR_HDR_EXTINCTION + 1u) * 1e3;
+  let s = max(abs(rel.z) / d, 1e-3);
+  let x = d * s / h;
+  let extinction = select(a0 * d * 1e-3, a0 * h * 1e-3 / s * (1. - exp(-x)), x > 1e-4);
+  return limit - 5. * log(d / 10.) / log(10.) - extinction;
+}
+
+// Error function, |error| < 1.5e-7 (Abramowitz & Stegun 7.1.26).
+fn star_erf(x: f32) -> f32 {
+  let t = 1. / (1. + .3275911 * abs(x));
+  let y = 1. - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t) * exp(-min(x * x, 80.));
+  return select(-y, y, x >= 0.);
+}
+
+// A point source is drawn as its pixel-integrated Gaussian reconstruction,
+// never as a single pixel: the image of a sampled scene is band-limited at
+// the detector's Nyquist frequency (FWHM >= 2 px including the instrument
+// PSF; the CPU sets sigma in quadrature with the telescope core). The
+// footprint is cut at STAR_PSF_REACH and renormalised per axis, so every
+// star deposits exactly its flux wherever it falls on the grid.
+const STAR_PSF_REACH = 3.;
+fn star_psf_sigma() -> f32 { return max(star_hdr(STAR_HDR_PSF), .35); }
+fn star_psf_axis(offset: f32, sigma: f32) -> f32 {
+  if (abs(offset) > STAR_PSF_REACH) { return 0.; }
+  let k = .70710678 / sigma;
+  let lo = offset + ceil(-STAR_PSF_REACH - offset);
+  let hi = offset + floor(STAR_PSF_REACH - offset);
+  let norm = star_erf((hi + .5) * k) - star_erf((lo - .5) * k);
+  return (star_erf((offset + .5) * k) - star_erf((offset - .5) * k)) / max(norm, 1e-6);
+}
+
 fn star_lf(m: f32, table: u32) -> f32 {
   let n = star_hdr(5u);
   let x = clamp((m - star_hdr(3u)) / star_hdr(4u), 0.0, n - 1.001);

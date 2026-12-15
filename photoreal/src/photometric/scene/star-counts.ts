@@ -78,16 +78,33 @@ export const starCountTables = (() => {
 
 export const STAR_FIELD_HEADER = 96;
 
-/** Most drawn stars per pixel, a guard on the sky pass's loop. The confusion
- * limit (tile-radiative-raster.wgsl) normally binds far below it. */
-export const STAR_PIXEL_CAP = .25;
+/** Most stars drawn per pixel. Stars are drawn down to the frame's
+ * isolated detection limit, and in crowded fields down to this density:
+ * fainter stars blend into a texture whose fluctuation is dominated by the
+ * brightest of them, so at about one star per two pixels the remaining
+ * light is smooth to within its own shot noise. */
+export const STAR_PIXEL_CAP = .5;
+
+/** Nyquist reconstruction of a point source: Gaussian sigma (px) for a
+ * 2 px FWHM before pixel integration, including the instrument's core. */
+export const STAR_NYQUIST_SIGMA = 2 / 2.354820045;
+/** Point-source reconstruction once the instrument alone is well sampled. */
+export const STAR_MIN_SIGMA = .35;
+export function starPsfSigma(instrumentSigmaPx: number) {
+  return Math.sqrt(Math.max(STAR_NYQUIST_SIGMA ** 2 - instrumentSigmaPx ** 2, STAR_MIN_SIGMA ** 2));
+}
+
+export interface StarFieldCatalogue { sun: readonly [number, number, number]; limitV: number; a0: number; heightKpc: number }
 
 /** Uniform header of the per-pixel star field buffer. */
-export function starFieldHeader(enabled: boolean, pcPerUnit: number) {
+export function starFieldHeader(enabled: boolean, pcPerUnit: number, psfSigmaPx = STAR_NYQUIST_SIGMA,
+  catalogue?: StarFieldCatalogue) {
   const h = new Float32Array(STAR_FIELD_HEADER);
   h[0] = enabled ? 1 : 0;
   h[1] = pcPerUnit;
   h[2] = STAR_PIXEL_CAP;
+  h.set(catalogue ? [...catalogue.sun, catalogue.limitV, catalogue.a0, catalogue.heightKpc] : [0, 0, 0, -99, 0, 0], 84);
+  h[90] = psfSigmaPx;
   h[3] = LF_M0;
   h[4] = LF_DM;
   h[5] = LF_N;

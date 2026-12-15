@@ -54,6 +54,7 @@ import {
   type GalaxyStructureContext,
 } from './galaxy-field';
 import { invSoftplusF32, SplatBufferWriter } from './writer';
+import { CATALOGUE_LOG_Z, catalogueStars, ownedByCatalogue } from '../scene/solar-neighbourhood';
 
 export interface OctreeCellDebugBox {
   level: number;
@@ -496,6 +497,13 @@ const SORTED_CELL_OFFSETS_5X5X5: readonly [number, number, number][] = (() => {
 
 const EMPTY_CELL_F32 = new Float32Array(0);
 
+/** Procedural point stars the solar-neighbourhood catalogue owns are not written. */
+function catalogueFilter(p: ProceduralGalaxyParams) {
+  if (!p.solarNeighbourhood) return undefined;
+  const kpc = p.kpcPerUnit ?? 1;
+  return (x: number, y: number, z: number, lum: number) => !ownedByCatalogue(x, y, z, lum, kpc);
+}
+
 // Two spectral classes per four-bit component.
 const pointMeta = Uint32Array.from({length: 32}, (_, i) =>
   packPopulationBits(i & 1, i >> 1, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
@@ -588,11 +596,13 @@ export function generateBaseStars(
   const countMult = ctx.wEllip * ellipMult + (1.0 - ctx.wEllip) * 1.0;
   const nStars = Math.round(rawTarget * countMult * countShare);
 
-  if (nStars <= 0) {
+  const catalogue = p.solarNeighbourhood ? catalogueStars(p.kpcPerUnit ?? 1) : [];
+  if (nStars <= 0 && !catalogue.length) {
     return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   }
 
-  const writer = new SplatBufferWriter(nStars);
+  const writer = new SplatBufferWriter(nStars + catalogue.length);
+  const keep = catalogueFilter(p);
   const seed = p.seed >>> 0;
 
   // The spheroid is already fully accounted for in its MGE. Resolved
@@ -864,6 +874,8 @@ export function generateBaseStars(
       const age = scratch[o + 4] ?? 9.2;
       const w = scratch[o + 3] ?? 0;
       const finalLum = w * scaleNorm;
+      // The catalogue holds this star's light (scene/solar-neighbourhood.ts).
+      if (keep && !keep(scratch[o]!, scratch[o + 1]!, scratch[o + 2]!, finalLum)) continue;
       // Fresh zeroed storage supplies the null dust, nebular and
       // quaternion xyz lanes. All point sources have the same PSF size.
       const j = i * RADIATIVE_SPLAT_3D_FLOATS;
@@ -880,6 +892,15 @@ export function generateBaseStars(
       writer.count++;
     }
   }
+  // Real stars of the Sun's neighbourhood, at their parallax distances.
+  catalogue.forEach((star, i) => {
+    writer.emit({
+      x: star.x, y: star.y, z: star.z, sx: .0005, sy: .0005, sz: .0005, qx: 0, qy: 0, qz: 0, qw: 1,
+      lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: 0, microDetail: 0, dustOrNeb: 0,
+      clsId: +(star.age < 7.5), component: SplatComponent.DISC, archetype: SplatArchetype.POINT_STAR,
+      provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD, seedId: 400000 + i,
+    });
+  });
 
   return {
     buf: writer.buf.subarray(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>,
@@ -1336,6 +1357,7 @@ export class CameraStarfieldRefiner {
     }
 
     const writer = new SplatBufferWriter(totalCap);
+    writer.keepStar = catalogueFilter(p);
     const sourceAnchors = this.trackYoungAnchors ? new Int32Array(totalCap).fill(-1) : undefined;
     const levelLumScale = (p.intrinsicLum1e6LsunR / 18000) * 0.072 * Math.pow(3.03, -level);
     const dispLvl = Math.min(level, 7);

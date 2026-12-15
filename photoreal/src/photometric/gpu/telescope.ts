@@ -31,6 +31,18 @@ type Call = [(typeof stages)[number], number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
 type Job = { layer: number; group: GPUBindGroup; offset: number; calls: Call[] };
 
+function coreSigma({ flux, radius }: Kernel) {
+  const n = 2 * radius + 1, reach = Math.min(radius, 3);
+  let sum = 0, moment = 0;
+  for (let y = -reach; y <= reach; y++)
+    for (let x = -reach; x <= reach; x++) {
+      const f = flux[(y + radius) * n + x + radius]!;
+      sum += f;
+      moment += f * x * x;
+    }
+  return Math.sqrt(Math.max(moment / Math.max(sum, 1e-30) - 1 / 12, 0));
+}
+
 // Scene and result are separate so each tile sees the same unfiltered halo.
 // Keep transfer functions and dispatch plans resident across camera motion.
 export class TelescopePass {
@@ -56,6 +68,9 @@ export class TelescopePass {
   private rasterGroup?: GPUBindGroup;
   private count = 0;
   private layers = 0;
+  /** Gaussian sigma (px) of the middle band's PSF core, before pixel
+   * integration: the second moment within 3 px less the pixel box. */
+  coreSigmaPx = 0;
 
   constructor(
     private device: GPUDevice,
@@ -195,6 +210,7 @@ export class TelescopePass {
     const dummy = allocate(POINT_SOURCE_BYTES);
     const isolated = allocate(this.layers ? width * height * 16 : 16);
     const kernels = telescopeKernels(grid, Math.max(width, height) - 1, this.pupils);
+    this.coreSigmaPx = coreSigma(kernels[Math.min(1, kernels.length - 1)]!);
     // The ideal 3x3 transfer fits in the direct pass on every GPU tier.
     const r = camera.virtualCamera ? 0 : kernels[0]!.radius;
     const n = transformSize(r);

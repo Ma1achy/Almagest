@@ -1,6 +1,7 @@
 import {
   Word,
   RADIATIVE_SPLAT_3D_FLOATS,
+  SplatArchetype,
   SplatProvenance,
   packHalf2x16AsU32,
   packPopulationBits,
@@ -47,6 +48,9 @@ export class SplatBufferWriter {
   readonly words: Uint32Array<ArrayBuffer>;
   readonly capacity: number;
   count = 0;
+  /** Point stars this returns false for belong to another catalogue
+   * (scene/solar-neighbourhood.ts) and are not written. */
+  keepStar?: (x: number, y: number, z: number, lum1e6Lsun: number) => boolean;
 
   constructor(capacity: number) {
     this.capacity = Math.max(capacity, 1);
@@ -56,6 +60,7 @@ export class SplatBufferWriter {
 
   emit(a: EmitPrimitiveArgs): number {
     if (this.count >= this.capacity) return -1;
+    if (this.keepStar && a.archetype === SplatArchetype.POINT_STAR && !this.keepStar(a.x, a.y, a.z, a.lum1e6Lsun)) return -1;
     const idx = this.count;
     const o = idx * RADIATIVE_SPLAT_3D_FLOATS;
 
