@@ -4,6 +4,8 @@ import {sample, type Medium} from './device';
 // Include UV and IR tails for plates and extended-red stocks.
 export const bands = [365,390,415,440,460,480,500,520,540,555,570,580,589,596,605,620,635,650,670,695,720,760,810,870];
 export const bins = 1501; // 2 µm centres, last cell includes overflow
+// Joint fit of the 800T coating, used as a prior for the other stocks.
+// See tools/film/halation.md for the sweep and source measurements.
 export const coating = {um:17, scatter:.12, g:.72};
 
 export function support(stock:Medium) {
