@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { mapColumn } from '../../src/photometric/physics/dust/density';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
 import { featherFrame, shockSite } from '../../src/photometric/physics/gas/gas-field';
@@ -316,13 +318,16 @@ describe('gas-backed catalogue', () => {
         return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * r * sin < .5;
       }));
     };
-    const mass = [0, 0], area = [0, 0], mol = [0, 0];
+    const mass = [0, 0], area = [0, 0], mol = [0, 0], column = [0, 0];
+    const maps = buildGasMaps(gas);
     for (let i = 0; i < 64; i++) {
       const r = lo + (hi - lo) * (i + .5) / 64;
       for (let j = 0; j < 128; j++) {
         const phi = j * Math.PI / 64, k = arm(r, phi);
         area[k]! += r;
         mol[k]! += r * gas.sigma('H2', r, phi);
+        // The dust is the density function of the gas maps, not the packets.
+        column[k]! += r * mapColumn(maps, r / scale * Math.cos(phi), r / scale * Math.sin(phi));
       }
     }
     const resolved = [0, 0], molecular = [0, 0];
@@ -350,7 +355,7 @@ describe('gas-backed catalogue', () => {
     expect(share).toBeGreaterThan(.10);
     expect(share).toBeLessThan(.40);
     expect(resolved[0]! / molecular[0]!).toBeLessThan(.5);
-    for (const values of [mol, mass]) {
+    for (const values of [mol, column]) {
       const contrast = values[1]! / values[0]! * area[0]! / area[1]!;
       console.log(name, values === mol ? 'H2' : 'dust', contrast);
       expect(contrast).toBeGreaterThan(2);
@@ -441,8 +446,8 @@ describe('gas-backed catalogue', () => {
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   it.each([
-    ['spiral', 'f6af3c72d695f5ad7f9943fc24228c79b625cc6e8c2aca7beff65a6ac03b2e6b'],
-    ['barred', '561ed19ed690bc197a95c19e115f787f15e7f24d0a45c9e32b25514221c534f8'],
+    ['spiral', '8bec098b88dc124ad1aa4653e2a5cb924380c8ecda5fc99d5a054721d00c2dea'],
+    ['barred', '0e40ebc1eca55d78f2771cda99c1ba908eff8e33048105cc3b1dee757a157f1d'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

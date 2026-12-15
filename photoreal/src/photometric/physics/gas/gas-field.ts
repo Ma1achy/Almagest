@@ -49,6 +49,17 @@ function barWeight(ctx: GalaxyStructureContext, flow: BarFlow | null, r: number,
   return 1 + ctx.wBar * (d - 1) * (1 - smoothstep01(.88, 1, r / length));
 }
 
+// Cold neutral medium share of the atomic gas. Two-phase equilibrium
+// gives more CNM at higher pressure (Wolfire+2003): 40% at the solar
+// circle (Heiles & Troland 2003), falling to 15-20% in the outer disc
+// (Dickey+2009) where the pressure is ten times lower. A spiral shock
+// raises the pressure, so the arms turn warm gas cold.
+export const coldFraction = (pressure: number) =>
+  Math.min(p.cnmMax, p.cnmSolar * (Math.max(0, pressure) / p.cnmPressure) ** p.cnmIndex);
+// Dust-bearing share of the atomic column: all of the cold phase and the
+// warm phase at its relative dust-to-gas ratio.
+export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
+
 export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
   const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
@@ -86,7 +97,9 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
       shock += w * (a + (u - j) * (response.profile[(j + 1) % bins]! - a));
       lane += gaussian(r * sin * offset / .095);
     }
-    shock = 1 + compression * (shock / (norm || 1) - 1);
+    // The response table is already a function of the Mach number;
+    // scaling it again by a compression factor counted it twice.
+    shock /= norm || 1;
     const fl = ctx.wFlocc || activity ? evalFlocculentResponse(local, sceneR, phi).fleece : 0;
     // A finite residence time leaves both a compressed front and a
     // dispersed molecular component. Use the same seeded short segments
@@ -119,9 +132,12 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   normalise(W);
   const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = m.stars.surfaceDensity(r) / 1e6;
   const meanP = leroyPressure(hi + h2, stars, g.rd);
+  const cold = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const w = W[i]!;
-    const q = (leroyPressure((hi + h2) * w, stars, g.rd) / meanP) ** p.pressureIndex;
+    const pressure = leroyPressure((hi + h2) * w, stars, g.rd);
+    cold[i] = coldFraction(pressure);
+    const q = (pressure / meanP) ** p.pressureIndex;
     // Avoid loss of the minority phase in molecular-dominated cells.
     const total = hi + h2 * q;
     H2[i] = total ? w * h2 * q / total : w;
@@ -132,11 +148,14 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   // to the arm into azimuthal bins at this radius. Wrap across phase zero.
   const sigma = p.cEff * p.lifetime / MYR_PER_KPC_PER_KMS * n / (turn * r * sin);
   const reach = Math.min(n / 2, Math.ceil(4 * sigma));
-  const raw = H2.slice();
+  // Atomic gas leaving the shock re-expands over the same distance, so
+  // the atomic lane has the molecular wake's width.
+  const raw = H2.slice(), rawHI = HI.slice();
   for (let j = 1; j <= reach; ++j) {
     const w = gaussian(j / sigma) * (j === n / 2 ? .5 : 1);
     for (let i = 0; i < n; ++i) {
       H2[i]! += w * (raw[(i + j) % n]! + raw[(i + n - j) % n]!);
+      HI[i]! += w * (rawHI[(i + j) % n]! + rawHI[(i + n - j) % n]!);
     }
   }
   normalise(H2);
@@ -147,13 +166,17 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   // Never normalise a vanishingly weak front to a finite mass share.
   const mixed = .6 * activity * barGate;
   const front = .49 * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
-  const atomic = p.hiResponse * hi / (hi + h2 || 1);
   normalise(lanes);
   for (let i = 0; i < n; i++) {
     H2[i] = (1 - mixed) * H2[i]! + (mixed - front) * fragments[i]! + front * lanes[i]!;
-    HI[i] = fragments[i]! + atomic * (HI[i]! - fragments[i]!);
+    // The shock compresses the cold atomic phase with the molecular gas;
+    // the warm phase, transonic at 7 km/s, barely responds (two-phase
+    // spiral shocks: Dobbs & Bonnell 2007 MNRAS 376 1747). The cold share
+    // itself rises with the shock pressure (coldFraction).
+    HI[i] = fragments[i]! * (cold[i]! * HI[i]! + 1 - cold[i]!);
   }
-  return { HI, H2, W };
+  normalise(HI);
+  return { HI, H2, W, cold };
 }
 
 // Cross-fade complete normalised endpoint patterns. Both are generated
@@ -392,10 +415,10 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
   if (patterns[1]) {
     const second = patterns[1];
     const other = ringWeights(second.ctx, model, g, r, flow);
-    for (const k of ['HI', 'H2', 'W'] as const) for (let i = 0; i < bins; i++)
+    for (const k of ['HI', 'H2', 'W', 'cold'] as const) for (let i = 0; i < bins; i++)
       base[k][i] = first.weight * base[k][i]! + second.weight * other[k][i]!;
   }
-  const { HI, H2, W } = base;
+  const { HI, H2, W, cold } = base;
   // The polar mesh is a material grid. Use one seeded lognormal draw
   // per element for both phases, with a stronger compressive response
   // in H2. The small positive tail approximates intermittent collapse.
@@ -420,7 +443,11 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
     const shift = values.reduce((s, x, i) => s + x - i - 1, 0) / bins;
     return { values, shift };
   }
-  return { HI, H2, W, peak: Math.max(...W), atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
+  // Dust rides on H2, the cold atomic phase and the warm atomic phase at
+  // its depleted dust-to-gas ratio (carrier()).
+  const carrying = cold.map(carrier);
+  const coldMean = HI.reduce((sum, x, j) => sum + x * carrying[j]!, 0) / bins;
+  return { HI, H2, W, cold, carrying, coldMean, peak: Math.max(...W), atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
 }
 
 // The fibre abundance fit applies to HII regions. For an enriched
@@ -478,7 +505,7 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
     const dg = discDustRatio(g, r, ctx.params.dust);
     return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), lift: 1, ...mixedPattern(patterns, model, g, r, i, bar) };
   });
-  const dustMass = rings.reduce((s, a) => s + (a.mHI + a.mH2) * a.dg, 0);
+  const dustMass = rings.reduce((s, a) => s + (a.mHI * a.coldMean + a.mH2) * a.dg, 0);
   // Feedback lifts dust only where superbubbles break out of the layer,
   // above a star-formation surface density (Rossa & Dettmar 2003). Keep
   // the galaxy's lifted fraction; move it to where the threshold is met.
@@ -518,7 +545,7 @@ export function radialPair(t: GasFieldTables, r: number) {
   return { a, b, f, dg: a.dg + f * (b.dg - a.dg) };
 }
 
-export function modulation(row: ReturnType<typeof radialPair>, key: 'W' | 'HI' | 'H2', phi: number) {
+export function modulation(row: ReturnType<typeof radialPair>, key: 'W' | 'HI' | 'H2' | 'carrying', phi: number) {
   return (1 - row.f) * weight(row.a[key], phi) + row.f * weight(row.b[key], phi);
 }
 
@@ -582,7 +609,7 @@ function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: n
   if (phase === 'HI' || phase === 'H2') return layer(phase);
   const ep = column(t, 'ep', r, phi, pair) * Math.exp(-height / (1000 * p.epHeight)) / (2000 * p.epHeight);
   if (phase === 'ep') return ep;
-  return pair.dg * ((1 - t.ep) * (layer('HI') + layer('H2')) + ep) * bubbleFactor(localBubble(ctx, t.kpcPerUnit), x, y, z);
+  return pair.dg * ((1 - t.ep) * (layer('HI') * modulation(pair, 'carrying', phi) + layer('H2')) + ep) * bubbleFactor(localBubble(ctx, t.kpcPerUnit), x, y, z);
 }
 
 export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: number) {
@@ -618,7 +645,8 @@ export class AnalyticDiscGas implements GasField {
   tauFaceOn(r: number, phi: number) {
     const t = this.tables;
     return KAPPA_D * radialPair(t, r).dg *
-      ((1 - t.ep) * (this.sigma('HI', r, phi) + this.sigma('H2', r, phi)) + this.sigma('ep', r, phi));
+      ((1 - t.ep) * (this.sigma('HI', r, phi) * modulation(radialPair(t, r), 'carrying', phi) + this.sigma('H2', r, phi)) +
+        this.sigma('ep', r, phi));
   }
   annulusMass(phase: Phase, lo: number, hi: number): number {
     const t = this.tables, g = t.profiles;

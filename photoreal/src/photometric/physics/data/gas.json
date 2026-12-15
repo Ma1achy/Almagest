@@ -443,6 +443,41 @@
       "prov": "Abs",
       "gate": "hard"
     },
+    "cnmSolar": {
+      "value": 0.4,
+      "unit": "1",
+      "source": "Heiles & Troland 2003 arXiv:astro-ph/0207105: CNM about 40% of the HI at the solar circle (WNM 60%)",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "cnmPressure": {
+      "value": 8200,
+      "unit": "K/cm3",
+      "source": "Midplane pressure of the Milky Way scene at R0 (leroyPressure), where cnmSolar is measured (Heiles & Troland 2003 arXiv:astro-ph/0207105)",
+      "prov": "derived",
+      "gate": "soft"
+    },
+    "cnmIndex": {
+      "value": 0.36,
+      "unit": "1",
+      "source": "CNM share 0.4 at R0 (Heiles & Troland 2003) and 0.15-0.2 in the outer disc (Dickey+2009 arXiv:0901.0059) at ten times lower pressure; two-phase equilibrium Wolfire+2003 arXiv:astro-ph/0207098",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "cnmMax": {
+      "value": 0.9,
+      "unit": "1",
+      "source": "Atomic gas in molecular-dominated inner discs is mostly cold (Wolfire+2003 arXiv:astro-ph/0207098; Heiles & Troland 2003 arXiv:astro-ph/0207105)",
+      "prov": "c",
+      "gate": "soft"
+    },
+    "warmDust": {
+      "value": 0.8,
+      "unit": "1",
+      "source": "Dust-to-gas ratio of the warm atomic phase relative to cold gas: grain destruction in warm gas (Jenkins 2009 arXiv:0905.3173, F* warm vs cold)",
+      "prov": "c",
+      "gate": "soft"
+    },
     "hiResponse": {
       "value": 0.5,
       "unit": "1",

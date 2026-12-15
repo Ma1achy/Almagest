@@ -345,7 +345,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     for (const [i, a] of t.rings.entries()) {
       const mass = phase === 'HI' ? a.mHI : phase === 'ep' ? a.mH2 * a.lift : a.mH2 * (1 - fraction);
       total += mass;
-      dustTotal += phase === 'ep' ? mass / t.mH2 * t.ep * t.dustMass : mass * a.dg * (1 - t.ep);
+      // Atomic dust rides on its carrier share (gas-field.ts carrier()).
+      dustTotal += phase === 'ep' ? mass / t.mH2 * t.ep * t.dustMass : mass * a.dg * (1 - t.ep) * (phase === 'HI' ? a.coldMean : 1);
       cdf[i] = total;
     }
     const start = splats.length;
@@ -381,7 +382,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const width = p.sheetWidth * filling *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;
-      const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep);
+      const carry = phase === 'HI' ? row.a.coldMean + row.f * (row.b.coldMean - row.a.coldMean) : 1;
+      const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep) * carry;
       assigned += dust;
       add(i, phase, index, r, phi, mass, dust, width, ridge, bend, cold);
     }

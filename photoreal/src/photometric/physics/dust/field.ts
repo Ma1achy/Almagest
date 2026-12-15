@@ -240,7 +240,12 @@ export function dustField(p: DustFieldParams, tile: TileSampler, world: readonly
 /** Defaults in kpc, converted to scene units. */
 export function defaultDustFieldParams(kpcPerUnit: number, winding = 1): DustFieldParams {
   return {
-    topPeriod: 0.15 / kpcPerUnit,
+    // The ISM density spectrum is a single power law from tens of pc up
+    // to kpc scales (LMC HI: Elmegreen, Kim & Staveley-Smith 2001 ApJ 548
+    // 749; M33 dust: Combes+2012 A&A 539 A67), so the field carries
+    // structure from 0.6 kpc down; the arm and bar response come from the
+    // gas maps above that.
+    topPeriod: 0.6 / kpcPerUnit,
     ratio: 2,
     shear: 0.8 * Math.sign(winding || 1),
     core: 1.0 / kpcPerUnit,

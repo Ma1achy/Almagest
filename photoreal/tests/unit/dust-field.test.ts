@@ -134,8 +134,9 @@ describe('dust_field', () => {
   });
 
   test('3D shell spectra of density and log density below the deposit scale', () => {
-    // Fit wavelengths 128..16 pc, above the pixel filter roll-off.
-    const n = 128, px = 0.256 / n;
+    // Fit wavelengths 512..64 pc, above the pixel filter roll-off and
+    // inside the 0.6 kpc top period.
+    const n = 128, px = 1.024 / n;
     const cube = Float64Array.from({ length: n ** 3 }, (_, i) =>
       dustField(disc, tile, [6 + i % n * px, 0.7 + Math.floor(i / n) % n * px, Math.floor(i / n / n) * px], px));
     const freq = (i: number) => Math.min(i % n, n - i % n);
@@ -156,13 +157,13 @@ describe('dust_field', () => {
 
   test('octave spacing, contrast and footprint culling', () => {
     expect(DUST_OCTAVES).toHaveLength(12);
-    expect(disc.topPeriod).toBe(0.15);
+    expect(disc.topPeriod).toBe(0.6);
     expect(DUST_OCTAVES.map(o => o.vertical)).toEqual([1, 1.5, 2, 2.25, 2.5, 2.75, 3, 3.2, 3.4, 3.6, 3.8, 4]);
     for (const [k, o] of DUST_OCTAVES.entries()) {
       expect(Math.abs(disc.ratio * o.ratioScale - 2)).toBeLessThan(0.07);
       if (k) expect(o.sigma / DUST_OCTAVES[k - 1]!.sigma).toBeCloseTo(1.07, 6);
     }
-    for (const [px, budget] of [[0.04, 1], [0.02, 2], [0.01, 2], [0, 12]] as const) {
+    for (const [px, budget] of [[0.16, 1], [0.04, 2], [0.02, 3], [0.01, 4], [0, 12]] as const) {
       let reads = 0;
       dustField(disc, () => { reads++; return [1, 1, 1, 1]; }, [1, 1, 0], px);
       expect(reads).toBe(budget);

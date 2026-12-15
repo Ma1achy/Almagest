@@ -55,9 +55,6 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
   const patterns = armPatterns(ctx);
   const map = new Float32Array(4 * GAS_MAP_R * GAS_MAP_PHI);
   const aux = new Float32Array(4 * GAS_MAP_R * GAS_MAP_PHI);
-  // Cold and warm HI share the atomic column equally, as the packet
-  // strata did (Heiles & Troland 2003: CNM ~ 40-60% of the HI mass).
-  const cold = .5;
   let sfrTotal = 0;
   // Scene-unit area of a log-polar cell in row i.
   const cellArea = (i: number) => {
@@ -86,7 +83,8 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     if (patterns[1]) {
       const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, GAS_MAP_PHI, offset);
       const wa = patterns[0]!.weight, wb = patterns[1].weight;
-      w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W };
+      w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W,
+        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!) };
     }
     const pair = radialPair(t, r);
     const hi = g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
@@ -97,8 +95,11 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
       const o = 4 * (i * GAS_MAP_PHI + j);
       const sHI = w.HI[j]! * hi, sH2 = w.H2[j]! * h2;
       map[o] = kd * (1 - ep) * sH2 * t.mH2;
+      // Cold and warm HI from the local pressure (gas-field.ts coldFraction);
+      // the warm phase at its depleted dust-to-gas ratio.
+      const cold = w.cold[j]!;
       map[o + 1] = kd * (1 - ep) * cold * sHI;
-      map[o + 2] = kd * (1 - ep) * (1 - cold) * sHI;
+      map[o + 2] = kd * (1 - ep) * (1 - cold) * p.warmDust * sHI;
       // Lifted dust follows where superbubbles break out (gas-field.ts column).
       map[o + 3] = pair.dg ? KAPPA_D * sH2 * lift * ep * t.dustMass : 0;
       const phi = 2 * Math.PI * (j + .5) / GAS_MAP_PHI + offset;
