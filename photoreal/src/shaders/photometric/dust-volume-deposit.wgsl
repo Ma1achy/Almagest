@@ -331,6 +331,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let emits = max(emit.x, max(emit.y, emit.z)) > 0.0;
   var e_carry = vec3<f32>(0.0);
   var m_carry = vec4<f32>(0.0);
+  // This dispatch's z half (the accumulator holds it alone).
+  let z0 = i32(level.y);
   let cov0 = world_cov(rq, s_raw, vec3<f32>(0.0));
   let sd0 = sqrt(vec3<f32>(cov0[0][0], cov0[1][1], cov0[2][2]));
   // A packet under half a voxel on every world axis is a point at this
@@ -345,9 +347,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       let o = vec3<i32>(i32(c & 1u), i32((c >> 1u) & 1u), i32(c >> 2u));
       let v = g0 + o;
       if (any(v < vec3<i32>(0)) || any(v >= vec3<i32>(i32(DV_N), i32(DV_N), i32(DV_NZ)))) { continue; }
+      if (v.z < z0 || v.z >= z0 + i32(DV_NZ / 2u)) { continue; }
       let wv = select(1.0 - fr, fr, o == vec3<i32>(1));
       let w = wv.x * wv.y * wv.z / vox_vol;
-      let i = dv_index(u32(v.x), u32(v.y), u32(v.z)) * 16u + p.chan;
+      let i = dv_index(u32(v.x), u32(v.y), u32(v.z - z0)) * 16u + p.chan;
       let q = u32(max(round(mass * w * DV_FIXED), 0.0));
       if (q > 0u) { atomicAdd(&accum[i], q); }
       if (emits) { add_emission(i, emit * (w * vox_vol), mom * (w * vox_vol), &e_carry, &m_carry); }
@@ -384,19 +387,23 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
   }
   if (norm <= 0.0) { return; }
+  // Deposit into this z half only; the norm above is the whole stencil's.
+  let zlo = max(lo.z, z0);
+  let zhi = min(hi.z, z0 + i32(DV_NZ / 2u) - 1);
+  if (zhi < zlo) { return; }
   let k_scale = mass / (norm * vox_vol);
   // Counts per voxel: the fixed point is per unit emissivity x voxel volume.
   let e_scale = emit / norm;
   let m_scale = mom / norm;
   var carry = 0.0;
-  for (var iz = lo.z; iz <= hi.z; iz++) {
+  for (var iz = zlo; iz <= zhi; iz++) {
     for (var iy = lo.y; iy <= hi.y; iy++) {
       for (var ix = lo.x; ix <= hi.x; ix++) {
         let dp = b.xyz + (vec3<f32>(f32(ix), f32(iy), f32(iz)) + 0.5) * vox3 - pos;
         let q2 = dot(dp, icov * dp);
         if (q2 < 5.5) {
           let w = exp(-0.5 * q2);
-          let i = dv_index(u32(ix), u32(iy), u32(iz)) * 16u + p.chan;
+          let i = dv_index(u32(ix), u32(iy), u32(iz - z0)) * 16u + p.chan;
           // Carry fractional counts so the total error is under one count.
           let exact = k_scale * w * DV_FIXED + carry;
           let q = u32(max(round(exact), 0.0));

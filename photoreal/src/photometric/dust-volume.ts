@@ -190,9 +190,12 @@ export class DustVolume {
       }));
       this.storageViews.push(tex.createView({ dimension: '3d' }));
       this.sampledViews.push(tex.createView({ dimension: '3d' }));
-      const buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(buf, 0, Uint32Array.of(l, 0, 0, 0));
-      this.levelBufs.push(buf);
+      // One uniform per level and z half: (level, first z slice of the half).
+      for (let h = 0; h < 2; h++) {
+        const buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        device.queue.writeBuffer(buf, 0, Uint32Array.of(l, h * DV_NZ / 2, 0, 0));
+        this.levelBufs.push(buf);
+      }
     }
     for (let k = 0; k < 4; k++) {
       (k < 2 ? this.gTex : this.gMomentTex).push(device.createTexture({
@@ -201,9 +204,10 @@ export class DustVolume {
       }));
     }
     // Sixteen counters per voxel: own-level packets (mass, J rgb, F xyz, S),
-    // then finer packets.
+    // then finer packets. Each level deposits and resolves in two z halves,
+    // so the accumulator holds half a level (32 MB, not 64).
     this.accum = device.createBuffer({
-      size: DV_N * DV_N * DV_NZ * 64,
+      size: DV_N * DV_N * (DV_NZ / 2) * 64,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
@@ -324,13 +328,14 @@ export class DustVolume {
     ext3d: GPUTextureView, ext3dSampler: GPUSampler): void {
     const dev = this.device!;
     if (this.marchBgs.length) return;
-    for (let l = 0; l < DV_LEVELS; l++) {
+    for (let lh = 0; lh < 2 * DV_LEVELS; lh++) {
+      const l = lh >> 1;
       this.depositBgs.push(dev.createBindGroup({
         layout: this.depositLayout!,
         entries: [
           { binding: 0, resource: { buffer: obs } },
           { binding: 1, resource: { buffer: this.clipBuf! } },
-          { binding: 2, resource: { buffer: this.levelBufs[l]! } },
+          { binding: 2, resource: { buffer: this.levelBufs[lh]! } },
           { binding: 3, resource: { buffer: splats } },
           { binding: 4, resource: { buffer: residuals } },
           { binding: 5, resource: { buffer: lodWeights } },
@@ -346,7 +351,7 @@ export class DustVolume {
         layout: this.resolvePipe!.getBindGroupLayout(0),
         entries: [
           { binding: 0, resource: { buffer: this.clipBuf! } },
-          { binding: 1, resource: { buffer: this.levelBufs[l]! } },
+          { binding: 1, resource: { buffer: this.levelBufs[lh]! } },
           { binding: 2, resource: { buffer: this.accum! } },
           // G of the next coarser level (the coarsest level reads nothing).
           { binding: 3, resource: this.gTex[(l + 1) % 2]!.createView({ dimension: '3d' }) },
@@ -528,17 +533,21 @@ export class DustVolume {
       // Dispatches in one pass see each other's writes, level by level.
       const groups = Math.ceil(Math.max(slots, 1) / 64);
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
-      for (let l = DV_LEVELS - 1; l >= 0; l--) {
-        d.setBindGroup(0, this.depositBgs[l]!);
+      for (let lh = 2 * DV_LEVELS - 1; lh >= 0; lh--) {
+        // Lower half last: the measure (whole level) runs once, before the first half.
+        const first = (lh & 1) === 1;
+        d.setBindGroup(0, this.depositBgs[lh]!);
         d.setPipeline(this.clearPipe!);
-        d.dispatchWorkgroups((DV_N * DV_N * DV_NZ * 16) / 512);
-        d.setPipeline(this.measurePipe!);
-        d.dispatchWorkgroups(groups);
+        d.dispatchWorkgroups((DV_N * DV_N * (DV_NZ / 2) * 16) / 512);
+        if (first) {
+          d.setPipeline(this.measurePipe!);
+          d.dispatchWorkgroups(groups);
+        }
         d.setPipeline(this.depositPipe!);
         d.dispatchWorkgroups(groups);
         d.setPipeline(this.resolvePipe!);
-        d.setBindGroup(0, this.resolveBgs[l]!);
-        d.dispatchWorkgroups(DV_N / 4, DV_N / 4, DV_NZ / 4);
+        d.setBindGroup(0, this.resolveBgs[lh]!);
+        d.dispatchWorkgroups(DV_N / 4, DV_N / 4, DV_NZ / 8);
       }
       d.end();
     }

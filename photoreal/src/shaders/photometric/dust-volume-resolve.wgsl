@@ -28,11 +28,14 @@ fn moment(i: u32) -> vec4<f32> {
 }
 
 @compute @workgroup_size(4, 4, 4)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  if (gid.x >= DV_N || gid.y >= DV_N || gid.z >= DV_NZ) { return; }
+fn main(@builtin(global_invocation_id) gid_h: vec3<u32>) {
+  // One z half of the level (level.y = its first slice); the accumulator
+  // holds that half only.
+  if (gid_h.x >= DV_N || gid_h.y >= DV_N || gid_h.z >= DV_NZ / 2u) { return; }
+  let gid = gid_h + vec3<u32>(0u, 0u, level.y);
   let l = level.x;
   let b = clip.lv[l];
-  let i = dv_index(gid.x, gid.y, gid.z) * 16u;
+  let i = dv_index(gid_h.x, gid_h.y, gid_h.z) * 16u;
   // Emission counts back to emissivity (per scene unit^3), then to this
   // level's storage scale (DV_EMIT_STORE).
   let n = u32(clip.cfg.x);
