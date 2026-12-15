@@ -1,0 +1,66 @@
+import { expect, it } from 'vitest';
+import { findScenario } from '../../src/photometric/presets';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { atomicColumn } from '../../src/photometric/physics/gas/profiles';
+import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { dustSmooth } from '../../src/photometric/physics/dust/density';
+import { radialSummary } from '../../src/photometric/dust-metrics';
+
+it('conserves measured MW HI through the centre, solar plateau, outer peak and tail', () => {
+  const g = buildGalaxyStructureContext(findScenario('milky_way')!.params).gas!.tables.profiles;
+  const copy = structuredClone(g);
+  expect(g.sigmaHI(2)).toBeLessThan(g.sigmaHI(8.2));
+  expect(g.sigmaHI(11.5)).toBeGreaterThan(g.sigmaHI(8.2));
+  expect(g.sigmaHI(34.25) / g.sigmaHI(30.5)).toBeCloseTo(Math.exp(-1), 9);
+  let mass = 0;
+  for (let i = 0; i < 90000; i++) {
+    const r = (i + .5) / 1000;
+    mass += atomicColumn(copy, r) * 2000 * Math.PI * r;
+    if (i % 500 === 499)
+      expect((mass + g.outside('HI', r + .0005)) / g.masses.mHI).toBeCloseTo(1, 6);
+  }
+  expect(mass / g.masses.mHI).toBeCloseTo(1, 6);
+});
+
+it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
+  const gas = buildGalaxyStructureContext(findScenario('milky_way')!.params).gas!;
+  const g = gas.tables.profiles, k = gas.kpcPerUnit, m = buildGasMaps(gas);
+  const n = m.params[3]!;
+  for (const r of [.5 * g.r25, .7 * g.r25]) {
+    const i = Math.round(Math.log(r / (m.rMin * k)) / m.lnSpan * m.params[2]! - .5);
+    const row = Array.from({ length: n }, (_, j) => {
+      const o = 4 * (i * n + j);
+      return m.map[o]! + m.map[o + 1]! + m.map[o + 2]! + m.map[o + 3]!;
+    });
+    // Periodic +/-300 pc azimuthal box on the diffuse column.
+    const width = Math.round(.3 * n / (2 * Math.PI * r));
+    const box = row.map((_, j) => {
+      let sum = 0;
+      for (let d = -width; d <= width; d++) sum += row[(j + d + n) % n]!;
+      return sum;
+    }).sort((a, b) => a - b);
+    expect(box[n - 1]! / box[Math.floor(.2 * n)]!).toBeGreaterThanOrEqual(3);
+  }
+  // Average over the annulus. A single ray through the Local Bubble
+  // preferentially removes low-z dust. Li+2018 h=103 pc, exponential
+  // rms=sqrt(2) h. Edenhofer+2024 local volume gives ~178 pc.
+  let sum = 0, z2 = 0;
+  for (let i = 0; i < 128; i++) {
+    const a = i * Math.PI / 64;
+    for (let z = -3000; z <= 3000; z += 10) {
+      const rho = dustSmooth(m, [8.2 * Math.cos(a) / k, 8.2 * Math.sin(a) / k, z / (1000 * k)]);
+      sum += rho;
+      z2 += rho * z * z;
+    }
+  }
+  expect(Math.sqrt(z2 / sum)).toBeGreaterThan(100);
+  expect(Math.sqrt(z2 / sum)).toBeLessThan(200);
+  const profile = Array.from({ length: 16 }, (_, i) => {
+    let tau = 0;
+    for (let j = 0; j < 64; j++) tau += gas.diffuseTauFaceOn((i + .5) * g.rd / 4, (j + .5) * Math.PI / 32);
+    return tau / 64;
+  });
+  const { tauV0RT } = radialSummary(profile);
+  expect(tauV0RT).toBeGreaterThanOrEqual(.5);
+  expect(tauV0RT).toBeLessThanOrEqual(1.5);
+});

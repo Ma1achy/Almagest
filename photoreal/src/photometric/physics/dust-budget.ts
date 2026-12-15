@@ -1,7 +1,6 @@
 import { KAPPA_D } from './gas/metallicity';
 import type { AnalyticDiscGas } from './gas/gas-field';
 import { verticalAt } from './gas/vertical';
-import { params } from './data/params';
 
 // Both raster and volume measure peak optical depth along the shortest
 // principal axis. The integrated column is invariant under rotation.
@@ -38,7 +37,7 @@ export function absorbedLuminosity(annuli: Float64Array, field: AnalyticDiscGas)
     const v = verticalAt(t.vertical, a.r);
     const ep = t.ep * t.dustMass * a.mH2 / t.mH2;
     const dust = (1 - t.ep) * a.dg * (a.mHI + a.mH2) + ep;
-    const moment = (1 - t.ep) * a.dg * (a.mHI * v.HI.mean + a.mH2 * v.H2.mean) + ep * 1000 * params.epHeight;
+    const moment = (1 - t.ep) * a.dg * (a.mHI * v.HI.mean + a.mH2 * v.H2.mean) + ep * 1000 * t.epHeight;
     const tau = KAPPA_D * dust / (Math.PI * 1e6 * (a.hi ** 2 - a.lo ** 2));
     const zeta = dust ? Math.min(1, moment / (dust * t.vertical.hStarPc)) : 0;
     absorbed += annuli[i]! * (1 - sandwich(tau, zeta));

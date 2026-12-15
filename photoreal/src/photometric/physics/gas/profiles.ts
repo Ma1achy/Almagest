@@ -58,7 +58,38 @@ export function molecularColumn(g: MolecularData, r: number) {
   return g.masses.mH2 * Math.exp(-r / g.lH2) / (area * g.lH2 ** 2);
 }
 
+// Nakanishi & Sofue 2016 PASJ 68, 5, Fig. 4 (filled circles).
+// Approximate readings at 1 kpc bin centres, hydrogen only. In the
+// inner disc use Marasco+2017 Tables 1–2 (arXiv:1707.00743), the
+// opacity-corrected 3–8.3 kpc mean and solar column, both 4.5. Hold
+// the innermost bin to R=0 and continue the last with the outer HI
+// e-folding length of Kalberla & Kerp 2009 Fig. 5. Integrate each
+// linear segment exactly, then normalise once to the input mass with He.
+const mwHI = [2.2, 1.5, 1.7, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 10.5, 10.5, 11, 9.7,
+  7.5, 5.6, 4.1, 2.9, 2.1, 1.5, 1.15, .90, .72, .57, .47, .39, .33, .28, .24, .21, .18, .146];
+const last = mwHI.length - 1, tail = 3.75;
+function segment(r: number, a: number, b: number, dr: number) {
+  return area * dr * (r * (a + b) / 2 + dr * (a + 2 * b) / 6);
+}
+function atomicProfile(mass: number) {
+  const outside = new Float64Array(mwHI.length);
+  outside[last] = area * mwHI[last]! * tail * (last + .5 + tail);
+  for (let i = last - 1; i >= 0; i--)
+    outside[i] = outside[i + 1]! + segment(i + .5, mwHI[i]!, mwHI[i + 1]!, 1);
+  const scale = mass / (outside[0]! + segment(0, mwHI[0]!, mwHI[0]!, .5));
+  return { scale, outside: outside.map(x => x * scale) };
+}
+
+/** Atomic gas including He. Accept plain data from a structured clone. */
+export function atomicColumn(g: Pick<GasProfiles, 'atomic' | 'hi0' | 'rb' | 'hOut'>, r: number) {
+  if (!g.atomic) return g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
+  const u = Math.max(0, r - .5), i = Math.floor(u);
+  return g.atomic.scale * (i >= last ? mwHI[last]! * Math.exp((last - u) / tail)
+    : mwHI[i]! + (u - i) * (mwHI[i + 1]! - mwHI[i]!));
+}
+
 export class GasProfiles {
+  readonly atomic?: ReturnType<typeof atomicProfile>;
   readonly r25: number;
   readonly rWang: number;
   readonly rHI: number;
@@ -78,24 +109,38 @@ export class GasProfiles {
     this.lH2 = rd * p.lH2OverRd;
     this.r25 = r25;
     this.rWang = 10 ** (p.wangSlope * Math.log10(mHIH) + p.wangIntercept) / 2;
-    // Calibrate a single size residual for the two-phase approximation.
-    // Keep the unshifted prediction for the independent diameter check.
-    this.rHI = this.rWang * 10 ** p.hiSizeOffset;
-    // Wang+2014 MNRAS 441, 2159. Fix the measured outer length
-    // and solve for the join instead of forcing a break at R25.
-    const h = this.hOut = .18 * this.rHI;
-    const column = (b: number) => mHI / (area * (b * b / 2 + h * (b + h)));
-    let lo = 0, hi = this.rHI;
-    for (let i = 0; i < 50; ++i) {
-      const b = (lo + hi) / 2;
-      if (column(b) * Math.exp((b - this.rHI) / h) < p.helium) lo = b;
-      else hi = b;
+    if (molecularRing) {
+      this.atomic = atomicProfile(mHI);
+      this.rb = last + .5;
+      this.hOut = tail;
+      this.hi0 = this.atomic.scale * Math.max(...mwHI);
+      let lo = 11.5, hi = this.rb + 10 * tail;
+      for (let i = 0; i < 50; i++) {
+        const r = (lo + hi) / 2;
+        if (this.sigmaHI(r) > p.helium) lo = r;
+        else hi = r;
+      }
+      this.rHI = hi;
+      this.hiProfileClamped = false;
+    } else {
+      // Calibrate a single size residual for the two-phase approximation.
+      // Keep the unshifted prediction for the independent diameter check.
+      this.rHI = this.rWang * 10 ** p.hiSizeOffset;
+      // Wang+2014 MNRAS 441, 2159. Fix the measured outer length
+      // and solve for the join instead of forcing a break at R25.
+      const h = this.hOut = .18 * this.rHI;
+      const column = (b: number) => mHI / (area * (b * b / 2 + h * (b + h)));
+      let lo = 0, hi = this.rHI;
+      for (let i = 0; i < 50; ++i) {
+        const b = (lo + hi) / 2;
+        if (column(b) * Math.exp((b - this.rHI) / h) < p.helium) lo = b;
+        else hi = b;
+      }
+      const b = this.rb = Math.max(hi, Math.sqrt(Math.max(0, 2 * mHI / (area * p.hiCap) - h*h)) - h);
+      this.hiProfileClamped = b > hi;
+      this.hi0 = column(b);
     }
-    const b = this.rb = Math.max(hi, Math.sqrt(Math.max(0, 2 * mHI / (area * p.hiCap) - h*h)) - h);
-    this.hiProfileClamped = b > hi;
-    this.hi0 = column(b);
-    lo = 0;
-    hi = b + 4 * this.hOut;
+    let lo = 0, hi = this.rb + 4 * this.hOut;
     for (let i = 0; i < 50; ++i) {
       const r = (lo + hi) / 2;
       if (this.outside('HI', r) > mHI / 2) lo = r;
@@ -105,7 +150,7 @@ export class GasProfiles {
   }
 
   sigmaHI(r: number) {
-    return this.hi0 * Math.exp(-Math.max(0, r - this.rb) / this.hOut);
+    return atomicColumn(this, r);
   }
 
   sigmaH2(r: number) {
@@ -119,7 +164,11 @@ export class GasProfiles {
       return a + (u - i) * (b - a);
     }
     if (phase === 'H2') return this.masses.mH2 * (1 + r / this.lH2) * Math.exp(-r / this.lH2);
-    if (r <= this.rb) return this.masses.mHI - area * this.hi0 * r * r / 2;
+    if (this.atomic && r < this.rb) {
+      const j = Math.floor(r + .5), end = j + .5;
+      return this.atomic.outside[j]! + segment(r, this.sigmaHI(r), this.sigmaHI(end), end - r);
+    }
+    if (r <= this.rb && !this.atomic) return this.masses.mHI - area * this.hi0 * r * r / 2;
     return area * this.sigmaHI(r) * this.hOut * (r + this.hOut);
   }
 }

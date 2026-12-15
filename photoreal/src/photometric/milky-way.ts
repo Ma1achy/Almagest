@@ -150,9 +150,9 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   halo: MILKY_WAY.stellarHaloMassMsun / MILKY_WAY.stellarMassMsun,
   arms: MILKY_WAY.arms,
   // The emitter blends 0.8 of the requested pitch with 0.2 of the swing
-  // pitch of the rotation curve (21.7 deg here, subsystems/galaxy-field.ts).
+  // pitch of the rotation curve (23.374 deg with the measured HI profile, subsystems/galaxy-field.ts).
   // This request gives the literature 12 deg (milky-way.test.ts).
-  pitchDeg: 9.26,
+  pitchDeg: (MILKY_WAY.pitchDeg - .2 * 23.374) / .8,
   // Free amplitudes: arm contrast, width and flocculence have no single
   // literature value. The Milky Way's arms are moderate, not grand design.
   armStrength: 0.62,

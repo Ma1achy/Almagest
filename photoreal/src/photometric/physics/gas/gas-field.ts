@@ -8,7 +8,7 @@ import { armResponse } from './arm-response';
 import { barDensity, barFlow, orbitPoint, type BarFlow } from './bar-flow';
 import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
-import { molecularColumn, type GasProfiles } from './profiles';
+import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
 import { solveVertical, verticalAt } from './vertical';
 import {
   buildGalaxyStructureContext, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
@@ -147,6 +147,17 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   const local = { ...ctx, flocWavelets: ctx.flocWavelets.filter(w => Math.abs(sceneR - w.r0) <= 3.8 * w.sigR) };
   const centres = ctx.arms.map((_, k) => spiralArmAngleAtR(ctx, k, sceneR, phase));
   const compression = mach * mach / (1 + mach * mach);
+  // MW two-phase arm cycle (Kim, Kim & Ostriker 2008, arXiv:0804.0139
+  // §6, SU2). In steady flow 14% residence time puts 14% of the
+  // atomic mass in the cold front, occupying 1% of the arm spacing.
+  // This gas cools in the shock, before the cloud-lifetime smoothing.
+  // Use the cold sound speed for the sonic transition, and fade below
+  // SU2's 5% forcing or inside the bar. Approximate a cell average by
+  // adding its top-hat variance to the equal-area Gaussian width.
+  const capture = g.ring ? .14 * smoothstep01(0, .05, activity * barGate * qs)
+    * smoothstep01(1, 2, Math.abs(mach) * p.cEff / .8) : 0;
+  const sheet = new Float64Array(n);
+  const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12));
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
   for (let i = 0; i < n; i++) {
     const phi = turn * (i + .5) / n + offset;
@@ -159,6 +170,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
       const w = gaussian(offset * arms / 1.35);
       norm += w;
       shock += w * (a + (u - j) * (response.profile[(j + 1) % bins]! - a));
+      if (capture) sheet[i]! += gaussian(offset / sheetWidth);
       lane += gaussian(r * sin * offset / .095);
     }
     // The response table is already a function of the Mach number;
@@ -265,6 +277,14 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
       HI[i] = (1 - bar.front * cold[i]!) * HI[i]! + bar.front * cold[i]! * bar.lanes[i]!;
     }
     normalise(HI);
+  }
+  if (capture) {
+    normalise(sheet);
+    for (let i = 0; i < n; i++) {
+      const ambient = HI[i]! * (1 - capture), shocked = capture * sheet[i]!;
+      HI[i] = ambient + shocked;
+      cold[i] = (ambient * cold[i]! + shocked) / HI[i]!;
+    }
   }
   return { HI, H2, W, cold };
 }
@@ -615,7 +635,11 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
   // the light pass. Only standalone contexts need the G0 prior. Cloning
   // reads the accessor once and transfers plain arrays to the worker.
   let vertical: ReturnType<typeof solveVertical> | undefined;
-  return { rings, bar, maxR, ep, dustMass, mH2, depletion: g.masses.depletion, profiles: g, kpcPerUnit: model.kpcPerUnit, shear: shearTable(model, maxR),
+  // MW thick dust exponential, arXiv:2509.14669 §5, 152 ± 7 pc.
+  // Use this as the lifted component's scale, not the thin disc rms.
+  // Other galaxies retain the external-disc extraplanar prior.
+  const epHeight = g.ring ? .152 : p.epHeight;
+  return { rings, bar, maxR, ep, epHeight, dustMass, mH2, depletion: g.masses.depletion, profiles: g, kpcPerUnit: model.kpcPerUnit, shear: shearTable(model, maxR),
     get vertical() { return vertical ??= solveVertical(model, g); },
     set vertical(value: ReturnType<typeof solveVertical>) { vertical = value; },
   };
@@ -665,7 +689,7 @@ export function azimuth(row: ReturnType<typeof radialPair>, atomic: boolean, q: 
 // of prototype methods and of the G1b geometry switch.
 function column(t: GasFieldTables, phase: Phase, r: number, phi: number, a = radialPair(t, r)) {
   const g = t.profiles;
-  if (phase === 'HI') return modulation(a, 'HI', phi) * g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
+  if (phase === 'HI') return modulation(a, 'HI', phi) * atomicColumn(g, r);
   const molecular = modulation(a, 'H2', phi) * molecularColumn(g, r) / g.masses.mH2;
   // ep is lifted dust, expressed as an equivalent column at local D/G.
   const lift = (1 - a.f) * a.a.lift + a.f * a.b.lift;
@@ -703,7 +727,7 @@ function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: n
     return column(t, k, r, phi, pair) * (left + (u - j) * (slope(j + 1) - left)) / (2 * f.step);
   };
   if (phase === 'HI' || phase === 'H2') return layer(phase);
-  const ep = column(t, 'ep', r, phi, pair) * Math.exp(-height / (1000 * p.epHeight)) / (2000 * p.epHeight);
+  const ep = column(t, 'ep', r, phi, pair) * Math.exp(-height / (1000 * t.epHeight)) / (2000 * t.epHeight);
   if (phase === 'ep') return ep;
   return pair.dg * ((1 - t.ep) * (layer('HI') * modulation(pair, 'carrying', phi) + layer('H2')) + ep) * bubbleFactor(localBubble(ctx, t.kpcPerUnit), x, y, z);
 }

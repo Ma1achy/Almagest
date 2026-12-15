@@ -471,7 +471,7 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
   const totalFit = line(profile.slice(10).map(a => [a.r / g.r25, Math.log(a.hi + a.h2)]));
   const h2Fit = line(profile.slice(10, 51).map(a => [a.r / m.rd, Math.log(a.h2)]));
   const transition = g.lH2 * Math.log(g.sigmaH2(0) / g.hi0);
-  const rWang = g.rb + g.hOut * Math.log(g.hi0 / params.helium);
+  const rWang = g.atomic ? g.rHI : g.rb + g.hOut * Math.log(g.hi0 / params.helium);
   const arm = c.clouds.filter(a => a.e >= .9), ia = c.clouds.filter(a => a.e <= .1);
   const mfArm = cloudFit(arm.map(a => a.mass)), mfIa = cloudFit(ia.map(a => a.mass));
   const speed = sum([5, 6, 7].map(x => m.circularSpeed(x * m.rd))) / 3;
@@ -506,7 +506,7 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
     rd: m.rd, r25: g.r25, sigmaHIMax: g.hi0, hiProfileClamped: g.hiProfileClamped,
     rHIOverR25: rWang / g.r25, wangResidualDex: Math.log10(rWang / g.rWang),
     lH2OverRd: -1 / h2Fit.slope, gasEfoldOverR25: -1 / totalFit.slope, rmolFit: fitRmol(m, g),
-    sigmaGasAtRmol1: transition >= 0 && transition <= g.rb ? 2 * g.hi0 : null,
+    sigmaGasAtRmol1: !g.atomic && transition >= 0 && transition <= g.rb ? 2 * g.hi0 : null,
     hwhmH2Pc: vertical.H2.hwhm, hwhmHIPc: vertical.HI.hwhm,
     hiFlare: at(2*g.r25).HI.hwhm / at(.2*g.r25).HI.hwhm,
     mwFlareResidual: Math.max(...Array.from({ length: 151 }, (_, i) => {
@@ -514,7 +514,7 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
       return Math.abs(at(r).HI.hwhm / kk(r) - 1);
     })),
     sigmaHIAtR25: dispersionHI(1), tauV0RT: diffuse.tauV0RT, tauV0Total: cat.face.tauV0RT, tauCentreAnnulus: cat.face.centralTau,
-    dustScaleOverRd: cat.face.scaleOverRd, extraplanarFraction: t.ep, extraplanarHkpc: params.epHeight,
+    dustScaleOverRd: cat.face.scaleOverRd, extraplanarFraction: t.ep, extraplanarHkpc: t.epHeight,
     cloudSlope: { arm: mfArm.gamma, interarm: mfIa.gamma }, cloudM0: { arm: Math.max(...arm.map(a => a.upper)) },
     sigmaCloudMedian: percentile(c.clouds.map(a => a.sigma), .5), clamps: c.clamps,
     h2Contrast: ratio(distribution(groups[1]!).mean, distribution(groups[0]!).mean),

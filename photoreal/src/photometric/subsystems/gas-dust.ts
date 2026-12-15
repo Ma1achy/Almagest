@@ -172,9 +172,9 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Cold HI is a thinner layer than the warm medium that sets the HI
     // solution: scale its heights by the ratio of the dispersions.
     const chill = cold ? Math.min(1, p.sigmaCold / dispersionHI(r / t.profiles.r25)) : 1;
-    const height = phase === 'ep' ? -1000 * p.epHeight * Math.log(Math.max(1e-12, 1 - q))
+    const height = phase === 'ep' ? -1000 * t.epHeight * Math.log(Math.max(1e-12, 1 - q))
       : (rank + v.blend * (next.index - 1 + next.fraction - rank)) * v.step * chill;
-    const rms = phase === 'ep' ? Math.SQRT2 * 1000 * p.epHeight : chill * v.rms;
+    const rms = phase === 'ep' ? Math.SQRT2 * 1000 * t.epHeight : chill * v.rms;
     // The GPU broadens sub-resolution axes before computing its volume.
     // Apply that floor here so it never boosts the assigned cross-section.
     // Equal-mass strata alternate cold and warm HI. For the cold

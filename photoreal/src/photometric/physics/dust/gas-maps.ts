@@ -7,7 +7,7 @@
 import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
 import { KAPPA_D } from '../gas/metallicity';
-import { molecularColumn } from '../gas/profiles';
+import { atomicColumn, molecularColumn } from '../gas/profiles';
 import { namedClouds, type NamedCloud } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
 import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
@@ -99,7 +99,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
         cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!) };
     }
     const pair = radialPair(t, r);
-    const hi = g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
+    const hi = atomicColumn(g, r);
     const h2 = molecularColumn(g, r) / g.masses.mH2;
     const lift = (1 - pair.f) * pair.a.lift + pair.f * pair.b.lift;
     const kd = KAPPA_D * pair.dg, ep = t.ep;
@@ -157,7 +157,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
   params.set([rMinKpc / k, lnSpan, nR, nPhi], 0);
   const bubble = localBubble(ctx, k);
   if (bubble) params.set([...bubble.centre, bubble.radius, bubble.north, bubble.south, bubble.shell, 1], 4);
-  params.set([p.epHeight / k, p.drivingB, DIG_HEIGHT_KPC / k, DIG_FRACTION], 12);
+  params.set([t.epHeight / k, p.drivingB, DIG_HEIGHT_KPC / k, DIG_FRACTION], 12);
   // Radial rows at the map's log radii: Gaussian rms heights (scene units)
   // and per-phase log-density variance.
   for (let row = 0; row < GAS_TABLE; row++) {
