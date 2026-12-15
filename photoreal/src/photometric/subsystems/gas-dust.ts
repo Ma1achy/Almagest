@@ -1,10 +1,12 @@
 import { params as p } from '../physics/data/params';
 import { columnArea, splatTau } from '../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../physics/gas/clouds';
-import { azimuth, eddyStrain, shockSite, modulation, radialPair, bins, type AnalyticDiscGas } from '../physics/gas/gas-field';
+import { azimuth, eddyStrain, localBubble, shockSite, modulation, radialPair, bins, type AnalyticDiscGas,
+  type Bubble } from '../physics/gas/gas-field';
 import { columnSigma } from '../physics/gas/turbulence';
 import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/vertical';
 import { MIN_VOLUME_SIGMA, MYR_PER_KPC_PER_KMS } from '../physics/units';
+import { mat3ToQuat } from '../../rosse-core/camera';
 import { evalYoungMidplaneZ, quatFromTangentAndNormal, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
 
 const turn = Math.PI * 2;
@@ -67,6 +69,82 @@ export function shearShape(a0: number, angle: number, gamma: number) {
   const xx = xx0 + 2 * gamma * xy0 + gamma * gamma * yy, xy = xy0 + gamma * yy;
   const mean = (xx + yy) / 2, root = Math.hypot((xx - yy) / 2, xy);
   return { aspect: Math.sqrt((mean + root) / Math.max(mean - root, 1e-12)), angle: .5 * Math.atan2(2 * xy, xx - yy) };
+}
+
+// Symmetric 3x3 eigen-decomposition (cyclic Jacobi). Columns of v are
+// the eigenvectors of a, in scene axes.
+function eigen(a: number[][]) {
+  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 12; sweep++) {
+    for (const [p0, q0] of [[0, 1], [0, 2], [1, 2]] as const) {
+      const apq = a[p0]![q0]!;
+      if (Math.abs(apq) < 1e-30) continue;
+      const theta = (a[q0]![q0]! - a[p0]![p0]!) / (2 * apq);
+      const tn = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+      const c = 1 / Math.sqrt(tn * tn + 1), s = tn * c;
+      for (let k = 0; k < 3; k++) {
+        const akp = a[k]![p0]!, akq = a[k]![q0]!;
+        a[k]![p0] = c * akp - s * akq;
+        a[k]![q0] = s * akp + c * akq;
+      }
+      for (let k = 0; k < 3; k++) {
+        const apk = a[p0]![k]!, aqk = a[q0]![k]!;
+        a[p0]![k] = c * apk - s * aqk;
+        a[q0]![k] = s * apk + c * aqk;
+      }
+      for (let k = 0; k < 3; k++) {
+        const vkp = v[k]![p0]!, vkq = v[k]![q0]!;
+        v[k]![p0] = c * vkp - s * vkq;
+        v[k]![q0] = s * vkp + c * vkq;
+      }
+    }
+  }
+  return { values: [a[0]![0]!, a[1]![1]!, a[2]![2]!], vectors: v };
+}
+
+// Move a packet out of the Local Bubble and confine it to the far side
+// of the wall: material inside is swept into the shell, and a packet
+// whose Gaussian reaches into the cavity is compressed along the
+// direction to the Sun until its 2 sigma edge sits on the wall. Mass is
+// kept, so the swept gas is denser. The 4:1 packet bound still holds.
+function carve(b: Bubble, centre: [number, number, number], axes: [number, number, number],
+  q: [number, number, number, number]) {
+  const d = [centre[0] - b.centre[0], centre[1] - b.centre[1], centre[2] - b.centre[2]];
+  let distance = Math.hypot(d[0]!, d[1]!, d[2]!);
+  if (distance < 1e-9) { d[0] = 1; distance = 1e-9; }
+  const u = d.map(x => x / distance);
+  const height = u[2]! > 0 ? b.north : b.south;
+  const wall = 1 / Math.hypot(Math.hypot(u[0]!, u[1]!) / b.radius, u[2]! / height);
+  const reach = Math.max(...axes) * 2;
+  if (distance > wall + reach) return { centre, axes, orientation: q };
+  // Covariance in scene axes from the packet's rotation and sigmas.
+  const [x, y, z, w] = q;
+  const m = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]];
+  const cov = [0, 1, 2].map(i => [0, 1, 2].map(j => m[i]![0]! * m[j]![0]! * axes[0] ** 2 +
+    m[i]![1]! * m[j]![1]! * axes[1] ** 2 + m[i]![2]! * m[j]![2]! * axes[2] ** 2));
+  const cu = cov.map(row => row[0]! * u[0]! + row[1]! * u[1]! + row[2]! * u[2]!);
+  const along = cu[0]! * u[0]! + cu[1]! * u[1]! + cu[2]! * u[2]!;
+  // Compress no further than the 4:1 bound allows; a packet too wide to
+  // fit is swept further out instead, so its column is unchanged.
+  const thin = Math.max(Math.sqrt(along) * Math.min(1, Math.max(0, distance - wall) / (2 * Math.sqrt(along))),
+    Math.max(...axes) / p.aspect, b.shell / 4);
+  const placed = Math.max(distance, wall + 2 * thin);
+  if (placed === distance && thin * thin >= along) return { centre, axes, orientation: q };
+  const out: [number, number, number] = [b.centre[0] + u[0]! * placed, b.centre[1] + u[1]! * placed, b.centre[2] + u[2]! * placed];
+  const s2 = Math.min(1, thin * thin / along);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cov[i]![j]! -= (1 - s2) * cu[i]! * cu[j]! / along;
+  const { values, vectors } = eigen(cov);
+  const order = [0, 1, 2].sort((i, j) => values[j]! - values[i]!);
+  // Keep the compressed axis; shorten the others to the 4:1 bound.
+  const thinnest = Math.max(MIN_VOLUME_SIGMA, Math.sqrt(Math.max(values[order[2]!]!, 0)));
+  const sigmas = order.map(k => Math.max(thinnest, Math.min(p.aspect * thinnest, Math.sqrt(Math.max(values[k]!, 0)))));
+  const columns = order.map(k => [vectors[0]![k]!, vectors[1]![k]!, vectors[2]![k]!]);
+  const c0 = columns[0]!, c1 = columns[1]!;
+  const c2 = [c0[1]! * c1[2]! - c0[2]! * c1[1]!, c0[2]! * c1[0]! - c0[0]! * c1[2]!, c0[0]! * c1[1]! - c0[1]! * c1[0]!];
+  const r = Float32Array.of(c0[0]!, c1[0]!, c2[0]!, c0[1]!, c1[1]!, c2[1]!, c0[2]!, c1[2]!, c2[2]!);
+  return { centre: out, axes: sigmas as [number, number, number], orientation: mat3ToQuat(r) };
 }
 
 export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activation: number) {
@@ -200,7 +278,16 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
         sz = Math.min(sz, Math.max(sy, sz * (1 - swept)));
       }
     }
-    const orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), slope);
+    let orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), slope);
+    // The Local Bubble: the Sun sits in a cavity the supernovae of the
+    // last ~15 Myr cleared and swept into a shell (Zucker+2022). Carve it
+    // from every packet so the density field itself is empty inside.
+    if (bubble && phase !== 'ep') {
+      const carved = carve(bubble, [x, y, z], [sx, sy, sz], orientation);
+      [x, y, z] = carved.centre;
+      [sx, sy, sz] = carved.axes;
+      orientation = carved.orientation;
+    }
     const tau = splatTau(dust, sx, sy, sz, t.kpcPerUnit);
     // Heyer linewidth for resolved GMCs, layer dispersion for diffuse
     // gas. Isothermal sound speeds at 10 K (H2), 100 K (cold HI) and 8000 K (warm HI).
@@ -220,6 +307,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     budget += turn * tau * columnArea(sx, sy, sz);
   }
   const shells = new Map(ctx.superbubbles.map(b => [b.parentRank, b]));
+  const bubble = localBubble(ctx, t.kpcPerUnit);
   for (const [i, c] of clouds.entries()) {
     c.mass *= scale;
     c.radius *= Math.sqrt(scale);

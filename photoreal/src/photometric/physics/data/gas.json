@@ -816,6 +816,34 @@
       "prov": "c",
       "gate": "soft"
     },
+    "bubbleRadius": {
+      "value": 165,
+      "unit": "pc",
+      "source": "Local Bubble mean radius 165 +- 6 pc in the plane, Zucker+2022 arXiv:2201.05124 (Edenhofer/Leike and Lallement/Vergely 3D dust)",
+      "prov": "Abs",
+      "gate": "hard"
+    },
+    "bubbleSouth": {
+      "value": 250,
+      "unit": "pc",
+      "source": "Shell 200-300 pc towards the south Galactic pole, Pelgrims+2020 arXiv:1911.09691",
+      "prov": "Abs",
+      "gate": "soft"
+    },
+    "bubbleNorth": {
+      "value": 1000,
+      "unit": "pc",
+      "source": "Open to the north (Local Chimney): no wall through the dust layer, O'Neill+2024 arXiv:2403.04961; Pelgrims+2020",
+      "prov": "Abs",
+      "gate": "soft"
+    },
+    "bubbleShell": {
+      "value": 35,
+      "unit": "pc",
+      "source": "Shell thickness about 35 pc, Zucker+2022 arXiv:2201.05124 (50-150 pc in Pelgrims+2020)",
+      "prov": "Abs",
+      "gate": "soft"
+    },
     "liftThreshold": {
       "value": 0.0014,
       "unit": "Msun/yr/kpc2",

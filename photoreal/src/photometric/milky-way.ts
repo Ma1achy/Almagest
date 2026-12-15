@@ -176,6 +176,8 @@ export const MILKY_WAY_FREE: Partial<ProceduralGalaxyParams> = {
   // mass over its 2.2 Gyr depletion time gives 2.0 Msun/yr, inside the
   // 1.65-1.9 Msun/yr literature range and its errors.
   knots: 1,
+  // The Sun sits in the Local Bubble (gas.json bubble*; Zucker+2022).
+  localBubble: 1,
 };
 
 /** The Milky Way's own stars and dust are the scene here, so the sky

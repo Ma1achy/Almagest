@@ -164,6 +164,8 @@ export interface ProceduralGalaxyParams {
 
   /** Boxy/peanut X-shaped pseudobulge strength in [0, 1] (bar buckling). */
   bpPseudobulge?: number;
+  /** Local Bubble around the Sun (0 none, 1 measured size); Milky Way only. */
+  localBubble?: number;
   /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */

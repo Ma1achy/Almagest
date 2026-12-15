@@ -2,6 +2,7 @@ import { params as p } from '../data/params';
 import type { GalaxyPotential } from '../potential';
 import { MYR_PER_KPC_PER_KMS } from '../units';
 import { randF32 } from '../../../rosse-core/rng';
+import { MILKY_WAY } from '../../milky-way';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { armResponse } from './arm-response';
 import { barDensity, barFlow, orbitPoint, type BarFlow } from './bar-flow';
@@ -549,6 +550,24 @@ function column(t: GasFieldTables, phase: Phase, r: number, phi: number, a = rad
   return molecular * (phase === 'H2' ? t.mH2 : a.dg ? lift * t.ep * t.dustMass / a.dg : 0);
 }
 
+// The Local Bubble around the Sun, for scenes that place the observer in
+// the Milky Way (params.localBubble). Scene units; north is +z.
+export interface Bubble { centre: [number, number, number]; radius: number; north: number; south: number; shell: number }
+export function localBubble(ctx: GalaxyStructureContext, kpcPerUnit: number): Bubble | null {
+  const strength = ctx.params.localBubble ?? 0;
+  if (!(strength > 0)) return null;
+  const unit = (pc: number) => strength * pc / 1000 / kpcPerUnit;
+  return { centre: [MILKY_WAY.r0Kpc / kpcPerUnit, 0, MILKY_WAY.zSunKpc / kpcPerUnit],
+    radius: unit(p.bubbleRadius), north: unit(p.bubbleNorth), south: unit(p.bubbleSouth), shell: unit(p.bubbleShell) };
+}
+// Density multiplier: empty inside the cavity, full beyond its wall.
+export function bubbleFactor(b: Bubble | null, x: number, y: number, z: number) {
+  if (!b) return 1;
+  const dz = z - b.centre[2];
+  const q = Math.hypot(Math.hypot(x - b.centre[0], y - b.centre[1]) / b.radius, dz / (dz > 0 ? b.north : b.south));
+  return smoothstep01(1, 1 + b.shell / b.radius, q);
+}
+
 function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: number, z: number, phase?: Phase) {
   const radius = Math.hypot(x, y), r = radius * t.kpcPerUnit, phi = Math.atan2(y, x);
   const height = Math.abs(z - evalYoungMidplaneZ(ctx, radius, phi)) * t.kpcPerUnit * 1000;
@@ -564,7 +583,7 @@ function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: n
   if (phase === 'HI' || phase === 'H2') return layer(phase);
   const ep = column(t, 'ep', r, phi, pair) * Math.exp(-height / (1000 * p.epHeight)) / (2000 * p.epHeight);
   if (phase === 'ep') return ep;
-  return pair.dg * ((1 - t.ep) * (layer('HI') + layer('H2')) + ep);
+  return pair.dg * ((1 - t.ep) * (layer('HI') + layer('H2')) + ep) * bubbleFactor(localBubble(ctx, t.kpcPerUnit), x, y, z);
 }
 
 export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: number) {
