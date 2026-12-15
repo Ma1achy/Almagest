@@ -77,20 +77,7 @@ const test = {ellipse: inEllipse, rect: inRect, seg: inSeg};
 // ordered list of opaque items. `s` scales object size (distance), `L` the
 // source luminance (cd/m²).
 const lamp = (spd, L) => ({spd, L});
-// Effective radiance offsets for the 800T bench only. Match the area of
-// the central clipped component (any channel >= 245) to the median scan
-// diameter. Refine the -6..+6 EV sweep near clipping. Offsets include
-// unknown camera exposure. Keep the physical lamp library unchanged.
-// Scale 1: green 342 µm, red 182, HPS 249, tungsten 199, pink neon 223.
-// Scale .5: fluorescent 246, white points 132, tail 211. Window .25: 142.
-// The fixed lunar disc cannot match the lone 135 µm crop by radiance.
-const sourceStops800T = {
-  traffic_green: 1.05, traffic_red: -3, sodium_hps: -3.5, bulb_tungsten: -.05,
-  fluorescent: -2.7, led_street_cool: -4.6, led_street_warm: -4.4,
-  neon_other: 2.12, window_warm: .7, tail_light: -.4,
-};
-
-export function scenes(s = 1, stock, ev = 0) {
+export function scenes(s = 1) {
   const pole = (x, top) => ({shape: 'rect', p: [x-20*s, top, x+20*s, 1e9], spd: 'sodium_hps', L: .4});
   const streetLamp = (spd, L, rx, ry, name) => ({name, type: name, bg: {spd: 'sky_night', L: .05, ground: {spd: spd, L: 1.5}},
     items: [pole(-700*s, -60*s), {shape: 'rect', p: [-700*s, -110*s, 0, -60*s], spd: spd, L: .4},
@@ -142,7 +129,7 @@ export function scenes(s = 1, stock, ev = 0) {
     signal('led_green', 8e3, 'traffic_green'),
     window_('tungsten', 30, 'window_warm'),
     window_('led_4000', 30, 'window_cool'),
-    {name: 'moon', type: 'moon', bg: {spd: 'sky_night', L: .08}, items: [{shape: 'ellipse', p: [0, 0, 218, 218], spd: 'moon', L: 2.5e3}]},
+    {name: 'moon', type: 'moon', bg: {spd: 'sky_night', L: .08}, items: [{shape: 'ellipse', p: [0, 0, 218*s, 218*s], spd: 'moon', L: 2.5e3}]},
     {name: 'bulb_tungsten', type: 'bulb_tungsten', bg: {spd: 'tungsten', L: .5},
       items: [{shape: 'seg', p: [-1e9, -300*s, 1e9, -300*s, 6*s], spd: 'tungsten', L: .1},
         {shape: 'ellipse', p: [0, 0, 45*s, 60*s], spd: 'tungsten', L: 3e4}]},
@@ -150,10 +137,9 @@ export function scenes(s = 1, stock, ev = 0) {
   // Vary only emitting surfaces. The background and unlit signals
   // must not brighten with the source or they clip into the same disc.
   for (const scene of night) {
-    const offset = stock === 'cinestill' ? sourceStops800T[scene.name] ?? 0 : 0;
     const peak = Math.max(...scene.items.map(item => item.L));
-    for (const item of scene.items) if (item.L === peak) item.L *= 2**(ev+offset);
-    scene.sourceEV = ev+offset;
+    for (const item of scene.items) if (item.L === peak) item.emitter = true;
+
   }
   return night;
 }
@@ -180,18 +166,29 @@ export function paint(scene, W, H, pitch, integrate, k) {
   const cache = {};
   const unit = (spd) => cache[spd] ??= integrate(spectra[spd]);
   const out = new Float32Array(W*H*4);
+  // Coverage is independent of source luminance. Paint once per scale
+  // and reuse the two linear components for every exposure in the sweep.
+  const light = new Float32Array(out.length);
   const sub = 4;
   for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
-    const acc = [0, 0, 0];
+    const base = [0, 0, 0], source = [0, 0, 0];
     for (let j = 0; j < sub; j++) for (let i = 0; i < sub; i++) {
       const x = (px+(i+.5)/sub-W/2)*pitch, y = (py+(j+.5)/sub-H/2)*pitch;
+      let acc = scene.day ? source : base;
       let spd = scene.bg.spd, L = scene.bg.L*(1+y/(H*pitch));
       if (scene.bg.ground && y > 700) { spd = scene.bg.ground.spd; L = scene.bg.ground.L; }
-      for (const it of scene.items) if (test[it.shape](x, y, it.p)) { spd = it.spd; L = it.L; }
+      for (const it of scene.items) if (test[it.shape](x, y, it.p)) { spd = it.spd; L = it.L; acc = scene.day || it.emitter ? source : base; }
       const u = unit(spd);
       for (let c = 0; c < 3; c++) acc[c] += L*u[c];
     }
-    for (let c = 0; c < 3; c++) out[4*(py*W+px)+c] = k*acc[c]/(sub*sub);
+    for (let c = 0; c < 3; c++) {
+      const index=4*(py*W+px)+c;
+      out[index]=k*base[c]/(sub*sub);
+      light[index]=k*source[c]/(sub*sub);
+    }
   }
-  return out;
+  return (data,ev)=>{
+    const gain=2**ev;
+    for(let i=0;i<data.length;i++) data[i]=out[i]+gain*light[i];
+  };
 }

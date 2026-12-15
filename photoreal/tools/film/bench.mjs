@@ -24,6 +24,7 @@ const grain = !process.argv.includes('--no-grain');
 const halation = process.argv.includes('--halation');
 const chartsOn = !process.argv.includes('--no-charts');
 const night = process.argv.includes('--night');
+const timing = process.argv.includes('--timing');
 const sourcesOn = process.argv.includes('--sources');
 const sceneOnly = arg('--scenes')?.split(',');
 const scales = arg('--scales')?.split(',').map(Number) ?? [.25,.5,1];
@@ -56,7 +57,7 @@ try {
   await page.exposeFunction('save', (name, url) =>
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.exposeFunction('emit', (id, json) => writeFileSync(join(out, id + '.json'), json));
-  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured, sceneOnly, scales, stops}) => {
+  const done = await page.evaluate(async ({chart, only, timing, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured, sceneOnly, scales, stops}) => {
     const {FilmPass} = await import('/src/photometric/film/pass.ts');
     const {filmDevice, layerBasis, stockOptions, sample} = await import('/src/photometric/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -101,6 +102,26 @@ try {
       }
       return {run, data, w, h};
     };
+    if (timing) {
+      // Device and JS modules loaded, no FilmPass, pipelines or stencils yet.
+      const start=performance.now();
+      FilmPass.prepare(device,'rgba8unorm');
+      const setup=performance.now();
+      const first=bench(1024,768);
+      const allocated=performance.now();
+      const frames=[];
+      for (const id of ['cinestill','cinestill','cinestill','portra','cinestill']) {
+        const t=performance.now();
+        await first.run({id},'timing');
+        const submitted=performance.now();
+        await device.queue.onSubmittedWorkDone();
+        frames.push({id,cpu:submitted-t,ms:performance.now()-t});
+      }
+      if(errors.length) throw Error(errors[0]);
+      await window.emit('timing',JSON.stringify({prepare:setup-start,allocate:allocated-setup,
+        first:allocated-start+frames[0].ms,frames}));
+      return 1;
+    }
     const grid = chart.nm.map(n => n/1000);
     const planck = (kelvin) => {
       const a = 14387769/kelvin;
@@ -265,9 +286,10 @@ try {
         const grey = .65*12.5/stock.params.iso;
         const iso = stock.params.iso;
         result.sources = {pitchUm: pitch, W, H, renders: []};
-        for (const s of scales) for (const ev of stops) {
-          for (const scene of [...S.scenes(s, id, ev), ...S.dayScenes(s)].filter(x => !sceneOnly || sceneOnly.includes(x.name))) {
-            const Lmid = scene.day ? 12.5*256/2 : 12.5*4*30/iso;
+        for (const s of scales) {
+          for (const scene of [...S.scenes(s), ...S.dayScenes(s)].filter(x => !sceneOnly || sceneOnly.includes(x.name))) {
+            const aperture=scene.day ? 16 : Math.max(2,lens.fRange[0]);
+            const Lmid = scene.day ? 12.5*256/2 : 12.5*aperture**2*30/iso;
             // Carry actual source amplitudes through rasterisation. A scene
             // spans at most three independent SPDs, including the sky.
             const basis = [];
@@ -276,11 +298,14 @@ try {
               if (basis.length>3) throw Error('Too many spectra in '+scene.name);
               return [0,1,2].map(i=>Number(basis[i]===spd));
             };
-            sb.data.set(S.paint(scene, W, H, pitch, coefficients, gain*grey/Lmid*(scene.day ? 2**ev : 1)));
-            const name = `src-${id}-${scene.name}-s${s}-e${ev}`;
+            const paint=S.paint(scene,W,H,pitch,coefficients,gain*(aperture/fNumber)**2*grey/Lmid);
             const spectra = basis.map(spd=>({nm:S.nm, fnu:spd.map((v,i)=>v*S.nm[i]**2*Yref)}));
-            await sb.run({id, fNumber, crop, spectra}, 'scan', name);
-            result.sources.renders.push({name, type: scene.type, scale: s, ev, sourceEV: scene.sourceEV ?? ev, LmidCd: Lmid});
+            for (const ev of stops) {
+              paint(sb.data,ev);
+              const name = `src-${id}-${scene.name}-s${s}-e${ev}`;
+              await sb.run({id, fNumber:aperture, crop, spectra}, 'scan', name);
+              result.sources.renders.push({name, type: scene.type, scale: s, ev, sourceEV:ev, LmidCd: Lmid});
+            }
           }
         }
       }
@@ -327,7 +352,7 @@ try {
       await window.emit(id, JSON.stringify(result));
     }
     return ids.length;
-  }, {chart, only, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured, sceneOnly, scales, stops});
+  }, {chart, only, timing, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured, sceneOnly, scales, stops});
   console.log('stocks', done);
 } finally {
   await browser.close();
