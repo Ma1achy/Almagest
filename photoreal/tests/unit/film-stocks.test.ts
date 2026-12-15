@@ -43,6 +43,15 @@ it('balances each colour negative scan on its own box-speed grey card', () => {
     expect((centre[0]!+centre[1]!+centre[2]!)/3).toBeCloseTo(.59,5);
     expect(centre[0]!-centre[1]!).toBeCloseTo(grey[0]!-grey[1]!,5);
   }
+  // Slides: IT8-style diagonal gain that maps the card's transmitted
+  // signal to grey about its geometric mean.
+  for (const id of ['velvia_50','provia_100f','ektachrome_e100'] as FilmId[]) {
+    const data = filmParameters({...frame,id},64,64), s = scanGrey(filmDevice(id).stock)!;
+    expect(data[1004*4+3]).toBe(2);
+    const out = [0,1,2].map(c=>data[1004*4+c]!*s[c]!);
+    expect(out[0]!/out[1]!).toBeCloseTo(1,5);
+    expect(out[2]!/out[1]!).toBeCloseTo(1,5);
+  }
   // Lab readers and the ECP print keep their own fitted printer points.
   expect(filmParameters({...frame,id:'portra_lab'},64,64)[1004*4+3]).toBe(0);
   expect(filmParameters({...frame,id:'cinestill_print'},64,64)[1004*4+3]).toBe(0);

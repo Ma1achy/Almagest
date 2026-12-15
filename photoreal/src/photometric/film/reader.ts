@@ -16,15 +16,19 @@ const aliases: Record<string,keyof typeof spectra> = {
   pro_160ns:'pro_400h',superia_200:'superia_xtra_400',natura_1600:'superia_xtra_400'
 };
 
-// Scanner film term. A lab scanner is set up per emulsion so that a grey
-// card exposed at box speed under the stock's rated illuminant prints
-// grey. Return the reader's net density of that card in each channel.
+// Scanner film term. A lab scanner is set up per emulsion (film channel
+// setup, or an IT8 profile for slides) so that a grey card exposed at box
+// speed under the stock's rated illuminant reproduces grey. Return the
+// reader's net density of that card per channel (negatives), or the
+// transmitted signal per channel (slides).
 export function scanGrey(stock:Medium) {
   const name = aliases[stock.id] ?? stock.id as keyof typeof spectra;
   const rows = spectra[name];
   if (!rows) return undefined;
   const x = Math.log10(8.125/stock.params.iso);
-  const dyes = [1,2,3].map(c=>sample(stock.hd,x,c)-sample(stock.hd,-5,c));
+  // Slides are read on absolute density; negatives net of the mask.
+  const slide = stock.impl === 'photochemical_reversal';
+  const dyes = [1,2,3].map(c=>sample(stock.hd,x,c)-(slide ? 0 : sample(stock.hd,-5,c)));
   const clear=[0,0,0], signal=[0,0,0];
   const k14 = name==='kodachrome_64';
   rows.forEach((row,i)=>{
@@ -37,7 +41,7 @@ export function scanGrey(stock:Medium) {
     const d = support+cyan*dyes[0]!+magenta*dyes[1]!+b!*dyes[2]!;
     weights.forEach((w,k)=>{ clear[k]! += w*10**-support; signal[k]! += w*10**-d; });
   });
-  return clear.map((c,k)=>Math.log10(c/signal[k]!));
+  return slide ? signal : clear.map((c,k)=>Math.log10(c/signal[k]!));
 }
 
 export function configureReader(data:Float32Array, stock:Medium, print:boolean) {

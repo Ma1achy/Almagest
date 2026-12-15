@@ -604,6 +604,10 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   signal = max(signal,vec3f(0));
   let light = max(vec3f(1e-5),signal+z*select(cfg[12].w,inverseSqrt(max(1.,exposure.w)),exposure.w>1.)*sqrt(signal*100000.0+900.0)/100000.0);
   var rgb = light;
+  if (slide && cfg[1004].w>1.5) {
+    // Slide scanner IT8 profile: per-stock diagonal gain (cfg 1004).
+    rgb = light*cfg[1004].rgb;
+  }
   if (reflection) {
     rgb = mix(0.85*light+0.004,vec3f(0.015,0.055,0.067),cfg[13].w);
   } else if (!slide) {
@@ -612,7 +616,7 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     // scanner's film term (cfg 1004) centres each channel on the stock's
     // own grey card; the opponent mix then acts about that grey.
     let grey = select(vec3f(.59),vec3f(.70),cfg[10].y>0.0);
-    let centre = select(grey,cfg[1004].rgb,cfg[1004].w>0.0);
+    let centre = select(grey,cfg[1004].rgb,cfg[1004].w>0.0 && cfg[1004].w<1.5);
     let rel = measured-centre;
     let net = mix(vec3f(dot(rel,vec3f(1.0/3.0))),rel,cfg[787].z)+grey;
     let black = select(vec3f(0),exp(-6.447238*grey),cfg[787].w>0.);

@@ -231,9 +231,13 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Per-emulsion scanner balance (film term) on plain negative scans.
   // Lab readers carry their own fitted printer points; the ECP print
   // path uses printer lights. Redscale-type looks may opt out in data.
-  if (!reflection && !mono && !reversal && !print && !reader?.printHalf && stock.scan?.balance !== false) {
+  if (!reflection && !mono && !print && !reader?.printHalf && stock.scan?.balance !== false) {
     const grey = scanGrey(stock);
-    if (grey) {
+    if (grey && reversal) {
+      // Diagonal gain about the geometric mean: the card keeps its level.
+      const mean = Math.cbrt(grey[0]!*grey[1]!*grey[2]!);
+      put(1004,...grey.map(g=>mean/g),2);
+    } else if (grey) {
       const mean = (grey[0]!+grey[1]!+grey[2]!)/3;
       put(1004,...grey.map(g=>g-mean+.59),1);
     }
