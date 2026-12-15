@@ -19,8 +19,13 @@ const DV_EMIT_COUNTS: f32 = 4194304.0;
 // faint end reaches 3e-11 of the peak.
 const DV_EMIT_STORE: f32 = 2048.0;
 const DV_FIXED: f32 = 4096.0;
-// z voxel relative to the xy voxel: discs are thin.
-const DV_ZRATIO: f32 = 0.25;
+// z voxel relative to the xy voxel: discs are thin. Packets route by their
+// largest (in-plane) axis, so a flat dust packet sits where the xy voxel is
+// about its width; 1/16 keeps three z voxels per vertical sigma there
+// (a 120 pc thick packet on a 590 pc level gets 37 pc z voxels). At 1/4
+// the layer was smeared over 150 pc voxels: seen from inside the disc,
+// a lane opaque to |b| ~ 4 deg and trilinear terraces in latitude.
+const DV_ZRATIO: f32 = 0.0625;
 
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size

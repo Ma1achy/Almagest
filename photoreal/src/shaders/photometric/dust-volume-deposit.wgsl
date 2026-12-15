@@ -1,9 +1,13 @@
 // #import ./splat-types.wgsl
 // #import ./dust-volume-common.wgsl
 
-// Deposit every dust packet's smooth envelope into one clipmap level.
-// Each packet goes to exactly one level: the finest whose voxel resolves
-// its largest axis (s_max <= 0.75 voxel) and whose box holds its support.
+// Deposit every dust packet's smooth envelope into the clipmap levels.
+// Each packet's own level is the finest whose voxel resolves its largest
+// axis (s_max <= 0.75 voxel) and whose box holds its support. It deposits
+// there (accumulator channels 0..3, pulled down into every finer level by
+// the resolve) and into every coarser level (channels 4..7), so each level
+// holds the whole field: a ray leaving a fine box, or sampling a coarser
+// level for its footprint, keeps the finer packets' mass.
 // The discrete kernel is normalised on the actual stencil, so the deposited
 // mass equals the packet's (tau_V0 * 2 pi * V / s_min), whatever its size.
 // The emission channel carries the packet's emitted band flux times the
@@ -142,10 +146,12 @@ struct Packet {
   rq: mat3x3<f32>,
   mass: f32,
   emit: vec3<f32>,
+  // Accumulator channel offset: 0 at the packet's own level, 4 above it.
+  chan: u32,
 }
 
-// The packet if it deposits into this dispatch's level. Every dispatch routes
-// the same way, so each packet lands in exactly one level.
+// The packet if it deposits into this dispatch's level: its own level or
+// any coarser one. Every dispatch routes the same way.
 fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   if (idx >= obs.counts_pad.x || clip.cfg.y < 0.5) { return false; }
   let w_lod = lod_weights[idx];
@@ -183,7 +189,8 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   for (var k = 0u; k + 1u < n_lv; k++) {
     if (span <= exp2(f32(k)) && inside(k, pos - ext, pos + ext)) { l = k; break; }
   }
-  if (l != level.x) { return false; }
+  if (l > level.x) { return false; }
+  (*p).chan = select(4u, 0u, l == level.x);
   let s_min = max(min(s_raw.x, min(s_raw.y, s_raw.z)), 1e-5);
   (*p).pos = pos;
   (*p).s_raw = s_raw;
@@ -291,7 +298,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       if (any(v < vec3<i32>(0)) || any(v >= vec3<i32>(i32(DV_N), i32(DV_N), i32(DV_NZ)))) { continue; }
       let wv = select(1.0 - fr, fr, o == vec3<i32>(1));
       let w = wv.x * wv.y * wv.z / vox_vol;
-      let i = dv_index(u32(v.x), u32(v.y), u32(v.z)) * 4u;
+      let i = dv_index(u32(v.x), u32(v.y), u32(v.z)) * 8u + p.chan;
       let q = u32(max(round(mass * w * DV_FIXED), 0.0));
       if (q > 0u) { atomicAdd(&accum[i], q); }
       if (emits) { add_emission(i, emit * (w * vox_vol), &e_carry); }
@@ -339,7 +346,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let q2 = dot(dp, icov * dp);
         if (q2 < 5.5) {
           let w = exp(-0.5 * q2);
-          let i = dv_index(u32(ix), u32(iy), u32(iz)) * 4u;
+          let i = dv_index(u32(ix), u32(iy), u32(iz)) * 8u + p.chan;
           // Carry fractional counts so the total error is under one count.
           let exact = k_scale * w * DV_FIXED + carry;
           let q = u32(max(round(exact), 0.0));

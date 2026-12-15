@@ -13,9 +13,9 @@ import { columnSigma, fieldStretch } from './physics/gas/turbulence';
 export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
-// z voxel / xy voxel: a level spans E/8 above and below the mid-plane, so
-// the coarse levels a distant column passes through still resolve the dust layer.
-const DV_ZRATIO = 0.25;
+// z voxel / xy voxel (dust-volume-common.wgsl): a level spans E/32 above
+// and below the mid-plane, and its z voxels resolve the dust layer's height.
+const DV_ZRATIO = 0.0625;
 
 export interface DustVolumeShaders {
   deposit: string;
@@ -29,6 +29,8 @@ export class DustVolume {
   private storageViews: GPUTextureView[] = [];
   private sampledViews: GPUTextureView[] = [];
   private accum: GPUBuffer | null = null;
+  /** Ping-pong of the coarse-only field (G) the resolve pulls down level by level. */
+  private gTex: GPUTexture[] = [];
   private clipBuf: GPUBuffer | null = null;
   private occupancy: GPUBuffer | null = null;
   private levelBufs: GPUBuffer[] = [];
@@ -75,8 +77,15 @@ export class DustVolume {
       device.queue.writeBuffer(buf, 0, Uint32Array.of(l, 0, 0, 0));
       this.levelBufs.push(buf);
     }
+    for (let k = 0; k < 2; k++) {
+      this.gTex.push(device.createTexture({
+        size: [DV_N, DV_N, DV_NZ], dimension: '3d', format: 'rgba16float',
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      }));
+    }
+    // Eight counters per voxel: own-level packets (mass, rgb), finer packets.
     this.accum = device.createBuffer({
-      size: DV_N * DV_N * DV_NZ * 16,
+      size: DV_N * DV_N * DV_NZ * 32,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
@@ -203,12 +212,13 @@ export class DustVolume {
           { binding: 0, resource: { buffer: this.clipBuf! } },
           { binding: 1, resource: { buffer: this.levelBufs[l]! } },
           { binding: 2, resource: { buffer: this.accum! } },
-          // The coarsest level reads nothing; bind any other level.
-          { binding: 3, resource: this.sampledViews[l + 1 < DV_LEVELS ? l + 1 : 0]! },
+          // G of the next coarser level (the coarsest level reads nothing).
+          { binding: 3, resource: this.gTex[(l + 1) % 2]!.createView({ dimension: '3d' }) },
           { binding: 4, resource: this.sampler! },
           { binding: 5, resource: this.storageViews[l]! },
           { binding: 6, resource: { buffer: this.occupancy! } },
           { binding: 7, resource: { buffer: this.peak! } },
+          { binding: 8, resource: this.gTex[l % 2]!.createView({ dimension: '3d' }) },
         ],
       }));
     }
@@ -334,7 +344,7 @@ export class DustVolume {
       for (let l = DV_LEVELS - 1; l >= 0; l--) {
         d.setBindGroup(0, this.depositBgs[l]!);
         d.setPipeline(this.clearPipe!);
-        d.dispatchWorkgroups((DV_N * DV_N * DV_NZ * 4) / 256);
+        d.dispatchWorkgroups((DV_N * DV_N * DV_NZ * 8) / 256);
         d.setPipeline(this.measurePipe!);
         d.dispatchWorkgroups(groups);
         d.setPipeline(this.depositPipe!);

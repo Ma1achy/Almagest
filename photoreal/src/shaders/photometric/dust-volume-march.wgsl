@@ -105,6 +105,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var k = 0u;
   var tau = 0.0;
   var emis = vec3<f32>(0.0);
+  // Optical depth above the last crossing level and its depth moment: the
+  // final interval ends where linear growth would put that centroid, so the
+  // knots stay continuous as the total passes a crossing level. (The last
+  // step with any dust ended it before; a trace of distant dust moved the
+  // upper knots by kiloparsecs, drawing tau contours across the starlight.)
+  var tail_m = 0.0;
+  var tail_c = 0.0;
   let n = u32(clip.cfg.x);
   if (clip.cfg.y > 0.5 && n > 0u) {
     let focal = obs.reserved0.y;
@@ -195,10 +202,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           emis += tr * half_step * s.yzw * (f * step_w);
           let next = tau + dtau;
           if (tau <= 0.0 && dtau > 0.0) { start = t - 0.5 * dt; }
+          let k0 = k;
           while (k < DV_CROSS && next >= dv_cross_level(k)) {
             let a = (dv_cross_level(k) - tau) / max(dtau, 1e-12);
             cross[k] = t - 0.5 * dt + a * dt;
             k += 1u;
+          }
+          if (k > k0) {
+            tail_m = next - dv_cross_level(k - 1u);
+            tail_c = tail_m * 0.5 * (cross[k - 1u] + t + 0.5 * dt);
+          } else {
+            tail_m += dtau;
+            tail_c += dtau * t;
           }
           if (dtau > 0.0) { finish = t + 0.5 * dt; }
           tau = next;
@@ -209,14 +224,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     emis /= d_len * d_len * d_len;
     // Depth at each seventh of the column, interpolating the crossings.
+    let tail_lo = select(start, cross[max(k, 1u) - 1u], k > 0u);
+    let tail_end = clamp(2.0 * tail_c / max(tail_m, 1e-20) - tail_lo, tail_lo, max(finish, tail_lo));
+    let end = select(finish, tail_end, tail_m > 0.0);
     knots[0] = start;
-    knots[7] = finish;
+    knots[7] = end;
     for (var q = 1u; q < 7u; q++) {
       let goal = tau * f32(q) / 7.0;
       var lo_tau = 0.0;
       var lo_t = start;
       var hi_tau = tau;
-      var hi_t = finish;
+      var hi_t = end;
       for (var j = 0u; j < k; j++) {
         let lv = dv_cross_level(j);
         if (lv <= goal) { lo_tau = lv; lo_t = cross[j]; }

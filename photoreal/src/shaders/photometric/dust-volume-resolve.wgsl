@@ -1,7 +1,9 @@
 // #import ./dust-volume-common.wgsl
 
-// Resolve one clipmap level: its own deposits plus the already resolved
-// coarser level, so each level holds the whole field (coarsest first).
+// Resolve one clipmap level (coarsest first). G = this level's own packets
+// plus the coarser levels' G pulled down: every packet too large for a
+// finer level. The level stores G plus the finer packets deposited here
+// at this resolution, so each level holds the whole field.
 // r = kappa_V (per scene unit), gba = emissivity (scaled by clip.cfg.z).
 
 @group(0) @binding(0) var<uniform> clip: DustClip;
@@ -12,13 +14,14 @@
 @group(0) @binding(5) var out_level: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(6) var<storage, read_write> occupancy: array<u32>;
 @group(0) @binding(7) var<storage, read> peak: array<u32, 8>;
+@group(0) @binding(8) var out_g: texture_storage_3d<rgba16float, write>;
 
 @compute @workgroup_size(4, 4, 4)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (gid.x >= DV_N || gid.y >= DV_N || gid.z >= DV_NZ) { return; }
   let l = level.x;
   let b = clip.lv[l];
-  let i = dv_index(gid.x, gid.y, gid.z) * 4u;
+  let i = dv_index(gid.x, gid.y, gid.z) * 8u;
   // Emission counts back to emissivity (per scene unit^3), then to this
   // level's storage scale (DV_EMIT_STORE).
   let n = u32(clip.cfg.x);
@@ -37,10 +40,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     e_max_c = max(e_max_c, bitcast<f32>(peak[k]) / (w * w * w * DV_ZRATIO));
   }
   let from_coarse = vec4<f32>(1.0, vec3<f32>(store * max(e_max_c, 1e-30) / DV_EMIT_STORE));
-  var v = vec4<f32>(
-    f32(accum[i]) / DV_FIXED,
-    vec3<f32>(f32(accum[i + 1u]), f32(accum[i + 2u]), f32(accum[i + 3u])) * (e_unit * store),
-  );
+  let scale = vec4<f32>(1.0 / DV_FIXED, vec3<f32>(e_unit * store));
+  var v = vec4<f32>(f32(accum[i]), f32(accum[i + 1u]), f32(accum[i + 2u]), f32(accum[i + 3u])) * scale;
+  let fine = vec4<f32>(f32(accum[i + 4u]), f32(accum[i + 5u]), f32(accum[i + 6u]), f32(accum[i + 7u])) * scale;
   if (l + 1u < n) {
     let p = b.xyz + (vec3<f32>(gid) + 0.5) * vec3<f32>(b.w, b.w, b.w * DV_ZRATIO);
     let u = dv_uvw(clip.lv[l + 1u], p);
@@ -48,6 +50,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       v += textureSampleLevel(t_coarse, s_coarse, u, 0.0) * from_coarse;
     }
   }
+  textureStore(out_g, vec3<i32>(gid), min(v, vec4<f32>(60000.0)));
+  v += fine;
   textureStore(out_level, vec3<i32>(gid), min(v, vec4<f32>(60000.0)));
   if (v.x > 0.0 || any(v.yzw > vec3<f32>(0.0))) {
     // Mark this brick and, for a voxel on a brick face, the neighbour that
