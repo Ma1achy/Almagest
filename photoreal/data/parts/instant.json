@@ -3776,7 +3776,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints.",
+   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome).",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -4080,8 +4080,8 @@
     },
     "tone": [
      1.0,
-     0.72,
-     0.3
+     0.5,
+     0.2
     ]
    },
    "print": {
@@ -4111,7 +4111,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints.",
+   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome).",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -4446,7 +4446,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints.",
+   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome).",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -4781,7 +4781,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints.",
+   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome).",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -5420,8 +5420,8 @@
     },
     "tone": [
      1.0,
-     0.55,
-     0.22
+     0.62,
+     0.3
     ]
    },
    "print": {

@@ -231,19 +231,19 @@ def main():
                print_=pr('bv', {'white': WHITE, 'black': BLACK}), spread=integral, aging=AGING['bv'],
                extra={'tauS': [150, 150, 150], 'tone': [0.94, 1.0, 1.12]}))
     # Duochrome: a silver-free two-dye image; tone sets the relative dye densities.
-    for colour, tone in (('blue', [1.0, 0.72, 0.30]), ('red', [0.28, 1.0, 0.85]), ('green', [0.95, 0.35, 1.0]),
+    for colour, tone in (('blue', [1.0, 0.5, 0.2]), ('red', [0.28, 1.0, 0.85]), ('green', [0.95, 0.35, 1.0]),
                          ('yellow', [0.25, 0.32, 1.0])):
         add(medium(f'polaroid_duochrome_{colour}', f'Polaroid Duochrome {colour.title()}', hd_table(c('polapan_400_572'), 640, stretch=0.8),
                    True, 640, 'bv_integral',
                    'Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). '
-                   'H&D shape from ' + src('polapan_400_572') + '. Tone densities estimated from reference prints.',
+                   'H&D shape from ' + src('polapan_400_572') + '. Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome).',
                    meta('Polaroid B.V.', [2017, None], '600', 'integral', None, ['p600', 'polaroid_now'], frame='black'),
                    print_=pr('bv', {'black': BLACK}), spread=integral, aging=AGING['bv'], extra={'tone': tone}))
     add(medium('polaroid_reclaimed_blue', 'Polaroid Reclaimed Blue', hd_table(c('polapan_400_572'), 640, stretch=0.75), True, 640, 'bv_integral',
                'Reclaimed Blue 2023: white to blue, 3 stops measured (' + curves['polaroid_bv_reclaimed_blue_600']['source'] + '); full at 24 h.',
                meta('Polaroid B.V.', [2023, 2023], '600', 'integral', None, ['p600', 'polaroid_now']),
                print_=pr('bv', {'white': WHITE}), spread=integral, aging=AGING['bv'],
-               extra={'tone': [1.0, 0.55, 0.22], 'driftS': 20000, 'drift': [0.08, 0.05, 0.0]}))
+               extra={'tone': [1.0, 0.62, 0.3], 'driftS': 20000, 'drift': [0.08, 0.05, 0.0]}))
     # --- Impossible Project ---------------------------------------------------------------
     imp = SPREAD['impossible']
     add(medium('impossible_px70_color_ff', 'Impossible PX 70 Color Shade First Flush', hd_table(c('polaroid_600_corp'), 125, stretch=0.7),
