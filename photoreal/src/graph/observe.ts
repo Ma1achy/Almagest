@@ -89,9 +89,9 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     add('Optics','Radiance','Irradiance',lens,'filmAperture','filmCrop');
     add('Filters','Irradiance','Filtered',lens);
     add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong','stackCount');
-    add('Medium','Dose',recorded,detector);
-    add('Processing',recorded,'Colour','display','filmTemperatureC','filmDevelopmentMin');
-    add('Display','Colour','Encoded','display');
+    add('Medium','Dose',recorded,detector,'filmLeak','filmLeakStyle','filmGrainPerExposure');
+    add('Processing',recorded,'Colour','display','filmDevelopmentMin','filmTemperatureC','filmAgeYears','filmSpread');
+    add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
     add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
@@ -190,7 +190,7 @@ export function compile(g:Graph) {
       const c=session.camera;
       const {axial,eye}=cameraFrame(c);
       const scale=cameraFocalPx(c)/Math.max(axial,1e-9);
-      const distance=cameraFocalPx(filmCamera(c,d.film))/scale;
+      const distance=cameraFocalPx(filmCamera(c,d.film,1,o.filmPresentation))/scale;
       if (axial>0 && axial>8*distance) {
         const r=cameraRotationMatrix(c);
         const panGal=eye.map((x,i)=>x-axial*r[6+i]!) as typeof c.panGal;
@@ -200,7 +200,8 @@ export function compile(g:Graph) {
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
         exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:filmDevice(d.film).cine?'spot':undefined,filmTracking:true,
-        filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
+        filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21,filmFrameEdition:undefined,
+        filmAgeYears:undefined,filmSpread:undefined,filmLeak:undefined,filmLeakStyle:undefined});
     } else {
       o.filmDevice=undefined;
       const previous=instrumentFor(o);

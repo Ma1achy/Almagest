@@ -89,6 +89,7 @@ export function applyFilm(session: RendererSession, history: ViewerHistory, chan
       return;
     }
     o.filmDevice = id;
+    if (previous.stock !== next.stock) o.filmFrameEdition = undefined;
     const {lens} = filmDevice(id);
     const [lo, hi] = lens.fRange!;
     o.filmAperture = lo === hi ? lo : Math.min(hi!, Math.max(lo!, o.filmAperture ?? lo!));
@@ -115,7 +116,9 @@ class Previews {
   key(id: string) {
     const {camera, obs, params} = this.session;
     const view = JSON.stringify(camera);
-    return JSON.stringify([id, view, params.seed, this.session.paramsEpoch, obs.filmTracking, obs.filmCrop, obs.detectorFrame, obs.filmSkyMag]);
+    return JSON.stringify([id, view, params.seed, this.session.paramsEpoch, obs.filmTracking, obs.filmCrop, obs.detectorFrame, obs.filmSkyMag,
+      obs.filmTemperatureC, obs.filmDevelopmentMin, obs.filmAgeYears, obs.filmSpread, obs.filmPresentation,
+      obs.filmFrameEdition, obs.filmLeak, obs.filmLeakStyle, obs.filmGrainPerExposure, obs.filmExposureIndex]);
   }
   request(id: string, img: HTMLImageElement) {
     const hit = cache.get(this.key(id));
@@ -148,9 +151,10 @@ class Previews {
         if (![...waiting].some(img => img.isConnected)) continue;
         const {camera, obs, params} = this.session;
         const width = 160, height = Math.max(64, Math.round(width * camera.height / camera.width));
-        const lens = filmDevice(id as FilmId).lens;
+        const {lens, stock} = filmDevice(id as FilmId);
         const t0 = performance.now();
         const shot = await this.session.renderer.renderFilmPreview(params, {...camera, width, height}, {...obs, filmDevice: id as FilmId,
+          filmFrameEdition: stock === filmDevice(currentId(this.session)).stock ? obs.filmFrameEdition : undefined,
           filmAutomatic: true, filmProgram: 'Auto', filmIndex: undefined, filmAperture: lens.fRange![0], surveyReplay: undefined,
           filmSeconds: obs.filmTracking ? trackedSeconds(id as FilmId) : 1/60});
         const ms = performance.now() - t0;

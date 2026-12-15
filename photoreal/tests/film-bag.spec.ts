@@ -121,3 +121,90 @@ test('film camera bag swaps stages, searches, explains and round-trips',async({p
 
   expect(errors).toEqual([]);
 });
+
+test('film camera bag settings change the image and survive a permalink',async({page,isMobile})=>{
+  test.setTimeout(180000);
+  if (isMobile) await page.setViewportSize({width:390,height:844});
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const tap=async(locator:ReturnType<Page['locator']>)=>isMobile ? locator.tap() : locator.click();
+  const stage=(name:string)=>tap(page.locator('.og-strip').getByRole('button',{name,exact:true}));
+  const field=(id:string)=>page.locator('#field-'+id);
+  const set=async(id:string,value:number)=>{
+    const input=page.locator(`[data-control="${id}"] input[type=number]`);
+    await input.fill(String(value));
+    await input.press('Enter');
+  };
+  const shot=async(name:string)=>{
+    if (!process.env.FILM_SHOTS) return;
+    await page.locator('.panel-scroll').evaluate(panel=>panel.scrollTop=panel.scrollHeight);
+    await page.screenshot({scale:'css',path:process.env.FILM_SHOTS+'/'+name+(isMobile?'-iphone-webkit':'-desktop')+'.png'});
+  };
+  // Read a fresh drawable before WebGPU releases it at presentation.
+  const image=()=>page.evaluate(async()=>{
+    const renderer=window.__galaxyRenderer!;
+    await renderer.waitForGpuIdle();
+    const {params,camera,obs}=window.__galaxyViewer!.getState();
+    const copy=document.createElement('canvas');
+    copy.width=96;
+    copy.height=64;
+    const ctx=copy.getContext('2d')!;
+    renderer.render(params,camera,obs,false,false,false,undefined,undefined,true);
+    ctx.drawImage(document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!,0,0,96,64);
+    return Array.from(ctx.getImageData(0,0,96,64).data);
+  });
+  const difference=(a:number[],b:number[])=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]!),0)/a.length;
+  await page.goto('/?scenario=spiral');
+  await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
+  await tap(page.getByRole('button',{name:'Observe',exact:true}));
+  await tap(page.getByRole('button',{name:'Browse library',exact:true}));
+  await tap(page.locator('.og-table button').filter({hasText:'Polaroid SX-70'}).first());
+  await expect.poll(()=>film(page)).toBe('instant');
+  await page.evaluate(()=>{
+    window.__galaxyViewer!.setObs({freezeDetectorNoise:true,detectorFrame:7});
+    window.__galaxyViewer!.setCamera({orbitDistance:18});
+  });
+  await stage('Process');
+  const developed=await image();
+  await set('filmDevelopmentMin',1);
+  const early=await image();
+  expect(difference(developed,early)).toBeGreaterThan(1);
+  await set('filmTemperatureC',35);
+  expect(difference(early,await image())).toBeGreaterThan(1);
+  await set('filmDevelopmentMin',45);
+  await set('filmAgeYears',2);
+  await set('filmSpread',1.5);
+  await shot('development');
+  await stage('Medium');
+  await field('filmLeakStyle').selectOption('xray');
+  await set('filmLeak',0);
+  const sealed=await image();
+  await set('filmLeak',4);
+  expect(difference(sealed,await image())).toBeGreaterThan(.1);
+  await tap(field('filmGrainPerExposure'));
+  await page.keyboard.press('Control+z');
+  await expect(field('filmGrainPerExposure')).not.toBeChecked();
+  await page.keyboard.press('Control+Shift+z');
+  await expect(field('filmGrainPerExposure')).toBeChecked();
+  await shot('leaks');
+  await stage('Display');
+  await expect(field('filmFrameEdition')).toBeHidden();
+  await field('filmPresentation').selectOption('table');
+  await field('filmFrameEdition').selectOption('black');
+  await shot('print');
+  if (!isMobile) {
+    const times=[];
+    for (const filmDevelopmentMin of [42,43,44,45]) times.push(await editMs(page,{filmDevelopmentMin}));
+    console.log('development edit → frame ms',times.map(Math.round));
+    expect(times[0]).toBeLessThan(100);
+  }
+  await page.evaluate(()=>document.querySelector<HTMLButtonElement>('#copyLink')!.click());
+  await expect.poll(()=>page.evaluate(()=>location.hash.length)).toBeGreaterThan(10);
+  await page.reload();
+  await page.waitForFunction(()=>!!window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:90000});
+  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().obs)).toMatchObject({
+    filmDevice:'instant',filmDevelopmentMin:45,filmTemperatureC:35,filmAgeYears:2,filmSpread:1.5,
+    filmLeak:4,filmLeakStyle:'xray',filmGrainPerExposure:true,filmPresentation:'table',filmFrameEdition:'black',
+  });
+  expect(errors).toEqual([]);
+});
