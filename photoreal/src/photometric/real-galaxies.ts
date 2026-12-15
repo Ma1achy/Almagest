@@ -74,6 +74,9 @@ export interface MeasuredGalaxy {
   dustMassMsun: number | null;
   /** Radial metallicity gradient, dex/kpc; null when none was adopted. */
   metallicityGradientDexPerKpc: number | null;
+  /** Gas-phase 12 + log(O/H) on the direct (Te) scale: [centre, dex/kpc];
+   * null leaves the engine's mass-metallicity relation. */
+  gasOH: readonly [number, number] | null;
   /** Outermost radius with detected HI, kpc. */
   hiExtentKpc: number;
   /** Radius where the HI warp begins, kpc; null if none measured. */
@@ -167,6 +170,7 @@ export const M31: MeasuredGalaxy = {
   // Gregersen et al. 2015 (arXiv:1511.00006): -0.020 +- 0.004 dex/kpc
   // (RGB stars, 4-20 kpc).
   metallicityGradientDexPerKpc: -0.020,
+  gasOH: null,
   // Chemin et al. 2009: rotation curve to 38 kpc. Corbelli et al. 2010:
   // tilted rings to 37 kpc, warp from 25 kpc outwards.
   hiExtentKpc: 38,
@@ -223,6 +227,7 @@ export const M33: MeasuredGalaxy = {
   dustMassMsun: null,
   // Bresolin 2011 (arXiv:1102.0044): small scatter about the H II gradient.
   metallicityGradientDexPerKpc: -0.04,
+  gasOH: null,
   hiExtentKpc: 23,
   warpOnsetKpc: 8,
   satellites: [],
@@ -268,6 +273,7 @@ export const LMC: MeasuredGalaxy = {
   hydrogenMassMsun: 4.4e8,
   dustMassMsun: null,
   metallicityGradientDexPerKpc: null,
+  gasOH: null,
   hiExtentKpc: 8,
   warpOnsetKpc: null,
   satellites: [],
@@ -311,6 +317,7 @@ export const M81: MeasuredGalaxy = {
   hydrogenMassMsun: 3.64e9,
   dustMassMsun: null,
   metallicityGradientDexPerKpc: null,
+  gasOH: null,
   hiExtentKpc: 20,
   warpOnsetKpc: null,
   satellites: [],
@@ -353,6 +360,7 @@ export const M51: MeasuredGalaxy = {
   hydrogenMassMsun: (10 ** 9.5 + 10 ** 9.4 / HELIUM_FACTOR) * M51_D2,
   dustMassMsun: null,
   metallicityGradientDexPerKpc: null,
+  gasOH: null,
   hiExtentKpc: 30,
   warpOnsetKpc: null,
   // SIMBAD J2000: NGC 5195, the interacting companion.
@@ -409,6 +417,7 @@ export const NGC4565: MeasuredGalaxy = {
   hydrogenMassMsun: (1.8e10 + 2.9e9) * (11.9 / 16.9) ** 2,
   dustMassMsun: 1.209e8 * NEEDLE_D2,
   metallicityGradientDexPerKpc: null,
+  gasOH: null,
   // Approximate asymmetric extent and warp (Zschaechner Fig. 8).
   hiExtentKpc: 35, warpOnsetKpc: 25,
   satellites: [{ name: 'NGC 4562', raDeg: 188.89458, decDeg: 25.85036 }],
@@ -454,7 +463,11 @@ export const M106: MeasuredGalaxy = {
   // inner H2 at 7.2 Mpc (uncertain CO conversion along the jets).
   hydrogenMassMsun: 5.55e9 * (7.6 / 7.31) ** 2 + 1e9 * (7.6 / 7.2) ** 2,
   dustMassMsun: 7.534e7 * M106_D2,
-  metallicityGradientDexPerKpc: null,
+  metallicityGradientDexPerKpc: -0.010,
+  // Bresolin 2011 (arXiv:1101.0369), R23 tied to the Te scale by four
+  // auroral-line H II regions; Kudritzki et al. 2014 (arXiv:1311.4877)
+  // renormalise it to 7.6 Mpc: central 8.49, -0.010 dex/kpc.
+  gasOH: [8.49, -0.010],
   // HI radius at 1 Msun/pc^2 as an extent proxy (Ponomareva Table 6).
   hiExtentKpc: 35.4 / 2 * 7.6 / 7.31, warpOnsetKpc: null,
   satellites: [{ name: 'NGC 4248', raDeg: 184.45917, decDeg: 47.40928 }],
@@ -517,12 +530,12 @@ export const INEXPRESSIBLE: Record<string, string[]> = {
  * pitch request on the engine's 8.7 deg floor (requests below 4.5 deg all
  * give the floor). */
 export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: number; dust: number }> = {
-  real_m31: { pitchRequestDeg: 4.5, gasFraction: 0.02249, dust: 0.4256 },
+  real_m31: { pitchRequestDeg: 4.5, gasFraction: 0.02249, dust: 0.8951 },
   real_m33: { pitchRequestDeg: 29.787, gasFraction: 0.44506, dust: 0.72 },
   real_lmc: { pitchRequestDeg: 23.685, gasFraction: 0.49042, dust: 0.72 },
   real_m81: { pitchRequestDeg: 10.987, gasFraction: 0.06732, dust: 0.72 },
-  real_ngc4565: { pitchRequestDeg: 12.353, gasFraction: 0.04996, dust: 0.7638 },
-  real_m106: { pitchRequestDeg: 9.64, gasFraction: 0.08959, dust: 1.2359 },
+  real_ngc4565: { pitchRequestDeg: 12.353, gasFraction: 0.04996, dust: 1.5662 },
+  real_m106: { pitchRequestDeg: 9.64, gasFraction: 0.08959, dust: 1.3442 },
   real_m51: { pitchRequestDeg: 18.211, gasFraction: 0.2928, dust: 0.72 },
 };
 
@@ -604,6 +617,7 @@ export function realGalaxyStructure(g: MeasuredGalaxy): Partial<ProceduralGalaxy
     // Solved so the engine dust mass equals the measured dust mass; the
     // engine reference (physics/data/gas.json dustRef) when none is adopted.
     dust: solved.dust,
+    ...(g.gasOH ? { gasOH: g.gasOH } : {}),
     warpStrength: 0,
     lopsidedM1: 0,
     companions: 0,

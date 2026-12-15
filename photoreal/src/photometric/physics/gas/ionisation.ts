@@ -1,5 +1,4 @@
 import { haPerMillionLsunR } from '../../spectra';
-import { params as p } from '../data/params';
 import type { ObRootDonor } from '../../subsystems/star-clusters';
 import { molecularSite } from './clouds';
 import type { AnalyticDiscGas } from './gas-field';
@@ -53,7 +52,7 @@ export function recombination(q: number, ne: number, tauV = 0) {
 // A site is a luminosity-weighted sample of a population of regions. Its
 // local Q sets the physical radius, multiplicity sets the total luminosity.
 export function absorbedRate(field: AnalyticDiscGas, activity: number) {
-  return .65 * 1.36e53 * field.tables.mH2 / p.depletion * activity;
+  return .65 * 1.36e53 * field.tables.mH2 / field.tables.depletion * activity;
 }
 
 // Normalise against the actual line integral of the template. Treat

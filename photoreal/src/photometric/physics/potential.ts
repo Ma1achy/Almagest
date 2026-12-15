@@ -25,6 +25,8 @@ export interface GalaxyInput {
   armStrength?: number;
   spiralCrRd?: number;
   pitchOffsetDeg?: number;
+  /** Milky Way molecular ring profile (GasProfiles). */
+  molecularRing?: boolean;
 }
 
 // Michikoshi & Kokubo (2018), swing amplification for a shearing disc.
@@ -114,7 +116,7 @@ export class GalaxyPotential {
     this.kpcPerUnit = kpcPerUnit(rd);
     ({ stars: this.stars, gas: this.gas, bulge: this.bulge } = components(rd));
     if (joint) {
-      const g = this.profiles = new GasProfiles(rd, joint.masses, joint.r25);
+      const g = this.profiles = new GasProfiles(rd, joint.masses, joint.r25, input.molecularRing);
       this.gas = new Disc(joint.masses.mH2, g.lH2, 'gas');
       this.atomic = new Disc(joint.masses.mHI, g.rHIeff, 'gas');
     }

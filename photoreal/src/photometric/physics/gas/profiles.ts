@@ -10,13 +10,52 @@ const area = 2 * Math.PI * 1e6; // kpc radii, pc² columns
 export function coupledDisc(rd: number, masses: GasMasses, anchored = false) {
   const optical = p.r25OverRd * rd * Math.exp(p.r25Scatter * normal(masses.seed, 4));
   const atomic = 10 ** (p.wangSlope * Math.log10(masses.mHIH) + p.wangIntercept) / 2;
-  const vGas = (p.wangSlope * Math.LN10 * .96 / 1.349) ** 2;
+  // A measured HI mass is data, not a draw: the size residual moves the
+  // radii alone.
+  const vGas = masses.measured ? 0 : (p.wangSlope * Math.LN10 * .96 / 1.349) ** 2;
   const vDisc = anchored ? 0 : .5 ** 2; // Bullock spin dispersion in ln lambda
   const vOpt = p.r25Scatter ** 2;
   const residual = Math.log(atomic / (1.7 * optical)) / (vDisc + vOpt + vGas + (.5 / 1.7) ** 2);
   const mHIH = masses.mHIH * Math.exp(-residual * vGas / p.wangSlope);
   return { rd: rd * Math.exp(residual * vDisc), r25: optical * Math.exp(residual * (vOpt + vDisc)),
     masses: { ...masses, mHIH, mHI: p.helium * mHIH } };
+}
+
+// Milky Way molecular surface density shape (Msun/pc^2, unnormalised),
+// from Heyer & Dame 2015 (ARA&A 53 583, fig. 7): the Central Molecular
+// Zone, 3-5e7 Msun within ~250 pc (here an exponential of 0.1 kpc scale
+// holding 5e7 Msun, 72% inside 250 pc); a deficit at 1.5-3.5 kpc; the
+// molecular ring peaking at 4-6 kpc; and an exponential decline beyond,
+// about 1.5 Msun/pc^2 at the solar circle.
+const MW_CMZ = 5e7, MW_CMZ_SCALE = .1;
+const MW_H2_SHAPE = (r: number) => (r < 5 ? Math.exp(-.5 * ((r - 5) / 1.3) ** 2) : Math.exp(-(r - 5) / 2.5));
+function milkyWayMolecular(mH2: number) {
+  const step = .005, n = 12001;
+  // Ring normalised to the molecular mass outside the CMZ.
+  let ring = 0;
+  for (let i = 0; i < n; i++) ring += MW_H2_SHAPE((i + .5) * step) * area * (i + .5) * step * step;
+  const scale = Math.max(0, mH2 - MW_CMZ) / ring;
+  const outside = new Float64Array(n + 1);
+  for (let i = n - 1; i >= 0; i--) {
+    const r = (i + .5) * step;
+    outside[i] = outside[i + 1]! + MW_H2_SHAPE(r) * scale * area * r * step;
+  }
+  // The CMZ's exponential adds its own mass outside each radius.
+  const cmz = Math.min(MW_CMZ, mH2);
+  for (let i = 0; i <= n; i++) {
+    const x = i * step / MW_CMZ_SCALE;
+    outside[i]! += cmz * (1 + x) * Math.exp(-x);
+  }
+  return { step, outside, scale, cmz };
+}
+
+type MolecularData = { readonly masses: GasMasses; readonly lH2: number; readonly ring?: ReturnType<typeof milkyWayMolecular> };
+
+/** Molecular surface density, Msun/pc^2 at r kpc. A free function on plain
+ * data, so the LOD worker's structured clone of the profiles still works. */
+export function molecularColumn(g: MolecularData, r: number) {
+  if (g.ring) return g.ring.scale * MW_H2_SHAPE(r) + g.ring.cmz * Math.exp(-r / MW_CMZ_SCALE) / (area * MW_CMZ_SCALE ** 2);
+  return g.masses.mH2 * Math.exp(-r / g.lH2) / (area * g.lH2 ** 2);
 }
 
 export class GasProfiles {
@@ -30,7 +69,11 @@ export class GasProfiles {
   readonly hiProfileClamped: boolean;
   readonly rHIeff: number;
 
-  constructor(readonly rd: number, readonly masses: GasMasses, r25: number) {
+  /** Milky Way molecular profile: cumulative mass outside r on a fine grid (kpc). */
+  readonly ring?: ReturnType<typeof milkyWayMolecular>;
+
+  constructor(readonly rd: number, readonly masses: GasMasses, r25: number, molecularRing = false) {
+    if (molecularRing) this.ring = milkyWayMolecular(masses.mH2);
     const { mHIH, mHI } = masses;
     this.lH2 = rd * p.lH2OverRd;
     this.r25 = r25;
@@ -66,10 +109,15 @@ export class GasProfiles {
   }
 
   sigmaH2(r: number) {
-    return this.masses.mH2 * Math.exp(-r / this.lH2) / (area * this.lH2 ** 2);
+    return molecularColumn(this, r);
   }
 
   outside(phase: 'HI' | 'H2', r: number) {
+    if (phase === 'H2' && this.ring) {
+      const u = Math.min(r / this.ring.step, this.ring.outside.length - 2), i = Math.floor(u);
+      const a = this.ring.outside[i]!, b = this.ring.outside[i + 1]!;
+      return a + (u - i) * (b - a);
+    }
     if (phase === 'H2') return this.masses.mH2 * (1 + r / this.lH2) * Math.exp(-r / this.lH2);
     if (r <= this.rb) return this.masses.mHI - area * this.hi0 * r * r / 2;
     return area * this.sigmaHI(r) * this.hOut * (r + this.hOut);

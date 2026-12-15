@@ -171,6 +171,14 @@ export interface ProceduralGalaxyParams {
   bpPseudobulge?: number;
   /** Local Bubble around the Sun (0 none, 1 measured size); Milky Way only. */
   localBubble?: number;
+  /** Milky Way molecular profile: CMZ, inner deficit and 4-6 kpc ring (Heyer & Dame 2015), not an exponential. */
+  molecularRing?: number;
+  /** Measured molecular share of the gas mass (H2 / (HI + H2), both with helium); overrides the scaling relation. */
+  molecularFraction?: number;
+  /** Measured star-formation rate, Msun/yr; sets the depletion time mH2 / SFR. */
+  starFormationRate?: number;
+  /** Measured gas-phase 12 + log(O/H) profile: [centre, dex/kpc] (direct method); overrides the mass-metallicity relation. */
+  gasOH?: readonly [number, number];
   /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */

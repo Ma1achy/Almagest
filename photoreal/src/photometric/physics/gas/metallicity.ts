@@ -15,6 +15,11 @@ function fibreMeanRadius() {
 const fibreRe = fibreMeanRadius();
 
 export function oh12(g: GasProfiles, r: number) {
+  // A measured gas-phase profile (direct-method H II regions, the scale
+  // the Pilyugin & Thuan 2005 calibration reproduces to ~0.1 dex, Kewley &
+  // Ellison 2008 sec. A) replaces the mass-metallicity prior.
+  const o = g.masses.metallicity;
+  if (o) return o.centre + o.slopePerKpc * Math.min(1.2 * g.r25, r);
   const logM = Math.log10(g.masses.stars);
   // Match the Pilyugin & Thuan calibration used for the G/D fit.
   // Kewley & Ellison 2008 Table 2. Avoid extrapolating

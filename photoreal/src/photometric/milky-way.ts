@@ -72,6 +72,11 @@ export const MILKY_WAY = {
   /** Radial [Fe/H] gradient of the thin disc, dex/kpc. BHG16 sec. 5.3,
    * about -0.06 from Cepheids and open clusters. */
   metallicityGradientDexPerKpc: -0.06,
+  /** Gas-phase 12 + log(O/H) = 8.78 - 0.037 R_G (kpc) from direct-method
+   * H II regions at 6-17 kpc with Gaia distances, Arellano-Cordova+2020
+   * (arXiv:2005.11372, Table 8): 8.48 at R0. Pilyugin+2003 (astro-ph/0302019)
+   * find 8.50 at R0, and the P-method agrees with it. */
+  gasOH: [8.78, -0.037] as const,
   /** Galactic coordinates of the harness pointings and the default view. */
   sgrA: { lDeg: 0, bDeg: 0 },
   /** Vertical field of the ESO/S. Brunier panorama (eso0932a, CC BY 4.0)
@@ -174,12 +179,18 @@ export const MILKY_WAY_FREE: Partial<ProceduralGalaxyParams> = {
   // (Outer), with the Sun between ridges (Reid et al. 2019, Fig. 1).
   seed: 1719,
   dust: 0.74,
-  // Star-formation activity. With the engine's gas scaling the molecular
-  // mass over its 2.2 Gyr depletion time gives 2.0 Msun/yr, inside the
-  // 1.65-1.9 Msun/yr literature range and its errors.
   knots: 1,
+  // Measured molecular share (Heyer & Dame 2015 over Kalberla & Kerp 2009)
+  // and SFR (Licquia & Newman 2015): t_dep = 1.36e9 / 1.65 = 0.82 Gyr,
+  // shorter than the 2.2 Gyr Leroy+2013 average of nearby discs.
+  molecularFraction: MILKY_WAY.h2MassMsun / (MILKY_WAY.hiMassMsun + MILKY_WAY.h2MassMsun),
+  starFormationRate: MILKY_WAY.sfrMsunPerYr,
+  gasOH: MILKY_WAY.gasOH,
   // The Sun sits in the Local Bubble (gas.json bubble*; Zucker+2022).
   localBubble: 1,
+  // Molecular gas in the CMZ and a 4-6 kpc ring with a deficit between
+  // (Heyer & Dame 2015 ARA&A 53 583), not the exponential of other discs.
+  molecularRing: 1,
 };
 
 /** The Milky Way's own stars and dust are the scene here, so the sky

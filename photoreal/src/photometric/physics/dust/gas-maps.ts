@@ -7,6 +7,7 @@
 import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
 import { KAPPA_D } from '../gas/metallicity';
+import { molecularColumn } from '../gas/profiles';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
 import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
@@ -93,7 +94,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
     }
     const pair = radialPair(t, r);
     const hi = g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
-    const h2 = Math.exp(-r / g.lH2) / (2 * Math.PI * g.lH2 ** 2 * 1e6);
+    const h2 = molecularColumn(g, r) / g.masses.mH2;
     const lift = (1 - pair.f) * pair.a.lift + pair.f * pair.b.lift;
     const kd = KAPPA_D * pair.dg, ep = t.ep;
     for (let j = 0; j < nPhi; j++) {
@@ -113,9 +114,9 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
       map[o + 3] = pair.dg ? KAPPA_D * sH2 * lift * ep * t.dustMass : 0;
       const phi = 2 * Math.PI * (j + .5) / nPhi + offset;
       aux[o] = evalYoungMidplaneZ(ctx, r / k, phi);
-      // Star formation follows the molecular gas at a fixed depletion time
-      // (Leroy+2013): Msun / yr per scene unit^2.
-      const sfr = sH2 * t.mH2 * 1e6 / p.depletion * k * k;
+      // Star formation follows the molecular gas at the galaxy's depletion
+      // time (Leroy+2013, or mH2 / measured SFR): Msun / yr per scene unit^2.
+      const sfr = sH2 * t.mH2 * 1e6 / t.depletion * k * k;
       aux[o + 1] = HALPHA_PER_SFR * sfr;
       aux[o + 2] = sfr;
       sfrTotal += sfr * cellArea(i);

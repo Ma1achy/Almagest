@@ -2,7 +2,6 @@
 // parameters and from the emitted splats (no GPU). Shared by the unit test
 // (tests/unit/real-galaxies.test.ts) and the solver (solve.ts).
 import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
-import { params as physics } from '../../src/photometric/physics/data/params';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { galaxyScale } from '../../src/photometric/scene/units';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
@@ -16,7 +15,7 @@ const softplus = (x: number) => x > 20 ? x : Math.log1p(Math.exp(x));
 /** Star-formation rate the engine assigns: molecular mass over depletion time. */
 export function engineSfr(p: ProceduralGalaxyParams): number {
   const phases = galaxyInput(p).phases;
-  return phases ? phases.mH2 / (physics.depletion as number) : 0;
+  return phases ? phases.mH2 / phases.depletion : 0;
 }
 
 export function engineGas(p: ProceduralGalaxyParams) {

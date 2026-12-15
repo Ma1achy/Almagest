@@ -444,9 +444,9 @@
       "gate": "hard"
     },
     "neutralOH": {
-      "value": 8.156,
+      "value": 8.477,
       "unit": "dex",
-      "source": "Abundance of the Milky Way scene at R0 on the fibre (Pilyugin & Thuan) scale (oh12), where the neutral dust mass fraction 0.88% applies; D/G proportional to Z (Remy-Ruyer+2014 arXiv:1312.3442 slope 1 above the break)",
+      "source": "Gas-phase 12+log(O/H) at R0 = 8.2 kpc, 8.78 - 0.037 R0, from direct-method (Te) H II regions, Arellano-Cordova+2020 arXiv:2005.11372 Table 8; the Te scale is the one the Pilyugin & Thuan 2005 calibration reproduces (Kewley & Ellison 2008 arXiv:0801.1849 sec. A), the calibration Remy-Ruyer+2014 arXiv:1312.3442 use. The local neutral D/G (dgDraine) applies here; D/G proportional to Z above the break",
       "prov": "derived",
       "gate": "soft"
     },

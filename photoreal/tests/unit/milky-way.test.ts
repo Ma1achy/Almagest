@@ -81,13 +81,16 @@ describe('Milky Way scenario', () => {
 
   it('locks the gas and star-formation figures the engine derives', () => {
     const phases = galaxyInput(p).phases!;
-    const sfr = phases.mH2 / (physics.depletion as number);
+    const sfr = phases.mH2 / phases.depletion;
     // Licquia & Newman 2015 1.65 +- 0.19, Chomiuk & Povich 2011 1.9 +- 0.4.
     expect(sfr).toBeGreaterThan(1.6);
     expect(sfr).toBeLessThan(2.1);
-    // TODO(milky-way): the engine's xCOLD GASS split gives H2/HI near 0.55;
-    // Heyer & Dame 2015 and Kalberla & Kerp 2009 give about 0.12.
-    expect(phases.mH2 / phases.mHI).toBeCloseTo(.551, 2);
+    // Heyer & Dame 2015 H2 1e9 and Kalberla & Kerp 2009 HI 8e9, with helium.
+    expect(phases.mH2 / 1.36e9).toBeCloseTo(1, 2);
+    expect(phases.mH2 / phases.mHI).toBeCloseTo(.125, 3);
+    // t_dep = mH2 / SFR, about 0.8 Gyr, against the 2.2 Gyr generic prior.
+    expect(phases.depletion / 1e9).toBeCloseTo(.82, 2);
+    expect(physics.depletion).toBe(2.2e9);
   });
 
   it('returns the foreground sky layers when another scenario follows it, but not after a link', () => {

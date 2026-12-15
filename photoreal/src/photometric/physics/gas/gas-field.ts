@@ -8,7 +8,7 @@ import { armResponse } from './arm-response';
 import { barDensity, barFlow, orbitPoint, type BarFlow } from './bar-flow';
 import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
-import type { GasProfiles } from './profiles';
+import { molecularColumn, type GasProfiles } from './profiles';
 import { solveVertical, verticalAt } from './vertical';
 import {
   buildGalaxyStructureContext, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
@@ -547,13 +547,17 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
 export function discDustRatio(g: GasProfiles, r: number, dust: number) {
   const x = oh12(g, r);
   const prior = dustToGas(x, dust);
-  // Adopt 0.88% dust mass fraction for enriched neutral gas at the solar
-  // circle, scaled with the abundance like any metal (D/G ~ Z above the
-  // break, Remy-Ruyer+2014).
-  const neutral = .0088 * Math.min(p.dgLimit, Math.max(0, dust / p.dustRef)) * 10 ** (x - p.neutralOH);
-  const fraction = g.sigmaHI(r) / (g.sigmaHI(r) + g.sigmaH2(r) || 1);
-  const mix = smoothstep01(7.95, 8.13, x) * smoothstep01(-.025, .54, fraction) *
-    (1 - smoothstep01(.82, 1.20, r / g.r25));
+  // Anchor enriched neutral gas at the local Milky Way dust-to-gas mass
+  // ratio (Draine+2007, M_dust/M_H 0.010 over helium 1.36) at the local
+  // abundance, on the same Pilyugin & Thuan scale as oh12, and scale it
+  // with the abundance like any metal (D/G ~ Z above the break,
+  // Remy-Ruyer+2014).
+  const neutral = p.dgDraine * Math.min(p.dgLimit, Math.max(0, dust / p.dustRef)) * 10 ** (x - p.neutralOH);
+  // Molecular gas is at least as depleted into grains as atomic gas
+  // (Jenkins 2009 arXiv:0905.3173), so the enriched neutral law holds
+  // whatever the molecular share. (Gating it by the atomic fraction gave a
+  // molecular inner disc the lower H II-region law: D/G rose outwards.)
+  const mix = smoothstep01(7.95, 8.13, x) * (1 - smoothstep01(.82, 1.20, r / g.r25));
   return prior + mix * (neutral - prior);
 }
 
@@ -586,7 +590,7 @@ function shearTable(model: GalaxyPotential, maxR: number) {
 function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructureContext) {
   const { stars, mH2 } = g.masses;
   const ms = 10 ** (p.msSlope * Math.log10(stars) + p.msIntercept);
-  const ep = p.epFraction * Math.min(p.msLimit, mH2 / p.depletion / ms);
+  const ep = p.epFraction * Math.min(p.msLimit, mH2 / g.masses.depletion / ms);
   const maxR = Math.max(12 * g.rd, g.rb + 10 * g.hOut);
   const edge = (i: number) => maxR * (i / bins) ** 1.5;
   const patterns = armPatterns(ctx);
@@ -602,7 +606,7 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
   // above a star-formation surface density (Rossa & Dettmar 2003). Keep
   // the galaxy's lifted fraction; move it to where the threshold is met.
   const breakout = rings.map(a => {
-    const sfr = g.sigmaH2(a.r) * 1e6 / p.depletion;
+    const sfr = g.sigmaH2(a.r) * 1e6 / g.masses.depletion;
     return smoothstep01(.5, 2, sfr / p.liftThreshold);
   });
   const lifted = rings.reduce((s, a, i) => s + a.mH2 * breakout[i]!, 0);
@@ -611,7 +615,7 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
   // the light pass. Only standalone contexts need the G0 prior. Cloning
   // reads the accessor once and transfers plain arrays to the worker.
   let vertical: ReturnType<typeof solveVertical> | undefined;
-  return { rings, bar, maxR, ep, dustMass, mH2, profiles: g, kpcPerUnit: model.kpcPerUnit, shear: shearTable(model, maxR),
+  return { rings, bar, maxR, ep, dustMass, mH2, depletion: g.masses.depletion, profiles: g, kpcPerUnit: model.kpcPerUnit, shear: shearTable(model, maxR),
     get vertical() { return vertical ??= solveVertical(model, g); },
     set vertical(value: ReturnType<typeof solveVertical>) { vertical = value; },
   };
@@ -662,7 +666,7 @@ export function azimuth(row: ReturnType<typeof radialPair>, atomic: boolean, q: 
 function column(t: GasFieldTables, phase: Phase, r: number, phi: number, a = radialPair(t, r)) {
   const g = t.profiles;
   if (phase === 'HI') return modulation(a, 'HI', phi) * g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
-  const molecular = modulation(a, 'H2', phi) * Math.exp(-r / g.lH2) / (turn * g.lH2 ** 2 * 1e6);
+  const molecular = modulation(a, 'H2', phi) * molecularColumn(g, r) / g.masses.mH2;
   // ep is lifted dust, expressed as an equivalent column at local D/G.
   const lift = (1 - a.f) * a.a.lift + a.f * a.b.lift;
   return molecular * (phase === 'H2' ? t.mH2 : a.dg ? lift * t.ep * t.dustMass / a.dg : 0);
