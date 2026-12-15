@@ -4,7 +4,14 @@
 // Host contract: declare `u_dust_field: DustFieldParams` and provide
 //   fn dust_tile(uvw: vec3f, lod: f32) -> vec4f
 // returning textureSampleLevel of the baked 64^3 rgba16float tile
-// (repeat addressing, linear min/mag/mip filtering, 7 mips).
+// (repeat addressing, linear min/mag/mip filtering, 7 mips), and
+//   fn dust_shear(r: f32) -> vec2f
+// the differential-rotation backtrace (angle, strain) at galactocentric
+// radius r: the raster's eddy_shear(r), or dust_log_spiral_shear(r) below.
+//
+// Footprint: pass the larger of the pixel footprint and the march step
+// length at the sample. A point sample per step of an octave finer than the
+// step aliases along the ray (heavy tails, isolated knots, flicker).
 //
 // Cost per call: one tile fetch per resolved octave, at most 5 (a trilinear
 // mip-interpolated fetch is 16 texels in hardware). Octaves whose period the
@@ -12,8 +19,8 @@
 // No other texture reads, no loops over neighbours, no branches per mode.
 
 struct DustFieldParams {
-  scale: vec4f,   // x top period (scene units), y period ratio, z shear gamma (signed), w vertical compression
-  shape: vec4f,   // x contrast multiplier, y core radius (scene units), z regime strength, w unused
+  scale: vec4f,   // x top period (scene units), y period ratio, z shear multiplier (turnovers; B stretch), w vertical compression
+  shape: vec4f,   // x contrast multiplier, y core radius of the log-spiral default shear (scene units), z regime strength, w unused
   phase: vec4f,   // xyz tile phase (seed), w unused
 }
 
@@ -39,21 +46,24 @@ fn dust_octave_offset(k: f32) -> vec3f {
   return fract(vec3f(0.6180339, 0.7548777, 0.5698403) * (k + 1.0));
 }
 
-// Sheared flow frame. theta = gamma ln R has R dtheta/dR = gamma at every
-// radius: the backtraced differential rotation stretches structure along a
-// trailing logarithmic spiral (the arm and mean-field direction) by
-// (|gamma| + sqrt(4 + gamma^2)) / 2, the same everywhere, with no seam.
-// The shear fades inside the core radius. Returns the frame point (xyz) and
-// the largest stretch of the map (w), which sets the filter footprint.
-fn dust_frame(world: vec3f) -> vec4f {
+// Default shear for hosts without a rotation-curve table: theta = ln R has
+// R dtheta/dR = 1 at every radius, so with multiplier gamma structure
+// stretches along a trailing logarithmic spiral by
+// (|gamma| + sqrt(4 + gamma^2)) / 2 with no seam; it fades inside the core.
+fn dust_log_spiral_shear(r: f32) -> vec2f {
   let core2 = max(u_dust_field.shape.y * u_dust_field.shape.y, 1e-12);
-  let r2 = dot(world.xy, world.xy);
-  let gamma = u_dust_field.scale.z;
-  let theta = 0.5 * gamma * log((r2 + core2) / core2);
-  let c = cos(theta);
-  let s = sin(theta);
-  let g = gamma * r2 / (r2 + core2);
-  let stretch = max(0.5 * (abs(g) + sqrt(4.0 + g * g)), u_dust_field.scale.w);
+  let r2 = r * r;
+  return vec2f(0.5 * log((r2 + core2) / core2), r2 / (r2 + core2));
+}
+
+// Sheared flow frame: rotate by the backtraced angle (times the multiplier,
+// e.g. more turnovers where the field is ordered). Returns the frame point
+// (xyz) and the largest stretch of the map (w), which sets the filter.
+fn dust_frame(world: vec3f) -> vec4f {
+  let sh = dust_shear(length(world.xy)) * u_dust_field.scale.z;
+  let c = cos(sh.x);
+  let s = sin(sh.x);
+  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), u_dust_field.scale.w);
   return vec4f(c * world.x - s * world.y, s * world.x + c * world.y, world.z * u_dust_field.scale.w, stretch);
 }
 

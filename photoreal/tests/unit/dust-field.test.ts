@@ -29,6 +29,7 @@ function runWgsl(points: [number, number, number, number][]) {
   const v4 = (o: number) => `vec4f(${u.slice(o, o + 4).map(x => x.toFixed(9)).join(', ')})`;
   const code = `${field}
     ${STUB_WGSL}
+    fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
     const u_dust_field = DustFieldParams(${v4(0)}, ${v4(4)}, ${v4(8)});
     @group(0) @binding(0) var<storage, read_write> result: array<f32>;
     @compute @workgroup_size(1) fn main() {

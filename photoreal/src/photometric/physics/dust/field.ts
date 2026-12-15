@@ -285,9 +285,9 @@ export interface DustFieldParams {
   topPeriod: number;
   /** Period ratio between octaves. */
   ratio: number;
-  /** Shear of the backtrace, gamma = R dtheta/dR (signed by winding): structure stretches along the trailing log spiral by (|g| + sqrt(4 + g^2)) / 2. */
+  /** Multiplier on the host's backtrace (angle, strain); with the log-spiral default it is gamma = R dtheta/dR (signed by winding) and structure stretches by (|g| + sqrt(4 + g^2)) / 2. */
   shear: number;
-  /** Core radius (scene units) inside which the shear fades. */
+  /** Core radius (scene units) inside which the log-spiral default shear fades. */
   core: number;
   /** Vertical compression of structure. */
   vertical: number;
@@ -317,13 +317,20 @@ export const OCTAVE_ROTATIONS: number[][] = (() => {
 // Golden-ratio offsets per octave (tile units) so octaves never share a lattice origin.
 export const OCTAVE_OFFSETS = DUST_OCTAVES.map((_, k) => [0.6180339 * (k + 1) % 1, 0.7548777 * (k + 1) % 1, 0.5698403 * (k + 1) % 1]);
 
+/** Host shear (backtrace angle, strain) at radius r: the raster passes eddy_shear. */
+export type ShearFn = (r: number) => readonly [number, number];
+
+/** Default host shear: theta = ln R (unit strain everywhere), faded inside the core. */
+export const logSpiralShear = (p: DustFieldParams): ShearFn => r => {
+  const c2 = p.core * p.core, r2 = r * r;
+  return [0.5 * Math.log((r2 + c2) / c2), r2 / (r2 + c2)];
+};
+
 /** Map world to the sheared flow frame; returns the frame point and the largest stretch of the map. */
-export function dustFrame(p: DustFieldParams, w: readonly [number, number, number]) {
-  const r = Math.hypot(w[0], w[1]);
-  // theta = gamma ln(R) has R dtheta/dR = gamma everywhere: a log spiral. Fade inside the core.
-  const theta = 0.5 * p.shear * Math.log((r * r + p.core * p.core) / (p.core * p.core));
+export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)) {
+  const [angle, strain] = shear(Math.hypot(w[0], w[1]));
+  const theta = angle * p.shear, g = strain * p.shear;
   const c = Math.cos(theta), s = Math.sin(theta);
-  const g = p.shear * r * r / (r * r + p.core * p.core);
   const stretch = Math.max(0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)), p.vertical);
   return { q: [c * w[0] - s * w[1], s * w[0] + c * w[1], w[2] * p.vertical] as const, stretch };
 }
@@ -356,8 +363,8 @@ export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSa
 }
 
 /** CPU twin of dust_field (dust-field.wgsl). */
-export function dustField(p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number], footprint: number) {
-  const { q, stretch } = dustFrame(p, world);
+export function dustField(p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number], footprint: number, shear?: ShearFn) {
+  const { q, stretch } = dustFrame(p, world, shear);
   const maxLod = Math.log2(DUST_TILE);
   let density = 1;
   let regime = 0.5;

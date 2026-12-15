@@ -12,6 +12,10 @@
 @group(0) @binding(4) var<storage, read> probe_in: array<vec4f>;
 @group(0) @binding(5) var<storage, read_write> probe_out: array<vec4f>;
 
+fn dust_shear(r: f32) -> vec2f {
+  return dust_log_spiral_shear(r);
+}
+
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {
   return textureSampleLevel(t_dust_tile, s_dust_tile, uvw, lod);
 }

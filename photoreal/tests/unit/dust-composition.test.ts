@@ -42,6 +42,7 @@ describe('dust composition', () => {
   const kExt = [0.80, 1.0, 1.31] as const;
   const u = dustCompositionUniform({
     kExt, restLambdaUm: [0.65, 0.55, 0.44], albedo: [0.67, 0.68, 0.67], g: [0.50, 0.54, 0.57], kpcPerUnit: 4.737963903587083,
+    oh0: 9.1, ohGradPerKpc: -0.06,
   });
 
   test('the per-band fit is exact at R_V 3.1 and follows F99 elsewhere', () => {
@@ -59,7 +60,7 @@ describe('dust composition', () => {
   test('WGSL dust_optics matches the uniform model', () => {
     const v4 = (o: number) => `vec4f(${Array.from(u.slice(o, o + 4)).map(x => x.toFixed(9)).join(', ')})`;
     const code = `${comp}
-      const u_dust_comp = DustComposition(${[0, 4, 8, 12, 16, 20, 24, 28].map(v4).join(', ')});
+      const u_dust_comp = DustComposition(${[0, 4, 8, 12, 16, 20, 24, 28, 32].map(v4).join(', ')});
       @group(0) @binding(0) var<storage, read_write> result: array<f32>;
       @compute @workgroup_size(1) fn main() {
         let thin = dust_optics(1.0 * u_dust_comp.units.x);
@@ -67,8 +68,9 @@ describe('dust composition', () => {
         result[0] = thin.r_v; result[1] = dense.r_v;
         result[2] = thin.k.z / thin.k.x; result[3] = dense.k.z / dense.k.x;
         result[4] = dense.albedo.y; result[5] = dense.g.y;
+        result[6] = dust_q_pah(0.0, 0.0); result[7] = dust_q_pah(30.0 / 4.737963903587083, 0.0);
       }`;
-    const r = new Float32Array(6);
+    const r = new Float32Array(8);
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [r] });
     expect(r[0]).toBeCloseTo(3.1, 4);
     expect(r[1]).toBeCloseTo(5.5, 4);
@@ -78,5 +80,7 @@ describe('dust composition', () => {
     expect(r[3]).toBeCloseTo((u[2]! + u[6]! * (1 / 5.5 - 1 / 3.1)) / (u[0]! + u[4]! * (1 / 5.5 - 1 / 3.1)), 3);
     expect(r[4]).toBeGreaterThan(0.68);
     expect(r[5]).toBeGreaterThan(0.54);
+    expect(r[6]).toBeCloseTo(0.0355, 5);
+    expect(r[7]).toBeCloseTo(0.010, 5);
   });
 });

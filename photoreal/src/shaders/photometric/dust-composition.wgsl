@@ -16,6 +16,7 @@ struct DustComposition {
   g_b: vec4f,
   rv: vec4f,      // x diffuse R_V, y dense R_V, zw log10 n_H ramp
   units: vec4f,   // x tau_V per scene unit per cm^-3, y 12+log(O/H) at R=0, z gradient per scene unit, w PAH break
+  pah: vec4f,     // x q_PAH below the break, y above
 }
 
 struct DustOptics {
@@ -26,6 +27,8 @@ struct DustOptics {
 }
 
 // dtau_v: tau_V per scene unit at the sample (density times dust_field).
+// Dust-to-gas (metallicity) is already in the deposited dust density
+// (gas-field.ts dustToGas at deposit): do not apply it again here.
 fn dust_r_v(dtau_v: f32) -> f32 {
   let n_h = max(dtau_v / max(u_dust_comp.units.x, 1e-20), 1e-6);
   let x = clamp((log2(n_h) * 0.30103 - u_dust_comp.rv.z) / (u_dust_comp.rv.w - u_dust_comp.rv.z), 0.0, 1.0);
@@ -48,5 +51,5 @@ fn dust_optics(dtau_v: f32) -> DustOptics {
 fn dust_q_pah(radius: f32, ionised: f32) -> f32 {
   let oh = u_dust_comp.units.y + u_dust_comp.units.z * radius;
   let x = clamp((oh - u_dust_comp.units.w + 0.1) / 0.2, 0.0, 1.0);
-  return mix(0.010, 0.0355, x * x * (3.0 - 2.0 * x)) * (1.0 - clamp(ionised, 0.0, 1.0));
+  return mix(u_dust_comp.pah.x, u_dust_comp.pah.y, x * x * (3.0 - 2.0 * x)) * (1.0 - clamp(ionised, 0.0, 1.0));
 }
