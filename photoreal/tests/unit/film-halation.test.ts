@@ -37,6 +37,8 @@ it('finds the critical knee from photon paths independently of the geometric pre
   expect(red.slice(40,90).every(v=>v>0)).toBe(true);
   console.log({peak,half,returned:sum(red),compileMs:performance.now()-start});
   // Geometry predicts a critical ray, not the maximum of this distribution.
+  const {um,n}=support(stock);
+  expect(half).toBeCloseTo(2*um/Math.sqrt(n*n-1),-1);
   expect(peak).toBeGreaterThanOrEqual(half);
   expect(sum(red.slice(151))).toBeGreaterThan(0);
 });
@@ -131,4 +133,15 @@ it('tags plate paths without changing the random walk or rebalancing the exposur
       expect(row.every((m,k)=>m<=layer.returned[c]![k]!)).toBe(true);
     }
   }
+});
+
+it('enhances the weak red overlap on return without converting green photons',()=>{
+  // 501 nm is outside the sampled cyan-forming curve. 525 nm is
+  // inside it and overlaps the green and blue records.
+  expect(sum(transport(stock,501,2,1024).returned[0]!)).toBe(0);
+  const {direct,returned}=transport(stock,525,2,8192);
+  const ratios=returned.map((row,i)=>sum(row)/sum(direct[i]!));
+  expect(sum(direct[0]!)).toBeLessThan(.05*sum(direct[1]!));
+  expect(ratios[0]!).toBeGreaterThan(ratios[1]!);
+  expect(ratios[1]!).toBeGreaterThan(ratios[2]!);
 });
