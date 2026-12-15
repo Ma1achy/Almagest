@@ -131,7 +131,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     }
 
   }
-  return vec4<f32>(max(i_total, vec3<f32>(0.0)), tau_v);
+  return vec4<f32>(max(i_total, vec3<f32>(0.0)), select(tau_v,clamp(tr.w,0.,max(0.,i_total.r)),obs.sky_cfg.z<0.));
 }
 
 @fragment

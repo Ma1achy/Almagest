@@ -336,7 +336,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   var trans_rgb = vec3<f32>(1.0);
 /*gas*/  var physical_rgb = trans_rgb;
 /*endgas*/  var accum_tau_v: f32 = 0.0;
-  var overdraw: f32 = 0.0;
+/*gas*/  let film = obs.sky_cfg.z < 0.;
+  var nebularRed = 0.;
+/*endgas*/  var overdraw: f32 = 0.0;
 
 /*gas*/  // The display fades light behind the cutoff instead (see attenuate).
   // The column readback (stage bit 8) never terminates a ray.
@@ -415,7 +417,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           let arch = arch_u & 7u;
           if (o_ray_const.z == 0. && arch == ARCHETYPE_DIFFUSE_STELLAR && (arch_u & (1u << 23u)) != 0u) {
             let kd = unpack2x16float(bitcast<u32>(pl.a_row0.w));
-            if (kd.y <= 1.2 && sparse_stellar_tile(
+            if (/*gas*/!film && /*endgas*/kd.y <= 1.2 && sparse_stellar_tile(
               sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], obs.reserved0.y, kd.x,
             )) {
               // stellar_sample returns one. Restore the original zero opacity
@@ -592,7 +594,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // The catalogue owns the bright tail. Integrate the faint
                 // population here at its actual chord depth, without a
                 // second point field modulating the entire column.
-                light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
+/*gas*/                // Low six bits of each packed fraction come from the
+                // continuum-only SED integral in tile-cull-count.
+                if (film) { nebularRed += trans_rgb.r*light.r*(1.-f32((seed_k>>12u)&63u)/63.); }
+/*endgas*/                light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
               }
               accum_rgb += trans_rgb * light;
             }
@@ -608,7 +613,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW);
 
           if (is_vol_cloud) {
-            let taper_in = select(0.74, mix(0.72, 0.46, smoothstep(6.5, 9.2, log2_diam_px)), present_mode == 1u);
+/*gas*/            var redLine = 0.;
+/*endgas*/            let taper_in = select(0.74, mix(0.72, 0.46, smoothstep(6.5, 9.2, log2_diam_px)), present_mode == 1u);
             let q_taper_vol = smoothstep(q_max_k, q_max_k * taper_in, q_perp);
             let g_perp = exp(-0.5 * q_perp) * q_taper_vol;
             let peak_f_pix = max_flux_k * chord_emit * g_perp * obs.flux_cfg.z;
@@ -836,6 +842,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let line = .08 + .92*knots*shell;
                 let emission = mix(vec3f(line),vec3f(continuum),vec3f(f)/63.);
                 acc_emit_tint = mix(vec3f(1.),emission,resolved);
+                redLine = mix(1.,line,resolved)*(1.-f32(f.x)/63.);
               }
 /*endgas*//*legacy:              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
               var emit_tint = vec3<f32>(1.0);
@@ -862,7 +869,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             }
 
             let cloud_emit_rgb = select(flux_k * acc_emit_tint * (chord_emit * g_perp), vec3<f32>(0.0), is_scatter_debug);
-            let dtau_v = clamp(peak_t_pix * acc_m_tau, 0.0, 18.0);
+/*gas*/            if (film) { nebularRed += trans_rgb.r * flux_k.r * redLine * chord_emit * g_perp; }
+/*endgas*/            let dtau_v = clamp(peak_t_pix * acc_m_tau, 0.0, 18.0);
             if (dtau_v > 1e-5) {
               let tau_rgb = dtau_v * k_ext;
               let tr_step = exp(-min(tau_rgb, vec3<f32>(30.0)));
@@ -1000,7 +1008,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
           var emit_rgb = select(flux_k * (chord_emit * env_emit), vec3<f32>(0.0), is_scatter_debug);
           if (stellar) {
-            emit_rgb *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
+/*gas*/            if (film) { nebularRed += trans_rgb.r*emit_rgb.r*(1.-f32((seed_k>>12u)&63u)/63.); }
+/*endgas*/            emit_rgb *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
           }
           let tau_v = clamp(kappa_v * chord_tau * env_tau, 0.0, 18.0);
           if (tau_v > 1e-5) {
@@ -1026,7 +1035,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       textureStore(continuum, vec2u(px,py), bitcast<vec4u>(vec4f(unresolved_rgb,0)));
     }
     fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
-    fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw);
+    fg_trans[pix_idx] = vec4<f32>(trans_rgb, /*gas*/select(overdraw,nebularRed,film)/*endgas*//*legacy:overdraw*/);
   }
 }
 

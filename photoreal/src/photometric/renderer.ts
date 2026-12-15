@@ -1529,6 +1529,9 @@ export class RenderResources {
     f32[51] = compiledLut.luptonQ;
     f32.set(lensSky.lensCfg1, 52);
     f32.set(lensSky.skyCfg, 56);
+    // Film has no telescope spider. Reserve this mode for the fourth
+    // (nebular red) coefficient in the scene texture.
+    if (USE_GAS_FIELD && obs.presentMode===1 && obs.filmDevice && obs.filmDevice!=='telescope' && !obs.shaderDebugMode) f32[58]=-1;
 
     const dbgMode = obs.presentMode === 1 ? (obs.shaderDebugMode ?? 0) : 0;
     u32[60] = activeSlots >>> 0;
@@ -2382,7 +2385,7 @@ export class RenderResources {
         this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,format,this.lease));
       }
       this.film.encode(enc,ctx.telescope.scene,targetView,{
-        id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
+        id: film, lineNm:USE_GAS_FIELD ? 656.28*(1+obs.redshiftZ) : undefined, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
