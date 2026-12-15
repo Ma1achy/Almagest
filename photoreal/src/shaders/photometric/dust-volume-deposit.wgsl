@@ -203,7 +203,7 @@ fn measure_one(idx: u32) -> f32 {
   // The cull pass rewrites the packet's own emission each frame with w = 0;
   // w = 1 marks it as already holding its scattered light.
   var emit = p.emit;
-  if (p.mass > 0.0 && dust_emit[idx].w < 0.5 && level.y == 0u) {
+  if (p.mass > 0.0 && dust_emit[idx].w < 0.5) {
     let s_min = max(min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z)), 1e-5);
     // Scattered light integrates to mass * k(lambda) * source over the packet.
     emit += p.mass * obs.k_ext_flags.xyz * inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min);

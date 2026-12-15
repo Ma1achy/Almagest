@@ -15,10 +15,6 @@ export const DV_LEVELS = 6;
 const DV_ZRATIO = 0.25;
 // Scale of the per-octave lognormal sigma of dust_field (1 = shader defaults).
 export const DV_FIELD_SIGMA = 0.7;
-// The volume replaces dust chords in the full scene. Development A/B only.
-export const DUST_VOLUME = true;
-// Development switches (?dvdebug=nodeposit|nomarch|...), never set by the product.
-const DEBUG = new URLSearchParams(globalThis.location?.search ?? '').get('dvdebug') ?? '';
 
 export interface DustVolumeShaders {
   deposit: string;
@@ -75,7 +71,7 @@ export class DustVolume {
       this.storageViews.push(tex.createView({ dimension: '3d' }));
       this.sampledViews.push(tex.createView({ dimension: '3d' }));
       const buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(buf, 0, Uint32Array.of(l, DEBUG.includes('noscatter') ? 1 : 0, 0, 0));
+      device.queue.writeBuffer(buf, 0, Uint32Array.of(l, 0, 0, 0));
       this.levelBufs.push(buf);
     }
     this.accum = device.createBuffer({
@@ -142,28 +138,6 @@ export class DustVolume {
     this.halfH = h;
     this.invalidate();
     return true;
-  }
-
-  /** Development readback: occupancy per level and the march's total tau_V (row-major, half res). */
-  async debugRead(): Promise<{ occupied: number[]; tau: Float32Array; w: number; h: number }> {
-    const dev = this.device!;
-    const occ = dev.createBuffer({ size: this.occupancy!.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const bpr = Math.ceil((this.halfW * 16) / 256) * 256;
-    const img = dev.createBuffer({ size: bpr * this.halfH, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const enc = dev.createCommandEncoder();
-    enc.copyBufferToBuffer(this.occupancy!, 0, occ, 0, this.occupancy!.size);
-    enc.copyTextureToBuffer({ texture: this.half[2]! }, { buffer: img, bytesPerRow: bpr }, [this.halfW, this.halfH, 1]);
-    dev.queue.submit([enc.finish()]);
-    await Promise.all([occ.mapAsync(GPUMapMode.READ), img.mapAsync(GPUMapMode.READ)]);
-    const o = new Uint32Array(occ.getMappedRange());
-    const occupied = Array.from({ length: DV_LEVELS }, (_, l) => o.subarray(l * 2048, (l + 1) * 2048).reduce((a, b) => a + b, 0));
-    const raw = new Float32Array(img.getMappedRange());
-    const tau = new Float32Array(this.halfW * this.halfH);
-    for (let y = 0; y < this.halfH; y++) for (let x = 0; x < this.halfW; x++) tau[y * this.halfW + x] = raw[(y * bpr) / 4 + x * 4]!;
-    const c = ((this.halfH >> 1) * bpr) / 4 + (this.halfW >> 1) * 4;
-    (globalThis as { dvCentre?: number[] }).dvCentre = Array.from(raw.subarray(c, c + 4));
-    occ.destroy(); img.destroy();
-    return { occupied, tau, w: this.halfW, h: this.halfH };
   }
 
   invalidate(): void {
@@ -295,9 +269,9 @@ export class DustVolume {
       parentHi = lo.map((x, k) => x + 2 * half[k]!);
     }
     u[24] = DV_LEVELS;
-    u[25] = enabled && DUST_VOLUME && (vol[15] ?? 0) > 0 ? 1 : 0;
+    u[25] = enabled && (vol[15] ?? 0) > 0 ? 1 : 0;
     u[26] = 1;
-    u[27] = DEBUG.includes('nonoise') ? 0 : this.hasNoise ? Number(/sig([\d.]+)/.exec(DEBUG)?.[1] ?? DV_FIELD_SIGMA) : 0;
+    u[27] = this.hasNoise ? DV_FIELD_SIGMA : 0;
     this.enabled = u[25] === 1;
     queue.writeBuffer(this.clipBuf!, 0, u);
   }
