@@ -31,7 +31,7 @@ const chart = JSON.parse(readFileSync(arg('--chart') ?? '$LAB/refs/film/chart/ba
 const port = Number(arg('--port') ?? 5274);
 // --spd <dir>: measured source spectra (CSV nm,value on 360-900 nm), kept
 // outside the repo (CIE 15:2018, LICA-UCM, NIST CQS; see NOTES).
-const SPD_FILES = {sodium_hps: 'lica_HPS_2005K', sodium_lps: 'lica_LPS_1701K', led_3000: 'lica_LED_street_3045K_Madrid',
+const SPD_FILES = {neon_pink: 'lica_neon_pink_tube', sodium_hps: 'lica_HPS_2005K', sodium_lps: 'lica_LPS_1701K', led_3000: 'lica_LED_street_3045K_Madrid',
   led_4000: 'lica_LED_street_3969K', led_5000: 'lica_LED_5945K_white', mercury: 'philips_H38HT-100_mercury_clear',
   metal_halide: 'lica_MH_4044K', fluorescent: 'cie_FL11', neon_red: 'lica_neon_red_penray', neon_blue: 'lica_neon_blue_tube',
   led_red: 'lica_LED_traffic_red_634', led_green: 'lica_LED_traffic_green_501', led_amber: 'lica_LED_amber_596',
@@ -251,8 +251,8 @@ try {
         // 1 nm grid through the stock's own layer basis, luminance in cd/m².
         // Night exposure f/2 1/30 s at box speed; day sunny-16 (f/16, 1/ISO)
         // plus one stop for backlight. 12 µm pitch (3000 px 135 scan); three object
-        // scales and source luminance -9/-6/-3/0 stops (real scans clip far less
-        // than nominal lamp luminances suggest; matched by core size).
+        // scales and source luminance -6..+6 stops in 3-stop steps (matched to real
+        // crops by clipped-core size and ring brightness).
         const S = await import('/tools/film/scenes.mjs');
         if (measured) S.useMeasured(measured);
         const g1 = S.nm.map(n => n/1000);
@@ -267,7 +267,7 @@ try {
         const grey = .65*12.5/stock.params.iso;
         const iso = stock.params.iso;
         result.sources = {pitchUm: pitch, W, H, renders: []};
-        for (const s of [.25, .5, 1]) for (const ev of [-9, -6, -3, 0]) {
+        for (const s of [.25, .5, 1]) for (const ev of [-6, -3, 0, 3, 6]) {
           for (const scene of [...S.scenes(s), ...S.dayScenes(s)].filter(x => !sceneOnly || sceneOnly.includes(x.name))) {
             const Lmid = scene.day ? 12.5*256/2 : 12.5*4*30/iso;
             sb.data.set(S.paint(scene, W, H, pitch, spd => integrate1(spd).map(x => x*2**ev), gain*grey/Lmid));

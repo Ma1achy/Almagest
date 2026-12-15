@@ -39,6 +39,7 @@ export const spectra = {
     [.2, gauss(587, 6)], [.15, gauss(631, 5)], [.6, lines(hg)]),
   neon_red: lines(ne),
   neon_blue: mix([1, lines(hg)], [1.2, gauss(452, 45)]),
+  neon_pink: mix([1, lines(ne)], [.8, gauss(452, 45)], [.3, lines(hg)]),
   led_red: gauss(625, 18), led_tail: gauss(632, 18), led_amber: gauss(590, 14), led_green: gauss(505, 30),
   tail_filament: planck(2800).map((v, i) => v/(1+Math.exp((600-nm[i])/5))),
   moon: planck(5772).map((v, i) => v*(.45+.55*(nm[i]-360)/540)),
@@ -117,7 +118,8 @@ export function scenes(s = 1) {
     streetLamp('metal_halide', 1e6, 120, 80, 'metal_halide'),
     {...streetLamp('fluorescent', 1.2e4, 600, 40, 'fluorescent')},
     letters('neon_red', 1e3, 'neon_red'),
-    letters('neon_blue', 1e3, 'neon_other'),
+    {name: 'neon_other', type: 'neon_other', bg: {spd: 'tungsten', L: .3}, items: [{shape: 'ellipse', p: [0, 0, 40*s, 40*s], spd: 'neon_pink', L: 1e4}]},
+    letters('neon_blue', 1e3, 'neon_blue'),
     car('halogen', 2e6, null, 'headlight'),
     car('led_5000', 2e6, null, 'headlight_led'),
     car('led_tail', 1.5e4, null, 'tail_light', true),
@@ -127,10 +129,10 @@ export function scenes(s = 1) {
     signal('led_green', 8e3, 'traffic_green'),
     window_('tungsten', 30, 'window_warm'),
     window_('led_4000', 30, 'window_cool'),
-    {name: 'moon', type: 'moon', bg: {spd: 'sky_night', L: .08}, items: [{shape: 'ellipse', p: [0, 0, 225*s, 225*s], spd: 'moon', L: 2.5e3}]},
+    {name: 'moon', type: 'moon', bg: {spd: 'sky_night', L: .08}, items: [{shape: 'ellipse', p: [0, 0, 218, 218], spd: 'moon', L: 2.5e3}]},
     {name: 'bulb_tungsten', type: 'bulb_tungsten', bg: {spd: 'tungsten', L: .5},
       items: [{shape: 'seg', p: [-1e9, -300*s, 1e9, -300*s, 6*s], spd: 'tungsten', L: .1},
-        ...[-600, 0, 600].map(x => ({shape: 'ellipse', p: [x*s, -150*s, 45*s, 60*s], spd: 'tungsten', L: 3e4}))]},
+        {shape: 'ellipse', p: [0, 0, 45*s, 60*s], spd: 'tungsten', L: 3e4}]},
   ];
 }
 
