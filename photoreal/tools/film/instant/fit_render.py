@@ -1,6 +1,11 @@
 """Render-in-the-loop fit of instant print colour and density to real prints.
 
-python3 -I tools/film/instant/fit_render.py RENDER_SUMMARY [--stocks a,b] [--calibrate a,b]
+python3 -I tools/film/instant/fit_render.py RENDER_SUMMARY [--stocks=a,b] [--calibrate=a,b]
+python3 -I tools/film/instant/fit_render.py --cpu [--stocks=a,b] [--calibrate=a,b]
+
+--cpu needs no GPU: the surrogate below stands in for the render, with
+its exposure (one global meter constant over ISO) and its bias taken from
+the calibration stocks, so each stock is fitted straight to its prints.
 
 fit.py matches a neutral grey wedge. Real prints of the strongly cast
 types (Impossible, early B.V.) differ over the whole image, so this pass
@@ -30,7 +35,7 @@ from scipy.optimize import least_squares
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-from fit import REFS, lab  # noqa: E402
+from fit import REFS, lab, part  # noqa: E402
 
 ROOT = HERE.parents[2]
 DATA = json.loads((ROOT / 'data/parts/instant.json').read_text())
@@ -56,9 +61,11 @@ PIXELS = scenes()
 
 
 def stock_of(sid):
-    if sid in DATA['stocks']:
-        return DATA['stocks'][sid]
-    raise KeyError(sid)
+    return part(sid)
+
+
+def iso_of(stock):
+    return float(stock.get('params', {}).get('iso') or stock.get('iso') or 100)
 
 
 def surrogate(stock, p, e0, mono):
@@ -124,21 +131,42 @@ def edge_lift(s):
 
 
 def main():
-    render = json.loads(Path(sys.argv[1]).read_text())
-    args = dict(a.split('=', 1) for a in sys.argv[2:] if '=' in a)
+    args = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a)
     calib = args.get('--calibrate', ','.join(CALIBRATE)).split(',')
     fit = json.loads(FITFILE.read_text())
     ref = {sid: [SUMMARY[f] for f in REFS[sid] if f in SUMMARY] for sid in REFS}
     refstat = {sid: np.nanmean([measured(s) for s in v], 0) for sid, v in ref.items() if v}
-    bias = np.nanmean([measured(render[c]) - refstat[c] for c in calib if c in render and c in refstat], 0)
+    cpu = '--cpu' in sys.argv
+    if cpu:
+        # Meter constant: mid grey 0.18 lands at log H = log10(K/ISO); one K
+        # for all stocks, set so the calibration stocks' median lightness
+        # matches their prints.
+        def e0_of(sid, k):
+            return k - np.log10(iso_of(stock_of(sid))) - np.log10(0.18)
+        p0 = np.array([0, 0, 0, 1, 1, 1, 1, 1], float)
+        mono_of = {sid: len(stock_of(sid)['hd'][0]) == 2 for sid in refstat}
+        grid = np.linspace(-2.0, 1.0, 61)
+        miss = [np.mean([abs(surrogate(stock_of(c), p0, e0_of(c, k), mono_of[c])[7] - refstat[c][7]) for c in calib])
+                for k in grid]
+        K = grid[int(np.argmin(miss))]
+        print('meter log10 K', round(float(K), 3))
+        render = {}
+        for sid in refstat:
+            st = stock_of(sid)
+            render[sid] = surrogate(st, p0, e0_of(sid, K), mono_of[sid])
+        measured_of = lambda v: v  # noqa: E731
+    else:
+        render = json.loads(Path(sys.argv[1]).read_text())
+        measured_of = measured
+    bias = np.nanmean([measured_of(render[c]) - refstat[c] for c in calib if c in render and c in refstat], 0)
     print('bias', np.round(bias, 2).tolist())
     stocks = args.get('--stocks', '').split(',') if args.get('--stocks') else [s for s in render if s in refstat and s not in calib]
     for sid in stocks:
-        if sid not in DATA['stocks'] or sid not in render:
+        if sid not in render:
             continue
         stock = stock_of(sid)
         mono = len(stock['hd'][0]) == 2
-        gpu = measured(render[sid])
+        gpu = measured_of(render[sid])
         target = refstat[sid] + bias
         p0 = np.array([0, 0, 0, 1, 1, 1, 1, 1], float)
         # Exposure offset: match the surrogate's median lightness to the render.
@@ -166,15 +194,17 @@ def main():
         inst['residual'] = [round(r0[0] * sol[6], 4), 1.0, round(r0[2] * sol[7], 4)]
         # Fogged or lightened print edges: the trap-edge development loss.
         lift_ref = np.nanmean([edge_lift(s) for s in ref[sid] if edge_lift(s) is not None] or [np.nan])
-        lift_gpu = edge_lift(render[sid])
+        lift_gpu = None if cpu else edge_lift(render[sid])
         if np.isfinite(lift_ref) and lift_gpu is not None:
             trap = dict(stock['instant'].get('trap') or {'um': 3000, 'loss': 0.0})
             trap['loss'] = round(float(np.clip(trap['loss'] + 0.5 * (lift_ref - lift_gpu) / 40, 0, 0.6)), 4)
             inst['trap'] = trap
         note = ' Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.'
         if note not in f.get('source', ''):
-            f['source'] = f.get('source', '') + note
+            f['source'] = (f.get('source', '') + note).strip()
         err = np.nan_to_num((target - gpu) / SIGMA)
+        post = np.nan_to_num((surrogate(stock, sol, e0, mono) - goal) / SIGMA)
+        print(f'{"":36s} after {np.round(post, 1).tolist()}')
         print(f'{sid:36s} err {np.round(err, 1).tolist()} -> bal {f.get("balance")} tone {inst["tone"]} res {inst["residual"]}'
               f' trap {inst.get("trap", {}).get("loss")}')
     FITFILE.write_text(json.dumps(fit, indent=1) + '\n')
