@@ -1,0 +1,69 @@
+// #import ./dust-volume-common.wgsl
+
+// Resolve one clipmap level: its own deposits plus the already resolved
+// coarser level, so each level holds the whole field (coarsest first).
+// r = kappa_V (per scene unit), gba = emissivity (scaled by clip.cfg.z).
+
+@group(0) @binding(0) var<uniform> clip: DustClip;
+@group(0) @binding(1) var<uniform> level: vec4<u32>;
+@group(0) @binding(2) var<storage, read> accum: array<u32>;
+@group(0) @binding(3) var t_coarse: texture_3d<f32>;
+@group(0) @binding(4) var s_coarse: sampler;
+@group(0) @binding(5) var out_level: texture_storage_3d<rgba16float, write>;
+@group(0) @binding(6) var<storage, read_write> occupancy: array<u32>;
+@group(0) @binding(7) var<storage, read> peak: array<u32, 8>;
+
+@compute @workgroup_size(4, 4, 4)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  if (gid.x >= DV_N || gid.y >= DV_N || gid.z >= DV_NZ) { return; }
+  let l = level.x;
+  let b = clip.lv[l];
+  let i = dv_index(gid.x, gid.y, gid.z) * 4u;
+  // Emission counts back to emissivity (per scene unit^3), then to this
+  // level's storage scale (DV_EMIT_STORE).
+  let n = u32(clip.cfg.x);
+  let vox_vol = b.w * b.w * b.w * DV_ZRATIO;
+  let e_unit = bitcast<f32>(peak[l]) / DV_EMIT_COUNTS / vox_vol * clip.cfg.z;
+  var e_max = 0.0;
+  for (var k = l; k < n; k++) {
+    let w = clip.lv[k].w;
+    e_max = max(e_max, bitcast<f32>(peak[k]) / (w * w * w * DV_ZRATIO));
+  }
+  let store = DV_EMIT_STORE / max(e_max, 1e-30);
+  // The coarser level's own storage scale (its maximum excludes this level).
+  var e_max_c = 0.0;
+  for (var k = l + 1u; k < n; k++) {
+    let w = clip.lv[k].w;
+    e_max_c = max(e_max_c, bitcast<f32>(peak[k]) / (w * w * w * DV_ZRATIO));
+  }
+  let from_coarse = vec4<f32>(1.0, vec3<f32>(store * max(e_max_c, 1e-30) / DV_EMIT_STORE));
+  var v = vec4<f32>(
+    f32(accum[i]) / DV_FIXED,
+    vec3<f32>(f32(accum[i + 1u]), f32(accum[i + 2u]), f32(accum[i + 3u])) * (e_unit * store),
+  );
+  if (l + 1u < n) {
+    let p = b.xyz + (vec3<f32>(gid) + 0.5) * vec3<f32>(b.w, b.w, b.w * DV_ZRATIO);
+    let u = dv_uvw(clip.lv[l + 1u], p);
+    if (all(u >= vec3<f32>(0.0)) && all(u <= vec3<f32>(1.0))) {
+      v += textureSampleLevel(t_coarse, s_coarse, u, 0.0) * from_coarse;
+    }
+  }
+  textureStore(out_level, vec3<i32>(gid), min(v, vec4<f32>(60000.0)));
+  if (v.x > 0.0 || any(v.yzw > vec3<f32>(0.0))) {
+    // Mark this brick and, for a voxel on a brick face, the neighbour that
+    // trilinear sampling reaches. Racing stores all write the same value.
+    let local = vec3<i32>(gid % DV_BRICK);
+    let b = vec3<i32>(gid / DV_BRICK);
+    let lo = select(vec3<i32>(0), vec3<i32>(-1), local == vec3<i32>(0));
+    let hi = select(vec3<i32>(0), vec3<i32>(1), local == vec3<i32>(i32(DV_BRICK) - 1));
+    let top = vec3<i32>(i32(DV_BRICKS_XY) - 1, i32(DV_BRICKS_XY) - 1, i32(DV_BRICKS_Z) - 1);
+    for (var z = lo.z; z <= hi.z; z++) {
+      for (var y = lo.y; y <= hi.y; y++) {
+        for (var x = lo.x; x <= hi.x; x++) {
+          let n = b + vec3<i32>(x, y, z);
+          if (all(n >= vec3<i32>(0)) && all(n <= top)) { occupancy[dv_brick_index(l, n)] = 1u; }
+        }
+      }
+    }
+  }
+}

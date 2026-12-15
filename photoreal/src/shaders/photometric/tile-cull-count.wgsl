@@ -12,6 +12,8 @@
 @group(0) @binding(5) var<storage, read_write> proj_prims: array<TileProjectedPrim>;
 @group(0) @binding(6) var<storage, read_write> tile_bounds: array<vec4<u32>>;
 @group(0) @binding(7) var<storage, read_write> tile_counts: array<atomic<u32>>;
+// Per-splat dust emission (band flux x source area) for the dust volume deposit.
+@group(0) @binding(8) var<storage, read_write> dust_emit: array<vec4<f32>>;
 
 fn lut_header_f32(idx: u32) -> f32 {
   return band_lut[idx / 4u][idx % 4u];
@@ -199,6 +201,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
+  // The full scene shades dust and ionised gas as one volume
+  // (dust-volume-*.wgsl), never as packets. Hand the packet's band emission
+  // to the deposit and keep it out of the tile lists. The parity path
+  // (mode 0) keeps its chords.
+  if (is_full_scene && (archetype == ARCHETYPE_FRACTAL_DUST || archetype == ARCHETYPE_HII_NEBULA)) {
+    dust_emit[idx] = vec4<f32>(emitted * obs.flux_cfg.y, 0.0);
+    tile_bounds[idx] = vec4<u32>(0u);
+    return;
+  }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
   if (max_flux_raw <= select(1e-11, 0., is_star_like) && tau_v0 <= 1e-5) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -276,7 +287,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       vec4<f32>(cx_px_s, cy_px_s, inv_sqrt2_sig_s, ext_s * ext_s),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
-      vec4<f32>(0.0),
+      // Axial offset (depth - shift) for the dust volume transmittance.
+      vec4<f32>(0.0, 0.0, 0.0, -mu_v.z),
       vec4<f32>(emitted * tot_2d_scale, bitcast<f32>(arch_flags_s)),
     );
 

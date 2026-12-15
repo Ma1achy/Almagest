@@ -13,6 +13,7 @@ import type { TelescopePass } from './telescope';
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ } from '../generated/abi';
+import type { DustVolume } from '../dust-volume';
 
 export { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ };
 export const MAX_LOD_PASSES = 5;
@@ -30,6 +31,7 @@ export interface FrameBindings {
   extAccumBuf: GPUBuffer;
   cullCountPipe: GPUComputePipeline;
   cullBg: GPUBindGroup;
+  dustVolume: DustVolume;
   precomputeLightPipe: GPUComputePipeline;
   precomputeLightBg: GPUBindGroup;
   prefixTilesPipe: GPUComputePipeline;
@@ -184,6 +186,9 @@ export const FRAME_RESOURCES = {
   tileBounds: pass(),
   projPrims: pass(),
   extAccum: pass(),
+  // Dust clipmap levels, per-splat dust emission and the march outputs.
+  dustEmit: pass(),
+  dustVolume: pass('texture'),
   fgEmission: pass(),
   fgTrans: pass(),
   godRayHalfA: pass('texture'),
@@ -307,10 +312,20 @@ export const extVolumeResolvePass: FramePass = {
 export const cullCountPass: FramePass = {
   name: 'cull-count',
   reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights'],
-  writes: ['projPrims', 'tileBounds', 'tileCounts'],
+  writes: ['projPrims', 'tileBounds', 'tileCounts', 'dustEmit'],
   timestampSlots: [6],
   encode: (enc, ctx) =>
     compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.activeSlots)),
+};
+
+/** Pass 1d': dust clipmap deposit and resolve (slot 30), then the half-resolution dust march (slot 29). */
+export const dustVolumePass: FramePass = {
+  name: 'dust-volume',
+  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'ext3d'],
+  writes: ['dustVolume'],
+  timestampSlots: [29, 30],
+  encode: (enc, ctx) => ctx.b.dustVolume.encode(
+    enc, ctx.activeSlots, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn)),
 };
 
 /** Pass 1e: per-splat light and shadow cache. */
@@ -397,6 +412,7 @@ export const rasterTilesPass: FramePass = {
     'turb3d',
     'volUniform',
     'splatLightCache',
+    'dustVolume',
   ],
   writes: ['fgEmission', 'fgTrans', 'tileCursors', 'tileEntries'],
   timestampSlots: [12],
@@ -634,6 +650,7 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   extVolumeSplatPass,
   extVolumeResolvePass,
   cullCountPass,
+  dustVolumePass,
   splatLightingPass,
   prefixTilesPass,
   scatterTilesPass,
@@ -697,6 +714,9 @@ export const filterGraph = new PassGraph<FrameContext, never>(
   [
     clearTilesPass,
     cullCountPass,
+    // Emission is per filter; the march re-runs with this filter's flux.
+    { ...dustVolumePass, name: 'filter-dust-volume', timestampSlots: [], encode: (enc, ctx) =>
+      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined) },
     prefixTilesPass,
     scatterTilesPass,
     sortTilesPass,

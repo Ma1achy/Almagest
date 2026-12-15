@@ -28,6 +28,77 @@
 @group(0) @binding(15) var<uniform> optics: CameraOpticsUniform;
 @group(0) @binding(16) var<uniform> plan: array<vec4f,2>;
 @group(0) @binding(17) var continuum: texture_storage_2d<rgba32uint, write>;
+// Dust volume march (dust-volume-march.wgsl): tau-level depths, end depth,
+// total tau_V and attenuated dust emission at half resolution.
+@group(0) @binding(19) var t_dv_a: texture_2d<f32>;
+@group(0) @binding(20) var t_dv_b: texture_2d<f32>;
+@group(0) @binding(21) var t_dv_t: texture_2d<f32>;
+
+// Dust no longer reaches the tile lists in the full scene (cull). Every
+// other contribution takes the volume's transmittance at its own depth.
+// tau(t) is piecewise linear: segment k carries dv_amount[k] of tau_V
+// between depths dv_start[k] and dv_end[k] (bilinear over four march texels).
+var<private> dv_amount_lo: vec4f;
+var<private> dv_amount_hi: vec4f;
+var<private> dv_start_lo: vec4f;
+var<private> dv_start_hi: vec4f;
+var<private> dv_inv_lo: vec4f;
+var<private> dv_inv_hi: vec4f;
+var<private> dv_on: bool;
+
+// Returns (total tau_V, emission rgb) and fills the private segment table.
+// Each march texel stores the depths of the start, the six interior
+// sevenths and the end of its column. Blend depths weighted by column.
+fn dv_setup(px: u32, py: u32) -> vec4f {
+  let dims = vec2<i32>(textureDimensions(t_dv_t));
+  let u = vec2f(f32(px), f32(py)) * 0.5 - 0.25;
+  let j0 = vec2<i32>(floor(u));
+  let fr = u - floor(u);
+  var sum = vec4f(0.);
+  var m_lo = vec4f(0.);
+  var m_hi = vec4f(0.);
+  var mass = 0.;
+  for (var c = 0; c < 4; c++) {
+    let off = vec2<i32>(c & 1, c >> 1);
+    let j = clamp(j0 + off, vec2<i32>(0), dims - 1);
+    let wv = select(1. - fr, fr, off == vec2<i32>(1));
+    let w = wv.x * wv.y;
+    let tt = textureLoad(t_dv_t, j, 0);
+    sum += w * tt;
+    let wt = w * tt.x;
+    mass += wt;
+    m_lo += wt * textureLoad(t_dv_a, j, 0);
+    m_hi += wt * textureLoad(t_dv_b, j, 0);
+  }
+  // Depths: start, q1..q6, end. Segment k runs from depth k-1 to depth k.
+  let d_lo = m_lo / max(mass, 1e-20);
+  var d_hi = m_hi / max(mass, 1e-20);
+  let seg = sum.x / 7.;
+  dv_amount_lo = vec4f(seg, seg, seg, seg);
+  dv_amount_hi = vec4f(seg, seg, seg, 0.);
+  let e_lo = vec4f(d_lo.y, d_lo.z, d_lo.w, d_hi.x);
+  let e_hi = vec4f(d_hi.y, d_hi.z, d_hi.w, d_hi.w + 1.);
+  dv_start_lo = d_lo;
+  dv_start_hi = vec4f(d_hi.x, d_hi.y, d_hi.z, d_hi.w);
+  dv_inv_lo = 1. / max(e_lo - dv_start_lo, vec4f(1e-7));
+  dv_inv_hi = 1. / max(e_hi - dv_start_hi, vec4f(1e-7));
+  return sum;
+}
+
+fn dv_tau(t: f32) -> f32 {
+  let lo = clamp((t - dv_start_lo) * dv_inv_lo, vec4f(0.), vec4f(1.));
+  let hi = clamp((t - dv_start_hi) * dv_inv_hi, vec4f(0.), vec4f(1.));
+  return dot(dv_amount_lo, lo) + dot(dv_amount_hi, hi);
+}
+
+// Dust transmittance at axial offset t (depth minus obs.screen_cfg.z); `spread` averages over +-1 sigma
+// of a thick emitter, so a cloud mixed with dust is not screened as a sheet.
+fn dv_trans(t: f32, spread: f32) -> vec3f {
+  if (!dv_on) { return vec3f(1.); }
+  let k = obs.k_ext_flags.xyz;
+  if (spread <= 0.) { return exp(-k * dv_tau(t)); }
+  return 0.5 * (exp(-k * dv_tau(t - spread)) + exp(-k * dv_tau(t + spread)));
+}
 
 // Evaluate the integrated star, never the brightness of a single tap.
 // Use the preceding metered shutter/aperture (ISO is a display gain).
@@ -329,7 +400,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     let strength = smoothstep(0.,12.,o_ray_const.z) * face * mix(.64,1.,smoothstep(.10,.36,r2));
     diffuse = mix(1., a * b, strength);
   }
-/*endgas*/  let split_stars = present_mode == 1u && debug_mode == 0u;
+/*endgas*/  dv_on = is_full_scene && inside;
+  var dv_pixel = vec4f(0.);
+  if (dv_on) { dv_pixel = dv_setup(px, py); }
+  let split_stars = present_mode == 1u && debug_mode == 0u;
   var unresolved_rgb = vec3f(0);
   var crowded_rgb = vec3f(0);
   var accum_rgb = vec3<f32>(0.0);
@@ -467,7 +541,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
                 env_s = max(px_frac_x * px_frac_y, 0.0);
               }
-              let star = trans_rgb * fq_s.xyz;
+              let star = trans_rgb * dv_trans(bitcast<f32>(sh_kd_seed_idx[k].y), 0.) * fq_s.xyz;
               let deposit = star * env_s;
               if (split_stars && env_s > 0.) {
                 let share = resolved_share(star, accum_rgb + unresolved_rgb, crowded_rgb);
@@ -594,7 +668,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // second point field modulating the entire column.
                 light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
               }
-              accum_rgb += trans_rgb * light;
+              accum_rgb += trans_rgb * dv_trans(axial_offset, inverseSqrt(dt_norm2)) * light;
             }
             continue;
           }
@@ -911,12 +985,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   }
                 }
               }
-              accum_rgb = accum_rgb + trans_rgb * (cloud_emit_rgb * phi + inscatter_rgb);
+              accum_rgb = accum_rgb + trans_rgb * dv_trans(axial_offset, inverseSqrt(dt_norm2)) * (cloud_emit_rgb * phi + inscatter_rgb);
 /*gas*/              trans_rgb = attenuate(&physical_rgb, tr_step, present_mode == 1u);
 /*endgas*//*legacy:              trans_rgb = trans_rgb * tr_step;
 */              accum_tau_v = accum_tau_v + dtau_v;
             } else {
-              accum_rgb = accum_rgb + trans_rgb * cloud_emit_rgb;
+              accum_rgb = accum_rgb + trans_rgb * dv_trans(axial_offset, inverseSqrt(dt_norm2)) * cloud_emit_rgb;
             }
             continue;
           }
@@ -1008,12 +1082,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           if (tau_v > 1e-5) {
             let tau_rgb = tau_v * k_ext;
             let phi = self_atten_phi(tau_rgb);
-            accum_rgb = accum_rgb + trans_rgb * emit_rgb * phi;
+            accum_rgb = accum_rgb + trans_rgb * dv_trans(axial_offset, inverseSqrt(dt_norm2)) * emit_rgb * phi;
 /*gas*/            trans_rgb = attenuate(&physical_rgb, exp(-min(tau_rgb, vec3<f32>(30.0))), present_mode == 1u);
 /*endgas*//*legacy:            trans_rgb = trans_rgb * exp(-min(tau_rgb, vec3<f32>(30.0)));
 */            accum_tau_v = accum_tau_v + tau_v;
           } else {
-            accum_rgb = accum_rgb + trans_rgb * emit_rgb;
+            accum_rgb = accum_rgb + trans_rgb * dv_trans(axial_offset, inverseSqrt(dt_norm2)) * emit_rgb;
           }
         }
       }
@@ -1022,6 +1096,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     base = base + CHUNK_SIZE;
   }
 
+  if (dv_on) {
+    // The dust emission is attenuated by the dust in front only.
+    accum_rgb += dv_pixel.yzw;
+    accum_tau_v += dv_pixel.x;
+    trans_rgb *= exp(-k_ext * dv_pixel.x);
+  }
   if (inside) {
     let pix_idx = py * w_u + px;
     if (split_stars) {
