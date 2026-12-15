@@ -131,7 +131,7 @@ fn split_resolved(light: vec3f, t: f32, sigma: f32, near: f32, pc: f32, trans: v
   }
   let nearest = max(t + nodes.x * sigma, near) * pc;
   // The brightest diffuse star at the nearest node is below the cut.
-  let faint = 5. * log(max(nearest, 1e-3) / 10.) / log(10.) + extinction + STAR_LF_TOP > cut;
+  let faint = 5. * log(max(nearest, 1e-3) / 10.) / log(10.) + extinction + STAR_LF_TOP > cut + .25;
   if (faint && !sun_ray) { return light; }
   var resolved = 0.0;
   var removed = 0.0;
@@ -140,7 +140,11 @@ fn split_resolved(light: vec3f, t: f32, sigma: f32, near: f32, pc: f32, trans: v
     let w = weights[i];
     let d = max(max(node, near) * pc, 1e-3);
     let modulus = 5. * log(d / 10.) / log(10.);
-    let q = star_light_brighter(cut - modulus - extinction);
+    // Resolved share with a soft hand-off: a triangular weight over the
+    // 0.5 mag band centred on the cut, so the split moves smoothly with the
+    // exposure and the camera and the two parts always sum to the input.
+    let c = cut - modulus - extinction;
+    let q = .25 * (star_light_brighter(c - .25) + 2. * star_light_brighter(c) + star_light_brighter(c + .25));
     let own_mag = select(-99., star_owned_mag(eye + dir * (d / star_hdr(1u))), sun_ray);
     let own = star_light_brighter(own_mag);
     resolved += w * max(q - own, 0.);

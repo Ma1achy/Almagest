@@ -896,7 +896,7 @@ export function generateBaseStars(
   catalogue.forEach((star, i) => {
     writer.emit({
       x: star.x, y: star.y, z: star.z, sx: .0005, sy: .0005, sz: .0005, qx: 0, qy: 0, qz: 0, qw: 1,
-      lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: 0, microDetail: 0, dustOrNeb: 0,
+      lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: 0, microDetail: star.depth, dustOrNeb: 0,
       clsId: +(star.age < 7.5), component: SplatComponent.DISC, archetype: SplatArchetype.POINT_STAR,
       provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD, seedId: 400000 + i,
     });

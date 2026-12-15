@@ -199,6 +199,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
+  // A catalogue star redder than the reddest population (K-M giants) carries
+  // its excess colour as an intrinsic optical depth in the micro-detail
+  // score, applied with the extinction curve and pivoted on the middle
+  // band, whose luminosity the splat holds (scene/solar-neighbourhood.ts).
+  if (archetype == ARCHETYPE_POINT_STAR && micro_detail > 0.) {
+    emitted *= exp(-micro_detail * (obs.k_ext_flags.xyz - obs.k_ext_flags.y));
+  }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
   if (max_flux_raw <= select(1e-11, 0., is_star_like) && tau_v0 <= 1e-5) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);

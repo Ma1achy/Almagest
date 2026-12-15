@@ -21,6 +21,7 @@
  */
 import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from './hipparcos-data';
 import { SUN_POSITION } from '../milky-way';
+import { attenuationKLambda } from '../spectra';
 
 /** Faintest catalogue star, V, as seen from the Sun. */
 export const CATALOGUE_V = 6.5;
@@ -69,7 +70,18 @@ export function ageForColour(gr: number) {
   return t[t.length - 1]![1];
 }
 
-export interface CatalogueStar { x: number; y: number; z: number; lum1e6LsunR: number; age: number }
+/** Reddest population colour (g - r) the lookup reaches, at log Z = 0.25. */
+export const POPULATION_REDDEST = .87;
+/** Intrinsic optical depth (V) that reddens the reddest population to g - r:
+ * cool giants and supergiants (K-M, g - r to ~1.7) are redder than any
+ * population, so the excess is carried with the extinction curve
+ * (tile-cull-count.wgsl), pivoted on r. SDSS g and r at 0.4686 and 0.6166 um. */
+export function colourDepth(gr: number) {
+  const excess = Math.max(gr - POPULATION_REDDEST, 0);
+  return excess / (1.0857 * (attenuationKLambda(.4686) - attenuationKLambda(.6166)));
+}
+
+export interface CatalogueStar { x: number; y: number; z: number; lum1e6LsunR: number; age: number; gr: number; depth: number }
 
 let decoded: Float32Array | undefined;
 /** The catalogue stars in scene units, most luminous first. */
@@ -87,6 +99,8 @@ export function catalogueStars(kpcPerUnit: number): CatalogueStar[] {
       z: SUN_POSITION[2] + decoded![o + 2]! * unit,
       lum1e6LsunR: 10 ** (-.4 * (decoded![o + 3]! - M_R_SUN)) * 1e-6,
       age: ageForColour(decoded![o + 4]!),
+      gr: decoded![o + 4]!,
+      depth: colourDepth(decoded![o + 4]!),
     };
   });
 }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CATALOGUE_V, ageForColour, catalogueStars, meanExtinctionV, ownedByCatalogue,
+  CATALOGUE_V, POPULATION_REDDEST, ageForColour, catalogueStars, meanExtinctionV, ownedByCatalogue,
 } from '../../src/photometric/scene/solar-neighbourhood';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../src/photometric/milky-way';
+import { attenuationKLambda } from '../../src/photometric/spectra';
 
 const kpc = MILKY_WAY_KPC_PER_UNIT;
 const apparent = (s: { x: number; y: number; z: number; lum1e6LsunR: number }) => {
@@ -48,5 +49,31 @@ describe('solar-neighbourhood catalogue', () => {
       expect(age).toBeGreaterThanOrEqual(last);
       last = age;
     }
+  });
+});
+
+describe('catalogue colours', () => {
+  const stars = catalogueStars(kpc);
+  const toward = (l: number, b: number) => {
+    const r = Math.PI / 180, d = [-Math.cos(b * r) * Math.cos(l * r), Math.cos(b * r) * Math.sin(l * r), Math.sin(b * r)];
+    return stars.reduce((best, s) => {
+      const v = [s.x - SUN_POSITION[0], s.y - SUN_POSITION[1], s.z - SUN_POSITION[2]];
+      const c = (v[0]! * d[0]! + v[1]! * d[1]! + v[2]! * d[2]!) / Math.hypot(...v);
+      return c > best.c ? {c, s} : best;
+    }, {c: -2, s: stars[0]!}).s;
+  };
+  // Hipparcos B - V, Jester et al. 2005 g - r = 1.02 (B - V) - 0.22, de-reddened.
+  it.each([
+    ['Antares', 351.95, 15.06, 1.83],
+    ['Betelgeuse', 199.79, -8.96, 1.85],
+    ['Aldebaran', 180.97, -20.25, 1.54],
+    ['Arcturus', 15.18, 69.11, 1.23],
+  ] as const)('%s renders at its catalogue colour', (_, l, b, bv) => {
+    const s = toward(l, b);
+    expect(s.gr).toBeCloseTo(1.02 * bv - .22, 0);
+    expect(s.gr).toBeGreaterThan(1);
+    // Rendered g - r: the reddest population plus the intrinsic depth.
+    const rendered = Math.min(s.gr, POPULATION_REDDEST) + 1.0857 * s.depth * (attenuationKLambda(.4686) - attenuationKLambda(.6166));
+    expect(rendered).toBeCloseTo(s.gr, 3);
   });
 });
