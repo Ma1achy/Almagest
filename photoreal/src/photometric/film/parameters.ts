@@ -196,7 +196,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Support-return lobes: [weight, outer radius / critical radius,
   // inner/outer, directional memory]. Fitted to lamp profiles; a stock
   // may override them with measured halation data.
-  const lobes = stock.halation?.lobes ?? (stock.id === 'cinestill' ? ringLobes : defaultLobes);
+  const lobes = stock.halation?.lobes ?? (stock.halation?.emulsion ? ringLobes : defaultLobes);
   lobes.forEach((lobe,i)=>put(1008+i,...lobe));
   put(1013,stock.halation?.plate ?? .04, lobes === ringLobes ? .3 : 0);
   // e' = (I+M)^-1 (e + M back): a uniform field (back = e) is unchanged

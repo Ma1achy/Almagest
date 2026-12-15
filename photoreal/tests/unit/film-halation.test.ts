@@ -60,7 +60,7 @@ it('puts the halo energy where the measured fringe is', () => {
   expect(far).toBeLessThan(.05);
 });
 
-const supports = ['cinestill'] as FilmId[];
+const supports = ['cinestill','phoenix_200','phoenix_ii_200','switch_azure','harman_red','hie'] as FilmId[];
 
 it.each(supports)('scales the ring and exponential skirt with the support on %s', id => {
   const cfg = filmParameters({...frame,id},64,64);
