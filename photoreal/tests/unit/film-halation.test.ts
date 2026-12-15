@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {filmDevice,library,type FilmId,type Medium} from '../../src/photometric/film/device';
-import {bands,reflectance,support,transport} from '../../src/photometric/film/halation-mc';
+import {bands,gate,edgeSlope,coating,reflectance,support,transport} from '../../src/photometric/film/halation-mc';
 import {projectKernels,stencils} from '../../src/photometric/film/halation';
 
 const stock=filmDevice('cinestill').stock;
@@ -31,7 +31,10 @@ it('finds the critical knee from photon paths independently of the geometric pre
   const red=out[0]![3]!;
   const irradiance=red.map((v,i)=>i>80 ? v/i : 0);
   const peak=2*irradiance.indexOf(Math.max(...irradiance));
-  const half=2*irradiance.findIndex(v=>v>.5*Math.max(...irradiance));
+  // Find the rising edge of the off-axis maximum. The plate now
+  // contributes a second, subcritical profile above half height.
+  const half=2*irradiance.findIndex((v,i)=>i>100 && v>.5*Math.max(...irradiance));
+  expect(red.slice(40,90).every(v=>v>0)).toBe(true);
   console.log({peak,half,returned:sum(red),compileMs:performance.now()-start});
   expect(half).toBeCloseTo(233,-1);
   expect(Math.abs(peak-233)).toBeLessThan(25);
@@ -43,7 +46,8 @@ it('projects distinct line spectra before they collapse into the same record',()
   expect(flat[4]).toBe(0);
   expect(flat[5]).toBe(0);
   expect(flat[6]).toBeGreaterThan(0);
-  expect(sum(out[0]![3]!)/flat[0]!).not.toBeCloseTo(sum(out[0]![7]!)/flat[1]!,2);
+  const a=sum(out[0]![3]!)/flat[0]!, b=sum(out[0]![7]!)/flat[1]!;
+  expect(a/b).toBeGreaterThan(1.3);
 });
 
 it('carries a fractional-wavelength H-alpha component with zero net change on flats',()=>{
@@ -79,5 +83,23 @@ it('covers each support, suppressing backed film and bypassing instant stocks',(
       const returned=sum(records[3]!);
       if (support(s).od>=1) expect(returned).toBeLessThan(.01);
     }
+  }
+});
+
+it('reverses exposure order and traces the plate and pupil separately',()=>{
+  const trace=(slope:number,plate:number)=>transport(stock,635,2,10000,coating,slope,{...gate,plate});
+  const centre=trace(0,gate.plate);
+  const [fast,,slow]=centre.layers;
+  expect(sum(fast!.direct[0]!)).toBeGreaterThan(sum(slow!.direct[0]!));
+  expect(sum(fast!.returned[0]!)).toBeLessThan(sum(slow!.returned[0]!));
+  expect(sum(centre.returned[0]!)).toBeGreaterThan(sum(trace(0,0).returned[0]!));
+  expect(sum(centre.returned[0]!.slice(0,30))).toBeGreaterThan(
+    sum(trace(edgeSlope,gate.plate).returned[0]!.slice(0,30)));
+});
+it('preserves reference dose at each speed and field endpoint',()=>{
+  for (let speed=0;speed<3;speed++) {
+    const {out}=projectKernels(stock,undefined,undefined,speed);
+    expect(out.length).toBe(4);
+    for(const rows of out) for(const c of [0,5,10]) expect(sum(rows[c]!)).toBeCloseTo(1,6);
   }
 });

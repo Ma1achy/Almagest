@@ -12,6 +12,7 @@ struct Level {
   fineSize: vec2i,
   fineStride: i32,
   last: i32,
+  field: vec4f,
 }
 @group(0) @binding(0) var<uniform> grid: Level;
 @group(0) @binding(1) var<storage,read> inputField: array<vec4f>;
@@ -48,11 +49,20 @@ fn convolve(@builtin(global_invocation_id) gid:vec3u) {
   let p=vec2i(gid.xy);
   if(any(p>=grid.size)) { return; }
   let f=clamp((1./meter.x-1./11.)/(1./1.8-1./11.),0.,1.);
+  let displacement=(vec2f(p)+.5-.5*grid.field.yz)*grid.field.x;
+  let fraction=min(1.,dot(displacement,displacement));
+  let stepSize=select(1,2,grid.field.x>0.);
   var sum=vec4f(0);
   for(var i=0;i<grid.count;i++) {
-    let d=vec2i(kernel[i].offset.xy);
+    let j=i*stepSize;
+    let d=vec2i(kernel[j].offset.xy);
     let value=four(p,d)+four(p,d.yx);
-    sum+=mix(kernel[i].stopped*value,kernel[i].wide*value,f);
+    var response=mix(kernel[j].stopped*value,kernel[j].wide*value,f);
+    if(stepSize==2) {
+      let edge=mix(kernel[j+1].stopped*value,kernel[j+1].wide*value,f);
+      response=mix(response,edge,fraction);
+    }
+    sum+=response;
   }
   if(grid.last==0) {
     let q=p/2;

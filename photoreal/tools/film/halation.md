@@ -6,8 +6,12 @@ are stock IDs. The checked-in tables keep path tracing off the interactive
 thread. Each JSON stores the physical inputs, number of photons per cell,
 wavelengths, and two arrays for f/1.8 and f/11. Each cell holds direct then
 returned records in sensitivity order. The generator checks the energy
-balance before packing. A base64 string contains little-endian pairs of
-uint16 sample index and log mass. Code zero denotes zero mass.
+balance before packing. Each base64 string stores little-endian uint16 words. The high nibble
+counts skipped bins, the other 12 bits encode the change in log mass
+biased by 2048. A high nibble of 15 means the low bits are an absolute
+index followed by an absolute mass word. Zero mass has code zero.
+The decoder starts at index −1 with mass code zero. The conversion of
+the previous tables preserved all 989,041 knots exactly.
 
 ## Stack assumptions
 
@@ -28,8 +32,7 @@ uint16 sample index and log mass. Code zero denotes zero mass.
   US5747232A gives a carbon backing example at 1.2. A generic absorber
   of 1.0 is the midpoint of the 0.5–1.5 proxy range in US4770984A.
   Neither patent specifies the corresponding production stocks. Rem-jet
-  is modelled as an effective absorber crossed twice. The model does
-  not simulate a particular pressure plate.
+  is modelled as an effective absorber crossed twice. Only the 800T model below includes a pressure plate.
 * The order follows Fujifilm 200 §13. US6589721B1 p. 5 describes
   15–18 µm colour coatings. Split B, filter, G, R in the ratio 5:1:5:6.
   Mono uses one record, including the 7.5 µm Rollei Infrared coating.
@@ -39,6 +42,53 @@ uint16 sample index and log mass. Code zero denotes zero mass.
   of 0.8, 1 and 0.25 for B, G and R and 0.6 for mono. The yellow filter
   has peak OD 0.7 (US5719014 test coating) with an assumed Gaussian
   spectrum centred on 450 nm, standard deviation 42 nm.
+
+## 800T coating and gate
+
+For 800T, use the denser [Kodak 5219 technical data, March 2022, p. 4](https://www.kodak.com/content/products-brochures/motion-picture/KODAK-VISION3-5219-7219-technical-information.pdf)
+transcription already in the catalogue. Weight the 24 transport bands
+with 1 nm quadrature for explicit sources. The main renderer retains
+its original flat-field calibration.
+Both show weak red response from 510 nm. Neither gives unexposed
+absorption coefficients. Relative speed is a proxy for the spectral
+shape of absorption and includes some filtering by the upper layers.
+
+These are modelling assumptions specific to this clear-base proxy.
+
+* Split each record into three grain populations, coarsest nearest the
+  lens. From front to back the thicknesses are 4.5 µm blue, 1 µm yellow,
+  4.5 µm green, 1 µm clear interlayer and 6 µm red. Use equal peak OD
+  of one per record, divided equally between its populations.
+* Use radii 0.55, 0.32 and 0.18 µm. With size parameter x = 2πnr/λ,
+  approximate the scattering rate by 0.12/(1+(3/x)⁴) per µm and HG
+  anisotropy by x/(1+x). The passive layers use 0.012 per µm and g =
+  0.72. These approximate a forward-scattering population, without
+  solving for tabular grain shapes or their individual speeds.
+* Keep the 127 µm support. Assume single-pass bulk OD 0.005 and
+  scattering optical depth 0.003 with isotropic volume scatter. Rays
+  escaping through the rear surface cross a 25 µm air gap to a dark
+  pressure plate. Assume 4% reflection, one quarter specular and the
+  remainder Lambertian. Sample repeated Fresnel reflections in the gap.
+  This supplies return inside the critical angle without modifying the
+  radial histogram after tracing. No gate parameters were measured on
+  the cameras that produced the scans.
+
+Trace on axis and at chief slope 0.45. The shader interpolates the
+azimuthal mean in squared image height. A radial kernel cannot reproduce
+a displaced asymmetric reflection. Each angle has both apertures, each
+band holds direct RGB then returned RGB for fast, mid and slow in turn.
+Run the generator again with `--reference` after regenerating cinestill
+to cache the 3200 K projection. This avoids expanding the full spectral
+table on ordinary frames.
+
+FilmPass convolves the three speed populations separately. Two soft
+transitions at thirds of the record density range split the slope of
+the H&D curve among them. These estimated curves sum back to the measured
+characteristic at equal dose. The fast plane supplies DIR and the red
+return diagnostic. The adjacency term estimates a local inhibitor gradient
+from four neighbours over 20 µm with a 4% gain weighted by return fraction.
+Grain is sampled once after combining density. These values and the
+sub-layer geometry are hypotheses, not published 5219 measurements.
 
 ## From photons to pixels
 
@@ -79,10 +129,12 @@ is the library's synthetic AlInGaP spectrum. No CSVs are redistributed.
 
 ```sh
 zsh "$LAB/tmp/gpulock.sh" node tools/film/bench.mjs "$OUT" \
-  --stocks cinestill --sources --no-charts --spd "$D/research/spd" \
+  --stocks cinestill --stops -12,-9,-6,-3,0,3,6 --sources --no-charts --spd "$D/research/spd" \
   --scenes sodium_hps,traffic_red,traffic_green,bulb_tungsten,fluorescent,led_street_cool,led_street_warm,moon,neon_other,window_warm,tail_light,tail_light_filament,sodium_lps,traffic_amber,neon_red
 python3 tools/film/fit-halation.py "$D/m800/real_q.json" "$OUT"
 ```
+
+The source sweep now uses common EV steps with no class offsets, f/2 at night, and a scalable lunar disc. Use `--timing` for device-ready setup plus first completed frame.
 
 The score matches the original match.py selection by log clipped radius
 and L* at 0.1 mm. For each type, average absolute error in median red
@@ -92,7 +144,7 @@ chroma at each measured distance, weighted by crop count. Missing positive
 excess has no defined hue. This avoids giving a near-neutral crop the
 same hue penalty as a saturated red signal.
 
-## Coating selection
+## Previous coating selection for the common prior
 
 The three candidates below were compared with the previous lens-wing
 approximation held fixed, before replacing the optical discs with the

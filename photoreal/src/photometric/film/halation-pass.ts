@@ -1,3 +1,4 @@
+import {edgeSlope} from './halation-mc';
 import code from '../../shaders/photometric/halation.wgsl?raw';
 import {stencils,type Spectrum} from './halation';
 import type {Medium} from './device';
@@ -46,10 +47,11 @@ export class HalationPass {
     this.key='';
   }
 
-  configure(stock:Medium,params:Float32Array,field:GPUBuffer,result:GPUBuffer,sources?:Spectrum[],lineNm?:number) {
-    const key=stock.id+':'+params[2]+':'+lineNm+':'+JSON.stringify(sources);
+  configure(stock:Medium,params:Float32Array,field:GPUBuffer,result:GPUBuffer,sources?:Spectrum[],lineNm?:number,speed=0) {
+    const key=stock.id+':'+params[6]+':'+params[2]+':'+lineNm+':'+JSON.stringify(sources);
     if (key!==this.key) {
-      const {flat,levels}=stencils(stock,params[2]!,sources,lineNm);
+      const fieldDependent=stock.id==='cinestill';
+      const {flat,levels}=stencils(stock,params[2]!,sources,lineNm,speed,fieldDependent);
       this.flat=flat;
       const buffer=(size:number,usage:number=GPUBufferUsage.STORAGE)=>this.device.createBuffer({
         size,usage:usage|GPUBufferUsage.COPY_DST});
@@ -57,11 +59,13 @@ export class HalationPass {
       this.destroy();
       levels.forEach((values,i)=>{
         const stride=i ? width : Math.ceil(width/16)*16;
-        const info=buffer(32,GPUBufferUsage.UNIFORM);
+        const info=buffer(48,GPUBufferUsage.UNIFORM);
         const taps=buffer(Math.max(144,values.byteLength));
         const prev=this.levels[i-1];
-        this.device.queue.writeBuffer(info,0,new Int32Array([width,height,stride,values.length/36,
+        this.device.queue.writeBuffer(info,0,new Int32Array([width,height,stride,values.length/(fieldDependent ? 72 : 36),
           prev?.width??0,prev?.height??0,prev?.stride??0,+(i===levels.length-1)]));
+        const scale=fieldDependent ? params[2]!*2**i/(edgeSlope*params[6]!) : 0;
+        this.device.queue.writeBuffer(info,32,new Float32Array([scale,params[0]!/2**i,params[1]!/2**i,0]));
         if (values.length) this.device.queue.writeBuffer(taps,0,values);
         this.levels.push({width,height,stride,info,taps,
           field:i ? buffer(width*height*16) : field,result:i ? buffer(width*height*16) : result});

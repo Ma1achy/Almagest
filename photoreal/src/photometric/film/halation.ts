@@ -1,5 +1,6 @@
+import referencePSF from '../../../data/halation-reference.json';
 import {layerBasis,type Medium} from './device';
-import {bins} from './halation-mc';
+import {bins,vision} from './halation-mc';
 
 type Cache = {bands:number[];data:string[][][]};
 const tables=import.meta.glob<Cache>('../../../data/halation/*.json',{eager:true,import:'default'});
@@ -11,9 +12,11 @@ function unpack(encoded:string) {
   const a=new Float64Array(bins);
   const bytes=atob(encoded);
   const word=(i:number)=>bytes.charCodeAt(i)+256*bytes.charCodeAt(i+1);
-  let last=0;
-  for(let i=0;i<bytes.length;i+=4) {
-    const j=word(i), v=word(i+2);
+  let last=-1, v=0;
+  for(let i=0;i<bytes.length;i+=2) {
+    const w=word(i), gap=w>>12;
+    const j=gap===15 ? w&4095 : last+1+gap;
+    v=gap===15 ? word(i+=2) : v+(w&4095)-2048;
     a[j]=v ? Math.exp((v-65535)/1024) : 0;
     for(let k=last+1;k<j;k++) a[k]=a[last]!+(a[j]!-a[last]!)*(k-last)/(j-last);
     last=j;
@@ -27,7 +30,7 @@ function unpack(encoded:string) {
 // Condition each MC path distribution on absorption in that record, then
 // restore the measured absolute sensitivity at 1 nm before integrating.
 export interface Spectrum {nm:number[]; fnu:number[]}
-export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number) {
+export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,speed=0) {
   if (sources && (sources.length>3 || sources.some(s=>s.nm.length!==s.fnu.length))) {
     throw Error('Invalid spectral basis');
   }
@@ -51,8 +54,9 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number) 
     const grid=source.nm.map(n=>n/1000);
     for(let c=0;c<3;c++) {
       if (!sources && j!==c) continue;
-      const record=c%count;
-      const {weights}=layerBasis(stock,c,grid,0);
+      const record=c%count+speed*count*2;
+      const medium=stock.id==='cinestill' ? {...stock,logSensitivity:vision} : stock;
+      const {weights}=layerBasis(medium,c,grid,0);
       const valid=table.bands.map((_,i)=>i).filter(i=>table.data[0]![i]![record]);
       if (!valid.length) throw Error('No MC samples for '+stock.id+' layer '+c);
       const band=new Float64Array(table.bands.length);
@@ -89,7 +93,7 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number) 
   // continuum PSF by the line PSF without changing its integrated energy.
   if (lineNm && !sources) {
     const line={nm,fnu:nm.map(n=>Math.max(0,1-Math.abs(n-lineNm)))};
-    const response=projectKernels(stock,[line]);
+    const response=projectKernels(stock,[line],undefined,speed);
     if (response.flat[0]!>0) out.forEach((cols,f)=>{
       for(const c of [0,3]) for(let k=0;k<bins;k++) {
         cols[12+c]![k]=response.out[f]![c]![k]!/response.flat[0]!-cols[c]![k]!;
@@ -102,10 +106,11 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number) 
 // Integrate each radial mass against separable linear pixel tents on a
 // dyadic grid. A continuous crossfade transfers the far field to coarser
 // grids. Store one octant, sharing weights under all eight symmetries.
-function quadrature(pitch:number) {
+function quadrature(pitch:number,layered:boolean) {
   const levels=new Array<Map<number,number[]>>();
-  const radius=(level:number)=>level===0 ? 6 : level===1 ? 14 : 20;
-  const steps=48;
+  const radius=(level:number)=>layered ? (level===0 ? 3 : level===1 ? 6 : 12) :
+    level===0 ? 6 : level===1 ? 14 : 20;
+  const steps=layered ? 16 : 48;
   const cs=Array.from({length:steps},(_,i)=>Math.cos((i+.5)*Math.PI/(4*steps)));
   const sn=cs.map(v=>Math.sqrt(1-v*v));
   // Accumulate azimuth weights once per radius before applying spectral columns.
@@ -139,7 +144,7 @@ function quadrature(pitch:number) {
     if (t<1) deposit(l,r,k,1-t);
     if (t>0) deposit(l+1,r/2,k,t);
   }
-  return {pitch,levels};
+  return {pitch,levels,layered};
 }
 
 // King (1971, PASP 83, 199) optical glare. Preserve the existing 2%
@@ -152,27 +157,52 @@ const glare=(()=>{
   return Float64Array.from({length:bins},(_,i)=>norm*(cumulative(2*i+1)-cumulative(Math.max(0,2*i-1))));
 })();
 
+// Decoding a reference frame requires only four radial rows per
+// aperture and field point. Restore unit DC after log quantisation.
+function continuum(speed:number) {
+  const flat=new Float32Array(12);
+  const out=referencePSF[speed]!.map(aperture=>{
+    const columns=Array<Float64Array>(16).fill(empty);
+    aperture.forEach((encoded,c)=>{
+      const a=unpack(encoded);
+      if(c<3) {
+        flat[c*5]=1;
+        const gain=1/a.reduce((s,v)=>s+v,0);
+        for(let k=0;k<bins;k++) a[k]!*=gain;
+      }
+      columns[c===3 ? 3 : 5*c]=a;
+    });
+    return columns;
+  });
+  return {out,flat};
+}
+
 // Geometry depends on the sampling pitch alone. Keep one grid for stock
 // changes, and the last few projected stencils for repeated A/B switches.
 let geometry:ReturnType<typeof quadrature>|undefined;
 const recent=new Map<string,{flat:Float32Array<ArrayBuffer>;levels:Float32Array<ArrayBuffer>[]}>();
-export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:number) {
-  const key=stock.id+':'+pitch+':'+lineNm;
+export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:number,speed=0,field=false) {
+  const key=stock.id+':'+pitch+':'+lineNm+':'+speed+':'+field;
   const cached=!sources && recent.get(key);
   if (cached) return cached;
-  const {out,flat}=projectKernels(stock,sources,lineNm);
-  if (geometry?.pitch!==pitch) geometry=quadrature(pitch);
+  const {out,flat}=stock.id==='cinestill' && !sources && !lineNm ?
+    continuum(speed) : projectKernels(stock,sources,lineNm,speed);
+  const layered=stock.id==='cinestill';
+  if (geometry?.pitch!==pitch || geometry.layered!==layered) geometry=quadrature(pitch,layered);
   // Split off the diffuse lens share at the measured flat response.
   // Ignore second-order scattering of this already diffuse 2%. Keep the
   // radiometry row independent so it measures the film alone.
   for(const aperture of out) for(let j=0;j<4;j++) for(let c=0;c<3;c++) {
     const row=aperture[4*j+c]!, gain=flat[4*c+j]!;
+    if (row===empty) continue;
     for(let k=0;k<bins;k++) row[k]=.98*row[k]!+gain*glare[k]!;
   }
-  const columns=out.flat();
+  // Keep field endpoints in adjacent blocks with identical offsets.
+  const columns=(field ? out : out.slice(0,2)).flat();
+  const blocks=columns.length/32;
   const active=columns.map((_,i)=>i).filter(i=>columns[i]!.some(v=>v!==0));
   const levels=geometry.levels.map(level=>{
-    const taps=new Float32Array(level.size*36);
+    const taps=new Float32Array(level.size*36*blocks);
     let p=0;
     for(const [offset,samples] of level) {
       let used=false;
@@ -180,13 +210,13 @@ export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:n
         const column=columns[i]!;
         let value=0;
         for(let j=0;j<samples.length;j+=2) value+=samples[j+1]!*column[samples[j]!]!;
-        taps[p+4+i]=value;
+        taps[p+4+i+4*Math.floor(i/32)]=value;
         used ||= value!==0;
       }
       if (!used) continue;
       taps[p]=offset>>5;
       taps[p+1]=offset%32;
-      p+=36;
+      p+=36*blocks;
     }
     return taps.slice(0,p);
   });

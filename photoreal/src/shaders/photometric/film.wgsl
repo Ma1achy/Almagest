@@ -8,6 +8,9 @@
 
 @group(0) @binding(5) var<storage,read> grains: array<vec2f>;
 
+@group(0) @binding(6) var<storage,read> middle: array<vec4f>;
+@group(0) @binding(7) var<storage,read> slow: array<vec4f>;
+
 fn size() -> vec2i { return vec2i(cfg[0].xy); }
 fn idx(p: vec2i) -> i32 {
   let q = clamp(p,vec2i(0),size()-1);
@@ -360,7 +363,17 @@ fn doseIndex(e: vec3f, failure: vec3f, stops: f32) -> vec3f {
   let index = clamp((logH*0.30103+5.)*32.,vec3f(0),vec3f(256));
   return select(index,vec3f(0),min(e,failure)<=vec3f(0));
 }
-fn develop(x: vec3f,p: vec2i) -> vec3f {
+// Partition the measured characteristic curve by developed density.
+// Two soft transitions hand off the slope from fast to mid to slow.
+// On a flat the transitions cancel, recovering the measured H&D exactly.
+fn shoulder(d:f32, threshold:f32) -> f32 {
+  return .1*log(1.+exp(10.*(d-threshold)));
+}
+fn characteristic(k:i32,x:f32) -> f32 {
+  let i=min(255,i32(x));
+  return mix(cfg[16+i][k],cfg[17+i][k],x-f32(i));
+}
+fn develop(x: vec3f, mid:vec3f, low:vec3f,p: vec2i) -> vec3f {
   var d = vec3f(0);
   let radius = i32(cfg[787].x);
   var noise = vec3f(0);
@@ -395,6 +408,14 @@ fn develop(x: vec3f,p: vec2i) -> vec3f {
     }
     let i = min(255,i32(xk));
     d[k] = mix(cfg[16+i][k],cfg[17+i][k],xk-f32(i));
+    if (cfg[1006].x>0.) {
+      let offset=xk-x[k];
+      let m=characteristic(k,clamp(mid[k]+offset,0.,256.));
+      let l=characteristic(k,clamp(low[k]+offset,0.,256.));
+      let t1=mix(cfg[16][k],cfg[272][k],1./3.);
+      let t2=mix(cfg[16][k],cfg[272][k],2./3.);
+      d[k]+=(shoulder(m,t1)-shoulder(d[k],t1))+(shoulder(l,t2)-shoulder(m,t2));
+    }
     let net = select(d[k]-cfg[11][k],d[k],cfg[10].x>0.0 || cfg[14].x>0.0);
     let a = clamp(net*64.0,0.0,127.999);
     let j = i32(a);
@@ -460,7 +481,28 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     effectiveEV = response.w;
   }
   let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f));
-  var density = develop(doseIndex(e,failure,stops),p);
+  var mid=vec3f(0);
+  var low=vec3f(0);
+  var high=doseIndex(e,failure,stops);
+  if(cfg[1006].x>0.) {
+    let j=idx(p);
+    // Share the small diffraction and ghost correction across depths.
+    let correction=e-src[j].rgb;
+    mid=doseIndex(middle[j].rgb+correction,failure,stops);
+    low=doseIndex(slow[j].rgb+correction,failure,stops);
+    // Local developer inhibition. Diffusion length and strength estimated.
+    // Restrict to the fraction of exposure due to the return.
+    let r=max(1,i32(round(20./pitch)));
+    let a=vec2i(r,0);
+    let neighbours=.25*(src[idx(p+a)].rgb+src[idx(p-a)].rgb+
+                         src[idx(p+a.yx)].rgb+src[idx(p-a.yx)].rgb);
+    let amount=min(1.,returnRed/max(e.r,1e-12))*.04*min(1.,20./pitch);
+    let shift=amount*(high-doseIndex(neighbours,failure,stops));
+    high=clamp(high+shift,vec3f(0),vec3f(256));
+    mid=clamp(mid+shift,vec3f(0),vec3f(256));
+    low=clamp(low+shift,vec3f(0),vec3f(256));
+  }
+  var density = develop(high,mid,low,p);
   if (cfg[10].x>0.0) {
     // A small spread gradient at the fluid trap changes local transfer.
     let edge = max(abs(um(p).x),abs(um(p).y));
