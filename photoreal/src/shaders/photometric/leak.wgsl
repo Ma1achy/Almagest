@@ -65,7 +65,8 @@ fn glyph(q: vec2f, digit: u32) -> f32 {
 
 // Relative stray-light geometry G(u,v), u,v in [-1,1] across the gate.
 fn geometry(u: f32, v: f32, family: i32, width: f32, pos: vec2f) -> f32 {
-  let side = select(-1.0,1.0,rnd(1u)<0.5);
+  // Body data may fix the leaking side (-1 print-left, +1 print-right).
+  let side = select(select(-1.0,1.0,rnd(1u)<0.5),sign(ip[4].y),ip[4].y!=0.0);
   let w = width*(0.6+0.8*rnd(2u));
   if (family==0) {
     // Door seal: band from the hinge or latch edge, a narrower stripe

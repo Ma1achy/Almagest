@@ -25,7 +25,7 @@ export function instantParameters(frame: FilmFrame) {
   const data = new Float32Array(4*24);
   const put = (i: number, ...v: number[]) => data.set(v, 4*i);
   const k = stock.instant;
-  const leak = body.leak as {family:string;strength:number;probability:number;idleS:number;kelvin:number;doseLuxS?:number;width?:number;baseSide?:number} | undefined;
+  const leak = body.leak as {family:string;strength:number;probability:number;idleS:number;kelvin:number;doseLuxS?:number;width?:number;baseSide?:number;side?:number} | undefined;
   const user = frame.leak ?? (leak ? 1 : 0);
   const family = frame.leakStyle ?? leak?.family ?? 'door_seal';
   const code = leakFamilies.indexOf(family as LeakFamily);
@@ -50,7 +50,7 @@ export function instantParameters(frame: FilmFrame) {
   const back = mono ? 0 : leak?.baseSide ?? (['door_seal','red_window','toy','advance','end_of_roll'].includes(family) ? .6 : 0);
   const colour = strength > 0 ? leakColour(frame.id, leak?.kelvin ?? 2900).map((w,c)=>w*(1-back+back*[1,.35,.06][c]!)) : [0,0,0];
   put(3, ...colour, leak?.doseLuxS ?? .02);
-  put(4, leak?.width ?? .15);
+  put(4, leak?.width ?? .15, leak && family === leak.family ? leak.side ?? 0 : 0);
   if (!k) return data;
   const m = k.crosstalk ?? [[1,0,0],[0,1,0],[0,0,1]];
   put(5, ...m[0]!, k.trap?.loss ?? 0);
