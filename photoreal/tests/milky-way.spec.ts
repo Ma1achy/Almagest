@@ -66,7 +66,8 @@ const LOCKED: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd
   '0,-90': {sb: 0.0374, bOverR: 0.6049, fwhmDeg: 39.77, logAvStd: 0.1265, darkFraction: 0.0, medianAv: 0.09178, halpha: 0.005021, counts: [0, 0, 0]},
 };
 // TODO(milky-way): tighten. Ratios are relative; A_V log scatter and dark
-// fraction are absolute; counts allow 10 per deg^2 plus half the lock.
+// fraction are absolute. The `counts` column is reported only: resolved
+// stars are checked against Gaia below (GAIA_G16).
 const TOLERANCE = {sb: .3, bOverR: .1, fwhmDeg: .25, logAvStd: .06, darkFraction: .08, medianAv: .25, halpha: .5};
 
 const box = (img: ArrayLike<number>, plane: number, half: number) => {
@@ -129,6 +130,93 @@ function starCounts(g: ArrayLike<number>, w: number, h: number, fovDeg: number) 
   }
   const area = fovDeg * fovDeg * w / h;
   return counts.map(c => c / area) as [number, number, number];
+}
+
+// Resolved stars. The (0,0) count lock (G 16-18: 396.7) counted local maxima
+// of glow between dust clumps, not stars, and was replaced (owner, 2026-12-15)
+// by Gaia-anchored checks. Counts are read at 0.25 deg on 384 x 256 (3.5"/px)
+// so G < 16 is not confusion limited even in Baade's window (0.06 per pixel).
+// A source counts only if it is PSF-shaped in the linear G image: its peak
+// pixel holds at least a fifth of the background-subtracted 3 x 3 flux, and
+// the 3 x 3 core at least 60% of the 5 x 5. Glow peaks, as wide as the
+// diffuse light, fail both.
+const COUNT_FOV = .25, CW = 384, CH = 256;
+// Gaia DR3 G < 16 per deg^2 (ESA archive, 0.2 deg cones; the 12 pointings are
+// tools/milky-way/refs counts.json, summed over G bins; Baade's window
+// (l, b) = (1.0, -3.9) fetched the same way, 2026-12-15).
+const GAIA_G16: Record<string, number> = {'0,0': 6008, '0,20': 1536, '0,-20': 2220, '0,90': 286,
+  '0,-90': 374, '90,0': 6788, '180,0': 2499, '1,-3.9': 59970};
+// Gaia Baade's window over (0,0), G < 16: 59970 / 6008 = 9.98.
+const BAADE = [1.0, -3.9] as const;
+const GAIA_G5: Record<string, number> = {'0,5': 10234, '0,-5': 31600};
+// Render over Gaia, G < 16, allowed within these factors. Off the plane the
+// stars depend on the population model only; in the plane also on the dust
+// (A_V ~ 5-30 at b = 0), which is calibrated separately.
+const COUNT_FACTOR = {offPlane: 4, plane: 8};
+// Measured at 8113dbdf+ (arch/mw-stars), model G < 16 per deg^2 [detected]:
+// (0,0) 10081 [4117], (0,20) 2568 [2229], (0,-20) 2504 [2293], (0,90) 119
+// [149], (0,-90) 158 [331], (90,0) 1616 [1280], (180,0) 859 [1163],
+// Baade 7798 [3093]. Detected includes the catalogue's bright tail. The
+// Baade/(0,0) ratio is 0.77 against Gaia's 9.98: the window is not clear of
+// dust in the render (dust model, calibrated separately), so that check fails
+// until it is. With the population's stars off the detector finds under 5%
+// of Gaia's G < 16 at (0,0) and (0,+-5), where the old lock counted glow;
+// the peaks it rejects as glow-shaped are 0-160 per deg^2 with stars on.
+
+function psfSources(g: ArrayLike<number>, w: number, h: number, fovDeg: number, limit: number) {
+  let stars = 0, glow = 0;
+  for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) {
+    const v = g[y * w + x]!;
+    let peak = true, core = 0, outer = 0;
+    const ring: number[] = [];
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      const u = g[(y + j) * w + x + i]!;
+      if (Math.abs(i) <= 1 && Math.abs(j) <= 1) { if ((i || j) && u >= v) peak = false; core += u; } else { ring.push(u); outer += u; }
+    }
+    if (!peak) continue;
+    ring.sort((a, b) => a - b);
+    const bg = ring[ring.length >> 1]!;
+    const flux = core - 9 * bg;
+    if (!(flux > 0) || 22.5 - 2.5 * Math.log10(flux) >= limit) continue;
+    if (v - bg >= flux / 5 && flux >= .6 * (flux + outer - 16 * bg)) stars++;
+    else glow++;
+  }
+  const area = fovDeg * fovDeg * w / h;
+  return {stars: stars / area, glow: glow / area};
+}
+
+// Model N(G < 16) per deg^2 from the renderer's resolved-star field: four
+// cumulative counts per pixel 3.5 mag apart ending at the isolated limit,
+// log-linear between them (renderer.readStarField).
+function modelCounts(field: {width: number; height: number; data: number[]}, fovDeg: number, g: number) {
+  let sum = 0;
+  const n = field.width * field.height;
+  for (let p = 0; p < n; p++) {
+    const d = field.data.slice(p * 9, p * 9 + 6);
+    const edges = [0, 1, 2, 3].map(j => d[4]! - 3.5 * (3 - j));
+    const counts = d.slice(0, 4).map(c => Math.max(c, 1e-30));
+    let value = counts[3]!;
+    if (g < edges[0]!) value = counts[0]! * Math.exp(Math.max(Math.log(counts[1]! / counts[0]!) / 3.5, 1.4) * (g - edges[0]!));
+    else for (let j = 0; j < 3; j++) if (g <= edges[j + 1]!) {
+      value = counts[j]! * (counts[j + 1]! / counts[j]!) ** ((g - edges[j]!) / 3.5); break;
+    }
+    sum += value > 1e-20 ? value : 0;
+  }
+  return sum / n / (fovDeg / field.height) ** 2;
+}
+
+async function resolvedCounts(page: Page, lDeg: number, bDeg: number, population = true) {
+  const {g, field} = await page.evaluate(async ({pose, CW, CH, population}) => {
+    const v = window.__galaxyViewer!;
+    v.setParams({enablePopulationStars: population});
+    v.setCamera(pose);
+    for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
+    const img = await v.renderSceneLinear({width: CW, height: CH, bandIds: ['gaia.g', 'gaia.g', 'gaia.g']});
+    const field = await window.__galaxyRenderer!.readStarField();
+    v.setParams({enablePopulationStars: true});
+    return {g: img.slice(0, CW * CH), field};
+  }, {pose: sunPose(lDeg, bDeg, COUNT_FOV), CW, CH, population});
+  return {...psfSources(g, CW, CH, COUNT_FOV, 16), model: field ? modelCounts(field, COUNT_FOV, 16) : 0};
 }
 
 async function measure(page: Page) {
@@ -202,7 +290,30 @@ test('Milky Way from the Sun against all-sky references', async ({page}) => {
       expect(Math.abs(row[key] as number - lock[key]), `${row.pointing} ${key}`).toBeLessThanOrEqual(TOLERANCE[key]);
     relative('sb'); relative('bOverR'); relative('fwhmDeg'); relative('medianAv'); relative('halpha');
     absolute('logAvStd'); absolute('darkFraction');
-    (row.counts as number[]).forEach((count, i) =>
-      expect(Math.abs(count - lock.counts[i]!), `${row.pointing} counts ${i}`).toBeLessThanOrEqual(10 + lock.counts[i]! / 2));
+  }
+  // Model G < 16 against Gaia, and Baade's window over (0,0) within x2 of
+  // Gaia's ratio. Detected PSF-shaped sources are confusion limited in the
+  // bulge (the drawn limit is seven sigma over all fainter stars), so the
+  // population's counts are read from its star field.
+  const counts: Record<string, {stars: number; glow: number; model: number}> = {};
+  for (const key of Object.keys(GAIA_G16)) {
+    const [l, b] = key.split(',').map(Number) as [number, number];
+    counts[key] = await resolvedCounts(page, l, b);
+  }
+  console.table(Object.entries(counts).map(([key, c]) => ({pointing: key, model: c.model, detected: c.stars, glow: c.glow, gaia: GAIA_G16[key]})));
+  for (const [key, c] of Object.entries(counts)) {
+    const factor = key.endsWith(',0') || key === BAADE.join(',') ? COUNT_FACTOR.plane : COUNT_FACTOR.offPlane;
+    expect.soft(Math.abs(Math.log(Math.max(c.model, 1e-3) / GAIA_G16[key]!)), `${key} G<16 counts`).toBeLessThanOrEqual(Math.log(factor));
+  }
+  const ratio = counts[BAADE.join(',')]!.model / Math.max(counts['0,0']!.model, 1e-3);
+  const gaiaRatio = GAIA_G16[BAADE.join(',')]! / GAIA_G16['0,0']!;
+  expect.soft(Math.abs(Math.log(ratio / gaiaRatio)), 'Baade window / (0,0) G<16').toBeLessThanOrEqual(Math.log(2));
+  // The detector rejects the diffuse glow: with the population's stars off,
+  // the pointings where the old lock counted 397-925 glow peaks per deg^2
+  // show almost no PSF-shaped G < 16 sources.
+  for (const key of ['0,0', '0,5', '0,-5']) {
+    const [l, b] = key.split(',').map(Number) as [number, number];
+    const glowOnly = await resolvedCounts(page, l, b, false);
+    expect.soft(glowOnly.stars, `${key} PSF detector on glow only`).toBeLessThanOrEqual(.05 * (GAIA_G16[key] ?? GAIA_G5[key]!));
   }
 });

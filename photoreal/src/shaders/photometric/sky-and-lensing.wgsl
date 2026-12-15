@@ -41,6 +41,9 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   if (obs.counts_pad.z == 1u && obs.counts_pad.w == 0u) {
     i_fg += stellar_continuum(vec2i(input.pos.xy));
   }
+  if (obs.counts_pad.z >= 1u && obs.counts_pad.w == 0u && star_hdr(0u) > .5) {
+    i_fg += population_stars(input.pos.xy, w_u, h_u);
+  }
   let tau_v = em.w;
   let t_fg = clamp(tr.xyz, vec3<f32>(0.0), vec3<f32>(1.0));
   let overdraw = tr.w;
