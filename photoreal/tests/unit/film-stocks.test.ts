@@ -160,12 +160,12 @@ it('ages raw stock: fog lifts the negative base and lowers slide Dmax', () => {
 it('uploads handling defects as controls with the grain seed', () => {
   const at = (extra: object) => filmParameters({...frame,id:'portra',...extra},64,64);
   const clean = at({});
-  expect([...clean.slice(1018*4,1020*4)].slice(0,3).concat([...clean.slice(1019*4,1020*4)])).toEqual([0,0,0,0,0,0,0]);
+  expect([...clean.slice(985*4,985*4+3),...clean.slice(986*4,987*4)]).toEqual([0,0,0,0,0,0,0]);
   const a = at({dust:.5,exposure:3}), b = at({dust:.5,exposure:4});
-  expect(a[1018*4]).toBe(.5);
-  expect(a[1018*4+3]).toBe(a[9*4+3]);
-  expect(a[1018*4+3]).not.toBe(b[1018*4+3]);
-  expect([1,2,3,4].map(n=>at({frameNumber:n})[1019*4+1])).toEqual([1,.4,.12,0].map(Math.fround));
+  expect(a[985*4]).toBe(.5);
+  expect(a[985*4+3]).toBe(a[9*4+3]);
+  expect(a[985*4+3]).not.toBe(b[985*4+3]);
+  expect([1,2,3,4].map(n=>at({frameNumber:n})[986*4+1])).toEqual([1,.4,.12,0].map(Math.fround));
   // Stray light enters through the base: the red layer takes most.
-  expect(clean[1022*4]!).toBeGreaterThan(clean[1022*4+2]!);
+  expect(clean[988*4]!).toBeGreaterThan(clean[988*4+2]!);
 });

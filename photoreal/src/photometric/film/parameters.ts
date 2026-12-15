@@ -102,6 +102,20 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
   return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
 }
 
+// cfg slot map, 980-1023 (vec4 index; update here when a branch lands):
+//   980-984  grain kernel weights (788 + r^2, r <= 14)
+//   985      handling defects: dust, hair, scratches, seed        (film-audit2)
+//   986      stray light: piping, leader, backing paper, pressure (film-audit2)
+//   987      frame half-size um x,y, dust D, scratch D            (film-audit2)
+//   988      stray-light flash per layer, lux s                   (film-audit2)
+//   989-999  free
+//   1000-1002 interimage rows; 1003 signed mid gamma              (film-stocks)
+//   1004     scanner film term; 1005 scanner black point          (film-stocks)
+//   1006-1007 free
+//   1008-1013 halation lobes and plate share                      (film-halation)
+//   1014-1019 halation return matrix rows                         (film-halation)
+//   1020     instant dye/white/veil blur                          (film-instant)
+//   1021-1023 free
 // Raw-stock ageing (data/parts/ageing.json): radiation and thermal fog as
 // an equivalent uniform flash on each layer's own curve, toe speed loss
 // and contrast loss about the fogged base. Identity when fresh.
@@ -229,10 +243,10 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   {
     const seed = grainSeed(frame.frame,frame.exposure ?? 0), n = frame.frameNumber ?? 0;
     const leader = n>=1 && n<=defects.leader.length ? defects.leader[n-1]! : 0;
-    put(1018,frame.dust ?? 0,frame.hair ?? 0,frame.scratches ?? 0,seed);
-    put(1019,frame.lightPiping ?? 0,leader,frame.backingFog ?? 0,frame.pressureMarks ?? 0);
-    put(1022,...defects.throughBase.map(w=>w*defects.flash*.8/p.iso),0);
-    put(1021,width*pitch/2,height*pitch/2,defects.dustDensity,defects.scratchDensity);
+    put(985,frame.dust ?? 0,frame.hair ?? 0,frame.scratches ?? 0,seed);
+    put(986,frame.lightPiping ?? 0,leader,frame.backingFog ?? 0,frame.pressureMarks ?? 0);
+    put(988,...defects.throughBase.map(w=>w*defects.flash*.8/p.iso),0);
+    put(987,width*pitch/2,height*pitch/2,defects.dustDensity,defects.scratchDensity);
   }
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor
