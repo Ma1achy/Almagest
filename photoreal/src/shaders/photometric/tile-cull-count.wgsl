@@ -663,7 +663,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         fraction = clamp(continuum / max(emitted,vec3<f32>(1e-30)),vec3<f32>(0),vec3<f32>(1));
       }
       let f = vec3<u32>(round(fraction * 63.0));
-      // Keep the exponent finite when carried through a float buffer.
+/*gas*/      if (obs.low_right.w != 0. && all(f == vec3u(63u))) {
+        tile_bounds[idx] = vec4u(0);
+        return;
+      }
+/*endgas*/      // Keep the exponent finite when carried through a float buffer.
       material = (phase_u & 0xfffu) | (f.x << 12u) | (f.y << 18u) | (f.z << 24u);
     }
   }

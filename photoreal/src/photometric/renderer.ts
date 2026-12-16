@@ -1590,6 +1590,9 @@ export class RenderResources {
     const guiding = virtual && (!obs.filmDevice || obs.filmDevice === 'telescope')
       ? .5 / grid.pixelScaleArcsec : 0;
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
+    // Mirror the pure-continuum rejection in the tile raster before
+    // binning. A fully resolved SSP has no remaining diffuse photons.
+    f32[71] = Number(!fixture && this.stellarField.residual === 0);
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');

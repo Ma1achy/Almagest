@@ -109,7 +109,7 @@ struct ObsUniform {
   sky_cfg: vec4<f32>,         // x = enable_deep_field, y = mid-IR dust emission, z = spike_mode, w = spike_strength
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
   low_origin: vec4f, // xyz = origin residue, w = charge spread sigma (px)
-  low_right: vec4f,
+  low_right: vec4f, // w = fully resolved stellar continuum
   low_down: vec4f,
 }
 
