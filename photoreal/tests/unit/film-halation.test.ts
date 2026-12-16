@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {filmDevice,library,type FilmId,type Medium} from '../../src/photometric/film/device';
-import {bands,gate,edgeSlope,coating,reflectance,support,transport} from '../../src/photometric/film/halation-mc';
+import {bands,gate,cameraGate,negative800,edgeSlope,coating,reflectance,support,transport} from '../../src/photometric/film/halation-mc';
 import {projectKernels,stencils} from '../../src/photometric/film/halation';
 
 const stock=filmDevice('cinestill').stock;
@@ -38,7 +38,14 @@ it('finds the critical knee from photon paths independently of the geometric pre
   console.log({peak,half,returned:sum(red),compileMs:performance.now()-start});
   // Geometry predicts a critical ray, not the maximum of this distribution.
   const {um,n}=support(stock);
-  expect(half).toBeCloseTo(2*um/Math.sqrt(n*n-1),-1);
+  // The finite coating and subcritical shelf displace the half-height.
+  // Check the interface at the exact Snell angle independently.
+  const critical=2*um/Math.sqrt(n*n-1);
+  expect(Math.abs(half-critical)).toBeLessThan(negative800.um);
+  expect(peak).toBeGreaterThan(critical);
+  const cosine=(r:number)=>2*um/Math.hypot(2*um,r);
+  expect(reflectance(n,cosine(critical-.01))).toBeLessThan(1);
+  expect(reflectance(n,cosine(critical+.01))).toBe(1);
   expect(peak).toBeGreaterThanOrEqual(half);
   expect(sum(red.slice(151))).toBeGreaterThan(0);
 });
@@ -144,4 +151,42 @@ it('enhances the weak red overlap on return without converting green photons',()
   expect(sum(direct[0]!)).toBeLessThan(.05*sum(direct[1]!));
   expect(ratios[0]!).toBeGreaterThan(ratios[1]!);
   expect(ratios[1]!).toBeGreaterThan(ratios[2]!);
+});
+
+
+it('separates front hits, multiple support trips and plate returns without adding dose',()=>{
+  const path=transport(stock,695,2,5000,undefined,0,gate,true);
+  for(const l of path.layers) {
+    expect(sum(l.front[0]!)).toBeGreaterThan(0);
+    expect(sum(l.repeat[0]!)).toBeGreaterThan(0);
+    expect(l.repeat[0]!.every((m,i)=>m<=l.returned[0]![i]!)).toBe(true);
+  }
+});
+
+it('uses camera-specific plate spectra and keeps every projected flat neutral',()=>{
+  expect(cameraGate('anodised',650).plate).toBe(gate.plate);
+  expect(cameraGate('anodised',695).plate).toBeGreaterThan(gate.plate);
+  const mass=(plate:'black'|'anodised'|'chrome')=>{
+    const {out}=projectKernels(stock,undefined,undefined,0,{plate});
+    expect(sum(out[0]![0]!)).toBeCloseTo(1,6);
+    return sum(out[0]![3]!.slice(0,75));
+  };
+  expect(mass('chrome')).toBeGreaterThan(mass('black'));
+  expect(mass('anodised')).not.toBe(mass('black'));
+});
+
+it('switches the support independently of camera and spectral gain',()=>{
+  const portra=filmDevice('portra_800').stock;
+  expect(support(portra,'2016')).toMatchObject({um:127,n:1.485});
+  expect(support(portra).um).toBe(100);
+  const legacy=projectKernels(portra,undefined,undefined,0,{supportEra:'2016'});
+  expect(legacy.flat).toEqual(projectKernels(portra).flat);
+  expect(sum(legacy.out[0]![3]!)).not.toBe(sum(projectKernels(portra).out[0]![3]!));
+});
+
+it('resolves the unscattered pupil disc at the two tabulated apertures',()=>{
+  const {um,n}=support(stock);
+  const radius=(f:number)=>2*um/Math.sqrt(n*n*(1+4*f*f)-1);
+  expect(radius(1.4)).toBeCloseTo(59,0);
+  expect(radius(8)).toBeCloseTo(11,0);
 });

@@ -2,7 +2,7 @@ import type { Lease } from '../gpu/context';
 import {HalationPass} from './halation-pass';
 import { filmDevice, grainTexture } from './device';
 import source from '../../shaders/photometric/film.wgsl?raw';
-import {stencils} from './halation';
+import {controlOptics,stencils} from './halation';
 import { filmPitch, filmParameters, type FilmFrame } from './parameters';
 
 // Bindings used by each entry point in film.wgsl. All bodies and media
@@ -12,12 +12,12 @@ const bindings = {
   veil_x: [0,1,2,3], veil_y: [0,1,2,3],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5,6,7],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
-  scan: [0,1,3],
+  scanner_light: [0,1,2], scan: [0,1,3],
 };
 type Kernel = Exclude<keyof typeof bindings,'scan'>;
 
 // Integral transfer and drift are compiled only when first used.
-const common=['meter','prefix_rows','project','veil_x','veil_y','lens_x','lens_y','negative'] as const;
+const common=['meter','prefix_rows','project','veil_x','veil_y','lens_x','lens_y','negative','scanner_light'] as const;
 function scanPipeline(module:GPUShaderModule,format:GPUTextureFormat):GPURenderPipelineDescriptor {
   return {layout:'auto',vertex:{module,entryPoint:'fullscreen'},
     fragment:{module,entryPoint:'scan',targets:[{format}]}};
@@ -70,7 +70,7 @@ export class FilmPass {
   // the display LUT loads. Synchronous construction is still supported
   // for callers that use the pass without a renderer.
   static async warmup(device:GPUDevice,formats:GPUTextureFormat[],
-                      first?:Pick<FilmFrame,'id'|'crop'|'lineNm'> & {width:number;height:number}) {
+                      first?:Pick<FilmFrame,'id'|'crop'|'lineNm'|'halation'> & {width:number;height:number}) {
     if (this.cache.has(device)) return;
     const module=device.createShaderModule({code:source,label:'Film camera'});
     const compute=new Map<Kernel,GPUComputePipeline>();
@@ -92,7 +92,7 @@ export class FilmPass {
         const pitch=filmPitch(first.id,first.width,first.height,first.crop);
         const layered=stock.id==='cinestill';
         for(let speed=0;speed<(layered ? 3 : 1);speed++) {
-          stencils(stock,Math.fround(pitch),undefined,first.lineNm,speed,layered);
+          stencils(stock,Math.fround(pitch),undefined,first.lineNm,speed,layered,first.halation);
         }
       }
     }
@@ -165,15 +165,17 @@ export class FilmPass {
     this.lastMeterTime=now;
 
     const a = this.density, b = this.scratch;
-    const {stock,reflection}=filmDevice(frame.id);
-    if (!reflection) this.transport.configure(stock,params,a,b,frame.spectra,frame.lineNm);
+    const {stock,reflection,print}=filmDevice(frame.id);
+    const scannerFlare=controlOptics(stock) && !print;
+    if(scannerFlare) params[1006*4+1]=.003;
+    if (!reflection) this.transport.configure(stock,params,a,b,frame.spectra,frame.lineNm,0,frame.halation);
     const layered=stock.id==='cinestill';
     if (layered) {
       params[1006*4]=1;
       for(let i=0;i<2;i++) {
         const layer=this.extra[i]??={pass:new HalationPass(this.device,this.transport),
           image:this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE})};
-        layer.pass.configure(stock,params,a,layer.image,frame.spectra,frame.lineNm,i+1);
+        layer.pass.configure(stock,params,a,layer.image,frame.spectra,frame.lineNm,i+1,frame.halation);
       }
     }
     this.device.queue.writeBuffer(this.parameters,0,params);
@@ -220,12 +222,13 @@ export class FilmPass {
       run('white_x',a,b);
       run('white_y',b,a);
     }
+    if (scannerFlare) run('scanner_light',a,b);
     pass.end();
     const draw = enc.beginRenderPass({colorAttachments:[{
       view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
     }]});
     draw.setPipeline(this.display);
-    draw.setBindGroup(0,group('scan',this.display,a));
+    draw.setBindGroup(0,group('scan',this.display,scannerFlare ? b : a));
     draw.draw(3);
     draw.end();
   }

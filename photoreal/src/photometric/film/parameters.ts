@@ -1,4 +1,4 @@
-import type {Spectrum} from './halation';
+import type {HalationOptions,Spectrum} from './halation';
 import {cineSeconds} from '../../../data/devices/imax';
 import {configureReader, scanGrey} from './reader';
 import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, type FilmId, type Medium } from './device';
@@ -9,6 +9,7 @@ export interface FilmFrame {
   id: FilmId;
   // When supplied, scene RGB contains amplitudes of these spectra.
   spectra?: Spectrum[];
+  halation?: HalationOptions;
   lineNm?: number;
   p3?: boolean;
   perPixelFlux?: boolean;

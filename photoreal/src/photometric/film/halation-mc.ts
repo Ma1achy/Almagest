@@ -11,13 +11,16 @@ export const coating = {um:17, scatter:.12, g:.72};
 
 // The reverse lobe represents reflection from tabular grain faces.
 // A normal gelatin/AgX interface gives about 3.6% (estimate).
-export const negative800 = {...coating, back:((2.2-1.5)/(2.2+1.5))**2};
+export const negative800 = {...coating, peakOD:[1.4,1.4,.6], back:((2.2-1.5)/(2.2+1.5))**2};
 
-export function support(stock:Medium) {
+export type SupportEra = 'current'|'2016';
+export const legacyStocks = ['portra','portra_800','portra_160','ektar','gold_200'];
+export function support(stock:Medium,era:SupportEra='current') {
   const base = stock.base!;
   const od = stock.params.backingOD!;
   if (!(od>=0 && Number.isFinite(od))) throw Error('Invalid backing density');
-  return {od, n:base.index, um:1000*base.mm, reverse:stock.halation?.order==='base-first'};
+  const acetate=stock.id==='cinestill' || (era==='2016' && legacyStocks.includes(stock.id));
+  return {od, n:acetate ? 1.485 : base.index, um:acetate ? 127 : 1000*base.mm, reverse:stock.halation?.order==='base-first'};
 }
 
 export function reflectance(n:number, cosine:number) {
@@ -29,16 +32,32 @@ export function reflectance(n:number, cosine:number) {
 
 // Rem-jet era H-1-5219, March 2022 p4. Keep the camera's original
 // sensitometry for the flat field. Use the denser transcription for paths.
-export const vision = catalogue.vision3_500t_remjet.logSensitivity;
-export const gate = {plate:.04, specular:.25, gap:25, baseOD:.005, haze:.003};
+// At the censored red end continue the last log slope to one more
+// transport band. This is an estimate, confined to the 800T transport.
+const measured = catalogue.vision3_500t_remjet.logSensitivity;
+export const vision = [[...measured[0]!,[695,.82]], ...measured.slice(1)];
+export const gate = {plate:.05, specular:.25, gap:25, baseOD:.005, haze:.003};
+export type Plate = 'black'|'anodised'|'chrome';
+export function cameraGate(plate:Plate,nm:number) {
+  // Marshall et al. coupons as proxies. Chrome and the IR slope are
+  // estimates. Never apply a plate gain to rays trapped by TIR.
+  if (plate==='chrome') return {...gate,plate:.60,specular:.9};
+  if (plate==='anodised') return {...gate,plate:.05+.30*Math.min(1,Math.max(0,(nm-680)/100))};
+  return gate;
+}
+export function tableId(stock:Medium,plate:Plate='black',era:SupportEra='current') {
+  if(stock.id==='cinestill' && plate!=='black') return stock.id+'-'+plate;
+  if(era==='2016' && legacyStocks.includes(stock.id)) return stock.id+'-2016';
+  return stock.id;
+}
 export const edgeSlope = .45;
 
 // Beer-Lambert absorption along each free flight. Importance sample the
 // deposit depth from the truncated exponential, continuing with the exact
 // surviving weight. Angles are relative to the normal in index-matched gel.
-export function transport(stock:Medium, nm:number, f:number, photons:number, fit:typeof coating & {back?:number}=stock.id==='cinestill' ? negative800 : coating,
-                          chief=0, camera=gate, separatePlate=false) {
-  const {od,n,um,reverse} = support(stock);
+export function transport(stock:Medium, nm:number, f:number, photons:number, fit:typeof coating & {back?:number;peakOD?:number[]}=stock.id==='cinestill' ? negative800 : coating,
+                          chief=0, camera=gate, separatePlate=false, era:SupportEra='current') {
+  const {od,n,um,reverse} = support(stock,era);
   const mono = stock.logSensitivity.length===1;
   const depth = stock.id==='rollei_infrared_400' ? 7.5 : fit.um;
   const detailed=stock.id==='cinestill';
@@ -54,7 +73,7 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
     const curve = (detailed ? vision : stock.logSensitivity)[c]!;
     const sensitivity = nm<curve[0]![0]! || nm>curve.at(-1)![0]! ? 0 :
       10**(sample(curve,nm)-Math.max(...curve.map(row=>row[1]!)));
-    const peak = detailed ? 1/3 : mono ? .6 : [.25,1,.8][c]!;
+    const peak = detailed ? (fit.peakOD??negative800.peakOD)[c]!/3 : mono ? .6 : [.25,1,.8][c]!;
     return Math.LN10*sensitivity*peak/thickness[i]!;
   });
   // Effective grain radii in µm for the high speed stack. A smooth
@@ -67,6 +86,8 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
   }
   const layers=Array.from({length:detailed ? 3 : 1},()=>({
     direct:stock.logSensitivity.map(()=>new Float64Array(bins)),
+    front:separatePlate ? stock.logSensitivity.map(()=>new Float64Array(bins)) : [],
+    repeat:separatePlate ? stock.logSensitivity.map(()=>new Float64Array(bins)) : [],
     plate:separatePlate ? stock.logSensitivity.map(()=>new Float64Array(bins)) : [],
     returned:stock.logSensitivity.map(()=>new Float64Array(bins))
   }));
@@ -81,6 +102,7 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
     const refract=1/(n*Math.sqrt(1+sx*sx+sy*sy));
     let u=sx*refract, v=sy*refract, w=Math.sqrt(1-u*u-v*v);
     let x=0, y=0, z=0, i=0, energy=1/photons, reflected=false, plate=false;
+    let front=false, trips=0;
     if (reverse) {
       x=um*u/w;
       energy*=10**(-od/w);
@@ -99,17 +121,19 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
         const r = Math.sqrt((x+s*u)**2+(y+s*v)**2)/2;
         const {direct,returned}=layers[speed(i)]!;
         if (r>bins-1) overflow+=energy*loss;
-        if (plate && separatePlate) {
-          // Diagnostic only. The plate subset is included in returned.
-          const row=layers[speed(i)]!.plate[c]!;
-          const j=Math.min(bins-2,Math.floor(r)), t=Math.min(1,r-j);
-          row[j]!+=energy*loss*(1-t);
-          row[j+1]!+=energy*loss*t;
-        }
-        const row = (reflected ? returned : direct)[c]!;
         const j = Math.min(bins-2,Math.floor(r)), t=Math.min(1,r-j);
+        const row = (reflected ? returned : direct)[c]!;
         row[j]!+=energy*loss*(1-t);
         row[j+1]!+=energy*loss*t;
+        // Overlapping diagnostic subsets, never extra exposure.
+        if (separatePlate) {
+          const layer=layers[speed(i)]!;
+          for (const subset of [plate ? layer.plate : null, front ? layer.front : null, trips>1 ? layer.repeat : null]) {
+            if (!subset) continue;
+            subset[c]![j]!+=energy*loss*(1-t);
+            subset[c]![j+1]!+=energy*loss*t;
+          }
+        }
       }
       energy*=1-loss;
       x+=u*d; y+=v*d; z+=w*d;
@@ -135,11 +159,13 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
       }
       const baseSide=(w>0)!==reverse;
       if (!baseSide) {
+        front=true;
         const R=reflectance(n,Math.abs(w));
         escape+=energy*(1-R);
         energy*=R;
         w=-w;
       } else {
+        trips++;
         reflected=true;
         // Trace through the support, including rare volume scatter.
         // zBase increases from the emulsion towards the plate.

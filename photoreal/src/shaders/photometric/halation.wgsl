@@ -62,7 +62,8 @@ fn parent(p:vec2i) -> vec4f {
 fn convolve(@builtin(global_invocation_id) gid:vec3u) {
   let p=vec2i(gid.xy);
   if(any(p>=grid.size)) { return; }
-  let f=clamp((1./meter.x-1./11.)/(1./1.8-1./11.),0.,1.);
+  let limits=select(vec2f(1.8,11.),vec2f(1.4,8.),grid.field.x>0.);
+  let f=clamp((1./meter.x-1./limits.y)/(1./limits.x-1./limits.y),0.,1.);
   let displacement=(vec2f(p)+.5-.5*grid.field.yz)*grid.field.x;
   let fraction=min(1.,dot(displacement,displacement));
   let stepSize=select(1,2,grid.field.x>0.);

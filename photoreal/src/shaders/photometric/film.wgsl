@@ -490,14 +490,25 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
     let correction=e-src[j].rgb;
     mid=doseIndex(middle[j].rgb+correction,failure,stops);
     low=doseIndex(slow[j].rgb+correction,failure,stops);
-    // Local developer inhibition. Diffusion length and strength estimated.
-    // Restrict to the fraction of exposure due to the return.
-    let r=max(1,i32(round(20./pitch)));
+    // Inhibitor release follows developed density, not linear radiance.
+    // Average the neighbours after the nonlinear toe/shoulder so one
+    // saturated pixel cannot inhibit a whole annulus.
+    let rangeUm=75.;
+    let r=max(1,i32(round(rangeUm/pitch)));
     let a=vec2i(r,0);
-    let neighbours=.25*(src[idx(p+a)].rgb+src[idx(p-a)].rgb+
-                         src[idx(p+a.yx)].rgb+src[idx(p-a.yx)].rgb);
-    let amount=min(1.,returnRed/max(e.r,1e-12))*.04*min(1.,20./pitch);
-    let shift=amount*(high-doseIndex(neighbours,failure,stops));
+    let b=vec2i(max(1,i32(round(.707107*rangeUm/pitch))));
+    let directions=array<vec2i,4>(a,a.yx,b,vec2i(b.x,-b.y));
+    var near=vec3f(0);
+    for(var i=0;i<4;i++) {
+      let u=doseIndex(src[idx(p+directions[i])].rgb,failure,stops);
+      let v=doseIndex(src[idx(p-directions[i])].rgb,failure,stops);
+      for(var k=0;k<3;k++) {
+        near[k]+= .125*(characteristic(k,u[k])+characteristic(k,v[k]));
+      }
+    }
+    let here=vec3f(characteristic(0,high.r),characteristic(1,high.g),characteristic(2,high.b));
+    let amount=min(1.,returnRed/max(e.r,1e-12))*.04*min(1.,rangeUm/pitch);
+    let shift=32.*amount*(here-near)/cfg[1003].rgb;
     high=clamp(high+shift,vec3f(0),vec3f(256));
     mid=clamp(mid+shift,vec3f(0),vec3f(256));
     low=clamp(low+shift,vec3f(0),vec3f(256));
@@ -567,6 +578,36 @@ fn encodeRGB(rgb: vec3f) -> vec3f {
   return select(12.92*rgb,1.055*pow(max(rgb,threshold),vec3f(1.0/2.4))-0.055,rgb>threshold);
 }
 
+fn readDyes(dyes:vec3f) -> vec3f {
+  var signal=vec3f(0);
+  for (var j=0; j<31; j++) {
+    let basis = cfg[273+j];
+    signal += cfg[304+j].rgb*transmission(vec3f(basis.w+dot(basis.rgb,dyes)));
+  }
+  return signal;
+}
+// Save transmitted light before detector noise and inversion. Reuse
+// the exposure scratch buffer now that the negative is complete.
+@compute @workgroup_size(8,8)
+fn scanner_light(@builtin(global_invocation_id) g:vec3u) {
+  let p=vec2i(g.xy);
+  if(any(p>=size())) { return; }
+  dst[idx(p)]=vec4f(readDyes(src[idx(p)].rgb-cfg[11].rgb),0);
+}
+
+// Stratified Gaussian scanner PSF (estimated 0.45 mm sigma).
+// Rotate the quadrature per pixel to avoid displaced copies of points.
+fn scanGlare(p:vec2i,phase:f32) -> vec3f {
+  var sum=vec3f(0);
+  for(var i=0;i<16;i++) {
+    let angle=2.399963*f32(i)+6.2831853*phase;
+    let r=450./cfg[0].z*sqrt(-2.*log((f32(i)+.5)/16.));
+    let delta=vec2i(round(r*vec2f(cos(angle),sin(angle))));
+    sum+=src[idx(p+delta)].rgb;
+  }
+  return sum/16.;
+}
+
 @fragment
 fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   // Fixed scan. Shot noise in transmitted/reflected light and equivalent
@@ -580,13 +621,11 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let reflection = cfg[10].x>0.0;
   var signal = select(transmission(d),d,reflection);
   var clear = transmission(cfg[11].rgb);
-  if (!reflection && cfg[10].y==0.0) {
-    let dyes = select(d-cfg[11].rgb,d,slide);
-    signal = vec3f(0);
-    for (var j=0; j<31; j++) {
-      let basis = cfg[273+j];
-      signal += cfg[304+j].rgb*transmission(vec3f(basis.w+dot(basis.rgb,dyes)));
-    }
+  if (cfg[1006].y>0.) {
+    signal=mix(d,scanGlare(vec2i(pos.xy),u.x),cfg[1006].y);
+    clear=cfg[335].rgb;
+  } else if (!reflection && cfg[10].y==0.0) {
+    signal=readDyes(select(d-cfg[11].rgb,d,slide));
     clear = cfg[335].rgb;
   }
   signal = max(signal,vec3f(0));

@@ -1,7 +1,7 @@
 // node_modules/.bin/vite-node tools/film/generate-halation.ts [stock ...]
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {library,type Medium} from '../../src/photometric/film/device';
-import {bands,edgeSlope,gate,vision,negative800,coating,support,transport} from '../../src/photometric/film/halation-mc';
+import {bands,edgeSlope,cameraGate,tableId,legacyStocks,type Plate,type SupportEra,vision,negative800,coating,support,transport} from '../../src/photometric/film/halation-mc';
 
 const out='data/halation';
 mkdirSync(out,{recursive:true});
@@ -55,19 +55,27 @@ if (process.argv.includes('--reference')) {
 }
 const overrides=JSON.parse(process.env.MC_FIT || "{}");
 for (const stock of library.filter(s=>s.kind==='medium') as Medium[]) {
-  if (!stock.base || (process.argv[2] && !process.argv.slice(2).includes(stock.id))) continue;
-  const photons=Number(process.env.MC_SAMPLES || (stock.id==='cinestill' ? 100000 : support(stock).od<.1 ? 40000 : 10000));
-  console.time(stock.id);
+  if (!stock.base) continue;
   const detail=stock.id==='cinestill';
-  const fit={...(detail ? negative800 : coating),...overrides};
-  const angles=detail ? [0,edgeSlope] : [0];
-  const data=angles.flatMap(angle=>[1.8,11].map(f=>bands.map(nm=>{
-    if (!(detail ? vision : stock.logSensitivity).some(c=>nm>=c[0][0] && nm<=c.at(-1)[0])) return Array((detail ? 6 : 2)*stock.logSensitivity.length).fill("");
-    const {direct,returned,layers,filter,escape,backing,residual}=transport(stock,nm,f,photons,fit,angle);
-    const total=[...direct,...returned].reduce((s,a)=>s+a.reduce((t,v)=>t+v,0),filter+escape+backing+residual);
-    if (!(Math.abs(total-1)<1e-8 && residual<.001)) throw Error(stock.id+' '+nm+' '+total);
-    return layers.flatMap(l=>[...l.direct,...l.returned].map(row=>pack(row)));
-  })));
-  writeFileSync(out+'/'+stock.id+'.json',JSON.stringify({bands,fit,...(detail ? {gate,angles} : {}),photons,support:support(stock),data})+'\n');
-  console.timeEnd(stock.id);
+  const variants:[Plate,SupportEra][]=[['black','current']];
+  if(detail) variants.push(['chrome','current'],['anodised','current']);
+  if(legacyStocks.includes(stock.id)) variants.push(['black','2016']);
+  for(const [plate,era] of variants) {
+    const id=tableId(stock,plate,era);
+    if(process.argv[2] && !process.argv.slice(2).includes(id)) continue;
+    const photons=Number(process.env.MC_SAMPLES || (detail ? 100000 : support(stock).od<.1 ? 40000 : 10000));
+    console.time(id);
+    const fit={...(detail ? negative800 : coating),...overrides};
+    const angles=detail ? [0,edgeSlope] : [0];
+    const apertures=detail ? [1.4,8] : [1.8,11];
+    const data=angles.flatMap(angle=>apertures.map(f=>bands.map(nm=>{
+      if (!(detail ? vision : stock.logSensitivity).some(c=>nm>=c[0][0] && nm<=c.at(-1)[0])) return Array((detail ? 6 : 2)*stock.logSensitivity.length).fill("");
+      const {direct,returned,layers,filter,escape,backing,residual}=transport(stock,nm,f,photons,fit,angle,cameraGate(plate,nm),false,era);
+      const total=[...direct,...returned].reduce((s,a)=>s+a.reduce((t,v)=>t+v,0),filter+escape+backing+residual);
+      if (!(Math.abs(total-1)<1e-8 && residual<.001)) throw Error(stock.id+' '+nm+' '+total);
+      return layers.flatMap(l=>[...l.direct,...l.returned].map(row=>pack(row)));
+    })));
+    writeFileSync(out+'/'+id+'.json',JSON.stringify({bands,fit,...(detail ? {plate,angles,apertures,gates:bands.map(nm=>cameraGate(plate,nm))} : {}),photons,support:support(stock,era),data})+'\n');
+    console.timeEnd(id);
+  }
 }

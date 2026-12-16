@@ -1,6 +1,7 @@
 """Centre-referenced 800T control. Arguments: audit.json, real_q.json,
 scan directory, SPD directory, empty output directory, optional common EV or bracket.
-The fit uses only white points in one frame. No test-image EV matching.
+Default fit uses white points in one frame. Use colours for coloured-source
+absorption fits, sweep for developer spread, and stages for glare and LED trials.
 """
 import json
 import sys
@@ -64,6 +65,8 @@ def weights(spd):
 
 
 def spectrum(name):
+    if name.startswith("test-"):
+        return np.exp(-.5 * ((nm-float(name[5:])) / 8.5)**2)
     return np.nan_to_num(
         np.genfromtxt(spds / (name + ".csv"), delimiter=",", skip_header=1)[:, 1]
     ).clip(0)
@@ -97,12 +100,12 @@ tent = sum(
 del xx, yy
 king = np.diff(
     np.log(
-        (1 + (np.arange(-1, 3002, 2).clip(0) / 60) ** 2)
-        / (1 + (np.arange(-1, 3002, 2).clip(0) / 960) ** 2)
+        (1 + (np.arange(-1, 3002, 2).clip(0) / 100) ** 2)
+        / (1 + (np.arange(-1, 3002, 2).clip(0) / 1800) ** 2)
     )
 )
-king *= 0.02 / king.sum()
-king[0] += 0.98
+king *= 0.05 / king.sum()
+king[0] += 0.95
 wing = (tent @ king).reshape(r.shape)
 
 
@@ -134,7 +137,7 @@ def source(row, threshold=245):
     return np.asarray(patch.resize(r.shape, Image.Resampling.LANCZOS)), np.asarray(shape)
 
 
-def optical(mask, name, continuum=False):
+def optical(mask, name, continuum=False, glare=True):
     # Local shift-invariant on-axis approximation. The lens acts before film.
     sigma = (
         np.sqrt(
@@ -145,7 +148,7 @@ def optical(mask, name, continuum=False):
         )
         / 12
     )
-    a = conv(mask, wing)
+    a = conv(mask, wing) if glare else mask
     lens = np.array(
         [0.788 * nd.gaussian_filter(a, s) + 0.212 * nd.gaussian_filter(a, 3.0333 * s) for s in sigma]
     )
@@ -156,11 +159,19 @@ def curve(t):
     return np.stack([np.interp(t[..., i], np.arange(257), cfg[16:273, i]) for i in range(3)], -1)
 
 
-def develop(h, frac, chem):
+def develop(h, frac, chem, spread=75):
     t = np.clip(32 * (np.log10(h.clip(1e-12)) + 5), 0, 256)
     if chem:
-        near = sum(np.roll(h[0], i, j) for i in [-2, 2] for j in [0, 1]) / 4
-        t += 0.04 * frac[..., None] * (t[0] - np.clip(32 * (np.log10(near.clip(1e-12)) + 5), 0, 256))
+        if spread:
+            r = max(1, round(spread / 12))
+            d = max(1, round(spread / (12 * np.sqrt(2))))
+            density = curve(t[0])
+            offsets = [(r, 0), (0, r), (d, d), (d, -d)]
+            near = sum(np.roll(density, (i*k, j*k), (0, 1))
+                       for i, j in offsets for k in (-1, 1)) / 8
+            t += (32 * 0.04 * min(1, spread / 12) * frac[..., None]
+                  * (density - near) / cfg[1003, :3])
+            t = t.clip(0, 256)
         d = curve(t[0])
         for k in range(3):
             own = curve(np.repeat(t[0, ..., k, None], 3, -1))
@@ -174,7 +185,7 @@ def develop(h, frac, chem):
     return f + split(m, 1) - split(f, 1) + split(l, 2) - split(m, 2)
 
 
-def scan(d, reader, grain=False):
+def scan(d, reader, grain=False, flare=.003):
     base = cfg[11, :3]
     rng = np.random.default_rng(714)
     if grain:
@@ -193,6 +204,8 @@ def scan(d, reader, grain=False):
     signal = np.zeros_like(d)
     for basis, sensor in zip(cfg[273:304], cfg[304:335]):
         signal += sensor[:3] * 10 ** (-basis[3] - ((d - base) * basis[:3]).sum(-1, keepdims=True))
+    if flare:
+        signal += flare * (nd.gaussian_filter(signal, (450/12, 450/12, 0)) - signal)
     if grain:
         signal += rng.normal(size=d.shape) * np.sqrt(signal * 1e5 + 900) / 1e5
 
@@ -206,12 +219,12 @@ def scan(d, reader, grain=False):
     return ((rgb - black) / (1 - black) * (1 - black.mean()) + black.mean()).clip(0, 1)
 
 
-def render(psf, ev, stage, grain=False):
+def render(psf, ev, stage, grain=False, spread=75, flare=.003):
     direct, back, plate = psf.transpose(1, 0, 3, 4, 2)
     ret = [0 * back, back - plate, back, back, back][stage]
     h = (direct + ret) * (0.65 * 12.5 / 800) * 2**ev + 0.0004
     frac = ret[0, ..., 0] / (direct[0, ..., 0] + ret[0, ..., 0]).clip(1e-10)
-    return scan(develop(h, frac, stage >= 3), stage == 4, grain)
+    return scan(develop(h, frac, stage >= 3, spread), stage == 4, grain, flare)
 
 
 edges = np.array([0, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0])
@@ -322,7 +335,58 @@ def bracket():
             print(i, name, flush=True)
 
 
-if sys.argv[-1] == "bracket":
+def sweep():
+    # Four coloured sources in three frames. Clipped contours proxy emitter silhouettes.
+    # Hold the common exposure grid and masks fixed between candidates.
+    losses = []
+    for i in [1, 9, 12, 37]:
+        row = real[i]
+        rgb, mask = source(row)
+        psf = optical(mask, lamps[row["type"]])
+        target = profile(LUT[rgb])
+        errors = []
+        for spread in [0, 10, 25, 40, 50, 75, 100]:
+            image = render(psf, 8, 4, spread=spread)
+            errors.append(abs(profile(image)-target)[:12].mean())
+        losses.append(errors)
+        print(row["type"], errors, flush=True)
+    print("Mean", np.mean(losses, 0))
+
+
+def colours():
+    losses = []
+    for i in [1, 9, 12, 37]:
+        row = real[i]
+        rgb, mask = source(row)
+        psf = optical(mask, lamps[row["type"]])
+        target = profile(LUT[rgb])
+        losses.append([abs(profile(render(psf, ev, 4))-target)[:12].mean()
+                       for ev in [6, 8, 10]])
+    print(data["fit"], np.mean(losses, 0), np.mean(losses))
+
+
+def stages():
+    # Avoid changing the clipping mask between ablations. Measure from
+    # the physical centre of the same 150 µm diameter disc throughout.
+    mask = np.array(r <= .075, float)
+    for name in ["cie_A", "lica_LED_traffic_green_501", "lica_LED_green_520_pharmacy", "test-535", "test-540"]:
+        for glare, flare in [(False, 0), (True, 0), (True, .003)]:
+            psf = optical(mask, name, glare=glare)
+            for ev in [7, 10, 13, 16]:
+                z = render(psf, ev, 4, flare=flare)
+                excess = profile(z)
+                print(name, glare, flare, ev, "RGB", encode(z)[125, 125],
+                      "Y", np.round(excess[[8, 11]] @ [.2126, .7152, .0722], 6),
+                      "codes", encode(z)[125, [133, 140, 150, 165]].tolist(), flush=True)
+
+
+if sys.argv[-1] == "colours":
+    colours()
+elif sys.argv[-1] == "stages":
+    stages()
+elif sys.argv[-1] == "sweep":
+    sweep()
+elif sys.argv[-1] == "bracket":
     bracket()
 elif len(sys.argv) > 6:
     compare(float(sys.argv[6]))

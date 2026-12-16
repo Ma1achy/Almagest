@@ -1,6 +1,6 @@
 import referencePSF from '../../../data/halation-reference.json';
 import {layerBasis,type Medium} from './device';
-import {bins,vision} from './halation-mc';
+import {bins,vision,tableId,type Plate,type SupportEra} from './halation-mc';
 
 type Cache = {bands:number[];data:string[][][]};
 const tables=import.meta.glob<Cache>('../../../data/halation/*.json',{eager:true,import:'default'});
@@ -29,20 +29,25 @@ function unpack(encoded:string) {
 // The published layer response already includes the support on a flat.
 // Condition each MC path distribution on absorption in that record, then
 // restore the measured absolute sensitivity at 1 nm before integrating.
+export interface HalationOptions {
+  plate?:Plate;
+  supportEra?:SupportEra;
+}
 export interface Spectrum {nm:number[]; fnu:number[]}
-export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,speed=0) {
+export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,speed=0,options:HalationOptions={}) {
   if (sources && (sources.length>3 || sources.some(s=>s.nm.length!==s.fnu.length))) {
     throw Error('Invalid spectral basis');
   }
-  const table=tables['../../../data/halation/'+stock.id+'.json']!;
-  let data=decoded.get(stock.id);
+  const id=tableId(stock,options.plate,options.supportEra);
+  const table=tables['../../../data/halation/'+id+'.json']!;
+  let data=decoded.get(id);
   if (!data) {
     // A monochromatic correction only touches the adjacent bands.
     // Leave other wavelengths and speed populations packed until used.
     data=table.data.map(byBand=>byBand.map(()=>[]));
     // Only retain expanded paths for the last few stock switches.
     if (decoded.size>=4) decoded.delete(decoded.keys().next().value!);
-    decoded.set(stock.id,data);
+    decoded.set(id,data);
   }
   const count=stock.logSensitivity.length;
   const nm=Array.from({length:701},(_,i)=>300+i);
@@ -93,16 +98,16 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
       });
     }
   }
-  if (lineNm && !sources) applyLine(stock,out,lineNm,speed);
+  if (lineNm && !sources) applyLine(stock,out,lineNm,speed,options);
   return {out,flat};
 }
 
 // Alpha contains the nebular share of the red record. Replace its
 // continuum PSF by the line PSF without changing its integrated energy.
-function applyLine(stock:Medium,out:Float64Array[][],lineNm:number,speed:number) {
+function applyLine(stock:Medium,out:Float64Array[][],lineNm:number,speed:number,options:HalationOptions) {
   const nm=Array.from({length:701},(_,i)=>300+i);
   const line={nm,fnu:nm.map(n=>Math.max(0,1-Math.abs(n-lineNm)))};
-  const response=projectKernels(stock,[line],undefined,speed);
+  const response=projectKernels(stock,[line],undefined,speed,options);
   if (response.flat[0]!>0) out.forEach((cols,f)=>{
     for(const c of [0,3]) {
       if (cols[12+c]===empty) cols[12+c]=new Float64Array(bins);
@@ -118,7 +123,7 @@ function applyLine(stock:Medium,out:Float64Array[][],lineNm:number,speed:number)
 // grids. Store one octant, sharing weights under all eight symmetries.
 function quadrature(pitch:number,layered:boolean) {
   const levels=new Array<Map<number,number[]>>();
-  const radius=(level:number)=>layered ? (level===0 ? 3 : level===1 ? 6 : 12) :
+  const radius=(level:number)=>layered ? (level===0 ? 3 : level===1 ? 5 : 9) :
     level===0 ? 6 : level===1 ? 14 : 20;
   const steps=layered ? 16 : 48;
   const cs=Array.from({length:steps},(_,i)=>Math.cos((i+.5)*Math.PI/(4*steps)));
@@ -157,15 +162,19 @@ function quadrature(pitch:number,layered:boolean) {
   return {pitch,levels,layered};
 }
 
-// King (1971, PASP 83, 199) optical glare. Preserve the existing 2%
-// in four octaves but soften both ends of the r^-2 wing. The difference
-// of two Lorentzians has a finite area. Integrate radial mass analytically.
-// This broad component is independent of the support and its critical angle.
-const glare=(()=>{
-  const cumulative=(r:number)=>Math.log((1+(r/60)**2)/(1+(r/960)**2));
-  const norm=.02/cumulative(2*bins-1);
-  return Float64Array.from({length:bins},(_,i)=>norm*(cumulative(2*i+1)-cumulative(Math.max(0,2*i-1))));
-})();
+// King-type lens glare, independent of the film return. Integrate a
+// difference of Lorentzians in area and normalise on the sampled field.
+function lensGlare(share:number,inner:number,outer:number) {
+  const cumulative=(r:number)=>Math.log((1+(r/inner)**2)/(1+(r/outer)**2));
+  const norm=share/cumulative(2*bins-1);
+  const mass=Float64Array.from({length:bins},(_,i)=>norm*(cumulative(2*i+1)-cumulative(Math.max(0,2*i-1))));
+  return {share,mass};
+}
+const standard=lensGlare(.02,60,960);
+const night=lensGlare(.05,100,1800);
+export function controlOptics(stock:Medium) {
+  return stock.id==='cinestill' || stock.id==='vision3_500t_remjet';
+}
 
 // Decoding a reference frame requires only four radial rows per
 // aperture and field point. Restore unit DC after log quantisation.
@@ -191,22 +200,23 @@ function continuum(speed:number) {
 // changes, and the last few projected stencils for repeated A/B switches.
 let geometry:ReturnType<typeof quadrature>|undefined;
 const recent=new Map<string,{flat:Float32Array<ArrayBuffer>;levels:Float32Array<ArrayBuffer>[]}>();
-export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:number,speed=0,field=false) {
-  const key=stock.id+':'+pitch+':'+lineNm+':'+speed+':'+field;
+export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:number,speed=0,field=false,options:HalationOptions={}) {
+  const key=tableId(stock,options.plate,options.supportEra)+':'+pitch+':'+lineNm+':'+speed+':'+field;
   const cached=!sources && recent.get(key);
   if (cached) return cached;
   const layered=stock.id==='cinestill';
-  const useReference=layered && !sources;
-  const {out,flat}=useReference ? continuum(speed) : projectKernels(stock,sources,lineNm,speed);
-  if (useReference && lineNm) applyLine(stock,out,lineNm,speed);
+  const useReference=layered && !sources && (options.plate??'black')==='black';
+  const {out,flat}=useReference ? continuum(speed) : projectKernels(stock,sources,lineNm,speed,options);
+  if (useReference && lineNm) applyLine(stock,out,lineNm,speed,options);
   if (geometry?.pitch!==pitch || geometry.layered!==layered) geometry=quadrature(pitch,layered);
   // Split off the diffuse lens share at the measured flat response.
-  // Ignore second-order scattering of this already diffuse 2%. Keep the
+  // Ignore second-order scattering of this already diffuse light. Keep the
   // radiometry row independent so it measures the film alone.
+  const glare=controlOptics(stock) ? night : standard;
   for(const aperture of out) for(let j=0;j<4;j++) for(let c=0;c<3;c++) {
     const row=aperture[4*j+c]!, gain=flat[4*c+j]!;
     if (row===empty) continue;
-    for(let k=0;k<bins;k++) row[k]=.98*row[k]!+gain*glare[k]!;
+    for(let k=0;k<bins;k++) row[k]=(1-glare.share)*row[k]!+gain*glare.mass[k]!;
   }
   // Keep field endpoints in adjacent blocks with identical offsets.
   const columns=(field ? out : out.slice(0,2)).flat();

@@ -1,6 +1,6 @@
 import {edgeSlope} from './halation-mc';
 import code from '../../shaders/photometric/halation.wgsl?raw';
-import {stencils,type Spectrum} from './halation';
+import {stencils,type HalationOptions,type Spectrum} from './halation';
 import type {Medium} from './device';
 
 interface Level {
@@ -58,11 +58,11 @@ export class HalationPass {
     this.key='';
   }
 
-  configure(stock:Medium,params:Float32Array,field:GPUBuffer,result:GPUBuffer,sources?:Spectrum[],lineNm?:number,speed=0) {
-    const key=stock.id+':'+params[6]+':'+params[2]+':'+lineNm+':'+JSON.stringify(sources);
+  configure(stock:Medium,params:Float32Array,field:GPUBuffer,result:GPUBuffer,sources?:Spectrum[],lineNm?:number,speed=0,options?:HalationOptions) {
+    const key=stock.id+':'+params[6]+':'+params[2]+':'+lineNm+':'+JSON.stringify([sources,options]);
     if (key!==this.key) {
       const fieldDependent=stock.id==='cinestill';
-      const {flat,levels}=stencils(stock,params[2]!,sources,lineNm,speed,fieldDependent);
+      const {flat,levels}=stencils(stock,params[2]!,sources,lineNm,speed,fieldDependent,options);
       this.flat=flat;
       const buffer=(size:number,usage:number=GPUBufferUsage.STORAGE)=>this.device.createBuffer({
         size,usage:usage|GPUBufferUsage.COPY_DST});
