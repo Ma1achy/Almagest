@@ -590,9 +590,7 @@ export class RenderResources {
 
   /** Bound queued work before acquiring another drawable. */
   isGpuQueueSaturated(): boolean {
-    // Coalesce print edits before the next exposure starts. Queuing a
-    // second film development behind a pending one delays newer edits.
-    return this.inFlightGpuFrames >= (this.film ? 1 : 2);
+    return this.inFlightGpuFrames >= 2;
   }
 
   /** Wait until all submitted WebGPU command buffers have finished executing. */
