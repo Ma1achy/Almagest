@@ -141,6 +141,10 @@ export class RendererSession {
   timelinePlaying = false;
   lastTelemetry: FrameTelemetry | null = null;
   private adaptUntil = 0;
+  private lastOpticalView?: string;
+  private lastPattern?: ObsState['meteringMode'];
+  private lastDevelopment?: number;
+  private lastTemperature?: number;
   private refining = false;
   private scrubSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -490,7 +494,6 @@ export class RendererSession {
   frame(now: number, snapshot = false): FrameTelemetry | null {
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
-    if (this.dirty) this.adaptUntil = now + (film ? .85 : this.obs.adaptationTimeSec ?? .85)*5000;
     const adapting = metering && this.obs.presentMode===1 && now<this.adaptUntil;
     if (!(this.dirty || this.refining || this.continuousRender || adapting || snapshot)) {
       this.perfMonitor.notifyIdleTick();
@@ -505,6 +508,29 @@ export class RendererSession {
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;
     if (!scene) return null;
+    // Reweighting a meter or developing a negative again uses the same
+    // optical samples. Compare the other inputs as edits may coalesce.
+    // The renderer separately checks ownership of the submitted buffers.
+    const canReuse = !snapshot && !this.refining && !this.continuousRender && scene === this.params;
+    let detectorOnly = canReuse && !this.dirty;
+    if (!detectorOnly) {
+      const {meteringMode, filmDevelopmentMin, filmTemperatureC, ...optics} = this.obs;
+      const view = !snapshot && (film || metering) && scene === this.params
+        ? JSON.stringify([this.paramsEpoch, this.camera, optics, this.debug])
+        : undefined;
+      const patternChanged = meteringMode !== this.lastPattern;
+      const developmentChanged = film && (filmDevelopmentMin !== this.lastDevelopment || filmTemperatureC !== this.lastTemperature);
+      detectorOnly = canReuse && !!view && view === this.lastOpticalView && !!(patternChanged || developmentChanged);
+      // Processing the same negative does not restart metering. Preserve
+      // any existing adaptation window if the camera moved recently.
+      if (this.dirty && (!detectorOnly || patternChanged)) {
+        this.adaptUntil = now + (film ? .85 : this.obs.adaptationTimeSec ?? .85)*5000;
+      }
+      this.lastOpticalView = view;
+      this.lastPattern = meteringMode;
+      this.lastDevelopment = filmDevelopmentMin;
+      this.lastTemperature = filmTemperatureC;
+    }
     const tel = this.renderer.render(
       scene,
       this.camera,
@@ -515,7 +541,7 @@ export class RendererSession {
       scene === this.params ? this.paramsEpoch : undefined,
       undefined,
       snapshot,
-      !snapshot && !this.dirty && !this.refining && !this.continuousRender ? this.lastTelemetry : null,
+      detectorOnly ? this.lastTelemetry : null,
     );
     // Once at startup, use the interval after the first submission to
     // prepare the next gallery entry at the actual session quality.

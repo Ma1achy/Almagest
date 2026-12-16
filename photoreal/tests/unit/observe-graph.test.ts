@@ -44,6 +44,40 @@ it('restores the active meter from older film and telescope links',()=>{
   expect(film).not.toHaveProperty('filmMeter');
 });
 
+it('reuses the optical frame for metering and development, invalidating on coalesced edits',()=>{
+  const s=session();
+  const frames:unknown[]=[];
+  Object.assign(s,{
+    debug:{}, dirty:true, paramsEpoch:1,
+    renderer:{
+      isGpuQueueSaturated:()=>false,
+      render:(...args:unknown[])=>{
+        frames.push(args[9]);
+        return {hierarchy:{spawnsThisFrame:0},starfield:{}};
+      },
+    },
+    perfMonitor:{recordRenderedRafFrame:()=>{},notifyIdleTick:()=>{}},
+  });
+  const first=s.frame(0);
+  expect(first).toBeTruthy();
+  s.setObs({meteringMode:'spot'});
+  s.frame(20);
+  s.setObs({meteringMode:'centre',detectorFrame:77});
+  s.frame(40);
+  s.setObs({meteringMode:'matrix'});
+  s.setCamera({azDeg:s.camera.azDeg+10});
+  s.frame(60);
+  s.setObs({filmDevice:'instant',filmAutomatic:true,filmProgram:'Auto',filmDevelopmentMin:5});
+  const instant=s.frame(80);
+  s.setObs({filmDevelopmentMin:10});
+  s.frame(5000);
+  // Processing a settled frame must not start another adaptation loop.
+  expect(s.frame(5020)).toBeNull();
+  s.setObs({filmDevelopmentMin:15,filmCrop:1.2});
+  s.frame(5040);
+  expect(frames).toEqual([null,first,null,null,null,instant,null]);
+});
+
 it('checks inputs before committing edits and lowers the direct route',()=>{
   const g=graph(library[0]!);
   const optics=g.nodes[2]!;

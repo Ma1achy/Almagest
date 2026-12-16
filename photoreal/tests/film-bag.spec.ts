@@ -2,10 +2,15 @@ import {expect,test,type Page} from '@playwright/test';
 
 const editMs=(page:Page,obs:object)=>page.evaluate(async obs=>{
   const v=window.__galaxyViewer!;
-  const before=v.getState().lastTelemetry;
+  // The getter merges live device telemetry into a fresh wrapper. The
+  // stage record belongs to the actual display submission.
+  const before=v.getState().lastTelemetry?.cpuStages;
   const t0=performance.now();
   v.setObs(obs as never);
-  while (v.getState().lastTelemetry===before) await new Promise(requestAnimationFrame);
+  while (v.getState().lastTelemetry?.cpuStages===before) {
+    if (performance.now()-t0>30000) throw Error('No display frame for film edit');
+    await new Promise(requestAnimationFrame);
+  }
   // Presented means the GPU has finished the frame, including any thumbnail queued before it.
   await window.__galaxyRenderer!.waitForGpuIdle();
   return performance.now()-t0;
@@ -200,10 +205,33 @@ test('film camera bag settings change the image and survive a permalink',async({
   await field('filmFrameEdition').selectOption('black');
   await shot('print');
   if (!isMobile) {
+    // Finish the preceding framing and border edits before measuring
+    // development. Wait for an idle display, then time the first edit.
+    await page.evaluate(async()=>{
+      const v=window.__galaxyViewer!;
+      const deadline=performance.now()+30000;
+      for (let idle=0; idle<3;) {
+        if (performance.now()>deadline) throw Error('Film display did not settle');
+        const frame=v.getState().lastTelemetry?.cpuStages;
+        await new Promise(requestAnimationFrame);
+        await window.__galaxyRenderer!.waitForGpuIdle();
+        idle=frame && frame===v.getState().lastTelemetry?.cpuStages ? idle+1 : 0;
+      }
+    });
     const times=[];
     for (const filmDevelopmentMin of [42,43,44,45]) times.push(await editMs(page,{filmDevelopmentMin}));
     console.log('development edit → frame ms',times.map(Math.round));
     expect(times[0]).toBeLessThan(100);
+    // The development shortcut must agree with a fresh exposure at the
+    // same settings. Both draws use the frozen film frame and grain.
+    expect(await page.evaluate(async()=>{
+      const r=window.__galaxyRenderer!;
+      const {camera,params,obs}=window.__galaxyViewer!.getState();
+      const a=await r.readFilmTap();
+      r.render(params,camera,obs,false,false,false,undefined,undefined,true);
+      const b=await r.readFilmTap();
+      return a.data.every((x,i)=>x===b.data[i]);
+    })).toBe(true);
   }
   await page.evaluate(()=>document.querySelector<HTMLButtonElement>('#copyLink')!.click());
   await expect.poll(()=>page.evaluate(()=>location.hash.length)).toBeGreaterThan(10);

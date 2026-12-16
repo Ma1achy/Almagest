@@ -79,6 +79,7 @@ import {
   LINEAR_TAPS,
   MAX_LOD_PASSES,
   TILE_ROWS,
+  autoExposurePass,
   composeDisplayPass,
   createFrameContext,
   displayGraph,
@@ -375,6 +376,10 @@ const isTauStage = (stage: LinearSceneStage) => stage === 'tauV' || stage === 't
 // Taps derived from the raster by obs and LUT changes, not by new passes.
 function linearTapOf(stage: LinearSceneStage): LinearTapName {
   return isTauStage(stage) || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
+}
+
+function meterPattern(obs: ObsState, survey: boolean) {
+  return survey ? 0 : Math.max(0, METERING_PATTERNS.indexOf(obs.meteringMode ?? 'matrix'));
 }
 
 export class PhotometricGalaxyRenderer extends RendererOwner {
@@ -1679,7 +1684,7 @@ export class RenderResources {
     this.meterKey = meterKey;
     this.lastAutoExpEnabled = aeOn;
     // Survey programs plan a fixed dose from the whole detector.
-    const meterIdx = survey ? 0 : Math.max(0, METERING_PATTERNS.indexOf(obs.meteringMode ?? 'matrix'));
+    const meterIdx = meterPattern(obs, survey);
     // Adapt like an eye while the camera moves, so stars and the bulge
     // entering the frame cannot pump it. A still camera meters its frame
     // within a tenth of a second, so an edit settles without drift.
@@ -2549,7 +2554,7 @@ export class RenderResources {
     paramsEpoch?: number,
     points?: PointSourceBuffer,
     snapshot = false,
-    noiseOnly: FrameTelemetry | null = null,
+    previousOptics: FrameTelemetry | null = null,
   ): FrameTelemetry {
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
@@ -2619,12 +2624,12 @@ export class RenderResources {
 
     // Only the session can attest that the view is clean. Match the exact
     // previous submission too, since scripted renders can replace its buffers.
-    const idle = noiseOnly && noiseOnly === this.opticalFrame && !scan &&
+    const idle = previousOptics && previousOptics === this.opticalFrame && (!scan || this.film) &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     const target = this.context.getCurrentTexture().createView();
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
-      ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
+      ? this.encodeDetectorFrame(previousOptics, target, ringSlot >= 0, obs)
       : this.encodeSingleDisplayFrame(
         params,
         camera,
@@ -2689,30 +2694,45 @@ export class RenderResources {
     return telemetry;
   }
 
-  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean) {
+  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean, obs: ObsState) {
     const start = performance.now();
     const enc = this.device!.createCommandEncoder();
     const ctx = this.frameCtx;
     ctx.displayTarget = target;
     ctx.tsOn = timed;
-    // Metering is downstream of optics. The histogram is read-only during
-    // adaptation and remains valid until another scene is submitted.
-    const dt = this.exposureDelta();
-    if (this.lastAutoExpEnabled) {
-      this.autoExpUniF32[4] = dt;
-      this.autoExpUniF32[15] = 0; // never repeat the first-frame snap
-      this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, this.autoExpUniF32);
-      const pass = enc.beginComputePass({timestampWrites: ctx.timestampWrites(18, timed)});
-      pass.setPipeline(ctx.b.autoExpAdaptPipe);
-      pass.setBindGroup(0, ctx.b.autoExpAdaptBg);
-      pass.dispatchWorkgroups(1);
-      pass.end();
+    if (this.film) {
+      this.film.reprocess(enc, ctx.telescope!.scene, target, {
+        metering: obs.meteringMode, developmentMin: obs.filmDevelopmentMin, temperatureC: obs.filmTemperatureC,
+      });
+    } else {
+      // A new pattern reweights the same optical samples. Otherwise keep
+      // adapting from the previous histogram until the next scene submission.
+      const dt = this.exposureDelta();
+      if (this.lastAutoExpEnabled) {
+        const ae = this.autoExpUniF32;
+        const pattern = meterPattern(obs, ae[0]! >= 7);
+        const reweight = pattern !== ae[1];
+        ae[1] = pattern;
+        ae[4] = dt;
+        ae[5] = .1; // Stationary view, as in the full pass.
+        ae[15] = 0; // never repeat the first-frame snap
+        this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, this.autoExpUniF32);
+        if (reweight) {
+          autoExposurePass.encode(enc, ctx);
+        } else {
+          const pass = enc.beginComputePass({timestampWrites: ctx.timestampWrites(18, timed)});
+          pass.setPipeline(ctx.b.autoExpAdaptPipe);
+          pass.setBindGroup(0, ctx.b.autoExpAdaptBg);
+          pass.dispatchWorkgroups(1);
+          pass.end();
+        }
+      }
+      composeDisplayPass.encode(enc, ctx);
     }
-    composeDisplayPass.encode(enc, ctx);
     const totalMs = performance.now() - start;
     return {
       enc, stats: previous.hierarchy, sfStats: previous.starfield,
-      activeSplatCount: previous.activeSplatCount, tsMask: timed ? (1 << 16) | (this.lastAutoExpEnabled ? 1 << 18 : 0) : 0,
+      activeSplatCount: previous.activeSplatCount, tsMask: timed && !this.film ? (1 << 16) | (this.lastAutoExpEnabled ? 1 << 18 : 0) : 0,
       cpuStages: {hierarchyMs: 0, starfieldMs: 0, uniformUploadMs: totalMs, lodSpawnCpuMs: 0, totalMs},
     };
   }
