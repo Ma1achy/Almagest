@@ -20,10 +20,10 @@ export interface Spread {streak?: number; shortfall?: number; rollerMm?: number;
 export interface InstantChemistry {
   // Development kinetics (CHEMISTRY.md §4): dye transfer time constants per
   // dye (cyan, magenta, yellow; s at 21 °C, nominal reagent), onset delay,
-  // pH-clock time scale a0, dye-diffusion and timing-layer activation
+  // pH-clock time scale a0, dye-diffusion, timing-layer and storage activation
   // energies (J/mol), and for peel-apart the nominal pull time that the
   // H&D curve was measured at.
-  tauS: number[]; delayS: number; clockS: number; dyeEa: number; timingEa: number; pullS?: number;
+  tauS: number[]; delayS: number; clockS: number; dyeEa: number; timingEa: number; storageEa: number; pullS?: number;
   tempYield: number[]; tempShift?: number[];
   // Opacifier veil (integral films): reflection density per channel that
   // clears as a sigmoid of time (half-times at 21 °C, exponent k), with an
@@ -66,6 +66,14 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // development in layer j (density per density). Neutral exposures are
   // unchanged, so datasheet (neutral) curves remain exact.
   interimage?: {k: number[][]; source?: string};
+  // Fuji 4th (cyan-sensitive) layer: a layer peaking near 520 nm that
+  // releases development inhibitor into the red layer only, giving the
+  // red record a negative lobe (Sasaki et al. 1989). Effective red
+  // sensitivity = S_R - k S_CL in linear units, on the datasheet's common
+  // log scale; the neutral reference is renormalised with it.
+  fourthLayer?: {k: number; logSensitivity: number[][]; source?: string};
+  // Raw-stock ageing overrides (data/parts/ageing.json holds class values).
+  ageing?: {kJPerMol?: number; source?: string};
   // Support-return lobes and pressure-plate share (see defaultLobes).
   // emulsion: fraction of each layer's exposure carried diffusely to the
   // base and re-absorbed by that layer on return (unbacked); backingOD:
@@ -122,7 +130,7 @@ export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = 
       reflection !== !body.bulb || lens.fRange![0]! < 0.5 ||
       lens.fRange![0]! > lens.fRange![1]! || stock.params.iso <= 0 ||
       stock.logSensitivity.length !== (mono ? 1 : 3)) throw Error('Incompatible camera or medium');
-  for (const curve of [stock.hd, ...stock.logSensitivity]) {
+  for (const curve of [stock.hd, ...stock.logSensitivity, ...(stock.fourthLayer ? [stock.fourthLayer.logSensitivity] : [])]) {
     if (curve.length < 2 || curve.some((row, i) =>
       row.length !== (curve === stock.hd && !mono ? 4 : 2) || !row.every(Number.isFinite) ||
       (i && row[0]! <= curve[i-1]![0]!))) throw Error('Invalid film curve');
@@ -226,13 +234,18 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
   const curve = stock.logSensitivity[channel] ?? stock.logSensitivity[0]!;
   const weights = new Float64Array(gridUm.length);
   const a = 14387769 / stock.params.kelvin;
+  const cl = channel === 0 && stock.logSensitivity.length === 3 ? stock.fourthLayer : undefined;
+  const inside = (c: number[][], nm: number) => nm >= c[0]![0]! && nm <= c.at(-1)![0]!;
+  const from = Math.min(curve[0]![0]!, cl?.logSensitivity[0]![0]! ?? Infinity);
+  const to = Math.max(curve.at(-1)![0]!, cl?.logSensitivity.at(-1)![0]! ?? -Infinity);
   let norm = 0, sum = 0, moment = 0, sky = 0;
-  for (let nm = curve[0]![0]!; nm <= curve.at(-1)![0]!; nm++) {
+  for (let nm = from; nm <= to; nm++) {
     const rest = nm / (1000 * (1+z));
     const j = gridUm.findIndex(v => v >= rest);
     if (j <= 0) continue;
     const t = (rest-gridUm[j-1]!)/(gridUm[j]!-gridUm[j-1]!);
-    const response = 10**sample(curve, nm) / nm**2;
+    const response = ((inside(curve,nm) ? 10**sample(curve, nm) : 0) -
+      (cl && inside(cl.logSensitivity,nm) ? cl.k*10**sample(cl.logSensitivity, nm) : 0)) / nm**2;
     const w = response * (stock.transmission?.length ? sample(stock.transmission,nm) : 1);
     weights[j-1]! += (1-t)*w;
     weights[j]! += t*w;

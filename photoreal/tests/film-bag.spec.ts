@@ -172,7 +172,11 @@ test('film camera bag settings change the image and survive a permalink',async({
   await set('filmTemperatureC',35);
   expect(difference(early,await image())).toBeGreaterThan(1);
   await set('filmDevelopmentMin',45);
+  await expect(field('filmStorageC')).toBeHidden();
   await set('filmAgeYears',2);
+  await set('filmStorageC',24);
+  await set('filmDefect_roller',1.2);
+  await expect(field('filmDust')).toBeHidden();
   await set('filmSpread',1.5);
   await shot('development');
   await stage('Medium');
@@ -203,7 +207,7 @@ test('film camera bag settings change the image and survive a permalink',async({
   await page.reload();
   await page.waitForFunction(()=>!!window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:90000});
   expect(await page.evaluate(()=>window.__galaxyViewer!.getState().obs)).toMatchObject({
-    filmDevice:'instant',filmDevelopmentMin:45,filmTemperatureC:35,filmAgeYears:2,filmSpread:1.5,
+    filmDevice:'instant',filmDevelopmentMin:45,filmTemperatureC:35,filmAgeYears:2,filmStorageC:24,filmDefects:{roller:1.2},filmSpread:1.5,
     filmLeak:4,filmLeakStyle:'xray',filmGrainPerExposure:true,filmPresentation:'table',filmFrameEdition:'black',
   });
   expect(errors).toEqual([]);

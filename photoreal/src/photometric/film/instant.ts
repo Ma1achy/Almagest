@@ -34,14 +34,14 @@ export function instantParameters(frame: FilmFrame) {
   if (code < 0) throw Error('Unknown light-leak style');
   // Ejection fog passes the opacifier first. Unknown bodies borrow a
   // modest aged-seal strength when the user asks for a leak.
-  const ageYears = effectiveAge(frame);
+  const ageYears = k ? effectiveAge(frame,k) : 0;
   // Fog on ejection: the opacifier's mean transmission while development
   // runs (CHEMISTRY.md §4.6). It thins from od to min over about s
   // seconds; age thins it further. Unshielded light then fogs the print.
   const opacity = family === 'ejection' && k ? ejectionTransmission(frame) : 1;
   const own = leak && family === leak.family ? leak.strength : family==='ejection' || code >= 7 ? 1 : 1e-4;
   // Shielding the print as it ejects (frog tongue, dark slide) blocks the light.
-  const shield = family === 'ejection' ? 1-.98*Math.min(1,Math.max(0,frame.shield ?? 0)) : 1;
+  const shield = family === 'ejection' && k ? 1-.98*Math.min(1,Math.max(0,frame.shield ?? 0)) : 1;
   const strength = userLeak*own*opacity*shield;
   const spreadGain = Math.max(0, frame.spread ?? 1);
   // The camera's or processor's rollers override the stock's typical spread.
@@ -134,7 +134,7 @@ export function instantParameters(frame: FilmFrame) {
 export function ejectionTransmission(frame: FilmFrame) {
   const k = filmDevice(frame.id).stock.instant!;
   const dev = development(developC(frame), undefined, frame.id);
-  const loss = (k.aging?.opacifier ?? 0)*effectiveAge(frame);
+  const loss = (k.aging?.opacifier ?? 0)*effectiveAge(frame,k);
   const od = Math.max(0, (k.opacifierOD ?? 7)-loss), low = Math.max(0, Math.min(od, (k.opacifierMinOD ?? od)-loss));
   const scale = k.opacifierS ?? Infinity, n = 64;
   let sum = 0;

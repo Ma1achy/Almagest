@@ -226,6 +226,7 @@ def medium(sid, label, hd, mono, iso, chem, source, meta, impl='instant_diffusio
     # Temperature: the pH clock (ΔE) carries the hot/cold Dmax change. Only
     # Corp film has its own hot/cold curves, so only it gets a residual
     # per-channel yield, fitted jointly with the clock (corp_yield()).
+    k['storageEa'] = 52000  # J/mol, estimated Q10 of 2 near 21 °C
     k['tempYield'] = list(CORP_YIELD) if chem in ('corp_integral', 'sx70_1972') else [0.0, 0.0, 0.0]
     k['tempShift'] = list(TEMP['shift'])
     if chem in ('bv_integral', 'impossible_early', 'impossible_late'):
@@ -560,7 +561,7 @@ def main():
             fam = medium(sid, '', [[0, 0, 0, 0]], mono, 100, chem, '', {})['instant']
             for key in legacy:
                 base.pop(key, None)
-            for key in ('transferUm', 'tauS', 'delayS', 'clockS', 'dyeEa', 'timingEa', 'clearing', 'opacifierOD', 'opacifierMinOD',
+            for key in ('transferUm', 'tauS', 'delayS', 'clockS', 'dyeEa', 'timingEa', 'storageEa', 'clearing', 'opacifierOD', 'opacifierMinOD',
                         'opacifierS', 'tempYield', 'tempShift'):
                 if key in fam:
                     base[key] = fam[key]

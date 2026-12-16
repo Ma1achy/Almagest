@@ -24,6 +24,8 @@ const grain = !process.argv.includes('--no-grain');
 const halation = process.argv.includes('--halation');
 const chartsOn = !process.argv.includes('--no-charts');
 const night = process.argv.includes('--night');
+// --defects: full-frame chart per stock with handling defects and ageing (sheets).
+const defectsOn = process.argv.includes('--defects');
 const nightPx = Number(arg('--night-px') ?? 768);
 const chart = JSON.parse(readFileSync(arg('--chart') ?? '$LAB/refs/film/chart/babel.json', 'utf8'));
 const port = Number(arg('--port') ?? 5274);
@@ -42,7 +44,7 @@ try {
   await page.exposeFunction('save', (name, url) =>
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.exposeFunction('emit', (id, json) => writeFileSync(join(out, id + '.json'), json));
-  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn, night, nightPx}) => {
+  const done = await page.evaluate(async ({chart, only, sheets, grain, halation, chartsOn, night, nightPx, defectsOn}) => {
     const {FilmPass} = await import('/src/photometric/film/pass.ts');
     const {filmDevice, layerBasis, stockOptions, sample} = await import('/src/photometric/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -105,6 +107,26 @@ try {
       }
       return mean.map(v => v/k);
     });
+    if (defectsOn) {
+      const full = bench(720, 480);
+      for (const id of ids) {
+        const {stock, lens} = filmDevice(id);
+        const response = [0, 1, 2].map(c => layerBasis(stock, c, grid, 0).weights);
+        const fNumber = Math.max(4, lens.fRange[0]);
+        const gain = 4*fNumber**2/(Math.PI*lens.transmission);
+        const h = chart.patches.map(rho => response.map(row => row.reduce((s, w, i) => s+w*rho[i]*illum.day[i], 0)*.65*12.5/stock.params.iso/.18));
+        for (let y = 0; y < 480; y++) for (let x = 0; x < 720; x++) {
+          const i = (y/120|0)*6+(x/120|0);
+          for (let c = 0; c < 3; c++) full.data[4*(y*720+x)+c] = gain*h[i][c];
+        }
+        const variants = {clean: {}, defects: {dust: .7, hair: .6, scratches: .5, pressureMarks: .6},
+          leak: {lightPiping: .6, backingFog: .5, frameNumber: 1}, aged15: {ageYears: 15}, aged15hot: {ageYears: 15, storageC: 32},
+          // Common practice: rate expired film about a stop slower per decade.
+          aged15comp: {ageYears: 15, seconds: .01*2**1.5}, aged15hotcomp: {ageYears: 15, storageC: 32, seconds: .01*2**3}};
+        for (const [tag, v] of Object.entries(variants)) await full.run({id, fNumber, crop: 1, ...v}, 'scan', id+'-'+tag);
+      }
+      return {defects: true};
+    }
     for (const id of ids) {
       const {stock, lens, body, reflection, mono} = filmDevice(id);
       const short = Math.min(...body.formatMm);
@@ -277,7 +299,7 @@ try {
       await window.emit(id, JSON.stringify(result));
     }
     return ids.length;
-  }, {chart, only, sheets, grain, halation, chartsOn, night, nightPx});
+  }, {chart, only, sheets, grain, halation, chartsOn, night, nightPx, defectsOn});
   console.log('stocks', done);
 } finally {
   await browser.close();

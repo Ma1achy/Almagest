@@ -8,7 +8,8 @@ import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
 import { type FilmId, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
 import { leakFamilies, type LeakFamily } from '../photometric/film/instant';
-import { rigOf, swap } from '../photometric/film/rig';
+import { grainPerExposure, rigOf, swap } from '../photometric/film/rig';
+import ageing from '../../data/parts/ageing.json';
 import { defects, type Defect } from '../photometric/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
@@ -315,9 +316,12 @@ export function createSchema(session: RendererSession, actions: {
     caption:()=> leakStrength() === 0 ? 'Sealed body' : 'Set to 0 to seal the body.'});
   o('filmLeakStyle','Leak style',{options:Object.fromEntries(leakFamilies.map(key=>[leakNames[key],key])),
     read:()=>obs.filmLeakStyle ?? device().body.leak?.family ?? 'door_seal'});
-  o('filmGrainPerExposure','New grain per exposure',{read:()=>obs.filmGrainPerExposure ?? false,
+  o('filmGrainPerExposure','New grain per exposure',{read:()=>onFilm() && grainPerExposure(obs.filmDevice as FilmId,obs.filmGrainPerExposure),
     help:'Enable for sequences. Leave off for fixed grain in a still. Frozen detector noise keeps the seed fixed.'});
-  o('filmTemperatureC','Development temperature',{visibleWhen:instant,range:[5,35,1],unit:'°C',
+  // A recovered peel-apart negative has reagent and rollers too. Only
+  // the reflection print uses the positive dye-transfer clock.
+  const pack = () => onFilm() && !!device().stock.instant;
+  o('filmTemperatureC','Development temperature',{visibleWhen:pack,range:[5,35,1],unit:'°C',
     read:()=>obs.filmTemperatureC ?? 21,help:'Cold prints develop slower, bluer and flatter; hot prints warmer.'});
   // The slider's end is a fully developed print (or, peel-apart, the nominal pull).
   const settled = 120;
@@ -325,18 +329,27 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>obs.filmDevelopmentMin ?? (device().stock.instant?.pullS ?? settled*60)/60,
     write:value=>{obs.filmDevelopmentMin=Number(value)>=settled ? undefined : Number(value);},
     help:'Time-Zero takes about 3 min, B&W 5–10 min, modern colour 10–15 min, early Impossible far longer; the end of the slider is fully developed. Peel-apart: time before peeling (default the maker\'s time).'});
-  const peel = () => instant() && /peel-apart/.test(device().stock.type ?? '');
+  const peel = () => pack() && device().stock.instant?.pullS !== undefined;
   o('filmPullSpeed','Pull speed',{visibleWhen:peel,range:[.25,4,.05],unit:'×',read:()=>obs.filmPullSpeed ?? 1,
     help:'Relative to a steady pull. Jerky, fast or slow pulls streak and skip the reagent.'});
   o('filmShield','Shield on ejection',{visibleWhen:()=>instant() && !peel(),range:[0,1,.05],read:()=>obs.filmShield ?? 0,
     help:'0 ejects into the scene light, which lightly fogs new Polaroid film; 1 is a frog tongue or dark box.'});
-  o('filmPocket','Develop in a pocket',{visibleWhen:instant,read:()=>obs.filmPocket ?? false,
+  o('filmPocket','Develop in a pocket',{visibleWhen:pack,read:()=>obs.filmPocket ?? false,
     help:'Old cold-weather advice: keep the print against your body (about 30 °C) while it develops.'});
-  o('filmAgeYears','Years past expiry',{visibleWhen:instant,range:[0,40,.5],unit:'yr',read:()=>obs.filmAgeYears ?? 0,
-    help:'Dried pods spread short, dyes fade, speed and contrast drop, the opacifier weakens.'});
-  o('filmStorageC','Storage temperature',{visibleWhen:()=>instant() && (obs.filmAgeYears ?? 0)>0,range:[0,45,1],unit:'°C',
-    read:()=>obs.filmStorageC ?? 21,help:'Heat ages a pack faster (about twice per 10 °C); a fridge slows it.'});
-  o('filmSpread','Spread defects',{visibleWhen:instant,range:[0,3,.05],unit:'×',read:()=>obs.filmSpread ?? 1,
+  o('filmAgeYears','Years past expiry',{visibleWhen:onFilm,range:[0,40,.5],unit:'yr',read:()=>obs.filmAgeYears ?? 0,
+    help:'Age adds fog and reduces speed and contrast. Instant packs can also dry out.'});
+  o('filmStorageC','Storage temperature',{visibleWhen:()=>onFilm() && (obs.filmAgeYears ?? 0)>0,range:[-20,45,1],unit:'°C',
+    read:()=>obs.filmStorageC ?? ageing.defaultStorageC,help:'Warmer storage accelerates chemical ageing. Cooling does not stop radiation fog.'});
+  const roll = () => onFilm() && !device().stock.instant;
+  o('filmDoseMRPerYear','Radiation dose',{visibleWhen:()=>roll() && (obs.filmAgeYears ?? 0)>0,
+    range:[0,400,1],unit:'mR/yr',read:()=>obs.filmDoseMRPerYear ?? ageing.radiation.doseMRPerYear});
+  for (const [key,label] of [
+    ['filmDust','Dust'],['filmHair','Hair'],['filmScratches','Scratches'],['filmLightPiping','Light piping'],
+    ['filmBackingFog','Backing paper fog'],['filmPressureMarks','Pressure marks'],
+  ] as const) o(key,label,{visibleWhen:roll,range:[0,1,.05],read:()=>obs[key] ?? 0});
+  o('filmFrameNumber','Frame on roll',{visibleWhen:roll,range:[0,36,1],read:()=>obs.filmFrameNumber ?? 0,
+    help:'Frames 1–3 can fog during daylight loading. Set 0 to omit leader fog.'});
+  o('filmSpread','Spread defects',{visibleWhen:pack,range:[0,3,.05],unit:'×',read:()=>obs.filmSpread ?? 1,
     help:'All pod-spread defects together. 0 is a perfect spread.'});
   const defectLabels: Record<Defect,[string,string]> = {
     roller:['Roller dirt','A speck on a roller repeats down the print at the roller circumference.'],
@@ -348,14 +361,14 @@ export function createSchema(session: RendererSession, actions: {
     crystals:['Crystals','Crystalline blotches of poor transfer.'],
     mottle:['Mottle','Uneven, blotchy transfer as the reagent dries.'],
   };
-  for (const d of defects) add('filmDefect_'+d,defectLabels[d][0],{visibleWhen:instant,range:[0,4,.05],unit:'×',
+  for (const d of defects) add('filmDefect_'+d,defectLabels[d][0],{visibleWhen:pack,range:[0,4,.05],unit:'×',
     read:()=>obs.filmDefects?.[d] ?? 1,write:value=>{obs.filmDefects={...obs.filmDefects,[d]:Number(value)};},
     help:defectLabels[d][1]});
   const editions = () => Object.keys(device().stock.print?.frames ?? {});
-  o('filmPresentation','Presentation',{visibleWhen:()=>instant() && !!device().stock.print,
+  o('filmPresentation','Presentation',{visibleWhen:()=>pack() && !!device().stock.print,
     options:{Image:'image',Print:'print','Print on table':'table'},read:()=>obs.filmPresentation ?? 'image'});
   o('filmFrameEdition','Frame edition',{deviceOptions:editions,
-    visibleWhen:()=>instant() && (obs.filmPresentation ?? 'image') !== 'image' && editions().length > 1,
+    visibleWhen:()=>pack() && (obs.filmPresentation ?? 'image') !== 'image' && editions().length > 1,
     read:()=>obs.filmFrameEdition ?? editions()[0]!});
   tab = 'galaxy';
   section = 'Sky';

@@ -1,5 +1,5 @@
 {
-  "source": "Picker metadata only: names, mounts, formats and eras for choosing parts. Optical and photographic behaviour lives in the parts themselves.",
+  "source": "Picker metadata only: names, mounts, formats and eras for choosing parts. Optical and photographic behaviour lives in the parts themselves. Bodies may set grainPerExposure (default: true for rotary-shutter cine bodies), the picker default for obs.filmGrainPerExposure.",
   "lenses": {
     "fd50": {"name": "Canon FD 50 mm ƒ/1.8", "maker": "Canon", "mount": "FD", "era": 1976},
     "prime1000": {"name": "1000 mm ƒ/10 telescope · T-ring", "maker": "Telescope", "mount": "FD", "era": 1970},
@@ -36,7 +36,7 @@
   "bodies": {
     "ae1": {"name": "Canon AE-1", "maker": "Canon", "mount": "FD", "formats": ["135", "plate"], "era": 1976, "format": "35 mm still"},
     "sx70": {"name": "Polaroid SX-70", "maker": "Polaroid", "mount": "SX-70", "formats": ["SX-70"], "era": 1972, "format": "Integral instant", "fixed": true},
-    "imax65": {"name": "IMAX MSM 15/70", "maker": "MSM", "mount": "IMAX", "formats": ["65"], "era": 1990, "format": "65 mm 15-perf cine"},
+    "imax65": {"name": "IMAX MSM 15/70", "maker": "MSM", "mount": "IMAX", "formats": ["65"], "era": 1990, "format": "65 mm 15-perf cine", "grainPerExposure": true},
     "p600": {"name": "Polaroid 600 (OneStep / Sun 600)", "maker": "Polaroid", "mount": "Polaroid 600", "formats": ["600"], "era": 1981, "format": "Integral instant", "fixed": true},
     "polaroid_now": {"name": "Polaroid Now (i-Type)", "maker": "Polaroid B.V.", "mount": "Polaroid Now", "formats": ["600", "i-Type"], "era": 2020, "format": "Integral instant", "fixed": true},
     "spectra": {"name": "Polaroid Spectra / Image", "maker": "Polaroid", "mount": "Spectra", "formats": ["Spectra"], "era": 1986, "format": "Integral instant", "fixed": true},
@@ -89,6 +89,9 @@
     "phoenix_ii_200": {"era": 2025}, "harman_red": {"era": 2024}, "switch_azure": {"era": 2025},
     "vision3_50d_remjet": {"era": 2011}, "vision3_200t_remjet": {"era": 2010},
     "vision3_250d_remjet": {"era": 2007}, "vision3_500t_remjet": {"era": 2007},
+    "eterna_500t": {"era": 2004},
+    "agfa_apx_100": {"era": 1989}, "agfa_apx_400": {"era": 1989},
+    "pro_image_100": {"maker": "Kodak"},
     "ilford_hp5_plus": {"era": 1989, "formats": ["135", "120"]}, "ilford_fp4_plus": {"era": 1990, "formats": ["135", "120"]}, "ilford_pan_f_plus": {"era": 1992, "formats": ["135", "120"]},
     "ilford_delta_100": {"era": 1992, "formats": ["135", "120"]}, "ilford_delta_400": {"era": 1990, "formats": ["135", "120"]}, "ilford_delta_3200": {"era": 1998, "formats": ["135", "120"]},
     "ilford_xp2_super": {"era": 1998, "formats": ["135", "120"]}, "ilford_ortho_plus": {"era": 2019, "formats": ["135", "120"]},
@@ -160,10 +163,11 @@
     "bv_8x10_color": {"name": "Polaroid Color 8×10", "maker": "Polaroid B.V.", "era": 2017, "formats": ["8×10 integral"]},
     "bv_8x10_bw": {"name": "Polaroid B&W 8×10", "maker": "Polaroid B.V.", "era": 2017, "formats": ["8×10 integral"]}
   },
-  "cine": ["vision3_", "double_x"],
+  "cine": ["vision3_", "double_x", "eterna_"],
   "makers": [
     ["Kodak", "kodak", "portra", "ektar", "ektachrome", "kodachrome", "aerochrome", "tmax", "tri-x", "vision3", "gold", "ultramax", "hie", "tech pan", "iiia", "103a", "double-x"],
-    ["Fujifilm", "fuji", "velvia", "provia", "superia", "acros", "pro 400h", "instax"],
+    ["Fujifilm", "fuji", "velvia", "provia", "superia", "acros", "pro 400h", "instax", "eterna"],
+    ["Agfa", "agfa"],
     ["Ilford", "ilford", "ortho plus"],
     ["Harman", "harman"],
     ["Lomography", "lomochrome"],

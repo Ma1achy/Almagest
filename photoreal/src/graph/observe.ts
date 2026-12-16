@@ -92,7 +92,8 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong','stackCount');
     add('Medium','Dose',recorded,detector,'filmLeak','filmLeakStyle','filmGrainPerExposure');
     add('Processing',recorded,'Colour','display','filmDevelopmentMin','filmTemperatureC','filmPocket','filmShield','filmPullSpeed',
-      'filmAgeYears','filmStorageC','filmSpread',...defects.map(d=>`filmDefect_${d}` as const));
+      'filmAgeYears','filmStorageC','filmDoseMRPerYear','filmDust','filmHair','filmScratches',
+      'filmLightPiping','filmBackingFog','filmPressureMarks','filmFrameNumber','filmSpread',...defects.map(d=>`filmDefect_${d}` as const));
     add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
     add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
@@ -204,6 +205,8 @@ export function compile(g:Graph) {
         exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:filmDevice(d.film).cine?'spot':undefined,filmTracking:true,
         filmCrop:1,filmDevelopmentMin:undefined,filmTemperatureC:21,filmFrameEdition:undefined,
         filmAgeYears:undefined,filmStorageC:undefined,filmPocket:undefined,filmShield:undefined,
+        filmDoseMRPerYear:undefined,filmDust:undefined,filmHair:undefined,filmScratches:undefined,
+        filmLightPiping:undefined,filmBackingFog:undefined,filmPressureMarks:undefined,filmFrameNumber:undefined,
         filmPullSpeed:undefined,filmDefects:undefined,filmSpread:undefined,filmLeak:undefined,filmLeakStyle:undefined});
     } else {
       o.filmDevice=undefined;

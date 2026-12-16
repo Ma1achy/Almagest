@@ -10,8 +10,8 @@ import {ejectionTransmission, instantParameters, leakFamilies} from '../../src/p
 const frame = (id: FilmId, extra: Partial<FilmFrame> = {}): FilmFrame => ({id, cdPerUnit:2, skyCd:.001, seconds:1/125,
   fNumber:Math.max(8, filmDevice(id).lens.fRange![0]!), automatic:false, tracking:false, crop:1, frame:3, ...extra});
 
-it('keeps sealed roll-film bodies bit-identical to the pre-leak parameters', () => {
-  // SHA-1 of filmParameters on feat ad2d5e38 (film-stocks merged; no instant or leak code).
+it('keeps sealed roll-film bodies bit-identical to the audited parameters', () => {
+  // SHA-1 of filmParameters on film-audit2 (includes the handling slots).
   const d = filmParameters({...frame('portra'),program:'Av',automatic:true} as FilmFrame,640,480);
   expect(createHash('sha1').update(Buffer.from(d.buffer)).digest('hex').slice(0,12)).toBe(BASE_PORTRA);
   for (const id of ['portra','trix','cinestill','ektar','velvia_50'] as FilmId[]) {
@@ -20,15 +20,27 @@ it('keeps sealed roll-film bodies bit-identical to the pre-leak parameters', () 
     expect(instantParameters(frame(id))[7], id).toBe(0);
   }
 });
-const BASE_PORTRA = 'a1211534df9a';
+const BASE_PORTRA = 'f97acecbcc85';
 
 it('leaves roll-film parameters untouched by the instant and leak controls', () => {
   // Invariant behind the pinned hash above (re-pin it if portra's data changes).
   for (const id of ['portra','trix','velvia_50'] as FilmId[]) {
     const base = filmParameters(frame(id),640,480);
-    const extra = filmParameters(frame(id,{leak:0,spread:3,ageYears:5,presentation:'print',temperatureC:30}),640,480);
+    const extra = filmParameters(frame(id,{leak:0,spread:3,presentation:'print',temperatureC:30}),640,480);
     expect(extra, id).toEqual(base);
   }
+});
+
+it('keeps roll handling and radiation out of instant chemistry, including recovered negatives', () => {
+  for (const id of ['instant','fp100c_negative'] as const) {
+    const aged = frame(id,{ageYears:4,storageC:30});
+    const clean = filmParameters(aged,640,480);
+    expect(filmParameters({...aged,doseMRPerYear:300,dust:1,frameNumber:1,pressureMarks:1},640,480)).toEqual(clean);
+    expect([...clean.slice(985*4,989*4)]).toEqual(Array(16).fill(0));
+    expect(clean[1020*4]! > 0).toBe(id === 'instant');
+  }
+  const chemistry = filmDevice('instant').stock.instant!;
+  expect(effectiveAge({ageYears:4,storageC:30},{...chemistry,storageEa:0})).toBe(4);
 });
 
 it('gives every instant type picker metadata and selectable cameras', () => {

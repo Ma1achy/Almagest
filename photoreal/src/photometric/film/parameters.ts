@@ -1,5 +1,7 @@
 import {cineSeconds} from '../../../data/devices/imax';
-import {configureReader, scanGrey} from './reader';
+import {analyticalHD, configureReader, scanGrey} from './reader';
+import ageing from '../../../data/parts/ageing.json';
+import handling from '../../../data/parts/defects.json';
 import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, viewExtentMm, type FilmId, type Medium, type Presentation } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
@@ -26,7 +28,7 @@ export interface FilmFrame {
   leak?: number;
   /** Leak geometry family override (film/instant.ts leakFamilies). */
   leakStyle?: string;
-  /** Years past expiry of an instant pack. */
+  /** Years past expiry of a pack or roll. */
   ageYears?: number;
   /** Mean storage temperature since manufacture (°C); heat ages faster. */
   storageC?: number;
@@ -44,6 +46,18 @@ export interface FilmFrame {
   presentation?: Presentation;
   /** Frame edition (a key of the stock's print.frames, e.g. 'white', 'black'). */
   frameEdition?: string;
+  /** Roll-film background radiation dose in mR/year. */
+  doseMRPerYear?: number;
+  // Handling defects, 0-1 each, seeded per exposure (defects.json).
+  dust?: number;
+  hair?: number;
+  scratches?: number;
+  lightPiping?: number;
+  backingFog?: number;
+  pressureMarks?: number;
+  // Position on the roll (1 = first frame after the leader); frames 1-3
+  // carry daylight-loading fog.
+  frameNumber?: number;
   // Sequence index. Every exposure of a time-lapse or cine run lands on
   // new emulsion with independent grain; 0 or unset leaves a still fixed.
   exposure?: number;
@@ -55,9 +69,10 @@ export type Defect = typeof defects[number];
 // Aging is a chemical rate: storage heat accelerates it with an estimated
 // Q10 of 2 (Ea ≈ 52 kJ/mol), as for dye and reagent decay near room
 // temperature. Returns years-equivalent at 21 °C.
-export function effectiveAge(frame: Pick<FilmFrame,'ageYears'|'storageC'>) {
-  const t = frame.storageC ?? 21;
-  return Math.max(0,frame.ageYears ?? 0)*Math.exp(52000/8.314*(1/294.15-1/(t+273.15)));
+export function effectiveAge(frame: Pick<FilmFrame,'ageYears'|'storageC'>, chemistry = filmDevice('instant').stock.instant) {
+  if (!chemistry) return 0;
+  const t = frame.storageC ?? ageing.defaultStorageC;
+  return Math.max(0,frame.ageYears ?? 0)*arrhenius(chemistry.storageEa,t);
 }
 
 // Temperature the print develops at: the ambient, or body heat in a pocket.
@@ -149,11 +164,51 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
   return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
 }
 
+// cfg slot map, 980-1023 (vec4 index; update here when a branch lands):
+//   980-984  grain kernel weights (788 + r^2, r <= 14)
+//   985      handling defects: dust, hair, scratches, seed        (film-audit2)
+//   986      stray light: piping, leader, backing paper, pressure (film-audit2)
+//   987      frame half-size um x,y, dust D, scratch D            (film-audit2)
+//   988      stray-light flash per layer, lux s                   (film-audit2)
+//   989-999  free
+//   1000-1002 interimage rows; 1003 signed mid gamma              (film-stocks)
+//   1004     scanner film term; 1005 scanner black point          (film-stocks)
+//   1006-1007 free
+//   1008-1013 halation lobes and plate share                      (film-halation)
+//   1014-1019 reserved for halation return rows                         (film-halation)
+//   1020     instant dye/white/veil blur                          (film-instant)
+//   1021-1023 free
+// Raw-stock ageing (data/parts/ageing.json): radiation and thermal fog as
+// an equivalent uniform flash on each layer's own curve, toe speed loss
+// and contrast loss about the fogged base. Identity when fresh.
+export function aged(stock: Medium, hd: number[][], frame: Pick<FilmFrame,'ageYears'|'storageC'|'doseMRPerYear'>, mono: boolean) {
+  const curve = (c: number) => (x: number) => sample(hd,x,mono ? 1 : c+1);
+  const years = frame.ageYears ?? 0;
+  const rates = (ageing as Record<string,unknown>)[stock.impl] as {kJPerMol:number;fog:number[];speedStops:number[];gamma:number[]} | undefined;
+  if (!(years > 0) || stock.instant || !rates) return (x: number) => [0,1,2].map(c => curve(c)(x));
+  const thermal = years*Math.exp((stock.ageing?.kJPerMol ?? rates.kJPerMol)*1000/8.314*(1/(ageing.referenceC+273.15)-1/((frame.storageC ?? ageing.defaultStorageC)+273.15)));
+  const speed = .8/stock.params.iso, r = ageing.radiation;
+  const radiation = r.flash*(stock.params.iso/400)**r.isoPower*((frame.doseMRPerYear ?? r.doseMRPerYear)/r.doseMRPerYear)*years*speed;
+  const layers = [0,1,2].map(c => {
+    const d = curve(mono ? 0 : c), unexposed = d(-9);
+    // Flash that gives this layer's thermal fog on its own curve.
+    const target = rates.fog[c]!*thermal;
+    let lo = -12, hi = 3;
+    for (let i=0;i<40;i++) { const mid=(lo+hi)/2; if (Math.abs(d(mid)-unexposed)<target) lo=mid; else hi=mid; }
+    const flash = radiation+(target>0 ? 10**lo : 0);
+    const shift = rates.speedStops[c]!*thermal*Math.LOG10E*Math.LN2, gamma = rates.gamma[c]!**thermal;
+    // Contrast falls about the fogged base, so fog itself is kept.
+    const base = d(Math.log10(flash || 1e-30));
+    return (x: number) => base+gamma*(d(Math.log10(10**(x-shift)+flash))-base);
+  });
+  return (x: number) => layers.map(f => f(x));
+}
+
 // Signed mid-scale gamma of each layer about the box-speed grey card.
-export function midGamma(stock: Medium) {
+export function midGamma(stock: Medium, hd = stock.hd) {
   const x = Math.log10(8.125/stock.params.iso);
   return [1,2,3].map(c=>{
-    const g = (sample(stock.hd,x+.3,c)-sample(stock.hd,x-.3,c))/.6;
+    const g = (sample(hd,x+.3,c)-sample(hd,x-.3,c))/.6;
     return Math.abs(g)<.05 ? Math.sign(g || 1)*.05 : g;
   });
 }
@@ -230,7 +285,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const chem = stock.instant;
   const warm = developC(frame)-21;
   // Expired packs lose speed per layer (aging.speed, log H per year).
-  const age = effectiveAge(frame);
+  const age = chem ? effectiveAge(frame,chem) : 0;
   const tempGain = [0,1,2].map(c => (chem?.tempShift ? 10**(-chem.tempShift[c]!*warm) : 1)*
     10**(-(chem?.aging?.speed?.[c] ?? 0)*age));
   const failure = (t: number) => layerFailure(stock,t).map((g,c)=>g*tempGain[c]!);
@@ -258,12 +313,25 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
   put(468,-1.19545,904.6);
   put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]));
-  // Independent registered scans averaged in density space.
-  put(9,...p.rms,grainSeed(frame.frame,frame.exposure ?? 0));
+  // Roll transport and handling do not apply to instant packs, including recovered negatives.
+  if (!chem) {
+    const seed = grainSeed(frame.frame,frame.exposure ?? 0), n = frame.frameNumber ?? 0;
+    const leader = n>=1 && n<=handling.leader.length ? handling.leader[n-1]! : 0;
+    put(985,frame.dust ?? 0,frame.hair ?? 0,frame.scratches ?? 0,seed);
+    put(986,frame.lightPiping ?? 0,leader,frame.backingFog ?? 0,frame.pressureMarks ?? 0);
+    put(988,...handling.throughBase.map(w=>w*handling.flash*.8/p.iso),0);
+    put(987,width*pitch/2,height*pitch/2,handling.dustDensity,handling.scratchDensity);
+  }
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
   // Subtract the orange mask separately in each Status M channel. Anchor
   // the scanner to a fixed grey card, never to the image being scanned.
-  const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
+  // Develop to analytical dye amounts (colour), so the scanned stack
+  // reads back the datasheet's integral Status densities.
+  const hd = mono || reflection ? stock.hd : analyticalHD(stock);
+  const density = aged(stock,hd,frame,mono);
+  // Aged film: grain coarsens with fog (ageing.json grain.perFogD).
+  const fog = [0,1,2].map(c=>Math.abs(density(-9)[c]!-sample(hd,-9,mono ? 1 : c+1)));
+  put(9,...p.rms.map((r,c)=>r*(1+ageing.grain.perFogD*fog[c]!)),grainSeed(frame.frame,frame.exposure ?? 0));
   put(11,...density(-5));
   put(12,...failure(seconds),1/Math.sqrt(frame.stackCount ?? 1));
   const reversal = stock.impl === 'photochemical_reversal';
@@ -315,7 +383,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Lab readers carry their own fitted printer points; the ECP print
   // path uses printer lights. Redscale-type looks may opt out in data.
   if (!reflection && !mono && !print && !reader?.printHalf && stock.scan?.balance !== false) {
-    const grey = scanGrey(stock);
+    const grey = scanGrey(stock,hd);
     if (grey && reversal) {
       // Diagonal gain about the geometric mean: the card keeps its level.
       const mean = Math.cbrt(grey[0]!*grey[1]!*grey[2]!);
@@ -331,7 +399,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const k = stock.interimage?.k;
   if (k && !mono && !reflection) {
     for (let i=0;i<3;i++) put(1000+i,...[0,1,2].map(j=>i===j ? 0 : k[i]![j]!),i ? 0 : 1);
-    put(1003,...midGamma(stock));
+    put(1003,...midGamma(stock,hd));
   }
   for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
   // Reject subnormal divisors and log arguments too. GPUs can flush

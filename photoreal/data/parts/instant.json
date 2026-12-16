@@ -385,6 +385,7 @@
     "clockS": 120,
     "dyeEa": 40000,
     "timingEa": 59000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.55,
@@ -893,6 +894,7 @@
     "clockS": 120,
     "dyeEa": 40000,
     "timingEa": 59000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.55,
@@ -1373,6 +1375,7 @@
     "clockS": 110,
     "dyeEa": 40000,
     "timingEa": 59000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.55,
@@ -1881,6 +1884,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.1,
@@ -2391,6 +2395,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.1,
@@ -2901,6 +2906,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.1,
@@ -3411,6 +3417,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.1,
@@ -3788,6 +3795,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -4148,6 +4156,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -4498,6 +4507,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -4848,6 +4858,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -5198,6 +5209,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -5548,6 +5560,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -6031,6 +6044,7 @@
     "clockS": 5000,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.2,
@@ -6540,6 +6554,7 @@
     "clockS": 1500,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.45,
@@ -7065,6 +7080,7 @@
     "clockS": 1500,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.45,
@@ -7445,6 +7461,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -7803,6 +7820,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -8161,6 +8179,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -8516,6 +8535,7 @@
     "clockS": 300,
     "dyeEa": 43000,
     "timingEa": 60000,
+    "storageEa": 52000,
     "opacifierOD": 7,
     "opacifierMinOD": 7,
     "white": [
@@ -8786,6 +8806,7 @@
     "clockS": 300,
     "dyeEa": 43000,
     "timingEa": 60000,
+    "storageEa": 52000,
     "opacifierOD": 7,
     "opacifierMinOD": 7,
     "white": [
@@ -9033,6 +9054,7 @@
     "clockS": 300,
     "dyeEa": 43000,
     "timingEa": 60000,
+    "storageEa": 52000,
     "opacifierOD": 7,
     "opacifierMinOD": 7,
     "white": [
@@ -9499,6 +9521,7 @@
     "clockS": 200,
     "dyeEa": 43000,
     "timingEa": 43000,
+    "storageEa": 52000,
     "pullS": 90,
     "opacifierOD": 9,
     "white": [
@@ -9826,6 +9849,7 @@
     "clockS": 120,
     "dyeEa": 37000,
     "timingEa": 37000,
+    "storageEa": 52000,
     "pullS": 15,
     "opacifierOD": 9,
     "white": [
@@ -10149,6 +10173,7 @@
     "clockS": 120,
     "dyeEa": 40000,
     "timingEa": 40000,
+    "storageEa": 52000,
     "pullS": 30,
     "opacifierOD": 9,
     "white": [
@@ -10616,6 +10641,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 60,
     "opacifierOD": 9,
     "white": [
@@ -11106,6 +11132,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 90,
     "opacifierOD": 9,
     "white": [
@@ -11596,6 +11623,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 90,
     "opacifierOD": 9,
     "white": [
@@ -12080,6 +12108,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 60,
     "opacifierOD": 9,
     "white": [
@@ -12430,6 +12459,7 @@
     "clockS": 120,
     "dyeEa": 43000,
     "timingEa": 43000,
+    "storageEa": 52000,
     "pullS": 30,
     "opacifierOD": 9,
     "white": [
@@ -12733,6 +12763,7 @@
     "clockS": 120,
     "dyeEa": 60000,
     "timingEa": 60000,
+    "storageEa": 52000,
     "pullS": 20,
     "opacifierOD": 9,
     "white": [
@@ -13067,6 +13098,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 30,
     "opacifierOD": 9,
     "white": [
@@ -13383,6 +13415,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 30,
     "opacifierOD": 9,
     "white": [
@@ -13860,6 +13893,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 60,
     "opacifierOD": 9,
     "white": [
@@ -14305,6 +14339,7 @@
     "clockS": 300,
     "dyeEa": 40000,
     "timingEa": 59000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -14676,6 +14711,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -15012,6 +15048,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 20,
     "opacifierOD": 9,
     "white": [
@@ -15348,6 +15385,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -15688,6 +15726,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -16027,6 +16066,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 20,
     "opacifierOD": 9,
     "white": [
@@ -16367,6 +16407,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -16834,6 +16875,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 60,
     "opacifierOD": 9,
     "white": [
@@ -17302,6 +17344,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 60,
     "opacifierOD": 9,
     "white": [
@@ -17770,6 +17813,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 90,
     "opacifierOD": 9,
     "white": [
@@ -18109,6 +18153,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -18448,6 +18493,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -18783,6 +18829,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -19116,6 +19163,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -19577,6 +19625,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 80,
     "opacifierOD": 9,
     "white": [
@@ -20050,6 +20099,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 90,
     "opacifierOD": 9,
     "white": [
@@ -20379,6 +20429,7 @@
     "clockS": 120,
     "dyeEa": 45000,
     "timingEa": 45000,
+    "storageEa": 52000,
     "pullS": 45,
     "opacifierOD": 9,
     "white": [
@@ -20846,6 +20897,7 @@
     "clockS": 200,
     "dyeEa": 34000,
     "timingEa": 34000,
+    "storageEa": 52000,
     "pullS": 90,
     "opacifierOD": 9,
     "white": [
@@ -21319,6 +21371,7 @@
     "clockS": 1500,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.45,
@@ -21699,6 +21752,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -22196,6 +22250,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.1,
@@ -22572,6 +22627,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -22710,6 +22766,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       1.1,
@@ -22822,6 +22879,7 @@
     "clockS": 120,
     "dyeEa": 40000,
     "timingEa": 59000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.55,
@@ -22904,6 +22962,7 @@
     "clockS": 600,
     "dyeEa": 45000,
     "timingEa": 64000,
+    "storageEa": 52000,
     "clearing": {
      "od": [
       0.6,
@@ -22995,6 +23054,7 @@
     "clockS": 300,
     "dyeEa": 43000,
     "timingEa": 60000,
+    "storageEa": 52000,
     "opacifierMinOD": 7,
     "transferUm": 50,
     "tauS": [
@@ -23078,6 +23138,7 @@
     "clockS": 300,
     "dyeEa": 43000,
     "timingEa": 60000,
+    "storageEa": 52000,
     "opacifierMinOD": 7,
     "transferUm": 50,
     "tauS": [
