@@ -128,3 +128,13 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
   expect(tauV0RT).toBeGreaterThanOrEqual(.5);
   expect(tauV0RT).toBeLessThanOrEqual(1.5);
 });
+
+it('includes shocked HI in the outer-disc cold fraction measured by Dickey et al. 2009', () => {
+  const gas = buildGalaxyStructureContext(findScenario('milky_way')!.params).gas!;
+  const rings = gas.tables.rings.filter(a => a.r >= 10 && a.r <= 20);
+  const total = rings.reduce((s, a) => s + a.mHI, 0);
+  const cold = rings.reduce((s, a) => s + a.mHI *
+    a.HI.reduce((sum, w, j) => sum + w * a.cold[j]!, 0) / a.HI.length, 0);
+  expect(cold / total).toBeGreaterThanOrEqual(.15);
+  expect(cold / total).toBeLessThanOrEqual(.20);
+});

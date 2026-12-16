@@ -88,11 +88,20 @@ function circularConvolve(a: Float64Array, kernel: Float64Array) {
 
 // Cold neutral medium share of the atomic gas. Two-phase equilibrium
 // gives more CNM at higher pressure (Wolfire+2003): 40% at the solar
-// circle (Heiles & Troland 2003), falling to 15-20% in the outer disc
-// (Dickey+2009) where the pressure is ten times lower. A spiral shock
-// raises the pressure, so the arms turn warm gas cold.
-export const coldFraction = (pressure: number) =>
-  Math.min(p.cnmMax, p.cnmSolar * (Math.max(0, pressure) / p.cnmPressure) ** p.cnmIndex);
+// circle (Heiles & Troland 2003).
+// Dickey et al. 2009 (arXiv:0901.2379) find 15–20% cold HI from
+// the solar circle to 25 kpc. Retain pressure contrasts across arms,
+// blending from the local calibration over one radial kpc.
+export function coldNormalisation(g: GasProfiles, r: number, meanPressure: number, capture: number) {
+  if (!g.ring || r <= MILKY_WAY.r0Kpc || !(meanPressure > 0)) return p.cnmSolar;
+  // A fraction capture is already fully cold in the shock sheet.
+  const ambient = (.175 - capture) / (1 - capture);
+  const outer = ambient * (p.cnmPressure / meanPressure) ** p.cnmIndex;
+  return p.cnmSolar + (outer - p.cnmSolar) * smoothstep01(0, 1, r - MILKY_WAY.r0Kpc);
+}
+
+export const coldFraction = (pressure: number, normalisation = p.cnmSolar) =>
+  Math.min(p.cnmMax, normalisation * (Math.max(0, pressure) / p.cnmPressure) ** p.cnmIndex);
 // Dust-bearing share of the atomic column: all of the cold phase and the
 // warm phase at its relative dust-to-gas ratio.
 export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
@@ -221,10 +230,11 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = m.stars.surfaceDensity(r) / 1e6;
   const meanP = leroyPressure(hi + h2, stars, g.rd);
   const cold = new Float64Array(n);
+  const cnm = coldNormalisation(g, r, meanP, capture);
   for (let i = 0; i < n; i++) {
     const w = W[i]!;
     const pressure = leroyPressure((hi + h2) * w, stars, g.rd);
-    cold[i] = coldFraction(pressure);
+    cold[i] = coldFraction(pressure, cnm);
     const q = (pressure / meanP) ** p.pressureIndex;
     // Avoid loss of the minority phase in molecular-dominated cells.
     const total = hi + h2 * q;
@@ -694,7 +704,7 @@ export function radialPair(t: GasFieldTables, r: number) {
   return { a, b, f, dg: a.dg + f * (b.dg - a.dg) };
 }
 
-export function modulation(row: ReturnType<typeof radialPair>, key: 'W' | 'HI' | 'H2' | 'carrying', phi: number) {
+export function modulation(row: ReturnType<typeof radialPair>, key: 'W' | 'HI' | 'H2' | 'carrying' | 'cold', phi: number) {
   return (1 - row.f) * weight(row.a[key], phi) + row.f * weight(row.b[key], phi);
 }
 

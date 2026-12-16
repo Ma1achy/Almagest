@@ -2,7 +2,7 @@
 // solves and sparse descriptors cross the bus. No readback in production.
 import source from '../../../shaders/photometric/gas-maps.wgsl?raw';
 import { params as p } from '../data/params';
-import { armPatterns, barFront, barSense, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
+import { armPatterns, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
 import { evalYoungMidplaneZ, LOCAL_DISC_KPC, ringSpurData, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
@@ -68,7 +68,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       fade, u, bar?.thetaBins ?? 0, barSense(c),
       ridge.centre, n > 64 ? ridge.front : 0, hi, h2,
       pressure, self, p.pressureIndex, p.cnmPressure,
-      p.cnmSolar, p.cnmMax, p.cnmIndex, patterns.length,
+      coldNormalisation(g, r, pressure, capture), p.cnmMax, p.cnmIndex, patterns.length,
       warp > 1e-4 ? warp * dr * dr / (1 + .45 * dr * dr) : 0, ctx.warpAngleRad, waves, ctx.corrugation.waves.length,
       smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, 0, 0,
     );

@@ -4,8 +4,12 @@ import { molecularSite } from './clouds';
 import type { AnalyticDiscGas } from './gas-field';
 
 // Case B, low-density hydrogen, Te ~ 10^4 K. Q in photons/s, ne in cm^-3.
+export const ALPHA_B = 2.59e-13;
+export const PC_CM = 3.085677581e18;
+export const ABSORBED_PER_SFR = .65 * 1.36e53;
+
 export function stromgrenPc(q: number, ne: number) {
-  return Math.cbrt(3 * q / (4 * Math.PI * 2.59e-13 * ne * ne)) / 3.085677581e18;
+  return Math.cbrt(3 * q / (4 * Math.PI * ALPHA_B * ne * ne)) / PC_CM;
 }
 
 // The donor's SSP age already includes its 1 Myr lower bound. Use
@@ -44,7 +48,7 @@ export function ionisingSite(field: AnalyticDiscGas, donor: ObRootDonor) {
 export function recombination(q: number, ne: number, tauV = 0) {
   const ha = 1.37e-12 * q;
   return { ha: ha * Math.exp(-.818 * tauV), hb: ha / 2.86 * Math.exp(-1.164 * tauV),
-    hydrogen: q / (2.59e-13 * ne) * (1.67356e-24 / 1.98847e33) };
+    hydrogen: q / (ALPHA_B * ne) * (1.67356e-24 / 1.98847e33) };
 }
 
 // Kennicutt & Evans 2012, Table 1, for a steadily forming population.
@@ -52,7 +56,7 @@ export function recombination(q: number, ne: number, tauV = 0) {
 // A site is a luminosity-weighted sample of a population of regions. Its
 // local Q sets the physical radius, multiplicity sets the total luminosity.
 export function absorbedRate(field: AnalyticDiscGas, activity: number) {
-  return .65 * 1.36e53 * field.tables.mH2 / field.tables.depletion * activity;
+  return ABSORBED_PER_SFR * field.tables.mH2 / field.tables.depletion * activity;
 }
 
 // Normalise against the actual line integral of the template. Treat
