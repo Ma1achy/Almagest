@@ -12,6 +12,25 @@
 // Per-source band flux for the gas and stellar grids.
 @group(0) @binding(8) var<storage, read_write> dust_emit: array<vec4<f32>>;
 
+@group(0) @binding(9) var<uniform> optics: CameraOpticsUniform;
+
+// Evaluate one integrated source against the fixed detector noise in
+// a resolution element. No pixel neighbours, draw order or meter history.
+fn resolved_share(flux: vec3f, range2: f32) -> f32 {
+  let f = obs.reserved0.y;
+  let reads = optics.sampling.w;
+  let signal = dot(flux, optics.conversion.xyz) * reads * obs.flux_cfg.y * f*f / max(range2, 1e-16);
+  let area = max(4., optics.opt0.y*optics.opt0.y / obs.flux_cfg.x);
+  let sky = (dot(optics.background.xyz, vec3f(1)) + 3.*optics.background.w*optics.background.w)
+            * reads / optics.sampling.y;
+  return smoothstep(3., 7., signal * inverseSqrt(max(signal + area*sky, 1e-20)));
+}
+
+fn partition_flux(emitted: vec3f, share: f32) -> mat2x3f {
+  let point = emitted * share;
+  return mat2x3f(point, emitted - point);
+}
+
 fn lut_header_f32(idx: u32) -> f32 {
   return band_lut[idx / 4u][idx % 4u];
 }
@@ -126,7 +145,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   let w_lod = lod_weights[idx];
-  if (w_lod <= 1e-6) {
+  if (w_lod <= 0.) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
     return;
   }
@@ -192,6 +211,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let lines = eval_band_lut(offset, log_amp, u_vec, 0.35, false, true);
     dust_emit[2u * idx] = vec4f(w_lod * lines, 0.);
   }
+  // Split before any frustum or tile test. Secondary filters inherit the
+  // same decision, with the complement taken in their own spectral units.
+  if (population_member(pop_u)) {
+    let eye = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w)
+              + obs.screen_cfg.z * obs.cam_r2.xyz;
+    let delta = pos - eye;
+    let parts = partition_flux(emitted, resolved_share(flux_unw_nmgy, dot(delta, delta)));
+    dust_emit[2u * idx] = vec4f(parts[1], 0.);
+    emitted = parts[0];
+    if (all(emitted == vec3f(0))) {
+      tile_bounds[idx] = vec4u(0);
+      return;
+    }
+  }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
   if (max_flux_raw <= 0.) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -224,18 +257,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let s_eff_s = obs.reserved0.y/depth;
     let cx_px_s = obs.cam_r0.w + mu_v.x * s_eff_s;
     let cy_px_s = obs.cam_r1.w + mu_v.y * s_eff_s;
-    // Preserve the legacy scene tap's reconstruction footprint.
-    let reconstruction_var = 0.13;
-    let inv_sqrt2_sig_s = inverseSqrt(max(2.0 * reconstruction_var, 0.04));
-
     // The LUT gives integrated flux at D_A (including the spectral
     // correction). Use the actual range for an off-axis point source.
     let slope = mu_v.xy/depth;
     let tot_2d_scale = source_area * s_eff_s * s_eff_s / (1.0 + dot(slope, slope));
 
     // Include the corners of the separable cubic in the radial test.
-    let cubic = present_mode == 1u;
-    let ext_s = select(4.0 * sqrt(reconstruction_var) + sqrt(0.5), sqrt(8.0), cubic);
+    let ext_s = sqrt(8.0);
 
     if (cx_px_s + ext_s < 0.0 || cx_px_s - ext_s >= w_scr || cy_px_s + ext_s < 0.0 || cy_px_s - ext_s >= h_scr) {
       tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -243,7 +271,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // Tile boundaries are pixel edges, half a pixel before the first centre.
-    let reach = select(ext_s, select(0.5, 1.5, cubic), present_mode == 1u && debug_mode == 0u);
+    let reach = 1.5;
     let utx0_s = i32(floor((cx_px_s - reach) / f32(TILE_SIZE_PX)));
     let utx1_s = i32(floor((cx_px_s + reach) / f32(TILE_SIZE_PX)));
     let uty0_s = i32(floor((cy_px_s - reach) / f32(TILE_SIZE_PX)));
@@ -259,7 +287,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
     let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u);
     proj_prims[idx] = TileProjectedPrim(
-      vec4<f32>(cx_px_s, cy_px_s, inv_sqrt2_sig_s, ext_s * ext_s),
+      vec4<f32>(cx_px_s, cy_px_s, 0., ext_s * ext_s),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
       // Axial offset (depth - shift) for the dust volume transmittance.

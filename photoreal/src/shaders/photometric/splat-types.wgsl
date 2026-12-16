@@ -633,3 +633,9 @@ fn nuclear_point(m: u32) -> bool {
   return meta_archetype(m) == ARCHETYPE_POINT_STAR &&
     meta_component(m) == COMPONENT_BULGE && meta_class_id(m) == 2u;
 }
+
+fn population_member(m: u32) -> bool {
+  return meta_archetype(m) == ARCHETYPE_POINT_STAR &&
+    meta_provenance(m) == PROVENANCE_PROCEDURAL_SUB_PSF_LOD &&
+    (meta_flags(m) & FLAGS_IS_FOREGROUND_STAR) == 0u;
+}

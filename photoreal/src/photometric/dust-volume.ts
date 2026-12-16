@@ -111,14 +111,12 @@ export class DustVolume {
   // reads, the packet buffers or the active count); otherwise the frame
   // just marches, and a frame with nothing new reuses the march too.
   private dataVersion = 0;
-  /** What the deposit reads from the volumetric and observation uniforms (no camera). */
+  /** What the deposit reads from the volumetric and observation uniforms. */
   private depKeyIn = '';
   /** Everything the march reads from them (camera, screen, source area, phase). */
   private marchKeyIn = '';
   private fieldKey = '';
   private lodCopy = new Float32Array(0);
-  /** Slots past this hold stars only (the starfield's count changes as the camera moves). */
-  packetSlots = Infinity;
   /** Extinction cascade centres the levels were deposited with. */
   private cascRef: number[] = [];
   private lodCount = -1;
@@ -151,7 +149,7 @@ export class DustVolume {
    * the shadows the deposit samples change by the resampling only, so a
    * drift under a quarter voxel does not redo the deposit.
    */
-  noteInputs(vol: Float32Array | null, obs: Float32Array): void {
+  noteInputs(vol: Float32Array | null, obs: Float32Array, optics: Float32Array, eye: readonly number[]): void {
     const counts = new Uint32Array(obs.buffer, obs.byteOffset + 240, 4);
     const j = (a: Float32Array) => Array.prototype.join.call(a);
     // Deposit: enable dust (31), supplementary LUT (27), k(lambda) and the
@@ -171,7 +169,9 @@ export class DustVolume {
     }
     // Not the exposure (reserved0.w) or the noise seed (counts.y).
     this.marchKeyIn = `${vol ? j(vol) : ''}|${j(obs.subarray(0, 32))}|${obs[48]},${obs[49]},${obs[50]}`;
-    // No camera: the march evaluates the phase function.
+    // Detection uses range and the fixed instrument, independent of
+    // orientation, subpixel phase, the live meter and detector noise.
+    dep += `|${eye}|${obs[28]},${obs[29]},${obs[49]},${optics[1]}|${j(optics.subarray(16,28))}`;
     this.depKeyIn = dep;
   }
 
@@ -566,8 +566,7 @@ export class DustVolume {
     marchTimestamps: GPUComputePassTimestampWrites | undefined,
     cacheable = true,
   ): { deposited: boolean; marched: boolean } {
-    // Only packet slots deposit; the starfield's count past them moves with the camera.
-    const slots = Math.min(activeSlots, this.packetSlots);
+    const slots = activeSlots;
     const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 36 + 16 * DV_CLOUDS + 12))}|${this.depKeyIn}`;
     const marchKey = `${depKey}|${this.marchKeyIn}|${this.fieldKey}|${this.halfW}x${this.halfH}`;
     const deposit = !cacheable || depKey !== this.lastDeposit;

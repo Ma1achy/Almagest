@@ -6,9 +6,6 @@
 @group(0) @binding(5) var<storage, read_write> fg_emission: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read_write> fg_trans: array<vec4<f32>>;
 const CHUNK_SIZE = 64u;
-@group(0) @binding(15) var<uniform> optics: CameraOpticsUniform;
-@group(0) @binding(16) var<uniform> plan: array<vec4f,2>;
-@group(0) @binding(17) var continuum: texture_storage_2d<rgba32uint, write>;
 // Dust volume march (dust-volume-march.wgsl): tau-level depths, end depth,
 // total tau_V and attenuated dust emission at half resolution.
 @group(0) @binding(19) var t_dv_a: texture_2d<f32>;
@@ -71,31 +68,6 @@ fn dv_tau(t: f32) -> f32 {
   return dot(dv_amount_lo, lo) + dot(dv_amount_hi, hi);
 }
 
-// Evaluate the integrated star, never the brightness of a single tap.
-// Use the preceding metered shutter/aperture (ISO is a display gain).
-// Foreground light contributes shot noise and overlapping stars contribute
-// confusion variance in one resolution element.
-fn resolved_share(star: vec3f, foreground: vec3f, neighbours: vec3f) -> f32 {
-  let meter = plan[0];
-  let pupil = optics.exposure.x / max(meter.y, 1e-6);
-  // The radiative pass precedes metering. Manual uses the requested
-  // plan immediately, including on the first draw after a program edit.
-  let automatic = optics.exposure.w > .5 && optics.exposure.z >= 0. &&
-    (optics.exposure.w < 2.5 || optics.exposure.z > 0.) && meter.y > 0. && plan[1].x>0.;
-  let dose = select(1., pupil*pupil*meter.x/optics.exposure.y, automatic);
-  let reads = select(optics.sampling.w,max(plan[1].x,1.),automatic && plan[1].x>0.);
-  let electrons = optics.conversion.xyz * dose * reads;
-  let signal = dot(star, electrons);
-  let area = max(4., optics.opt0.y*optics.opt0.y / obs.flux_cfg.x);
-  let read_noise = optics.background.w;
-  let sky = (dose * dot(optics.background.xyz, vec3f(1)) + 3. * read_noise * read_noise)
-            * reads / optics.sampling.y;
-  let confusion = dot(neighbours,electrons);
-  let variance = signal + area * (sky + dot(foreground,electrons)) + confusion*confusion;
-  // Smooth transition across a five-sigma catalogue limit.
-  return smoothstep(3., 7., signal * inverseSqrt(max(variance,1e-20)));
-}
-
 // Cubic B-spline assignment is a four-box convolution. Translated
 // weights sum to one and have variance 1/3 px² at every subpixel phase.
 // In particular a centred star still illuminates the adjacent pixels.
@@ -144,9 +116,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let is_scatter_debug = debug_mode == 6u;
   var dv_pixel = vec4f(0);
   if (inside) { dv_pixel = dv_setup(px, py); }
-  let split_stars = present_mode == 1u && debug_mode == 0u;
-  var unresolved_rgb = vec3f(0);
-  var crowded_rgb = vec3f(0);
   var accum_rgb = vec3<f32>(0.0);
   var overdraw = 0.;
   for (var base = 0u; base < tile_cnt; base += CHUNK_SIZE) {
@@ -167,28 +136,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         let r2_px = dx_s * dx_s + dy_s * dy_s;
         let fq_s = sh_flux_qmax[k];
         if (r2_px <= fq_s.w) {
-          // The telescope PSF follows assignment. Linear diagnostics
-          // retain their independent analytic pixel integral.
-          var env_s: f32;
-          if (present_mode == 1u) {
-            env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
-          } else {
-            let k_sig = mu_s.z;
-            let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
-            let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
-            env_s = max(px_frac_x * px_frac_y, 0.0);
-          }
+          let env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
           let star = exp(-k_ext * dv_tau(mu_s.w)) * fq_s.xyz;
-          let deposit = star * env_s;
-          if (split_stars && env_s > 0.) {
-            let share = resolved_share(star, accum_rgb + unresolved_rgb, crowded_rgb);
-            let point = deposit * share;
-            accum_rgb += point;
-            unresolved_rgb += deposit - point;
-            crowded_rgb += deposit;
-          } else {
-            accum_rgb += deposit;
-          }
+          accum_rgb += star * env_s;
           overdraw = overdraw + 1.0;
         }
       }
@@ -200,9 +150,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let accum_tau_v = dv_pixel.x;
   if (inside) {
     let pix_idx = py * w_u + px;
-    if (split_stars) {
-      textureStore(continuum, vec2u(px,py), bitcast<vec4u>(vec4f(unresolved_rgb,0)));
-    }
     fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
     fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw);
   }

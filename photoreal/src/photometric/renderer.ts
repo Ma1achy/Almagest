@@ -1,3 +1,4 @@
+import { populationWeights } from './scene/stellar-partition';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
 import { EditCache } from './scene/edit-cache';
@@ -499,7 +500,6 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
-  private stellarContinuum?: GPUTexture;
   private fgEmissionBuf: GPUBuffer | null = null;
   private fgTransBuf: GPUBuffer | null = null;
   private allocatedPixels = 0;
@@ -677,7 +677,6 @@ export class RenderResources {
   dispose() {
     this.film?.destroy();
     this.previewFilm?.destroy();
-    this.stellarContinuum?.destroy();
     this.prefetch?.stop();
     this.builder?.terminate();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
@@ -1081,13 +1080,6 @@ export class RenderResources {
       let changed = false;
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
-        // Full precision post-extinction star flux. Integer loads preserve
-        // the float bits on devices without float32-filterable.
-        this.stellarContinuum?.destroy();
-        this.stellarContinuum = this.device.createTexture({
-          size: [width, height], format: 'rgba32uint',
-          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-        });
         this.telescope = new TelescopePass(this.device, width, height, this.lease);
         changed = true;
       }
@@ -1194,6 +1186,7 @@ export class RenderResources {
         { binding: 6, resource: { buffer: this.tileBoundsBuf! } },
         { binding: 7, resource: { buffer: this.tileCountsBuf! } },
         { binding: 8, resource: { buffer: this.dustVolume.dustEmit! } },
+        { binding: 9, resource: { buffer: this.camOpticsUniformBuf! } },
       ],
     });
     this.dustVolume.bind(this.obsBuf!, this.volUniformBuf!, this.splatsBuf!, this.residualsBuf!, this.lodWeightsBuf!,
@@ -1261,11 +1254,7 @@ export class RenderResources {
       }));
     this.sortBg = bindBands(this.sortTilesPipe!, [...sortEntries, bounds]);
 
-    const continuum = this.stellarContinuum!.createView();
     const rasterEntries = [
-      { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
-      { binding: 16, resource: { buffer: this.autoExpStateBuf! } },
-      { binding: 17, resource: continuum },
       ...sortEntries,
       { binding: 1, resource: { buffer: this.projPrimsBuf! } },
       { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
@@ -1356,8 +1345,15 @@ export class RenderResources {
     });
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
-      entries: [...skyEntries.filter(({ binding }) => binding !== 14), { binding: 19, resource: continuum }],
+      entries: skyEntries.filter(({ binding }) => binding !== 14),
     });
+  }
+
+  private uploadPopulationWeights(first: number, end: number) {
+    const weights = populationWeights(this.currentData!.resolvedStarLum1e6LsunR,
+      this.residentStars!, this.dynamicStarsCpu, this.lodWeightsCpu, first, end);
+    this.device!.queue.writeBuffer(this.lodWeightsBuf!, 0, weights.buffer as ArrayBuffer);
+    this.dustVolume.noteLodWeights(weights, end);
   }
 
   private writeObsAndLutBuffers(
@@ -1531,8 +1527,8 @@ export class RenderResources {
 
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
-    this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
+    this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position);
   }
 
   /**
@@ -1601,8 +1597,8 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
-    // Hold the significance aperture fixed in diffraction elements.
-    co[1] = .19 * 2.4 / effCamCfg.apertureDiameterM;
+    // Combine diffraction and seeing in the significance aperture.
+    co[1] = Math.hypot(.19 * 2.4 / effCamCfg.apertureDiameterM, effCamCfg.seeingFwhmArcsec);
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     // The saved cinematic_asinh ID predates the fitted display curves.
     const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';
@@ -2211,16 +2207,11 @@ export class RenderResources {
 
     const tCpu0 = performance.now();
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-    // Stars follow; dust and H II packets only ever sit in these slots.
-    this.dustVolume.packetSlots = macroAndLodSlots;
     const hierRes = this.hierarchy.update(effCam, this.lodWeightsCpu, collectDebug);
     const { tasks, stats } = hierRes;
     const tAfterHier = performance.now();
 
     const baseStarEnd = macroAndLodSlots + this.currentBaseStarCount;
-    if (this.currentBaseStarCount > 0 && !hierRes.weightsUnchanged) {
-      this.lodWeightsCpu.fill(1.0, macroAndLodSlots, baseStarEnd);
-    }
     const vel = effCam.flyVel;
     const hasLiveVelocity =
       Boolean(vel) &&
@@ -2247,15 +2238,8 @@ export class RenderResources {
 
     const activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
     if (!hierRes.weightsUnchanged || !sfStats.weightsUnchanged) {
-      dev.queue.writeBuffer(
-        this.lodWeightsBuf!,
-        0,
-        this.lodWeightsCpu.buffer,
-        0,
-        activeTotalSlots * 4,
-      );
-      // A new pose recomputes the weights; the deposit only cares when one differs.
-      this.dustVolume.noteLodWeights(this.lodWeightsCpu, Math.min(activeTotalSlots, macroAndLodSlots));
+      this.uploadPopulationWeights(macroAndLodSlots, activeTotalSlots);
+      if (sfStats.splatsChanged) this.dustVolume.markInputsChanged();
     }
 
     // Prefetch ahead of flight without deferring visible cells.
@@ -2964,7 +2948,6 @@ export class RenderResources {
 
     this.device.queue.writeBuffer(this.splatsBuf!, 0, splatCopy);
     this.device.queue.writeBuffer(this.residualsBuf!, 0, resCopy);
-    this.dustVolume.packetSlots = fix.numSplats;
     this.residualsDirtyFromFixture = true;
     const ones = new Float32Array(new ArrayBuffer(fix.numSplats * 4));
     ones.fill(1.0);
@@ -3089,14 +3072,10 @@ export class RenderResources {
     const camLocal = resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-    this.dustVolume.packetSlots = macroAndLodSlots;
     let activeTotalSlots = macroAndLodSlots;
     for (let warm = 0; warm < 3; warm++) {
       const { tasks } = this.hierarchy.update(camLocal, this.lodWeightsCpu, false);
       const baseStarEnd = macroAndLodSlots + this.currentBaseStarCount;
-      if (this.currentBaseStarCount > 0) {
-        this.lodWeightsCpu.fill(1.0, macroAndLodSlots, baseStarEnd);
-      }
       const sfStats = this.starfield.updateDynamicOctree(
         camLocal,
         this.dynamicStarsCpu,
@@ -3115,13 +3094,7 @@ export class RenderResources {
         );
       }
       activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
-      this.device.queue.writeBuffer(
-        this.lodWeightsBuf!,
-        0,
-        this.lodWeightsCpu.buffer,
-        0,
-        activeTotalSlots * 4,
-      );
+      this.uploadPopulationWeights(macroAndLodSlots, activeTotalSlots);
       this.dustVolume.markInputsChanged();
       this.ensureBindGroups();
 

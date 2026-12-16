@@ -206,6 +206,12 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   if (clip.spheroid.w > 0.) { return 8u; }
   let c = meta_component(sp.meta_word);
   let a = meta_archetype(sp.meta_word);
+  if (population_member(sp.meta_word)) {
+    if (c == COMPONENT_BULGE) { return 0u; }
+    if (c == COMPONENT_HALO) { return 1u; }
+    if (c == COMPONENT_BAR) { return 2u; }
+    return select(3u, 5u, c == COMPONENT_CLUMP);
+  }
   // Inner and outer spectra retain radial abundance and age differences.
   if (a == VOLUME_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
   if (a != VOLUME_STELLAR || sp.seed_id >= 500000u) { return 8u; }
@@ -221,7 +227,7 @@ var<workgroup> sums: array<vec3f, 256>;
 fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
   var total = vec3f(0);
   for (var i = lane; i < obs.counts_pad.x; i += 256u) {
-    if (lod_weights[i] <= 1e-6) { continue; }
+    if (lod_weights[i] <= 0.) { continue; }
     let sp = base_splats[i];
     let filter_id = i32(obs.k_ext_flags.w);
     if (filter_id >= 0 && i32(meta_provenance(sp.meta_word)) != filter_id) { continue; }
@@ -252,11 +258,11 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
 fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   if (idx >= obs.counts_pad.x || clip.cfg.y < 0.5) { return false; }
   let w_lod = lod_weights[idx];
-  if (w_lod <= 1e-6) { return false; }
+  if (w_lod <= 0.) { return false; }
   let sp = base_splats[idx];
   let pop_u = sp.meta_word;
   let arch = meta_archetype(pop_u);
-  if ((arch == ARCHETYPE_POINT_STAR && !nuclear_point(pop_u)) || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
+  if ((arch == ARCHETYPE_POINT_STAR && !nuclear_point(pop_u) && !population_member(pop_u)) || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
   let stars = arch != ARCHETYPE_FRACTAL_DUST;
   if (stars != (level.z != 0u) || (stars && population(sp) < 8u)) { return false; }
   let prov_filter = i32(obs.k_ext_flags.w);
