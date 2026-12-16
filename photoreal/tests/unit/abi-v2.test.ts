@@ -1,3 +1,4 @@
+import { legacyCatalogueBytes } from './volume-catalogue';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
@@ -17,12 +18,13 @@ describe('ABI v2', () => {
   // Independent v1 decode of the mass-conserving stellar catalogue. All 15 non-population words in order,
   // then class, component, provenance, flags, archetype and level as little-endian u32s.
   it.each([
-    ['spiral', 8860, 'b93c80708afbfb7d65e7147248605ac502e4bab433149f38bca6db4c759fc3dd'],
-    ['barred', 9708, '84546d659d7ff845985813c03a0b92063fead1135709af2ffc5d8cdcf4a4f9b4'],
-    ['elliptical', 782, '7e74a047a0fb949b7147e8f824890aff0dfd488472d4b05837e69a48a285fa88'],
-    ['antennae_merger', 8918, '541a2a858cb323906831079560395a62e41ce007cfa702855072c27f68f9387b'],
+    ['spiral', 8860, '759077ec2e7b16062fe2675cd5523a13734918cadd96f24f654fdf9c6a68bf66'],
+    ['barred', 9708, '1be492fadd0967cd100a1ac64c08590032535483bb569b1a3ae4254b027ecedf'],
+    ['elliptical', 782, 'da9daf76c313301aa59cb893a022d60ed2078e72081804aa74a222f4858e2e26'],
+    ['antennae_merger', 8918, '0d5ee8e652f88f20900244ef23f0d2cb872fc18d5d10851b380d8dae3585dd30'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
-    const { splats, count } = generateProceduralSplats(PRESETS[name]);
+    const { splats: records, count } = generateProceduralSplats(PRESETS[name]);
+    const splats = legacyCatalogueBytes(records);
     expect(count).toBe(n);
     const words = new Uint32Array(splats.buffer, splats.byteOffset, count * 16);
     const fields = new Uint32Array(count * 21);

@@ -1,6 +1,10 @@
 // #import ./generated/constants.wgsl
 // #import ./generated/abi.wgsl
 
+// Internal catalogue tags, see VolumeKind in types.ts.
+const VOLUME_STELLAR = 6u;
+const VOLUME_CLUSTER = 7u;
+
 // The legacy minimum intrinsic width also bounds the extinction volume.
 const MIN_SPLAT_SCALE = 0.008;
 
@@ -53,18 +57,10 @@ struct PreppedSpike {
   col_lum: vec4<f32>, // xyz = dust-attenuated col_s, w = lum_eff (0.0 if inactive)
 }
 
-// 64 bytes — Precomputed per-splat 3D incident light & shadow descriptor (Pass 1e -> Pass 5)
-struct SplatLightCache {
-  l0_dir_tau: vec4<f32>,   // xyz = unit dir to Light 0 (galaxy frame); w = l0_tau_sh (< 0 if inactive)
-  l0_irr_ustep: vec4<f32>, // xyz = Light 0 incident irradiance; w = bitcast<f32>(pack2x16float(u_light_step.xy))
-  l1_dir_tau: vec4<f32>,   // xyz = unit dir to best local Light 1; w = l1_tau_sh
-  l1_irr_ustep: vec4<f32>, // xyz = Light 1 incident irradiance; w = bitcast<f32>(pack2x16float(u_light_step.z, 1.0))
-}
-
 // 32 bytes — 3D Luminous Source for Tier-A Dust/PDR In-Scattering & Tier-B 3D Crepuscular God-Rays
 struct VolumetricLightSource {
   pos_rad: vec4<f32>,   // xyz = galaxy-frame 3D pos (h_R); w = r_soft^2 (h_R^2)
-  flux_cone: vec4<f32>, // xyz = F_obs_nmgy / (4 * pi * base256^2); w = cone_weight (>0: AGN bicone)
+  flux: vec4<f32>, // xyz = integrated grid emissivity / (4 pi)
 }
 
 // 1024 bytes — Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
@@ -79,7 +75,7 @@ struct VolumetricUniform {
   hii_oiii_tint: vec4<f32>, // xyz = inner [O III] 5007A zone multiplier; w = strat_strength
   hii_if_tint: vec4<f32>,   // xyz = outer Ha/[N II]/[S II]/PAH IF multiplier; w = bound_xy
   ambient_cfg: vec4<f32>,   // xyz = halo centre; w = agn_strength
-  lights: array<VolumetricLightSource, 24>,
+  unused_light_slots: array<vec4f, 48>, // Retain the offset of dust_winding for the ISM tables.
   dust_winding: f32,        // sign of the disc flow in galaxy coordinates
   dust_disc_sigma: f32,     // channel sigma of each of the two per-pixel disc column slices
   dust_ism: vec4<f32>,      // x = sub-Alfvenic regime weight, y = column sigma scale (b edit), z = stretch along B, w = shear table radius
@@ -467,16 +463,6 @@ fn sample_ext3d_dual(
   return k_c0 + k_c1;
 }
 
-// Bipolar AGN / Nuclear Starburst ionization cone directional factor (1.0 when cone_w <= 0)
-fn eval_agn_bicone_factor(l_dir_from_light: vec3<f32>, agn_cone: vec4<f32>, cone_w: f32) -> f32 {
-  if (cone_w <= 1e-3) {
-    return 1.0;
-  }
-  let c_ax = abs(dot(l_dir_from_light, agn_cone.xyz));
-  let bicone = 3.15 * smoothstep(agn_cone.w - 0.14, min(agn_cone.w + 0.10, 0.995), c_ax);
-  return mix(1.0, 0.18 + bicone, clamp(cone_w, 0.0, 1.0));
-}
-
 // Normalized 4*pi-free Dual-Lobe Draine (2003) / Henyey-Greenstein phase multiplier (mean over 4*pi == 1.0)
 fn phase_draine_hg(cos_theta: f32, g: f32) -> f32 {
   let g2 = g * g;
@@ -641,28 +627,15 @@ struct CameraOpticsUniform {
   exposure: vec4f, // base f-number, base shutter, survey stretch, physical program (2 = Ideal Auto)
 }
 
-// Abel projection of clusterUnresolvedEmissivity. For t = 10^c and
-// k = kingTidalPerSigma(c), columns are k², (t/k)², 1/sqrt(1+t²),
-// (t/k)² / integral_0^t x (1/sqrt(1+x²) - 1/sqrt(1+t²))² dx.
-// The common diffuse chord already includes 1/(2 pi sigma_x sigma_y).
-fn king_projection(c: f32) -> vec4f {
-  if (c > 0. && c < .75) { return vec4f(16.454112, .6077508, .30151134, 2.3692531); }
-  if (c > 1.25) { return vec4f(158.44381, 6.311386, .03160698, 3.1289531); }
-  return vec4f(47.773207, 2.0932235, .09950372, 2.0898438);
+// Class 2 at a point bulge nucleus also locates the narrow-line gas.
+// Use the transported position and spectrum, including in placed galaxies.
+fn nuclear_point(m: u32) -> bool {
+  return meta_archetype(m) == ARCHETYPE_POINT_STAR &&
+    meta_component(m) == COMPONENT_BULGE && meta_class_id(m) == 2u;
 }
 
-fn king_surface(q: vec4f, p: vec4f) -> vec4f {
-  let core = max(inverseSqrt(vec4f(1.) + p.y*q) - vec4f(p.z), vec4f(0.));
-  return p.w * core * core;
-}
-
-// Same rotation and covariance as associationOffset in cluster-king.ts.
-fn association_offset(seed: u32, group_id: u32) -> vec3f {
-  let az = f32(seed & 63u) * .0981747704;
-  let z = f32((seed >> 6u) & 63u)/32. - 63./64.;
-  let r = sqrt(1. - z*z);
-  let a = select(1.,-1.,(group_id & 1u) != 0u);
-  let b = select(1.,-1.,(group_id & 2u) != 0u);
-  let x = a*z + a*b*r;
-  return .22243021 * vec3f(x*cos(az)-b*sin(az), x*sin(az)+b*cos(az), a*b*z-a*r);
+fn population_member(m: u32) -> bool {
+  return meta_archetype(m) == ARCHETYPE_POINT_STAR &&
+    meta_provenance(m) == PROVENANCE_PROCEDURAL_SUB_PSF_LOD &&
+    (meta_flags(m) & FLAGS_IS_FOREGROUND_STAR) == 0u;
 }

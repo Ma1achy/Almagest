@@ -1,11 +1,12 @@
 import { ClusterFrame } from '../../src/photometric/subsystems/cluster-frame';
 import { defaultCamera } from '../../src/rosse-core/camera';
+import { VolumeKind } from '../../src/photometric/types';
 import { expect, it } from 'vitest';
 import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
 import { galaxyInput, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
 import { associationClock } from '../../src/photometric/subsystems/star-clusters';
-import { metaArchetype, SplatArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
+import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
 
 const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
@@ -212,7 +213,7 @@ it('recovers the assigned stellar mass from the packed SSPs', () => {
     const w = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
     let mass = 0, light = 0;
     for (let i = 0; i < count * 16; i += 16) {
-      if (metaArchetype(w[i + Word.meta]!) !== SplatArchetype.DIFFUSE_STELLAR) continue;
+      if (metaArchetype(w[i + Word.meta]!) !== VolumeKind.STELLAR) continue;
       const s = w[i + Word.spec01]!;
       const a = splats[i + Word.log_amp]!;
       const lr = a > 20 ? a : Math.log1p(Math.exp(a));

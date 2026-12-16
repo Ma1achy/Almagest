@@ -93,9 +93,21 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     phases.mHIH *= scale;
     phases.mH2 *= scale;
   }
+  // A measured molecular share of the gas, and a measured star-formation
+  // rate that sets the depletion time t_dep = mH2 / SFR.
+  if (phases && p.molecularFraction != null) {
+    const total = phases.mHI + phases.mH2, f = Math.max(0, Math.min(1, p.molecularFraction));
+    const hi = total * (1 - f) / phases.mHI;
+    phases.mHI *= hi;
+    phases.mHIH *= hi;
+    phases.mH2 = total * f;
+    phases.measured = true;
+  }
+  if (phases && p.starFormationRate) phases.depletion = phases.mH2 / p.starFormationRate;
+  if (phases && p.gasOH) phases.metallicity = { centre: p.gasOH[0], slopePerKpc: p.gasOH[1] };
   return {
     ...(physical ? { physical, phases: phases ?? undefined, anchor: p.kpcPerUnit } : {}),
-    stellarMass, bulgeFraction, seed, m200,
+    stellarMass, bulgeFraction, seed, m200, molecularRing: (p.molecularRing ?? 0) > 0,
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
       ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),

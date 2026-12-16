@@ -16,11 +16,10 @@ import { PassGraph, type PassDecl, type TimedContext } from '../../src/photometr
 function fakeBindings(): FrameBindings {
   const names = [
     'lodPipe', 'clearTilesPipe', 'clearBg', 'splatExtVolPipe', 'splatExtVolBg', 'resolveExtVolPipe',
-    'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'precomputeLightPipe',
-    'precomputeLightBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
+    'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
     'spillPipe', 'spillBg', 'spillDispatch',
     'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
-    'godRayPipe', 'godRayBg', 'godRayBilateralPipe', 'godRayBilateralBg', 'autoExpClearPipe',
+    'autoExpClearPipe',
     'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
     'fieldTilePipe', 'fieldTileBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
   ];
@@ -28,6 +27,15 @@ function fakeBindings(): FrameBindings {
   b.sortBg = ['sortBg'];
   b.rasterBg = ['rasterBg'];
   b.lodPassBgs = ['lodBg0', 'lodBg1', 'lodBg2', 'lodBg3', 'lodBg4'];
+  // The dust volume encodes its own passes; the trace shows its timed march.
+  b.dustVolume = {
+    encode: (enc: GPUCommandEncoder, _slots: number, deposit?: GPUComputePassTimestampWrites,
+      march?: GPUComputePassTimestampWrites) => {
+      enc.beginComputePass({ timestampWrites: deposit }).end();
+      enc.beginComputePass({ timestampWrites: march }).end();
+      return { deposited: true, marched: true };
+    },
+  };
   return b as unknown as FrameBindings;
 }
 
@@ -75,12 +83,12 @@ function ctx(over: Partial<FrameContext> = {}): FrameContext {
 }
 
 const RADIATIVE = [
-  'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'splat-lighting',
-  'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles', 'god-ray-march',
-  'god-ray-bilateral', 'auto-exposure',
+  'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'dust-volume',
+  'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
+  'auto-exposure',
 ];
 const ALL_ON = {
-  buildExtVolume: true, enableVolumetrics: true, enableGodRays: true,
+  buildExtVolume: true,
   runAutoExposure: true,
 };
 
@@ -98,12 +106,12 @@ describe('frame graphs', () => {
   it('skip passes by the same switches as before', () => {
     // Fixture readback: everything optional off.
     expect(fixtureGraph.plan(ctx())).toEqual([
-      'clear-tiles', 'cull-count', 'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
+      'clear-tiles', 'cull-count', 'dust-volume', 'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
       'fixture-readback',
     ]);
-    // Lighting and god rays need the extinction volume too.
-    expect(linearGraph.plan(ctx({ enableVolumetrics: true, enableGodRays: true }))).not.toContain('splat-lighting');
-    expect(linearGraph.plan(ctx({ enableVolumetrics: true, enableGodRays: true }))).not.toContain('god-ray-march');
+    // No independent lighting or camera-ray integration pass.
+    expect(linearGraph.plan(ctx(ALL_ON))).not.toContain('splat-lighting');
+    expect(linearGraph.plan(ctx(ALL_ON))).not.toContain('god-ray-march');
     expect(displayGraph.plan(ctx())).not.toContain('lod-spawn');
   });
 
@@ -136,14 +144,12 @@ describe('frame graphs', () => {
       ...cp(7, 'splatExtVolPipe', 'splatExtVolBg', '16'),
       ...cp(8, 'resolveExtVolPipe', 'resolveExtVolBg', '24,24,16'),
       ...cp(6, 'cullCountPipe', 'cullBg', '16'),
-      ...cp(17, 'precomputeLightPipe', 'precomputeLightBg', '16'),
+      'compute ts30', '  end', 'compute ts29', '  end',
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
       ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,16,1'),
       ...cp(11, 'sortTilesPipe', 'sortBg', '4,3,1'),
       ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,4').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
-      ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
-      ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),
       ...cp(28, 'fieldTilePipe', 'fieldTileBg', '8,6,1'),
       'render sky clear a=0 ts19',
       '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
@@ -156,8 +162,19 @@ describe('frame graphs', () => {
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28];
+    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 18, 19, 28, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
+  });
+
+  it('leave the mask bits of a cached dust pass clear, so its time reads 0', () => {
+    const b = fakeBindings() as unknown as { dustVolume: { encode: () => { deposited: boolean; marched: boolean } } };
+    b.dustVolume.encode = () => ({ deposited: false, marched: true });
+    const mask = displayGraph.execute(
+      recordingEncoder([]),
+      ctx({ ...ALL_ON, tsOn: true, b: b as unknown as FrameBindings, displayTarget: 'v' as unknown as GPUTextureView }),
+    );
+    expect(mask & (1 << 30)).toBe(0);
+    expect(mask & (1 << 29)).not.toBe(0);
   });
 
   it('record no timestamps and no mask bits when timing is off', () => {

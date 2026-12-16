@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { defaultCamera } from '../../src/rosse-core/camera';
+import { populationWeights } from '../../src/photometric/scene/stellar-partition';
 import { Word } from '../../src/photometric/types';
 import { ClusterFrame, clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../src/photometric/subsystems/cluster-frame';
 import { associationOffset, clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, kingTidalPerSigma, sampleKingRadius } from '../../src/photometric/subsystems/cluster-king';
@@ -29,6 +29,29 @@ describe('young cluster members', () => {
     expect(frame.members.count).toBe(n);
     frame.update(cam,7,deep,4.73,4);
     expect(frame.members.buf.slice(0,n*16)).toEqual(stars);
+  });
+
+  it('preserves each cluster budget independently of field-star normalization', () => {
+    const g = generateProceduralSplats(SCENARIO_BY_ID.get('spiral')!.params);
+    const frame = new ClusterFrame(g.splats);
+    const totals = frame.sources.map(s => s.lum1e6LsunR);
+    const field = new Float32Array(16);
+    const end = g.count + 1;
+    for (const limit of [.001, 1e10, .1]) {
+      frame.update(defaultCamera(1280,800), 7, limit, 4.73, 4);
+      const fades = new Float32Array(end + frame.members.count).fill(1);
+      const weights = populationWeights(10, field, new Float32Array(), fades, g.count, end, frame.members.count);
+      frame.writeWeights(weights, end);
+      expect(weights[g.count]! * softplus(0)).toBeCloseTo(10, 6);
+      const resolved = new Float64Array(g.count);
+      for (let j = 0; j < frame.members.count; j++) {
+        const amp = frame.members.buf[16*j + Word.log_amp]!;
+        if (amp > -22) resolved[frame.parentSlot(j)]! += weights[end+j]! * softplus(amp);
+      }
+      frame.sources.forEach(({slot}, i) => {
+        expect(weights[slot]! + resolved[slot]! / totals[i]!).toBeCloseTo(1, 6);
+      });
+    }
   });
 
   it('inverts the bright tail and main sequence with one luminosity budget', () => {
@@ -100,12 +123,12 @@ describe('young cluster members', () => {
   });
 
   it('matches the diffuse King chord to the emissivity integral in every class', () => {
-    const raw = readFileSync('src/shaders/photometric/splat-types.wgsl','utf8');
-    const rows = [...raw.slice(raw.indexOf('fn king_projection')).matchAll(/return vec4f\(([^)]+)\)/g)];
-    for (const [i,c] of [0.5,1.5,1].entries()) {
-      const [qMax,b,w,norm] = rows[i]![1]!.split(',').map(Number);
+    for (const c of [0.5,1.5,1]) {
+      // Analytic King surface density, normalized to unit luminosity.
+      const t = 10**c, w = 1 / Math.hypot(1,t);
       const rt = kingTidalPerSigma(c);
-      expect(qMax!).toBeCloseTo(rt*rt,4);
+      const b = (t/rt)**2;
+      const norm = b / (Math.log(1/w) - 2*(1-w) + .5*(1-w*w));
       const src = {slot: 0, seed: 7, center: [0,0,0], tidal: [rt,rt,rt], quat: [0,0,0,1],
         logAgeYr: 7, logZSolar: 0, concentration: c, lum1e6LsunR: 1} as const;
       for (const r of [0,.3,1,2,3]) {

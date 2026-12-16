@@ -1,0 +1,227 @@
+{
+ "scale": 400,
+ "notes": "pa / bar_pa: degrees counter-clockwise from +x as displayed (y down in pixel coords); centre, r25, bar_len in original pixels; bar_len is the projected half-length along the bar. Inclinations from the literature where known; PAs measured on the image (press images are rotated).",
+ "images": {
+  "m51": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/esahubble/heic0506a.jpg",
+   "centre": [
+    4590,
+    3927
+   ],
+   "pa": 0,
+   "incl": 22,
+   "r25": 4360
+  },
+  "n1232": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/eso/eso9845d.jpg",
+   "centre": [
+    6317,
+    5255
+   ],
+   "pa": 0,
+   "incl": 30,
+   "r25": 3600
+  },
+  "n2997": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/eso/eso9921a.jpg",
+   "centre": [
+    663,
+    1257
+   ],
+   "pa": 0,
+   "incl": 40,
+   "r25": 1500
+  },
+  "n2997ir": {
+   "role": "ref",
+   "range": false,
+   "path": "$LAB/refs/visual/eso/eso1042f.jpg",
+   "centre": [
+    1843,
+    1746
+   ],
+   "pa": 0,
+   "incl": 40,
+   "r25": 1530,
+   "note": "HAWK-I near-IR: dust nearly transparent; reported but kept out of the real range"
+  },
+  "n4414": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/esahubble/potw2444a.jpg",
+   "centre": [
+    2031,
+    2115
+   ],
+   "pa": 44,
+   "incl": 55,
+   "r25": 2200
+  },
+  "m81": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/esahubble/heic0710a.jpg",
+   "centre": [
+    2070,
+    1305
+   ],
+   "pa": 175,
+   "incl": 59,
+   "r25": 1880
+  },
+  "n1097": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/eso/eso0438d.jpg",
+   "centre": [
+    3092,
+    3708
+   ],
+   "pa": 60,
+   "incl": 46,
+   "r25": 2700,
+   "bar_pa": 55,
+   "bar_len": 1250
+  },
+  "n1672": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/esahubble/heic0706a.jpg",
+   "centre": [
+    2803,
+    1935
+   ],
+   "pa": 25,
+   "incl": 37,
+   "r25": 2600,
+   "bar_pa": 40,
+   "bar_len": 1000
+  },
+  "n7479": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/esahubble/potw1125a.jpg",
+   "centre": [
+    1442,
+    1450
+   ],
+   "pa": 25,
+   "incl": 51,
+   "r25": 1700,
+   "bar_pa": 14,
+   "bar_len": 900,
+   "note": "winding-derived rotation; outer arms of NGC 7479 are peculiar, lane side may be unreliable"
+  },
+  "n1365": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/apod/apod_2021-01-08_1233031.jpg",
+   "centre": [
+    1880,
+    1880
+   ],
+   "pa": 115,
+   "incl": 45,
+   "r25": 820,
+   "bar_psi": 62,
+   "bar_len_r25": 0.4
+  },
+  "n5643": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/esahubble/potw2450a.jpg",
+   "centre": [
+    1928,
+    2037
+   ],
+   "pa": 0,
+   "incl": 30,
+   "r25": 2300,
+   "bar_pa": 0,
+   "bar_len": 760,
+   "bar_range": false,
+   "note": "bar lane trace fails on the +x half (jumps between features); bar numbers reported but kept out of the range"
+  },
+  "n1512": {
+   "role": "ref",
+   "path": "$LAB/refs/visual/esahubble/heic1712a.jpg",
+   "centre": [
+    2456,
+    2075
+   ],
+   "pa": -6,
+   "incl": 35,
+   "r25": 6700,
+   "note": "Hubble field covers only the inner ring (~0.35 R25): inner zone only; bar lanes too faint to trace, bar not measured"
+  },
+  "n7331": {
+   "role": "ref",
+   "range": false,
+   "path": "$LAB/refs/visual/apod/apod_2018-02-07_1235250.jpg",
+   "centre": [
+    2761,
+    1458
+   ],
+   "pa": 20,
+   "incl": 74,
+   "r25": 3000,
+   "note": "i~74 deg: deprojection stretches 3.6x; kept out of the real range"
+  },
+  "c-i60": {
+   "role": "render",
+   "path": "$LAB/tmp/dust-volume4/gate/c-orbit-i60-z2.5.png",
+   "centre": [
+    642,
+    400
+   ],
+   "pa": 0,
+   "incl": 60,
+   "r25": 600,
+   "bar_pa": 17,
+   "bar_len": 253,
+   "rot": -1,
+   "note": "rot -1: i60 arms wind counter-clockwise outward in the deprojected frame (trailing => clockwise rotation); z4 view shares the camera hemisphere and lane pattern. r25 for z4 = 600 px * 4/2.5 (bar half-length matches, 0.42 R25 in both)"
+  },
+  "c-i20z4": {
+   "role": "render",
+   "path": "$LAB/tmp/dust-volume4/gate/c-orbit-i20-z4.png",
+   "centre": [
+    642,
+    400
+   ],
+   "pa": 0,
+   "incl": 20,
+   "r25": 960,
+   "bar_pa": 115,
+   "bar_len": 420,
+   "rot": -1,
+   "note": "rot -1: i60 arms wind counter-clockwise outward in the deprojected frame (trailing => clockwise rotation); z4 view shares the camera hemisphere and lane pattern. r25 for z4 = 600 px * 4/2.5 (bar half-length matches, 0.42 R25 in both)"
+  },
+  "h2-i60": {
+   "role": "render",
+   "path": "$LAB/tmp/dust-volume4/gate/head2-orbit-i60-z2.5.png",
+   "centre": [
+    642,
+    400
+   ],
+   "pa": 0,
+   "incl": 60,
+   "r25": 600,
+   "bar_pa": 17,
+   "bar_len": 253,
+   "rot": -1,
+   "note": "rot -1: i60 arms wind counter-clockwise outward in the deprojected frame (trailing => clockwise rotation); z4 view shares the camera hemisphere and lane pattern. r25 for z4 = 600 px * 4/2.5 (bar half-length matches, 0.42 R25 in both)"
+  },
+  "h2-i20z4": {
+   "role": "render",
+   "path": "$LAB/tmp/dust-volume4/gate/head2-orbit-i20-z4.png",
+   "centre": [
+    642,
+    400
+   ],
+   "pa": 0,
+   "incl": 20,
+   "r25": 960,
+   "bar_pa": 115,
+   "bar_len": 420,
+   "rot": -1,
+   "note": "rot -1: i60 arms wind counter-clockwise outward in the deprojected frame (trailing => clockwise rotation); z4 view shares the camera hemisphere and lane pattern. r25 for z4 = 600 px * 4/2.5 (bar half-length matches, 0.42 R25 in both)"
+  }
+ }
+}

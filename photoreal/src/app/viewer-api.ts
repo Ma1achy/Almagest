@@ -130,6 +130,8 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
               Boolean(debugCfg.showCriticalCaustics),
               false,
               session.paramsEpoch,
+              // Timed like the session: the dust march refines across frames.
+              undefined, false, null, true,
             );
           });
         }
@@ -158,6 +160,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
             Boolean(debugCfg.showCriticalCaustics),
             false,
             session.paramsEpoch,
+            undefined, false, null, true,
           );
           session.lastTelemetry = tel0;
           perfMonitor.recordRenderedRafFrame(
@@ -183,6 +186,8 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
               Boolean(debugCfg.showCriticalCaustics),
               false,
               session.paramsEpoch,
+              // Timed like the session: the dust march refines across frames.
+              undefined, false, null, true,
             );
             session.lastTelemetry = tel;
             perfMonitor.recordRenderedRafFrame(

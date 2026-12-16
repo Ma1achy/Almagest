@@ -12,9 +12,7 @@ import { MILKY_WAY, sunPose } from '../src/photometric/milky-way';
 //   Gaia DR3 star counts from the ESA archive (public).
 // The references stay in scratch; only their statistics appear below.
 //
-// Every render value is locked at the current figure with a deliberately
-// loose tolerance. TODO(milky-way): tighten each tolerance as the engine
-// approaches the reference column, and move the lock toward it.
+// Collect all deviations so a failed central colour cannot hide the poles.
 
 const W = 240, H = 160, FOV = MILKY_WAY.panoramaFovYDeg;
 const POINTINGS = [[0, 0], [30, 0], [90, 0], [180, 0], [270, 0], [330, 0],
@@ -42,10 +40,7 @@ const REFERENCE: Record<Key, {eso: number; gaiaDensity: number; esoBOverR: numbe
   '0,-90': {eso: 0.0118, gaiaDensity: 0.000888, esoBOverR: 1.0, gaiaBOverR: 1.37, fwhmDeg: 39.9, logAvStd: 0.187, darkFraction: 0.0, medianAv: 0.0327, halpha: 0.0153, gaiaCounts: [159, 215, 350]},
 };
 
-// Current renders of the default scenario. TODO(milky-way): every
-// tolerance below is a lock, not a target; tighten as rounds converge.
-// Locked from the default scenario at the commit that introduced this harness.
-const LOCKED: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd: number;
+const LEGACY: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd: number;
   darkFraction: number; medianAv: number; halpha: number; counts: [number, number, number]}> = {
 // Re-locked after ISM P1 (554be674, clumpy lognormal dust and one corrugation field). Against the
 // references the move is mixed: l=0 A_V and the l=30 lane width moved toward Planck; l=90/180/330 A_V
@@ -64,6 +59,25 @@ const LOCKED: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd
   '0,-20': {sb: 0.2305, bOverR: 0.5088, fwhmDeg: 2.101, logAvStd: 0.1722, darkFraction: 0.008435, medianAv: 0.2602, halpha: 0.04613, counts: [0, 0, 0]},
   '0,90': {sb: 0.02345, bOverR: 0.4955, fwhmDeg: 34.06, logAvStd: 0.1305, darkFraction: 0.001012, medianAv: 0.2361, halpha: 0.005293, counts: [0, 0, 0]},
   '0,-90': {sb: 0.0374, bOverR: 0.6049, fwhmDeg: 39.77, logAvStd: 0.1265, darkFraction: 0.0, medianAv: 0.09178, halpha: 0.005021, counts: [0, 0, 0]},
+};
+
+// See tools/milky-way/locks.md for each changed value and its source.
+// Unchanged entries are legacy regression checks. Updated values come
+// from sky.py on the test grid or the Gaia catalogue counts above.
+const LOCKED: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd: number;
+  darkFraction: number; medianAv: number; halpha: number; counts: [number, number, number]}> = {
+  '0,0': {sb: 1.0, bOverR: 0.2361, fwhmDeg: 1.043, logAvStd: 0.4057, darkFraction: 1.0, medianAv: 5.056, halpha: 1.0, counts: [0.7, 1.3, 15756]},
+  '30,0': {sb: 0.4319, bOverR: 0.2689, fwhmDeg: 4.429, logAvStd: 0.3948, darkFraction: 0.9976, medianAv: 4.452, halpha: 0.2923, counts: [0, 0, 16.7]},
+  '90,0': {sb: 0.4093, bOverR: 0.4502, fwhmDeg: 7.806, logAvStd: 0.2815, darkFraction: 1.0, medianAv: 6.032, halpha: 1.433, counts: [0.7, 0, 0]},
+  '180,0': {sb: 0.2446, bOverR: 0.4604, fwhmDeg: 9.881, logAvStd: 0.09654, darkFraction: 0.996, medianAv: 2.963, halpha: 0.3029, counts: [0, 0, 0]},
+  '270,0': {sb: 0.332, bOverR: 0.514, fwhmDeg: 5.469, logAvStd: 0.2324, darkFraction: 1.0, medianAv: 4.631, halpha: 2.08, counts: [0.7, 0.7, 0]},
+  '330,0': {sb: 0.6484, bOverR: 0.3191, fwhmDeg: 0.782, logAvStd: 0.2698, darkFraction: 0.9946, medianAv: 5.043, halpha: 0.8574, counts: [0, 0.7, 16894]},
+  '0,5': {sb: 1.061, bOverR: 0.2295, fwhmDeg: 1.035, logAvStd: 0.4053, darkFraction: 0.9376, medianAv: 2.981, halpha: 0.7618, counts: [0.7, 1.3, 65938]},
+  '0,-5': {sb: 1.247, bOverR: 0.2444, fwhmDeg: 1.294, logAvStd: 0.3492, darkFraction: 0.7112, medianAv: 3.026, halpha: 0.7894, counts: [0.7, 1.3, 135266]},
+  '0,20': {sb: 0.1351, bOverR: 0.4246, fwhmDeg: 0.4624, logAvStd: 0.166, darkFraction: 0.7463, medianAv: 1.406, halpha: 0.7035, counts: [0, 0, 0]},
+  '0,-20': {sb: 0.2292, bOverR: 0.4739, fwhmDeg: 0.4624, logAvStd: 0.1722, darkFraction: 0.008435, medianAv: 0.2623, halpha: 0.07477, counts: [0, 0, 0]},
+  '0,90': {sb: 0.04939, bOverR: 0.6602, fwhmDeg: 34.06, logAvStd: 0.1305, darkFraction: 0.001012, medianAv: 0.04027, halpha: 0.01466, counts: [0, 0, 0]},
+  '0,-90': {sb: 0.09034, bOverR: 0.6049, fwhmDeg: 39.77, logAvStd: 0.1265, darkFraction: 0.0, medianAv: 0.03936, halpha: 0.01543, counts: [0, 0, 0]},
 };
 // TODO(milky-way): tighten. Ratios are relative; A_V log scatter and dark
 // fraction are absolute; counts allow 10 per deg^2 plus half the lock.
@@ -104,12 +118,24 @@ function dustStats(tau: ArrayLike<number>) {
   };
 }
 
-// Point sources per deg^2 in G < 14, 14-16 and 16-18 from a 1 deg field:
+// Gaia DR3 reference cone. At the old 1 degree, 384 x 256 sampling,
+// strict 3 x 3 local maxima admitted at most 15750 sources/deg².
+// Include the background ring outside the cone to avoid an edge loss.
+// Each regression is tied to its original measurement grid, column
+// sampling and line estimator. Never compare counts across apertures.
+const grids = [
+  {name: 'all-sky references', locks: LOCKED, width: 768, height: 768, fov: .41, cone: .2, scale: 5},
+  {name: 'one-degree field', locks: LEGACY, width: 384, height: 256, fov: 1, cone: 0, scale: 1},
+];
+// Point sources per deg^2 in G < 14, 14-16 and 16-18:
 // local maxima of the linear G image, flux summed over 3 x 3 pixels less
 // the 5 x 5 ring median.
-function starCounts(g: ArrayLike<number>, w: number, h: number, fovDeg: number) {
+function starCounts(g: ArrayLike<number>, w: number, h: number, fovDeg: number, cone: number) {
   const counts: [number, number, number] = [0, 0, 0];
+  const radius = cone * Math.PI / 180;
+  const pixels = Math.tan(radius) * h / (2 * Math.tan(fovDeg * Math.PI / 360));
   for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) {
+    if (cone && (x + .5 - w / 2) ** 2 + (y + .5 - h / 2) ** 2 > pixels ** 2) continue;
     const v = g[y * w + x]!;
     let peak = true, sum = 0;
     const ring: number[] = [];
@@ -127,27 +153,37 @@ function starCounts(g: ArrayLike<number>, w: number, h: number, fovDeg: number) 
     else if (mag < 16) counts[1]++;
     else if (mag < 18) counts[2]++;
   }
-  const area = fovDeg * fovDeg * w / h;
+  const area = cone ? 2 * Math.PI * (1 - Math.cos(radius)) * (180 / Math.PI) ** 2 : fovDeg * fovDeg * w / h;
   return counts.map(c => c / area) as [number, number, number];
 }
 
-async function measure(page: Page) {
+async function measure(page: Page, grid: typeof grids[number]) {
+  const {width, height, fov, cone, scale} = grid;
   const out: Record<string, Record<string, unknown>> = {};
   for (const [l, b] of POINTINGS) {
-    const wide = sunPose(l, b, FOV), narrow = sunPose(l, b, 1);
-    const r = await page.evaluate(async ({wide, narrow, W, H}) => {
+    const wide = sunPose(l, b, FOV), narrow = sunPose(l, b, fov);
+    const r = await page.evaluate(async ({wide, narrow, W, H, width, height, scale}) => {
       const v = window.__galaxyViewer!;
       v.setCamera(wide);
       for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
       const gaia = await v.renderSceneLinear({width: W, height: H, bandIds: ['gaia.rp', 'gaia.g', 'gaia.bp']});
-      const ha = await v.renderSceneLinear({width: W, height: H, bandIds: ['hst.acs.f658n', 'hst.acs.f625w', 'hst.acs.f555w']});
-      const tau = await v.renderSceneLinear({width: W, height: H, stage: 'tauV'});
+      const ha = await v.renderSceneLinear(scale > 1
+        ? {width: W, height: H, stage: 'lineHaObserved'}
+        : {width: W, height: H, bandIds: ['hst.acs.f658n', 'hst.acs.f625w', 'hst.acs.f555w']});
+      // sky.py samples the nearest GNILC pixel at each ray centre. The
+      // clipmap marches one ray per 2x2 block, a 31 arcmin footprint here.
+      // Use a finer odd grid and retain its central sightline in each cell
+      // (6.26 arcmin at field centre, before bilinear reconstruction).
+      const mid = scale >> 1;
+      const column = await v.renderSceneLinear({width: W * scale, height: H * scale, stage: scale > 1 ? 'tauVColumn' : 'tauV'});
+      const tau = Array.from({length: W * H}, (_, i) =>
+        column[(Math.floor(i / W) * scale + mid) * W * scale + (i % W) * scale + mid]!);
       v.setCamera(narrow);
       for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
-      const stars = await v.renderSceneLinear({width: 384, height: 256, bandIds: ['gaia.g', 'gaia.g', 'gaia.g']});
-      return {gaia, ha, tau, stars: stars.slice(0, 384 * 256)};
-    }, {wide, narrow, W, H});
-    if (process.env.MW_SHEET_DIR) {
+      const stars = await v.renderSceneLinear({width, height, bandIds: ['gaia.g', 'gaia.g', 'gaia.g']});
+      return {gaia, ha, tau, stars: stars.slice(0, width * height)};
+    }, {wide, narrow, W, H, width, height, scale});
+    if (cone && process.env.MW_SHEET_DIR) {
       // Display frames and linear planes for the comparison sheets (scratch only).
       const dir = process.env.MW_SHEET_DIR;
       await page.evaluate(async wide => {
@@ -159,11 +195,11 @@ async function measure(page: Page) {
       writeFileSync(`${dir}/tau_${l}_${b}.f32`, Buffer.from(new Float32Array(r.tau.slice(0, W * H)).buffer));
     }
     const rp = box(r.gaia, 0, 5), g = box(r.gaia, 1, 5), bp = box(r.gaia, 2, 5);
-    // H-alpha proxy: F658N less the F625W continuum, both in nMgy (AB), so a
-    // flat f_nu continuum cancels. Relative to (0,0) like the reference.
-    const halpha = Math.max(0, box(r.ha, 0, 5) - box(r.ha, 1, 5));
+    // Finkbeiner measures the attenuated line. Isolate it in the source
+    // LUT before transport so a red stellar continuum cannot mimic H-alpha.
+    const halpha = scale > 1 ? box(r.ha, 0, 5) : Math.max(0, box(r.ha, 0, 5) - box(r.ha, 1, 5));
     out[`${l},${b}`] = {g, bOverR: bp / rp, halphaExcess: halpha, ...dustStats(r.tau),
-      counts: starCounts(r.stars, 384, 256, 1)};
+      counts: starCounts(r.stars, width, height, fov, cone)};
   }
   const g0 = out['0,0']!.g as number, h0 = out['0,0']!.halphaExcess as number;
   for (const s of Object.values(out)) {
@@ -173,17 +209,19 @@ async function measure(page: Page) {
   return out;
 }
 
-test('Milky Way from the Sun against all-sky references', async ({page}) => {
+for (const grid of grids) test('Milky Way from the Sun against ' + grid.name, async ({page}) => {
   test.setTimeout(600000);
   await page.setViewportSize({width: 960, height: 640});
   await page.goto('/');
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 120000});
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   await page.evaluate(() => {
     const v = window.__galaxyViewer!;
     v.setGuiVisible(false);
     v.setObs({freezeDetectorNoise: true});
   });
-  const stats = await measure(page);
+  const stats = await measure(page, grid);
   const rows = Object.entries(stats).map(([key, s]) => {
     const ref = REFERENCE[key as Key]!;
     return {pointing: key, sb: s.sb, refEso: ref.eso, refGaia: ref.gaiaDensity, bOverR: s.bOverR,
@@ -193,16 +231,16 @@ test('Milky Way from the Sun against all-sky references', async ({page}) => {
       counts: s.counts, refCounts: ref.gaiaCounts};
   });
   console.table(rows);
-  if (process.env.MW_HARNESS_OUT) writeFileSync(process.env.MW_HARNESS_OUT, JSON.stringify(rows, null, 1));
+  if (process.env.MW_HARNESS_OUT) writeFileSync(process.env.MW_HARNESS_OUT + (grid.cone ? '' : '.legacy'), JSON.stringify(rows, null, 1));
   for (const row of rows) {
-    const lock = LOCKED[row.pointing as Key]!;
+    const lock = grid.locks[row.pointing as Key]!;
     const relative = (key: 'sb' | 'bOverR' | 'fwhmDeg' | 'medianAv' | 'halpha') =>
-      expect(Math.abs(row[key] as number - lock[key]), `${row.pointing} ${key}`).toBeLessThanOrEqual(TOLERANCE[key] * lock[key] + 1e-6);
+      expect.soft(Math.abs(row[key] as number - lock[key]), `${row.pointing} ${key}`).toBeLessThanOrEqual(TOLERANCE[key] * lock[key] + 1e-6);
     const absolute = (key: 'logAvStd' | 'darkFraction') =>
-      expect(Math.abs(row[key] as number - lock[key]), `${row.pointing} ${key}`).toBeLessThanOrEqual(TOLERANCE[key]);
+      expect.soft(Math.abs(row[key] as number - lock[key]), `${row.pointing} ${key}`).toBeLessThanOrEqual(TOLERANCE[key]);
     relative('sb'); relative('bOverR'); relative('fwhmDeg'); relative('medianAv'); relative('halpha');
     absolute('logAvStd'); absolute('darkFraction');
     (row.counts as number[]).forEach((count, i) =>
-      expect(Math.abs(count - lock.counts[i]!), `${row.pointing} counts ${i}`).toBeLessThanOrEqual(10 + lock.counts[i]! / 2));
+      expect.soft(Math.abs(count - lock.counts[i]!), `${row.pointing} counts ${i}`).toBeLessThanOrEqual(10 + lock.counts[i]! / 2));
   }
 });

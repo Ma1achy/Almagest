@@ -1,3 +1,5 @@
+import { legacyCatalogueBytes } from './volume-catalogue';
+import { VolumeKind } from '../../src/photometric/types';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
@@ -69,10 +71,11 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
   // SHA-256 of the emitted bytes after changing the SSP allocation and arm geometry,
   // with no Milky Way overlay, including the packed flags and seed words.
   it.each([
-    ['spiral', '4160c981d9afd9969f05e0397c81933ff0f286491ec58b6530ee6f5bdef10add'],
-    ['barred', 'a7fd2752c66c767215373dc5d69d6121858f8468d59e1fafad0781d142d76fcc'],
+    ['spiral', '1c42649acf87f0a583bbae891546d2191b68cf799708e52b7d142cf2a591ca36'],
+    ['barred', '21b5aaeaed71763cfd39f333f6d107ece41c1c71fa8fca43e2e823d6da96936d'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
-    const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
+    const { splats: records } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
+    const splats = legacyCatalogueBytes(records);
     // Reconstruct the original wire image, including the pre-J4 layout conversion.
     const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
     for (let i = 3; i < words.length; i += 16) {
@@ -279,7 +282,7 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
       const pop = words[i * F + 3]!;
       const comp = (pop >>> 8) & 0xf;
       const arch = (pop >>> 20) & 7;
-      if (comp === SplatComponent.BULGE || comp === SplatComponent.HALO || arch > 1) continue;
+      if (comp === SplatComponent.BULGE || comp === SplatComponent.HALO || (arch !== VolumeKind.STELLAR && arch !== SplatArchetype.FRACTAL_DUST)) continue;
       if (arch === 1) {
         // Dust shares the flow: in a sheared region its emitted (isolated-disc) elongation is
         // replaced by the flow's, so its long axis lies along A's principal in-plane stretch, and

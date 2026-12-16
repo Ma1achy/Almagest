@@ -1,0 +1,41 @@
+import { expect, it } from 'vitest';
+import { findScenario } from '../../src/photometric/presets';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
+import { localDust } from '../../src/photometric/physics/gas/gas-field';
+import { galacticDirection, SUN_POSITION } from '../../src/photometric/milky-way';
+
+// The Sun sits in the Local Bubble (Zucker+2022 arXiv:2201.05124: radius
+// 165 pc; open to the north, O'Neill+2024 arXiv:2403.04961). SFD give
+// E(B-V) 0.015-0.018 at the Galactic poles, A_V ~0.05 (research T10).
+it('carves the Local Bubble out of the Milky Way dust packets and density', () => {
+  const params = findScenario('milky_way')!.params;
+  const ctx = buildGalaxyStructureContext(params), gas = ctx.gas!, k = gas.kpcPerUnit;
+  const sun = SUN_POSITION;
+  expect(localDust(ctx, sun[0], sun[1], sun[2])).toBe(0);
+  const { splats } = emitGasFieldDust(gas, 4600, 1);
+  // Column A_V from the Sun along (l, b), integrating each Gaussian packet.
+  const column = (l: number, b: number) => {
+    const d = galacticDirection(l, b), step = .002 / k;
+    let tau = 0;
+    for (const s of splats) {
+      const [x, y, z, w] = s.orientation as [number, number, number, number];
+      const m = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]];
+      const rel = [sun[0] - s.x, sun[1] - s.y, sun[2] - s.z];
+      if (Math.hypot(...rel) > 3 / k) continue;
+      const peak = s.tau / (Math.sqrt(2 * Math.PI) * s.sz);
+      for (let t = 0; t < 3 / k; t += step) {
+        const p = rel.map((v, i) => v + t * d[i]!);
+        const u = [0, 1, 2].map(j => (p[0]! * m[0]![j]! + p[1]! * m[1]![j]! + p[2]! * m[2]![j]!) / [s.sx, s.sy, s.sz][j]!);
+        tau += peak * Math.exp(-.5 * (u[0]! ** 2 + u[1]! ** 2 + u[2]! ** 2)) * step;
+      }
+    }
+    return 1.086 * tau;
+  };
+  const north = column(0, 90), south = column(0, -90);
+  console.log({ north, south });
+  expect(north).toBeLessThan(.06);
+  expect(south).toBeLessThan(.06);
+});

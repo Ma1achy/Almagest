@@ -103,6 +103,8 @@ test('deep field on each survey',async({page,isMobile},info)=>{
   if(!isMobile) await page.setViewportSize({width:800,height:536});
   await page.goto('/?scenario=spiral',{timeout:120000});
   await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:120000});
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   // ALEXA rebinds zoom to a fixed cinema gate. Keep the initial pointing for every telescope.
   const surveys=Object.keys(SURVEY_PRESETS).filter(id=>id!=='alexa65_rgb');
   for(const name of ['default',...surveys,...Object.keys(hardware),'alexa65_rgb']){
@@ -135,6 +137,8 @@ test('deep field on each survey',async({page,isMobile},info)=>{
       if(!/Graphics (device changed|unavailable)/.test(String(e))) throw e;
       await page.reload({timeout:120000});
       await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:120000});
+      // The dust field tile bakes in a worker; read dust only once it has landed.
+      await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
       return capture();
     });
     if(name==='default') await page.screenshot({path:dir+'/first-load-'+suffix+'.png',timeout:120000});

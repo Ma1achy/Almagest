@@ -542,6 +542,9 @@ export class RendererSession {
       undefined,
       snapshot,
       detectorOnly ? this.lastTelemetry : null,
+      // The session redraws while the dust march refines (telemetry
+      // dustAccumulating), so it may show the first frame of the mean.
+      !snapshot,
     );
     // Once at startup, use the interval after the first submission to
     // prepare the next gallery entry at the actual session quality.
@@ -569,6 +572,7 @@ export class RendererSession {
     this.dirty = scene !== this.params;
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
+      Boolean(tel.dustAccumulating) ||
       Boolean(tel.starfield.budgetExhausted) ||
       Boolean(tel.starfield.fadingIn);
     return tel;

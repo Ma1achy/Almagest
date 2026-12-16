@@ -429,6 +429,8 @@ test('Human eye resolves native samples after JWST', async ({page}) => {
   await page.setViewportSize({width:960,height:640});
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames);
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   await page.evaluate(()=>window.__galaxyViewer!.setSurveyPreset('jwst_feast_rgb'));
   await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.deviceId==='jwst_nircam');
   const frame = await page.evaluate(displayFrame,'Human eye');
@@ -444,6 +446,8 @@ test('a stationary manual exposure repeats across 30 display frames', async ({pa
   await page.setViewportSize({width:384,height:384});
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames);
+  // The dust field tile bakes in a worker; read dust only once it has landed.
+  await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
   const result = await page.evaluate(async()=>{
     const renderer = window.__galaxyRenderer!;
     const {params,camera,obs} = window.__galaxyViewer!.getState();

@@ -1,6 +1,5 @@
 import { EditCache } from '../scene/edit-cache';
 import { mainSequenceWeight, relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
-import { localDust } from '../physics/gas/gas-field';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
 import {
   STREAM_OCTREE_BASE,
@@ -32,7 +31,7 @@ import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
   SplatComponent,
-  SplatProvenance, Word, metaArchetype, packPopulationBits, packSplatFlags, packHalf2x16AsU32,
+  SplatProvenance, Word, packPopulationBits, packSplatFlags, packHalf2x16AsU32,
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
@@ -46,7 +45,6 @@ import {
   evalSpiralKinematics,
   evalSpiralResponse,
   evalTngStellarPopulation,
-  quatFromTangentAndNormal,
   smoothstep01,
   spiralArmAngleAtR,
   tierBudgets,
@@ -106,7 +104,7 @@ function encodeCellKey53(level: number, ix: number, iy: number, iz: number): num
   return ((level & 0xf) * 0x4000 + lz) * 0x100000000 + (lx * 0x10000 + ly);
 }
 
-// World-space 32^3 density / star-forming / dust lookup for a composed (multi-galaxy) scene, used
+// World-space 32^3 density / star-forming lookup for a composed (multi-galaxy) scene, used
 // only by dynamic octree refinement, which asks "how much galaxy is here?" at world positions.
 // It is built by forward-mapping each galaxy's own canonical fields through its deformation map,
 // so it inherits the one galaxy model and needs no inverse map. Interim until canonical-space star
@@ -115,9 +113,6 @@ function encodeCellKey53(level: number, ix: number, iy: number, iz: number): num
 interface MergerDensityVolume {
   dens: Float32Array;
   sf: Float32Array;
-  dust: Float32Array;
-  c0: [number, number, number];
-  c1: [number, number, number];
 }
 
 // Canonical sampling grid: radius (area-weighted midpoints), azimuth, and height levels dense near
@@ -128,7 +123,6 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
   const tot = N * N * N;
   const dens = new Float32Array(tot);
   const sf = new Float32Array(tot);
-  const dust = new Float32Array(tot);
   const invSpan = N / (2.0 * MERGER_GRID_BOUND);
   const voxelVol = Math.pow((2.0 * MERGER_GRID_BOUND) / N, 3);
   const dZ = VOL_Z.map((_, k) => {
@@ -142,7 +136,7 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
   const smp = { x: [0, 0, 0] as [number, number, number], J: new Float64Array(9), stretch: 1, unbound: false };
 
   // Cloud-in-cell deposit of a canonical mass element at world position (wx, wy, wz).
-  const deposit = (wx: number, wy: number, wz: number, wD: number, wSf: number, wDu: number): void => {
+  const deposit = (wx: number, wy: number, wz: number, wD: number, wSf: number): void => {
     const fx = (wx + MERGER_GRID_BOUND) * invSpan - 0.5;
     const fy = (wy + MERGER_GRID_BOUND) * invSpan - 0.5;
     const fz = (wz + MERGER_GRID_BOUND) * invSpan - 0.5;
@@ -167,7 +161,6 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
           const idx = (jz * N + jy) * N + jx;
           dens[idx] = dens[idx]! + wD * w;
           sf[idx] = sf[idx]! + wSf * w;
-          dust[idx] = dust[idx]! + wDu * w;
         }
       }
     }
@@ -188,42 +181,30 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
         const phi = ((ip + 0.5) * 2.0 * Math.PI) / VOL_NPHI;
         const cx = r * Math.cos(phi);
         const cy = r * Math.sin(phi);
-        // Arm, shock and spur phases are independent of height.
-        const column = {
-          stars: evalSpiralResponse(ctx, r, phi, 0),
-          gas: evalSpiralResponse(ctx, r, phi, evalSpiralKinematics(ctx, r).dustPhaseRad),
-        };
+        const column = evalSpiralResponse(ctx, r, phi, 0);
         for (let iz = 0; iz < VOL_Z.length; iz++) {
           const cz = VOL_Z[iz]!;
           const loc = evalLocalGalaxyDensity3D(ctx, cx, cy, cz, null, column);
-          if (loc.totalDens <= 1e-6 && loc.dustDens <= 1e-6) continue;
+          if (loc.totalDens <= 1e-6) continue;
           const m = area * dZ[iz]! * norm;
           if (!map) {
-            deposit(cx, cy, cz, loc.totalDens * m, loc.totalDens * loc.sfFrac * m, loc.dustDens * m);
+            deposit(cx, cy, cz, loc.totalDens * m, loc.totalDens * loc.sfFrac * m);
             continue;
           }
-          // The bulge follows the rigid core. Only the disc carries star formation and dust.
+          // The bulge follows the rigid core. Only the disc carries star formation.
           const bulge = loc.bulgeDens ?? 0;
           if (bulge > 0) {
             map.map(cx, cy, cz, true, smp);
-            deposit(smp.x[0], smp.x[1], smp.x[2], bulge * m, 0, 0);
+            deposit(smp.x[0], smp.x[1], smp.x[2], bulge * m, 0);
           }
           const disc = loc.totalDens - bulge;
           map.map(cx, cy, cz, false, smp);
-          deposit(smp.x[0], smp.x[1], smp.x[2], disc * m, disc * loc.sfFrac * m, loc.dustDens * m);
+          deposit(smp.x[0], smp.x[1], smp.x[2], disc * m, disc * loc.sfFrac * m);
         }
       }
     }
   });
-
-  const dyn = scene.dynamics;
-  return {
-    dens,
-    sf,
-    dust,
-    c0: dyn ? dyn.core0 : [0, 0, 0],
-    c1: dyn ? dyn.core1 : [0, 0, 0],
-  };
+  return { dens, sf };
 }
 
 function sampleMergerVolume(
@@ -231,7 +212,7 @@ function sampleMergerVolume(
   x: number,
   y: number,
   z: number,
-): { totalDens: number; sfFrac: number; dustDens: number; tangAngle: number } {
+): { totalDens: number; sfFrac: number } {
   const N = MERGER_GRID_N;
   const invSpan = N / (2.0 * MERGER_GRID_BOUND);
   const fx = (x + MERGER_GRID_BOUND) * invSpan - 0.5;
@@ -239,7 +220,6 @@ function sampleMergerVolume(
   const fz = (z + MERGER_GRID_BOUND) * invSpan - 0.5;
   let gD = 0;
   let gSf = 0;
-  let gDu = 0;
   if (fx >= 0 && fx < N - 1 && fy >= 0 && fy < N - 1 && fz >= 0 && fz < N - 1) {
     const ix = Math.floor(fx);
     const iy = Math.floor(fy);
@@ -256,38 +236,28 @@ function sampleMergerVolume(
           const idx = ((iz + dz) * N + (iy + dy)) * N + (ix + dx);
           gD += vol.dens[idx]! * w;
           gSf += vol.sf[idx]! * w;
-          gDu += vol.dust[idx]! * w;
         }
       }
     }
   }
-  const d0 = Math.hypot(x - vol.c0[0], y - vol.c0[1], z - vol.c0[2]);
-  const d1 = Math.hypot(x - vol.c1[0], y - vol.c1[1], z - vol.c1[2]);
-  const ang =
-    d0 <= d1
-      ? Math.atan2(y - vol.c0[1], x - vol.c0[0]) + Math.PI * 0.5
-      : Math.atan2(y - vol.c1[1], x - vol.c1[0]) + Math.PI * 0.5;
   return {
     totalDens: gD,
     sfFrac: gD > 1e-6 ? Math.min(1.0, gSf / gD) : 0,
-    dustDens: gDu,
-    tangAngle: ang,
   };
 }
 
-/** Local 3D galaxy structural density, star-forming fraction, dust density & local tangent at (x, y, z). */
+/** Stellar density and star-forming fraction at (x, y, z). */
 export function evalLocalGalaxyDensity3D(
   ctx: GalaxyStructureContext,
   x: number,
   y: number,
   z: number,
   mergerVol?: MergerDensityVolume | null,
-  column?: Record<'stars' | 'gas', ReturnType<typeof evalSpiralResponse>>,
-  sampleGas = true,
-): { totalDens: number; bulgeDens?: number; sfFrac: number; dustDens: number; tangAngle: number } {
+  column?: ReturnType<typeof evalSpiralResponse>,
+): { totalDens: number; bulgeDens?: number; sfFrac: number } {
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') {
-    return { totalDens: 0, sfFrac: 0, dustDens: 0, tangAngle: 0 };
+    return { totalDens: 0, sfFrac: 0 };
   }
   if (mergerVol) {
     return sampleMergerVolume(mergerVol, x, y, z);
@@ -314,8 +284,6 @@ export function evalLocalGalaxyDensity3D(
 
   let discD = 0;
   let sfFrac = 0;
-  let dustD = 0;
-  let tangAngle = phi + ctx.winding * Math.PI * 0.5;
   const qRad = p.quenchRadius ?? 0;
   const qAct = smoothstep01(0.0, 0.22, qRad);
   const qGate = 1.0 - qAct * (1.0 - 1.0 / (1.0 + Math.exp(-(rCyl - qRad) / 0.16)));
@@ -326,8 +294,7 @@ export function evalLocalGalaxyDensity3D(
     const vert = Math.exp(-Math.abs(dz) / hz);
     const dustRadial = ctx.gas ? 0 : Math.exp(-rCyl / (LOCAL_DUST_RD_RATIO * SCENE_RD));
     const radial = ctx.potential || ctx.gas ? Math.exp(-rCyl / SCENE_RD) : dustRadial;
-    const sp = column?.stars ?? evalSpiralResponse(ctx, rCyl, phi, 0);
-    tangAngle = sp.tangentAngle;
+    const sp = column ?? evalSpiralResponse(ctx, rCyl, phi, 0);
     const barGap = evalBarSweptGap(ctx, x, y);
     const armMod =
       1.0 - 0.55 * p.armStrength + p.armStrength * (2.6 * sp.ridge + 0.85 * sp.spurRidge);
@@ -352,27 +319,12 @@ export function evalLocalGalaxyDensity3D(
       const dNuc = p.bar * Math.exp(-Math.pow((rX2 - 1.0) / 0.22, 2)) * Math.exp(-Math.abs(dz) / (hz * 0.7));
       discD += 1.35 * dNuc;
       sfFrac = Math.max(sfFrac, Math.min(1.0, 0.85 * dNuc * knotsCont * qGate));
-      dustD += p.dust * 1.4 * dNuc;
     }
 
     sfFrac = Math.max(
       sfFrac,
       Math.min(1.0, (0.14 + 0.86 * Math.max(sp.ridge, sp.spurRidge * 0.72)) * knotsCont * qGate * barGap),
     );
-
-    if (ctx.gas) {
-      if (sampleGas) dustD = localDust(ctx, x, y, z) / (ctx.gas.referenceDensity || localDust(ctx, SCENE_RD, 0, 0) || 1);
-    } else {
-      const hzDust = Math.max(p.thick * 0.24, 0.009);
-      const spDust = column?.gas ?? evalSpiralResponse(ctx, rCyl, phi, evalSpiralKinematics(ctx, rCyl).dustPhaseRad);
-      dustD +=
-        p.dust *
-        (1.0 - ctx.wEllip) *
-        dustRadial *
-        Math.exp(-Math.abs(dz) / hzDust) *
-        (0.30 + 1.95 * Math.max(spDust.ridge, spDust.spurRidge * 0.85)) *
-        barGap;
-    }
   }
 
   if (ctx.wEllip > 0.02 && p.dust > 1e-3) {
@@ -391,7 +343,6 @@ export function evalLocalGalaxyDensity3D(
         ctx.wEllip *
         Math.exp(-Math.abs(lzL - warpZ) / Math.max(0.032 * rEff, 0.008)) *
         Math.exp(-Math.pow((rL / rEff - 0.88) / 0.55, 2));
-      dustD += p.dust * 1.45 * dLane;
       sfFrac = Math.max(sfFrac, Math.min(1.0, 0.75 * dLane * knotsCont * qGate));
     }
   }
@@ -401,7 +352,6 @@ export function evalLocalGalaxyDensity3D(
     const dRim = Math.exp(-Math.pow((rCyl - 2.38) / 0.16, 2)) * Math.exp(-Math.abs(z) / 0.06);
     discD += dRim * 1.6 * coll;
     sfFrac = Math.max(sfFrac, dRim * 0.9 * coll);
-    dustD += p.dust * 0.9 * dRim * coll;
   }
   const polar = p.polarRing ?? 0;
   if (polar > 1e-3) {
@@ -413,7 +363,6 @@ export function evalLocalGalaxyDensity3D(
       const wP = polar * Math.exp(-Math.abs(lzP) / 0.055);
       discD += 0.95 * wP;
       sfFrac = Math.max(sfFrac, 0.65 * wP * Math.max(knotsCont, 0.35));
-      dustD += p.dust * 0.80 * wP;
     }
   }
   const sep = p.mergerSep ?? 0;
@@ -427,7 +376,6 @@ export function evalLocalGalaxyDensity3D(
     if (dComp < 2.2) {
       discD += 1.15 * sepGate * Math.exp(-dComp / 0.75);
       sfFrac = Math.max(sfFrac, 0.65 * sepGate * Math.exp(-dComp / 0.9));
-      dustD += p.dust * 0.85 * sepGate * Math.exp(-dComp / 0.8);
     }
   }
   const ram = p.ramPressure ?? 0;
@@ -440,7 +388,6 @@ export function evalLocalGalaxyDensity3D(
       const wWake = ram * Math.exp(-0.35 * along) * Math.exp(-lat * 1.2);
       discD += 0.55 * wWake;
       sfFrac = Math.max(sfFrac, 0.88 * wWake);
-      dustD += p.dust * 0.75 * wWake;
     }
   }
 
@@ -449,8 +396,6 @@ export function evalLocalGalaxyDensity3D(
     // Preserve the bulge fraction when the combined density saturates.
     bulgeDens: bulgeD * (4.2 / Math.max(4.2, bulgeD + discD)),
     sfFrac: Math.min(Math.max(sfFrac, 0), 1),
-    dustDens: Math.min(dustD, 3.0),
-    tangAngle,
   };
 }
 
@@ -595,7 +540,7 @@ export function generateBaseStars(
   const writer = new SplatBufferWriter(nStars);
   const seed = p.seed >>> 0;
 
-  // The spheroid is already fully accounted for in its MGE. Resolved
+  // The spheroid is already fully accounted for in the volume. Resolved
   // light comes from the remaining disc or extended halo population.
   const time = p.stellarTimeMyr ?? 0;
   const mixing = Math.max(0, Math.min(1, p.stellarMixing ?? 0));
@@ -1284,7 +1229,7 @@ export class CameraStarfieldRefiner {
     const nAnchors =
       level >= 3 ? this.queryNearbyAnchors(cx, cy, cz, 0.87 * cellSize, nearby) : 0;
 
-    if (peakDens.totalDens < 0.012 && peakDens.dustDens < 0.020 && nAnchors === 0) {
+    if (peakDens.totalDens < 0.012 && nAnchors === 0) {
       this.insertCache(key53, EMPTY_CELL_F32);
       return { block: EMPTY_CELL_F32, hit: false };
     }
@@ -1305,22 +1250,9 @@ export class CameraStarfieldRefiner {
     // remain spatial hints for nebulae, never an extra source of light.
     const targetStars = fieldTargetStars;
 
-    // H II proplyds, SNRs & blue reflection nebulae at levels 4..9 (tapered at sub-parsec >=8):
-    const cloudVolTaper = level <= 6 ? 1.0 : level <= 9 ? 0.5 : 0.0;
-    const maxDustInCell =
-      !ctx.useDustColumn && level >= 4 && cloudVolTaper > 0 && p.enableFractalDust !== false && p.dust > 1e-3 && peakDens.dustDens > 0.07
-        ? Math.min(4, Math.ceil(peakDens.dustDens * 2.1 * cloudVolTaper))
-        : 0;
-    // Gas-backed HII and reflection are already evaluated from the world
-    // catalogue. Streaming stars must not create a second luminous cloud.
-    const maxHiiInCell =
-      !ctx.gas && level >= 4 && cloudVolTaper > 0 && p.enableHiiNebulae !== false && (peakDens.sfFrac > 0.15 || nAnchors > 0)
-        ? Math.min(4, Math.ceil((peakDens.sfFrac * 2.4 + (nAnchors > 0 ? 1 : 0)) * cloudVolTaper))
-        : 0;
-    const maxReflInCell =
-      !ctx.gas && level >= 4 && level <= 8 && p.dust > 0.05 && peakDens.sfFrac > 0.12 && peakDens.dustDens > 0.10 ? 1 : 0;
-
-    const totalCap = targetStars * 2 + maxDustInCell + maxHiiInCell + maxReflInCell;
+    // A primary and an optional binary. Dust, H II and reflection
+    // belong to the world volume independently of camera refinement.
+    const totalCap = targetStars * 2;
     if (totalCap <= 0) {
       this.insertCache(key53, EMPTY_CELL_F32);
       return { block: EMPTY_CELL_F32, hit: false };
@@ -1378,9 +1310,7 @@ export class CameraStarfieldRefiner {
       }
 
       const uAccept = u32ToF01(h3);
-      // Stellar rejection uses totalDens and sfFrac only. The enclosing
-      // cell already sampled its dust, and extinction is evaluated on GPU.
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol, undefined, false);
+      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
       const acceptProb = loc.totalDens / Math.max(peakDens.totalDens * 1.05, 0.02);
       if (uAccept > acceptProb) continue;
 
@@ -1462,139 +1392,6 @@ export class CameraStarfieldRefiner {
           seedId: (cellHash + 1500 + starsEmitted) >>> 0,
         });
       }
-    }
-
-    // 2. Shear-aligned sub-parsec dark Bok globules & filaments (level >= 4)
-    for (let k = 0; k < maxDustInCell; k++) {
-      const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 20 + level, k, 0);
-      const x = minX + u32ToF01(h0) * cellSize;
-      const y = minY + u32ToF01(h1) * cellSize;
-      const z = Math.min(Math.max(zProbe + (u32ToF01(h2) - 0.5) * cellSize * 0.6, minZ), maxZ);
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
-      if (loc.dustDens < 0.05) continue;
-
-      const u3 = u32ToF01(h3);
-      const sGlob = cellSize * (0.09 + 0.11 * u3);
-      const tang = loc.tangAngle + (u3 - 0.5) * 0.42;
-      const q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
-
-      const s5BokMult = level >= 6 ? 1.95 : 0.62;
-      writer.emit({
-        x,
-        y,
-        z,
-        sx: sGlob * 1.85,
-        sy: sGlob * 0.62,
-        sz: sGlob * 0.48,
-        qx: q[0],
-        qy: q[1],
-        qz: q[2],
-        qw: q[3],
-        lum1e6Lsun: Math.max(levelLumScale * 0.14 * s5BokMult, 1e-10),
-        u0: 0.034,
-        u1: 0.3,
-        tauV0: (0.65 + 0.95 * u3) * s5BokMult * Math.min(p.dust, 1.5),
-        microDetail: 1.45,
-        dustOrNeb: 0.14,
-        clsId: 3,
-        component: SplatComponent.DUST_EMISSION,
-        archetype: SplatArchetype.FRACTAL_DUST,
-        isDustEmission: true,
-        isDustExtinction: true,
-        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-        hierarchyLevel: dispLvl,
-        seedId: (cellHash + 500 + k) >>> 0,
-      });
-    }
-
-    // G2 only: Bok globules take their mass from the catalogue in dust_chord. Adding
-    // a second extinction record here would count it again at every active
-    // octree level and make the foreground column depend on the star budget.
-    // For the same reason the compact H II and reflection nebulae below
-    // refine the emitted light only. Their dust is already in that column.
-
-    // 2. Ultracompact H II pillars/proplyds + ~14% Limb-Brightened Supernova Remnant / WR Shock Shells (`detail = 1.82`)!
-    for (let k = 0; k < maxHiiInCell; k++) {
-      const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 40 + level, k, 0);
-      const x = minX + u32ToF01(h0) * cellSize;
-      const y = minY + u32ToF01(h1) * cellSize;
-      const z = Math.min(Math.max(zProbe + (u32ToF01(h2) - 0.5) * cellSize * 0.55, minZ), maxZ);
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
-      if (loc.sfFrac < 0.12 && nAnchors === 0) continue;
-
-      const u3 = u32ToF01(h3);
-      const isSnrShell = level >= 5 && (h0 & 7) === 0;
-      const sBubble = cellSize * (isSnrShell ? 0.13 + 0.09 * u3 : 0.085 + 0.095 * u3);
-      const q = quatFromTangentAndNormal(Math.cos(loc.tangAngle), Math.sin(loc.tangAngle), 0);
-
-      const s5PillarMult = level >= 6 ? 3.25 : 0.50;
-      writer.emit({
-        x,
-        y,
-        z,
-        sx: sBubble * (isSnrShell ? 1.05 : 1.22),
-        sy: sBubble * (isSnrShell ? 1.02 : 0.95),
-        sz: sBubble * (isSnrShell ? 0.98 : 0.82),
-        qx: q[0],
-        qy: q[1],
-        qz: q[2],
-        qw: q[3],
-        lum1e6Lsun: Math.max(levelLumScale * (1.35 + 2.5 * u3) * s5PillarMult, 1e-10),
-        u0: isSnrShell ? 6.18 : 6.22 + 0.25 * u3,
-        u1: 0.0,
-        tauV0: ctx.useDustColumn || isSnrShell ? 0 : 0.07 * p.dust,
-        microDetail: isSnrShell ? 1.82 : 1.28,
-        dustOrNeb: 0.98,
-        clsId: 2,
-        component: SplatComponent.CLUMP,
-        archetype: SplatArchetype.HII_NEBULA,
-        isDustExtinction: !ctx.useDustColumn && !isSnrShell && p.dust > 1e-4,
-        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-        hierarchyLevel: dispLvl,
-        seedId: (cellHash + 900 + k) >>> 0,
-      });
-    }
-
-    // 3. Draine (2003) Brushed-Silk Sapphire Reflection Nebulae around intermediate B-stars in dusty arms!
-    for (let k = 0; k < maxReflInCell; k++) {
-      const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 52 + level, k, 0);
-      if (u32ToF01(h3) > 0.55) continue;
-      const x = minX + u32ToF01(h0) * cellSize;
-      const y = minY + u32ToF01(h1) * cellSize;
-      const z = Math.min(Math.max(zProbe + (u32ToF01(h2) - 0.5) * cellSize * 0.45, minZ), maxZ);
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
-      if (loc.dustDens < 0.08 || loc.sfFrac < 0.10) continue;
-
-      const sRefl = cellSize * (0.11 + 0.10 * u32ToF01(h3));
-      const tang = loc.tangAngle + 0.25;
-      const q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
-
-      // Pure blue-scattered B-star continuum (`u0 = 6.95, dustOrNeb = 0.0` => zero pink H-alpha!)
-      writer.emit({
-        x,
-        y,
-        z,
-        sx: sRefl * 1.45,
-        sy: sRefl * 0.85,
-        sz: sRefl * 0.65,
-        qx: q[0],
-        qy: q[1],
-        qz: q[2],
-        qw: q[3],
-        lum1e6Lsun: Math.max(levelLumScale * 1.45 * Math.min(p.dust, 1.2), 1e-10),
-        u0: 6.95,
-        u1: 0.0,
-        tauV0: ctx.useDustColumn ? 0 : 0.04 * p.dust,
-        microDetail: 1.32,
-        dustOrNeb: 0.0,
-        clsId: 1,
-        component: SplatComponent.CLUMP,
-        archetype: SplatArchetype.AGN_OUTFLOW,
-        isDustExtinction: !ctx.useDustColumn && p.dust > 1e-4,
-        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-        hierarchyLevel: dispLvl,
-        seedId: (cellHash + 1200 + k) >>> 0,
-      });
     }
 
     const block = writer.buf.slice(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS);
@@ -1735,7 +1532,6 @@ export class CameraStarfieldRefiner {
     const basePx256 = camera.baseScale256 * (Math.min(scrW, scrH) / 256);
     const maxEffZoom = focalPx / Math.max(nearClip * 0.35 * basePx256, 1e-6);
 
-    const words = new Uint32Array(outSplats.buffer, outSplats.byteOffset, outSplats.length);
     let written = 0;
     let activeLvls = 0;
     let hits = 0;
@@ -1929,11 +1725,7 @@ export class CameraStarfieldRefiner {
             // SO(3) rotation-invariant & Orbit/Fly-identical 3D Euclidean distance from camera eye!
             const sP = focalPx / Math.max(dEyePrim, nearClip);
             const cellPx = sP * cs;
-            // Passing close to a point cannot outgrow the PSF. Only extended
-            // primitives hand off to finer structure at high magnification.
-            const meta = words[(written + pIdx) * RADIATIVE_SPLAT_3D_FLOATS + Word.meta]!;
-            const point = metaArchetype(meta) === SplatArchetype.POINT_STAR;
-            const wProj = smoothstep01(24, 50, cellPx) * (point ? 1 : 1 - smoothstep01(1550, 2950, cellPx));
+            const wProj = smoothstep01(24, 50, cellPx);
             const wPrim = wRad * wProj * cellFade;
             outWeights[weightStartIdx + written + pIdx] = wPrim;
             if (wPrim > maxWInCell) maxWInCell = wPrim;

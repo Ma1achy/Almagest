@@ -1,3 +1,4 @@
+import { VolumeKind } from '../../src/photometric/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   cameraRotationMatrix,
@@ -83,6 +84,7 @@ import {
   type EvaluatedMergerState,
 } from '../../src/photometric/sim/merger-sim';
 import {
+  metaArchetype, Word,
   SplatArchetype,
   SplatComponent,
   SplatFlags,
@@ -784,7 +786,7 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(c0.sx).toBeCloseTo(Math.sqrt(0.7) * 0.12, 5);
     expect(c0.sx * c0.sx + 0.3 * parentVar).toBeCloseTo(parentVar, 6);
 
-    // Verify 15-level clipmap octree spawns deep star/nebula detail at 2048x zoom with non-negative bounded weights
+    // Verify 15-level clipmap octree spawns stars only at 2048x zoom with non-negative bounded weights
     const spiralGen = generateProceduralSplats({
       ...PRESETS.spiral,
       qualityTier: 'laptop_32k',
@@ -801,8 +803,12 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(st.activeOctreeLevels).toBeGreaterThanOrEqual(10);
     expect(st.dynamicPrimCount).toBeGreaterThan(200);
     expect(st.splatsChanged).toBe(true);
+    const words = new Uint32Array(dynBuf.buffer);
     let positiveWeightPrims = 0;
     for (let i = 0; i < st.dynamicPrimCount; i++) {
+      const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+      expect(metaArchetype(words[o + Word.meta]!)).toBe(SplatArchetype.POINT_STAR);
+      expect(dynBuf[o + Word.dust_or_neb]).toBe(0);
       const w = lodW[100 + i]!;
       expect(w).toBeGreaterThanOrEqual(0.0);
       expect(w).toBeLessThanOrEqual(1.0);
@@ -817,20 +823,18 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(stSameCells.splatsChanged).toBe(false);
     expect(stSameCells.cellMisses).toBe(0);
 
-    // Verify Draine (2003) wavelength-dependent dust albedo & HG asymmetry + Top-24 VolumetricLightingCompiler
+    // Verify Draine (2003) wavelength-dependent dust albedo & HG asymmetry + volume uniform
     expect(draine2003DustAlbedo(0.55, 0.65)).toBeGreaterThan(0.58);
     expect(draine2003DustAlbedo(0.2175, 0.65)).toBeLessThan(draine2003DustAlbedo(0.44, 0.65)); // 2175 A UV bump dip!
     expect(draine2003DustAlbedo(11.3, 0.65)).toBeLessThan(0.03); // thermal mid-IR has negligible optical reflection glare
     expect(draine2003AsymmetryG(0.45, 0.65)).toBeGreaterThan(draine2003AsymmetryG(2.0, 0.65));
 
     const volComp = new VolumetricLightingCompiler();
-    volComp.setModelAnchors('v5_vol', spiralGen.structureCtx);
-    const lut = compileBandLut(makeTestObs());
-    const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, cam, makeTestObs(), lut.lut);
+    const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, cam, makeTestObs());
     expect(volU.length).toBe(256); // 1024 B
     expect(volU[232]).toBe(spiralGen.structureCtx.winding);
-    expect(volU[11]!).toBeGreaterThanOrEqual(8); // >= 8 active 3D lights (bulge + OB/H II anchors)
-    expect(volU[44]! + volU[45]! + volU[46]!).toBeGreaterThan(0); // positive calibrated nMgy/ref-px irradiance
+    expect(volU[11]).toBe(16);
+    expect(volU.slice(40,232).every(v => v === 0)).toBe(true);
   });
 
   it('requires actual young anchors for nuclear scattering even in a knot-rich bar', () => {
@@ -838,15 +842,10 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     const ctx = buildGalaxyStructureContext(p);
     const compiler = new VolumetricLightingCompiler();
     const obs = makeTestObs();
-    const lut = compileBandLut(obs).lut;
     const camera = defaultCamera(512, 512);
-    compiler.setModelAnchors('empty', ctx);
-    // Only the central bulge and both bar ends are present.
-    const lights = compiler.compile(p, ctx, camera, obs, lut);
-    expect(lights[11]).toBe(3);
-    for (const offset of [48, 56]) {
-      expect(Math.hypot(lights[offset]!, lights[offset + 1]!)).toBeCloseTo(barTipRadius(ctx));
-    }
+    // No synthetic bar or nuclear lights in the CPU uniform.
+    const lights = compiler.compile(p, ctx, camera, obs);
+    expect(lights.slice(40,232).every(v => v === 0)).toBe(true);
   });
 
   it('ignores legacy preview grain strengths', () => {
@@ -1364,15 +1363,15 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
         const lum = softplus(gen.splats[o + 12] ?? -20);
         const logAge = decodeF16Low(gen.splats[o + 13] ?? 0);
         totalStellarLum += lum;
-        if ((arch === SplatArchetype.HII_NEBULA || arch === SplatArchetype.STAR_CLUSTER) && logAge < 7.48) {
+        if ((arch === SplatArchetype.HII_NEBULA || arch === VolumeKind.CLUSTER) && logAge < 7.48) {
           youngBurstLum += lum;
         }
-        if (arch === SplatArchetype.DIFFUSE_STELLAR && comp === SplatComponent.TIDAL) {
+        if (arch === VolumeKind.STELLAR && comp === SplatComponent.TIDAL) {
           tailTotalLum += lum;
           tailLogAgeLum += lum * logAge;
           tailMinLogAge = Math.min(tailMinLogAge, logAge);
         }
-        if (arch === SplatArchetype.DIFFUSE_STELLAR && comp === SplatComponent.DISC) {
+        if (arch === VolumeKind.STELLAR && comp === SplatComponent.DISC) {
           discTotalLum += lum;
           discLogAgeLum += lum * logAge;
         }

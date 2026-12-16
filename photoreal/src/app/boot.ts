@@ -104,6 +104,8 @@ export async function boot(): Promise<void> {
     }
   };
 
+  addEventListener('rosse:dust-field-ready', () => session.markDirty());
+
   const syncModeUi = () => {
     session.markDirty();
     const isFly = camera.mode === 'fly';

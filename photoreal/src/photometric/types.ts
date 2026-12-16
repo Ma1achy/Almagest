@@ -7,6 +7,11 @@ import {
 
 export * from './generated/abi';
 
+// Internal volume quadrature records share the 64-byte upload stride with
+// point sources. The two spare three-bit tags never enter projected lists.
+// Keep the public v2 fixture decoder and its legacy tags unchanged.
+export const VolumeKind = { STELLAR: 6, CLUSTER: 7 } as const;
+
 export function packSplatFlags(opts: {
   isDustEmission?: boolean;
   isForegroundStar?: boolean;
@@ -93,6 +98,11 @@ export interface DebugOverlayConfig {
 export interface ProceduralGalaxyParams {
   /** Physical scene scale, R_d / 0.55 (kpc). */
   kpcPerUnit?: number;
+  /**
+   * The Sun's neighbourhood (0..1): the Local Bubble cavity around the Sun
+   * (subsystems/local-ism.ts). The Milky Way scene sets 1.
+   */
+  localIsm?: number;
   seed: number;
   nStellar: number;
   nDustEmit: number;
@@ -164,6 +174,16 @@ export interface ProceduralGalaxyParams {
 
   /** Boxy/peanut X-shaped pseudobulge strength in [0, 1] (bar buckling). */
   bpPseudobulge?: number;
+  /** Local Bubble around the Sun (0 none, 1 measured size); Milky Way only. */
+  localBubble?: number;
+  /** Milky Way molecular profile: CMZ, inner deficit and 4-6 kpc ring (Heyer & Dame 2015), not an exponential. */
+  molecularRing?: number;
+  /** Measured molecular share of the gas mass (H2 / (HI + H2), both with helium); overrides the scaling relation. */
+  molecularFraction?: number;
+  /** Measured star-formation rate, Msun/yr; sets the depletion time mH2 / SFR. */
+  starFormationRate?: number;
+  /** Measured gas-phase 12 + log(O/H) profile: [centre, dex/kpc] (direct method); overrides the mass-metallicity relation. */
+  gasOH?: readonly [number, number];
   /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */
@@ -343,7 +363,7 @@ export interface ObsState {
   // --- Stage S0 v5 3D Volumetric Dust/Gas In-Scattering & Crepuscular God-Rays ---
   /** Tier-A 3D dust/PDR forward Mie + reflection-nebula in-scattering strength in [0, 2.5] (default 1.0). */
   volumetricScattering?: number;
-  /** Tier-B half-res 3D volumetric crepuscular god-rays / ionization shadow shafts in [0, 2.5] (default 0.85). */
+  /** Extraplanar dust and ionization cone scattering gain in [0, 2.5] (default 0.85). */
   godRayStrength?: number;
   /** Reference V-band Draine (2003) single-scattering dust albedo omega_V in [0, 0.92] (default 0.65). */
   dustAlbedo?: number;

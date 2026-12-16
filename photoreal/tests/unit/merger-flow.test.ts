@@ -1,3 +1,4 @@
+import { VolumeKind } from '../../src/photometric/types';
 import { describe, expect, it } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { emissionSettings, generateGalaxySplats, generateProceduralSplats } from '../../src/photometric/procedural';
@@ -323,7 +324,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
       const w = wordsOf(canon);
       for (let i = 0; i < canon.count; i++) {
         const arch = metaArchetype(w[i * F + 3]!);
-        if (arch !== SplatArchetype.HII_NEBULA && arch !== SplatArchetype.STAR_CLUSTER) continue;
+        if (arch !== SplatArchetype.HII_NEBULA && arch !== VolumeKind.CLUSTER) continue;
         const c = axes(canon.splats, i);
         if (c.s[0]! < 1.3 * c.s[1]!) continue;
         // The canonical major axis carried by the flow, from the map's positions alone.
@@ -502,7 +503,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
         const w = wordsOf(g);
         let all = 0, tidal = 0;
         for (let i = 0; i < g.count; i++) {
-          if (metaArchetype(w[i * F + 3]!) !== SplatArchetype.DIFFUSE_STELLAR) continue;
+          if (metaArchetype(w[i * F + 3]!) !== VolumeKind.STELLAR) continue;
           const l = softplus(g.splats[i * F + 12]!);
           all += l;
           if (metaComponent(w[i * F + 3]!) === SplatComponent.TIDAL) tidal += l;

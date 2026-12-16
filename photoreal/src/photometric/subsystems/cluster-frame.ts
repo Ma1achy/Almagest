@@ -196,7 +196,9 @@ export class ClusterFrame {
         budget -= raw;
         const light = raw * smoothstep01(1,2,raw / limit)
           * smoothstep01(j, j+1, count);
-        if (!(light > 0)) break;
+        // The band LUT reserves log_amp <= -22 for zero. Leave the
+        // unrepresentable tail in the parent instead of debiting it.
+        if (!(light > Math.log1p(Math.exp(-22)))) break;
         const n = this.activeCount++;
         this.owners[n] = i;
         this.ranks[n] = j;

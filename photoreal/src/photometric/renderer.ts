@@ -1,4 +1,5 @@
 import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
+import { populationWeights } from './scene/stellar-partition';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
 import { EditCache } from './scene/edit-cache';
@@ -12,7 +13,6 @@ import { grainPerExposure } from './film/rig';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
-import { size as gasSize, columnMips, columnTile } from './physics/gas/turbulence';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -42,9 +42,15 @@ import rngWgsl from '../rosse-core/rng.wgsl?raw';
 import noiseWgsl from '../rosse-core/noise.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
 import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl?raw';
-import bilateralGodraysWgsl from '../shaders/photometric/bilateral-godrays.wgsl?raw';
-import precomputeSplatLightingWgsl from '../shaders/photometric/precompute-splat-lighting.wgsl?raw';
 import resolveExtVolumeWgsl from '../shaders/photometric/resolve-ext-volume.wgsl?raw';
+import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
+import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
+import dustVolumeDepositWgsl from '../shaders/photometric/dust-volume-deposit.wgsl?raw';
+import dustVolumeResolveWgsl from '../shaders/photometric/dust-volume-resolve.wgsl?raw';
+import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?raw';
+import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wgsl?raw';
+import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
+import { DustVolume } from './dust-volume';
 import splatExtVolumeWgsl from '../shaders/photometric/splat-ext-volume.wgsl?raw';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
 import { skyAndLensingShaderCode, SKY_AND_LENSING_SOURCES } from './sky-and-lensing-shader';
@@ -53,7 +59,6 @@ import tileCullCountWgsl from '../shaders/photometric/tile-cull-count.wgsl?raw';
 import tilePrefixScatterWgsl from '../shaders/photometric/tile-prefix-scatter.wgsl?raw';
 import tileRadiativeRasterWgsl from '../shaders/photometric/tile-radiative-raster.wgsl?raw';
 import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
-import volumetricGodraysWgsl from '../shaders/photometric/volumetric-godrays.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
 import {
   cameraFocalPx,
@@ -134,17 +139,19 @@ function resolveShaderImports(src: string): string {
     ...SKY_AND_LENSING_SOURCES,
     'entry.wgsl': gasShader(src, USE_GAS_FIELD),
     'tile-sort.wgsl': tileSortWgsl,
+    'dust-volume-common.wgsl': dustVolumeCommonWgsl,
+    'stellar-field.wgsl': stellarFieldWgsl,
+    'dust-field.wgsl': dustFieldWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,
     '../../rosse-core/noise.wgsl': noiseWgsl,
   });
 }
 
 const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
-const SPLAT_LIGHT_CACHE_BYTES = 64; // 4 x vec4<f32> per splat
 // Four pairs per supplementary layer leave the primary graph's slots intact.
 const FILTER_SLOTS = [20, 24];
-const TIMESTAMP_QUERY_COUNT = 58;
-const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 464 B <= 512 B stride
+const TIMESTAMP_QUERY_COUNT = 62;
+const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 496 B <= 512 B stride
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
 
@@ -162,7 +169,8 @@ export interface GpuSubpassTimingsMs {
   cullCountMs: number;
   extSplatMs: number;
   extResolveMs: number;
-  precomputeLightMs?: number;
+  dustVolumeMs?: number;
+  dustDepositMs?: number;
   prefixMs: number;
   scatterMs: number;
   sortMs: number;
@@ -173,8 +181,6 @@ export interface GpuSubpassTimingsMs {
   fieldTilesMs?: number;
   sceneMs: number;
   telescopeMs: number;
-  godRayMarchMs: number;
-  godRayBilateralMs: number;
   autoExposureMs?: number;
   composeSkyMs: number;
 }
@@ -261,14 +267,13 @@ export function decodeGpuTimestamps(
   const cullCountMs = durMs(6);
   const extSplatMs = durMs(7);
   const extResolveMs = durMs(8);
-  const precomputeLightMs = durMs(17);
+  const dustVolumeMs = durMs(29);
+  const dustDepositMs = durMs(30);
   const prefixMs = durMs(9);
   const scatterMs = durMs(10);
   const sortMs = durMs(11);
   const rasterTilesMs = durMs(12);
   const telescopeMs = durMs(13);
-  const godRayMarchMs = durMs(14);
-  const godRayBilateralMs = durMs(15);
   const autoExposureMs = durMs(18);
   // Metal can timestamp the full-screen triangle during earlier compute.
   // Bound fragment time by its own dependencies, never a later convolution.
@@ -289,7 +294,7 @@ export function decodeGpuTimestamps(
 
   const splatsCullSortMs = lodSpawnMs + clearMs + cullCountMs + prefixMs + scatterMs + sortMs;
   const rasterMs = rasterTilesMs + filterRasterMs;
-  const volumetricsMs = extSplatMs + extResolveMs + precomputeLightMs + godRayMarchMs + godRayBilateralMs;
+  const volumetricsMs = extSplatMs + extResolveMs + dustVolumeMs + dustDepositMs;
   const composeMs =
     fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs;
   const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
@@ -307,7 +312,8 @@ export function decodeGpuTimestamps(
       cullCountMs,
       extSplatMs,
       extResolveMs,
-      precomputeLightMs,
+      dustVolumeMs,
+      dustDepositMs,
       prefixMs,
       scatterMs,
       sortMs,
@@ -318,8 +324,6 @@ export function decodeGpuTimestamps(
       fieldTilesMs,
       sceneMs,
       telescopeMs,
-      godRayMarchMs,
-      godRayBilateralMs,
       autoExposureMs,
       composeSkyMs,
     },
@@ -339,6 +343,8 @@ export interface FrameTelemetry {
   hasTimestampQuery?: boolean;
   cpuStages?: CpuStageTimingsMs;
   gpuPasses?: GpuPassTimingsMs | null;
+  /** The dust march is still adding frames to its running mean. */
+  dustAccumulating?: boolean;
 }
 
 export interface ParityFixtureInput {
@@ -364,19 +370,20 @@ export interface ParityFixtureInput {
 }
 
 /**
- * The raster stage reads tiled transport before extra scattering and sky composition.
+ * The raster stage reads tiled transport including scattering, before sky composition.
  * `emissionNoDust` is the raster with extinction off. `lineHa` is the
  * continuum-subtracted Hα blend (F658N flux density) before attenuation.
+ * `lineHaObserved` transports the same line through dust at F658N.
  * `tauVColumn` is `tauV` with ray termination off, for column statistics:
  * `tauV` stops accumulating once the clearest channel transmits 1.5e-3
  * (tau_V near 7.7). Each packet's optical depth is still clamped at 18.
  */
-export type LinearSceneStage = LinearTapName | 'tauV' | 'tauVColumn' | 'emissionNoDust' | 'lineHa';
+export type LinearSceneStage = LinearTapName | 'tauV' | 'tauVColumn' | 'emissionNoDust' | 'lineHa' | 'lineHaObserved';
 const isTauStage = (stage: LinearSceneStage) => stage === 'tauV' || stage === 'tauVColumn';
 
 // Taps derived from the raster by obs and LUT changes, not by new passes.
 function linearTapOf(stage: LinearSceneStage): LinearTapName {
-  return isTauStage(stage) || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
+  return isTauStage(stage) || stage === 'emissionNoDust' || stage === 'lineHa' || stage === 'lineHaObserved' ? 'raster' : stage;
 }
 
 function meterPattern(obs: ObsState, survey: boolean) {
@@ -409,13 +416,10 @@ export class RenderResources {
   private cullCountPipe: GPUComputePipeline | null = null;
   private splatExtVolPipe: GPUComputePipeline | null = null;
   private resolveExtVolPipe: GPUComputePipeline | null = null;
-  private precomputeLightPipe: GPUComputePipeline | null = null;
   private prefixTilesPipe: GPUComputePipeline | null = null;
   private scatterTilesPipe: GPUComputePipeline | null = null;
   private sortTilesPipe: GPUComputePipeline | null = null;
   private rasterTilesPipe: GPUComputePipeline | null = null;
-  private godRayPipe: GPUComputePipeline | null = null;
-  private godRayBilateralPipe: GPUComputePipeline | null = null;
   private autoExpClearPipe: GPUComputePipeline | null = null;
   private autoExpHistPipe: GPUComputePipeline | null = null;
   private autoExpAdaptPipe: GPUComputePipeline | null = null;
@@ -431,9 +435,6 @@ export class RenderResources {
   // 1-shot baked 128^3 3D astrophysical turbulence texture & repeat trilinear sampler (2.0 MiB)
   private turb3dTex: GPUTexture | null = null;
   private turb3dView: GPUTextureView | null = null;
-  private gasSampler: GPUSampler | null = null;
-  private gasNoise: GPUTexture | null = null;
-  private gasColumn: GPUTexture | null = null;
   private turb3dSampler: GPUSampler | null = null;
 
   // Dual-Cascade 96x96x64 3D Extinction Volume + clamp-to-edge trilinear sampler
@@ -450,13 +451,6 @@ export class RenderResources {
   private opticalCamera!: PhysicalCameraConfig;
 
 
-  // Half-resolution 3D Crepuscular God-Ray ping-pong textures
-  private godRayHalfTexA: GPUTexture | null = null;
-  private godRayHalfViewA: GPUTextureView | null = null;
-  private godRayHalfTexB: GPUTexture | null = null;
-  private godRayHalfViewB: GPUTextureView | null = null;
-  private allocatedHalfW = 0;
-  private allocatedHalfH = 0;
 
   // Persistent GPU uniform & LUT buffers
   private obsBuf: GPUBuffer | null = null;
@@ -485,7 +479,6 @@ export class RenderResources {
   private lodWeightsBuf: GPUBuffer | null = null;
   private projPrimsBuf: GPUBuffer | null = null;
   private tileBoundsBuf: GPUBuffer | null = null;
-  private splatLightCacheBuf: GPUBuffer | null = null;
   private allocatedSplatSlots = 0;
   private residualsDirtyFromFixture = false;
   maxTilePairs = DEFAULT_MAX_TILE_PAIRS;
@@ -499,7 +492,6 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
-  private stellarContinuum?: GPUTexture;
   private fgEmissionBuf: GPUBuffer | null = null;
   private fgTransBuf: GPUBuffer | null = null;
   private allocatedPixels = 0;
@@ -510,14 +502,11 @@ export class RenderResources {
   private cullBg: GPUBindGroup | null = null;
   private splatExtVolBg: GPUBindGroup | null = null;
   private resolveExtVolBg: GPUBindGroup | null = null;
-  private precomputeLightBg: GPUBindGroup | null = null;
   private prefixBg: GPUBindGroup | null = null;
   private scatterBg: GPUBindGroup | null = null;
   private readonly rowOffsets: GPUBuffer[] = [];
   private sortBg: GPUBindGroup[] | null = null;
   private rasterBg: GPUBindGroup[] | null = null;
-  private godRayBg: GPUBindGroup | null = null;
-  private godRayBilateralBg: GPUBindGroup | null = null;
   private autoExpClearBg: GPUBindGroup | null = null;
   private autoExpHistBg: GPUBindGroup | null = null;
   private autoExpAdaptBg: GPUBindGroup | null = null;
@@ -545,6 +534,9 @@ export class RenderResources {
   private clusters = new ClusterFrame(new Float32Array());
   private readonly starfield: CameraStarfieldRefiner;
   private readonly volCompiler = new VolumetricLightingCompiler();
+  private readonly dustVolume = new DustVolume();
+  /** The frame's compiled volumetric uniform (dust volume cache key). */
+  private dustVolumeVol: Float32Array | null = null;
   readonly prefetch?: Prefetch;
   private lastPrefetchTimeMs = -1e9;
   private lodWeightsCpu = new Float32Array(0);
@@ -583,6 +575,11 @@ export class RenderResources {
   }
 
   /** Wait until all submitted WebGPU command buffers have finished executing. */
+  /** The dust march is still adding frames to its running mean (the display keeps drawing until it holds). */
+  get dustAccumulating(): boolean {
+    return this.dustVolume.accumulating;
+  }
+
   async waitForGpuIdle(): Promise<void> {
     if (this.device) {
       await this.device.queue.onSubmittedWorkDone();
@@ -672,7 +669,6 @@ export class RenderResources {
   dispose() {
     this.film?.destroy();
     this.previewFilm?.destroy();
-    this.stellarContinuum?.destroy();
     this.prefetch?.stop();
     this.builder?.terminate();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
@@ -686,19 +682,17 @@ export class RenderResources {
 
   private invalidateBindGroups(): void {
     this.opticalFrame = null;
+    this.dustVolume.invalidate();
     this.lodPassBgs = [null, null, null, null, null];
     this.clearBg = null;
     this.cullBg = null;
     this.splatExtVolBg = null;
     this.resolveExtVolBg = null;
-    this.precomputeLightBg = null;
     this.prefixBg = null;
     this.scatterBg = null;
     this.sortBg = null;
     this.rasterBg = null;
     this.spillBg = null;
-    this.godRayBg = null;
-    this.godRayBilateralBg = null;
     this.autoExpClearBg = null;
     this.autoExpHistBg = null;
     this.autoExpAdaptBg = null;
@@ -750,20 +744,6 @@ export class RenderResources {
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
     });
     this.turb3dView = this.turb3dTex.createView({ dimension: '3d' });
-    if (USE_GAS_FIELD) {
-      const size = [gasSize, gasSize, gasSize] as const;
-      const tile = (levels: ReturnType<typeof columnMips>) => {
-        const texture = device.createTexture({ size, dimension: '3d', format: 'rgba16float',
-          mipLevelCount: levels.length, usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-        levels.forEach(({ n, data }, mipLevel) => device.queue.writeTexture({ texture, mipLevel },
-          data, { bytesPerRow: n * 8, rowsPerImage: n }, [n,n,n]));
-        return texture;
-      };
-      this.gasNoise = tile(columnMips());
-      this.gasColumn = tile(columnTile());
-      this.gasSampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear',
-        addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
-    }
     this.turb3dSampler = device.createSampler({
       magFilter: 'linear',
       minFilter: 'linear',
@@ -772,6 +752,12 @@ export class RenderResources {
       addressModeV: 'repeat',
       addressModeW: 'repeat',
     });
+    this.lease!.scope('Dust volume', () => this.dustVolume.init(device, {
+      deposit: resolveShaderImports(dustVolumeDepositWgsl),
+      resolve: resolveShaderImports(dustVolumeResolveWgsl),
+      march: resolveShaderImports(dustVolumeMarchWgsl),
+      spatial: dustVolumeSpatialWgsl,
+    }));
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
@@ -845,16 +831,6 @@ export class RenderResources {
         entryPoint: 'main',
       },
     }));
-    this.precomputeLightPipe = this.lease!.scope('Pipeline precomputeLightPipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: {
-        module: device.createShaderModule({
-          code: resolveShaderImports(precomputeSplatLightingWgsl),
-        }),
-        entryPoint: 'main',
-      },
-    }));
-
     const prefixScatterMod = device.createShaderModule({
       code: resolveShaderImports(tilePrefixScatterWgsl),
     });
@@ -888,21 +864,6 @@ export class RenderResources {
     this.spillPipe = this.lease!.scope('Pipeline spillPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: spillTiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: this.owner.compactSort ? SPILL_RUN_SIZE / 2 : SPILL_RUN_SIZE } },
-    }));
-
-    this.godRayPipe = this.lease!.scope('Pipeline godRayPipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ code: resolveShaderImports(volumetricGodraysWgsl) }),
-        entryPoint: 'main',
-      },
-    }));
-    this.godRayBilateralPipe = this.lease!.scope('Pipeline godRayBilateralPipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ code: bilateralGodraysWgsl }),
-        entryPoint: 'main',
-      },
     }));
 
     const autoExpMod = device.createShaderModule({
@@ -1043,7 +1004,6 @@ export class RenderResources {
     this.lodWeightsBuf?.destroy();
     this.projPrimsBuf?.destroy();
     this.tileBoundsBuf?.destroy();
-    this.splatLightCacheBuf?.destroy();
 
     this.splatsBuf = this.device.createBuffer({
       size: cap * RADIATIVE_SPLAT_3D_FLOATS * 4,
@@ -1065,12 +1025,9 @@ export class RenderResources {
       size: cap * 16,
       usage: GPUBufferUsage.STORAGE,
     });
-    this.splatLightCacheBuf = this.device.createBuffer({
-      size: cap * SPLAT_LIGHT_CACHE_BYTES,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
     this.lodWeightsCpu = new Float32Array(new ArrayBuffer(cap * 4));
     this.allocatedSplatSlots = cap;
+    this.dustVolume.ensureEmit(cap);
     this.residualsDirtyFromFixture = false;
     this.invalidateBindGroups();
   }
@@ -1098,13 +1055,6 @@ export class RenderResources {
       let changed = false;
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
-        // Full precision post-extinction star flux. Integer loads preserve
-        // the float bits on devices without float32-filterable.
-        this.stellarContinuum?.destroy();
-        this.stellarContinuum = this.device.createTexture({
-          size: [width, height], format: 'rgba32uint',
-          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-        });
         this.telescope = new TelescopePass(this.device, width, height, this.lease);
         changed = true;
       }
@@ -1146,26 +1096,7 @@ export class RenderResources {
         changed = true;
       }
 
-      if (!this.godRayHalfTexA || this.allocatedHalfW !== halfW || this.allocatedHalfH !== halfH) {
-        this.godRayHalfTexA?.destroy();
-        this.godRayHalfTexB?.destroy();
-        this.godRayHalfTexA = this.device.createTexture({
-          size: [halfW, halfH, 1],
-          format: 'rgba16float',
-          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-        });
-        this.godRayHalfViewA = this.godRayHalfTexA.createView();
-        this.godRayHalfTexB = this.device.createTexture({
-          size: [halfW, halfH, 1],
-          format: 'rgba16float',
-          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-        });
-        this.godRayHalfViewB = this.godRayHalfTexB.createView();
-        this.allocatedHalfW = halfW;
-        this.allocatedHalfH = halfH;
-        changed = true;
-      }
-
+      if (this.dustVolume.ensureHalf(halfW, halfH)) changed = true;
       if (changed) {
         this.invalidateBindGroups();
       }
@@ -1209,8 +1140,12 @@ export class RenderResources {
         { binding: 5, resource: { buffer: this.projPrimsBuf! } },
         { binding: 6, resource: { buffer: this.tileBoundsBuf! } },
         { binding: 7, resource: { buffer: this.tileCountsBuf! } },
+        { binding: 8, resource: { buffer: this.dustVolume.dustEmit! } },
+        { binding: 9, resource: { buffer: this.camOpticsUniformBuf! } },
       ],
     });
+    this.dustVolume.bind(this.obsBuf!, this.volUniformBuf!, this.splatsBuf!, this.residualsBuf!, this.lodWeightsBuf!,
+      this.ext3dView!, this.ext3dSampler!, this.turb3dView!, this.turb3dSampler!);
 
     this.splatExtVolBg = dev.createBindGroup({
       layout: this.splatExtVolPipe!.getBindGroupLayout(0),
@@ -1229,22 +1164,6 @@ export class RenderResources {
       entries: [
         { binding: 0, resource: { buffer: this.extAccumBuf! } },
         { binding: 1, resource: this.ext3dView! },
-      ],
-    });
-
-    this.precomputeLightBg = dev.createBindGroup({
-      layout: this.precomputeLightPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.obsBuf! } },
-        { binding: 1, resource: { buffer: this.volUniformBuf! } },
-        { binding: 2, resource: { buffer: this.splatsBuf! } },
-        { binding: 3, resource: { buffer: this.residualsBuf! } },
-        { binding: 4, resource: { buffer: this.lodWeightsBuf! } },
-        { binding: 5, resource: { buffer: this.projPrimsBuf! } },
-        { binding: 6, resource: { buffer: this.tileBoundsBuf! } },
-        { binding: 7, resource: this.ext3dView! },
-        { binding: 8, resource: this.ext3dSampler! },
-        { binding: 9, resource: { buffer: this.splatLightCacheBuf! } },
       ],
     });
 
@@ -1290,50 +1209,17 @@ export class RenderResources {
       }));
     this.sortBg = bindBands(this.sortTilesPipe!, [...sortEntries, bounds]);
 
-    const continuum = this.stellarContinuum!.createView();
     const rasterEntries = [
-      { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
-      { binding: 16, resource: { buffer: this.autoExpStateBuf! } },
-      { binding: 17, resource: continuum },
       ...sortEntries,
       { binding: 1, resource: { buffer: this.projPrimsBuf! } },
       { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
       { binding: 6, resource: { buffer: this.fgTransBuf! } },
-      { binding: 8, resource: this.turb3dView! },
-      { binding: 9, resource: this.turb3dSampler! },
-      { binding: 10, resource: { buffer: this.volUniformBuf! } },
-      { binding: 11, resource: { buffer: this.splatLightCacheBuf! } },
-      ...(USE_GAS_FIELD ? [
-        { binding: 14, resource: this.gasNoise!.createView() },
-        { binding: 13, resource: this.gasSampler! },
-        { binding: 18, resource: this.gasColumn!.createView() },
-      ] : []),
+      ...this.dustVolume.rasterEntries(),
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
     this.spillBg = dev.createBindGroup({
       layout: this.spillPipe!.getBindGroupLayout(0),
       entries: [...rasterEntries, bounds],
-    });
-
-    this.godRayBg = dev.createBindGroup({
-      layout: this.godRayPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.obsBuf! } },
-        { binding: 1, resource: { buffer: this.volUniformBuf! } },
-        { binding: 2, resource: this.ext3dView! },
-        { binding: 3, resource: this.ext3dSampler! },
-        { binding: 4, resource: this.turb3dView! },
-        { binding: 5, resource: this.turb3dSampler! },
-        { binding: 6, resource: this.godRayHalfViewA! },
-      ],
-    });
-
-    this.godRayBilateralBg = dev.createBindGroup({
-      layout: this.godRayBilateralPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: this.godRayHalfViewA! },
-        { binding: 1, resource: this.godRayHalfViewB! },
-      ],
     });
 
     this.autoExpClearBg = dev.createBindGroup({
@@ -1366,8 +1252,6 @@ export class RenderResources {
       { binding: 3, resource: { buffer: this.fgTransBuf! } },
       { binding: 6, resource: this.turb3dView! },
       { binding: 7, resource: this.turb3dSampler! },
-      { binding: 8, resource: { buffer: this.volUniformBuf! } },
-      { binding: 9, resource: this.godRayHalfViewB! },
       { binding: 12, resource: { buffer: this.telescope!.result } },
       { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
@@ -1392,8 +1276,16 @@ export class RenderResources {
     });
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
-      entries: [...skyEntries.filter(({ binding }) => binding !== 14), { binding: 19, resource: continuum }],
+      entries: skyEntries.filter(({ binding }) => binding !== 14),
     });
+  }
+
+  private uploadPopulationWeights(first: number, end: number, members = 0) {
+    const weights = populationWeights(this.currentData!.resolvedStarLum1e6LsunR,
+      this.residentStars!, this.dynamicStarsCpu, this.lodWeightsCpu, first, end, members);
+    this.clusters.writeWeights(weights, end);
+    this.device!.queue.writeBuffer(this.lodWeightsBuf!, 0, weights.buffer as ArrayBuffer);
+    this.dustVolume.noteLodWeights(weights, weights.length);
   }
 
   private writeObsAndLutBuffers(
@@ -1422,7 +1314,7 @@ export class RenderResources {
         resolvedStarFracOf(params, this.currentData.structureCtx);
     // The frozen PyTorch transport twin uses the original FSPS tables.
     // Physical and stellar observations still use the live continuum.
-    const lineOnly = obs.presentMode === 2 && linearStage === 'lineHa';
+    const lineOnly = obs.presentMode === 2 && (linearStage === 'lineHa' || linearStage === 'lineHaObserved');
     const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
       this.cachedLut = lineOnly ? compileHalphaLineLut(obs) : compileBandLut(obs, fixture === 'raw');
@@ -1442,6 +1334,7 @@ export class RenderResources {
       this.lastLutKey = lutKey;
     }
     const compiledLut = this.cachedLut;
+    this.dustVolume.lutKey = this.lastLutKey;
     const rCam = cameraRotationMatrix(camera);
     const focalPx = cameraFocalPx(camera);
     const {origin:refOrig,eye:position,shift} = cameraFrame(camera);
@@ -1502,17 +1395,30 @@ export class RenderResources {
     lensSky.extraUniformF32[26] = Number(this.tileField);
     this.device.queue.writeBuffer(this.skyExtraBuf, 0, lensSky.extraUniformF32);
 
-    if (obs.presentMode >= 1 && this.currentData) {
+    if (fixture) {
+      // Fixture coordinates are literal. Never inherit the active galaxy's
+      // spiral, local ISM, or population reduction.
+      const vol = this.zeroVolUniform.slice();
+      vol[15] = .2;
+      vol[20] = .6;
+      this.device.queue.writeBuffer(this.volUniformBuf, 0, vol);
+      this.dustVolumeVol = vol;
+      this.dustVolume.writeUniforms(this.device.queue, effCamera, vol, true);
+    } else if (this.currentData) {
       const volBytes = this.volCompiler.compile(
         params,
         this.currentData.structureCtx,
         effCamera,
         obs,
-        compiledLut.lut,
       );
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
+      this.dustVolumeVol = volBytes;
+      this.dustVolume.writeUniforms(this.device.queue, effCamera,
+        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, galaxyScale(params), params, this.currentData.structureCtx);
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
+      this.dustVolumeVol = null;
+      this.dustVolume.writeUniforms(this.device.queue, effCamera, new Float32Array(24), false);
     }
 
     const f32 = this.obsF32;
@@ -1555,11 +1461,17 @@ export class RenderResources {
       this.clusters.update(camera, params.seed, detectionLimit(co, beam), scale * (1 + obs.redshiftZ)**2, beam,
         {co, area: grid.solidAngleArcsec2});
       const stars = this.clusters.members;
-      this.clusters.writeWeights(this.lodWeightsCpu, activeSlots);
+      // Cluster members already passed the detector test. Their parent
+      // retains the complement in the volume, outside the field-star LF.
+      if (fixture) {
+        this.clusters.writeWeights(this.lodWeightsCpu, activeSlots);
+        this.device.queue.writeBuffer(this.lodWeightsBuf!, 0, this.lodWeightsCpu.buffer, 0, (activeSlots + stars.count) * 4);
+      } else {
+        this.uploadPopulationWeights(this.currentData!.count + this.hierarchy.childPoolCapacity, activeSlots, stars.count);
+      }
       if (stars.count) this.device.queue.writeBuffer(this.splatsBuf!, activeSlots * RADIATIVE_SPLAT_3D_BYTES,
         stars.buf.buffer, 0, stars.count * RADIATIVE_SPLAT_3D_BYTES);
       activeSlots += stars.count;
-      this.device.queue.writeBuffer(this.lodWeightsBuf!, 0, this.lodWeightsCpu.buffer, 0, activeSlots * 4);
     }
     u32[60] = activeSlots >>> 0;
     u32[61] = params.seed >>> 0;
@@ -1571,6 +1483,7 @@ export class RenderResources {
 
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
+    this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position);
     return activeSlots;
   }
 
@@ -1640,8 +1553,8 @@ export class RenderResources {
 
     const co = this.camOpticsF32;
     co[0] = effCamCfg.enableRealisticOptics ? 1.0 : 0.0;
-    // Hold the significance aperture fixed in diffraction elements.
-    co[1] = .19 * 2.4 / effCamCfg.apertureDiameterM;
+    // Combine diffraction and seeing in the significance aperture.
+    co[1] = Math.hypot(.19 * 2.4 / effCamCfg.apertureDiameterM, effCamCfg.seeingFwhmArcsec);
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     // The saved cinematic_asinh ID predates the fitted display curves.
     const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';
@@ -2001,7 +1914,6 @@ export class RenderResources {
     this.lastParamsEpoch = paramsEpoch ?? -1;
     this.modelRebuilds++;
 
-    this.volCompiler.setModelAnchors(key, data.structureCtx);
     const { baseStars, baseCount } = this.starfield.setModel(
       key,
       data.structureCtx,
@@ -2031,6 +1943,7 @@ export class RenderResources {
       this.device.queue.writeBuffer(this.splatsBuf!, offset, data.splats.buffer,
         data.splats.byteOffset + offset, Math.min(chunk, bytes - offset));
     }
+    this.dustVolume.markInputsChanged();
     // Child slots end immediately before this block. A resized macro
     // pool, fixture upload or replacement buffer invalidates residency.
     const resident = buffer === this.splatsBuf && !this.residualsDirtyFromFixture &&
@@ -2048,6 +1961,7 @@ export class RenderResources {
     if (this.residualsDirtyFromFixture) {
       const zeroRes = new Float32Array(new ArrayBuffer(this.allocatedSplatSlots * SPLAT_RESIDUAL_FLOATS * 4));
       this.device.queue.writeBuffer(this.residualsBuf!, 0, zeroRes);
+    this.dustVolume.markInputsChanged();
       this.residualsDirtyFromFixture = false;
     }
 
@@ -2102,8 +2016,6 @@ export class RenderResources {
     width: number,
     height: number,
     buildExtVolume: boolean,
-    enableVolumetrics: boolean,
-    enableGodRays: boolean,
     runAutoExposure = false,
     recordTimestamps = false,
   ): FrameContext {
@@ -2112,6 +2024,7 @@ export class RenderResources {
     const ctx = this.frameCtx;
     ctx.tsOn = recordTimestamps && this.hasTimestampQuery && this.tsQuerySet !== null;
     ctx.lodDispatches = this.lodDispatches;
+    if (this.lodDispatches.length > 0) this.dustVolume.markInputsChanged();
     ctx.activeSlots = activeSlots;
     ctx.tilesX = tilesX;
     ctx.tilesY = tilesY;
@@ -2121,8 +2034,6 @@ export class RenderResources {
     ctx.width = width;
     ctx.height = height;
     ctx.buildExtVolume = buildExtVolume;
-    ctx.enableVolumetrics = enableVolumetrics;
-    ctx.enableGodRays = enableGodRays;
     ctx.runAutoExposure = runAutoExposure;
     ctx.tileField = this.tileField;
     ctx.displayTarget = null;
@@ -2146,8 +2057,7 @@ export class RenderResources {
     b.extAccumBuf = this.extAccumBuf!;
     b.cullCountPipe = this.cullCountPipe!;
     b.cullBg = this.cullBg!;
-    b.precomputeLightPipe = this.precomputeLightPipe!;
-    b.precomputeLightBg = this.precomputeLightBg!;
+    b.dustVolume = this.dustVolume;
     b.prefixTilesPipe = this.prefixTilesPipe!;
     b.prefixBg = this.prefixBg!;
     b.scatterTilesPipe = this.scatterTilesPipe!;
@@ -2159,10 +2069,6 @@ export class RenderResources {
     b.spillPipe = this.spillPipe!;
     b.spillBg = this.spillBg!;
     b.spillDispatch = this.spillDispatch!;
-    b.godRayPipe = this.godRayPipe!;
-    b.godRayBg = this.godRayBg!;
-    b.godRayBilateralPipe = this.godRayBilateralPipe!;
-    b.godRayBilateralBg = this.godRayBilateralBg!;
     b.autoExpClearPipe = this.autoExpClearPipe!;
     b.autoExpClearBg = this.autoExpClearBg!;
     b.autoExpHistPipe = this.autoExpHistPipe!;
@@ -2293,9 +2199,6 @@ export class RenderResources {
     const tAfterHier = performance.now();
 
     const baseStarEnd = macroAndLodSlots + this.currentBaseStarCount;
-    if (this.currentBaseStarCount > 0 && !hierRes.weightsUnchanged) {
-      this.lodWeightsCpu.fill(1.0, macroAndLodSlots, baseStarEnd);
-    }
     const vel = effCam.flyVel;
     const hasLiveVelocity =
       Boolean(vel) &&
@@ -2321,14 +2224,9 @@ export class RenderResources {
     const tAfterSf = performance.now();
 
     let activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
+    if (sfStats.splatsChanged) this.dustVolume.markInputsChanged();
     if (!this.clusters.sources.length && (!hierRes.weightsUnchanged || !sfStats.weightsUnchanged)) {
-      dev.queue.writeBuffer(
-        this.lodWeightsBuf!,
-        0,
-        this.lodWeightsCpu.buffer,
-        0,
-        activeTotalSlots * 4,
-      );
+      this.uploadPopulationWeights(macroAndLodSlots, activeTotalSlots);
     }
 
     // Prefetch ahead of flight without deferring visible cells.
@@ -2391,23 +2289,12 @@ export class RenderResources {
     this.stageLodSpawn(tasks, params.seed, data.count);
     const tAfterLodCpu = performance.now();
 
-    const isDisplay =
-      obs.presentMode === 1 &&
-      params.subjectMode !== 'star' &&
-      params.subjectMode !== 'artefact';
     const dbg = obs.shaderDebugMode ?? 0;
     const extVolWanted =
       obs.enableDust &&
       obs.presentMode >= 1 &&
       params.subjectMode !== 'star' &&
       params.subjectMode !== 'artefact';
-    const volWanted =
-      isDisplay &&
-      (dbg === 0 || dbg === 6) &&
-      ((obs.volumetricScattering ?? 1.0) > 1e-3 || (obs.godRayStrength ?? 0.85) > 1e-3);
-    const godRaysWanted =
-      isDisplay && (dbg === 0 || dbg === 6) && (obs.godRayStrength ?? 0.85) > 1e-3;
-
     const ctx = this.prepareFrameContext(
       activeTotalSlots,
       tilesX,
@@ -2418,8 +2305,6 @@ export class RenderResources {
       w,
       h,
       extVolWanted,
-      volWanted,
-      godRaysWanted,
       obs.presentMode === 1,
       recordTimestamps,
     );
@@ -2571,6 +2456,7 @@ export class RenderResources {
     points?: PointSourceBuffer,
     snapshot = false,
     previousOptics: FrameTelemetry | null = null,
+    progressive = false,
   ): FrameTelemetry {
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
@@ -2644,6 +2530,9 @@ export class RenderResources {
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     const target = this.context.getCurrentTexture().createView();
+    // Every frame is the converged dust march (as a readback is) unless the
+    // caller redraws until settled: the session refines over frames instead.
+    this.dustVolume.converge = snapshot || !progressive;
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
       ? this.encodeDetectorFrame(previousOptics, target, ringSlot >= 0, obs)
       : this.encodeSingleDisplayFrame(
@@ -2657,6 +2546,7 @@ export class RenderResources {
         points,
         snapshot,
       );
+    this.dustVolume.converge = false;
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -2705,6 +2595,7 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
+      dustAccumulating: this.dustVolume.accumulating,
     };
     this.opticalFrame = telemetry;
     return telemetry;
@@ -3052,6 +2943,7 @@ export class RenderResources {
     const ones = new Float32Array(new ArrayBuffer(fix.numSplats * 4));
     ones.fill(1.0);
     this.device.queue.writeBuffer(this.lodWeightsBuf!, 0, ones);
+    this.dustVolume.markInputsChanged();
 
     // Raw parity fixtures (Mode 0) and physical fixture probes keep their literal input geometry.
     const dummyParams = { seed } as ProceduralGalaxyParams;
@@ -3099,8 +2991,6 @@ export class RenderResources {
       false,
       false,
       false,
-      false,
-      false,
     );
     ctx.fixtureReadback = { buffer: readBuf, bytes: readBytes };
     fixtureGraph.execute(enc, ctx);
@@ -3137,7 +3027,7 @@ export class RenderResources {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
-    if (!isTauStage(stage) && stage !== 'emissionNoDust' && stage !== 'lineHa' &&
+    if (!isTauStage(stage) && stage !== 'emissionNoDust' && stage !== 'lineHa' && stage !== 'lineHaObserved' &&
         stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);
     }
@@ -3159,6 +3049,10 @@ export class RenderResources {
       viewSurveyMode: stage === 'calibrated' ? obs.viewSurveyMode : 'mode_a',
       displayPsfSigmaPx: 0.0,
       shaderDebugMode: 0,
+      ...(stage === 'lineHaObserved' ? {
+        bandIds: ['hst.acs.f658n', 'hst.acs.f658n', 'hst.acs.f658n'] as [string, string, string],
+        surveyPreset: 'custom_bands' as const,
+      } : {}),
       ...(stage === 'emissionNoDust' || stage === 'lineHa' ? { enableDust: false } : {}),
     };
 
@@ -3168,14 +3062,10 @@ export class RenderResources {
     const camLocal = resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-
     let activeTotalSlots = macroAndLodSlots;
     for (let warm = 0; warm < 3; warm++) {
       const { tasks } = this.hierarchy.update(camLocal, this.lodWeightsCpu, false);
       const baseStarEnd = macroAndLodSlots + this.currentBaseStarCount;
-      if (this.currentBaseStarCount > 0) {
-        this.lodWeightsCpu.fill(1.0, macroAndLodSlots, baseStarEnd);
-      }
       const sfStats = this.starfield.updateDynamicOctree(
         camLocal,
         this.dynamicStarsCpu,
@@ -3194,13 +3084,8 @@ export class RenderResources {
         );
       }
       activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
-      this.device.queue.writeBuffer(
-        this.lodWeightsBuf!,
-        0,
-        this.lodWeightsCpu.buffer,
-        0,
-        activeTotalSlots * 4,
-      );
+      if (!this.clusters.sources.length) this.uploadPopulationWeights(macroAndLodSlots, activeTotalSlots);
+      this.dustVolume.markInputsChanged();
       this.ensureBindGroups();
 
       if (tasks.length === 0) break;
@@ -3228,17 +3113,6 @@ export class RenderResources {
     );
     this.ensureBindGroups();
 
-    const tap = LINEAR_TAPS[linearTapOf(stage)];
-    const needsExtraScattering = tap.extraScattering && (obs.godRayStrength ?? 0.85) > 1e-3;
-    const volWanted =
-      params.subjectMode !== 'star' &&
-      params.subjectMode !== 'artefact' &&
-      ((obs.volumetricScattering ?? 1.0) > 1e-3 || needsExtraScattering);
-    const godRaysWanted =
-      params.subjectMode !== 'star' &&
-      params.subjectMode !== 'artefact' &&
-      needsExtraScattering;
-
     const linTex = isTauStage(stage) ? null : this.device.createTexture({
       size: [w, h, 1],
       format: 'rgba32float',
@@ -3265,8 +3139,6 @@ export class RenderResources {
       w,
       h,
       extVolWanted,
-      volWanted,
-      godRaysWanted,
       false,
     );
     if (stage === 'optics' || stage === 'calibrated') {
@@ -3281,15 +3153,21 @@ export class RenderResources {
         obs.artefactMode === 'ghost',
       );
     }
-    if (linTex) {
-      ctx.linearTarget = linTex;
-      ctx.linearReadback = { buffer: readBuf, bytesPerRow };
-      ctx.runAutoExposure = !!obs.exposureProgram && stage === 'calibrated';
-      linearGraph.execute(enc, ctx);
-    } else {
-      // The raw raster stores accum_tau_v in w, before scattering and optics.
-      ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
-      fixtureGraph.execute(enc, ctx);
+    // A capture is the converged dust march: every accumulated frame at once.
+    this.dustVolume.converge = true;
+    try {
+      if (linTex) {
+        ctx.linearTarget = linTex;
+        ctx.linearReadback = { buffer: readBuf, bytesPerRow };
+        ctx.runAutoExposure = !!obs.exposureProgram && stage === 'calibrated';
+        linearGraph.execute(enc, ctx);
+      } else {
+        // The raw raster stores accum_tau_v in w, before scattering and optics.
+        ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
+        fixtureGraph.execute(enc, ctx);
+      }
+    } finally {
+      this.dustVolume.converge = false;
     }
     this.device.queue.submit([enc.finish()]);
 

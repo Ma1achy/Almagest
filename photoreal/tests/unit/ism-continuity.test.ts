@@ -1,12 +1,15 @@
+import { legacyCatalogueBytes } from './volume-catalogue';
 import { createHash } from 'node:crypto';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { mapColumn } from '../../src/photometric/physics/dust/density';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
 import { featherFrame, shockSite } from '../../src/photometric/physics/gas/gas-field';
 import { molecularSite } from '../../src/photometric/physics/gas/clouds';
 import { columnArea } from '../../src/photometric/physics/dust-budget';
 import {
-  barDustSpine, evalSpiralKinematics, evalSpurPoint, spiralArmAngleAtR, buildGalaxyStructureContext as build,
+  evalSpiralKinematics, evalSpurPoint, spiralArmAngleAtR, buildGalaxyStructureContext as build,
 } from '../../src/photometric/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
@@ -15,7 +18,7 @@ import { nebularFraction, recombination, stromgrenPc } from '../../src/photometr
 import { sfActivityOf } from '../../src/photometric/scene/populations';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { compileBandLut, haPerMillionLsunR } from '../../src/photometric/spectra';
+import { haPerMillionLsunR } from '../../src/photometric/spectra';
 import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
 import { catalogueMetrics } from '../../src/photometric/dust-metrics';
 
@@ -51,12 +54,11 @@ function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {
 describe('gas-backed catalogue', () => {
   it('never invents nuclear sources from bar or ring strength', () => {
     const obs = makeDefaultObs();
-    const { lut } = compileBandLut(obs);
     function lights(nuclearRing: number) {
       const params = { ...p, nuclearRing };
       const ctx = build(params);
       // Without catalogue anchors even an active ring has no young point sources.
-      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs, lut);
+      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs);
       return Array.from({ length: u[11]! }, (_, i) => {
         const k = 40 + i * 8;
         return Math.hypot(u[k]!, u[k + 1]!);
@@ -204,17 +206,29 @@ describe('gas-backed catalogue', () => {
   });
 
   it.each([1, -1] as const)('follows both leading bar edges for winding %i', winding => {
+    // The lane is the leading density ridge of the damped bar flow.
     const c = build({ ...PRESETS.barred, winding });
-    const length = c.params.barLen, gas = c.gas!;
-    for (const side of [-1, 1]) for (const s of [.25, .45, .65]) {
-      const [x, y] = barDustSpine(c, side, s, length);
-      const r = Math.hypot(x, y) * gas.kpcPerUnit;
-      const target = c.barAngleRad + Math.atan2(y, x);
-      const site = shockSite(gas, r, target + .12, false);
+    const gas = c.gas!, flow = gas.tables.bar!, sense = winding < 0 ? 1 : -1;
+    const deep = flow.ridge.filter(q => q.depth > 4 && q.r > .2 * flow.length);
+    expect(deep.length).toBeGreaterThan(10);
+    for (const side of [0, Math.PI]) for (const q of deep) {
+      const x = q.r * Math.cos(sense * q.theta + side), y = q.r * Math.sin(sense * q.theta + side);
       expect(winding * x * y).toBeLessThan(0);
-      expect(Math.abs(site.phi - target) * r).toBeLessThan(.05);
-      expect(site.ridge).toBeGreaterThan(.9);
+      // Gas displaced 0.12 rad either side is pulled at least halfway in.
+      const target = c.barAngleRad + sense * q.theta + side;
+      for (const d of [-.12, .12]) {
+        const site = shockSite(gas, q.r, target + d, false);
+        const miss = Math.atan2(Math.sin(site.phi - target), Math.cos(site.phi - target));
+        expect(Math.abs(miss)).toBeLessThan(.06);
+        expect(site.ridge).toBeGreaterThan(.45);
+      }
     }
+    // Width and depth vary along the lane (orbit crowding), and it
+    // turns through a quadrant into the nuclear ring.
+    const depths = flow.ridge.map(q => q.depth), widths = flow.ridge.map(q => q.width);
+    expect(Math.max(...depths) / Math.min(...depths)).toBeGreaterThan(2);
+    expect(Math.max(...widths) / Math.min(...widths)).toBeGreaterThan(2);
+    expect(flow.ridge[0]!.theta - flow.ridge[flow.ridge.length - 1]!.theta).toBeGreaterThan(Math.PI / 3);
   });
 
   it.each([1, -1] as const)('confines strong feather capture to the trailing side for winding %i', winding => {
@@ -304,13 +318,16 @@ describe('gas-backed catalogue', () => {
         return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * r * sin < .5;
       }));
     };
-    const mass = [0, 0], area = [0, 0], mol = [0, 0];
+    const mass = [0, 0], area = [0, 0], mol = [0, 0], column = [0, 0];
+    const maps = buildGasMaps(gas);
     for (let i = 0; i < 64; i++) {
       const r = lo + (hi - lo) * (i + .5) / 64;
       for (let j = 0; j < 128; j++) {
         const phi = j * Math.PI / 64, k = arm(r, phi);
         area[k]! += r;
         mol[k]! += r * gas.sigma('H2', r, phi);
+        // The dust is the density function of the gas maps, not the packets.
+        column[k]! += r * mapColumn(maps, r / scale * Math.cos(phi), r / scale * Math.sin(phi));
       }
     }
     const resolved = [0, 0], molecular = [0, 0];
@@ -338,7 +355,7 @@ describe('gas-backed catalogue', () => {
     expect(share).toBeGreaterThan(.10);
     expect(share).toBeLessThan(.40);
     expect(resolved[0]! / molecular[0]!).toBeLessThan(.5);
-    for (const values of [mol, mass]) {
+    for (const values of [mol, column]) {
       const contrast = values[1]! / values[0]! * area[0]! / area[1]!;
       console.log(name, values === mol ? 'H2' : 'dust', contrast);
       expect(contrast).toBeGreaterThan(2);
@@ -424,15 +441,18 @@ describe('gas-backed catalogue', () => {
     expect(generateProceduralSplats({ ...params, gasFraction: 0 }).dustColumnBudget).toBe(0);
   });
 
+  // External discs now use the HI/CO dispersion ratio for molecular
+  // packet heights. Only the Milky Way has the measured CO ring.
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   // ISM P1 moved packets: loose parcels take their shape and orientation
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   it.each([
-    ['spiral', '0e0e5c387059c4b31a08dbb548319281084c4c80328ec461e7f4140493092cf1'],
-    ['barred', '5d85c780960f56e0bb27f2e4df5a2ca4225260ee16383efedf4f4fc5e32223df'],
+    ['spiral', '27c270a3ba448dfc4a4767e1695b21cbcbfe5a6f9c5ae8830267dd55db6ea8df'],
+    ['barred', '279102da34635566c91f55852179a75ef8d1ca44a38883f7acf7e07a0594a22c'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
-    const { splats } = generateProceduralSplats(PRESETS[name]);
+    const { splats: records } = generateProceduralSplats(PRESETS[name]);
+    const splats = legacyCatalogueBytes(records);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
   });
 

@@ -1,20 +1,23 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import raster from '../../src/shaders/photometric/tile-radiative-raster.wgsl?raw';
 
-// A smooth periodic fixture isolates the integration rule from the GPU bake.
-// Only the browser test measures the resulting sky and its brightness.
-export function sampleDust(body: string, count = 4): Float32Array {
+// Seven equal column intervals, one optical depth per scene unit.
+export function sampleDust(depth: number): Float32Array {
   const code = `
-    ${raster.slice(raster.indexOf('fn dust_axes'), raster.indexOf('fn dust_texture'))}
-    fn dust_texture(q: vec3f) -> vec4f {
-      return vec4f(0.5 + 0.18 * sin(q * 6.2831853), 0.5);
-    }
-    ${raster.slice(raster.indexOf('fn dust_sample'))}
+    const dv_start_lo = vec4f(0,1,2,3);
+    const dv_start_hi = vec4f(4,5,6,7);
+    const dv_inv_lo = vec4f(1);
+    const dv_inv_hi = vec4f(1);
+    const dv_amount_lo = vec4f(1);
+    const dv_amount_hi = vec4f(1,1,1,0);
+    ${raster.match(/fn dv_tau[\s\S]*?\n}/)![0]}
     @group(0) @binding(0) var<storage, read_write> result: array<f32>;
     @compute @workgroup_size(1) fn main() {
-      ${body}
+      let tau = dv_tau(${depth.toFixed(6)});
+      result[0] = tau;
+      result[1] = exp(-tau);
     }`;
-  const result = new Float32Array(count);
+  const result = new Float32Array(2);
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [result] });
   return result;
 }

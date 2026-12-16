@@ -1,3 +1,4 @@
+import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../physics/dust/gas-maps';
 import { absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/ionisation';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
@@ -51,6 +52,12 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   }
   ctx.superbubbles = gas.frame.superbubbles = bubbles;
   if (!photons) return;
+  // In the MW model the escaping photons feed the extended Reynolds
+  // layer used by the gas maps, rather than another compact 85 pc skin.
+  // A Gaussian matching the exponential's column and central density
+  // has sigma = sqrt(2/pi) h. Keep the same total recombination rate.
+  const reynolds = gas.tables.profiles.ring !== undefined;
+  const diffuseSigma = Math.sqrt(2 / Math.PI) * DIG_HEIGHT_KPC * 1000;
   const parents = sites.length;
   const limit = exact ? count : Math.min(4 * parents, count);
   for (const [i, site] of sites.entries()) {
@@ -66,7 +73,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     const logAge = Math.log10(1 + 2 * Math.tanh((s.ageMyr - 1) / 2)) + 6;
     const lum = light * share;
     const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
-    const diffuse = .10 + .25 * smoothstep01(1, 6, s.ageMyr);
+    const diffuse = reynolds ? DIG_FRACTION : .10 + .25 * smoothstep01(1, 6, s.ageMyr);
     // Complex spacing follows the mean gas density. Individual compact
     // fronts form in denser clumps within it, with fixed scatter per rank.
     const radius = stromgrenPc(s.q * (1 - diffuse), s.density);
@@ -126,13 +133,16 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // Projected half-light radius of a uniform sphere, matched to a
       // Gaussian. DIG traces escaped photons over a longer mean free path.
       const shape = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 20 + j);
-      const stretch = dig ? 1.6 : 1 + (j === 1 ? .72 : 1.10) * shape;
+      const stretch = dig ? (reynolds ? 1 : 1.6) : 1 + (j === 1 ? .72 : 1.10) * shape;
       const slope = rise / (radius + 15);
       const c = Math.cos(direction), sn = Math.sin(direction);
       const orientation = quatFromTangentAndNormal(c, sn, slope);
       // Compact fronts have a 5 pc group dispersion. The older
       // association expands while the ionising population fades.
-      const size = dig ? Math.hypot(shell, 265 + 175 * shape) :
+      // The long-range component represents escaped photons in a layer,
+      // not an elongated cloud. Match the vertical dispersion in both
+      // in-plane directions, converting from sigma to half-light radius.
+      const size = dig ? Math.hypot(shell, reynolds ? diffuseSigma * Math.sqrt(2 * Math.LN2) : 265 + 175 * shape) :
         j === 2 ? Math.hypot(12 + lag, .28 * radius) :
         Math.hypot(5, Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density));
       // Split in the tilted local frame. Two packets have variance
@@ -149,7 +159,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
         writer.emit({
           x: s.x + c * (offset / pc + dx) - sn * dy,
           y: s.y + sn * (offset / pc + dx) + c * dy,
-          z: s.z + rise / pc + slope * dx, sx, sy, sz: dig ? 85 / pc : spread / stretch,
+          z: s.z + rise / pc + slope * dx, sx, sy, sz: dig ? (reynolds ? diffuseSigma : 85) / pc : spread / stretch,
           qx: orientation[0], qy: orientation[1], qz: orientation[2], qw: orientation[3],
           lum1e6Lsun: lum * packetLight / packets, u0: !dig && j === 2 ? 6 + Math.log10(s.ageMyr + lag) : logAge, u1: s.logZ,
           // As for dust, detail >= 2 tags gas-backed compact radii.

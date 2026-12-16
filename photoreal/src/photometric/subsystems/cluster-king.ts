@@ -1,5 +1,5 @@
 import { metaArchetype } from '../generated/abi';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, Word } from '../types';
+import { RADIATIVE_SPLAT_3D_FLOATS, VolumeKind, Word } from '../types';
 
 function f16BitsToF32(h: number): number {
   const e = (h >>> 10) & 0x1f, m = h & 0x3ff, s = h & 0x8000 ? -1 : 1;
@@ -115,7 +115,7 @@ export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolve
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   const out: ClusterUnresolvedSource[] = [];
   for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= splats.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
-    if (metaArchetype(words[o + Word.meta]!) !== SplatArchetype.STAR_CLUSTER) continue;
+    if (metaArchetype(words[o + Word.meta]!) !== VolumeKind.CLUSTER) continue;
     const lum = softplus(splats[o + Word.log_amp]!);
     if (!(lum > 1e-8)) continue;
     const spec01 = words[o + Word.spec01]!, spec23 = words[o + Word.spec23]!;
@@ -140,7 +140,7 @@ export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolve
  * rotated tetrahedron preserves the centroid and all second moments:
  * E[(r/rt)^2] = .1979008 from kingTable(.5), so each displacement
  * coordinate before rotation is sqrt((1-.5²)*.1979008/3). The full
- * support remains inside rt. See association_offset in splat-types. */
+ * support remains inside rt. */
 export function associationOffset(seed: number, group: number): [number, number, number] {
   const az = (seed & 63) * Math.PI / 32;
   const z = ((seed >>> 6) & 63) / 32 - 63/64;
