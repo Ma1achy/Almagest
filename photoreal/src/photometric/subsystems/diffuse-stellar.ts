@@ -644,12 +644,18 @@ export function emitDiffuseStellarSubsystem(
       const imbalance = mixing * .16 * Math.sin(ctx.arms[0]!.beat) * smoothstep01(0, .45, p.vary ?? .42);
       const fAnsae = mix(.97, .68) * barVal * (0.5 + 0.5 * rawBulge);
       const coords = new Float32Array(nBarActive * 11);
+      // The phase-mixed bar is smooth. Independent Poisson draws leave
+      // bright groups of old orbits, especially above the midplane. Use
+      // a randomly translated R3 lattice for position along the bar and
+      // both normal variates. Its prefix is independent of the live pool.
+      const shifts = [0,1,2].map(j => randF32(seed, STREAM_PHOTO_STELLAR, ID_BAR, j));
+      const alpha = 1 / 1.2207440846057596; // reciprocal root of x^4 = x+1
 
       for (let i = 0; i < nBarActive; i++) {
         const id = ID_BAR + i;
         const uMode = randF32(seed, STREAM_PHOTO_STELLAR, id, 6);
         const isX2Nuc = !exactBudgetMode && uMode < .09;
-        const u = 2.0 * randF32(seed, STREAM_PHOTO_STELLAR, id, 0) - 1.0;
+        const u = 2 * ((shifts[0]! + i*alpha) % 1) - 1;
         const au = Math.abs(u);
         // Flat inner profile, steep outer taper and apocentre crowding at the ansae.
         // Uniform steps in x undersample the long curved apocentre.
@@ -664,14 +670,10 @@ export function emitDiffuseStellarSubsystem(
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nBarEff - i, 0.0), 1.0);
         wMaxSum += entrance * wItem;
 
-        const gLat = boxMullerF32(
-          randF32(seed, STREAM_PHOTO_STELLAR, id, 1),
-          randF32(seed, STREAM_PHOTO_STELLAR, id, 2),
-        );
-        const gZ = boxMullerF32(
-          randF32(seed, STREAM_PHOTO_STELLAR, id, 3),
-          randF32(seed, STREAM_PHOTO_STELLAR, id, 4),
-        );
+        const radius = Math.sqrt(-2 * Math.log(Math.max(1e-7,(shifts[1]! + i*alpha**2) % 1)));
+        const angle = 2 * Math.PI * ((shifts[2]! + i*alpha**3) % 1);
+        const gLat = radius * Math.cos(angle);
+        const gZ = radius * Math.sin(angle);
         const uJit = randF32(seed, STREAM_PHOTO_STELLAR, id, 5);
         const baseHz = Math.max(p.thick * 0.72, 0.020);
         const o = i * 11;
@@ -706,9 +708,16 @@ export function emitDiffuseStellarSubsystem(
 
           const xBuckle = au / 0.46;
           const peanutLobe = bp * xBuckle * xBuckle * Math.exp(-0.68 * xBuckle * xBuckle);
-          const lz =
-            gZ * baseHz * (1.0 + 0.85 * peanutLobe) +
-            Math.tanh(gZ * 1.65) * bLen * 0.24 * peanutLobe;
+          // Marginalise the vertical distribution on either side of
+          // the plane. For g ~ |N(0,1)|, t = tanh(1.65g), the moments
+          // below are integrals over the positive half-normal. Keep
+          // the two lobes and put the within-lobe variance into the
+          // kernel instead of sampling a few isolated high-z orbits.
+          const a = baseHz * (1 + .85 * peanutLobe);
+          const b = bLen * .24 * peanutLobe;
+          const mean = .79788456*a + .69647806*b;
+          const variance = a*a + 2*.70409088*a*b + .57327826*b*b - mean*mean;
+          const lz = gZ < 0 ? -mean : mean;
 
           const x = cB * lx - sB * ly;
           const y = sB * lx + cB * ly;
@@ -728,7 +737,7 @@ export function emitDiffuseStellarSubsystem(
           coords[o + 2] = lz;
           coords[o + 3] = Math.max((0.071 - 0.025 * isAnsa) * bLen, 0.032);
           coords[o + 4] = Math.max((0.035 * (1.0 - 0.22 * au) + 0.012 * isAnsa) * bLen, 0.022);
-          coords[o + 5] = Math.max(baseHz * (0.72 + 0.9 * peanutLobe), 0.018);
+          coords[o + 5] = Math.hypot(Math.max(baseHz * (.72 + .9 * peanutLobe), .018), Math.sqrt(variance));
           coords[o + 6] = barTx * (1.0 - wAnsaeArc) + arcTx * wAnsaeArc;
           coords[o + 7] = barTy * (1.0 - wAnsaeArc) + arcTy * wAnsaeArc;
           coords[o + 8] = barAge;
@@ -1005,11 +1014,13 @@ export function emitDiffuseStellarSubsystem(
             + .68 * Math.sin(121 * distance - phase);
           knot = shock * focus * smoothstep01(.01, .07, distance)
             * smoothstep01(.18, 1.15, packets);
-          // Reduce the spread of the centres as well as the width of
-          // each kernel. The uncompressed population bridges the gaps.
+          // Compress the distribution of centres without shortening
+          // the parent stream. The old population bridges the gaps.
           phi -= .82 * knot * scatter * width * (.055 + .29 * p.armWidth);
           crest += (1 - crest) * knot;
-          width *= 1 - .71 * knot;
+          // A knot is denser and younger, not a smaller kernel: compact
+          // associations are drawn as OB clusters with member stars, and
+          // a shrunken packet would be one isolated puff of their light.
           segmentPitch *= 1 - .5 * launch;
           // The short waves modulate a longer, one-sided mode. Suppress
           // the continuous stream on the weak side between associations.
@@ -1170,7 +1181,7 @@ export function emitDiffuseStellarSubsystem(
       const outerCold = narrow * smoothstep01(.75, 1.5, r);
       const smoothing = (1 - cold * (isField(i) ? .41 : .28))
         * (1 - outerCold * (isThick || isPureIrregular ? 0 : mix(.42, .24) * wave));
-      const sx = f * (1 - mix(.32, .18) * outerCold) * (1 - .62 * knot) * (.099 + .065 * r) * (1 - .43 * crest - .35 * emerging)
+      const sx = f * (1 - mix(.32, .18) * outerCold) * (.099 + .065 * r)
         + (1 - f) * smoothing * Math.min((.082 + .058 * r) * densScale, .36);
       const syBase = (.074 + .055 * r) * (1 - .30 * armNarrow);
       const sy = f * width * (.035 + .021 * r) * (1 - sharpen * smoothstep01(.45, 1.2, r)) +
@@ -1233,7 +1244,10 @@ export function emitDiffuseStellarSubsystem(
       dRec[o + 6] = sp.tangentAngle;
       dRec[o + 7] = logAge;
       dRec[o + 8] = logZ;
-      dRec[o + 9] = armNarrow > 0.25 ? 1 : 0;
+      // Sign: arm class. Magnitude above one: the segment's share of
+      // young associations, rendered as clumps rather than one smooth
+      // kernel (a stellar complex is an aggregate, not a Gaussian).
+      dRec[o + 9] = (armNarrow > 0.25 ? 1 : -1) * (1 + f);
       dRec[o + 10] = id;
     }
 
@@ -1286,10 +1300,10 @@ export function emitDiffuseStellarSubsystem(
         u0: unresolved || (i % 5 === 0 && !isPureIrregular) ? dRec[o+7]! : discAge(scaleML * dRec[o+11]!, dRec[o+8]!),
         u1: dRec[o + 8] ?? 0.0,
         tauV0: 0,
-        microDetail: 0,
+        microDetail: Math.abs(dRec[o + 9] ?? 1) - 1,
         // Leaky-HII Diffuse Ionised Gas (DIG) Balmer emission on young <20 Myr arm sheets (zero added splat width!)
         dustOrNeb: !unresolved && (dRec[o + 7] ?? 9.5) < 7.3 ? 0.22 : 0,
-        clsId: (dRec[o + 9] ?? 0) > 0.5 ? 1 : 0,
+        clsId: (dRec[o + 9] ?? -1) > 0 ? 1 : 0,
         component: SplatComponent.DISC,
         archetype: SplatArchetype.DIFFUSE_STELLAR,
         seedId: dRec[o + 10] ?? i,

@@ -964,7 +964,6 @@ export class CameraStarfieldRefiner {
   private lastMemoSplatsRef: Float32Array | null = null;
   private lastMemoWeightsRef: Float32Array | null = null;
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
-  private readonly youngAnchorIds = new Map<ClusterNebulaAnchor, number>();
 
   constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 4096,
     historyBytes = 24 << 20) {
@@ -982,7 +981,7 @@ export class CameraStarfieldRefiner {
     this.prevCopiedCount = -1;
     this.lastPoseKey = '';
     this.lastMemoStats = null;
-    this.resetAnchorSpatialGrid(ctx.anchors);
+    this.anchorBuckets.clear();
     this.volume = null;
     this.buildVolume = isDynamicalMergerEnabled(ctx.params) ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
@@ -1133,14 +1132,6 @@ export class CameraStarfieldRefiner {
     return this.modelKey;
   }
 
-  private resetAnchorSpatialGrid(anchors: readonly ClusterNebulaAnchor[]): void {
-    this.anchorBuckets.clear();
-    this.youngAnchorIds.clear();
-    if (this.trackYoungAnchors) {
-      anchors.forEach((a, i) => { if (a.kind === 1) this.youngAnchorIds.set(a, i); });
-    }
-  }
-
   // Large associations span thousands of cells. Invert the old scatter:
   // gather only the visited buckets, in catalogue order, with the same
   // inclusive bounds and the same cap before the spherical test.
@@ -1206,7 +1197,7 @@ export class CameraStarfieldRefiner {
     this.prevCopiedCount = -1;
     this.lastPoseKey = '';
     this.lastMemoStats = null;
-    this.resetAnchorSpatialGrid(ctx.anchors);
+    this.anchorBuckets.clear();
 
     const p = ctx.params;
     if (
@@ -1310,9 +1301,9 @@ export class CameraStarfieldRefiner {
     // more deeply as the clipmap reaches individual stellar scales.
     const sampling = ctx.gas ? 1 + 12 * smoothstep01(1, 4, level) : 1;
     const fieldTargetStars = Math.min(76, Math.max(0, Math.round(effectiveDens * 68 * sampling * subParsecVolTaper)));
-    const anchorTargetStars =
-      nAnchors > 0 ? Math.min(38, Math.max(2, Math.round(nAnchors * (level >= 6 ? 14 : 11) * Math.max(subParsecVolTaper, 0.25)))) : 0;
-    const targetStars = fieldTargetStars + anchorTargetStars;
+    // ClusterFrame resolves the same King ranks at every zoom. Anchors
+    // remain spatial hints for nebulae, never an extra source of light.
+    const targetStars = fieldTargetStars;
 
     // H II proplyds, SNRs & blue reflection nebulae at levels 4..9 (tapered at sub-parsec >=8):
     const cloudVolTaper = level <= 6 ? 1.0 : level <= 9 ? 0.5 : 0.0;
@@ -1339,135 +1330,6 @@ export class CameraStarfieldRefiner {
     const sourceAnchors = this.trackYoungAnchors ? new Int32Array(totalCap).fill(-1) : undefined;
     const levelLumScale = (p.intrinsicLum1e6LsunR / 18000) * 0.072 * Math.pow(3.03, -level);
     const dispLvl = Math.min(level, 7);
-
-    // 1A. Resolved King/Plummer Globular Cluster Stars & EFF Fractal OB Cluster Stars around L0 Anchors!
-    let anchorEmitted = 0;
-    for (let aIdx = 0; aIdx < nAnchors && anchorEmitted < anchorTargetStars; aIdx++) {
-      const anc = nearby[aIdx]!;
-      const owner = sourceAnchors ? this.youngAnchorIds.get(anc) ?? -1 : -1;
-      const perAnc = Math.ceil(anchorTargetStars / nAnchors);
-      for (let s = 0; s < perAnc && anchorEmitted < anchorTargetStars; s++) {
-        const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 60 + level, aIdx * 32 + s, 0);
-        const [h4, h5] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 60 + level, aIdx * 32 + s, 1);
-        const uR = Math.min(Math.max(u32ToF01(h0), 0.035), 0.999);
-        const uCos = 2.0 * u32ToF01(h1) - 1.0;
-        const phi = 2.0 * Math.PI * u32ToF01(h2);
-        const uCmd = u32ToF01(h3);
-        const uLum = u32ToF01(h4);
-
-        let rDraw = 0;
-        let age = anc.logAge;
-        let logZ = anc.logZ;
-        let lumMult = 1.0;
-
-        if (anc.kind === 0) {
-          // Analytical 3D Plummer / King Globular Cluster draw + CMD (72% RGB, 22% BHB, 6% Central Blue Stragglers)!
-          const rCore = Math.max(anc.radius * 0.28, cellSize * 0.06);
-          rDraw = Math.min(rCore / Math.sqrt(Math.max(Math.pow(uR, -0.6667) - 1.0, 0.01)), anc.radius * 3.4);
-          const hbBlueFrac = anc.logZ < -0.8 ? 0.26 : 0.14;
-          if (uCmd < 0.06) {
-            // Mass-segregated central Blue Straggler!
-            rDraw *= 0.44;
-            age = 7.55 + 0.35 * uLum;
-            lumMult = 1.35;
-          } else if (uCmd < 0.06 + hbBlueFrac) {
-            // Hot Blue Horizontal Branch star (M13 / Omega Cen signature sapphire-white halo stars!)
-            age = 7.88 + 0.45 * uLum;
-            lumMult = 0.85;
-          } else {
-            // Warm Golden-Amber Red Giant Branch / Subgiant
-            age = 9.95 + 0.16 * uLum;
-            lumMult = 0.45 + 1.65 * Math.pow(uLum, 2.2);
-          }
-        } else {
-          // Elson-Fall-Freeman (1987, gamma=2.5) Young OB / Super-Star Cluster + Trapezia!
-          const aCore = Math.max(anc.radius * 0.24, cellSize * 0.05);
-          rDraw = Math.min(aCore * Math.sqrt(Math.max(Math.pow(uR, -1.8) - 1.0, 0.005)), anc.radius * 3.2);
-          age = Math.max(6.25, anc.logAge + (uCmd - 0.45) * 0.55);
-          lumMult = 0.55 + 2.8 * Math.pow(uLum, 2.4);
-        }
-
-        const sinTh = Math.sqrt(Math.max(1.0 - uCos * uCos, 0.0));
-        const sx = anc.x + rDraw * sinTh * Math.cos(phi);
-        const sy = anc.y + rDraw * sinTh * Math.sin(phi);
-        const sz = anc.z + rDraw * uCos;
-        if (
-          sx < minX ||
-          sx >= minX + cellSize ||
-          sy < minY ||
-          sy >= minY + cellSize ||
-          sz < minZ ||
-          sz >= maxZ
-        ) {
-          continue;
-        }
-
-        const physCeil = anc.kind === 0 ? 0.0028 : maxPhysicalStarLum1e6LsunR(age) * 1.8;
-        const rawAnc = levelLumScale * lumMult * (0.18 + 2.4 * Math.pow(uLum, 3.2));
-        const rAnc = rawAnc / Math.max(physCeil, 1e-12);
-        const lum = physCeil * (rAnc / (1.0 + rAnc));
-        if (sourceAnchors) sourceAnchors[writer.count] = owner;
-        writer.emit({
-          x: sx,
-          y: sy,
-          z: sz,
-          sx: 0.00015,
-          sy: 0.00015,
-          sz: 0.00015,
-          qx: 0,
-          qy: 0,
-          qz: 0,
-          qw: 1,
-          lum1e6Lsun: Math.max(lum, 1e-10),
-          u0: age,
-          u1: logZ,
-          tauV0: 0,
-          microDetail: 0,
-          dustOrNeb: 0,
-          clsId: age < 8.1 ? 1 : 0,
-          component: anc.kind === 0 ? SplatComponent.HALO : SplatComponent.CLUMP,
-          archetype: SplatArchetype.POINT_STAR,
-          provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-          hierarchyLevel: dispLvl,
-          seedId: (cellHash + 4000 + anchorEmitted) >>> 0,
-        });
-        anchorEmitted++;
-
-        // Visual Binary / Trapezium companion at deep parsec zoom (level >= 7, Duchene & Kraus 2013)!
-        const multProb = anc.kind === 0 ? 0.14 : 0.62;
-        if (level >= 7 && u32ToF01(h5) < multProb) {
-          const sepBin = cellSize * (0.006 + 0.032 * u32ToF01(h4 ^ h1));
-          const angBin = 2.0 * Math.PI * u32ToF01(h5 ^ h2);
-          const qRatio = 0.25 + 0.65 * u32ToF01(h3 ^ h5);
-          const compAge = Math.min(10.0, age + (anc.kind === 0 ? 0.05 : 0.65 * (1.0 - qRatio)));
-          if (sourceAnchors) sourceAnchors[writer.count] = owner;
-          writer.emit({
-            x: sx + sepBin * Math.cos(angBin),
-            y: sy + sepBin * Math.sin(angBin),
-            z: sz + sepBin * 0.35 * (u32ToF01(h0 ^ h4) - 0.5),
-            sx: 0.00015,
-            sy: 0.00015,
-            sz: 0.00015,
-            qx: 0,
-            qy: 0,
-            qz: 0,
-            qw: 1,
-            lum1e6Lsun: Math.max(lum * Math.pow(qRatio, 2.1), 1e-10),
-            u0: compAge,
-            u1: logZ,
-            tauV0: 0,
-            microDetail: 0,
-            dustOrNeb: 0,
-            clsId: compAge < 8.1 ? 1 : 0,
-            component: anc.kind === 0 ? SplatComponent.HALO : SplatComponent.CLUMP,
-            archetype: SplatArchetype.POINT_STAR,
-            provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-            hierarchyLevel: dispLvl,
-            seedId: (cellHash + 4500 + anchorEmitted) >>> 0,
-          });
-        }
-      }
-    }
 
     // 1B. Field & Elmegreen Fractal Sub-Hub Stars + Deep-Zoom Visual Binaries!
     // Precompute 3 deterministic cell sub-clump hubs for fractal young star groupings (eliminates Poisson salt-and-pepper!)

@@ -1,3 +1,4 @@
+import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
 import { EditCache } from './scene/edit-cache';
@@ -532,6 +533,7 @@ export class RenderResources {
   private readonly zeroVolUniform = new Float32Array(new ArrayBuffer(VOLUMETRIC_UNIFORM_FLOATS * 4));
 
   private readonly hierarchy: FourArySplatHierarchy;
+  private clusters = new ClusterFrame(new Float32Array());
   private readonly starfield: CameraStarfieldRefiner;
   private readonly volCompiler = new VolumetricLightingCompiler();
   readonly prefetch?: Prefetch;
@@ -1397,9 +1399,9 @@ export class RenderResources {
     linearStage: LinearSceneStage = 'scene',
     fixture?: 'physical' | 'stellar' | 'raw',
     allowTiles = false,
-  ): void {
+  ): number {
     if (!this.device || !this.obsBuf || !this.bandLutBuf || !this.skyExtraBuf || !this.volUniformBuf) {
-      return;
+      return activeSlots;
     }
 
     // Offscreen renders also reuse the optical buffers and uniforms.
@@ -1532,6 +1534,19 @@ export class RenderResources {
     f32.set(lensSky.skyCfg, 56);
 
     const dbgMode = obs.presentMode === 1 ? (obs.shaderDebugMode ?? 0) : 0;
+    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
+    if (this.clusters.sources.length) {
+      const co = this.camOpticsF32;
+      const beam = Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2);
+      this.clusters.update(camera, params.seed, detectionLimit(co, beam), scale * (1 + obs.redshiftZ)**2, beam,
+        {co, area: grid.solidAngleArcsec2});
+      const stars = this.clusters.members;
+      this.clusters.writeWeights(this.lodWeightsCpu, activeSlots);
+      if (stars.count) this.device.queue.writeBuffer(this.splatsBuf!, activeSlots * RADIATIVE_SPLAT_3D_BYTES,
+        stars.buf.buffer, 0, stars.count * RADIATIVE_SPLAT_3D_BYTES);
+      activeSlots += stars.count;
+      this.device.queue.writeBuffer(this.lodWeightsBuf!, 0, this.lodWeightsCpu.buffer, 0, activeSlots * 4);
+    }
     u32[60] = activeSlots >>> 0;
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
@@ -1542,7 +1557,7 @@ export class RenderResources {
 
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
-    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
+    return activeSlots;
   }
 
   /**
@@ -1952,7 +1967,8 @@ export class RenderResources {
 
     if (!this.device) return;
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-    const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap;
+    this.clusters = new ClusterFrame(data.splats, data.structureCtx);
+    const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap + this.clusters.members.capacity;
     this.ensureSplatBuffers(totalSlots);
 
     // Bound the temporary copy made by writeBuffer for a large catalogue.
@@ -2252,8 +2268,8 @@ export class RenderResources {
     }
     const tAfterSf = performance.now();
 
-    const activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
-    if (!hierRes.weightsUnchanged || !sfStats.weightsUnchanged) {
+    let activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
+    if (!this.clusters.sources.length && (!hierRes.weightsUnchanged || !sfStats.weightsUnchanged)) {
       dev.queue.writeBuffer(
         this.lodWeightsBuf!,
         0,
@@ -2305,7 +2321,7 @@ export class RenderResources {
       this.prefetch.post(req);
     }
 
-    this.writeObsAndLutBuffers(
+    activeTotalSlots = this.writeObsAndLutBuffers(
       params,
       effCam,
       obs,
@@ -2450,7 +2466,7 @@ export class RenderResources {
       sfStats,
       cpuStages,
       tsMask,
-      activeSplatCount: macroActive + this.currentBaseStarCount + sfStats.dynamicPrimCount,
+      activeSplatCount: macroActive + this.currentBaseStarCount + sfStats.dynamicPrimCount + this.clusters.activeCount,
     };
   }
 
@@ -2953,12 +2969,13 @@ export class RenderResources {
     const w = Math.floor(fix.camera.width);
     const h = Math.floor(fix.camera.height);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
-    this.ensureSplatBuffers(fix.numSplats);
 
     const splatCopy = new Uint8Array(new ArrayBuffer(fix.splatsBytes.byteLength));
     splatCopy.set(fix.splatsBytes);
     sanitiseSplats(new Float32Array(splatCopy.buffer), fix.numSplats, this.owner.notice);
-    const resCopy = new Uint8Array(new ArrayBuffer(fix.residualsBytes.byteLength));
+    this.clusters = new ClusterFrame(new Float32Array(splatCopy.buffer));
+    this.ensureSplatBuffers(fix.numSplats + this.clusters.members.capacity);
+    const resCopy = new Uint8Array(new ArrayBuffer(fix.residualsBytes.byteLength + this.clusters.members.capacity * SPLAT_RESIDUAL_FLOATS * 4));
     resCopy.set(fix.residualsBytes);
 
     this.device.queue.writeBuffer(this.splatsBuf!, 0, splatCopy);
@@ -2981,7 +2998,8 @@ export class RenderResources {
       volumetricScattering: 0,
       godRayStrength: 0,
     };
-    this.writeObsAndLutBuffers(
+    this.lodWeightsCpu.fill(1, 0, fix.numSplats);
+    const activeSlots = this.writeObsAndLutBuffers(
       dummyParams,
       fix.camera,
       linearObs,
@@ -3002,7 +3020,7 @@ export class RenderResources {
 
     const enc = this.device.createCommandEncoder();
     const ctx = this.prepareFrameContext(
-      fix.numSplats,
+      activeSlots,
       tilesX,
       tilesY,
       numTiles,
@@ -3129,7 +3147,7 @@ export class RenderResources {
       this.device.queue.submit([encWarm.finish()]);
     }
 
-    this.writeObsAndLutBuffers(
+    activeTotalSlots = this.writeObsAndLutBuffers(
       params,
       camLocal,
       linearSceneObs,

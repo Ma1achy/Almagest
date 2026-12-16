@@ -116,7 +116,20 @@ fn stellar_field(world: vec3<f32>, level: f32, seed: u32) -> f32 {
 // Tonry & Schneider (1988). Only crowded populations admit an unresolved
 // Gaussian SBF approximation. In sparse chords the persistent point catalogue
 // supplies discrete stars. Keep the residual continuum at its expectation.
-fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
+/*gas*/// A young arm segment is a stellar complex: associations and clusters
+// over a fainter stream, not one smooth kernel. Modulate its light with
+// two octaves of the baked zero-mean fBm (channel a, mean 0.5, standard
+// deviation about 0.17), fixed to the record so it moves with it. The
+// modulation is linear and clipped only below 1.7 sigma, so the mean
+// light is kept to about one percent; contrast is about 4:1 at full
+// strength. Strength 0 is the smooth stream.
+fn complex_clumps(u: vec3<f32>, phase: vec3<f32>, strength: f32) -> f32 {
+  let ph = phase * 0.318309886;
+  let a = textureSampleLevel(t_turb3d, s_turb3d, u * 0.30 + ph, 0.0).w;
+  let b = textureSampleLevel(t_turb3d, s_turb3d, u * 0.75 - ph * 1.7 + vec3<f32>(0.37, 0.61, 0.19), 0.0).w;
+  return max(1.0 + 2.8 * strength * ((a - 0.5) + 0.7 * (b - 0.5)), 0.0);
+}
+/*endgas*/fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
   let count = column * pitch * pitch / norm;
   if (count <= 30.0) { return vec3<f32>(1); }
   let origin = vec3<f32>(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
@@ -448,7 +461,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         let arch_word = meta_k.y;
         let arch = arch_word & 0x7u;
 
-        if (is_full_scene && coverage == STAR_IMPULSE && arch == ARCHETYPE_POINT_STAR) {
+        if (coverage == STAR_IMPULSE && arch == ARCHETYPE_POINT_STAR) {
           if (!is_scatter_debug) {
             let mu_s = sh_u00[k];
             let dx_s = xp - mu_s.x;
@@ -555,40 +568,62 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           let max_tr = max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z));
           let max_flux_k = max(flux_k.x, max(flux_k.y, flux_k.z));
 
-          // Ultra-fast zero-branch path for pure emission diffuse stellar sheets (`arch == 0 && kappa_v == 0 && detail <= 1.2`)
-          if (is_full_scene && arch == ARCHETYPE_DIFFUSE_STELLAR && kappa_v <= 1e-5 && detail <= 1.2) {
+          // One pixel integral for diffuse sheets and unresolved King light.
+          if ((is_full_scene && arch == ARCHETYPE_DIFFUSE_STELLAR && kappa_v <= 1e-5 && detail <= 1.2) || arch == ARCHETYPE_STAR_CLUSTER) {
             if (!is_scatter_debug) {
               // Integrate the projected chord over the square pixel. The
               // transverse derivatives remove the along-ray displacement.
               var du = sh_ux[k];
               var dv = sh_uy[k];
-              {
-/*gas*/                let d = chord_dir;/*endgas*//*legacy:                let d = normalize(sh_dhat_chord[k].xyz + fx_loc * du + fy_loc * dv);*/
-                du = t_star * (du - d * dot(d, du));
-                dv = t_star * (dv - d * dot(d, dv));
-              }
+/*gas*/              let d = chord_dir;/*endgas*//*legacy:                let d = normalize(sh_dhat_chord[k].xyz + fx_loc * du + fy_loc * dv);*/
+              du = t_star * (du - d * dot(d, du));
+              dv = t_star * (dv - d * dot(d, dv));
               // Gauss-Legendre on [-1/2,1/2] (NIST DLMF §3.5).
               // A single sample misses narrow peaks between pixel centres.
               // Use order four below one pixel per sigma, two otherwise.
               var integral = 0.0;
-              if (max(dot(du,du),dot(dv,dv)) > 1.0) {
-                let nodes = vec4<f32>(-0.4305681558,-0.1699905218,0.1699905218,0.4305681558);
-                let weights = vec4<f32>(0.1739274226,0.3260725774,0.3260725774,0.1739274226);
-                for (var j = 0; j < 4; j++) {
-                  let row = u_loc + nodes[j]*dv;
-                  let q = dot(row,row) + 2.0*dot(row,du)*nodes + dot(du,du)*nodes*nodes;
-                  integral += weights[j]*dot(weights, exp(-0.5*q));
+              let cluster = arch == ARCHETYPE_STAR_CLUSTER;
+              let profile = king_projection(detail);
+              // Projection removes the along-ray part of each offset.
+              // Quarter luminosity and quarter area cancel exactly.
+              let loose = cluster && detail == .5;
+              let zoom = select(1.,2.,loose);
+              for (var g = 0u; g < select(1u,4u,loose); g++) {
+                var centre = u_loc;
+                if (loose) {
+                  let offset = association_offset(seed_k,g) * sqrt(profile.x);
+                  centre -= offset - d * dot(d,offset);
                 }
-              } else {
-                let a = (du+dv)/sqrt(12.0);
-                let b = (du-dv)/sqrt(12.0);
-                let q = vec4<f32>(dot(u_loc+a,u_loc+a),dot(u_loc-a,u_loc-a),
-                                  dot(u_loc+b,u_loc+b),dot(u_loc-b,u_loc-b));
-                integral = dot(vec4<f32>(0.25),exp(-0.5*q));
+                if (max(dot(du,du),dot(dv,dv)) * select(1.,profile.y * zoom * zoom,cluster) > 1.0) {
+                  let nodes = vec4<f32>(-0.4305681558,-0.1699905218,0.1699905218,0.4305681558);
+                  let weights = vec4<f32>(0.1739274226,0.3260725774,0.3260725774,0.1739274226);
+                  for (var j = 0; j < 4; j++) {
+                    let row = centre + nodes[j]*dv;
+                    let q = zoom*zoom * (vec4f(dot(row,row)) + 2.0*dot(row,du)*nodes + dot(du,du)*nodes*nodes);
+                    if (cluster) {
+                      integral += weights[j]*dot(weights, king_surface(q,profile));
+                    } else {
+                      integral += weights[j]*dot(weights, exp(-0.5*q));
+                    }
+                  }
+                } else {
+                  let a = (du+dv)/sqrt(12.0);
+                  let b = (du-dv)/sqrt(12.0);
+                  let q = zoom*zoom * vec4<f32>(dot(centre+a,centre+a),dot(centre-a,centre-a),
+                                    dot(centre+b,centre+b),dot(centre-b,centre-b));
+                  if (cluster) {
+                    integral += dot(vec4f(.25),king_surface(q,profile));
+                  } else {
+                    integral += dot(vec4<f32>(0.25),exp(-0.5*q));
+                  }
+                }
               }
               overdraw += 1.0;
               var light = flux_k * (chord_emit * integral);
-              if (stellar) {
+/*gas*/              if (!cluster && detail > 0.0) {
+                light *= complex_clumps(u_loc, phase_from_seed_u32(seed_k), detail);
+              }
+/*endgas*/              if (stellar) {
                 // The catalogue owns the bright tail. Integrate the faint
                 // population here at its actual chord depth, without a
                 // second point field modulating the entire column.
@@ -957,37 +992,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             env_emit = g * eval_hii_shell_3d(u_loc, q_3d, phase, detail);
             let r_u = sqrt(max(q_3d, 0.0));
             env_tau = g * smoothstep(0.45, 1.35, r_u) * 1.25;
-          } else if (arch == ARCHETYPE_STAR_CLUSTER) {
-            // Smoothly hand off unresolved L0 cluster puff to resolved dynamic-octree King/EFF individual stars
-            // (`CameraStarfieldRefiner` spawns thousands of stars around `ctx.anchors` as `log2_diam_px` crosses 3.8..6.0;
-            // fading the unresolved diffuse ball eliminates giant circular blue dandelion puffballs at S3/S4/S5 while
-            // keeping `present_mode == 0u` (`is_full_scene == false`) at 100.00% flux conservation!):
-            var unres_fade = 1.0;
-            var q_sc = q_3d;
-            let phase = phase_from_seed_u32(seed_k);
-            if (is_full_scene) {
-              unres_fade = 1.0 - 0.94 * smoothstep(3.6, 5.8, log2_diam_px);
-              if (unres_fade <= 1e-3) {
-                continue;
-              }
-              let ph_w = phase * 0.318309886;
-              let w_sc = textureSampleLevel(t_turb3d, s_turb3d, u_loc * 0.52 + ph_w, 0.0);
-              let u_sc = u_loc + (w_sc.xyz - vec3<f32>(0.5)) * (1.25 * smoothstep(2.6, 5.0, log2_diam_px));
-              q_sc = dot(u_sc, u_sc);
-            }
-            let q_taper_sc = select(1.0, smoothstep(q_max_k, q_max_k * 0.45, q_3d), is_full_scene);
-            let king = ((0.62 * 2.2 * exp(-1.1 * q_sc)) + 0.38 * 0.65 * exp(-0.36 * q_sc)) * q_taper_sc * unres_fade;
-            env_emit = king;
-            if (!is_full_scene) {
-              // Frozen transport twin uses the original King mixture
-              // and seed-space granularity before cluster refinement.
-              env_emit = 0.62 * 2.2 * exp(-1.1 * q_3d) + 0.38 * 0.65 * exp(-0.325 * q_3d);
-              if (detail > 1e-4) {
-                let ng = vnoise3_f32(u_loc * 3.4 + phase * 6.13, 0x165667b1u);
-                env_emit *= mix(1.0, clamp(0.58 + 1.15 * ng * ng, 0.38, 1.85), clamp(detail, 0.0, 1.0));
-              }
-            }
-            env_tau = 0.0;
           } else if (arch == ARCHETYPE_POINT_STAR) {
             env_emit = 0.84 * 1.35 * exp(-0.675 * q_3d) + 0.16 * 0.32 * exp(-0.16 * q_3d);
             env_tau = 0.0;

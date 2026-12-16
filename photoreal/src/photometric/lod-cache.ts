@@ -894,6 +894,7 @@ export class FourArySplatHierarchy {
 
       if (
         isFg ||
+        arch === 3 || // ClusterFrame owns all refinement of this root.
         arch === 4 ||
         isNonSplittingMacro ||
         level >= this.maxLevel ||

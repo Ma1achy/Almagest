@@ -34,9 +34,12 @@ export function associationClock(seed: number, index: number, timeMyr: number) {
   return { generation, ageMyr, weight: active / (1 + (ageMyr / 9) ** 1.25) };
 }
 
+/** King concentrations log10(r_t / r_c): loose associations, young massive clusters, globulars. */
+const C_ASSOCIATION = 0.5, C_YOUNG = 1.0, C_GLOBULAR = 1.5;
+
 let obScratchCap = 0;
 let obF32 = new Float32Array(0);
-const OB_STRIDE = 13;
+const OB_STRIDE = 14;
 
 function ensureObScratch(n: number): Float32Array {
   if (n > obScratchCap) {
@@ -91,7 +94,7 @@ export interface StarClusterBudgets {
  * 3. Young Sapphire-Blue OB Associations & Super-Star Clusters (`ID_BASE = 40000`, smooth `sfActivity` from `0.00`,
  *    age-coupled downstream Roberts/Egusa spiral drift, orthogonal x2 nuclear SSC ring + bar-tip ansae,
  *    Polar-Ring OB wave, and Cen A warped minor-axis blue OB strings!).
- * Registers GC (`kind = 0`) and OB (`kind = 1`) anchors in `ctx.anchors` for King/Plummer & EFF deep-zoom resolution!
+ * Registers GC (`kind = 0`) and OB (`kind = 1`) anchors in `ctx.anchors` for camera targeting and nebular placement. ClusterFrame owns member resolution.
  */
 export function emitStarClustersSubsystem(
   writer: SplatBufferWriter,
@@ -293,7 +296,8 @@ export function emitStarClustersSubsystem(
           u0: 10.06,
           u1: logZ,
           tauV0: 0,
-          microDetail: 0.7,
+          // King concentration of the unresolved remainder.
+          microDetail: C_GLOBULAR,
           dustOrNeb: 0,
           clsId: 0,
           component: SplatComponent.HALO,
@@ -572,6 +576,7 @@ export function emitStarClustersSubsystem(
         scratch[o + 10] = qOb[1];
         scratch[o + 11] = qOb[2];
         scratch[o + 12] = qOb[3];
+        scratch[o + 13] = i % 5 === 0 ? C_YOUNG : C_ASSOCIATION;
       }
     }
 
@@ -605,7 +610,8 @@ export function emitStarClustersSubsystem(
         u0: rAge,
         u1: rLogZ,
         tauV0: 0,
-        microDetail: 1.05,
+        // King concentration of the unresolved remainder.
+        microDetail: scratch[o + 13]!,
         // Gas hosts already assign the entire recombination budget to H II and DIG.
         dustOrNeb: ctx.gas ? 0 : .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
         clsId: 1,
@@ -639,5 +645,6 @@ export function emitStarClustersSubsystem(
         });
       }
     }
+
   }
 }

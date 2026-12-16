@@ -52,7 +52,7 @@ const LOCKED: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd
 // moved away; the b=+-5 north-south asymmetry stays reversed. The G 16-18 counts rose (l=0 38 -> 397)
 // with no change to the galaxy's stars: this local-maximum detector counts glow peaks between dust
 // clumps. TODO: a PSF-shape detector before counts are read as resolved stars.
-  '0,0': {sb: 1.0, bOverR: 0.2063, fwhmDeg: 3.909, logAvStd: 0.2476, darkFraction: 1.0, medianAv: 4.525, halpha: 1.0, counts: [0.7, 1.3, 396.7]},
+  '0,0': {sb: 1.0, bOverR: 0.2063, fwhmDeg: 3.909, logAvStd: 0.2476, darkFraction: 1.0, medianAv: 4.525, halpha: 1.0, counts: [2, 20.7, 394.7]},
   '30,0': {sb: 1.043, bOverR: 0.3535, fwhmDeg: 4.429, logAvStd: 0.3901, darkFraction: 0.8769, medianAv: 4.452, halpha: 0.391, counts: [0, 0, 16.7]},
   '90,0': {sb: 0.1687, bOverR: 0.5291, fwhmDeg: 7.806, logAvStd: 0.2824, darkFraction: 1.0, medianAv: 6.925, halpha: 0.03284, counts: [0.7, 0, 0]},
   '180,0': {sb: 0.09051, bOverR: 0.5428, fwhmDeg: 23.12, logAvStd: 0.09654, darkFraction: 0.996, medianAv: 1.807, halpha: 0.0167, counts: [0, 0, 0]},

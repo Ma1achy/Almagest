@@ -1,3 +1,5 @@
+import { ClusterFrame } from '../../src/photometric/subsystems/cluster-frame';
+import { defaultCamera } from '../../src/rosse-core/camera';
 import { expect, it } from 'vitest';
 import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
@@ -271,20 +273,28 @@ it('depletes the unresolved young field inside a strong bar and populates both h
   }
 });
 
-it('keeps compact knots and a broad underlying stream just beyond each bar end', () => {
+// Compact young knots are association member stars, not shrunken
+// diffuse kernels: a kernel standing in for a complex reads as a puff.
+it('keeps resolved young stars and a broad underlying stream just beyond each bar end', () => {
   const p = {...PRESETS.barred, seed: 1269899, barAngleDeg: 0};
   const {splats} = generateProceduralSplats(p);
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   const compact = [0, 0], broad = [0, 0];
+  const frame = new ClusterFrame(splats);
+  frame.update({...defaultCamera(1280,800), orbitDistance: 100}, p.seed, .001, 4.73, 4);
+  for (let j = 0; j < frame.members.count; j++) {
+    const x = frame.members.buf[16*j]!, y = frame.members.buf[16*j+1]!;
+    const r = Math.hypot(x,y);
+    if (r >= p.barLen && r <= 1.35 * p.barLen) compact[x > 0 ? 1 : 0]!++;
+  }
   for (let i = 0; i < splats.length; i += 16) {
     const id = words[i + Word.seed_id]!;
-    if (id < 400000 || id >= 410000 || id % 10 !== 6) continue;
     const r = Math.hypot(splats[i]!, splats[i+1]!);
     if (r < p.barLen || r > 1.35 * p.barLen) continue;
     const side = splats[i]! > 0 ? 1 : 0;
+    if (id < 400000 || id >= 410000 || id % 10 !== 6) continue;
     const major = splats[i + Word.scale]!;
     const vertical = splats[i + Word.scale + 2]!;
-    if (major < .06 && vertical < .025) compact[side]!++;
     if (major > .10 && vertical > .04) broad[side]!++;
   }
   expect(Math.min(...compact)).toBeGreaterThan(1);
