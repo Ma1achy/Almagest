@@ -1,13 +1,13 @@
 // Real-GPU parity for the GAMER dust field: gamer_hash and gamer_noise rely on
 // u32 wrap-around, which the WGSL interpreter in the unit suite cannot run.
-// Evaluates gamer_sum and dust_field on the GPU at random points and
+// Evaluates every band's gamer_sum and dust_field on the GPU at random points and
 // footprints and compares with the CPU twin (physics/dust/gamer.ts).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { defaultDustFieldParams, dustField, dustFieldUniform } from '../src/photometric/physics/dust/field';
-import { GAMER_DEFAULTS, LUT_N, LUT_NA, gamerSum } from '../src/photometric/physics/dust/gamer';
+import { GAMER_DEFAULTS, LUT_N, LUT_NA, gamerPhi, gamerSum } from '../src/photometric/physics/dust/gamer';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIELD = fs.readFileSync(path.resolve(here, '../src/shaders/photometric/dust-field.wgsl'), 'utf8');
@@ -25,8 +25,11 @@ fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return textureSampleLevel(t_dust_t
   let i = gid.x;
   if (i >= arrayLength(&probe_in)) { return; }
   let p = probe_in[i];
-  let z = gamer_sum(p.xyz, p.w);
-  probe_out[i] = vec4f(z, dust_field(p.xyz, p.w), 0.0);
+  let a = gamer_sum(p.xyz, p.w, 0u); let b = gamer_sum(p.xyz, p.w, 1u);
+  let c = gamer_sum(p.xyz, p.w, 2u); let d = gamer_sum(p.xyz, p.w, 3u);
+  probe_out[3u * i] = vec4f(a, b);
+  probe_out[3u * i + 1u] = vec4f(c, d);
+  probe_out[3u * i + 2u] = vec4f(dust_field(p.xyz, p.w), 0.0, 0.0, 0.0);
 }`;
 
 function lcg(seed: number) {
@@ -54,13 +57,13 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
     const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
     const buf = (data: Float32Array, usage: number) => {
       const b = device.createBuffer({ size: data.byteLength, usage: usage | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(b, 0, data);
+      device.queue.writeBuffer(b, 0, data as Float32Array<ArrayBuffer>);
       return b;
     };
     const ubuf = buf(new Float32Array(uniform), GPUBufferUsage.UNIFORM);
     const inp = buf(new Float32Array(pts), GPUBufferUsage.STORAGE);
-    const outb = device.createBuffer({ size: 16 * n, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    const read = device.createBuffer({ size: 16 * n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const outb = device.createBuffer({ size: 48 * n, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const read = device.createBuffer({ size: 48 * n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const tex = device.createTexture({ size: [n0(), n0(), nz], dimension: '3d', format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     function n0() { return Math.round(Math.sqrt(lut.length / 2 / nz)); }
     device.queue.writeTexture({ texture: tex }, new Uint8Array(lut), { bytesPerRow: 2 * n0(), rowsPerImage: n0() }, [n0(), n0(), nz]);
@@ -72,7 +75,7 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
     const enc = device.createCommandEncoder();
     const pass = enc.beginComputePass();
     pass.setPipeline(pipeline); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(n / 64)); pass.end();
-    enc.copyBufferToBuffer(outb, 0, read, 0, 16 * n);
+    enc.copyBufferToBuffer(outb, 0, read, 0, 48 * n);
     device.queue.submit([enc.finish()]);
     await read.mapAsync(GPUMapMode.READ);
     return Array.from(new Float32Array(read.getMappedRange()));
@@ -83,10 +86,17 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
   for (let i = 0; i < n; i++) {
     const w = [pts[4 * i]!, pts[4 * i + 1]!, pts[4 * i + 2]!] as const, fp = pts[4 * i + 3]!;
     const c = gamerSum(P, GAMER_DEFAULTS, w, fp);
-    dz.push(Math.abs(out[4 * i]! - c.zr));
-    dsu.push(Math.abs(out[4 * i + 1]! - c.su));
-    // The GPU reads the baked r16f LUT; the CPU integrates exactly.
-    dphi.push(Math.abs(Math.log(out[4 * i + 2]! / dustField(P, null, w, fp))));
+    c.forEach((b, k) => {
+      dz.push(Math.abs(out[12 * i + 2 * k]! - b.zr));
+      dsu.push(Math.abs(out[12 * i + 2 * k + 1]! - b.su));
+    });
+    // LUT parity on the GPU's own band samples: the GPU reads the baked r16f
+    // LUT, the CPU integrates exactly. (Comparing against the CPU's samples
+    // would mix in f32 position rounding, ~0.03 lattice cells of the finest
+    // octave at 9 kpc, amplified up to alpha / 2 floor = 10 near a ridge.)
+    const gpuBands = [0, 1, 2, 3].map(k => ({ zr: out[12 * i + 2 * k]!, su: out[12 * i + 2 * k + 1]! }));
+    dphi.push(Math.abs(Math.log(out[12 * i + 8]! / gamerPhi(gpuBands, GAMER_DEFAULTS))));
+    void dustField;
   }
   const q = (a: number[], f: number) => [...a].sort((x, y) => x - y)[Math.floor(f * (a.length - 1))]!;
   console.log(`gamer parity |dz| med ${q(dz, .5).toExponential(2)} p99 ${q(dz, .99).toExponential(2)}; |dsu| p99 ${q(dsu, .99).toExponential(2)}; |dln phi| med ${q(dphi, .5).toExponential(2)} p99 ${q(dphi, .99).toExponential(2)}`);

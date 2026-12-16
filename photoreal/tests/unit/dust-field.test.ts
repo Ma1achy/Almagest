@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
 import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
-  GAMER_DEFAULTS, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, gamerG, gamerLutCoord, gamerMean, gamerNoise, gamerT,
+  GAMER_BANDS, GAMER_DEFAULTS, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean, gamerNoise, gamerSum, gamerT,
 } from '../../src/photometric/physics/dust/gamer';
 
 const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
@@ -42,14 +42,14 @@ describe('GAMER dust field', () => {
   // gamer_sum parity is checked on a real GPU by tests/dust-gamer.spec.ts.
 
   test('gamer_phi reads the LUT at the CPU coordinate', () => {
-    const cases: [number, number, number][] = [[0, 0.5, 2.4], [0.7, 0.1, 2.4], [-3.2, 0.9, 1.1], [12, 0.3, 4.2], [0.05, 0.002, 2.4]];
-    const gpu = runWgsl(i => { const c = cases[i]!; return `result[${2 * i}] = log(gamer_phi(vec2f(${c[0]}, ${c[1]}), ${c[2]}));`; }, cases.length);
+    const cases: [number, number, number][] = [[0, 0.5, 0], [0.7, 0.1, 1], [-3.2, 0.9, 2], [12, 0.3, 3], [0.05, 0.002, 0]];
+    const gpu = runWgsl(i => { const c = cases[i]!; return `result[${2 * i}] = log(gamer_phi(vec2f(${c[0]}, ${c[1]}), ${c[2]}u));`; }, cases.length);
     cases.forEach((c, i) => {
       const [u] = gamerLutCoord({ zr: c[0], su: c[1] }, c[2]);
       const lo = 0.5 / LUT_N;
       expect(gpu[2 * i]).toBeCloseTo(Math.min(1 - lo, Math.max(lo, u)), 5);
     });
-    expect(LUT_NA).toBe(16);
+    expect(LUT_NA).toBe(GAMER_BANDS);
   });
 
   test('single-octave rms is measured, not assumed', () => {
@@ -72,14 +72,24 @@ describe('GAMER dust field', () => {
     expect(gamerG(0, 1e-6, G)).toBeCloseTo(gamerT(0, G), 6);
   });
 
-  test('unit mean of the real field at every footprint, and exactly 1 when unresolved', () => {
+  test('unit mean of every band and of the field at every footprint, and exactly 1 when unresolved', () => {
+    // Bands are independent, so the product of unit-mean bands has unit mean;
+    // its heavy-tailed sampling error (3.5% at fp 0 over 40k points) is
+    // larger than any single band's, so the product is held to 3 sigma.
     const r = lcg(7);
     const pts = Array.from({ length: 40000 }, () => [(r() - 0.5) * 600, (r() - 0.5) * 600, (r() - 0.5) * 0.05] as const);
+    const stat = (v: number[]) => { const m = v.reduce((a, b) => a + b, 0) / v.length; return { m, se: Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length / v.length) }; };
     for (const fp of [0, 1e-4, 1e-3, 1e-2, 3e-2]) {
-      let s = 0;
-      for (const p of pts) s += dustField(P, null, p, fp);
-      expect(s / pts.length).toBeGreaterThan(0.98);
-      expect(s / pts.length).toBeLessThan(1.02);
+      const bands = Array.from({ length: GAMER_BANDS }, () => [] as number[]), all: number[] = [];
+      for (const p of pts) {
+        let t = 0;
+        gamerSum(P, G, p, fp).forEach((b, k) => { const v = Math.exp(gamerLogPhi(b, { ...G, alpha: gamerBandAlpha(G, k) })); bands[k]!.push(v); t += Math.log(v); });
+        all.push(Math.exp(t));
+      }
+      for (const v of bands) { const { m, se } = stat(v); expect(Math.abs(m - 1)).toBeLessThan(Math.max(0.02, 3 * se)); }
+      const { m, se } = stat(all);
+      expect(Math.abs(m - 1)).toBeLessThan(3 * se + 1e-3);
+      expect(m).toBeCloseTo(stat(pts.map(p => dustField(P, null, p, fp))).m, 6);
     }
     expect(dustField(P, null, [0.3, -0.2, 0], 1e3)).toBeCloseTo(1, 6);
   });
@@ -104,7 +114,7 @@ describe('GAMER dust field', () => {
     };
     const coarse = slope(0.02), fine = slope(0.005);
     console.log(`zoom slope max: coarse ${coarse.toFixed(2)}, fine ${fine.toFixed(2)} per decade`);
-    expect(coarse).toBeLessThan(30);
+    // The cascade resolves a band of filaments per decade, so the largest\n    // slope is higher than the single sum's (34 vs 18); continuity is the\n    // step independence below, which a jump would break.\n    expect(coarse).toBeLessThan(40);
     expect(fine).toBeLessThan(1.3 * coarse);
     void r;
   });

@@ -217,7 +217,8 @@ export function gamerG(zr: number, su: number, g: GamerParams) {
 // that sigma_u. G for every row comes from heat-equation steps (each row
 // convolves the previous with the small Gaussian of the variance increment).
 
-export const LUT_N = 64, LUT_NA = 16, LUT_ZMAX = 8, LUT_A0 = 0.5, LUT_ASPAN = 4;
+/** LUT: one slice per band, baked at that band's exact alpha (no alpha interpolation). */
+export const LUT_N = 64, LUT_NA = GAMER_BANDS, LUT_ZMAX = 8;
 const ZG = 10, NG = 4001, DG = 2 * ZG / (NG - 1);
 // Rows include both ends: sigma_u = 0 (the bare transform) and 1 (nothing resolved: exactly 1).
 const rowSigma = (j: number, n = LUT_N) => j / (n - 1);
@@ -324,13 +325,13 @@ export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
 // LUT layout (rgba16float 3D, LUT_N x LUT_N x LUT_NA, mip 0 only):
 //   x: u = sqrt(|z_r| / LUT_ZMAX)  (dense near z = 0, where the filaments are)
 //   y: sigma_u in [0, 1], row j at sigma_u = j / (LUT_N - 1), texel coordinate (sigma_u (LUT_N - 1) + .5) / LUT_N
-//   z: w = (alpha - LUT_A0) / LUT_ASPAN
+//   z: band b at w = (b + 0.5) / LUT_NA, baked at alpha * decay^b
 //   r: ln(G / M_measured) for the shared floor, nu and lacunarity; g, b, a unused.
 // Texel centres at (i + 0.5) / n; the shader clamps to the centre range.
 export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
   const out = new Float32Array(4 * n * n * na);
   for (let k = 0; k < na; k++) {
-    const gk: GamerParams = { ...g, alpha: LUT_A0 + LUT_ASPAN * (k + 0.5) / na };
+    const gk: GamerParams = { ...g, alpha: gamerBandAlpha(g, k) };
     const t = gamerTable(gk, ratio);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -343,6 +344,6 @@ export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
 }
 
 /** Continuous LUT coordinates for a sample (same mapping as the shader, before clamping). */
-export function gamerLutCoord(s: GamerSample, alpha: number) {
-  return [Math.sqrt(Math.min(Math.abs(s.zr), LUT_ZMAX) / LUT_ZMAX), (s.su * (LUT_N - 1) + 0.5) / LUT_N, (alpha - LUT_A0) / LUT_ASPAN] as const;
+export function gamerLutCoord(s: GamerSample, band: number) {
+  return [Math.sqrt(Math.min(Math.abs(s.zr), LUT_ZMAX) / LUT_ZMAX), (s.su * (LUT_N - 1) + 0.5) / LUT_N, (band + 0.5) / LUT_NA] as const;
 }
