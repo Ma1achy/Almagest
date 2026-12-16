@@ -67,5 +67,6 @@ Run `sky.py` with the earth-view directory, Planck GNILC opacity map and LAMBDA 
 | 330,0 | sb | 0.4208 → 0.6484 | Gaia |
 | 330,0 | bOverR | 0.3183 → 0.3191 | Gaia |
 | 330,0 | halpha | 0.1867 → 0.8574 | Finkbeiner |
+| 330,0 | fwhmDeg | 6.769 → 0.782 | Planck |
 | 330,0 | medianAv | 7.533 → 5.043 | Planck |
 | 330,0 | counts2 | 26.7 → 16894 | Gaia counts |

@@ -50,7 +50,7 @@ const LOCKED: Record<Key, {sb: number; bOverR: number; fwhmDeg: number; logAvStd
   '90,0': {sb: 0.4093, bOverR: 0.4502, fwhmDeg: 7.806, logAvStd: 0.2815, darkFraction: 1.0, medianAv: 6.032, halpha: 1.433, counts: [0.7, 0, 0]},
   '180,0': {sb: 0.2446, bOverR: 0.4604, fwhmDeg: 9.881, logAvStd: 0.09654, darkFraction: 0.996, medianAv: 2.963, halpha: 0.3029, counts: [0, 0, 0]},
   '270,0': {sb: 0.332, bOverR: 0.514, fwhmDeg: 5.469, logAvStd: 0.2324, darkFraction: 1.0, medianAv: 4.631, halpha: 2.08, counts: [0.7, 0.7, 0]},
-  '330,0': {sb: 0.6484, bOverR: 0.3191, fwhmDeg: 6.769, logAvStd: 0.2698, darkFraction: 0.9946, medianAv: 5.043, halpha: 0.8574, counts: [0, 0.7, 16894]},
+  '330,0': {sb: 0.6484, bOverR: 0.3191, fwhmDeg: 0.782, logAvStd: 0.2698, darkFraction: 0.9946, medianAv: 5.043, halpha: 0.8574, counts: [0, 0.7, 16894]},
   '0,5': {sb: 1.061, bOverR: 0.2295, fwhmDeg: 1.035, logAvStd: 0.4053, darkFraction: 0.9376, medianAv: 2.981, halpha: 0.7618, counts: [0.7, 1.3, 65938]},
   '0,-5': {sb: 1.247, bOverR: 0.2444, fwhmDeg: 1.294, logAvStd: 0.3492, darkFraction: 0.7112, medianAv: 3.026, halpha: 0.7894, counts: [0.7, 1.3, 135266]},
   '0,20': {sb: 0.1351, bOverR: 0.4246, fwhmDeg: 0.4624, logAvStd: 0.166, darkFraction: 0.7463, medianAv: 1.406, halpha: 0.7035, counts: [0, 0, 0]},
