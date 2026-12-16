@@ -652,14 +652,14 @@ export class DustVolume {
     if (!cacheable) this.filtered = true;
     // Amortise raster, telescope and presentation work over several
     // samples once the camera holds. Preserve the complete jitter sequence.
-    const batch = this.converge ? DV_ACC_FRAMES : this.accFrames ? 4 : 1;
+    const batch = this.converge ? DV_ACC_FRAMES : this.accFrames ? 8 : 1;
     const frames = cacheable ? Math.min(batch, DV_ACC_FRAMES - this.accFrames) : 1;
     for (let f = 0; f < frames; f++) {
       const j = this.accFrames++;
       const p = enc.beginComputePass({ timestampWrites: f === 0 ? marchTimestamps : undefined });
       p.setPipeline(this.marchPipe!);
       p.setBindGroup(0, this.marchBgs[j]!);
-      p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+      p.dispatchWorkgroups(Math.ceil(this.halfW / 16), Math.ceil(this.halfH / 2), 1);
       if (j === 0) {
         p.setPipeline(this.spatialPipe!);
         p.setBindGroup(0, this.spatialBg!);

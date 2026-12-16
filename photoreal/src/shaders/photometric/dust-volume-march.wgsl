@@ -278,7 +278,9 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
   return h;
 }
 
-@compute @workgroup_size(8, 8, 1)
+// A shallow group keeps rays at similar disc latitudes together.
+// Match the march dispatch in DustVolume.encode.
+@compute @workgroup_size(16, 2, 1)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let dims = textureDimensions(out_t);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
