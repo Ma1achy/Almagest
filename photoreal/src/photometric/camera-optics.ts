@@ -27,7 +27,7 @@ import { f32ToF16Bits, type DiffractionSpikeMode, type SurveyPresetId, type View
 import type { PhysicalCameraPresetId } from './generated/config';
 export type { PhysicalCameraPresetId } from './generated/config';
 
-export type ApertureShape = 'circular' | 'hexagonal_18' | 'megaprime';
+export type ApertureShape = 'circular' | 'hexagonal_18' | 'megaprime' | 'gaia_rectangular';
 export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina' | 'mcp' | 'si_as' | 'h4rg_10' | 'hgcdte' | 'insb' | 'bolometer';
 /** Metering pattern shared by every camera, survey program and film body. */
 export type ExposureMeteringMode = 'matrix' | 'centre' | 'spot' | 'highlight';
@@ -260,6 +260,8 @@ export function computeEffectiveCollectingAreaM2(
   const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
   // JDox area already excludes the projected struts (see instrument README).
   if (cam.apertureShape === 'hexagonal_18') return 25.4 * (d / 6.5) ** 2;
+  // Gaia mission §3.3.1, area for a single line of sight.
+  if (cam.apertureShape === 'gaia_rectangular') return d ** 2 * (.5 / 1.45);
   // CFHT MegaPrime §2.3 gives the net area including the four branches.
   if (cam.apertureShape === 'megaprime') return 8.0216 * (d / 3.58) ** 2;
   const outer = cam.outerPupilRatio ?? 1;
@@ -350,7 +352,9 @@ export function evaluatePupilSample(
   }
 
   let amp = 0.0;
-  if (cam.apertureShape === 'hexagonal_18') {
+  if (cam.apertureShape === 'gaia_rectangular') {
+    amp = aaStep(Math.abs(nx) - 1, aaNorm) * aaStep(Math.abs(ny) - .5 / 1.45, aaNorm);
+  } else if (cam.apertureShape === 'hexagonal_18') {
     const segApothem = JWST_FLAT_M / 6.5;
     let bestSd = 1e9;
     for (let i = 0; i < JWST_18_HEX_CENTRES.length; i++) {

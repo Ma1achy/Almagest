@@ -19,6 +19,8 @@ for (const [presetId, {instrument, telescope, base, channel, label, group, setti
   if (instrument) {
     if (!fields[instrument]) throw Error(instrument);
     const spec = {...fields[telescope], ...fields[instrument]};
+    // The Spitzer Telescope Handbook uses "obscuration" (Table 3.3).
+    spec.central_obstruction_ratio ??= spec.central_obscuration_ratio;
     camera.enableRealisticOptics = true;
     const ref = registry.filters.find(f => f.instrument_id === instrument)?.research;
     for (const [key, name] of Object.entries(columns)) {

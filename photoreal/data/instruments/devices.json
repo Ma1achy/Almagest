@@ -843,6 +843,9 @@
       "group": "Infrared",
       "base": "ideal_space",
       "settings": {
+        "gainEPerAdu": 3.3,
+        "readNoiseElectrons": 7.8,
+        "spiderVanes": [{"angleDeg": 90, "widthFrac": 0.01, "halfChord": true}, {"angleDeg": 210, "widthFrac": 0.01, "halfChord": true}, {"angleDeg": 330, "widthFrac": 0.01, "halfChord": true}],
         "detectorType": "insb",
         "pixelSizeUm": 30,
         "exposureTimeSec": 30,
@@ -868,6 +871,12 @@
       "group": "Infrared",
       "base": "ideal_space",
       "settings": {
+        "gainEPerAdu": 5,
+        "readNoiseElectrons": 40,
+        "fullWellElectrons": 300000,
+        "darkCurrentEPerSec": 3,
+        "qeBands": [0.6, 0.6, 0.6],
+        "spiderVanes": [{"angleDeg": 90, "widthFrac": 0.01, "halfChord": true}, {"angleDeg": 210, "widthFrac": 0.01, "halfChord": true}, {"angleDeg": 330, "widthFrac": 0.01, "halfChord": true}],
         "detectorType": "si_as"
       }
     },
@@ -877,6 +886,9 @@
       "group": "Infrared",
       "base": "ideal_space",
       "settings": {
+        "gainEPerAdu": 3.2,
+        "readNoiseElectrons": 9.888,
+        "spiderVanes": [{"angleDeg": 45, "widthFrac": 0.01}, {"angleDeg": 135, "widthFrac": 0.01}],
         "detectorType": "hgcdte",
         "stackCount": 12
       }
@@ -887,6 +899,7 @@
       "group": "Infrared",
       "base": "ideal_space",
       "settings": {
+        "spiderVanes": [{"angleDeg": 90, "widthFrac": 0.01, "halfChord": true}, {"angleDeg": 210, "widthFrac": 0.01, "halfChord": true}, {"angleDeg": 330, "widthFrac": 0.01, "halfChord": true}],
         "detectorType": "bolometer"
       }
     },
@@ -896,6 +909,8 @@
       "group": "Infrared",
       "base": "ideal_space",
       "settings": {
+        "outerPupilRatio": 0.94,
+        "spiderVanes": [{"angleDeg": 90, "widthFrac": 0.01, "halfChord": true}, {"angleDeg": 210, "widthFrac": 0.01, "halfChord": true}, {"angleDeg": 330, "widthFrac": 0.01, "halfChord": true}],
         "detectorType": "bolometer"
       }
     },
@@ -905,6 +920,7 @@
       "group": "Space optical",
       "base": "ideal_space",
       "settings": {
+        "apertureShape": "gaia_rectangular",
         "apertureDiameterM": 1.45,
         "pixelSizeUm": 10,
         "detectorType": "ccd"
@@ -912,6 +928,12 @@
     }
   },
   "bandSettings": {
+    "spitzer.irac.i2": {"darkCurrentEPerSec": 0.28},
+    "spitzer.irac.i3": {"darkCurrentEPerSec": 1},
+    "spitzer.irac.i4": {"darkCurrentEPerSec": 3.8},
+    "herschel.spire.psw": {"psfFwhmArcsec": 17.9},
+    "herschel.spire.pmw": {"psfFwhmArcsec": 24.2},
+    "herschel.spire.plw": {"psfFwhmArcsec": 35.4},
     "decam.g": {
       "zeroPoint": 26.572516,
       "skyMagArcsec2": 21.924756

@@ -37,3 +37,18 @@ it('includes the OTA pad edge and the smaller WFC3 infrared stop', () => {
   expect(amp('hst_acs', .99, 0)).toBe(1);
   expect(amp('hst_wfc3_ir', .99, 0)).toBe(0);
 });
+
+it('keeps the scanning aperture rectangular and projects the Spitzer baffle', () => {
+  const gaia = cameras.gaia_astro_photometer;
+  expect(evaluatePupilSample(gaia, .70, .22, .001).amp).toBe(1);
+  expect(evaluatePupilSample(gaia, .22, .70, .001).amp).toBe(0);
+  for (const cam of [cameras.spitzer_irac, cameras.spitzer_mips24]) {
+    expect(cam.centralObstructionRatio).toBe(.3765);
+    expect(cam.spiderVanes.filter(v => v.halfChord)).toHaveLength(3);
+  }
+});
+
+it('charges six reads for the 2MASS atlas and five for the KiDS r sequence', () => {
+  expect(cameras.twomass_camera).toMatchObject({ stackCount: 6, exposureTimeSec: 1.3 });
+  expect(cameras.vst_omegacam).toMatchObject({ stackCount: 5, exposureTimeSec: 360 });
+});
