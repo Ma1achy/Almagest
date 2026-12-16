@@ -441,13 +441,15 @@ describe('gas-backed catalogue', () => {
     expect(generateProceduralSplats({ ...params, gasFraction: 0 }).dustColumnBudget).toBe(0);
   });
 
+  // External discs now use the HI/CO dispersion ratio for molecular
+  // packet heights. Only the Milky Way has the measured CO ring.
   // New active-field witnesses coexist with the pre-G2 ABI controls.
   // ISM P1 moved packets: loose parcels take their shape and orientation
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   it.each([
-    ['spiral', 'd82860481c4824ffa425b4cff3c8151437486fd0daaba77cf2d455cb2a64aec4'],
-    ['barred', '7cceaac622f1b119aa282d7998d9653e160b7061c1a864aaec60b4ab81502fa7'],
+    ['spiral', '274f2d1dfa0bbf6bcca25cba929a1acf4976432f7ae553c13803d825687f31e2'],
+    ['barred', 'e1ef2450eb05b181ada7bb29d34e699a44de2db4497700cc9d1aebb5f738515b'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats } = generateProceduralSplats(PRESETS[name]);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);

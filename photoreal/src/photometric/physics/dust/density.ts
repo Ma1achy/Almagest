@@ -18,7 +18,7 @@
 // E[F] = 1, so the residual is unbiased about rho_smooth.
 import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, dustFrame, type DustFieldParams,
   type ShearFn, type TileSampler } from './field';
-import { CLOUD_ROWS, GAS_PARAM_VEC4, GAS_TABLE, type GasMaps } from './gas-maps';
+import { solarRows, CLOUD_ROWS, GAS_PARAM_VEC4, GAS_TABLE, type GasMaps } from './gas-maps';
 
 /** Total log-density variance of the calibrated field at unit strength. */
 export const FIELD_VARIANCE = DUST_OCTAVES.reduce((s, o) => s + o.sigma * o.sigma, 0);
@@ -42,6 +42,19 @@ function row(m: GasMaps, u: number, k: number) {
   const i = Math.min(Math.floor(x), GAS_TABLE - 2), f = x - i;
   const a = 4 * (4 + 2 * i + k), b = 4 * (4 + 2 * (i + 1) + k), q = m.params;
   return [0, 1, 2, 3].map(c => q[a + c]! + f * (q[b + c]! - q[a + c]!));
+}
+
+/** Local plane-parallel approximation inside the solar neighbourhood.
+ * Pack midplane densities, inverse scale heights and vertical origin.
+ * The march applies the cavity once, after blending with the packets. */
+export function solarLayer(gas: Parameters<typeof solarRows>[0]) {
+  const { maps, u, localU } = solarRows(gas);
+  const h = row(maps, u, 0);
+  const v = -h[3]! / (2 * Math.PI);
+  h[3] = maps.params[12]!;
+  const rho = h.map((s, i) => bilinear(maps, maps.map, localU, v, i) /
+    (s * (i === 3 ? 2 : Math.sqrt(2 * Math.PI))));
+  return Float32Array.of(...rho, ...h.map(s => 1 / s), bilinear(maps, maps.aux, localU, v, 0), 1, 0, 0);
 }
 
 /** Per-phase smooth density (tau_V per scene unit), Mach log variances and emission inputs at a point. */
@@ -138,8 +151,11 @@ export function bubble(m: GasMaps, x: number, y: number, z: number) {
   if (!(q[11]! > 0)) return 1;
   const dz = z - q[6]!;
   const d = Math.hypot(Math.hypot(x - q[4]!, y - q[5]!) / q[7]!, dz / (dz > 0 ? q[8]! : q[9]!));
-  const e = 1 + q[10]! / q[7]!;
-  const t = Math.min(1, Math.max(0, (d - 1) / (e - 1)));
+  // The measured wall is the centre of a shell of fixed physical
+  // thickness. Convert the fractional ellipsoid radius to radial offset.
+  if (!d) return 0;
+  const offset = Math.hypot(x - q[4]!, y - q[5]!, dz) * (1 - 1 / d);
+  const t = Math.min(1, Math.max(0, .5 + offset / q[10]!));
   return t * t * (3 - 2 * t);
 }
 

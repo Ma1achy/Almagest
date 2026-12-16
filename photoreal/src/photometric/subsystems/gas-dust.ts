@@ -294,7 +294,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const molecular = phase === 'cloud' || phase === 'H2';
     const u25 = r / t.profiles.r25;
     const velocity = phase === 'cloud' ? clouds[i]!.sigmaV :
-      molecular ? dispersionH2(u25) : dispersionHI(u25);
+      molecular ? dispersionH2(u25, t.profiles) : dispersionHI(u25);
     const mach = Math.sqrt(3) * velocity / (molecular ? .19 : cold ? .8 : 7.2);
     // Values >= 2 tag physical dust in the packed microDetail lane.
     // Keep the resolved front's variance. Diffuse gas averages
@@ -319,7 +319,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Dispersed material samples an association envelope. The
     // surrounding dust spreads at the molecular velocity dispersion
     // up to the cloud lifetime unless confined by a shock.
-    const drift = 1000 * dispersionH2(c.r / t.profiles.r25) * p.lifetime / MYR_PER_KPC_PER_KMS;
+    const drift = 1000 * dispersionH2(c.r / t.profiles.r25, t.profiles) * p.lifetime / MYR_PER_KPC_PER_KMS;
     // A factor of two either side of the pressure radius. Outside
     // fronts, older dispersed associations dominate the covering area.
     const size = p.cloudWidth * c.radius * 2 ** (2 * random(seed, i, 13) - 1);

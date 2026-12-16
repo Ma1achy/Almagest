@@ -137,7 +137,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const o = 4 * (4 + 2 * row);
     params.set([v.H2.rms / 1000 / k, chill * v.HI.rms / 1000 / k, v.HI.rms / 1000 / k, shift[row]!], o);
     const mach = (s: number, c: number) => Math.sqrt(3) * s / c;
-    params.set([logVariance(mach(dispersionH2(u25), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
+    params.set([logVariance(mach(dispersionH2(u25, g), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
       logVariance(mach(dispersionHI(u25), SOUND.HIwarm)), logVariance(1)], o + 4);
   }
   return { rows, params, clouds: packClouds(clouds), rMin: rMinKpc / k, lnSpan };
@@ -151,6 +151,24 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
 export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, nR = GAS_MAP_R, nPhi = GAS_MAP_PHI,
   named = true): GasMaps {
   const { rows, ...header } = prepareGasMaps(gas, ctx, nR, nPhi, named);
+  return rasterRows(gas, ctx, rows, header, nPhi);
+}
+
+// Retain the original radial coordinates in the height table even for
+// a small window. Only the two bracketing rings are needed at the Sun.
+export function solarRows(gas: AnalyticDiscGas) {
+  const { rows, ...header } = prepareGasMaps(gas, gas.frame, GAS_MAP_R, GAS_MAP_PHI, false);
+  const q = header.params;
+  const u = Math.log(q[4]! / q[0]!) / q[1]!;
+  const i = Math.max(0, Math.min(GAS_MAP_R - 2, Math.floor(u * GAS_MAP_R - .5)));
+  q[2] = 2;
+  return { maps: rasterRows(gas, gas.frame, rows.slice(i, i + 2), header, GAS_MAP_PHI),
+    u, localU: (u * GAS_MAP_R - i) / 2 };
+}
+
+function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
+  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number): GasMaps {
+  const nR = rows.length;
   const t = gas.tables, g = t.profiles;
   const patterns = armPatterns(ctx);
   const map = new Float32Array(4 * nR * nPhi);

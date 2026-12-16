@@ -113,6 +113,7 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
   // same field gives 1.02 unblurred, dominated by resolved stars this
   // view still lacks, and 1.21-1.35 once a 4 px blur removes them.
   // Vertical columns give dy < dx; the lower bound is unchanged.
+  console.log({ratio,extinction,contrast:centre/band});
   expect(ratio).toBeGreaterThanOrEqual(0.95);
   expect(ratio).toBeLessThanOrEqual(1.3);
   // At this 68 degree field the two strips span ±5.4 and ±1.1

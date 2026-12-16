@@ -7,8 +7,10 @@ import type { GasProfiles } from './profiles';
 // dispersions, bounded by the outer HI floor.
 export const dispersionHI = (u: number) =>
   Math.max(p.sigmaMin, Math.min(p.sigmaMax, p.sigmaMax * (p.sigma25 / p.sigmaMax) ** u));
-export const dispersionH2 = (u: number) =>
-  p.h2Mode === 'marasco' ? p.mwSigma : dispersionHI(u) / p.dispersionRatio;
+// Marasco's measured CO layer applies to the Milky Way ring model.
+// External discs follow the HI/CO dispersion ratio (Mogotsi+2016).
+export const dispersionH2 = (u: number, g: GasProfiles) =>
+  g.ring && p.h2Mode === 'marasco' ? p.mwSigma : dispersionHI(u) / p.dispersionRatio;
 
 const n = 256, gravity = 4 * Math.PI * G * 1000; // pc, km/s
 function scratch() {
@@ -103,7 +105,7 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
     };
     // For sech²(z/z0), E|z| = z0 ln 2, including the emitted thin disc.
     return layer(g.sigmaHI(r), g.sigmaH2(r), model.stars.surfaceDensity(r) / 1e6,
-      hStarPc / Math.LN2, model.sample('nuZSph', r) / 1000, dispersionHI(u), dispersionH2(u), buf, radial);
+      hStarPc / Math.LN2, model.sample('nuZSph', r) / 1000, dispersionHI(u), dispersionH2(u, g), buf, radial);
   });
   return { start, step, rows, hStarPc };
 }

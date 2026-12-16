@@ -168,9 +168,29 @@ struct DvCloudHits {
   n: u32,
 }
 
+// Difference of resolved log variances at two footprints. The
+// per-octave transfer falls toward zero as the mip reaches Nyquist.
+fn dv_log_variance(p: vec3f, fine: f32, coarse: f32) -> f32 {
+  let scale = u_dust_field.scale;
+  let frame = dust_frame(p);
+  var variance = 0.0;
+  var frequency = 1.0 / scale.x;
+  for (var k = 0u; k < 12u; k++) {
+    let band = DUST_BAND[k];
+    let rate = frequency * max(frame.w, scale.w * band.x);
+    if (fine * rate >= 0.5) { break; }
+    let sigma = band.z * u_dust_field.shape.x;
+    let gain = 1.0 - smoothstep(vec2f(0.0), vec2f(0.25), vec2f(fine, coarse) * rate);
+    variance += sigma * sigma * (gain.x * gain.x - gain.y * gain.y);
+    frequency *= scale.y * band.y;
+  }
+  return variance;
+}
+
 fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f32, fp_per_t: f32) -> DvCloudHits {
   var h: DvCloudHits;
   h.n = 0u;
+  if (obs.flux_cfg.w == 0.0) { return h; }
   let nc = min(u32(clip.cfg.w), DV_CLOUDS);
   for (var i = 0u; i < nc; i++) {
     let c = clip.clouds[4u * i];
@@ -188,8 +208,16 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
     let fp = max(ts, 0.0) * fp_per_t;
     // Half the field's log contrast: a cloud is one realisation, and its
     // measured column is a 2 deg median, not the mean of a lognormal tail.
-    let ratio = clamp(dust_field(p, max(fp, 0.02 * s_big)) / max(dust_field(p, 2.0 * s_big), 1e-3), 0.0, 8.0);
-    let detail = mix(1.0, ratio, 0.5);
+    // Large angular envelopes already have structure measured on
+    // two-degree scales from the Sun. Add finer fluctuations only.
+    let fine = max(fp, 0.02 * s_big);
+    let beam = tan(radians(2.0)) * distance(c.xyz, clip.cav[0].xyz);
+    let coarse = max(fine, min(2.0 * s_big, beam));
+    let ratio = clamp(dust_field(p, fine) / max(dust_field(p, coarse), 1e-3), 0.0, 8.0);
+    // A lognormal field of log-variance s² has median exp(-s²/2).
+    // The measured column is already a median. Use a half-amplitude
+    // log residual and remove the median bias of resolved octaves.
+    let detail = sqrt(ratio) * exp(0.25 * dv_log_variance(p, fine, coarse));
     let col = c.w * d_len * exp(-0.5 * q) / sqrt(vv) * detail;
     // Insertion by depth.
     var j = h.n;
@@ -248,7 +276,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     t0 = max(t0, obs.reserved0.z - shift);
     let k_ext = obs.k_ext_flags.xyz;
     let ray = dir / d_len;
-    let k_max = max(k_ext.x, max(k_ext.y, k_ext.z));
+    // The column is independent of the observing filters. Only radiance
+    // can terminate once the background has become invisible.
+    let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
+    let k_max = select(max(k_ext.x, max(k_ext.y, k_ext.z)), 0.0, column);
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     let dz = abs(dir.z) / d_len;
     var e_max = 0.0;
@@ -300,7 +331,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         // Jump to the exit of an empty brick.
         let bu = dv_uvw(l, p) * vec3<f32>(f32(DV_BRICKS_XY), f32(DV_BRICKS_XY), f32(DV_BRICKS_Z));
         let bc = clamp(vec3<i32>(floor(bu)), vec3<i32>(0), vec3<i32>(i32(DV_BRICKS_XY) - 1, i32(DV_BRICKS_XY) - 1, i32(DV_BRICKS_Z) - 1));
-        if (occupancy[dv_brick_index(l, bc)] == 0u) {
+        // Near the Sun individual atomic packets undersample the wall.
+        // Use the continuous phase mixture within one cavity radius in
+        // the disc, fading back to packets by two. Empty packet bricks
+        // here still contain diffuse gas.
+        let local = clip.solar[2].y > 0.0 && (obs.flux_cfg.w > 0.0 || obs.counts_pad.z == 2u);
+        let radius = clip.cav[0].w;
+        let nearby = local && distance(p.xy, clip.cav[0].xy) < 2.0 * radius + vox;
+        if (!nearby && occupancy[dv_brick_index(l, bc)] == 0u) {
           let bsize = dv_vox(l) * f32(DV_BRICK);
           let blo = clip.lv[l].xyz + vec3<f32>(bc) * bsize;
           let bound = select(blo, blo + bsize, dir > vec3<f32>(0.0));
@@ -328,7 +366,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           s = mix(s, select(vec4<f32>(0.0), dv_level(l + 1u, ps), up), ls.y);
           sm = mix(sm, select(vec4<f32>(0.0), dv_moment(l + 1u, ps), up), ls.y);
         }
-        let occupied = s.x > 0.0 || any(s.yzw > vec3<f32>(0.0));
+        var blend = 0.0;
+        var diffuse = 0.0;
+        if (nearby) {
+          blend = 1.0 - smoothstep(radius, 2.0 * radius, distance(ps.xy, clip.cav[0].xy));
+          let z = abs(ps.z - clip.solar[2].x) * clip.solar[1];
+          diffuse = dot(clip.solar[0], exp(vec4f(-0.5 * z.xyz * z.xyz, -z.w)));
+        }
+        let occupied = diffuse > 0.0 || s.x > 0.0 || any(s.yzw > vec3<f32>(0.0));
         let lattice = select(1.6, 1.0, occupied) * base_w / d_len;
         let dt = lattice;
         let step_w = dt * d_len;
@@ -338,8 +383,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           // resolved by the spatial tent) keeps an eighth; the accumulated
           // frames, which stratify each step into 16 samples, a thirty-third,
           // so the mean resolves the field along the ray four times finer.
-          let f = dust_field(ps, max(fp, select(0.03, 0.12, u_acc.w >= 1.0) * step_w)) * dv_cavity(ps);
-          let dtau = s.x * f * step_w;
+          let footprint = max(fp, select(0.03, 0.12, u_acc.w >= 1.0) * step_w);
+          let f = dust_field(ps, footprint) * dv_cavity(ps);
+          var density = s.x * f;
+          if (blend > 0.0) {
+            // The local profile already resolves the shell. Retain only
+            // fluctuations below its measured thickness (35 pc), so the
+            // large modes cannot evacuate the reconstructed wall again.
+            let wall = max(footprint, radius * clip.cav[1].w);
+            let detail = f / max(1e-3, dust_field(ps, wall));
+            density = mix(density, diffuse * detail, blend);
+          }
+          let dtau = density * step_w * obs.flux_cfg.w;
           let tr = exp(-k_ext * tau);
           let half_step = exp(-0.5 * k_ext * dtau);
           emis += tr * half_step * dv_phase(s.yzw, sm, ray) * (f * step_w);

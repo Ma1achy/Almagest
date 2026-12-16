@@ -100,8 +100,10 @@ fn gas_bubble(p: vec3f) -> f32 {
   let c = u_gas.bubble0;
   let dz = p.z - c.z;
   let d = length(vec2f(length(p.xy - c.xy) / c.w, dz / select(u_gas.bubble1.y, u_gas.bubble1.x, dz > 0.0)));
-  let e = 1.0 + u_gas.bubble1.z / c.w;
-  return smoothstep(1.0, e, d);
+  if (d == 0.0) { return 0.0; }
+  let offset = distance(p, c.xyz) * (1.0 - 1.0 / d);
+  let half_width = 0.5 * u_gas.bubble1.z;
+  return smoothstep(-half_width, half_width, offset);
 }
 
 struct DustPhases {

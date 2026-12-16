@@ -190,7 +190,10 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   let res = residuals[idx];
   let u_vec = splat_scores(sp) + unpack_u_scores(res.du_flags.xy);
   let debug_mode = select(0u, obs.counts_pad.w, obs.counts_pad.z == 1u);
-  let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
+  // Keep the same occupied bricks and integration steps for linear
+  // extinction controls. Removing dust here changes the quadrature of
+  // neighbouring H II emission even when the line of sight is clear.
+  let enable_dust = (obs.flux_cfg.w > 0.5 || obs.counts_pad.z == 2u) && debug_mode != 3u && debug_mode != 4u;
   let is_ext = (meta_flags(pop_u) & 4u) != 0u;
   let tau_v0 = select(0.0, max(u_vec.z, 0.0), is_ext && enable_dust) * w_lod;
   let emit = dust_emit[2u * idx].xyz;
@@ -202,10 +205,16 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   // assigns sub-voxel packets cloud-in-cell, so a small cloud routes to the
   // finest level that holds it and keeps its true mass; floored, a 5 pc
   // cloud gained (floor / sigma)^2 of mass and spread over 15 deg at 140 pc.
-  let s_raw = max(
+  let intrinsic = max(
     sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
     vec3<f32>(DV_MIN_SCALE),
   );
+  // Convolve the sheet-normal axis before routing, preserving the
+  // integrated cross-section of the intrinsic packet below.
+  var s_raw = intrinsic;
+  if (arch == ARCHETYPE_FRACTAL_DUST && clip.solar[2].z > 0.0) {
+    s_raw.z = length(vec2f(intrinsic.z, clip.solar[2].z));
+  }
   let rq = dv_quat(sp.quat + res.dquat);
   let s_max = max(s_raw.x, max(s_raw.y, s_raw.z));
   let n_lv = u32(clip.cfg.x);
@@ -221,11 +230,11 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   }
   if (l > level.x) { return false; }
   (*p).chan = select(8u, 0u, l == level.x);
-  let s_min = min(s_raw.x, min(s_raw.y, s_raw.z));
+  let s_min = min(intrinsic.x, min(intrinsic.y, intrinsic.z));
   (*p).pos = pos;
   (*p).s_raw = s_raw;
   (*p).rq = rq;
-  (*p).mass = 6.283185307 * tau_v0 * (s_raw.x * s_raw.y * s_raw.z) / s_min;
+  (*p).mass = 6.283185307 * tau_v0 * (intrinsic.x * intrinsic.y * intrinsic.z) / s_min;
   (*p).emit = emit;
   return true;
 }
@@ -243,7 +252,7 @@ fn measure_one(idx: u32) -> f32 {
   var emit = p.emit;
   if (dust_emit[2u * idx].w < 0.5) {
     var sc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
-    if (p.mass > 0.0) {
+    if (p.mass > 0.0 && obs.flux_cfg.w > 0.5) {
       let s_min = min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z));
       // Scattered light integrates to mass * k(lambda) * source over the packet.
       sc = inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min, p.mass * obs.k_ext_flags.xyz);

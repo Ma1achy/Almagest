@@ -576,7 +576,7 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
 // atomic disc try a mixed neutral reservoir instead of extrapolating
 // that gradient into HI. Fall back to the low-metallicity law in
 // dwarfs and outside the optical disc.
-export function discDustRatio(g: GasProfiles, r: number, dust: number) {
+function discDustRatioBudget(g: GasProfiles, r: number, dust: number) {
   const x = oh12(g, r);
   const prior = dustToGas(x, dust);
   // Anchor enriched neutral gas at the local Milky Way dust-to-gas mass
@@ -591,6 +591,23 @@ export function discDustRatio(g: GasProfiles, r: number, dust: number) {
   // molecular inner disc the lower H II-region law: D/G rose outwards.)
   const mix = smoothstep01(7.95, 8.13, x) * (1 - smoothstep01(.82, 1.20, r / g.r25));
   return prior + mix * (neutral - prior);
+}
+
+export function discDustRatio(g: GasProfiles, r: number, dust: number) {
+  const available = discDustRatioBudget(g, r, dust);
+  const sun = MILKY_WAY.r0Kpc;
+  if (!g.ring || r <= sun) return available;
+  // Zhang et al. 2026 §4.3, Fig. 7b (arXiv:2601.02724) measure a
+  // 6.6 ± 0.3 kpc scale length in vertically integrated reddening out
+  // to R=14 kpc. The outer HI maximum is not a second dust ring.
+  // Anchor the dust surface density to the local depletion law, divide
+  // by the actual gas column, and never exceed the metallicity budget.
+  // Beyond the survey continue the depletion factor at its last value.
+  const edge = Math.min(14, r);
+  const gas = (radius: number) => g.sigmaHI(radius) + g.sigmaH2(radius);
+  const column = discDustRatioBudget(g, sun, dust) * gas(sun) * Math.exp((sun - edge) / 6.6);
+  const budget = edge === r ? available : discDustRatioBudget(g, edge, dust);
+  return budget > 0 ? available * Math.min(1, column / (gas(edge) * budget)) : 0;
 }
 
 // Differential rotation shears turbulent structure until the next eddy
@@ -723,7 +740,9 @@ export function bubbleFactor(b: Bubble | null, x: number, y: number, z: number) 
   if (!b) return 1;
   const dz = z - b.centre[2];
   const q = Math.hypot(Math.hypot(x - b.centre[0], y - b.centre[1]) / b.radius, dz / (dz > 0 ? b.north : b.south));
-  return smoothstep01(1, 1 + b.shell / b.radius, q);
+  if (!q) return 0;
+  const offset = Math.hypot(x - b.centre[0], y - b.centre[1], dz) * (1 - 1 / q);
+  return smoothstep01(-b.shell / 2, b.shell / 2, offset);
 }
 
 function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: number, z: number, phase?: Phase) {
@@ -749,6 +768,7 @@ export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: 
 }
 
 export class AnalyticDiscGas implements GasField {
+  solarLayer?: Float32Array;
   referenceDensity = 0;
   // Unattenuated, pre-template ionisation ledger. The emitting regions
   // are sub-resolution tracers, not additional gravitating mass.

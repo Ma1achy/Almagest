@@ -27,5 +27,5 @@ export type SessionLinearTap =
   'tauV' | 'tauVColumn' | 'raster' | typeof STAGE_TAPS.propagation | typeof STAGE_TAPS.telescope | typeof STAGE_TAPS.calibration |
   RasterVariantTap;
 
-/** Raster readbacks with dust off (`emissionNoDust`) or Hα line only (`lineHa`), in nMgy per render pixel. */
-export type RasterVariantTap = 'emissionNoDust' | 'lineHa';
+/** Raster readbacks with dust off (`emissionNoDust`) or Hα line only before and after extinction, in nMgy per render pixel. */
+export type RasterVariantTap = 'emissionNoDust' | 'lineHa' | 'lineHaObserved';

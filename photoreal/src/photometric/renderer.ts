@@ -379,16 +379,17 @@ export interface ParityFixtureInput {
  * The raster stage reads tiled transport before extra scattering and sky composition.
  * `emissionNoDust` is the raster with extinction off. `lineHa` is the
  * continuum-subtracted Hα blend (F658N flux density) before attenuation.
+ * `lineHaObserved` transports the same line through dust at F658N.
  * `tauVColumn` is `tauV` with ray termination off, for column statistics:
  * `tauV` stops accumulating once the clearest channel transmits 1.5e-3
  * (tau_V near 7.7). Each packet's optical depth is still clamped at 18.
  */
-export type LinearSceneStage = LinearTapName | 'tauV' | 'tauVColumn' | 'emissionNoDust' | 'lineHa';
+export type LinearSceneStage = LinearTapName | 'tauV' | 'tauVColumn' | 'emissionNoDust' | 'lineHa' | 'lineHaObserved';
 const isTauStage = (stage: LinearSceneStage) => stage === 'tauV' || stage === 'tauVColumn';
 
 // Taps derived from the raster by obs and LUT changes, not by new passes.
 function linearTapOf(stage: LinearSceneStage): LinearTapName {
-  return isTauStage(stage) || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
+  return isTauStage(stage) || stage === 'emissionNoDust' || stage === 'lineHa' || stage === 'lineHaObserved' ? 'raster' : stage;
 }
 
 export class PhotometricGalaxyRenderer extends RendererOwner {
@@ -1449,7 +1450,7 @@ export class RenderResources {
         resolvedStarFracOf(params, this.currentData.structureCtx);
     // The frozen PyTorch transport twin uses the original FSPS tables.
     // Physical and stellar observations still use the live continuum.
-    const lineOnly = obs.presentMode === 2 && linearStage === 'lineHa';
+    const lineOnly = obs.presentMode === 2 && (linearStage === 'lineHa' || linearStage === 'lineHaObserved');
     const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
       this.cachedLut = lineOnly ? compileHalphaLineLut(obs) : compileBandLut(obs, fixture === 'raw');
@@ -1536,7 +1537,7 @@ export class RenderResources {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
       this.dustVolumeVol = volBytes;
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
-        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, galaxyScale(params), params);
+        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, galaxyScale(params), params, this.currentData.structureCtx.gas);
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
       this.dustVolumeVol = null;
@@ -3111,7 +3112,7 @@ export class RenderResources {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
-    if (!isTauStage(stage) && stage !== 'emissionNoDust' && stage !== 'lineHa' &&
+    if (!isTauStage(stage) && stage !== 'emissionNoDust' && stage !== 'lineHa' && stage !== 'lineHaObserved' &&
         stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);
     }
@@ -3133,6 +3134,10 @@ export class RenderResources {
       viewSurveyMode: stage === 'calibrated' ? obs.viewSurveyMode : 'mode_a',
       displayPsfSigmaPx: 0.0,
       shaderDebugMode: 0,
+      ...(stage === 'lineHaObserved' ? {
+        bandIds: ['hst.acs.f658n', 'hst.acs.f658n', 'hst.acs.f658n'] as [string, string, string],
+        surveyPreset: 'custom_bands' as const,
+      } : {}),
       ...(stage === 'emissionNoDust' || stage === 'lineHa' ? { enableDust: false } : {}),
     };
 

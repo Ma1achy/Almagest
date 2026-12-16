@@ -75,9 +75,15 @@ test('derives the emissionNoDust and lineHa taps from the raster', async ({ page
   await page.evaluate(() => window.__galaxyViewer!.setObs({ enableDust: true }));
   const n = 256 * 256;
   for (let c = 0; c < 3; c++) expect(sum(clear, c * n, c * n + n)).toBeGreaterThan(sum(raster, c * n, c * n + n));
+  // Extinction is monotone only for the direct beam. In-scattering
+  // redistributes light into neighbouring pixels, even in the raw raster.
+  // Keep the full raster repeatability and integrated flux checks above.
+  await page.evaluate(() => window.__galaxyViewer!.setObs({ volumetricScattering: 0, godRayStrength: 0 }));
+  const direct = await read(page, { stage: 'raster', ...size });
   let darker = 0;
-  for (let i = 0; i < raster.length; i++) if (clear[i]! < raster[i]! * (1 - 1e-3) - 1e-9) darker++;
-  expect(darker / raster.length).toBeLessThan(1e-3);
+  for (let i = 0; i < direct.length; i++) if (clear[i]! < direct[i]! * (1 - 1e-3) - 1e-9) darker++;
+  console.log('direct beam darkened samples', darker, direct.length);
+  expect(darker / direct.length).toBeLessThan(1e-3);
   // The line tap is the same in every channel and carries a few per cent
   // of the r-band light, mostly from H II regions.
   expect(sum(line, 0, n)).toBeGreaterThan(0);

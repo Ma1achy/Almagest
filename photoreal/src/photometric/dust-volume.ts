@@ -7,6 +7,8 @@
  */
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { DUST_TILE, defaultDustFieldParams, dustFieldUniform } from './physics/dust/field';
+import { MYR_PER_KPC_PER_KMS } from './physics/units';
+import type { AnalyticDiscGas } from './physics/gas/gas-field';
 import { params as gasPriors } from './physics/data/params';
 import { columnSigma, fieldStretch } from './physics/gas/turbulence';
 import { localCavity, localClouds } from './subsystems/local-ism';
@@ -94,7 +96,7 @@ export class DustVolume {
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
-  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS);
+  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS + 12);
   enabled = false;
   // Deposit cache: the levels are rebuilt only when an input changes (the
   // clipmap placement, the volumetric and observation uniforms the deposit
@@ -407,7 +409,7 @@ export class DustVolume {
    * from frame to frame while the camera moves within a voxel pair.
    */
   writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, kpcPerUnit = 1,
-    ism: { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number } = {}): void {
+    ism: { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number } = {}, gas?: AnalyticDiscGas | null): void {
     const fp = defaultDustFieldParams(kpcPerUnit, camera.winding);
     // Shear comes from the raster's table, which already carries the winding.
     // The ISM parameters act on the field as they did on the packets
@@ -418,7 +420,16 @@ export class DustVolume {
     // rotate the far disc by many radians per percent.)
     const b = ism.drivingB ?? gasPriors.drivingB;
     const ma = ism.alfvenMach ?? gasPriors.alfvenMach;
-    fp.shear = Math.abs(fp.shear);
+    // The packet envelopes already carry vertical structure. Reserve
+    // part of the shear and flattening for the sub-packet cascade.
+    // External discs mix over a cloud lifetime. Inside the measured
+    // solar cavity the phase mixture is reconstructed separately.
+    const external = gas && !gas.tables.profiles.ring;
+    fp.vertical = .6;
+    // Calibrate the unresolved log-density contrast jointly with
+    // sheet-normal mixing, which smooths the packet-scale gradients.
+    if (external) fp.strength *= 1.4;
+    fp.shear = .65;
     fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
     fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
     if (!this.tileReady) fp.strength = 0;
@@ -504,6 +515,10 @@ export class DustVolume {
       axes.forEach((a, k) => u.set(a.map(v => v / c.scale[k]!), o + 4 + 4 * k));
     });
     u[27] = clouds.length;
+    if (gas?.solarLayer) u.set(gas.solarLayer, 36 + 16 * DV_CLOUDS);
+    // Unresolved cloud dispersal normal to the sheet. One cold-gas
+    // crossing distance over the cloud lifetime, in scene units.
+    if (external) u[u.length - 2] = gasPriors.sigmaCold * gasPriors.lifetime / (MYR_PER_KPC_PER_KMS * kpcPerUnit);
     this.enabled = u[25] === 1;
     queue.writeBuffer(this.clipBuf!, 0, u);
   }

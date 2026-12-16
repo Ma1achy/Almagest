@@ -1,4 +1,5 @@
 import { columnArea } from '../physics/dust-budget';
+import { solarLayer } from '../physics/dust/density';
 import { emitGasFieldDust } from './gas-dust';
 import { params as priors } from '../physics/data/params';
 export { columnArea } from '../physics/dust-budget';
@@ -820,6 +821,7 @@ export function emitFractalDustSubsystem(
   if (ctx.gas) {
     const { nearby, splats, diagnostics } = emitGasFieldDust(ctx.gas, nActive, gActivate);
     ctx.gas.catalogue = diagnostics;
+    if ((ctx.params.localBubble ?? 0) > 0) ctx.gas.solarLayer = solarLayer(ctx.gas);
     // Deposit the UV field on exposed molecular surfaces, including
     // neighbouring parcels. A shell of zero radius has zero power.
     // The compact kernel and its derivative vanish at the search bound.

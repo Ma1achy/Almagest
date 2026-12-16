@@ -97,12 +97,19 @@ function dustStats(tau: ArrayLike<number>) {
   };
 }
 
-// Point sources per deg^2 in G < 14, 14-16 and 16-18 from a 1 deg field:
+// Gaia DR3 reference cone. At the old 1 degree, 384 x 256 sampling,
+// strict 3 x 3 local maxima admitted at most 15750 sources/deg².
+// Include the background ring outside the cone to avoid an edge loss.
+const CONE_DEG = .2, STAR_SIZE = 768, STAR_FOV = .41;
+// Point sources per deg^2 in G < 14, 14-16 and 16-18:
 // local maxima of the linear G image, flux summed over 3 x 3 pixels less
 // the 5 x 5 ring median.
 function starCounts(g: ArrayLike<number>, w: number, h: number, fovDeg: number) {
   const counts: [number, number, number] = [0, 0, 0];
+  const radius = CONE_DEG * Math.PI / 180;
+  const pixels = Math.tan(radius) * h / (2 * Math.tan(fovDeg * Math.PI / 360));
   for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) {
+    if ((x + .5 - w / 2) ** 2 + (y + .5 - h / 2) ** 2 > pixels ** 2) continue;
     const v = g[y * w + x]!;
     let peak = true, sum = 0;
     const ring: number[] = [];
@@ -120,26 +127,33 @@ function starCounts(g: ArrayLike<number>, w: number, h: number, fovDeg: number) 
     else if (mag < 16) counts[1]++;
     else if (mag < 18) counts[2]++;
   }
-  const area = fovDeg * fovDeg * w / h;
+  const area = 2 * Math.PI * (1 - Math.cos(radius)) * (180 / Math.PI) ** 2;
   return counts.map(c => c / area) as [number, number, number];
 }
 
 async function measure(page: Page) {
   const out: Record<string, Record<string, unknown>> = {};
   for (const [l, b] of POINTINGS) {
-    const wide = sunPose(l, b, FOV), narrow = sunPose(l, b, 1);
-    const r = await page.evaluate(async ({wide, narrow, W, H}) => {
+    const wide = sunPose(l, b, FOV), narrow = sunPose(l, b, STAR_FOV);
+    const r = await page.evaluate(async ({wide, narrow, W, H, STAR_SIZE}) => {
       const v = window.__galaxyViewer!;
       v.setCamera(wide);
       for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
       const gaia = await v.renderSceneLinear({width: W, height: H, bandIds: ['gaia.rp', 'gaia.g', 'gaia.bp']});
-      const ha = await v.renderSceneLinear({width: W, height: H, bandIds: ['hst.acs.f658n', 'hst.acs.f625w', 'hst.acs.f555w']});
-      const tau = await v.renderSceneLinear({width: W, height: H, stage: 'tauV'});
+      const ha = await v.renderSceneLinear({width: W, height: H, stage: 'lineHaObserved'});
+      // sky.py samples the nearest GNILC pixel at each ray centre. The
+      // clipmap marches one ray per 2x2 block, a 31 arcmin footprint here.
+      // Use a finer odd grid and retain its central sightline in each cell
+      // (6.26 arcmin at field centre, before bilinear reconstruction).
+      const scale = 5, mid = scale >> 1;
+      const column = await v.renderSceneLinear({width: W * scale, height: H * scale, stage: 'tauVColumn'});
+      const tau = Array.from({length: W * H}, (_, i) =>
+        column[(Math.floor(i / W) * scale + mid) * W * scale + (i % W) * scale + mid]!);
       v.setCamera(narrow);
       for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
-      const stars = await v.renderSceneLinear({width: 384, height: 256, bandIds: ['gaia.g', 'gaia.g', 'gaia.g']});
-      return {gaia, ha, tau, stars: stars.slice(0, 384 * 256)};
-    }, {wide, narrow, W, H});
+      const stars = await v.renderSceneLinear({width: STAR_SIZE, height: STAR_SIZE, bandIds: ['gaia.g', 'gaia.g', 'gaia.g']});
+      return {gaia, ha, tau, stars: stars.slice(0, STAR_SIZE * STAR_SIZE)};
+    }, {wide, narrow, W, H, STAR_SIZE});
     if (process.env.MW_SHEET_DIR) {
       // Display frames and linear planes for the comparison sheets (scratch only).
       const dir = process.env.MW_SHEET_DIR;
@@ -152,11 +166,11 @@ async function measure(page: Page) {
       writeFileSync(`${dir}/tau_${l}_${b}.f32`, Buffer.from(new Float32Array(r.tau.slice(0, W * H)).buffer));
     }
     const rp = box(r.gaia, 0, 5), g = box(r.gaia, 1, 5), bp = box(r.gaia, 2, 5);
-    // H-alpha proxy: F658N less the F625W continuum, both in nMgy (AB), so a
-    // flat f_nu continuum cancels. Relative to (0,0) like the reference.
-    const halpha = Math.max(0, box(r.ha, 0, 5) - box(r.ha, 1, 5));
+    // Finkbeiner measures the attenuated line. Isolate it in the source
+    // LUT before transport so a red stellar continuum cannot mimic H-alpha.
+    const halpha = box(r.ha, 0, 5);
     out[`${l},${b}`] = {g, bOverR: bp / rp, halphaExcess: halpha, ...dustStats(r.tau),
-      counts: starCounts(r.stars, 384, 256, 1)};
+      counts: starCounts(r.stars, STAR_SIZE, STAR_SIZE, STAR_FOV)};
   }
   const g0 = out['0,0']!.g as number, h0 = out['0,0']!.halphaExcess as number;
   for (const s of Object.values(out)) {
