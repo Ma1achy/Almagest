@@ -32,7 +32,7 @@ import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
   SplatComponent,
-  SplatProvenance, Word, metaArchetype, packPopulationBits, packSplatFlags, packHalf2x16AsU32,
+  SplatProvenance, Word, packPopulationBits, packSplatFlags, packHalf2x16AsU32,
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
@@ -46,7 +46,6 @@ import {
   evalSpiralKinematics,
   evalSpiralResponse,
   evalTngStellarPopulation,
-  quatFromTangentAndNormal,
   smoothstep01,
   spiralArmAngleAtR,
   tierBudgets,
@@ -1293,7 +1292,7 @@ export class CameraStarfieldRefiner {
     const nAnchors =
       level >= 3 ? this.queryNearbyAnchors(cx, cy, cz, 0.87 * cellSize, nearby) : 0;
 
-    if (peakDens.totalDens < 0.012 && peakDens.dustDens < 0.020 && nAnchors === 0) {
+    if (peakDens.totalDens < 0.012 && nAnchors === 0) {
       this.insertCache(key53, EMPTY_CELL_F32);
       return { block: EMPTY_CELL_F32, hit: false };
     }
@@ -1314,22 +1313,9 @@ export class CameraStarfieldRefiner {
       nAnchors > 0 ? Math.min(38, Math.max(2, Math.round(nAnchors * (level >= 6 ? 14 : 11) * Math.max(subParsecVolTaper, 0.25)))) : 0;
     const targetStars = fieldTargetStars + anchorTargetStars;
 
-    // H II proplyds, SNRs & blue reflection nebulae at levels 4..9 (tapered at sub-parsec >=8):
-    const cloudVolTaper = level <= 6 ? 1.0 : level <= 9 ? 0.5 : 0.0;
-    const maxDustInCell =
-      !ctx.useDustColumn && level >= 4 && cloudVolTaper > 0 && p.enableFractalDust !== false && p.dust > 1e-3 && peakDens.dustDens > 0.07
-        ? Math.min(4, Math.ceil(peakDens.dustDens * 2.1 * cloudVolTaper))
-        : 0;
-    // Gas-backed HII and reflection are already evaluated from the world
-    // catalogue. Streaming stars must not create a second luminous cloud.
-    const maxHiiInCell =
-      !ctx.gas && level >= 4 && cloudVolTaper > 0 && p.enableHiiNebulae !== false && (peakDens.sfFrac > 0.15 || nAnchors > 0)
-        ? Math.min(4, Math.ceil((peakDens.sfFrac * 2.4 + (nAnchors > 0 ? 1 : 0)) * cloudVolTaper))
-        : 0;
-    const maxReflInCell =
-      !ctx.gas && level >= 4 && level <= 8 && p.dust > 0.05 && peakDens.sfFrac > 0.12 && peakDens.dustDens > 0.10 ? 1 : 0;
-
-    const totalCap = targetStars * 2 + maxDustInCell + maxHiiInCell + maxReflInCell;
+    // A primary and an optional binary. Dust, H II and reflection
+    // belong to the world volume independently of camera refinement.
+    const totalCap = targetStars * 2;
     if (totalCap <= 0) {
       this.insertCache(key53, EMPTY_CELL_F32);
       return { block: EMPTY_CELL_F32, hit: false };
@@ -1602,139 +1588,6 @@ export class CameraStarfieldRefiner {
       }
     }
 
-    // 2. Shear-aligned sub-parsec dark Bok globules & filaments (level >= 4)
-    for (let k = 0; k < maxDustInCell; k++) {
-      const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 20 + level, k, 0);
-      const x = minX + u32ToF01(h0) * cellSize;
-      const y = minY + u32ToF01(h1) * cellSize;
-      const z = Math.min(Math.max(zProbe + (u32ToF01(h2) - 0.5) * cellSize * 0.6, minZ), maxZ);
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
-      if (loc.dustDens < 0.05) continue;
-
-      const u3 = u32ToF01(h3);
-      const sGlob = cellSize * (0.09 + 0.11 * u3);
-      const tang = loc.tangAngle + (u3 - 0.5) * 0.42;
-      const q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
-
-      const s5BokMult = level >= 6 ? 1.95 : 0.62;
-      writer.emit({
-        x,
-        y,
-        z,
-        sx: sGlob * 1.85,
-        sy: sGlob * 0.62,
-        sz: sGlob * 0.48,
-        qx: q[0],
-        qy: q[1],
-        qz: q[2],
-        qw: q[3],
-        lum1e6Lsun: Math.max(levelLumScale * 0.14 * s5BokMult, 1e-10),
-        u0: 0.034,
-        u1: 0.3,
-        tauV0: (0.65 + 0.95 * u3) * s5BokMult * Math.min(p.dust, 1.5),
-        microDetail: 1.45,
-        dustOrNeb: 0.14,
-        clsId: 3,
-        component: SplatComponent.DUST_EMISSION,
-        archetype: SplatArchetype.FRACTAL_DUST,
-        isDustEmission: true,
-        isDustExtinction: true,
-        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-        hierarchyLevel: dispLvl,
-        seedId: (cellHash + 500 + k) >>> 0,
-      });
-    }
-
-    // G2 only: Bok globules take their mass from the catalogue in dust_chord. Adding
-    // a second extinction record here would count it again at every active
-    // octree level and make the foreground column depend on the star budget.
-    // For the same reason the compact H II and reflection nebulae below
-    // refine the emitted light only. Their dust is already in that column.
-
-    // 2. Ultracompact H II pillars/proplyds + ~14% Limb-Brightened Supernova Remnant / WR Shock Shells (`detail = 1.82`)!
-    for (let k = 0; k < maxHiiInCell; k++) {
-      const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 40 + level, k, 0);
-      const x = minX + u32ToF01(h0) * cellSize;
-      const y = minY + u32ToF01(h1) * cellSize;
-      const z = Math.min(Math.max(zProbe + (u32ToF01(h2) - 0.5) * cellSize * 0.55, minZ), maxZ);
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
-      if (loc.sfFrac < 0.12 && nAnchors === 0) continue;
-
-      const u3 = u32ToF01(h3);
-      const isSnrShell = level >= 5 && (h0 & 7) === 0;
-      const sBubble = cellSize * (isSnrShell ? 0.13 + 0.09 * u3 : 0.085 + 0.095 * u3);
-      const q = quatFromTangentAndNormal(Math.cos(loc.tangAngle), Math.sin(loc.tangAngle), 0);
-
-      const s5PillarMult = level >= 6 ? 3.25 : 0.50;
-      writer.emit({
-        x,
-        y,
-        z,
-        sx: sBubble * (isSnrShell ? 1.05 : 1.22),
-        sy: sBubble * (isSnrShell ? 1.02 : 0.95),
-        sz: sBubble * (isSnrShell ? 0.98 : 0.82),
-        qx: q[0],
-        qy: q[1],
-        qz: q[2],
-        qw: q[3],
-        lum1e6Lsun: Math.max(levelLumScale * (1.35 + 2.5 * u3) * s5PillarMult, 1e-10),
-        u0: isSnrShell ? 6.18 : 6.22 + 0.25 * u3,
-        u1: 0.0,
-        tauV0: ctx.useDustColumn || isSnrShell ? 0 : 0.07 * p.dust,
-        microDetail: isSnrShell ? 1.82 : 1.28,
-        dustOrNeb: 0.98,
-        clsId: 2,
-        component: SplatComponent.CLUMP,
-        archetype: SplatArchetype.HII_NEBULA,
-        isDustExtinction: !ctx.useDustColumn && !isSnrShell && p.dust > 1e-4,
-        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-        hierarchyLevel: dispLvl,
-        seedId: (cellHash + 900 + k) >>> 0,
-      });
-    }
-
-    // 3. Draine (2003) Brushed-Silk Sapphire Reflection Nebulae around intermediate B-stars in dusty arms!
-    for (let k = 0; k < maxReflInCell; k++) {
-      const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 52 + level, k, 0);
-      if (u32ToF01(h3) > 0.55) continue;
-      const x = minX + u32ToF01(h0) * cellSize;
-      const y = minY + u32ToF01(h1) * cellSize;
-      const z = Math.min(Math.max(zProbe + (u32ToF01(h2) - 0.5) * cellSize * 0.45, minZ), maxZ);
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
-      if (loc.dustDens < 0.08 || loc.sfFrac < 0.10) continue;
-
-      const sRefl = cellSize * (0.11 + 0.10 * u32ToF01(h3));
-      const tang = loc.tangAngle + 0.25;
-      const q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
-
-      // Pure blue-scattered B-star continuum (`u0 = 6.95, dustOrNeb = 0.0` => zero pink H-alpha!)
-      writer.emit({
-        x,
-        y,
-        z,
-        sx: sRefl * 1.45,
-        sy: sRefl * 0.85,
-        sz: sRefl * 0.65,
-        qx: q[0],
-        qy: q[1],
-        qz: q[2],
-        qw: q[3],
-        lum1e6Lsun: Math.max(levelLumScale * 1.45 * Math.min(p.dust, 1.2), 1e-10),
-        u0: 6.95,
-        u1: 0.0,
-        tauV0: ctx.useDustColumn ? 0 : 0.04 * p.dust,
-        microDetail: 1.32,
-        dustOrNeb: 0.0,
-        clsId: 1,
-        component: SplatComponent.CLUMP,
-        archetype: SplatArchetype.AGN_OUTFLOW,
-        isDustExtinction: !ctx.useDustColumn && p.dust > 1e-4,
-        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-        hierarchyLevel: dispLvl,
-        seedId: (cellHash + 1200 + k) >>> 0,
-      });
-    }
-
     const block = writer.buf.slice(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS);
     const owners = sourceAnchors?.slice(0, writer.count);
     this.insertCache(key53, block, owners);
@@ -1873,7 +1726,6 @@ export class CameraStarfieldRefiner {
     const basePx256 = camera.baseScale256 * (Math.min(scrW, scrH) / 256);
     const maxEffZoom = focalPx / Math.max(nearClip * 0.35 * basePx256, 1e-6);
 
-    const words = new Uint32Array(outSplats.buffer, outSplats.byteOffset, outSplats.length);
     let written = 0;
     let activeLvls = 0;
     let hits = 0;
@@ -2067,11 +1919,7 @@ export class CameraStarfieldRefiner {
             // SO(3) rotation-invariant & Orbit/Fly-identical 3D Euclidean distance from camera eye!
             const sP = focalPx / Math.max(dEyePrim, nearClip);
             const cellPx = sP * cs;
-            // Passing close to a point cannot outgrow the PSF. Only extended
-            // primitives hand off to finer structure at high magnification.
-            const meta = words[(written + pIdx) * RADIATIVE_SPLAT_3D_FLOATS + Word.meta]!;
-            const point = metaArchetype(meta) === SplatArchetype.POINT_STAR;
-            const wProj = smoothstep01(24, 50, cellPx) * (point ? 1 : 1 - smoothstep01(1550, 2950, cellPx));
+            const wProj = smoothstep01(24, 50, cellPx);
             const wPrim = wRad * wProj * cellFade;
             outWeights[weightStartIdx + written + pIdx] = wPrim;
             if (wPrim > maxWInCell) maxWInCell = wPrim;
