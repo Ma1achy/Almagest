@@ -362,11 +362,12 @@ export class RendererSession {
       setFocalLength(this.camera,this.obs,patch.focalLengthM !== undefined ? patch.focalLengthM*1000 : lens.focal);
     }
     this.markDirty();
-    if (this.lastTelemetry && this.obs.filmDevice && this.obs.filmDevice !== 'telescope' &&
-        !this.filmEditPending && this.renderer.ready) {
-      // Coalesce input and start the new development as soon as a
+    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
+    const lens = patch.focalLengthM !== undefined || patch.apertureDiameterM !== undefined;
+    if (this.lastTelemetry && (film || lens) && !this.instrumentEditPending && this.renderer.ready) {
+      // Coalesce lens and film edits in this turn. Submit as soon as a
       // submission slot is available. The ordinary frame loop may get there first.
-      this.filmEditPending = true;
+      this.instrumentEditPending = true;
       queueMicrotask(async () => {
         try {
           if (this.renderer.isGpuQueueSaturated(true)) await this.renderer.waitForGpuIdle();
@@ -375,13 +376,13 @@ export class RendererSession {
         } catch (error) {
           this.renderer.gpu.fail(error);
         } finally {
-          this.filmEditPending = false;
+          this.instrumentEditPending = false;
         }
       });
     }
   }
 
-  private filmEditPending = false;
+  private instrumentEditPending = false;
 
   applySurveyPreset(pid: SurveyPresetId): void {
     const obs = this.obs;

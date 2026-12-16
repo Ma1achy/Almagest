@@ -67,14 +67,6 @@ struct VolumetricLightSource {
   flux_cone: vec4<f32>, // xyz = F_obs_nmgy / (4 * pi * base256^2); w = cone_weight (>0: AGN bicone)
 }
 
-struct StellarPlane {
-  field_base: vec2i,
-  field_phase: vec2f,
-  field_projection: vec4f,
-  field_residual: vec4f,
-  field_lf: array<vec4f,8>,
-}
-
 // Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
 struct VolumetricUniform {
   cfg0: vec4<f32>,          // x = vol_scatter_str, y = god_ray_str, z = multi_scatter_boost, w = dust_param
@@ -94,8 +86,8 @@ struct VolumetricUniform {
   dust_shear: array<vec4<f32>, 4>, // backtrace angle over one eddy turnover at R = w (k / 15)^2
   dust_octaves: array<vec4f,24>,
   dust_cells: array<vec4i,12>,
-  fields: array<StellarPlane,3>,
-  lf_quartiles: array<vec4f,8>,
+  stellar_moments: vec4f,
+  reserved_stellar: array<vec4f,40>, // preserve the 2256-byte uniform ABI
 }
 
 // 304 bytes (19 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration

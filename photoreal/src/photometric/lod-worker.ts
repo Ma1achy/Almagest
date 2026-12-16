@@ -4,11 +4,19 @@
  * along the camera's 3D velocity vector and transfers raw Float32Array buffers zero-copy (`Transferable`).
  */
 
+import { StellarField, type StellarCones, type StellarPackets } from './scene/stellar-footprint';
 import type { CameraState } from '../rosse-core/camera';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { CameraStarfieldRefiner, type PrefetchedStarfieldCell } from './subsystems/camera-starfield';
 
 export type LodWorkerRequest =
+  | {
+      type: 'stellarCones';
+      modelKey: string;
+      data: StellarPackets;
+      camera: CameraState;
+      reserved: number;
+    }
   | {
       type: 'setContext';
       modelKey: string;
@@ -27,6 +35,7 @@ export interface LodWorkerResponse {
   type: 'prefetchedCells';
   modelKey: string;
   entries: PrefetchedStarfieldCell[];
+  field?: StellarCones;
 }
 
 let trackYoungAnchors = false;
@@ -35,6 +44,13 @@ let workerRefiner = new CameraStarfieldRefiner();
 self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
   const msg = ev.data;
   if (!msg) return;
+
+  if (msg.type === 'stellarCones') {
+    const field = new StellarField().prefetch(msg.data, msg.camera, msg.reserved);
+    const response: LodWorkerResponse = { type: 'prefetchedCells', modelKey: msg.modelKey, entries: [], field };
+    self.postMessage(response, { transfer: field.cones.flatMap(c => [c.records.buffer]) });
+    return;
+  }
 
   if (msg.type === 'setContext') {
     const requested = msg.trackYoungAnchors === true;

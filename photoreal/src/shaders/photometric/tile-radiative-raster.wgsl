@@ -21,6 +21,7 @@
 /*gas*/@group(0) @binding(14) var t_column: texture_3d<f32>;
 @group(0) @binding(13) var s_column: sampler;
 // Planar slices with the spectrum of a projected column (turbulence.ts columnTile).
+@group(0) @binding(19) var t_stellar: texture_2d<u32>;
 @group(0) @binding(18) var t_disc: texture_3d<f32>;
 
 /*endgas*/const CHUNK_SIZE: u32 = 64u;
@@ -78,57 +79,6 @@ fn stellar_weight(offset: f32) -> f32 {
   return max(0.,.5*(erf_approx_f32((offset+.5)*k)-erf_approx_f32((offset-.5)*k)));
 }
 
-// Gather only the cells intersecting the detector response. Descendants
-// never replace a bright parent: their share was present as integrated
-// continuum before they were resolved. Each cell deposits its projected
-// area times the transported surface brightness, not a peak intensity.
-fn plane_response(pixel: vec2f, slot: u32) -> f32 {
-  let m = u_vol.fields[slot].field_projection;
-  let inv = vec4f(m.w,-m.y,-m.z,m.x) / (m.x*m.w-m.y*m.z);
-  let uv = vec2f(dot(inv.xy,pixel),dot(inv.zw,pixel)) + u_vol.fields[slot].field_phase;
-  let radius = 5.5 * obs.low_origin.w + .5;
-  let pad = radius * (abs(inv.xz) + abs(inv.yw));
-  var response = u_vol.fields[slot].field_residual.x;
-  for (var i=0u;i<8u;i++) {
-    let lf = u_vol.fields[slot].field_lf[i];
-    if (lf.x == 0.) { break; }
-    let lo = vec2i(floor((uv-pad)*lf.z));
-    let hi = vec2i(floor((uv+pad)*lf.z));
-    for (var y=lo.y;y<=hi.y;y++) {
-      for (var x=lo.x;x<=hi.x;x++) {
-        let cell = u_vol.fields[slot].field_base * i32(lf.z) + vec2i(x,y);
-        let h = pcg3d_voxel(cell.x,cell.y,i32(i + 8u*slot),obs.counts_pad.y);
-        let jitter = vec2f(u32_to_u01(h.x),u32_to_u01(h.y));
-        let d = (vec2f(f32(x),f32(y))+jitter)*lf.w - u_vol.fields[slot].field_phase;
-        let delta = vec2f(dot(m.xy,d),dot(m.zw,d)) - pixel;
-        if (max(abs(delta.x),abs(delta.y)) < radius) {
-          // Permuting the four LF quartiles within a sibling group
-          // preserves the parent budget even in a very small aperture.
-          let sibling = u32((cell.x & 1) + 2*(cell.y & 1));
-          let key = pcg3d_voxel(cell.x>>1u,cell.y>>1u,i32(i+8u*slot),obs.counts_pad.y);
-          let rank = sibling ^ (key.z >> 30u);
-          let power = u_vol.lf_quartiles[i][rank] * lf.x * lf.y;
-          response += power * stellar_weight(delta.x) * stellar_weight(delta.y);
-        }
-      }
-    }
-  }
-  return response;
-}
-
-fn field_response(pixel: vec2f) -> f32 {
-  var residual = 1.;
-  var points = 0.;
-  for (var slot=0u;slot<3u;slot++) {
-    let w = u_vol.fields[slot].field_residual.y;
-    if (w > 0.) {
-      residual -= w;
-      points += w * plane_response(pixel,slot);
-    }
-  }
-  return max(0.,residual) + points;
-}
-
 fn resolve_population(response: f32, material: u32) -> vec3f {
   let f = vec3u(material >> 12u,material >> 18u,material >> 24u) & vec3u(63u);
   return mix(vec3f(1.),vec3f(response),vec3f(f)/63.);
@@ -177,7 +127,81 @@ fn stellar_field(world: vec3<f32>, level: f32, seed: u32) -> f32 {
   return sum * inverseSqrt(power);
 }
 
-// Tonry & Schneider (1988). Only crowded populations admit an unresolved
+/*gas*/// Partition of unity in the population frame. Each of the eight
+// basis functions integrates to 1/8 by reflection symmetry. Reconstruct
+// smoothly across octant boundaries without a discontinuous dust edge.
+fn leaf_light(k:u32, local:vec3f) -> vec2f {
+  if (sh_kd_seed_idx[k].z >= u32(u_vol.stellar_moments.z)) { return u_vol.stellar_moments.xy; }
+  let t=smoothstep(vec3f(-1),vec3f(1),local);
+  let w=vec4f(1.-t.x,t.x,1.-t.x,t.x)*vec4f(1.-t.y,1.-t.y,t.y,t.y);
+  let p=bitcast<vec4u>(sh_dust_frame[k]);
+  let lo=vec4f(unpack2x16float(p.x),unpack2x16float(p.y));
+  let hi=vec4f(unpack2x16float(p.z),unpack2x16float(p.w));
+  let last = -dot(lo,vec4f(1))-dot(hi.xyz,vec3f(1));
+  let light = u_vol.stellar_moments.x+dot(w,mix(lo,vec4f(hi.xyz,last),t.z));
+  return vec2f(max(0.,light),hi.w);
+}
+// Sum conditional variances, not independent normal samples per
+// macro splat. A faint packet on its own may contain much less than
+// one giant per pixel, even when the projected population is crowded.
+fn stellar_variance(flux:vec3f, count:f32, material:u32) -> vec3f {
+  let f = vec3u(material>>12u,material>>18u,material>>24u)&vec3u(63);
+  let light = flux*(vec3f(f)/63.);
+  return light*light/max(count,1e-30);
+}
+
+// Quadratic B-spline assignment has continuous first derivatives and
+// variance 1/4 cell squared. A two-sigma cell therefore matches the
+// detector core. L2 normalization removes pixel-phase power modulation.
+fn fluid_field(world:vec3f, level:f32, seed:u32) -> f32 {
+  let p = world*exp2(-level);
+  let centre = floor(p+.5);
+  let t = p-centre;
+  let lo = .5*(.5-t)*(.5-t);
+  let hi = .5*(.5+t)*(.5+t);
+  let mid = 1.-lo-hi;
+  let power = lo*lo+hi*hi+mid*mid;
+  let base = vec3i(centre)-1;
+  let key = seed ^ (bitcast<u32>(i32(level))*0x9e3779b9u);
+  // Box-Muller supplies two independent normals. Address aligned
+  // pairs on x so neighbouring footprints reuse each sample even
+  // when the first contributing cell has odd (or negative) index.
+  let x = base.x >> 1u;
+  let wx = select(vec4f(lo.x,mid.x,hi.x,0.),vec4f(0.,lo.x,mid.x,hi.x),(base.x & 1)!=0);
+  let wy = vec3f(lo.y,mid.y,hi.y);
+  let wz = vec3f(lo.z,mid.z,hi.z);
+  var sum = 0.;
+  for (var z=0;z<3;z++) {
+    for (var y=0;y<3;y++) {
+      let a=normal_pair(pcg3d_voxel(x,base.y+y,base.z+z,key));
+      let b=normal_pair(pcg3d_voxel(x+1,base.y+y,base.z+z,key));
+      sum += wz[z]*wy[y]*dot(wx,vec4f(a,b));
+    }
+  }
+  return sum*inverseSqrt(power.x*power.y*power.z);
+}
+
+fn column_fluctuation(world:vec3f, pitch:f32, variance:vec3f, mean:vec3f) -> vec3f {
+  // L2 norm of the separable pixel-integrated Gaussian. Including
+  // the top-hat's 1/12 variance is accurate to 1% for sigma >= .5.
+  let sigma=sqrt(obs.low_origin.w*obs.low_origin.w+1./12.);
+  let sd=sqrt(variance)/(3.5449077*sigma);
+  let relative=sd/max(mean,vec3f(1e-25));
+  let v=log(1.+relative*relative);
+  // Exponentiation narrows the autocovariance by v/(1-exp(-v))
+  // in curvature. Compensate in material space before filtering.
+  let a=max(1e-4,dot(v,vec3f(1./3.)));
+  let width=sqrt(a/(1.-exp(-a)));
+  let level=log2(max(1e-15,pitch*sigma*2.*width));
+  let i=floor(level);
+  let seed=obs.counts_pad.y;
+  let pair=vec2f(fluid_field(world,i,seed),fluid_field(world,i+1.,seed));
+  let z=dot(pair,normalize(vec2f(1.-fract(level),fract(level))));
+  // Moment-matched positive distribution in the transition region.
+  // Its high-count limit is the conditional normal approximation.
+  return mean*(exp(z*sqrt(v)-.5*v)-1.);
+}
+/*endgas*/// Tonry & Schneider (1988). Only crowded populations admit an unresolved
 // Gaussian SBF approximation. In sparse chords the persistent point catalogue
 // supplies discrete stars. Keep the residual continuum at its expectation.
 fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
@@ -418,7 +442,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     let column = a*b*exp(log_column);
     diffuse = mix(1., column, strength);
   }
-  let response = field_response(vec2f(xp-cx,yp-cy));
+  let response = u_vol.stellar_moments.x;
+  var field_variance=vec3f(0);
+  var field_mean=vec3f(0);
 /*endgas*/  let split_stars = present_mode == 1u && debug_mode == 0u;
   var unresolved_rgb = vec3f(0);
   var crowded_rgb = vec3f(0);
@@ -462,6 +488,15 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       // exactly zero flux. Keep the sort and tile entries identical but
       // reject the empty contribution before every pixel whitens the ray.
       let kind = arch_u & 7u;
+      if ((arch_u & (1u<<23u)) != 0u && prim_idx < u32(u_vol.stellar_moments.z)) {
+        let p = vec2u((prim_idx & 127u)*2u,prim_idx>>7u);
+        // A stellar packet never needs dust axes. Reuse those 16 bytes
+        // to keep spill_tiles within the portable 16 KiB workgroup limit.
+        let lo = bitcast<vec4f>(textureLoad(t_stellar,p,0));
+        let hi = bitcast<vec4f>(textureLoad(t_stellar,p+vec2u(1,0),0));
+        sh_dust_frame[tid] = bitcast<vec4f>(vec4u(pack2x16float(lo.xy),pack2x16float(lo.zw),
+                                                  pack2x16float(hi.xy),pack2x16float(hi.zw)));
+      }
       if (obs.screen_cfg.w > 0.0 && all(pl.flux_arch.xyz == vec3f(0.0)) &&
           (kind == ARCHETYPE_POINT_STAR ||
            (kind == ARCHETYPE_DIFFUSE_STELLAR && unpack2x16float(bitcast<u32>(pl.a_row0.w)).x == 0.0))) {
@@ -529,7 +564,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     let pixel_mask = (1u << lid.x) | (1u << (16u + (lid.y >> 2u)));
     if (pixel_alive) {
       for (var k: u32 = 0u; k < batch_len; k = k + 1u) {
-        if (is_full_scene && max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z)) < opaque_thresh) {
+/*gas*/        if (is_full_scene && !column_readback && max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z)) <= opaque_thresh) {/*endgas*//*legacy:        if (is_full_scene && max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z)) < opaque_thresh) {*/
           break;
         }
         // Read ONLY 8-byte `sh_aabb_arch[k]` before touching payload arrays!
@@ -688,7 +723,16 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // The catalogue owns the bright tail. Integrate the faint
                 // population here at its actual chord depth, without a
                 // second point field modulating the entire column.
-                light *= /*gas*/resolve_population(response,seed_k) * /*endgas*/stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
+/*gas*/                let column = exp2(kd_unpacked.x)*chord_len*integral;
+                if (u_vol.stellar_moments.z>0.) {
+                  let flux = trans_rgb*light;
+                  let leaf = leaf_light(k,u_loc);
+                  field_variance += leaf.y*stellar_variance(flux,column*pitch*pitch/sqrt_d_v_norm2,seed_k);
+                  field_mean += flux*(1.-resolve_population(0.,seed_k))*leaf.x;
+                  light *= resolve_population(leaf.x,seed_k);
+                } else {
+                  light *= resolve_population(response,seed_k)*stellar_sample(view,pitch,sqrt_d_v_norm2,column,seed_k);
+                }/*endgas*//*legacy:                light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);*/
               }
               accum_rgb += trans_rgb * light;
             }
@@ -936,7 +980,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let f = vec3u(seed_k >> 12u,seed_k >> 18u,seed_k >> 24u) & vec3u(63u);
                 let continuum = mix(1.,core,.72);
                 let line = .08 + .92*knots*shell;
-                let emission = mix(vec3f(line),vec3f(continuum * response),vec3f(f)/63.);
+                let emission = mix(vec3f(line),vec3f(continuum),vec3f(f)/63.);
                 acc_emit_tint = mix(vec3f(1.),emission,resolved);
               }
 /*endgas*//*legacy:              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
@@ -1102,7 +1146,16 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
           var emit_rgb = select(flux_k * (chord_emit * env_emit), vec3<f32>(0.0), is_scatter_debug);
           if (stellar) {
-            emit_rgb *= /*gas*/resolve_population(response,seed_k) * /*endgas*/stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
+/*gas*/            let column = exp2(kd_unpacked.x)*chord_len*env_emit;
+            if (u_vol.stellar_moments.z>0.) {
+              let flux = trans_rgb*emit_rgb;
+              let leaf = leaf_light(k,u_loc);
+              field_variance += leaf.y*stellar_variance(flux,column*pitch*pitch/sqrt_d_v_norm2,seed_k);
+              field_mean += flux*(1.-resolve_population(0.,seed_k))*leaf.x;
+              emit_rgb *= resolve_population(leaf.x,seed_k);
+            } else {
+              emit_rgb *= resolve_population(response,seed_k)*stellar_sample(view,pitch,sqrt_d_v_norm2,column,seed_k);
+            }/*endgas*//*legacy:            emit_rgb *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);*/
           }
           let tau_v = clamp(kappa_v * chord_tau * env_tau, 0.0, 18.0);
           if (tau_v > 1e-5) {
@@ -1123,7 +1176,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   }
 
   if (inside) {
-    let pix_idx = py * w_u + px;
+/*gas*/    if (u_vol.stellar_moments.z>0. && any(field_mean>vec3f(0))) {
+      let origin=vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+      let world=origin+plane_pitch*((xp-cx)*obs.cam_r0.xyz+(yp-cy)*obs.cam_r1.xyz);
+      accum_rgb=max(vec3f(0),accum_rgb+column_fluctuation(world,plane_pitch,field_variance,field_mean));
+    }
+/*endgas*/    let pix_idx = py * w_u + px;
     if (split_stars) {
       textureStore(continuum, vec2u(px,py), bitcast<vec4u>(vec4f(unresolved_rgb,0)));
     }

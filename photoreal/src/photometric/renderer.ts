@@ -1,4 +1,4 @@
-import { projectedFraction } from './scene/stellar-footprint';
+import { FIELD_CAP, StellarField, projectedFraction } from './scene/stellar-footprint';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
 import { EditCache } from './scene/edit-cache';
@@ -381,6 +381,18 @@ export class PhotometricGalaxyRenderer extends RendererOwner {
   }
 }
 
+// History restores the same fields in export order. A film or lens
+// edit must not invalidate the stellar trees just because the property
+// insertion order changed. Preserve nested data and ordered arrays.
+function orderedFields<T extends object>(params: T) {
+  const keys = Object.keys(params).sort() as (keyof T)[];
+  return Object.fromEntries(keys.map(key => [key, params[key]]));
+}
+
+export function catalogueKey(params: ProceduralGalaxyParams) {
+  return JSON.stringify(orderedFields(params));
+}
+
 export class RenderResources {
   private canvas: HTMLCanvasElement;
   private device: GPUDevice | null = null;
@@ -491,6 +503,7 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
+  private stellarLeaves?: GPUTexture;
   private stellarContinuum?: GPUTexture;
   private fgEmissionBuf: GPUBuffer | null = null;
   private fgTransBuf: GPUBuffer | null = null;
@@ -535,8 +548,10 @@ export class RenderResources {
 
   private readonly hierarchy: FourArySplatHierarchy;
   private readonly starfield: CameraStarfieldRefiner;
+  private readonly stellarField = new StellarField();
   private readonly volCompiler = new VolumetricLightingCompiler();
   readonly prefetch?: Prefetch;
+  private lastFieldPose = '';
   private lastPrefetchTimeMs = -1e9;
   private lodWeightsCpu = new Float32Array(0);
   private dynamicStarsCpu = new Float32Array(0);
@@ -659,13 +674,18 @@ export class RenderResources {
       } catch { this.stopBuilder(); }
     }
     if (lease && !lease.tier && typeof Worker !== 'undefined') {
-      this.prefetch = new Prefetch(msg => this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries), owner.notice);
+      this.prefetch = new Prefetch(msg => {
+        if (msg.field) {
+          if (msg.modelKey === this.lastModelKey) this.stellarField.ingest(msg.field);
+        } else this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries);
+      }, owner.notice);
     }
   }
 
   dispose() {
     this.film?.destroy();
     this.previewFilm?.destroy();
+    this.stellarLeaves?.destroy();
     this.stellarContinuum?.destroy();
     this.prefetch?.stop();
     this.builder?.terminate();
@@ -1066,6 +1086,13 @@ export class RenderResources {
     });
     this.lodWeightsCpu = new Float32Array(new ArrayBuffer(cap * 4));
     this.allocatedSplatSlots = cap;
+    if (USE_GAS_FIELD) {
+      this.stellarLeaves?.destroy();
+      this.stellarLeaves = this.device.createTexture({
+        size: [256, Math.ceil(cap / 128)], format: 'rgba32uint',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+    }
     this.residualsDirtyFromFixture = false;
     this.invalidateBindGroups();
   }
@@ -1302,6 +1329,7 @@ export class RenderResources {
         { binding: 14, resource: this.gasNoise!.createView() },
         { binding: 13, resource: this.gasSampler! },
         { binding: 18, resource: this.gasColumn!.createView() },
+        { binding: 19, resource: this.stellarLeaves!.createView() },
       ] : []),
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
@@ -1501,6 +1529,8 @@ export class RenderResources {
         obs,
         compiledLut.lut,
       );
+      volBytes[400] = fixture ? 1 : this.stellarField.residual;
+      volBytes[402] = fixture ? 0 : this.stellarField.leafCount;
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
@@ -1769,7 +1799,7 @@ export class RenderResources {
     const width = Math.max(64, Math.floor(camera.width)), height = Math.max(64, Math.floor(camera.height));
     const row = Math.ceil(width*4/256)*256;
     const texture = dev.createTexture({size:[width,height], format:'rgba8unorm',
-      usage:GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC});
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC});
     const buffer = dev.createBuffer({size:row*height, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
     const t0 = performance.now();
     let cpuMs = 0;
@@ -1848,7 +1878,7 @@ export class RenderResources {
   private speculativeKey?: string;
   prefetchScenario(params: ProceduralGalaxyParams) {
     if (!this.builder || this.pendingSince || this.prepared || navigator.hardwareConcurrency < 4) return;
-    const key = JSON.stringify(params);
+    const key = catalogueKey(params);
     if (key === this.lastModelKey || this.history.get(key)) return;
     this.speculativeKey = key;
     this.pendingSince = performance.now();
@@ -1864,7 +1894,7 @@ export class RenderResources {
   // to accept edits. Readbacks and explicit renders always run synchronously.
   prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     if (!this.builder || this.lastParamsEpoch === epoch) return params;
-    const key = JSON.stringify(params);
+    const key = catalogueKey(params);
     if (key === this.lastModelKey || this.history.get(key)) {
       if (!this.speculativeKey) this.prepared = undefined;
       // A history hit can submit as soon as the input event finishes,
@@ -1928,7 +1958,7 @@ export class RenderResources {
       return;
     }
 
-    const key = JSON.stringify(params);
+    const key = catalogueKey(params);
     if (key === this.lastModelKey && this.currentData) {
       if (paramsEpoch !== undefined) this.lastParamsEpoch = paramsEpoch;
       return;
@@ -1950,6 +1980,7 @@ export class RenderResources {
     this.catalogue.key = key;
     this.catalogue.data = data;
     this.currentData = data;
+    this.lastFieldPose = '';
     this.lastModelKey = key;
     this.lastParamsEpoch = paramsEpoch ?? -1;
     this.modelRebuilds++;
@@ -1973,7 +2004,7 @@ export class RenderResources {
     if (!this.device) return;
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap;
-    this.ensureSplatBuffers(totalSlots);
+    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP : 0));
 
     // Bound the temporary copy made by writeBuffer for a large catalogue.
     sanitiseSplats(data.splats, data.count, this.owner.notice);
@@ -2273,10 +2304,12 @@ export class RenderResources {
         sfStats.dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS * 4,
       );
     }
+    const fieldStart = baseStarEnd + sfStats.dynamicPrimCount;
+    const fieldCount = this.stellarField.upload(dev,this.stellarLeaves!,this.splatsBuf!,fieldStart,this.lodWeightsCpu,data,effCam,
+      USE_GAS_FIELD && obs.presentMode && !obs.shaderDebugMode ? resolvedStarFracOf(params,data.structureCtx) : -1);
     const tAfterSf = performance.now();
-
-    const activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
-    if (!hierRes.weightsUnchanged || !sfStats.weightsUnchanged) {
+    const activeTotalSlots = fieldStart + fieldCount;
+    if (fieldCount || !hierRes.weightsUnchanged || !sfStats.weightsUnchanged) {
       dev.queue.writeBuffer(
         this.lodWeightsBuf!,
         0,
@@ -2284,6 +2317,16 @@ export class RenderResources {
         0,
         activeTotalSlots * 4,
       );
+    }
+
+    if (USE_GAS_FIELD && this.prefetch?.available && !film && obs.focalLengthM &&
+        projectedFraction(effCam) === 1 && this.stellarField.pointing !== this.lastFieldPose) {
+      this.lastFieldPose = this.stellarField.pointing;
+      this.prefetch.post({
+        type: 'stellarCones', modelKey: this.lastModelKey, camera: effCam,
+        data: {splats:data.splats, count:data.count, structureCtx:{params:data.structureCtx.params}},
+        reserved: resolvedStarFracOf(params, data.structureCtx),
+      });
     }
 
     // Warm cells at the next optical octave or along the flight path.
@@ -2409,13 +2452,18 @@ export class RenderResources {
       // The spectral basis uses the device. Framing and shutter are
       // already applied to effCam and exposureTimeSec above. Remaining
       // film controls only enter FilmPass, which still runs every frame.
-      const sceneKey = JSON.stringify([this.modelRebuilds,params,effCam,obs,showCritCaustics],
+      const sceneKey = JSON.stringify([this.modelRebuilds,orderedFields(effCam),orderedFields(obs),showCritCaustics],
         (key,value) => key.startsWith('film') && key !== 'filmDevice' ? undefined : value);
       if (previousFilmScene !== sceneKey || !hierRes.weightsUnchanged || !sfStats.weightsUnchanged ||
           tasks.length || sfStats.splatsChanged || points || collectDebug || reference) {
         tsMask = filmSceneGraph.execute(enc,ctx);
       }
-      if (!points && !collectDebug && !reference && !this.previewFormat) this.filmSceneKey = sceneKey;
+      // A full film snapshot still computes the same incident photons.
+      // Reuse them on the next chemistry edit. Reference draws always
+      // recompute, and a changing catalogue invalidates reuse above.
+      if (!points && !collectDebug && !this.previewFormat && !(reference && obs.focalLengthM)) {
+        this.filmSceneKey = sceneKey;
+      }
       const format = this.previewFormat ?? this.format;
       if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== format) {
         this.film?.destroy();
@@ -2490,7 +2538,7 @@ export class RenderResources {
       sfStats,
       cpuStages,
       tsMask,
-      activeSplatCount: macroActive + this.currentBaseStarCount + sfStats.dynamicPrimCount,
+      activeSplatCount: macroActive + this.currentBaseStarCount + sfStats.dynamicPrimCount + fieldCount,
     };
   }
 
@@ -3147,7 +3195,9 @@ export class RenderResources {
           sfStats.dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS * 4,
         );
       }
-      activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
+      const fieldStart = baseStarEnd + sfStats.dynamicPrimCount;
+      activeTotalSlots = fieldStart + this.stellarField.upload(this.device,this.stellarLeaves!,this.splatsBuf!,fieldStart,
+        this.lodWeightsCpu,data,camLocal,USE_GAS_FIELD ? resolvedStarFracOf(params,data.structureCtx) : -1);
       this.device.queue.writeBuffer(
         this.lodWeightsBuf!,
         0,

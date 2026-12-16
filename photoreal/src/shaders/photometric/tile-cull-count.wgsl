@@ -46,7 +46,7 @@ fn find_interval(val: f32, offset: u32, count: u32) -> vec3<f32> {
 fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool) -> vec3<f32> {
   // The writer reserves -22 for zero. Dwarfs can be fainter than
   // the diffuse cutoff even when their apparent flux is significant.
-  if (log_amp <= -22.0) {
+  if (log_amp == -22.0) {
     return vec3<f32>(0.0);
   }
   let amp = softplus_f32(log_amp);
@@ -222,7 +222,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var mu_v = vec3<f32>(dot(r0, p_rel), dot(r1, p_rel), dot(r2, p_rel));
   if (obs.reserved0.y > 1e5 * max(obs.screen_cfg.z-mu_v.z,obs.reserved0.z)) {
     let v = p_rel-pos;
-    let tail = (pos-(p_rel-v)) + (-pan-v) - obs.low_origin.xyz;
+    let subpixel = select(vec3f(0),sp.quat.xyz,is_star_like && sp.quat.w==2.);
+    let tail = (pos-(p_rel-v)) + (-pan-v) - obs.low_origin.xyz + subpixel;
     mu_v.x = precise_axis(p_rel,tail,r0,obs.low_right.xyz);
     mu_v.y = precise_axis(p_rel,tail,r1,obs.low_down.xyz);
   }
