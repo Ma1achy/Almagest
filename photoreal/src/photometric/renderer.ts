@@ -15,7 +15,7 @@ import { size as gasSize, columnMips, columnTile } from './physics/gas/turbulenc
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { STAR_FIELD_HEADER, starFieldHeader, starPsfSigma } from './scene/star-counts';
 import { CATALOGUE_V, EXTINCTION_A0, EXTINCTION_H } from './scene/solar-neighbourhood';
-import { SUN_POSITION } from './milky-way';
+import { BAADE_WINDOW, SUN_POSITION } from './milky-way';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
@@ -59,6 +59,7 @@ import volumetricGodraysWgsl from '../shaders/photometric/volumetric-godrays.wgs
 import defaultsRaw from './procedural_defaults.json';
 import {
   cameraFocalPx,
+  cameraViewKey,
   cameraFrame,
   cameraRotationMatrix,
   projectPoint3DToScreen,
@@ -141,8 +142,8 @@ const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
 const SPLAT_LIGHT_CACHE_BYTES = 64; // 4 x vec4<f32> per splat
 // Four pairs per supplementary layer leave the primary graph's slots intact.
 const FILTER_SLOTS = [20, 24];
-const TIMESTAMP_QUERY_COUNT = 58;
-const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 464 B <= 512 B stride
+const TIMESTAMP_QUERY_COUNT = 62;
+const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 496 B <= 512 B stride
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
 
@@ -168,6 +169,8 @@ export interface GpuSubpassTimingsMs {
   filterRasterMs: number;
   filterSceneMs: number;
   filterTelescopeMs: number;
+  projectStarsMs?: number;
+  budgetStarsMs?: number;
   fieldTilesMs?: number;
   sceneMs: number;
   telescopeMs: number;
@@ -273,7 +276,8 @@ export function decodeGpuTimestamps(
   const end = (slot: number) =>
     activeMask & (1 << slot) ? (u64[baseWordOffset + 2 * slot + 1] ?? 0n) : 0n;
   const fieldTilesMs = durMs(28);
-  const sceneMs = durMs(19, end(28) || beforeScene);
+  const projectStarsMs = durMs(29), budgetStarsMs = durMs(30);
+  const sceneMs = durMs(19, end(30) || end(28) || beforeScene);
   const composeSkyMs = durMs(16, end(18) || end(13) || end(19) || beforeScene);
   let filterRasterMs = 0;
   let filterSceneMs = 0;
@@ -289,7 +293,7 @@ export function decodeGpuTimestamps(
   const rasterMs = rasterTilesMs + filterRasterMs;
   const volumetricsMs = extSplatMs + extResolveMs + precomputeLightMs + godRayMarchMs + godRayBilateralMs;
   const composeMs =
-    fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs;
+    projectStarsMs + budgetStarsMs + fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs;
   const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
 
   return {
@@ -313,7 +317,7 @@ export function decodeGpuTimestamps(
       filterRasterMs,
       filterSceneMs,
       filterTelescopeMs,
-      fieldTilesMs,
+      projectStarsMs, budgetStarsMs, fieldTilesMs,
       sceneMs,
       telescopeMs,
       godRayMarchMs,
@@ -325,6 +329,7 @@ export function decodeGpuTimestamps(
 }
 
 export interface FrameTelemetry {
+  refiningDust?: boolean;
   backend: 'webgpu' | 'canvas2d-fallback';
   baseSplatCount: number;
   activeSplatCount: number;
@@ -396,6 +401,9 @@ export class RenderResources {
   private tsRingBusy: boolean[] = [];
   private tsRingIndex = 0;
   lastGpuPassTimings: GpuPassTimingsMs | null = null;
+  // Snapshot this promise at submit time. The next RAF may publish its
+  // own (often detector-only) timings before the caller reads the result.
+  submittedTimings?: Promise<GpuPassTimingsMs | undefined>;
 
   // Compute & presentation pipelines
   private lodPipe: GPUComputePipeline | null = null;
@@ -497,7 +505,7 @@ export class RenderResources {
   /** Resolved stars of the diffuse population, per pixel (star-population.wgsl). */
   private starFieldBuf: GPUBuffer | null = null;
   private starFieldKey = '';
-  private catalogueImage?: GPUTexture;
+  private dustResponse?: GPUTexture;
   private starPayments?: GPUTexture;
   private projectedStars?: GPUTexture;
   private projectStarsPipe!: GPUComputePipeline;
@@ -712,7 +720,7 @@ export class RenderResources {
     this.stellarContinuum?.destroy();
     this.starImage?.destroy();
     this.projectedStars?.destroy();
-    this.catalogueImage?.destroy();
+    this.dustResponse?.destroy();
     this.starPayments?.destroy();
     this.starFieldBuf?.destroy();
     this.prefetch?.stop();
@@ -1158,8 +1166,8 @@ export class RenderResources {
           size: [8 * Math.ceil(width / 8), 9 * Math.ceil(height / 8)], format: 'rgba32uint',
           usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
         });
-        this.catalogueImage?.destroy();
-        this.catalogueImage = this.device.createTexture({
+        this.dustResponse?.destroy();
+        this.dustResponse = this.device.createTexture({
           size: [width, height], format: 'rgba32uint',
           usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
         });
@@ -1280,6 +1288,7 @@ export class RenderResources {
         { binding: 5, resource: { buffer: this.projPrimsBuf! } },
         { binding: 6, resource: { buffer: this.tileBoundsBuf! } },
         { binding: 7, resource: { buffer: this.tileCountsBuf! } },
+        { binding: 8, resource: { buffer: this.starFieldBuf! } },
       ],
     });
 
@@ -1368,7 +1377,7 @@ export class RenderResources {
       { binding: 17, resource: continuum },
       { binding: 20, resource: { buffer: this.starFieldBuf! } },
       { binding: 21, resource: this.starImage!.createView() },
-      { binding: 22, resource: this.catalogueImage!.createView() },
+      { binding: 22, resource: this.dustResponse!.createView() },
       ...sortEntries,
       { binding: 1, resource: { buffer: this.projPrimsBuf! } },
       { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
@@ -1450,6 +1459,7 @@ export class RenderResources {
     ];
 
     const outputEntries = skyEntries.filter(({ binding }) => [0, 1, 12, 14, 15].includes(binding));
+    outputEntries.push({binding: 24, resource: this.dustResponse!.createView()});
     this.opticsBg = dev.createBindGroup({
       layout: this.opticsPipe.getBindGroupLayout(0),
       entries: [...outputEntries, ...this.displayLuts[this.gamut]],
@@ -1469,7 +1479,6 @@ export class RenderResources {
     this.projectStarsBg = dev.createBindGroup({
       layout: this.projectStarsPipe.getBindGroupLayout(0),
       entries: [...skyEntries.filter(({binding}) => [0,20,21].includes(binding)),
-        {binding: 24, resource: this.catalogueImage!.createView()},
         {binding: 25, resource: this.projectedStars!.createView()}],
     });
     skyEntries.push({binding: 26, resource: this.projectedStars!.createView()});
@@ -1552,10 +1561,15 @@ export class RenderResources {
     const starsOn = params.enablePopulationStars !== false;
     const starPsf = starPsfSigma(this.telescope?.coreSigmaPx ?? 0);
     const catalogueOn = !!params.solarNeighbourhood && params.enableCameraStars !== false;
-    const starKey = `${scale}:${starsOn}:${starPsf}:${catalogueOn}`;
+    const starKey = `${scale}:${starsOn}:${starPsf}:${catalogueOn}:${!!params.solarNeighbourhood}`;
     if (this.starFieldBuf && this.starFieldKey !== starKey) {
-      this.device.queue.writeBuffer(this.starFieldBuf, 0, starFieldHeader(starsOn, scale * 1000, starPsf,
-        catalogueOn ? { sun: SUN_POSITION, limitV: CATALOGUE_V, a0: EXTINCTION_A0, heightKpc: EXTINCTION_H } : undefined));
+      const header = starFieldHeader(starsOn, scale * 1000, starPsf,
+        catalogueOn ? { sun: SUN_POSITION, limitV: CATALOGUE_V, a0: EXTINCTION_A0, heightKpc: EXTINCTION_H } : undefined);
+      if (params.solarNeighbourhood) {
+        header.set(SUN_POSITION, 84);
+        header.set([BAADE_WINDOW.radius, ...BAADE_WINDOW.axis, BAADE_WINDOW.densityRatio], 91);
+      }
+      this.device.queue.writeBuffer(this.starFieldBuf, 0, header);
       this.starFieldKey = starKey;
     }
     // Distant source colours depend only on the passbands. Local
@@ -2605,6 +2619,21 @@ export class RenderResources {
     }
   }
 
+  private opticalView = '';
+  private previewEpoch?: number;
+
+  previewDust(params: ProceduralGalaxyParams, epoch: number, camera: CameraState, obs: ObsState) {
+    if (!this.opticalFrame || this.previewEpoch === epoch || this.lastParamsEpoch === epoch ||
+        !this.currentData?.structureCtx?.gas || !obs.enableDust || obs.presentMode !== 1 ||
+        obs.shaderDebugMode || obs.motionBlurStrength || (obs.filmDevice && obs.filmDevice !== 'telescope') ||
+        !this.device || this.opticalView !== cameraViewKey(camera) + JSON.stringify(obs)) return null;
+    const old = JSON.parse(this.lastModelKey) as ProceduralGalaxyParams;
+    const delta = params.dust / old.dust - 1;
+    if (!delta || Math.abs(delta) > .5 || JSON.stringify({...params, dust: old.dust}) !== this.lastModelKey) return null;
+    this.previewEpoch = epoch;
+    return this.render(params, camera, obs, false, false, false, epoch, undefined, false, this.opticalFrame, delta);
+  }
+
   render(
     params: ProceduralGalaxyParams,
     camera: CameraState,
@@ -2616,6 +2645,7 @@ export class RenderResources {
     points?: PointSourceBuffer,
     snapshot = false,
     noiseOnly: FrameTelemetry | null = null,
+    dustDelta = 0,
   ): FrameTelemetry {
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
@@ -2625,7 +2655,7 @@ export class RenderResources {
       this.canvas.height = h;
     }
 
-    this.rebuildModelIfNeeded(params, paramsEpoch);
+    if (!dustDelta) this.rebuildModelIfNeeded(params, paramsEpoch);
     const data = this.currentData!;
 
     if (
@@ -2688,6 +2718,7 @@ export class RenderResources {
     const idle = noiseOnly && noiseOnly === this.opticalFrame && !scan &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
+    if (dustDelta) this.device.queue.writeBuffer(this.skyExtraBuf!, 33 * 4, Float32Array.of(dustDelta));
     const target = this.context.getCurrentTexture().createView();
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
       ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
@@ -2711,6 +2742,7 @@ export class RenderResources {
 
     this.inFlightGpuFrames++;
     this.device.queue.submit([enc.finish()]);
+    if (dustDelta) this.device.queue.writeBuffer(this.skyExtraBuf!, 33 * 4, Float32Array.of(0));
     this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
@@ -2719,11 +2751,12 @@ export class RenderResources {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
     }, lease.fail);
 
+    this.submittedTimings = undefined;
     if (ringSlot >= 0 && tsMask !== 0) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
       const capturedMask = tsMask;
       this.tsRingBusy[ringSlot] = true;
-      void dstBuf
+      this.submittedTimings = dstBuf
         .mapAsync(GPUMapMode.READ, 0, TIMESTAMP_FRAME_BYTES)
         .then(() => {
           if (!lease.active) return;
@@ -2731,9 +2764,11 @@ export class RenderResources {
           this.lastGpuPassTimings = decodeGpuTimestamps(u64, 0, capturedMask);
           dstBuf.unmap();
           this.tsRingBusy[ringSlot] = false;
+          return this.lastGpuPassTimings;
         })
         .catch(() => {
           if (lease.active) lease.mapFailed();
+          return undefined;
         });
     }
 
@@ -2751,6 +2786,8 @@ export class RenderResources {
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
     };
+    if (dustDelta) telemetry.refiningDust = true;
+    else if (!idle) this.opticalView = cameraViewKey(camera) + JSON.stringify(obs);
     this.opticalFrame = telemetry;
     return telemetry;
   }

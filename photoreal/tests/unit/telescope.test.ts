@@ -394,7 +394,7 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
   const code = `
     struct Exposure { screen_cfg:vec4<f32>, display_weights:vec4<f32> }
     struct Camera { opt0:vec4<f32>, opt3:vec4<f32> }
-    struct Sky { sky_fx_cfg:vec4<f32> }
+    struct Sky { sky_fx_cfg:vec4<f32>, foreground_cfg:vec4<f32> }
     var<private> obs:Exposure;
     var<private> u_cam_opt:Camera;
     var<private> u_sky:Sky;

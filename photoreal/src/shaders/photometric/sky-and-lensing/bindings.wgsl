@@ -19,7 +19,7 @@ struct SkyLensExtraUniform {
   sky_fx_cfg: vec4<f32>,
   // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
-  // vec4 8: x = Galactic foreground stars, yzw reserved
+  // vec4 8: x = Galactic foreground stars, y = fractional dust edit for first display, zw reserved
   foreground_cfg: vec4<f32>,
 }
 

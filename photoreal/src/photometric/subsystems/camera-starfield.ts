@@ -894,12 +894,14 @@ export function generateBaseStars(
       writer.count++;
     }
   }
-  // Negative detail tags a measured source for the shared light budget.
+  // Point sources have no opacity or nebular component. Carry A_V and
+  // the negative V flux scale there, keeping the nebular mixing weight zero. Negative
+  // detail tags measurements independently of their colour.
   // Offset by one so an unreddened star survives half-float packing.
   catalogue.forEach((star, i) => {
     writer.emit({
       x: star.x, y: star.y, z: star.z, sx: .0005, sy: .0005, sz: .0005, qx: 0, qy: 0, qz: 0, qw: 1,
-      lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: 0, microDetail: -1 - star.depth, dustOrNeb: 0,
+      lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: star.av, microDetail: -1 - star.depth, dustOrNeb: -star.visualScale,
       clsId: +(star.age < 7.5), component: SplatComponent.DISC, archetype: SplatArchetype.POINT_STAR,
       provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD, seedId: 400000 + i,
     });

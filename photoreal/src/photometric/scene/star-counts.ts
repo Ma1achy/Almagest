@@ -1,7 +1,8 @@
 /**
  * Resolved stars of the diffuse stellar population.
  *
- * Diffuse splats supply the sampled population and Hipparcos.
+ * Diffuse splats supply the sampled population. Hipparcos replaces the
+ * expected bright tail at its measured flux.
  * Seen from inside the galaxy most of that light is in stars an instrument
  * resolves: the split depends on each star's distance, the dust in front of
  * it and the instrument's limiting flux, never on proximity alone. The raster

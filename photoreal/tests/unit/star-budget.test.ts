@@ -12,7 +12,6 @@ it('conserves each band through the frame limit, rank fade and PSF', () => {
     ${stars.slice(stars.indexOf('const STAR_EDGES'), stars.indexOf('fn star_psf_sigma'))}
     ${stars.slice(stars.indexOf('fn star_psf_axis'), stars.indexOf('fn star_log'))}
     ${sky.slice(sky.indexOf('const STAR_FADE'), sky.indexOf('@group(0) @binding(22)'))}
-    ${sky.slice(sky.indexOf('fn star_axis'), sky.indexOf('fn star_funding'))}
     @group(0) @binding(0) var<storage, read_write> data: array<f32>;
     @compute @workgroup_size(1)
     fn main() {
@@ -84,4 +83,21 @@ it('funds a sparse bright star without changing the tile luminosity or over-draw
       expect(data[k+1]! + data[k+4]!).toBeCloseTo(4, 5);
     }
   }
+});
+
+it('removes the expected bright tail once and never charges a shortfall to the catalogue', () => {
+  const code = `
+    ${stars.slice(stars.indexOf('fn population_fraction'), stars.indexOf('fn star_log'))}
+    @group(0) @binding(0) var<storage, read_write> data: array<f32>;
+    @compute @workgroup_size(1)
+    fn main() {
+      let remaining = vec3f(8.);
+      let measured = vec3f(1., 6., 14.);
+      let fraction = population_fraction(vec3f(10.), remaining, measured);
+      let result = measured + fraction * remaining;
+      for (var i = 0; i < 3; i++) { data[i] = result[i]; }
+    }`;
+  const data = new Float32Array(3);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, {0: [data]});
+  expect(Array.from(data)).toEqual([9, 10, 14]);
 });

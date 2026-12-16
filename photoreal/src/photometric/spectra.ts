@@ -548,15 +548,22 @@ export function compileHalphaLineLut(obs: ObsState): CompiledBandLut {
 const haBlend = integratedBlend((2.99792458e14 / .6563) * solarLnu * 1e6);
 
 export function haPerMillionLsunR(age: number, logZ: number) {
-  return stellarGrid(age, logZ, 0, true);
+  return stellarGrid(age, logZ, 0, haBlend);
 }
 
 /** Bolometric UV-NIR (0.09-3.0 um) L_{sun,bol} / L_{sun,r} lookup for CPU dust energy balance. */
 export function bolometricUvNirPerLr(log10AgeYr: number, log10ZSolar: number, fNeb: number): number {
-  return stellarGrid(log10AgeYr, log10ZSolar, fNeb, false);
+  return stellarGrid(log10AgeYr, log10ZSolar, fNeb);
 }
 
-function stellarGrid(log10AgeYr: number, log10ZSolar: number, fNeb: number, line: boolean): number {
+// Use the same synthetic 550 nm response and interpolation as the renderer
+// to turn the catalogue's V measurement into a normalisation for all bands.
+const visualGrid = scrubberBandTables(.55, 0).sc;
+export function visualContinuum(age: number, logZ: number) {
+  return stellarGrid(age, logZ, 0, visualGrid);
+}
+
+function stellarGrid(log10AgeYr: number, log10ZSolar: number, fNeb: number, grid?: number[][]): number {
   const ages = SED_TABLE.grids.log10_age_yr;
   const zs = SED_TABLE.grids.log10_z_solar;
   const a = Math.min(Math.max(log10AgeYr, ages[0] ?? 6), ages[ages.length - 1] ?? 10.15);
@@ -577,8 +584,8 @@ function stellarGrid(log10AgeYr: number, log10ZSolar: number, fNeb: number, line
   const w10 = fz * (1 - fa);
   const w11 = fz * fa;
 
-  if (line) return w00 * haBlend[iz0]![ia0]! + w01 * haBlend[iz0]![ia1]! +
-    w10 * haBlend[iz1]![ia0]! + w11 * haBlend[iz1]![ia1]!;
+  if (grid) return w00 * grid[iz0]![ia0]! + w01 * grid[iz0]![ia1]! +
+    w10 * grid[iz1]![ia0]! + w11 * grid[iz1]![ia1]!;
   const bc =
     w00 * (SED_TABLE.grids.bol_uv_nir_per_lr_cont[iz0]?.[ia0] ?? 1) +
     w01 * (SED_TABLE.grids.bol_uv_nir_per_lr_cont[iz0]?.[ia1] ?? 1) +

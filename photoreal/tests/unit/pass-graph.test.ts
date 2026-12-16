@@ -145,8 +145,8 @@ describe('frame graphs', () => {
       ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
       ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),
       ...cp(28, 'fieldTilePipe', 'fieldTileBg', '8,6,1'),
-      'compute', '  pipe projectStarsPipe', '  bg0 projectStarsBg', '  dispatch 8,6',
-      '  pipe budgetPipe', '  bg0 budgetBg', '  dispatch 4,3', '  end',
+      ...cp(29, 'projectStarsPipe', 'projectStarsBg', '8,6'),
+      ...cp(30, 'budgetPipe', 'budgetBg', '4,3'),
       'render sky clear a=0 ts19',
       '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
       'telescope',
@@ -158,7 +158,7 @@ describe('frame graphs', () => {
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28];
+    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
   });
 

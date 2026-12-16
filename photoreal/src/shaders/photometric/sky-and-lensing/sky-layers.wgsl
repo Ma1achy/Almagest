@@ -659,20 +659,7 @@ fn star_pool(light: vec3f, request: vec3f, excess: vec3f, shortfall: vec3f, blen
 
 @group(0) @binding(22) var payments_out: texture_storage_2d<rgba32uint, write>;
 @group(0) @binding(23) var payments: texture_2d<u32>;
-@group(0) @binding(24) var catalogue_image: texture_2d<u32>;
-
-// At an image edge the source still pays exactly the flux deposited.
-fn star_axis(p: f32, c: f32, length_px: f32, sigma: f32) -> f32 {
-  if (abs(p - c) > STAR_PSF_REACH) { return 0.; }
-  let w = star_psf_axis(p - c, sigma);
-  if (min(c, length_px - c) >= STAR_PSF_REACH) { return w; }
-  let lo = max(.5, ceil(c - STAR_PSF_REACH - .5) + .5);
-  let hi = min(length_px - .5, floor(c + STAR_PSF_REACH - .5) + .5);
-  let k = .70710678 / sigma;
-  let norm = star_erf((hi - c + .5) * k) - star_erf((lo - c - .5) * k);
-  return (star_erf((p - c + .5) * k) - star_erf((p - c - .5) * k)) / max(norm, 1e-6);
-}
-
+@group(0) @binding(24) var dust_response: texture_2d<u32>;
 fn star_funding(c: vec2f, size: vec2i, factors: texture_2d<u32>) -> vec3f {
   let base = vec2i(floor(c - .5)) - 1;
   var amount = vec3f(0);
@@ -729,13 +716,6 @@ fn project_stars(@builtin(global_invocation_id) id: vec3u, @builtin(local_invoca
   let diagonal = .707107;
   var local: array<vec4u, 8>;
   var count = 0u;
-  if (all(pixel < size) && star_hdr(STAR_HDR_CATALOGUE) > -50.) {
-    let src = textureLoad(catalogue_image, pixel, 0);
-    if (any(src.xyz != vec3u(0))) {
-      local[0] = source_record(vec2f(pixel) - origin + unpack2x16float(src.w), bitcast<vec3f>(src.xyz));
-      count = 1u;
-    }
-  }
   // Bilinear interpolation cannot exceed the largest adjacent count.
   var highest = -100.;
   if (all(pixel < size)) {
@@ -753,7 +733,8 @@ fn project_stars(@builtin(global_invocation_id) id: vec3u, @builtin(local_invoca
   var start = 0.0;
   var radius = 1.0;
   for (var k = 0u; k < 22u && start < bound; k++) {
-    let density = radius * radius;
+    // Unit-thick spherical shell volume per steradian.
+    let density = radius * radius + 1. / 12.;
     let pos = dir * radius;
     let ext = .5 * abs(dir) + vec3f(.001 + angle * (radius + .5));
     let lo = vec3i(floor(pos - ext));
@@ -761,29 +742,38 @@ fn project_stars(@builtin(global_invocation_id) id: vec3u, @builtin(local_invoca
     for (var z = lo.z; z <= hi.z; z++) {
       for (var y = lo.y; y <= hi.y; y++) {
         for (var x = lo.x; x <= hi.x; x++) {
-          let hsh = pcg3d_voxel(x, y, z, salt + k * 0x632be5abu);
-          let rank = start + u32_to_u01(hsh.x) * density;
-          if (rank >= bound) { continue; }
-          let a = pcg3d_sky(hsh.x, hsh.y, hsh.z);
-          let q = vec3f(f32(x), f32(y), f32(z)) + vec3f(u32_to_u01(hsh.y), u32_to_u01(hsh.z), u32_to_u01(a.x));
-          let r = length(q);
-          if (abs(r - radius) >= .5) { continue; }
-          let c = world_dir_to_pixel(q / r);
-          if (c.z <= 0.) { continue; }
-          if (any(vec2i(floor(c.xy)) != pixel)) { continue; }
-          let s = star_sample(c.xy, size);
-          let n = rank * star_omega(c.xy);
-          let top = star_drawn(s);
-          if (n >= top || s.rgb.y <= 0.) { continue; }
-          let m = star_magnitude_at(s, n);
-          let scale = s.rgb.y / max(star_model_light(s, s.n[STAR_EDGES - 1u]), 1e-30);
-          let tilt = (u32_to_u01(a.y) - .5) * .6;
-          // Unit-mean tilt: E[exp(t)] = sinh(.3)/.3 for t uniform in +-.3.
-          let colour = vec3f(s.rgb.x * exp(tilt) / 1.0150756, s.rgb.y, s.rgb.z * exp(-tilt) / 1.0150756) / s.rgb.y;
-          let flux = colour * (exp(0.92103404 * (22.5 - m)) * scale * star_fade(n / top));
-          if (count < 8u) {
-            local[count] = source_record(c.xy - origin, flux);
-            count++;
+          // A Poisson process in rank, independently in each unit volume.
+          // One jittered candidate per voxel under-disperses crowded
+          // fields and leaves a lattice in the pair correlation. A fixed
+          // stream preserves the same prefix as the magnitude limit moves.
+          var hsh = pcg3d_voxel(x, y, z, salt + k * 0x632be5abu);
+          var arrival = 0.;
+          for (var event = 0u; event < 16u; event++) {
+            if (event > 0u) { hsh = pcg3d_sky(hsh.x, hsh.y, hsh.z ^ 0xb5297a4du); }
+            arrival -= log(max(u32_to_u01(hsh.x), 5.96e-8));
+            let rank = start + arrival * density;
+            if (arrival >= 1. || rank >= bound) { break; }
+            let a = pcg3d_sky(hsh.x, hsh.y, hsh.z);
+            let q = vec3f(f32(x), f32(y), f32(z)) + vec3f(u32_to_u01(hsh.y), u32_to_u01(hsh.z), u32_to_u01(a.x));
+            let r = length(q);
+            if (abs(r - radius) >= .5) { continue; }
+            let c = world_dir_to_pixel(q / r);
+            if (c.z <= 0.) { continue; }
+            if (any(vec2i(floor(c.xy)) != pixel)) { continue; }
+            let s = star_sample(c.xy, size);
+            let n = rank * star_omega(c.xy);
+            let top = star_drawn(s);
+            if (n >= top || s.rgb.y <= 0.) { continue; }
+            let m = star_magnitude_at(s, n);
+            let scale = s.rgb.y / max(star_model_light(s, s.n[STAR_EDGES - 1u]), 1e-30);
+            let tilt = (u32_to_u01(a.y) - .5) * .6;
+            // Unit-mean tilt: E[exp(t)] = sinh(.3)/.3 for t uniform in +-.3.
+            let colour = vec3f(s.rgb.x * exp(tilt) / 1.0150756, s.rgb.y, s.rgb.z * exp(-tilt) / 1.0150756) / s.rgb.y;
+            let flux = colour * (exp(0.92103404 * (22.5 - m)) * scale * star_fade(n / top));
+            if (count < 8u) {
+              local[count] = source_record(c.xy - origin, flux);
+              count++;
+            }
           }
         }
       }

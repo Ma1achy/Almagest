@@ -531,10 +531,12 @@ export const composeLinearPass: FramePass = {
   reads: COMPOSE_READS,
   writes: ['linearTarget'],
   encode: (enc, ctx) => {
-    const budget = enc.beginComputePass();
-    budget.setPipeline(ctx.b.projectStarsPipe);
-    budget.setBindGroup(0, ctx.b.projectStarsBg);
-    budget.dispatchWorkgroups(Math.ceil(ctx.width / 8), Math.ceil(ctx.height / 8));
+    const project = enc.beginComputePass({timestampWrites: ctx.timestampWrites(29, !!ctx.telescope && ctx.tsOn)});
+    project.setPipeline(ctx.b.projectStarsPipe);
+    project.setBindGroup(0, ctx.b.projectStarsBg);
+    project.dispatchWorkgroups(Math.ceil(ctx.width / 8), Math.ceil(ctx.height / 8));
+    project.end();
+    const budget = enc.beginComputePass({timestampWrites: ctx.timestampWrites(30, !!ctx.telescope && ctx.tsOn)});
     budget.setPipeline(ctx.b.budgetPipe);
     budget.setBindGroup(0, ctx.b.budgetBg);
     budget.dispatchWorkgroups(Math.ceil(ctx.width / 16), Math.ceil(ctx.height / 16));
@@ -573,7 +575,7 @@ const scenePass: FramePass = {
   name: 'scene',
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
-  timestampSlots: [19],
+  timestampSlots: [19, 29, 30],
 };
 
 export const telescopePass: FramePass = {

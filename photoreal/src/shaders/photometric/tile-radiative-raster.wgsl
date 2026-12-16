@@ -30,7 +30,7 @@
 @group(0) @binding(17) var continuum: texture_storage_2d<rgba32uint, write>;
 @group(0) @binding(20) var<uniform> star_header: array<vec4f, 24>;
 @group(0) @binding(21) var star_image: texture_storage_2d<rgba32uint, write>;
-@group(0) @binding(22) var catalogue_image: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(22) var dust_response: texture_storage_2d<rgba32uint, write>;
 // #import ./star-population.wgsl
 
 // Evaluate the integrated star, never the brightness of a single tap.
@@ -107,13 +107,12 @@ fn star_erfinv(x: f32) -> f32 {
 // carry the extinction in front of them. Light of stars brighter than the
 // cut goes to the resolved account and its luminosity to distance-modulus
 // bins; stars the solar-neighbourhood catalogue owns at a node's world
-// position (`star_owned_mag`) leave the count curve. Both sets of stars
-// share one luminosity budget. `sun_ray`
+// position (`star_owned_mag`) leave both moments of the LF. `sun_ray`
 // marks rays passing near enough to the Sun for any star to be owned.
 fn split_resolved(light: vec3f, t: f32, sigma: f32, near: f32, pc: f32, trans: vec3f, cut: f32,
                   eye: vec3f, dir: vec3f, sun_ray: bool,
                   bins: ptr<function, array<f32, STAR_BINS>>, stars: ptr<function, vec3f>,
-                  owned: ptr<function, f32>) -> vec3f {
+                  owned: ptr<function, array<f32, 4>>, faint_moments: ptr<function, vec4f>) -> vec3f {
   let extinction = -2.5 * log(max(trans.y, 1e-30)) / log(10.);
   // Gauss-Hermite nodes when the chord lies in front of the near plane;
   // otherwise the 1/6, 1/2 and 5/6 quantiles of the surviving Gaussian, so
@@ -133,28 +132,50 @@ fn split_resolved(light: vec3f, t: f32, sigma: f32, near: f32, pc: f32, trans: v
   let nearest = max(t + nodes.x * sigma, near) * pc;
   // The brightest diffuse star at the nearest node is below the cut.
   let faint = 5. * log(max(nearest, 1e-3) / 10.) / log(10.) + extinction + STAR_LF_TOP > cut + .25;
-  if (faint && !sun_ray) { return light; }
+  let sample_faint = star_hdr(2u) > 0.;
+  if (faint && !sun_ray && !sample_faint) {
+    *faint_moments += vec4f(trans * light, 0.);
+    return vec3f(0.);
+  }
   var removed = 0.0;
+  var supplied = 0.0;
   for (var i = 0; i < 3; i++) {
     let node = t + nodes[i] * sigma;
     let w = weights[i];
     let d = max(max(node, near) * pc, 1e-3);
     let modulus = 5. * log(d / 10.) / log(10.);
-    let own_mag = select(-99., star_owned_mag(eye + dir * (d / star_hdr(1u))), sun_ray);
+    var own_mag = -99.;
+    if (sun_ray) { own_mag = star_owned_mag(eye + dir * (d / star_hdr(1u))); }
+    if (sample_faint) {
+      // The second moment transforms with the square of transmission
+      // and inverse distance squared twice. Exclude all owned ranks.
+      let threshold = max(own_mag, cut - modulus - extinction);
+      let second = max(0., star_square_brighter(16.) - star_square_brighter(threshold));
+      let flux0 = 1e9 * trans.y * (10. / d) * (10. / d);
+      (*faint_moments).w += w * light.y * trans.y * flux0 * second;
+      if (faint && !sun_ray) { continue; }
+    }
+    supplied += w * star_light_brighter(own_mag);
     removed += w * star_reserved(cut - modulus - extinction, own_mag);
     // Light in units of one M = 0 star, before extinction.
     let lum = w * light.y * 1e-9 * (d / 10.) * (d / 10.);
-    *owned += lum * star_brighter(own_mag);
+    if (own_mag > STAR_LF_TOP) {
+      for (var j = 0u; j < STAR_EDGES; j++) {
+        let m = cut - STAR_EDGE_STEP * f32(STAR_EDGES - 1u - j);
+        (*owned)[j] += lum * star_brighter(min(own_mag, m - modulus - extinction));
+      }
+    }
     let x = clamp((modulus + extinction) / STAR_BIN_STEP, 0., f32(STAR_BINS) - 1.001);
     let k = u32(x);
     let f = x - f32(k);
     (*bins)[k] += lum * (1. - f);
     (*bins)[k + 1u] += lum * f;
   }
-  // Catalogue ownership excludes procedural candidates. Its luminosity
-  // stays in the same budget until the measured sources actually draw it.
-  *stars += trans * light * removed;
-  return light * (1. - removed);
+  // Only the unowned interval of the LF can fund procedural points.
+  *stars += trans * light * max(removed - supplied, 0.);
+  let unresolved = light * max(0., 1. - removed);
+  *faint_moments += vec4f(trans * unresolved, 0.);
+  return vec3f(0.);
 }
 
 /*gas*/// A hard cutoff at T = 1e-2 dropped all light behind it. Toward the
@@ -196,44 +217,26 @@ var<workgroup> sh_tile_meta: vec2<u32>;
 var<workgroup> sh_any_alive: atomic<u32>;
 var<workgroup> sh_alive_flag: u32;
 
-// Continuous material-space normal field. Normalise the interpolation
-// weights by their L2 norm so the variance is independent of pixel phase.
-fn stellar_field(world: vec3<f32>, level: f32, seed: u32) -> f32 {
-  let pos = world * exp2(-level);
-  let base = vec3<i32>(floor(pos));
-  let t = fract(pos);
-  let salt = seed ^ (bitcast<u32>(i32(level))*0x9e3779b9u);
-  var sum = 0.0;
-  var power = 0.0;
-  for (var i = 0; i < 8; i++) {
-    let d = vec3<i32>(i, i >> 1u, i >> 2u) & vec3<i32>(1);
-    let cell = base + d;
-    let w = select(1.0-t, t, d != vec3<i32>(0));
-    let weight = w.x*w.y*w.z;
-    sum += weight * normal_pair(pcg3d_voxel(cell.x,cell.y,cell.z,salt)).x;
-    power += weight*weight;
-  }
-  return sum * inverseSqrt(power);
+// Tonry & Schneider (1988). Independent Poisson samples before the PSF.
+// For an unresolved luminosity function F = sum(n L), Q = sum(n L²),
+// the equivalent stars have flux Q/F and expected count F²/Q. Share
+// the deviate between bands, and never key it to the detector frame.
+fn fluctuation_gain(mean: f32, variance: f32, h: vec3u) -> f32 {
+  if (mean <= 0. || variance <= 0.) { return 1.; }
+  let count = mean * mean / variance;
+  if (count >= 30.) { return max(0., 1. + normal_pair(h).x * inverseSqrt(count)); }
+  return photon_count(count, u32_to_u01(h.z), 0.) / max(count, 1e-30);
 }
 
-// Tonry & Schneider (1988). Only crowded populations admit an unresolved
-// Gaussian SBF approximation. In sparse chords the persistent point catalogue
-// supplies discrete stars. Keep the residual continuum at its expectation.
-fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
+// Unsplit populations use the empirical SSP fluctuation luminosity
+// packed by the culler, with discrete stars covering sparse chords.
+fn stellar_sample(pixel: vec2u, pitch: f32, norm: f32, column: f32, material: u32) -> vec3f {
   let count = column * pitch * pitch / norm;
-  if (count <= 30.0) { return vec3<f32>(1); }
-  let origin = vec3<f32>(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
-  let world = origin + view.x*obs.cam_r0.xyz + view.y*obs.cam_r1.xyz + view.z*obs.cam_r2.xyz;
-  // Cross-fade independent octaves during a dolly, preserving unit power.
-  let phase = material & 0xfffu;
-  let scale = log2(pitch / norm) - f32(phase)/4096.0;
-  let level = floor(scale);
-  let seed = phase ^ obs.counts_pad.y;
-  let pair = vec2<f32>(stellar_field(world,level,seed),stellar_field(world,level+1.0,seed));
-  let z = dot(pair,normalize(vec2<f32>(1.0-fract(scale),fract(scale))));
-  let fluctuation = smoothstep(30.0,60.0,count)*z*inverseSqrt(count);
-  let f = vec3<u32>(material >> 12u,material >> 18u,material >> 24u) & vec3<u32>(63u);
-  return vec3<f32>(1) + vec3<f32>(f) / 63.0 * fluctuation;
+  if (count <= 30.) { return vec3f(1); }
+  let h = pcg3d_sky(pixel.x, pixel.y, (material & 0xfffu) ^ obs.counts_pad.y);
+  let fluctuation = smoothstep(30., 60., count) * normal_pair(h).x * inverseSqrt(count);
+  let f = vec3u(material >> 12u, material >> 18u, material >> 24u) & vec3u(63u);
+  return vec3f(1) + vec3f(f) / 63. * fluctuation;
 }
 
 fn misses_perspective_tile(
@@ -433,6 +436,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     diffuse = mix(1., a * b, strength);
   }
 /*endgas*/  let split_stars = present_mode == 1u && debug_mode == 0u;
+  // Zeroth and first optical-depth moments of direct stellar radiance.
+  // dI/d(dust scale) = -k sum(tau_V * I). Keep observed stars separate.
+  var response = vec4f(0);
+  var catalogue = vec3f(0);
   var unresolved_rgb = vec3f(0);
   var crowded_rgb = vec3f(0);
   var accum_rgb = vec3<f32>(0.0);
@@ -446,9 +453,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let star_cut = star_cut_mag(star_detector(vec3f(0)));
   var star_bins: array<f32, STAR_BINS>;
   var star_rgb = vec3f(0);
-  var measured = vec3f(0);
-  var centroid = vec2f(0);
-  var star_owned = 0.0;
+  var faint_moments = vec4f(0);
+  var star_owned: array<f32, 4>;
   let star_eye = camera_eye_world_3d(obs);
   // Rays passing within 700 pc of the Sun, the farthest any population star
   // (M > STAR_LF_TOP) can be owned by the catalogue.
@@ -573,14 +579,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let mu_s = sh_u00[k];
             let dx_s = xp - mu_s.x;
             let dy_s = yp - mu_s.y;
-            if (mu_s.z < 0. && star_on) {
-              // Record each catalogue centre exactly once, after foreground
-              // attenuation. Subpixel blends share their flux centroid.
-              if (all(vec2u(floor(max(mu_s.xy, vec2f(0.)))) == vec2u(px, py)) && all(mu_s.xy >= vec2f(0.))) {
-                let flux = trans_rgb * sh_flux_qmax[k].xyz;
-                centroid += fract(mu_s.xy) * dot(flux, vec3f(1.));
-                measured += flux;
-              }
+            if (mu_s.z < 0.) {
+              // Independent point sources, even with zero model luminosity
+              // or coincident centroids. No rank, tile or confusion cap.
+              let sigma = star_psf_sigma();
+              let weight = star_axis(xp, mu_s.x, obs.screen_cfg.x, sigma) *
+                           star_axis(yp, mu_s.y, obs.screen_cfg.y, sigma);
+              catalogue += sh_flux_qmax[k].xyz * weight * mix(vec3f(1.), trans_rgb, -mu_s.z - 1.);
               continue;
             }
             let r2_px = dx_s * dx_s + dy_s * dy_s;
@@ -720,17 +725,19 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
               }
               overdraw += 1.0;
               var light = flux_k * (chord_emit * integral);
-              if (stellar) {
+              if (stellar && !star_on) {
                 // The catalogue owns the bright tail. Integrate the faint
                 // population here at its actual chord depth, without a
                 // second point field modulating the entire column.
-                light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
+                light *= stellar_sample(vec2u(px,py), pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
               }
               // Every star of the population, including sparse tiles whose
               // fluctuation tag was cleared.
               if (star_on) {
+                let direct = trans_rgb * light;
+                response += vec4f(direct, direct.y * accum_tau_v);
                 light = split_resolved(light, t_star, inverseSqrt(dt_norm2), near_clip, star_pc, trans_rgb,
-                                       star_cut, star_eye, d_gal_hat, star_sun_ray, &star_bins, &star_rgb, &star_owned);
+                                       star_cut, star_eye, d_gal_hat, star_sun_ray, &star_bins, &star_rgb, &star_owned, &faint_moments);
               }
               accum_rgb += trans_rgb * light;
             }
@@ -911,6 +918,20 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                     sh_dust_frame[k].w, t_star * sqrt_d_v_norm2, near_clip * sqrt_d_v_norm2, step_persp / sqrt_d_v_norm2);
                 }
                 dust_density = mix(dust_density, 1.0, smoothstep(select(1.6, 2.4, CONFINE_DUST), dust_limit(), q_perp));
+              }
+              // Condition the 3D clouds on the observed low-extinction
+              // window, anchored at the Sun even for other observers.
+              // Taper the outer half to the unconstrained column.
+              let radius = star_hdr(91u);
+              if (radius > 0.) {
+                let window = star_header[23];
+                let world = star_eye + d_gal_hat * max(sh_dust_frame[k].w, near_clip);
+                let delta = world - star_header[21].xyz;
+                let depth = dot(delta, window.xyz);
+                if (depth > 0.) {
+                  let separation = length(delta - depth * window.xyz) / depth;
+                  dust_density *= mix(window.w, 1., smoothstep(.5 * radius, radius, separation));
+                }
               }
               acc_emit_tint = vec3<f32>(dust_density);
               if (CONFINE_DUST) {
@@ -1137,12 +1158,14 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           }
 
           var emit_rgb = select(flux_k * (chord_emit * env_emit), vec3<f32>(0.0), is_scatter_debug);
-          if (stellar) {
-            emit_rgb *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
+          if (stellar && !star_on) {
+            emit_rgb *= stellar_sample(vec2u(px,py), pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
           }
           if (star_on && (arch == ARCHETYPE_DIFFUSE_STELLAR || arch == ARCHETYPE_STAR_CLUSTER)) {
+            let direct = trans_rgb * emit_rgb;
+            response += vec4f(direct, direct.y * accum_tau_v);
             emit_rgb = split_resolved(emit_rgb, t_star, inverseSqrt(dt_norm2), near_clip, star_pc, trans_rgb,
-                                      star_cut, star_eye, d_gal_hat, star_sun_ray, &star_bins, &star_rgb, &star_owned);
+                                      star_cut, star_eye, d_gal_hat, star_sun_ray, &star_bins, &star_rgb, &star_owned, &faint_moments);
           }
           let tau_v = clamp(kappa_v * chord_tau * env_tau, 0.0, 18.0);
           if (tau_v > 1e-5) {
@@ -1169,10 +1192,20 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       // caps their density per pixel); a crowded field is not smooth below
       // its confusion limit, its stars blend into texture. Cumulative counts
       // at the edges, faintest last (the cut), less the stars the catalogue
-      // owns, which are all brighter than the cut.
-      if (star_hdr(STAR_HDR_CATALOGUE) > -50.) {
-        let sub = centroid / max(dot(measured, vec3f(1.)), 1e-30);
-        textureStore(catalogue_image, vec2u(px, py), vec4u(bitcast<vec3u>(measured), pack2x16float(sub)));
+      // owns at each edge.
+      let h = pcg3d_sky(px, py, obs.counts_pad.y ^ 0x7cba15efu);
+      let fraction = population_fraction(response.xyz, star_rgb + faint_moments.xyz, catalogue);
+      star_rgb *= fraction;
+      let faint = faint_moments.xyz * fraction;
+      // The raster tap ends here, before the sky pass reconstructs
+      // either the stellar continuum or the resolved population.
+      if (present_mode == 2u && (obs.counts_pad.w & 1u) != 0u) {
+        accum_rgb += faint + star_rgb;
+        star_rgb = vec3f(0.);
+      } else if (star_hdr(2u) > 0.) {
+        unresolved_rgb += faint * fluctuation_gain(faint.y, faint_moments.w * fraction.y, h);
+      } else {
+        accum_rgb += faint;
       }
       let drawn = star_cut;
       var counts: array<f32, 4>;
@@ -1182,7 +1215,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         for (var k = 0u; k < STAR_BINS; k++) {
           if (star_bins[k] > 0.) { n += star_bins[k] * star_brighter(m - STAR_BIN_STEP * f32(k)); }
         }
-        counts[j] = max(n - star_owned, 0.);
+        counts[j] = max(n - star_owned[j], 0.);
       }
       // Only transfer what the sky pass will decode. Keep quantisation
       // remainders in the continuum, including out-of-gamut channels.
@@ -1190,10 +1223,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       accum_rgb += star_rgb - star_unpack(star_texel).rgb;
       textureStore(star_image, vec2u(px, py), star_texel);
     }
-    if (split_stars) {
+    if (split_stars || star_on) {
+      response.w /= max(response.y, 1e-30);
+      textureStore(dust_response, vec2u(px,py), bitcast<vec4u>(response));
       textureStore(continuum, vec2u(px,py), bitcast<vec4u>(vec4f(unresolved_rgb,0)));
     }
-    fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
+    fg_emission[pix_idx] = vec4<f32>(accum_rgb + catalogue, accum_tau_v);
     fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw);
   }
 }

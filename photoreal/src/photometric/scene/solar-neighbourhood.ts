@@ -12,8 +12,8 @@
  *  - the explicit procedural stars (camera-starfield.ts) skip every star the
  *    rule assigns to the catalogue;
  *  - the diffuse population removes those candidates from the counts at
- *    each depth. The sky pass draws Hipparcos and the remaining sampled
- *    stars from the same light, leaving unused flux in the continuum.
+ *    each depth and subtracts their expected luminosity. Hipparcos
+ *    measurements are independent of this expectation.
  *
  * Hipparcos is complete to V ~ 7.3 (ESA 1997, ESA SP-1200, vol. 1, sec.
  * 1.2), so a V < 6.5 selection is complete even for stars whose true
@@ -21,7 +21,7 @@
  */
 import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from './hipparcos-data';
 import { SUN_POSITION } from '../milky-way';
-import { attenuationKLambda } from '../spectra';
+import { attenuationKLambda, visualContinuum } from '../spectra';
 
 /** Faintest catalogue star, V, as seen from the Sun. */
 export const CATALOGUE_V = 6.5;
@@ -75,13 +75,13 @@ export const POPULATION_REDDEST = .87;
 /** Intrinsic optical depth (V) that reddens the reddest population to g - r:
  * cool giants and supergiants (K-M, g - r to ~1.7) are redder than any
  * population, so the excess is carried with the extinction curve
- * (tile-cull-count.wgsl), pivoted on r. SDSS g and r at 0.4686 and 0.6166 um. */
+ * (tile-cull-count.wgsl), pivoted on V. SDSS g and r at 0.4686 and 0.6166 um. */
 export function colourDepth(gr: number) {
   const excess = Math.max(gr - POPULATION_REDDEST, 0);
   return excess / (1.0857 * (attenuationKLambda(.4686) - attenuationKLambda(.6166)));
 }
 
-export interface CatalogueStar { x: number; y: number; z: number; lum1e6LsunR: number; age: number; gr: number; depth: number }
+export interface CatalogueStar { visualScale: number; av: number; x: number; y: number; z: number; lum1e6LsunR: number; age: number; gr: number; depth: number }
 
 let decoded: Float32Array | undefined;
 /** The catalogue stars in scene units, most luminous first. */
@@ -93,12 +93,19 @@ export function catalogueStars(kpcPerUnit: number): CatalogueStar[] {
   const unit = 1e-3 / kpcPerUnit;
   return Array.from({length: HIPPARCOS_COUNT}, (_, i) => {
     const o = 5 * i;
+    // Invert tools/stars/hipparcos.py before quantising position to scene units.
+    const pc = Math.hypot(decoded![o]!, decoded![o + 1]!, decoded![o + 2]!);
+    const av = meanExtinctionV(pc / 1000, decoded![o + 2]! / pc);
+    const v = decoded![o + 3]! + 5 * Math.log10(pc / 10) + .41 * decoded![o + 4]! - .01 + av;
+    const age = ageForColour(decoded![o + 4]!);
+    const visualScale = 10 ** (.4 * (22.5 - v)) / visualContinuum(age, CATALOGUE_LOG_Z);
     return {
+      visualScale, av,
       x: SUN_POSITION[0] + decoded![o]! * unit,
       y: SUN_POSITION[1] + decoded![o + 1]! * unit,
       z: SUN_POSITION[2] + decoded![o + 2]! * unit,
       lum1e6LsunR: 10 ** (-.4 * (decoded![o + 3]! - M_R_SUN)) * 1e-6,
-      age: ageForColour(decoded![o + 4]!),
+      age,
       gr: decoded![o + 4]!,
       depth: colourDepth(decoded![o + 4]!),
     };

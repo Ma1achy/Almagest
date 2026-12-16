@@ -92,6 +92,20 @@ export function galacticDirection(lDeg: number, bDeg: number): [number, number, 
   return [-Math.cos(b) * Math.cos(l), Math.cos(b) * Math.sin(l), Math.sin(b)];
 }
 
+/**
+ * Stanek (1996, doi:10.1086/309976), OGLE 40 arcmin field. Model the
+ * clear core at the low end of the measured A_V range (1.26–2.79),
+ * including the RR Lyrae zero point correction (doi:10.1086/305206).
+ * The unconditioned gas realisation has A_V=3.264 here. Apply a density
+ * ratio so that the cloud still responds to dust edits. This radial
+ * approximation does not reproduce the measured arcsecond substructure.
+ */
+export const BAADE_WINDOW = {
+  axis: galacticDirection(1.001, -3.885),
+  radius: Math.tan(20 / 60 * Math.PI / 180),
+  densityRatio: (1.26 - .11) / 3.264,
+};
+
 /** Camera rows (right, down, back) looking toward (l, b), with the north
  * Galactic pole up. At the poles the Galactic Centre is up instead. */
 export function galacticQuat(lDeg: number, bDeg: number): [number, number, number, number] {

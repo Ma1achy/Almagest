@@ -45,6 +45,7 @@ export class RendererOwner {
   get telescope() { return this.resources?.telescope; }
   get maxTilePairs() { return this.current.maxTilePairs; }
   set maxTilePairs(value: number) { this.current.maxTilePairs = value; }
+  get submittedTimings() { return this.resources?.submittedTimings; }
   get lastGpuPassTimings() { return this.resources?.lastGpuPassTimings; }
   get splatBuffers() { return this.catalogue.data ?? null; }
   getHierarchy() { return this.hierarchy; }
@@ -148,6 +149,12 @@ export class RendererOwner {
 
   prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving, ready) : params;
+  }
+
+  previewDust(...args: Args<'previewDust'>) {
+    const lease = this.gpu.lease;
+    if (!lease || lease.tier) return null;
+    return lease.scope('Dust response', () => this.current.previewDust(...args));
   }
 
   render(...args: Args<'render'>) {

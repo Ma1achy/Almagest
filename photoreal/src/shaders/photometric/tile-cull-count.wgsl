@@ -13,6 +13,15 @@
 @group(0) @binding(6) var<storage, read_write> tile_bounds: array<vec4<u32>>;
 @group(0) @binding(7) var<storage, read_write> tile_counts: array<atomic<u32>>;
 
+@group(0) @binding(8) var<uniform> star_header: array<vec4f, 24>;
+
+// The unreddened SSP supplies colours only. The V measurement already
+// includes the extinction toward the Sun. Relative attenuation changes
+// the colour while preserving the observed normalisation at k_V = 1.
+fn catalogue_flux(scale: f32, sed: vec3f, k: vec3f, tau: f32) -> vec3f {
+  return scale * sed * exp(-tau * (k - 1.));
+}
+
 fn lut_header_f32(idx: u32) -> f32 {
   return band_lut[idx / 4u][idx % 4u];
 }
@@ -202,13 +211,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
-  // A catalogue star redder than the reddest population (K-M giants) carries
-  // its excess colour as an intrinsic optical depth in the micro-detail
-  // score, applied with the extinction curve and pivoted on the middle
-  // band, whose luminosity the splat holds (scene/solar-neighbourhood.ts).
-  if (archetype == ARCHETYPE_POINT_STAR && micro_detail > 0.) {
-    emitted *= exp(-micro_detail * (obs.k_ext_flags.xyz - obs.k_ext_flags.y));
-  }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
   if (max_flux_raw <= select(1e-11, 0., is_star_like) && tau_v0 <= 1e-5) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -241,7 +243,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Assign point flux before the global telescope pass.
   if (is_star_like && is_full_scene) {
     let depth = shift-mu_v.z;
-    if (depth <= obs.reserved0.z) {
+    if (depth <= select(obs.reserved0.z, 1e-7, measured_star)) {
       tile_bounds[idx] = vec4u(0);
       return;
     }
@@ -258,7 +260,24 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let tot_2d_scale = source_area * s_eff_s * s_eff_s / (1.0 + dot(slope, slope));
 
     // Include the corners of the separable cubic in the radial test.
-    let cubic = present_mode == 1u;
+    let cubic = present_mode == 1u || measured_star;
+    var point_flux = emitted * tot_2d_scale;
+    var transmission_weight = 1.;
+    if (measured_star && debug_mode == 0u) {
+      // At the Sun the measured flux already includes extinction. Away
+      // from the reference sightline transition to the 3D dust column.
+      let sun = star_header[21].xyz;
+      let eye = pan + shift * r2;
+      let distance = max(length(pos - sun), 1e-7);
+      transmission_weight = smoothstep(0., distance * .1, length(eye - sun));
+      let sed = emitted / max(softplus_f32(log_amp) * lut_header_f32(LUT_FLUX), 1e-30);
+      let range_ratio = distance / max(length(pos - eye), 1e-7);
+      let scale = -sp.dust_or_neb * range_ratio * range_ratio;
+      let tau = u_vec.z / 1.085736;
+      let observed = catalogue_flux(scale, sed, obs.k_ext_flags.xyz, micro_detail + tau);
+      let intrinsic = catalogue_flux(scale * exp(tau), sed, obs.k_ext_flags.xyz, micro_detail);
+      point_flux = mix(observed, intrinsic, transmission_weight);
+    }
     // Display stars reach STAR_PSF_REACH (3 px) per axis (star-population.wgsl).
     let ext_s = select(4.0 * sqrt(reconstruction_var) + sqrt(0.5), 4.5, cubic);
 
@@ -284,11 +303,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
     let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u);
     proj_prims[idx] = TileProjectedPrim(
-      vec4<f32>(cx_px_s, cy_px_s, select(inv_sqrt2_sig_s, -inv_sqrt2_sig_s, measured_star), ext_s * ext_s),
+      vec4<f32>(cx_px_s, cy_px_s, select(inv_sqrt2_sig_s, -1. - transmission_weight, measured_star), ext_s * ext_s),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
-      vec4<f32>(emitted * tot_2d_scale, bitcast<f32>(arch_flags_s)),
+      vec4<f32>(point_flux, bitcast<f32>(arch_flags_s)),
     );
 
     let depth13_s = encode_view_depth13(mu_v.z,shift);

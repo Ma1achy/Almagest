@@ -65,7 +65,14 @@ fn particle_charge(p: vec2f, seed: u32, area: f32) -> vec3f {
 
 fn optical_at(p: vec2<f32>) -> vec3<f32> {
   let xy = vec2<u32>(clamp(floor(p),vec2<f32>(0),obs.screen_cfg.xy-1.0));
-  return telescope_flux[xy.y*u32(obs.screen_cfg.x)+xy.x].xyz;
+  let previous = telescope_flux[xy.y*u32(obs.screen_cfg.x)+xy.x].xyz;
+  let delta = u_sky.foreground_cfg.y;
+  if (delta == 0.) { return previous; }
+  // First term of the cumulant expansion. Only the cached stellar
+  // component changes. The full transport follows on the next frame.
+  let stars = bitcast<vec4f>(textureLoad(dust_response, xy, 0));
+  let ratio = exp(-delta * stars.w * obs.k_ext_flags.xyz);
+  return previous + min(previous, stars.rgb) * (ratio - 1.);
 }
 
 // Integrate the optical image over the same footprint for every fragment

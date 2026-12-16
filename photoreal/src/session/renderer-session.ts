@@ -502,6 +502,15 @@ export class RendererSession {
     if (this.renderer.isGpuQueueSaturated()) return null;
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
+    // A dust-only edit can use the last ray moments while the worker
+    // rebuilds. Keep dirty until a complete optical frame replaces it.
+    if (this.dirty && !snapshot && !wantOverlay && !this.scriptedRafActive && !this.timelinePlaying) {
+      const preview = this.renderer.previewDust?.(this.params, this.paramsEpoch, this.camera, this.obs);
+      if (preview) {
+        this.lastTelemetry = preview;
+        return preview;
+      }
+    }
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;

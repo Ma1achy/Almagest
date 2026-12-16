@@ -70,6 +70,18 @@ fn star_psf_axis(offset: f32, sigma: f32) -> f32 {
   return (star_erf((offset + .5) * k) - star_erf((offset - .5) * k)) / max(norm, 1e-6);
 }
 
+// At an image edge the source still pays exactly the flux deposited.
+fn star_axis(p: f32, c: f32, length_px: f32, sigma: f32) -> f32 {
+  if (abs(p - c) > STAR_PSF_REACH) { return 0.; }
+  let w = star_psf_axis(p - c, sigma);
+  if (min(c, length_px - c) >= STAR_PSF_REACH) { return w; }
+  let lo = max(.5, ceil(c - STAR_PSF_REACH - .5) + .5);
+  let hi = min(length_px - .5, floor(c + STAR_PSF_REACH - .5) + .5);
+  let k = .70710678 / sigma;
+  let norm = star_erf((hi - c + .5) * k) - star_erf((lo - c - .5) * k);
+  return (star_erf((p - c + .5) * k) - star_erf((p - c - .5) * k)) / max(norm, 1e-6);
+}
+
 fn star_lf(m: f32, table: u32) -> f32 {
   let n = star_hdr(5u);
   let x = clamp((m - star_hdr(3u)) / star_hdr(4u), 0.0, n - 1.001);
@@ -102,6 +114,14 @@ fn star_light_brighter(m: f32) -> f32 {
 fn star_reserved(c: f32, owned_mag: f32) -> f32 {
   let q = .25 * (star_light_brighter(c - .25) + 2. * star_light_brighter(c) + star_light_brighter(c + .25));
   return max(q, star_light_brighter(owned_mag));
+}
+
+// The catalogue has already replaced the expected bright tail. If its
+// measured flux exceeds that expectation, debit only the difference from
+// the remaining stellar population within the same PSF footprint.
+fn population_fraction(model: vec3f, remaining: vec3f, measured: vec3f) -> vec3f {
+  let room = max(model - measured, vec3f(0.));
+  return select(min(vec3f(1.), room / max(remaining, vec3f(1e-30))), vec3f(1.), measured == vec3f(0.));
 }
 
 fn star_log(x: f32) -> f32 { return log2(max(x, 1e-30)); }

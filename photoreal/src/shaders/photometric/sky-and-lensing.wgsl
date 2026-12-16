@@ -38,7 +38,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   let em = fg_emission[pix_idx];
   let tr = fg_trans[pix_idx];
   var i_fg = max(em.xyz, vec3<f32>(0.0));
-  if (obs.counts_pad.z == 1u && obs.counts_pad.w == 0u) {
+  if ((obs.counts_pad.z == 1u || (obs.counts_pad.z == 2u && star_hdr(0u) > .5)) && obs.counts_pad.w == 0u) {
     i_fg += stellar_continuum(vec2i(input.pos.xy));
   }
   if (obs.counts_pad.z >= 1u && obs.counts_pad.w == 0u && star_hdr(0u) > .5) {
