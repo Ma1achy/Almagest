@@ -60,6 +60,9 @@ it('funds a sparse bright star without changing the tile luminosity or over-draw
     @group(0) @binding(0) var<storage, read_write> data: array<f32>;
     @compute @workgroup_size(1)
     fn main() {
+      // A rounding error on a fully spent, zero-demand pixel must
+      // never turn a negative multiplier into a positive residual.
+      data[7] = star_balance(vec3f(-1e-7), vec3f(0.)).x;
       let a = vec3f(1., 2., 3.);
       let b = vec3f(3., 2., 1.);
       let demand = vec3f(6., 4., 3.);
@@ -74,9 +77,10 @@ it('funds a sparse bright star without changing the tile luminosity or over-draw
     }`;
   const exec = new WgslExec(new WgslParser().parse(code));
   for (const blend of [0, .25, .5, 1]) {
-    const data = new Float32Array(7);
+    const data = new Float32Array(8);
     data[0] = blend;
     exec.dispatchWorkgroups('main', 1, {0: [data]});
+    expect(Math.abs(data[7]!)).toBe(0);
     expect(data[1]).toBeCloseTo(1 + 3 * blend);
     for (let k = 0; k < 3; k++) {
       expect(data[k+4]).toBeGreaterThanOrEqual(0);

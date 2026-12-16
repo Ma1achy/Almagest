@@ -629,7 +629,7 @@ fn star_claim(d: vec2f) -> f32 {
 }
 
 fn star_payment(available: vec3f, requested: vec3f) -> vec3f {
-  return min(vec3f(1.), available / max(requested, vec3f(1e-30)));
+  return clamp(available / max(requested, vec3f(1e-30)), vec3f(0.), vec3f(1.));
 }
 
 fn star_remainder(available: vec3f, requested: vec3f) -> vec3f {
@@ -652,9 +652,12 @@ fn star_factor(balance: vec3f) -> vec3f {
 // Each band transfers exactly min(total excess, total shortfall) * blend.
 fn star_pool(light: vec3f, request: vec3f, excess: vec3f, shortfall: vec3f, blend: f32) -> vec3f {
   let shared_light = blend * min(excess, shortfall);
-  let take = max(light - request, vec3f(0.)) / max(excess, vec3f(1e-30));
-  let give = max(request - light, vec3f(0.)) / max(shortfall, vec3f(1e-30));
-  return light + shared_light * (give - take);
+  // Bound the transfer fraction before applying it. Dividing the
+  // individual surplus first could overdraw a fully spent pixel by
+  // one ulp. With zero demand that encoded a positive ~1e23 residual.
+  let take = star_payment(shared_light, excess);
+  let give = star_payment(shared_light, shortfall);
+  return light - max(light - request, vec3f(0.)) * take + max(request - light, vec3f(0.)) * give;
 }
 
 @group(0) @binding(22) var payments_out: texture_storage_2d<rgba32uint, write>;
