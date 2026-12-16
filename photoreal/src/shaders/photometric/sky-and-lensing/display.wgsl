@@ -151,12 +151,6 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
     // the same filter white balance as the fixed-exposure path.
     if (u_cam_opt.opt0.w>1.5) {
       signal *= obs.display_weights.xyz;
-      // The fitted external disc key assumes a large surround of empty
-      // sky. For immersed wide fields lift the midtones by one stop.
-      let local = 1.0 - smoothstep(3.5,6.0,obs.reserved0.x);
-      if (u_cam_opt.exposure.w > 1.5) {
-        signal *= 1.0 + local;
-      }
     }
     let exposed = max(vec3f(0),signal*(1.08e-4*key*H/obs.flux_cfg.x)+extra_disp_rgb);
     if (u_cam_opt.opt1.x<.5) {
