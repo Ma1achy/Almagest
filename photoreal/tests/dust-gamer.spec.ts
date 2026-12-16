@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { defaultDustFieldParams, dustField, dustFieldUniform } from '../src/photometric/physics/dust/field';
-import { GAMER_DEFAULTS, LUT_N, LUT_NA, gamerSum } from '../src/photometric/physics/dust/gamer';
+import { GAMER_BANDS, GAMER_DEFAULTS, LUT_N, LUT_NA, gamerSum } from '../src/photometric/physics/dust/gamer';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIELD = fs.readFileSync(path.resolve(here, '../src/shaders/photometric/dust-field.wgsl'), 'utf8');
@@ -25,7 +25,7 @@ fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return textureSampleLevel(t_dust_t
   let i = gid.x;
   if (i >= arrayLength(&probe_in)) { return; }
   let p = probe_in[i];
-  let z = gamer_sum(p.xyz, p.w);
+  let z = gamer_sum(p.xyz, p.w, i % ${GAMER_BANDS}u);
   probe_out[i] = vec4f(z, dust_field(p.xyz, p.w), 0.0);
 }`;
 
@@ -52,7 +52,7 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
     const errors = info.messages.filter(m => m.type === 'error');
     if (errors.length) throw new Error(errors.map(m => `${m.lineNum}: ${m.message}`).join('\n'));
     const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
-    const buf = (data: Float32Array, usage: number) => {
+    const buf = (data: Float32Array<ArrayBuffer>, usage: number) => {
       const b = device.createBuffer({ size: data.byteLength, usage: usage | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(b, 0, data);
       return b;
@@ -82,7 +82,7 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
   const dz: number[] = [], dsu: number[] = [], dphi: number[] = [];
   for (let i = 0; i < n; i++) {
     const w = [pts[4 * i]!, pts[4 * i + 1]!, pts[4 * i + 2]!] as const, fp = pts[4 * i + 3]!;
-    const c = gamerSum(P, GAMER_DEFAULTS, w, fp);
+    const c = gamerSum(P, GAMER_DEFAULTS, w, fp)[i % GAMER_BANDS]!;
     dz.push(Math.abs(out[4 * i]! - c.zr));
     dsu.push(Math.abs(out[4 * i + 1]! - c.su));
     // The GPU reads the baked r16f LUT; the CPU integrates exactly.
