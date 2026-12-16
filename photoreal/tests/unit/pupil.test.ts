@@ -21,3 +21,19 @@ it('projects six one-sided WFI struts and resolves the wide F146 response', () =
   const wide = bands.find(b => b.id === 'roman.wfi.f146')!.psfWavelengthsUm!;
   expect(wide[16]! - wide[0]!).toBeGreaterThan(.8);
 });
+
+it('leaves a seven millimetre gap between adjacent JWST flats away from the tripod', () => {
+  const sample = (y: number) => evaluatePupilSample(cameras.jwst_nircam, .2, y, .0001).amp;
+  const gap = 1.5 * 1.327;
+  expect(sample(gap)).toBe(0);
+  expect(sample(gap - .004)).toBe(1);
+  expect(sample(gap + .004)).toBe(1);
+});
+
+it('includes the OTA pad edge and the smaller WFC3 infrared stop', () => {
+  const amp = (id: 'hst_acs' | 'hst_wfc3_ir', x: number, y: number) =>
+    evaluatePupilSample(cameras[id], 1.2 * x, 1.2 * y, .0001).amp;
+  expect(amp('hst_acs', (.8921 + .05) / Math.SQRT2, (.8921 - .05) / Math.SQRT2)).toBe(0);
+  expect(amp('hst_acs', .99, 0)).toBe(1);
+  expect(amp('hst_wfc3_ir', .99, 0)).toBe(0);
+});

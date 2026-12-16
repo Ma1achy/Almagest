@@ -268,7 +268,7 @@ export function bandKernel(
     b.instrument === camera.instrument && b.effectiveWavelengthUm === wavelengthUm)?.psfWavelengthsUm;
   const key = JSON.stringify([wavelengthUm, narrow, quantiles, camera.apertureDiameterM,
     camera.apertureShape, camera.centralObstructionRatio, camera.spiderVanes,
-    camera.mirrorPadCount, camera.wavefrontRmsNm, camera.filterFracBandwidth]);
+    camera.outerPupilRatio, camera.mirrorPadCount, camera.wavefrontRmsNm, camera.filterFracBandwidth]);
   let fine = pupils?.get(key);
   if (!fine) {
     fine = computePolychromaticBandPsf(

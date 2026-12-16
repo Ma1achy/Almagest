@@ -113,20 +113,22 @@
         "spiderVanes": [
           {
             "angleDeg": 90,
-            "widthFrac": 0.015,
+            "widthFrac": 0.01828769,
             "halfChord": true
           },
           {
-            "angleDeg": 30,
-            "widthFrac": 0.015
+            "angleDeg": 240,
+            "widthFrac": 0.01883538,
+            "halfChord": true
           },
           {
-            "angleDeg": 150,
-            "widthFrac": 0.015
+            "angleDeg": 300,
+            "widthFrac": 0.01883538,
+            "halfChord": true
           }
         ],
         "mirrorPadCount": 0,
-        "wavefrontRmsNm": 72,
+        "wavefrontRmsNm": 65,
         "seeingFwhmArcsec": 0,
         "aureoleEnergyFrac": 0.034,
         "aureoleCorePx": 5.2,
@@ -156,20 +158,22 @@
         "spiderVanes": [
           {
             "angleDeg": 90,
-            "widthFrac": 0.015,
+            "widthFrac": 0.01828769,
             "halfChord": true
           },
           {
-            "angleDeg": 30,
-            "widthFrac": 0.015
+            "angleDeg": 240,
+            "widthFrac": 0.01883538,
+            "halfChord": true
           },
           {
-            "angleDeg": 150,
-            "widthFrac": 0.015
+            "angleDeg": 300,
+            "widthFrac": 0.01883538,
+            "halfChord": true
           }
         ],
         "mirrorPadCount": 0,
-        "wavefrontRmsNm": 85,
+        "wavefrontRmsNm": 99,
         "seeingFwhmArcsec": 0,
         "aureoleEnergyFrac": 0.042,
         "aureoleCorePx": 5.8,
@@ -266,18 +270,21 @@
         "spiderVanes": [
           {
             "angleDeg": 0,
-            "widthFrac": 0.0125,
-            "offsetFrac": 0.08
-          },
-          {
-            "angleDeg": 60,
-            "widthFrac": 0.0125,
-            "offsetFrac": 0.08
+            "widthFrac": 0.01,
+            "offsetFrac": 0.08,
+            "halfChord": true
           },
           {
             "angleDeg": 120,
-            "widthFrac": 0.0125,
-            "offsetFrac": 0.08
+            "widthFrac": 0.01,
+            "offsetFrac": 0.08,
+            "halfChord": true
+          },
+          {
+            "angleDeg": 240,
+            "widthFrac": 0.01,
+            "offsetFrac": 0.08,
+            "halfChord": true
           }
         ],
         "mirrorPadCount": 0,
@@ -692,6 +699,7 @@
       "base": "jwst_nircam",
       "channel": "LW",
       "settings": {
+        "wavefrontRmsNm": 134,
         "timing": {
           "frameSec": 10.737
         }
@@ -798,6 +806,9 @@
       "group": "Infrared",
       "base": "hst_acs",
       "settings": {
+        "centralObstructionRatio": 0.37,
+        "outerPupilRatio": 0.9755,
+        "spiderVanes": [{"angleDeg": 45, "widthFrac": 0.0385}, {"angleDeg": 135, "widthFrac": 0.0385}],
         "detectorType": "hgcdte",
         "readNoiseElectrons": 12
       },

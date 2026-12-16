@@ -164,7 +164,7 @@ export class TelescopePass {
       camera.spiderVanes,
       camera.apertureShape,
       camera.centralObstructionRatio,
-      camera.mirrorPadCount,
+      camera.outerPupilRatio, camera.mirrorPadCount,
       camera.wavefrontRmsNm,
       camera.filterFracBandwidth,
       camera.seeingFwhmArcsec,

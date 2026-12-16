@@ -87,7 +87,7 @@ export interface PhysicalCameraConfig {
   detectorType: DetectorArchitecture;
   /** Primary mirror / pupil diameter D in metres (collecting area ~ D^2, diffraction FWHM ~ lambda / D). */
   apertureDiameterM: number;
-  /** Effective focal length f in metres (pixel scale = 206.265 * pixelSizeUm / focalLengthM). */
+  /** Effective focal length f in metres (pixel scale = 0.206265 * pixelSizeUm / focalLengthM). */
   focalLengthM: number;
   /** Detector pixel pitch in micrometres. */
   pixelSizeUm: number;
@@ -97,6 +97,8 @@ export interface PhysicalCameraConfig {
   spiderVanes: readonly SpiderVaneSpec[];
   /** Optional circular primary-mirror mounting pads (3 for HST OTA -> subtle Airy ring beading). */
   mirrorPadCount: number;
+  /** Outer stop radius relative to the primary radius. */
+  outerPupilRatio?: number;
   /** Low-order Zernike RMS wavefront error in nanometres (0 = diffraction-limited). */
   wavefrontRmsNm: number;
   /** Atmospheric Moffat seeing FWHM in arcsec (0 for space telescopes). */
@@ -250,23 +252,24 @@ export function computeCameraFRatio(cam: Pick<PhysicalCameraConfig, 'apertureDia
 export function computeEffectiveCollectingAreaM2(
   cam: Pick<
     PhysicalCameraConfig,
-    'apertureShape' | 'apertureDiameterM' | 'centralObstructionRatio' | 'spiderVanes' | 'mirrorPadCount'
+    'apertureShape' | 'apertureDiameterM' | 'centralObstructionRatio' | 'spiderVanes' | 'mirrorPadCount' | 'outerPupilRatio'
   >,
 ): number {
   const d = Math.max(cam.apertureDiameterM, 1e-5);
   const r = 0.5 * d;
   const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
-  // 18-segment JWST OTE fills ~0.834 of its circumscribed flat-to-flat circle (25.4 m^2 at D = 6.5 m)
-  const fillShape = cam.apertureShape === 'hexagonal_18' ? 0.798 : 1.0 - eps * eps;
-  let vaneAreaFrac = 0.0;
-  const chordSpan = Math.max(1.0 - eps, 0.0);
+  // JDox area already excludes the projected struts (see instrument README).
+  if (cam.apertureShape === 'hexagonal_18') return 25.4 * (d / 6.5) ** 2;
+  const outer = cam.outerPupilRatio ?? 1;
+  const fillShape = outer ** 2 - eps ** 2;
+  let vaneAreaFrac = 0;
   for (const v of cam.spiderVanes) {
-    // Each vane specification spans across the pupil chord (or half-chord if offset strut)
-    const isOffsetPair = v.offsetFrac !== undefined && Math.abs(v.offsetFrac) > 1e-4;
-    const lenFrac = isOffsetPair ? chordSpan : 2.0 * chordSpan;
-    vaneAreaFrac += (lenFrac * Math.max(v.widthFrac, 0.0)) / Math.PI;
+    const b2 = (v.offsetFrac ?? 0) ** 2;
+    const length = Math.sqrt(Math.max(0, outer ** 2 - b2)) - Math.sqrt(Math.max(0, eps ** 2 - b2));
+    // Length in R, width in D. Ignore overlaps at pad/strut intersections.
+    vaneAreaFrac += (v.halfChord ? 2 : 4) * length * v.widthFrac / Math.PI;
   }
-  const padFrac = cam.mirrorPadCount > 0 ? cam.mirrorPadCount * 0.0011 : 0.0;
+  const padFrac = cam.mirrorPadCount * HST_PAD_RADIUS ** 2;
   const netFill = Math.max(fillShape - vaneAreaFrac - padFrac, 0.05);
   return Math.PI * r * r * netFill;
 }
@@ -286,11 +289,19 @@ function sdHexagon(x: number, y: number, a: number): number {
   return Math.max(ay, 0.86602540378 * ax + 0.5 * ay) - a;
 }
 
-// Precompute 18 normalized hexagonal segment centres for JWST-like 3-ring segmented OTE
+// Biretta ISR 2014-10, OTA (V3,V2) in R. Rotate with the display spider.
+const HST_PAD_RADIUS = .065;
+const HST_PADS = [[.8921, 0], [-.4615, .7555], [-.4564, -.7606]].map(
+  ([x, y]) => [(x! - y!) * Math.SQRT1_2, (x! + y!) * Math.SQRT1_2] as const,
+);
+
+// McElwain et al. (2023), projected onto the nominal 6.5 m pupil scale.
+const JWST_FLAT_M = 1.32;
+const JWST_GAP_M = .007;
 const JWST_18_HEX_CENTRES: ReadonlyArray<[number, number]> = (() => {
   const out: [number, number][] = [];
   // Pitch p between adjacent hexagon centres normalized to circumscribed radius R = 1.0
-  const pitch = 0.378;
+  const pitch = (JWST_FLAT_M + JWST_GAP_M) / 3.25;
   const e1x = pitch;
   const e1y = 0.0;
   const e2x = 0.5 * pitch;
@@ -301,7 +312,7 @@ const JWST_18_HEX_CENTRES: ReadonlyArray<[number, number]> = (() => {
       if (ring === 0 || ring > 2) continue;
       const cx = q * e1x + s * e2x;
       const cy = q * e1y + s * e2y;
-      out.push([cx, cy]);
+      out.push([cy, cx]);
     }
   }
   return out;
@@ -318,7 +329,7 @@ export function evaluatePupilSample(
     | 'apertureDiameterM'
     | 'centralObstructionRatio'
     | 'spiderVanes'
-    | 'mirrorPadCount'
+    | 'mirrorPadCount' | 'outerPupilRatio'
     | 'wavefrontRmsNm'
   >,
   uxM: number,
@@ -338,18 +349,18 @@ export function evaluatePupilSample(
 
   let amp = 0.0;
   if (cam.apertureShape === 'hexagonal_18') {
-    const segApothem = 0.5 * 0.378 * 0.968; // leaves authentic ~3.2% inter-segment diffraction gap!
+    const segApothem = JWST_FLAT_M / 6.5;
     let bestSd = 1e9;
     for (let i = 0; i < JWST_18_HEX_CENTRES.length; i++) {
       const c = JWST_18_HEX_CENTRES[i]!;
-      // Segment centres run along x. Face normals must follow that lattice
+      // Segment centres run along y. Face normals must follow that lattice
       // or the corners overlap adjacent mirrors and leave triangular holes.
-      const sd = sdHexagon(ny - c[1], nx - c[0], segApothem);
+      const sd = sdHexagon(nx - c[0], ny - c[1], segApothem);
       if (sd < bestSd) bestSd = sd;
     }
     amp = aaStep(bestSd, aaNorm);
   } else {
-    const outerCov = aaStep(rNorm - 1.0, aaNorm);
+    const outerCov = aaStep(rNorm - (cam.outerPupilRatio ?? 1), aaNorm);
     const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
     const innerPass = eps > 1e-4 ? aaStep(eps - rNorm, aaNorm) : 1.0;
     amp = outerCov * innerPass;
@@ -384,16 +395,9 @@ export function evaluatePupilSample(
     }
   }
 
-  // Primary mirror mounting pads (e.g. 3 circular HST pads at r = 0.89 R)
-  if (cam.mirrorPadCount > 0) {
-    const nPads = cam.mirrorPadCount;
-    for (let k = 0; k < nPads; k++) {
-      const ang = (2.0 * Math.PI * k) / nPads + 0.35;
-      const px = 0.89 * Math.cos(ang);
-      const py = 0.89 * Math.sin(ang);
-      const distPad = Math.hypot(nx - px, ny - py);
-      amp *= aaStep(0.036 - distPad, aaNorm);
-    }
+  for (let k = 0; k < cam.mirrorPadCount && k < HST_PADS.length; k++) {
+    const [px, py] = HST_PADS[k]!;
+    amp *= aaStep(HST_PAD_RADIUS - Math.hypot(nx - px, ny - py), aaNorm);
   }
 
   // Low-order Zernike wavefront OPD (defocus Z4 + primary spherical Z11 + trefoil Z9)

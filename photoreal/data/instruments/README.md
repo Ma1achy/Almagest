@@ -26,3 +26,12 @@ CCDZPT − 2.5 log10(CCDSKYCOUNTS / 0.262²). Use the two medians separately.
 These represent one set of observing conditions. The SVO relative responses,
 AB surface brightness and colour mapping are unchanged. A measured sky
 already includes the external background. Do not add it twice.
+
+### Pupil geometry
+
+Vane directions use pupil coordinates, with positive angles counterclockwise from +x. Widths use D and signed transverse offsets use R. One physical arm uses halfChord. A single chord can represent two opposed collinear arms. These are fixed pupil frames without sky rotation.
+
+* Roman uses the boresight fit and scalar residual documented in registry.json (NASA NTRS 20250007064, slides 10 and 13). SVO quantiles change radial smearing with filter. They cannot reproduce cold stops or the field grid in [STPSF](https://stpsf.readthedocs.io/en/stable/roman.html).
+* [STPSF primary strut polygons](https://github.com/spacetelescope/stpsf/blob/develop/stpsf/constants.py) give the vertical 118.87 mm and two lower 122.43 mm supports. Omit the upper support bumps. [McElwain et al. §2](https://ntrs.nasa.gov/citations/20230010809) give 1.32 m flats and 7 mm gaps. Use regular hexagons, with the A1 centre on +y. The effective collecting area is the [JDox](https://jwst-docs.stsci.edu/jwst-observatory-hardware/jwst-telescope) 25.4 m² at nominal D. WFE settings use the means of A/B or the MIRI value from [Rigby et al. Table 2](https://arxiv.org/abs/2207.05632), represented with generic low-order modes.
+* [Biretta WFC3 ISR 2014-10, appendix](https://citeseerx.ist.psu.edu/document?doi=273815c135ca993135d68a0f4fb48b991effe8bf&repid=rep1&type=pdf) gives the three OTA pad centres/radii and improved WFC3 IR mask radii and spider width in R. Rotate the pad coordinates with the existing 45° cross. Assume concentric cold and OTA stops.
+* [Euclid ERO Appendix D](https://arxiv.org/abs/2405.13496) specifies three 12 mm tangential supports. Use the nominal 1.2 m entrance diameter, equal azimuth spacing and the previous estimated offset. Support hub radius and clocking remain uncertain.

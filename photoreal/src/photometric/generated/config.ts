@@ -2236,20 +2236,22 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015,
+        "widthFrac": 0.01828769,
         "halfChord": true
       },
       {
-        "angleDeg": 30,
-        "widthFrac": 0.015
+        "angleDeg": 240,
+        "widthFrac": 0.01883538,
+        "halfChord": true
       },
       {
-        "angleDeg": 150,
-        "widthFrac": 0.015
+        "angleDeg": 300,
+        "widthFrac": 0.01883538,
+        "halfChord": true
       }
     ],
     "mirrorPadCount": 0,
-    "wavefrontRmsNm": 72,
+    "wavefrontRmsNm": 65,
     "seeingFwhmArcsec": 0,
     "aureoleEnergyFrac": 0.034,
     "aureoleCorePx": 5.2,
@@ -2287,20 +2289,22 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015,
+        "widthFrac": 0.01828769,
         "halfChord": true
       },
       {
-        "angleDeg": 30,
-        "widthFrac": 0.015
+        "angleDeg": 240,
+        "widthFrac": 0.01883538,
+        "halfChord": true
       },
       {
-        "angleDeg": 150,
-        "widthFrac": 0.015
+        "angleDeg": 300,
+        "widthFrac": 0.01883538,
+        "halfChord": true
       }
     ],
     "mirrorPadCount": 0,
-    "wavefrontRmsNm": 85,
+    "wavefrontRmsNm": 99,
     "seeingFwhmArcsec": 0,
     "aureoleEnergyFrac": 0.042,
     "aureoleCorePx": 5.8,
@@ -2413,18 +2417,21 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 0,
-        "widthFrac": 0.0125,
-        "offsetFrac": 0.08
-      },
-      {
-        "angleDeg": 60,
-        "widthFrac": 0.0125,
-        "offsetFrac": 0.08
+        "widthFrac": 0.01,
+        "offsetFrac": 0.08,
+        "halfChord": true
       },
       {
         "angleDeg": 120,
-        "widthFrac": 0.0125,
-        "offsetFrac": 0.08
+        "widthFrac": 0.01,
+        "offsetFrac": 0.08,
+        "halfChord": true
+      },
+      {
+        "angleDeg": 240,
+        "widthFrac": 0.01,
+        "offsetFrac": 0.08,
+        "halfChord": true
       }
     ],
     "mirrorPadCount": 0,
@@ -2680,20 +2687,22 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 90,
-        "widthFrac": 0.015,
+        "widthFrac": 0.01828769,
         "halfChord": true
       },
       {
-        "angleDeg": 30,
-        "widthFrac": 0.015
+        "angleDeg": 240,
+        "widthFrac": 0.01883538,
+        "halfChord": true
       },
       {
-        "angleDeg": 150,
-        "widthFrac": 0.015
+        "angleDeg": 300,
+        "widthFrac": 0.01883538,
+        "halfChord": true
       }
     ],
     "mirrorPadCount": 0,
-    "wavefrontRmsNm": 72,
+    "wavefrontRmsNm": 134,
     "seeingFwhmArcsec": 0,
     "aureoleEnergyFrac": 0.034,
     "aureoleCorePx": 5.2,
@@ -3121,15 +3130,15 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "apertureShape": "circular",
     "apertureDiameterM": 2.4,
     "focalLengthM": 28.559742403430768,
-    "centralObstructionRatio": 0.33,
+    "centralObstructionRatio": 0.37,
     "spiderVanes": [
       {
         "angleDeg": 45,
-        "widthFrac": 0.011
+        "widthFrac": 0.0385
       },
       {
         "angleDeg": 135,
-        "widthFrac": 0.011
+        "widthFrac": 0.0385
       }
     ],
     "mirrorPadCount": 3,
@@ -3158,7 +3167,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "hst_wfc3_ir",
     "label": "Hubble WFC3 IR",
     "group": "Infrared",
-    "instrument": "hst_wfc3_ir"
+    "instrument": "hst_wfc3_ir",
+    "outerPupilRatio": 0.9755
   },
   "euclid_nisp_p": {
     "apertureShape": "circular",
@@ -3168,18 +3178,21 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 0,
-        "widthFrac": 0.0125,
-        "offsetFrac": 0.08
-      },
-      {
-        "angleDeg": 60,
-        "widthFrac": 0.0125,
-        "offsetFrac": 0.08
+        "widthFrac": 0.01,
+        "offsetFrac": 0.08,
+        "halfChord": true
       },
       {
         "angleDeg": 120,
-        "widthFrac": 0.0125,
-        "offsetFrac": 0.08
+        "widthFrac": 0.01,
+        "offsetFrac": 0.08,
+        "halfChord": true
+      },
+      {
+        "angleDeg": 240,
+        "widthFrac": 0.01,
+        "offsetFrac": 0.08,
+        "halfChord": true
       }
     ],
     "mirrorPadCount": 0,
