@@ -81,7 +81,7 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
   return .5*(tanh(clamp((z+.5*dz)/h,-10.,10.))-tanh(clamp((z-.5*dz)/h,-10.,10.)))/dz;
 }
 
-fn stellar_density(p: vec3f, voxel: f32) -> vec3f {
+fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
   if (clip.spheroid.w > 0.) { return vec3f(0); }
   let r = length(p.xy);
   let bar = clip.bar;
@@ -91,7 +91,6 @@ fn stellar_density(p: vec3f, voxel: f32) -> vec3f {
   let h = max(.01, clip.disc.w);
   let warp = clip.shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clip.shape.w);
   let z = p.z - warp;
-  let dz = voxel * .5;
   let rd = .55;
   let thick = .423;
   var j = spectrum(4u) * (exp(-r/thick)*sheet(z,2.15*h,dz)/(6.283185*thick*thick));

@@ -171,17 +171,24 @@ fn star_segment(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32,
   let n = u32(clip.cfg.x);
   let k = obs.k_ext_flags.xyz;
   let fp_rate = 2. * d_len / obs.reserved0.y;
-  let speed = max(length(dir.xy), 2. * abs(dir.z));
+  let xy_speed = length(dir.xy);
   var j = vec3f(0);
   var t = begin;
   for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
     let fp = max(t + obs.screen_cfg.z, 0.) * fp_rate;
     let q = abs(eye + dir*t);
-    let radius = max(max(q.x,q.y),4.*q.z);
-    let level = max(0., ceil(log2(max(1e-6, radius/(61.44*clip.lv[0].w)))));
-    let edge = radius/(64.*clip.lv[min(u32(level),n-1u)].w);
+    let xy = max(q.x,q.y);
+    // The z span grows as 2^level through level three, then as
+    // 2^(2*level-3). Invert that growth before blending the grids.
+    let base = 61.44*clip.lv[0].w;
+    let height = log2(max(1e-6, 4.*q.z/base));
+    let depth = min(height, .5*(height+3.));
+    let level = clamp(ceil(max(log2(max(1e-6,xy/base)),depth)),0.,f32(n-1u));
+    let radius = max(xy,2.*q.z/dv_aspect(u32(level),true));
+    let edge = radius/(64.*clip.lv[u32(level)].w);
     let lam = max(level + smoothstep(.86,.96,edge),log2(max(1e-6,fp/clip.lv[0].w)));
     let l = min(u32(lam), n - 1u);
+    let speed = max(xy_speed, abs(dir.z)/dv_aspect(l,true));
     let step = max(clip.lv[l].w / speed, 0.6 * fp / d_len);
     let dt = min(step, end - t);
     let p = eye + dir * (t + jitter * dt);

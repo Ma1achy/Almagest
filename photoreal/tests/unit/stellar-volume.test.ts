@@ -32,3 +32,16 @@ it('shares unwrapped arm phases and reverses the lane offset across corotation',
   expect(stellarPattern({ ...ctx, placedPopulations: true })[19]).toBe(1);
   expect(stellarPattern()[19]).toBe(1);
 });
+
+it('packs halo scale, flattening and normalized profile after the arm rows', () => {
+  const p = findScenario('milky_way').params;
+  for (const gcSwarm of [0, .65]) {
+    const table = stellarPattern(buildGalaxyStructureContext({ ...p, gcSwarm }));
+    const halo = table.slice(20 + 256*12);
+    expect(halo[0]).toBeCloseTo(gcSwarm ? 2.65 : 1.75);
+    expect(halo[1]).toBeCloseTo(Math.max(.52, p.bulgeFlat*.95));
+    const n = gcSwarm ? 2.4 : 1.6;
+    expect(halo[2]).toBeCloseTo(n);
+    expect(halo.slice(4,7)).toEqual(Float32Array.from(spheroidFit(n)));
+  }
+});

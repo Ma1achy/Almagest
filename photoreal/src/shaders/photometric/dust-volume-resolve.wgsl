@@ -75,7 +75,7 @@ fn main(@builtin(global_invocation_id) gid_h: vec3<u32>) {
   // already uses all sixteen sampled texture slots on baseline WebGPU.
   if (stars) {
     let point = b.xyz + (vec3f(gid) + 0.5) * dv_cell(l, true);
-    v += vec4f(0, stellar_density(point, b.w) * store);
+    v += vec4f(0, stellar_density(point, b.w, dv_cell(l,true).z) * store);
     let dst = vec3i(gid) + vec3i(0, 0, i32(DV_NZ));
     textureStore(out_level_b, dst, min(v + fine, vec4f(60000)));
     return;

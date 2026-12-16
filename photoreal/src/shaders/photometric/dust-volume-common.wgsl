@@ -110,13 +110,16 @@ fn dv_brick_index(l: u32, b: vec3<i32>) -> u32 {
 // instead of capping it at the gas scale height. This keeps the halo,
 // peanut and thick disc above and below the absorbing slab.
 fn dv_aspect(l: u32, stars: bool) -> f32 {
-  return select(dv_zr(l), 0.5, stars);
+  // The inner four boxes resolve the thin sheet. Double the aspect on
+  // each outer level to include polar rings and inclined tidal debris.
+  let ratio = array<f32,6>(.5,.5,.5,.5,1.,2.);
+  return select(dv_zr(l), ratio[min(l,5u)], stars);
 }
 fn dv_grid(l: u32, stars: bool) -> vec4f {
   let b = clip.lv[l];
   // Fixed concentric grids keep the steep central profile resolved
   // from every direction, independent of the gas clipmap pivot.
-  return select(b, vec4f(-vec3f(64,64,16)*b.w, b.w), stars);
+  return select(b, vec4f(-vec3f(64,64,32.*dv_aspect(l,true))*b.w, b.w), stars);
 }
 fn dv_cell(l: u32, stars: bool) -> vec3f {
   return clip.lv[l].w * vec3f(1, 1, dv_aspect(l, stars));
