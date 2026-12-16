@@ -156,6 +156,12 @@ fn level_percentile(q: f32, total: f32) -> f32 {
   return AUTO_EXPOSURE_MIN_LOG2+63.*LEVEL_BIN_WIDTH;
 }
 
+// After a long pause use the target directly. Repeated log/exp round
+// trips of an already settled dose can change a quantised display code.
+fn adapting() -> bool {
+  return u_ae.cfg3.w==0. && u_ae.cfg1.x < 16.*u_ae.cfg1.y;
+}
+
 // Black and white levels of the displayed frame, in the meter's surface
 // brightness units (sky excluded). A survey or astrophotographer sets
 // black at the sky background and white near the brightest extended
@@ -169,7 +175,7 @@ fn display_levels() {
   let white = max(exp2(level_percentile(u_ae.tone.y,total))*u_ae.tone.z,black*1.01);
   var b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
   var w = log2(white);
-  if (u_ae.cfg3.w==0. && auto_exp_state[6]>0.) {
+  if (adapting() && auto_exp_state[6]>0.) {
     // Use the same bounded elapsed time as the shutter. A second .5 s
     // cap left levels drifting by a code after long pauses between views.
     let k = 1.-exp(-u_ae.cfg1.x/max(u_ae.cfg1.y,.05));
@@ -232,7 +238,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       var dose = min(safe,clamp(u_ae.timing.z,shortest,longest));
       let minDose = shortest*pow(n/u_ae.cfg0.w,2.);
       dose = max(dose,minDose);
-      if (u_ae.cfg3.w==0. && auto_exp_state[2]>0.) {
+      if (adapting() && auto_exp_state[2]>0.) {
         let tau = u_ae.cfg1.y * select(1.,1.15/.65,dose>auto_exp_state[2]);
         dose = exp2(mix(log2(auto_exp_state[2]),log2(dose),1.-exp(-u_ae.cfg1.x/tau)));
       }
@@ -302,7 +308,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     if (pattern == 3u) { average = exp2(max(mean,highlight-5.0)); }
     // V-band approximation, 1 nMgy/arcsec² = 22.5 AB mag/arcsec².
     var L = max(1e-10,average*1.08e-4);
-    if (u_ae.cfg3.w==0. && auto_exp_state[2]>0.) {
+    if (adapting() && auto_exp_state[2]>0.) {
       L = exp2(mix(log2(auto_exp_state[2]),log2(L),1.-exp(-u_ae.cfg1.x/u_ae.cfg1.y)));
     }
     let base = u_ae.cfg2.x;

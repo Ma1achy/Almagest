@@ -113,7 +113,7 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
     // average of low-key scenes at 0.09. The cinematic look keeps its
     // fitted disc key. A fixed scale preserves exposure changes without
     // metering the display again.
-    var key = select(0.09,0.012,u_cam_opt.opt0.w>2.5);
+    let key = select(0.09,0.012,u_cam_opt.opt0.w>2.5);
     var signal = i_total;
     if (u_cam_opt.opt1.x<.5 && u_cam_opt.exposure.z>=0. && frames>1.) {
       // The cinema sensor reads once per short frame. Evaluate the
@@ -185,9 +185,16 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
         let skySub = (1.-disc)*display_levels().x;
         let diffuse = max(expected-skySub,vec3f(0))*trust;
         signal = mix(signal, diffuse + trust*trust*grain*(sn2/(sn2+25.)),wide);
-        // Inside a luminous disc use a photographic 13% grey for
-        // detected diffuse light. Keep the low key for blank sky.
-        key = mix(key,.13,wide*disc*smoothstep(25.,400.,sn2));
+        // Compress the range of resolved starlight before the ACES toe.
+        // Use the expected diffuse light for the gain, so positive noise
+        // excursions cannot open the shadows. Leave the sky residual alone.
+        let y = dot(diffuse*obs.display_weights.xyz,vec3f(.2126,.7152,.0722))
+                * (1.08e-4*key*H/obs.flux_cfg.x);
+        // One third stop of fill, rolling into a square-root response
+        // below the low key. Bound the slope at the foot of the curve.
+        let toe = .06/max(.001,y);
+        let gain = 1.26*pow(1.+toe*toe*toe*toe,.125);
+        signal += wide*disc*diffuse*(gain-1.);
       }
     }
     // Exposure sets the luminance scale. The ACS display still needs
