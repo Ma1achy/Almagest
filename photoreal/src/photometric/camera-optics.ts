@@ -27,7 +27,7 @@ import { f32ToF16Bits, type DiffractionSpikeMode, type SurveyPresetId, type View
 import type { PhysicalCameraPresetId } from './generated/config';
 export type { PhysicalCameraPresetId } from './generated/config';
 
-export type ApertureShape = 'circular' | 'hexagonal_18';
+export type ApertureShape = 'circular' | 'hexagonal_18' | 'megaprime';
 export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina' | 'mcp' | 'si_as' | 'h4rg_10' | 'hgcdte' | 'insb' | 'bolometer';
 /** Metering pattern shared by every camera, survey program and film body. */
 export type ExposureMeteringMode = 'matrix' | 'centre' | 'spot' | 'highlight';
@@ -260,6 +260,8 @@ export function computeEffectiveCollectingAreaM2(
   const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
   // JDox area already excludes the projected struts (see instrument README).
   if (cam.apertureShape === 'hexagonal_18') return 25.4 * (d / 6.5) ** 2;
+  // CFHT MegaPrime §2.3 gives the net area including the four branches.
+  if (cam.apertureShape === 'megaprime') return 8.0216 * (d / 3.58) ** 2;
   const outer = cam.outerPupilRatio ?? 1;
   const fillShape = outer ** 2 - eps ** 2;
   let vaneAreaFrac = 0;
@@ -362,7 +364,14 @@ export function evaluatePupilSample(
   } else {
     const outerCov = aaStep(rNorm - (cam.outerPupilRatio ?? 1), aaNorm);
     const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
-    const innerPass = eps > 1e-4 ? aaStep(eps - rNorm, aaNorm) : 1.0;
+    let distance = rNorm;
+    if (cam.apertureShape === 'megaprime') {
+      // A 30 cm bridge along the short spider branch joins two 67.5 cm caps.
+      const along = (nx + ny) * Math.SQRT1_2;
+      const nearest = Math.max(0, Math.min(.30 / 1.79, along));
+      distance = Math.hypot(along - nearest, (nx - ny) * Math.SQRT1_2);
+    }
+    const innerPass = eps > 1e-4 ? aaStep(eps - distance, aaNorm) : 1.0;
     amp = outerCov * innerPass;
   }
 

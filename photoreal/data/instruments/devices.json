@@ -730,7 +730,12 @@
       "label": "VST OmegaCAM",
       "instrument": "vst_omegacam",
       "group": "Ground optical",
-      "base": "decals_decam"
+      "base": "decals_decam",
+      "settings": {
+        "readNoiseElectrons": 6,
+        "exposureTimeSec": 360,
+        "stackCount": 5
+      }
     },
     "cfht_megacam": {
       "label": "CFHT MegaCam",
@@ -738,6 +743,9 @@
       "group": "Ground optical",
       "base": "decals_decam",
       "settings": {
+        "apertureShape": "megaprime",
+        "centralObstructionRatio": 0.37709497,
+        "spiderVanes": [{"angleDeg": 45, "widthFrac": 0.01396648}, {"angleDeg": 135, "widthFrac": 0.01396648}],
         "seeingFwhmArcsec": 0.77
       }
     },
@@ -758,6 +766,7 @@
       "group": "Infrared",
       "base": "decals_decam",
       "settings": {
+        "spiderVanes": [{"angleDeg": 45, "widthFrac": 0.00878049}, {"angleDeg": 135, "widthFrac": 0.00878049}],
         "detectorType": "hgcdte",
         "exposureTimeSec": 10,
         "fullWellElectrons": 100000,
@@ -770,6 +779,7 @@
       "group": "Infrared",
       "base": "decals_decam",
       "settings": {
+        "spiderVanes": [{"angleDeg": 0, "widthFrac": 0.008}, {"angleDeg": 45, "widthFrac": 0.008}, {"angleDeg": 90, "widthFrac": 0.008}, {"angleDeg": 135, "widthFrac": 0.008}],
         "detectorType": "hgcdte",
         "readNoiseElectrons": 30
       }
@@ -780,6 +790,9 @@
       "group": "Infrared",
       "base": "decals_decam",
       "settings": {
+        "exposureTimeSec": 1.3,
+        "stackCount": 6,
+        "spiderVanes": [{"angleDeg": 0, "widthFrac": 0.008}, {"angleDeg": 90, "widthFrac": 0.008}],
         "detectorType": "hgcdte",
         "seeingFwhmArcsec": 2.6
       }

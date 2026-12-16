@@ -2850,11 +2850,11 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     ],
     "gainEPerAdu": 2.6,
     "fullWellElectrons": 200000,
-    "readNoiseElectrons": 6.5,
+    "readNoiseElectrons": 6,
     "darkCurrentEPerSec": 0.00056,
     "enableSaturationBleed": true,
-    "exposureTimeSec": 1000,
-    "stackCount": 1,
+    "exposureTimeSec": 360,
+    "stackCount": 5,
     "skyMagArcsec2": 21,
     "presetId": "vst_omegacam",
     "label": "VST OmegaCAM",
@@ -2862,18 +2862,18 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "instrument": "vst_omegacam"
   },
   "cfht_megacam": {
-    "apertureShape": "circular",
+    "apertureShape": "megaprime",
     "apertureDiameterM": 3.58,
     "focalLengthM": 14.890774782537433,
-    "centralObstructionRatio": 0.38,
+    "centralObstructionRatio": 0.37709497,
     "spiderVanes": [
       {
         "angleDeg": 45,
-        "widthFrac": 0.008
+        "widthFrac": 0.01396648
       },
       {
         "angleDeg": 135,
-        "widthFrac": 0.008
+        "widthFrac": 0.01396648
       }
     ],
     "mirrorPadCount": 0,
@@ -2955,11 +2955,11 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "spiderVanes": [
       {
         "angleDeg": 45,
-        "widthFrac": 0.008
+        "widthFrac": 0.00878049
       },
       {
         "angleDeg": 135,
-        "widthFrac": 0.008
+        "widthFrac": 0.00878049
       }
     ],
     "mirrorPadCount": 0,
@@ -2997,7 +2997,15 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "centralObstructionRatio": 0.38,
     "spiderVanes": [
       {
+        "angleDeg": 0,
+        "widthFrac": 0.008
+      },
+      {
         "angleDeg": 45,
+        "widthFrac": 0.008
+      },
+      {
+        "angleDeg": 90,
         "widthFrac": 0.008
       },
       {
@@ -3040,11 +3048,11 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "centralObstructionRatio": 0.178,
     "spiderVanes": [
       {
-        "angleDeg": 45,
+        "angleDeg": 0,
         "widthFrac": 0.008
       },
       {
-        "angleDeg": 135,
+        "angleDeg": 90,
         "widthFrac": 0.008
       }
     ],
@@ -3068,8 +3076,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "readNoiseElectrons": 40,
     "darkCurrentEPerSec": 0,
     "enableSaturationBleed": false,
-    "exposureTimeSec": 7.8,
-    "stackCount": 1,
+    "exposureTimeSec": 1.3,
+    "stackCount": 6,
     "skyMagArcsec2": 21,
     "presetId": "twomass_camera",
     "label": "2MASS",
