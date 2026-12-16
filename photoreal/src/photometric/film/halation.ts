@@ -234,7 +234,8 @@ export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:n
         taps[p+4+i+4*Math.floor(i/32)]=value;
         used ||= value!==0;
       }
-      if (!used) continue;
+      // Keep zero taps aligned across speeds for the fused dispatch.
+      if (!used && !layered) continue;
       taps[p]=offset>>5;
       taps[p+1]=offset%32;
       p+=36*blocks;

@@ -33,7 +33,7 @@ export class FilmPass {
   readonly scratch: GPUBuffer;
   private grain: GPUBuffer;
   private transport: HalationPass;
-  private extra:{pass:HalationPass;image:GPUBuffer}[]=[];
+  private extra:GPUBuffer[]=[];
   private rows: GPUBuffer;
   readonly stride: number;
 
@@ -47,7 +47,10 @@ export class FilmPass {
     const texture = grainTexture();
     this.grain = allocate(texture.byteLength);
     device.queue.writeBuffer(this.grain,0,texture);
-    this.meter = allocate(16);
+    // Read as a uniform during convolution, leaving eight storage slots
+    // for the incident level, taps, three parents and three results.
+    this.meter = device.createBuffer({size:16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.UNIFORM|
+      GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST});
     this.density = allocate();
     this.scratch = allocate();
     this.rows = allocate();
@@ -151,7 +154,7 @@ export class FilmPass {
 
   destroy() {
     this.transport.destroy();
-    for(const {pass,image} of this.extra) { pass.destroy(); image.destroy(); }
+    for(const image of this.extra) image.destroy();
     for (const buffer of [this.parameters,this.meter,this.density,this.scratch,this.rows,this.grain]) buffer.destroy();
   }
 
@@ -168,23 +171,22 @@ export class FilmPass {
     const {stock,reflection,print}=filmDevice(frame.id);
     const scannerFlare=controlOptics(stock) && !print;
     if(scannerFlare) params[1006*4+1]=.003;
-    if (!reflection) this.transport.configure(stock,params,a,b,frame.spectra,frame.lineNm,0,frame.halation);
     const layered=stock.id==='cinestill';
     if (layered) {
       params[1006*4]=1;
       for(let i=0;i<2;i++) {
-        const layer=this.extra[i]??={pass:new HalationPass(this.device,this.transport),
-          image:this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE})};
-        layer.pass.configure(stock,params,a,layer.image,frame.spectra,frame.lineNm,i+1,frame.halation);
+        this.extra[i]??=this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE});
       }
     }
+    if (!reflection) this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
+      frame.spectra,frame.lineNm,frame.halation);
     this.device.queue.writeBuffer(this.parameters,0,params);
     const input=reflection ? a : b;
     enc.copyTextureToBuffer({texture:scene},{buffer:input,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
       const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,
-        this.extra[0]?.image??input,this.extra[1]?.image??input];
+        this.extra[0]??input,this.extra[1]??input];
       return this.device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:bindings[name].map(binding => ({binding,resource:{buffer:resources[binding]!}}))});
     };
@@ -205,7 +207,6 @@ export class FilmPass {
     if (!frame.tracking) run('prefix_flux',input,this.rows);
     run('project',input,reflection ? b : a);
     if (!reflection) this.transport.encode(pass,this.meter);
-    if (layered) for(const layer of this.extra) layer.pass.encode(pass,this.meter);
     const lens=(image:GPUBuffer)=>{
       run('veil_x',image,this.rows);
       run('lens_x',image,a);
@@ -213,7 +214,7 @@ export class FilmPass {
       run('veil_y',this.rows,image);
     };
     lens(b);
-    if (layered) for(const layer of this.extra) lens(layer.image);
+    if (layered) for(const layer of this.extra) lens(layer);
     run('prefix_rows',b,this.rows);
     run('negative',b,a);
     if (params[40]) {
