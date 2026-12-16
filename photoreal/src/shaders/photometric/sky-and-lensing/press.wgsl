@@ -1,10 +1,8 @@
 // Presentation processing only. Input is signed calibrated flux per render
 // pixel. Rector et al. (2007) layer stretches, then a shared intensity curve
 // inspired by Lupton et al. (2004). Never write back to a linear buffer.
-fn press_layers(flux: vec3f) -> vec3f {
-  // Scale to the frame's white level (sky already subtracted), so the
-  // release looks the same at any exposure; exposure sets only noise.
-  let white = max(display_levels().y,1e-30);
+fn press_layers(flux: vec3f, white: f32) -> vec3f {
+  // Sky has already been subtracted in calibrated units.
   let layer = asinh(max(vec3f(0),flux*u_cam_opt.press.xyz/white));
   // FEAST: retain red emission in faint dust lanes while compressing
   // the brightest long-wave continuum relative to the stellar layers.
@@ -18,7 +16,14 @@ fn press_intensity(layers: vec3f) -> f32 {
 }
 
 fn press_output(flux: vec3f, p: vec2f) -> vec4f {
-  let layers = press_layers(flux);
+  let levels = display_levels();
+  // On a blank field p99.5 can be the histogram's bottom bin. Bound
+  // the stretch by the stack RMS through the release's filter balance.
+  // The 660 sigma floor fits the median clipped sky RMS of ten ESA
+  // releases (~2.14% of encoded white) including faint field sources.
+  let noise = sky_rms(levels.x);
+  let white = max(max(levels.y,1e-30),660.*press_intensity(noise));
+  let layers = press_layers(flux,white);
   let y = press_intensity(layers);
   // Chromatic order: long -> red-orange, middle -> green, short -> blue.
   var rgb = vec3f(.94*layers.r+.06*layers.g,
@@ -31,7 +36,7 @@ fn press_output(flux: vec3f, p: vec2f) -> vec4f {
   var surround = 0.0;
   for (var i=0; i<4; i++) {
     let q = clamp(p+offsets[i]*4.0,vec2f(.5),obs.screen_cfg.xy-.5);
-    surround += .25*press_intensity(press_layers(black_point(optical_at(q),display_levels().x)));
+    surround += .25*press_intensity(press_layers(black_point(optical_at(q),levels.x),white));
   }
   let detail = clamp((y-surround)/(.25+y+surround),-.5,.5);
   // Smooth toe suppresses low-level sky grain without a hard black cut.

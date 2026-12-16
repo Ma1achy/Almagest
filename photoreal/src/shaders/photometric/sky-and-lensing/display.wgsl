@@ -38,6 +38,23 @@ fn black_point(c: vec3f, black: f32) -> vec3f {
   return c*(.5*(d+sqrt(d*d+e*e))/y);
 }
 
+// RMS of a blank calibrated render pixel, in nMgy. Sky and dark are
+// Poisson even after their means have been subtracted. Read and ADC
+// variance recur on every sub. Spatial binning averages 1/pitch² wells.
+fn sky_rms(black: f32) -> vec3f {
+  let dose = exposure_dose();
+  let reads = f32(exposure_count());
+  let conv = max(vec3f(1e-30),dose*u_cam_opt.conversion.xyz*u_cam_opt.sampling.y);
+  let adc = select(0.,u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.,u_cam_opt.conversion.w>0.);
+  let variance = exposure_background(dose) + black*conv +
+    u_cam_opt.background.w*u_cam_opt.background.w + adc;
+  let pitch = u_cam_opt.sampling.x;
+  // Mean squared overlap of a square drop in one dimension. The two
+  // axes multiply in variance, giving one factor in the standard deviation.
+  let overlap = select(1.-min(pitch,1./pitch)/3.,1.,pitch<.25 || u_cam_opt.opt1.x>.5);
+  return sqrt(variance/max(reads,1.))*min(1.,pitch)*overlap/conv;
+}
+
 // Display levels from the meter in calibrated surface brightness per
 // render pixel: x = black, y = white minus black (0 when unmetered).
 fn display_levels() -> vec2f {
@@ -49,50 +66,35 @@ fn display_levels() -> vec2f {
   // HDR Exposure (incorporating GPU log2-luminance histogram auto-exposure & physical aperture/exposure radiometry!)
 fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec3f) -> vec3<f32> {
   if (u_cam_opt.exposure.w>2.5) {
-    // Fixed stretch in native charge units. Stacking reduces variance
-    // without raising the per-read saturation threshold.
-    let dose = auto_exp_ro[0]/u_cam_opt.exposure.y * pow(u_cam_opt.exposure.x/auto_exp_ro[1],2.);
-    let conv = dose*u_cam_opt.conversion.xyz*u_cam_opt.sampling.y;
-    let sky = dose*u_cam_opt.background.xyz;
-    let readRms = u_cam_opt.background.w;
-    let bin = min(1.,u_cam_opt.sampling.x);
-    let source = expected*conv;
-    let variance = (sky+source+readRms*readRms+u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.)*
-      (bin*bin/max(1.,auto_exp_ro[3]));
-    let total = dot(source,vec3f(1));
-    let sn2 = total*total/max(dot(variance,vec3f(1)),1e-18);
-    let well = select(65535.,u_cam_opt.conversion.w,u_cam_opt.conversion.w>0.);
-    let measured = i_total*conv;
-    var signal = measured;
-    if (u_cam_opt.exposure.z>0.) {
-      let recorded = min(source,max(vec3f(0),well-sky));
-      let residual = measured-recorded;
-      let grey = vec3f(dot(residual,vec3f(1./3.)));
-      signal = recorded +
-        mix(grey,residual,sn2/(sn2+400.))*sn2/(sn2+100.);
-    }
-    // Charge carries each band's own electrons per nMgy (throughput and
-    // bandwidth). Divide that back out relative to the mean before the
-    // survey white balance, otherwise the widest band tints every program
-    // exposure (ACS F606W read green) while Survey replay stays neutral.
-    let relative = conv/max(1e-30,dot(conv,vec3f(1./3.)));
-    signal /= max(relative,vec3f(1e-30));
+    // The tap is calibrated per filter. A common electrons/nMgy
+    // factor preserves the eye's mesopic threshold and fallback scale.
+    let mean_conv = exposure_dose()*u_cam_opt.sampling.y*dot(u_cam_opt.conversion.xyz,vec3f(1./3.));
+    var signal = i_total*mean_conv;
     let neutral = vec3f(dot(signal,vec3f(.21,.72,.07)));
     if (u_cam_opt.opt3.y>.5) { signal = mix(neutral,signal,smoothstep(0.,200.,neutral.x)); }
     // White balance without changing luminance, so the levels metered
     // in calibrated flux apply to the balanced image.
     let w = obs.display_weights.xyz/max(1e-30,dot(obs.display_weights.xyz,vec3f(0.212639,0.715169,0.072192)));
     let levels = display_levels();
-    let mean_conv = dot(conv,vec3f(1./3.));
     if (levels.y > 0.0) {
       // Survey convention (Lupton et al. 2004): subtract the sky, scale
       // calibrated flux to the frame's white level, then asinh in
-      // survey_output. The levels are fractions of the frame, so the
-      // stretch is the same at any exposure; exposure sets only noise.
-      let rgb = black_point(signal,levels.x*mean_conv)*w;
-      return max(vec3f(0),rgb)/(levels.y*mean_conv) + extra_disp_rgb;
+      // survey_output. Auto also limits the faint end below.
+      let rgb = black_point(signal,levels.x*mean_conv)*w/mean_conv;
+      if (u_cam_opt.exposure.z>0.) {
+        // Limit the asinh slope on empty fields. Pool faint colours using
+        // measured luminance, keeping the signed samples until this step.
+        let luma = vec3f(.212639,.715169,.072192);
+        let sigma = max(1e-20,length(sky_rms(levels.x)*w*luma));
+        let y = max(0.,dot(rgb,luma));
+        let colour = mix(vec3f(y),rgb,smoothstep(0.,12.*sigma,y));
+        let toe = y/(y+5.*sigma);
+        return max(vec3f(0),colour)*toe/max(levels.y,300.*sigma) + extra_disp_rgb;
+      }
+      return max(vec3f(0),rgb)/levels.y + extra_disp_rgb;
     }
     let rgb = max(vec3f(0),signal)*obs.display_weights.xyz;
+    let well = select(65535.,u_cam_opt.conversion.w,u_cam_opt.conversion.w>0.);
     let range = min(well,65535.*u_cam_opt.sampling.z);
     let linear = rgb/max(1.,sqrt(range));
     let peak = max(linear.x,max(linear.y,linear.z));
@@ -111,18 +113,18 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
     // average of low-key scenes at 0.09. The cinematic look keeps its
     // fitted disc key. A fixed scale preserves exposure changes without
     // metering the display again.
-    let key = select(0.09,0.012,u_cam_opt.opt0.w>2.5);
+    var key = select(0.09,0.012,u_cam_opt.opt0.w>2.5);
     var signal = i_total;
     if (u_cam_opt.opt1.x<.5 && u_cam_opt.exposure.z>=0. && frames>1.) {
       // The cinema sensor reads once per short frame. Evaluate the
       // variance of the aligned mean, including quantisation and native
       // pixel binning. Apply the same faint-colour pooling as Ideal.
-      let dose=auto_exp_ro[0]/u_cam_opt.exposure.y*pow(u_cam_opt.exposure.x/N,2.);
+      let dose=exposure_dose();
       let conv=dose*u_cam_opt.conversion.xyz*u_cam_opt.sampling.y;
       let charge=expected*conv;
       let readRms=u_cam_opt.background.w;
       let bin=min(1.,u_cam_opt.sampling.x);
-      let variance=(charge+dose*u_cam_opt.background.xyz+readRms*readRms+
+      let variance=(charge+exposure_background(dose)+readRms*readRms+
         u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.)*bin*bin/frames;
       let total=dot(charge,vec3f(1));
       let sn2=total*total/max(1e-18,dot(variance,vec3f(1)));
@@ -134,20 +136,19 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
     if (u_cam_opt.exposure.w > 1.5 && u_cam_opt.opt0.w == 2.) {
       // Smooth black point in units of combined sky shot noise. Keep
       // signed calibrated data, source colours and bright knots intact.
-      let pupil = u_cam_opt.exposure.x/N;
-      let dose = pupil*pupil*auto_exp_ro[0]/u_cam_opt.exposure.y;
+      let dose = exposure_dose();
       let rms = sqrt(u_cam_opt.background.xyz/max(1e-12,dose*auto_exp_ro[4]))
                 / max(vec3f(1e-12),u_cam_opt.conversion.xyz);
       // Estimate significance on a fixed multiple of the diffraction
       // scale. With a fixed pupil resizing
       // cannot switch a real source on or off. Use the expected signal
       // for this weight to avoid rectifying random positive excursions.
-      // Anchor the stretch to one sub so the galaxy does not jump in
-      // brightness when the meter adds a read. The noise of the mean
-      // below still uses every read in the actual stack.
-      let singleRms = length(rms)*sqrt(auto_exp_ro[4]);
-      let sn = dot(expected,vec3f(1))/max(singleRms,1e-12)
-              * (u_cam_opt.opt0.y/sqrt(obs.flux_cfg.x));
+      // Detections are made on the combined image. Using the noise
+      // of just one read here erased real diffuse light in deep stacks.
+      // At wide angles a diffraction element can be smaller than a
+      // pixel. The smallest independent detection is still one pixel.
+      let aperture = max(1.,u_cam_opt.opt0.y/sqrt(obs.flux_cfg.x));
+      let sn = aperture*dot(expected,vec3f(1))/max(length(rms),1e-12);
       // Gradual toe, with no threshold crossing at a pixel boundary.
       let knee2 = 20.*20.;
       let trust = sn*sn/(sn*sn+knee2);
@@ -177,7 +178,16 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
         let grain = mix(grey,residual,sn2/(sn2+400.));
         // Retain the XDF sky calibration on fine survey grids.
         let wide = smoothstep(.3,3.,sqrt(obs.flux_cfg.x));
-        signal = mix(signal, expected*trust + trust*trust*grain*(sn2/(sn2+25.)),wide);
+        // At coarse sampling unresolved galaxies merge to a pedestal.
+        // Set black at the low sky quantile outside the disc. Inside,
+        // diffuse starlight fills the frame and is part of the subject.
+        let disc = observer_in_disc_weight(camera_eye_world_3d(obs));
+        let skySub = (1.-disc)*display_levels().x;
+        let diffuse = max(expected-skySub,vec3f(0))*trust;
+        signal = mix(signal, diffuse + trust*trust*grain*(sn2/(sn2+25.)),wide);
+        // Inside a luminous disc use a photographic 13% grey for
+        // detected diffuse light. Keep the low key for blank sky.
+        key = mix(key,.13,wide*disc*smoothstep(25.,400.,sn2));
       }
     }
     // Exposure sets the luminance scale. The ACS display still needs

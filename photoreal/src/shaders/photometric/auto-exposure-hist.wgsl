@@ -110,7 +110,7 @@ fn build_lum_histogram(
       let r = (vec2f(f32(px)+1.5, f32(py)+1.5) - 0.5*scr) / max(0.5*scr.y, 1.0);
       let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r));
       // The display levels describe the whole frame, whatever the pattern.
-      atomicAdd(&sh_bins[64u+lum_bin(dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x)], 1u);
+      atomicAdd(&sh_bins[64u+level_bin(dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x)], 1u);
       let meter_w = u32(round(1024.0*w_f));
       if (meter_w > 0u) {
         atomicAdd(&sh_bins[lum_bin(lum)], meter_w);
@@ -133,20 +133,27 @@ fn lum_bin(lum: f32) -> u32 {
   return 1u + u32(floor(t * f32(AUTO_EXPOSURE_HIST_BINS - 1u)));
 }
 
-// Weighted percentile of the metered histogram in log2 units, linear
-// inside its bin so the level moves continuously with the frame.
-fn meter_percentile(q: f32, total: f32, base: u32) -> f32 {
-  var cum = f32(sh_counts[base]);
+// The second histogram measures nMgy/arcsec², not well fractions.
+// Warm dust can exceed the shutter histogram ceiling (256) across
+// most of an IR frame. Half-stop bins span -14 to +17.5 stops.
+const LEVEL_BIN_WIDTH = .5;
+fn level_bin(surface: f32) -> u32 {
+  if (surface<=exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }
+  let bin = floor((log2(surface)-AUTO_EXPOSURE_MIN_LOG2)/LEVEL_BIN_WIDTH);
+  return min(63u,1u+u32(bin));
+}
+
+fn level_percentile(q: f32, total: f32) -> f32 {
+  var cum = f32(sh_counts[64u]);
   if (cum>=q*total) { return AUTO_EXPOSURE_MIN_LOG2; }
-  let width = (AUTO_EXPOSURE_MAX_LOG2-AUTO_EXPOSURE_MIN_LOG2)/f32(AUTO_EXPOSURE_HIST_BINS-1u);
-  for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
-    let c = f32(sh_counts[base+i]);
+  for (var i=1u; i<64u; i++) {
+    let c = f32(sh_counts[64u+i]);
     if (c>0. && cum+c>=q*total) {
-      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+(q*total-cum)/c)*width;
+      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+(q*total-cum)/c)*LEVEL_BIN_WIDTH;
     }
     cum += c;
   }
-  return AUTO_EXPOSURE_MAX_LOG2;
+  return AUTO_EXPOSURE_MIN_LOG2+63.*LEVEL_BIN_WIDTH;
 }
 
 // Black and white levels of the displayed frame, in the meter's surface
@@ -158,12 +165,14 @@ fn display_levels() {
   var total = 0.0;
   for (var i=0u; i<64u; i++) { total += f32(sh_counts[64u+i]); }
   if (total < 1.) { return; }
-  let black = exp2(meter_percentile(u_ae.tone.x,total,64u));
-  let white = max(exp2(meter_percentile(u_ae.tone.y,total,64u))*u_ae.tone.z,black*1.01);
+  let black = exp2(level_percentile(u_ae.tone.x,total));
+  let white = max(exp2(level_percentile(u_ae.tone.y,total))*u_ae.tone.z,black*1.01);
   var b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
   var w = log2(white);
   if (u_ae.cfg3.w==0. && auto_exp_state[6]>0.) {
-    let k = 1.-exp(-clamp(u_ae.cfg1.x,0.,.5)/max(u_ae.cfg1.y,.05));
+    // Use the same bounded elapsed time as the shutter. A second .5 s
+    // cap left levels drifting by a code after long pauses between views.
+    let k = 1.-exp(-u_ae.cfg1.x/max(u_ae.cfg1.y,.05));
     b = mix(log2(max(auto_exp_state[5],exp2(AUTO_EXPOSURE_MIN_LOG2))),b,k);
     w = mix(log2(auto_exp_state[6]),w,k);
   }
@@ -228,7 +237,10 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
         dose = exp2(mix(log2(auto_exp_state[2]),log2(dose),1.-exp(-u_ae.cfg1.x/tau)));
       }
       let frame = u_ae.timing.x;
-      t = max(shortest,floor(min(dose,longest)/frame)*frame);
+      // Repeated log/exp adaptation can settle a few ulps below an
+      // exact tick (599.9997 for 600 s). Preserve legal visit times.
+      let ticks = min(dose,longest)/frame;
+      t = min(longest,max(shortest,floor(ticks+1e-6*ticks)*frame));
       if (u_ae.response.w>0. && abs(t-u_ae.response.w)<.01) { t=max(shortest,t-frame); }
       if (u_ae.times[0].x>0.) {
         t=u_ae.times[0].x;
@@ -319,7 +331,17 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     let source=max(1e-8,(L/1.08e-4-u_ae.cfg2.z)*u_ae.response.x*duration);
     let variance=source+u_ae.response.y*duration+u_ae.response.z;
     let required=ceil(1600.*variance/(source*source));
-    auto_exp_state[4]=max(u_ae.timing.w,clamp(required,1.,u_ae.sky.w));
+    let reads=max(u_ae.timing.w,clamp(required,1.,u_ae.sky.w));
+    auto_exp_state[4]=reads;
+    if (program==2.) {
+      // Never put a blank pixel at the photographic key. After choosing
+      // the real shutter and stack, cap ISO at a 5-sigma key. Leave
+      // priority modes, manual settings and the calibrated tap alone.
+      let rms = sqrt((u_ae.response.y*duration+u_ae.response.z)/reads);
+      let minL = 1.08e-4*5.*rms/max(1e-20,u_ae.response.x*duration);
+      let ceiling = 12.5*N*N/(max(minL,1e-10)*t);
+      auto_exp_state[3]=max(u_ae.times[0].x,min(iso,ceiling));
+    }
     return;
   }
 

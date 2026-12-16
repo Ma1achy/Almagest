@@ -643,3 +643,43 @@ test('keeps the nucleus frame finite through every PSF path',async({page})=>{
     }
   }
 });
+
+test('Hubble press keeps a blank sky dark at the full visit dose',async({page})=>{
+  test.setTimeout(120000);
+  await page.setViewportSize({width:640,height:480});
+  await page.goto('/');
+  await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
+  await page.locator('[data-panel=observation]').click();
+  await page.getByText('Browse library').click();
+  await page.locator('.og-table').getByText('Hubble press',{exact:true}).click();
+  const {seconds,reads,mean,rms}=await page.evaluate(async()=>{
+    const v=window.__galaxyViewer!, r=window.__galaxyRenderer!;
+    v.setGuiVisible(false);
+    v.setObs({detectorFrame:42,freezeDetectorNoise:true,enableDeepField:false,
+      enableForegroundStars:false,enableLensedSource:false,cirrusStrength:0});
+    v.setCamera({mode:'fly',flyPos:[0,0,-25],flyQuat:[0,0,0,1],fovYDeg:.015});
+    for(let i=0;i<45;i++) await new Promise(requestAnimationFrame);
+    await r.waitForGpuIdle();
+    const {params,camera,obs}=v.getState();
+    r.render(params,camera,obs,false,false,false,undefined,undefined,true);
+    const canvas=document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!;
+    const {width,height}=canvas;
+    const ctx=new OffscreenCanvas(width,height).getContext('2d')!;
+    ctx.drawImage(canvas,0,0);
+    const pixels=ctx.getImageData(0,0,width,height).data;
+    let sum=0,energy=0;
+    for(let i=0;i<pixels.length;i+=4){
+      const y=(.299*pixels[i]!+.587*pixels[i+1]!+.114*pixels[i+2]!)/255;
+      sum+=y;
+      energy+=y*y;
+    }
+    const [seconds,,,,reads]=await r.readExposurePlan();
+    const mean=sum/(width*height);
+    return {seconds,reads,mean,rms:Math.sqrt(energy/(width*height)-mean*mean)};
+  });
+  expect(seconds).toBeCloseTo(600,1);
+  expect(reads).toBe(16);
+  expect(mean).toBeLessThan(.04);
+  expect(rms).toBeGreaterThan(.001);
+  expect(rms).toBeLessThan(.04);
+});

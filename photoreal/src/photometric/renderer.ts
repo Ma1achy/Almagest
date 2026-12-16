@@ -112,6 +112,7 @@ import {
   type OctreeCellDebugBox,
 } from './subsystems/camera-starfield';
 import { tierBudgets } from './subsystems/galaxy-field';
+import { observingSite } from './observe/budget';
 import { displayLevels, PRESS_STRETCH } from './observe/tone';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
@@ -1442,7 +1443,7 @@ export class RenderResources {
     const effCamera = camera;
 
     const lensSky = compileLensAndSkyUniforms(params, effCamera, obs, showCritCaustics);
-    if (obs.observerLocation === 'in_situ') lensSky.extraUniformF32[25] = 0;
+
     if (obs.presentMode === 1) {
       const bands = resolveBandWavelengthsUm({ ...obs, presentMode: 2 });
       lensSky.extraUniformF32[12] = bands[1];
@@ -1480,9 +1481,14 @@ export class RenderResources {
     // Survey FFTs can amplify compute/fragment rounding into a detector
     // code change, and multi-filter draws accumulate in this buffer.
     const grid = renderGrid(params, camera, obs);
-    this.tileField = allowTiles && obs.presentMode === 1 && !obs.shaderDebugMode &&
-      !!PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
-        obs.surveyPreset, undefined, obs.telescopeOptics)].virtualCamera &&
+    const instrument = resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
+      obs.surveyPreset, undefined, obs.telescopeOptics);
+    const device = PHYSICAL_CAMERA_PRESETS[instrument];
+    const virtual = !!device.virtualCamera;
+    if (observingSite(obs.observerLocation, virtual, camera) === 'in_situ') lensSky.extraUniformF32[25] = 0;
+    lensSky.extraUniformF32[33] = Number(device.detectorType === 'ccd' &&
+      device.seeingFwhmArcsec === 0 && obs.exposureProgram === 'Auto');
+    this.tileField = allowTiles && obs.presentMode === 1 && !obs.shaderDebugMode && virtual &&
       lensSky.lensCfg0[0]! < .5 && lensSky.skyCfg[0]! > .5 && lensSky.extraUniformF32[13]! > .0001 &&
       grid.pixelScaleArcsec < .35;
     lensSky.extraUniformF32[26] = Number(this.tileField);
@@ -1723,7 +1729,9 @@ export class RenderResources {
       ae[18] = co[23]!**2;
       ae[27] = co[27]!;
       // Keep the one-visit XDF calibration at survey sampling.
-      ae[23] = program==='Auto' ? lens ? limits.maxStack : area>1 ? 64 : 1 : 1;
+      const inSpace = observingSite(obs.observerLocation, !!basePreset.virtualCamera, camera)==='in_situ';
+      const stackLimit = lens ? limits.maxStack : (area>1 || inSpace) ? 64 : 1;
+      ae[23] = program==='Auto' ? stackLimit : 1;
       ae[19] = 0;
       ae.set([...lens?.exposureIndexRange ?? [100,102400],0,0,0,0,0,0],28);
     }

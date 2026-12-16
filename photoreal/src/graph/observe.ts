@@ -15,7 +15,6 @@ import type { RendererSession } from '../session/renderer-session';
 // channel and the illustrative narrow-band hydrogen overlay.
 export function installIdeal(o:ObsState) {
   Object.assign(o,{
-    observerLocation:o.observerLocation==='in_situ'?'in_situ':'earth',
     cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'matrix', tonemapMode:undefined, spikeMode:'clean',
     bandIds:[...hardware.human_eye],
     bandWavelengthsUm:[.62662,.533175,.470887], bandLabels:['625 nm','555 nm','475 nm'],

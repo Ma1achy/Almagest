@@ -109,22 +109,34 @@ fn column_spill(cell: vec2<i32>, pitch: f32, area: f32,
   return spill;
 }
 
-fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -> vec3<f32> {
+fn exposure_count() -> u32 {
+  return u32(select(u_cam_opt.sampling.w,auto_exp_ro[4],u_cam_opt.exposure.w>.5));
+}
+
+fn exposure_dose() -> f32 {
+  if (u_cam_opt.exposure.w<=.5) { return 1.; }
+  let pupil = u_cam_opt.exposure.x / auto_exp_ro[1];
+  return pupil*pupil*auto_exp_ro[0]/u_cam_opt.exposure.y;
+}
+
+fn exposure_background(dose: f32) -> vec3f {
+  // A variable aperture changes the photon rate, never the dark current.
+  let time = select(1.,auto_exp_ro[0]/u_cam_opt.exposure.y,u_cam_opt.exposure.w>.5);
+  return u_cam_opt.background.xyz*dose + u_cam_opt.dark*(time-dose);
+}
+
+fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, phase: u32, phases: u32) -> vec3<f32> {
   let key = bitcast<vec2<u32>>(cell);
   let read_rms = u_cam_opt.background.w;
-  var dose = 1.0;
-  if (u_cam_opt.exposure.w>0.5) {
-    let pupil = u_cam_opt.exposure.x / auto_exp_ro[1];
-    dose = pupil*pupil*auto_exp_ro[0]/u_cam_opt.exposure.y;
-  }
+  let dose = exposure_dose();
   let conversion = u_cam_opt.conversion.xyz * units * dose;
-  let background = u_cam_opt.background.xyz * dose;
+  let background = exposure_background(dose);
   let well = u_cam_opt.conversion.w;
   // Independent Poisson processes for source, sky and dark add in charge.
   let mean = max(flux,vec3<f32>(0))*conversion + background +
     column_spill(cell, pitch, area, conversion, background, well);
   let gain = u_cam_opt.sampling.z;
-  let count = u32(select(u_cam_opt.sampling.w,auto_exp_ro[4],u_cam_opt.exposure.w>.5));
+  let count = exposure_count();
   // Independent Poisson exposures add exactly for the ideal counter
   // (no well, read noise or ADC). Keep per-exposure cosmic rays separate.
   if (u_cam_opt.opt1.x > 0.5 && count > 1u && u_sky.artefact_cfg.x != 3.0) {
@@ -160,7 +172,10 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
   let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
   let expected = select(mean, min(mean,vec3f(well)),well > 0.0);
   let limit = expected*area + 5.0*sqrt(expected*area + electronic*electronic + gain*gain/12.0) + 3.0;
-  for (var e = 0u; e < count; e++) {
+  // ACS/WFC: ~2% of pixels affected per 1000 s, about nine pixels
+  // per primary track at the adopted event flux (docs/cosmic-rays.md).
+  let maskProbability = 1.-exp(-9.*u_cam_opt.opt3.x*auto_exp_ro[0]);
+  for (var e = phase; e < count; e += phases) {
     let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,e).x;
     var hit = vec3<f32>(0);
     if (u_sky.artefact_cfg.x == 3.0) {
@@ -168,6 +183,12 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
     }
     for (var b = 0u; b < 3u; b++) {
       let h = pcg3d_sky(key.x,key.y,seed ^ (b*0x9e3779b9u));
+      // In normal dithered stacks model the rejected particle masks directly.
+      // Explicit cosmic-ray mode instead deposits tracks and clips below.
+      // At coarse mosaic scales a masked native pixel costs a negligible
+      // fraction of a bin. Keep a fallback if a phase loses all its reads.
+      let masked = phases>1u && u_sky.artefact_cfg.x!=3. &&
+        u32_to_u01(pcg3d_sky(h.x,h.y,seed).z)<maskProbability;
       let g = normal_pair(h);
       let charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b];
       var sample = charge;
@@ -176,7 +197,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32) -
         sample = round(voltage/gain)*gain;
       }
       lowest[b] = min(lowest[b],sample);
-      if (count >= 3u && u_sky.artefact_cfg.x == 3.0 && sample > limit[b]) { continue; }
+      if (masked || (count >= 3u && u_sky.artefact_cfg.x == 3.0 && sample > limit[b])) { continue; }
       stack[b] += sample;
       accepted[b] += 1.0;
     }
@@ -192,15 +213,30 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   // Ideal pixels coincide exactly with the raster, even on odd-sized tiers.
   // Centre-relative binning would straddle two pixels on an odd axis.
   if (u_cam_opt.opt1.x > 0.5) {
-    return expose(vec2<i32>(floor(p)-floor(centre)),optical_at(p),1.0,1.0,1.0);
+    return expose(vec2<i32>(floor(p)-floor(centre)),optical_at(p),1.0,1.0,1.0,0u,1u);
   }
   let units = u_cam_opt.sampling.y;
   let lo = (p-0.5-centre)/pitch;
   // A very wide field can contain millions of native pixels per fragment.
   // Bin independent charges analytically in that limit (uniform illumination).
   if (pitch < 0.25) {
-    return expose(vec2<i32>(floor(lo)),optical_at(p),units,1.0/(pitch*pitch),pitch);
+    return expose(vec2<i32>(floor(lo)),optical_at(p),units,1.0/(pitch*pitch),pitch,0u,1u);
   }
+  // Space CCDs: repeat a half-native-pixel box dither. Integrate the scene
+  // once per phase, then drizzle each group onto the common sky grid.
+  // A wide mosaic above already integrates the unresolved phases.
+  let count = exposure_count();
+  let phases = select(1u,4u,u_sky.foreground_cfg.y>.5 && count>=4u);
+  var result = vec3f(0);
+  for (var phase=0u; phase<phases; phase++) {
+    let shift = select(vec2f(0),vec2f(f32(phase%2u),f32(phase/2u))*.5-.25,phases>1u);
+    let reads = (count+phases-1u-phase)/phases;
+    result += f32(reads)/f32(count)*resample_phase(centre+shift*pitch,lo-shift,pitch,units,phase,phases);
+  }
+  return result;
+}
+
+fn resample_phase(centre: vec2f, lo: vec2f, pitch: f32, units: f32, phase: u32, phases: u32) -> vec3f {
   // Near native sampling, fit the effective resampling footprint to
   // clipped blank-sky covariance. Only redistribute the stochastic
   // residual. The source PSF and confusion retain full pixel overlap.
@@ -215,7 +251,7 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
       let addr = vec2<f32>(x,y);
       let weight = (min(hi,addr+1.0)-max(lo,addr))*pitch;
       let flux = pixel_flux(centre+addr*pitch,pitch);
-      let observed = expose(vec2<i32>(addr),flux,units,1.0,pitch);
+      let observed = expose(vec2<i32>(addr),flux,units,1.0,pitch,phase,phases);
       if (drop<1.) {
         let w = max(vec2f(0),min(hi,addr+1.-inset)-max(lo,addr+inset));
         residual += w.x*w.y*(observed-flux);

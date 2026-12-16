@@ -399,6 +399,8 @@ export function createSchema(session: RendererSession, actions: {
   o('preferHdrDisplay', 'HDR display', { visibleWhen: () => stretched() && (obs.tonemapMode === 'filmic_aces' || (!obs.tonemapMode && instrument().presetId === 'ideal_space')), help: 'Use ACES 2 HDR on extended-range displays. Survey stretches stay at reference white.'});
 
   for (const control of controls.slice(telescopeStart)) {
+    // Both exposure graphs own these controls and supply film visibility.
+    if (control.id==='meteringMode' || control.id==='stackCount') continue;
     const visible = control.visibleWhen;
     control.visibleWhen = () => !onFilm() && (!visible || visible());
   }

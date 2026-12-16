@@ -1,4 +1,7 @@
-import {exposureLimits,shutter} from '../../src/photometric/observe/exposure';
+import {installIdeal} from '../../src/graph/observe';
+import {installRelease} from '../../src/graph/press';
+import {photonBudget} from '../../src/photometric/observe/budget';
+import {exposureLimits,meterResponse,shutter} from '../../src/photometric/observe/exposure';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import detector from '../../src/shaders/photometric/sky-and-lensing/hash.wgsl?raw';
@@ -164,4 +167,38 @@ it('round-trips legal manual integrations for every detector and snaps only to a
   expect(shutter(c.hst_wfc3_uvis,.6)).toBe(.5);
   expect(shutter(c.jwst_nircam,23)).toBe(21.474);
   expect(shutter(c.spitzer_irac,90)).toBe(100);
+});
+
+
+it('keeps the spacecraft sky at the EBL through navigation changes and honours the observing site',()=>{
+  const obs=makeDefaultObs();
+  installIdeal(obs);
+  const cam=idealCamera(PHYSICAL_CAMERA_PRESETS.ideal_space,obs,.15);
+  const orbit={...defaultCamera(),orbitDistance:25};
+  const fly={...orbit,mode:'fly' as const,flyPos:[0,0,-25] as [number,number,number]};
+  const sky=(camera:typeof orbit)=>{
+    const co=new Float32Array(36);
+    photonBudget(co,cam,obs,camera,obs.bandWavelengthsUm);
+    return co[21]!/co[17]!/.15**2;
+  };
+  const ebl=extragalactic(obs.bandWavelengthsUm[1]);
+  expect(sky(fly)).toBeCloseTo(ebl,7);
+  expect(sky(orbit)).toBeCloseTo(ebl,7);
+  obs.observerLocation='earth';
+  installIdeal(obs);
+  expect(sky(fly)).toBeGreaterThan(10*ebl);
+});
+
+it('meters the planned ACS press visit even when sky alone would favour longer subs',()=>{
+  const obs=makeDefaultObs();
+  installRelease(obs,'hst_acs_bvi');
+  const cam=PHYSICAL_CAMERA_PRESETS.hst_acs;
+  const co=new Float32Array(44), ae=new Float32Array(40);
+  co[41]=obs.exposureTimeSec!;
+  co[23]=cam.readNoiseElectrons;
+  co[26]=cam.gainEPerAdu;
+  meterResponse(ae,co,cam,obs);
+  expect(ae[26]).toBe(shutter(cam,600));
+  expect(ae[26]!*ae[27]!).toBe(9600);
+  expect(ae[27]).toBeLessThanOrEqual(ae[23]!);
 });
