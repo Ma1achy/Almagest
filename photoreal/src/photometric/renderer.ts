@@ -1681,7 +1681,11 @@ export class RenderResources {
     // Display black and white levels: quantiles of the frame and the
     // white margin above the upper one (one rule for every device).
     ae.set(displayLevels(obs),36);
-    ae[15] = calibrated ? 1 : snapFlag;
+    // A device change can first meter a one-sample preview. Keep the
+    // reset through refinement of that pose so the final levels depend
+    // on the converged image, independent of the time between draws.
+    const refiningReset = still && this.dustVolume.accumulating && ae[15] === 1;
+    ae[15] = calibrated || refiningReset ? 1 : snapFlag;
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
 
