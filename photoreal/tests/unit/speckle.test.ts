@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  estimatePsfSigma, pixelGaussian, spatialSpeckle, SPECKLE_FRACTION, SPECKLE_RMS,
+  pixelGaussian, spatialSpeckle, SPECKLE_FRACTION, SPECKLE_RMS,
   temporalSpeckle, type Rgba, type View,
 } from '../speckle';
 
@@ -41,8 +41,8 @@ interface Render {
   sigma?: number; noise?: number; seed?: number;
   /** Per-star multiplier for this frame (rank jitter, popping). */
   gain?: (star: Star) => number;
-  /** Extra linear light added per pixel after the optics (speckle). */
-  inject?: (x: number, y: number) => number;
+  /** Add an asymmetric companion lobe to the optical response. */
+  wing?: boolean;
 }
 
 /** Linear sky + PSF stars through a gamma 1/2.2 display, 8-bit. */
@@ -66,13 +66,15 @@ function render(stars: Star[], view: View, opts: Render = {}): Rgba {
     for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
       const x = cx + i, y = cy + j;
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      { const k = y * W + x; lin[k] = lin[k]! + flux * pixelGaussian(x - sx, sigma) * pixelGaussian(y - sy, sigma); }
+      const k = y * W + x;
+      const core = pixelGaussian(x - sx, sigma);
+      const px = opts.wing ? .75 * core + .25 * pixelGaussian(x - sx - 1.5, sigma) : core;
+      lin[k] = lin[k]! + flux * px * pixelGaussian(y - sy, sigma);
     }
   }
   const data = new Uint8ClampedArray(W * H * 4);
   for (let i = 0; i < W * H; i++) {
-    const x = i % W, y = (i / W) | 0;
-    const v = 255 * Math.max(lin[i]! + (opts.inject?.(x, y) ?? 0) / 255, 0) ** (1 / 2.2) + (opts.noise ?? 1) * gauss(noise);
+    const v = 255 * Math.max(lin[i]!, 0) ** (1 / 2.2) + (opts.noise ?? 1) * gauss(noise);
     data[4 * i] = data[4 * i + 1] = data[4 * i + 2] = Math.round(v);
     data[4 * i + 3] = 255;
   }
@@ -90,34 +92,47 @@ const stars = sky(2500, 7);
 const still = yaw(0);
 
 describe('speckle metric: spatial term', () => {
-  it('passes a properly sampled star field', () => {
-    const s = spatialSpeckle(render(stars, still), {sigma: NYQUIST});
+  it('passes a properly sampled star field and cancels independent detector noise', () => {
+    const s = spatialSpeckle(render(stars, still, {noise: 3}), {repeat: render(stars, still, {noise: 3, seed: 2})});
     expect(s.sources).toBeGreaterThan(500);
-    expect(passes(s), JSON.stringify(s)).toBe(true);
+    expect(s.raw.rms).toBeGreaterThan(3);
+    expect(s.noise).toBeCloseTo(3, 1);
+    expect(passes(s)).toBe(true);
   });
 
-  it('recovers the PSF of a sampled field from its own stars', () => {
-    const {sigma} = estimatePsfSigma(render(stars, still));
-    // A gamma 1/2.2 display widens a Gaussian by sqrt(2.2).
-    expect(sigma).toBeGreaterThan(NYQUIST);
-    expect(sigma).toBeLessThan(NYQUIST * Math.sqrt(2.2) * 1.15);
+  it('learns an asymmetric PSF from the field', () => {
+    const s = spatialSpeckle(render(stars, still, {wing: true}));
+    expect(s.stars).toBeGreaterThan(100);
+    // A rightward wing two pixels from the peak.
+    expect(s.profile[26]).toBeGreaterThan(s.profile[22]!);
+    expect(passes(s)).toBe(true);
   });
 
-  it('fails single-pixel (Dirac) stars', () => {
-    const r = rng(11), dirac = new Set<number>();
-    while (dirac.size < W * H / 250) dirac.add(Math.floor(r() * W * H));
-    const frame = render(stars, still, {inject: (x, y) => dirac.has(y * W + x) ? 40 : 0});
-    expect(passes(spatialSpeckle(frame, {sigma: NYQUIST}))).toBe(false);
+  it('estimates photographic sky noise without subtracting it from the tail count', () => {
+    const s = spatialSpeckle(render(stars, still, {noise: 4}), {photo: true});
+    expect(s.noise).toBeGreaterThan(3);
+    expect(s.noise).toBeLessThan(5);
+    expect(s.fraction).toBe(s.raw.fraction);
+    expect(passes(s)).toBe(true);
   });
 
-  it('fails stars drawn narrower than the frame PSF', () => {
+  it.each(['Dirac', 'hash'])('fails display-space %s corruption shared by both draws', kind => {
+    function frame(seed: number) {
+      const img = render(stars, still, {seed});
+      const data = new Uint8ClampedArray(img.data);
+      for (let i = 0; i < W * H; i++) {
+        const delta = kind === 'Dirac' ? (hash(i, 1, 0) < 1 / 250 ? 40 : 0) : Math.round(12 * hash(i, 2, 0) - 6);
+        for (let c = 0; c < 3; c++) data[4 * i + c]! += delta;
+      }
+      return {...img, data};
+    }
+    const s = spatialSpeckle(frame(1), {repeat: frame(2)});
+    expect(passes(s)).toBe(false);
+  });
+
+  it('fails undersampled stars even when the field itself is undersampled', () => {
     const frame = render(sky(6000, 8), still, {sigma: .3});
-    expect(passes(spatialSpeckle(frame, {sigma: NYQUIST}))).toBe(false);
-  });
-
-  it('fails per-pixel hash noise', () => {
-    const frame = render(stars, still, {noise: 0, inject: (x, y) => 12 * (hash(x, y, 3) - .5)});
-    expect(passes(spatialSpeckle(frame, {sigma: NYQUIST}))).toBe(false);
+    expect(passes(spatialSpeckle(frame))).toBe(false);
   });
 });
 

@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { cameraFocalPx, cameraRotationMatrix, mat3ToQuat } from '../src/rosse-core/camera';
-import { starPsfSigma } from '../src/photometric/scene/star-counts';
 import { laplacianSpeckle, spatialSpeckle, SPECKLE_FRACTION, SPECKLE_RMS, temporalSpeckle } from './speckle';
 
 test('limits inside-disc speckle on the default Navigate flight', async ({page}) => {
@@ -43,17 +42,29 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
       await expect.poll(() => page.evaluate(async () =>
         (await window.__galaxyViewer!.readAutoExposureState())[3]), {timeout:30000}).toBeGreaterThan(10000);
     }
-    const psf = await page.evaluate(() =>
-      (window.__galaxyRenderer as unknown as {telescope?: {coreSigmaPx: number}}).telescope?.coreSigmaPx ?? 0);
-    // The frame's own point-source PSF: the Nyquist reconstruction and the
-    // telescope core in quadrature.
-    const sigma = Math.hypot(starPsfSigma(psf), psf);
+    // Hold exposure for both terms. Explicit detector indices also force
+    // a redraw on idle views, without relying on camera motion.
+    const plan = await page.evaluate(async () => {
+      const v = window.__galaxyViewer!;
+      const [t,,,iso,count] = await window.__galaxyRenderer!.readExposurePlan();
+      const {obs} = v.getState();
+      const held = {exposureProgram:obs.exposureProgram, exposureTimeSec:obs.exposureTimeSec, iso:obs.iso, stackCount:obs.stackCount,
+        detectorFrame:obs.detectorFrame};
+      v.setObs({exposureProgram:'M', exposureTimeSec:t, iso, stackCount:Math.round(count)});
+      return {...v.getState().camera, held};
+    });
+    const draw = async (detectorFrame: number) => {
+      await page.evaluate(detectorFrame => window.__galaxyViewer!.setObs({detectorFrame}), detectorFrame);
+      await settle(page);
+      return grab(page, width, height);
+    };
     for (const mode of ['fly','orbit'] as const) {
       await page.evaluate(mode=>window.__galaxyViewer!.setCameraMode(mode),mode);
-      const frame = await grab(page, width, height);
-      const speckle = spatialSpeckle(frame.image, {sigma});
+      const frame = await draw(1);
+      const second = await draw(2);
+      const speckle = spatialSpeckle(frame.image, {repeat: second.image});
       const old = laplacianSpeckle(frame.image);
-      console.log({mode,distance,sigma,rms:speckle.rms,fraction:speckle.fraction,sources:speckle.sources,
+      console.log({mode,distance,stars:speckle.stars,noise:speckle.noise,raw:speckle.raw,rms:speckle.rms,fraction:speckle.fraction,sources:speckle.sources,
         laplacian:old,colour:frame.colour,mean:frame.mean});
       // Speckle is what point-source fits leave: single-pixel peaks and
       // structure that is not PSF-shaped. A blank or severely
@@ -66,16 +77,7 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
     await page.evaluate(()=>window.__galaxyViewer!.setCameraMode('fly'));
     // Temporal term: a small turn under a held exposure. Frame t warped
     // through the known rotation must match frame t+1 (popping, flicker).
-    const plan = await page.evaluate(async () => {
-      const v = window.__galaxyViewer!;
-      const [t,,,iso,count] = await window.__galaxyRenderer!.readExposurePlan();
-      const {obs} = v.getState();
-      const held = {exposureProgram:obs.exposureProgram, exposureTimeSec:obs.exposureTimeSec, iso:obs.iso, stackCount:obs.stackCount};
-      v.setObs({exposureProgram:'M', exposureTimeSec:t, iso, stackCount:Math.round(count)});
-      return {...v.getState().camera, held};
-    });
-    await settle(page);
-    const a = await grab(page, width, height);
+    const a = await draw(3);
     const from = {rotation: cameraRotationMatrix(plan), focal: cameraFocalPx(plan)};
     const turn = 1.37 / from.focal; // about 1.4 px at the centre
     const R = cameraRotationMatrix({...plan, winding: 1});
@@ -86,10 +88,8 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
       v.setCamera({flyQuat: q});
       return v.getState().camera;
     }, mat3ToQuat(new Float32Array(rows)));
-    await settle(page);
-    const b = await grab(page, width, height);
-    await settle(page);
-    const repeat = await grab(page, width, height);
+    const b = await draw(4);
+    const repeat = await draw(5);
     const to = {rotation: cameraRotationMatrix(moved), focal: cameraFocalPx(moved)};
     const temporal = temporalSpeckle(a.image, b.image, from, to, repeat.image);
     console.log({temporal: true, distance, ...temporal, from, to});
@@ -144,7 +144,7 @@ async function grab(page: Page, width: number, height: number) {
   if (process.env.SPECKLE_DUMP) {
     const fs = await import('node:fs');
     const name = `${process.env.SPECKLE_DUMP}/${Date.now()}-${width}x${height}.rgba`;
-    // Frames are written in capture order: fly, orbit, then t, t+1, t+1 again per stop.
+    // Frames are written in capture order: fly twice, orbit twice, then t, t+1, t+1 again per stop.
     fs.writeFileSync(name, image.data);
   }
   return {image, colour: out.colour, mean: out.mean};
