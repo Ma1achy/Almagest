@@ -28,8 +28,18 @@ export interface FilmFrame {
   leakStyle?: string;
   /** Years past expiry of an instant pack. */
   ageYears?: number;
+  /** Mean storage temperature since manufacture (°C); heat ages faster. */
+  storageC?: number;
   /** Pod-spread artefact strength multiplier; 0 = perfect spread. */
   spread?: number;
+  /** Per-defect multipliers on the stock and body defaults (1 = typical). */
+  defects?: Partial<Record<Defect, number>>;
+  /** Peel-apart pull speed relative to a steady pull (1); uneven pulls streak and skip. */
+  pullSpeed?: number;
+  /** Ejection shielding: 0 ejected into the scene light, 1 frog tongue or dark slide. */
+  shield?: number;
+  /** Developed in a pocket against the body (about 30 °C) whatever the ambient. */
+  pocket?: boolean;
   /** Show the gate only, the whole print with its border, or the print on a table. */
   presentation?: Presentation;
   /** Frame edition (a key of the stock's print.frames, e.g. 'white', 'black'). */
@@ -39,24 +49,69 @@ export interface FilmFrame {
   exposure?: number;
 }
 
-// Diffusion-transfer kinetics from the stock's chemistry data. Arrhenius
-// rate (activation J/mol) scales elapsed time. Each dye (or the silver)
-// reaches the receiver after a delay with its own time constant, and the
-// reaction stops at capS effective seconds when the timing layer drops pH.
-// Temperature changes the final yield per channel (tempYield per °C).
-// The opacifier clears after its own delay; drift is the slow post-
-// development shift in the print. Returns [c,m,y transfer, opacity].
-export function transfer(temperatureC: number, minutes: number, id: FilmId = 'instant') {
+// Pod-spread and print defects with their own user multipliers.
+export const defects = ['roller','gaps','pressure','blob','streak','bubbles','crystals','mottle'] as const;
+export type Defect = typeof defects[number];
+// Aging is a chemical rate: storage heat accelerates it with an estimated
+// Q10 of 2 (Ea ≈ 52 kJ/mol), as for dye and reagent decay near room
+// temperature. Returns years-equivalent at 21 °C.
+export function effectiveAge(frame: Pick<FilmFrame,'ageYears'|'storageC'>) {
+  const t = frame.storageC ?? 21;
+  return Math.max(0,frame.ageYears ?? 0)*Math.exp(52000/8.314*(1/294.15-1/(t+273.15)));
+}
+
+// Temperature the print develops at: the ambient, or body heat in a pocket.
+export const developC = (frame: Pick<FilmFrame,'temperatureC'|'pocket'>) =>
+  frame.pocket ? Math.max(frame.temperatureC ?? 21, 30) : frame.temperatureC ?? 21;
+
+// Diffusion-transfer kinetics (CHEMISTRY.md §4), one closed form for
+// every instant type; the types differ only in data. Dye diffusion runs at
+// rate k_d(T) and the timing layer at k_a(T) (Arrhenius about 21 °C). The
+// pH clock stops transfer: effective time θ = a·atan(t/a), a = a0·h^β/k_a,
+// which tends to a·π/2 (self-termination). Each dye arrives after a delay
+// with its own time constant (τ ∝ h) and is normalised so a print fully
+// developed at 21 °C on nominal reagent (h = 1) has the fitted H&D curve.
+// Peel-apart stops at the pull and is normalised at the nominal pull time.
+// When hot, k_d·a shrinks if E_a > E_d, cutting the slowest dye short.
+// The opacifier veil is a reflection density per channel clearing as a
+// sigmoid in time, with half-times that scale like the clock.
+export const clockExponent = 1.15;
+// σ (µm) of the Gaussian with the MTF50 of [1+(2πfb)²]^-0.77.
+export const transferSigma = (b: number) => Math.sqrt(Math.LN2/2)*2*b/Math.sqrt(2**(1/.77)-1);
+export interface Development {
+  tau: number[]; t: number; kd: number; a: number; delay: number;
+  norm: number[]; yieldT: number[]; veil: number[]; veilK: number; halfS: number[]; fast: number; fastS: number;
+}
+const arrhenius = (ea: number, temperatureC: number) => Math.exp(ea/8.314*(1/294.15-1/(temperatureC+273.15)));
+export function development(temperatureC: number, minutes: number | undefined, id: FilmId = 'instant'): Development {
   const k = filmDevice(id).stock.instant;
   if (!k) throw Error('Not an instant medium');
-  const relativeRate = Math.exp(k.activation / 8.314 * (1/294.15 - 1/(temperatureC+273.15)));
-  const real = Math.max(0, minutes*60);
-  const time = Math.min(k.capS, real * relativeRate);
-  const settle = k.drift ? -Math.expm1(-real*relativeRate/(k.driftS ?? 3600)) : 0;
-  const fractions = k.tauS.map((tau,c) => -Math.expm1(-Math.max(0,time-k.delayS)/tau) *
-    (1 + k.tempYield[c]!*(temperatureC-21)) * (1 + (k.drift?.[c] ?? 0)*settle));
-  const opacity = k.clearS > 0 ? Math.exp(-Math.max(0,time-k.clearDelayS)/k.clearS) : 0;
-  return [...fractions, opacity];
+  const kd = arrhenius(k.dyeEa, temperatureC), ka = arrhenius(k.timingEa, temperatureC);
+  // Unset time: fully developed (integral) or pulled on time (peel-apart).
+  const t = minutes === undefined ? k.pullS ?? Infinity : Math.max(0, minutes*60);
+  const reference = k.pullS === undefined ? k.clockS*Math.PI/2 : k.clockS*Math.atan(k.pullS/k.clockS);
+  const norm = k.tauS.map(tau => -Math.expm1(-Math.max(1e-6, reference-k.delayS)/tau));
+  const v = k.clearing;
+  return {tau: k.tauS, t, kd, a: k.clockS/ka, delay: k.delayS, norm,
+    yieldT: k.tempYield.map(y => 1+y*(temperatureC-21)),
+    veil: v?.od ?? [0,0,0], veilK: v?.k ?? 2.4, halfS: (v?.halfS ?? [1,1,1]).map(h => h/ka),
+    fast: v?.fast ?? 0, fastS: (v?.fastS ?? 5)/ka};
+}
+// Transfer fraction per dye and veil density per channel for reagent
+// thickness h (the shader evaluates the same per pixel).
+export function developAt(d: Development, h = 1) {
+  const a = d.a*h**clockExponent;
+  const theta = Number.isFinite(d.t) ? a*Math.atan(d.t/a) : a*Math.PI/2;
+  const u = Math.max(0, d.kd*theta-d.delay);
+  const fraction = d.tau.map((tau,c) => -Math.expm1(-u/(tau*h))/d.norm[c]!*d.yieldT[c]!);
+  const sigmoid = (half: number) => Number.isFinite(d.t) ? 1/(1+(d.t/(half*h**clockExponent))**d.veilK) : 0;
+  const veil = d.veil.map((v,c) => v*(d.fast*sigmoid(d.fastS)+(1-d.fast)*sigmoid(d.halfS[c]!)));
+  return {fraction, veil};
+}
+// Fully developed: [c, m, y transfer fractions, mean veil density].
+export function transfer(temperatureC: number, minutes: number | undefined, id: FilmId = 'instant') {
+  const {fraction, veil} = developAt(development(temperatureC, minutes, id));
+  return [...fraction, (veil[0]!+veil[1]!+veil[2]!)/3];
 }
 
 // Fit to a windowed 35 mm 400T scan (freefilmgrain.org/grain/35mm-400t,
@@ -173,8 +228,11 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Diffusion-transfer temperature: each layer's curve moves along log H
   // (cold is slower, so denser in the positive), as on the 600 sheet.
   const chem = stock.instant;
-  const warm = (frame.temperatureC ?? 21)-21;
-  const tempGain = [0,1,2].map(c => chem?.tempShift ? 10**(-chem.tempShift[c]!*warm) : 1);
+  const warm = developC(frame)-21;
+  // Expired packs lose speed per layer (aging.speed, log H per year).
+  const age = effectiveAge(frame);
+  const tempGain = [0,1,2].map(c => (chem?.tempShift ? 10**(-chem.tempShift[c]!*warm) : 1)*
+    10**(-(chem?.aging?.speed?.[c] ?? 0)*age));
   const failure = (t: number) => layerFailure(stock,t).map((g,c)=>g*tempGain[c]!);
   if (frame.automatic) for (let i=0;i<=58;i++) {
     const t=2**(i/2-10);
@@ -242,7 +300,16 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     correction = 10**high*p.iso/(Math.PI/4*body.k!);
   }
   put(465,0,correction);
-  if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
+  if (reflection) {
+    // Dye transfer blur: a Gaussian with the same MTF50 as the long-tailed
+    // [1+(2πfb)²]^-0.77 (σ = 0.974 b). The tail and its scaling with
+    // reagent thickness are not modelled (a per-pixel σ is not separable).
+    // Bloom widens as the receiver ages (aging.bloom per year past expiry).
+    const k = stock.instant!;
+    put(1020,transferSigma(k.transferUm ?? 0)*(1+(k.aging?.bloom ?? 0)*age),k.whiteUm ?? 55,k.veil ?? 0,k.veilUm ?? 2000);
+  }
+  // Transfer and veil are per pixel in instant.wgsl (they follow the reagent).
+  if (reflection) put(13,1,1,1,0);
   if (!reflection && !mono) configureReader(data,stock,print);
   // Per-emulsion scanner balance (film term) on plain negative scans.
   // Lab readers carry their own fitted printer points; the ECP print

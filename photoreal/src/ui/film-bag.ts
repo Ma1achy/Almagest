@@ -117,7 +117,8 @@ class Previews {
     const {camera, obs, params} = this.session;
     const view = JSON.stringify(camera);
     return JSON.stringify([id, view, params.seed, this.session.paramsEpoch, obs.filmTracking, obs.filmCrop, obs.detectorFrame, obs.filmSkyMag,
-      obs.filmTemperatureC, obs.filmDevelopmentMin, obs.filmAgeYears, obs.filmSpread, obs.filmPresentation,
+      obs.filmTemperatureC, obs.filmDevelopmentMin, obs.filmAgeYears, obs.filmStorageC, obs.filmPocket,
+      obs.filmShield, obs.filmPullSpeed, obs.filmDefects, obs.filmSpread, obs.filmPresentation,
       obs.filmFrameEdition, obs.filmLeak, obs.filmLeakStyle, obs.filmGrainPerExposure, obs.filmExposureIndex]);
   }
   request(id: string, img: HTMLImageElement) {

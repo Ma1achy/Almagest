@@ -9,6 +9,7 @@ import { renderGrid } from '../photometric/scene/units';
 import { type FilmId, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
 import { leakFamilies, type LeakFamily } from '../photometric/film/instant';
 import { rigOf, swap } from '../photometric/film/rig';
+import { defects, type Defect } from '../photometric/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
 import type { CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
@@ -316,14 +317,40 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>obs.filmLeakStyle ?? device().body.leak?.family ?? 'door_seal'});
   o('filmGrainPerExposure','New grain per exposure',{read:()=>obs.filmGrainPerExposure ?? false,
     help:'Enable for sequences. Leave off for fixed grain in a still. Frozen detector noise keeps the seed fixed.'});
-  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,60,1/60],unit:'min',
-    read:()=>obs.filmDevelopmentMin ?? 15,help:'Colour can continue to settle after the initial development.'});
-  o('filmTemperatureC','Print temperature',{visibleWhen:instant,range:[8,35,1],unit:'°C',
-    read:()=>obs.filmTemperatureC ?? 21,help:'Estimated effect on dye transfer and colour.'});
-  o('filmAgeYears','Past expiry',{visibleWhen:instant,range:[0,30,.5],unit:'yr',read:()=>obs.filmAgeYears ?? 0,
-    help:'Years since the pack expired. Age can add fog, fade dyes and reduce contrast.'});
-  o('filmSpread','Pod spread defects',{visibleWhen:instant,range:[0,5,.1],unit:'×',read:()=>obs.filmSpread ?? 1,
-    help:'0 gives even developer coverage. 1 uses the stock’s usual spread defects.'});
+  o('filmTemperatureC','Development temperature',{visibleWhen:instant,range:[5,35,1],unit:'°C',
+    read:()=>obs.filmTemperatureC ?? 21,help:'Cold prints develop slower, bluer and flatter; hot prints warmer.'});
+  // The slider's end is a fully developed print (or, peel-apart, the nominal pull).
+  const settled = 120;
+  o('filmDevelopmentMin','Time since ejection',{visibleWhen:instant,range:[0,settled,1/60],unit:'min',
+    read:()=>obs.filmDevelopmentMin ?? (device().stock.instant?.pullS ?? settled*60)/60,
+    write:value=>{obs.filmDevelopmentMin=Number(value)>=settled ? undefined : Number(value);},
+    help:'Time-Zero takes about 3 min, B&W 5–10 min, modern colour 10–15 min, early Impossible far longer; the end of the slider is fully developed. Peel-apart: time before peeling (default the maker\'s time).'});
+  const peel = () => instant() && /peel-apart/.test(device().stock.type ?? '');
+  o('filmPullSpeed','Pull speed',{visibleWhen:peel,range:[.25,4,.05],unit:'×',read:()=>obs.filmPullSpeed ?? 1,
+    help:'Relative to a steady pull. Jerky, fast or slow pulls streak and skip the reagent.'});
+  o('filmShield','Shield on ejection',{visibleWhen:()=>instant() && !peel(),range:[0,1,.05],read:()=>obs.filmShield ?? 0,
+    help:'0 ejects into the scene light, which lightly fogs new Polaroid film; 1 is a frog tongue or dark box.'});
+  o('filmPocket','Develop in a pocket',{visibleWhen:instant,read:()=>obs.filmPocket ?? false,
+    help:'Old cold-weather advice: keep the print against your body (about 30 °C) while it develops.'});
+  o('filmAgeYears','Years past expiry',{visibleWhen:instant,range:[0,40,.5],unit:'yr',read:()=>obs.filmAgeYears ?? 0,
+    help:'Dried pods spread short, dyes fade, speed and contrast drop, the opacifier weakens.'});
+  o('filmStorageC','Storage temperature',{visibleWhen:()=>instant() && (obs.filmAgeYears ?? 0)>0,range:[0,45,1],unit:'°C',
+    read:()=>obs.filmStorageC ?? 21,help:'Heat ages a pack faster (about twice per 10 °C); a fridge slows it.'});
+  o('filmSpread','Spread defects',{visibleWhen:instant,range:[0,3,.05],unit:'×',read:()=>obs.filmSpread ?? 1,
+    help:'All pod-spread defects together. 0 is a perfect spread.'});
+  const defectLabels: Record<Defect,[string,string]> = {
+    roller:['Roller dirt','A speck on a roller repeats down the print at the roller circumference.'],
+    gaps:['Chemistry gaps','Untouched patches at the trailing edge and corners.'],
+    pressure:['Pressure lines','Bands across the spread where the roller gap changed.'],
+    blob:['Reagent blob','Excess reagent bunched at the trailing edge.'],
+    streak:['Spread streaks','Streaks along the spread from an uneven roller gap.'],
+    bubbles:['Bubbles','Unspread discs.'],
+    crystals:['Crystals','Crystalline blotches of poor transfer.'],
+    mottle:['Mottle','Uneven, blotchy transfer as the reagent dries.'],
+  };
+  for (const d of defects) add('filmDefect_'+d,defectLabels[d][0],{visibleWhen:instant,range:[0,4,.05],unit:'×',
+    read:()=>obs.filmDefects?.[d] ?? 1,write:value=>{obs.filmDefects={...obs.filmDefects,[d]:Number(value)};},
+    help:defectLabels[d][1]});
   const editions = () => Object.keys(device().stock.print?.frames ?? {});
   o('filmPresentation','Presentation',{visibleWhen:()=>instant() && !!device().stock.print,
     options:{Image:'image',Print:'print','Print on table':'table'},read:()=>obs.filmPresentation ?? 'image'});

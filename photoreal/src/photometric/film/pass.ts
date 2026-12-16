@@ -4,7 +4,7 @@ import source from '../../shaders/photometric/film.wgsl?raw';
 import leakSource from '../../shaders/photometric/leak.wgsl?raw';
 import instantSource from '../../shaders/photometric/instant.wgsl?raw';
 import { filmParameters, type FilmFrame } from './parameters';
-import { instantParameters } from './instant';
+import { instantParameters, instantRows } from './instant';
 
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
@@ -16,10 +16,10 @@ const bindings = {
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1,3],
   // In-place stages in their own modules: leak.wgsl and instant.wgsl.
-  leak_ambient: [0,2,7], leak: [0,2,3,6,7], spread: [0,2,6], print: [0,1,2,6],
+  leak_ambient: [0,2,7], leak: [0,2,3,6,7], spread: [0,2,6], print: [0,1,2,6], sheet: [0,1,2,6],
 };
 const modules: Partial<Record<keyof typeof bindings,'leak'|'instant'>> = {
-  leak_ambient:'leak', leak:'leak', spread:'instant', print:'instant'};
+  leak_ambient:'leak', leak:'leak', spread:'instant', print:'instant', sheet:'instant'};
 type Kernel = Exclude<keyof typeof bindings,'scan'>;
 
 export class FilmPass {
@@ -49,7 +49,7 @@ export class FilmPass {
     this.density = allocate();
     this.scratch = allocate();
     this.rows = allocate();
-    this.instant = allocate(4*4*24);
+    this.instant = allocate(4*4*instantRows);
     this.ambient = allocate(16);
     const module = device.createShaderModule({code:source,label:'Film camera'});
     const extra = {
@@ -154,13 +154,13 @@ export class FilmPass {
       run('white_x',a,b);
       run('white_y',b,a);
       if (print[2]) run('print',a,b);
-    }
+    } else if (print[23*4]) run('sheet',a,b);
     pass.end();
     const draw = enc.beginRenderPass({colorAttachments:[{
       view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
     }]});
     draw.setPipeline(this.display);
-    draw.setBindGroup(0,group('scan',this.display,params[40] && print[2] ? b : a));
+    draw.setBindGroup(0,group('scan',this.display,(params[40] && print[2]) || print[23*4] ? b : a));
     draw.draw(3);
     draw.end();
   }

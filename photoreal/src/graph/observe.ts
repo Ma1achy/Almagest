@@ -5,6 +5,7 @@ import {hardware} from './hardware';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
+import { defects, type Defect } from '../photometric/film/parameters';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
 import { SURVEY_PRESETS } from '../photometric/spectra';
 import { instrumentFor } from '../rosse-core/camera-state';
@@ -46,7 +47,7 @@ type Port = 'Radiance'|'Irradiance'|'Filtered'|'Dose'|'Charge'|'Density'|'Colour
 export type Stage = 'Scene'|'Propagation'|'Optics'|'Filters'|'Exposure'|'Medium'|'Processing'|'Display';
 export type Tap = 'raster'|'scene'|'optics'|'calibrated'|'display'|'density';
 type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm'
-  | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics';
+  | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics' | `filmDefect_${Defect}`;
 export interface Part {
   id: Stage;
   source: Stage | null;
@@ -90,7 +91,8 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     add('Filters','Irradiance','Filtered',lens);
     add('Exposure','Filtered','Dose',detector,'filmSeconds','filmMeter','filmIndex','filmTracking','filmLong','stackCount');
     add('Medium','Dose',recorded,detector,'filmLeak','filmLeakStyle','filmGrainPerExposure');
-    add('Processing',recorded,'Colour','display','filmDevelopmentMin','filmTemperatureC','filmAgeYears','filmSpread');
+    add('Processing',recorded,'Colour','display','filmDevelopmentMin','filmTemperatureC','filmPocket','filmShield','filmPullSpeed',
+      'filmAgeYears','filmStorageC','filmSpread',...defects.map(d=>`filmDefect_${d}` as const));
     add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
     add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
@@ -200,8 +202,9 @@ export function compile(g:Graph) {
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
         exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,filmMeter:filmDevice(d.film).cine?'spot':undefined,filmTracking:true,
-        filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21,filmFrameEdition:undefined,
-        filmAgeYears:undefined,filmSpread:undefined,filmLeak:undefined,filmLeakStyle:undefined});
+        filmCrop:1,filmDevelopmentMin:undefined,filmTemperatureC:21,filmFrameEdition:undefined,
+        filmAgeYears:undefined,filmStorageC:undefined,filmPocket:undefined,filmShield:undefined,
+        filmPullSpeed:undefined,filmDefects:undefined,filmSpread:undefined,filmLeak:undefined,filmLeakStyle:undefined});
     } else {
       o.filmDevice=undefined;
       const previous=instrumentFor(o);

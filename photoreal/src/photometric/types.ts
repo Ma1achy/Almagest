@@ -377,6 +377,16 @@ export interface ObsState {
   filmLeakStyle?: string;
   /** Instant pack age past expiry, years. */
   filmAgeYears?: number;
+  /** Mean storage temperature of the pack (°C); heat accelerates aging. */
+  filmStorageC?: number;
+  /** Per-defect multipliers (roller, gaps, pressure, blob, streak, bubbles, crystals, mottle). */
+  filmDefects?: Partial<Record<'roller'|'gaps'|'pressure'|'blob'|'streak'|'bubbles'|'crystals'|'mottle', number>>;
+  /** Peel-apart pull speed relative to a steady pull. */
+  filmPullSpeed?: number;
+  /** Ejection shielding (0 ejected into the light, 1 frog tongue or dark slide). */
+  filmShield?: number;
+  /** Develop the print in a pocket (body heat) whatever the ambient temperature. */
+  filmPocket?: boolean;
   /** Pod-spread artefact strength (0 = perfect spread, 1 = stock default). */
   filmSpread?: number;
   /** Show the exposed image, the whole print, or the print on a table. */
