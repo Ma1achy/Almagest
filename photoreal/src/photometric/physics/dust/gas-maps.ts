@@ -85,7 +85,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     return Math.fround(shift[i]! + (x - i) * (shift[i + 1]! - shift[i]!));
   };
   // Named clouds take their dust out of the clumped map nearby: within a
-  // radial Gaussian of the field's top period (0.6 kpc) or three cloud
+  // radial Gaussian of 0.3 kpc or three cloud
   // sigmas, in proportion to the clumped mass there, so the mean is kept.
   const clouds = named ? namedClouds(gas, ctx) : [];
   const rowMass = new Float64Array(nR), taken = new Float64Array(nR);

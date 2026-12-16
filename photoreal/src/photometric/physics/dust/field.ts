@@ -266,9 +266,13 @@ export function defaultDustFieldParams(kpcPerUnit: number, winding = 1): DustFie
     // The ISM density spectrum is a single power law from tens of pc up
     // to kpc scales (LMC HI: Elmegreen, Kim & Staveley-Smith 2001 ApJ 548
     // 749; M33 dust: Combes+2012 A&A 539 A67), so the field carries
-    // structure from 0.6 kpc down; the arm and bar response come from the
-    // gas maps above that.
-    topPeriod: 0.6 / kpcPerUnit,
+    // structure from 0.35 kpc down; the arm and bar response come from the
+    // gas maps above that. 0.35 kpc is the joint calibration against SFD98
+    // contrast from the Sun (|b| 5-19 deg), Edenhofer face-on statistics and
+    // the Polaris Flare slope (tools/gamer-cal-gpu.ts, 2026-12-16): at 0.6 kpc
+    // the turbulent field alone put kpc-scale power off the plane that real
+    // skies get from the arms and complexes instead.
+    topPeriod: 0.35 / kpcPerUnit,
     ratio: 2,
     shear: 0.8 * Math.sign(winding || 1),
     core: 1.0 / kpcPerUnit,

@@ -27,7 +27,7 @@ import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { dustFrame, type DustFieldParams, type ShearFn } from './field';
 
 // ---------------------------------------------------------------- octave table
-// 16 octaves from the top period (0.6 kpc) reach ~0.02 pc at lacunarity 2,
+// 16 octaves from the top period (0.35 kpc) reach ~0.01 pc at lacunarity 2,
 // where nearby clouds still show turbulent structure (Herschel, Polaris
 // Flare). Each octave has its own random rotation (Shoemake quaternion), a
 // small lacunarity jitter, and a golden-ratio offset, so no two octaves
@@ -59,8 +59,8 @@ export const GAMER_OCTAVE_RMS = 0.27;
  * Edenhofer statistics (36-1150 pc) and the Polaris Flare small-scale slope
  * together (1,700 GPU maps, tools/gamer-cal-gpu.ts: the zero-crossing sheets
  * turn into a foam that a 36 pc beam averages to Gaussian). So Phi is a product
- * of GAMER sums, one per band of GAMER_BAND octaves (600-75, 75-9, 9-1.2,
- * 1.2-0.15 pc), each standardised by its own sigma: filaments within filaments.
+ * of GAMER sums, one per band of GAMER_BAND octaves (350-44, 44-5.5,
+ * 5.5-0.7, 0.7-0.09 pc), each standardised by its own sigma: filaments within filaments.
  * Band b inverts with alpha decay^b. decay 1 (MW chi 0.74, small-scale beta
  * 2.57, band rms 0.42) made nearby clouds read as black ropes; decay 0.7 keeps
  * MW chi 0.74 and gives beta 2.88, band rms 0.23, inside the factor-2 rms
