@@ -1,5 +1,6 @@
 import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../physics/dust/gas-maps';
-import { absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/ionisation';
+import { reynoldsLayer } from '../physics/gas/reynolds';
+import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/ionisation';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
@@ -60,6 +61,21 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   const diffuseSigma = Math.sqrt(2 / Math.PI) * DIG_HEIGHT_KPC * 1000;
   const parents = sites.length;
   const limit = exact ? count : Math.min(4 * parents, count);
+  // Use spare slots only. Keep the original partition for small or
+  // exact catalogues that cannot represent a complete annular grid.
+  const extended = reynolds && count > limit ? reynoldsLayer(gas) : [];
+  const regions = extended.length <= count - limit ? extended : [];
+  const wim = regions.reduce((a, r) => a + (r.diffuse ? r.share : 0), 0);
+  const local = regions.reduce((a, r) => a + (r.diffuse ? 0 : r.share), 0);
+  let lineBudget = 0;
+  function record(q: number, density: number, diffuse: boolean) {
+    const line = recombination(q, density);
+    ledger.photons += q;
+    ledger.diffuse += diffuse ? q : 0;
+    ledger.ha += line.ha;
+    ledger.hb += line.hb;
+    ledger.hydrogen += line.hydrogen;
+  }
   for (const [i, site] of sites.entries()) {
     const share = site.weight / photons;
     if (!share && !exact) continue;
@@ -73,6 +89,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     const logAge = Math.log10(1 + 2 * Math.tanh((s.ageMyr - 1) / 2)) + 6;
     const lum = light * share;
     const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
+    lineBudget += lum * fNeb;
     const diffuse = reynolds ? DIG_FRACTION : .10 + .25 * smoothstep01(1, 6, s.ageMyr);
     // Complex spacing follows the mean gas density. Individual compact
     // fronts form in denser clumps within it, with fixed scatter per rank.
@@ -100,7 +117,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       const dig = parts > 1 && j === parts - 1;
       const compact = j === 2 ? tertiary : j === 1 ? secondary :
         1 - (parts >= 3 ? secondary : 0) - (parts === 4 ? tertiary : 0);
-      const fraction = parts === 1 ? 1 : dig ? diffuse : (1 - diffuse) * compact;
+      const fraction = parts === 1 ? 1 : dig ? diffuse - wim : (1 - diffuse - local) * compact;
       // Partition the two spectra independently. A peripheral
       // association retains blue continuum after most gas clears.
       // Escaping ionising photons carry no coeval stars into the DIG.
@@ -115,12 +132,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // solution, keeping the photon allocation independent of density.
       const clump = 2 ** ((j === 1 ? -.25 : -1.25) + 3.4 * scatter);
       const density = dig ? .2 : s.density * clump;
-      const line = recombination(q, density);
-      ledger.photons += q;
-      ledger.diffuse += dig ? q : 0;
-      ledger.ha += line.ha;
-      ledger.hb += line.hb;
-      ledger.hydrogen += line.hydrogen;
+      record(q, density, dig);
       // A parent represents a complex, not one Strömgren sphere.
       // Place neighbouring ionisation fronts a few diameters apart
       // along the local arm. Cap the scale at a giant complex and
@@ -169,6 +181,23 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
         });
       }
     }
+  }
+  // Move line light only. Continuum, donor ages and the mechanical
+  // feedback catalogue stay with the parent associations.
+  for (const [i, r] of regions.entries()) {
+    const q = r.share * rate;
+    const volume = (Math.sqrt(2 * Math.PI) * r.sigma * pc * PC_CM) ** 3;
+    const density = r.diffuse ? .2 : Math.sqrt(q / (ALPHA_B * volume));
+    record(q, density, r.diffuse);
+    writer.emit({
+      x: r.x, y: r.y, z: r.z, sx: r.sigma, sy: r.sigma, sz: r.vertical,
+      qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: lineBudget * r.share,
+      // Zero detail marks a smooth recombination kernel. The tile raster
+      // integrates it through dust without applying the neutral cavity.
+      u0: 6.3, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 1,
+      clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
+      isDustExtinction: false, seedId: 50000 + 4 * ranks + i,
+    });
   }
 }
 

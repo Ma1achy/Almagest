@@ -201,11 +201,19 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
-  // The full scene shades dust and ionised gas as one volume
+  // Smooth recombination kernels trace ionized gas. Integrate their
+  // Gaussian chords through dv_trans in the tile raster. Depositing
+  // them would multiply their light by the neutral-gas cavity and
+  // turbulent dust field. Clear the deposit slot to prevent reuse.
+  let smooth_hii = archetype == ARCHETYPE_HII_NEBULA && micro_detail == 0.0 && dust_or_neb == 1.0;
+  if (is_full_scene && smooth_hii) {
+    dust_emit[2u * idx] = vec4<f32>(0.0);
+  }
+  // The full scene shades dust and embedded ionised gas as one volume
   // (dust-volume-*.wgsl), never as packets. Hand the packet's band emission
   // to the deposit and keep it out of the tile lists. The parity path
   // (mode 0) keeps its chords.
-  if (is_full_scene && (archetype == ARCHETYPE_FRACTAL_DUST || archetype == ARCHETYPE_HII_NEBULA)) {
+  if (is_full_scene && !smooth_hii && (archetype == ARCHETYPE_FRACTAL_DUST || archetype == ARCHETYPE_HII_NEBULA)) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
     // does not depend on the camera's distance or focal length.
     dust_emit[2u * idx] = vec4<f32>(emitted, 0.0);
@@ -323,7 +331,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
     // Compact gas-backed H II packets encode physical radii. The
     // extinction volume floor applies only to absorbers here.
-    vec3<f32>(select(min_s3, 1e-4, is_star_like ||
+    vec3<f32>(select(min_s3, 1e-4, is_star_like || smooth_hii ||
       (is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) ||
       (archetype == ARCHETYPE_HII_NEBULA && micro_detail >= 2.0 && !is_dust_ext))),
   );

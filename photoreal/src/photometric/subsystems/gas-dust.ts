@@ -382,7 +382,15 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       const width = p.sheetWidth * filling *
         Math.sqrt((phase === 'HI' ? t.profiles.masses.mHI : t.mH2) / (n * surface));
       const mass = total / n;
-      const carry = phase === 'HI' ? row.a.coldMean + row.f * (row.b.coldMean - row.a.coldMean) : 1;
+      let carry = phase === 'HI' ? row.a.coldMean + row.f * (row.b.coldMean - row.a.coldMean) : 1;
+      // The two alternating HI strata draw equally many samples. Weight
+      // by phase *before* shock displacement, as in the face-on gas map.
+      // The common normalisation below preserves the annular mass sum.
+      if (phase === 'HI' && t.profiles.ring && r > p.sunR) {
+        const cnm = modulation(row, 'cold', angle);
+        const outer = 2 * (cold ? cnm : p.warmDust * (1 - cnm));
+        carry += (outer - carry) * smoothstep01(0, 1, r - p.sunR);
+      }
       const dust = phase === 'ep' ? dustTotal / n : mass * row.dg * (1 - t.ep) * carry;
       assigned += dust;
       add(i, phase, index, r, phi, mass, dust, width, ridge, bend, cold);
