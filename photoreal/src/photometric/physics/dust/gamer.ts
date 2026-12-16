@@ -61,8 +61,11 @@ export const GAMER_OCTAVE_RMS = 0.27;
  * turn into a foam that a 36 pc beam averages to Gaussian). So Phi is a product
  * of GAMER sums, one per band of GAMER_BAND octaves (600-75, 75-9, 9-1.2,
  * 1.2-0.15 pc), each standardised by its own sigma: filaments within filaments.
- * Best: nu 1, alpha 2, floor 0.1: MW chi 0.74 (worst seed 0.81), small-scale
- * beta 2.57 (Polaris 2.65 +- 0.17), band rms 0.42 (continuity target 0.47).
+ * Band b inverts with alpha decay^b. decay 1 (MW chi 0.74, small-scale beta
+ * 2.57, band rms 0.42) made nearby clouds read as black ropes; decay 0.7 keeps
+ * MW chi 0.74 and gives beta 2.88, band rms 0.23, inside the factor-2 rms
+ * tolerance of the continuity target (0.47). Chosen: nu 1, alpha 2, floor 0.1,
+ * decay 0.7.
  */
 export interface GamerParams {
   /** Amplitude spectral index above the break: a_k = f_k^-nu. */
@@ -75,8 +78,12 @@ export interface GamerParams {
   alpha: number;
   /** Core floor of the inverse transform, in standardised units. */
   floor: number;
+  /** Per-band filament power decay: band b inverts with alpha * decay^b. */
+  decay: number;
 }
-export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1 };
+export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1, decay: 0.7 };
+/** Filament power of band b. */
+export const gamerBandAlpha = (g: GamerParams, b: number) => g.alpha * g.decay ** b;
 /** Octaves per GAMER band; GAMER_K / GAMER_BAND bands multiply. */
 export const GAMER_BAND = 4;
 export const GAMER_BANDS = 4;
@@ -309,7 +316,7 @@ export function gamerLogPhi(s: GamerSample, g: GamerParams, ratio = 2) {
 
 /** Unit-mean filtered density at a sample. */
 export const gamerPhi = (s: GamerSample | GamerSample[], g: GamerParams, ratio = 2) =>
-  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, b) => t + gamerLogPhi(b, g, ratio), 0));
+  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, x, b) => t + gamerLogPhi(x, { ...g, alpha: gamerBandAlpha(g, b) }, ratio), 0));
 
 /** Gaussian-closure normaliser E[T(z)], z ~ N(0, 1) (reference only: the field uses the measured means). */
 export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);

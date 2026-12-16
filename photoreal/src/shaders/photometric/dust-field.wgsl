@@ -210,10 +210,12 @@ fn dust_field(world: vec3f, footprint: f32) -> f32 {
   // resolved octave filters to exactly 1, and so do all finer bands.
   var phi = 1.0;
   var f0 = 1.0;
+  var alpha = u_dust_field.gamer.x;
   for (var b = 0u; b < 4u; b++) {
     let r = gamer_band(q, fp, stretch, b, f0);
     if (r.z < 0.0) { break; }
-    phi *= gamer_phi(r.xy, u_dust_field.gamer.x);
+    phi *= gamer_phi(r.xy, alpha);
+    alpha *= u_dust_field.gamer.z;
     f0 = r.z;
   }
   return phi;

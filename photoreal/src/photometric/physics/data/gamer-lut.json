@@ -4,6 +4,7 @@
  "fBreak": 1000000000,
  "alpha": 2,
  "floor": 0.1,
+ "decay": 0.7,
  "ratio": 2,
  "n": 64,
  "na": 16
