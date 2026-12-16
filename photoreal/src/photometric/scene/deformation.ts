@@ -714,6 +714,47 @@ export function symEigen3(S: Mat3, V: Mat3, w: Float64Array): void {
   w[2] = S[8]!;
 }
 
+/**
+ * Equal eigenvalues leave the basis of their eigenspace undetermined, and the Jacobi rotation
+ * then picks it from rounding noise (theta is a ratio of near-zero terms), so the same shape gets
+ * a different quaternion on another machine. Fix the basis from the distinct axis alone: the
+ * covariance V diag(w) V^T is unchanged. Pairs closer than 1e-9 of the largest value count as
+ * equal; the shape error that admits is far below f32.
+ */
+export function canonicalDegenerateBasis(V: Mat3, w: Float64Array): void {
+  const tol = 1e-9 * Math.max(Math.abs(w[0]!), Math.abs(w[1]!), Math.abs(w[2]!), 1e-300);
+  const eq = (a: number, b: number) => Math.abs(w[a]! - w[b]!) <= tol;
+  if (eq(0, 1) && eq(1, 2)) {
+    V.fill(0);
+    V[0] = 1;
+    V[4] = 1;
+    V[8] = 1;
+    return;
+  }
+  const u = eq(1, 2) ? 0 : eq(0, 2) ? 1 : eq(0, 1) ? 2 : -1;
+  if (u < 0) return;
+  const j = u === 0 ? 1 : 0;
+  const k = u === 2 ? 1 : 2;
+  const ux = V[u]!, uy = V[3 + u]!, uz = V[6 + u]!;
+  // Project the world axis least aligned with u, chosen with a fixed tie order.
+  const ax = Math.abs(ux), ay = Math.abs(uy), az = Math.abs(uz);
+  const e = ax <= ay && ax <= az ? 0 : ay <= az ? 1 : 2;
+  const d = e === 0 ? ux : e === 1 ? uy : uz;
+  let vx = (e === 0 ? 1 : 0) - d * ux;
+  let vy = (e === 1 ? 1 : 0) - d * uy;
+  let vz = (e === 2 ? 1 : 0) - d * uz;
+  const n = Math.hypot(vx, vy, vz);
+  vx /= n;
+  vy /= n;
+  vz /= n;
+  V[j] = vx;
+  V[3 + j] = vy;
+  V[6 + j] = vz;
+  V[k] = uy * vz - uz * vy;
+  V[3 + k] = uz * vx - ux * vz;
+  V[6 + k] = ux * vy - uy * vx;
+}
+
 /** Hamilton quaternion [x, y, z, w] -> rotation (row-major; columns are the local axes in world). */
 export function quatToMat3(qx: number, qy: number, qz: number, qw: number, out: Mat3): Mat3 {
   const l = Math.hypot(qx, qy, qz, qw) || 1;
@@ -1271,6 +1312,7 @@ export function deformSplatRange(
     }
     symEigen3(S, V, w);
     boundNeedle(w, sx, sy, sz, FLOW_ANISOTROPY_MAX);
+    canonicalDegenerateBasis(V, w);
     if (det3(V) < 0) {
       V[2] = -V[2]!;
       V[5] = -V[5]!;

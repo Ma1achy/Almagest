@@ -21,7 +21,7 @@ describe('ABI v2', () => {
     ['spiral', 8860, '759077ec2e7b16062fe2675cd5523a13734918cadd96f24f654fdf9c6a68bf66'],
     ['barred', 9708, '1be492fadd0967cd100a1ac64c08590032535483bb569b1a3ae4254b027ecedf'],
     ['elliptical', 782, 'da9daf76c313301aa59cb893a022d60ed2078e72081804aa74a222f4858e2e26'],
-    ['antennae_merger', 8918, '0d5ee8e652f88f20900244ef23f0d2cb872fc18d5d10851b380d8dae3585dd30'],
+    ['antennae_merger', 8918, 'ac39d7dfee3d6ed1e201749e990c6b0f11e23c917a37c6fb3e9b369792ce2412'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
     const { splats: records, count } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);
