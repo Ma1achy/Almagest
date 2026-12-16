@@ -1,3 +1,4 @@
+import { VolumeKind } from '../../src/photometric/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   cameraRotationMatrix,
@@ -1359,15 +1360,15 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
         const lum = softplus(gen.splats[o + 12] ?? -20);
         const logAge = decodeF16Low(gen.splats[o + 13] ?? 0);
         totalStellarLum += lum;
-        if ((arch === SplatArchetype.HII_NEBULA || arch === SplatArchetype.STAR_CLUSTER) && logAge < 7.48) {
+        if ((arch === SplatArchetype.HII_NEBULA || arch === VolumeKind.CLUSTER) && logAge < 7.48) {
           youngBurstLum += lum;
         }
-        if (arch === SplatArchetype.DIFFUSE_STELLAR && comp === SplatComponent.TIDAL) {
+        if (arch === VolumeKind.STELLAR && comp === SplatComponent.TIDAL) {
           tailTotalLum += lum;
           tailLogAgeLum += lum * logAge;
           tailMinLogAge = Math.min(tailMinLogAge, logAge);
         }
-        if (arch === SplatArchetype.DIFFUSE_STELLAR && comp === SplatComponent.DISC) {
+        if (arch === VolumeKind.STELLAR && comp === SplatComponent.DISC) {
           discTotalLum += lum;
           discLogAgeLum += lum * logAge;
         }

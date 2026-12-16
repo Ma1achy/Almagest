@@ -1,3 +1,4 @@
+import { VolumeKind } from '../types';
 import { galaxyScale } from '../scene/units';
 import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
@@ -278,17 +279,8 @@ export function emitStarClustersSubsystem(
           });
         }
 
-        writer.emit({
-          x: wx,
-          y: wy,
-          z: wz,
-          sx: sz,
-          sy: sz,
-          sz,
-          qx: 0,
-          qy: 0,
-          qz: 0,
-          qw: 1,
+        writer.population({
+          x: wx, y: wy, z: wz,
           lum1e6Lsun: lum,
           u0: 10.06,
           u1: logZ,
@@ -297,9 +289,9 @@ export function emitStarClustersSubsystem(
           dustOrNeb: 0,
           clsId: 0,
           component: SplatComponent.HALO,
-          archetype: SplatArchetype.STAR_CLUSTER,
+          archetype: VolumeKind.CLUSTER,
           seedId: 70000 + i,
-        });
+        }, sz);
       }
     }
   }
@@ -592,7 +584,7 @@ export function emitStarClustersSubsystem(
         dustOrNeb: ctx.gas ? 0 : .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
         clsId: 1,
         component: SplatComponent.CLUMP,
-        archetype: SplatArchetype.STAR_CLUSTER,
+        archetype: VolumeKind.CLUSTER,
         seedId: 80000 + i,
       }, rSz);
       // Keep the spatial anchor even if the macro writer is full.

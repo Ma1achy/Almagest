@@ -1,6 +1,10 @@
 // #import ./generated/constants.wgsl
 // #import ./generated/abi.wgsl
 
+// Internal catalogue tags, see VolumeKind in types.ts.
+const VOLUME_STELLAR = 6u;
+const VOLUME_CLUSTER = 7u;
+
 // The legacy minimum intrinsic width also bounds the extinction volume.
 const MIN_SPLAT_SCALE = 0.008;
 

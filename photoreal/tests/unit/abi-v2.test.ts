@@ -1,3 +1,4 @@
+import { legacyCatalogueBytes } from './volume-catalogue';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
@@ -22,7 +23,8 @@ describe('ABI v2', () => {
     ['elliptical', 782, '1bc81db5f5581e096151888ad6cdd23b505d7a0ff96defbd27bb3093e2b95866'],
     ['antennae_merger', 8918, 'b22d689d4e10322a9c4217d1541d98b56da37cc6f524d75b5a31d6d745b1f1ae'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
-    const { splats, count } = generateProceduralSplats(PRESETS[name]);
+    const { splats: records, count } = generateProceduralSplats(PRESETS[name]);
+    const splats = legacyCatalogueBytes(records);
     expect(count).toBe(n);
     const words = new Uint32Array(splats.buffer, splats.byteOffset, count * 16);
     const fields = new Uint32Array(count * 21);

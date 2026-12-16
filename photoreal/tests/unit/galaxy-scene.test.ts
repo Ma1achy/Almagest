@@ -1,3 +1,5 @@
+import { legacyCatalogueBytes } from './volume-catalogue';
+import { VolumeKind } from '../../src/photometric/types';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
@@ -72,7 +74,8 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     ['spiral', 'd2c16d8f0de580b541b9b427810b4ec2de731f2da4499f949f5c5b5a6a1e38cd'],
     ['barred', '11c305ca8a2faa9771f623c69df7815834933edf9d3ba6ddf4c8d0e547fe3f97'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
-    const { splats } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
+    const { splats: records } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
+    const splats = legacyCatalogueBytes(records);
     // Reconstruct the original wire image, including the pre-J4 layout conversion.
     const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
     for (let i = 3; i < words.length; i += 16) {
@@ -279,7 +282,7 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
       const pop = words[i * F + 3]!;
       const comp = (pop >>> 8) & 0xf;
       const arch = (pop >>> 20) & 7;
-      if (comp === SplatComponent.BULGE || comp === SplatComponent.HALO || arch > 1) continue;
+      if (comp === SplatComponent.BULGE || comp === SplatComponent.HALO || (arch !== VolumeKind.STELLAR && arch !== SplatArchetype.FRACTAL_DUST)) continue;
       if (arch === 1) {
         // Dust shares the flow: in a sheared region its emitted (isolated-disc) elongation is
         // replaced by the flow's, so its long axis lies along A's principal in-plane stretch, and

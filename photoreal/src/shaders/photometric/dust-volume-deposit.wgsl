@@ -206,8 +206,8 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   if (clip.spheroid.w > 0.) { return 6u; }
   let c = meta_component(sp.meta_word);
   let a = meta_archetype(sp.meta_word);
-  if (a == ARCHETYPE_STAR_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
-  if (a != ARCHETYPE_DIFFUSE_STELLAR || sp.seed_id >= 500000u) { return 6u; }
+  if (a == VOLUME_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
+  if (a != VOLUME_STELLAR || sp.seed_id >= 500000u) { return 6u; }
   if (c == COMPONENT_BULGE) { return 0u; }
   if (c == COMPONENT_HALO) { return 1u; }
   if (c == COMPONENT_BAR) { return 2u; }
@@ -386,6 +386,14 @@ fn add_emission(i: u32, e: vec3<f32>, m: vec4<f32>, carry: ptr<function, vec3<f3
   if (qm.w != 0) { atomicAdd(&accum[i + 7u], bitcast<u32>(qm.w)); }
 }
 
+// Compact biweight reconstruction for transported stellar and gas cells.
+// Weight and normalization use the identical discrete footprint, including
+// when a shell intersects the grid boundary. Dust keeps its calibrated law.
+fn cell_weight(q2: f32, stellar: bool) -> f32 {
+  let t = 1. - q2/5.5;
+  return select(exp(-.5*q2), t*t, stellar);
+}
+
 // Pass B (per level): deposit mass and emission.
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -451,14 +459,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // mass inside q < 5.5. Only a truncated stencil (packets larger than
   // the coarsest level resolves) needs the explicit sum.
   var norm = 15.7496099 * 0.8613614 * sqrt(max(determinant(cov), 0.0)) / vox_vol;
-  if (any(h_full > h) || any(c - h < vec3<i32>(0)) || any(c + h >= vec3<i32>(i32(DV_N), i32(DV_N), i32(DV_NZ)))) {
+  if (level.z != 0u || any(h_full > h) || any(c - h < vec3<i32>(0)) || any(c + h >= vec3<i32>(i32(DV_N), i32(DV_N), i32(DV_NZ)))) {
     norm = 0.0;
     for (var iz = lo.z; iz <= hi.z; iz++) {
       for (var iy = lo.y; iy <= hi.y; iy++) {
         for (var ix = lo.x; ix <= hi.x; ix++) {
           let dp = b.xyz + (vec3<f32>(f32(ix), f32(iy), f32(iz)) + 0.5) * vox3 - pos;
           let q2 = dot(dp, icov * dp);
-          if (q2 < 5.5) { norm += exp(-0.5 * q2); }
+          if (q2 < 5.5) { norm += cell_weight(q2, level.z != 0u); }
         }
       }
     }
@@ -478,7 +486,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let dp = b.xyz + (vec3<f32>(f32(ix), f32(iy), f32(iz)) + 0.5) * vox3 - pos;
         let q2 = dot(dp, icov * dp);
         if (q2 < 5.5) {
-          let w = exp(-0.5 * q2);
+          let w = cell_weight(q2, level.z != 0u);
           let i = dv_index(u32(ix), u32(iy), u32(iz - z0)) * 16u + p.chan;
           // Carry fractional counts so the total error is under one count.
           let exact = k_scale * w * DV_FIXED + carry;

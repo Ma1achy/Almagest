@@ -1,3 +1,4 @@
+import { VolumeKind } from './types';
 import { discDustRatio } from './physics/gas/gas-field';
 import {
   cameraScalePx,
@@ -259,7 +260,7 @@ export function catalogueMetrics(scene: GeneratedSplatBuffers) {
     if (
       !dust &&
       !(
-        arch === SplatArchetype.DIFFUSE_STELLAR &&
+        arch === VolumeKind.STELLAR &&
         metaComponent(meta) === SplatComponent.DISC &&
         u[o + Word.seed_id]! % 5 !== 0
       )

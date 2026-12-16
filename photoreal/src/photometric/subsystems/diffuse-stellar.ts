@@ -1,3 +1,4 @@
+import { VolumeKind } from '../types';
 import { MASS_NORMALIZATION, stellarML, discAge } from '../physics/galaxy-model';
 import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../physics/units';
@@ -164,6 +165,8 @@ export function evalMgeSurfaceBrightness(
   return val;
 }
 
+// Retain calibrated IDs and positions for heating and deformation.
+// No shell covariance or orientation is sent to the renderer.
 function sampleSpheroid(opts: {
   writer: SplatBufferWriter;
   seed: number;
@@ -300,7 +303,7 @@ function sampleSpheroid(opts: {
       writer.population({
         x: wx, y: wy, z: wz, lum1e6Lsun: lumEach,
         u0: 10, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 0,
-        clsId: 0, component, archetype: SplatArchetype.DIFFUSE_STELLAR, seedId: id,
+        clsId: 0, component, archetype: VolumeKind.STELLAR, seedId: id,
       }, Math.max(.003, sh.sigma / Math.cbrt(m)));
     }
   }
@@ -673,7 +676,7 @@ export function emitDiffuseStellarSubsystem(
           dustOrNeb: 0,
           clsId: (coords[o + 3] ?? 9.7) < 8.6 ? 1 : 0,
           component: SplatComponent.BAR,
-          archetype: SplatArchetype.DIFFUSE_STELLAR,
+          archetype: VolumeKind.STELLAR,
           seedId: ID_BAR + i,
         }, .5*p.thick);
       }
@@ -752,7 +755,7 @@ export function emitDiffuseStellarSubsystem(
         );
 
         discMass -= lum * stellarML(logAge, logZ) / totalStellarLum1e6LsunR;
-        writer.emit({
+        writer.volumeCell({
           x,
           y,
           z,
@@ -771,7 +774,7 @@ export function emitDiffuseStellarSubsystem(
           dustOrNeb: 0,
           clsId: 1,
           component: SplatComponent.RING,
-          archetype: SplatArchetype.DIFFUSE_STELLAR,
+          archetype: VolumeKind.STELLAR,
           seedId: id,
         });
       }
@@ -1166,7 +1169,7 @@ export function emitDiffuseStellarSubsystem(
         dustOrNeb: !unresolved && (dRec[o + 3] ?? 9.5) < 7.3 ? 0.22 : 0,
         clsId: (dRec[o + 5] ?? 0) > 0.5 ? 1 : 0,
         component: SplatComponent.DISC,
-        archetype: SplatArchetype.DIFFUSE_STELLAR,
+        archetype: VolumeKind.STELLAR,
         seedId: dRec[o + 6] ?? i,
       }, support[i]);
     }
@@ -1311,7 +1314,7 @@ export function emitDiffuseStellarSubsystem(
       }
 
       const q = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
-      writer.emit({
+      writer.volumeCell({
         x: wx,
         y: wy,
         z: wz,
@@ -1330,7 +1333,7 @@ export function emitDiffuseStellarSubsystem(
         dustOrNeb: 0.0,
         clsId: logAge < 8.0 ? 1 : 0,
         component: SplatComponent.RING,
-        archetype: SplatArchetype.DIFFUSE_STELLAR,
+        archetype: VolumeKind.STELLAR,
         seedId: id,
       });
     }
@@ -1373,7 +1376,7 @@ export function emitDiffuseStellarSubsystem(
       const z = st * ly + ct * lz;
       const q = quatFromTangentAndNormal(-Math.sin(phi), ct * Math.cos(phi), st * Math.cos(phi), 0, -st, ct);
 
-      writer.emit({
+      writer.volumeCell({
         x,
         y,
         z,
@@ -1392,7 +1395,7 @@ export function emitDiffuseStellarSubsystem(
         dustOrNeb: 0.0,
         clsId: 1,
         component: SplatComponent.RING,
-        archetype: SplatArchetype.DIFFUSE_STELLAR,
+        archetype: VolumeKind.STELLAR,
         seedId: id,
       });
     }
@@ -1606,7 +1609,7 @@ export function emitDiffuseStellarSubsystem(
         // Razor-thin radial thickness right at the outer turning-point cliff (`drFrac < 0.03`), broader smooth fill inside!
         const szRadial = Math.max((0.016 + 0.085 * drFrac) * Math.sqrt(rApo), 0.011);
 
-        writer.emit({
+        writer.volumeCell({
           x: r * wx,
           y: r * wy,
           z: r * wz,
@@ -1625,7 +1628,7 @@ export function emitDiffuseStellarSubsystem(
           dustOrNeb: 0,
           clsId: 0,
           component: SplatComponent.SHELL,
-          archetype: SplatArchetype.DIFFUSE_STELLAR,
+          archetype: VolumeKind.STELLAR,
           seedId: id,
         });
       }
@@ -1696,7 +1699,7 @@ export function emitDiffuseStellarSubsystem(
         const lum =
           entrance * ((totStreamLum * Math.max(orbW, exactBudgetMode ? 1e-4 : 0)) / denomSt) * endTaper;
 
-        writer.emit({
+        writer.volumeCell({
           x: wx,
           y: wy,
           z: wz,
@@ -1715,7 +1718,7 @@ export function emitDiffuseStellarSubsystem(
           dustOrNeb: 0,
           clsId: 0,
           component: SplatComponent.STREAM,
-          archetype: SplatArchetype.DIFFUSE_STELLAR,
+          archetype: VolumeKind.STELLAR,
           seedId: id,
         });
       }
@@ -1744,7 +1747,7 @@ export function emitDiffuseStellarSubsystem(
       const wz = 0.38 * fj * (1.1 - 0.4 * fj) + gLat * 0.05;
       const q = quatFromTangentAndNormal(-Math.sin(t3), Math.cos(t3) + 0.35 * fj, 0.15);
 
-      writer.emit({
+      writer.volumeCell({
         x: wx,
         y: wy,
         z: wz,
@@ -1763,7 +1766,7 @@ export function emitDiffuseStellarSubsystem(
         dustOrNeb: 0,
         clsId: 1,
         component: SplatComponent.TIDAL,
-        archetype: SplatArchetype.DIFFUSE_STELLAR,
+        archetype: VolumeKind.STELLAR,
         seedId: id,
       });
     }
@@ -1863,7 +1866,7 @@ export function emitDiffuseStellarSubsystem(
             cy + py * bow * Math.cos(Math.PI * s),
             cz,
           );
-          writer.emit({
+          writer.volumeCell({
             x: s * cx + px * (bow + gLat * 0.12),
             y: s * cy + py * (bow + gLat * 0.12),
             z: s * cz + gLat * 0.055,
@@ -1882,7 +1885,7 @@ export function emitDiffuseStellarSubsystem(
             dustOrNeb: 0,
             clsId: 1,
             component: SplatComponent.TIDAL,
-            archetype: SplatArchetype.DIFFUSE_STELLAR,
+            archetype: VolumeKind.STELLAR,
             seedId: id,
           });
         } else if (uMode < 0.48) {
@@ -1904,7 +1907,7 @@ export function emitDiffuseStellarSubsystem(
             (isTail1 ? 0.22 : -0.26) * (1 - 0.5 * s),
           );
 
-          writer.emit({
+          writer.volumeCell({
             x: baseX + rad * Math.cos(sweep) + gLat * 0.11 * (0.4 + s),
             y: baseY + rad * Math.sin(sweep) + gLat * 0.11 * (0.4 + s),
             z: baseZ + (isTail1 ? 0.55 : -0.62) * s * (1.2 - 0.5 * s) + gLat * 0.055,
@@ -1923,7 +1926,7 @@ export function emitDiffuseStellarSubsystem(
             dustOrNeb: 0,
             clsId: 1,
             component: SplatComponent.TIDAL,
-            archetype: SplatArchetype.DIFFUSE_STELLAR,
+            archetype: VolumeKind.STELLAR,
             seedId: id,
           });
         } else {
@@ -1953,7 +1956,7 @@ export function emitDiffuseStellarSubsystem(
             cT,
           );
 
-          writer.emit({
+          writer.volumeCell({
             x: cx + lx,
             y: cy + cT * ly - sT * lz,
             z: cz + sT * ly + cT * lz,
@@ -1972,7 +1975,7 @@ export function emitDiffuseStellarSubsystem(
             dustOrNeb: 0,
             clsId: armW > 0.6 ? 1 : 0,
             component: SplatComponent.DISC,
-            archetype: SplatArchetype.DIFFUSE_STELLAR,
+            archetype: VolumeKind.STELLAR,
             seedId: id,
           });
         }

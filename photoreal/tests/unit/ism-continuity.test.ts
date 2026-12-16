@@ -1,3 +1,4 @@
+import { legacyCatalogueBytes } from './volume-catalogue';
 import { createHash } from 'node:crypto';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
@@ -451,7 +452,8 @@ describe('gas-backed catalogue', () => {
     ['spiral', '1d6a141f7864411be739d57c3750c22cf7fd722ef3cdec4f13131415cf2472dd'],
     ['barred', 'e9d24c211e0b1654b70d78956884ddbb2fac4e6ea0fb039591eab0824c17ede4'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
-    const { splats } = generateProceduralSplats(PRESETS[name]);
+    const { splats: records } = generateProceduralSplats(PRESETS[name]);
+    const splats = legacyCatalogueBytes(records);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
   });
 

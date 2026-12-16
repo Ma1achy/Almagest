@@ -7,6 +7,11 @@ import {
 
 export * from './generated/abi';
 
+// Internal volume quadrature records share the 64-byte upload stride with
+// point sources. The two spare three-bit tags never enter projected lists.
+// Keep the public v2 fixture decoder and its legacy tags unchanged.
+export const VolumeKind = { STELLAR: 6, CLUSTER: 7 } as const;
+
 export function packSplatFlags(opts: {
   isDustEmission?: boolean;
   isForegroundStar?: boolean;

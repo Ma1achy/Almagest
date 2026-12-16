@@ -1,3 +1,4 @@
+import { VolumeKind } from './types';
 import { emitFractalDustSubsystem as emitS0Dust } from './subsystems/s0-dust';
 import { absorbedLuminosity } from './physics/dust-budget';
 import { bins, radialPair } from './physics/gas/gas-field';
@@ -503,7 +504,7 @@ export function generateGalaxySplats(
       annuli[index + 1]! += f * bol;
       const meta = writer.words[o + Word.meta]!;
       // Match G0's light-weighted thin-disc aperture and thick-disc IDs.
-      if (Math.abs(x) <= 2.5 * SCENE_RD && metaArchetype(meta) === SplatArchetype.DIFFUSE_STELLAR &&
+      if (Math.abs(x) <= 2.5 * SCENE_RD && metaArchetype(meta) === VolumeKind.STELLAR &&
           metaComponent(meta) === SplatComponent.DISC && writer.words[o + Word.seed_id]! % 5 !== 0) {
         const q = o + Word.quat, k = o + Word.scale;
         const [a, b, c, d] = [writer.buf[q]!, writer.buf[q + 1]!, writer.buf[q + 2]!, writer.buf[q + 3]!];

@@ -1,3 +1,4 @@
+import { VolumeKind } from '../types';
 /**
  * Forward deformation maps from a galaxy's canonical emitter frame to world space
  * (RENDERER_ARCHITECTURE.md (b), "Deformation").
@@ -768,7 +769,7 @@ export const DEFORM_ANISOTROPY_MAX = 3.0;
 function isConvected(archetype: number): boolean {
   return (
     archetype === SplatArchetype.HII_NEBULA ||
-    archetype === SplatArchetype.STAR_CLUSTER ||
+    archetype === VolumeKind.CLUSTER ||
     archetype === SplatArchetype.POINT_STAR
   );
 }
@@ -1179,7 +1180,7 @@ export function deformSplatRange(
     const py = buf[o + Word.pos + 1]!;
     const pz = buf[o + Word.pos + 2]!;
     const role: RelaxRole = archetype === SplatArchetype.FRACTAL_DUST || archetype === SplatArchetype.HII_NEBULA ||
-      archetype === SplatArchetype.STAR_CLUSTER ? 'gas' : 'star';
+      archetype === VolumeKind.CLUSTER ? 'gas' : 'star';
     map.map(px, py, pz, hot, smp, false, role, words[o + Word.seed_id]!);
     buf[o] = smp.x[0];
     buf[o + Word.pos + 1] = smp.x[1];
@@ -1305,7 +1306,7 @@ export function deformSplatRange(
 
     if (tidal > 0 && comp === SplatComponent.DISC) {
       if (tidal > 0.5) words[o + Word.meta] = withComponent(pop, SplatComponent.TIDAL);
-      if (archetype === SplatArchetype.DIFFUSE_STELLAR && map.tailAgeYr > 0) {
+      if (archetype === VolumeKind.STELLAR && map.tailAgeYr > 0) {
         // Stars torn off with the disc stop being replenished by its arm wave: age them by the
         // time since the tail formed, graded with how far the material has left.
         const packed = words[o + Word.spec01]!;

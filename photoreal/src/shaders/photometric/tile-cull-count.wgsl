@@ -104,7 +104,7 @@ fn debug_level_color(lvl: u32) -> vec3<f32> {
 fn debug_archetype_color(arch: u32, comp: u32) -> vec3<f32> {
   if (arch == ARCHETYPE_FRACTAL_DUST) { return vec3<f32>(0.92, 0.28, 0.16); }
   if (arch == ARCHETYPE_HII_NEBULA) { return vec3<f32>(1.00, 0.22, 0.72); }
-  if (arch == ARCHETYPE_STAR_CLUSTER) { return vec3<f32>(0.18, 0.95, 0.56); }
+  if (arch == VOLUME_CLUSTER) { return vec3<f32>(0.18, 0.95, 0.56); }
   if (arch == ARCHETYPE_POINT_STAR) { return vec3<f32>(0.88, 0.96, 1.00); }
   if (arch == ARCHETYPE_AGN_OUTFLOW) { return vec3<f32>(0.30, 0.95, 1.00); }
   if (comp == 0u) { return vec3<f32>(1.00, 0.78, 0.24); }
