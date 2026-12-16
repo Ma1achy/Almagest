@@ -218,12 +218,12 @@ test('flattens inside-disc dust along the plane, without columns', async ({ page
   }
 });
 
-// Use the same filtered RGBA8 volume as the renderer. A synthetic noise
-// distribution cannot test the normalisation of the baked ridges.
+// Keep the RGBA8 bake regression independent of the removed raster path.
+// The live march uses the per-band field exercised by dust-gamer.spec.ts.
 test('preserves mean dust density across the detector footprints', async ({ page }) => {
   const read = (name: string) =>
     readFileSync(new URL('../src/shaders/photometric/' + name + '.wgsl', import.meta.url), 'utf8');
-  const raster = read('tile-radiative-raster');
+  const probe = readFileSync(new URL('./fixtures/turbulence-probe.wgsl', import.meta.url), 'utf8');
   await page.route('**/dust-test', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>Dust</title>' }),
   );
@@ -312,7 +312,7 @@ test('preserves mean dust density across the detector footprints', async ({ page
         };
       });
     },
-    [read('bake-turbulence-3d'), raster.slice(raster.indexOf('fn dust_texture'), raster.lastIndexOf('/*endgas*/'))] as const,
+    [read('bake-turbulence-3d'), probe] as const,
   );
   for (const profile of profiles) {
     expect(Math.abs(profile.mean - 1)).toBeLessThan(0.025);
