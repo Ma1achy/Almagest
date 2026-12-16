@@ -86,7 +86,13 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   // Bring the subject into the wide field of the 50 mm lens.
   await page.evaluate(()=>window.__galaxyViewer!.setCamera({orbitDistance:18}));
   await click('Medium');
-  expect(await ids()).toEqual([]);
+  expect(await ids()).toEqual(['filmLeak','filmLeakStyle','filmGrainPerExposure']);
+  await expect(page.locator('#field-filmLeak')).toHaveValue('0');
+  await expect(page.locator('#field-filmGrainPerExposure')).not.toBeChecked();
+  await click('Process');
+  expect(await ids()).toContain('filmAgeYears');
+  expect(await ids()).toContain('filmDust');
+  expect(await ids()).not.toContain('filmDevelopmentMin');
   await expect(page.locator('.body-camera')).toContainText('ISO 800');
   await click('Open graph ↗');
   await loaded();

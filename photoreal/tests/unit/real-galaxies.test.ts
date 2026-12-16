@@ -3,7 +3,7 @@ import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../s
 import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { findScenario } from '../../src/photometric/presets';
 import {
-  INEXPRESSIBLE, M31, REAL_GALAXIES, THIN_HZ_PER_THICK, discOrientation, skyOffsetArcsec, type MeasuredGalaxy,
+  INEXPRESSIBLE, M31, M106, NGC4565, REAL_GALAXIES, THIN_HZ_PER_THICK, discOrientation, skyOffsetArcsec, type MeasuredGalaxy,
 } from '../../src/photometric/real-galaxies';
 import { galaxyScale } from '../../src/photometric/scene/units';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
@@ -31,6 +31,22 @@ const INPUTS: Record<string, Partial<MeasuredGalaxy>> = {
   real_m81: {
     distanceMpc: 3.6, inclinationDeg: 59, recedingPaDeg: 330.2, discScaleLengthKpc: 2.7, sfrMsunPerYr: 1.06,
     hydrogenMassMsun: 3.64e9, bulgeReKpc: 1.678 * 0.25,
+  },
+  real_ngc4565: {
+    distanceMpc: 11.9, inclinationDeg: 87.25, recedingPaDeg: 314, nearSidePaDeg: 44,
+    catalogueNumber: 4565, totalBMag: 10.42, bMinusV: 0.84, bulgeSersicN: 2.12,
+    bulgeMassFraction: 0.47 / 1.47, boxyPeanutShare: 1 - 0.06 / (0.47 / 1.47),
+    discScaleLengthKpc: 102 * (11900 * (Math.PI / 180 / 3600)),
+    stellarMassMsun: 1.025e11 * (11.9 / 12.0781322) ** 2,
+    dustMassMsun: 1.209e8 * (11.9 / 12.0781322) ** 2, sfrMsunPerYr: 0.9208 * (11.9 / 12.0781322) ** 2,
+  },
+  real_m106: {
+    distanceMpc: 7.6, inclinationDeg: 67.2, recedingPaDeg: 330, nearSidePaDeg: 240,
+    catalogueNumber: 4258, totalBMag: 9.10, bMinusV: 0.69, bulgeSersicN: 2.91,
+    bulgeMassFraction: 0.09, arms: 2, pitchDeg: 13.2, barClass: 'weak',
+    discScaleLengthKpc: 87.6 * (7600 * (Math.PI / 180 / 3600)),
+    stellarMassMsun: 5.709e10 * (7.6 / 7.620789565) ** 2,
+    dustMassMsun: 7.534e7 * (7.6 / 7.620789565) ** 2, sfrMsunPerYr: 1.043 * (7.6 / 7.620789565) ** 2,
   },
   real_m51: {
     distanceMpc: 8.58, inclinationDeg: 22, recedingPaDeg: 173, discScaleLengthKpc: 2.8 * 8.58 / 8.0, arms: 2,
@@ -61,6 +77,14 @@ const LOCKED: Record<string, {
   real_m81: {
     discScaleLengthKpc: 2.49, bulgeLightFraction: 0.095, bulgeHalfLightKpc: 0.257, discMeanAbsZKpc: 0.382,
     pitchDeg: 14.0, hiMassMsun: 1.14e10, hiRadiusKpc: 28.75,
+  },
+  real_ngc4565: {
+    discScaleLengthKpc: 4.90, bulgeLightFraction: 0.210, bulgeHalfLightKpc: 0.797, discMeanAbsZKpc: 0.611,
+    pitchDeg: 15, hiMassMsun: 2.24e10, hiRadiusKpc: 40.51,
+  },
+  real_m106: {
+    discScaleLengthKpc: 2.66, bulgeLightFraction: 0.053, bulgeHalfLightKpc: 0.400, discMeanAbsZKpc: 0.408,
+    pitchDeg: 13.2, hiMassMsun: 7.36e9, hiRadiusKpc: 23.07,
   },
   real_m51: {
     discScaleLengthKpc: 2.66, bulgeLightFraction: 0.057, bulgeHalfLightKpc: 0.409, discMeanAbsZKpc: 0.407,
@@ -104,6 +128,7 @@ describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
     expect(budget.stellarMass / g.stellarMassMsun).toBeCloseTo(1, 6);
     expect(budget.bulgeFraction).toBeCloseTo(g.bulgeMassFraction, 9);
     expect(p.bulgeSize * kpc).toBeCloseTo(g.bulgeReKpc, 9);
+    expect(p.bpPseudobulge).toBe(g.boxyPeanutShare);
     expect(p.sersicN).toBe(g.bulgeSersicN);
     expect(p.thick * kpc * THIN_HZ_PER_THICK).toBeCloseTo(g.discScaleHeightKpc, 9);
     expect(p.arms).toBe(g.arms);
@@ -181,6 +206,16 @@ describe('real galaxies', () => {
     expect(Math.hypot(...m110!) / 60).toBeCloseTo(36.5, 0);
     expect(m110![0]).toBeLessThan(0);
     expect(m110![1]).toBeGreaterThan(0);
+  });
+
+  it.each([
+    [NGC4565, 'NGC 4562', -622, -494],
+    [M106, 'NGC 4248', -684, 381],
+  ] as const)('locates the companion of $id in the reference field', (g, name, east, north) => {
+    const satellite = g.satellites.find(s => s.name === name)!;
+    const [x, y] = skyOffsetArcsec(g, satellite.raDeg, satellite.decDeg);
+    expect(x).toBeCloseTo(east, 0);
+    expect(y).toBeCloseTo(north, 0);
   });
 
   it('returns the default distance when another scenario follows a real galaxy', () => {

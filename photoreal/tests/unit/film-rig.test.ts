@@ -1,7 +1,7 @@
 import {it, expect} from 'vitest';
 import {filmDevice, presetDocuments, type FilmId} from '../../src/photometric/film/device';
 import {filmParameters} from '../../src/photometric/film/parameters';
-import {catalogue, check, normaliseFilm, rigId, rigOf, swap, valid} from '../../src/photometric/film/rig';
+import {catalogue, check, item, normaliseFilm, rigId, rigOf, swap, valid} from '../../src/photometric/film/rig';
 
 it('round-trips every named device through its four stages', () => {
   for (const {id} of presetDocuments) {
@@ -42,8 +42,13 @@ it('explains incompatible stages and offers the nearest valid rig', () => {
   expect(lab.blocked[0]!.slot).toBe('reader');
   expect(lab.fix).toEqual({lens: 'fd50', body: 'ae1', stock: 'ektar', reader: 'scan'});
 
-  expect(swap(rigOf('instant'), 'stock', 'instax_mini').blocked[0]!.message).toMatch(/Instax camera/);
-  expect(swap(rigOf('instant'), 'stock', 'instax_mini').fix).toBeUndefined();
+  // Instax needs an Instax body; the nearest rig keeps the film and swaps the camera.
+  const instax = swap(rigOf('instant'), 'stock', 'instax_mini');
+  expect(instax.blocked[0]!.message).toMatch(/Instax Mini instant film.*Instax Mini 12/);
+  expect(instax.fix).toEqual({lens: 'instax_mini_60', body: 'instax_mini12', stock: 'instax_mini', reader: 'print'});
+  expect(rigOf('instax_mini')).toEqual(instax.fix);
+  // Leaky bodies take ordinary roll film.
+  expect(valid({lens: 'holga_60', body: 'holga', stock: 'portra', reader: 'scan'})).toBe(true);
 });
 
 it('keeps IMAX calibrations with the IMAX body only', () => {
@@ -65,4 +70,9 @@ it('falls back from a damaged or incompatible link', () => {
   expect(normaliseFilm('rig:nope.ae1.trix.scan')).toBe('trix');
   expect(normaliseFilm('rig:garbage')).toBe('portra');
   expect(normaliseFilm('rig:fd50.ae1.velvia_50.scan')).toBe('velvia_50');
+});
+
+it('defaults fresh grain per exposure on cine bodies only', () => {
+  expect(item('body','imax65').grainPerExposure).toBe(true);
+  expect(item('body','ae1').grainPerExposure).toBe(false);
 });
