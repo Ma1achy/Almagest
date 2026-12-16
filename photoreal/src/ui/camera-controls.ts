@@ -16,7 +16,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
   const {camera, renderer} = session;
   function view() {
     const id = session.obs.filmDevice;
-    return id && id !== 'telescope' ? filmCamera(camera,id,session.obs.filmCrop) : camera;
+    return id && id !== 'telescope' ? filmCamera(camera,id,session.obs.filmCrop,session.obs.filmPresentation) : camera;
   }
   function pan(dx: number,dy: number) {
     const c = view();

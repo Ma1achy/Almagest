@@ -60,7 +60,7 @@ export function previews(session:RendererSession, taps:Set<Tap>, live:()=>boolea
         // Use that same field of view for its unrecorded linear taps.
         const film=obs.filmDevice;
         const view={...camera,width,height};
-        const framing=film && film!=='telescope' ? filmCamera(view,film,obs.filmCrop) : view;
+        const framing=film && film!=='telescope' ? filmCamera(view,film,obs.filmCrop,obs.filmPresentation) : view;
         if (session.scriptedRafActive) return failed();
         session.scriptedRafActive=true;
         let planar:Float32Array;
