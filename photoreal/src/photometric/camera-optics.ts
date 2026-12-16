@@ -543,7 +543,7 @@ export function realTransfer(re: Float64Array, n: number): Float32Array<ArrayBuf
  */
 export function pupilPhaseScale(cam: PhysicalCameraConfig): number {
   if (cam.wavefrontRmsNm <= .1) return 1;
-  const n = 128;
+  const n = 256;
   const step = 1.1 * cam.apertureDiameterM / n;
   let weight = 0, sum = 0, second = 0;
   for (let y = 0; y < n; y++) {
