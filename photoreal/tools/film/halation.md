@@ -32,9 +32,9 @@ are film-plane radii. These ten decisions follow Claude §16 in order.
    after rear re-entry. Count front encounters and second or later
    support trips separately, including front-only paths in direct dose.
    For black at f/2, 635 nm, in 25–150 µm the red deposit following a
-   front hit is 0.02347 per incident unit, versus 0.00281 after a
-   support visit and 0.00000242 after multiple visits. These subsets
-   overlap. At 695 nm beyond 600 µm, repeats supply 0.02177 of 0.03278
+   front hit is 0.02122 per incident unit, versus 0.01387 after a
+   support visit and 0.000313 after multiple visits. These subsets
+   overlap. At 695 nm beyond 600 µm, repeats supply 0.00968 of 0.01267
    returned. This supports far-red trapping and rules out treating all
    repeats as missing near-core energy. The near term includes
    subcritical Fresnel, plate and irradiation. No second copy is added.
@@ -61,8 +61,8 @@ are film-plane radii. These ten decisions follow Claude §16 in order.
 5. **Developer spread.** Nowak, Optica Applicata 28(2) p.95 and
    Rajkowski & Nowak p.105 (1998, local papers) support 50–100 µm.
    At +8 EV the four coloured targets gave mean linear RGB errors
-   0.197068 / 0.197067 / 0.197066 / 0.197062 / 0.197055 / 0.197047 /
-   0.197044 at 0 / 10 / 25 / 40 / 50 / 75 / 100 µm. The change is
+   0.232146 / 0.232140 / 0.232131 / 0.232103 / 0.232064 / 0.232008 /
+   0.231953 at 0 / 10 / 25 / 40 / 50 / 75 / 100 µm. The change is
    too small to identify the range. Use 75 µm and weak signed inhibition
    from eight neighbouring developed densities. A flat field cancels.
 6. **Green lamps.** The [5219 characteristic and sensitivity graphs](https://www.kodak.com/content/products-brochures/Film/VISION3_5219_7219_Technical-data.pdf)
@@ -76,17 +76,17 @@ are film-plane radii. These ten decisions follow Claude §16 in order.
    distribution without changing wavelength. The ratio varies with
    radius, but does not guarantee a warm intermediate hue. With a
    150 µm disc at +13 EV, the measured 501 nm signal has a white core
-   and sRGB (187,254,248) at 180 µm. The measured 520 nm pharmacy LED
-   gives (202,252,222). At +16 EV a 540 nm, 20 nm FWHM test LED gives
-   white, (244,251,138) at 300 µm and (208,245,85) at 480 µm. Yellow
+   and sRGB (195,254,249) at 180 µm. The measured 520 nm pharmacy LED
+   gives (214,253,226). At +16 EV a 540 nm, 20 nm FWHM test LED gives
+   white, (246,253,170) at 300 µm and (219,248,97) at 480 µm. Yellow
    is possible. A convincing orange in the measured traffic signal
    remains unexplained. No arbitrary red sideband or red tint is added.
 7. **Plate weight.** The old 4% plate already existed. The 4.6% estimate
    in the first report refers to normal-incidence flux reaching the rear,
    the other report's 3% compares diffuse plate and trapped flux. Neither
    is a universal fraction of developed red. At 635 nm in 25–150 µm the
-   plate-tagged deposits are 0.00147 for black and 0.01843 for chrome.
-   Beyond 600 µm they fall to 0.0000039 and 0.000070. Specular escape
+   plate-tagged deposits are 0.00712 for black and 0.08647 for chrome.
+   Beyond 600 µm they fall to 0.000317 and 0.00434. Specular escape
    can exceed the critical radius across a finite air gap.
 8. **Anodising.** [Marshall et al., Figs. 2–3, 6–7](https://arxiv.org/pdf/1407.8265)
    give coupon proxies. Use 5% black, or 5% rising linearly above 680 nm
@@ -98,9 +98,9 @@ are film-plane radii. These ten decisions follow Claude §16 in order.
 9. **Far tail.** Frozen 800T ΔY falls 3.35× from 0.4 to 0.8 mm, the
    older n=35 set 3.22×. R−G declines even when a glow persists.
    Use the same lens and scan estimates for 800T and protected 5219.
-   A 150 µm tungsten disc at +10 EV gives ΔY 0.00815 / 0.00046
+   A 150 µm tungsten disc at +10 EV gives ΔY 0.11361 / 0.00628
    at 0.3–0.4 / 0.6–0.8 mm from its centre. With lens glare these
-   become 0.21914 / 0.01748 and with scanner flare 0.21759 / 0.01746.
+   become 0.54633 / 0.05892 and with scanner flare 0.54303 / 0.05873.
    The scan mixes transmitted light before noise and inversion and
    can reduce contrast. The lens carries most of the extra light.
    The edge-referenced WebGPU results are separate.
@@ -126,7 +126,8 @@ Generate variants by table ID, including `cinestill-anodised`,
 Regenerate the 3200 K cache separately with `--reference`.
 Run `vite-node tools/film/halation-audit.ts` for interface, plate and
 finite-source diagnostics. In 635 nm return alone the 24 µm diameter
-disc has a peak at 248 µm. The 150, 300 and 600 µm discs have no
+disc has a peak at 264 µm and the 150 µm disc at 282 µm. The
+300 and 600 µm discs have no
 secondary maximum beyond 200 µm. Convolving the source area supplies
 the transition continuously. A fixed diameter switch would be wrong.
 
@@ -140,10 +141,37 @@ The pilot held MC2 adjacency and scan fixed, with the new lens wing,
 TAC and black plate. Peak OD triples are red, green, blue. Of 14
 candidates, (1,1,1) gave 0.21843, (1,0.6,1) 0.22183,
 (1,1,0.6) 0.21866, (1.4,1,1) 0.21453, (1.4,1.4,0.6) 0.21349.
-Use the last as an effective fit. Blue is weakly constrained and
-the best red and green values are at the grid boundary. These are
-neither measured absorptions nor unique estimates. `MC_FIT` accepts
-`peakOD` and `colours` repeats the score on the current full chain.
+The last candidate wins on these targets alone but misses the red
+fringe in the tungsten control. The HEAD disc run also overturned the
+old low-G/R diagnosis. At 0.2 and 0.4 mm HEAD measures 0.90 and 0.97.
+
+For the joint fit run `transport-audit.ts` with `MC_FNUMBER=4`,
+`MC_SAMPLES=8000`, and e.g. `MC_FIT='{"peakOD":[0.25,0.6,1.4]}'`.
+Pass that JSON to `centre-audit.py` with final argument `colours`
+and then `discs`. The latter is a noiseless radial-section proxy for
+the ten clipped tungsten targets (+7, +10, +13 EV), before scanner
+flare. Compare the first ten ΔY bins to the historical 35-source
+800T sample and add 0.15 times mean absolute G/R error at 0.1, 0.2,
+0.4 mm. Add the coloured score with unit weight. Keep the lens and
+scan parameters fixed between coating candidates.
+
+| RGB peak OD | Colour error | Disc error | Sum |
+|---|---:|---:|---:|
+| 1.40, 1.40, 0.60 | .2158 | .2915 | .5073 |
+| 1, 1, 1 | .2204 | .2907 | .5111 |
+| .60, 1, 1 | .2285 | .2463 | .4748 |
+| .40, 1.40, 1.40 | .2341 | .2322 | .4663 |
+| .40, 1, 1 | .2361 | .2229 | .4590 |
+| .25, 1.40, 1.40 | .2413 | .2295 | .4708 |
+| .25, 1, 1 | .2432 | .2102 | .4534 |
+| .25, .80, 1 | .2446 | .1939 | .4385 |
+| .25, .60, 1.40 | .2473 | .1745 | .4218 |
+| .15, .80, 1.40 | .2498 | .1927 | .4425 |
+
+Use (.25, .60, 1.40). The coloured loss worsens relative to the pilot.
+Blue is weakly constrained. The chosen triple is an effective fit
+to these brackets and weights, with substantial exposure uncertainty.
+Fresh-layer absorption is unpublished.
 
 Run `node_modules/.bin/vite-node tools/film/generate-halation.ts` from photoreal
 after changing a support, sensitivity curve, or coating. Optional arguments

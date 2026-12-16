@@ -11,7 +11,7 @@ export const coating = {um:17, scatter:.12, g:.72};
 
 // The reverse lobe represents reflection from tabular grain faces.
 // A normal gelatin/AgX interface gives about 3.6% (estimate).
-export const negative800 = {...coating, peakOD:[1.4,1.4,.6], back:((2.2-1.5)/(2.2+1.5))**2};
+export const negative800 = {...coating, peakOD:[.25,.6,1.4], back:((2.2-1.5)/(2.2+1.5))**2};
 
 export type SupportEra = 'current'|'2016';
 export const legacyStocks = ['portra','portra_800','portra_160','ektar','gold_200'];

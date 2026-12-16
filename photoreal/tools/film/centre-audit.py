@@ -380,7 +380,55 @@ def stages():
                       "codes", encode(z)[125, [133, 140, 150, 165]].tolist(), flush=True)
 
 
-if sys.argv[-1] == "colours":
+def discs():
+    # Fast on-axis calibration proxy. Exact circular overlap of a radial
+    # mass with a uniform disc. Approximate the lens core on a 12 µm grid
+    # and sample a single noiseless radial section. Use halo.py on the
+    # full GPU images for the reported results.
+    assert data["fNumber"] == 4
+    targets = json.loads(Path(__file__).with_name("measurements.json").read_text())
+    wanted = np.array(targets["_halation"]["ref-800t"]["Yrel_by_r"])[:10, 1]
+    sizes = [(a, ev) for ev in [7, 10, 13] for a in [.0125, .075, .15, .30]
+             if ev < 13 or a <= .075]
+    dr = np.arange(120) * .012
+    x = np.maximum(dr[:, None], 1e-9)
+    y = np.maximum(np.arange(1501) * .002, 1e-9)
+    area = np.array([np.arccos(((x*x+y*y-a*a)/(2*x*y)).clip(-1, 1))/np.pi
+                     for a, _ in sizes])
+    gains = np.array([2**ev for _, ev in sizes])[:, None, None] * .65 * 12.5 / 800
+    sigma = np.sqrt((.437*4*np.array([.64, .55, .46]))**2 + (cfg[6, :3]/16)**2
+                    + (cfg[7, 3]*(1.8/4)**3)**2 + (187.39/cfg[7, :3])**2) / 12
+    k = np.einsum("cb,bspcr->scr", weights(ref), raw[:, :, :2])
+    glare = king.copy()
+    glare[0] -= .95
+    radial = .95*k + glare
+    u = (area @ radial.reshape(9, 1501).T).reshape(10, 120, 3, 3).transpose(2, 0, 1, 3)
+    p = np.hypot(*np.mgrid[-7:7, -126:126]+.5)
+    prof = np.empty_like(u)
+    for i in range(3):
+        for b in range(3):
+            img = np.stack([np.interp(p, np.arange(120), row) for row in u[b, :, :, i]])
+            def blur(v):
+                return nd.gaussian_filter(img, (0, v, v))[:, 7, 126:246]
+            prof[b, :, :, i] = .788*blur(sigma[i]) + .212*blur(3.0333*sigma[i])
+    developed = develop(prof*gains+.00016, np.zeros((10, 120)), True, spread=0)
+    series = []
+    for rgb in scan(developed, True, flare=0):
+        sat = np.flatnonzero(encode(rgb).min(-1) >= 245)
+        if not len(sat):
+            continue
+        rs = dr[sat[-1]] + np.array([.012, .037, .062, .087, .125, .175, .25, .35, .50, .70])
+        series.append(np.array([np.interp(rs, dr, c) for c in rgb.T]).T-rgb[-1])
+    a = np.array(series)
+    Y = np.median(a @ [.2126, .7152, .0722], 0)
+    gr = np.nanmedian(np.where(a[:, :, 0] > .0001, a[:, :, 1]/a[:, :, 0], np.nan), 0)[[3, 5, 7]]
+    score = np.mean(abs(Y-wanted)) + .15*np.nanmean(abs(gr-[.61, .41, .37]))
+    print(data["fit"], score, gr, Y)
+
+
+if sys.argv[-1] == "discs":
+    discs()
+elif sys.argv[-1] == "colours":
     colours()
 elif sys.argv[-1] == "stages":
     stages()

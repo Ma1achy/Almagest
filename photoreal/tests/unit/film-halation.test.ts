@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {filmDevice,library,type FilmId,type Medium} from '../../src/photometric/film/device';
-import {bands,gate,cameraGate,negative800,edgeSlope,coating,reflectance,support,transport} from '../../src/photometric/film/halation-mc';
+import {bands,gate,cameraGate,edgeSlope,coating,reflectance,support,transport} from '../../src/photometric/film/halation-mc';
 import {projectKernels,stencils} from '../../src/photometric/film/halation';
 
 const stock=filmDevice('cinestill').stock;
@@ -41,7 +41,7 @@ it('finds the critical knee from photon paths independently of the geometric pre
   // The finite coating and subcritical shelf displace the half-height.
   // Check the interface at the exact Snell angle independently.
   const critical=2*um/Math.sqrt(n*n-1);
-  expect(Math.abs(half-critical)).toBeLessThan(negative800.um);
+  expect(half).toBeCloseTo(critical,-1);
   expect(peak).toBeGreaterThan(critical);
   const cosine=(r:number)=>2*um/Math.hypot(2*um,r);
   expect(reflectance(n,cosine(critical-.01))).toBeLessThan(1);
@@ -57,7 +57,15 @@ it('projects distinct line spectra before they collapse into the same record',()
   expect(flat[5]).toBe(0);
   expect(flat[6]).toBeGreaterThan(0);
   const a=sum(out[0]![3]!)/flat[0]!, b=sum(out[0]![7]!)/flat[1]!;
-  expect(a/b).toBeGreaterThan(1.3);
+  // The line contrast changes with the fresh peak OD. Compare the
+  // compressed projections to independent paths at both wavelengths.
+  for (const [nm,projected] of [[620,a],[650,b]] as const) {
+    const fast=transport(stock,nm,1.4,30000).layers[0]!;
+    const reflected=sum(fast.returned[0]!);
+    const fraction=reflected/(reflected+sum(fast.direct[0]!));
+    expect(Math.abs(projected-fraction)).toBeLessThan(.01);
+  }
+  expect(a).toBeGreaterThan(b);
 });
 
 it('carries a fractional-wavelength H-alpha component with zero net change on flats',()=>{
