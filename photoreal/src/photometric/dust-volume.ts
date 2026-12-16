@@ -1,17 +1,15 @@
 /**
- * Dust as one continuous volume. Dust packets are deposited (smooth envelopes only) into a
- * camera-centred clipmap of nested 3D grids, then one half-resolution march per pixel integrates
- * extinction and emission with detail from a single world-space field F(x) (dust-field.wgsl).
- * The raster no longer shades dust packets; every other splat takes the march's transmittance
- * at its own depth. See the dust-volume-*.wgsl shaders.
+ * The gas clipmap follows the camera. The stellar grids share its xy
+ * spacing and stay centred on the galaxy to resolve the inner bulge.
+ * One march integrates both and records transmittance for point stars.
  */
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { inverseWeight, defaultDustFieldParams, dustFieldUniform, DUST_FIELD_FLOATS } from './physics/dust/field';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
-import { ciottiSersicBn } from './subsystems/diffuse-stellar';
+import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import { MYR_PER_KPC_PER_KMS } from './physics/units';
-import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
+import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { params as gasPriors } from './physics/data/params';
 import { columnSigma, fieldStretch } from './physics/gas/turbulence';
 import { localCavity, localClouds } from './subsystems/local-ism';
@@ -100,9 +98,9 @@ export class DustVolume {
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
-  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS + 12 + 20 + 256 * 12);
+  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS + 12 + STELLAR_PATTERN_FLOATS);
   private armContext?: GalaxyStructureContext;
-  private readonly pattern = new Float32Array(20 + 256 * 12);
+  private pattern = stellarPattern();
   private spectraPipe?: GPUComputePipeline;
   enabled = false;
   // Deposit cache: the levels are rebuilt only when an input changes (the
@@ -535,34 +533,10 @@ export class DustVolume {
     // Unresolved cloud dispersal normal to the sheet. One cold-gas
     // crossing distance over the cloud lifetime, in scene units.
     if (external) u[36 + 16 * DV_CLOUDS + 10] = gasPriors.sigmaCold * gasPriors.lifetime / (MYR_PER_KPC_PER_KMS * kpcPerUnit);
-    // Tabulate unwrapped gas-arm phases once per galaxy. Interpolate
-    // before wrapping, including through the smooth bar-to-arm join.
-    if (ctx && this.armContext !== ctx) {
+    if (this.armContext !== ctx) {
       this.armContext = ctx;
       this.markInputsChanged();
-      const p = ctx.params;
-      const n = Math.min(8, Math.max(0, p.arms));
-      this.pattern.set([Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * (p.barWidth ?? .066),
-        p.bulgeSize * (1 + .45*ctx.wEllip), p.bulgeFlat, Math.min(8, Math.max(.7, p.sersicN)), p.bpPseudobulge ?? 0,
-        n, p.scaffoldOnly ? 0 : p.armStrength, p.armWidth, p.thick,
-        ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180]);
-      // Prugniel-Simien deprojection. Integrate the radial law in
-      // dimensionless units once per model, including the central cusp.
-      const index = this.pattern[6]!;
-      const bn = ciottiSersicBn(index);
-      const slope = 1 - .6097/index + .05463/(index*index);
-      let integral = 0;
-      for (let i = 0; i < 512; i++) {
-        const logR = (i+.5)/24 - 13;
-        integral += Math.exp(logR*(3-slope) - bn*Math.exp(logR/index));
-      }
-      this.pattern.set([bn, slope, 24 / (4 * Math.PI * integral), Number(!!ctx.placedPopulations)], 16);
-      for (let i = 0; i < 256; i++) {
-        const r = i / 64;
-        const j = 20 + 12 * i;
-        for (let a = 0; a < 8; a++) this.pattern[j + a] = spiralArmAngleAtR(ctx, a, r);
-        this.pattern[j + 8] = evalSpiralKinematics(ctx, Math.max(.01, r)).dustPhaseRad;
-      }
+      this.pattern = stellarPattern(ctx);
     }
     u.set(this.pattern, 36 + 16 * DV_CLOUDS + 12);
     this.enabled = u[25] === 1;

@@ -22,7 +22,7 @@ fn arms(xy: vec2f, dust: bool) -> vec2f {
   let mean = m * (1.-pow(1.-1./m, aw+1.))/(aw+1.);
   let start = mix(.12, clip.bar.z, clip.shape.x);
   let strength = min(1., n) * clip.disc.y * smoothstep(.7*start, start+.22, r);
-  return vec2f(mix(1., ridge/mean, strength * select(.82, .14, dust)), twirl);
+  return vec2f(mix(1., ridge/mean, strength * select(.82, .32, dust)), twirl);
 }
 
 // Smooth lattice noise with independent, repeatable phases for each octave.
@@ -74,6 +74,7 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
 }
 
 fn stellar_density(p: vec3f, voxel: f32) -> vec3f {
+  if (clip.spheroid.w > 0.) { return vec3f(0); }
   let r = length(p.xy);
   let bar = clip.bar;
   let bulge = clip.bulge;
