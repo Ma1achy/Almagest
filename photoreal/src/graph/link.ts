@@ -44,6 +44,16 @@ export function restoreGraph(state: Saved) {
   // Old links sometimes put UI ids in controls instead of storing the
   // resolved fields. Never run preset handlers: they clear manual overrides.
   const old=(key:string):unknown=>Reflect.get(obs,key) ?? controls[key];
+  // Older film links also carried an inactive telescope pattern.
+  const pattern=old('meteringMode');
+  const film=obs.filmDevice && obs.filmDevice!=='telescope';
+  const filmPattern=film && old('filmMeter');
+  if (filmPattern==='whole') obs.meteringMode='matrix';
+  else if (filmPattern==='spot' || filmPattern==='centre') obs.meteringMode=filmPattern;
+  else if (pattern==='whole_frame' || pattern==='centre_weighted' || pattern==='spot_galaxy') {
+    obs.meteringMode=film ? 'centre' : pattern==='whole_frame' ? 'matrix' : pattern==='spot_galaxy' ? 'spot' : 'centre';
+  }
+  Reflect.deleteProperty(obs,'filmMeter');
   const camera=old('cameraPreset') ?? old('instrumentPreset') ?? old('activeCameraLabel');
   if (typeof camera==='string' && Object.hasOwn(PHYSICAL_CAMERA_PRESETS,camera))
     obs.cameraPreset ??= camera as ObsState['cameraPreset'];

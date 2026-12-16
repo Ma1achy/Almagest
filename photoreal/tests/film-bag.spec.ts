@@ -164,6 +164,9 @@ test('film camera bag settings change the image and survive a permalink',async({
     window.__galaxyViewer!.setObs({freezeDetectorNoise:true,detectorFrame:7});
     window.__galaxyViewer!.setCamera({orbitDistance:18});
   });
+  // Tracking aligns frames. It cannot extend the SX-70's automatic shutter.
+  await expect.poll(()=>page.evaluate(()=>window.__galaxyRenderer!.filmReading),{timeout:30000})
+    .toMatch(/f\/8\.0 · 10 s$/);
   await stage('Process');
   const developed=await image();
   await set('filmDevelopmentMin',1);

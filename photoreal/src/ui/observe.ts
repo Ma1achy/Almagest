@@ -188,7 +188,7 @@ export function installObserve(session:RendererSession, controls:Control[], hist
         (o.focalLengthM??instrument.focalLengthM)+' m focal length · Fixed survey aperture.',
       Filters:film?'The emulsion sets the spectral response.':o.surveyPreset==='custom_lambda' ?
         'Set the centre wavelength in micrometres.':'Choose the band recorded for each colour.',
-      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracked Auto extends the shutter for dark skies (modified shutter on instant cameras). Tracking compensates for Earth’s rotation.':programmable ?
+      Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Auto stays within the camera’s shutter range. Tracking compensates for Earth’s rotation. Use a manual tracked exposure for longer times.':programmable ?
         'Reflected light · ISO 2720, K = 12.5. Evaluative metering approximates highlight protection.' :
         (replay ? 'Registered survey timing. ' : 'Auto protects highlights and stacks shorter exposures. ')+
         (instrument.detectorType==='retina'?'One retinal integration.':instrument.presetId==='hst_acs'?'ACS gain 2 e⁻/ADU is calibrated.':instrument.gainEPerAdu+' e⁻/ADU · fixed gain.'),

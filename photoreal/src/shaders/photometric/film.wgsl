@@ -101,19 +101,18 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     if (cfg[2].z>0.0) {
       if (cfg[470].z>0.0) {
         // Reflected-light spot meter. Account for lens transmission.
-        // Auto holds the shutter angle unless tracking a single frame.
+        // Auto holds the shutter angle. Tracking only affects motion.
         let rateEV = logRate+log2(cfg[1].w);
-        let tracked = cfg[2].w>0.0;
         if (cfg[2].z>=3.0) { t = cfg[470].z; }
         if (cfg[2].z!=2.0) {
           f = meterAperture(log2(t)+rateEV);
         }
-        if (cfg[2].z==2.0 || (cfg[2].z>=3.0 && tracked)) {
+        if (cfg[2].z==2.0) {
           var wanted = 2.*log2(f)-rateEV;
           if (cfg[470].w>0.0 && wanted>0.0) {
             wanted += min(1.,wanted/log2(10.));
           }
-          t = meterTime(wanted,select(cfg[5].y,360000.0,tracked));
+          t = meterTime(wanted,cfg[5].y);
         }
         if (log2(t)+rateEV<log2(f*f*0.99)) { status = -1.0; }
         if (log2(t)+rateEV>log2(f*f*1.01) && t<=1.0) { status = 1.0; }
@@ -123,10 +122,8 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
           let speed = select(125.0,cfg[1].z/1000.0,cfg[2].z==4.0);
           f = meterAperture(logRate-log2(speed));
         }
-        let indicatedEV = 2.*log2(f)-logRate;
-        t = meterTime(indicatedEV,cfg[5].y);
+        var indicatedEV = 2.*log2(f)-logRate;
         if (cfg[2].z==4.0 && cfg[2].w>0.0) {
-          // Tracked Auto can use bulb (modified shutter on instant bodies).
           // Invert the same log-time reciprocity table used by negative().
           let logTime = indicatedEV+log2(cfg[465].y/cfg[1].w);
           var lo = 0u;
@@ -138,8 +135,13 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
           let a = cfg[471u+lo].w;
           let b = cfg[471u+hi].w;
           let u = f32(lo)+clamp((logTime-a)/max(b-a,1e-6),0.,1.);
-          t = clamp(exp2(0.5*u-10.),cfg[5].x,360000.);
+          indicatedEV = 0.5*u-10.;
         }
+        t = meterTime(indicatedEV,cfg[5].y);
+        // Tracking cannot extend the automatic shutter range. Bulb and
+        // modified-shutter exposures use the explicit manual duration.
+        if (indicatedEV>log2(cfg[5].y)) { status = -1.; }
+        if (indicatedEV<log2(cfg[5].x)) { status = 1.; }
       } else {
         let limit = 2.0*log2(cfg[3].x/1.4);
         if (ev<cfg[5].z+limit) { status = -1.0; }
@@ -713,14 +715,17 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let centre = select(grey,cfg[1004].rgb,cfg[1004].w>0.0 && cfg[1004].w<1.5);
     let rel = measured-centre;
     let net = mix(vec3f(dot(rel,vec3f(1.0/3.0))),rel,cfg[787].z)+grey;
-    let black = select(vec3f(0),exp(-6.447238*grey),cfg[787].w>0.);
+    // Carry clear film (measured density zero) through the same grey
+    // balance as the sample. A common offset clips one channel and
+    // lifts another when the stock's grey densities differ.
+    let clearRel = mix(vec3f(dot(-centre,vec3f(1.0/3.0))),-centre,cfg[787].z);
+    let black = select(vec3f(0),exp(6.447238*clearRel),cfg[787].w>0.);
     rgb = printRatio(6.447238*(net-grey),black,4.555556);
     // Scanner black point (cfg 1005.x, 0-1): the operator sets each
     // channel's black on the unexposed film (net density 0), so the
     // film base scans neutral at the mean of the channel blacks.
     if (cfg[1005].x>0.0) {
-      let base = mix(vec3f(dot(-centre,vec3f(1.0/3.0))),-centre,cfg[787].z)+grey;
-      let bk = printRatio(6.447238*(base-grey),black,4.555556);
+      let bk = printRatio(6.447238*clearRel,black,4.555556);
       let m = dot(bk,vec3f(1.0/3.0));
       rgb = mix(rgb,(rgb-bk)/max(vec3f(1.0)-bk,vec3f(1e-3))*(1.0-m)+m,cfg[1005].x);
     }

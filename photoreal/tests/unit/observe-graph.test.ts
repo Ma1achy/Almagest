@@ -1,3 +1,4 @@
+import {filmDevice} from '../../src/photometric/film/device';
 import {choices} from '../../src/ui/device-picker';
 import {cameraEye,cameraFocalPx,cameraFrame,cameraScalePx,enterFlyFromOrbit} from '../../src/rosse-core/camera';
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/rosse-core/camera-state';
@@ -5,7 +6,7 @@ import {hardware} from '../../src/graph/hardware';
 import {expect,it} from 'vitest';
 import {compile,currentGraph,graph,library} from '../../src/graph/observe';
 import {RendererSession,defaultSessionState} from '../../src/session/renderer-session';
-import {decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/photometric/export';
+import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/photometric/export';
 
 function session():RendererSession {
   return Object.assign(Object.create(RendererSession.prototype),defaultSessionState(640,480,'spiral'));
@@ -16,6 +17,12 @@ for (const device of library) it('lowers and restores '+device.name,()=>{
   const plan=compile(graph(device));
   plan.install(s);
   expect(plan.passes).toHaveLength(8);
+  if ('film' in device) {
+    const {body,cine}=filmDevice(device.film);
+    expect(s.obs.meteringMode).toBe(cine ? 'spot' : 'centre');
+    expect(s.obs.filmSeconds).toBeGreaterThanOrEqual(body.shutterS![0]!);
+    expect(s.obs.filmSeconds).toBeLessThanOrEqual(body.shutterS![1]!);
+  }
   if ('survey' in device && !device.ideal && !device.press) {
     const legacy=session();
     legacy.obs.viewSurveyMode='mode_a';
@@ -25,6 +32,16 @@ for (const device of library) it('lowers and restores '+device.name,()=>{
   const {scene}=snapshotViewportState({version:'galaxy-jepa-s0-v4',params:s.params,camera:s.camera,obs:s.obs},null);
   const saved=decodeStateFromHash(encodeStateToHash({...scene,params:s.params,camera:s.camera,obs:scene.obs as typeof s.obs}));
   expect(currentGraph(saved!.obs)).toEqual(graph(device));
+});
+
+it('restores the active meter from older film and telescope links',()=>{
+  const restore=(obs:object)=>parseGalaxyState(JSON.stringify({obs})).obs;
+  const old={meteringMode:'spot_galaxy'};
+  expect(restore(old).meteringMode).toBe('spot');
+  expect(restore({...old,filmDevice:'portra'}).meteringMode).toBe('centre');
+  const film=restore({...old,filmDevice:'portra',filmMeter:'whole'});
+  expect(film.meteringMode).toBe('matrix');
+  expect(film).not.toHaveProperty('filmMeter');
 });
 
 it('checks inputs before committing edits and lowers the direct route',()=>{

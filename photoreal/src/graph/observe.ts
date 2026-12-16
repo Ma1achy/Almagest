@@ -3,7 +3,7 @@ import { cameraFocalPx, cameraFrame, cameraRotationMatrix } from '../rosse-core/
 import { imaxFilms } from '../../data/devices/imax';
 import {hardware} from './hardware';
 import { installRelease, presentation, releaseFor, releases } from './press';
-import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
+import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
 import { defects, type Defect } from '../photometric/film/parameters';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
@@ -198,9 +198,9 @@ export function compile(g:Graph) {
         if (c.mode==='fly') session.setCamera({flyPos:panGal.map((x,i)=>x+distance*r[6+i]!) as typeof c.panGal});
         else session.setCamera({panGal,zoom:scale*256/(c.baseScale256*Math.min(c.width,c.height)),orbitDistance:distance});
       }
-      const {lens}=filmDevice(d.film);
-      Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
-        exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,meteringMode:filmDevice(d.film).cine?'spot':'centre',filmTracking:true,
+      const {lens,cine}=filmDevice(d.film);
+      Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:automaticSeconds(d.film),
+        exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,meteringMode:cine?'spot':'centre',filmTracking:true,
         filmCrop:1,filmDevelopmentMin:undefined,filmTemperatureC:21,filmFrameEdition:undefined,
         filmAgeYears:undefined,filmStorageC:undefined,filmPocket:undefined,filmShield:undefined,
         filmDoseMRPerYear:undefined,filmDust:undefined,filmHair:undefined,filmScratches:undefined,
