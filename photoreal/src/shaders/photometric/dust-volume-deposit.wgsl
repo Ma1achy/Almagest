@@ -160,8 +160,8 @@ fn inverse3(m: mat3x3<f32>) -> mat3x3<f32> {
 }
 
 fn inside(l: u32, lo: vec3<f32>, hi: vec3<f32>) -> bool {
-  let b = clip.lv[l];
-  let top = b.xyz + dv_size(l);
+  let b = dv_grid(l, level.z != 0u);
+  let top = b.xyz + dv_cell(l, level.z != 0u) * vec3f(128,128,64);
   return all(lo >= b.xyz) && all(hi <= top);
 }
 
@@ -184,7 +184,9 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   let sp = base_splats[idx];
   let pop_u = sp.meta_word;
   let arch = meta_archetype(pop_u);
-  if (arch != ARCHETYPE_FRACTAL_DUST && arch != ARCHETYPE_HII_NEBULA) { return false; }
+  if (arch == ARCHETYPE_POINT_STAR || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
+  let stars = arch == ARCHETYPE_DIFFUSE_STELLAR || arch == ARCHETYPE_STAR_CLUSTER;
+  if (stars != (level.z != 0u)) { return false; }
   let prov_filter = i32(obs.k_ext_flags.w);
   if (prov_filter >= 0 && i32(meta_provenance(pop_u)) != prov_filter) { return false; }
   let res = residuals[idx];
@@ -222,7 +224,9 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   // any float-to-integer conversion.
   let ext = 2.5 * sqrt(
     rq[0] * rq[0] * s_raw.x * s_raw.x + rq[1] * rq[1] * s_raw.y * s_raw.y + rq[2] * rq[2] * s_raw.z * s_raw.z);
-  let span = s_max / (0.75 * clip.lv[0].w);
+  // Smooth stellar populations need multiple samples across a scale
+  // height. Keep the narrow axis resolved in the elongated arm kernels.
+  let span = s_max / (select(0.75, 1.8, stars) * clip.lv[0].w);
   if (!(span >= 0.0 && span < 1e30) || !all(abs(pos) < vec3<f32>(1e30))) { return false; }
   var l = n_lv - 1u;
   for (var k = 0u; k + 1u < n_lv; k++) {
@@ -250,7 +254,7 @@ fn measure_one(idx: u32) -> f32 {
   // w = 1 marks it as already holding its scattered light, and the second
   // word the scattered light's direction moment F and luminance S.
   var emit = p.emit;
-  if (dust_emit[2u * idx].w < 0.5) {
+  if (level.z == 0u && dust_emit[2u * idx].w < 0.5) {
     var sc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
     if (p.mass > 0.0 && obs.flux_cfg.w > 0.5) {
       let s_min = min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z));
@@ -261,8 +265,8 @@ fn measure_one(idx: u32) -> f32 {
     dust_emit[2u * idx] = vec4<f32>(emit, 1.0);
     dust_emit[2u * idx + 1u] = vec4<f32>(sc.f, sc.s);
   }
-  let v = clip.lv[level.x].w;
-  let vox = dv_vox(level.x);
+  let v = dv_grid(level.x, level.z != 0u).w;
+  let vox = dv_cell(level.x, level.z != 0u);
   let vox_vol = vox.x * vox.y * vox.z;
   // Largest share of the packet's emission one voxel receives: all of it
   // for a cloud-in-cell point, the kernel peak for a stencil.
@@ -327,14 +331,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (!route(gid.x, &p)) { return; }
   let ef = emission_fixed();
   let emit = dust_emit[2u * gid.x].xyz * ef;
-  let mom = dust_emit[2u * gid.x + 1u] * ef;
+  let mom = select(dust_emit[2u * gid.x + 1u] * ef, vec4f(0), level.z != 0u);
   let mass = p.mass;
   let s_raw = p.s_raw;
   let rq = p.rq;
   let pos = p.pos;
-  let b = clip.lv[level.x];
+  let b = dv_grid(level.x, level.z != 0u);
   let vxy = b.w;
-  let vz = b.w * dv_zr(level.x);
+  let vz = b.w * dv_aspect(level.x, level.z != 0u);
   let vox3 = vec3<f32>(vxy, vxy, vz);
   let vox_vol = vxy * vxy * vz;
   let emits = max(emit.x, max(emit.y, emit.z)) > 0.0;

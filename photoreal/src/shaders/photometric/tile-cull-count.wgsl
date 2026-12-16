@@ -201,11 +201,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
-  // The full scene shades dust and ionised gas as one volume
+  // The full scene shades every extended source in the volume
   // (dust-volume-*.wgsl), never as packets. Hand the packet's band emission
   // to the deposit and keep it out of the tile lists. The parity path
   // (mode 0) keeps its chords.
-  if (is_full_scene && (archetype == ARCHETYPE_FRACTAL_DUST || archetype == ARCHETYPE_HII_NEBULA)) {
+  if (is_full_scene && !is_star_like) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
     // does not depend on the camera's distance or focal length.
     dust_emit[2u * idx] = vec4<f32>(emitted, 0.0);
@@ -324,7 +324,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Compact gas-backed H II packets encode physical radii. The
     // extinction volume floor applies only to absorbers here.
     vec3<f32>(select(min_s3, 1e-4, is_star_like ||
-      (is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) ||
       (archetype == ARCHETYPE_HII_NEBULA && micro_detail >= 2.0 && !is_dust_ext))),
   );
   let quat = sp.quat + res.dquat;
@@ -337,9 +336,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   let s_eff = obs.reserved0.y / max(depth,max(obs.reserved0.z,.42*s_max_raw));
 
-  // A King core has 1/sqrt(2.2) times the parent sigma. Sample
-  // subpixel cores with at least 0.55 px sigma to limit phase ripple.
-  let var_3d_aa = select(0.09, 0.67, is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) / max(s_eff * s_eff, 1e-8);
+  let var_3d_aa = 0.09 / max(s_eff * s_eff, 1e-8);
 /*gas*/  // Compact G2 fronts can be smaller than a pixel. A 0.55 px
   // Gaussian limits phase-dependent flux ripple to about one percent
   // over both axes. Use this covariance for bounds and flux together.
@@ -616,48 +613,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let packed_x_px = u32(px_min_i + 16384) | (u32(px_max_i + 16384) << 16u);
   let py_min4_u = u32(clamp(i32(floor(max(cy_bound_px - ext_y, 0.0) * 0.25)), 0, 1023));
   let py_max4_u = u32(clamp(i32(ceil(max(cy_bound_px + ext_y, 0.0) * 0.25)), 0, 1023));
-  // Stellar splats without extinction have a spare half word. Store log2
-  // effective stellar density there to span both clusters and diffuse haloes.
-  // Bit 23 distinguishes it from opacity. Preserve the projected buffer ABI.
-  var kd = kappa_v_vol;
-  var stellar_flag = 0u;
-  var material = phase_u;
-  if (is_full_scene && debug_mode == 0u && !is_dust_emit && kappa_v_vol == 0.0 &&
-      (archetype == ARCHETYPE_DIFFUSE_STELLAR || archetype == ARCHETYPE_STAR_CLUSTER)) {
-    let ia = find_interval(u_vec.x, LUT_AGE, BAND_LUT_N_AGE);
-    let iz = find_interval(u_vec.y, 0u, BAND_LUT_N_Z);
-    let lo = BAND_LUT_HEADER_VEC4S + u32(iz.x) * BAND_LUT_N_AGE;
-    let hi = BAND_LUT_HEADER_VEC4S + u32(iz.y) * BAND_LUT_N_AGE;
-    let lbar = mix(mix(band_lut[lo + u32(ia.x)].w, band_lut[lo + u32(ia.y)].w, ia.z),
-                   mix(band_lut[hi + u32(ia.x)].w, band_lut[hi + u32(ia.y)].w, ia.z), iz.z);
-    let amp = softplus_f32(log_amp) * w_lod;
-    if (lbar > 0.0 && amp > 0.0) {
-      stellar_flag = 1u << 23u;
-      kd = log2(amp / (6.28318530718 * vol_conv * lbar));
-      // A nebular line is not an independent star. Keep its mean unchanged.
-      var fraction = vec3<f32>(1.0);
-      if (dust_or_neb > 0.0) {
-        let continuum = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, 0.0, false);
-        fraction = clamp(continuum / max(emitted,vec3<f32>(1e-30)),vec3<f32>(0),vec3<f32>(1));
-      }
-      let f = vec3<u32>(round(fraction * 63.0));
-      // Keep the exponent finite when carried through a float buffer.
-      material = (phase_u & 0xfffu) | (f.x << 12u) | (f.y << 18u) | (f.z << 24u);
-    }
-  }
-/*gas*/  // Compact ionised gas contains a central association and a swept
-  // recombination front. Carry their passband fractions separately.
-  // Keep the phase bits independent of colour, exposure and redshift.
-  if (is_full_scene && compact_hii && !is_dust_ext) {
-    let continuum = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, 0.0, false);
-    let fraction = clamp(continuum / max(emitted, vec3f(1e-30)), vec3f(0), vec3f(1));
-    let f = vec3u(round(63. * fraction));
-    material = (phase_u & 0xfffu) | (f.x << 12u) | (f.y << 18u) | (f.z << 24u);
-  }
-/*endgas*/  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kd, micro_detail)));
+  let material = phase_u;
+  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kappa_v_vol, micro_detail)));
   let arch_flags_u =
     (archetype & 0x7u) |
-    stellar_flag | (py_min4_u << 3u) |
+    (py_min4_u << 3u) |
     (py_max4_u << 13u) |
     (log2_q8 << 24u);
 

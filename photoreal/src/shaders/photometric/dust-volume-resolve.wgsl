@@ -34,24 +34,25 @@ fn main(@builtin(global_invocation_id) gid_h: vec3<u32>) {
   if (gid_h.x >= DV_N || gid_h.y >= DV_N || gid_h.z >= DV_NZ / 2u) { return; }
   let gid = gid_h + vec3<u32>(0u, 0u, level.y);
   let l = level.x;
-  let b = clip.lv[l];
+  let stars = level.z != 0u;
+  let b = dv_grid(l, stars);
   let i = dv_index(gid_h.x, gid_h.y, gid_h.z) * 16u;
   // Emission counts back to emissivity (per scene unit^3), then to this
   // level's storage scale (DV_EMIT_STORE).
   let n = u32(clip.cfg.x);
-  let vox_vol = b.w * b.w * b.w * dv_zr(l);
+  let vox_vol = b.w * b.w * b.w * dv_aspect(l, stars);
   let e_unit = bitcast<f32>(peak[l]) / DV_EMIT_COUNTS / vox_vol * clip.cfg.z;
   var e_max = 0.0;
   for (var k = l; k < n; k++) {
     let w = clip.lv[k].w;
-    e_max = max(e_max, bitcast<f32>(peak[k]) / (w * w * w * dv_zr(k)));
+    e_max = max(e_max, bitcast<f32>(peak[k]) / (w * w * w * dv_aspect(k, stars)));
   }
   let store = DV_EMIT_STORE / max(e_max, 1e-30);
   // The coarser level's own storage scale (its maximum excludes this level).
   var e_max_c = 0.0;
   for (var k = l + 1u; k < n; k++) {
     let w = clip.lv[k].w;
-    e_max_c = max(e_max_c, bitcast<f32>(peak[k]) / (w * w * w * dv_zr(k)));
+    e_max_c = max(e_max_c, bitcast<f32>(peak[k]) / (w * w * w * dv_aspect(k, stars)));
   }
   let from_coarse = vec4<f32>(1.0, vec3<f32>(store * max(e_max_c, 1e-30) / DV_EMIT_STORE));
   let scale = vec4<f32>(1.0 / DV_FIXED, vec3<f32>(e_unit * store));
@@ -61,14 +62,21 @@ fn main(@builtin(global_invocation_id) gid_h: vec3<u32>) {
   var m = moment(i + 4u) * m_scale;
   let m_fine = moment(i + 12u) * m_scale;
   if (l + 1u < n) {
-    let p = b.xyz + (vec3<f32>(gid) + 0.5) * dv_vox(l);
-    let u = dv_uvw(l + 1u, p);
+    let p = b.xyz + (vec3<f32>(gid) + 0.5) * dv_cell(l, stars);
+    let u = dv_coords(l + 1u, p, stars);
     if (all(u >= vec3<f32>(0.0)) && all(u <= vec3<f32>(1.0))) {
       v += textureSampleLevel(t_coarse, s_coarse, u, 0.0) * from_coarse;
       m += textureSampleLevel(t_coarse_b, s_coarse, u, 0.0) * from_coarse.y;
     }
   }
   textureStore(out_g, vec3<i32>(gid), min(v, vec4<f32>(60000.0)));
+  // Pack isotropic starlight above the scattering moments. The march
+  // already uses all sixteen sampled texture slots on baseline WebGPU.
+  if (stars) {
+    let dst = vec3i(gid) + vec3i(0, 0, i32(DV_NZ));
+    textureStore(out_level_b, dst, min(v + fine, vec4f(60000)));
+    return;
+  }
   textureStore(out_g_b, vec3<i32>(gid), clamp(m, vec4<f32>(-60000.0), vec4<f32>(60000.0)));
   v += fine;
   m += m_fine;

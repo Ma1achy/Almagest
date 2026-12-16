@@ -164,46 +164,6 @@ var<workgroup> sh_tile_meta: vec2<u32>;
 var<workgroup> sh_any_alive: atomic<u32>;
 var<workgroup> sh_alive_flag: u32;
 
-// Continuous material-space normal field. Normalise the interpolation
-// weights by their L2 norm so the variance is independent of pixel phase.
-fn stellar_field(world: vec3<f32>, level: f32, seed: u32) -> f32 {
-  let pos = world * exp2(-level);
-  let base = vec3<i32>(floor(pos));
-  let t = fract(pos);
-  let salt = seed ^ (bitcast<u32>(i32(level))*0x9e3779b9u);
-  var sum = 0.0;
-  var power = 0.0;
-  for (var i = 0; i < 8; i++) {
-    let d = vec3<i32>(i, i >> 1u, i >> 2u) & vec3<i32>(1);
-    let cell = base + d;
-    let w = select(1.0-t, t, d != vec3<i32>(0));
-    let weight = w.x*w.y*w.z;
-    sum += weight * normal_pair(pcg3d_voxel(cell.x,cell.y,cell.z,salt)).x;
-    power += weight*weight;
-  }
-  return sum * inverseSqrt(power);
-}
-
-// Tonry & Schneider (1988). Only crowded populations admit an unresolved
-// Gaussian SBF approximation. In sparse chords the persistent point catalogue
-// supplies discrete stars. Keep the residual continuum at its expectation.
-fn stellar_sample(view: vec3<f32>, pitch: f32, norm: f32, column: f32, material: u32) -> vec3<f32> {
-  let count = column * pitch * pitch / norm;
-  if (count <= 30.0) { return vec3<f32>(1); }
-  let origin = vec3<f32>(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
-  let world = origin + view.x*obs.cam_r0.xyz + view.y*obs.cam_r1.xyz + view.z*obs.cam_r2.xyz;
-  // Cross-fade independent octaves during a dolly, preserving unit power.
-  let phase = material & 0xfffu;
-  let scale = log2(pitch / norm) - f32(phase)/4096.0;
-  let level = floor(scale);
-  let seed = phase ^ obs.counts_pad.y;
-  let pair = vec2<f32>(stellar_field(world,level,seed),stellar_field(world,level+1.0,seed));
-  let z = dot(pair,normalize(vec2<f32>(1.0-fract(scale),fract(scale))));
-  let fluctuation = smoothstep(30.0,60.0,count)*z*inverseSqrt(count);
-  let f = vec3<u32>(material >> 12u,material >> 18u,material >> 24u) & vec3<u32>(63u);
-  return vec3<f32>(1) + vec3<f32>(f) / 63.0 * fluctuation;
-}
-
 fn misses_perspective_tile(
   ray_origin: vec3<f32>,
   ray_at_corner: vec3<f32>,
@@ -487,17 +447,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           sh_ux[tid] = vec3<f32>(pl.a_row0.x, pl.a_row1.x, pl.a_row2.x) * step_persp;
           sh_uy[tid] = vec3<f32>(pl.a_row0.y, pl.a_row1.y, pl.a_row2.y) * step_persp;
           let arch = arch_u & 7u;
-          if (o_ray_const.z == 0. && arch == ARCHETYPE_DIFFUSE_STELLAR && (arch_u & (1u << 23u)) != 0u) {
-            let kd = unpack2x16float(bitcast<u32>(pl.a_row0.w));
-            if (kd.y <= 1.2 && sparse_stellar_tile(
-              sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], obs.reserved0.y, kd.x,
-            )) {
-              // stellar_sample returns one. Restore the original zero opacity
-              // when clearing the density tag, keeping detail and all masks.
-              sh_aabb_arch[tid].y &= ~(1u << 23u);
-              sh_kd_seed_idx[tid].x &= 0xffff0000u;
-            }
-          }
           if (o_ray_const.z == 0. && is_full_scene && (arch == ARCHETYPE_FRACTAL_DUST || arch == ARCHETYPE_HII_NEBULA || arch == ARCHETYPE_AGN_OUTFLOW) &&
               misses_perspective_tile(sh_u00[tid], sh_dhat_chord[tid].xyz, sh_ux[tid], sh_uy[tid], pl.mu_qmax.w)) {
             // Clear both masks so every pixel rejects this entry.
@@ -608,70 +557,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
           let ksi = sh_kd_seed_idx[k];
           let kd_unpacked = unpack2x16float(ksi.x);
-          let stellar = (arch_word & (1u << 23u)) != 0u;
-          let kappa_v = select(kd_unpacked.x, 0.0, stellar);
-          // For a clipped chord use the conditional mean depth of the
-          // surviving Gaussian, including when the observer is inside it.
-          var correction = 0.0;
-          if (stellar) {
-            let q = (near_clip - t_star) * sqrt(dt_norm2);
-            if (q > -4.25) {
-              correction = 0.39894228 * exp(-0.5*q*q) * sqrt_d_v_norm2 / (dt_norm2 * chord_len);
-            }
-          }
-          // Keep the small pivot-relative offset separate from the large
-          // eye distance until after rotation to preserve the material key.
-          let pitch = (t_star+correction)/obs.reserved0.y;
-          let view = vec3<f32>((vec2<f32>(xp,yp)-vec2<f32>(cx,cy))*pitch,-axial_offset-correction);
+          let kappa_v = kd_unpacked.x;
           let detail = kd_unpacked.y;
           let flux_k = fq_k.xyz;
           let seed_k = ksi.y;
           let max_tr = max(trans_rgb.x, max(trans_rgb.y, trans_rgb.z));
           let max_flux_k = max(flux_k.x, max(flux_k.y, flux_k.z));
-
-          // Ultra-fast zero-branch path for pure emission diffuse stellar sheets (`arch == 0 && kappa_v == 0 && detail <= 1.2`)
-          if (is_full_scene && arch == ARCHETYPE_DIFFUSE_STELLAR && kappa_v <= 1e-5 && detail <= 1.2) {
-            if (!is_scatter_debug) {
-              // Integrate the projected chord over the square pixel. The
-              // transverse derivatives remove the along-ray displacement.
-              var du = sh_ux[k];
-              var dv = sh_uy[k];
-              {
-/*gas*/                let d = chord_dir;/*endgas*//*legacy:                let d = normalize(sh_dhat_chord[k].xyz + fx_loc * du + fy_loc * dv);*/
-                du = t_star * (du - d * dot(d, du));
-                dv = t_star * (dv - d * dot(d, dv));
-              }
-              // Gauss-Legendre on [-1/2,1/2] (NIST DLMF §3.5).
-              // A single sample misses narrow peaks between pixel centres.
-              // Use order four below one pixel per sigma, two otherwise.
-              var integral = 0.0;
-              if (max(dot(du,du),dot(dv,dv)) > 1.0) {
-                let nodes = vec4<f32>(-0.4305681558,-0.1699905218,0.1699905218,0.4305681558);
-                let weights = vec4<f32>(0.1739274226,0.3260725774,0.3260725774,0.1739274226);
-                for (var j = 0; j < 4; j++) {
-                  let row = u_loc + nodes[j]*dv;
-                  let q = dot(row,row) + 2.0*dot(row,du)*nodes + dot(du,du)*nodes*nodes;
-                  integral += weights[j]*dot(weights, exp(-0.5*q));
-                }
-              } else {
-                let a = (du+dv)/sqrt(12.0);
-                let b = (du-dv)/sqrt(12.0);
-                let q = vec4<f32>(dot(u_loc+a,u_loc+a),dot(u_loc-a,u_loc-a),
-                                  dot(u_loc+b,u_loc+b),dot(u_loc-b,u_loc-b));
-                integral = dot(vec4<f32>(0.25),exp(-0.5*q));
-              }
-              overdraw += 1.0;
-              var light = flux_k * (chord_emit * integral);
-              if (stellar) {
-                // The catalogue owns the bright tail. Integrate the faint
-                // population here at its actual chord depth, without a
-                // second point field modulating the entire column.
-                light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
-              }
-              accum_rgb += trans_rgb * dv_trans(axial_offset, inverseSqrt(dt_norm2)) * light;
-            }
-            continue;
-          }
 
 /*legacy:          // =========================================================================
           // Resolved Volumetric Gas & Dust Branch (`is_full_scene` on Dust / H II / AGN):
@@ -1004,23 +895,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           var env_tau: f32 = 0.0;
 
           if (arch == ARCHETYPE_DIFFUSE_STELLAR) {
-            let q_taper_s = select(1.0, smoothstep(q_max_k, q_max_k * 0.72, q_3d), is_full_scene);
-            if (is_full_scene && detail > 1.2) {
-              let c_exp = clamp(detail, 1.60, 2.55);
-              let q_gen = pow(
-                pow(abs(u_loc.x) + 1e-5, c_exp) +
-                pow(abs(u_loc.y) + 1e-5, c_exp) +
-                pow(abs(u_loc.z) + 1e-5, c_exp),
-                2.0 / c_exp,
-              );
-              let g = exp(-0.5 * q_gen) * (1.0 - 0.14 * (c_exp - 2.0)) * q_taper_s;
-              env_emit = g;
-              env_tau = g;
-            } else {
-              let g = exp(-0.5 * q_3d) * q_taper_s;
-              env_emit = g;
-              env_tau = g;
-            }
+            env_emit = exp(-0.5 * q_3d);
+            env_tau = env_emit;
           } else if (arch == ARCHETYPE_FRACTAL_DUST) {
             let phase = phase_from_seed_u32(seed_k);
 /*gas*/            // Only the canonical Python parity path reaches this branch.
@@ -1034,36 +910,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let r_u = sqrt(max(q_3d, 0.0));
             env_tau = g * smoothstep(0.45, 1.35, r_u) * 1.25;
           } else if (arch == ARCHETYPE_STAR_CLUSTER) {
-            // Smoothly hand off unresolved L0 cluster puff to resolved dynamic-octree King/EFF individual stars
-            // (`CameraStarfieldRefiner` spawns thousands of stars around `ctx.anchors` as `log2_diam_px` crosses 3.8..6.0;
-            // fading the unresolved diffuse ball eliminates giant circular blue dandelion puffballs at S3/S4/S5 while
-            // keeping `present_mode == 0u` (`is_full_scene == false`) at 100.00% flux conservation!):
-            var unres_fade = 1.0;
-            var q_sc = q_3d;
+            // Frozen mode-0 transport twin only.
             let phase = phase_from_seed_u32(seed_k);
-            if (is_full_scene) {
-              unres_fade = 1.0 - 0.94 * smoothstep(3.6, 5.8, log2_diam_px);
-              if (unres_fade <= 1e-3) {
-                continue;
-              }
-              let ph_w = phase * 0.318309886;
-              let w_sc = textureSampleLevel(t_turb3d, s_turb3d, u_loc * 0.52 + ph_w, 0.0);
-              let u_sc = u_loc + (w_sc.xyz - vec3<f32>(0.5)) * (1.25 * smoothstep(2.6, 5.0, log2_diam_px));
-              q_sc = dot(u_sc, u_sc);
+            env_emit = 0.62 * 2.2 * exp(-1.1 * q_3d) + 0.38 * 0.65 * exp(-0.325 * q_3d);
+            if (detail > 1e-4) {
+              let ng = vnoise3_f32(u_loc * 3.4 + phase * 6.13, 0x165667b1u);
+              env_emit *= mix(1.0, clamp(0.58 + 1.15 * ng * ng, 0.38, 1.85), clamp(detail, 0.0, 1.0));
             }
-            let q_taper_sc = select(1.0, smoothstep(q_max_k, q_max_k * 0.45, q_3d), is_full_scene);
-            let king = ((0.62 * 2.2 * exp(-1.1 * q_sc)) + 0.38 * 0.65 * exp(-0.36 * q_sc)) * q_taper_sc * unres_fade;
-            env_emit = king;
-            if (!is_full_scene) {
-              // Frozen transport twin uses the original King mixture
-              // and seed-space granularity before cluster refinement.
-              env_emit = 0.62 * 2.2 * exp(-1.1 * q_3d) + 0.38 * 0.65 * exp(-0.325 * q_3d);
-              if (detail > 1e-4) {
-                let ng = vnoise3_f32(u_loc * 3.4 + phase * 6.13, 0x165667b1u);
-                env_emit *= mix(1.0, clamp(0.58 + 1.15 * ng * ng, 0.38, 1.85), clamp(detail, 0.0, 1.0));
-              }
-            }
-            env_tau = 0.0;
           } else if (arch == ARCHETYPE_POINT_STAR) {
             env_emit = 0.84 * 1.35 * exp(-0.675 * q_3d) + 0.16 * 0.32 * exp(-0.16 * q_3d);
             env_tau = 0.0;
@@ -1075,9 +928,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           }
 
           var emit_rgb = select(flux_k * (chord_emit * env_emit), vec3<f32>(0.0), is_scatter_debug);
-          if (stellar) {
-            emit_rgb *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
-          }
           let tau_v = clamp(kappa_v * chord_tau * env_tau, 0.0, 18.0);
           if (tau_v > 1e-5) {
             let tau_rgb = tau_v * k_ext;
@@ -1097,7 +947,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   }
 
   if (dv_on) {
-    // The dust emission is attenuated by the dust in front only.
+    // The march has already attenuated all extended emission.
     accum_rgb += dv_pixel.yzw;
     accum_tau_v += dv_pixel.x;
     trans_rgb *= exp(-k_ext * dv_pixel.x);

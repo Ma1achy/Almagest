@@ -23,6 +23,7 @@
 @group(0) @binding(7) var t_l4: texture_3d<f32>;
 @group(0) @binding(8) var t_l5: texture_3d<f32>;
 @group(0) @binding(9) var s_lv: sampler;
+@group(0) @binding(10) var<storage, read> star_peak: array<u32, 8>;
 @group(0) @binding(12) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
@@ -99,8 +100,13 @@ fn dv_level_raw(l: u32, p: vec3<f32>) -> vec4<f32> {
   }
 }
 
-fn dv_moment(l: u32, p: vec3<f32>) -> vec4<f32> {
-  let u = dv_uvw(l, p);
+var<private> star_inv_store: array<f32, 6>;
+
+// Clamp to texel centres on both sides of the atlas seam.
+fn dv_aux(l: u32, p: vec3f, stars: bool) -> vec4f {
+  let uv = dv_coords(l, p, stars);
+  let z = clamp(uv.z, 0.5 / f32(DV_NZ), 1.0 - 0.5 / f32(DV_NZ));
+  let u = vec3f(uv.xy, 0.5 * z + select(0., 0.5, stars));
   var m: vec4<f32>;
   switch l {
     case 0u: { m = textureSampleLevel(t_m0, s_lv, u, 0.0); }
@@ -110,7 +116,7 @@ fn dv_moment(l: u32, p: vec3<f32>) -> vec4<f32> {
     case 4u: { m = textureSampleLevel(t_m4, s_lv, u, 0.0); }
     default: { m = textureSampleLevel(t_m5, s_lv, u, 0.0); }
   }
-  return m * dv_inv_store[min(l, 5u)];
+  return m * select(dv_inv_store[l], star_inv_store[l], stars);
 }
 
 // Emissivity toward the viewer. The deposit stores J (emission plus
@@ -133,19 +139,19 @@ fn dv_phase(j: vec3<f32>, m: vec4<f32>, ray: vec3<f32>) -> vec3<f32> {
 }
 
 // 1 well inside level l, fading to 0 over the outer few voxels.
-fn dv_inside(l: u32, p: vec3<f32>) -> f32 {
-  let u = abs(dv_uvw(l, p) * 2.0 - 1.0);
+fn dv_inside(l: u32, p: vec3<f32>, stars: bool) -> f32 {
+  let u = abs(dv_coords(l, p, stars) * 2.0 - 1.0);
   let m = max(u.x, max(u.y, u.z));
   return 1.0 - smoothstep(0.86, 0.96, m);
 }
 
 // Continuous level: the finest level holding p whose voxel is no finer
 // than the footprint. Returns (level, blend to the next coarser).
-fn dv_lambda(p: vec3<f32>, footprint: f32) -> f32 {
+fn dv_lambda(p: vec3<f32>, footprint: f32, stars: bool) -> f32 {
   let n = u32(clip.cfg.x);
   var lc = f32(n);
   for (var l = 0u; l < n; l++) {
-    let c = dv_inside(l, p);
+    let c = dv_inside(l, p, stars);
     if (c > 0.0) { lc = f32(l) + 1.0 - c; break; }
   }
   return max(lc, log2(max(footprint / clip.lv[0].w, 1e-6)));
@@ -153,6 +159,41 @@ fn dv_lambda(p: vec3<f32>, footprint: f32) -> f32 {
 
 fn dv_sample(lambda: f32) -> vec2<f32> {
   return vec2<f32>(floor(lambda), lambda - floor(lambda));
+}
+
+// Integrate the stellar field along the very same ray. A dust step
+// supplies its optical depth increment, empty bricks and the parts above
+// the gas supply zero. Subdivide long gaps to resolve stellar voxels.
+// The stellar emissivity is isotropic and independent of GAMER contrast.
+fn star_segment(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32,
+                tau: f32, dtau: f32, jitter: f32) -> vec3f {
+  if (end <= begin) { return vec3f(0); }
+  let n = u32(clip.cfg.x);
+  let k = obs.k_ext_flags.xyz;
+  let fp_rate = 2. * d_len / obs.reserved0.y;
+  let speed = max(length(dir.xy), 4. * abs(dir.z));
+  var j = vec3f(0);
+  var t = begin;
+  for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
+    let fp = max(t + obs.screen_cfg.z, 0.) * fp_rate;
+    let lam = dv_lambda(eye + dir * t, fp, true);
+    let l = min(u32(lam), n - 1u);
+    let step = max(clip.lv[l].w / speed, 0.6 * fp / d_len);
+    let dt = min(step, end - t);
+    let p = eye + dir * (t + jitter * dt);
+    var light = dv_aux(l, p, true).yzw;
+    let blend = clamp(lam - f32(l), 0., 1.);
+    if (blend > 0.) {
+      var coarse = vec3f(0);
+      if (l + 1u < n) { coarse = dv_aux(l + 1u, p, true).yzw; }
+      light = mix(light, coarse, blend);
+    }
+    let rate = dtau / (end - begin);
+    let tr = exp(-k * (tau + rate * (t - begin)));
+    j += light * tr * self_atten_phi(k * (rate * dt)) * (dt * d_len);
+    t += dt;
+  }
+  return j;
 }
 
 // Named clouds (clip.clouds): each is a Gaussian 1-30 pc across, under the
@@ -263,12 +304,23 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let k_max = select(max(k_ext.x, max(k_ext.y, k_ext.z)), 0.0, column);
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     let dz = abs(dir.z) / d_len;
+    let sb = dv_grid(n - 1u, true);
+    let sa = (sb.xyz - eye) * inv;
+    let se = (sb.xyz + dv_cell(n - 1u, true) * vec3f(128,128,64) - eye) * inv;
+    let enter = min(sa, se);
+    let leave = max(sa, se);
+    var cursor = max(obs.reserved0.z - shift, max(enter.x, max(enter.y, enter.z)));
+    let far = min(leave.x, min(leave.y, leave.z));
+    var star_max = 0.;
     var e_max = 0.0;
     for (var j = n; j > 0u; j--) {
       let w = clip.lv[j - 1u].w;
       e_max = max(e_max, bitcast<f32>(peak[j - 1u]) / (w * w * w * dv_zr(j - 1u)));
+      star_max = max(star_max, bitcast<f32>(star_peak[j - 1u]) / (w * w * w * dv_aspect(j - 1u, true)));
+      star_inv_store[j - 1u] = max(star_max, 1e-30) / DV_EMIT_STORE;
       dv_inv_store[j - 1u] = max(e_max, 1e-30) / DV_EMIT_STORE;
     }
+    if (column || star_max == 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u)) { cursor = far; }
     let hits = dv_cloud_hits(eye, dir, d_len, t0, t1, d_len * pix);
     var ci = 0u;
     if (t1 > t0) {
@@ -280,6 +332,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           let dtau = hits.tau[ci];
           ci += 1u;
           if (dtau <= 0.0) { continue; }
+          if (cursor < min(tc, far)) {
+            emis += star_segment(eye, dir, d_len, cursor, min(tc, far), tau, 0., jit.x);
+            cursor = tc;
+          }
           let next = tau + dtau;
           if (tau <= 0.0) { start = tc; }
           let k0 = k;
@@ -300,7 +356,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (t >= t1 || k_max * tau > 11.0) { break; }
         let p = eye + t * dir;
         let fp = max(t + shift, 0.0) * d_len * pix;
-        let lam = dv_lambda(p, fp);
+        let lam = dv_lambda(p, fp, false);
         let ls = dv_sample(lam);
         let l = u32(ls.x);
         if (l >= n) {
@@ -341,11 +397,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         // along the ray at the step over the frame count.
         let ps = p + (jit.x - 0.5) * (base_w / d_len) * dir;
         var s = dv_level(l, ps);
-        var sm = dv_moment(l, ps);
+        var sm = dv_aux(l, ps, false);
         if (ls.y > 0.0) {
           let up = l + 1u < n;
           s = mix(s, select(vec4<f32>(0.0), dv_level(l + 1u, ps), up), ls.y);
-          sm = mix(sm, select(vec4<f32>(0.0), dv_moment(l + 1u, ps), up), ls.y);
+          sm = mix(sm, select(vec4<f32>(0.0), dv_aux(min(l + 1u, n - 1u), ps, false), up), ls.y);
         }
         var blend = 0.0;
         var diffuse = 0.0;
@@ -378,6 +434,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             density = mix(density, diffuse * detail, blend);
           }
           let dtau = density * step_w * obs.flux_cfg.w;
+          // Keep a monotone integration boundary as the adaptive step
+          // changes. Account for skipped empty bricks before mixing.
+          let front = min(t - 0.5 * dt, far);
+          let back = min(t + 0.5 * dt, far);
+          if (cursor < front) {
+            emis += star_segment(eye, dir, d_len, cursor, front, tau, 0., jit.x);
+            cursor = front;
+          }
+          if (cursor < back) {
+            emis += star_segment(eye, dir, d_len, cursor, back, tau, dtau, jit.x);
+            cursor = back;
+          }
           let tr = exp(-k_ext * tau);
           let half_step = exp(-0.5 * k_ext * dtau);
           emis += tr * half_step * dv_phase(s.yzw, sm, ray) * (f * step_w);
@@ -402,6 +470,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         t += dt;
       }
+    }
+    if (cursor < far && k_max * tau <= 11.) {
+      emis += star_segment(eye, dir, d_len, cursor, far, tau, 0., jit.x);
     }
     // The deposit is per unit source area.
     emis *= obs.flux_cfg.y / (d_len * d_len * d_len);

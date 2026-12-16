@@ -74,6 +74,7 @@ export class DustVolume {
   private clearPipe: GPUComputePipeline | null = null;
   private depositLayout: GPUBindGroupLayout | null = null;
   private peak: GPUBuffer | null = null;
+  private starPeak: GPUBuffer | null = null;
   private resolvePipe: GPUComputePipeline | null = null;
   private marchPipe: GPUComputePipeline | null = null;
   private spatialPipe: GPUComputePipeline | null = null;
@@ -189,15 +190,15 @@ export class DustVolume {
       });
       this.levels.push(tex);
       this.momentLevels.push(device.createTexture({
-        size: [DV_N, DV_N, DV_NZ], dimension: '3d', format: 'rgba16float',
+        size: [DV_N, DV_N, 2 * DV_NZ], dimension: '3d', format: 'rgba16float',
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
       this.storageViews.push(tex.createView({ dimension: '3d' }));
       this.sampledViews.push(tex.createView({ dimension: '3d' }));
       // One uniform per level and z half: (level, first z slice of the half).
-      for (let h = 0; h < 2; h++) {
+      for (let h = 0; h < 4; h++) {
         const buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-        device.queue.writeBuffer(buf, 0, Uint32Array.of(l, h * DV_NZ / 2, 0, 0));
+        device.queue.writeBuffer(buf, 0, Uint32Array.of(l, (h % 2) * DV_NZ / 2, h >> 1, 0));
         this.levelBufs.push(buf);
       }
     }
@@ -215,6 +216,7 @@ export class DustVolume {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    this.starPeak = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.peak = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.clipBuf = device.createBuffer({ size: this.clipF32.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
@@ -325,8 +327,9 @@ export class DustVolume {
     ext3d: GPUTextureView, ext3dSampler: GPUSampler): void {
     const dev = this.device!;
     if (this.marchBgs.length) return;
-    for (let lh = 0; lh < 2 * DV_LEVELS; lh++) {
-      const l = lh >> 1;
+    for (let lh = 0; lh < 4 * DV_LEVELS; lh++) {
+      const l = lh >> 2;
+      const peak = (lh & 2) ? this.starPeak! : this.peak!;
       this.depositBgs.push(dev.createBindGroup({
         layout: this.depositLayout!,
         entries: [
@@ -341,7 +344,7 @@ export class DustVolume {
           { binding: 8, resource: { buffer: vol } },
           { binding: 9, resource: ext3d },
           { binding: 10, resource: ext3dSampler },
-          { binding: 11, resource: { buffer: this.peak! } },
+          { binding: 11, resource: { buffer: peak } },
         ],
       }));
       this.resolveBgs.push(dev.createBindGroup({
@@ -355,7 +358,7 @@ export class DustVolume {
           { binding: 4, resource: this.sampler! },
           { binding: 5, resource: this.storageViews[l]! },
           { binding: 6, resource: { buffer: this.occupancy! } },
-          { binding: 7, resource: { buffer: this.peak! } },
+          { binding: 7, resource: { buffer: peak } },
           { binding: 8, resource: this.gTex[l % 2]!.createView({ dimension: '3d' }) },
           { binding: 9, resource: this.gMomentTex[(l + 1) % 2]!.createView({ dimension: '3d' }) },
           { binding: 10, resource: this.momentLevels[l]!.createView({ dimension: '3d' }) },
@@ -385,6 +388,7 @@ export class DustVolume {
           { binding: 9, resource: this.sampler! },
           ...out.map((t, i) => ({ binding: 12 + i, resource: t.createView() })),
           { binding: 15, resource: { buffer: this.occupancy! } },
+          { binding: 10, resource: { buffer: this.starPeak! } },
           { binding: 16, resource: { buffer: this.peak! } },
           { binding: 17, resource: { buffer: this.fieldBuf! } },
           { binding: 18, resource: this.tile!.createView({ dimension: '3d' }) },
@@ -553,10 +557,15 @@ export class DustVolume {
     if (this.enabled && deposit) {
       enc.clearBuffer(this.occupancy!);
       enc.clearBuffer(this.peak!);
+      enc.clearBuffer(this.starPeak!);
       // Dispatches in one pass see each other's writes, level by level.
       const groups = Math.ceil(Math.max(slots, 1) / 64);
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
-      for (let lh = 2 * DV_LEVELS - 1; lh >= 0; lh--) {
+      // Reuse the fixed-point scratch and coarse pull-down textures.
+      // Each field completes its whole chain before the next field starts.
+      for (let pass = 0; pass < 4 * DV_LEVELS; pass++) {
+        const half = 2 * DV_LEVELS - 1 - pass % (2 * DV_LEVELS);
+        const lh = 4 * (half >> 1) + (pass >= 2 * DV_LEVELS ? 2 : 0) + (half & 1);
         // Lower half last: the measure (whole level) runs once, before the first half.
         const first = (lh & 1) === 1;
         d.setBindGroup(0, this.depositBgs[lh]!);
