@@ -192,11 +192,11 @@ export function installObserve(session:RendererSession, controls:Control[], hist
         'Reflected light · ISO 2720, K = 12.5. Evaluative metering approximates highlight protection.' :
         (replay ? 'Registered survey timing. ' : 'Auto protects highlights and stacks shorter exposures. ')+
         (instrument.detectorType==='retina'?'One retinal integration.':instrument.presetId==='hst_acs'?'ACS gain 2 e⁻/ADU is calibrated.':instrument.gainEPerAdu+' e⁻/ADU · fixed gain.'),
-      Medium:film?'Film speed · ISO '+film.stock.params.iso+' · Fixed by the film stock.' :
+      Medium:film?'ISO '+film.stock.params.iso+' · Adjust light leaks and grain.' :
         instrument.detectorType.toUpperCase()+' detector · Noise is inherent to the sensor.',
-      Processing:film?film.reflection?'Temperature and time control dye transfer.':'The film profile sets development and scanning.' :
+      Processing:film?film.reflection?'Time and temperature control development. Choose a print border in Display.':'The film profile sets development and scanning.' :
         o.surveyPreset==='hst_true_halpha'?'Mix hydrogen emission into the colour image.':'The selected bands form the colour image.',
-      Display:film?'The film reader sets the final colour and contrast.':'Adjust the finished image without changing capture.',
+      Display:film?film.stock.print?'Show the image alone or include the print border.':'The film reader sets the final colour and contrast.':'Adjust the finished image without changing capture.',
     };
     body.replaceChildren(top,modes,strip,el('p','og-help',help[active]));
     if (film) top.after(chainStrip(session,slot=>openBag(session,history,changed,slot).dialog.addEventListener('close',refreshPanel)));

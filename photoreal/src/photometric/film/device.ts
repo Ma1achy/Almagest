@@ -9,21 +9,53 @@ import documents from '../../../data/devices/film.json';
 export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | 'turquoise_lab' | 'purple_lab' | 'metropolis_lab'
   | 'prime1000' | 'portra' | 'ektar' | 'trix' | 'cinestill' | 'instant' | keyof typeof catalogue | keyof typeof instant.stocks
   | `rig:${string}`;
+// Reagent spread between rollers. rollerMm is the roller circumference
+// (a dirt speck repeats at that pitch); pressure lines run across the
+// spread; blob is reagent bunched at the trap; pull scales streaks with
+// an uneven peel-apart pull. Bodies and processors may override any key.
+export interface Spread {streak?: number; shortfall?: number; rollerMm?: number; roller?: number; spots?: number;
+  bubbles?: number; crystals?: number; unspread?: number[]; pressure?: number; blob?: number; mottle?: number; pull?: number}
 // Diffusion-transfer chemistry and print. Every instant type is data in
 // this one model (see data/parts/instant.json and data/devices/README.md).
 export interface InstantChemistry {
-  delayS: number; tauS: number[]; clearDelayS: number; clearS: number; capS: number; activation: number;
-  tempYield: number[]; tempShift?: number[]; drift?: number[]; driftS?: number;
-  opacifier: number[]; white: number[]; flare: number; residual?: number[];
+  // Development kinetics (CHEMISTRY.md §4): dye transfer time constants per
+  // dye (cyan, magenta, yellow; s at 21 °C, nominal reagent), onset delay,
+  // pH-clock time scale a0, dye-diffusion, timing-layer and storage activation
+  // energies (J/mol), and for peel-apart the nominal pull time that the
+  // H&D curve was measured at.
+  tauS: number[]; delayS: number; clockS: number; dyeEa: number; timingEa: number; storageEa: number; pullS?: number;
+  tempYield: number[]; tempShift?: number[];
+  // Opacifier veil (integral films): reflection density per channel that
+  // clears as a sigmoid of time (half-times at 21 °C, exponent k), with an
+  // optional fast clearing-layer share and time.
+  clearing?: {od: number[]; halfS: number[]; k?: number; fast?: number; fastS?: number};
+  // Opacifier transmission density over time for fog after ejection:
+  // O(t) = min + (od - min)/(1 + (t/s)^6).
+  opacifierOD?: number; opacifierMinOD?: number; opacifierS?: number;
+  white: number[]; flare: number; residual?: number[];
   crosstalk?: number[][]; tone?: number[]; trap?: {um: number; loss: number};
-  spread?: {streak?: number; shortfall?: number; rollerMm?: number; roller?: number; spots?: number; bubbles?: number; crystals?: number; unspread?: number[]};
-  aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number};
-  opacifierOD?: number;
+  spread?: Spread;
+  aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number; bloom?: number;
+    speed?: number[]; mottle?: number; opacifier?: number};
+  // Lateral dye diffusion through the reagent, MTF [1+(2πfb)²]^-0.77 with
+  // b in µm (CHEMISTRY.md §4.7); white-layer blur (σ µm) and the
+  // front-sheet veil (share, σ µm). Integral and peel-apart prints have no
+  // base halation.
+  transferUm?: number; whiteUm?: number; veil?: number; veilUm?: number;
+  // Receiver fog per °C above 24 °C.
+  heatFog?: number;
 }
 // Physical print: overall size, image window and its centre offset from
 // the print centre (mm, +y down), border reflectance per frame edition,
 // border texture and the ragged reagent edge of peel-apart prints.
-export interface PrintGeometry {sizeMm: number[]; offsetMm: number[]; frames: Record<string, number[]>; texture?: number; raggedMm?: number; edge?: number[]}
+// Negatives use the same geometry: frames hold extra border density over
+// the clear base, edgeFog the reagent-front line, liftoff the number of
+// torn flecks, and notches the edge code cut into the sheet.
+export interface Notch {edge: 'left'|'right'|'top'|'bottom'; atMm: number; widthMm: number; depthMm: number; shape?: 'v'|'square'}
+export interface PrintGeometry {sizeMm: number[]; offsetMm: number[]; frames: Record<string, number[]>; texture?: number; raggedMm?: number; edge?: number[];
+  notches?: Notch[]; codes?: EdgeCode; edgeFog?: number; liftoff?: number}
+/** Rows of punched code holes along one edge of a sheet. */
+export interface EdgeCode {edge: Notch['edge']; pitchMm: number; diaMm: number; insetMm: number; rowGapMm: number; rows: number; fill: number}
 export interface PickerInfo {label?: string; maker?: string; era?: (number|null)[]; format?: string; type?: string; frame?: string; cameras?: string[]; frames?: string[]}
 export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & PickerInfo & {hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
   // Scanner film term and chroma response; Cineon black for ECN-2.
@@ -34,6 +66,14 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // development in layer j (density per density). Neutral exposures are
   // unchanged, so datasheet (neutral) curves remain exact.
   interimage?: {k: number[][]; source?: string};
+  // Fuji 4th (cyan-sensitive) layer: a layer peaking near 520 nm that
+  // releases development inhibitor into the red layer only, giving the
+  // red record a negative lobe (Sasaki et al. 1989). Effective red
+  // sensitivity = S_R - k S_CL in linear units, on the datasheet's common
+  // log scale; the neutral reference is renormalised with it.
+  fourthLayer?: {k: number; logSensitivity: number[][]; source?: string};
+  // Raw-stock ageing overrides (data/parts/ageing.json holds class values).
+  ageing?: {kJPerMol?: number; source?: string};
   // Support-return lobes and pressure-plate share (see defaultLobes).
   // emulsion: fraction of each layer's exposure carried diffusely to the
   // base and re-absorbed by that layer on return (unbacked); backingOD:
@@ -58,8 +98,8 @@ const ports: Record<string, [Port, Port]> = {
 // Instant overlays add chemistry and picker metadata to the four
 // instant parts that predate instant.json, without editing those files.
 const overlay = (part: Medium): Medium => {
-  const extra = (instant.existing as Record<string,Partial<Medium>>)[part.id];
-  return extra ? {...part, ...extra, source: part.source+' '+extra.source} : part;
+  const extra = (instant.existing as unknown as Record<string,Omit<Partial<Medium>,"params"> & {params?: Partial<Medium["params"]>}>)[part.id];
+  return extra ? {...part, ...extra, params: {...part.params, ...extra.params}, source: part.source+' '+extra.source} : part;
 };
 const instantStocks = Object.values(instant.stocks) as unknown as Medium[];
 export const library: (Medium | Hardware)[] = [...hardware, ...imaxHardware, imax.doubleX,
@@ -90,7 +130,7 @@ export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = 
       reflection !== !body.bulb || lens.fRange![0]! < 0.5 ||
       lens.fRange![0]! > lens.fRange![1]! || stock.params.iso <= 0 ||
       stock.logSensitivity.length !== (mono ? 1 : 3)) throw Error('Incompatible camera or medium');
-  for (const curve of [stock.hd, ...stock.logSensitivity]) {
+  for (const curve of [stock.hd, ...stock.logSensitivity, ...(stock.fourthLayer ? [stock.fourthLayer.logSensitivity] : [])]) {
     if (curve.length < 2 || curve.some((row, i) =>
       row.length !== (curve === stock.hd && !mono ? 4 : 2) || !row.every(Number.isFinite) ||
       (i && row[0]! <= curve[i-1]![0]!))) throw Error('Invalid film curve');
@@ -194,13 +234,18 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
   const curve = stock.logSensitivity[channel] ?? stock.logSensitivity[0]!;
   const weights = new Float64Array(gridUm.length);
   const a = 14387769 / stock.params.kelvin;
+  const cl = channel === 0 && stock.logSensitivity.length === 3 ? stock.fourthLayer : undefined;
+  const inside = (c: number[][], nm: number) => nm >= c[0]![0]! && nm <= c.at(-1)![0]!;
+  const from = Math.min(curve[0]![0]!, cl?.logSensitivity[0]![0]! ?? Infinity);
+  const to = Math.max(curve.at(-1)![0]!, cl?.logSensitivity.at(-1)![0]! ?? -Infinity);
   let norm = 0, sum = 0, moment = 0, sky = 0;
-  for (let nm = curve[0]![0]!; nm <= curve.at(-1)![0]!; nm++) {
+  for (let nm = from; nm <= to; nm++) {
     const rest = nm / (1000 * (1+z));
     const j = gridUm.findIndex(v => v >= rest);
     if (j <= 0) continue;
     const t = (rest-gridUm[j-1]!)/(gridUm[j]!-gridUm[j-1]!);
-    const response = 10**sample(curve, nm) / nm**2;
+    const response = ((inside(curve,nm) ? 10**sample(curve, nm) : 0) -
+      (cl && inside(cl.logSensitivity,nm) ? cl.k*10**sample(cl.logSensitivity, nm) : 0)) / nm**2;
     const w = response * (stock.transmission?.length ? sample(stock.transmission,nm) : 1);
     weights[j-1]! += (1-t)*w;
     weights[j]! += t*w;

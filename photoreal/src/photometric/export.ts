@@ -1,3 +1,4 @@
+import { defects } from './film/parameters';
 import { graphLink, restoreGraph } from '../graph/link';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../rosse-core/camera-state';
@@ -42,7 +43,8 @@ const observationFields = [
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ', 'pressProcessing', 'compactBackground',
   'pressShoulder', 'pressDetail', 'pressSaturation',
   'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
-  'directRadiance', 'exposureProgram', 'surveyReplay', 'surveyStretch', 'iso', 'filmProgram', 'filmIndex', 'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin', 'filmExposureIndex', 'filmGrainPerExposure', 'filmLeak', 'filmLeakStyle', 'filmAgeYears', 'filmSpread', 'filmPresentation', 'filmFrameEdition',
+  'directRadiance', 'exposureProgram', 'surveyReplay', 'surveyStretch', 'iso', 'filmProgram', 'filmIndex',  'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin', 'filmExposureIndex', 'filmGrainPerExposure', 'filmLeak', 'filmLeakStyle', 'filmAgeYears', 'filmStorageC', 'filmPullSpeed', 'filmShield', 'filmPocket', 'filmSpread', 'filmPresentation', 'filmFrameEdition',
+  'filmDoseMRPerYear', 'filmDust', 'filmHair', 'filmScratches', 'filmLightPiping', 'filmBackingFog', 'filmPressureMarks', 'filmFrameNumber',
   'cameraPreset', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'gainEPerAdu', 'stackCount',
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
   'freezeDetectorNoise', 'detectorFrame',
@@ -82,6 +84,12 @@ function captureFields<T extends object>(state: T, fields: readonly (keyof T)[])
 
 /** Export only the documented viewport settings, including from an imported share link. */
 export function snapshotViewportState(state: PersistentGalaxyState, overlay: DebugOverlayConfig | null) {
+  const obs = captureFields(state.obs, observationFields);
+  // Spread multipliers are a nested record. Copy only the declared defect
+  // keys so history and PNG metadata never retain arbitrary link contents.
+  if (state.obs.filmDefects && typeof state.obs.filmDefects === 'object') {
+    obs.filmDefects = captureFields(state.obs.filmDefects, defects);
+  }
   const camera = captureFields(state.camera, cameraFields);
   if (state.camera.goToFlight && typeof state.camera.goToFlight === 'object') {
     Object.assign(camera, { goToFlight: captureFields(state.camera.goToFlight, flightFields) });
@@ -91,7 +99,7 @@ export function snapshotViewportState(state: PersistentGalaxyState, overlay: Deb
       version: state.version,
       params: captureFields(state.params, sceneFields),
       camera: migrateCameraV1(camera, state.params, state.obs),
-      obs: captureFields(state.obs, observationFields),
+      obs,
     },
     debugOverlay: overlay ? captureFields(overlay, overlayFields) : null,
   };

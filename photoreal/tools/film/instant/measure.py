@@ -121,6 +121,15 @@ def measure(path):
         if sel.sum() > 200:
             neutral[name] = [float(ai[sel].mean()), float(bi[sel].mean()), float(sel.mean())]
     res['neutral'] = neutral
+    # Whole-image casts per lightness band (every pixel, not only near-neutral
+    # ones, which would cap a strong film cast) and the overall mean.
+    cast = {}
+    for name, (lo_, hi_) in (('shadow', (5, 30)), ('mid', (30, 65)), ('high', (65, 95))):
+        sel = (Li >= lo_) & (Li < hi_)
+        if sel.sum() > 200:
+            cast[name] = [float(np.median(ai[sel])), float(np.median(bi[sel]))]
+    res['cast'] = cast
+    res['mean_ab'] = [float(np.median(ai)), float(np.median(bi))]
     top = lab_img[: max(1, lab_img.shape[0] // 3)]
     sky = (top[..., 2] < -6) & (top[..., 0] > 35) & (np.abs(top[..., 1]) < 25)
     if sky.mean() > 0.08:
@@ -160,6 +169,9 @@ def summarise(rows):
         out[f'border_{kind}_lab'] = stat([r['border_lab'] for r in rows if r['border_kind'] == kind and 'border_lab' in r])
     for name in ('shadow', 'mid', 'high'):
         out[f'neutral_{name}'] = stat([r['neutral'][name][:2] for r in rows if name in r['neutral']])
+    for name in ('shadow', 'mid', 'high'):
+        out[f'cast_{name}'] = stat([r['cast'][name] for r in rows if name in r.get('cast', {})])
+    out['mean_ab'] = stat([r.get('mean_ab') for r in rows])
     out['sky'] = stat([r['sky'][:3] for r in rows if 'sky' in r])
     keys = rows[0]['edge'].keys() if rows else []
     out['edge'] = {k: stat([r['edge'][k] for r in rows]) for k in keys}

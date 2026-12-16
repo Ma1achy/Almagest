@@ -5,6 +5,7 @@ import {hardware} from './hardware';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
+import { defects, type Defect } from '../photometric/film/parameters';
 import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
 import { SURVEY_PRESETS } from '../photometric/spectra';
 import { instrumentFor } from '../rosse-core/camera-state';
@@ -45,7 +46,7 @@ type Port = 'Radiance'|'Irradiance'|'Filtered'|'Dose'|'Charge'|'Density'|'Colour
 export type Stage = 'Scene'|'Propagation'|'Optics'|'Filters'|'Exposure'|'Medium'|'Processing'|'Display';
 export type Tap = 'raster'|'scene'|'optics'|'calibrated'|'display'|'density';
 type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm'
-  | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics';
+  | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics' | `filmDefect_${Defect}`;
 export interface Part {
   id: Stage;
   source: Stage | null;
@@ -88,9 +89,11 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     add('Optics','Radiance','Irradiance',lens,'filmAperture','filmCrop');
     add('Filters','Irradiance','Filtered',lens);
     add('Exposure','Filtered','Dose',detector,'filmSeconds','meteringMode','filmIndex','filmTracking','filmLong','stackCount');
-    add('Medium','Dose',recorded,detector);
-    add('Processing',recorded,'Colour','display','filmTemperatureC','filmDevelopmentMin');
-    add('Display','Colour','Encoded','display');
+    add('Medium','Dose',recorded,detector,'filmLeak','filmLeakStyle','filmGrainPerExposure');
+    add('Processing',recorded,'Colour','display','filmDevelopmentMin','filmTemperatureC','filmPocket','filmShield','filmPullSpeed',
+      'filmAgeYears','filmStorageC','filmDoseMRPerYear','filmDust','filmHair','filmScratches',
+      'filmLightPiping','filmBackingFog','filmPressureMarks','filmFrameNumber','filmSpread',...defects.map(d=>`filmDefect_${d}` as const));
+    add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
     add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
@@ -188,7 +191,7 @@ export function compile(g:Graph) {
       const c=session.camera;
       const {axial,eye}=cameraFrame(c);
       const scale=cameraFocalPx(c)/Math.max(axial,1e-9);
-      const distance=cameraFocalPx(filmCamera(c,d.film))/scale;
+      const distance=cameraFocalPx(filmCamera(c,d.film,1,o.filmPresentation))/scale;
       if (axial>0 && axial>8*distance) {
         const r=cameraRotationMatrix(c);
         const panGal=eye.map((x,i)=>x-axial*r[6+i]!) as typeof c.panGal;
@@ -198,7 +201,11 @@ export function compile(g:Graph) {
       const {lens}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:trackedSeconds(d.film),
         exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,meteringMode:filmDevice(d.film).cine?'spot':'centre',filmTracking:true,
-        filmCrop:1,filmDevelopmentMin:15,filmTemperatureC:21});
+        filmCrop:1,filmDevelopmentMin:undefined,filmTemperatureC:21,filmFrameEdition:undefined,
+        filmAgeYears:undefined,filmStorageC:undefined,filmPocket:undefined,filmShield:undefined,
+        filmDoseMRPerYear:undefined,filmDust:undefined,filmHair:undefined,filmScratches:undefined,
+        filmLightPiping:undefined,filmBackingFog:undefined,filmPressureMarks:undefined,filmFrameNumber:undefined,
+        filmPullSpeed:undefined,filmDefects:undefined,filmSpread:undefined,filmLeak:undefined,filmLeakStyle:undefined});
     } else {
       o.filmDevice=undefined;
       const previous=instrumentFor(o);

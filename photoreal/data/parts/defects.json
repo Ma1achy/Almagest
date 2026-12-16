@@ -1,0 +1,8 @@
+{
+ "source": "Handling defects, seeded per exposure (same seed as grain). Estimates (2026 audit), to be fitted against scans: dust 4-60 um opaque specks (diffuse density 2.5: they block the scanner light, so they invert white on a negative scan and stay dark on a slide or print); hairs 0.8-4.8 mm long, 6-16 um wide; scratches along the transport direction (x), 2-10 um wide, 0.6 D of scatter on the base. Stray light enters through the base, so the red-sensitive (bottom) layer gets most of it: per-layer flash weights R,G,B (estimate), scaled by the speed-point exposure 0.8/ISO lux s and 'flash' at amount 1; light piping decays from the perforated long edges over ~0.9 mm, 120 backing-paper fog over ~2.5 mm; daylight loading fogs leader frames 1-3 from the cassette end ('leader' weights by frame number). Pressure marks: up to +-0.06 D bands along transport.",
+ "dustDensity": 2.5,
+ "scratchDensity": 0.6,
+ "flash": 8,
+ "throughBase": [1.0, 0.35, 0.12],
+ "leader": [1.0, 0.4, 0.12]
+}
