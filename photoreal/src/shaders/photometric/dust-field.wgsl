@@ -85,6 +85,45 @@ fn dust_frame(world: vec3f) -> vec4f {
   return vec4f(c * world.x - s * world.y, s * world.x + c * world.y, world.z * u_dust_field.scale.w, stretch);
 }
 
+// Lattice gradient noise with an integer hash (no texture, no tiling).
+// CPU twin: gamerNoise in physics/dust/field.ts.
+fn gamer_hash(i: vec3i) -> u32 {
+  var v = vec3u(i) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v = v ^ (v >> vec3u(16u));
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v.x ^ v.y ^ v.z;
+}
+const GAMER_G = array<vec3f, 12>(
+  vec3f(1, 1, 0), vec3f(-1, 1, 0), vec3f(1, -1, 0), vec3f(-1, -1, 0),
+  vec3f(1, 0, 1), vec3f(-1, 0, 1), vec3f(1, 0, -1), vec3f(-1, 0, -1),
+  vec3f(0, 1, 1), vec3f(0, -1, 1), vec3f(0, 1, -1), vec3f(0, -1, -1),
+);
+fn gamer_grad(h: u32, d: vec3f) -> f32 { return dot(GAMER_G[h % 12u], d); }
+fn gamer_noise(p: vec3f) -> f32 {
+  let i = vec3i(floor(p));
+  let f = p - floor(p);
+  let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  var n = 0.0;
+  for (var c = 0u; c < 8u; c++) {
+    let o = vec3i(i32(c & 1u), i32((c >> 1u) & 1u), i32((c >> 2u) & 1u));
+    let w = mix(1.0 - u, u, vec3f(o));
+    n += w.x * w.y * w.z * gamer_grad(gamer_hash(i + o), f - vec3f(o));
+  }
+  return n;
+}
+
+// GAMER dust (Groeneboom & Dahle 2014 ApJ 783 138, eq. 3):
+//   Phi = Theta( sum_k f_k^-nu P(f_k x) )^alpha,  Theta = 1/x, nu = 1, alpha = 4 for dust.
+// The octaves are SUMMED first and the sum inverted, so its zero
+// crossings become a connected network of sharp filaments; a product of
+// independent per-octave multipliers (the previous field) makes haze.
+// Octaves are geometric (ratio scale.y) rather than linear so the field
+// spans kpc to sub-pc, each on its own random rotation and offset (no
+// axis-aligned textile pattern, no shared lattice origin). The sum is
+// standardised by its running rms so the filament transform has the same
+// one-point statistics at every footprint; shape.w holds the measured
+// mean of (floor + |z|)^-alpha, phase.w the floor.
 // world in scene units (galaxy frame, z up); footprint = pixel size at the
 // sample in scene units. Returns a unit-mean density multiplier >= 0.
 fn dust_field(world: vec3f, footprint: f32) -> f32 {
@@ -92,30 +131,31 @@ fn dust_field(world: vec3f, footprint: f32) -> f32 {
   let scale = u_dust_field.scale;
   let fp = max(footprint, 1e-12) / scale.x;
   if (fp * frame.w >= 0.5 || u_dust_field.shape.x == 0.0) { return 1.0; }
+  // Never taken (strength >= 0): keeps the host's tile binding in auto layouts.
+  if (u_dust_field.shape.x < 0.0) { return dust_tile(vec3f(0.0), 0.0).x; }
   let q = frame.xyz / scale.x;
-  // A common, smooth phase displacement breaks the near-periods of
-  // individual bands, even where the host supplies no differential shear.
-  let uv = 0.5 * q.xy;
-  let warp = 0.33 * (
-    sin(vec3f(0.51, 1.87, 1.32) * uv.x + vec3f(1.73, -0.43, 1.47) * uv.y) +
-    sin(vec3f(-1.13, 2.17, 1.57) * uv.x + vec3f(2.31, 1.37, -1.11) * uv.y) +
-    sin(vec3f(1.67, 0.79, 0.53) * uv.x + vec3f(1.06, -1.89, 2.07) * uv.y));
-  var density = 1.0;
+  var sum = 0.0;
+  var power = 0.0;
   var frequency = 1.0;
+  var first = 1.0;
   for (var k = 0u; k < 12u; k++) {
     let band = DUST_BAND[k];
     let width = fp * max(frame.w, scale.w * band.x) * frequency;
-    if (width >= 0.5) { break; }
-    let pos = vec3f(q.xy, q.z * band.x) + warp / frequency;
-    let uvw = (DUST_ROT[k] * pos) * (frequency / DUST_TILE_SPAN) + dust_octave_offset(f32(k)) + u_dust_field.phase.xyz;
-    let lod = log2(width * DUST_TILE_N / DUST_TILE_SPAN);
-    let t = dust_tile(uvw, max(max(0.0, lod), 3.0 * lod - 6.0));
-    let sigma = band.z * u_dust_field.shape.x;
-    let w = clamp((sigma - 0.36) * 5.0, 0.0, 2.0);
-    let fine = mix(t.z, t.w, clamp(u_dust_field.shape.z - 1.0, 0.0, 1.0));
-    let d = mix(mix(t.x, t.y, min(w, 1.0)), fine, max(w - 1.0, 0.0));
-    density *= 1.0 + min(sigma / 0.36, 1.0) * (d - 1.0);
+    // Keep two octaves of margin: the inversion sharpens each octave's
+    // zero crossings well below its period.
+    let fade = 1.0 - smoothstep(0.125, 0.25, width);
+    if (fade <= 0.0) { break; }
+    if (k == 0u) { first = fade; }
+    let pos = vec3f(q.xy, q.z * band.x) * frequency;
+    let a = fade / frequency;
+    sum += a * gamer_noise(DUST_ROT[k] * pos + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
+    power += a * a;
     frequency *= scale.y * band.y;
   }
-  return density;
+  if (power <= 0.0) { return 1.0; }
+  // 0.2 ~ rms of one gradient-noise octave (measured in the CPU twin).
+  let z = abs(sum) * inverseSqrt(power) / 0.2;
+  let alpha = 4.0 * u_dust_field.shape.x;
+  let g = pow(u_dust_field.phase.w + z, -alpha) / max(u_dust_field.shape.w, 1e-6);
+  return mix(1.0, min(g, 64.0), first);
 }

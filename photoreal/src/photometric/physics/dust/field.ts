@@ -184,7 +184,7 @@ export function inverseWeight(stars: number, r25Kpc: number) {
 
 export const DUST_FIELD_FLOATS = 12;
 export function dustFieldUniform(p: DustFieldParams) {
-  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength, p.core, p.regime, 0, ...p.phase, 0);
+  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength, p.core, p.regime, gamerMean(p.strength, GAMER_FLOOR), ...p.phase, GAMER_FLOOR);
 }
 
 // Shoemake uniform unit quaternion from independent PCG draws. Bake
@@ -249,37 +249,91 @@ export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSa
   };
 }
 
-/** CPU twin of dust_field (dust-field.wgsl). */
-export function dustField(p: DustFieldParams, tile: TileSampler, world: readonly [number, number, number], footprint: number, shear?: ShearFn) {
+// GAMER inverse-sum noise (Groeneboom & Dahle 2014 eq. 3). Twin of
+// gamer_hash / gamer_noise / dust_field in dust-field.wgsl: keep in step.
+export const GAMER_FLOOR = 0.35;
+const GAMER_RMS = 0.2;
+const GAMER_G = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]] as const;
+function gamerHash(x: number, y: number, z: number) {
+  let a = (Math.imul(x >>> 0, 1664525) + 1013904223) >>> 0;
+  let b = (Math.imul(y >>> 0, 1664525) + 1013904223) >>> 0;
+  let c = (Math.imul(z >>> 0, 1664525) + 1013904223) >>> 0;
+  a = (a + Math.imul(b, c)) >>> 0; b = (b + Math.imul(c, a)) >>> 0; c = (c + Math.imul(a, b)) >>> 0;
+  a = (a ^ (a >>> 16)) >>> 0; b = (b ^ (b >>> 16)) >>> 0; c = (c ^ (c >>> 16)) >>> 0;
+  a = (a + Math.imul(b, c)) >>> 0; b = (b + Math.imul(c, a)) >>> 0; c = (c + Math.imul(a, b)) >>> 0;
+  return (a ^ b ^ c) >>> 0;
+}
+export function gamerNoise(px: number, py: number, pz: number) {
+  const ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
+  const fx = px - ix, fy = py - iy, fz = pz - iz;
+  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  const ux = fade(fx), uy = fade(fy), uz = fade(fz);
+  let n = 0;
+  for (let c = 0; c < 8; c++) {
+    const ox = c & 1, oy = (c >> 1) & 1, oz = (c >> 2) & 1;
+    const w = (ox ? ux : 1 - ux) * (oy ? uy : 1 - uy) * (oz ? uz : 1 - uz);
+    const g = GAMER_G[gamerHash(ix + ox, iy + oy, iz + oz) % 12]!;
+    n += w * (g[0] * (fx - ox) + g[1] * (fy - oy) + g[2] * (fz - oz));
+  }
+  return n;
+}
+const gamerTransform = (z: number, strength: number, floor: number) => Math.pow(floor + z, -4 * strength);
+const gamerMeans = new Map<string, number>();
+/** Mean of the clamped filament transform over the standardised octave sum (sampled once per strength). */
+export function gamerMean(strength: number, floor: number) {
+  const key = `${strength}|${floor}`;
+  const hit = gamerMeans.get(key);
+  if (hit !== undefined) return hit;
+  let raw = 0;
+  const N = 20000, K = 8;
+  const zs = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const x = 997 * draw(i, 50), y = 997 * draw(i, 51), z = 997 * draw(i, 52);
+    let sum = 0, power = 0, f = 1;
+    for (let k = 0; k < K; k++) {
+      const R = OCTAVE_ROTATIONS[k]!, a = 1 / f;
+      sum += a * gamerNoise(f * (R[0]! * x + R[1]! * y + R[2]! * z) + 17 * OCTAVE_OFFSETS[k]![0]!,
+                            f * (R[3]! * x + R[4]! * y + R[5]! * z) + 17 * OCTAVE_OFFSETS[k]![1]!,
+                            f * (R[6]! * x + R[7]! * y + R[8]! * z) + 17 * OCTAVE_OFFSETS[k]![2]!);
+      power += a * a; f *= 2;
+    }
+    zs[i] = Math.abs(sum) / Math.sqrt(power) / GAMER_RMS;
+  }
+  for (let i = 0; i < N; i++) raw += gamerTransform(zs[i]!, strength, floor);
+  const mean0 = raw / N;
+  let clamped = 0;
+  for (let i = 0; i < N; i++) clamped += Math.min(gamerTransform(zs[i]!, strength, floor) / mean0, 64);
+  const mean = mean0 * clamped / N;
+  gamerMeans.set(key, mean);
+  return mean;
+}
+
+/** CPU twin of dust_field (dust-field.wgsl). The tile argument is unused (kept for callers). */
+export function dustField(p: DustFieldParams, _tile: TileSampler, world: readonly [number, number, number], footprint: number, shear?: ShearFn) {
   const { q, stretch } = dustFrame(p, world, shear);
   if (footprint * stretch >= 0.5 * p.topPeriod || p.strength === 0) return 1;
-  // Break near-repeats of individual rotated lattices with a smooth
-  // displacement in octave units. A fixed physical offset would repeat
-  // the same compressive strain in every band (dust-moire ablation).
-  const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod;
-  const u = 0.5 * x, v = 0.5 * y;
-  const dx = 0.33 * (Math.sin(1.73 * v + 0.51 * u) + Math.sin(2.31 * v - 1.13 * u) + Math.sin(1.06 * v + 1.67 * u));
-  const dy = 0.33 * (Math.sin(1.87 * u - 0.43 * v) + Math.sin(2.17 * u + 1.37 * v) + Math.sin(0.79 * u - 1.89 * v));
-  const dz = 0.33 * (Math.sin(1.32 * u + 1.47 * v) + Math.sin(1.57 * u - 1.11 * v) + Math.sin(0.53 * u + 2.07 * v));
-  let density = 1, frequency = 1;
+  const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;
+  let sum = 0, power = 0, frequency = 1, first = 1;
   for (let k = 0; k < DUST_OCTAVES.length; k++) {
     const oc = DUST_OCTAVES[k]!;
     const width = footprint * Math.max(stretch, p.vertical * oc.vertical) * frequency / p.topPeriod;
-    if (width >= 0.5) break;
+    const t = Math.min(1, Math.max(0, (width - 0.125) / 0.125));
+    const fade = 1 - t * t * (3 - 2 * t);
+    if (fade <= 0) break;
+    if (k === 0) first = fade;
     const R = OCTAVE_ROTATIONS[k]!, o = OCTAVE_OFFSETS[k]!;
-    const z = dz / frequency + q[2] * oc.vertical / p.topPeriod;
-    const coord = (r: number) => (R[3 * r]! * (x + dx / frequency) + R[3 * r + 1]! * (y + dy / frequency) + R[3 * r + 2]! * z) * (frequency / TILE_SPAN) + o[r]! + p.phase[r]!;
-    // Fade the last mip to the mean at Nyquist (two samples per period).
-    const lod = Math.log2(width * DUST_TILE / TILE_SPAN);
-    const t = tile([coord(0), coord(1), coord(2)], Math.max(0, lod, 3 * lod - 6));
-    const sigma = oc.sigma * p.strength;
-    const mix = Math.min(2, Math.max(0, (sigma - 0.36) * 5));
-    const fine = t[2] + Math.min(1, Math.max(0, p.regime - 1)) * (t[3] - t[2]);
-    const d = mix < 1 ? t[0] + mix * (t[1] - t[0]) : t[1] + (mix - 1) * (fine - t[1]);
-    density *= 1 + Math.min(sigma / 0.36, 1) * (d - 1);
+    const px = x * frequency, py = y * frequency, pz = zq * oc.vertical * frequency;
+    const a = fade / frequency;
+    sum += a * gamerNoise(R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
+                          R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
+                          R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
+    power += a * a;
     frequency *= p.ratio * oc.ratioScale;
   }
-  return density;
+  if (power <= 0) return 1;
+  const z = Math.abs(sum) / Math.sqrt(power) / GAMER_RMS;
+  const g = gamerTransform(z, p.strength, GAMER_FLOOR) / Math.max(gamerMean(p.strength, GAMER_FLOOR), 1e-6);
+  return 1 + first * (Math.min(g, 64) - 1);
 }
 
 /** Defaults in kpc, converted to scene units. */

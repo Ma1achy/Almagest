@@ -435,7 +435,7 @@ export class DustVolume {
     if (external) fp.strength *= 1.4;
     // The eddy backtrace supplies the angle and local strain. Apply
     // the fitted strain response once, leaving solid-body flow unsheared.
-    fp.shear = .646736577;
+    fp.shear = 2.5;
     if (gas) {
       const g = gas.tables.profiles;
       fp.regime += inverseWeight(g.masses.stars, g.r25) ?? 0;
