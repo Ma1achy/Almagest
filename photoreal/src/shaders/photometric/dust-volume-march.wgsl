@@ -435,9 +435,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           // frames, which stratify each step into 16 samples, a thirty-third,
           // so the mean resolves the field along the ray four times finer.
           let footprint = max(fp, select(0.03, 0.12, u_acc.w >= 1.0) * step_w);
-          let f = dust_field(ps, footprint) * dv_cavity(ps);
+          let cavity = dv_cavity(ps);
+          var f = 0.;
+          if (cavity > 0.) { f = dust_field(ps, footprint) * cavity; }
           var density = s.x * f;
-          if (blend > 0.0) {
+          if (blend > 0.0 && f > 0.) {
             // The local profile already resolves the shell. Retain only
             // fluctuations below its measured thickness (35 pc), so the
             // large modes cannot evacuate the reconstructed wall again.
@@ -445,6 +447,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             let detail = f / max(1e-3, dust_field(ps, wall));
             density = mix(density, diffuse * detail, blend);
           }
+          // In an empty part of the local bubble leave the stellar
+          // interval open. The next occupied step integrates the gap.
+          if (f == 0.) { t += dt; continue; }
           let dtau = density * step_w * obs.flux_cfg.w;
           // Keep a monotone integration boundary as the adaptive step
           // changes. Account for skipped empty bricks before mixing.

@@ -169,10 +169,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         if (r2_px <= fq_s.w) {
           // The telescope PSF follows assignment. Linear diagnostics
           // retain their independent analytic pixel integral.
-          var env_s = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
+          var env_s: f32;
           if (present_mode == 1u) {
             env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
-          } else if (present_mode != 1u) {
+          } else {
             let k_sig = mu_s.z;
             let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
             let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));

@@ -22,7 +22,7 @@ fn arms(xy: vec2f, dust: bool) -> vec2f {
   let mean = m * (1.-pow(1.-1./m, aw+1.))/(aw+1.);
   let start = mix(.12, clip.bar.z, clip.shape.x);
   let strength = min(1., n) * clip.disc.y * smoothstep(.7*start, start+.22, r);
-  return vec2f(mix(1., ridge/mean, strength * select(.82, .32, dust)), twirl);
+  return vec2f(mix(1., ridge/mean, strength * select(.90, .46, dust)), twirl);
 }
 
 // Smooth lattice noise with independent, repeatable phases for each octave.
@@ -99,7 +99,13 @@ fn stellar_density(p: vec3f, voxel: f32) -> vec3f {
     let arm = arms(p.xy, false);
     let phi = patterns(p, arm.y, voxel);
     let surface = exp(-r/rd)*arm.x*phi.x/(6.283185*rd*rd);
-    j += surface * (spectrum(3u)*sheet(z,.68*h,dz) + spectrum(5u)*phi.y*sheet(z,.25*h,dz));
+    // Under exp(-r/rd) the radial mean of exp(-r/rd) is 1/4.
+    // Each overlapping basis therefore integrates to one independently.
+    let inner = exp(-r/rd);
+    let outer = (1.-inner)/.75;
+    let field = spectrum(3u)*outer + spectrum(6u)*(4.*inner);
+    let young = spectrum(5u)*outer + spectrum(7u)*(4.*inner);
+    j += surface * (field*sheet(z,.68*h,dz) + young*phi.y*sheet(z,.25*h,dz));
   }
 
   // Boxy exponential with the measured geometric mean in-plane scale.
@@ -125,6 +131,9 @@ fn stellar_density(p: vec3f, voxel: f32) -> vec3f {
   let lobe = .25*major*bulge.w*tanh(min(10.,14.*u))*exp(-4.*u*u);
   let wings = .5*(sheet(p.z-lobe,hz,dz)+sheet(p.z+lobe,hz,dz));
   j += spectrum(2u) * (max(0.,1.-u*u)*exp(-abs(y)/minor)*wings/ (2.666667*major*minor));
-  let halo = vec3f(p.xy, p.z/.65);
-  return j + spectrum(1u)*exp(-length(halo))/(25.13274*.65);
+  let halo = clip.halo;
+  let fit_h = clip.halo_fit;
+  let rh = max(.35*voxel, length(vec3f(p.xy, p.z/halo.y))) / halo.x;
+  let density = fit_h.z * exp(-fit_h.x*pow(rh,1./halo.z)-fit_h.y*log(rh));
+  return j + spectrum(1u)*density/(halo.y*halo.x*halo.x*halo.x);
 }

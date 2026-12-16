@@ -55,6 +55,8 @@ struct DustClip {
   shape: vec4f,
   spheroid: vec4f, // b_n, inner slope, luminosity normalization, placed system flag
   arms: array<ArmRow, 256>,
+  halo: vec4f,
+  halo_fit: vec4f,
 }
 
 // Density multiplier of the cavity around the Sun: the interior floor

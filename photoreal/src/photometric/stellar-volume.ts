@@ -1,8 +1,8 @@
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 
-// DustClip ends with five vec4s and 256 rows of two phase vectors and a shock vector.
-export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12;
+// DustClip ends with five header vectors, 256 arm rows and two halo vectors.
+export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8;
 
 /** Normalize the Prugniel-Simien deprojection in units of the half-light radius. */
 export function spheroidFit(index: number) {
@@ -34,6 +34,12 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
     ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180,
     ...spheroidFit(index), Number(!!ctx.placedPopulations),
   ]);
+  // Match the extended stellar envelope used by the heating quadrature.
+  const f = Math.min(1, Math.max(0, (p.gcSwarm ?? 0) / .65));
+  const icl = f*f*(3-2*f);
+  const haloN = 1.6 + .8*icl;
+  table.set([1.75 + .9*icl, Math.max(p.bulgeFlat*.95, .52), haloN, .25,
+    ...spheroidFit(haloN), 0], table.length - 8);
   // Interpolate the unwrapped phases before taking the angular distance.
   for (let i = 0; i < 256; i++) {
     const r = i / 64;

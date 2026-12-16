@@ -1477,7 +1477,6 @@ export class RenderResources {
         this.currentData.structureCtx,
         effCamera,
         obs,
-        compiledLut.lut,
       );
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
       this.dustVolumeVol = volBytes;

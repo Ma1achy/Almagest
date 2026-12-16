@@ -818,15 +818,14 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(stSameCells.splatsChanged).toBe(false);
     expect(stSameCells.cellMisses).toBe(0);
 
-    // Verify Draine (2003) wavelength-dependent dust albedo & HG asymmetry + Top-24 VolumetricLightingCompiler
+    // Verify Draine (2003) wavelength-dependent dust albedo & HG asymmetry + volume uniform
     expect(draine2003DustAlbedo(0.55, 0.65)).toBeGreaterThan(0.58);
     expect(draine2003DustAlbedo(0.2175, 0.65)).toBeLessThan(draine2003DustAlbedo(0.44, 0.65)); // 2175 A UV bump dip!
     expect(draine2003DustAlbedo(11.3, 0.65)).toBeLessThan(0.03); // thermal mid-IR has negligible optical reflection glare
     expect(draine2003AsymmetryG(0.45, 0.65)).toBeGreaterThan(draine2003AsymmetryG(2.0, 0.65));
 
     const volComp = new VolumetricLightingCompiler();
-    const lut = compileBandLut(makeTestObs());
-    const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, cam, makeTestObs(), lut.lut);
+    const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, cam, makeTestObs());
     expect(volU.length).toBe(256); // 1024 B
     expect(volU[232]).toBe(spiralGen.structureCtx.winding);
     expect(volU[11]).toBe(16);
@@ -838,10 +837,9 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     const ctx = buildGalaxyStructureContext(p);
     const compiler = new VolumetricLightingCompiler();
     const obs = makeTestObs();
-    const lut = compileBandLut(obs).lut;
     const camera = defaultCamera(512, 512);
     // No synthetic bar or nuclear lights in the CPU uniform.
-    const lights = compiler.compile(p, ctx, camera, obs, lut);
+    const lights = compiler.compile(p, ctx, camera, obs);
     expect(lights.slice(40,232).every(v => v === 0)).toBe(true);
   });
 

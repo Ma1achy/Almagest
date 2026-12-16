@@ -141,7 +141,7 @@ fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32, km: vec3<f32>) -> S
     let li = radiation[i];
     let d = li.pos_rad.xyz - pos;
     let d2 = dot(d,d);
-    let irr = li.flux_cone.xyz * (strength / (d2 + li.pos_rad.w + cloud2));
+    let irr = li.flux.xyz * (strength / (d2 + li.pos_rad.w + cloud2));
     if (any(irr > vec3f(0))) {
       scatter_one(&acc, d * inverseSqrt(max(d2,1e-6)), irr,
         shadow_tau(pos, li.pos_rad.xyz, li.pos_rad.w, skip), k, km);
@@ -203,16 +203,17 @@ struct Packet {
 fn population(sp: RadiativeSplat3D) -> u32 {
   // A transformed system has no single axis or origin. Deposit its
   // transported sites on the same 3D grid in their world coordinates.
-  if (clip.spheroid.w > 0.) { return 6u; }
+  if (clip.spheroid.w > 0.) { return 8u; }
   let c = meta_component(sp.meta_word);
   let a = meta_archetype(sp.meta_word);
+  // Inner and outer spectra retain radial abundance and age differences.
   if (a == VOLUME_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
-  if (a != VOLUME_STELLAR || sp.seed_id >= 500000u) { return 6u; }
+  if (a != VOLUME_STELLAR || sp.seed_id >= 500000u) { return 8u; }
   if (c == COMPONENT_BULGE) { return 0u; }
   if (c == COMPONENT_HALO) { return 1u; }
   if (c == COMPONENT_BAR) { return 2u; }
   if (c == COMPONENT_DISC) { return select(3u, 4u, sp.seed_id % 5u == 0u); }
-  return 6u;
+  return 8u;
 }
 
 var<workgroup> sums: array<vec3f, 256>;
@@ -224,7 +225,16 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
     let sp = base_splats[i];
     let filter_id = i32(obs.k_ext_flags.w);
     if (filter_id >= 0 && i32(meta_provenance(sp.meta_word)) != filter_id) { continue; }
-    if (population(sp) == group.x) { total += dust_emit[2u*i].xyz; }
+    let pop = population(sp);
+    if (pop == 3u || pop == 5u) {
+      // Complementary weights keep a moving association continuous and
+      // preserve its entire SED. Inner slots 6/7 pair with outer 3/5.
+      let inner = 1. - smoothstep(.33,.73,length(sp.pos.xy));
+      if (group.x == pop) { total += (1.-inner)*dust_emit[2u*i].xyz; }
+      if (group.x == select(6u,7u,pop == 5u)) { total += inner*dust_emit[2u*i].xyz; }
+    } else if (pop == group.x) {
+      total += dust_emit[2u*i].xyz;
+    }
   }
   sums[lane] = total;
   for (var stride = 128u; stride > 0u; stride >>= 1u) {
@@ -248,7 +258,7 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   let arch = meta_archetype(pop_u);
   if (arch == ARCHETYPE_POINT_STAR || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
   let stars = arch != ARCHETYPE_FRACTAL_DUST;
-  if (stars != (level.z != 0u) || (stars && population(sp) < 6u)) { return false; }
+  if (stars != (level.z != 0u) || (stars && population(sp) < 8u)) { return false; }
   let prov_filter = i32(obs.k_ext_flags.w);
   if (prov_filter >= 0 && i32(meta_provenance(pop_u)) != prov_filter) { return false; }
   let res = residuals[idx];

@@ -1,11 +1,8 @@
 // #import ./splat-types.wgsl
 
-// Pass 5c: Half-Resolution (ceil(W/2) x ceil(H/2)) True 3D Volumetric Crepuscular God-Ray &
-// Ionization Shadow-Shaft Ray-Marcher (~1.1 ms on Apple Silicon).
-//   - Uses the same rebased perspective ray as the radiative pass.
-//   - Marches 16 spatial-IGN-jittered 3D steps through the Dual-Cascade 96x96x64 3D extinction volume
-//     + tenuous extra-planar/cavity halo scattering medium, casting true 3D crepuscular light shafts
-//     and bipolar AGN / starburst cones through gaps in spiral dust lanes, Parker chimneys & pillars!
+// The extra-planar scattering medium uses the same luminosity moments
+// as the dense gas. Its optical depth toward the sources is estimated
+// with the shared shadow cascade.
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> u_vol: VolumetricUniform;
@@ -162,8 +159,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let d2_raw = dot(to_l, to_l);
         let inv_d = inverseSqrt(max(d2_raw, 1e-6));
         let l_hat = to_l * inv_d;
-        let cone_fac = eval_agn_bicone_factor(-l_hat, u_vol.agn_cone, lp.flux_cone.w);
-        let irr_rgb = lp.flux_cone.xyz * (obs.flux_cfg.y * cone_fac / (d2_raw + lp.pos_rad.w));
+        let irr_rgb = lp.flux.xyz * (obs.flux_cfg.y / (d2_raw + lp.pos_rad.w));
         if (max(irr_rgb.x, max(irr_rgb.y, irr_rgb.z)) <= 1e-6) {
           continue;
         }

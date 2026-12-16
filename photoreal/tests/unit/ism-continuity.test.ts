@@ -18,7 +18,7 @@ import { nebularFraction, recombination, stromgrenPc } from '../../src/photometr
 import { sfActivityOf } from '../../src/photometric/scene/populations';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { compileBandLut, haPerMillionLsunR } from '../../src/photometric/spectra';
+import { haPerMillionLsunR } from '../../src/photometric/spectra';
 import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
 import { catalogueMetrics } from '../../src/photometric/dust-metrics';
 
@@ -54,12 +54,11 @@ function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {
 describe('gas-backed catalogue', () => {
   it('never invents nuclear sources from bar or ring strength', () => {
     const obs = makeDefaultObs();
-    const { lut } = compileBandLut(obs);
     function lights(nuclearRing: number) {
       const params = { ...p, nuclearRing };
       const ctx = build(params);
       // Without catalogue anchors even an active ring has no young point sources.
-      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs, lut);
+      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs);
       return Array.from({ length: u[11]! }, (_, i) => {
         const k = 40 + i * 8;
         return Math.hypot(u[k]!, u[k + 1]!);

@@ -60,7 +60,7 @@ struct PreppedSpike {
 // 32 bytes — 3D Luminous Source for Tier-A Dust/PDR In-Scattering & Tier-B 3D Crepuscular God-Rays
 struct VolumetricLightSource {
   pos_rad: vec4<f32>,   // xyz = galaxy-frame 3D pos (h_R); w = r_soft^2 (h_R^2)
-  flux_cone: vec4<f32>, // xyz = F_obs_nmgy / (4 * pi * base256^2); w = cone_weight (>0: AGN bicone)
+  flux: vec4<f32>, // xyz = integrated grid emissivity / (4 pi)
 }
 
 // 1024 bytes — Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
@@ -75,7 +75,7 @@ struct VolumetricUniform {
   hii_oiii_tint: vec4<f32>, // xyz = inner [O III] 5007A zone multiplier; w = strat_strength
   hii_if_tint: vec4<f32>,   // xyz = outer Ha/[N II]/[S II]/PAH IF multiplier; w = bound_xy
   ambient_cfg: vec4<f32>,   // xyz = halo centre; w = agn_strength
-  lights: array<VolumetricLightSource, 24>,
+  unused_light_slots: array<vec4f, 48>, // Retain the offset of dust_winding for the ISM tables.
   dust_winding: f32,        // sign of the disc flow in galaxy coordinates
   dust_disc_sigma: f32,     // channel sigma of each of the two per-pixel disc column slices
   dust_ism: vec4<f32>,      // x = sub-Alfvenic regime weight, y = column sigma scale (b edit), z = stretch along B, w = shear table radius
@@ -461,16 +461,6 @@ fn sample_ext3d_dual(
     k_c0 = mix(t0.x, t0.y, cone_blur) * w_c0;
   }
   return k_c0 + k_c1;
-}
-
-// Bipolar AGN / Nuclear Starburst ionization cone directional factor (1.0 when cone_w <= 0)
-fn eval_agn_bicone_factor(l_dir_from_light: vec3<f32>, agn_cone: vec4<f32>, cone_w: f32) -> f32 {
-  if (cone_w <= 1e-3) {
-    return 1.0;
-  }
-  let c_ax = abs(dot(l_dir_from_light, agn_cone.xyz));
-  let bicone = 3.15 * smoothstep(agn_cone.w - 0.14, min(agn_cone.w + 0.10, 0.995), c_ax);
-  return mix(1.0, 0.18 + bicone, clamp(cone_w, 0.0, 1.0));
 }
 
 // Normalized 4*pi-free Dual-Lobe Draine (2003) / Henyey-Greenstein phase multiplier (mean over 4*pi == 1.0)

@@ -162,7 +162,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let debug_mode = select(0u, obs.counts_pad.w, present_mode == 1u);
   let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
   let tau_v0_unw = select(0.0, max(u_vec.z, 0.0), is_dust_ext && enable_dust);
-  let tau_v0 = tau_v0_unw * w_lod;
 
   var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit);
   if (debug_mode == 3u) {
@@ -188,7 +187,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     return;
   }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
-  if (max_flux_raw <= select(1e-11, 0., is_star_like) && tau_v0 <= 1e-5) {
+  if (max_flux_raw <= 0.) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
     return;
   }

@@ -31,7 +31,7 @@ import { params as gasPriors } from './physics/data/params';
 
 import { MAX_VOL_LIGHTS as MAX_VOLUMETRIC_LIGHTS } from './generated/abi';
 export { MAX_VOLUMETRIC_LIGHTS };
-export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 24*8=192 floats + winding + disc sigma + 2 pad + ISM 4 + shear 16)
+export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 192 reserved floats + winding + disc sigma + 2 pad + ISM 4 + shear 16)
 const ISM_OFFSET = 236;
 
 const V_BAND_REF_RAW = (() => {
@@ -68,7 +68,6 @@ export class VolumetricLightingCompiler {
     ctx: GalaxyStructureContext,
     camera: CameraState,
     obs: ObsState,
-    _lut: Float32Array,
   ): Float32Array<ArrayBuffer> {
     const u = this.uniformBuf;
     u.fill(0);

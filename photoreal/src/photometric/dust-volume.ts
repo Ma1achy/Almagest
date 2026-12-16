@@ -145,8 +145,8 @@ export class DustVolume {
   }
   /**
    * The frame's volumetric uniform and observation floats. The deposit is per
-   * unit source area (the march multiplies by flux_cfg.y), so its key holds
-   * the light fluxes over that area. The extinction cascade-1 centre drifts
+   * unit source area, including the illumination reduction. Only the march
+   * multiplies by flux_cfg.y. The extinction cascade-1 centre drifts
    * by a fraction of a voxel as the camera orbits (cameraFrame's origin);
    * the shadows the deposit samples change by the resampling only, so a
    * drift under a quarter voxel does not redo the deposit.
@@ -584,7 +584,7 @@ export class DustVolume {
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
       d.setBindGroup(0, this.depositBgs[2]!);
       d.setPipeline(this.spectraPipe!);
-      d.dispatchWorkgroups(6);
+      d.dispatchWorkgroups(8);
       // Reuse the fixed-point scratch and coarse pull-down textures.
       // Each field completes its whole chain before the next field starts.
       for (let pass = 0; pass < 4 * DV_LEVELS; pass++) {
