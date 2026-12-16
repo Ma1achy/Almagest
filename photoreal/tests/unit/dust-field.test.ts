@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
-import { OCTAVE_ROTATIONS, defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
+import { readFileSync } from 'node:fs';
+import { gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
+import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
-  GAMER_DEFAULTS, GAMER_OCTAVE_RMS, LUT_N, LUT_NA, gamerG, gamerLutCoord, gamerMean, gamerNoise, gamerT,
+  GAMER_DEFAULTS, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, gamerG, gamerLutCoord, gamerMean, gamerNoise, gamerT,
 } from '../../src/photometric/physics/dust/gamer';
 
 const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
@@ -19,7 +21,7 @@ function runWgsl(body: (i: number) => string, n: number) {
   const code = `${field}
     ${STUB_WGSL}
     fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
-    const u_dust_field = DustFieldParams(${v4(0)}, ${v4(4)}, ${v4(8)}, array<vec4f, 3>(${v4(12)}, ${v4(16)}, ${v4(20)}), ${v4(24)});
+    const u_dust_field = DustFieldParams(${v4(0)}, ${v4(4)}, ${v4(8)}, array<vec4f, 4>(${v4(12)}, ${v4(16)}, ${v4(20)}, ${v4(24)}), ${v4(28)});
     @group(0) @binding(0) var<storage, read_write> result: array<f32>;
     @compute @workgroup_size(1) fn main() {
       ${Array.from({ length: n }, (_, i) => body(i)).join('\n')}
@@ -72,12 +74,12 @@ describe('GAMER dust field', () => {
 
   test('unit mean of the real field at every footprint, and exactly 1 when unresolved', () => {
     const r = lcg(7);
-    const pts = Array.from({ length: 6000 }, () => [(r() - 0.5) * 6, (r() - 0.5) * 6, (r() - 0.5) * 0.05] as const);
+    const pts = Array.from({ length: 40000 }, () => [(r() - 0.5) * 600, (r() - 0.5) * 600, (r() - 0.5) * 0.05] as const);
     for (const fp of [0, 1e-4, 1e-3, 1e-2, 3e-2]) {
       let s = 0;
       for (const p of pts) s += dustField(P, null, p, fp);
-      expect(s / pts.length).toBeGreaterThan(0.96);
-      expect(s / pts.length).toBeLessThan(1.04);
+      expect(s / pts.length).toBeGreaterThan(0.98);
+      expect(s / pts.length).toBeLessThan(1.02);
     }
     expect(dustField(P, null, [0.3, -0.2, 0], 1e3)).toBeCloseTo(1, 6);
   });
@@ -107,8 +109,19 @@ describe('GAMER dust field', () => {
     void r;
   });
 
+  test('the shipped LUT asset is the bake of the calibrated parameters', () => {
+    const meta = JSON.parse(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.json', import.meta.url), 'utf8'));
+    expect(meta).toEqual(GAMER_LUT_ASSET_PARAMS);
+    const asset = new Uint16Array(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0));
+    const fresh = gamerLutR16();
+    expect(asset.length).toBe(fresh.length);
+    let diff = 0;
+    for (let i = 0; i < fresh.length; i++) if (asset[i] !== fresh[i]) diff++;
+    expect(diff).toBe(0);
+  }, 60000);
+
   test('each octave matrix is a rotation', () => {
-    for (const M of OCTAVE_ROTATIONS) {
+    for (const M of GAMER_ROTATIONS) {
       for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
         const dot = M[3 * a]! * M[3 * b]! + M[3 * a + 1]! * M[3 * b + 1]! + M[3 * a + 2]! * M[3 * b + 2]!;
         expect(dot).toBeCloseTo(a === b ? 1 : 0, 12);

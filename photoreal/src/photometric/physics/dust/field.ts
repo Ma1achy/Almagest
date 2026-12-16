@@ -6,7 +6,7 @@
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { f32ToF16Bits } from '../../types';
-import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerLut, gamerPhi, gamerSpectrum, gamerSum, type GamerParams } from './gamer';
+import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type GamerParams } from './gamer';
 
 export const DUST_TILE = 64;
 export const CHANNEL_SIGMA = [0.36, 0.56, 0.76, 0.76] as const;
@@ -183,15 +183,14 @@ export function inverseWeight(stars: number, r25Kpc: number) {
   return h >= -1.040841 && h <= .108085 ? Math.max(0, .059197666 + .059866056 * h) : undefined;
 }
 
-export const DUST_FIELD_FLOATS = 28;
-/** dust-field.wgsl DustFieldParams: scale, shape, phase, amp[3] (a_k / sigma_total), gamer (alpha, octave rms). */
+export const DUST_FIELD_FLOATS = 32;
+/** dust-field.wgsl DustFieldParams: scale, shape, phase, amp[4] (16 x a_k / sigma_band), gamer (alpha, octave rms). */
 export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFAULTS) {
-  const { a, total } = gamerSpectrum(g.nu, p.ratio);
+  const { band } = gamerSpectrum(g, p.ratio);
   return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, 0, 0, ...p.phase, 0,
-    ...a.map(v => v / total), g.alpha, GAMER_OCTAVE_RMS, 0, 0);
+    ...band, g.alpha, GAMER_OCTAVE_RMS, 0, 0);
 }
-/** GAMER filter LUT for the shared floor, as rgba16float bits (dust-tile-worker uploads it). */
-export const gamerLutF16 = (g: GamerParams = GAMER_DEFAULTS) => Uint16Array.from(gamerLut(g.floor), f32ToF16Bits);
+
 
 // Shoemake uniform unit quaternion from independent PCG draws. Bake
 // these matrices into WGSL constants to keep hashing out of the march.
@@ -258,7 +257,7 @@ export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSa
 /** CPU twin of dust_field (dust-field.wgsl): GAMER structure filtered to the footprint. The tile argument is unused. */
 export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS) {
   if (p.strength === 0) return 1;
-  return gamerPhi(gamerSum(p, g, world, footprint, shear), g);
+  return gamerPhi(gamerSum(p, g, world, footprint, shear), g, p.ratio);
 }
 
 /** Defaults in kpc, converted to scene units. */

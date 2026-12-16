@@ -8,6 +8,7 @@
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { inverseWeight, defaultDustFieldParams, dustFieldUniform, DUST_FIELD_FLOATS } from './physics/dust/field';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
+import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { MYR_PER_KPC_PER_KMS } from './physics/units';
 import type { AnalyticDiscGas } from './physics/gas/gas-field';
 import { params as gasPriors } from './physics/data/params';
@@ -252,30 +253,24 @@ export class DustVolume {
     }
     this.ensureHalf(64, 64);
     this.fieldBuf = device.createBuffer({ size: 4 * DUST_FIELD_FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    // GAMER filter LUT (physics/dust/gamer.ts): ln(G / M) over (|z_r|, sigma_u, alpha).
     this.tile = device.createTexture({
-      size: [LUT_N, LUT_N, LUT_NA], dimension: '3d', format: 'rgba16float', mipLevelCount: 1,
+      size: [LUT_N, LUT_N, LUT_NA], dimension: '3d', format: 'r16float', mipLevelCount: 1,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     this.tileSampler = device.createSampler({
-      magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
-      addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat',
+      magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'nearest',
+      addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
     });
-    // The bake takes seconds on the CPU: run it in a worker so the first
-    // frame never waits. Every lod of the field is unit mean, so the flat
-    // field (contrast 0) is the right image until then.
-    try {
-      const worker = new Worker(new URL('./dust-tile-worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (e: MessageEvent<Uint16Array<ArrayBuffer>>) => {
-        device.queue.writeTexture({ texture: this.tile! }, e.data, { bytesPerRow: LUT_N * 8, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
-        this.tileReady = true;
-        worker.terminate();
-        // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
-        (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
-        globalThis.dispatchEvent?.(new Event('rosse:dust-field-ready'));
-      };
-    } catch {
-      // No module workers: keep the flat field.
-    }
+    // Baked at build time (tools/gamer-lut.ts), 128 KiB. Until it arrives the
+    // field is flat (unit mean), which is the right image for that moment.
+    void fetch(gamerLutUrl).then(r => r.arrayBuffer()).then(buf => {
+      device.queue.writeTexture({ texture: this.tile! }, new Uint16Array(buf), { bytesPerRow: LUT_N * 2, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
+      this.tileReady = true;
+      // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
+      (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
+      globalThis.dispatchEvent?.(new Event('rosse:dust-field-ready'));
+    }).catch(() => { /* keep the flat field */ });
   }
 
   /** Per-splat emission buffer written by the cull. Returns true when reallocated. */
@@ -426,16 +421,17 @@ export class DustVolume {
     // solar cavity the phase mixture is reconstructed separately.
     const external = gas && !gas.tables.profiles.ring;
     // Planck/Edenhofer high-pass gradients at |b| = 3..30 deg have
-    // mean gx²/gy² = .846. The centre of the resolved log band at
-    // 1 kpc (roughly 4 pc sampling) has vertical factor 2.25.
-    // Coordinate compression enters the gradient energy quadratically.
-    fp.vertical = 1 / (2.25 * Math.sqrt(.846));
+    // mean gx²/gy² = .846: structure about 9% flatter than wide. GAMER
+    // has one global anisotropy (no per-octave factors), and coordinate
+    // scaling enters the gradient energy quadratically, so z is scaled by
+    // 1 / sqrt(.846) for every octave.
+    fp.vertical = 1 / Math.sqrt(.846);
     // Calibrate the unresolved log-density contrast jointly with
     // sheet-normal mixing, which smooths the packet-scale gradients.
     if (external) fp.strength *= 1.4;
-    // The eddy backtrace supplies the angle and local strain. Apply
-    // the fitted strain response once, leaving solid-body flow unsheared.
-    fp.shear = .646736577;
+    // The eddy backtrace supplies the angle and local strain. Twirl
+    // multiplier from the GAMER Milky Way calibration (gamer.ts).
+    fp.shear = 1.3;
     if (gas) {
       const g = gas.tables.profiles;
       fp.regime += inverseWeight(g.masses.stars, g.r25) ?? 0;
