@@ -40,7 +40,10 @@ export class HalationPass {
     return programs;
   }
 
-  constructor(private device:GPUDevice) {
+  // Different speed records see the same incident light. Only the owner
+  // allocates and reduces the pyramid. Always resolve its current buffers
+  // at encode time, since it can switch stocks between 800T frames.
+  constructor(private device:GPUDevice,private incident?:HalationPass) {
     const programs=HalationPass.prepare(device);
     this.reduce=programs.reduce;
     this.convolve=programs.convolve;
@@ -48,7 +51,7 @@ export class HalationPass {
 
   destroy() {
     this.levels.forEach(({field,result,taps,info},i)=>{
-      if (i) { field.destroy(); result.destroy(); }
+      if (i) { if (!this.incident) field.destroy(); result.destroy(); }
       taps.destroy(); info.destroy();
     });
     this.levels=[];
@@ -76,7 +79,7 @@ export class HalationPass {
         this.device.queue.writeBuffer(info,32,new Float32Array([scale,params[0]!/2**i,params[1]!/2**i,0]));
         if (values.length) this.device.queue.writeBuffer(taps,0,values);
         this.levels.push({width,height,stride,info,taps,
-          field:i ? buffer(width*height*16) : field,result:i ? buffer(width*height*16) : result});
+          field:i && !this.incident ? buffer(width*height*16) : field,result:i ? buffer(width*height*16) : result});
         width=Math.ceil(width/2); height=Math.ceil(height/2);
       });
       this.key=key;
@@ -92,12 +95,13 @@ export class HalationPass {
         entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))}));
       pass.dispatchWorkgroups(Math.ceil(l.width/8),Math.ceil(l.height/8));
     };
-    this.levels.forEach((l,i)=>{
+    if (!this.incident) this.levels.forEach((l,i)=>{
       if (i) run(this.reduce,l,[l.info,this.levels[i-1]!.field,l.field]);
     });
     for(let i=this.levels.length-1;i>=0;i--) {
       const l=this.levels[i]!;
-      run(this.convolve,l,[l.info,l.field,l.result,l.taps,meter,this.levels[i+1]?.result??l.field]);
+      const input=(this.incident??this).levels[i]!.field;
+      run(this.convolve,l,[l.info,input,l.result,l.taps,meter,this.levels[i+1]?.result??input]);
     }
   }
 }

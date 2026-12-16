@@ -36,20 +36,23 @@ fn reduceField(@builtin(global_invocation_id) gid:vec3u) {
 // extending a bright edge pixel into an entire half-plane. Handle
 // tiny levels where an offset can cross both boundaries.
 fn boundary(p:vec2i, extent:vec2i) -> vec2i {
-  if(grid.field.x==0. || (all(p>=vec2i(0)) && all(p<extent))) {
-    return clamp(p,vec2i(0),extent-1);
-  }
+  if(grid.field.x==0.) { return clamp(p,vec2i(0),extent-1); }
   let period=2*extent;
-  let t=max(p,-1-p)%period;
+  var t=max(p,-1-p);
+  // The widest 800T stencil reaches twelve pixels. Only the very
+  // smallest pyramid levels can cross more than one full extent.
+  if(any(extent<vec2i(12))) { t=t%period; }
   return min(t,period-1-t);
 }
-fn fetch(p:vec2i) -> vec4f {
-  let q=boundary(p,grid.size);
-  return inputField[q.y*grid.stride+q.x];
-}
 fn four(p:vec2i,d:vec2i) -> vec4f {
-  let e=vec2i(d.x,-d.y);
-  return fetch(p+d)+fetch(p-d)+fetch(p+e)+fetch(p-e);
+  // Both the mirror and clamp are separable. Reuse the same x/y indices
+  // for the other two quadrants without changing the accumulation order.
+  let a=boundary(p+d,grid.size);
+  let b=boundary(p-d,grid.size);
+  let top=a.y*grid.stride;
+  let bottom=b.y*grid.stride;
+  return inputField[top+a.x]+inputField[bottom+b.x]+
+         inputField[bottom+a.x]+inputField[top+b.x];
 }
 fn parent(p:vec2i) -> vec4f {
   let q=boundary(p,(grid.size+1)/2);

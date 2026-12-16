@@ -171,7 +171,7 @@ export class FilmPass {
     if (layered) {
       params[1006*4]=1;
       for(let i=0;i<2;i++) {
-        const layer=this.extra[i]??={pass:new HalationPass(this.device),
+        const layer=this.extra[i]??={pass:new HalationPass(this.device,this.transport),
           image:this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE})};
         layer.pass.configure(stock,params,a,layer.image,frame.spectra,frame.lineNm,i+1);
       }
