@@ -84,6 +84,7 @@ import {
   type EvaluatedMergerState,
 } from '../../src/photometric/sim/merger-sim';
 import {
+  metaArchetype, Word,
   SplatArchetype,
   SplatComponent,
   SplatFlags,
@@ -785,7 +786,7 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(c0.sx).toBeCloseTo(Math.sqrt(0.7) * 0.12, 5);
     expect(c0.sx * c0.sx + 0.3 * parentVar).toBeCloseTo(parentVar, 6);
 
-    // Verify 15-level clipmap octree spawns deep star/nebula detail at 2048x zoom with non-negative bounded weights
+    // Verify 15-level clipmap octree spawns stars only at 2048x zoom with non-negative bounded weights
     const spiralGen = generateProceduralSplats({
       ...PRESETS.spiral,
       qualityTier: 'laptop_32k',
@@ -802,8 +803,12 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(st.activeOctreeLevels).toBeGreaterThanOrEqual(10);
     expect(st.dynamicPrimCount).toBeGreaterThan(200);
     expect(st.splatsChanged).toBe(true);
+    const words = new Uint32Array(dynBuf.buffer);
     let positiveWeightPrims = 0;
     for (let i = 0; i < st.dynamicPrimCount; i++) {
+      const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+      expect(metaArchetype(words[o + Word.meta]!)).toBe(SplatArchetype.POINT_STAR);
+      expect(dynBuf[o + Word.dust_or_neb]).toBe(0);
       const w = lodW[100 + i]!;
       expect(w).toBeGreaterThanOrEqual(0.0);
       expect(w).toBeLessThanOrEqual(1.0);
