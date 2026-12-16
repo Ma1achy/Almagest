@@ -6,7 +6,8 @@
  * at its own depth. See the dust-volume-*.wgsl shaders.
  */
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
-import { DUST_TILE, inverseWeight, defaultDustFieldParams, dustFieldUniform } from './physics/dust/field';
+import { inverseWeight, defaultDustFieldParams, dustFieldUniform, DUST_FIELD_FLOATS } from './physics/dust/field';
+import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { MYR_PER_KPC_PER_KMS } from './physics/units';
 import type { AnalyticDiscGas } from './physics/gas/gas-field';
 import { params as gasPriors } from './physics/data/params';
@@ -250,9 +251,9 @@ export class DustVolume {
       this.accBufs.push(b);
     }
     this.ensureHalf(64, 64);
-    this.fieldBuf = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.fieldBuf = device.createBuffer({ size: 4 * DUST_FIELD_FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.tile = device.createTexture({
-      size: [DUST_TILE, DUST_TILE, DUST_TILE], dimension: '3d', format: 'rgba16float', mipLevelCount: 7,
+      size: [LUT_N, LUT_N, LUT_NA], dimension: '3d', format: 'rgba16float', mipLevelCount: 1,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     this.tileSampler = device.createSampler({
@@ -264,9 +265,8 @@ export class DustVolume {
     // field (contrast 0) is the right image until then.
     try {
       const worker = new Worker(new URL('./dust-tile-worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (e: MessageEvent<{ n: number; data: Uint16Array<ArrayBuffer> }[]>) => {
-        e.data.forEach(({ n, data }, level) => device.queue.writeTexture(
-          { texture: this.tile!, mipLevel: level }, data, { bytesPerRow: n * 8, rowsPerImage: n }, [n, n, n]));
+      worker.onmessage = (e: MessageEvent<Uint16Array<ArrayBuffer>>) => {
+        device.queue.writeTexture({ texture: this.tile! }, e.data, { bytesPerRow: LUT_N * 8, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
         this.tileReady = true;
         worker.terminate();
         // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
@@ -435,7 +435,7 @@ export class DustVolume {
     if (external) fp.strength *= 1.4;
     // The eddy backtrace supplies the angle and local strain. Apply
     // the fitted strain response once, leaving solid-body flow unsheared.
-    fp.shear = 2.5;
+    fp.shear = .646736577;
     if (gas) {
       const g = gas.tables.profiles;
       fp.regime += inverseWeight(g.masses.stars, g.r25) ?? 0;

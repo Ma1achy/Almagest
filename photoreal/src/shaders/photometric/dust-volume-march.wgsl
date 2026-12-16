@@ -168,25 +168,6 @@ struct DvCloudHits {
   n: u32,
 }
 
-// Difference of resolved log variances at two footprints. The
-// per-octave transfer falls toward zero as the mip reaches Nyquist.
-fn dv_log_variance(p: vec3f, fine: f32, coarse: f32) -> f32 {
-  let scale = u_dust_field.scale;
-  let frame = dust_frame(p);
-  var variance = 0.0;
-  var frequency = 1.0 / scale.x;
-  for (var k = 0u; k < 12u; k++) {
-    let band = DUST_BAND[k];
-    let rate = frequency * max(frame.w, scale.w * band.x);
-    if (fine * rate >= 0.5) { break; }
-    let sigma = band.z * u_dust_field.shape.x;
-    let gain = 1.0 - smoothstep(vec2f(0.0), vec2f(0.25), vec2f(fine, coarse) * rate);
-    variance += sigma * sigma * (gain.x * gain.x - gain.y * gain.y);
-    frequency *= scale.y * band.y;
-  }
-  return variance;
-}
-
 fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f32, fp_per_t: f32) -> DvCloudHits {
   var h: DvCloudHits;
   h.n = 0u;
@@ -213,11 +194,11 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
     let fine = max(fp, 0.02 * s_big);
     let beam = tan(radians(2.0)) * distance(c.xyz, clip.cav[0].xyz);
     let coarse = max(fine, min(2.0 * s_big, beam));
-    let ratio = clamp(dust_field(p, fine) / max(dust_field(p, coarse), 1e-3), 0.0, 8.0);
-    // A lognormal field of log-variance s² has median exp(-s²/2).
-    // The measured column is already a median. Use a half-amplitude
-    // log residual and remove the median bias of resolved octaves.
-    let detail = sqrt(ratio) * exp(0.25 * dv_log_variance(p, fine, coarse));
+    // Finer structure inside the measured envelope: the GAMER field
+    // filtered at the fine footprint over its expectation at the coarse
+    // one. Both are conditional means of one field, so the ratio averages
+    // to 1 over the coarse cell and the measured column is kept.
+    let detail = clamp(dust_field(p, fine) / max(dust_field(p, coarse), 1e-3), 0.0, 16.0);
     let col = c.w * d_len * exp(-0.5 * q) / sqrt(vv) * detail;
     // Insertion by depth.
     var j = h.n;

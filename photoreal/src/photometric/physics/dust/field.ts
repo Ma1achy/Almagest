@@ -6,6 +6,7 @@
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { f32ToF16Bits } from '../../types';
+import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerLut, gamerPhi, gamerSpectrum, gamerSum, type GamerParams } from './gamer';
 
 export const DUST_TILE = 64;
 export const CHANNEL_SIGMA = [0.36, 0.56, 0.76, 0.76] as const;
@@ -182,10 +183,15 @@ export function inverseWeight(stars: number, r25Kpc: number) {
   return h >= -1.040841 && h <= .108085 ? Math.max(0, .059197666 + .059866056 * h) : undefined;
 }
 
-export const DUST_FIELD_FLOATS = 12;
-export function dustFieldUniform(p: DustFieldParams) {
-  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength, p.core, p.regime, gamerMean(p.strength, GAMER_FLOOR), ...p.phase, GAMER_FLOOR);
+export const DUST_FIELD_FLOATS = 28;
+/** dust-field.wgsl DustFieldParams: scale, shape, phase, amp[3] (a_k / sigma_total), gamer (alpha, octave rms). */
+export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFAULTS) {
+  const { a, total } = gamerSpectrum(g.nu, p.ratio);
+  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, 0, 0, ...p.phase, 0,
+    ...a.map(v => v / total), g.alpha, GAMER_OCTAVE_RMS, 0, 0);
 }
+/** GAMER filter LUT for the shared floor, as rgba16float bits (dust-tile-worker uploads it). */
+export const gamerLutF16 = (g: GamerParams = GAMER_DEFAULTS) => Uint16Array.from(gamerLut(g.floor), f32ToF16Bits);
 
 // Shoemake uniform unit quaternion from independent PCG draws. Bake
 // these matrices into WGSL constants to keep hashing out of the march.
@@ -249,91 +255,10 @@ export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSa
   };
 }
 
-// GAMER inverse-sum noise (Groeneboom & Dahle 2014 eq. 3). Twin of
-// gamer_hash / gamer_noise / dust_field in dust-field.wgsl: keep in step.
-export const GAMER_FLOOR = 0.35;
-const GAMER_RMS = 0.2;
-const GAMER_G = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]] as const;
-function gamerHash(x: number, y: number, z: number) {
-  let a = (Math.imul(x >>> 0, 1664525) + 1013904223) >>> 0;
-  let b = (Math.imul(y >>> 0, 1664525) + 1013904223) >>> 0;
-  let c = (Math.imul(z >>> 0, 1664525) + 1013904223) >>> 0;
-  a = (a + Math.imul(b, c)) >>> 0; b = (b + Math.imul(c, a)) >>> 0; c = (c + Math.imul(a, b)) >>> 0;
-  a = (a ^ (a >>> 16)) >>> 0; b = (b ^ (b >>> 16)) >>> 0; c = (c ^ (c >>> 16)) >>> 0;
-  a = (a + Math.imul(b, c)) >>> 0; b = (b + Math.imul(c, a)) >>> 0; c = (c + Math.imul(a, b)) >>> 0;
-  return (a ^ b ^ c) >>> 0;
-}
-export function gamerNoise(px: number, py: number, pz: number) {
-  const ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
-  const fx = px - ix, fy = py - iy, fz = pz - iz;
-  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
-  const ux = fade(fx), uy = fade(fy), uz = fade(fz);
-  let n = 0;
-  for (let c = 0; c < 8; c++) {
-    const ox = c & 1, oy = (c >> 1) & 1, oz = (c >> 2) & 1;
-    const w = (ox ? ux : 1 - ux) * (oy ? uy : 1 - uy) * (oz ? uz : 1 - uz);
-    const g = GAMER_G[gamerHash(ix + ox, iy + oy, iz + oz) % 12]!;
-    n += w * (g[0] * (fx - ox) + g[1] * (fy - oy) + g[2] * (fz - oz));
-  }
-  return n;
-}
-const gamerTransform = (z: number, strength: number, floor: number) => Math.pow(floor + z, -4 * strength);
-const gamerMeans = new Map<string, number>();
-/** Mean of the clamped filament transform over the standardised octave sum (sampled once per strength). */
-export function gamerMean(strength: number, floor: number) {
-  const key = `${strength}|${floor}`;
-  const hit = gamerMeans.get(key);
-  if (hit !== undefined) return hit;
-  let raw = 0;
-  const N = 20000, K = 8;
-  const zs = new Float64Array(N);
-  for (let i = 0; i < N; i++) {
-    const x = 997 * draw(i, 50), y = 997 * draw(i, 51), z = 997 * draw(i, 52);
-    let sum = 0, power = 0, f = 1;
-    for (let k = 0; k < K; k++) {
-      const R = OCTAVE_ROTATIONS[k]!, a = 1 / f;
-      sum += a * gamerNoise(f * (R[0]! * x + R[1]! * y + R[2]! * z) + 17 * OCTAVE_OFFSETS[k]![0]!,
-                            f * (R[3]! * x + R[4]! * y + R[5]! * z) + 17 * OCTAVE_OFFSETS[k]![1]!,
-                            f * (R[6]! * x + R[7]! * y + R[8]! * z) + 17 * OCTAVE_OFFSETS[k]![2]!);
-      power += a * a; f *= 2;
-    }
-    zs[i] = Math.abs(sum) / Math.sqrt(power) / GAMER_RMS;
-  }
-  for (let i = 0; i < N; i++) raw += gamerTransform(zs[i]!, strength, floor);
-  const mean0 = raw / N;
-  let clamped = 0;
-  for (let i = 0; i < N; i++) clamped += Math.min(gamerTransform(zs[i]!, strength, floor) / mean0, 64);
-  const mean = mean0 * clamped / N;
-  gamerMeans.set(key, mean);
-  return mean;
-}
-
-/** CPU twin of dust_field (dust-field.wgsl). The tile argument is unused (kept for callers). */
-export function dustField(p: DustFieldParams, _tile: TileSampler, world: readonly [number, number, number], footprint: number, shear?: ShearFn) {
-  const { q, stretch } = dustFrame(p, world, shear);
-  if (footprint * stretch >= 0.5 * p.topPeriod || p.strength === 0) return 1;
-  const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;
-  let sum = 0, power = 0, frequency = 1, first = 1;
-  for (let k = 0; k < DUST_OCTAVES.length; k++) {
-    const oc = DUST_OCTAVES[k]!;
-    const width = footprint * Math.max(stretch, p.vertical * oc.vertical) * frequency / p.topPeriod;
-    const t = Math.min(1, Math.max(0, (width - 0.125) / 0.125));
-    const fade = 1 - t * t * (3 - 2 * t);
-    if (fade <= 0) break;
-    if (k === 0) first = fade;
-    const R = OCTAVE_ROTATIONS[k]!, o = OCTAVE_OFFSETS[k]!;
-    const px = x * frequency, py = y * frequency, pz = zq * oc.vertical * frequency;
-    const a = fade / frequency;
-    sum += a * gamerNoise(R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
-                          R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
-                          R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
-    power += a * a;
-    frequency *= p.ratio * oc.ratioScale;
-  }
-  if (power <= 0) return 1;
-  const z = Math.abs(sum) / Math.sqrt(power) / GAMER_RMS;
-  const g = gamerTransform(z, p.strength, GAMER_FLOOR) / Math.max(gamerMean(p.strength, GAMER_FLOOR), 1e-6);
-  return 1 + first * (Math.min(g, 64) - 1);
+/** CPU twin of dust_field (dust-field.wgsl): GAMER structure filtered to the footprint. The tile argument is unused. */
+export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS) {
+  if (p.strength === 0) return 1;
+  return gamerPhi(gamerSum(p, g, world, footprint, shear), g);
 }
 
 /** Defaults in kpc, converted to scene units. */

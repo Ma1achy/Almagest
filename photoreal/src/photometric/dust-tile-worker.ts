@@ -1,5 +1,5 @@
-// Bakes the dust_field tile (physics/dust/field.ts) off the main thread.
-import { dustTileF16 } from './physics/dust/field';
+// Builds the GAMER filter LUT (physics/dust/gamer.ts) off the main thread.
+import { gamerLutF16 } from './physics/dust/field';
 
-const levels = dustTileF16();
-(self as unknown as Worker).postMessage(levels, levels.map((l) => l.data.buffer));
+const data = gamerLutF16();
+(self as unknown as Worker).postMessage(data, [data.buffer]);
