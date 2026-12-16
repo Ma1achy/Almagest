@@ -588,9 +588,11 @@ export class RenderResources {
   );
   private readonly lodDispatches: LodDispatch[] = [];
 
-  /** True when >= 2 GPU command buffers are still executing in Metal/Dawn (prevents 3-drawable swapchain stalls!). */
+  /** Bound queued work before acquiring another drawable. */
   isGpuQueueSaturated(): boolean {
-    return this.inFlightGpuFrames >= 2;
+    // Coalesce print edits before the next exposure starts. Queuing a
+    // second film development behind a pending one delays newer edits.
+    return this.inFlightGpuFrames >= (this.film ? 1 : 2);
   }
 
   /** Wait until all submitted WebGPU command buffers have finished executing. */
@@ -2308,6 +2310,8 @@ export class RenderResources {
     }
   }
 
+  private filmSceneKey = '';
+
   private encodeSingleDisplayFrame(
     params: ProceduralGalaxyParams,
     camera: CameraState,
@@ -2433,6 +2437,20 @@ export class RenderResources {
       this.prefetch.post(req);
     }
 
+    // Development and print controls act on the already exposed scene.
+    // Offscreen work invalidates opticalFrame. Check geometry, model,
+    // optical settings and actual LOD uploads before reusing that scene.
+    const filmKey = film && !this.previewFormat && !reference && !collectDebug && !showCritCaustics
+      ? cameraViewKey(effCam) + JSON.stringify([params, {...obs,
+        filmDevelopmentMin: undefined, filmTemperatureC: undefined, filmAgeYears: undefined,
+        filmStorageC: undefined, filmFrameEdition: undefined, filmSpread: undefined,
+        filmDefects: undefined, filmLeak: undefined, filmLeakStyle: undefined,
+        filmGrainPerExposure: undefined,
+      }]) : '';
+    const reuseFilm = filmKey && this.opticalFrame && filmKey === this.filmSceneKey &&
+      !tasks.length && hierRes.weightsUnchanged && sfStats.weightsUnchanged && !sfStats.splatsChanged;
+    this.filmSceneKey = filmKey;
+
     this.writeObsAndLutBuffers(
       params,
       effCam,
@@ -2504,7 +2522,7 @@ export class RenderResources {
     let tsMask = 0;
     if (film) {
       ctx.runAutoExposure = false;
-      tsMask = filmSceneGraph.execute(enc,ctx);
+      if (!reuseFilm) tsMask = filmSceneGraph.execute(enc,ctx);
       const format = this.previewFormat ?? this.format;
       if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== format) {
         this.film?.destroy();
@@ -2713,15 +2731,22 @@ export class RenderResources {
       }
     }
 
-    // Only the session can attest that the view is clean. Match the exact
-    // previous submission too, since scripted renders can replace its buffers.
-    const idle = noiseOnly && noiseOnly === this.opticalFrame && !scan &&
+    // The session marks metering-only frames. Direct callers may also
+    // repeat a settled, frozen exposure under a different camera control
+    // mode. Reuse the optical image only for identical physical inputs.
+    const view = !points && !snapshot && !collectDebug && !showCritCaustics
+      ? cameraViewKey(camera) + JSON.stringify(obs) : '';
+    const prior = this.opticalFrame;
+    const repeat = prior && !prior.refiningDust && prior.modelRebuilds === this.modelRebuilds &&
+      !prior.hierarchy.spawnsThisFrame && !prior.starfield.budgetExhausted && !prior.starfield.fadingIn &&
+      obs.freezeDetectorNoise && view && view === this.opticalView;
+    const idle = prior && (noiseOnly === prior || repeat) && !scan &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     if (dustDelta) this.device.queue.writeBuffer(this.skyExtraBuf!, 33 * 4, Float32Array.of(dustDelta));
     const target = this.context.getCurrentTexture().createView();
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
-      ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
+      ? this.encodeDetectorFrame(prior, target, ringSlot >= 0)
       : this.encodeSingleDisplayFrame(
         params,
         camera,
@@ -2787,7 +2812,7 @@ export class RenderResources {
       gpuPasses: this.lastGpuPassTimings,
     };
     if (dustDelta) telemetry.refiningDust = true;
-    else if (!idle) this.opticalView = cameraViewKey(camera) + JSON.stringify(obs);
+    else if (!idle) this.opticalView = view;
     this.opticalFrame = telemetry;
     return telemetry;
   }
