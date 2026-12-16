@@ -2407,7 +2407,18 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "roman_wfi",
     "label": "Roman WFI",
     "group": "Infrared",
-    "instrument": "roman_wfi"
+    "instrument": "roman_wfi",
+    "pixelResponse": {
+      "um": [
+        1
+      ],
+      "side": [
+        0.02
+      ],
+      "corner": [
+        0.002
+      ]
+    }
   },
   "euclid_vis": {
     "apertureShape": "circular",
@@ -3218,7 +3229,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
       0.82,
       0.8
     ],
-    "gainEPerAdu": 1,
+    "gainEPerAdu": 1.923,
     "fullWellElectrons": 1000000000,
     "readNoiseElectrons": 6.1,
     "darkCurrentEPerSec": 0.02,
@@ -3229,7 +3240,18 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "euclid_nisp_p",
     "label": "Euclid NISP",
     "group": "Infrared",
-    "instrument": "euclid_nisp_p"
+    "instrument": "euclid_nisp_p",
+    "pixelResponse": {
+      "um": [
+        1
+      ],
+      "side": [
+        0.006575
+      ],
+      "corner": [
+        0.0006
+      ]
+    }
   },
   "spitzer_irac": {
     "apertureShape": "circular",

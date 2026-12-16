@@ -47,3 +47,10 @@ Vane directions use pupil coordinates, with positive angles counterclockwise fro
 * [WISE IV.4.a Table 3](https://irsa.ipac.caltech.edu/data/WISE/docs/release/All-Sky/expsup/sec4_4a.html) supplies the W1 reference gain and fitted noise (3.09 DN × 3.20). [IV.4.g](https://irsa.ipac.caltech.edu/data/WISE/docs/release/All-Sky/expsup/sec4_4g.html) supplies the main diagonal directions and secondary W3 axes.
 * [PACS §3](https://herschel.esac.esa.int/Docs/PACS/pdf/pacs_om.pdf) describes the tripod. [SPIRE handbook §2 and Table 2.1](https://herschel.esac.esa.int/Docs/SPIRE/spire_handbook.pdf) gives a 3.29 m illuminated diameter and the photometer beam widths. Spitzer and Herschel use symmetric tripods. The 1% widths here and for WISE (0.5% secondary) are illustrative, without calibrated spike photometry or clocking.
 * [Gaia mission §3.3.1](https://arxiv.org/abs/1609.04153) gives the unobscured 1.45 × 0.50 m aperture. Show a single field, with along-scan sampling on both axes.
+
+### Wavefront and charge sharing
+
+The Fourier integrator rescales the illustrative phase mixture to the quoted pupil RMS after removing piston in the variance calculation. The specific Zernike coefficients still require OPD data.
+
+* [Mosby et al.](https://arxiv.org/abs/2005.00505) describe roughly 2% coupling per side and 0.2% per diagonal in H4RGs. Use a symmetric WFI approximation. The 100 ke⁻ well is the [Troxel et al. Appendix B](https://arxiv.org/abs/2209.06829) simple-model limit, versus about 110 ke⁻ in acceptance tests.
+* [NISP detector characterisation Table A.1](https://www.aanda.org/articles/aa/pdf/2026/03/aa55777-25.pdf) gives a median 0.52 ADU/e⁻ across 16 detector medians. Take its reciprocal for gain. [NISP IPC Fig. 1](https://arxiv.org/abs/2209.01831) gives a representative 2.87% central loss. Symmetrise with approximately 0.06% per corner read from the maps, distributing the remainder to the four sides. These native-grid kernels omit spatial, nonlinear and temporal effects.

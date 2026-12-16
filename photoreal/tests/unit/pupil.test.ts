@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { evaluatePupilSample } from '../../src/photometric/camera-optics';
+import { evaluatePupilSample, pupilPhaseScale } from '../../src/photometric/camera-optics';
 import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/photometric/generated/config';
 
 it('projects six one-sided WFI struts and resolves the wide F146 response', () => {
@@ -51,4 +51,19 @@ it('keeps the scanning aperture rectangular and projects the Spitzer baffle', ()
 it('charges six reads for the 2MASS atlas and five for the KiDS r sequence', () => {
   expect(cameras.twomass_camera).toMatchObject({ stackCount: 6, exposureTimeSec: 1.3 });
   expect(cameras.vst_omegacam).toMatchObject({ stackCount: 5, exposureTimeSec: 360 });
+});
+
+it('realises the specified piston-removed RMS on an independent pupil grid', () => {
+  for (const cam of [cameras.jwst_nircam, cameras.roman_wfi, cameras.hst_wfc3_ir]) {
+    const n = 301, step = cam.apertureDiameterM * 1.1 / n;
+    let area = 0, first = 0, second = 0;
+    for (let i = -150; i <= 150; i++) for (let j = -150; j <= 150; j++) {
+      const { amp, opdUm } = evaluatePupilSample(cam, i * step, j * step, step);
+      area += amp ** 2;
+      first += amp ** 2 * opdUm;
+      second += amp ** 2 * opdUm ** 2;
+    }
+    const nm = 1000 * pupilPhaseScale(cam) * Math.sqrt(second / area - (first / area) ** 2);
+    expect(Math.abs(nm / cam.wavefrontRmsNm - 1)).toBeLessThan(.01);
+  }
 });

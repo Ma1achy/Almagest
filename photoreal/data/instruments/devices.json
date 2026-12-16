@@ -625,6 +625,7 @@
       "instrument": "roman_wfi",
       "base": "roman_wfi",
       "settings": {
+        "pixelResponse": {"um": [1], "side": [0.02], "corner": [0.002]},
         "detectorType": "h4rg_10"
       }
     },
@@ -833,6 +834,8 @@
       "group": "Infrared",
       "base": "euclid_vis",
       "settings": {
+        "gainEPerAdu": 1.923,
+        "pixelResponse": {"um": [1], "side": [0.006575], "corner": [0.0006]},
         "detectorType": "h2rg",
         "readNoiseElectrons": 6.1
       }

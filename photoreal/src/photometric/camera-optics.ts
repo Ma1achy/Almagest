@@ -537,6 +537,29 @@ export function realTransfer(re: Float64Array, n: number): Float32Array<ArrayBuf
   return otf;
 }
 
+/** Convert the nominal mode mixture to the specified piston-removed RMS.
+ * Zernikes are not orthogonal over an obscured or segmented pupil. Sample
+ * the actual transmission on a wavelength-independent quadrature grid.
+ */
+export function pupilPhaseScale(cam: PhysicalCameraConfig): number {
+  if (cam.wavefrontRmsNm <= .1) return 1;
+  const n = 128;
+  const step = 1.1 * cam.apertureDiameterM / n;
+  let weight = 0, sum = 0, second = 0;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const { amp, opdUm } = evaluatePupilSample(cam,
+        (x + .5 - n / 2) * step, (y + .5 - n / 2) * step, step);
+      const w = amp * amp;
+      weight += w;
+      sum += w * opdUm;
+      second += w * opdUm ** 2;
+    }
+  }
+  const variance = second / weight - (sum / weight) ** 2;
+  return variance > 0 ? cam.wavefrontRmsNm * .001 / Math.sqrt(variance) : 1;
+}
+
 export interface MonochromaticFourierPsfResult {
   gridSize: number;
   angularStepArcsec: number;
@@ -575,7 +598,7 @@ export function computeMonochromaticFourierPsf(
   const im = new Float64Array(n2);
   const half = gridSize >> 1;
   let areaGridM2 = 0.0;
-  const twoPiOverLamUm = (2.0 * Math.PI) / Math.max(wavelengthUm, 0.08);
+  const phasePerUm = (2.0 * Math.PI * pupilPhaseScale(cam)) / Math.max(wavelengthUm, 0.08);
 
   for (let y = 0; y < gridSize; y++) {
     const uyM = (y - half) * duM;
@@ -598,7 +621,7 @@ export function computeMonochromaticFourierPsf(
           );
           if (s.amp <= 0) continue;
           areaGridM2 += s.amp * s.amp * pitch * pitch;
-          const phase = twoPiOverLamUm * s.opdUm;
+          const phase = phasePerUm * s.opdUm;
           const amplitude = (sign * s.amp) / (pupilSamples * pupilSamples);
           re[index]! += amplitude * Math.cos(phase);
           im[index]! += amplitude * Math.sin(phase);
