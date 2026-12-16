@@ -8,7 +8,7 @@ import { gasShader } from '../../src/photometric/physics/gas/shader';
 it.each([
   ['splat-ext-volume', 'ab4d5203e3a79bf67a129790b7b27a8ef07b9c70ac7dff3d82e5bfd166362e82'],
   ['precompute-splat-lighting', 'c1710d83cd1850e104b3613b460c18abbca46498fe9e2076495a8f9d63d9d1f2'],
-  ['tile-radiative-raster', '5841344b5b65e630558600328200eaec441afd415700519cc5de2414b27629ef'],
+  ['tile-radiative-raster', '968130e4b25c7094e8a72d1973d9bfcd4a0aa1b9c578ee5913a2cb3629867fca'],
 ])('preserves the disabled %s module byte for byte', (name, digest) => {
   const raw = readFileSync('src/shaders/photometric/' + name + '.wgsl', 'utf8');
   expect(createHash('sha256').update(gasShader(raw, false)).digest('hex')).toBe(digest);

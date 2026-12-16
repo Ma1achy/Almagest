@@ -532,7 +532,7 @@ fn scene_galactic_cirrus(
 // inverted at that rank: a star crossing the limit appears at the limit and
 // nothing changes as it crosses a pixel edge. Every star is drawn as its
 // Nyquist reconstruction (star_psf_axis). Light beyond the drawn count
-// stays smooth; expected drawn plus smooth light equals the resolved light.
+// stays smooth. Each footprint is charged for the actual sampled ranks.
 
 fn star_load(q: vec2i) -> StarPixel { return star_unpack(textureLoad(star_image, q, 0)); }
 
@@ -620,45 +620,127 @@ fn star_drawn(s: StarPixel) -> f32 {
 const STAR_FADE = .6;
 fn star_fade(x: f32) -> f32 { return 1. - smoothstep(STAR_FADE, 1., x); }
 
-fn population_stars(p: vec2f, w: u32, h: u32) -> vec3f {
-  let size = vec2i(i32(w), i32(h));
-  let own = star_load(vec2i(p));
-  let reach = STAR_PSF_REACH + .5;
-  let sigma = star_psf_sigma();
-  // Bound the candidate ranks (per steradian) from this pixel and its neighbours.
-  var bound = 0.0;
-  let offsets = array<vec2i, 5>(vec2i(0), vec2i(-3, 0), vec2i(3, 0), vec2i(0, -3), vec2i(0, 3));
-  for (var i = 0; i < 5; i++) {
-    let q = clamp(vec2i(p) + offsets[i], vec2i(0), size - 1);
-    bound = max(bound, star_drawn(star_load(q)) / star_omega(vec2f(q) + .5));
-  }
-  // The interpolated field can exceed the corner samples by a little.
-  bound *= 1.25;
-  var sky = vec3f(0);
-  // Light not drawn stays smooth at this pixel: stars ranked past the drawn
-  // count, and the faded share of those fading in below it.
-  if (own.rgb.y > 0.) {
-    let all = star_model_light(own, own.n[STAR_EDGES - 1u]);
-    let top = star_drawn(own);
-    var drawn = star_model_light(own, STAR_FADE * top);
-    var previous = drawn;
-    for (var i = 1; i <= 4; i++) {
-      let next = star_model_light(own, mix(STAR_FADE, 1., f32(i) / 4.) * top);
-      drawn += (next - previous) * star_fade(mix(STAR_FADE, 1., (f32(i) - .5) / 4.));
-      previous = next;
+// Each source pixel apportions its available light among the stars in
+// a 4 x 4 tent. This is the support of the luminosity estimate only.
+// The image of each star is always its own pixel-integrated PSF.
+fn star_claim(d: vec2f) -> f32 {
+  let w = max(vec2f(0.), .5 - abs(d) * .25);
+  return w.x * w.y;
+}
+
+fn star_payment(available: vec3f, requested: vec3f) -> vec3f {
+  return min(vec3f(1.), available / max(requested, vec3f(1e-30)));
+}
+
+fn star_remainder(available: vec3f, requested: vec3f) -> vec3f {
+  return max(available - requested, vec3f(0.));
+}
+
+// Per band either the entire request is met and light remains, or
+// there is a shortfall and no remainder. Encode these mutually exclusive
+// cases in one float. Zero light and zero demand use a unit multiplier.
+fn star_balance(available: vec3f, requested: vec3f) -> vec3f {
+  return select(-star_payment(available, requested), star_remainder(available, requested), available > requested);
+}
+
+fn star_factor(balance: vec3f) -> vec3f {
+  return select(-balance, vec3f(1.), balance > vec3f(0.));
+}
+
+@group(0) @binding(22) var payments_out: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(23) var payments: texture_2d<u32>;
+@group(0) @binding(24) var catalogue_image: texture_2d<u32>;
+
+// At an image edge the source still pays exactly the flux deposited.
+fn star_axis(p: f32, c: f32, length_px: f32, sigma: f32) -> f32 {
+  if (abs(p - c) > STAR_PSF_REACH) { return 0.; }
+  let w = star_psf_axis(p - c, sigma);
+  if (min(c, length_px - c) >= STAR_PSF_REACH) { return w; }
+  let lo = max(.5, ceil(c - STAR_PSF_REACH - .5) + .5);
+  let hi = min(length_px - .5, floor(c + STAR_PSF_REACH - .5) + .5);
+  let k = .70710678 / sigma;
+  let norm = star_erf((hi - c + .5) * k) - star_erf((lo - c - .5) * k);
+  return (star_erf((p - c + .5) * k) - star_erf((p - c - .5) * k)) / max(norm, 1e-6);
+}
+
+fn star_funding(c: vec2f, size: vec2i, factors: texture_2d<u32>) -> vec3f {
+  let base = vec2i(floor(c - .5)) - 1;
+  var amount = vec3f(0);
+  for (var y = 0; y < 4; y++) {
+    for (var x = 0; x < 4; x++) {
+      let q = base + vec2i(x, y);
+      if (all(q >= vec2i(0)) && all(q < size)) {
+        amount += star_claim(vec2f(q) + .5 - c) * star_factor(bitcast<vec3f>(textureLoad(factors, q, 0).xyz));
+      }
     }
-    sky += own.rgb * max(0., 1. - drawn / max(all, 1e-30));
   }
-  if (bound <= 0.) { return sky; }
+  return amount;
+}
+
+// Reconstruct the remaining continuum on the detector grid. An
+// unsampled remainder would outline the discrete tent debits as dark
+// rings. Reflect edge taps to keep each input weight sum equal to one.
+fn star_continuum(p: vec2i, size: vec2i, factors: texture_2d<u32>) -> vec3f {
+  var residual = vec3f(0);
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let q = clamp(p + vec2i(x, y), vec2i(0), size - 1);
+      let w = select(.25, .5, x == 0) * select(.25, .5, y == 0);
+      residual += w * max(vec3f(0.), bitcast<vec3f>(textureLoad(factors, q, 0).xyz));
+    }
+  }
+  return residual;
+}
+
+// Identical enumeration for both passes. The first sums claims, the
+// second gathers the funded fraction and deposits it through the PSF.
+fn population_stars(p: vec2f, size: vec2i, billing: bool, factors: texture_2d<u32>) -> vec3f {
+  let reach = select(STAR_PSF_REACH, 2., billing);
+  let sigma = star_psf_sigma();
+  // The angular distance to a corner is bounded by the diagonal in
+  // pixels divided by focal length. Use the cap at the smallest solid
+  // angle in that square, so adjacent pixels cannot clip a star's wings.
+  let diagonal = 1.414214 * reach;
+  var sky = vec3f(0);
+  var requested = vec3f(0);
+  if (star_hdr(STAR_HDR_CATALOGUE) > -50.) {
+    for (var y = -i32(reach); y <= i32(reach); y++) {
+      for (var x = -i32(reach); x <= i32(reach); x++) {
+        let q = vec2i(p) + vec2i(x,y);
+        if (any(q < vec2i(0)) || any(q >= size)) { continue; }
+        let src = textureLoad(catalogue_image, q, 0);
+        if (all(src.xyz == vec3u(0))) { continue; }
+        let c = vec2f(q) + unpack2x16float(src.w);
+        let flux = bitcast<vec3f>(src.xyz);
+        let d = p - c;
+        if (billing) { requested += flux * star_claim(d); }
+        if (!billing && all(abs(d) <= vec2f(reach))) {
+          let weight = star_axis(p.x, c.x, f32(size.x), sigma) * star_axis(p.y, c.y, f32(size.y), sigma);
+          sky += flux * star_funding(c, size, factors) * weight;
+        }
+      }
+    }
+  }
+  // Bound the rank with every bilinear neighbour of a possible centre.
+  var highest = -100.;
+  let extent = i32(reach) + 1;
+  for (var y = -extent; y <= extent; y++) {
+    for (var x = -extent; x <= extent; x++) {
+      let q = clamp(vec2i(p) + vec2i(x,y), vec2i(0), size - 1);
+      highest = max(highest, unpack2x16float(textureLoad(star_image, q, 0).y).y);
+    }
+  }
+
+  let bound = min(exp2(highest), star_hdr(2u)) * 1.00001 / star_omega(obs.screen_cfg.xy * .5 + abs(p - obs.screen_cfg.xy * .5) + reach);
   let dir = pixel_to_world_dir(p);
-  let angle = reach * sqrt(obs.flux_cfg.x) / 206264.806;
+  let angle = diagonal / obs.reserved0.y;
   let salt = obs.counts_pad.y ^ 0x5bd1e995u;
   var start = 0.0;
   var radius = 1.0;
   for (var k = 0u; k < 22u && start < bound; k++) {
     let density = radius * radius;
     let pos = dir * radius;
-    let ext = .52 * abs(dir) + vec3f(.02 + angle * radius);
+    let ext = .5 * abs(dir) + vec3f(.001 + angle * (radius + .5));
     let lo = vec3i(floor(pos - ext));
     let hi = vec3i(floor(pos + ext));
     for (var z = lo.z; z <= hi.z; z++) {
@@ -674,7 +756,7 @@ fn population_stars(p: vec2f, w: u32, h: u32) -> vec3f {
           let c = world_dir_to_pixel(q / r);
           if (c.z <= 0.) { continue; }
           let d = p - c.xy;
-          if (abs(d.x) > STAR_PSF_REACH || abs(d.y) > STAR_PSF_REACH) { continue; }
+          if (any(abs(d) > vec2f(reach)) || any(c.xy < vec2f(0)) || any(c.xy >= vec2f(size))) { continue; }
           let s = star_sample(c.xy, size);
           let n = rank * star_omega(c.xy);
           let top = star_drawn(s);
@@ -684,13 +766,29 @@ fn population_stars(p: vec2f, w: u32, h: u32) -> vec3f {
           let tilt = (u32_to_u01(a.y) - .5) * .6;
           // Unit-mean tilt: E[exp(t)] = sinh(.3)/.3 for t uniform in +-.3.
           let colour = vec3f(s.rgb.x * exp(tilt) / 1.0150756, s.rgb.y, s.rgb.z * exp(-tilt) / 1.0150756) / s.rgb.y;
-          let weight = star_psf_axis(d.x, sigma) * star_psf_axis(d.y, sigma) * star_fade(n / top);
-          sky += colour * (exp(0.92103404 * (22.5 - m)) * scale * weight);
+          let flux = colour * (exp(0.92103404 * (22.5 - m)) * scale * star_fade(n / top));
+          if (billing) { requested += flux * star_claim(d); }
+          if (!billing) {
+            let weight = star_axis(p.x, c.x, f32(size.x), sigma) * star_axis(p.y, c.y, f32(size.y), sigma);
+            sky += flux * star_funding(c.xy, size, factors) * weight;
+          }
         }
       }
     }
     start += density;
     radius *= 2.0;
   }
-  return sky;
+  if (billing) { return requested; }
+  return sky + star_continuum(vec2i(p), size, factors);
+}
+
+@compute @workgroup_size(8, 8)
+fn budget_stars(@builtin(global_invocation_id) id: vec3u) {
+  let q = vec2i(id.xy);
+  let size = vec2i(obs.screen_cfg.xy);
+  if (any(q >= size) || star_hdr(0u) < .5 || obs.counts_pad.z == 0u || obs.counts_pad.w != 0u) { return; }
+  let available = star_load(q).rgb;
+  let claim = population_stars(vec2f(q) + .5, size, true, star_image);
+  let paid = star_balance(available, claim);
+  textureStore(payments_out, q, bitcast<vec4u>(vec4f(paid, 0.)));
 }

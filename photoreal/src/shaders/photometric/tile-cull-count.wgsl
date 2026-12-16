@@ -181,7 +181,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
   let tau_v0_unw = select(0.0, max(u_vec.z, 0.0), is_dust_ext && enable_dust);
   let tau_v0 = tau_v0_unw * w_lod;
-  let micro_detail = max(u_vec.w, 0.0);
+  // Catalogue stars carry -(1 + colour depth) in their unused detail
+  // lane. Pass the ownership bit through the sign of the linear PSF scale.
+  let measured_star = archetype == ARCHETYPE_POINT_STAR && u_vec.w <= -1.;
+  let micro_detail = select(max(u_vec.w, 0.0), -1. - u_vec.w, measured_star);
 
   var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit);
   if (debug_mode == 3u) {
@@ -281,7 +284,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
     let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u);
     proj_prims[idx] = TileProjectedPrim(
-      vec4<f32>(cx_px_s, cy_px_s, inv_sqrt2_sig_s, ext_s * ext_s),
+      vec4<f32>(cx_px_s, cy_px_s, select(inv_sqrt2_sig_s, -inv_sqrt2_sig_s, measured_star), ext_s * ext_s),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
       vec4<f32>(0.0),

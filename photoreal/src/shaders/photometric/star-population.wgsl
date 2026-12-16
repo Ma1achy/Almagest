@@ -97,14 +97,26 @@ fn star_light_brighter(m: f32) -> f32 {
   return star_lf(m, 1u);
 }
 
+// Triangular hand-off over half a magnitude. The catalogue selection
+// can reach beyond the frame limit, but overlaps the same population.
+fn star_reserved(c: f32, owned_mag: f32) -> f32 {
+  let q = .25 * (star_light_brighter(c - .25) + 2. * star_light_brighter(c) + star_light_brighter(c + .25));
+  return max(q, star_light_brighter(owned_mag));
+}
+
 fn star_log(x: f32) -> f32 { return log2(max(x, 1e-30)); }
 
 fn star_pack(n: array<f32, 4>, cut: f32, drawn: f32, rgb: vec3f) -> vec4u {
-  let colour = clamp((vec2f(star_log(rgb.x), star_log(rgb.z)) - star_log(rgb.y)) * 32. + 128., vec2f(0), vec2f(255));
+  // Round down, so decoding never borrows from the continuum. If
+  // the colour is outside the representable range, reduce G first.
+  let g = min(star_log(rgb.y), min(star_log(rgb.x), star_log(rgb.z)) + 4.);
+  let bits = pack2x16float(vec2f(g, 0.));
+  let lower = select(bits, select(bits - 1u, bits + 1u, g < 0.), unpack2x16float(bits).x > g);
+  let colour = clamp((vec2f(star_log(rgb.x), star_log(rgb.z)) - unpack2x16float(lower).x) * 32. + 128., vec2f(0), vec2f(255));
   return vec4u(pack2x16float(vec2f(star_log(n[0]), star_log(n[1]))),
                pack2x16float(vec2f(star_log(n[2]), star_log(n[3]))),
                pack2x16float(vec2f(cut, drawn)),
-               pack2x16float(vec2f(star_log(rgb.y), 0.)) | (u32(round(colour.x)) << 16u) | (u32(round(colour.y)) << 24u));
+               lower | (u32(colour.x) << 16u) | (u32(colour.y) << 24u));
 }
 
 fn star_unpack(t: vec4u) -> StarPixel {

@@ -98,7 +98,11 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let grain=mix(neutral,residual,sn2/(sn2+400.));
       signal=(expected+grain*sn2/(sn2+400.))*sn2/(sn2+9.);
     }
-    if (u_cam_opt.exposure.w > 1.5 && u_cam_opt.opt0.w == 2.) {
+    if (u_cam_opt.opt0.w == 2.) {
+      // Holding an Ideal exposure in Manual must retain the same
+      // per-pixel photon statistics and colour pooling. The sky toe
+      // and survey calibration belong only to the automatic stretch.
+      let automatic = u_cam_opt.exposure.w > 1.5;
       // Smooth black point in units of combined sky shot noise. Keep
       // signed calibrated data, source colours and bright knots intact.
       let pupil = u_cam_opt.exposure.x/N;
@@ -117,7 +121,7 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
               * (u_cam_opt.opt0.y/sqrt(obs.flux_cfg.x));
       // Gradual toe, with no threshold crossing at a pixel boundary.
       let knee2 = 20.*20.;
-      let trust = sn*sn/(sn*sn+knee2);
+      let trust = select(1., sn*sn/(sn*sn+knee2), automatic);
       // The old double weighting erased sky shot noise at zero signal.
       // Set the preview black point in sky sigma (mean of the round-four
       // XDF masked offsets / blurred RMS). Use one achromatic display
@@ -126,7 +130,7 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let skyGain = .38*min(1.,sqrt(obs.flux_cfg.x)/.19);
       let residual = i_total-expected;
       let sky = skyGain*(residual-.28*rms);
-      signal = expected*trust + mix(sky,residual,trust*trust);
+      if (automatic) { signal = expected*trust + mix(sky,residual,trust*trust); }
       {
         // In Navigate, Auto can meter almost empty sky at maximum ISO.
         // Diffraction-aperture significance above is not the S/N of a

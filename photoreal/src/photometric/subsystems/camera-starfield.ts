@@ -894,11 +894,12 @@ export function generateBaseStars(
       writer.count++;
     }
   }
-  // Real stars of the Sun's neighbourhood, at their parallax distances.
+  // Negative detail tags a measured source for the shared light budget.
+  // Offset by one so an unreddened star survives half-float packing.
   catalogue.forEach((star, i) => {
     writer.emit({
       x: star.x, y: star.y, z: star.z, sx: .0005, sy: .0005, sz: .0005, qx: 0, qy: 0, qz: 0, qw: 1,
-      lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: 0, microDetail: star.depth, dustOrNeb: 0,
+      lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: 0, microDetail: -1 - star.depth, dustOrNeb: 0,
       clsId: +(star.age < 7.5), component: SplatComponent.DISC, archetype: SplatArchetype.POINT_STAR,
       provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD, seedId: 400000 + i,
     });
@@ -948,9 +949,12 @@ function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
 
 // Foreground counts and dust sampling do not affect stellar kinematics,
 // birth anchors or the LF. Mergers split budgets, so retain all inputs.
-export function starInputs(p: ProceduralGalaxyParams) {
+// The worker uses this as a placement hint. The renderer still checks
+// the generated luminosity and the ordered anchors before accepting a hit.
+export function starInputs(p: ProceduralGalaxyParams, gasColumn = false) {
   return JSON.stringify(isDynamicalMergerEnabled(p) ? p : {
     ...p, nFgStars: 0, nDustEmit: 0, enableFractalDust: undefined,
+    dust: gasColumn ? undefined : p.dust,
   });
 }
 
@@ -976,6 +980,10 @@ export class CameraStarfieldRefiner {
   private baseStarCount = 0;
 
   private readonly cellCache = new Map<number, CachedCellEntry>();
+  // A gas column owns all non-stellar cell products. Retain only the
+  // admitted star records across a dust edit, never an admission decision.
+  private readonly stellarCells = new Map<number, CachedCellEntry>();
+  private stellarKey?: string;
   private refineTick = 0;
   private readonly cellDeferredKeys = new Set<number>();
   private readonly cellBornTick = new Map<number, number>();
@@ -999,6 +1007,8 @@ export class CameraStarfieldRefiner {
     if (modelKey === this.modelKey && this.ctx) return;
     this.modelKey = modelKey;
     this.ctx = ctx;
+    this.stellarCells.clear();
+    this.stellarKey = undefined;
     this.cellCache.clear();
     this.cellDeferredKeys.clear();
     this.cellBornTick.clear();
@@ -1218,9 +1228,17 @@ export class CameraStarfieldRefiner {
     resolvedStarLum1e6LsunR: number,
     prepared?: Float32Array<ArrayBuffer>,
   ): { baseStars: Float32Array<ArrayBuffer>; baseCount: number } {
-    if (modelKey === this.modelKey && this.ctx) {
+    const p = ctx.params;
+    const merger = isDynamicalMergerEnabled(p);
+    // The elliptical dust lane also controls the young-star fraction.
+    const independent = !merger && !!ctx.gas && ctx.useDustColumn && ctx.wEllip <= .02;
+    const key = JSON.stringify([resolvedStarLum1e6LsunR, starInputs(p, independent),
+      independent, ctx.anchors]);
+    if (modelKey === this.modelKey && this.ctx === ctx && key === this.stellarKey) {
       return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
     }
+    if (!independent || key !== this.stellarKey) this.stellarCells.clear();
+    this.stellarKey = key;
     this.modelKey = modelKey;
     this.ctx = ctx;
     this.cellCache.clear();
@@ -1231,7 +1249,6 @@ export class CameraStarfieldRefiner {
     this.lastMemoStats = null;
     this.resetAnchorSpatialGrid(ctx.anchors);
 
-    const p = ctx.params;
     if (
       p.enableCameraStars === false ||
       p.scaffoldOnly ||
@@ -1245,8 +1262,6 @@ export class CameraStarfieldRefiner {
       return { baseStars: this.baseStarsBuf, baseCount: 0 };
     }
 
-    const merger = isDynamicalMergerEnabled(p);
-    const key = JSON.stringify([resolvedStarLum1e6LsunR, starInputs(p)]);
     const cached = this.stars.get(key) ?? prepared;
     if (prepared && prepared === cached) this.stars.put(key, prepared, prepared.buffer.byteLength);
     if (cached) {
@@ -1319,6 +1334,12 @@ export class CameraStarfieldRefiner {
     if (peakDens.totalDens < 0.012 && peakDens.dustDens < 0.020 && nAnchors === 0) {
       this.insertCache(key53, EMPTY_CELL_F32);
       return { block: EMPTY_CELL_F32, hit: false };
+    }
+
+    const retained = this.stellarCells.get(key53);
+    if (retained) {
+      this.insertCache(key53, retained.block, retained.sourceAnchors);
+      return { ...retained, hit: true };
     }
 
     const cellHash = hashCellKey(level, ix, iy, iz);
@@ -1773,7 +1794,15 @@ export class CameraStarfieldRefiner {
         this.cellBornTick.delete(oldest.value);
       }
     }
-    this.cellCache.set(key53, { block, sourceAnchors });
+    const entry = { block, sourceAnchors };
+    this.cellCache.set(key53, entry);
+    if (this.stellarKey && this.ctx?.gas && this.ctx.useDustColumn && block.length) {
+      this.stellarCells.delete(key53);
+      this.stellarCells.set(key53, entry);
+      if (this.stellarCells.size > this.maxCachedCells) {
+        this.stellarCells.delete(this.stellarCells.keys().next().value!);
+      }
+    }
   }
 
   getDebugOctreeBoxes(): readonly OctreeCellDebugBox[] {

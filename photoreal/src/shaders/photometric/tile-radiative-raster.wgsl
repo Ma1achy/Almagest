@@ -30,6 +30,7 @@
 @group(0) @binding(17) var continuum: texture_storage_2d<rgba32uint, write>;
 @group(0) @binding(20) var<uniform> star_header: array<vec4f, 24>;
 @group(0) @binding(21) var star_image: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(22) var catalogue_image: texture_storage_2d<rgba32uint, write>;
 // #import ./star-population.wgsl
 
 // Evaluate the integrated star, never the brightness of a single tap.
@@ -106,8 +107,8 @@ fn star_erfinv(x: f32) -> f32 {
 // carry the extinction in front of them. Light of stars brighter than the
 // cut goes to the resolved account and its luminosity to distance-modulus
 // bins; stars the solar-neighbourhood catalogue owns at a node's world
-// position (`star_owned_mag`) leave the population, their light held by the
-// catalogue's own stars; the rest is returned as diffuse light. `sun_ray`
+// position (`star_owned_mag`) leave the count curve. Both sets of stars
+// share one luminosity budget. `sun_ray`
 // marks rays passing near enough to the Sun for any star to be owned.
 fn split_resolved(light: vec3f, t: f32, sigma: f32, near: f32, pc: f32, trans: vec3f, cut: f32,
                   eye: vec3f, dir: vec3f, sun_ray: bool,
@@ -133,22 +134,14 @@ fn split_resolved(light: vec3f, t: f32, sigma: f32, near: f32, pc: f32, trans: v
   // The brightest diffuse star at the nearest node is below the cut.
   let faint = 5. * log(max(nearest, 1e-3) / 10.) / log(10.) + extinction + STAR_LF_TOP > cut + .25;
   if (faint && !sun_ray) { return light; }
-  var resolved = 0.0;
   var removed = 0.0;
   for (var i = 0; i < 3; i++) {
     let node = t + nodes[i] * sigma;
     let w = weights[i];
     let d = max(max(node, near) * pc, 1e-3);
     let modulus = 5. * log(d / 10.) / log(10.);
-    // Resolved share with a soft hand-off: a triangular weight over the
-    // 0.5 mag band centred on the cut, so the split moves smoothly with the
-    // exposure and the camera and the two parts always sum to the input.
-    let c = cut - modulus - extinction;
-    let q = .25 * (star_light_brighter(c - .25) + 2. * star_light_brighter(c) + star_light_brighter(c + .25));
     let own_mag = select(-99., star_owned_mag(eye + dir * (d / star_hdr(1u))), sun_ray);
-    let own = star_light_brighter(own_mag);
-    resolved += w * max(q - own, 0.);
-    removed += w * max(q, own);
+    removed += w * star_reserved(cut - modulus - extinction, own_mag);
     // Light in units of one M = 0 star, before extinction.
     let lum = w * light.y * 1e-9 * (d / 10.) * (d / 10.);
     *owned += lum * star_brighter(own_mag);
@@ -158,7 +151,9 @@ fn split_resolved(light: vec3f, t: f32, sigma: f32, near: f32, pc: f32, trans: v
     (*bins)[k] += lum * (1. - f);
     (*bins)[k + 1u] += lum * f;
   }
-  *stars += trans * light * resolved;
+  // Catalogue ownership excludes procedural candidates. Its luminosity
+  // stays in the same budget until the measured sources actually draw it.
+  *stars += trans * light * removed;
   return light * (1. - removed);
 }
 
@@ -451,6 +446,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let star_cut = star_cut_mag(star_detector(vec3f(0)));
   var star_bins: array<f32, STAR_BINS>;
   var star_rgb = vec3f(0);
+  var measured = vec3f(0);
+  var centroid = vec2f(0);
   var star_owned = 0.0;
   let star_eye = camera_eye_world_3d(obs);
   // Rays passing within 700 pc of the Sun, the farthest any population star
@@ -576,6 +573,16 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let mu_s = sh_u00[k];
             let dx_s = xp - mu_s.x;
             let dy_s = yp - mu_s.y;
+            if (mu_s.z < 0. && star_on) {
+              // Record each catalogue centre exactly once, after foreground
+              // attenuation. Subpixel blends share their flux centroid.
+              if (all(vec2u(floor(max(mu_s.xy, vec2f(0.)))) == vec2u(px, py)) && all(mu_s.xy >= vec2f(0.))) {
+                let flux = trans_rgb * sh_flux_qmax[k].xyz;
+                centroid += fract(mu_s.xy) * dot(flux, vec3f(1.));
+                measured += flux;
+              }
+              continue;
+            }
             let r2_px = dx_s * dx_s + dy_s * dy_s;
             let fq_s = sh_flux_qmax[k];
             if (r2_px <= fq_s.w) {
@@ -587,7 +594,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let sigma_s = star_psf_sigma();
                 env_s = star_psf_axis(dx_s, sigma_s) * star_psf_axis(dy_s, sigma_s);
               } else if (present_mode != 1u) {
-                let k_sig = mu_s.z;
+                let k_sig = abs(mu_s.z);
                 let px_frac_x = 0.5 * (erf_approx_f32((dx_s + 0.5) * k_sig) - erf_approx_f32((dx_s - 0.5) * k_sig));
                 let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
                 env_s = max(px_frac_x * px_frac_y, 0.0);
@@ -1163,6 +1170,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       // its confusion limit, its stars blend into texture. Cumulative counts
       // at the edges, faintest last (the cut), less the stars the catalogue
       // owns, which are all brighter than the cut.
+      if (star_hdr(STAR_HDR_CATALOGUE) > -50.) {
+        let sub = centroid / max(dot(measured, vec3f(1.)), 1e-30);
+        textureStore(catalogue_image, vec2u(px, py), vec4u(bitcast<vec3u>(measured), pack2x16float(sub)));
+      }
       let drawn = star_cut;
       var counts: array<f32, 4>;
       for (var j = 0u; j < STAR_EDGES; j++) {
@@ -1173,7 +1184,11 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         }
         counts[j] = max(n - star_owned, 0.);
       }
-      textureStore(star_image, vec2u(px, py), star_pack(counts, star_cut, drawn, star_rgb));
+      // Only transfer what the sky pass will decode. Keep quantisation
+      // remainders in the continuum, including out-of-gamut channels.
+      let star_texel = star_pack(counts, star_cut, drawn, star_rgb);
+      accum_rgb += star_rgb - star_unpack(star_texel).rgb;
+      textureStore(star_image, vec2u(px, py), star_texel);
     }
     if (split_stars) {
       textureStore(continuum, vec2u(px,py), bitcast<vec4u>(vec4f(unresolved_rgb,0)));

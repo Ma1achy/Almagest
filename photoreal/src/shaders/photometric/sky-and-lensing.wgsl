@@ -42,7 +42,7 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     i_fg += stellar_continuum(vec2i(input.pos.xy));
   }
   if (obs.counts_pad.z >= 1u && obs.counts_pad.w == 0u && star_hdr(0u) > .5) {
-    i_fg += population_stars(input.pos.xy, w_u, h_u);
+    i_fg += population_stars(input.pos.xy, vec2i(i32(w_u), i32(h_u)), false, payments);
   }
   let tau_v = em.w;
   let t_fg = clamp(tr.xyz, vec3<f32>(0.0), vec3<f32>(1.0));

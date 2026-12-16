@@ -1,14 +1,14 @@
 /**
  * Resolved stars of the diffuse stellar population.
  *
- * The diffuse splats carry the light of every star the catalogue does not.
+ * Diffuse splats supply the sampled population and Hipparcos.
  * Seen from inside the galaxy most of that light is in stars an instrument
  * resolves: the split depends on each star's distance, the dust in front of
  * it and the instrument's limiting flux, never on proximity alone. The raster
  * splits each stellar chord at its own depth and extinction (tile-radiative-
  * raster.wgsl, `split_resolved`); the sky pass draws the resolved part as
  * point stars from a world-keyed rank grid (sky-layers.wgsl,
- * `population_stars`). Total light is conserved in expectation per pixel.
+ * `population_stars`). Each pixel funds its share of the actual sampled stars.
  *
  * Luminosity function: the solar-neighbourhood number density per unit
  * absolute G magnitude, a smooth fit through Wielen, Jahreiss & Krueger
@@ -100,9 +100,9 @@ export interface StarFieldCatalogue { sun: readonly [number, number, number]; li
 export function starFieldHeader(enabled: boolean, pcPerUnit: number, psfSigmaPx = STAR_NYQUIST_SIGMA,
   catalogue?: StarFieldCatalogue) {
   const h = new Float32Array(STAR_FIELD_HEADER);
-  h[0] = enabled ? 1 : 0;
+  h[0] = enabled || catalogue ? 1 : 0;
   h[1] = pcPerUnit;
-  h[2] = STAR_PIXEL_CAP;
+  h[2] = enabled ? STAR_PIXEL_CAP : 0;
   h.set(catalogue ? [...catalogue.sun, catalogue.limitV, catalogue.a0, catalogue.heightKpc] : [0, 0, 0, -99, 0, 0], 84);
   h[90] = psfSigmaPx;
   h[3] = LF_M0;

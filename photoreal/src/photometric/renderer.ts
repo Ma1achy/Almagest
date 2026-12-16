@@ -496,6 +496,10 @@ export class RenderResources {
   /** Resolved stars of the diffuse population, per pixel (star-population.wgsl). */
   private starFieldBuf: GPUBuffer | null = null;
   private starFieldKey = '';
+  private catalogueImage?: GPUTexture;
+  private starPayments?: GPUTexture;
+  private budgetPipe!: GPUComputePipeline;
+  private budgetBg!: GPUBindGroup;
   private starImage?: GPUTexture;
   private fgEmissionBuf: GPUBuffer | null = null;
   private fgTransBuf: GPUBuffer | null = null;
@@ -703,6 +707,8 @@ export class RenderResources {
     this.previewFilm?.destroy();
     this.stellarContinuum?.destroy();
     this.starImage?.destroy();
+    this.catalogueImage?.destroy();
+    this.starPayments?.destroy();
     this.starFieldBuf?.destroy();
     this.prefetch?.stop();
     this.builder?.terminate();
@@ -958,6 +964,9 @@ export class RenderResources {
       compute: { module: device.createShaderModule({code: resolveShaderImports(fieldTiles)}), entryPoint: 'field_tiles' },
     }));
     this.skyShaderMod = skyMod;
+    this.budgetPipe = device.createComputePipeline({
+      layout: 'auto', compute: {module: skyMod, entryPoint: 'budget_stars'},
+    });
     this.createDisplayPipeline(device);
     this.skyLinearPipe = this.lease!.scope('Pipeline skyLinearPipe', () => device.createRenderPipeline({
       layout: 'auto',
@@ -1133,6 +1142,16 @@ export class RenderResources {
         // the float bits on devices without float32-filterable.
         this.stellarContinuum?.destroy();
         this.stellarContinuum = this.device.createTexture({
+          size: [width, height], format: 'rgba32uint',
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+        });
+        this.catalogueImage?.destroy();
+        this.catalogueImage = this.device.createTexture({
+          size: [width, height], format: 'rgba32uint',
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+        });
+        this.starPayments?.destroy();
+        this.starPayments = this.device.createTexture({
           size: [width, height], format: 'rgba32uint',
           usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
         });
@@ -1336,6 +1355,7 @@ export class RenderResources {
       { binding: 17, resource: continuum },
       { binding: 20, resource: { buffer: this.starFieldBuf! } },
       { binding: 21, resource: this.starImage!.createView() },
+      { binding: 22, resource: this.catalogueImage!.createView() },
       ...sortEntries,
       { binding: 1, resource: { buffer: this.projPrimsBuf! } },
       { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
@@ -1433,6 +1453,13 @@ export class RenderResources {
         {binding: 5, resource: {buffer: this.telescope!.result}},
       ],
     });
+    skyEntries.push({binding: 24, resource: this.catalogueImage!.createView()});
+    this.budgetBg = dev.createBindGroup({
+      layout: this.budgetPipe.getBindGroupLayout(0),
+      entries: [...skyEntries.filter(({binding}) => [0,20,21,24].includes(binding)),
+        {binding: 22, resource: this.starPayments!.createView()}],
+    });
+    skyEntries.push({binding: 23, resource: this.starPayments!.createView()});
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
       entries: [...skyEntries.filter(({ binding }) => binding !== 14), { binding: 19, resource: continuum }],
@@ -1505,10 +1532,11 @@ export class RenderResources {
     const scale = galaxyScale(params);
     const starsOn = params.enablePopulationStars !== false;
     const starPsf = starPsfSigma(this.telescope?.coreSigmaPx ?? 0);
-    const starKey = `${scale}:${starsOn}:${starPsf}:${!!params.solarNeighbourhood}`;
+    const catalogueOn = !!params.solarNeighbourhood && params.enableCameraStars !== false;
+    const starKey = `${scale}:${starsOn}:${starPsf}:${catalogueOn}`;
     if (this.starFieldBuf && this.starFieldKey !== starKey) {
       this.device.queue.writeBuffer(this.starFieldBuf, 0, starFieldHeader(starsOn, scale * 1000, starPsf,
-        params.solarNeighbourhood ? { sun: SUN_POSITION, limitV: CATALOGUE_V, a0: EXTINCTION_A0, heightKpc: EXTINCTION_H } : undefined));
+        catalogueOn ? { sun: SUN_POSITION, limitV: CATALOGUE_V, a0: EXTINCTION_A0, heightKpc: EXTINCTION_H } : undefined));
       this.starFieldKey = starKey;
     }
     // Distant source colours depend only on the passbands. Local
@@ -1939,8 +1967,9 @@ export class RenderResources {
     this.editReady = ready;
     this.pendingSince = performance.now();
     try {
-      const prior = this.currentData?.structureCtx.params;
-      const reuseStars = !!prior && starInputs(prior) === starInputs(params);
+      const prior = this.currentData?.structureCtx;
+      const gasColumn = !!prior?.gas && prior.useDustColumn && prior.wEllip <= .02;
+      const reuseStars = !!prior && starInputs(prior.params, gasColumn) === starInputs(params, gasColumn);
       this.builder.postMessage({key, params, reuseStars});
     } catch {
       this.stopBuilder();
@@ -2169,6 +2198,8 @@ export class RenderResources {
     b.skyDisplayBg = this.skyDisplayBg!;
     b.fieldTilePipe = this.fieldTilePipe;
     b.fieldTileBg = this.fieldTileBg;
+    b.budgetPipe = this.budgetPipe;
+    b.budgetBg = this.budgetBg;
     b.skyLinearPipe = this.skyLinearPipe!;
     b.skyLinearBg = this.skyLinearBg!;
     b.fgEmissionBuf = this.fgEmissionBuf!;

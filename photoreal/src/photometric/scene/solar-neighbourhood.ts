@@ -11,9 +11,9 @@
  *    (tools/stars/hipparcos.py);
  *  - the explicit procedural stars (camera-starfield.ts) skip every star the
  *    rule assigns to the catalogue;
- *  - the diffuse population removes the same stars from its luminosity
- *    function at each depth of each chord (star-population.wgsl,
- *    `star_owned_mag`, in tile-radiative-raster.wgsl `split_resolved`).
+ *  - the diffuse population removes those candidates from the counts at
+ *    each depth. The sky pass draws Hipparcos and the remaining sampled
+ *    stars from the same light, leaving unused flux in the continuum.
  *
  * Hipparcos is complete to V ~ 7.3 (ESA 1997, ESA SP-1200, vol. 1, sec.
  * 1.2), so a V < 6.5 selection is complete even for stars whose true
