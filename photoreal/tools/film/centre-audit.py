@@ -380,7 +380,7 @@ def stages():
                       "codes", encode(z)[125, [133, 140, 150, 165]].tolist(), flush=True)
 
 
-def discs():
+def discs(wing_mass=king, share=.05):
     # Fast on-axis calibration proxy. Exact circular overlap of a radial
     # mass with a uniform disc. Approximate the lens core on a 12 µm grid
     # and sample a single noiseless radial section. Use halo.py on the
@@ -399,9 +399,9 @@ def discs():
     sigma = np.sqrt((.437*4*np.array([.64, .55, .46]))**2 + (cfg[6, :3]/16)**2
                     + (cfg[7, 3]*(1.8/4)**3)**2 + (187.39/cfg[7, :3])**2) / 12
     k = np.einsum("cb,bspcr->scr", weights(ref), raw[:, :, :2])
-    glare = king.copy()
-    glare[0] -= .95
-    radial = .95*k + glare
+    glare = wing_mass.copy()
+    glare[0] -= 1-share
+    radial = (1-share)*k + glare
     u = (area @ radial.reshape(9, 1501).T).reshape(10, 120, 3, 3).transpose(2, 0, 1, 3)
     p = np.hypot(*np.mgrid[-7:7, -126:126]+.5)
     prof = np.empty_like(u)
@@ -423,11 +423,20 @@ def discs():
     Y = np.median(a @ [.2126, .7152, .0722], 0)
     gr = np.nanmedian(np.where(a[:, :, 0] > .0001, a[:, :, 1]/a[:, :, 0], np.nan), 0)[[3, 5, 7]]
     score = np.mean(abs(Y-wanted)) + .15*np.nanmean(abs(gr-[.61, .41, .37]))
-    print(data["fit"], score, gr, Y)
+    print(data["fit"], score, gr, Y, "falloff", Y[7]/Y[9])
 
 
 if sys.argv[-1] == "discs":
     discs()
+elif sys.argv[-1] == "glare":
+    x = np.arange(-1, 3002, 2).clip(0)
+    for share in [.05, .07, .10, .15]:
+        for inner in [100, 400, 700, 1000, 1500]:
+            mass = np.diff(np.log((1+(x/inner)**2)/(1+(x/2500)**2)))
+            mass *= share/mass.sum()
+            mass[0] += 1-share
+            print(share, inner, end=" ")
+            discs(mass, share)
 elif sys.argv[-1] == "colours":
     colours()
 elif sys.argv[-1] == "stages":

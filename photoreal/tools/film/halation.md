@@ -173,6 +173,17 @@ Blue is weakly constrained. The chosen triple is an effective fit
 to these brackets and weights, with substantial exposure uncertainty.
 Fresh-layer absorption is unpublished.
 
+Use the same f/4 input with the final argument `glare` to check
+sensitivity to the lens wing alone. The 20 cases use a 2.5 mm outer
+scale, inner scales 0.1–1.5 mm and glare shares 5–15%. At 5%, increasing
+the inner scale from 0.1 to 1 mm reduces the proxy's 0.4/0.8 ratio
+from 9.16 to 6.65 but lowers ΔY at 50 µm from .355 to .243. The
+shallowest ratio (4.50 at 15%, 1 mm) still leaves only .266 there.
+At 15%, 0.1 mm the proxy loss improves to .1184 but G/R overshoots
+at all three radii (.78/.75/.58). There is no lens measurement here
+to justify tripling the diffuse fraction. Keep the 5% estimate with
+0.1 and 1.8 mm scales and report the remaining bias separately.
+
 Run `node_modules/.bin/vite-node tools/film/generate-halation.ts` from photoreal
 after changing a support, sensitivity curve, or coating. Optional arguments
 are stock IDs. The checked-in tables keep path tracing off the interactive
