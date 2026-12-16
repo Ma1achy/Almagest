@@ -824,13 +824,12 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     expect(draine2003AsymmetryG(0.45, 0.65)).toBeGreaterThan(draine2003AsymmetryG(2.0, 0.65));
 
     const volComp = new VolumetricLightingCompiler();
-    volComp.setModelAnchors('v5_vol', spiralGen.structureCtx);
     const lut = compileBandLut(makeTestObs());
     const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, cam, makeTestObs(), lut.lut);
     expect(volU.length).toBe(256); // 1024 B
     expect(volU[232]).toBe(spiralGen.structureCtx.winding);
-    expect(volU[11]!).toBeGreaterThanOrEqual(8); // >= 8 active 3D lights (bulge + OB/H II anchors)
-    expect(volU[44]! + volU[45]! + volU[46]!).toBeGreaterThan(0); // positive calibrated nMgy/ref-px irradiance
+    expect(volU[11]).toBe(16);
+    expect(volU.slice(40,232).every(v => v === 0)).toBe(true);
   });
 
   it('requires actual young anchors for nuclear scattering even in a knot-rich bar', () => {
@@ -840,13 +839,9 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     const obs = makeTestObs();
     const lut = compileBandLut(obs).lut;
     const camera = defaultCamera(512, 512);
-    compiler.setModelAnchors('empty', ctx);
-    // Only the central bulge and both bar ends are present.
+    // No synthetic bar or nuclear lights in the CPU uniform.
     const lights = compiler.compile(p, ctx, camera, obs, lut);
-    expect(lights[11]).toBe(3);
-    for (const offset of [48, 56]) {
-      expect(Math.hypot(lights[offset]!, lights[offset + 1]!)).toBeCloseTo(barTipRadius(ctx));
-    }
+    expect(lights.slice(40,232).every(v => v === 0)).toBe(true);
   });
 
   it('ignores legacy preview grain strengths', () => {

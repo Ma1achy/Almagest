@@ -14,9 +14,7 @@
 // source area (cull pass; the march multiplies by the area per pixel),
 // integrated to the same total, plus the
 // starlight it scatters: kappa k(lambda) albedo HG(cos) irradiance e^-tau
-// for the bulge and the brightest local source, shadowed through the
-// shared extinction volume (as precompute-splat-lighting does per packet).
-// Dust and ionised gas packets both deposit here; neither is a chord.
+// integrated over the emission grid, shadowed through the extinction volume.
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> clip: DustClip;
@@ -31,6 +29,53 @@
 @group(0) @binding(10) var s_ext3d: sampler;
 // Per level: largest single-packet emissivity (f32 bits; positive floats order as u32).
 @group(0) @binding(11) var<storage, read_write> peak: array<atomic<u32>, 32>;
+
+@group(0) @binding(12) var<storage, read_write> radiation: array<VolumetricLightSource, 16>;
+@group(0) @binding(13) var sources: texture_3d<f32>;
+
+// One luminosity centroid and second central moment per region of the
+// outermost stellar grid. It contains all finer deposits and the analytic
+// fields, each exactly once. Narrower central bins resolve the inner disc.
+// The cells integrate over z, retaining the luminosity-weighted height.
+var<workgroup> moments: array<vec4f, 256>;
+@compute @workgroup_size(256)
+fn illuminate(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
+  let l = DV_LEVELS - 1u;
+  let grid = dv_grid(l, true);
+  let cell = dv_cell(l, true);
+  let volume = cell.x * cell.y * cell.z;
+  let edges = array<u32,5>(0,60,64,68,128);
+  let x = group.x % 4u;
+  let y = group.x / 4u;
+  let origin = vec3u(edges[x],edges[y],0);
+  let w = edges[x+1u]-edges[x];
+  let area = w*(edges[y+1u]-edges[y]);
+  var rgb = vec3f(0);
+  var m = vec4f(0);
+  for (var i = lane; i < area*DV_NZ; i += 256u) {
+    let g = origin + vec3u(i%w, (i%area)/w, i/area);
+    let j = textureLoad(sources, vec3i(g)+vec3i(0,0,i32(DV_NZ)), 0).yzw;
+    let p = grid.xyz + (vec3f(g)+.5)*cell;
+    rgb += j;
+    m += vec4f(p,dot(p,p))*dot(j,vec3f(1));
+  }
+  sums[lane] = rgb;
+  moments[lane] = m;
+  for (var stride = 128u; stride > 0u; stride >>= 1u) {
+    workgroupBarrier();
+    if (lane < stride) {
+      sums[lane] += sums[lane+stride];
+      moments[lane] += moments[lane+stride];
+    }
+  }
+  if (lane == 0u) {
+    let mean = moments[0]/max(dot(sums[0],vec3f(1)),1e-20);
+    let variance = max(mean.w-dot(mean.xyz,mean.xyz),dot(cell,cell)/12.);
+    let max_j = max(12.*bitcast<f32>(atomicLoad(&peak[7])),bitcast<f32>(atomicLoad(&peak[l]))/volume);
+    let flux = sums[0]*(volume*max_j/(12.566371*DV_EMIT_STORE));
+    radiation[group.x] = VolumetricLightSource(vec4f(mean.xyz,variance),vec4f(flux,0));
+  }
+}
 
 fn shadow_tau(p: vec3<f32>, light: vec3<f32>, r_soft2: f32, skip: f32) -> f32 {
   let to_l = light - p;
@@ -83,7 +128,7 @@ fn scatter_one(acc: ptr<function, Scatter>, h: vec3<f32>, irr: vec3<f32>, tau: f
 // source area, before the phase function.
 fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32, km: vec3<f32>) -> Scatter {
   var acc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
-  let n = min(u32(round(u_vol.hg_g_cnt.w)), MAX_VOL_LIGHTS);
+  let n = min(u32(round(u_vol.hg_g_cnt.w)), 16u);
   let debug_mode = select(0u, obs.counts_pad.w, obs.counts_pad.z == 1u);
   let strength = select(0.0, u_vol.cfg0.x, debug_mode == 0u || debug_mode == 6u);
   if (strength <= 1e-3 || n == 0u || max(u_vol.albedo_g.x, max(u_vol.albedo_g.y, u_vol.albedo_g.z)) <= 1e-3) {
@@ -92,39 +137,16 @@ fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32, km: vec3<f32>) -> S
   let k = obs.k_ext_flags.xyz;
   let skip = max(s_min * 1.65, u_vol.casc_z_cfg.w * 0.85);
   let cloud2 = s_mean * s_mean;
-  let l0 = u_vol.lights[0];
-  let r0 = sqrt(max(l0.pos_rad.w, 1e-4));
-  let p0 = l0.pos_rad.xyz + vec3<f32>(0.0, 0.0, clamp(pos.z * 3.5, -1.0, 1.0) * r0 * 0.85);
-  let to0 = p0 - pos;
-  let d20 = dot(to0, to0);
-  let h0 = to0 * inverseSqrt(max(d20, 1e-6));
-  let irr0 = l0.flux_cone.xyz * (eval_agn_bicone_factor(-h0, u_vol.agn_cone, l0.flux_cone.w) * strength / (d20 + l0.pos_rad.w + cloud2));
-  if (max(irr0.x, max(irr0.y, irr0.z)) > 1e-6) {
-    scatter_one(&acc, h0, irr0, shadow_tau(pos, p0, l0.pos_rad.w, skip), k, km);
-  }
-  var best = 0u;
-  var best_e = 0.0;
-  for (var i = 1u; i < n; i++) {
-    let li = u_vol.lights[i];
+  for (var i = 0u; i < n; i++) {
+    let li = radiation[i];
     let d = li.pos_rad.xyz - pos;
-    let e = (li.flux_cone.x + li.flux_cone.y + li.flux_cone.z) / max(dot(d, d) + li.pos_rad.w, 1e-4);
-    if (e > best_e) { best_e = e; best = i; }
-  }
-  if (best > 0u) {
-    let l1 = u_vol.lights[best];
-    let to1 = l1.pos_rad.xyz - pos;
-    let d21 = dot(to1, to1);
-    let irr1 = l1.flux_cone.xyz * (strength / (d21 + l1.pos_rad.w + cloud2));
-    if (max(irr1.x, max(irr1.y, irr1.z)) > 1e-6) {
-      scatter_one(&acc, to1 * inverseSqrt(max(d21, 1e-6)), irr1, shadow_tau(pos, l1.pos_rad.xyz, l1.pos_rad.w, skip), k, km);
+    let d2 = dot(d,d);
+    let irr = li.flux_cone.xyz * (strength / (d2 + li.pos_rad.w + cloud2));
+    if (any(irr > vec3f(0))) {
+      scatter_one(&acc, d * inverseSqrt(max(d2,1e-6)), irr,
+        shadow_tau(pos, li.pos_rad.xyz, li.pos_rad.w, skip), k, km);
     }
   }
-  // Light fluxes carry the source area per pixel (volumetric-lighting.ts);
-  // the volume is deposited per unit source area.
-  let inv_area = 1.0 / max(obs.flux_cfg.y, 1e-30);
-  acc.j *= inv_area;
-  acc.f *= inv_area;
-  acc.s *= inv_area;
   return acc;
 }
 
@@ -225,7 +247,7 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   let pop_u = sp.meta_word;
   let arch = meta_archetype(pop_u);
   if (arch == ARCHETYPE_POINT_STAR || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
-  let stars = arch == ARCHETYPE_DIFFUSE_STELLAR || arch == ARCHETYPE_STAR_CLUSTER || arch == ARCHETYPE_AGN_OUTFLOW;
+  let stars = arch != ARCHETYPE_FRACTAL_DUST;
   if (stars != (level.z != 0u) || (stars && population(sp) < 6u)) { return false; }
   let prov_filter = i32(obs.k_ext_flags.w);
   if (prov_filter >= 0 && i32(meta_provenance(pop_u)) != prov_filter) { return false; }

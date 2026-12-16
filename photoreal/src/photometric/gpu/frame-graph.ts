@@ -405,7 +405,7 @@ const godRaysOn = (ctx: FrameContext): boolean => ctx.enableGodRays && ctx.build
 /** Pass 5c: half-resolution 3D crepuscular ray march. */
 export const godRayMarchPass: FramePass = {
   name: 'god-ray-march',
-  reads: ['obs', 'volUniform', 'ext3d', 'turb3d'],
+  reads: ['obs', 'volUniform', 'ext3d', 'turb3d', 'dustVolume'],
   writes: ['godRayHalfA'],
   timestampSlots: [14],
   enabled: godRaysOn,

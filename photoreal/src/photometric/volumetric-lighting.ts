@@ -1,4 +1,3 @@
-import { renderGrid } from './scene/units';
 /**
  * Stage S0 v5 Real-Time 3D Volumetric Dust/Gas Radiative Scattering & Crepuscular God-Ray Compiler.
  *
@@ -10,9 +9,7 @@ import { renderGrid } from './scene/units';
  *     wind-blown EUV cavity vs `Ha / [N II] / [S II]` & 3.3/7.7 um PAH outer ionization front).
  *  3. Dual-Cascade 96x96x64 3D Extinction Volume bounds (Cascade 0: macro galaxy; Cascade 1:
  *     zoom-adaptive camera-local parsec-scale Bok globules & elephant-trunk pillars).
- *  4. Zero-allocation Top-24 3D Luminous Source List (`VolumetricLightSource[24]`) combining
- *     the Galactic Bulge + collimated AGN Bicone, Companion Merger Core, Bar Ansae,
- *     and importance-ranked OB Super-Star Clusters & Giant H II Rosettes.
+ *  4. Light is reduced on the GPU after resolving the emissivity grid.
  */
 
 import {
@@ -23,15 +20,9 @@ import {
 } from '../rosse-core/camera';
 import { evaluateMergerCores, isDynamicalMergerEnabled } from './sim/merger-sim';
 import {
-  BAND_LUT_HEADER_VEC4S,
-  BAND_LUT_N_AGE,
-  BAND_LUT_N_STAR,
   resolveBandWavelengthsUm,
 } from './spectra';
 import {
-  barTipAngle,
-  barTipRadius,
-  type ClusterNebulaAnchor,
   type GalaxyStructureContext,
 } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams } from './types';
@@ -70,115 +61,14 @@ export function draine2003AsymmetryG(lambdaUm: number, userGV = 0.65): number {
   return Math.min(Math.max(gVal, -0.55), 0.92);
 }
 
-function findLutInterval(lut: Float32Array, val: number, offset: number, count: number): [number, number, number] {
-  const kFirst = lut[offset] ?? 0;
-  const kLast = lut[offset + count - 1] ?? 1;
-  const x = Math.min(Math.max(val, kFirst), kLast);
-  let hi = 1;
-  for (let i = 1; i < count - 1; i++) {
-    if ((lut[offset + i] ?? 0) <= x) hi = i + 1;
-  }
-  const lo = hi - 1;
-  const kLo = lut[offset + lo] ?? 0;
-  const kHi = lut[offset + hi] ?? 1;
-  const frac = Math.min(Math.max((x - kLo) / Math.max(kHi - kLo, 1e-8), 0), 1);
-  return [lo, hi, frac];
-}
-
-function evalStarBandLutCpu(
-  lut: Float32Array,
-  lum1e6Lsun: number,
-  log10AgeYr: number,
-  log10ZSolar: number,
-  fNeb: number,
-  outRgb: [number, number, number],
-): void {
-  if (lum1e6Lsun <= 1e-9) {
-    outRgb[0] = 0;
-    outRgb[1] = 0;
-    outRgb[2] = 0;
-    return;
-  }
-  const [ia0, ia1, fa] = findLutInterval(lut, log10AgeYr, 5, 22);
-  const [iz0, iz1, fz] = findLutInterval(lut, log10ZSolar, 0, 5);
-  const offSc = BAND_LUT_HEADER_VEC4S * 4;
-  const offSn = (BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR) * 4;
-
-  const s00 = (iz0 * BAND_LUT_N_AGE + ia0) * 4;
-  const s01 = (iz0 * BAND_LUT_N_AGE + ia1) * 4;
-  const s10 = (iz1 * BAND_LUT_N_AGE + ia0) * 4;
-  const s11 = (iz1 * BAND_LUT_N_AGE + ia1) * 4;
-
-  const w00 = (1 - fz) * (1 - fa);
-  const w01 = (1 - fz) * fa;
-  const w10 = fz * (1 - fa);
-  const w11 = fz * fa;
-  const fn = Math.min(Math.max(fNeb, 0), 1);
-
-  for (let c = 0; c < 3; c++) {
-    const sc =
-      w00 * (lut[offSc + s00 + c] ?? 0) +
-      w01 * (lut[offSc + s01 + c] ?? 0) +
-      w10 * (lut[offSc + s10 + c] ?? 0) +
-      w11 * (lut[offSc + s11 + c] ?? 0);
-    const sn =
-      w00 * (lut[offSn + s00 + c] ?? 0) +
-      w01 * (lut[offSn + s01 + c] ?? 0) +
-      w10 * (lut[offSn + s10 + c] ?? 0) +
-      w11 * (lut[offSn + s11 + c] ?? 0);
-    outRgb[c] = lum1e6Lsun * (sc + fn * sn);
-  }
-}
-
-interface CandidateLight {
-  x: number;
-  y: number;
-  z: number;
-  rSoft: number;
-  lum1e6: number;
-  logAge: number;
-  logZ: number;
-  fNeb: number;
-  coneWeight: number;
-  score: number;
-}
-
 export class VolumetricLightingCompiler {
   private readonly uniformBuf = new Float32Array(new ArrayBuffer(VOLUMETRIC_UNIFORM_FLOATS * 4));
-  private readonly candidates: CandidateLight[] = Array.from({ length: 96 }, () => ({
-    x: 0,
-    y: 0,
-    z: 0,
-    rSoft: 0.08,
-    lum1e6: 0,
-    logAge: 6.5,
-    logZ: 0.0,
-    fNeb: 0.0,
-    coneWeight: 0.0,
-    score: 0,
-  }));
-  private readonly selectedOrder = new Int32Array(96);
-  private readonly scratchRgbA: [number, number, number] = [0, 0, 0];
-  private readonly scratchRgbB: [number, number, number] = [0, 0, 0];
-
-  private cachedAnchorsModelKey = '';
-  private topObHiiAnchors: ClusterNebulaAnchor[] = [];
-
-  setModelAnchors(modelKey: string, ctx: GalaxyStructureContext): void {
-    if (modelKey === this.cachedAnchorsModelKey) return;
-    this.cachedAnchorsModelKey = modelKey;
-    // Keep top 48 highest-luminosity OB Super-Star Clusters (kind == 1) & Giant H II Rosettes (kind == 2)
-    const relevant = ctx.anchors.filter((a) => a.kind === 1 || a.kind === 2);
-    relevant.sort((a, b) => b.lum1e6Lsun - a.lum1e6Lsun);
-    this.topObHiiAnchors = relevant.slice(0, 48);
-  }
-
   compile(
     params: ProceduralGalaxyParams,
     ctx: GalaxyStructureContext,
     camera: CameraState,
     obs: ObsState,
-    lut: Float32Array,
+    _lut: Float32Array,
   ): Float32Array<ArrayBuffer> {
     const u = this.uniformBuf;
     u.fill(0);
@@ -269,160 +159,6 @@ export class VolumetricLightingCompiler {
     const coneAxZ = Math.cos(tiltRad);
     const coneHalfRad = ((Math.min(Math.max(params.agnConeDeg ?? 32, 10), 75) * Math.PI) / 180);
 
-    // 5. Gather & importance-rank Top-24 3D Luminous Sources
-    let nCand = 0;
-    const pushCand = (
-      x: number,
-      y: number,
-      z: number,
-      rSoft: number,
-      lum1e6: number,
-      logAge: number,
-      logZ: number,
-      fNeb: number,
-      coneWeight: number,
-      priorityMult = 1.0,
-    ): void => {
-      if (nCand >= this.candidates.length || lum1e6 <= 1e-4) return;
-      const c = this.candidates[nCand++]!;
-      c.x = x;
-      c.y = y;
-      c.z = z;
-      c.rSoft = Math.max(rSoft, 0.008);
-      c.lum1e6 = lum1e6;
-      c.logAge = logAge;
-      c.logZ = logZ;
-      c.fNeb = fNeb;
-      c.coneWeight = coneWeight;
-      const dx = x - c1x;
-      const dy = y - c1y;
-      const dz = z - c1z;
-      c.score = (lum1e6 * priorityMult) / (dx * dx + dy * dy + dz * dz + 0.08);
-    };
-
-    const lumTot = Math.max(params.intrinsicLum1e6LsunR, 100);
-    const bulgeFrac = Math.min(Math.max(0.14 + 0.72 * params.bulge, 0.12), 0.92);
-    const rEffBulge = Math.max(params.bulgeSize, 0.12);
-
-    if (dynMerger) {
-      const m1 = dynMerger.gals[0].mass;
-      const m2 = dynMerger.gals[1].mass;
-      const f1 = m1 / Math.max(m1 + m2, 1e-5);
-      const f2 = 1.0 - f1;
-      pushCand(
-        dynMerger.core0[0],
-        dynMerger.core0[1],
-        dynMerger.core0[2],
-        0.34 * rEffBulge,
-        lumTot * f1 * 0.48,
-        9.85,
-        0.1,
-        0.05,
-        agnStr * 0.72,
-        1e6,
-      );
-      pushCand(
-        dynMerger.core1[0],
-        dynMerger.core1[1],
-        dynMerger.core1[2],
-        0.34 * rEffBulge * Math.sqrt(Math.max(f2 / Math.max(f1, 0.1), 0.25)),
-        lumTot * f2 * 0.48,
-        9.82,
-        0.05,
-        0.05,
-        0.0,
-        5e5,
-      );
-      // No authored overlap "firestorm": the shock-driven starburst is emitted by each progenitor's
-      // own young populations, whose anchors (`topObHiiAnchors`, world-placed) become lights below.
-    } else {
-      // Slot 0: Primary Galactic Bulge / Nucleus (+ AGN if active)
-      const agnLum = lumTot * 0.36 * agnStr;
-      const coreLum = lumTot * bulgeFrac * 0.56 + agnLum;
-      const coreSoft = Math.max(0.36 * rEffBulge * (1.0 - 0.55 * agnStr), 0.032);
-      pushCand(
-        0,
-        0,
-        0,
-        coreSoft,
-        coreLum,
-        agnStr > 0.25 ? 9.85 - 2.6 * agnStr : 9.88,
-        0.12,
-        agnStr * 0.65,
-        Math.min(agnStr * 0.85 + Math.max(params.knots - 0.55, 0) * 0.35, 0.92),
-        1e6,
-      );
-
-      // Optional interacting companion (mergerSep > 0)
-      if ((params.mergerSep ?? 0) > 0.08) {
-        const sep = params.mergerSep ?? 1.2;
-        const mAng = ((params.mergerAngleDeg ?? 36) * Math.PI) / 180;
-        const qM = Math.min(Math.max(params.mergerMassRatio ?? 0.5, 0.1), 1.0);
-        pushCand(
-          sep * Math.cos(mAng),
-          sep * Math.sin(mAng),
-          sep * 0.16 * Math.sin(mAng * 1.5),
-          0.26,
-          lumTot * 0.32 * qM,
-          9.75,
-          0.0,
-          0.15,
-          0.0,
-          5e5,
-        );
-      }
-
-      // Bar-tip ansae. Nuclear star formation illuminates the dust through
-      // the actual OB/H II anchors below. A bar alone supplies no burst.
-      if (ctx.wBar > 0.12 && ctx.wEllip < 0.75) {
-        const rTip = barTipRadius(ctx);
-        const ansaeLum = lumTot * 0.065 * ctx.wBar * (1.0 - ctx.wEllip);
-        for (let k = 0; k < 2; k++) {
-          const th = barTipAngle(ctx, k);
-          pushCand(rTip * Math.cos(th), rTip * Math.sin(th), 0, 0.16, ansaeLum, 9.45, 0.08, 0.12, 0.0, 25.0);
-        }
-      }
-    }
-
-    // Add top OB Super-Star Clusters (blue reflection nebulae!) & Giant H II Rosettes along spiral arms / rings
-    const anchorBoost = ctx.gas ? 1 : 2.15;
-    for (let i = 0; i < this.topObHiiAnchors.length && nCand < this.candidates.length; i++) {
-      const a = this.topObHiiAnchors[i]!;
-      const isOb = a.kind === 1;
-      pushCand(
-        a.x,
-        a.y,
-        a.z,
-        Math.max(a.radius * 0.72, 0.024),
-        a.lum1e6Lsun * anchorBoost,
-        isOb || ctx.gas ? Math.min(Math.max(a.logAge, 6), 7.4) : 6.32,
-        a.logZ,
-        ctx.gas ? 0 : isOb ? 0.35 : 0.92,
-        0.0,
-        1.0,
-      );
-    }
-
-    for (let i = 0; i < nCand; i++) this.selectedOrder[i] = i;
-    // Partial selection sort for top 24 lights (96 items * 24 = ~1,100 comparisons, zero JS array allocations!)
-    const nKeep = Math.min(nCand, MAX_VOLUMETRIC_LIGHTS);
-    for (let i = 0; i < nKeep; i++) {
-      let bestIdx = i;
-      let bestScore = this.candidates[this.selectedOrder[i]!]!.score;
-      for (let j = i + 1; j < nCand; j++) {
-        const sc = this.candidates[this.selectedOrder[j]!]!.score;
-        if (sc > bestScore) {
-          bestScore = sc;
-          bestIdx = j;
-        }
-      }
-      if (bestIdx !== i) {
-        const tmp = this.selectedOrder[i]!;
-        this.selectedOrder[i] = this.selectedOrder[bestIdx]!;
-        this.selectedOrder[bestIdx] = tmp;
-      }
-    }
-
     // Write 40-float header (10 x vec4<f32>)
     u[0] = volScat;
     u[1] = godRays;
@@ -437,7 +173,7 @@ export class VolumetricLightingCompiler {
     u[8] = gR;
     u[9] = gG;
     u[10] = gB;
-    u[11] = nKeep;
+    u[11] = 16; // 4 × 4 spatial moments, filled by illuminate
 
     u[12] = c0x;
     u[13] = c0y;
@@ -488,39 +224,6 @@ export class VolumetricLightingCompiler {
     if (shear) {
       u[ISM_OFFSET + 3] = shear.maxR / ctx.gas!.tables.kpcPerUnit;
       u.set(shear.turn, ISM_OFFSET + 4);
-    }
-
-    // Write up to 24 VolumetricLightSource structs (8 floats = 32 bytes each, starting at float 40)
-    // Isotropic dilution at the scatterer uses the same source-plane
-    // area as direct emission. The phase integral contributes 1/(4π).
-    const pixelWeight = renderGrid(params, camera, obs).sourceArea / (4 * Math.PI);
-
-    for (let i = 0; i < nKeep; i++) {
-      const c = this.candidates[this.selectedOrder[i]!]!;
-      // Smooth C1 rank taper on slots 20..23 prevents subtle light pop during rapid fly-throughs
-      const rankTaper = nKeep < MAX_VOLUMETRIC_LIGHTS || i < 20 ? 1.0 : (24.5 - i) / 4.5;
-      if (i === 0 && agnStr > 0.05 && !dynMerger) {
-        // Blend warm golden bulge continuum + hot blue/emission-line AGN power-law spectrum!
-        const bulgeLum = lumTot * bulgeFrac * 0.56;
-        const agnLum = lumTot * 0.36 * agnStr;
-        evalStarBandLutCpu(lut, bulgeLum, 9.88, 0.12, 0.0, this.scratchRgbA);
-        evalStarBandLutCpu(lut, agnLum, 6.25, 0.05, 0.9, this.scratchRgbB);
-        this.scratchRgbA[0] += this.scratchRgbB[0];
-        this.scratchRgbA[1] += this.scratchRgbB[1];
-        this.scratchRgbA[2] += this.scratchRgbB[2];
-      } else {
-        evalStarBandLutCpu(lut, c.lum1e6, c.logAge, c.logZ, c.fNeb, this.scratchRgbA);
-      }
-
-      const base = 40 + i * 8;
-      u[base + 0] = c.x;
-      u[base + 1] = c.y;
-      u[base + 2] = c.z;
-      u[base + 3] = c.rSoft * c.rSoft; // pre-squared r_soft^2 in h_R^2
-      u[base + 4] = this.scratchRgbA[0] * pixelWeight * rankTaper;
-      u[base + 5] = this.scratchRgbA[1] * pixelWeight * rankTaper;
-      u[base + 6] = this.scratchRgbA[2] * pixelWeight * rankTaper;
-      u[base + 7] = c.coneWeight;
     }
 
     return u;

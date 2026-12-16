@@ -1288,6 +1288,7 @@ export class RenderResources {
         { binding: 4, resource: this.turb3dView! },
         { binding: 5, resource: this.turb3dSampler! },
         { binding: 6, resource: this.godRayHalfViewA! },
+        { binding: 7, resource: { buffer: this.dustVolume.radiation! } },
       ],
     });
 
@@ -1924,7 +1925,6 @@ export class RenderResources {
     this.lastParamsEpoch = paramsEpoch ?? -1;
     this.modelRebuilds++;
 
-    this.volCompiler.setModelAnchors(key, data.structureCtx);
     const { baseStars, baseCount } = this.starfield.setModel(
       key,
       data.structureCtx,

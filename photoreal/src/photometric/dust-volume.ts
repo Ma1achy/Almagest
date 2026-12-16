@@ -73,6 +73,9 @@ export class DustVolume {
   private clearPipe: GPUComputePipeline | null = null;
   private depositLayout: GPUBindGroupLayout | null = null;
   private peak: GPUBuffer | null = null;
+  radiation: GPUBuffer | null = null;
+  private illuminatePipe: GPUComputePipeline | null = null;
+  private illuminateBg: GPUBindGroup | null = null;
   private starPeak: GPUBuffer | null = null;
   private resolvePipe: GPUComputePipeline | null = null;
   private marchPipe: GPUComputePipeline | null = null;
@@ -153,7 +156,6 @@ export class DustVolume {
     const j = (a: Float32Array) => Array.prototype.join.call(a);
     // Deposit: enable dust (31), supplementary LUT (27), k(lambda) and the
     // provenance filter (36..39), active count, mode and debug word.
-    const area = obs[29] ?? 1;
     let dep = `${obs[27]},${obs[31]}|${j(obs.subarray(36, 40))}|${counts[2]},${counts[3]}`;
     if (vol) {
       // Cascade centres within a quarter of a cascade-1 voxel of the ones
@@ -166,11 +168,6 @@ export class DustVolume {
       const cas = this.cascRef;
       // Scatter strength, multiple-scatter boost, albedo, light count, cascades, AGN cone.
       dep += `|${[0, 2, 4, 5, 6, 11].map((i) => vol[i])}|${cas.join()}|${j(vol.subarray(24, 28))}`;
-      const n = Math.min(Math.round(vol[11] ?? 0), 24);
-      for (let i = 0; i < n; i++) {
-        const b = 40 + i * 8;
-        dep += `|${j(vol.subarray(b, b + 4))},${[4, 5, 6].map((k) => (vol[b + k]! / area).toPrecision(6))},${vol[b + 7]}`;
-      }
     }
     // Not the exposure (reserved0.w) or the noise seed (counts.y).
     this.marchKeyIn = `${vol ? j(vol) : ''}|${j(obs.subarray(0, 32))}|${obs[48]},${obs[49]},${obs[50]}`;
@@ -239,11 +236,24 @@ export class DustVolume {
         buf(6, 'storage'), buf(7, 'storage'), buf(8, 'uniform'),
         { binding: 9, visibility: C, texture: { sampleType: 'float', viewDimension: '3d' } },
         { binding: 10, visibility: C, sampler: { type: 'filtering' } },
-        buf(11, 'storage'),
+        buf(11, 'storage'), buf(12, 'storage'),
       ],
     });
     const depositModule = device.createShaderModule({ code: shaders.deposit });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.depositLayout] });
+    this.radiation = device.createBuffer({ size: 16 * 32, usage: GPUBufferUsage.STORAGE });
+    this.illuminatePipe = device.createComputePipeline({
+      layout: 'auto', compute: { module: depositModule, entryPoint: 'illuminate' },
+    });
+    this.illuminateBg = device.createBindGroup({
+      layout: this.illuminatePipe.getBindGroupLayout(0),
+      entries: [
+        { binding: 1, resource: { buffer: this.clipBuf! } },
+        { binding: 11, resource: { buffer: this.starPeak! } },
+        { binding: 12, resource: { buffer: this.radiation } },
+        { binding: 13, resource: this.momentLevels[DV_LEVELS - 1]!.createView() },
+      ],
+    });
     this.depositPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'main' } });
     this.spectraPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'spectra' } });
     this.measurePipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'measure' } });
@@ -348,6 +358,7 @@ export class DustVolume {
           { binding: 9, resource: ext3d },
           { binding: 10, resource: ext3dSampler },
           { binding: 11, resource: { buffer: peak } },
+          { binding: 12, resource: { buffer: this.radiation! } },
         ],
       }));
       this.resolveBgs.push(dev.createBindGroup({
@@ -577,8 +588,14 @@ export class DustVolume {
       // Reuse the fixed-point scratch and coarse pull-down textures.
       // Each field completes its whole chain before the next field starts.
       for (let pass = 0; pass < 4 * DV_LEVELS; pass++) {
+        // Resolve all light first, then illuminate the dust from that grid.
+        if (pass === 2 * DV_LEVELS) {
+          d.setPipeline(this.illuminatePipe!);
+          d.setBindGroup(0, this.illuminateBg!);
+          d.dispatchWorkgroups(16);
+        }
         const half = 2 * DV_LEVELS - 1 - pass % (2 * DV_LEVELS);
-        const lh = 4 * (half >> 1) + (pass >= 2 * DV_LEVELS ? 2 : 0) + (half & 1);
+        const lh = 4 * (half >> 1) + (pass < 2 * DV_LEVELS ? 2 : 0) + (half & 1);
         // Lower half last: the measure (whole level) runs once, before the first half.
         const first = (lh & 1) === 1;
         d.setBindGroup(0, this.depositBgs[lh]!);

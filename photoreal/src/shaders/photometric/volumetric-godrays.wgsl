@@ -13,6 +13,7 @@
 @group(0) @binding(3) var s_ext3d: sampler;
 @group(0) @binding(4) var t_turb3d: texture_3d<f32>;
 @group(0) @binding(5) var s_turb3d: sampler;
+@group(0) @binding(7) var<storage, read> radiation: array<VolumetricLightSource, 16>;
 @group(0) @binding(6) var godray_out: texture_storage_2d<rgba16float, write>;
 
 // Jimenez (2014) deterministic spatial Interleaved Gradient Noise in [0, 1) (zero temporal flicker when idle!)
@@ -53,7 +54,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (gid.x >= dims.x || gid.y >= dims.y) {
     return;
   }
-  let n_lights = min(u32(round(u_vol.hg_g_cnt.w)), MAX_VOL_LIGHTS);
+  let n_lights = min(u32(round(u_vol.hg_g_cnt.w)), 16u);
   let dust_param = max(u_vol.cfg0.w, 0.0);
   let agn_str = u_vol.ambient_cfg.w;
   if (u_vol.cfg0.y <= 1e-3 || n_lights == 0u || (dust_param <= 1e-4 && agn_str <= 1e-3)) {
@@ -114,21 +115,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let g_rgb = u_vol.hg_g_cnt.xyz;
   let halo_c = u_vol.ambient_cfg.xyz;
 
-  // Shortlist best secondary OB/H II hub ONCE per ray along the ray's closest point to disc plane
-  let p_mid = o_gal + d_gal * (0.5 * (t_enter + t_exit));
-  var best_sec_ray: u32 = 0u;
-  var best_sec_irr_ray = 0.0;
-  for (var li: u32 = 1u; li < n_lights; li = li + 1u) {
-    let lp = u_vol.lights[li];
-    let dl = lp.pos_rad.xyz - p_mid;
-    let d2 = dot(dl, dl) + lp.pos_rad.w;
-    let irr_est = (lp.flux_cone.x + lp.flux_cone.y + lp.flux_cone.z) / max(d2, 1e-4);
-    if (irr_est > best_sec_irr_ray) {
-      best_sec_irr_ray = irr_est;
-      best_sec_ray = li;
-    }
-  }
-
   var accum_shaft = vec3<f32>(0.0);
   var trans_view = vec3<f32>(1.0);
   var tau_view_grid = 0.0;
@@ -166,25 +152,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let dtau_tot = dtau_grid + dtau_scat;
 
     if (dtau_scat > 8e-5) {
-      let best_sec = best_sec_ray;
       let one_minus_tr = vec3<f32>(1.0) - exp(-min(dtau_tot * k_ext, vec3<f32>(24.0)));
       let amb_frac = dtau_scat / max(dtau_tot, 1e-6);
       var step_inscatter = vec3<f32>(0.0);
-      for (var pick: u32 = 0u; pick < 2u; pick = pick + 1u) {
-        if (pick == 1u && best_sec == 0u) {
-          break;
-        }
-        let li = select(0u, best_sec, pick == 1u);
-        let lp = u_vol.lights[li];
-        let r_soft_l = sqrt(max(lp.pos_rad.w, 1e-4));
-        let z_hemi_l = select(0.0, clamp(rel_h.z * 2.8, -1.0, 1.0) * r_soft_l * 0.85, li == 0u);
-        let l_pos_eff = lp.pos_rad.xyz + vec3<f32>(0.0, 0.0, z_hemi_l);
+      for (var li = 0u; li < n_lights; li++) {
+        let lp = radiation[li];
+        let l_pos_eff = lp.pos_rad.xyz;
         let to_l = l_pos_eff - p_m;
         let d2_raw = dot(to_l, to_l);
         let inv_d = inverseSqrt(max(d2_raw, 1e-6));
         let l_hat = to_l * inv_d;
         let cone_fac = eval_agn_bicone_factor(-l_hat, u_vol.agn_cone, lp.flux_cone.w);
-        let irr_rgb = lp.flux_cone.xyz * (cone_fac / (d2_raw + lp.pos_rad.w));
+        let irr_rgb = lp.flux_cone.xyz * (obs.flux_cfg.y * cone_fac / (d2_raw + lp.pos_rad.w));
         if (max(irr_rgb.x, max(irr_rgb.y, irr_rgb.z)) <= 1e-6) {
           continue;
         }
