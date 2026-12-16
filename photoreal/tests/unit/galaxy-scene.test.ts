@@ -71,8 +71,8 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
   // SHA-256 of the emitted bytes after changing the SSP allocation and arm geometry,
   // with no Milky Way overlay, including the packed flags and seed words.
   it.each([
-    ['spiral', '1c42649acf87f0a583bbae891546d2191b68cf799708e52b7d142cf2a591ca36'],
-    ['barred', '21b5aaeaed71763cfd39f333f6d107ece41c1c71fa8fca43e2e823d6da96936d'],
+    ['spiral', 'a285e6fe54a293fca657d649658ec4b37ef6b71d3063ae2cfb30fd60d2bd3594'],
+    ['barred', '7bffff3cfd4b4bd9e039eb09387714502efa985e2b98c7be1605e376046843d7'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
     const { splats: records } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
     const splats = legacyCatalogueBytes(records);

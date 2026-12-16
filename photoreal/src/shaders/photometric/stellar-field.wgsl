@@ -113,9 +113,17 @@ fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
   let elong = mix(1., 1.26, bulge.w);
   let v = vec2f(x/elong,y*elong)/s;
   let box = mix(length(v), sqrt(length(v*v)), bulge.w);
-  let height = max(.005, s * bulge.y * (1.-.25*bulge.w));
-  let split = bulge.w * 1.85*s * tanh(min(10.,5.*abs(x)/s)) * exp(-.012*box*box);
-  let vertical = .5*(sheet(p.z-split,height,dz)+sheet(p.z+split,height,dz));
+  // bulge.y is Wegg & Gerhard's exponential z0 over the in-plane scale.
+  // sech^2(z/h) tails as exp(-2|z|/h), so the sheet needs h = 2 z0.
+  let height = max(.005, 2.*s * bulge.y * (1.-.25*bulge.w));
+  // In integrated light a B/P bulge is a peanut: the bar thickens toward
+  // its ends, so isophotes dent gently on the minor axis while each column
+  // stays centrally peaked. The flare follows the elongated box
+  // isodensities, not a slab in x, so no sightline stays unflared.
+  // The X itself shows only in unsharp masks
+  // (Bureau et al. 2006; Ness & Lang 2016), so no light leaves the axis.
+  let split = bulge.w * 1.85*s * tanh(min(10.,dot(v,v))) * exp(-.012*box*box);
+  let vertical = sheet(p.z, height + .5*split, dz);
   let peanut = exp(-box)*vertical/(mix(6.283185,7.4163,bulge.w)*s*s);
   let re = max(.025,bulge.x);
   let flat = max(.2,bulge.y);
@@ -127,8 +135,8 @@ fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
   let minor = max(.025,bar.w);
   let u = abs(x)/major;
   let hz = mix(.72,.4,bulge.w)*h;
-  let lobe = .25*major*bulge.w*tanh(min(10.,14.*u))*exp(-4.*u*u);
-  let wings = .5*(sheet(p.z-lobe,hz,dz)+sheet(p.z+lobe,hz,dz));
+  let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
+  let wings = sheet(p.z, hz + .5*lobe, dz);
   j += spectrum(2u) * (max(0.,1.-u*u)*exp(-abs(y)/minor)*wings/ (2.666667*major*minor));
   let halo = clip.halo;
   let fit_h = clip.halo_fit;

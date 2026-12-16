@@ -293,7 +293,9 @@ function sampleSpheroid(opts: {
       if (bpGate > 1e-4) {
         const xb = Math.abs(lx) / Math.max(0.55 * rEff, 0.08);
         const lobe = bpGate * xb * xb * Math.exp(-0.55 * xb * xb);
-        lz = lz * (1.0 + 0.55 * lobe) + Math.tanh(lz / Math.max(axC * 0.5, 0.02)) * 0.22 * rEff * lobe;
+        // The peanut thickens the outer shells; no star leaves the axis
+        // column, so the minor-axis profile stays centrally peaked.
+        lz = lz * (1.0 + 0.55 * lobe);
       }
       const wx = cx + cPa * lx - sPa * ly;
       const wy = cy + sPa * lx + cPa * ly;
@@ -638,12 +640,12 @@ export function emitDiffuseStellarSubsystem(
 
           const xBuckle = au / 0.46;
           const peanutLobe = bp * xBuckle * xBuckle * Math.exp(-0.68 * xBuckle * xBuckle);
-          // The volume models the bar thickness. Sample the mean
-          // height of each half for heating and placement.
+          // Draw the height from the population. A fixed mean height put
+          // every star of a bar slice on two arched sheets. The peanut
+          // flares the thickness toward the bar ends instead.
           const a = baseHz * (1 + .85 * peanutLobe);
           const b = bLen * .24 * peanutLobe;
-          const mean = .79788456*a + .69647806*b;
-          const lz = gZ < 0 ? -mean : mean;
+          const lz = gZ * (a + .5 * b);
 
           const x = cB * lx - sB * ly;
           const y = sB * lx + cB * ly;
