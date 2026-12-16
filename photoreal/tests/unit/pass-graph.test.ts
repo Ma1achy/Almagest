@@ -16,8 +16,7 @@ import { PassGraph, type PassDecl, type TimedContext } from '../../src/photometr
 function fakeBindings(): FrameBindings {
   const names = [
     'lodPipe', 'clearTilesPipe', 'clearBg', 'splatExtVolPipe', 'splatExtVolBg', 'resolveExtVolPipe',
-    'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'precomputeLightPipe',
-    'precomputeLightBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
+    'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
     'spillPipe', 'spillBg', 'spillDispatch',
     'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
     'godRayPipe', 'godRayBg', 'godRayBilateralPipe', 'godRayBilateralBg', 'autoExpClearPipe',
@@ -84,7 +83,7 @@ function ctx(over: Partial<FrameContext> = {}): FrameContext {
 }
 
 const RADIATIVE = [
-  'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'dust-volume', 'splat-lighting',
+  'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'dust-volume',
   'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles', 'god-ray-march',
   'god-ray-bilateral', 'auto-exposure',
 ];
@@ -146,7 +145,6 @@ describe('frame graphs', () => {
       ...cp(8, 'resolveExtVolPipe', 'resolveExtVolBg', '24,24,16'),
       ...cp(6, 'cullCountPipe', 'cullBg', '16'),
       'compute ts30', '  end', 'compute ts29', '  end',
-      ...cp(17, 'precomputeLightPipe', 'precomputeLightBg', '16'),
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
       ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,16,1'),
       ...cp(11, 'sortTilesPipe', 'sortBg', '4,3,1'),
@@ -166,7 +164,7 @@ describe('frame graphs', () => {
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28, 29, 30];
+    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 28, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
   });
 

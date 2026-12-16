@@ -32,8 +32,6 @@ export interface FrameBindings {
   cullCountPipe: GPUComputePipeline;
   cullBg: GPUBindGroup;
   dustVolume: DustVolume;
-  precomputeLightPipe: GPUComputePipeline;
-  precomputeLightBg: GPUBindGroup;
   prefixTilesPipe: GPUComputePipeline;
   prefixBg: GPUBindGroup;
   scatterTilesPipe: GPUComputePipeline;
@@ -197,7 +195,6 @@ export const FRAME_RESOURCES = {
   // The lighting and god-ray passes share the extinction volume.
   ext3d: persistent('texture'),
   // Written only when volumetrics and the extinction volume are both on; the raster binds it always.
-  splatLightCache: persistent(),
   // Written only in display frames; the compose binds them always.
   godRayHalfB: persistent('texture'),
   autoExpState: persistent(),
@@ -332,33 +329,6 @@ export const dustVolumePass: FramePass = {
   },
 };
 
-/** Pass 1e: per-splat light and shadow cache. */
-export const splatLightingPass: FramePass = {
-  name: 'splat-lighting',
-  reads: [
-    'obs',
-    'volUniform',
-    'splats',
-    'residuals',
-    'lodWeights',
-    'projPrims',
-    'tileBounds',
-    'ext3d',
-  ],
-  writes: ['splatLightCache'],
-  timestampSlots: [17],
-  enabled: (ctx) => ctx.enableVolumetrics && ctx.buildExtVolume,
-  encode: (enc, ctx) =>
-    compute(
-      enc,
-      ctx,
-      17,
-      ctx.b.precomputeLightPipe,
-      ctx.b.precomputeLightBg,
-      blocks(ctx.activeSlots),
-    ),
-};
-
 /** Pass 2: single-workgroup exclusive prefix sum across tiles. */
 export const prefixTilesPass: FramePass = {
   name: 'prefix-tiles',
@@ -413,9 +383,6 @@ export const rasterTilesPass: FramePass = {
     'spillDispatch',
     'tileEntries',
     'tileBounds',
-    'turb3d',
-    'volUniform',
-    'splatLightCache',
     'dustVolume',
   ],
   writes: ['fgEmission', 'fgTrans', 'tileCursors', 'tileEntries'],
@@ -655,7 +622,6 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   extVolumeResolvePass,
   cullCountPass,
   dustVolumePass,
-  splatLightingPass,
   prefixTilesPass,
   scatterTilesPass,
   sortTilesPass,

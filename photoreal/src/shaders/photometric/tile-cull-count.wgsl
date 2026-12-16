@@ -1,9 +1,6 @@
 // #import ./splat-types.wgsl
 
-// Pass 1: 3DGRT view-space ellipsoid setup, FSPS v3.2 + DL07 BandLutBuffer evaluation,
-// 2D screen-space deposition for point stars, EXACT projective ray-quadric dual
-// screen-space bounding ellipse (zero 32x zoom perspective tile-clipping!), and atomic tile counting.
-
+// Evaluate spectra for the volume and project only resolved points.
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> base_splats: array<RadiativeSplat3D>;
 @group(0) @binding(2) var<storage, read> residuals: array<SplatResidual>;
@@ -117,19 +114,6 @@ fn debug_archetype_color(arch: u32, comp: u32) -> vec3<f32> {
   return vec3<f32>(0.24, 0.54, 1.00);
 }
 
-fn quat_to_mat3(q_in: vec4<f32>) -> mat3x3<f32> {
-  let q = normalize(q_in);
-  let x = q.x; let y = q.y; let z = q.z; let w = q.w;
-  let xx = x * x; let yy = y * y; let zz = z * z;
-  let xy = x * y; let xz = x * z; let yz = y * z;
-  let wx = w * x; let wy = w * y; let wz = w * z;
-  return mat3x3<f32>(
-    vec3<f32>(1.0 - 2.0 * (yy + zz), 2.0 * (xy + wz), 2.0 * (xz - wy)),
-    vec3<f32>(2.0 * (xy - wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz + wx)),
-    vec3<f32>(2.0 * (xz + wy), 2.0 * (yz - wx), 1.0 - 2.0 * (xx + yy)),
-  );
-}
-
 fn pack_tile_i16(v: i32) -> u32 {
   return u32(clamp(v, -16384, 16383) + 32768) & 0xffffu;
 }
@@ -153,8 +137,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let pop_u = sp.meta_word;
   let comp = meta_component(pop_u);
   let prov = meta_provenance(pop_u);
-  let seed_id = sp.seed_id;
-  let sample_id = select(idx, seed_id, prov >= 2u);
   let flags = meta_flags(pop_u);
   let is_dust_emit = (flags & 1u) != 0u;
   let is_fg_star = (flags & 2u) != 0u;
@@ -169,10 +151,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   let present_mode = obs.counts_pad.z;
-  let is_full_scene = present_mode >= 1u;
   let is_star_like = archetype == ARCHETYPE_POINT_STAR || is_fg_star;
 
-  let min_s3 = MIN_SPLAT_SCALE;
   let pos = sp.pos + res.dpos_da.xyz;
 
   let log_amp = sp.log_amp + res.dpos_da.w;
@@ -183,7 +163,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
   let tau_v0_unw = select(0.0, max(u_vec.z, 0.0), is_dust_ext && enable_dust);
   let tau_v0 = tau_v0_unw * w_lod;
-  let micro_detail = max(u_vec.w, 0.0);
 
   var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit);
   if (debug_mode == 3u) {
@@ -201,11 +180,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
   }
-  // The full scene shades every extended source in the volume
-  // (dust-volume-*.wgsl), never as packets. Hand the packet's band emission
-  // to the deposit and keep it out of the tile lists. The parity path
-  // (mode 0) keeps its chords.
-  if (is_full_scene && !is_star_like) {
+  if (!is_star_like) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
     // does not depend on the camera's distance or focal length.
     dust_emit[2u * idx] = vec4<f32>(emitted, 0.0);
@@ -231,18 +206,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let tiles_x_u = u32(obs.tile_cfg.x);
   let tiles_x_i = i32(tiles_x_u);
   let tiles_y_i = i32(u32(obs.tile_cfg.y));
-  // Strong asinh stretches expose the usual 2.37σ preview cutoff as a
-  // hard contour around diffuse sheets. Retain wings to ~3.7σ, as in
-  // the linear path. This only changes display preview work.
-  let deep_preview = present_mode == 1u && obs.reserved0.w > 16.0;
-  let eps_cut = select(1e-3, 1e-4, deep_preview);
   let source_area = obs.flux_cfg.y;
-  let inv_w_lod = 1.0 / max(w_lod, 1e-3);
-  let flux_obs_eff = flux_obs_nmgy;
 
   // =========================================================================
   // Assign point flux before the global telescope pass.
-  if (is_star_like && is_full_scene) {
+  {
     let depth = shift-mu_v.z;
     if (depth <= obs.reserved0.z) {
       tile_bounds[idx] = vec4u(0);
@@ -314,343 +282,5 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       }
     }
     return;
-  }
-
-  // =========================================================================
-  // Full 3DGRT Volumetric Ellipsoid Setup (Macro Splats + Linear Parity Mode)
-  // =========================================================================
-  let scale_raw = max(
-    sp.scale * exp(clamp(res.dscale_dtau.xyz, vec3<f32>(-4.0), vec3<f32>(4.0))),
-    // Compact gas-backed H II packets encode physical radii. The
-    // extinction volume floor applies only to absorbers here.
-    vec3<f32>(select(min_s3, 1e-4, is_star_like ||
-      (archetype == ARCHETYPE_HII_NEBULA && micro_detail >= 2.0 && !is_dust_ext))),
-  );
-  let quat = sp.quat + res.dquat;
-
-  let s_max_raw = max(scale_raw.x, max(scale_raw.y, scale_raw.z));
-  let depth = shift-mu_v.z;
-  if (depth + 3.6*s_max_raw <= obs.reserved0.z) {
-    tile_bounds[idx] = vec4u(0);
-    return;
-  }
-  let s_eff = obs.reserved0.y / max(depth,max(obs.reserved0.z,.42*s_max_raw));
-
-  let var_3d_aa = 0.09 / max(s_eff * s_eff, 1e-8);
-/*gas*/  // Compact G2 fronts can be smaller than a pixel. A 0.55 px
-  // Gaussian limits phase-dependent flux ripple to about one percent
-  // over both axes. Use this covariance for bounds and flux together.
-  let compact_hii = archetype == ARCHETYPE_HII_NEBULA && micro_detail >= 2.0;
-  let aa = select(var_3d_aa, .3025 / max(s_eff*s_eff, 1e-8), compact_hii);
-  let s_conv = sqrt(scale_raw * scale_raw + vec3<f32>(aa));
-/*endgas*//*legacy:  let s_conv = sqrt(scale_raw * scale_raw + vec3<f32>(var_3d_aa));*/
-
-  let r_cam = mat3x3<f32>(
-    vec3<f32>(r0.x, r1.x, r2.x),
-    vec3<f32>(r0.y, r1.y, r2.y),
-    vec3<f32>(r0.z, r1.z, r2.z),
-  );
-  let r_q = quat_to_mat3(quat);
-  let q_v = r_cam * r_q;
-
-  let m0 = q_v[0] * s_conv.x;
-  let m1 = q_v[1] * s_conv.y;
-  let m2 = q_v[2] * s_conv.z;
-
-  let a0 = q_v[0] / max(s_conv.x, 1e-6);
-  let a1 = q_v[1] / max(s_conv.y, 1e-6);
-  let a2 = q_v[2] / max(s_conv.z, 1e-6);
-
-  let vol_conv = max(s_conv.x * s_conv.y * s_conv.z, 1e-18);
-  // The analytic chord supplies sqrt(2π) times the line-of-sight
-  // dispersion. The remaining projected Gaussian integrates to 2π.
-  let norm_vol = source_area / (6.28318530718 * vol_conv);
-  let flux_vol = flux_obs_eff * norm_vol;
-
-  let vol_raw = scale_raw.x * scale_raw.y * scale_raw.z;
-  let s_min_raw = max(min(scale_raw.x, min(scale_raw.y, scale_raw.z)), 1e-5);
-  let kappa_v_vol = tau_v0 * (vol_raw / (s_min_raw * vol_conv));
-
-  let d_centre = vec3f(mu_v.xy/max(depth,.04),-1.);
-  let dt_c = vec3<f32>(dot(a0, d_centre), dot(a1, d_centre), dot(a2, d_centre));
-  let chord_c = sqrt(dot(d_centre, d_centre) / max(dot(dt_c, dt_c), 1e-12));
-
-  // Account for log-normal dust turbulence peaks (up to 4.3x) + volumetric forward scattering in q_adapt!
-  let peak_flux_unw = max(flux_vol.x, max(flux_vol.y, flux_vol.z)) * chord_c * inv_w_lod * obs.flux_cfg.z;
-  let peak_tau_unw = kappa_v_vol * chord_c * inv_w_lod;
-  if (present_mode != 2u && peak_flux_unw < eps_cut * 0.15 && peak_tau_unw < 1e-3) {
-    tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-    return;
-  }
-
-  let is_vol_arch =
-    archetype == ARCHETYPE_FRACTAL_DUST ||
-    archetype == ARCHETYPE_HII_NEBULA ||
-    archetype == ARCHETYPE_AGN_OUTFLOW;
-  let is_disp_1 = present_mode == 1u;
-  let tau_weight = select(0.25, select(3.6, 0.92, is_disp_1), is_full_scene);
-  let q_diff = select(select(6.8, 5.6, is_disp_1), 64.0, present_mode == 0u);
-  let vol_q_hi = select(11.2, 7.2, is_disp_1);
-  let q_other = select(select(select(6.2, vol_q_hi, is_vol_arch), 6.2, is_star_like), 22.0, present_mode == 0u);
-  let q_hi = select(q_other, q_diff, archetype == ARCHETYPE_DIFFUSE_STELLAR);
-  let vol_q_lo = select(7.2, 5.0, is_disp_1);
-  let q_lo = select(select(select(4.5, vol_q_lo, is_vol_arch), 4.5, is_star_like), 9.0, present_mode == 0u);
-  let q_adapt = 2.0 * log(max(max(peak_flux_unw, peak_tau_unw * tau_weight), 1e-12) / eps_cut);
-  // A circular Gaussian leaves exp(-q/2) outside its support. Bound
-  // the missing linear flux independently of exposure and magnification.
-  // Include every pixel whose box intersects that ellipse, even if its
-  // centre is outside. The smallest principal sigma bounds the whitening.
-  let min_px = min(s_conv.x,min(s_conv.y,s_conv.z)) * s_eff;
-  let radius = sqrt(-2.0 * log(eps_cut)) + sqrt(0.5) / min_px;
-  let preview_support = select(clamp(q_adapt, q_lo, q_hi), 13.82,
-    deep_preview && archetype == ARCHETYPE_DIFFUSE_STELLAR);
-  let q_max = select(preview_support, radius * radius,
-    present_mode == 2u && archetype == ARCHETYPE_DIFFUSE_STELLAR);
-
-  // =========================================================================
-  // Exact screen-space bounding ellipse from the projective ray-quadric dual cone.
-  // =========================================================================
-  var cx_bound_px = obs.cam_r0.w + mu_v.x * s_eff;
-  var cy_bound_px = obs.cam_r1.w + mu_v.y * s_eff;
-  var ext_x = 1.25;
-  var ext_y = 1.25;
-  var rho_2d = 0.0;
-  var can_use_conic = is_full_scene;
-
-  {
-    let eye_v = vec3f(0.,0.,shift);
-    let f_eff = obs.reserved0.y;
-    let d_near = obs.reserved0.z;
-    let r_vz = sqrt(max(q_max * (m0.z * m0.z + m1.z * m1.z + m2.z * m2.z), 0.0)) * 1.04;
-    if ((eye_v.z - mu_v.z) + r_vz <= d_near) {
-      tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-      return;
-    }
-
-    // Exact Projective Ray-Quadric Tangency Cone + Convex Near-Plane Clipped 3D OBB Fallback:
-    let delta_v = mu_v - eye_v;
-    let p0 = vec3<f32>(dot(a0, delta_v), dot(a1, delta_v), dot(a2, delta_v));
-    let p0_n2 = dot(p0, p0);
-    let k_cone = p0_n2 - q_max;
-
-    var use_obb_clip = k_cone <= 0.15;
-    if (!use_obb_clip) {
-      let col_x = vec3<f32>(a0.x, a1.x, a2.x);
-      let col_y = vec3<f32>(a0.y, a1.y, a2.y);
-      let col_z = vec3<f32>(a0.z, a1.z, a2.z);
-
-      // Cancellation-free Binet-Cauchy / Lagrange cross-product + exact Schur determinant identity:
-      let wx = cross(p0, col_x);
-      let wy = cross(p0, col_y);
-      // The axial term is parallel to col_z. Drop it before
-      // the cross product to preserve the transverse offset at D_A.
-      let wz = cross(mu_v.x * col_x + mu_v.y * col_y, col_z);
-
-      let m_xx = dot(wx, wx) - q_max * dot(col_x, col_x);
-      let m_yy = dot(wy, wy) - q_max * dot(col_y, col_y);
-      let m_xy = dot(wx, wy) - q_max * dot(col_x, col_y);
-      let b_x  = dot(wx, wz) - q_max * dot(col_x, col_z);
-      let b_y  = dot(wy, wz) - q_max * dot(col_y, col_z);
-
-      let det_m = m_xx * m_yy - m_xy * m_xy;
-      if (det_m <= 1e-6 || m_xx <= 1e-6 || m_yy <= 1e-6) {
-        use_obb_clip = true;
-      } else {
-        let inv_det = 1.0 / det_m;
-        let u_c = (m_yy * b_x - m_xy * b_y) * inv_det;
-        let v_c = (m_xx * b_y - m_xy * b_x) * inv_det;
-        let scale_schur = f_eff * (k_cone / vol_conv) * inv_det * sqrt(max(q_max, 0.0));
-
-        cx_bound_px = obs.cam_r0.w + f_eff * u_c;
-        cy_bound_px = obs.cam_r1.w + f_eff * v_c;
-        ext_x = max(scale_schur * sqrt(max(m_yy, 0.0)) * 1.05 + 1.5, 1.5);
-        ext_y = max(scale_schur * sqrt(max(m_xx, 0.0)) * 1.05 + 1.5, 1.5);
-        rho_2d = clamp(-m_xy / max(sqrt(m_xx * m_yy), 1e-7), -0.992, 0.992);
-      }
-    }
-
-    if (use_obb_clip) {
-      // Exact Sutherland-Hodgman near-plane clipping of the 3D OBB enclosing the q_max ellipsoid:
-      // eliminates 100% of full-screen 8,160-tile overdraw from off-frustum straddling splats at S3-S5!
-      let sq_q = sqrt(max(q_max, 0.0)) * 1.05;
-      let h0 = m0 * sq_q;
-      let h1 = m1 * sq_q;
-      let h2 = m2 * sq_q;
-      var corners: array<vec3<f32>, 8>;
-      var dzs: array<f32, 8>;
-      var min_px = vec2<f32>(1e9, 1e9);
-      var max_px = vec2<f32>(-1e9, -1e9);
-      var any_front = false;
-
-      for (var ci: u32 = 0u; ci < 8u; ci = ci + 1u) {
-        let sx_c = select(-1.0, 1.0, (ci & 1u) != 0u);
-        let sy_c = select(-1.0, 1.0, (ci & 2u) != 0u);
-        let sz_c = select(-1.0, 1.0, (ci & 4u) != 0u);
-        let cv = mu_v + h0 * sx_c + h1 * sy_c + h2 * sz_c;
-        let dz = eye_v.z - cv.z;
-        corners[ci] = cv;
-        dzs[ci] = dz;
-        if (dz >= d_near) {
-          let inv_z = f_eff / dz;
-          let p2 = vec2<f32>(obs.cam_r0.w + cv.x * inv_z, obs.cam_r1.w + cv.y * inv_z);
-          min_px = min(min_px, p2);
-          max_px = max(max_px, p2);
-          any_front = true;
-        }
-      }
-
-      // Intersect the 12 OBB edges with the near plane `eye_v.z - z = d_near`
-      for (var ci: u32 = 0u; ci < 8u; ci = ci + 1u) {
-        let ca = corners[ci];
-        let dza = dzs[ci];
-        let in_a = dza >= d_near;
-        for (var axis: u32 = 0u; axis < 3u; axis = axis + 1u) {
-          let bit = 1u << axis;
-          if ((ci & bit) == 0u) {
-            let cj = ci | bit;
-            let dzb = dzs[cj];
-            let in_b = dzb >= d_near;
-            if (in_a != in_b) {
-              let t_e = clamp((d_near - dza) / (dzb - dza), 0.0, 1.0);
-              let p_int = mix(ca, corners[cj], t_e);
-              let inv_zn = f_eff / d_near;
-              let p2 = vec2<f32>(obs.cam_r0.w + p_int.x * inv_zn, obs.cam_r1.w + p_int.y * inv_zn);
-              min_px = min(min_px, p2);
-              max_px = max(max_px, p2);
-              any_front = true;
-            }
-          }
-        }
-      }
-
-      if (!any_front) {
-        tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-        return;
-      }
-      // Intersect with exact view-space ellipsoid support slab [mu_v +- r_v] (up to 3x tighter than rotated 8-corner OBB!)
-      let r_vx = sqrt(max(q_max * (m0.x * m0.x + m1.x * m1.x + m2.x * m2.x), 0.0)) * 1.04;
-      let r_vy = sqrt(max(q_max * (m0.y * m0.y + m1.y * m1.y + m2.y * m2.y), 0.0)) * 1.04;
-      let dz_lo = max((eye_v.z - mu_v.z) - r_vz, d_near);
-      let dz_hi = max((eye_v.z - mu_v.z) + r_vz, d_near);
-      let vx_lo = mu_v.x - r_vx;
-      let vx_hi = mu_v.x + r_vx;
-      let vy_lo = mu_v.y - r_vy;
-      let vy_hi = mu_v.y + r_vy;
-      let sx_lo = obs.cam_r0.w + f_eff * select(vx_lo / dz_hi, vx_lo / dz_lo, vx_lo < 0.0);
-      let sx_hi = obs.cam_r0.w + f_eff * select(vx_hi / dz_lo, vx_hi / dz_hi, vx_hi < 0.0);
-      let sy_lo = obs.cam_r1.w + f_eff * select(vy_lo / dz_hi, vy_lo / dz_lo, vy_lo < 0.0);
-      let sy_hi = obs.cam_r1.w + f_eff * select(vy_hi / dz_lo, vy_hi / dz_hi, vy_hi < 0.0);
-      min_px = max(min_px, vec2<f32>(sx_lo, sy_lo));
-      max_px = min(max_px, vec2<f32>(sx_hi, sy_hi));
-      if (min_px.x > max_px.x || min_px.y > max_px.y) {
-        tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-        return;
-      }
-
-      // Clamp projected near-plane bounds to [-64, scr + 64] so i16 tile packing never wraps
-      let c_min_x = clamp(min_px.x, -64.0, w_scr + 64.0);
-      let c_max_x = clamp(max_px.x, -64.0, w_scr + 64.0);
-      let c_min_y = clamp(min_px.y, -64.0, h_scr + 64.0);
-      let c_max_y = clamp(max_px.y, -64.0, h_scr + 64.0);
-      cx_bound_px = 0.5 * (c_min_x + c_max_x);
-      cy_bound_px = 0.5 * (c_min_y + c_max_y);
-      ext_x = max(0.5 * (c_max_x - c_min_x) + 2.0, 1.5);
-      ext_y = max(0.5 * (c_max_y - c_min_y) + 2.0, 1.5);
-      can_use_conic = false;
-    }
-  }
-
-  if (
-    cx_bound_px + ext_x < 0.0 ||
-    cx_bound_px - ext_x >= w_scr ||
-    cy_bound_px + ext_y < 0.0 ||
-    cy_bound_px - ext_y >= h_scr
-  ) {
-    tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-    return;
-  }
-
-  // Exact 2D marginal Cauchy-Schwarz viewport Gaussian-wing cull (valid for ALL correlation rho_2d in (-1, 1)):
-  // At close range (S3-S5), thousands of off-screen macro splats project to 2,000-8,000 px ellipses whose cores
-  // sit far outside [0, w_scr] x [0, h_scr] while only a faint >2.4-sigma wing grazes the viewport; culling wings
-  // below sub-LSB threshold eliminates ~80% of off-screen full-screen tile flooding with <0.1% pixel impact!
-  if (can_use_conic && present_mode == 1u) {
-    let u_vp = max(-cx_bound_px, max(0.0, cx_bound_px - w_scr)) / max(ext_x, 1.0);
-    let v_vp = max(-cy_bound_px, max(0.0, cy_bound_px - h_scr)) / max(ext_y, 1.0);
-    let r2_vp = max(u_vp * u_vp, v_vp * v_vp);
-    if (r2_vp > 0.04) {
-      let vp_taper = smoothstep(1.0, 0.68, r2_vp);
-      let vp_atten = exp(-0.5 * q_max * r2_vp * 0.90) * vp_taper;
-      if (peak_flux_unw * vp_atten < eps_cut * 0.45 && peak_tau_unw * vp_atten < 3.8e-3) {
-        tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-        return;
-      }
-    }
-  }
-
-  let utx0 = clamp(i32(floor((cx_bound_px - ext_x) / f32(TILE_SIZE_PX))), -16384, 16383);
-  let utx1 = clamp(i32(floor((cx_bound_px + ext_x) / f32(TILE_SIZE_PX))), -16384, 16383);
-  let uty0 = clamp(i32(floor((cy_bound_px - ext_y) / f32(TILE_SIZE_PX))), -16384, 16383);
-  let uty1 = clamp(i32(floor((cy_bound_px + ext_y) / f32(TILE_SIZE_PX))), -16384, 16383);
-  if (utx1 < 0 || utx0 >= tiles_x_i || uty1 < 0 || uty0 >= tiles_y_i) {
-    tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-    return;
-  }
-
-  let s_max_conv = max(s_conv.x, max(s_conv.y, s_conv.z));
-  let diam_px = max(2.0 * s_max_conv * s_eff, 1.0);
-  let log2_q8 = u32(clamp(round(log2(diam_px) * 16.0), 0.0, 255.0));
-
-  let is_single = (utx0 == utx1) && (uty0 == uty1);
-  let prio_tag = select(1u, 2u, is_single);
-
-  // A streamed cloud can move between slots without changing its physical turbulence phase.
-  let phase_u = seed_id ^ (sample_id * 747796405u + obs.counts_pad.y);
-  // Pack exact pixel AABB into unused bits of `a_row1.w` (xmin/xmax i16) & `arch_flags_u` bits 3..22 (ymin4/ymax4 10b each, covering 0..4092 px Retina/4K!),
-  // packing `(kappa_v_vol, micro_detail)` into `a_row0.w` via `pack2x16float` (zero struct layout change, 90% sub-tile reject!)
-  let px_min_i = clamp(i32(floor(cx_bound_px - ext_x)), -8192, 16383);
-  let px_max_i = clamp(i32(ceil(cx_bound_px + ext_x)), -8192, 16383);
-  let packed_x_px = u32(px_min_i + 16384) | (u32(px_max_i + 16384) << 16u);
-  let py_min4_u = u32(clamp(i32(floor(max(cy_bound_px - ext_y, 0.0) * 0.25)), 0, 1023));
-  let py_max4_u = u32(clamp(i32(ceil(max(cy_bound_px + ext_y, 0.0) * 0.25)), 0, 1023));
-  let material = phase_u;
-  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kappa_v_vol, micro_detail)));
-  let arch_flags_u =
-    (archetype & 0x7u) |
-    (py_min4_u << 3u) |
-    (py_max4_u << 13u) |
-    (log2_q8 << 24u);
-
-  proj_prims[idx] = TileProjectedPrim(
-    vec4<f32>(mu_v, q_max),
-    vec4<f32>(a0, packed_kd),
-    vec4<f32>(a1, bitcast<f32>(packed_x_px)),
-    vec4<f32>(a2, bitcast<f32>(material)),
-    vec4<f32>(emitted * norm_vol, bitcast<f32>(arch_flags_u)),
-  );
-
-  let depth13_c = encode_view_depth13(mu_v.z,shift);
-  let use_conic = can_use_conic && ((uty1 - uty0) >= 4) && ((utx1 - utx0) >= 4);
-  let rho_q = u32(clamp(round(rho_2d * 2048.0 + 2048.0), 0.0, 4095.0));
-  let b_word = prio_tag | select(0u, 4u, use_conic) | (rho_q << 8u);
-
-  tile_bounds[idx] = vec4<u32>(
-    pack_tile_i16(utx0) | (pack_tile_i16(uty0) << 16u),
-    pack_tile_i16(utx1) | (pack_tile_i16(uty1) << 16u),
-    depth13_c,
-    b_word,
-  );
-
-  let ty_lo = max(uty0, 0);
-  let ty_hi = min(uty1, tiles_y_i - 1);
-  let count_slot_off = select(0u, 1u, prio_tag == 2u);
-  for (var ty: i32 = ty_lo; ty <= ty_hi; ty = ty + 1) {
-    let span = conic_row_tile_span_i32(utx0, utx1, uty0, uty1, ty, tiles_x_i, b_word);
-    if (span.x <= span.y) {
-      let row_off = u32(ty) * tiles_x_u;
-      for (var tx: i32 = span.x; tx <= span.y; tx = tx + 1) {
-        atomicAdd(&tile_counts[2u * (row_off + u32(tx)) + count_slot_off], 1u);
-      }
-    }
   }
 }

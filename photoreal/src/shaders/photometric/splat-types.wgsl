@@ -53,14 +53,6 @@ struct PreppedSpike {
   col_lum: vec4<f32>, // xyz = dust-attenuated col_s, w = lum_eff (0.0 if inactive)
 }
 
-// 64 bytes — Precomputed per-splat 3D incident light & shadow descriptor (Pass 1e -> Pass 5)
-struct SplatLightCache {
-  l0_dir_tau: vec4<f32>,   // xyz = unit dir to Light 0 (galaxy frame); w = l0_tau_sh (< 0 if inactive)
-  l0_irr_ustep: vec4<f32>, // xyz = Light 0 incident irradiance; w = bitcast<f32>(pack2x16float(u_light_step.xy))
-  l1_dir_tau: vec4<f32>,   // xyz = unit dir to best local Light 1; w = l1_tau_sh
-  l1_irr_ustep: vec4<f32>, // xyz = Light 1 incident irradiance; w = bitcast<f32>(pack2x16float(u_light_step.z, 1.0))
-}
-
 // 32 bytes — 3D Luminous Source for Tier-A Dust/PDR In-Scattering & Tier-B 3D Crepuscular God-Rays
 struct VolumetricLightSource {
   pos_rad: vec4<f32>,   // xyz = galaxy-frame 3D pos (h_R); w = r_soft^2 (h_R^2)
