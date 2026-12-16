@@ -261,7 +261,8 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
     // Half the log contrast (see above): the square root of the unit-mean
     // ratio keeps the cloud's median column (what the 2 deg measurement
     // gives) and lowers its mean, as a median under a lognormal should.
-    let detail = sqrt(clamp(dust_field(p, fine) / max(dust_field(p, coarse), 1e-3), 0.0, 16.0));
+    let pair = dust_pair(p, vec2f(fine, coarse));
+    let detail = sqrt(clamp(pair.x / max(pair.y, 1e-3), 0.0, 16.0));
     let col = c.w * d_len * exp(-0.5 * q) / sqrt(vv) * detail;
     // Insertion by depth.
     var j = h.n;
@@ -286,6 +287,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var start = 0.0;
   var finish = 0.0;
   var k = 0u;
+  var threshold = dv_cross_level(0u);
   var tau = 0.0;
   var emis = vec3<f32>(0.0);
   // Optical depth above the last crossing level and its depth moment: the
@@ -359,19 +361,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let width = max(0., (-ab+root)/aa - begin) / 16.;
     let halo_on = obs.flux_cfg.w > 0. && (u_vol.cfg0.w > 0. || u_vol.ambient_cfg.w > 0.);
     var remaining = select(0u,16u,halo_on && width > 0.);
-    var ht = begin + jit.x*width;
+    // Cache the two front depths. A long run of disc steps before
+    // the next event need not index the private cloud array again.
+    let exhausted = 1e30;
+    var ht = select(exhausted, begin + jit.x*width, remaining > 0u);
+    var ct = select(exhausted, hits.t[0], hits.n > 0u);
     let unit = star_inv_store[n - 1u];
     var ci = 0u;
     if (t1 > t0 || remaining > 0u) {
       var t = t0;
-      for (var i = 0u; i < DV_MAX_STEPS && (t < t1 || ci < hits.n || remaining > 0u); i++) {
-        while (ci < hits.n || remaining > 0u) {
-          let halo = remaining > 0u && (ci >= hits.n || ht < hits.t[ci]);
-          var tc = ht;
+      for (var i = 0u; i < DV_MAX_STEPS; i++) {
+        let boundary = select(1e29, t, t < t1);
+        while (min(ct,ht) < boundary) {
+          let halo = ht < ct;
+          let tc = min(ct,ht);
           var dtau = 0.;
           var scatter = vec3f(0);
-          if (!halo) { tc = hits.t[ci]; }
-          if (tc >= t && t < t1) { break; }
           if (halo) {
             let q = (origin + tc*dir)/extent;
             let cell = clamp((q+1.)*vec3f(48,48,16),vec3f(.5),vec3f(95.5,95.5,31.5));
@@ -381,11 +386,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             let ds = width*d_len;
             dtau = gas.x*ds;
             scatter = dv_phase(gas.yzw, moment, ray) * (unit*ds);
-            ht += width;
             remaining -= 1u;
+            ht = select(exhausted, ht + width, remaining > 0u);
           } else {
             dtau = hits.tau[ci];
             ci += 1u;
+            ct = exhausted;
+            if (ci < hits.n) { ct = hits.t[ci]; }
           }
           if (dtau <= 0.0) { continue; }
           if (cursor < min(tc, far)) {
@@ -398,9 +405,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           let next = tau + dtau;
           if (tau <= 0.0) { start = tc; }
           let k0 = k;
-          while (k < DV_CROSS && next >= dv_cross_level(k)) {
+          while (k < DV_CROSS && next >= threshold) {
             cross[k] = tc;
             k += 1u;
+            threshold = dv_cross_level(k);
           }
           if (k > k0) {
             tail_m = next - dv_cross_level(k - 1u);
@@ -483,15 +491,16 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           // so the mean resolves the field along the ray four times finer.
           let footprint = max(fp, select(0.03, 0.12, u_acc.w >= 1.0) * step_w);
           let cavity = dv_cavity(ps);
-          var f = 0.;
-          if (cavity > 0.) { f = dust_field(ps, footprint) * cavity; }
+          if (cavity == 0.) { t += dt; continue; }
+          let wall = select(1e20, max(footprint, radius * clip.cav[1].w), blend > 0.);
+          let pair = dust_pair(ps, vec2f(footprint, wall));
+          let f = pair.x * cavity;
           var density = s.x * f;
           if (blend > 0.0 && f > 0.) {
             // The local profile already resolves the shell. Retain only
             // fluctuations below its measured thickness (35 pc), so the
             // large modes cannot evacuate the reconstructed wall again.
-            let wall = max(footprint, radius * clip.cav[1].w);
-            let detail = f / max(1e-3, dust_field(ps, wall));
+            let detail = f / max(1e-3, pair.y);
             density = mix(density, diffuse * detail, blend);
           }
           // In an empty part of the local bubble leave the stellar
@@ -516,10 +525,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           let next = tau + dtau;
           if (tau <= 0.0 && dtau > 0.0) { start = t - 0.5 * dt; }
           let k0 = k;
-          while (k < DV_CROSS && next >= dv_cross_level(k)) {
-            let a = (dv_cross_level(k) - tau) / max(dtau, 1e-12);
+          while (k < DV_CROSS && next >= threshold) {
+            let a = (threshold - tau) / max(dtau, 1e-12);
             cross[k] = t - 0.5 * dt + a * dt;
             k += 1u;
+            threshold = dv_cross_level(k);
           }
           if (k > k0) {
             tail_m = next - dv_cross_level(k - 1u);
