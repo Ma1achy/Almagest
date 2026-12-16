@@ -25,7 +25,8 @@ export interface CameraState {
   orbitDistance?: number; // scene units along the optical axis
   retinalFit?: [telescopeDistance: number, eyeDistance: number];
   digitalZoom?: number; // post-readout crop
-  focalLength_mm?: number;
+  filmFocalMm?: number;
+  focalLength_mm?: number; // effective at the sensor, including the relay
   framingCrop?: number; // legacy telescope field relative to the native grid
   deviceId?: string;
   panGal: [number, number, number];
@@ -210,7 +211,7 @@ export function resolveCameraGeometry(
 }
 
 /** Convert unit quaternion [x, y, z, w] directly to row-major 3x3 R_cam. */
-function quatToRowMajorCam(qIn: [number, number, number, number]): Float32Array {
+function quatToRowMajorCam(qIn: [number, number, number, number]): Float64Array {
   const [x, y, z, w] = quatNormalize(qIn);
   const xx = x * x;
   const yy = y * y;
@@ -221,7 +222,7 @@ function quatToRowMajorCam(qIn: [number, number, number, number]): Float32Array 
   const wx = w * x;
   const wy = w * y;
   const wz = w * z;
-  return new Float32Array([
+  return new Float64Array([
     1 - 2 * (yy + zz),
     2 * (xy - wz),
     2 * (xz + wy),
@@ -235,7 +236,7 @@ function quatToRowMajorCam(qIn: [number, number, number, number]): Float32Array 
 }
 
 /** Extract unit quaternion [x, y, z, w] from a proper SO(3) row-major 3x3 matrix (det = +1). */
-export function mat3ToQuat(m: Float32Array): [number, number, number, number] {
+export function mat3ToQuat(m: ArrayLike<number>): [number, number, number, number] {
   const m00 = m[0] ?? 1;
   const m01 = m[1] ?? 0;
   const m02 = m[2] ?? 0;
@@ -280,7 +281,7 @@ export function mat3ToQuat(m: Float32Array): [number, number, number, number] {
 }
 
 /** Orbit-only 3x3 rotation matrix matching Python CameraView.rotation_matrix(). */
-export function orbitRotationMatrix(cam: CameraState): Float32Array {
+export function orbitRotationMatrix(cam: CameraState): Float64Array {
   const inc = (cam.inclDeg * Math.PI) / 180;
   const az = (cam.azDeg * Math.PI) / 180;
   const pa = (cam.paDeg * Math.PI) / 180;
@@ -302,7 +303,7 @@ export function orbitRotationMatrix(cam: CameraState): Float32Array {
   const f21 = ca * si;
   const f22 = ci;
 
-  return new Float32Array([
+  return new Float64Array([
     cp * f00 - sp * f10,
     cp * f01 - sp * f11,
     cp * f02 - sp * f12,
@@ -316,7 +317,7 @@ export function orbitRotationMatrix(cam: CameraState): Float32Array {
 }
 
 /** Active 3x3 row-major camera rotation matrix (Orbit or 6-DOF Fly). */
-export function cameraRotationMatrix(cam: CameraState): Float32Array {
+export function cameraRotationMatrix(cam: CameraState): Float64Array {
   const q = cam.mode === 'fly' && cam.flyQuat ? cam.flyQuat :
     mat3ToQuat(orbitRotationMatrix({...cam,winding:1}));
   const r = quatToRowMajorCam(q);
@@ -368,7 +369,12 @@ export function cameraFrame(cam: CameraState) {
     (r[6]!**2+r[7]!**2+r[8]!**2);
   const t = Math.max(0,Math.min(1,(axial-6)/6));
   const shift = axial*t*t*(3-2*t);
-  const origin = eye.map((x,i)=>x-shift*r[i+6]!) as typeof eye;
+  // For a distant orbit subtract the axial component from the pivot itself.
+  // Adding the distance and subtracting it again loses subpixel pans.
+  const anchor = cam.mode !== 'fly' && shift === axial ? cam.panGal : eye;
+  const projection = anchor === eye ? shift : anchor.reduce((a,x,i)=>a+x*r[i+6]!,0) /
+    (r[6]!**2+r[7]!**2+r[8]!**2);
+  const origin = anchor.map((x,i)=>x-projection*r[i+6]!) as typeof eye;
   return {eye,origin,shift,axial};
 }
 
@@ -608,7 +614,7 @@ function buildLookAtHorizonQuat(
   const dx = -sb * r0x + cb * d0x;
   const dy = -sb * r0y + cb * d0y;
   const dz = cb * d0z;
-  return mat3ToQuat(new Float32Array([rx, ry, rz, dx, dy, dz, -fx, -fy, -fz]));
+  return mat3ToQuat(new Float64Array([rx, ry, rz, dx, dy, dz, -fx, -fy, -fz]));
 }
 
 /**
@@ -906,7 +912,7 @@ export function stepFlyCamera(
       bz = rx * dy - ry * dx;
     }
 
-    cam.flyQuat = mat3ToQuat(new Float32Array([rx, ry, rz, dx, dy, dz, bx, by, bz]));
+    cam.flyQuat = mat3ToQuat(new Float64Array([rx, ry, rz, dx, dy, dz, bx, by, bz]));
   }
 
   // Translation: W/S along forward (-back), D/A along right, Space (+up = -down) / Shift (-up = +down)
@@ -1031,4 +1037,34 @@ export function computeSharedViewDepthSlabs(
   const span = Math.max(s0 - s4, 1e-3);
   const dzSlab = span / 4;
   return [s0, s4, dzSlab, 1 / dzSlab];
+}
+
+/** Width of one on-axis sample at positive view depth, in scene units. */
+export function pixelFootprint(depth: number, focalPx: number) {
+  return depth / focalPx;
+}
+
+/** Reduce periodic coordinates before crossing the f64 -> f32 boundary.
+ * A screen offset is added in local tile units by the rasterizer. */
+export function discOctaves(camera: CameraState, out: Float32Array) {
+  const r = cameraRotationMatrix(camera);
+  const {origin,shift} = cameraFrame(camera);
+  const z = r[8]!;
+  if (Math.abs(z) <= .3) return;
+  const offset = origin[2]/z;
+  const x = origin[0] - offset*r[6]!;
+  const y = origin[1] - offset*r[7]!;
+  const pitch = pixelFootprint(shift+offset,cameraFocalPx(camera));
+  if (pitch <= 0) return;
+  // Oblique slices span four octaves each. Independent rotations keep
+  // fine filaments from replicating the coarse disc texture.
+  for (let i=0, frequency=64; i<out.length; i+=4, frequency*=16) {
+    if (pitch*frequency >= .25) break;
+    const angle = i*.6+.47;
+    const a = Math.cos(angle), b = Math.sin(angle);
+    out[i] = ((x*a-y*b)*frequency)%1;
+    out[i+1] = ((x*b+y*a)*frequency)%1;
+    out[i+2] = a*frequency*pitch;
+    out[i+3] = b*frequency*pitch;
+  }
 }

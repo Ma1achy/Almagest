@@ -4,6 +4,15 @@
 // 2D screen-space deposition for point stars, EXACT projective ray-quadric dual
 // screen-space bounding ellipse (zero 32x zoom perspective tile-clipping!), and atomic tile counting.
 
+// Recover cancellation in projections close to the optical axis.
+fn precise_axis(d: vec3f, tail: vec3f, axis: vec3f, low: vec3f) -> f32 {
+  let p = axis*d;
+  let xy = p.x+p.y;
+  let v = xy-p.x;
+  let err = (p.x-(xy-v))+(p.y-v);
+  return (xy+p.z) + (err + dot(fma(axis,d,-p),vec3f(1)) + dot(low,d) + dot(axis,tail));
+}
+
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> base_splats: array<RadiativeSplat3D>;
 @group(0) @binding(2) var<storage, read> residuals: array<SplatResidual>;
@@ -210,7 +219,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let r0 = obs.cam_r0.xyz;
   let r1 = obs.cam_r1.xyz;
   let r2 = obs.cam_r2.xyz;
-  let mu_v = vec3<f32>(dot(r0, p_rel), dot(r1, p_rel), dot(r2, p_rel));
+  var mu_v = vec3<f32>(dot(r0, p_rel), dot(r1, p_rel), dot(r2, p_rel));
+  if (obs.reserved0.y > 1e5 * max(obs.screen_cfg.z-mu_v.z,obs.reserved0.z)) {
+    let v = p_rel-pos;
+    let tail = (pos-(p_rel-v)) + (-pan-v) - obs.low_origin.xyz;
+    mu_v.x = precise_axis(p_rel,tail,r0,obs.low_right.xyz);
+    mu_v.y = precise_axis(p_rel,tail,r1,obs.low_down.xyz);
+  }
 
   let shift = obs.screen_cfg.z;
   let w_scr = obs.screen_cfg.x;

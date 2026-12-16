@@ -12,12 +12,11 @@ import {
   VOL_Z,
   CLIPMAP_DEPTH,
   CLIPMAP_CELL,
-  CLIPMAP_ON,
-  CLIPMAP_RATIO,
 } from '../generated/config';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../types';
 import {
   cameraFocalPx,
+  pixelFootprint,
   cameraFrame,
   cameraRotationMatrix,
   cameraViewKey,
@@ -89,21 +88,26 @@ function u32ToF01(u: number): number {
 }
 
 function hashCellKey(level: number, ix: number, iy: number, iz: number): number {
-  const hx = (ix + 262144) & 0x7ffff;
-  const hy = (iy + 262144) & 0x7ffff;
-  const hz = (iz + 131072) & 0x3ffff;
+  const hx = ix + 262144;
+  const hy = iy + 262144;
+  const hz = iz + 131072;
   let h = (level * 0x9e3779b1) ^ (hx * 0x85ebca6b) ^ (hy * 0xc2b2ae35) ^ (hz * 0x27d4eb2f);
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** Zero-allocation collision-free 53-bit integer key for (level in 1..15, ix/iy in +-32767, iz in +-8191). */
+// The finest cells can be more than 65536 indices apart within one
+// disc. Never fold them onto each other by truncating the coordinates.
+// The common case packs exactly (4+17+17+15 bits). Outlying halo cells
+// use a separate negative key space with two independently mixed words.
 function encodeCellKey53(level: number, ix: number, iy: number, iz: number): number {
-  const lx = (ix + 32768) & 0xffff;
-  const ly = (iy + 32768) & 0xffff;
-  const lz = (iz + 8192) & 0x3fff;
-  return ((level & 0xf) * 0x4000 + lz) * 0x100000000 + (lx * 0x10000 + ly);
+  const x=ix+65536, y=iy+65536, z=iz+16384;
+  if (x>=0 && x<131072 && y>=0 && y<131072 && z>=0 && z<32768)
+    return ((level*32768+z)*131072+x)*131072+y;
+  const hi=hashCellKey(level,ix,iy,iz);
+  const lo=hashCellKey(level+16,iz,ix,iy);
+  return -(1+hi*0x200000+(lo & 0x1fffff));
 }
 
 // World-space 32^3 density / star-forming / dust lookup for a composed (multi-galaxy) scene, used
@@ -469,16 +473,23 @@ function stellarFocus(camera:CameraState) {
   return {tOrigin,tRayTarget};
 }
 
-const CLIPMAP_LEVELS: readonly {
-  level: number;
-  cellSize: number;
-  zOn: number;
-}[] = Array.from({ length: CLIPMAP_DEPTH }, (_, idx) => {
-  const level = idx + 1;
-  const cellSize = CLIPMAP_CELL * Math.pow(0.5, idx);
-  const zOn = CLIPMAP_ON * Math.pow(CLIPMAP_RATIO, idx);
-  return { level, cellSize, zOn };
-});
+const CLIPMAP_LEVELS = Array.from({length:CLIPMAP_DEPTH},(_,i)=>({
+  level:i+1, cellSize:CLIPMAP_CELL*2**-i,
+}));
+
+// Shared by the worker and the synchronous streamer. Each level has a
+// different focus in the transition between local and external views.
+// Reserve slots only for levels whose cells subtend at least 20 pixels.
+export function stellarLevels(focalPx:number, targetDepth:number, distanceToGalaxy:number, near:number) {
+  let count=0;
+  for (const {cellSize:cs} of CLIPMAP_LEVELS) {
+    const focus=smoothstep01(1.15*cs,2.4*cs,distanceToGalaxy)*targetDepth;
+    const footprint=pixelFootprint(Math.max(focus,1.05*cs,near),focalPx);
+    if (cs < 20*footprint || (focus<near && 1.96*cs<=near*.35)) break;
+    count++;
+  }
+  return count;
+}
 
 /** Pre-sorted symmetric 5x5x5 cell offsets (125 entries, zero per-frame allocations!). */
 const SORTED_CELL_OFFSETS_5X5X5: readonly [number, number, number][] = (() => {
@@ -1057,25 +1068,16 @@ export class CameraStarfieldRefiner {
 
       const {tOrigin,tRayTarget} = stellarFocus(camera);
 
-      const basePx256 = camera.baseScale256 * (Math.min(camera.width, camera.height) / 256);
-      const maxEffZoom = focalPx / Math.max(nearClip * 0.35 * basePx256, 1e-6);
+      const levels = stellarLevels(focalPx,tRayTarget,dGalEye,nearClip);
 
-      for (let lIdx = 0; lIdx < CLIPMAP_LEVELS.length && out.length < maxNewCells; lIdx++) {
+      for (let lIdx = 0; lIdx < levels && out.length < maxNewCells; lIdx++) {
         const lt = CLIPMAP_LEVELS[lIdx]!;
-        if (maxEffZoom <= lt.zOn * 0.85) break;
         const cs = lt.cellSize;
         // Keep nearby shells eye-centred so rotation cannot reshuffle stars.
         const tFocus = smoothstep01(1.15 * cs, 2.40 * cs, dGalEye) * tRayTarget;
         const fx = eyeX + tFocus * fwdX;
         const fy = eyeY + tFocus * fwdY;
         const fz = eyeZ + tFocus * fwdZ;
-        const dFocusEye = Math.hypot(fx - eyeX, fy - eyeY, fz - eyeZ);
-        const fScale = focalPx / Math.max(Math.max(dFocusEye, 1.05 * cs), nearClip);
-        const focusCellPx = fScale * cs;
-        if (focusCellPx < 20.0) break;
-        if ((dFocusEye > 2.2 * cs) && focusCellPx > 3200.0) continue;
-        if (dFocusEye < nearClip && 1.96 * cs <= nearClip * 0.35) break;
-
         const cix = Math.floor(fx / cs);
         const ciy = Math.floor(fy / cs);
         const ciz = Math.floor(fz / cs);
@@ -1482,6 +1484,8 @@ export class CameraStarfieldRefiner {
     }
 
     const maxTrials = fieldTargetStars * 3;
+    // A trial is a persistent candidate, independent of how many preceding
+    // stars passed density rejection. Keep the same key for future systems.
     let starsEmitted = 0;
     for (let trial = 0; trial < maxTrials && starsEmitted < fieldTargetStars; trial++) {
       const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + level, trial, 0);
@@ -1565,7 +1569,7 @@ export class CameraStarfieldRefiner {
         archetype: SplatArchetype.POINT_STAR,
         provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
         hierarchyLevel: dispLvl,
-        seedId: (cellHash + starsEmitted) >>> 0,
+        seedId: (cellHash + trial) >>> 0,
       });
       starsEmitted++;
 
@@ -1597,7 +1601,7 @@ export class CameraStarfieldRefiner {
           archetype: SplatArchetype.POINT_STAR,
           provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
           hierarchyLevel: dispLvl,
-          seedId: (cellHash + 1500 + starsEmitted) >>> 0,
+          seedId: (cellHash + 1500 + trial) >>> 0,
         });
       }
     }
@@ -1870,8 +1874,7 @@ export class CameraStarfieldRefiner {
 
     const {tOrigin,tRayTarget} = stellarFocus(camera);
 
-    const basePx256 = camera.baseScale256 * (Math.min(scrW, scrH) / 256);
-    const maxEffZoom = focalPx / Math.max(nearClip * 0.35 * basePx256, 1e-6);
+    const levels = stellarLevels(focalPx,tRayTarget,dGalEye,nearClip);
 
     const words = new Uint32Array(outSplats.buffer, outSplats.byteOffset, outSplats.length);
     let written = 0;
@@ -1889,22 +1892,18 @@ export class CameraStarfieldRefiner {
 
     for (let lobe = 0; lobe < 2; lobe++) {
       const slotCap = lobe === 0 ? primarySlotCap : maxDynamicSlots;
-      const maxLIdx = lobe === 0 ? CLIPMAP_LEVELS.length - 1 : 2;
+      const maxLIdx = lobe === 0 ? levels - 1 : 2;
       if (lobe === 1 && (dGalEye >= 0.45 || tOrigin <= 0.25 || tOrigin >= 3.6)) {
         break;
       }
 
-      let eligibleEnd = lobe === 0 ? 0 : 1;
-      while (eligibleEnd <= maxLIdx && maxEffZoom > CLIPMAP_LEVELS[eligibleEnd]!.zOn * 0.85) {
-        eligibleEnd++;
-      }
       const minHeadroom = Math.min(1800, Math.max(320, Math.floor(slotCap * 0.035)));
 
       for (let lIdx = lobe === 0 ? 0 : 1; lIdx <= maxLIdx; lIdx++) {
         const lt = CLIPMAP_LEVELS[lIdx]!;
         // Guard level entry with proportional headroom and fair per-level reservation so coarse levels NEVER starve deep parsec shells!
-        if (maxEffZoom <= lt.zOn * 0.85 || slotCap - written < minHeadroom) break;
-        const remLevels = Math.max(1, eligibleEnd - lIdx);
+        if (slotCap - written < minHeadroom) break;
+        const remLevels = maxLIdx + 1 - lIdx;
         const levelWriteLimit =
           lobe === 0 && slotCap < 48000
             ? Math.min(slotCap, written + Math.max(640, Math.floor(((slotCap - written) * 1.35) / remLevels)))
@@ -1917,15 +1916,8 @@ export class CameraStarfieldRefiner {
         const fy = eyeY + tFocus * fwdY;
         const fz = eyeZ + tFocus * fwdZ;
 
-        const dFocusEye = Math.hypot(fx - eyeX, fy - eyeY, fz - eyeZ);
-        const fScale = focalPx / Math.max(Math.max(dFocusEye, 1.05 * cs), nearClip);
-        const focusCellPx = fScale * cs;
-        if (lobe === 0) {
-          if (focusCellPx < 20.0) break;
-          if ((dFocusEye > 2.2 * cs) && focusCellPx > 3200.0) continue;
-          if (dFocusEye < nearClip && 1.96 * cs <= nearClip * 0.35) break;
-          activeLvls = lt.level;
-        }
+        // Never discard a point source because its parent exceeds the viewport.
+        if (lobe === 0) activeLvls = lt.level;
 
         const cix = Math.floor(fx / cs);
         const ciy = Math.floor(fy / cs);
@@ -2065,7 +2057,7 @@ export class CameraStarfieldRefiner {
             }
             const dEyePrim = Math.hypot(px - eyeX, py - eyeY, pz - eyeZ);
             // SO(3) rotation-invariant & Orbit/Fly-identical 3D Euclidean distance from camera eye!
-            const sP = focalPx / Math.max(dEyePrim, nearClip);
+            const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
             const cellPx = sP * cs;
             // Passing close to a point cannot outgrow the PSF. Only extended
             // primitives hand off to finer structure at high magnification.

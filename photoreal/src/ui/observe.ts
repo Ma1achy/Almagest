@@ -1,3 +1,4 @@
+import { optics } from '../rosse-core/optical-zoom';
 import { shutter } from '../photometric/observe/exposure';
 import { alexaSpot } from '../photometric/imax-meter';
 import { hardware } from '../graph/hardware';
@@ -180,12 +181,11 @@ export function installObserve(session:RendererSession, controls:Control[], hist
       preset.ariaPressed=String(replay);
       modes.append(preset);
     }
+    const optical=optics(session.camera,o);
     const help:Partial<Record<Stage,string>>={
-      Optics:film ? film.lens.focalMm+' mm lens · '+(fixed?'Fixed at ƒ/'+film.lens.fRange![0]:'Crop sets the recorded area.') :
-        instrument.presetId==='alexa65' ? '50 mm · ƒ/'+(.05/(o.apertureDiameterM??instrument.apertureDiameterM)).toFixed(1)+' · EI '+(o.exposureProgram==='Auto'?'Auto':o.iso??800) :
-        instrument.presetId==='human_eye' ? 'Pupil diameter · 2–7 mm.' :
-        instrument.presetId==='ideal_space' ? 'Focal length sets framing. Aperture sets light collection.' :
-        (o.focalLengthM??instrument.focalLengthM)+' m focal length · Fixed survey aperture.',
+      Optics:optical.custom ? 'Custom telescope · Set focal length and pupil diameter independently.' :
+        (optical.min===optical.max ? optical.min+' mm fixed' : optical.min+'–'+optical.max+' mm')+
+        (optical.modded(optical.focal) || o.unlockOptics && o.apertureDiameterM ? ' · Modded' : ''),
       Filters:film?'The emulsion sets the spectral response.':o.surveyPreset==='custom_lambda' ?
         'Set the centre wavelength in micrometres.':'Choose the band recorded for each colour.',
       Exposure:g.device.name.startsWith('IMAX')?'24 fps · 180° = 1/48 s. Use tracking for dark skies.':film?'Tracked Auto extends the shutter for dark skies (modified shutter on instant cameras). Tracking compensates for Earth’s rotation.':programmable ?

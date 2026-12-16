@@ -33,7 +33,7 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
 // ideal. Other programs retain the grid-tracking virtual pupil and
 // the unprogrammed reference exposure still integrates 4096 x 300 s.
 // An explicit shutter setting specifies the actual total per exposure.
-export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcsec: number): PhysicalCameraConfig {
+export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcsec: number, focalMm?: number): PhysicalCameraConfig {
   const focalPx = ARCSEC_PER_RAD / pixelArcsec;
   // A fixed telescope cannot feed an arbitrarily wide field onto
   // the same chip. Limit Auto to the virtual lens at wide angles.
@@ -42,7 +42,9 @@ export function idealCamera(cam: PhysicalCameraConfig, obs: ObsState, pixelArcse
     ...cam,
     stackCount: obs.stackCount ?? cam.stackCount,
     skyMagArcsec2: obs.skyMagArcsec2 ?? cam.skyMagArcsec2,
-    focalLengthM: focalPx * cam.pixelSizeUm * 1e-6,
+    // Resampling a virtual sensor changes its sample pitch at fixed focal length.
+    focalLengthM: focalMm ? focalMm/1000 : focalPx * cam.pixelSizeUm * 1e-6,
+    pixelSizeUm: focalMm ? focalMm*1000/focalPx : cam.pixelSizeUm,
     qeBands: obs.exposureProgram ? [.35,.35,.35] : cam.qeBands,
     apertureDiameterM: obs.apertureDiameterM ?? (obs.exposureProgram ? Math.min(2.4, pupil) : pupil),
     exposureTimeSec: obs.exposureTimeSec ?? (obs.exposureProgram ? 1 : 4096) * cam.exposureTimeSec,

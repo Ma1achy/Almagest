@@ -599,7 +599,7 @@ it('merges points once into the primary scene before pinhole readout', () => {
     .stubGlobal('GPUShaderStage', {});
   try {
     const { camera, survey } = TELESCOPE_PRESETS.hst;
-    const grid = { camera: { ...camera, presetId: 'ideal_space' as const, virtualCamera: true }, survey };
+    const grid = { camera: { ...camera, presetId: 'ideal_space' as const, virtualCamera: true, apertureDiameterM: 24 }, survey };
     const points = {
       records: { size: 32 } as GPUBuffer,
       count: 1,

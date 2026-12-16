@@ -327,7 +327,30 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     let face = smoothstep(.3,.67,abs(d_gal_hat.z));
     // Overlapping nuclear layers dilute coherent column fluctuations.
     let strength = smoothstep(0.,12.,o_ray_const.z) * face * mix(.64,1.,smoothstep(.10,.36,r2));
-    diffuse = mix(1., a * b, strength);
+    // Continue below the disc tile's finest modes. CPU phases are
+    // already reduced modulo the period. Never add a subpixel displacement
+    // to a galaxy-sized float before evaluating the high frequencies.
+    let screen = (xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz;
+    let local = screen.xy - d_gal_hat.xy*(screen.z/d_gal_hat.z);
+    var column = a*b;
+    var parent = vec2f(0);
+    var bend = 0.;
+    for (var i=0u; i<12u; i++) {
+      let octave = u_vol.dust_octaves[i];
+      let pitch_uv = length(octave.zw)/abs(d_gal_hat.z);
+      if (pitch_uv == 0. || pitch_uv >= .25) { break; }
+      let uv = octave.xy + octave.zw*local.x + vec2f(-octave.w,octave.z)*local.y;
+      // Slice through the next volume along the rotated parent lattice.
+      // Integer coefficients make wrapping either CPU phase seamless.
+      let slice = dot(parent,vec2f(7.,-5.));
+      let coord = vec3f(uv,slice) + bend*vec3f(.22,-.31,.14) + phase + f32(i)*vec3f(.31,.62,.47);
+      let weight = (1.-smoothstep(.08,.25,pitch_uv)) * exp2(-.32*f32(i));
+      let density = disc_sample(coord,64.*pitch_uv,sigma);
+      column *= mix(1.,density,weight);
+      bend = clamp(density-1.,-1.,2.);
+      parent = uv;
+    }
+    diffuse = mix(1., column, strength);
   }
 /*endgas*/  let split_stars = present_mode == 1u && debug_mode == 0u;
   var unresolved_rgb = vec3f(0);

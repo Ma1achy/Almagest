@@ -232,6 +232,27 @@ function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
     .sort((a, b) => Math.abs(a.effectiveWavelengthUm - um) - Math.abs(b.effectiveWavelengthUm - um))[0]?.psfFwhmArcsec;
 }
 
+/** Rayleigh separation of an unobstructed circular pupil, arcseconds. */
+export function rayleighArcsec(wavelengthUm: number, apertureM: number) {
+  return 1.22 * .206264806247 * wavelengthUm / apertureM;
+}
+
+// Fast, pixel-integrated Gaussian approximation to the Airy core, FWHM
+// 1.028 lambda/D. Also used when the seeing disc is larger than the field:
+// a full angular pupil FFT in that regime would need unbounded scratch.
+function coreKernel(fwhm: number, widest: number, maxOffset: number): Kernel {
+  const radius = Math.min(maxOffset, Math.max(2,Math.ceil(2*widest)), 2048);
+  const n = 2*radius+1;
+  const axis = new Float64Array(n);
+  const sigma = fwhm / Math.sqrt(8*Math.LN2);
+  for (let x=-radius;x<=radius;x++) {
+    for (let j=-8;j<=8;j++) axis[x+radius]! += Math.exp(-.5*((x+j/17)/sigma)**2);
+  }
+  const flux = new Float64Array(n*n);
+  for (let y=0;y<n;y++) for (let x=0;x<n;x++) flux[y*n+x]=axis[x]!*axis[y]!;
+  return normalise({radius,flux});
+}
+
 export function bandKernel(
   camera: PhysicalCameraConfig,
   wavelengthUm: number,
@@ -246,6 +267,13 @@ export function bandKernel(
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
   const registered = registeredFwhm(camera, wavelengthUm);
   const blur = registered ?? camera.seeingFwhmArcsec;
+  const diffractionPx = (um:number) => rayleighArcsec(um,camera.apertureDiameterM) / (1.22*pixelScale);
+  const widestCore = diffractionPx(longest);
+  if (camera.virtualCamera && widestCore > .25 || widestCore > 32 || camera.seeingFwhmArcsec/pixelScale > 32) {
+    const seeingPx = camera.seeingFwhmArcsec/pixelScale;
+    return coreKernel(Math.hypot(1.028*diffractionPx(wavelengthUm),seeingPx),
+      Math.hypot(1.028*widestCore,seeingPx),maxOffset);
+  }
   if (camera.virtualCamera || (.206264806247 * longest <= .1 * camera.apertureDiameterM * pixelScale &&
       blur <= .1 * pixelScale)) {
     // At <= 0.1 px lambda/D the Airy core is inside the central pixel.

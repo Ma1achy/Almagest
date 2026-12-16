@@ -1,3 +1,4 @@
+import { setFocalLength, optics } from '../rosse-core/optical-zoom';
 import { filmCamera } from '../photometric/film/camera';
 import { CAMERA_RESPONSE_SEC, orbitDragScreenDelta, panOrbitScreenDelta, screenPointToGalaxyTarget3D, startGoToPoint3D,
   zoomOrbitAtScreenPoint, type CameraControlMode, type FlyInputState } from '../rosse-core/camera';
@@ -25,6 +26,15 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
   }
   function dolly(...args: [number,number,number,ReturnType<typeof renderer.getStructureAnchors>]) {
     const c = view();
+    const lens = optics(camera,session.obs);
+    if (lens.adjustable) {
+      const [factor,x,y] = args;
+      const f = lens.resolve(lens.focal*factor);
+      const delta = lens.focal/f - 1;
+      if (camera.mode !== 'fly') pan((x-camera.width/2)*delta,(y-camera.height/2)*delta);
+      setFocalLength(camera,session.obs,f);
+      return;
+    }
     zoomOrbitAtScreenPoint(c,...args);
     if (c !== camera) {
       camera.panGal = c.panGal;
@@ -141,11 +151,11 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
         const sx = camera.width / Math.max(rect.width, 1);
         const sy = camera.height / Math.max(rect.height, 1);
         const scale = next.dist / pinch.dist;
-        if (camera.mode === 'fly') {
+        if (camera.mode === 'fly' && !optics(camera,session.obs).adjustable) {
           const nextSpeed = Math.min(Math.max((camera.flySpeed ?? 1.8) * scale, 0.001), 50.0);
           camera.flySpeed = Number(nextSpeed.toFixed(4));
         } else {
-          pan((next.mx - pinch.mx) * sx, (next.my - pinch.my) * sy);
+          if (camera.mode !== 'fly') pan((next.mx - pinch.mx) * sx, (next.my - pinch.my) * sy);
           dolly(scale, (next.mx - rect.left) * sx, (next.my - rect.top) * sy, renderer.getStructureAnchors());
         }
         pinch = next;
@@ -219,7 +229,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
     'wheel',
     (e) => {
       e.preventDefault();
-      if (camera.mode === 'fly') {
+      if (camera.mode === 'fly' && (e.shiftKey || !optics(camera,session.obs).adjustable)) {
         const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
         const nextSpeed = Math.min(Math.max((camera.flySpeed ?? 1.8) * factor, 0.001), 50.0);
         camera.flySpeed = Number(nextSpeed.toFixed(4));
@@ -322,7 +332,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
 
   function readInput(dtSec: number): FlyInputState {
     const flying = camera.mode === 'fly';
-    if (flying) pendingLogDolly = 0;
+    if (flying && !optics(camera,session.obs).adjustable) pendingLogDolly = 0;
     if (pendingLogDolly) {
       // Integrate wheel impulses in log distance. Reuse the flight
       // response time and finish once residual motion is subpixel.

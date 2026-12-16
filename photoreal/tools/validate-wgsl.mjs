@@ -66,7 +66,8 @@ const EXPECTED_STRUCT_SIZES = {
   SplatLightCache: 64,
   SplatResidual: 64,
   ProjectedSplat2D: 64,
-  ObsUniform: 256,
+  ObsUniform: 304,
+  VolumetricUniform: 1216,
   RosseSample: 32,
 };
 

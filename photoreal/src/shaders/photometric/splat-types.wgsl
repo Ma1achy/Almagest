@@ -84,9 +84,10 @@ struct VolumetricUniform {
   dust_disc_sigma: f32,     // channel sigma of each of the two per-pixel disc column slices
   dust_ism: vec4<f32>,      // x = sub-Alfvenic regime weight, y = column sigma scale (b edit), z = stretch along B, w = shear table radius
   dust_shear: array<vec4<f32>, 4>, // backtrace angle over one eddy turnover at R = w (k / 15)^2
+  dust_octaves: array<vec4f,12>,
 }
 
-// 256 bytes (16 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
+// 304 bytes (19 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
 struct ObsUniform {
   cam_r0: vec4<f32>,          // xyz = R[0,*]; w = cx (px)
   cam_r1: vec4<f32>,          // xyz = R[1,*]; w = cy (px)
@@ -104,6 +105,9 @@ struct ObsUniform {
   lens_cfg1: vec4<f32>,       // x = cos_lens_pa, y = sin_lens_pa, z = shear_g1, w = shear_g2
   sky_cfg: vec4<f32>,         // x = enable_deep_field, y = mid-IR dust emission, z = spike_mode, w = spike_strength
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
+  low_origin: vec4f,
+  low_right: vec4f,
+  low_down: vec4f,
 }
 
 fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {

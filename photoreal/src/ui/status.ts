@@ -1,3 +1,4 @@
+import { optics as lensState } from '../rosse-core/optical-zoom';
 import { filmCamera } from '../photometric/film/camera';
 import { galaxyScale, renderGrid } from '../photometric/scene/units';
 import type { RendererSession } from '../session/renderer-session';
@@ -115,9 +116,10 @@ export function createStatus(session: RendererSession) {
       : distance >= 1 ? distance.toPrecision(4)+' kpc' : (distance*1000).toPrecision(4)+' pc';
     const optics = obs.filmDevice && obs.filmDevice !== 'telescope'
       ? filmCamera(camera,obs.filmDevice,obs.filmCrop) : camera;
+    const lens = lensState(camera,obs);
     const angular = renderGrid(session.params,optics,obs).pixelScaleArcsec;
     statCamera.textContent = (camera.mode === 'fly' ? 'Fly' : 'Orbit · '+label)
-      + ' · '+angular.toPrecision(3)+'″/px · '+(optics.focalLength_mm ?? 0).toPrecision(4)+' mm'
+      + ' · '+angular.toPrecision(3)+'″/px · '+lens.focal.toPrecision(4)+' mm' + (lens.modded(lens.focal) ? ' · Modded' : '')
       + ((camera.digitalZoom ?? 1)>1 ? ' · crop '+camera.digitalZoom?.toFixed(2)+'×' : '');
     statBand.textContent = obs.filmDevice && obs.filmDevice !== 'telescope' ? 'Emulsion response' :
       [obs.presentMode === 0 ? 'Linear' : obs.enableLensing ? 'Lensed' : '', ...obs.bandIds.map((id, i) => obs.surveyPreset === 'custom_lambda'

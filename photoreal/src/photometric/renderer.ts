@@ -515,7 +515,7 @@ export class RenderResources {
   private skyLinearBg: GPUBindGroup | null = null;
 
   // Reusable zero-allocation CPU uniform scratch buffers
-  private readonly obsBytes = new ArrayBuffer(256);
+  private readonly obsBytes = new ArrayBuffer(304);
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalFrame: FrameTelemetry | null = null;
@@ -929,7 +929,7 @@ export class RenderResources {
     }));
 
     this.obsBuf = device.createBuffer({
-      size: 256,
+      size: this.obsBytes.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.fieldKey = '';
@@ -1539,6 +1539,12 @@ export class RenderResources {
     u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearTapOf(linearStage)].stageWord |
       (linearStage === 'tauVColumn' ? 0x100 : 0) : dbgMode >>> 0;
 
+    // Residues after rounding the pointing and camera basis to GPU precision.
+    for (let i=0;i<3;i++) {
+      f32[64+i] = refOrig[i]! - f32[15+4*i]!;
+      f32[68+i] = rCam[i]! - f32[i]!;
+      f32[72+i] = rCam[3+i]! - f32[4+i]!;
+    }
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
@@ -1572,9 +1578,9 @@ export class RenderResources {
     const survey = !limits.programmable && !!program;
     const manual = program === 'M';
     const effCamCfg: PhysicalCameraConfig = basePreset.virtualCamera
-      ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec) : {
+      ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec, camera.focalLength_mm) : {
       ...basePreset,
-      apertureDiameterM: limits.eye ? Math.max(.002, Math.min(.007,obs.apertureDiameterM ?? .007))
+      apertureDiameterM: obs.unlockOptics && obs.apertureDiameterM ? obs.apertureDiameterM : limits.eye ? Math.max(.002, Math.min(.007,obs.apertureDiameterM ?? .007))
         : survey ? basePreset.apertureDiameterM : obs.apertureDiameterM ?? basePreset.apertureDiameterM,
       focalLengthM: camera.focalLength_mm ? camera.focalLength_mm / 1000 : basePreset.focalLengthM,
       exposureTimeSec: manual ? shutter(basePreset,obs.exposureTimeSec ?? basePreset.exposureTimeSec)
@@ -2238,7 +2244,9 @@ export class RenderResources {
       baseStarEnd,
       this.currentDynamicCap,
       collectDebug,
-      0,
+      // Keep the first optical update responsive. The frame loop observes
+      // budgetExhausted and fadingIn until every deferred cell is resident.
+      !reference && obs.focalLengthM && !collectDebug ? 8 : 0,
     );
     if (sfStats.dynamicPrimCount > 0 && sfStats.splatsChanged !== false) {
       dev.queue.writeBuffer(
@@ -2262,9 +2270,9 @@ export class RenderResources {
       );
     }
 
-    // Prefetch ahead of flight without deferring visible cells.
+    // Warm cells at the next optical octave or along the flight path.
     if (
-      hasLiveVelocity &&
+      (hasLiveVelocity || sfStats.budgetExhausted) &&
       this.prefetch?.available &&
       tAfterSf - this.lastPrefetchTimeMs >= 32
     ) {
@@ -2276,6 +2284,9 @@ export class RenderResources {
       }
       this.lastPrefetchTimeMs = tAfterSf;
       const poses: CameraState[] = [{ ...effCam, flyVel: undefined, goToFlight: null }];
+      if (sfStats.budgetExhausted && effCam.focalLength_mm) {
+        poses.push({...effCam,focalLength_mm:2*effCam.focalLength_mm});
+      }
       if (hasLiveVelocity && effCam.flyPos) {
         const [px, py, pz] = effCam.flyPos;
         const [vx, vy, vz] = vel!;
@@ -2383,6 +2394,7 @@ export class RenderResources {
       }
       this.film.encode(enc,ctx.telescope.scene,targetView,{
         id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
+        focalMm: effCam.filmFocalMm, unlockOptics: obs.unlockOptics,
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,

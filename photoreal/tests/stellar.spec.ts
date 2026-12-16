@@ -203,3 +203,62 @@ test('same sensor and pose in Orbit and Fly across the device library',async({pa
     }
   }
 });
+
+test('deep optical zoom preserves the same off-axis scene across frames', async ({page})=>{
+  test.setTimeout(180000);
+  await page.setViewportSize({width:512,height:512});
+  await page.goto('/?scenario=spiral');
+  await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry?.backend==='webgpu');
+  const results=await page.evaluate(async()=>{
+    const v=window.__galaxyViewer!;
+    v.setGuiVisible(false);
+    v.setObs({cameraPreset:'ideal_space',freezeDetectorNoise:true,enableDeepField:false,
+      exposureProgram:undefined,autoExposure:false});
+    const {focalLength_mm,orbitDistance}=v.getState().camera;
+    const results=[];
+    for (const factor of [1e4,1e6]) {
+      v.setCamera({panGal:[.95,.42,0],inclDeg:22,focalLength_mm:focalLength_mm!*factor});
+      const read=()=>v.renderSceneLinear({width:128,height:128,stage:'scene'});
+      await read();
+      const a=await read();
+      await new Promise(requestAnimationFrame);
+      const b=await read();
+      let peak=0,delta=0,low=Infinity;
+      for (let j=0;j<128*128;j++) {
+        peak=Math.max(peak,a[j]!);
+        low=Math.min(low,a[j]!);
+        delta=Math.max(delta,Math.abs(a[j]!-b[j]!));
+      }
+      const camera=v.getState().camera;
+      results.push({peak,low,relative:delta/peak,sameDistance:camera.orbitDistance===orbitDistance,
+        ratio:camera.focalLength_mm!/focalLength_mm!});
+    }
+    return results;
+  });
+  for (const [i,r] of results.entries()) {
+    expect(r.sameDistance).toBe(true);
+    expect(r.ratio).toBeCloseTo([1e4,1e6][i]!);
+    expect(r.peak).toBeGreaterThan(0);
+    expect(r.peak).toBeGreaterThan(r.low);
+    expect(r.relative).toBeLessThan(1e-5);
+  }
+});
+
+test('wheel changes the lens without moving the camera or cropping the detector',async({page})=>{
+  test.setTimeout(120000);
+  await page.goto('/?scenario=spiral');
+  await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
+  const before=await page.evaluate(()=>{
+    const v=window.__galaxyViewer!;
+    v.setGuiVisible(false);
+    return v.getState().camera;
+  });
+  await page.locator('#galaxy-canvas').hover();
+  await page.mouse.wheel(0,-120);
+  await page.waitForFunction(f=>window.__galaxyViewer!.getState().camera.focalLength_mm!>f,before.focalLength_mm!);
+  const after=await page.evaluate(()=>window.__galaxyViewer!.getState().camera);
+  expect(after.orbitDistance).toBe(before.orbitDistance);
+  expect(after.sensorShortMm).toBe(before.sensorShortMm);
+  expect(after.framingCrop).toBe(before.framingCrop);
+  expect(after.digitalZoom).toBe(before.digitalZoom);
+});

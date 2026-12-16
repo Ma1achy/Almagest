@@ -89,6 +89,7 @@ export function applyFilm(session: RendererSession, history: ViewerHistory, chan
       return;
     }
     o.filmDevice = id;
+    if (previous.lens !== next.lens) session.camera.filmFocalMm = undefined;
     const {lens} = filmDevice(id);
     const [lo, hi] = lens.fRange!;
     o.filmAperture = lo === hi ? lo : Math.min(hi!, Math.max(lo!, o.filmAperture ?? lo!));

@@ -1,3 +1,5 @@
+import { filmDevice } from '../photometric/film/device';
+import { setFocalLength, optics } from '../rosse-core/optical-zoom';
 import { installIdeal } from '../graph/observe';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
@@ -339,6 +341,10 @@ export class RendererSession {
   }
 
   setObs(patch: Partial<ObsState>): void {
+    if (patch.focalLengthM !== undefined && !(Number.isFinite(patch.focalLengthM*1000) && patch.focalLengthM>0))
+      throw new RangeError('Invalid focal length');
+    if (patch.apertureDiameterM !== undefined && !(Number.isFinite(patch.apertureDiameterM) && patch.apertureDiameterM>0))
+      throw new RangeError('Invalid pupil diameter');
     Object.assign(this.obs, patch);
     if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
       if (patch.redshiftZ === undefined) this.obs.redshiftZ = 0;
@@ -346,9 +352,14 @@ export class RendererSession {
       placeTarget(this.camera,this.params,this.obs);
     }
     this.syncInstrument();
-    if (patch.focalLengthM && instrumentFor(this.obs).presetId === 'ideal_space') {
-      this.camera.zoom *= patch.focalLengthM * 1000 / this.camera.focalLength_mm!;
-      this.camera.focalLength_mm = patch.focalLengthM * 1000;
+    if (patch.unlockOptics === false) {
+      this.obs.apertureDiameterM = undefined;
+      const id = this.obs.filmDevice;
+      if (id && id !== 'telescope') this.obs.filmAperture = filmDevice(id).lens.fRange![0];
+    }
+    if (patch.focalLengthM !== undefined || patch.unlockOptics === false || patch.zoomLens !== undefined) {
+      const lens = optics(this.camera,this.obs);
+      setFocalLength(this.camera,this.obs,patch.focalLengthM !== undefined ? patch.focalLengthM*1000 : lens.focal);
     }
     this.markDirty();
   }
@@ -437,9 +448,15 @@ export class RendererSession {
   setCamera(patch: Partial<CameraState>): void {
     if (patch.mode) this.setCameraMode(patch.mode);
     if (patch.zoom !== undefined || 'persp' in patch) this.camera.orbitDistance = undefined;
-    Object.assign(this.camera, patch);
+    const {focalLength_mm,...rest} = patch;
+    Object.assign(this.camera, rest);
     if (patch.zoom !== undefined || patch.fovYDeg !== undefined || 'persp' in patch ||
         patch.baseScale256 !== undefined || patch.orbitDistance !== undefined) bindCamera(this.camera,this.params,this.obs);
+    if (focalLength_mm !== undefined) {
+      // CameraState stores the detector-side length, including relay optics.
+      const {relay}=optics(this.camera,this.obs);
+      setFocalLength(this.camera,this.obs,focalLength_mm/relay);
+    }
     this.markDirty();
   }
 

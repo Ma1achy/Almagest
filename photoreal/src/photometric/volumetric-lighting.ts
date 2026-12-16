@@ -17,6 +17,8 @@ import { renderGrid } from './scene/units';
 
 import {
   cameraFocalPx,
+  discOctaves,
+  pixelFootprint,
   cameraFrame,
   cameraRotationMatrix,
   type CameraState,
@@ -40,7 +42,7 @@ import { params as gasPriors } from './physics/data/params';
 
 import { MAX_VOL_LIGHTS as MAX_VOLUMETRIC_LIGHTS } from './generated/abi';
 export { MAX_VOLUMETRIC_LIGHTS };
-export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 24*8=192 floats + winding + disc sigma + 2 pad + ISM 4 + shear 16)
+export const VOLUMETRIC_UNIFORM_FLOATS = 256 + 4*12; // Existing 1 KiB block plus 12 local disc phases.
 const ISM_OFFSET = 236;
 
 const V_BAND_REF_RAW = (() => {
@@ -187,6 +189,7 @@ export class VolumetricLightingCompiler {
       return u;
     }
 
+    discOctaves(camera,u.subarray(256));
     const volScat = Math.min(Math.max(obs.volumetricScattering ?? 1.0, 0.0), 2.5);
     const godRays = Math.min(Math.max(obs.godRayStrength ?? 0.85, 0.0), 2.5);
     const userOmegaV = Math.min(Math.max(obs.dustAlbedo ?? 0.65, 0.0), 0.94);
@@ -251,8 +254,8 @@ export class VolumetricLightingCompiler {
     const fwdY = -(rCam[7] ?? 0);
     const fwdZ = -(rCam[8] ?? 1);
     const focalPx = cameraFocalPx(camera);
-    const basePx256 = camera.baseScale256 * (Math.min(camera.width, camera.height) / 256);
-    const effZoom = Math.max(.25,focalPx / (Math.max(.85,axial)*basePx256));
+    const pitch = pixelFootprint(Math.max(.85,axial),focalPx);
+    const effZoom = Math.max(.25,1/(pitch*camera.baseScale256));
     const rLoc = Math.min(Math.max(3.2 / effZoom, 0.016), 1.85);
     const e1Xy = rLoc;
     const e1Z = Math.max(0.58 * rLoc, 0.012);
