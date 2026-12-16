@@ -313,6 +313,11 @@ test('keeps the lane edge toward the centre as continuous as its column', async 
       const viewer = window.__galaxyViewer!;
       viewer.setGuiVisible(false);
       viewer.setPreset('spiral');
+      // Measure attenuation against the continuous stellar population.
+      // An isolated PSF can occupy a majority of an 11-pixel row, and
+      // overlapping stars routinely do. Keep both luminosity budgets
+      // diffuse so the lane test measures the same column in both images.
+      viewer.setParams({enablePopulationStars: false, enableCameraStars: false});
       viewer.setObs({ autoExposure: false, exposureProgram: 'Auto', freezeDetectorNoise: true, motionBlurStrength: 0 });
       viewer.setCameraMode('fly');
       // Rows of R_cam: right, down, back. Level horizon, forward (-c, -s, 0).
@@ -365,9 +370,8 @@ test('keeps the lane edge toward the centre as continuous as its column', async 
         lum[i] = Math.log(.2126 * r + .7152 * g + .0722 * b);
         hue[i] = Math.log(r / b);
       }
-      // An eleven-pixel horizontal median removes stars, whose halo
-      // spans up to nine pixels at this scale, and keeps any step that
-      // runs along the lane.
+      // The same horizontal median on all three channels preserves
+      // steps running along the lane while suppressing compact features.
       const median = (src: ArrayLike<number>) => Float64Array.from({ length: width * height }, (_, i) => {
         const x = i % width;
         const w: number[] = [];
