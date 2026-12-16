@@ -23,11 +23,15 @@ export interface Item {
   focal?: number;
   mount?: string;
   formats?: string[];
+  /** Body default for obs.filmGrainPerExposure: a cine camera pulls fresh
+   *  emulsion into the gate every frame, so its grain changes per exposure.
+   *  bag.json `grainPerExposure` overrides; the picker shows it as a toggle. */
+  grainPerExposure?: boolean;
 }
 export interface Issue {slot: Slot; message: string; note?: boolean}
 
 type Meta = {name?: string; maker?: string; era?: number; mount?: string; formats?: string[];
-  format?: string; note?: string; stocks?: string[]; impls?: string[]; fixed?: boolean};
+  format?: string; note?: string; stocks?: string[]; impls?: string[]; fixed?: boolean; grainPerExposure?: boolean};
 const meta = (slot: Slot, id: string): Meta => {
   const table = {lens: bag.lenses, body: bag.bodies, stock: bag.stocks, reader: bag.readers}[slot];
   return (table as Record<string, Meta>)[id] ?? {};
@@ -74,6 +78,7 @@ function hardwareItem(slot: Slot, part: Hardware): Item {
     const [w, h] = p.formatMm!;
     const formats = m.formats ?? ['135'];
     return {slot, id: part.id, name, maker: m.maker ?? makerOf(name, part.id), era: m.era, mount: m.mount ?? 'any', formats,
+      grainPerExposure: m.grainPerExposure ?? part.impl === 'rotary_shutter',
       tags: [m.format ?? '', ...formats, part.impl === 'rotary_shutter' ? 'cine imax motion picture' : 'still', p.bulb ? 'bulb' : ''],
       detail: [m.format ?? '', fixed(w!) + '×' + fixed(h!) + ' mm', shutterRange(p.shutterS!) + (p.bulb ? ' + B' : '')].filter(Boolean).join(' · ')};
   }
@@ -104,6 +109,9 @@ export function rigOf(id: FilmId): Rig {
   const parts = doc ? doc.stages.map(s => s.part) : /^rig:(.+)$/.exec(id)?.[1]!.split('.');
   if (!parts || parts.length < 4) throw Error('Unknown film device');
   return {lens: parts[0]!, body: parts[1]!, stock: parts[2]!, reader: parts[3]!};
+}
+export function grainPerExposure(id: FilmId, override?: boolean) {
+  return override ?? item('body',rigOf(id).body).grainPerExposure ?? false;
 }
 // The first named document with these stages, else a composed key.
 export function rigId(rig: Rig): FilmId {

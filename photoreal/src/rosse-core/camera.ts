@@ -1044,9 +1044,9 @@ export function pixelFootprint(depth: number, focalPx: number) {
   return depth / focalPx;
 }
 
-/** Reduce periodic coordinates before crossing the f64 -> f32 boundary.
+/** Split lattice cells from fractional coordinates before crossing the f64 -> f32 boundary.
  * A screen offset is added in local tile units by the rasterizer. */
-export function discOctaves(camera: CameraState, out: Float32Array) {
+export function discOctaves(camera: CameraState, out: Float32Array, cells?: Int32Array) {
   const r = cameraRotationMatrix(camera);
   const {origin,shift} = cameraFrame(camera);
   const z = r[8]!;
@@ -1056,14 +1056,19 @@ export function discOctaves(camera: CameraState, out: Float32Array) {
   const y = origin[1] - offset*r[7]!;
   const pitch = pixelFootprint(shift+offset,cameraFocalPx(camera));
   if (pitch <= 0) return;
-  // Oblique slices span four octaves each. Independent rotations keep
-  // fine filaments from replicating the coarse disc texture.
-  for (let i=0, frequency=64; i<out.length; i+=4, frequency*=16) {
-    if (pitch*frequency >= .25) break;
+  // Decorrelate octave axes and avoid harmonics of the baked column.
+  // Preserve the integer address for the hash, including at negative x,y.
+  for (let i=0, frequency=256; i<out.length; i+=4, frequency*=2.17) {
+    if (pitch*frequency >= .5) break;
     const angle = i*.6+.47;
     const a = Math.cos(angle), b = Math.sin(angle);
-    out[i] = ((x*a-y*b)*frequency)%1;
-    out[i+1] = ((x*b+y*a)*frequency)%1;
+    const u=(x*a-y*b)*frequency, v=(x*b+y*a)*frequency;
+    if (cells) {
+      cells[i/2]=Math.floor(u);
+      cells[i/2+1]=Math.floor(v);
+    }
+    out[i] = u-Math.floor(u);
+    out[i+1] = v-Math.floor(v);
     out[i+2] = a*frequency*pitch;
     out[i+3] = b*frequency*pitch;
   }

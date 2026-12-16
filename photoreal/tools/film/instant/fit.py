@@ -45,6 +45,13 @@ REFS = {
     'instax_square': ['instax_square'], 'instax_mini_monochrome': ['instax_monochrome'],
     'fp100c': ['fp100c_positive'], 'fp3000b': ['fp3000b'], 'fp100b': ['fp100b'],
     'polacolor_669': ['polaroid_669'], 'polaroid_665': ['polaroid_665_positive'], 'polaroid_55': ['type55_positive'], 'polaroid_672': ['polaroid_672_bw'],
+    # Large format (refs/film/instant/large-format/, measured into lf_* keys).
+    'polaroid_52': ['lf_type52'], 'polaroid_53': ['lf_type53'], 'polaroid_54': ['lf_type54'], 'polaroid_57': ['lf_type57'],
+    'polacolor_58': ['lf_type58'], 'polacolor_59': ['lf_type59'], 'polaroid_72': ['lf_type72'], 'polacolor_79': ['lf_type79'],
+    'polaroid_664': ['lf_type664'], 'polaroid_667': ['lf_type667'], 'polaroid_803': ['lf_type803'], 'polaroid_804': ['lf_type804'],
+    'bv_8x10_bw': ['lf_bv_8x10_bw'], 'bv_8x10_color': ['lf_bv_8x10_color'],
+    'impossible_8x10_bw': ['lf_impossible_8x10_bw'], 'impossible_8x10_color': ['lf_impossible_8x10_color'],
+    'polacolor_20x24': ['lf_p20x24_color'], 'polapan_20x24': ['lf_p20x24_bw'], 'polacolor_40x80': ['lf_p40x80'],
     # Existing parts (overlay fits): Time-Zero and the two Instax formats.
     'time_zero': ['time_zero'], 'instax_mini': ['instax_mini', 'lomo_instant'], 'instax_wide': ['instax_wide'],
 }

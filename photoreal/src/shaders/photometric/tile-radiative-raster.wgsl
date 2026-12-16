@@ -70,7 +70,71 @@ fn attenuate(physical: ptr<function, vec3f>, step: vec3f, fade: bool) -> vec3f {
   return t * select(1., reach, fade);
 }
 
-/*endgas*/// Cubic B-spline assignment is a four-box convolution. Translated
+// Pixel integral of the detector's Gaussian charge cloud. Adjacent
+// pixels share the same CDF endpoint, so their sum telescopes at every
+// subpixel phase. Diffraction is convolved by the common pupil pass.
+fn stellar_weight(offset: f32) -> f32 {
+  let k = .70710678118 / obs.low_origin.w;
+  return max(0.,.5*(erf_approx_f32((offset+.5)*k)-erf_approx_f32((offset-.5)*k)));
+}
+
+// Gather only the cells intersecting the detector response. Descendants
+// never replace a bright parent: their share was present as integrated
+// continuum before they were resolved. Each cell deposits its projected
+// area times the transported surface brightness, not a peak intensity.
+fn plane_response(pixel: vec2f, slot: u32) -> f32 {
+  let m = u_vol.fields[slot].field_projection;
+  let inv = vec4f(m.w,-m.y,-m.z,m.x) / (m.x*m.w-m.y*m.z);
+  let uv = vec2f(dot(inv.xy,pixel),dot(inv.zw,pixel)) + u_vol.fields[slot].field_phase;
+  let radius = 5.5 * obs.low_origin.w + .5;
+  let pad = radius * (abs(inv.xz) + abs(inv.yw));
+  var response = u_vol.fields[slot].field_residual.x;
+  for (var i=0u;i<8u;i++) {
+    let lf = u_vol.fields[slot].field_lf[i];
+    if (lf.x == 0.) { break; }
+    let lo = vec2i(floor((uv-pad)*lf.z));
+    let hi = vec2i(floor((uv+pad)*lf.z));
+    for (var y=lo.y;y<=hi.y;y++) {
+      for (var x=lo.x;x<=hi.x;x++) {
+        let cell = u_vol.fields[slot].field_base * i32(lf.z) + vec2i(x,y);
+        let h = pcg3d_voxel(cell.x,cell.y,i32(i + 8u*slot),obs.counts_pad.y);
+        let jitter = vec2f(u32_to_u01(h.x),u32_to_u01(h.y));
+        let d = (vec2f(f32(x),f32(y))+jitter)*lf.w - u_vol.fields[slot].field_phase;
+        let delta = vec2f(dot(m.xy,d),dot(m.zw,d)) - pixel;
+        if (max(abs(delta.x),abs(delta.y)) < radius) {
+          // Permuting the four LF quartiles within a sibling group
+          // preserves the parent budget even in a very small aperture.
+          let sibling = u32((cell.x & 1) + 2*(cell.y & 1));
+          let key = pcg3d_voxel(cell.x>>1u,cell.y>>1u,i32(i+8u*slot),obs.counts_pad.y);
+          let rank = sibling ^ (key.z >> 30u);
+          let power = u_vol.lf_quartiles[i][rank] * lf.x * lf.y;
+          response += power * stellar_weight(delta.x) * stellar_weight(delta.y);
+        }
+      }
+    }
+  }
+  return response;
+}
+
+fn field_response(pixel: vec2f) -> f32 {
+  var residual = 1.;
+  var points = 0.;
+  for (var slot=0u;slot<3u;slot++) {
+    let w = u_vol.fields[slot].field_residual.y;
+    if (w > 0.) {
+      residual -= w;
+      points += w * plane_response(pixel,slot);
+    }
+  }
+  return max(0.,residual) + points;
+}
+
+fn resolve_population(response: f32, material: u32) -> vec3f {
+  let f = vec3u(material >> 12u,material >> 18u,material >> 24u) & vec3u(63u);
+  return mix(vec3f(1.),vec3f(response),vec3f(f)/63.);
+}
+
+/*endgas*//*legacy:// Cubic B-spline assignment is a four-box convolution. Translated
 // weights sum to one and have variance 1/3 px² at every subpixel phase.
 // In particular a centred star still illuminates the adjacent pixels.
 fn stellar_weight(offset: f32) -> f32 {
@@ -79,7 +143,7 @@ fn stellar_weight(offset: f32) -> f32 {
   return select(tail*tail*tail, 4.0 - x*x*(6.0 - 3.0*x), x < 1.0) / 6.0;
 }
 
-/*gas*/var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
+*//*gas*/var<workgroup> sh_dust_frame: array<vec4<f32>, 64>;
 /*endgas*//*legacy:// Compact 6.50 KiB workgroup SRAM layout (<= 8,192 B -> unlocks FULL 4-workgroup / 1,024-thread occupancy per Apple Silicon GPU core!)
 */var<workgroup> sh_aabb_arch: array<vec2<u32>, 64>;
 var<workgroup> sh_flux_qmax: array<vec4<f32>, 64>;
@@ -327,31 +391,34 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     let face = smoothstep(.3,.67,abs(d_gal_hat.z));
     // Overlapping nuclear layers dilute coherent column fluctuations.
     let strength = smoothstep(0.,12.,o_ray_const.z) * face * mix(.64,1.,smoothstep(.10,.36,r2));
-    // Continue below the disc tile's finest modes. CPU phases are
-    // already reduced modulo the period. Never add a subpixel displacement
-    // to a galaxy-sized float before evaluating the high frequencies.
+    // A fixed-z slice through a repeating tile aliases at every integer
+    // translation. Hash absolute lattice corners instead, with independent
+    // rotations. Normalise interpolation variance at *each* phase so grid
+    // lines cannot modulate contrast. Filter before reaching Nyquist.
     let screen = (xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz;
     let local = screen.xy - d_gal_hat.xy*(screen.z/d_gal_hat.z);
-    var column = a*b;
-    var parent = vec2f(0);
-    var bend = 0.;
-    for (var i=0u; i<12u; i++) {
+    var log_column = 0.;
+    for (var i=0u; i<24u; i++) {
       let octave = u_vol.dust_octaves[i];
       let pitch_uv = length(octave.zw)/abs(d_gal_hat.z);
-      if (pitch_uv == 0. || pitch_uv >= .25) { break; }
+      if (pitch_uv == 0. || pitch_uv >= .5) { break; }
       let uv = octave.xy + octave.zw*local.x + vec2f(-octave.w,octave.z)*local.y;
-      // Slice through the next volume along the rotated parent lattice.
-      // Integer coefficients make wrapping either CPU phase seamless.
-      let slice = dot(parent,vec2f(7.,-5.));
-      let coord = vec3f(uv,slice) + bend*vec3f(.22,-.31,.14) + phase + f32(i)*vec3f(.31,.62,.47);
-      let weight = (1.-smoothstep(.08,.25,pitch_uv)) * exp2(-.32*f32(i));
-      let density = disc_sample(coord,64.*pitch_uv,sigma);
-      column *= mix(1.,density,weight);
-      bend = clamp(density-1.,-1.,2.);
-      parent = uv;
+      let pair = u_vol.dust_cells[i/2u];
+      let cell = select(pair.xy,pair.zw,(i&1u)==1u) + vec2i(floor(uv));
+      let t = smoothstep(vec2f(0),vec2f(1),fract(uv));
+      let weights = vec4f(1.-t.x,t.x,1.-t.x,t.x)*vec4f(1.-t.y,1.-t.y,t.y,t.y);
+      var samples: vec4f;
+      for (var j=0;j<4;j++) {
+        samples[j] = normal_pair(pcg3d_voxel(cell.x+(j&1),cell.y+(j>>1u),i32(i),obs.counts_pad.y)).x;
+      }
+      let z = dot(weights,samples) * inverseSqrt(dot(weights,weights));
+      let sd = sigma*.54*exp2(-.12*f32(i))*(1.-smoothstep(.18,.5,pitch_uv));
+      log_column += sd*(z-.5*sd);
     }
+    let column = a*b*exp(log_column);
     diffuse = mix(1., column, strength);
   }
+  let response = field_response(vec2f(xp-cx,yp-cy));
 /*endgas*/  let split_stars = present_mode == 1u && debug_mode == 0u;
   var unresolved_rgb = vec3f(0);
   var crowded_rgb = vec3f(0);
@@ -479,7 +546,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             let r2_px = dx_s * dx_s + dy_s * dy_s;
             let fq_s = sh_flux_qmax[k];
             if (r2_px <= fq_s.w) {
-              // The telescope PSF follows assignment. Linear diagnostics
+/*gas*/              let env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
+/*endgas*//*legacy:              // The telescope PSF follows assignment. Linear diagnostics
               // retain their independent analytic pixel integral.
               var env_s = max(1.0 - abs(dx_s), 0.0) * max(1.0 - abs(dy_s), 0.0);
               if (present_mode == 1u) {
@@ -490,7 +558,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let px_frac_y = 0.5 * (erf_approx_f32((dy_s + 0.5) * k_sig) - erf_approx_f32((dy_s - 0.5) * k_sig));
                 env_s = max(px_frac_x * px_frac_y, 0.0);
               }
-              let star = trans_rgb * fq_s.xyz;
+*/              let star = trans_rgb * fq_s.xyz;
               let deposit = star * env_s;
               if (split_stars && env_s > 0.) {
                 let share = resolved_share(star, accum_rgb + unresolved_rgb, crowded_rgb);
@@ -511,7 +579,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           continue;
         }
 
-        var u_loc = vec3<f32>(0.0);
+/*gas*/        // In a fully resolved field an empty ray has no stellar
+        // emissivity. Bypass only pure continuum with zero extinction,
+        // never a mixed line, gas, dust, or scattered contribution.
+        if (response == 0. && (arch_word & (1u<<23u)) != 0u &&
+            (sh_kd_seed_idx[k].y >> 12u) == 0x3ffffu) { continue; }
+/*endgas*/        var u_loc = vec3<f32>(0.0);
         var chord_len = 1.0;
         var dt_norm2 = 1.0;
 /*gas*/        var chord_dir = sh_dhat_chord[k].xyz;
@@ -615,7 +688,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 // The catalogue owns the bright tail. Integrate the faint
                 // population here at its actual chord depth, without a
                 // second point field modulating the entire column.
-                light *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
+                light *= /*gas*/resolve_population(response,seed_k) * /*endgas*/stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*integral, seed_k);
               }
               accum_rgb += trans_rgb * light;
             }
@@ -688,8 +761,14 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   // Project onto a shell at each packet range. This avoids
                   // sliding along a grazing chord or sampling behind the eye.
                   let gas_sigma = clamp((detail - 2.0) * u_vol.dust_ism.y, 0., 1.);
-                  let eye = camera_eye_world_3d(obs);
-                  let world = eye + d_gal_hat * range;
+                  // Rebase the shell before rotating. Adding the ray to
+                  // a distant eye quantises the stream to a staircase at
+                  // the eye's ulp. Evaluate 1 - 1/|d| without cancellation.
+                  let pivot = vec3f(obs.inv_cam_r0.w,obs.inv_cam_r1.w,obs.inv_cam_r2.w);
+                  let off = (o_ray_const.z-range) +
+                    shell_pixel * obs.reserved0.y * dot(d_v.xy,d_v.xy)/(1.+sqrt_d_v_norm2);
+                  let lateral = (xp-cx)*obs.cam_r0.xyz + (yp-cy)*obs.cam_r1.xyz;
+                  let world = pivot + (off*obs.cam_r2.xyz + lateral*shell_pixel);
                   let seed = phase_from_seed_u32(obs.counts_pad.y);
                   // Stretch the column along the local flow. Backtrace the
                   // differential rotation of one eddy turnover, not of the
@@ -721,12 +800,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   var large = column_sample(p / .18 + seed, sheared / .18, coarse);
                   var folds = column_sample(q.yzx / .096 + seed.zxy, sheared / .096, coarse);
                   if (eddy > 0.) {
-                    large *= column_sample(12. * p.zxy / .18 - seed.yzx, 12. * sheared / .18, .72 * eddy);
-                    folds *= column_sample(12. * q / .096 + seed.yxz, 12. * sheared / .096, .72 * eddy);
+                    large *= eddy_column(12. * p.zxy / .18 - seed.yzx, 12. * sheared / .18, .72 * eddy);
+                    folds *= eddy_column(12. * q / .096 + seed.yxz, 12. * sheared / .096, .72 * eddy);
                   }
                   if (swirl > 0.) {
-                    large *= column_sample(144. * p.yzx / .18 + seed.zyx, 144. * sheared / .18, .72 * swirl);
-                    folds *= column_sample(144. * q.zxy / .096 - seed.xzy, 144. * sheared / .096, .72 * swirl);
+                    large *= eddy_column(144. * p.yzx / .18 + seed.zyx, 144. * sheared / .18, .72 * swirl);
+                    folds *= eddy_column(144. * q.zxy / .096 - seed.xzy, 144. * sheared / .096, .72 * swirl);
                   }
 
                   // Continue the packet's k^-5/3 cascade below the 64^3 mesh.
@@ -748,13 +827,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                   var small = column_sample(uvw + phase, packet_pitch,
                     sigma * sqrt(1. - fine*fine - finer*finer - finest*finest));
                   if (fine > 0.) {
-                    small *= column_sample(12. * uvw.yzx - phase.zxy, 12. * packet_pitch, sigma * fine);
+                    small *= eddy_column(12. * uvw.yzx - phase.zxy, 12. * packet_pitch, sigma * fine);
                   }
                   if (finer > 0.) {
-                    small *= column_sample(144. * uvw.zxy + phase.yzx, 144. * packet_pitch, sigma * finer);
+                    small *= eddy_column(144. * uvw.zxy + phase.yzx, 144. * packet_pitch, sigma * finer);
                   }
                   if (finest > 0.) {
-                    small *= column_sample(1728. * uvw - phase.yxz, 1728. * packet_pitch, sigma * finest);
+                    small *= eddy_column(1728. * uvw - phase.yxz, 1728. * packet_pitch, sigma * finest);
                   }
                   // Each mip stores mean density. Fade to the parent column
                   // at the packet boundary, preserving transparent wings.
@@ -857,7 +936,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
                 let f = vec3u(seed_k >> 12u,seed_k >> 18u,seed_k >> 24u) & vec3u(63u);
                 let continuum = mix(1.,core,.72);
                 let line = .08 + .92*knots*shell;
-                let emission = mix(vec3f(line),vec3f(continuum),vec3f(f)/63.);
+                let emission = mix(vec3f(line),vec3f(continuum * response),vec3f(f)/63.);
                 acc_emit_tint = mix(vec3f(1.),emission,resolved);
               }
 /*endgas*//*legacy:              let hii_v = eval_hii_shell_3d_tex(t_turb3d, s_turb3d, u_loc, q_perp, phase, detail, eff_log2_diam);
@@ -989,7 +1068,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             var q_sc = q_3d;
             let phase = phase_from_seed_u32(seed_k);
             if (is_full_scene) {
-              unres_fade = 1.0 - 0.94 * smoothstep(3.6, 5.8, log2_diam_px);
+              unres_fade = 1.0 - 0.94 * /*gas*/(1. - smoothstep(0.,12.,o_ray_const.z)) * /*endgas*/smoothstep(3.6, 5.8, log2_diam_px);
               if (unres_fade <= 1e-3) {
                 continue;
               }
@@ -1023,7 +1102,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
 
           var emit_rgb = select(flux_k * (chord_emit * env_emit), vec3<f32>(0.0), is_scatter_debug);
           if (stellar) {
-            emit_rgb *= stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
+            emit_rgb *= /*gas*/resolve_population(response,seed_k) * /*endgas*/stellar_sample(view, pitch, sqrt_d_v_norm2, exp2(kd_unpacked.x)*chord_len*env_emit, seed_k);
           }
           let tau_v = clamp(kappa_v * chord_tau * env_tau, 0.0, 18.0);
           if (tau_v > 1e-5) {
@@ -1151,6 +1230,33 @@ fn sigma_channel(densities: vec4f, sigma: f32) -> f32 {
 
 fn column_sample(pos: vec3f, footprint: f32, sigma: f32) -> f32 {
   return sigma_channel(textureSampleLevel(t_column, s_column, pos, log2(max(footprint, 1.0))), sigma);
+}
+
+// Advect the small eddies with a continuous displacement on the next
+// coarser scale. A repeated texture at 12x or 144x alone produces narrow
+// spectral lines across a projected disc. Use absolute, unwrapped addresses
+// for the displacement. Integrate each octave at the deformed footprint.
+fn eddy_column(pos: vec3f, pitch: f32, sigma: f32) -> f32 {
+  if (pitch >= 64.) { return 1.; }
+  // Coherent projected columns share the bake phase. Local rays already
+  // decorrelate along their paths and retain the intrinsic eddy anisotropy.
+  let amplitude = 1.8 * smoothstep(0.,12.,obs.screen_cfg.z);
+  if (amplitude == 0.) { return column_sample(pos,pitch,sigma); }
+  let uv = pos * .43;
+  let cell = vec3i(floor(uv));
+  let t = smoothstep(vec3f(0),vec3f(1),fract(uv));
+  var offset = vec3f(0);
+  for (var j=0; j<8; j++) {
+    let corner = vec3i(j,j>>1u,j>>2u) & vec3i(1);
+    let v = cell + corner;
+    let key = pcg3d_voxel(v.x,v.y,v.z,obs.counts_pad.y);
+    let w = select(1.-t,t,corner!=vec3i(0));
+    offset += w.x*w.y*w.z*(vec3f(key>>vec3u(8u))/16777216.-.5);
+  }
+  // RMS stretch from three independent uniform displacements, averaged
+  // over the cubic interpolation phase (integrals of h² and h'²).
+  let stretch = sqrt(1.+.5*1.2*.43*.43*amplitude*amplitude*.743*.743);
+  return column_sample(pos+amplitude*offset,stretch*pitch,sigma);
 }
 
 fn disc_sample(pos: vec3f, footprint: f32, sigma: f32) -> f32 {

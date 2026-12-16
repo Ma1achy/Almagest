@@ -1,3 +1,4 @@
+import { projectedFraction } from './scene/stellar-footprint';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
 import { EditCache } from './scene/edit-cache';
@@ -7,6 +8,7 @@ import fieldTiles from '../shaders/photometric/field-tiles.wgsl?raw';
 import { presentationSettings, releaseFor } from '../graph/press';
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
+import { grainPerExposure } from './film/rig';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
@@ -519,6 +521,7 @@ export class RenderResources {
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalFrame: FrameTelemetry | null = null;
+  private filmSceneKey?: string;
   private readonly camOpticsF32 = new Float32Array(44);
   private readonly autoExpUniF32 = new Float32Array(36);
   private meterKey = "";
@@ -565,9 +568,12 @@ export class RenderResources {
   );
   private readonly lodDispatches: LodDispatch[] = [];
 
-  /** True when >= 2 GPU command buffers are still executing in Metal/Dawn (prevents 3-drawable swapchain stalls!). */
-  isGpuQueueSaturated(): boolean {
-    return this.inFlightGpuFrames >= 2;
+  // A scan includes the complete meter, optics, chemistry and print.
+  // Do not enqueue a second stale development behind the current one.
+  // Reserve the second slot for user edits. Command encoding and queue
+  // transfer can then overlap presentation of the previous scan.
+  isGpuQueueSaturated(edit = false): boolean {
+    return this.inFlightGpuFrames >= (this.film && !edit ? 1 : 2);
   }
 
   /** Wait until all submitted WebGPU command buffers have finished executing. */
@@ -674,6 +680,7 @@ export class RenderResources {
 
   private invalidateBindGroups(): void {
     this.opticalFrame = null;
+    this.filmSceneKey = undefined;
     this.lodPassBgs = [null, null, null, null, null];
     this.clearBg = null;
     this.cullBg = null;
@@ -1403,6 +1410,7 @@ export class RenderResources {
 
     // Offscreen renders also reuse the optical buffers and uniforms.
     this.opticalFrame = null;
+    this.filmSceneKey = undefined;
     // Legacy transport probes integrate the expectation. Stellar fixtures
     // have no separate bright-star catalogue.
     const resolved = fixture === 'physical' ? 1 :
@@ -1477,9 +1485,9 @@ export class RenderResources {
     // Survey FFTs can amplify compute/fragment rounding into a detector
     // code change, and multi-filter draws accumulate in this buffer.
     const grid = renderGrid(params, camera, obs);
-    this.tileField = allowTiles && obs.presentMode === 1 && !obs.shaderDebugMode &&
-      !!PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
-        obs.surveyPreset, undefined, obs.telescopeOptics)].virtualCamera &&
+    const virtual = PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
+      obs.surveyPreset, undefined, obs.telescopeOptics)].virtualCamera;
+    this.tileField = allowTiles && obs.presentMode === 1 && !obs.shaderDebugMode && !!virtual &&
       lensSky.lensCfg0[0]! < .5 && lensSky.skyCfg[0]! > .5 && lensSky.extraUniformF32[13]! > .0001 &&
       grid.pixelScaleArcsec < .35;
     lensSky.extraUniformF32[26] = Number(this.tileField);
@@ -1545,6 +1553,13 @@ export class RenderResources {
       f32[68+i] = rCam[i]! - f32[i]!;
       f32[72+i] = rCam[3+i]! - f32[4+i]!;
     }
+    // Pixel integration contributes 1/12 px² in addition to the 1/4
+    // px² assignment variance. Registered pupils and film already include
+    // their instrument blur. For the virtual telescope assume 0.5 arcsec
+    // RMS pointing jitter, with guiding limiting total RMS to two samples.
+    const guiding = virtual && (!obs.filmDevice || obs.filmDevice === 'telescope')
+      ? .5 / grid.pixelScaleArcsec : 0;
+    f32[67] = Math.min(2, Math.hypot(.5, guiding));
     this.owner.sanitise(f32.subarray(0, 60));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
@@ -2247,6 +2262,7 @@ export class RenderResources {
       // Keep the first optical update responsive. The frame loop observes
       // budgetExhausted and fadingIn until every deferred cell is resident.
       !reference && obs.focalLengthM && !collectDebug ? 8 : 0,
+      undefined, USE_GAS_FIELD ? projectedFraction(effCam) : 0,
     );
     if (sfStats.dynamicPrimCount > 0 && sfStats.splatsChanged !== false) {
       dev.queue.writeBuffer(
@@ -2315,6 +2331,10 @@ export class RenderResources {
       this.prefetch.post(req);
     }
 
+    // A new scan or development can reuse the exact incident photons.
+    // Capture the previous key before the uniform write invalidates it.
+    // Readbacks, preview renders and viewport changes invalidate it too.
+    const previousFilmScene = this.filmSceneKey;
     this.writeObsAndLutBuffers(
       params,
       effCam,
@@ -2386,7 +2406,16 @@ export class RenderResources {
     let tsMask = 0;
     if (film) {
       ctx.runAutoExposure = false;
-      tsMask = filmSceneGraph.execute(enc,ctx);
+      // The spectral basis uses the device. Framing and shutter are
+      // already applied to effCam and exposureTimeSec above. Remaining
+      // film controls only enter FilmPass, which still runs every frame.
+      const sceneKey = JSON.stringify([this.modelRebuilds,params,effCam,obs,showCritCaustics],
+        (key,value) => key.startsWith('film') && key !== 'filmDevice' ? undefined : value);
+      if (previousFilmScene !== sceneKey || !hierRes.weightsUnchanged || !sfStats.weightsUnchanged ||
+          tasks.length || sfStats.splatsChanged || points || collectDebug || reference) {
+        tsMask = filmSceneGraph.execute(enc,ctx);
+      }
+      if (!points && !collectDebug && !reference && !this.previewFormat) this.filmSceneKey = sceneKey;
       const format = this.previewFormat ?? this.format;
       if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== format) {
         this.film?.destroy();
@@ -2401,9 +2430,12 @@ export class RenderResources {
         program: obs.filmProgram, index: obs.filmIndex, metering: obs.filmMeter,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
-        leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears,
+        leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears, storageC: obs.filmStorageC, defects: obs.filmDefects, pullSpeed: obs.filmPullSpeed, shield: obs.filmShield, pocket: obs.filmPocket,
         spread: obs.filmSpread, presentation: obs.filmPresentation, frameEdition: obs.filmFrameEdition,
-        crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed, exposure: obs.filmExposureIndex ?? (obs.filmGrainPerExposure ? this.exposureSeed : 0),
+        doseMRPerYear: obs.filmDoseMRPerYear,
+        dust: obs.filmDust, hair: obs.filmHair, scratches: obs.filmScratches, lightPiping: obs.filmLightPiping,
+        backingFog: obs.filmBackingFog, pressureMarks: obs.filmPressureMarks, frameNumber: obs.filmFrameNumber,
+        crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed, exposure: obs.filmExposureIndex ?? (grainPerExposure(film,obs.filmGrainPerExposure) ? this.exposureSeed : 0),
       });
     } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
@@ -3104,7 +3136,7 @@ export class RenderResources {
         this.lodWeightsCpu,
         baseStarEnd,
         this.currentDynamicCap,
-        false,
+        false, 0, undefined, USE_GAS_FIELD ? projectedFraction(camLocal) : 0,
       );
       if (sfStats.dynamicPrimCount > 0 && sfStats.splatsChanged !== false) {
         this.device.queue.writeBuffer(

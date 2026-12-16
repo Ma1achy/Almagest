@@ -88,3 +88,30 @@ export function stellarGpuTable(lut: Float32Array, resolvedLight: number) {
   }
   return gpu;
 }
+
+// The LF above is importance sampled. Integrate it in descending tracer
+// rank, excluding the exact amount already in the bright catalogue.
+// Each successive stratum has four times the number of spatial samples.
+// A parent therefore carries one star plus four identical child budgets.
+export const FIELD_LEVELS = 8;
+export function fieldLightShares(catalogue: number) {
+  // Draw each quartile once in the four sibling cells, in a seeded
+  // permutation. Keep the sharp giant branch inside the brightest bin.
+  const quartiles = new Float64Array(4*FIELD_LEVELS);
+  const shares = new Float64Array(FIELD_LEVELS);
+  let skip = totalWeight * catalogue;
+  const remaining = totalWeight - skip;
+  for (let j = 0; j < lfWeights.length; j++) {
+    const weight = lfWeights[lfWeights.length - 1 - j]!;
+    const used = Math.min(skip, weight);
+    skip -= used;
+    const q = Math.floor(j * quartiles.length / lfWeights.length);
+    const light = (weight - used) / remaining;
+    quartiles[q]! += light;
+    shares[q>>2]! += light;
+  }
+  for (let q=0; q<quartiles.length; q++) {
+    quartiles[q] = 4*quartiles[q]! / (shares[q>>2] || 1);
+  }
+  return {shares,quartiles};
+}

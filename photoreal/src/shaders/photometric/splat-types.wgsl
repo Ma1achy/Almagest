@@ -67,7 +67,15 @@ struct VolumetricLightSource {
   flux_cone: vec4<f32>, // xyz = F_obs_nmgy / (4 * pi * base256^2); w = cone_weight (>0: AGN bicone)
 }
 
-// 1024 bytes — Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
+struct StellarPlane {
+  field_base: vec2i,
+  field_phase: vec2f,
+  field_projection: vec4f,
+  field_residual: vec4f,
+  field_lf: array<vec4f,8>,
+}
+
+// Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
 struct VolumetricUniform {
   cfg0: vec4<f32>,          // x = vol_scatter_str, y = god_ray_str, z = multi_scatter_boost, w = dust_param
   albedo_g: vec4<f32>,      // xyz = Draine(2003) 3-band albedo omega(lam_R,G,B); w = mean_hg_g
@@ -84,7 +92,10 @@ struct VolumetricUniform {
   dust_disc_sigma: f32,     // channel sigma of each of the two per-pixel disc column slices
   dust_ism: vec4<f32>,      // x = sub-Alfvenic regime weight, y = column sigma scale (b edit), z = stretch along B, w = shear table radius
   dust_shear: array<vec4<f32>, 4>, // backtrace angle over one eddy turnover at R = w (k / 15)^2
-  dust_octaves: array<vec4f,12>,
+  dust_octaves: array<vec4f,24>,
+  dust_cells: array<vec4i,12>,
+  fields: array<StellarPlane,3>,
+  lf_quartiles: array<vec4f,8>,
 }
 
 // 304 bytes (19 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
@@ -105,7 +116,7 @@ struct ObsUniform {
   lens_cfg1: vec4<f32>,       // x = cos_lens_pa, y = sin_lens_pa, z = shear_g1, w = shear_g2
   sky_cfg: vec4<f32>,         // x = enable_deep_field, y = mid-IR dust emission, z = spike_mode, w = spike_strength
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
-  low_origin: vec4f,
+  low_origin: vec4f, // xyz = origin residue, w = charge spread sigma (px)
   low_right: vec4f,
   low_down: vec4f,
 }

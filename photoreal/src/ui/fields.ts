@@ -114,6 +114,18 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
         sync.push(() => { button.ariaPressed = String(read() === v); });
       }
       row.append(group);
+    } else if (c.deviceOptions) {
+      const select = element('select');
+      associate(select);
+      select.onchange = () => change(select.value);
+      row.append(select);
+      sync.push(() => {
+        const keys = c.deviceOptions!();
+        if (keys.length !== select.length || keys.some((key,i) => select.options[i]?.value !== key)) {
+          select.replaceChildren(...keys.map(key => new Option(key[0]!.toUpperCase() + key.slice(1), key)));
+        }
+        select.value = String(read());
+      });
     } else if (c.options) {
       const select = element('select');
       associate(select);

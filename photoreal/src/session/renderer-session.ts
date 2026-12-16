@@ -362,7 +362,26 @@ export class RendererSession {
       setFocalLength(this.camera,this.obs,patch.focalLengthM !== undefined ? patch.focalLengthM*1000 : lens.focal);
     }
     this.markDirty();
+    if (this.lastTelemetry && this.obs.filmDevice && this.obs.filmDevice !== 'telescope' &&
+        !this.filmEditPending && this.renderer.ready) {
+      // Coalesce input and start the new development as soon as a
+      // submission slot is available. The ordinary frame loop may get there first.
+      this.filmEditPending = true;
+      queueMicrotask(async () => {
+        try {
+          if (this.renderer.isGpuQueueSaturated(true)) await this.renderer.waitForGpuIdle();
+          if (this.renderer.ready && this.dirty && !this.scriptedRafActive &&
+              !this.interactiveScrub && !this.timelinePlaying) this.frame(performance.now());
+        } catch (error) {
+          this.renderer.gpu.fail(error);
+        } finally {
+          this.filmEditPending = false;
+        }
+      });
+    }
   }
+
+  private filmEditPending = false;
 
   applySurveyPreset(pid: SurveyPresetId): void {
     const obs = this.obs;
@@ -516,7 +535,7 @@ export class RendererSession {
     }
     // Backpressure guard: if >= 2 GPU command buffers are already in flight in Dawn/Metal,
     // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
-    if (this.renderer.isGpuQueueSaturated()) return null;
+    if (this.renderer.isGpuQueueSaturated(this.dirty)) return null;
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
@@ -568,7 +587,9 @@ export class RendererSession {
 
   get telemetry() {
     // Readback or device loss can change quality after the last display submission.
-    return this.lastTelemetry && {...this.lastTelemetry, ...this.renderer.telemetry};
+    // Preserve submission identity. Polling the viewer twice must not
+    // signal a new frame while an edit is still waiting for the GPU.
+    return this.lastTelemetry && Object.assign(this.lastTelemetry, this.renderer.telemetry);
   }
 
   // ------------------------------------------------------------------ readback

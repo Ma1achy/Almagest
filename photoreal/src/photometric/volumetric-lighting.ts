@@ -1,3 +1,5 @@
+import {FIELD_FLOATS, stellarFootprint} from './scene/stellar-footprint';
+import {resolvedStarFracOf} from './scene/populations';
 import { renderGrid } from './scene/units';
 /**
  * Stage S0 v5 Real-Time 3D Volumetric Dust/Gas Radiative Scattering & Crepuscular God-Ray Compiler.
@@ -42,7 +44,7 @@ import { params as gasPriors } from './physics/data/params';
 
 import { MAX_VOL_LIGHTS as MAX_VOLUMETRIC_LIGHTS } from './generated/abi';
 export { MAX_VOLUMETRIC_LIGHTS };
-export const VOLUMETRIC_UNIFORM_FLOATS = 256 + 4*12; // Existing 1 KiB block plus 12 local disc phases.
+export const VOLUMETRIC_UNIFORM_FLOATS = 400 + FIELD_FLOATS; // Dust phases followed by the projected stellar LF.
 const ISM_OFFSET = 236;
 
 const V_BAND_REF_RAW = (() => {
@@ -189,7 +191,8 @@ export class VolumetricLightingCompiler {
       return u;
     }
 
-    discOctaves(camera,u.subarray(256));
+    discOctaves(camera,u.subarray(256,352),new Int32Array(u.buffer,352*4,48));
+    stellarFootprint(camera,params,resolvedStarFracOf(params,ctx),u.subarray(400));
     const volScat = Math.min(Math.max(obs.volumetricScattering ?? 1.0, 0.0), 2.5);
     const godRays = Math.min(Math.max(obs.godRayStrength ?? 0.85, 0.0), 2.5);
     const userOmegaV = Math.min(Math.max(obs.dustAlbedo ?? 0.65, 0.0), 0.94);

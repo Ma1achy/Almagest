@@ -90,6 +90,7 @@ export function applyFilm(session: RendererSession, history: ViewerHistory, chan
     }
     o.filmDevice = id;
     if (previous.lens !== next.lens) session.camera.filmFocalMm = undefined;
+    if (previous.stock !== next.stock) o.filmFrameEdition = undefined;
     const {lens} = filmDevice(id);
     const [lo, hi] = lens.fRange!;
     o.filmAperture = lo === hi ? lo : Math.min(hi!, Math.max(lo!, o.filmAperture ?? lo!));
@@ -116,7 +117,12 @@ class Previews {
   key(id: string) {
     const {camera, obs, params} = this.session;
     const view = JSON.stringify(camera);
-    return JSON.stringify([id, view, params.seed, this.session.paramsEpoch, obs.filmTracking, obs.filmCrop, obs.detectorFrame, obs.filmSkyMag]);
+    return JSON.stringify([id, view, params.seed, this.session.paramsEpoch, obs.filmTracking, obs.filmCrop, obs.detectorFrame, obs.filmSkyMag,
+      obs.filmTemperatureC, obs.filmDevelopmentMin, obs.filmAgeYears, obs.filmStorageC, obs.filmPocket,
+      obs.filmDoseMRPerYear, obs.filmDust, obs.filmHair, obs.filmScratches, obs.filmLightPiping,
+      obs.filmBackingFog, obs.filmPressureMarks, obs.filmFrameNumber,
+      obs.filmShield, obs.filmPullSpeed, obs.filmDefects, obs.filmSpread, obs.filmPresentation,
+      obs.filmFrameEdition, obs.filmLeak, obs.filmLeakStyle, obs.filmGrainPerExposure, obs.filmExposureIndex]);
   }
   request(id: string, img: HTMLImageElement) {
     const hit = cache.get(this.key(id));
@@ -132,7 +138,9 @@ class Previews {
     const busy = s.dirty || s.scriptedRafActive || s.interactiveScrub || !s.renderer.ready || document.hidden;
     const now = performance.now();
     if (busy) this.quietSince = now;
-    return !busy && now - this.quietSince > 250;
+    // A readback is asynchronous. Give the next interactive submission
+    // priority even when it cleared dirty before the preview pump woke up.
+    return !busy && !s.renderer.isGpuQueueSaturated() && now - this.quietSince > 250;
   }
   private async pump() {
     if (this.running) return;
@@ -149,9 +157,10 @@ class Previews {
         if (![...waiting].some(img => img.isConnected)) continue;
         const {camera, obs, params} = this.session;
         const width = 160, height = Math.max(64, Math.round(width * camera.height / camera.width));
-        const lens = filmDevice(id as FilmId).lens;
+        const {lens, stock} = filmDevice(id as FilmId);
         const t0 = performance.now();
         const shot = await this.session.renderer.renderFilmPreview(params, {...camera, width, height}, {...obs, filmDevice: id as FilmId,
+          filmFrameEdition: stock === filmDevice(currentId(this.session)).stock ? obs.filmFrameEdition : undefined,
           filmAutomatic: true, filmProgram: 'Auto', filmIndex: undefined, filmAperture: lens.fRange![0], surveyReplay: undefined,
           filmSeconds: obs.filmTracking ? trackedSeconds(id as FilmId) : 1/60});
         const ms = performance.now() - t0;

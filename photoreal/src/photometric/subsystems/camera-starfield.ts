@@ -1776,22 +1776,25 @@ export class CameraStarfieldRefiner {
     collectDebug = false,
     maxSyncGenBudgetMs = 0,
     outSourceAnchors?: Int32Array,
+    projected = 0,
   ): CameraStarfieldStats {
     // Ownership is zero-based in outSplats, regardless of weightStartIdx. Only the active prefix is defined.
     if (outSourceAnchors && (!this.trackYoungAnchors || outSourceAnchors.length < maxDynamicSlots)) {
       throw new Error('Young-source ownership requires opt-in and one output slot per dynamic primitive');
     }
     this.lastDebugBoxes = [];
+    const local = 1 - projected;
     if (
       !this.ctx ||
       this.ctx.params.enableCameraStars === false ||
       this.ctx.params.scaffoldOnly ||
       this.ctx.params.subjectMode === 'star' ||
       this.ctx.params.subjectMode === 'artefact' ||
-      maxDynamicSlots <= 0
+      maxDynamicSlots <= 0 || (local === 0 && !!this.ctx.gas)
     ) {
       const changed = this.prevCopiedCount !== 0;
       this.prevCopiedCount = 0;
+      this.lastPoseKey = '';
       return {
         baseStarCount: this.baseStarCount,
         dynamicPrimCount: 0,
@@ -1805,7 +1808,7 @@ export class CameraStarfieldRefiner {
     }
 
     const poseKey = !collectDebug
-      ? `${cameraViewKey(camera)}:${weightStartIdx}:${maxDynamicSlots}`
+      ? `${cameraViewKey(camera)}:${weightStartIdx}:${maxDynamicSlots}:${projected}`
       : '';
     if (
       poseKey !== '' &&
@@ -2064,7 +2067,7 @@ export class CameraStarfieldRefiner {
             const meta = words[(written + pIdx) * RADIATIVE_SPLAT_3D_FLOATS + Word.meta]!;
             const point = metaArchetype(meta) === SplatArchetype.POINT_STAR;
             const wProj = smoothstep01(24, 50, cellPx) * (point ? 1 : 1 - smoothstep01(1550, 2950, cellPx));
-            const wPrim = wRad * wProj * cellFade;
+            const wPrim = wRad * wProj * cellFade * (point ? local : 1);
             outWeights[weightStartIdx + written + pIdx] = wPrim;
             if (wPrim > maxWInCell) maxWInCell = wPrim;
           }

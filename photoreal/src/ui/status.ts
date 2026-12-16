@@ -115,7 +115,7 @@ export function createStatus(session: RendererSession) {
     const label = distance >= 1000 ? (distance/1000).toPrecision(4)+' Mpc'
       : distance >= 1 ? distance.toPrecision(4)+' kpc' : (distance*1000).toPrecision(4)+' pc';
     const optics = obs.filmDevice && obs.filmDevice !== 'telescope'
-      ? filmCamera(camera,obs.filmDevice,obs.filmCrop) : camera;
+      ? filmCamera(camera,obs.filmDevice,obs.filmCrop,obs.filmPresentation) : camera;
     const lens = lensState(camera,obs);
     const angular = renderGrid(session.params,optics,obs).pixelScaleArcsec;
     statCamera.textContent = (camera.mode === 'fly' ? 'Fly' : 'Orbit · '+label)
