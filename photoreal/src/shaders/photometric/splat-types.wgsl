@@ -626,3 +626,10 @@ struct CameraOpticsUniform {
   detail: f32,
   exposure: vec4f, // base f-number, base shutter, survey stretch, physical program (2 = Ideal Auto)
 }
+
+// Class 2 at a point bulge nucleus also locates the narrow-line gas.
+// Use the transported position and spectrum, including in placed galaxies.
+fn nuclear_point(m: u32) -> bool {
+  return meta_archetype(m) == ARCHETYPE_POINT_STAR &&
+    meta_component(m) == COMPONENT_BULGE && meta_class_id(m) == 2u;
+}

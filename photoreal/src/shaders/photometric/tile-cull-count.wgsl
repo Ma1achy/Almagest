@@ -33,7 +33,7 @@ fn find_interval(val: f32, offset: u32, count: u32) -> vec3<f32> {
   return vec3<f32>(f32(lo), f32(hi), frac);
 }
 
-fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool) -> vec3<f32> {
+fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool, lines_only: bool) -> vec3<f32> {
   // The writer reserves -22 for zero. Dwarfs can be fainter than
   // the diffuse cutoff even when their apparent flux is significant.
   if (log_amp <= -22.0) {
@@ -90,7 +90,7 @@ fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, 
   let sn = w00 * band_lut[off_sn + s00].xyz + w01 * band_lut[off_sn + s01].xyz
          + w10 * band_lut[off_sn + s10].xyz + w11 * band_lut[off_sn + s11].xyz;
   let f_neb = clamp(dust_or_neb, 0.0, 1.0);
-  return amp * (sc + f_neb * sn);
+  return amp * (select(sc, vec3f(0), lines_only) + f_neb * sn);
 }
 
 fn debug_level_color(lvl: u32) -> vec3<f32> {
@@ -163,7 +163,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
   let tau_v0_unw = select(0.0, max(u_vec.z, 0.0), is_dust_ext && enable_dust);
 
-  var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit);
+  var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
   if (debug_mode == 3u) {
     let lum = max(flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z, tau_v0_unw * 1.5) * 0.35;
     flux_unw_nmgy = debug_level_color(hier_lvl) * lum;
@@ -177,7 +177,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // isolated line is too faint to survive the continuum culling threshold.
   var emitted = flux_obs_nmgy;
   if (obs.screen_cfg.w > 0.0) {
-    emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit);
+    emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
   }
   if (!is_star_like) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
@@ -185,6 +185,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     dust_emit[2u * idx] = vec4<f32>(emitted, 0.0);
     tile_bounds[idx] = vec4<u32>(0u);
     return;
+  }
+  if (nuclear_point(pop_u)) {
+    // Only the nebular delta of the nuclear SSP belongs to this gas.
+    let offset = u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
+    let lines = eval_band_lut(offset, log_amp, u_vec, 0.35, false, true);
+    dust_emit[2u * idx] = vec4f(w_lod * lines, 0.);
   }
   let max_flux_raw = max(flux_obs_nmgy.x, max(flux_obs_nmgy.y, flux_obs_nmgy.z));
   if (max_flux_raw <= 0.) {

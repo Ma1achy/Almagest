@@ -133,7 +133,8 @@ export function emitStarClustersSubsystem(
       u1: 0.15,
       tauV0: 0,
       microDetail: 0,
-      dustOrNeb: 0.35,
+      // Class 2 nucleus anchors a separate narrow-line volume at this position.
+      dustOrNeb: 0,
       clsId: 2,
       component: SplatComponent.BULGE,
       archetype: SplatArchetype.POINT_STAR,

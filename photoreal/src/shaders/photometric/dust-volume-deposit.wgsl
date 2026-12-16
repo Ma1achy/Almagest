@@ -256,7 +256,7 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   let sp = base_splats[idx];
   let pop_u = sp.meta_word;
   let arch = meta_archetype(pop_u);
-  if (arch == ARCHETYPE_POINT_STAR || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
+  if ((arch == ARCHETYPE_POINT_STAR && !nuclear_point(pop_u)) || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
   let stars = arch != ARCHETYPE_FRACTAL_DUST;
   if (stars != (level.z != 0u) || (stars && population(sp) < 8u)) { return false; }
   let prov_filter = i32(obs.k_ext_flags.w);
@@ -285,7 +285,8 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   );
   // Convolve the sheet-normal axis before routing, preserving the
   // integrated cross-section of the intrinsic packet below.
-  var s_raw = intrinsic;
+  // Compact isotropic narrow-line region, sigma in disc scale lengths.
+  var s_raw = select(intrinsic, vec3f(.035), nuclear_point(pop_u));
   if (arch == ARCHETYPE_FRACTAL_DUST && clip.solar[2].z > 0.0) {
     s_raw.z = length(vec2f(intrinsic.z, clip.solar[2].z));
   }
