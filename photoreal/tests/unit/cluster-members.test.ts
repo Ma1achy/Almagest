@@ -1,66 +1,126 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { metaArchetype } from '../../src/photometric/generated/abi';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, Word } from '../../src/photometric/types';
-import { CLUSTER_MEMBERS, clusterMemberLuminosities, memberRanks } from '../../src/photometric/subsystems/star-clusters';
-import { clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, sampleKingRadius } from '../../src/photometric/subsystems/cluster-king';
+import { defaultCamera } from '../../src/rosse-core/camera';
+import { Word } from '../../src/photometric/types';
+import { ClusterFrame, clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../src/photometric/subsystems/cluster-frame';
+import { associationOffset, clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, kingTidalPerSigma, sampleKingRadius } from '../../src/photometric/subsystems/cluster-king';
 
 const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
 
 describe('young cluster members', () => {
-  it('ranks the brightest stars below the cluster total', () => {
-    for (const lum of [1e-4, 1e-2, 0.1, 1, 30]) {
-      for (const age of [6, 6.8, 7.8]) {
-        const l = clusterMemberLuminosities(lum, age);
-        const sum = l.reduce((a, b) => a + b, 0);
-        if (lum >= 1e-2) expect(sum).toBeGreaterThan(0);
-        // Sixteen stars of an L^-2 function over four decades: at most H16/ln(1e4).
-        expect(sum).toBeLessThan(0.37 * lum);
-        for (let j = 1; j < CLUSTER_MEMBERS; j++) {
-          if (l[j]! > 0) expect(l[j]!).toBeLessThan(l[j - 1]!);
-          expect(l[j]! === 0 || l[j]! >= 1e-8).toBe(true);
-        }
+  it('resolves deeper with exposure and retains zero-weight slots on fade', () => {
+    const g = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params);
+    const frame = new ClusterFrame(g.splats);
+    const cam = {...defaultCamera(1280,800), orbitDistance: 100, zoom: 8};
+    const co = new Float32Array(44);
+    co[17] = 1000;
+    const deep = detectionLimit(co, 4);
+    co[17] = .0001;
+    const shallow = detectionLimit(co, 4);
+    expect(shallow).toBeGreaterThan(deep);
+    frame.update(cam,7,deep,4.73,4);
+    const n = frame.activeCount;
+    expect(n).toBeGreaterThan(0);
+    const stars = frame.members.buf.slice(0,n*16);
+    frame.update(cam,7,shallow,4.73,4);
+    expect(frame.activeCount).toBeLessThan(n);
+    expect(frame.members.count).toBe(n);
+    frame.update(cam,7,deep,4.73,4);
+    expect(frame.members.buf.slice(0,n*16)).toEqual(stars);
+  });
+
+  it('inverts the bright tail and main sequence with one luminosity budget', () => {
+    for (const age of [6, 7.7, 10.06]) {
+      const lf = clusterLuminosityFunction(1,age);
+      let integral = 0;
+      for (let j = 0; j < 4096; j++) {
+        const l = lf.top * Math.exp(-(j+.5)/128);
+        const rank = lf.brighterThan(l);
+        integral += l * rank / 128;
+        if (j % 128 === 0) expect(lf.luminosity(rank)/l).toBeCloseTo(1,6);
+      }
+      expect(integral).toBeCloseTo(1,4);
+    }
+  });
+
+  it('samples unit-rate Poisson arrivals across clusters', () => {
+    const n = 4000, mean = new Float64Array(32);
+    for (let i = 0; i < n; i++) {
+      let t = 0;
+      for (let j = 0; j < mean.length; j++) {
+        t += memberRankStep(7,40000+i,j);
+        mean[j]! += t/n;
       }
     }
-    expect(clusterMemberLuminosities(0, 6.5).every(v => v === 0)).toBe(true);
+    mean.forEach((m,j) => expect(Math.abs(m/(j+1)-1)).toBeLessThan(.06));
   });
 
-  it('draws each cluster\'s stars from the luminosity function, not one template', () => {
-    // Poisson arrival ranks: T_j has mean j + 1 over many clusters.
-    const n = 4000, mean = new Float64Array(CLUSTER_MEMBERS);
-    for (let i = 0; i < n; i++) memberRanks(7, 40000 + i).forEach((t, j) => { mean[j]! += t / n; });
-    mean.forEach((m, j) => expect(Math.abs(m / (j + 1) - 1)).toBeLessThan(.06));
-    const a = clusterMemberLuminosities(.05, 6.6, undefined, memberRanks(7, 40001));
-    const b = clusterMemberLuminosities(.05, 6.6, undefined, memberRanks(7, 40002));
-    expect(a[0]).not.toBe(b[0]);
-    expect(a.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(.9 * .05);
-  });
-
-  it.each(['spiral', 'milky_way'])('conserves each donor\'s light in %s', id => {
+  it.each(['spiral', 'milky_way', 'elliptical'])('conserves each donor in %s through zoom', id => {
     const params = SCENARIO_BY_ID.get(id)!.params;
-    const g = generateProceduralSplats(params, { obRootDonorSceneRevision: 'members' });
-    const f = g.splats;
-    const w = new Uint32Array(f.buffer, f.byteOffset, f.length);
-    const lum = (i: number) => softplus(f[i * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp]!);
-    const members = new Map<number, number>();
-    const n = f.length / RADIATIVE_SPLAT_3D_FLOATS;
-    let count = 0;
-    for (let i = 0; i < n; i++) {
-      const seed = w[i * RADIATIVE_SPLAT_3D_FLOATS + Word.seed_id]!;
-      if (seed < 1 << 22 || seed >= (1 << 22) + (1 << 21)) continue;
-      if (metaArchetype(w[i * RADIATIVE_SPLAT_3D_FLOATS + Word.meta]!) !== SplatArchetype.POINT_STAR) continue;
-      const rank = (seed >= (1 << 22) + (1 << 20) ? 1e6 : 0) + Math.floor((seed - (1 << 22)) % (1 << 20) / CLUSTER_MEMBERS);
-      members.set(rank, (members.get(rank) ?? 0) + lum(i));
+    const g = generateProceduralSplats(params);
+    const frame = new ClusterFrame(g.splats);
+    expect(frame.sources.length).toBeGreaterThan(0);
+    const weights = new Float32Array(g.count + frame.members.capacity);
+    for (const zoom of [1,4,20,1]) {
+      frame.update({...defaultCamera(1280,800), orbitDistance: 100, zoom}, params.seed, .001, 4.73,4);
+      frame.writeWeights(weights,g.count);
+      const resolved = new Float64Array(g.count);
+      for (let k = 0; k < frame.members.count; k++) {
+        resolved[frame.parentSlot(k)]! += softplus(frame.members.buf[16*k + Word.log_amp]!) * weights[g.count+k]!;
+      }
+      for (const source of frame.sources) {
+        const slot = source.slot;
+        const initial = softplus(g.splats[16*slot + Word.log_amp]!);
+        expect(weights[slot]! + resolved[slot]! / initial).toBeCloseTo(1,5);
+        expect(source.lum1e6LsunR / initial).toBeGreaterThanOrEqual(.099999);
+      }
+    }
+  });
+
+  it('resolves more than sixteen ranks and follows the faint tail below ten solar luminosities', () => {
+    const g = generateProceduralSplats(SCENARIO_BY_ID.get('elliptical')!.params);
+    const frame = new ClusterFrame(g.splats);
+    const brightest = frame.sources.reduce((a,b) => a.lum1e6LsunR > b.lum1e6LsunR ? a : b);
+    const cam = {...defaultCamera(1280,800), orbitDistance: 5, zoom: 4000,
+      panGal: [...brightest.center] as [number,number,number]};
+    frame.update(cam, 7, .00001, 4.73, 4);
+    let count = 0, min = Infinity, prev = Infinity;
+    for (let i = 0; i < frame.members.count; i++) {
+      if (frame.parentSlot(i) !== brightest.slot) continue;
+      const l = softplus(frame.members.buf[16*i + Word.log_amp]!);
+      expect(l).toBeLessThanOrEqual(prev);
+      min = Math.min(min,l);
+      prev = l;
       count++;
     }
-    expect(count).toBeGreaterThan(0);
-    const donors = g.obRootDonors!;
-    expect(donors.length).toBeGreaterThan(0);
-    for (const d of donors) {
-      const total = lum(d.macroIndex) + (members.get(d.id.candidateIndex) ?? 0);
-      expect(total).toBeCloseTo(d.luminosity1e6LsunR, 5);
-      expect(Math.abs(total / d.luminosity1e6LsunR - 1)).toBeLessThan(1e-4);
+    expect(count).toBeGreaterThan(16);
+    expect(min).toBeLessThan(1e-5);
+  });
+
+  it('matches the diffuse King chord to the emissivity integral in every class', () => {
+    const raw = readFileSync('src/shaders/photometric/splat-types.wgsl','utf8');
+    const rows = [...raw.slice(raw.indexOf('fn king_projection')).matchAll(/return vec4f\(([^)]+)\)/g)];
+    for (const [i,c] of [0.5,1.5,1].entries()) {
+      const [qMax,b,w,norm] = rows[i]![1]!.split(',').map(Number);
+      const rt = kingTidalPerSigma(c);
+      expect(qMax!).toBeCloseTo(rt*rt,4);
+      const src = {slot: 0, seed: 7, center: [0,0,0], tidal: [rt,rt,rt], quat: [0,0,0,1],
+        logAgeYr: 7, logZSolar: 0, concentration: c, lum1e6LsunR: 1} as const;
+      for (const r of [0,.3,1,2,3]) {
+        let column = 0;
+        for (let j = 0; j < 4096; j++) {
+          column += clusterUnresolvedEmissivity([src],[r,0,((j+.5)/2048-1)*rt])[0];
+        }
+        let surface = 0;
+        for (let j = 0; j < (c === .5 ? 4 : 1); j++) {
+          const [x,y] = c === .5 ? associationOffset(src.seed,j) : [0,0];
+          const q = ((r-rt*x!)**2 + (rt*y!)**2) * (c === .5 ? 4 : 1);
+          surface += norm! * Math.max(0,1/Math.sqrt(1+b!*q) - w!)**2 / (2*Math.PI);
+        }
+        expect(Math.abs(2*rt*column/4096 - surface)).toBeLessThan(.001 * Math.max(surface,.0001));
+      }
     }
   });
 

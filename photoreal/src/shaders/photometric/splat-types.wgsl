@@ -640,3 +640,29 @@ struct CameraOpticsUniform {
   detail: f32,
   exposure: vec4f, // base f-number, base shutter, survey stretch, physical program (2 = Ideal Auto)
 }
+
+// Abel projection of clusterUnresolvedEmissivity. For t = 10^c and
+// k = kingTidalPerSigma(c), columns are k², (t/k)², 1/sqrt(1+t²),
+// (t/k)² / integral_0^t x (1/sqrt(1+x²) - 1/sqrt(1+t²))² dx.
+// The common diffuse chord already includes 1/(2 pi sigma_x sigma_y).
+fn king_projection(c: f32) -> vec4f {
+  if (c > 0. && c < .75) { return vec4f(16.454112, .6077508, .30151134, 2.3692531); }
+  if (c > 1.25) { return vec4f(158.44381, 6.311386, .03160698, 3.1289531); }
+  return vec4f(47.773207, 2.0932235, .09950372, 2.0898438);
+}
+
+fn king_surface(q: vec4f, p: vec4f) -> vec4f {
+  let core = max(inverseSqrt(vec4f(1.) + p.y*q) - vec4f(p.z), vec4f(0.));
+  return p.w * core * core;
+}
+
+// Same rotation and covariance as associationOffset in cluster-king.ts.
+fn association_offset(seed: u32, group_id: u32) -> vec3f {
+  let az = f32(seed & 63u) * .0981747704;
+  let z = f32((seed >> 6u) & 63u)/32. - 63./64.;
+  let r = sqrt(1. - z*z);
+  let a = select(1.,-1.,(group_id & 1u) != 0u);
+  let b = select(1.,-1.,(group_id & 2u) != 0u);
+  let x = a*z + a*b*r;
+  return .22243021 * vec3f(x*cos(az)-b*sin(az), x*sin(az)+b*cos(az), a*b*z-a*r);
+}

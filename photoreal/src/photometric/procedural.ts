@@ -22,7 +22,6 @@ import {
 import { emitHiiNebulaeSubsystem } from './subsystems/hii-nebulae';
 import {
   emitStarClustersSubsystem,
-  CLUSTER_MEMBERS,
   type ObRootDonor,
   type ObRootDonorCapture,
 } from './subsystems/star-clusters';
@@ -406,14 +405,14 @@ export function generateGalaxySplats(
   const diffCapBound = exactBudgetMode ? nDiffPool : Math.ceil(nDiffPool * 1.65) + 256;
   const totalCap = Math.max(
     1,
-    diffCapBound + nHiiMax + nAgnMax + (nGcMax + nObMax) * (exactBudgetMode ? 1 : 1 + CLUSTER_MEMBERS) + nDustMaxPool + nFgActual,
+    diffCapBound + nHiiMax + nAgnMax + nGcMax + nObMax + nDustMaxPool + nFgActual,
   );
   const writer = new SplatBufferWriter(totalCap);
 
   // Only the worker needs early birth sites. Stage the compact populations
   // so resolved placement overlaps the diffuse disc without changing ABI order.
   const early = overrides.dustBudget === undefined && options?.onBirthsReady;
-  const compact = early ? new SplatBufferWriter(nHiiMax + nAgnMax + (nGcMax + nObMax) * (exactBudgetMode ? 1 : 1 + CLUSTER_MEMBERS)) : writer;
+  const compact = early ? new SplatBufferWriter(nHiiMax + nAgnMax + nGcMax + nObMax) : writer;
   function emitDisc() {
     let fieldSlot: ((index: number) => boolean) | undefined;
     if (nDiffPool > 0) {

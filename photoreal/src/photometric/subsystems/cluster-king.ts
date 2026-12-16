@@ -94,6 +94,8 @@ export function kingTidalPerSigma(c: number): number {
 }
 
 export interface ClusterUnresolvedSource {
+  readonly slot: number;
+  readonly seed: number;
   readonly center: readonly [number, number, number];
   /** Tidal radii along the record axes, in scene units. */
   readonly tidal: readonly [number, number, number];
@@ -101,7 +103,7 @@ export interface ClusterUnresolvedSource {
   readonly quat: readonly [number, number, number, number];
   readonly concentration: number;
   /** Unresolved R-band luminosity, 1e6 Lsun. */
-  readonly lum1e6LsunR: number;
+  lum1e6LsunR: number;
   readonly logAgeYr: number;
   readonly logZSolar: number;
 }
@@ -117,9 +119,10 @@ export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolve
     const lum = softplus(splats[o + Word.log_amp]!);
     if (!(lum > 1e-8)) continue;
     const spec01 = words[o + Word.spec01]!, spec23 = words[o + Word.spec23]!;
-    const c = f16BitsToF32(spec23 >>> 16);
+    const c = f16BitsToF32(spec23 >>> 16) || 1;
     const k = kingTidalPerSigma(c);
     out.push({
+      slot: o / RADIATIVE_SPLAT_3D_FLOATS, seed: words[o + Word.seed_id]!,
       center: [splats[o]!, splats[o + 1]!, splats[o + 2]!],
       tidal: [splats[o + Word.scale]! * k, splats[o + Word.scale + 1]! * k, splats[o + Word.scale + 2]! * k],
       quat: [splats[o + Word.quat]!, splats[o + Word.quat + 1]!, splats[o + Word.quat + 2]!, splats[o + Word.quat + 3]!],
@@ -130,6 +133,23 @@ export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolve
     });
   }
   return out;
+}
+
+/** Loose associations are unbound groups. Represent their substructure
+ * with four equal King populations, each half the parent scale. A
+ * rotated tetrahedron preserves the centroid and all second moments:
+ * E[(r/rt)^2] = .1979008 from kingTable(.5), so each displacement
+ * coordinate before rotation is sqrt((1-.5²)*.1979008/3). The full
+ * support remains inside rt. See association_offset in splat-types. */
+export function associationOffset(seed: number, group: number): [number, number, number] {
+  const az = (seed & 63) * Math.PI / 32;
+  const z = ((seed >>> 6) & 63) / 32 - 63/64;
+  const r = Math.sqrt(1-z*z);
+  const a = group & 1 ? -1 : 1, b = group & 2 ? -1 : 1;
+  const x = a*z + a*b*r;
+  const scale = .22243021;
+  return [scale*(x*Math.cos(az)-b*Math.sin(az)), scale*(x*Math.sin(az)+b*Math.cos(az)),
+    scale*(a*b*z-a*r)];
 }
 
 /** Rotate v by the conjugate of q (world to local). */
@@ -153,11 +173,20 @@ export function clusterUnresolvedEmissivity(
   const out: [number, number, number] = [0, 0, 0];
   for (const s of sources) {
     const local = toLocal(s.quat, [pos[0] - s.center[0], pos[1] - s.center[1], pos[2] - s.center[2]]);
-    const u = Math.hypot(local[0] / s.tidal[0], local[1] / s.tidal[1], local[2] / s.tidal[2]);
-    if (u >= 1) continue;
+    const x = local[0]/s.tidal[0], y = local[1]/s.tidal[1], z = local[2]/s.tidal[2];
+    if (x*x+y*y+z*z >= 1) continue;
     const { rho } = kingTable(s.concentration);
-    const f = u * GRID, i = Math.floor(f);
-    const density = (rho[i]! + (f - i) * (rho[Math.min(i + 1, GRID)]! - rho[i]!)) * s.lum1e6LsunR / (s.tidal[0] * s.tidal[1] * s.tidal[2]);
+    const loose = s.concentration === .5;
+    let value = 0;
+    for (let j = 0; j < (loose ? 4 : 1); j++) {
+      const offset = loose ? associationOffset(s.seed,j) : [0,0,0];
+      const u = Math.hypot(x-offset[0]!,y-offset[1]!,z-offset[2]!) * (loose ? 2 : 1);
+      if (u >= 1) continue;
+      const f = u * GRID, i = Math.floor(f);
+      // Each subgroup gets 1/4 of the flux in 1/8 of the volume.
+      value += (rho[i]! + (f-i)*(rho[i+1]! - rho[i]!)) * (loose ? 2 : 1);
+    }
+    const density = value * s.lum1e6LsunR / (s.tidal[0] * s.tidal[1] * s.tidal[2]);
     const col = colour(s.logAgeYr, s.logZSolar);
     out[0] += density * col[0];
     out[1] += density * col[1];

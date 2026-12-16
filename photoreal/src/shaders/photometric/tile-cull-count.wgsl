@@ -169,13 +169,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let present_mode = obs.counts_pad.z;
   let is_full_scene = present_mode >= 1u;
   let is_star_like = archetype == ARCHETYPE_POINT_STAR || is_fg_star;
-/*gas*/  // A cluster's members are point stars. Its unresolved remainder is
-  // an emissivity field for the volume march, never a splat on screen.
-  if (is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) {
-    tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
-    return;
-  }
-/*endgas*/
   let min_s3 = MIN_SPLAT_SCALE;
   let pos = sp.pos + res.dpos_da.xyz;
 
@@ -235,7 +228,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   // =========================================================================
   // Assign point flux before the global telescope pass.
-  if (is_star_like && is_full_scene) {
+  if (is_star_like) {
     let depth = shift-mu_v.z;
     if (depth <= obs.reserved0.z) {
       tile_bounds[idx] = vec4u(0);
@@ -316,7 +309,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Compact gas-backed H II packets encode physical radii. The
     // extinction volume floor applies only to absorbers here.
     vec3<f32>(select(min_s3, 1e-4, is_star_like ||
-      (is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) ||
+      (archetype == ARCHETYPE_STAR_CLUSTER) ||
       (archetype == ARCHETYPE_HII_NEBULA && micro_detail >= 2.0 && !is_dust_ext))),
   );
   let quat = sp.quat + res.dquat;
@@ -329,9 +322,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   let s_eff = obs.reserved0.y / max(depth,max(obs.reserved0.z,.42*s_max_raw));
 
-  // A King core has 1/sqrt(2.2) times the parent sigma. Sample
-  // subpixel cores with at least 0.55 px sigma to limit phase ripple.
-  let var_3d_aa = select(0.09, 0.67, is_full_scene && archetype == ARCHETYPE_STAR_CLUSTER) / max(s_eff * s_eff, 1e-8);
+  // Band-limit compact cores before pixel integration.
+  let var_3d_aa = select(0.09, 0.3025, archetype == ARCHETYPE_STAR_CLUSTER) / max(s_eff * s_eff, 1e-8);
 /*gas*/  // Compact G2 fronts can be smaller than a pixel. A 0.55 px
   // Gaussian limits phase-dependent flux ripple to about one percent
   // over both axes. Use this covariance for bounds and flux together.
@@ -399,10 +391,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let radius = sqrt(-2.0 * log(eps_cut)) + sqrt(0.5) / min_px;
   let preview_support = select(clamp(q_adapt, q_lo, q_hi), 13.82,
     deep_preview && archetype == ARCHETYPE_DIFFUSE_STELLAR);
-  let q_max = select(preview_support, radius * radius,
+  var q_max = select(preview_support, radius * radius,
     present_mode == 2u && archetype == ARCHETYPE_DIFFUSE_STELLAR);
 
   // =========================================================================
+  if (archetype == ARCHETYPE_STAR_CLUSTER) {
+    q_max = king_projection(micro_detail).x;
+  }
   // Exact screen-space bounding ellipse from the projective ray-quadric dual cone.
   // =========================================================================
   var cx_bound_px = obs.cam_r0.w + mu_v.x * s_eff;
@@ -646,7 +641,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let f = vec3u(round(63. * fraction));
     material = (phase_u & 0xfffu) | (f.x << 12u) | (f.y << 18u) | (f.z << 24u);
   }
-/*endgas*/  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kd, micro_detail)));
+/*endgas*/  if (archetype == ARCHETYPE_STAR_CLUSTER) {
+    material = (material & 0xfffff000u) | (seed_id & 0xfffu);
+  }
+  let packed_kd = bitcast<f32>(pack2x16float(vec2<f32>(kd, micro_detail)));
   let arch_flags_u =
     (archetype & 0x7u) |
     stellar_flag | (py_min4_u << 3u) |
