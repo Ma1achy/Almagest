@@ -34,7 +34,7 @@ const chart = JSON.parse(readFileSync(arg('--chart') ?? '$LAB/refs/film/chart/ba
 const port = Number(arg('--port') ?? 5274);
 // --spd <dir>: measured source spectra (CSV nm,value on 360-900 nm), kept
 // outside the repo (CIE 15:2018, LICA-UCM, NIST CQS; see NOTES).
-const SPD_FILES = {tungsten: 'cie_A', neon_pink: 'lica_neon_pink_tube', sodium_hps: 'lica_HPS_2005K', sodium_lps: 'lica_LPS_1701K', led_3000: 'lica_LED_street_3045K_Madrid',
+const SPD_FILES = {screen: 'cie_LED_B5', tungsten: 'cie_A', neon_pink: 'lica_neon_pink_tube', sodium_hps: 'lica_HPS_2005K', sodium_lps: 'lica_LPS_1701K', led_3000: 'lica_LED_street_3045K_Madrid',
   led_4000: 'lica_LED_street_3969K', led_5000: 'lica_LED_5945K_white', mercury: 'philips_H38HT-100_mercury_clear',
   metal_halide: 'lica_MH_4044K', fluorescent: 'cie_FL11', neon_red: 'lica_neon_red_penray', neon_blue: 'lica_neon_blue_tube',
   led_red: 'lica_LED_traffic_red_634', led_green: 'lica_LED_traffic_green_501', led_amber: 'lica_LED_amber_596',

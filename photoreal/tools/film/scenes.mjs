@@ -32,7 +32,7 @@ export const spectra = {
   sodium_lps: mix([1, line(589.0)], [.5, line(589.6)], [.012, line(568.8)], [.004, line(498.3)], [.006, line(616.1)], [.05, line(819.5)]),
   sodium_hps: mix([.55, gauss(569, 14)], [1, gauss(598, 22)], [.45, gauss(616, 14)], [.12, gauss(640, 30)],
     [.06, line(498.3)], [.05, line(466.5)], [.04, line(435.8)], [.3, gauss(819, 6)]).map((v, i) => v*hpsDip[i]),
-  led_3000: led(600, 125, .16), led_4000: led(580, 120, .3), led_5000: led(565, 115, .45),
+  screen: led(550,115,1.4), led_3000: led(600, 125, .16), led_4000: led(580, 120, .3), led_5000: led(565, 115, .45),
   mercury: mix([1, lines(hg)], [.08, gauss(620, 40)]),
   metal_halide: mix([.6, planck(4200)], [.25, lines(hg)], [.15, line(589.3)], [.08, line(535.0)], [.06, line(671)]),
   fluorescent: mix([.45, gauss(450, 50)], [.15, gauss(488, 6)], [1, gauss(544, 5)], [1.15, gauss(611, 4)],
@@ -117,6 +117,9 @@ export function scenes(s = 1) {
     streetLamp('mercury', 1.5e5, 150, 110, 'mercury_mh'),
     streetLamp('metal_halide', 1e6, 120, 80, 'metal_halide'),
     {...streetLamp('fluorescent', 1.2e4, 600, 40, 'fluorescent')},
+    // White phosphor LED proxy for the single sign label.
+    {name: 'screen_sign', type: 'screen_sign', bg: {spd: 'sky_night', L: .05},
+      items: [{shape: 'rect', p: [-160*s,-90*s,160*s,90*s], ...lamp('screen', 1000)}]},
     letters('neon_red', 1e3, 'neon_red'),
     {name: 'neon_other', type: 'neon_other', bg: {spd: 'tungsten', L: .3}, items: [{shape: 'ellipse', p: [0, 0, 40*s, 40*s], spd: 'neon_pink', L: 1e4}]},
     letters('neon_blue', 1e3, 'neon_blue'),
