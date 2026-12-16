@@ -878,7 +878,9 @@ export function generateBaseStars(
       if (keep && !keep(scratch[o]!, scratch[o + 1]!, scratch[o + 2]!, finalLum)) continue;
       // Fresh zeroed storage supplies the null dust, nebular and
       // quaternion xyz lanes. All point sources have the same PSF size.
-      const j = i * RADIATIVE_SPLAT_3D_FLOATS;
+      // Catalogue filtering skips input indices. Pack retained stars
+      // contiguously before appending Hipparcos at writer.count.
+      const j = writer.count * RADIATIVE_SPLAT_3D_FLOATS;
       const component = scratch[o + 6]!;
       writer.buf[j + Word.pos] = scratch[o]!;
       writer.buf[j + Word.pos + 1] = scratch[o + 1]!;

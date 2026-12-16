@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   CATALOGUE_V, POPULATION_REDDEST, ageForColour, catalogueStars, meanExtinctionV, ownedByCatalogue,
 } from '../../src/photometric/scene/solar-neighbourhood';
-import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../src/photometric/milky-way';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { generateBaseStars } from '../../src/photometric/subsystems/camera-starfield';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/photometric/types';
+import { MILKY_WAY_KPC_PER_UNIT, MILKY_WAY_STRUCTURE, SUN_POSITION } from '../../src/photometric/milky-way';
 import { attenuationKLambda } from '../../src/photometric/spectra';
 
 const kpc = MILKY_WAY_KPC_PER_UNIT;
@@ -35,6 +38,17 @@ describe('solar-neighbourhood catalogue', () => {
     const at = [SUN_POSITION[0] + .1 / kpc, SUN_POSITION[1], SUN_POSITION[2]] as const;
     expect(ownedByCatalogue(...at, 1e-6, kpc)).toBe(false);
     expect(ownedByCatalogue(...at, 50e-6, kpc)).toBe(true);
+  });
+  it('packs retained procedural stars without holes before appending the catalogue', () => {
+    const data = generateProceduralSplats({...PRESETS.spiral, ...MILKY_WAY_STRUCTURE});
+    const ctx = data.structureCtx;
+    const {buf, count} = generateBaseStars(ctx, data.resolvedStarLum1e6LsunR, ctx.params.nStellar, 1);
+    expect(count).toBeGreaterThan(stars.length);
+    let holes = 0;
+    for (let i = 0; i < count; i++) {
+      if (!buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.scale]) holes++;
+    }
+    expect(holes).toBe(0);
   });
   it('extinction grows with distance and saturates off the plane', () => {
     expect(meanExtinctionV(0, 0)).toBe(0);
