@@ -375,6 +375,41 @@ export interface ObsState {
   filmSkyMag?: number;
   filmTemperatureC?: number;
   filmDevelopmentMin?: number;
+  /** Light-leak strength multiplier on the body's data; 0 = sealed. */
+  filmLeak?: number;
+  /** Light-leak style override (film/instant.ts leakFamilies). */
+  filmLeakStyle?: string;
+  /** Pack or roll age past expiry, years. */
+  filmAgeYears?: number;
+  /** Mean storage temperature of the film (°C); heat accelerates aging. */
+  filmStorageC?: number;
+  /** Per-defect multipliers (roller, gaps, pressure, blob, streak, bubbles, crystals, mottle). */
+  filmDefects?: Partial<Record<import('./film/parameters').Defect, number>>;
+  /** Peel-apart pull speed relative to a steady pull. */
+  filmPullSpeed?: number;
+  /** Ejection shielding (0 ejected into the light, 1 frog tongue or dark slide). */
+  filmShield?: number;
+  /** Develop the print in a pocket (body heat) whatever the ambient temperature. */
+  filmPocket?: boolean;
+  /** Pod-spread artefact strength (0 = perfect spread, 1 = stock default). */
+  filmSpread?: number;
+  /** Show the exposed image, the whole print, or the print on a table. */
+  filmPresentation?: 'image' | 'print' | 'table';
+  /** Print frame edition (white, black, gold, ...). */
+  filmFrameEdition?: string;
+  /** Background radiation dose for roll film (mR/yr, default 80). */
+  filmDoseMRPerYear?: number;
+  /** Handling defects, 0-1 each, seeded per exposure like grain: dust specks,
+   *  hairs, transport scratches, edge light piping, 120 backing-paper fog,
+   *  pressure-plate marks. filmFrameNumber: position on the roll (frames
+   *  1-3 carry daylight-loading fog). */
+  filmDust?: number;
+  filmHair?: number;
+  filmScratches?: number;
+  filmLightPiping?: number;
+  filmBackingFog?: number;
+  filmPressureMarks?: number;
+  filmFrameNumber?: number;
   /** Index of this exposure in a time-lapse or cine sequence. Each frame of
    *  real film is a fresh piece of emulsion, so its grain is independent.
    *  Unset or 0 keeps the still frame's grain fixed. */

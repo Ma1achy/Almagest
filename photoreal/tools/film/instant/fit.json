@@ -1,0 +1,2210 @@
+{
+ "polaroid_600": {
+  "instant": {
+   "tone": [
+    1.0,
+    1.0,
+    1.0001
+   ],
+   "residual": [
+    1.0289,
+    1.0,
+    0.8924
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     2.87,
+     -1.16
+    ],
+    [
+     0.25,
+     1.94
+    ],
+    [
+     0.82,
+     1.47
+    ]
+   ],
+   "range": 1.677,
+   "target": {
+    "shadow": [
+     0.15,
+     5.96
+    ],
+    "mid": [
+     0.66,
+     1.72
+    ],
+    "high": [
+     0.94,
+     3.4
+    ],
+    "range": 1.72
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_600; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   -0.0305,
+   0.0,
+   -0.0115
+  ],
+  "saturation": 1.15
+ },
+ "polaroid_sx70_1972": {
+  "instant": {
+   "tone": [
+    1.2456,
+    1.3144,
+    1.28
+   ],
+   "residual": [
+    1.0009,
+    1.0,
+    0.8619
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     2.23,
+     -0.05
+    ],
+    [
+     -2.03,
+     4.81
+    ],
+    [
+     -0.95,
+     3.12
+    ]
+   ],
+   "range": 1.971,
+   "target": {
+    "shadow": [
+     1.55,
+     1.82
+    ],
+    "mid": [
+     -1.98,
+     4.71
+    ],
+    "high": [
+     -1.77,
+     5.65
+    ],
+    "range": 2.08
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 15 reference prints (sx70_original; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.8878 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   -0.0021,
+   0.0,
+   0.0156
+  ],
+  "saturation": 0.8878
+ },
+ "polaroid_bv_color_600": {
+  "instant": {
+   "tone": [
+    1.1081,
+    0.9936,
+    0.8781
+   ],
+   "residual": [
+    1.0647,
+    1.0,
+    0.7512
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -1.07,
+     1.17
+    ],
+    [
+     -1.75,
+     0.04
+    ],
+    [
+     0.78,
+     0.66
+    ]
+   ],
+   "range": 1.469,
+   "target": {
+    "shadow": [
+     -2.84,
+     1.99
+    ],
+    "mid": [
+     -1.24,
+     -0.35
+    ],
+    "high": [
+     0.77,
+     2.76
+    ],
+    "range": 1.45
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_600, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9924 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
+  "balance": [
+   0.0108,
+   0.0,
+   -0.1685
+  ],
+  "saturation": 0.9924
+ },
+ "polaroid_bv_color_itype": {
+  "instant": {
+   "tone": [
+    1.3305,
+    1.0795,
+    0.9043
+   ],
+   "residual": [
+    1.1095,
+    1.0,
+    0.7074
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.98,
+     -0.29
+    ],
+    [
+     -0.18,
+     0.56
+    ],
+    [
+     1.12,
+     2.05
+    ]
+   ],
+   "range": 1.539,
+   "target": {
+    "shadow": [
+     -3.92,
+     -0.26
+    ],
+    "mid": [
+     0.47,
+     0.28
+    ],
+    "high": [
+     1.54,
+     4.73
+    ],
+    "range": 1.53
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_itype, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.8376 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
+  "balance": [
+   -0.0524,
+   0.0,
+   -0.1534
+  ],
+  "saturation": 0.8376
+ },
+ "polaroid_bv_color_sx70": {
+  "instant": {
+   "tone": [
+    1.0976,
+    0.8326,
+    0.7216
+   ],
+   "residual": [
+    1.1268,
+    1.0,
+    0.8297
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.38,
+     -3.34
+    ],
+    [
+     -2.78,
+     -2.95
+    ],
+    [
+     0.48,
+     1.49
+    ]
+   ],
+   "range": 1.644,
+   "target": {
+    "shadow": [
+     -2.87,
+     -3.69
+    ],
+    "mid": [
+     -2.49,
+     -3.23
+    ],
+    "high": [
+     0.62,
+     3.96
+    ],
+    "range": 1.65
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_bv_color_sx70; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.1119 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
+  "balance": [
+   0.0186,
+   0.0,
+   -0.1346
+  ],
+  "saturation": 1.1119
+ },
+ "polaroid_spectra": {
+  "instant": {
+   "tone": [
+    0.9999,
+    0.9998,
+    1.0
+   ],
+   "residual": [
+    1.071,
+    1.0,
+    0.8902
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     3.36,
+     -1.0
+    ],
+    [
+     2.2,
+     1.67
+    ],
+    [
+     2.25,
+     2.0
+    ]
+   ],
+   "range": 1.676,
+   "target": {
+    "shadow": [
+     6.24,
+     3.93
+    ],
+    "mid": [
+     2.58,
+     1.37
+    ],
+    "high": [
+     3.14,
+     4.63
+    ],
+    "range": 1.29
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 23 reference prints (spectra; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   -0.0407,
+   0.0,
+   -0.0199
+  ],
+  "saturation": 1.15
+ },
+ "polacolor_679": {
+  "instant": {
+   "tone": [
+    1.0,
+    0.9997,
+    1.0002
+   ],
+   "residual": [
+    1.024,
+    1.0,
+    0.8978
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     7.1,
+     -7.89
+    ],
+    [
+     -0.58,
+     2.28
+    ],
+    [
+     0.46,
+     1.62
+    ]
+   ],
+   "range": 1.802,
+   "target": {
+    "shadow": [
+     0.39,
+     0.61
+    ],
+    "mid": [
+     -1.13,
+     3.24
+    ],
+    "high": [
+     1.21,
+     2.47
+    ],
+    "range": 1.63
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 24 reference prints (polaroid_679; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   0.0084,
+   0.0,
+   0.1093
+  ],
+  "saturation": 1.15
+ },
+ "polacolor_690": {
+  "instant": {
+   "tone": [
+    1.0001,
+    0.9999,
+    1.0003
+   ],
+   "residual": [
+    0.999,
+    1.0,
+    0.9178
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     6.54,
+     -10.3
+    ],
+    [
+     -0.06,
+     1.88
+    ],
+    [
+     -0.24,
+     -1.08
+    ]
+   ],
+   "range": 1.75,
+   "target": {
+    "shadow": [
+     -1.68,
+     2.04
+    ],
+    "mid": [
+     -0.96,
+     3.43
+    ],
+    "high": [
+     0.43,
+     -1.71
+    ],
+    "range": 2.0
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 25 reference prints (polaroid_690; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   0.0236,
+   0.0,
+   0.1494
+  ],
+  "saturation": 1.15
+ },
+ "polacolor_809": {
+  "instant": {
+   "tone": [
+    1.0001,
+    0.9999,
+    1.0001
+   ],
+   "residual": [
+    0.9279,
+    1.0,
+    0.9811
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     9.67,
+     -7.02
+    ],
+    [
+     -0.14,
+     -0.26
+    ],
+    [
+     -1.21,
+     2.45
+    ]
+   ],
+   "range": 1.75,
+   "target": {
+    "shadow": [
+     0.21,
+     -1.51
+    ],
+    "mid": [
+     -1.44,
+     -0.1
+    ],
+    "high": [
+     -1.74,
+     1.47
+    ],
+    "range": 1.87
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 24 reference prints (polaroid_8x10; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   0.0763,
+   0.0,
+   0.0478
+  ],
+  "saturation": 1.15
+ },
+ "polaroid_go_color": {
+  "instant": {
+   "tone": [
+    0.9028,
+    0.8456,
+    0.9248
+   ],
+   "residual": [
+    1.013,
+    1.0,
+    0.9218
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.17,
+     1.03
+    ],
+    [
+     -2.91,
+     -0.28
+    ],
+    [
+     0.44,
+     0.12
+    ]
+   ],
+   "range": 1.469,
+   "target": {
+    "shadow": [
+     -0.8,
+     2.04
+    ],
+    "mid": [
+     -2.66,
+     -0.69
+    ],
+    "high": [
+     0.21,
+     1.95
+    ],
+    "range": 1.45
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_bv_color_600; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9065 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   -0.0106,
+   0.0,
+   -0.044
+  ],
+  "saturation": 0.9065
+ },
+ "polaroid_bv_bw": {
+  "instant": {
+   "tone": [
+    1.1972,
+    1.2122,
+    1.1932
+   ],
+   "residual": [
+    1.139,
+    1.0,
+    0.8152
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.32,
+     2.26
+    ],
+    [
+     0.42,
+     3.91
+    ],
+    [
+     0.36,
+     3.07
+    ]
+   ],
+   "range": 1.798,
+   "target": {
+    "shadow": [
+     0.29,
+     2.44
+    ],
+    "mid": [
+     0.06,
+     3.82
+    ],
+    "high": [
+     1.32,
+     4.78
+    ],
+    "range": 1.86
+   }
+  },
+  "source": "Tone, residual tint fitted to 22 reference prints (polaroid_bv_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py."
+ },
+ "impossible_px70_color_ff": {
+  "instant": {
+   "tone": [
+    0.8757,
+    0.7649,
+    0.7197
+   ],
+   "residual": [
+    0.9967,
+    1.0,
+    0.8719
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.76,
+     2.32
+    ],
+    [
+     -1.29,
+     3.3
+    ],
+    [
+     -0.51,
+     3.8
+    ]
+   ],
+   "range": 1.362,
+   "target": {
+    "shadow": [
+     -3.02,
+     2.97
+    ],
+    "mid": [
+     -0.53,
+     2.88
+    ],
+    "high": [
+     -0.98,
+     6.55
+    ],
+    "range": 1.32
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 24 reference prints (impossible_early_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
+  "balance": [
+   -0.0109,
+   0.0,
+   0.1214
+  ],
+  "saturation": 1.15
+ },
+ "impossible_px680_color_protection": {
+  "instant": {
+   "tone": [
+    0.7409,
+    0.7712,
+    0.7045
+   ],
+   "residual": [
+    1.1056,
+    1.0,
+    0.8155
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     4.54,
+     1.19
+    ],
+    [
+     2.36,
+     0.92
+    ],
+    [
+     0.31,
+     2.11
+    ]
+   ],
+   "range": 1.541,
+   "target": {
+    "shadow": [
+     3.97,
+     2.31
+    ],
+    "mid": [
+     2.61,
+     0.58
+    ],
+    "high": [
+     0.26,
+     4.22
+    ],
+    "range": 1.53
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px680_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
+  "balance": [
+   0.0476,
+   0.0,
+   -0.0382
+  ],
+  "saturation": 1.15
+ },
+ "impossible_color_gen3": {
+  "instant": {
+   "tone": [
+    1.1309,
+    0.9989,
+    0.9999
+   ],
+   "residual": [
+    0.994,
+    1.0,
+    0.9559
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.3,
+     1.26
+    ],
+    [
+     -3.32,
+     2.35
+    ],
+    [
+     -0.9,
+     2.07
+    ]
+   ],
+   "range": 1.68,
+   "target": {
+    "shadow": [
+     -1.86,
+     2.25
+    ],
+    "mid": [
+     -3.03,
+     2.13
+    ],
+    "high": [
+     -1.86,
+     4.07
+    ],
+    "range": 1.7
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9315 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py.",
+  "balance": [
+   0.039,
+   0.0,
+   -0.0875
+  ],
+  "saturation": 0.9315
+ },
+ "impossible_px100_silver_shade": {
+  "instant": {
+   "tone": [
+    0.8722,
+    0.9786,
+    1.1592
+   ],
+   "residual": [
+    1.0705,
+    1.0,
+    0.8631
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.26,
+     5.42
+    ],
+    [
+     0.02,
+     5.92
+    ],
+    [
+     -0.21,
+     3.0
+    ]
+   ],
+   "range": 1.318,
+   "target": {
+    "shadow": [
+     -0.68,
+     7.69
+    ],
+    "mid": [
+     0.02,
+     4.87
+    ],
+    "high": [
+     0.24,
+     4.46
+    ],
+    "range": 1.3
+   }
+  },
+  "source": "Tone, residual tint fitted to 25 reference prints (impossible_px100_silver_shade; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py."
+ },
+ "instax_square": {
+  "instant": {
+   "tone": [
+    1.0,
+    1.0001,
+    1.0
+   ],
+   "residual": [
+    0.9899,
+    1.0,
+    1.0048
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     1.05,
+     -2.12
+    ],
+    [
+     0.97,
+     2.24
+    ],
+    [
+     -0.04,
+     0.12
+    ]
+   ],
+   "range": 1.812,
+   "target": {
+    "shadow": [
+     6.02,
+     2.83
+    ],
+    "mid": [
+     1.0,
+     2.35
+    ],
+    "high": [
+     -0.71,
+     -0.57
+    ],
+    "range": 1.94
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 25 reference prints (instax_square; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.1058 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   -0.0226,
+   0.0,
+   0.0161
+  ],
+  "saturation": 1.1058
+ },
+ "instax_mini_monochrome": {
+  "instant": {
+   "tone": [
+    1.2501,
+    1.2641,
+    1.2476
+   ],
+   "residual": [
+    0.9971,
+    1.0,
+    0.9956
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.27,
+     -0.26
+    ],
+    [
+     0.34,
+     -0.27
+    ],
+    [
+     -0.12,
+     0.12
+    ]
+   ],
+   "range": 1.992,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 2.14
+   }
+  },
+  "source": "Tone, residual tint fitted to 25 reference prints (instax_monochrome; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "fp100c": {
+  "instant": {
+   "tone": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "residual": [
+    0.9953,
+    1.0,
+    1.0046
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     1.14,
+     -0.38
+    ],
+    [
+     0.16,
+     -2.13
+    ],
+    [
+     -0.46,
+     -2.48
+    ]
+   ],
+   "range": 1.907,
+   "target": {
+    "shadow": [
+     1.27,
+     -0.81
+    ],
+    "mid": [
+     -0.05,
+     -2.37
+    ],
+    "high": [
+     -0.44,
+     -2.45
+    ],
+    "range": 1.97
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 23 reference prints (fp100c_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+  "balance": [
+   0.0175,
+   0.0,
+   -0.0164
+  ]
+ },
+ "fp3000b": {
+  "instant": {
+   "tone": [
+    1.0001,
+    1.0003,
+    1.02
+   ],
+   "residual": [
+    0.9999,
+    1.0,
+    1.0076
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.27,
+     0.76
+    ],
+    [
+     -0.23,
+     0.64
+    ],
+    [
+     0.11,
+     -0.3
+    ]
+   ],
+   "range": 1.635,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 1.98
+   }
+  },
+  "source": "Tone, residual tint fitted to 25 reference prints (fp3000b; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "fp100b": {
+  "instant": {
+   "tone": [
+    1.0001,
+    1.0003,
+    1.02
+   ],
+   "residual": [
+    0.9999,
+    1.0,
+    1.0078
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.26,
+     0.75
+    ],
+    [
+     -0.24,
+     0.68
+    ],
+    [
+     0.11,
+     -0.31
+    ]
+   ],
+   "range": 1.73,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 2.12
+   }
+  },
+  "source": "Tone, residual tint fitted to 21 reference prints (fp100b; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polacolor_669": {
+  "instant": {
+   "tone": [
+    1.0,
+    0.9999,
+    1.0
+   ],
+   "residual": [
+    0.9026,
+    1.0,
+    0.9825
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     9.83,
+     -7.67
+    ],
+    [
+     2.95,
+     -3.88
+    ],
+    [
+     -1.49,
+     1.44
+    ]
+   ],
+   "range": 1.751,
+   "target": {
+    "shadow": [
+     1.31,
+     -4.86
+    ],
+    "mid": [
+     2.85,
+     -4.38
+    ],
+    "high": [
+     -3.75,
+     0.84
+    ],
+    "range": 1.66
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_669; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide).",
+  "balance": [
+   0.0394,
+   0.0,
+   -0.0108
+  ],
+  "saturation": 1.15
+ },
+ "polaroid_665": {
+  "instant": {
+   "tone": [
+    0.9801,
+    1.0004,
+    1.0399
+   ],
+   "residual": [
+    0.9956,
+    1.0,
+    1.007
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.1,
+     1.77
+    ],
+    [
+     0.11,
+     1.48
+    ],
+    [
+     0.18,
+     -0.77
+    ]
+   ],
+   "range": 1.608,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.23,
+     0.08
+    ],
+    "range": 2.19
+   }
+  },
+  "source": "Tone, residual tint fitted to 16 reference prints (polaroid_665_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polaroid_672": {
+  "instant": {
+   "tone": [
+    0.9801,
+    1.0003,
+    1.03
+   ],
+   "residual": [
+    0.9924,
+    1.0,
+    1.0045
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.2,
+     1.25
+    ],
+    [
+     0.16,
+     0.92
+    ],
+    [
+     0.04,
+     -0.75
+    ]
+   ],
+   "range": 1.639,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.37
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 2.12
+   }
+  },
+  "source": "Tone, residual tint fitted to 23 reference prints (polaroid_672_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "time_zero": {
+  "instant": {
+   "tone": [
+    1.0,
+    0.9997,
+    1.0002
+   ],
+   "residual": [
+    0.9442,
+    1.0,
+    0.8197
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     3.02,
+     -8.6
+    ],
+    [
+     -0.71,
+     -1.57
+    ],
+    [
+     -4.23,
+     6.34
+    ]
+   ],
+   "range": 1.779,
+   "target": {
+    "shadow": [
+     0.11,
+     0.95
+    ],
+    "mid": [
+     -3.1,
+     0.62
+    ],
+    "high": [
+     -5.25,
+     6.66
+    ],
+    "range": 1.73
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 24 reference prints (time_zero; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "instax_mini": {
+  "instant": {
+   "tone": [
+    1.0,
+    1.0001,
+    1.0
+   ],
+   "residual": [
+    1.0197,
+    1.0,
+    0.9889
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.97,
+     -2.37
+    ],
+    [
+     0.41,
+     0.13
+    ],
+    [
+     0.6,
+     0.19
+    ]
+   ],
+   "range": 1.807,
+   "target": {
+    "shadow": [
+     2.32,
+     1.49
+    ],
+    "mid": [
+     1.67,
+     0.72
+    ],
+    "high": [
+     0.21,
+     -0.05
+    ],
+    "range": 1.95
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 52 reference prints (instax_mini, lomo_instant; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "instax_wide": {
+  "instant": {
+   "tone": [
+    1.0,
+    1.0001,
+    1.0
+   ],
+   "residual": [
+    1.0068,
+    1.0,
+    1.0273
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     1.39,
+     -2.97
+    ],
+    [
+     0.57,
+     -1.11
+    ],
+    [
+     0.83,
+     -1.62
+    ]
+   ],
+   "range": 1.815,
+   "target": {
+    "shadow": [
+     3.04,
+     0.8
+    ],
+    "mid": [
+     1.51,
+     -2.12
+    ],
+    "high": [
+     0.53,
+     -1.78
+    ],
+    "range": 2.04
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 29 reference prints (instax_wide; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "impossible_px600_silver_shade": {
+  "instant": {
+   "tone": [
+    1.2831,
+    1.3319,
+    1.1723
+   ],
+   "residual": [
+    1.0443,
+    1.0,
+    0.8899
+   ]
+  },
+  "source": "Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py."
+ },
+ "polaroid_52": {
+  "instant": {
+   "tone": [
+    1.2456,
+    1.2239,
+    1.2306
+   ],
+   "residual": [
+    0.9991,
+    1.0,
+    0.9909
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.49,
+     -0.02
+    ],
+    [
+     -0.65,
+     -0.02
+    ],
+    [
+     -0.02,
+     -0.12
+    ]
+   ],
+   "range": 1.992,
+   "target": {
+    "shadow": [
+     -1.66,
+     0.37
+    ],
+    "mid": [
+     -0.78,
+     0.03
+    ],
+    "high": [
+     0.04,
+     0.0
+    ],
+    "range": 2.06
+   }
+  },
+  "source": "Tone, residual tint fitted to 29 reference prints (lf_type52; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polaroid_53": {
+  "instant": {
+   "tone": [
+    1.3157,
+    1.2991,
+    1.2763
+   ],
+   "residual": [
+    0.9978,
+    1.0,
+    0.9861
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -0.06,
+     -0.64
+    ],
+    [
+     -0.17,
+     -0.85
+    ],
+    [
+     -0.13,
+     -0.03
+    ]
+   ],
+   "range": 2.057,
+   "target": {
+    "shadow": [
+     -0.39,
+     -2.59
+    ],
+    "mid": [
+     -0.63,
+     -0.37
+    ],
+    "high": [
+     0.0,
+     0.02
+    ],
+    "range": 2.15
+   }
+  },
+  "source": "Tone, residual tint fitted to 30 reference prints (lf_type53; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polaroid_54": {
+  "instant": {
+   "tone": [
+    1.1977,
+    1.1992,
+    1.1945
+   ],
+   "residual": [
+    0.9976,
+    1.0,
+    0.9898
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.09,
+     -0.2
+    ],
+    [
+     0.07,
+     -0.21
+    ],
+    [
+     -0.05,
+     -0.09
+    ]
+   ],
+   "range": 1.839,
+   "target": {
+    "shadow": [
+     -0.03,
+     -0.61
+    ],
+    "mid": [
+     -0.17,
+     -0.01
+    ],
+    "high": [
+     -0.04,
+     -0.01
+    ],
+    "range": 1.89
+   }
+  },
+  "source": "Tone, residual tint fitted to 39 reference prints (lf_type54; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polaroid_57": {
+  "instant": {
+   "tone": [
+    1.1848,
+    1.1942,
+    1.1937
+   ],
+   "residual": [
+    1.0019,
+    1.0,
+    0.9811
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.2,
+     0.11
+    ],
+    [
+     0.2,
+     0.3
+    ],
+    [
+     -0.05,
+     0.4
+    ]
+   ],
+   "range": 1.958,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     0.44
+    ],
+    "high": [
+     0.0,
+     0.73
+    ],
+    "range": 2.01
+   }
+  },
+  "source": "Tone, residual tint fitted to 39 reference prints (lf_type57; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polacolor_58": {
+  "instant": {
+   "tone": [
+    1.2221,
+    1.0679,
+    1.322
+   ],
+   "residual": [
+    1.0027,
+    1.0,
+    0.9249
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     3.0,
+     0.92
+    ],
+    [
+     0.11,
+     8.49
+    ],
+    [
+     0.74,
+     6.41
+    ]
+   ],
+   "range": 1.918,
+   "target": {
+    "shadow": [
+     0.82,
+     4.4
+    ],
+    "mid": [
+     0.35,
+     8.13
+    ],
+    "high": [
+     0.29,
+     8.0
+    ],
+    "range": 1.98
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 20 reference prints (lf_type58; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+  "balance": [
+   -0.0067,
+   0.0,
+   0.0043
+  ]
+ },
+ "polacolor_59": {
+  "instant": {
+   "tone": [
+    1.2168,
+    0.9872,
+    1.1154
+   ],
+   "residual": [
+    0.9303,
+    1.0,
+    0.9733
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     2.16,
+     -4.68
+    ],
+    [
+     -2.69,
+     -0.05
+    ],
+    [
+     -1.1,
+     2.47
+    ]
+   ],
+   "range": 1.832,
+   "target": {
+    "shadow": [
+     0.31,
+     -3.41
+    ],
+    "mid": [
+     -2.48,
+     -0.43
+    ],
+    "high": [
+     -3.3,
+     2.46
+    ],
+    "range": 1.86
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 25 reference prints (lf_type59; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+  "balance": [
+   0.0147,
+   0.0,
+   -0.0153
+  ]
+ },
+ "polaroid_72": {
+  "instant": {
+   "tone": [
+    1.3453,
+    1.3616,
+    1.343
+   ],
+   "residual": [
+    0.9988,
+    1.0,
+    0.9815
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.34,
+     -0.27
+    ],
+    [
+     0.46,
+     -0.25
+    ],
+    [
+     -0.13,
+     0.31
+    ]
+   ],
+   "range": 2.053,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     0.51
+    ],
+    "range": 2.17
+   }
+  },
+  "source": "Tone, residual tint fitted to 33 reference prints (lf_type72; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polacolor_79": {
+  "instant": {
+   "tone": [
+    1.2366,
+    1.1085,
+    1.5388
+   ],
+   "residual": [
+    0.9777,
+    1.0,
+    0.9469
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     3.67,
+     -1.32
+    ],
+    [
+     1.3,
+     3.46
+    ],
+    [
+     0.81,
+     -0.26
+    ]
+   ],
+   "range": 1.859,
+   "target": {
+    "shadow": [
+     0.96,
+     1.18
+    ],
+    "mid": [
+     1.72,
+     3.76
+    ],
+    "high": [
+     -0.29,
+     0.19
+    ],
+    "range": 1.95
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 33 reference prints (lf_type79; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+  "balance": [
+   -0.0175,
+   0.0,
+   0.0311
+  ]
+ },
+ "polaroid_664": {
+  "instant": {
+   "tone": [
+    1.3376,
+    1.3413,
+    1.2933
+   ],
+   "residual": [
+    0.9988,
+    1.0,
+    0.9872
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.56,
+     -1.33
+    ],
+    [
+     0.66,
+     -1.57
+    ],
+    [
+     -0.01,
+     -0.08
+    ]
+   ],
+   "range": 1.99,
+   "target": {
+    "shadow": [
+     0.97,
+     -2.41
+    ],
+    "mid": [
+     0.08,
+     -1.19
+    ],
+    "high": [
+     0.19,
+     -0.01
+    ],
+    "range": 2.09
+   }
+  },
+  "source": "Tone, residual tint fitted to 20 reference prints (lf_type664; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polaroid_667": {
+  "instant": {
+   "tone": [
+    1.426,
+    1.4456,
+    1.4144
+   ],
+   "residual": [
+    0.9972,
+    1.0,
+    0.9757
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.48,
+     -0.48
+    ],
+    [
+     0.55,
+     -0.43
+    ],
+    [
+     -0.24,
+     0.51
+    ]
+   ],
+   "range": 2.024,
+   "target": {
+    "shadow": [
+     -0.04,
+     -0.0
+    ],
+    "mid": [
+     -0.0,
+     -0.18
+    ],
+    "high": [
+     -0.12,
+     0.79
+    ],
+    "range": 2.17
+   }
+  },
+  "source": "Tone, residual tint fitted to 22 reference prints (lf_type667; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polaroid_803": {
+  "instant": {
+   "tone": [
+    1.2116,
+    1.2204,
+    1.2167
+   ],
+   "residual": [
+    0.9976,
+    1.0,
+    0.9902
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.22,
+     -0.11
+    ],
+    [
+     0.24,
+     -0.12
+    ],
+    [
+     -0.01,
+     -0.1
+    ]
+   ],
+   "range": 1.973,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 2.03
+   }
+  },
+  "source": "Tone, residual tint fitted to 21 reference prints (lf_type803; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polaroid_804": {
+  "instant": {
+   "tone": [
+    1.5624,
+    1.5937,
+    1.5653
+   ],
+   "residual": [
+    0.9938,
+    1.0,
+    0.9846
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.61,
+     -0.43
+    ],
+    [
+     0.74,
+     -0.51
+    ],
+    [
+     -0.2,
+     0.08
+    ]
+   ],
+   "range": 2.187,
+   "target": {
+    "shadow": [
+     0.0,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     -0.01
+    ],
+    "high": [
+     0.0,
+     -0.01
+    ],
+    "range": 2.47
+   }
+  },
+  "source": "Tone, residual tint fitted to 20 reference prints (lf_type804; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "bv_8x10_bw": {
+  "instant": {
+   "tone": [
+    1.1556,
+    1.0955,
+    1.1158
+   ],
+   "residual": [
+    1.0081,
+    1.0,
+    0.9871
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -1.69,
+     0.88
+    ],
+    [
+     -2.19,
+     1.6
+    ],
+    [
+     -0.97,
+     2.23
+    ]
+   ],
+   "range": 1.708,
+   "target": {
+    "shadow": [
+     -2.95,
+     0.22
+    ],
+    "mid": [
+     -2.01,
+     1.4
+    ],
+    "high": [
+     -0.82,
+     2.78
+    ],
+    "range": 1.69
+   }
+  },
+  "source": "Tone, residual tint fitted to 23 reference prints (lf_bv_8x10_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "impossible_8x10_bw": {
+  "instant": {
+   "tone": [
+    1.0814,
+    1.0279,
+    1.026
+   ],
+   "residual": [
+    0.9993,
+    1.0,
+    0.9837
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     -1.61,
+     0.24
+    ],
+    [
+     -2.05,
+     0.95
+    ],
+    [
+     -1.29,
+     2.33
+    ]
+   ],
+   "range": 1.63,
+   "target": {
+    "shadow": [
+     -2.15,
+     -0.0
+    ],
+    "mid": [
+     -1.97,
+     0.66
+    ],
+    "high": [
+     -1.44,
+     2.89
+    ],
+    "range": 1.64
+   }
+  },
+  "source": "Tone, residual tint fitted to 26 reference prints (lf_impossible_8x10_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "impossible_8x10_color": {
+  "instant": {
+   "tone": [
+    1.3176,
+    1.2165,
+    1.1207
+   ],
+   "residual": [
+    1.0013,
+    1.0,
+    0.88
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.96,
+     -3.25
+    ],
+    [
+     -2.62,
+     -3.25
+    ],
+    [
+     1.04,
+     0.45
+    ]
+   ],
+   "range": 1.863,
+   "target": {
+    "shadow": [
+     -3.89,
+     -3.58
+    ],
+    "mid": [
+     -1.67,
+     -4.44
+    ],
+    "high": [
+     0.0,
+     3.56
+    ],
+    "range": 1.94
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 28 reference prints (lf_impossible_8x10_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+  "balance": [
+   -0.0556,
+   0.0,
+   0.0638
+  ]
+ },
+ "polacolor_20x24": {
+  "instant": {
+   "tone": [
+    1.3977,
+    1.3058,
+    1.343
+   ],
+   "residual": [
+    0.9959,
+    1.0,
+    0.9735
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     4.47,
+     -4.27
+    ],
+    [
+     3.69,
+     0.42
+    ],
+    [
+     1.57,
+     3.17
+    ]
+   ],
+   "range": 2.1,
+   "target": {
+    "shadow": [
+     3.23,
+     -1.24
+    ],
+    "mid": [
+     3.59,
+     0.09
+    ],
+    "high": [
+     1.46,
+     3.7
+    ],
+    "range": 2.23
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 44 reference prints (lf_p20x24_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+  "balance": [
+   0.0133,
+   0.0,
+   -0.0047
+  ]
+ },
+ "polapan_20x24": {
+  "instant": {
+   "tone": [
+    1.1304,
+    1.153,
+    1.1698
+   ],
+   "residual": [
+    1.0005,
+    1.0,
+    0.9837
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     0.35,
+     0.78
+    ],
+    [
+     0.32,
+     0.96
+    ],
+    [
+     -0.05,
+     0.3
+    ]
+   ],
+   "range": 1.837,
+   "target": {
+    "shadow": [
+     1.01,
+     -0.0
+    ],
+    "mid": [
+     0.0,
+     1.27
+    ],
+    "high": [
+     0.0,
+     0.5
+    ],
+    "range": 1.87
+   }
+  },
+  "source": "Tone, residual tint fitted to 20 reference prints (lf_p20x24_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging."
+ },
+ "polacolor_40x80": {
+  "instant": {
+   "tone": [
+    1.6,
+    1.5186,
+    1.5171
+   ],
+   "residual": [
+    0.9732,
+    1.0,
+    0.9616
+   ]
+  },
+  "fitted": {
+   "casts": [
+    [
+     4.77,
+     -5.98
+    ],
+    [
+     3.19,
+     2.64
+    ],
+    [
+     0.59,
+     3.67
+    ]
+   ],
+   "range": 2.211,
+   "target": {
+    "shadow": [
+     4.08,
+     -3.1
+    ],
+    "mid": [
+     3.15,
+     2.31
+    ],
+    "high": [
+     -0.24,
+     4.15
+    ],
+    "range": 2.65
+   }
+  },
+  "source": "Tone, residual tint and log H balance fitted to 8 reference prints (lf_p40x80; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+  "balance": [
+   0.0124,
+   0.0,
+   0.018
+  ]
+ }
+}

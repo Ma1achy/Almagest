@@ -265,8 +265,14 @@ test('same sensor and pose in Orbit and Fly across the device library',async({pa
       const id=name+' '+d;
       expect.soft(max,id).toBe(0);
       expect.soft(error,id).toBe(0);
+      // W12 false-colour IR slides (Aerochrome 1443, EIR) see almost no
+      // night-sky light through the yellow filter and sit at datasheet
+      // Dmax: green 3.66 D (AS-77 p.10) / 3.68 D (TI-2323 p.7) transmits
+      // 2e-4, under one 8-bit sRGB level. The previous data's swapped
+      // 3.31 D let a single level through (2026 film audit).
+      const dmax=/\+ No\. 12/.test(name);
       for(const s of stats) {
-        expect.soft(s[0],id).toBeGreaterThan(0);
+        if (!dmax) expect.soft(s[0],id).toBeGreaterThan(0);
         expect.soft(s[1],id).toBeLessThan(3);
         expect.soft(s[2],id).toBeLessThan(.003);
         expect.soft(s[3],id).toBeLessThan(6);

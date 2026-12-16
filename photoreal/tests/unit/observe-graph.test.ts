@@ -192,3 +192,14 @@ it('fits and restores the same off-axis retinal view when switching devices in F
   bindCamera(s.camera,s.params,s.obs);
   expect(cameraEye(s.camera)).toEqual([2,3,4]);
 });
+
+it('snapshots the shared age and only declared spread multipliers for history and links',()=>{
+  const s=session();
+  const overrides={roller:1.2,gaps:0,unknown:99};
+  Object.assign(s.obs,{filmDevice:'instant',filmAgeYears:3,filmStorageC:12,filmDefects:overrides});
+  const {scene}=snapshotViewportState({version:'galaxy-jepa-s0-v4',params:s.params,camera:s.camera,obs:s.obs},null);
+  overrides.roller=2;
+  const restored=decodeStateFromHash(encodeStateToHash({...scene,params:s.params,camera:s.camera,obs:scene.obs as typeof s.obs},true));
+  expect(restored!.obs).toMatchObject({filmAgeYears:3,filmStorageC:12});
+  expect(restored!.obs.filmDefects).toEqual({roller:1.2,gaps:0});
+});

@@ -19,13 +19,16 @@ it('requires a complete, ordered transmission or reflection chain', () => {
   expect(() => compileDevice(doc)).toThrow();
 });
 
-it('reaches nominal speed and the ISO 6 contrast point', () => {
+it('reaches nominal speed and the box-speed development contrast', () => {
   for (const id of ['cinestill','trix'] as const) {
     const {stock, mono} = filmDevice(id);
     const x = Math.log10((mono ? .8 : Math.SQRT2)/stock.params.iso);
     const net = (x: number) => sample(stock.hd,x) - sample(stock.hd,-5);
     expect(net(x)).toBeCloseTo(mono ? .1 : .15, 3);
-    if (mono) expect(net(x+1.3)-net(x)).toBeCloseTo(.8, 3);
+    // Kodak's box-speed development (F-4017 p.7, T-MAX Developer 6 min,
+    // CI 0.56) gives 0.67 D over the ISO 6 1.3 log H interval, not the
+    // 0.80 of ISO 6 development: the curve is the datasheet's (2026 audit).
+    if (mono) expect(net(x+1.3)-net(x)).toBeCloseTo(.67, 2);
   }
 });
 
@@ -39,8 +42,8 @@ it('matches F-4017 time compensation to within a sixth of a stop', () => {
 
 it('integrates one reference lux second on each layer', () => {
   const grid = Array.from({length:501}, (_,i) => (250+i)/1000);
-  for (const id of ['portra','ektar','cinestill','trix','instant'] as const) {
-    const {stock} = filmDevice(id);
+  for (const id of ['portra','ektar','cinestill','trix','instant','pro_400h'] as const) {
+    const {stock} = filmDevice(id as FilmId);
     const a = 14387769/stock.params.kelvin;
     for (let c=0;c<3;c++) {
       const {weights} = layerBasis(stock,c,grid,0);
@@ -51,6 +54,15 @@ it('integrates one reference lux second on each layer', () => {
   }
 });
 
+
+it('gives Fuji 4th-layer stocks a negative red lobe near 510 nm only', () => {
+  const grid = Array.from({length:501}, (_,i) => (250+i)/1000);
+  const red = (id: string) => layerBasis(filmDevice(id as FilmId).stock,0,grid,0).weights;
+  const lobe = red('pro_400h');
+  expect(Math.min(...lobe.slice(250,265))).toBeLessThan(0);
+  expect(lobe.slice(310).every(w=>w>=0)).toBe(true);
+  expect(red('fujicolor_c200').every(w=>w>=0)).toBe(true);
+});
 
 it('compiles film responses independently of the selected telescope filters', () => {
   const obs = {...makeDefaultObs(),presentMode:1 as const,filmDevice:'portra' as const};
@@ -76,12 +88,12 @@ it('uses a fixed SX-70 aperture and refuses impossible AE-1 settings', () => {
   expect(() => filmParameters({...frame,id:'portra'},1000,1000)).toThrow();
 });
 
-it('finishes transfer at room temperature, with opposite cold and warm casts', () => {
-  const cold = transfer(13,15), warm = transfer(28,15);
-  expect(cold[0]!).toBeGreaterThan(cold[2]!);
-  expect(warm[0]!).toBeLessThan(warm[2]!);
-  expect(transfer(21,15)[0]).toBeGreaterThan(.99);
-  expect(transfer(21,0)[3]).toBe(1);
+it('finishes transfer at room temperature; heat cuts the slowest dye short', () => {
+  expect(transfer(21,undefined).slice(0,3).every(f => Math.abs(f-1)<1e-9)).toBe(true);
+  const hot = transfer(35,undefined), cold = transfer(10,undefined);
+  expect(hot[0]!).toBeLessThan(hot[2]!);
+  expect(cold[0]!).toBeGreaterThan(hot[0]!);
+  expect(transfer(21,0)[3]).toBeGreaterThan(.3);
 });
 
 it('keeps the FD field fixed through a dolly and in fly mode', () => {
@@ -96,7 +108,8 @@ it('keeps the FD field fixed through a dolly and in fly mode', () => {
 
 it('compiles finite exposures and spectral tables for every exposed stock', () => {
   for (const id of Object.values(stockOptions) as FilmId[]) {
-    const data = filmParameters({id,cdPerUnit:1,skyCd:.0002,seconds:1200,fNumber:2,
+    // Instant bodies have slow fixed or narrow apertures.
+    const data = filmParameters({id,cdPerUnit:1,skyCd:.0002,seconds:1200,fNumber:Math.max(2,filmDevice(id).lens.fRange![0]!),
       automatic:false,tracking:true,crop:1,frame:0},900,600);
     expect(data.every(Number.isFinite),id).toBe(true);
     expect(data[17],id).toBeGreaterThan(0);
@@ -156,9 +169,9 @@ it('keeps integral silver achromatic and separates clearing from colour transfer
   expect(bw.mono && bw.reflection).toBe(true);
   expect(sample(bw.stock.hd,-2)).toBeGreaterThan(sample(bw.stock.hd,-1));
   expect(filmDevice('time_zero').stock.params.iso).toBe(150);
-  expect(transfer(21,0,'time_zero')[3]).toBe(1);
-  expect(transfer(21,1,'time_zero')[0]).toBeGreaterThan(.8);
-  expect(transfer(21,5,'time_zero')[0]).toBeGreaterThan(.99);
+  expect(transfer(21,0,'time_zero')[3]).toBeGreaterThan(.3);
+  expect(transfer(21,1,'time_zero')[0]).toBeGreaterThan(.6);
+  expect(transfer(21,5,'time_zero')[0]).toBeGreaterThan(.93);
 });
 
 it('uses conditioned plate passbands once and preserves redscale crossover', () => {

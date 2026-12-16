@@ -1,7 +1,10 @@
 import type { Lease } from '../gpu/context';
 import { grainTexture } from './device';
 import source from '../../shaders/photometric/film.wgsl?raw';
+import leakSource from '../../shaders/photometric/leak.wgsl?raw';
+import instantSource from '../../shaders/photometric/instant.wgsl?raw';
 import { filmParameters, type FilmFrame } from './parameters';
+import { instantParameters, instantRows } from './instant';
 
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
@@ -12,7 +15,11 @@ const bindings = {
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1,3],
+  // In-place stages in their own modules: leak.wgsl and instant.wgsl.
+  leak_ambient: [0,2,7], leak: [0,2,3,6,7], spread: [0,2,6], print: [0,1,2,6], sheet: [0,1,2,6],
 };
+const modules: Partial<Record<keyof typeof bindings,'leak'|'instant'>> = {
+  leak_ambient:'leak', leak:'leak', spread:'instant', print:'instant', sheet:'instant'};
 type Kernel = Exclude<keyof typeof bindings,'scan'>;
 
 export class FilmPass {
@@ -24,6 +31,8 @@ export class FilmPass {
   readonly scratch: GPUBuffer;
   private grain: GPUBuffer;
   private rows: GPUBuffer;
+  private instant: GPUBuffer;
+  private ambient: GPUBuffer;
   readonly stride: number;
 
   constructor(private device: GPUDevice, readonly width: number, readonly height: number,
@@ -40,10 +49,17 @@ export class FilmPass {
     this.density = allocate();
     this.scratch = allocate();
     this.rows = allocate();
+    this.instant = allocate(4*4*instantRows);
+    this.ambient = allocate(16);
     const module = device.createShaderModule({code:source,label:'Film camera'});
-    for (const entryPoint of Object.keys(bindings)) {
+    const extra = {
+      leak: device.createShaderModule({code:leakSource,label:'Film light leaks'}),
+      instant: device.createShaderModule({code:instantSource,label:'Instant print'}),
+    };
+    for (const entryPoint of Object.keys(bindings) as (keyof typeof bindings)[]) {
+      const owner = modules[entryPoint];
       if (entryPoint !== 'scan') this.pipelines.set(entryPoint as Kernel,
-        device.createComputePipeline({layout:'auto',compute:{module,entryPoint}}));
+        device.createComputePipeline({layout:'auto',compute:{module:owner ? extra[owner] : module,entryPoint}}));
     }
     this.display = device.createRenderPipeline({
       layout:'auto', vertex:{module,entryPoint:'fullscreen'},
@@ -80,7 +96,8 @@ export class FilmPass {
   }
 
   destroy() {
-    for (const buffer of [this.parameters,this.meter,this.density,this.scratch,this.rows,this.grain]) buffer.destroy();
+    for (const buffer of [this.parameters,this.meter,this.density,this.scratch,this.rows,this.grain,
+      this.instant,this.ambient]) buffer.destroy();
   }
 
   encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame) {
@@ -92,11 +109,13 @@ export class FilmPass {
     this.lastStock=frame.automatic ? frame.id : undefined;
     this.lastMeterTime=now;
     this.device.queue.writeBuffer(this.parameters,0,params);
+    const print = instantParameters(frame);
+    this.device.queue.writeBuffer(this.instant,0,print);
     const a = this.density, b = this.scratch;
     enc.copyTextureToBuffer({texture:scene},{buffer:a,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
-      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain];
+      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient];
       return this.device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:bindings[name].map(binding => ({binding,resource:{buffer:resources[binding]!}}))});
     };
@@ -105,7 +124,7 @@ export class FilmPass {
       const pipe = this.pipelines.get(name)!;
       pass.setPipeline(pipe);
       pass.setBindGroup(0,group(name,pipe,input,output));
-      if (name === 'meter') pass.dispatchWorkgroups(1);
+      if (name === 'meter' || name === 'leak_ambient') pass.dispatchWorkgroups(1);
       else if (name === 'prefix_rows' || name === 'prefix_flux') pass.dispatchWorkgroups(Math.ceil(this.height/64));
       else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
     };
@@ -121,19 +140,27 @@ export class FilmPass {
     run('scatter_x',b,this.rows);
     run('scatter_y',this.rows,a);
     run('prefix_rows',a,this.rows);
+    // Stray light joins the exposure before development. Sealed bodies
+    // skip both dispatches, leaving the exposure untouched.
+    if (print[0]) {
+      run('leak_ambient',b,b);
+      run('leak',b,b);
+    }
     run('negative',b,a);
+    if (print[7]) run('spread',a,a);
     if (params[40]) {
       run('dye_x',a,b);
       run('dye_y',b,a);
       run('white_x',a,b);
       run('white_y',b,a);
-    }
+      if (print[2]) run('print',a,b);
+    } else if (print[23*4]) run('sheet',a,b);
     pass.end();
     const draw = enc.beginRenderPass({colorAttachments:[{
       view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
     }]});
     draw.setPipeline(this.display);
-    draw.setBindGroup(0,group('scan',this.display,a));
+    draw.setBindGroup(0,group('scan',this.display,(params[40] && print[2]) || print[23*4] ? b : a));
     draw.draw(3);
     draw.end();
   }
