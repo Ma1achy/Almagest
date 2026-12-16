@@ -2,7 +2,7 @@
 // Each octave samples one narrow band of log density. RGB encode the same
 // band at three contrasts so interpolation stays in *density* space:
 // all mips, intermediate gains and partially resolved bands have mean one.
-// Alpha carries an independent realisation for the finest structure.
+// Alpha carries a softened inverse field for the filamentary contribution.
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { f32ToF16Bits } from '../../types';
@@ -55,23 +55,6 @@ export function fft3(re: Float64Array, im: Float64Array, n: number, inverse: boo
   }
 }
 
-const freq = (i: number, n: number) => (i < n / 2 ? i : i - n);
-
-/** Random complex spectrum with 3D power k^-slope on kmin <= |k| <= kmax (cycles per tile). */
-function spectrum(n: number, slope: number, salt: number, kmin: number, kmax = n / 2) {
-  const re = new Float64Array(n ** 3), im = new Float64Array(n ** 3);
-  for (let i = 0; i < n ** 3; i++) {
-    const k = Math.hypot(freq(i % n, n), freq((i / n | 0) % n, n), freq(i / (n * n) | 0, n));
-    if (k < kmin || k > kmax) continue;
-    const amp = k ** (-slope / 2);
-    const u = Math.max(randF32(SEED + salt, STREAM_PHOTO_DUST, i, 0), 1e-12), v = randF32(SEED + salt, STREAM_PHOTO_DUST, i, 1);
-    const r = amp * Math.sqrt(-2 * Math.log(u));
-    re[i] = r * Math.cos(2 * Math.PI * v);
-    im[i] = r * Math.sin(2 * Math.PI * v);
-  }
-  return { re, im };
-}
-
 function standardise(f: Float64Array) {
   let m = 0, v = 0;
   for (const x of f) m += x;
@@ -82,15 +65,62 @@ function standardise(f: Float64Array) {
   return f;
 }
 
-// A band spans a little over an octave so independently rotated copies
-// overlap. No DC or wavelengths longer than the tile period.
-export function dustTileLogFields(n = DUST_TILE) {
-  function band(salt: number) {
-    const { re, im } = spectrum(n, 2.8, salt, 1, 2.5);
-    fft3(re, im, n, true);
-    return standardise(re);
+// Four outer wavelengths per texture axis. Eight cells put the peak
+// of gradient noise (~0.8 cycles/cell) near the old band's geometric
+// centre, with 512 independent gradients instead of a few plane waves.
+// Wrap only the gradient addresses. The quintic fade is C2 at the seam.
+export const TILE_SPAN = 4;
+function gradientBand(n: number, cells: number, salt: number) {
+  const gradients = Array.from({ length: cells ** 3 }, (_, i) => {
+    const z = 2 * draw(i, salt) - 1, a = 2 * Math.PI * draw(i, salt + 1);
+    const r = Math.sqrt(1 - z * z);
+    return [r * Math.cos(a), r * Math.sin(a), z] as const;
+  });
+  const fade = (t: number) => t ** 3 * (10 + t * (6 * t - 15));
+  const axis = Array.from({length: n}, (_, i) => {
+    const x = (i + .5) * cells / n, j = Math.floor(x), t = x - j;
+    return [{ j, d: t, w: 1 - fade(t) }, { j: (j + 1) % cells, d: t - 1, w: fade(t) }];
+  });
+  const field = new Float64Array(n ** 3);
+  let i = 0;
+  for (const az of axis) for (const ay of axis) for (const ax of axis) {
+    let f = 0;
+    for (const z of az) for (const y of ay) for (const x of ax) {
+      const g = gradients[x.j + cells * (y.j + cells * z.j)]!;
+      f += x.w * y.w * z.w * (g[0] * x.d + g[1] * y.d + g[2] * z.d);
+    }
+    field[i++] = f;
   }
-  return { base: band(3), detail: band(6) };
+  return standardise(field);
+}
+
+// GAMER inverse sum, evaluated in log space. Fix the power at the
+// noise-fit solar calibration point (the bake is shared). Solve the
+// softening length in standard deviations so the powered channel has
+// the prescribed log width, before normalising its arithmetic mean.
+// P(k) ~ k^-2.8 gives k^-1.4 amplitude for individual modes.
+export function dustTileLogFields(n = DUST_TILE) {
+  const base = gradientBand(n, 8, 4);
+  const detail = gradientBand(n, 11, 6);
+  const alpha = columnTargets(8.2 / 12.5)!.alpha;
+  const gain = (11 / 8) ** -1.4;
+  for (let i = 0; i < base.length; i++) detail[i] = (base[i]! + gain * detail[i]!) ** 2;
+  let low = 0, high = 16;
+  // Stratify over the flattened cube with an odd stride.
+  for (let step = 0; step < 18; step++) {
+    const floor2 = (low + high) * .5;
+    let sum = 0, squares = 0, count = 0;
+    for (let i = 0; i < detail.length; i += 17) {
+      const f = -.5 * alpha * Math.log(floor2 + detail[i]!);
+      sum += f;
+      squares += f * f;
+      count++;
+    }
+    if (squares / count - (sum / count) ** 2 > CHANNEL_SIGMA[3] ** 2) low = floor2;
+    else high = floor2;
+  }
+  for (let i = 0; i < detail.length; i++) detail[i] = -.5 * Math.log(high + detail[i]!);
+  return { base, detail: standardise(detail) };
 }
 
 export function bakeDustTile(n = DUST_TILE) {
@@ -136,6 +166,20 @@ export interface DustFieldParams {
   /** Relative field alignment, blending in the alternate fine structure above unity. */
   regime: number;
   phase: [number, number, number];
+}
+
+// noise-fit relations.csv. Projected targets, calibrated only on
+// 0.30..0.85 R25 at the survey beam. Never substitute a projected width
+// for the volume Mach variance. H uses disc-averaged stellar Msun/pc².
+export function columnTargets(rOverR25: number) {
+  if (!(rOverR25 >= .30 && rOverR25 <= .85)) return undefined;
+  return { sigmaLn: .421143156 + 1.031537804 * rOverR25,
+    alpha: 1.443884997 + 1.902744385 * rOverR25 };
+}
+
+export function inverseWeight(stars: number, r25Kpc: number) {
+  const h = Math.log10(stars / (Math.PI * (1000 * r25Kpc) ** 2 * 100));
+  return h >= -1.040841 && h <= .108085 ? Math.max(0, .059197666 + .059866056 * h) : undefined;
 }
 
 export const DUST_FIELD_FLOATS = 12;
@@ -210,11 +254,12 @@ export function dustField(p: DustFieldParams, tile: TileSampler, world: readonly
   const { q, stretch } = dustFrame(p, world, shear);
   if (footprint * stretch >= 0.5 * p.topPeriod || p.strength === 0) return 1;
   // Break near-repeats of individual rotated lattices with a smooth
-  // displacement in the disc, shared across scales to keep folds coherent.
+  // displacement in octave units. A fixed physical offset would repeat
+  // the same compressive strain in every band (dust-moire ablation).
   const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod;
   const u = 0.5 * x, v = 0.5 * y;
-  const dx = x + 0.33 * (Math.sin(1.73 * v + 0.51 * u) + Math.sin(2.31 * v - 1.13 * u) + Math.sin(1.06 * v + 1.67 * u));
-  const dy = y + 0.33 * (Math.sin(1.87 * u - 0.43 * v) + Math.sin(2.17 * u + 1.37 * v) + Math.sin(0.79 * u - 1.89 * v));
+  const dx = 0.33 * (Math.sin(1.73 * v + 0.51 * u) + Math.sin(2.31 * v - 1.13 * u) + Math.sin(1.06 * v + 1.67 * u));
+  const dy = 0.33 * (Math.sin(1.87 * u - 0.43 * v) + Math.sin(2.17 * u + 1.37 * v) + Math.sin(0.79 * u - 1.89 * v));
   const dz = 0.33 * (Math.sin(1.32 * u + 1.47 * v) + Math.sin(1.57 * u - 1.11 * v) + Math.sin(0.53 * u + 2.07 * v));
   let density = 1, frequency = 1;
   for (let k = 0; k < DUST_OCTAVES.length; k++) {
@@ -222,11 +267,11 @@ export function dustField(p: DustFieldParams, tile: TileSampler, world: readonly
     const width = footprint * Math.max(stretch, p.vertical * oc.vertical) * frequency / p.topPeriod;
     if (width >= 0.5) break;
     const R = OCTAVE_ROTATIONS[k]!, o = OCTAVE_OFFSETS[k]!;
-    const z = dz + q[2] * oc.vertical / p.topPeriod;
-    const coord = (r: number) => (R[3 * r]! * dx + R[3 * r + 1]! * dy + R[3 * r + 2]! * z) * frequency + o[r]! + p.phase[r]!;
+    const z = dz / frequency + q[2] * oc.vertical / p.topPeriod;
+    const coord = (r: number) => (R[3 * r]! * (x + dx / frequency) + R[3 * r + 1]! * (y + dy / frequency) + R[3 * r + 2]! * z) * (frequency / TILE_SPAN) + o[r]! + p.phase[r]!;
     // Fade the last mip to the mean at Nyquist (two samples per period).
-    const lod = Math.log2(width * DUST_TILE);
-    const t = tile([coord(0), coord(1), coord(2)], Math.max(0, lod, 2 * lod - 4));
+    const lod = Math.log2(width * DUST_TILE / TILE_SPAN);
+    const t = tile([coord(0), coord(1), coord(2)], Math.max(0, lod, 3 * lod - 6));
     const sigma = oc.sigma * p.strength;
     const mix = Math.min(2, Math.max(0, (sigma - 0.36) * 5));
     const fine = t[2] + Math.min(1, Math.max(0, p.regime - 1)) * (t[3] - t[2]);

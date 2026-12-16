@@ -163,8 +163,8 @@ fn dv_sample(lambda: f32) -> vec2<f32> {
 // cloud's size (fine octaves over the field filtered to the cloud), so the
 // cloud keeps its measured mean column and gains the field's texture.
 struct DvCloudHits {
-  t: array<f32, 24>,
-  tau: array<f32, 24>,
+  t: array<f32, DV_CLOUDS>,
+  tau: array<f32, DV_CLOUDS>,
   n: u32,
 }
 
@@ -371,7 +371,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (nearby) {
           blend = 1.0 - smoothstep(radius, 2.0 * radius, distance(ps.xy, clip.cav[0].xy));
           let z = abs(ps.z - clip.solar[2].x) * clip.solar[1];
-          diffuse = dot(clip.solar[0], exp(vec4f(-0.5 * z.xyz * z.xyz, -z.w)));
+          let e = exp(-1.813799364 * z.xyz);
+          let profile = 4.0 * e / ((1.0 + e) * (1.0 + e));
+          diffuse = dot(clip.solar[0], vec4f(profile, exp(-z.w)));
         }
         let occupied = diffuse > 0.0 || s.x > 0.0 || any(s.yzw > vec3<f32>(0.0));
         let lattice = select(1.6, 1.0, occupied) * base_w / d_len;

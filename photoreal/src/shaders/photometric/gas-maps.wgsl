@@ -189,6 +189,7 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
     z += sin(dot(xy, vec2f(data[i], data[i+1u])) + data[i+2u]);
   }
   z = q.warp.x * sin(phi - q.warp.y) + q.corr.x * z;
+  if (q.corr.y > 0.) { z = data[u32(q.corr.y) - 1u + id.y]; }
   let hi = w.x * q.column.x;
   textureStore(gas, id.xy, vec4f(q.column.y*w.y, hi*w.z, hi*(1.-w.z)*q.emission.z, q.column.z*w.y));
   textureStore(aux, id.xy, vec4f(z, q.emission.xy*w.y, q.column.w*w.y));

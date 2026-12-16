@@ -10,7 +10,7 @@
 //     their measured distance, sky size and Planck A_V (physics/data/
 //     local-ism.json): the march's analytic screens, now part of the density.
 //
-// Each cloud is a 3D Gaussian ellipsoid. Its dust mass is taken out of the
+// Each cloud is a 3D Gaussian ellipsoid or an Edenhofer mixture. Its dust mass is taken out of the
 // clumped map around it (gas-maps.ts), so the clumped mean is unchanged and
 // the clouds are structure, not extra dust. dust-density.wgsl reads four
 // vec4 rows per cloud:
@@ -19,8 +19,7 @@
 //   [4 k + 1] unit major axis, w its sigma (scene units); largest sigma
 //   [4 k + 2] unit second axis, w sigma
 //   [4 k + 3] unit third axis, w sigma
-import localIsm from '../data/local-ism.json';
-import { MILKY_WAY, galacticDirection } from '../../milky-way';
+import { localParents } from '../../subsystems/local-ism';
 import { cloudCatalogue, random } from '../gas/clouds';
 import { radialPair, type AnalyticDiscGas } from '../gas/gas-field';
 import { KAPPA_D } from '../gas/metallicity';
@@ -43,30 +42,11 @@ export interface NamedCloud {
   name: string;
 }
 
-const FWHM = 1 / (2 * Math.sqrt(2 * Math.log(2)));
-
-/** The nearby complexes, for a scene whose Sun sits in the Local Bubble. */
 function localComplexes(gas: AnalyticDiscGas, k: number): NamedCloud[] {
-  const sun = [MILKY_WAY.r0Kpc / k, 0, MILKY_WAY.zSunKpc / k];
-  return localIsm.clouds.map((c) => {
-    const f = galacticDirection(c.l, c.b);
-    // Sky basis at (l, b): north toward the Galactic pole, east toward +l.
-    const east = [Math.sin(c.l * Math.PI / 180), Math.cos(c.l * Math.PI / 180), 0];
-    const north = [east[1]! * f[2] - east[2]! * f[1], east[2]! * f[0] - east[0]! * f[2], east[0]! * f[1] - east[1]! * f[0]];
-    const pa = c.paDeg * Math.PI / 180;
-    const major = north.map((n, i) => Math.cos(pa) * n + Math.sin(pa) * east[i]!);
-    const minor = north.map((n, i) => -Math.sin(pa) * n + Math.cos(pa) * east[i]!);
-    const d = c.dPc / 1000 / k;
-    const width = (deg: number) => d * Math.tan(deg * Math.PI / 180) * FWHM;
-    // Depth along the sight line equals the minor width (local-ism.json).
-    const sMaj = width(c.majDeg), sMin = width(c.minDeg);
-    // Peak column tau0 = M / (2 pi sigma_major sigma_minor) through the centre.
-    const mass = c.av / 1.086 * 2 * Math.PI * sMaj * sMin;
-    const centre: [number, number, number] = [sun[0]! + d * f[0], sun[1]! + d * f[1], sun[2]! + d * f[2]];
-    const r = Math.hypot(centre[0], centre[1]) * k;
+  return localParents(k).map(c => {
+    const r = Math.hypot(c.centre[0], c.centre[1]) * k;
     const dg = radialPair(gas.tables, r).dg;
-    return { centre, mass, axes: [major, minor, [...f]], sigma: [sMaj, sMin, sMin],
-      gasMsun: dg ? mass * k * k * 1e6 / (KAPPA_D * dg) : 0, rKpc: r, name: c.name };
+    return { ...c, gasMsun: dg ? c.mass * k * k * 1e6 / (KAPPA_D * dg) : 0, rKpc: r };
   });
 }
 

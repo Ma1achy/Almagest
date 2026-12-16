@@ -11,7 +11,7 @@
 const DV_N: u32 = 128u;
 const DV_NZ: u32 = 64u;
 const DV_LEVELS: u32 = 6u;
-const DV_CLOUDS: u32 = 24u;
+const DV_CLOUDS: u32 = 68u;
 // Fixed point of the atomic extinction accumulator (tau_V per scene unit).
 const DV_EMIT_COUNTS: f32 = 4194304.0;
 // Stored emission = emissivity * 2048 / (brightest single-packet voxel
@@ -43,7 +43,7 @@ struct DustClip {
   cav: array<vec4<f32>, 2>,
   // Named clouds (cfg.w of them, subsystems/local-ism.ts), four rows each:
   // centre and tau_V0 / s_min, then the axes over their sigmas.
-  clouds: array<vec4<f32>, 96>,
+  clouds: array<vec4<f32>, 272>,
   solar: array<vec4f, 3>, // midplane densities, inverse heights, (z0, enabled, mixing sigma, _)
 }
 

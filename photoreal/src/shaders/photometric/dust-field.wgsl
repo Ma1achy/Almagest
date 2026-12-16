@@ -26,6 +26,7 @@ struct DustFieldParams {
   phase: vec4f,   // xyz tile phase (seed), w unused
 }
 
+const DUST_TILE_SPAN: f32 = 4.0;
 const DUST_TILE_N: f32 = 64.0;
 
 // Generated from field.ts OCTAVE_ROTATIONS (rows transposed to WGSL
@@ -105,10 +106,10 @@ fn dust_field(world: vec3f, footprint: f32) -> f32 {
     let band = DUST_BAND[k];
     let width = fp * max(frame.w, scale.w * band.x) * frequency;
     if (width >= 0.5) { break; }
-    let pos = vec3f(q.xy, q.z * band.x) + warp;
-    let uvw = (DUST_ROT[k] * pos) * frequency + dust_octave_offset(f32(k)) + u_dust_field.phase.xyz;
-    let lod = log2(width * DUST_TILE_N);
-    let t = dust_tile(uvw, max(max(0.0, lod), 2.0 * lod - 4.0));
+    let pos = vec3f(q.xy, q.z * band.x) + warp / frequency;
+    let uvw = (DUST_ROT[k] * pos) * (frequency / DUST_TILE_SPAN) + dust_octave_offset(f32(k)) + u_dust_field.phase.xyz;
+    let lod = log2(width * DUST_TILE_N / DUST_TILE_SPAN);
+    let t = dust_tile(uvw, max(max(0.0, lod), 3.0 * lod - 6.0));
     let sigma = band.z * u_dust_field.shape.x;
     let w = clamp((sigma - 0.36) * 5.0, 0.0, 2.0);
     let fine = mix(t.z, t.w, clamp(u_dust_field.shape.z - 1.0, 0.0, 1.0));

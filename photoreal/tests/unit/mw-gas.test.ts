@@ -51,7 +51,7 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
     let rho = 0;
     for (let i = 0; i < 4; i++) {
       const d = Math.abs(z - layer[8]!) * layer[i + 4]!;
-      rho += layer[i]! * Math.exp(i === 3 ? -d : -.5 * d * d);
+      rho += layer[i]! * (i === 3 ? Math.exp(-d) : 1 / Math.cosh(Math.PI * d / Math.sqrt(12)) ** 2);
     }
     expect(rho / dustSmooth(m, [8.2 / k, 0, z])).toBeCloseTo(1, 5);
   }

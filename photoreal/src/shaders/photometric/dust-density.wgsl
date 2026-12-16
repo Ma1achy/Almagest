@@ -129,16 +129,20 @@ fn dust_phases(p: vec3f) -> DustPhases {
   let edge = clamp((1.0 - u) * u_gas.geom.z, 0.0, 1.0);
   let m = gas_bilinear_map(u, v);
   let g = exp(-0.5 * (dz / h) * (dz / h)) / (2.506628275 * h);
+  // sech² dust layers, same unit integral and rms as the emitting gas.
+  let rate = vec3f(1.813799364) / h;
+  let e = exp(-abs(dz) * rate);
+  let layer = rate * e / ((1.0 + e) * (1.0 + e));
   let he = u_gas.misc.x;
   let hd = u_gas.misc.z;
   let b = gas_bubble(p) * edge;
   var res: DustPhases;
-  res.rho = vec4f(m.xyz * g, m.w * exp(-abs(dz) / he) / (2.0 * he)) * b;
+  res.rho = vec4f(m.xyz * layer, m.w * exp(-abs(dz) / he) / (2.0 * he)) * b;
   res.variance = gas_row(u, 1);
   res.hii = aux.y * (1.0 - u_gas.misc.w) * g.x * edge;
   res.dig = aux.y * u_gas.misc.w * edge * exp(-abs(dz) / hd) / (2.0 * hd);
   res.young = aux.z * g.x * edge;
-  res.clumped = aux.w * g.x * b;
+  res.clumped = aux.w * layer.x * b;
   return res;
 }
 
@@ -178,10 +182,10 @@ fn dust_field_band_g(world: vec3f, gain: f32, fine: f32, coarse: f32) -> f32 {
     let width = dust_octave_width(frame.w, k, fine, frequency);
     if (width < 0.5 && !(dust_octave_width(frame.w, k, coarse, frequency) < 0.5)) {
       let sigma = band.z * gain;
-      let pos = vec3f(q.xy, q.z * band.x) + warp;
-      let uvw = (DUST_ROT[k] * pos) * frequency + dust_octave_offset(f32(k)) + u_dust_field.phase.xyz;
-      let lod = log2(width * DUST_TILE_N);
-      let t = dust_tile(uvw, max(max(0.0, lod), 2.0 * lod - 4.0));
+      let pos = vec3f(q.xy, q.z * band.x) + warp / frequency;
+      let uvw = (DUST_ROT[k] * pos) * (frequency / DUST_TILE_SPAN) + dust_octave_offset(f32(k)) + u_dust_field.phase.xyz;
+      let lod = log2(width * DUST_TILE_N / DUST_TILE_SPAN);
+      let t = dust_tile(uvw, max(max(0.0, lod), 3.0 * lod - 6.0));
       let w = clamp((sigma - 0.36) * 5.0, 0.0, 2.0);
       let fine2 = mix(t.z, t.w, clamp(u_dust_field.shape.z - 1.0, 0.0, 1.0));
       let d = mix(mix(t.x, t.y, min(w, 1.0)), fine2, max(w - 1.0, 0.0));

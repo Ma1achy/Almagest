@@ -6,6 +6,7 @@ import { TIERS } from '../generated/config';
 import defaults from '../procedural_defaults.json';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
+import localPlane from '../physics/data/local-plane.json';
 import { params as gasPriors } from '../physics/data/params';
 import type { ProceduralGalaxyParams, QualityTierId } from '../types';
 
@@ -710,9 +711,32 @@ export function evalCorrugationZ(ctx: GalaxyStructureContext, x: number, y: numb
   return smoothstep01(.7, 3, Math.hypot(xk, yk)) * c.amplitudePc * sum / (1000 * kpc);
 }
 
+export const LOCAL_DISC_KPC = 1.1;
+
 /** Mid-plane of the gas layer and of the stars it forms: the warp plus the corrugation. */
 export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
-  return evalDiscWarpZ(ctx, r, phi) + evalCorrugationZ(ctx, r * Math.cos(phi), r * Math.sin(phi));
+  const x = r * Math.cos(phi), y = r * Math.sin(phi);
+  const background = evalDiscWarpZ(ctx, r, phi) + evalCorrugationZ(ctx, x, y);
+  const strength = ctx.params.localBubble ?? 0;
+  if (!(strength > 0)) return background;
+  const k = ctx.units.kpcPerUnit;
+  const dx = x * k - gasPriors.sunR, dy = y * k;
+  const d = Math.hypot(dx, dy);
+  if (d >= LOCAL_DISC_KPC) return background;
+  // Edenhofer 2024, tools/milky-way/complexes.py --plane. Dust-weighted
+  // height in pc on a 1.1 kpc disc, polynomial in Cartesian coordinates.
+  // Blend over one cavity radius at the survey boundary. The evacuated
+  // interior has no measured disc, so retain its existing polar model.
+  const wall = gasPriors.bubbleRadius / 1000;
+  const w = Math.min(1, strength) * smoothstep01(0, wall, d)
+    * smoothstep01(0, wall, LOCAL_DISC_KPC - d);
+  let z = 0, index = localPlane.length;
+  for (let i = 9; i >= 0; i--) {
+    let term = 0;
+    for (let j = 9 - i; j >= 0; j--) term = term * (dy / LOCAL_DISC_KPC) + localPlane[--index]!;
+    z = z * (dx / LOCAL_DISC_KPC) + term;
+  }
+  return background + w * (z / (1000 * k) - background);
 }
 
 export function evalDiscWarpZ(ctx: GalaxyStructureContext, r: number, phi: number): number {

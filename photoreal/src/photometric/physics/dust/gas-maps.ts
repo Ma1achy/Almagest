@@ -8,7 +8,8 @@ import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
 import { KAPPA_D } from '../gas/metallicity';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
-import { namedClouds, type NamedCloud } from './named-clouds';
+import { cloudComponents, type Complex } from '../../subsystems/local-ism';
+import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
 import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
@@ -123,12 +124,13 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   // Where a row had less clumped dust than its clouds, shrink them all.
   if (wanted > removed) for (const c of clouds) c.mass *= removed / wanted;
   const params = new Float32Array(4 * GAS_PARAM_VEC4);
-  params[4 * (GAS_PARAM_VEC4 - 1)] = clouds.length;
+  const components = clouds.flatMap(cloudComponents);
+  params[4 * (GAS_PARAM_VEC4 - 1)] = components.length;
   params.set([rMinKpc / k, lnSpan, nR, nPhi], 0);
   const bubble = localBubble(ctx, k);
   if (bubble) params.set([...bubble.centre, bubble.radius, bubble.north, bubble.south, bubble.shell, 1], 4);
   params.set([t.epHeight / k, p.drivingB, DIG_HEIGHT_KPC / k, DIG_FRACTION], 12);
-  // Radial rows at the map's log radii: Gaussian rms heights (scene units)
+  // Radial rows at the map's log radii: rms heights (scene units)
   // and per-phase log-density variance.
   for (let row = 0; row < GAS_TABLE; row++) {
     const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
@@ -140,7 +142,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     params.set([logVariance(mach(dispersionH2(u25, g), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
       logVariance(mach(dispersionHI(u25), SOUND.HIwarm)), logVariance(1)], o + 4);
   }
-  return { rows, params, clouds: packClouds(clouds), rMin: rMinKpc / k, lnSpan };
+  return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan };
 }
 
 /**
@@ -199,7 +201,7 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
 }
 
 /** Pack clouds as CLOUD_ROWS vec4s each. */
-export function packClouds(clouds: NamedCloud[]): Float32Array {
+export function packClouds<T extends Complex>(clouds: T[]): Float32Array {
   const data = new Float32Array(4 * CLOUD_ROWS * Math.max(1, clouds.length));
   for (const [i, c] of clouds.entries()) {
     const o = 4 * CLOUD_ROWS * i;

@@ -9,14 +9,14 @@
 //                  the young-star weight, with the same smooth + residual split
 //
 // map_p is the face-on tau_V of phase p (gas-maps.ts); vertical_p a unit
-// Gaussian of the phase's rms height (lifted dust: exponential). F is the
+// sech² profile of the phase's rms height (lifted dust: exponential). F is the
 // unit-mean multi-octave field of field.ts, each octave's log contrast
 // scaled so the field's total log variance is the local mass-weighted
 // ln(1 + b^2 M^2) of the phases present: cold, molecular arm gas is
 // clumpy, warm interarm gas smooth. Octaves the footprint does not resolve
 // are left out of F and returned as s2 for the march's clumping closure.
 // E[F] = 1, so the residual is unbiased about rho_smooth.
-import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, dustFrame, type DustFieldParams,
+import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, TILE_SPAN, dustFrame, type DustFieldParams,
   type ShearFn, type TileSampler } from './field';
 import { solarRows, CLOUD_ROWS, GAS_PARAM_VEC4, GAS_TABLE, type GasMaps } from './gas-maps';
 
@@ -53,7 +53,7 @@ export function solarLayer(gas: Parameters<typeof solarRows>[0]) {
   const v = -h[3]! / (2 * Math.PI);
   h[3] = maps.params[12]!;
   const rho = h.map((s, i) => bilinear(maps, maps.map, localU, v, i) /
-    (s * (i === 3 ? 2 : Math.sqrt(2 * Math.PI))));
+    (s * (i === 3 ? 2 : 4 * Math.sqrt(3) / Math.PI)));
   return Float32Array.of(...rho, ...h.map(s => 1 / s), bilinear(maps, maps.aux, localU, v, 0), 1, 0, 0);
 }
 
@@ -69,19 +69,24 @@ export function dustPhases(m: GasMaps, world: readonly [number, number, number])
   const dz = z - bilinear(m, m.aux, u, v, 0);
   // Nothing beyond the outermost row.
   const edge = Math.min(1, Math.max(0, (1 - u) * m.params[2]!));
-  const gauss = (c: number) => {
+  const layer = (c: number) => {
     const s = Math.max(h[c]!, 1e-9);
-    return Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s);
+    // Normalised logistic derivative, rms s. Evaluate with a negative
+    // exponent even far outside the layer.
+    const rate = Math.PI / (Math.sqrt(3) * s);
+    const e = Math.exp(-Math.abs(dz) * rate);
+    return rate * e / (1 + e) ** 2;
   };
   const he = q[12]!;
   const b = bubble(m, x, y, z) * edge;
-  const rho = [0, 1, 2].map(c => bilinear(m, m.map, u, v, c) * gauss(c) * b);
+  const rho = [0, 1, 2].map(c => bilinear(m, m.map, u, v, c) * layer(c) * b);
   rho.push(bilinear(m, m.map, u, v, 3) * Math.exp(-Math.abs(dz) / he) / (2 * he) * b);
   const hd = q[14]!, dig = q[15]!;
-  const thin = gauss(0) * edge, ha = bilinear(m, m.aux, u, v, 1);
+  const s = Math.max(h[0]!, 1e-9);
+  const thin = Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s) * edge, ha = bilinear(m, m.aux, u, v, 1);
   return {
     rho, variance,
-    clumped: bilinear(m, m.aux, u, v, 3) * gauss(0) * b,
+    clumped: bilinear(m, m.aux, u, v, 3) * layer(0) * b,
     hii: ha * (1 - dig) * thin,
     dig: ha * dig * edge * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
     young: bilinear(m, m.aux, u, v, 2) * thin,
@@ -189,8 +194,8 @@ export function dustFieldBand(p: DustFieldParams, tile: TileSampler, world: read
   const { q, stretch } = dustFrame(p, world, shear);
   const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod;
   const u = 0.5 * x, w = 0.5 * y;
-  const dx = x + 0.33 * (Math.sin(1.73 * w + 0.51 * u) + Math.sin(2.31 * w - 1.13 * u) + Math.sin(1.06 * w + 1.67 * u));
-  const dy = y + 0.33 * (Math.sin(1.87 * u - 0.43 * w) + Math.sin(2.17 * u + 1.37 * w) + Math.sin(0.79 * u - 1.89 * w));
+  const dx = 0.33 * (Math.sin(1.73 * w + 0.51 * u) + Math.sin(2.31 * w - 1.13 * u) + Math.sin(1.06 * w + 1.67 * u));
+  const dy = 0.33 * (Math.sin(1.87 * u - 0.43 * w) + Math.sin(2.17 * u + 1.37 * w) + Math.sin(0.79 * u - 1.89 * w));
   const dzw = 0.33 * (Math.sin(1.32 * u + 1.47 * w) + Math.sin(1.57 * u - 1.11 * w) + Math.sin(0.53 * u + 2.07 * w));
   let density = 1, frequency = 1;
   for (let k = 0; k < DUST_OCTAVES.length; k++) {
@@ -199,10 +204,10 @@ export function dustFieldBand(p: DustFieldParams, tile: TileSampler, world: read
     if (width < .5 && !(octaveWidth(p, stretch, k, coarse, frequency) < .5)) {
       const sigma = oc.sigma * gain;
       const R = OCTAVE_ROTATIONS[k]!, o = OCTAVE_OFFSETS[k]!;
-      const zz = dzw + q[2] * oc.vertical / p.topPeriod;
-      const coord = (r: number) => (R[3 * r]! * dx + R[3 * r + 1]! * dy + R[3 * r + 2]! * zz) * frequency + o[r]! + p.phase[r]!;
-      const lod = Math.log2(width * DUST_TILE);
-      const t = tile([coord(0), coord(1), coord(2)], Math.max(0, lod, 2 * lod - 4));
+      const zz = dzw / frequency + q[2] * oc.vertical / p.topPeriod;
+      const coord = (r: number) => (R[3 * r]! * (x + dx / frequency) + R[3 * r + 1]! * (y + dy / frequency) + R[3 * r + 2]! * zz) * (frequency / TILE_SPAN) + o[r]! + p.phase[r]!;
+      const lod = Math.log2(width * DUST_TILE / TILE_SPAN);
+      const t = tile([coord(0), coord(1), coord(2)], Math.max(0, lod, 3 * lod - 6));
       const mix = Math.min(2, Math.max(0, (sigma - 0.36) * 5));
       const fine2 = t[2] + Math.min(1, Math.max(0, p.regime - 1)) * (t[3] - t[2]);
       const d = mix < 1 ? t[0] + mix * (t[1] - t[0]) : t[1] + (mix - 1) * (fine2 - t[1]);

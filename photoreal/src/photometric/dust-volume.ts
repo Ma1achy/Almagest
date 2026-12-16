@@ -6,7 +6,7 @@
  * at its own depth. See the dust-volume-*.wgsl shaders.
  */
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
-import { DUST_TILE, defaultDustFieldParams, dustFieldUniform } from './physics/dust/field';
+import { DUST_TILE, inverseWeight, defaultDustFieldParams, dustFieldUniform } from './physics/dust/field';
 import { MYR_PER_KPC_PER_KMS } from './physics/units';
 import type { AnalyticDiscGas } from './physics/gas/gas-field';
 import { params as gasPriors } from './physics/data/params';
@@ -17,7 +17,7 @@ export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
 /** Named clouds the march integrates analytically (DV_CLOUDS in dust-volume-common.wgsl). */
-export const DV_CLOUDS = 24;
+export const DV_CLOUDS = 68;
 // z voxel / xy voxel per level (DV_ZR in dust-volume-common.wgsl).
 const DV_ZR = [0.25, 0.25, 0.25, 0.25, 0.125, 0.0625] as const;
 /**
@@ -425,11 +425,21 @@ export class DustVolume {
     // External discs mix over a cloud lifetime. Inside the measured
     // solar cavity the phase mixture is reconstructed separately.
     const external = gas && !gas.tables.profiles.ring;
-    fp.vertical = .6;
+    // Planck/Edenhofer high-pass gradients at |b| = 3..30 deg have
+    // mean gx²/gy² = .846. The centre of the resolved log band at
+    // 1 kpc (roughly 4 pc sampling) has vertical factor 2.25.
+    // Coordinate compression enters the gradient energy quadratically.
+    fp.vertical = 1 / (2.25 * Math.sqrt(.846));
     // Calibrate the unresolved log-density contrast jointly with
     // sheet-normal mixing, which smooths the packet-scale gradients.
     if (external) fp.strength *= 1.4;
-    fp.shear = .65;
+    // The eddy backtrace supplies the angle and local strain. Apply
+    // the fitted strain response once, leaving solid-body flow unsheared.
+    fp.shear = .646736577;
+    if (gas) {
+      const g = gas.tables.profiles;
+      fp.regime += inverseWeight(g.masses.stars, g.r25) ?? 0;
+    }
     fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
     fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
     if (!this.tileReady) fp.strength = 0;
