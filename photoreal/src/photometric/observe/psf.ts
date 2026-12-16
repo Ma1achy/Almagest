@@ -262,13 +262,17 @@ export function bandKernel(
   // Fly cameras change the detector sampling every frame. The angular
   // pupil is independent of that sampling. Keep at most 8 × 4 MiB per
   // telescope and always integrate onto the exact requested pixel grid.
-  const key = JSON.stringify([wavelengthUm, narrow, camera.apertureDiameterM,
+  // Only exact registered centres select a response. F129 and F146 are
+  // close enough that a nearest-band tolerance would confuse custom light.
+  const quantiles = narrow ? undefined : REGISTERED_BANDS.find(b =>
+    b.instrument === camera.instrument && b.effectiveWavelengthUm === wavelengthUm)?.psfWavelengthsUm;
+  const key = JSON.stringify([wavelengthUm, narrow, quantiles, camera.apertureDiameterM,
     camera.apertureShape, camera.centralObstructionRatio, camera.spiderVanes,
     camera.mirrorPadCount, camera.wavefrontRmsNm, camera.filterFracBandwidth]);
   let fine = pupils?.get(key);
   if (!fine) {
     fine = computePolychromaticBandPsf(
-      { ...camera, seeingFwhmArcsec: 0 }, wavelengthUm, 1024, step, narrow ? 1 : 17, [], 2,
+      { ...camera, seeingFwhmArcsec: 0 }, wavelengthUm, 1024, step, narrow ? 1 : 17, [], 2, quantiles,
     );
     if (pupils) {
       if (pupils.size >= 8) pupils.delete(pupils.keys().next().value!);

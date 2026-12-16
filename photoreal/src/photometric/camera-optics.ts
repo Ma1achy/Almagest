@@ -722,6 +722,7 @@ export function computePolychromaticBandPsf(
   numSubLambdas = 7,
   bandMix: readonly PsfBandSample[] = [],
   pupilSamples = 1,
+  photonQuantiles?: readonly number[],
 ): Float32Array {
   const base = computeMonochromaticFourierPsf(
     cam,
@@ -742,7 +743,12 @@ export function computePolychromaticBandPsf(
   const scales: number[] = [];
   const bands = bandMix.length > 0 ? bandMix : [{ wavelengthUm: bandCenterWavelengthUm, weight: 1 }];
   const totalBandWeight = bands.reduce((sum, band) => sum + band.weight, 0);
-  for (const band of bands) {
+  if (photonQuantiles?.length) {
+    for (const lambda of photonQuantiles) {
+      scales.push(bandCenterWavelengthUm / lambda);
+      weights.push(1 / photonQuantiles.length);
+    }
+  } else for (const band of bands) {
     const first = weights.length;
     const samples = Math.max(3, Math.round((numSubLambdas * band.weight) / totalBandWeight));
     let sampleWeight = 0.0;

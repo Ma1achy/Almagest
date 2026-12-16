@@ -23088,28 +23088,36 @@
      "status": "verified"
     },
     "central_obstruction_ratio": {
-     "value": null,
-     "unit": "",
-     "source_url": "https://stpsf.readthedocs.io/en/latest/roman.html",
-     "locator": "",
-     "status": "unverified",
-     "note": "not stated on fetched pages; STPSF ships GSFC pupil images varying by detector/filter/field point (use those)"
+     "value": 0.31,
+     "unit": "R",
+     "source_url": "https://ntrs.nasa.gov/citations/20250007064",
+     "locator": "slide 10",
+     "status": "estimate",
+     "note": "Median dark radius in the WFI boresight pupil, approximate circular fit."
     },
     "pupil_geometry": {
-     "value": null,
+     "value": "Six single-sided arms, width ~0.032 D. (angle deg, offset/R) = (19.3,-.203), (43.7,.166), (136.2,-.160), (160.7,.205), (257.5,-.182), (282.8,.172).",
      "unit": "",
-     "source_url": "https://stpsf.readthedocs.io/en/latest/roman.html",
-     "locator": "'Pupil variation and pupil masks in the WFI model'",
-     "status": "unverified",
-     "note": "STPSF pupil masks per SCA/filter; number/offset of struts not read numerically this session (memory: 6 struts -> spikes; unverified)"
+     "source_url": "https://ntrs.nasa.gov/citations/20250007064",
+     "locator": "slide 10, Pupil Imaging",
+     "status": "estimate",
+     "note": "Digitized at 4400 px page width, origin (2999,1158), R=528 px, +y up. Fit dark-run midpoints at distances 210–459 px along each arm, thresholds 32 and 60/255. Width ~0.030–0.034 D. Test pupil only. Per-filter, SCA and field masks require https://stpsf.readthedocs.io/en/stable/roman.html"
+    },
+    "wavefront_error_nm_rms": {
+     "value": 40.33,
+     "unit": "nm",
+     "source_url": "https://ntrs.nasa.gov/citations/20250007064",
+     "locator": "slide 13",
+     "status": "estimate",
+     "note": "Mean as-built minus design residual over 450 fields (36.03–47.26). Proxy for scalar OTA error, excludes instrument and design terms."
     },
     "diffraction_spike_pattern": {
-     "value": "'splintery diffraction spikes' in first images (count not stated)",
-     "unit": "",
-     "source_url": "https://www.nasa.gov/news-release/nasa-releases-first-images-from-nancy-grace-roman-space-telescope/",
-     "locator": "Carina caption (science.nasa.gov first-images page)",
-     "status": "unverified",
-     "note": "count of spikes not given on official pages read"
+     "value": 12,
+     "unit": "rays",
+     "source_url": "https://arxiv.org/abs/2209.06829",
+     "locator": "Troxel et al. §4.1",
+     "status": "verified",
+     "note": "Six supports, two rays per axis."
     },
     "focal_length_m": {
      "value": null,

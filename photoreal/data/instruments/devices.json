@@ -195,41 +195,47 @@
       "optics": {
         "apertureShape": "circular",
         "focalLengthM": 18.6,
-        "centralObstructionRatio": 0.303,
+        "centralObstructionRatio": 0.31,
         "spiderVanes": [
           {
-            "angleDeg": -3.8,
-            "widthFrac": 0.0118,
-            "offsetFrac": 0.13
+            "angleDeg": 19.3,
+            "widthFrac": 0.032,
+            "offsetFrac": -0.203,
+            "halfChord": true
           },
           {
-            "angleDeg": 3.8,
-            "widthFrac": 0.0118,
-            "offsetFrac": -0.13
+            "angleDeg": 43.7,
+            "widthFrac": 0.032,
+            "offsetFrac": 0.166,
+            "halfChord": true
           },
           {
-            "angleDeg": 56.2,
-            "widthFrac": 0.0118,
-            "offsetFrac": 0.13
+            "angleDeg": 136.2,
+            "widthFrac": 0.032,
+            "offsetFrac": -0.16,
+            "halfChord": true
           },
           {
-            "angleDeg": 63.8,
-            "widthFrac": 0.0118,
-            "offsetFrac": -0.13
+            "angleDeg": 160.7,
+            "widthFrac": 0.032,
+            "offsetFrac": 0.205,
+            "halfChord": true
           },
           {
-            "angleDeg": 116.2,
-            "widthFrac": 0.0118,
-            "offsetFrac": 0.13
+            "angleDeg": 257.5,
+            "widthFrac": 0.032,
+            "offsetFrac": -0.182,
+            "halfChord": true
           },
           {
-            "angleDeg": 123.8,
-            "widthFrac": 0.0118,
-            "offsetFrac": -0.13
+            "angleDeg": 282.8,
+            "widthFrac": 0.032,
+            "offsetFrac": 0.172,
+            "halfChord": true
           }
         ],
         "mirrorPadCount": 0,
-        "wavefrontRmsNm": 34,
+        "wavefrontRmsNm": 40.33,
         "seeingFwhmArcsec": 0,
         "aureoleEnergyFrac": 0.038,
         "aureoleCorePx": 5.4,
