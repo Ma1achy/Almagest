@@ -230,7 +230,7 @@ export function assembleScene(
     count: total,
     // The scene's parameters (so consumers see the merger) over the first spec's structure, with
     // every galaxy's anchors placed in world space.
-    structureCtx: { ...first.structureCtx, params, anchors },
+    structureCtx: { ...first.structureCtx, params, anchors, placedPopulations: true },
     resolvedStarLum1e6LsunR: resolved,
     absorbedBol1e6Lsun: absorbed,
     emittedIr1e6Lsun: emittedIr,

@@ -53,6 +53,7 @@ struct DustClip {
   bulge: vec4f,
   disc: vec4f,
   shape: vec4f,
+  spheroid: vec4f, // b_n, inner slope, luminosity normalization, placed system flag
   arms: array<ArmRow, 256>,
 }
 

@@ -149,6 +149,8 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
 }
 
 export interface GalaxyStructureContext {
+  /** Population sites already transported by independent progenitor maps. */
+  placedPopulations?: boolean;
   // The LOD worker has its own URL. Carry the scene's dust choice with it.
   readonly useDustColumn: boolean;
   gas: AnalyticDiscGas | null;

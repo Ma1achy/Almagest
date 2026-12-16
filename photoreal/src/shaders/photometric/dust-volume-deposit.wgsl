@@ -175,12 +175,13 @@ struct Packet {
   chan: u32,
 }
 
-// The packet if it deposits into this dispatch's level: its own level or
-// any coarser one. Every dispatch routes the same way.
 // The catalogue retains the mass/age quadrature, heating samples and
 // resolved member anchors. Only its integrated spectra enter host fields.
 // IDs above the host ranges belong to satellites and tidal structures.
 fn population(sp: RadiativeSplat3D) -> u32 {
+  // A transformed system has no single axis or origin. Deposit its
+  // transported sites on the same 3D grid in their world coordinates.
+  if (clip.spheroid.w > 0.) { return 6u; }
   let c = meta_component(sp.meta_word);
   let a = meta_archetype(sp.meta_word);
   if (a == ARCHETYPE_STAR_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
@@ -215,6 +216,7 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
   }
 }
 
+// Deposit on the packet’s own level and coarser levels.
 fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   if (idx >= obs.counts_pad.x || clip.cfg.y < 0.5) { return false; }
   let w_lod = lod_weights[idx];

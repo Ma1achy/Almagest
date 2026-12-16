@@ -9,6 +9,7 @@ import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core
 import { inverseWeight, defaultDustFieldParams, dustFieldUniform, DUST_FIELD_FLOATS } from './physics/dust/field';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
+import { ciottiSersicBn } from './subsystems/diffuse-stellar';
 import { MYR_PER_KPC_PER_KMS } from './physics/units';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 import { params as gasPriors } from './physics/data/params';
@@ -99,9 +100,9 @@ export class DustVolume {
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
-  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS + 12 + 16 + 256 * 12);
+  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS + 12 + 20 + 256 * 12);
   private armContext?: GalaxyStructureContext;
-  private readonly pattern = new Float32Array(16 + 256 * 12);
+  private readonly pattern = new Float32Array(20 + 256 * 12);
   private spectraPipe?: GPUComputePipeline;
   enabled = false;
   // Deposit cache: the levels are rebuilt only when an input changes (the
@@ -538,15 +539,27 @@ export class DustVolume {
     // before wrapping, including through the smooth bar-to-arm join.
     if (ctx && this.armContext !== ctx) {
       this.armContext = ctx;
+      this.markInputsChanged();
       const p = ctx.params;
       const n = Math.min(8, Math.max(0, p.arms));
       this.pattern.set([Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * (p.barWidth ?? .066),
-        p.bulgeSize, p.bulgeFlat, p.sersicN, p.bpPseudobulge ?? 0,
+        p.bulgeSize * (1 + .45*ctx.wEllip), p.bulgeFlat, Math.min(8, Math.max(.7, p.sersicN)), p.bpPseudobulge ?? 0,
         n, p.scaffoldOnly ? 0 : p.armStrength, p.armWidth, p.thick,
         ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180]);
+      // Prugniel-Simien deprojection. Integrate the radial law in
+      // dimensionless units once per model, including the central cusp.
+      const index = this.pattern[6]!;
+      const bn = ciottiSersicBn(index);
+      const slope = 1 - .6097/index + .05463/(index*index);
+      let integral = 0;
+      for (let i = 0; i < 512; i++) {
+        const logR = (i+.5)/24 - 13;
+        integral += Math.exp(logR*(3-slope) - bn*Math.exp(logR/index));
+      }
+      this.pattern.set([bn, slope, 24 / (4 * Math.PI * integral), Number(!!ctx.placedPopulations)], 16);
       for (let i = 0; i < 256; i++) {
         const r = i / 64;
-        const j = 16 + 12 * i;
+        const j = 20 + 12 * i;
         for (let a = 0; a < 8; a++) this.pattern[j + a] = spiralArmAngleAtR(ctx, a, r);
         this.pattern[j + 8] = evalSpiralKinematics(ctx, Math.max(.01, r)).dustPhaseRad;
       }
@@ -570,7 +583,7 @@ export class DustVolume {
   ): { deposited: boolean; marched: boolean } {
     // Only packet slots deposit; the starfield's count past them moves with the camera.
     const slots = Math.min(activeSlots, this.packetSlots);
-    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32)}|${this.depKeyIn}`;
+    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 36 + 16 * DV_CLOUDS + 12))}|${this.depKeyIn}`;
     const marchKey = `${depKey}|${this.marchKeyIn}|${this.fieldKey}|${this.halfW}x${this.halfH}`;
     const deposit = !cacheable || depKey !== this.lastDeposit;
     const march = deposit || marchKey !== this.lastMarch;
