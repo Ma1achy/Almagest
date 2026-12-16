@@ -34,6 +34,10 @@ const DV_MIN_SCALE: f32 = 1e-6;
 const DV_ZR = array<f32, 6>(0.25, 0.25, 0.25, 0.25, 0.125, 0.0625);
 fn dv_zr(l: u32) -> f32 { return DV_ZR[min(l, 5u)]; }
 
+struct ArmRow {
+  phase: array<vec4f, 2>,
+  shock: vec4f,
+}
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
   cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w = named clouds
@@ -45,6 +49,11 @@ struct DustClip {
   // centre and tau_V0 / s_min, then the axes over their sigmas.
   clouds: array<vec4<f32>, 272>,
   solar: array<vec4f, 3>, // midplane densities, inverse heights, (z0, enabled, mixing sigma, _)
+  bar: vec4f,
+  bulge: vec4f,
+  disc: vec4f,
+  shape: vec4f,
+  arms: array<ArmRow, 256>,
 }
 
 // Density multiplier of the cavity around the Sun: the interior floor
@@ -98,12 +107,13 @@ fn dv_brick_index(l: u32, b: vec3<i32>) -> u32 {
 // instead of capping it at the gas scale height. This keeps the halo,
 // peanut and thick disc above and below the absorbing slab.
 fn dv_aspect(l: u32, stars: bool) -> f32 {
-  return select(dv_zr(l), select(0.25, 0.5, l == DV_LEVELS - 1u), stars);
+  return select(dv_zr(l), 0.5, stars);
 }
 fn dv_grid(l: u32, stars: bool) -> vec4f {
   let b = clip.lv[l];
-  let dz = (dv_zr(l) - dv_aspect(l, stars)) * b.w * (0.5 * f32(DV_NZ));
-  return b + vec4f(0, 0, dz, 0);
+  // Fixed concentric grids keep the steep central profile resolved
+  // from every direction, independent of the gas clipmap pivot.
+  return select(b, vec4f(-vec3f(64,64,16)*b.w, b.w), stars);
 }
 fn dv_cell(l: u32, stars: bool) -> vec3f {
   return clip.lv[l].w * vec3f(1, 1, dv_aspect(l, stars));

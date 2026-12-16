@@ -30,7 +30,7 @@
 @group(0) @binding(9) var t_ext3d: texture_3d<f32>;
 @group(0) @binding(10) var s_ext3d: sampler;
 // Per level: largest single-packet emissivity (f32 bits; positive floats order as u32).
-@group(0) @binding(11) var<storage, read_write> peak: array<atomic<u32>, 8>;
+@group(0) @binding(11) var<storage, read_write> peak: array<atomic<u32>, 32>;
 
 fn shadow_tau(p: vec3<f32>, light: vec3<f32>, r_soft2: f32, skip: f32) -> f32 {
   let to_l = light - p;
@@ -177,6 +177,44 @@ struct Packet {
 
 // The packet if it deposits into this dispatch's level: its own level or
 // any coarser one. Every dispatch routes the same way.
+// The catalogue retains the mass/age quadrature, heating samples and
+// resolved member anchors. Only its integrated spectra enter host fields.
+// IDs above the host ranges belong to satellites and tidal structures.
+fn population(sp: RadiativeSplat3D) -> u32 {
+  let c = meta_component(sp.meta_word);
+  let a = meta_archetype(sp.meta_word);
+  if (a == ARCHETYPE_STAR_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
+  if (a != ARCHETYPE_DIFFUSE_STELLAR || sp.seed_id >= 500000u) { return 6u; }
+  if (c == COMPONENT_BULGE) { return 0u; }
+  if (c == COMPONENT_HALO) { return 1u; }
+  if (c == COMPONENT_BAR) { return 2u; }
+  if (c == COMPONENT_DISC) { return select(3u, 4u, sp.seed_id % 5u == 0u); }
+  return 6u;
+}
+
+var<workgroup> sums: array<vec3f, 256>;
+@compute @workgroup_size(256)
+fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
+  var total = vec3f(0);
+  for (var i = lane; i < obs.counts_pad.x; i += 256u) {
+    if (lod_weights[i] <= 1e-6) { continue; }
+    let sp = base_splats[i];
+    let filter_id = i32(obs.k_ext_flags.w);
+    if (filter_id >= 0 && i32(meta_provenance(sp.meta_word)) != filter_id) { continue; }
+    if (population(sp) == group.x) { total += dust_emit[2u*i].xyz; }
+  }
+  sums[lane] = total;
+  for (var stride = 128u; stride > 0u; stride >>= 1u) {
+    workgroupBarrier();
+    if (lane < stride) { sums[lane] += sums[lane + stride]; }
+  }
+  if (lane == 0u) {
+    let flux = sums[0];
+    for (var j = 0u; j < 3u; j++) { atomicStore(&peak[8u+3u*group.x+j], bitcast<u32>(flux[j])); }
+    atomicMax(&peak[7], bitcast<u32>(max(flux.x, max(flux.y, flux.z))));
+  }
+}
+
 fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   if (idx >= obs.counts_pad.x || clip.cfg.y < 0.5) { return false; }
   let w_lod = lod_weights[idx];
@@ -185,8 +223,8 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   let pop_u = sp.meta_word;
   let arch = meta_archetype(pop_u);
   if (arch == ARCHETYPE_POINT_STAR || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
-  let stars = arch == ARCHETYPE_DIFFUSE_STELLAR || arch == ARCHETYPE_STAR_CLUSTER;
-  if (stars != (level.z != 0u)) { return false; }
+  let stars = arch == ARCHETYPE_DIFFUSE_STELLAR || arch == ARCHETYPE_STAR_CLUSTER || arch == ARCHETYPE_AGN_OUTFLOW;
+  if (stars != (level.z != 0u) || (stars && population(sp) < 6u)) { return false; }
   let prov_filter = i32(obs.k_ext_flags.w);
   if (prov_filter >= 0 && i32(meta_provenance(pop_u)) != prov_filter) { return false; }
   let res = residuals[idx];

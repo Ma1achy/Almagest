@@ -595,7 +595,7 @@ export function generateBaseStars(
   const writer = new SplatBufferWriter(nStars);
   const seed = p.seed >>> 0;
 
-  // The spheroid is already fully accounted for in its MGE. Resolved
+  // The spheroid is already fully accounted for in the volume. Resolved
   // light comes from the remaining disc or extended halo population.
   const time = p.stellarTimeMyr ?? 0;
   const mixing = Math.max(0, Math.min(1, p.stellarMixing ?? 0));

@@ -1,4 +1,5 @@
 // #import ./dust-volume-common.wgsl
+// #import ./stellar-field.wgsl
 
 // Resolve one clipmap level (coarsest first). G = this level's own packets
 // plus the coarser levels' G pulled down: every packet too large for a
@@ -15,7 +16,7 @@
 @group(0) @binding(4) var s_coarse: sampler;
 @group(0) @binding(5) var out_level: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(6) var<storage, read_write> occupancy: array<u32>;
-@group(0) @binding(7) var<storage, read> peak: array<u32, 8>;
+@group(0) @binding(7) var<storage, read> peak: array<u32, 32>;
 @group(0) @binding(8) var out_g: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(9) var t_coarse_b: texture_3d<f32>;
 @group(0) @binding(10) var out_level_b: texture_storage_3d<rgba16float, write>;
@@ -42,14 +43,14 @@ fn main(@builtin(global_invocation_id) gid_h: vec3<u32>) {
   let n = u32(clip.cfg.x);
   let vox_vol = b.w * b.w * b.w * dv_aspect(l, stars);
   let e_unit = bitcast<f32>(peak[l]) / DV_EMIT_COUNTS / vox_vol * clip.cfg.z;
-  var e_max = 0.0;
+  var e_max = select(0., 12. * bitcast<f32>(peak[7]), stars);
   for (var k = l; k < n; k++) {
     let w = clip.lv[k].w;
     e_max = max(e_max, bitcast<f32>(peak[k]) / (w * w * w * dv_aspect(k, stars)));
   }
   let store = DV_EMIT_STORE / max(e_max, 1e-30);
   // The coarser level's own storage scale (its maximum excludes this level).
-  var e_max_c = 0.0;
+  var e_max_c = select(0., 12. * bitcast<f32>(peak[7]), stars);
   for (var k = l + 1u; k < n; k++) {
     let w = clip.lv[k].w;
     e_max_c = max(e_max_c, bitcast<f32>(peak[k]) / (w * w * w * dv_aspect(k, stars)));
@@ -73,6 +74,8 @@ fn main(@builtin(global_invocation_id) gid_h: vec3<u32>) {
   // Pack isotropic starlight above the scattering moments. The march
   // already uses all sixteen sampled texture slots on baseline WebGPU.
   if (stars) {
+    let point = b.xyz + (vec3f(gid) + 0.5) * dv_cell(l, true);
+    v += vec4f(0, stellar_density(point, b.w) * store);
     let dst = vec3i(gid) + vec3i(0, 0, i32(DV_NZ));
     textureStore(out_level_b, dst, min(v + fine, vec4f(60000)));
     return;
@@ -80,6 +83,8 @@ fn main(@builtin(global_invocation_id) gid_h: vec3<u32>) {
   textureStore(out_g_b, vec3<i32>(gid), clamp(m, vec4<f32>(-60000.0), vec4<f32>(60000.0)));
   v += fine;
   m += m_fine;
+  let world = b.xyz + (vec3f(gid) + 0.5) * dv_cell(l, false);
+  if (v.x > 0.) { v.x *= arms(world.xy, true).x; }
   textureStore(out_level, vec3<i32>(gid), min(v, vec4<f32>(60000.0)));
   textureStore(out_level_b, vec3<i32>(gid), clamp(m, vec4<f32>(-60000.0), vec4<f32>(60000.0)));
   if (v.x > 0.0 || any(v.yzw > vec3<f32>(0.0))) {

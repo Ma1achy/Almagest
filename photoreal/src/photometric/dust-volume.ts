@@ -10,7 +10,7 @@ import { inverseWeight, defaultDustFieldParams, dustFieldUniform, DUST_FIELD_FLO
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { MYR_PER_KPC_PER_KMS } from './physics/units';
-import type { AnalyticDiscGas } from './physics/gas/gas-field';
+import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 import { params as gasPriors } from './physics/data/params';
 import { columnSigma, fieldStretch } from './physics/gas/turbulence';
 import { localCavity, localClouds } from './subsystems/local-ism';
@@ -99,7 +99,10 @@ export class DustVolume {
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
-  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS + 12);
+  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS + 12 + 16 + 256 * 12);
+  private armContext?: GalaxyStructureContext;
+  private readonly pattern = new Float32Array(16 + 256 * 12);
+  private spectraPipe?: GPUComputePipeline;
   enabled = false;
   // Deposit cache: the levels are rebuilt only when an input changes (the
   // clipmap placement, the volumetric and observation uniforms the deposit
@@ -216,8 +219,8 @@ export class DustVolume {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
-    this.starPeak = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.peak = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.starPeak = device.createBuffer({ size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.peak = device.createBuffer({ size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.clipBuf = device.createBuffer({ size: this.clipF32.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
@@ -243,6 +246,7 @@ export class DustVolume {
     const depositModule = device.createShaderModule({ code: shaders.deposit });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.depositLayout] });
     this.depositPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'main' } });
+    this.spectraPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'spectra' } });
     this.measurePipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'measure' } });
     this.clearPipe = device.createComputePipeline({ layout, compute: { module: depositModule, entryPoint: 'clear_accum' } });
     this.resolvePipe = pipe(shaders.resolve);
@@ -408,7 +412,8 @@ export class DustVolume {
    * from frame to frame while the camera moves within a voxel pair.
    */
   writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, kpcPerUnit = 1,
-    ism: { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number } = {}, gas?: AnalyticDiscGas | null): void {
+    ism: { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number } = {}, ctx?: GalaxyStructureContext): void {
+    const gas = ctx?.gas;
     const fp = defaultDustFieldParams(kpcPerUnit, camera.winding);
     // Shear comes from the raster's table, which already carries the winding.
     // The ISM parameters act on the field as they did on the packets
@@ -528,7 +533,25 @@ export class DustVolume {
     if (gas?.solarLayer) u.set(gas.solarLayer, 36 + 16 * DV_CLOUDS);
     // Unresolved cloud dispersal normal to the sheet. One cold-gas
     // crossing distance over the cloud lifetime, in scene units.
-    if (external) u[u.length - 2] = gasPriors.sigmaCold * gasPriors.lifetime / (MYR_PER_KPC_PER_KMS * kpcPerUnit);
+    if (external) u[36 + 16 * DV_CLOUDS + 10] = gasPriors.sigmaCold * gasPriors.lifetime / (MYR_PER_KPC_PER_KMS * kpcPerUnit);
+    // Tabulate unwrapped gas-arm phases once per galaxy. Interpolate
+    // before wrapping, including through the smooth bar-to-arm join.
+    if (ctx && this.armContext !== ctx) {
+      this.armContext = ctx;
+      const p = ctx.params;
+      const n = Math.min(8, Math.max(0, p.arms));
+      this.pattern.set([Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * (p.barWidth ?? .066),
+        p.bulgeSize, p.bulgeFlat, p.sersicN, p.bpPseudobulge ?? 0,
+        n, p.scaffoldOnly ? 0 : p.armStrength, p.armWidth, p.thick,
+        ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180]);
+      for (let i = 0; i < 256; i++) {
+        const r = i / 64;
+        const j = 16 + 12 * i;
+        for (let a = 0; a < 8; a++) this.pattern[j + a] = spiralArmAngleAtR(ctx, a, r);
+        this.pattern[j + 8] = evalSpiralKinematics(ctx, Math.max(.01, r)).dustPhaseRad;
+      }
+    }
+    u.set(this.pattern, 36 + 16 * DV_CLOUDS + 12);
     this.enabled = u[25] === 1;
     queue.writeBuffer(this.clipBuf!, 0, u);
   }
@@ -561,6 +584,9 @@ export class DustVolume {
       // Dispatches in one pass see each other's writes, level by level.
       const groups = Math.ceil(Math.max(slots, 1) / 64);
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
+      d.setBindGroup(0, this.depositBgs[2]!);
+      d.setPipeline(this.spectraPipe!);
+      d.dispatchWorkgroups(6);
       // Reuse the fixed-point scratch and coarse pull-down textures.
       // Each field completes its whole chain before the next field starts.
       for (let pass = 0; pass < 4 * DV_LEVELS; pass++) {
@@ -593,7 +619,10 @@ export class DustVolume {
     // with supplementary filters the march cannot accumulate: frame 0 only,
     // then hold (unless a capture converges it here).
     if (!cacheable) this.filtered = true;
-    const frames = cacheable ? (this.converge ? DV_ACC_FRAMES - this.accFrames : 1) : 1;
+    // Amortise raster, telescope and presentation work over several
+    // samples once the camera holds. Preserve the complete jitter sequence.
+    const batch = this.converge ? DV_ACC_FRAMES : this.accFrames ? 4 : 1;
+    const frames = cacheable ? Math.min(batch, DV_ACC_FRAMES - this.accFrames) : 1;
     for (let f = 0; f < frames; f++) {
       const j = this.accFrames++;
       const p = enc.beginComputePass({ timestampWrites: f === 0 ? marchTimestamps : undefined });

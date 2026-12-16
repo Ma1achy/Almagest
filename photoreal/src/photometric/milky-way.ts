@@ -198,6 +198,8 @@ export const MILKY_WAY_FREE: Partial<ProceduralGalaxyParams> = {
 export const MILKY_WAY_OBS: Partial<ObsState> = {
   enableForegroundStars: false,
   cirrusStrength: 0,
+  meteringMode: 'centre_weighted',
+  displayGainMult: .36,
 };
 
 /** Outside view: face-on from the north Galactic pole with the Sun below the

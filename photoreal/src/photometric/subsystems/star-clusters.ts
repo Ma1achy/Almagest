@@ -36,7 +36,7 @@ export function associationClock(seed: number, index: number, timeMyr: number) {
 
 let obScratchCap = 0;
 let obF32 = new Float32Array(0);
-const OB_STRIDE = 13;
+const OB_STRIDE = 7;
 
 function ensureObScratch(n: number): Float32Array {
   if (n > obScratchCap) {
@@ -359,7 +359,6 @@ export function emitStarClustersSubsystem(
       let z = 0;
       let w = 1.0;
       let logZ = 0.0;
-      let obTang = 2.0 * Math.PI * u1;
 
       const clock = associationClock(seed, i, p.stellarTimeMyr ?? 0);
       // Inverse CDF for dN/dM proportional to M^-2 over two decades.
@@ -388,7 +387,6 @@ export function emitStarClustersSubsystem(
         const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)));
         w = (.00001 + .99999 * formation) * column / (column + 5) * evalQuench(radius);
         logZ = oh12(gas.tables.profiles, r) - 8.69;
-        obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
         // Centaurus A (NGC 5128) Warped Minor-Axis Young Blue OB Cluster Strings!
         const rEff = Math.max(p.bulgeSize * (1.0 + 0.42 * ctx.wEllip), 0.08);
@@ -526,7 +524,6 @@ export function emitStarClustersSubsystem(
           y = r * Math.sin(phi) + g3 * spread;
           z = evalYoungMidplaneZ(ctx, r, phi) + g2 * (.016 + .0004 * dt);
           w = hub.massWeight * evalQuench(r);
-          obTang = hub.tangentAngle;
           logZ = Math.max(-1.3, .08 - .11 * r);
         } else {
           const r = 0.15 + 2.4 * Math.sqrt(u1);
@@ -557,8 +554,6 @@ export function emitStarClustersSubsystem(
         const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
         wMaxSum += entrance * w;
         const o = i * OB_STRIDE;
-        const qOb = quatFromTangentAndNormal(Math.cos(obTang), Math.sin(obTang), 0);
-        const aspectOb = 1.06 + 0.36 * randF32(seed, STREAM_PHOTO_KNOTS, id, 13);
         scratch[o + 0] = x;
         scratch[o + 1] = y;
         scratch[o + 2] = z;
@@ -566,12 +561,6 @@ export function emitStarClustersSubsystem(
         scratch[o + 4] = w;
         scratch[o + 5] = age;
         scratch[o + 6] = logZ;
-        scratch[o + 7] = id;
-        scratch[o + 8] = aspectOb;
-        scratch[o + 9] = qOb[0];
-        scratch[o + 10] = qOb[1];
-        scratch[o + 11] = qOb[2];
-        scratch[o + 12] = qOb[3];
       }
     }
 
@@ -590,17 +579,10 @@ export function emitStarClustersSubsystem(
       const rAge = scratch[o + 5] ?? 6.8;
       const rLogZ = scratch[o + 6] ?? 0.0;
 
-      const macroIndex = writer.emit({
+      const macroIndex = writer.population({
         x: rx,
         y: ry,
         z: rz,
-        sx: rSz * scratch[o + 8]!,
-        sy: rSz,
-        sz: Math.min(rSz * 0.96, 0.025),
-        qx: scratch[o + 9]!,
-        qy: scratch[o + 10]!,
-        qz: scratch[o + 11]!,
-        qw: scratch[o + 12]!,
         lum1e6Lsun: lum,
         u0: rAge,
         u1: rLogZ,
@@ -612,7 +594,7 @@ export function emitStarClustersSubsystem(
         component: SplatComponent.CLUMP,
         archetype: SplatArchetype.STAR_CLUSTER,
         seedId: 80000 + i,
-      });
+      }, rSz);
       // Keep the spatial anchor even if the macro writer is full.
       if (ctx.anchors.length < 1600 && entrance > 0.35) {
         ctx.anchors.push({

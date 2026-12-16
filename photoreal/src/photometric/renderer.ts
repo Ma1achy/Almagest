@@ -45,6 +45,7 @@ import bilateralGodraysWgsl from '../shaders/photometric/bilateral-godrays.wgsl?
 import precomputeSplatLightingWgsl from '../shaders/photometric/precompute-splat-lighting.wgsl?raw';
 import resolveExtVolumeWgsl from '../shaders/photometric/resolve-ext-volume.wgsl?raw';
 import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
+import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
 import dustVolumeDepositWgsl from '../shaders/photometric/dust-volume-deposit.wgsl?raw';
 import dustVolumeResolveWgsl from '../shaders/photometric/dust-volume-resolve.wgsl?raw';
 import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?raw';
@@ -137,6 +138,7 @@ function resolveShaderImports(src: string): string {
     'entry.wgsl': gasShader(src, USE_GAS_FIELD),
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
+    'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,
     '../../rosse-core/noise.wgsl': noiseWgsl,
@@ -1537,7 +1539,7 @@ export class RenderResources {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
       this.dustVolumeVol = volBytes;
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
-        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, galaxyScale(params), params, this.currentData.structureCtx.gas);
+        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, galaxyScale(params), params, this.currentData.structureCtx);
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
       this.dustVolumeVol = null;

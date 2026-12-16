@@ -23,7 +23,7 @@
 @group(0) @binding(7) var t_l4: texture_3d<f32>;
 @group(0) @binding(8) var t_l5: texture_3d<f32>;
 @group(0) @binding(9) var s_lv: sampler;
-@group(0) @binding(10) var<storage, read> star_peak: array<u32, 8>;
+@group(0) @binding(10) var<storage, read> star_peak: array<u32, 32>;
 @group(0) @binding(12) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
@@ -171,12 +171,16 @@ fn star_segment(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32,
   let n = u32(clip.cfg.x);
   let k = obs.k_ext_flags.xyz;
   let fp_rate = 2. * d_len / obs.reserved0.y;
-  let speed = max(length(dir.xy), 4. * abs(dir.z));
+  let speed = max(length(dir.xy), 2. * abs(dir.z));
   var j = vec3f(0);
   var t = begin;
   for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
     let fp = max(t + obs.screen_cfg.z, 0.) * fp_rate;
-    let lam = dv_lambda(eye + dir * t, fp, true);
+    let q = abs(eye + dir*t);
+    let radius = max(max(q.x,q.y),4.*q.z);
+    let level = max(0., ceil(log2(max(1e-6, radius/(61.44*clip.lv[0].w)))));
+    let edge = radius/(64.*clip.lv[min(u32(level),n-1u)].w);
+    let lam = max(level + smoothstep(.86,.96,edge),log2(max(1e-6,fp/clip.lv[0].w)));
     let l = min(u32(lam), n - 1u);
     let step = max(clip.lv[l].w / speed, 0.6 * fp / d_len);
     let dt = min(step, end - t);
@@ -188,12 +192,17 @@ fn star_segment(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32,
       if (l + 1u < n) { coarse = dv_aux(l + 1u, p, true).yzw; }
       light = mix(light, coarse, blend);
     }
+    if (dtau == 0.) {
+      j += light * (dt * d_len);
+      t += dt;
+      continue;
+    }
     let rate = dtau / (end - begin);
     let tr = exp(-k * (tau + rate * (t - begin)));
     j += light * tr * self_atten_phi(k * (rate * dt)) * (dt * d_len);
     t += dt;
   }
-  return j;
+  return select(j, j * exp(-k*tau), dtau == 0.);
 }
 
 // Named clouds (clip.clouds): each is a Gaussian 1-30 pc across, under the
@@ -311,7 +320,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let leave = max(sa, se);
     var cursor = max(obs.reserved0.z - shift, max(enter.x, max(enter.y, enter.z)));
     let far = min(leave.x, min(leave.y, leave.z));
-    var star_max = 0.;
+    var star_max = 12. * bitcast<f32>(star_peak[7]);
     var e_max = 0.0;
     for (var j = n; j > 0u; j--) {
       let w = clip.lv[j - 1u].w;

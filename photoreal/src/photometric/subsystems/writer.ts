@@ -54,6 +54,12 @@ export class SplatBufferWriter {
     this.words = new Uint32Array(this.buf.buffer);
   }
 
+  // Spectrum and heating quadrature use the packed catalogue ABI. The
+  // radius is the physical member/illumination scale, never a render kernel.
+  population(a: Omit<EmitPrimitiveArgs, 'sx'|'sy'|'sz'|'qx'|'qy'|'qz'|'qw'>, radius = 0): number {
+    return this.emit({ ...a, sx: radius, sy: radius, sz: radius, qx: 0, qy: 0, qz: 0, qw: 1 });
+  }
+
   emit(a: EmitPrimitiveArgs): number {
     if (this.count >= this.capacity) return -1;
     const idx = this.count;
