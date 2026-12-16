@@ -57,8 +57,16 @@ fn patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
     if (wd > 0.) { disc += wd*lattice(q*fd + k*13.)/k; }
     if (ws > 0.) { young += ws*lattice(q*fs - k*23.)/k; }
   }
-  let inv = .16 / sqrt(.0081 + disc*disc);
-  let clusters = pow(max(0., 1.+young), 8.) / 2.65;
+  // The nonlinear transforms change the mean as high octaves fade.
+  // Reciprocal mean of the inverse and mean of the eighth power,
+  // sampled over 600k uniform lattice positions at the voxel sizes below.
+  // Restore unit mean before blending to preserve population luminosity.
+  let oldNorm = array<f32, 11>(.16566,.16458,.16016,.15561,.14963,.14116,.13064,.11854,.10645,.09656,.09);
+  let youngNorm = array<f32, 13>(3.007,2.975,2.856,2.603,2.283,1.961,1.675,1.443,1.269,1.148,1.071,1.028,1.008);
+  let d = clamp(voxel * 10., 0., 9.999);
+  let y = clamp(voxel * 100. - 3., 0., 11.999);
+  let inv = mix(oldNorm[u32(d)], oldNorm[u32(d)+1u], fract(d)) / sqrt(.0081 + disc*disc);
+  let clusters = pow(max(0., 1.+young), 8.) / mix(youngNorm[u32(y)], youngNorm[u32(y)+1u], fract(y));
   return vec2f(mix(1., inv, .38*(1.-smoothstep(.25, 1., voxel))),
     mix(1., clusters, 1.-smoothstep(.04, .15, voxel)));
 }

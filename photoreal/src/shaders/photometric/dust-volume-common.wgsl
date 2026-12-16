@@ -104,7 +104,7 @@ fn dv_brick_index(l: u32, b: vec3<i32>) -> u32 {
   return l * DV_BRICKS + (u32(b.z) * DV_BRICKS_XY + u32(b.y)) * DV_BRICKS_XY + u32(b.x);
 }
 
-// Stellar layers share the dust levels in xy. Let z grow with radius
+// Stellar layers share the dust levels’ xy spacing. Let z grow with radius
 // instead of capping it at the gas scale height. This keeps the halo,
 // peanut and thick disc above and below the absorbing slab.
 fn dv_aspect(l: u32, stars: bool) -> f32 {

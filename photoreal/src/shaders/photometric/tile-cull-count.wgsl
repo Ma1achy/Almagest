@@ -12,7 +12,7 @@
 @group(0) @binding(5) var<storage, read_write> proj_prims: array<TileProjectedPrim>;
 @group(0) @binding(6) var<storage, read_write> tile_bounds: array<vec4<u32>>;
 @group(0) @binding(7) var<storage, read_write> tile_counts: array<atomic<u32>>;
-// Per-splat dust emission (band flux x source area) for the dust volume deposit.
+// Per-source band flux for the gas and stellar grids.
 @group(0) @binding(8) var<storage, read_write> dust_emit: array<vec4<f32>>;
 
 fn lut_header_f32(idx: u32) -> f32 {
