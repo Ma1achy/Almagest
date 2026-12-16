@@ -51,7 +51,11 @@ fn meterTime(stops: f32, longest: f32) -> f32 {
 // and keep the old negative until either light or exposure has changed.
 struct FilmState {
   dirty: atomic<u32>,
+  first: atomic<u32>,
+  last: atomic<u32>,
   measured: vec3f,
+  affected: vec4f,
+  required: vec4f,
 }
 @group(0) @binding(9) var<storage,read_write> state: FilmState;
 @group(0) @binding(10) var<storage,read_write> dispatch: array<vec4u,5>;
@@ -63,8 +67,31 @@ fn compare_scene(@builtin(global_invocation_id) gid: vec3u) {
   let i = idx(p);
   if (any(bitcast<vec3u>(src[i].rgb)!=bitcast<vec3u>(dst[i].rgb))) {
     dst[i] = src[i];
+    if (gid.y<atomicLoad(&state.first)) { atomicMin(&state.first,gid.y); }
+    if (gid.y>atomicLoad(&state.last)) { atomicMax(&state.last,gid.y); }
     if (atomicLoad(&state.dirty)==0u) { atomicStore(&state.dirty,1u); }
   }
+}
+
+// Evaluate the optical weights in parallel before the ordered reduction.
+// The prefix plane is free between scene comparison and shutter trails.
+// Leave the final products in meter to preserve the accumulation order.
+@compute @workgroup_size(8,8)
+fn meter_samples(@builtin(global_invocation_id) gid: vec3u) {
+  let p = vec2i(gid.xy);
+  if (any(p>=size()) || atomicLoad(&state.dirty)==0u) { return; }
+  let i = p.x+p.y*size().x;
+  // Invalid flux contributes neither numerator nor weight.
+  if (!validFlux(src[idx(p)].rgb)) { dst[i]=vec4f(0); return; }
+  let d = um(p)/(cfg[0].xy*cfg[0].z);
+  var weight = 0.25+0.75*exp(-dot(d,d)/0.18);
+  if (cfg[470].x==1.0) { weight = 1.0; }
+  if (cfg[470].x==2.0) { weight = exp(-dot(d,d)/0.005); }
+  let w = weight*falloff(um(p),cfg[3].x);
+  let light = radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb;
+  let lum = dot(light,vec3f(0.21,0.72,0.07));
+  let peak = max(light.r,max(light.g,light.b));
+  dst[i] = vec4f(select(lum,log2(max(1e-15,lum)),cfg[470].x==1.),w,w*peak,peak);
 }
 
 var<workgroup> sums: array<vec3f,256>;
@@ -75,18 +102,8 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
   if (changed && cfg[2].z > 0.0) {
     // Integrate the full frame so even an unresolved star contributes.
     for (var i=i32(lane); i<size().x*size().y; i+=256) {
-      let p = vec2i(i%size().x,i/size().x);
-      // Drop both numerator and weight, including for geometric metering.
-      if (!validFlux(src[idx(p)].rgb)) { continue; }
-      let d = um(p)/(cfg[0].xy*cfg[0].z);
-      var weight = 0.25+0.75*exp(-dot(d,d)/0.18);
-      if (cfg[470].x==1.0) { weight = 1.0; }
-      if (cfg[470].x==2.0) { weight = exp(-dot(d,d)/0.005); }
-      let w = weight*falloff(um(p),cfg[3].x);
-      let light = radiance(p)*cfg[1].x+cfg[1].y*cfg[15].rgb;
-      let lum = dot(light,vec3f(0.21,0.72,0.07));
-      let peak = max(light.r,max(light.g,light.b));
-      acc += vec3f(w*select(lum,log2(max(1e-15,lum)),cfg[470].x==1.),w,w*peak*peak);
+      let v = src[i];
+      acc += vec3f(v.y*v.x,v.y,v.z*v.w);
     }
   }
   sums[lane] = acc;
@@ -173,7 +190,8 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     if (cfg[2].z==4. && cfg[2].w>0.) {
       status=clamp(ceil(8.*sqrt(cfg[4].x/100.)*sqrt(max(1.,t/300.))),8.,64.);
     }
-    let update = changed || any(exposure.xyw!=vec3f(f,t,status));
+    let newExposure = any(exposure.xyw!=vec3f(f,t,status));
+    let update = changed || newExposure;
     let dims = (vec2u(size())+7u)/8u;
     dispatch[0] = vec4u(select(0u,dims.x,update),dims.y,1u,0u);
     dispatch[1] = vec4u(select(0u,(u32(size().y)+63u)/64u,update),1u,1u,0u);
@@ -185,6 +203,11 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     let drift = (1.0-cfg[2].w)*t*15.04/206265.0*cfg[1].z/cfg[0].z;
     dispatch[4] = vec4u(select(0u,(u32(size().y)+63u)/64u,update && drift>0.009),1u,1u,0u);
     exposure = vec4f(f,t,ev,status);
+    let first = f32(atomicLoad(&state.first));
+    let last = f32(atomicLoad(&state.last));
+    state.affected = vec4f(0,cfg[0].y,0,cfg[0].y);
+    state.required = state.affected;
+    if (update && !newExposure && last<cfg[0].y) { footprint(first,last,f); }
   }
 }
 
@@ -248,24 +271,36 @@ fn spread() -> vec3f {
   let scatter = 187.39/cfg[7].xyz;
   return sqrt(airy*airy+axial*axial+spherical*spherical+scatter*scatter)/cfg[0].z;
 }
-fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
-  let variance = max(sigma*sigma,vec3f(0.012));
-  let reach = 3.4*sigma+abs(shift);
-  let r = min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
-  var acc = vec3f(0);
-  var norm = vec3f(0);
-  for (var i= -r; i<=r; i++) {
-    let delta = f32(i)-shift;
-    let w = exp(-0.5*delta*delta/variance);
-    acc += w*src[idx(p+i*axis)].rgb;
-    norm += w;
-  }
+fn normalise(p: vec2i, axis: vec2i, shift: vec3f, acc: vec3f, norm: vec3f) -> vec3f {
   // A displaced kernel can miss the truncated window entirely. Its
   // narrow-kernel limit is the nearest sample at the displaced centre.
   if (all(norm>vec3f(1e-30))) { return acc/norm; }
   let q = vec3i(round(shift));
   let nearest = vec3f(src[idx(p+axis*q.x)].r,src[idx(p+axis*q.y)].g,src[idx(p+axis*q.z)].b);
   return select(nearest,acc/max(norm,vec3f(1e-30)),norm>vec3f(1e-30));
+}
+// Both columns of the displaced fan use the same Gaussian. Compute
+// the weights once, preserving tap order and mixing after normalisation.
+fn gather(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f, pair: bool, fraction: f32) -> vec3f {
+  let variance = max(sigma*sigma,vec3f(0.012));
+  let reach = 3.4*sigma+abs(shift);
+  let r = min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
+  var acc = vec3f(0);
+  var adjacent = vec3f(0);
+  var norm = vec3f(0);
+  for (var i= -r; i<=r; i++) {
+    let delta = f32(i)-shift;
+    let w = exp(-0.5*delta*delta/variance);
+    acc += w*src[idx(p+i*axis)].rgb;
+    if (pair) { adjacent += w*src[idx(p+vec2i(1,0)+i*axis)].rgb; }
+    norm += w;
+  }
+  let a = normalise(p,axis,shift,acc,norm);
+  if (!pair) { return a; }
+  return mix(a,normalise(p+vec2i(1,0),axis,shift,adjacent,norm),fraction);
+}
+fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
+  return gather(p,axis,sigma,shift,false,0.);
 }
 // Two-scale photographic core. At a fixed density isophote the PSF falls
 // as 10^(0.4 Δm). Fit a Gaussian mixture to King & Raff (1977) Table I
@@ -283,20 +318,23 @@ fn veil_x(@builtin(global_invocation_id) g: vec3u) {
 @compute @workgroup_size(8,8)
 fn veil_y(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
-  if (any(p>=size())) { return; }
+  if (any(p>=size()) || outside(f32(p.y),state.required)) { return; }
   // Comatic fan represented by a displaced fraction of the broad PSF.
   // Transverse coma scales with image height and pupil radius squared.
   let ratio = cfg[3].x/exposure.x;
   let tail = um(p)/cfg[0].w*cfg[467].w*48.0*ratio*ratio/cfg[0].z;
   let sigma = 3.0333*spread();
   let x = i32(floor(-tail.x));
-  let fan = mix(blur(p+vec2i(x,0),vec2i(0,1),sigma,vec3f(-tail.y)),
-                blur(p+vec2i(x+1,0),vec2i(0,1),sigma,vec3f(-tail.y)),fract(-tail.x));
-  let diffuse = mix(blur(p,vec2i(0,1),sigma,vec3f(0)),fan,0.45);
+  let core = blur(p,vec2i(0,1),sigma,vec3f(0));
+  var fan = core;
+  if (cfg[467].w!=0.) {
+    fan = gather(p+vec2i(x,0),vec2i(0,1),sigma,vec3f(-tail.y),true,fract(-tail.x));
+  }
+  let diffuse = mix(core,fan,0.45);
   dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.212),1);
 }
 fn lens(p: vec2i, axis: vec2i) {
-  if (any(p>=size())) { return; }
+  if (any(p>=size()) || (axis.y!=0 && outside(f32(p.y),state.required))) { return; }
   let shift = dot(um(p),vec2f(axis))*cfg[6].w/(cfg[0].w*cfg[0].z);
   // Third-order field curvature and astigmatic focus split (µm).
   // Project the sagittal and meridional variances onto each pass.
@@ -315,8 +353,7 @@ fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)
 
 // Irradiation and angular dispersion on the return legs. Apply to
 // individual layers before integrating the displaced source.
-fn scatter(p: vec2i, axis: vec2i) {
-  if (any(p>=size())) { return; }
+fn scatterSigma() -> vec3f {
   // Uniform circular cone: one-axis RMS slope = 1/(4N). Add
   // independent support gauge spread (2% RMS) and wavelength-dependent
   // forward scattering. Retain the previous optical veil for no support.
@@ -325,7 +362,11 @@ fn scatter(p: vec2i, axis: vec2i) {
   let gauge = 0.02*cfg[8].w;
   let scatterUm = vec3f(78,84,91)*sqrt(travel/172.0);
   let width = sqrt(scatterUm*scatterUm+cone*cone+gauge*gauge);
-  let sigma = select(vec3f(85),width,travel>0.0)/cfg[0].z;
+  return select(vec3f(85),width,travel>0.0)/cfg[0].z;
+}
+fn scatter(p: vec2i, axis: vec2i) {
+  if (any(p>=size()) || outside(f32(p.y),state.required)) { return; }
+  let sigma = scatterSigma();
   dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
 }
 @compute @workgroup_size(8,8)
@@ -514,6 +555,14 @@ fn grain_field(@builtin(global_invocation_id) gid: vec3u,
 fn develop(x: vec3f,p: vec2i) -> vec3f {
   var d = vec3f(0);
   let noise = fieldNoise[idx(p)].rgb;
+  // Neighbour densities are independent of the layer being inhibited.
+  var actual = vec3f(0);
+  if (cfg[1000].w>0.) {
+    for (var j=0; j<3; j++) {
+      let m = min(255,i32(x[j]));
+      actual[j] = mix(cfg[16+m][j],cfg[17+m][j],x[j]-f32(m));
+    }
+  }
   for (var k=0; k<3; k++) {
     var xk = x[k];
     // Interimage (DIR) term, as a shift of this layer's effective log
@@ -528,9 +577,7 @@ fn develop(x: vec3f,p: vec2i) -> vec3f {
       var shift = 0.0;
       for (var j=0; j<3; j++) {
         let own = mix(cfg[16+i0][j],cfg[17+i0][j],x[k]-f32(i0));
-        let m = min(255,i32(x[j]));
-        let actual = mix(cfg[16+m][j],cfg[17+m][j],x[j]-f32(m));
-        shift += cfg[1000+k][j]*(own-actual);
+        shift += cfg[1000+k][j]*(own-actual[j]);
       }
       xk = clamp(x[k]+32.0*shift/cfg[1003][k],0.0,256.0);
     }
@@ -574,10 +621,66 @@ fn wings(p: vec2i, centre: vec3f, f: f32) -> vec3f {
   return mix(centre,acc/norm,portion);
 }
 
+// Conservative vertical dependency of a changed interval. Drift and
+// horizontal prefix sums can affect an entire scanline. Include both
+// vertical Gaussians, diffraction, the support and the mirrored pupil.
+// A displaced Gaussian can fall back to a sample beyond the 96-tap cap.
+fn outside(y: f32, a: vec4f) -> bool {
+  return (y<a.x || y>a.y) && (y<a.z || y>a.w);
+}
+fn largest(v: vec3f) -> f32 { return max(max(v.x,v.y),v.z); }
+fn footprint(first: f32, last: f32, f: f32) {
+  let pitch = cfg[0].z;
+  let halfHeight = 0.5*cfg[0].y;
+  let slope = halfHeight*pitch/cfg[1].z;
+  let shift = halfHeight*max(abs(cfg[6].w),48.*abs(cfg[467].w))/cfg[0].w;
+  // Bound the most defocused corner, including lens curvature. The
+  // maximum of the two focus variances is 145². Use the sum of RMS
+  // widths as an upper bound on their quadrature sum.
+  let corner = 0.5*cfg[0].xy*pitch/cfg[0].w*cfg[467].w;
+  let focus = dot(corner,corner)*145./(4.*f*pitch);
+  let core = largest(spread());
+  let front = max(ceil(shift),min(96.,ceil(3.4*max(3.0333*core,core+focus)+shift)))+2.;
+  let scatterPad = min(96.,ceil(3.4*largest(scatterSigma())))+2.;
+  let pad = front+scatterPad;
+  var reach = max(8.,932./pitch);
+  if (cfg[8].x>0.) {
+    let drift = abs(cfg[467].x)*slope/pitch;
+    let stretch = sqrt(1.+slope*slope);
+    let radius = cfg[8].w/pitch;
+    reach = max(reach,drift+stretch*max(radius,1.));
+    for (var i=0;i<5;i++) {
+      let lobe = cfg[1008+i];
+      reach = max(reach,abs(lobe.w)*drift+stretch*max(radius*lobe.y,1.));
+    }
+  }
+  let local = pad+ceil(reach);
+  let expand = vec2f(-1,1);
+  let direct = vec2f(first,last)+expand*local;
+  let centre = halfHeight-0.5;
+  let fd = cfg[467].w!=0.;
+  let mag = select(-1.,cfg[468].x,fd);
+  let radius = select(320.,cfg[468].y/(-mag),fd)*cfg[3].x/(f*pitch);
+  let pupilPad = max(1.,radius)+2.;
+  let ghost = centre+mag*(vec2f(last,first)-centre-expand*(pad+pupilPad));
+  state.affected = vec4f(direct,select(vec2f(1,-1),ghost,cfg[10].z!=0.));
+
+  // Work backwards from both output intervals. Each needs local rows
+  // and the rows seen through the inverted pupil. Their union fits in
+  // two intervals, expanded once more for the scatter input.
+  let directInputs = direct+expand*(reach+scatterPad);
+  let ghostInputs = ghost+expand*(reach+scatterPad);
+  let mirrored = centre+(direct.yx-centre)/mag+expand*(pupilPad+scatterPad);
+  let back = centre+(ghost.yx-centre)/mag+expand*(pupilPad+scatterPad);
+  state.required = vec4f(min(directInputs.x,back.x),max(directInputs.y,back.y),
+                        min(ghostInputs.x,mirrored.x),max(ghostInputs.y,mirrored.y));
+}
+
 @compute @workgroup_size(32,2)
 fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
   if (any(p>=size())) { return; }
+  if (outside(f32(p.y),state.affected)) { return; }
   let pitch = cfg[0].z;
   let r = cfg[8].w/pitch;
   let f = exposure.x;

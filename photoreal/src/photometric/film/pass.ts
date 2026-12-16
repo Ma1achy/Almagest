@@ -9,10 +9,11 @@ import { instantParameters } from './instant';
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
 const bindings = {
-  compare_scene: [0,1,2,9], meter: [0,1,3,9,10], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
-  veil_x: [0,1,2,3], veil_y: [0,1,2,3],
-  scatter_x: [0,1,2,3], scatter_y: [0,1,2,3],
-  lens_x: [0,1,2,3], lens_y: [0,1,2,3], grain_field: [0,5,8], negative: [0,1,2,3,4,5,8],
+  compare_scene: [0,1,2,9], meter_samples: [0,1,2,9], meter: [0,1,3,9,10],
+  prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
+  veil_x: [0,1,2,3], veil_y: [0,1,2,3,9],
+  scatter_x: [0,1,2,3,9], scatter_y: [0,1,2,3,9],
+  lens_x: [0,1,2,3,9], lens_y: [0,1,2,3,9], grain_field: [0,5,8], negative: [0,1,2,3,4,5,8,9],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1,3],
   // In-place stages in their own modules: leak.wgsl and instant.wgsl.
@@ -58,13 +59,17 @@ function compileFilm(device: GPUDevice) {
   return {descriptors,scan,display,displays,compute:new Map<Kernel,GPUComputePipeline>()};
 }
 
+type Workspace = { readonly input: GPUBuffer; readonly result: GPUBuffer };
+
 export class FilmPass {
   private pipelines: Map<Kernel,GPUComputePipeline>;
   private display: GPURenderPipeline;
   private parameters: GPUBuffer;
   readonly meter: GPUBuffer;
   readonly density: GPUBuffer;
-  readonly scratch: GPUBuffer;
+  private workspace: Workspace;
+  get scratch() { return this.workspace.result; }
+  private get rows() { return this.workspace.input; }
   private grain: GPUBuffer;
   private fieldNoise: GPUBuffer;
   private grainParams?: Float32Array;
@@ -72,7 +77,6 @@ export class FilmPass {
   private params!: Float32Array<ArrayBuffer>;
   private print!: Float32Array<ArrayBuffer>;
   private groups = new Map<string, GPUBindGroup>();
-  private rows: GPUBuffer;
   private sceneInput: GPUBuffer;
   private state: GPUBuffer;
   private dispatch: GPUBuffer;
@@ -81,7 +85,8 @@ export class FilmPass {
   readonly stride: number;
 
   constructor(private device: GPUDevice, readonly width: number, readonly height: number,
-              readonly format: GPUTextureFormat, private readonly lease?: Lease) {
+              readonly format: GPUTextureFormat, private readonly lease?: Lease,
+              private readonly borrowed?: () => Workspace) {
     this.stride = Math.ceil(width/16)*16;
     const allocate = (size = this.stride*height*16) => device.createBuffer({
       size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
@@ -92,10 +97,9 @@ export class FilmPass {
     device.queue.writeBuffer(this.grain,0,texture);
     this.meter = allocate(16);
     this.density = allocate();
-    this.scratch = allocate();
-    this.rows = allocate();
+    this.workspace = borrowed?.() ?? {input:allocate(),result:allocate()};
     this.sceneInput = allocate();
-    this.state = allocate(32);
+    this.state = allocate(64);
     this.dispatch = device.createBuffer({size:80,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
     this.fieldNoise = allocate();
     this.instant = allocate(4*4*24);
@@ -154,11 +158,22 @@ export class FilmPass {
   }
 
   destroy() {
-    for (const buffer of [this.parameters,this.meter,this.density,this.scratch,this.rows,this.grain,this.sceneInput,
+    if (!this.borrowed) {
+      this.scratch.destroy();
+      this.rows.destroy();
+    }
+    for (const buffer of [this.parameters,this.meter,this.density,this.grain,this.sceneInput,
       this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch]) buffer.destroy();
   }
 
   encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame) {
+    // A thumbnail can replace the telescope while this camera is idle.
+    // Neither borrowed plane carries persistent state between submissions.
+    const workspace = this.borrowed?.();
+    if (workspace && workspace !== this.workspace) {
+      this.workspace = workspace;
+      this.groups.clear();
+    }
     const last = this.lastFrame;
     // FilmFrame contains only scalar values. Snapshot it since callers can
     // mutate the same object, including dropping optional overrides.
@@ -185,13 +200,15 @@ export class FilmPass {
       this.device.queue.writeBuffer(this.parameters,i*4,params.subarray(i,i+1));
     }
     const a = this.density, b = this.scratch;
-    // Rows are free until projection. Use them to compare against the
-    // saved input without overwriting either density or the final print.
-    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same ? 0 : 1));
+    // Global leak metering and diffusion-transfer prints couple distant
+    // rows. Only reuse portions of a fixed, sealed transmission exposure.
+    const partial = same && !print[0] && !params[40] && !print[7];
+    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same ? 0 : 1,partial ? this.height : 0,partial ? 0 : this.height));
     enc.copyTextureToBuffer({texture:scene},{buffer:same ? this.rows : this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
-      const key = name==='scan' && input===b ? 'scan-print' : name;
+      const key = name==='scan' && input===b ? 'scan-print' :
+        (input===this.sceneInput || output===this.sceneInput) ? name+'-scene' : name;
       const cached = this.groups.get(key);
       if (cached) return cached;
       const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch];
@@ -205,9 +222,12 @@ export class FilmPass {
       const pipe = this.pipelines.get(name)!;
       pass.setPipeline(pipe);
       pass.setBindGroup(0,group(name,pipe,input,output));
-      if (name==='meter' || name==='grain_field' || name==='compare_scene') {
-        if (name==='meter') pass.dispatchWorkgroups(1);
-        else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
+      // The final print lives in scratch. When shared, only the negative
+      // survives, so also regenerate the print on a cache hit.
+      if (name==='meter') pass.dispatchWorkgroups(1);
+      else if (name==='meter_samples' || name==='grain_field' || name==='compare_scene' ||
+               (name==='print' && this.borrowed)) {
+        pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       } else {
         // Four-word records written by meter, zero width on cache hits.
         const slot = name==='prefix_rows' ? 1 : name==='leak_ambient' ? 2 :
@@ -216,18 +236,22 @@ export class FilmPass {
       }
     };
     if (same) run('compare_scene',this.rows,this.sceneInput);
-    run('meter',this.sceneInput);
+    if (params[10]) run('meter_samples',this.sceneInput,this.rows);
+    run('meter',this.rows);
     if (!frame.tracking) run('prefix_flux',this.sceneInput,this.rows);
     run('project',this.sceneInput,b);
     run('veil_x',b,this.rows);
-    run('lens_x',b,a);
-    run('lens_y',a,b);
+    // Preserve the previous density outside the optical footprint. The
+    // scene is dead after project and can be restored by a texture copy.
+    const temp = partial ? this.sceneInput : a;
+    run('lens_x',b,temp);
+    run('lens_y',temp,b);
     run('veil_y',this.rows,b);
     // Keep b sharp for direct exposure. Only the reflected paths
     // sample the irradiated source, via its horizontal integrals.
     run('scatter_x',b,this.rows);
-    run('scatter_y',this.rows,a);
-    run('prefix_rows',a,this.rows);
+    run('scatter_y',this.rows,temp);
+    run('prefix_rows',temp,this.rows);
     // Stray light joins the exposure before development. Sealed bodies
     // skip both dispatches, leaving the exposure untouched.
     if (print[0]) {
@@ -252,6 +276,7 @@ export class FilmPass {
       if (print[2]) run('print',a,b);
     }
     pass.end();
+    if (partial) enc.copyTextureToBuffer({texture:scene},{buffer:this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
     const draw = enc.beginRenderPass({colorAttachments:[{
       view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
     }]});

@@ -2382,7 +2382,7 @@ export class RenderResources {
       const format = this.previewFormat ?? this.format;
       if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== format) {
         this.film?.destroy();
-        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,format,this.lease));
+        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,format,this.lease,() => this.telescope!));
       }
       this.film.encode(enc,ctx.telescope.scene,targetView,{
         id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
