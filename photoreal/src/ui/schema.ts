@@ -234,8 +234,6 @@ export function createSchema(session: RendererSession, actions: {
   defaults = {visibleWhen:onFilm};
   o('filmIndex','Exposure index',{visibleWhen:()=>onFilm() && automatic(), range:[6,12800,1],help:'Meter sensitivity only. Film speed stays fixed.',
     read:()=>obs.filmIndex ?? (obs.filmDevice && obs.filmDevice!=='telescope' ? filmDevice(obs.filmDevice).stock.params.iso : 100)});
-  o('filmMeter','Capture metering',{visibleWhen:()=>onFilm() && automatic(),help:'Choose which area guides exposure.',options:{'Centre weighted':'centre','Evaluative':'whole','Centre spot':'spot'},
-    read:()=>obs.filmMeter??'centre'});
   const imax = () => onFilm() && filmDevice(obs.filmDevice as FilmId).cine;
   const lensOf = () => rigOf(obs.filmDevice as FilmId).lens;
   const alexa = () => !onFilm() && instrument().presetId==='alexa65';
@@ -442,8 +440,10 @@ export function createSchema(session: RendererSession, actions: {
     help:'Linear views bypass the display stretch.'});
   o('autoExposure', 'Display stretch', {visibleWhen:()=>stretched() && !obs.exposureProgram,help:'Adjust brightness without changing the shutter.',segmented: true, options: {Auto: true, Manual: false},
     read: () => !!obs.autoExposure});
-  o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure),
-    options: {'Centre weighted': 'centre_weighted', 'Evaluative': 'whole_frame', 'Spot': 'spot_galaxy'}});
+  // One metering pattern for every automatic exposure, film bodies included.
+  o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => onFilm() ? automatic() : stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure),
+    read:()=>obs.meteringMode??'matrix',
+    options: {Matrix: 'matrix', 'Centre weighted': 'centre', Spot: 'spot', 'Highlight weighted': 'highlight'}});
   o('adaptationTimeSec', 'Adaptation', {help:'How quickly brightness follows changes in the scene.',visibleWhen: () => stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure), range: [.1, 4, .05], unit: 's'});
   o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => finished() && (!!obs.pressProcessing || !obs.exposureProgram && !obs.autoExposure), range: [.15, 4, .05], unit: '×'});
   o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: finished, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
@@ -463,6 +463,8 @@ export function createSchema(session: RendererSession, actions: {
   o('preferHdrDisplay', 'HDR display', { visibleWhen: () => stretched() && (obs.tonemapMode === 'filmic_aces' || (!obs.tonemapMode && instrument().presetId === 'ideal_space')), help: 'Use ACES 2 HDR on extended-range displays. Survey stretches stay at reference white.'});
 
   for (const control of controls.slice(telescopeStart)) {
+    // Both exposure graphs own these controls and supply film visibility.
+    if (control.id==='meteringMode' || control.id==='stackCount') continue;
     const visible = control.visibleWhen;
     control.visibleWhen = () => !onFilm() && (!visible || visible());
   }

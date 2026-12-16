@@ -5,28 +5,32 @@ import type { Lease } from './context';
  * adapt its white and apply exposure before entering the same stage. */
 export type DisplayGamut = 'srgb' | 'display-p3';
 
-export async function loadDisplayLut(device: GPUDevice, gamut: DisplayGamut, lease?: Lease) {
+// The renderer's camera path evaluates the ACES 2 tone scale on luminance and
+// keeps only the gamut table (binding 18); tools/check-aces.mjs still samples
+// the full 3D cube through aces_output, so the cube stays optional.
+export async function loadDisplayLut(device: GPUDevice, gamut: DisplayGamut, lease?: Lease, cube = true) {
   const name = gamut === 'srgb' ? 'srgb' : 'p3';
   const response = await fetch(`${import.meta.env.BASE_URL}aces/${name}.bin`);
   if (!response.ok) throw new Error(`ACES ${name} LUT HTTP ${response.status}`);
   const bytes = await response.arrayBuffer();
-  const upload = () => uploadDisplayLut(device, bytes);
+  const upload = () => uploadDisplayLut(device, bytes, cube);
   return lease ? lease.scope(`ACES ${name} LUT`, upload) : upload();
 }
 
-export function uploadDisplayLut(device: GPUDevice, bytes: ArrayBuffer): GPUBindGroupEntry[] {
+export function uploadDisplayLut(device: GPUDevice, bytes: ArrayBuffer, withCube = true): GPUBindGroupEntry[] {
   const size = 65;
   const cubeBytes = size ** 3 * 8;
   const tableBytes = 2 * 2 * 363 * 16;
   if (bytes.byteLength !== cubeBytes + tableBytes) throw new Error('Invalid ACES LUT length');
+  const table = device.createBuffer({size: tableBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+  device.queue.writeBuffer(table, 0, bytes, cubeBytes);
+  if (!withCube) return [{binding: 18, resource: {buffer: table}}];
   const cube = device.createTexture({
     dimension: '3d', size: [size, size, size], format: 'rgba16float',
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
   device.queue.writeTexture({texture: cube}, new Uint8Array(bytes, 0, cubeBytes),
     {bytesPerRow: size * 8, rowsPerImage: size}, [size, size, size]);
-  const table = device.createBuffer({size: tableBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
-  device.queue.writeBuffer(table, 0, bytes, cubeBytes);
   return [
     {binding: 16, resource: cube.createView()},
     {binding: 17, resource: device.createSampler({minFilter: 'linear', magFilter: 'linear'})},

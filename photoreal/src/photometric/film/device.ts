@@ -1,4 +1,4 @@
-import { imaxDocuments, imaxHardware, type ImaxId } from '../../../data/devices/imax';
+import { cineSeconds, imaxDocuments, imaxHardware, type ImaxId } from '../../../data/devices/imax';
 import imax from '../../../data/parts/imax.json';
 import catalogue from '../../../data/parts/catalogue.json';
 import hardware from '../../../data/parts/cameras.json';
@@ -326,6 +326,14 @@ export function grainTexture() {
     field[2*x+2] = -field[2*x]!;
   }
   return field;
+}
+
+// Seed Auto within the unmodified shutter range, including previews.
+// The GPU solves the final time from the scene. Tracked manual presets
+// below may require bulb or a modified shutter.
+export function automaticSeconds(id: FilmId) {
+  const {body,cine} = filmDevice(id);
+  return cine ? cineSeconds : body.shutterS![1]!;
 }
 
 export function trackedSeconds(id: FilmId) {

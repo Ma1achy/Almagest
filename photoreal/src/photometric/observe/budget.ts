@@ -1,5 +1,5 @@
 import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS } from '../generated/config';
-import {cameraRotationMatrix,type CameraState} from '../../rosse-core/camera';
+import {cameraEye,cameraRotationMatrix,type CameraState} from '../../rosse-core/camera';
 import type {ObsState} from '../types';
 import {evaluateDetectorElectronsAndSnr,type PhysicalCameraConfig} from '../camera-optics';
 // Driver et al. 2016, Table 2, extrapolated integrated galaxy light.
@@ -48,16 +48,25 @@ export function skyComponents(id: PhysicalCameraConfig['presetId'], um: number, 
   return { ebl, zodiacal, airglow, thermal, galactic, total: ebl + zodiacal + airglow + thermal + galactic };
 }
 
+// The virtual observer inside the scene's local shell (sky-layers.wgsl)
+// is aboard the ship. Distant survey views retain the Earth-orbit visit.
+// Switching navigation controls at the same position must not change sky.
+export function observingSite(location: ObsState['observerLocation'], virtual: boolean, camera: CameraState) {
+  if (location && location !== 'auto') return location;
+  return virtual ? (Math.hypot(...cameraEye(camera)) < 152 ? 'in_situ' : 'earth') : 'auto';
+}
+
 export function photonBudget(out:Float32Array,cam:PhysicalCameraConfig,obs:ObsState,
   camera:CameraState,bands:readonly number[],local=0) {
+  const site = observingSite(obs.observerLocation, !!cam.virtualCamera, camera);
   const rotation = cameraRotationMatrix(camera);
   // In the absence of astrometry, use the world equator as the ecliptic.
   const latitude = obs.eclipticLatitudeDeg ?? Math.asin(Math.max(-1, Math.min(1,-rotation[8]!))) * 180 / Math.PI;
   for (const b of [0,1,2] as const) {
-    const sky = skyComponents(cam.presetId, bands[b]!, latitude, obs.observerLocation, local);
+    const sky = skyComponents(cam.presetId, bands[b]!, latitude, site, local);
     const band = obs.surveyPreset === 'custom_lambda' ? undefined :
       REGISTERED_BANDS.find(f => f.id === obs.bandIds[b] && f.instrument === cam.instrument);
-    const measured = obs.observerLocation === 'in_situ' ? undefined : band?.skyMagArcsec2;
+    const measured = site === 'in_situ' ? undefined : band?.skyMagArcsec2;
     // A measured band background already includes the observatory sky.
     // Only the camera's missing near-clip column is additional.
     const surface = measured == null ? sky.total : ab(measured) + sky.galactic;

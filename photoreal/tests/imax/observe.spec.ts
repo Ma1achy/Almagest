@@ -22,7 +22,7 @@ test('IMAX gates, shutter, metering and tracked captures',async({page})=>{
   await click('Try a tracked exposure');
   expect((await state()).filmSeconds).toBeGreaterThan(100);
   await click('Auto');
-  await expect(page.locator('#field-filmMeter')).toHaveValue('spot');
+  await expect(page.locator('#field-meteringMode')).toHaveValue('spot');
   await click('24 fps · 180° shutter');
   expect(await state()).toMatchObject({filmSeconds:1/48,filmTracking:false,filmAutomatic:false});
   await select('IMAX digital (Alexa 65)');

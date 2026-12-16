@@ -71,6 +71,7 @@ import {
   computeCameraPixelScaleArcsec,
   resolveCameraPresetForState,
   type PhysicalCameraConfig,
+  METERING_PATTERNS,
 } from './camera-optics';
 import {
   EXT_VOL_NX,
@@ -79,6 +80,7 @@ import {
   LINEAR_TAPS,
   MAX_LOD_PASSES,
   TILE_ROWS,
+  autoExposurePass,
   composeDisplayPass,
   createFrameContext,
   displayGraph,
@@ -113,6 +115,8 @@ import {
   type OctreeCellDebugBox,
 } from './subsystems/camera-starfield';
 import { tierBudgets } from './subsystems/galaxy-field';
+import { observingSite } from './observe/budget';
+import { displayLevels, PRESS_STRETCH } from './observe/tone';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SPLAT_RESIDUAL_FLOATS,
@@ -375,6 +379,10 @@ function linearTapOf(stage: LinearSceneStage): LinearTapName {
   return isTauStage(stage) || stage === 'emissionNoDust' || stage === 'lineHa' ? 'raster' : stage;
 }
 
+function meterPattern(obs: ObsState, survey: boolean) {
+  return survey ? 0 : Math.max(0, METERING_PATTERNS.indexOf(obs.meteringMode ?? 'matrix'));
+}
+
 export class PhotometricGalaxyRenderer extends RendererOwner {
   constructor(canvas: HTMLCanvasElement) {
     super(canvas, RenderResources);
@@ -522,8 +530,9 @@ export class RenderResources {
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalFrame: FrameTelemetry | null = null;
   private readonly camOpticsF32 = new Float32Array(44);
-  private readonly autoExpUniF32 = new Float32Array(36);
+  private readonly autoExpUniF32 = new Float32Array(40);
   private meterKey = "";
+  private meterPose = "";
   private lastAutoExpEnabled = false;
   private lastAutoExpTimeMs = -1;
   private prevSpotPx: [number, number] | null = null;
@@ -699,8 +708,8 @@ export class RenderResources {
 
   async build(lease: Lease) {
     const [srgb, p3] = await Promise.all([
-      loadDisplayLut(lease.device, 'srgb', lease),
-      loadDisplayLut(lease.device, 'display-p3', lease),
+      loadDisplayLut(lease.device, 'srgb', lease, false),
+      loadDisplayLut(lease.device, 'display-p3', lease, false),
     ]);
     lease.scope('Graphics initialisation', () => {
       this.displayLuts = {srgb, 'display-p3': p3};
@@ -959,7 +968,7 @@ export class RenderResources {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.autoExpHistBuf = device.createBuffer({
-      size: AUTO_EXPOSURE_HIST_BINS * 4,
+      size: AUTO_EXPOSURE_HIST_BINS * 8,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     });
     this.autoExpStateBuf = device.createBuffer({
@@ -1442,7 +1451,7 @@ export class RenderResources {
     const effCamera = camera;
 
     const lensSky = compileLensAndSkyUniforms(params, effCamera, obs, showCritCaustics);
-    if (obs.observerLocation === 'in_situ') lensSky.extraUniformF32[25] = 0;
+
     if (obs.presentMode === 1) {
       const bands = resolveBandWavelengthsUm({ ...obs, presentMode: 2 });
       lensSky.extraUniformF32[12] = bands[1];
@@ -1480,9 +1489,14 @@ export class RenderResources {
     // Survey FFTs can amplify compute/fragment rounding into a detector
     // code change, and multi-filter draws accumulate in this buffer.
     const grid = renderGrid(params, camera, obs);
-    this.tileField = allowTiles && obs.presentMode === 1 && !obs.shaderDebugMode &&
-      !!PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
-        obs.surveyPreset, undefined, obs.telescopeOptics)].virtualCamera &&
+    const instrument = resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
+      obs.surveyPreset, undefined, obs.telescopeOptics);
+    const device = PHYSICAL_CAMERA_PRESETS[instrument];
+    const virtual = !!device.virtualCamera;
+    if (observingSite(obs.observerLocation, virtual, camera) === 'in_situ') lensSky.extraUniformF32[25] = 0;
+    lensSky.extraUniformF32[33] = Number(device.detectorType === 'ccd' &&
+      device.seeingFwhmArcsec === 0 && obs.exposureProgram === 'Auto');
+    this.tileField = allowTiles && obs.presentMode === 1 && !obs.shaderDebugMode && virtual &&
       lensSky.lensCfg0[0]! < .5 && lensSky.skyCfg[0]! > .5 && lensSky.extraUniformF32[13]! > .0001 &&
       grid.pixelScaleArcsec < .35;
     lensSky.extraUniformF32[26] = Number(this.tileField);
@@ -1631,8 +1645,10 @@ export class RenderResources {
     co[2] = effCamCfg.enableSaturationBleed && effCamCfg.detectorType === 'ccd' ? 1.0 : 0.0;
     // The saved cinematic_asinh ID predates the fitted display curves.
     const idealLook = presetId === 'ideal_space' && !obs.tonemapMode && this.encoding === 'sdr';
+    // Cameras (Ideal, ALEXA) render through a camera tone curve; surveys
+    // through their asinh stretch.
     co[3] = obs.tonemapMode === 'cinematic_asinh' ? 3 : idealLook ? 2 :
-      Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : presetId === 'ideal_space');
+      Number(obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : !!basePreset.lens || !!basePreset.virtualCamera);
     co[36] = Number(this.gamut === 'display-p3');
 
     co[43] = survey ? 3 : !lens && program === 'Auto' ? 2 : Number(!!program);
@@ -1654,9 +1670,11 @@ export class RenderResources {
     const release = obs.presentMode === 1 && presentationSettings(obs);
     co[31] = release ? release.shoulder : 0;
     if (release) {
-      const duration = survey ? effCamCfg.exposureTimeSec/releaseFor(obs)!.seconds : 1;
-      const gain = duration * (obs.displayGainMult ?? 1) / renderGrid(params,camera,obs).solidAngleArcsec2;
-      co.set(release.balance.map(w=>w*gain),28);
+      // Rector et al. (2007): each layer is scaled to the frame's own range
+      // before its stretch. The display shader divides by the metered white
+      // level; the release fit keeps only the relative layer balance.
+      const mean = release.balance.reduce((x,y)=>x+y,0)/3;
+      co.set(release.balance.map(w=>w/mean*PRESS_STRETCH*(obs.displayGainMult ?? 1)),28);
       co[6] = release.longCompression;
       co[37] = release.saturation;
       co[38] = release.vis;
@@ -1680,9 +1698,16 @@ export class RenderResources {
     const snapFlag = aeOn && (!this.lastAutoExpEnabled || this.meterKey!==meterKey) ? 1 : 0;
     this.meterKey = meterKey;
     this.lastAutoExpEnabled = aeOn;
-    const meterIdx =
-      obs.meteringMode === 'whole_frame' ? 0.0 : obs.meteringMode === 'spot_galaxy' ? 2.0 : 1.0;
-    const tauBase = Math.min(Math.max(obs.adaptationTimeSec ?? 0.85, 0.08), 6.0);
+    // Survey programs plan a fixed dose from the whole detector.
+    const meterIdx = meterPattern(obs, survey);
+    // Adapt like an eye while the camera moves, so stars and the bulge
+    // entering the frame cannot pump it. A still camera meters its frame
+    // within a tenth of a second, so an edit settles without drift.
+    const pose = [camera.mode,camera.flyPos,camera.flyQuat,camera.inclDeg,camera.azDeg,camera.zoom,
+      camera.panGal,camera.fovYDeg,camera.width,camera.height,camera.digitalZoom].join();
+    const still = pose === this.meterPose;
+    this.meterPose = pose;
+    const tauBase = still ? .1 : Math.min(Math.max(obs.adaptationTimeSec ?? 0.85, 0.08), 6.0);
 
     const ae = this.autoExpUniF32;
     ae[0] = aeOn ? 1.0 : 0.0;
@@ -1691,8 +1716,8 @@ export class RenderResources {
     ae[3] = 0.985; // highPercentile (clips individual bright foreground stars -> zero star-entry flicker!)
 
     ae[4] = dtSec;
-    ae[5] = tauBase * 0.65; // tau_brighten -> stop down into bright cores smoothly
-    ae[6] = tauBase * 1.15; // tau_darken -> dark-adapt into outer arms smoothly
+    ae[5] = still ? tauBase : tauBase * 0.65; // tau_brighten -> stop down into bright cores smoothly
+    ae[6] = still ? tauBase : tauBase * 1.15; // tau_darken -> dark-adapt into outer arms smoothly
     // The disc fit already carries the exposure. Allow only modest
     // adaptation as empty sky enters the whole-frame trimmed log mean.
     ae[7] = idealLook ? 0.012 : 0.24;
@@ -1725,7 +1750,9 @@ export class RenderResources {
       ae[18] = co[23]!**2;
       ae[27] = co[27]!;
       // Keep the one-visit XDF calibration at survey sampling.
-      ae[23] = program==='Auto' ? lens ? limits.maxStack : area>1 ? 64 : 1 : 1;
+      const inSpace = observingSite(obs.observerLocation, !!basePreset.virtualCamera, camera)==='in_situ';
+      const stackLimit = lens ? limits.maxStack : (area>1 || inSpace) ? 64 : 1;
+      ae[23] = program==='Auto' ? stackLimit : 1;
       ae[19] = 0;
       ae.set([...lens?.exposureIndexRange ?? [100,102400],0,0,0,0,0,0],28);
     }
@@ -1738,6 +1765,9 @@ export class RenderResources {
       ae[3] = limits.eye ? effCamCfg.focalLengthM/.002 : fNumber;
       meterResponse(ae,co,basePreset,obs);
     }
+    // Display black and white levels: quantiles of the frame and the
+    // white margin above the upper one (one rule for every device).
+    ae.set(displayLevels(obs),36);
     ae[15] = calibrated ? 1 : snapFlag;
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
@@ -1792,6 +1822,28 @@ export class RenderResources {
       buffer.destroy();
       texture.destroy();
     }
+  }
+
+  // Post-optics scene-linear flux per render pixel (rgb), before the
+  // detector and display. Tools use it to fit display transforms.
+  async readTelescopeFlux(stride = 2) {
+    const t=this.telescope, dev=this.device;
+    if (!t || !dev) throw Error('No telescope image');
+    const {width,height}=t;
+    const buffer=dev.createBuffer({size:width*height*16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+    try {
+      const encoder=dev.createCommandEncoder();
+      encoder.copyBufferToBuffer(t.result,0,buffer,0,width*height*16);
+      dev.queue.submit([encoder.finish()]);
+      await this.lease!.map(buffer);
+      this.lease!.check();
+      const src=new Float32Array(buffer.getMappedRange());
+      const w=Math.floor(width/stride), h=Math.floor(height/stride);
+      const data=new Float32Array(w*h*3);
+      for (let y=0;y<h;y++) for (let x=0;x<w;x++) for (let c=0;c<3;c++)
+        data[(y*w+x)*3+c]=src[((y*stride)*width+x*stride)*4+c]!;
+      return {width:w,height:h,data};
+    } finally { buffer.destroy(); }
   }
 
   async readFilmTap() {
@@ -2403,7 +2455,7 @@ export class RenderResources {
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
-        program: obs.filmProgram, index: obs.filmIndex, metering: obs.filmMeter,
+        program: obs.filmProgram, index: obs.filmIndex, metering: obs.meteringMode,
         automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
         leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears, storageC: obs.filmStorageC, defects: obs.filmDefects, pullSpeed: obs.filmPullSpeed, shield: obs.filmShield, pocket: obs.filmPocket,
@@ -2484,7 +2536,8 @@ export class RenderResources {
     const gamut = obs.presentMode === 1 ? obs.displayGamut ?? 'srgb' : 'srgb';
     const preset = resolveCameraPresetForState(obs.cameraPreset, obs.viewSurveyMode,
       obs.surveyPreset, undefined, obs.telescopeOptics);
-    const aces = obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : preset === 'ideal_space';
+    const body = PHYSICAL_CAMERA_PRESETS[preset];
+    const aces = obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : !!body.lens || !!body.virtualCamera;
     const hdr = !this.owner.forceSdr && wantsExtended(!!this.highRange?.matches,
       obs.presentMode === 1 && !releaseFor(obs) && aces && !!obs.preferHdrDisplay, obs.displayHeadroom);
     const request = `${gamut}-${hdr}`;
@@ -2517,7 +2570,7 @@ export class RenderResources {
     paramsEpoch?: number,
     points?: PointSourceBuffer,
     snapshot = false,
-    noiseOnly: FrameTelemetry | null = null,
+    previousOptics: FrameTelemetry | null = null,
   ): FrameTelemetry {
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
@@ -2587,12 +2640,12 @@ export class RenderResources {
 
     // Only the session can attest that the view is clean. Match the exact
     // previous submission too, since scripted renders can replace its buffers.
-    const idle = noiseOnly && noiseOnly === this.opticalFrame && !scan &&
+    const idle = previousOptics && previousOptics === this.opticalFrame && (!scan || this.film) &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     const target = this.context.getCurrentTexture().createView();
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
-      ? this.encodeDetectorFrame(noiseOnly, target, ringSlot >= 0)
+      ? this.encodeDetectorFrame(previousOptics, target, ringSlot >= 0, obs)
       : this.encodeSingleDisplayFrame(
         params,
         camera,
@@ -2657,30 +2710,45 @@ export class RenderResources {
     return telemetry;
   }
 
-  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean) {
+  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean, obs: ObsState) {
     const start = performance.now();
     const enc = this.device!.createCommandEncoder();
     const ctx = this.frameCtx;
     ctx.displayTarget = target;
     ctx.tsOn = timed;
-    // Metering is downstream of optics. The histogram is read-only during
-    // adaptation and remains valid until another scene is submitted.
-    const dt = this.exposureDelta();
-    if (this.lastAutoExpEnabled) {
-      this.autoExpUniF32[4] = dt;
-      this.autoExpUniF32[15] = 0; // never repeat the first-frame snap
-      this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, this.autoExpUniF32);
-      const pass = enc.beginComputePass({timestampWrites: ctx.timestampWrites(18, timed)});
-      pass.setPipeline(ctx.b.autoExpAdaptPipe);
-      pass.setBindGroup(0, ctx.b.autoExpAdaptBg);
-      pass.dispatchWorkgroups(1);
-      pass.end();
+    if (this.film) {
+      this.film.reprocess(enc, ctx.telescope!.scene, target, {
+        metering: obs.meteringMode, developmentMin: obs.filmDevelopmentMin, temperatureC: obs.filmTemperatureC,
+      });
+    } else {
+      // A new pattern reweights the same optical samples. Otherwise keep
+      // adapting from the previous histogram until the next scene submission.
+      const dt = this.exposureDelta();
+      if (this.lastAutoExpEnabled) {
+        const ae = this.autoExpUniF32;
+        const pattern = meterPattern(obs, ae[0]! >= 7);
+        const reweight = pattern !== ae[1];
+        ae[1] = pattern;
+        ae[4] = dt;
+        ae[5] = .1; // Stationary view, as in the full pass.
+        ae[15] = 0; // never repeat the first-frame snap
+        this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, this.autoExpUniF32);
+        if (reweight) {
+          autoExposurePass.encode(enc, ctx);
+        } else {
+          const pass = enc.beginComputePass({timestampWrites: ctx.timestampWrites(18, timed)});
+          pass.setPipeline(ctx.b.autoExpAdaptPipe);
+          pass.setBindGroup(0, ctx.b.autoExpAdaptBg);
+          pass.dispatchWorkgroups(1);
+          pass.end();
+        }
+      }
+      composeDisplayPass.encode(enc, ctx);
     }
-    composeDisplayPass.encode(enc, ctx);
     const totalMs = performance.now() - start;
     return {
       enc, stats: previous.hierarchy, sfStats: previous.starfield,
-      activeSplatCount: previous.activeSplatCount, tsMask: timed ? (1 << 16) | (this.lastAutoExpEnabled ? 1 << 18 : 0) : 0,
+      activeSplatCount: previous.activeSplatCount, tsMask: timed && !this.film ? (1 << 16) | (this.lastAutoExpEnabled ? 1 << 18 : 0) : 0,
       cpuStages: {hierarchyMs: 0, starfieldMs: 0, uniformUploadMs: totalMs, lodSpawnCpuMs: 0, totalMs},
     };
   }

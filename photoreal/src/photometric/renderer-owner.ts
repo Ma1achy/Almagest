@@ -70,6 +70,7 @@ export class RendererOwner {
     }
   }
   async readFilmTap() { return this.read(r=>r.readFilmTap()); }
+  async readTelescopeFlux(stride = 2) { return this.read(r=>r.readTelescopeFlux(stride)); }
   async renderFilmPreview(...args: Args<'renderFilmPreview'>) {
     args[0] = this.bounded(args[0]);
     return this.read(r => r.renderFilmPreview(...args));

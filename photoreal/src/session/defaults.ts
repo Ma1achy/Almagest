@@ -55,7 +55,7 @@ export function makeDefaultObs(): ObsState {
     // Resolve the instrument's display part after survey and camera patches.
     displayGamut: 'srgb',
     autoExposure: OBS.autoExposure,
-    meteringMode: OBS.meteringMode,
+    meteringMode: 'matrix',
     adaptationTimeSec: OBS.adaptationTimeSec,
     preferHdrDisplay: OBS.preferHdrDisplay,
     motionBlurStrength: OBS.motionBlurStrength,

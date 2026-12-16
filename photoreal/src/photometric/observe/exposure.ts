@@ -46,6 +46,8 @@ export function meterResponse(ae:Float32Array, co:Float32Array, c:PhysicalCamera
   ae[23]=limits.eye ? 1 : Math.min(256,limits.maxStack);
   ae[24]=limits.frame;
   ae[25]=limits.overhead;
-  ae[26]=Math.max(c.exposureTimeSec,skyLimited);
+  // An explicit visit specifies its preferred sub duration. Auto can
+  // still shorten it to protect wells and spend the balance on more reads.
+  ae[26]=obs.exposureTimeSec ?? Math.max(c.exposureTimeSec,skyLimited);
   ae[27]=obs.stackCount ?? c.stackCount;
 }

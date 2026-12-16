@@ -1,6 +1,6 @@
 # Film cameras
 
-In Observation, choose a device, then **Try a tracked exposure** for a dark-sky starting point. Changing the device keeps the last settings. Selecting Telescope restores the previous survey controls. The AE-1 starts at 1/60 s with a manual fallback of f/1.8 below the meter floor. Exposure times over 2 s represent Bulb. The SX-70 has a conservative 10 s automatic limit. Manual SX-70 exposures assume a modified shutter.
+In Observation, choose a device, then **Try a tracked exposure** for a dark-sky starting point. Each body starts in Auto. Tracking aligns exposures while the automatic shutter stays within its rated range. On the AE-1, manual exposures over 2 s represent Bulb. The SX-70 has a conservative 10 s automatic limit. Manual SX-70 exposures assume a modified shutter.
 
 ## Interface and units
 

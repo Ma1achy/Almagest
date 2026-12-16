@@ -362,7 +362,6 @@ export interface ObsState {
   iso?: number;
   filmProgram?: 'Av'|'Tv'|'P'|'Auto';
   filmIndex?: number;
-  filmMeter?: 'centre'|'whole'|'spot';
   filmSeconds?: number;
   filmAperture?: number;
   filmAutomatic?: boolean;
@@ -441,8 +440,8 @@ export interface ObsState {
   tonemapMode?: 'cinematic_asinh' | 'lupton_asinh' | 'filmic_aces';
   /** Enable GPU log2-luminance histogram auto-exposure with temporal eye-adaptation. */
   autoExposure?: boolean;
-  /** Auto-exposure scene metering mode ('whole_frame' | 'centre_weighted' | 'spot_galaxy'). */
-  meteringMode?: 'whole_frame' | 'centre_weighted' | 'spot_galaxy';
+  /** Metering pattern for every automatic exposure, film bodies included. */
+  meteringMode?: 'matrix' | 'centre' | 'spot' | 'highlight';
   /** Temporal eye-adaptation speed tau_adapt in seconds (default 0.85 s). */
   adaptationTimeSec?: number;
   /** Request float16 extended-range HDR WebGPU swapchain where supported by browser/display. */

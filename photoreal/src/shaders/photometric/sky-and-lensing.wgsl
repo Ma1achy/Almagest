@@ -165,7 +165,8 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
     return legacy_rgb_output(i_total, obs.display_weights.xyz);
   }
   if (u_cam_opt.press.w>0.0 && debug_mode==0u) {
-    return press_output(i_total+extra_disp_rgb,p_px);
+    // Release processing also starts from a sky-subtracted frame.
+    return press_output(black_point(i_total,display_levels().x)+extra_disp_rgb,p_px);
   }
   let c_lin = display_exposure(i_total, extra_disp_rgb, filtered.xyz);
   return display_tonemap(c_lin,p_px);

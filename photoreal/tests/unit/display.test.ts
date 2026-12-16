@@ -73,6 +73,7 @@ for (const cinematic of [false,true]) it('preserves the disc hierarchy and highl
     @group(0) @binding(0) var<storage,read_write> samples:array<vec4f>;
     ${aces.slice(aces.indexOf('fn srgb_encode'),aces.indexOf('fn aces_toe'))}
     ${display.slice(display.indexOf('fn display_primaries'),display.indexOf('fn survey_output'))}
+    ${display.slice(display.indexOf('fn tone_output'),display.indexOf('fn aces_tonescale'))}
     ${display.slice(display.indexOf('fn space_camera_output'))}
     @compute @workgroup_size(1)
     fn main(@builtin(global_invocation_id) id:vec3u){

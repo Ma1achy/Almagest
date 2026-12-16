@@ -1,6 +1,6 @@
 import { compile, graph, library } from '../graph/observe';
 import { imaxFilms } from '../../data/devices/imax';
-import { filmDevice, library as parts, presetDocuments, stockOptions, trackedSeconds, type FilmId, type FilmDevice, type Hardware } from '../photometric/film/device';
+import { automaticSeconds, filmDevice, library as parts, presetDocuments, stockOptions, trackedSeconds, type FilmId, type FilmDevice, type Hardware } from '../photometric/film/device';
 import { dyeBasis } from '../photometric/film/reader';
 import { catalogue, filmName, item, rigId, rigName, rigOf, shutterRange, swap, type Item, type Rig, type Slot } from '../photometric/film/rig';
 import type { RendererSession } from '../session/renderer-session';
@@ -159,7 +159,7 @@ class Previews {
         const shot = await this.session.renderer.renderFilmPreview(params, {...camera, width, height}, {...obs, filmDevice: id as FilmId,
           filmFrameEdition: stock === filmDevice(currentId(this.session)).stock ? obs.filmFrameEdition : undefined,
           filmAutomatic: true, filmProgram: 'Auto', filmIndex: undefined, filmAperture: lens.fRange![0], surveyReplay: undefined,
-          filmSeconds: obs.filmTracking ? trackedSeconds(id as FilmId) : 1/60});
+          filmSeconds: automaticSeconds(id as FilmId)});
         const ms = performance.now() - t0;
         rendered = true;
         // An edit during the readback makes this frame stale.

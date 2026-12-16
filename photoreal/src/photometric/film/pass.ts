@@ -100,26 +100,45 @@ export class FilmPass {
       this.instant,this.ambient]) buffer.destroy();
   }
 
-  encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame) {
+  private lastFrame?: FilmFrame;
+
+  // The session has verified the scene, camera, crop, stock and noise seed.
+  // Development time only changes dye transfer and veil. The next
+  // adaptation frame resumes the meter with the full elapsed time.
+  reprocess(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView,
+            changes: Pick<FilmFrame,'metering'|'developmentMin'|'temperatureC'>) {
+    if (!this.lastFrame) throw Error('Missing film exposure');
+    const prior=this.lastFrame;
+    const timeOnly=changes.developmentMin!==prior.developmentMin &&
+      changes.metering===prior.metering && changes.temperatureC===prior.temperatureC;
+    this.encode(enc,scene,target,{...prior,...changes},timeOnly);
+  }
+
+  encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame, timeOnly=false) {
+    this.lastFrame = frame;
     const params = filmParameters(frame,this.width,this.height);
-    const now=performance.now();
-    params[470*4+1]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
-      -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
-    this.lastTracking=frame.tracking;
-    this.lastStock=frame.automatic ? frame.id : undefined;
-    this.lastMeterTime=now;
-    this.device.queue.writeBuffer(this.parameters,0,params);
+    const resume=timeOnly && !!params[40];
+    if (!resume) {
+      const now=performance.now();
+      params[470*4+1]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
+        -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
+      this.lastTracking=frame.tracking;
+      this.lastStock=frame.automatic ? frame.id : undefined;
+      this.lastMeterTime=now;
+      this.device.queue.writeBuffer(this.parameters,0,params);
+    }
     const print = instantParameters(frame);
     this.device.queue.writeBuffer(this.instant,0,print);
     const a = this.density, b = this.scratch;
-    enc.copyTextureToBuffer({texture:scene},{buffer:a,bytesPerRow:this.stride*16},[this.width,this.height]);
+    if (resume) enc.copyBufferToBuffer(this.rows,0,a,0,a.size);
+    else enc.copyTextureToBuffer({texture:scene},{buffer:a,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
       const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient];
       return this.device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:bindings[name].map(binding => ({binding,resource:{buffer:resources[binding]!}}))});
     };
-    const pass = enc.beginComputePass();
+    let pass = enc.beginComputePass();
     const run = (name: Kernel, input: GPUBuffer, output?: GPUBuffer) => {
       const pipe = this.pipelines.get(name)!;
       pass.setPipeline(pipe);
@@ -128,25 +147,34 @@ export class FilmPass {
       else if (name === 'prefix_rows' || name === 'prefix_flux') pass.dispatchWorkgroups(Math.ceil(this.height/64));
       else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
     };
-    run('meter',a);
-    if (!frame.tracking) run('prefix_flux',a,this.rows);
-    run('project',a,b);
-    run('veil_x',b,this.rows);
-    run('lens_x',b,a);
-    run('lens_y',a,b);
-    run('veil_y',this.rows,b);
-    // Keep b sharp for direct exposure. Only the reflected paths
-    // sample the irradiated source, via its horizontal integrals.
-    run('scatter_x',b,this.rows);
-    run('scatter_y',this.rows,a);
-    run('prefix_rows',a,this.rows);
-    // Stray light joins the exposure before development. Sealed bodies
-    // skip both dispatches, leaving the exposure untouched.
-    if (print[0]) {
-      run('leak_ambient',b,b);
-      run('leak',b,b);
+    if (!resume) {
+      run('meter',a);
+      if (!frame.tracking) run('prefix_flux',a,this.rows);
+      run('project',a,b);
+      run('veil_x',b,this.rows);
+      run('lens_x',b,a);
+      run('lens_y',a,b);
+      run('veil_y',this.rows,b);
+      // Keep b sharp for direct exposure. Only the reflected paths
+      // sample the irradiated source, via its horizontal integrals.
+      run('scatter_x',b,this.rows);
+      run('scatter_y',this.rows,a);
+      run('prefix_rows',a,this.rows);
+      // Stray light joins the exposure before development. Sealed bodies
+      // skip both dispatches, leaving the exposure untouched.
+      if (print[0]) {
+        run('leak_ambient',b,b);
+        run('leak',b,b);
+      }
+      run('negative',b,a);
+      // The prefix sums are dead after negative(). Keep the unprocessed
+      // density in their buffer so changing print time needs no new dose.
+      if (params[40]) {
+        pass.end();
+        enc.copyBufferToBuffer(a,0,this.rows,0,a.size);
+        pass=enc.beginComputePass();
+      }
     }
-    run('negative',b,a);
     if (print[7]) run('spread',a,a);
     if (params[40]) {
       run('dye_x',a,b);

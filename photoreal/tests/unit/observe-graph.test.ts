@@ -1,3 +1,4 @@
+import {filmDevice} from '../../src/photometric/film/device';
 import {choices} from '../../src/ui/device-picker';
 import {cameraEye,cameraFocalPx,cameraFrame,cameraScalePx,enterFlyFromOrbit} from '../../src/rosse-core/camera';
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/rosse-core/camera-state';
@@ -5,7 +6,7 @@ import {hardware} from '../../src/graph/hardware';
 import {expect,it} from 'vitest';
 import {compile,currentGraph,graph,library} from '../../src/graph/observe';
 import {RendererSession,defaultSessionState} from '../../src/session/renderer-session';
-import {decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/photometric/export';
+import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/photometric/export';
 
 function session():RendererSession {
   return Object.assign(Object.create(RendererSession.prototype),defaultSessionState(640,480,'spiral'));
@@ -16,6 +17,12 @@ for (const device of library) it('lowers and restores '+device.name,()=>{
   const plan=compile(graph(device));
   plan.install(s);
   expect(plan.passes).toHaveLength(8);
+  if ('film' in device) {
+    const {body,cine}=filmDevice(device.film);
+    expect(s.obs.meteringMode).toBe(cine ? 'spot' : 'centre');
+    expect(s.obs.filmSeconds).toBeGreaterThanOrEqual(body.shutterS![0]!);
+    expect(s.obs.filmSeconds).toBeLessThanOrEqual(body.shutterS![1]!);
+  }
   if ('survey' in device && !device.ideal && !device.press) {
     const legacy=session();
     legacy.obs.viewSurveyMode='mode_a';
@@ -25,6 +32,50 @@ for (const device of library) it('lowers and restores '+device.name,()=>{
   const {scene}=snapshotViewportState({version:'galaxy-jepa-s0-v4',params:s.params,camera:s.camera,obs:s.obs},null);
   const saved=decodeStateFromHash(encodeStateToHash({...scene,params:s.params,camera:s.camera,obs:scene.obs as typeof s.obs}));
   expect(currentGraph(saved!.obs)).toEqual(graph(device));
+});
+
+it('restores the active meter from older film and telescope links',()=>{
+  const restore=(obs:object)=>parseGalaxyState(JSON.stringify({obs})).obs;
+  const old={meteringMode:'spot_galaxy'};
+  expect(restore(old).meteringMode).toBe('spot');
+  expect(restore({...old,filmDevice:'portra'}).meteringMode).toBe('centre');
+  const film=restore({...old,filmDevice:'portra',filmMeter:'whole'});
+  expect(film.meteringMode).toBe('matrix');
+  expect(film).not.toHaveProperty('filmMeter');
+});
+
+it('reuses the optical frame for metering and development, invalidating on coalesced edits',()=>{
+  const s=session();
+  const frames:unknown[]=[];
+  Object.assign(s,{
+    debug:{}, dirty:true, paramsEpoch:1,
+    renderer:{
+      isGpuQueueSaturated:()=>false,
+      render:(...args:unknown[])=>{
+        frames.push(args[9]);
+        return {hierarchy:{spawnsThisFrame:0},starfield:{}};
+      },
+    },
+    perfMonitor:{recordRenderedRafFrame:()=>{},notifyIdleTick:()=>{}},
+  });
+  const first=s.frame(0);
+  expect(first).toBeTruthy();
+  s.setObs({meteringMode:'spot'});
+  s.frame(20);
+  s.setObs({meteringMode:'centre',detectorFrame:77});
+  s.frame(40);
+  s.setObs({meteringMode:'matrix'});
+  s.setCamera({azDeg:s.camera.azDeg+10});
+  s.frame(60);
+  s.setObs({filmDevice:'instant',filmAutomatic:true,filmProgram:'Auto',filmDevelopmentMin:5});
+  const instant=s.frame(80);
+  s.setObs({filmDevelopmentMin:10});
+  s.frame(5000);
+  // Processing a settled frame must not start another adaptation loop.
+  expect(s.frame(5020)).toBeNull();
+  s.setObs({filmDevelopmentMin:15,filmCrop:1.2});
+  s.frame(5040);
+  expect(frames).toEqual([null,first,null,null,null,instant,null]);
 });
 
 it('checks inputs before committing edits and lowers the direct route',()=>{
@@ -71,12 +122,12 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
     stackCount:64,enableDeepField:true,deepFieldDensity:0.35,presentMode:1,autoExposure:false,
     tonemapMode:'cinematic_asinh'});
   select('Ideal space camera');
-  expect(s.obs).toMatchObject({exposureProgram:'Auto',autoExposure:false,meteringMode:'whole_frame',displayGainMult:1});
+  expect(s.obs).toMatchObject({exposureProgram:'Auto',autoExposure:false,meteringMode:'matrix',displayGainMult:1});
   expect(s.obs.tonemapMode).toBeUndefined();
   expect(s.obs.stackCount).toBeUndefined();
   expect(s.obs.exposureTimeSec).toBeUndefined();
   select('Hubble ACS');
-  expect(s.obs).toMatchObject({autoExposure:false,meteringMode:'centre_weighted'});
+  expect(s.obs).toMatchObject({autoExposure:false,meteringMode:'matrix'});
 });
 
 it('assigns the 36 inventory controls once and omits merged and retired widgets',()=>{
