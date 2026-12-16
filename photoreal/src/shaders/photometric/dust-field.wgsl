@@ -185,10 +185,11 @@ fn gamer_sum(world: vec3f, footprint: f32, b: u32) -> vec2f {
 // alpha: exp of the LUT's ln(G / M). Texel centres are clamped because the
 // host sampler repeats.
 const GAMER_LUT_N: f32 = 64.0;
-const GAMER_LUT_NA: f32 = 16.0;
-fn gamer_phi(zs: vec2f, alpha: f32) -> f32 {
+const GAMER_LUT_NA: f32 = 4.0;
+// One LUT slice per band, baked at that band's filament power.
+fn gamer_phi(zs: vec2f, band: u32) -> f32 {
   let u = sqrt(min(abs(zs.x), 8.0) / 8.0);
-  let w = (alpha - 0.5) / 4.0;
+  let w = (f32(band) + 0.5) / GAMER_LUT_NA;
   // Rows sit at sigma_u = j / (N - 1), so sigma_u maps to texel centres exactly.
   let v = (clamp(zs.y, 0.0, 1.0) * (GAMER_LUT_N - 1.0) + 0.5) / GAMER_LUT_N;
   let lo = vec3f(0.5 / GAMER_LUT_N, 0.5 / GAMER_LUT_N, 0.5 / GAMER_LUT_NA);
@@ -213,7 +214,7 @@ fn dust_field(world: vec3f, footprint: f32) -> f32 {
   for (var b = 0u; b < 4u; b++) {
     let r = gamer_band(q, fp, stretch, b, f0);
     if (r.z < 0.0) { break; }
-    phi *= gamer_phi(r.xy, u_dust_field.gamer.x);
+    phi *= gamer_phi(r.xy, b);
     f0 = r.z;
   }
   return phi;

@@ -248,7 +248,10 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
     // filtered at the fine footprint over its expectation at the coarse
     // one. Both are conditional means of one field, so the ratio averages
     // to 1 over the coarse cell and the measured column is kept.
-    let detail = clamp(dust_field(p, fine) / max(dust_field(p, coarse), 1e-3), 0.0, 16.0);
+    // Half the log contrast (see above): the square root of the unit-mean
+    // ratio keeps the cloud's median column (what the 2 deg measurement
+    // gives) and lowers its mean, as a median under a lognormal should.
+    let detail = sqrt(clamp(dust_field(p, fine) / max(dust_field(p, coarse), 1e-3), 0.0, 16.0));
     let col = c.w * d_len * exp(-0.5 * q) / sqrt(vv) * detail;
     // Insertion by depth.
     var j = h.n;

@@ -61,8 +61,11 @@ export const GAMER_OCTAVE_RMS = 0.27;
  * turn into a foam that a 36 pc beam averages to Gaussian). So Phi is a product
  * of GAMER sums, one per band of GAMER_BAND octaves (600-75, 75-9, 9-1.2,
  * 1.2-0.15 pc), each standardised by its own sigma: filaments within filaments.
- * Best: nu 1, alpha 2, floor 0.1: MW chi 0.74 (worst seed 0.81), small-scale
- * beta 2.57 (Polaris 2.65 +- 0.17), band rms 0.42 (continuity target 0.47).
+ * Band b inverts with alpha decay^b. decay 1 (MW chi 0.74, small-scale beta
+ * 2.57, band rms 0.42) made nearby clouds read as black ropes; decay 0.7 keeps
+ * MW chi 0.74 and gives beta 2.88, band rms 0.23, inside the factor-2 rms
+ * tolerance of the continuity target (0.47). Chosen: nu 1, alpha 2, floor 0.1,
+ * decay 0.7.
  */
 export interface GamerParams {
   /** Amplitude spectral index above the break: a_k = f_k^-nu. */
@@ -75,8 +78,12 @@ export interface GamerParams {
   alpha: number;
   /** Core floor of the inverse transform, in standardised units. */
   floor: number;
+  /** Per-band filament power decay: band b inverts with alpha * decay^b. */
+  decay: number;
 }
-export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1 };
+export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1, decay: 0.7 };
+/** Filament power of band b. */
+export const gamerBandAlpha = (g: GamerParams, b: number) => g.alpha * g.decay ** b;
 /** Octaves per GAMER band; GAMER_K / GAMER_BAND bands multiply. */
 export const GAMER_BAND = 4;
 export const GAMER_BANDS = 4;
@@ -210,7 +217,8 @@ export function gamerG(zr: number, su: number, g: GamerParams) {
 // that sigma_u. G for every row comes from heat-equation steps (each row
 // convolves the previous with the small Gaussian of the variance increment).
 
-export const LUT_N = 64, LUT_NA = 16, LUT_ZMAX = 8, LUT_A0 = 0.5, LUT_ASPAN = 4;
+/** LUT: one slice per band, baked at that band's exact alpha (no alpha interpolation). */
+export const LUT_N = 64, LUT_NA = GAMER_BANDS, LUT_ZMAX = 8;
 const ZG = 10, NG = 4001, DG = 2 * ZG / (NG - 1);
 // Rows include both ends: sigma_u = 0 (the bare transform) and 1 (nothing resolved: exactly 1).
 const rowSigma = (j: number, n = LUT_N) => j / (n - 1);
@@ -309,7 +317,7 @@ export function gamerLogPhi(s: GamerSample, g: GamerParams, ratio = 2) {
 
 /** Unit-mean filtered density at a sample. */
 export const gamerPhi = (s: GamerSample | GamerSample[], g: GamerParams, ratio = 2) =>
-  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, b) => t + gamerLogPhi(b, g, ratio), 0));
+  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, x, b) => t + gamerLogPhi(x, { ...g, alpha: gamerBandAlpha(g, b) }, ratio), 0));
 
 /** Gaussian-closure normaliser E[T(z)], z ~ N(0, 1) (reference only: the field uses the measured means). */
 export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
@@ -317,13 +325,13 @@ export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
 // LUT layout (rgba16float 3D, LUT_N x LUT_N x LUT_NA, mip 0 only):
 //   x: u = sqrt(|z_r| / LUT_ZMAX)  (dense near z = 0, where the filaments are)
 //   y: sigma_u in [0, 1], row j at sigma_u = j / (LUT_N - 1), texel coordinate (sigma_u (LUT_N - 1) + .5) / LUT_N
-//   z: w = (alpha - LUT_A0) / LUT_ASPAN
+//   z: band b at w = (b + 0.5) / LUT_NA, baked at alpha * decay^b
 //   r: ln(G / M_measured) for the shared floor, nu and lacunarity; g, b, a unused.
 // Texel centres at (i + 0.5) / n; the shader clamps to the centre range.
 export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
   const out = new Float32Array(4 * n * n * na);
   for (let k = 0; k < na; k++) {
-    const gk: GamerParams = { ...g, alpha: LUT_A0 + LUT_ASPAN * (k + 0.5) / na };
+    const gk: GamerParams = { ...g, alpha: gamerBandAlpha(g, k) };
     const t = gamerTable(gk, ratio);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -336,6 +344,6 @@ export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
 }
 
 /** Continuous LUT coordinates for a sample (same mapping as the shader, before clamping). */
-export function gamerLutCoord(s: GamerSample, alpha: number) {
-  return [Math.sqrt(Math.min(Math.abs(s.zr), LUT_ZMAX) / LUT_ZMAX), (s.su * (LUT_N - 1) + 0.5) / LUT_N, (alpha - LUT_A0) / LUT_ASPAN] as const;
+export function gamerLutCoord(s: GamerSample, band: number) {
+  return [Math.sqrt(Math.min(Math.abs(s.zr), LUT_ZMAX) / LUT_ZMAX), (s.su * (LUT_N - 1) + 0.5) / LUT_N, (band + 0.5) / LUT_NA] as const;
 }
