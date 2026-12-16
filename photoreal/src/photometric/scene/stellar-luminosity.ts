@@ -1,3 +1,4 @@
+import { hash } from './stellar-tree';
 import sed from '../default_sed_v2.json';
 import { stellarML } from '../physics/galaxy-model';
 import { stellarColourGrid } from '../spectra';
@@ -107,24 +108,70 @@ export function stellarGpuTable(lut: Float32Array, resolvedLight: number) {
   return gpu;
 }
 
-// The catalogue LF is sampled by tracer rank, not by number. Compress
-// contiguous ranks into bins preserving their first and second moments.
-// The low-mass bin carries the remaining number from the SSP mass budget.
+// Approximate evolutionary phases at the old solar calibration point.
+// Light fractions are quadrature weights, not number fractions. Scale
+// the bright ladder with the SSP fluctuation luminosity. The turnoff
+// and the lower main sequence carry most of the surviving stars.
+const share = [0.009, 0.055, 0.16, 0.216, 0.31, 0.25];
 export function fieldLF(reserved: number) {
-  let skip = totalWeight * reserved;
-  const bins = [0, 0.008, 0.038, 0.18, 0.5, 1];
-  return bins.slice(1).map((end, i) => {
-    let first = 0,
-      second = 0;
-    for (let j = Math.round(bins[i]! * lfWeights.length); j < Math.round(end * lfWeights.length); j++) {
-      const l = lfWeights[lfWeights.length - 1 - j]!;
-      const use = Math.min(skip, l);
-      skip -= use;
-      first += l - use;
-      second += (l - use) * l;
-    }
-    return { share: first / (totalWeight * (1 - reserved)), power: second / (first || 1) / fullMoment };
-  });
+  const power = [30, 6, 1.25, 0.27, 0.025, 0];
+  const scale =
+    unresolvedMoment(reserved) /
+    fullMoment /
+    power.reduce((sum, l, i) => sum + l * share[i]! * secondMoment[i]!, 0);
+  return share.map((light, i) => ({ share: light, power: power[i]! * scale }));
+}
+
+// Stratify in number, then renormalize each complete group and its
+// terminal remainder in light. A packet can contain billions of stars.
+// The tables make a random access sample independent of cone traversal.
+const GROUP = 128;
+function phaseSamples(phase: number, count: number) {
+  const samples = [];
+  let total = 0,
+    hotLight = 0;
+  for (let j = 0; j < count; j++) {
+    const u = (j + 0.5) / count;
+    // dN/dm ~ m^-1.3 below 0.5 Msun, ~ m^-2.3 above (Kroupa).
+    // A shallower mass-luminosity relation below the knee. Evolved
+    // bins use dN/dM_R ~ 10^(0.3 M_R) with a narrow helium clump.
+    const mass = (1 - u) * 0.08 ** -0.3 + u * 0.5 ** -0.3;
+    const range = [4, 6, 1.55, 5, 16][phase];
+    const weight =
+      range === undefined
+        ? mass ** (-2.5 / 0.3)
+        : phase === 4
+          ? (1 - u * (1 - range ** -0.325)) ** (-1 / 0.325)
+          : (1 - u * (1 - range ** -0.75)) ** (-1 / 0.75);
+    // Cool upper RGB, warmer lower RGB. On the main sequence the
+    // ordering reverses. A blue loop overlaps the giant sequence.
+    const hot = phase < 3 ? 1 / (1 + Math.exp(16 * (u - 0.51))) : u ** 4;
+    total += weight;
+    hotLight += hot * weight;
+    samples.push({ weight, hot });
+  }
+  for (const star of samples) {
+    star.weight *= count / total;
+    star.hot = (star.hot - hotLight / total) / Math.max(hotLight / total, 1 - hotLight / total);
+  }
+  return samples;
+}
+const phases = share.map((_, phase) => Array.from({ length: GROUP + 1 }, (_, n) => phaseSamples(phase, n)));
+
+const peakWeight = phases.map((tables) => Math.max(...tables.slice(1).map((row) => row.at(-1)!.weight)));
+const squares = phases.map((tables) =>
+  tables.map((row) => row.reduce((sum, star) => sum + star.weight ** 2, 0)),
+);
+const secondMoment = squares.map((row) => row[GROUP]! / GROUP);
+
+export function stellarSample(phase: number, n: number, index: number, seed: number) {
+  const group = Math.floor(index / GROUP);
+  const scramble = hash(seed ^ group);
+  const start = group * GROUP;
+  const size = Math.min(GROUP, n - start);
+  // An odd stride permutes a power-of-two block. Rotate short tails.
+  const rank = ((index - start) * (size === GROUP ? 53 : 1) + scramble) % size;
+  return phases[phase]![size]![rank]!;
 }
 
 const ages = sed.grids.log10_age_yr,
@@ -141,13 +188,23 @@ export function stellarBins(lum: number, age: number, z: number, lf: ReturnType<
   const at = (j: number) => moments[j]![a.i]! * (1 - a.t) + moments[j]![a.i + 1]! * a.t;
   const bar = at(b.i) * (1 - b.t) + at(b.i + 1) * b.t;
   let remaining = Math.max(lf.length, Math.round((lum * 1e6 * stellarML(age, z)) / 0.4));
+  const ceiling = maxPhysicalStarLum1e6LsunR(age);
   return lf.map(({ share, power }, i) => {
     const light = lum * share;
     const n =
       i === lf.length - 1
         ? remaining
-        : Math.min(remaining - (lf.length - i - 1), Math.max(1, Math.round(light / (bar * power || 1))));
+        : Math.min(
+            remaining - (lf.length - i - 1),
+            Math.max(
+              1,
+              Math.ceil((light * peakWeight[i]!) / ceiling),
+              Math.round(light / (bar * power || 1)),
+            ),
+          );
     remaining -= n;
-    return { n, lum: light / n, relativePower: light / (n * bar) };
+    const tail = n % GROUP;
+    const meanSquare = ((n - tail) * secondMoment[i]! + squares[i]![tail]!) / n;
+    return { n, lum: light / n, relativePower: (light * meanSquare) / (n * bar) };
   });
 }

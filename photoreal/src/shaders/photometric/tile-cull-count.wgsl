@@ -246,6 +246,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // =========================================================================
   // Assign point flux before the global telescope pass.
   if (is_star_like && is_full_scene) {
+    // Differentiate the local continuum along the hot/cool SED
+    // contrast through the active filters (including film layers).
+    // The luminosity-weighted coefficient sums to zero per phase.
+    // This leaves r and the integrated colours of each SSP intact.
+    if (sp.quat.w == 2. && debug_mode == 0u) {
+      let offset = u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S + BAND_LUT_HEADER_VEC4S;
+      let iz = find_interval(u_vec.y, 0u, BAND_LUT_N_Z);
+      let lo = offset + u32(iz.x) * BAND_LUT_N_AGE;
+      let hi = offset + u32(iz.y) * BAND_LUT_N_AGE;
+      let hot = mix(band_lut[lo].xyz, band_lut[hi].xyz, iz.z);
+      let cool = mix(band_lut[lo+BAND_LUT_N_AGE-1u].xyz, band_lut[hi+BAND_LUT_N_AGE-1u].xyz, iz.z);
+      let contrast = (hot - cool) / max(hot + cool, vec3f(1e-30));
+      emitted *= 1. + sp.scale.x * clamp(3. * contrast, vec3f(-.9), vec3f(.9));
+    }
     let depth = shift-mu_v.z;
     if (depth <= obs.reserved0.z) {
       tile_bounds[idx] = vec4u(0);

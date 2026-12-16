@@ -16,7 +16,8 @@ import {
   Word,
   RADIATIVE_SPLAT_3D_FLOATS as stride,
 } from '../types';
-import { fieldLF, stellarBins } from './stellar-luminosity';
+import { fieldLF, stellarBins, stellarSample, unresolvedMoment } from './stellar-luminosity';
+import { galaxyScale } from './units';
 import { hash, StellarTree, splitCounts, SIDE } from './stellar-tree';
 
 function smooth(t: number) {
@@ -64,6 +65,7 @@ function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
   const s = data.splats,
     u = new Uint32Array(s.buffer, s.byteOffset, s.length);
   const roots = [];
+  const pc = galaxyScale(data.structureCtx.params) * 1000;
   for (let i = 0; i < data.count; i++) {
     const o = i * stride,
       meta = u[o + Word.meta]!,
@@ -76,7 +78,8 @@ function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
     const log = s[o + Word.log_amp]!,
       spec = u[o + Word.spec01]!;
     const lum = log > 20 ? log : Math.log1p(Math.exp(log));
-    const bins = stellarBins(lum, f16BitsToF32(spec & 65535), f16BitsToF32(spec >>> 16), lf);
+    const age = f16BitsToF32(spec & 65535);
+    const bins = stellarBins(lum, age, f16BitsToF32(spec >>> 16), lf);
     const seed = hash(data.structureCtx.params.seed ^ u[o + Word.seed_id]! ^ Math.imul(i, 0x9e3779b9));
     // The fluid and point paths share the first conditional draw.
     // Keep the bin counts, so changing the footprint never redraws
@@ -88,6 +91,11 @@ function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
     });
     roots.push({
       index: i,
+      association: {
+        seed,
+        radiusPc: 4 * pc * Math.max(s[o + 4]!, s[o + 5]!, s[o + 6]!),
+        strength: 0.29 + 0.49 * smooth((9.7 - age) / 2),
+      },
       children,
       x: s[o]!,
       y: s[o + 1]!,
@@ -229,9 +237,8 @@ export class StellarField {
     const reference = (params.intrinsicLum1e6LsunR * 1e6 * Math.exp(-2)) / (2 * Math.PI * SCENE_RD ** 2);
     const lf = fieldLF(reserved);
     this.shares = lf.map((bin) => bin.share);
-    this.fullPower = lf.reduce((sum, bin) => sum + bin.share * bin.power, 0);
+    this.fullPower = unresolvedMoment(reserved) / unresolvedMoment(0);
     this.roots ??= catalogue(data, lf);
-    if (!prefetch && pitch * pitch * reference > 1e4) return 0;
     const ml = stellarBudget(params).stellarMass / (params.intrinsicLum1e6LsunR * 1e6);
     let count = 0,
       remaining = 0;
@@ -240,11 +247,12 @@ export class StellarField {
       // Resolve the sparse giant tail before the much more numerous dwarfs.
       const density = reference * (b === lf.length - 1 ? ml / 0.4 : share / (100 * l));
       if (prefetch) count = 0;
-      const focus = prefetch ? 6 * axial * Math.sqrt(density) : focal;
+      const onset = b === lf.length - 1 ? 4 : 6;
+      const focus = prefetch ? onset * axial * Math.sqrt(density) : focal;
       const wx = (camera.width / 2 + 12) / focus,
         wy = (camera.height / 2 + 12) / focus;
       const spacing = 1 / (pitch * Math.sqrt(density));
-      let fade = distant * smooth((spacing - 6) / 10);
+      let fade = distant * smooth((spacing - onset) / (onset === 4 ? 2 : 10));
       const begin = count;
       if ((prefetch || fade) && share) {
         if (!this.records.length) this.records = new Float32Array(FIELD_CAP * stride);
@@ -319,27 +327,37 @@ export class StellarField {
                   Math.abs(c * py - f * px) <= far * wc + radius * rc)
               );
             };
-            this.tree.visit(n, hash(seed + b), visible, (x, y, z) => {
-              if (count >= FIELD_CAP || !visible(x, y, z, 0)) return;
-              const o = count++ * stride;
-              const px = root.x + m[0]! * x + m[1]! * y + m[2]! * z;
-              const py = root.y + m[3]! * x + m[4]! * y + m[5]! * z;
-              const pz = root.z + m[6]! * x + m[7]! * y + m[8]! * z;
-              s[o] = px;
-              s[o + 1] = py;
-              s[o + 2] = pz;
-              // Points have no orientation. Preserve the sub-f32 position
-              // in the unused quaternion with a non-unit tag.
-              s[o + 8] = px - s[o]!;
-              s[o + 9] = py - s[o + 1]!;
-              s[o + 10] = pz - s[o + 2]!;
-              u[o + Word.meta] = meta;
-              s[o + 4] = s[o + 5] = s[o + 6] = 0.0001;
-              s[o + 11] = 2;
-              s[o + Word.log_amp] = lum;
-              u[o + Word.spec01] = spec;
-              u[o + Word.seed_id] = seed;
-            });
+            this.tree.visit(
+              n,
+              hash(seed + b),
+              visible,
+              (x, y, z, index) => {
+                if (count >= FIELD_CAP || !visible(x, y, z, 0)) return;
+                const o = count++ * stride;
+                const px = root.x + m[0]! * x + m[1]! * y + m[2]! * z;
+                const py = root.y + m[3]! * x + m[4]! * y + m[5]! * z;
+                const pz = root.z + m[6]! * x + m[7]! * y + m[8]! * z;
+                s[o] = px;
+                s[o + 1] = py;
+                s[o + 2] = pz;
+                // Points have no orientation. Preserve the sub-f32 position
+                // in the unused quaternion with a non-unit tag.
+                s[o + 8] = px - s[o]!;
+                s[o + 9] = py - s[o + 1]!;
+                s[o + 10] = pz - s[o + 2]!;
+                u[o + Word.meta] = meta;
+                s[o + 4] = s[o + 5] = s[o + 6] = 0.0001;
+                s[o + 11] = 2;
+                const star = stellarSample(b, n, index, seed);
+                s[o + Word.log_amp] = lum * star.weight;
+                // Point records use the spare scale lane for the centred
+                // spectral coordinate. Their PSF is wholly instrumental.
+                s[o + 4] = star.hot;
+                u[o + Word.spec01] = spec;
+                u[o + Word.seed_id] = seed;
+              },
+              root.association,
+            );
             if (count >= FIELD_CAP) break;
           }
           if (count < FIELD_CAP) this.cones[b] = { wx, wy, records: s.slice(begin * stride, count * stride) };

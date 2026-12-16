@@ -3,7 +3,7 @@ import { defaultSessionState } from '../../src/session/renderer-session';
 import { erf } from '../../src/photometric/observe/psf';
 import { StellarField } from '../../src/photometric/scene/stellar-footprint';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { fieldLF, stellarBins, SOLAR_R } from '../../src/photometric/scene/stellar-luminosity';
+import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../src/photometric/scene/stellar-luminosity';
 import { SIDE, splitCounts, StellarTree } from '../../src/photometric/scene/stellar-tree';
 import { resolvedStarFracOf } from '../../src/photometric/scene/populations';
 
@@ -66,8 +66,9 @@ it('conserves flux across a fixed off-axis sky aperture while the sensor pitch c
             }
             return true;
           },
-          (x, y) => {
+          (x, y, _z, index) => {
             sum +=
+              stellarSample(i, bin.n, index, 981 + i).weight *
               enclosed((x * zoom) / pitch, zoom) *
               enclosed((y * zoom) / pitch, zoom) *
               (1 + (0.03 * x - 0.02 * y) / pitch);
@@ -152,7 +153,7 @@ it('measures the old solar bulge R fluctuation and inverse-area variance in a fi
   }
 });
 
-it('returns identical star positions when branches are skipped by the viewing cone', () => {
+it('retains star positions, luminosities and colours when the viewing cone skips siblings', () => {
   const tree = new StellarTree();
   const points = (cull: boolean) => {
     const p: number[] = [];
@@ -160,9 +161,13 @@ it('returns identical star positions when branches are skipped by the viewing co
       50000,
       253,
       (x, y, _z, r) => !cull || Math.abs(x - y) < 0.12 + 2 * r,
-      (x, y, z) => {
-        if (Math.abs(x - y) < 0.12) p.push(x, y, z);
+      (x, y, z, index) => {
+        if (Math.abs(x - y) < 0.12) {
+          const { weight, hot } = stellarSample(5, 50000, index, 253);
+          p.push(x, y, z, index, weight, hot);
+        }
       },
+      { seed: 485, radiusPc: 180, strength: 0.62 },
     );
     return p;
   };
@@ -224,4 +229,60 @@ it('reuses the worker cones without changing the lens-selected star records', ()
     expect(actual.length).toBe(expected.length);
     expect(actual.every((b, i) => expected[i] === b)).toBe(true);
   }
+});
+
+it('preserves integrated SSP light in every band including partial LF blocks', () => {
+  for (const phase of fieldLF(0).keys()) {
+    for (const n of [1, 17, 127, 128, 4099]) {
+      let light = 0,
+        colour = 0;
+      for (let index = 0; index < n; index++) {
+        const { weight, hot } = stellarSample(phase, n, index, 357);
+        light += weight;
+        colour += weight * hot;
+        if (Math.abs(hot) > 1 || weight <= 0) throw Error('Unphysical stellar spectrum');
+      }
+      expect(light / n).toBeCloseTo(1, 11);
+      expect(colour / n).toBeCloseTo(0, 11);
+    }
+  }
+});
+
+it('retains an excess of close pairs in a young association at fixed count', () => {
+  const tree = new StellarTree();
+  const pairs = (strength: number) => {
+    const cells = new Uint32Array(64 * 64);
+    let count = 0;
+    tree.visit(
+      50000,
+      1234,
+      () => true,
+      (x, y) => {
+        cells[Math.floor(8 * (x + 4)) + 64 * Math.floor(8 * (y + 4))]!++;
+        count++;
+      },
+      { seed: 37, radiusPc: 200, strength },
+    );
+    expect(count).toBe(50000);
+    return cells.reduce((sum, n) => sum + n * (n - 1), 0);
+  };
+  expect(pairs(0.7)).toBeGreaterThan(1.5 * pairs(0));
+});
+
+it('resolves an old helium clump and a rising lower main sequence below the giant tip', () => {
+  const bins = stellarBins(100, 10, 0, fieldLF(0));
+  const histogram = new Float64Array(20);
+  for (const [phase, bin] of bins.entries()) {
+    for (let i = 0; i < 128; i++) {
+      const { weight } = stellarSample(phase, bin.n, i, 89);
+      const magnitude = SOLAR_R - 2.5 * Math.log10(bin.lum * weight * 1e6);
+      histogram[5 + Math.floor(magnitude)]! += bin.n / 128;
+    }
+  }
+  // The clump lies near M_R = 0. Average over two adjacent bins
+  // because its peak straddles the bin boundary.
+  expect(histogram[4]! + histogram[5]!).toBeGreaterThan(2 * histogram[3]!);
+  expect(histogram[3]!).toBeGreaterThan(histogram[1]!);
+  const dwarfs = histogram.slice(12).reduce((a, b) => a + b, 0);
+  expect(dwarfs).toBeGreaterThan(0.6 * bins.reduce((sum, bin) => sum + bin.n, 0));
 });

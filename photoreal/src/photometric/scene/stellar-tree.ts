@@ -47,17 +47,38 @@ export function binomial(n: number, p: number, key: number) {
   return Math.min(n, Math.max(0, Math.round(n * p + Math.sqrt(n * p * (1 - p)) * z)));
 }
 
+// A shared density cascade for coeval stars. Odds perturbations are
+// strongest in young associations and stop below a parsec. Preserve
+// the first split used by the fluid and the integer parent budget.
+export type Association = { seed: number; radiusPc: number; strength: number };
+
 // A balanced conditional binomial chain. The last member of every
 // pair receives the integer remainder. Coordinate low bits of the
 // midpoint encode the level, independent of traversal and culling order.
-export function splitCounts(out: Float64Array, n: number, x: number, y: number, z: number, seed: number) {
-  const key = hash(seed ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791));
+export function splitCounts(
+  out: Float64Array,
+  n: number,
+  x: number,
+  y: number,
+  z: number,
+  seed: number,
+  association?: Association,
+) {
+  const cell = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+  const key = hash(seed ^ cell);
+  const scale = association ? ((x & -x) * association.radiusPc) / SIDE : 0;
+  const strength = association && x !== SIDE / 2 && scale >= 1 && scale <= 64 ? association.strength : 0;
   out[0] = n;
   for (let bit = 1; bit < 8; bit *= 2) {
     const p = split[bit === 1 ? x : bit === 2 ? y : z]!;
     for (let j = 0; j < bit; j++) {
       const parent = out[j]!;
-      const left = parent ? binomial(parent, p, hash(key + bit + j)) : 0;
+      let probability = p;
+      if (strength && parent) {
+        const sign = hash((cell ^ association!.seed) + bit + j) & 1 ? 1 : -1;
+        probability += sign * strength * Math.min(p, 1 - p);
+      }
+      const left = parent ? binomial(parent, probability, hash(key + bit + j)) : 0;
       out[j] = left;
       out[j + bit] = parent - left;
     }
@@ -80,12 +101,14 @@ export class StellarTree {
     n: number,
     seed: number,
     visible: (x: number, y: number, z: number, r: number, count: number) => boolean,
-    emit: (x: number, y: number, z: number) => void,
+    emit: (x: number, y: number, z: number, index: number) => void,
+    association?: Association,
     x = 0,
     y = 0,
     z = 0,
     size = SIDE,
     depth = 0,
+    first = 0,
   ): void {
     const r = (4 * size) / SIDE;
     if (!visible((x * 8) / SIDE - 4 + r, (y * 8) / SIDE - 4 + r, (z * 8) / SIDE - 4 + r, r, n)) return;
@@ -99,13 +122,13 @@ export class StellarTree {
       );
       for (let i = 0; i < n; i++) {
         const k = key + 3 * i;
-        emit(sample(x, size, k), sample(y, size, k + 1), sample(z, size, k + 2));
+        emit(sample(x, size, k), sample(y, size, k + 1), sample(z, size, k + 2), first + i);
       }
       return;
     }
     const d = size >> 1,
       counts = this.stack[depth]!;
-    splitCounts(counts, n, x + d, y + d, z + d, seed);
+    splitCounts(counts, n, x + d, y + d, z + d, seed, association);
     for (let i = 0; i < 8; i++) {
       if (counts[i])
         this.visit(
@@ -113,12 +136,15 @@ export class StellarTree {
           seed,
           visible,
           emit,
+          association,
           x + (i & 1) * d,
           y + ((i >> 1) & 1) * d,
           z + (i >> 2) * d,
           d,
           depth + 1,
+          first,
         );
+      first += counts[i]!;
     }
   }
 }
