@@ -647,6 +647,16 @@ fn star_factor(balance: vec3f) -> vec3f {
   return select(-balance, vec3f(1.), balance > vec3f(0.));
 }
 
+// At fine plate scales the stars are sparse. Move only the shortfall
+// under bright stars, proportionally to the tile's unspent continuum.
+// Each band transfers exactly min(total excess, total shortfall) * blend.
+fn star_pool(light: vec3f, request: vec3f, excess: vec3f, shortfall: vec3f, blend: f32) -> vec3f {
+  let shared_light = blend * min(excess, shortfall);
+  let take = max(light - request, vec3f(0.)) / max(excess, vec3f(1e-30));
+  let give = max(request - light, vec3f(0.)) / max(shortfall, vec3f(1e-30));
+  return light + shared_light * (give - take);
+}
+
 @group(0) @binding(22) var payments_out: texture_storage_2d<rgba32uint, write>;
 @group(0) @binding(23) var payments: texture_2d<u32>;
 @group(0) @binding(24) var catalogue_image: texture_2d<u32>;
@@ -692,45 +702,50 @@ fn star_continuum(p: vec2i, size: vec2i, factors: texture_2d<u32>) -> vec3f {
   return residual;
 }
 
-// Identical enumeration for both passes. The first sums claims, the
-// second gathers the funded fraction and deposits it through the PSF.
-fn population_stars(p: vec2f, size: vec2i, billing: bool, factors: texture_2d<u32>) -> vec3f {
-  let reach = select(STAR_PSF_REACH, 2., billing);
-  let sigma = star_psf_sigma();
-  // The angular distance to a corner is bounded by the diagonal in
-  // pixels divided by focal length. Use the cap at the smallest solid
-  // angle in that square, so adjacent pixels cannot clip a star's wings.
-  let diagonal = 1.414214 * reach;
-  var sky = vec3f(0);
-  var requested = vec3f(0);
-  if (star_hdr(STAR_HDR_CATALOGUE) > -50.) {
-    for (var y = -i32(reach); y <= i32(reach); y++) {
-      for (var x = -i32(reach); x <= i32(reach); x++) {
-        let q = vec2i(p) + vec2i(x,y);
-        if (any(q < vec2i(0)) || any(q >= size)) { continue; }
-        let src = textureLoad(catalogue_image, q, 0);
-        if (all(src.xyz == vec3u(0))) { continue; }
-        let c = vec2f(q) + unpack2x16float(src.w);
-        let flux = bitcast<vec3f>(src.xyz);
-        let d = p - c;
-        if (billing) { requested += flux * star_claim(d); }
-        if (!billing && all(abs(d) <= vec2f(reach))) {
-          let weight = star_axis(p.x, c.x, f32(size.x), sigma) * star_axis(p.y, c.y, f32(size.y), sigma);
-          sky += flux * star_funding(c, size, factors) * weight;
-        }
+// Project only once per source pixel, then reuse the same subpixel
+// coordinates and fluxes for both the budget and the PSF. One workgroup
+// owns a tile. Prefixes in lane order keep blends deterministic on redraw.
+@group(0) @binding(25) var sources_out: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(26) var sources: texture_2d<u32>;
+var<workgroup> counts: array<u32, 64>;
+
+fn source_address(tile: vec2i, index: i32) -> vec2i {
+  return tile * vec2i(8, 9) + vec2i(index % 8, index / 8);
+}
+
+fn source_record(c: vec2f, flux: vec3f) -> vec4u {
+  return vec4u(bitcast<vec3u>(flux), pack2x16float(c));
+}
+
+@compute @workgroup_size(8, 8)
+fn project_stars(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32) {
+  if (star_hdr(0u) < .5 || obs.counts_pad.z == 0u || obs.counts_pad.w != 0u) { return; }
+  let size = vec2i(obs.screen_cfg.xy);
+  let pixel = vec2i(id.xy);
+  let tile = pixel / 8;
+  let origin = vec2f(tile * 8);
+  let p = vec2f(pixel) + .5;
+  let reach = .5;
+  let diagonal = .707107;
+  var local: array<vec4u, 8>;
+  var count = 0u;
+  if (all(pixel < size) && star_hdr(STAR_HDR_CATALOGUE) > -50.) {
+    let src = textureLoad(catalogue_image, pixel, 0);
+    if (any(src.xyz != vec3u(0))) {
+      local[0] = source_record(vec2f(pixel) - origin + unpack2x16float(src.w), bitcast<vec3f>(src.xyz));
+      count = 1u;
+    }
+  }
+  // Bilinear interpolation cannot exceed the largest adjacent count.
+  var highest = -100.;
+  if (all(pixel < size)) {
+    for (var y = -1; y <= 1; y++) {
+      for (var x = -1; x <= 1; x++) {
+        let q = clamp(pixel + vec2i(x,y), vec2i(0), size - 1);
+        highest = max(highest, unpack2x16float(textureLoad(star_image, q, 0).y).y);
       }
     }
   }
-  // Bound the rank with every bilinear neighbour of a possible centre.
-  var highest = -100.;
-  let extent = i32(reach) + 1;
-  for (var y = -extent; y <= extent; y++) {
-    for (var x = -extent; x <= extent; x++) {
-      let q = clamp(vec2i(p) + vec2i(x,y), vec2i(0), size - 1);
-      highest = max(highest, unpack2x16float(textureLoad(star_image, q, 0).y).y);
-    }
-  }
-
   let bound = min(exp2(highest), star_hdr(2u)) * 1.00001 / star_omega(obs.screen_cfg.xy * .5 + abs(p - obs.screen_cfg.xy * .5) + reach);
   let dir = pixel_to_world_dir(p);
   let angle = diagonal / obs.reserved0.y;
@@ -755,8 +770,7 @@ fn population_stars(p: vec2f, size: vec2i, billing: bool, factors: texture_2d<u3
           if (abs(r - radius) >= .5) { continue; }
           let c = world_dir_to_pixel(q / r);
           if (c.z <= 0.) { continue; }
-          let d = p - c.xy;
-          if (any(abs(d) > vec2f(reach)) || any(c.xy < vec2f(0)) || any(c.xy >= vec2f(size))) { continue; }
+          if (any(vec2i(floor(c.xy)) != pixel)) { continue; }
           let s = star_sample(c.xy, size);
           let n = rank * star_omega(c.xy);
           let top = star_drawn(s);
@@ -767,10 +781,9 @@ fn population_stars(p: vec2f, size: vec2i, billing: bool, factors: texture_2d<u3
           // Unit-mean tilt: E[exp(t)] = sinh(.3)/.3 for t uniform in +-.3.
           let colour = vec3f(s.rgb.x * exp(tilt) / 1.0150756, s.rgb.y, s.rgb.z * exp(-tilt) / 1.0150756) / s.rgb.y;
           let flux = colour * (exp(0.92103404 * (22.5 - m)) * scale * star_fade(n / top));
-          if (billing) { requested += flux * star_claim(d); }
-          if (!billing) {
-            let weight = star_axis(p.x, c.x, f32(size.x), sigma) * star_axis(p.y, c.y, f32(size.y), sigma);
-            sky += flux * star_funding(c.xy, size, factors) * weight;
+          if (count < 8u) {
+            local[count] = source_record(c.xy - origin, flux);
+            count++;
           }
         }
       }
@@ -778,17 +791,84 @@ fn population_stars(p: vec2f, size: vec2i, billing: bool, factors: texture_2d<u3
     start += density;
     radius *= 2.0;
   }
-  if (billing) { return requested; }
+  counts[lane] = count;
+  workgroupBarrier();
+  var first = 0u;
+  for (var i = 0u; i < lane; i++) { first += counts[i]; }
+  // 71 slots for at most 32 expected stars. Excess requests remain
+  // diffuse, as at the confusion cap. Never truncate a PSF.
+  for (var i = 0u; i < count && first + i < 71u; i++) {
+    textureStore(sources_out, source_address(tile, i32(first + i + 1u)), local[i]);
+  }
+  if (lane == 63u) {
+    textureStore(sources_out, source_address(tile, 0), vec4u(min(first + count, 71u)));
+  }
+}
+
+fn population_stars(p: vec2f, size: vec2i, billing: bool, factors: texture_2d<u32>) -> vec3f {
+  let reach = select(STAR_PSF_REACH, 2., billing);
+  let sigma = star_psf_sigma();
+  let lo = max(vec2i(0), vec2i(p - reach)) / 8;
+  let hi = min(size - 1, vec2i(p + reach)) / 8;
+  var sky = vec3f(0);
+  for (var y = lo.y; y <= hi.y; y++) {
+    for (var x = lo.x; x <= hi.x; x++) {
+      let tile = vec2i(x, y);
+      let count = i32(textureLoad(sources, source_address(tile, 0), 0).x);
+      for (var i = 1; i <= count; i++) {
+        let src = textureLoad(sources, source_address(tile, i), 0);
+        let c = vec2f(tile * 8) + unpack2x16float(src.w);
+        let d = p - c;
+        if (any(abs(d) > vec2f(reach))) { continue; }
+        let flux = bitcast<vec3f>(src.xyz);
+        if (billing) {
+          sky += flux * star_claim(d);
+        } else {
+          let weight = star_axis(p.x, c.x, f32(size.x), sigma) * star_axis(p.y, c.y, f32(size.y), sigma);
+          sky += flux * star_funding(c, size, factors) * weight;
+        }
+      }
+    }
+  }
+  if (billing) { return sky; }
   return sky + star_continuum(vec2i(p), size, factors);
 }
 
-@compute @workgroup_size(8, 8)
-fn budget_stars(@builtin(global_invocation_id) id: vec3u) {
+// A narrow field contains much less light per detector pixel. Budget
+// sparse samples over a tile, otherwise even a lone G=16 star can cost
+// more than all the light under its PSF. Preserve the continuum profile.
+var<workgroup> tile_excess: array<vec3f, 256>;
+var<workgroup> tile_shortfall: array<vec3f, 256>;
+
+@compute @workgroup_size(16, 16)
+fn budget_stars(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32) {
   let q = vec2i(id.xy);
   let size = vec2i(obs.screen_cfg.xy);
-  if (any(q >= size) || star_hdr(0u) < .5 || obs.counts_pad.z == 0u || obs.counts_pad.w != 0u) { return; }
-  let available = star_load(q).rgb;
-  let claim = population_stars(vec2f(q) + .5, size, true, star_image);
-  let paid = star_balance(available, claim);
-  textureStore(payments_out, q, bitcast<vec4u>(vec4f(paid, 0.)));
+  if (star_hdr(0u) < .5 || obs.counts_pad.z == 0u || obs.counts_pad.w != 0u) { return; }
+  var available = vec3f(0);
+  var claim = vec3f(0);
+  if (all(q < size)) {
+    available = star_load(q).rgb;
+    claim = population_stars(vec2f(q) + .5, size, true, star_image);
+  }
+  // Expand the accounting footprint continuously below one arcminute
+  // per pixel. This changes the available flux, never the PSF width.
+  let blend = 1. - smoothstep(15., 60., sqrt(obs.flux_cfg.x));
+  if (blend > 0.) {
+    tile_excess[lane] = max(available - claim, vec3f(0.));
+    tile_shortfall[lane] = max(claim - available, vec3f(0.));
+    for (var step = 128u; step > 0u; step >>= 1u) {
+      workgroupBarrier();
+      if (lane < step) {
+        tile_excess[lane] += tile_excess[lane + step];
+        tile_shortfall[lane] += tile_shortfall[lane + step];
+      }
+    }
+    workgroupBarrier();
+    available = star_pool(available, claim, tile_excess[0], tile_shortfall[0], blend);
+  }
+  if (all(q < size)) {
+    let balance = star_balance(available, claim);
+    textureStore(payments_out, q, bitcast<vec4u>(vec4f(balance, 0.)));
+  }
 }

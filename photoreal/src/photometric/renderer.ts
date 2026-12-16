@@ -498,6 +498,9 @@ export class RenderResources {
   private starFieldKey = '';
   private catalogueImage?: GPUTexture;
   private starPayments?: GPUTexture;
+  private projectedStars?: GPUTexture;
+  private projectStarsPipe!: GPUComputePipeline;
+  private projectStarsBg!: GPUBindGroup;
   private budgetPipe!: GPUComputePipeline;
   private budgetBg!: GPUBindGroup;
   private starImage?: GPUTexture;
@@ -707,6 +710,7 @@ export class RenderResources {
     this.previewFilm?.destroy();
     this.stellarContinuum?.destroy();
     this.starImage?.destroy();
+    this.projectedStars?.destroy();
     this.catalogueImage?.destroy();
     this.starPayments?.destroy();
     this.starFieldBuf?.destroy();
@@ -964,6 +968,9 @@ export class RenderResources {
       compute: { module: device.createShaderModule({code: resolveShaderImports(fieldTiles)}), entryPoint: 'field_tiles' },
     }));
     this.skyShaderMod = skyMod;
+    this.projectStarsPipe = device.createComputePipeline({
+      layout: 'auto', compute: {module: skyMod, entryPoint: 'project_stars'},
+    });
     this.budgetPipe = device.createComputePipeline({
       layout: 'auto', compute: {module: skyMod, entryPoint: 'budget_stars'},
     });
@@ -1143,6 +1150,11 @@ export class RenderResources {
         this.stellarContinuum?.destroy();
         this.stellarContinuum = this.device.createTexture({
           size: [width, height], format: 'rgba32uint',
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+        });
+        this.projectedStars?.destroy();
+        this.projectedStars = this.device.createTexture({
+          size: [8 * Math.ceil(width / 8), 9 * Math.ceil(height / 8)], format: 'rgba32uint',
           usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
         });
         this.catalogueImage?.destroy();
@@ -1453,16 +1465,22 @@ export class RenderResources {
         {binding: 5, resource: {buffer: this.telescope!.result}},
       ],
     });
-    skyEntries.push({binding: 24, resource: this.catalogueImage!.createView()});
+    this.projectStarsBg = dev.createBindGroup({
+      layout: this.projectStarsPipe.getBindGroupLayout(0),
+      entries: [...skyEntries.filter(({binding}) => [0,20,21].includes(binding)),
+        {binding: 24, resource: this.catalogueImage!.createView()},
+        {binding: 25, resource: this.projectedStars!.createView()}],
+    });
+    skyEntries.push({binding: 26, resource: this.projectedStars!.createView()});
     this.budgetBg = dev.createBindGroup({
       layout: this.budgetPipe.getBindGroupLayout(0),
-      entries: [...skyEntries.filter(({binding}) => [0,20,21,24].includes(binding)),
+      entries: [...skyEntries.filter(({binding}) => [0,20,21,26].includes(binding)),
         {binding: 22, resource: this.starPayments!.createView()}],
     });
     skyEntries.push({binding: 23, resource: this.starPayments!.createView()});
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
-      entries: [...skyEntries.filter(({ binding }) => binding !== 14), { binding: 19, resource: continuum }],
+      entries: [...skyEntries.filter(({ binding }) => binding !== 14 && binding !== 21), { binding: 19, resource: continuum }],
     });
   }
 
@@ -2198,6 +2216,8 @@ export class RenderResources {
     b.skyDisplayBg = this.skyDisplayBg!;
     b.fieldTilePipe = this.fieldTilePipe;
     b.fieldTileBg = this.fieldTileBg;
+    b.projectStarsPipe = this.projectStarsPipe;
+    b.projectStarsBg = this.projectStarsBg;
     b.budgetPipe = this.budgetPipe;
     b.budgetBg = this.budgetBg;
     b.skyLinearPipe = this.skyLinearPipe!;

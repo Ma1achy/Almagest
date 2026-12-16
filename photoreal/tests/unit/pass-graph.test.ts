@@ -22,7 +22,7 @@ function fakeBindings(): FrameBindings {
     'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
     'godRayPipe', 'godRayBg', 'godRayBilateralPipe', 'godRayBilateralBg', 'autoExpClearPipe',
     'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
-    'budgetPipe', 'budgetBg', 'fieldTilePipe', 'fieldTileBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
+    'projectStarsPipe', 'projectStarsBg', 'budgetPipe', 'budgetBg', 'fieldTilePipe', 'fieldTileBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
   ];
   const b = Object.fromEntries(names.map((n) => [n, n])) as Record<string, unknown>;
   b.sortBg = ['sortBg'];
@@ -145,7 +145,8 @@ describe('frame graphs', () => {
       ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
       ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),
       ...cp(28, 'fieldTilePipe', 'fieldTileBg', '8,6,1'),
-      'compute', '  pipe budgetPipe', '  bg0 budgetBg', '  dispatch 8,6', '  end',
+      'compute', '  pipe projectStarsPipe', '  bg0 projectStarsBg', '  dispatch 8,6',
+      '  pipe budgetPipe', '  bg0 budgetBg', '  dispatch 4,3', '  end',
       'render sky clear a=0 ts19',
       '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
       'telescope',

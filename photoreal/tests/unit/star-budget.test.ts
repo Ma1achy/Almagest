@@ -54,3 +54,34 @@ it('conserves each band through the frame limit, rank fade and PSF', () => {
     }
   }
 });
+
+it('funds a sparse bright star without changing the tile luminosity or over-drawing any band', () => {
+  const code = `
+    ${sky.slice(sky.indexOf('fn star_payment'), sky.indexOf('@group(0) @binding(22)'))}
+    @group(0) @binding(0) var<storage, read_write> data: array<f32>;
+    @compute @workgroup_size(1)
+    fn main() {
+      let a = vec3f(1., 2., 3.);
+      let b = vec3f(3., 2., 1.);
+      let demand = vec3f(6., 4., 3.);
+      let deficit = demand - a;
+      let funded = star_pool(a, demand, b, deficit, data[0]);
+      let rest = star_pool(b, vec3f(0.), b, deficit, data[0]);
+      let balance = star_balance(funded, demand);
+      for (var i = 0; i < 3; i++) {
+        data[i+1] = (star_factor(balance) * demand)[i];
+        data[i+4] = rest[i];
+      }
+    }`;
+  const exec = new WgslExec(new WgslParser().parse(code));
+  for (const blend of [0, .25, .5, 1]) {
+    const data = new Float32Array(7);
+    data[0] = blend;
+    exec.dispatchWorkgroups('main', 1, {0: [data]});
+    expect(data[1]).toBeCloseTo(1 + 3 * blend);
+    for (let k = 0; k < 3; k++) {
+      expect(data[k+4]).toBeGreaterThanOrEqual(0);
+      expect(data[k+1]! + data[k+4]!).toBeCloseTo(4, 5);
+    }
+  }
+});

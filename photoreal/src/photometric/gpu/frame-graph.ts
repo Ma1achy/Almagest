@@ -59,6 +59,8 @@ export interface FrameBindings {
   opticsBg: GPUBindGroup;
   fieldTilePipe: GPUComputePipeline;
   fieldTileBg: GPUBindGroup;
+  projectStarsPipe: GPUComputePipeline;
+  projectStarsBg: GPUBindGroup;
   budgetPipe: GPUComputePipeline;
   budgetBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
@@ -530,9 +532,12 @@ export const composeLinearPass: FramePass = {
   writes: ['linearTarget'],
   encode: (enc, ctx) => {
     const budget = enc.beginComputePass();
+    budget.setPipeline(ctx.b.projectStarsPipe);
+    budget.setBindGroup(0, ctx.b.projectStarsBg);
+    budget.dispatchWorkgroups(Math.ceil(ctx.width / 8), Math.ceil(ctx.height / 8));
     budget.setPipeline(ctx.b.budgetPipe);
     budget.setBindGroup(0, ctx.b.budgetBg);
-    budget.dispatchWorkgroups(Math.ceil(ctx.width / 8), Math.ceil(ctx.height / 8));
+    budget.dispatchWorkgroups(Math.ceil(ctx.width / 16), Math.ceil(ctx.height / 16));
     budget.end();
     const p = enc.beginRenderPass({
       colorAttachments: [
