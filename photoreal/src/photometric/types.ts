@@ -363,7 +363,7 @@ export interface ObsState {
   // --- Stage S0 v5 3D Volumetric Dust/Gas In-Scattering & Crepuscular God-Rays ---
   /** Tier-A 3D dust/PDR forward Mie + reflection-nebula in-scattering strength in [0, 2.5] (default 1.0). */
   volumetricScattering?: number;
-  /** Tier-B half-res 3D volumetric crepuscular god-rays / ionization shadow shafts in [0, 2.5] (default 0.85). */
+  /** Extraplanar dust and ionization cone scattering gain in [0, 2.5] (default 0.85). */
   godRayStrength?: number;
   /** Reference V-band Draine (2003) single-scattering dust albedo omega_V in [0, 0.92] (default 0.65). */
   dustAlbedo?: number;

@@ -74,6 +74,8 @@ export class DustVolume {
   private depositLayout: GPUBindGroupLayout | null = null;
   private peak: GPUBuffer | null = null;
   radiation: GPUBuffer | null = null;
+  private haloPipe?: GPUComputePipeline;
+  private haloBg?: GPUBindGroup;
   private illuminatePipe: GPUComputePipeline | null = null;
   private illuminateBg: GPUBindGroup | null = null;
   private starPeak: GPUBuffer | null = null;
@@ -165,7 +167,7 @@ export class DustVolume {
       if (moved) this.cascRef = now;
       const cas = this.cascRef;
       // Scatter strength, multiple-scatter boost, albedo, light count, cascades, AGN cone.
-      dep += `|${[0, 2, 4, 5, 6, 11].map((i) => vol[i])}|${cas.join()}|${j(vol.subarray(24, 28))}`;
+      dep += `|${[0, 1, 2, 3, 4, 5, 6, 11, 35, 36, 37, 38, 39].map((i) => vol[i])}|${cas.join()}|${j(vol.subarray(24, 28))}`;
     }
     // Not the exposure (reserved0.w) or the noise seed (counts.y).
     this.marchKeyIn = `${vol ? j(vol) : ''}|${j(obs.subarray(0, 32))}|${obs[48]},${obs[49]},${obs[50]}`;
@@ -182,7 +184,8 @@ export class DustVolume {
     this.device = device;
     for (let l = 0; l < DV_LEVELS; l++) {
       const tex = device.createTexture({
-        size: [DV_N, DV_N, DV_NZ],
+        // The coarse dust atlas also holds two 32-slice halo fields.
+        size: [DV_N, DV_N, l === DV_LEVELS - 1 ? DV_NZ * 2 : DV_NZ],
         dimension: '3d',
         format: 'rgba16float',
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
@@ -237,11 +240,16 @@ export class DustVolume {
         { binding: 9, visibility: C, texture: { sampleType: 'float', viewDimension: '3d' } },
         { binding: 10, visibility: C, sampler: { type: 'filtering' } },
         buf(11, 'storage'), buf(12, 'storage'),
+        { binding: 15, visibility: C, texture: { sampleType: 'float', viewDimension: '3d' } },
+        { binding: 16, visibility: C, sampler: { type: 'filtering' } },
       ],
     });
     const depositModule = device.createShaderModule({ code: shaders.deposit });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.depositLayout] });
     this.radiation = device.createBuffer({ size: 16 * 32, usage: GPUBufferUsage.STORAGE });
+    this.haloPipe = device.createComputePipeline({
+      layout: 'auto', compute: { module: depositModule, entryPoint: 'halo_field' },
+    });
     this.illuminatePipe = device.createComputePipeline({
       layout: 'auto', compute: { module: depositModule, entryPoint: 'illuminate' },
     });
@@ -337,9 +345,24 @@ export class DustVolume {
   }
 
   bind(obs: GPUBuffer, vol: GPUBuffer, splats: GPUBuffer, residuals: GPUBuffer, lodWeights: GPUBuffer,
-    ext3d: GPUTextureView, ext3dSampler: GPUSampler): void {
+    ext3d: GPUTextureView, ext3dSampler: GPUSampler, turbulence: GPUTextureView, repeat: GPUSampler): void {
     const dev = this.device!;
     if (this.marchBgs.length) return;
+    this.haloBg = dev.createBindGroup({
+      layout: this.haloPipe!.getBindGroupLayout(0),
+      entries: [
+        { binding: 1, resource: { buffer: this.clipBuf! } },
+        { binding: 0, resource: { buffer: obs } },
+        { binding: 8, resource: { buffer: vol } },
+        { binding: 9, resource: ext3d },
+        { binding: 10, resource: ext3dSampler },
+        { binding: 11, resource: { buffer: this.starPeak! } },
+        { binding: 12, resource: { buffer: this.radiation! } },
+        { binding: 14, resource: this.storageViews[DV_LEVELS - 1]! },
+        { binding: 15, resource: turbulence },
+        { binding: 16, resource: repeat },
+      ],
+    });
     for (let lh = 0; lh < 4 * DV_LEVELS; lh++) {
       const l = lh >> 2;
       const peak = (lh & 2) ? this.starPeak! : this.peak!;
@@ -359,6 +382,8 @@ export class DustVolume {
           { binding: 10, resource: ext3dSampler },
           { binding: 11, resource: { buffer: peak } },
           { binding: 12, resource: { buffer: this.radiation! } },
+          { binding: 15, resource: turbulence },
+          { binding: 16, resource: repeat },
         ],
       }));
       this.resolveBgs.push(dev.createBindGroup({
@@ -592,6 +617,9 @@ export class DustVolume {
           d.setPipeline(this.illuminatePipe!);
           d.setBindGroup(0, this.illuminateBg!);
           d.dispatchWorkgroups(16);
+          d.setPipeline(this.haloPipe!);
+          d.setBindGroup(0, this.haloBg!);
+          d.dispatchWorkgroups(24, 24, 8);
         }
         const half = 2 * DV_LEVELS - 1 - pass % (2 * DV_LEVELS);
         const lh = 4 * (half >> 1) + (pass < 2 * DV_LEVELS ? 2 : 0) + (half & 1);

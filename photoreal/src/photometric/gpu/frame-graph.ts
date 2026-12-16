@@ -43,10 +43,6 @@ export interface FrameBindings {
   spillPipe: GPUComputePipeline;
   spillBg: GPUBindGroup;
   spillDispatch: GPUBuffer;
-  godRayPipe: GPUComputePipeline;
-  godRayBg: GPUBindGroup;
-  godRayBilateralPipe: GPUComputePipeline;
-  godRayBilateralBg: GPUBindGroup;
   autoExpClearPipe: GPUComputePipeline;
   autoExpClearBg: GPUBindGroup;
   autoExpHistPipe: GPUComputePipeline;
@@ -92,8 +88,6 @@ export interface FrameContext extends TimedContext {
   height: number;
 
   buildExtVolume: boolean;
-  enableVolumetrics: boolean;
-  enableGodRays: boolean;
   tileField?: boolean;
   runAutoExposure: boolean;
 
@@ -129,8 +123,6 @@ export function createFrameContext(
     width: 0,
     height: 0,
     buildExtVolume: false,
-    enableVolumetrics: false,
-    enableGodRays: false,
     runAutoExposure: false,
     displayTarget: null,
     linearTarget: null,
@@ -189,14 +181,9 @@ export const FRAME_RESOURCES = {
   dustVolume: pass('texture'),
   fgEmission: pass(),
   fgTrans: pass(),
-  godRayHalfA: pass('texture'),
   autoExpHist: pass(),
 
-  // The lighting and god-ray passes share the extinction volume.
   ext3d: persistent('texture'),
-  // Written only when volumetrics and the extinction volume are both on; the raster binds it always.
-  // Written only in display frames; the compose binds them always.
-  godRayHalfB: persistent('texture'),
   autoExpState: persistent(),
 
   displayTarget: transient('texture'),
@@ -308,7 +295,7 @@ export const extVolumeResolvePass: FramePass = {
 /** Pass 1d: ellipsoid setup, band LUT and tile counting. */
 export const cullCountPass: FramePass = {
   name: 'cull-count',
-  reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights'],
+  reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights', 'camOptics'],
   writes: ['projPrims', 'tileBounds', 'tileCounts', 'dustEmit'],
   timestampSlots: [6],
   encode: (enc, ctx) =>
@@ -318,7 +305,7 @@ export const cullCountPass: FramePass = {
 /** Pass 1d': dust clipmap deposit and resolve (slot 30), then the half-resolution dust march (slot 29). */
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
-  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'ext3d'],
+  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'ext3d', 'turb3d'],
   writes: ['dustVolume'],
   timestampSlots: [29, 30],
   encode: (enc, ctx) => {
@@ -400,48 +387,6 @@ export const rasterTilesPass: FramePass = {
   },
 };
 
-const godRaysOn = (ctx: FrameContext): boolean => ctx.enableGodRays && ctx.buildExtVolume;
-
-/** Pass 5c: half-resolution 3D crepuscular ray march. */
-export const godRayMarchPass: FramePass = {
-  name: 'god-ray-march',
-  reads: ['obs', 'volUniform', 'ext3d', 'turb3d', 'dustVolume'],
-  writes: ['godRayHalfA'],
-  timestampSlots: [14],
-  enabled: godRaysOn,
-  encode: (enc, ctx) =>
-    compute(
-      enc,
-      ctx,
-      14,
-      ctx.b.godRayPipe,
-      ctx.b.godRayBg,
-      Math.ceil(ctx.halfW / 8),
-      Math.ceil(ctx.halfH / 8),
-      1,
-    ),
-};
-
-/** Pass 5d: 3x3 optical-depth bilateral denoise of the ray march. */
-export const godRayBilateralPass: FramePass = {
-  name: 'god-ray-bilateral',
-  reads: ['godRayHalfA'],
-  writes: ['godRayHalfB'],
-  timestampSlots: [15],
-  enabled: godRaysOn,
-  encode: (enc, ctx) =>
-    compute(
-      enc,
-      ctx,
-      15,
-      ctx.b.godRayBilateralPipe,
-      ctx.b.godRayBilateralBg,
-      Math.ceil(ctx.halfW / 8),
-      Math.ceil(ctx.halfH / 8),
-      1,
-    ),
-};
-
 /** Pass 5e: 4x4-strided log2-luminance histogram and temporal eye adaptation, one compute pass. */
 export const autoExposurePass: FramePass = {
   name: 'auto-exposure',
@@ -478,8 +423,6 @@ const COMPOSE_READS: readonly R[] = [
   'fgEmission',
   'fgTrans',
   'turb3d',
-  'volUniform',
-  'godRayHalfB',
   'camOptics',
 ];
 
@@ -626,20 +569,18 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   scatterTilesPass,
   sortTilesPass,
   rasterTilesPass,
-  godRayMarchPass,
-  godRayBilateralPass,
 ];
 
 // --------------------------------------------------------------------------- graphs and taps
 
 /**
- * Optics starts from the very same shader branch as scene. Only raster skips scattering.
+ * Optics starts from the very same shader branch as scene. All taps share the foreground march.
  */
 export const LINEAR_TAPS = {
-  raster: { resource: 'linearReadback', stageWord: 1, extraScattering: false },
-  [STAGE_TAPS.calibration]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
-  [STAGE_TAPS.telescope]: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
-  scene: { resource: 'linearReadback', stageWord: 0, extraScattering: true },
+  raster: { resource: 'linearReadback', stageWord: 1 },
+  [STAGE_TAPS.calibration]: { resource: 'linearReadback', stageWord: 0 },
+  [STAGE_TAPS.telescope]: { resource: 'linearReadback', stageWord: 0 },
+  scene: { resource: 'linearReadback', stageWord: 0 },
 } as const satisfies Record<Exclude<SessionLinearTap, 'tauV' | 'tauVColumn' | RasterVariantTap>, unknown>;
 export type LinearTapName = keyof typeof LINEAR_TAPS;
 

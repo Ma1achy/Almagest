@@ -96,7 +96,10 @@ fn dv_level_raw(l: u32, p: vec3<f32>) -> vec4<f32> {
     case 2u: { return textureSampleLevel(t_l2, s_lv, u, 0.0); }
     case 3u: { return textureSampleLevel(t_l3, s_lv, u, 0.0); }
     case 4u: { return textureSampleLevel(t_l4, s_lv, u, 0.0); }
-    default: { return textureSampleLevel(t_l5, s_lv, u, 0.0); }
+    default: {
+      let z = clamp(u.z * .5, .5/128., 63.5/128.);
+      return textureSampleLevel(t_l5, s_lv, vec3f(u.xy,z), 0.);
+    }
   }
 }
 
@@ -341,19 +344,56 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     if (column || star_max == 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u)) { cursor = far; }
     let hits = dv_cloud_hits(eye, dir, d_len, t0, t1, d_len * pix);
+    // Merge halo quadrature nodes, named clouds and adaptive disc steps
+    // in depth order. Even above the gas slab and across empty bricks
+    // every interval shares the stellar cursor and the same tau knots.
+    let extent = halo_extent(u_vol.hii_if_tint.w, u_vol.ambient_cfg.w);
+    let origin = eye - u_vol.ambient_cfg.xyz;
+    let ro = origin / extent;
+    let rd = dir / extent;
+    let aa = dot(rd,rd);
+    let ab = dot(ro,rd);
+    let disc = ab*ab - aa*(dot(ro,ro)-1.);
+    let root = sqrt(max(0.,disc));
+    let begin = max((-ab-root)/aa, obs.reserved0.z-shift);
+    let width = max(0., (-ab+root)/aa - begin) / 16.;
+    let halo_on = obs.flux_cfg.w > 0. && (u_vol.cfg0.w > 0. || u_vol.ambient_cfg.w > 0.);
+    var remaining = select(0u,16u,halo_on && width > 0.);
+    var ht = begin + jit.x*width;
+    let unit = star_inv_store[n - 1u];
     var ci = 0u;
-    if (t1 > t0) {
+    if (t1 > t0 || remaining > 0u) {
       var t = t0;
-      for (var i = 0u; i < DV_MAX_STEPS && (t < t1 || ci < hits.n); i++) {
-        // Named clouds the march has passed: a screen at their closest approach.
-        while (ci < hits.n && (hits.t[ci] < t || t >= t1)) {
-          let tc = hits.t[ci];
-          let dtau = hits.tau[ci];
-          ci += 1u;
+      for (var i = 0u; i < DV_MAX_STEPS && (t < t1 || ci < hits.n || remaining > 0u); i++) {
+        while (ci < hits.n || remaining > 0u) {
+          let halo = remaining > 0u && (ci >= hits.n || ht < hits.t[ci]);
+          var tc = ht;
+          var dtau = 0.;
+          var scatter = vec3f(0);
+          if (!halo) { tc = hits.t[ci]; }
+          if (tc >= t && t < t1) { break; }
+          if (halo) {
+            let q = (origin + tc*dir)/extent;
+            let cell = clamp((q+1.)*vec3f(48,48,16),vec3f(.5),vec3f(95.5,95.5,31.5));
+            let uv = (cell+vec3f(0,0,64))/128.;
+            let gas = textureSampleLevel(t_l5, s_lv, uv, 0.);
+            let moment = textureSampleLevel(t_l5, s_lv, uv + vec3f(0,0,.25), 0.);
+            let ds = width*d_len;
+            dtau = gas.x*ds;
+            scatter = dv_phase(gas.yzw, moment, ray) * (unit*ds);
+            ht += width;
+            remaining -= 1u;
+          } else {
+            dtau = hits.tau[ci];
+            ci += 1u;
+          }
           if (dtau <= 0.0) { continue; }
           if (cursor < min(tc, far)) {
             emis += star_segment(eye, dir, d_len, cursor, min(tc, far), tau, 0., jit.x);
             cursor = tc;
+          }
+          if (halo) {
+            emis += scatter * exp(-k_ext*tau) * self_atten_phi(k_ext*dtau);
           }
           let next = tau + dtau;
           if (tau <= 0.0) { start = tc; }

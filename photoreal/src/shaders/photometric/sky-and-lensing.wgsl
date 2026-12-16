@@ -64,12 +64,6 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   let p_px = vec2<f32>(input.pos.x, input.pos.y);
   let seed = obs.counts_pad.y;
 
-  // 4-Tap Optical-Depth-Guided Bilateral Upsample of Half-Res 3D Crepuscular God-Rays + Sub-Voxel Dust Silhouettes!
-  let godray_str = u_vol.cfg0.y;
-  if (obs.screen_cfg.w == 0.0 && (debug_mode == 0u || debug_mode == 6u) && godray_str > 1e-3) {
-    i_fg = scene_godray_upsample(i_fg, p_px, tau_v, t_fg, godray_str);
-  }
-
   if (debug_mode == 0u && obs.counts_pad.z == 1u) {
     i_fg = optics_motion_blur(i_fg, p_px, w_u, h_u);
   }

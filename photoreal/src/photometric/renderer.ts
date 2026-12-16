@@ -41,7 +41,6 @@ import rngWgsl from '../rosse-core/rng.wgsl?raw';
 import noiseWgsl from '../rosse-core/noise.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
 import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl?raw';
-import bilateralGodraysWgsl from '../shaders/photometric/bilateral-godrays.wgsl?raw';
 import resolveExtVolumeWgsl from '../shaders/photometric/resolve-ext-volume.wgsl?raw';
 import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
 import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
@@ -59,7 +58,6 @@ import tileCullCountWgsl from '../shaders/photometric/tile-cull-count.wgsl?raw';
 import tilePrefixScatterWgsl from '../shaders/photometric/tile-prefix-scatter.wgsl?raw';
 import tileRadiativeRasterWgsl from '../shaders/photometric/tile-radiative-raster.wgsl?raw';
 import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
-import volumetricGodraysWgsl from '../shaders/photometric/volumetric-godrays.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
 import {
   cameraFocalPx,
@@ -178,8 +176,6 @@ export interface GpuSubpassTimingsMs {
   fieldTilesMs?: number;
   sceneMs: number;
   telescopeMs: number;
-  godRayMarchMs: number;
-  godRayBilateralMs: number;
   autoExposureMs?: number;
   composeSkyMs: number;
 }
@@ -273,8 +269,6 @@ export function decodeGpuTimestamps(
   const sortMs = durMs(11);
   const rasterTilesMs = durMs(12);
   const telescopeMs = durMs(13);
-  const godRayMarchMs = durMs(14);
-  const godRayBilateralMs = durMs(15);
   const autoExposureMs = durMs(18);
   // Metal can timestamp the full-screen triangle during earlier compute.
   // Bound fragment time by its own dependencies, never a later convolution.
@@ -295,7 +289,7 @@ export function decodeGpuTimestamps(
 
   const splatsCullSortMs = lodSpawnMs + clearMs + cullCountMs + prefixMs + scatterMs + sortMs;
   const rasterMs = rasterTilesMs + filterRasterMs;
-  const volumetricsMs = extSplatMs + extResolveMs + godRayMarchMs + godRayBilateralMs + dustVolumeMs + dustDepositMs;
+  const volumetricsMs = extSplatMs + extResolveMs + dustVolumeMs + dustDepositMs;
   const composeMs =
     fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs;
   const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
@@ -325,8 +319,6 @@ export function decodeGpuTimestamps(
       fieldTilesMs,
       sceneMs,
       telescopeMs,
-      godRayMarchMs,
-      godRayBilateralMs,
       autoExposureMs,
       composeSkyMs,
     },
@@ -373,7 +365,7 @@ export interface ParityFixtureInput {
 }
 
 /**
- * The raster stage reads tiled transport before extra scattering and sky composition.
+ * The raster stage reads tiled transport including scattering, before sky composition.
  * `emissionNoDust` is the raster with extinction off. `lineHa` is the
  * continuum-subtracted Hα blend (F658N flux density) before attenuation.
  * `lineHaObserved` transports the same line through dust at F658N.
@@ -419,8 +411,6 @@ export class RenderResources {
   private scatterTilesPipe: GPUComputePipeline | null = null;
   private sortTilesPipe: GPUComputePipeline | null = null;
   private rasterTilesPipe: GPUComputePipeline | null = null;
-  private godRayPipe: GPUComputePipeline | null = null;
-  private godRayBilateralPipe: GPUComputePipeline | null = null;
   private autoExpClearPipe: GPUComputePipeline | null = null;
   private autoExpHistPipe: GPUComputePipeline | null = null;
   private autoExpAdaptPipe: GPUComputePipeline | null = null;
@@ -452,13 +442,6 @@ export class RenderResources {
   private opticalCamera!: PhysicalCameraConfig;
 
 
-  // Half-resolution 3D Crepuscular God-Ray ping-pong textures
-  private godRayHalfTexA: GPUTexture | null = null;
-  private godRayHalfViewA: GPUTextureView | null = null;
-  private godRayHalfTexB: GPUTexture | null = null;
-  private godRayHalfViewB: GPUTextureView | null = null;
-  private allocatedHalfW = 0;
-  private allocatedHalfH = 0;
 
   // Persistent GPU uniform & LUT buffers
   private obsBuf: GPUBuffer | null = null;
@@ -515,8 +498,6 @@ export class RenderResources {
   private readonly rowOffsets: GPUBuffer[] = [];
   private sortBg: GPUBindGroup[] | null = null;
   private rasterBg: GPUBindGroup[] | null = null;
-  private godRayBg: GPUBindGroup | null = null;
-  private godRayBilateralBg: GPUBindGroup | null = null;
   private autoExpClearBg: GPUBindGroup | null = null;
   private autoExpHistBg: GPUBindGroup | null = null;
   private autoExpAdaptBg: GPUBindGroup | null = null;
@@ -701,8 +682,6 @@ export class RenderResources {
     this.sortBg = null;
     this.rasterBg = null;
     this.spillBg = null;
-    this.godRayBg = null;
-    this.godRayBilateralBg = null;
     this.autoExpClearBg = null;
     this.autoExpHistBg = null;
     this.autoExpAdaptBg = null;
@@ -874,21 +853,6 @@ export class RenderResources {
     this.spillPipe = this.lease!.scope('Pipeline spillPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: spillTiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: this.owner.compactSort ? SPILL_RUN_SIZE / 2 : SPILL_RUN_SIZE } },
-    }));
-
-    this.godRayPipe = this.lease!.scope('Pipeline godRayPipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ code: resolveShaderImports(volumetricGodraysWgsl) }),
-        entryPoint: 'main',
-      },
-    }));
-    this.godRayBilateralPipe = this.lease!.scope('Pipeline godRayBilateralPipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ code: bilateralGodraysWgsl }),
-        entryPoint: 'main',
-      },
     }));
 
     const autoExpMod = device.createShaderModule({
@@ -1121,26 +1085,6 @@ export class RenderResources {
         changed = true;
       }
 
-      if (!this.godRayHalfTexA || this.allocatedHalfW !== halfW || this.allocatedHalfH !== halfH) {
-        this.godRayHalfTexA?.destroy();
-        this.godRayHalfTexB?.destroy();
-        this.godRayHalfTexA = this.device.createTexture({
-          size: [halfW, halfH, 1],
-          format: 'rgba16float',
-          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-        });
-        this.godRayHalfViewA = this.godRayHalfTexA.createView();
-        this.godRayHalfTexB = this.device.createTexture({
-          size: [halfW, halfH, 1],
-          format: 'rgba16float',
-          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-        });
-        this.godRayHalfViewB = this.godRayHalfTexB.createView();
-        this.allocatedHalfW = halfW;
-        this.allocatedHalfH = halfH;
-        changed = true;
-      }
-
       if (this.dustVolume.ensureHalf(halfW, halfH)) changed = true;
       if (changed) {
         this.invalidateBindGroups();
@@ -1190,7 +1134,7 @@ export class RenderResources {
       ],
     });
     this.dustVolume.bind(this.obsBuf!, this.volUniformBuf!, this.splatsBuf!, this.residualsBuf!, this.lodWeightsBuf!,
-      this.ext3dView!, this.ext3dSampler!);
+      this.ext3dView!, this.ext3dSampler!, this.turb3dView!, this.turb3dSampler!);
 
     this.splatExtVolBg = dev.createBindGroup({
       layout: this.splatExtVolPipe!.getBindGroupLayout(0),
@@ -1267,28 +1211,6 @@ export class RenderResources {
       entries: [...rasterEntries, bounds],
     });
 
-    this.godRayBg = dev.createBindGroup({
-      layout: this.godRayPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.obsBuf! } },
-        { binding: 1, resource: { buffer: this.volUniformBuf! } },
-        { binding: 2, resource: this.ext3dView! },
-        { binding: 3, resource: this.ext3dSampler! },
-        { binding: 4, resource: this.turb3dView! },
-        { binding: 5, resource: this.turb3dSampler! },
-        { binding: 6, resource: this.godRayHalfViewA! },
-        { binding: 7, resource: { buffer: this.dustVolume.radiation! } },
-      ],
-    });
-
-    this.godRayBilateralBg = dev.createBindGroup({
-      layout: this.godRayBilateralPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: this.godRayHalfViewA! },
-        { binding: 1, resource: this.godRayHalfViewB! },
-      ],
-    });
-
     this.autoExpClearBg = dev.createBindGroup({
       layout: this.autoExpClearPipe!.getBindGroupLayout(0),
       entries: [{ binding: 3, resource: { buffer: this.autoExpHistBuf! } }],
@@ -1319,8 +1241,6 @@ export class RenderResources {
       { binding: 3, resource: { buffer: this.fgTransBuf! } },
       { binding: 6, resource: this.turb3dView! },
       { binding: 7, resource: this.turb3dSampler! },
-      { binding: 8, resource: { buffer: this.volUniformBuf! } },
-      { binding: 9, resource: this.godRayHalfViewB! },
       { binding: 12, resource: { buffer: this.telescope!.result } },
       { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
@@ -2021,8 +1941,6 @@ export class RenderResources {
     width: number,
     height: number,
     buildExtVolume: boolean,
-    enableVolumetrics: boolean,
-    enableGodRays: boolean,
     runAutoExposure = false,
     recordTimestamps = false,
   ): FrameContext {
@@ -2041,8 +1959,6 @@ export class RenderResources {
     ctx.width = width;
     ctx.height = height;
     ctx.buildExtVolume = buildExtVolume;
-    ctx.enableVolumetrics = enableVolumetrics;
-    ctx.enableGodRays = enableGodRays;
     ctx.runAutoExposure = runAutoExposure;
     ctx.tileField = this.tileField;
     ctx.displayTarget = null;
@@ -2078,10 +1994,6 @@ export class RenderResources {
     b.spillPipe = this.spillPipe!;
     b.spillBg = this.spillBg!;
     b.spillDispatch = this.spillDispatch!;
-    b.godRayPipe = this.godRayPipe!;
-    b.godRayBg = this.godRayBg!;
-    b.godRayBilateralPipe = this.godRayBilateralPipe!;
-    b.godRayBilateralBg = this.godRayBilateralBg!;
     b.autoExpClearPipe = this.autoExpClearPipe!;
     b.autoExpClearBg = this.autoExpClearBg!;
     b.autoExpHistPipe = this.autoExpHistPipe!;
@@ -2302,23 +2214,12 @@ export class RenderResources {
     this.stageLodSpawn(tasks, params.seed, data.count);
     const tAfterLodCpu = performance.now();
 
-    const isDisplay =
-      obs.presentMode === 1 &&
-      params.subjectMode !== 'star' &&
-      params.subjectMode !== 'artefact';
     const dbg = obs.shaderDebugMode ?? 0;
     const extVolWanted =
       obs.enableDust &&
       obs.presentMode >= 1 &&
       params.subjectMode !== 'star' &&
       params.subjectMode !== 'artefact';
-    const volWanted =
-      isDisplay &&
-      (dbg === 0 || dbg === 6) &&
-      ((obs.volumetricScattering ?? 1.0) > 1e-3 || (obs.godRayStrength ?? 0.85) > 1e-3);
-    const godRaysWanted =
-      isDisplay && (dbg === 0 || dbg === 6) && (obs.godRayStrength ?? 0.85) > 1e-3;
-
     const ctx = this.prepareFrameContext(
       activeTotalSlots,
       tilesX,
@@ -2329,8 +2230,6 @@ export class RenderResources {
       w,
       h,
       extVolWanted,
-      volWanted,
-      godRaysWanted,
       obs.presentMode === 1,
       recordTimestamps,
     );
@@ -2999,8 +2898,6 @@ export class RenderResources {
       false,
       false,
       false,
-      false,
-      false,
     );
     ctx.fixtureReadback = { buffer: readBuf, bytes: readBytes };
     fixtureGraph.execute(enc, ctx);
@@ -3123,17 +3020,6 @@ export class RenderResources {
     );
     this.ensureBindGroups();
 
-    const tap = LINEAR_TAPS[linearTapOf(stage)];
-    const needsExtraScattering = tap.extraScattering && (obs.godRayStrength ?? 0.85) > 1e-3;
-    const volWanted =
-      params.subjectMode !== 'star' &&
-      params.subjectMode !== 'artefact' &&
-      ((obs.volumetricScattering ?? 1.0) > 1e-3 || needsExtraScattering);
-    const godRaysWanted =
-      params.subjectMode !== 'star' &&
-      params.subjectMode !== 'artefact' &&
-      needsExtraScattering;
-
     const linTex = isTauStage(stage) ? null : this.device.createTexture({
       size: [w, h, 1],
       format: 'rgba32float',
@@ -3160,8 +3046,6 @@ export class RenderResources {
       w,
       h,
       extVolWanted,
-      volWanted,
-      godRaysWanted,
       false,
     );
     if (stage === 'optics' || stage === 'calibrated') {

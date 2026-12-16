@@ -77,6 +77,24 @@ fn illuminate(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_ind
   }
 }
 
+@group(0) @binding(14) var halo_out: texture_storage_3d<rgba16float, write>;
+@group(0) @binding(15) var wisps: texture_3d<f32>;
+@group(0) @binding(16) var repeat_wisps: sampler;
+
+fn halo_density(p: vec3f) -> f32 {
+  let d = p - u_vol.ambient_cfg.xyz;
+  let agn = u_vol.ambient_cfg.w;
+  let q = d / halo_extent(u_vol.hii_if_tint.w, agn);
+  if (dot(q,q) >= 1.) { return 0.; }
+  let r = max(length(d), .001);
+  let axis = abs(dot(d / r, u_vol.agn_cone.xyz));
+  let edge = u_vol.agn_cone.w;
+  let cone = smoothstep(edge - .12, min(edge + .08, .995), axis);
+  let k = .085 * u_vol.cfg0.w * exp(-length(d.xy)/1.95 - abs(d.z)/.78)
+        + .22 * agn * cone * exp(-r/2.4);
+  return k * (.58 + .84 * textureSampleLevel(wisps, repeat_wisps, p * .34, 0.).w);
+}
+
 fn shadow_tau(p: vec3<f32>, light: vec3<f32>, r_soft2: f32, skip: f32) -> f32 {
   let to_l = light - p;
   let dist = length(to_l);
@@ -90,7 +108,10 @@ fn shadow_tau(p: vec3<f32>, light: vec3<f32>, r_soft2: f32, skip: f32) -> f32 {
     let w = array<f32, 4>(0.16, 0.24, 0.30, 0.30)[i];
     let t = skip + span * f;
     let blur = clamp(t * r_soft / max(dist * 0.16, 1e-3), 0.0, 1.0);
-    tau += w * span * sample_ext3d_dual(t_ext3d, s_ext3d, p + dir * t, u_vol.casc0_center, u_vol.casc1_center, u_vol.casc_z_cfg, blur);
+    let sample = p + dir * t;
+    let disc = sample_ext3d_dual(t_ext3d, s_ext3d, sample,
+      u_vol.casc0_center, u_vol.casc1_center, u_vol.casc_z_cfg, blur);
+    tau += w * span * (disc + halo_density(sample));
   }
   return min(tau, 22.0);
 }
@@ -126,11 +147,11 @@ fn scatter_one(acc: ptr<function, Scatter>, h: vec3<f32>, irr: vec3<f32>, tau: f
 
 // Scattered starlight of a packet (k(lambda)-weighted mass km) per unit
 // source area, before the phase function.
-fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32, km: vec3<f32>) -> Scatter {
+fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32, km: vec3<f32>, gain: f32) -> Scatter {
   var acc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
   let n = min(u32(round(u_vol.hg_g_cnt.w)), 16u);
   let debug_mode = select(0u, obs.counts_pad.w, obs.counts_pad.z == 1u);
-  let strength = select(0.0, u_vol.cfg0.x, debug_mode == 0u || debug_mode == 6u);
+  let strength = select(0.0, gain, debug_mode == 0u || debug_mode == 6u);
   if (strength <= 1e-3 || n == 0u || max(u_vol.albedo_g.x, max(u_vol.albedo_g.y, u_vol.albedo_g.z)) <= 1e-3) {
     return acc;
   }
@@ -148,6 +169,29 @@ fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32, km: vec3<f32>) -> S
     }
   }
   return acc;
+}
+
+// View-independent halo opacity, emissivity and phase moments. Use
+// the same shadow and source operator as the thin disc. The strength
+// slider scales scattered light only, never the foreground column.
+@compute @workgroup_size(4,4,4)
+fn halo_field(@builtin(global_invocation_id) gid: vec3u) {
+  if (obs.flux_cfg.w == 0. || (u_vol.cfg0.w == 0. && u_vol.ambient_cfg.w == 0.)) { return; }
+  let extent = halo_extent(u_vol.hii_if_tint.w, u_vol.ambient_cfg.w);
+  let p = u_vol.ambient_cfg.xyz + extent * ((vec3f(gid)+.5)/vec3f(48,48,16)-1.);
+  let density = halo_density(p);
+  var sc: Scatter;
+  if (density > 0.) {
+    sc = inscatter_source(p, 0., 0., density * obs.k_ext_flags.xyz, u_vol.cfg0.y);
+  }
+  // Placed galaxies may carry their entire spectrum in grid cells.
+  // Match the outer stellar grid scale even when the SSP sum is zero.
+  let l = DV_LEVELS - 1u;
+  let cell = dv_cell(l, true);
+  let cells = bitcast<f32>(atomicLoad(&peak[l])) / (cell.x*cell.y*cell.z);
+  let store = DV_EMIT_STORE / max(1e-30, max(cells, 12.*bitcast<f32>(atomicLoad(&peak[7]))));
+  textureStore(halo_out, gid + vec3u(0,0,64), vec4f(density, min(sc.j*store,vec3f(60000))));
+  textureStore(halo_out, gid + vec3u(0,0,96), clamp(vec4f(sc.f,sc.s)*store,vec4f(-60000),vec4f(60000)));
 }
 
 fn dv_quat(q_in: vec4<f32>) -> mat3x3<f32> {
@@ -338,7 +382,7 @@ fn measure_one(idx: u32) -> f32 {
     if (p.mass > 0.0 && obs.flux_cfg.w > 0.5) {
       let s_min = min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z));
       // Scattered light integrates to mass * k(lambda) * source over the packet.
-      sc = inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min, p.mass * obs.k_ext_flags.xyz);
+      sc = inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min, p.mass * obs.k_ext_flags.xyz, u_vol.cfg0.x);
     }
     emit += sc.j;
     dust_emit[2u * idx] = vec4<f32>(emit, 1.0);

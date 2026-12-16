@@ -19,7 +19,7 @@ function fakeBindings(): FrameBindings {
     'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
     'spillPipe', 'spillBg', 'spillDispatch',
     'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
-    'godRayPipe', 'godRayBg', 'godRayBilateralPipe', 'godRayBilateralBg', 'autoExpClearPipe',
+    'autoExpClearPipe',
     'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
     'fieldTilePipe', 'fieldTileBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
   ];
@@ -84,11 +84,11 @@ function ctx(over: Partial<FrameContext> = {}): FrameContext {
 
 const RADIATIVE = [
   'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'dust-volume',
-  'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles', 'god-ray-march',
-  'god-ray-bilateral', 'auto-exposure',
+  'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
+  'auto-exposure',
 ];
 const ALL_ON = {
-  buildExtVolume: true, enableVolumetrics: true, enableGodRays: true,
+  buildExtVolume: true,
   runAutoExposure: true,
 };
 
@@ -109,9 +109,9 @@ describe('frame graphs', () => {
       'clear-tiles', 'cull-count', 'dust-volume', 'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
       'fixture-readback',
     ]);
-    // Lighting and god rays need the extinction volume too.
-    expect(linearGraph.plan(ctx({ enableVolumetrics: true, enableGodRays: true }))).not.toContain('splat-lighting');
-    expect(linearGraph.plan(ctx({ enableVolumetrics: true, enableGodRays: true }))).not.toContain('god-ray-march');
+    // No independent lighting or camera-ray integration pass.
+    expect(linearGraph.plan(ctx(ALL_ON))).not.toContain('splat-lighting');
+    expect(linearGraph.plan(ctx(ALL_ON))).not.toContain('god-ray-march');
     expect(displayGraph.plan(ctx())).not.toContain('lod-spawn');
   });
 
@@ -150,8 +150,6 @@ describe('frame graphs', () => {
       ...cp(11, 'sortTilesPipe', 'sortBg', '4,3,1'),
       ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,4').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
-      ...cp(14, 'godRayPipe', 'godRayBg', '5,3,1'),
-      ...cp(15, 'godRayBilateralPipe', 'godRayBilateralBg', '5,3,1'),
       ...cp(28, 'fieldTilePipe', 'fieldTileBg', '8,6,1'),
       'render sky clear a=0 ts19',
       '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
@@ -164,7 +162,7 @@ describe('frame graphs', () => {
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 28, 29, 30];
+    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 18, 19, 28, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
   });
 

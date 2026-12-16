@@ -30,8 +30,6 @@ struct SkyLensExtraUniform {
 @group(0) @binding(4) var<storage,read> field: array<vec4f>;
 @group(0) @binding(6) var t_turb3d: texture_3d<f32>;
 @group(0) @binding(7) var s_turb3d: sampler;
-@group(0) @binding(8) var<uniform> u_vol: VolumetricUniform;
-@group(0) @binding(9) var t_godray_half: texture_2d<f32>;
 @group(0) @binding(12) var<storage, read> telescope_flux: array<vec4<f32>>;
 @group(0) @binding(14) var<storage, read> auto_exp_ro: array<f32>;
 @group(0) @binding(15) var<uniform> u_cam_opt: CameraOpticsUniform;

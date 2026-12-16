@@ -71,8 +71,6 @@ export const SUBPASS_TO_PASS = Object.freeze({
   filterTelescopeMs: 'filter-telescope',
   sceneMs: 'scene',
   telescopeMs: 'telescope',
-  godRayMarchMs: 'god-ray-march',
-  godRayBilateralMs: 'god-ray-bilateral',
   autoExposureMs: 'auto-exposure',
   composeSkyMs: 'compose-display',
 });
@@ -93,8 +91,6 @@ export const PASS_FAMILY = Object.freeze({
   telescope: 'display',
   'ext-volume-splat': 'extinction-volume',
   'ext-volume-resolve': 'extinction-volume',
-  'god-ray-march': 'volumetric-lighting',
-  'god-ray-bilateral': 'volumetric-lighting',
   'auto-exposure': 'display',
   'compose-display': 'display',
 });

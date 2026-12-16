@@ -127,3 +127,9 @@ fn dv_cell(l: u32, stars: bool) -> vec3f {
 fn dv_coords(l: u32, p: vec3f, stars: bool) -> vec3f {
   return (p - dv_grid(l, stars).xyz) / (dv_cell(l, stars) * vec3f(128,128,64));
 }
+
+// The halo is thicker than the disc clipmap. Its own world-space
+// extent follows the same centre for both the source and view columns.
+fn halo_extent(radius: f32, agn: f32) -> vec3f {
+  return vec3f(vec2f(max(radius, 4.8)), 1.15 + 1.10 * smoothstep(0., .04, agn));
+}
