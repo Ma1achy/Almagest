@@ -41,14 +41,7 @@ fn T(z: f32) -> f32 { return pow(cal.a.y * cal.a.y + z * z, -0.5 * alpha_b); }
   table[i] = s / w;
 }`;
 
-const MAP = `
-struct Cal { a: vec4f, b: vec4f, c: vec4f }
-@group(0) @binding(0) var<uniform> u_dust_field: DustFieldParams;
-@group(0) @binding(1) var<uniform> cal: Cal;
-@group(0) @binding(2) var<storage, read> table: array<f32>;
-@group(0) @binding(3) var<storage, read_write> col: array<f32>;
-fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
-fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
+const FNS = `
 fn tab(zr: f32, su: f32) -> f32 { return tabb(0u, zr, su); }
 fn tabb(band: u32, zr: f32, su: f32) -> f32 {
   let o = band * ${TZ * TS}u;
@@ -80,6 +73,17 @@ fn cascade(world: vec3f, footprint: f32) -> f32 {
   }
   return phi;
 }
+`;
+
+const MAP = `
+struct Cal { a: vec4f, b: vec4f, c: vec4f }
+@group(0) @binding(0) var<uniform> u_dust_field: DustFieldParams;
+@group(0) @binding(1) var<uniform> cal: Cal;
+@group(0) @binding(2) var<storage, read> table: array<f32>;
+@group(0) @binding(3) var<storage, read_write> col: array<f32>;
+fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
+fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
+${FNS}
 // cal.a: (alpha, floor, pix, sub); cal.b: (x0, y0, zslice z, zweight); cal.c: (n, footprint, cascade, d)
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) gid: vec3u) {
   let n = u32(cal.c.x); if (gid.x >= n || gid.y >= n) { return; }
@@ -88,15 +92,45 @@ fn cascade(world: vec3f, footprint: f32) -> f32 {
   for (var sy = 0u; sy < sub; sy++) { for (var sx = 0u; sx < sub; sx++) {
     let x = cal.b.x + (f32(gid.x) - 0.5 * f32(n) + (f32(sx) + 0.5) / f32(sub)) * pix;
     let y = cal.b.y + (f32(gid.y) - 0.5 * f32(n) + (f32(sy) + 0.5) / f32(sub)) * pix;
-    if (cal.c.z > 0.5) { s += cascade(vec3f(x, y, cal.b.z), cal.c.y); } else {
-      let zs = gamer_sum(vec3f(x, y, cal.b.z), cal.c.y);
-      s += tab(zs.x, zs.y);
-    }
+    s += cascade(vec3f(x, y, cal.b.z), cal.c.y);
   } }
   col[gid.x + n * gid.y] += cal.b.w * s / f32(sub * sub);
 }`;
 
-type Cfg = { id: string; d?: number; nu: number; nuSmall?: number; fBreak?: number; alpha: number; floor: number; top: number; seed: number; mode: string; shear?: number };
+// SUN: 600 x 400 px at 0.1 deg over l +-30, b +-20 from the Sun (R 8.2 kpc, z 20 pc), as SFD98
+//   is sampled (6.1' beam). Smooth envelope exp(-(R - R0) / 2.6 kpc) sech^2(z / 0.1 kpc) with the
+//   Local Bubble (r < 0.1 kpc) cut out; the field supplies the structure. Steps grow 1% with
+//   distance to 6 kpc; each sample is filtered to max(pixel, half its step).
+const SUN = `
+struct Cal { a: vec4f, b: vec4f, c: vec4f }
+@group(0) @binding(0) var<uniform> u_dust_field: DustFieldParams;
+@group(0) @binding(1) var<uniform> cal: Cal;
+@group(0) @binding(2) var<storage, read> table: array<f32>;
+@group(0) @binding(3) var<storage, read_write> col: array<f32>;
+fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
+fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
+${FNS}
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x >= 600u || gid.y >= 400u) { return; }
+  let l = radians(30.0 - 60.0 * (f32(gid.x) + 0.5) / 600.0);
+  let b = radians(20.0 - 40.0 * (f32(gid.y) + 0.5) / 400.0);
+  let sun = vec3f(8.2, 0.0, 0.02);
+  let dir = vec3f(-cos(b) * cos(l), -cos(b) * sin(l), sin(b));
+  let pix = radians(0.1);
+  var s = 0.02 * pow(1.01, cal.b.x);
+  var sum = 0.0;
+  for (var i = cal.b.x; i < cal.b.y; i += 1.0) {
+    let ds = 0.01 * s;
+    let p = sun + (s + 0.5 * ds) * dir;
+    let rr = length(p.xy);
+    let env = exp(-(rr - 8.2) / 2.6) / pow(cosh(p.z / 0.1), 2.0) * smoothstep(0.08, 0.12, s);
+    if (env > 1e-4) { sum += env * ds * cascade(p, max(s * pix, 0.5 * ds)); }
+    s = s * 1.01;
+  }
+  col[gid.x + 600u * gid.y] += sum;
+}`;
+
+type Cfg = { id: string; d?: number; vertical?: number; nu: number; nuSmall?: number; fBreak?: number; alpha: number; floor: number; top: number; seed: number; mode: string; shear?: number };
 
 const [cfgPath, out] = process.argv.slice(2);
 const cfgs = JSON.parse(readFileSync(cfgPath!, 'utf8')) as Cfg[];
@@ -107,12 +141,15 @@ function jobs(cfg: Cfg) {
   const p = defaultDustFieldParams(1);
   p.topPeriod = cfg.top;
   p.shear = cfg.shear ?? 0.646736577;
-  p.vertical = 1 / Math.sqrt(0.846);
+  p.vertical = cfg.vertical ?? 1 / Math.sqrt(0.846);
   p.phase = [0.137 + 0.37 * cfg.seed, 0.611 + 0.53 * cfg.seed, 0.293 + 0.71 * cfg.seed];
   const g: GamerParams = { nu: cfg.nu, nuSmall: cfg.nuSmall ?? cfg.nu, fBreak: cfg.fBreak ?? 1e9, alpha: cfg.alpha, floor: cfg.floor };
   const uniform = Array.from(dustFieldUniform(p, g));
-  const maps: { file: string; x0: number; y0: number; pix: number; sub: number; slices: [number, number][] }[] = [];
-  if (cfg.mode === 'mw') {
+  const maps: { file: string; x0: number; y0: number; pix: number; sub: number; slices: [number, number][]; sun?: boolean }[] = [];
+  if (cfg.mode === 'sun') {
+    // Step ranges (start, end) per dispatch: 600 log steps of 1% from 20 pc.
+    maps.push({ file: `${cfg.id}.f32`, x0: 0, y0: 0, pix: 0, sub: 1, sun: true, slices: Array.from({ length: 10 }, (_, k) => [60 * k, 60 * (k + 1)] as [number, number]) });
+  } else if (cfg.mode === 'mw') {
     const NZ = 48, Z = 0.3, sl: [number, number][] = [];
     let wsum = 0;
     for (let k = 0; k < NZ; k++) { const z = -Z + 2 * Z * (k + 0.5) / NZ; const w = 1 / Math.cosh(z / H) ** 2; sl.push([z, w]); wsum += w; }
@@ -125,7 +162,7 @@ function jobs(cfg: Cfg) {
       maps.push({ file: `${cfg.id}_p${q}.f32`, x0: RSUN + r * Math.cos(a), y0: r * Math.sin(a), pix: PIX, sub: 2, slices: sl.map(([z, w]) => [z + 0.01 * q, w]) });
     }
   }
-  return { uniform, alpha: g.alpha, floor: g.floor, cascade: cfg.d === undefined ? 0 : 1, d: cfg.d ?? 1, maps };
+  return { uniform, alpha: g.alpha, floor: g.floor, cascade: 1, d: cfg.d ?? 1, maps };
 }
 
 const server = http.createServer((_, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>cal</title>'); });
@@ -134,7 +171,7 @@ const port = (server.address() as { port: number }).port;
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
 await page.goto(`http://127.0.0.1:${port}/`);
-await page.evaluate(async ({ field, tableCode, mapCode, tz, ts }) => {
+await page.evaluate(async ({ field, tableCode, mapCode, sunCode, tz, ts }) => {
   const adapter = await navigator.gpu.requestAdapter();
   const device = await adapter!.requestDevice();
   const mk = async (code: string) => {
@@ -143,16 +180,16 @@ await page.evaluate(async ({ field, tableCode, mapCode, tz, ts }) => {
     if (e.length) throw new Error(e.map(m => `${m.lineNum}: ${m.message}`).join('\n'));
     return device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
   };
-  const tablePipe = await mk(tableCode), mapPipe = await mk(field + mapCode);
+  const tablePipe = await mk(tableCode), mapPipe = await mk(field + mapCode), sunPipe = await mk(field + sunCode);
   const calBuf = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const fieldBuf = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const tableBuf = device.createBuffer({ size: 16 * tz * ts, usage: GPUBufferUsage.STORAGE });
-  const colBuf = device.createBuffer({ size: 4 * 256 * 256, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-  const readBuf = device.createBuffer({ size: 4 * 256 * 256, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const colBuf = device.createBuffer({ size: 4 * 600 * 400, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+  const readBuf = device.createBuffer({ size: 4 * 600 * 400, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const tableBind = device.createBindGroup({ layout: tablePipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: calBuf } }, { binding: 1, resource: { buffer: tableBuf } }] });
   // One small cal buffer per slice so a whole map is one submission.
   const sliceBufs: GPUBuffer[] = [];
-  (window as any).run = async (job: { uniform: number[]; alpha: number; floor: number; cascade: number; d: number; maps: { pix: number; sub: number; x0: number; y0: number; slices: [number, number][] }[] }) => {
+  (window as any).run = async (job: { uniform: number[]; alpha: number; floor: number; cascade: number; d: number; maps: { pix: number; sub: number; x0: number; y0: number; slices: [number, number][]; sun?: boolean }[] }) => {
     device.queue.writeBuffer(fieldBuf, 0, new Float32Array(job.uniform));
     device.queue.writeBuffer(calBuf, 0, new Float32Array([job.alpha, job.floor, 0, 0, 0, 0, 0, 0, 0, 0, 0, job.d]));
     let enc = device.createCommandEncoder();
@@ -164,21 +201,24 @@ await page.evaluate(async ({ field, tableCode, mapCode, tz, ts }) => {
       enc = device.createCommandEncoder();
       enc.clearBuffer(colBuf);
       m.slices.forEach(([z, w], k) => {
-        device.queue.writeBuffer(sliceBufs[k]!, 0, new Float32Array([job.alpha, job.floor, m.pix, m.sub, m.x0, m.y0, z, w, 256, m.pix / m.sub, job.cascade, job.d]));
-        const bind = device.createBindGroup({ layout: mapPipe.getBindGroupLayout(0), entries: [
+        const pipe = m.sun ? sunPipe : mapPipe;
+        device.queue.writeBuffer(sliceBufs[k]!, 0, m.sun
+          ? new Float32Array([job.alpha, job.floor, 0, 0, z, w, 0, 0, 0, 0, job.cascade, job.d])
+          : new Float32Array([job.alpha, job.floor, m.pix, m.sub, m.x0, m.y0, z, w, 256, m.pix / m.sub, job.cascade, job.d]));
+        const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
           { binding: 0, resource: { buffer: fieldBuf } }, { binding: 1, resource: { buffer: sliceBufs[k]! } },
           { binding: 2, resource: { buffer: tableBuf } }, { binding: 3, resource: { buffer: colBuf } }] });
-        pass = enc.beginComputePass(); pass.setPipeline(mapPipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(32, 32); pass.end();
+        pass = enc.beginComputePass(); pass.setPipeline(pipe); pass.setBindGroup(0, bind); if (m.sun) pass.dispatchWorkgroups(75, 50); else pass.dispatchWorkgroups(32, 32); pass.end();
       });
-      enc.copyBufferToBuffer(colBuf, 0, readBuf, 0, 4 * 256 * 256);
+      enc.copyBufferToBuffer(colBuf, 0, readBuf, 0, 4 * 600 * 400);
       device.queue.submit([enc.finish()]);
       await readBuf.mapAsync(GPUMapMode.READ);
-      outs.push(Array.from(new Float32Array(readBuf.getMappedRange().slice(0))));
+      outs.push(Array.from(new Float32Array(readBuf.getMappedRange().slice(0), 0, m.sun ? 600 * 400 : 256 * 256)));
       readBuf.unmap();
     }
     return outs;
   };
-}, { field: FIELD, tableCode: TABLE, mapCode: MAP, tz: TZ, ts: TS });
+}, { field: FIELD, tableCode: TABLE, mapCode: MAP, sunCode: SUN, tz: TZ, ts: TS });
 
 const t0 = Date.now();
 let done = 0;
