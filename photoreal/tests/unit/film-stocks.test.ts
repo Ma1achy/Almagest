@@ -8,6 +8,17 @@ const frame = {id:'portra' as FilmId,cdPerUnit:1,skyCd:0,seconds:1/100,fNumber:4
   automatic:false,tracking:true,crop:1,frame:714};
 const ids = ['portra','ektar','trix','cinestill',...Object.values(stockOptions)] as FilmId[];
 
+it('isolates the stock template from frame writes and alternate readers', () => {
+  const scan = {...frame,id:'cinestill' as FilmId};
+  const first = filmParameters(scan,320,211);
+  const snapshot = first.slice();
+  first.fill(NaN);
+  const print = filmParameters({...scan,id:'cinestill_print',automatic:true},640,480);
+  expect(print[335*4+3]).toBe(1);
+  expect(snapshot[335*4+3]).toBe(0);
+  expect(filmParameters(scan,320,211)).toEqual(snapshot);
+});
+
 it('keeps still grain fixed and draws new grain for each sequence exposure', () => {
   const still = filmParameters(frame,64,64)[9*4+3];
   expect(still).toBe(714);

@@ -1,3 +1,4 @@
+import { prepareFilmStock } from '../photometric/film/parameters';
 import { compile, graph, library } from '../graph/observe';
 import { imaxFilms } from '../../data/devices/imax';
 import { filmDevice, library as parts, presetDocuments, stockOptions, trackedSeconds, type FilmId, type FilmDevice, type Hardware } from '../photometric/film/device';
@@ -536,7 +537,11 @@ export function openBag(session: RendererSession, history: ViewerHistory, change
       if (e.tab === 'preset' && !selected) return apply(e.id as FilmId);
       explain(e);
     };
-    b.onfocus = () => { if (!blocked) explain(e); };
+    const prepare = () => {
+      if (!blocked && !selected) prepareFilmStock(e.tab === 'preset' ? e.id as FilmId : swap(current, e.tab, e.id).id);
+    };
+    b.onpointerenter = prepare;
+    b.onfocus = () => { prepare(); if (!blocked) explain(e); };
     return b;
   }
   function render() {

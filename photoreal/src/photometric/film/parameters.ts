@@ -133,6 +133,75 @@ export const defaultLobes = [[.528,1.18,1/1.18,.78],[.352,1.65,1.18/1.65,.4],[.0
 const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
 
+// These rows depend only on the emulsion and reader. Keep an immutable
+// template per combination so thumbnails and later exposures can share it.
+const tables = new WeakMap<Medium,Map<string,Float32Array<ArrayBuffer>>>();
+function stockTables(id: FilmId) {
+  const {stock,mono,reflection,print,reader} = filmDevice(id);
+  const key = print ? 'print' : reader?.printHalf ? 'lab' : 'plain';
+  let variants = tables.get(stock);
+  if (!variants) tables.set(stock,variants = new Map());
+  const cached = variants.get(key);
+  if (cached) return cached;
+  const data = new Float32Array(4*1024);
+  const put = (i: number, ...values: number[]) => data.set(values, 4*i);
+  const silver = mono && !stock.chromogenic;
+  const p = stock.params;
+  const reversal = stock.impl === 'photochemical_reversal';
+  const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
+  // Subtract the orange mask separately in each Status M channel.
+  put(11,...density(-5));
+  data[14*4+3] = Number(!!stock.grain?.length);
+  const grain = stock.grain;
+  if (!silver && !reflection && !grain?.length) {
+    // Borrow the measured 5219 envelope shape about net D=1.
+    const reference = filmDevice('vision3_500t_remjet').stock.grain!;
+    data[14*4+3] = 1;
+    for (let i=0;i<=256;i++) put(530+i,...reference.map((rows,c)=>{
+      const start = rows[0]![0]!;
+      const net = i/64-(reversal ? 0 : data[44+c]!);
+      return .001*p.rms[c]!*sample(rows,start+net)/sample(rows,start+1);
+    }));
+  }
+  if (grain?.length) {
+    for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
+  }
+  if (!reflection && !mono) configureReader(data,stock,print);
+  // Per-emulsion scanner balance (film term) on plain negative scans.
+  // Lab readers carry their own fitted printer points; the ECP print
+  // path uses printer lights. Redscale-type looks may opt out in data.
+  if (!reflection && !mono && !print && !reader?.printHalf && stock.scan?.balance !== false) {
+    const grey = scanGrey(stock);
+    if (grey && reversal) {
+      // Diagonal gain about the geometric mean: the card keeps its level.
+      const mean = Math.cbrt(grey[0]!*grey[1]!*grey[2]!);
+      put(1004,...grey.map(g=>mean/g),2);
+    } else if (grey) {
+      const mean = (grey[0]!+grey[1]!+grey[2]!)/3;
+      put(1004,...grey.map(g=>g-mean+.59),1);
+    }
+  }
+  // Scanner black point on the film base (negative scans; 0 = off).
+  if (!reflection && !mono && !print && !reader?.printHalf) put(1005,stock.scan?.black ?? 0,0,0,0);
+  // Interimage matrix rows, applied only on colour records.
+  const k = stock.interimage?.k;
+  if (k && !mono && !reflection) {
+    for (let i=0;i<3;i++) put(1000+i,...[0,1,2].map(j=>i===j ? 0 : k[i]![j]!),i ? 0 : 1);
+    put(1003,...midGamma(stock));
+  }
+  for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
+  variants.set(key,data);
+  return data;
+}
+
+// Schedule only the rig under the pointer or keyboard focus. If a click
+// wins the race, the synchronous encoder populates the same cache.
+export function prepareFilmStock(id: FilmId) {
+  const prepare = () => { stockTables(id); };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(prepare,{timeout: 80});
+  else setTimeout(prepare,0);
+}
+
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
   const {lens,body,stock,reflection,mono,reader,cine,print} = filmDevice(frame.id);
   const {params:p} = stock;
@@ -148,7 +217,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const f = cine ? Math.max(lo,Math.min(hi,frame.fNumber)) : lo === hi ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
-  const data = new Float32Array(4*1024);
+  const data = stockTables(frame.id).slice();
   const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   const silver = mono && !stock.chromogenic;
   // Estimated cloud variance proportional to speed, plus fixed reader
@@ -203,36 +272,18 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   // Independent registered scans averaged in density space.
   put(9,...p.rms,grainSeed(frame.frame,frame.exposure ?? 0));
   put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
-  // Subtract the orange mask separately in each Status M channel. Anchor
-  // the scanner to a fixed grey card, never to the image being scanned.
-  const density = (x: number) => [0,1,2].map(c => sample(stock.hd,x,mono ? 1 : c+1));
-  put(11,...density(-5));
   put(12,...failure(seconds),1/Math.sqrt(frame.stackCount ?? 1));
   const reversal = stock.impl === 'photochemical_reversal';
   // Manual exposures use the same log-seconds convention as the Auto table.
-  put(14,+reversal,Math.log2(effectiveSeconds(stock,seconds)),Number(frame.perPixelFlux ?? false),Number(!!stock.grain?.length));
+  put(14,+reversal,Math.log2(effectiveSeconds(stock,seconds)),Number(frame.perPixelFlux ?? false));
   // Attenuate the reference sky through the same filter as the scene.
   put(15,...[0,1,2].map(c=>stock.transmission?.length ? layerBasis(stock,c,[.2,1],0).transmission : 1));
-  const grain = stock.grain;
-  if (!silver && !reflection && !grain?.length) {
-    // Borrow the measured 5219 envelope shape about net D=1.
-    const reference = filmDevice('vision3_500t_remjet').stock.grain!;
-    data[14*4+3] = 1;
-    for (let i=0;i<=256;i++) put(530+i,...reference.map((rows,c)=>{
-      const start = rows[0]![0]!;
-      const net = i/64-(reversal ? 0 : data[44+c]!);
-      return .001*p.rms[c]!*sample(rows,start+net)/sample(rows,start+1);
-    }));
-  }
-  if (grain?.length) {
-    for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
-  }
   // ISO speed describes the toe, not the midtone of a steep plate.
   // Place tracked Auto's metered grey at the scanner's net .70 D for
   // silver, or 18% green transmission on a slide. Keep EI compensation.
   let correction = 1;
   if (!cine && !reflection && (mono || reversal) && frame.automatic && frame.tracking && program==='Auto') {
-    const grey = reversal ? -Math.log10(.18) : density(-5)[0]!+.70;
+    const grey = reversal ? -Math.log10(.18) : sample(stock.hd,-5,1)+.70;
     let low = -5, high = 3;
     for (let i=0;i<20;i++) {
       const mid = (low+high)/2;
@@ -243,30 +294,6 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   }
   put(465,0,correction);
   if (reflection) put(13,...transfer(frame.temperatureC ?? 21, frame.developmentMin ?? 15,frame.id));
-  if (!reflection && !mono) configureReader(data,stock,print);
-  // Per-emulsion scanner balance (film term) on plain negative scans.
-  // Lab readers carry their own fitted printer points; the ECP print
-  // path uses printer lights. Redscale-type looks may opt out in data.
-  if (!reflection && !mono && !print && !reader?.printHalf && stock.scan?.balance !== false) {
-    const grey = scanGrey(stock);
-    if (grey && reversal) {
-      // Diagonal gain about the geometric mean: the card keeps its level.
-      const mean = Math.cbrt(grey[0]!*grey[1]!*grey[2]!);
-      put(1004,...grey.map(g=>mean/g),2);
-    } else if (grey) {
-      const mean = (grey[0]!+grey[1]!+grey[2]!)/3;
-      put(1004,...grey.map(g=>g-mean+.59),1);
-    }
-  }
-  // Scanner black point on the film base (negative scans; 0 = off).
-  if (!reflection && !mono && !print && !reader?.printHalf) put(1005,stock.scan?.black ?? 0,0,0,0);
-  // Interimage matrix rows, applied only on colour records.
-  const k = stock.interimage?.k;
-  if (k && !mono && !reflection) {
-    for (let i=0;i<3;i++) put(1000+i,...[0,1,2].map(j=>i===j ? 0 : k[i]![j]!),i ? 0 : 1);
-    put(1003,...midGamma(stock));
-  }
-  for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
   // Reject subnormal divisors and log arguments too. GPUs can flush
   // them to zero even when JS considers the original double positive.
   const positive = [pitch,diagonal,frame.cdPerUnit,lens.focalMm!,lens.transmission!,
