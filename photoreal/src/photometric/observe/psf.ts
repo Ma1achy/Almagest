@@ -1,3 +1,4 @@
+import { bandCamera } from './telescope';
 import { REGISTERED_BANDS } from '../generated/config';
 import {
   computeCameraPixelScaleArcsec,
@@ -272,6 +273,7 @@ export function bandKernel(
   narrow = false,
   longest = wavelengthUm,
   pupils?: Map<string, Float32Array>,
+  minimumSupport = 0,
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
@@ -387,7 +389,7 @@ export function bandKernel(
     ? camera.aureoleOuterArcsec / pixelScale
     : core * Math.sqrt(Math.max(0, (fraction / 1e-5) ** (1 / (beta - 1)) - 1));
   // Leave a smooth scatter-only tail beyond the diffraction pattern.
-  const support = Math.ceil(Math.max(limit, 1.25 * outer + 16 * widest, 2));
+  const support = Math.ceil(Math.max(minimumSupport, limit, 1.25 * outer + 16 * widest, 2));
   const radius = Math.min(maxOffset, support);
   const n = 2 * radius + 1;
   // The pixel response describes adjacent native pixels. A fine angular
@@ -454,7 +456,7 @@ export function bandKernel(
 export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
   bypass?: boolean;
   pixelScaleArcsec?: number;
-  survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'>;
+  survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'> & {id?: import('../types').SurveyPresetId};
   supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];
 };
 export function telescopeKernels(
@@ -466,6 +468,20 @@ export function telescopeKernels(
   const filters = [...supplements, { wavelengths: survey.wavelengthsUm, narrow: false }];
   const shortest = Math.min(...filters.flatMap((f) => f.wavelengths).filter(Boolean));
   const longest = Math.max(...filters.flatMap((f) => f.wavelengths));
+  // Mixed space surveys use one angular grid. The GPU partitions every
+  // channel on the same support, including continuum and line layers.
+  const optics = new Map<number, PhysicalCameraConfig>();
+  for (const w of filters.flatMap(f => f.wavelengths)) {
+    if (!w || optics.has(w)) continue;
+    const c = bandCamera(camera, survey.id, w);
+    optics.set(w,c);
+  }
+  let shared = 0;
+  if ([...optics.values()].some(c => c !== camera)) for (const c of optics.values()) {
+    const core = c.aureoleCorePx * computeCameraPixelScaleArcsec(c) / scale;
+    const halo = core * Math.sqrt(Math.max(0, (c.aureoleEnergyFrac / 1e-5) ** (1 / ((c.aureoleBeta ?? 2.45) - 1)) - 1));
+    shared = Math.max(shared, halo, 1.25 * diffractionRadius(c, longest, scale));
+  }
   const cache = new Map<string, Kernel>();
   return filters.flatMap(({ wavelengths, narrow }) =>
     wavelengths.map((value, c) => {
@@ -474,7 +490,7 @@ export function telescopeKernels(
         value === 0 && wavelengths !== survey.wavelengthsUm ? survey.wavelengthsUm[c]! : value;
       const key = lambda + ':' + narrow;
       if (!cache.has(key))
-        cache.set(key, bandKernel(camera, lambda, scale, maxOffset, shortest, narrow, longest, pupils));
+        cache.set(key, bandKernel(optics.get(lambda) ?? camera, lambda, scale, maxOffset, shortest, narrow, longest, pupils, shared));
       return cache.get(key)!;
     }),
   );

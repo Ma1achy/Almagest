@@ -3886,6 +3886,10 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "Three-band approximation to FEAST M51",
+    "bandCameras": {
+      "jwst.miri.f770w": "jwst_miri",
+      "jwst.nircam.f335m": "jwst_nircam_lw"
+    },
     "label": "JWST stars + PAHs",
     "camera": "jwst_nircam",
     "bandIds": [
@@ -3946,6 +3950,12 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "displayPsfSigmaPx": 0.58,
     "luptonQ": 8.6,
     "description": "Rosse five-band mix inspired by PHANGS-JWST",
+    "bandCameras": {
+      "jwst.miri.f1130w": "jwst_miri",
+      "jwst.miri.f770w": "jwst_miri",
+      "jwst.miri.f2100w": "jwst_miri",
+      "jwst.nircam.f335m": "jwst_nircam_lw"
+    },
     "id": "phangs_jwst",
     "label": "PHANGS-inspired JWST",
     "bandIds": [
@@ -4046,6 +4056,9 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "displayPsfSigmaPx": 0.54,
     "luptonQ": 9.5,
     "description": "NIRCam chromatic mix",
+    "bandCameras": {
+      "jwst.nircam.f335m": "jwst_nircam_lw"
+    },
     "id": "jwst_nircam",
     "label": "JWST stars and dust",
     "bandIds": [
@@ -4189,6 +4202,10 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "displayPsfSigmaPx": 0.56,
     "luptonQ": 9.6,
     "description": "Cuillandre et al. H, Y, VIS",
+    "bandCameras": {
+      "euclid.nisp.h": "euclid_nisp_p",
+      "euclid.nisp.y": "euclid_nisp_p"
+    },
     "id": "euclid_ero",
     "label": "Euclid early release",
     "bandIds": [
@@ -4281,6 +4298,9 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "displayPsfSigmaPx": 0.64,
     "luptonQ": 9,
     "description": "Illustrative near-infrared mix",
+    "bandCameras": {
+      "roman.wfi.f158": "roman_wfi"
+    },
     "id": "nir_roman_jwst",
     "label": "Roman + JWST",
     "bandIds": [
@@ -4555,6 +4575,10 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "VERIFIED Cuillandre+24: H->R, Y->G, VIS->B, J unused; optional LAB with VIS as luminance",
+    "bandCameras": {
+      "euclid.nisp.h": "euclid_nisp_p",
+      "euclid.nisp.y": "euclid_nisp_p"
+    },
     "label": "Euclid H Y VIS",
     "id": "euclid_vis_y_h",
     "camera": "euclid_vis",
@@ -4759,6 +4783,11 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic ordering (CEERS/JADES-like)",
+    "bandCameras": {
+      "jwst.nircam.f444w": "jwst_nircam_lw",
+      "jwst.nircam.f277w": "jwst_nircam_lw",
+      "jwst.nircam.f356w": "jwst_nircam_lw"
+    },
     "label": "JWST NIRCam combined",
     "id": "jwst_nircam_sw_lw",
     "camera": "jwst_nircam",
@@ -5125,6 +5154,9 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
     "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic",
+    "bandCameras": {
+      "herschel.spire.psw": "herschel_spire_phot"
+    },
     "label": "Herschel",
     "id": "herschel_pacs_spire",
     "camera": "herschel_pacs_phot",

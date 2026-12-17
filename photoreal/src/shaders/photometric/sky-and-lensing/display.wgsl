@@ -45,9 +45,9 @@ fn sky_rms(black: f32) -> vec3f {
   let dose = exposure_dose();
   let reads = f32(exposure_count());
   let conv = max(vec3f(1e-30),dose*u_cam_opt.conversion.xyz*u_cam_opt.sampling.y);
-  let adc = select(vec3f(0),u_cam_opt.band_gain.xyz*u_cam_opt.band_gain.xyz/12.,u_cam_opt.conversion.w>0.);
+  let adc = select(vec3f(0),u_cam_opt.band_gain.xyz*u_cam_opt.band_gain.xyz/12.,u_cam_opt.band_well.xyz>vec3f(0));
   let variance = exposure_background(dose) + black*conv +
-    u_cam_opt.background.w*u_cam_opt.background.w + adc;
+    u_cam_opt.band_read.xyz*u_cam_opt.band_read.xyz + adc;
   let pitch = u_cam_opt.sampling.x;
   // Mean squared overlap of a square drop in one dimension. The two
   // axes multiply in variance, giving one factor in the standard deviation.
@@ -122,7 +122,7 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let dose=exposure_dose();
       let conv=dose*u_cam_opt.conversion.xyz*u_cam_opt.sampling.y;
       let charge=expected*conv;
-      let readRms=u_cam_opt.background.w;
+      let readRms=u_cam_opt.band_read.xyz;
       let bin=min(1.,u_cam_opt.sampling.x);
       let variance=(charge+exposure_background(dose)+readRms*readRms+
         u_cam_opt.band_gain.xyz*u_cam_opt.band_gain.xyz/12.)*bin*bin/frames;
@@ -218,13 +218,13 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
   if (u_cam_opt.exposure.z>0.5) {
     let pitch = u_cam_opt.sampling.x;
     let variance = u_cam_opt.background.xyz +
-      u_cam_opt.background.w*u_cam_opt.background.w + u_cam_opt.band_gain.xyz*u_cam_opt.band_gain.xyz/12.;
+      u_cam_opt.band_read.xyz*u_cam_opt.band_read.xyz + u_cam_opt.band_gain.xyz*u_cam_opt.band_gain.xyz/12.;
     let sigma = sqrt(variance/u_cam_opt.sampling.w) /
       (u_cam_opt.conversion.xyz*pitch*max(1.,pitch));
     // A sky-saturated channel has no usable residual (e.g. MIRI F2100W).
     // Its negative pedestal must not erase detections in other filters.
-    let usable = (u_cam_opt.background.xyz<u_cam_opt.conversion.www) |
-      vec3<bool>(u_cam_opt.conversion.w==0.);
+    let usable = (u_cam_opt.background.xyz<u_cam_opt.band_well.xyz) |
+      (u_cam_opt.band_well.xyz==vec3f(0));
     let sn = select(vec3f(0),i_total/max(sigma,vec3f(1e-12)),usable);
     c_lin = select(vec3f(0),c_lin,usable);
     let significance = dot(sn,vec3f(.57735));

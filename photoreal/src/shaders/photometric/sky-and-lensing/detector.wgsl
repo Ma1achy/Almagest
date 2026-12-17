@@ -93,7 +93,7 @@ fn pixel_flux(lo: vec2<f32>, pitch: f32) -> vec3<f32> {
 }
 
 fn column_spill(cell: vec2<i32>, pitch: f32, area: f32,
-                conversion: vec3<f32>, background: vec3<f32>, well: f32) -> vec3<f32> {
+                conversion: vec3<f32>, background: vec3<f32>, well: vec3f) -> vec3<f32> {
   var spill = vec3<f32>(0);
   // Split the expected overflow up and down the CCD column. Each successive
   // pair receives at most two wells. Bound the gather to keep the pass local.
@@ -103,7 +103,7 @@ fn column_spill(cell: vec2<i32>, pitch: f32, area: f32,
       let pos = obs.screen_cfg.xy*0.5 + vec2<f32>(cell+vec2<i32>(0,i))*pitch;
       if (pos.y >= obs.screen_cfg.y || pos.y+pitch <= 0.0) { continue; }
       let incident = pixel_flux(pos,pitch)*conversion + background;
-      spill += clamp(0.5*(incident-well)-f32(abs(i)-1)*well,vec3<f32>(0),vec3<f32>(well))*u_sky.sky_fx_cfg.w;
+      spill += clamp(0.5*(incident-well)-f32(abs(i)-1)*well,vec3<f32>(0),well)*u_sky.sky_fx_cfg.w;
     }
   }
   return spill;
@@ -122,16 +122,16 @@ fn exposure_dose() -> f32 {
 fn exposure_background(dose: f32) -> vec3f {
   // A variable aperture changes the photon rate, never the dark current.
   let time = select(1.,auto_exp_ro[0]/u_cam_opt.exposure.y,u_cam_opt.exposure.w>.5);
-  return u_cam_opt.background.xyz*dose + u_cam_opt.dark*(time-dose);
+  return u_cam_opt.background.xyz*dose + u_cam_opt.band_dark.xyz*(time-dose);
 }
 
 fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, phase: u32, phases: u32) -> vec3<f32> {
   let key = bitcast<vec2<u32>>(cell);
-  let read_rms = u_cam_opt.background.w;
+  let read_rms = u_cam_opt.band_read.xyz;
   let dose = exposure_dose();
   let conversion = u_cam_opt.conversion.xyz * units * dose;
   let background = exposure_background(dose);
-  let well = u_cam_opt.conversion.w;
+  let well = u_cam_opt.band_well.xyz;
   // Independent Poisson processes for source, sky and dark add in charge.
   let mean = max(flux,vec3<f32>(0))*conversion + background +
     column_spill(cell, pitch, area, conversion, background, well);
@@ -151,8 +151,8 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   // charges add exactly and the summed Gaussian read variance is Nσ².
   // Aggregate quantisation as for a spatial bin above one native pixel.
   // Retain the full per-frame path for particles and possible overflow.
-  if (count>64u && u_cam_opt.exposure.w==1. && well>0. &&
-      u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<vec3f(well))) {
+  if (count>64u && u_cam_opt.exposure.w==1. && all(well>vec3f(0)) &&
+      u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<well)) {
     let samples=area*f32(count);
     let electronic=sqrt(samples*read_rms*read_rms+(samples-1.)*gain*gain/12.);
     var recorded=vec3f(0);
@@ -170,7 +170,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   // One-sided model sigma clipping in electrons. The noiseless scene
   // supplies the expectation even for small stacks and bright stars.
   let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
-  let expected = select(mean, min(mean,vec3f(well)),well > 0.0);
+  let expected = select(mean, min(mean,well),well > vec3f(0));
   let limit = expected*area + 5.0*sqrt(expected*area + electronic*electronic + gain*gain/12.0) + 3.0;
   // ACS/WFC: ~2% of pixels affected per 1000 s, about nine pixels
   // per primary track at the adopted event flux (docs/cosmic-rays.md).
@@ -192,8 +192,8 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let g = normal_pair(h);
       let charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b];
       var sample = charge;
-      if (well > 0.0) {
-        let voltage = min(charge, well*area) + electronic[b]*g.y;
+      if (well[b] > 0.0) {
+        let voltage = min(charge, well[b]*area) + electronic[b]*g.y;
         sample = round(voltage/gain[b])*gain[b];
       }
       lowest[b] = min(lowest[b],sample);

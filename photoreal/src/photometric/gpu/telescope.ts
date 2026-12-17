@@ -156,7 +156,7 @@ export class TelescopePass {
     const key = JSON.stringify([
       ghost,
       grid.bypass,
-      camera.presetId,
+      camera.presetId, grid.survey.id,
       camera.aureoleCorePx,
       camera.aureoleEnergyFrac,
       camera.apertureDiameterM,

@@ -520,7 +520,7 @@ export class RenderResources {
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalFrame: FrameTelemetry | null = null;
-  private readonly camOpticsF32 = new Float32Array(48);
+  private readonly camOpticsF32 = new Float32Array(60);
   private readonly autoExpUniF32 = new Float32Array(40);
   private meterKey = "";
   private meterPose = "";
@@ -2327,6 +2327,7 @@ export class RenderResources {
         camera:
           dbg || obs.presentMode !== 1 ? PHYSICAL_CAMERA_PRESETS.ideal_space : this.opticalCamera,
         survey: {
+          id: obs.surveyPreset,
           bandIds: obs.bandIds,
           wavelengthsUm: resolveBandWavelengthsUm({ ...obs, presentMode: 2 }),
         },
@@ -3156,7 +3157,7 @@ export class RenderResources {
         {
           pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
           camera: this.opticalCamera,
-          survey: { bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
+          survey: { id: obs.surveyPreset, bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
         },
         points,
         obs.artefactMode === 'ghost',

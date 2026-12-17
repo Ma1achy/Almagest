@@ -626,6 +626,9 @@ struct CameraOpticsUniform {
   detail: f32,
   exposure: vec4f, // base f-number, base shutter, survey stretch, physical program (2 = Ideal Auto)
   band_gain: vec4f, // RGB e-/ADU in the detector frame
+  band_read: vec4f, // RMS electrons on the shared grid
+  band_well: vec4f, // linear charge limit, w unused
+  band_dark: vec4f, // thermal electrons per integration
 }
 
 // Class 2 at a point bulge nucleus also locates the narrow-line gas.

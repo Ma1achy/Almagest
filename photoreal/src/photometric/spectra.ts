@@ -112,6 +112,7 @@ export interface SurveyBandMixTerm {
 export interface SurveyPresetConfig {
   id: BuiltinSurveyId;
   camera: import('./generated/config').PhysicalCameraPresetId;
+  bandCameras?: Record<string, import('./generated/config').PhysicalCameraPresetId>;
   stretch?: 'sdss_rgb';
   stackCount?: number;
   recipe?: string;

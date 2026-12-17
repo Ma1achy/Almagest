@@ -29,6 +29,7 @@
       "halphaBandId": "hst.acs.f658n"
     },
     "jwst_feast_rgb": {
+      "bandCameras": {"jwst.miri.f770w": "jwst_miri", "jwst.nircam.f335m": "jwst_nircam_lw"},
       "label": "JWST stars + PAHs",
       "description": "Three-band approximation to FEAST M51",
       "camera": "jwst_nircam",
@@ -41,6 +42,7 @@
       "bandIds": ["roman.wfi.f213", "roman.wfi.f158", "roman.wfi.f062"]
     },
     "phangs_jwst": {
+      "bandCameras": {"jwst.miri.f1130w": "jwst_miri", "jwst.miri.f770w": "jwst_miri", "jwst.miri.f2100w": "jwst_miri", "jwst.nircam.f335m": "jwst_nircam_lw"},
       "id": "phangs_jwst",
       "label": "PHANGS-inspired JWST",
       "bandIds": [
@@ -119,6 +121,7 @@
       "camera": "sdss_2p5m"
     },
     "jwst_nircam": {
+      "bandCameras": {"jwst.nircam.f335m": "jwst_nircam_lw"},
       "id": "jwst_nircam",
       "label": "JWST stars and dust",
       "bandIds": [
@@ -205,6 +208,7 @@
       "recipe": "galex"
     },
     "euclid_ero": {
+      "bandCameras": {"euclid.nisp.h": "euclid_nisp_p", "euclid.nisp.y": "euclid_nisp_p"},
       "id": "euclid_ero",
       "label": "Euclid early release",
       "bandIds": [
@@ -275,6 +279,7 @@
       "camera": "roman_wfi"
     },
     "nir_roman_jwst": {
+      "bandCameras": {"roman.wfi.f158": "roman_wfi"},
       "id": "nir_roman_jwst",
       "label": "Roman + JWST",
       "bandIds": [
@@ -330,6 +335,7 @@
       "luptonQ": 8
     },
     "euclid_vis_y_h": {
+      "bandCameras": {"euclid.nisp.h": "euclid_nisp_p", "euclid.nisp.y": "euclid_nisp_p"},
       "label": "Euclid H Y VIS"
     },
     "hst_acs_bvi": {
@@ -354,6 +360,7 @@
       ]
     },
     "jwst_nircam_sw_lw": {
+      "bandCameras": {"jwst.nircam.f444w": "jwst_nircam_lw", "jwst.nircam.f277w": "jwst_nircam_lw", "jwst.nircam.f356w": "jwst_nircam_lw"},
       "label": "JWST NIRCam combined"
     },
     "phangs_miri": {
@@ -427,6 +434,7 @@
       "label": "Gaia"
     },
     "herschel_pacs_spire": {
+      "bandCameras": {"herschel.spire.psw": "herschel_spire_phot"},
       "label": "Herschel"
     },
     "ps1_yig": {

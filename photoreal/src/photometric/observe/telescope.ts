@@ -1,5 +1,5 @@
 import type { PhysicalCameraConfig, TonemapOperatorId } from '../camera-optics';
-import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../generated/config';
+import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS, SURVEY_PRESETS } from '../generated/config';
 import type { SurveyPresetConfig } from '../spectra';
 import type { STAGE_TAPS } from './stages';
 
@@ -78,3 +78,16 @@ export const TELESCOPE_PRESETS = {
     ],
   },
 } as const satisfies Record<TelescopeId, TelescopePreset>;
+
+/** Only declared composites switch instruments. Custom channels and
+ * explicitly substituted hardware keep their own pupil and detector. */
+export function bandCamera(camera: PhysicalCameraConfig, id: import('../types').SurveyPresetId | undefined, um: number) {
+  if (!id || id === 'custom_bands' || id === 'custom_lambda') return camera;
+  const survey = SURVEY_PRESETS[id];
+  if (survey.camera !== camera.presetId || !survey.bandCameras) return camera;
+  for (const [band, key] of Object.entries(survey.bandCameras)) {
+    if (REGISTERED_BANDS.find(b => b.id === band)?.effectiveWavelengthUm === um)
+      return PHYSICAL_CAMERA_PRESETS[key];
+  }
+  return camera;
+}
