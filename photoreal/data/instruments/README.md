@@ -120,3 +120,13 @@ photons there, then flat-fields the result. This changes variance and
 saturation. The radial quadratic interpolation, centred 3.02° full field
 and edge clamp in a mosaic are UNVERIFIED pending the camera-column flat
 maps. Drift scans do not sample the full radial field at each pixel.
+
+The eye is a **central fixation** model. [Curcio et al.](https://pubmed.ncbi.nlm.nih.gov/2324310/)
+report a mean peak density of 199,000 cones/mm². Use an equal-area square
+sample of 1000/√199000 µm. The [posterior pole magnification](https://pubmed.ncbi.nlm.nih.gov/3355810/)
+of 276 µm per degree gives an air-equivalent angular focal length of
+0.276 × 180/π mm. The 7 mm pupil lies within [measured young-adult
+dark-adapted ranges](https://pubmed.ncbi.nlm.nih.gov/20506961/). The
+choice of 7 mm, uniform peripheral sampling, rod response, electronic
+integration and spectral channels remain UNVERIFIED. The model combines
+population averages from different eyes.

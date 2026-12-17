@@ -484,7 +484,7 @@
       "optics": {
         "apertureShape": "circular",
         "apertureDiameterM": 0.007,
-        "focalLengthM": 0.017,
+        "focalLengthM": 0.01581363514561072,
         "centralObstructionRatio": 0,
         "spiderVanes": [],
         "mirrorPadCount": 0,
@@ -498,7 +498,7 @@
       },
       "detector": {
         "detectorType": "retina",
-        "pixelSizeUm": 5,
+        "pixelSizeUm": 2.2416791983111017,
         "qeBands": [
           0.05,
           0.09,

@@ -89,3 +89,9 @@ it('uses the higher-order ocular error law over the selectable pupil range', () 
   expect(ocularRmsNm(.002)).toBeCloseTo(12.08, 1);
   expect(ocularRmsNm(.004) / ocularRmsNm(.002)).toBeCloseTo(2 ** 3.023, 6);
 });
+
+it('maps the posterior pole scale to an equal-area foveal cone sample',()=>{
+  const eye=cameras.human_eye;
+  expect((1000/eye.pixelSizeUm)**2).toBeCloseTo(199000,5);
+  expect(eye.focalLengthM*1e6*Math.PI/180).toBeCloseTo(276,6);
+});

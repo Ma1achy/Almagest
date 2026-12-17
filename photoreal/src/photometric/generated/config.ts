@@ -2678,7 +2678,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
   "human_eye": {
     "apertureShape": "circular",
     "apertureDiameterM": 0.007,
-    "focalLengthM": 0.017,
+    "focalLengthM": 0.01581363514561072,
     "centralObstructionRatio": 0,
     "spiderVanes": [],
     "mirrorPadCount": 0,
@@ -2690,7 +2690,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "enableRealisticOptics": true,
     "spikeMode": "ground_moffat",
     "detectorType": "retina",
-    "pixelSizeUm": 5,
+    "pixelSizeUm": 2.2416791983111017,
     "qeBands": [
       0.05,
       0.09,
