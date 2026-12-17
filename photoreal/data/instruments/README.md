@@ -69,7 +69,8 @@ cannot. For example, the paired Rubin supports produce a fringe spacing
 also distinguishes diffraction from halos and detector trails.
 
 Integrate opaque struts as blocked fractions of the complex field. For
-circular pupils with seeing at least 3 λ/D, continue straight spikes through
+circular pupils with seeing at least 3 λ/D and no measured outer aureole,
+continue straight spikes through
 the 128 λ/D Fourier taper using the transverse integral of a rectangular
 shadow. In units of D and λ/D, the line density is
 `w² L sinc²(w r) / A` for width w, exposed length L, clear area A and

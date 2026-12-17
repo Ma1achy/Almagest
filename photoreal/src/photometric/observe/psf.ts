@@ -495,7 +495,9 @@ export function bandKernel(
       );
   // A line source is a suitable approximation only for straight vanes
   // on an annular pupil with seeing at least three diffraction cells wide.
-  if (atmosphere && camera.apertureShape === 'circular' && camera.spiderVanes.length
+  // Where an outer aureole has been measured, keep that empirical wing.
+  // Adding an independent extrapolation would count its spike light twice.
+  if (atmosphere && !camera.aureoleOuterArcsec && camera.apertureShape === 'circular' && camera.spiderVanes.length
       && extra >= 9 * step && extent > disc) {
     const { scales, weights } = psfQuadrature(camera, wavelengthUm, narrow ? 1 : 17, [], quantiles);
     const pitches = scales.map(s => 3 * step * factor / (pixelScale * s));
