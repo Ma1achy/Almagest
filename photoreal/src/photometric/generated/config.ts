@@ -2624,6 +2624,11 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "label": "SDSS",
     "group": "Ground optical",
     "instrument": "sdss_imaging_camera",
+    "vignetting": {
+      "centre": 0.286,
+      "edge": 0.318,
+      "radiusDeg": 1.51
+    },
     "aureoleBeta": 1.245,
     "aureoleOuterArcsec": 480
   },

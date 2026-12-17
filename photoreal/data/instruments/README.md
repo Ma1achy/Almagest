@@ -112,3 +112,11 @@ The default 180° at 24 fps is an exposure choice.
 The PS1 median clip is 60,400 DN in [Waters et al.](https://arxiv.org/pdf/1612.05245)
 converted at the [SAS2 typical cell gain](https://academic.oup.com/mnras/article/435/3/1825/1019627).
 Cell-level nonlinearity, dark current and bleed lengths remain UNVERIFIED.
+
+[Gunn et al. §4 and Fig. 17](https://arxiv.org/pdf/astro-ph/0602326#page=35)
+report SDSS total obstruction of 28.6% on axis and 31.8% at the field edge.
+The native detector applies the relative factor 0.682/0.714 to incident
+photons there, then flat-fields the result. This changes variance and
+saturation. The radial quadratic interpolation, centred 3.02° full field
+and edge clamp in a mosaic are UNVERIFIED pending the camera-column flat
+maps. Drift scans do not sample the full radial field at each pixel.

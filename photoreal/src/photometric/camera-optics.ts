@@ -99,6 +99,8 @@ export interface PhysicalCameraConfig {
   rotatingSpider?: boolean;
   /** Published effective area at nominal aperture, including obscurations. */
   collectingAreaM2?: number;
+  /** Centre and edge blocked area fractions at the given field radius. */
+  vignetting?: { centre: number; edge: number; radiusDeg: number };
   spiderVanes: readonly SpiderVaneSpec[];
   /** Optional circular primary-mirror mounting pads (3 for HST OTA -> subtle Airy ring beading). */
   mirrorPadCount: number;

@@ -87,3 +87,14 @@ it('uses passband QE without extrapolating sparse HSC data',()=>{
   expect(qe('hsc.r')).toBeLessThan(.94);
   expect(qe('hsc.nb387')).toBeUndefined();
 });
+
+it('uses SDSS baffle losses relative to on-axis throughput only on that camera',()=>{
+  const out = new Float32Array(60);
+  for (const survey of [surveys.sdss_opt,surveys.hst_acs_bvi]) {
+    const cam = devices[survey.camera];
+    detectorUniforms(out,cam,{...makeDefaultObs(),surveyPreset:survey.id,bandIds:survey.bandIds},
+      defaultCamera(),PRESETS.spiral,survey.wavelengthsUm,0);
+    expect(1-out[47]!).toBeCloseTo(survey===surveys.sdss_opt ? .682/.714 : 1,7);
+    if (survey===surveys.sdss_opt) expect(1/Math.sqrt(out[51]!)*scale(cam)).toBeCloseTo(1.51*3600,2);
+  }
+});

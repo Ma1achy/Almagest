@@ -625,8 +625,8 @@ struct CameraOpticsUniform {
   vis: f32,
   detail: f32,
   exposure: vec4f, // base f-number, base shutter, survey stretch, physical program (2 = Ideal Auto)
-  band_gain: vec4f, // RGB e-/ADU in the detector frame
-  band_read: vec4f, // RMS electrons on the shared grid
+  band_gain: vec4f, // RGB e-/ADU, w fractional edge loss
+  band_read: vec4f, // RGB read RMS, w inverse squared field radius in native pixels
   band_well: vec4f, // linear charge limit, w unused
   band_dark: vec4f, // thermal electrons per integration
 }

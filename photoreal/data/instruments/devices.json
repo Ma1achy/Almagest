@@ -674,6 +674,7 @@
       "instrument": "sdss_imaging_camera",
       "base": "sdss_2p5m",
       "settings": {
+        "vignetting": {"centre": 0.286, "edge": 0.318, "radiusDeg": 1.51},
         "skyMagArcsec2": 20.84,
         "darkCurrentEPerSec": 0.01,
         "aureoleBeta": 1.245,

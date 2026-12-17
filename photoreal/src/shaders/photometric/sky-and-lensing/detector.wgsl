@@ -125,10 +125,18 @@ fn exposure_background(dose: f32) -> vec3f {
   return u_cam_opt.background.xyz*dose + u_cam_opt.band_dark.xyz*(time-dose);
 }
 
+fn field_transmission(cell: vec2i, loss: f32, inverse_radius_squared: f32) -> f32 {
+  let r = vec2f(cell) + vec2f(.5);
+  return 1. - loss * min(1.,dot(r,r) * inverse_radius_squared);
+}
+
 fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, phase: u32, phases: u32) -> vec3<f32> {
   let key = bitcast<vec2<u32>>(cell);
   let read_rms = u_cam_opt.band_read.xyz;
-  let dose = exposure_dose();
+  // Apply before shot noise, clipping and flat-field correction. The
+  // dark rate is independent of illumination. Treat the spill stencil
+  // as local compared with the scale of the vignetting profile.
+  let dose = exposure_dose() * field_transmission(cell,u_cam_opt.band_gain.w,u_cam_opt.band_read.w);
   let conversion = u_cam_opt.conversion.xyz * units * dose;
   let background = exposure_background(dose);
   let well = u_cam_opt.band_well.xyz;
