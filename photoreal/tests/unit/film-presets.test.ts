@@ -47,3 +47,10 @@ it('selects the nearest available aperture by exposure difference', async () => 
   expect(filmStop({stops:[11,16,22]},14)).toBe(16);
   expect(filmStop({},5.6)).toBe(5.6);
 });
+
+it('accepts roll film in a programmed LC-A without bulb and uses the two Holga stops',()=>{
+  const camera=filmDevice('rig:lca_32.lca.trix.scan');
+  expect(camera.reflection).toBe(false);
+  expect(camera.body).toMatchObject({bulb:false,shutterS:[1/500,2]});
+  expect(filmDevice('rig:holga_60.holga.trix.scan').lens.stops).toEqual([8,11]);
+});

@@ -127,7 +127,7 @@ export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = 
   const reflection = stock.impl === 'instant_diffusion_transfer';
   const mono = stock.impl === 'photochemical_bw' || (reflection && stock.logSensitivity.length === 1);
   if (reflection !== (chain[3]?.impl === 'reflection_view') ||
-      reflection !== !body.bulb || lens.fRange![0]! < 0.5 ||
+      reflection !== !!body.instantBack || lens.fRange![0]! < 0.5 ||
       lens.fRange![0]! > lens.fRange![1]! || stock.params.iso <= 0 ||
       stock.logSensitivity.length !== (mono ? 1 : 3)) throw Error('Incompatible camera or medium');
   for (const curve of [stock.hd, ...stock.logSensitivity, ...(stock.fourthLayer ? [stock.fourthLayer.logSensitivity] : [])]) {
