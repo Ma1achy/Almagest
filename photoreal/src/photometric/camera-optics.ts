@@ -425,7 +425,7 @@ export function evaluatePupilSample(
     const off = v.offsetFrac ?? 0.0;
     const along = nx * ct + ny * st;
     const perp = -nx * st + ny * ct - off;
-    const halfW = Math.max(v.widthFrac, 0.002);
+    const halfW = v.widthFrac;
     // Offset/tripod struts (JWST upper strut or Roman V-struts) can be single-sided or full-chord.
     if (v.halfChord && along < -0.05) {
       continue;
@@ -434,7 +434,10 @@ export function evaluatePupilSample(
       0.0,
       Math.min(perp + 0.5 * aaNorm, halfW) - Math.max(perp - 0.5 * aaNorm, -halfW),
     );
-    const vanePass = Math.sqrt(Math.min(Math.max(1.0 - overlap / Math.max(aaNorm, 1e-6), 0.0), 1.0));
+    // A binary vane blocks a fraction of the coherent field in this
+    // subcell. Taking sqrt(open fraction) underestimates the shadow of
+    // a thin support, particularly when centred between subcells.
+    const vanePass = Math.max(0, 1 - overlap / aaNorm);
     amp *= vanePass;
     if (amp <= 1e-5) {
       return { amp: 0.0, opdUm: 0.0 };

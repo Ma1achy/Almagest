@@ -114,3 +114,15 @@ it('keeps the corrected eye free of a fixed trefoil and preserves physical spher
     }
   }
 });
+
+it('integrates the full Newtonian shadow even between pupil samples', () => {
+  const cam = cameras.amateur_cmos;
+  for (const pitch of [.00015, .0003, .0006]) {
+    for (const shift of [0, .25, .5]) {
+      let shadow = 0;
+      for (let j = -4; j <= 4; ++j)
+        shadow += pitch * (1 - evaluatePupilSample(cam, .07, (j+shift)*pitch, pitch).amp);
+      expect(shadow).toBeCloseTo(.0005, 10);
+    }
+  }
+});
