@@ -6,7 +6,7 @@ import { stageFor } from '../graph/observe';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
-import { type FilmId, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
+import { type FilmId, reciprocityWarning, filmStop, filmDevice, trackedSeconds } from '../photometric/film/device';
 import { leakFamilies, type LeakFamily } from '../photometric/film/instant';
 import { grainPerExposure, rigOf, swap } from '../photometric/film/rig';
 import ageing from '../../data/parts/ageing.json';
@@ -278,7 +278,7 @@ export function createSchema(session: RendererSession, actions: {
     },write:value=>{
       if (!obs.filmDevice || obs.filmDevice==='telescope') return;
       const [lo,hi]=filmDevice(obs.filmDevice).lens.fRange!;
-      obs.filmAperture=Math.min(hi!,Math.max(lo!,Number(value)));
+      obs.filmAperture=filmStop(filmDevice(obs.filmDevice).lens,Math.min(hi!,Math.max(lo!,Number(value))));
     },unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
     visibleWhen:()=>onFilm() && !obs.surveyReplay && !instant() && lensOf() !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',

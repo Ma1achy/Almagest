@@ -2,7 +2,7 @@ import {cineSeconds} from '../../../data/devices/imax';
 import {analyticalHD, configureReader, scanGrey} from './reader';
 import ageing from '../../../data/parts/ageing.json';
 import handling from '../../../data/parts/defects.json';
-import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, viewExtentMm, type FilmId, type Medium, type Presentation } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmStop, filmDevice, sample, haloReturn, viewExtentMm, type FilmId, type Medium, type Presentation } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -170,7 +170,8 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
 //   986      stray light: piping, leader, backing paper, pressure (film-audit2)
 //   987      frame half-size um x,y, dust D, scratch D            (film-audit2)
 //   988      stray-light flash per layer, lux s                   (film-audit2)
-//   989-999  free
+//   989      discrete iris count and up to three f-numbers
+//   990-999  free
 //   1000-1002 interimage rows; 1003 signed mid gamma              (film-stocks)
 //   1004     scanner film term; 1005 scanner black point          (film-stocks)
 //   1006-1007 free
@@ -255,7 +256,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const diagonal = Math.hypot(...body.formatMm!)*500;
   const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
-  const f = cine ? Math.max(lo,Math.min(hi,frame.fNumber)) : lo === hi ? lo : frame.fNumber;
+  const f = cine ? Math.max(lo,Math.min(hi,frame.fNumber)) : lo === hi ? lo : filmStop(lens, frame.fNumber);
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) throw Error('Invalid film exposure');
   const data = new Float32Array(4*1024);
@@ -295,6 +296,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   }
   put(470,frame.metering==='matrix' ? 1 : frame.metering==='spot' ? 2 : frame.metering==='highlight' ? 3 : 0,
     1, cine ? cineSeconds : 0, Number(cine && stock.times?.at(-1)?.[0]===20));
+  if (lens.stops) put(989,lens.stops.length,...lens.stops);
   put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
   put(4,frame.index ?? p.iso,p.criticalS,p.p,body.k!);
   put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));

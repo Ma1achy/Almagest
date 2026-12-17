@@ -37,3 +37,13 @@ it('renders every named film device exactly as before', () => {
   expect(Object.keys(now).sort()).toEqual(Object.keys(frozen).sort());
   for (const id of ids) expect(now[id], id).toEqual(frozen[id]);
 });
+
+it('selects the nearest available aperture by exposure difference', async () => {
+  const {filmStop} = await import('../../src/photometric/film/device');
+  const go = filmDevice('polaroid_go_color' as FilmId).lens;
+  expect(go.stops).toEqual([12,52]);
+  expect(filmStop(go,24)).toBe(12);
+  expect(filmStop(go,26)).toBe(52);
+  expect(filmStop({stops:[11,16,22]},14)).toBe(16);
+  expect(filmStop({},5.6)).toBe(5.6);
+});

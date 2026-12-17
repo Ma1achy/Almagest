@@ -1,0 +1,15 @@
+# Film hardware references
+
+Join by part ID in cameras.json and imax.json. Unless explicitly covered below,
+parameters are **UNVERIFIED**. The historic source text in each record describes
+the original assumption. In particular the camera-wiki entries are secondary.
+The stage has no per-lens distortion map. The cos⁴ term is geometric and the
+extra clipping, colour shifts, Gaussian blur, reflection factors and ghost
+positions need bench measurements or a matched prescription. Zero blades
+denotes a circular approximation. Blade count alone does not give curvature.
+
+* fd50 uses the [Canon FD S.C. II](https://global.canon/en/c-museum/product/fd155.html) 50 mm, f/1.8–16, five blades. ae1 and ae1_aged use the [AE-1](https://global.canon/en/c-museum/product/film93.html) 36 × 24 gate, 1/1000–2 s and B, metering range 1–18 EV. Seal ageing is illustrative.
+* instax_mini_60 and instax_mini12 use [Mini 12](https://www.instax.com/mini_12/en/spec/) specifications. instax_wide_95 and instax_wide300 use [WIDE 300](https://www.fujifilm.com/us/en/consumer/instax/cameras/wide300/specifications) 95 mm f/14 and 1/200–1/64 s. The f/22 limit is UNVERIFIED. instax_sq_66 and instax_sq1 use the [SQ1 manual p.16](https://www.instax.com/support/pdf/instaxsquare_sq1_manual_01.pdf#page=16), 65.75 mm f/12.6, 1/400–1/2 s. The Mini and SQ1 ratings specify maximum aperture only.
+* go_51 and polaroid_go use the [original Go](https://shop-us.polaroid.com/collections/polaroid-go-gift-set) 51.1 mm, f/12 or f/52, 1/250–1 s. itype_102 uses the standard 102.35 mm focal length also listed in the [Now+ manual](https://support.polaroid.com/hc/article_attachments/25142609930386#page=6). Programme and effective aperture for the original Now remain UNVERIFIED.
+* lomo_instant_27 keeps its legacy ID. The [Automat](https://shop.lomography.com/world/lomo-instant-automat-camera-lenses-el-nil) lists 60 mm, f/8 or f/22 and 1/125–8 s automatic. The shop's equivalent-format wording is ambiguous, so physical focal length is UNVERIFIED pending a dimensional drawing. diana_75 and diana use [Diana F+](https://shop.lomography.com/us/diana-f-camera-flash) 75 mm, f/11, 16 or 22, 1/60 and B. Pinhole is excluded.
+* The IMAX adaptations use nominal ZEISS [30](https://www.zeiss.com/content/dam/consumer-products/downloads/historical-products/photography/hasselblad-cf/en/datasheet-zeiss-f-distagon-3530-en.pdf), [40](https://www.zeiss.com/content/dam/consumer-products/downloads/historical-products/photography/hasselblad-cfi-cfe/en/datasheet-zeiss-distagon-440-cfe-en.pdf), [50](https://www.zeiss.com/content/dam/consumer-products/downloads/historical-products/photography/hasselblad-fe/en/datasheet-zeiss-distagon-2850-fe-en.pdf) and [80 mm](https://www.zeiss.com/content/dam/consumer-products/downloads/historical-products/photography/hasselblad-cfi-cfe/en/datasheet-zeiss-planar-2880-cfe-en.pdf) lenses. Their original MTF, distortion and illumination plots cover the Hasselblad configuration. The adapter, mechanical stop, larger gate coverage and rectilinear treatment of the fisheye remain UNVERIFIED.

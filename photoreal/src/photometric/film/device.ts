@@ -371,3 +371,10 @@ export function reciprocityWarning(stock:Medium, seconds:number) {
   const last = stock.times?.at(-1)?.[0] ?? stock.params.criticalS;
   return seconds>last ? 'Estimated beyond '+Number(last.toPrecision(3))+' s' : '';
 }
+
+// Nearest aperture in exposure stops. Geometric midpoints are halfway in EV.
+export function filmStop(lens: {stops?: number[]; fRange?: number[]}, requested: number) {
+  const stops = lens.stops;
+  if (!stops) return requested;
+  return stops.find((f,i) => i === stops.length-1 || requested*requested < f*stops[i+1]!)!;
+}
