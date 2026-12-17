@@ -73,6 +73,7 @@ import {
 import {
   AUTO_EXPOSURE_HIST_BINS,
   PHYSICAL_CAMERA_PRESETS,
+  atRotator,
   computeCameraPixelScaleArcsec,
   resolveCameraPresetForState,
   type PhysicalCameraConfig,
@@ -1509,7 +1510,7 @@ export class RenderResources {
       undefined,
       obs.telescopeOptics,
     );
-    const basePreset: PhysicalCameraConfig = PHYSICAL_CAMERA_PRESETS[presetId];
+    const basePreset = atRotator(PHYSICAL_CAMERA_PRESETS[presetId], obs.rotatorDeg);
     const limits = exposureLimits(basePreset);
     const program = obs.exposureProgram;
     const survey = !limits.programmable && !!program;

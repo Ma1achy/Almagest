@@ -95,6 +95,7 @@ export interface PhysicalCameraConfig {
   /** Linear secondary mirror obstruction ratio epsilon = D_sec / D in [0, 0.85]. */
   centralObstructionRatio: number;
   /** Secondary support spider vanes / struts in the exit pupil. */
+  rotatingSpider?: boolean;
   spiderVanes: readonly SpiderVaneSpec[];
   /** Optional circular primary-mirror mounting pads (3 for HST OTA -> subtle Airy ring beading). */
   mirrorPadCount: number;
@@ -241,6 +242,13 @@ export function resolveCameraPresetForState(
     return surveyPreset === 'galex_uv' ? 'galex_uv' : surveyPreset === 'sdss_opt' ? 'sdss_2p5m' : 'decals_decam';
   }
   return 'hst_acs';
+}
+
+/** Positive detector rotation moves the fixed telescope spider clockwise
+ * in detector coordinates. Resolve before caching both PSF and ghost. */
+export function atRotator(cam: PhysicalCameraConfig, degrees = 0): PhysicalCameraConfig {
+  if (!cam.rotatingSpider || !Number.isFinite(degrees) || degrees % 360 === 0) return cam;
+  return { ...cam, spiderVanes: cam.spiderVanes.map(v => ({ ...v, angleDeg: v.angleDeg - degrees % 360 })) };
 }
 
 /** Compute plate scale in arcsec/pixel from focal length f (m) and pixel pitch (um). */

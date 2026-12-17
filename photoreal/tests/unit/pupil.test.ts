@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { evaluatePupilSample, pupilPhaseScale } from '../../src/photometric/camera-optics';
+import { atRotator, evaluatePupilSample, pupilPhaseScale } from '../../src/photometric/camera-optics';
 import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/photometric/generated/config';
 
 it('projects six one-sided WFI struts and resolves the wide F146 response', () => {
@@ -66,4 +66,20 @@ it('realises the specified piston-removed RMS on an independent pupil grid', () 
     const nm = 1000 * pupilPhaseScale(cam) * Math.sqrt(second / area - (first / area) ** 2);
     expect(Math.abs(nm / cam.wavefrontRmsNm - 1)).toBeLessThan(.01);
   }
+});
+
+it('rotates telescope supports into the visit frame without moving the detector or preset', () => {
+  for (const cam of [cameras.rubin_lsstcam, cameras.subaru_hsc, cameras.vst_omegacam]) {
+    const moved = atRotator(cam, 27);
+    expect(moved.spiderVanes[0]!.angleDeg).toBe(cam.spiderVanes[0]!.angleDeg - 27);
+    expect(atRotator(cam, 360)).toBe(cam);
+    const arm = cam.spiderVanes[0]!, a = arm.angleDeg * Math.PI / 180;
+    const d = cam.apertureDiameterM / 2, b = arm.offsetFrac ?? 0;
+    const x = d * (.8 * Math.cos(a) - b * Math.sin(a)), y = d * (.8 * Math.sin(a) + b * Math.cos(a));
+    expect(evaluatePupilSample(cam, x, y, .0001).amp).toBe(0);
+    expect(evaluatePupilSample(moved, x, y, .0001).amp).toBe(1);
+  }
+  expect(atRotator(cameras.cfht_megacam, 27)).toBe(cameras.cfht_megacam);
+  expect(cameras.rubin_lsstcam.spiderVanes).toHaveLength(4);
+  expect(cameras.rubin_lsstcam.spiderVanes[0]!.widthFrac * 8.4).toBeCloseTo(.05, 8);
 });

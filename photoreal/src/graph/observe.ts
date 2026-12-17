@@ -95,7 +95,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
       'filmLightPiping','filmBackingFog','filmPressureMarks','filmFrameNumber','filmSpread',...defects.map(d=>`filmDefect_${d}` as const));
     add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
-    add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
+    add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM','rotatorDeg');
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
     add('Exposure','Filtered','Dose',detector,'exposureTimeSec','gainEPerAdu','iso','meteringMode','adaptationTimeSec','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');

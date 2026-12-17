@@ -400,6 +400,9 @@ export function createSchema(session: RendererSession, actions: {
     return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec) : cam;
   };
   const limits=()=>exposureLimits(instrument());
+  o('rotatorDeg', 'Camera rotator', {range: [-180,180,.1], unit:'°',
+    visibleWhen:()=>!!instrument().rotatingSpider, read:()=>obs.rotatorDeg ?? 0,
+    help:'Mechanical angle for one visit. Positive rotation turns diffraction spikes clockwise in pupil coordinates.'});
   o('apertureDiameterM', 'Aperture', {range: [.002, 2000, .0001], logarithmic:true, unit: 'm',
     deviceRange:()=>limits().eye ? [.002,.007,.0001] : alexa() ? [.05/22,.05/2.8,.00001] : [.00001,2000,.00001],
     write:value=>{obs.apertureDiameterM=limits().eye ? Math.max(.002,Math.min(.007,Number(value))) : alexa() ? Math.max(.05/22,Math.min(.05/2.8,Number(value))) : Number(value);},

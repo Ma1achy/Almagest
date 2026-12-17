@@ -2799,12 +2799,28 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "centralObstructionRatio": 0.38,
     "spiderVanes": [
       {
-        "angleDeg": 45,
-        "widthFrac": 0.008
+        "angleDeg": 51.75,
+        "widthFrac": 0.02731707317073171,
+        "offsetFrac": -0.1223945168,
+        "halfChord": true
       },
       {
-        "angleDeg": 135,
-        "widthFrac": 0.008
+        "angleDeg": 128.25,
+        "widthFrac": 0.02731707317073171,
+        "offsetFrac": 0.1223945168,
+        "halfChord": true
+      },
+      {
+        "angleDeg": 231.75,
+        "widthFrac": 0.02731707317073171,
+        "offsetFrac": -0.1223945168,
+        "halfChord": true
+      },
+      {
+        "angleDeg": 308.25,
+        "widthFrac": 0.02731707317073171,
+        "offsetFrac": 0.1223945168,
+        "halfChord": true
       }
     ],
     "mirrorPadCount": 0,
@@ -2833,7 +2849,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "subaru_hsc",
     "label": "Subaru HSC",
     "group": "Ground optical",
-    "instrument": "subaru_hsc"
+    "instrument": "subaru_hsc",
+    "rotatingSpider": true
   },
   "vst_omegacam": {
     "apertureShape": "circular",
@@ -2876,7 +2893,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "vst_omegacam",
     "label": "VST OmegaCAM",
     "group": "Ground optical",
-    "instrument": "vst_omegacam"
+    "instrument": "vst_omegacam",
+    "rotatingSpider": true
   },
   "cfht_megacam": {
     "apertureShape": "megaprime",
@@ -2925,15 +2943,27 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "apertureShape": "circular",
     "apertureDiameterM": 8.4,
     "focalLengthM": 10.31324031235,
-    "centralObstructionRatio": 0.595,
+    "centralObstructionRatio": 0.609047619047619,
     "spiderVanes": [
       {
         "angleDeg": 45,
-        "widthFrac": 0.008
+        "widthFrac": 0.005952380952380952,
+        "offsetFrac": -0.09523809523809523
+      },
+      {
+        "angleDeg": 45,
+        "widthFrac": 0.005952380952380952,
+        "offsetFrac": 0.09523809523809523
       },
       {
         "angleDeg": 135,
-        "widthFrac": 0.008
+        "widthFrac": 0.005952380952380952,
+        "offsetFrac": -0.09523809523809523
+      },
+      {
+        "angleDeg": 135,
+        "widthFrac": 0.005952380952380952,
+        "offsetFrac": 0.09523809523809523
       }
     ],
     "mirrorPadCount": 0,
@@ -2962,7 +2992,9 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "rubin_lsstcam",
     "label": "Rubin LSST",
     "group": "Ground optical",
-    "instrument": "rubin_lsstcam"
+    "instrument": "rubin_lsstcam",
+    "rotatingSpider": true,
+    "outerPupilRatio": 0.9952380952380951
   },
   "vista_vircam": {
     "apertureShape": "circular",

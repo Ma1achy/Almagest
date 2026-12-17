@@ -728,7 +728,34 @@
       "base": "decals_decam",
       "settings": {
         "exposureTimeSec": 150,
-        "stackCount": 4
+        "stackCount": 4,
+        "rotatingSpider": true,
+        "spiderVanes": [
+          {
+            "angleDeg": 51.75,
+            "widthFrac": 0.02731707317073171,
+            "offsetFrac": -0.1223945168,
+            "halfChord": true
+          },
+          {
+            "angleDeg": 128.25,
+            "widthFrac": 0.02731707317073171,
+            "offsetFrac": 0.1223945168,
+            "halfChord": true
+          },
+          {
+            "angleDeg": 231.75,
+            "widthFrac": 0.02731707317073171,
+            "offsetFrac": -0.1223945168,
+            "halfChord": true
+          },
+          {
+            "angleDeg": 308.25,
+            "widthFrac": 0.02731707317073171,
+            "offsetFrac": 0.1223945168,
+            "halfChord": true
+          }
+        ]
       }
     },
     "vst_omegacam": {
@@ -739,7 +766,8 @@
       "settings": {
         "readNoiseElectrons": 6,
         "exposureTimeSec": 360,
-        "stackCount": 5
+        "stackCount": 5,
+        "rotatingSpider": true
       }
     },
     "cfht_megacam": {
@@ -750,7 +778,16 @@
       "settings": {
         "apertureShape": "megaprime",
         "centralObstructionRatio": 0.37709497,
-        "spiderVanes": [{"angleDeg": 45, "widthFrac": 0.01396648}, {"angleDeg": 135, "widthFrac": 0.01396648}],
+        "spiderVanes": [
+          {
+            "angleDeg": 45,
+            "widthFrac": 0.01396648
+          },
+          {
+            "angleDeg": 135,
+            "widthFrac": 0.01396648
+          }
+        ],
         "seeingFwhmArcsec": 0.77
       }
     },
@@ -762,7 +799,32 @@
       "settings": {
         "gainEPerAdu": 1.646,
         "readNoiseElectrons": 7.1,
-        "fullWellElectrons": 125867
+        "fullWellElectrons": 125867,
+        "rotatingSpider": true,
+        "outerPupilRatio": 0.9952380952380951,
+        "centralObstructionRatio": 0.609047619047619,
+        "spiderVanes": [
+          {
+            "angleDeg": 45,
+            "widthFrac": 0.005952380952380952,
+            "offsetFrac": -0.09523809523809523
+          },
+          {
+            "angleDeg": 45,
+            "widthFrac": 0.005952380952380952,
+            "offsetFrac": 0.09523809523809523
+          },
+          {
+            "angleDeg": 135,
+            "widthFrac": 0.005952380952380952,
+            "offsetFrac": -0.09523809523809523
+          },
+          {
+            "angleDeg": 135,
+            "widthFrac": 0.005952380952380952,
+            "offsetFrac": 0.09523809523809523
+          }
+        ]
       }
     },
     "vista_vircam": {
