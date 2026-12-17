@@ -321,7 +321,9 @@ function extendSpikes(k: Kernel, camera: PhysicalCameraConfig, disc: number, lim
 function ocularCorona(core: number, airy: number) {
   const count = Math.max(1, Math.round(2 * Math.PI * core / airy));
   const power = new Float64Array(count);
-  let seed = 1, sum = 0;
+  // Discard the first Park-Miller draw from unity (a near-zero uniform
+  // deviate would put a spurious intense needle on the positive x axis).
+  let seed = 16807, sum = 0;
   for (let i = 0; i < count; i++) {
     seed = (16807 * seed) % 2147483647;
     power[i] = -Math.log(seed / 2147483647);
