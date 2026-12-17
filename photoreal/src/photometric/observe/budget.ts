@@ -84,6 +84,7 @@ export function photonBudget(out:Float32Array,cam:PhysicalCameraConfig,obs:ObsSt
     // Only the camera's missing near-clip column is additional.
     const surface = measured == null ? sky.total : ab(measured) + sky.galactic;
     const budget = evaluateDetectorElectronsAndSnr({...channel, stackCount: 1,
+      qeBands:band?.qe == null ? channel.qeBands : [band.qe,band.qe,band.qe],
       exposureTimeSec:cam.exposureTimeSec, darkCurrentEPerSec:dark,
       skyMagArcsec2: obs.skyMagArcsec2 ?? 22.5 - 2.5*Math.log10(surface)},
       1, b, 1, band?.zeroPoint);

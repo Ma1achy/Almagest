@@ -46,6 +46,25 @@ for (const [presetId, {instrument, telescope, base, channel, label, group, setti
   cameras[presetId] = camera;
 }
 
+// A camera-wide peak does not specify three QE values. Only use
+// band-keyed efficiencies or numeric spectral samples within their span.
+function detectorEfficiency(f, wavelengths) {
+  const qe = fields[f.instrument_id]?.qe_peak;
+  if (qe?.status !== 'verified' || typeof qe.value !== 'object' || !qe.value) return;
+  const band = qe.value[f.id.split('.').at(-1)];
+  if (typeof band === 'number') return band;
+  const knots = Object.entries(qe.value).flatMap(([label, value]) => {
+    const match = /^(\d+(?:\.\d+)?)(nm|um)$/.exec(label);
+    return match && typeof value === 'number' ? [[Number(match[1]) / (match[2] === 'nm' ? 1000 : 1),value]] : [];
+  }).sort(([a],[b])=>a-b);
+  if (knots.length < 2 || wavelengths[0] < knots[0][0] || wavelengths.at(-1) > knots.at(-1)[0]) return;
+  return wavelengths.reduce((sum, w) => {
+    const i = knots.findIndex(([um], i) => i > 0 && um >= w);
+    const [a, lo] = knots[i-1], [b, hi] = knots[i];
+    return sum + lo + (hi-lo)*(w-a)/(b-a);
+  },0) / wavelengths.length;
+}
+
 const bands = registry.filters.map(f => {
   const {weights, zeroPoint, psfWavelengthsUm} = integrate(f);
   const sky = f.research?.sky_background;
@@ -59,7 +78,7 @@ const bands = registry.filters.map(f => {
     response:f.svo_detector_type === 'energy_counter' ? 'energy' : 'photon',
     effectiveWavelengthUm:f.lambda_eff_um, pivotWavelengthUm:f.lambda_pivot_um, zeroPoint,
     skyMagArcsec2, psfFwhmArcsec: typeof f.research?.psf_fwhm_arcsec?.value === "number" ? f.research.psf_fwhm_arcsec.value : undefined,
-    gainEPerAdu, ...bandSettings[f.id], psfWavelengthsUm, weights };
+    qe: detectorEfficiency(f, psfWavelengthsUm), gainEPerAdu, ...bandSettings[f.id], psfWavelengthsUm, weights };
 });
 const byId = Object.fromEntries(bands.map(b => [b.id,b]));
 const recipes = Object.fromEntries(registry.proposed_survey_presets.map(p => [p.id,p]));

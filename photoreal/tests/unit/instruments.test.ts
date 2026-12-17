@@ -79,3 +79,11 @@ it('integrates each registered PSF over its own ordered SVO response', () => {
     expect(q.at(-1)!, b.id).toBeGreaterThan(q[0]!);
   }
 });
+
+it('uses passband QE without extrapolating sparse HSC data',()=>{
+  const qe=(id:string)=>bands.find(b=>b.id===id)!.qe;
+  expect(qe('decam.i')).toBe(.9);
+  expect(qe('hsc.r')).toBeGreaterThan(.87);
+  expect(qe('hsc.r')).toBeLessThan(.94);
+  expect(qe('hsc.nb387')).toBeUndefined();
+});

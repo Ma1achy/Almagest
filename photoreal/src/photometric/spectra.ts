@@ -148,6 +148,7 @@ export interface RegisteredBandInfo {
   svoFilterId: string;
   effectiveWavelengthUm: number;
   psfFwhmArcsec?: number;
+  qe?: number;
   gainEPerAdu?: number;
   cruciform?: number;
   psfWavelengthsUm?: readonly number[];
