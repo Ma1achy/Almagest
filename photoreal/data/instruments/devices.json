@@ -3,7 +3,7 @@
   "note": "Rosse fallback settings and representative choices. Registry fields override base values. See registry.existing_registry_checks for cited ranges and derived estimates.",
   "bases": {
     "alexa65": {
-      "source": "ARRI Rental ALEXA 65, A3X, 6560 × 3100. Estimated 50 mm f/2.8, QE, gain, dark and dual-gain equivalent well/read pair (~14.3 stops).",
+      "source": "ARRI Rental ALEXA 65, A3X, 6560 × 3100. Prime 65 50 mm. UNVERIFIED f/2.8, QE, gain, dark and dual-gain equivalent well/read pair (~14.3 stops).",
       "optics": {
         "apertureDiameterM": 0.017857142857142856,
         "focalLengthM": 0.05,

@@ -98,3 +98,17 @@ only. Calibrated zero points already include QE.
 * [VIRCAM manual pp. 12–14](https://www.eso.org/sci/facilities/paranal/decommissioned/vircam/doc/VIS-MAN-ESO-06000-0002_P94.pdf#page=19) gives a 110–180 ke⁻ range at 5% nonlinearity. Its midpoint is an UNVERIFIED saturation proxy pending chip-specific curves.
 * [PS1 facility design](https://outerspace.stsci.edu/spaces/PANSTARRS/pages/298812299/PS1%2BFacility%2Bdesign%2Band%2Bconstruction) gives the nominal 1.7284 m² area independently of the 947/1800 secondary ratio. Projected baffle and support silhouettes remain UNVERIFIED pending a pupil image. For these instruments the mechanical rotator angle is relative to the nominal pupil at zero. Absolute clocking needs engineering fiducials.
 * [Hubble optics](https://science.nasa.gov/mission/hubble/observatory/design/optics/) supplies the 2.4 m primary.
+
+[ARRI Rental ALEXA 65](https://www.arrirental.com/en/cameras/digital-65-mm-cameras/alexa-65)
+gives the A3X 54.12 mm / 6560 = 8.25 µm pitch, EI 200–3200 with base 800,
+20–60 fps and 5–358° shutter in 0.1° steps. The reference lens is the
+[Prime 65 50 mm](https://www.arrirental.com/en/lenses/65-mm-lenses).
+Its entrance pupil, f/2.8–22 range, transmission, flare, bokeh and field
+response remain UNVERIFIED. The series T-stop range cannot determine
+the geometric aperture. Sensor characterisation needs linear dark and flat
+ramps at known flux and a spectral scan. The RGB proxy uses ACS filters.
+The default 180° at 24 fps is an exposure choice.
+
+The PS1 median clip is 60,400 DN in [Waters et al.](https://arxiv.org/pdf/1612.05245)
+converted at the [SAS2 typical cell gain](https://academic.oup.com/mnras/article/435/3/1825/1019627).
+Cell-level nonlinearity, dark current and bleed lengths remain UNVERIFIED.

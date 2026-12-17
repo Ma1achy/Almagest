@@ -14453,12 +14453,12 @@
      "status": "verified"
     },
     "gain_e_per_adu": {
-     "value": null,
+     "value": 1,
      "unit": "e-/DN",
-     "source_url": "https://arxiv.org/pdf/1612.05245",
-     "locator": "not found in fetched text",
-     "status": "unverified",
-     "note": "per-cell gains used for weight images (Waters+2016) but value not stated in extracted text"
+     "source_url": "https://academic.oup.com/mnras/article/435/3/1825/1019627",
+     "locator": "PS1 SAS2 survey noise model, typical cell header gain",
+     "status": "verified",
+     "note": "Approximate gain corroborated by Tonry et al. 2012 footnote 9. Median saturation of 60400 DN converted at this gain. Individual cells vary."
     },
     "dark_current_e_per_s": {
      "value": "small, temperature dependent",
