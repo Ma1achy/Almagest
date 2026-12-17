@@ -31,6 +31,13 @@ fn partition_flux(emitted: vec3f, share: f32) -> mat2x3f {
   return mat2x3f(point, emitted - point);
 }
 
+// The unreddened SSP supplies colours only. The V measurement already
+// includes the extinction toward the Sun. Relative attenuation changes
+// the colour while preserving the observed normalisation at k_V = 1.
+fn catalogue_flux(scale: f32, sed: vec3f, k: vec3f, tau: f32) -> vec3f {
+  return scale * sed * exp(-tau * (k - 1.));
+}
+
 fn lut_header_f32(idx: u32) -> f32 {
   return band_lut[idx / 4u][idx % 4u];
 }
@@ -219,7 +226,25 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   // Split before any frustum or tile test. Secondary filters inherit the
   // same decision, with the complement taken in their own spectral units.
-  if (population_member(pop_u)) {
+  // Hipparcos has measured flux. Its luminosity is debited before
+  // normalising the procedural catalogue. Return confused light to the disc.
+  let measured_star = archetype == ARCHETYPE_POINT_STAR && u_vec.w <= -1.;
+  var measured_share = 1.;
+  if (measured_star) {
+    // Hipparcos V < 6.5 mean occupancy in the four-pixel-wide cubic
+    // footprint. Fade from 30 to 10 independent beams per source.
+    // Apply the same detector test as for the procedural catalogue.
+    let d = pos - camera_eye_world_3d(obs);
+    let density = 8785. / (12.5663706 * 206264.806 * 206264.806);
+    let occupancy = density * 16. * obs.flux_cfg.x;
+    measured_share = (1. - smoothstep(1./30., 1./10., occupancy)) *
+        resolved_share(flux_unw_nmgy, dot(d, d));
+    dust_emit[2u * idx] = vec4f(emitted * (1. - measured_share), 0.);
+    if (measured_share <= 0.) {
+      tile_bounds[idx] = vec4u(0);
+      return;
+    }
+  } else if (population_member(pop_u)) {
     let eye = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w)
               + obs.screen_cfg.z * obs.cam_r2.xyz;
     let delta = pos - eye;
@@ -256,7 +281,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Assign point flux before the global telescope pass.
   {
     let depth = shift-mu_v.z;
-    if (depth <= obs.reserved0.z) {
+    if (depth <= select(obs.reserved0.z, 1e-7, measured_star)) {
       tile_bounds[idx] = vec4u(0);
       return;
     }
@@ -268,6 +293,23 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let slope = mu_v.xy/depth;
     let tot_2d_scale = source_area * s_eff_s * s_eff_s / (1.0 + dot(slope, slope));
 
+    var point_flux = emitted * tot_2d_scale;
+    var transmission_weight = 1.;
+    if (measured_star && debug_mode == 0u) {
+      // At the Sun the measured flux already includes extinction. Away
+      // from the reference sightline transition to the 3D dust column.
+      let sun = sp.quat.xyz;
+      let eye = pan + shift * r2;
+      let distance = max(length(pos - sun), 1e-7);
+      transmission_weight = smoothstep(0., distance * .1, length(eye - sun));
+      let sed = emitted / max(softplus_f32(log_amp) * lut_header_f32(LUT_FLUX), 1e-30);
+      let range_ratio = distance / max(length(pos - eye), 1e-7);
+      let scale = -sp.dust_or_neb * range_ratio * range_ratio;
+      let tau = u_vec.z / 1.085736;
+      let observed = catalogue_flux(scale, sed, obs.k_ext_flags.xyz, (-1. - u_vec.w) + tau);
+      let intrinsic = catalogue_flux(scale * exp(tau), sed, obs.k_ext_flags.xyz, -1. - u_vec.w);
+      point_flux = measured_share * mix(observed, intrinsic, transmission_weight);
+    }
     // Include the corners of the separable cubic in the radial test.
     let ext_s = sqrt(8.0);
 
@@ -293,12 +335,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
     let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u);
     proj_prims[idx] = TileProjectedPrim(
-      vec4<f32>(cx_px_s, cy_px_s, 0., ext_s * ext_s),
+      vec4<f32>(cx_px_s, cy_px_s, 1. - transmission_weight, ext_s * ext_s),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
       // Axial offset (depth - shift) for the dust volume transmittance.
       vec4<f32>(0.0, 0.0, 0.0, -mu_v.z),
-      vec4<f32>(emitted * tot_2d_scale, bitcast<f32>(arch_flags_s)),
+      vec4<f32>(point_flux, bitcast<f32>(arch_flags_s)),
     );
 
     let depth13_s = encode_view_depth13(mu_v.z,shift);

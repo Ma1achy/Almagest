@@ -77,6 +77,17 @@ fn stellar_weight(offset: f32) -> f32 {
   return select(tail*tail*tail, 4.0 - x*x*(6.0 - 3.0*x), x < 1.0) / 6.0;
 }
 
+// A measured source keeps its catalogue normalisation at a clipped edge.
+fn catalogue_axis(pixel: f32, centre: f32, extent: f32) -> f32 {
+  let w = stellar_weight(pixel - centre);
+  if (min(centre, extent-centre) >= 1.5) { return w; }
+  var norm = 0.;
+  for (var i = max(.5, ceil(centre-2.5)+.5); i < min(extent, centre+2.); i += 1.) {
+    norm += stellar_weight(i-centre);
+  }
+  return w / max(norm, 1e-20);
+}
+
 var<workgroup> sh_point: array<vec4f, 64>;
 var<workgroup> sh_flux_qmax: array<vec4f, 64>;
 var<workgroup> sh_tile_meta: vec2u;
@@ -136,8 +147,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         let r2_px = dx_s * dx_s + dy_s * dy_s;
         let fq_s = sh_flux_qmax[k];
         if (r2_px <= fq_s.w) {
-          let env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
-          let star = exp(-k_ext * dv_tau(mu_s.w)) * fq_s.xyz;
+          var env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
+          var transmission = exp(-k_ext * dv_tau(mu_s.w));
+          if (mu_s.z > 0.) {
+            env_s = catalogue_axis(xp, mu_s.x, f32(w_u)) * catalogue_axis(yp, mu_s.y, f32(h_u));
+            transmission = exp(-k_ext * dv_tau(mu_s.w) * (1. - mu_s.z));
+          }
+          let star = transmission * fq_s.xyz;
           accum_rgb += star * env_s;
           overdraw = overdraw + 1.0;
         }

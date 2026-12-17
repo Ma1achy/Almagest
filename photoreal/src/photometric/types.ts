@@ -173,6 +173,8 @@ export interface ProceduralGalaxyParams {
   enableCameraStars?: boolean;
   /** Sample the local faint-star luminosity function in camera cells. */
   enablePopulationStars?: boolean;
+  /** Real catalogue stars around the Sun (scene/solar-neighbourhood.ts). The Milky Way only. */
+  solarNeighbourhood?: boolean;
 
   /** Boxy/peanut X-shaped pseudobulge strength in [0, 1] (bar buckling). */
   bpPseudobulge?: number;

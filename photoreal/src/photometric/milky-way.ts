@@ -165,6 +165,9 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   winding: -1,
   gasFraction: gasMsun / (gasMsun + MILKY_WAY.stellarMassMsun),
   companions: 0,
+  // The Sun's neighbourhood is the real sky: Hipparcos stars replace the
+  // procedural ones the Sun would see brighter than V 6.5.
+  solarNeighbourhood: true,
   warpStrength: 0,
   lopsidedM1: 0,
   // The Sun's neighbourhood: the Local Bubble (physics/data/local-ism.json).

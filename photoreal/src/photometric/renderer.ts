@@ -62,6 +62,7 @@ import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
 import {
   cameraFocalPx,
+  cameraViewKey,
   cameraFrame,
   cameraRotationMatrix,
   projectPoint3DToScreen,
@@ -408,6 +409,7 @@ export class RenderResources {
   private tsRingReadBufs: GPUBuffer[] = [];
   private tsRingBusy: boolean[] = [];
   private tsRingIndex = 0;
+  submittedTimings?: Promise<GpuPassTimingsMs | undefined>;
   lastGpuPassTimings: GpuPassTimingsMs | null = null;
 
   // Compute & presentation pipelines
@@ -517,6 +519,7 @@ export class RenderResources {
   private readonly obsBytes = new ArrayBuffer(256);
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
+  private opticalView = '';
   private opticalFrame: FrameTelemetry | null = null;
   private readonly camOpticsF32 = new Float32Array(44);
   private readonly autoExpUniF32 = new Float32Array(40);
@@ -1861,8 +1864,9 @@ export class RenderResources {
     this.editReady = ready;
     this.pendingSince = performance.now();
     try {
-      const prior = this.currentData?.structureCtx.params;
-      const reuseStars = !!prior && starInputs(prior) === starInputs(params);
+      const prior = this.currentData?.structureCtx;
+      const independent = !!prior?.gas && prior.useDustColumn && prior.wEllip <= .02;
+      const reuseStars = !!prior && starInputs(prior.params, independent) === starInputs(params, independent);
       this.builder.postMessage({key, params, reuseStars});
     } catch {
       this.stopBuilder();
@@ -2528,9 +2532,15 @@ export class RenderResources {
       }
     }
 
-    // Only the session can attest that the view is clean. Match the exact
-    // previous submission too, since scripted renders can replace its buffers.
-    const idle = previousOptics && previousOptics === this.opticalFrame && (!scan || this.film) &&
+    // The session knows which edits touch only the detector. A direct
+    // frozen read can also reuse identical, fully converged optics.
+    const view = obs.freezeDetectorNoise && !points && !snapshot && !collectDebug && !showCritCaustics
+      ? cameraViewKey(camera) + JSON.stringify(obs) : '';
+    const prior = this.opticalFrame;
+    const repeat = prior && view && view === this.opticalView && !prior.dustAccumulating &&
+      prior.modelRebuilds === this.modelRebuilds && !prior.hierarchy.spawnsThisFrame &&
+      !prior.starfield.budgetExhausted && !prior.starfield.fadingIn;
+    const idle = prior && (previousOptics === prior || repeat) && (!scan || this.film) &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
     const target = this.context.getCurrentTexture().createView();
@@ -2538,7 +2548,7 @@ export class RenderResources {
     // caller redraws until settled: the session refines over frames instead.
     this.dustVolume.converge = snapshot || !progressive;
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
-      ? this.encodeDetectorFrame(previousOptics, target, ringSlot >= 0, obs)
+      ? this.encodeDetectorFrame(prior, target, ringSlot >= 0, obs)
       : this.encodeSingleDisplayFrame(
         params,
         camera,
@@ -2568,11 +2578,12 @@ export class RenderResources {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
     }, lease.fail);
 
+    this.submittedTimings = undefined;
     if (ringSlot >= 0 && tsMask !== 0) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
       const capturedMask = tsMask;
       this.tsRingBusy[ringSlot] = true;
-      void dstBuf
+      this.submittedTimings = dstBuf
         .mapAsync(GPUMapMode.READ, 0, TIMESTAMP_FRAME_BYTES)
         .then(() => {
           if (!lease.active) return;
@@ -2580,9 +2591,11 @@ export class RenderResources {
           this.lastGpuPassTimings = decodeGpuTimestamps(u64, 0, capturedMask);
           dstBuf.unmap();
           this.tsRingBusy[ringSlot] = false;
+          return this.lastGpuPassTimings;
         })
         .catch(() => {
           if (lease.active) lease.mapFailed();
+          return undefined;
         });
     }
 
@@ -2601,6 +2614,7 @@ export class RenderResources {
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustVolume.accumulating,
     };
+    this.opticalView = view;
     this.opticalFrame = telemetry;
     return telemetry;
   }

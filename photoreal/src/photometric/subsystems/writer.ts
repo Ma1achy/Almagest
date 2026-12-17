@@ -1,6 +1,7 @@
 import {
   Word,
   RADIATIVE_SPLAT_3D_FLOATS,
+  SplatArchetype,
   SplatProvenance,
   packHalf2x16AsU32,
   packPopulationBits,
@@ -27,7 +28,7 @@ export interface EmitPrimitiveArgs {
   u0: number; // log10_age_yr or q_pah
   u1: number; // log10_Z_solar or log10_Umin
   tauV0: number; // peak V-band optical depth
-  microDetail: number; // 3DGRT micro-structure intensity in [0, 1.5]
+  microDetail: number; // Microstructure strength, or -(1 + colour depth) for catalogue stars
   dustOrNeb: number; // f_neb or gamma_pdr in [0, 1]
   clsId: number;
   component: number;
@@ -47,6 +48,9 @@ export class SplatBufferWriter {
   readonly words: Uint32Array<ArrayBuffer>;
   readonly capacity: number;
   count = 0;
+  /** Point stars this returns false for belong to another catalogue
+   * (scene/solar-neighbourhood.ts) and are not written. */
+  keepStar?: (x: number, y: number, z: number, lum1e6Lsun: number) => boolean;
 
   constructor(capacity: number) {
     this.capacity = Math.max(capacity, 1);
@@ -72,6 +76,7 @@ export class SplatBufferWriter {
 
   private append(a: EmitPrimitiveArgs): number {
     if (this.count >= this.capacity) return -1;
+    if (this.keepStar && a.archetype === SplatArchetype.POINT_STAR && !this.keepStar(a.x, a.y, a.z, a.lum1e6Lsun)) return -1;
     const idx = this.count;
     const o = idx * RADIATIVE_SPLAT_3D_FLOATS;
 

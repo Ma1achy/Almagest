@@ -45,6 +45,7 @@ export class RendererOwner {
   get telescope() { return this.resources?.telescope; }
   get maxTilePairs() { return this.current.maxTilePairs; }
   set maxTilePairs(value: number) { this.current.maxTilePairs = value; }
+  get submittedTimings() { return this.resources?.submittedTimings; }
   get lastGpuPassTimings() { return this.resources?.lastGpuPassTimings; }
   get splatBuffers() { return this.catalogue.data ?? null; }
   getHierarchy() { return this.hierarchy; }

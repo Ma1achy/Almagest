@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { cameraFocalPx, cameraRotationMatrix, mat3ToQuat } from '../src/rosse-core/camera';
+import { laplacianSpeckle, spatialSpeckle, SPECKLE_FRACTION, SPECKLE_RMS, temporalSpeckle } from './speckle';
 
 test('limits inside-disc speckle on the default Navigate flight', async ({page}) => {
   test.setTimeout(180000);
@@ -78,6 +80,155 @@ test('limits inside-disc speckle on the default Navigate flight', async ({page})
     await page.evaluate(()=>window.__galaxyViewer!.setCameraMode('fly'));
   }
 });
+
+test('fits stellar PSFs and checks temporal speckle on the Navigate flight', async ({page}) => {
+  test.setTimeout(420000); // PSF fits take seconds per frame on the CPU
+  await page.goto('/?scenario=spiral');
+  // The viewer can be installed while the first pipeline is compiling.
+  // Animation callbacks alone do not guarantee a rendered canvas.
+  await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 120000});
+  const direction = await page.evaluate(() => {
+    const v = window.__galaxyViewer!;
+    v.setGuiVisible(false);
+    v.setCameraMode('fly');
+    v.setCamera({fovYDeg:55}); // Explicit wide lens. Switching controls now retains the telescope.
+    const eye = v.getState().camera.flyPos!;
+    return eye.map(x => x / Math.hypot(...eye));
+  });
+  // Travel through the default disc, keeping the entry orientation.
+  // Beyond the far side Auto raises ISO as the disc leaves the frame.
+  for (const distance of [.5, .12, -.18, -1.2]) {
+    const {width,height} = await page.evaluate(async ({direction,distance}) => {
+      const v = window.__galaxyViewer!;
+      v.setCamera({flyPos: direction.map(x => x * distance) as [number,number,number]});
+      for (let i = 0; i < 45; i++) await new Promise(requestAnimationFrame);
+      // At the far side the meter can still be adapting after 45 callbacks.
+      // Compare the same settled exposure on fast and slow hosts. Check
+      // convergence independently of the display statistics under test.
+      let previous = (await v.readAutoExposureState())[2];
+      for (let attempt = 0; attempt < 24; attempt++) {
+        for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+        const current = (await v.readAutoExposureState())[2];
+        if (current > 0 && Math.abs(current - previous) < .05 * current) break;
+        if (attempt === 23) throw Error('Stellar view did not settle at ' + distance);
+        previous = current;
+      }
+      await window.__galaxyRenderer!.waitForGpuIdle();
+      const {width,height} = v.getState().camera;
+      return {width,height};
+    }, {direction,distance});
+    if (distance < -1) {
+      await expect.poll(() => page.evaluate(async () =>
+        (await window.__galaxyViewer!.readAutoExposureState())[3]), {timeout:30000}).toBeGreaterThan(10000);
+    }
+    // Hold exposure for both terms. Explicit detector indices also force
+    // a redraw on idle views, without relying on camera motion.
+    const plan = await page.evaluate(async () => {
+      const v = window.__galaxyViewer!;
+      const [t,,,iso,count] = await window.__galaxyRenderer!.readExposurePlan();
+      const {obs} = v.getState();
+      const held = {exposureProgram:obs.exposureProgram, exposureTimeSec:obs.exposureTimeSec, iso:obs.iso, stackCount:obs.stackCount,
+        detectorFrame:obs.detectorFrame};
+      v.setObs({exposureProgram:'M', exposureTimeSec:t, iso, stackCount:Math.round(count)});
+      return {...v.getState().camera, held};
+    });
+    const draw = async (detectorFrame: number) => {
+      await page.evaluate(detectorFrame => window.__galaxyViewer!.setObs({detectorFrame}), detectorFrame);
+      await settle(page);
+      return grab(page, width, height);
+    };
+    for (const mode of ['fly','orbit'] as const) {
+      await page.evaluate(mode=>window.__galaxyViewer!.setCameraMode(mode),mode);
+      const frame = await draw(1);
+      const second = await draw(2);
+      const speckle = spatialSpeckle(frame.image, {repeat: second.image});
+      const old = laplacianSpeckle(frame.image);
+      console.log({mode,distance,stars:speckle.stars,noise:speckle.noise,raw:speckle.raw,rms:speckle.rms,fraction:speckle.fraction,sources:speckle.sources,
+        laplacian:old,colour:frame.colour,mean:frame.mean});
+      // Speckle is what point-source fits leave: single-pixel peaks and
+      // structure that is not PSF-shaped. A blank or severely
+      // underexposed disc must also fail.
+      if (distance > -.2) expect.soft(frame.mean).toBeGreaterThan(55);
+      expect.soft(speckle.rms, `${mode} ${distance} rms`).toBeLessThan(SPECKLE_RMS);
+      expect.soft(speckle.fraction, `${mode} ${distance} fraction`).toBeLessThan(SPECKLE_FRACTION);
+      expect.soft(frame.colour).toBeLessThan(6);
+    }
+    await page.evaluate(()=>window.__galaxyViewer!.setCameraMode('fly'));
+    // Temporal term: a small turn under a held exposure. Frame t warped
+    // through the known rotation must match frame t+1 (popping, flicker).
+    const a = await draw(3);
+    const from = {rotation: cameraRotationMatrix(plan), focal: cameraFocalPx(plan)};
+    const turn = 1.37 / from.focal; // about 1.4 px at the centre
+    const R = cameraRotationMatrix({...plan, winding: 1});
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const rows = [0,1,2].map(i => c*R[i]! - s*R[6+i]!).concat([R[3]!,R[4]!,R[5]!], [0,1,2].map(i => s*R[i]! + c*R[6+i]!));
+    const moved = await page.evaluate(q => {
+      const v = window.__galaxyViewer!;
+      v.setCamera({flyQuat: q});
+      return v.getState().camera;
+    }, mat3ToQuat(new Float32Array(rows)));
+    const b = await draw(4);
+    const repeat = await draw(5);
+    const to = {rotation: cameraRotationMatrix(moved), focal: cameraFocalPx(moved)};
+    const temporal = temporalSpeckle(a.image, b.image, from, to, repeat.image);
+    console.log({temporal: true, distance, ...temporal, from, to});
+    if (process.env.SPECKLE_DUMP) {
+      const fs = await import('node:fs');
+      fs.writeFileSync(`${process.env.SPECKLE_DUMP}/temporal-${distance}.json`, JSON.stringify({from, to, width, height}));
+    }
+    expect.soft(temporal.rms, `temporal ${distance} rms`).toBeLessThan(SPECKLE_RMS);
+    expect.soft(temporal.fraction, `temporal ${distance} fraction`).toBeLessThan(SPECKLE_FRACTION);
+    await page.evaluate(({q, held}) => {
+      const v = window.__galaxyViewer!;
+      v.setObs(held);
+      v.setCamera({flyQuat: q});
+    }, {q: plan.flyQuat!, held: plan.held});
+  }
+});
+
+/** Let the view converge after a change, without waiting on exposure. */
+async function settle(page: Page) {
+  await page.evaluate(async () => {
+    for (let i = 0; i < 45; i++) await new Promise(requestAnimationFrame);
+    await window.__galaxyRenderer!.waitForGpuIdle();
+  });
+}
+
+/** The canvas sampled once per detector pixel, independent of device pixel
+ * ratio, with the chroma and level statistics of the display. */
+async function grab(page: Page, width: number, height: number) {
+  const png = await page.locator('#galaxy-canvas').screenshot();
+  const out = await page.evaluate(async ({width,height,data}) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const ctx = new OffscreenCanvas(width,height).getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image,0,0,width,height);
+    const rgb = ctx.getImageData(0,0,width,height).data;
+    const high = (i: number) => rgb[i]! -
+      (rgb[i-4]! + rgb[i+4]! + rgb[i-4*width]! + rgb[i+4*width]!) / 4;
+    let chroma = 0, light = 0;
+    for (let y=1; y<height-1; y++) for (let x=1; x<width-1; x++) {
+      const i = 4*(width*y+x);
+      chroma += (high(i)-high(i+2))**2;
+      light += rgb[i+1]!;
+    }
+    const n = (width-2)*(height-2);
+    let bytes = '';
+    for (let i = 0; i < rgb.length; i += 0x8000) bytes += String.fromCharCode(...rgb.subarray(i, i + 0x8000));
+    return {colour:Math.sqrt(chroma/n), mean:light/n, rgba:btoa(bytes)};
+  }, {width,height,data:png.toString('base64')});
+  const image = {width, height, data: new Uint8Array(Buffer.from(out.rgba, 'base64'))};
+  if (process.env.SPECKLE_DUMP) {
+    const fs = await import('node:fs');
+    const name = `${process.env.SPECKLE_DUMP}/${Date.now()}-${width}x${height}.rgba`;
+    // Frames are written in capture order: fly twice, orbit twice, then t, t+1, t+1 again per stop.
+    fs.writeFileSync(name, image.data);
+  }
+  return {image, colour: out.colour, mean: out.mean};
+}
+
 
 test('same sensor and pose in Orbit and Fly across the device library',async({page})=>{
   test.setTimeout(3600000);

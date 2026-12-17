@@ -103,3 +103,13 @@ it('keeps the nuclear continuum and deposits only the original nebular delta', (
     expect((data[4+j]! + data[8+j]!)/data[j]!).toBeCloseTo(1, 6);
   }
 });
+
+it('debits measured stars once without rescaling their catalogue flux', () => {
+  const base = new Float32Array(2 * stride);
+  base[Word.log_amp] = Math.log(Math.expm1(3));
+  base[Word.dust_or_neb] = -1;
+  base[stride + Word.log_amp] = Math.log(Math.expm1(2));
+  const weights = populationWeights(10, base, new Float32Array(), new Float32Array(2), 0, 2);
+  expect(weights[0]).toBe(1);
+  expect(weights[1]).toBeCloseTo(3.5, 6);
+});
