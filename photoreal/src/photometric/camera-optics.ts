@@ -819,36 +819,11 @@ export interface PsfBandSample {
 
 export type PsfChannelMix = [PsfBandSample[], PsfBandSample[], PsfBandSample[]];
 
-/**
- * Synthesise a polychromatic broadband PSF on `n x n` by integrating `numSubLambdas` wavelengths
- * across the filter transmission profile `[lambda * (1 - bw/2), lambda * (1 + bw/2)]`, capturing
- * authentic radial rainbow dispersion along diffraction spikes and Airy rings!
- */
-export function computePolychromaticBandPsf(
-  cam: PhysicalCameraConfig,
-  bandCenterWavelengthUm: number,
-  gridSize: number,
-  angularStepArcsec: number,
-  numSubLambdas = 7,
-  bandMix: readonly PsfBandSample[] = [],
-  pupilSamples = 1,
-  photonQuantiles?: readonly number[],
-): Float32Array {
-  const base = computeMonochromaticFourierPsf(
-    cam,
-    bandCenterWavelengthUm,
-    gridSize,
-    angularStepArcsec,
-    pupilSamples,
-  );
+/** Inverse wavelength ratios and photon weights for both the FFT and its outer wings. */
+export function psfQuadrature(cam: PhysicalCameraConfig, bandCenterWavelengthUm: number,
+  numSubLambdas: number, bandMix: readonly PsfBandSample[], photonQuantiles?: readonly number[]) {
+  if (numSubLambdas <= 1 && !bandMix.length) return { scales: [1], weights: [1] };
   const bw = Math.min(Math.max(cam.filterFracBandwidth, 0.02), 0.45);
-  if (numSubLambdas <= 1 && bandMix.length === 0) {
-    return base.psf;
-  }
-
-  const n = gridSize;
-  const c = n >> 1;
-  const out = new Float32Array(n * n);
   const weights: number[] = [];
   const scales: number[] = [];
   const bands = bandMix.length > 0 ? bandMix : [{ wavelengthUm: bandCenterWavelengthUm, weight: 1 }];
@@ -875,6 +850,40 @@ export function computePolychromaticBandPsf(
       weights[m] = (weights[m]! * band.weight) / (sampleWeight * totalBandWeight);
     }
   }
+
+  return { scales, weights };
+}
+
+/**
+ * Synthesise a polychromatic broadband PSF on `n x n` by integrating `numSubLambdas` wavelengths
+ * across the filter transmission profile `[lambda * (1 - bw/2), lambda * (1 + bw/2)]`, capturing
+ * authentic radial rainbow dispersion along diffraction spikes and Airy rings!
+ */
+export function computePolychromaticBandPsf(
+  cam: PhysicalCameraConfig,
+  bandCenterWavelengthUm: number,
+  gridSize: number,
+  angularStepArcsec: number,
+  numSubLambdas = 7,
+  bandMix: readonly PsfBandSample[] = [],
+  pupilSamples = 1,
+  photonQuantiles?: readonly number[],
+): Float32Array {
+  const base = computeMonochromaticFourierPsf(
+    cam,
+    bandCenterWavelengthUm,
+    gridSize,
+    angularStepArcsec,
+    pupilSamples,
+  );
+  if (numSubLambdas <= 1 && bandMix.length === 0) {
+    return base.psf;
+  }
+
+  const n = gridSize;
+  const c = n >> 1;
+  const out = new Float32Array(n * n);
+  const { scales, weights } = psfQuadrature(cam, bandCenterWavelengthUm, numSubLambdas, bandMix, photonQuantiles);
 
   const core = cam.stpsf ? Math.min(48, (c - 3) / Math.max(...scales)) : 0;
   let outSum = 0.0;
