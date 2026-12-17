@@ -408,7 +408,7 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
       u_cam_opt.opt0.y=1.0;
       u_cam_opt.opt3.z=select(1.0,0.0,id.x==2u);
       u_sky.sky_fx_cfg.w=select(0.72,0.0,id.x==3u);
-      pixels[id.x]=vec4<f32>(column_spill(vec2<i32>(i32(min(id.x,1u))-1,-7),1.0,1.0,vec3<f32>(1),vec3<f32>(0),20.0),1);
+      pixels[id.x]=vec4<f32>(column_spill(vec2<i32>(i32(min(id.x,1u))-1,-7),1.0,1.0,vec3<f32>(1),vec3<f32>(0),vec3<f32>(20.0)),1);
     }`;
   const flux = new Float32Array(180);
   const pixels = new Float32Array(16);
