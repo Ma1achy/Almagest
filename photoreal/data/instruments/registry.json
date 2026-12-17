@@ -14366,12 +14366,12 @@
      "status": "verified"
     },
     "central_obstruction_ratio": {
-     "value": 0.5,
+     "value": 0.5261111111111111,
      "unit": "linear",
-     "source_url": "https://arxiv.org/pdf/1612.05560",
-     "locator": "Sec 2.4 text '0.9 m secondary'; Table 2 lists 947 mm diameter (secondary)",
-     "status": "unverified",
-     "note": "derived 0.9/1.8; true obstruction incl. baffles not stated. Table 2 effective area '0.65 x pi 92^2 cm^2 = 17284 cm^2 including diffraction and obscuration'"
+     "source_url": "https://outerspace.stsci.edu/spaces/PANSTARRS/pages/298812299/PS1%2BFacility%2Bdesign%2Band%2Bconstruction",
+     "locator": "Telescope characteristics, 947 mm secondary and 1800 mm primary",
+     "status": "derived",
+     "note": "UNVERIFIED as an effective obstruction until a baffle drawing is available."
     },
     "collecting_area_m2": {
      "value": 1.7284,
@@ -17952,12 +17952,15 @@
      "status": "verified"
     },
     "full_well_e": {
-     "value": null,
+     "value": [
+      110000,
+      180000
+     ],
      "unit": "e-",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not found in Sutherland+2015; ESO VIRCAM user manual not fetched"
+     "source_url": "https://www.eso.org/sci/facilities/paranal/decommissioned/vircam/doc/VIS-MAN-ESO-06000-0002_P94.pdf#page=19",
+     "locator": "VIRCAM User Manual p.13",
+     "status": "verified",
+     "note": "5% nonlinearity at 0.7 V. Renderer takes the interval midpoint."
     },
     "nonlinearity": {
      "value": "2-4 percent at 10,000 ADU (one detector 10 percent); corrected with polynomial fits",
@@ -18434,12 +18437,12 @@
      "status": "verified"
     },
     "gain_e_per_adu": {
-     "value": null,
+     "value": 4.7,
      "unit": "e-/ADU",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not found; Dye+2006 Sect 3 notes IPC makes photon-transfer gain overestimated by ~1.2"
+     "source_url": "https://about.ifa.hawaii.edu/ukirt/instruments/wfcam/wfcam-science-arrays/",
+     "locator": "Table 2.1 camera 3, array 76",
+     "status": "verified",
+     "note": "Single-target reference detector recommended by UKIRT. Gain corrected for IPC."
     },
     "dark_current_e_per_s": {
      "value": "'very low' (qualitative)",
@@ -18450,12 +18453,12 @@
      "note": "no number given"
     },
     "full_well_e": {
-     "value": null,
+     "value": 186000,
      "unit": "e-",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not found"
+     "source_url": "https://about.ifa.hawaii.edu/ukirt/instruments/wfcam/wfcam-science-arrays/",
+     "locator": "Table 2.1 camera 3, array 76",
+     "status": "verified",
+     "note": "Single-target reference detector recommended by UKIRT. Gain corrected for IPC."
     },
     "nonlinearity": {
      "value": "detector responses measured linear at EDR time (Irwin+2006)",
@@ -19083,10 +19086,10 @@
     "aperture_diameter_m": {
      "value": 2.4,
      "unit": "m",
-     "source_url": null,
-     "locator": "",
-     "status": "unverified",
-     "note": "Standard HST value from memory; no STScI page stating it was fetched this session (WebFetch quota exhausted)."
+     "source_url": "https://science.nasa.gov/mission/hubble/observatory/design/optics/",
+     "locator": "Optics, primary mirror",
+     "status": "verified",
+     "note": "Physical diameter."
     },
     "central_obstruction_ratio": {
      "value": 0.33,

@@ -91,3 +91,10 @@ exact filter match or linearly interpolate within the tabulated wavelength
 interval and average over all 17 photon samples. A single out-of-range
 sample rejects the interpolation. This supplies the generic count model
 only. Calibrated zero points already include QE.
+
+### Representative detectors and nominal area
+
+* [UKIRT WFCAM Table 2.1](https://about.ifa.hawaii.edu/ukirt/instruments/wfcam/wfcam-science-arrays/) supplies Camera 3, array 76. The 4.7 e⁻/ADU gain and 186 ke⁻ well apply to that array. Equal sharing of the reported adjacent charge between four neighbours is UNVERIFIED pending a measured IPC kernel.
+* [VIRCAM manual pp. 12–14](https://www.eso.org/sci/facilities/paranal/decommissioned/vircam/doc/VIS-MAN-ESO-06000-0002_P94.pdf#page=19) gives a 110–180 ke⁻ range at 5% nonlinearity. Its midpoint is an UNVERIFIED saturation proxy pending chip-specific curves.
+* [PS1 facility design](https://outerspace.stsci.edu/spaces/PANSTARRS/pages/298812299/PS1%2BFacility%2Bdesign%2Band%2Bconstruction) gives the nominal 1.7284 m² area independently of the 947/1800 secondary ratio. Projected baffle and support silhouettes remain UNVERIFIED pending a pupil image. For these instruments the mechanical rotator angle is relative to the nominal pupil at zero. Absolute clocking needs engineering fiducials.
+* [Hubble optics](https://science.nasa.gov/mission/hubble/observatory/design/optics/) supplies the 2.4 m primary.

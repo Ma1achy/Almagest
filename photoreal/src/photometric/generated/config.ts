@@ -2768,7 +2768,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "apertureShape": "circular",
     "apertureDiameterM": 1.8,
     "focalLengthM": 8,
-    "centralObstructionRatio": 0.5,
+    "centralObstructionRatio": 0.5261111111111111,
     "spiderVanes": [
       {
         "angleDeg": 45,
@@ -2805,7 +2805,9 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "ps1_gpc1",
     "label": "Pan-STARRS",
     "group": "Ground optical",
-    "instrument": "ps1_gpc1"
+    "instrument": "ps1_gpc1",
+    "rotatingSpider": true,
+    "collectingAreaM2": 1.7284
   },
   "subaru_hsc": {
     "apertureShape": "circular",
@@ -3042,7 +3044,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
       0.78
     ],
     "gainEPerAdu": 4.19,
-    "fullWellElectrons": 100000,
+    "fullWellElectrons": 145000,
     "readNoiseElectrons": 24,
     "darkCurrentEPerSec": 0.2,
     "enableSaturationBleed": false,
@@ -3052,7 +3054,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "vista_vircam",
     "label": "VISTA",
     "group": "Infrared",
-    "instrument": "vista_vircam"
+    "instrument": "vista_vircam",
+    "rotatingSpider": true
   },
   "ukirt_wfcam": {
     "apertureShape": "circular",
@@ -3092,8 +3095,8 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
       0.85,
       0.78
     ],
-    "gainEPerAdu": 1,
-    "fullWellElectrons": 1000000000,
+    "gainEPerAdu": 4.7,
+    "fullWellElectrons": 186000,
     "readNoiseElectrons": 30,
     "darkCurrentEPerSec": 0,
     "enableSaturationBleed": false,
@@ -3103,7 +3106,18 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "ukirt_wfcam",
     "label": "UKIRT",
     "group": "Infrared",
-    "instrument": "ukirt_wfcam"
+    "instrument": "ukirt_wfcam",
+    "pixelResponse": {
+      "um": [
+        1
+      ],
+      "side": [
+        0.05
+      ],
+      "corner": [
+        0
+      ]
+    }
   },
   "twomass_camera": {
     "apertureShape": "circular",

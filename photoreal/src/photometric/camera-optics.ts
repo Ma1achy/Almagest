@@ -97,6 +97,8 @@ export interface PhysicalCameraConfig {
   centralObstructionRatio: number;
   /** Secondary support spider vanes / struts in the exit pupil. */
   rotatingSpider?: boolean;
+  /** Published effective area at nominal aperture, including obscurations. */
+  collectingAreaM2?: number;
   spiderVanes: readonly SpiderVaneSpec[];
   /** Optional circular primary-mirror mounting pads (3 for HST OTA -> subtle Airy ring beading). */
   mirrorPadCount: number;
@@ -274,12 +276,13 @@ export function computeCameraFRatio(cam: Pick<PhysicalCameraConfig, 'apertureDia
 export function computeEffectiveCollectingAreaM2(
   cam: Pick<
     PhysicalCameraConfig,
-    'apertureShape' | 'apertureDiameterM' | 'centralObstructionRatio' | 'spiderVanes' | 'mirrorPadCount' | 'outerPupilRatio'
+    'apertureShape' | 'apertureDiameterM' | 'centralObstructionRatio' | 'spiderVanes' | 'mirrorPadCount' | 'outerPupilRatio' | 'collectingAreaM2' | 'presetId'
   >,
 ): number {
   const d = Math.max(cam.apertureDiameterM, 1e-5);
   const r = 0.5 * d;
   const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
+  if (cam.collectingAreaM2) return cam.collectingAreaM2 * (d / PHYSICAL_CAMERA_PRESETS[cam.presetId].apertureDiameterM) ** 2;
   // JDox area already excludes the projected struts (see instrument README).
   if (cam.apertureShape === 'hexagonal_18') return 25.4 * (d / 6.5) ** 2;
   // Gaia mission §3.3.1, area for a single line of sight.

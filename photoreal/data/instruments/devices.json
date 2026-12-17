@@ -719,6 +719,8 @@
       "group": "Ground optical",
       "base": "decals_decam",
       "settings": {
+        "rotatingSpider": true,
+        "collectingAreaM2": 1.7284,
         "fullWellElectrons": 60400,
         "stackCount": 12
       }
@@ -835,10 +837,10 @@
       "group": "Infrared",
       "base": "decals_decam",
       "settings": {
+        "rotatingSpider": true,
         "spiderVanes": [{"angleDeg": 45, "widthFrac": 0.00878049}, {"angleDeg": 135, "widthFrac": 0.00878049}],
         "detectorType": "hgcdte",
         "exposureTimeSec": 10,
-        "fullWellElectrons": 100000,
         "stackCount": 40
       }
     },
@@ -848,6 +850,7 @@
       "group": "Infrared",
       "base": "decals_decam",
       "settings": {
+        "pixelResponse": {"um":[1], "side":[0.05], "corner":[0]},
         "spiderVanes": [{"angleDeg": 0, "widthFrac": 0.008}, {"angleDeg": 45, "widthFrac": 0.008}, {"angleDeg": 90, "widthFrac": 0.008}, {"angleDeg": 135, "widthFrac": 0.008}],
         "detectorType": "hgcdte",
         "readNoiseElectrons": 30
