@@ -139,3 +139,5 @@ electrostatic drive by the expected charge capped at full well. The
 truncation, same coefficients across filters and chips, and noise covariance
 are UNVERIFIED. A full model needs the longer-range covariance solution and
 per-channel readout axes. The coarse analytic bin path skips redistribution.
+
+[Per-device verification status and outstanding measurements](VERIFICATION.md)
