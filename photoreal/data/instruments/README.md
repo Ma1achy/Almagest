@@ -130,3 +130,12 @@ dark-adapted ranges](https://pubmed.ncbi.nlm.nih.gov/20506961/). The
 choice of 7 mm, uniform peripheral sampling, rod response, electronic
 integration and spectral channels remain UNVERIFIED. The model combines
 population averages from different eyes.
+
+[Gruen et al. Eq. 3.2 and §3.4](https://arxiv.org/pdf/1501.02802#page=13)
+give DECam N1 boundary shifts of approximately 1.4 × 10⁻⁷ horizontally
+and 1.0 × 10⁻⁷ vertically per electron. Use the antisymmetric nearest pair
+at each native pixel boundary before sampling shot noise. Approximate the
+electrostatic drive by the expected charge capped at full well. The
+truncation, same coefficients across filters and chips, and noise covariance
+are UNVERIFIED. A full model needs the longer-range covariance solution and
+per-channel readout axes. The coarse analytic bin path skips redistribution.

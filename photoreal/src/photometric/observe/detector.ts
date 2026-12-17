@@ -80,6 +80,8 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   const v = cam.vignetting;
   out[47] = v ? (v.edge - v.centre) / (1 - v.centre) : 0;
   out[51] = v ? (scale / (v.radiusDeg * 3600)) ** 2 : 0;
+  out[55] = cam.chargeShiftPerElectron?.[0] ?? 0;
+  out[59] = cam.chargeShiftPerElectron?.[1] ?? 0;
   out[33] = cam.darkCurrentEPerSec * cam.exposureTimeSec;
 }
 

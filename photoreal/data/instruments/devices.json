@@ -665,6 +665,7 @@
       "instrument": "ctio_blanco_decam",
       "base": "decals_decam",
       "settings": {
+        "chargeShiftPerElectron": [1.4e-7, 1e-7],
         "stackCount": 3
       }
     },

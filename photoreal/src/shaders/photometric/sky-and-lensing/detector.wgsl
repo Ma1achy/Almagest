@@ -244,6 +244,32 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   return result;
 }
 
+// Gruen et al. (2015) Eq. 3.2, retaining only the two charges
+// adjoining a boundary. Exchanging the cells reverses the transfer.
+fn boundary_transfer(a: vec3f, b: vec3f, shift: f32) -> vec3f {
+  return (0.5 * shift) * (b - a) * (b + a);
+}
+
+fn displaced_flux(pos: vec2f, pitch: f32, units: f32, flux: vec3f) -> vec3f {
+  let shift = vec2f(u_cam_opt.band_well.w,u_cam_opt.band_dark.w);
+  if (all(shift == vec2f(0))) { return flux; }
+  let dose = exposure_dose();
+  let rate = u_cam_opt.conversion.xyz * units * dose;
+  let bg = exposure_background(dose);
+  let well = u_cam_opt.band_well.xyz;
+  let q = clamp(flux*rate+bg,vec3f(0),well);
+  var delta = vec3f(0);
+  for (var i=0u; i<4u; i++) {
+    let axis = i/2u;
+    let d = select(vec2f(pitch,0),vec2f(0,pitch),axis==1u);
+    let next = pos + select(d,-d,i%2u==1u);
+    if (any(next+pitch<=vec2f(0)) || any(next>=obs.screen_cfg.xy)) { continue; }
+    let other = clamp(pixel_flux(next,pitch)*rate+bg,vec3f(0),well);
+    delta += boundary_transfer(q,other,shift[axis]);
+  }
+  return flux + delta/max(rate,vec3f(1e-30));
+}
+
 fn resample_phase(centre: vec2f, lo: vec2f, pitch: f32, units: f32, phase: u32, phases: u32) -> vec3f {
   // Near native sampling, fit the effective resampling footprint to
   // clipped blank-sky covariance. Only redistribute the stochastic
@@ -258,7 +284,8 @@ fn resample_phase(centre: vec2f, lo: vec2f, pitch: f32, units: f32, phase: u32, 
     for (var x = floor(lo.x); x < hi.x; x += 1.0) {
       let addr = vec2<f32>(x,y);
       let weight = (min(hi,addr+1.0)-max(lo,addr))*pitch;
-      let flux = pixel_flux(centre+addr*pitch,pitch);
+      let pos = centre+addr*pitch;
+      let flux = displaced_flux(pos,pitch,units,pixel_flux(pos,pitch));
       let observed = expose(vec2<i32>(addr),flux,units,1.0,pitch,phase,phases);
       if (drop<1.) {
         let w = max(vec2f(0),min(hi,addr+1.-inset)-max(lo,addr+inset));

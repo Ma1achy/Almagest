@@ -101,6 +101,8 @@ export interface PhysicalCameraConfig {
   collectingAreaM2?: number;
   /** Centre and edge blocked area fractions at the given field radius. */
   vignetting?: { centre: number; edge: number; radiusDeg: number };
+  /** First-neighbour fractional pixel shifts per electron in x and y. */
+  chargeShiftPerElectron?: readonly [number, number];
   spiderVanes: readonly SpiderVaneSpec[];
   /** Optional circular primary-mirror mounting pads (3 for HST OTA -> subtle Airy ring beading). */
   mirrorPadCount: number;

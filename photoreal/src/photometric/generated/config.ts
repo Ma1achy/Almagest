@@ -2580,7 +2580,11 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "decals_decam",
     "label": "DECam",
     "group": "Ground optical",
-    "instrument": "ctio_blanco_decam"
+    "instrument": "ctio_blanco_decam",
+    "chargeShiftPerElectron": [
+      1.4e-7,
+      1e-7
+    ]
   },
   "sdss_2p5m": {
     "apertureShape": "circular",

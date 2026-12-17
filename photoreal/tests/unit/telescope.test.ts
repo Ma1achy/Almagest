@@ -709,3 +709,23 @@ it('resolves MIRI IPC axes, cruciform break and radial scatter without wrapping'
   expect(stamp[32*41+5]).toBeCloseTo(amplitude*.005*Math.exp(-13/24),12);
   expect(stamp[20*41+40]).toBeCloseTo(0,12);
 });
+
+it('exchanges equal and opposite charge across a DECam N1 boundary',()=>{
+  const code=`
+    ${detector.slice(detector.indexOf('fn boundary_transfer'),detector.indexOf('fn displaced_flux'))}
+    @group(0) @binding(0) var<storage,read_write> cells:array<vec4<f32>>;
+    @compute @workgroup_size(1) fn main(){
+      let origin=vec3f(50000,50000,25000);
+      let other=vec3f(0,50000,0);
+      cells[0]=vec4<f32>(boundary_transfer(origin,other,1.4e-7),0);
+      cells[1]=vec4<f32>(boundary_transfer(other,origin,1.4e-7),0);
+      cells[2]=vec4<f32>(boundary_transfer(origin,other,1.0e-7),0);
+    }`;
+  const cells=new Float32Array(12);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main',1,{0:[cells]});
+  expect(cells[0]).toBeCloseTo(-175,3);
+  expect(cells[1]).toBe(0);
+  expect(cells[2]).toBeCloseTo(-43.75,3);
+  expect(cells[4]).toBe(-cells[0]!);
+  expect(cells[8]).toBeCloseTo(-125,3);
+});
