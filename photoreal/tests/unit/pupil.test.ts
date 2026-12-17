@@ -131,3 +131,30 @@ it('applies foveal directionality to intensity at physical pupil radii', () => {
   const eye = cameras.human_eye;
   expect(evaluatePupilSample(eye, .003, 0, 1e-6).amp ** 2).toBeCloseTo(10 ** (-.05 * 9), 8);
 });
+
+it('delivers one unresolved ridge per ground spike beyond the pupil FFT and conserves flux', async () => {
+  const {bandKernel} = await import('../../src/photometric/observe/psf');
+  for (const [cam, um, degrees] of [
+    [cameras.rubin_lsstcam, .61604, 45],
+    [cameras.subaru_hsc, .616633, 38.25],
+    [cameras.amateur_cmos, .55, 0],
+  ] as const) {
+    const {radius:r, flux} = bandKernel(cam, um, undefined, 120);
+    expect(flux.reduce((sum,x) => sum+x, 0)).toBeCloseTo(1, 10);
+    const sample = (angle: number) => {
+      const a = angle * Math.PI / 180;
+      return flux[(r+Math.round(85*Math.sin(a)))*(2*r+1) + r+Math.round(85*Math.cos(a))]!;
+    };
+    for (const offset of [-4, -2, 2, 4])
+      expect(sample(degrees)).toBeGreaterThan(2 * sample(degrees+offset));
+  }
+});
+
+it('resolves a compact foveal core with faint wings on the native grid', async () => {
+  const {bandKernel, kernelFwhm} = await import('../../src/photometric/observe/psf');
+  const k = bandKernel(cameras.human_eye, .55);
+  const i = (k.flux.length-1)/2;
+  expect(kernelFwhm(k)).toBeLessThan(2);
+  expect(k.flux.reduce((sum,x) => sum+x, 0)).toBeCloseTo(1, 10);
+  expect(k.flux[i]!).toBeGreaterThan(100 * k.flux[i+12]!);
+});

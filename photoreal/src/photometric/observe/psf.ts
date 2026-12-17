@@ -2,8 +2,10 @@ import { bandCamera } from './telescope';
 import { REGISTERED_BANDS } from '../generated/config';
 import {
   computeCameraPixelScaleArcsec,
+  computeEffectiveCollectingAreaM2,
   computePolychromaticBandPsf,
   fft2dInPlace,
+  psfQuadrature,
   realTransfer,
   type PhysicalCameraConfig,
   type PixelResponseTable,
@@ -268,6 +270,50 @@ export function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
   return (response && q ? response.widths[q-response.first] : undefined) ?? band.psfFwhmArcsec;
 }
 
+// Continue the thin-vane wings outside the tapered FFT. In units of D,
+// the rectangular shadow has intensity (w L)^2 sinc²(w r) sinc²(L t)/A.
+// Integrating across a seeing-unresolved ray gives w² L sinc²(w r)/A.
+// Seeing washes out the relative phases of offset arms here. Deposit on
+// the oversampled grid *before* seeing, crossfading with the FFT window.
+function extendSpikes(k: Kernel, camera: PhysicalCameraConfig, disc: number, limit: number,
+  scales: readonly number[], weights: readonly number[]) {
+  const radius = Math.ceil(limit);
+  const stride = 2 * radius + 1;
+  const flux = new Float64Array(stride ** 2);
+  const size = 2 * k.radius + 1;
+  for (let y = 0; y < size; y++)
+    flux.set(k.flux.subarray(y * size, (y + 1) * size), (radius - k.radius + y) * stride + radius - k.radius);
+  const area = computeEffectiveCollectingAreaM2(camera) / camera.apertureDiameterM ** 2;
+  for (const vane of camera.spiderVanes) {
+    const b2 = (vane.offsetFrac ?? 0) ** 2;
+    const chord = (r: number) => Math.sqrt(Math.max(0, r*r - b2));
+    const length = (chord(camera.outerPupilRatio ?? 1) - chord(camera.centralObstructionRatio))
+      * (vane.halfChord ? .5 : 1);
+    const w = vane.widthFrac, angle = vane.angleDeg * Math.PI / 180;
+    const dx = -Math.sin(angle), dy = Math.cos(angle);
+    const dr = .25;
+    for (let r = .65 * disc; r < limit; r += dr) {
+      let density = 0;
+      for (let m = 0; m < scales.length; m++) {
+        const scale = scales[m]!;
+        const u = Math.PI * w * r / scale;
+        density += weights[m]! * (Math.sin(u) / u) ** 2 / scale;
+      }
+      const energy = dr * w*w * length / area * density * (1 - windowWeight(r, disc));
+      for (const sign of [-1, 1]) {
+        const x = radius + sign*r*dx, y = radius + sign*r*dy;
+        const i = Math.floor(x), j = Math.floor(y), a = x-i, b = y-j;
+        const p = j*stride + i;
+        flux[p]! += energy*(1-a)*(1-b);
+        flux[p+1]! += energy*a*(1-b);
+        flux[p+stride]! += energy*(1-a)*b;
+        flux[p+stride+1]! += energy*a*b;
+      }
+    }
+  }
+  return {radius, flux};
+}
+
 // Reduced ciliary corona (van den Berg et al., PMID 15980257).
 // Broadband speckles stretch radially. Use one fixed realization for the
 // observer, one diffraction cell wide at the scatter scale. This approximates
@@ -445,6 +491,14 @@ export function bandKernel(
         Math.hypot(x, y),
         disc * factor,
       );
+  // A line source is a suitable approximation only for straight vanes
+  // on an annular pupil with seeing at least three diffraction cells wide.
+  if (atmosphere && camera.apertureShape === 'circular' && camera.spiderVanes.length
+      && extra >= 9 * step && extent > disc) {
+    const { scales, weights } = psfQuadrature(camera, wavelengthUm, narrow ? 1 : 17, [], quantiles);
+    const pitches = scales.map(s => 3 * step * factor / (pixelScale * s));
+    k = extendSpikes(k, camera, disc * factor, extent * factor, pitches, weights);
+  }
   normalise(k);
   if (atmosphere) {
     // Apply seeing above detector Nyquist to avoid alternating sidelobes.
