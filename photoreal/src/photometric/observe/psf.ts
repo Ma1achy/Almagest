@@ -1,3 +1,4 @@
+import { applyEffective, effectiveProfile } from './effective';
 import { bandCamera } from './telescope';
 import { REGISTERED_BANDS } from '../generated/config';
 import {
@@ -569,6 +570,8 @@ export function bandKernel(
   for (let y = -radius; y <= radius; y++)
     for (let x = -radius; x <= radius; x++)
       flux[(y + radius) * n + x + radius]! *= windowWeight(Math.hypot(x, y), support);
+  const profile = filter && effectiveProfile(filter.id, camera);
+  if (profile) applyEffective({ radius, flux }, profile, pixelScale / native, support);
   return normalise({ radius, flux });
 }
 
