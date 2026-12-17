@@ -13,7 +13,7 @@ import {
   computeCameraPixelScaleArcsec,
 } from '../../src/photometric/camera-optics';
 import {
-  pixelResponse,
+  pixelResponse, scatterCross,
   bandKernel,
   integralImage,
   kernelBlocks,
@@ -694,4 +694,18 @@ it('keeps exact flux for stars past magnitude -1.6 and drops non-finite points',
   expect([at(2, 0), at(2, 1), at(2, 2)]).toEqual([0, 0, 8]);
   expect(scene.every(Number.isFinite)).toBe(true);
   expect(deposits.every((w) => w === 0)).toBe(true);
+});
+
+it('resolves MIRI IPC axes, cruciform break and radial scatter without wrapping', () => {
+  const ipc = pixelResponse(PHYSICAL_CAMERA_PRESETS.jwst_miri.pixelResponse!, 5.6);
+  expect(ipc.centre).toBeCloseTo(.834,12);
+  expect(ipc.side).toBe(.033);
+  expect(ipc.vertical).toBe(.024);
+  const stamp = new Float64Array(41**2), amplitude = .004455;
+  stamp[20*41] = 1;
+  scatterCross(stamp,41,amplitude);
+  expect(stamp[20*41+11]).toBeCloseTo(amplitude*.5*Math.exp(-11/25),12);
+  expect(stamp[20*41+12]).toBeCloseTo(amplitude*Math.exp(-12/25),12);
+  expect(stamp[32*41+5]).toBeCloseTo(amplitude*.005*Math.exp(-13/24),12);
+  expect(stamp[20*41+40]).toBeCloseTo(0,12);
 });

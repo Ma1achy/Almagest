@@ -50,6 +50,7 @@ export interface SpiderVaneSpec {
 export interface PixelResponseTable {
   um: readonly number[];
   side: readonly number[];
+  vertical?: readonly number[];
   corner: readonly number[];
 }
 

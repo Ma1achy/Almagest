@@ -65,3 +65,18 @@ The Fourier integrator rescales the illustrative phase mixture to the quoted pup
 
 * The generic amateur preset now represents a [Sky-Watcher Quattro 200 CF](https://skywatcher.com/product/quattro-200-cf/) (205 mm, 800 mm, 0.5 mm supports) with the [new ZWO ASI2600MC Pro](https://www.zwoastro.com/product/new-asi2600mm-mc-pro/) at 0 °C (3.76 µm, 73 ke⁻, upper endpoint of 1–3.3 e⁻ read noise, 0.0022 e⁻/s). UNVERIFIED joint gain operating point, QE curve, clip geometry, obstruction, support orientation and WFE. Removed inherited HST pad shadows.
 * [Howland 2002](https://pubmed.ncbi.nlm.nih.gov/12358315/) fits log10 higher-order RMS (µm) to log10 pupil radius (mm). Use this population relationship at the current aperture, excluding defocus. The spherical/trefoil mixture and retinal electronics analogue are UNVERIFIED. Resolving them needs a subject wavefront, retinal location and adaptation model.
+
+### MIRI detector
+
+[STPSF detectors.py](https://github.com/spacetelescope/stpsf/blob/develop/stpsf/detectors.py)
+and [constants.py](https://github.com/spacetelescope/stpsf/blob/develop/stpsf/constants.py)
+supply the native-grid IPC stencil (JWST-STScI-002925) and identify the five filters with a cruciform.
+The native line amplitudes are derived with tools/instrument-audit/miri.ts
+by least squares against [JDox Table 2](https://jwst-docs.stsci.edu/jwst-mid-infrared-instrument/miri-performance/miri-zero-magnitude-flux-densities-aperture-corrections-and-color-corrections)
+at 70%, 80% and 85% EE. STPSF's oversampled amplitudes overpredict
+scatter when directly applied at one sample per pixel. The fit constrains
+total redistributed energy. The cross-to-halo split remains UNVERIFIED. Convolve with the 25-pixel exponential axes, half inside 12 pixels,
+and add the diffuse 0.005 exponential outside that break. The centred case
+omits position-dependent subpixel offsets. The telescope stage renormalises
+the finite stamp after IPC. This does not change the pre-detector STPSF
+comparison. Off-native grids omit detector coupling.

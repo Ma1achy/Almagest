@@ -204,24 +204,55 @@ export function pixelResponse(table: PixelResponseTable, um: number) {
     return values[values.length - 1]!;
   };
   const side = at(table.side), corner = at(table.corner);
-  return { side, corner, centre: 1 - 4 * (side + corner) };
+  const vertical = table.vertical ? at(table.vertical) : side;
+  return { side, vertical, corner, centre: 1 - 2 * (side + vertical) - 4 * corner };
 }
 
 // Fold the stationary, linear part of charge collection into the effective
 // PSF before the finite-frame mass correction. This applies once to all
 // incident light, including scatter, before noise or saturation.
 function diffuseCharge(flux: Float64Array, n: number, table: PixelResponseTable, um: number) {
-  const { centre, side, corner } = pixelResponse(table, um);
+  const { centre, side, vertical, corner } = pixelResponse(table, um);
   const out = new Float64Array((n - 2) ** 2);
   for (let y = 1; y < n - 1; y++)
     for (let x = 1; x < n - 1; x++) {
       const i = y * n + x;
       out[(y - 1) * (n - 2) + x - 1] =
         centre * flux[i]! +
-        side * (flux[i - 1]! + flux[i + 1]! + flux[i - n]! + flux[i + n]!) +
+        side * (flux[i - 1]! + flux[i + 1]!) + vertical * (flux[i - n]! + flux[i + n]!) +
         corner * (flux[i - n - 1]! + flux[i - n + 1]! + flux[i + n - 1]! + flux[i + n + 1]!);
     }
   return out;
+}
+
+// STPSF detectors.py, centred native-pixel limit. Keep the circular
+// scatter term separate from the optical halo. Convolve without wrap:
+// n + radius samples suffice because we only retain the central n.
+export function scatterCross(flux: Float64Array, n: number, amplitude: number) {
+  const radius = (n - 1) / 2;
+  const size = 2 ** Math.ceil(Math.log2(n + radius));
+  const re = new Float64Array(size ** 2), im = new Float64Array(size ** 2);
+  const kernel = new Float64Array(size ** 2);
+  for (let y = -radius; y <= radius; y++) {
+    for (let x = -radius; x <= radius; x++) {
+      const r = Math.hypot(x,y);
+      const axis = x === 0 || y === 0 ? Math.exp(-r / 25) * (r < 12 ? .5 : 1) : 0;
+      const halo = r > 12 ? .005 * Math.exp(-r / 24) : 0;
+      kernel[((y + size) % size) * size + (x + size) % size] = amplitude * (axis + halo);
+    }
+  }
+  kernel[0]! += 1;
+  // The centred cross is even so its transfer function is real.
+  fft2dInPlace(kernel, im, size);
+  im.fill(0);
+  for (let y = 0; y < n; y++) re.set(flux.subarray(y*n,(y+1)*n), y*size);
+  fft2dInPlace(re, im, size);
+  for (let i = 0; i < re.length; i++) {
+    re[i]! *= kernel[i]!;
+    im[i]! *= kernel[i]!;
+  }
+  fft2dInPlace(re, im, size, true);
+  for (let y = 0; y < n; y++) flux.set(re.subarray(y*size,y*size+n), y*n);
 }
 
 // The registered delivered FWHM of a band (survey median or flight
@@ -325,11 +356,11 @@ export function bandKernel(
           for (let d = -o / 2; d < o / 2; d++) box[y * m + x]! += rows[Math.min(m - 1, Math.max(0, y + d)) * m + x]!;
       let effective = box;
       if (camera.pixelResponse) {
-        const { centre: w0, side, corner } = pixelResponse(camera.pixelResponse, wavelengthUm);
+        const { centre: w0, side, vertical, corner } = pixelResponse(camera.pixelResponse, wavelengthUm);
         const at = (x: number, y: number) => box[Math.min(m - 1, Math.max(0, y)) * m + Math.min(m - 1, Math.max(0, x))]!;
         effective = box.map((v, i) => {
           const x = i % m, y = Math.floor(i / m);
-          return w0 * v + side * (at(x - o, y) + at(x + o, y) + at(x, y - o) + at(x, y + o)) +
+          return w0 * v + side * (at(x - o, y) + at(x + o, y)) + vertical * (at(x, y - o) + at(x, y + o)) +
             corner * (at(x - o, y - o) + at(x + o, y - o) + at(x - o, y + o) + at(x + o, y + o));
         });
       }
@@ -412,6 +443,7 @@ export function bandKernel(
           : 0;
       incident[(y + extent) * stride + x + extent] = halo + (1 - fraction) * pupil;
     }
+  if (response && filter?.cruciform) scatterCross(incident, stride, filter.cruciform);
   const flux = response ? diffuseCharge(incident, stride, response, wavelengthUm) : incident;
   for (let y = -radius; y <= radius; y++)
     for (let x = -radius; x <= radius; x++)

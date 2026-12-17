@@ -614,6 +614,7 @@
         "detectorType": "si_as",
         "gainEPerAdu": 4.4,
         "readNoiseElectrons": 14,
+        "pixelResponse": {"um":[1], "side":[0.033], "vertical":[0.024], "corner":[0.013]},
         "timing": {
           "frameSec": 2.775
         },
@@ -998,6 +999,11 @@
     }
   },
   "bandSettings": {
+    "jwst.miri.f560w": {"cruciform": 0.0019144842},
+    "jwst.miri.f770w": {"cruciform": 0.0012676713},
+    "jwst.miri.f1000w": {"cruciform": 0.000558457},
+    "jwst.miri.f1130w": {"cruciform": 0.0003580043},
+    "jwst.miri.f1280w": {"cruciform": 0.0002520723},
     "spitzer.irac.i2": {"darkCurrentEPerSec": 0.28},
     "spitzer.irac.i3": {"darkCurrentEPerSec": 1},
     "spitzer.irac.i4": {"darkCurrentEPerSec": 3.8},

@@ -161,7 +161,7 @@ export class TelescopePass {
       camera.aureoleEnergyFrac,
       camera.apertureDiameterM,
       scale,
-      camera.spiderVanes,
+      camera.spiderVanes, camera.pixelResponse,
       camera.apertureShape,
       camera.centralObstructionRatio,
       camera.outerPupilRatio, camera.mirrorPadCount,
