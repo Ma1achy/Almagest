@@ -6,7 +6,7 @@ import { installRelease, presentation, releaseFor, releases } from './press';
 import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
 import { defects, type Defect } from '../photometric/film/parameters';
-import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
+import { defaultSpikeModeForCameraPreset, PHYSICAL_CAMERA_PRESETS } from '../photometric/camera-optics';
 import { SURVEY_PRESETS } from '../photometric/spectra';
 import { instrumentFor } from '../rosse-core/camera-state';
 import type { ObsState, SurveyPresetId } from '../photometric/types';
@@ -68,6 +68,12 @@ export function graph(device:Device, direct=false): Graph {
   } else if ('survey' in device && (device.instrument==='alexa65' || (!device.instrument && device.survey==='alexa65_rgb'))) {
     nodes.find(n=>n.id==='Exposure')!.controls.push('incidentLux','cineFrame','alexaLong');
   }
+  if ('survey' in device && !device.ideal) {
+    const id = device.instrument ?? (device.survey === 'custom_bands' || device.survey === 'custom_lambda'
+      ? undefined : SURVEY_PRESETS[device.survey].camera);
+    if (id && PHYSICAL_CAMERA_PRESETS[id].rotatingSpider)
+      nodes.find(n=>n.id==='Optics')!.controls.push('rotatorDeg');
+  }
   return {device,nodes};
 }
 
@@ -95,7 +101,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
       'filmLightPiping','filmBackingFog','filmPressureMarks','filmFrameNumber','filmSpread',...defects.map(d=>`filmDefect_${d}` as const));
     add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
-    add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM','rotatorDeg');
+    add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
     add('Exposure','Filtered','Dose',detector,'exposureTimeSec','gainEPerAdu','iso','meteringMode','adaptationTimeSec','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');

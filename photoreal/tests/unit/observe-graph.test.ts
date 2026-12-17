@@ -254,3 +254,12 @@ it('snapshots the shared age and only declared spread multipliers for history an
   expect(restored!.obs).toMatchObject({filmAgeYears:3,filmStorageC:12});
   expect(restored!.obs.filmDefects).toEqual({roller:1.2,gaps:0});
 });
+
+it('offers a visit angle only on rotator-equipped devices',()=>{
+  const controls=(survey:'lsst_gri'|'hsc_gri'|'kids_gri'|'hst_acs_bvi')=>
+    graph({survey,name:survey}).nodes.find(n=>n.id==='Optics')!.controls;
+  expect(controls('lsst_gri')).toContain('rotatorDeg');
+  expect(controls('hsc_gri')).toContain('rotatorDeg');
+  expect(controls('kids_gri')).toContain('rotatorDeg');
+  expect(controls('hst_acs_bvi')).not.toContain('rotatorDeg');
+});
