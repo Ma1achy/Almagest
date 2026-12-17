@@ -2614,20 +2614,20 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
   },
   "amateur_cmos": {
     "apertureShape": "circular",
-    "apertureDiameterM": 0.2,
+    "apertureDiameterM": 0.205,
     "focalLengthM": 0.8,
     "centralObstructionRatio": 0.32,
     "spiderVanes": [
       {
         "angleDeg": 0,
-        "widthFrac": 0.0075
+        "widthFrac": 0.0024390243902439024
       },
       {
         "angleDeg": 90,
-        "widthFrac": 0.0075
+        "widthFrac": 0.0024390243902439024
       }
     ],
-    "mirrorPadCount": 3,
+    "mirrorPadCount": 0,
     "wavefrontRmsNm": 48,
     "seeingFwhmArcsec": 2.1,
     "aureoleEnergyFrac": 0.055,
@@ -2643,9 +2643,9 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
       0.76
     ],
     "gainEPerAdu": 1,
-    "fullWellElectrons": 51000,
-    "readNoiseElectrons": 1.4,
-    "darkCurrentEPerSec": 0.002,
+    "fullWellElectrons": 73000,
+    "readNoiseElectrons": 3.3,
+    "darkCurrentEPerSec": 0.0022,
     "enableSaturationBleed": false,
     "exposureTimeSec": 180,
     "stackCount": 40,
@@ -2662,7 +2662,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "centralObstructionRatio": 0,
     "spiderVanes": [],
     "mirrorPadCount": 0,
-    "wavefrontRmsNm": 450,
+    "wavefrontRmsNm": 532.9883275425199,
     "seeingFwhmArcsec": 0,
     "aureoleEnergyFrac": 0.085,
     "aureoleCorePx": 8.5,

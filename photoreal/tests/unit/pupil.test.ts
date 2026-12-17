@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { atRotator, evaluatePupilSample, pupilPhaseScale } from '../../src/photometric/camera-optics';
+import { atRotator, ocularRmsNm, evaluatePupilSample, pupilPhaseScale } from '../../src/photometric/camera-optics';
 import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/photometric/generated/config';
 
 it('projects six one-sided WFI struts and resolves the wide F146 response', () => {
@@ -82,4 +82,10 @@ it('rotates telescope supports into the visit frame without moving the detector 
   expect(atRotator(cameras.cfht_megacam, 27)).toBe(cameras.cfht_megacam);
   expect(cameras.rubin_lsstcam.spiderVanes).toHaveLength(4);
   expect(cameras.rubin_lsstcam.spiderVanes[0]!.widthFrac * 8.4).toBeCloseTo(.05, 8);
+});
+
+it('uses the higher-order ocular error law over the selectable pupil range', () => {
+  expect(ocularRmsNm(.007)).toBeCloseTo(cameras.human_eye.wavefrontRmsNm, 6);
+  expect(ocularRmsNm(.002)).toBeCloseTo(12.08, 1);
+  expect(ocularRmsNm(.004) / ocularRmsNm(.002)).toBeCloseTo(2 ** 3.023, 6);
 });

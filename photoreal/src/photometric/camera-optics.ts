@@ -251,6 +251,11 @@ export function atRotator(cam: PhysicalCameraConfig, degrees = 0): PhysicalCamer
   return { ...cam, spiderVanes: cam.spiderVanes.map(v => ({ ...v, angleDeg: v.angleDeg - degrees % 360 })) };
 }
 
+/** Howland (2002), PMID 12358315. Input diameter in metres, fit radius in mm. */
+export function ocularRmsNm(diameterM: number): number {
+  return 1000 * 10 ** -1.918 * (diameterM * 500) ** 3.023;
+}
+
 /** Compute plate scale in arcsec/pixel from focal length f (m) and pixel pitch (um). */
 export function computeCameraPixelScaleArcsec(cam: Pick<PhysicalCameraConfig, 'focalLengthM' | 'pixelSizeUm'>): number {
   return (206.264806247 * Math.max(cam.pixelSizeUm, 0.2)) / Math.max(cam.focalLengthM * 1000.0, 1e-3);
@@ -351,7 +356,7 @@ export function evaluatePupilSample(
     | 'spiderVanes'
     | 'mirrorPadCount' | 'outerPupilRatio'
     | 'wavefrontRmsNm'
-  >,
+  > & Partial<Pick<PhysicalCameraConfig, 'detectorType'>>,
   uxM: number,
   uyM: number,
   duM: number,
@@ -438,7 +443,9 @@ export function evaluatePupilSample(
     const zDefocus = Math.sqrt(3.0) * (2.0 * r2 - 1.0);
     const zSpherical = Math.sqrt(5.0) * (6.0 * r2 * r2 - 6.0 * r2 + 1.0);
     const zTrefoil = Math.sqrt(8.0) * rNorm * r2 * Math.cos(3.0 * phi);
-    opdUm = rmsUm * (0.55 * zDefocus + 0.58 * zSpherical + 0.35 * zTrefoil);
+    // The ocular fit excludes second-order error in a corrected eye.
+    const defocus = cam.detectorType === 'retina' ? 0 : 0.55;
+    opdUm = rmsUm * (defocus * zDefocus + 0.58 * zSpherical + 0.35 * zTrefoil);
   }
 
   return { amp, opdUm };

@@ -74,6 +74,7 @@ import {
   AUTO_EXPOSURE_HIST_BINS,
   PHYSICAL_CAMERA_PRESETS,
   atRotator,
+  ocularRmsNm,
   computeCameraPixelScaleArcsec,
   resolveCameraPresetForState,
   type PhysicalCameraConfig,
@@ -1534,7 +1535,10 @@ export class RenderResources {
     this.opticalCamera = effCamCfg;
     // A lens body sets its own f-number range and exposure index.
     const lens = basePreset.lens;
-    if (limits.eye) effCamCfg.stackCount = 1;
+    if (limits.eye) {
+      effCamCfg.stackCount = 1;
+      effCamCfg.wavefrontRmsNm = ocularRmsNm(effCamCfg.apertureDiameterM);
+    }
     if (basePreset.selectableGain && manual) {
       effCamCfg.fullWellElectrons = Math.min(effCamCfg.fullWellElectrons,basePreset.selectableGain.adcMax*effCamCfg.gainEPerAdu);
     }
