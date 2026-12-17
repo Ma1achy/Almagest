@@ -171,6 +171,8 @@ export interface ProceduralGalaxyParams {
   enableHiiNebulae?: boolean;
   enableStarClusters?: boolean;
   enableCameraStars?: boolean;
+  /** Sample the local faint-star luminosity function in camera cells. */
+  enablePopulationStars?: boolean;
 
   /** Boxy/peanut X-shaped pseudobulge strength in [0, 1] (bar buckling). */
   bpPseudobulge?: number;

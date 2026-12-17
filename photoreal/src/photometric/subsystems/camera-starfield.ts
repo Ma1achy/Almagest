@@ -1,3 +1,4 @@
+import { faintCeiling, sampleLocalStar } from '../scene/star-counts';
 import { EditCache } from '../scene/edit-cache';
 import { mainSequenceWeight, relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
@@ -1333,7 +1334,9 @@ export class CameraStarfieldRefiner {
       const physCeil = maxPhysicalStarLum1e6LsunR(age) * 3.4;
       const rawLum = levelLumScale * mainSequenceWeight(uLum) * (0.085 + 1.15 * Math.pow(uLum, 2.15) + giantBranch + supergiantTail);
       const rEdd = rawLum / Math.max(physCeil, 1e-12);
-      const lum = physCeil * (rEdd / (1.0 + rEdd));
+      const lum = p.localIsm && p.enablePopulationStars !== false && levelLumScale < faintCeiling
+        ? sampleLocalStar(uLum, levelLumScale)
+        : physCeil * (rEdd / (1.0 + rEdd));
 
       writer.emit({
         x,
