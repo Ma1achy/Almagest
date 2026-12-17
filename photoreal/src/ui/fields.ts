@@ -60,7 +60,7 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       const log = c.logarithmic;
       Object.assign(slider, log ? {min: 0, max: 10000, step: 1} : {min, max, step});
       const clamp = (v: number) => Math.min(max, Math.max(min, v));
-      const round = (v: number) => Number(v.toFixed(5));
+      const round = (v: number) => step < 1e-5 || c.openRange?.() ? Number(v.toPrecision(12)) : Number(v.toFixed(5));
       let ongoing = false;
       slider.oninput = () => {
         const n = slider.valueAsNumber;
@@ -71,7 +71,7 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
       slider.onchange = slider.onblur = () => { ongoing = false; };
       value.onchange = () => {
         if (Number.isFinite(value.valueAsNumber)) {
-          const n = clamp(value.valueAsNumber);
+          const n = c.openRange?.() && value.valueAsNumber > 0 ? value.valueAsNumber : clamp(value.valueAsNumber);
           change(step === 1 ? Math.round(n) : n);
         }
         value.value = String(round(Number(read())));
@@ -91,11 +91,12 @@ export function createField(c: Control, change: (v: Value, ongoing?: boolean) =>
         if (c.deviceRange) {
           [min,max,step]=c.deviceRange();
           Object.assign(value,{min,max});
+          if (c.openRange?.()) value.removeAttribute('max');
           if (!log) Object.assign(slider,{min,max,step});
         }
         slider.disabled = value.disabled = c.lockedWhen?.() ?? false;
         const v = Number(read());
-        slider.value = String(log ? Math.log(clamp(v) / min) / Math.log(max / min) * 10000 : v);
+        slider.value = String(min === max ? 0 : log ? Math.log(clamp(v) / min) / Math.log(max / min) * 10000 : v);
         const fraction = (slider.valueAsNumber - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
         slider.style.setProperty('--fraction', String(fraction));
         slider.ariaValueText = round(v) + (c.unit ?? '');

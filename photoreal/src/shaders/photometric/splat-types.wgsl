@@ -63,7 +63,7 @@ struct VolumetricLightSource {
   flux: vec4<f32>, // xyz = integrated grid emissivity / (4 pi)
 }
 
-// 1024 bytes — Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
+// Draine (2003) 3D Volumetric Scattering & God-Ray Configuration
 struct VolumetricUniform {
   cfg0: vec4<f32>,          // x = vol_scatter_str, y = god_ray_str, z = multi_scatter_boost, w = dust_param
   albedo_g: vec4<f32>,      // xyz = Draine(2003) 3-band albedo omega(lam_R,G,B); w = mean_hg_g
@@ -82,7 +82,7 @@ struct VolumetricUniform {
   dust_shear: array<vec4<f32>, 4>, // backtrace angle over one eddy turnover at R = w (k / 15)^2
 }
 
-// 256 bytes (16 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
+// 304 bytes (19 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
 struct ObsUniform {
   cam_r0: vec4<f32>,          // xyz = R[0,*]; w = cx (px)
   cam_r1: vec4<f32>,          // xyz = R[1,*]; w = cy (px)
@@ -100,6 +100,9 @@ struct ObsUniform {
   lens_cfg1: vec4<f32>,       // x = cos_lens_pa, y = sin_lens_pa, z = shear_g1, w = shear_g2
   sky_cfg: vec4<f32>,         // x = enable_deep_field, y = mid-IR dust emission, z = spike_mode, w = spike_strength
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
+  low_origin: vec4f, // xyz = origin residue, w = charge spread sigma (px)
+  low_right: vec4f, // w = fraction of field continuum assigned to points
+  low_down: vec4f,
 }
 
 fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {

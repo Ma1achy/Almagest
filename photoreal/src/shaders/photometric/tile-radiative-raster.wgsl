@@ -149,7 +149,13 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
         if (r2_px <= fq_s.w) {
           var env_s = stellar_weight(dx_s) * stellar_weight(dy_s);
           var transmission = exp(-k_ext * dv_tau(mu_s.w));
-          if (mu_s.z > 0.) {
+          if (mu_s.z < 0.) {
+            // Pixel-integrated Gaussian at the optical sampling scale.
+            let k_sig = -.70710678 / mu_s.z;
+            let x = erf_approx_f32((dx_s+.5)*k_sig) - erf_approx_f32((dx_s-.5)*k_sig);
+            let y = erf_approx_f32((dy_s+.5)*k_sig) - erf_approx_f32((dy_s-.5)*k_sig);
+            env_s = max(0., .25*x*y);
+          } else if (mu_s.z > 0.) {
             env_s = catalogue_axis(xp, mu_s.x, f32(w_u)) * catalogue_axis(yp, mu_s.y, f32(h_u));
             transmission = exp(-k_ext * dv_tau(mu_s.w) * (1. - mu_s.z));
           }

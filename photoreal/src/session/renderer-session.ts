@@ -1,3 +1,5 @@
+import { filmDevice } from '../photometric/film/device';
+import { setFocalLength, optics } from '../rosse-core/optical-zoom';
 import { installIdeal } from '../graph/observe';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
@@ -343,6 +345,10 @@ export class RendererSession {
   }
 
   setObs(patch: Partial<ObsState>): void {
+    if (patch.focalLengthM !== undefined && !(Number.isFinite(patch.focalLengthM*1000) && patch.focalLengthM>0))
+      throw new RangeError('Invalid focal length');
+    if (patch.apertureDiameterM !== undefined && !(Number.isFinite(patch.apertureDiameterM) && patch.apertureDiameterM>0))
+      throw new RangeError('Invalid pupil diameter');
     Object.assign(this.obs, patch);
     if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
       if (patch.redshiftZ === undefined) this.obs.redshiftZ = 0;
@@ -350,12 +356,37 @@ export class RendererSession {
       placeTarget(this.camera,this.params,this.obs);
     }
     this.syncInstrument();
-    if (patch.focalLengthM && instrumentFor(this.obs).presetId === 'ideal_space') {
-      this.camera.zoom *= patch.focalLengthM * 1000 / this.camera.focalLength_mm!;
-      this.camera.focalLength_mm = patch.focalLengthM * 1000;
+    if (patch.unlockOptics === false) {
+      this.obs.apertureDiameterM = undefined;
+      const id = this.obs.filmDevice;
+      if (id && id !== 'telescope') this.obs.filmAperture = filmDevice(id).lens.fRange![0];
+    }
+    if (patch.focalLengthM !== undefined || patch.unlockOptics === false || patch.zoomLens !== undefined) {
+      const lens = optics(this.camera,this.obs);
+      setFocalLength(this.camera,this.obs,patch.focalLengthM !== undefined ? patch.focalLengthM*1000 : lens.focal);
     }
     this.markDirty();
+    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
+    const lens = patch.focalLengthM !== undefined || patch.apertureDiameterM !== undefined;
+    if (this.lastTelemetry && (film || lens) && !this.instrumentEditPending && this.renderer.ready) {
+      // Coalesce lens and film edits in this turn. Submit as soon as a
+      // submission slot is available. The ordinary frame loop may get there first.
+      this.instrumentEditPending = true;
+      queueMicrotask(async () => {
+        try {
+          if (this.renderer.isGpuQueueSaturated(true)) await this.renderer.waitForGpuIdle();
+          if (this.renderer.ready && this.dirty && !this.scriptedRafActive &&
+              !this.interactiveScrub && !this.timelinePlaying) this.frame(performance.now());
+        } catch (error) {
+          this.renderer.gpu.fail(error);
+        } finally {
+          this.instrumentEditPending = false;
+        }
+      });
+    }
   }
+
+  private instrumentEditPending = false;
 
   applySurveyPreset(pid: SurveyPresetId): void {
     const obs = this.obs;
@@ -440,9 +471,15 @@ export class RendererSession {
   setCamera(patch: Partial<CameraState>): void {
     if (patch.mode) this.setCameraMode(patch.mode);
     if (patch.zoom !== undefined || 'persp' in patch) this.camera.orbitDistance = undefined;
-    Object.assign(this.camera, patch);
+    const {focalLength_mm,...rest} = patch;
+    Object.assign(this.camera, rest);
     if (patch.zoom !== undefined || patch.fovYDeg !== undefined || 'persp' in patch ||
         patch.baseScale256 !== undefined || patch.orbitDistance !== undefined) bindCamera(this.camera,this.params,this.obs);
+    if (focalLength_mm !== undefined) {
+      // CameraState stores the detector-side length, including relay optics.
+      const {relay}=optics(this.camera,this.obs);
+      setFocalLength(this.camera,this.obs,focalLength_mm/relay);
+    }
     this.markDirty();
   }
 
@@ -501,7 +538,7 @@ export class RendererSession {
     }
     // Backpressure guard: if >= 2 GPU command buffers are already in flight in Dawn/Metal,
     // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
-    if (this.renderer.isGpuQueueSaturated()) return null;
+    if (this.renderer.isGpuQueueSaturated(this.dirty)) return null;
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
@@ -580,7 +617,9 @@ export class RendererSession {
 
   get telemetry() {
     // Readback or device loss can change quality after the last display submission.
-    return this.lastTelemetry && {...this.lastTelemetry, ...this.renderer.telemetry};
+    // Preserve submission identity. Polling the viewer twice must not
+    // signal a new frame while an edit is still waiting for the GPU.
+    return this.lastTelemetry && Object.assign(this.lastTelemetry, this.renderer.telemetry);
   }
 
   // ------------------------------------------------------------------ readback

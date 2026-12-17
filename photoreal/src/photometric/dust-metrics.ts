@@ -104,7 +104,7 @@ function face(
   w: number,
   scale: number,
   ctx: GalaxyStructureContext,
-  rot: Float32Array,
+  rot: ArrayLike<number>,
 ) {
   // The golden "face-on" orbit is inclined by 22 degrees. Invert the
   // projected disc basis and remove the thin-screen path length factor.

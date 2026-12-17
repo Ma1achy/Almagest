@@ -441,6 +441,9 @@ export interface ObsState {
   /** Primary mirror / pupil diameter D in metres (overrides preset default when set). */
   apertureDiameterM?: number;
   /** Effective focal length f in metres (overrides preset default when set). */
+  unlockOptics?: boolean;
+  zoomLens?: boolean;
+  /** User-set focal length at the telescope or lens, before a detector relay. */
   focalLengthM?: number;
   /** Single-frame exposure time t_exp in seconds (overrides preset default when set). */
   exposureTimeSec?: number;

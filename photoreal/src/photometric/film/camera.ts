@@ -8,7 +8,7 @@ export function filmCamera(camera: CameraState, id: FilmId, crop = 1, presentati
   const {width,height} = camera;
   const view = viewExtentMm(stock, body.formatMm!, presentation);
   const pitch = (view === body.formatMm ? Math.min : Math.max)(view[0]! / width, view[1]! / height);
-  const focalLength_mm = lens.focalMm!;
+  const focalLength_mm = camera.filmFocalMm ?? lens.focalMm!;
   const fpx = focalLength_mm*crop/pitch;
   return {...camera, focalLength_mm, sensorShortMm:pitch*Math.min(width,height),
     framingCrop:crop, digitalZoom:1, fovYDeg:360/Math.PI*Math.atan(height/(2*fpx))};

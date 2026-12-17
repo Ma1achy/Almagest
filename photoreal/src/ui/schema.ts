@@ -1,3 +1,4 @@
+import { optics } from '../rosse-core/optical-zoom';
 import { exposureLimits, shutter } from '../photometric/observe/exposure';
 import { incidentStop } from '../photometric/imax-meter';
 import { cineSeconds, lensChoices } from '../../data/devices/imax';
@@ -34,6 +35,7 @@ interface Settings {
   group?: string;
   segmented?: boolean;
   logarithmic?: boolean;
+  openRange?: () => boolean;
   wide?: boolean;
   visibleWhen?: () => boolean;
   lockedWhen?: () => boolean;
@@ -241,6 +243,7 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>imax() ? String(filmDevice(obs.filmDevice as FilmId).lens.focalMm) : '50',write:value=>{
       const id=swap(rigOf(obs.filmDevice as FilmId),'lens','imax'+value).id;
       obs.filmDevice=id;
+      camera.filmFocalMm=undefined;
       obs.filmAperture=filmDevice(id).lens.fRange![0];
     }});
   add('incidentLux','Incident meter',{range:[1,100000,.1],logarithmic:true,unit:'lx',
@@ -271,16 +274,16 @@ export function createSchema(session: RendererSession, actions: {
   add('alexaLong','Try a tracked stack',{visibleWhen:alexa,action:()=>{
     Object.assign(obs,{exposureProgram:'M',iso:800,exposureTimeSec:cineSeconds,stackCount:1440,apertureDiameterM:undefined});
   },help:'30 s total at 24 fps with a 180° shutter, aligned on a tracking mount.'});
-  o('filmAperture','Aperture',{range:[1.8,22,.1],
+  o('filmAperture','Aperture',{range:[1.8,22,.1],logarithmic:true,openRange:()=>!!obs.unlockOptics,
     deviceRange:()=>{
       const f=filmDevice(onFilm()?obs.filmDevice as FilmId:'portra').lens.fRange!;
-      return [f[0]!,f[1]!,.1];
+      return obs.unlockOptics ? [.5,1024,.01] : [f[0]!,f[1]!,.1];
     },write:value=>{
       if (!obs.filmDevice || obs.filmDevice==='telescope') return;
       const [lo,hi]=filmDevice(obs.filmDevice).lens.fRange!;
-      obs.filmAperture=Math.min(hi!,Math.max(lo!,Number(value)));
+      obs.filmAperture=obs.unlockOptics ? Number(value) : Math.min(hi!,Math.max(lo!,Number(value)));
     },unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
-    visibleWhen:()=>onFilm() && !obs.surveyReplay && !instant() && lensOf() !== 'prime1000' && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
+    visibleWhen:()=>onFilm() && !obs.surveyReplay && (obs.unlockOptics || (!instant() && lensOf() !== 'prime1000')) && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
     deviceRange:()=>{
       const {body}=filmDevice(onFilm()?obs.filmDevice as FilmId:'portra');
@@ -397,13 +400,14 @@ export function createSchema(session: RendererSession, actions: {
     obs.cameraPreset, obs.viewSurveyMode, obs.surveyPreset, undefined, obs.telescopeOptics)];
   const effectiveInstrument = () => {
     const cam = instrument();
-    return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec) : cam;
+    return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec,camera.focalLength_mm) : cam;
   };
   const limits=()=>exposureLimits(instrument());
   o('apertureDiameterM', 'Aperture', {range: [.002, 2000, .0001], logarithmic:true, unit: 'm',
-    deviceRange:()=>limits().eye ? [.002,.007,.0001] : alexa() ? [.05/22,.05/2.8,.00001] : [.00001,2000,.00001],
-    write:value=>{obs.apertureDiameterM=limits().eye ? Math.max(.002,Math.min(.007,Number(value))) : alexa() ? Math.max(.05/22,Math.min(.05/2.8,Number(value))) : Number(value);},
-    lockedWhen:()=>!limits().programmable && !limits().eye || !obs.exposureProgram || !['M','Av'].includes(obs.exposureProgram),
+    openRange:()=>!!obs.unlockOptics,
+    deviceRange:()=>obs.unlockOptics ? [.00001,1e9,.00001] : limits().eye ? [.002,.007,.0001] : alexa() ? [.05/22,.05/2.8,.00001] : [.00001,2000,.00001],
+    write:value=>{obs.apertureDiameterM=obs.unlockOptics ? Number(value) : limits().eye ? Math.max(.002,Math.min(.007,Number(value))) : alexa() ? Math.max(.05/22,Math.min(.05/2.8,Number(value))) : Number(value);},
+    lockedWhen:()=>!obs.unlockOptics && (!limits().programmable && !limits().eye || !obs.exposureProgram || !['M','Av'].includes(obs.exposureProgram)),
     help: 'The entrance pupil is fixed on survey cameras. Use M or Av on Ideal or ALEXA to change it.',
     read: () => obs.apertureDiameterM ?? effectiveInstrument().apertureDiameterM});
   o('exposureTimeSec', 'Shutter time', {range: [.001, 3600, .001], logarithmic: true, unit: 's',
@@ -523,20 +527,38 @@ export function createSchema(session: RendererSession, actions: {
   c('inclDeg', 'Inclination', {range: [0, 180, .25], unit: degrees});
   c('azDeg', 'Azimuth', {range: [-180, 180, .25], unit: degrees});
   c('paDeg', 'Roll', {range: [-180, 180, .5], unit: degrees, help: 'Position angle of the camera.'});
-  // Use the f/0.5 limit in air and the existing 4096× navigation range.
-  const ideal = PHYSICAL_CAMERA_PRESETS.ideal_space;
+  const lens = () => optics(camera,obs);
   tab = 'observation';
+  o('unlockOptics','Unlock limits', {
+    visibleWhen:()=>true, read:()=>!!obs.unlockOptics,
+    write:v=>session.setObs({unlockOptics:!!v}),
+    help:'Modify the focal length and entrance pupil beyond the fitted hardware. Relock to restore hardware limits.'});
+  o('zoomLens','Fit 70–200 mm zoom', {
+    visibleWhen:()=>!!instrument().lens && !onFilm(), read:()=>!!obs.zoomLens,
+    write:v=>session.setObs({zoomLens:!!v})});
   c('focalLength_mm', 'Focal length', {
-    range: [ideal.apertureDiameterM * 500, ideal.focalLengthM * 1000 * 4096, 1], logarithmic:true, unit:'mm',
-    visibleWhen: () => !onFilm() && !fly() && instrument().presetId === 'ideal_space',
-    write: value => session.setObs({focalLengthM:Number(value)/1000})});
+    range:[.001,1e12,.001], logarithmic:true, unit:'mm',
+    deviceRange:()=>{
+      const l=lens();
+      return obs.unlockOptics || l.custom ? [.001,1e12,.001] : [l.min,l.max,.001];
+    },
+    openRange:()=>!!obs.unlockOptics || lens().custom,
+    visibleWhen:()=>true, lockedWhen:()=>!lens().adjustable,
+    read:()=>lens().focal, write:value=>session.setObs({focalLengthM:Number(value)/1000}),
+    help:'Optical zoom changes the field at constant distance. Enter a longer focal length for finer sampling.'});
   tab = 'navigation';
   section = 'Camera';
   c('digitalZoom', 'Digital zoom (crop)', {range:[1, 4096, .01], logarithmic:true, unit:'×',
     visibleWhen: () => !onFilm(), read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
   defaults.visibleWhen = fly;
-  c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Scroll to adjust.'});
-  c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [.001, 105, .001], logarithmic:true, write:value=>session.setCamera({fovYDeg:Number(value)}), unit: degrees, read: () => camera.fovYDeg ?? 55});
+  c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Shift-scroll to adjust.'});
+  c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [.00000001,105,.00000001],
+    lockedWhen:()=>!lens().adjustable, logarithmic:true, unit:degrees,
+    write:value=>{
+      const sensorHeight=camera.sensorShortMm!*camera.height/Math.min(camera.width,camera.height);
+      const effective=sensorHeight/(2*Math.tan(Number(value)*Math.PI/360)*(camera.framingCrop??1));
+      session.setCamera({focalLength_mm:effective});
+    },read:()=>camera.fovYDeg??55});
   c('freeZeroGFly', 'Free roll', {read: () => !!camera.freeZeroGFly});
   o('motionBlurStrength', 'Motion blur', {range: [0, 1, .05], kind: 'artistic'});
   add('lock', 'Lock pointer', {transient: true, action: actions.togglePointerLock, caption: () => document.pointerLockElement ? 'Release pointer' : 'Lock pointer'});

@@ -86,7 +86,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     'lensCoreRadius','lensPaDeg','shearGamma','enableLensedSource','sourceScale','lensLock','sourceOffsetX',
     'sourceOffsetY','sourceRedshiftZ','showCriticalCaustics');
   if (film) {
-    add('Optics','Radiance','Irradiance',lens,'filmAperture','filmCrop');
+    add('Optics','Radiance','Irradiance',lens,'unlockOptics','focalLength_mm','filmAperture','filmCrop');
     add('Filters','Irradiance','Filtered',lens);
     add('Exposure','Filtered','Dose',detector,'filmSeconds','meteringMode','filmIndex','filmTracking','filmLong','stackCount');
     add('Medium','Dose',recorded,detector,'filmLeak','filmLeakStyle','filmGrainPerExposure');
@@ -95,7 +95,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
       'filmLightPiping','filmBackingFog','filmPressureMarks','filmFrameNumber','filmSpread',...defects.map(d=>`filmDefect_${d}` as const));
     add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
-    add('Optics','Radiance','Irradiance',lens,'focalLength_mm','apertureDiameterM');
+    add('Optics','Radiance','Irradiance',lens,'unlockOptics','zoomLens','focalLength_mm','apertureDiameterM');
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
     add('Exposure','Filtered','Dose',detector,'exposureTimeSec','gainEPerAdu','iso','meteringMode','adaptationTimeSec','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');
@@ -177,6 +177,9 @@ export function compile(g:Graph) {
   };
   function install(session:Pick<RendererSession,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'|'syncInstrument'>) {
     const o=session.obs, d=g.device;
+    delete o.zoomLens;
+    delete o.unlockOptics;
+    delete session.camera.filmFocalMm;
     // Don't apply the Ideal disc meter to a survey with a different key.
     // Each device brings its own metering default; bodies set theirs below.
     o.autoExposure=false;

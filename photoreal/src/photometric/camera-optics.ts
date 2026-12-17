@@ -89,6 +89,8 @@ export interface PhysicalCameraConfig {
   apertureDiameterM: number;
   /** Effective focal length f in metres (pixel scale = 206.265 * pixelSizeUm / focalLengthM). */
   focalLengthM: number;
+  /** Bare telescope focal length before the detector relay, when specified. */
+  primaryFocalLengthM?: number;
   /** Detector pixel pitch in micrometres. */
   pixelSizeUm: number;
   /** Linear secondary mirror obstruction ratio epsilon = D_sec / D in [0, 0.85]. */

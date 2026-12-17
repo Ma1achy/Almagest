@@ -45,7 +45,7 @@ const observationFields = [
   'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
   'directRadiance', 'exposureProgram', 'surveyReplay', 'surveyStretch', 'iso', 'filmProgram', 'filmIndex',  'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin', 'filmExposureIndex', 'filmGrainPerExposure', 'filmLeak', 'filmLeakStyle', 'filmAgeYears', 'filmStorageC', 'filmPullSpeed', 'filmShield', 'filmPocket', 'filmSpread', 'filmPresentation', 'filmFrameEdition',
   'filmDoseMRPerYear', 'filmDust', 'filmHair', 'filmScratches', 'filmLightPiping', 'filmBackingFog', 'filmPressureMarks', 'filmFrameNumber',
-  'cameraPreset', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'gainEPerAdu', 'stackCount',
+  'cameraPreset', 'unlockOptics', 'zoomLens', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'gainEPerAdu', 'stackCount',
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
   'freezeDetectorNoise', 'detectorFrame',
   'enableSaturationBleed', 'tonemapMode', 'autoExposure', 'meteringMode', 'adaptationTimeSec',
@@ -53,7 +53,7 @@ const observationFields = [
 ] as const satisfies readonly (keyof ObsState)[];
 
 const cameraFields = [
-  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'retinalFit', 'panGal', 'deviceId', 'focalLength_mm', 'framingCrop', 'digitalZoom',
+  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'retinalFit', 'panGal', 'deviceId', 'filmFocalMm', 'focalLength_mm', 'framingCrop', 'digitalZoom',
   'mode', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed', 'nearClip', 'flyBankRad', 'freeZeroGFly',
   'flyVel', 'autoDistanceSpeed', 'goToFlight',
 ] as const satisfies readonly (keyof CameraState)[];

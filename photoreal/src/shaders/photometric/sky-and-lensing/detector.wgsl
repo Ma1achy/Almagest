@@ -133,8 +133,15 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   let background = exposure_background(dose);
   let well = u_cam_opt.conversion.w;
   // Independent Poisson processes for source, sky and dark add in charge.
-  let mean = max(flux,vec3<f32>(0))*conversion + background +
-    column_spill(cell, pitch, area, conversion, background, well);
+  var mean = max(flux,vec3<f32>(0))*conversion + background;
+  // normal_pair clamps its first uniform to 2^-24, hence |z| < 6.
+  // Once even that lower bound fills the well, positive column spill
+  // cannot change any read. Keep read noise, ADC and stack rejection.
+  let charge_floor = mean*area - 6.*sqrt(mean*area);
+  let saturated = well>0. && all(mean*area>=vec3f(30.)) && all(charge_floor>vec3f(well*area+1.));
+  if (!saturated) {
+    mean += column_spill(cell, pitch, area, conversion, background, well);
+  }
   let gain = u_cam_opt.sampling.z;
   let count = exposure_count();
   // Independent Poisson exposures add exactly for the ideal counter
@@ -190,7 +197,8 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let masked = phases>1u && u_sky.artefact_cfg.x!=3. &&
         u32_to_u01(pcg3d_sky(h.x,h.y,seed).z)<maskProbability;
       let g = normal_pair(h);
-      let charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b];
+      var charge = well*area;
+      if (!saturated) { charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b]; }
       var sample = charge;
       if (well > 0.0) {
         let voltage = min(charge, well*area) + electronic*g.y;

@@ -153,7 +153,7 @@ export function installPanel(session:RendererSession, controls: Control[], histo
         observe.updateMeter();
         for (const f of meters) if (!f.row.hidden && !f.row.contains(document.activeElement)) f.sync();
       }
-      if (current === 'navigation' || search.value) {
+      if (current === 'navigation' || current === 'observation' || search.value) {
         for (const f of fields) if (f.c.scope === 'camera' && !f.row.hidden) f.sync();
       }
     },

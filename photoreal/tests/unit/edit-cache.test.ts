@@ -1,4 +1,4 @@
-import { RenderResources } from '../../src/photometric/renderer';
+import { catalogueKey, RenderResources } from '../../src/photometric/renderer';
 import { expect, it } from 'vitest';
 import { EditCache } from '../../src/photometric/scene/edit-cache';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
@@ -50,7 +50,10 @@ it('replays the isolated base catalogue from the pre-dust worker snapshot', () =
 it('notifies a history hit once, outside the input stack, without dispatching', async () => {
   const history = new EditCache<number>(10);
   const params = PRESETS.barred;
-  history.put(JSON.stringify(params), 1, 1);
+  const restored = Object.fromEntries(Object.entries(params).reverse()) as typeof params;
+  expect(catalogueKey(restored)).toBe(catalogueKey(params));
+  expect(catalogueKey({...params, seed: params.seed + 1})).not.toBe(catalogueKey(params));
+  history.put(catalogueKey(restored), 1, 1);
   const renderer: RenderResources = Object.assign(Object.create(RenderResources.prototype), {
     history, builder: { postMessage() { throw Error('unexpected catalogue job'); } },
   });

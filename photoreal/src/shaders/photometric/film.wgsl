@@ -49,11 +49,13 @@ fn meterTime(stops: f32, longest: f32) -> f32 {
 
 var<workgroup> sums: array<vec3f,256>;
 @compute @workgroup_size(256)
-fn meter(@builtin(local_invocation_index) lane: u32) {
+fn meter_tiles(@builtin(local_invocation_index) lane: u32,
+               @builtin(workgroup_id) group: vec3u,
+               @builtin(num_workgroups) count: vec3u) {
   var acc = vec3f(0);
   if (cfg[2].z > 0.0) {
     // Integrate the full frame so even an unresolved star contributes.
-    for (var i=i32(lane); i<size().x*size().y; i+=256) {
+    for (var i=i32(lane+256u*group.x); i<size().x*size().y; i+=i32(256u*count.x)) {
       let p = vec2i(i%size().x,i/size().x);
       // Drop both numerator and weight, including for geometric metering.
       if (!validFlux(src[idx(p)].rgb)) { continue; }
@@ -68,6 +70,21 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       acc += vec3f(w*select(lum,log2(max(1e-15,lum)),cfg[470].x==1.),w,w*peak*peak);
     }
   }
+  sums[lane] = acc;
+  workgroupBarrier();
+  for (var stepSize=128u; stepSize>0u; stepSize/=2u) {
+    if (lane<stepSize) { sums[lane] += sums[lane+stepSize]; }
+    workgroupBarrier();
+  }
+  if (lane==0u) { dst[group.x] = vec4f(sums[0],0.); }
+}
+
+// Reduce the three sufficient statistics before applying the nonlinear
+// exposure program. All detector samples participate exactly once.
+@compute @workgroup_size(256)
+fn meter(@builtin(local_invocation_index) lane: u32) {
+  var acc = vec3f(0);
+  if (lane < min(256u,u32(size().x*size().y))) { acc = src[lane].xyz; }
   sums[lane] = acc;
   workgroupBarrier();
   for (var stepSize=128u; stepSize>0u; stepSize/=2u) {

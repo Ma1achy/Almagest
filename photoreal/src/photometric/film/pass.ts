@@ -9,7 +9,7 @@ import { instantParameters, instantRows } from './instant';
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
 const bindings = {
-  meter: [0,1,3], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
+  meter_tiles: [0,1,2], meter: [0,1,3], prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
   veil_x: [0,1,2,3], veil_y: [0,1,2,3],
   scatter_x: [0,1,2,3], scatter_y: [0,1,2,3],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], negative: [0,1,2,3,4,5],
@@ -143,12 +143,14 @@ export class FilmPass {
       const pipe = this.pipelines.get(name)!;
       pass.setPipeline(pipe);
       pass.setBindGroup(0,group(name,pipe,input,output));
-      if (name === 'meter' || name === 'leak_ambient') pass.dispatchWorkgroups(1);
+      if (name === 'meter_tiles') pass.dispatchWorkgroups(Math.min(256,this.width*this.height));
+      else if (name === 'meter' || name === 'leak_ambient') pass.dispatchWorkgroups(1);
       else if (name === 'prefix_rows' || name === 'prefix_flux') pass.dispatchWorkgroups(Math.ceil(this.height/64));
       else pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
     };
     if (!resume) {
-      run('meter',a);
+      run('meter_tiles',a,b);
+      run('meter',b);
       if (!frame.tracking) run('prefix_flux',a,this.rows);
       run('project',a,b);
       run('veil_x',b,this.rows);

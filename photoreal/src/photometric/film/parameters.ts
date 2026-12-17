@@ -8,6 +8,8 @@ import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloRet
 // film gate. Kept independent of detector pixel units and display transforms.
 export interface FilmFrame {
   id: FilmId;
+  focalMm?: number;
+  unlockOptics?: boolean;
   p3?: boolean;
   perPixelFlux?: boolean;
   cdPerUnit: number;
@@ -253,7 +255,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const fit = view === body.formatMm ? Math.min : Math.max;
   const pitch = fit(view[0]! / width, view[1]! / height)*1000/frame.crop;
   const diagonal = Math.hypot(...body.formatMm!)*500;
-  const lo = lens.fRange![0]!, hi = lens.fRange![1]!;
+  const lo = frame.unlockOptics ? Math.min(frame.fNumber,lens.fRange![0]!) : lens.fRange![0]!;
+  const hi = frame.unlockOptics ? Math.max(frame.fNumber,lens.fRange![1]!) : lens.fRange![1]!;
   const seconds = Math.max(body.shutterS![0]!, frame.seconds);
   const f = cine ? Math.max(lo,Math.min(hi,frame.fNumber)) : lo === hi ? lo : frame.fNumber;
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
@@ -273,7 +276,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   if (reader?.printHalf) put(466,...reader.printHalf);
   for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
   put(0,width,height,pitch,diagonal);
-  put(1,frame.cdPerUnit,frame.skyCd,lens.focalMm!*1000,lens.transmission!);
+  put(1,frame.cdPerUnit,frame.skyCd,(frame.focalMm ?? lens.focalMm!)*1000,lens.transmission!);
   const bulb = body.bulb && seconds > body.shutterS![1]!;
   const program = frame.program;
   const priority = program === 'Av' ? 2 : program === 'P' ? 3 : program === 'Auto' ? 4 : 1;

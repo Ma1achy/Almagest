@@ -89,6 +89,7 @@ export function applyFilm(session: RendererSession, history: ViewerHistory, chan
       return;
     }
     o.filmDevice = id;
+    if (previous.lens !== next.lens) session.camera.filmFocalMm = undefined;
     if (previous.stock !== next.stock) o.filmFrameEdition = undefined;
     const {lens} = filmDevice(id);
     const [lo, hi] = lens.fRange!;
@@ -137,7 +138,9 @@ class Previews {
     const busy = s.dirty || s.scriptedRafActive || s.interactiveScrub || !s.renderer.ready || document.hidden;
     const now = performance.now();
     if (busy) this.quietSince = now;
-    return !busy && now - this.quietSince > 250;
+    // A readback is asynchronous. Give the next interactive submission
+    // priority even when it cleared dirty before the preview pump woke up.
+    return !busy && !s.renderer.isGpuQueueSaturated() && now - this.quietSince > 250;
   }
   private async pump() {
     if (this.running) return;

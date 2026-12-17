@@ -38,7 +38,7 @@ export interface Pointing {
   width: number;
   height: number;
   focal: number;
-  rotation: Float32Array;
+  rotation: Float32Array | Float64Array;
   eye: number[];
   seed: number;
   density: number;

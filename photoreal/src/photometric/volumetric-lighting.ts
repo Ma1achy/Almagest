@@ -14,6 +14,7 @@
 
 import {
   cameraFocalPx,
+  pixelFootprint,
   cameraFrame,
   cameraRotationMatrix,
   type CameraState,
@@ -140,8 +141,8 @@ export class VolumetricLightingCompiler {
     const fwdY = -(rCam[7] ?? 0);
     const fwdZ = -(rCam[8] ?? 1);
     const focalPx = cameraFocalPx(camera);
-    const basePx256 = camera.baseScale256 * (Math.min(camera.width, camera.height) / 256);
-    const effZoom = Math.max(.25,focalPx / (Math.max(.85,axial)*basePx256));
+    const pitch = pixelFootprint(Math.max(.85,axial),focalPx);
+    const effZoom = Math.max(.25,1/(pitch*camera.baseScale256));
     const rLoc = Math.min(Math.max(3.2 / effZoom, 0.016), 1.85);
     const e1Xy = rLoc;
     const e1Z = Math.max(0.58 * rLoc, 0.012);

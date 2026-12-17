@@ -194,9 +194,9 @@ export class TelescopePass {
     this.layers = grid.supplements?.length ?? 0;
     const dummy = allocate(POINT_SOURCE_BYTES);
     const isolated = allocate(this.layers ? width * height * 16 : 16);
-    const kernels = telescopeKernels(grid, Math.max(width, height) - 1, this.pupils);
+    const kernels = grid.bypass ? [] : telescopeKernels(grid, Math.max(width, height) - 1, this.pupils);
     // The ideal 3x3 transfer fits in the direct pass on every GPU tier.
-    const r = camera.virtualCamera ? 0 : kernels[0]!.radius;
+    const r = grid.bypass || (camera.virtualCamera && kernels[0]!.radius === 1) ? 0 : kernels[0]!.radius;
     const n = transformSize(r);
     const wide = r > n / 4;
     const step = wide ? n / 2 : n - 2 * r;

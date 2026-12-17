@@ -52,7 +52,7 @@ export class RendererOwner {
   getDebugSnapshot() { return this.hierarchy.getDebugSnapshot(); }
   getDebugOctreeBoxes() { return this.resources?.getDebugOctreeBoxes() ?? []; }
   getStructureAnchors() { return this.resources?.getStructureAnchors() ?? []; }
-  isGpuQueueSaturated() { return !this.ready || !!this.resources?.isGpuQueueSaturated(); }
+  isGpuQueueSaturated(edit = false) { return !this.ready || !!this.resources?.isGpuQueueSaturated(edit); }
   async waitForGpuIdle() { await this.current.waitForGpuIdle(); }
   /** The dust march is still adding frames to its running mean. */
   get dustAccumulating() { return !!this.resources?.dustAccumulating; }

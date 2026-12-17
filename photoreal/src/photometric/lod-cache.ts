@@ -11,6 +11,7 @@
 import { STANDALONE } from './generated/config';
 import {
   cameraFocalPx,
+  pixelFootprint,
   cameraFrame,
   cameraRotationMatrix,
   cameraViewKey,
@@ -806,7 +807,7 @@ export class FourArySplatHierarchy {
 
     const effScaleAtZView = (zv: number): number => {
       const depth = shift-zv;
-      return depth <= nearClip ? 0 : focalPx/depth;
+      return depth <= nearClip ? 0 : 1/pixelFootprint(depth,focalPx);
     };
 
     const projMajorRadiusPx = (buf: Float32Array, off: number): number => {
@@ -1020,7 +1021,7 @@ export class FourArySplatHierarchy {
           const depth = shift-zv;
           if (depth > nearClip) {
             anyInFront = true;
-            const sEff = focalPx / depth;
+            const sEff = 1/pixelFootprint(depth,focalPx);
             const sx = cx + xv * sEff;
             const sy = cy + yv * sEff;
             if (sx < sMinX) sMinX = sx;

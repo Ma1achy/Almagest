@@ -1,5 +1,6 @@
 import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
 import { populationWeights } from './scene/stellar-partition';
+import { FIELD_CAP, StellarField, projectedFraction } from './scene/stellar-footprint';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
 import { EditCache } from './scene/edit-cache';
@@ -397,6 +398,18 @@ export class PhotometricGalaxyRenderer extends RendererOwner {
   }
 }
 
+// History restores the same fields in export order. A film or lens
+// edit must not invalidate the stellar trees just because the property
+// insertion order changed. Preserve nested data and ordered arrays.
+function orderedFields<T extends object>(params: T) {
+  const keys = Object.keys(params).sort() as (keyof T)[];
+  return Object.fromEntries(keys.map(key => [key, params[key]]));
+}
+
+export function catalogueKey(params: ProceduralGalaxyParams) {
+  return JSON.stringify(orderedFields(params));
+}
+
 export class RenderResources {
   private canvas: HTMLCanvasElement;
   private device: GPUDevice | null = null;
@@ -516,11 +529,12 @@ export class RenderResources {
   private skyLinearBg: GPUBindGroup | null = null;
 
   // Reusable zero-allocation CPU uniform scratch buffers
-  private readonly obsBytes = new ArrayBuffer(256);
+  private readonly obsBytes = new ArrayBuffer(304);
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalView = '';
   private opticalFrame: FrameTelemetry | null = null;
+  private filmSceneKey?: string;
   private readonly camOpticsF32 = new Float32Array(44);
   private readonly autoExpUniF32 = new Float32Array(40);
   private meterKey = "";
@@ -536,11 +550,13 @@ export class RenderResources {
   private readonly hierarchy: FourArySplatHierarchy;
   private clusters = new ClusterFrame(new Float32Array());
   private readonly starfield: CameraStarfieldRefiner;
+  private readonly stellarField = new StellarField();
   private readonly volCompiler = new VolumetricLightingCompiler();
   private readonly dustVolume = new DustVolume();
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
   readonly prefetch?: Prefetch;
+  private lastFieldPose = '';
   private lastPrefetchTimeMs = -1e9;
   private lodWeightsCpu = new Float32Array(0);
   private dynamicStarsCpu = new Float32Array(0);
@@ -572,9 +588,12 @@ export class RenderResources {
   );
   private readonly lodDispatches: LodDispatch[] = [];
 
-  /** True when >= 2 GPU command buffers are still executing in Metal/Dawn (prevents 3-drawable swapchain stalls!). */
-  isGpuQueueSaturated(): boolean {
-    return this.inFlightGpuFrames >= 2;
+  // A scan includes the complete meter, optics, chemistry and print.
+  // Do not enqueue a second stale development behind the current one.
+  // Reserve the second slot for user edits. Command encoding and queue
+  // transfer can then overlap presentation of the previous scan.
+  isGpuQueueSaturated(edit = false): boolean {
+    return this.inFlightGpuFrames >= (this.film && !edit ? 1 : 2);
   }
 
   /** Wait until all submitted WebGPU command buffers have finished executing. */
@@ -665,7 +684,11 @@ export class RenderResources {
       } catch { this.stopBuilder(); }
     }
     if (lease && !lease.tier && typeof Worker !== 'undefined') {
-      this.prefetch = new Prefetch(msg => this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries), owner.notice);
+      this.prefetch = new Prefetch(msg => {
+        if (msg.field) {
+          if (msg.modelKey === this.lastModelKey) this.stellarField.ingest(msg.field);
+        } else this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries);
+      }, owner.notice);
     }
   }
 
@@ -905,7 +928,7 @@ export class RenderResources {
     }));
 
     this.obsBuf = device.createBuffer({
-      size: 256,
+      size: this.obsBytes.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.fieldKey = '';
@@ -1310,6 +1333,7 @@ export class RenderResources {
 
     // Offscreen renders also reuse the optical buffers and uniforms.
     this.opticalFrame = null;
+    this.filmSceneKey = undefined;
     // Legacy transport probes integrate the expectation. Stellar fixtures
     // have no separate bright-star catalogue.
     const resolved = fixture === 'physical' ? 1 :
@@ -1476,6 +1500,19 @@ export class RenderResources {
         stars.buf.buffer, 0, stars.count * RADIATIVE_SPLAT_3D_BYTES);
       activeSlots += stars.count;
     }
+    // Append resolved field stars after the independently normalised
+    // catalogue and King members. Only field continuum pays for these.
+    f32[71] = 0;
+    if (USE_GAS_FIELD && this.currentData && !fixture && obs.presentMode && !dbgMode) {
+      const n = this.stellarField.upload(this.device, this.splatsBuf!, activeSlots,
+        this.lodWeightsCpu, this.currentData, effCamera, resolved);
+      if (n) {
+        this.device.queue.writeBuffer(this.lodWeightsBuf!, activeSlots * 4, this.lodWeightsCpu.buffer,
+          activeSlots * 4, n * 4);
+        activeSlots += n;
+      }
+      f32[71] = 1 - this.stellarField.residual;
+    }
     u32[60] = activeSlots >>> 0;
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
@@ -1484,7 +1521,21 @@ export class RenderResources {
     u32[63] = obs.presentMode === 2 ? LINEAR_TAPS[linearTapOf(linearStage)].stageWord |
       (linearStage === 'tauVColumn' ? 0x100 : 0) : dbgMode >>> 0;
 
+    // Residues after rounding the pointing and camera basis to GPU precision.
+    for (let i=0;i<3;i++) {
+      f32[64+i] = refOrig[i]! - f32[15+4*i]!;
+      f32[68+i] = rCam[i]! - f32[i]!;
+      f32[72+i] = rCam[3+i]! - f32[4+i]!;
+    }
+    // Pixel integration contributes 1/12 px² in addition to the 1/4
+    // px² assignment variance. Registered pupils and film already include
+    // their instrument blur. For the virtual telescope assume 0.5 arcsec
+    // RMS pointing jitter, with guiding limiting total RMS to two samples.
+    const guiding = virtual && (!obs.filmDevice || obs.filmDevice === 'telescope')
+      ? .5 / grid.pixelScaleArcsec : 0;
+    f32[67] = Math.min(2, Math.hypot(.5, guiding));
     this.owner.sanitise(f32.subarray(0, 60));
+    this.owner.sanitise(f32.subarray(64));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
     this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position);
     return activeSlots;
@@ -1518,9 +1569,9 @@ export class RenderResources {
     const survey = !limits.programmable && !!program;
     const manual = program === 'M';
     const effCamCfg: PhysicalCameraConfig = basePreset.virtualCamera
-      ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec) : {
+      ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec, camera.focalLength_mm) : {
       ...basePreset,
-      apertureDiameterM: limits.eye ? Math.max(.002, Math.min(.007,obs.apertureDiameterM ?? .007))
+      apertureDiameterM: obs.unlockOptics && obs.apertureDiameterM ? obs.apertureDiameterM : limits.eye ? Math.max(.002, Math.min(.007,obs.apertureDiameterM ?? .007))
         : survey ? basePreset.apertureDiameterM : obs.apertureDiameterM ?? basePreset.apertureDiameterM,
       focalLengthM: camera.focalLength_mm ? camera.focalLength_mm / 1000 : basePreset.focalLengthM,
       exposureTimeSec: manual ? shutter(basePreset,obs.exposureTimeSec ?? basePreset.exposureTimeSec)
@@ -1714,7 +1765,7 @@ export class RenderResources {
     const width = Math.max(64, Math.floor(camera.width)), height = Math.max(64, Math.floor(camera.height));
     const row = Math.ceil(width*4/256)*256;
     const texture = dev.createTexture({size:[width,height], format:'rgba8unorm',
-      usage:GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC});
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC});
     const buffer = dev.createBuffer({size:row*height, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
     const t0 = performance.now();
     let cpuMs = 0;
@@ -1815,7 +1866,7 @@ export class RenderResources {
   private speculativeKey?: string;
   prefetchScenario(params: ProceduralGalaxyParams) {
     if (!this.builder || this.pendingSince || this.prepared || navigator.hardwareConcurrency < 4) return;
-    const key = JSON.stringify(params);
+    const key = catalogueKey(params);
     if (key === this.lastModelKey || this.history.get(key)) return;
     this.speculativeKey = key;
     this.pendingSince = performance.now();
@@ -1831,7 +1882,7 @@ export class RenderResources {
   // to accept edits. Readbacks and explicit renders always run synchronously.
   prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     if (!this.builder || this.lastParamsEpoch === epoch) return params;
-    const key = JSON.stringify(params);
+    const key = catalogueKey(params);
     if (key === this.lastModelKey || this.history.get(key)) {
       if (!this.speculativeKey) this.prepared = undefined;
       // A history hit can submit as soon as the input event finishes,
@@ -1896,7 +1947,7 @@ export class RenderResources {
       return;
     }
 
-    const key = JSON.stringify(params);
+    const key = catalogueKey(params);
     if (key === this.lastModelKey && this.currentData) {
       if (paramsEpoch !== undefined) this.lastParamsEpoch = paramsEpoch;
       return;
@@ -1918,6 +1969,7 @@ export class RenderResources {
     this.catalogue.key = key;
     this.catalogue.data = data;
     this.currentData = data;
+    this.lastFieldPose = '';
     this.lastModelKey = key;
     this.lastParamsEpoch = paramsEpoch ?? -1;
     this.modelRebuilds++;
@@ -1941,7 +1993,7 @@ export class RenderResources {
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     this.clusters = new ClusterFrame(data.splats, data.structureCtx);
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap + this.clusters.members.capacity;
-    this.ensureSplatBuffers(totalSlots);
+    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP : 0));
 
     // Bound the temporary copy made by writeBuffer for a large catalogue.
     sanitiseSplats(data.splats, data.count, this.owner.notice);
@@ -2218,7 +2270,10 @@ export class RenderResources {
       baseStarEnd,
       this.currentDynamicCap,
       collectDebug,
-      0,
+      // Keep the first optical update responsive. The frame loop observes
+      // budgetExhausted and fadingIn until every deferred cell is resident.
+      !reference && obs.focalLengthM && !collectDebug ? 8 : 0,
+      undefined, USE_GAS_FIELD ? projectedFraction(effCam) : 0,
     );
     if (sfStats.dynamicPrimCount > 0 && sfStats.splatsChanged !== false) {
       dev.queue.writeBuffer(
@@ -2237,9 +2292,19 @@ export class RenderResources {
       this.uploadPopulationWeights(macroAndLodSlots, activeTotalSlots);
     }
 
-    // Prefetch ahead of flight without deferring visible cells.
+    if (USE_GAS_FIELD && this.prefetch?.available && !film && obs.focalLengthM &&
+        projectedFraction(effCam) === 1 && this.stellarField.pointing !== this.lastFieldPose) {
+      this.lastFieldPose = this.stellarField.pointing;
+      this.prefetch.post({
+        type: 'stellarCones', modelKey: this.lastModelKey, camera: effCam,
+        data: {splats:data.splats, count:data.count, structureCtx:{params:data.structureCtx.params}},
+        reserved: resolvedStarFracOf(params, data.structureCtx),
+      });
+    }
+
+    // Warm cells at the next optical octave or along the flight path.
     if (
-      hasLiveVelocity &&
+      (hasLiveVelocity || sfStats.budgetExhausted) &&
       this.prefetch?.available &&
       tAfterSf - this.lastPrefetchTimeMs >= 32
     ) {
@@ -2251,6 +2316,9 @@ export class RenderResources {
       }
       this.lastPrefetchTimeMs = tAfterSf;
       const poses: CameraState[] = [{ ...effCam, flyVel: undefined, goToFlight: null }];
+      if (sfStats.budgetExhausted && effCam.focalLength_mm) {
+        poses.push({...effCam,focalLength_mm:2*effCam.focalLength_mm});
+      }
       if (hasLiveVelocity && effCam.flyPos) {
         const [px, py, pz] = effCam.flyPos;
         const [vx, vy, vz] = vel!;
@@ -2279,6 +2347,7 @@ export class RenderResources {
       this.prefetch.post(req);
     }
 
+    const previousFilmScene = this.filmSceneKey;
     activeTotalSlots = this.writeObsAndLutBuffers(
       params,
       effCam,
@@ -2337,7 +2406,21 @@ export class RenderResources {
     let tsMask = 0;
     if (film) {
       ctx.runAutoExposure = false;
-      tsMask = filmSceneGraph.execute(enc,ctx);
+      // The spectral basis uses the device. Framing and shutter are
+      // already applied to effCam and exposureTimeSec above. Remaining
+      // film controls only enter FilmPass, which still runs every frame.
+      const sceneKey = JSON.stringify([this.modelRebuilds,orderedFields(effCam),orderedFields(obs),showCritCaustics],
+        (key,value) => key.startsWith('film') && key !== 'filmDevice' ? undefined : value);
+      if (this.dustVolume.accumulating || previousFilmScene !== sceneKey || !hierRes.weightsUnchanged || !sfStats.weightsUnchanged ||
+          tasks.length || sfStats.splatsChanged || points || collectDebug || reference) {
+        tsMask = filmSceneGraph.execute(enc,ctx);
+      }
+      // A full film snapshot still computes the same incident photons.
+      // Reuse them on the next chemistry edit. Reference draws always
+      // recompute, and a changing catalogue invalidates reuse above.
+      if (!points && !collectDebug && !this.previewFormat && !(reference && obs.focalLengthM)) {
+        this.filmSceneKey = sceneKey;
+      }
       const format = this.previewFormat ?? this.format;
       if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== format) {
         this.film?.destroy();
@@ -2345,6 +2428,7 @@ export class RenderResources {
       }
       this.film.encode(enc,ctx.telescope.scene,targetView,{
         id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
+        focalMm: effCam.filmFocalMm, unlockOptics: obs.unlockOptics,
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
@@ -2411,7 +2495,7 @@ export class RenderResources {
       sfStats,
       cpuStages,
       tsMask,
-      activeSplatCount: macroActive + this.currentBaseStarCount + sfStats.dynamicPrimCount + this.clusters.activeCount,
+      activeSplatCount: macroActive + activeTotalSlots - macroAndLodSlots,
     };
   }
 
@@ -3090,7 +3174,7 @@ export class RenderResources {
         this.lodWeightsCpu,
         baseStarEnd,
         this.currentDynamicCap,
-        false,
+        false, 0, undefined, USE_GAS_FIELD ? projectedFraction(camLocal) : 0,
       );
       if (sfStats.dynamicPrimCount > 0 && sfStats.splatsChanged !== false) {
         this.device.queue.writeBuffer(

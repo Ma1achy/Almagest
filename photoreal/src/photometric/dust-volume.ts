@@ -156,7 +156,7 @@ export class DustVolume {
     const j = (a: Float32Array) => Array.prototype.join.call(a);
     // Deposit: enable dust (31), supplementary LUT (27), k(lambda) and the
     // provenance filter (36..39), active count, mode and debug word.
-    let dep = `${obs[27]},${obs[31]}|${j(obs.subarray(36, 40))}|${counts[2]},${counts[3]}`;
+    let dep = `${obs[71]}|${obs[27]},${obs[31]}|${j(obs.subarray(36, 40))}|${counts[2]},${counts[3]}`;
     if (vol) {
       // Cascade centres within a quarter of a cascade-1 voxel of the ones
       // deposited with count as unmoved (hysteresis, so no boundary flicker).

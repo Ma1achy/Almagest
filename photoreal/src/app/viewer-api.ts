@@ -1,3 +1,4 @@
+import { optics } from '../rosse-core/optical-zoom';
 import { encodeReadback, type RendererSession, type EncodedReadback, type LinearReadbackOptions } from '../session/renderer-session';
 import { startGoToPoint3D, stepFlyCamera, type CameraControlMode, type CameraState, type FlyInputState } from '../rosse-core/camera';
 import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams, SurveyPresetId } from '../photometric/types';
@@ -245,7 +246,8 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
     },
     setCameraMode: (m) => switchCameraMode(m),
     setZoom: (zm, pan) => {
-      session.setCamera({zoom:zm});
+      const lens=optics(camera,obs);
+      session.setCamera(lens.adjustable ? {focalLength_mm:lens.relay*lens.focal*zm/camera.zoom} : {zoom:zm});
       if (pan) camera.panGal = [...pan] as [number, number, number];
       markDirty();
     },

@@ -1,6 +1,14 @@
 // #import ./splat-types.wgsl
 
-// Evaluate spectra for the volume and project only resolved points.
+// Recover cancellation in projections close to the optical axis.
+fn precise_axis(d: vec3f, tail: vec3f, axis: vec3f, low: vec3f) -> f32 {
+  let p = axis*d;
+  let xy = p.x+p.y;
+  let v = xy-p.x;
+  let err = (p.x-(xy-v))+(p.y-v);
+  return (xy+p.z) + (err + dot(fma(axis,d,-p),vec3f(1)) + dot(low,d) + dot(axis,tail));
+}
+
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> base_splats: array<RadiativeSplat3D>;
 @group(0) @binding(2) var<storage, read> residuals: array<SplatResidual>;
@@ -62,7 +70,7 @@ fn find_interval(val: f32, offset: u32, count: u32) -> vec3<f32> {
 fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool, lines_only: bool) -> vec3<f32> {
   // The writer reserves -22 for zero. Dwarfs can be fainter than
   // the diffuse cutoff even when their apparent flux is significant.
-  if (log_amp <= -22.0) {
+  if (log_amp == -22.0) {
     return vec3<f32>(0.0);
   }
   let amp = softplus_f32(log_amp);
@@ -205,6 +213,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
   }
+  // Match StellarField.catalogue. Fully resolved populations never
+  // deposit their continuum, but retain the complete nebular delta.
+  if (archetype == VOLUME_STELLAR && (flags & 7u) == 0u && obs.low_right.w > 0.) {
+    let offset = u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
+    let lines = w_lod * eval_band_lut(offset, log_amp, u_vec, dust_or_neb, false, true);
+    emitted = mix(emitted, lines, obs.low_right.w);
+  }
   // ClusterFrame splits only the stellar continuum. Restore the line
   // share of resolved members to the parent gas, in the active band.
   if (archetype == VOLUME_CLUSTER && dust_or_neb > 0. && w_lod < 1.) {
@@ -267,7 +282,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let r0 = obs.cam_r0.xyz;
   let r1 = obs.cam_r1.xyz;
   let r2 = obs.cam_r2.xyz;
-  let mu_v = vec3<f32>(dot(r0, p_rel), dot(r1, p_rel), dot(r2, p_rel));
+  var mu_v = vec3<f32>(dot(r0, p_rel), dot(r1, p_rel), dot(r2, p_rel));
+  if (obs.reserved0.y > 1e5 * max(obs.screen_cfg.z-mu_v.z,obs.reserved0.z)) {
+    let v = p_rel-pos;
+    let subpixel = select(vec3f(0),sp.quat.xyz,is_star_like && sp.quat.w==2.);
+    let tail = (pos-(p_rel-v)) + (-pan-v) - obs.low_origin.xyz + subpixel;
+    mu_v.x = precise_axis(p_rel,tail,r0,obs.low_right.xyz);
+    mu_v.y = precise_axis(p_rel,tail,r1,obs.low_down.xyz);
+  }
 
   let shift = obs.screen_cfg.z;
   let w_scr = obs.screen_cfg.x;
@@ -280,6 +302,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // =========================================================================
   // Assign point flux before the global telescope pass.
   {
+    // Differentiate the local continuum along the hot/cool SED
+    // contrast through the active filters (including film layers).
+    // The luminosity-weighted coefficient sums to zero per phase.
+    // This leaves r and the integrated colours of each SSP intact.
+    if (sp.quat.w == 2. && debug_mode == 0u) {
+      let offset = u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S + BAND_LUT_HEADER_VEC4S;
+      let iz = find_interval(u_vec.y, 0u, BAND_LUT_N_Z);
+      let lo = offset + u32(iz.x) * BAND_LUT_N_AGE;
+      let hi = offset + u32(iz.y) * BAND_LUT_N_AGE;
+      let hot = mix(band_lut[lo].xyz, band_lut[hi].xyz, iz.z);
+      let cool = mix(band_lut[lo+BAND_LUT_N_AGE-1u].xyz, band_lut[hi+BAND_LUT_N_AGE-1u].xyz, iz.z);
+      let contrast = (hot - cool) / max(hot + cool, vec3f(1e-30));
+      emitted *= 1. + sp.scale.x * clamp(3. * contrast, vec3f(-.9), vec3f(.9));
+    }
     let depth = shift-mu_v.z;
     if (depth <= select(obs.reserved0.z, 1e-7, measured_star)) {
       tile_bounds[idx] = vec4u(0);
@@ -311,7 +347,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       point_flux = measured_share * mix(observed, intrinsic, transmission_weight);
     }
     // Include the corners of the separable cubic in the radial test.
-    let ext_s = sqrt(8.0);
+    let half_width = select(2., 5.5 * obs.low_origin.w + .5, sp.quat.w == 2.);
+    let ext_s = sqrt(2.) * half_width;
 
     if (cx_px_s + ext_s < 0.0 || cx_px_s - ext_s >= w_scr || cy_px_s + ext_s < 0.0 || cy_px_s - ext_s >= h_scr) {
       tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
@@ -319,7 +356,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // Tile boundaries are pixel edges, half a pixel before the first centre.
-    let reach = 1.5;
+    let reach = half_width - .5;
     let utx0_s = i32(floor((cx_px_s - reach) / f32(TILE_SIZE_PX)));
     let utx1_s = i32(floor((cx_px_s + reach) / f32(TILE_SIZE_PX)));
     let uty0_s = i32(floor((cy_px_s - reach) / f32(TILE_SIZE_PX)));
@@ -335,7 +372,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
     let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u);
     proj_prims[idx] = TileProjectedPrim(
-      vec4<f32>(cx_px_s, cy_px_s, 1. - transmission_weight, ext_s * ext_s),
+      vec4<f32>(cx_px_s, cy_px_s, select(1. - transmission_weight, -obs.low_origin.w, sp.quat.w == 2.), ext_s * ext_s),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
       // Axial offset (depth - shift) for the dust volume transmittance.

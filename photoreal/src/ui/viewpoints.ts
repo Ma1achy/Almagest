@@ -1,3 +1,4 @@
+import { optics } from '../rosse-core/optical-zoom';
 import { mat3ToQuat, type CameraControlMode } from '../rosse-core/camera';
 import type { RendererSession } from '../session/renderer-session';
 
@@ -33,6 +34,11 @@ export function viewpoints(session: RendererSession, switchCameraMode: (mode: Ca
     zoomArm: () => {
       switchCameraMode('orbit');
       camera.panGal = [0.95, 0.42, 0.0];
+      const lens=optics(camera,session.obs);
+      if (lens.adjustable) {
+        session.setCamera({focalLength_mm:lens.relay*lens.focal*48/camera.zoom});
+        return;
+      }
       if (camera.orbitDistance) camera.orbitDistance *= camera.zoom/48;
       camera.zoom = 48;
     },
