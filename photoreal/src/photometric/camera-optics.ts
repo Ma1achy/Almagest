@@ -451,13 +451,20 @@ export function evaluatePupilSample(
   if (cam.wavefrontRmsNm > 0.1) {
     const rmsUm = cam.wavefrontRmsNm * 1e-3;
     const r2 = Math.min(rNorm * rNorm, 1.0);
+    if (cam.detectorType === 'retina') {
+      // Thibos et al. (PMID 12358314): asymmetric modes average near
+      // zero. Salmon & van de Pol (17137985): |C40| = 0.13 um at 6 mm.
+      // A positive representative coefficient, extrapolated at fixed
+      // primary spherical aberration. Paraxial focus removes piston and
+      // the quadratic term of Z40, leaving 6 sqrt(5) rho^4 (Xu, 31044967).
+      const c40 = .13 * (d / .006) ** 4;
+      return { amp, opdUm: 6 * Math.sqrt(5) * c40 * r2 * r2 };
+    }
     const phi = Math.atan2(ny, nx);
     const zDefocus = Math.sqrt(3.0) * (2.0 * r2 - 1.0);
     const zSpherical = Math.sqrt(5.0) * (6.0 * r2 * r2 - 6.0 * r2 + 1.0);
     const zTrefoil = Math.sqrt(8.0) * rNorm * r2 * Math.cos(3.0 * phi);
-    // The ocular fit excludes second-order error in a corrected eye.
-    const defocus = cam.detectorType === 'retina' ? 0 : 0.55;
-    opdUm = rmsUm * (defocus * zDefocus + 0.58 * zSpherical + 0.35 * zTrefoil);
+    opdUm = rmsUm * (0.55 * zDefocus + 0.58 * zSpherical + 0.35 * zTrefoil);
   }
 
   return { amp, opdUm };
@@ -577,7 +584,9 @@ export function realTransfer(re: Float64Array, n: number): Float32Array<ArrayBuf
  * the actual transmission on a wavelength-independent quadrature grid.
  */
 export function pupilPhaseScale(cam: PhysicalCameraConfig): number {
-  if (cam.wavefrontRmsNm <= .1) return 1;
+  // The population RMS over all modes is not the RMS of the mean
+  // wavefront. The retinal coefficient is already in physical units.
+  if (cam.detectorType === 'retina' || cam.wavefrontRmsNm <= .1) return 1;
   const n = 256;
   const step = 1.1 * cam.apertureDiameterM / n;
   let weight = 0, sum = 0, second = 0;

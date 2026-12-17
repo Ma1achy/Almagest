@@ -104,3 +104,13 @@ it('uses local MCP pulse height independently on each ultraviolet detector',asyn
   expect(registeredFwhm({...uv,pulseFuv:7},.23)).toBe(5.3);
   expect(registeredFwhm({...uv,pulseNuv:8},.23)).toBe(6.95);
 });
+
+it('keeps the corrected eye free of a fixed trefoil and preserves physical spherical OPD', () => {
+  for (const d of [.003, .006, .007]) {
+    const eye = {...cameras.human_eye, apertureDiameterM:d, wavefrontRmsNm:ocularRmsNm(d)};
+    for (const a of [0, Math.PI/3, Math.PI/2]) {
+      const p = evaluatePupilSample(eye, .001*Math.cos(a), .001*Math.sin(a), 1e-6);
+      expect(p.opdUm * pupilPhaseScale(eye)).toBeCloseTo(.13 * 6 * Math.sqrt(5) / 81, 8);
+    }
+  }
+});
