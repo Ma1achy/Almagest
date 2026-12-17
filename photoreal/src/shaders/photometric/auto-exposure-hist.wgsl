@@ -240,7 +240,11 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       dose = max(dose,minDose);
       if (adapting() && auto_exp_state[2]>0.) {
         let tau = u_ae.cfg1.y * select(1.,1.15/.65,dose>auto_exp_state[2]);
-        dose = exp2(mix(log2(auto_exp_state[2]),log2(dose),1.-exp(-u_ae.cfg1.x/tau)));
+        let smoothed = exp2(mix(log2(auto_exp_state[2]),log2(dose),1.-exp(-u_ae.cfg1.x/tau)));
+        // A rising exposure approaches an exact shutter tick from below.
+        // Settle on the metered dose within half a tick so a faster
+        // preview cannot leave a stationary camera one tick short.
+        if (abs(smoothed-dose) > .5*u_ae.timing.x) { dose = smoothed; }
       }
       let frame = u_ae.timing.x;
       // Repeated log/exp adaptation can settle a few ulps below an

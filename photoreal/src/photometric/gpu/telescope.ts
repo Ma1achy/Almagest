@@ -36,7 +36,9 @@ type Job = { layer: number; group: GPUBindGroup; offset: number; calls: Call[] }
 export class TelescopePass {
   readonly scene: GPUTexture;
   readonly result: GPUBuffer;
-  private readonly input: GPUBuffer;
+  // Film bypasses the telescope. Its transient passes may borrow both
+  // planes until the next telescope dispatch, including row padding.
+  readonly input: GPUBuffer;
   private readonly stride: number;
   private readonly layout: GPUBindGroupLayout;
   private readonly pipelines: GPUComputePipeline[];
@@ -81,7 +83,7 @@ export class TelescopePass {
       size: this.stride * height * 16,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
     });
-    this.result = device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.result = device.createBuffer({ size: this.stride * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const module = device.createShaderModule({
       code: resolveWgslModule('telescope.wgsl', {
         'telescope.wgsl': shader,

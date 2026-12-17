@@ -47,13 +47,42 @@ fn meterTime(stops: f32, longest: f32) -> f32 {
   return clamp(exp2(clamp(stops,log2(cfg[5].x),log2(longest))),cfg[5].x,longest);
 }
 
+// The scene texture is mutable. Compare actual RGB bits, including NaNs,
+// and keep the old negative until either light or exposure has changed.
+struct FilmState {
+  dirty: atomic<u32>,
+  first: atomic<u32>,
+  last: atomic<u32>,
+  measured: vec3f,
+  affected: vec4f,
+  required: vec4f,
+}
+@group(0) @binding(9) var<storage,read_write> state: FilmState;
+@group(0) @binding(10) var<storage,read_write> dispatch: array<vec4u,5>;
+
+@compute @workgroup_size(8,8)
+fn compare_scene(@builtin(global_invocation_id) gid: vec3u) {
+  let p = vec2i(gid.xy);
+  if (any(p>=size())) { return; }
+  let i = idx(p);
+  if (any(bitcast<vec3u>(src[i].rgb)!=bitcast<vec3u>(dst[i].rgb))) {
+    dst[i] = src[i];
+    if (gid.y<atomicLoad(&state.first)) { atomicMin(&state.first,gid.y); }
+    if (gid.y>atomicLoad(&state.last)) { atomicMax(&state.last,gid.y); }
+    if (atomicLoad(&state.dirty)==0u) { atomicStore(&state.dirty,1u); }
+  }
+}
+
+// Evaluate the optical weights in parallel before the ordered reduction.
+// The prefix plane is free between scene comparison and shutter trails.
 var<workgroup> sums: array<vec3f,256>;
 @compute @workgroup_size(256)
 fn meter_tiles(@builtin(local_invocation_index) lane: u32,
                @builtin(workgroup_id) group: vec3u,
                @builtin(num_workgroups) count: vec3u) {
   var acc = vec3f(0);
-  if (cfg[2].z > 0.0) {
+  let changed = atomicLoad(&state.dirty)!=0u;
+  if (changed && cfg[2].z > 0.0) {
     // Integrate the full frame so even an unresolved star contributes.
     for (var i=i32(lane+256u*group.x); i<size().x*size().y; i+=i32(256u*count.x)) {
       let p = vec2i(i%size().x,i/size().x);
@@ -84,6 +113,7 @@ fn meter_tiles(@builtin(local_invocation_index) lane: u32,
 @compute @workgroup_size(256)
 fn meter(@builtin(local_invocation_index) lane: u32) {
   var acc = vec3f(0);
+  let changed = atomicLoad(&state.dirty)!=0u;
   if (lane < min(256u,u32(size().x*size().y))) { acc = src[lane].xyz; }
   sums[lane] = acc;
   workgroupBarrier();
@@ -92,6 +122,10 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     workgroupBarrier();
   }
   if (lane==0u) {
+    // Auto adaptation still advances every frame, using the exact
+    // previous reduction when neither the light nor the controls changed.
+    if (changed) { state.measured = sums[0]; }
+    else { sums[0] = state.measured; }
     let mean = sums[0].x/max(sums[0].y,1e-12);
     var logLum = select(log2(max(1e-15,mean)),mean,cfg[470].x==1. && sums[0].y>0.);
     // For evaluative Auto protect saturated colours in the emulsion.
@@ -172,7 +206,24 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     if (cfg[2].z==4. && cfg[2].w>0.) {
       status=clamp(ceil(8.*sqrt(cfg[4].x/100.)*sqrt(max(1.,t/300.))),8.,64.);
     }
+    let newExposure = any(exposure.xyw!=vec3f(f,t,status));
+    let update = changed || newExposure;
+    let dims = (vec2u(size())+7u)/8u;
+    dispatch[0] = vec4u(select(0u,dims.x,update),dims.y,1u,0u);
+    dispatch[1] = vec4u(select(0u,(u32(size().y)+63u)/64u,update),1u,1u,0u);
+    dispatch[2] = vec4u(u32(update),1u,1u,0u);
+    // The wide negative group keeps neighbouring lanes on the same
+    // prefix row. A sub-threshold shutter never reads its prefixes.
+    let negativeGrid = (vec2u(size())+vec2u(31,1))/vec2u(32,2);
+    dispatch[3] = vec4u(select(0u,negativeGrid.x,update),negativeGrid.y,1u,0u);
+    let drift = (1.0-cfg[2].w)*t*15.04/206265.0*cfg[1].z/cfg[0].z;
+    dispatch[4] = vec4u(select(0u,(u32(size().y)+63u)/64u,update && drift>0.009),1u,1u,0u);
     exposure = vec4f(f,t,ev,status);
+    let first = f32(atomicLoad(&state.first));
+    let last = f32(atomicLoad(&state.last));
+    state.affected = vec4f(0,cfg[0].y,0,cfg[0].y);
+    state.required = state.affected;
+    if (update && !newExposure && last<cfg[0].y) { footprint(first,last,f); }
   }
 }
 
@@ -193,14 +244,22 @@ fn prefix(gid: vec3u, flux: bool) {
 fn prefix_flux(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,true); }
 @compute @workgroup_size(64)
 fn prefix_rows(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,false); }
-fn integral(x: f32,y: i32) -> vec3f {
+fn rowStart(y: i32) -> i32 {
+  return clamp(y,0,size().y-1)*((size().x+15)/16*16);
+}
+fn rowIntegral(x: f32,base: i32) -> vec3f {
   let u = clamp(x,0.0,cfg[0].x);
   let i = i32(u);
-  let a = select(vec3f(0),rows[idx(vec2i(i-1,y))].rgb,i>0);
-  return mix(a,rows[idx(vec2i(i,y))].rgb,fract(u));
+  let a = select(vec3f(0),rows[base+max(i-1,0)].rgb,i>0);
+  return mix(a,rows[base+min(i,size().x-1)].rgb,fract(u));
+}
+fn integral(x: f32,y: i32) -> vec3f {
+  return rowIntegral(x,rowStart(y));
 }
 fn chord(x: f32,y: i32,r: f32) -> vec3f {
-  return integral(x+r,y)-integral(x-r,y);
+  if (r==0.0) { return vec3f(0); }
+  let base = rowStart(y);
+  return rowIntegral(x+r,base)-rowIntegral(x-r,base);
 }
 
 @compute @workgroup_size(8,8)
@@ -228,24 +287,36 @@ fn spread() -> vec3f {
   let scatter = 187.39/cfg[7].xyz;
   return sqrt(airy*airy+axial*axial+spherical*spherical+scatter*scatter)/cfg[0].z;
 }
-fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
-  let variance = max(sigma*sigma,vec3f(0.012));
-  let reach = 3.4*sigma+abs(shift);
-  let r = min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
-  var acc = vec3f(0);
-  var norm = vec3f(0);
-  for (var i= -r; i<=r; i++) {
-    let delta = f32(i)-shift;
-    let w = exp(-0.5*delta*delta/variance);
-    acc += w*src[idx(p+i*axis)].rgb;
-    norm += w;
-  }
+fn normalise(p: vec2i, axis: vec2i, shift: vec3f, acc: vec3f, norm: vec3f) -> vec3f {
   // A displaced kernel can miss the truncated window entirely. Its
   // narrow-kernel limit is the nearest sample at the displaced centre.
   if (all(norm>vec3f(1e-30))) { return acc/norm; }
   let q = vec3i(round(shift));
   let nearest = vec3f(src[idx(p+axis*q.x)].r,src[idx(p+axis*q.y)].g,src[idx(p+axis*q.z)].b);
   return select(nearest,acc/max(norm,vec3f(1e-30)),norm>vec3f(1e-30));
+}
+// Both columns of the displaced fan use the same Gaussian. Compute
+// the weights once, preserving tap order and mixing after normalisation.
+fn gather(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f, pair: bool, fraction: f32) -> vec3f {
+  let variance = max(sigma*sigma,vec3f(0.012));
+  let reach = 3.4*sigma+abs(shift);
+  let r = min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
+  var acc = vec3f(0);
+  var adjacent = vec3f(0);
+  var norm = vec3f(0);
+  for (var i= -r; i<=r; i++) {
+    let delta = f32(i)-shift;
+    let w = exp(-0.5*delta*delta/variance);
+    acc += w*src[idx(p+i*axis)].rgb;
+    if (pair) { adjacent += w*src[idx(p+vec2i(1,0)+i*axis)].rgb; }
+    norm += w;
+  }
+  let a = normalise(p,axis,shift,acc,norm);
+  if (!pair) { return a; }
+  return mix(a,normalise(p+vec2i(1,0),axis,shift,adjacent,norm),fraction);
+}
+fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
+  return gather(p,axis,sigma,shift,false,0.);
 }
 // Two-scale photographic core. At a fixed density isophote the PSF falls
 // as 10^(0.4 Δm). Fit a Gaussian mixture to King & Raff (1977) Table I
@@ -263,20 +334,23 @@ fn veil_x(@builtin(global_invocation_id) g: vec3u) {
 @compute @workgroup_size(8,8)
 fn veil_y(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
-  if (any(p>=size())) { return; }
+  if (any(p>=size()) || outside(f32(p.y),state.required)) { return; }
   // Comatic fan represented by a displaced fraction of the broad PSF.
   // Transverse coma scales with image height and pupil radius squared.
   let ratio = cfg[3].x/exposure.x;
   let tail = um(p)/cfg[0].w*cfg[467].w*48.0*ratio*ratio/cfg[0].z;
   let sigma = 3.0333*spread();
   let x = i32(floor(-tail.x));
-  let fan = mix(blur(p+vec2i(x,0),vec2i(0,1),sigma,vec3f(-tail.y)),
-                blur(p+vec2i(x+1,0),vec2i(0,1),sigma,vec3f(-tail.y)),fract(-tail.x));
-  let diffuse = mix(blur(p,vec2i(0,1),sigma,vec3f(0)),fan,0.45);
+  let core = blur(p,vec2i(0,1),sigma,vec3f(0));
+  var fan = core;
+  if (cfg[467].w!=0.) {
+    fan = gather(p+vec2i(x,0),vec2i(0,1),sigma,vec3f(-tail.y),true,fract(-tail.x));
+  }
+  let diffuse = mix(core,fan,0.45);
   dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.212),1);
 }
 fn lens(p: vec2i, axis: vec2i) {
-  if (any(p>=size())) { return; }
+  if (any(p>=size()) || (axis.y!=0 && outside(f32(p.y),state.required))) { return; }
   let shift = dot(um(p),vec2f(axis))*cfg[6].w/(cfg[0].w*cfg[0].z);
   // Third-order field curvature and astigmatic focus split (µm).
   // Project the sagittal and meridional variances onto each pass.
@@ -295,8 +369,7 @@ fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)
 
 // Irradiation and angular dispersion on the return legs. Apply to
 // individual layers before integrating the displaced source.
-fn scatter(p: vec2i, axis: vec2i) {
-  if (any(p>=size())) { return; }
+fn scatterSigma() -> vec3f {
   // Uniform circular cone: one-axis RMS slope = 1/(4N). Add
   // independent support gauge spread (2% RMS) and wavelength-dependent
   // forward scattering. Retain the previous optical veil for no support.
@@ -305,7 +378,11 @@ fn scatter(p: vec2i, axis: vec2i) {
   let gauge = 0.02*cfg[8].w;
   let scatterUm = vec3f(78,84,91)*sqrt(travel/172.0);
   let width = sqrt(scatterUm*scatterUm+cone*cone+gauge*gauge);
-  let sigma = select(vec3f(85),width,travel>0.0)/cfg[0].z;
+  return select(vec3f(85),width,travel>0.0)/cfg[0].z;
+}
+fn scatter(p: vec2i, axis: vec2i) {
+  if (any(p>=size()) || outside(f32(p.y),state.required)) { return; }
+  let sigma = scatterSigma();
   dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(0)),1);
 }
 @compute @workgroup_size(8,8)
@@ -368,8 +445,28 @@ fn supportReturn(p: vec2i, r: f32) -> vec3f {
   return mix(back,fill,plate)/(scale*scale);
 }
 
-fn disc(p: vec2i, radius: f32) -> vec3f {
-  return annulus(vec2f(p),vec2f(0),radius,0.0);
+// Radial convolution via a mixture of uniform discs. For a stepped
+// radial profile, multiply each outward drop in density by its disc area
+// to obtain the mass coefficient (signed for non-monotone kernels).
+// Horizontal integration uses the shared row prefixes in O(1) per
+// slice. The vertical sum retains fractional edges and f32 tap order.
+fn radialDisc(p: vec2i, radius: f32) -> vec3f {
+  let r = max(radius,0.85);
+  let centre = vec2f(p);
+  var acc = vec3f(0);
+  var area = 0.0;
+  for (var j=i32(ceil(centre.y-r)); j<=i32(floor(centre.y+r)); j++) {
+    let y = (f32(j)-centre.y)/r;
+    let halfWidth = r*sqrt(max(0.0,1.0-y*y));
+    acc += chord(centre.x+0.5,j,halfWidth);
+    area += 2.0*halfWidth;
+  }
+  return max(vec3f(0),acc/max(area,1e-6));
+}
+
+fn radialConvolution(p: vec2i, radii: vec4f, masses: vec4f) -> vec3f {
+  return masses.x*radialDisc(p,radii.x)+masses.y*radialDisc(p,radii.y)
+       + masses.z*radialDisc(p,radii.z)+masses.w*radialDisc(p,radii.w);
 }
 
 // Intersect the current horizontal pupil interval with a circular rim.
@@ -385,7 +482,7 @@ fn clipRim(span: vec2f, y: f32, centre: vec2f, radius: f32) -> vec2f {
 fn pupil(p: vec2i, f: f32) -> vec3f {
   if (cfg[10].z==0.0) { return vec3f(0); }
   if (cfg[467].w==0.0) {
-    return disc(size()-1-p,320.0*cfg[3].x/(f*cfg[0].z));
+    return radialDisc(size()-1-p,320.0*cfg[3].x/(f*cfg[0].z));
   }
   let mag = cfg[468].x;
   let stop = f/cfg[3].x;
@@ -430,17 +527,56 @@ fn doseIndex(e: vec3f, failure: vec3f, stops: f32) -> vec3f {
   let index = clamp((logH*0.30103+5.)*32.,vec3f(0),vec3f(256));
   return select(index,vec3f(0),min(e,failure)<=vec3f(0));
 }
-fn develop(x: vec3f,p: vec2i) -> vec3f {
-  var d = vec3f(0);
+// Grain coordinates extend beyond the film gate. Hash the halo too,
+// without clamping at the tile boundary. Keep the original tap order.
+@group(0) @binding(8) var<storage,read_write> fieldNoise: array<vec4f>;
+var<workgroup> grainTile: array<vec3f,1024>;
+
+fn whiteNoise(p: vec2i) -> vec3f {
+  let key = vec3u(bitcast<vec2u>(vec2i(floor(um(p)))),u32(cfg[9].w));
+  let z = (hash(hash(key)+key.yzx) & vec3u(4095))+vec3u(129);
+  return vec3f(grains[z.x].x,grains[z.y].x,grains[z.z].x);
+}
+
+@compute @workgroup_size(8,8)
+fn grain_field(@builtin(global_invocation_id) gid: vec3u,
+               @builtin(local_invocation_id) lid: vec3u) {
+  let p = vec2i(gid.xy);
+  let local = vec2i(lid.xy);
   let radius = i32(cfg[787].x);
+  let side = 8+2*radius;
+  if (side<=32) {
+    for (var i=local.y*8+local.x; i<side*side; i+=64) {
+      grainTile[i] = whiteNoise(p-local+vec2i(i%side,i/side)-radius);
+    }
+  }
+  workgroupBarrier();
+  if (any(p>=size())) { return; }
   var noise = vec3f(0);
   for (var y= -radius;y<=radius;y++) {
     for (var x= -radius;x<=radius;x++) {
       let r2 = x*x+y*y;
       if (r2>radius*radius) { continue; }
-      let key = vec3u(bitcast<vec2u>(vec2i(floor(um(p+vec2i(x,y))))),u32(cfg[9].w));
-      let z = (hash(hash(key)+key.yzx) & vec3u(4095))+vec3u(129);
-      noise += cfg[788+r2].x*vec3f(grains[z.x].x,grains[z.y].x,grains[z.z].x);
+      if (side<=32) {
+        let q = local+vec2i(x,y)+radius;
+        noise += cfg[788+r2].x*grainTile[q.y*side+q.x];
+      } else {
+        noise += cfg[788+r2].x*whiteNoise(p+vec2i(x,y));
+      }
+    }
+  }
+  fieldNoise[idx(p)] = vec4f(noise,0);
+}
+
+fn develop(x: vec3f,p: vec2i) -> vec3f {
+  var d = vec3f(0);
+  let noise = fieldNoise[idx(p)].rgb;
+  // Neighbour densities are independent of the layer being inhibited.
+  var actual = vec3f(0);
+  if (cfg[1000].w>0.) {
+    for (var j=0; j<3; j++) {
+      let m = min(255,i32(x[j]));
+      actual[j] = mix(cfg[16+m][j],cfg[17+m][j],x[j]-f32(m));
     }
   }
   for (var k=0; k<3; k++) {
@@ -457,9 +593,7 @@ fn develop(x: vec3f,p: vec2i) -> vec3f {
       var shift = 0.0;
       for (var j=0; j<3; j++) {
         let own = mix(cfg[16+i0][j],cfg[17+i0][j],x[k]-f32(i0));
-        let m = min(255,i32(x[j]));
-        let actual = mix(cfg[16+m][j],cfg[17+m][j],x[j]-f32(m));
-        shift += cfg[1000+k][j]*(own-actual);
+        shift += cfg[1000+k][j]*(own-actual[j]);
       }
       xk = clamp(x[k]+32.0*shift/cfg[1003][k],0.0,256.0);
     }
@@ -571,10 +705,66 @@ fn wings(p: vec2i, centre: vec3f, f: f32) -> vec3f {
   return mix(centre,acc/norm,portion);
 }
 
-@compute @workgroup_size(8,8)
+// Conservative vertical dependency of a changed interval. Drift and
+// horizontal prefix sums can affect an entire scanline. Include both
+// vertical Gaussians, diffraction, the support and the mirrored pupil.
+// A displaced Gaussian can fall back to a sample beyond the 96-tap cap.
+fn outside(y: f32, a: vec4f) -> bool {
+  return (y<a.x || y>a.y) && (y<a.z || y>a.w);
+}
+fn largest(v: vec3f) -> f32 { return max(max(v.x,v.y),v.z); }
+fn footprint(first: f32, last: f32, f: f32) {
+  let pitch = cfg[0].z;
+  let halfHeight = 0.5*cfg[0].y;
+  let slope = halfHeight*pitch/cfg[1].z;
+  let shift = halfHeight*max(abs(cfg[6].w),48.*abs(cfg[467].w))/cfg[0].w;
+  // Bound the most defocused corner, including lens curvature. The
+  // maximum of the two focus variances is 145². Use the sum of RMS
+  // widths as an upper bound on their quadrature sum.
+  let corner = 0.5*cfg[0].xy*pitch/cfg[0].w*cfg[467].w;
+  let focus = dot(corner,corner)*145./(4.*f*pitch);
+  let core = largest(spread());
+  let front = max(ceil(shift),min(96.,ceil(3.4*max(3.0333*core,core+focus)+shift)))+2.;
+  let scatterPad = min(96.,ceil(3.4*largest(scatterSigma())))+2.;
+  let pad = front+scatterPad;
+  var reach = max(8.,932./pitch);
+  if (cfg[8].x>0.) {
+    let drift = abs(cfg[467].x)*slope/pitch;
+    let stretch = sqrt(1.+slope*slope);
+    let radius = cfg[8].w/pitch;
+    reach = max(reach,drift+stretch*max(radius,1.));
+    for (var i=0;i<5;i++) {
+      let lobe = cfg[1008+i];
+      reach = max(reach,abs(lobe.w)*drift+stretch*max(radius*lobe.y,1.));
+    }
+  }
+  let local = pad+ceil(reach);
+  let expand = vec2f(-1,1);
+  let direct = vec2f(first,last)+expand*local;
+  let centre = halfHeight-0.5;
+  let fd = cfg[467].w!=0.;
+  let mag = select(-1.,cfg[468].x,fd);
+  let radius = select(320.,cfg[468].y/(-mag),fd)*cfg[3].x/(f*pitch);
+  let pupilPad = max(1.,radius)+2.;
+  let ghost = centre+mag*(vec2f(last,first)-centre-expand*(pad+pupilPad));
+  state.affected = vec4f(direct,select(vec2f(1,-1),ghost,cfg[10].z!=0.));
+
+  // Work backwards from both output intervals. Each needs local rows
+  // and the rows seen through the inverted pupil. Their union fits in
+  // two intervals, expanded once more for the scatter input.
+  let directInputs = direct+expand*(reach+scatterPad);
+  let ghostInputs = ghost+expand*(reach+scatterPad);
+  let mirrored = centre+(direct.yx-centre)/mag+expand*(pupilPad+scatterPad);
+  let back = centre+(ghost.yx-centre)/mag+expand*(pupilPad+scatterPad);
+  state.required = vec4f(min(directInputs.x,back.x),max(directInputs.y,back.y),
+                        min(ghostInputs.x,mirrored.x),max(ghostInputs.y,mirrored.y));
+}
+
+@compute @workgroup_size(32,2)
 fn negative(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
   if (any(p>=size())) { return; }
+  if (outside(f32(p.y),state.affected)) { return; }
   let pitch = cfg[0].z;
   let r = cfg[8].w/pitch;
   let f = exposure.x;
@@ -585,11 +775,8 @@ fn negative(@builtin(global_invocation_id) gid: vec3u) {
   // r^-2 wings, i.e. equal energy per octave. Resolve four octaves
   // around the core with unit-mass discs, conserving the rest locally.
   let wing = 233.0/pitch; // optical fit in microns independent of support
-  let near = disc(p,wing*.5);
-  let critical = disc(p,wing);
-  let far = disc(p,wing*2.0);
-  let outer = disc(p,wing*4.0);
-  e = e*0.98+0.005*(near+critical+far+outer)+ghost;
+  let halo = radialConvolution(p,wing*vec4f(.5,1,2,4),vec4f(1));
+  e = e*0.98+0.005*halo+ghost;
   var returnRed = 0.0;
   if (cfg[8].x>0.0) {
     let back = supportReturn(p,r);
