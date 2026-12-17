@@ -44,7 +44,7 @@ it('packs Kodak density readings, physical pitch, meter region and support separ
     expect(effectiveSeconds(stock,1/48)).toBeCloseTo(1/48,8);
     expect(effectiveSeconds(stock,20)).toBeCloseTo(i<2?10:20);
     expect(trackedSeconds(id)).toBeGreaterThan(300);
-    if(i<3) expect(cfg[32]!).toBeLessThan(filmDevice('cinestill').stock.params.halo[0]!/1000);
+    if(i<3) expect(stock.params.backingOD).toBe(1.2);
   }
   const silver=filmDevice('imax_doublex_50').stock;
   expect(sample(silver.hd,-1)-sample(silver.hd,-2)).toBeCloseTo(.66,1);

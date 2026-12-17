@@ -11,7 +11,7 @@ const frame = (id: FilmId, extra: Partial<FilmFrame> = {}): FilmFrame => ({id, c
   fNumber:Math.max(8, filmDevice(id).lens.fRange![0]!), automatic:false, tracking:false, crop:1, frame:3, ...extra});
 
 it('keeps sealed roll-film bodies bit-identical to the audited parameters', () => {
-  // SHA-1 of filmParameters on film-audit2 (includes the handling slots).
+  // SHA-1 of filmParameters after replacing fitted lobes with transport tables.
   const d = filmParameters({...frame('portra'),program:'Av',automatic:true} as FilmFrame,640,480);
   expect(createHash('sha1').update(Buffer.from(d.buffer)).digest('hex').slice(0,12)).toBe(BASE_PORTRA);
   for (const id of ['portra','trix','cinestill','ektar','velvia_50'] as FilmId[]) {
@@ -20,7 +20,7 @@ it('keeps sealed roll-film bodies bit-identical to the audited parameters', () =
     expect(instantParameters(frame(id))[7], id).toBe(0);
   }
 });
-const BASE_PORTRA = 'f97acecbcc85';
+const BASE_PORTRA = '75d46723c9cb';
 
 it('leaves roll-film parameters untouched by the instant and leak controls', () => {
   // Invariant behind the pinned hash above (re-pin it if portra's data changes).

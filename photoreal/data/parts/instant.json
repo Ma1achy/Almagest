@@ -12867,11 +12867,7 @@
      11,
      11
     ],
-    "halo": [
-     0,
-     0,
-     0
-    ],
+    "backingOD": 8,
     "mtf50": [
      70,
      70,
@@ -13157,7 +13153,7 @@
     "mm": 0.127,
     "index": 1.48,
     "material": "acetate",
-    "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+    "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated. Opaque backing (OD 8) approximates the original zero support return."
    },
    "print": {
     "sizeMm": [
@@ -13200,11 +13196,7 @@
      11,
      11
     ],
-    "halo": [
-     0,
-     0,
-     0
-    ],
+    "backingOD": 8,
     "mtf50": [
      70,
      70,
@@ -13474,7 +13466,7 @@
     "mm": 0.127,
     "index": 1.48,
     "material": "acetate",
-    "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+    "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated. Opaque backing (OD 8) approximates the original zero support return."
    },
    "print": {
     "sizeMm": [
@@ -13526,11 +13518,7 @@
      14,
      14
     ],
-    "halo": [
-     0,
-     0,
-     0
-    ],
+    "backingOD": 8,
     "mtf50": [
      30,
      30,
@@ -13952,7 +13940,7 @@
     "mm": 0.127,
     "index": 1.48,
     "material": "acetate",
-    "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated."
+    "source": "Estimated gauge from CRITIQUE §1.7, WEIRD or nominal 5 mil 135. Index estimated. Opaque backing (OD 8) approximates the original zero support return."
    }
   },
   "polaroid_sx70_1972": {

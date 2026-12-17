@@ -1,5 +1,7 @@
+import {HalationPass} from './halation-pass';
+import {controlOptics} from './halation';
 import type { Lease } from '../gpu/context';
-import { grainTexture } from './device';
+import { filmDevice, grainTexture } from './device';
 import source from '../../shaders/photometric/film.wgsl?raw';
 import leakSource from '../../shaders/photometric/leak.wgsl?raw';
 import instantSource from '../../shaders/photometric/instant.wgsl?raw';
@@ -11,9 +13,9 @@ import { instantParameters, instantRows } from './instant';
 const bindings = {
   compare_scene: [0,1,2,9], meter_tiles: [0,1,2,9], meter: [0,1,3,9,10],
   prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
-  veil_x: [0,1,2,3], veil_y: [0,1,2,3,9],
-  scatter_x: [0,1,2,3,9], scatter_y: [0,1,2,3,9],
-  lens_x: [0,1,2,3,9], lens_y: [0,1,2,3,9], grain_field: [0,5,8], negative: [0,1,2,3,4,5,8,9],
+  veil_x: [0,1,2,3], veil_y: [0,1,2,3],
+  scanner_light: [0,1,2],
+  lens_x: [0,1,2,3], lens_y: [0,1,2,3], grain_field: [0,5,8], negative: [0,1,2,3,4,5,6,7,8],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
   scan: [0,1,3],
   // In-place stages in their own modules: leak.wgsl and instant.wgsl.
@@ -79,6 +81,8 @@ export class FilmPass {
   private groups = new Map<string, GPUBindGroup>();
   private unprocessed?: GPUBuffer;
   private sceneInput: GPUBuffer;
+  private transport: HalationPass;
+  private extra: GPUBuffer[] = [];
   private state: GPUBuffer;
   private dispatch: GPUBuffer;
   private instant: GPUBuffer;
@@ -92,16 +96,17 @@ export class FilmPass {
     const allocate = (size = this.stride*height*16) => device.createBuffer({
       size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     });
-    this.parameters = allocate(16384);
+    this.transport = new HalationPass(device);
+    this.parameters = device.createBuffer({size:16384,usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
     const texture = grainTexture();
     this.grain = allocate(texture.byteLength);
     device.queue.writeBuffer(this.grain,0,texture);
-    this.meter = allocate(16);
+    this.meter = device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC});
     this.density = allocate();
     this.workspace = borrowed?.() ?? {input:allocate(),result:allocate()};
     this.sceneInput = allocate();
     this.state = allocate(64);
-    this.dispatch = device.createBuffer({size:80,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
+    this.dispatch = device.createBuffer({size:21*16,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
     this.fieldNoise = allocate();
     this.instant = allocate(4*4*instantRows);
     this.ambient = allocate(16);
@@ -118,6 +123,7 @@ export class FilmPass {
   static async warmup(device: GPUDevice, format: GPUTextureFormat) {
     const cache = filmPipelines(device);
     await Promise.all([
+      HalationPass.warmup(device),
       ...Array.from(cache.descriptors, async ([name,desc])=>{
         if (cache.compute.has(name)) return;
         const pipe = await device.createComputePipelineAsync(desc);
@@ -159,6 +165,8 @@ export class FilmPass {
   }
 
   destroy() {
+    this.transport.destroy();
+    for (const image of this.extra) image.destroy();
     this.unprocessed?.destroy();
     if (!this.borrowed) {
       this.scratch.destroy();
@@ -182,16 +190,17 @@ export class FilmPass {
     // Neither borrowed plane carries persistent state between submissions.
     const workspace = this.borrowed?.();
     if (workspace && workspace !== this.workspace) {
+      this.transport.destroy();
       this.workspace = workspace;
       this.groups.clear();
     }
     const last = this.lastFrame;
-    // FilmFrame contains only scalar values. Snapshot it since callers can
+    // Bypass reuse for custom spectra and transport controls. Callers can
     // mutate the same object, including dropping optional overrides.
     const resume = timeOnly && this.unprocessed && last && last.developmentMin !== frame.developmentMin &&
       Object.keys({...last,...frame}).every(k => k === 'developmentMin' ||
         Object.is(last[k as keyof FilmFrame], frame[k as keyof FilmFrame])) && this.params[40];
-    const same = last && !this.params[40] && !this.print[23*4] && Object.keys(last).length===Object.keys(frame).length &&
+    const same = last && !frame.spectra && !frame.halation && !this.params[40] && !this.print[23*4] && Object.keys(last).length===Object.keys(frame).length &&
       (Object.keys(frame) as (keyof FilmFrame)[]).every(k=>Object.is(last[k],frame[k]));
     if (!same) {
       const params = filmParameters(frame,this.width,this.height);
@@ -200,6 +209,21 @@ export class FilmPass {
       this.lastFrame = {...frame};
     }
     const {params,print} = this;
+    const a = this.density, b = this.scratch;
+    const {stock,reflection,print:paper} = filmDevice(frame.id);
+    const scannerFlare = controlOptics(stock) && !paper;
+    const layered = stock.id==='cinestill';
+    // In the volume viewer, scene alpha stores optical depth. Only a
+    // source with an explicit spectral line supplies a fourth amplitude.
+    params[1006*4+2] = Number(!!frame.lineNm);
+    if (scannerFlare) params[1006*4+1]=.003;
+    if (layered && !this.extra.length) {
+      for (let i=0;i<2;i++) this.extra.push(this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE}));
+      this.groups.clear();
+    }
+    if (layered) params[1006*4]=1;
+    if (!reflection) this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
+      frame.spectra,frame.lineNm,frame.halation);
     const now=performance.now();
     params[470*4+1]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
       -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
@@ -213,19 +237,19 @@ export class FilmPass {
       const i = 470*4+1;
       this.device.queue.writeBuffer(this.parameters,i*4,params.subarray(i,i+1));
     }
-    const a = this.density, b = this.scratch;
-    // Global leak metering and diffusion-transfer prints couple distant
-    // rows. Only reuse portions of a fixed, sealed transmission exposure.
-    const partial = same && !print[0] && !params[40] && !print[7];
-    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same ? 0 : 1,partial ? this.height : 0,partial ? 0 : this.height));
+    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same ? 0 : 1));
     enc.copyTextureToBuffer({texture:scene},{buffer:same ? this.rows : this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
-      const key = name==='scan' && input===b ? 'scan-print' :
-        (input===this.sceneInput || output===this.sceneInput) ? name+'-scene' : name;
+      const key = name+':'+[input,output].map(buf=>buf===a ? 'a' : buf===b ? 'b' :
+        buf===this.sceneInput ? 's' : buf===this.rows ? 'r' : this.extra.indexOf(buf!)).join(',');
       const cached = this.groups.get(key);
       if (cached) return cached;
       const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch];
+      if (name==='negative') {
+        resources[6] = this.extra[0] ?? input;
+        resources[7] = this.extra[1] ?? input;
+      }
       const created = this.device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:bindings[name].map(binding => ({binding,resource:{buffer:resources[binding]!}}))});
       this.groups.set(key,created);
@@ -242,7 +266,7 @@ export class FilmPass {
       else if (name==='meter') pass.dispatchWorkgroups(1);
       else if (name==='meter_tiles') pass.dispatchWorkgroups(Math.min(256,this.width*this.height));
       else if (name==='grain_field' || name==='compare_scene' ||
-               (name==='print' && this.borrowed)) {
+               ((name==='print' || name==='scanner_light') && this.borrowed)) {
         pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       } else {
         // Four-word records written by meter, zero width on cache hits.
@@ -260,19 +284,17 @@ export class FilmPass {
       run('meter_tiles',this.sceneInput,this.rows);
       run('meter',this.rows);
       if (!frame.tracking) run('prefix_flux',this.sceneInput,this.rows);
-      run('project',this.sceneInput,b);
-      run('veil_x',b,this.rows);
-      // Preserve the previous density outside the optical footprint. The
-      // scene is dead after project and can be restored by a texture copy.
-      const temp = partial ? this.sceneInput : a;
-      run('lens_x',b,temp);
-      run('lens_y',temp,b);
-      run('veil_y',this.rows,b);
-      // Keep b sharp for direct exposure. Only the reflected paths
-      // sample the irradiated source, via its horizontal integrals.
-      run('scatter_x',b,this.rows);
-      run('scatter_y',this.rows,temp);
-      run('prefix_rows',temp,this.rows);
+      run('project',this.sceneInput,reflection ? b : a);
+      if (!reflection) this.transport.encode(pass,this.meter,this.dispatch);
+      const lens = (image: GPUBuffer) => {
+        run('veil_x',image,this.rows);
+        run('lens_x',image,a);
+        run('lens_y',a,image);
+        run('veil_y',this.rows,image);
+      };
+      lens(b);
+      if (layered) for (const image of this.extra) lens(image);
+      run('prefix_rows',b,this.rows);
       // Stray light joins the exposure before development. Sealed bodies
       // skip both dispatches, leaving the exposure untouched.
       if (print[0]) {
@@ -304,13 +326,13 @@ export class FilmPass {
       run('white_y',b,a);
       if (print[2]) run('print',a,b);
     } else if (print[23*4]) run('sheet',a,b);
+    if (scannerFlare) run('scanner_light',a,b);
     pass.end();
-    if (partial) enc.copyTextureToBuffer({texture:scene},{buffer:this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
     const draw = enc.beginRenderPass({colorAttachments:[{
       view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
     }]});
     draw.setPipeline(this.display);
-    draw.setBindGroup(0,group('scan',this.display,(params[40] && print[2]) || print[23*4] ? b : a));
+    draw.setBindGroup(0,group('scan',this.display,scannerFlare || (params[40] && print[2]) || print[23*4] ? b : a));
     draw.draw(3);
     draw.end();
   }

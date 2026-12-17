@@ -57,7 +57,9 @@ export interface PrintGeometry {sizeMm: number[]; offsetMm: number[]; frames: Re
 /** Rows of punched code holes along one edge of a sheet. */
 export interface EdgeCode {edge: Notch['edge']; pitchMm: number; diaMm: number; insetMm: number; rowGapMm: number; rows: number; fill: number}
 export interface PickerInfo {label?: string; maker?: string; era?: (number|null)[]; format?: string; type?: string; frame?: string; cameras?: string[]; frames?: string[]}
-export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'params'|'hd'|'logSensitivity'|'source'> & PickerInfo & {hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
+export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'|'out'|'hd'|'logSensitivity'|'source'> & PickerInfo & {
+  params: Omit<typeof media[number]['params'],'halo'|'backingOD'> & {halo?:number[]; backingOD?:number};
+  hdIlluminant?:string; base?: {mm:number;index:number;backing?:string};
   // Scanner film term and chroma response; Cineon black for ECN-2.
   scan?: {opponent?: number; balance?: boolean; cineon?: boolean; black?: number; source?: string};
   // Dye-image monochrome (XP2): grain follows dye clouds, not silver.
@@ -74,12 +76,7 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   fourthLayer?: {k: number; logSensitivity: number[][]; source?: string};
   // Raw-stock ageing overrides (data/parts/ageing.json holds class values).
   ageing?: {kJPerMol?: number; source?: string};
-  // Support-return lobes and pressure-plate share (see defaultLobes).
-  // emulsion: fraction of each layer's exposure carried diffusely to the
-  // base and re-absorbed by that layer on return (unbacked); backingOD:
-  // anti-halation density crossed twice. With both, the return is
-  // derived from the base index instead of params.halo.
-  halation?: {lobes?: number[][]; plate?: number; emulsion?: number[]; backingOD?: number[]; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][];
+  halation?: {order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][];
   instant?: InstantChemistry; print?: PrintGeometry};
 export interface Leak {family: string; strength: number; probability: number; idleS: number; kelvin: number; doseLuxS?: number; width?: number}
 export type Hardware = typeof hardware[number] & {label?: string; maker?: string; lens?: string};
@@ -264,16 +261,10 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
   return {weights: weights.map(w => w/norm), restUm: moment/sum, transmission:sky/norm};
 }
 
-// Diffuse light in a base of index n: all of it beyond the critical angle
-// (1 - 1/n² of a Lambertian flux) is totally internally reflected at the
-// back surface; the escaping 1/n² is Fresnel-reflected at normal
-// incidence (R ≈ 4 %). Rem-jet or AH dye is crossed twice.
-export function haloReturn(stock: Medium) {
-  const h = stock.halation;
-  if (!h?.emulsion || !stock.base) return stock.params.halo;
-  const n = stock.base.index, fresnel = ((n-1)/(n+1))**2;
-  const trapped = 1-(1-fresnel)/(n*n);
-  return h.emulsion.map((e,c)=>e*trapped*10**(-2*(h.backingOD?.[c] ?? 0)));
+// Project a round trip through the support at the critical angle.
+// Return the radius in µm, the same unit as the sampling pitch.
+export function criticalRadiusUm(base: Medium['base']) {
+  return base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0;
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {

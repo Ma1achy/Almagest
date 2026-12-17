@@ -208,12 +208,29 @@ try {
       // density confounds grain, direct PSF, toe and the reflected light.
       // Still test the developed colour at that same physical radius.
       const profile=radial.map(([r,g,b,light,n],i)=>[i*pitch,r/n,g/n,b/n,light/n]);
-      const peak=profile.reduce((best,row)=>row[4]>best[4]?row:best);
+      // The Fresnel return inside the lens cone can be brighter than the
+      // off-axis ring. Critical radius locates the steep rising edge, while
+      // the finite emulsion and pixel aperture shift the maximum outwards.
+      const {base}=filmDevice('cinestill').stock;
+      const cone=2000*base.mm/(2*1.8*base.index);
+      const outside=profile.filter(row=>row[0]>cone);
+      const peak=outside.reduce((best,row)=>row[4]>best[4]?row:best);
+      const knee=outside.find(row=>row[4]>=.5*peak[4]);
+      metrics[background?'ringPeakOverSky':'ringPeak']=peak;
       if(!background) {
         metrics.returnProfile=profile;
         metrics.returnFraction=sum/(speed*1e5);
+        // Integrate the projected red response over this finite square.
+        // A grazing ray can leave the 3.072 mm crop before returning.
+        const {projectKernels}=await import('/src/photometric/film/halation.ts');
+        const {out}=projectKernels(filmDevice('cinestill').stock);
+        const extent=w*pitch/2;
+        metrics.expectedReturn=out[0][3].reduce((s,m,i)=>{
+          const fraction=2*i<=extent ? 1 : Math.max(0,1-4*Math.acos(extent/(2*i))/Math.PI);
+          return s+m*fraction;
+        },0);
       }
-      return peak;
+      return knee;
     }
     metrics.ring=await haloProfile(0);
     metrics.ringOverSky=await haloProfile(.1*speed);
@@ -487,7 +504,7 @@ try {
     assert.ok(Math.abs(darkRadius/(254/Math.sqrt(1.48**2-1))-1)<.1 && red>green && red>blue);
     const [radius,r,g,b] = results.ringOverSky;
     assert.ok(Math.abs(radius/(254/Math.sqrt(1.48**2-1))-1)<.1 && r>g && g>b);
-    assert.ok(Math.abs(results.returnFraction-.03/1.03)<.0001);
+    assert.ok(Math.abs(results.returnFraction-results.expectedReturn)<.0001 && results.expectedReturn>.15);
     assert.ok(results.reciprocity.every(d=>Math.abs(d)<.015));
     assert.ok(Object.values(results.wedge).every(d=>d<.03));
     assert.ok(Math.abs(results.grain.trix[1]/17-1)<.07);

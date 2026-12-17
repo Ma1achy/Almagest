@@ -1,8 +1,9 @@
+import type {HalationOptions,Spectrum} from './halation';
 import {cineSeconds} from '../../../data/devices/imax';
 import {analyticalHD, configureReader, scanGrey} from './reader';
 import ageing from '../../../data/parts/ageing.json';
 import handling from '../../../data/parts/defects.json';
-import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, haloReturn, viewExtentMm, type FilmId, type Medium, type Presentation } from './device';
+import { layerFailure, effectiveSeconds, layerBasis, filmDevice, sample, viewExtentMm, type FilmId, type Medium, type Presentation } from './device';
 
 // One exposure, layer-equivalent linear radiances on a centred crop of the
 // film gate. Kept independent of detector pixel units and display transforms.
@@ -10,6 +11,10 @@ export interface FilmFrame {
   id: FilmId;
   focalMm?: number;
   unlockOptics?: boolean;
+  // When supplied, scene RGB contains amplitudes of these spectra.
+  spectra?: Spectrum[];
+  halation?: HalationOptions;
+  lineNm?: number;
   p3?: boolean;
   perPixelFlux?: boolean;
   cdPerUnit: number;
@@ -175,11 +180,10 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
 //   989-999  free
 //   1000-1002 interimage rows; 1003 signed mid gamma              (film-stocks)
 //   1004     scanner film term; 1005 scanner black point          (film-stocks)
-//   1006-1007 free
-//   1008-1013 halation lobes and plate share                      (film-halation)
-//   1014-1019 reserved for halation return rows                         (film-halation)
+//   1006     speed layers, scanner flare, line amplitude flag
+//   1007-1019 free
 //   1020     instant dye/white/veil blur                          (film-instant)
-//   1021-1023 free
+//   1021-1023 flat-field transport response
 // Raw-stock ageing (data/parts/ageing.json): radiation and thermal fog as
 // an equivalent uniform flash on each layer's own curve, toe speed loss
 // and contrast loss about the fogged base. Identity when fresh.
@@ -236,11 +240,6 @@ function coating(n: number) {
   const mean = reflectance.reduce((sum,r)=>sum+r,0)/3;
   return reflectance.map(r=>r/mean);
 }
-
-// Shape of the support return (lamp-profile fit, commit ee39635b):
-// critical ring, scattered skirt, second bounce, sub-critical and fill.
-export const defaultLobes = [[.528,1.18,1/1.18,.78],[.352,1.65,1.18/1.65,.4],[.08,2.7,2/2.7,.25],
-  [.03,1,.75,1],[.01,1,0,1]];
 
 const rear = coating(1.658);
 const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
@@ -377,13 +376,6 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(6,...lens.focusShiftUm!,lens.lateralUm!);
   put(7,...p.mtf50,lens.aberrationUm!);
   const base = stock.base;
-  put(8,...haloReturn(stock),base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0);
-  // Support-return lobes: [weight, outer radius / critical radius,
-  // inner/outer, directional memory]. Fitted to lamp profiles; a stock
-  // may override them with measured halation data.
-  const lobes = stock.halation?.lobes ?? defaultLobes;
-  lobes.forEach((lobe,i)=>put(1008+i,...lobe));
-  put(1013,stock.halation?.plate ?? .04);
   // Support travel (µm), index, bare pressure plate and FD field model.
   put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(base?.backing==='none'),+(!cine && lens.focalMm===50));
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
