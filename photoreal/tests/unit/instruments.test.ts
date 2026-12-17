@@ -70,3 +70,12 @@ it('integrates a wide energy response and narrow photon band against the actual 
     expect(lut[BAND_LUT_HEADER_VEC4S*4+c]! / observedFluxScale(obs.distanceMpc,0)).toBeCloseTo(expected,5);
   });
 });
+
+it('integrates each registered PSF over its own ordered SVO response', () => {
+  for (const b of bands) {
+    const q = b.psfWavelengthsUm!;
+    expect(q, b.id).toHaveLength(17);
+    expect(q.every((v,i) => v > 0 && (!i || v >= q[i-1]!)), b.id).toBe(true);
+    expect(q.at(-1)!, b.id).toBeGreaterThan(q[0]!);
+  }
+});

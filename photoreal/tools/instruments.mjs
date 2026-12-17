@@ -46,18 +46,17 @@ export function integrate(f) {
     if (official.unit === 'Vega mag for 1 e-/s') zeroPoint = official.value + f.research.vega_to_ab_offset.value;
     if (official.value?.ab) zeroPoint = official.value.ab;
   }
-  // WFI and Webb include both narrow lines and octave-wide bands. Sample SVO
-  // in equal AB photon-mass bins instead of stretching a generic broadband.
-  let psfWavelengthsUm;
-  if (['roman_wfi', 'jwst_nircam', 'jwst_miri_imager'].includes(f.instrument_id)) {
-    psfWavelengthsUm = [];
-    let cumulative = 0;
-    for (const [i, [a, t]] of samples.entries()) {
-      const width = ((samples[i+1]?.[0] ?? a) - (samples[i-1]?.[0] ?? a)) / 2;
-      cumulative += t * width / a;
-      while (psfWavelengthsUm.length < 17 && cumulative >= photon * (psfWavelengthsUm.length + .5) / 17)
-        psfWavelengthsUm.push(a / 10000);
-    }
+  // Match the AB photon mass used by the SED integration, including
+  // the extra inverse wavelength for SVO energy responses.
+  const psfWavelengthsUm = [];
+  let cumulative = 0;
+  for (const [i, [a, t]] of samples.entries()) {
+    const width = ((samples[i+1]?.[0] ?? a) - (samples[i-1]?.[0] ?? a)) / 2;
+    const counts = t * width / a;
+    cumulative += f.svo_detector_type === 'energy_counter' ? counts / (a / 10000) : counts;
+    while (psfWavelengthsUm.length < 17 && cumulative >= total * (psfWavelengthsUm.length + .5) / 17)
+      psfWavelengthsUm.push(a / 10000);
   }
+  if (psfWavelengthsUm.length !== 17) throw Error('Invalid response ' + f.id);
   return { pivot, weights, derived, zeroPoint, psfWavelengthsUm };
 }
