@@ -2348,39 +2348,39 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "centralObstructionRatio": 0.31,
     "spiderVanes": [
       {
-        "angleDeg": 19.3,
-        "widthFrac": 0.032,
-        "offsetFrac": -0.203,
+        "angleDeg": 18.48514,
+        "widthFrac": 0.0305461,
+        "offsetFrac": -0.1973707,
         "halfChord": true
       },
       {
-        "angleDeg": 43.7,
-        "widthFrac": 0.032,
-        "offsetFrac": 0.166,
+        "angleDeg": 42.39032,
+        "widthFrac": 0.0352752,
+        "offsetFrac": 0.1581275,
         "halfChord": true
       },
       {
-        "angleDeg": 136.2,
-        "widthFrac": 0.032,
-        "offsetFrac": -0.16,
+        "angleDeg": 137.50106,
+        "widthFrac": 0.0352115,
+        "offsetFrac": -0.1553868,
         "halfChord": true
       },
       {
-        "angleDeg": 160.7,
-        "widthFrac": 0.032,
-        "offsetFrac": 0.205,
+        "angleDeg": 161.52405,
+        "widthFrac": 0.0304852,
+        "offsetFrac": 0.1978262,
         "halfChord": true
       },
       {
-        "angleDeg": 257.5,
-        "widthFrac": 0.032,
-        "offsetFrac": -0.182,
+        "angleDeg": 257.37847,
+        "widthFrac": 0.0308418,
+        "offsetFrac": -0.176773,
         "halfChord": true
       },
       {
-        "angleDeg": 282.8,
-        "widthFrac": 0.032,
-        "offsetFrac": 0.172,
+        "angleDeg": 282.64139,
+        "widthFrac": 0.0308888,
+        "offsetFrac": 0.17475,
         "halfChord": true
       }
     ],
@@ -2407,6 +2407,7 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "exposureTimeSec": 146,
     "stackCount": 6,
     "skyMagArcsec2": 23,
+    "outerPupilRatio": 0.969,
     "stpsf": "WFI",
     "presetId": "roman_wfi",
     "label": "Roman WFI",
