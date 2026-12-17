@@ -135,7 +135,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   // Independent Poisson processes for source, sky and dark add in charge.
   let mean = max(flux,vec3<f32>(0))*conversion + background +
     column_spill(cell, pitch, area, conversion, background, well);
-  let gain = u_cam_opt.sampling.z;
+  let gain = u_cam_opt.band_gain.xyz;
   let count = exposure_count();
   // Independent Poisson exposures add exactly for the ideal counter
   // (no well, read noise or ADC). Keep per-exposure cosmic rays separate.
@@ -160,7 +160,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let h=pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
       let g=normal_pair(h);
       let charge=photon_count(mean[b]*samples,u32_to_u01(h.z),g.x);
-      recorded[b]=round((charge+electronic*g.y)/gain)*gain/samples;
+      recorded[b]=round((charge+electronic[b]*g.y)/gain[b])*gain[b]/samples;
     }
     return (recorded-background)/conversion;
   }
@@ -193,8 +193,8 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b];
       var sample = charge;
       if (well > 0.0) {
-        let voltage = min(charge, well*area) + electronic*g.y;
-        sample = round(voltage/gain)*gain;
+        let voltage = min(charge, well*area) + electronic[b]*g.y;
+        sample = round(voltage/gain[b])*gain[b];
       }
       lowest[b] = min(lowest[b],sample);
       if (masked || (count >= 3u && u_sky.artefact_cfg.x == 3.0 && sample > limit[b])) { continue; }

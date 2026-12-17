@@ -45,7 +45,7 @@ fn sky_rms(black: f32) -> vec3f {
   let dose = exposure_dose();
   let reads = f32(exposure_count());
   let conv = max(vec3f(1e-30),dose*u_cam_opt.conversion.xyz*u_cam_opt.sampling.y);
-  let adc = select(0.,u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.,u_cam_opt.conversion.w>0.);
+  let adc = select(vec3f(0),u_cam_opt.band_gain.xyz*u_cam_opt.band_gain.xyz/12.,u_cam_opt.conversion.w>0.);
   let variance = exposure_background(dose) + black*conv +
     u_cam_opt.background.w*u_cam_opt.background.w + adc;
   let pitch = u_cam_opt.sampling.x;
@@ -125,7 +125,7 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       let readRms=u_cam_opt.background.w;
       let bin=min(1.,u_cam_opt.sampling.x);
       let variance=(charge+exposure_background(dose)+readRms*readRms+
-        u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.)*bin*bin/frames;
+        u_cam_opt.band_gain.xyz*u_cam_opt.band_gain.xyz/12.)*bin*bin/frames;
       let total=dot(charge,vec3f(1));
       let sn2=total*total/max(1e-18,dot(variance,vec3f(1)));
       let residual=i_total-expected;
@@ -217,8 +217,8 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
   // Keep the signed residual until after measuring colour significance.
   if (u_cam_opt.exposure.z>0.5) {
     let pitch = u_cam_opt.sampling.x;
-    let variance = u_cam_opt.background.xyz + vec3f(
-      u_cam_opt.background.w*u_cam_opt.background.w + u_cam_opt.sampling.z*u_cam_opt.sampling.z/12.);
+    let variance = u_cam_opt.background.xyz +
+      u_cam_opt.background.w*u_cam_opt.background.w + u_cam_opt.band_gain.xyz*u_cam_opt.band_gain.xyz/12.;
     let sigma = sqrt(variance/u_cam_opt.sampling.w) /
       (u_cam_opt.conversion.xyz*pitch*max(1.,pitch));
     // A sky-saturated channel has no usable residual (e.g. MIRI F2100W).

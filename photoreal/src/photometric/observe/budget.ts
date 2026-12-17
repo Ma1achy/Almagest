@@ -66,6 +66,8 @@ export function photonBudget(out:Float32Array,cam:PhysicalCameraConfig,obs:ObsSt
     const sky = skyComponents(cam.presetId, bands[b]!, latitude, site, local);
     const band = obs.surveyPreset === 'custom_lambda' ? undefined :
       REGISTERED_BANDS.find(f => f.id === obs.bandIds[b] && f.instrument === cam.instrument);
+    // A detector with filter-specific amplifiers (SDSS) has no single ADC step.
+    out[44+b] = band?.gainEPerAdu ?? cam.gainEPerAdu;
     const measured = site === 'in_situ' ? undefined : band?.skyMagArcsec2;
     // A measured band background already includes the observatory sky.
     // Only the camera's missing near-clip column is additional.

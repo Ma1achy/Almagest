@@ -202,3 +202,14 @@ it('meters the planned ACS press visit even when sky alone would favour longer s
   expect(ae[26]!*ae[27]!).toBe(9600);
   expect(ae[27]).toBeLessThanOrEqual(ae[23]!);
 });
+
+it('uses the SDSS amplifier of the selected filter even when channels move',()=>{
+  const obs=makeDefaultObs();
+  obs.surveyPreset='custom_bands';
+  obs.bandIds=['sdss.g','sdss.z','sdss.u'];
+  const co=new Float32Array(48);
+  photonBudget(co,PHYSICAL_CAMERA_PRESETS.sdss_2p5m,obs,defaultCamera(),[.48,.9,.35]);
+  expect([...co.slice(44,47)]).toEqual([5,6,2]);
+  photonBudget(co,PHYSICAL_CAMERA_PRESETS.hst_acs,obs,defaultCamera(),[.48,.9,.35]);
+  expect([...co.slice(44,47)]).toEqual([2,2,2]);
+});

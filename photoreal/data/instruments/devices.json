@@ -799,9 +799,9 @@
       "group": "Ground optical",
       "base": "decals_decam",
       "settings": {
-        "gainEPerAdu": 1.646,
-        "readNoiseElectrons": 7.1,
-        "fullWellElectrons": 125867,
+        "gainEPerAdu": 1.68,
+        "readNoiseElectrons": 6.21,
+        "fullWellElectrons": 129000,
         "rotatingSpider": true,
         "outerPupilRatio": 0.9952380952380951,
         "centralObstructionRatio": 0.609047619047619,

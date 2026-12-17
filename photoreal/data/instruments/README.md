@@ -80,3 +80,8 @@ and add the diffuse 0.005 exponential outside that break. The centred case
 omits position-dependent subpixel offsets. The telescope stage renormalises
 the finite stamp after IPC. This does not change the pre-detector STPSF
 comparison. Off-native grids omit detector coupling.
+
+### Amplifier reference
+
+* [LSSTCam key numbers](https://lsstcam.lsst.io/) from Camera Team Table 6 give ITL 1.68 e⁻/ADU, 6.21 e⁻ RMS and 0.021 e⁻/pixel/s. The 129 ke⁻ photon-transfer turnoff replaces a saturation value of ambiguous units. **UNVERIFIED** as a hard clip pending a full-well curve. The second vendor and sensor-to-sensor variation need a focal-plane address.
+* [Gunn et al. 1998](https://arxiv.org/abs/astro-ph/9809085) nominate 2, 5, 6, 6, 6 e⁻/ADU in ugriz order. The band gain follows filter identity in the noise and quantisation stages. Exact camcol variation needs a frame header. The scalar camera gain remains the u fallback for unmatched bands.

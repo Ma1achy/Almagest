@@ -15976,12 +15976,12 @@
      "note": "not read; Miyazaki+18 page partially fetched (remaining part blocked by rate limit)"
     },
     "pupil_geometry": {
-     "value": "prime-focus unit held by spider vanes (commonly 4); not verified",
+     "value": "Four offset 224 mm arms at mirrored 51.75 degrees",
      "unit": "",
-     "source_url": null,
-     "locator": "",
+     "source_url": "https://subarutelescope.org/staff/guyon/05projects.web/SCExAO.web/PIAAlenses.pdf",
+     "locator": "Fig. 2 and Table 1",
      "status": "unverified",
-     "note": "Miyazaki+18 spider section not read (fetch limit)"
+     "note": "UNVERIFIED transfer from SCExAO. Need a prime-focus image including the cage."
     },
     "focal_length_m": {
      "value": 18.32,
@@ -17395,20 +17395,20 @@
      "note": "5.0/8.4 for the M1 annulus; true pupil obstruction set by camera/M2 baffles - not verified"
     },
     "pupil_geometry": {
-     "value": null,
+     "value": "Radii 4.18 and 2.558 m. Paired 50 mm chords at 45 and 135 degrees, offsets +/-400 mm.",
      "unit": "",
-     "source_url": "https://arxiv.org/pdf/0805.2366",
-     "locator": "Sect. 2.7.3",
-     "status": "unverified",
-     "note": "spider vane count/width not found; PhoSim simulates 'the telescope spider' (Ivezic Sect. 2.7.3)"
+     "source_url": "https://github.com/LSSTDESC/imSim/blob/main/imsim/diffraction.py",
+     "locator": "RUBIN_SPIDER_GEOMETRY and dist_thick_line",
+     "status": "verified",
+     "note": "Thickness parameter is a half-width. Geometry describes the imSim pupil."
     },
     "diffraction_spike_pattern": {
-     "value": null,
+     "value": "Rotating cross",
      "unit": "",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not verified; alt-az mount with rotator so spikes fixed relative to camera, sky-rotating between visits (inference)"
+     "source_url": "https://rubinobservatory.org/explore/rubin-basics/diffraction-spikes",
+     "locator": "Camera rotation between exposures",
+     "status": "verified",
+     "note": "Per-visit angle. Stack smear UNVERIFIED."
     },
     "f_ratio": {
      "value": 1.234,
@@ -17504,12 +17504,12 @@
      "note": "obs_lsst 'saturation' values; unit (ADU vs e-) not stated in file - likely ADU; spec ~100k e- not verified"
     },
     "dark_current_e_per_s": {
-     "value": null,
+     "value": 0.021,
      "unit": "e-/pix/s",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not found"
+     "source_url": "https://lsstcam.lsst.io/",
+     "locator": "Key numbers, Camera Team Table 6",
+     "status": "verified",
+     "note": "ITL. e2v sensors give 0.023."
     },
     "exposure_time_s": {
      "value": 30,
@@ -23088,28 +23088,28 @@
      "status": "verified"
     },
     "central_obstruction_ratio": {
-     "value": 0.31,
+     "value": 0.3085,
      "unit": "R",
-     "source_url": "https://ntrs.nasa.gov/citations/20250007064",
-     "locator": "slide 10",
-     "status": "estimate",
-     "note": "Median dark radius in the WFI boresight pupil, approximate circular fit."
+     "source_url": "https://stpsf.readthedocs.io/en/stable/roman.html",
+     "locator": "STPSF data 2.3.0 post-SCIPA, tools/instrument-audit/stpsf",
+     "status": "derived",
+     "note": "Derived model. F146 median stop for analytic area, eight-filter quadratic mean RMS. Fourier path uses signed per-filter OPD."
     },
     "pupil_geometry": {
-     "value": "Six single-sided arms, width ~0.032 D. (angle deg, offset/R) = (19.3,-.203), (43.7,.166), (136.2,-.160), (160.7,.205), (257.5,-.182), (282.8,.172).",
+     "value": "STPSF 2.3.0 per-filter majority masks. F146 auxiliary geometry in devices.json.",
      "unit": "",
-     "source_url": "https://ntrs.nasa.gov/citations/20250007064",
-     "locator": "slide 10, Pupil Imaging",
-     "status": "estimate",
-     "note": "Digitized at 4400 px page width, origin (2999,1158), R=528 px, +y up. Fit dark-run midpoints at distances 210–459 px along each arm, thresholds 32 and 60/255. Width ~0.030–0.034 D. Test pupil only. Per-filter, SCA and field masks require https://stpsf.readthedocs.io/en/stable/roman.html"
+     "source_url": "https://stpsf.readthedocs.io/en/stable/roman.html",
+     "locator": "STPSF data 2.3.0 post-SCIPA, tools/instrument-audit/stpsf",
+     "status": "derived",
+     "note": "Derived model. F146 median stop for analytic area, eight-filter quadratic mean RMS. Fourier path uses signed per-filter OPD."
     },
     "wavefront_error_nm_rms": {
-     "value": 40.33,
+     "value": 61.51,
      "unit": "nm",
-     "source_url": "https://ntrs.nasa.gov/citations/20250007064",
-     "locator": "slide 13",
-     "status": "estimate",
-     "note": "Mean as-built minus design residual over 450 fields (36.03–47.26). Proxy for scalar OTA error, excludes instrument and design terms."
+     "source_url": "https://stpsf.readthedocs.io/en/stable/roman.html",
+     "locator": "STPSF data 2.3.0 post-SCIPA, tools/instrument-audit/stpsf",
+     "status": "derived",
+     "note": "Derived model. F146 median stop for analytic area, eight-filter quadratic mean RMS. Fourier path uses signed per-filter OPD."
     },
     "diffraction_spike_pattern": {
      "value": 12,

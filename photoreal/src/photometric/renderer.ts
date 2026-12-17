@@ -520,7 +520,7 @@ export class RenderResources {
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalFrame: FrameTelemetry | null = null;
-  private readonly camOpticsF32 = new Float32Array(44);
+  private readonly camOpticsF32 = new Float32Array(48);
   private readonly autoExpUniF32 = new Float32Array(40);
   private meterKey = "";
   private meterPose = "";

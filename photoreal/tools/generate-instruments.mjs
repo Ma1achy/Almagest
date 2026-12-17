@@ -49,6 +49,9 @@ for (const [presetId, {instrument, telescope, base, channel, label, group, setti
 const bands = registry.filters.map(f => {
   const {weights, zeroPoint, psfWavelengthsUm} = integrate(f);
   const sky = f.research?.sky_background;
+  const gain = f.research?.gain_e_per_adu;
+  const gainEPerAdu = gain?.status === 'verified' && gain.unit === 'e-/ADU' &&
+    typeof gain.value === 'number' ? gain.value : undefined;
   const skyMagArcsec2 = typeof sky?.value !== 'number' ? undefined :
     (sky.unit === 'AB mag/arcsec^2' || sky.unit.includes('SDSS asinh')) ? sky.value :
     sky.unit === 'MJy/sr' ? -2.5 * Math.log10(sky.value * 1e6 / 206265**2 / 3631) : undefined;
@@ -56,7 +59,7 @@ const bands = registry.filters.map(f => {
     response:f.svo_detector_type === 'energy_counter' ? 'energy' : 'photon',
     effectiveWavelengthUm:f.lambda_eff_um, pivotWavelengthUm:f.lambda_pivot_um, zeroPoint,
     skyMagArcsec2, psfFwhmArcsec: typeof f.research?.psf_fwhm_arcsec?.value === "number" ? f.research.psf_fwhm_arcsec.value : undefined,
-    ...bandSettings[f.id], psfWavelengthsUm, weights };
+    gainEPerAdu, ...bandSettings[f.id], psfWavelengthsUm, weights };
 });
 const byId = Object.fromEntries(bands.map(b => [b.id,b]));
 const recipes = Object.fromEntries(registry.proposed_survey_presets.map(p => [p.id,p]));
