@@ -268,6 +268,28 @@ export function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
   return (response && q ? response.widths[q-response.first] : undefined) ?? band.psfFwhmArcsec;
 }
 
+// Reduced ciliary corona (van den Berg et al., PMID 15980257).
+// Broadband speckles stretch radially. Use one fixed realization for the
+// observer, one diffraction cell wide at the scatter scale. This approximates
+// their angular structure only, retaining the existing radial scatter law.
+function ocularCorona(core: number, airy: number) {
+  const count = Math.max(1, Math.round(2 * Math.PI * core / airy));
+  const power = new Float64Array(count);
+  let seed = 1, sum = 0;
+  for (let i = 0; i < count; i++) {
+    seed = (16807 * seed) % 2147483647;
+    power[i] = -Math.log(seed / 2147483647);
+    sum += power[i]!;
+  }
+  return (x: number, y: number) => {
+    const t = (1 + Math.atan2(y, x) / (2 * Math.PI)) * count;
+    const i = Math.floor(t), f = t - i;
+    const value = ((1-f)*power[i % count]! + f*power[(i+1) % count]!) * count / sum;
+    // Fade unresolved structure in the core and on coarse detector grids.
+    return 1 + (value - 1) * Math.min(1, Math.hypot(x,y) / core, airy);
+  };
+}
+
 export function bandKernel(
   camera: PhysicalCameraConfig,
   wavelengthUm: number,
@@ -439,6 +461,8 @@ export function bandKernel(
   }
   const stride = 2 * extent + 1;
   const incident = new Float64Array(stride * stride);
+  const corona = camera.detectorType === 'retina' && core > 0
+    ? ocularCorona(core, 3 * step / pixelScale) : undefined;
   const amplitude = fraction > 0 ? (fraction * (beta - 1)) / (Math.PI * core ** 2) : 0;
   for (let y = -extent; y <= extent; y++)
     for (let x = -extent; x <= extent; x++) {
@@ -447,7 +471,7 @@ export function bandKernel(
         Math.max(Math.abs(x), Math.abs(y)) <= k.radius
           ? k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]!
           : 0;
-      incident[(y + extent) * stride + x + extent] = halo + (1 - fraction) * pupil;
+      incident[(y + extent) * stride + x + extent] = halo * (corona?.(x,y) ?? 1) + (1 - fraction) * pupil;
     }
   if (response && filter?.cruciform) scatterCross(incident, stride, filter.cruciform);
   const flux = response ? diffuseCharge(incident, stride, response, wavelengthUm) : incident;
