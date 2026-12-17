@@ -95,3 +95,12 @@ it('maps the posterior pole scale to an equal-area foveal cone sample',()=>{
   expect((1000/eye.pixelSizeUm)**2).toBeCloseTo(199000,5);
   expect(eye.focalLengthM*1e6*Math.PI/180).toBeCloseTo(276,6);
 });
+
+it('uses local MCP pulse height independently on each ultraviolet detector',async()=>{
+  const {registeredFwhm}=await import('../../src/photometric/observe/psf');
+  const uv=cameras.galex_uv;
+  expect(registeredFwhm(uv,.155)).toBe(4.2);
+  expect(registeredFwhm({...uv,pulseFuv:7},.155)).toBe(5.58);
+  expect(registeredFwhm({...uv,pulseFuv:7},.23)).toBe(5.3);
+  expect(registeredFwhm({...uv,pulseNuv:8},.23)).toBe(6.95);
+});

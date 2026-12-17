@@ -1519,6 +1519,7 @@ export class RenderResources {
     const effCamCfg: PhysicalCameraConfig = basePreset.virtualCamera
       ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec) : {
       ...basePreset,
+      pulseFuv:obs.pulseFuv, pulseNuv:obs.pulseNuv,
       apertureDiameterM: limits.eye ? Math.max(.002, Math.min(.007,obs.apertureDiameterM ?? .007))
         : survey ? basePreset.apertureDiameterM : obs.apertureDiameterM ?? basePreset.apertureDiameterM,
       focalLengthM: camera.focalLength_mm ? camera.focalLength_mm / 1000 : basePreset.focalLengthM,

@@ -2537,7 +2537,42 @@ export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCam
     "presetId": "galex_uv",
     "label": "GALEX",
     "group": "Ultraviolet",
-    "instrument": "galex"
+    "instrument": "galex",
+    "pulseResponse": {
+      "galex.fuv": {
+        "first": 7,
+        "widths": [
+          5.58,
+          5.28,
+          5.42,
+          4.67,
+          4.69,
+          4.54,
+          4.5,
+          4.29,
+          4.15,
+          4.23,
+          4.29,
+          4.13
+        ],
+        "control": "pulseFuv"
+      },
+      "galex.nuv": {
+        "first": 8,
+        "widths": [
+          6.95,
+          6.38,
+          5.54,
+          5.34,
+          5.31,
+          5.17,
+          5.23,
+          5.27,
+          5.32
+        ],
+        "control": "pulseNuv"
+      }
+    }
   },
   "decals_decam": {
     "apertureShape": "circular",

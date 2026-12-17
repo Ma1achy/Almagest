@@ -258,10 +258,14 @@ export function scatterCross(flux: Float64Array, n: number, amplitude: number) {
 
 // The registered delivered FWHM of a band (survey median or flight
 // measurement), including the native pixel. Nearest registered filter.
-function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
-  return REGISTERED_BANDS.filter(b => b.instrument === camera.instrument &&
+export function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
+  const band = REGISTERED_BANDS.filter(b => b.instrument === camera.instrument &&
     Math.abs(b.effectiveWavelengthUm - um) < .03 && b.psfFwhmArcsec)
-    .sort((a, b) => Math.abs(a.effectiveWavelengthUm - um) - Math.abs(b.effectiveWavelengthUm - um))[0]?.psfFwhmArcsec;
+    .sort((a, b) => Math.abs(a.effectiveWavelengthUm - um) - Math.abs(b.effectiveWavelengthUm - um))[0];
+  if (!band) return undefined;
+  const response = camera.pulseResponse?.[band.id];
+  const q = response && camera[response.control];
+  return (response && q ? response.widths[q-response.first] : undefined) ?? band.psfFwhmArcsec;
 }
 
 export function bandKernel(

@@ -400,6 +400,13 @@ export function createSchema(session: RendererSession, actions: {
     return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec) : cam;
   };
   const limits=()=>exposureLimits(instrument());
+  for (const [id,response] of Object.entries(PHYSICAL_CAMERA_PRESETS.galex_uv.pulseResponse!)) {
+    const key = response.control;
+    o(key, id.split('.')[1]!.toUpperCase()+' pulse height', {
+      options:{'Survey average':0,...Object.fromEntries(response.widths.map((w,i)=>[String(response.first+i)+' bins · '+w+'″',response.first+i]))},
+      visibleWhen:()=>!!instrument().pulseResponse, read:()=>obs[key] ?? 0,
+      help:'Local detector gain from a pulse-height map. Low-gain regions typically have a broader PSF. One patch per view.'});
+  }
   o('rotatorDeg', 'Camera rotator', {range: [-180,180,.1], unit:'°',
     visibleWhen:()=>!!instrument().rotatingSpider, read:()=>obs.rotatorDeg ?? 0,
     help:'Mechanical angle for one visit. Positive rotation turns diffraction spikes clockwise in pupil coordinates.'});

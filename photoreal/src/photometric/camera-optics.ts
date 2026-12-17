@@ -101,6 +101,10 @@ export interface PhysicalCameraConfig {
   collectingAreaM2?: number;
   /** Centre and edge blocked area fractions at the given field radius. */
   vignetting?: { centre: number; edge: number; radiusDeg: number };
+  /** Local MCP pulse-height bins and delivered FWHM in arcsec. */
+  pulseResponse?: Readonly<Record<string, { first: number; widths: readonly number[]; control: 'pulseFuv' | 'pulseNuv' }>>;
+  pulseFuv?: number;
+  pulseNuv?: number;
   /** First-neighbour fractional pixel shifts per electron in x and y. */
   chargeShiftPerElectron?: readonly [number, number];
   spiderVanes: readonly SpiderVaneSpec[];

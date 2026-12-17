@@ -435,6 +435,8 @@ export interface ObsState {
   filmGrainPerExposure?: boolean;
   /** Mechanical camera rotation relative to the telescope at this visit. */
   rotatorDeg?: number;
+  pulseFuv?: number;
+  pulseNuv?: number;
   cameraPreset?: CameraPresetSelectionId;
   /** Primary mirror / pupil diameter D in metres (overrides preset default when set). */
   apertureDiameterM?: number;

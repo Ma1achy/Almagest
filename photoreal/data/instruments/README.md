@@ -141,3 +141,21 @@ are UNVERIFIED. A full model needs the longer-range covariance solution and
 per-channel readout axes. The coarse analytic bin path skips redistribution.
 
 [Per-device verification status and outstanding measurements](VERIFICATION.md)
+
+### Local ultraviolet resolution
+
+[Morrissey et al. 2007, Figs. 9–11](https://arxiv.org/pdf/0706.0755#page=11)
+show GALEX PSF variation with the local MCP pulse height Q in each channel.
+Use the corresponding pulse-height map of the visit to select a patch.
+The two average modes retain the Table 1 targets. This is a local stationary
+PSF, without a global map, anisotropy or rate-dependent MCP saturation.
+
+For a reproducible reduction of Fig. 11, take the bounding-box centres of
+the plotted blue diamonds and red triangles, excluding legend markers.
+In PDF points, the x range 342.887–560.652 maps to Q = 5–25. Vertical
+coordinates 279.809–405.387 measured from the page bottom map to 4–8″.
+Round Q to the nearest bin and take the median width per channel, rounded
+to 0.01″. Use contiguous bins with at least two samples starting at the
+lowest measured bin. Sparse bins and digitized plot precision are
+UNVERIFIED as individual-visit predictions. The dashed mean lines are not
+part of the fit. Q refers to detector location, not source brightness.
