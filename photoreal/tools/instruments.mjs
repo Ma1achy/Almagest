@@ -46,10 +46,10 @@ export function integrate(f) {
     if (official.unit === 'Vega mag for 1 e-/s') zeroPoint = official.value + f.research.vega_to_ab_offset.value;
     if (official.value?.ab) zeroPoint = official.value.ab;
   }
-  // WFI F146 spans most of an octave. Sample the actual SVO effective area
+  // WFI and Webb include both narrow lines and octave-wide bands. Sample SVO
   // in equal AB photon-mass bins instead of stretching a generic broadband.
   let psfWavelengthsUm;
-  if (f.instrument_id === 'roman_wfi') {
+  if (['roman_wfi', 'jwst_nircam', 'jwst_miri_imager'].includes(f.instrument_id)) {
     psfWavelengthsUm = [];
     let cumulative = 0;
     for (const [i, [a, t]] of samples.entries()) {
