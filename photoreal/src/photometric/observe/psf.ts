@@ -276,7 +276,7 @@ export function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
 // Seeing washes out the relative phases of offset arms here. Deposit on
 // the oversampled grid *before* seeing, crossfading with the FFT window.
 function extendSpikes(k: Kernel, camera: PhysicalCameraConfig, disc: number, limit: number,
-  scales: readonly number[], weights: readonly number[]) {
+  taper: number, scales: readonly number[], weights: readonly number[]) {
   const radius = Math.ceil(limit);
   const stride = 2 * radius + 1;
   const flux = new Float64Array(stride ** 2);
@@ -299,7 +299,7 @@ function extendSpikes(k: Kernel, camera: PhysicalCameraConfig, disc: number, lim
         const u = Math.PI * w * r / scale;
         density += weights[m]! * (Math.sin(u) / u) ** 2 / scale;
       }
-      const energy = dr * w*w * length / area * density * (1 - windowWeight(r, disc));
+      const energy = dr * w*w * length / area * density * (1 - windowWeight(r, disc)) * windowWeight(r, taper);
       for (const sign of [-1, 1]) {
         const x = radius + sign*r*dx, y = radius + sign*r*dy;
         const i = Math.floor(x), j = Math.floor(y), a = x-i, b = y-j;
@@ -499,7 +499,12 @@ export function bandKernel(
       && extra >= 9 * step && extent > disc) {
     const { scales, weights } = psfQuadrature(camera, wavelengthUm, narrow ? 1 : 17, [], quantiles);
     const pitches = scales.map(s => 3 * step * factor / (pixelScale * s));
-    k = extendSpikes(k, camera, disc * factor, extent * factor, pitches, weights);
+    // A diffuse scatter radius can be several arcminutes. Keep the ray
+    // calculation within one atmospheric padding span of the FFT disc,
+    // independent of the scatter tail and any requested image crop.
+    const taper = disc + 32 * width;
+    const limit = Math.min(extent + 4 * width, taper);
+    k = extendSpikes(k, camera, disc * factor, limit * factor, taper * factor, pitches, weights);
   }
   normalise(k);
   if (atmosphere) {
