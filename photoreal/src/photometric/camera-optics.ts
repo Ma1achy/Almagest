@@ -551,8 +551,23 @@ export function fft2dInPlace(re: Float64Array, im: Float64Array, n: number, inve
   for (let y = 0; y < n; y++) {
     fft1dStrided(re, im, y * n, 1, n, inverse);
   }
-  for (let x = 0; x < n; x++) {
-    fft1dStrided(re, im, x, n, n, inverse);
+  // Large seeing transforms thrash the cache on each strided butterfly.
+  // Gather one cache line per row, retaining exactly the same FFT order.
+  const block = Math.min(n, 8);
+  const a = new Float64Array(n * block), b = new Float64Array(n * block);
+  for (let x = 0; x < n; x += block) {
+    for (let y = 0; y < n; y++)
+      for (let j = 0; j < block; j++) {
+        a[j*n+y] = re[y*n+x+j]!;
+        b[j*n+y] = im[y*n+x+j]!;
+      }
+    for (let j = 0; j < block; j++)
+      fft1dStrided(a, b, j*n, 1, n, inverse);
+    for (let y = 0; y < n; y++)
+      for (let j = 0; j < block; j++) {
+        re[y*n+x+j] = a[j*n+y]!;
+        im[y*n+x+j] = b[j*n+y]!;
+      }
   }
 }
 
