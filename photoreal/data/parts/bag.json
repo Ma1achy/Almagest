@@ -24,7 +24,7 @@
     "diana_75": {"name": "Diana 75 mm ƒ/11", "maker": "Lomography", "mount": "Diana", "era": 2007},
     "lca_32": {"name": "Minitar-1 32 mm ƒ/2.8", "maker": "LOMO", "mount": "LC-A", "era": 1984},
     "pentax_50": {"name": "SMC Pentax-M 50 mm ƒ/2", "maker": "Asahi Pentax", "mount": "K", "era": 1976},
-    "lf_90": {"name": "Super-Angulon 90 mm ƒ/5.6", "maker": "Schneider", "mount": "Large-format board", "era": 1990},
+    "lf_90": {"name": "Super-Angulon XL 90 mm ƒ/5.6", "maker": "Schneider", "mount": "Large-format board", "era": 1990},
     "lf_135": {"name": "Apo-Sironar-N 135 mm ƒ/5.6", "maker": "Rodenstock", "mount": "Large-format board", "era": 1995},
     "lf_210": {"name": "Apo-Sironar-N 210 mm ƒ/5.6", "maker": "Rodenstock", "mount": "Large-format board", "era": 1995},
     "lf_240": {"name": "Apo-Sironar-N 240 mm ƒ/5.6", "maker": "Rodenstock", "mount": "Large-format board", "era": 1995},
