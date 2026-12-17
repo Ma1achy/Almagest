@@ -126,3 +126,8 @@ it('integrates the full Newtonian shadow even between pupil samples', () => {
     }
   }
 });
+
+it('applies foveal directionality to intensity at physical pupil radii', () => {
+  const eye = cameras.human_eye;
+  expect(evaluatePupilSample(eye, .003, 0, 1e-6).amp ** 2).toBeCloseTo(10 ** (-.05 * 9), 8);
+});

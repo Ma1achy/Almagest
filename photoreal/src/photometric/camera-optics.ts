@@ -416,6 +416,12 @@ export function evaluatePupilSample(
     return { amp: 0.0, opdUm: 0.0 };
   }
 
+  // Foveal Stiles-Crawford effect (PMID 8350150). Centre the peak and
+  // average horizontal and vertical intensity slopes, .047 and .053/mm².
+  // The Fourier pupil takes the square root of directional efficiency.
+  if (cam.detectorType === 'retina')
+    amp *= 10 ** (-.5 * .05 * (rNorm * rMax * 1000) ** 2);
+
   // Secondary mirror support spider vanes / struts
   for (let i = 0; i < cam.spiderVanes.length; i++) {
     const v = cam.spiderVanes[i]!;
@@ -460,7 +466,7 @@ export function evaluatePupilSample(
       // A positive representative coefficient, extrapolated at fixed
       // primary spherical aberration. Paraxial focus removes piston and
       // the quadratic term of Z40, leaving 6 sqrt(5) rho^4 (Xu, 31044967).
-      const c40 = .13 * (d / .006) ** 4;
+      const c40 = Math.min(rmsUm, .13 * (d / .006) ** 4);
       return { amp, opdUm: 6 * Math.sqrt(5) * c40 * r2 * r2 };
     }
     const phi = Math.atan2(ny, nx);
