@@ -61,10 +61,46 @@ The Fourier integrator rescales the illustrative phase mixture to the quoted pup
 * [Guyon, Subaru PIAA optics, Fig. 2 and Table 1](https://subarutelescope.org/staff/guyon/05projects.web/SCExAO.web/PIAAlenses.pdf) measured 224 mm vanes, β = 51.75° and 1.278 m separation. Model mirrored arms through x = ±0.639 m. **UNVERIFIED for HSC** pending a prime-focus pupil drawing. Keep the existing 0.38 cage proxy because SCExAO observes a different hub.
 * [OmegaCAM manual §3.7.6](https://www.eso.org/sci/facilities/paranal/instruments/omegacam/doc/VST-MAN-OCM-23100-3110_p109_v1.pdf) describes VST field rotation. Width and clocking remain UNVERIFIED pending a measured pupil.
 
+The monochromatic pupil plot resolves structure that a delivered exposure
+cannot. For example, the paired Rubin supports produce a fringe spacing
+λ / 0.8 m, about 0.16″ in r, below one detector sample. Compare stars using
+`bandKernel`, including passband, atmosphere and detector sampling. The
+[HSC-SSP masks paper, Fig. 1](https://arxiv.org/pdf/1705.00622#page=4)
+also distinguishes diffraction from halos and detector trails.
+
+Integrate opaque struts as blocked fractions of the complex field. For
+circular pupils with seeing at least 3 λ/D, continue straight spikes through
+the 128 λ/D Fourier taper using the transverse integral of a rectangular
+shadow. In units of D and λ/D, the line density is
+`w² L sinc²(w r) / A` for width w, exposed length L, clear area A and
+normalized sinc. Blend with the complementary Fourier window before
+seeing and use the same photon samples. The continuation drops interference
+between arms and assumes their transverse profiles are unresolved. It fades
+out by 32 seeing widths beyond the disc. Absolute far-wing brightness and
+the transition for marginal seeing remain UNVERIFIED.
+
 ### Reference configurations
 
 * The generic amateur preset now represents a [Sky-Watcher Quattro 200 CF](https://skywatcher.com/product/quattro-200-cf/) (205 mm, 800 mm, 0.5 mm supports) with the [new ZWO ASI2600MC Pro](https://www.zwoastro.com/product/new-asi2600mm-mc-pro/) at 0 °C (3.76 µm, 73 ke⁻, upper endpoint of 1–3.3 e⁻ read noise, 0.0022 e⁻/s). UNVERIFIED joint gain operating point, QE curve, clip geometry, obstruction, support orientation and WFE. Removed inherited HST pad shadows.
-* [Howland 2002](https://pubmed.ncbi.nlm.nih.gov/12358315/) fits log10 higher-order RMS (µm) to log10 pupil radius (mm). Use this population relationship at the current aperture, excluding defocus. The spherical/trefoil mixture and retinal electronics analogue are UNVERIFIED. Resolving them needs a subject wavefront, retinal location and adaptation model.
+
+#### Central fixation
+
+[Howland](https://pubmed.ncbi.nlm.nih.gov/12358315/) gives a pupil-dependent
+total higher-order RMS. Use it as an upper bound. [Thibos et al.](https://pubmed.ncbi.nlm.nih.gov/12358314/)
+found mean asymmetric coefficients near zero. A generic corrected observer
+therefore has no fixed trefoil. Use +0.13 µm for primary spherical aberration
+at 6 mm, taking the magnitude from [Salmon and van de Pol](https://pubmed.ncbi.nlm.nih.gov/17137985/).
+Keeping the physical quartic term fixed implies fourth-power scaling with
+diameter. Assume paraxial focus as in [Xu et al.](https://pubmed.ncbi.nlm.nih.gov/31044967/).
+The sign, 7 mm extrapolation and focus are modelling choices.
+
+Use a centred [Stiles–Crawford response](https://pubmed.ncbi.nlm.nih.gov/8350150/)
+with intensity coefficient 0.05/mm² for foveal cones. Redistribute the existing
+scatter into fine radial streaks, approximating the [ciliary corona](https://pubmed.ncbi.nlm.nih.gov/15980257/)
+with a fixed angular speckle pattern. Apply one normalized linear kernel
+to every source. Faint wings become invisible below the display or detection
+floor. The angular pattern, halo energy, adaptation and detector analogue
+remain UNVERIFIED. Rod-dominated peripheral vision needs a separate model.
 
 ### MIRI detector
 
