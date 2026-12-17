@@ -13,6 +13,7 @@ import { instantParameters, instantRows } from './instant';
 const bindings = {
   compare_scene: [0,1,2,9], meter_tiles: [0,1,2,9], meter: [0,1,3,9,10],
   prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
+  mass_x: [0,1,2,3], mass_y: [0,1,2,3], mix_veil: [0,1,2,3],
   veil_x: [0,1,2,3], veil_y: [0,1,2,3],
   scanner_light: [0,1,2],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], grain_field: [0,5,8], negative: [0,1,2,3,4,5,6,7,8],
@@ -288,9 +289,12 @@ export class FilmPass {
       if (!reflection) this.transport.encode(pass,this.meter,this.dispatch);
       const lens = (image: GPUBuffer) => {
         run('veil_x',image,this.rows);
+        run('mass_x',a,image);
         run('lens_x',image,a);
+        run('mass_y',image,a);
         run('lens_y',a,image);
-        run('veil_y',this.rows,image);
+        run('veil_y',this.rows,a);
+        run('mix_veil',a,image);
       };
       lens(b);
       if (layered) for (const image of this.extra) lens(image);

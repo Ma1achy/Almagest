@@ -50,6 +50,7 @@ function interpolate(a: Float32Array | Uint8Array, n: number, u: number, v: numb
 function select(cam: PhysicalCameraConfig, um: number): keyof typeof maps | undefined {
   if (cam.stpsf === 'WFI') {
     if (cam.wfiGrism) return cam.wfiGrism;
+    um = cam.wfiFilterUm ?? um;
     // Custom wavelengths lack a filter ID. Use the closest optical configuration.
     const bands = REGISTERED_BANDS.filter(b => b.instrument === cam.instrument);
     const nearest = bands.reduce((a,b) =>

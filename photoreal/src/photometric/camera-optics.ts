@@ -119,6 +119,8 @@ export interface PhysicalCameraConfig {
   companionInstrument?: string;
   /** Optional STPSF field selection. Default is the channel or filter average. */
   wfiSca?: number;
+  /** Hold the selected WFI filter stop fixed during a wavelength sweep. */
+  wfiFilterUm?: number;
   wfiGrism?: 'GRISM0' | 'GRISM1';
   nircamModule?: 'A' | 'B';
   /** Nominal wavefront RMS in nm. Zero disables phase, including mapped OPDs. */

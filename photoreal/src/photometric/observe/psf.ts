@@ -169,25 +169,27 @@ function windowWeight(distance: number, radius: number) {
 }
 
 // FWHM in pixels of a sampled kernel: twice the radius of the equal-area
-// disc above half maximum, on a 4x bilinear upsampling of the centre.
-export function kernelFwhm({ flux, radius }: Kernel) {
-  const n = 2 * radius + 1, h = Math.min(radius, 12), m = 8 * h + 1;
+// disc above half maximum, on a bilinear upsampling of the centre.
+// At 4x, contour quantisation alone can bias the ratio of two resolved
+// Airy widths by 3%. Use the same 40x sampling as the validation bench.
+export function kernelFwhm({ flux, radius }: Kernel, samples = 40) {
+  const n = 2 * radius + 1, h = Math.min(radius, 12), m = 2 * samples * h + 1;
   const at = (x: number, y: number) => flux[(y + radius) * n + x + radius]!;
   let peak = 0;
-  const up = new Float64Array(m * m);
+  // A bilinear cell has its maximum at a corner.
+  for (let y=-h; y<=h; y++)
+    for (let x=-h; x<=h; x++) peak=Math.max(peak,at(x,y));
+  let count = 0;
   for (let j = 0; j < m; j++)
     for (let i = 0; i < m; i++) {
-      const x = i / 4 - h, y = j / 4 - h;
+      const x = i / samples - h, y = j / samples - h;
       const x0 = Math.min(h - 1, Math.floor(x)), y0 = Math.min(h - 1, Math.floor(y));
       const fx = x - x0, fy = y - y0;
       const v = (1 - fx) * (1 - fy) * at(x0, y0) + fx * (1 - fy) * at(x0 + 1, y0) +
         (1 - fx) * fy * at(x0, y0 + 1) + fx * fy * at(x0 + 1, y0 + 1);
-      up[j * m + i] = v;
-      peak = Math.max(peak, v);
+      if (v >= peak / 2) count++;
     }
-  let count = 0;
-  for (const v of up) if (v >= peak / 2) count++;
-  return 2 * Math.sqrt(count / 16 / Math.PI);
+  return 2 * Math.sqrt(count / (samples * samples) / Math.PI);
 }
 
 function diffractionRadius(camera: PhysicalCameraConfig, lambda: number, scale: number) {
@@ -344,6 +346,62 @@ export function rayleighArcsec(wavelengthUm: number, apertureM: number) {
   return 1.22 * .206264806247 * wavelengthUm / apertureM;
 }
 
+// The virtual camera changes scale continuously. Tabulate the radial Airy
+// intensity once instead of transforming a fresh 2D pupil on every zoom.
+// 2 J1(x)/x = (2/pi) integral_0^pi sin²(t) cos(x cos(t)) dt.
+// The midpoint rule resolves the highest argument (24 pi) with 96 nodes.
+let airyTable: Float64Array | undefined;
+let idealBand: { width: number; table: Float64Array } | undefined;
+function idealKernel(camera: PhysicalCameraConfig, narrow: boolean, disc: number, widest: number,
+  maxOffset: number): Kernel {
+  const bins = 128;
+  airyTable ??= Float64Array.from({length:24*bins+1},(_,i)=>{
+    let amplitude=0;
+    for (let j=0; j<96; j++) {
+      const t = Math.PI*(j+.5)/96;
+      amplitude += Math.sin(t)**2*Math.cos(Math.PI*i/bins*Math.cos(t));
+    }
+    return (amplitude/48)**2;
+  });
+  let table = airyTable;
+  if (!narrow) {
+    // The virtual filter has constant fractional width. Cache one radial
+    // integral in units of the centre wavelength, independent of zoom.
+    const width = camera.filterFracBandwidth;
+    if (idealBand?.width !== width) {
+      const {scales,weights} = psfQuadrature(camera,1,17,[]);
+      const mono = table;
+      const band = mono.map((_,i)=>scales.reduce((sum,s,j)=>{
+        const x = i*s, k = Math.floor(x);
+        const v = k+1<mono.length ? mono[k]!+(x-k)*(mono[k+1]!-mono[k]!) : 0;
+        return sum+weights[j]!*s*s*v;
+      },0));
+      idealBand = {width,table:band};
+    }
+    table = idealBand.table;
+  }
+  const radius = Math.min(maxOffset, Math.ceil(24*widest), 256);
+  const n = 2*radius+1, flux = new Float64Array(n*n);
+  // Square-pixel quadrature with at least six samples per diffraction
+  // interval, exploiting both reflections and the diagonal symmetry.
+  const sub = Math.ceil(6/disc);
+  for (let y=0; y<=radius; y++) for (let x=y; x<=radius; x++) {
+    if (x>24*disc+1) break;
+    let v=0;
+    for (let j=0; j<sub; j++) for (let i=0; i<sub; i++) {
+      const dx=x+(i+.5)/sub-.5, dy=y+(j+.5)/sub-.5;
+      const t=Math.sqrt(dx*dx+dy*dy)*bins/disc;
+      const k=Math.floor(t);
+      if (k<24*bins) v+=table[k]!+(t-k)*(table[k+1]!-table[k]!);
+    }
+    for (const a of [-x,x]) for (const b of [-y,y]) {
+      flux[(radius+b)*n+radius+a]=v;
+      flux[(radius+a)*n+radius+b]=v;
+    }
+  }
+  return normalise({radius,flux});
+}
+
 // Fast, pixel-integrated Gaussian approximation to the Airy core, FWHM
 // 1.028 lambda/D. Also used when the seeing disc is larger than the field:
 // a full angular pupil FFT in that regime would need unbounded scratch.
@@ -377,7 +435,12 @@ export function bandKernel(
   const blur = registered ?? camera.seeingFwhmArcsec;
   const diffractionPx = (um:number) => rayleighArcsec(um,camera.apertureDiameterM) / (1.22*pixelScale);
   const widestCore = diffractionPx(longest);
-  if (camera.virtualCamera && widestCore > .25 || widestCore > 32 || camera.seeingFwhmArcsec/pixelScale > 32) {
+  // A mixed visit can span orders of magnitude. Select the small-kernel
+  // shortcut per channel and let telescopeKernels pad it for the FFT.
+  const resolved = camera.virtualCamera && diffractionPx(wavelengthUm) > .25;
+  if (resolved && widestCore <= 32 && !camera.seeingFwhmArcsec)
+    return idealKernel(camera,narrow,diffractionPx(wavelengthUm),widestCore,maxOffset);
+  if (resolved || widestCore > 32 || camera.seeingFwhmArcsec/pixelScale > 32) {
     const seeingPx = camera.seeingFwhmArcsec/pixelScale;
     return coreKernel(Math.hypot(1.028*diffractionPx(wavelengthUm),seeingPx),
       Math.hypot(1.028*widestCore,seeingPx),maxOffset);
@@ -412,7 +475,7 @@ export function bandKernel(
   }
   const key = JSON.stringify([camera.presetId, camera.stpsf, wavelengthUm, narrow, quantiles, camera.apertureDiameterM,
     camera.apertureShape, camera.centralObstructionRatio, camera.spiderVanes,
-    camera.outerPupilRatio, camera.mirrorPadCount, camera.wavefrontRmsNm, camera.wfiSca, camera.wfiGrism, camera.nircamModule, camera.filterFracBandwidth]);
+    camera.outerPupilRatio, camera.mirrorPadCount, camera.wavefrontRmsNm, camera.wfiSca, camera.wfiFilterUm, camera.wfiGrism, camera.nircamModule, camera.filterFracBandwidth]);
   let fine = pupils?.get(key);
   if (!fine) {
     fine = computePolychromaticBandPsf(
@@ -469,7 +532,8 @@ export function bandKernel(
             corner * (at(x - o, y - o) + at(x + o, y - o) + at(x - o, y + o) + at(x + o, y + o));
         });
       }
-      return kernelFwhm({ radius: r, flux: effective }) * native / o;
+      // Retain the native width solver’s calibrated 4x sampling.
+      return kernelFwhm({ radius: r, flux: effective }, 4) * native / o;
     };
     extra = Math.sqrt(Math.max(0, registered ** 2 - delivered(0) ** 2));
     // A diffraction core and its aureole do not add in quadrature. Two
@@ -577,17 +641,19 @@ export function bandKernel(
 
 export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
   bypass?: boolean;
+  /** A monochromatic primary exposure, using the same optics as a line layer. */
+  monochromatic?: boolean;
   pixelScaleArcsec?: number;
   survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'> & {id?: import('../types').SurveyPresetId};
   supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];
 };
 export function telescopeKernels(
-  { camera, survey, supplements = [], pixelScaleArcsec }: OpticalGrid,
+  { camera, survey, supplements = [], pixelScaleArcsec, monochromatic = false }: OpticalGrid,
   maxOffset = Infinity,
   pupils?: Map<string, Float32Array>,
 ) {
   const scale = pixelScaleArcsec ?? computeCameraPixelScaleArcsec(camera);
-  const filters = [...supplements, { wavelengths: survey.wavelengthsUm, narrow: false }];
+  const filters = [...supplements, { wavelengths: survey.wavelengthsUm, narrow: monochromatic }];
   const shortest = Math.min(...filters.flatMap((f) => f.wavelengths).filter(Boolean));
   const longest = Math.max(...filters.flatMap((f) => f.wavelengths));
   // Mixed space surveys use one angular grid. The GPU partitions every
@@ -605,7 +671,7 @@ export function telescopeKernels(
     shared = Math.max(shared, halo, 1.25 * diffractionRadius(c, longest, scale));
   }
   const cache = new Map<string, Kernel>();
-  return filters.flatMap(({ wavelengths, narrow }) =>
+  const kernels = filters.flatMap(({ wavelengths, narrow }) =>
     wavelengths.map((value, c) => {
       // Empty channels carry zero flux and can reuse the primary transfer.
       const lambda =
@@ -616,6 +682,23 @@ export function telescopeKernels(
       return cache.get(key)!;
     }),
   );
+  // The shader addresses every summed-area table with one common stride.
+  // An unresolved channel can take the 3x3 shortcut even when another
+  // channel needs a full FFT (e.g. a GALEX NUV wavelength sweep).
+  const radius = Math.max(...kernels.map(k=>k.radius));
+  const padded = new Map<Kernel,Kernel>();
+  return kernels.map(k=>{
+    if (k.radius===radius) return k;
+    const prior=padded.get(k);
+    if (prior) return prior;
+    const size=2*radius+1, n=2*k.radius+1, pad=radius-k.radius;
+    const flux=new Float64Array(size*size);
+    for (let y=0; y<n; y++)
+      flux.set(k.flux.subarray(y*n,(y+1)*n),(y+pad)*size+pad);
+    const result={radius,flux};
+    padded.set(k,result);
+    return result;
+  });
 }
 
 // The finite frame is a closed flux budget. Divide each input by the fraction

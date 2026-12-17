@@ -2,27 +2,9 @@
 // Zero-Magnitude Flux Densities, Aperture Corrections, and Color Corrections,
 // Table 2. These are calibration targets, not independent validation data.
 import {PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS} from '../../src/photometric/generated/config';
-import {bandKernel, type Kernel} from '../../src/photometric/observe/psf';
+import {bandKernel} from '../../src/photometric/observe/psf';
 
-const radii = {
-  f560w:[3.87,10.78,18.39], f770w:[4.22,8.92,14.64], f1000w:[4.60,6.70,11.58],
-  f1130w:[4.92,7.06,11.22], f1280w:[5.18,7.61,10.99], f1500w:[5.69,8.63,11.45],
-  f1800w:[6.29,10.09,12.52], f2100w:[7.91,11.90,16.07], f2550w:[9.18,14.03,17.71],
-};
-
-function enclosed({radius:r,flux}: Kernel, aperture:number) {
-  let sum=0;
-  const limit=Math.ceil(aperture), samples=32;
-  for(let y=-limit;y<=limit;y++) for(let x=-limit;x<=limit;x++) {
-    let inside=0;
-    for(let j=0;j<samples;j++) for(let i=0;i<samples;i++) {
-      const dx=x+(i+.5)/samples-.5, dy=y+(j+.5)/samples-.5;
-      if(dx*dx+dy*dy<=aperture*aperture) inside++;
-    }
-    sum+=flux[(y+r)*(2*r+1)+x+r]!*inside/(samples*samples);
-  }
-  return sum;
-}
+import {radii, enclosed} from './miri-apertures';
 
 for(const [filter, apertures] of Object.entries(radii)) {
   const b=REGISTERED_BANDS.find(b=>b.id==='jwst.miri.'+filter)!;

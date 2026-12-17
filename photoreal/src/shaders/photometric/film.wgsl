@@ -306,36 +306,19 @@ fn spread() -> vec3f {
   let scatter = 187.39/cfg[7].xyz;
   return sqrt(airy*airy+axial*axial+spherical*spherical+scatter*scatter)/cfg[0].z;
 }
-fn normalise(p: vec2i, axis: vec2i, shift: vec3f, acc: vec3f, norm: vec3f) -> vec3f {
-  // A displaced kernel can miss the truncated window entirely. Its
-  // narrow-kernel limit is the nearest sample at the displaced centre.
-  if (all(norm>vec3f(1e-30))) { return acc/norm; }
-  let q = vec3i(round(shift));
-  let nearest = vec3f(src[idx(p+axis*q.x)].r,src[idx(p+axis*q.y)].g,src[idx(p+axis*q.z)].b);
-  return select(nearest,acc/max(norm,vec3f(1e-30)),norm>vec3f(1e-30));
-}
-// Both columns of the displaced fan use the same Gaussian. Compute
-// the weights once, preserving tap order and mixing after normalisation.
-fn gather(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f, pair: bool, fraction: f32) -> vec3f {
-  let variance = max(sigma*sigma,vec3f(0.012));
-  let reach = 3.4*sigma+abs(shift);
+// The later dye and white-layer diffusion stages act on surface brightness.
+fn blur(p: vec2i, axis: vec2i, sigma: vec3f) -> vec3f {
+  let variance = max(sigma*sigma,vec3f(.012));
+  let reach = 3.4*sigma;
   let r = min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
   var acc = vec3f(0);
-  var adjacent = vec3f(0);
   var norm = vec3f(0);
   for (var i= -r; i<=r; i++) {
-    let delta = f32(i)-shift;
-    let w = exp(-0.5*delta*delta/variance);
+    let w = exp(-.5*f32(i*i)/variance);
     acc += w*src[idx(p+i*axis)].rgb;
-    if (pair) { adjacent += w*src[idx(p+vec2i(1,0)+i*axis)].rgb; }
     norm += w;
   }
-  let a = normalise(p,axis,shift,acc,norm);
-  if (!pair) { return a; }
-  return mix(a,normalise(p+vec2i(1,0),axis,shift,adjacent,norm),fraction);
-}
-fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
-  return gather(p,axis,sigma,shift,false,0.);
+  return acc/norm;
 }
 // Two-scale photographic core. At a fixed density isophote the PSF falls
 // as 10^(0.4 Δm). Fit a Gaussian mixture to King & Raff (1977) Table I
@@ -344,47 +327,115 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f, shift: vec3f) -> vec3f {
 // to King's intermediate falloff. Scale with the actual lens/film core.
 // The intermediate scattered light remains in its incident layer.
 // A luminance-only convolution would leak IR into both visible records.
+// Photographic veil. Reflection at the half-pixel boundary preserves the
+// sum of each symmetric kernel even when its support exceeds the frame.
+fn lens_veil(p: vec2i, axis: vec2i) -> vec3f {
+  let sigma = 3.0333*spread();
+  let r = min(96,i32(ceil(3.4*max(max(sigma.x,sigma.y),sigma.z))));
+  let variance = max(sigma*sigma,vec3f(.012));
+  var acc = vec3f(0);
+  var norm = vec3f(0);
+  for (var i= -r; i<=r; i++) {
+    let w = exp(-.5*f32(i*i)/variance);
+    let period = 2*size();
+    let q = ((p+i*axis)%period+period)%period;
+    acc += src[idx(min(q,period-1-q))].rgb*w;
+    norm += w;
+  }
+  return acc/norm;
+}
 @compute @workgroup_size(8,8)
 fn veil_x(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
-  if (any(p>=size())) { return; }
-  dst[idx(p)] = vec4f(blur(p,vec2i(1,0),3.0333*spread(),vec3f(0)),1);
+  if (all(p<size())) { dst[idx(p)] = vec4f(lens_veil(p,vec2i(1,0)),1); }
 }
 @compute @workgroup_size(8,8)
 fn veil_y(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
+  if (all(p<size())) { dst[idx(p)] = vec4f(lens_veil(p,vec2i(0,1)),1); }
+}
+
+// Transverse coma displaces part of the broad component radially. Gather
+// the bilinear deposits from the inverse footprint, retaining clipped
+// deposits in the last pixel. The map expands so only two interior source
+// cells per axis can contribute. Compute offsets locally for f32 precision.
+@compute @workgroup_size(8,8)
+fn mix_veil(@builtin(global_invocation_id) g: vec3u) {
+  let p = vec2i(g.xy);
   if (any(p>=size())) { return; }
-  // Comatic fan represented by a displaced fraction of the broad PSF.
-  // Transverse coma scales with image height and pupil radius squared.
   let ratio = cfg[3].x/exposure.x;
-  let tail = um(p)/cfg[0].w*cfg[467].w*48.0*ratio*ratio/cfg[0].z;
-  let sigma = 3.0333*spread();
-  let x = i32(floor(-tail.x));
-  let core = blur(p,vec2i(0,1),sigma,vec3f(0));
+  let slope = cfg[467].w*48.*ratio*ratio/cfg[0].w;
+  let core = src[idx(p)].rgb;
   var fan = core;
-  if (cfg[467].w!=0.) {
-    fan = gather(p+vec2i(x,0),vec2i(0,1),sigma,vec3f(-tail.y),true,fract(-tail.x));
+  if (slope!=0.) {
+    let tail = um(p)/cfg[0].z*slope;
+    let first = p+vec2i(floor(-tail/(1.+slope)));
+    let lo = max(vec2i(0),select(first,vec2i(0),p==vec2i(0)));
+    let hi = min(size()-1,select(first+1,size()-1,p==size()-1));
+    fan = vec3f(0);
+    for (var y=lo.y; y<=hi.y; y++) {
+      for (var x=lo.x; x<=hi.x; x++) {
+        let q = vec2i(x,y);
+        let delta = vec2f(q-p)+um(q)/cfg[0].z*slope;
+        let w = max(vec2f(0),1.-abs(clamp(delta,-vec2f(p),vec2f(size()-1-p))));
+        fan += src[idx(q)].rgb*w.x*w.y;
+      }
+    }
   }
-  let diffuse = mix(core,fan,0.45);
-  dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,diffuse,0.212),dst[idx(p)].w);
+  dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,mix(core,fan,.45),.212),dst[idx(p)].w);
 }
-fn lens(p: vec2i, axis: vec2i) {
-  if (any(p>=size())) { return; }
-  let shift = dot(um(p),vec2f(axis))*cfg[6].w/(cfg[0].w*cfg[0].z);
-  // Third-order field curvature and astigmatic focus split (µm).
-  // Project the sagittal and meridional variances onto each pass.
-  let field = um(p)/cfg[0].w*cfg[467].w;
-  let h2 = dot(field,field);
+
+// Normalise each incident cell on the finite sensor. Normalising at the
+// output instead gives edge sources extra copies and changes the flux of
+// a displaced colour plane even in the interior. X and Y remain separable.
+struct LensProfile { variance: vec3f, centre: vec3f }
+fn profile(p: vec2i, axis: vec2i) -> LensProfile {
+  let field = um(p)/cfg[0].w;
   let radial = dot(field,vec2f(axis));
-  let focus = h2/(4.0*exposure.x*cfg[0].z);
-  let variance = mix(65.0*65.0,145.0*145.0,radial*radial/max(h2,1e-8));
-  let sigma = sqrt(spread()*spread()+focus*focus*variance);
-  dst[idx(p)] = vec4f(blur(p,axis,sigma,vec3f(shift,0,-shift)),src[idx(p)].w);
+  let shift = radial*cfg[6].w/cfg[0].z;
+  let h2 = dot(field,field);
+  let focus = h2*cfg[467].w/(4.*exposure.x*cfg[0].z);
+  let variance = mix(65.*65.,145.*145.,radial*radial/max(h2,1e-8));
+  let sigma = spread();
+  let lower = max(-96.,-dot(vec2f(p),vec2f(axis)));
+  let upper = min(96.,dot(vec2f(size()-1-p),vec2f(axis)));
+  return LensProfile(max(sigma*sigma+focus*focus*variance,vec3f(.012)),
+    clamp(vec3f(-shift,0,shift),vec3f(lower),vec3f(upper)));
+}
+fn lens_radius() -> i32 {
+  let field = max(abs(um(vec2i(0))),abs(um(size()-1)))/cfg[0].w;
+  let sigma = spread();
+  let max_focus = dot(field,field)*cfg[467].w*145./(4.*exposure.x*cfg[0].z);
+  let reach = 3.4*sqrt(sigma*sigma+max_focus*max_focus)
+    + max(field.x,field.y)*abs(cfg[6].w)/cfg[0].z;
+  return min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
+}
+fn lens_weight(a: LensProfile, i: i32) -> vec3f {
+  let delta = f32(i)-a.centre;
+  return exp(-.5*delta*delta/a.variance);
+}
+fn lens(p: vec2i, axis: vec2i, prepare: bool) {
+  if (any(p>=size())) { return; }
+  let r = lens_radius();
+  let a = profile(p,axis);
+  var sum = vec3f(0);
+  for (var i= -r; i<=r; i++) {
+    let q = p+i*axis;
+    if (any(q<vec2i(0)) || any(q>=size())) { continue; }
+    if (prepare) { sum += lens_weight(a,i); }
+    else { sum += src[idx(q)].rgb*lens_weight(profile(q,axis),-i); }
+  }
+  if (prepare) { dst[idx(p)] = vec4f(dst[idx(p)].rgb/sum,dst[idx(p)].w); }
+  else { dst[idx(p)] = vec4f(sum,src[idx(p)].w); }
 }
 @compute @workgroup_size(8,8)
-fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0)); }
+fn mass_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0),true); }
 @compute @workgroup_size(8,8)
-fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1)); }
+fn mass_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1),true); }
+@compute @workgroup_size(8,8)
+fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0),false); }
+@compute @workgroup_size(8,8)
+fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1),false); }
 
 // Optical glare and pupil only. Integrate circular chords on row prefixes.
 fn disc(p: vec2i, radius: f32) -> vec3f {
@@ -733,7 +784,7 @@ fn transmission(density: vec3f) -> vec3f {
 // scatters in the white TiO₂ layer after conversion to reflectance.
 fn transport(p: vec2i,axis: vec2i,sigma: f32,reflect: bool) {
   if (any(p>=size())) { return; }
-  var signal = blur(p,axis,vec3f(sigma/cfg[0].z),vec3f(0));
+  var signal = blur(p,axis,vec3f(sigma/cfg[0].z));
   if (reflect) { signal = transmission(signal); }
   dst[idx(p)] = vec4f(signal,1);
 }
@@ -761,7 +812,7 @@ fn dye_y(@builtin(global_invocation_id) g: vec3u) { transport(vec2i(g.xy),vec2i(
 fn white_x(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
   if (any(p>=size())) { return; }
-  let rgb = blur(p,vec2i(1,0),vec3f(cfg[1020].y/cfg[0].z),vec3f(0));
+  let rgb = blur(p,vec2i(1,0),vec3f(cfg[1020].y/cfg[0].z));
   let w = select(0.0,veil(p,vec2i(1,0),cfg[1020].w/cfg[0].z,false),cfg[1020].z>0.0);
   dst[idx(p)] = vec4f(rgb,w);
 }
@@ -769,7 +820,7 @@ fn white_x(@builtin(global_invocation_id) g: vec3u) {
 fn white_y(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
   if (any(p>=size())) { return; }
-  var rgb = blur(p,vec2i(0,1),vec3f(cfg[1020].y/cfg[0].z),vec3f(0));
+  var rgb = blur(p,vec2i(0,1),vec3f(cfg[1020].y/cfg[0].z));
   if (cfg[1020].z>0.0) { rgb = mix(rgb,vec3f(veil(p,vec2i(0,1),cfg[1020].w/cfg[0].z,true)),cfg[1020].z); }
   dst[idx(p)] = vec4f(rgb,1);
 }

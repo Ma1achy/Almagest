@@ -10,6 +10,14 @@ export default async function startPreview() {
   const config = {
     configLoader: 'runner',
     logLevel: 'error',
+    // A test-only module on the same origin as the viewer. Never shipped by vite build.
+    plugins: [{
+      name: 'psf-bench',
+      buildStart() {
+        this.emitFile({ type: 'chunk', id: join(process.cwd(), 'tests/psf/bench.ts'),
+          fileName: 'psf-bench.js', preserveSignature: 'strict' });
+      },
+    }],
     build: { outDir, sourcemap: false },
   };
   let server;

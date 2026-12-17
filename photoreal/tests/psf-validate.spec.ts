@@ -1,0 +1,166 @@
+import { test, expect, type Page } from '@playwright/test';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { radii } from '../tools/instrument-audit/miri-apertures';
+import reference from './psf/reference.json' with { type: 'json' };
+import { compareOptical } from './psf/optical';
+import { check, miriDrift, opticalFailures } from './psf/compare';
+import { SURVEY_PRESETS, PHYSICAL_CAMERA_PRESETS } from '../src/photometric/generated/config';
+import { computeCameraPixelScaleArcsec } from '../src/photometric/camera-optics';
+import { referenceRays } from './psf/rays';
+
+type Module = typeof import('./psf/bench');
+declare global {
+  interface Window { probe: ReturnType<Module['bench']> }
+}
+async function start(page:Page) {
+  page.on("pageerror",error=>console.error(error.message));
+  page.on("console",message=>{if(message.type()==="error") console.error(message.text().slice(0,500));});
+  await page.setViewportSize({width:320,height:320});
+  await page.goto('/?scenario=spiral');
+  await page.waitForFunction(()=>{
+    if (document.body.textContent?.includes('Graphics unavailable.'))
+      throw Error(document.body.innerText.slice(-700));
+    return window.__galaxyViewer?.getState().lastTelemetry;
+  },null,{timeout:120000});
+  return page.evaluate(async()=>{
+    window.__galaxyViewer!.setContinuousRender(false);
+    const path = '/psf-bench.js';
+    const module: typeof import('./psf/bench') = await import(path);
+    window.probe = module.bench();
+    return module.inventory();
+  });
+}
+
+const dir = process.env.PSF_RESULTS;
+for (const shard of [0,1,2,3,4,5,'WFI','Airy','field']) test('PSF matrix '+shard,async({page},info)=>{
+  test.setTimeout(720000);
+  const matrix = await start(page);
+  expect(new Set(matrix.filter(j=>j.field==='native').map(j=>j.camera)).size).toBe(Object.keys(PHYSICAL_CAMERA_PRESETS).length);
+  const out = dir ?? info.outputPath('psf');
+  mkdirSync(out,{recursive:true});
+  for (const [i,job] of matrix.entries()) {
+    if (shard!==(job.field.startsWith('radius') ? 'field' : job.camera==='roman_wfi' ? 'WFI' : job.camera==='ideal_space' ? 'Airy' : i%6)) continue;
+    const file = join(out,i+'.json');
+    const label = JSON.stringify(matrix[i]);
+    console.log(i,matrix.length,label);
+    const result = await page.evaluate(i=>window.probe(i),i);
+    writeFileSync(file,JSON.stringify(result));
+    for (const [name,errors] of Object.entries(result.errors))
+      expect.soft(Math.max(...errors.map(Math.abs)),label+' '+name).toBeLessThan(2e-5);
+    expect(result.rows.length,label).toBeGreaterThan(0);
+    for (const row of result.rows)
+      expect.soft(check(row,PHYSICAL_CAMERA_PRESETS[job.camera].spiderVanes),label).toEqual([]);
+  }
+});
+
+declare global {
+  interface Window { lensProbe: ReturnType<Module['filmBench']> }
+}
+test('film PSF matrix',async({page},info)=>{
+  test.setTimeout(300000);
+  await start(page);
+  const ids = await page.evaluate(async()=>{
+    const path = '/psf-bench.js';
+    const module:typeof import('./psf/bench') = await import(path);
+    window.lensProbe = module.filmBench();
+    return window.lensProbe.ids;
+  });
+  const out = dir ?? info.outputPath('psf');
+  mkdirSync(out,{recursive:true});
+  for (const [i,id] of ids.entries()) for (const field of [0,.45,.85]) {
+    const result=await page.evaluate(({i,field})=>window.lensProbe.run(i,field),{i,field});
+    writeFileSync(join(out,id+'-'+field+'.json'),JSON.stringify(result));
+    expect(result.rows).toHaveLength(3);
+    for (const row of result.rows) expect.soft(check(row),id).toEqual([]);
+    const error = Math.max(...Object.values(result.errors).flat().map(Math.abs));
+    expect.soft(error,id+' '+field).toBeLessThan(2e-5);
+  }
+});
+
+
+test('Euclid and IRAC folded intensities at measured axes',async({},info)=>{
+  test.setTimeout(120000);
+  const out = dir ?? info.outputPath('psf');
+  mkdirSync(out,{recursive:true});
+  const rays=referenceRays();
+  writeFileSync(join(out,'rays.json'),JSON.stringify(rays));
+  for (const {id,angle,model,ref,fit} of rays) {
+    expect.soft(Math.abs(model-ref),id).toBeLessThan(Math.abs(fit-ref)+1e-11);
+    // Twelve-place tabulation. Bound change in the signed residual.
+    expect.soft(Math.abs((model-ref)-(fit-ref)),id+' at '+angle).toBeLessThan(1e-11);
+  }
+});
+
+test('STPSF optical reference before the detector',async({},info)=>{
+  test.setTimeout(300000);
+  const out = dir ?? info.outputPath('psf');
+  mkdirSync(out,{recursive:true});
+  const results=[];
+  for (const id of Object.keys(reference) as (keyof typeof reference)[]) {
+    const row=compareOptical(id);
+    results.push(row);
+    expect.soft(opticalFailures(row),id).toEqual([]);
+  }
+  writeFileSync(join(out,'optical.json'),JSON.stringify(results));
+});
+
+
+test('viewer scene to optics flux for each survey',async({page},info)=>{
+  test.setTimeout(600000);
+  await start(page);
+  await page.evaluate(()=>{
+    const viewer=window.__galaxyViewer!;
+    viewer.setParams({subjectMode:'star',starSubjectBright:.75,nDustEmit:0});
+  });
+  const out = dir ?? info.outputPath('psf');
+  mkdirSync(out,{recursive:true});
+  const results=[];
+  for (const s of Object.values(SURVEY_PRESETS)) {
+    const pitch=computeCameraPixelScaleArcsec(PHYSICAL_CAMERA_PRESETS[s.camera]);
+    const result = await page.evaluate(async({id,pitch})=>{
+      const v=window.__galaxyViewer!;
+      v.setSurveyPreset(id);
+      v.setObs({freezeDetectorNoise:true,detectorFrame:7,enableDust:false});
+      const size=128;
+      const read=async(stage:'scene'|'optics')=>{
+        const a=await v.renderSceneLinear({width:size,height:size,stage,pixelScaleArcsec:pitch});
+        return [0,1,2].map(k=>a.slice(k*size**2,(k+1)*size**2).reduce((s,x)=>s+x,0));
+      };
+      await read('scene');
+      const before=await read('scene'), after=await read('optics');
+      return {id,before,after,error:before.map((v,i)=>(after[i]!-v)/Math.max(v,1e-30))};
+    },{id:s.id,pitch});
+    console.log(result.id,result.error);
+    expect.soft(Math.max(...result.before),s.id).toBeGreaterThan(0);
+    expect.soft(Math.max(...result.error.map(Math.abs)),s.id).toBeLessThan(2e-5);
+    results.push(result);
+  }
+  writeFileSync(join(out,'viewer.json'),JSON.stringify(results));
+});
+
+test('MIRI published aperture energies on the native grid',async({page},info)=>{
+  test.setTimeout(180000);
+  const matrix=await start(page);
+  const out=dir ?? info.outputPath('psf');
+  mkdirSync(out,{recursive:true});
+  const results=[];
+  for (const [filter,apertures] of Object.entries(radii)) {
+    const id='jwst.miri.'+filter;
+    const index=matrix.findIndex(j=>j.id===id && j.field==='native');
+    expect(index,id).toBeGreaterThanOrEqual(0);
+    const result=await page.evaluate(({index,apertures})=>window.probe(index,apertures),{index,apertures});
+    const row=result.rows[0]!;
+    expect.soft(check(row),id).toEqual([]);
+    const measured=row.apertureEE!;
+    expect(measured).toHaveLength(3);
+    for (const [i,ref] of [.70,.80,.85].entries()) {
+      const energy=measured[i]!;
+      expect.soft(energy,id).toBeGreaterThan(measured[i-1]??0);
+      expect.soft(energy,id).toBeLessThanOrEqual(1);
+      expect.soft(miriDrift(id,i,energy,ref),id).toBeLessThan(2e-5);
+      results.push({id,radius:apertures[i],ref,energy});
+    }
+  }
+  writeFileSync(join(out,'miri.json'),JSON.stringify(results));
+});

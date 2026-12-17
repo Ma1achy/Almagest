@@ -157,7 +157,7 @@ export class TelescopePass {
       throw new Error('Point list does not match the native scene grid');
     const key = JSON.stringify([
       ghost,
-      grid.bypass,
+      grid.bypass, grid.monochromatic,
       camera.presetId, grid.survey.id,
       camera.aureoleCorePx,
       camera.aureoleEnergyFrac,
@@ -167,7 +167,7 @@ export class TelescopePass {
       camera.apertureShape,
       camera.centralObstructionRatio,
       camera.outerPupilRatio, camera.mirrorPadCount,
-      camera.stpsf, camera.wavefrontRmsNm, camera.wfiSca, camera.wfiGrism, camera.nircamModule,
+      camera.stpsf, camera.wavefrontRmsNm, camera.wfiSca, camera.wfiFilterUm, camera.wfiGrism, camera.nircamModule,
       camera.filterFracBandwidth,
       camera.seeingFwhmArcsec,
       wavelengths,
