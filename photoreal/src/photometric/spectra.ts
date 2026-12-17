@@ -112,6 +112,7 @@ export interface SurveyBandMixTerm {
 export interface SurveyPresetConfig {
   id: BuiltinSurveyId;
   camera: import('./generated/config').PhysicalCameraPresetId;
+  bandCameras?: Record<string, import('./generated/config').PhysicalCameraPresetId>;
   stretch?: 'sdss_rgb';
   stackCount?: number;
   recipe?: string;
@@ -147,6 +148,10 @@ export interface RegisteredBandInfo {
   svoFilterId: string;
   effectiveWavelengthUm: number;
   psfFwhmArcsec?: number;
+  qe?: number;
+  gainEPerAdu?: number;
+  cruciform?: number;
+  psfWavelengthsUm?: readonly number[];
   pivotWavelengthUm: number;
   instrument: string;
   throughputKind: string;

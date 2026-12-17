@@ -7,7 +7,7 @@ import { stageFor } from '../graph/observe';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
-import { type FilmId, reciprocityWarning, filmDevice, trackedSeconds } from '../photometric/film/device';
+import { type FilmId, reciprocityWarning, filmStop, filmDevice, trackedSeconds } from '../photometric/film/device';
 import { leakFamilies, type LeakFamily } from '../photometric/film/instant';
 import { grainPerExposure, rigOf, swap } from '../photometric/film/rig';
 import ageing from '../../data/parts/ageing.json';
@@ -281,7 +281,7 @@ export function createSchema(session: RendererSession, actions: {
     },write:value=>{
       if (!obs.filmDevice || obs.filmDevice==='telescope') return;
       const [lo,hi]=filmDevice(obs.filmDevice).lens.fRange!;
-      obs.filmAperture=obs.unlockOptics ? Number(value) : Math.min(hi!,Math.max(lo!,Number(value)));
+      obs.filmAperture=obs.unlockOptics ? Number(value) : filmStop(filmDevice(obs.filmDevice).lens,Math.min(hi!,Math.max(lo!,Number(value))));
     },unit:'f-number',read:()=>obs.filmAperture ?? 1.8,
     visibleWhen:()=>onFilm() && !obs.surveyReplay && (obs.unlockOptics || (!instant() && lensOf() !== 'prime1000')) && (!automatic() || priority()==='Av'),help:'Used in manual mode or outside the meter range.'});
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
@@ -403,6 +403,16 @@ export function createSchema(session: RendererSession, actions: {
     return cam.presetId === 'ideal_space' ? idealCamera(cam, obs, renderGrid(params,camera,obs).pixelScaleArcsec,camera.focalLength_mm) : cam;
   };
   const limits=()=>exposureLimits(instrument());
+  for (const [id,response] of Object.entries(PHYSICAL_CAMERA_PRESETS.galex_uv.pulseResponse!)) {
+    const key = response.control;
+    o(key, id.split('.')[1]!.toUpperCase()+' pulse height', {
+      options:{'Survey average':0,...Object.fromEntries(response.widths.map((w,i)=>[String(response.first+i)+' bins · '+w+'″',response.first+i]))},
+      visibleWhen:()=>!!instrument().pulseResponse, read:()=>obs[key] ?? 0,
+      help:'Local detector gain from a pulse-height map. Low-gain regions typically have a broader PSF. One patch per view.'});
+  }
+  o('rotatorDeg', 'Camera rotator', {range: [-180,180,.1], unit:'°',
+    visibleWhen:()=>!!instrument().rotatingSpider, read:()=>obs.rotatorDeg ?? 0,
+    help:'Mechanical angle for one visit. Positive rotation turns diffraction spikes clockwise in pupil coordinates.'});
   o('apertureDiameterM', 'Aperture', {range: [.002, 2000, .0001], logarithmic:true, unit: 'm',
     openRange:()=>!!obs.unlockOptics,
     deviceRange:()=>obs.unlockOptics ? [.00001,1e9,.00001] : limits().eye ? [.002,.007,.0001] : alexa() ? [.05/22,.05/2.8,.00001] : [.00001,2000,.00001],

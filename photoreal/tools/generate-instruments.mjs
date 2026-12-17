@@ -19,6 +19,8 @@ for (const [presetId, {instrument, telescope, base, channel, label, group, setti
   if (instrument) {
     if (!fields[instrument]) throw Error(instrument);
     const spec = {...fields[telescope], ...fields[instrument]};
+    // The Spitzer Telescope Handbook uses "obscuration" (Table 3.3).
+    spec.central_obstruction_ratio ??= spec.central_obscuration_ratio;
     camera.enableRealisticOptics = true;
     const ref = registry.filters.find(f => f.instrument_id === instrument)?.research;
     for (const [key, name] of Object.entries(columns)) {
@@ -44,9 +46,31 @@ for (const [presetId, {instrument, telescope, base, channel, label, group, setti
   cameras[presetId] = camera;
 }
 
+// A camera-wide peak does not specify three QE values. Only use
+// band-keyed efficiencies or numeric spectral samples within their span.
+function detectorEfficiency(f, wavelengths) {
+  const qe = fields[f.instrument_id]?.qe_peak;
+  if (qe?.status !== 'verified' || typeof qe.value !== 'object' || !qe.value) return;
+  const band = qe.value[f.id.split('.').at(-1)];
+  if (typeof band === 'number') return band;
+  const knots = Object.entries(qe.value).flatMap(([label, value]) => {
+    const match = /^(\d+(?:\.\d+)?)(nm|um)$/.exec(label);
+    return match && typeof value === 'number' ? [[Number(match[1]) / (match[2] === 'nm' ? 1000 : 1),value]] : [];
+  }).sort(([a],[b])=>a-b);
+  if (knots.length < 2 || wavelengths[0] < knots[0][0] || wavelengths.at(-1) > knots.at(-1)[0]) return;
+  return wavelengths.reduce((sum, w) => {
+    const i = knots.findIndex(([um], i) => i > 0 && um >= w);
+    const [a, lo] = knots[i-1], [b, hi] = knots[i];
+    return sum + lo + (hi-lo)*(w-a)/(b-a);
+  },0) / wavelengths.length;
+}
+
 const bands = registry.filters.map(f => {
-  const {weights, zeroPoint} = integrate(f);
+  const {weights, zeroPoint, psfWavelengthsUm} = integrate(f);
   const sky = f.research?.sky_background;
+  const gain = f.research?.gain_e_per_adu;
+  const gainEPerAdu = gain?.status === 'verified' && gain.unit === 'e-/ADU' &&
+    typeof gain.value === 'number' ? gain.value : undefined;
   const skyMagArcsec2 = typeof sky?.value !== 'number' ? undefined :
     (sky.unit === 'AB mag/arcsec^2' || sky.unit.includes('SDSS asinh')) ? sky.value :
     sky.unit === 'MJy/sr' ? -2.5 * Math.log10(sky.value * 1e6 / 206265**2 / 3631) : undefined;
@@ -54,7 +78,7 @@ const bands = registry.filters.map(f => {
     response:f.svo_detector_type === 'energy_counter' ? 'energy' : 'photon',
     effectiveWavelengthUm:f.lambda_eff_um, pivotWavelengthUm:f.lambda_pivot_um, zeroPoint,
     skyMagArcsec2, psfFwhmArcsec: typeof f.research?.psf_fwhm_arcsec?.value === "number" ? f.research.psf_fwhm_arcsec.value : undefined,
-    ...bandSettings[f.id], weights };
+    qe: detectorEfficiency(f, psfWavelengthsUm), gainEPerAdu, ...bandSettings[f.id], psfWavelengthsUm, weights };
 });
 const byId = Object.fromEntries(bands.map(b => [b.id,b]));
 const recipes = Object.fromEntries(registry.proposed_survey_presets.map(p => [p.id,p]));

@@ -4,7 +4,7 @@ import {cameraEye,cameraFocalPx,cameraFrame,cameraScalePx,enterFlyFromOrbit} fro
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/rosse-core/camera-state';
 import {hardware} from '../../src/graph/hardware';
 import {expect,it} from 'vitest';
-import {compile,currentGraph,graph,library} from '../../src/graph/observe';
+import {compile,currentGraph,graph,library,stageFor} from '../../src/graph/observe';
 import {RendererSession,defaultSessionState} from '../../src/session/renderer-session';
 import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/photometric/export';
 
@@ -253,4 +253,14 @@ it('snapshots the shared age and only declared spread multipliers for history an
   const restored=decodeStateFromHash(encodeStateToHash({...scene,params:s.params,camera:s.camera,obs:scene.obs as typeof s.obs},true));
   expect(restored!.obs).toMatchObject({filmAgeYears:3,filmStorageC:12});
   expect(restored!.obs.filmDefects).toEqual({roller:1.2,gaps:0});
+});
+
+it('offers a visit angle only on rotator-equipped devices',()=>{
+  const controls=(survey:'lsst_gri'|'hsc_gri'|'kids_gri'|'hst_acs_bvi')=>
+    graph({survey,name:survey}).nodes.find(n=>n.id==='Optics')!.controls;
+  expect(stageFor.get('rotatorDeg')).toBe('Optics');
+  expect(controls('lsst_gri')).toContain('rotatorDeg');
+  expect(controls('hsc_gri')).toContain('rotatorDeg');
+  expect(controls('kids_gri')).toContain('rotatorDeg');
+  expect(controls('hst_acs_bvi')).not.toContain('rotatorDeg');
 });

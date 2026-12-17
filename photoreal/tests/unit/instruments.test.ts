@@ -70,3 +70,31 @@ it('integrates a wide energy response and narrow photon band against the actual 
     expect(lut[BAND_LUT_HEADER_VEC4S*4+c]! / observedFluxScale(obs.distanceMpc,0)).toBeCloseTo(expected,5);
   });
 });
+
+it('integrates each registered PSF over its own ordered SVO response', () => {
+  for (const b of bands) {
+    const q = b.psfWavelengthsUm!;
+    expect(q, b.id).toHaveLength(17);
+    expect(q.every((v,i) => v > 0 && (!i || v >= q[i-1]!)), b.id).toBe(true);
+    expect(q.at(-1)!, b.id).toBeGreaterThan(q[0]!);
+  }
+});
+
+it('uses passband QE without extrapolating sparse HSC data',()=>{
+  const qe=(id:string)=>bands.find(b=>b.id===id)!.qe;
+  expect(qe('decam.i')).toBe(.9);
+  expect(qe('hsc.r')).toBeGreaterThan(.87);
+  expect(qe('hsc.r')).toBeLessThan(.94);
+  expect(qe('hsc.nb387')).toBeUndefined();
+});
+
+it('uses SDSS baffle losses relative to on-axis throughput only on that camera',()=>{
+  const out = new Float32Array(60);
+  for (const survey of [surveys.sdss_opt,surveys.hst_acs_bvi]) {
+    const cam = devices[survey.camera];
+    detectorUniforms(out,cam,{...makeDefaultObs(),surveyPreset:survey.id,bandIds:survey.bandIds},
+      defaultCamera(),PRESETS.spiral,survey.wavelengthsUm,0);
+    expect(1-out[47]!).toBeCloseTo(survey===surveys.sdss_opt ? .682/.714 : 1,7);
+    if (survey===surveys.sdss_opt) expect(1/Math.sqrt(out[51]!)*scale(cam)).toBeCloseTo(1.51*3600,2);
+  }
+});

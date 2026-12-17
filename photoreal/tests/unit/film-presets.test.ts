@@ -37,3 +37,32 @@ it('renders every named film device exactly as before', () => {
   expect(Object.keys(now).sort()).toEqual(Object.keys(frozen).sort());
   for (const id of ids) expect(now[id], id).toEqual(frozen[id]);
 });
+
+it('selects the nearest available aperture by exposure difference', async () => {
+  const {filmStop} = await import('../../src/photometric/film/device');
+  const go = filmDevice('polaroid_go_color' as FilmId).lens;
+  expect(go.stops).toEqual([12,52]);
+  expect(filmStop(go,24)).toBe(12);
+  expect(filmStop(go,26)).toBe(52);
+  expect(filmStop({stops:[11,16,22]},14)).toBe(16);
+  expect(filmStop({},5.6)).toBe(5.6);
+});
+
+it('bypasses discrete stops in both the exposure and meter when optics are unlocked', () => {
+  const parameters = (unlockOptics: boolean) => filmParameters({
+    id: 'polaroid_go_color' as FilmId, unlockOptics, fNumber: 24, seconds: 1/60,
+    automatic: true, tracking: false, cdPerUnit: 2e-4, skyCd: 3e-3, crop: 1, frame: 7, stackCount: 1,
+  }, 320, 200);
+  const locked = parameters(false), unlocked = parameters(true);
+  expect(locked[2 * 4]).toBe(12);
+  expect(unlocked[2 * 4]).toBe(24);
+  expect(Array.from(locked.slice(989 * 4, 990 * 4))).toEqual([2, 12, 52, 0]);
+  expect(unlocked[989 * 4]).toBe(0);
+});
+
+it('accepts roll film in a programmed LC-A without bulb and uses the two Holga stops',()=>{
+  const camera=filmDevice('rig:lca_32.lca.trix.scan');
+  expect(camera.reflection).toBe(false);
+  expect(camera.body).toMatchObject({bulb:false,shutterS:[1/500,2]});
+  expect(filmDevice('rig:holga_60.holga.trix.scan').lens.stops).toEqual([8,11]);
+});

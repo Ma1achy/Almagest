@@ -76,6 +76,14 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   const pitch = out[4] ? 1 : scale / renderGrid(params, camera, obs).pixelScaleArcsec;
   out.set([pitch, pitch ** 2, cam.gainEPerAdu, n], 24);
   new Uint32Array(out.buffer, out.byteOffset)[32] = frame;
+  // Gunn et al. (2006) §4.3 and Fig. 17. Relative throughput after
+  // central calibration. Interpolate in squared field angle to the
+  // 3.02-degree full field. No additional roll-off across stitched tiles.
+  const v = cam.vignetting;
+  out[47] = v ? (v.edge - v.centre) / (1 - v.centre) : 0;
+  out[51] = v ? (scale / (v.radiusDeg * 3600)) ** 2 : 0;
+  out[55] = cam.chargeShiftPerElectron?.[0] ?? 0;
+  out[59] = cam.chargeShiftPerElectron?.[1] ?? 0;
   out[33] = cam.darkCurrentEPerSec * cam.exposureTimeSec;
 }
 

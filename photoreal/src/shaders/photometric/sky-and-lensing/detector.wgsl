@@ -93,7 +93,7 @@ fn pixel_flux(lo: vec2<f32>, pitch: f32) -> vec3<f32> {
 }
 
 fn column_spill(cell: vec2<i32>, pitch: f32, area: f32,
-                conversion: vec3<f32>, background: vec3<f32>, well: f32) -> vec3<f32> {
+                conversion: vec3<f32>, background: vec3<f32>, well: vec3f) -> vec3<f32> {
   var spill = vec3<f32>(0);
   // Split the expected overflow up and down the CCD column. Each successive
   // pair receives at most two wells. Bound the gather to keep the pass local.
@@ -103,7 +103,7 @@ fn column_spill(cell: vec2<i32>, pitch: f32, area: f32,
       let pos = obs.screen_cfg.xy*0.5 + vec2<f32>(cell+vec2<i32>(0,i))*pitch;
       if (pos.y >= obs.screen_cfg.y || pos.y+pitch <= 0.0) { continue; }
       let incident = pixel_flux(pos,pitch)*conversion + background;
-      spill += clamp(0.5*(incident-well)-f32(abs(i)-1)*well,vec3<f32>(0),vec3<f32>(well))*u_sky.sky_fx_cfg.w;
+      spill += clamp(0.5*(incident-well)-f32(abs(i)-1)*well,vec3<f32>(0),well)*u_sky.sky_fx_cfg.w;
     }
   }
   return spill;
@@ -122,27 +122,35 @@ fn exposure_dose() -> f32 {
 fn exposure_background(dose: f32) -> vec3f {
   // A variable aperture changes the photon rate, never the dark current.
   let time = select(1.,auto_exp_ro[0]/u_cam_opt.exposure.y,u_cam_opt.exposure.w>.5);
-  return u_cam_opt.background.xyz*dose + u_cam_opt.dark*(time-dose);
+  return u_cam_opt.background.xyz*dose + u_cam_opt.band_dark.xyz*(time-dose);
+}
+
+fn field_transmission(cell: vec2i, loss: f32, inverse_radius_squared: f32) -> f32 {
+  let r = vec2f(cell) + vec2f(.5);
+  return 1. - loss * min(1.,dot(r,r) * inverse_radius_squared);
 }
 
 fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, phase: u32, phases: u32) -> vec3<f32> {
   let key = bitcast<vec2<u32>>(cell);
-  let read_rms = u_cam_opt.background.w;
-  let dose = exposure_dose();
+  let read_rms = u_cam_opt.band_read.xyz;
+  // Apply before shot noise, clipping and flat-field correction. The
+  // dark rate is independent of illumination. Treat the spill stencil
+  // as local compared with the scale of the vignetting profile.
+  let dose = exposure_dose() * field_transmission(cell,u_cam_opt.band_gain.w,u_cam_opt.band_read.w);
   let conversion = u_cam_opt.conversion.xyz * units * dose;
   let background = exposure_background(dose);
-  let well = u_cam_opt.conversion.w;
+  let well = u_cam_opt.band_well.xyz;
   // Independent Poisson processes for source, sky and dark add in charge.
   var mean = max(flux,vec3<f32>(0))*conversion + background;
   // normal_pair clamps its first uniform to 2^-24, hence |z| < 6.
   // Once even that lower bound fills the well, positive column spill
   // cannot change any read. Keep read noise, ADC and stack rejection.
   let charge_floor = mean*area - 6.*sqrt(mean*area);
-  let saturated = well>0. && all(mean*area>=vec3f(30.)) && all(charge_floor>vec3f(well*area+1.));
+  let saturated = all(well>vec3f(0)) && all(mean*area>=vec3f(30.)) && all(charge_floor>well*area+1.);
   if (!saturated) {
     mean += column_spill(cell, pitch, area, conversion, background, well);
   }
-  let gain = u_cam_opt.sampling.z;
+  let gain = u_cam_opt.band_gain.xyz;
   let count = exposure_count();
   // Independent Poisson exposures add exactly for the ideal counter
   // (no well, read noise or ADC). Keep per-exposure cosmic rays separate.
@@ -158,8 +166,8 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   // charges add exactly and the summed Gaussian read variance is Nσ².
   // Aggregate quantisation as for a spatial bin above one native pixel.
   // Retain the full per-frame path for particles and possible overflow.
-  if (count>64u && u_cam_opt.exposure.w==1. && well>0. &&
-      u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<vec3f(well))) {
+  if (count>64u && u_cam_opt.exposure.w==1. && all(well>vec3f(0)) &&
+      u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<well)) {
     let samples=area*f32(count);
     let electronic=sqrt(samples*read_rms*read_rms+(samples-1.)*gain*gain/12.);
     var recorded=vec3f(0);
@@ -167,7 +175,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let h=pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
       let g=normal_pair(h);
       let charge=photon_count(mean[b]*samples,u32_to_u01(h.z),g.x);
-      recorded[b]=round((charge+electronic*g.y)/gain)*gain/samples;
+      recorded[b]=round((charge+electronic[b]*g.y)/gain[b])*gain[b]/samples;
     }
     return (recorded-background)/conversion;
   }
@@ -177,7 +185,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   // One-sided model sigma clipping in electrons. The noiseless scene
   // supplies the expectation even for small stacks and bright stars.
   let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
-  let expected = select(mean, min(mean,vec3f(well)),well > 0.0);
+  let expected = select(mean, min(mean,well),well > vec3f(0));
   let limit = expected*area + 5.0*sqrt(expected*area + electronic*electronic + gain*gain/12.0) + 3.0;
   // ACS/WFC: ~2% of pixels affected per 1000 s, about nine pixels
   // per primary track at the adopted event flux (docs/cosmic-rays.md).
@@ -197,12 +205,12 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let masked = phases>1u && u_sky.artefact_cfg.x!=3. &&
         u32_to_u01(pcg3d_sky(h.x,h.y,seed).z)<maskProbability;
       let g = normal_pair(h);
-      var charge = well*area;
+      var charge = well[b]*area;
       if (!saturated) { charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b]; }
       var sample = charge;
-      if (well > 0.0) {
-        let voltage = min(charge, well*area) + electronic*g.y;
-        sample = round(voltage/gain)*gain;
+      if (well[b] > 0.0) {
+        let voltage = min(charge, well[b]*area) + electronic[b]*g.y;
+        sample = round(voltage/gain[b])*gain[b];
       }
       lowest[b] = min(lowest[b],sample);
       if (masked || (count >= 3u && u_sky.artefact_cfg.x == 3.0 && sample > limit[b])) { continue; }
@@ -244,6 +252,32 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   return result;
 }
 
+// Gruen et al. (2015) Eq. 3.2, retaining only the two charges
+// adjoining a boundary. Exchanging the cells reverses the transfer.
+fn boundary_transfer(a: vec3f, b: vec3f, shift: f32) -> vec3f {
+  return (0.5 * shift) * (b - a) * (b + a);
+}
+
+fn displaced_flux(pos: vec2f, pitch: f32, units: f32, flux: vec3f) -> vec3f {
+  let shift = vec2f(u_cam_opt.band_well.w,u_cam_opt.band_dark.w);
+  if (all(shift == vec2f(0))) { return flux; }
+  let dose = exposure_dose();
+  let rate = u_cam_opt.conversion.xyz * units * dose;
+  let bg = exposure_background(dose);
+  let well = u_cam_opt.band_well.xyz;
+  let q = clamp(flux*rate+bg,vec3f(0),well);
+  var delta = vec3f(0);
+  for (var i=0u; i<4u; i++) {
+    let axis = i/2u;
+    let d = select(vec2f(pitch,0),vec2f(0,pitch),axis==1u);
+    let next = pos + select(d,-d,i%2u==1u);
+    if (any(next+pitch<=vec2f(0)) || any(next>=obs.screen_cfg.xy)) { continue; }
+    let other = clamp(pixel_flux(next,pitch)*rate+bg,vec3f(0),well);
+    delta += boundary_transfer(q,other,shift[axis]);
+  }
+  return flux + delta/max(rate,vec3f(1e-30));
+}
+
 fn resample_phase(centre: vec2f, lo: vec2f, pitch: f32, units: f32, phase: u32, phases: u32) -> vec3f {
   // Near native sampling, fit the effective resampling footprint to
   // clipped blank-sky covariance. Only redistribute the stochastic
@@ -258,7 +292,8 @@ fn resample_phase(centre: vec2f, lo: vec2f, pitch: f32, units: f32, phase: u32, 
     for (var x = floor(lo.x); x < hi.x; x += 1.0) {
       let addr = vec2<f32>(x,y);
       let weight = (min(hi,addr+1.0)-max(lo,addr))*pitch;
-      let flux = pixel_flux(centre+addr*pitch,pitch);
+      let pos = centre+addr*pitch;
+      let flux = displaced_flux(pos,pitch,units,pixel_flux(pos,pitch));
       let observed = expose(vec2<i32>(addr),flux,units,1.0,pitch,phase,phases);
       if (drop<1.) {
         let w = max(vec2f(0),min(hi,addr+1.-inset)-max(lo,addr+inset));

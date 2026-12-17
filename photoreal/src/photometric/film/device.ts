@@ -124,7 +124,7 @@ export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = 
   const reflection = stock.impl === 'instant_diffusion_transfer';
   const mono = stock.impl === 'photochemical_bw' || (reflection && stock.logSensitivity.length === 1);
   if (reflection !== (chain[3]?.impl === 'reflection_view') ||
-      reflection !== !body.bulb || lens.fRange![0]! < 0.5 ||
+      reflection !== !!body.instantBack || lens.fRange![0]! < 0.5 ||
       lens.fRange![0]! > lens.fRange![1]! || stock.params.iso <= 0 ||
       stock.logSensitivity.length !== (mono ? 1 : 3)) throw Error('Incompatible camera or medium');
   for (const curve of [stock.hd, ...stock.logSensitivity, ...(stock.fourthLayer ? [stock.fourthLayer.logSensitivity] : [])]) {
@@ -361,4 +361,11 @@ export function reciprocityWarning(stock:Medium, seconds:number) {
   if (stock.nr && seconds>=stock.nr) return 'Not recommended from '+stock.nr+' s';
   const last = stock.times?.at(-1)?.[0] ?? stock.params.criticalS;
   return seconds>last ? 'Estimated beyond '+Number(last.toPrecision(3))+' s' : '';
+}
+
+// Nearest aperture in exposure stops. Geometric midpoints are halfway in EV.
+export function filmStop(lens: {stops?: number[]; fRange?: number[]}, requested: number) {
+  const stops = lens.stops;
+  if (!stops) return requested;
+  return stops.find((f,i) => i === stops.length-1 || requested*requested < f*stops[i+1]!)!;
 }

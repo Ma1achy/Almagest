@@ -202,3 +202,30 @@ it('meters the planned ACS press visit even when sky alone would favour longer s
   expect(ae[26]!*ae[27]!).toBe(9600);
   expect(ae[27]).toBeLessThanOrEqual(ae[23]!);
 });
+
+it('uses the SDSS amplifier of the selected filter even when channels move',()=>{
+  const obs=makeDefaultObs();
+  obs.surveyPreset='custom_bands';
+  obs.bandIds=['sdss.g','sdss.z','sdss.u'];
+  const co=new Float32Array(48);
+  photonBudget(co,PHYSICAL_CAMERA_PRESETS.sdss_2p5m,obs,defaultCamera(),[.48,.9,.35]);
+  expect([...co.slice(44,47)]).toEqual([5,6,2]);
+  photonBudget(co,PHYSICAL_CAMERA_PRESETS.hst_acs,obs,defaultCamera(),[.48,.9,.35]);
+  expect([...co.slice(44,47)]).toEqual([2,2,2]);
+});
+
+it('projects the Euclid infrared detectors onto the VIS grid and leaves custom filters alone', async ()=>{
+  const {SURVEY_PRESETS} = await import('../../src/photometric/generated/config');
+  const {bandCamera} = await import('../../src/photometric/observe/telescope');
+  const survey=SURVEY_PRESETS.euclid_ero;
+  const obs={...makeDefaultObs(),surveyPreset:survey.id,bandIds:survey.bandIds};
+  const vis=PHYSICAL_CAMERA_PRESETS.euclid_vis, ir=PHYSICAL_CAMERA_PRESETS.euclid_nisp_p;
+  const co=new Float32Array(60);
+  photonBudget(co,vis,obs,defaultCamera(),survey.wavelengthsUm);
+  expect(co[44]).toBeCloseTo(ir.gainEPerAdu,5);
+  expect(co[46]).toBeCloseTo(vis.gainEPerAdu,5);
+  expect(co[48]).toBeCloseTo(ir.readNoiseElectrons*(vis.pixelSizeUm*ir.focalLengthM)/(ir.pixelSizeUm*vis.focalLengthM),5);
+  expect(co[50]).toBeCloseTo(vis.readNoiseElectrons,5);
+  expect(bandCamera(vis,'custom_bands',survey.wavelengthsUm[0])).toBe(vis);
+  expect(bandCamera(PHYSICAL_CAMERA_PRESETS.hst_acs,obs.surveyPreset,survey.wavelengthsUm[0])).toBe(PHYSICAL_CAMERA_PRESETS.hst_acs);
+});

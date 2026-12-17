@@ -14366,12 +14366,12 @@
      "status": "verified"
     },
     "central_obstruction_ratio": {
-     "value": 0.5,
+     "value": 0.5261111111111111,
      "unit": "linear",
-     "source_url": "https://arxiv.org/pdf/1612.05560",
-     "locator": "Sec 2.4 text '0.9 m secondary'; Table 2 lists 947 mm diameter (secondary)",
-     "status": "unverified",
-     "note": "derived 0.9/1.8; true obstruction incl. baffles not stated. Table 2 effective area '0.65 x pi 92^2 cm^2 = 17284 cm^2 including diffraction and obscuration'"
+     "source_url": "https://outerspace.stsci.edu/spaces/PANSTARRS/pages/298812299/PS1%2BFacility%2Bdesign%2Band%2Bconstruction",
+     "locator": "Telescope characteristics, 947 mm secondary and 1800 mm primary",
+     "status": "derived",
+     "note": "UNVERIFIED as an effective obstruction until a baffle drawing is available."
     },
     "collecting_area_m2": {
      "value": 1.7284,
@@ -14453,12 +14453,12 @@
      "status": "verified"
     },
     "gain_e_per_adu": {
-     "value": null,
+     "value": 1,
      "unit": "e-/DN",
-     "source_url": "https://arxiv.org/pdf/1612.05245",
-     "locator": "not found in fetched text",
-     "status": "unverified",
-     "note": "per-cell gains used for weight images (Waters+2016) but value not stated in extracted text"
+     "source_url": "https://academic.oup.com/mnras/article/435/3/1825/1019627",
+     "locator": "PS1 SAS2 survey noise model, typical cell header gain",
+     "status": "verified",
+     "note": "Approximate gain corroborated by Tonry et al. 2012 footnote 9. Median saturation of 60400 DN converted at this gain. Individual cells vary."
     },
     "dark_current_e_per_s": {
      "value": "small, temperature dependent",
@@ -15976,12 +15976,12 @@
      "note": "not read; Miyazaki+18 page partially fetched (remaining part blocked by rate limit)"
     },
     "pupil_geometry": {
-     "value": "prime-focus unit held by spider vanes (commonly 4); not verified",
+     "value": "Four offset 224 mm arms at mirrored 51.75 degrees",
      "unit": "",
-     "source_url": null,
-     "locator": "",
+     "source_url": "https://subarutelescope.org/staff/guyon/05projects.web/SCExAO.web/PIAAlenses.pdf",
+     "locator": "Fig. 2 and Table 1",
      "status": "unverified",
-     "note": "Miyazaki+18 spider section not read (fetch limit)"
+     "note": "UNVERIFIED transfer from SCExAO. Need a prime-focus image including the cage."
     },
     "focal_length_m": {
      "value": 18.32,
@@ -17395,20 +17395,20 @@
      "note": "5.0/8.4 for the M1 annulus; true pupil obstruction set by camera/M2 baffles - not verified"
     },
     "pupil_geometry": {
-     "value": null,
+     "value": "Radii 4.18 and 2.558 m. Paired 50 mm chords at 45 and 135 degrees, offsets +/-400 mm.",
      "unit": "",
-     "source_url": "https://arxiv.org/pdf/0805.2366",
-     "locator": "Sect. 2.7.3",
-     "status": "unverified",
-     "note": "spider vane count/width not found; PhoSim simulates 'the telescope spider' (Ivezic Sect. 2.7.3)"
+     "source_url": "https://github.com/LSSTDESC/imSim/blob/main/imsim/diffraction.py",
+     "locator": "RUBIN_SPIDER_GEOMETRY and dist_thick_line",
+     "status": "verified",
+     "note": "Thickness parameter is a half-width. Geometry describes the imSim pupil."
     },
     "diffraction_spike_pattern": {
-     "value": null,
+     "value": "Rotating cross",
      "unit": "",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not verified; alt-az mount with rotator so spikes fixed relative to camera, sky-rotating between visits (inference)"
+     "source_url": "https://rubinobservatory.org/explore/rubin-basics/diffraction-spikes",
+     "locator": "Camera rotation between exposures",
+     "status": "verified",
+     "note": "Per-visit angle. Stack smear UNVERIFIED."
     },
     "f_ratio": {
      "value": 1.234,
@@ -17504,12 +17504,12 @@
      "note": "obs_lsst 'saturation' values; unit (ADU vs e-) not stated in file - likely ADU; spec ~100k e- not verified"
     },
     "dark_current_e_per_s": {
-     "value": null,
+     "value": 0.021,
      "unit": "e-/pix/s",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not found"
+     "source_url": "https://lsstcam.lsst.io/",
+     "locator": "Key numbers, Camera Team Table 6",
+     "status": "verified",
+     "note": "ITL. e2v sensors give 0.023."
     },
     "exposure_time_s": {
      "value": 30,
@@ -17952,12 +17952,15 @@
      "status": "verified"
     },
     "full_well_e": {
-     "value": null,
+     "value": [
+      110000,
+      180000
+     ],
      "unit": "e-",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not found in Sutherland+2015; ESO VIRCAM user manual not fetched"
+     "source_url": "https://www.eso.org/sci/facilities/paranal/decommissioned/vircam/doc/VIS-MAN-ESO-06000-0002_P94.pdf#page=19",
+     "locator": "VIRCAM User Manual p.13",
+     "status": "verified",
+     "note": "5% nonlinearity at 0.7 V. Renderer takes the interval midpoint."
     },
     "nonlinearity": {
      "value": "2-4 percent at 10,000 ADU (one detector 10 percent); corrected with polynomial fits",
@@ -18434,12 +18437,12 @@
      "status": "verified"
     },
     "gain_e_per_adu": {
-     "value": null,
+     "value": 4.7,
      "unit": "e-/ADU",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not found; Dye+2006 Sect 3 notes IPC makes photon-transfer gain overestimated by ~1.2"
+     "source_url": "https://about.ifa.hawaii.edu/ukirt/instruments/wfcam/wfcam-science-arrays/",
+     "locator": "Table 2.1 camera 3, array 76",
+     "status": "verified",
+     "note": "Single-target reference detector recommended by UKIRT. Gain corrected for IPC."
     },
     "dark_current_e_per_s": {
      "value": "'very low' (qualitative)",
@@ -18450,12 +18453,12 @@
      "note": "no number given"
     },
     "full_well_e": {
-     "value": null,
+     "value": 186000,
      "unit": "e-",
-     "source_url": "",
-     "locator": "",
-     "status": "unverified",
-     "note": "not found"
+     "source_url": "https://about.ifa.hawaii.edu/ukirt/instruments/wfcam/wfcam-science-arrays/",
+     "locator": "Table 2.1 camera 3, array 76",
+     "status": "verified",
+     "note": "Single-target reference detector recommended by UKIRT. Gain corrected for IPC."
     },
     "nonlinearity": {
      "value": "detector responses measured linear at EDR time (Irwin+2006)",
@@ -19083,10 +19086,10 @@
     "aperture_diameter_m": {
      "value": 2.4,
      "unit": "m",
-     "source_url": null,
-     "locator": "",
-     "status": "unverified",
-     "note": "Standard HST value from memory; no STScI page stating it was fetched this session (WebFetch quota exhausted)."
+     "source_url": "https://science.nasa.gov/mission/hubble/observatory/design/optics/",
+     "locator": "Optics, primary mirror",
+     "status": "verified",
+     "note": "Physical diameter."
     },
     "central_obstruction_ratio": {
      "value": 0.33,
@@ -23088,28 +23091,36 @@
      "status": "verified"
     },
     "central_obstruction_ratio": {
-     "value": null,
-     "unit": "",
-     "source_url": "https://stpsf.readthedocs.io/en/latest/roman.html",
-     "locator": "",
-     "status": "unverified",
-     "note": "not stated on fetched pages; STPSF ships GSFC pupil images varying by detector/filter/field point (use those)"
+     "value": 0.3085,
+     "unit": "R",
+     "source_url": "https://stpsf.readthedocs.io/en/stable/roman.html",
+     "locator": "STPSF data 2.3.0 post-SCIPA, tools/instrument-audit/stpsf",
+     "status": "derived",
+     "note": "Derived model. F146 median stop for analytic area, eight-filter quadratic mean RMS. Fourier path uses signed per-filter OPD."
     },
     "pupil_geometry": {
-     "value": null,
+     "value": "STPSF 2.3.0 per-filter majority masks. F146 auxiliary geometry in devices.json.",
      "unit": "",
-     "source_url": "https://stpsf.readthedocs.io/en/latest/roman.html",
-     "locator": "'Pupil variation and pupil masks in the WFI model'",
-     "status": "unverified",
-     "note": "STPSF pupil masks per SCA/filter; number/offset of struts not read numerically this session (memory: 6 struts -> spikes; unverified)"
+     "source_url": "https://stpsf.readthedocs.io/en/stable/roman.html",
+     "locator": "STPSF data 2.3.0 post-SCIPA, tools/instrument-audit/stpsf",
+     "status": "derived",
+     "note": "Derived model. F146 median stop for analytic area, eight-filter quadratic mean RMS. Fourier path uses signed per-filter OPD."
+    },
+    "wavefront_error_nm_rms": {
+     "value": 61.51,
+     "unit": "nm",
+     "source_url": "https://stpsf.readthedocs.io/en/stable/roman.html",
+     "locator": "STPSF data 2.3.0 post-SCIPA, tools/instrument-audit/stpsf",
+     "status": "derived",
+     "note": "Derived model. F146 median stop for analytic area, eight-filter quadratic mean RMS. Fourier path uses signed per-filter OPD."
     },
     "diffraction_spike_pattern": {
-     "value": "'splintery diffraction spikes' in first images (count not stated)",
-     "unit": "",
-     "source_url": "https://www.nasa.gov/news-release/nasa-releases-first-images-from-nancy-grace-roman-space-telescope/",
-     "locator": "Carina caption (science.nasa.gov first-images page)",
-     "status": "unverified",
-     "note": "count of spikes not given on official pages read"
+     "value": 12,
+     "unit": "rays",
+     "source_url": "https://arxiv.org/abs/2209.06829",
+     "locator": "Troxel et al. §4.1",
+     "status": "verified",
+     "note": "Six supports, two rays per axis."
     },
     "focal_length_m": {
      "value": null,

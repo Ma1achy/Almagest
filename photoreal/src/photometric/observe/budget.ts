@@ -1,7 +1,8 @@
 import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS } from '../generated/config';
 import {cameraEye,cameraRotationMatrix,type CameraState} from '../../rosse-core/camera';
 import type {ObsState} from '../types';
-import {evaluateDetectorElectronsAndSnr,type PhysicalCameraConfig} from '../camera-optics';
+import {bandCamera} from './telescope';
+import {computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr,type PhysicalCameraConfig} from '../camera-optics';
 // Driver et al. 2016, Table 2, extrapolated integrated galaxy light.
 // Wavelength (µm), νIν (nW/m²/sr). Interpolate between filters, not RGB slots.
 const light = [
@@ -63,18 +64,31 @@ export function photonBudget(out:Float32Array,cam:PhysicalCameraConfig,obs:ObsSt
   // In the absence of astrometry, use the world equator as the ecliptic.
   const latitude = obs.eclipticLatitudeDeg ?? Math.asin(Math.max(-1, Math.min(1,-rotation[8]!))) * 180 / Math.PI;
   for (const b of [0,1,2] as const) {
-    const sky = skyComponents(cam.presetId, bands[b]!, latitude, site, local);
+    const channel = bandCamera(cam,obs.surveyPreset,bands[b]!);
+    const sky = skyComponents(channel.presetId, bands[b]!, latitude, site, local);
     const band = obs.surveyPreset === 'custom_lambda' ? undefined :
-      REGISTERED_BANDS.find(f => f.id === obs.bandIds[b] && f.instrument === cam.instrument);
+      REGISTERED_BANDS.find(f => f.id === obs.bandIds[b] && f.instrument === channel.instrument);
+    // A detector with filter-specific amplifiers (SDSS) has no single ADC step.
+    // Common-grid approximation. Scale extensive terms by the solid angle
+    // ratio and independent read RMS by its square root. Spatial covariance
+    // from interpolation and separate visit times are not represented.
+    const ratio = computeCameraPixelScaleArcsec(cam)/computeCameraPixelScaleArcsec(channel);
+    const area = ratio*ratio;
+    const dark = band?.darkCurrentEPerSec ?? channel.darkCurrentEPerSec;
+    out[44+b] = band?.gainEPerAdu ?? channel.gainEPerAdu;
+    out[48+b] = channel.readNoiseElectrons*ratio;
+    out[52+b] = channel.detectorType === 'mcp' || channel.detectorType === 'ideal' ? 0 : channel.fullWellElectrons*area;
+    out[56+b] = dark*cam.exposureTimeSec*area;
     const measured = site === 'in_situ' ? undefined : band?.skyMagArcsec2;
     // A measured band background already includes the observatory sky.
     // Only the camera's missing near-clip column is additional.
     const surface = measured == null ? sky.total : ab(measured) + sky.galactic;
-    const budget = evaluateDetectorElectronsAndSnr({...cam, stackCount: 1,
-      darkCurrentEPerSec: band?.darkCurrentEPerSec ?? cam.darkCurrentEPerSec,
+    const budget = evaluateDetectorElectronsAndSnr({...channel, stackCount: 1,
+      qeBands:band?.qe == null ? channel.qeBands : [band.qe,band.qe,band.qe],
+      exposureTimeSec:cam.exposureTimeSec, darkCurrentEPerSec:dark,
       skyMagArcsec2: obs.skyMagArcsec2 ?? 22.5 - 2.5*Math.log10(surface)},
       1, b, 1, band?.zeroPoint);
     out[16+b] = budget.signalElectrons;
-    out[20+b] = budget.skyElectronsPerPx + budget.darkElectronsPerPx;
+    out[20+b] = (budget.skyElectronsPerPx + budget.darkElectronsPerPx)*area;
   }
 }

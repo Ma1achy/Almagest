@@ -13,7 +13,7 @@ import {
   computeCameraPixelScaleArcsec,
 } from '../../src/photometric/camera-optics';
 import {
-  pixelResponse,
+  pixelResponse, scatterCross,
   bandKernel,
   integralImage,
   kernelBlocks,
@@ -408,7 +408,7 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
       u_cam_opt.opt0.y=1.0;
       u_cam_opt.opt3.z=select(1.0,0.0,id.x==2u);
       u_sky.sky_fx_cfg.w=select(0.72,0.0,id.x==3u);
-      pixels[id.x]=vec4<f32>(column_spill(vec2<i32>(i32(min(id.x,1u))-1,-7),1.0,1.0,vec3<f32>(1),vec3<f32>(0),20.0),1);
+      pixels[id.x]=vec4<f32>(column_spill(vec2<i32>(i32(min(id.x,1u))-1,-7),1.0,1.0,vec3<f32>(1),vec3<f32>(0),vec3<f32>(20.0)),1);
     }`;
   const flux = new Float32Array(180);
   const pixels = new Float32Array(16);
@@ -694,4 +694,38 @@ it('keeps exact flux for stars past magnitude -1.6 and drops non-finite points',
   expect([at(2, 0), at(2, 1), at(2, 2)]).toEqual([0, 0, 8]);
   expect(scene.every(Number.isFinite)).toBe(true);
   expect(deposits.every((w) => w === 0)).toBe(true);
+});
+
+it('resolves MIRI IPC axes, cruciform break and radial scatter without wrapping', () => {
+  const ipc = pixelResponse(PHYSICAL_CAMERA_PRESETS.jwst_miri.pixelResponse!, 5.6);
+  expect(ipc.centre).toBeCloseTo(.834,12);
+  expect(ipc.side).toBe(.033);
+  expect(ipc.vertical).toBe(.024);
+  const stamp = new Float64Array(41**2), amplitude = .004455;
+  stamp[20*41] = 1;
+  scatterCross(stamp,41,amplitude);
+  expect(stamp[20*41+11]).toBeCloseTo(amplitude*.5*Math.exp(-11/25),12);
+  expect(stamp[20*41+12]).toBeCloseTo(amplitude*Math.exp(-12/25),12);
+  expect(stamp[32*41+5]).toBeCloseTo(amplitude*.005*Math.exp(-13/24),12);
+  expect(stamp[20*41+40]).toBeCloseTo(0,12);
+});
+
+it('exchanges equal and opposite charge across a DECam N1 boundary',()=>{
+  const code=`
+    ${detector.slice(detector.indexOf('fn boundary_transfer'),detector.indexOf('fn displaced_flux'))}
+    @group(0) @binding(0) var<storage,read_write> cells:array<vec4<f32>>;
+    @compute @workgroup_size(1) fn main(){
+      let origin=vec3f(50000,50000,25000);
+      let other=vec3f(0,50000,0);
+      cells[0]=vec4<f32>(boundary_transfer(origin,other,1.4e-7),0);
+      cells[1]=vec4<f32>(boundary_transfer(other,origin,1.4e-7),0);
+      cells[2]=vec4<f32>(boundary_transfer(origin,other,1.0e-7),0);
+    }`;
+  const cells=new Float32Array(12);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main',1,{0:[cells]});
+  expect(cells[0]).toBeCloseTo(-175,3);
+  expect(cells[1]).toBe(0);
+  expect(cells[2]).toBeCloseTo(-43.75,3);
+  expect(cells[4]).toBe(-cells[0]!);
+  expect(cells[8]).toBeCloseTo(-125,3);
 });

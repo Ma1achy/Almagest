@@ -75,6 +75,8 @@ import {
 import {
   AUTO_EXPOSURE_HIST_BINS,
   PHYSICAL_CAMERA_PRESETS,
+  atRotator,
+  ocularRmsNm,
   computeCameraPixelScaleArcsec,
   resolveCameraPresetForState,
   type PhysicalCameraConfig,
@@ -535,7 +537,7 @@ export class RenderResources {
   private opticalView = '';
   private opticalFrame: FrameTelemetry | null = null;
   private filmSceneKey?: string;
-  private readonly camOpticsF32 = new Float32Array(44);
+  private readonly camOpticsF32 = new Float32Array(60);
   private readonly autoExpUniF32 = new Float32Array(40);
   private meterKey = "";
   private meterPose = "";
@@ -1566,7 +1568,7 @@ export class RenderResources {
       undefined,
       obs.telescopeOptics,
     );
-    const basePreset: PhysicalCameraConfig = PHYSICAL_CAMERA_PRESETS[presetId];
+    const basePreset = atRotator(PHYSICAL_CAMERA_PRESETS[presetId], obs.rotatorDeg);
     const limits = exposureLimits(basePreset);
     const program = obs.exposureProgram;
     const survey = !limits.programmable && !!program;
@@ -1574,6 +1576,7 @@ export class RenderResources {
     const effCamCfg: PhysicalCameraConfig = basePreset.virtualCamera
       ? idealCamera(basePreset, obs, renderGrid(params, camera, obs).pixelScaleArcsec, camera.focalLength_mm) : {
       ...basePreset,
+      pulseFuv:obs.pulseFuv, pulseNuv:obs.pulseNuv,
       apertureDiameterM: obs.unlockOptics && obs.apertureDiameterM ? obs.apertureDiameterM : limits.eye ? Math.max(.002, Math.min(.007,obs.apertureDiameterM ?? .007))
         : survey ? basePreset.apertureDiameterM : obs.apertureDiameterM ?? basePreset.apertureDiameterM,
       focalLengthM: camera.focalLength_mm ? camera.focalLength_mm / 1000 : basePreset.focalLengthM,
@@ -1590,7 +1593,10 @@ export class RenderResources {
     this.opticalCamera = effCamCfg;
     // A lens body sets its own f-number range and exposure index.
     const lens = basePreset.lens;
-    if (limits.eye) effCamCfg.stackCount = 1;
+    if (limits.eye) {
+      effCamCfg.stackCount = 1;
+      effCamCfg.wavefrontRmsNm = ocularRmsNm(effCamCfg.apertureDiameterM);
+    }
     if (basePreset.selectableGain && manual) {
       effCamCfg.fullWellElectrons = Math.min(effCamCfg.fullWellElectrons,basePreset.selectableGain.adcMax*effCamCfg.gainEPerAdu);
     }
@@ -2398,6 +2404,7 @@ export class RenderResources {
         camera:
           dbg || obs.presentMode !== 1 ? PHYSICAL_CAMERA_PRESETS.ideal_space : this.opticalCamera,
         survey: {
+          id: obs.surveyPreset,
           bandIds: obs.bandIds,
           wavelengthsUm: resolveBandWavelengthsUm({ ...obs, presentMode: 2 }),
         },
@@ -3252,7 +3259,7 @@ export class RenderResources {
         {
           pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
           camera: this.opticalCamera,
-          survey: { bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
+          survey: { id: obs.surveyPreset, bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
         },
         points,
         obs.artefactMode === 'ghost',

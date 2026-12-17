@@ -6,7 +6,7 @@ import { installRelease, presentation, releaseFor, releases } from './press';
 import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
 import { defects, type Defect } from '../photometric/film/parameters';
-import { defaultSpikeModeForCameraPreset } from '../photometric/camera-optics';
+import { defaultSpikeModeForCameraPreset, PHYSICAL_CAMERA_PRESETS } from '../photometric/camera-optics';
 import { SURVEY_PRESETS } from '../photometric/spectra';
 import { instrumentFor } from '../rosse-core/camera-state';
 import type { ObsState, SurveyPresetId } from '../photometric/types';
@@ -68,6 +68,14 @@ export function graph(device:Device, direct=false): Graph {
   } else if ('survey' in device && (device.instrument==='alexa65' || (!device.instrument && device.survey==='alexa65_rgb'))) {
     nodes.find(n=>n.id==='Exposure')!.controls.push('incidentLux','cineFrame','alexaLong');
   }
+  if ('survey' in device && !device.ideal) {
+    const id = device.instrument ?? (device.survey === 'custom_bands' || device.survey === 'custom_lambda'
+      ? undefined : SURVEY_PRESETS[device.survey].camera);
+    if (id && PHYSICAL_CAMERA_PRESETS[id].pulseResponse)
+      nodes.find(n=>n.id==='Medium')!.controls.push('pulseFuv','pulseNuv');
+    if (id && PHYSICAL_CAMERA_PRESETS[id].rotatingSpider)
+      nodes.find(n=>n.id==='Optics')!.controls.push('rotatorDeg');
+  }
   return {device,nodes};
 }
 
@@ -120,6 +128,9 @@ for (const node of [...parts(true),...parts(false),...parts(false,false,true)]) 
 }
 
 stageFor.set('imaxLens','Optics');
+stageFor.set('rotatorDeg','Optics');
+stageFor.set('pulseFuv','Medium');
+stageFor.set('pulseNuv','Medium');
 stageFor.set('incidentLux','Exposure');
 stageFor.set('cineFrame','Exposure');
 stageFor.set('alexaLong','Exposure');

@@ -1,8 +1,11 @@
+import { bandCamera } from './telescope';
 import { REGISTERED_BANDS } from '../generated/config';
 import {
   computeCameraPixelScaleArcsec,
+  computeEffectiveCollectingAreaM2,
   computePolychromaticBandPsf,
   fft2dInPlace,
+  psfQuadrature,
   realTransfer,
   type PhysicalCameraConfig,
   type PixelResponseTable,
@@ -204,32 +207,135 @@ export function pixelResponse(table: PixelResponseTable, um: number) {
     return values[values.length - 1]!;
   };
   const side = at(table.side), corner = at(table.corner);
-  return { side, corner, centre: 1 - 4 * (side + corner) };
+  const vertical = table.vertical ? at(table.vertical) : side;
+  return { side, vertical, corner, centre: 1 - 2 * (side + vertical) - 4 * corner };
 }
 
 // Fold the stationary, linear part of charge collection into the effective
 // PSF before the finite-frame mass correction. This applies once to all
 // incident light, including scatter, before noise or saturation.
 function diffuseCharge(flux: Float64Array, n: number, table: PixelResponseTable, um: number) {
-  const { centre, side, corner } = pixelResponse(table, um);
+  const { centre, side, vertical, corner } = pixelResponse(table, um);
   const out = new Float64Array((n - 2) ** 2);
   for (let y = 1; y < n - 1; y++)
     for (let x = 1; x < n - 1; x++) {
       const i = y * n + x;
       out[(y - 1) * (n - 2) + x - 1] =
         centre * flux[i]! +
-        side * (flux[i - 1]! + flux[i + 1]! + flux[i - n]! + flux[i + n]!) +
+        side * (flux[i - 1]! + flux[i + 1]!) + vertical * (flux[i - n]! + flux[i + n]!) +
         corner * (flux[i - n - 1]! + flux[i - n + 1]! + flux[i + n - 1]! + flux[i + n + 1]!);
     }
   return out;
 }
 
+// STPSF detectors.py, centred native-pixel limit. Keep the circular
+// scatter term separate from the optical halo. Convolve without wrap:
+// n + radius samples suffice because we only retain the central n.
+export function scatterCross(flux: Float64Array, n: number, amplitude: number) {
+  const radius = (n - 1) / 2;
+  const size = 2 ** Math.ceil(Math.log2(n + radius));
+  const re = new Float64Array(size ** 2), im = new Float64Array(size ** 2);
+  const kernel = new Float64Array(size ** 2);
+  for (let y = -radius; y <= radius; y++) {
+    for (let x = -radius; x <= radius; x++) {
+      const r = Math.hypot(x,y);
+      const axis = x === 0 || y === 0 ? Math.exp(-r / 25) * (r < 12 ? .5 : 1) : 0;
+      const halo = r > 12 ? .005 * Math.exp(-r / 24) : 0;
+      kernel[((y + size) % size) * size + (x + size) % size] = amplitude * (axis + halo);
+    }
+  }
+  kernel[0]! += 1;
+  // The centred cross is even so its transfer function is real.
+  fft2dInPlace(kernel, im, size);
+  im.fill(0);
+  for (let y = 0; y < n; y++) re.set(flux.subarray(y*n,(y+1)*n), y*size);
+  fft2dInPlace(re, im, size);
+  for (let i = 0; i < re.length; i++) {
+    re[i]! *= kernel[i]!;
+    im[i]! *= kernel[i]!;
+  }
+  fft2dInPlace(re, im, size, true);
+  for (let y = 0; y < n; y++) flux.set(re.subarray(y*size,y*size+n), y*n);
+}
+
 // The registered delivered FWHM of a band (survey median or flight
 // measurement), including the native pixel. Nearest registered filter.
-function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
-  return REGISTERED_BANDS.filter(b => b.instrument === camera.instrument &&
+export function registeredFwhm(camera: PhysicalCameraConfig, um: number) {
+  const band = REGISTERED_BANDS.filter(b => b.instrument === camera.instrument &&
     Math.abs(b.effectiveWavelengthUm - um) < .03 && b.psfFwhmArcsec)
-    .sort((a, b) => Math.abs(a.effectiveWavelengthUm - um) - Math.abs(b.effectiveWavelengthUm - um))[0]?.psfFwhmArcsec;
+    .sort((a, b) => Math.abs(a.effectiveWavelengthUm - um) - Math.abs(b.effectiveWavelengthUm - um))[0];
+  if (!band) return undefined;
+  const response = camera.pulseResponse?.[band.id];
+  const q = response && camera[response.control];
+  return (response && q ? response.widths[q-response.first] : undefined) ?? band.psfFwhmArcsec;
+}
+
+// Continue the thin-vane wings outside the tapered FFT. In units of D,
+// the rectangular shadow has intensity (w L)^2 sinc²(w r) sinc²(L t)/A.
+// Integrating across a seeing-unresolved ray gives w² L sinc²(w r)/A.
+// Seeing washes out the relative phases of offset arms here. Deposit on
+// the oversampled grid *before* seeing, crossfading with the FFT window.
+function extendSpikes(k: Kernel, camera: PhysicalCameraConfig, disc: number, limit: number,
+  taper: number, scales: readonly number[], weights: readonly number[]) {
+  const radius = Math.ceil(limit);
+  const stride = 2 * radius + 1;
+  const flux = new Float64Array(stride ** 2);
+  const size = 2 * k.radius + 1;
+  for (let y = 0; y < size; y++)
+    flux.set(k.flux.subarray(y * size, (y + 1) * size), (radius - k.radius + y) * stride + radius - k.radius);
+  const area = computeEffectiveCollectingAreaM2(camera) / camera.apertureDiameterM ** 2;
+  for (const vane of camera.spiderVanes) {
+    const b2 = (vane.offsetFrac ?? 0) ** 2;
+    const chord = (r: number) => Math.sqrt(Math.max(0, r*r - b2));
+    const length = (chord(camera.outerPupilRatio ?? 1) - chord(camera.centralObstructionRatio))
+      * (vane.halfChord ? .5 : 1);
+    const w = vane.widthFrac, angle = vane.angleDeg * Math.PI / 180;
+    const dx = -Math.sin(angle), dy = Math.cos(angle);
+    const dr = .25;
+    for (let r = .65 * disc; r < limit; r += dr) {
+      let density = 0;
+      for (let m = 0; m < scales.length; m++) {
+        const scale = scales[m]!;
+        const u = Math.PI * w * r / scale;
+        density += weights[m]! * (Math.sin(u) / u) ** 2 / scale;
+      }
+      const energy = dr * w*w * length / area * density * (1 - windowWeight(r, disc)) * windowWeight(r, taper);
+      for (const sign of [-1, 1]) {
+        const x = radius + sign*r*dx, y = radius + sign*r*dy;
+        const i = Math.floor(x), j = Math.floor(y), a = x-i, b = y-j;
+        const p = j*stride + i;
+        flux[p]! += energy*(1-a)*(1-b);
+        flux[p+1]! += energy*a*(1-b);
+        flux[p+stride]! += energy*(1-a)*b;
+        flux[p+stride+1]! += energy*a*b;
+      }
+    }
+  }
+  return {radius, flux};
+}
+
+// Reduced ciliary corona (van den Berg et al., PMID 15980257).
+// Broadband speckles stretch radially. Use one fixed realization for the
+// observer, one diffraction cell wide at the scatter scale. This approximates
+// their angular structure only, retaining the existing radial scatter law.
+function ocularCorona(core: number, airy: number) {
+  const count = Math.max(1, Math.round(2 * Math.PI * core / airy));
+  const power = new Float64Array(count);
+  // Discard the first Park-Miller draw from unity (a near-zero uniform
+  // deviate would put a spurious intense needle on the positive x axis).
+  let seed = 16807, sum = 0;
+  for (let i = 0; i < count; i++) {
+    seed = (16807 * seed) % 2147483647;
+    power[i] = -Math.log(seed / 2147483647);
+    sum += power[i]!;
+  }
+  return (x: number, y: number) => {
+    const t = (1 + Math.atan2(y, x) / (2 * Math.PI)) * count;
+    const i = Math.floor(t), f = t - i;
+    const value = ((1-f)*power[i % count]! + f*power[(i+1) % count]!) * count / sum;
+    // Fade unresolved structure in the core and on coarse detector grids.
+    return 1 + (value - 1) * Math.min(1, Math.hypot(x,y) / core, airy);
+  };
 }
 
 /** Rayleigh separation of an unobstructed circular pupil, arcseconds. */
@@ -262,6 +368,7 @@ export function bandKernel(
   narrow = false,
   longest = wavelengthUm,
   pupils?: Map<string, Float32Array>,
+  minimumSupport = 0,
 ): Kernel {
   if (!(wavelengthUm > 0 && camera.apertureDiameterM > 0 && pixelScale > 0))
     throw new RangeError('Invalid wavelength, aperture or pixel scale');
@@ -290,13 +397,25 @@ export function bandKernel(
   // Fly cameras change the detector sampling every frame. The angular
   // pupil is independent of that sampling. Keep at most 8 × 4 MiB per
   // telescope and always integrate onto the exact requested pixel grid.
-  const key = JSON.stringify([wavelengthUm, narrow, camera.apertureDiameterM,
+  // Only exact registered centres select a response. F129 and F146 are
+  // close enough that a nearest-band tolerance would confuse custom light.
+  const filter = narrow ? undefined : REGISTERED_BANDS.find(b =>
+    (b.instrument === camera.instrument || b.instrument === camera.companionInstrument) &&
+    b.effectiveWavelengthUm === wavelengthUm);
+  const quantiles = filter?.psfWavelengthsUm;
+  // WISE All-Sky Explanatory Supplement IV.4.g: W3 has a second cross.
+  // Use thinner equivalent vanes for the weaker rays, not a mechanical model.
+  if (filter?.id === 'wise.w3') {
+    camera = { ...camera, spiderVanes: [...camera.spiderVanes,
+      { angleDeg: 0, widthFrac: .005 }, { angleDeg: 90, widthFrac: .005 }] };
+  }
+  const key = JSON.stringify([camera.presetId, camera.stpsf, wavelengthUm, narrow, quantiles, camera.apertureDiameterM,
     camera.apertureShape, camera.centralObstructionRatio, camera.spiderVanes,
-    camera.mirrorPadCount, camera.wavefrontRmsNm, camera.filterFracBandwidth]);
+    camera.outerPupilRatio, camera.mirrorPadCount, camera.wavefrontRmsNm, camera.wfiSca, camera.wfiGrism, camera.nircamModule, camera.filterFracBandwidth]);
   let fine = pupils?.get(key);
   if (!fine) {
     fine = computePolychromaticBandPsf(
-      { ...camera, seeingFwhmArcsec: 0 }, wavelengthUm, 1024, step, narrow ? 1 : 17, [], 2,
+      { ...camera, seeingFwhmArcsec: 0 }, wavelengthUm, 1024, step, narrow ? 1 : 17, [], 2, quantiles,
     );
     if (pupils) {
       if (pupils.size >= 8) pupils.delete(pupils.keys().next().value!);
@@ -341,11 +460,11 @@ export function bandKernel(
           for (let d = -o / 2; d < o / 2; d++) box[y * m + x]! += rows[Math.min(m - 1, Math.max(0, y + d)) * m + x]!;
       let effective = box;
       if (camera.pixelResponse) {
-        const { centre: w0, side, corner } = pixelResponse(camera.pixelResponse, wavelengthUm);
+        const { centre: w0, side, vertical, corner } = pixelResponse(camera.pixelResponse, wavelengthUm);
         const at = (x: number, y: number) => box[Math.min(m - 1, Math.max(0, y)) * m + Math.min(m - 1, Math.max(0, x))]!;
         effective = box.map((v, i) => {
           const x = i % m, y = Math.floor(i / m);
-          return w0 * v + side * (at(x - o, y) + at(x + o, y) + at(x, y - o) + at(x, y + o)) +
+          return w0 * v + side * (at(x - o, y) + at(x + o, y)) + vertical * (at(x, y - o) + at(x, y + o)) +
             corner * (at(x - o, y - o) + at(x + o, y - o) + at(x - o, y + o) + at(x + o, y + o));
         });
       }
@@ -372,7 +491,7 @@ export function bandKernel(
     ? camera.aureoleOuterArcsec / pixelScale
     : core * Math.sqrt(Math.max(0, (fraction / 1e-5) ** (1 / (beta - 1)) - 1));
   // Leave a smooth scatter-only tail beyond the diffraction pattern.
-  const support = Math.ceil(Math.max(limit, 1.25 * outer + 16 * widest, 2));
+  const support = Math.ceil(Math.max(minimumSupport, limit, 1.25 * outer + 16 * widest, 2));
   const radius = Math.min(maxOffset, support);
   const n = 2 * radius + 1;
   // The pixel response describes adjacent native pixels. A fine angular
@@ -402,6 +521,21 @@ export function bandKernel(
         Math.hypot(x, y),
         disc * factor,
       );
+  // A line source is a suitable approximation only for straight vanes
+  // on an annular pupil with seeing at least three diffraction cells wide.
+  // Where an outer aureole has been measured, keep that empirical wing.
+  // Adding an independent extrapolation would count its spike light twice.
+  if (atmosphere && !camera.aureoleOuterArcsec && camera.apertureShape === 'circular' && camera.spiderVanes.length
+      && extra >= 9 * step && extent > disc) {
+    const { scales, weights } = psfQuadrature(camera, wavelengthUm, narrow ? 1 : 17, [], quantiles);
+    const pitches = scales.map(s => 3 * step * factor / (pixelScale * s));
+    // A diffuse scatter radius can be several arcminutes. Keep the ray
+    // calculation within one atmospheric padding span of the FFT disc,
+    // independent of the scatter tail and any requested image crop.
+    const taper = disc + 32 * width;
+    const limit = Math.min(extent + 4 * width, taper);
+    k = extendSpikes(k, camera, disc * factor, limit * factor, taper * factor, pitches, weights);
+  }
   normalise(k);
   if (atmosphere) {
     // Apply seeing above detector Nyquist to avoid alternating sidelobes.
@@ -418,6 +552,8 @@ export function bandKernel(
   }
   const stride = 2 * extent + 1;
   const incident = new Float64Array(stride * stride);
+  const corona = camera.detectorType === 'retina' && core > 0
+    ? ocularCorona(core, 3 * step / pixelScale) : undefined;
   const amplitude = fraction > 0 ? (fraction * (beta - 1)) / (Math.PI * core ** 2) : 0;
   for (let y = -extent; y <= extent; y++)
     for (let x = -extent; x <= extent; x++) {
@@ -426,8 +562,9 @@ export function bandKernel(
         Math.max(Math.abs(x), Math.abs(y)) <= k.radius
           ? k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]!
           : 0;
-      incident[(y + extent) * stride + x + extent] = halo + (1 - fraction) * pupil;
+      incident[(y + extent) * stride + x + extent] = halo * (corona?.(x,y) ?? 1) + (1 - fraction) * pupil;
     }
+  if (response && filter?.cruciform) scatterCross(incident, stride, filter.cruciform);
   const flux = response ? diffuseCharge(incident, stride, response, wavelengthUm) : incident;
   for (let y = -radius; y <= radius; y++)
     for (let x = -radius; x <= radius; x++)
@@ -438,7 +575,7 @@ export function bandKernel(
 export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
   bypass?: boolean;
   pixelScaleArcsec?: number;
-  survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'>;
+  survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'> & {id?: import('../types').SurveyPresetId};
   supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];
 };
 export function telescopeKernels(
@@ -450,6 +587,20 @@ export function telescopeKernels(
   const filters = [...supplements, { wavelengths: survey.wavelengthsUm, narrow: false }];
   const shortest = Math.min(...filters.flatMap((f) => f.wavelengths).filter(Boolean));
   const longest = Math.max(...filters.flatMap((f) => f.wavelengths));
+  // Mixed space surveys use one angular grid. The GPU partitions every
+  // channel on the same support, including continuum and line layers.
+  const optics = new Map<number, PhysicalCameraConfig>();
+  for (const w of filters.flatMap(f => f.wavelengths)) {
+    if (!w || optics.has(w)) continue;
+    const c = bandCamera(camera, survey.id, w);
+    optics.set(w,c);
+  }
+  let shared = 0;
+  if ([...optics.values()].some(c => c !== camera)) for (const c of optics.values()) {
+    const core = c.aureoleCorePx * computeCameraPixelScaleArcsec(c) / scale;
+    const halo = core * Math.sqrt(Math.max(0, (c.aureoleEnergyFrac / 1e-5) ** (1 / ((c.aureoleBeta ?? 2.45) - 1)) - 1));
+    shared = Math.max(shared, halo, 1.25 * diffractionRadius(c, longest, scale));
+  }
   const cache = new Map<string, Kernel>();
   return filters.flatMap(({ wavelengths, narrow }) =>
     wavelengths.map((value, c) => {
@@ -458,7 +609,7 @@ export function telescopeKernels(
         value === 0 && wavelengths !== survey.wavelengthsUm ? survey.wavelengthsUm[c]! : value;
       const key = lambda + ':' + narrow;
       if (!cache.has(key))
-        cache.set(key, bandKernel(camera, lambda, scale, maxOffset, shortest, narrow, longest, pupils));
+        cache.set(key, bandKernel(optics.get(lambda) ?? camera, lambda, scale, maxOffset, shortest, narrow, longest, pupils, shared));
       return cache.get(key)!;
     }),
   );

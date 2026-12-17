@@ -1,3 +1,4 @@
+import { calibratedPupil } from './stpsf';
 import {
   PSF_SPRITE_TILE_PX,
   PSF_SPRITE_ATLAS_W,
@@ -27,7 +28,7 @@ import { f32ToF16Bits, type DiffractionSpikeMode, type SurveyPresetId, type View
 import type { PhysicalCameraPresetId } from './generated/config';
 export type { PhysicalCameraPresetId } from './generated/config';
 
-export type ApertureShape = 'circular' | 'hexagonal_18';
+export type ApertureShape = 'circular' | 'hexagonal_18' | 'megaprime' | 'gaia_rectangular';
 export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina' | 'mcp' | 'si_as' | 'h4rg_10' | 'hgcdte' | 'insb' | 'bolometer';
 /** Metering pattern shared by every camera, survey program and film body. */
 export type ExposureMeteringMode = 'matrix' | 'centre' | 'spot' | 'highlight';
@@ -49,6 +50,7 @@ export interface SpiderVaneSpec {
 export interface PixelResponseTable {
   um: readonly number[];
   side: readonly number[];
+  vertical?: readonly number[];
   corner: readonly number[];
 }
 
@@ -87,7 +89,7 @@ export interface PhysicalCameraConfig {
   detectorType: DetectorArchitecture;
   /** Primary mirror / pupil diameter D in metres (collecting area ~ D^2, diffraction FWHM ~ lambda / D). */
   apertureDiameterM: number;
-  /** Effective focal length f in metres (pixel scale = 206.265 * pixelSizeUm / focalLengthM). */
+  /** Effective focal length f in metres (pixel scale = 0.206265 * pixelSizeUm / focalLengthM). */
   focalLengthM: number;
   /** Bare telescope focal length before the detector relay, when specified. */
   primaryFocalLengthM?: number;
@@ -96,10 +98,30 @@ export interface PhysicalCameraConfig {
   /** Linear secondary mirror obstruction ratio epsilon = D_sec / D in [0, 0.85]. */
   centralObstructionRatio: number;
   /** Secondary support spider vanes / struts in the exit pupil. */
+  rotatingSpider?: boolean;
+  /** Published effective area at nominal aperture, including obscurations. */
+  collectingAreaM2?: number;
+  /** Centre and edge blocked area fractions at the given field radius. */
+  vignetting?: { centre: number; edge: number; radiusDeg: number };
+  /** Local MCP pulse-height bins and delivered FWHM in arcsec. */
+  pulseResponse?: Readonly<Record<string, { first: number; widths: readonly number[]; control: 'pulseFuv' | 'pulseNuv' }>>;
+  pulseFuv?: number;
+  pulseNuv?: number;
+  /** First-neighbour fractional pixel shifts per electron in x and y. */
+  chargeShiftPerElectron?: readonly [number, number];
   spiderVanes: readonly SpiderVaneSpec[];
   /** Optional circular primary-mirror mounting pads (3 for HST OTA -> subtle Airy ring beading). */
   mirrorPadCount: number;
-  /** Low-order Zernike RMS wavefront error in nanometres (0 = diffraction-limited). */
+  /** Outer stop radius relative to the primary radius. */
+  outerPupilRatio?: number;
+  stpsf?: 'WFI' | 'NIRCam' | 'MIRI';
+  /** Additional optics on the same survey output grid. */
+  companionInstrument?: string;
+  /** Optional STPSF field selection. Default is the channel or filter average. */
+  wfiSca?: number;
+  wfiGrism?: 'GRISM0' | 'GRISM1';
+  nircamModule?: 'A' | 'B';
+  /** Nominal wavefront RMS in nm. Zero disables phase, including mapped OPDs. */
   wavefrontRmsNm: number;
   /** Atmospheric Moffat seeing FWHM in arcsec (0 for space telescopes). */
   seeingFwhmArcsec: number;
@@ -235,6 +257,18 @@ export function resolveCameraPresetForState(
   return 'hst_acs';
 }
 
+/** Positive detector rotation moves the fixed telescope spider clockwise
+ * in detector coordinates. Resolve before caching both PSF and ghost. */
+export function atRotator(cam: PhysicalCameraConfig, degrees = 0): PhysicalCameraConfig {
+  if (!cam.rotatingSpider || !Number.isFinite(degrees) || degrees % 360 === 0) return cam;
+  return { ...cam, spiderVanes: cam.spiderVanes.map(v => ({ ...v, angleDeg: v.angleDeg - degrees % 360 })) };
+}
+
+/** Howland (2002), PMID 12358315. Input diameter in metres, fit radius in mm. */
+export function ocularRmsNm(diameterM: number): number {
+  return 1000 * 10 ** -1.918 * (diameterM * 500) ** 3.023;
+}
+
 /** Compute plate scale in arcsec/pixel from focal length f (m) and pixel pitch (um). */
 export function computeCameraPixelScaleArcsec(cam: Pick<PhysicalCameraConfig, 'focalLengthM' | 'pixelSizeUm'>): number {
   return (206.264806247 * Math.max(cam.pixelSizeUm, 0.2)) / Math.max(cam.focalLengthM * 1000.0, 1e-3);
@@ -252,23 +286,29 @@ export function computeCameraFRatio(cam: Pick<PhysicalCameraConfig, 'apertureDia
 export function computeEffectiveCollectingAreaM2(
   cam: Pick<
     PhysicalCameraConfig,
-    'apertureShape' | 'apertureDiameterM' | 'centralObstructionRatio' | 'spiderVanes' | 'mirrorPadCount'
+    'apertureShape' | 'apertureDiameterM' | 'centralObstructionRatio' | 'spiderVanes' | 'mirrorPadCount' | 'outerPupilRatio' | 'collectingAreaM2' | 'presetId'
   >,
 ): number {
   const d = Math.max(cam.apertureDiameterM, 1e-5);
   const r = 0.5 * d;
   const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
-  // 18-segment JWST OTE fills ~0.834 of its circumscribed flat-to-flat circle (25.4 m^2 at D = 6.5 m)
-  const fillShape = cam.apertureShape === 'hexagonal_18' ? 0.798 : 1.0 - eps * eps;
-  let vaneAreaFrac = 0.0;
-  const chordSpan = Math.max(1.0 - eps, 0.0);
+  if (cam.collectingAreaM2) return cam.collectingAreaM2 * (d / PHYSICAL_CAMERA_PRESETS[cam.presetId].apertureDiameterM) ** 2;
+  // JDox area already excludes the projected struts (see instrument README).
+  if (cam.apertureShape === 'hexagonal_18') return 25.4 * (d / 6.5) ** 2;
+  // Gaia mission §3.3.1, area for a single line of sight.
+  if (cam.apertureShape === 'gaia_rectangular') return d ** 2 * (.5 / 1.45);
+  // CFHT MegaPrime §2.3 gives the net area including the four branches.
+  if (cam.apertureShape === 'megaprime') return 8.0216 * (d / 3.58) ** 2;
+  const outer = cam.outerPupilRatio ?? 1;
+  const fillShape = outer ** 2 - eps ** 2;
+  let vaneAreaFrac = 0;
   for (const v of cam.spiderVanes) {
-    // Each vane specification spans across the pupil chord (or half-chord if offset strut)
-    const isOffsetPair = v.offsetFrac !== undefined && Math.abs(v.offsetFrac) > 1e-4;
-    const lenFrac = isOffsetPair ? chordSpan : 2.0 * chordSpan;
-    vaneAreaFrac += (lenFrac * Math.max(v.widthFrac, 0.0)) / Math.PI;
+    const b2 = (v.offsetFrac ?? 0) ** 2;
+    const length = Math.sqrt(Math.max(0, outer ** 2 - b2)) - Math.sqrt(Math.max(0, eps ** 2 - b2));
+    // Length in R, width in D. Ignore overlaps at pad/strut intersections.
+    vaneAreaFrac += (v.halfChord ? 2 : 4) * length * v.widthFrac / Math.PI;
   }
-  const padFrac = cam.mirrorPadCount > 0 ? cam.mirrorPadCount * 0.0011 : 0.0;
+  const padFrac = cam.mirrorPadCount * HST_PAD_RADIUS ** 2;
   const netFill = Math.max(fillShape - vaneAreaFrac - padFrac, 0.05);
   return Math.PI * r * r * netFill;
 }
@@ -288,11 +328,19 @@ function sdHexagon(x: number, y: number, a: number): number {
   return Math.max(ay, 0.86602540378 * ax + 0.5 * ay) - a;
 }
 
-// Precompute 18 normalized hexagonal segment centres for JWST-like 3-ring segmented OTE
+// Biretta ISR 2014-10, OTA (V3,V2) in R. Rotate with the display spider.
+const HST_PAD_RADIUS = .065;
+const HST_PADS = [[.8921, 0], [-.4615, .7555], [-.4564, -.7606]].map(
+  ([x, y]) => [(x! - y!) * Math.SQRT1_2, (x! + y!) * Math.SQRT1_2] as const,
+);
+
+// McElwain et al. (2023), projected onto the nominal 6.5 m pupil scale.
+const JWST_FLAT_M = 1.32;
+const JWST_GAP_M = .007;
 const JWST_18_HEX_CENTRES: ReadonlyArray<[number, number]> = (() => {
   const out: [number, number][] = [];
   // Pitch p between adjacent hexagon centres normalized to circumscribed radius R = 1.0
-  const pitch = 0.378;
+  const pitch = (JWST_FLAT_M + JWST_GAP_M) / 3.25;
   const e1x = pitch;
   const e1y = 0.0;
   const e2x = 0.5 * pitch;
@@ -303,7 +351,7 @@ const JWST_18_HEX_CENTRES: ReadonlyArray<[number, number]> = (() => {
       if (ring === 0 || ring > 2) continue;
       const cx = q * e1x + s * e2x;
       const cy = q * e1y + s * e2y;
-      out.push([cx, cy]);
+      out.push([cy, cx]);
     }
   }
   return out;
@@ -320,9 +368,9 @@ export function evaluatePupilSample(
     | 'apertureDiameterM'
     | 'centralObstructionRatio'
     | 'spiderVanes'
-    | 'mirrorPadCount'
+    | 'mirrorPadCount' | 'outerPupilRatio'
     | 'wavefrontRmsNm'
-  >,
+  > & Partial<Pick<PhysicalCameraConfig, 'detectorType'>>,
   uxM: number,
   uyM: number,
   duM: number,
@@ -339,27 +387,42 @@ export function evaluatePupilSample(
   }
 
   let amp = 0.0;
-  if (cam.apertureShape === 'hexagonal_18') {
-    const segApothem = 0.5 * 0.378 * 0.968; // leaves authentic ~3.2% inter-segment diffraction gap!
+  if (cam.apertureShape === 'gaia_rectangular') {
+    amp = aaStep(Math.abs(nx) - 1, aaNorm) * aaStep(Math.abs(ny) - .5 / 1.45, aaNorm);
+  } else if (cam.apertureShape === 'hexagonal_18') {
+    const segApothem = JWST_FLAT_M / 6.5;
     let bestSd = 1e9;
     for (let i = 0; i < JWST_18_HEX_CENTRES.length; i++) {
       const c = JWST_18_HEX_CENTRES[i]!;
-      // Segment centres run along x. Face normals must follow that lattice
+      // Segment centres run along y. Face normals must follow that lattice
       // or the corners overlap adjacent mirrors and leave triangular holes.
-      const sd = sdHexagon(ny - c[1], nx - c[0], segApothem);
+      const sd = sdHexagon(nx - c[0], ny - c[1], segApothem);
       if (sd < bestSd) bestSd = sd;
     }
     amp = aaStep(bestSd, aaNorm);
   } else {
-    const outerCov = aaStep(rNorm - 1.0, aaNorm);
+    const outerCov = aaStep(rNorm - (cam.outerPupilRatio ?? 1), aaNorm);
     const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
-    const innerPass = eps > 1e-4 ? aaStep(eps - rNorm, aaNorm) : 1.0;
+    let distance = rNorm;
+    if (cam.apertureShape === 'megaprime') {
+      // A 30 cm bridge along the short spider branch joins two 67.5 cm caps.
+      const along = (nx + ny) * Math.SQRT1_2;
+      const nearest = Math.max(0, Math.min(.30 / 1.79, along));
+      distance = Math.hypot(along - nearest, (nx - ny) * Math.SQRT1_2);
+    }
+    const innerPass = eps > 1e-4 ? aaStep(eps - distance, aaNorm) : 1.0;
     amp = outerCov * innerPass;
   }
 
   if (amp <= 1e-5) {
     return { amp: 0.0, opdUm: 0.0 };
   }
+
+  // Foveal Stiles-Crawford effect (PMID 8350150). Centre the peak and
+  // average horizontal and vertical intensity slopes, .047 and .053/mm².
+  // The Fourier pupil takes the square root of directional efficiency.
+  if (cam.detectorType === 'retina')
+    amp *= 10 ** (-.5 * .05 * (rNorm * rMax * 1000) ** 2);
 
   // Secondary mirror support spider vanes / struts
   for (let i = 0; i < cam.spiderVanes.length; i++) {
@@ -370,7 +433,7 @@ export function evaluatePupilSample(
     const off = v.offsetFrac ?? 0.0;
     const along = nx * ct + ny * st;
     const perp = -nx * st + ny * ct - off;
-    const halfW = Math.max(v.widthFrac, 0.002);
+    const halfW = v.widthFrac;
     // Offset/tripod struts (JWST upper strut or Roman V-struts) can be single-sided or full-chord.
     if (v.halfChord && along < -0.05) {
       continue;
@@ -379,23 +442,19 @@ export function evaluatePupilSample(
       0.0,
       Math.min(perp + 0.5 * aaNorm, halfW) - Math.max(perp - 0.5 * aaNorm, -halfW),
     );
-    const vanePass = Math.sqrt(Math.min(Math.max(1.0 - overlap / Math.max(aaNorm, 1e-6), 0.0), 1.0));
+    // A binary vane blocks a fraction of the coherent field in this
+    // subcell. Taking sqrt(open fraction) underestimates the shadow of
+    // a thin support, particularly when centred between subcells.
+    const vanePass = Math.max(0, 1 - overlap / aaNorm);
     amp *= vanePass;
     if (amp <= 1e-5) {
       return { amp: 0.0, opdUm: 0.0 };
     }
   }
 
-  // Primary mirror mounting pads (e.g. 3 circular HST pads at r = 0.89 R)
-  if (cam.mirrorPadCount > 0) {
-    const nPads = cam.mirrorPadCount;
-    for (let k = 0; k < nPads; k++) {
-      const ang = (2.0 * Math.PI * k) / nPads + 0.35;
-      const px = 0.89 * Math.cos(ang);
-      const py = 0.89 * Math.sin(ang);
-      const distPad = Math.hypot(nx - px, ny - py);
-      amp *= aaStep(0.036 - distPad, aaNorm);
-    }
+  for (let k = 0; k < cam.mirrorPadCount && k < HST_PADS.length; k++) {
+    const [px, py] = HST_PADS[k]!;
+    amp *= aaStep(HST_PAD_RADIUS - Math.hypot(nx - px, ny - py), aaNorm);
   }
 
   // Low-order Zernike wavefront OPD (defocus Z4 + primary spherical Z11 + trefoil Z9)
@@ -403,6 +462,15 @@ export function evaluatePupilSample(
   if (cam.wavefrontRmsNm > 0.1) {
     const rmsUm = cam.wavefrontRmsNm * 1e-3;
     const r2 = Math.min(rNorm * rNorm, 1.0);
+    if (cam.detectorType === 'retina') {
+      // Thibos et al. (PMID 12358314): asymmetric modes average near
+      // zero. Salmon & van de Pol (17137985): |C40| = 0.13 um at 6 mm.
+      // A positive representative coefficient, extrapolated at fixed
+      // primary spherical aberration. Paraxial focus removes piston and
+      // the quadratic term of Z40, leaving 6 sqrt(5) rho^4 (Xu, 31044967).
+      const c40 = Math.min(rmsUm, .13 * (d / .006) ** 4);
+      return { amp, opdUm: 6 * Math.sqrt(5) * c40 * r2 * r2 };
+    }
     const phi = Math.atan2(ny, nx);
     const zDefocus = Math.sqrt(3.0) * (2.0 * r2 - 1.0);
     const zSpherical = Math.sqrt(5.0) * (6.0 * r2 * r2 - 6.0 * r2 + 1.0);
@@ -485,8 +553,23 @@ export function fft2dInPlace(re: Float64Array, im: Float64Array, n: number, inve
   for (let y = 0; y < n; y++) {
     fft1dStrided(re, im, y * n, 1, n, inverse);
   }
-  for (let x = 0; x < n; x++) {
-    fft1dStrided(re, im, x, n, n, inverse);
+  // Large seeing transforms thrash the cache on each strided butterfly.
+  // Gather one cache line per row, retaining exactly the same FFT order.
+  const block = Math.min(n, 8);
+  const a = new Float64Array(n * block), b = new Float64Array(n * block);
+  for (let x = 0; x < n; x += block) {
+    for (let y = 0; y < n; y++)
+      for (let j = 0; j < block; j++) {
+        a[j*n+y] = re[y*n+x+j]!;
+        b[j*n+y] = im[y*n+x+j]!;
+      }
+    for (let j = 0; j < block; j++)
+      fft1dStrided(a, b, j*n, 1, n, inverse);
+    for (let y = 0; y < n; y++)
+      for (let j = 0; j < block; j++) {
+        re[y*n+x+j] = a[j*n+y]!;
+        im[y*n+x+j] = b[j*n+y]!;
+      }
   }
 }
 
@@ -520,6 +603,31 @@ export function realTransfer(re: Float64Array, n: number): Float32Array<ArrayBuf
     }
   }
   return otf;
+}
+
+/** Convert the nominal mode mixture to the specified piston-removed RMS.
+ * Zernikes are not orthogonal over an obscured or segmented pupil. Sample
+ * the actual transmission on a wavelength-independent quadrature grid.
+ */
+export function pupilPhaseScale(cam: PhysicalCameraConfig): number {
+  // The population RMS over all modes is not the RMS of the mean
+  // wavefront. The retinal coefficient is already in physical units.
+  if (cam.detectorType === 'retina' || cam.wavefrontRmsNm <= .1) return 1;
+  const n = 256;
+  const step = 1.1 * cam.apertureDiameterM / n;
+  let weight = 0, sum = 0, second = 0;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const { amp, opdUm } = evaluatePupilSample(cam,
+        (x + .5 - n / 2) * step, (y + .5 - n / 2) * step, step);
+      const w = amp * amp;
+      weight += w;
+      sum += w * opdUm;
+      second += w * opdUm ** 2;
+    }
+  }
+  const variance = second / weight - (sum / weight) ** 2;
+  return variance > 0 ? cam.wavefrontRmsNm * .001 / Math.sqrt(variance) : 1;
 }
 
 export interface MonochromaticFourierPsfResult {
@@ -560,7 +668,8 @@ export function computeMonochromaticFourierPsf(
   const im = new Float64Array(n2);
   const half = gridSize >> 1;
   let areaGridM2 = 0.0;
-  const twoPiOverLamUm = (2.0 * Math.PI) / Math.max(wavelengthUm, 0.08);
+  const calibrated = calibratedPupil(cam, wavelengthUm);
+  const phasePerUm = (2.0 * Math.PI * (calibrated?.scale ?? pupilPhaseScale(cam))) / Math.max(wavelengthUm, 0.08);
 
   for (let y = 0; y < gridSize; y++) {
     const uyM = (y - half) * duM;
@@ -575,15 +684,12 @@ export function computeMonochromaticFourierPsf(
       const sign = ((x + y) & 1) === 0 ? 1 : -1;
       for (let j = 0; j < pupilSamples; j++)
         for (let i = 0; i < pupilSamples; i++) {
-          const s = evaluatePupilSample(
-            cam,
-            uxM + (i + 0.5 - pupilSamples / 2) * pitch,
-            uyM + (j + 0.5 - pupilSamples / 2) * pitch,
-            pitch,
-          );
+          const u = uxM + (i + 0.5 - pupilSamples / 2) * pitch;
+          const v = uyM + (j + 0.5 - pupilSamples / 2) * pitch;
+          const s = calibrated ? calibrated.sample(u, v) : evaluatePupilSample(cam, u, v, pitch);
           if (s.amp <= 0) continue;
           areaGridM2 += s.amp * s.amp * pitch * pitch;
-          const phase = twoPiOverLamUm * s.opdUm;
+          const phase = phasePerUm * s.opdUm;
           const amplitude = (sign * s.amp) / (pupilSamples * pupilSamples);
           re[index]! += amplitude * Math.cos(phase);
           im[index]! += amplitude * Math.sin(phase);
@@ -704,6 +810,25 @@ function sampleCenteredPsfBilinear(psf: Float32Array, n: number, dx: number, dy:
   return v0 * (1.0 - ty) + v1 * ty;
 }
 
+// The core is only three samples across in the telescope transfer. Linear
+// rescaling of the sub-bands diffuses that core into the first dark ring.
+// Use separable Catmull-Rom there and keep the cheaper sampler in the wings.
+function cubic(a: number, b: number, c: number, d: number, t: number) {
+  return b + .5*t*(c-a + t*(2*a-5*b+4*c-d + t*(3*(b-c)+d-a)));
+}
+
+function cubicRow(p: Float32Array, k: number, t: number) {
+  return cubic(p[k-1]!, p[k]!, p[k+1]!, p[k+2]!, t);
+}
+
+function sampleCore(p: Float32Array, n: number, x: number, y: number) {
+  const i = Math.floor(x), j = Math.floor(y);
+  const k = (j + n/2)*n + i + n/2;
+  const t = x-i;
+  return Math.max(0, cubic(cubicRow(p, k-n, t), cubicRow(p, k, t),
+    cubicRow(p, k+n, t), cubicRow(p, k+2*n, t), y-j));
+}
+
 export interface PsfBandSample {
   wavelengthUm: number;
   weight: number;
@@ -711,40 +836,21 @@ export interface PsfBandSample {
 
 export type PsfChannelMix = [PsfBandSample[], PsfBandSample[], PsfBandSample[]];
 
-/**
- * Synthesise a polychromatic broadband PSF on `n x n` by integrating `numSubLambdas` wavelengths
- * across the filter transmission profile `[lambda * (1 - bw/2), lambda * (1 + bw/2)]`, capturing
- * authentic radial rainbow dispersion along diffraction spikes and Airy rings!
- */
-export function computePolychromaticBandPsf(
-  cam: PhysicalCameraConfig,
-  bandCenterWavelengthUm: number,
-  gridSize: number,
-  angularStepArcsec: number,
-  numSubLambdas = 7,
-  bandMix: readonly PsfBandSample[] = [],
-  pupilSamples = 1,
-): Float32Array {
-  const base = computeMonochromaticFourierPsf(
-    cam,
-    bandCenterWavelengthUm,
-    gridSize,
-    angularStepArcsec,
-    pupilSamples,
-  );
+/** Inverse wavelength ratios and photon weights for both the FFT and its outer wings. */
+export function psfQuadrature(cam: PhysicalCameraConfig, bandCenterWavelengthUm: number,
+  numSubLambdas: number, bandMix: readonly PsfBandSample[], photonQuantiles?: readonly number[]) {
+  if (numSubLambdas <= 1 && !bandMix.length) return { scales: [1], weights: [1] };
   const bw = Math.min(Math.max(cam.filterFracBandwidth, 0.02), 0.45);
-  if (numSubLambdas <= 1 && bandMix.length === 0) {
-    return base.psf;
-  }
-
-  const n = gridSize;
-  const c = n >> 1;
-  const out = new Float32Array(n * n);
   const weights: number[] = [];
   const scales: number[] = [];
   const bands = bandMix.length > 0 ? bandMix : [{ wavelengthUm: bandCenterWavelengthUm, weight: 1 }];
   const totalBandWeight = bands.reduce((sum, band) => sum + band.weight, 0);
-  for (const band of bands) {
+  if (photonQuantiles?.length) {
+    for (const lambda of photonQuantiles) {
+      scales.push(bandCenterWavelengthUm / lambda);
+      weights.push(1 / photonQuantiles.length);
+    }
+  } else for (const band of bands) {
     const first = weights.length;
     const samples = Math.max(3, Math.round((numSubLambdas * band.weight) / totalBandWeight));
     let sampleWeight = 0.0;
@@ -762,17 +868,54 @@ export function computePolychromaticBandPsf(
     }
   }
 
+  return { scales, weights };
+}
+
+/**
+ * Synthesise a polychromatic broadband PSF on `n x n` by integrating `numSubLambdas` wavelengths
+ * across the filter transmission profile `[lambda * (1 - bw/2), lambda * (1 + bw/2)]`, capturing
+ * authentic radial rainbow dispersion along diffraction spikes and Airy rings!
+ */
+export function computePolychromaticBandPsf(
+  cam: PhysicalCameraConfig,
+  bandCenterWavelengthUm: number,
+  gridSize: number,
+  angularStepArcsec: number,
+  numSubLambdas = 7,
+  bandMix: readonly PsfBandSample[] = [],
+  pupilSamples = 1,
+  photonQuantiles?: readonly number[],
+): Float32Array {
+  const base = computeMonochromaticFourierPsf(
+    cam,
+    bandCenterWavelengthUm,
+    gridSize,
+    angularStepArcsec,
+    pupilSamples,
+  );
+  if (numSubLambdas <= 1 && bandMix.length === 0) {
+    return base.psf;
+  }
+
+  const n = gridSize;
+  const c = n >> 1;
+  const out = new Float32Array(n * n);
+  const { scales, weights } = psfQuadrature(cam, bandCenterWavelengthUm, numSubLambdas, bandMix, photonQuantiles);
+
+  const core = cam.stpsf ? Math.min(48, (c - 3) / Math.max(...scales)) : 0;
   let outSum = 0.0;
   for (let y = 0; y < n; y++) {
     const dy = y - c;
     const row = y * n;
     for (let x = 0; x < n; x++) {
       const dx = x - c;
+      const inside = dx*dx + dy*dy < core*core;
       let acc = 0.0;
       for (let m = 0; m < scales.length; m++) {
         const s = scales[m]!;
         // 2D Jacobian s^2 preserves flux at every sub-wavelength!
-        acc += weights[m]! * (s * s) * sampleCenteredPsfBilinear(base.psf, n, dx * s, dy * s);
+        acc += weights[m]! * (s * s) * (inside ? sampleCore(base.psf, n, dx * s, dy * s)
+          : sampleCenteredPsfBilinear(base.psf, n, dx * s, dy * s));
       }
       out[row + x] = acc;
       outSum += acc;

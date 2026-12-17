@@ -45,6 +45,13 @@ fn radiance(p: vec2i) -> vec4f {
 }
 
 fn meterAperture(stops: f32) -> f32 {
+  // Two- or three-position stops, using the same EV boundaries as filmStop.
+  let iris = cfg[989];
+  if (iris.x >= 2.) {
+    if (stops < log2(iris.y*iris.z)) { return iris.y; }
+    if (iris.x == 3. && stops >= log2(iris.z*iris.w)) { return iris.w; }
+    return iris.z;
+  }
   return clamp(exp2(clamp(.5*stops,log2(cfg[3].x),log2(cfg[3].y))),cfg[3].x,cfg[3].y);
 }
 fn meterTime(stops: f32, longest: f32) -> f32 {
