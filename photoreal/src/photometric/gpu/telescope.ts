@@ -165,7 +165,7 @@ export class TelescopePass {
       camera.apertureShape,
       camera.centralObstructionRatio,
       camera.outerPupilRatio, camera.mirrorPadCount,
-      camera.wavefrontRmsNm,
+      camera.stpsf, camera.wavefrontRmsNm, camera.wfiSca, camera.wfiGrism, camera.nircamModule,
       camera.filterFracBandwidth,
       camera.seeingFwhmArcsec,
       wavelengths,

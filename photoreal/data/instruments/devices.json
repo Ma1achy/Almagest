@@ -128,7 +128,9 @@
           }
         ],
         "mirrorPadCount": 0,
-        "wavefrontRmsNm": 65,
+        "wavefrontRmsNm": 74.23,
+        "stpsf": "NIRCam",
+        "companionInstrument": "jwst_miri_imager",
         "seeingFwhmArcsec": 0,
         "aureoleEnergyFrac": 0.034,
         "aureoleCorePx": 5.2,
@@ -173,7 +175,8 @@
           }
         ],
         "mirrorPadCount": 0,
-        "wavefrontRmsNm": 99,
+        "wavefrontRmsNm": 101.73,
+        "stpsf": "MIRI",
         "seeingFwhmArcsec": 0,
         "aureoleEnergyFrac": 0.042,
         "aureoleCorePx": 5.8,
@@ -239,7 +242,8 @@
           }
         ],
         "mirrorPadCount": 0,
-        "wavefrontRmsNm": 40.33,
+        "wavefrontRmsNm": 61.51,
+        "stpsf": "WFI",
         "seeingFwhmArcsec": 0,
         "aureoleEnergyFrac": 0.038,
         "aureoleCorePx": 5.4,
@@ -700,7 +704,7 @@
       "base": "jwst_nircam",
       "channel": "LW",
       "settings": {
-        "wavefrontRmsNm": 134,
+        "wavefrontRmsNm": 107.27,
         "timing": {
           "frameSec": 10.737
         }

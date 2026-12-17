@@ -265,7 +265,8 @@ export function bandKernel(
   // Only exact registered centres select a response. F129 and F146 are
   // close enough that a nearest-band tolerance would confuse custom light.
   const filter = narrow ? undefined : REGISTERED_BANDS.find(b =>
-    b.instrument === camera.instrument && b.effectiveWavelengthUm === wavelengthUm);
+    (b.instrument === camera.instrument || b.instrument === camera.companionInstrument) &&
+    b.effectiveWavelengthUm === wavelengthUm);
   const quantiles = filter?.psfWavelengthsUm;
   // WISE All-Sky Explanatory Supplement IV.4.g: W3 has a second cross.
   // Use thinner equivalent vanes for the weaker rays, not a mechanical model.
@@ -273,9 +274,9 @@ export function bandKernel(
     camera = { ...camera, spiderVanes: [...camera.spiderVanes,
       { angleDeg: 0, widthFrac: .005 }, { angleDeg: 90, widthFrac: .005 }] };
   }
-  const key = JSON.stringify([wavelengthUm, narrow, quantiles, camera.apertureDiameterM,
+  const key = JSON.stringify([camera.presetId, camera.stpsf, wavelengthUm, narrow, quantiles, camera.apertureDiameterM,
     camera.apertureShape, camera.centralObstructionRatio, camera.spiderVanes,
-    camera.outerPupilRatio, camera.mirrorPadCount, camera.wavefrontRmsNm, camera.filterFracBandwidth]);
+    camera.outerPupilRatio, camera.mirrorPadCount, camera.wavefrontRmsNm, camera.wfiSca, camera.wfiGrism, camera.nircamModule, camera.filterFracBandwidth]);
   let fine = pupils?.get(key);
   if (!fine) {
     fine = computePolychromaticBandPsf(

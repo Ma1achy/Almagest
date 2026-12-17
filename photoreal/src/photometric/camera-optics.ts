@@ -1,3 +1,4 @@
+import { calibratedPupil } from './stpsf';
 import {
   PSF_SPRITE_TILE_PX,
   PSF_SPRITE_ATLAS_W,
@@ -99,7 +100,14 @@ export interface PhysicalCameraConfig {
   mirrorPadCount: number;
   /** Outer stop radius relative to the primary radius. */
   outerPupilRatio?: number;
-  /** Low-order Zernike RMS wavefront error in nanometres (0 = diffraction-limited). */
+  stpsf?: 'WFI' | 'NIRCam' | 'MIRI';
+  /** Additional optics on the same survey output grid. */
+  companionInstrument?: string;
+  /** Optional STPSF field selection. Default is the channel or filter average. */
+  wfiSca?: number;
+  wfiGrism?: 'GRISM0' | 'GRISM1';
+  nircamModule?: 'A' | 'B';
+  /** Nominal wavefront RMS in nm. Zero disables phase, including mapped OPDs. */
   wavefrontRmsNm: number;
   /** Atmospheric Moffat seeing FWHM in arcsec (0 for space telescopes). */
   seeingFwhmArcsec: number;
@@ -598,7 +606,8 @@ export function computeMonochromaticFourierPsf(
   const im = new Float64Array(n2);
   const half = gridSize >> 1;
   let areaGridM2 = 0.0;
-  const phasePerUm = (2.0 * Math.PI * pupilPhaseScale(cam)) / Math.max(wavelengthUm, 0.08);
+  const calibrated = calibratedPupil(cam, wavelengthUm);
+  const phasePerUm = (2.0 * Math.PI * (calibrated?.scale ?? pupilPhaseScale(cam))) / Math.max(wavelengthUm, 0.08);
 
   for (let y = 0; y < gridSize; y++) {
     const uyM = (y - half) * duM;
@@ -613,12 +622,9 @@ export function computeMonochromaticFourierPsf(
       const sign = ((x + y) & 1) === 0 ? 1 : -1;
       for (let j = 0; j < pupilSamples; j++)
         for (let i = 0; i < pupilSamples; i++) {
-          const s = evaluatePupilSample(
-            cam,
-            uxM + (i + 0.5 - pupilSamples / 2) * pitch,
-            uyM + (j + 0.5 - pupilSamples / 2) * pitch,
-            pitch,
-          );
+          const u = uxM + (i + 0.5 - pupilSamples / 2) * pitch;
+          const v = uyM + (j + 0.5 - pupilSamples / 2) * pitch;
+          const s = calibrated ? calibrated.sample(u, v) : evaluatePupilSample(cam, u, v, pitch);
           if (s.amp <= 0) continue;
           areaGridM2 += s.amp * s.amp * pitch * pitch;
           const phase = phasePerUm * s.opdUm;
