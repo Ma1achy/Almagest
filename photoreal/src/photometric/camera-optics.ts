@@ -748,6 +748,25 @@ function sampleCenteredPsfBilinear(psf: Float32Array, n: number, dx: number, dy:
   return v0 * (1.0 - ty) + v1 * ty;
 }
 
+// The core is only three samples across in the telescope transfer. Linear
+// rescaling of the sub-bands diffuses that core into the first dark ring.
+// Use separable Catmull-Rom there and keep the cheaper sampler in the wings.
+function cubic(a: number, b: number, c: number, d: number, t: number) {
+  return b + .5*t*(c-a + t*(2*a-5*b+4*c-d + t*(3*(b-c)+d-a)));
+}
+
+function cubicRow(p: Float32Array, k: number, t: number) {
+  return cubic(p[k-1]!, p[k]!, p[k+1]!, p[k+2]!, t);
+}
+
+function sampleCore(p: Float32Array, n: number, x: number, y: number) {
+  const i = Math.floor(x), j = Math.floor(y);
+  const k = (j + n/2)*n + i + n/2;
+  const t = x-i;
+  return Math.max(0, cubic(cubicRow(p, k-n, t), cubicRow(p, k, t),
+    cubicRow(p, k+n, t), cubicRow(p, k+2*n, t), y-j));
+}
+
 export interface PsfBandSample {
   wavelengthUm: number;
   weight: number;
@@ -812,17 +831,20 @@ export function computePolychromaticBandPsf(
     }
   }
 
+  const core = cam.stpsf ? Math.min(48, (c - 3) / Math.max(...scales)) : 0;
   let outSum = 0.0;
   for (let y = 0; y < n; y++) {
     const dy = y - c;
     const row = y * n;
     for (let x = 0; x < n; x++) {
       const dx = x - c;
+      const inside = dx*dx + dy*dy < core*core;
       let acc = 0.0;
       for (let m = 0; m < scales.length; m++) {
         const s = scales[m]!;
         // 2D Jacobian s^2 preserves flux at every sub-wavelength!
-        acc += weights[m]! * (s * s) * sampleCenteredPsfBilinear(base.psf, n, dx * s, dy * s);
+        acc += weights[m]! * (s * s) * (inside ? sampleCore(base.psf, n, dx * s, dy * s)
+          : sampleCenteredPsfBilinear(base.psf, n, dx * s, dy * s));
       }
       out[row + x] = acc;
       outSum += acc;
