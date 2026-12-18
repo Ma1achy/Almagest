@@ -283,6 +283,13 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
 fn dv_termination_rate(k_ext: vec3f, column: bool) -> f32 {
   return select(min(k_ext.x, min(k_ext.y, k_ext.z)), 0.0, column);
 }
+// Optical depth in that band where radiance ends: transmittance e^-6
+// (0.25%), against e^-11 before. The displayed 8-bit image keeps 99.8% of
+// pixels within 2 levels on every harness path. The raster-stage readbacks
+// that report tau_V (tauV, emissionNoDust, lineHa) keep the deeper e^-11.
+fn dv_termination_tau() -> f32 {
+  return select(6.0, 11.0, obs.counts_pad.z == 2u && (obs.counts_pad.w & 0xffu) == 1u);
+}
 
 // First row of this dispatch. A march longer than one submit's GPU budget
 // runs as row bands (DustVolume.encode); a whole march is band 0 at row 0.
@@ -337,6 +344,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let ray = dir / d_len;
     let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
     let k_term = dv_termination_rate(k_ext, column);
+    let term_tau = dv_termination_tau();
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     let dz = abs(dir.z) / d_len;
     let sb = dv_grid(n - 1u, true);
@@ -431,7 +439,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           finish = max(finish, tc);
           tau = next;
         }
-        if (t >= t1 || k_term * tau > 11.0) { break; }
+        if (t >= t1 || k_term * tau > term_tau) { break; }
         let p = eye + t * dir;
         let fp = max(t + shift, 0.0) * d_len * pix;
         let lam = dv_lambda(p, fp, false);
@@ -551,13 +559,33 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           }
           if (dtau > 0.0) { finish = t + 0.5 * dt; }
           tau = next;
-          if (k_term * tau > 11.0) { break; }
+          if (k_term * tau > term_tau) { break; }
         }
         t += dt;
       }
     }
-    if (cursor < far && k_term * tau <= 11.) {
+    if (cursor < far && k_term * tau <= term_tau) {
       emis += star_segment(eye, dir, d_len, cursor, far, tau, 0., jit.x);
+    }
+    // Radiance ended early. Splats behind still need the column that the
+    // e^-11 march gave them, or bright stars show through the lane: carry
+    // the rest up to that depth as a screen where the march stopped.
+    let deep = 11.0 / max(k_term, 1e-12);
+    if (k_term * tau > term_tau && tau < deep) {
+      let k0 = k;
+      while (k < DV_CROSS && deep >= threshold) {
+        cross[k] = finish;
+        k += 1u;
+        threshold = dv_cross_level(k);
+      }
+      if (k > k0) {
+        tail_m = deep - dv_cross_level(k - 1u);
+        tail_c = tail_m * finish;
+      } else {
+        tail_m += deep - tau;
+        tail_c += (deep - tau) * finish;
+      }
+      tau = deep;
     }
     // The deposit is per unit source area.
     emis *= obs.flux_cfg.y / (d_len * d_len * d_len);
