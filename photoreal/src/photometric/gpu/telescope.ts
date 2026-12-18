@@ -259,7 +259,8 @@ export class TelescopePass {
         if (!plan) {
           if (wide) {
             // Pack as many shifted transfers per binding as the device allows.
-            const per = Math.max(1, Math.floor((device.limits.maxStorageBufferBindingSize ?? Infinity) / bytes));
+            const per = Math.max(1, Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity,
+              device.limits.maxBufferSize ?? Infinity) / bytes));
             const otfs = [...kernelBlocks(k, width, height, n)];
             const blocks: Block[] = [];
             const groups: Group[] = [];

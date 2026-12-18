@@ -459,8 +459,10 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
       );
   const exec = new WgslExec(new WgslParser().parse(code));
   type Group = { resource: { buffer: ArrayBuffer } }[];
+  // At radius 6, pack two shifted transfers per binding to split the gather.
+  const packed = radius === 6 ? { maxStorageBufferBindingSize: 2 * (n / 2 + 1) * n * 8 } : {};
   const device = {
-    limits: { minUniformBufferOffsetAlignment: 256 },
+    limits: { minUniformBufferOffsetAlignment: 256, ...packed },
     createTexture: () => ({}),
     createShaderModule: () => ({}),
     createBindGroupLayout: () => ({}),
