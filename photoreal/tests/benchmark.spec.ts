@@ -8,7 +8,8 @@ test('benchmark short suite downloads a valid report',async({page})=>{
   test.setTimeout(300000);
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('./?benchmark=short');
+  // The GPU-time guard would skip native on the iPhone profile; the memory budget still applies.
+  await page.goto('./?benchmark=short&benchMaxGpuMs=0');
   await page.waitForFunction(ready,null,{timeout:90000});
   await expect(page.locator('#benchmark-dialog')).toBeVisible();
   await expect(page.locator('#benchmark-suite')).toHaveValue('short');
@@ -32,7 +33,7 @@ test('benchmark short suite downloads a valid report',async({page})=>{
   const native=report.runs[2]!;
   if (report.device.devicePixelRatio===1) expect(native.reason).toMatch(/devicePixelRatio is 1/);
   else {
-    expect(native.status).toBe('ok');
+    expect(native.status,native.reason ?? '').toBe('ok');
     expect(native.actual!.width).toBeGreaterThan(report.runs[0]!.actual!.width);
     if (webgpu) expect(report.memoryBudget.perPixelBytes).not.toBeNull();
   }
