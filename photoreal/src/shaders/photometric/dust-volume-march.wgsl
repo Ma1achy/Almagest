@@ -329,10 +329,10 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     t0 = max(t0, obs.reserved0.z - shift);
     let k_ext = obs.k_ext_flags.xyz;
     let ray = dir / d_len;
-    // The column is independent of the observing filters. Only radiance
-    // can terminate once the background has become invisible.
+    // The column is independent of the observing filters. Radiance can
+    // terminate only when even the least opaque band is dark.
     let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
-    let k_max = select(max(k_ext.x, max(k_ext.y, k_ext.z)), 0.0, column);
+    let k_term = select(min(k_ext.x, min(k_ext.y, k_ext.z)), 0.0, column);
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     let dz = abs(dir.z) / d_len;
     let sb = dv_grid(n - 1u, true);
@@ -427,7 +427,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           finish = max(finish, tc);
           tau = next;
         }
-        if (t >= t1 || k_max * tau > 11.0) { break; }
+        if (t >= t1 || k_term * tau > 11.0) { break; }
         let p = eye + t * dir;
         let fp = max(t + shift, 0.0) * d_len * pix;
         let lam = dv_lambda(p, fp, false);
@@ -547,12 +547,12 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           }
           if (dtau > 0.0) { finish = t + 0.5 * dt; }
           tau = next;
-          if (k_max * tau > 11.0) { break; }
+          if (k_term * tau > 11.0) { break; }
         }
         t += dt;
       }
     }
-    if (cursor < far && k_max * tau <= 11.) {
+    if (cursor < far && k_term * tau <= 11.) {
       emis += star_segment(eye, dir, d_len, cursor, far, tau, 0., jit.x);
     }
     // The deposit is per unit source area.
