@@ -115,6 +115,9 @@ export class ClusterFrame {
   private readonly ranks: Uint32Array;
   private readonly used: Uint8Array;
   private readonly keys: Float64Array;
+  // Foreground tau and brightness per source with the eye and near clip
+  // they were integrated for. Turning the camera in place reuses them.
+  private readonly fronts: Float64Array;
   private lastView = '';
   activeCount = 0;
   private highWater = 0;
@@ -131,6 +134,7 @@ export class ClusterFrame {
     this.used = new Uint8Array(this.members.capacity);
     this.beams = new Float64Array(this.sources.length);
     this.limits = new Float64Array(this.sources.length);
+    this.fronts = new Float64Array(6 * this.sources.length).fill(NaN);
   }
 
   /** Returns the same sources consumed by clusterUnresolvedEmissivity.
@@ -165,7 +169,13 @@ export class ClusterFrame {
       let limit = limitNmgy * 10 ** (.4 * (4.65 + 10 - 22.5)) * (range*kpcPerUnit) ** 2 / 1e6;
       const lf = this.functions[i]!;
       if (this.ctx && detector && edge > -radius && limit < lf.top) {
-        const {tau,brightness} = foreground(this.ctx,s.center,x,y,z,range,camera.nearClip ?? .012);
+        const near = camera.nearClip ?? .012, f = this.fronts, o = 6*i;
+        if (f[o] !== eye[0] || f[o+1] !== eye[1] || f[o+2] !== eye[2] || f[o+3] !== near) {
+          const {tau,brightness} = foreground(this.ctx,s.center,x,y,z,range,near);
+          f[o] = eye[0]!; f[o+1] = eye[1]!; f[o+2] = eye[2]!; f[o+3] = near;
+          f[o+4] = tau; f[o+5] = brightness;
+        }
+        const tau = f[o+4]!, brightness = f[o+5]!;
         limit *= detectionLimit(detector.co, beamPixels, brightness * detector.area) / limitNmgy;
         limit *= Math.exp(Math.min(20, tau));
       }

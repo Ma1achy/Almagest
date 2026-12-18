@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { defaultCamera } from '../../src/rosse-core/camera';
+import { defaultCamera, toUnifiedPinholeCamera } from '../../src/rosse-core/camera';
 import { populationWeights } from '../../src/photometric/scene/stellar-partition';
 import { Word } from '../../src/photometric/types';
 import { ClusterFrame, clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../src/photometric/subsystems/cluster-frame';
@@ -29,6 +29,32 @@ describe('young cluster members', () => {
     expect(frame.members.count).toBe(n);
     frame.update(cam,7,deep,4.73,4);
     expect(frame.members.buf.slice(0,n*16)).toEqual(stars);
+  });
+
+  it('reuses the foreground column when the camera turns in place', () => {
+    const g = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params);
+    const co = new Float32Array(44);
+    co[17] = 1000; co[21] = 1; co[23] = 3; co[25] = 1; co[27] = 1;
+    const base = toUnifiedPinholeCamera({...defaultCamera(1280,800), orbitDistance: 100, zoom: 8});
+    const [x,y,z,w] = base.flyQuat!, c = Math.cos(.002), n = Math.sin(.002);
+    // Yaw a little about the camera's own up axis, keeping the eye fixed.
+    const turned: [number,number,number,number] = [x*c+z*n, y*c+w*n, z*c-x*n, w*c-y*n];
+    const fly = (q: [number,number,number,number]) => ({...base, flyQuat: q});
+    const warm = new ClusterFrame(g.splats, g.structureCtx);
+    warm.update(fly(base.flyQuat!),7,detectionLimit(co,4),4.73,4,{co,area:1});
+    warm.update(fly(turned),7,detectionLimit(co,4),4.73,4,{co,area:1});
+    const cold = new ClusterFrame(g.splats, g.structureCtx);
+    cold.update(fly(turned),7,detectionLimit(co,4),4.73,4,{co,area:1});
+    expect(cold.activeCount).toBeGreaterThan(0);
+    expect(warm.sources.map(s => s.lum1e6LsunR)).toEqual(cold.sources.map(s => s.lum1e6LsunR));
+    // A step sideways integrates a new column.
+    const moved = {...fly(turned), flyPos: base.flyPos!.map((v,k) => k ? v : v+.3) as [number,number,number]};
+    warm.update(moved,7,detectionLimit(co,4),4.73,4,{co,area:1});
+    const fresh = new ClusterFrame(g.splats, g.structureCtx);
+    fresh.update(moved,7,detectionLimit(co,4),4.73,4,{co,area:1});
+    expect(fresh.activeCount).toBeGreaterThan(0);
+    expect(fresh.sources.map(s => s.lum1e6LsunR)).not.toEqual(cold.sources.map(s => s.lum1e6LsunR));
+    expect(warm.sources.map(s => s.lum1e6LsunR)).toEqual(fresh.sources.map(s => s.lum1e6LsunR));
   });
 
   it('preserves each cluster budget independently of field-star normalization', () => {
