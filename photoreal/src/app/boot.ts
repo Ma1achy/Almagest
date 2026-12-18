@@ -113,7 +113,7 @@ export async function boot(): Promise<void> {
     canvas.classList.toggle('fly-cursor', isFly);
     controlsHint.textContent = isFly
       ? `${isLocked ? 'Pointer locked.' : 'Drag to look around.'} Use WASD to fly, Space or Shift to move up or down, and Q or E to roll. Scroll to change speed.`
-      : 'Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom, or double-click to set the orbit centre.';
+      : 'Drag to orbit. Right-drag or Shift-drag to pan. Scroll or pinch to move closer, Option-scroll to zoom the lens, or double-click to set the orbit centre.';
     if (!session.hasTimeline() || (!session.params.mergerActive && !session.obs.enableLensedSource)) session.timelinePlaying = false;
     status.updateDebugLegend();
     refresh();

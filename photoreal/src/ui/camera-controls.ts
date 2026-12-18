@@ -27,12 +27,10 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
   function dolly(...args: [number,number,number,ReturnType<typeof renderer.getStructureAnchors>]) {
     const c = view();
     const lens = optics(camera,session.obs);
-    if (lens.adjustable) {
-      const [factor,x,y] = args;
-      const f = lens.resolve(lens.focal*factor);
-      const delta = lens.focal/f - 1;
-      if (camera.mode !== 'fly') pan((x-camera.width/2)*delta,(y-camera.height/2)*delta);
-      setFocalLength(camera,session.obs,f);
+    // Orbit zoom moves the camera; only fly mode zooms the lens. The focal
+    // length stays on its Observe control, so a pinch never changes the field.
+    if (lens.adjustable && camera.mode === 'fly') {
+      setFocalLength(camera,session.obs,lens.resolve(lens.focal*args[0]));
       return;
     }
     zoomOrbitAtScreenPoint(c,...args);
@@ -233,6 +231,11 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
         const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
         const nextSpeed = Math.min(Math.max((camera.flySpeed ?? 1.8) * factor, 0.001), 50.0);
         camera.flySpeed = Number(nextSpeed.toFixed(4));
+        markDirty();
+      } else if (e.altKey && camera.mode !== 'fly' && optics(camera,session.obs).adjustable) {
+        // Option/Alt + wheel zooms the lens in orbit; the plain wheel moves the camera.
+        const lens = optics(camera,session.obs);
+        setFocalLength(camera,session.obs,lens.resolve(lens.focal*Math.exp(-e.deltaY*0.00145)));
         markDirty();
       } else {
         const rect = canvas.getBoundingClientRect();

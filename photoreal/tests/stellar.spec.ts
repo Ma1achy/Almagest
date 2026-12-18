@@ -401,7 +401,7 @@ test('deep optical zoom preserves the same off-axis scene across frames', async 
   }
 });
 
-test('wheel changes the lens without moving the camera or cropping the detector',async({page})=>{
+test('option-wheel changes the lens without moving the camera or cropping the detector',async({page})=>{
   test.setTimeout(120000);
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
@@ -411,11 +411,31 @@ test('wheel changes the lens without moving the camera or cropping the detector'
     return v.getState().camera;
   });
   await page.locator('#galaxy-canvas').hover();
+  await page.keyboard.down('Alt');
   await page.mouse.wheel(0,-120);
+  await page.keyboard.up('Alt');
   await page.waitForFunction(f=>window.__galaxyViewer!.getState().camera.focalLength_mm!>f,before.focalLength_mm!);
   const after=await page.evaluate(()=>window.__galaxyViewer!.getState().camera);
   expect(after.orbitDistance).toBe(before.orbitDistance);
   expect(after.sensorShortMm).toBe(before.sensorShortMm);
   expect(after.framingCrop).toBe(before.framingCrop);
   expect(after.digitalZoom).toBe(before.digitalZoom);
+});
+
+test('orbit wheel moves the camera and keeps the field of view',async({page})=>{
+  test.setTimeout(120000);
+  await page.goto('/?scenario=spiral');
+  await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
+  const before=await page.evaluate(()=>{
+    const v=window.__galaxyViewer!;
+    v.setGuiVisible(false);
+    return v.getState().camera;
+  });
+  await page.locator('#galaxy-canvas').hover();
+  await page.mouse.wheel(0,240);
+  await page.waitForFunction(d=>window.__galaxyViewer!.getState().camera.orbitDistance!>d,before.orbitDistance!);
+  await page.waitForTimeout(400);
+  const after=await page.evaluate(()=>window.__galaxyViewer!.getState().camera);
+  expect(after.focalLength_mm).toBe(before.focalLength_mm);
+  expect(after.fovYDeg).toBe(before.fovYDeg);
 });
