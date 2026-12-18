@@ -118,6 +118,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
       });
       const warmup = Math.max(0, Math.floor(opts?.warmupFrames ?? 6));
       session.scriptedRafActive = true;
+      renderer.setProfiling('script', true);
       try {
         // Warm-up pass over real requestAnimationFrame callbacks so pipelines & LOD blocks settle
         for (let w = 0; w < warmup; w++) {
@@ -225,6 +226,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
         return { snapshot, frames, continuity };
       } finally {
         session.scriptedRafActive = false;
+        renderer.setProfiling('script', false);
         markDirty();
       }
     },

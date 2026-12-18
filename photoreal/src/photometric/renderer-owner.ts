@@ -21,6 +21,7 @@ export class RendererOwner {
     this.hierarchy = Resources.createHierarchy();
     this.gpu = new GpuContext(lease => {
       this.resources = new this.Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease);
+      this.resources.profiling = this.profiling;
       return this.resources.build(lease);
     }, () => {
       this.resources?.dispose();
@@ -36,6 +37,16 @@ export class RendererOwner {
     }
     await this.gpu.connect();
     return 'webgpu';
+  }
+
+  // Timestamp queries cost a resolve, a copy and a map per frame. Only record
+  // them while something reads them: the perf panel, the benchmark or a tool.
+  private readonly profilers = new Set<string>();
+  get profiling() { return this.profilers.size > 0; }
+  setProfiling(reason: string, on: boolean) {
+    if (on) this.profilers.add(reason);
+    else this.profilers.delete(reason);
+    if (this.resources) this.resources.profiling = this.profiling;
   }
 
   get ready() { return !this.gpu.paused && ((this.fallback && this.gpu.phase === 'starting') || this.gpu.phase === 'ready'); }

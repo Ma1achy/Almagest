@@ -8,7 +8,10 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({viewport: {width: 1280, height: 800}});
-  await page.goto(process.argv[2] ?? 'http://127.0.0.1:4173/');
+  // Per-pass GPU timestamps are recorded only on request.
+  const url = new URL(process.argv[2] ?? 'http://127.0.0.1:4173/');
+  url.searchParams.set('profile', '1');
+  await page.goto(url.href);
   await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {timeout: 120000});
   await page.evaluate(async () => {
     const v = window.__galaxyViewer;

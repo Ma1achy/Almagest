@@ -1,0 +1,29 @@
+import { expect, it } from 'vitest';
+import { GpuMemoryTracker, textureBytes } from '../../src/photometric/gpu/memory-tracker';
+
+it('sizes textures with mips, layers, volumes and samples', () => {
+  expect(textureBytes({size: [16, 8], format: 'rgba16float', usage: 0})).toBe(16 * 8 * 8);
+  expect(textureBytes({size: {width: 4, height: 4, depthOrArrayLayers: 3}, format: 'r32float', usage: 0})).toBe(4 * 4 * 3 * 4);
+  // A 3D texture halves depth with each level; a 2D array keeps its layers.
+  expect(textureBytes({size: [4, 4, 4], dimension: '3d', mipLevelCount: 2, format: 'r8unorm', usage: 0})).toBe(64 + 8);
+  expect(textureBytes({size: [4, 4], sampleCount: 4, format: 'bgra8unorm', usage: 0})).toBe(4 * 4 * 4 * 4);
+});
+
+it('tracks live and peak bytes through destroy', () => {
+  const device = {
+    createBuffer: (desc: GPUBufferDescriptor) => ({size: desc.size, destroy() {}}),
+    createTexture: () => ({destroy() {}}),
+  } as unknown as GPUDevice;
+  const memory = new GpuMemoryTracker(device);
+  const a = device.createBuffer({size: 1000, usage: 0});
+  const b = device.createBuffer({size: 500, usage: 0});
+  device.createTexture({size: [10, 10], format: 'rgba8unorm', usage: 0});
+  expect(memory.snapshot()).toEqual({liveBytes: 1900, peakBytes: 1900, buffers: 2, textures: 1});
+  a.destroy();
+  a.destroy();
+  expect(memory.liveBytes).toBe(900);
+  memory.resetPeak();
+  expect(memory.peakBytes).toBe(900);
+  b.destroy();
+  expect(memory.snapshot()).toEqual({liveBytes: 400, peakBytes: 900, buffers: 0, textures: 1});
+});

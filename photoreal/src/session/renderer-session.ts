@@ -142,6 +142,7 @@ export class RendererSession {
   interactiveScrub = false;
   timelinePlaying = false;
   lastTelemetry: FrameTelemetry | null = null;
+  private bootTimes?: {firstFrameMs: number | null; settledMs: number | null};
   private adaptUntil = 0;
   private lastOpticalView?: string;
   private lastPattern?: ObsState['meteringMode'];
@@ -528,11 +529,18 @@ export class RendererSession {
    * Render one display frame if anything changed. Returns its telemetry, or null when nothing was
    * drawn (clean, or the GPU queue is saturated and the frame is coalesced onto the next one).
    */
-  frame(now: number, snapshot = false): FrameTelemetry | null {
+  /** frame(now) would draw: something changed, content is still refining, or exposure is adapting. */
+  wantsFrame(now: number): boolean {
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
     const adapting = metering && this.obs.presentMode===1 && now<this.adaptUntil;
-    if (!(this.dirty || this.refining || this.continuousRender || adapting || snapshot)) {
+    return Boolean(this.dirty || this.refining || this.continuousRender || adapting);
+  }
+
+  frame(now: number, snapshot = false): FrameTelemetry | null {
+    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
+    const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
+    if (!(this.wantsFrame(now) || snapshot)) {
       this.perfMonitor.notifyIdleTick();
       return null;
     }
@@ -612,7 +620,19 @@ export class RendererSession {
       Boolean(tel.dustAccumulating) ||
       Boolean(tel.starfield.budgetExhausted) ||
       Boolean(tel.starfield.fadingIn);
+    this.boot.firstFrameMs ??= performance.now();
+    if (!this.refining && !this.dirty) this.boot.settledMs ??= performance.now();
     return tel;
+  }
+
+  /** Milliseconds from navigation start to the first submitted frame and to the first converged one. */
+  get boot(): {firstFrameMs: number | null; settledMs: number | null} {
+    return this.bootTimes ??= {firstFrameMs: null, settledMs: null};
+  }
+
+  /** The last frame left work to refine over the next frames (LOD spawns, dust mean, star fade-in). */
+  get isRefining(): boolean {
+    return this.refining;
   }
 
   get telemetry() {

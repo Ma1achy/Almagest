@@ -22,7 +22,7 @@ import { RendererOwner } from './renderer-owner';
 
 import { exposureSeed, detectorUniforms, idealCamera } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
-import { FilmPass } from './film/pass';
+import { FilmPass, type FilmTimestamps } from './film/pass';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
@@ -187,6 +187,8 @@ export interface GpuSubpassTimingsMs {
   telescopeMs: number;
   autoExposureMs?: number;
   composeSkyMs: number;
+  /** Film camera chain: first film compute pass to the scan draw (slot 14). */
+  filmMs?: number;
 }
 
 export interface GpuPassTimingsMs {
@@ -257,7 +259,7 @@ export function decodeGpuTimestamps(
     if (b > 0n && e >= b) {
       if (minBegin === 0n || b < minBegin) minBegin = b;
       if (e > maxEnd) maxEnd = e;
-      if (s < 18 && s !== 13 && s !== 16 && e > beforeScene) beforeScene = e;
+      if (s < 18 && s !== 13 && s !== 14 && s !== 16 && e > beforeScene) beforeScene = e;
     }
   }
   const spanNs = maxEnd > minBegin && minBegin > 0n ? Number(maxEnd - minBegin) : 0;
@@ -279,6 +281,7 @@ export function decodeGpuTimestamps(
   const rasterTilesMs = durMs(12);
   const telescopeMs = durMs(13);
   const autoExposureMs = durMs(18);
+  const filmMs = durMs(14);
   // Metal can timestamp the full-screen triangle during earlier compute.
   // Bound fragment time by its own dependencies, never a later convolution.
   const end = (slot: number) =>
@@ -300,7 +303,7 @@ export function decodeGpuTimestamps(
   const rasterMs = rasterTilesMs + filterRasterMs;
   const volumetricsMs = extSplatMs + extResolveMs + dustVolumeMs + dustDepositMs;
   const composeMs =
-    fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs;
+    fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs + filmMs;
   const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
 
   return {
@@ -330,6 +333,7 @@ export function decodeGpuTimestamps(
       telescopeMs,
       autoExposureMs,
       composeSkyMs,
+      filmMs,
     },
   };
 }
@@ -349,6 +353,8 @@ export interface FrameTelemetry {
   gpuPasses?: GpuPassTimingsMs | null;
   /** The dust march is still adding frames to its running mean. */
   dustAccumulating?: boolean;
+  /** The frame reused the previous optical samples and redrew only detector and display. */
+  detectorOnly?: boolean;
 }
 
 export interface ParityFixtureInput {
@@ -426,6 +432,8 @@ export class RenderResources {
   private tsRingIndex = 0;
   submittedTimings?: Promise<GpuPassTimingsMs | undefined>;
   lastGpuPassTimings: GpuPassTimingsMs | null = null;
+  /** Record per-pass timestamps. Off unless the perf panel, the benchmark or a tool asks (cache audit #15). */
+  profiling = false;
 
   // Compute & presentation pipelines
   private lodPipe: GPUComputePipeline | null = null;
@@ -2058,6 +2066,12 @@ export class RenderResources {
     };
   }
 
+  /** The film chain spans several passes. Its first compute pass opens slot 14 and the scan draw closes it. */
+  private filmTimestamps(enabled: boolean): FilmTimestamps | undefined {
+    if (!enabled || !this.hasTimestampQuery || !this.tsQuerySet) return undefined;
+    return {querySet: this.tsQuerySet, begin: 28, end: 29};
+  }
+
   private renderTsWritesForSlot(
     slot: number,
     enabled: boolean,
@@ -2436,6 +2450,7 @@ export class RenderResources {
         this.film?.destroy();
         this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,format,this.lease,() => this.telescope!));
       }
+      if (ctx.tsOn) tsMask |= 1 << 14;
       this.film.encode(enc,ctx.telescope.scene,targetView,{
         id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
         focalMm: effCam.filmFocalMm, unlockOptics: obs.unlockOptics,
@@ -2451,7 +2466,7 @@ export class RenderResources {
         dust: obs.filmDust, hair: obs.filmHair, scratches: obs.filmScratches, lightPiping: obs.filmLightPiping,
         backingFog: obs.filmBackingFog, pressureMarks: obs.filmPressureMarks, frameNumber: obs.filmFrameNumber,
         crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed, exposure: obs.filmExposureIndex ?? (grainPerExposure(film,obs.filmGrainPerExposure) ? this.exposureSeed : 0),
-      });
+      }, false, this.filmTimestamps(ctx.tsOn));
     } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.
@@ -2618,7 +2633,8 @@ export class RenderResources {
     const scan = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode;
     this.configureDisplay(this.device, scan ? {...obs,presentMode:1,preferHdrDisplay:false} : obs);
     let ringSlot = -1;
-    if (this.hasTimestampQuery && this.tsQuerySet && this.tsResolveBuf && this.tsRingReadBufs.length > 0) {
+    if (!this.profiling) this.lastGpuPassTimings = null;
+    else if (this.hasTimestampQuery && this.tsQuerySet && this.tsResolveBuf && this.tsRingReadBufs.length > 0) {
       const candidate = this.tsRingIndex % this.tsRingReadBufs.length;
       this.tsRingIndex = (candidate + 1) % this.tsRingReadBufs.length;
       if (!this.tsRingBusy[candidate]) {
@@ -2707,6 +2723,7 @@ export class RenderResources {
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustVolume.accumulating,
+      detectorOnly: Boolean(idle),
     };
     this.opticalView = view;
     this.opticalFrame = telemetry;
@@ -2722,7 +2739,7 @@ export class RenderResources {
     if (this.film) {
       this.film.reprocess(enc, ctx.telescope!.scene, target, {
         metering: obs.meteringMode, developmentMin: obs.filmDevelopmentMin, temperatureC: obs.filmTemperatureC,
-      });
+      }, this.filmTimestamps(timed));
     } else {
       // A new pattern reweights the same optical samples. Otherwise keep
       // adapting from the previous histogram until the next scene submission.
@@ -2751,7 +2768,7 @@ export class RenderResources {
     const totalMs = performance.now() - start;
     return {
       enc, stats: previous.hierarchy, sfStats: previous.starfield,
-      activeSplatCount: previous.activeSplatCount, tsMask: timed && !this.film ? (1 << 16) | (this.lastAutoExpEnabled ? 1 << 18 : 0) : 0,
+      activeSplatCount: previous.activeSplatCount, tsMask: !timed ? 0 : this.film ? 1 << 14 : (1 << 16) | (this.lastAutoExpEnabled ? 1 << 18 : 0),
       cpuStages: {hierarchyMs: 0, starfieldMs: 0, uniformUploadMs: totalMs, lodSpawnCpuMs: 0, totalMs},
     };
   }

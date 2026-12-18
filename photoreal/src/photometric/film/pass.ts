@@ -64,6 +64,9 @@ function compileFilm(device: GPUDevice) {
 
 type Workspace = { readonly input: GPUBuffer; readonly result: GPUBuffer };
 
+/** One timestamp pair around the whole film chain: written by its first compute pass and its scan draw. */
+export interface FilmTimestamps {querySet: GPUQuerySet; begin: number; end: number}
+
 export class FilmPass {
   private pipelines: Map<Kernel,GPUComputePipeline>;
   private display: GPURenderPipeline;
@@ -181,12 +184,13 @@ export class FilmPass {
   // Development time only changes dye transfer and veil. The next
   // adaptation frame resumes the meter with the full elapsed time.
   reprocess(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView,
-            changes: Pick<FilmFrame,'metering'|'developmentMin'|'temperatureC'>) {
+            changes: Pick<FilmFrame,'metering'|'developmentMin'|'temperatureC'>, stamps?: FilmTimestamps) {
     if (!this.lastFrame) throw Error('Missing film exposure');
-    this.encode(enc, scene, target, {...this.lastFrame, ...changes}, true);
+    this.encode(enc, scene, target, {...this.lastFrame, ...changes}, true, stamps);
   }
 
-  encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame, timeOnly = false) {
+  encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame, timeOnly = false,
+         stamps?: FilmTimestamps) {
     // A thumbnail can replace the telescope while this camera is idle.
     // Neither borrowed plane carries persistent state between submissions.
     const workspace = this.borrowed?.();
@@ -256,7 +260,7 @@ export class FilmPass {
       this.groups.set(key,created);
       return created;
     };
-    let pass = enc.beginComputePass();
+    let pass = enc.beginComputePass(stamps && {timestampWrites:{querySet:stamps.querySet,beginningOfPassWriteIndex:stamps.begin}});
     const run = (name: Kernel, input: GPUBuffer, output?: GPUBuffer) => {
       const pipe = this.pipelines.get(name)!;
       pass.setPipeline(pipe);
@@ -334,7 +338,7 @@ export class FilmPass {
     pass.end();
     const draw = enc.beginRenderPass({colorAttachments:[{
       view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
-    }]});
+    }], timestampWrites:stamps && {querySet:stamps.querySet,endOfPassWriteIndex:stamps.end}});
     draw.setPipeline(this.display);
     draw.setBindGroup(0,group('scan',this.display,scannerFlare || (params[40] && print[2]) || print[23*4] ? b : a));
     draw.draw(3);

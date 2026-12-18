@@ -182,7 +182,7 @@ async function main() {
       const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
       try {
         const page = await context.newPage();
-        await page.goto(app.url, { waitUntil: 'networkidle' });
+        await page.goto(new URL('?profile=1', app.url).href, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => Boolean(window.__galaxyViewer && window.__galaxyRenderer), null, { timeout: 30000 });
         const d = await renderView(page, v, 60, poolWords);
         const a = analyseTiles(d);

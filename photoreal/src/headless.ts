@@ -48,6 +48,8 @@ async function boot(): Promise<void> {
   const session = await RendererSession.create(canvas, () =>
     defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight), scenarioId),
   scenarioId);
+  // The batch perf tools read per-pass GPU timings from this entry.
+  session.renderer.setProfiling('headless', true);
 
   window.addEventListener('resize', () => {
     session.setCamera({

@@ -1,5 +1,6 @@
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
+import { GpuMemoryTracker } from './memory-tracker';
 
 export type Status = (message: string, retry?: () => void) => void;
 export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
@@ -143,6 +144,10 @@ export class GpuContext {
   compactSort = false;
   frames = 0;
   nonFiniteCount = 0;
+  /** Tracked buffer and texture bytes of the current device. */
+  memory?: GpuMemoryTracker;
+  /** The adapter of the current device, for device records. */
+  adapter?: GPUAdapter;
 
   sanitise(values: Float32Array) {
     return sanitise(values, this.notice, this);
@@ -239,6 +244,8 @@ export class GpuContext {
         throw error;
       });
       if (!current()) { device.destroy(); return; }
+      this.memory = new GpuMemoryTracker(device);
+      this.adapter = adapter;
       this.lease = new Lease(device, tier, fail);
       this.frames = 0;
       device.addEventListener('uncapturederror', event => {
