@@ -20,7 +20,6 @@ struct Params {
   margin: u32,
   batch: u32,
   initialise: u32,
-  pairs: array<vec4<u32>,6>,
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
 @group(0) @binding(1) var<storage, read_write> scene: array<f32>;
@@ -277,17 +276,23 @@ fn spectra(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
   for (var y=lane; y<cfg.n; y+=128u) { scratch[offset+y] = line[y]; }
 }
 
+// Fused accumulate: each output spectrum sums its shifted kernels in
+// registers, in block order, and touches the accumulator once. Binding 5
+// holds [first, count] per output, then block*256+source per term.
 @compute @workgroup_size(128)
-fn accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
-  let pair = cfg.pairs[id.y/4u][id.y%4u];
-  let src = pair%256u;
-  let dst = (pair/256u)*area()+id.x;
-  if (src!=255u) {
-    let term = product(scratch[src*area()+id.x],transfer[id.x]);
-    acc[dst] = select(acc[dst],vec2<f32>(0),cfg.initialise==1u)+term;
-  } else if (cfg.initialise==1u) {
-    acc[dst] = vec2<f32>(0);
+fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
+  let a = area();
+  let head = u32(sums[2u*id.y]);
+  let terms = u32(sums[2u*id.y+1u]);
+  let slot = id.y*a+id.x;
+  var total = select(acc[slot],vec2<f32>(0),cfg.initialise==1u);
+  for (var i=0u; i<terms; i++) {
+    let term = u32(sums[head+i]);
+    let origin = (term%256u)*a+id.x;
+    let shift = (term/256u)*a+id.x;
+    total = total+product(scratch[origin],transfer[shift]);
   }
+  acc[slot] = total;
 }
 
 @compute @workgroup_size(128)

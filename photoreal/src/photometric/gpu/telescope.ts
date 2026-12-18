@@ -22,13 +22,15 @@ const stages = [
   'separate',
   'isolateRaster',
   'spectra',
-  'accumulate',
+  'gather',
   'inverseColumns',
   'splitReflection',
   'reflectPupil',
 ] as const;
 type Call = [(typeof stages)[number], number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
+// Shifted kernels packed into shared transfer buffers for the fused gather.
+type Group = { first: number; count: number; transfer: GPUBuffer };
 type Job = { layer: number; group: GPUBindGroup; offset: number; calls: Call[] };
 
 // Scene and result are separate so each tile sees the same unfiltered halo.
@@ -210,8 +212,8 @@ export class TelescopePass {
     const sources = wide ? sourceTiles * (1 + Math.ceil((height + n / 4) / step)) : outputs;
     const bytes = (n / 2 + 1) * n * 8;
     const channels = wide ? 1 : 3;
-    // At most 24 wide tiles fit in 100 MiB. Their source/output pairs
-    // occupy six vec4s in the dynamic uniform, below the 256-byte stride.
+    // At most 24 wide tiles fit in 100 MiB. Gather addresses a source
+    // tile in eight bits.
     const capacity = Math.min(
       sources,
       wide ? 24 : sources,
@@ -227,7 +229,7 @@ export class TelescopePass {
     );
     const params: number[][] = [];
     const jobs: { layer: number; resources: GPUBuffer[]; index: number; calls: Call[] }[] = [];
-    const cache = new Map<Kernel, { sums: GPUBuffer; blocks: Block[] }>();
+    const cache = new Map<Kernel, { sums: GPUBuffer; blocks: Block[]; groups?: Group[] }>();
     const firstBand = [true, true, true];
     for (let layer = 0; layer <= this.layers; layer++) {
       const header = [width, height, 0, 0, 0, 0, n, 0, r, 0, 0, this.stride, layer, this.layers];
@@ -256,10 +258,20 @@ export class TelescopePass {
         let plan = wide ? cache.get(k) : undefined;
         if (!plan) {
           if (wide) {
+            // Pack as many shifted transfers per binding as the device allows.
+            const per = Math.max(1, Math.floor((device.limits.maxStorageBufferBindingSize ?? Infinity) / bytes));
+            const otfs = [...kernelBlocks(k, width, height, n)];
             const blocks: Block[] = [];
-            for (const { cx, cy, otf } of kernelBlocks(k, width, height, n))
-              blocks.push({ dx: cx / step, dy: cy / step, transfer: upload(otf) });
-            plan = { sums: upload(Float32Array.from(integralImage(k))), blocks };
+            const groups: Group[] = [];
+            for (let first = 0; first < otfs.length; first += per) {
+              const part = otfs.slice(first, first + per);
+              const packed = new Float32Array((part.length * bytes) / 4);
+              part.forEach(({ otf }, i) => packed.set(otf, (i * bytes) / 4));
+              const transfer = upload(packed);
+              groups.push({ first, count: part.length, transfer });
+              for (const { cx, cy } of part) blocks.push({ dx: cx / step, dy: cy / step, transfer });
+            }
+            plan = { sums: upload(Float32Array.from(integralImage(k))), blocks, groups };
             cache.set(k, plan);
           } else {
             const side = 2 * r + 2;
@@ -284,14 +296,14 @@ export class TelescopePass {
           ) {
             const count = Math.min(capacity, sources - start);
             const push = (
-              block: Block,
+              transfer: GPUBuffer,
               calls: Call[],
               initialise = false,
-              pairs: number[] = [],
+              terms = sums,
             ) => {
               jobs.push({
                 layer,
-                resources: [block.transfer, sums, acc],
+                resources: [transfer, terms, acc],
                 index: params.length,
                 calls,
               });
@@ -317,43 +329,41 @@ export class TelescopePass {
                 wide ? step + n / 4 : r,
                 batch,
                 Number(initialise),
-                0,
-                0,
-                0,
-                ...pairs,
               ]);
             };
             const forward: Call = ['rows', n, count, channels];
             const finish: Call = ['finish', step, batch, channels];
             if (!wide) {
-              push(blocks[0]!, [forward, ['columns', n / 2 + 1, count, channels], finish]);
+              push(blocks[0]!.transfer, [forward, ['columns', n / 2 + 1, count, channels], finish]);
               continue;
             }
-            push(blocks[0]!, [forward, ['spectra', n / 2 + 1, count, 1]]);
-            for (const [i, block] of blocks.entries()) {
-              // Cull empty shifts on the CPU once, instead of testing them
-              // independently at every frequency in every frame.
-              const initialise = start === 0 && i === 0;
-              const pairs: number[] = [];
+            push(blocks[0]!.transfer, [forward, ['spectra', n / 2 + 1, count, 1]]);
+            // Cull empty shifts on the CPU once, instead of testing them
+            // independently at every frequency in every frame. Each group
+            // sums its terms in block order, as successive accumulates did.
+            for (const [g, group] of plan.groups!.entries()) {
+              const terms: number[][] = [];
               for (let dst = 0; dst < batch; dst++) {
                 const tile = out + dst;
-                const x = (tile % tiles) + 1 - block.dx;
-                const y = Math.floor(tile / tiles) + 1 - block.dy;
-                const src = y * sourceTiles + x - start;
-                if (x >= 0 && x < sourceTiles && src >= 0 && src < count)
-                  pairs.push(dst * 256 + src);
-                else if (initialise) pairs.push(dst * 256 + 255);
+                terms.push([]);
+                for (let i = group.first; i < group.first + group.count; i++) {
+                  const x = (tile % tiles) + 1 - blocks[i]!.dx;
+                  const y = Math.floor(tile / tiles) + 1 - blocks[i]!.dy;
+                  const src = y * sourceTiles + x - start;
+                  if (x >= 0 && x < sourceTiles && src >= 0 && src < count)
+                    terms[dst]!.push((i - group.first) * 256 + src);
+                }
               }
-              if (pairs.length)
-                push(
-                  block,
-                  [['accumulate', Math.ceil(bytes / (8 * 128)), pairs.length, 1]],
-                  initialise,
-                  pairs,
-                );
+              const initialise = start === 0 && g === 0;
+              if (!initialise && terms.every((t) => !t.length)) continue;
+              const table = [];
+              let next = 2 * batch;
+              for (const t of terms) { table.push(next, t.length); next += t.length; }
+              const list = upload(Float32Array.from([...table, ...terms.flat()]));
+              push(group.transfer, [['gather', Math.ceil(bytes / (8 * 128)), batch, 1]], initialise, list);
             }
             if (start + count === sources)
-              push(blocks[0]!, [['inverseColumns', n / 2 + 1, batch, 1], finish]);
+              push(blocks[0]!.transfer, [['inverseColumns', n / 2 + 1, batch, 1], finish]);
           }
         }
         firstBand[band] = false;
@@ -384,14 +394,17 @@ export class TelescopePass {
     params.forEach((words, i) => data.set(words, (i * stride) / 4));
     const uniforms = allocate(data.byteLength, GPUBufferUsage.UNIFORM);
     device.queue.writeBuffer(uniforms, 0, data);
-    const groups = new Map<GPUBuffer, GPUBindGroup>();
+    // Gather jobs share a transfer but each has its own term list.
+    const groups = new Map<GPUBuffer, Map<GPUBuffer, GPUBindGroup>>();
     for (const {
       layer,
       resources: [transfer, sums, target],
       index,
       calls,
     } of jobs) {
-      let group = groups.get(transfer!);
+      const bySums = groups.get(transfer!) ?? new Map<GPUBuffer, GPUBindGroup>();
+      groups.set(transfer!, bySums);
+      let group = bySums.get(sums!);
       if (!group) {
         group = this.bind([
           uniforms,
@@ -404,7 +417,7 @@ export class TelescopePass {
           dummy,
           target!,
         ]);
-        groups.set(transfer!, group);
+        bySums.set(sums!, group);
       }
       this.jobs.push({ layer, group, offset: index * stride, calls });
     }

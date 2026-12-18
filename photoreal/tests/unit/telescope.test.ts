@@ -492,7 +492,7 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
         stage = name;
       },
       dispatchWorkgroups: (x: number, y: number, z: number) => {
-        exec.dispatchWorkgroups(stage, [stage === 'accumulate' ? n * (n / 2 + 1) : x, y, z], {
+        exec.dispatchWorkgroups(stage, [stage === 'gather' ? n * (n / 2 + 1) : x, y, z], {
           0: bindings,
         });
       },
