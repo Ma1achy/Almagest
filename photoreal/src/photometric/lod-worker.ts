@@ -11,9 +11,15 @@ import { CameraStarfieldRefiner, type PrefetchedStarfieldCell } from './subsyste
 
 export type LodWorkerRequest =
   | {
-      type: 'stellarCones';
+      // Sent once per catalogue: cloning every macro splat per pointing
+      // cost the main thread milliseconds on each moving frame.
+      type: 'stellarData';
       modelKey: string;
       data: StellarPackets;
+    }
+  | {
+      type: 'stellarCones';
+      modelKey: string;
       camera: CameraState;
       reserved: number;
     }
@@ -40,13 +46,24 @@ export interface LodWorkerResponse {
 
 let trackYoungAnchors = false;
 let workerRefiner = new CameraStarfieldRefiner();
+let stellar: { modelKey: string; data: StellarPackets } | undefined;
 
 self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
   const msg = ev.data;
   if (!msg) return;
 
+  if (msg.type === 'stellarData') {
+    stellar = { modelKey: msg.modelKey, data: msg.data };
+    return;
+  }
+
   if (msg.type === 'stellarCones') {
-    const field = new StellarField().prefetch(msg.data, msg.camera, msg.reserved);
+    if (stellar?.modelKey !== msg.modelKey) {
+      // Acknowledge so the scheduler can issue another request.
+      self.postMessage({ type: 'prefetchedCells', modelKey: msg.modelKey, entries: [] } satisfies LodWorkerResponse);
+      return;
+    }
+    const field = new StellarField().prefetch(stellar.data, msg.camera, msg.reserved);
     const response: LodWorkerResponse = { type: 'prefetchedCells', modelKey: msg.modelKey, entries: [], field };
     self.postMessage(response, { transfer: field.cones.flatMap(c => [c.records.buffer]) });
     return;

@@ -4,7 +4,8 @@ import type { LodWorkerRequest, LodWorkerResponse } from './lod-worker';
 // over, so a broken cached worker script cannot stall the scene.
 export class Prefetch {
   private worker?: Worker;
-  private context?: LodWorkerRequest;
+  // Replayed into a restarted worker, one per message type.
+  private contexts = new Map<LodWorkerRequest['type'], LodWorkerRequest>();
   private pending?: LodWorkerRequest;
   private timer?: ReturnType<typeof setTimeout>;
   private restarted = false;
@@ -32,7 +33,7 @@ export class Prefetch {
         event.preventDefault();
         if (worker === this.worker) this.restart();
       };
-      if (this.context) worker.postMessage(this.context);
+      for (const context of this.contexts.values()) worker.postMessage(context);
       if (this.pending) this.post(this.pending);
     } catch {
       this.restart();
@@ -52,10 +53,11 @@ export class Prefetch {
 
   post(request: LodWorkerRequest) {
     if (!this.worker) return;
-    clearTimeout(this.timer);
-    if (request.type === 'setContext') {
-      this.context = request;
-      this.pending = undefined;
+    // Resident data does not answer, so it keeps any pending watchdog.
+    if (request.type !== 'stellarData') clearTimeout(this.timer);
+    if (request.type === 'setContext' || request.type === 'stellarData') {
+      this.contexts.set(request.type, request);
+      if (request.type === 'setContext') this.pending = undefined;
     } else {
       this.pending = request;
       this.timer = setTimeout(() => this.restart(), 10000);

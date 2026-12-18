@@ -186,6 +186,22 @@ it('replays a timed-out cell request once and falls back after worker error', as
   expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('local generation'));
 });
 
+it('replays resident stellar packets before the pending cone request', async () => {
+  const workers: Worker[] = [];
+  vi.stubGlobal('Worker', class {
+    constructor() { workers.push(this as unknown as Worker); }
+    postMessage = vi.fn();
+    terminate = vi.fn();
+  });
+  const worker = new Prefetch(vi.fn(), vi.fn());
+  const data = {splats: new Float32Array(16), count: 1, structureCtx: {params: {}}} as never;
+  worker.post({type:'stellarData', modelKey:'scene', data});
+  worker.post({type:'stellarCones', modelKey:'scene', camera: {} as never, reserved: 0});
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(vi.mocked(workers[1]!.postMessage).mock.calls.map(([m]) => (m as {type: string}).type))
+    .toEqual(['stellarData', 'stellarCones']);
+});
+
 it('isolates non-finite samples and reports corrupt links', () => {
   const notice = vi.fn();
   expect([...sanitise(Float32Array.of(1, NaN, Infinity, -Infinity, -1), notice)]).toEqual([1,0,0,0,-1]);

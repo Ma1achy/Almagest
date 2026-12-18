@@ -492,6 +492,9 @@ export class RenderResources {
   private fieldKey = '';
   private localKey = '';
   private workerModelKey = '';
+  // Catalogue resident in the worker for stellarCones requests.
+  private workerStellarData?: object;
+  private workerStellarKey = '';
   private coneKey = '';
   private skyExtraBuf: GPUBuffer | null = null;
   private volUniformBuf: GPUBuffer | null = null;
@@ -2332,9 +2335,16 @@ export class RenderResources {
     if (USE_GAS_FIELD && this.prefetch?.available && !film && obs.focalLengthM &&
         projectedFraction(effCam) === 1 && this.stellarField.pointing !== this.lastFieldPose) {
       this.lastFieldPose = this.stellarField.pointing;
+      if (this.workerStellarData !== data || this.workerStellarKey !== this.lastModelKey) {
+        this.workerStellarData = data;
+        this.workerStellarKey = this.lastModelKey;
+        this.prefetch.post({
+          type: 'stellarData', modelKey: this.lastModelKey,
+          data: {splats:data.splats, count:data.count, structureCtx:{params:data.structureCtx.params}},
+        });
+      }
       this.prefetch.post({
         type: 'stellarCones', modelKey: this.lastModelKey, camera: effCam,
-        data: {splats:data.splats, count:data.count, structureCtx:{params:data.structureCtx.params}},
         reserved: resolvedStarFracOf(params, data.structureCtx),
       });
     }
