@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { sampleDust } from './dust-wgsl';
+import { sampleDust, terminationRates } from './dust-wgsl';
 import { PRESETS } from '../../src/photometric/procedural';
 import { emitFractalDustSubsystem } from '../../src/photometric/subsystems/fractal-dust';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
@@ -11,6 +11,10 @@ vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
 }));
 
 describe('volumetric dust', () => {
+  it('keeps the clearest band visible and always integrates the full column for maps', () => {
+    expect(terminationRates()).toEqual(Float32Array.of(0.2, 0.2, 0.2, 0, 0));
+  });
+
   it.each([0, .01, .5, 1, 4, 7, 12, 24])('uses just the foreground column for a star at depth %f', depth => {
     const result = sampleDust(depth);
     expect(result[0]).toBeCloseTo(Math.min(depth, 7), 5);
