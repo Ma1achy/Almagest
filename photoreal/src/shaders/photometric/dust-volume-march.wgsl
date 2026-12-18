@@ -164,6 +164,12 @@ fn dv_sample(lambda: f32) -> vec2<f32> {
   return vec2<f32>(floor(lambda), lambda - floor(lambda));
 }
 
+// Least-opaque-band extinction rate of this ray (dv_termination_rate).
+var<private> occ_k: f32;
+// The stellar step grows fourfold as that band's transmittance falls from
+// 1/4 to 1/16: whatever lies behind contributes at most that fraction.
+fn occ_grow(tau: f32) -> f32 { return clamp(0.25 * exp(occ_k * tau), 1., 4.); }
+
 // Integrate the stellar field along the very same ray. A dust step
 // supplies its optical depth increment, empty bricks and the parts above
 // the gas supply zero. Subdivide long gaps to resolve stellar voxels.
@@ -192,7 +198,10 @@ fn star_segment(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32,
     let lam = max(level + smoothstep(.86,.96,edge),log2(max(1e-6,fp/clip.lv[0].w)));
     let l = min(u32(lam), n - 1u);
     let speed = max(xy_speed, abs(dir.z)/dv_aspect(l,true));
-    let step = max(clip.lv[l].w / speed, 0.6 * fp / d_len);
+    // Clear gaps take two voxels per jittered sample. The accumulated
+    // frames stratify it, so the converged mean still integrates the
+    // trilinear field; a step never falls below one footprint.
+    let step = max(select(1., 2., dtau == 0.) * occ_grow(tau) * clip.lv[l].w / speed, fp / d_len);
     let dt = min(step, end - t);
     let p = eye + dir * (t + jitter * dt);
     var light = dv_aux(l, p, true).yzw;
@@ -345,6 +354,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
     let k_term = dv_termination_rate(k_ext, column);
     let term_tau = dv_termination_tau();
+    occ_k = k_term;
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     let dz = abs(dir.z) / d_len;
     let sb = dv_grid(n - 1u, true);
@@ -477,7 +487,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         // change of level or footprint left a sliver step.
         // 1.4 voxels along the axis the ray crosses fastest: z voxels are
         // 16x finer, so a ray climbing at a few degrees must not skip them.
-        let base_w = max(1.4 * vox / max(sqrt(1.0 - dz * dz), dz / dv_zr(l)), 0.6 * fp);
+        let base_w = max(1.4 * vox / max(sqrt(1.0 - dz * dz), dz / dv_zr(l)), fp);
         // Accumulated frames sample each segment at a jittered point
         // (stratified over the frames), so their mean resolves the column
         // along the ray at the step over the frame count.
