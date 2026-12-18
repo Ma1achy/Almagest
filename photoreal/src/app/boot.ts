@@ -15,6 +15,7 @@ import { createSchema } from '../ui/schema';
 import { createHistory, readLink } from '../ui/history';
 import { installHeader } from '../ui/header-actions';
 import { installPanel } from '../ui/panel';
+import { installBenchmark } from '../ui/benchmark';
 
 export async function boot(): Promise<void> {
   const viewportRoot = document.getElementById('viewport-root') as HTMLDivElement;
@@ -166,7 +167,19 @@ export async function boot(): Promise<void> {
     session.markDirty();
   });
   installViewerApi(session, viewportRoot, actions);
+  installBenchmark(session, canvas, viewportRoot, setAllGuiVisible);
   syncModeUi();
+
+  // Per-pass GPU timestamps only while the Performance panel is on screen,
+  // during the benchmark, or with ?profile=1 (cache audit #15).
+  const performancePanel = document.getElementById('performance-panel') as HTMLElement;
+  if (new URLSearchParams(location.search).get('profile') === '1') renderer.setProfiling('url', true);
+  const syncProfiling = () => renderer.setProfiling('overlay', !performancePanel.hidden && !panel.hidden &&
+    !viewportRoot.classList.contains('ui-cinema-hidden'));
+  const watch = new MutationObserver(syncProfiling);
+  for (const node of [performancePanel, panel]) watch.observe(node, {attributes: true, attributeFilter: ['hidden']});
+  watch.observe(viewportRoot, {attributes: true, attributeFilter: ['class']});
+  syncProfiling();
 
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {

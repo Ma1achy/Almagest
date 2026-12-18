@@ -536,3 +536,53 @@ summary:hover, details[open] summary { color: var(--text); }
 }
 
 .panel-nav .mode-btn:hover { background: transparent; color: var(--text); }
+
+/* Benchmark */
+.benchmark-dialog {
+  width: min(440px, calc(100% - 36px));
+  max-height: calc(100% - 32px);
+  padding: 17px;
+  color: var(--text);
+  background: var(--surface);
+  border: var(--hairline);
+  border-radius: var(--radius);
+}
+.benchmark-dialog::backdrop { background: #000a; }
+.benchmark-note { color: var(--muted); line-height: 1.5; }
+.benchmark-row { display: flex; align-items: center; gap: var(--gap); }
+.benchmark-row select { flex: 1; min-height: var(--row); color: var(--text); background: var(--raised); border: var(--hairline); border-radius: var(--radius); }
+.benchmark-body .kv-grid { margin: 12px 0; }
+.benchmark-button {
+  min-height: var(--row);
+  margin: 4px 8px 0 0;
+  padding: 0 14px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  font-weight: 500;
+  cursor: pointer;
+}
+.benchmark-button:hover { background: var(--hover); }
+.performance-panel .benchmark-button { width: 100%; margin: var(--gap) 0 0; }
+.benchmark-veil { position: fixed; inset: 0; z-index: 1001; }
+.benchmark-veil[hidden] { display: none; }
+.benchmark-progress {
+  position: absolute;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 6px 6px 6px 12px;
+  color: var(--text);
+  background: var(--glass);
+  backdrop-filter: var(--frost);
+  border: var(--hairline);
+  border-radius: var(--radius);
+  font: 12px var(--mono);
+}
+.benchmark-progress progress { width: 120px; accent-color: var(--accent); }
+.benchmark-progress .benchmark-button { margin: 0; min-height: 28px; }

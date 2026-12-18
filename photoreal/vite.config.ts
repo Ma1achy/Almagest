@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 function buildSource(): { commit: string | null; dirty: boolean | null } {
@@ -19,6 +20,9 @@ export default defineConfig(({ command }) => ({
   // GitHub Pages serves the build under /<repo>/; CI sets PHOTOREAL_BASE.
   base: process.env.PHOTOREAL_BASE ?? '/',
   define: {
+    __ROSSE_VERSION__: JSON.stringify(
+      (JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }).version,
+    ),
     __ROSSE_BUILD_SOURCE__: JSON.stringify(
       command === 'build' ? { mode: 'build', ...buildSource() } : { mode: 'development' },
     ),

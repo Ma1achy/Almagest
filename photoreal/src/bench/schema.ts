@@ -1,0 +1,295 @@
+// The benchmark report: a versioned, platform-neutral JSON document. A
+// native (wgpu) build emits the same shape with `build.platform: 'native'`.
+// docs/benchmark.md describes every field. Bump BENCH_SCHEMA_VERSION on any
+// change that a reader must know about; adding an optional field is not one.
+//
+// Units: every time is in milliseconds, every size in device pixels, every
+// memory figure in bytes. A value a platform cannot measure is null.
+
+import type { Dist, PassBucket } from './stats';
+import { PASS_BUCKETS } from './stats';
+
+export const BENCH_SCHEMA = 'rosse.benchmark';
+export const BENCH_SCHEMA_VERSION = 1;
+
+export interface BuildRecord {
+  app: string;
+  version: string;
+  commit: string | null;
+  dirty: boolean | null;
+  /** 'build' for a production bundle, 'development' for a dev server. */
+  mode: string;
+  platform: 'web' | 'native';
+}
+
+export interface AdapterRecord {
+  vendor: string | null;
+  architecture: string | null;
+  device: string | null;
+  description: string | null;
+  isFallbackAdapter: boolean | null;
+}
+
+export interface DeviceRecord {
+  backend: string;
+  adapter: AdapterRecord | null;
+  adapterFeatures: string[];
+  deviceFeatures: string[];
+  limits: Record<string, number>;
+  shaderF16: boolean | null;
+  subgroups: boolean | null;
+  timestampQuery: boolean | null;
+  /** Renderer quality reduction after memory pressure (0 = none). */
+  gpuTier: number | null;
+  reducedFeatures: boolean | null;
+  devicePixelRatio: number;
+  cssWidth: number;
+  cssHeight: number;
+  /** From the median idle display callback interval before the runs. */
+  refreshHz: number | null;
+  userAgent: string | null;
+  platform: string | null;
+  hardwareConcurrency: number | null;
+  deviceMemoryGb: number | null;
+}
+
+export interface QualityRecord {
+  qualityTier: string | null;
+  /** Settings in effect that change cost, as the engine reports them. */
+  settings: Record<string, string | number | boolean | null>;
+}
+
+export interface GpuSummary {
+  /** Fraction of rendered frames with timestamp results (the readback ring can be busy). */
+  coverage: number;
+  spanMs: Dist | null;
+  passes: Record<PassBucket, Dist> | null;
+}
+
+export interface PhaseSummary {
+  /** Display callbacks in the phase. */
+  callbacks: number;
+  rendered: number;
+  /** Rendered frames that reused the previous optical samples (detector and display only). */
+  detectorOnly: number;
+  /** Callbacks where a frame was wanted but the GPU queue was full. */
+  coalesced: number;
+  posesSkipped: number;
+  wallMs: number;
+  /** Rendered frames per second of wall time. */
+  fps: number;
+  /** Fraction of frame intervals within 1.5 refresh periods. */
+  onTimeFraction: number | null;
+  droppedFrames: number;
+  intervalMs: Dist;
+  /** Wall time of one session frame on the CPU (catalogue, LOD, encoding, submit). */
+  cpuMs: Dist;
+  /** The renderer's own CPU stage total. */
+  renderCpuMs: Dist;
+  /** Submission to queue completion. Measured with or without timestamps. */
+  submitToDoneMs: Dist;
+  gpu: GpuSummary;
+}
+
+export interface EditTiming {
+  firstFrameMs: number | null;
+  settledMs: number | null;
+  timedOut: boolean;
+}
+
+export type RunStatus = 'ok' | 'skipped' | 'failed' | 'cancelled';
+
+export interface FrameTable {
+  columns: string[];
+  rows: (number | string | null)[][];
+}
+
+export interface RunRecord {
+  id: string;
+  scene: string;
+  group: string;
+  optics: string;
+  canvas: string;
+  status: RunStatus;
+  reason: string | null;
+  requested: {width: number; height: number};
+  actual: {width: number; height: number} | null;
+  /** Scene or optics change until the first frame and until converged. */
+  load: EditTiming | null;
+  edits: {model: EditTiming; detector: EditTiming} | null;
+  phases: Record<string, PhaseSummary>;
+  /** From the first hold frame until nothing is left to refine. */
+  settleAfterStopMs: number | null;
+  peakTrackedBytes: number | null;
+  frames: FrameTable | null;
+}
+
+export interface OverheadSide {
+  frames: number;
+  cpuMs: Dist;
+  intervalMs: Dist;
+  submitToDoneMs: Dist;
+}
+
+export interface OverheadRecord {
+  scene: string;
+  canvas: string;
+  timestampQuery: boolean;
+  on: OverheadSide;
+  off: OverheadSide;
+  /** on minus off, medians. */
+  delta: {cpuP50Ms: number; intervalP50Ms: number; submitToDoneP50Ms: number};
+}
+
+export interface BenchmarkReport {
+  schema: typeof BENCH_SCHEMA;
+  schemaVersion: number;
+  scenarioSetVersion: string;
+  suite: string;
+  createdAt: string;
+  durationMs: number;
+  completed: boolean;
+  cancelled: boolean;
+  /** The page was hidden at some point, so its timings are not representative. */
+  interrupted: boolean;
+  build: BuildRecord;
+  device: DeviceRecord;
+  quality: QualityRecord;
+  /** Reserved for automatic quality tiers set from these measurements. */
+  qualityTiers: null | Record<string, unknown>;
+  boot: {firstFrameMs: number | null; settledMs: number | null};
+  memory: {peakTrackedBytes: number | null; liveTrackedBytes: number | null};
+  profilingOverhead: OverheadRecord | null;
+  runs: RunRecord[];
+  summary: {
+    runs: number;
+    ok: number;
+    skipped: number;
+    failed: number;
+    /** Median rendered fps over the flight phases of each scene group. */
+    flightFpsByGroup: Record<string, number | null>;
+    /** The GPU stage with the largest summed median across flights. */
+    heaviestPass: string | null;
+  };
+  errors: string[];
+}
+
+// ---------------------------------------------------------------- validation
+
+type Check = (value: unknown, path: string, errors: string[]) => void;
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function nullable(check: Check): Check {
+  return (v, p, e) => { if (v !== null) check(v, p, e); };
+}
+const num: Check = (v, p, e) => { if (typeof v !== 'number' || !Number.isFinite(v)) e.push(`${p}: expected a finite number`); };
+const str: Check = (v, p, e) => { if (typeof v !== 'string') e.push(`${p}: expected a string`); };
+const bool: Check = (v, p, e) => { if (typeof v !== 'boolean') e.push(`${p}: expected a boolean`); };
+const strings: Check = (v, p, e) => {
+  if (!Array.isArray(v)) e.push(`${p}: expected an array of strings`);
+  else v.forEach((x, i) => str(x, `${p}[${i}]`, e));
+};
+function oneOf(...allowed: string[]): Check {
+  return (v, p, e) => { if (!allowed.includes(v as string)) e.push(`${p}: expected one of ${allowed.join(', ')}`); };
+}
+function shape(fields: Record<string, Check>): Check {
+  return (v, p, e) => {
+    if (!isObject(v)) { e.push(`${p}: expected an object`); return; }
+    for (const [key, check] of Object.entries(fields)) {
+      if (!(key in v)) e.push(`${p}.${key}: missing`);
+      else check(v[key], `${p}.${key}`, e);
+    }
+  };
+}
+function record(check: Check): Check {
+  return (v, p, e) => {
+    if (!isObject(v)) { e.push(`${p}: expected an object`); return; }
+    for (const [key, value] of Object.entries(v)) check(value, `${p}.${key}`, e);
+  };
+}
+function list(check: Check): Check {
+  return (v, p, e) => {
+    if (!Array.isArray(v)) { e.push(`${p}: expected an array`); return; }
+    v.forEach((x, i) => check(x, `${p}[${i}]`, e));
+  };
+}
+const scalar: Check = (v, p, e) => {
+  if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) e.push(`${p}: expected a scalar`);
+};
+
+const dist: Check = (v, p, e) => {
+  shape({n: num, mean: num, p50: num, p95: num, p99: num, max: num})(v, p, e);
+  if (isObject(v) && typeof v.p50 === 'number' && typeof v.p95 === 'number' && typeof v.p99 === 'number' &&
+      typeof v.max === 'number' && !(v.p50 <= v.p95 + 1e-9 && v.p95 <= v.p99 + 1e-9 && v.p99 <= v.max + 1e-9)) {
+    e.push(`${p}: percentiles out of order`);
+  }
+};
+const passes: Check = (v, p, e) => {
+  shape(Object.fromEntries(PASS_BUCKETS.map(b => [b, dist])))(v, p, e);
+};
+const timing = shape({firstFrameMs: nullable(num), settledMs: nullable(num), timedOut: bool});
+const size = shape({width: num, height: num});
+const phase = shape({
+  callbacks: num, rendered: num, detectorOnly: num, coalesced: num, posesSkipped: num, wallMs: num, fps: num,
+  onTimeFraction: nullable(num), droppedFrames: num,
+  intervalMs: dist, cpuMs: dist, renderCpuMs: dist, submitToDoneMs: dist,
+  gpu: shape({coverage: num, spanMs: nullable(dist), passes: nullable(passes)}),
+});
+const frames: Check = (v, p, e) => {
+  shape({columns: strings, rows: list((row, rp, re) => {
+    if (!Array.isArray(row)) re.push(`${rp}: expected an array`);
+    else row.forEach((x, i) => scalar(x, `${rp}[${i}]`, re));
+  })})(v, p, e);
+  if (isObject(v) && Array.isArray(v.columns) && Array.isArray(v.rows)) {
+    const width = v.columns.length;
+    v.rows.forEach((row, i) => {
+      if (Array.isArray(row) && row.length !== width) e.push(`${p}.rows[${i}]: expected ${width} values`);
+    });
+  }
+};
+const run = shape({
+  id: str, scene: str, group: str, optics: str, canvas: str,
+  status: oneOf('ok', 'skipped', 'failed', 'cancelled'), reason: nullable(str),
+  requested: size, actual: nullable(size),
+  load: nullable(timing), edits: nullable(shape({model: timing, detector: timing})),
+  phases: record(phase), settleAfterStopMs: nullable(num), peakTrackedBytes: nullable(num),
+  frames: nullable(frames),
+});
+const side = shape({frames: num, cpuMs: dist, intervalMs: dist, submitToDoneMs: dist});
+
+const report = shape({
+  schema: oneOf(BENCH_SCHEMA),
+  schemaVersion: (v, p, e) => { if (v !== BENCH_SCHEMA_VERSION) e.push(`${p}: expected ${BENCH_SCHEMA_VERSION}`); },
+  scenarioSetVersion: str, suite: str, createdAt: str, durationMs: num,
+  completed: bool, cancelled: bool, interrupted: bool,
+  build: shape({app: str, version: str, commit: nullable(str), dirty: nullable(bool), mode: str,
+    platform: oneOf('web', 'native')}),
+  device: shape({
+    backend: str,
+    adapter: nullable(shape({vendor: nullable(str), architecture: nullable(str), device: nullable(str),
+      description: nullable(str), isFallbackAdapter: nullable(bool)})),
+    adapterFeatures: strings, deviceFeatures: strings, limits: record(num),
+    shaderF16: nullable(bool), subgroups: nullable(bool), timestampQuery: nullable(bool),
+    gpuTier: nullable(num), reducedFeatures: nullable(bool),
+    devicePixelRatio: num, cssWidth: num, cssHeight: num, refreshHz: nullable(num),
+    userAgent: nullable(str), platform: nullable(str), hardwareConcurrency: nullable(num), deviceMemoryGb: nullable(num),
+  }),
+  quality: shape({qualityTier: nullable(str), settings: record(scalar)}),
+  qualityTiers: nullable(record(() => {})),
+  boot: shape({firstFrameMs: nullable(num), settledMs: nullable(num)}),
+  memory: shape({peakTrackedBytes: nullable(num), liveTrackedBytes: nullable(num)}),
+  profilingOverhead: nullable(shape({scene: str, canvas: str, timestampQuery: bool, on: side, off: side,
+    delta: shape({cpuP50Ms: num, intervalP50Ms: num, submitToDoneP50Ms: num})})),
+  runs: list(run),
+  summary: shape({runs: num, ok: num, skipped: num, failed: num,
+    flightFpsByGroup: record(nullable(num)), heaviestPass: nullable(str)}),
+  errors: strings,
+});
+
+/** Structural check of a report against schema version 1. Returns the problems found; empty means valid. */
+export function validateReport(value: unknown): string[] {
+  const errors: string[] = [];
+  report(value, '$', errors);
+  return errors;
+}

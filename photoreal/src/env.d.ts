@@ -4,6 +4,8 @@ declare module '*.wgsl?raw' {
   export default src;
 }
 
+declare const __ROSSE_VERSION__: string;
+
 declare const __ROSSE_BUILD_SOURCE__:
   | { readonly mode: 'development' }
   | { readonly mode: 'build'; readonly commit: string | null; readonly dirty: boolean | null };
