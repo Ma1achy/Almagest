@@ -81,7 +81,11 @@ export interface PhaseSummary {
   fps: number | null;
   /** Callbacks with nothing to draw. */
   idleFraction: number;
-  /** Hold only: first hold callback to the first frame with nothing left to refine. */
+  /**
+   * Hold only: first hold callback to the first callback after which no
+   * full frame is needed (nothing left to refine). Detector-only frames for
+   * exposure adaptation can follow.
+   */
   convergedMs: number | null;
   /** Hold only: first hold callback to the first callback with nothing to draw. */
   idleAfterMs: number | null;
@@ -96,6 +100,16 @@ export interface PhaseSummary {
   /** Submission to queue completion. Measured with or without timestamps. */
   submitToDoneMs: Dist;
   gpu: GpuSummary;
+  /** The same costs split by frame kind: a full frame redraws the scene, a detector frame reuses it. */
+  byKind: {full: KindSummary; detector: KindSummary};
+}
+
+export interface KindSummary {
+  frames: number;
+  cpuMs: Dist;
+  submitToDoneMs: Dist;
+  /** Over frames with timestamp results. */
+  gpuSpanMs: Dist;
 }
 
 export interface EditTiming {
@@ -142,6 +156,11 @@ export interface GateRecord {
   optics: string;
   canvas: string;
   budgetMs: number;
+  /**
+   * With a measured refresh rate, the budget in whole refresh periods (1 at
+   * 60 Hz, 2 at 120 Hz); intervals are then judged in refresh periods.
+   */
+  budgetRefreshes: number | null;
   scenes: Record<string, GateVerdict & {group: string; status: string}>;
   groups: Record<string, GateVerdict & {scenes: string[]; missing: string[]}>;
   /** True only when every group passes; false when any fails; otherwise null. */
@@ -255,12 +274,14 @@ const passes: Check = (v, p, e) => {
 };
 const timing = shape({firstFrameMs: nullable(num), settledMs: nullable(num), timedOut: bool});
 const size = shape({width: num, height: num});
+const kind = shape({frames: num, cpuMs: dist, submitToDoneMs: dist, gpuSpanMs: dist});
 const phase = shape({
   callbacks: num, rendered: num, detectorOnly: num, coalesced: num, posesSkipped: num, wallMs: num, fps: nullable(num),
   idleFraction: num, convergedMs: nullable(num), idleAfterMs: nullable(num),
   onTimeFraction: nullable(num), droppedFrames: num,
   intervalMs: dist, cpuMs: dist, renderCpuMs: dist, submitToDoneMs: dist,
   gpu: shape({coverage: num, spanMs: nullable(dist), passes: nullable(passes)}),
+  byKind: shape({full: kind, detector: kind}),
 });
 const frames: Check = (v, p, e) => {
   shape({columns: strings, rows: list((row, rp, re) => {
@@ -284,7 +305,7 @@ const run = shape({
 });
 const verdict = {frames: num, intervalP50Ms: nullable(num), intervalP95Ms: nullable(num), pass: nullable(bool)};
 const gateCheck = shape({
-  phase: str, optics: str, canvas: str, budgetMs: num,
+  phase: str, optics: str, canvas: str, budgetMs: num, budgetRefreshes: nullable(num),
   scenes: record(shape({...verdict, group: str, status: str})),
   groups: record(shape({...verdict, scenes: strings, missing: strings})),
   pass: nullable(bool),

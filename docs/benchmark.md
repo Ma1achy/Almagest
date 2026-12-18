@@ -112,7 +112,7 @@ Each run:
 | `wallMs` | from the phase's first display callback to the first callback of the next phase (the last phase ends at the first callback past the final pose) |
 | `fps` | `rendered × 1000 / wallMs`: frames the renderer actually submitted per second of phase wall time. Callbacks that drew nothing (`idle`) or were deferred (`coalesced`) count against it. Null for the hold, which is not a frame-rate measure (below) |
 | `idleFraction` | share of callbacks with nothing to draw (`idle` rows) |
-| `convergedMs` | hold only: first hold callback to the first callback with nothing left to refine (an idle callback, or a rendered frame that reports no refinement pending); null if the hold never converges |
+| `convergedMs` | hold only: first hold callback to the first callback after which no full frame is needed (an idle callback, or a rendered frame that leaves nothing to refine); null if the hold never converges. Detector-only frames for exposure adaptation can follow |
 | `idleAfterMs` | hold only: first hold callback to the first idle callback; null if the renderer drew in every hold callback |
 | `onTimeFraction` | frame intervals within 1.5 refresh periods |
 | `droppedFrames` | Σ (round(interval / refresh) − 1) over rendered intervals |
@@ -123,6 +123,7 @@ Each run:
 | `gpu.coverage` | rendered frames that have timestamp results (the 3-slot readback ring can be busy) |
 | `gpu.spanMs` | first pass start to last pass end |
 | `gpu.passes` | `Dist` per stage: `grid`, `march`, `cullSortRaster`, `scene`, `telescope`, `detector`, `film`, `display` |
+| `byKind.full`, `byKind.detector` | `{frames, cpuMs, submitToDoneMs, gpuSpanMs}` over full frames (the scene redrawn) and detector-only frames (the last optical samples re-metered and re-displayed) |
 
 Stages map to the renderer's timestamp slots: `grid` = dust deposit + extinction
 splat and resolve; `march` = dust volume march; `cullSortRaster` = LOD spawn, clear,
@@ -134,17 +135,20 @@ auto-exposure metering (detector noise itself is drawn in the display compose);
 Frame rows have the columns `t` (ms from the first callback of the run), `phase`,
 `pose`, `kind` (`full`, `detector`, `coalesced`, `idle`), `intervalMs`, `cpuMs`,
 `renderCpuMs`, `submitToDoneMs`, `gpuSpanMs`, one `<stage>Ms` per stage,
-`activeSplats` and `refining` (rendered frames: work was left to refine; otherwise null).
+`activeSplats` and `refining` (rendered frames: 1 when work was left to refine, that is LOD spawns, dust accumulation or star fade-in; otherwise null).
 
 ### The hold
 
-A held camera is not a frame-rate test: the renderer draws only while it still has
-work to refine (LOD spawns, dust accumulation, star fade-in, exposure adaptation) and
-then stops drawing, and with frozen detector noise a repeat view may take the
-detector-only path. Hold `fps` is therefore null. Read the hold as `cpuMs`,
-`renderCpuMs`, `submitToDoneMs` and `gpu` per rendered frame (the distributions cover
-rendered frames only), `idleFraction`, and the convergence times `convergedMs` and
-`idleAfterMs`.
+A held camera is not a frame-rate test. After the camera stops the renderer draws a
+few full frames while work is left to refine (LOD spawns, dust accumulation, star
+fade-in), then detector-only frames while auto exposure adapts (the adaptation window
+is 5 × `adaptationTimeSec` after the last camera move, 4.25 s by default, longer than
+the 2 s hold), then nothing. Schema v1 divided rendered frames by hold wall time, so
+the few slow full frames and the callbacks spent waiting on them set the number (on
+the M3 Pro at DPR 1, `i60` survey: 5 full frames at ~128 ms GPU and 56 detector frames
+at ~2.5 ms). Hold `fps` is therefore null. Read the hold as `byKind` (cost per full
+and per detector frame), `idleFraction`, `convergedMs` and `idleAfterMs`. Film with
+manual exposure has no adaptation window, so its hold goes idle once converged.
 
 ### The 60 fps gate
 
@@ -153,13 +157,15 @@ rendered frames only), `idleFraction`, and the convergence times `convergedMs` a
 
 | field | meaning |
 | --- | --- |
-| `phase`, `optics`, `canvas`, `budgetMs` | the gate's conditions (`GATE` in `scenarios.ts`) |
+| `phase`, `optics`, `canvas`, `budgetMs`, `budgetRefreshes` | the gate's conditions (`GATE` in `scenarios.ts`); the budget in refresh periods when the refresh rate is known |
 | `scenes.<id>` | `{group, status, frames, intervalP50Ms, intervalP95Ms, pass}` for that scene's gate run; `status` is `not-run` when the suite did not include it |
 | `groups.<group>` | the same over the pooled frame intervals of the group's scenes (inside: sun, arm, disc; outside: close, edge, i60, face; multi: antennae, minor, triple), with `scenes` and `missing` |
 | `pass` | true when every group passes; false when any fails; null otherwise |
 
 A scene passes when both its p50 and p95 rendered-frame interval are within the
-budget. A group passes when all its scenes ran and its pooled p50 and p95 are within
+budget. When the display refresh is measured, intervals are judged in whole refresh
+periods (`budgetRefreshes`: 1 at 60 Hz, 2 at 120 Hz), so timer jitter or millisecond
+rounding around a met vsync never fails a frame; the reported p50 and p95 stay raw. A group passes when all its scenes ran and its pooled p50 and p95 are within
 the budget; with a scene missing it is null, unless the measured scenes already fail
 it. Intervals are display-callback times between consecutive rendered frames, so a
 deferred or skipped callback shows up as a long interval.

@@ -145,10 +145,13 @@ describe('benchmark report', () => {
     expect(hold.convergedMs).toBe(0);
     expect(hold.idleAfterMs).toBe(0);
     expect(flight.idleFraction).toBe(0);
+    expect(flight.byKind.full.frames).toBe(20);
+    expect(flight.byKind.full.cpuMs.p50).toBe(2);
+    expect(flight.byKind.detector.frames).toBe(0);
     expect(flight.convergedMs).toBeNull();
     // The gate reads the survey, DPR 1 flight of each scene; the short suite covers one.
     const gate = report.summary.gate;
-    expect(gate).toMatchObject({phase: 'flight', optics: 'survey', canvas: 'dpr1', budgetMs: 16.7});
+    expect(gate).toMatchObject({phase: 'flight', optics: 'survey', canvas: 'dpr1', budgetMs: 16.7, budgetRefreshes: 1});
     expect(gate.scenes.i60).toMatchObject({group: 'outside', status: 'ok', frames: 19, pass: true});
     expect(gate.scenes.i60!.intervalP95Ms).toBeCloseTo(1000 / 60, 3);
     expect(gate.scenes.close).toMatchObject({status: 'not-run', pass: null});
@@ -213,6 +216,7 @@ describe('benchmark report', () => {
     expect(hold.idleAfterMs).toBeCloseTo(5 * 1000 / 60, 2);
     expect(hold.idleFraction).toBeCloseTo(5 / 10, 3);
     expect(hold.cpuMs.p50).toBe(2);
+    expect(hold.byKind.full.frames).toBe(5);
   });
 
   it('gates each scene and group on the p50 and p95 flight frame interval', () => {
@@ -234,6 +238,23 @@ describe('benchmark report', () => {
     const partial = gate(runs.filter(r => r.scene !== 'close'), intervals);
     expect(partial.groups.outside).toMatchObject({missing: ['close'], pass: null});
     expect(partial.pass).toBeNull();
+  });
+
+  it('judges the gate in whole refresh periods when the refresh rate is known', () => {
+    const run = {id: 'i60/survey/dpr1', scene: 'i60', group: 'outside', optics: 'survey', canvas: 'dpr1', status: 'ok'} as unknown as RunRecord;
+    const check = (values: number[], refreshMs: number | null) =>
+      gate([run], new Map([[run.id, values]]), refreshMs).scenes.i60!.pass;
+    // Millisecond timer rounding at 60 Hz: raw p95 is 17 ms, yet every frame met vsync.
+    const rounded = Array.from({length: 30}, (_, i) => i % 3 ? 17 : 16);
+    expect(check(rounded, null)).toBe(false);
+    expect(check(rounded, 1000 / 60)).toBe(true);
+    expect(gate([run], new Map([[run.id, rounded]]), 1000 / 60).scenes.i60!.intervalP95Ms).toBe(17);
+    // At 120 Hz the budget is two refreshes; three is a miss.
+    expect(check(Array.from({length: 30}, () => 16.9), 1000 / 120)).toBe(true);
+    expect(gate([run], new Map(), 1000 / 120).budgetRefreshes).toBe(2);
+    expect(check(Array.from({length: 30}, (_, i) => i % 4 ? 16.7 : 25), 1000 / 120)).toBe(false);
+    // One late frame in 30 stays under p95.
+    expect(check(Array.from({length: 30}, (_, i) => i ? 16.7 : 33.3), 1000 / 60)).toBe(true);
   });
 
   it('rejects malformed reports with a path to each problem', () => {

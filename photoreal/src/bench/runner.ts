@@ -8,14 +8,14 @@ import type { GpuPassTimingsMs } from '../photometric/renderer';
 import {
   BENCH_SCHEMA, BENCH_SCHEMA_VERSION,
   type BenchmarkReport, type BuildRecord, type DeviceRecord, type EditTiming, type FrameTable, type GateRecord,
-  type OverheadRecord, type OverheadSide, type PhaseSummary, type QualityRecord, type RunRecord,
+  type KindSummary, type OverheadRecord, type OverheadSide, type PhaseSummary, type QualityRecord, type RunRecord,
 } from './schema';
 import {
   GATE, POSE_RATE_HZ, SCENARIO_SET_VERSION, SCENES, planRuns,
   type BenchCanvas, type BenchOptics, type BenchScene, type BenchSuite, type PlannedRun,
 } from './scenarios';
 import {
-  PASS_BUCKETS, distribution, droppedFrames, onTimeFraction, passBuckets, refreshPeriodMs, round3,
+  PASS_BUCKETS, distribution, droppedFrames, missedRefreshes, onTimeFraction, passBuckets, refreshPeriodMs, round3,
   type Dist, type PassBucket,
 } from './stats';
 
@@ -346,6 +346,7 @@ export class BenchmarkRunner {
         spanMs: timed.length ? distribution(timed.map(r => r.gpu!.gpuSpanMs)) : null,
         passes,
       },
+      byKind: {full: byKind(rows, 'full'), detector: byKind(rows, 'detector')},
     };
   }
 
@@ -558,10 +559,20 @@ export class BenchmarkRunner {
       memory: {peakTrackedBytes: memory?.peakBytes ?? null, liveTrackedBytes: memory?.liveBytes ?? null},
       profilingOverhead: overhead,
       runs,
-      summary: {...summarise(runs), gate: gate(runs, this.flightIntervals)},
+      summary: {...summarise(runs), gate: gate(runs, this.flightIntervals, this.refreshMs)},
       errors: this.errors,
     };
   }
+}
+
+function byKind(rows: Row[], kind: FrameKind): KindSummary {
+  const k = rows.filter(r => r.kind === kind);
+  return {
+    frames: k.length,
+    cpuMs: distribution(k.map(r => r.cpuMs)),
+    submitToDoneMs: distribution(k.map(r => r.submitToDoneMs ?? NaN)),
+    gpuSpanMs: distribution(k.map(r => r.gpu?.gpuSpanMs ?? NaN)),
+  };
 }
 
 /**
@@ -570,11 +581,20 @@ export class BenchmarkRunner {
  * its p50 and p95 flight frame intervals are within the budget; a group
  * passes when every one of its scenes ran and the pooled intervals pass.
  */
-export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>): GateRecord {
+export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>, refreshMs: number | null = null): GateRecord {
   const {phase, optics, canvas, budgetMs} = GATE;
   const scenes: GateRecord['scenes'] = {};
   const groups: GateRecord['groups'] = {};
   const pooled = new Map<string, number[]>();
+  // With a measured refresh, count whole refresh periods so timer jitter or
+  // millisecond rounding around a met vsync never fails a frame. The budget
+  // is one period at 60 Hz, two at 120 Hz.
+  const periods = refreshMs ? Math.max(1, Math.floor(budgetMs / refreshMs + .05)) : 0;
+  const within = (values: number[]) => {
+    const d = refreshMs ? distribution(values.map(x => missedRefreshes(x, refreshMs) + 1)) : distribution(values);
+    const limit = refreshMs ? periods : budgetMs;
+    return d.n > 0 && d.p50 <= limit && d.p95 <= limit;
+  };
   for (const scene of SCENES) {
     const run = runs.find(r => r.scene === scene.id && r.optics === optics && r.canvas === canvas);
     const values = run?.status === 'ok' ? intervals.get(run.id) ?? [] : [];
@@ -583,7 +603,7 @@ export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>
     scenes[scene.id] = {
       group: scene.group, status: run?.status ?? 'not-run', frames: d.n,
       intervalP50Ms: measured ? d.p50 : null, intervalP95Ms: measured ? d.p95 : null,
-      pass: measured ? d.p50 <= budgetMs && d.p95 <= budgetMs : null,
+      pass: measured ? within(values) : null,
     };
     if (!pooled.has(scene.group)) pooled.set(scene.group, []);
     pooled.get(scene.group)!.push(...(measured ? values : []));
@@ -600,12 +620,12 @@ export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>
       g.intervalP95Ms = d.p95;
     }
     // A group with an unmeasured scene is not a pass, but its own numbers still fail it.
-    const within = d.n > 0 && d.p50 <= budgetMs && d.p95 <= budgetMs;
-    g.pass = g.missing.length ? (d.n && !within ? false : null) : within;
+    const pass = within(values);
+    g.pass = g.missing.length ? (d.n && !pass ? false : null) : pass;
   }
   const verdicts = Object.values(groups).map(g => g.pass);
   return {
-    phase, optics, canvas, budgetMs,
+    phase, optics, canvas, budgetMs, budgetRefreshes: periods || null,
     scenes, groups,
     pass: verdicts.includes(false) ? false : verdicts.every(v => v === true) ? true : null,
   };

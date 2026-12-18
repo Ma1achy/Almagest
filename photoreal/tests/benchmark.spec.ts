@@ -32,7 +32,13 @@ test('benchmark short suite downloads a valid report',async({page})=>{
     expect(run.status).toBe('ok');
     expect(run.phases.flight!.rendered).toBeGreaterThan(0);
     if (webgpu && report.device.timestampQuery) expect(run.phases.flight!.gpu.coverage).toBeGreaterThan(0);
+    expect(run.phases.hold?.fps ?? null).toBeNull();
   }
+  // The gate judges the survey flight at DPR 1; this suite covers one outside scene.
+  const gate=report.summary.gate;
+  expect(gate.scenes.i60).toMatchObject({status:'ok',group:'outside'});
+  expect(gate.scenes.i60!.frames).toBeGreaterThan(0);
+  expect(gate.groups.outside!.missing).toEqual(['close','edge','face']);
   if (webgpu && report.device.timestampQuery) {
     const film=report.runs[1]!.phases.flight!.gpu.passes!;
     expect(film.film.p50).toBeGreaterThan(0);
