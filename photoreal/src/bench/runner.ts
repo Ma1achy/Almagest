@@ -292,9 +292,11 @@ export class BenchmarkRunner {
     await this.drain();
     for (const phase of ['flight', 'hold', 'reverse'] as const) {
       const phaseRows = rows.filter(r => r.phase === phase);
-      // A phase lasts until the next phase's first callback, or the end of the flight.
+      // A slow device can skip a whole phase. A phase lasts until the next
+      // phase's first callback, or the end of the flight.
+      if (!phaseRows.length) continue;
       const next = rows.find(r => r.t > phaseRows.at(-1)!.t && r.phase !== phase);
-      if (phaseRows.length) record.phases[phase] = this.summarise(phaseRows, skipped[phase] ?? 0, (next?.t ?? end) - phaseRows[0]!.t);
+      record.phases[phase] = this.summarise(phaseRows, skipped[phase] ?? 0, (next?.t ?? end) - phaseRows[0]!.t);
     }
   }
 

@@ -14,7 +14,7 @@ const device: DeviceRecord = {
 };
 
 /** A 60 Hz display whose engine draws while moving or refining and takes `cost` ms of GPU time per frame. */
-function fixture(options: {cost?: number; skip?: string; failOn?: string} = {}) {
+function fixture(options: {cost?: number; skip?: string; failOn?: string; frameMs?: number} = {}) {
   let clock = 0;
   let pose: unknown = null;
   let pending = 0;
@@ -67,6 +67,7 @@ function fixture(options: {cost?: number; skip?: string; failOn?: string} = {}) 
       if (!wanted) return {wanted, rendered: false, detectorOnly: false, cpuMs: .01, renderCpuMs: null, activeSplats: null, refining: false};
       pending = 0;
       if (refine > 0) refine--;
+      clock += options.frameMs ?? 0;
       return {
         wanted, rendered: true, detectorOnly: false, cpuMs: 2, renderCpuMs: 1.5, activeSplats: 1000,
         gpu: profiling ? Promise.resolve(timings()) : undefined,
@@ -165,6 +166,22 @@ describe('benchmark report', () => {
     expect(c.runs).toHaveLength(2);
     expect(c.runs.at(-1)!.status).toBe('cancelled');
     expect(validateReport(c)).toEqual([]);
+  });
+
+  it('summarises the phases a slow device reaches and counts the poses it skips', async () => {
+    // 400 ms frames: the 333 ms flight shows one frame, and the hold and reverse are skipped whole or in part.
+    const {host, engine} = fixture({frameMs: 400});
+    const report = await runBenchmark(host, engine, {suite: findSuite('short')});
+    expect(validateReport(report)).toEqual([]);
+    expect(report.errors).toEqual([]);
+    for (const run of report.runs) {
+      expect(run.status).toBe('ok');
+      const flight = run.phases.flight!;
+      expect(flight.rendered).toBeGreaterThan(0);
+      expect(flight.fps).toBeLessThan(5);
+      const seen = Object.values(run.phases).reduce((n, p) => n + p.callbacks + p.posesSkipped, 0);
+      expect(seen).toBeLessThanOrEqual(30 + 20 + 10);
+    }
   });
 
   it('rejects malformed reports with a path to each problem', () => {
