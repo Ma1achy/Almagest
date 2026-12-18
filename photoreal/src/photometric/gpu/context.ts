@@ -137,6 +137,8 @@ export class Lease {
 
 export class GpuContext {
   generation = 0;
+  /** A deferred telescope plan is ready. The session draws again. */
+  onOpticsReady?: () => void;
   phase: Phase = 'starting';
   lease?: Lease;
   paused = false;

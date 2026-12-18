@@ -164,6 +164,7 @@ export class RendererSession {
     if (!this.camera.deviceId) bindCamera(this.camera,this.params,this.obs);
     this.qualityTier = (this.params.qualityTier ?? 'desktop_96k') as QualityTierId;
     this.customBands = [this.obs.bandIds[0], this.obs.bandIds[1], this.obs.bandIds[2]];
+    renderer.gpu.onOpticsReady = () => this.markDirty();
   }
 
   /** `scenarioId` names the scenario `initial` was built from; omit it for a saved link. */

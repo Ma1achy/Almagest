@@ -568,6 +568,9 @@ export class RenderResources {
 
   private readonly hierarchy: FourArySplatHierarchy;
   private clusters = new ClusterFrame(new Float32Array());
+  // Session frames may keep the previous transfer plan while the worker
+  // builds one for a new pixel scale. The session redraws on arrival.
+  private deferOptics = false;
   private readonly starfield: CameraStarfieldRefiner;
   private readonly stellarField = new StellarField();
   private readonly volCompiler = new VolumetricLightingCompiler();
@@ -1105,6 +1108,7 @@ export class RenderResources {
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
         this.telescope = new TelescopePass(this.device, width, height, this.lease);
+        this.telescope.onPlan = () => this.owner.onOpticsReady?.();
         changed = true;
       }
       if (!this.tileCountsBuf || this.allocatedTiles < numTiles) {
@@ -2449,6 +2453,7 @@ export class RenderResources {
       },
       points,
       !dbg && obs.artefactMode === 'ghost',
+      this.deferOptics && !collectDebug && !reference,
     );
     ctx.displayTarget = targetView;
     let tsMask = 0;
@@ -2681,6 +2686,7 @@ export class RenderResources {
     // Every frame is the converged dust march (as a readback is) unless the
     // caller redraws until settled: the session refines over frames instead.
     this.dustVolume.converge = snapshot || !progressive;
+    this.deferOptics = !snapshot && progressive;
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
       ? this.encodeDetectorFrame(prior, target, ringSlot >= 0, obs)
       : this.encodeSingleDisplayFrame(
@@ -2695,6 +2701,7 @@ export class RenderResources {
         snapshot,
       );
     this.dustVolume.converge = false;
+    this.deferOptics = false;
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;

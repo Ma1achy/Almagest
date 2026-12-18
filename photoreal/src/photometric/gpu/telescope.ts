@@ -4,14 +4,8 @@ import shader from '../../shaders/photometric/telescope.wgsl?raw';
 import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
-import {
-  telescopeKernels,
-  type Kernel,
-  type OpticalGrid,
-  integralImage,
-  transformSize,
-  kernelBlocks,
-} from '../observe/psf';
+import type { OpticalGrid } from '../observe/psf';
+import { buildTransferPlan, type TransferPlan } from './telescope-plan';
 import { POINT_SOURCE_BYTES, type PointSourceBuffer } from './scene-buffers';
 
 const stages = [
@@ -32,6 +26,9 @@ type Block = { dx: number; dy: number; transfer: GPUBuffer };
 // Shifted kernels packed into shared transfer buffers for the fused gather.
 type Group = { first: number; count: number; transfer: GPUBuffer };
 type Job = { layer: number; group: GPUBindGroup; offset: number; calls: Call[] };
+type Prefetch = { parts: unknown[]; at: number; step: number };
+// CPU copies of recent transfer plans. One wide HST plan is about 80 MiB.
+const PLAN_CACHE_BYTES = 256 * 1024 * 1024;
 
 // Scene and result are separate so each tile sees the same unfiltered halo.
 // Keep transfer functions and dispatch plans resident across camera motion.
@@ -60,6 +57,18 @@ export class TelescopePass {
   private rasterGroup?: GPUBindGroup;
   private count = 0;
   private layers = 0;
+  private family = '';
+  private kernelScale = 0;
+  private readonly plans = new Map<string, TransferPlan>();
+  private planBytes = 0;
+  private worker?: Worker | null;
+  private inflight?: string;
+  private queued?: { key: string; grid: OpticalGrid };
+  private wanted?: string;
+  private next?: Prefetch;
+  private grid?: OpticalGrid;
+  /** Called when a deferred plan is ready to draw. */
+  onPlan?: () => void;
 
   constructor(
     private device: GPUDevice,
@@ -128,6 +137,9 @@ export class TelescopePass {
   }
 
   destroy() {
+    this.worker?.terminate();
+    this.worker = null;
+    this.plans.clear();
     this.pupils.clear();
     this.pointParams.destroy();
     this.deposits?.destroy();
@@ -139,7 +151,10 @@ export class TelescopePass {
 
   // Both inputs must be integrated flux per grid cell. G4/S must deduct the
   // records from the diffuse population before supplying a non-empty list.
-  prepare(grid: OpticalGrid, points?: PointSourceBuffer, ghost = false) {
+  // An interactive frame may defer a new transfer plan to the worker and
+  // keep the previous one, at a scale quantised to 1.1% steps. Readbacks
+  // and snapshots always build the exact plan in place.
+  prepare(grid: OpticalGrid, points?: PointSourceBuffer, ghost = false, defer = false) {
     const {
       camera,
       survey: { bandIds: bands, wavelengthsUm: wavelengths },
@@ -157,14 +172,15 @@ export class TelescopePass {
         points.count * POINT_SOURCE_BYTES > points.records.size)
     )
       throw new Error('Point list does not match the native scene grid');
-    const key = JSON.stringify([
+    const kernelScale = defer ? 2 ** (Math.round(Math.log2(scale) * 64) / 64) : scale;
+    const parts = [
       ghost,
       grid.bypass, grid.monochromatic,
       camera.presetId, grid.survey.id,
       camera.aureoleCorePx,
       camera.aureoleEnergyFrac,
       camera.apertureDiameterM,
-      scale,
+      kernelScale,
       camera.spiderVanes, camera.pixelResponse, camera.pulseFuv, camera.pulseNuv,
       camera.apertureShape,
       camera.centralObstructionRatio,
@@ -174,8 +190,27 @@ export class TelescopePass {
       camera.seeingFwhmArcsec,
       wavelengths,
       grid.supplements?.map(({ wavelengths, narrow }) => [wavelengths, narrow]),
-    ]);
+    ];
+    const key = JSON.stringify(parts);
     if (key === this.key) return this.preparePoints(points);
+    const at = parts.indexOf(kernelScale);
+    const family = JSON.stringify(parts.map((part, i) => i === at ? null : part));
+    const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
+    let plan = this.plans.get(key);
+    if (plan) {
+      this.plans.delete(key);
+      this.plans.set(key, plan);
+    } else {
+      // Only a change of scale keeps the old plan meanwhile. A new
+      // instrument, survey or mode is never drawn with the previous one.
+      if (defer && this.key && family === this.family) {
+        const step = Math.sign(kernelScale - this.kernelScale);
+        if (this.request(key, kernelGrid, { parts, at, step })) return this.preparePoints(points);
+      }
+      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils);
+      this.store(key, plan);
+    }
+    this.wanted = undefined;
     this.key = '';
     for (const buffer of this.buffers) buffer.destroy();
     this.buffers = [];
@@ -198,12 +233,7 @@ export class TelescopePass {
     this.layers = grid.supplements?.length ?? 0;
     const dummy = allocate(POINT_SOURCE_BYTES);
     const isolated = allocate(this.layers ? width * height * 16 : 16);
-    const kernels = grid.bypass ? [] : telescopeKernels(grid, Math.max(width, height) - 1, this.pupils);
-    // The ideal 3x3 transfer fits in the direct pass on every GPU tier.
-    const r = grid.bypass || (camera.virtualCamera && kernels[0]!.radius === 1) ? 0 : kernels[0]!.radius;
-    const n = transformSize(r);
-    const wide = r > n / 4;
-    const step = wide ? n / 2 : n - 2 * r;
+    const { r, n, wide, step } = plan;
     const tiles = Math.ceil(width / step);
     const outputs = tiles * Math.ceil(height / step);
     // A source tile starts a quarter-transform before its output. Include
@@ -229,14 +259,12 @@ export class TelescopePass {
     );
     const params: number[][] = [];
     const jobs: { layer: number; resources: GPUBuffer[]; index: number; calls: Call[] }[] = [];
-    const cache = new Map<Kernel, { sums: GPUBuffer; blocks: Block[]; groups?: Group[] }>();
+    const resident = new Map<number, { sums: GPUBuffer; blocks: Block[]; groups: Group[] }>();
     const firstBand = [true, true, true];
     for (let layer = 0; layer <= this.layers; layer++) {
       const header = [width, height, 0, 0, 0, 0, n, 0, r, 0, 0, this.stride, layer, this.layers];
-      if (!r && !grid.bypass && camera.virtualCamera) {
-        const weights = kernels.slice(3*layer,3*layer+3).flatMap(k => [k.flux[1]!, k.flux[0]!]);
-        header.push(...new Int32Array(Float32Array.from(weights).buffer));
-      }
+      if (plan.pinhole[layer]!.length)
+        header.push(...new Int32Array(Float32Array.from(plan.pinhole[layer]!).buffer));
       // Separation must finish before depositing points.
       const control = (stage: 'separate' | 'pinhole') => {
         jobs.push({
@@ -251,43 +279,22 @@ export class TelescopePass {
       params.push(header);
       if (!r) continue;
       for (let band = 0; band < 3; band += channels) {
+        const slot = plan.slots[layer]![band / channels]!;
         // A missing mix term has an all-zero LUT and supplements never
         // receive sky or in-scattering. Initialise on the first live layer.
-        if (wide && grid.supplements?.[layer]?.wavelengths[band] === 0) continue;
-        const k = kernels[3 * layer + band]!;
-        let plan = wide ? cache.get(k) : undefined;
-        if (!plan) {
-          if (wide) {
-            // Pack as many shifted transfers per binding as the device allows.
-            const per = Math.max(1, Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity,
-              device.limits.maxBufferSize ?? Infinity) / bytes));
-            const otfs = [...kernelBlocks(k, width, height, n)];
-            const blocks: Block[] = [];
-            const groups: Group[] = [];
-            for (let first = 0; first < otfs.length; first += per) {
-              const part = otfs.slice(first, first + per);
-              const packed = new Float32Array((part.length * bytes) / 4);
-              part.forEach(({ otf }, i) => packed.set(otf, (i * bytes) / 4));
-              const transfer = upload(packed);
-              groups.push({ first, count: part.length, transfer });
-              for (const { cx, cy } of part) blocks.push({ dx: cx / step, dy: cy / step, transfer });
-            }
-            plan = { sums: upload(Float32Array.from(integralImage(k))), blocks, groups };
-            cache.set(k, plan);
-          } else {
-            const side = 2 * r + 2;
-            const tables = new Float32Array(3 * side * side);
-            const spectra = new Float32Array((3 * bytes) / 4);
-            for (let c = 0; c < 3; c++) {
-              const kernel = kernels[3 * layer + c]!;
-              tables.set(integralImage(kernel), c * side * side);
-              for (const block of kernelBlocks(kernel, width, height, n))
-                spectra.set(block.otf, (c * bytes) / 4);
-            }
-            plan = { sums: upload(tables), blocks: [{ dx: 0, dy: 0, transfer: upload(spectra) }] };
-          }
+        if (slot < 0) continue;
+        let entry = resident.get(slot);
+        if (!entry) {
+          const data = plan.entries[slot]!;
+          const groups = data.groups.map(({ first, count, packed }) => ({ first, count, transfer: upload(packed) }));
+          entry = {
+            sums: upload(data.sums),
+            groups,
+            blocks: data.blocks.map(({ dx, dy, group }) => ({ dx, dy, transfer: groups[group]!.transfer })),
+          };
+          resident.set(slot, entry);
         }
-        const { blocks, sums } = plan;
+        const { blocks, sums } = entry;
         for (let out = 0; out < outputs; out += capacity) {
           const batch = Math.min(capacity, outputs - out);
           for (
@@ -342,7 +349,7 @@ export class TelescopePass {
             // Cull empty shifts on the CPU once, instead of testing them
             // independently at every frequency in every frame. Each group
             // sums its terms in block order, as successive accumulates did.
-            for (const [g, group] of plan.groups!.entries()) {
+            for (const [g, group] of entry.groups.entries()) {
               const terms: number[][] = [];
               for (let dst = 0; dst < batch; dst++) {
                 const tile = out + dst;
@@ -437,6 +444,89 @@ export class TelescopePass {
     this.rasterGroup = undefined;
     this.preparePoints(points);
     this.key = key;
+    this.family = family;
+    this.kernelScale = kernelScale;
+  }
+
+  /** A deferred plan is still being built. The session redraws on arrival. */
+  get pending() {
+    return this.wanted !== undefined && this.wanted !== this.key;
+  }
+
+  private store(key: string, plan: TransferPlan) {
+    const old = this.plans.get(key);
+    if (old) this.planBytes -= old.bytes;
+    this.plans.delete(key);
+    this.plans.set(key, plan);
+    this.planBytes += plan.bytes;
+    // Keep recent scales for zooming back. Never evict the newest plan.
+    for (const [k, p] of this.plans) {
+      if (this.planBytes <= PLAN_CACHE_BYTES || this.plans.size <= 1) break;
+      this.plans.delete(k);
+      this.planBytes -= p.bytes;
+    }
+  }
+
+  private request(key: string, grid: OpticalGrid, next: Prefetch): boolean {
+    if (this.worker === null || typeof Worker === 'undefined') return false;
+    if (!this.worker) {
+      try {
+        this.worker = new Worker(new URL('./telescope-worker.ts', import.meta.url), { type: 'module' });
+      } catch {
+        this.worker = null;
+        return false;
+      }
+      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; plan: TransferPlan }>) => {
+        this.inflight = undefined;
+        this.store(data.key, data.plan);
+        const queued = this.queued;
+        this.queued = undefined;
+        if (queued && !this.plans.has(queued.key)) this.post(queued.key, queued.grid);
+        else this.prefetch();
+        if (data.key === this.wanted) this.onPlan?.();
+      };
+      this.worker.onerror = this.worker.onmessageerror = (event: Event) => {
+        event.preventDefault?.();
+        this.worker?.terminate();
+        this.worker = null;
+        this.inflight = this.queued = undefined;
+        // Draw again so the next frame builds the plan in place.
+        this.onPlan?.();
+      };
+    }
+    this.wanted = key;
+    this.next = next;
+    this.grid = grid;
+    if (this.inflight === key) return true;
+    if (this.inflight) {
+      this.queued = { key, grid };
+      return true;
+    }
+    return this.post(key, grid);
+  }
+
+  private post(key: string, grid: OpticalGrid) {
+    const { maxStorageBufferBindingSize, maxBufferSize } = this.device.limits;
+    try {
+      this.worker!.postMessage({ key, grid, width: this.width, height: this.height,
+        limits: { maxStorageBufferBindingSize, maxBufferSize } });
+    } catch {
+      return false;
+    }
+    this.inflight = key;
+    return true;
+  }
+
+  // Zooming continues in the same direction. Build the next step ahead.
+  private prefetch() {
+    const next = this.next;
+    if (!next?.step || this.inflight || !this.wanted || !this.plans.has(this.wanted)) return;
+    const scale = next.parts[next.at] as number;
+    const ahead = 2 ** (Math.round(Math.log2(scale) * 64 + next.step) / 64);
+    const parts = next.parts.map((part, i) => i === next.at ? ahead : part);
+    const key = JSON.stringify(parts);
+    if (this.plans.has(key) || !this.grid) return;
+    this.post(key, { ...this.grid, pixelScaleArcsec: ahead });
   }
 
   private bind(buffers: GPUBuffer[]) {

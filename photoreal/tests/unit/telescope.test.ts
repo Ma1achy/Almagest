@@ -31,6 +31,8 @@ import {
 } from '../../src/photometric/gpu/frame-graph';
 import * as psf from '../../src/photometric/observe/psf';
 import { TelescopePass } from '../../src/photometric/gpu/telescope';
+import { buildTransferPlan } from '../../src/photometric/gpu/telescope-plan';
+import type { OpticalGrid } from '../../src/photometric/observe/psf';
 
 // The synchronous FFT cases can occupy a worker for over a minute.
 // Let Vitest acknowledge progress between cases, as in splat.test.ts.
@@ -730,4 +732,62 @@ it('exchanges equal and opposite charge across a DECam N1 boundary',()=>{
   expect(cells[2]).toBeCloseTo(-43.75,3);
   expect(cells[4]).toBe(-cells[0]!);
   expect(cells[8]).toBeCloseTo(-125,3);
+});
+
+it('draws with the previous plan while a worker builds the next scale', () => {
+  const device = {
+    limits: { minUniformBufferOffsetAlignment: 256, maxComputeWorkgroupsPerDimension: 65535 },
+    createTexture: vi.fn(),
+    createShaderModule: vi.fn(),
+    createBindGroupLayout: vi.fn(),
+    createPipelineLayout: vi.fn(),
+    createComputePipeline: ({ compute }: { compute: { entryPoint: string } }) => compute.entryPoint,
+    createBuffer: ({ size }: GPUBufferDescriptor) => ({ size, destroy: vi.fn() }),
+    createBindGroup: () => ({}),
+    queue: { writeBuffer: vi.fn() },
+  } as unknown as GPUDevice;
+  type Message = { key: string; grid: OpticalGrid; width: number; height: number; limits: object };
+  const posts: Message[] = [];
+  let worker: { onmessage: (event: { data: unknown }) => void } | undefined;
+  vi.stubGlobal('GPUBufferUsage', {})
+    .stubGlobal('GPUTextureUsage', {})
+    .stubGlobal('GPUShaderStage', {})
+    .stubGlobal('Worker', class {
+      onmessage = (_: { data: unknown }) => {};
+      constructor() { worker = this; }
+      postMessage(message: Message) { posts.push(message); }
+      terminate() {}
+    });
+  try {
+    const build = vi.spyOn(psf, 'telescopeKernels');
+    const at = (pixelScaleArcsec: number) => ({ ...TELESCOPE_PRESETS.hst, pixelScaleArcsec });
+    const pass = new TelescopePass(device, 16, 16);
+    const ready = vi.fn();
+    pass.onPlan = ready;
+    // The first plan is built in place, so the first frame is complete.
+    pass.prepare(at(.5), undefined, false, true);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(pass.pending).toBe(false);
+    pass.prepare(at(.6), undefined, false, true);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(pass.pending).toBe(true);
+    expect(posts.map(m => m.grid.pixelScaleArcsec)).toEqual([2 ** (Math.round(Math.log2(.6) * 64) / 64)]);
+    const reply = ({ key, grid, width, height, limits }: Message) =>
+      worker!.onmessage({ data: { key, plan: buildTransferPlan(grid, width, height, limits) } });
+    reply(posts[0]!);
+    expect(ready).toHaveBeenCalledTimes(1);
+    // The zoom continues outwards, so the next step is built ahead.
+    expect(posts[1]!.grid.pixelScaleArcsec).toBeCloseTo(posts[0]!.grid.pixelScaleArcsec! * 2 ** (1 / 64), 12);
+    build.mockClear();
+    pass.prepare(at(.6), undefined, false, true);
+    expect(build).not.toHaveBeenCalled();
+    expect(pass.pending).toBe(false);
+    // Readbacks never defer or quantise.
+    pass.prepare(at(.6));
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(pass.pending).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
 });
