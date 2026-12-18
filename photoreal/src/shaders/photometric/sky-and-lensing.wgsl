@@ -129,7 +129,8 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
 // Add one code of triangular dither before the target quantises. Pixels
 // already at black or white keep their value.
 fn survey_dither(c: vec4f, p: vec2f) -> vec4f {
-  if (u_cam_opt.opt2.w > 0.5) { return c; }
+  // HDR output has no 8-bit steps. The retina already carries photon noise.
+  if (u_cam_opt.opt2.w > 0.5 || u_cam_opt.opt3.y > 0.5) { return c; }
   let h = pcg3d_sky(u32(p.x),u32(p.y),0x6d2b79f5u);
   let d = (u32_to_u01(h.x)-u32_to_u01(h.y))/255.0;
   let keep = (c.rgb <= vec3f(0)) | (c.rgb >= vec3f(1));
