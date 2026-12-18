@@ -172,15 +172,17 @@ export class TelescopePass {
         points.count * POINT_SOURCE_BYTES > points.records.size)
     )
       throw new Error('Point list does not match the native scene grid');
-    const kernelScale = defer ? 2 ** (Math.round(Math.log2(scale) * 64) / 64) : scale;
+    // Bypass and the virtual 3x3 path are cheap. Build those in place.
+    const deferred = defer && !grid.bypass && !camera.virtualCamera;
+    const kernelScale = deferred ? 2 ** (Math.round(Math.log2(scale) * 64) / 64) : scale;
     const parts = [
+      kernelScale,
       ghost,
       grid.bypass, grid.monochromatic,
       camera.presetId, grid.survey.id,
       camera.aureoleCorePx,
       camera.aureoleEnergyFrac,
       camera.apertureDiameterM,
-      kernelScale,
       camera.spiderVanes, camera.pixelResponse, camera.pulseFuv, camera.pulseNuv,
       camera.apertureShape,
       camera.centralObstructionRatio,
@@ -193,8 +195,8 @@ export class TelescopePass {
     ];
     const key = JSON.stringify(parts);
     if (key === this.key) return this.preparePoints(points);
-    const at = parts.indexOf(kernelScale);
-    const family = JSON.stringify(parts.map((part, i) => i === at ? null : part));
+    const at = 0;
+    const family = JSON.stringify(parts.slice(1));
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
     let plan = this.plans.get(key);
     if (plan) {
@@ -203,7 +205,7 @@ export class TelescopePass {
     } else {
       // Only a change of scale keeps the old plan meanwhile. A new
       // instrument, survey or mode is never drawn with the previous one.
-      if (defer && this.key && family === this.family) {
+      if (deferred && this.key && family === this.family) {
         const step = Math.sign(kernelScale - this.kernelScale);
         if (this.request(key, kernelGrid, { parts, at, step })) return this.preparePoints(points);
       }
