@@ -63,6 +63,7 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
   });
 
   const keysDown = new Set<string>();
+  let fTap = false;
   let dragging = false;
   let pendingLogDolly = 0;
   let cursor: [number,number] = [0,0];
@@ -227,26 +228,31 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
     'wheel',
     (e) => {
       e.preventDefault();
-      if (camera.mode === 'fly' && (e.shiftKey || !optics(camera,session.obs).adjustable)) {
-        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-        const nextSpeed = Math.min(Math.max((camera.flySpeed ?? 1.8) * factor, 0.001), 50.0);
+      const rect = canvas.getBoundingClientRect();
+      const multiplier = e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? rect.height :
+        e.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(canvas).fontSize) : 1;
+      // macOS turns Shift + mouse wheel into horizontal scroll.
+      const delta = (e.deltaY || e.deltaX) * multiplier;
+      const lens = optics(camera,session.obs);
+      // Scroll: orbit moves the camera, fly sets the speed (Shift is held to
+      // descend, so it still sets the speed). Option: lens focal length.
+      // Hold F (frequency): observing wavelength. Ctrl is a trackpad pinch and
+      // zooms like a touch pinch.
+      if (keysDown.has('KeyF')) {
+        fTap = false;
+        session.applyContinuousWavelength(session.obs.bandWavelengthsUm[1] * Math.exp(-delta * 0.0008));
+        syncModeUi();
+      } else if (e.altKey) {
+        if (lens.adjustable) setFocalLength(camera,session.obs,lens.resolve(lens.focal*Math.exp(-delta*0.00145)));
+      } else if (camera.mode === 'fly' && !(e.ctrlKey && lens.adjustable)) {
+        const nextSpeed = Math.min(Math.max((camera.flySpeed ?? 1.8) * Math.exp(-delta * 0.00138), 0.001), 50.0);
         camera.flySpeed = Number(nextSpeed.toFixed(4));
-        markDirty();
-      } else if (e.altKey && camera.mode !== 'fly' && optics(camera,session.obs).adjustable) {
-        // Option/Alt + wheel zooms the lens in orbit; the plain wheel moves the camera.
-        const lens = optics(camera,session.obs);
-        setFocalLength(camera,session.obs,lens.resolve(lens.focal*Math.exp(-e.deltaY*0.00145)));
-        markDirty();
       } else {
-        const rect = canvas.getBoundingClientRect();
-        const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * camera.width;
-        const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * camera.height;
-        const multiplier = e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? rect.height :
-          e.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(canvas).fontSize) : 1;
-        cursor = [px,py];
-        pendingLogDolly -= e.deltaY * multiplier * 0.00145;
-        markDirty();
+        cursor = [((e.clientX - rect.left) / Math.max(rect.width, 1)) * camera.width,
+          ((e.clientY - rect.top) / Math.max(rect.height, 1)) * camera.height];
+        pendingLogDolly -= delta * 0.00145;
       }
+      markDirty();
     },
     { passive: false },
   );
@@ -284,10 +290,13 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
       return;
     }
     if (code === 'KeyF') {
-      switchCameraMode((camera.mode ?? 'orbit') === 'orbit' ? 'fly' : 'orbit');
+      // Tap F switches orbit/fly on release; hold F and scroll to sweep the
+      // observing frequency without switching.
+      if (!e.repeat) fTap = true;
+      keysDown.add(code);
       return;
     }
-    if (code === 'KeyL' && camera.mode === 'fly') {
+    if (code === 'Backquote' && camera.mode === 'fly') {
       togglePointerLock();
       return;
     }
@@ -326,10 +335,15 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
 
   window.addEventListener('keyup', (e) => {
     keysDown.delete(e.code);
+    if (e.code === 'KeyF' && fTap) {
+      fTap = false;
+      switchCameraMode((camera.mode ?? 'orbit') === 'orbit' ? 'fly' : 'orbit');
+    }
   });
 
   window.addEventListener('blur', () => {
     keysDown.clear();
+    fTap = false;
     dragging = false;
   });
 

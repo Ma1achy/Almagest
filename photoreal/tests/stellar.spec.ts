@@ -422,6 +422,38 @@ test('option-wheel changes the lens without moving the camera or cropping the de
   expect(after.digitalZoom).toBe(before.digitalZoom);
 });
 
+test('F-wheel sweeps the observing wavelength in orbit and fly, shift-wheel keeps fly speed',async({page})=>{
+  test.setTimeout(120000);
+  await page.goto('/?scenario=spiral');
+  await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
+  await page.evaluate(()=>window.__galaxyViewer!.setGuiVisible(false));
+  const um=()=>page.evaluate(()=>window.__galaxyViewer!.getState().obs.bandWavelengthsUm[1]);
+  const before=await um();
+  await page.locator('#galaxy-canvas').hover();
+  await page.keyboard.down('KeyF');
+  await page.mouse.wheel(0,-120);
+  await page.keyboard.up('KeyF');
+  const after=await um();
+  expect(after).toBeGreaterThan(before);
+  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.mode ?? 'orbit')).toBe('orbit');
+  await page.evaluate(()=>window.__galaxyViewer!.setCamera({mode:'fly'}));
+  const speed=await page.evaluate(()=>window.__galaxyViewer!.getState().camera.flySpeed ?? 0);
+  await page.keyboard.down('KeyF');
+  await page.mouse.wheel(0,120);
+  await page.keyboard.up('KeyF');
+  expect(await um()).toBeLessThan(after);
+  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.flySpeed ?? 0)).toBe(speed);
+  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.mode)).toBe('fly');
+  const lambda=await um();
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0,-120);
+  await page.keyboard.up('Shift');
+  expect(await um()).toBe(lambda);
+  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.flySpeed ?? 0)).toBeGreaterThan(speed);
+  await page.keyboard.press('KeyF');
+  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.mode ?? 'orbit')).toBe('orbit');
+});
+
 test('orbit wheel moves the camera and keeps the field of view',async({page})=>{
   test.setTimeout(120000);
   await page.goto('/?scenario=spiral');

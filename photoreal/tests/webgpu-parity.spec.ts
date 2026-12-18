@@ -394,9 +394,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
   await expect(page.locator('#stat-camera')).toContainText('Fly');
   const speed0 = await page.evaluate(() => window.__galaxyViewer!.getState().camera.flySpeed ?? 0);
   await page.locator('#galaxy-canvas').hover({ position: { x: 640, y: 430 } });
-  await page.keyboard.down('Shift');
   await page.mouse.wheel(0, -120);
-  await page.keyboard.up('Shift');
   await page.waitForTimeout(50);
   const speed1 = await page.evaluate(() => window.__galaxyViewer!.getState().camera.flySpeed ?? 0);
   expect(speed1).toBeGreaterThan(speed0);

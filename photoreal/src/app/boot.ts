@@ -112,8 +112,8 @@ export async function boot(): Promise<void> {
     const isLocked = document.pointerLockElement === canvas;
     canvas.classList.toggle('fly-cursor', isFly);
     controlsHint.textContent = isFly
-      ? `${isLocked ? 'Pointer locked.' : 'Drag to look around.'} Use WASD to fly, Space or Shift to move up or down, and Q or E to roll. Scroll to change speed.`
-      : 'Drag to orbit. Right-drag or Shift-drag to pan. Scroll or pinch to move closer, Option-scroll to zoom the lens, or double-click to set the orbit centre.';
+      ? `${isLocked ? 'Pointer locked.' : 'Drag to look around.'} Use WASD to fly, Space or Shift to move up or down, and Q or E to roll. Scroll to change speed, Option-scroll to zoom the lens, hold F and scroll to change the observing wavelength.`
+      : 'Drag to orbit. Right-drag or Shift-drag to pan. Scroll or pinch to move closer, Option-scroll to zoom the lens, hold F and scroll to change the observing wavelength, or double-click to set the orbit centre.';
     if (!session.hasTimeline() || (!session.params.mergerActive && !session.obs.enableLensedSource)) session.timelinePlaying = false;
     status.updateDebugLegend();
     refresh();
