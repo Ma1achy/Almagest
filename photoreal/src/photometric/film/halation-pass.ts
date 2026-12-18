@@ -20,6 +20,10 @@ export class HalationPass {
   private levels:Level[]=[];
   private key='';
   private flat=new Float32Array(12);
+  // Bind groups by pipeline and buffer identities, rebuilt with the levels.
+  private groups=new Map<string,GPUBindGroup>();
+  private ids=new WeakMap<object,number>();
+  private nextId=0;
 
   private static cache=new WeakMap<GPUDevice,{reduce:GPUComputePipeline;convolve:GPUComputePipeline;layered:GPUComputePipeline}>();
 
@@ -56,6 +60,7 @@ export class HalationPass {
       taps.destroy(); info.destroy();
     });
     this.levels=[];
+    this.groups.clear();
     this.key='';
   }
 
@@ -97,8 +102,19 @@ export class HalationPass {
   encode(pass:GPUComputePassEncoder,meter:GPUBuffer,dispatch:GPUBuffer) {
     const run=(pipeline:GPUComputePipeline,l:Level,buffers:GPUBuffer[])=>{
       pass.setPipeline(pipeline);
-      pass.setBindGroup(0,this.device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
-        entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))}));
+      const id=(o:object)=>{
+        let n=this.ids.get(o);
+        if (n===undefined) this.ids.set(o,n=this.nextId++);
+        return n;
+      };
+      const key=[pipeline,...buffers].map(id).join(',');
+      let group=this.groups.get(key);
+      if (!group) {
+        group=this.device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
+          entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))});
+        this.groups.set(key,group);
+      }
+      pass.setBindGroup(0,group);
       pass.dispatchWorkgroupsIndirect(dispatch,16*(5+this.levels.indexOf(l)));
     };
     this.levels.forEach((l,i)=>{
