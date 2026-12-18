@@ -115,6 +115,12 @@ export class DustVolume {
   /** The raster reads `half`; frames after the first march into `scratch`, then copy. */
   private half: GPUTexture[] = [];
   private scratch: GPUTexture[] = [];
+  /**
+   * With supplementary filters every layer marches into `half` over levels
+   * deposited with its own emission. Each layer (the display pass is -1)
+   * keeps a copy of its result, the march key and the phases it holds.
+   */
+  private kept = new Map<number, { key: string; frames: number; tex: GPUTexture[] }>();
   /** Frames in the running mean since the march inputs last changed. */
   private accFrames = 0;
   /** Display frames since the march inputs last changed. */
@@ -335,6 +341,8 @@ export class DustVolume {
   ensureHalf(w: number, h: number): boolean {
     if (this.half.length && this.halfW === w && this.halfH === h) return false;
     for (const t of [...this.half, ...this.scratch]) t.destroy();
+    for (const k of this.kept.values()) for (const t of k.tex) t.destroy();
+    this.kept.clear();
     const make = () => [0, 1, 2].map(() => this.device!.createTexture({
       size: [w, h, 1],
       format: 'rgba32float',
@@ -351,6 +359,7 @@ export class DustVolume {
   invalidate(): void {
     this.lastDeposit = '';
     this.lastMarch = '';
+    for (const k of this.kept.values()) k.key = '';
     this.depositBgs = [];
     this.resolveBgs = [];
     this.marchBgs = [];
@@ -606,7 +615,9 @@ export class DustVolume {
 
   /**
    * Deposit and resolve every level (coarsest first) in one timed pass, then march in another.
-   * `cacheable` false (per-filter passes, whose emission differs) always rebuilds.
+   * `cacheable` false (per-filter passes, whose emission differs) does not
+   * accumulate. A supplementary `layer` keys the levels by its own emission;
+   * without one, an uncached call always rebuilds.
    * The marches go in submits of at most SUBMIT_BUDGET_MS of GPU time: `cut`
    * submits what is encoded so far and continues in a new encoder. Without
    * `cut`, `defer` leaves the later groups for encodeGroup(); with neither,
@@ -619,15 +630,37 @@ export class DustVolume {
     depositTimestamps: GPUComputePassTimestampWrites | undefined,
     marchTimestamps: GPUComputePassTimestampWrites | undefined,
     cacheable = true,
+    layer = -1,
     cut?: (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void,
     defer = false,
   ): { deposited: boolean; marched: boolean } {
     const slots = activeSlots;
-    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 36 + 16 * DV_CLOUDS + 12))}|${this.depKeyIn}`;
+    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 36 + 16 * DV_CLOUDS + 12))}|${this.depKeyIn}|${layer}`;
     const marchKey = `${depKey}|${this.marchKeyIn}|${this.fieldKey}|${this.halfW}x${this.halfH}`;
-    const deposit = !cacheable || depKey !== this.lastDeposit;
-    const march = deposit || marchKey !== this.lastMarch;
-    this.lastDeposit = cacheable ? depKey : '';
+    // Supplementary layers and the display march after them share the
+    // levels and `half`. A layer whose inputs hold restores its own copy, so
+    // a refining frame redoes neither the deposits nor the marches.
+    const shared = this.enabled && (layer >= 0 || this.filtered);
+    const kept = shared ? this.kept.get(layer) : undefined;
+    const need = layer < 0 && this.converge ? DV_ACC_FRAMES : 1;
+    if (kept && kept.key === marchKey && kept.frames >= need) {
+      for (let i = 0; i < 3; i++) {
+        enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
+      }
+      if (cacheable) {
+        this.lastMarch = marchKey;
+        this.filtered = false;
+        this.accFrames = DV_ACC_FRAMES;
+      } else {
+        this.lastMarch = '';
+        this.filtered = true;
+      }
+      return { deposited: false, marched: false };
+    }
+    const keyed = cacheable || layer >= 0;
+    const deposit = !keyed || depKey !== this.lastDeposit;
+    const march = deposit || shared || marchKey !== this.lastMarch;
+    this.lastDeposit = keyed ? depKey : '';
     this.lastMarch = cacheable ? marchKey : '';
     // Disabled: the march writes an empty volume without reading the levels.
     if (this.enabled && deposit) {
@@ -707,6 +740,22 @@ export class DustVolume {
       const pixels = this.groupPixels(groups[g]!);
       if (split) cut?.('march', pixels * this.clock.msPerPixel, pixels);
       else this.frameMarchPixels += pixels;
+    }
+    if (shared) {
+      let k = this.kept.get(layer);
+      if (!k) {
+        k = { key: '', frames: 0, tex: [0, 1, 2].map(() => this.device!.createTexture({
+          size: [this.halfW, this.halfH, 1],
+          format: 'rgba32float',
+          usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+        })) };
+        this.kept.set(layer, k);
+      }
+      for (let i = 0; i < 3; i++) {
+        enc.copyTextureToTexture({ texture: this.half[i]! }, { texture: k.tex[i]! }, [this.halfW, this.halfH, 1]);
+      }
+      k.key = marchKey;
+      k.frames = this.accFrames;
     }
     if (cacheable && this.filtered) {
       this.filtered = false;
