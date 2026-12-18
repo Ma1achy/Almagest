@@ -256,6 +256,8 @@ export interface ProceduralGalaxyParams {
   // --- Dynamical Two-Galaxy KDK Merger Physics (ported from Rosse src/sim/merger.ts) ---
   /** Enable full two-galaxy dynamical KDK merger simulation (overrides static companion when > 0). */
   mergerActive?: boolean;
+  /** Static group, including the primary. Equal shares of the catalogue and luminosity. */
+  placements?: { centre: [number, number, number]; angleDeg: number; scale: number }[];
   /** Dynamical merger stage in [-1.5, 6.0] (-1 = first approach, 0.9 = Mice, 2.6 = Long Tails, 4.5 = Coalescing). */
   mStage?: number;
   /** Interactive timeline playback scrub coordinate in [0, 30] (modulates orbital evolution / quasar delay). */

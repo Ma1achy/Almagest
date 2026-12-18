@@ -58,6 +58,24 @@ vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
 }));
 
 describe('N galaxies, one system: GalaxySpec progenitors placed by deformation maps', () => {
+  it('shares light across three independently seeded rigid placements', () => {
+    const p = PRESETS.spiral;
+    const placements = [-1, 0, 1].map(x => ({
+      centre: [x, 0, 0] as [number, number, number], angleDeg: x * 90, scale: .4,
+    }));
+    const { galaxies } = buildGalaxyScene({ ...p, placements });
+    expect(galaxies).toHaveLength(3);
+    expect(new Set(galaxies.map(g => g.spec.params.seed)).size).toBe(3);
+    const sum = galaxies.reduce((a, g) => a + g.spec.params.intrinsicLum1e6LsunR, 0);
+    expect(sum).toBeCloseTo(p.intrinsicLum1e6LsunR);
+    galaxies.forEach(({ map, spec }, i) => {
+      const out = newMapSample();
+      map!.map(0, 0, 0, false, out);
+      expect(Array.from(out.x)).toEqual(placements[i]!.centre);
+      expect(spec.params.placements).toBeUndefined();
+    });
+  });
+
   it('a single isolated galaxy is one spec with no map (the emitted buffer is used as is)', () => {
     for (const p of [PRESETS.spiral, PRESETS.barred, PRESETS.elliptical]) {
       const scene = buildGalaxyScene(p);

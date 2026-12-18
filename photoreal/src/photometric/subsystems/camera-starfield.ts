@@ -914,7 +914,7 @@ function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
 // The worker uses this as a placement hint. The renderer still checks
 // the generated luminosity and the ordered anchors before accepting a hit.
 export function starInputs(p: ProceduralGalaxyParams, gasColumn = false) {
-  return JSON.stringify(isDynamicalMergerEnabled(p) ? p : {
+  return JSON.stringify(isDynamicalMergerEnabled(p) || p.placements?.length ? p : {
     ...p, nFgStars: 0, nDustEmit: 0, enableFractalDust: undefined,
     dust: gasColumn ? undefined : p.dust,
   });
@@ -978,7 +978,7 @@ export class CameraStarfieldRefiner {
     this.lastMemoStats = null;
     this.anchorBuckets.clear();
     this.volume = null;
-    this.buildVolume = isDynamicalMergerEnabled(ctx.params) ? () => sceneDensityVolumeFor(ctx.params) : null;
+    this.buildVolume = isDynamicalMergerEnabled(ctx.params) || ctx.params.placements?.length ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
 
   /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `lod-worker.ts`. */
@@ -1173,7 +1173,7 @@ export class CameraStarfieldRefiner {
     prepared?: Float32Array<ArrayBuffer>,
   ): { baseStars: Float32Array<ArrayBuffer>; baseCount: number } {
     const p = ctx.params;
-    const merger = isDynamicalMergerEnabled(p);
+    const merger = isDynamicalMergerEnabled(p) || !!p.placements?.length;
     // The elliptical dust lane also controls the young-star fraction.
     const independent = !merger && !!ctx.gas && ctx.useDustColumn && ctx.wEllip <= .02;
     const key = JSON.stringify([resolvedStarLum1e6LsunR, starInputs(p, independent),

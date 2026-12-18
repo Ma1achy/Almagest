@@ -158,7 +158,7 @@ export function emissionSettings(params: ProceduralGalaxyParams,
     starburstGain: scene.starburstGain,
     foregroundLum1e6LsunR: params.intrinsicLum1e6LsunR,
     // Interacting specs already carry their share of the scene dust floor.
-    dustBudget: scene.dynamics ? child.nDustEmit : undefined,
+    dustBudget: scene.dynamics || params.placements?.length ? child.nDustEmit : undefined,
   };
 }
 

@@ -55,7 +55,7 @@ function dispatch<T>(worker: Worker, job: CompanionJob | StarJob) {
 
 async function build(params: ProceduralGalaxyParams, reuse: boolean) {
   const worker = companion;
-  if (!worker || reuse) return { data: generateProceduralSplats(params) };
+  if (!worker || reuse || params.placements?.length) return { data: generateProceduralSplats(params) };
   if (!params.mergerActive) {
     let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
     const data = generateProceduralSplats(params, {

@@ -231,6 +231,23 @@ const SCENE_CACHE_MAX = 8;
 /** Resolve a scene's galaxies. Pure in `params`; cached because emitters, starfield and worker all ask. */
 export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
   if (!isDynamicalMergerEnabled(params)) {
+    const group = params.placements;
+    if (group?.length) {
+      const n = group.length;
+      const dust = sceneDustBudget(params, params.nStellar <= 1800);
+      const galaxies = group.map(({ centre, angleDeg, scale }, key) => {
+        const a = angleDeg * Math.PI / 180;
+        const c = Math.cos(a), s = Math.sin(a);
+        const map = new RigidMap(centre, Float64Array.of(c,-s,0,s,c,0,0,0,1), scale);
+        const child = {
+          ...params, placements: undefined, seed: (params.seed + Math.imul(key, 2654435761)) >>> 0,
+          nStellar: Math.round(params.nStellar / n), nDustEmit: Math.round(dust / n),
+          intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR / n,
+        };
+        return { spec: { key, params: child }, map };
+      });
+      return { galaxies, starburstGain: 1, dynamics: null };
+    }
     return { galaxies: [{ spec: { key: 0, params }, map: null }], starburstGain: 1, dynamics: null };
   }
   const key = JSON.stringify(params);
