@@ -182,7 +182,8 @@ export class SessionEngine implements BenchEngine<CameraState> {
   }
 
   memory() {
-    return this.session.renderer.gpu.memory?.snapshot() ?? null;
+    const memory = this.session.renderer.gpu.memory;
+    return memory?.active ? memory.snapshot() : null;
   }
 
   resetPeak() {

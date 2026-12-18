@@ -27,3 +27,15 @@ it('tracks live and peak bytes through destroy', () => {
   b.destroy();
   expect(memory.snapshot()).toEqual({liveBytes: 400, peakBytes: 900, buffers: 0, textures: 1});
 });
+
+it('leaves a device with read-only create calls untouched', () => {
+  const create = () => ({destroy() {}});
+  const device = {} as GPUDevice;
+  Object.defineProperty(device, 'createBuffer', {value: create});
+  Object.defineProperty(device, 'createTexture', {value: create});
+  const memory = new GpuMemoryTracker(device);
+  expect(memory.active).toBe(false);
+  expect(device.createBuffer).toBe(create);
+  device.createBuffer({size: 8, usage: 0});
+  expect(memory.liveBytes).toBe(0);
+});

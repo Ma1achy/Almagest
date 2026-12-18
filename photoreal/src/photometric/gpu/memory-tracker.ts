@@ -48,16 +48,25 @@ export class GpuMemoryTracker implements GpuMemory {
   private readonly collected = typeof FinalizationRegistry === 'undefined' ? null
     : new FinalizationRegistry<{bytes: number; texture: boolean; token: object}>(held => this.release(held.token, held));
 
+  /** False when the device's create calls could not be wrapped (a frozen or partial device): nothing is tracked. */
+  readonly active: boolean;
+
   constructor(device: GPUDevice) {
-    // Test doubles may implement only part of the device.
-    if (typeof device.createBuffer === 'function') {
-      const createBuffer = device.createBuffer.bind(device);
-      device.createBuffer = desc => this.track(createBuffer(desc), desc.size, false);
-    }
-    if (typeof device.createTexture === 'function') {
-      const createTexture = device.createTexture.bind(device);
-      device.createTexture = desc => this.track(createTexture(desc), textureBytes(desc), true);
-    }
+    // Tracking must never stop a device from starting. Test doubles may
+    // implement only part of the device, and a harness may have replaced
+    // the create calls with read-only properties.
+    const wrap = <K extends 'createBuffer' | 'createTexture'>(name: K, next: (create: GPUDevice[K]) => GPUDevice[K]) => {
+      if (typeof device[name] !== 'function') return false;
+      try {
+        device[name] = next(device[name].bind(device) as GPUDevice[K]);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const buffers = wrap('createBuffer', create => desc => this.track(create(desc), desc.size, false));
+    const textures = wrap('createTexture', create => desc => this.track(create(desc), textureBytes(desc), true));
+    this.active = buffers && textures;
   }
 
   /** Start a new peak window at the current live total. */
@@ -79,10 +88,14 @@ export class GpuMemoryTracker implements GpuMemory {
     else this.buffers++;
     if (this.liveBytes > this.peakBytes) this.peakBytes = this.liveBytes;
     const destroy = typeof resource.destroy === 'function' ? resource.destroy.bind(resource) : () => {};
-    resource.destroy = () => {
-      this.release(token, held);
-      destroy();
-    };
+    try {
+      resource.destroy = () => {
+        this.release(token, held);
+        destroy();
+      };
+    } catch {
+      // A read-only destroy is still released on collection.
+    }
     this.collected?.register(resource, held, token);
     return resource;
   }
