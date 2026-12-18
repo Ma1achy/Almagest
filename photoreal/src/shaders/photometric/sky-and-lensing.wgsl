@@ -125,6 +125,17 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   return vec4<f32>(max(i_total, vec3<f32>(0.0)), tau_v);
 }
 
+// Survey stretches of noiseless stacks band visibly in smooth 8-bit sky.
+// Add one code of triangular dither before the target quantises. Pixels
+// already at black or white keep their value.
+fn survey_dither(c: vec4f, p: vec2f) -> vec4f {
+  if (u_cam_opt.opt2.w > 0.5) { return c; }
+  let h = pcg3d_sky(u32(p.x),u32(p.y),0x6d2b79f5u);
+  let d = (u32_to_u01(h.x)-u32_to_u01(h.y))/255.0;
+  let keep = (c.rgb <= vec3f(0)) | (c.rgb >= vec3f(1));
+  return vec4f(select(saturate(c.rgb+d),c.rgb,keep),c.a);
+}
+
 @fragment
 fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   // Nearest-neighbour crop addresses the same detector sample (including
@@ -153,12 +164,14 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   }
   if (u_cam_opt.legacy_rgb > 0.5 && debug_mode == 0u) {
     // legacypipe sdss_rgb uses nMgy/pixel and returns display RGB directly.
-    return legacy_rgb_output(i_total, obs.display_weights.xyz);
+    return survey_dither(legacy_rgb_output(i_total, obs.display_weights.xyz),input.pos.xy);
   }
   if (u_cam_opt.press.w>0.0 && debug_mode==0u) {
     // Release processing also starts from a sky-subtracted frame.
-    return press_output(black_point(i_total,display_levels().x)+extra_disp_rgb,p_px);
+    return survey_dither(press_output(black_point(i_total,display_levels().x)+extra_disp_rgb,p_px),input.pos.xy);
   }
   let c_lin = display_exposure(i_total, extra_disp_rgb, filtered.xyz);
-  return display_tonemap(c_lin,p_px);
+  let rgba = display_tonemap(c_lin,p_px);
+  if (u_cam_opt.opt0.w <= 0.5) { return survey_dither(rgba,input.pos.xy); }
+  return rgba;
 }
