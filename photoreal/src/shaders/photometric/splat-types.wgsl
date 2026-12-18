@@ -17,6 +17,8 @@ fn pack_tile_entry(depth13: u32, prim_idx: u32) -> u32 {
 
 // A tile and its merge scratch must fit together. The sentinel never indexes storage.
 const DEFERRED_TILE: u32 = 0xffffffffu;
+// Width of the indirect sort grid, within the per-axis dispatch limit.
+const SORT_GROUPS_X: u32 = 32768u;
 
 fn tile_entry(depth: u32, idx: u32, slots: u32) -> u32 {
   return select(pack_tile_entry(depth, idx), idx, wide_tile_indices(slots));

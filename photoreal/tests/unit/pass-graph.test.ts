@@ -24,7 +24,6 @@ function fakeBindings(): FrameBindings {
     'fieldTilePipe', 'fieldTileBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
   ];
   const b = Object.fromEntries(names.map((n) => [n, n])) as Record<string, unknown>;
-  b.sortBg = ['sortBg'];
   b.rasterBg = ['rasterBg'];
   b.lodPassBgs = ['lodBg0', 'lodBg1', 'lodBg2', 'lodBg3', 'lodBg4'];
   // The dust volume encodes its own passes; the trace shows its timed march.
@@ -146,8 +145,8 @@ describe('frame graphs', () => {
       ...cp(6, 'cullCountPipe', 'cullBg', '16'),
       'compute ts30', '  end', 'compute ts29', '  end',
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
-      ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,16,1'),
-      ...cp(11, 'sortTilesPipe', 'sortBg', '4,3,1'),
+      ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,1,1'),
+      'compute ts11', '  pipe sortTilesPipe', '  bg0 sortBg', '  indirect spillDispatch@12', '  end',
       ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,4').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
       ...cp(28, 'fieldTilePipe', 'fieldTileBg', '8,6,1'),

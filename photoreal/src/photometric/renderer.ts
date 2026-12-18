@@ -536,7 +536,7 @@ export class RenderResources {
   private prefixBg: GPUBindGroup | null = null;
   private scatterBg: GPUBindGroup | null = null;
   private readonly rowOffsets: GPUBuffer[] = [];
-  private sortBg: GPUBindGroup[] | null = null;
+  private sortBg: GPUBindGroup | null = null;
   private rasterBg: GPUBindGroup[] | null = null;
   private autoExpClearBg: GPUBindGroup | null = null;
   private autoExpHistBg: GPUBindGroup | null = null;
@@ -995,8 +995,9 @@ export class RenderResources {
       size: Math.max(1024, this.hierarchy.maxSpawnsPerFrame) * 16,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
+    // Spill workers, then the compact sort grid written by the prefix pass.
     this.spillDispatch = device.createBuffer({
-      size: 12,
+      size: 24,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT,
     });
     this.tileEntriesBuf = device.createBuffer({
@@ -1113,8 +1114,9 @@ export class RenderResources {
           size: capTiles * 8,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
         });
+        // Offsets, then the ids and count of tiles the sort pass visits.
         this.tileOffsetsBuf = this.device.createBuffer({
-          size: capTiles * 4,
+          size: capTiles * 8 + 16,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
         });
         this.tileCursorsBuf = this.device.createBuffer({
@@ -1252,7 +1254,10 @@ export class RenderResources {
         layout: pipe.getBindGroupLayout(0),
         entries: [...entries, {binding: 12, resource: {buffer}}],
       }));
-    this.sortBg = bindBands(this.sortTilesPipe!, [...sortEntries, bounds]);
+    this.sortBg = dev.createBindGroup({
+      layout: this.sortTilesPipe!.getBindGroupLayout(0),
+      entries: [...sortEntries, bounds],
+    });
 
     const rasterEntries = [
       ...sortEntries,

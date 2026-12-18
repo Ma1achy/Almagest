@@ -37,7 +37,7 @@ export interface FrameBindings {
   scatterTilesPipe: GPUComputePipeline;
   scatterBg: GPUBindGroup;
   sortTilesPipe: GPUComputePipeline;
-  sortBg: GPUBindGroup[];
+  sortBg: GPUBindGroup;
   rasterTilesPipe: GPUComputePipeline;
   rasterBg: GPUBindGroup[];
   spillPipe: GPUComputePipeline;
@@ -331,8 +331,10 @@ export const scatterTilesPass: FramePass = {
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors'],
   writes: ['tileEntries', 'tileCursors'],
   timestampSlots: [10],
+  // One lane per primitive. Point footprints span at most a few tiles per
+  // row, and the sort pass orders each list independently of scatter order.
   encode: (enc, ctx) =>
-    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots), 16, 1),
+    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots), 1, 1),
 };
 
 // Each band has its own immutable row offset. A queue write between dispatches
@@ -345,16 +347,17 @@ function dispatchBands(pass: GPUComputePassEncoder, ctx: FrameContext, groups: G
   }
 }
 
-/** Match the raster grid so even 256 × 256 tiles fit the per-axis dispatch limit. */
+/** One workgroup per tile with two or more entries, counted by the prefix pass. */
 export const sortTilesPass: FramePass = {
   name: 'sort-tiles',
-  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries'],
+  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries', 'spillDispatch'],
   writes: ['tileOffsets', 'tileEntries'],
   timestampSlots: [11],
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(11, ctx.tsOn) });
     p.setPipeline(ctx.b.sortTilesPipe);
-    dispatchBands(p, ctx, ctx.b.sortBg);
+    p.setBindGroup(0, ctx.b.sortBg);
+    p.dispatchWorkgroupsIndirect(ctx.b.spillDispatch, 12);
     p.end();
   },
 };

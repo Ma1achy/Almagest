@@ -11,6 +11,7 @@
 
 var<workgroup> sh_part: array<vec2<u32>, 256>;
 var<workgroup> sh_peak: array<u32, 256>;
+var<workgroup> sh_sorts: array<u32, 256>;
 
 // Saturate the prefix once the first batch is full. Even if total demand exceeds
 // 2^32, no later tile can wrap round and alias the beginning of the pool.
@@ -57,22 +58,29 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
 
   var part = vec2<u32>(0u);
   var peak = 0u;
+  var sorts = 0u;
   for (var t = start_t; t < end_t; t++) {
     let count = tile_counts[2u * t] + tile_counts[2u * t + 1u];
     part = advance_prefix(part, count, max_pairs);
     peak = max(peak, count);
+    sorts += u32(count > 1u);
   }
   sh_part[tid] = part;
   sh_peak[tid] = peak;
+  sh_sorts[tid] = sorts;
   workgroupBarrier();
 
   if (tid == 0u) {
     var total = vec2<u32>(0u);
+    var groups = 0u;
     for (var i = 0u; i < 256u; i++) {
       let delta = sh_part[i];
       sh_part[i] = total;
       total = min(total + delta, vec2<u32>(max_pairs + 1u));
       peak = max(peak, sh_peak[i]);
+      let n = sh_sorts[i];
+      sh_sorts[i] = groups;
+      groups += n;
     }
     var workers = 0u;
     if (total.x + total.y > max_pairs) {
@@ -81,13 +89,24 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
     spill_dispatch[0] = workers;
     spill_dispatch[1] = 1u;
     spill_dispatch[2] = 1u;
+    // Sort visits only tiles that hold two or more entries (any other list
+    // is already in order). Their ids follow the offsets, then their count.
+    spill_dispatch[3] = min(groups, SORT_GROUPS_X);
+    spill_dispatch[4] = (groups + SORT_GROUPS_X - 1u) / SORT_GROUPS_X;
+    spill_dispatch[5] = 1u;
+    tile_offsets[2u * num_tiles] = groups;
   }
   workgroupBarrier();
 
   var prefix = sh_part[tid];
+  var next_sort = num_tiles + sh_sorts[tid];
   for (var t = start_t; t < end_t; t++) {
     let count = tile_counts[2u * t] + tile_counts[2u * t + 1u];
     tile_offsets[t] = batch_offset(prefix, count, max_pairs);
+    if (count > 1u) {
+      tile_offsets[next_sort] = t;
+      next_sort++;
+    }
     prefix = advance_prefix(prefix, count, max_pairs);
   }
 }

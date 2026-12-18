@@ -179,13 +179,22 @@ fn sort_tiles(
   @builtin(workgroup_id) wid: vec3<u32>,
   @builtin(local_invocation_index) tid: u32,
 ) {
-  let tile_id = (first_row + wid.y) * u32(obs.tile_cfg.x) + wid.x;
+  // The prefix pass lists the tiles holding two or more entries after
+  // the offsets, followed by their count.
+  let num_tiles = u32(obs.tile_cfg.z);
+  let index = wid.y * SORT_GROUPS_X + wid.x;
   if (tid == 0u) {
-    sh_packed[0] = tile_offsets[tile_id];
-    sh_packed[1] = tile_cursors[tile_id];
+    sh_packed[1] = 0u;
+    if (index < tile_offsets[2u * num_tiles]) {
+      let t = tile_offsets[num_tiles + index];
+      sh_packed[0] = tile_offsets[t];
+      sh_packed[1] = tile_cursors[t];
+      sh_packed[2] = t;
+    }
   }
   let off = workgroupUniformLoad(&sh_packed[0]);
   let cnt = workgroupUniformLoad(&sh_packed[1]);
+  let tile_id = workgroupUniformLoad(&sh_packed[2]);
   if (cnt <= 1u) {
     return;
   }
