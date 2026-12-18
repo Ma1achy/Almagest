@@ -25,10 +25,18 @@ test('benchmark short suite downloads a valid report',async({page})=>{
   expect(validateReport(report)).toEqual([]);
   expect(report.completed).toBe(true);
   expect(report.suite).toBe('short');
-  expect(report.runs.map(r=>r.id)).toEqual(['i60/survey/dpr1','i60/film/dpr1']);
+  expect(report.runs.map(r=>r.id)).toEqual(['i60/survey/dpr1','i60/film/dpr1','i60/survey/native']);
   expect(report.errors).toEqual([]);
   const webgpu=report.device.backend==='webgpu';
-  for (const run of report.runs) {
+  // A DPR 1 page skips native as a duplicate; a high-DPR page runs it after calibrating canvas memory.
+  const native=report.runs[2]!;
+  if (report.device.devicePixelRatio===1) expect(native.reason).toMatch(/devicePixelRatio is 1/);
+  else {
+    expect(native.status).toBe('ok');
+    expect(native.actual!.width).toBeGreaterThan(report.runs[0]!.actual!.width);
+    if (webgpu) expect(report.memoryBudget.perPixelBytes).not.toBeNull();
+  }
+  for (const run of report.runs.filter(r=>r.status!=='skipped')) {
     expect(run.status).toBe('ok');
     expect(run.phases.flight!.rendered).toBeGreaterThan(0);
     if (webgpu && report.device.timestampQuery) expect(run.phases.flight!.gpu.coverage).toBeGreaterThan(0);
@@ -49,7 +57,8 @@ test('benchmark short suite downloads a valid report',async({page})=>{
     running:window.__galaxyBenchmark!.running}));
   expect(after).toEqual({profiling:false,running:false});
   expect(errors).toEqual([]);
-  console.log(JSON.stringify({device:report.device.adapter,backend:report.device.backend,
+  console.log(JSON.stringify({memoryBudget:report.memoryBudget,native:[native.status,native.reason,native.actual,native.peakTrackedBytes],
+    device:report.device.adapter,backend:report.device.backend,
     timestampQuery:report.device.timestampQuery,summary:report.summary,overhead:report.profilingOverhead?.delta}));
 });
 
@@ -69,7 +78,8 @@ test('benchmark short suite survives a device the page cannot get back',async({p
   const report=JSON.parse(readFileSync(await download.path(),'utf8')) as BenchmarkReport;
   expect(validateReport(report)).toEqual([]);
   expect(report.reloads).toBe(1);
-  expect(report.runs.map(r=>r.status)).toEqual(['failed','ok']);
+  // A survey loss at DPR 1 rules out survey on the larger canvas (or DPR 1 makes it a duplicate).
+  expect(report.runs.map(r=>r.status)).toEqual(['failed','ok','skipped']);
   expect(report.runs[0]!.reason).toMatch(/^device lost/);
   const kinds=report.deviceEvents.map(e=>e.kind);
   expect(kinds).toEqual(expect.arrayContaining(['lost','unavailable','reload','resumed']));

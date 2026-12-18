@@ -20,33 +20,40 @@ then says `interrupted: true`.
 
 ### Phones and lost devices
 
-Every DPR 1 run comes before any native run, so the data that matters lands before
-the risky, larger canvases. Before each run the runner checks what the device can
+Runs go survey at DPR 1 (the gate) first, then the other optics at DPR 1, then the
+same two passes at native size, so the data that matters lands before the heavier
+optics and larger canvases. The screen is kept awake during a suite (Screen Wake
+Lock, where supported). Before each run the runner checks what the device can
 take; a run it cannot take is `skipped` with a `limit` record and the numbers:
 
 - `texture`: the canvas exceeds `maxTextureDimension2D`, or a rgba32float per-pixel
   buffer exceeds `maxStorageBufferBindingSize`/`maxBufferSize`.
-- `memory`: the estimate exceeds the budget. Before the first native run the runner
-  measures live tracked bytes at the DPR 1 size and at 1.5× its area (a few seconds);
+- `memory`: the estimate exceeds the budget. Just before the first native run the
+  runner measures live tracked bytes at the DPR 1 size and at 1.5× its area, with the
+  last scene and optics (a few seconds);
   the estimate is the heaviest same-optics DPR 1 run (or that base) plus 1.5 × bytes
   per pixel (at least 32) × the extra pixels. Browsers do not expose GPU memory, so
   the budget is a heuristic: half of `navigator.deviceMemory` where available, else
   1.5 GB on phones and tablets and 4 GB on desktops. `?benchBudgetMB=<n>` overrides
   it (0 turns the check off).
 - `gpuTime`: on a phone or tablet, a larger canvas whose GPU time per frame,
-  projected by area from the same scene and optics at DPR 1, exceeds 1.5 s (iOS ends
-  long GPU work).
-- `deviceLost`: an earlier run lost the device on a larger-than-DPR-1 canvas no
-  bigger than this one.
+  projected by area from the same scene and optics at DPR 1, exceeds 1.5 s
+  (`memoryBudget.frameGpuBudgetMs`). This guards against the OS ending long GPU work;
+  the threshold is a guess, not a measured iOS limit. `?benchMaxGpuMs=<n>` overrides
+  it, 0 turns it off.
+- `deviceLost`: the device was already lost in this optics mode on a canvas no larger
+  than this one (survey at DPR 1 gets a second chance), or in any mode on a
+  larger-than-DPR-1 canvas no larger than this one.
 
 When the device is lost or rebuilt during a run, the run is `failed` with
 `reason: "device lost: …"` and the suite goes on once the app reconnects. If no
 device returns within 20 s (`?benchRecoveryMs=` changes the wait), the page reloads
 (Safari will not hand a page a new adapter after a loss) and continues from the next
-run; at most two reloads, after which the remaining runs are recorded as not reached
+run; at most six reloads, after which the remaining runs are recorded as not reached
 and the partial report is offered. After every run the state needed to continue is
-kept in `sessionStorage` for the tab, so a page the system ends mid-suite also
-resumes when it reloads. `deviceEvents` logs every loss, recovery, reload and
+kept in `sessionStorage` for the tab, with a marker for the run being drawn, so a
+page the system ends mid-suite also resumes when it reloads: the run it died in is
+recorded as `failed` ("the page was ended during this run") and counts as a loss. `deviceEvents` logs every loss, recovery, reload and
 resume.
 
 ## What runs
@@ -73,12 +80,13 @@ Canvas: `native` (CSS size × devicePixelRatio) and `dpr1` (CSS size). The app i
 draws at CSS pixels, so `dpr1` is what users see and `native` is the cost of full
 resolution. On a DPR 1 display `native` is skipped as a duplicate.
 
-Runs go in two passes: every DPR 1 run, then every native run, each pass grouped by
-scene. Model and detector edits are timed once per scene, in the DPR 1 pass.
+Runs go in four passes: survey at DPR 1, other optics at DPR 1, survey at native,
+other optics at native; each pass is grouped by scene. Model and detector edits are
+timed once per scene, in the first pass.
 
 Suites: `standard` (every scene in `survey` at both sizes, plus `hst`, `film` and
 `eye` on `sun`, `i60` and `antennae`: 38 runs), `full` (every combination: 80 runs)
-and `short` (two shortened runs, for the test suite).
+and `short` (three shortened runs on `i60`: survey and film at DPR 1, survey at native; for the test suite).
 
 ## Profiling gate
 
@@ -111,7 +119,7 @@ changing the meaning of a field does.
 | `aborted` | why the suite ended early without a cancel (no graphics device, too many reloads), else null |
 | `reloads` | page reloads taken to recover a device |
 | `deviceEvents[]` | `{t, at, run, kind, reason}`: `t` ms since the suite started (continues across reloads), `at` ISO time, `kind` one of `lost`, `recovered`, `unavailable`, `reload`, `resumed` |
-| `memoryBudget` | `{budgetBytes, source, mobile, jsHeapLimitBytes, baseBytes, perPixelBytes}`: the budget runs are checked against, how it was chosen, and the calibration (null until measured) |
+| `memoryBudget` | `{budgetBytes, source, mobile, jsHeapLimitBytes, frameGpuBudgetMs, baseBytes, perPixelBytes}`: the budgets runs are checked against, how they were chosen, and the calibration (null until measured) |
 | `build` | `{app, version, commit, dirty, mode, platform}` |
 | `device.adapter` | `{vendor, architecture, device, description, isFallbackAdapter}` as the adapter exposes them |
 | `device.adapterFeatures`, `deviceFeatures`, `limits`, `deviceLimits` | adapter features, the features the device was created with, adapter limits, the limits of the device the renderer created |

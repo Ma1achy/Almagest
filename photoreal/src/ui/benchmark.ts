@@ -23,7 +23,10 @@ declare global {
 // refuses a new adapter after a loss) reloads the page and resumes from the
 // next run, at most MAX_RELOADS times; after that the partial report is kept.
 const CHECKPOINT_KEY = 'rosse.benchmark.checkpoint';
-const MAX_RELOADS = 2;
+// The run that is drawing now. Found next on reload, it means the system ended the page during it.
+const STARTED_KEY = 'rosse.benchmark.started';
+// One per optics mode lost, plus a second chance for the survey gate runs.
+const MAX_RELOADS = 6;
 
 function saveCheckpoint(checkpoint: BenchCheckpoint) {
   const store = (c: BenchCheckpoint) => sessionStorage.setItem(CHECKPOINT_KEY, JSON.stringify(c));
@@ -45,7 +48,29 @@ function loadCheckpoint(): BenchCheckpoint | null {
 }
 
 function clearCheckpoint() {
-  try { sessionStorage.removeItem(CHECKPOINT_KEY); } catch { /* unavailable */ }
+  try {
+    sessionStorage.removeItem(CHECKPOINT_KEY);
+    sessionStorage.removeItem(STARTED_KEY);
+  } catch { /* unavailable */ }
+}
+
+/** Keep the screen on while the suite runs: a locked phone suspends the page. */
+async function holdScreen(): Promise<{release(): void}> {
+  const nav = navigator as Navigator & {wakeLock?: {request(type: 'screen'): Promise<{release(): Promise<void>}>}};
+  let lock: {release(): Promise<void>} | null = null;
+  let held = true;
+  const request = async () => {
+    try { lock = await nav.wakeLock?.request('screen') ?? null; } catch { lock = null; }
+  };
+  // The system drops the lock when the page is hidden; take it again on return.
+  const again = () => { if (held && !document.hidden) void request(); };
+  document.addEventListener('visibilitychange', again);
+  await request();
+  return {release() {
+    held = false;
+    document.removeEventListener('visibilitychange', again);
+    void lock?.release().catch(() => {});
+  }};
 }
 
 const minutes = (ms: number) => ms < 90000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`;
@@ -184,6 +209,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     state.running = true;
     label.textContent = resume ? 'Resuming after a reload…' : 'Starting…';
     if (!resume) clearCheckpoint();
+    const screen = await holdScreen();
     bar.value = 0;
     veil.hidden = false;
     try {
@@ -193,6 +219,9 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
         abortReason,
         recoveryWaitMs: Number(new URLSearchParams(location.search).get('benchRecoveryMs')) || undefined,
         onCheckpoint: c => { checkpoint = c; saveCheckpoint(c); },
+        onRunStart: id => {
+          try { sessionStorage.setItem(STARTED_KEY, JSON.stringify({createdAt: checkpoint?.createdAt ?? null, run: id})); } catch { /* not resumable */ }
+        },
         cancelled: () => cancelled,
         onProgress: p => {
           bar.value = p.fraction;
@@ -200,6 +229,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
         },
       });
     } finally {
+      screen.release();
       state.running = false;
       veil.hidden = true;
       setAllGuiVisible(!wasHidden);
@@ -235,6 +265,10 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
   const saved = loadCheckpoint();
   const flag = new URLSearchParams(location.search).get('benchmark');
   if (saved && SUITES.some(s => s.id === saved.suite)) {
+    try {
+      const started = JSON.parse(sessionStorage.getItem(STARTED_KEY) ?? 'null') as {createdAt: string | null; run: string} | null;
+      if (started && (started.createdAt === null || started.createdAt === saved.createdAt)) saved.inProgress = started.run;
+    } catch { /* no marker */ }
     const last = saved.deviceEvents.at(-1);
     if (last?.kind !== 'reload') {
       saved.reloads++;

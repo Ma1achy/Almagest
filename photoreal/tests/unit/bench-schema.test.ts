@@ -42,7 +42,8 @@ function fixture(options: FixtureOptions = {}) {
     device: () => structuredClone(device),
     build: () => ({app: 'rosse-photoreal', version: '0.1.0', commit: 'abc', dirty: false, mode: 'build', platform: 'web'}),
     view: () => ({width: 640, height: 400, dpr: 2}),
-    memoryBudget: () => ({budgetBytes: options.budgetBytes ?? null, source: 'test', mobile: options.mobile ?? false, jsHeapLimitBytes: null}),
+    memoryBudget: () => ({budgetBytes: options.budgetBytes ?? null, source: 'test', mobile: options.mobile ?? false, jsHeapLimitBytes: null,
+      frameGpuBudgetMs: options.mobile ? 1500 : null}),
   };
   const timings = () => {
     const data = new BigUint64Array(64);
@@ -119,18 +120,20 @@ describe('benchmark scenario set', () => {
     expect(CANVASES.map(c => c.id)).toEqual(['dpr1', 'native']);
   });
 
-  it('plans every suite with DPR 1 first, grouped by scene within each canvas', () => {
+  it('plans survey at DPR 1 first, then other optics, then the same at native size', () => {
+    const pass = (r: {canvas: {id: string}; optics: {id: string}}) => (r.canvas.id === 'native' ? 2 : 0) + (r.optics.id === 'survey' ? 0 : 1);
     for (const suite of SUITES) {
       const runs = planRuns(suite);
       expect(runs.length).toBeGreaterThan(0);
       expect(new Set(runs.map(r => r.id)).size).toBe(runs.length);
-      const canvases = runs.map(r => r.canvas.id);
-      expect(canvases.lastIndexOf('dpr1')).toBeLessThan(canvases.includes('native') ? canvases.indexOf('native') : Infinity);
-      for (const canvas of CANVASES) {
-        const order = runs.filter(r => r.canvas === canvas).map(r => r.scene.id).filter((id, i, a) => a[i - 1] !== id);
+      const passes = runs.map(pass);
+      expect(passes).toEqual([...passes].sort((a, b) => a - b));
+      for (const p of [0, 1, 2, 3]) {
+        const order = runs.filter(r => pass(r) === p).map(r => r.scene.id).filter((id, i, a) => a[i - 1] !== id);
         expect(new Set(order).size).toBe(order.length);
       }
     }
+    expect(planRuns(findSuite('standard')).slice(0, 10).map(r => r.id)).toEqual(SCENES.map(s => `${s.id}/survey/dpr1`));
     expect(planRuns(findSuite('full'))).toHaveLength(SCENES.length * OPTICS.length * CANVASES.length);
     expect(planRuns(findSuite('standard'))).toHaveLength(38);
     expect(() => findSuite('nope')).toThrow();
@@ -153,7 +156,7 @@ describe('benchmark report', () => {
     expect(report.schemaVersion).toBe(BENCH_SCHEMA_VERSION);
     expect(report.completed).toBe(true);
     expect(report.device.refreshHz).toBeCloseTo(60, 3);
-    expect(report.runs.map(r => r.status)).toEqual(['ok', 'ok']);
+    expect(report.runs.map(r => r.status)).toEqual(['ok', 'ok', 'ok']);
     const run = report.runs[0]!;
     expect(run.edits?.model.firstFrameMs).toBeGreaterThan(0);
     expect(run.load?.timedOut).toBe(false);
@@ -195,7 +198,7 @@ describe('benchmark report', () => {
   it('records skipped, failed and cancelled runs', async () => {
     const skipped = fixture({skip: 'i60'});
     const a = await runBenchmark(skipped.host, skipped.engine, {suite: findSuite('short')});
-    expect(a.runs.map(r => r.status)).toEqual(['skipped', 'skipped']);
+    expect(a.runs.map(r => r.status)).toEqual(['skipped', 'skipped', 'skipped']);
     expect(validateReport(a)).toEqual([]);
 
     const failing = fixture({failOn: 'i60'});
@@ -209,7 +212,7 @@ describe('benchmark report', () => {
     const c = await runBenchmark(cancel.host, cancel.engine, {suite: findSuite('short'), cancelled: () => ++calls > 60});
     expect(c.cancelled).toBe(true);
     expect(c.completed).toBe(false);
-    expect(c.runs).toHaveLength(2);
+    expect(c.runs).toHaveLength(3);
     expect(c.runs.at(-1)!.status).toBe('cancelled');
     expect(validateReport(c)).toEqual([]);
   });
@@ -330,6 +333,25 @@ describe('benchmark report', () => {
     expect(resumed.runs[2]!.limit?.kind).toBe('deviceLost');
     expect(resumed.deviceEvents.map(e => e.kind)).toEqual(['lost', 'unavailable', 'resumed']);
     expect(resumed.completed).toBe(true);
+  });
+
+  it('records a run the page was ended during and moves on', async () => {
+    const first = fixture();
+    const checkpoints: BenchCheckpoint[] = [];
+    await runBenchmark(first.host, first.engine, {suite: twoCanvas, onCheckpoint: c => checkpoints.push(c)});
+    // The page died while drawing the second run: its checkpoint says the first is done.
+    const saved = {...checkpoints[0]!, inProgress: 'i60/survey/dpr1', reloads: 1};
+    const again = fixture();
+    const report = await runBenchmark(again.host, again.engine, {suite: twoCanvas, resume: saved});
+    expect(validateReport(report)).toEqual([]);
+    expect(report.runs.map(r => [r.id, r.status])).toEqual([
+      ['sun/survey/dpr1', 'ok'], ['i60/survey/dpr1', 'failed'], ['sun/survey/native', 'skipped'], ['i60/survey/native', 'skipped'],
+    ]);
+    expect(report.runs[1]!.reason).toBe('device lost: the page was ended during this run');
+    // A survey loss at DPR 1 rules out survey on any larger canvas.
+    expect(report.runs[2]!.limit?.kind).toBe('deviceLost');
+    expect(report.deviceEvents.map(e => [e.kind, e.run])).toEqual([['resumed', null], ['lost', 'i60/survey/dpr1']]);
+    expect(report.summary.gate.scenes.i60!.status).toBe('failed');
   });
 
   it('skips a native run whose memory estimate exceeds the budget', async () => {

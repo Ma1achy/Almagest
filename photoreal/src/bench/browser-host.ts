@@ -19,20 +19,32 @@ function limits(source: GPUSupportedLimits | undefined): Record<string, number> 
 }
 
 export class BrowserHost implements BenchHost {
-  constructor(private readonly renderer: PhotometricGalaxyRenderer, private readonly backend: string) {}
+  // Display callbacks stop while the page is hidden, so latch any hiding between them.
+  private wasHidden = false;
+
+  constructor(private readonly renderer: PhotometricGalaxyRenderer, private readonly backend: string) {
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.wasHidden = true; });
+  }
 
   now() { return performance.now(); }
 
   nextFrame() { return new Promise<number>(resolve => requestAnimationFrame(resolve)); }
 
-  hidden() { return document.hidden; }
+  hidden() {
+    const hidden = this.wasHidden || document.hidden;
+    this.wasHidden = false;
+    return hidden;
+  }
 
   /**
    * A heuristic budget for tracked GPU bytes. Browsers do not expose GPU
    * memory: half of navigator.deviceMemory where available (Chromium caps
    * it at 8 GB), else 1.5 GB on phones and tablets (iOS ends a WebContent
    * process well below physical memory) and 4 GB on desktops.
-   * ?benchBudgetMB=<n> overrides it; 0 disables the check.
+   * ?benchBudgetMB=<n> overrides it; 0 disables the check. On phones and
+   * tablets a larger canvas is also skipped when its projected GPU time per
+   * frame exceeds 1.5 s (iOS may end long GPU work); ?benchMaxGpuMs=<n>
+   * overrides that, 0 disables it.
    */
   memoryBudget(): Omit<MemoryBudget, 'baseBytes' | 'perPixelBytes'> {
     const nav = navigator as Navigator & {deviceMemory?: number};
@@ -40,18 +52,24 @@ export class BrowserHost implements BenchHost {
       (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1);
     const heap = (performance as Performance & {memory?: {jsHeapSizeLimit?: number}}).memory?.jsHeapSizeLimit;
     const jsHeapLimitBytes = typeof heap === 'number' ? heap : null;
-    const override = new URLSearchParams(location.search).get('benchBudgetMB');
+    const params = new URLSearchParams(location.search);
+    const gpuOverride = params.get('benchMaxGpuMs');
+    const frameGpuBudgetMs = gpuOverride !== null && Number.isFinite(Number(gpuOverride))
+      ? Number(gpuOverride) > 0 ? Number(gpuOverride) : null
+      : mobile ? 1500 : null;
+    const common = {mobile, jsHeapLimitBytes, frameGpuBudgetMs};
+    const override = params.get('benchBudgetMB');
     const gb = 1 << 30;
     if (override !== null && Number.isFinite(Number(override))) {
       const mbs = Number(override);
-      return {budgetBytes: mbs > 0 ? mbs * (1 << 20) : null, source: 'benchBudgetMB URL parameter', mobile, jsHeapLimitBytes};
+      return {budgetBytes: mbs > 0 ? mbs * (1 << 20) : null, source: 'benchBudgetMB URL parameter', ...common};
     }
     if (typeof nav.deviceMemory === 'number' && nav.deviceMemory > 0) {
-      return {budgetBytes: nav.deviceMemory * gb / 2, source: `half of navigator.deviceMemory (${nav.deviceMemory} GB)`, mobile, jsHeapLimitBytes};
+      return {budgetBytes: nav.deviceMemory * gb / 2, source: `half of navigator.deviceMemory (${nav.deviceMemory} GB)`, ...common};
     }
     return mobile
-      ? {budgetBytes: 1.5 * gb, source: 'mobile default (no deviceMemory)', mobile, jsHeapLimitBytes}
-      : {budgetBytes: 4 * gb, source: 'desktop default (no deviceMemory)', mobile, jsHeapLimitBytes};
+      ? {budgetBytes: 1.5 * gb, source: 'mobile default (no deviceMemory)', ...common}
+      : {budgetBytes: 4 * gb, source: 'desktop default (no deviceMemory)', ...common};
   }
 
   view() {

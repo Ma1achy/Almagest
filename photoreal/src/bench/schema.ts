@@ -180,6 +180,8 @@ export interface MemoryBudget {
   mobile: boolean;
   /** performance.memory.jsHeapSizeLimit where exposed. */
   jsHeapLimitBytes: number | null;
+  /** Skip a larger canvas whose GPU time per frame, projected by area from DPR 1, exceeds this; null: no check. */
+  frameGpuBudgetMs: number | null;
   /** Live tracked bytes at the DPR 1 calibration size, and per extra canvas pixel. Null until measured. */
   baseBytes: number | null;
   perPixelBytes: number | null;
@@ -369,7 +371,7 @@ const report = shape({
   completed: bool, cancelled: bool, interrupted: bool, aborted: nullable(str), reloads: num,
   deviceEvents: list(shape({t: num, at: str, run: nullable(str),
     kind: oneOf('lost', 'recovered', 'unavailable', 'reload', 'resumed'), reason: nullable(str)})),
-  memoryBudget: shape({budgetBytes: nullable(num), source: str, mobile: bool, jsHeapLimitBytes: nullable(num),
+  memoryBudget: shape({budgetBytes: nullable(num), source: str, mobile: bool, jsHeapLimitBytes: nullable(num), frameGpuBudgetMs: nullable(num),
     baseBytes: nullable(num), perPixelBytes: nullable(num)}),
   build: shape({app: str, version: str, commit: nullable(str), dirty: nullable(bool), mode: str,
     platform: oneOf('web', 'native')}),

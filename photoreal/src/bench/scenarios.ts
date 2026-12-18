@@ -4,7 +4,7 @@
 // (tests/motion-paths.ts), so reports from different sets are never compared
 // as like for like. Plain data: a native build can read the same table.
 
-export const SCENARIO_SET_VERSION = '2026-12-18.1';
+export const SCENARIO_SET_VERSION = '2026-12-18.2';
 
 /** Poses per second of the scripted flights (tests/motion-paths.ts). */
 export const POSE_RATE_HZ = 60;
@@ -108,7 +108,7 @@ export const SUITES: readonly BenchSuite[] = [
   },
   {
     id: 'short', label: 'Short (test)',
-    blocks: [{scenes: ['i60'], optics: ['survey', 'film'], canvases: ['dpr1']}],
+    blocks: [{scenes: ['i60'], optics: ['survey', 'film'], canvases: ['dpr1']}, {scenes: ['i60'], optics: ['survey'], canvases: ['native']}],
     maxPoses: {flight: 30, hold: 20, reverse: 10},
     overhead: {scene: 'i60', canvas: 'dpr1', blockFrames: 20, blocks: 2},
     edits: true,
@@ -134,9 +134,11 @@ export function findSuite(id: string): BenchSuite {
 }
 
 /**
- * The suite's runs: all DPR 1 runs, then all native runs, each pass grouped
+ * The suite's runs in four passes: survey at DPR 1 (the gate), the other
+ * optics at DPR 1, then the same two at native size. Each pass is grouped
  * by scene in SCENES order so a scene loads once per pass. A device that
- * cannot hold a native canvas has already recorded its DPR 1 data.
+ * cannot take the heavier optics or the larger canvas has already recorded
+ * the gate.
  */
 export function planRuns(suite: BenchSuite): PlannedRun[] {
   const wanted = new Set<string>();
@@ -150,9 +152,9 @@ export function planRuns(suite: BenchSuite): PlannedRun[] {
     }
   }
   const runs: PlannedRun[] = [];
-  for (const canvas of CANVASES) for (const scene of SCENES) for (const optics of OPTICS) {
+  for (const canvas of CANVASES) for (const survey of [true, false]) for (const scene of SCENES) for (const optics of OPTICS) {
     const id = `${scene.id}/${optics.id}/${canvas.id}`;
-    if (wanted.has(id)) runs.push({id, scene, optics, canvas});
+    if ((optics.id === 'survey') === survey && wanted.has(id)) runs.push({id, scene, optics, canvas});
   }
   return runs;
 }
