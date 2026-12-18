@@ -1,9 +1,5 @@
 import { calibratedPupil } from './stpsf';
 import {
-  PSF_SPRITE_TILE_PX,
-  PSF_SPRITE_ATLAS_W,
-  PSF_SPRITE_ATLAS_H,
-  PSF_INNER_HALF_SPAN_PX,
   PSF_OUTER_HALF_SPAN_PX,
   AUTO_EXPOSURE_HIST_BINS,
   AUTO_EXPOSURE_MIN_LOG2,
@@ -13,17 +9,13 @@ import {
   EXPOSURE,
 } from './generated/config';
 export {
-  PSF_SPRITE_TILE_PX,
-  PSF_SPRITE_ATLAS_W,
-  PSF_SPRITE_ATLAS_H,
-  PSF_INNER_HALF_SPAN_PX,
   PSF_OUTER_HALF_SPAN_PX,
   AUTO_EXPOSURE_HIST_BINS,
   AUTO_EXPOSURE_MIN_LOG2,
   AUTO_EXPOSURE_MAX_LOG2,
   PHYSICAL_CAMERA_PRESETS,
 } from './generated/config';
-import { f32ToF16Bits, type DiffractionSpikeMode, type SurveyPresetId, type ViewSurveyModeId } from './types';
+import { type DiffractionSpikeMode, type SurveyPresetId, type ViewSurveyModeId } from './types';
 
 import type { PhysicalCameraPresetId } from './generated/config';
 export type { PhysicalCameraPresetId } from './generated/config';
@@ -836,8 +828,6 @@ export interface PsfBandSample {
   weight: number;
 }
 
-export type PsfChannelMix = [PsfBandSample[], PsfBandSample[], PsfBandSample[]];
-
 /** Inverse wavelength ratios and photon weights for both the FFT and its outer wings. */
 export function psfQuadrature(cam: PhysicalCameraConfig, bandCenterWavelengthUm: number,
   numSubLambdas: number, bandMix: readonly PsfBandSample[], photonQuantiles?: readonly number[]) {
@@ -928,188 +918,6 @@ export function computePolychromaticBandPsf(
     out[i] = out[i]! * invSum;
   }
   return out;
-}
-
-function samplePsfPixel(
-  psf: Float32Array,
-  n: number,
-  x: number,
-  y: number,
-  apertureOffset: number,
-): number {
-  // Product two-point Gauss–Legendre quadrature over a unit square pixel.
-  return 0.25 * (
-    sampleCenteredPsfBilinear(psf, n, x - apertureOffset, y - apertureOffset) +
-    sampleCenteredPsfBilinear(psf, n, x + apertureOffset, y - apertureOffset) +
-    sampleCenteredPsfBilinear(psf, n, x - apertureOffset, y + apertureOffset) +
-    sampleCenteredPsfBilinear(psf, n, x + apertureOffset, y + apertureOffset)
-  );
-}
-
-/** Detector-derived atlas scale for seeing-dominated optics. Other atlases use Airy sampling. */
-export function resolvePsfSpriteDetectorScaleArcsec(cam: PhysicalCameraConfig): number | undefined {
-  return cam.seeingFwhmArcsec > 0.05
-    ? Math.max(computeCameraPixelScaleArcsec(cam), cam.seeingFwhmArcsec * 0.36)
-    : undefined;
-}
-
-/**
- * Build the `512 x 256` `rgba16float` (IEEE-754 half-float Uint16Array) Dual-Scale Polychromatic
- * Fourier-Optics PSF Sprite Atlas uploaded to WebGPU (`t_psf_sprite`) whenever camera/band changes:
- *   - Left `256x256` (`[0..255, 0..255]`): Inner high-res Fourier PSF (`+-32` screen px, `0.25 px/texel`)
- *   - Right `256x256` (`[256..511, 0..255]`): Outer wide-field Fourier spikes + Racine/Sandin glare wing (`+-192` screen px, `1.50 px/texel`)
- * Both tiles store screen-pixel surface-brightness `I_psf(dx_px, dy_px)` normalized so a unit-luminosity
- * star (`lum = 1`) produces consistent peak & spike brightness across all presets and bands!
- */
-export function buildDualScaleFourierPsfSpriteRgba16(
-  cam: PhysicalCameraConfig,
-  bandWavelengthsUm: [number, number, number],
-  channelMix?: PsfChannelMix,
-): Uint16Array<ArrayBuffer> {
-  const n = PSF_SPRITE_TILE_PX; // 256
-  const nOuterFft = 1024; // 1024x1024 outer Fraunhofer FFT -> >5.5 samples across spider vanes & +-210 screen-px unclipped reach!
-  const c = n >> 1;
-  const refLamUm = Math.min(Math.max(bandWavelengthsUm[1] ?? 0.62, 0.14), 24.0);
-  const dBase = Math.max(PHYSICAL_CAMERA_PRESETS[cam.presetId]?.apertureDiameterM ?? cam.apertureDiameterM, 0.005);
-  const dEff = Math.max(cam.apertureDiameterM, 0.005);
-  // Screen-pixel plate scale anchored to critical space-telescope focal-plane sampling (~1.15 px Airy FWHM at D = dBase,
-  // ~1.65 px for mid-IR JWST MIRI 7.7-21 um diffraction!), so doubling `cam.apertureDiameterM` sharpens FWHM by 2x!
-  const airyBaseArcsec = (1.028 * ((refLamUm * 1e-6) / dBase) * 206264.806247);
-  const airySamplePx = refLamUm > 4.5 ? 1.65 : 1.15;
-  const screenPxArcsec = resolvePsfSpriteDetectorScaleArcsec(cam) ?? airyBaseArcsec / airySamplePx;
-
-  // Relative chromatic wavelengths normalized around mid-band so inter-band rainbow dispersion is preserved
-  const effLams: [number, number, number] = [
-    refLamUm * Math.min(Math.max(bandWavelengthsUm[0] / refLamUm, 0.56), 1.68),
-    refLamUm,
-    refLamUm * Math.min(Math.max(bandWavelengthsUm[2] / refLamUm, 0.56), 1.68),
-  ];
-
-  const innerStepArcsec = screenPxArcsec * ((2.0 * PSF_INNER_HALF_SPAN_PX) / n); // 0.25 screen px
-  const outerSpriteStepArcsec = screenPxArcsec * ((2.0 * PSF_OUTER_HALF_SPAN_PX) / n); // 1.50 screen px
-  const mixedWavelengths = channelMix?.flatMap((channel) => channel.map((band) => band.wavelengthUm)) ?? [];
-  const minEffLam = Math.max(Math.min(...effLams, ...mixedWavelengths) * 0.86, 0.10);
-  const maxSafeStepInner = (0.44 * ((minEffLam * 1e-6) / dEff) * 206264.806247);
-  const maxSafeStepOuter = (0.44 * ((minEffLam * 1e-6) / dEff) * 206264.806247);
-  const effInnerStep = Math.min(innerStepArcsec, maxSafeStepInner);
-  // Evaluated on 1024x1024 FFT so +-512 FFT bins covers +-512 * effOuterFftStep >= +-205 screen px (ZERO spike clipping!)
-  const effOuterFftStep = Math.min(outerSpriteStepArcsec * 0.42, maxSafeStepOuter);
-  const innerCoordScale = innerStepArcsec / Math.max(effInnerStep, 1e-7);
-  const outerCoordScale = outerSpriteStepArcsec / Math.max(effOuterFftStep, 1e-7);
-
-  // For ground surveys on the wide outer sprite, compute pure spider diffraction without double-blurring seeing wings
-  const outerCam: PhysicalCameraConfig =
-    cam.seeingFwhmArcsec > 0.05 ? { ...cam, seeingFwhmArcsec: 0.0 } : cam;
-
-  // Compute display optics before the one-pixel aperture integration below. The point raster
-  // supplies the centre of resolved stars, and instrument detector effects require calibration.
-  const innerBands = [
-    computePolychromaticBandPsf(cam, effLams[0], n, effInnerStep, 7, channelMix?.[0]),
-    computePolychromaticBandPsf(cam, effLams[1], n, effInnerStep, 7, channelMix?.[1]),
-    computePolychromaticBandPsf(cam, effLams[2], n, effInnerStep, 7, channelMix?.[2]),
-  ] as const;
-
-  const outerBands = [
-    computePolychromaticBandPsf(outerCam, effLams[0], nOuterFft, effOuterFftStep, 15, channelMix?.[0]),
-    computePolychromaticBandPsf(outerCam, effLams[1], nOuterFft, effOuterFftStep, 15, channelMix?.[1]),
-    computePolychromaticBandPsf(outerCam, effLams[2], nOuterFft, effOuterFftStep, 15, channelMix?.[2]),
-  ] as const;
-
-  // Exact Jacobian converting per-FFT-bin probability mass (`sum == 1.0`) to screen-pixel surface brightness (`px^-2`)
-  const innerFftBinPxArea = Math.pow(effInnerStep / Math.max(screenPxArcsec, 1e-7), 2.0);
-  const outerFftBinPxArea = Math.pow(effOuterFftStep / Math.max(screenPxArcsec, 1e-7), 2.0);
-  const apertureNode = 0.5 / Math.sqrt(3.0);
-  const innerApertureOffset = apertureNode * screenPxArcsec / effInnerStep;
-  const outerApertureOffset = apertureNode * screenPxArcsec / effOuterFftStep;
-
-  // Tight physical mirror-microroughness Racine/Sandin scattering wing (steep r^-4.9 falloff -> zero 144-px Petri-dish circle!)
-  const aureoleFrac = Math.min(Math.max(cam.aureoleEnergyFrac * 0.14, 0.0), 0.045);
-  const rCoreA = Math.max(cam.aureoleCorePx * 0.48, 1.4);
-  const gammaA = 2.45;
-  const maxRatio2 = (PSF_OUTER_HALF_SPAN_PX * PSF_OUTER_HALF_SPAN_PX) / (rCoreA * rCoreA);
-  const aureoleNorm =
-    ((gammaA - 1.0) / (Math.PI * rCoreA * rCoreA)) /
-    Math.max(1.0 - Math.pow(1.0 + maxRatio2, 1.0 - gammaA), 0.1);
-
-  // Store 64.0 * physical `I_psf(dx_px, dy_px)` (`px^-2`) so 1e-6 far-spike wings sit well above fp16 subnormals!
-  const sbScale = 64.0;
-  const rgba16 = new Uint16Array(new ArrayBuffer(PSF_SPRITE_ATLAS_W * PSF_SPRITE_ATLAS_H * 4 * 2));
-
-  for (let y = 0; y < n; y++) {
-    const dyTex = y - c + 0.5;
-    // 1. Left 256x256 tile: inner high-res +-32 screen px
-    const dyInPx = (dyTex / n) * (2.0 * PSF_INNER_HALF_SPAN_PX);
-    for (let x = 0; x < n; x++) {
-      const dxTex = x - c + 0.5;
-      const dxInPx = (dxTex / n) * (2.0 * PSF_INNER_HALF_SPAN_PX);
-      const rInPx = Math.hypot(dxInPx, dyInPx);
-      const aureoleIn =
-        aureoleFrac * aureoleNorm * Math.pow(1.0 + (rInPx * rInPx) / (rCoreA * rCoreA), -gammaA);
-
-      const gx = dxTex * innerCoordScale;
-      const gy = dyTex * innerCoordScale;
-      const rVal =
-        ((1.0 - aureoleFrac) * (samplePsfPixel(innerBands[0], n, gx, gy, innerApertureOffset) / innerFftBinPxArea) +
-          aureoleIn * 1.05) *
-        sbScale;
-      const gVal =
-        ((1.0 - aureoleFrac) * (samplePsfPixel(innerBands[1], n, gx, gy, innerApertureOffset) / innerFftBinPxArea) +
-          aureoleIn) *
-        sbScale;
-      const bVal =
-        ((1.0 - aureoleFrac) * (samplePsfPixel(innerBands[2], n, gx, gy, innerApertureOffset) / innerFftBinPxArea) +
-          aureoleIn * 0.96) *
-        sbScale;
-
-      const dstIn = (y * PSF_SPRITE_ATLAS_W + x) * 4;
-      rgba16[dstIn + 0] = f32ToF16Bits(Math.min(rVal, 65000.0));
-      rgba16[dstIn + 1] = f32ToF16Bits(Math.min(gVal, 65000.0));
-      rgba16[dstIn + 2] = f32ToF16Bits(Math.min(bVal, 65000.0));
-      rgba16[dstIn + 3] = f32ToF16Bits(Math.min(aureoleIn * sbScale, 65000.0));
-    }
-
-    // 2. Right 256x256 tile: outer wide-field +-192 screen px sampled from unclipped 1024x1024 Fraunhofer FFT!
-    const dyOutPx = (dyTex / n) * (2.0 * PSF_OUTER_HALF_SPAN_PX);
-    for (let x = 0; x < n; x++) {
-      const dxTex = x - c + 0.5;
-      const dxOutPx = (dxTex / n) * (2.0 * PSF_OUTER_HALF_SPAN_PX);
-      const rOutPx = Math.hypot(dxOutPx, dyOutPx);
-      const tEdge = Math.min(
-        Math.max((rOutPx - PSF_OUTER_HALF_SPAN_PX * 0.42) / (PSF_OUTER_HALF_SPAN_PX * 0.56), 0.0),
-        1.0,
-      );
-      const sEdge = tEdge * tEdge * (3.0 - 2.0 * tEdge);
-      const edgeTaper = (1.0 - sEdge) * (1.0 - sEdge);
-      const aureoleOut =
-        aureoleFrac *
-        aureoleNorm *
-        Math.pow(1.0 + (rOutPx * rOutPx) / (rCoreA * rCoreA), -gammaA) *
-        edgeTaper;
-
-      const gx = dxTex * outerCoordScale;
-      const gy = dyTex * outerCoordScale;
-      const rVal =
-        ((1.0 - aureoleFrac) * (samplePsfPixel(outerBands[0], nOuterFft, gx, gy, outerApertureOffset) / outerFftBinPxArea) * edgeTaper +
-          aureoleOut * 1.05) *
-        sbScale;
-      const gVal =
-        ((1.0 - aureoleFrac) * (samplePsfPixel(outerBands[1], nOuterFft, gx, gy, outerApertureOffset) / outerFftBinPxArea) * edgeTaper +
-          aureoleOut) *
-        sbScale;
-      const bVal =
-        ((1.0 - aureoleFrac) * (samplePsfPixel(outerBands[2], nOuterFft, gx, gy, outerApertureOffset) / outerFftBinPxArea) * edgeTaper +
-          aureoleOut * 0.96) *
-        sbScale;
-
-      const dstOut = (y * PSF_SPRITE_ATLAS_W + (n + x)) * 4;
-      rgba16[dstOut + 0] = f32ToF16Bits(Math.min(rVal, 65000.0));
-      rgba16[dstOut + 1] = f32ToF16Bits(Math.min(gVal, 65000.0));
-      rgba16[dstOut + 2] = f32ToF16Bits(Math.min(bVal, 65000.0));
-      rgba16[dstOut + 3] = f32ToF16Bits(Math.min(aureoleOut * sbScale, 65000.0));
-    }
-  }
-
-  return rgba16;
 }
 
 export interface DetectorRadiometryResult {

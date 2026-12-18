@@ -302,8 +302,6 @@ export interface ObsState {
   /** Luminosity distance D_L in Mpc (converts intrinsic L_r -> observed nMgy). */
   distanceMpc: number;
   redshiftZ: number;
-  /** Display-only viewport PSF smoothing sigma (px); ignored in canonical linear mode. */
-  displayPsfSigmaPx: number;
   exposureScale: number;
   enableDust: boolean;
   /** 0 = canonical linear fg splat output; 1 = HDR display tonemap; 2 = linear full-scene Mode A readback. */

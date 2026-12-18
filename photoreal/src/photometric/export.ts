@@ -35,7 +35,7 @@ const sceneFields = [
 
 const observationFields = [
   'surveyPreset', 'bandIds', 'bandWavelengthsUm', 'bandLabels', 'distanceMpc', 'redshiftZ',
-  'displayPsfSigmaPx', 'exposureScale', 'enableDust', 'presentMode', 'viewSurveyMode', 'telescopeOptics',
+  'exposureScale', 'enableDust', 'presentMode', 'viewSurveyMode', 'telescopeOptics',
   'provenanceFilter', 'dustStepsPerSlab', 'displayGainMult', 'halphaNarrowbandWeight', 'shaderDebugMode',
   'enableDeepField', 'deepFieldDensity', 'enableForegroundStars', 'spikeMode',
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',

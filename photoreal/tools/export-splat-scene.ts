@@ -89,7 +89,6 @@ function main(): void {
     bandLabels: bandIds,
     distanceMpc: 100.0,
     redshiftZ: 0.0,
-    displayPsfSigmaPx: 0.0,
     exposureScale: 1.0,
     enableDust: true,
     presentMode: 0,

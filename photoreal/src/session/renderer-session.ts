@@ -400,7 +400,6 @@ export class RendererSession {
       obs.bandIds = [...s.bandIds] as [string, string, string];
       obs.bandWavelengthsUm = [...s.wavelengthsUm] as [number, number, number];
       obs.bandLabels = [...s.bandLabels] as [string, string, string];
-      obs.displayPsfSigmaPx = s.displayPsfSigmaPx;
       obs.halphaNarrowbandWeight = s.halphaNarrowbandWeight ?? 0;
       obs.luptonQ = s.luptonQ ?? 6.2;
       // Switching survey automatically adopts that survey's exact physical camera, pupil diffraction spikes & detector defaults!

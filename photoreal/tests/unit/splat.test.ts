@@ -32,9 +32,6 @@ import {
   AUTO_EXPOSURE_HIST_BINS,
   AutoExposureController,
   PHYSICAL_CAMERA_PRESETS,
-  PSF_SPRITE_ATLAS_H,
-  PSF_SPRITE_ATLAS_W,
-  buildDualScaleFourierPsfSpriteRgba16,
   computeEffectiveCollectingAreaM2,
   computeMonochromaticFourierPsf,
   computeStarSaturationAndSpikeReach,
@@ -120,7 +117,6 @@ function makeTestObs(): ObsState {
     bandLabels: [...s.bandLabels] as [string, string, string],
     distanceMpc: 100,
     redshiftZ: 0.023,
-    displayPsfSigmaPx: s.displayPsfSigmaPx,
     exposureScale: 0.2,
     enableDust: true,
     presentMode: 1,
@@ -1084,28 +1080,7 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
     expect(behindThickDust.bleedColumnLengthPx).toBe(0.0);
   });
 
-  it('Test 4: synthesises finite 512x256 rgba16float Fourier PSF sprites & adapts auto-exposure smoothly without star-entry flicker', () => {
-    for (const presetId of ['hst_acs', 'jwst_nircam', 'roman_wfi', 'decals_decam'] as const) {
-      const sprite = buildDualScaleFourierPsfSpriteRgba16(
-        PHYSICAL_CAMERA_PRESETS[presetId],
-        [0.81, 0.55, 0.44],
-      );
-      expect(sprite.length).toBe(PSF_SPRITE_ATLAS_W * PSF_SPRITE_ATLAS_H * 4);
-      // Non-zero finite IEEE-754 half-floats (no NaN/Inf exponent 0x7c00)
-      let nonZero = 0;
-      let hasNanOrInf = false;
-      for (let i = 0; i < sprite.length; i++) {
-        const bits = sprite[i]!;
-        if ((bits & 0x7c00) === 0x7c00) {
-          hasNanOrInf = true;
-          break;
-        }
-        if ((bits & 0x7fff) !== 0) nonZero++;
-      }
-      expect(hasNanOrInf).toBe(false);
-      expect(nonZero).toBeGreaterThan(10000);
-    }
-
+  it('Test 4: adapts auto-exposure smoothly without star-entry flicker', () => {
     // Auto-exposure temporal settling & bright-star edge-entry flicker immunity
     const cfg = {
       ...makeDefaultAutoExposureConfig(),

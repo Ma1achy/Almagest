@@ -16,7 +16,6 @@ export function makeDefaultObs(): ObsState {
     bandLabels: [...s.bandLabels] as [string, string, string],
     distanceMpc: luminosityDistanceMpc(defaults.default_redshift_z),
     redshiftZ: defaults.default_redshift_z,
-    displayPsfSigmaPx: s.displayPsfSigmaPx,
     exposureScale: OBS.exposureScale,
     enableDust: OBS.enableDust,
     presentMode: OBS.presentMode,

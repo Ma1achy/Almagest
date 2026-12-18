@@ -227,7 +227,6 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
               bandLabels: arg.sc.obs.band_names,
               distanceMpc: arg.sc.obs.distance_mpc,
               redshiftZ: arg.sc.obs.redshift_z,
-              displayPsfSigmaPx: 0,
               exposureScale: arg.sc.obs.exposure_scale,
               enableDust: arg.sc.obs.enable_dust,
               presentMode: 0,

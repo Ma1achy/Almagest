@@ -3103,7 +3103,6 @@ export class RenderResources {
     const linearObs: ObsState = {
       ...fix.obs,
       presentMode: fix.rasterMode ? 2 : 0,
-      displayPsfSigmaPx: 0,
       enableDeepField: false,
       enableForegroundStars: false,
       cirrusStrength: 0,
@@ -3200,7 +3199,6 @@ export class RenderResources {
       ...obs,
       presentMode: 2,
       viewSurveyMode: stage === 'calibrated' ? obs.viewSurveyMode : 'mode_a',
-      displayPsfSigmaPx: 0.0,
       shaderDebugMode: 0,
       ...(stage === 'lineHaObserved' ? {
         bandIds: ['hst.acs.f658n', 'hst.acs.f658n', 'hst.acs.f658n'] as [string, string, string],
