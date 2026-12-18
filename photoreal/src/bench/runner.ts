@@ -247,6 +247,7 @@ export class BenchmarkRunner {
     const sequence = this.phases(path);
     const period = 1000 / POSE_RATE_HZ;
     let start = -1;
+    let end = 0;
     let last = -1;
     let prevRendered: number | null = null;
     let holdStart: number | null = null;
@@ -255,7 +256,10 @@ export class BenchmarkRunner {
       const now = await this.tick();
       if (start < 0) start = now;
       const index = Math.floor((now - start) / period + 1e-6);
-      if (index >= sequence.length) break;
+      if (index >= sequence.length) {
+        end = now - start;
+        break;
+      }
       const step = sequence[index]!;
       if (index > last + 1) {
         for (let k = last + 1; k < index; k++) skipped[sequence[k]!.phase] = (skipped[sequence[k]!.phase] ?? 0) + 1;
@@ -288,7 +292,9 @@ export class BenchmarkRunner {
     await this.drain();
     for (const phase of ['flight', 'hold', 'reverse'] as const) {
       const phaseRows = rows.filter(r => r.phase === phase);
-      if (phaseRows.length) record.phases[phase] = this.summarise(phaseRows, skipped[phase] ?? 0);
+      // A phase lasts until the next phase's first callback, or the end of the flight.
+      const next = rows.find(r => r.t > phaseRows.at(-1)!.t && r.phase !== phase);
+      if (phaseRows.length) record.phases[phase] = this.summarise(phaseRows, skipped[phase] ?? 0, (next?.t ?? end) - phaseRows[0]!.t);
     }
   }
 
@@ -298,10 +304,9 @@ export class BenchmarkRunner {
     return (['flight', 'hold', 'reverse'] as const).flatMap(phase => path.filter(p => p.phase === phase).slice(0, max[phase]));
   }
 
-  private summarise(rows: Row[], posesSkipped: number): PhaseSummary {
+  private summarise(rows: Row[], posesSkipped: number, wallMs: number): PhaseSummary {
     const rendered = rows.filter(r => r.kind === 'full' || r.kind === 'detector');
     const intervals = rendered.map(r => r.intervalMs).filter((x): x is number => x !== null);
-    const wallMs = rows.length > 1 ? rows.at(-1)!.t - rows[0]!.t + (intervals.length ? intervals.at(-1)! : 0) : 0;
     const timed = rendered.filter(r => r.gpu);
     const passes = timed.length ? Object.fromEntries(PASS_BUCKETS.map(b =>
       [b, distribution(timed.map(r => passBuckets(r.gpu!)[b]))])) as Record<PassBucket, Dist> : null;
