@@ -2,7 +2,7 @@
 // cancel at any time, then read a short summary and download the JSON
 // report. Everything stays on this device: the report is a local download.
 
-import { runBenchmark, estimateDurationMs } from '../bench/runner';
+import { estimateDurationMs, resumeFrom, runBenchmark, type BenchCheckpoint } from '../bench/runner';
 import { BrowserHost } from '../bench/browser-host';
 import { SessionEngine } from '../bench/session-engine';
 import { SUITES, findSuite, planRuns } from '../bench/scenarios';
@@ -16,6 +16,36 @@ declare global {
     /** The last finished report, for tools that drive the page. */
     __galaxyBenchmark?: {report: BenchmarkReport | null; running: boolean};
   }
+}
+
+// A suite survives a page reload: after every run the state needed to
+// continue is kept for this tab. A device the page cannot get back (Safari
+// refuses a new adapter after a loss) reloads the page and resumes from the
+// next run, at most MAX_RELOADS times; after that the partial report is kept.
+const CHECKPOINT_KEY = 'rosse.benchmark.checkpoint';
+const MAX_RELOADS = 2;
+
+function saveCheckpoint(checkpoint: BenchCheckpoint) {
+  const store = (c: BenchCheckpoint) => sessionStorage.setItem(CHECKPOINT_KEY, JSON.stringify(c));
+  try {
+    store(checkpoint);
+  } catch {
+    // Over quota: keep the summaries and drop the per-frame tables.
+    try { store({...checkpoint, runs: checkpoint.runs.map(r => ({...r, frames: null}))}); } catch { /* not resumable */ }
+  }
+}
+
+function loadCheckpoint(): BenchCheckpoint | null {
+  try {
+    const text = sessionStorage.getItem(CHECKPOINT_KEY);
+    return text ? JSON.parse(text) as BenchCheckpoint : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearCheckpoint() {
+  try { sessionStorage.removeItem(CHECKPOINT_KEY); } catch { /* unavailable */ }
 }
 
 const minutes = (ms: number) => ms < 90000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`;
@@ -114,11 +144,16 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     body.replaceChildren();
     const d = report.device;
     const adapter = d.adapter ? [d.adapter.vendor, d.adapter.architecture, d.adapter.description].filter(Boolean).join(' · ') : d.backend;
-    const status = report.cancelled ? 'Cancelled' : report.completed ? 'Complete' : 'Incomplete';
+    const status = report.cancelled ? 'Cancelled' : report.completed ? 'Complete' : report.aborted ? 'Stopped early' : 'Incomplete';
     const dl = element('dl', 'kv-grid');
     const add = (k: string, v: string) => dl.append(element('dt', '', k), element('dd', '', v));
     add('Status', `${status} · ${report.summary.ok} of ${report.summary.runs} runs in ${minutes(report.durationMs)}`);
     add('Device', adapter || 'Unknown');
+    if (report.aborted) add('Stopped', report.aborted);
+    const lost = report.deviceEvents.filter(e => e.kind === 'lost').length;
+    if (lost || report.reloads) add('Graphics device', `lost ${lost}× · page reloaded ${report.reloads}×`);
+    const limited = report.runs.filter(r => r.limit && r.status === 'skipped').length;
+    if (limited) add('Skipped for this device', `${limited} runs (memory, GPU time or an earlier loss)`);
     add('Display', `${fixed(d.refreshHz, 0)} Hz · ${d.cssWidth}×${d.cssHeight} at ${d.devicePixelRatio}×`);
     for (const [group, fps] of Object.entries(report.summary.flightFpsByGroup)) add(`Flight fps, ${group}`, fixed(fps));
     const gate = report.summary.gate;
@@ -138,20 +173,26 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     body.append(dl, download, button('Run again', () => setup(report.suite)));
   }
 
-  async function begin(suiteId: string) {
+  async function begin(suiteId: string, resume?: BenchCheckpoint, abortReason?: string) {
     if (state.running) return;
     const suite = findSuite(suiteId);
+    let checkpoint = resume;
     dialog.close();
     const wasHidden = viewportRoot.classList.contains('ui-cinema-hidden');
     setAllGuiVisible(false);
     cancelled = false;
     state.running = true;
-    label.textContent = 'Starting…';
+    label.textContent = resume ? 'Resuming after a reload…' : 'Starting…';
+    if (!resume) clearCheckpoint();
     bar.value = 0;
     veil.hidden = false;
     try {
       state.report = await runBenchmark(new BrowserHost(session.renderer, session.backend), engine, {
         suite,
+        resume,
+        abortReason,
+        recoveryWaitMs: Number(new URLSearchParams(location.search).get('benchRecoveryMs')) || undefined,
+        onCheckpoint: c => { checkpoint = c; saveCheckpoint(c); },
         cancelled: () => cancelled,
         onProgress: p => {
           bar.value = p.fraction;
@@ -163,6 +204,18 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
       veil.hidden = true;
       setAllGuiVisible(!wasHidden);
     }
+    const next = resumeFrom(state.report, checkpoint);
+    if (next && next.reloads <= MAX_RELOADS && !abortReason) {
+      // This page cannot get a graphics device back; a fresh page usually can.
+      next.deviceEvents.push({t: state.report.durationMs, at: new Date().toISOString(), run: null, kind: 'reload',
+        reason: state.report.aborted});
+      saveCheckpoint(next);
+      label.textContent = 'Reloading to recover the graphics device…';
+      veil.hidden = false;
+      location.reload();
+      return;
+    }
+    clearCheckpoint();
     summary(state.report);
     dialog.showModal();
   }
@@ -177,7 +230,25 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
   const launcher = button('Run benchmark…', () => open(), 'btn-benchmark');
   document.querySelector('#performance-panel')?.append(launcher);
 
+  // A checkpoint means this tab reloaded mid-suite, on purpose or because the
+  // page was ended. Continue it rather than opening the dialog.
+  const saved = loadCheckpoint();
   const flag = new URLSearchParams(location.search).get('benchmark');
-  if (flag) open(flag === '1' ? undefined : flag);
+  if (saved && SUITES.some(s => s.id === saved.suite)) {
+    const last = saved.deviceEvents.at(-1);
+    if (last?.kind !== 'reload') {
+      saved.reloads++;
+      saved.deviceEvents.push({t: saved.elapsedMs, at: new Date().toISOString(), run: null, kind: 'reload',
+        reason: 'the page reloaded during the run'});
+    }
+    const reason = saved.reloads > MAX_RELOADS ? `stopped after ${saved.reloads} page reloads` : undefined;
+    // Let the fresh page connect its device first, so startup is not logged as a loss.
+    const start = performance.now();
+    const ready = () => {
+      if (session.renderer.ready || performance.now() - start > 20000) void begin(saved.suite, saved, reason);
+      else requestAnimationFrame(ready);
+    };
+    requestAnimationFrame(ready);
+  } else if (flag) open(flag === '1' ? undefined : flag);
   return {open};
 }

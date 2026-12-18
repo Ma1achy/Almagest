@@ -53,6 +53,33 @@ test('benchmark short suite downloads a valid report',async({page})=>{
     timestampQuery:report.device.timestampQuery,summary:report.summary,overhead:report.profilingOverhead?.delta}));
 });
 
+test('benchmark short suite survives a device the page cannot get back',async({page})=>{
+  test.setTimeout(420000);
+  // Lose the device mid-flight and refuse every new adapter, as Safari on iOS
+  // does after a loss. The page reloads and resumes from the next run.
+  await page.goto('./?benchmark=short&gpuDebug&benchRecoveryMs=3000');
+  await page.waitForFunction(ready,null,{timeout:90000});
+  await page.locator('#benchmark-start').click();
+  await page.waitForFunction(()=>document.querySelector('.benchmark-progress span')?.textContent?.includes('dpr1 · flight'),
+    null,{timeout:120000});
+  await page.evaluate(()=>window.__gpuFault!('adapter'));
+  const finish=page.locator('#benchmark-download');
+  await finish.waitFor({timeout:360000});
+  const [download]=await Promise.all([page.waitForEvent('download'),finish.click()]);
+  const report=JSON.parse(readFileSync(await download.path(),'utf8')) as BenchmarkReport;
+  expect(validateReport(report)).toEqual([]);
+  expect(report.reloads).toBe(1);
+  expect(report.runs.map(r=>r.status)).toEqual(['failed','ok']);
+  expect(report.runs[0]!.reason).toMatch(/^device lost/);
+  const kinds=report.deviceEvents.map(e=>e.kind);
+  expect(kinds).toEqual(expect.arrayContaining(['lost','unavailable','reload','resumed']));
+  expect(kinds.indexOf('lost')).toBeLessThan(kinds.indexOf('reload'));
+  expect(report.completed).toBe(true);
+  expect(report.aborted).toBeNull();
+  expect(await page.evaluate(()=>sessionStorage.getItem('rosse.benchmark.checkpoint'))).toBeNull();
+  console.log(JSON.stringify({events:report.deviceEvents,runs:report.runs.map(r=>[r.id,r.status,r.reason])}));
+});
+
 test('timestamps run only while the Performance panel is visible',async({page})=>{
   test.setTimeout(120000);
   await page.goto('./');

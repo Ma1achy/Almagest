@@ -58,9 +58,10 @@ export interface BenchCanvas {
   scale: 'native' | 1;
 }
 
+/** In run order: every DPR 1 run lands before the larger, riskier native canvas. */
 export const CANVASES: readonly BenchCanvas[] = [
-  {id: 'native', scale: 'native'},
   {id: 'dpr1', scale: 1},
+  {id: 'native', scale: 'native'},
 ];
 
 /**
@@ -75,7 +76,7 @@ export const FIXED_OBS: Record<string, unknown> = {freezeDetectorNoise: true};
 export interface BenchSuite {
   id: string;
   label: string;
-  /** Scene x optics x canvas blocks; the union runs, grouped by scene. */
+  /** Scene x optics x canvas blocks; the union runs in planRuns order. */
   blocks: {scenes: string[] | '*'; optics: string[]; canvases: string[]}[];
   /** Truncate each phase to this many poses (short spec suite). */
   maxPoses?: {flight: number; hold: number; reverse: number};
@@ -132,7 +133,11 @@ export function findSuite(id: string): BenchSuite {
   return byId(SUITES, id, 'suite');
 }
 
-/** The suite's runs, grouped by scene in SCENES order so each scene loads once. */
+/**
+ * The suite's runs: all DPR 1 runs, then all native runs, each pass grouped
+ * by scene in SCENES order so a scene loads once per pass. A device that
+ * cannot hold a native canvas has already recorded its DPR 1 data.
+ */
 export function planRuns(suite: BenchSuite): PlannedRun[] {
   const wanted = new Set<string>();
   for (const block of suite.blocks) {
@@ -145,7 +150,7 @@ export function planRuns(suite: BenchSuite): PlannedRun[] {
     }
   }
   const runs: PlannedRun[] = [];
-  for (const scene of SCENES) for (const optics of OPTICS) for (const canvas of CANVASES) {
+  for (const canvas of CANVASES) for (const scene of SCENES) for (const optics of OPTICS) {
     const id = `${scene.id}/${optics.id}/${canvas.id}`;
     if (wanted.has(id)) runs.push({id, scene, optics, canvas});
   }

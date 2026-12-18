@@ -3,7 +3,7 @@
 
 import type { PhotometricGalaxyRenderer } from '../photometric/renderer';
 import type { BenchHost } from './runner';
-import type { BuildRecord, DeviceRecord } from './schema';
+import type { BuildRecord, DeviceRecord, MemoryBudget } from './schema';
 
 const text = (value: unknown) => typeof value === 'string' && value ? value : null;
 
@@ -26,6 +26,33 @@ export class BrowserHost implements BenchHost {
   nextFrame() { return new Promise<number>(resolve => requestAnimationFrame(resolve)); }
 
   hidden() { return document.hidden; }
+
+  /**
+   * A heuristic budget for tracked GPU bytes. Browsers do not expose GPU
+   * memory: half of navigator.deviceMemory where available (Chromium caps
+   * it at 8 GB), else 1.5 GB on phones and tablets (iOS ends a WebContent
+   * process well below physical memory) and 4 GB on desktops.
+   * ?benchBudgetMB=<n> overrides it; 0 disables the check.
+   */
+  memoryBudget(): Omit<MemoryBudget, 'baseBytes' | 'perPixelBytes'> {
+    const nav = navigator as Navigator & {deviceMemory?: number};
+    const mobile = /iPhone|iPad|iPod|Android|Mobile/i.test(nav.userAgent) ||
+      (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1);
+    const heap = (performance as Performance & {memory?: {jsHeapSizeLimit?: number}}).memory?.jsHeapSizeLimit;
+    const jsHeapLimitBytes = typeof heap === 'number' ? heap : null;
+    const override = new URLSearchParams(location.search).get('benchBudgetMB');
+    const gb = 1 << 30;
+    if (override !== null && Number.isFinite(Number(override))) {
+      const mbs = Number(override);
+      return {budgetBytes: mbs > 0 ? mbs * (1 << 20) : null, source: 'benchBudgetMB URL parameter', mobile, jsHeapLimitBytes};
+    }
+    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory > 0) {
+      return {budgetBytes: nav.deviceMemory * gb / 2, source: `half of navigator.deviceMemory (${nav.deviceMemory} GB)`, mobile, jsHeapLimitBytes};
+    }
+    return mobile
+      ? {budgetBytes: 1.5 * gb, source: 'mobile default (no deviceMemory)', mobile, jsHeapLimitBytes}
+      : {budgetBytes: 4 * gb, source: 'desktop default (no deviceMemory)', mobile, jsHeapLimitBytes};
+  }
 
   view() {
     return {width: Math.max(256, window.innerWidth), height: Math.max(256, window.innerHeight), dpr: devicePixelRatio};
@@ -60,6 +87,7 @@ export class BrowserHost implements BenchHost {
       adapterFeatures,
       deviceFeatures: device ? [...device.features].sort() : [],
       limits: limits(adapter?.limits),
+      deviceLimits: limits(device?.limits),
       shaderF16: adapter ? adapter.features.has('shader-f16') : null,
       subgroups: adapter ? adapter.features.has('subgroups') : null,
       timestampQuery: device ? device.features.has('timestamp-query') : null,

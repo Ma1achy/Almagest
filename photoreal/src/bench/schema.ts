@@ -10,7 +10,7 @@ import type { Dist, PassBucket } from './stats';
 import { PASS_BUCKETS } from './stats';
 
 export const BENCH_SCHEMA = 'rosse.benchmark';
-export const BENCH_SCHEMA_VERSION = 2;
+export const BENCH_SCHEMA_VERSION = 3;
 
 export interface BuildRecord {
   app: string;
@@ -35,7 +35,10 @@ export interface DeviceRecord {
   adapter: AdapterRecord | null;
   adapterFeatures: string[];
   deviceFeatures: string[];
+  /** Adapter limits (what the hardware offers). */
   limits: Record<string, number>;
+  /** Limits of the device the renderer created (what it asked for); empty without a device. */
+  deviceLimits: Record<string, number>;
   shaderF16: boolean | null;
   subgroups: boolean | null;
   timestampQuery: boolean | null;
@@ -140,7 +143,46 @@ export interface RunRecord {
   edits: {model: EditTiming; detector: EditTiming} | null;
   phases: Record<string, PhaseSummary>;
   peakTrackedBytes: number | null;
+  /** Why a run was skipped or failed for lack of device resources; null otherwise. */
+  limit: RunLimit | null;
   frames: FrameTable | null;
+}
+
+export interface RunLimit {
+  /**
+   * memory: the estimate exceeds the budget; texture: the canvas exceeds a
+   * device limit; gpuTime: on a mobile device, the projected GPU time per
+   * frame risks the OS ending the work; deviceLost: the device was lost
+   * during this run, or during an earlier run on a larger-than-DPR-1 canvas
+   * no bigger than this one.
+   */
+  kind: 'memory' | 'texture' | 'gpuTime' | 'deviceLost';
+  estimateBytes: number | null;
+  budgetBytes: number | null;
+  detail: string;
+}
+
+export interface DeviceEvent {
+  /** ms since the benchmark started (continues across a reload). */
+  t: number;
+  at: string;
+  run: string | null;
+  /** lost: the device stopped working; recovered: the app reconnected; unavailable: no device within the wait; reload: the page reloads to get a new adapter; resumed: the suite continues after a reload. */
+  kind: 'lost' | 'recovered' | 'unavailable' | 'reload' | 'resumed';
+  reason: string | null;
+}
+
+export interface MemoryBudget {
+  /** Tracked GPU bytes a run may need before it is skipped; null when no budget applies. */
+  budgetBytes: number | null;
+  /** How the budget was chosen (deviceMemory, mobile default, desktop default, URL override). */
+  source: string;
+  mobile: boolean;
+  /** performance.memory.jsHeapSizeLimit where exposed. */
+  jsHeapLimitBytes: number | null;
+  /** Live tracked bytes at the DPR 1 calibration size, and per extra canvas pixel. Null until measured. */
+  baseBytes: number | null;
+  perPixelBytes: number | null;
 }
 
 export interface GateVerdict {
@@ -193,6 +235,12 @@ export interface BenchmarkReport {
   durationMs: number;
   completed: boolean;
   cancelled: boolean;
+  /** Why the suite ended early without a cancel (no graphics device), else null. */
+  aborted: string | null;
+  /** Page reloads taken to get a new graphics adapter. */
+  reloads: number;
+  deviceEvents: DeviceEvent[];
+  memoryBudget: MemoryBudget;
   /** The page was hidden at some point, so its timings are not representative. */
   interrupted: boolean;
   build: BuildRecord;
@@ -301,6 +349,8 @@ const run = shape({
   requested: size, actual: nullable(size),
   load: nullable(timing), edits: nullable(shape({model: timing, detector: timing})),
   phases: record(phase), peakTrackedBytes: nullable(num),
+  limit: nullable(shape({kind: oneOf('memory', 'texture', 'gpuTime', 'deviceLost'), estimateBytes: nullable(num),
+    budgetBytes: nullable(num), detail: str})),
   frames: nullable(frames),
 });
 const verdict = {frames: num, intervalP50Ms: nullable(num), intervalP95Ms: nullable(num), pass: nullable(bool)};
@@ -316,14 +366,18 @@ const report = shape({
   schema: oneOf(BENCH_SCHEMA),
   schemaVersion: (v, p, e) => { if (v !== BENCH_SCHEMA_VERSION) e.push(`${p}: expected ${BENCH_SCHEMA_VERSION}`); },
   scenarioSetVersion: str, suite: str, createdAt: str, durationMs: num,
-  completed: bool, cancelled: bool, interrupted: bool,
+  completed: bool, cancelled: bool, interrupted: bool, aborted: nullable(str), reloads: num,
+  deviceEvents: list(shape({t: num, at: str, run: nullable(str),
+    kind: oneOf('lost', 'recovered', 'unavailable', 'reload', 'resumed'), reason: nullable(str)})),
+  memoryBudget: shape({budgetBytes: nullable(num), source: str, mobile: bool, jsHeapLimitBytes: nullable(num),
+    baseBytes: nullable(num), perPixelBytes: nullable(num)}),
   build: shape({app: str, version: str, commit: nullable(str), dirty: nullable(bool), mode: str,
     platform: oneOf('web', 'native')}),
   device: shape({
     backend: str,
     adapter: nullable(shape({vendor: nullable(str), architecture: nullable(str), device: nullable(str),
       description: nullable(str), isFallbackAdapter: nullable(bool)})),
-    adapterFeatures: strings, deviceFeatures: strings, limits: record(num),
+    adapterFeatures: strings, deviceFeatures: strings, limits: record(num), deviceLimits: record(num),
     shaderF16: nullable(bool), subgroups: nullable(bool), timestampQuery: nullable(bool),
     gpuTier: nullable(num), reducedFeatures: nullable(bool),
     devicePixelRatio: num, cssWidth: num, cssHeight: num, refreshHz: nullable(num),
@@ -341,7 +395,7 @@ const report = shape({
   errors: strings,
 });
 
-/** Structural check of a report against schema version 1. Returns the problems found; empty means valid. */
+/** Structural check of a report against BENCH_SCHEMA_VERSION. Returns the problems found; empty means valid. */
 export function validateReport(value: unknown): string[] {
   const errors: string[] = [];
   report(value, '$', errors);

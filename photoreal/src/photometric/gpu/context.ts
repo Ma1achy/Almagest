@@ -148,6 +148,8 @@ export class GpuContext {
   memory?: GpuMemoryTracker;
   /** The adapter of the current device, for device records. */
   adapter?: GPUAdapter;
+  /** The message of the last failure, for loss reports. */
+  lastError = '';
 
   sanitise(values: Float32Array) {
     return sanitise(values, this.notice, this);
@@ -275,6 +277,7 @@ export class GpuContext {
   fail(error: unknown) {
     if (this.phase === 'closed' || this.phase === 'failed' || this.phase === 'reconnecting') return;
     const message = error instanceof Error ? error.message : String(error);
+    this.lastError = message;
     if (/Pipeline (sortTilesPipe|spillPipe)/.test(message)) {
       this.compactSort = true;
       this.notice('Using smaller tile sorting groups for this device.');

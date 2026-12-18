@@ -8,7 +8,7 @@ import type { GpuPassTimingsMs } from '../photometric/renderer';
 import {
   BENCH_SCHEMA, BENCH_SCHEMA_VERSION,
   type BenchmarkReport, type BuildRecord, type DeviceRecord, type EditTiming, type FrameTable, type GateRecord,
-  type KindSummary, type OverheadRecord, type OverheadSide, type PhaseSummary, type QualityRecord, type RunRecord,
+  type DeviceEvent, type KindSummary, type MemoryBudget, type OverheadRecord, type OverheadSide, type PhaseSummary, type QualityRecord, type RunLimit, type RunRecord,
 } from './schema';
 import {
   GATE, POSE_RATE_HZ, SCENARIO_SET_VERSION, SCENES, planRuns,
@@ -31,6 +31,17 @@ export interface BenchHost {
   build(): BuildRecord;
   /** Logical (CSS) size of the view and its device pixel ratio. */
   view(): {width: number; height: number; dpr: number};
+  /** The tracked-GPU-memory budget for runs on this device; calibration fields are filled by the runner. */
+  memoryBudget(): Omit<MemoryBudget, 'baseBytes' | 'perPixelBytes'>;
+}
+
+export interface GpuStatus {
+  /** A device is ready for frames. */
+  ok: boolean;
+  /** Device rebuilds so far (each loss or failure counts once). */
+  recoveries: number;
+  /** The last loss or failure message. */
+  reason: string | null;
 }
 
 export type FrameKind = 'full' | 'detector' | 'coalesced' | 'idle';
@@ -63,6 +74,7 @@ export interface PathFrame<Pose = unknown> {
 export interface BenchEngine<Pose = unknown> {
   readonly backend: string;
   ok(): boolean;
+  gpuStatus(): GpuStatus;
   /** Take over the frame loop and snapshot the user's scene, camera, instrument and size. */
   begin(): unknown;
   /** Restore that snapshot and hand the frame loop back. */
@@ -104,7 +116,43 @@ export interface RunnerOptions {
   /** Keep per-frame rows in the report (default true). */
   frames?: boolean;
   createdAt?: string;
+  /** Continue a suite from a checkpoint taken before a page reload. */
+  resume?: BenchCheckpoint;
+  /** Called after every finished run with the state needed to resume after a reload. */
+  onCheckpoint?: (checkpoint: BenchCheckpoint) => void;
+  /** How long to wait for the app to reconnect a lost device before giving up (default 20 s). */
+  recoveryWaitMs?: number;
+  /** End at once with this reason: the remaining runs are recorded as not reached. */
+  abortReason?: string;
 }
+
+/** Everything a reloaded page needs to continue a suite. Plain JSON. */
+export interface BenchCheckpoint {
+  schemaVersion: number;
+  suite: string;
+  createdAt: string;
+  elapsedMs: number;
+  /** Index into planRuns(suite) of the first run not yet recorded. */
+  nextRun: number;
+  runs: RunRecord[];
+  errors: string[];
+  deviceEvents: DeviceEvent[];
+  flightIntervals: [string, number[]][];
+  refreshMs: number | null;
+  interrupted: boolean;
+  lostArea: number | null;
+  editedScenes: string[];
+  baseBytes: number | null;
+  perPixelBytes: number | null;
+  reloads: number;
+}
+
+/** Below this per extra pixel the calibration is not trusted (two rgba32f per-pixel buffers). */
+const MIN_PER_PIXEL_BYTES = 32;
+/** Margin on the memory estimate. */
+const MEMORY_SAFETY = 1.5;
+/** On mobile, skip a run whose projected GPU time per frame exceeds this (iOS ends long GPU work). */
+const MOBILE_FRAME_GPU_MS = 1500;
 
 // Allowances for the estimate, before measurements refine it.
 const SCENE_LOAD_MS = 4000;
@@ -153,9 +201,24 @@ const FRAME_COLUMNS = ['t', 'phase', 'pose', 'kind', 'intervalMs', 'cpuMs', 'ren
   'gpuSpanMs', ...PASS_BUCKETS.map(b => b + 'Ms'), 'activeSplats', 'refining'];
 
 class Cancelled extends Error {}
+class DeviceLost extends Error {}
+class DeviceUnavailable extends Error {}
 
 export class BenchmarkRunner {
-  private readonly errors: string[] = [];
+  private errors: string[] = [];
+  private events: DeviceEvent[] = [];
+  private gpuOk = true;
+  private recoveries = 0;
+  /** Set when the device was lost or rebuilt since the current run began. */
+  private lostReason: string | null = null;
+  private inRun = false;
+  private runId: string | null = null;
+  private lostArea: number | null = null;
+  private baseBytes: number | null = null;
+  private perPixelBytes: number | null = null;
+  private calibrationArea = 0;
+  private smallestArea = 0;
+  private reloads = 0;
   private refreshMs: number | null = null;
   private interrupted = false;
   private started = 0;
@@ -176,7 +239,46 @@ export class BenchmarkRunner {
     const now = await this.host.nextFrame();
     if (this.host.hidden()) this.interrupted = true;
     this.check();
+    this.watchGpu();
+    if (this.inRun && this.lostReason) throw new DeviceLost(this.lostReason);
     return now;
+  }
+
+  private event(kind: DeviceEvent['kind'], reason: string | null) {
+    this.events.push({t: round3(this.host.now() - this.started), at: new Date().toISOString(), run: this.runId, kind, reason});
+  }
+
+  /** Log device losses and recoveries; a rebuild during a run invalidates it. */
+  private watchGpu() {
+    if (this.engine.backend !== 'webgpu') return;
+    const status = this.engine.gpuStatus();
+    const rebuilt = status.recoveries !== this.recoveries;
+    this.recoveries = status.recoveries;
+    if (rebuilt || !status.ok) {
+      const reason = status.reason ?? 'Graphics device lost';
+      // One loss is one event, however many callbacks it spans.
+      if (this.gpuOk) this.event('lost', reason);
+      this.lostReason ??= reason;
+    }
+    if (status.ok && (!this.gpuOk || rebuilt)) this.event('recovered', null);
+    this.gpuOk = status.ok;
+  }
+
+  /** Wait for the app to reconnect a lost device; give up after recoveryWaitMs. */
+  private async awaitDevice() {
+    if (this.engine.backend !== 'webgpu') return;
+    this.watchGpu();
+    const wait = this.options.recoveryWaitMs ?? 20000;
+    const start = this.host.now();
+    while (!this.engine.gpuStatus().ok) {
+      if (this.host.now() - start > wait) {
+        const reason = this.engine.gpuStatus().reason ?? 'Graphics device unavailable';
+        this.event('unavailable', reason);
+        throw new DeviceUnavailable(reason);
+      }
+      this.progress(this.runIndex, this.plan, 'waiting for the graphics device', 0);
+      await this.tick();
+    }
   }
 
   private progress(run: number, runs: PlannedRun[], stage: string, partial: number) {
@@ -211,20 +313,25 @@ export class BenchmarkRunner {
     let firstFrameMs: number | null = null;
     let settledMs: number | null = null;
     let first: Promise<unknown> | undefined;
+    // A lost device may never complete its submissions.
+    const complete = (p: Promise<unknown>, ms: number) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      return Promise.race([p, new Promise(resolve => { timer = setTimeout(resolve, ms); })]).finally(() => clearTimeout(timer));
+    };
     for (;;) {
       const now = await this.tick();
       if (now - start > timeoutMs) break;
       const frame = this.engine.frame(now);
       if (frame.rendered && !first) {
-        first = (frame.done ?? Promise.resolve()).then(() => { firstFrameMs = round3(this.host.now() - start); });
+        first = (frame.done ?? Promise.resolve()).then(() => { firstFrameMs = round3(this.host.now() - start); }, () => {});
       }
       if (frame.rendered && !frame.refining && settledMs === null) settledMs = round3(this.host.now() - start);
       if (!frame.wanted && first) {
-        await first;
+        await complete(first, 5000);
         return {firstFrameMs, settledMs: settledMs ?? round3(now - start), timedOut: false, idleMs: round3(now - start)};
       }
     }
-    if (first) await Promise.race([first, new Promise(resolve => setTimeout(resolve, 1000))]);
+    if (first) await complete(first, 1000);
     return {firstFrameMs, settledMs, timedOut: true, idleMs: null};
   }
 
@@ -425,32 +532,149 @@ export class BenchmarkRunner {
     return {
       id: run.id, scene: run.scene.id, group: run.scene.group, optics: run.optics.id, canvas: run.canvas.id,
       status, reason, requested: this.canvasSize(run.canvas), actual: null, load: null, edits: null,
-      phases: {}, peakTrackedBytes: null, frames: null,
+      phases: {}, peakTrackedBytes: null, limit: null, frames: null,
     };
   }
 
+  /**
+   * Whether the device can take a run before it starts: canvas limits, the
+   * memory budget (base live bytes plus calibrated bytes per extra pixel),
+   * the area of an earlier device loss, and on mobile the projected GPU time
+   * of a larger canvas from the same scene and optics at DPR 1.
+   */
+  private limitFor(run: PlannedRun, size: {width: number; height: number}, runs: RunRecord[]): RunLimit | null {
+    const area = size.width * size.height;
+    const mb = (b: number) => `${Math.round(b / 1048576)} MB`;
+    // A loss on the smallest canvas may be transient; the next run waits for the device instead.
+    if (this.lostArea !== null && area >= this.lostArea && area > this.smallestArea) {
+      return {kind: 'deviceLost', estimateBytes: null, budgetBytes: null,
+        detail: `the device was lost on a ${this.lostArea}-pixel canvas; this one has ${area}`};
+    }
+    const limits = this.host.device().limits;
+    const dim = limits.maxTextureDimension2D;
+    if (dim && (size.width > dim || size.height > dim)) {
+      return {kind: 'texture', estimateBytes: null, budgetBytes: null,
+        detail: `${size.width}×${size.height} exceeds maxTextureDimension2D ${dim}`};
+    }
+    // The largest per-pixel buffers are rgba32float.
+    const binding = Math.min(limits.maxStorageBufferBindingSize ?? Infinity, limits.maxBufferSize ?? Infinity);
+    if (area * 16 > binding) {
+      return {kind: 'texture', estimateBytes: area * 16, budgetBytes: binding,
+        detail: `a ${area}-pixel rgba32float buffer exceeds the device's ${binding}-byte buffer limit`};
+    }
+    const budget = this.host.memoryBudget();
+    const extra = Math.max(0, area - this.calibrationArea);
+    if (budget.budgetBytes !== null && this.baseBytes !== null && extra > 0) {
+      // The heaviest same-optics DPR 1 run so far stands in for this run's non-canvas memory.
+      const peaks = runs.filter(r => r.status === 'ok' && r.optics === run.optics.id && r.peakTrackedBytes !== null)
+        .map(r => r.peakTrackedBytes!);
+      const base = Math.max(this.baseBytes, ...peaks);
+      const perPixel = Math.max(MIN_PER_PIXEL_BYTES, this.perPixelBytes ?? 0);
+      const estimate = Math.round(base + MEMORY_SAFETY * perPixel * extra);
+      if (estimate > budget.budgetBytes) {
+        return {kind: 'memory', estimateBytes: estimate, budgetBytes: budget.budgetBytes,
+          detail: `estimated ${mb(estimate)} (${mb(base)} at DPR 1 + ${MEMORY_SAFETY} × ${round3(perPixel)} B × ${extra} extra pixels) ` +
+            `exceeds the ${mb(budget.budgetBytes)} budget (${budget.source})`};
+      }
+    }
+    if (budget.mobile && extra > 0) {
+      const small = runs.find(r => r.status === 'ok' && r.scene === run.scene.id && r.optics === run.optics.id && r.actual);
+      const flight = small?.phases.flight;
+      const gpuMs = flight?.gpu.spanMs?.n ? flight.gpu.spanMs.p50 : flight?.submitToDoneMs.n ? flight.submitToDoneMs.p50 : null;
+      if (small?.actual && gpuMs !== null && gpuMs !== undefined) {
+        const projected = gpuMs * area / (small.actual.width * small.actual.height);
+        if (projected > MOBILE_FRAME_GPU_MS) {
+          return {kind: 'gpuTime', estimateBytes: null, budgetBytes: null,
+            detail: `projected ${Math.round(projected)} ms of GPU work per frame (${round3(gpuMs)} ms at ` +
+              `${small.actual.width}×${small.actual.height}) exceeds ${MOBILE_FRAME_GPU_MS} ms on a mobile device`};
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Live tracked bytes at the DPR 1 size and at 1.5× its area: the cost of a canvas pixel. */
+  private async calibrate(size: {width: number; height: number}) {
+    const live = () => this.engine.memory()?.liveBytes ?? null;
+    this.calibrationArea = size.width * size.height;
+    const base = live();
+    if (base === null) return;
+    this.baseBytes = base;
+    const k = Math.sqrt(1.5);
+    const big = {width: Math.round(size.width * k), height: Math.round(size.height * k)};
+    this.engine.setCanvas(big.width, big.height);
+    await this.settle(this.host.now(), Math.min(8000, this.suite.settleTimeoutMs));
+    const grown = live();
+    this.engine.setCanvas(size.width, size.height);
+    await this.settle(this.host.now(), Math.min(8000, this.suite.settleTimeoutMs));
+    if (grown !== null) this.perPixelBytes = round3(Math.max(0, grown - base) / (big.width * big.height - this.calibrationArea));
+  }
+
+  private checkpoint(nextRun: number, runs: RunRecord[], createdAt: string): BenchCheckpoint {
+    return {
+      schemaVersion: BENCH_SCHEMA_VERSION, suite: this.suite.id, createdAt,
+      elapsedMs: round3(this.host.now() - this.started), nextRun, runs: [...runs], errors: [...this.errors],
+      deviceEvents: [...this.events], flightIntervals: [...this.flightIntervals], refreshMs: this.refreshMs,
+      interrupted: this.interrupted, lostArea: this.lostArea, editedScenes: [...this.editedScenes],
+      baseBytes: this.baseBytes, perPixelBytes: this.perPixelBytes, reloads: this.reloads,
+    };
+  }
+
+  private readonly editedScenes = new Set<string>();
+
   async run(): Promise<BenchmarkReport> {
     const {host, engine, suite} = this;
-    this.started = host.now();
+    const resume = this.options.resume;
+    this.started = host.now() - (resume?.elapsedMs ?? 0);
     this.plan = planRuns(suite);
     this.estimate = estimateDurationMs(suite, s => engine.poseCounts(s));
-    const createdAt = this.options.createdAt ?? new Date().toISOString();
+    const createdAt = resume?.createdAt ?? this.options.createdAt ?? new Date().toISOString();
+    const runs: RunRecord[] = resume ? [...resume.runs] : [];
+    if (resume) {
+      this.errors = [...resume.errors];
+      this.events = [...resume.deviceEvents];
+      for (const [id, values] of resume.flightIntervals) this.flightIntervals.set(id, values);
+      this.refreshMs = resume.refreshMs;
+      this.interrupted = resume.interrupted;
+      this.lostArea = resume.lostArea;
+      for (const scene of resume.editedScenes) this.editedScenes.add(scene);
+      this.baseBytes = resume.baseBytes;
+      this.perPixelBytes = resume.perPixelBytes;
+      this.reloads = resume.reloads;
+      this.runIndex = resume.nextRun;
+      this.event('resumed', 'continued after a page reload');
+    }
     const state = engine.begin();
     const quality = engine.quality();
-    const runs: RunRecord[] = [];
     let cancelled = false;
+    let aborted: string | null = null;
     let overhead: OverheadRecord | null = null;
     const view = host.view();
     // Native and DPR 1 coincide on a DPR 1 display: run that size once.
     const duplicateNative = view.dpr === 1;
+    const wantsNative = !duplicateNative && this.plan.some(r => r.canvas.scale === 'native');
+    this.smallestArea = Math.min(...this.plan.map(r => {
+      const size = this.canvasSize(r.canvas);
+      return size.width * size.height;
+    }));
+    if (engine.backend === 'webgpu') {
+      const status = engine.gpuStatus();
+      this.recoveries = status.recoveries;
+      this.gpuOk = status.ok;
+    }
+    if (this.options.abortReason) aborted = this.options.abortReason;
     engine.setProfiling(true);
     try {
-      this.progress(0, this.plan, 'measuring the display', 0);
-      await this.measureRefresh();
+      if (aborted) throw new DeviceUnavailable(aborted);
+      if (this.refreshMs === null) {
+        this.progress(0, this.plan, 'measuring the display', 0);
+        await this.measureRefresh();
+      }
       let loaded: string | null = null;
       let skipReason: string | null = null;
-      for (this.runIndex = 0; this.runIndex < this.plan.length; this.runIndex++) {
+      for (this.runIndex = resume?.nextRun ?? 0; this.runIndex < this.plan.length; this.runIndex++) {
         const run = this.plan[this.runIndex]!;
+        this.runId = run.id;
         const counts = truncate(engine.poseCounts(run.scene), suite);
         const runMs = RUN_SETUP_MS + (counts.flight + counts.hold + counts.reverse) * 1000 / POSE_RATE_HZ;
         if (this.options.cancelled?.()) {
@@ -459,23 +683,36 @@ export class BenchmarkRunner {
           continue;
         }
         const firstOfScene = loaded !== run.scene.id;
-        if (firstOfScene) this.estimateDone += SCENE_LOAD_MS + (suite.edits ? 2 * EDIT_MS : 0);
+        if (firstOfScene) this.estimateDone += SCENE_LOAD_MS + (suite.edits && !this.editedScenes.has(run.scene.id) ? 2 * EDIT_MS : 0);
         if (duplicateNative && run.canvas.scale === 'native') {
           runs.push(this.emptyRun(run, 'skipped', 'devicePixelRatio is 1, so native is the dpr1 run'));
           this.estimateDone += runMs;
+          this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
           continue;
         }
         const record = this.emptyRun(run, 'ok', null);
+        const limit = this.limitFor(run, record.requested, runs);
+        if (limit) {
+          runs.push({...record, status: 'skipped', reason: `${limit.kind}: ${limit.detail}`, limit});
+          this.estimateDone += runMs;
+          this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
+          continue;
+        }
         try {
+          await this.awaitDevice();
           if (!engine.ok()) throw new Error('Graphics device unavailable');
+          this.lostReason = null;
+          this.inRun = true;
           const start = host.now();
           if (firstOfScene) {
             loaded = run.scene.id;
             skipReason = engine.loadScene(run.scene);
           }
           if (skipReason) {
+            this.inRun = false;
             runs.push({...record, status: 'skipped', reason: skipReason});
             this.estimateDone += runMs;
+            this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
             continue;
           }
           this.progress(this.runIndex, this.plan, `${run.id} · loading`, 0);
@@ -485,7 +722,8 @@ export class BenchmarkRunner {
           engine.resetPeak();
           const load = await this.settle(start, suite.settleTimeoutMs);
           record.load = {firstFrameMs: load.firstFrameMs, settledMs: load.settledMs, timedOut: load.timedOut};
-          if (firstOfScene && suite.edits) {
+          if (suite.edits && !this.editedScenes.has(run.scene.id)) {
+            this.editedScenes.add(run.scene.id);
             const edit = async (kind: 'model' | 'detector') => {
               const t = host.now();
               engine.edit(kind, true);
@@ -496,28 +734,55 @@ export class BenchmarkRunner {
             };
             record.edits = {model: await edit('model'), detector: await edit('detector')};
           }
+          // Before the first larger canvas, learn what a canvas pixel costs at this scene's DPR 1 size.
+          if (wantsNative && this.baseBytes === null && run.canvas.scale === 1) {
+            this.progress(this.runIndex, this.plan, `${run.id} · measuring canvas memory`, 0);
+            await this.calibrate(record.requested);
+          }
           record.actual = engine.actualSize();
           const rows: Row[] = [];
           await this.flight(path, rows, record);
           record.peakTrackedBytes = engine.memory()?.peakBytes ?? null;
           if (this.options.frames !== false) record.frames = this.table(rows);
+          this.inRun = false;
+          // A loss after the last callback still taints the run.
+          this.watchGpu();
+          if (this.lostReason) throw new DeviceLost(this.lostReason);
         } catch (error) {
+          this.inRun = false;
           if (error instanceof Cancelled) {
             cancelled = true;
             runs.push({...record, status: 'cancelled', reason: 'Cancelled'});
             continue;
           }
+          if (error instanceof DeviceUnavailable) {
+            aborted = `No graphics device: ${error.message}`;
+            this.errors.push(`${run.id}: ${aborted}`);
+            break;
+          }
           const message = error instanceof Error ? error.message : String(error);
           this.errors.push(`${run.id}: ${message}`);
-          runs.push({...record, status: 'failed', reason: message});
+          const lost = error instanceof DeviceLost;
+          if (lost) {
+            const area = record.requested.width * record.requested.height;
+            this.lostArea = this.lostArea === null ? area : Math.min(this.lostArea, area);
+            this.flightIntervals.delete(run.id);
+          }
+          runs.push({...record, status: 'failed', reason: lost ? `device lost: ${message}` : message,
+            limit: lost ? {kind: 'deviceLost', estimateBytes: engine.memory()?.peakBytes ?? null,
+              budgetBytes: host.memoryBudget().budgetBytes, detail: message} : null});
           this.estimateDone += runMs;
+          this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
           continue;
         }
         runs.push(record);
         this.estimateDone += runMs;
+        this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
       }
-      if (!cancelled) {
+      this.runId = null;
+      if (!cancelled && !aborted) {
         try {
+          await this.awaitDevice();
           overhead = await this.overhead();
         } catch (error) {
           if (error instanceof Cancelled) cancelled = true;
@@ -526,18 +791,23 @@ export class BenchmarkRunner {
       }
     } catch (error) {
       if (error instanceof Cancelled) cancelled = true;
-      else this.errors.push(error instanceof Error ? error.message : String(error));
+      else if (!(error instanceof DeviceUnavailable)) this.errors.push(error instanceof Error ? error.message : String(error));
     } finally {
+      this.inRun = false;
       await this.drain();
-      engine.setProfiling(false);
       try {
+        engine.setProfiling(false);
         engine.end(state);
       } catch (error) {
         this.errors.push(`restore: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    // Runs never reached after a cancel.
-    for (const run of this.plan.slice(runs.length)) runs.push(this.emptyRun(run, 'cancelled', 'Cancelled'));
+    // Runs never reached after a cancel or a lost device.
+    for (const run of this.plan.slice(runs.length)) {
+      runs.push(aborted ? {...this.emptyRun(run, 'skipped', `not reached: ${aborted}`),
+        limit: {kind: 'deviceLost', estimateBytes: null, budgetBytes: null, detail: aborted}}
+        : this.emptyRun(run, 'cancelled', 'Cancelled'));
+    }
     const device = host.device();
     device.refreshHz = this.refreshMs ? round3(1000 / this.refreshMs) : null;
     const memory = engine.memory();
@@ -548,8 +818,12 @@ export class BenchmarkRunner {
       suite: suite.id,
       createdAt,
       durationMs: round3(host.now() - this.started),
-      completed: !cancelled && runs.every(r => r.status !== 'cancelled'),
+      completed: !cancelled && !aborted && runs.every(r => r.status !== 'cancelled'),
       cancelled,
+      aborted,
+      reloads: this.reloads,
+      deviceEvents: this.events,
+      memoryBudget: {...host.memoryBudget(), baseBytes: this.baseBytes, perPixelBytes: this.perPixelBytes},
       interrupted: this.interrupted,
       build: host.build(),
       device,
@@ -657,4 +931,31 @@ export function summarise(runs: RunRecord[]): Omit<BenchmarkReport['summary'], '
 
 export function runBenchmark(host: BenchHost, engine: BenchEngine, options: RunnerOptions): Promise<BenchmarkReport> {
   return new BenchmarkRunner(host, engine, options).run();
+}
+
+/** The checkpoint that resumes an aborted report after a page reload, or null when nothing is left to run. */
+export function resumeFrom(report: BenchmarkReport, previous: BenchCheckpoint | undefined): BenchCheckpoint | null {
+  if (!report.aborted) return null;
+  const done = report.runs.filter(r => !r.reason?.startsWith('not reached'));
+  if (done.length >= report.runs.length) return null;
+  const flightIntervals: [string, number[]][] = [];
+  for (const run of done) {
+    const rows = run.frames?.rows;
+    const columns = run.frames?.columns;
+    if (!rows || !columns) continue;
+    const phase = columns.indexOf('phase'), interval = columns.indexOf('intervalMs');
+    flightIntervals.push([run.id, rows.filter(r => r[phase] === 'flight' && typeof r[interval] === 'number')
+      .map(r => r[interval] as number)]);
+  }
+  const lost = done.filter(r => r.limit?.kind === 'deviceLost' && r.status === 'failed')
+    .map(r => r.requested.width * r.requested.height);
+  return {
+    schemaVersion: BENCH_SCHEMA_VERSION, suite: report.suite, createdAt: report.createdAt, elapsedMs: report.durationMs,
+    nextRun: done.length, runs: done, errors: report.errors.filter(e => !e.includes('No graphics device')),
+    deviceEvents: report.deviceEvents, flightIntervals, refreshMs: report.device.refreshHz ? 1000 / report.device.refreshHz : null,
+    interrupted: report.interrupted, lostArea: lost.length ? Math.min(...lost) : previous?.lostArea ?? null,
+    editedScenes: [...new Set(done.filter(r => r.edits).map(r => r.scene))],
+    baseBytes: report.memoryBudget.baseBytes, perPixelBytes: report.memoryBudget.perPixelBytes,
+    reloads: report.reloads + 1,
+  };
 }

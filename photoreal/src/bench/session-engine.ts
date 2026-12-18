@@ -43,6 +43,12 @@ export class SessionEngine implements BenchEngine<CameraState> {
   get timestampQuery() { return Boolean(this.session.renderer.device?.features.has('timestamp-query')); }
   ok() { return this.session.renderer.ready; }
 
+  gpuStatus() {
+    const gpu = this.session.renderer.gpu;
+    // A paused context (page hidden) is not a lost one.
+    return {ok: gpu.phase === 'ready', recoveries: gpu.telemetry.recoveryCount, reason: gpu.lastError || null};
+  }
+
   begin(): Saved {
     const s = this.session;
     const saved: Saved = {
