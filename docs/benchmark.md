@@ -169,7 +169,7 @@ Each run:
 Stages map to the renderer's timestamp slots: `grid` = dust deposit + extinction
 splat and resolve; `march` = dust volume march; `cullSortRaster` = LOD spawn, clear,
 cull, prefix, scatter, sort and tile raster (and the supplementary layers' raster);
-`scene` = scene resolve and field tiles; `telescope` = telescope optics; `detector` =
+`scene` = the scene draw (`fs_main` of `sky-and-lensing.wgsl`: the composed foreground over the procedural sky, deep field, local group, foreground stars and cirrus; slot 19), the field-tile compute (`field-tiles.wgsl`, light-cone galaxies at sub-0.35"/px survey scales; slot 28) and the per-filter scene draws; `telescope` = telescope optics; `detector` =
 auto-exposure metering (detector noise itself is drawn in the display compose);
 `film` = the whole film chain; `display` = sky compose, noise and display transform.
 

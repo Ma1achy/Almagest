@@ -287,7 +287,11 @@ export function decodeGpuTimestamps(
   const end = (slot: number) =>
     activeMask & (1 << slot) ? (u64[baseWordOffset + 2 * slot + 1] ?? 0n) : 0n;
   const fieldTilesMs = durMs(28);
-  const sceneMs = durMs(19, end(28) || beforeScene);
+  // Field tiles depend on nothing the march writes, so Metal may run them
+  // before the dust deposit and march. The scene draw still waits for the
+  // raster: bound it by both, or it absorbs the march.
+  const sceneAfter = end(28) > beforeScene ? end(28) : beforeScene;
+  const sceneMs = durMs(19, sceneAfter);
   const composeSkyMs = durMs(16, end(18) || end(13) || end(19) || beforeScene);
   let filterRasterMs = 0;
   let filterSceneMs = 0;

@@ -58,6 +58,24 @@ describe('benchmark statistics', () => {
     expect(sum).toBeCloseTo(g.totalPassesMs, 9);
   });
 
+  it('bounds the scene draw by the raster when field tiles ran before the march', () => {
+    const data = new BigUint64Array(64);
+    const slot = (id: number, begin: number, end: number) => {
+      data[2 * id] = BigInt(begin) * 1000000n;
+      data[2 * id + 1] = BigInt(end) * 1000000n;
+      return 1 << id;
+    };
+    // M3 Pro, outside view: tiles at 1–2 ms, deposit and march 2–58, raster 58–59, and
+    // the scene pass's begin stamped at 0 although its fragments ran 59–60.
+    const mask = slot(10, 0, 1) | slot(28, 1, 2) | slot(30, 2, 30) | slot(29, 30, 58) | slot(12, 58, 59) | slot(19, 0, 60);
+    const g = decodeGpuTimestamps(data, 0, mask);
+    expect(g.subpasses.fieldTilesMs).toBe(1);
+    expect(g.subpasses.sceneMs).toBe(1);
+    const b = passBuckets(g);
+    expect(b.scene).toBe(2);
+    expect(b.march).toBe(28);
+  });
+
   it('keeps film time out of the scene dependency bound', () => {
     const data = new BigUint64Array(64);
     const slot = (id: number, begin: number, end: number) => {
