@@ -2,7 +2,7 @@
  * Upstream provenance: Ma1achy/Rosse main @ b06d21d6f0b946285b2f0af657aa45530b617ca8
  *
  * Bidirectional port-back invariant: Rosse ink streams 0..63 are permanently reserved.
- * All photometric 3DGS, dust-volume, hierarchy, variation, noise, and foreground-star
+ * All photometric catalogue, dust-volume, hierarchy, variation, noise, and foreground-star
  * streams start at >= 64.
  */
 

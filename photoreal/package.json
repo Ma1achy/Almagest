@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Browser-native WebGPU photometric multi-wavelength 3D Gaussian splatting engine for Galaxy-JEPA (Stage S0).",
+  "description": "Procedural, physically based WebGPU galaxy renderer: point-source stars, one volumetric march for gas, dust and diffuse light, and a physical telescope, detector and film model calibrated to real data.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

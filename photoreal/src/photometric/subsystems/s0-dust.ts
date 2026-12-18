@@ -36,7 +36,7 @@ function ensureDustScratch(n: number): Float32Array {
 }
 
 /**
- * Subsystem 4: 3DGRT Anisotropic Curdled/Filamentary Molecular Dust Clouds (`ARCHETYPE_FRACTAL_DUST`).
+ * Subsystem 4: Anisotropic Curdled/Filamentary Molecular Dust Clouds (`ARCHETYPE_FRACTAL_DUST`).
  * - Smooth rank-gated emergence from `dust = 0.00` (zero deadzone, zero reshuffle!).
  * - Compact arm-hugging curved cloudlets (no straight tangential broomsticks sticking out of spiral arms!).
  * - Roberts (1969) Mach-gated inner-concave dust shock + Kim & Ostriker sheared feathers + Swing-Amplified flocculent dust.

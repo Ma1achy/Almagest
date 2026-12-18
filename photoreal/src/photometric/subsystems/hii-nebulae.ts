@@ -218,7 +218,7 @@ function ensureHiiScratch(n: number): Float32Array {
 }
 
 /**
- * Subsystem 2: 3DGRT Stratified Wind-Blown Stromgren H II Nebulae (`ARCHETYPE_HII_NEBULA`).
+ * Subsystem 2: Stratified Wind-Blown Stromgren H II Nebulae (`ARCHETYPE_HII_NEBULA`).
  * - Smooth rank-gated emergence from `sfActivity = 0.00` (eliminates the `knots = 0.14` deadzone & cliff!).
  * - Roberts (1969) / Egusa+09 downstream drift from the concave dust shock + bimodal feather rollup-tip beading.
  * - Orthogonal x2 ILR nuclear starburst ring with Kenney+92 twin-peaks inflow hotspots.

@@ -88,7 +88,7 @@ export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: numb
 
 /**
  * Map a full 30-column raw Galaxy Zoo 2 `_fraction` row (+ optional SDSS photo measurements)
- * into complete 3DGRT photometric galaxy parameters, camera geometry, and observation overlays.
+ * into complete procedural galaxy parameters, camera geometry, and observation overlays.
  * Strictly rejects `_debiased` and `_flag` columns per project scientific hygiene rules.
  */
 export function fromVotesPhotometricFull(

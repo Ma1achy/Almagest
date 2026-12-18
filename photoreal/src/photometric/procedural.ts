@@ -133,7 +133,7 @@ export interface GalaxyEmitOverrides {
 
 /**
  * Generate compositional macro 3D radiative primitives (`diffuse stellar` + `H II Stromgren shells`
- * + `OB & globular clusters` + `AGN outflow` + `3DGRT fractal dust` + optional `foreground stars`)
+ * + `OB & globular clusters` + `AGN outflow` + `fractal dust` + optional `foreground stars`)
  * for a scene: each `GalaxySpec` goes through the one component emitter in its canonical frame and
  * is then placed by its deformation map. A single isolated galaxy has no map and is returned as
  * emitted.
