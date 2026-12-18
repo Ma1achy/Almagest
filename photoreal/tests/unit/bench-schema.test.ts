@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BENCH_SCHEMA_VERSION, validateReport, type BenchmarkReport, type DeviceRecord } from '../../src/bench/schema';
+import { BENCH_SCHEMA_VERSION, validateReport, type BenchmarkReport, type DeviceRecord, type RunRecord } from '../../src/bench/schema';
 import { CANVASES, OPTICS, SCENARIO_SET_VERSION, SCENES, SUITES, findSuite, planRuns } from '../../src/bench/scenarios';
-import { estimateDurationMs, runBenchmark, type BenchEngine, type BenchHost, type EngineFrame } from '../../src/bench/runner';
+import { estimateDurationMs, gate, runBenchmark, type BenchEngine, type BenchHost, type EngineFrame } from '../../src/bench/runner';
 import { paths } from '../motion-paths';
 import { decodeGpuTimestamps } from '../../src/photometric/renderer';
 
@@ -14,7 +14,7 @@ const device: DeviceRecord = {
 };
 
 /** A 60 Hz display whose engine draws while moving or refining and takes `cost` ms of GPU time per frame. */
-function fixture(options: {cost?: number; skip?: string; failOn?: string; frameMs?: number} = {}) {
+function fixture(options: {cost?: number; skip?: string; failOn?: string; frameMs?: number; holdRefine?: number} = {}) {
   let clock = 0;
   let pose: unknown = null;
   let pending = 0;
@@ -58,6 +58,8 @@ function fixture(options: {cost?: number; skip?: string; failOn?: string; frameM
     poseCounts: () => ({flight: 20, hold: 10, reverse: 6}),
     setPose: p => {
       if (p !== pose) pending = 1;
+      // Arriving at the last flight pose leaves work to refine into the hold.
+      if (p !== pose && p === 19 && options.holdRefine) refine = options.holdRefine;
       pose = p;
     },
     edit: () => { pending = 1; refine = 3; },
@@ -136,8 +138,23 @@ describe('benchmark report', () => {
     expect(flight.gpu.coverage).toBe(1);
     expect(flight.gpu.passes?.cullSortRaster.p50).toBe(4);
     // A converged hold draws nothing after the first refinement frames.
-    expect(run.phases.hold!.rendered).toBe(0);
-    expect(run.settleAfterStopMs).toBe(0);
+    const hold = run.phases.hold!;
+    expect(hold.rendered).toBe(0);
+    expect(hold.fps).toBeNull();
+    expect(hold.idleFraction).toBe(1);
+    expect(hold.convergedMs).toBe(0);
+    expect(hold.idleAfterMs).toBe(0);
+    expect(flight.idleFraction).toBe(0);
+    expect(flight.convergedMs).toBeNull();
+    // The gate reads the survey, DPR 1 flight of each scene; the short suite covers one.
+    const gate = report.summary.gate;
+    expect(gate).toMatchObject({phase: 'flight', optics: 'survey', canvas: 'dpr1', budgetMs: 16.7});
+    expect(gate.scenes.i60).toMatchObject({group: 'outside', status: 'ok', frames: 19, pass: true});
+    expect(gate.scenes.i60!.intervalP95Ms).toBeCloseTo(1000 / 60, 3);
+    expect(gate.scenes.close).toMatchObject({status: 'not-run', pass: null});
+    expect(gate.groups.outside).toMatchObject({missing: ['close', 'edge', 'face'], pass: null});
+    expect(gate.groups.inside!.pass).toBeNull();
+    expect(gate.pass).toBeNull();
     expect(run.frames?.rows.length).toBe(36);
     expect(report.profilingOverhead?.on.frames).toBeGreaterThan(0);
     expect(report.summary.heaviestPass).toBe('cullSortRaster');
@@ -184,6 +201,41 @@ describe('benchmark report', () => {
     }
   });
 
+  it('reports how long a held camera keeps refining instead of a hold frame rate', async () => {
+    // The last flight frame uses one of six refinement frames; the hold draws five more and then goes idle.
+    const {host, engine} = fixture({holdRefine: 6});
+    const report = await runBenchmark(host, engine, {suite: findSuite('short'), frames: false});
+    expect(validateReport(report)).toEqual([]);
+    const hold = report.runs[0]!.phases.hold!;
+    expect(hold.fps).toBeNull();
+    expect(hold.rendered).toBe(5);
+    expect(hold.convergedMs).toBeCloseTo(4 * 1000 / 60, 2);
+    expect(hold.idleAfterMs).toBeCloseTo(5 * 1000 / 60, 2);
+    expect(hold.idleFraction).toBeCloseTo(5 / 10, 3);
+    expect(hold.cpuMs.p50).toBe(2);
+  });
+
+  it('gates each scene and group on the p50 and p95 flight frame interval', () => {
+    const intervals = new Map<string, number[]>();
+    const runs = SCENES.map(scene => {
+      const id = `${scene.id}/survey/dpr1`;
+      // Outside close misses every third frame; everything else holds 60 fps.
+      intervals.set(id, Array.from({length: 30}, (_, i) => scene.id === 'close' && i % 3 === 0 ? 33.3 : 16.6));
+      return {id, scene: scene.id, group: scene.group, optics: 'survey', canvas: 'dpr1', status: 'ok'} as unknown as RunRecord;
+    });
+    const g = gate(runs, intervals);
+    expect(g.scenes.sun).toMatchObject({frames: 30, intervalP50Ms: 16.6, intervalP95Ms: 16.6, pass: true});
+    expect(g.scenes.close!.pass).toBe(false);
+    expect(g.groups.inside).toMatchObject({scenes: ['sun', 'arm', 'disc'], missing: [], pass: true});
+    expect(g.groups.outside!.pass).toBe(false);
+    expect(g.groups.multi!.pass).toBe(true);
+    expect(g.pass).toBe(false);
+    // A missing scene leaves its group and the gate undecided.
+    const partial = gate(runs.filter(r => r.scene !== 'close'), intervals);
+    expect(partial.groups.outside).toMatchObject({missing: ['close'], pass: null});
+    expect(partial.pass).toBeNull();
+  });
+
   it('rejects malformed reports with a path to each problem', () => {
     expect(validateReport(null)).toEqual(['$: expected an object']);
     const {host, engine} = fixture();
@@ -194,7 +246,7 @@ describe('benchmark report', () => {
       broken.runs[0]!.phases.flight!.intervalMs.p95 = -1;
       (broken.runs[0] as {status: string}).status = 'done';
       const errors = validateReport(broken);
-      expect(errors).toContain('$.schemaVersion: expected 1');
+      expect(errors).toContain('$.schemaVersion: expected 2');
       expect(errors).toContain('$.device: missing');
       expect(errors).toContain('$.runs[0].phases.flight.intervalMs: percentiles out of order');
       expect(errors.some(e => e.startsWith('$.runs[0].status'))).toBe(true);

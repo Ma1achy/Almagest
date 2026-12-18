@@ -55,9 +55,9 @@ runs. The device still requests `timestamp-query`, so switching needs no new dev
 Rendering is otherwise identical. The report measures the cost of profiling itself
 (`profilingOverhead`).
 
-## Report schema, version 1
+## Report schema, version 2
 
-`schema: "rosse.benchmark"`, `schemaVersion: 1`. Types and the validator are in
+`schema: "rosse.benchmark"`, `schemaVersion: 2`. Types and the validator are in
 `photoreal/src/bench/schema.ts` (`validateReport`). The format is platform-neutral: a
 native (wgpu) build fills the same fields with `build.platform: "native"`. Times are
 milliseconds, sizes device pixels, memory bytes. A value a platform cannot measure is
@@ -85,7 +85,7 @@ changing the meaning of a field does.
 | `memory` | peak and live tracked GPU bytes (buffers and textures the renderer created; swapchain and driver memory excluded) |
 | `profilingOverhead` | see below |
 | `runs[]` | one record per scene × optics × canvas |
-| `summary` | `{runs, ok, skipped, failed, flightFpsByGroup, heaviestPass}` |
+| `summary` | `{runs, ok, skipped, failed, flightFpsByGroup, heaviestPass, gate}` (see the 60 fps gate below) |
 | `errors` | messages of failed runs |
 
 Each run:
@@ -98,7 +98,6 @@ Each run:
 | `load` | `{firstFrameMs, settledMs, timedOut}` from the scene or optics change to the first completed frame and to the first frame with nothing left to refine |
 | `edits` | once per scene: `model` (dust +5 %) and `detector` (metering pattern) edits, same timing fields |
 | `phases.flight`, `.hold`, `.reverse` | `PhaseSummary` |
-| `settleAfterStopMs` | from the first hold callback until the renderer stops drawing; null if it never stops in the hold |
 | `peakTrackedBytes` | peak tracked GPU bytes during the run |
 | `frames` | `{columns, rows}`: one row per display callback (see below) |
 
@@ -110,7 +109,11 @@ Each run:
 | `detectorOnly` | rendered frames that reused the optical samples (detector and display only) |
 | `coalesced` | callbacks that wanted a frame but the GPU queue was full or the catalogue was not ready |
 | `posesSkipped` | scripted poses never drawn because frames took longer than 1/60 s |
-| `wallMs`, `fps` | phase wall time; rendered frames per second |
+| `wallMs` | from the phase's first display callback to the first callback of the next phase (the last phase ends at the first callback past the final pose) |
+| `fps` | `rendered × 1000 / wallMs`: frames the renderer actually submitted per second of phase wall time. Callbacks that drew nothing (`idle`) or were deferred (`coalesced`) count against it. Null for the hold, which is not a frame-rate measure (below) |
+| `idleFraction` | share of callbacks with nothing to draw (`idle` rows) |
+| `convergedMs` | hold only: first hold callback to the first callback with nothing left to refine (an idle callback, or a rendered frame that reports no refinement pending); null if the hold never converges |
+| `idleAfterMs` | hold only: first hold callback to the first idle callback; null if the renderer drew in every hold callback |
 | `onTimeFraction` | frame intervals within 1.5 refresh periods |
 | `droppedFrames` | Σ (round(interval / refresh) − 1) over rendered intervals |
 | `intervalMs` | display-callback interval between consecutive rendered frames |
@@ -130,8 +133,36 @@ auto-exposure metering (detector noise itself is drawn in the display compose);
 
 Frame rows have the columns `t` (ms from the first callback of the run), `phase`,
 `pose`, `kind` (`full`, `detector`, `coalesced`, `idle`), `intervalMs`, `cpuMs`,
-`renderCpuMs`, `submitToDoneMs`, `gpuSpanMs`, one `<stage>Ms` per stage, and
-`activeSplats`.
+`renderCpuMs`, `submitToDoneMs`, `gpuSpanMs`, one `<stage>Ms` per stage,
+`activeSplats` and `refining` (rendered frames: work was left to refine; otherwise null).
+
+### The hold
+
+A held camera is not a frame-rate test: the renderer draws only while it still has
+work to refine (LOD spawns, dust accumulation, star fade-in, exposure adaptation) and
+then stops drawing, and with frozen detector noise a repeat view may take the
+detector-only path. Hold `fps` is therefore null. Read the hold as `cpuMs`,
+`renderCpuMs`, `submitToDoneMs` and `gpu` per rendered frame (the distributions cover
+rendered frames only), `idleFraction`, and the convergence times `convergedMs` and
+`idleAfterMs`.
+
+### The 60 fps gate
+
+`summary.gate` is the pass/fail the renderer is held to: the `flight` phase, the
+`survey` look, the `dpr1` canvas (the app draws at CSS pixels), budget 16.7 ms.
+
+| field | meaning |
+| --- | --- |
+| `phase`, `optics`, `canvas`, `budgetMs` | the gate's conditions (`GATE` in `scenarios.ts`) |
+| `scenes.<id>` | `{group, status, frames, intervalP50Ms, intervalP95Ms, pass}` for that scene's gate run; `status` is `not-run` when the suite did not include it |
+| `groups.<group>` | the same over the pooled frame intervals of the group's scenes (inside: sun, arm, disc; outside: close, edge, i60, face; multi: antennae, minor, triple), with `scenes` and `missing` |
+| `pass` | true when every group passes; false when any fails; null otherwise |
+
+A scene passes when both its p50 and p95 rendered-frame interval are within the
+budget. A group passes when all its scenes ran and its pooled p50 and p95 are within
+the budget; with a scene missing it is null, unless the measured scenes already fail
+it. Intervals are display-callback times between consecutive rendered frames, so a
+deferred or skipped callback shows up as a long interval.
 
 `profilingOverhead`: on one scene (`i60`, DPR 1) the flight is replayed with
 profiling alternately on and off in blocks of forced full frames. `on` and `off` hold

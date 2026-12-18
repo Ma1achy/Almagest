@@ -10,7 +10,7 @@ import type { Dist, PassBucket } from './stats';
 import { PASS_BUCKETS } from './stats';
 
 export const BENCH_SCHEMA = 'rosse.benchmark';
-export const BENCH_SCHEMA_VERSION = 1;
+export const BENCH_SCHEMA_VERSION = 2;
 
 export interface BuildRecord {
   app: string;
@@ -75,9 +75,16 @@ export interface PhaseSummary {
   /** Callbacks where a frame was wanted but the GPU queue was full. */
   coalesced: number;
   posesSkipped: number;
+  /** First callback of the phase to the first callback of the next phase (or the end of the flight). */
   wallMs: number;
-  /** Rendered frames per second of wall time. */
-  fps: number;
+  /** Rendered frames per second of wallMs. Null for the hold, where the renderer draws only to refine. */
+  fps: number | null;
+  /** Callbacks with nothing to draw. */
+  idleFraction: number;
+  /** Hold only: first hold callback to the first frame with nothing left to refine. */
+  convergedMs: number | null;
+  /** Hold only: first hold callback to the first callback with nothing to draw. */
+  idleAfterMs: number | null;
   /** Fraction of frame intervals within 1.5 refresh periods. */
   onTimeFraction: number | null;
   droppedFrames: number;
@@ -118,10 +125,27 @@ export interface RunRecord {
   load: EditTiming | null;
   edits: {model: EditTiming; detector: EditTiming} | null;
   phases: Record<string, PhaseSummary>;
-  /** From the first hold frame until nothing is left to refine. */
-  settleAfterStopMs: number | null;
   peakTrackedBytes: number | null;
   frames: FrameTable | null;
+}
+
+export interface GateVerdict {
+  frames: number;
+  intervalP50Ms: number | null;
+  intervalP95Ms: number | null;
+  /** Null when not measured. */
+  pass: boolean | null;
+}
+
+export interface GateRecord {
+  phase: string;
+  optics: string;
+  canvas: string;
+  budgetMs: number;
+  scenes: Record<string, GateVerdict & {group: string; status: string}>;
+  groups: Record<string, GateVerdict & {scenes: string[]; missing: string[]}>;
+  /** True only when every group passes; false when any fails; otherwise null. */
+  pass: boolean | null;
 }
 
 export interface OverheadSide {
@@ -170,6 +194,7 @@ export interface BenchmarkReport {
     flightFpsByGroup: Record<string, number | null>;
     /** The GPU stage with the largest summed median across flights. */
     heaviestPass: string | null;
+    gate: GateRecord;
   };
   errors: string[];
 }
@@ -231,7 +256,8 @@ const passes: Check = (v, p, e) => {
 const timing = shape({firstFrameMs: nullable(num), settledMs: nullable(num), timedOut: bool});
 const size = shape({width: num, height: num});
 const phase = shape({
-  callbacks: num, rendered: num, detectorOnly: num, coalesced: num, posesSkipped: num, wallMs: num, fps: num,
+  callbacks: num, rendered: num, detectorOnly: num, coalesced: num, posesSkipped: num, wallMs: num, fps: nullable(num),
+  idleFraction: num, convergedMs: nullable(num), idleAfterMs: nullable(num),
   onTimeFraction: nullable(num), droppedFrames: num,
   intervalMs: dist, cpuMs: dist, renderCpuMs: dist, submitToDoneMs: dist,
   gpu: shape({coverage: num, spanMs: nullable(dist), passes: nullable(passes)}),
@@ -253,8 +279,15 @@ const run = shape({
   status: oneOf('ok', 'skipped', 'failed', 'cancelled'), reason: nullable(str),
   requested: size, actual: nullable(size),
   load: nullable(timing), edits: nullable(shape({model: timing, detector: timing})),
-  phases: record(phase), settleAfterStopMs: nullable(num), peakTrackedBytes: nullable(num),
+  phases: record(phase), peakTrackedBytes: nullable(num),
   frames: nullable(frames),
+});
+const verdict = {frames: num, intervalP50Ms: nullable(num), intervalP95Ms: nullable(num), pass: nullable(bool)};
+const gateCheck = shape({
+  phase: str, optics: str, canvas: str, budgetMs: num,
+  scenes: record(shape({...verdict, group: str, status: str})),
+  groups: record(shape({...verdict, scenes: strings, missing: strings})),
+  pass: nullable(bool),
 });
 const side = shape({frames: num, cpuMs: dist, intervalMs: dist, submitToDoneMs: dist});
 
@@ -283,7 +316,7 @@ const report = shape({
     delta: shape({cpuP50Ms: num, intervalP50Ms: num, submitToDoneP50Ms: num})})),
   runs: list(run),
   summary: shape({runs: num, ok: num, skipped: num, failed: num,
-    flightFpsByGroup: record(nullable(num)), heaviestPass: nullable(str)}),
+    flightFpsByGroup: record(nullable(num)), heaviestPass: nullable(str), gate: gateCheck}),
   errors: strings,
 });
 

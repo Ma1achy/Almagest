@@ -7,11 +7,11 @@
 import type { GpuPassTimingsMs } from '../photometric/renderer';
 import {
   BENCH_SCHEMA, BENCH_SCHEMA_VERSION,
-  type BenchmarkReport, type BuildRecord, type DeviceRecord, type EditTiming, type FrameTable,
+  type BenchmarkReport, type BuildRecord, type DeviceRecord, type EditTiming, type FrameTable, type GateRecord,
   type OverheadRecord, type OverheadSide, type PhaseSummary, type QualityRecord, type RunRecord,
 } from './schema';
 import {
-  POSE_RATE_HZ, SCENARIO_SET_VERSION, planRuns,
+  GATE, POSE_RATE_HZ, SCENARIO_SET_VERSION, SCENES, planRuns,
   type BenchCanvas, type BenchOptics, type BenchScene, type BenchSuite, type PlannedRun,
 } from './scenarios';
 import {
@@ -145,10 +145,12 @@ interface Row {
   submitToDoneMs: number | null;
   gpu: GpuPassTimingsMs | null;
   activeSplats: number | null;
+  /** A rendered frame left work to refine on later frames. */
+  refining: boolean | null;
 }
 
 const FRAME_COLUMNS = ['t', 'phase', 'pose', 'kind', 'intervalMs', 'cpuMs', 'renderCpuMs', 'submitToDoneMs',
-  'gpuSpanMs', ...PASS_BUCKETS.map(b => b + 'Ms'), 'activeSplats'];
+  'gpuSpanMs', ...PASS_BUCKETS.map(b => b + 'Ms'), 'activeSplats', 'refining'];
 
 class Cancelled extends Error {}
 
@@ -250,7 +252,6 @@ export class BenchmarkRunner {
     let end = 0;
     let last = -1;
     let prevRendered: number | null = null;
-    let holdStart: number | null = null;
     const skipped: Record<string, number> = {};
     for (;;) {
       const now = await this.tick();
@@ -269,15 +270,12 @@ export class BenchmarkRunner {
       const submitted = this.host.now();
       const frame = this.engine.frame(now);
       const kind: FrameKind = frame.rendered ? frame.detectorOnly ? 'detector' : 'full' : frame.wanted ? 'coalesced' : 'idle';
-      if (step.phase === 'hold') {
-        holdStart ??= now;
-        if (record.settleAfterStopMs === null && !frame.wanted) record.settleAfterStopMs = round3(now - holdStart);
-      }
       const row: Row = {
         t: round3(now - start), phase: step.phase, pose: index, kind,
         intervalMs: frame.rendered && prevRendered !== null ? round3(now - prevRendered) : null,
         cpuMs: round3(frame.cpuMs), renderCpuMs: frame.renderCpuMs === null ? null : round3(frame.renderCpuMs),
         submitToDoneMs: null, gpu: null, activeSplats: frame.activeSplats,
+        refining: frame.rendered ? frame.refining : null,
       };
       if (frame.rendered) {
         prevRendered = now;
@@ -296,9 +294,14 @@ export class BenchmarkRunner {
       // phase's first callback, or the end of the flight.
       if (!phaseRows.length) continue;
       const next = rows.find(r => r.t > phaseRows.at(-1)!.t && r.phase !== phase);
-      record.phases[phase] = this.summarise(phaseRows, skipped[phase] ?? 0, (next?.t ?? end) - phaseRows[0]!.t);
+      record.phases[phase] = this.summarise(phaseRows, skipped[phase] ?? 0, (next?.t ?? end) - phaseRows[0]!.t, phase === 'hold');
     }
+    const intervals = rows.filter(r => r.phase === 'flight' && r.intervalMs !== null).map(r => r.intervalMs!);
+    this.flightIntervals.set(record.id, intervals);
   }
+
+  /** Flight frame intervals per run id, for the gate. */
+  private readonly flightIntervals = new Map<string, number[]>();
 
   private phases(path: PathFrame[]): PathFrame[] {
     const max = this.suite.maxPoses;
@@ -306,8 +309,17 @@ export class BenchmarkRunner {
     return (['flight', 'hold', 'reverse'] as const).flatMap(phase => path.filter(p => p.phase === phase).slice(0, max[phase]));
   }
 
-  private summarise(rows: Row[], posesSkipped: number, wallMs: number): PhaseSummary {
+  /**
+   * fps is rendered frames per second of phase wall time (first callback of
+   * the phase to the first callback of the next phase, or the end of the
+   * flight). A held camera draws only to refine and then goes idle, so the
+   * hold reports convergence and idle time instead of a frame rate.
+   */
+  private summarise(rows: Row[], posesSkipped: number, wallMs: number, hold = false): PhaseSummary {
     const rendered = rows.filter(r => r.kind === 'full' || r.kind === 'detector');
+    const t0 = rows[0]?.t ?? 0;
+    const idle = rows.find(r => r.kind === 'idle');
+    const converged = rows.find(r => r.kind === 'idle' || r.refining === false);
     const intervals = rendered.map(r => r.intervalMs).filter((x): x is number => x !== null);
     const timed = rendered.filter(r => r.gpu);
     const passes = timed.length ? Object.fromEntries(PASS_BUCKETS.map(b =>
@@ -319,7 +331,10 @@ export class BenchmarkRunner {
       coalesced: rows.filter(r => r.kind === 'coalesced').length,
       posesSkipped,
       wallMs: round3(wallMs),
-      fps: wallMs > 0 ? round3(rendered.length * 1000 / wallMs) : 0,
+      fps: hold ? null : wallMs > 0 ? round3(rendered.length * 1000 / wallMs) : 0,
+      idleFraction: rows.length ? round3(rows.filter(r => r.kind === 'idle').length / rows.length) : 0,
+      convergedMs: hold && converged ? round3(converged.t - t0) : null,
+      idleAfterMs: hold && idle ? round3(idle.t - t0) : null,
       onTimeFraction: onTimeFraction(intervals, this.refreshMs),
       droppedFrames: droppedFrames(intervals, this.refreshMs),
       intervalMs: distribution(intervals),
@@ -340,7 +355,8 @@ export class BenchmarkRunner {
       rows: rows.map(r => {
         const b = r.gpu ? passBuckets(r.gpu) : null;
         return [r.t, r.phase, r.pose, r.kind, r.intervalMs, r.cpuMs, r.renderCpuMs, r.submitToDoneMs,
-          r.gpu ? round3(r.gpu.gpuSpanMs) : null, ...PASS_BUCKETS.map(k => b ? round3(b[k]) : null), r.activeSplats];
+          r.gpu ? round3(r.gpu.gpuSpanMs) : null, ...PASS_BUCKETS.map(k => b ? round3(b[k]) : null), r.activeSplats,
+          r.refining === null ? null : Number(r.refining)];
       }),
     };
   }
@@ -372,7 +388,7 @@ export class BenchmarkRunner {
         // The first frames of a block warm the switched path.
         const row: Row = {t: now, phase: on ? 'on' : 'off', pose, kind: frame.rendered ? 'full' : 'coalesced',
           intervalMs: frame.rendered && prev !== null ? now - prev : null, cpuMs: frame.cpuMs,
-          renderCpuMs: frame.renderCpuMs, submitToDoneMs: null, gpu: null, activeSplats: null};
+          renderCpuMs: frame.renderCpuMs, submitToDoneMs: null, gpu: null, activeSplats: null, refining: null};
         if (frame.rendered) {
           prev = now;
           this.observe(frame, row, submitted);
@@ -408,7 +424,7 @@ export class BenchmarkRunner {
     return {
       id: run.id, scene: run.scene.id, group: run.scene.group, optics: run.optics.id, canvas: run.canvas.id,
       status, reason, requested: this.canvasSize(run.canvas), actual: null, load: null, edits: null,
-      phases: {}, settleAfterStopMs: null, peakTrackedBytes: null, frames: null,
+      phases: {}, peakTrackedBytes: null, frames: null,
     };
   }
 
@@ -542,17 +558,64 @@ export class BenchmarkRunner {
       memory: {peakTrackedBytes: memory?.peakBytes ?? null, liveTrackedBytes: memory?.liveBytes ?? null},
       profilingOverhead: overhead,
       runs,
-      summary: summarise(runs),
+      summary: {...summarise(runs), gate: gate(runs, this.flightIntervals)},
       errors: this.errors,
     };
   }
 }
 
-export function summarise(runs: RunRecord[]): BenchmarkReport['summary'] {
+/**
+ * The frame-rate gate: flight phase, survey optics, DPR 1 canvas (the app
+ * draws at CSS pixels), per scene and per scene group. A scene passes when
+ * its p50 and p95 flight frame intervals are within the budget; a group
+ * passes when every one of its scenes ran and the pooled intervals pass.
+ */
+export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>): GateRecord {
+  const {phase, optics, canvas, budgetMs} = GATE;
+  const scenes: GateRecord['scenes'] = {};
+  const groups: GateRecord['groups'] = {};
+  const pooled = new Map<string, number[]>();
+  for (const scene of SCENES) {
+    const run = runs.find(r => r.scene === scene.id && r.optics === optics && r.canvas === canvas);
+    const values = run?.status === 'ok' ? intervals.get(run.id) ?? [] : [];
+    const d = distribution(values);
+    const measured = run?.status === 'ok' && d.n > 0;
+    scenes[scene.id] = {
+      group: scene.group, status: run?.status ?? 'not-run', frames: d.n,
+      intervalP50Ms: measured ? d.p50 : null, intervalP95Ms: measured ? d.p95 : null,
+      pass: measured ? d.p50 <= budgetMs && d.p95 <= budgetMs : null,
+    };
+    if (!pooled.has(scene.group)) pooled.set(scene.group, []);
+    pooled.get(scene.group)!.push(...(measured ? values : []));
+    groups[scene.group] ??= {scenes: [], missing: [], frames: 0, intervalP50Ms: null, intervalP95Ms: null, pass: null};
+    groups[scene.group]!.scenes.push(scene.id);
+    if (!measured) groups[scene.group]!.missing.push(scene.id);
+  }
+  for (const [group, values] of pooled) {
+    const g = groups[group]!;
+    const d = distribution(values);
+    g.frames = d.n;
+    if (d.n) {
+      g.intervalP50Ms = d.p50;
+      g.intervalP95Ms = d.p95;
+    }
+    // A group with an unmeasured scene is not a pass, but its own numbers still fail it.
+    const within = d.n > 0 && d.p50 <= budgetMs && d.p95 <= budgetMs;
+    g.pass = g.missing.length ? (d.n && !within ? false : null) : within;
+  }
+  const verdicts = Object.values(groups).map(g => g.pass);
+  return {
+    phase, optics, canvas, budgetMs,
+    scenes, groups,
+    pass: verdicts.includes(false) ? false : verdicts.every(v => v === true) ? true : null,
+  };
+}
+
+export function summarise(runs: RunRecord[]): Omit<BenchmarkReport['summary'], 'gate'> {
   const ok = runs.filter(r => r.status === 'ok');
   const groups: Record<string, number | null> = {};
   for (const group of new Set(runs.map(r => r.group))) {
-    const fps = ok.filter(r => r.group === group && r.phases.flight).map(r => r.phases.flight!.fps);
+    const fps = ok.filter(r => r.group === group && r.phases.flight).map(r => r.phases.flight!.fps).filter((f): f is number => f !== null);
     groups[group] = fps.length ? distribution(fps).p50 : null;
   }
   const totals = new Map<string, number>();

@@ -121,6 +121,12 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     add('Device', adapter || 'Unknown');
     add('Display', `${fixed(d.refreshHz, 0)} Hz · ${d.cssWidth}×${d.cssHeight} at ${d.devicePixelRatio}×`);
     for (const [group, fps] of Object.entries(report.summary.flightFpsByGroup)) add(`Flight fps, ${group}`, fixed(fps));
+    const gate = report.summary.gate;
+    const verdict = (pass: boolean | null) => pass === null ? 'not measured' : pass ? 'pass' : 'fail';
+    add(`60 fps gate (${gate.optics}, ${gate.canvas})`, verdict(gate.pass));
+    for (const [group, g] of Object.entries(gate.groups)) {
+      add(`Gate, ${group}`, `${verdict(g.pass)} · p50 ${fixed(g.intervalP50Ms, 1)} ms · p95 ${fixed(g.intervalP95Ms, 1)} ms`);
+    }
     add('Heaviest GPU stage', report.summary.heaviestPass ?? '—');
     const o = report.profilingOverhead;
     if (o) add('Profiling cost', `${fixed(o.delta.cpuP50Ms, 2)} ms CPU · ${fixed(o.delta.submitToDoneP50Ms, 2)} ms to completion`);

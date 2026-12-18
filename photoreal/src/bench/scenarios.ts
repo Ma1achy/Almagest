@@ -63,6 +63,12 @@ export const CANVASES: readonly BenchCanvas[] = [
   {id: 'dpr1', scale: 1},
 ];
 
+/**
+ * The frame-rate gate: the flight phase in the survey look at DPR 1 (what
+ * the app draws today), against one 60 Hz frame. Groups are SCENES.group.
+ */
+export const GATE = {phase: 'flight', optics: 'survey', canvas: 'dpr1', budgetMs: 16.7} as const;
+
 /** Every run freezes detector noise so frames are repeatable. */
 export const FIXED_OBS: Record<string, unknown> = {freezeDetectorNoise: true};
 
