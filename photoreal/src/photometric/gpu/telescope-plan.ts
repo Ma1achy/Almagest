@@ -224,8 +224,10 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   // The ideal 3x3 transfer fits in the direct pass on every GPU tier. A
   // live plan draws any symmetric 3x3 kernel there too: it differs from the
   // transform only in how the outermost pixels keep their flux.
+  // The direct pass overwrites the result, so only a single-layer live
+  // plan takes this route; supplementary layers accumulate in transforms.
   const direct = kernels.length > 0 && kernels[0]!.radius === 1 &&
-    (camera.virtualCamera || (!!approximate && kernels.every(symmetric3x3)));
+    (camera.virtualCamera || (!!approximate && !layers && kernels.every(symmetric3x3)));
   const r = grid.bypass || direct ? 0 : kernels[0]!.radius;
   const n = transformSize(r);
   const wide = r > n / 4;

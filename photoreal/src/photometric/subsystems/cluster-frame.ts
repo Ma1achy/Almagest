@@ -15,7 +15,7 @@ import { SplatBufferWriter } from './writer';
 // never change when an observation resolves a different set of stars.
 const CAPACITY = 32768;
 // Foreground columns a live frame may integrate (see ClusterFrame.fronts).
-const LIVE_REFRESH = 48;
+const LIVE_REFRESH = 32;
 
 /** Five-sigma point detection over a noise-equivalent PSF footprint.
  * Detector uniforms carry electrons per nMgy, sky + dark, read rms and reads.
