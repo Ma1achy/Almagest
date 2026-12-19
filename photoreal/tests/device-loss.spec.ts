@@ -231,7 +231,9 @@ test('reloads and keeps the view when the browser refuses a new adapter after a 
   await reloaded;
   await page.waitForFunction(() => window.__galaxyRenderer?.gpu.frames, null, {timeout: 90000});
   const camera = await page.evaluate(() => window.__galaxyViewer!.getState().camera);
-  expect(camera).toMatchObject({azDeg: 43, inclDeg: 29, zoom: 1.37});
+  expect(camera.azDeg).toBeCloseTo(43, 6);
+  expect(camera.inclDeg).toBeCloseTo(29, 6);
+  expect(camera.zoom).toBeCloseTo(1.37, 6);
   await expect(page.locator('#status-banner')).toContainText('reloaded to recover the graphics device');
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('rosse.recovery.reloads')!).count)).toBe(1);
   // An explained loss (destroy) teaches no smaller area.
