@@ -386,6 +386,29 @@ function integratedBlend(scale: number) {
 
 const NARROWBAND_DISPLAY = [1, 0, 0] as const;
 
+/**
+ * The observation inputs the band tables depend on. Display parameters
+ * (gain, stretch, exposure, tone) act after the detector and are not here, so
+ * they never rebuild the tables or re-deposit the dust volume.
+ * `halphaNarrowbandWeight` still adds the line to the red transport channel;
+ * it leaves this key when F658N becomes its own filter.
+ */
+export function transportKey(obs: ObsState): string {
+  return [obs.filmDevice ?? '', obs.presentMode, obs.surveyPreset, obs.bandIds.join(','),
+    obs.bandWavelengthsUm.join(','), obs.distanceMpc, obs.redshiftZ, obs.halphaNarrowbandWeight ?? ''].join(':');
+}
+
+/** Display-only stretch terms, evaluated every frame from the observation. */
+export function displayStretch(obs: ObsState) {
+  const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands'
+    ? SURVEY_PRESETS[obs.surveyPreset] : null;
+  return {
+    displayWeightsRgb: preset ? preset.displayWeightsRgb : [0.88, 1.0, 1.18] as [number, number, number],
+    displayGain: (preset ? preset.displayGain : 0.44) * (obs.displayGainMult ?? 1.0),
+    luptonQ: obs.luptonQ ?? (preset ? preset.luptonQ : 8.5),
+  };
+}
+
 /** Build the 331 x vec4<f32> GPU BandLutBuffer matching Python SpectralLibrary.compile_band_lut. */
 export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut {
   const fluxScale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
@@ -509,14 +532,7 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
     }
   }
 
-  const gainMult = obs.displayGainMult ?? 1.0;
-  return {
-    lut,
-    kExt,
-    displayWeightsRgb: preset ? preset.displayWeightsRgb : [0.88, 1.0, 1.18],
-    displayGain: (preset ? preset.displayGain : 0.44) * gainMult,
-    luptonQ: obs.luptonQ ?? (preset ? preset.luptonQ : 8.5),
-  };
+  return { lut, kExt, ...displayStretch(obs) };
 }
 
 /** Balmer lines in the Case-B line taps: one line per channel, [R, G, B]. */
@@ -627,6 +643,8 @@ function stellarGrid(log10AgeYr: number, log10ZSolar: number, fNeb: number, grid
 
 // Each additional raster holds at most one filter per channel. Keep the
 // display LUT intact for extinction, culling and exposure metering.
+// The F658N line stays in the primary red channel (no separate layer): a
+// layer re-deposits and re-marches the dust volume every frame.
 export function displaySupplements(obs: ObsState) {
   const layers: { lut: Float32Array<ArrayBuffer>; wavelengths: number[]; narrow: boolean }[] = [];
   if (obs.presentMode !== 1) return layers;
@@ -634,7 +652,6 @@ export function displaySupplements(obs: ObsState) {
     obs.surveyPreset === 'custom_bands' || obs.surveyPreset === 'custom_lambda'
       ? undefined
       : SURVEY_PRESETS[obs.surveyPreset];
-  const ha = obs.halphaNarrowbandWeight ?? preset?.halphaNarrowbandWeight ?? 0;
   const mix = preset?.channelMix;
   const scale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
   function layer(terms: (SurveyBandMixTerm | undefined)[], narrow: boolean) {
@@ -666,15 +683,5 @@ export function displaySupplements(obs: ObsState) {
         mix.map((channel) => channel[i]),
         false,
       );
-  const bandId = preset?.halphaBandId;
-  if (ha > 0 && bandId)
-    layer(
-      NARROWBAND_DISPLAY.map((weight) => ({
-        bandId,
-        weight: ha * weight,
-        nebularDeltaOnly: true,
-      })),
-      true,
-    );
   return layers;
 }

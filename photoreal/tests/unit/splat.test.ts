@@ -377,16 +377,9 @@ describe('Stage S0 v3 Arcball Camera, TNG50 Presets, SpaceEngine Starfield & Kee
     expect(lutHa.lut[offSc]).toBeCloseTo(lutNoHa.lut[offSc] ?? 0, 6);
     expect(lutHa.lut[offSn] ?? 0).toBeGreaterThan(lutNoHa.lut[offSn] ?? 0);
 
-    const [line] = displaySupplements(hstObs);
-    expect(line?.narrow).toBe(true);
-    expect(line?.wavelengths).toEqual([0.658596, 0.658596, 0.658596]);
-    expect(line!.lut[offSc]).toBe(0);
-    for (let c = 0; c < 3; c++) {
-      const extra = line!.lut[offSn + c]!;
-      if (c === 0) expect(extra).toBeGreaterThan(0);
-      else expect(extra).toBe(0);
-      expect((lutNoHa.lut[offSn + c]! + extra) / lutHa.lut[offSn + c]!).toBeCloseTo(1, 6);
-    }
+    // The line stays in the primary red channel: no separate raster layer
+    // (each layer re-deposited and re-marched the dust volume every frame).
+    expect(displaySupplements(hstObs)).toEqual([]);
     expect(displaySupplements({ ...hstObs, presentMode: 2 })).toEqual([]);
     expect(displaySupplements({ ...hstObs, halphaNarrowbandWeight: 0 })).toEqual([]);
 
