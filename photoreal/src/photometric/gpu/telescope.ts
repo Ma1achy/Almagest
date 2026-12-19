@@ -182,8 +182,9 @@ export class TelescopePass {
         points.count * POINT_SOURCE_BYTES > points.records.size)
     )
       throw new Error('Point list does not match the native scene grid');
-    // Bypass and the virtual 3x3 path are cheap. Build those in place.
-    const deferred = defer && !grid.bypass && !camera.virtualCamera;
+    // Bypass is cheap. Build it in place. A virtual camera's live plan moves
+    // with every zoom step like any other, so it is built in the worker too.
+    const deferred = defer && !grid.bypass;
     const kernelScale = deferred ? 2 ** (Math.round(Math.log2(scale) * 64) / 64) : scale;
     const parts = [
       kernelScale,

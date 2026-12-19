@@ -166,7 +166,11 @@ fn source(p: vec2<i32>, channel: u32) -> f32 {
   let r = i32(cfg.radius);
   let lo = vec2<u32>(max(vec2<i32>(0),vec2<i32>(r)-p));
   let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
-  let mass = prefix(hi,channel)-prefix(vec2<u32>(lo.x,hi.y),channel)-prefix(vec2<u32>(hi.x,lo.y),channel)+prefix(lo,channel);
+  // Away from the frame edges the whole kernel lands inside: one lookup.
+  var mass = prefix(hi,channel);
+  if (any(lo > vec2<u32>(0)) || any(hi < vec2<u32>(u32(2*r+1)))) {
+    mass += prefix(lo,channel)-prefix(vec2<u32>(lo.x,hi.y),channel)-prefix(vec2<u32>(hi.x,lo.y),channel);
+  }
   let i = u32(p.y)*cfg.stride+u32(p.x);
   let v = scene[4u*i+cfg.band+channel];
   // A transform spreads every input over its whole tile: one non-finite or
@@ -390,32 +394,39 @@ fn upsample(@builtin(global_invocation_id) id: vec3<u32>) {
   result[index+3u] = scene[4u*(id.y*cfg.stride+id.x)+3u];
 }
 
+fn sceneFlux(p: vec2<u32>) -> vec3<f32> {
+  let i = 4u*(p.y*cfg.stride+p.x);
+  return vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u]));
+}
+
 @compute @workgroup_size(8,8)
 fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy>=cfg.size)) { return; }
-  for (var b=0u;b<4u;b++) {
-    let stored = scene[4u*(id.y*cfg.stride+id.x)+b];
-    let centre = select(stored, flux(stored), b < 3u);
-    var value = centre;
-    // Direct jobs reuse the six FFT scheduling words for RGB side/corner
-    // weights. Zero weights give an exact copy for diagnostic taps.
-    let weights = array<vec2<u32>,3>(vec2u(cfg.step,cfg.tiles),
-      vec2u(cfg.sourceTiles,cfg.sourceCount),vec2u(cfg.margin,cfg.batch));
-    if (b < 3u) {
-      let w = bitcast<vec2<f32>>(weights[b]);
-      if (w.x > 0.0) {
-        for (var y = -1; y <= 1; y++) {
-          for (var x = -1; x <= 1; x++) {
-            let p = vec2<i32>(id.xy)+vec2<i32>(x,y);
-            if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { continue; }
-            let sample = flux(scene[4u*(u32(p.y)*cfg.stride+u32(p.x))+b]);
-            value += (sample-centre)*select(w.x,w.y,x*y != 0);
-          }
-        }
+  // Direct jobs reuse the six FFT scheduling words for RGB side/corner
+  // weights. Zero weights give an exact copy for diagnostic taps.
+  let r = bitcast<vec2<f32>>(vec2u(cfg.step,cfg.tiles));
+  let g = bitcast<vec2<f32>>(vec2u(cfg.sourceTiles,cfg.sourceCount));
+  let b = bitcast<vec2<f32>>(vec2u(cfg.margin,cfg.batch));
+  let side = vec3<f32>(r.x,g.x,b.x);
+  let corner = vec3<f32>(r.y,g.y,b.y);
+  let centre = sceneFlux(id.xy);
+  var value = centre;
+  // Read each neighbour once for all three bands.
+  if (any(side > vec3<f32>(0))) {
+    for (var y = -1; y <= 1; y++) {
+      for (var x = -1; x <= 1; x++) {
+        let p = vec2<i32>(id.xy)+vec2<i32>(x,y);
+        if ((x == 0 && y == 0) || any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { continue; }
+        let w = select(side,corner,vec3<bool>(x*y != 0));
+        value += (sceneFlux(vec2<u32>(p))-centre)*select(vec3<f32>(0),w,side > vec3<f32>(0));
       }
     }
-    result[4u*(id.y*cfg.size.x+id.x)+b] = value;
   }
+  let o = 4u*(id.y*cfg.size.x+id.x);
+  result[o] = value.x;
+  result[o+1u] = value.y;
+  result[o+2u] = value.z;
+  result[o+3u] = scene[4u*(id.y*cfg.stride+id.x)+3u];
 }
 
 // One group finds the brightest optical peak across all filters. Reuse FFT

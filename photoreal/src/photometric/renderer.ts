@@ -1538,7 +1538,7 @@ export class RenderResources {
       const co = this.camOpticsF32;
       const beam = Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2);
       this.clusters.update(camera, params.seed, detectionLimit(co, beam), scale * (1 + obs.redshiftZ)**2, beam,
-        {co, area: grid.solidAngleArcsec2});
+        {co, area: grid.solidAngleArcsec2}, this.deferOptics);
       const stars = this.clusters.members;
       // Cluster members already passed the detector test. Their parent
       // retains the complement in the volume, outside the field-star LF.

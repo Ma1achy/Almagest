@@ -199,6 +199,10 @@ export function trimWings(kernels: Kernel[]): Kernel[] {
   return kernels.map(k => map.get(k)!);
 }
 
+// Equal side and equal corner weights: the direct pass holds two per channel.
+const symmetric3x3 = ({ flux: f }: Kernel) =>
+  f[1] === f[3] && f[1] === f[5] && f[1] === f[7] && f[0] === f[2] && f[0] === f[6] && f[0] === f[8];
+
 export function buildTransferPlan(grid: OpticalGrid, width: number, height: number,
   limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false): TransferPlan {
   const { camera } = grid;
@@ -217,8 +221,12 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
     }
     kernels = trimWings(kernels);
   }
-  // The ideal 3x3 transfer fits in the direct pass on every GPU tier.
-  const r = grid.bypass || (camera.virtualCamera && kernels[0]!.radius === 1) ? 0 : kernels[0]!.radius;
+  // The ideal 3x3 transfer fits in the direct pass on every GPU tier. A
+  // live plan draws any symmetric 3x3 kernel there too: it differs from the
+  // transform only in how the outermost pixels keep their flux.
+  const direct = kernels.length > 0 && kernels[0]!.radius === 1 &&
+    (camera.virtualCamera || (!!approximate && kernels.every(symmetric3x3)));
+  const r = grid.bypass || direct ? 0 : kernels[0]!.radius;
   const n = transformSize(r);
   const wide = r > n / 4;
   const step = wide ? n / 2 : n - 2 * r;
@@ -230,7 +238,7 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   const cache = new Map<Kernel, number>();
   let sum = 0;
   for (let layer = 0; layer <= layers; layer++) {
-    pinhole.push(!r && !grid.bypass && camera.virtualCamera
+    pinhole.push(!r && !grid.bypass && direct
       ? kernels.slice(3*layer,3*layer+3).flatMap(k => [k.flux[1]!, k.flux[0]!]) : []);
     slots.push([]);
     if (!r) continue;
