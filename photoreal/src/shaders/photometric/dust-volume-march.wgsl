@@ -292,12 +292,14 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
 fn dv_termination_rate(k_ext: vec3f, column: bool) -> f32 {
   return select(min(k_ext.x, min(k_ext.y, k_ext.z)), 0.0, column);
 }
-// Optical depth in that band where radiance ends: transmittance e^-6
-// (0.25%), against e^-11 before. The displayed 8-bit image keeps 99.8% of
-// pixels within 2 levels on every harness path. The raster-stage readbacks
-// that report tau_V (tauV, emissionNoDust, lineHa) keep the deeper e^-11.
+// Optical depth in that band where radiance ends: transmittance e^-7
+// (0.09%), against e^-11 before. The displayed 8-bit image keeps 99.9% of
+// pixels within 2 levels on every harness path. With the longer stellar
+// steps, e^-6 moved the Milky Way Halpha lock (0,90) past its bound. The
+// raster-stage readbacks that report tau_V (tauV, emissionNoDust, lineHa)
+// keep the deeper e^-11.
 fn dv_termination_tau() -> f32 {
-  return select(6.0, 11.0, obs.counts_pad.z == 2u && (obs.counts_pad.w & 0xffu) == 1u);
+  return select(7.0, 11.0, obs.counts_pad.z == 2u && (obs.counts_pad.w & 0xffu) == 1u);
 }
 
 // First row of this dispatch. A march longer than one submit's GPU budget
