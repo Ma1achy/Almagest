@@ -33,6 +33,9 @@ import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
+import { NEBULAR_LINES, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
+import { lineFilterWeight } from './physics/gas/lines';
+import { params as gasParams } from './physics/data/params';
 
 interface BakedBandEntry {
   svo_filter_id: string;
@@ -241,6 +244,72 @@ export function observedFluxScale(distanceMpc: number, redshiftZ: number): numbe
   return ((1.0 + redshiftZ) * SED_TABLE.units.lum_1e6_lsun_r_to_nmgy_mpc2) / d2;
 }
 
+// Nebular emission of the ionised gas, per unit of a record's line light.
+// Hα is the Case-B line the record's ionising rate gives (nebularFraction
+// normalises line light to it); the other lines follow from the region's
+// physical state (physics/gas/nebula.ts: Byler+17 metal lines at the gas-phase
+// abundances, Case-B hydrogen at T_e). Each line enters a filter at its
+// observed wavelength. The nebular continuum stays the SSP table's smooth part.
+// Records carry no ionisation parameter yet: the table uses the Strömgren U
+// of a typical rendered region (Q = 1e50 s^-1, n = 10 cm^-3).
+const NEB_LOG_U = stromgrenLogU(1e50, 10);
+const HA_E = (() => {
+  const grid = raw.scrubber.wavelength_um;
+  const i = grid.findIndex(x => x >= .65);
+  const width = .5 * Math.log(grid[i + 1]! / grid[i - 1]!);
+  return raw.scrubber.star_neb_delta.map(row => row.map(v => width * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
+})();
+// Line-free nebular continuum: the median of five bins removes the lines.
+const NEB_CONT = raw.scrubber.star_neb_delta.map(row => row.map(v => v.map((_, i) => {
+  const win = v.slice(Math.max(0, i - 2), i + 3).sort((a, b) => a - b);
+  return win[win.length >> 1]!;
+})));
+const LINE_SHARE = raw.grids.log10_z_solar.map(logZ => raw.grids.log10_age_yr.map(age => {
+  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH + logZ, ageYr: 10 ** age, neCm3: 10 });
+  // E_l / E_Hα = (L_l lambda_l) / (L_Hα lambda_Hα).
+  return NEBULAR_LINES.map(name => [nebularRestUm(name), l[name] * nebularRestUm(name) / (l.Ha * nebularRestUm('Ha'))] as const);
+}));
+
+function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
+  return LINE_SHARE.map((row, iz) => row.map((lines, ia) => {
+    let cont = 0;
+    const spec = NEB_CONT[iz]![ia]!;
+    for (let l = 0; l < contWeights.length; l++) cont += spec[l]! * contWeights[l]!;
+    let line = 0;
+    for (const [um, share] of lines) line += share * lineWeight(um);
+    return cont + (HA_E[iz]?.[ia] ?? 0) * line;
+  }));
+}
+
+/** Rest-frame grid weights of a registered band at redshift z (sum 1). */
+function bandGridWeights(bandId: string, redshiftZ: number) {
+  const band = bands.get(bandId)!;
+  const grid = SED_TABLE.scrubber.wavelength_um;
+  const w = new Float64Array(grid.length);
+  let j = 1;
+  for (const [i, weight] of band.weights) {
+    const rest = grid[i]! / (1 + redshiftZ);
+    while (j < grid.length - 1 && grid[j]! < rest) j++;
+    const t = Math.min(1, Math.max(0, (rest - grid[j-1]!) / (grid[j]! - grid[j-1]!)));
+    w[j-1]! += weight * (1-t);
+    w[j]! += weight * t;
+  }
+  return w;
+}
+
+/** A line's weight in grid-weighted channels (film layers, synthetic filters): w_bin / d ln(lambda). */
+function gridLineWeight(w: Float64Array) {
+  const grid = SED_TABLE.scrubber.wavelength_um;
+  return (restUm: number) => {
+    let i = 1;
+    while (i < grid.length - 1 && grid[i]! < restUm) i++;
+    const lo = Math.sqrt(grid[i - 1]! * grid[i]!);
+    const k = restUm < lo ? i - 1 : i;
+    const dln = Math.log(grid[Math.min(k + 1, grid.length - 1)]! / grid[Math.max(k - 1, 0)]!) / 2;
+    return (w[k] ?? 0) / dln;
+  };
+}
+
 function interpBandZ(
   bandId: string,
   redshiftZ: number,
@@ -263,7 +332,9 @@ function interpBandZ(
       w[j]! += weight * t;
       kExt += weight * attenuationKLambda(rest);
     }
-    return integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ?? kExt);
+    const out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ?? kExt);
+    if (!fspsOnly) out.sn = nebularTable((um) => lineFilterWeight(bandId, um, redshiftZ), w);
+    return out;
   }
   const zg = SED_TABLE.grids.redshift_z;
   const zClamped = Math.min(Math.max(redshiftZ, zg[0] ?? 0), zg[zg.length - 1] ?? 0.2);
@@ -296,7 +367,8 @@ function interpBandZ(
   }
   return {
     sc,
-    sn: lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []),
+    sn: fspsOnly ? lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []) :
+      nebularTable((um) => lineFilterWeight(bandId, um, zClamped), bandGridWeights(bandId, zClamped)),
     dd: lerp2d(b.dust_diff_by_z[lo] ?? [], b.dust_diff_by_z[hi] ?? []),
     dp: lerp2d(b.dust_pdr_by_z[lo] ?? [], b.dust_pdr_by_z[hi] ?? []),
     // The grain model through the native throughput (the baked k_ext_by_z
@@ -355,7 +427,7 @@ function integrateSed(w: Float64Array, kExt: number) {
 
   return {
     sc: dot3(SED_TABLE.scrubber.star_cont),
-    sn: dot3(SED_TABLE.scrubber.star_neb_delta),
+    sn: nebularTable(gridLineWeight(w), w),
     dd: dot3(SED_TABLE.scrubber.dust_diff),
     dp: dot3(SED_TABLE.scrubber.dust_pdr),
     kExt,
