@@ -68,6 +68,8 @@ export class VtResidency {
   /** Nodes wanted but left without a brick (pool exhausted after eviction): the CPU side of contentMiss. */
   missed = 0;
   evicted = 0;
+  /** Nodes the last select wanted but could not give a dust or light brick (diagnostics). */
+  missing = { dust: new Set<number>(), light: new Set<number>() };
   stats: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
   constructor(readonly tree: VtTree, readonly pool: VtPool, readonly maxLevel: number) {}
 
@@ -103,6 +105,8 @@ export class VtResidency {
     const frame = opt.frame ?? 0;
     const lightLevel = opt.lightLevel ?? -Infinity;
     const st: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
+    this.missing.dust.clear();
+    this.missing.light.clear();
     const { first, dims } = this.tree.roots[system]!;
     // Breadth first: coarse levels allocate before fine ones, so a pool
     // overflow (telemetry; the lever is tol_content) only loses detail that
@@ -122,7 +126,7 @@ export class VtResidency {
       if (!this.slots.has(n)) {
         const flat = !content.full(lo, edge);
         const s = this.allocate('dust', flat, frame);
-        if (!s) { st.overflow++; this.missed++; } else {
+        if (!s) { st.overflow++; this.missed++; this.missing.dust.add(n); } else {
           this.slots.set(n, s);
           const word = packSlotWord(s.slot, { sub: s.sub, flat });
           // Not resident until its fill lands (vt_node_apply sets the bit).
@@ -134,7 +138,7 @@ export class VtResidency {
       if (s) { st.bricks++; if (s.flat) st.flat++; else st.full++; }
       if (level <= lightLevel && !this.light.has(n)) {
         const l = this.allocate('light', false, frame);
-        if (!l) { this.missed++; } else {
+        if (!l) { this.missed++; this.missing.light.add(n); } else {
           this.light.set(n, l);
           const word = packSlotWord(l.slot, { sub: 0, flat: false });
           this.tree.setWord(n, VtNodeWord.light, word);
@@ -162,6 +166,7 @@ export class VtResidency {
   }
 
   slotOf(node: number) { return this.slots.get(node); }
+  lightOf(node: number) { return this.light.get(node); }
 }
 
 /** Closed-form content of an isolated disc from its gas tables (local = canonical frame). */

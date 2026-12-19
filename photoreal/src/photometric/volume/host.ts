@@ -16,8 +16,8 @@ import { DIR_ROWS, DUST_ABS_BOL_OVER_V, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dus
 import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
 import { VT_FILL_WGSL, VtFill } from './fill';
 import { VtGasMaps } from './gas';
-import { VT_LIGHT_STORED, vtCellSize, vtRootLevel } from './lattice';
-import { VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS } from './layout';
+import { VT_LIGHT_STORED, vtCellSize, vtLevel, vtRootLevel } from './lattice';
+import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtNodeWord } from './layout';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye, type VtFillJob } from './residency';
@@ -27,6 +27,9 @@ import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
 import type { VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
+import { AnalyticDiscGas } from '../physics/gas/gas-field';
+import { GalaxyPotential } from '../physics/potential';
+import { galaxyInput, USE_GAS_FIELD } from '../physics/galaxy-model';
 
 /**
  * Content levels. The sampler reads the gas maps directly (ruling 2), so the
@@ -44,6 +47,7 @@ export const VT_PREDICT_S = [0.25, 0.5, 1.0] as const;
 export const VT_BUDGET: VtPoolBudget = { dustSlots: 768, lightSlots: 1536 };
 const MAX_NODES = 65536;
 
+export interface VtDebugNode { lo: V3; edge: number; level: number; state: 'resident' | 'prefetching' | 'missing' }
 export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace }
 export interface VtSceneInput {
   /** Changes whenever any input below changes (scene version). */
@@ -100,7 +104,7 @@ interface VtScene {
   key: string;
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
   content: VtContent; prims: VtPrimSource[]; fillData: GPUBuffer; kpcPerUnit: number; lBol: number;
-  lightRow: number; lightsFrozen: boolean; pendingLight: VtFillJob[]; primsAt: number;
+  lightRow: number; lightsFrozen: boolean; pendingLight: VtFillJob[]; primsAt: number; maxLevel: number;
   bg?: GPUBindGroup;
 }
 
@@ -201,14 +205,26 @@ export class VtHost {
   private async build(inp: VtSceneInput): Promise<VtScene | null> {
     const dev = this.device, Q = dev.queue;
     await this.ready;
-    const gals = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
+    const found = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
     // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
-    if (!gals.length) return null;
-    // A context from the catalogue worker loses the gas's non-enumerable
-    // back-reference (AnalyticDiscGas.frame); the map builders read it.
-    for (const g of gals) {
-      if (!(g.ctx.gas as { frame?: unknown }).frame) Object.defineProperty(g.ctx.gas, 'frame', { value: { ...g.ctx, gas: null }, enumerable: false });
-    }
+    if (!found.length) return null;
+    // A context from the catalogue worker is a structured clone: its gas
+    // is plain data without the potential, the profiles' methods or the
+    // back-reference the map builders use. Rebuild it from the same
+    // params, keeping what the generator set on the clone (the vertical
+    // solution from the thin-disc light, the reference density).
+    const gals = found.map(g => {
+      if ((g.ctx.gas as unknown) instanceof AnalyticDiscGas) return g;
+      const old = g.ctx.gas!;
+      const model = new GalaxyPotential(galaxyInput(g.ctx.params, USE_GAS_FIELD));
+      const ctx = { ...g.ctx };
+      const gas = new AnalyticDiscGas(model, model.profiles!, ctx);
+      gas.tables.vertical = old.tables.vertical;
+      gas.referenceDensity = old.referenceDensity;
+      gas.ionised = old.ionised;
+      ctx.gas = gas;
+      return { ...g, ctx };
+    });
     const gas = await VtGasMaps.build(dev, gals.map(g => ({ gas: g.ctx.gas!, ctx: g.ctx })), 512);
     const primary = gals[0]!;
     const vol = inp.vol, k = inp.kpcPerUnit;
@@ -274,7 +290,7 @@ export class VtHost {
       Q.writeBuffer(b, 16, new Float32Array([inp.lBol, 0, 0, 0]));
     }
     return { key: inp.key, tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, lBol: inp.lBol,
-      lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1 };
+      lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1, maxLevel };
   }
 
   private destroyScene(sc: VtScene) {
@@ -434,6 +450,72 @@ export class VtHost {
     return { contentMiss: s[0]!, overlapDrop: s[1]! & 0xffff, stepCaps: s[1]! >>> 16, spans: s[2]!, samples: s[3]!, cpuMissed: this.missed };
   }
   resetStats() { this.device.queue.writeBuffer(this.stats, 0, new Uint32Array(4)); if (this.scene) this.scene.res.missed = 0; }
+
+  /**
+   * The tree for the diagnostics overlay: every node that holds content in
+   * `channel` (dust, gas and ionised gas share the dust brick in S1; gas is
+   * read from the maps, so its nodes are the non-empty ones), with its level
+   * and residency: resident (brick filled, in the display view), prefetching
+   * (filled for a predicted eye or held by LRU, outside the view) or missing
+   * (wanted, no slot). World = the system frame (identity in S1).
+   */
+  debugTree(channel: 'dust' | 'gas' | 'ionised' | 'light', inView: (lo: V3, edge: number) => boolean): VtDebugNode[] {
+    const sc = this.scene;
+    if (!sc) return [];
+    const t = sc.tree, out: VtDebugNode[] = [];
+    const missing = channel === 'light' ? sc.res.missing.light : sc.res.missing.dust;
+    for (let n = 0; n < t.count; n++) {
+      const { lo, edge } = t.box(n);
+      const level = t.level(n);
+      const empty = (t.word(n, VtNodeWord.dust) & VT_EMPTY) !== 0;
+      const owned = channel === 'light' ? sc.res.lightOf(n) : sc.res.slotOf(n);
+      let state: VtDebugNode['state'] | null = null;
+      if (missing.has(n)) state = 'missing';
+      else if (owned) state = inView(lo, edge) ? 'resident' : 'prefetching';
+      else if (channel === 'gas' && !empty && t.word(n, VtNodeWord.child) === 0) state = inView(lo, edge) ? 'resident' : 'prefetching';
+      if (state) out.push({ lo, edge, level, state });
+    }
+    return out;
+  }
+
+  /**
+   * What the march reads along one ray (diagnostics cursor): the first node
+   * holding content, its level (the content level) and the level the
+   * step footprint reads there (floor of vt_level). `pix` is the footprint
+   * per unit distance.
+   */
+  probe(o: V3, d: V3, pix: number): { distance: number; contentLevel: number; footprintLevel: number } | null {
+    const sc = this.scene;
+    if (!sc) return null;
+    const t = sc.tree, root = t.roots[0]!;
+    const len = Math.hypot(d[0], d[1], d[2]) || 1;
+    const u = [d[0] / len, d[1] / len, d[2] / len];
+    const rootLevel = t.level(root.first);
+    const find = (p: V3): number => {
+      for (let i = 0; i < root.dims[0] * root.dims[1] * root.dims[2]; i++) {
+        let n = root.first + i;
+        let b = t.box(n);
+        if (![0, 1, 2].every(k => p[k]! >= b.lo[k]! && p[k]! < b.lo[k]! + b.edge)) continue;
+        for (;;) {
+          const c = t.word(n, VtNodeWord.child);
+          if (!c) return n;
+          const h = b.edge / 2;
+          n = c + (p[0] >= b.lo[0] + h ? 1 : 0) + (p[1] >= b.lo[1] + h ? 2 : 0) + (p[2] >= b.lo[2] + h ? 4 : 0);
+          b = t.box(n);
+        }
+      }
+      return -1;
+    };
+    for (let s = 1e-3, k = 0; k < 4096 && s < 1e4; k++) {
+      const p: V3 = [o[0] + u[0]! * s, o[1] + u[1]! * s, o[2] + u[2]! * s];
+      const n = find(p);
+      if (n >= 0 && (t.word(n, VtNodeWord.dust) & VT_EMPTY) === 0 && sc.res.slotOf(n)) {
+        return { distance: s, contentLevel: t.level(n), footprintLevel: Math.floor(vtLevel(pix * s, rootLevel, sc.maxLevel)) };
+      }
+      s += Math.max(n >= 0 ? t.box(n).edge * 0.25 : 0.05, s * 2e-3);
+    }
+    return null;
+  }
 
   /** Pool use (slots) and residency for telemetry. */
   poolStats() { return this.scene ? { ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats } : null; }

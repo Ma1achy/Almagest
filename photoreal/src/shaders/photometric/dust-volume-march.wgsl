@@ -121,6 +121,18 @@ var<private> occ_k: f32;
 // 1/4 to 1/16: whatever lies behind contributes at most that fraction.
 fn occ_grow(tau: f32) -> f32 { return clamp(0.25 * exp(occ_k * tau), 1., 4.); }
 
+// The stellar grid voxel (xy) of the level holding p: the scale the
+// march steps at there (the levels grow away from the galaxy centre, as
+// the content does; finer detail is prefiltered to the step).
+fn dv_level_w(p: vec3f) -> f32 {
+  let q = abs(p);
+  let base = 61.44 * clip.lv[0].w;
+  let height = log2(max(1e-6, 4. * q.z / base));
+  let depth = min(height, .5 * (height + 3.));
+  let level = clamp(ceil(max(log2(max(1e-6, max(q.x, q.y) / base)), depth)), 0., f32(DV_LEVELS - 1u));
+  return clip.lv[u32(level)].w;
+}
+
 // Integrate the stellar field along the very same ray. A dust step
 // supplies its optical depth increment, empty bricks and the parts above
 // the gas supply zero. Subdivide long gaps to resolve stellar voxels.
@@ -423,7 +435,6 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         let lw = vt_local_per_world(sys);
         let ol = vt_to_local(sys, eye);
         let dl = vt_dir_to_local(sys, dir);
-        let floor_w = clip.lv[0].w;
         var hi = 0u;
         var t = span.t0;
         // Across the sheets: from the span's entry, then from each sample's
@@ -434,9 +445,11 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           if (steps >= DV_MAX_STEPS) { break; }
           steps += 1u;
           let fp = span_fp(ray, t);
-          // Along the ray: 1.4 footprints (never under the finest stellar
-          // voxel); across the sheets: m_sheet_step. Never below a footprint.
-          let step_t = max(min(1.4 * max(fp, floor_w) / d_len, vert), fp / d_len) * u_acc.cfg.y;
+          // Along the ray: 1.4 grid voxels of the level here (or footprints,
+          // if larger), growing with the optical depth behind; across the
+          // sheets: m_sheet_step. Never below a footprint.
+          let along = 1.4 * occ_grow(m_tau) * max(fp, dv_level_w(eye + dir * t));
+          let step_t = max(min(along / d_len, vert), fp / d_len) * u_acc.cfg.y;
           let dt = min(step_t, span.t1 - t);
           while (hi < np && hits.hit[hi].t < t + dt) {
             m_screen(hits.hit[hi].t, hits.hit[hi].tau_v * dust_on);
