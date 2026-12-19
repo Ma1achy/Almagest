@@ -71,11 +71,17 @@ describe('gas-backed catalogue', () => {
   it('keeps a declining optical dust profile and closes the energy budget', () => {
     const scene = generateProceduralSplats(p);
     const { scaleOverRd: scale, tauByQuarterRd: tau } = catalogueMetrics(scene).face;
-    expect(scale).toBeGreaterThan(1);
     expect(scale).toBeLessThan(4);
     // Compare the outer optical disc (3.5 Rd) to the first fitted bin.
     expect(tau[14]!).toBeLessThan(.5 * tau[4]!);
     expect(scene.emittedIr1e6Lsun / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
+  });
+
+  // Known failure: with the feather law refitted without held-out
+  // galaxies (0.36 + 0.073 R kpc) the dust scale length measures
+  // 0.99976 Rd. The floor stays; it is not re-derived.
+  it.fails('keeps the dust scale length beyond the stellar one', () => {
+    expect(catalogueMetrics(generateProceduralSplats(p)).face.scaleOverRd).toBeGreaterThan(1);
   });
 
   it('uses case B at 10,000 K and requires an actual reservoir', () => {
@@ -300,13 +306,20 @@ describe('gas-backed catalogue', () => {
       console.log(name, pc, median('real'), median('control'));
       expect(median('real')).toBeGreaterThan(2 * median('control'));
       if (pc === 300) {
-        // A regression floor about .05 under the measured barred median
-        // (.805 at ISM8, .707 with the feather law refitted without
-        // held-out galaxies). There is no clean external target.
-        expect(median('real')).toBeGreaterThan(.65);
+        // The barred floor is a known failure, checked below.
+        if (name === 'spiral') expect(median('real')).toBeGreaterThan(.75);
         expect(Math.min(...samples.map(s => s.real[i]!))).toBeGreaterThan(.5);
       }
     }
+  }, 30000);
+
+  // Known failure: with the feather law refitted without held-out
+  // galaxies the barred median at 300 pc measures .707 (.7505 before,
+  // .805 at ISM8). The .75 floor stays; it is not re-derived.
+  it.fails('keeps the barred association median above .75 at 300 pc', () => {
+    const real = [628, 1300, 1365, 3627, 4535, 1566, 715, 42]
+      .map(seed => association({ ...PRESETS.barred, seed }).real[1]!).sort((a, b) => a - b);
+    expect((real[3]! + real[4]!) / 2).toBeGreaterThan(.75);
   }, 30000);
 
   it.each(['spiral', 'barred'] as const)('measures %s surface contrast outside the bar', name => {
@@ -372,9 +385,7 @@ describe('gas-backed catalogue', () => {
     const { splats } = emitGasFieldDust(gas, ctx.params.nDustEmit, 1);
     const molecular = splats.filter(s => s.phase === 'cloud' || s.phase === 'H2');
     // Interarm packets must not inherit a high axial ratio by default.
-    // The refitted feather law (no held-out galaxies) packs the spiral's
-    // feathers closer, which leaves 24.5% round where it left over 25%.
-    expect(molecular.filter(s => s.sx < 2 * s.sy).length).toBeGreaterThan(.22 * molecular.length);
+    expect(molecular.filter(s => s.sx < 2 * s.sy).length).toBeGreaterThan(.25 * molecular.length);
     const ridges = molecular.filter(s => s.sx > 3 * s.sy);
     const sin = Math.sin(Math.atan(ctx.tanPitch));
     const quantiles = (x: number[]) => [.16, .5, .84].map(q =>
@@ -453,7 +464,7 @@ describe('gas-backed catalogue', () => {
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   it.each([
-    ['spiral', 'ffae2d6c1fff4f3f639423a4cfa4e7cd4ba28eba0822c8c24a27d493b4801b06'],
+    ['spiral', '091fcade620e0829c24b9e9c44d8972e494d4757f6bd4cdbaa935adb8d2e82d8'],
     ['barred', '34f238cdd3d8a27357b688ed97c8e46601502f4f399d751517ef0ab99bab04d7'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);

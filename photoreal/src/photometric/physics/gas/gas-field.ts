@@ -345,31 +345,16 @@ export function featherFrame(c: GalaxyStructureContext) {
   // Keep launch ranks fixed during edits, fading at corotation.
   const start = .22 + c.wBar * (length - .22);
   const pitch = Math.atan(c.tanPitch);
-  const launch = (sp: GalaxyStructureContext['spurs'][number], i: number, j: number, rank: number) => {
+  let rank = 0;
+  const spurs = c.spurs.map((sp, i) => {
+    // A renewal process lets groups and gaps persist across edits.
+    if (!i || c.spurs[i - 1]!.armIdx !== sp.armIdx) rank = 0;
+    rank += (rank ? 1 : .5) * (.30 + 1.14 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 56));
     const r0 = start + (start + .36 / (.073 * scale)) * Math.expm1(.073 * Math.sin(pitch) * rank);
     const kinematics = evalSpiralKinematics(c, r0);
-    // Interleaved capture streams alternate along each arm, so a launch
-    // added or dropped at corotation never swaps another arm's streams.
     return { ...sp, r0, kinematics, length: (.48 + 1.18 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 57)) / scale,
-      launch: front(c, sp.armIdx, r0 * scale, kinematics.dustPhaseRad) - kinematics.dustPhaseRad, stream: j % 2 };
-  };
-  const spurs: ReturnType<typeof launch>[] = [];
-  for (let first = 0; first < c.spurs.length;) {
-    const arm = c.spurs[first]!.armIdx;
-    let end = first;
-    while (end < c.spurs.length && c.spurs[end]!.armIdx === arm) end++;
-    // A renewal process lets groups and gaps persist across edits. It
-    // runs to corotation, so the spacing law, not the number of spur
-    // shapes the arm carries, sets how far out feathers reach.
-    let rank = 0;
-    for (let j = 0, n = end - first; j < 4 * n; j++) {
-      const i = j < n ? first + j : 4096 + 256 * arm + j;
-      if (j >= n && spurs[spurs.length - 1]!.r0 > c.rCorotation) break;
-      rank += (rank ? 1 : .5) * (.30 + 1.14 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 56));
-      spurs.push(launch(c.spurs[first + j % n]!, i, j, rank));
-    }
-    first = end;
-  }
+      launch: front(c, sp.armIdx, r0 * scale, kinematics.dustPhaseRad) - kinematics.dustPhaseRad };
+  });
   return { ...c, spurs };
 }
 
@@ -512,8 +497,8 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
       for (const { i, dr } of byRadius.get(Math.floor(10 * radius)) ?? []) {
         // Interleaved streams follow separate trajectories where
         // adjacent captures overlap. Averaging them fills the gaps.
+        if (i % 2 !== stream) continue;
         const sp = c.spurs[i]!;
-        if (sp.stream !== stream) continue;
         const launch = sp.kinematics!;
         const s = (radius - sp.r0) / dr;
         if (!(s > 0 && s < 1)) continue;
