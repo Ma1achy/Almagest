@@ -14,7 +14,8 @@ import { element } from './fields';
 declare global {
   interface Window {
     /** The last finished report, for tools that drive the page. */
-    __galaxyBenchmark?: {report: BenchmarkReport | null; running: boolean};
+    /** `engine` drives the same scenes, looks and flights in lockstep for profiling scripts. */
+    __galaxyBenchmark?: {report: BenchmarkReport | null; running: boolean; engine: SessionEngine};
   }
 }
 
@@ -89,7 +90,7 @@ const fixed = (x: number | null | undefined, digits = 1) => x === null || x === 
 export function installBenchmark(session: RendererSession, canvas: HTMLCanvasElement, viewportRoot: HTMLElement,
                                  setAllGuiVisible: (visible: boolean) => void) {
   const engine = new SessionEngine(session, canvas);
-  const state: {report: BenchmarkReport | null; running: boolean} = {report: null, running: false};
+  const state: {report: BenchmarkReport | null; running: boolean; engine: SessionEngine} = {report: null, running: false, engine};
   window.__galaxyBenchmark = state;
 
   const dialog = element('dialog', 'benchmark-dialog');
