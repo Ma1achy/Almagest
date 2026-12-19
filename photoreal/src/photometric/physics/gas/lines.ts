@@ -91,3 +91,19 @@ export function lineFilterWeight(bandId: string, restUm: number, z = 0, vKms = 0
 export function hasNativeCurve(bandId: string) {
   return bandId in BANDS;
 }
+
+/**
+ * Band-mean f_nu of a smooth rest-frame spectrum f(restUm) (per Hz), over the
+ * native curve: a photon counter weights by T d ln(lambda), an energy
+ * detector by T d nu. Exact for spectra smooth on the curve's sampling.
+ */
+export function bandMean(bandId: string, f: (restUm: number) => number, z = 0) {
+  const c = BANDS[bandId];
+  if (!c) throw new Error('No native curve for ' + bandId);
+  const { um: x, t } = c;
+  const energy = c.response === 'energy';
+  const w = (i: number) => t[i]! * f(x[i]! / (1 + z)) / (energy ? x[i]! * x[i]! : x[i]!);
+  let sum = 0;
+  for (let i = 1; i < x.length; i++) sum += 0.5 * (x[i]! - x[i - 1]!) * (w(i) + w(i - 1));
+  return sum / (energy ? c.nuNorm : c.lnNorm);
+}
