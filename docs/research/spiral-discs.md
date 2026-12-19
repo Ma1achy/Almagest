@@ -38,11 +38,11 @@ Renderer reading: φ ≈ 8–12° for Sa–Sab, 12–18° for Sb–Sbc, 18–28�
 ### 1.3 Grand design vs flocculent; role of bars and companions
 - Elmegreen & Elmegreen 1982 (MNRAS 201, 1021): grand-design (well-developed) arms in 32±10% of isolated unbarred spirals vs 67±6% in pairs/groups **[M via secondary summary]**.
 - Elmegreen & Elmegreen 1987 (ApJ 314, 3): 12-class scheme (AC 1–4 flocculent, 5–9 multi-armed, 12 grand design); grand-design (AC12) ≈ 10–13% of field spirals; ~60% flocculent/multi-armed **[M]**. Among early-type barred spirals the grand-design fraction ≈ 80% vs ≈ 40% for unbarred (Elmegreen & Elmegreen 1989) **[M]**.
-- Kendall et al. 2011 **[V]**: in NIR, ≈ half (18/31) of SINGS spirals are grand design; strong/close companions go with strong 2-armed IR spirals; no evidence bars *preferentially* trigger spirals; rings much more common in barred galaxies. m=2 amplitude in grand designs is only modestly higher than in non-grand-designs.
+- Kendall et al. 2011 **[V]**: in NIR, ≈ half (18/31) of SINGS spirals are grand design; strong/close companions go with strong 2-armed IR spirals; no evidence bars *preferentially* trigger spirals; rings much more common in barred galaxies. m=2 amplitude in grand designs is only modestly higher than in non-grand-designs. (Held-out: the SINGS sample includes held-out galaxies; not re-derived.)
 - Note: optical (B) images look more flocculent than NIR; old-star (NIR) arms are smoother — a stippled render of "old stars" should be smoother than the "young/HII" layer.
 
 ### 1.4 Arm–interarm contrast and arm width
-- Relative m=2 Fourier amplitude (A2/A0) in NIR/optical: ≈0.2 (weak, NGC 3184, NGC 4579) to ≈0.5–0.7 (strong grand design, e.g. NGC 1566) Kendall et al. 2011 **[V]**.
+- Relative m=2 Fourier amplitude (A2/A0) in NIR/optical: ≈0.2 (weak, NGC 3184, NGC 4579) to ≈0.5–0.7 (strong grand design, e.g. NGC 1566) Kendall et al. 2011 **[V]**. (Held-out: the SINGS sample includes held-out galaxies; not re-derived.)
 - Arm/interarm intensity contrast: K-band ≈ 1.3–2.5 (0.3–1 mag) for grand designs, ≤1.3 (≤0.3 mag) for flocculents; B-band contrast higher, ~1.5–4 (0.5–1.5 mag) because of young stars and dust (Elmegreen & Elmegreen 1984 ApJS 54, 127; Rix & Zaritsky 1995 ApJ 447, 82) **[M]**. Arm strength larger in bluer bands — Yu et al. 2018 **[V]**.
 - Arm width (FWHM in azimuth): old-star arms ~ 20–40% of the interarm spacing (≈ sinusoidal profile at m=2); young-star/HII arms narrower (~10–20%); dust lanes narrowest (~100–400 pc, few % of spacing) **[M]**. Arms widen with radius approximately in proportion to R.
 

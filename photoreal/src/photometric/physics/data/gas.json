@@ -551,7 +551,7 @@
     "barMinimum": {
       "value": 0.25,
       "unit": "u",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -559,7 +559,7 @@
     "x2Fraction": {
       "value": 0.17,
       "unit": "bar length",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -567,7 +567,7 @@
     "x2Ratio": {
       "value": 0.76,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -575,7 +575,7 @@
     "laneStart": {
       "value": 0.035,
       "unit": "bar length",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -583,7 +583,7 @@
     "laneWidth": {
       "value": 0.011,
       "unit": "bar length",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -591,7 +591,7 @@
     "ringWidth": {
       "value": 0.014,
       "unit": "bar length",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -599,7 +599,7 @@
     "laneShare": {
       "value": 0.7,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -607,7 +607,7 @@
     "ringShare": {
       "value": 0.3,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -615,7 +615,7 @@
     "barTransition": {
       "value": 0.14,
       "unit": "u",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -623,7 +623,7 @@
     "nuclearInner": {
       "value": 0.024,
       "unit": "u",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -631,7 +631,7 @@
     "nuclearOuter": {
       "value": 0.3,
       "unit": "u",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -639,7 +639,7 @@
     "nuclearArms": {
       "value": 3,
       "unit": "arms",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -647,7 +647,7 @@
     "nuclearTangent": {
       "value": 0.29,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -655,7 +655,7 @@
     "nuclearWidth": {
       "value": 0.14,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Comerón+2010 arXiv:0908.0272 [held-out: sample membership unchecked; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -663,7 +663,7 @@
     "sweepStart": {
       "value": 0.05,
       "unit": "knots",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -671,7 +671,7 @@
     "sweepEnd": {
       "value": 0.35,
       "unit": "knots",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -679,7 +679,7 @@
     "sweptPerTen": {
       "value": 7,
       "unit": "per ten",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -687,7 +687,7 @@
     "rimBound": {
       "value": 1.42,
       "unit": "radius",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -695,7 +695,7 @@
     "rimStart": {
       "value": 0.96,
       "unit": "radius",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -703,7 +703,7 @@
     "rimWidth": {
       "value": 0.2,
       "unit": "radius",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -711,7 +711,7 @@
     "rimFloor": {
       "value": 0.1,
       "unit": "radius",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Bagetakos+2011 arXiv:1008.1845 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy geometry, replaced in G4"
@@ -719,7 +719,7 @@
     "heatFloor": {
       "value": -0.85,
       "unit": "log U",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
@@ -727,7 +727,7 @@
     "heatCentre": {
       "value": 0.2,
       "unit": "log U",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
@@ -735,7 +735,7 @@
     "heatGradient": {
       "value": 0.17,
       "unit": "dex/u",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
@@ -743,7 +743,7 @@
     "heatDecay": {
       "value": 1.45,
       "unit": "1/u",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
@@ -751,7 +751,7 @@
     "heatBoost": {
       "value": 0.65,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
@@ -759,7 +759,7 @@
     "pahFloor": {
       "value": 0.006,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
@@ -767,7 +767,7 @@
     "pahCentre": {
       "value": 0.02,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
@@ -775,7 +775,7 @@
     "pahGradient": {
       "value": 0.003,
       "unit": "1/u",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"
@@ -783,7 +783,7 @@
     "pdrFraction": {
       "value": 0.08,
       "unit": "1",
-      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213",
+      "source": "G2 §4.6 and §2.10 legacy model (Rosse d7666a9), physical context only Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft",
       "note": "Legacy IR template shape, normalised to the sandwich absorption in G2 §2.10"

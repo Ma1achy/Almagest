@@ -7,6 +7,7 @@ const area = 2 * Math.PI * 1e6; // kpc radii, pc² columns
 // Condition independent log-size and gas draws on the observed diameter
 // covariance. Gaussian posterior in ln radii, with xGASS IQR converted
 // to sigma. Broeils & Rhee 1997 A&A 324, 877 §3 (1.7 +/- 0.5).
+// Held-out: sample membership unchecked; not re-derived.
 export function coupledDisc(rd: number, masses: GasMasses, anchored = false) {
   const optical = p.r25OverRd * rd * Math.exp(p.r25Scatter * normal(masses.seed, 4));
   const atomic = 10 ** (p.wangSlope * Math.log10(masses.mHIH) + p.wangIntercept) / 2;
