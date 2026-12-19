@@ -1,0 +1,169 @@
+/**
+ * Residency (BRICKS.md section 6): which nodes exist and which own a brick
+ * is a pure function of the predicted views and the content, never of what
+ * happens to be resident. A node refines while its voxel exceeds the
+ * footprint any predicted eye can read it at, down to its content level
+ * (where the field stops varying: the gas maps' texel, or a coarse level
+ * away from the sheets). Every content node a view can read is filled before
+ * the frame that reads it (VtFill), so a miss is a bug (contentMiss gate 0).
+ */
+import { vtCellSize, vtVoxel } from './lattice';
+import {
+  VT_EMPTY, VT_FLAT, VT_NO_SLOT, VtNodeWord, packSlotWord,
+} from './layout';
+import type { VtPool, VtSlot } from './pool';
+import type { VtTree } from './tree';
+
+export type V3 = [number, number, number];
+/**
+ * A predicted eye in a system's local frame; pix = footprint per unit
+ * distance (local). Display eyes are omnidirectional (turning never needs
+ * new content); a readback eye (VtResidency.complete, 6.3) carries its view
+ * cone, outside which it needs nothing finer than the coarse levels.
+ */
+export interface VtEye { eye: V3; pix: number; cone?: { dir: V3; cos: number } }
+export interface VtFillJob { node: number; slot: number; kind: number; system: number }
+
+/** Content description of one system (closed-form bounds; fill-tables computes it from the gas tables). */
+export interface VtContent {
+  /** Deepest level the content needs over a box (the field's own resolution there). */
+  level(lo: V3, edge: number): number;
+  /** Whether a box can hold dust at all (else the node is empty). */
+  holds(lo: V3, edge: number): boolean;
+  /** Full bricks where more than one sheet can cross (several components); else flat. */
+  full(lo: V3, edge: number): boolean;
+}
+
+const dist2Box = (p: V3, lo: V3, e: number) => {
+  let s = 0;
+  for (let k = 0; k < 3; k++) { const d = Math.max(lo[k]! - p[k]!, 0, p[k]! - lo[k]! - e); s += d * d; }
+  return s;
+};
+
+export interface VtSelectStats { nodes: number; bricks: number; flat: number; full: number; empty: number; overflow: number; maxLevel: number }
+
+// Conservative box-cone test: the angle to the box centre less the box's angular radius.
+function inCone(e: VtEye, lo: V3, edge: number) {
+  if (!e.cone) return true;
+  const c = [lo[0] + edge / 2 - e.eye[0], lo[1] + edge / 2 - e.eye[1], lo[2] + edge / 2 - e.eye[2]];
+  const d = Math.hypot(c[0]!, c[1]!, c[2]!), r = edge * Math.sqrt(3) / 2;
+  if (d <= r) return true;
+  const cosC = (c[0]! * e.cone.dir[0] + c[1]! * e.cone.dir[1] + c[2]! * e.cone.dir[2]) / d;
+  const a = Math.acos(Math.min(1, Math.max(-1, cosC))) - Math.asin(r / d);
+  return a <= Math.acos(e.cone.cos);
+}
+
+export class VtResidency {
+  private slots = new Map<number, VtSlot>();
+  stats: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
+  constructor(readonly tree: VtTree, readonly pool: VtPool, readonly maxLevel: number) {}
+
+  /**
+   * Grow the tree for the views and allocate a dust brick for every content
+   * node reached. Returns the fill jobs of newly allocated bricks.
+   */
+  select(system: number, content: VtContent, eyes: VtEye[]): VtFillJob[] {
+    const jobs: VtFillJob[] = [];
+    const st: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
+    const { first, dims } = this.tree.roots[system]!;
+    // Breadth first: coarse levels allocate before fine ones, so a pool
+    // overflow (telemetry; the lever is tol_content) only loses detail that
+    // then inherits its parent, never whole regions.
+    let queue: number[] = [];
+    const visit = (n: number) => {
+      st.nodes++;
+      const level = this.tree.level(n);
+      st.maxLevel = Math.max(st.maxLevel, level);
+      const { lo, edge } = this.tree.box(n);
+      if (!content.holds(lo, edge)) {
+        this.tree.setWord(n, VtNodeWord.dust, packSlotWord(VT_NO_SLOT, { empty: true }));
+        st.empty++;
+        return;
+      }
+      if (!this.slots.has(n)) {
+        const flat = !content.full(lo, edge);
+        const s = this.pool.alloc('dust', flat);
+        if (!s) { st.overflow++; } else {
+          this.slots.set(n, s);
+          const word = packSlotWord(s.slot, { sub: s.sub, flat });
+          // Not resident until its fill lands (vt_node_apply sets the bit).
+          this.tree.setWord(n, VtNodeWord.dust, word);
+          jobs.push({ node: n, slot: word, kind: 0, system });
+        }
+      }
+      const s = this.slots.get(n);
+      if (s) { st.bricks++; if (s.flat) st.flat++; else st.full++; }
+      if (level >= this.maxLevel || level >= content.level(lo, edge)) return;
+      // The read level's voxel lies in [fp, 2 fp) and blends only toward its
+      // parent (7.2), so children are read only where their voxel is at
+      // least the finest footprint any eye can have over this box.
+      let fp = Infinity;
+      for (const e of eyes) if (inCone(e, lo, edge)) fp = Math.min(fp, e.pix * Math.sqrt(dist2Box(e.eye, lo, edge)));
+      if (!(vtVoxel(level + 1) >= fp)) return;
+      const c = this.tree.split(n);
+      for (let o = 0; o < 8; o++) queue.push(c + o);
+    };
+    for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) queue.push(first + i);
+    while (queue.length) {
+      const level = queue;
+      queue = [];
+      for (const n of level) visit(n);
+    }
+    this.stats = st;
+    return jobs;
+  }
+
+  slotOf(node: number) { return this.slots.get(node); }
+}
+
+/** Closed-form content of an isolated disc from its gas tables (local = canonical frame). */
+export function discContent(o: {
+  rMin: number; lnSpan: number; nR: number; nPhi: number; rMax: number;
+  /** Warm HI rms height and lifted scale height at radius r (local units). */
+  heights(r: number): { warm: number; lifted: number };
+  /** z extent of the circumgalactic dust (halo ellipsoid), and its in-plane radius. */
+  haloZ: number; haloR: number;
+  /** Mid-plane offset bound (warp, young mid-plane). */
+  z0: number;
+  /** Solar blend ring: centre and inner radius (0 = none). */
+  ring?: { centre: V3; radius: number };
+  coarse: number;
+  components?: number;
+}): VtContent {
+  const texel = Math.max(o.lnSpan / o.nR, 2 * Math.PI / o.nPhi);
+  const rRange = (lo: V3, e: number) => {
+    const dx = Math.max(lo[0] - 0, 0, 0 - lo[0] - e), dy = Math.max(lo[1] - 0, 0, 0 - lo[1] - e);
+    const fx = Math.max(Math.abs(lo[0]), Math.abs(lo[0] + e)), fy = Math.max(Math.abs(lo[1]), Math.abs(lo[1] + e));
+    return [Math.hypot(dx, dy), Math.hypot(fx, fy)] as const;
+  };
+  const zMin = (lo: V3, e: number) => Math.max(lo[2] - o.z0, 0, -o.z0 - lo[2] - e);
+  return {
+    holds(lo, e) {
+      const [r0] = rRange(lo, e);
+      if (r0 > Math.max(o.rMax, o.haloR)) return false;
+      return zMin(lo, e) < Math.max(o.haloZ, 0);
+    },
+    level(lo, e) {
+      const [r0, r1] = rRange(lo, e);
+      // Away from every sheet only the smooth halo and lifted tails remain.
+      const h = o.heights(Math.min(Math.max(r0, o.rMin), o.rMax));
+      // sech^2 at 3 rms is under 1e-3 of its peak, the exponential at 2 scale
+      // heights 14%: beyond both, refinement below the coarse level cannot
+      // change kappa by tol_content.
+      if (zMin(lo, e) > Math.max(3 * h.warm, 2 * h.lifted) || r0 > o.rMax) return o.coarse;
+      // The maps' texel at the box's inner radius (log-polar: finer inward).
+      let need = Math.max(r0, o.rMin) * texel;
+      if (o.ring && o.ring.radius > 0) {
+        const c = o.ring.centre, d = Math.hypot(Math.max(lo[0] - c[0], 0, c[0] - lo[0] - e), Math.max(lo[1] - c[1], 0, c[1] - lo[1] - e));
+        if (d < 2.5 * o.ring.radius) need = Math.min(need, o.ring.radius / 2);
+      }
+      void r1;
+      let l = 1 - 64;
+      while (vtVoxel(l) > need && l < 64) l++;
+      return l;
+    },
+    full() { return (o.components ?? 1) > 1; },
+  };
+}
+
+export { VT_EMPTY, VT_FLAT, vtCellSize };

@@ -26,6 +26,7 @@ struct VtCursor {          // private state; fields are not part of the contract
   ray: VtRay, t: f32,
   n_inst: u32, inst: array<u32, 4>, t_in: array<f32, 4>, t_out: array<f32, 4>,
   node: array<u32, 4>, t_exit: array<f32, 4>,
+  reach: f32,              // max |local origin| / |local dir| over instances (nudge scale)
 }
 struct VtSpan {
   t0: f32, t1: f32,
@@ -257,6 +258,7 @@ fn vt_begin(ray: VtRay) -> VtCursor {
   c.ray = ray;
   c.t = ray.t0;
   c.n_inst = 0u;
+  c.reach = 0.0;
   let ns = vt_frame.epoch.z;
   for (var s = 0u; s < ns; s++) {
     let tt = vt_slab(s, ray.o, ray.d);
@@ -273,12 +275,16 @@ fn vt_begin(ray: VtRay) -> VtCursor {
     }
     c.inst[j] = s; c.t_in[j] = a; c.t_out[j] = b;
     c.n_inst += 1u;
+    c.reach = max(c.reach, length(vt_to_local(s, ray.o)) / max(length(vt_dir_to_local(s, ray.d)), 1e-30));
   }
   for (var k = 0u; k < 4u; k++) { c.node[k] = VT_NONE; c.t_exit[k] = -1e30; }
   return c;
 }
 
-fn vt_nudge(t: f32) -> f32 { return max(abs(t) * 4e-6, 1e-9); }
+// Past a node face by more than the rounding of the local point o + d t,
+// which scales with |o| as well as t (else a face can yield a sliver span
+// in the neighbour).
+fn vt_nudge(t: f32, reach: f32) -> f32 { return max((abs(t) + reach) * 4e-6, 1e-9); }
 
 // Next span front to back over every overlapping system. Empty nodes are
 // skipped unless see_empty. n = 0 only past the last system.
@@ -292,7 +298,7 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
     var t1 = (*c).ray.t1;
     var any_ahead = false;
     var all_empty = true;
-    let tq = t + vt_nudge(t);
+    let tq = t + vt_nudge(t, (*c).reach);
     let fp = (*c).ray.fp0 + (*c).ray.fp_rate * tq;
     for (var k = 0u; k < (*c).n_inst; k++) {
       if ((*c).t_out[k] <= t) { continue; }

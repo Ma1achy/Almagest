@@ -42,7 +42,7 @@ export const vtStats = (): VtStats => ({ contentMiss: 0, overlapDrop: 0, spans: 
 
 export interface VtRay { o: V3; d: V3; t0: number; t1: number; fp0: number; fpRate: number; jitter: number }
 export interface VtCursor {
-  ray: VtRay; t: number; nInst: number;
+  ray: VtRay; t: number; nInst: number; reach: number;
   inst: number[]; tIn: number[]; tOut: number[]; node: number[]; tExit: number[];
 }
 export interface VtSpan {
@@ -317,7 +317,7 @@ export class VtTwin {
 
   // ---------------------------------------------------------- cursor
   vtBegin(ray: VtRay): VtCursor {
-    const c: VtCursor = { ray, t: ray.t0, nInst: 0, inst: [], tIn: [], tOut: [], node: [VT_NONE, VT_NONE, VT_NONE, VT_NONE], tExit: [-1e30, -1e30, -1e30, -1e30] };
+    const c: VtCursor = { ray, t: ray.t0, nInst: 0, reach: 0, inst: [], tIn: [], tOut: [], node: [VT_NONE, VT_NONE, VT_NONE, VT_NONE], tExit: [-1e30, -1e30, -1e30, -1e30] };
     const found: [number, number, number][] = [];
     for (let s = 0; s < this.tree.frame.systems; s++) {
       const [ta, tb] = this.slab(s, ray.o, ray.d);
@@ -328,7 +328,10 @@ export class VtTwin {
       found.sort((x, y) => x[1] - y[1]);
     }
     c.nInst = found.length;
-    found.forEach(([s, a, b], k) => { c.inst[k] = s; c.tIn[k] = a; c.tOut[k] = b; });
+    found.forEach(([s, a, b], k) => {
+      c.inst[k] = s; c.tIn[k] = a; c.tOut[k] = b;
+      c.reach = Math.max(c.reach, Math.hypot(...this.toLocal(s, ray.o)) / Math.max(Math.hypot(...this.dirToLocal(s, ray.d)), 1e-30));
+    });
     return c;
   }
   vtNext(c: VtCursor, seeEmpty: boolean): VtSpan {
@@ -338,7 +341,7 @@ export class VtTwin {
       span.t0 = t; span.n = 0; span.sys = []; span.node = [];
       if (t >= c.ray.t1) { span.t1 = c.ray.t1; return span; }
       let t1 = c.ray.t1, anyAhead = false, allEmpty = true;
-      const tq = t + Math.max(Math.abs(t) * 4e-6, 1e-9);
+      const tq = t + Math.max((Math.abs(t) + c.reach) * 4e-6, 1e-9);
       const fp = c.ray.fp0 + c.ray.fpRate * tq;
       for (let k = 0; k < c.nInst; k++) {
         if (c.tOut[k]! <= t) continue;

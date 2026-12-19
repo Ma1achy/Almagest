@@ -1,0 +1,114 @@
+/**
+ * Fill encoder (BRICKS.md sections 2.1 and 5.3): runs vt-fill.wgsl over a
+ * batch of jobs, applies the node records on the GPU, and copies the staged
+ * rgba16float bricks into their atlas slots. The tree's bind group (group 1)
+ * is the sampler's own, so the fill reads the same system tables.
+ */
+import fillSrc from '../../shaders/photometric/volume/vt-fill.wgsl?raw';
+import sampleSrc from '../../shaders/photometric/volume/vt-sample.wgsl?raw';
+import traverseSrc from '../../shaders/photometric/volume/vt-traverse.wgsl?raw';
+import nebSrc from '../../shaders/photometric/volume/vt-neb.wgsl?raw';
+import fieldSrc from '../../shaders/photometric/dust-field.wgsl?raw';
+import densitySrc from '../../shaders/photometric/dust-density.wgsl?raw';
+import { VT_FLAT_STORED_Z, VT_STORED } from './lattice';
+import { VT_FLAT, VT_SLOT_MASK, VT_SUB_SHIFT } from './layout';
+import type { VtPool } from './pool';
+import type { VtFillJob } from './residency';
+
+const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
+/** vt-fill.wgsl source with its imports inlined (dependency order). */
+export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, sampleSrc, densitySrc, fillSrc].map(strip).join('\n');
+
+const STAGE_BRICK_BYTES = 18 * 18 * 256;
+const ACC_JOB_BYTES = 5832 * 12 * 4;
+/** vt-fill.wgsl VT_FILL_BATCH: the per-job results follow the accumulators. */
+export const VT_FILL_BATCH = 128;
+
+export interface VtFillInputs {
+  /** The tree's buffers (group 1, VT_BINDINGS systems, nodes, tables). */
+  systems: GPUBuffer; tables: GPUBuffer;
+  /** vt-fill.wgsl f_data (fill-tables.ts vtFillData). */
+  data: GPUBuffer; gasMap: GPUTexture; gasAux: GPUTexture;
+  wisp: GPUTextureView; wispSampler: GPUSampler;
+  nodes: GPUBuffer;
+}
+
+export class VtFill {
+  private fillPipe!: GPUComputePipeline;
+  private applyPipe!: GPUComputePipeline;
+  private bgl0: GPUBindGroupLayout;
+  private bgl1: GPUBindGroupLayout;
+  private bglApply: GPUBindGroupLayout;
+  private jobs: GPUBuffer;
+  private staging: GPUBuffer;
+  private acc: GPUBuffer;
+  ready: Promise<void>;
+  constructor(private device: GPUDevice, private pool: VtPool) {
+    const S = GPUBufferUsage.STORAGE;
+    this.jobs = device.createBuffer({ label: 'vt fill jobs', size: 16 * VT_FILL_BATCH, usage: S | GPUBufferUsage.COPY_DST });
+    this.staging = device.createBuffer({ label: 'vt fill staging', size: 3 * STAGE_BRICK_BYTES * VT_FILL_BATCH, usage: S | GPUBufferUsage.COPY_SRC });
+    this.acc = device.createBuffer({ label: 'vt fill acc', size: (ACC_JOB_BYTES + 16) * VT_FILL_BATCH, usage: S });
+    const module = device.createShaderModule({ code: VT_FILL_WGSL, label: 'vt-fill' });
+    const C = GPUShaderStage.COMPUTE;
+    const ro = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'read-only-storage' } });
+    const rw = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'storage' } });
+    const gas = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } });
+    this.bgl0 = device.createBindGroupLayout({ label: 'vt fill g0', entries: [ro(0), rw(1), ro(3), gas(5), gas(6),
+      { binding: 8, visibility: C, texture: { viewDimension: '3d' } }, { binding: 9, visibility: C, sampler: {} }, rw(10)] });
+    this.bgl1 = device.createBindGroupLayout({ label: 'vt fill g1', entries: [ro(0), ro(1), ro(3)] });
+    this.bglApply = device.createBindGroupLayout({ label: 'vt apply g0', entries: [ro(0), rw(10), rw(11)] });
+    this.ready = Promise.all([
+      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.bgl0, this.bgl1] }),
+        compute: { module, entryPoint: 'fill_dust' }, label: 'vt fill_dust' }),
+      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.bglApply] }),
+        compute: { module, entryPoint: 'vt_node_apply' }, label: 'vt node_apply' }),
+    ]).then(([f, a]) => { this.fillPipe = f; this.applyPipe = a; });
+  }
+
+  /** Encode fills for all jobs (batched). Jobs must be in queue order before any march that reads them. */
+  encode(enc: GPUCommandEncoder, jobs: VtFillJob[], inp: VtFillInputs) {
+    const d = this.device;
+    for (let s = 0; s < jobs.length; s += VT_FILL_BATCH) {
+      const batch = jobs.slice(s, s + VT_FILL_BATCH);
+      const data = new Uint32Array(4 * VT_FILL_BATCH);
+      batch.forEach((j, i) => data.set([j.node, j.slot, j.kind, j.system], 4 * i));
+      // Each batch needs its own job buffer contents at its point in the queue.
+      const jb = d.createBuffer({ size: 16 * batch.length, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      d.queue.writeBuffer(jb, 0, data, 0, 4 * batch.length);
+      const g0 = d.createBindGroup({ layout: this.bgl0, entries: [
+        { binding: 0, resource: { buffer: jb } },
+        { binding: 1, resource: { buffer: this.staging } },
+        { binding: 3, resource: { buffer: inp.data } },
+        { binding: 5, resource: inp.gasMap.createView({ dimension: '2d-array' }) },
+        { binding: 6, resource: inp.gasAux.createView({ dimension: '2d-array' }) },
+        { binding: 8, resource: inp.wisp },
+        { binding: 9, resource: inp.wispSampler },
+        { binding: 10, resource: { buffer: this.acc } },
+      ] });
+      let p = enc.beginComputePass({ label: 'vt-fill' });
+      p.setPipeline(this.fillPipe);
+      p.setBindGroup(0, g0);
+      p.setBindGroup(1, d.createBindGroup({ layout: this.bgl1, entries: [{ binding: 0, resource: { buffer: inp.systems } },
+        { binding: 1, resource: { buffer: inp.nodes } }, { binding: 3, resource: { buffer: inp.tables } }] }));
+      p.dispatchWorkgroups(batch.length);
+      p.end();
+      p = enc.beginComputePass({ label: 'vt-node-apply' });
+      p.setPipeline(this.applyPipe);
+      p.setBindGroup(0, d.createBindGroup({ layout: this.bglApply, entries: [
+        { binding: 0, resource: { buffer: jb } }, { binding: 10, resource: { buffer: this.acc } },
+        { binding: 11, resource: { buffer: inp.nodes } }] }));
+      p.dispatchWorkgroups(Math.ceil(batch.length / 64));
+      p.end();
+      batch.forEach((j, i) => {
+        const slot = j.slot & VT_SLOT_MASK, flat = (j.slot & VT_FLAT) !== 0, sub = (j.slot >>> VT_SUB_SHIFT) & 3;
+        const o = this.pool.origin({ group: 'dust', slot, sub, flat });
+        const depth = flat ? VT_FLAT_STORED_Z : VT_STORED;
+        [this.pool.c0, this.pool.c1, this.pool.c2].forEach((t, a) => enc.copyBufferToTexture(
+          { buffer: this.staging, offset: (3 * i + a) * STAGE_BRICK_BYTES, bytesPerRow: 256, rowsPerImage: VT_STORED },
+          { texture: t, origin: o }, [VT_STORED, VT_STORED, depth]));
+      });
+    }
+  }
+
+  destroy() { for (const b of [this.jobs, this.staging, this.acc]) b.destroy(); }
+}
