@@ -2,11 +2,11 @@
 // functions (neb-fields.wgsl through its probe host) against the CPU twin
 // (physics/nebular/fields.ts). The unit suite runs the same WGSL on the
 // interpreter; this one compiles it with the browser's WGSL compiler.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { DIG_AGE_YR, DIG_LOG_U, compSample, compositionTable, nebBandTable, nebWeight } from '../src/photometric/physics/nebular/fields';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.resolve(here, '../src/shaders/photometric/volume');
@@ -14,13 +14,8 @@ const CODE = fs.readFileSync(path.join(dir, 'neb-fields.wgsl'), 'utf8') +
   fs.readFileSync(path.join(dir, 'neb-fields-probe.wgsl'), 'utf8').replace(/^\/\/\s*#import.*$/m, '');
 
 test('nebular field functions match their CPU twin on the GPU', async ({ page }) => {
-  const comp = compositionTable(), neb = nebBandTable(['hst.acs.f814w', 'hst.acs.f658n', 'hst.acs.f435w']);
-  const n = 256, pts = new Float32Array(4 * n);
-  for (let i = 0; i < n; i++) {
-    const r = (k: number) => ((Math.sin(12.9898 * (i + 1) * (k + 1)) * 43758.5453) % 1 + 1) % 1;
-    pts.set([7 + 2.4 * r(0), r(1), 10 ** (5.7 + 1.6 * r(2)), -4 + 3 * r(3)], 4 * i);
-  }
-  const frame = [-3, 3e6, DIG_LOG_U, DIG_AGE_YR, 1e15, 0, 0, 0];
+  const twin = JSON.parse(execFileSync('npx', ['vite-node', 'tools/nebular/neb-fields-twin.ts'],
+    { cwd: path.resolve(here, '..'), encoding: 'utf8', maxBuffer: 1 << 26 }));
   await page.goto('/');
   const out: number[] = await page.evaluate(async ({ code, comp, neb, frame, pts, n }) => {
     const device = await (await navigator.gpu.requestAdapter())!.requestDevice();
@@ -49,15 +44,15 @@ test('nebular field functions match their CPU twin on the GPU', async ({ page })
     device.queue.submit([enc.finish()]);
     await read.mapAsync(GPUMapMode.READ);
     return Array.from(new Float32Array(read.getMappedRange()));
-  }, { code: CODE, comp: Array.from(comp), neb: Array.from(neb), frame, pts: Array.from(pts), n });
+  }, { code: CODE, ...twin });
   let worst = 0;
-  for (let i = 0; i < n; i++) {
-    const [oh, f, age, u] = [pts[4 * i]!, pts[4 * i + 1]!, pts[4 * i + 2]!, pts[4 * i + 3]!];
-    const c = compSample(comp, oh, f), w = nebWeight(neb, oh, age, u);
+  for (let i = 0; i < twin.n; i++) {
+    const w = twin.want.slice(10 * i, 10 * i + 10) as number[];
     for (let k = 0; k < 4; k++) {
-      worst = Math.max(worst, Math.abs(out[16 * i + k]! - c[k]!) / Math.max(Math.abs(c[k]!), 1e-3));
-      worst = Math.max(worst, Math.abs(out[16 * i + 4 + k]! / w[k]! - 1));
+      worst = Math.max(worst, Math.abs(out[16 * i + k]! - w[k]!) / Math.max(Math.abs(w[k]!), 1e-3));
+      worst = Math.max(worst, Math.abs(out[16 * i + 4 + k]! / w[4 + k]! - 1));
     }
+    worst = Math.max(worst, Math.abs(out[16 * i + 12]! / w[8]! - 1), Math.abs(out[16 * i + 13]! - w[9]!));
   }
   console.log('neb-fields GPU vs twin worst relative error', worst.toExponential(2));
   expect(worst).toBeLessThan(1e-4);
