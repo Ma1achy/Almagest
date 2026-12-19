@@ -71,17 +71,34 @@ fn neighbours(p:vec2i) -> vec4i {
 fn tent(a:vec4f,b:vec4f,c:vec4f,d:vec4f) -> vec4f {
   return .5625*a+.1875*(b+c)+.0625*d;
 }
+// The aperture blend is uniform across a level: blend each tap's two
+// matrices once per workgroup, in chunks that fit workgroup memory,
+// instead of applying both at every pixel.
+const CHUNK=16;
+var<workgroup> blended: array<mat4x4f,96>;
+fn blend(tap:Tap, f:f32) -> mat4x4f { return tap.stopped+(tap.wide-tap.stopped)*f; }
+fn aperture(stopped:f32, wide:f32) -> f32 {
+  return clamp((1./meter.x-1./stopped)/(1./wide-1./stopped),0.,1.);
+}
 @compute @workgroup_size(8,8)
-fn convolve(@builtin(global_invocation_id) gid:vec3u) {
+fn convolve(@builtin(global_invocation_id) gid:vec3u, @builtin(local_invocation_index) lane:u32) {
   let p=vec2i(gid.xy);
-  if(any(p>=grid.size)) { return; }
-  let f=clamp((1./meter.x-1./11.f)/(1./1.8f-1./11.f),0.,1.);
+  let inside=all(p<grid.size);
+  let f=aperture(11.,1.8);
   var sum=vec4f(0);
-  for(var i=0;i<grid.count;i++) {
-    let d=vec2i(kernel[i].offset.xy);
-    let value=four(p,d)+four(p,d.yx);
-    sum+=mix(kernel[i].stopped*value,kernel[i].wide*value,f);
+  for(var first=0;first<grid.count;first+=CHUNK) {
+    let n=min(CHUNK,grid.count-first);
+    if(i32(lane)<n) { blended[lane]=blend(kernel[first+i32(lane)],f); }
+    workgroupBarrier();
+    if(inside) {
+      for(var i=0;i<n;i++) {
+        let d=vec2i(kernel[first+i].offset.xy);
+        sum+=blended[i]*(four(p,d)+four(p,d.yx));
+      }
+    }
+    workgroupBarrier();
   }
+  if(!inside) { return; }
   if(grid.last==0) {
     let n=neighbours(p);
     sum+=tent(coarse[n.x],coarse[n.y],coarse[n.z],coarse[n.w]);
@@ -89,29 +106,41 @@ fn convolve(@builtin(global_invocation_id) gid:vec3u) {
   outputField[p.y*grid.stride+p.x]=sum;
 }
 
-fn response(j:i32,value:vec4f,f:f32,fraction:f32) -> vec4f {
-  let axis=mix(kernel[j].stopped*value,kernel[j].wide*value,f);
-  let edge=mix(kernel[j+1].stopped*value,kernel[j+1].wide*value,f);
-  return mix(axis,edge,fraction);
+// Each layer blends an axial and an edge record by field position.
+fn response(k:i32,value:vec4f,fraction:f32) -> vec4f {
+  return mix(blended[k]*value,blended[k+1]*value,fraction);
 }
 @compute @workgroup_size(8,8)
-fn convolveLayers(@builtin(global_invocation_id) gid:vec3u) {
+fn convolveLayers(@builtin(global_invocation_id) gid:vec3u, @builtin(local_invocation_index) lane:u32) {
   let p=vec2i(gid.xy);
-  if(any(p>=grid.size)) { return; }
-  let f=clamp((1./meter.x-1./8.f)/(1./1.4f-1./8.f),0.,1.);
+  let inside=all(p<grid.size);
+  let f=aperture(8.,1.4);
   let displacement=(vec2f(p)+.5-.5*grid.field.yz)*grid.field.x;
   let fraction=min(1.,dot(displacement,displacement));
   var fast=vec4f(0);
   var mid=vec4f(0);
   var slow=vec4f(0);
-  for(var i=0;i<grid.count;i++) {
-    let j=2*i;
-    let d=vec2i(kernel[j].offset.xy);
-    let value=four(p,d)+four(p,d.yx);
-    fast+=response(j,value,f,fraction);
-    mid+=response(j+2*grid.count,value,f,fraction);
-    slow+=response(j+4*grid.count,value,f,fraction);
+  for(var first=0;first<grid.count;first+=CHUNK) {
+    let n=min(CHUNK,grid.count-first);
+    // Six records per tap: axis and edge for each of the three layers.
+    for(var k=i32(lane);k<6*n;k+=64) {
+      let layer=k/(2*n);
+      let j=2*first+layer*2*grid.count+k%(2*n);
+      blended[k]=blend(kernel[j],f);
+    }
+    workgroupBarrier();
+    if(inside) {
+      for(var i=0;i<n;i++) {
+        let d=vec2i(kernel[2*(first+i)].offset.xy);
+        let value=four(p,d)+four(p,d.yx);
+        fast+=response(2*i,value,fraction);
+        mid+=response(2*n+2*i,value,fraction);
+        slow+=response(4*n+2*i,value,fraction);
+      }
+    }
+    workgroupBarrier();
   }
+  if(!inside) { return; }
   if(grid.last==0) {
     let n=neighbours(p);
     fast+=tent(coarse[n.x],coarse[n.y],coarse[n.z],coarse[n.w]);
