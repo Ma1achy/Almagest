@@ -337,22 +337,37 @@ function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: numb
 export function featherFrame(c: GalaxyStructureContext) {
   const scale = c.units.kpcPerUnit;
   const length = Math.max(.25, c.params.barLen);
-  // Mandowara et al. (2022), table 4: NGC 628 spacings of
-  // 320–820 pc, growing with radius. Integrate dR/dn =
-  // sin(pitch) * (0.38 kpc + 0.16 R) along a log spiral.
+  // Feather spacing along the arm, from Mandowara et al. (2022),
+  // table 4 (La Vigne et al. 2006 remeasured), held-out galaxies
+  // (NGC 628, 1300, 4736, 5055, 5236) removed: a least-squares line
+  // through the other 12 galaxies' 46 spacings gives 0.36 kpc +
+  // 0.073 R (rms 0.32 kpc). Integrate dR/dn = sin(pitch) * that.
   // Keep launch ranks fixed during edits, fading at corotation.
   const start = .22 + c.wBar * (length - .22);
   const pitch = Math.atan(c.tanPitch);
-  let rank = 0;
-  const spurs = c.spurs.map((sp, i) => {
-    // A renewal process lets groups and gaps persist across edits.
-    if (!i || c.spurs[i - 1]!.armIdx !== sp.armIdx) rank = 0;
-    rank += (rank ? 1 : .5) * (.30 + 1.14 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 56));
-    const r0 = start + (start + .38 / (.16 * scale)) * Math.expm1(.16 * Math.sin(pitch) * rank);
+  const launch = (sp: GalaxyStructureContext['spurs'][number], i: number, rank: number) => {
+    const r0 = start + (start + .36 / (.073 * scale)) * Math.expm1(.073 * Math.sin(pitch) * rank);
     const kinematics = evalSpiralKinematics(c, r0);
     return { ...sp, r0, kinematics, length: (.48 + 1.18 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 57)) / scale,
       launch: front(c, sp.armIdx, r0 * scale, kinematics.dustPhaseRad) - kinematics.dustPhaseRad };
-  });
+  };
+  const spurs: ReturnType<typeof launch>[] = [];
+  for (let first = 0; first < c.spurs.length;) {
+    const arm = c.spurs[first]!.armIdx;
+    let end = first;
+    while (end < c.spurs.length && c.spurs[end]!.armIdx === arm) end++;
+    // A renewal process lets groups and gaps persist across edits. It
+    // runs to corotation, so the spacing law, not the number of spur
+    // shapes the arm carries, sets how far out feathers reach.
+    let rank = 0;
+    for (let j = 0, n = end - first; j < 4 * n; j++) {
+      const i = j < n ? first + j : 4096 + 256 * arm + j;
+      if (j >= n && spurs[spurs.length - 1]!.r0 > c.rCorotation) break;
+      rank += (rank ? 1 : .5) * (.30 + 1.14 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 56));
+      spurs.push(launch(c.spurs[first + j % n]!, i, rank));
+    }
+    first = end;
+  }
   return { ...c, spurs };
 }
 

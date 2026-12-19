@@ -33,7 +33,7 @@ To repeat, run `python3 tools/dust/morphology.py DIR before after` from photorea
 
 ## Feathers
 
-[Mandowara et al. 2022, table 4](https://arxiv.org/pdf/2110.04108#page=18) remeasure the La Vigne et al. sample and give NGC 628 spacings of 320, 470 and 820 pc at 0.4, 2.6 and 3 kpc. I used a rising spacing prior of 0.38 + 0.16 R in kpc with seeded scatter. This is an interpolation choice across discs. The arm-to-arm separation is a different length.
+[Mandowara et al. 2022, table 4](https://arxiv.org/pdf/2110.04108#page=18) remeasure the La Vigne et al. sample. I used a rising spacing prior with seeded scatter. It was first 0.38 + 0.16 R in kpc, informed by NGC 628's spacings; NGC 628 is held out for evaluation, so on 19 Dec 2026 it became 0.36 + 0.073 R, a least-squares line through the table's 46 spacings in the 12 galaxies that are not held out (NGC 628, 1300, 4736, 5055 and 5236 dropped; ranges at their midpoints; rms 0.32 kpc). This is an interpolation choice across discs. The arm-to-arm separation is a different length.
 
 The continuity test measures each model arm from its launch boundary to corotation using the logarithmic spiral arc. Count outward trajectories with at least 300 pc radial travel. The supported subset has aligned molecular centres within 150 pc at both one-quarter and halfway along the trajectory. These counts measure model support, not independently traced sky detections. Angles are relative to the nominal host pitch at launch. The pitch difference decreases by a median 22–24° by halfway.
 
