@@ -161,6 +161,8 @@ it('keeps an MW analogue flat with a subdominant inner halo', () => {
 
 it('tracks the SPARC BTFR and RAR along the median spiral sequence', () => {
   // Lelli et al. 2019 Table 1, systematic slope range 3.5–4.
+  // Unresolved: SPARC includes held-out galaxies (at least NGC 891, 2403,
+  // 5055 and 5907); this band is not yet re-derived without them.
   // Orthogonal scatter 0.026 dex corresponds to ~0.10 dex vertically.
   const sample = sequence('spiral');
   const points = sample.map(btfr);

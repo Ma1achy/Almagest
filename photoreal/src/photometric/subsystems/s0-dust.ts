@@ -595,7 +595,7 @@ export function emitFractalDustSubsystem(
         detail = 1.38;
       }
 
-      // Superbubble feedback cavities (Weaver et al. 1977; sizes hand-set, unverified): evacuate OB/SN-blown ISM voids & sweep dust onto ragged rims!
+      // Superbubble feedback cavities (sizes hand-set, unverified): evacuate OB/SN-blown ISM voids & sweep dust onto ragged rims!
       const bubGate = smoothstep01(0.05, 0.35, Math.min(Math.max(p.knots, 0.0), 1.0));
       if (bubGate > 1e-3 && ctx.superbubbles.length > 0) {
         for (let b = 0; b < ctx.superbubbles.length; b++) {

@@ -62,7 +62,7 @@ export interface SfComplexHub {
   isSpurOrBranch: boolean;
 }
 
-/** Ragged harmonic supernova/OB-wind cleared ISM superbubble cavity (Weaver et al. 1977; sizes hand-set, unverified). */
+/** Ragged harmonic supernova/OB-wind cleared ISM superbubble cavity (sizes hand-set, unverified). */
 export interface SuperbubbleCavity {
   parentRank?: number;
   z?: number;
