@@ -15,7 +15,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x;
   if (i >= arrayLength(&probe_in)) { return; }
   let p = probe_in[i];
-  probe_out[3u * i] = comp_sample(p.x, p.y);
-  probe_out[3u * i + 1u] = neb_weight(p.x, p.z, p.w);
-  probe_out[3u * i + 2u] = vec4f(neb_emit3(vec4f(1.0, 0.5, 0.2, p.x)), comp_fstar(p.y * 100.0));
+  probe_out[4u * i] = comp_sample(p.x, p.y);
+  probe_out[4u * i + 1u] = neb_weight(p.x, p.z, p.w);
+  probe_out[4u * i + 2u] = vec4f(neb_emit3(vec4f(1.0, 0.5, 0.2, p.x)), comp_fstar(p.y * 100.0));
+  probe_out[4u * i + 3u] = vec4f(comp_dust(p.x, p.y, 0.2), 0.0, 0.0);
 }

@@ -1,6 +1,6 @@
 import grid from '../data/nebular-lines.json';
 import sedTable from '../../default_sed_v2.json';
-import { composition, depletionStrength } from '../abundances';
+import { ELEMENTS, MASS, composition, depletionStrength, type Element } from '../abundances';
 import { alphaB, bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/lines';
 import { continuumOverHa, electronTemperature, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/nebula';
 
@@ -21,23 +21,32 @@ import { continuumOverHa, electronTemperature, nebularLines, nebularRestUm, stro
 export const COMP_OH0 = 7.0, COMP_DOH = 0.05, COMP_NOH = 49, COMP_NF = 21;
 
 /**
- * Per (O/H, F*) cell: x gas-phase 12 + log(O/H), y log10 dust/gas mass,
- * z silicate mass fraction of the dust, w gas-phase 12 + log(Fe/H).
- * Row-major in O/H, F* fastest; bilinear in both (the table is smooth to
- * < 1e-3 dex between nodes, tests/unit/neb-fields.test.ts).
+ * Per (O/H, F*) cell at [alpha/Fe] = 0: x gas-phase 12 + log(O/H); y, z, w
+ * log10 of the dust/gas mass in carbon grains, in silicate grains without
+ * their Fe, and in Fe. [alpha/Fe] scales total Fe and nothing else, and the
+ * condensed fraction does not depend on the total, so the Fe part scales by
+ * 10^-[alpha/Fe] exactly (`compDust`): alpha/Fe from the chemistry module
+ * needs no table axis. Row-major in O/H, F* fastest; bilinear in both.
  */
 export function compositionTable() {
   const out = new Float32Array(COMP_NOH * COMP_NF * 4);
   for (let i = 0; i < COMP_NOH; i++) for (let j = 0; j < COMP_NF; j++) {
-    const c = compositionAtFStar(COMP_OH0 + i * COMP_DOH, j / (COMP_NF - 1));
-    out.set([12 + Math.log10(c.gas.O), Math.log10(c.dustToGas), c.silicate, 12 + Math.log10(c.gas.Fe)], (i * COMP_NF + j) * 4);
+    const oh = COMP_OH0 + i * COMP_DOH, fStar = j / (COMP_NF - 1);
+    // depletionStrength maps n_H to F*; invert so the table is indexed by F* itself.
+    const c = composition(oh, 'cold', 10 ** ((fStar - 0.772) / 0.461), 0);
+    const perDust = c.dustToGas / ELEMENTS.reduce((d, el) => d + c.solid[el] * MASS[el], 0);
+    const part = (els: readonly Element[]) => Math.log10(Math.max(els.reduce((d, el) => d + c.solid[el] * MASS[el], 0) * perDust, 1e-30));
+    out.set([12 + Math.log10(c.gas.O), part(['C']), part(ELEMENTS.filter((el) => el !== 'C' && el !== 'Fe')), part(['Fe'])],
+      (i * COMP_NF + j) * 4);
   }
   return out;
 }
 
-// depletionStrength maps n_H to F*; invert so the table is indexed by F* itself.
-function compositionAtFStar(oh: number, fStar: number) {
-  return composition(oh, 'cold', 10 ** ((fStar - 0.772) / 0.461));
+/** Dust/gas mass and the silicate mass fraction at (O/H, F*, [alpha/Fe]), as `comp_dust`. */
+export function compDust(table: Float32Array, oh: number, fStar: number, alphaFe: number) {
+  const [, c, sil, fe] = compSample(table, oh, fStar);
+  const carbon = 10 ** c, silicate = 10 ** sil + 10 ** (fe - alphaFe);
+  return { dustToGas: carbon + silicate, silicate: silicate / (carbon + silicate) };
 }
 
 /**
@@ -181,6 +190,39 @@ export function nebEmit3(table: Float32Array, frame: NebFrame, neb: [number, num
   const d = nebWeight(table, neb[3], frame.digAgeYr, frame.digLogU);
   return [0, 1, 2].map((c) => frame.scale * (neb[0] * h[c]! + neb[1] * d[c]!)) as [number, number, number];
 }
+
+// --------------------------------------------- ionising photon fate (Q split)
+
+/**
+ * Fate of the ionising photons a young population emits (the split the
+ * population model hands to this module, POPULATIONS.md 5.3; it replaces
+ * ABSORBED_PER_SFR's 0.65 and DIG_FRACTION). Priors, not fits:
+ * - dustInHii: absorbed by dust inside H II regions before ionising H,
+ *   ~0.3 (Inoue 2001 [recall]);
+ * - escape: leaving the galaxy, a few per cent in local discs [recall];
+ * - dig: of the photons H absorbs, the share outside H II regions; the DIG
+ *   carries ~0.4 of disc Hα (Oey et al. 2007, SINGG [recall]).
+ * (1 - 0.3)(1 - 0.05) = 0.665 of Q recombines: Hα/SFR is 0.665 of KE12's
+ * all-absorbed value by construction (the G9 consistency gate).
+ */
+export const ION_FATE = { dustInHii: 0.3, escape: 0.05, dig: 0.4 } as const;
+
+/**
+ * Hα luminosity (erg/s, or per volume for a Q density) of the H II and DIG
+ * parts of a smooth young population's Q: j_rec,HII and j_rec,DIG for the
+ * fill's C1.z,w. T_e and n_e set Hα per recombination (Case B).
+ */
+export function recombinationFromQ(q: number, teK = 1e4, neCm3 = 100) {
+  const absorbed = q * (1 - ION_FATE.dustInHii) * (1 - ION_FATE.escape);
+  const perPhoton = caseBPerPhoton('Ha', teK, neCm3);
+  return { hii: absorbed * (1 - ION_FATE.dig) * perPhoton, dig: absorbed * ION_FATE.dig * perPhoton };
+}
+
+/**
+ * Clusters above this Q become H II shell prims; the rest stay in the smooth
+ * Q (POPULATIONS.md 3.5). About one O7 V star (Martins et al. 2005 [recall]).
+ */
+export const HII_PRIM_MIN_Q = 1e49;
 
 // ----------------------------------------------------------- H II shells
 

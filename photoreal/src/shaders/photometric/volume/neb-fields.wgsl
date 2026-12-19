@@ -4,7 +4,7 @@
 // arithmetic (tests/unit/neb-fields.test.ts runs this file against it).
 //
 // The host declares
-//   vt_comp: array<vec4f>  compositionTable(): (total O/H, F*) -> gas O/H, log D/G, silicate, gas Fe/H
+//   vt_comp: array<vec4f>  compositionTable(): (total O/H, F*) -> gas O/H, log D/G in C, silicate w/o Fe, Fe
 //   vt_neb:  array<vec4f>  nebBandTable(frame bands): (Z, age, U) -> band f_nu per unit Hα, Hα per photon
 //   u_neb:   NebFrame
 // and imports this file.
@@ -44,6 +44,15 @@ fn comp_sample(oh: f32, fstar: f32) -> vec4f {
   let fx = x - f32(i0);
   let fy = y - f32(j0);
   return mix(mix(comp_at(i0, j0), comp_at(i0, j0 + 1u), fy), mix(comp_at(i0 + 1u, j0), comp_at(i0 + 1u, j0 + 1u), fy), fx);
+}
+
+// Dust/gas mass (x) and silicate mass fraction (y) at [alpha/Fe]: the Fe
+// part scales by 10^-[alpha/Fe] exactly.
+fn comp_dust(oh: f32, fstar: f32, alpha_fe: f32) -> vec2f {
+  let c = comp_sample(oh, fstar);
+  let carbon = exp2(c.y * 3.3219281);
+  let silicate = exp2(c.z * 3.3219281) + exp2((c.w - alpha_fe) * 3.3219281);
+  return vec2f(carbon + silicate, silicate / (carbon + silicate));
 }
 
 // Gas-phase 12 + log(O/H) over the sheet phases (rho: H2, cold, warm,

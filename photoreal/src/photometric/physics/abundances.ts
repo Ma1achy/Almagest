@@ -76,8 +76,19 @@ export function growthEfficiency(oh: number) {
   return 10 ** (Math.min(0, oh - p.breakOH) * (p.lowSlope - 1));
 }
 
-/** Total 12 + log(X/H) at a given 12 + log(O/H). */
-export function totalAbundances(oh: number): Record<Element, number> {
+/**
+ * Prior [alpha/Fe] at a given O/H, for callers until the chemistry module
+ * supplies chemistry.alphaFe(R, t) (POPULATIONS.md 4.3, stage P1 deletes
+ * this): core-collapse yields set alpha/Fe in young, metal-poor gas, [O/Fe]
+ * rising to +0.3 at [O/H] = -1 (the thin-to-thick disc trend, e.g. Bensby et
+ * al. 2014). A prior on the enrichment history, not a measured local law.
+ */
+export function alphaFePrior(oh: number) {
+  return 0.3 * Math.min(Math.max(-(oh - p.solarOH), 0), 1);
+}
+
+/** Total 12 + log(X/H) at a given 12 + log(O/H) and [alpha/Fe]. */
+export function totalAbundances(oh: number, alphaFe: number): Record<Element, number> {
   const o = oh + ISM_OFFSET;
   const logOH = o - 12;
   const zeta = 10 ** (o - CONCORDANCE.O);
@@ -86,10 +97,6 @@ export function totalAbundances(oh: number): Record<Element, number> {
   const logCO = Math.log10(10 ** -0.8 + 10 ** (logOH + 2.72));
   // Their Eq. 4 for helium.
   const he = -1.0783 + Math.log10(1 + 0.17031 * zeta) + 12;
-  // Core-collapse yields set alpha/Fe in young, metal-poor gas: [O/Fe] rises
-  // to +0.3 at [O/H] = -1 (the thin-to-thick disc trend, e.g. Bensby et al.
-  // 2014). A prior on the enrichment history, not a measured local law.
-  const alphaFe = 0.3 * Math.min(Math.max(-(oh - p.solarOH), 0), 1);
   const toO = (ppm: number) => o + Math.log10(ppm / HD21_ISM.O);
   return {
     He: he, C: o + logCO, N: o + logNO, O: o,
@@ -112,10 +119,10 @@ export interface Composition {
   carbon: number;
 }
 
-export function composition(oh: number, phase: Phase = 'warm', nH = 0.3): Composition {
+export function composition(oh: number, phase: Phase, nH: number, alphaFe: number): Composition {
   const fStar = depletionStrength(phase, nH);
   const growth = growthEfficiency(oh);
-  const logTotal = totalAbundances(oh);
+  const logTotal = totalAbundances(oh, alphaFe);
   const total = {} as Record<Element, number>, gas = {} as Record<Element, number>, solid = {} as Record<Element, number>;
   for (const el of ELEMENTS) {
     total[el] = 10 ** (logTotal[el] - 12);
@@ -134,12 +141,12 @@ export function composition(oh: number, phase: Phase = 'warm', nH = 0.3): Compos
 }
 
 /** Gas-phase 12 + log(X/H), the abundances the nebular lines see. */
-export function gasPhase(oh: number, phase: Phase = 'ionised', nH = 100) {
-  const g = composition(oh, phase, nH).gas;
+export function gasPhase(oh: number, alphaFe: number, phase: Phase = 'ionised', nH = 100) {
+  const g = composition(oh, phase, nH, alphaFe).gas;
   return Object.fromEntries(ELEMENTS.map((el) => [el, 12 + Math.log10(g[el])])) as Record<Element, number>;
 }
 
 /** Dust-to-gas mass ratio relative to its value at the Rémy-Ruyer et al. (2014) solar O/H. */
-export function relativeDustToGas(oh: number, phase: Phase = 'warm', nH = 0.3) {
-  return composition(oh, phase, nH).dustToGas / composition(p.solarOH, phase, nH).dustToGas;
+export function relativeDustToGas(oh: number, alphaFe: number, phase: Phase = 'warm', nH = 0.3) {
+  return composition(oh, phase, nH, alphaFe).dustToGas / composition(p.solarOH, phase, nH, 0).dustToGas;
 }

@@ -80,8 +80,9 @@ function trilinear(table: number[][][], z: number, a: number, u: number) {
 
 /** Line luminosities in erg/s. */
 export function nebularLines(state: NebularState): Record<GridLine, number> {
-  const gas = gasPhase(state.oh, state.phase ?? 'ionised', state.neCm3);
-  const total = totalAbundances(state.oh);
+  // Only O enters (T_e and the grid's Z), and O does not depend on alpha/Fe.
+  const gas = gasPhase(state.oh, 0, state.phase ?? 'ionised', state.neCm3);
+  const total = totalAbundances(state.oh, 0);
   const logZ = state.oh - GRID_SOLAR_OH;
   const te = electronTemperature(gas.O - (total.O - state.oh));
   const out = {} as Record<GridLine, number>;

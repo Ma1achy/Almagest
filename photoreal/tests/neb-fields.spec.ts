@@ -33,8 +33,8 @@ test('nebular field functions match their CPU twin on the GPU', async ({ page })
       device.queue.writeBuffer(b, 0, new Float32Array(data));
       return b;
     };
-    const outb = device.createBuffer({ size: 48 * n, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    const read = device.createBuffer({ size: 48 * n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const outb = device.createBuffer({ size: 64 * n, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const read = device.createBuffer({ size: 64 * n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: buf(comp, GPUBufferUsage.STORAGE) } },
       { binding: 1, resource: { buffer: buf(neb, GPUBufferUsage.STORAGE) } },
@@ -45,7 +45,7 @@ test('nebular field functions match their CPU twin on the GPU', async ({ page })
     const enc = device.createCommandEncoder();
     const pass = enc.beginComputePass();
     pass.setPipeline(pipeline); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(n / 64)); pass.end();
-    enc.copyBufferToBuffer(outb, 0, read, 0, 48 * n);
+    enc.copyBufferToBuffer(outb, 0, read, 0, 64 * n);
     device.queue.submit([enc.finish()]);
     await read.mapAsync(GPUMapMode.READ);
     return Array.from(new Float32Array(read.getMappedRange()));
@@ -55,8 +55,8 @@ test('nebular field functions match their CPU twin on the GPU', async ({ page })
     const [oh, f, age, u] = [pts[4 * i]!, pts[4 * i + 1]!, pts[4 * i + 2]!, pts[4 * i + 3]!];
     const c = compSample(comp, oh, f), w = nebWeight(neb, oh, age, u);
     for (let k = 0; k < 4; k++) {
-      worst = Math.max(worst, Math.abs(out[12 * i + k]! - c[k]!) / Math.max(Math.abs(c[k]!), 1e-3));
-      worst = Math.max(worst, Math.abs(out[12 * i + 4 + k]! / w[k]! - 1));
+      worst = Math.max(worst, Math.abs(out[16 * i + k]! - c[k]!) / Math.max(Math.abs(c[k]!), 1e-3));
+      worst = Math.max(worst, Math.abs(out[16 * i + 4 + k]! / w[k]! - 1));
     }
   }
   console.log('neb-fields GPU vs twin worst relative error', worst.toExponential(2));

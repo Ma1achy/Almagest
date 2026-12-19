@@ -3,11 +3,11 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import lib from '../../src/shaders/photometric/volume/neb-fields.wgsl?raw';
 import probe from '../../src/shaders/photometric/volume/neb-fields-probe.wgsl?raw';
 import grid from '../../src/photometric/physics/data/nebular-lines.json';
-import { composition, depletionStrength } from '../../src/photometric/physics/abundances';
+import { alphaFePrior, composition, depletionStrength } from '../../src/photometric/physics/abundances';
 import { lineBandFlux, nebularLines, nebularRestUm } from '../../src/photometric/physics/gas/nebula';
 import { caseBPerPhoton } from '../../src/photometric/physics/gas/lines';
 import {
-  COMP_NF, COMP_NOH, DIG_AGE_YR, DIG_LOG_U, NEB_LOG_AGE, NEB_LOG_U, NEB_LOG_Z, compSample, compositionTable,
+  COMP_NF, COMP_NOH, DIG_AGE_YR, ION_FATE, compDust, recombinationFromQ, DIG_LOG_U, NEB_LOG_AGE, NEB_LOG_U, NEB_LOG_Z, compSample, compositionTable,
   gasPhaseOH, hiiShell, meanLogU, nebBandTable, nebEmit3, nebWeight, shellChord, type NebFrame,
 } from '../../src/photometric/physics/nebular/fields';
 
@@ -21,9 +21,11 @@ describe('composition field', () => {
     let worst = 0;
     for (const oh of [7.12, 7.83, 8.37, 8.69, 9.03]) for (const nH of [0.03, 0.4, 7, 200]) {
       const fStar = depletionStrength('cold', nH);
-      const c = composition(oh, 'cold', nH);
-      const s = compSample(comp, oh, fStar);
-      worst = Math.max(worst, Math.abs(s[0] - (12 + Math.log10(c.gas.O))), Math.abs(s[1] - Math.log10(c.dustToGas)));
+      const a = alphaFePrior(oh) + 0.1;
+      const c = composition(oh, 'cold', nH, a);
+      const s = compSample(comp, oh, fStar), d = compDust(comp, oh, fStar, a);
+      worst = Math.max(worst, Math.abs(s[0] - (12 + Math.log10(c.gas.O))), Math.abs(Math.log10(d.dustToGas / c.dustToGas)),
+        Math.abs(d.silicate - c.silicate));
     }
     console.log('composition table worst |d log| between nodes:', worst.toExponential(2));
     expect(worst).toBeLessThan(2e-3);
@@ -62,7 +64,7 @@ describe('nebular field', () => {
   it('matches its WGSL on the interpreter', () => {
     const states = [[8.69, 0.5, 3e6, -3], [7.9, 0.2, 1.2e6, -2.4], [8.95, 0.9, 6e6, -3.7], [7.2, 0, 2e7, -1.2]];
     const u = new Float32Array([frame.hiiLogU, frame.hiiAgeYr, frame.digLogU, frame.digAgeYr, frame.scale, 0, 0, 0]);
-    const out = new Float32Array(12 * states.length);
+    const out = new Float32Array(16 * states.length);
     const code = `${lib}
       @group(0) @binding(0) var<storage, read> vt_comp: array<vec4f>;
       @group(0) @binding(1) var<storage, read> vt_neb: array<vec4f>;
@@ -77,11 +79,14 @@ describe('nebular field', () => {
       const c = compSample(comp, oh!, f!), w = nebWeight(neb, oh!, age!, logU!);
       const e = nebEmit3(neb, frame, [1, 0.5, 0.2, oh!]);
       for (let k = 0; k < 4; k++) {
-        expect(out[12 * i + k]).toBeCloseTo(c[k]!, 4);
-        expect(out[12 * i + 4 + k]! / w[k]!).toBeCloseTo(1, 4);
+        expect(out[16 * i + k]).toBeCloseTo(c[k]!, 4);
+        expect(out[16 * i + 4 + k]! / w[k]!).toBeCloseTo(1, 4);
       }
-      for (let k = 0; k < 3; k++) expect(out[12 * i + 8 + k]! / e[k]!).toBeCloseTo(1, 4);
-      expect(out[12 * i + 11]).toBeCloseTo(depletionStrength('cold', f! * 100), 4);
+      for (let k = 0; k < 3; k++) expect(out[16 * i + 8 + k]! / e[k]!).toBeCloseTo(1, 4);
+      expect(out[16 * i + 11]).toBeCloseTo(depletionStrength('cold', f! * 100), 4);
+      const dust = compDust(comp, oh!, f!, 0.2);
+      expect(out[16 * i + 12]! / dust.dustToGas).toBeCloseTo(1, 4);
+      expect(out[16 * i + 13]).toBeCloseTo(dust.silicate, 4);
     });
   });
 
@@ -92,6 +97,15 @@ describe('nebular field', () => {
     axes('NEB_LOG_AGE').forEach((v, i) => expect(v).toBeCloseTo(Math.log10(grid.ageYr[i]!), 9));
     expect(lib).toContain(`COMP_NOH: u32 = ${COMP_NOH}u`);
     expect(lib).toContain(`COMP_NF: u32 = ${COMP_NF}u`);
+  });
+});
+
+describe('ionising photon fate', () => {
+  it('recombines (1 - dust)(1 - escape) of Q, split between H II and DIG', () => {
+    const r = recombinationFromQ(1e50);
+    const all = 1e50 * caseBPerPhoton('Ha', 1e4, 100);
+    expect((r.hii + r.dig) / all).toBeCloseTo((1 - ION_FATE.dustInHii) * (1 - ION_FATE.escape), 9);
+    expect(r.dig / (r.hii + r.dig)).toBeCloseTo(ION_FATE.dig, 9);
   });
 });
 
