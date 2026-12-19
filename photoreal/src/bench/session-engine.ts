@@ -46,7 +46,8 @@ export class SessionEngine implements BenchEngine<CameraState> {
   gpuStatus() {
     const gpu = this.session.renderer.gpu;
     // A paused context (page hidden) is not a lost one.
-    return {ok: gpu.phase === 'ready', recoveries: gpu.telemetry.recoveryCount, reason: gpu.lastError || null};
+    return {ok: gpu.phase === 'ready', recoveries: gpu.telemetry.recoveryCount, reason: gpu.lastError || null,
+      unavailable: gpu.adapterGone, workerRestarts: gpu.workerRestarts, workerReason: gpu.workerReason};
   }
 
   begin(): Saved {
@@ -56,7 +57,9 @@ export class SessionEngine implements BenchEngine<CameraState> {
       obs: structuredClone(s.obs), customBands: [...s.customBands], continuousRender: s.continuousRender,
       timelinePlaying: s.timelinePlaying, scripted: s.scriptedRafActive,
     };
-    // The runner owns every display callback until end().
+    // The runner owns every display callback until end(). It probes canvas
+    // sizes on its own ladder, above an area learned from an earlier loss.
+    s.renderer.gpu.probeArea = true;
     s.scriptedRafActive = true;
     s.continuousRender = false;
     s.timelinePlaying = false;
@@ -76,6 +79,7 @@ export class SessionEngine implements BenchEngine<CameraState> {
     s.syncInstrument();
     s.markModelDirty();
     s.scriptedRafActive = saved.scripted;
+    s.renderer.gpu.probeArea = false;
     this.poseKey = '';
   }
 

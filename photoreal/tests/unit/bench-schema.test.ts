@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BENCH_SCHEMA_VERSION, validateReport, type BenchmarkReport, type DeviceRecord, type RunRecord } from '../../src/bench/schema';
 import { CANVASES, GATE_DPR1, OPTICS, SCENARIO_SET_VERSION, SCENES, SUITES, findSuite, planRuns, restrictSuite } from '../../src/bench/scenarios';
-import { DUPLICATE_NATIVE, estimateDurationMs, gate, resumeFrom, runBenchmark, type BenchCheckpoint, type BenchEngine, type BenchHost, type EngineFrame } from '../../src/bench/runner';
+import { DUPLICATE_NATIVE, LADDER_STEP, SWAPCHAIN_BYTES_PER_PIXEL, estimateDurationMs, fitArea, gate, ladderArea, resumeFrom, runBenchmark, type BenchCheckpoint, type BenchEngine, type BenchHost, type EngineFrame } from '../../src/bench/runner';
 import { paths } from '../motion-paths';
 import { decodeGpuTimestamps } from '../../src/photometric/renderer';
 
@@ -10,15 +10,18 @@ const device: DeviceRecord = {
   adapterFeatures: ['timestamp-query'], deviceFeatures: ['timestamp-query'], limits: {maxBufferSize: 1 << 28}, deviceLimits: {maxBufferSize: 1 << 28},
   shaderF16: false, subgroups: null, timestampQuery: true, gpuTier: 0, reducedFeatures: false,
   devicePixelRatio: 2, cssWidth: 640, cssHeight: 400, refreshHz: null,
-  userAgent: 'test', platform: 'test', hardwareConcurrency: 8, deviceMemoryGb: null,
+  userAgent: 'test', platform: 'test', hardwareConcurrency: 8, deviceMemoryGb: null, safeAreaPx: null,
 };
 
 /** A 60 Hz display whose engine draws while moving or refining and takes `cost` ms of GPU time per frame. */
 interface FixtureOptions {
   cost?: number; skip?: string; failOn?: string; frameMs?: number; holdRefine?: number;
   budgetBytes?: number; mobile?: boolean;
-  /** Lose the device on the first frame at a canvas at least this large; recover after this many callbacks (null: never). */
-  lose?: {area: number; recoverAfter: number | null};
+  /**
+   * Lose the device on the first frame at a canvas at least this large; recover after this many callbacks (null: never).
+   * `gone`: the browser then refuses new adapters (WebKit), and the device record cannot be read.
+   */
+  lose?: {area: number; recoverAfter: number | null; gone?: boolean; repeat?: boolean};
 }
 
 function fixture(options: FixtureOptions = {}) {
@@ -26,7 +29,7 @@ function fixture(options: FixtureOptions = {}) {
   let area = 0;
   let lost = false;
   let down = 0;
-  const gpu = {ok: true, recoveries: 0, reason: null as string | null};
+  const gpu = {ok: true, recoveries: 0, reason: null as string | null, unavailable: false};
   let pose: unknown = null;
   let pending = 0;
   let refine = 0;
@@ -39,7 +42,10 @@ function fixture(options: FixtureOptions = {}) {
       return (clock += 1000 / 60);
     },
     hidden: () => false,
-    device: () => structuredClone(device),
+    device: () => {
+      if (gpu.unavailable) throw new Error('no adapter to describe');
+      return structuredClone(device);
+    },
     build: () => ({app: 'rosse-photoreal', version: '0.1.0', commit: 'abc', dirty: false, mode: 'build', platform: 'web'}),
     view: () => ({width: 640, height: 400, dpr: 2}),
     memoryBudget: () => ({budgetBytes: options.budgetBytes ?? null, source: 'test', mobile: options.mobile ?? false, jsHeapLimitBytes: null,
@@ -82,9 +88,11 @@ function fixture(options: FixtureOptions = {}) {
     edit: () => { pending = 1; refine = 3; },
     frame: (): EngineFrame => {
       if (scene === options.failOn) throw new Error('boom');
-      if (options.lose && !lost && area >= options.lose.area) {
+      if (options.lose && (!lost || options.lose.repeat) && gpu.ok && area >= options.lose.area) {
         lost = true;
-        Object.assign(gpu, {ok: false, recoveries: gpu.recoveries + 1, reason: 'Graphics device lost'});
+        down = 0;
+        Object.assign(gpu, {ok: false, recoveries: gpu.recoveries + 1, reason: 'Graphics device lost',
+          unavailable: Boolean(options.lose.gone)});
       }
       if (!gpu.ok) return {wanted: true, rendered: false, detectorOnly: false, cpuMs: .01, renderCpuMs: null, activeSplats: null, refining: false};
       const wanted = pending > 0 || refine > 0;
@@ -322,13 +330,19 @@ describe('benchmark report', () => {
     const report = await runBenchmark(host, engine, {suite: twoCanvas, recoveryWaitMs: 2000});
     expect(validateReport(report)).toEqual([]);
     expect(report.runs.map(r => [r.id, r.status])).toEqual([
-      ['sun/survey/dpr1', 'ok'], ['i60/survey/dpr1', 'ok'], ['sun/survey/native', 'failed'], ['i60/survey/native', 'skipped'],
+      ['sun/survey/dpr1', 'ok'], ['i60/survey/dpr1', 'ok'], ['sun/survey/native', 'failed'], ['i60/survey/native', 'ok'],
     ]);
     expect(report.runs[2]!.reason).toBe('device lost: Graphics device lost');
-    expect(report.runs[2]!.limit?.kind).toBe('deviceLost');
-    expect(report.runs[3]!.limit?.kind).toBe('deviceLost');
-    // The app reconnects after the runs, while the runner waits for the device.
-    expect(report.deviceEvents.map(e => [e.kind, e.run])).toEqual([['lost', 'sun/survey/native'], ['recovered', null]]);
+    expect(report.runs[2]!.limit).toMatchObject({kind: 'deviceLost', peakBytes: 50e6 + 64 * 1280 * 800});
+    // The pre-run estimate and the measured peak are reported apart.
+    expect(report.runs[2]!.limit!.estimateBytes).toBeCloseTo(
+      50e6 + 64 * 640 * 400 + 1.5 * 64 * (1280 * 800 - 640 * 400) + SWAPCHAIN_BYTES_PER_PIXEL * 1280 * 800, -1);
+    // The next larger canvas runs one ladder step below the lost area.
+    expect(report.runs[3]!.limit?.kind).toBe('ladder');
+    expect(report.runs[3]!.limit?.detail).toMatch(/^ran at 960×600/);
+    expect(report.summary.gate.scenes.i60).toMatchObject({status: 'ladder', pass: null});
+    // The runner waits for the app to reconnect right after the lost run.
+    expect(report.deviceEvents.map(e => [e.kind, e.run])).toEqual([['lost', 'sun/survey/native'], ['recovered', 'sun/survey/native']]);
     expect(report.completed).toBe(true);
     expect(report.aborted).toBeNull();
     // The lost run's frames never reach the gate; the DPR 1 line still has the scene.
@@ -383,6 +397,53 @@ describe('benchmark report', () => {
     expect(report.summary.gate.scenes.i60!.status).toBe('skipped');
   });
 
+  it('ends at once when the browser refuses a new adapter, then resumes on the ladder after the reload', async () => {
+    const lost = fixture({lose: {area: 1280 * 800, recoverAfter: null, gone: true}});
+    const checkpoints: BenchCheckpoint[] = [];
+    const report = await runBenchmark(lost.host, lost.engine, {suite: twoCanvas, onCheckpoint: c => checkpoints.push(c)});
+    expect(validateReport(report)).toEqual([]);
+    // No 20 s wait for a device that cannot come back.
+    const events = report.deviceEvents;
+    expect(events.map(e => e.kind)).toEqual(['lost', 'unavailable']);
+    expect(events[1]!.t - events[0]!.t).toBeLessThan(200);
+    expect(report.aborted).toMatch(/refuses a new graphics adapter/);
+    expect(report.runs.map(r => r.status)).toEqual(['ok', 'ok', 'failed', 'skipped']);
+    expect(report.runs[3]!.reason).toMatch(/^not reached/);
+    // The device record was read before the loss.
+    expect(report.device.adapter?.vendor).toBe('test');
+    expect(checkpoints.at(-1)!.nextRun).toBe(3);
+
+    const resume = resumeFrom(report, checkpoints.at(-1));
+    expect(resume).toMatchObject({nextRun: 3, reloads: 1});
+    const fresh = fixture({lose: {area: 1280 * 800, recoverAfter: null, gone: true}});
+    const resumed = await runBenchmark(fresh.host, fresh.engine, {suite: twoCanvas, resume: JSON.parse(JSON.stringify(resume))});
+    expect(validateReport(resumed)).toEqual([]);
+    expect(resumed.completed).toBe(true);
+    expect(resumed.runs.map(r => r.status)).toEqual(['ok', 'ok', 'failed', 'ok']);
+    expect(resumed.runs[3]!.limit?.kind).toBe('ladder');
+    expect(resumed.runs[2]!.actual).toEqual({width: 1280, height: 800});
+    expect(resumed.deviceEvents.map(e => e.kind)).toEqual(['lost', 'unavailable', 'resumed']);
+  });
+
+  it('steps the canvas ladder down after each loss, then skips below the first step', async () => {
+    expect(ladderArea(100, 1000)).toBeCloseTo(100 * LADDER_STEP ** 2);
+    expect(ladderArea(100, 100 * LADDER_STEP ** 2)).toBeCloseTo(100 * LADDER_STEP);
+    expect(ladderArea(100, 100 * LADDER_STEP)).toBeNull();
+    const size = fitArea({width: 1280, height: 800}, 576000);
+    expect(size).toEqual({width: 960, height: 600});
+    // Lose every canvas of 500000 px or more: native (1024000), then its 576000 step; then no step is left.
+    const {host, engine} = fixture({lose: {area: 500000, recoverAfter: 3, repeat: true}});
+    const suite = {...twoCanvas, blocks: [{scenes: ['sun', 'i60', 'edge', 'face'], optics: ['survey'], canvases: ['dpr1', 'native']}]};
+    const report = await runBenchmark(host, engine, {suite, recoveryWaitMs: 2000});
+    expect(validateReport(report)).toEqual([]);
+    const native = report.runs.filter(r => r.canvas === 'native');
+    expect(native.map(r => [r.status, r.limit?.kind])).toEqual([
+      ['failed', 'deviceLost'], ['failed', 'deviceLost'], ['skipped', 'deviceLost'], ['skipped', 'deviceLost'],
+    ]);
+    expect(native[1]!.actual).toEqual({width: 960, height: 600});
+    expect(report.deviceEvents.filter(e => e.kind === 'lost').map(e => e.run)).toEqual(['sun/survey/native', 'edge/survey/native']);
+  });
+
   it('skips a native run whose memory estimate exceeds the budget', async () => {
     const {host, engine} = fixture({budgetBytes: 100e6});
     const report = await runBenchmark(host, engine, {suite: twoCanvas});
@@ -391,7 +452,8 @@ describe('benchmark report', () => {
     const native = report.runs.filter(r => r.canvas === 'native');
     expect(native.map(r => r.status)).toEqual(['skipped', 'skipped']);
     expect(native[0]!.limit).toMatchObject({kind: 'memory', budgetBytes: 100e6});
-    expect(native[0]!.limit!.estimateBytes).toBeCloseTo(50e6 + 64 * 640 * 400 + 1.5 * 64 * (1280 * 800 - 640 * 400), -1);
+    expect(native[0]!.limit!.estimateBytes).toBeCloseTo(
+      50e6 + 64 * 640 * 400 + 1.5 * 64 * (1280 * 800 - 640 * 400) + SWAPCHAIN_BYTES_PER_PIXEL * 1280 * 800, -1);
     expect(native[0]!.reason).toMatch(/^memory: estimated \d+ MB/);
     // With room, the same runs go ahead.
     const roomy = fixture({budgetBytes: 1e9});
@@ -420,7 +482,7 @@ describe('benchmark report', () => {
       broken.runs[0]!.phases.flight!.intervalMs.p95 = -1;
       (broken.runs[0] as {status: string}).status = 'done';
       const errors = validateReport(broken);
-      expect(errors).toContain('$.schemaVersion: expected 4');
+      expect(errors).toContain(`$.schemaVersion: expected ${BENCH_SCHEMA_VERSION}`);
       expect(errors).toContain('$.device: missing');
       expect(errors).toContain('$.runs[0].phases.flight.intervalMs: percentiles out of order');
       expect(errors.some(e => e.startsWith('$.runs[0].status'))).toBe(true);

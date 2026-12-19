@@ -16,6 +16,7 @@ import { createHistory, readLink } from '../ui/history';
 import { installHeader } from '../ui/header-actions';
 import { installPanel } from '../ui/panel';
 import { installBenchmark } from '../ui/benchmark';
+import { allowReload, keepState, takeState } from '../photometric/gpu/recovery';
 
 export async function boot(): Promise<void> {
   const viewportRoot = document.getElementById('viewport-root') as HTMLDivElement;
@@ -29,7 +30,9 @@ export async function boot(): Promise<void> {
   const controlsHint = document.getElementById('controls-hint') as HTMLElement;
   const btnToggleGui = document.getElementById('btn-toggle-gui') as HTMLButtonElement;
 
-  const fromHash = readLink(window.location.hash, showStatus);
+  // A page that reloaded to recover its graphics device continues the same view.
+  const recovered = takeState();
+  const fromHash = readLink(recovered ?? window.location.hash, showStatus);
   // ?scenario=<id> opens another scenario's first frame, e.g. the former spiral default.
   const scenarioId = new URLSearchParams(location.search).get('scenario') ?? INITIAL_SCENARIO;
   const session = await RendererSession.create(canvas, () => {
@@ -167,7 +170,16 @@ export async function boot(): Promise<void> {
     session.markDirty();
   });
   installViewerApi(session, viewportRoot, actions);
-  installBenchmark(session, canvas, viewportRoot, setAllGuiVisible);
+  installBenchmark(session, canvas, viewportRoot, setAllGuiVisible, () => keepState(history.hash()));
+  // WebKit gives a page no adapter after its device is lost: reload, keeping
+  // the view. A running benchmark reloads itself with its checkpoint.
+  renderer.gpu.onAdapterGone = () => {
+    if (window.__galaxyBenchmark?.running || !allowReload()) return false;
+    keepState(history.hash());
+    location.reload();
+    return true;
+  };
+  if (recovered) showStatus('The page reloaded to recover the graphics device.', 'notice');
   syncModeUi();
 
   // Per-pass GPU timestamps only while the Performance panel is on screen,

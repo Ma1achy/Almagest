@@ -1,6 +1,7 @@
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
 import { GpuMemoryTracker } from './memory-tracker';
+import { deviceSignature, markUnsafe, safeArea } from './recovery';
 
 export type Status = (message: string, retry?: () => void) => void;
 export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
@@ -32,19 +33,28 @@ export function devicePlan(adapter: GPUAdapter, pressure: number) {
   };
 }
 
-export function viewport(width: number, height: number, limits: GPUSupportedLimits, tier: number) {
+/** The render size for a canvas: device limits, the quality tier and a learned safe area (pixels). */
+export function viewport(width: number, height: number, limits: GPUSupportedLimits, tier: number, maxArea = Infinity) {
   if (![width, height].every(Number.isFinite)) throw new Error('Invalid canvas dimensions');
   width = Math.max(64, width);
   height = Math.max(64, height);
   const side = Math.min(limits.maxTextureDimension2D, 8192);
   const budget = Math.min(limits.maxStorageBufferBindingSize, limits.maxBufferSize, 128 << 20) / (16 * 2 ** tier);
-  const scale = Math.min(1 / 1.5 ** tier, side / width, side / height, Math.sqrt(budget / (width * height)));
+  const scale = Math.min(1 / 1.5 ** tier, side / width, side / height, Math.sqrt(budget / (width * height)),
+    Math.sqrt(maxArea / (width * height)));
   const w = Math.max(64, Math.floor(width * scale));
   const stride = Math.ceil(w / 16) * 16;
   return {width: w, height: Math.max(64, Math.min(Math.floor(budget / stride), Math.floor(height * scale)))};
 }
 
 export class MemoryPressure extends Error {}
+
+/** The browser lost the device without our asking. `unknown` is unexplained: iOS ending long GPU work, a GPU process crash. */
+export class DeviceLoss extends Error {
+  constructor(readonly reason: GPUDeviceLostReason, readonly detail: string) {
+    super(`Graphics device lost (${reason})${detail ? `: ${detail}` : ''}`);
+  }
+}
 
 // Stats accumulate across frames and device recovery so short-lived faults are observable.
 export function sanitise(values: Float32Array, notice: (message: string) => void, stats?: {nonFiniteCount: number}) {
@@ -152,6 +162,26 @@ export class GpuContext {
   adapter?: GPUAdapter;
   /** The message of the last failure, for loss reports. */
   lastError = '';
+  /**
+   * The browser refuses new adapters after a device existed on this page
+   * (WebKit, for the rest of the page's life): only a reload recovers.
+   */
+  adapterGone = false;
+  /** Reload the page to recover; returns false when it will not (the caller keeps the error). */
+  onAdapterGone?: () => boolean;
+  /** Build identity for learned limits; a new build relearns them. */
+  buildId = '';
+  /** Pixels of the last display frame: the area an unexplained loss is charged to. */
+  renderArea = 0;
+  /** Largest render area this device held before an unexplained loss (persisted), or null. */
+  safeArea: number | null = null;
+  /** The benchmark probes larger canvases itself: do not clamp to safeArea. */
+  probeArea = false;
+  /** Star generation worker restarts on this page (across devices), and the last reason. */
+  workerRestarts = 0;
+  workerReason: string | null = null;
+  private signature = '';
+  private leased = false;
 
   sanitise(values: Float32Array) {
     return sanitise(values, this.notice, this);
@@ -236,9 +266,17 @@ export class GpuContext {
   private async acquire(current: () => boolean, fail: (error: unknown) => void) {
     try {
       // Adapters are single-use, even if the previous requestDevice failed.
-      const adapter = this.fault === 'adapter' ? null :
+      const injected = this.fault === 'adapter';
+      const adapter = injected ? null :
         await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!current()) return;
+      if (!adapter && !injected && this.leased) {
+        this.adapterGone = true;
+        if (this.onAdapterGone?.()) {
+          this.status('Reloading the page to recover the graphics device…');
+          return;
+        }
+      }
       if (!adapter) throw new Error('No graphics adapter available');
       if (this.fault === 'limits') throw new Error('Graphics limit maxComputeWorkgroupStorageSize');
       const {tier, descriptor} = devicePlan(adapter, this.pressure);
@@ -250,6 +288,11 @@ export class GpuContext {
       if (!current()) { device.destroy(); return; }
       this.memory = new GpuMemoryTracker(device);
       this.adapter = adapter;
+      this.leased = true;
+      this.adapterGone = false;
+      const screen = globalThis.screen ?? {width: 0, height: 0};
+      this.signature = deviceSignature(adapter.info, screen, globalThis.devicePixelRatio ?? 1, this.buildId);
+      this.safeArea = safeArea(this.signature);
       this.lease = new Lease(device, tier, fail);
       this.frames = 0;
       device.addEventListener('uncapturederror', event => {
@@ -259,7 +302,7 @@ export class GpuContext {
       void device.lost.then(info => {
         // close() invalidates the lease before intentional destruction. An external
         // destroy (including the test harness) still leaves a live viewer to repair.
-        fail(info.reason === 'destroyed' ? 'Device destroyed externally' : 'Graphics device lost');
+        fail(info.reason === 'destroyed' ? 'Device destroyed externally' : new DeviceLoss(info.reason, info.message));
       }, fail);
       if (this.fault === 'canvas') throw new Error('Canvas configuration failed');
       if (this.fault === 'pipeline') throw new Error('Pipeline rasterTiles failed');
@@ -292,6 +335,13 @@ export class GpuContext {
         (error instanceof RangeError && /memory pressure|allocation|array buffer|typed array length/i.test(message))) {
       this.pressure = Math.min(2, (this.lease?.tier ?? this.pressure) + 1);
       this.reason = message || 'Memory pressure';
+    }
+    // An unexplained loss is treated as pressure too: one tier smaller now,
+    // and this device keeps a smaller safe area across reloads.
+    if (error instanceof DeviceLoss && error.reason !== 'destroyed') {
+      this.pressure = Math.min(2, (this.lease?.tier ?? this.pressure) + 1);
+      this.reason = message;
+      if (this.renderArea > 0 && this.signature) this.safeArea = markUnsafe(this.signature, this.renderArea);
     }
     this.recoveryCount++;
     console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);

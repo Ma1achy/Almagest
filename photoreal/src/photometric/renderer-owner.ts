@@ -27,6 +27,7 @@ export class RendererOwner {
       this.resources?.dispose();
       this.resources = undefined;
     }, graphicsStatus, message => showStatus(message, 'notice'));
+    this.gpu.buildId = typeof __ROSSE_VERSION__ === 'string' ? __ROSSE_VERSION__ : '';
   }
 
   async init(): Promise<'webgpu' | 'canvas2d-fallback'> {
@@ -171,10 +172,15 @@ export class RendererOwner {
     args[2] = this.filters(args[2]);
     if (!lease) return resources.render(...args);
     const camera = args[1];
-    const size = viewport(camera.width, camera.height, lease.device.limits, lease.tier);
+    const gpu = this.gpu;
+    const size = viewport(camera.width, camera.height, lease.device.limits, lease.tier,
+      gpu.probeArea ? undefined : gpu.safeArea ?? undefined);
+    gpu.renderArea = size.width * size.height;
     this.displayScale = Math.min(size.width / camera.width, size.height / camera.height);
     if (size.width !== camera.width || size.height !== camera.height) {
-      if (!lease.tier) this.gpu.downgrade('Resolution adjusted to fit the graphics device.');
+      if (!lease.tier) this.gpu.downgrade(gpu.safeArea && !gpu.probeArea && camera.width * camera.height > gpu.safeArea
+        ? 'Resolution reduced to the size this device held before its graphics were lost.'
+        : 'Resolution adjusted to fit the graphics device.');
       args[1] = {...camera, ...size};
     }
     try {

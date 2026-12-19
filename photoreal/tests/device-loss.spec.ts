@@ -216,6 +216,28 @@ test('starts after a transient missing adapter and rebuilds a lost readback', as
   })).toBe(true);
 });
 
+test('reloads and keeps the view when the browser refuses a new adapter after a loss', async ({page}) => {
+  test.setTimeout(150000);
+  await start(page);
+  await page.evaluate(() => window.__galaxyViewer!.setCamera({azDeg: 43, inclDeg: 29, zoom: 1.37}));
+  await page.waitForFunction(() => window.__galaxyRenderer!.gpu.frames > 2);
+  // As WebKit does after a loss: every later adapter request on this page
+  // returns null. Set after load, so the reloaded page has a real adapter.
+  const reloaded = page.waitForEvent('load', {timeout: 60000});
+  await page.evaluate(() => {
+    navigator.gpu.requestAdapter = () => Promise.resolve(null);
+    window.__galaxyRenderer!.device!.destroy();
+  });
+  await reloaded;
+  await page.waitForFunction(() => window.__galaxyRenderer?.gpu.frames, null, {timeout: 90000});
+  const camera = await page.evaluate(() => window.__galaxyViewer!.getState().camera);
+  expect(camera).toMatchObject({azDeg: 43, inclDeg: 29, zoom: 1.37});
+  await expect(page.locator('#status-banner')).toContainText('reloaded to recover the graphics device');
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('rosse.recovery.reloads')!).count)).toBe(1);
+  // An explained loss (destroy) teaches no smaller area.
+  expect(await page.evaluate(() => localStorage.getItem('rosse.gpu.safeArea'))).toBeNull();
+});
+
 test('rebuild a tracked film exposure and meter after device loss', async ({page}) => {
   await start(page);
   await page.evaluate(() => window.__galaxyViewer!.setObs({

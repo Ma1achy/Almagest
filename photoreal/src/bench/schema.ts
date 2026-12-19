@@ -10,7 +10,7 @@ import type { Dist, PassBucket } from './stats';
 import { PASS_BUCKETS } from './stats';
 
 export const BENCH_SCHEMA = 'rosse.benchmark';
-export const BENCH_SCHEMA_VERSION = 4;
+export const BENCH_SCHEMA_VERSION = 5;
 
 export interface BuildRecord {
   app: string;
@@ -54,6 +54,8 @@ export interface DeviceRecord {
   platform: string | null;
   hardwareConcurrency: number | null;
   deviceMemoryGb: number | null;
+  /** The render area (pixels) this device learned to hold after an unexplained loss, for this build; null when none. */
+  safeAreaPx: number | null;
 }
 
 export interface QualityRecord {
@@ -153,12 +155,17 @@ export interface RunLimit {
    * memory: the estimate exceeds the budget; texture: the canvas exceeds a
    * device limit; gpuTime: on a mobile device, the projected GPU time per
    * frame risks the OS ending the work; deviceLost: the device was lost
-   * during this run, or during an earlier run on a larger-than-DPR-1 canvas
-   * no bigger than this one.
+   * during this run, or at DPR 1 in this optics mode, or on every canvas
+   * of the ladder below the smallest loss; ladder: the run went ahead on a
+   * smaller canvas (`actual`), the largest step of the canvas ladder below
+   * an earlier loss.
    */
-  kind: 'memory' | 'texture' | 'gpuTime' | 'deviceLost';
+  kind: 'memory' | 'texture' | 'gpuTime' | 'deviceLost' | 'ladder';
+  /** The memory estimate made before the run (base, canvas pixels, swapchain), or null. */
   estimateBytes: number | null;
   budgetBytes: number | null;
+  /** Peak tracked bytes measured during the run (a lost run), or null. */
+  peakBytes: number | null;
   detail: string;
 }
 
@@ -167,8 +174,14 @@ export interface DeviceEvent {
   t: number;
   at: string;
   run: string | null;
-  /** lost: the device stopped working; recovered: the app reconnected; unavailable: no device within the wait; reload: the page reloads to get a new adapter; resumed: the suite continues after a reload. */
-  kind: 'lost' | 'recovered' | 'unavailable' | 'reload' | 'resumed';
+  /**
+   * lost: the device stopped working (reason carries the browser's loss reason
+   * and message); recovered: the app reconnected; unavailable: no device
+   * within the wait, or the browser refuses new adapters; reload: the page
+   * reloads to get a new adapter; resumed: the suite continues after a reload;
+   * workerRestart: the star generation worker was restarted.
+   */
+  kind: 'lost' | 'recovered' | 'unavailable' | 'reload' | 'resumed' | 'workerRestart';
   reason: string | null;
 }
 
@@ -354,8 +367,8 @@ const run = shape({
   requested: size, actual: nullable(size),
   load: nullable(timing), edits: nullable(shape({model: timing, detector: timing})),
   phases: record(phase), peakTrackedBytes: nullable(num),
-  limit: nullable(shape({kind: oneOf('memory', 'texture', 'gpuTime', 'deviceLost'), estimateBytes: nullable(num),
-    budgetBytes: nullable(num), detail: str})),
+  limit: nullable(shape({kind: oneOf('memory', 'texture', 'gpuTime', 'deviceLost', 'ladder'), estimateBytes: nullable(num),
+    budgetBytes: nullable(num), peakBytes: nullable(num), detail: str})),
   frames: nullable(frames),
 });
 const verdict = {frames: num, intervalP50Ms: nullable(num), intervalP95Ms: nullable(num), pass: nullable(bool)};
@@ -373,7 +386,7 @@ const report = shape({
   scenarioSetVersion: str, suite: str, createdAt: str, durationMs: num,
   completed: bool, cancelled: bool, interrupted: bool, aborted: nullable(str), reloads: num,
   deviceEvents: list(shape({t: num, at: str, run: nullable(str),
-    kind: oneOf('lost', 'recovered', 'unavailable', 'reload', 'resumed'), reason: nullable(str)})),
+    kind: oneOf('lost', 'recovered', 'unavailable', 'reload', 'resumed', 'workerRestart'), reason: nullable(str)})),
   memoryBudget: shape({budgetBytes: nullable(num), source: str, mobile: bool, jsHeapLimitBytes: nullable(num), frameGpuBudgetMs: nullable(num),
     baseBytes: nullable(num), perPixelBytes: nullable(num)}),
   build: shape({app: str, version: str, commit: nullable(str), dirty: nullable(bool), mode: str,
@@ -387,6 +400,7 @@ const report = shape({
     gpuTier: nullable(num), reducedFeatures: nullable(bool),
     devicePixelRatio: num, cssWidth: num, cssHeight: num, refreshHz: nullable(num),
     userAgent: nullable(str), platform: nullable(str), hardwareConcurrency: nullable(num), deviceMemoryGb: nullable(num),
+    safeAreaPx: nullable(num),
   }),
   quality: shape({qualityTier: nullable(str), settings: record(scalar)}),
   qualityTiers: nullable(record(() => {})),

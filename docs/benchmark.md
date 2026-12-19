@@ -32,29 +32,49 @@ take; a run it cannot take is `skipped` with a `limit` record and the numbers:
   runner measures live tracked bytes at the DPR 1 size and at 1.5× its area, with the
   last scene and optics (a few seconds);
   the estimate is the heaviest same-optics DPR 1 run (or that base) plus 1.5 × bytes
-  per pixel (at least 32) × the extra pixels. Browsers do not expose GPU memory, so
+  per pixel (at least 32) × the extra pixels, plus 24 bytes per canvas pixel for the
+  swapchain (three rgba16float images, which no tracker sees). Browsers do not expose GPU memory, so
   the budget is a heuristic: half of `navigator.deviceMemory` where available, else
   1.5 GB on phones and tablets and 4 GB on desktops. `?benchBudgetMB=<n>` overrides
   it (0 turns the check off).
-- `gpuTime`: on a phone or tablet, a larger canvas whose GPU time per frame,
-  projected by area from the same scene and optics at DPR 1, exceeds 1.5 s
+- `gpuTime`: on a phone or tablet, a larger canvas whose GPU time for the longest
+  frame (the larger of the flight p99 and the hold maximum of `gpuSpanMs`, else of
+  `submitToDoneMs`), projected by area from the same scene and optics at DPR 1,
+  exceeds 1.5 s
   (`memoryBudget.frameGpuBudgetMs`). This guards against the OS ending long GPU work;
   the threshold is a guess, not a measured iOS limit. `?benchMaxGpuMs=<n>` overrides
   it, 0 turns it off.
-- `deviceLost`: the device was already lost in this optics mode on a canvas no larger
-  than this one (survey at DPR 1 gets a second chance), or in any mode on a
-  larger-than-DPR-1 canvas no larger than this one.
+- `deviceLost`: the device was already lost at DPR 1 in this optics mode (survey at
+  DPR 1 gets a second chance), or above DPR 1 with no ladder step left below the
+  smallest lost canvas.
+
+The canvas ladder: after a loss on a canvas larger than DPR 1, a later run on a
+canvas at least that large goes ahead on the largest canvas of the ladder (the DPR 1
+area × 2.25^k, one quality tier per step, same aspect) below the smallest lost
+area. It is `ok` with `limit.kind: "ladder"` and `actual` the size it drew; the gate
+does not count it for its canvas (scene status `ladder`). A loss there steps the next
+run down again.
 
 When the device is lost or rebuilt during a run, the run is `failed` with
-`reason: "device lost: …"` and the suite goes on once the app reconnects. If no
-device returns within 20 s (`?benchRecoveryMs=` changes the wait), the page reloads
-(Safari will not hand a page a new adapter after a loss) and continues from the next
-run; at most six reloads, after which the remaining runs are recorded as not reached
+`reason: "device lost: …"` (the browser's loss reason and message) and `actual` the
+canvas it was drawing; its `limit` gives the pre-run memory estimate and the peak
+tracked bytes apart. The runner then waits for the app to reconnect. If no device
+returns within 20 s (`?benchRecoveryMs=` changes the wait), or at once when the
+browser refuses a new adapter on the page (WebKit after a loss), the page reloads
+and continues from the next run; at most six reloads, after which the remaining runs are recorded as not reached
 and the partial report is offered. After every run the state needed to continue is
 kept in `sessionStorage` for the tab, with a marker for the run being drawn, so a
 page the system ends mid-suite also resumes when it reloads: the run it died in is
-recorded as `failed` ("the page was ended during this run") and counts as a loss. `deviceEvents` logs every loss, recovery, reload and
-resume.
+recorded as `failed` ("the page was ended during this run") and counts as a loss. `deviceEvents` logs every loss, recovery, reload,
+resume and star-worker restart. A checkpoint from an older report schema is discarded.
+
+Outside the benchmark the renderer itself keeps every submit to about 120 ms of GPU
+time (the dust march goes in budgeted submits, and in row bands when one march is
+longer), treats an unexplained loss like memory pressure (one quality tier down),
+and remembers the largest render area the device held before such a loss, per
+adapter, screen, pixel ratio and build (`device.safeAreaPx`; the benchmark probes its
+own ladder above it). When the browser refuses a new adapter the page reloads, keeping
+the view, at most three times in five minutes.
 
 ## What runs
 
@@ -101,9 +121,12 @@ runs. The device still requests `timestamp-query`, so switching needs no new dev
 Rendering is otherwise identical. The report measures the cost of profiling itself
 (`profilingOverhead`).
 
-## Report schema, version 4
+## Report schema, version 5
 
-`schema: "rosse.benchmark"`, `schemaVersion: 4`. Version 4 moved `summary.gate` to the
+`schema: "rosse.benchmark"`, `schemaVersion: 5`. Version 5 added the canvas ladder
+(`limit.kind: "ladder"`), `limit.peakBytes`, the swapchain in the memory estimate,
+`device.safeAreaPx` and the `workerRestart` device event; the GPU time guard reads the
+longest frame. Version 4 moved `summary.gate` to the
 native canvas, added `summary.gateDpr1` and ran survey at native before the other optics. Version 3 added `aborted`,
 `reloads`, `deviceEvents`, `memoryBudget`, `device.deviceLimits`, `runs[].limit`
 and the DPR-1-first run order; version 2 the hold metrics and the gate. Types and the validator are in
@@ -123,7 +146,7 @@ changing the meaning of a field does.
 | `completed`, `cancelled`, `interrupted` | all runs finished; the user cancelled; the page was hidden during runs |
 | `aborted` | why the suite ended early without a cancel (no graphics device, too many reloads), else null |
 | `reloads` | page reloads taken to recover a device |
-| `deviceEvents[]` | `{t, at, run, kind, reason}`: `t` ms since the suite started (continues across reloads), `at` ISO time, `kind` one of `lost`, `recovered`, `unavailable`, `reload`, `resumed` |
+| `deviceEvents[]` | `{t, at, run, kind, reason}`: `t` ms since the suite started (continues across reloads), `at` ISO time, `kind` one of `lost`, `recovered`, `unavailable`, `reload`, `resumed`, `workerRestart` |
 | `memoryBudget` | `{budgetBytes, source, mobile, jsHeapLimitBytes, frameGpuBudgetMs, baseBytes, perPixelBytes}`: the budgets runs are checked against, how they were chosen, and the calibration (null until measured) |
 | `build` | `{app, version, commit, dirty, mode, platform}` |
 | `device.adapter` | `{vendor, architecture, device, description, isFallbackAdapter}` as the adapter exposes them |
@@ -132,6 +155,7 @@ changing the meaning of a field does.
 | `device.gpuTier`, `reducedFeatures` | renderer quality reduction after memory pressure; optional features dropped |
 | `device.devicePixelRatio`, `cssWidth`, `cssHeight`, `refreshHz` | view and measured display rate |
 | `device.userAgent`, `platform`, `hardwareConcurrency`, `deviceMemoryGb` | host, where exposed |
+| `device.safeAreaPx` | render area (pixels) this device learned to hold after an unexplained loss, for this build; null when none |
 | `quality` | `{qualityTier, settings}`: the settings in effect when the benchmark started |
 | `qualityTiers` | reserved for automatic tier assignment (null for now) |
 | `boot` | navigation start to the first submitted frame and to the first converged frame |
@@ -152,7 +176,7 @@ Each run:
 | `edits` | once per scene: `model` (dust +5 %) and `detector` (metering pattern) edits, same timing fields |
 | `phases.flight`, `.hold`, `.reverse` | `PhaseSummary` |
 | `peakTrackedBytes` | peak tracked GPU bytes during the run |
-| `limit` | `{kind, estimateBytes, budgetBytes, detail}` when the run was skipped or failed for lack of device resources (`memory`, `texture`, `gpuTime`, `deviceLost`; see above), else null |
+| `limit` | `{kind, estimateBytes, budgetBytes, peakBytes, detail}` when the run was skipped, failed or laddered for lack of device resources (`memory`, `texture`, `gpuTime`, `deviceLost`, `ladder`; see above), else null. `estimateBytes` is the pre-run estimate, `peakBytes` the peak tracked during a lost run |
 | `frames` | `{columns, rows}`: one row per display callback (see below) |
 
 `PhaseSummary`:

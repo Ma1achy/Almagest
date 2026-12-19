@@ -6,7 +6,7 @@ import { estimateDurationMs, resumeFrom, runBenchmark, type BenchCheckpoint } fr
 import { BrowserHost } from '../bench/browser-host';
 import { SessionEngine } from '../bench/session-engine';
 import { SUITES, findSuite, planRuns, restrictSuite } from '../bench/scenarios';
-import type { BenchmarkReport } from '../bench/schema';
+import { BENCH_SCHEMA_VERSION, type BenchmarkReport } from '../bench/schema';
 import type { RendererSession } from '../session/renderer-session';
 import { downloadBlob } from './capture';
 import { element } from './fields';
@@ -42,7 +42,13 @@ function saveCheckpoint(checkpoint: BenchCheckpoint) {
 function loadCheckpoint(): BenchCheckpoint | null {
   try {
     const text = sessionStorage.getItem(CHECKPOINT_KEY);
-    return text ? JSON.parse(text) as BenchCheckpoint : null;
+    const checkpoint = text ? JSON.parse(text) as BenchCheckpoint : null;
+    // A page from another build wrote it: its records may not fit this report.
+    if (checkpoint && checkpoint.schemaVersion !== BENCH_SCHEMA_VERSION) {
+      clearCheckpoint();
+      return null;
+    }
+    return checkpoint;
   } catch {
     return null;
   }
@@ -88,7 +94,7 @@ const minutes = (ms: number) => ms < 90000 ? `${Math.max(1, Math.round(ms / 1000
 const fixed = (x: number | null | undefined, digits = 1) => x === null || x === undefined ? '—' : x.toFixed(digits);
 
 export function installBenchmark(session: RendererSession, canvas: HTMLCanvasElement, viewportRoot: HTMLElement,
-                                 setAllGuiVisible: (visible: boolean) => void) {
+                                 setAllGuiVisible: (visible: boolean) => void, keepView: () => void = () => {}) {
   const engine = new SessionEngine(session, canvas);
   const state: {report: BenchmarkReport | null; running: boolean; engine: SessionEngine} = {report: null, running: false, engine};
   window.__galaxyBenchmark = state;
@@ -254,6 +260,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
       saveCheckpoint(next);
       label.textContent = 'Reloading to recover the graphics device…';
       veil.hidden = false;
+      keepView();
       location.reload();
       return;
     }

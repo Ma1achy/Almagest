@@ -42,6 +42,11 @@ export interface GpuStatus {
   recoveries: number;
   /** The last loss or failure message. */
   reason: string | null;
+  /** The browser refuses new adapters on this page (WebKit after a loss): only a reload brings a device back. */
+  unavailable?: boolean;
+  /** Restarts of the star generation worker so far, and the last one's reason. */
+  workerRestarts?: number;
+  workerReason?: string | null;
 }
 
 export type FrameKind = 'full' | 'detector' | 'coalesced' | 'idle';
@@ -154,6 +159,30 @@ export interface BenchCheckpoint {
 const MIN_PER_PIXEL_BYTES = 32;
 /** Margin on the memory estimate. */
 const MEMORY_SAFETY = 1.5;
+/**
+ * Swapchain bytes per canvas pixel, which no tracker sees: up to three
+ * rgba16float (extended range) images.
+ */
+export const SWAPCHAIN_BYTES_PER_PIXEL = 3 * 8;
+/**
+ * The canvas ladder: areas between DPR 1 and native a factor LADDER_STEP
+ * apart (one quality tier). After a loss above DPR 1, later runs on larger
+ * canvases go ahead at the largest step below the smallest lost area.
+ */
+export const LADDER_STEP = 1.5 ** 2;
+
+/** The largest ladder area (DPR 1 area × LADDER_STEP^k, k ≥ 1) below `lost`, or null when none lies above DPR 1. */
+export function ladderArea(base: number, lost: number): number | null {
+  let area: number | null = null;
+  for (let a = base * LADDER_STEP; a < lost; a *= LADDER_STEP) area = a;
+  return area;
+}
+
+/** A canvas scaled down to at most `area` pixels, same aspect. */
+export function fitArea(size: {width: number; height: number}, area: number) {
+  const k = Math.min(1, Math.sqrt(area / (size.width * size.height)));
+  return {width: Math.max(1, Math.floor(size.width * k)), height: Math.max(1, Math.floor(size.height * k))};
+}
 
 // Allowances for the estimate, before measurements refine it.
 const SCENE_LOAD_MS = 4000;
@@ -227,6 +256,7 @@ export class BenchmarkRunner {
   private estimate = 0;
   private estimateDone = 0;
   private pending: Promise<unknown>[] = [];
+  private workerRestarts = 0;
 
   constructor(private readonly host: BenchHost, private readonly engine: BenchEngine, private readonly options: RunnerOptions) {}
 
@@ -264,6 +294,9 @@ export class BenchmarkRunner {
     }
     if (status.ok && (!this.gpuOk || rebuilt)) this.event('recovered', null);
     this.gpuOk = status.ok;
+    const restarts = status.workerRestarts ?? 0;
+    if (restarts > this.workerRestarts) this.event('workerRestart', status.workerReason ?? null);
+    this.workerRestarts = restarts;
   }
 
   /** Wait for the app to reconnect a lost device; give up after recoveryWaitMs. */
@@ -273,8 +306,11 @@ export class BenchmarkRunner {
     const wait = this.options.recoveryWaitMs ?? 20000;
     const start = this.host.now();
     while (!this.engine.gpuStatus().ok) {
-      if (this.host.now() - start > wait) {
-        const reason = this.engine.gpuStatus().reason ?? 'Graphics device unavailable';
+      // WebKit never answers again on this page: give up at once so the page can reload.
+      const gone = this.engine.gpuStatus().unavailable;
+      if (gone || this.host.now() - start > wait) {
+        const reason = gone ? 'the browser refuses a new graphics adapter on this page'
+          : this.engine.gpuStatus().reason ?? 'Graphics device unavailable';
         this.event('unavailable', reason);
         throw new DeviceUnavailable(reason);
       }
@@ -539,64 +575,91 @@ export class BenchmarkRunner {
   }
 
   /**
-   * Whether the device can take a run before it starts: canvas limits, the
-   * memory budget (base live bytes plus calibrated bytes per extra pixel),
-   * the area of an earlier device loss, and on mobile the projected GPU time
-   * of a larger canvas from the same scene and optics at DPR 1.
+   * Bytes a run is expected to need, before it starts: the heaviest
+   * same-optics DPR 1 run (or the calibration base) for everything but the
+   * canvas, MEMORY_SAFETY × calibrated bytes per extra pixel, and the
+   * untracked swapchain. Null until there is a base to scale.
+   */
+  private memoryEstimate(run: PlannedRun, area: number, runs: RunRecord[]) {
+    const extra = Math.max(0, area - this.calibrationArea);
+    const peaks = runs.filter(r => r.status === 'ok' && r.optics === run.optics.id && r.peakTrackedBytes !== null)
+      .map(r => r.peakTrackedBytes!);
+    const base = Math.max(this.baseBytes ?? 0, ...peaks);
+    if (!(base > 0)) return null;
+    const perPixel = Math.max(MIN_PER_PIXEL_BYTES, this.perPixelBytes ?? 0);
+    const swapchain = SWAPCHAIN_BYTES_PER_PIXEL * area;
+    return {bytes: Math.round(base + MEMORY_SAFETY * perPixel * extra + swapchain), base, perPixel, extra, swapchain};
+  }
+
+  /**
+   * The canvas a run may use after earlier losses: its own size, a smaller
+   * ladder step, or null (skip). Losses at DPR 1 count per optics mode (the
+   * gate's survey runs get a second chance: a loss may be transient); a loss
+   * above DPR 1 caps every later canvas at the ladder step below it.
+   */
+  private ladderFor(run: PlannedRun, size: {width: number; height: number}): {size: {width: number; height: number}; limit: RunLimit | null} {
+    const area = size.width * size.height;
+    const atBase = this.losses.filter(l => l.optics === run.optics.id && l.area <= this.smallestArea).length;
+    if (atBase >= (run.optics.id === 'survey' && area <= this.smallestArea ? 2 : 1)) {
+      return {size, limit: {kind: 'deviceLost', estimateBytes: null, budgetBytes: null, peakBytes: null,
+        detail: `the device was lost ${atBase}× in ${run.optics.id} at DPR 1`}};
+    }
+    const above = this.losses.filter(l => l.area > this.smallestArea).map(l => l.area);
+    if (!above.length) return {size, limit: null};
+    const lost = Math.min(...above);
+    if (area < lost) return {size, limit: null};
+    const step = ladderArea(this.smallestArea, lost);
+    if (step === null) {
+      return {size, limit: {kind: 'deviceLost', estimateBytes: null, budgetBytes: null, peakBytes: null,
+        detail: `the device was lost on a ${lost}-pixel canvas; no ladder step lies between DPR 1 and it`}};
+    }
+    const fitted = fitArea(size, step);
+    return {size: fitted, limit: {kind: 'ladder', estimateBytes: null, budgetBytes: null, peakBytes: null,
+      detail: `ran at ${fitted.width}×${fitted.height}, the ladder step below a device loss on a ${lost}-pixel canvas`}};
+  }
+
+  /**
+   * Whether the device can take a run on this canvas before it starts:
+   * canvas limits, the memory budget, and on mobile the projected GPU time
+   * of one submit, scaled from the longest measured at DPR 1 in the same
+   * scene and optics.
    */
   private limitFor(run: PlannedRun, size: {width: number; height: number}, runs: RunRecord[]): RunLimit | null {
     const area = size.width * size.height;
     const mb = (b: number) => `${Math.round(b / 1048576)} MB`;
-    // Losses count per optics mode on canvases no larger than this one. The
-    // gate's survey runs at DPR 1 get a second chance: a loss may be transient.
-    const same = this.losses.filter(l => l.optics === run.optics.id && l.area <= area).length;
-    if (same >= (run.optics.id === 'survey' && area <= this.smallestArea ? 2 : 1)) {
-      return {kind: 'deviceLost', estimateBytes: null, budgetBytes: null,
-        detail: `the device was lost ${same}× in ${run.optics.id} on a canvas no larger than ${area} pixels`};
-    }
-    // A loss on a larger-than-DPR-1 canvas rules out canvases at least that large in every mode.
-    const larger = this.losses.filter(l => l.area > this.smallestArea && l.area <= area);
-    if (larger.length) {
-      return {kind: 'deviceLost', estimateBytes: null, budgetBytes: null,
-        detail: `the device was lost on a ${Math.min(...larger.map(l => l.area))}-pixel canvas; this one has ${area}`};
-    }
     const limits = this.host.device().limits;
     const dim = limits.maxTextureDimension2D;
     if (dim && (size.width > dim || size.height > dim)) {
-      return {kind: 'texture', estimateBytes: null, budgetBytes: null,
+      return {kind: 'texture', estimateBytes: null, budgetBytes: null, peakBytes: null,
         detail: `${size.width}×${size.height} exceeds maxTextureDimension2D ${dim}`};
     }
     // The largest per-pixel buffers are rgba32float.
     const binding = Math.min(limits.maxStorageBufferBindingSize ?? Infinity, limits.maxBufferSize ?? Infinity);
     if (area * 16 > binding) {
-      return {kind: 'texture', estimateBytes: area * 16, budgetBytes: binding,
+      return {kind: 'texture', estimateBytes: area * 16, budgetBytes: binding, peakBytes: null,
         detail: `a ${area}-pixel rgba32float buffer exceeds the device's ${binding}-byte buffer limit`};
     }
     const budget = this.host.memoryBudget();
-    const extra = Math.max(0, area - this.calibrationArea);
-    // The heaviest same-optics DPR 1 run so far stands in for this run's non-canvas memory.
-    const peaks = runs.filter(r => r.status === 'ok' && r.optics === run.optics.id && r.peakTrackedBytes !== null)
-      .map(r => r.peakTrackedBytes!);
-    const base = Math.max(this.baseBytes ?? 0, ...peaks);
-    if (budget.budgetBytes !== null && base > 0 && extra > 0) {
-      const perPixel = Math.max(MIN_PER_PIXEL_BYTES, this.perPixelBytes ?? 0);
-      const estimate = Math.round(base + MEMORY_SAFETY * perPixel * extra);
-      if (estimate > budget.budgetBytes) {
-        return {kind: 'memory', estimateBytes: estimate, budgetBytes: budget.budgetBytes,
-          detail: `estimated ${mb(estimate)} (${mb(base)} at DPR 1 + ${MEMORY_SAFETY} × ${round3(perPixel)} B × ${extra} extra pixels) ` +
-            `exceeds the ${mb(budget.budgetBytes)} budget (${budget.source})`};
-      }
+    const estimate = this.memoryEstimate(run, area, runs);
+    if (budget.budgetBytes !== null && estimate && estimate.extra > 0 && estimate.bytes > budget.budgetBytes) {
+      return {kind: 'memory', estimateBytes: estimate.bytes, budgetBytes: budget.budgetBytes, peakBytes: null,
+        detail: `estimated ${mb(estimate.bytes)} (${mb(estimate.base)} at DPR 1 + ${MEMORY_SAFETY} × ${round3(estimate.perPixel)} B × ` +
+          `${estimate.extra} extra pixels + ${mb(estimate.swapchain)} swapchain) exceeds the ${mb(budget.budgetBytes)} budget (${budget.source})`};
     }
     const frameBudget = budget.frameGpuBudgetMs;
-    if (frameBudget !== null && extra > 0) {
+    if (frameBudget !== null && area > this.calibrationArea) {
       const small = runs.find(r => r.status === 'ok' && r.scene === run.scene.id && r.optics === run.optics.id && r.actual);
-      const flight = small?.phases.flight;
-      const gpuMs = flight?.gpu.spanMs?.n ? flight.gpu.spanMs.p50 : flight?.submitToDoneMs.n ? flight.submitToDoneMs.p50 : null;
-      if (small?.actual && gpuMs !== null && gpuMs !== undefined) {
+      // The longest single frame, not a typical one: the OS ends one long submit.
+      const spans = [small?.phases.flight?.gpu.spanMs?.p99, small?.phases.hold?.gpu.spanMs?.max]
+        .filter((x): x is number => typeof x === 'number' && x > 0);
+      const done = [small?.phases.flight?.submitToDoneMs, small?.phases.hold?.submitToDoneMs]
+        .map(d => d?.n ? d.max : undefined).filter((x): x is number => typeof x === 'number' && x > 0);
+      const gpuMs = spans.length ? Math.max(...spans) : done.length ? Math.max(...done) : null;
+      if (small?.actual && gpuMs !== null) {
         const projected = gpuMs * area / (small.actual.width * small.actual.height);
         if (projected > frameBudget) {
-          return {kind: 'gpuTime', estimateBytes: null, budgetBytes: null,
-            detail: `projected ${Math.round(projected)} ms of GPU work per frame (${round3(gpuMs)} ms at ` +
+          return {kind: 'gpuTime', estimateBytes: null, budgetBytes: null, peakBytes: null,
+            detail: `projected ${Math.round(projected)} ms of GPU work in the longest frame (${round3(gpuMs)} ms at ` +
               `${small.actual.width}×${small.actual.height}) exceeds ${frameBudget} ms`};
         }
       }
@@ -657,6 +720,8 @@ export class BenchmarkRunner {
     }
     const state = engine.begin();
     const quality = engine.quality();
+    // Read the device now: after a loss there may be no adapter to describe.
+    const device = host.device();
     let cancelled = false;
     let aborted: string | null = null;
     let overhead: OverheadRecord | null = null;
@@ -668,18 +733,22 @@ export class BenchmarkRunner {
     this.smallestArea = smallest ? smallest.width * smallest.height : 0;
     // Calibration runs at the smallest (DPR 1) size.
     this.calibrationArea = this.smallestArea;
+    // A lost run's `actual` is the canvas it was drawing (a ladder step may be smaller than requested).
+    const lostArea = (r: RunRecord) => (r.actual ?? r.requested).width * (r.actual ?? r.requested).height;
     for (const r of runs) {
-      if (r.status === 'failed' && r.limit?.kind === 'deviceLost') this.losses.push({optics: r.optics, area: r.requested.width * r.requested.height});
+      if (r.status === 'failed' && r.limit?.kind === 'deviceLost') this.losses.push({optics: r.optics, area: lostArea(r)});
     }
     // The page was ended during this run (the system, not a reported loss): record it and move on.
     const killed = resume?.inProgress && this.plan[resume.nextRun]?.id === resume.inProgress ? this.plan[resume.nextRun]! : null;
     if (killed) {
       const record = this.emptyRun(killed, 'failed', 'device lost: the page was ended during this run');
-      record.limit = {kind: 'deviceLost', estimateBytes: null, budgetBytes: host.memoryBudget().budgetBytes,
+      // The same losses give the same ladder step: that is the canvas it was drawing.
+      record.actual = this.ladderFor(killed, record.requested).size;
+      record.limit = {kind: 'deviceLost', estimateBytes: null, budgetBytes: host.memoryBudget().budgetBytes, peakBytes: null,
         detail: 'the page was ended during this run'};
       runs.push(record);
       this.errors.push(`${killed.id}: the page was ended during this run`);
-      this.losses.push({optics: killed.optics.id, area: record.requested.width * record.requested.height});
+      this.losses.push({optics: killed.optics.id, area: lostArea(record)});
       this.events.push({t: round3(host.now() - this.started), at: new Date().toISOString(), run: killed.id, kind: 'lost',
         reason: 'the page was ended during this run'});
     }
@@ -729,13 +798,17 @@ export class BenchmarkRunner {
             this.errors.push(`calibration: ${error instanceof Error ? error.message : String(error)}`);
           }
         }
-        const limit = this.limitFor(run, record.requested, runs);
+        const ladder = this.ladderFor(run, record.requested);
+        const size = ladder.size;
+        const limit = ladder.limit?.kind === 'deviceLost' ? ladder.limit : this.limitFor(run, size, runs);
         if (limit) {
           runs.push({...record, status: 'skipped', reason: `${limit.kind}: ${limit.detail}`, limit});
           this.estimateDone += runMs;
           this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
           continue;
         }
+        record.limit = ladder.limit;
+        const estimate = this.memoryEstimate(run, size.width * size.height, runs)?.bytes ?? null;
         try {
           await this.awaitDevice();
           if (!engine.ok()) throw new Error('Graphics device unavailable');
@@ -756,7 +829,7 @@ export class BenchmarkRunner {
           }
           this.progress(this.runIndex, this.plan, `${run.id} · loading`, 0);
           engine.setOptics(run.optics);
-          engine.setCanvas(record.requested.width, record.requested.height);
+          engine.setCanvas(size.width, size.height);
           const path = engine.path(run.scene);
           engine.resetPeak();
           const load = await this.settle(start, suite.settleTimeoutMs);
@@ -798,14 +871,29 @@ export class BenchmarkRunner {
           this.errors.push(`${run.id}: ${message}`);
           const lost = error instanceof DeviceLost;
           if (lost) {
-            this.losses.push({optics: run.optics.id, area: record.requested.width * record.requested.height});
+            this.losses.push({optics: run.optics.id, area: size.width * size.height});
             this.flightIntervals.delete(run.id);
           }
           runs.push({...record, status: 'failed', reason: lost ? `device lost: ${message}` : message,
-            limit: lost ? {kind: 'deviceLost', estimateBytes: engine.memory()?.peakBytes ?? null,
-              budgetBytes: host.memoryBudget().budgetBytes, detail: message} : null});
+            actual: lost ? size : record.actual,
+            limit: lost ? {kind: 'deviceLost', estimateBytes: estimate, budgetBytes: host.memoryBudget().budgetBytes,
+              peakBytes: engine.memory()?.peakBytes ?? null, detail: message} : record.limit});
           this.estimateDone += runMs;
           this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
+          if (!lost) continue;
+          // A browser that will not give this page a device again ends the
+          // suite here, so the page can reload and resume from the next run.
+          try {
+            await this.awaitDevice();
+          } catch (wait) {
+            if (wait instanceof DeviceUnavailable) {
+              aborted = `No graphics device: ${wait.message}`;
+              this.errors.push(`${run.id}: ${aborted}`);
+              break;
+            }
+            if (wait instanceof Cancelled) cancelled = true;
+            else throw wait;
+          }
           continue;
         }
         runs.push(record);
@@ -819,6 +907,7 @@ export class BenchmarkRunner {
           overhead = await this.overhead();
         } catch (error) {
           if (error instanceof Cancelled) cancelled = true;
+          else if (error instanceof DeviceUnavailable) aborted = `No graphics device: ${error.message}`;
           else this.errors.push(`overhead: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
@@ -838,10 +927,9 @@ export class BenchmarkRunner {
     // Runs never reached after a cancel or a lost device.
     for (const run of this.plan.slice(runs.length)) {
       runs.push(aborted ? {...this.emptyRun(run, 'skipped', `not reached: ${aborted}`),
-        limit: {kind: 'deviceLost', estimateBytes: null, budgetBytes: null, detail: aborted}}
+        limit: {kind: 'deviceLost', estimateBytes: null, budgetBytes: null, peakBytes: null, detail: aborted}}
         : this.emptyRun(run, 'cancelled', 'Cancelled'));
     }
-    const device = host.device();
     device.refreshHz = this.refreshMs ? round3(1000 / this.refreshMs) : null;
     const memory = engine.memory();
     return {
@@ -912,11 +1000,13 @@ export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>
     const find = (c: string) => runs.find(r => r.scene === scene.id && r.optics === optics && r.canvas === c);
     let run = find(canvas);
     if (run?.status === 'skipped' && run.reason === DUPLICATE_NATIVE) run = find('dpr1') ?? run;
-    const values = run?.status === 'ok' ? intervals.get(run.id) ?? [] : [];
+    // A run on a smaller ladder canvas is not this canvas: it stays in its run record only.
+    const ladder = run?.status === 'ok' && run.limit?.kind === 'ladder';
+    const values = run?.status === 'ok' && !ladder ? intervals.get(run.id) ?? [] : [];
     const d = distribution(values);
-    const measured = run?.status === 'ok' && d.n > 0;
+    const measured = run?.status === 'ok' && !ladder && d.n > 0;
     scenes[scene.id] = {
-      group: scene.group, status: run?.status ?? 'not-run', frames: d.n,
+      group: scene.group, status: ladder ? 'ladder' : run?.status ?? 'not-run', frames: d.n,
       intervalP50Ms: measured ? d.p50 : null, intervalP95Ms: measured ? d.p95 : null,
       pass: measured ? within(values) : null,
     };

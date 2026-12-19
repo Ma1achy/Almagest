@@ -94,6 +94,43 @@ test('benchmark short suite survives a device the page cannot get back',async({p
   console.log(JSON.stringify({events:report.deviceEvents,runs:report.runs.map(r=>[r.id,r.status,r.reason])}));
 });
 
+test('benchmark resumes after a real loss when no adapter comes back',async({page})=>{
+  test.setTimeout(420000);
+  // A real device loss (destroy) with every later adapter request refused, as
+  // WebKit does: the runner ends at once (no recovery wait), the page reloads
+  // with the suite's checkpoint and continues. The stub does not survive the reload.
+  await page.goto('./?benchmark=short&benchScenes=i60&benchOptics=survey');
+  await page.waitForFunction(ready,null,{timeout:90000});
+  await page.locator('#benchmark-start').click();
+  await page.waitForFunction(()=>document.querySelector('.benchmark-progress span')?.textContent?.includes('dpr1 · flight'),
+    null,{timeout:120000});
+  const lostAt=Date.now();
+  await page.evaluate(()=>{
+    navigator.gpu.requestAdapter=()=>Promise.resolve(null);
+    window.__galaxyRenderer!.device!.destroy();
+  });
+  const finish=page.locator('#benchmark-download');
+  await finish.waitFor({timeout:360000});
+  const [download]=await Promise.all([page.waitForEvent('download'),finish.click()]);
+  const report=JSON.parse(readFileSync(await download.path(),'utf8')) as BenchmarkReport;
+  expect(validateReport(report)).toEqual([]);
+  expect(report.reloads).toBe(1);
+  expect(report.runs[0]!.status).toBe('failed');
+  expect(report.runs[0]!.reason).toMatch(/^device lost/);
+  const kinds=report.deviceEvents.map(e=>e.kind);
+  expect(kinds).toEqual(expect.arrayContaining(['lost','unavailable','reload','resumed']));
+  const unavailable=report.deviceEvents.find(e=>e.kind==='unavailable')!;
+  expect(unavailable.reason).toMatch(/refuses a new graphics adapter/);
+  // Ended at once, not after the 20 s recovery wait.
+  const lost=report.deviceEvents.find(e=>e.kind==='lost')!;
+  expect(unavailable.t-lost.t).toBeLessThan(10000);
+  expect(report.completed).toBe(true);
+  expect(report.aborted).toBeNull();
+  // The device record is the one read before the loss.
+  expect(report.device.backend).toBe('webgpu');
+  console.log(JSON.stringify({ms:Date.now()-lostAt,events:report.deviceEvents,runs:report.runs.map(r=>[r.id,r.status,r.reason,r.limit?.kind])}));
+});
+
 test('timestamps run only while the Performance panel is visible',async({page})=>{
   test.setTimeout(120000);
   await page.goto('./');
