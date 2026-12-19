@@ -46,21 +46,21 @@
     "armRatio": {
       "value": 2.5,
       "unit": "1",
-      "source": "Rosolowsky+2021 arXiv:2101.04697",
+      "source": "Rosolowsky+2021 arXiv:2101.04697 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "Abs",
       "gate": "hard"
     },
     "virArm": {
       "value": 1.2,
       "unit": "1",
-      "source": "Rosolowsky+2021 arXiv:2101.04697",
+      "source": "Rosolowsky+2021 arXiv:2101.04697 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "Abs",
       "gate": "hard"
     },
     "virIa": {
       "value": 1.4,
       "unit": "1",
-      "source": "Rosolowsky+2021 arXiv:2101.04697",
+      "source": "Rosolowsky+2021 arXiv:2101.04697 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "Abs",
       "gate": "hard"
     },
@@ -81,35 +81,35 @@
     "lifetime": {
       "value": 20,
       "unit": "Myr",
-      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft"
     },
     "aspect": {
       "value": 4,
       "unit": "1",
-      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft"
     },
     "phiP": {
       "value": 2,
       "unit": "1",
-      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft"
     },
     "cloudWidth": {
       "value": 0.6,
       "unit": "1",
-      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft"
     },
     "sheetWidth": {
       "value": 0.7,
       "unit": "1",
-      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft"
     },
@@ -121,7 +121,7 @@
         0.05
       ],
       "unit": "1",
-      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation",
+      "source": "Chevance+2020 arXiv:1911.03479; G2 shear and Gaussian discretisation [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft"
     },

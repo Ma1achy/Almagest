@@ -113,56 +113,56 @@
     "lH2OverRd": {
       "value": 0.9,
       "unit": "1",
-      "source": "Leroy+2008 arXiv:0810.2556",
+      "source": "Leroy+2008 arXiv:0810.2556 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "hard"
     },
     "r25OverRd": {
       "value": 4.6,
       "unit": "1",
-      "source": "Leroy+2008 arXiv:0810.2556",
+      "source": "Leroy+2008 arXiv:0810.2556 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "hard"
     },
     "sigmaEstimator": {
       "value": 11,
       "unit": "km/s",
-      "source": "Leroy+2008 arXiv:0810.2556",
+      "source": "Leroy+2008 arXiv:0810.2556 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "hard"
     },
     "flattenStars": {
       "value": 7.3,
       "unit": "1",
-      "source": "Leroy+2008 arXiv:0810.2556",
+      "source": "Leroy+2008 arXiv:0810.2556 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "hard"
     },
     "logP0": {
       "value": 4.23,
       "unit": "log K cm^-3",
-      "source": "Leroy+2008 arXiv:0810.2556",
+      "source": "Leroy+2008 arXiv:0810.2556 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "hard"
     },
     "pressureIndex": {
       "value": 0.8,
       "unit": "1",
-      "source": "Leroy+2008 arXiv:0810.2556",
+      "source": "Leroy+2008 arXiv:0810.2556 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "hard"
     },
     "r25Scatter": {
       "value": 0.17,
       "unit": "ln",
-      "source": "Leroy+2008 arXiv:0810.2556; G2 lognormal approximation",
+      "source": "Leroy+2008 arXiv:0810.2556; G2 lognormal approximation [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft"
     },
     "hiSizeOffset": {
       "value": 0.032,
       "unit": "dex",
-      "source": "G2 fit to Bigiel & Blitz arXiv:1208.1505 within Wang+2016 arXiv:1605.01489 scatter",
+      "source": "G2 fit to Bigiel & Blitz arXiv:1208.1505 within Wang+2016 arXiv:1605.01489 scatter [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "c",
       "gate": "soft"
     },
@@ -183,7 +183,7 @@
     "hiCap": {
       "value": 12,
       "unit": "Msun/pc²",
-      "source": "Bigiel+2008 arXiv:0810.2541 incl. He",
+      "source": "Bigiel+2008 arXiv:0810.2541 incl. He [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "derived",
       "gate": "hard"
     },
@@ -320,14 +320,14 @@
     "helium": {
       "value": 1.36,
       "unit": "1",
-      "source": "Draine+2007 astro-ph/0703213",
+      "source": "Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "hard"
     },
     "dgDraine": {
       "value": 0.0074,
       "unit": "1",
-      "source": "Draine+2007 astro-ph/0703213",
+      "source": "Draine+2007 astro-ph/0703213 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "hard"
     },
@@ -439,7 +439,7 @@
     "depletion": {
       "value": 2200000000,
       "unit": "yr",
-      "source": "Leroy+2013 arXiv:1301.2328",
+      "source": "Leroy+2013 arXiv:1301.2328 [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "Abs",
       "gate": "hard"
     },
@@ -896,7 +896,7 @@
     "liftThreshold": {
       "value": 0.0017,
       "unit": "Msun/yr/kpc2",
-      "source": "Rossa & Dettmar 2003 arXiv:astro-ph/0304452 table 1 with their stated rule (the lowest L_FIR/D25^2 of an eDIG detection at low S60/S100) applied without held-out NGC 891 (3.19e40, which set their 3.2e40): ESO 379-6 3.67e40 and NGC 4302 3.69e40 give 3.7e40 erg/s/kpc2; NGC 360 (1.94e40) is left aside as the authors did. SFR = 4.5e-44 L_FIR (Kennicutt 1998)",
+      "source": "Rossa & Dettmar 2003 arXiv:astro-ph/0304452 table 2 with their stated rule (the lowest L_FIR/D25^2 of an eDIG detection at low S60/S100; they use 1e40 from S60/S100 ~ 0.3 up) applied to S60/S100 < 0.3 without held-out NGC 891 (3.19e40, which set their 3.2e40): ESO 379-6 3.67e40 and NGC 4302 3.69e40 give 3.7e40 erg/s/kpc2; NGC 360 (1.94e40) is left aside as the authors did. SFR = 4.5e-44 L_FIR (Kennicutt 1998)",
       "prov": "c",
       "gate": "soft"
     }

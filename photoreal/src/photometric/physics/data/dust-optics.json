@@ -210,7 +210,7 @@
         "breakOH": 8.1
       },
       "unit": "PAH mass fraction above / below 12 + log(O/H) = breakOH",
-      "source": "Draine+2007 SINGS (astro-ph/0703213); destroyed in H II regions (Egorov+2023 arXiv:2212.09159)",
+      "source": "Draine+2007 SINGS (astro-ph/0703213); destroyed in H II regions (Egorov+2023 arXiv:2212.09159) [held-out: sample includes held-out galaxies; not re-derived]",
       "prov": "FT",
       "gate": "soft"
     }
