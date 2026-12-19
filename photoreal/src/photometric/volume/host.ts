@@ -446,22 +446,28 @@ export class VtHost {
     if (!sc) return [];
     const t = sc.tree, out: VtDebugNode[] = [];
     const missing = channel === 'light' ? sc.res.missing.light : sc.res.missing.dust;
-    for (let n = 0; n < t.count; n++) {
+    const held = (n: number) => {
       const empty = (t.word(n, VtNodeWord.dust) & VT_EMPTY) !== 0;
-      const held = channel === 'light' ? !!sc.res.lightOf(n)
+      return channel === 'light' ? !!sc.res.lightOf(n)
         : channel === 'gas' ? !empty && t.word(n, VtNodeWord.child) === 0 : !!sc.res.slotOf(n);
-      if (!held && !missing.has(n)) continue;
+    };
+    for (let n = 0; n < t.count; n++) {
+      const h = held(n);
+      if (!h && !missing.has(n)) continue;
+      // The finest held node per region: the one the march reads there.
+      const c = t.word(n, VtNodeWord.child);
+      if (h && c) { let finer = false; for (let k = 0; k < 8 && !finer; k++) finer = held(c + k); if (finer) continue; }
       const { lo, edge } = t.box(n);
-      out.push({ lo, edge, level: t.level(n), missing: !held });
+      out.push({ lo, edge, level: t.level(n), missing: !h });
     }
     return out;
   }
 
   /**
-   * What the march reads along one ray (diagnostics cursor): the first node
-   * holding content, its level (the content level) and the level the
-   * step footprint reads there (floor of vt_level). `pix` is the footprint
-   * per unit distance.
+   * What the march reads along one ray (diagnostics cursor): at the first
+   * non-empty node it meets, the footprint level there (floor of
+   * vt_level) and the content level (the finest node holding a brick on
+   * the descent to that level). `pix` is the footprint per unit distance.
    */
   probe(o: V3, d: V3, pix: number): { distance: number; contentLevel: number; footprintLevel: number } | null {
     const sc = this.scene;
@@ -469,29 +475,35 @@ export class VtHost {
     const t = sc.tree, root = t.roots[0]!;
     const len = Math.hypot(d[0], d[1], d[2]) || 1;
     const u = [d[0] / len, d[1] / len, d[2] / len];
+    const r0 = t.box(root.first);
+    const lo = r0.lo, hi = [0, 1, 2].map(k => lo[k]! + root.dims[k]! * r0.edge);
+    let t0 = 0, t1 = Infinity;
+    for (let k = 0; k < 3; k++) {
+      const inv = 1 / (Math.abs(u[k]!) > 1e-12 ? u[k]! : 1e-12);
+      const a = (lo[k]! - o[k]!) * inv, b = (hi[k]! - o[k]!) * inv;
+      t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+    }
+    if (!(t0 < t1)) return null;
     const rootLevel = t.level(root.first);
-    const find = (p: V3): number => {
-      for (let i = 0; i < root.dims[0] * root.dims[1] * root.dims[2]; i++) {
-        let n = root.first + i;
-        let b = t.box(n);
-        if (![0, 1, 2].every(k => p[k]! >= b.lo[k]! && p[k]! < b.lo[k]! + b.edge)) continue;
-        for (;;) {
-          const c = t.word(n, VtNodeWord.child);
-          if (!c) return n;
-          const h = b.edge / 2;
-          n = c + (p[0] >= b.lo[0] + h ? 1 : 0) + (p[1] >= b.lo[1] + h ? 2 : 0) + (p[2] >= b.lo[2] + h ? 4 : 0);
-          b = t.box(n);
-        }
+    const inBox = (p: number[], b: { lo: V3; edge: number }) => [0, 1, 2].every(k => p[k]! >= b.lo[k]! && p[k]! < b.lo[k]! + b.edge);
+    for (let s = t0 + 1e-6 * (t1 - t0), k = 0; k < 8192 && s < t1; k++) {
+      const p = [o[0] + u[0]! * s, o[1] + u[1]! * s, o[2] + u[2]! * s];
+      const foot = Math.floor(vtLevel(pix * s, rootLevel, sc.maxLevel));
+      let n = -1;
+      for (let i = 0; i < root.dims[0] * root.dims[1] * root.dims[2]; i++) if (inBox(p, t.box(root.first + i))) { n = root.first + i; break; }
+      if (n < 0) break;
+      let content = sc.res.slotOf(n) ? n : -1;
+      while (t.level(n) < foot) {
+        const c = t.word(n, VtNodeWord.child);
+        if (!c) break;
+        const b = t.box(n), h = b.edge / 2;
+        n = c + (p[0]! >= b.lo[0] + h ? 1 : 0) + (p[1]! >= b.lo[1] + h ? 2 : 0) + (p[2]! >= b.lo[2] + h ? 4 : 0);
+        if (sc.res.slotOf(n)) content = n;
       }
-      return -1;
-    };
-    for (let s = 1e-3, k = 0; k < 4096 && s < 1e4; k++) {
-      const p: V3 = [o[0] + u[0]! * s, o[1] + u[1]! * s, o[2] + u[2]! * s];
-      const n = find(p);
-      if (n >= 0 && (t.word(n, VtNodeWord.dust) & VT_EMPTY) === 0 && sc.res.slotOf(n)) {
-        return { distance: s, contentLevel: t.level(n), footprintLevel: Math.floor(vtLevel(pix * s, rootLevel, sc.maxLevel)) };
+      if ((t.word(n, VtNodeWord.dust) & VT_EMPTY) === 0 && content >= 0) {
+        return { distance: s, contentLevel: t.level(content), footprintLevel: foot };
       }
-      s += Math.max(n >= 0 ? t.box(n).edge * 0.25 : 0.05, s * 2e-3);
+      s += t.box(n).edge * 0.25;
     }
     return null;
   }
