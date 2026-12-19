@@ -53,7 +53,7 @@ export class VtFill {
     const C = GPUShaderStage.COMPUTE;
     const ro = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'read-only-storage' } });
     const rw = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'storage' } });
-    const gas = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } });
+    const gas = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { sampleType: 'float', viewDimension: '2d-array' } });
     this.bgl0 = device.createBindGroupLayout({ label: 'vt fill g0', entries: [ro(0), rw(1), ro(3), gas(5),
       { binding: 8, visibility: C, texture: { viewDimension: '3d' } }, { binding: 9, visibility: C, sampler: {} }, rw(10)] });
     this.bgl1 = device.createBindGroupLayout({ label: 'vt fill g1', entries: [ro(0), ro(1), ro(3)] });
@@ -108,6 +108,17 @@ export class VtFill {
           { texture: t, origin: o }, [VT_STORED, VT_STORED, depth]));
       });
     }
+  }
+
+  /** Mark the nodes of a job batch resident (light jobs: no per-job results). */
+  applyNodes(enc: GPUCommandEncoder, jobs: GPUBuffer, nodes: GPUBuffer) {
+    const p = enc.beginComputePass({ label: 'vt-node-apply' });
+    p.setPipeline(this.applyPipe);
+    p.setBindGroup(0, this.device.createBindGroup({ layout: this.bglApply, entries: [
+      { binding: 0, resource: { buffer: jobs } }, { binding: 10, resource: { buffer: this.acc } },
+      { binding: 11, resource: { buffer: nodes } }] }));
+    p.dispatchWorkgroups(Math.ceil(jobs.size / 16 / 64));
+    p.end();
   }
 
   destroy() { for (const b of [this.jobs, this.staging, this.acc]) b.destroy(); }

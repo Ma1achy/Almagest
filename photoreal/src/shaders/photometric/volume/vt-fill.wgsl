@@ -21,6 +21,7 @@
 
 const VT_FILL_ROWS: u32 = 8u;
 const VT_JOB_DUST: u32 = 0u;
+const VT_JOB_LIGHT: u32 = 2u;
 // Staging: per (job, atlas) one full brick of 256 B rows (18 x 18 rows), packed rgba16float.
 const VT_STAGE_ROW_BYTES: u32 = 256u;
 const VT_STAGE_BRICK_U32: u32 = 20736u;  // 18 * 18 * 256 / 4
@@ -268,6 +269,10 @@ fn vt_node_apply(@builtin(global_invocation_id) gid: vec3u) {
   let job = f_jobs[i];
   let rb = VT_RESULT_BASE + 4u * i;
   let r = vec4u(bitcast<u32>(f_acc[rb]), bitcast<u32>(f_acc[rb + 1u]), bitcast<u32>(f_acc[rb + 2u]), bitcast<u32>(f_acc[rb + 3u]));
+  if (job.kind == VT_JOB_LIGHT) {
+    f_nodes[job.node].light = job.slot | VT_RESIDENT;
+    return;
+  }
   if (job.kind == VT_JOB_DUST) {
     var w = (job.slot | VT_RESIDENT) & ~VT_EMPTY;
     if (r.w != 0u) { w |= VT_EMPTY; }
@@ -275,5 +280,104 @@ fn vt_node_apply(@builtin(global_invocation_id) gid: vec3u) {
     f_nodes[job.node].scale_dust = bitcast<f32>(r.x);
     f_nodes[job.node].kappa = r.y;
     f_nodes[job.node].curv = r.z;
+  }
+}
+
+// ------------------------------------------------------------ light groups (6.4, interim S1 source)
+// The stellar grid's 16 illuminate regions (dust-volume-deposit.wgsl; 4 x 4
+// bins, centroid and second moment, band flux / 4 pi), merged pairwise along
+// x into 8 groups by luminosity: centroid, variance about the merged centroid
+// (r_soft^2), band flux and a share of the system's bolometric luminosity.
+// Run once per system version (frozen: the regions drift with the camera's
+// LOD weights, and shadows cached against moving sources would go stale).
+struct VtLightSrc { pos_rad: vec4f, flux: vec4f }
+struct VtLightParams { row: u32, sys: u32, groups: u32, _p: u32, l_bol: f32, _q: f32, _r: f32, _s: f32 }
+@group(0) @binding(12) var<storage, read> lg_src: array<VtLightSrc, 16>;
+@group(0) @binding(13) var<uniform> lg: VtLightParams;
+@group(0) @binding(14) var<storage, read_write> lg_tables: array<vec4f>;
+@group(0) @binding(15) var<storage, read> lg_systems: array<VtSystem>;
+
+@compute @workgroup_size(1)
+fn light_groups() {
+  var total = 0.0;
+  for (var i = 0u; i < 16u; i++) { let f = lg_src[i].flux.xyz; total += max(f.x + f.y + f.z, 0.0); }
+  let m = lg_systems[lg.sys].local_from_view;
+  let lw = length(m[0]);
+  for (var g = 0u; g < 8u; g++) {
+    let a = lg_src[2u * g];
+    let b = lg_src[2u * g + 1u];
+    let wa = max(a.flux.x + a.flux.y + a.flux.z, 0.0);
+    let wb = max(b.flux.x + b.flux.y + b.flux.z, 0.0);
+    let w = wa + wb;
+    var c = 0.5 * (a.pos_rad.xyz + b.pos_rad.xyz);
+    var v = 0.5 * (a.pos_rad.w + b.pos_rad.w);
+    if (w > 0.0) {
+      c = (a.pos_rad.xyz * wa + b.pos_rad.xyz * wb) / w;
+      let da = a.pos_rad.xyz - c;
+      let db = b.pos_rad.xyz - c;
+      v = (wa * (a.pos_rad.w + dot(da, da)) + wb * (b.pos_rad.w + dot(db, db))) / w;
+    }
+    let cl = m * vec4f(c, 1.0);
+    lg_tables[lg.row + 2u * g] = vec4f(cl, sqrt(max(v, 0.0)) * lw);
+    lg_tables[lg.row + 2u * g + 1u] = vec4f((a.flux.xyz + b.flux.xyz) * 12.566370614, select(0.0, lg.l_bol * w / total, total > 0.0));
+  }
+}
+
+// ------------------------------------------------------------ light bricks (6.4)
+// tau_V from every light voxel (8^3 interior, apron included: 10^3 stored) to
+// each group's centroid: the smooth column (vt_sheet_column, no GAMER: Phi's
+// mean is 1) over every span of the tree, at the light voxel's footprint.
+// L0 = groups 0..3, L1 = 4..7, rgba16float rows of 256 B (10 x 10 rows per atlas).
+const VT_LIGHT_ROW_U32: u32 = 64u;
+const VT_LIGHT_BRICK_U32: u32 = 6400u;   // 10 * 10 * 64
+
+fn vt_light_tau(sys: u32, pl: vec3f, cl: vec3f, fp: f32) -> f32 {
+  let m = vt_systems[sys].view_from_local;
+  var ray: VtRay;
+  ray.o = m * vec4f(pl, 1.0);
+  ray.d = m * vec4f(cl - pl, 0.0);
+  ray.t0 = 0.0;
+  ray.t1 = 1.0;
+  ray.fp0 = fp;
+  ray.fp_rate = 0.0;
+  ray.jitter = 0.5;
+  var c = vt_begin(ray);
+  var tau = 0.0;
+  for (var i = 0; i < 512; i++) {
+    let s = vt_next(&c, false);
+    if (s.n > 0u) {
+      let col = vt_sheet_column(s, ray, s.t0, s.t1);
+      tau += col.x + col.y + col.z + col.w;
+    }
+    if (c.t >= ray.t1) { break; }
+  }
+  return tau;
+}
+
+@compute @workgroup_size(64)
+fn fill_light(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
+  let job = f_jobs[wg.x];
+  let node = vt_nodes[job.node];
+  let sys = job.system;
+  vt_load(sys);
+  let e = vt_edge(vt_node_level(node));
+  let lo = vec3f(node.cell.xyz) * e;
+  let lw = vt_local_per_world(sys);
+  let row = vt_systems[sys].tables.y;
+  let ng = min(u32(vt_tables[2].w), 8u);
+  let fp = e / 8.0 / lw;
+  let s0 = wg.x * 2u * VT_LIGHT_BRICK_U32;
+  for (var t = li; t < 1000u; t += 64u) {
+    let k = vec3u(t % 10u, (t / 10u) % 10u, t / 100u);
+    let pl = lo + (vec3f(k) - 0.5) * (e / 8.0);
+    var sh = array<f32, 8>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    for (var g = 0u; g < ng; g++) {
+      sh[g] = vt_light_tau(sys, pl, vt_tables[row + 2u * g].xyz, fp);
+    }
+    let o = (k.y + 10u * k.z) * VT_LIGHT_ROW_U32 + 2u * k.x;
+    f_staging[s0 + o] = pack2x16float(vec2f(sh[0], sh[1]));
+    f_staging[s0 + o + 1u] = pack2x16float(vec2f(sh[2], sh[3]));
+    f_staging[s0 + VT_LIGHT_BRICK_U32 + o] = pack2x16float(vec2f(sh[4], sh[5]));
+    f_staging[s0 + VT_LIGHT_BRICK_U32 + o + 1u] = pack2x16float(vec2f(sh[6], sh[7]));
   }
 }

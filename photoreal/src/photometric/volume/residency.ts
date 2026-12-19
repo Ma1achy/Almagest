@@ -53,17 +53,55 @@ function inCone(e: VtEye, lo: V3, edge: number) {
   return a <= Math.acos(e.cone.cos);
 }
 
+export interface VtSelectOptions {
+  /** Deepest level that owns a light brick (shadows are smooth; finer nodes inherit). */
+  lightLevel?: number;
+  /** Frame index for least-recently-used eviction (6.1: only nodes no predicted view needs). */
+  frame?: number;
+}
+
 export class VtResidency {
   private slots = new Map<number, VtSlot>();
+  private light = new Map<number, VtSlot>();
+  /** Last frame each slot-owning node was wanted by a predicted view. */
+  private touched = new Map<number, number>();
+  /** Nodes wanted but left without a brick (pool exhausted after eviction): the CPU side of contentMiss. */
+  missed = 0;
+  evicted = 0;
   stats: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
   constructor(readonly tree: VtTree, readonly pool: VtPool, readonly maxLevel: number) {}
+
+  /** Free the least recently wanted slot of a group not wanted in `frame`; false if none. */
+  private evict(group: 'dust' | 'light', frame: number): boolean {
+    const map = group === 'dust' ? this.slots : this.light;
+    let best = -1, bestAt = Infinity;
+    for (const n of map.keys()) {
+      const at = this.touched.get(n) ?? -1;
+      if (at < frame && at < bestAt) { best = n; bestAt = at; }
+    }
+    if (best < 0) return false;
+    this.pool.free(map.get(best)!);
+    map.delete(best);
+    this.tree.setWord(best, group === 'dust' ? VtNodeWord.dust : VtNodeWord.light, packSlotWord(VT_NO_SLOT));
+    this.evicted++;
+    return true;
+  }
+  private allocate(group: 'dust' | 'light', flat: boolean, frame: number): VtSlot | null {
+    for (;;) {
+      const s = this.pool.alloc(group, flat);
+      if (s) return s;
+      if (!this.evict(group, frame)) return null;
+    }
+  }
 
   /**
    * Grow the tree for the views and allocate a dust brick for every content
    * node reached. Returns the fill jobs of newly allocated bricks.
    */
-  select(system: number, content: VtContent, eyes: VtEye[]): VtFillJob[] {
+  select(system: number, content: VtContent, eyes: VtEye[], opt: VtSelectOptions = {}): VtFillJob[] {
     const jobs: VtFillJob[] = [];
+    const frame = opt.frame ?? 0;
+    const lightLevel = opt.lightLevel ?? -Infinity;
     const st: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
     const { first, dims } = this.tree.roots[system]!;
     // Breadth first: coarse levels allocate before fine ones, so a pool
@@ -80,10 +118,11 @@ export class VtResidency {
         st.empty++;
         return;
       }
+      this.touched.set(n, frame);
       if (!this.slots.has(n)) {
         const flat = !content.full(lo, edge);
-        const s = this.pool.alloc('dust', flat);
-        if (!s) { st.overflow++; } else {
+        const s = this.allocate('dust', flat, frame);
+        if (!s) { st.overflow++; this.missed++; } else {
           this.slots.set(n, s);
           const word = packSlotWord(s.slot, { sub: s.sub, flat });
           // Not resident until its fill lands (vt_node_apply sets the bit).
@@ -93,6 +132,15 @@ export class VtResidency {
       }
       const s = this.slots.get(n);
       if (s) { st.bricks++; if (s.flat) st.flat++; else st.full++; }
+      if (level <= lightLevel && !this.light.has(n)) {
+        const l = this.allocate('light', false, frame);
+        if (!l) { this.missed++; } else {
+          this.light.set(n, l);
+          const word = packSlotWord(l.slot, { sub: 0, flat: false });
+          this.tree.setWord(n, VtNodeWord.light, word);
+          jobs.push({ node: n, slot: word, kind: 2, system });
+        }
+      }
       if (level >= this.maxLevel || level >= content.level(lo, edge)) return;
       // The read level's voxel lies in [fp, 2 fp) and blends only toward its
       // parent (7.2), so children are read only where their voxel is at

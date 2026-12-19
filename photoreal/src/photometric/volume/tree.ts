@@ -89,8 +89,21 @@ export class VtTree {
     return this.systems.length - 1;
   }
 
+  /**
+   * Node words changed since the host last uploaded (word indices). The GPU
+   * owns some fields once a fill lands (resident bit, scales, bounds), so the
+   * host uploads changed words, never whole records of filled nodes.
+   */
+  dirty = new Set<number>();
+  /** Nodes below this index exist on the GPU. */
+  uploaded = 0;
   word(n: number, w: number) { return this.nodes[n * VT_NODE_WORDS + w]!; }
-  setWord(n: number, w: number, v: number) { this.nodes[n * VT_NODE_WORDS + w] = v >>> 0; }
+  setWord(n: number, w: number, v: number) {
+    const i = n * VT_NODE_WORDS + w;
+    if (this.nodes[i] === v >>> 0) return;
+    this.nodes[i] = v >>> 0;
+    if (n < this.uploaded) this.dirty.add(i);
+  }
   level(n: number) { return (this.word(n, VtNodeWord.levelParent) & 0xff) - VT_LEVEL_BIAS; }
   cell(n: number): [number, number, number] { return [this.word(n, 0) | 0, this.word(n, 1) | 0, this.word(n, 2) | 0]; }
   box(n: number): { lo: [number, number, number]; edge: number } {
