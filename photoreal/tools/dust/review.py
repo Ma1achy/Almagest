@@ -87,12 +87,12 @@ def sheet(filename, rows, h):
 
 
 whirl = (Image.open(images / 'm51.jpg'), 9.56 * 60 * 8580 / 206265, .39, .48)
-edge = (Image.open(images / '891.jpg').rotate(-46, Image.Resampling.BICUBIC),
-        3.21 * 60 * 9200 / 206265, .44, .43)
+edge = (Image.open(images / '4013.jpg').rotate(37.4, Image.Resampling.BICUBIC),
+        1.73 * 60 * 17000 / 206265, .62, .437)
 sheet('disc.png', [
     ('spiral_faceon', 14, 'M51   /   HST ACS', whirl),
-    ('spiral_edgeon', 5, 'NGC 891   /   HST ACS', edge),
+    ('spiral_edgeon', 5, 'NGC 4013   /   HST WFPC2', edge),
 ], 512)
-sheet('close.png', [(f'base_i{i}', 6.5, f'NGC 891   /   HST ACS   ({i}° model)', edge)
+sheet('close.png', [(f'base_i{i}', 6.5, f'NGC 4013   /   HST WFPC2   ({i}° model)', edge)
                     for i in (84, 87, 88)], 288)
 sheet('s5.png', [('s5_towards_centre', 0, 'Milky Way   /   ESO, S. Brunier', None)], 512)

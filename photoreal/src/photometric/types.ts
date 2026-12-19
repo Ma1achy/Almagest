@@ -258,7 +258,7 @@ export interface ProceduralGalaxyParams {
   mergerActive?: boolean;
   /** Static group, including the primary. Equal shares of the catalogue and luminosity. */
   placements?: { centre: [number, number, number]; angleDeg: number; scale: number }[];
-  /** Dynamical merger stage in [-1.5, 6.0] (-1 = first approach, 0.9 = Mice, 2.6 = Long Tails, 4.5 = Coalescing). */
+  /** Dynamical merger stage in [-1.5, 6.0] (-1 = first approach, 0.9 = parallel tails, 2.6 = Long Tails, 4.5 = Coalescing). */
   mStage?: number;
   /** Interactive timeline playback scrub coordinate in [0, 30] (modulates orbital evolution / quasar delay). */
   mTime?: number;

@@ -2,7 +2,6 @@
   "real_m31": {"ra": 10.68471, "dec": 41.26875, "size": 512, "pixscale": 36, "rmaxKpc": 30, "fitKpc": [5, 20]},
   "real_m33": {"ra": 23.46204, "dec": 30.66022, "size": 512, "pixscale": 12, "rmaxKpc": 10, "fitKpc": [2, 7]},
   "real_lmc": {"ra": 80.89375, "dec": -69.75611, "size": 512, "pixscale": 80, "rmaxKpc": 6, "fitKpc": [1.5, 4.5]},
-  "real_m81": {"ra": 148.88822, "dec": 69.06529, "size": 512, "pixscale": 5, "rmaxKpc": 14, "fitKpc": [3, 10]},
   "real_m51": {"ra": 202.46958, "dec": 47.19526, "size": 512, "pixscale": 3, "rmaxKpc": 14, "fitKpc": [3, 10]},
   "real_ngc4565": {"ra": 189.08658, "dec": 25.98767, "size": 512, "pixscale": 3, "rmaxKpc": 30, "fitKpc": [6, 22]},
   "real_m106": {"ra": 184.74000, "dec": 47.30388, "size": 512, "pixscale": 3, "rmaxKpc": 20, "fitKpc": [4, 14]}

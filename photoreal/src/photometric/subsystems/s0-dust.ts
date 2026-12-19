@@ -41,7 +41,7 @@ function ensureDustScratch(n: number): Float32Array {
  * - Compact arm-hugging curved cloudlets (no straight tangential broomsticks sticking out of spiral arms!).
  * - Roberts (1969) Mach-gated inner-concave dust shock + Kim & Ostriker sheared feathers + Swing-Amplified flocculent dust.
  * - Athanassoula (1992) curved bar shocks wrapping tangentially onto the orthogonal x2 ILR starburst ring.
- * - Dedicated 28% cold razor-thin GMC midplane + smooth `knots`-scaled magnetized Parker arches & chimneys (NGC 891).
+ * - Dedicated 28% cold razor-thin GMC midplane + smooth `knots`-scaled magnetized Parker arches & chimneys (budget hand-set, unverified).
  * - Centaurus A orthogonal (~78 deg minor-axis) folded S-warped dust ring, Cartwheel MIRI spokes, & Jellyfish bow-shock/wake.
  */
 export function emitFractalDustSubsystem(
@@ -167,7 +167,7 @@ export function emitFractalDustSubsystem(
       const mergerFrac = 0.26 * sepStr;
       const ramFrac = 0.24 * ramStr;
       const barFrac = 0.20 * barStr;
-      // Dedicated 28% cold razor-thin GMC midplane + Parker-loop chimney budget (NGC 891) + 9% HST nuclear dust spiral!
+      // Dedicated 28% cold razor-thin GMC midplane + Parker-loop chimney budget + 9% nuclear dust spiral (both shares hand-set, unverified)!
       const remDisc = Math.max(0.0, 1.0 - (polarFrac + collFrac + mergerFrac + ramFrac + barFrac));
       const nuclearShare =
         remDisc * 0.09 * (1.0 - 0.62 * ctx.wBar) * smoothstep01(0.02, 0.25, dustStr);
@@ -382,7 +382,7 @@ export function emitFractalDustSubsystem(
           detail = 1.35;
         }
       } else if (nuclearShare > 1e-4 && uSub < (cursor += nuclearShare)) {
-        // HST/JWST Multi-Arm Inflowing Nuclear Dust Spiral (NGC 628 / M51 / NGC 1097 r = 0.024..0.30 h_R)!
+        // Multi-arm inflowing nuclear dust spiral as in M51 / NGC 1097 (r = 0.024..0.30 h_R hand-set, unverified)!
         const r = 0.024 * Math.pow(0.30 / 0.024, u1);
         const mNuc = Math.max(3, ctx.armsEff || 3);
         const armNuc = i % mNuc;
@@ -548,7 +548,7 @@ export function emitFractalDustSubsystem(
           detail = isRazorCore ? 1.50 : 1.40;
         }
       } else {
-        // Dedicated Cold GMC Midplane + Turbulent Sheared Inter-Arm PAH Web (r = 0.06..2.45 h_R) + Parker Chimneys (NGC 891)!
+        // Dedicated Cold GMC Midplane + Turbulent Sheared Inter-Arm PAH Web (r = 0.06..2.45 h_R) + Parker Chimneys!
         const r = Math.min(
           0.05 - (Math.log(Math.max(u1, 1e-5)) + Math.log(Math.max(u2, 1e-5))) * 0.40,
           2.45,
@@ -564,7 +564,7 @@ export function emitFractalDustSubsystem(
         const isChimneySlot = i % 7 === 0 && r < 2.25;
 
         if (isChimneySlot && knotsCont > 1e-3 && r > 0.34) {
-          // Smoothly extrude magnetized Parker-instability arches outside the central bulge (NGC 891 superbubble regime!)
+          // Smoothly extrude magnetized Parker-instability arches outside the central bulge (superbubble breakout; heights hand-set, unverified)
           const signZ = g2 >= 0 ? 1 : -1;
           const wChim = smoothstep01(0.0, 0.35, knotsCont) * smoothstep01(0.34, 0.72, r);
           const hPillar = wChim * (0.042 + 0.13 * Math.min(Math.abs(g2), 1.6) * 0.6) * (0.7 + 0.5 * knotsCont);
@@ -595,7 +595,7 @@ export function emitFractalDustSubsystem(
         detail = 1.38;
       }
 
-      // PHANGS-JWST Superbubble Feedback Cavities (Lee+23 / Barnes+23): evacuate OB/SN-blown ISM voids & sweep dust onto ragged rims!
+      // Superbubble feedback cavities (Weaver et al. 1977; sizes hand-set, unverified): evacuate OB/SN-blown ISM voids & sweep dust onto ragged rims!
       const bubGate = smoothstep01(0.05, 0.35, Math.min(Math.max(p.knots, 0.0), 1.0));
       if (bubGate > 1e-3 && ctx.superbubbles.length > 0) {
         for (let b = 0; b < ctx.superbubbles.length; b++) {

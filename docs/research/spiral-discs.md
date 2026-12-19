@@ -24,7 +24,7 @@ Notation: h = exponential disc scale length, R25 = isophotal radius at 25 B-mag/
 | φ vs density + bulge | 3-D "fundamental plane" of φ, bulge stellar density, disc gas density | Davis et al. 2015, ApJL 802, L13 **[M]** |
 | φ vs SMBH mass | log M_BH ≈ 7.01 − 0.171(|φ| − 15°) | Davis, Graham & Seigar 2017 MNRAS 471, 2187 **[M]** |
 | φ optical vs NIR | same within 2.3°±2.7° | Seigar et al. 2006 **[V]** |
-| SINGS pitch angles | 14°–20° for typical Sbc–Sc grand designs (M51 14°, NGC 628 17°, M100 20°); Sb NGC 2841 ≈ 7–9° | Kendall, Kennicutt & Clarke 2011, MNRAS 414, 538, arXiv:1101.5764 **[V]** |
+| SINGS pitch angles | ≈14° for an Sbc grand design (M51 14°); Sb NGC 2841 ≈ 7–9°. The upper end of the 14°–20° range quoted here before rested on NGC 628 and M100, which are held out for evaluation, so it is unsupported here | Kendall, Kennicutt & Clarke 2011, MNRAS 414, 538, arXiv:1101.5764 **[V]** |
 | Bars loosen arms | barred spirals have looser arms than unbarred at fixed mass; many-arm looser than two-arm | Hart et al. 2017, MNRAS 472, 2263, arXiv:1708.04628 **[V]** |
 
 Renderer reading: φ ≈ 8–12° for Sa–Sab, 12–18° for Sb–Sbc, 18–28° for Sc–Sd, with ±5–7° jitter per galaxy; tighten with mass/concentration, loosen if barred (+~3–5°).
@@ -42,7 +42,7 @@ Renderer reading: φ ≈ 8–12° for Sa–Sab, 12–18° for Sb–Sbc, 18–28�
 - Note: optical (B) images look more flocculent than NIR; old-star (NIR) arms are smoother — a stippled render of "old stars" should be smoother than the "young/HII" layer.
 
 ### 1.4 Arm–interarm contrast and arm width
-- Relative m=2 Fourier amplitude (A2/A0) in NIR/optical: ≈0.2 (weak, NGC 3184, NGC 4579) to ≈0.5–0.7 (strong grand design NGC 1566, M81-class) Kendall et al. 2011 **[V]**.
+- Relative m=2 Fourier amplitude (A2/A0) in NIR/optical: ≈0.2 (weak, NGC 3184, NGC 4579) to ≈0.5–0.7 (strong grand design, e.g. NGC 1566) Kendall et al. 2011 **[V]**.
 - Arm/interarm intensity contrast: K-band ≈ 1.3–2.5 (0.3–1 mag) for grand designs, ≤1.3 (≤0.3 mag) for flocculents; B-band contrast higher, ~1.5–4 (0.5–1.5 mag) because of young stars and dust (Elmegreen & Elmegreen 1984 ApJS 54, 127; Rix & Zaritsky 1995 ApJ 447, 82) **[M]**. Arm strength larger in bluer bands — Yu et al. 2018 **[V]**.
 - Arm width (FWHM in azimuth): old-star arms ~ 20–40% of the interarm spacing (≈ sinusoidal profile at m=2); young-star/HII arms narrower (~10–20%); dust lanes narrowest (~100–400 pc, few % of spacing) **[M]**. Arms widen with radius approximately in proportion to R.
 
@@ -129,7 +129,7 @@ Renderer reading: φ ≈ 8–12° for Sa–Sab, 12–18° for Sb–Sbc, 18–28�
 
 ### 5.1 Density-wave ordering across an arm (inside corotation)
 Gas flows into the arm from its concave (inner) side when R < R_CR, so in order **from the inner (concave) edge outward in the downstream direction**: dust lane / shock → CO/molecular arm → HII regions (Hα, 24 µm) → young blue clusters → old-star (NIR) arm peak (roughly coincident/following) — reversed outside corotation (Roberts 1969; Egusa et al. 2009) **[M framework]**.
-- Egusa et al. 2009 (ApJ 697, 1870, arXiv:0904.3121) **[V]**: Hα arms lie downstream of CO arms inside corotation (sign reverses outside); fitted CO→Hα star-formation timescales t_SF ≈ 4–28 Myr (NGC 5457 4 Myr, NGC 4254 12 Myr, M51 14 Myr, NGC 628 28 Myr); corotation at ≈ 0.3–0.5 R25; several galaxies show no/ambiguous offsets.
+- Egusa et al. 2009 (ApJ 697, 1870, arXiv:0904.3121) **[V]**: Hα arms lie downstream of CO arms inside corotation (sign reverses outside); fitted CO→Hα star-formation timescales t_SF ≈ 12–14 Myr (NGC 4254 12 Myr, M51 14 Myr; the 4 and 28 Myr ends came from NGC 5457 and NGC 628, held out for evaluation, and were removed); corotation at ≈ 0.3–0.5 R25; several galaxies show no/ambiguous offsets.
 - Tamburro et al. 2008 (AJ 136, 2872): HI → 24 µm offsets imply 1–4 Myr timescales **[M]**. Foyle et al. 2010/2011 (ApJ 725, 534, arXiv:1010.0678 "Arm & Interarm SF"; ApJ 735, 101): **no systematic ordered offsets** in most galaxies — offsets not as predicted by a steady density wave (via Louie et al. 2013, arXiv:1301.2601) **[V secondary]**. Implication: the offset is a *grand-design* phenomenon; in flocculent/many-armed discs place HII regions on the arm crest without systematic offset.
 - Typical physical offsets in grand designs: dust lane → HII ≈ 200–500 pc, ~5°–15° in azimuth at mid-disc **[M]**.
 

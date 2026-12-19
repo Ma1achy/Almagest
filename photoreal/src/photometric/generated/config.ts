@@ -5,7 +5,7 @@ import type { GalaxyScenarioSpec } from '../presets';
 import type { Gz2ArchetypeRecord } from '../from-votes-photometric';
 import type { PhysicalCameraConfig, AutoExposureConfig } from '../camera-optics';
 import type { SurveyPresetConfig, RegisteredBandInfo } from '../spectra';
-export const CONFIG_DIGEST = "d098221f968e325352c7e5f261e653fab9ad192602d40f7a5d9271657308c707";
+export const CONFIG_DIGEST = "54679ad2b7b8a26fdc999224f1a3f1e328ceaf8e591175d859b0e88480151481";
 export type ProceduralDefaults = typeof import('../procedural_defaults.json');
 export type CorePresetId = "spiral" | "barred" | "flocculent" | "clumpy_vdi" | "edge_on" | "quenched_s0" | "elliptical" | "tidal_shells" | "antennae_merger" | "cartwheel_ring" | "polar_ring" | "jellyfish_rps" | "dwarf_irr" | "einstein_lens" | "ring12";
 export type QualityTierId = "desktop_96k" | "laptop_32k" | "ultra_180k";
@@ -513,7 +513,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "id": "spiral",
     "rosseName": "Grand design",
     "family": "rosse_galaxies",
-    "label": "Rosse · Grand design (M51 / NGC 628)",
+    "label": "Rosse · Grand design (M51-like)",
     "params": {
       "seed": 628,
       "arms": 2,
@@ -535,7 +535,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "id": "barred",
     "rosseName": "Barred spiral",
     "family": "rosse_galaxies",
-    "label": "Rosse · Barred spiral (NGC 1300 C1 Shocks)",
+    "label": "Rosse · Barred spiral (bar-lane shocks)",
     "params": {
       "seed": 1300,
       "bar": 0.92,
@@ -761,7 +761,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "id": "edge_on",
     "rosseName": "Edge-on with dust",
     "family": "rosse_galaxies",
-    "label": "Rosse · Edge-on with dust (NGC 891 / 4565)",
+    "label": "Rosse · Edge-on with dust (NGC 4565-like)",
     "params": {
       "seed": 891,
       "thick": 0.085,
@@ -780,10 +780,10 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "preset": "edge_on"
   },
   {
-    "id": "rosse_merger_mice",
-    "rosseName": "Merger: the Mice",
+    "id": "rosse_merger_parallel_tails",
+    "rosseName": "Merger: parallel tails",
     "family": "rosse_mergers",
-    "label": "Rosse · Merger: the Mice (NGC 4676 Straight Tails)",
+    "label": "Rosse · Merger: parallel tails (major merger, straight tidal tails)",
     "params": {
       "seed": 4676,
       "mergerMassRatio": 0.92,

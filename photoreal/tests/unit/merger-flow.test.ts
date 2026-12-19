@@ -18,7 +18,7 @@ import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, metaArchetyp
 const F = RADIATIVE_SPLAT_3D_FLOATS;
 type Buf = { splats: Float32Array; count: number };
 
-const PRESETS = ['antennae_merger', 'rosse_merger_mice', 'rosse_merger_coalescing', 'rosse_merger_minor'] as const;
+const PRESETS = ['antennae_merger', 'rosse_merger_parallel_tails', 'rosse_merger_coalescing', 'rosse_merger_minor'] as const;
 const scenario = (id: string, mTime: number) => ({ ...structuredClone(findScenario(id).params), mTime });
 const antennae = (mTime: number) => scenario('antennae_merger', mTime);
 const emitScene = (id: string, mTime: number): Buf => {
@@ -187,7 +187,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     // Lanes rather than lattices: overlapping sticks crossed at random in the sheet would give
     // 45 deg (the emitted needles measured 43-49 deg). Gas streams from different folds of the
     // stellar flow cannot pass through each other (collideDust); without that they crossed at
-    // 43-53 deg once aligned, and the previous round's rounding left the Mice at 38.5 deg.
+    // 43-53 deg once aligned, and the previous round's rounding left the parallel-tails pair at 38.5 deg.
     expect(pairs.length).toBeGreaterThan(1000);
     expect(neighbours).toBeLessThan(25);
   });
@@ -307,11 +307,11 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     return hp / tot;
   }
 
-  it.each(['antennae_merger', 'rosse_merger_mice', 'rosse_merger_minor'])(
+  it.each(['antennae_merger', 'rosse_merger_parallel_tails', 'rosse_merger_minor'])(
     'draws crisp dust filaments, not haze, mid-interaction (%s, mTime 14)', (id) => {
       // Where streams meet, the collisional mean rounded every packet (the orientation spread of a
       // curved lane makes the mean rounder than any packet), and packets emitted standing in the
-      // disc could not turn onto the stream: a brown haze. Measured 0.052 (antennae), 0.064 (mice)
+      // disc could not turn onto the stream: a brown haze. Measured 0.052 (antennae), 0.064 (parallel tails)
       // and 0.053 (minor) on the previous code.
       const crisp = laneCrispness(id, 14);
       console.log(`${id} mTime 14: dust lane high-pass fraction ${crisp.toFixed(4)}`);
@@ -487,8 +487,8 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     const antennae = plungeProfile('antennae_merger', 24);
     console.log(`antennae remnant: shells at ${antennae.shells.map((r) => r.toFixed(1)).join(', ')}`);
     expect(antennae.shells.length).toBeGreaterThanOrEqual(2);
-    // Shells need time after coalescence to wrap: the Mice have only just merged at mTime 22.
-    const young = plungeProfile('rosse_merger_mice', 22);
+    // Shells need time after coalescence to wrap: the parallel-tails pair has only just merged at mTime 22.
+    const young = plungeProfile('rosse_merger_parallel_tails', 22);
     expect(young.tCoal).toBeLessThan(2);
     expect(young.shells.length).toBe(0);
   });
@@ -497,7 +497,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     // Light in TIDAL splats from the interaction to the remnant: the tails thin out as they
     // stretch and their bound part falls back. (Surface brightness along a tail does not yet fall
     // towards its tip: the restricted dynamics collect tail material at the turnaround.)
-    for (const id of ['antennae_merger', 'rosse_merger_mice']) {
+    for (const id of ['antennae_merger', 'rosse_merger_parallel_tails']) {
       const tail = (t: number) => {
         const g = emitScene(id, t);
         const w = wordsOf(g);

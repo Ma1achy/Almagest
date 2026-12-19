@@ -1435,7 +1435,7 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
       }
       return sum;
     };
-    for (const scName of ['Merger: long tails', 'Merger: the Mice', 'Merger: coalescing']) {
+    for (const scName of ['Merger: long tails', 'Merger: parallel tails', 'Merger: coalescing']) {
       const sc = findScenario(scName);
       const lumBase = existingLum({ ...sc.params, nStellar: 2400, nDustEmit: 480 }, 1);
       const lumNoKnots = existingLum({ ...sc.params, nStellar: 2400, nDustEmit: 480, knots: 0 }, 1);

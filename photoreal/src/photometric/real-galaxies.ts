@@ -283,50 +283,6 @@ export const LMC: MeasuredGalaxy = {
     'hydrogenMassMsun', 'hiExtentKpc'],
 };
 
-// ---------------------------------------------------------------- M81
-// de Blok et al. 2008 (arXiv:0810.2100, body): D = 3.6 Mpc, i = 59.0 deg,
-// kinematic PA (receding half) 330.2 deg; Table 3 diet-Salpeter disc and
-// bulge masses log M = 10.84 and 10.11 (the engine uses the same diet
-// Salpeter normalisation, physics/galaxy-model.ts); the central component
-// is an exponential with h = 0.25 kpc. Walter et al. 2008 (THINGS,
-// arXiv:0810.2125, Table): HI mass 3.64e9 Msun, SFR 1.06 Msun/yr.
-const M81_DISC = 10 ** 10.84, M81_BULGE = 10 ** 10.11;
-export const M81: MeasuredGalaxy = {
-  id: 'real_m81',
-  label: "Real · Bode's Galaxy (M81)",
-  catalogueNumber: 3031,
-  raDeg: 148.88822, decDeg: 69.06529,
-  distanceMpc: 3.6,
-  inclinationDeg: 59,
-  recedingPaDeg: 330.2,
-  nearSidePaDeg: 240.2,
-  stellarMassMsun: M81_DISC + M81_BULGE,
-  bulgeMassFraction: M81_BULGE / (M81_DISC + M81_BULGE),
-  bulgeSersicN: 1,
-  bulgeReKpc: 1.678 * 0.25,
-  boxyPeanutShare: 0,
-  discScaleLengthKpc: 2.7,
-  discScaleHeightKpc: 0.3,
-  haloLightFraction: 0.02,
-  bar: null,
-  arms: 2,
-  pitchDeg: 14,
-  ringsKpc: [],
-  sfrMsunPerYr: 1.06,
-  sfrRangeMsunPerYr: [0.4, 1.1],
-  hydrogenMassMsun: 3.64e9,
-  dustMassMsun: null,
-  metallicityGradientDexPerKpc: null,
-  gasOH: null,
-  hiExtentKpc: 20,
-  warpOnsetKpc: null,
-  satellites: [],
-  armClass: 'grand',
-  barClass: 'none',
-  unverified: ['nearSidePaDeg', 'discScaleLengthKpc', 'discScaleHeightKpc', 'haloLightFraction', 'pitchDeg',
-    'sfrRangeMsunPerYr', 'hiExtentKpc'],
-};
-
 // ---------------------------------------------------------------- M51
 // Whirlpool. McQuinn et al. 2016 (arXiv:1606.04120): TRGB 8.58 +- 0.10 Mpc.
 // Colombo et al. 2014 (arXiv:1401.3759): PA = 173 +- 3 deg, i = 22 +- 5 deg.
@@ -503,11 +459,6 @@ export const INEXPRESSIBLE: Record<string, string[]> = {
     'The thick, flared, warped disc (van der Marel 2004): one thickness and the optical-edge warp only.',
     'Perspective across a 10 deg field: the orbit camera is a pinhole, but the galaxy is drawn at one distance scale.',
   ],
-  real_m81: [
-    'The tidal HI bridges to M82 and NGC 3077: the HI is an isolated exponential disc.',
-    'The interacting group itself: M82 and NGC 3077 would be separate placed galaxies.',
-    'The measured HI mass (3.6e9 Msun): HI follows the optical size.',
-  ],
   real_ngc4565: [
     'One bulge approximates both the boxy bar and the compact pseudobulge. Their scale heights cannot be specified separately.',
     'The narrow dust lane, molecular ring and warped outer HI layer have no independent profiles. HI mass follows optical size.',
@@ -533,7 +484,6 @@ export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: numb
   real_m31: { pitchRequestDeg: 4.5, gasFraction: 0.02249, dust: 0.8951 },
   real_m33: { pitchRequestDeg: 29.787, gasFraction: 0.44506, dust: 0.72 },
   real_lmc: { pitchRequestDeg: 23.685, gasFraction: 0.49042, dust: 0.72 },
-  real_m81: { pitchRequestDeg: 10.987, gasFraction: 0.06732, dust: 0.72 },
   real_ngc4565: { pitchRequestDeg: 12.353, gasFraction: 0.04996, dust: 1.5662 },
   real_m106: { pitchRequestDeg: 9.64, gasFraction: 0.08959, dust: 1.3442 },
   real_m51: { pitchRequestDeg: 18.211, gasFraction: 0.2928, dust: 0.72 },
@@ -640,7 +590,7 @@ export function realGalaxyCamera(g: MeasuredGalaxy) {
   return { inclDeg: g.inclinationDeg, azDeg: 0, paDeg: discOrientation(g).paDeg, zoom: 1 };
 }
 
-export const REAL_GALAXIES: readonly MeasuredGalaxy[] = [M31, M33, LMC, M81, M51, NGC4565, M106];
+export const REAL_GALAXIES: readonly MeasuredGalaxy[] = [M31, M33, LMC, M51, NGC4565, M106];
 
 /** Scenario specs, built with presets.ts's base and observation helpers. */
 export function realGalaxyScenarios(

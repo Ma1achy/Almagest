@@ -95,15 +95,13 @@ dust budget, especially for seed 891 and the S5 sightlines.
 ## Visual review
 
 The face-on and HST views have more open, brighter knots and larger dark
-gaps. The coherent two arms are plausible for [M51](https://science.nasa.gov/asset/webb/infrared-universe-whirlpool-galaxy-m51/),
-but the shorter visible wrap and sparse interarm filaments look less like
-[NGC 628](https://science.nasa.gov/asset/webb/webb-and-hubbles-views-of-spiral-galaxy-ngc-628/).
+gaps. The coherent two arms are plausible for [M51](https://science.nasa.gov/asset/webb/infrared-universe-whirlpool-galaxy-m51/).
 The vote-conditioned GZ2 spiral keeps its tighter winding. Its lower dust
 lane is more distinct. The edge-on lane stays continuous, with fewer blue
 stars above it. S5 is broader and more uneven.
 
 The extra plan view shows a clearer pair of bar-end joins and curved dark
-lanes like [NGC 1300](https://science.nasa.gov/asset/hubble/spiral-galaxy-ngc-1300/).
+lanes.
 The enlarged nuclear feature is still partly buried in the bright bulge.
 It lacks the distinct star-forming annulus of [NGC 1097](https://science.nasa.gov/image-detail/c67-1/).
 The outer ring is faint against the arms. The inclined golden alone would

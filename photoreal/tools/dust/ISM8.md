@@ -42,7 +42,6 @@ Run `python3 tools/dust/morphology.py DIR before after` from photoreal with the 
 
 | Field | Median B−I | Median B−V | Slope | Q |
 | --- | ---: | ---: | ---: | ---: |
-| NGC 628 | 127 | 150 | −3.03 | .172 |
 | NGC 1365 | 129 | 130 | −3.17 | .063 |
 | NGC 3627 | 158 | 192 | −3.51 | .216 |
 | NGC 4535 | 113 | 105 | −2.11 | .085 |
@@ -51,6 +50,8 @@ Run `python3 tools/dust/morphology.py DIR before after` from photoreal with the 
 | Spiral after | 223 | 310 | −3.07 | .109 |
 | Barred before | 222 | 376 | −3.04 | .180 |
 | Barred after | 215 | 326 | −2.84 | .086 |
+
+_NGC 628 is held out for evaluation, so its row was removed from this table (19 Dec 2026). The other fields are unchanged._
 
 **Widths remain above the reference range.** In the same 1.2–6.5 kpc deprojected annulus the median of τV after 2-pixel Gaussian smoothing falls from 0.497 to 0.419 and 0.357 to 0.285. This includes the arms. The fraction above unit optical depth changes from 28.3% to 28.1% and 17.1% to 15.7%. Strong knots remain. Median local coherence rises from .278 to .523 and .184 to .439. This statistic includes coherent filaments as well as unwanted stripes.
 

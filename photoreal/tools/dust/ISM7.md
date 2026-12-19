@@ -4,13 +4,12 @@ Only material strongly captured by the curved gas fronts gets the full 4:1 elong
 
 ## What the images measure
 
-I used the central 2400² pixels of the [PHANGS-HST v1 drizzled science images](https://archive.stsci.edu/hlsps/phangs-hst/) from MAST, averaging 4×4 blocks. The filters are ACS F435W for NGC 628 or WFC3 F438W for the other fields, with F555W and F814W. Adopted distances in table order are 9.84, 19.57, 11.32 and 15.77 Mpc. E(B−V) here is **local differential reddening**. I estimated intrinsic B−V from a 300 pc Gaussian and subtracted it from the 30 pc colour, smoothing flux before taking ratios. Stellar populations, foreground light and gaps affect the result. It is not an absolute dust screen measurement.
+I used the central 2400² pixels of the [PHANGS-HST v1 drizzled science images](https://archive.stsci.edu/hlsps/phangs-hst/) from MAST, averaging 4×4 blocks. The filters are WFC3 F438W, with F555W and F814W. Adopted distances in table order are 19.57, 11.32 and 15.77 Mpc. E(B−V) here is **local differential reddening**. I estimated intrinsic B−V from a 300 pc Gaussian and subtracted it from the 30 pc colour, smoothing flux before taking ratios. Stellar populations, foreground light and gaps affect the result. It is not an absolute dust screen measurement.
 
 The first two columns give 16th, 50th and 84th percentile half-prominence widths in pc. I repeated the round 6 colour cuts with a fresh baseline at ab41d379. The cuts include interarm peaks. The last columns use a common central 4 kpc sky aperture. Fit log mean Fourier power against log spatial frequency in eight log bins over 120–600 pc wavelengths after removing the weighted mean and applying a Hann window. Q is the magnitude of the power-weighted mean of exp(2iθ) over that band. Zero indicates no net preferred axis. Opposite arms can give strong local alignment even with low global Q.
 
 | Field | B−I widths | B−V widths | B−V slope | Q |
 | --- | --- | --- | ---: | ---: |
-| NGC 628c | 73 / 127 / 242 | 86 / 150 / 280 | −3.03 | .172 |
 | NGC 1365 | 69 / 129 / 296 | 70 / 130 / 298 | −3.17 | .063 |
 | NGC 3627 mosaic | 87 / 158 / 312 | 109 / 192 / 361 | −3.51 | .216 |
 | NGC 4535 | 67 / 113 / 220 | 65 / 105 / 203 | −2.11 | .085 |
@@ -18,6 +17,8 @@ The first two columns give 16th, 50th and 84th percentile half-prominence widths
 | Spiral after | 136 / 245 / 446 | 211 / 359 / 773 | −2.87 | .072 |
 | Barred before | 136 / 226 / 461 | 245 / 461 / 899 | −3.13 | .248 |
 | Barred after | 127 / 215 / 443 | 201 / 417 / 809 | −3.08 | .186 |
+
+_NGC 628 is held out for evaluation, so its row was removed from this table (19 Dec 2026). The other fields are unchanged._
 
 The model colour spectra now fall within the reference range. **Colour peaks remain too broad** even though the thin, parallel marks are gone. In particular the barred disc still has isolated knots. Concentrating more mass into their cores reduced the measured width but made the disc visibly speckled. I retained extended wings. The intrinsic extinction readback (1.086 τV), measured separately with the ISM6 thresholds, gives the following results.
 
@@ -28,7 +29,7 @@ The model colour spectra now fall within the reference range. **Colour peaks rem
 | Barred before | 59 / 82 / 156 | −3.91 | .253 |
 | Barred after | 61 / 85 / 139 | −3.07 | .084 |
 
-To repeat, run `python3 tools/dust/morphology.py DIR before after` from photoreal. Supply the binned maps as `628c_f435w.npy` etc. Use the field names in the script. Model inputs are `beforespiral.scene`, `beforespiral.tauV` etc., little-endian float32, 900² planar ACS I/V/B and one plane of τV. Use literal geometry at 0.20″ per pixel, 15.77 Mpc, z=0, no deep field, default presets at inclinations 44.7° and 24°, PA zero. Model cuts cover 1.2–4.2 kpc deprojected. HST cuts cover 0.3–4.2 kpc on the sky, stopping at 48% of the image width. Display comparisons use HST + Hα with an Ideal camera, gain .215, 600 s, fixed noise, zoom 2.45 and 2.30. The display is independent of the linear measurements.
+To repeat, run `python3 tools/dust/morphology.py DIR before after` from photoreal. Supply the binned maps as `1365_f438w.npy` etc. Use the field names in the script. Model inputs are `beforespiral.scene`, `beforespiral.tauV` etc., little-endian float32, 900² planar ACS I/V/B and one plane of τV. Use literal geometry at 0.20″ per pixel, 15.77 Mpc, z=0, no deep field, default presets at inclinations 44.7° and 24°, PA zero. Model cuts cover 1.2–4.2 kpc deprojected. HST cuts cover 0.3–4.2 kpc on the sky, stopping at 48% of the image width. Display comparisons use HST + Hα with an Ideal camera, gain .215, 600 s, fixed noise, zoom 2.45 and 2.30. The display is independent of the linear measurements.
 
 ## Feathers
 

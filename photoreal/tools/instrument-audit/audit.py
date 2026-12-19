@@ -16,8 +16,10 @@ import numpy as np
 from scipy.ndimage import (binary_dilation, gaussian_filter, label, map_coordinates,
                            maximum_filter, median_filter)
 
-HOLDOUT = re.compile(r"(holdout|ngc0?628|m74|ngc1300|ngc0?891|m101|m82|mice|ngc3351|ngc4321|"
-                     r"m100|ngc2403|sombrero|m104|ngc4594|ngc5907|m63|ngc5055|m94|ngc4736|m83|ngc5236)", re.I)
+# Held-out galaxies (evaluation only) and the two within 1 deg of them (M81, NGC 5474).
+HOLDOUT = re.compile(r"(holdout|ngc0?628|m74|ngc1300|ngc0?891|m101|ngc5457|m82|ngc3034|mice|ngc4676|ngc3351|m95|"
+                     r"ngc4321|m100|ngc2403|sombrero|m104|ngc4594|ngc5907|m63|ngc5055|m94|ngc4736|m83|ngc5236|"
+                     r"m81|ngc3031|ngc5474)", re.I)
 AB_VEGA = {"Y": .600, "J": .916, "H": 1.366, "Ks": 1.827, "W1": 2.699, "W2": 3.339, "W3": 5.174, "W4": 6.620,
            "2J": .91, "2H": 1.39, "2Ks": 1.85}
 # Registered AB zero points for 1 e-/s (HST) where a field lacks PHOTFLAM.
@@ -52,7 +54,7 @@ REFERENCES = {
     "irac": [(F + "tile_m51_dustpedia_irac_IRAC4p5", 0, 1, "I2"), (F + "tile_m51_dustpedia_irac_IRAC3p6", 0, 2, "I1")],
     "wise": [(F + "tile_antennae_allwise_W3", 0, 0, "W3"), (F + "tile_antennae_allwise_W2", 0, 1, "W2"),
              (F + "tile_antennae_allwise_W1", 0, 2, "W1")],
-    "galex": [(F + "tile_m81_galex_NUV", 0, 0, "NUV"), (F + "tile_m81_galex_FUV", 0, 2, "FUV")],
+    "galex": [(R + "hudf_galex", 1, 0, "NUV"), (R + "hudf_galex", 0, 2, "FUV")],
 }
 
 

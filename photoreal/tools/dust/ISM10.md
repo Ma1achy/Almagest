@@ -23,11 +23,10 @@ The test samples 512 rays and 128 circles in each of two deprojected annuli, 250
 
 Also subtract a 45 pc Gaussian background and count gradients within 15° of radial, using equal weight per polar sample. Isotropic orientations give 1/6. The regression limits are 1.5 radial, 2 azimuthal and 25% aligned. These allow scatter beyond the reference measurements. They are engineering thresholds, not confidence intervals. The test does not cover every spatial scale, seed or viewing angle.
 
-For the observational comparison use the [round 9 layout](ISM9.md) and run `python3 tools/dust/periodicity.py DIR PREFIX`. The [PHANGS-HST v1 fields](https://archive.stsci.edu/hlsps/phangs-hst/) use −ln(B/I) in the inner sky aperture. Colour mixes extinction and stellar populations. Mask gaps and omit incomplete cuts. NGC 628c lacks enough complete circles. Model results below are maxima across both annuli from the automated preview test.
+For the observational comparison use the [round 9 layout](ISM9.md) and run `python3 tools/dust/periodicity.py DIR PREFIX`. The [PHANGS-HST v1 fields](https://archive.stsci.edu/hlsps/phangs-hst/) use −ln(B/I) in the inner sky aperture. Colour mixes extinction and stellar populations. Mask gaps and omit incomplete cuts. Model results below are maxima across both annuli from the automated preview test.
 
 | Field | Radial | Azimuthal | Aligned |
 | --- | ---: | ---: | ---: |
-| NGC 628c | 1.15 | — | 16.6% |
 | NGC 1365 | 1.12 | 1.84 | 16.9% |
 | NGC 3627 mosaic | 1.04 | 1.42 | 17.0% |
 | NGC 4535 | 1.15 | 1.77 | 17.1% |
@@ -36,6 +35,8 @@ For the observational comparison use the [round 9 layout](ISM9.md) and run `pyth
 | Barred r9 | 1.17 | 1.67 | 29.5% |
 | Spiral r10 | 1.02 | 1.25 | 23.8% |
 | Barred r10 | 1.09 | 1.87 | 23.7% |
+
+_NGC 628 is held out for evaluation, so its row was removed from this table (19 Dec 2026). The other fields are unchanged._
 
 ## Image checks
 

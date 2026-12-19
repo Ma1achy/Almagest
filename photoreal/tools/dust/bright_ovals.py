@@ -20,7 +20,8 @@ Outputs (shares of unsaturated knot area, at 1280 px wide):
   small_oval     the same for knots >= 10 px (information only)
   ovals_per_mpx  number of >= 16 px ovals per megapixel of galaxy
 
-Calibration (references M33, M51, M81, NGC 1097, 1232, 2997, 4414, 7479):
+Calibration (references M33, M51, NGC 1097, 1232, 2997, 4414, 7479; M81 was
+dropped as a held-out galaxy, which leaves the gate unchanged):
 oval_area 0.00-0.16 (NGC 1232 highest, the rest <= 0.10); before the fix
 the orbit views scored 0.24-0.45.
 

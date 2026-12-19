@@ -168,8 +168,8 @@ export interface EvaluatedMergerState {
 
 /**
  * Simulation time unit in Myr, fixed so the Antennae preset's first pericentre to coalescence
- * (3.84 units) matches Privon et al. (2013), 330 Myr. The Mice then come out at 6.75 units = 580 Myr
- * against Privon's 950 Myr: the per-mass-ratio friction fit (Boylan-Kolchin 2008) is still open.
+ * (3.84 units) matches Privon et al. (2013), 330 Myr. Other mass ratios and orbits inherit this unit;
+ * the per-mass-ratio friction fit (Boylan-Kolchin 2008) is still open.
  */
 export const MERGER_TIME_UNIT_MYR = 330 / 3.84;
 

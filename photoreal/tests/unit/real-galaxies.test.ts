@@ -28,10 +28,6 @@ const INPUTS: Record<string, Partial<MeasuredGalaxy>> = {
     distanceMpc: 0.04959, inclinationDeg: 34.7, recedingPaDeg: 122.5, nearSidePaDeg: 32.5, stellarMassMsun: 2.7e9,
     discScaleLengthKpc: 1.4, sfrMsunPerYr: 0.2, arms: 1,
   },
-  real_m81: {
-    distanceMpc: 3.6, inclinationDeg: 59, recedingPaDeg: 330.2, discScaleLengthKpc: 2.7, sfrMsunPerYr: 1.06,
-    hydrogenMassMsun: 3.64e9, bulgeReKpc: 1.678 * 0.25,
-  },
   real_ngc4565: {
     distanceMpc: 11.9, inclinationDeg: 87.25, recedingPaDeg: 314, nearSidePaDeg: 44,
     catalogueNumber: 4565, totalBMag: 10.42, bMinusV: 0.84, bulgeSersicN: 2.12,
@@ -73,10 +69,6 @@ const LOCKED: Record<string, {
   real_lmc: {
     discScaleLengthKpc: 0.962, bulgeLightFraction: 0.011, bulgeHalfLightKpc: 0.163, discMeanAbsZKpc: 0.676,
     pitchDeg: 25.0, hiMassMsun: 1.88e9, hiRadiusKpc: 11.6,
-  },
-  real_m81: {
-    discScaleLengthKpc: 2.49, bulgeLightFraction: 0.095, bulgeHalfLightKpc: 0.257, discMeanAbsZKpc: 0.382,
-    pitchDeg: 14.0, hiMassMsun: 1.14e10, hiRadiusKpc: 28.75,
   },
   real_ngc4565: {
     discScaleLengthKpc: 4.90, bulgeLightFraction: 0.210, bulgeHalfLightKpc: 0.797, discMeanAbsZKpc: 0.611,

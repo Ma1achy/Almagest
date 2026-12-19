@@ -12,7 +12,7 @@ const windows = JSON.parse(readFileSync(
 
 export interface Scene { preset: string; params: Record<string, unknown> }
 
-/** The external galaxy: the shipped 'spiral' preset (M74-like), seed pinned. */
+/** The external galaxy: the shipped 'spiral' preset, seed pinned. */
 export const SPIRAL_SCENE: Scene = { preset: 'spiral', params: { seed: 628 } };
 /** galaxyScale() of SPIRAL_SCENE; ism-poses.test.ts keeps it in step. Used only to place patches. */
 export const SPIRAL_KPC_PER_UNIT = 4.737963903587083;

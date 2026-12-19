@@ -21,15 +21,14 @@ The new individual shares span 11.2–19.9% and 27.4–40.1%. In the default spi
 
 ## PHANGS–HST comparison
 
-I used the central 2,400² pixels of each [MAST PHANGS–HST v1 science image](https://archive.stsci.edu/hlsps/phangs-hst/), averaged in 4 × 4 blocks. Adopted distances are 9.84, 19.57, 11.32, 15.77 and 17.7 Mpc in table order. B is F435W for NGC 628c and F438W elsewhere. V and I are F555W and F814W. The model uses ACS F435W, **F555W** and F814W through custom bands. The standard ACS BVI preset uses F606W, so the B−V baseline here also uses a fresh render.
+I used the central 2,400² pixels of each [MAST PHANGS–HST v1 science image](https://archive.stsci.edu/hlsps/phangs-hst/), averaged in 4 × 4 blocks. Adopted distances are 19.57, 11.32, 15.77 and 17.7 Mpc in table order. B is F438W. V and I are F555W and F814W. The model uses ACS F435W, **F555W** and F814W through custom bands. The standard ACS BVI preset uses F606W, so the B−V baseline here also uses a fresh render.
 
-For a common comparison use a 4 kpc square on the sky, 16 pc sampling, Gaussian σ = 30 pc and a 300 pc local background. Smooth flux first, correcting for the input pixel's box variance. Mask incomplete coverage. The instrumental PSF is assumed small compared with the smoothing kernel. The files can be offset from the nucleus and include detector gaps. The models are two representative discs, not fits to the five individual pointings. Local E(B−V) is the B−V residual. It includes changes in stellar populations and foreground light. It cannot measure absolute reddening.
+For a common comparison use a 4 kpc square on the sky, 16 pc sampling, Gaussian σ = 30 pc and a 300 pc local background. Smooth flux first, correcting for the input pixel's box variance. Mask incomplete coverage. The instrumental PSF is assumed small compared with the smoothing kernel. The files can be offset from the nucleus and include detector gaps. The models are two representative discs, not fits to the four individual pointings. Local E(B−V) is the B−V residual. It includes changes in stellar populations and foreground light. It cannot measure absolute reddening.
 
 Count eight-connected regions where B dims by more than .05 mag and B−I reddens by more than .05 mag relative to the local background. Drop truncated components and equivalent circular diameters below 64 pc. Contrast is the peak B deficit. Triples are 16th, 50th and 84th percentiles. Widths use the [round 7](ISM7.md) radial peak cuts applied on the common sky grid.
 
 | Field | Usable kpc² | Counts 64–128 / 128–256 / ≥256 pc | Diameter pc | Contrast mag | Local E(B−V) mag | Median B−I / B−V width pc |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| NGC 628c | 11.78 | 5 / 2 / 2 | 85 / 114 / 262 | .142 / .255 / .480 | −.064 / .038 / .183 | 122 / 138 |
 | NGC 1365 | 15.91 | 13 / 4 / 5 | 84 / 109 / 265 | .170 / .293 / .424 | −.069 / .036 / .255 | 140 / 148 |
 | NGC 3627 mosaic | 16 | 20 / 8 / 4 | 83 / 116 / 196 | .222 / .311 / .504 | −.057 / .003 / .088 | 160 / 194 |
 | NGC 4535 | 12.61 | 9 / 0 / 0 | 68 / 74 / 87 | .177 / .243 / .268 | −.077 / .074 / .314 | 116 / 107 |
@@ -38,6 +37,8 @@ Count eight-connected regions where B dims by more than .05 mag and B−I redden
 | Spiral r9 | 16 | 23 / 22 / 13 | 107 / 149 / 294 | .216 / .409 / .682 | −.016 / .014 / .047 | 117 / 173 |
 | Barred r8 | 16 | 17 / 14 / 10 | 92 / 136 / 347 | .234 / .351 / .665 | −.025 / .001 / .032 | 225 / 319 |
 | Barred r9 | 16 | 23 / 22 / 15 | 83 / 153 / 291 | .187 / .411 / .615 | −.024 / .000 / .028 | 120 / 141 |
+
+_NGC 628 is held out for evaluation, so its row was removed from this table (19 Dec 2026). The other fields are unchanged._
 
 **The centres still have too many high-contrast structures.** The spread in local B−V remains small. The component counts depend on threshold and merging. They do not establish a power law in the images. On the original wider cuts, B−I widths change from 225 to 163 pc and 214 to 148 pc versus 127, 129, 158, 113 and 140 pc in the five fields. The spiral is still 5 pc above the upper end. B−V changes from 320 to 291 and 350 to 245 pc versus 105–192 pc.
 

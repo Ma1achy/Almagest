@@ -35,7 +35,7 @@ export interface SpurVariation {
   kinematics?: ReturnType<typeof evalSpiralKinematics>;
 }
 
-/** Major outer-disc spiral arm bifurcation / branch (M51 / M74 / M101 secondary arm forks). */
+/** Major outer-disc spiral arm bifurcation / branch (M51-type secondary arm forks). */
 export interface ArmBranchVariation {
   parentArmIdx: number;
   forkPhase?: number;
@@ -48,7 +48,7 @@ export interface ArmBranchVariation {
 
 /**
  * Tier-3 Proto-Cluster Hub in a 3-Tier Soneira-Peebles Multiplicative Fractal Hierarchy
- * (Elmegreen & Efremov 1997; Grasha+17 PHANGS-HST two-point power-law clustering xi(r) ~ r^-0.80).
+ * (Elmegreen & Efremov 1997).
  * Shared across Dust GMCs, H II Blisters, Young OB Clusters, and Resolved Supergiant Stars!
  */
 export interface SfComplexHub {
@@ -62,7 +62,7 @@ export interface SfComplexHub {
   isSpurOrBranch: boolean;
 }
 
-/** Ragged harmonic supernova/OB-wind cleared ISM superbubble cavity (PHANGS-JWST Lee+23 / Barnes+23). */
+/** Ragged harmonic supernova/OB-wind cleared ISM superbubble cavity (Weaver et al. 1977; sizes hand-set, unverified). */
 export interface SuperbubbleCavity {
   parentRank?: number;
   z?: number;
@@ -395,7 +395,7 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     });
   }
 
-  // Outer-disc spiral arm bifurcations / secondary branches (M51 / M74 / M101, 1-2 branches per primary arm)
+  // Outer-disc spiral arm bifurcations / secondary branches (M51-type, 1-2 branches per primary arm)
   const armBranches: ArmBranchVariation[] = [];
   if (armsEff && !params.scaffoldOnly) {
     const nBranches = Math.min(8, armsEff * 2);
@@ -661,7 +661,7 @@ export function evalSpiralKinematics(
 
 /**
  * Buta (2017) / Kim et al. (2014) bar-swept dark disc cavity factor G_gap in [0.26, 1.0]
- * creating NGC 1300 / NGC 1365's characteristic low-surface-brightness spacers beside the bar shaft!
+ * creating NGC 1365's characteristic low-surface-brightness spacers beside the bar shaft!
  */
 export function evalBarSweptGap(ctx: GalaxyStructureContext, x: number, y: number): number {
   const barStr = Math.min(Math.max(ctx.params.bar, 0.0), 1.0) * ctx.wBar;

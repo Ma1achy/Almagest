@@ -50,11 +50,13 @@ def measure(im, pc, x=0.5, y=0.5):
 
 
 out = {
-    "891": measure(
-        Image.open(root / "891.jpg").rotate(-46, Image.Resampling.BICUBIC),
-        9200000 * 3.21 * 60 / 206265 / 3847,
-        0.44,
-        0.51,
+    # NGC 4013, HST/WFPC2 (opo0107a, 1.73 arcmin over 1041 px) at 17 Mpc
+    # (Howk & Savage 1999). NGC 891 is held out for evaluation.
+    "4013": measure(
+        Image.open(root / "4013.jpg").rotate(37.4, Image.Resampling.BICUBIC),
+        17000000 * 1.73 * 60 / 206265 / 1041,
+        0.62,
+        0.437,
     )
 }
 rounds = [("R1", root.parent), ("R2", root)]

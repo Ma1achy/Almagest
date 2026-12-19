@@ -158,7 +158,8 @@ def report(name, bvi, pc, inc=0, av=None, mask=None):
 
 if __name__ == "__main__":
     root = Path(sys.argv[1])
-    for field, distance in [("628c", 9.84), ("1365", 19.57), ("3627mosaic", 11.32), ("4535", 15.77), ("1566", 17.7)]:
+    # NGC 628 is held out for evaluation and is not a comparison field.
+    for field, distance in [("1365", 19.57), ("3627mosaic", 11.32), ("4535", 15.77), ("1566", 17.7)]:
         files = sorted(root.glob(field + "_f*.npy"))
         if len(files) == 3:
             report(field, np.stack([np.load(f) for f in files]), .16 * distance * 1e6 / 206265)

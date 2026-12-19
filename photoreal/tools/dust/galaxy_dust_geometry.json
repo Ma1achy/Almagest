@@ -59,17 +59,6 @@
    "incl": 55,
    "r25": 2200
   },
-  "m81": {
-   "role": "ref",
-   "path": "$LAB/refs/visual/esahubble/heic0710a.jpg",
-   "centre": [
-    2070,
-    1305
-   ],
-   "pa": 175,
-   "incl": 59,
-   "r25": 1880
-  },
   "n1097": {
    "role": "ref",
    "path": "$LAB/refs/visual/eso/eso0438d.jpg",

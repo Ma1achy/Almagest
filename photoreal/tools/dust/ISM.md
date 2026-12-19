@@ -74,7 +74,7 @@ The 36 fixed hosts from network.cjs use a 25 pc grid and the strongest tenth of 
 | 50 pc | 18.8% → 96.8% | 13.2% → 14.0% | 36.3% → 37.2% | 502 → 630 | 2.4% → 1.7% |
 | 100 pc | 19.5% → 85.5% | 13.7% → 15.1% | 35.5% → 34.6% | 218 → 299 | 6.1% → 3.6% |
 
-At 25 pc the new value exceeds the 75–80% association reported in the PHANGS-JWST NGC 628 comparison. The shared-parent adapter places even the older association centres directly on the molecular mass ranks. There is no realistic age-dependent drift yet.
+There is no external target for this association share: the 75–80% figure used here before came from NGC 628, which is held out for evaluation. The shared-parent adapter places even the older association centres directly on the molecular mass ranks. There is no realistic age-dependent drift yet.
 
 ## WebGPU edit latency
 

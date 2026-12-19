@@ -36,7 +36,7 @@ def frame(im, width, height, cx=0.5, cy=0.5):
 # Preserve the published field of view on decode.
 m = Image.open(out / "m51.jpg")
 m.draft("RGB", (3000, 2000))
-hst = Image.open(out / "891.jpg").rotate(-46, Image.Resampling.BICUBIC)
+hst = Image.open(out / "4013.jpg").rotate(37.4, Image.Resampling.BICUBIC)
 ps = ref("ngc4565_ps1", [2, 1, 0]).rotate(43, Image.Resampling.BICUBIC)
 jw = ref("m51_jwst_nircam", [2, 1, 0])
 mw = np.array(Image.open(out / "mw.jpg"))
@@ -64,10 +64,10 @@ def pair(im, width, name, cx=0.5, cy=0.5):
 
 edge = pair(
     hst,
-    3.21 * 60 * 9200 / 206265,
-    "NGC 891   HST / ACS • ESA/Hubble & NASA",
-    0.44,
-    0.43,
+    1.73 * 60 * 17000 / 206265,
+    "NGC 4013   HST / WFPC2 • NASA, ESA & Hubble Heritage",
+    0.62,
+    0.437,
 )
 needle = pair(
     ps, ps.width * 0.25 * 11900 / 206265, "NGC 4565   Pan-STARRS gri", 0.5, 0.55

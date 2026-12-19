@@ -10,14 +10,15 @@ For each band, smooth flux at 30 and 300 pc Gaussian sigma. Subtract the broad B
 
 | Field | Adopted distance (Mpc) | Median width (pc) |
 | --- | ---: | ---: |
-| NGC 628 central | 9.84 | 122 |
 | NGC 1365 | 19.57 | 137 |
 | NGC 4535 | 15.77 | 112 |
 | NGC 3627 mosaic | 11.32 | 159 |
 | Spiral, merge → round 6 | 15.77 | 198 → 250 |
 | Barred, merge → round 6 | 15.77 | 175 → 235 |
 
-Reference cuts use the central 2400 pixels per side, binned 4×4 with gaps masked, F435W or F438W, F555W and F814W. Sample in the sky plane from 300 pc to the smaller of 4.2 kpc and 48% of the frame width. Render cuts use the same 900² camera for both revisions, approximately 0.20 arcsec per pixel, 1.2–4.2 kpc in the disc plane at 44.7° and 24° respectively. The apertures differ between data and models. These are feature statistics across the field, including interarm peaks.
+_NGC 628 is held out for evaluation, so its row was removed from this table (19 Dec 2026). The other fields are unchanged._
+
+Reference cuts use the central 2400 pixels per side, binned 4×4 with gaps masked, F438W, F555W and F814W. Sample in the sky plane from 300 pc to the smaller of 4.2 kpc and 48% of the frame width. Render cuts use the same 900² camera for both revisions, approximately 0.20 arcsec per pixel, 1.2–4.2 kpc in the disc plane at 44.7° and 24° respectively. The apertures differ between data and models. These are feature statistics across the field, including interarm peaks.
 
 The bar lanes connect more clearly and fewer isolated scratches remain. **The colour width target remains open.** Narrow optical depth peaks alone do not guarantee narrow colour structure. Median projected extinction peak widths rose from 72 to 80 pc and 59 to 87 pc respectively (0.85 px smoothing, 0.3 mag height, 0.4 mag prominence, 20 pc minimum width). The compact H II test finds 68% of intrinsic line light within 300 pc of elongated diffuse molecular sites, versus 21% after a quarter turn at fixed radius.
 

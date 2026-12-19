@@ -471,8 +471,8 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
 
   // Capture core TNG50 presets & Strong Lensing
   await captureClean('v3_01_grand_design_m51.png', `window.__galaxyViewer.setPreset('spiral');`);
-  await captureClean('v3_02_barred_ngc1300.png', `window.__galaxyViewer.setPreset('barred');`);
-  await captureClean('v3_03_warped_edge_on_ngc891.png', `window.__galaxyViewer.setPreset('edge_on');`);
+  await captureClean('v3_02_barred.png', `window.__galaxyViewer.setPreset('barred');`);
+  await captureClean('v3_03_warped_edge_on.png', `window.__galaxyViewer.setPreset('edge_on');`);
   await captureClean('v3_04_antennae_merger.png', `window.__galaxyViewer.setPreset('antennae_merger');`);
   await captureClean('v3_05_cartwheel_ring.png', `window.__galaxyViewer.setPreset('cartwheel_ring');`);
   await captureClean('v3_06_jellyfish_rps.png', `window.__galaxyViewer.setPreset('jellyfish_rps');`);
@@ -674,7 +674,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   );
   expect(maxDeepStats.meanB).toBeLessThan(42.0);
 
-  // Sheet 1: 8 Calibrated Survey Palettes on identical Grand-Design Spiral (M51 / NGC 628)
+  // Sheet 1: 8 Calibrated Survey Palettes on identical Grand-Design Spiral (M51-like)
   const surveyIds = [
     ['v4_s1_01_hst_true_halpha.png', 'hst_true_halpha'],
     ['v4_s1_02_phangs_jwst.png', 'phangs_jwst'],
@@ -717,8 +717,8 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   await captureV4('v4_s2_03_centaurus_a.png', `window.__galaxyViewer.setPreset('centaurus_a');`);
   await captureV4('v4_s2_04_radio_jet_m87.png', `window.__galaxyViewer.setPreset('Radio jet');`);
   await captureV4('v4_s2_05_shell_ngc474.png', `window.__galaxyViewer.setPreset('Shell galaxy');`);
-  await captureV4('v4_s2_06_barred_ngc1300.png', `window.__galaxyViewer.setPreset('Barred spiral');`);
-  await captureV4('v4_s2_07_merger_mice.png', `window.__galaxyViewer.setPreset('Merger: the Mice');`);
+  await captureV4('v4_s2_06_barred.png', `window.__galaxyViewer.setPreset('Barred spiral');`);
+  await captureV4('v4_s2_07_merger_parallel_tails.png', `window.__galaxyViewer.setPreset('Merger: parallel tails');`);
   await captureV4('v4_s2_08_merger_antennae.png', `window.__galaxyViewer.setPreset('Merger: long tails');`);
 
   // Sheet 3: Calibrated Strong Gravitational Lenses (verifying realistic surface brightness, zero 30x neon blow-out!)

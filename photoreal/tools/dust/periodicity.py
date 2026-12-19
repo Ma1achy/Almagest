@@ -5,7 +5,8 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-FIELDS = {"628c": 9.84, "1365": 19.57, "3627mosaic": 11.32, "4535": 15.77, "1566": 17.7}
+# NGC 628 is held out for evaluation and is not a comparison field.
+FIELDS = {"1365": 19.57, "3627mosaic": 11.32, "4535": 15.77, "1566": 17.7}
 
 
 # Rounded limits above the PHANGS colour-proxy maxima (see ISM10.md).

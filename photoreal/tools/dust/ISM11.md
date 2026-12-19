@@ -34,17 +34,17 @@ Measure median contiguous full width above unit V optical depth around each colu
 
 | Analogue | Host and overrides | Widths 10 → 11, pc |
 | --- | --- | --- |
-| 891 | edge_on, 90° | 1080 / 1120 → 1040 / 1080 |
+| edge_on | edge_on, 90° | 1080 / 1120 → 1040 / 1080 |
 | 4565 | spiral, seed 4565, warpStrength .4, 87° | 2260 / 2080 → 2200 / 2120 |
 | 5746 | barred, seed 5746, 86° | 1960 / 1800 → 2000 / 1760 |
 | 5866 | quenched_s0, dust .65, 89° | 531 / 312 → 500 / 312 |
-| 4594 | quenched_s0, dust .7, bulge .74, 84° | 2080 / 1520 → 2040 / 1220 |
+| big-bulge S0 | quenched_s0, dust .7, bulge .74, 84° | 2080 / 1520 → 2040 / 1220 |
 
-The 891 view shows slight flaring. At pan [1,0,0] and 6 kpc width, the 99th percentile of τV at absolute heights .6–1.5 kpc rose from 1.23 to 2.25. Area above .2 fell from 26.9% to 24.0%. The resulting dark features still look detached and less intricate than [HST ACS](https://esahubble.org/images/potw1220a/) and the structures discussed by [Howk & Savage](https://arxiv.org/abs/astro-ph/9709197). With a 48 kpc frame, warpStrength .75 and warpAngleDeg 90, optical-depth-weighted heights at ±17–19 kpc are −1.78 and +1.76 kpc. Both are within 51 pc of the plane with the warp disabled.
+The edge_on view shows slight flaring. At pan [1,0,0] and 6 kpc width, the 99th percentile of τV at absolute heights .6–1.5 kpc rose from 1.23 to 2.25. Area above .2 fell from 26.9% to 24.0%. The resulting dark features still look detached and less intricate than the high-latitude dust seen in [NGC 4013](https://esahubble.org/images/opo0107a/) ([Howk & Savage 1999](https://arxiv.org/abs/astro-ph/9810438)). (The 891 and 4594 analogue rows and the NGC 891 image first used here were renamed or removed on 19 Dec 2026: both galaxies are held out for evaluation.) With a 48 kpc frame, warpStrength .75 and warpAngleDeg 90, optical-depth-weighted heights at ±17–19 kpc are −1.78 and +1.76 kpc. Both are within 51 pc of the plane with the warp disabled.
 
 Compare [Legacy Survey cutouts](https://www.legacysurvey.org/viewer/) at 40 pc per pixel using 17.7, 11.9 and 26.6 Mpc for 1566, 4565 and 5746. Match sampling only. Seeing, saturation, sky and JPEG stretches differ. Rotating 4565 and 5746 by −45° and −82°, the strongest log((R+1)/(B+1)) peak near the plane has median half-prominence width 1317 and 1208 pc respectively at 2–4 kpc. Model grz gives 597 and 725 pc after an asinh display stretch. Use σ = 2 px smoothing, prominence ≥.12 and minimum width 3 px in the central 180 rows. The raw τ widths and displayed colour widths are different observables.
 
-For the early-type image comparison turn off the S0 AGN and inspect [5866](https://esahubble.org/images/opo0624a/) and [Sombrero](https://esahubble.org/images/opo0328a/). The latter lacks the observed sharp outer rim. Use elliptical, gasFraction .06, dust .8, nDustEmit 4000, 20 kpc at 78° and 86°. The central round patch gives way to a projected layer. This models settled material and misses the disturbed geometry of [Centaurus A](https://esahubble.org/images/heic1110a/). These Hubble comparisons are morphological.
+For the early-type image comparison turn off the S0 AGN and inspect [NGC 5866](https://esahubble.org/images/opo0624a/). The Sombrero (NGC 4594) is held out for evaluation and is not a reference. Use elliptical, gasFraction .06, dust .8, nDustEmit 4000, 20 kpc at 78° and 86°. The central round patch gives way to a projected layer. This models settled material and misses the disturbed geometry of [Centaurus A](https://esahubble.org/images/heic1110a/). These Hubble comparisons are morphological.
 
 ## Inside the disc
 
