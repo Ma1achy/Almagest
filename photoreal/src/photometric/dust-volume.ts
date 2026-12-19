@@ -6,6 +6,7 @@
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { inverseWeight, defaultDustFieldParams, dustFieldUniform, DUST_FIELD_FLOATS } from './physics/dust/field';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
+import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import { MYR_PER_KPC_PER_KMS } from './physics/units';
@@ -66,6 +67,7 @@ export class DustVolume {
   private sampler: GPUSampler | null = null;
   private fieldBuf: GPUBuffer | null = null;
   private tile: GPUTexture | null = null;
+  private blue: GPUBuffer | null = null;
   private tileSampler: GPUSampler | null = null;
   /** The field is flat (unit) until the worker's bake arrives. */
   private tileReady = false;
@@ -305,6 +307,11 @@ export class DustVolume {
       size: [LUT_N, LUT_N, LUT_NA], dimension: '3d', format: 'r16float', mipLevelCount: 1,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
+    // Blue-noise ranks that rotate the march's step offset per texel
+    // (dv_jitter). A uniform: the march has no sampled-texture slot left.
+    const ranks = blueNoiseRanks();
+    this.blue = device.createBuffer({ size: ranks.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.blue, 0, ranks);
     this.tileSampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'nearest',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
@@ -460,6 +467,7 @@ export class DustVolume {
           ...this.momentLevels.map((t, i) => ({ binding: 20 + i, resource: t.createView({ dimension: '3d' }) })),
           { binding: 26, resource: { buffer: acc } },
           ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),
+          { binding: 30, resource: { buffer: this.blue! } },
         ],
       });
     });

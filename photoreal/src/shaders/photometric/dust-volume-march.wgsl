@@ -47,6 +47,9 @@
 @group(0) @binding(27) var prev_a: texture_2d<f32>;
 @group(0) @binding(28) var prev_b: texture_2d<f32>;
 @group(0) @binding(29) var prev_t: texture_2d<f32>;
+// 64 x 64 tiled blue-noise ranks, two u16 per word, row-major
+// (tools/bake-blue-noise.py).
+@group(0) @binding(30) var<uniform> u_blue: array<vec4<u32>, 512>;
 
 // dust-field.wgsl host: the baked tile (repeat, trilinear, 7 mips) and the
 // raster's differential-rotation backtrace (eddy_shear table in u_vol).
@@ -64,16 +67,23 @@ fn dust_shear(r: f32) -> vec2f {
 }
 
 // This frame's jitter for one texel: the frame's low-discrepancy point
-// rotated by the texel's place in a 2 x 2 tile (4 points of the same R3
-// sequence; Cranley-Patterson rotation). Every frame, the first included,
-// is then an unbiased sample of the converged mean, and the first frame's
-// error is a period-2 pattern that its 3 x 3 tent (dust-volume-spatial.wgsl)
-// weights equally (1 2 1 per axis gives each parity 2), so no pattern is left: a camera move shows a slightly softer image,
-// not a different one.
+// rotated per texel (Cranley-Patterson), so each texel's 16 accumulated
+// frames stay stratified. The pixel offsets rotate by the texel's place in a
+// 2 x 2 tile (4 points of the same R3 sequence), whose period-2 error the
+// first frame's 3 x 3 tent (dust-volume-spatial.wgsl) weights equally (1 2 1
+// per axis gives each parity 2). The step offset rotates by a tiled
+// blue-noise mask instead: with one offset per tile parity, every ray in a
+// row put its samples at the same place in the step, and the error of
+// sampling the gas grid lined up into horizontal streaks. Blue noise spreads
+// the offsets over any 3 x 3, which the tent averages, and leaves the rest
+// as fine grain with no lattice.
 fn dv_jitter(g: vec2<u32>) -> vec3<f32> {
   let i = f32((g.x & 1u) + 2u * (g.y & 1u));
   let r = fract(vec3<f32>(0.8191725, 0.6710436, 0.5497005) * i);
-  return fract(u_acc.xyz + r);
+  let k = (g.y % 64u) * 64u + g.x % 64u;
+  let rank = (u_blue[k / 8u][(k / 2u) % 4u] >> (16u * (k % 2u))) & 0xffffu;
+  let blue = (f32(rank) + 0.5) / 4096.0;
+  return fract(u_acc.xyz + vec3<f32>(blue, r.y, r.z));
 }
 
 // Per level: stored emission back to emissivity (resolve's DV_EMIT_STORE scale).
