@@ -177,13 +177,32 @@ it('replays a timed-out cell request once and falls back after worker error', as
     terminate = vi.fn();
   });
   const notice = vi.fn();
-  const worker = new Prefetch(vi.fn(), notice);
+  const restarts: string[] = [];
+  const worker = new Prefetch(vi.fn(), notice, reason => restarts.push(reason));
   worker.post({type:'prefetch', modelKey:'scene', knownKeys:[], poses:[]});
   await vi.advanceTimersByTimeAsync(10000);
   expect(workers[1]?.postMessage).toHaveBeenCalledOnce();
   workers[1]!.onerror!(new Event('error') as ErrorEvent);
   expect(worker.available).toBe(false);
-  expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('local generation'));
+  expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('main thread'));
+  // Each restart is reported (benchmark device events).
+  expect(restarts).toEqual(['no answer within 10 s', 'worker error']);
+  expect(worker.restarts).toBe(2);
+});
+
+it('keeps the catalogue out of a restarted worker under memory pressure', async () => {
+  const workers: Worker[] = [];
+  vi.stubGlobal('Worker', class {
+    constructor() { workers.push(this as unknown as Worker); }
+    postMessage = vi.fn();
+    terminate = vi.fn();
+  });
+  const worker = new Prefetch(vi.fn(), vi.fn(), () => {}, () => true);
+  const data = {splats: new Float32Array(16), count: 1, structureCtx: {params: {}}} as never;
+  worker.post({type:'stellarData', modelKey:'scene', data});
+  worker.post({type:'stellarCones', modelKey:'scene', camera: {} as never, reserved: 0});
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(vi.mocked(workers[1]!.postMessage).mock.calls.map(([m]) => (m as {type: string}).type)).toEqual(['stellarCones']);
 });
 
 it('replays resident stellar packets before the pending cone request', async () => {
@@ -309,8 +328,9 @@ it('waits for consecutive slow capture frames but reports real device loss acros
   expect(owner.phase).toBe('ready');
   owner.submitted(Promise.resolve());
   await vi.advanceTimersByTimeAsync(1);
-  expect(owner.telemetry).toMatchObject({gpuTier: 0, recoveryCount: 1});
-  expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('Graphics device lost'));
+  // An unexplained loss counts as pressure: one tier down.
+  expect(owner.telemetry).toMatchObject({gpuTier: 1, recoveryCount: 1});
+  expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('Graphics device lost (unknown)'));
 });
 
 it('reports a feature retry even when the replacement still has tier zero', async () => {

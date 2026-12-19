@@ -37,7 +37,8 @@ export class Prefetch {
       };
       worker.onerror = worker.onmessageerror = (event: Event) => {
         event.preventDefault();
-        if (worker === this.worker) this.restart(event instanceof ErrorEvent && event.message ? event.message : 'worker error');
+        const message = (event as Partial<ErrorEvent>).message;
+        if (worker === this.worker) this.restart(typeof message === 'string' && message ? message : 'worker error');
       };
       // A worker that died under memory pressure would only die again with
       // another clone of the catalogue: without it, the cone requests are
