@@ -114,6 +114,8 @@ import {
   BAND_LUT_TOTAL_VEC4S,
   compileBandLut,
   compileHalphaLineLut,
+  displayStretch,
+  transportKey,
   displaySupplements,
   SURVEY_PRESETS,
   resolveBandWavelengthsUm,
@@ -1359,7 +1361,9 @@ export class RenderResources {
     // The frozen PyTorch transport twin uses the original FSPS tables.
     // Physical and stellar observations still use the live continuum.
     const lineOnly = obs.presentMode === 2 && (linearStage === 'lineHa' || linearStage === 'lineHaObserved');
-    const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${obs.filmDevice ?? ""}:${obs.presentMode}:${obs.surveyPreset}:${obs.bandIds[0]},${obs.bandIds[1]},${obs.bandIds[2]}:${obs.bandWavelengthsUm[0]},${obs.bandWavelengthsUm[1]},${obs.bandWavelengthsUm[2]}:${obs.distanceMpc}:${obs.redshiftZ}:${obs.halphaNarrowbandWeight ?? ''}:${obs.displayGainMult ?? 1}:${obs.luptonQ ?? ''}`;
+    // Physical inputs only: display gain and stretch never rebuild the
+    // tables, so they never re-deposit the dust volume (its depKey).
+    const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${transportKey(obs)}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
       this.cachedLut = lineOnly ? compileHalphaLineLut(obs) : compileBandLut(obs, fixture === 'raw');
       this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
@@ -1377,7 +1381,8 @@ export class RenderResources {
       );
       this.lastLutKey = lutKey;
     }
-    const compiledLut = this.cachedLut;
+    // The stretch is read from the observation every frame.
+    const compiledLut = { ...this.cachedLut, ...displayStretch(obs) };
     this.dustVolume.lutKey = this.lastLutKey;
     const rCam = cameraRotationMatrix(camera);
     const focalPx = cameraFocalPx(camera);
