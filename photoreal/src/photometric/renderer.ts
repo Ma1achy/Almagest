@@ -460,6 +460,11 @@ export class RenderResources {
   private encoding: CanvasOutput['encoding'] = 'sdr';
   private outputRequest = '';
   private readonly highRange = globalThis.matchMedia?.('(dynamic-range: high)');
+  // Reading MediaQueryList.matches every frame costs a style query; follow its changes instead.
+  private highRangeMatches = (() => {
+    this.highRange?.addEventListener?.('change', event => { this.highRangeMatches = event.matches; });
+    return !!this.highRange?.matches;
+  })();
   private displayLuts!: Record<DisplayGamut, GPUBindGroupEntry[]>;
   private gamut: DisplayGamut = 'srgb';
 
@@ -2569,7 +2574,7 @@ export class RenderResources {
       obs.surveyPreset, undefined, obs.telescopeOptics);
     const body = PHYSICAL_CAMERA_PRESETS[preset];
     const aces = obs.tonemapMode ? obs.tonemapMode === 'filmic_aces' : !!body.lens || !!body.virtualCamera;
-    const hdr = !this.owner.forceSdr && wantsExtended(!!this.highRange?.matches,
+    const hdr = !this.owner.forceSdr && wantsExtended(this.highRangeMatches,
       obs.presentMode === 1 && !releaseFor(obs) && aces && !!obs.preferHdrDisplay, obs.displayHeadroom);
     const request = `${gamut}-${hdr}`;
     if (this.outputRequest !== request) {
