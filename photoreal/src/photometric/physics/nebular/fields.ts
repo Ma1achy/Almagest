@@ -105,13 +105,11 @@ const GRID_SOLAR_OH = 8.69;
  */
 export const DIG_LOG_U = -3.8, DIG_AGE_YR = 5e6;
 
-export interface NebFrame {
-  /** log U and age (yr) of the unresolved H II remainder (smooth j_rec channel). */
-  hiiLogU: number; hiiAgeYr: number;
-  digLogU: number; digAgeYr: number;
-  /** Band units per (10^41 erg s^-1 of Hα) x (band-mean f_nu per Hz per unit Hα). */
-  scale: number;
-}
+/**
+ * Smooth nebular state of a system (BRICKS system table row VT_SYS_NEB):
+ * log U and age (yr) of the unresolved H II remainder, then of the DIG.
+ */
+export type NebSystem = [hiiLogU: number, hiiAgeYr: number, digLogU: number, digAgeYr: number];
 
 /** Q-weighted mean log U of a set of regions (Q s^-1, n_e cm^-3): the smooth remainder's state. */
 export function meanLogU(regions: { q: number; neCm3: number }[]) {
@@ -184,12 +182,13 @@ export function nebWeight(table: Float32Array, oh: number, ageYr: number, logU: 
 /**
  * Nebular emission of a volume sample (`neb_emit3`): neb = (j_rec H II
  * smooth, j_rec DIG, x_ion, total 12 + log O/H), j_rec as Hα luminosity
- * density. Returns band-mean f_nu density in frame units.
+ * density; hii the system's smooth state. Returns band-mean f_nu density
+ * times `units` (NebFrame.units.x).
  */
-export function nebEmit3(table: Float32Array, frame: NebFrame, neb: [number, number, number, number]) {
-  const h = nebWeight(table, neb[3], frame.hiiAgeYr, frame.hiiLogU);
-  const d = nebWeight(table, neb[3], frame.digAgeYr, frame.digLogU);
-  return [0, 1, 2].map((c) => frame.scale * (neb[0] * h[c]! + neb[1] * d[c]!)) as [number, number, number];
+export function nebEmit3(table: Float32Array, units: number, neb: [number, number, number, number], hii: NebSystem) {
+  const h = nebWeight(table, neb[3], hii[1], hii[0]);
+  const d = nebWeight(table, neb[3], hii[3], hii[2]);
+  return [0, 1, 2].map((c) => units * (neb[0] * h[c]! + neb[1] * d[c]!)) as [number, number, number];
 }
 
 // --------------------------------------------- ionising photon fate (Q split)

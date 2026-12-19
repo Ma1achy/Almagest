@@ -4,15 +4,13 @@
 // arithmetic (tests/unit/neb-fields.test.ts runs this file against it).
 //
 // The host declares
-//   vt_comp: array<vec4f>  compositionTable(): (total O/H, F*) -> gas O/H, log D/G in C, silicate w/o Fe, Fe
-//   vt_neb:  array<vec4f>  nebBandTable(frame bands): (Z, age, U) -> band f_nu per unit Hα, Hα per photon
-//   u_neb:   NebFrame
-// and imports this file.
-
-struct NebFrame {
-  hii: vec4f,    // x log U, y age (yr) of the unresolved H II remainder; z log U, w age of the DIG
-  units: vec4f,  // x band units per unit (j_rec x weight); yzw reserved
-}
+//   vt_comp  compositionTable(): (total O/H, F*) -> gas O/H, log D/G in C, silicate w/o Fe, Fe
+//            (COMP_NOH x COMP_NF rows; any indexable array, BRICKS: uniform, binding 5)
+//   vt_neb   nebBandTable(frame bands): (Z, age, U) -> band f_nu per unit Hα, Hα per photon
+//            (770 rows; BRICKS: uniform, binding 19)
+//   u_neb    struct NebFrame { units: vec4f } (x band units per unit j_rec x weight)
+// and imports this file. The smooth H II / DIG state is per system and is
+// passed to neb_emit3 (BRICKS: system table row VT_SYS_NEB).
 
 const COMP_OH0: f32 = 7.0;
 const COMP_DOH: f32 = 0.05;
@@ -106,10 +104,11 @@ fn neb_weight(oh: f32, age_yr: f32, log_u: f32) -> vec4f {
   return s;
 }
 
-// neb = (j_rec H II smooth, j_rec DIG, x_ion, total 12 + log O/H).
-fn neb_emit3(neb: vec4f) -> vec3f {
-  let h = neb_weight(neb.w, u_neb.hii.y, u_neb.hii.x).xyz;
-  let d = neb_weight(neb.w, u_neb.hii.w, u_neb.hii.z).xyz;
+// neb = (j_rec H II smooth, j_rec DIG, x_ion, total 12 + log O/H);
+// hii = (log U, age yr) of the unresolved H II remainder, then of the DIG.
+fn neb_emit3(neb: vec4f, hii: vec4f) -> vec3f {
+  let h = neb_weight(neb.w, hii.y, hii.x).xyz;
+  let d = neb_weight(neb.w, hii.w, hii.z).xyz;
   return u_neb.units.x * (neb.x * h + neb.y * d);
 }
 

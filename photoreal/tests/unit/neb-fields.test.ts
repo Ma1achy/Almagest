@@ -8,13 +8,14 @@ import { lineBandFlux, nebularLines, nebularRestUm } from '../../src/photometric
 import { caseBPerPhoton } from '../../src/photometric/physics/gas/lines';
 import {
   COMP_NF, COMP_NOH, DIG_AGE_YR, ION_FATE, compDust, recombinationFromQ, DIG_LOG_U, NEB_LOG_AGE, NEB_LOG_U, NEB_LOG_Z, compSample, compositionTable,
-  gasPhaseOH, hiiShell, meanLogU, nebBandTable, nebEmit3, nebWeight, shellChord, type NebFrame,
+  gasPhaseOH, hiiShell, meanLogU, nebBandTable, nebEmit3, nebWeight, shellChord, type NebSystem,
 } from '../../src/photometric/physics/nebular/fields';
 
 const BANDS = ['hst.acs.f814w', 'hst.acs.f658n', 'hst.acs.f435w'] as const;
 const comp = compositionTable();
 const neb = nebBandTable(BANDS);
-const frame: NebFrame = { hiiLogU: -3, hiiAgeYr: 3e6, digLogU: DIG_LOG_U, digAgeYr: DIG_AGE_YR, scale: 1e15 };
+const hii: NebSystem = [-3, 3e6, DIG_LOG_U, DIG_AGE_YR];
+const units = 1e15;
 
 describe('composition field', () => {
   it('reproduces abundances.ts between its nodes', () => {
@@ -63,7 +64,7 @@ describe('nebular field', () => {
 
   it('matches its WGSL on the interpreter', () => {
     const states = [[8.69, 0.5, 3e6, -3], [7.9, 0.2, 1.2e6, -2.4], [8.95, 0.9, 6e6, -3.7], [7.2, 0, 2e7, -1.2]];
-    const u = new Float32Array([frame.hiiLogU, frame.hiiAgeYr, frame.digLogU, frame.digAgeYr, frame.scale, 0, 0, 0]);
+    const u = new Float32Array([...hii, units, 0, 0, 0]);
     const out = new Float32Array(16 * states.length);
     const code = `${lib}
       @group(0) @binding(0) var<storage, read> vt_comp: array<vec4f>;
@@ -72,12 +73,12 @@ describe('nebular field', () => {
       @group(0) @binding(3) var<storage, read_write> result: array<vec4f>;
       ${probe.match(/@compute[\s\S]*/)![0].replace(/probe_in\[i\]/, 'P[i]').replace('arrayLength(&probe_in)', `${states.length}u`).replace(/probe_out/g, 'result')}
     `.replace('const NEB_SOLAR_OH', `const P = array<vec4f, ${states.length}>(${states.map(s => `vec4f(${s.map(v => v.toFixed(6)).join(', ')})`).join(', ')});\nconst NEB_SOLAR_OH`)
-      .replace(/u_neb\.(hii|units)/g, (_m, k) => k === 'hii' ? 'u_neb_raw[0]' : 'u_neb_raw[1]');
-    // The interpreter has no uniform structs from raw buffers: read the frame from storage.
+      .replace(/u_neb\.units/g, 'u_neb_raw[1]').replace(/probe_hii/g, 'u_neb_raw[0]');
+    // The interpreter has no uniform structs from raw buffers: read the system state and units from storage.
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [comp, neb, u, out] });
     states.forEach(([oh, f, age, logU], i) => {
       const c = compSample(comp, oh!, f!), w = nebWeight(neb, oh!, age!, logU!);
-      const e = nebEmit3(neb, frame, [1, 0.5, 0.2, oh!]);
+      const e = nebEmit3(neb, units, [1, 0.5, 0.2, oh!], hii);
       for (let k = 0; k < 4; k++) {
         expect(out[16 * i + k]).toBeCloseTo(c[k]!, 4);
         expect(out[16 * i + 4 + k]! / w[k]!).toBeCloseTo(1, 4);

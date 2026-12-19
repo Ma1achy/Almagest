@@ -17,7 +17,7 @@ test('nebular field functions match their CPU twin on the GPU', async ({ page })
   const twin = JSON.parse(execFileSync('npx', ['vite-node', 'tools/nebular/neb-fields-twin.ts'],
     { cwd: path.resolve(here, '..'), encoding: 'utf8', maxBuffer: 1 << 26 }));
   await page.goto('/');
-  const out: number[] = await page.evaluate(async ({ code, comp, neb, frame, pts, n }) => {
+  const out: number[] = await page.evaluate(async ({ code, comp, neb, frame, hii, pts, n }) => {
     const device = await (await navigator.gpu.requestAdapter())!.requestDevice();
     const module = device.createShaderModule({ code });
     const errors = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
@@ -36,6 +36,7 @@ test('nebular field functions match their CPU twin on the GPU', async ({ page })
       { binding: 2, resource: { buffer: buf(frame, GPUBufferUsage.UNIFORM) } },
       { binding: 3, resource: { buffer: buf(pts, GPUBufferUsage.STORAGE) } },
       { binding: 4, resource: { buffer: outb } },
+      { binding: 5, resource: { buffer: buf(hii, GPUBufferUsage.UNIFORM) } },
     ] });
     const enc = device.createCommandEncoder();
     const pass = enc.beginComputePass();

@@ -14,4 +14,4 @@ for (let i = 0; i < n; i++) {
   want.push(...compSample(comp, p[0]!, p[1]!), ...nebWeight(neb, p[0]!, p[2]!, p[3]!), d.dustToGas, d.silicate);
 }
 process.stdout.write(JSON.stringify({ n, comp: Array.from(comp), neb: Array.from(neb), pts, want,
-  frame: [-3, 3e6, DIG_LOG_U, DIG_AGE_YR, 1e15, 0, 0, 0] }));
+  frame: [1e15, 0, 0, 0], hii: [-3, 3e6, DIG_LOG_U, DIG_AGE_YR] }));
