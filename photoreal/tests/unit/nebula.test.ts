@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import sedTable from '../../src/photometric/default_sed_v2.json';
 import { continuumOverHa, electronTemperature, lineBandFlux, nebularLines, nebularRestUm, stromgrenLogU, type NebularState } from '../../src/photometric/physics/gas/nebula';
-import { caseBPerPhoton, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
+import { caseBEmissivity, caseBPerPhoton, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
 import { ABSORBED_PER_SFR, HA_PER_PHOTON } from '../../src/photometric/physics/gas/ionisation';
 
 const region = (oh: number, log10U = -3, ageYr = 2e6): NebularState => ({ q: 1e50, log10U, oh, ageYr, neCm3: 100 });
@@ -101,6 +101,43 @@ describe('nebular lines from physical state', () => {
     console.log('nebular continuum / free-free at 4 um:', r.toFixed(2));
     expect(r).toBeGreaterThan(1.2);
     expect(r).toBeLessThan(3);
+  });
+
+  it('matches a first-principles H continuum from the UV to the infrared', () => {
+    // Free-bound (Kramers, summed over levels, Gaunt 0.9) and free-free
+    // (Gaunt 1.2) per n_e n_p: 6.84e-38 T^-1/2 e^(-h nu/kT) [g_ff + g_fb
+    // sum_n (2 chi_1 / (kT n^3)) e^(chi_n/kT)] (Brussaard & van de Hulst
+    // 1962); two-photon 2s -> 1s from the effective 2^2S population rate
+    // 0.838e-13 (T/1e4)^-0.73 (Osterbrock & Ferland 2006) with the Nussbaumer
+    // & Schmutz (1984) spectrum; +10 % for helium. Settles the blue
+    // continuum: Byler agrees within 20 %, where the FSPS-table median used
+    // before was 2-4x low at 0.25-0.55 um.
+    const h = 6.62607e-27, kB = 1.380649e-16, chi1 = 13.5984 * 1.602177e-12;
+    const A = (y: number) => { const w = y * (1 - y); return 202 * (w * (1 - (4 * w) ** 0.8) + 0.88 * w ** 1.53 * (4 * w) ** 0.8); };
+    let norm = 0;
+    for (let i = 0; i < 2000; i++) norm += A((i + .5) / 2000) / 2000;
+    const theory = (nu: number, T: number) => {
+      let fb = 0;
+      for (let n = 1; n < 200; n++) if (h * nu >= chi1 / (n * n)) fb += (chi1 / (kB * T)) * (2 / n ** 3) * Math.exp(chi1 / (n * n * kB * T));
+      const kr = 6.84e-38 * T ** -0.5 * Math.exp(-h * nu / (kB * T));
+      const nu12 = 0.75 * chi1 / h, y = nu / nu12;
+      const q2 = 0.838e-13 * (T / 1e4) ** -0.73 * h * nu * (y < 1 ? 2 * A(y) / norm : 0) / nu12;
+      return 1.1 * (kr * (1.2 + 0.9 * fb) + q2);
+    };
+    const w = sedTable.scrubber.wavelength_um;
+    const at = (um: number) => w.reduce((b, x, k) => Math.abs(x - um) < Math.abs(w[b]! - um) ? k : b, 0);
+    const rows: string[] = [];
+    for (const oh of [7.69, 8.69]) {
+      const T = electronTemperature(oh - 0.05), c = continuumOverHa(oh, 2e6), ha = caseBEmissivity('Ha', T, 100);
+      // Bins clear of the Balmer and Paschen edges.
+      for (const um of [0.25, 0.33, 0.42, 0.5, 0.6, 1.0, 4.0]) {
+        const i = at(um), r = c[i]! / (theory(2.99792458e14 / w[i]!, T) / ha);
+        rows.push(`${oh}@${um}: ${r.toFixed(2)}`);
+        expect(r, `${oh} ${um}`).toBeGreaterThan(0.8);
+        expect(r, `${oh} ${um}`).toBeLessThan(1.2);
+      }
+    }
+    console.log('Byler continuum / first-principles H+He:', rows.join('; '));
   });
 
   it('computes U from Q and n_e', () => {
