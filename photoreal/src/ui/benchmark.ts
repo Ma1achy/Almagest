@@ -5,7 +5,7 @@
 import { estimateDurationMs, resumeFrom, runBenchmark, type BenchCheckpoint } from '../bench/runner';
 import { BrowserHost } from '../bench/browser-host';
 import { SessionEngine } from '../bench/session-engine';
-import { SUITES, findSuite, planRuns } from '../bench/scenarios';
+import { SUITES, findSuite, planRuns, restrictSuite } from '../bench/scenarios';
 import type { BenchmarkReport } from '../bench/schema';
 import type { RendererSession } from '../session/renderer-session';
 import { downloadBlob } from './capture';
@@ -71,6 +71,16 @@ async function holdScreen(): Promise<{release(): void}> {
     document.removeEventListener('visibilitychange', again);
     void lock?.release().catch(() => {});
   }};
+}
+
+/**
+ * The suite, cut down by `?benchScenes=`, `?benchOptics=` and `?benchCanvases=`
+ * (comma lists) to profile one case.
+ */
+function suiteFor(id: string) {
+  const params = new URLSearchParams(location.search);
+  const list = (key: string) => params.get(key)?.split(',').map(x => x.trim()).filter(Boolean) ?? null;
+  return restrictSuite(findSuite(id), {scenes: list('benchScenes'), optics: list('benchOptics'), canvases: list('benchCanvases')});
 }
 
 const minutes = (ms: number) => ms < 90000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`;
@@ -149,7 +159,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     if (preselect && SUITES.some(s => s.id === preselect)) pick.value = preselect;
     const estimate = element('p', 'benchmark-note', '');
     const update = () => {
-      const suite = findSuite(pick.value);
+      const suite = suiteFor(pick.value);
       const runs = planRuns(suite).length;
       estimate.textContent = `${runs} runs · about ${minutes(estimateDurationMs(suite, s => engine.poseCounts(s)))} ` +
         'at 60 fps; slower devices take longer.';
@@ -181,11 +191,12 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     if (limited) add('Skipped for this device', `${limited} runs (memory, GPU time or an earlier loss)`);
     add('Display', `${fixed(d.refreshHz, 0)} Hz · ${d.cssWidth}×${d.cssHeight} at ${d.devicePixelRatio}×`);
     for (const [group, fps] of Object.entries(report.summary.flightFpsByGroup)) add(`Flight fps, ${group}`, fixed(fps));
-    const gate = report.summary.gate;
     const verdict = (pass: boolean | null) => pass === null ? 'not measured' : pass ? 'pass' : 'fail';
-    add(`60 fps gate (${gate.optics}, ${gate.canvas})`, verdict(gate.pass));
-    for (const [group, g] of Object.entries(gate.groups)) {
-      add(`Gate, ${group}`, `${verdict(g.pass)} · p50 ${fixed(g.intervalP50Ms, 1)} ms · p95 ${fixed(g.intervalP95Ms, 1)} ms`);
+    for (const gate of [report.summary.gate, report.summary.gateDpr1]) {
+      add(`60 fps gate (${gate.optics}, ${gate.canvas})`, verdict(gate.pass));
+      for (const [group, g] of Object.entries(gate.groups)) {
+        add(`Gate ${gate.canvas}, ${group}`, `${verdict(g.pass)} · p50 ${fixed(g.intervalP50Ms, 1)} ms · p95 ${fixed(g.intervalP95Ms, 1)} ms`);
+      }
     }
     add('Heaviest GPU stage', report.summary.heaviestPass ?? '—');
     const o = report.profilingOverhead;
@@ -200,7 +211,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
 
   async function begin(suiteId: string, resume?: BenchCheckpoint, abortReason?: string) {
     if (state.running) return;
-    const suite = findSuite(suiteId);
+    const suite = suiteFor(suiteId);
     let checkpoint = resume;
     dialog.close();
     const wasHidden = viewportRoot.classList.contains('ui-cinema-hidden');

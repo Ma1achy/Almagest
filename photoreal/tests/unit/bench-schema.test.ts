@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BENCH_SCHEMA_VERSION, validateReport, type BenchmarkReport, type DeviceRecord, type RunRecord } from '../../src/bench/schema';
-import { CANVASES, OPTICS, SCENARIO_SET_VERSION, SCENES, SUITES, findSuite, planRuns } from '../../src/bench/scenarios';
-import { estimateDurationMs, gate, resumeFrom, runBenchmark, type BenchCheckpoint, type BenchEngine, type BenchHost, type EngineFrame } from '../../src/bench/runner';
+import { CANVASES, GATE_DPR1, OPTICS, SCENARIO_SET_VERSION, SCENES, SUITES, findSuite, planRuns, restrictSuite } from '../../src/bench/scenarios';
+import { DUPLICATE_NATIVE, estimateDurationMs, gate, resumeFrom, runBenchmark, type BenchCheckpoint, type BenchEngine, type BenchHost, type EngineFrame } from '../../src/bench/runner';
 import { paths } from '../motion-paths';
 import { decodeGpuTimestamps } from '../../src/photometric/renderer';
 
@@ -120,8 +120,8 @@ describe('benchmark scenario set', () => {
     expect(CANVASES.map(c => c.id)).toEqual(['dpr1', 'native']);
   });
 
-  it('plans survey at DPR 1 first, then other optics, then the same at native size', () => {
-    const pass = (r: {canvas: {id: string}; optics: {id: string}}) => (r.canvas.id === 'native' ? 2 : 0) + (r.optics.id === 'survey' ? 0 : 1);
+  it('plans survey at DPR 1, survey at native size, then the other optics at each size', () => {
+    const pass = (r: {canvas: {id: string}; optics: {id: string}}) => (r.canvas.id === 'native' ? 1 : 0) + (r.optics.id === 'survey' ? 0 : 2);
     for (const suite of SUITES) {
       const runs = planRuns(suite);
       expect(runs.length).toBeGreaterThan(0);
@@ -134,9 +134,21 @@ describe('benchmark scenario set', () => {
       }
     }
     expect(planRuns(findSuite('standard')).slice(0, 10).map(r => r.id)).toEqual(SCENES.map(s => `${s.id}/survey/dpr1`));
+    expect(planRuns(findSuite('standard')).slice(10, 20).map(r => r.id)).toEqual(SCENES.map(s => `${s.id}/survey/native`));
+    expect(planRuns(findSuite('gate'))).toHaveLength(2 * SCENES.length);
+    expect(planRuns(findSuite('short')).map(r => r.id)).toEqual(['i60/survey/dpr1', 'i60/survey/native', 'i60/film/dpr1']);
     expect(planRuns(findSuite('full'))).toHaveLength(SCENES.length * OPTICS.length * CANVASES.length);
     expect(planRuns(findSuite('standard'))).toHaveLength(38);
     expect(() => findSuite('nope')).toThrow();
+  });
+
+  it('cuts a suite down to one case for profiling', () => {
+    const one = restrictSuite(findSuite('standard'), {scenes: ['sun'], optics: ['hst'], canvases: ['native']});
+    expect(one.id).toBe('standard');
+    expect(planRuns(one).map(r => r.id)).toEqual(['sun/hst/native']);
+    expect(one.overhead).toBeNull();
+    expect(planRuns(restrictSuite(findSuite('gate'), {canvases: ['native']}))).toHaveLength(SCENES.length);
+    expect(restrictSuite(findSuite('standard'), {}).overhead).toEqual(findSuite('standard').overhead);
   });
 
   it('estimates a suite from its pose counts', () => {
@@ -178,9 +190,11 @@ describe('benchmark report', () => {
     expect(flight.byKind.full.cpuMs.p50).toBe(2);
     expect(flight.byKind.detector.frames).toBe(0);
     expect(flight.convergedMs).toBeNull();
-    // The gate reads the survey, DPR 1 flight of each scene; the short suite covers one.
+    // The gate reads the survey flight of each scene at native size, with DPR 1 as a second line; the short suite covers one.
+    expect(report.summary.gateDpr1).toMatchObject({canvas: 'dpr1', pass: null});
+    expect(report.summary.gateDpr1.scenes.i60).toMatchObject({status: 'ok', frames: 19, pass: true});
     const gate = report.summary.gate;
-    expect(gate).toMatchObject({phase: 'flight', optics: 'survey', canvas: 'dpr1', budgetMs: 16.7, budgetRefreshes: 1});
+    expect(gate).toMatchObject({phase: 'flight', optics: 'survey', canvas: 'native', budgetMs: 16.7, budgetRefreshes: 1});
     expect(gate.scenes.i60).toMatchObject({group: 'outside', status: 'ok', frames: 19, pass: true});
     expect(gate.scenes.i60!.intervalP95Ms).toBeCloseTo(1000 / 60, 3);
     expect(gate.scenes.close).toMatchObject({status: 'not-run', pass: null});
@@ -251,10 +265,10 @@ describe('benchmark report', () => {
   it('gates each scene and group on the p50 and p95 flight frame interval', () => {
     const intervals = new Map<string, number[]>();
     const runs = SCENES.map(scene => {
-      const id = `${scene.id}/survey/dpr1`;
+      const id = `${scene.id}/survey/native`;
       // Outside close misses every third frame; everything else holds 60 fps.
       intervals.set(id, Array.from({length: 30}, (_, i) => scene.id === 'close' && i % 3 === 0 ? 33.3 : 16.6));
-      return {id, scene: scene.id, group: scene.group, optics: 'survey', canvas: 'dpr1', status: 'ok'} as unknown as RunRecord;
+      return {id, scene: scene.id, group: scene.group, optics: 'survey', canvas: 'native', status: 'ok'} as unknown as RunRecord;
     });
     const g = gate(runs, intervals);
     expect(g.scenes.sun).toMatchObject({frames: 30, intervalP50Ms: 16.6, intervalP95Ms: 16.6, pass: true});
@@ -267,10 +281,23 @@ describe('benchmark report', () => {
     const partial = gate(runs.filter(r => r.scene !== 'close'), intervals);
     expect(partial.groups.outside).toMatchObject({missing: ['close'], pass: null});
     expect(partial.pass).toBeNull();
+    // The DPR 1 line reads only DPR 1 runs.
+    expect(gate(runs, intervals, null, GATE_DPR1).scenes.sun!.status).toBe('not-run');
+  });
+
+  it('reads the DPR 1 run for the native gate on a DPR 1 display', () => {
+    const dpr1 = {id: 'i60/survey/dpr1', scene: 'i60', group: 'outside', optics: 'survey', canvas: 'dpr1', status: 'ok'} as unknown as RunRecord;
+    const native = {id: 'i60/survey/native', scene: 'i60', group: 'outside', optics: 'survey', canvas: 'native', status: 'skipped',
+      reason: DUPLICATE_NATIVE} as unknown as RunRecord;
+    const g = gate([dpr1, native], new Map([[dpr1.id, Array.from({length: 30}, () => 16.6)]]));
+    expect(g.canvas).toBe('native');
+    expect(g.scenes.i60).toMatchObject({status: 'ok', frames: 30, pass: true});
+    const lost = {...native, status: 'skipped', reason: 'memory: too big'} as RunRecord;
+    expect(gate([dpr1, lost], new Map([[dpr1.id, [16.6]]])).scenes.i60).toMatchObject({status: 'skipped', pass: null});
   });
 
   it('judges the gate in whole refresh periods when the refresh rate is known', () => {
-    const run = {id: 'i60/survey/dpr1', scene: 'i60', group: 'outside', optics: 'survey', canvas: 'dpr1', status: 'ok'} as unknown as RunRecord;
+    const run = {id: 'i60/survey/native', scene: 'i60', group: 'outside', optics: 'survey', canvas: 'native', status: 'ok'} as unknown as RunRecord;
     const check = (values: number[], refreshMs: number | null) =>
       gate([run], new Map([[run.id, values]]), refreshMs).scenes.i60!.pass;
     // Millisecond timer rounding at 60 Hz: raw p95 is 17 ms, yet every frame met vsync.
@@ -304,8 +331,9 @@ describe('benchmark report', () => {
     expect(report.deviceEvents.map(e => [e.kind, e.run])).toEqual([['lost', 'sun/survey/native'], ['recovered', null]]);
     expect(report.completed).toBe(true);
     expect(report.aborted).toBeNull();
-    // The lost run's frames never reach the gate.
-    expect(report.summary.gate.scenes.sun!.status).toBe('ok');
+    // The lost run's frames never reach the gate; the DPR 1 line still has the scene.
+    expect(report.summary.gate.scenes.sun!.status).toBe('failed');
+    expect(report.summary.gateDpr1.scenes.sun!.status).toBe('ok');
   });
 
   it('ends the suite when no device returns, and resumes after a reload', async () => {
@@ -351,7 +379,8 @@ describe('benchmark report', () => {
     // A survey loss at DPR 1 rules out survey on any larger canvas.
     expect(report.runs[2]!.limit?.kind).toBe('deviceLost');
     expect(report.deviceEvents.map(e => [e.kind, e.run])).toEqual([['resumed', null], ['lost', 'i60/survey/dpr1']]);
-    expect(report.summary.gate.scenes.i60!.status).toBe('failed');
+    expect(report.summary.gateDpr1.scenes.i60!.status).toBe('failed');
+    expect(report.summary.gate.scenes.i60!.status).toBe('skipped');
   });
 
   it('skips a native run whose memory estimate exceeds the budget', async () => {
@@ -391,7 +420,7 @@ describe('benchmark report', () => {
       broken.runs[0]!.phases.flight!.intervalMs.p95 = -1;
       (broken.runs[0] as {status: string}).status = 'done';
       const errors = validateReport(broken);
-      expect(errors).toContain('$.schemaVersion: expected 3');
+      expect(errors).toContain('$.schemaVersion: expected 4');
       expect(errors).toContain('$.device: missing');
       expect(errors).toContain('$.runs[0].phases.flight.intervalMs: percentiles out of order');
       expect(errors.some(e => e.startsWith('$.runs[0].status'))).toBe(true);

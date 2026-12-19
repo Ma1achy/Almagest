@@ -4,7 +4,7 @@
 // (tests/motion-paths.ts), so reports from different sets are never compared
 // as like for like. Plain data: a native build can read the same table.
 
-export const SCENARIO_SET_VERSION = '2026-12-18.2';
+export const SCENARIO_SET_VERSION = '2026-12-19.1';
 
 /** Poses per second of the scripted flights (tests/motion-paths.ts). */
 export const POSE_RATE_HZ = 60;
@@ -58,17 +58,27 @@ export interface BenchCanvas {
   scale: 'native' | 1;
 }
 
-/** In run order: every DPR 1 run lands before the larger, riskier native canvas. */
+/** Within each optics pass a scene runs at DPR 1 before the larger, riskier native canvas. */
 export const CANVASES: readonly BenchCanvas[] = [
   {id: 'dpr1', scale: 1},
   {id: 'native', scale: 'native'},
 ];
 
+export interface GateSpec {
+  phase: 'flight';
+  optics: string;
+  canvas: string;
+  budgetMs: number;
+}
+
 /**
- * The frame-rate gate: the flight phase in the survey look at DPR 1 (what
- * the app draws today), against one 60 Hz frame. Groups are SCENES.group.
+ * The frame-rate gate: the flight phase in the survey look at native device
+ * resolution, against one 60 Hz frame. Groups are SCENES.group.
  */
-export const GATE = {phase: 'flight', optics: 'survey', canvas: 'dpr1', budgetMs: 16.7} as const;
+export const GATE: GateSpec = {phase: 'flight', optics: 'survey', canvas: 'native', budgetMs: 16.7};
+
+/** The secondary line: the same gate at DPR 1 (CSS pixels, upscaled). */
+export const GATE_DPR1: GateSpec = {...GATE, canvas: 'dpr1'};
 
 /** Every run freezes detector noise so frames are repeatable. */
 export const FIXED_OBS: Record<string, unknown> = {freezeDetectorNoise: true};
@@ -107,6 +117,13 @@ export const SUITES: readonly BenchSuite[] = [
     settleTimeoutMs: 20000,
   },
   {
+    id: 'gate', label: 'Gate (survey only, native and DPR 1)',
+    blocks: [{scenes: '*', optics: ['survey'], canvases: ['native', 'dpr1']}],
+    overhead: null,
+    edits: false,
+    settleTimeoutMs: 20000,
+  },
+  {
     id: 'short', label: 'Short (test)',
     blocks: [{scenes: ['i60'], optics: ['survey', 'film'], canvases: ['dpr1']}, {scenes: ['i60'], optics: ['survey'], canvases: ['native']}],
     maxPoses: {flight: 30, hold: 20, reverse: 10},
@@ -134,11 +151,28 @@ export function findSuite(id: string): BenchSuite {
 }
 
 /**
- * The suite's runs in four passes: survey at DPR 1 (the gate), the other
- * optics at DPR 1, then the same two at native size. Each pass is grouped
- * by scene in SCENES order so a scene loads once per pass. A device that
- * cannot take the heavier optics or the larger canvas has already recorded
- * the gate.
+ * The suite cut down to the listed scenes, optics and canvases (null keeps
+ * all), for profiling one case. Keeps the suite id, so a reload resumes it
+ * from the same plan when the page passes the same filter again.
+ */
+export function restrictSuite(suite: BenchSuite, only: {scenes?: string[] | null; optics?: string[] | null; canvases?: string[] | null}): BenchSuite {
+  const keep = (list: string[], wanted?: string[] | null) => wanted?.length ? list.filter(x => wanted.includes(x)) : list;
+  const blocks = suite.blocks.map(b => ({
+    scenes: keep(b.scenes === '*' ? SCENES.map(s => s.id) : b.scenes, only.scenes),
+    optics: keep(b.optics, only.optics),
+    canvases: keep(b.canvases, only.canvases),
+  })).filter(b => b.scenes.length && b.optics.length && b.canvases.length);
+  const overhead = suite.overhead && (!only.scenes?.length || only.scenes.includes(suite.overhead.scene)) &&
+    (!only.canvases?.length || only.canvases.includes(suite.overhead.canvas)) ? suite.overhead : null;
+  return {...suite, blocks, overhead};
+}
+
+/**
+ * The suite's runs in four passes: survey at DPR 1, survey at native size
+ * (the gate), then the other optics at DPR 1 and at native size. Each pass
+ * is grouped by scene in SCENES order so a scene loads once per pass. DPR 1
+ * goes first in each look so a device that cannot take the larger canvas
+ * has a smaller run to project from and has still recorded the DPR 1 line.
  */
 export function planRuns(suite: BenchSuite): PlannedRun[] {
   const wanted = new Set<string>();
@@ -152,7 +186,7 @@ export function planRuns(suite: BenchSuite): PlannedRun[] {
     }
   }
   const runs: PlannedRun[] = [];
-  for (const canvas of CANVASES) for (const survey of [true, false]) for (const scene of SCENES) for (const optics of OPTICS) {
+  for (const survey of [true, false]) for (const canvas of CANVASES) for (const scene of SCENES) for (const optics of OPTICS) {
     const id = `${scene.id}/${optics.id}/${canvas.id}`;
     if ((optics.id === 'survey') === survey && wanted.has(id)) runs.push({id, scene, optics, canvas});
   }

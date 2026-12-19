@@ -10,7 +10,7 @@ import type { Dist, PassBucket } from './stats';
 import { PASS_BUCKETS } from './stats';
 
 export const BENCH_SCHEMA = 'rosse.benchmark';
-export const BENCH_SCHEMA_VERSION = 3;
+export const BENCH_SCHEMA_VERSION = 4;
 
 export interface BuildRecord {
   app: string;
@@ -263,7 +263,10 @@ export interface BenchmarkReport {
     flightFpsByGroup: Record<string, number | null>;
     /** The GPU stage with the largest summed median across flights. */
     heaviestPass: string | null;
+    /** The 60 fps gate at native device resolution. */
     gate: GateRecord;
+    /** The same gate at DPR 1 (CSS pixels), the secondary line. */
+    gateDpr1: GateRecord;
   };
   errors: string[];
 }
@@ -393,7 +396,7 @@ const report = shape({
     delta: shape({cpuP50Ms: num, intervalP50Ms: num, submitToDoneP50Ms: num})})),
   runs: list(run),
   summary: shape({runs: num, ok: num, skipped: num, failed: num,
-    flightFpsByGroup: record(nullable(num)), heaviestPass: nullable(str), gate: gateCheck}),
+    flightFpsByGroup: record(nullable(num)), heaviestPass: nullable(str), gate: gateCheck, gateDpr1: gateCheck}),
   errors: strings,
 });
 

@@ -11,8 +11,8 @@ import {
   type DeviceEvent, type KindSummary, type MemoryBudget, type OverheadRecord, type OverheadSide, type PhaseSummary, type QualityRecord, type RunLimit, type RunRecord,
 } from './schema';
 import {
-  GATE, POSE_RATE_HZ, SCENARIO_SET_VERSION, SCENES, planRuns,
-  type BenchCanvas, type BenchOptics, type BenchScene, type BenchSuite, type PlannedRun,
+  GATE, GATE_DPR1, POSE_RATE_HZ, SCENARIO_SET_VERSION, SCENES, planRuns,
+  type BenchCanvas, type BenchOptics, type BenchScene, type BenchSuite, type GateSpec, type PlannedRun,
 } from './scenarios';
 import {
   PASS_BUCKETS, distribution, droppedFrames, missedRefreshes, onTimeFraction, passBuckets, refreshPeriodMs, round3,
@@ -711,7 +711,7 @@ export class BenchmarkRunner {
         const firstOfScene = loaded !== run.scene.id;
         if (firstOfScene) this.estimateDone += SCENE_LOAD_MS + (suite.edits && !this.editedScenes.has(run.scene.id) ? 2 * EDIT_MS : 0);
         if (duplicateNative && run.canvas.scale === 'native') {
-          runs.push(this.emptyRun(run, 'skipped', 'devicePixelRatio is 1, so native is the dpr1 run'));
+          runs.push(this.emptyRun(run, 'skipped', DUPLICATE_NATIVE));
           this.estimateDone += runMs;
           this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
           continue;
@@ -866,7 +866,8 @@ export class BenchmarkRunner {
       memory: {peakTrackedBytes: memory?.peakBytes ?? null, liveTrackedBytes: memory?.liveBytes ?? null},
       profilingOverhead: overhead,
       runs,
-      summary: {...summarise(runs), gate: gate(runs, this.flightIntervals, this.refreshMs)},
+      summary: {...summarise(runs), gate: gate(runs, this.flightIntervals, this.refreshMs),
+        gateDpr1: gate(runs, this.flightIntervals, this.refreshMs, GATE_DPR1)},
       errors: this.errors,
     };
   }
@@ -882,14 +883,19 @@ function byKind(rows: Row[], kind: FrameKind): KindSummary {
   };
 }
 
+/** Why a native run is skipped on a DPR 1 display; the gate then reads the DPR 1 run. */
+export const DUPLICATE_NATIVE = 'devicePixelRatio is 1, so native is the dpr1 run';
+
 /**
- * The frame-rate gate: flight phase, survey optics, DPR 1 canvas (the app
- * draws at CSS pixels), per scene and per scene group. A scene passes when
- * its p50 and p95 flight frame intervals are within the budget; a group
- * passes when every one of its scenes ran and the pooled intervals pass.
+ * The frame-rate gate: flight phase, survey optics, native canvas by default
+ * (GATE_DPR1 is the secondary line), per scene and per scene group. A scene
+ * passes when its p50 and p95 flight frame intervals are within the budget; a
+ * group passes when every one of its scenes ran and the pooled intervals pass.
+ * On a DPR 1 display the native gate reads the DPR 1 runs, which are the same size.
  */
-export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>, refreshMs: number | null = null): GateRecord {
-  const {phase, optics, canvas, budgetMs} = GATE;
+export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>, refreshMs: number | null = null,
+  spec: GateSpec = GATE): GateRecord {
+  const {phase, optics, canvas, budgetMs} = spec;
   const scenes: GateRecord['scenes'] = {};
   const groups: GateRecord['groups'] = {};
   const pooled = new Map<string, number[]>();
@@ -903,7 +909,9 @@ export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>
     return d.n > 0 && d.p50 <= limit && d.p95 <= limit;
   };
   for (const scene of SCENES) {
-    const run = runs.find(r => r.scene === scene.id && r.optics === optics && r.canvas === canvas);
+    const find = (c: string) => runs.find(r => r.scene === scene.id && r.optics === optics && r.canvas === c);
+    let run = find(canvas);
+    if (run?.status === 'skipped' && run.reason === DUPLICATE_NATIVE) run = find('dpr1') ?? run;
     const values = run?.status === 'ok' ? intervals.get(run.id) ?? [] : [];
     const d = distribution(values);
     const measured = run?.status === 'ok' && d.n > 0;
@@ -938,7 +946,7 @@ export function gate(runs: RunRecord[], intervals: ReadonlyMap<string, number[]>
   };
 }
 
-export function summarise(runs: RunRecord[]): Omit<BenchmarkReport['summary'], 'gate'> {
+export function summarise(runs: RunRecord[]): Omit<BenchmarkReport['summary'], 'gate' | 'gateDpr1'> {
   const ok = runs.filter(r => r.status === 'ok');
   const groups: Record<string, number | null> = {};
   for (const group of new Set(runs.map(r => r.group))) {

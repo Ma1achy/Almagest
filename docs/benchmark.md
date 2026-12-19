@@ -20,9 +20,9 @@ then says `interrupted: true`.
 
 ### Phones and lost devices
 
-Runs go survey at DPR 1 (the gate) first, then the other optics at DPR 1, then the
-same two passes at native size, so the data that matters lands before the heavier
-optics and larger canvases. The screen is kept awake during a suite (Screen Wake
+Runs go survey at DPR 1 first, then survey at native size (the gate), then the other
+optics at DPR 1 and at native size, so the data that matters lands before the heavier
+optics, and each look has a DPR 1 run to project the larger canvas from. The screen is kept awake during a suite (Screen Wake
 Lock, where supported). Before each run the runner checks what the device can
 take; a run it cannot take is `skipped` with a `limit` record and the numbers:
 
@@ -76,17 +76,21 @@ Optics: `survey` (the scenario's default camera), `hst` (Hubble ACS), `film` (Ca
 AE-1 · CineStill 800T, with halation and grain; manual exposure), `eye` (human eye).
 Detector noise is frozen in every run.
 
-Canvas: `native` (CSS size × devicePixelRatio) and `dpr1` (CSS size). The app itself
-draws at CSS pixels, so `dpr1` is what users see and `native` is the cost of full
-resolution. On a DPR 1 display `native` is skipped as a duplicate.
+Canvas: `native` (CSS size × devicePixelRatio) and `dpr1` (CSS size). `native` is the
+target: full device resolution, which the gate scores. `dpr1` is the CSS-pixel canvas,
+upscaled, kept as a second line. On a DPR 1 display `native` is skipped as a duplicate
+and the native gate reads the `dpr1` runs.
 
-Runs go in four passes: survey at DPR 1, other optics at DPR 1, survey at native,
+Runs go in four passes: survey at DPR 1, survey at native, other optics at DPR 1,
 other optics at native; each pass is grouped by scene. Model and detector edits are
 timed once per scene, in the first pass.
 
 Suites: `standard` (every scene in `survey` at both sizes, plus `hst`, `film` and
-`eye` on `sun`, `i60` and `antennae`: 38 runs), `full` (every combination: 80 runs)
-and `short` (three shortened runs on `i60`: survey and film at DPR 1, survey at native; for the test suite).
+`eye` on `sun`, `i60` and `antennae`: 38 runs), `full` (every combination: 80 runs),
+`gate` (every scene in `survey` at both sizes, no edits or overhead block: 20 runs)
+and `short` (three shortened runs on `i60`: survey at DPR 1 and native, film at DPR 1; for the test suite).
+
+To profile one case, cut a suite down with comma lists in the URL: `?benchmark=standard&benchScenes=sun,disc&benchOptics=hst&benchCanvases=native`.
 
 ## Profiling gate
 
@@ -97,9 +101,10 @@ runs. The device still requests `timestamp-query`, so switching needs no new dev
 Rendering is otherwise identical. The report measures the cost of profiling itself
 (`profilingOverhead`).
 
-## Report schema, version 3
+## Report schema, version 4
 
-`schema: "rosse.benchmark"`, `schemaVersion: 3`. Version 3 added `aborted`,
+`schema: "rosse.benchmark"`, `schemaVersion: 4`. Version 4 moved `summary.gate` to the
+native canvas, added `summary.gateDpr1` and ran survey at native before the other optics. Version 3 added `aborted`,
 `reloads`, `deviceEvents`, `memoryBudget`, `device.deviceLimits`, `runs[].limit`
 and the DPR-1-first run order; version 2 the hold metrics and the gate. Types and the validator are in
 `photoreal/src/bench/schema.ts` (`validateReport`). The format is platform-neutral: a
@@ -133,7 +138,7 @@ changing the meaning of a field does.
 | `memory` | peak and live tracked GPU bytes (buffers and textures the renderer created; swapchain and driver memory excluded) |
 | `profilingOverhead` | see below |
 | `runs[]` | one record per scene × optics × canvas |
-| `summary` | `{runs, ok, skipped, failed, flightFpsByGroup, heaviestPass, gate}` (see the 60 fps gate below) |
+| `summary` | `{runs, ok, skipped, failed, flightFpsByGroup, heaviestPass, gate, gateDpr1}` (see the 60 fps gate below) |
 | `errors` | messages of failed runs |
 
 Each run:
@@ -202,7 +207,9 @@ manual exposure has no adaptation window, so its hold goes idle once converged.
 ### The 60 fps gate
 
 `summary.gate` is the pass/fail the renderer is held to: the `flight` phase, the
-`survey` look, the `dpr1` canvas (the app draws at CSS pixels), budget 16.7 ms.
+`survey` look, the `native` canvas (full device resolution), budget 16.7 ms.
+`summary.gateDpr1` is the same record for the `dpr1` canvas, a second line that shows
+the cost of resolution. On a DPR 1 display both read the `dpr1` runs.
 
 | field | meaning |
 | --- | --- |

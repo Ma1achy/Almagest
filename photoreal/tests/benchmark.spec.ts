@@ -26,11 +26,11 @@ test('benchmark short suite downloads a valid report',async({page})=>{
   expect(validateReport(report)).toEqual([]);
   expect(report.completed).toBe(true);
   expect(report.suite).toBe('short');
-  expect(report.runs.map(r=>r.id)).toEqual(['i60/survey/dpr1','i60/film/dpr1','i60/survey/native']);
+  expect(report.runs.map(r=>r.id)).toEqual(['i60/survey/dpr1','i60/survey/native','i60/film/dpr1']);
   expect(report.errors).toEqual([]);
   const webgpu=report.device.backend==='webgpu';
   // A DPR 1 page skips native as a duplicate; a high-DPR page runs it after calibrating canvas memory.
-  const native=report.runs[2]!;
+  const native=report.runs[1]!;
   if (report.device.devicePixelRatio===1) expect(native.reason).toMatch(/devicePixelRatio is 1/);
   else {
     expect(native.status,native.reason ?? '').toBe('ok');
@@ -43,13 +43,15 @@ test('benchmark short suite downloads a valid report',async({page})=>{
     if (webgpu && report.device.timestampQuery) expect(run.phases.flight!.gpu.coverage).toBeGreaterThan(0);
     expect(run.phases.hold?.fps ?? null).toBeNull();
   }
-  // The gate judges the survey flight at DPR 1; this suite covers one outside scene.
-  const gate=report.summary.gate;
-  expect(gate.scenes.i60).toMatchObject({status:'ok',group:'outside'});
-  expect(gate.scenes.i60!.frames).toBeGreaterThan(0);
-  expect(gate.groups.outside!.missing).toEqual(['close','edge','face']);
+  // The gate judges the survey flight at native size, DPR 1 as a second line; this suite covers one outside scene.
+  for (const gate of [report.summary.gate,report.summary.gateDpr1]) {
+    expect(gate.scenes.i60).toMatchObject({status:'ok',group:'outside'});
+    expect(gate.scenes.i60!.frames).toBeGreaterThan(0);
+    expect(gate.groups.outside!.missing).toEqual(['close','edge','face']);
+  }
+  expect([report.summary.gate.canvas,report.summary.gateDpr1.canvas]).toEqual(['native','dpr1']);
   if (webgpu && report.device.timestampQuery) {
-    const film=report.runs[1]!.phases.flight!.gpu.passes!;
+    const film=report.runs[2]!.phases.flight!.gpu.passes!;
     // Short flights on WebKit can time fewer than half their film frames; one is enough to show the slot works.
     expect(film.film.max).toBeGreaterThan(0);
     expect(report.profilingOverhead).not.toBeNull();
@@ -81,7 +83,7 @@ test('benchmark short suite survives a device the page cannot get back',async({p
   expect(validateReport(report)).toEqual([]);
   expect(report.reloads).toBe(1);
   // A survey loss at DPR 1 rules out survey on the larger canvas (or DPR 1 makes it a duplicate).
-  expect(report.runs.map(r=>r.status)).toEqual(['failed','ok','skipped']);
+  expect(report.runs.map(r=>r.status)).toEqual(['failed','skipped','ok']);
   expect(report.runs[0]!.reason).toMatch(/^device lost/);
   const kinds=report.deviceEvents.map(e=>e.kind);
   expect(kinds).toEqual(expect.arrayContaining(['lost','unavailable','reload','resumed']));
