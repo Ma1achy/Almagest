@@ -27,9 +27,7 @@ import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
 import type { VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { AnalyticDiscGas } from '../physics/gas/gas-field';
-import { GalaxyPotential } from '../physics/potential';
-import { galaxyInput, USE_GAS_FIELD } from '../physics/galaxy-model';
+import { reviveGas } from './revive';
 
 /**
  * Content levels. The sampler reads the gas maps directly (ruling 2), so the
@@ -208,23 +206,7 @@ export class VtHost {
     const found = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
     // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
     if (!found.length) return null;
-    // A context from the catalogue worker is a structured clone: its gas
-    // is plain data without the potential, the profiles' methods or the
-    // back-reference the map builders use. Rebuild it from the same
-    // params, keeping what the generator set on the clone (the vertical
-    // solution from the thin-disc light, the reference density).
-    const gals = found.map(g => {
-      if ((g.ctx.gas as unknown) instanceof AnalyticDiscGas) return g;
-      const old = g.ctx.gas!;
-      const model = new GalaxyPotential(galaxyInput(g.ctx.params, USE_GAS_FIELD));
-      const ctx = { ...g.ctx };
-      const gas = new AnalyticDiscGas(model, model.profiles!, ctx);
-      gas.tables.vertical = old.tables.vertical;
-      gas.referenceDensity = old.referenceDensity;
-      gas.ionised = old.ionised;
-      ctx.gas = gas;
-      return { ...g, ctx };
-    });
+    const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
     const gas = await VtGasMaps.build(dev, gals.map(g => ({ gas: g.ctx.gas!, ctx: g.ctx })), 512);
     const primary = gals[0]!;
     const vol = inp.vol, k = inp.kpcPerUnit;

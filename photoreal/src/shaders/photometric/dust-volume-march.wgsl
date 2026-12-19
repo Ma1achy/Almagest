@@ -1,5 +1,6 @@
 // #import ./splat-types.wgsl
 // #import ./dust-volume-common.wgsl
+// #import ./dust-volume-jitter.wgsl
 // #import ./volume/vt-sample.wgsl
 
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
@@ -75,22 +76,6 @@ fn dv_moment(c: vec3f, t: f32) {
   dv_mom += vec3f(w, w * x, w * x * x);
 }
 
-// This frame's jitter for one texel: the frame's low-discrepancy point
-// rotated per texel (Cranley-Patterson), so each texel's 16 accumulated
-// frames stay stratified. The pixel offsets rotate by the texel's place in a
-// 2 x 2 tile (4 points of the same R3 sequence), whose period-2 error the
-// first frame's 3 x 3 tent (dust-volume-spatial.wgsl) weights equally. The
-// step offset rotates by a tiled blue-noise mask, so no row of rays puts its
-// samples at one place in the step.
-fn dv_jitter(g: vec2<u32>) -> vec3<f32> {
-  let i = f32((g.x & 1u) + 2u * (g.y & 1u));
-  let r = fract(vec3<f32>(0.8191725, 0.6710436, 0.5497005) * i);
-  let k = (g.y % 64u) * 64u + g.x % 64u;
-  let rank = (u_blue[k / 8u][(k / 2u) % 4u] >> (16u * (k % 2u))) & 0xffffu;
-  let blue = (f32(rank) + 0.5) / 4096.0;
-  return fract(u_acc.jit.xyz + vec3<f32>(blue, r.y, r.z));
-}
-
 var<private> star_inv_store: array<f32, 6>;
 
 // Unresolved starlight of stellar level l.
@@ -129,8 +114,10 @@ fn dv_level_w(p: vec3f) -> f32 {
   let base = 61.44 * clip.lv[0].w;
   let height = log2(max(1e-6, 4. * q.z / base));
   let depth = min(height, .5 * (height + 3.));
-  let level = clamp(ceil(max(log2(max(1e-6, max(q.x, q.y) / base)), depth)), 0., f32(DV_LEVELS - 1u));
-  return clip.lv[u32(level)].w;
+  // Continuous in the level (a whole level's jump draws a seam where the
+  // step and the GAMER filter halve).
+  let level = clamp(max(log2(max(1e-6, max(q.x, q.y) / base)), depth), 0., f32(DV_LEVELS - 1u));
+  return clip.lv[0].w * exp2(level);
 }
 
 // Integrate the stellar field along the very same ray. A dust step
@@ -446,9 +433,9 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           steps += 1u;
           let fp = span_fp(ray, t);
           // Along the ray: 1.4 grid voxels of the level here (or footprints,
-          // if larger), growing with the optical depth behind; across the
+          // if larger); across the
           // sheets: m_sheet_step. Never below a footprint.
-          let along = 1.4 * occ_grow(m_tau) * max(fp, dv_level_w(eye + dir * t));
+          let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
           let step_t = max(min(along / d_len, vert), fp / d_len) * u_acc.cfg.y;
           let dt = min(step_t, span.t1 - t);
           while (hi < np && hits.hit[hi].t < t + dt) {
