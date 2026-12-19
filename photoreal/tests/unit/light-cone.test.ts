@@ -87,3 +87,19 @@ it('keeps the same ordered sources in a rolled crop after rapid repointing', () 
   expect(before).toEqual(copy);
   expect(projectCone(view)).toEqual(copy);
 });
+
+it('reprojects held sky samples into the tables of a cold start', () => {
+  // A slow pan across the seam reuses each strip's run of cells; any order
+  // of the same pointings, and a cold cache after a seed change, must agree.
+  const pan = Array.from({ length: 9 }, (_, k) => {
+    const a = Math.PI + (k - 4) * 2e-4, c = Math.cos(a), s = Math.sin(a);
+    return { ...camera, rotation: new Float32Array([c, 0, -s, 0, 1, 0, s, 0, c]), eye: [k * 1e-4, 0, 101] };
+  });
+  const forward = pan.map(view => projectCone(view));
+  expect(forward[4]!.length).toBeGreaterThan(1000);
+  projectCone({ ...camera, seed: camera.seed + 1 });
+  const cold = projectCone(pan[6]!);
+  const backward = [...pan].reverse().map(view => projectCone(view)).reverse();
+  expect(cold).toEqual(forward[6]);
+  backward.forEach((table, k) => expect(table).toEqual(forward[k]));
+});

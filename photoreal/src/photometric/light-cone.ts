@@ -31,6 +31,7 @@ function mix(x: number) {
   return (x ^ (x >>> 16)) >>> 0;
 }
 
+const radii = cohorts.flat().map((s) => s.re);
 const tile = 16;
 export const coneBytes = 16 * 1024 * 1024;
 
@@ -42,6 +43,89 @@ export interface Pointing {
   eye: number[];
   seed: number;
   density: number;
+}
+
+// The sky samples of a cell depend only on the seed and density, never on
+// the camera. Keep their world positions, fixed tangents, catalogue index,
+// phase and 5.5 Re so a moving camera only reprojects. Each latitude strip
+// holds one padded run of cells, keyed by the unwrapped longitude index
+// (which sets the sampled phi), so a slow pan reads them in place.
+const stride = 9;
+interface Run { first: number; last: number; offsets: Int32Array; samples: Float64Array }
+const runs = cone.map(() => new Map<number, Run>());
+const cellLimit = 1 << 18;
+let cellSeed = NaN,
+  cellDensity = NaN,
+  cellCount = 0;
+let sampled = new Float64Array(1024 * stride);
+
+function sampleRun(slice: number, i: number, start: number, end: number, n: number, seed: number,
+  expected: number, z0: number, dz: number, da: number) {
+  const held = runs[slice]!.get(i);
+  if (held && held.first <= start && end <= held.last) return held;
+  // Pad only a run the view is sliding along; a jump pays the plain range.
+  const pad = held && held.first <= end + 1 && start <= held.last + 1 ? end - start + 1 : 0;
+  const first = start - pad,
+    last = end + pad;
+  const { radius: R, chi, indices } = cone[slice]!;
+  const offsets = new Int32Array(last - first + 2);
+  let at = 0;
+  for (let j = first; j <= last; j++) {
+    offsets[j - first] = at;
+    let state = mix(
+      seed ^
+        Math.imul(i, 73856093) ^
+        Math.imul((j + n) % n, 19349663) ^
+        Math.imul(indices[0]!, 83492791),
+    );
+    const random = () => mix((state = (state + 0x9e3779b9) | 0)) / 4294967296;
+    const count = Math.floor(expected + random());
+    for (let k = 0; k < count; k++) {
+      let u = z0 + dz * random(),
+        phi = (j + random()) * da;
+      const pair = random() < pairProbability;
+      for (let member = 0; member <= (pair ? 1 : 0); member++) {
+        // Correlated companions share the redshift slice. Uniform
+        // orientation and projected separations of ~0.4–2 arcsec.
+        if (member) {
+          const angle = random() * 2 * Math.PI;
+          const sep = ((0.4 + 1.6 * random()) * chi) / (R * arcsec);
+          const cos = Math.sqrt(1 - u * u);
+          phi += Math.atan2(
+            Math.sin(sep) * Math.sin(angle),
+            cos * Math.cos(sep) - u * Math.sin(sep) * Math.cos(angle),
+          );
+          u = u * Math.cos(sep) + cos * Math.sin(sep) * Math.cos(angle);
+        }
+        const idx = indices[Math.floor(random() * indices.length)]!;
+        const pa = random() * Math.PI,
+          phase = random() * 2 * Math.PI;
+        const rho = R * Math.sqrt(Math.max(0, 1 - u * u));
+        // Project a fixed tangent on the sphere, preserving position angle on roll.
+        const east = Math.cos(pa),
+          north = Math.sin(pa);
+        if (at + stride > sampled.length) {
+          const larger = new Float64Array(sampled.length * 2);
+          larger.set(sampled);
+          sampled = larger;
+        }
+        sampled[at++] = rho * Math.cos(phi);
+        sampled[at++] = rho * Math.sin(phi);
+        sampled[at++] = R * u;
+        sampled[at++] = -Math.sin(phi) * east - u * Math.cos(phi) * north;
+        sampled[at++] = Math.cos(phi) * east - u * Math.sin(phi) * north;
+        sampled[at++] = (rho / R) * north;
+        sampled[at++] = idx;
+        sampled[at++] = phase;
+        sampled[at++] = 5.5 * radii[(idx - 4) / 2]!;
+      }
+    }
+  }
+  offsets[last - first + 1] = at;
+  const run = { first, last, offsets, samples: sampled.slice(0, at) };
+  runs[slice]!.set(i, run);
+  cellCount += last - first + 1 - (held ? held.last - held.first + 1 : 0);
+  return run;
 }
 
 // Reuse projection storage across synchronous calls. The returned packed
@@ -66,8 +150,6 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
   if (words > coneBytes / 4) return new Float32Array(4);
   const counts = new Uint32Array(nx * ny);
   let used = 0;
-  let state = 0;
-  const random = () => mix((state = (state + 0x9e3779b9) | 0)) / 4294967296;
   const ex = eye[0]!,
     ey = eye[1]!,
     ez = eye[2]!;
@@ -77,7 +159,14 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
   const b = ex * fx + ey * fy + ez * fz,
     e2 = ex * ex + ey * ey + ez * ez;
   const half = (Math.hypot(width, height) * 0.5) / focal;
-  for (const { radius: R, chi, indices, rate, step, strips } of cone) {
+  if (seed !== cellSeed || density !== cellDensity || cellCount > cellLimit) {
+    runs.forEach(m => m.clear());
+    cellSeed = seed;
+    cellDensity = density;
+    cellCount = 0;
+  }
+  for (let slice = 0; slice < cone.length; slice++) {
+    const { radius: R, chi, rate, step, strips } = cone[slice]!;
     // Enclose the view cone on this sphere, including profile and pair
     // support. The observer normally lies well inside all slices.
     const disc = R * R - e2 + b * b;
@@ -137,92 +226,64 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
         }
       }
       const expected = rate * dz * da * density;
-      for (let j = start; j <= end; j++) {
-        state = mix(
-          seed ^
-            Math.imul(i, 73856093) ^
-            Math.imul((j + n) % n, 19349663) ^
-            Math.imul(indices[0]!, 83492791),
-        );
-        const count = Math.floor(expected + random());
-        for (let k = 0; k < count; k++) {
-          let u = z0 + dz * random(),
-            phi = (j + random()) * da;
-          const pair = random() < pairProbability;
-          for (let member = 0; member <= (pair ? 1 : 0); member++) {
-            // Correlated companions share the redshift slice. Uniform
-            // orientation and projected separations of ~0.4–2 arcsec.
-            if (member) {
-              const angle = random() * 2 * Math.PI;
-              const sep = ((0.4 + 1.6 * random()) * chi) / (R * arcsec);
-              const cos = Math.sqrt(1 - u * u);
-              phi += Math.atan2(
-                Math.sin(sep) * Math.sin(angle),
-                cos * Math.cos(sep) - u * Math.sin(sep) * Math.cos(angle),
-              );
-              u = u * Math.cos(sep) + cos * Math.sin(sep) * Math.cos(angle);
-            }
-            const idx = indices[Math.floor(random() * indices.length)]!;
-            const pa = random() * Math.PI,
-              phase = random() * 2 * Math.PI;
-            const rho = R * Math.sqrt(Math.max(0, 1 - u * u));
-            const x = rho * Math.cos(phi) - ex,
-              y = rho * Math.sin(phi) - ey,
-              z = R * u - ez;
-            const depth = x * fx + y * fy + z * fz;
-            if (depth <= 0) continue;
-            const scale = chi / depth;
-            const px = width / 2 + (focal * (x * r[0]! + y * r[1]! + z * r[2]!)) / depth;
-            const py = height / 2 + (focal * (x * r[3]! + y * r[4]! + z * r[5]!)) / depth;
-            const support = Math.max(3.25, (5.5 * radii[(idx - 4) / 2]! * scale) / pitch);
-            if (
-              px + support < 0 ||
-              py + support < 0 ||
-              px - support >= width ||
-              py - support >= height
-            )
-              continue;
-            // Project a fixed tangent on the sphere, preserving position angle on roll.
-            const east = Math.cos(pa),
-              north = Math.sin(pa);
-            const ax = -Math.sin(phi) * east - u * Math.cos(phi) * north;
-            const ay = Math.cos(phi) * east - u * Math.sin(phi) * north;
-            const az = (rho / R) * north;
-            const tx = ax * r[0]! + ay * r[1]! + az * r[2]!;
-            const ty = ax * r[3]! + ay * r[4]! + az * r[5]!;
-            const length = Math.sqrt(tx * tx + ty * ty);
-            const left = Math.max(0, Math.floor((px - support) / tile));
-            const right = Math.min(nx - 1, Math.floor((px + support) / tile));
-            const top = Math.max(0, Math.floor((py - support) / tile));
-            const bottom = Math.min(ny - 1, Math.floor((py + support) / tile));
-            words += 8 + (right - left + 1) * (bottom - top + 1);
-            if (words > coneBytes / 4) return new Float32Array(4);
-            if (used === records.length) {
-              const larger = new Float32Array(used * 2);
-              larger.set(records);
-              records = larger;
-              const boxes = new Uint32Array(used);
-              boxes.set(bounds);
-              bounds = boxes;
-            }
-            // Keep the original double-precision bin decisions even when
-            // a projected coordinate rounds across an edge in float32.
-            const box = used / 2;
-            bounds[box] = left;
-            bounds[box + 1] = right;
-            bounds[box + 2] = top;
-            bounds[box + 3] = bottom;
-            records[used++] = px;
-            records[used++] = py;
-            records[used++] = scale;
-            records[used++] = idx;
-            records[used++] = length ? tx / length : 1;
-            records[used++] = length ? ty / length : 0;
-            records[used++] = phase;
-            records[used++] = support;
-            for (let v = top; v <= bottom; v++)
-              for (let h = left; h <= right; h++) counts[v * nx + h]!++;
+      if (start <= end) {
+        const { first, offsets, samples: c } = sampleRun(slice, i, start, end, n, seed, expected, z0, dz, da);
+        for (let o = offsets[start - first]!, stop = offsets[end - first + 1]!; o < stop; o += stride) {
+          const x = c[o]! - ex,
+            y = c[o + 1]! - ey,
+            z = c[o + 2]! - ez;
+          const depth = x * fx + y * fy + z * fz;
+          if (depth <= 0) continue;
+          const scale = chi / depth;
+          const px = width / 2 + (focal * (x * r[0]! + y * r[1]! + z * r[2]!)) / depth;
+          const py = height / 2 + (focal * (x * r[3]! + y * r[4]! + z * r[5]!)) / depth;
+          const support = Math.max(3.25, (c[o + 8]! * scale) / pitch);
+          if (
+            px + support < 0 ||
+            py + support < 0 ||
+            px - support >= width ||
+            py - support >= height
+          )
+            continue;
+          const idx = c[o + 6]!,
+            phase = c[o + 7]!;
+          const ax = c[o + 3]!,
+            ay = c[o + 4]!,
+            az = c[o + 5]!;
+          const tx = ax * r[0]! + ay * r[1]! + az * r[2]!;
+          const ty = ax * r[3]! + ay * r[4]! + az * r[5]!;
+          const length = Math.sqrt(tx * tx + ty * ty);
+          const left = Math.max(0, Math.floor((px - support) / tile));
+          const right = Math.min(nx - 1, Math.floor((px + support) / tile));
+          const top = Math.max(0, Math.floor((py - support) / tile));
+          const bottom = Math.min(ny - 1, Math.floor((py + support) / tile));
+          words += 8 + (right - left + 1) * (bottom - top + 1);
+          if (words > coneBytes / 4) return new Float32Array(4);
+          if (used === records.length) {
+            const larger = new Float32Array(used * 2);
+            larger.set(records);
+            records = larger;
+            const boxes = new Uint32Array(used);
+            boxes.set(bounds);
+            bounds = boxes;
           }
+          // Keep the original double-precision bin decisions even when
+          // a projected coordinate rounds across an edge in float32.
+          const box = used / 2;
+          bounds[box] = left;
+          bounds[box + 1] = right;
+          bounds[box + 2] = top;
+          bounds[box + 3] = bottom;
+          records[used++] = px;
+          records[used++] = py;
+          records[used++] = scale;
+          records[used++] = idx;
+          records[used++] = length ? tx / length : 1;
+          records[used++] = length ? ty / length : 0;
+          records[used++] = phase;
+          records[used++] = support;
+          for (let v = top; v <= bottom; v++)
+            for (let h = left; h <= right; h++) counts[v * nx + h]!++;
         }
       }
     }
@@ -245,4 +306,3 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
   }
   return data;
 }
-const radii = cohorts.flat().map((s) => s.re);
