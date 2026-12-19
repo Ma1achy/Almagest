@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test('keeps the S5 dust lane dense without directional streaks', async ({ page }) => {
   await page.setViewportSize({ width: 512, height: 512 });
@@ -435,4 +435,108 @@ test('keeps the lane edge toward the centre as continuous as its column', async 
   for (const view of Object.values(views) as { cliffColumns: number }[]) {
     expect(view.cliffColumns).toBeLessThan(.02);
   }
+});
+
+// A device whose submit budget takes one dust march a frame (forced here by
+// a tiny budget, which also cuts each march into row bands) shows the
+// running mean after every march. Each texel rotates its jitter by its place
+// in a 2 x 2 tile, so a mean of some of the 16 frames differs per tile
+// parity: shown raw, it drew a period-2 lattice that crawled for a second or
+// more after each camera stop at native size. Bands must not change the march.
+test('shows a partial dust mean without a lattice, and bands leave the march unchanged', async ({ browser }) => {
+  test.setTimeout(240000);
+  const width = 640, height = 480;
+  const open = async (budgetMs: number) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    await page.goto(`/?scenario=spiral&submitBudgetMs=${budgetMs}`);
+    await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, { timeout: 90000 });
+    await page.waitForFunction(() => (window as { __dustFieldReady?: boolean }).__dustFieldReady === true, null, { timeout: 90000 });
+    await page.evaluate(() => {
+      const viewer = window.__galaxyViewer!;
+      viewer.setGuiVisible(false);
+      viewer.setPreset('spiral');
+      viewer.setObs({ autoExposure: false, freezeDetectorNoise: true, motionBlurStrength: 0 });
+      viewer.setCameraMode('fly');
+      // Inside the disc toward the centre, level horizon.
+      viewer.setCamera({ flyPos: [1.9, 0, 0.012], flyQuat: [.5, -.5, .5, .5], flyBankRad: 0, fovYDeg: 68 });
+    });
+    return page;
+  };
+  const tauV = (page: Page) => page.evaluate(async () => {
+    for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
+    return Array.from(await window.__galaxyViewer!.renderSceneLinear({ width: 320, height: 240, stage: 'tauV' }));
+  });
+
+  const banded = await open(2);
+  const bandedTau = await tauV(banded);
+  // The displayed frame after a few marches of the running mean, and the
+  // converged one, each read in the task that drew it.
+  const frames = await banded.evaluate(async () => {
+    const viewer = window.__galaxyViewer!;
+    const owner = window.__galaxyRenderer as unknown as {
+      render: (...args: unknown[]) => unknown;
+      resources: { dustVolume: { accFrames: number; bandCount: number } };
+    };
+    for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+    const canvas = document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!;
+    const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!;
+    const shots: Record<string, Uint8ClampedArray> = {};
+    const plan: number[] = [];
+    const render = owner.render;
+    owner.render = function (...args: unknown[]) {
+      const result = render.apply(this, args);
+      const dv = owner.resources.dustVolume;
+      const key = dv.accFrames === 16 ? 'converged' : dv.accFrames >= 3 && dv.accFrames <= 6 ? 'partial' : '';
+      if (key && !shots[key]) {
+        copy.drawImage(canvas, 0, 0);
+        shots[key] = copy.getImageData(0, 0, canvas.width, canvas.height).data;
+        plan.push(dv.accFrames, dv.bandCount);
+      }
+      return result;
+    };
+    // A small step restarts the mean; then hold until it converges.
+    const camera = viewer.getState().camera;
+    viewer.setCamera({ flyPos: [camera.flyPos![0] - 1e-3, camera.flyPos![1], camera.flyPos![2]] });
+    for (let i = 0; i < 600 && !shots.converged; i++) await new Promise(requestAnimationFrame);
+    owner.render = render;
+    // Second difference of 2 x 2 block means (one march texel) along x and
+    // y; the median keeps stars out. A period-2 texel lattice raises it.
+    const lattice = (px: Uint8ClampedArray) => {
+      const w = canvas.width, h = canvas.height, tw = w >> 1, th = h >> 1;
+      const t = new Float64Array(tw * th);
+      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+        let s = 0;
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const i = 4 * ((2 * y + dy!) * w + 2 * x + dx!);
+          s += .2126 * px[i]! + .7152 * px[i + 1]! + .0722 * px[i + 2]!;
+        }
+        t[y * tw + x] = s / 4;
+      }
+      const d: number[] = [];
+      for (let y = 1; y < th - 1; y++) for (let x = 1; x < tw - 1; x++) {
+        const c = t[y * tw + x]!;
+        d.push(Math.abs(2 * c - t[y * tw + x - 1]! - t[y * tw + x + 1]!) + Math.abs(2 * c - t[(y - 1) * tw + x]! - t[(y + 1) * tw + x]!));
+      }
+      d.sort((a, b) => a - b);
+      return d[d.length >> 1]!;
+    };
+    return { plan, partial: shots.partial ? lattice(shots.partial) : -1, converged: shots.converged ? lattice(shots.converged) : -1 };
+  });
+  console.log(JSON.stringify(frames));
+  // Partial and converged frames were read, the partial one through bands.
+  expect(frames.plan.length).toBe(4);
+  expect(frames.plan[1]).toBeGreaterThan(1);
+  expect(frames.partial).toBeGreaterThan(0);
+  // 04709c13 read 1.24 times the converged frame; the tent-shown mean 0.94.
+  expect(frames.partial).toBeLessThan(1.1 * frames.converged);
+
+  await banded.close();
+  const whole = await open(100000);
+  const wholeTau = await tauV(whole);
+  await whole.close();
+  // The converged march is the same, bit for bit, whatever the banding.
+  expect(bandedTau.length).toBe(wholeTau.length);
+  let differ = 0;
+  for (let i = 0; i < wholeTau.length; i++) if (!Object.is(bandedTau[i], wholeTau[i])) differ++;
+  expect(differ).toBe(0);
 });

@@ -11,7 +11,7 @@ import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
-import { GpuClock, bandRows, marchGroups, marchPlan } from './gpu/submit-budget';
+import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { VtHost, type VtSceneInput } from './volume/host';
 
 export const DV_N = 128;
@@ -69,7 +69,8 @@ export class DustVolume {
   private resolvePipe: GPUComputePipeline | null = null;
   private marchPipe: GPUComputePipeline | null = null;
   private spatialPipe: GPUComputePipeline | null = null;
-  private spatialBg: GPUBindGroup | null = null;
+  /** The 3 x 3 tent: frame 0 from the march into the mean, and the mean into the raster's set. */
+  private tentBgs: { frame0: GPUBindGroup; publish: GPUBindGroup } | null = null;
   private depositBgs: GPUBindGroup[] = [];
   private resolveBgs: GPUBindGroup[] = [];
   /** One march bind group per accumulated frame (its jitter and blend target). */
@@ -86,16 +87,18 @@ export class DustVolume {
   private deferredTs?: GPUComputePassTimestampWrites;
   /** The frame's first march, which carries the march timestamps. */
   private timedFrame = -1;
+  /** The frame's last march, whose mean the raster shows. */
+  private lastFrame = -1;
   /** Half-resolution pixels of one whole march (the timed one). */
   get timedPixels(): number {
     return this.halfW * this.halfH;
   }
-  /** March pixels encoded into the frame's own submit (not cut away) since the last take. */
-  private frameMarchPixels = 0;
-  takeFrameMarchPixels(): number {
-    const n = this.frameMarchPixels;
-    this.frameMarchPixels = 0;
-    return n;
+  /** March pixels (and band) encoded into the frame's own submit, not cut away, since the last take. */
+  private frameMarch: { pixels: number; band?: BandPart } = { pixels: 0 };
+  takeFrameMarch(): { pixels: number; band?: BandPart } {
+    const m = this.frameMarch;
+    this.frameMarch = { pixels: 0 };
+    return m;
   }
   private accBufs: GPUBuffer[] = [];
   /** The sparse brick tree the march reads dust, gas and their light through (group 1). */
@@ -115,13 +118,17 @@ export class DustVolume {
   vtCount = false;
   /** The stellar grid has deposited at least once (its regions light the tree). */
   private radiationValid = false;
-  /** The raster reads `half`; frames after the first march into `scratch`, then copy. */
+  /**
+   * The raster reads `half`. Every march writes `half` and blends the running
+   * mean held in `mean`, then copies back; until the mean holds every frame,
+   * the raster's set shows it through the first frame's tent.
+   */
   private half: GPUTexture[] = [];
-  private scratch: GPUTexture[] = [];
+  private mean: GPUTexture[] = [];
   /**
    * With supplementary filters every layer marches into `half` over levels
    * deposited with its own emission. Each layer (the display pass is -1)
-   * keeps a copy of its result, the march key and the phases it holds.
+   * keeps a copy of its mean, the march key and the phases it holds.
    */
   private kept = new Map<number, { key: string; frames: number; tex: GPUTexture[] }>();
   /** Frames in the running mean since the march inputs last changed. */
@@ -347,7 +354,7 @@ export class DustVolume {
   /** Half-resolution march outputs. Returns true when reallocated. */
   ensureHalf(w: number, h: number): boolean {
     if (this.half.length && this.halfW === w && this.halfH === h) return false;
-    for (const t of [...this.half, ...this.scratch]) t.destroy();
+    for (const t of [...this.half, ...this.mean]) t.destroy();
     for (const k of this.kept.values()) for (const t of k.tex) t.destroy();
     this.kept.clear();
     const make = () => [0, 1, 2].map(() => this.device!.createTexture({
@@ -356,7 +363,7 @@ export class DustVolume {
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
     }));
     this.half = make();
-    this.scratch = make();
+    this.mean = make();
     this.depth?.destroy();
     this.depth = this.device!.createTexture({ size: [w, h, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
@@ -373,7 +380,7 @@ export class DustVolume {
     this.depositBgs = [];
     this.resolveBgs = [];
     this.marchBgs = [];
-    this.spatialBg = null;
+    this.tentBgs = null;
     this.accFrames = 0;
     this.deferred = [];
     this.keepAfter = null;
@@ -435,18 +442,20 @@ export class DustVolume {
         ],
       }));
     }
-    // Every frame marches into the scratch set. Frame 0 (blend weight 1,
-    // reads nothing) is resolved into the raster's set by a 3 x 3 tent;
-    // later frames blend the raster's set with themselves, then copy back.
-    this.spatialBg = dev.createBindGroup({
+    // Every frame marches into the raster's set. Frame 0 (blend weight 1,
+    // reads nothing) is resolved into the mean by a 3 x 3 tent; later frames
+    // blend the mean with themselves, then copy back. A mean of fewer than
+    // all frames reaches the raster through the same tent (encodeUnits).
+    const tent = (from: GPUTexture[], to: GPUTexture[]) => dev.createBindGroup({
       layout: this.spatialPipe!.getBindGroupLayout(0),
       entries: [
-        ...this.scratch.map((t, i) => ({ binding: i, resource: t.createView() })),
-        ...this.half.map((t, i) => ({ binding: 3 + i, resource: t.createView() })),
+        ...from.map((t, i) => ({ binding: i, resource: t.createView() })),
+        ...to.map((t, i) => ({ binding: 3 + i, resource: t.createView() })),
       ],
     });
+    this.tentBgs = { frame0: tent(this.half, this.mean), publish: tent(this.mean, this.half) };
     this.marchBgs = this.accBufs.map((acc) => {
-      const [out, prev] = [this.scratch, this.half];
+      const [out, prev] = [this.half, this.mean];
       return dev.createBindGroup({
         layout: this.marchLayout!,
         entries: [
@@ -517,7 +526,7 @@ export class DustVolume {
     marchTimestamps: GPUComputePassTimestampWrites | undefined,
     cacheable = true,
     layer = -1,
-    cut?: (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void,
+    cut?: SubmitCut,
     defer = false,
   ): { deposited: boolean; marched: boolean } {
     const slots = activeSlots;
@@ -531,7 +540,16 @@ export class DustVolume {
     const need = layer < 0 && this.converge ? DV_ACC_FRAMES : 1;
     if (kept && kept.key === marchKey && kept.frames >= need) {
       for (let i = 0; i < 3; i++) {
+        enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.mean[i]! }, [this.halfW, this.halfH, 1]);
         enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
+      }
+      // A partial mean reaches the raster through the tent (encodeUnits).
+      if (kept.frames < DV_ACC_FRAMES && this.tentBgs) {
+        const t = enc.beginComputePass();
+        t.setPipeline(this.spatialPipe!);
+        t.setBindGroup(0, this.tentBgs.publish);
+        t.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+        t.end();
       }
       if (cacheable) {
         this.lastMarch = marchKey;
@@ -618,10 +636,12 @@ export class DustVolume {
     const groups = marchGroups(this.accFrames, frames, plan);
     this.timedFrame = this.accFrames;
     this.accFrames += frames;
+    this.lastFrame = this.accFrames - 1;
     this.ensureBands(plan.bands);
     // One group fits the budget with the deposit and the rest of the frame
-    // (a fast device): one submit, as before. Otherwise each group is its own.
-    const split = groups.length > 1 && (cut !== undefined || defer);
+    // (a fast device): one submit, as before. Otherwise each group is its own,
+    // as is a march the clock asks to measure.
+    const split = (groups.length > 1 || this.clock.probe) && (cut !== undefined || defer);
     if (split && deposited) cut?.('deposit', this.clock.estimate('deposit'), 0);
     for (let g = 0; g < groups.length; g++) {
       if (split && !cut && g > 0) {
@@ -631,8 +651,8 @@ export class DustVolume {
       }
       this.encodeUnits(enc, groups[g]!, marchTimestamps);
       const pixels = this.groupPixels(groups[g]!);
-      if (split) cut?.('march', pixels * this.clock.msPerPixel, pixels);
-      else this.frameMarchPixels += pixels;
+      if (split && cut) cut('march', pixels * this.clock.msPerPixel, pixels, this.groupBand(groups[g]!));
+      else this.frameMarch = { pixels: this.frameMarch.pixels + pixels, band: this.groupBand(groups[g]!) };
     }
     if (shared) {
       // The layer's copy holds the whole mean: after the last deferred group.
@@ -659,7 +679,7 @@ export class DustVolume {
       this.kept.set(layer, k);
     }
     for (let i = 0; i < 3; i++) {
-      enc.copyTextureToTexture({ texture: this.half[i]! }, { texture: k.tex[i]! }, [this.halfW, this.halfH, 1]);
+      enc.copyTextureToTexture({ texture: this.mean[i]! }, { texture: k.tex[i]! }, [this.halfW, this.halfH, 1]);
     }
     k.key = key;
     k.frames = frames;
@@ -670,10 +690,10 @@ export class DustVolume {
     return this.deferred.length;
   }
 
-  /** Encode the next deferred march group; returns its march pixels (for the submit's estimate). */
-  encodeGroup(enc: GPUCommandEncoder): number {
+  /** Encode the next deferred march group; returns its march pixels and band (for the submit's estimate). */
+  encodeGroup(enc: GPUCommandEncoder): { pixels: number; band?: BandPart } {
     const group = this.deferred.shift();
-    if (!group) return 0;
+    if (!group) return { pixels: 0 };
     this.encodeUnits(enc, group, this.deferredTs);
     if (!this.deferred.length) {
       this.deferredTs = undefined;
@@ -681,7 +701,14 @@ export class DustVolume {
       this.keepAfter = null;
       if (k) this.keep(enc, k.layer, k.key, k.frames);
     }
-    return this.groupPixels(group);
+    return { pixels: this.groupPixels(group), band: this.groupBand(group) };
+  }
+
+  /** A banded march's group is one band of it: the clock times the march over its bands. */
+  private groupBand(group: [number, number][]): BandPart | undefined {
+    if (this.bandCount === 1) return undefined;
+    const b = group[0]![1];
+    return { first: b === 0, last: b === this.bandCount - 1 };
   }
 
   private groupPixels(group: [number, number][]): number {
@@ -712,7 +739,17 @@ export class DustVolume {
   /**
    * One submit's march work: whole marches, or one row band of a march. The
    * first march carries the timestamps (begin on its first band, end on its
-   * last); each completed march after the first copies into the mean.
+   * last); each completed march copies into the mean. The frame's last march
+   * leaves the raster's set holding the mean, through the tent until every
+   * frame is in it.
+   *
+   * A partial mean is never shown raw: each texel's frames rotate the jitter
+   * by its place in a 2 x 2 tile (dust-volume-march.wgsl dv_jitter), so a
+   * mean of some of the 16 is a different stratum per tile parity and draws
+   * a period-2 lattice of rows and columns. The tent weights the parities
+   * equally. A device whose submit budget takes one march a frame shows
+   * every partial mean in turn, so the lattice would crawl for a second or
+   * more after each camera stop.
    */
   private encodeUnits(enc: GPUCommandEncoder, units: [number, number][],
     marchTimestamps: GPUComputePassTimestampWrites | undefined): void {
@@ -735,14 +772,23 @@ export class DustVolume {
       p.dispatchWorkgroups(Math.ceil(this.halfW / 16), Math.ceil(rows / 2), 1);
       if (j === 0 && last) {
         p.setPipeline(this.spatialPipe!);
-        p.setBindGroup(0, this.spatialBg!);
+        p.setBindGroup(0, this.tentBgs!.frame0);
         p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
       }
       p.end();
-      if (j > 0 && last) {
-        for (let i = 0; i < 3; i++) {
-          enc.copyTextureToTexture({ texture: this.scratch[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
-        }
+      if (!last) continue;
+      // Frame 0's tent wrote the mean; the raster shows it too. Later frames
+      // marched the mean into the raster's set.
+      const [from, to] = j === 0 ? [this.mean, this.half] : [this.half, this.mean];
+      for (let i = 0; i < 3; i++) {
+        enc.copyTextureToTexture({ texture: from[i]! }, { texture: to[i]! }, [this.halfW, this.halfH, 1]);
+      }
+      if (j > 0 && j === this.lastFrame && j < DV_ACC_FRAMES - 1) {
+        const t = enc.beginComputePass();
+        t.setPipeline(this.spatialPipe!);
+        t.setBindGroup(0, this.tentBgs!.publish);
+        t.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+        t.end();
       }
     }
   }

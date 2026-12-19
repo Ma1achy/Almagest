@@ -2398,9 +2398,9 @@ export class RenderResources {
     this.ensureBindGroups();
     // Dust march groups over the submit budget go to the queue as they are encoded.
     const clock = this.dustVolume.clock;
-    const {enc, cut} = splitEncoder(dev, (cmd, kind, ms, pixels) => {
+    const {enc, cut} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
       dev.queue.submit([cmd]);
-      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels);
+      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band);
     });
     this.stageLodSpawn(tasks, params.seed, data.count);
     const tAfterLodCpu = performance.now();
@@ -2698,8 +2698,8 @@ export class RenderResources {
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
     const clock = this.dustVolume.clock;
-    const marchPixels = this.dustVolume.takeFrameMarchPixels();
-    clock.track(done, 'frame', clock.estimate('frame'), marchPixels);
+    const march = this.dustVolume.takeFrameMarch();
+    clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band);
     const timedPixels = this.dustVolume.timedPixels;
     this.owner.submitted(done);
     void done.then(() => {
@@ -3338,21 +3338,21 @@ export class RenderResources {
     try {
       // The first submit also carries the passes before the march and the deposit.
       let kind: 'deposit' | 'march' = 'deposit';
-      let pixels = this.dustVolume.takeFrameMarchPixels();
+      let group = this.dustVolume.takeFrameMarch();
       while (this.dustVolume.pendingGroups) {
         dev.queue.submit([enc.finish()]);
         const done = dev.queue.onSubmittedWorkDone();
-        clock.track(done, kind, clock.estimate(kind) + pixels * clock.msPerPixel, pixels);
+        clock.track(done, kind, clock.estimate(kind) + group.pixels * clock.msPerPixel, group.pixels, group.band);
         await done;
         this.lease!.check();
         kind = 'march';
         enc = dev.createCommandEncoder();
         const next = enc;
-        pixels = this.lease!.scope('Dust march', () => this.dustVolume.encodeGroup(next));
+        group = this.lease!.scope('Dust march', () => this.dustVolume.encodeGroup(next));
       }
       this.lease!.scope('Readback frame', () => graph.execute(enc, ctx, { after: dustVolumePass.name }));
       dev.queue.submit([enc.finish()]);
-      clock.track(dev.queue.onSubmittedWorkDone(), 'frame', clock.estimate('frame'), pixels);
+      clock.track(dev.queue.onSubmittedWorkDone(), 'frame', clock.estimate('frame'), group.pixels, group.band);
     } catch (error) {
       readBuf.destroy();
       linTex?.destroy();

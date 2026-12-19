@@ -48,19 +48,34 @@ export function bandRows(height: number, bands: number): number {
 }
 
 export type SubmitKind = 'deposit' | 'march' | 'frame';
+/** Which row band of one march a submit carries (absent: whole marches). */
+export interface BandPart {first: boolean; last: boolean}
+
+/** Exact march samples the estimate keeps; it is their maximum. */
+const MARCH_SAMPLES = 4;
 
 /**
  * Submitted GPU work and its measured cost. Completion callbacks run in queue
  * order, so a submit's GPU time is at most the time from its own submission
- * (or the previous completion, if later) to its completion.
+ * to its completion; from the previous completion, if later, it is measured.
+ * Neither is exact: a page sees completions late, and often several in one
+ * task, so one interval can take another's time or lose its own.
  */
 export class GpuClock {
   /** Measured GPU ms per march pixel; starts at the prior. */
   msPerPixel = MARCH_MS_PER_PIXEL;
+  /**
+   * A submit that carried a march with other work ran over the budget: the
+   * next march goes in a submit of its own, to be measured (DustVolume.encode).
+   */
+  probe = false;
+  private exact: number[] = [];
   /** Estimated GPU ms of submitted work that has not completed. */
   inFlightMs = 0;
   private readonly ms: Partial<Record<SubmitKind, number>> = {};
   private lastDone = 0;
+  /** A banded march so far: when its first band started and the pixels done. */
+  private span: {start: number; pixels: number} | null = null;
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
@@ -77,17 +92,33 @@ export class GpuClock {
   /**
    * Track one submit. `marchPixels` counts the march pixels it carries; a
    * march-only submit measures the march, a mixed one only bounds it.
+   *
+   * The bands of one march (`band`) measure it whole, from the first band's
+   * start to the last band's completion. Each completion also carries the
+   * latency of its delivery to the page, and when several arrive in one task
+   * the first takes all their time: per band, that cost would be spread over
+   * fewer pixels the more bands there are, so the estimate would ask for more
+   * bands still (measured: 2 bands to 95 on one desktop march of 220 ms).
    */
-  track(done: Promise<unknown>, kind: SubmitKind, estimateMs: number, marchPixels = 0): void {
+  track(done: Promise<unknown>, kind: SubmitKind, estimateMs: number, marchPixels = 0, band?: BandPart): void {
     const submitted = this.now();
     const estimate = Math.max(0, estimateMs);
     this.inFlightMs += estimate;
     void done.then(() => {
       const t = this.now();
-      const ms = t - Math.max(submitted, this.lastDone);
+      const start = Math.max(submitted, this.lastDone);
       this.lastDone = t;
       this.inFlightMs = Math.max(0, this.inFlightMs - estimate);
-      this.sample(kind, ms, marchPixels);
+      // A mixed submit bounds a whole march by its whole time since
+      // submission. One band's rows may cost less than the march's mean.
+      if (kind !== 'march') return this.sample(kind, t - start, band ? 0 : marchPixels, t - submitted);
+      if (!band) return this.sample(kind, t - start, marchPixels);
+      if (band.first) this.span = {start, pixels: 0};
+      const span = this.span;
+      if (span) span.pixels += marchPixels;
+      if (!band.last || !span) return this.sample(kind, t - start);
+      this.span = null;
+      this.sample(kind, t - start, span.pixels, t - span.start);
     }, () => { this.inFlightMs = Math.max(0, this.inFlightMs - estimate); });
   }
 
@@ -96,27 +127,43 @@ export class GpuClock {
     if (ms > 0 && pixels > 0) this.march(ms / pixels, true);
   }
 
-  sample(kind: SubmitKind, ms: number, marchPixels = 0): void {
+  /**
+   * `marchMs` (default `ms`) is the time of the `marchPixels`: a banded march
+   * spans several submits, and a mixed submit bounds it from its submission.
+   */
+  sample(kind: SubmitKind, ms: number, marchPixels = 0, marchMs = ms): void {
     // Completions delivered in one task carry no duration.
-    if (!(ms >= .5)) return;
-    const prev = this.ms[kind];
-    this.ms[kind] = prev === undefined || ms > prev ? ms : prev + .5 * (ms - prev);
-    if (marchPixels > 0) this.march(ms / marchPixels, kind === 'march');
+    if (ms >= .5) {
+      const prev = this.ms[kind];
+      this.ms[kind] = prev === undefined || ms > prev ? ms : prev + .5 * (ms - prev);
+    }
+    if (!(marchPixels > 0 && marchMs >= .5)) return;
+    this.march(marchMs / marchPixels, kind === 'march');
+    if (kind !== 'march' && marchMs > SUBMIT_BUDGET_MS) this.probe = true;
   }
 
   /**
-   * A higher exact sample replaces the estimate at once (the next submit
-   * must not run long); lower samples halve the gap. An upper bound (a
-   * submit that also carried other passes) can only lower it.
+   * The estimate is the largest of the last few exact samples, so it rises
+   * at once (the next submit must not run long) and one interval that lost
+   * time to a late delivery cannot drop it. An upper bound (the whole time
+   * of a submit that also carried other passes) lowers it to the bound.
    */
   private march(perPixel: number, exact: boolean): void {
-    if (perPixel > this.msPerPixel) {
-      if (exact) this.msPerPixel = perPixel;
+    if (exact) {
+      this.exact.push(perPixel);
+      if (this.exact.length > MARCH_SAMPLES) this.exact.shift();
+      this.msPerPixel = Math.max(...this.exact);
+      this.probe = false;
       return;
     }
-    this.msPerPixel = Math.max(perPixel, .5 * this.msPerPixel);
+    if (perPixel >= this.msPerPixel) return;
+    this.msPerPixel = perPixel;
+    this.exact = this.exact.map(p => Math.min(p, perPixel));
   }
 }
+
+/** Submit the commands encoded so far: what they hold, for the clock. */
+export type SubmitCut = (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number, band?: BandPart) => void;
 
 /**
  * A command encoder whose commands so far can be submitted mid-frame. The
@@ -125,8 +172,8 @@ export class GpuClock {
  */
 export function splitEncoder(
   device: GPUDevice,
-  submit: (commands: GPUCommandBuffer, kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void,
-): {enc: GPUCommandEncoder; cut: (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void} {
+  submit: (commands: GPUCommandBuffer, kind: 'deposit' | 'march', estimateMs: number, marchPixels: number, band?: BandPart) => void,
+): {enc: GPUCommandEncoder; cut: SubmitCut} {
   let inner = device.createCommandEncoder();
   const enc = new Proxy({} as GPUCommandEncoder, {
     get: (_, key) => {
@@ -135,9 +182,9 @@ export function splitEncoder(
     },
     set: (_, key, value) => Reflect.set(inner, key, value, inner),
   });
-  return {enc, cut: (kind, estimateMs, marchPixels) => {
+  return {enc, cut: (kind, estimateMs, marchPixels, band) => {
     const commands = inner.finish();
     inner = device.createCommandEncoder();
-    submit(commands, kind, estimateMs, marchPixels);
+    submit(commands, kind, estimateMs, marchPixels, band);
   }};
 }
