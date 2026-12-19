@@ -1,6 +1,7 @@
 // #import ./splat-types.wgsl
 // #import ./dust-volume-common.wgsl
 // #import ./dust-volume-jitter.wgsl
+// #import ./dust-volume-integrate.wgsl
 // #import ./volume/vt-sample.wgsl
 
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
@@ -216,7 +217,8 @@ var<private> m_jit: f32;
 
 // Starlight up to the front of an interval, then across it with its own
 // optical depth dtau (tau_V), then the interval's own emission `add`
-// (already x length) attenuated to its middle, then the crossings.
+// (already x length) integrated through its own depth (dv_step_self), then
+// the crossings.
 fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32) {
   let k_ext = obs.k_ext_flags.xyz;
   let front = min(a, m_far);
@@ -230,7 +232,7 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32) {
     m_cursor = back;
   }
   if (any(add != vec3f(0.0))) {
-    let e = exp(-k_ext * m_tau) * exp(-0.5 * k_ext * dtau) * add;
+    let e = exp(-k_ext * m_tau) * dv_step_self(k_ext * dtau) * add;
     m_emis += e;
     dv_moment(e, tm);
   }
