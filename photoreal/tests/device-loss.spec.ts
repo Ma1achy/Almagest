@@ -145,7 +145,7 @@ test('pauses on pagehide and zero size, resumes and reports worker, data and num
   await page.locator('#galaxy-canvas').evaluate(el => el.style.width = '');
   await page.waitForFunction(() => window.__galaxyRenderer!.ready);
   for (const [kind, message] of [
-    ['worker','Retrying once'], ['timeout','local generation'], ['asset','embedded defaults'],
+    ['worker','Retrying once'], ['timeout','on the main thread'], ['asset','embedded defaults'],
     ['numeric','Non-finite'], ['hdr','using SDR'], ['exception','Exception probe'], ['rejection','Rejection probe'],
   ] as const) {
     await page.evaluate(kind => window.__gpuFault!(kind), kind);

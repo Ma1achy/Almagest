@@ -21,7 +21,7 @@ so generation numbers can skip.
 | `oom`, `heap`, `map`, `slow` | Reduce working resolution and splat budgets while retaining requested settings |
 | `hdr` | Use SDR |
 | `numeric` | Replace invalid samples and report the fault |
-| `worker`, `timeout` | Restart prefetch once, then continue with local generation |
+| `worker`, `timeout` | Restart prefetch once, then generate stars on the main thread (the same generator) |
 | `asset` | Exercise the corrupt scene link fallback |
 | `exception`, `rejection` | Report and deduplicate global errors |
 
