@@ -768,10 +768,10 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     pass.prepare(at(.5), undefined, false, true);
     expect(build).toHaveBeenCalledTimes(1);
     expect(pass.pending).toBe(false);
-    pass.prepare(at(.6), undefined, false, true);
+    pass.prepare(at(.55), undefined, false, true);
     expect(build).toHaveBeenCalledTimes(1);
     expect(pass.pending).toBe(true);
-    expect(posts.map(m => m.grid.pixelScaleArcsec)).toEqual([2 ** (Math.round(Math.log2(.6) * 64) / 64)]);
+    expect(posts.map(m => m.grid.pixelScaleArcsec)).toEqual([2 ** (Math.round(Math.log2(.55) * 64) / 64)]);
     const reply = ({ key, grid, width, height, limits }: Message) =>
       worker!.onmessage({ data: { key, plan: buildTransferPlan(grid, width, height, limits) } });
     reply(posts[0]!);
@@ -779,12 +779,16 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     // The zoom continues outwards, so the next step is built ahead.
     expect(posts[1]!.grid.pixelScaleArcsec).toBeCloseTo(posts[0]!.grid.pixelScaleArcsec! * 2 ** (1 / 64), 12);
     build.mockClear();
-    pass.prepare(at(.6), undefined, false, true);
+    pass.prepare(at(.55), undefined, false, true);
     expect(build).not.toHaveBeenCalled();
     expect(pass.pending).toBe(false);
     // Readbacks never defer or quantise.
-    pass.prepare(at(.6));
+    pass.prepare(at(.55));
     expect(build).toHaveBeenCalledTimes(1);
+    expect(pass.pending).toBe(false);
+    // A jump beyond a quarter octave is never drawn with the old plan.
+    pass.prepare(at(1.2), undefined, false, true);
+    expect(build).toHaveBeenCalledTimes(2);
     expect(pass.pending).toBe(false);
   } finally {
     vi.unstubAllGlobals();

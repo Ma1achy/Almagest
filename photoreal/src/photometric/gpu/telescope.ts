@@ -205,7 +205,10 @@ export class TelescopePass {
     } else {
       // Only a change of scale keeps the old plan meanwhile. A new
       // instrument, survey or mode is never drawn with the previous one.
-      if (deferred && this.key && family === this.family) {
+      // Keep the previous plan only within a quarter octave of its scale.
+      // A jump, such as a new framing, is drawn with the right PSF at once.
+      if (deferred && this.key && family === this.family &&
+          Math.abs(Math.log2(kernelScale / this.kernelScale)) <= .25) {
         const step = Math.sign(kernelScale - this.kernelScale);
         if (this.request(key, kernelGrid, { parts, at, step })) return this.preparePoints(points);
       }
