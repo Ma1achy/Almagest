@@ -58,9 +58,9 @@ export function buildFixture(): Fixture {
   for (let n = 0; n < tree.count; n++) tree.setWord(n, VtNodeWord.scaleDust, floatBits(0.5 + (n % 7) * 0.25));
   const prims = new Float32Array(4 * VT_PRIM_FLOATS);
   packPrim(prims, 0, { centre: [0.3, 0.2, 0.01], kind: VtPrimKind.CAVITY, params: [0.25, 0.3, 0.2, 0.05], params2: [0.1, 0.04, 0, 0] });
-  packPrim(prims, 1, { centre: [-0.5, 0.6, 0.0], kind: VtPrimKind.CLOUD, rows: [[20, 0, 0], [0, 30, 0], [0, 0, 50]], params: [3.0, 0.1, 0, 0] });
-  packPrim(prims, 2, { centre: [0.9, -0.4, 0.02], kind: VtPrimKind.CLOUD, rows: [[14, 3, 0], [-2, 18, 1], [0, 0, 40]], params: [1.5, 0.08, 0, 0] });
-  packPrim(prims, 3, { centre: [-1.2, -0.9, -0.01], kind: VtPrimKind.CAVITY, params: [0.3, 0.2, 0.2, 0], params2: [0.2, 0.05, 0, 0] });
+  packPrim(prims, 1, { centre: [-1.2, -0.9, -0.01], kind: VtPrimKind.CAVITY, params: [0.3, 0.2, 0.2, 0], params2: [0.2, 0.05, 0, 0] });
+  packPrim(prims, 2, { centre: [-0.5, 0.6, 0.0], kind: VtPrimKind.CLOUD, rows: [[20, 0, 0], [0, 30, 0], [0, 0, 50]], params: [3.0, 0.1, 0, 0] });
+  packPrim(prims, 3, { centre: [0.9, -0.4, 0.02], kind: VtPrimKind.CLOUD, rows: [[14, 3, 0], [-2, 18, 1], [0, 0, 40]], params: [1.5, 0.08, 0, 0] });
   for (let n = 0; n < tree.count; n++) tree.setWord(n, VtNodeWord.prims, (0 | (4 << 20)) >>> 0);
   // Tables: frame block, system block, light groups.
   const rows = VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_LIGHT_ROWS;
@@ -78,9 +78,10 @@ export function buildFixture(): Fixture {
   setRow(S + 12, [1, 3, 4.7, 0.8]);
   setRow(S + 13, [0.01, Math.log(4 / 0.01), 64, 0.06]);
   setRow(S + 14, [0.12, 2.5, root, root + 4]);
+  setRow(S + 16, [-3, 3e6, -3.5, 1e7]);
   for (let k = 0; k < 64; k++) {
-    setRow(S + 16 + 2 * k, [0.012 + 0.0002 * k, 0.025 + 0.0003 * k, 0.05 + 0.0004 * k, 0.1 * k]);
-    setRow(S + 17 + 2 * k, [1.2, 1.0, 0.3, 0.5]);
+    setRow(S + 17 + 2 * k, [0.012 + 0.0002 * k, 0.025 + 0.0003 * k, 0.05 + 0.0004 * k, 0.1 * k]);
+    setRow(S + 18 + 2 * k, [1.2, 1.0, 0.3, 0.5]);
   }
   const L = VT_FRAME_ROWS + VT_SYSTEM_ROWS;
   for (let g = 0; g < 8; g++) {

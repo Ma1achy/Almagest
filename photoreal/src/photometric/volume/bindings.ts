@@ -5,9 +5,9 @@
  */
 export const VT_GROUP = 1;
 export const VT_BINDINGS = {
-  systems: 0, nodes: 1, prims: 2, tables: 3, ssp: 4, dustIr: 5, frame: 6,
+  systems: 0, nodes: 1, prims: 2, tables: 3, ssp: 4, comp: 5, frame: 6,
   c0: 7, c1: 8, c2: 9, s0: 10, s1: 11, s2: 12, l0: 13, l1: 14,
-  sampler: 15, gamerLut: 16, stats: 17, s3: 18,
+  sampler: 15, gamerLut: 16, stats: 17, s3: 18, neb: 19, nebFrame: 20,
 } as const;
 
 /** Atlas formats per channel group. S2 is [M/H] (amendment A1). */
@@ -17,8 +17,15 @@ export const VT_ATLAS_FORMAT = {
   l0: 'rgba16float', l1: 'rgba16float',
 } as const satisfies Record<string, GPUTextureFormat>;
 
+/** Nebular uniforms (neb-fields.wgsl): composition and band tables, fixed row counts. */
+export const VT_COMP_ROWS = 49 * 21;
+export const VT_NEB_ROWS = 11 * 10 * 7;
+/** NebFrame uniform: units vec4 (16 B). */
+export const VT_NEB_FRAME_BYTES = 16;
 /** VtFrame uniform: 3 x vec4 (48 B). */
 export const VT_FRAME_BYTES = 48;
 /** VtStats: 4 atomic u32. */
 export const VT_STATS_BYTES = 16;
 export const VtStatsWord = { contentMiss: 0, overlapDrop: 1, spans: 2, samples: 3 } as const;
+/** vt_frame.epoch.w flags. */
+export const VT_FLAG_COUNT = 0x80000000;

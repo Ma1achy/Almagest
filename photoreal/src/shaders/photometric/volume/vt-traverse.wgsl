@@ -24,6 +24,10 @@ const VT_NONE: u32 = 0xFFFFFFFFu;
 // Rows of vt_tables (volume/layout.ts).
 const VT_FRAME_ROWS: u32 = 8u;
 const VT_GAS_TABLE: i32 = 64;
+const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
+const VT_SYS_GAS: u32 = 17u;  // first gas row
+// vt_frame.epoch.w bits.
+const VT_FLAG_COUNT: u32 = 0x80000000u;  // count spans and samples (telemetry runs only)
 
 struct VtSystem {
   local_from_view: mat4x3f,  // camera-relative world -> local (rotation * 1/scale, translation)
@@ -59,7 +63,7 @@ struct VtPrim {
 struct VtFrame {
   bands: vec4u,      // xyz band ids of the 3 frame channels, w count
   pix: vec4f,        // x footprint per unit axial range, y footprint floor, z, w reserved
-  epoch: vec4u,      // x tree epoch, y frame index, z systems, w readback flags
+  epoch: vec4u,      // x tree epoch, y frame index, z systems, w flags (VT_FLAG_*)
 }
 struct VtStats { content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: atomic<u32>, samples: atomic<u32> }
 
@@ -68,7 +72,17 @@ struct VtStats { content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: at
 @group(1) @binding(2) var<storage, read> vt_prims_buf: array<VtPrim>;
 @group(1) @binding(3) var<storage, read> vt_tables: array<vec4f>;
 @group(1) @binding(4) var<storage, read> vt_ssp: array<vec4f>;
-@group(1) @binding(5) var<storage, read> vt_dust_ir: array<vec4f>;
+// Nebular host bindings (BRICKS 7.1; neb-fields.wgsl reads them). Uniform, not
+// storage: fixed-size tables, and the march is at 6 of 8 storage buffers.
+//   vt_comp  compositionTable(): (total O/H, F*) -> gas O/H, log D/G in C, silicate w/o Fe, Fe
+//   vt_neb   nebBandTable(frame bands): (Z, age, U) -> band f_nu per unit Halpha, Halpha per photon
+//   u_neb    per-frame band units; the smooth H II / DIG (log U, age) are per system (row VT_SYS_NEB)
+const VT_COMP_ROWS: u32 = 1029u;  // 49 O/H x 21 F*
+const VT_NEB_ROWS: u32 = 770u;    // 11 Z x 10 age x 7 U
+struct NebFrame {
+  units: vec4f,  // x band units per unit (j_rec x weight); yzw reserved
+}
+@group(1) @binding(5) var<uniform> vt_comp: array<vec4f, VT_COMP_ROWS>;
 @group(1) @binding(6) var<uniform> vt_frame: VtFrame;
 @group(1) @binding(7) var t_c0: texture_3d<f32>;
 @group(1) @binding(8) var t_c1: texture_3d<f32>;
@@ -82,6 +96,8 @@ struct VtStats { content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: at
 @group(1) @binding(16) var t_gamer_lut: texture_3d<f32>;
 @group(1) @binding(17) var<storage, read_write> vt_stats: VtStats;
 @group(1) @binding(18) var t_s3: texture_3d<f32>;
+@group(1) @binding(19) var<uniform> vt_neb: array<vec4f, VT_NEB_ROWS>;
+@group(1) @binding(20) var<uniform> u_neb: NebFrame;
 
 fn vt_node_level(n: VtNode) -> i32 { return (n.cell.w & 0xFF) - VT_LEVEL_BIAS; }
 fn vt_node_parent(n: VtNode) -> u32 { return u32(n.cell.w) >> 8u; }

@@ -54,7 +54,8 @@ export interface VtPhys {
   p: V3; sys: number; kappa: V4; kappaClumped: number; kappaHalo: number; s2: number; phi: [number, number];
   mass: number[]; mh: V4; neb: V4; shadow: number[];
 }
-export interface VtPrimHit { t: number; tauV: number; jRec: number; kind: number }
+/** prim: index into the prim buffer (a shell's ionisation state reaches neb_weight). */
+export interface VtPrimHit { t: number; tauV: number; jRec: number; kind: number; prim: number }
 
 const f32 = Math.fround;
 const u32v = new Uint32Array(1), f32v = new Float32Array(u32v.buffer);
@@ -206,7 +207,7 @@ export class VtTwin {
   static expCdf(d: number, h: number) { return 0.5 * Math.sign(d) * (1 - Math.exp(-Math.abs(d) / h)); }
 
   private gasRow(u: number, k: number): V4 {
-    const x = clamp(u * 64 - 0.5, 0, 63), i = Math.min(Math.floor(x), 62), r = this.sysRow + 16;
+    const x = clamp(u * 64 - 0.5, 0, 63), i = Math.min(Math.floor(x), 62), r = this.sysRow + 17;
     const a = this.row(r + 2 * i + k), b = this.row(r + 2 * (i + 1) + k);
     return a.map((v, c) => mix(v, b[c]!, x - i)) as V4;
   }
@@ -295,7 +296,7 @@ export class VtTwin {
     const [first, count] = this.primRange(n);
     for (let i = 0; i < count; i++) {
       const q = this.prim(first + i);
-      if (q.kind !== VtPrimKind.CAVITY) continue;
+      if (q.kind !== VtPrimKind.CAVITY) break; // cavities first
       const d = pl.map((x, k) => x - q.centre[k]!) as V3;
       const a = q.params[0];
       let f = 1;
@@ -493,7 +494,7 @@ export class VtTwin {
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
         const pair = this.dustPair(pl, [fine, coarse]);
         const detail = Math.sqrt(clamp(pair[0] / Math.max(pair[1], 1e-3), 0, 16));
-        hits.push({ t: ts, tauV: q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * detail, jRec: 0, kind: VtPrimKind.CLOUD });
+        hits.push({ t: ts, tauV: q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
       }
     }
     return hits.sort((a, b) => a.t - b.t);

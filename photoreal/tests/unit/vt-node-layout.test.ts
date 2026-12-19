@@ -6,8 +6,8 @@ import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
-import { VT_FRAME_BYTES, VT_GROUP, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
-import { VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
+import { VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { VT_LEVEL_BIAS } from '../../src/photometric/volume/lattice';
 
 const code = [field, traverse, neb, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
@@ -23,6 +23,8 @@ describe('VolumeSampler v1 layout', () => {
     expect(VT_PRIM_BYTES).toBe(96);
     expect(struct('VtFrame').size).toBe(VT_FRAME_BYTES);
     expect(struct('VtStats').size).toBe(VT_STATS_BYTES);
+    expect(struct('NebFrame').size).toBe(VT_NEB_FRAME_BYTES);
+    expect(struct('VtPrimHit').members.map(m => m.name)).toEqual(['t', 'tau_v', 'j_rec', 'kind', 'prim']);
   });
   test('member offsets match the CPU packing', () => {
     const node = struct('VtNode').members;
@@ -49,12 +51,17 @@ describe('VolumeSampler v1 layout', () => {
       bound.set(v.name, v.binding);
     }
     const names: Record<keyof typeof VT_BINDINGS, string> = {
-      systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp', dustIr: 'vt_dust_ir',
+      systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
       frame: 'vt_frame', c0: 't_c0', c1: 't_c1', c2: 't_c2', s0: 't_s0', s1: 't_s1', s2: 't_s2', l0: 't_l0', l1: 't_l1',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',
+      comp: 'vt_comp', neb: 'vt_neb', nebFrame: 'u_neb',
     };
     for (const [k, n] of Object.entries(names)) expect(bound.get(n), n).toBe(VT_BINDINGS[k as keyof typeof VT_BINDINGS]);
     expect(Number(/const VT_CELL0: f32 = ([\d.]+);/.exec(traverse)![1])).toBe(CLIPMAP_CELL);
+    expect(Number(/const VT_COMP_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_COMP_ROWS);
+    expect(Number(/const VT_NEB_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_NEB_ROWS);
+    expect(Number(/const VT_SYS_NEB: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.neb);
+    expect(Number(/const VT_SYS_GAS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.gasRows);
     expect(Number(/const VT_LEVEL_BIAS: i32 = (\d+);/.exec(traverse)![1])).toBe(VT_LEVEL_BIAS);
   });
 });

@@ -15,7 +15,7 @@ import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
 import { VtTwin, VT_DUST, VT_GAMER, VT_LIGHT, VT_NEB, type VtRay, type VtSpan, type V3 } from '../../src/photometric/volume/sample-twin';
 import { buildFixture, lcg } from './vt-fixture';
 
-const SPANS = 4, PER = 34;
+const SPANS = 4, PER = 35;
 
 export function samplerSource(dims: V3[]): string {
   const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
@@ -115,6 +115,7 @@ describe('VolumeSampler v1 twin', () => {
     result[b + 25u] = col.x; result[b + 26u] = col.y; result[b + 27u] = col.z; result[b + 28u] = col.w;
     result[b + 29u] = e3.x; result[b + 30u] = e3.y; result[b + 31u] = e3.z;
     result[b + 32u] = f32(nh); result[b + 33u] = select(0.0, h.hit[0].tau_v, nh > 0u);
+    result[b + 34u] = select(-1.0, f32(h.hit[0].prim), nh > 0u);
   }`).join('\n');
     const code = `${samplerSource(dims)}
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
@@ -127,8 +128,9 @@ describe('VolumeSampler v1 twin', () => {
     const stats = new Uint32Array(4);
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, {
       0: [result],
-      1: [fx.twin.systems.slice(), fx.twin.nodes.slice(), fx.prims.slice(), fx.tables.slice(), new Float32Array(4), new Float32Array(4), frame,
-        undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, stats],
+      1: [fx.twin.systems.slice(), fx.twin.nodes.slice(), fx.prims.slice(), fx.tables.slice(), new Float32Array(4), new Float32Array(4 * 1029), frame,
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, stats,
+        undefined, new Float32Array(4 * 770), new Float32Array(4)],
       2: [at.c0.data.slice(), at.c1.data.slice(), at.c2.data.slice(), at.l0.data.slice(), at.l1.data.slice()],
     });
     let compared = 0;
@@ -138,7 +140,7 @@ describe('VolumeSampler v1 twin', () => {
       const x = twin.vtSample(s, p, fp, mask);
       const hits = twin.vtPrims(s, r);
       const expected = [s.t0, s.t1, s.node[0]!, twin.vtLevel(fp * twin.localPerWorld(0), 0), ...x.kappa, x.kappaClumped, x.kappaHalo, ...x.neb, ...x.shadow,
-        ...twin.vtKappa3(x), ...twin.vtSheetColumn(s, r, s.t0, s.t1), ...twin.vtEmit3(x, r.d, fp, mask), hits.length, hits[0]?.tauV ?? 0];
+        ...twin.vtKappa3(x), ...twin.vtSheetColumn(s, r, s.t0, s.t1), ...twin.vtEmit3(x, r.d, fp, mask), hits.length, hits[0]?.tauV ?? 0, hits[0]?.prim ?? -1];
       expected.forEach((e, k) => {
         const g = result[b + k]!;
         expect(Math.abs(g - e), `span ${i} field ${k}: wgsl ${g} twin ${e}`).toBeLessThanOrEqual(1e-4 * Math.abs(e) + 1e-6);

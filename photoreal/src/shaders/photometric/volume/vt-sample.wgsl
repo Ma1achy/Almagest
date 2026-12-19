@@ -48,7 +48,8 @@ struct VtPhys {
   neb: vec4f,                     // j_rec H II smooth, j_rec DIG, x_ion, 12+log(O/H)
   shadow: array<vec4f, 2>,        // tau_V to light groups 0..7
 }
-struct VtPrimHit { t: f32, tau_v: f32, j_rec: f32, kind: u32 }
+// prim: index into vt_prims_buf, so a shell's (log U, age, O/H) reaches neb_weight.
+struct VtPrimHit { t: f32, tau_v: f32, j_rec: f32, kind: u32, prim: u32 }
 struct VtPrimHits { n: u32, hit: array<VtPrimHit, 16> }
 
 const VT_PRIM_CLOUD: u32 = 1u;
@@ -107,7 +108,7 @@ fn vt_exp_cdf(d: f32, h: f32) -> f32 { return 0.5 * sign(d) * (1.0 - exp(-abs(d)
 fn vt_gas_row(u: f32, k: u32) -> vec4f {
   let x = clamp(u * f32(VT_GAS_TABLE) - 0.5, 0.0, f32(VT_GAS_TABLE - 1));
   let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
-  let r = vt_sys_row + 16u;
+  let r = vt_sys_row + VT_SYS_GAS;
   return mix(vt_tables[r + 2u * i + k], vt_tables[r + 2u * (i + 1u) + k], x - f32(i));
 }
 
@@ -223,7 +224,8 @@ fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
   let pr = vt_prim_range(n);
   for (var i = 0u; i < pr.y; i++) {
     let q = vt_prims_buf[pr.x + i];
-    if ((q.kind_flags & 0xFFu) != VT_PRIM_CAVITY) { continue; }
+    // The builder lists a node's cavities first.
+    if ((q.kind_flags & 0xFFu) != VT_PRIM_CAVITY) { break; }
     let d = pl - q.centre;
     let a = q.params.x;
     var f = 1.0;
@@ -331,7 +333,7 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
     span.step_star = cv.y / lw;
     span.level = vt_level(fp * lw, span.sys[0]);
     span.prims = vt_prim_range(span.node[0]);
-    atomicAdd(&vt_stats.spans, 1u);
+    if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.spans, 1u); }
     return span;
   }
   span.t1 = (*c).t;
@@ -403,7 +405,7 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
       x.shadow[1] = l[1];
     }
   }
-  atomicAdd(&vt_stats.samples, 1u);
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
   return x;
 }
 
@@ -425,7 +427,7 @@ fn vt_hg(c: f32, g: f32) -> f32 {
 // scattered light from the light groups (6.4) + dust IR by local energy balance (5.5).
 fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
   var j = vec3f(0.0);
-  if ((mask & VT_NEB) != 0u) { j += neb_emit3(x, fp); }
+  if ((mask & VT_NEB) != 0u) { j += neb_emit3(x.neb, vt_tables[vt_systems[x.sys].tables.x + VT_SYS_NEB]); }
   if ((mask & VT_LIGHT) == 0u) { return j; }
   let fr = vt_tables[0];
   let alb = vt_tables[1];
@@ -509,7 +511,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
         (*hits).hit[j] = (*hits).hit[j - 1u];
         j -= 1u;
       }
-      (*hits).hit[j] = VtPrimHit(ts, col, 0.0, VT_PRIM_CLOUD);
+      (*hits).hit[j] = VtPrimHit(ts, col, 0.0, VT_PRIM_CLOUD, pr.x + i);
       (*hits).n += 1u;
     }
   }

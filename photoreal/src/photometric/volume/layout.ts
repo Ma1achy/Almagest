@@ -79,10 +79,12 @@ export const VT_FRAME_ROWS = 8;
  *   13     gas geometry: x rMin, y ln(rMax/rMin), z radial rows, w lifted scale height
  *   14     x DIG scale height, y j_rec unit (C1.zw decode), z root level, w content max level
  *   15     x halo dust: brick-level hint; yzw reserved
- *   16..143 gas rows: [2k] rms heights of H2, cold HI, warm HI, w arm phase; [2k+1] log-density variances
+ *   16     nebular state of the smooth remainder (per system, not per frame):
+ *          x log U, y age (yr) of the unresolved H II; z log U, w age (yr) of the DIG
+ *   17..144 gas rows: [2k] rms heights of H2, cold HI, warm HI, w arm phase; [2k+1] log-density variances
  */
-export const VT_SYSTEM_ROWS = 144;
-export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, gasRows: 16 } as const;
+export const VT_SYSTEM_ROWS = 145;
+export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17 } as const;
 export const VT_GAS_TABLE = 64;
 /** Light groups: 2 rows each from VtSystem.tables.y: (centre xyz local, r_soft), (L per frame band xyz, L_bol). */
 export const VT_LIGHT_GROUPS = 8;
