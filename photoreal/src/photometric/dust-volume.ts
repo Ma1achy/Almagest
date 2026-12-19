@@ -18,9 +18,9 @@ export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
 /**
- * Frames in the march's running mean. Each samples every segment at a
- * jittered point and the ray at a jittered point of its 2x2 pixel block
- * (an R3 low-discrepancy sequence, frame 0 centred); then the march holds.
+ * Frames in the march's running mean (one Halton cycle). Each samples every
+ * segment at a jittered point and the ray at a jittered point of its 2x2
+ * pixel block, rotated per texel by blue noise; then the march holds.
  */
 export const DV_ACC_FRAMES = 16;
 /**
@@ -29,12 +29,25 @@ export const DV_ACC_FRAMES = 16;
  * frame, instead of alternating frame 0 with a two-frame mean (flicker).
  */
 export const DV_ACC_DELAY = 3;
-/** Jitter of accumulated frame j: (step, x, y) in [0, 1), frame 0 centred (0.5). */
+/** Radical inverse of i in base b (the Halton sequence's coordinate). */
+export function halton(i: number, b: number): number {
+  let f = 1;
+  let r = 0;
+  for (let n = i; n > 0; n = Math.floor(n / b)) {
+    f /= b;
+    r += f * (n % b);
+  }
+  return r;
+}
+
+/**
+ * Frame point of accumulated frame j: (step, x, y) in [0, 1). The step
+ * offset is Halton base 5, the position in the 2 x 2 pixel block bases 2
+ * and 3 (dust-volume-jitter.wgsl rotates it per texel by blue noise).
+ */
 export function dvJitter(j: number): [number, number, number] {
-  // Roberts' R3 sequence: powers of the inverse plastic-number generalisation.
-  const g = 1.2207440846057596;
-  const a = [1 / g, 1 / (g * g), 1 / (g * g * g)];
-  return a.map((x) => (0.5 + j * x) % 1) as [number, number, number];
+  const i = (j % DV_ACC_FRAMES) + 1;
+  return [halton(i, 5), halton(i, 2), halton(i, 3)];
 }
 
 export interface DustVolumeShaders {
@@ -744,11 +757,9 @@ export class DustVolume {
    * leaves the raster's set holding the mean, through the tent until every
    * frame is in it.
    *
-   * A partial mean is never shown raw: each texel's frames rotate the jitter
-   * by its place in a 2 x 2 tile (dust-volume-march.wgsl dv_jitter), so a
-   * mean of some of the 16 is a different stratum per tile parity and draws
-   * a period-2 lattice of rows and columns. The tent weights the parities
-   * equally. A device whose submit budget takes one march a frame shows
+   * A partial mean is never shown raw: a mean of some of the 16 frames is a
+   * different stratum per texel (dust-volume-jitter.wgsl dv_jitter), whose
+   * grain the tent softens. A device whose submit budget takes one march a frame shows
    * every partial mean in turn, so the lattice would crawl for a second or
    * more after each camera stop.
    */

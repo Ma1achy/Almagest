@@ -1,8 +1,8 @@
 // First frame after a change of the dust march: a 3 x 3 tent over the
 // half-resolution march texels. Each texel sampled its segments and its
-// 2 x 2 pixel block at a different point of a 2 x 2 ordered pattern
-// (dust-volume-jitter.wgsl dv_jitter), and the tent weights the four
-// equally, so it averages four strata of the converged mean. Later frames
+// 2 x 2 pixel block at its own point of the frame's Halton point rotated by
+// blue noise (dust-volume-jitter.wgsl dv_jitter), so the tent averages
+// neighbouring strata of the converged mean. Later frames
 // add to the running mean unfiltered; until it holds all of them the raster
 // sees the mean through this tent too (DustVolume.encodeUnits), then the
 // mean itself. Tau and emission are plain means; the depths are

@@ -36,7 +36,7 @@
 @group(0) @binding(24) var t_m4: texture_3d<f32>;
 @group(0) @binding(25) var t_m5: texture_3d<f32>;
 // Temporal accumulation (DustVolume.encode). jit.xyz = this frame's point
-// of the R3 sequence (step, x, y in [0, 1)), rotated per texel by
+// of the Halton(5, 2, 3) sequence (step, x, y in [0, 1)), rotated per texel by
 // dv_jitter; jit.w = weight of this frame in the running mean (1 for a
 // frame that reads no mean: the first after a change, which the spatial
 // pass then resolves, or a frame for the reconstruction). cfg.x = the

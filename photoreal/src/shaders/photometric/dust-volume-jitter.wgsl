@@ -1,27 +1,41 @@
-// The volume march's ONE jitter function (shared contract with the
-// reconstruction, perf/reconstruct): replace this file wholesale to change
-// the pattern; the march only calls dv_jitter.
-//   dv_jitter(g) -> (step offset, pixel offset x, pixel offset y), each in [0, 1)
-//   for half-resolution texel g of this frame. It may read the march's
-//   u_acc (group 0 binding 26: jit = this frame's sequence point) and
-//   u_blue (binding 31: 64 x 64 blue-noise ranks, 16 bit).
-// Current pattern: .x rotates by the blue-noise mask; .yz still rotate by
-// the texel's place in a 2 x 2 tile (a period-2 lattice the reconstruction's
-// spatiotemporal blue noise replaces).
+// The volume march's sample jitter, shared by every march that feeds the
+// reconstruction (docs/volume-reconstruction.md). The march only calls
+// dv_jitter, which reads the march's u_acc (group 0 binding 26: jit = this
+// frame's point) and u_blue (binding 31: 64 x 64 blue-noise ranks, 16 bit).
+//
+// Per frame, one point of a Halton sequence (DustVolume dvJitter): the
+// step offset along the ray in base 5, the ray's position inside its
+// 2 x 2 pixel block in bases 2 and 3. Per texel, that point is rotated
+// (Cranley-Patterson) by a 64 x 64 blue-noise mask, read at a different
+// toroidal shift for each dimension so the three are decorrelated. Each
+// texel's frames still stratify its step and its pixel block, and
+// neighbouring texels sample different places, so the error of one frame
+// is fine blue grain with no period. (Rotating by the texel's place in a
+// 2 x 2 tile instead gave every block the same four positions: a 4-pixel
+// dot lattice that accumulation froze into the converged image.)
 
-// This frame's jitter for one texel: the frame's low-discrepancy point
-// rotated per texel (Cranley-Patterson), so each texel's 16 accumulated
-// frames stay stratified. The pixel offsets rotate by the texel's place in a
-// 2 x 2 tile (4 points of the same R3 sequence), whose period-2 error the
-// first frame's 3 x 3 tent (dust-volume-spatial.wgsl) weights equally. The
-// step offset rotates by a tiled blue-noise mask, so no row of rays puts its
-// samples at one place in the step.
-fn dv_jitter(g: vec2<u32>) -> vec3<f32> {
-  let i = f32((g.x & 1u) + 2u * (g.y & 1u));
-  let r = fract(vec3<f32>(0.8191725, 0.6710436, 0.5497005) * i);
-  let k = (g.y % 64u) * 64u + g.x % 64u;
-  let rank = (u_blue[k / 8u][(k / 2u) % 4u] >> (16u * (k % 2u))) & 0xffffu;
-  let blue = (f32(rank) + 0.5) / 4096.0;
-  return fract(u_acc.jit.xyz + vec3<f32>(blue, r.y, r.z));
+const DV_BLUE: u32 = 64u;
+
+// Index into the mask for texel g and dimension d (0 step, 1 x, 2 y).
+fn dv_blue_index(g: vec2<u32>, d: u32) -> u32 {
+  let shift = array<vec2<u32>, 3>(vec2<u32>(0u, 0u), vec2<u32>(23u, 41u), vec2<u32>(47u, 13u));
+  let q = (g + shift[d]) % DV_BLUE;
+  return q.y * DV_BLUE + q.x;
 }
 
+// This texel's jitter: the frame's point rotated by its blue-noise values
+// (ranks 0..4095 per dimension).
+fn dv_texel_jitter(frame: vec3<f32>, ranks: vec3<u32>) -> vec3<f32> {
+  return fract(frame + (vec3<f32>(ranks) + 0.5) / f32(DV_BLUE * DV_BLUE));
+}
+
+// This frame's jitter for one texel: (step offset, pixel offset x, pixel
+// offset y), each in [0, 1).
+fn dv_jitter(g: vec2<u32>) -> vec3<f32> {
+  var r: vec3<u32>;
+  for (var d = 0u; d < 3u; d++) {
+    let k = dv_blue_index(g, d);
+    r[d] = (u_blue[k / 8u][(k / 2u) % 4u] >> (16u * (k % 2u))) & 0xffffu;
+  }
+  return dv_texel_jitter(u_acc.jit.xyz, r);
+}
