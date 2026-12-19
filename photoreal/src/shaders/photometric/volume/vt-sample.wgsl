@@ -397,7 +397,8 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
         let kap = vec4f(b.c0.x * vt_sech2(d, h.x), b.c0.y * vt_sech2(d, h.y), b.c0.z * vt_sech2(d, h.z), b.c0.w * vt_expp(d, h.w));
         x.kappa += kap * (phi.x * cav.f * lw);
         x.kappa_clumped += b.c1.x * vt_sech2(d, h.x) * phi.y * cav.f * lw;
-        x.kappa_halo += b.c1.y * cav.f * lw;
+        // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
+        x.kappa_halo += b.c1.y * lw;
       }
       if ((mask & VT_NEB) != 0u) {
         let l3 = lw * lw * lw;
@@ -568,7 +569,7 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
       let pb = vec4f(vt_sech2(db, h.x), vt_sech2(db, h.y), vt_sech2(db, h.z), vt_expp(db, h.w));
       f = (pa + 4.0 * pm + pb) * (len / 6.0);
     }
-    col += (b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, b.c1.y * len)) * cav;
+    col += (b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, 0.0)) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len);
   }
   return col;
 }

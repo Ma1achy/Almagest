@@ -60,7 +60,8 @@ struct VtFillComp {
 //   3 halo centre xyz (local), w halo dust strength (u_vol cfg0.w)
 //   4 AGN cone axis xyz, w cos half angle
 //   5 x AGN strength, y halo bound (u_vol hii_if_tint.w), z wisp frequency (per local unit), w wisp on
-//   6..7 reserved
+//   6 x solar layer mid-plane z (local; the gas map's mid-plane at the Sun), yzw reserved
+//   7 reserved
 @group(0) @binding(8) var t_wisp: texture_3d<f32>;
 @group(0) @binding(9) var s_wisp: sampler;
 @group(0) @binding(10) var<storage, read_write> f_acc: array<f32>;      // accumulators, then results (4 words per job)
@@ -204,6 +205,8 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
       let blend = 1.0 - smoothstep(cav.w, 2.0 * cav.w, distance(p.xy, cav.xy));
       a = mix(a, sol, blend);
       clumped *= 1.0 - blend;
+      // The layer is plane-parallel about the mid-plane at the Sun.
+      f_acc[b + 8u] = mix(f_acc[b + 8u], p.z - f_data[base + 6u].x, blend);
     }
     let halo = vt_fill_halo(p, base);
     f_acc[b] = a.x; f_acc[b + 1u] = a.y; f_acc[b + 2u] = a.z; f_acc[b + 3u] = a.w;

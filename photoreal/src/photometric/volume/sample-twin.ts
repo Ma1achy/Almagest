@@ -416,7 +416,7 @@ export class VtTwin {
           const kap = [b.c0[0] * VtTwin.sech2(d, h[0]), b.c0[1] * VtTwin.sech2(d, h[1]), b.c0[2] * VtTwin.sech2(d, h[2]), b.c0[3] * VtTwin.expp(d, h[3])];
           kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + v * phi[0] * cav.f * lw; });
           x.kappaClumped += b.c1[0] * VtTwin.sech2(d, h[0]) * phi[1] * cav.f * lw;
-          x.kappaHalo += b.c1[1] * cav.f * lw;
+          x.kappaHalo += b.c1[1] * lw;  // the halo is outside the disc ISM the cavity evacuates
         }
         if (mask & VT_NEB) {
           const l3 = lw ** 3;
@@ -533,7 +533,7 @@ export class VtTwin {
       col[0] += (b.c0[0] * f[0] + b.c1[0] * f[0]) * cav;
       col[1] += b.c0[1] * f[1] * cav;
       col[2] += b.c0[2] * f[2] * cav;
-      col[3] += (b.c0[3] * f[3] + b.c1[1] * len) * cav;
+      col[3] += b.c0[3] * f[3] * cav + b.c1[1] * len;
     }
     return col;
   }

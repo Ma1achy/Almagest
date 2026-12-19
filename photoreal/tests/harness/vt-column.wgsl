@@ -5,7 +5,7 @@
 
 struct RefRay { o: vec4f, d: vec4f, f: vec4f }
 @group(0) @binding(0) var<storage, read> c_rays: array<RefRay>;
-@group(0) @binding(1) var<storage, read_write> c_out: array<vec4f>;   // tau: field (incl. halo), prims, spans, samples
+@group(0) @binding(1) var<storage, read_write> c_out: array<vec4f>;   // tau: disc field (sheets + clumped), prims, halo; samples
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3u) {
@@ -21,14 +21,13 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   var c = vt_begin(ray);
   var tau = 0.0;
   var prim = 0.0;
-  var spans = 0u;
+  var halo = 0.0;
   var samples = 0u;
   var k = 0u;
   var hits: VtPrimHits;
   for (var it = 0u; it < 100000u; it++) {
     let s = vt_next(&c, false);
     if (s.n == 0u) { break; }
-    spans++;
     if (vt_prims(s, ray, &hits) > 0u) {
       for (var h = 0u; h < hits.n; h++) { prim += hits.hit[h].tau_v; }
     }
@@ -42,9 +41,11 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       k++;
       if (t < s.t0) { continue; }
       let x = vt_sample(s, ray.o + ray.d * t, ray.fp_rate * t, VT_DUST | VT_GAMER);
-      tau += vt_kappa3(x).y * (tb - ta);
+      let kv = vt_tables[0].y * vt_tables[0].w * (tb - ta);
+      tau += (x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped) * kv;
+      halo += x.kappa_halo * kv;
       samples++;
     }
   }
-  c_out[i] = vec4f(tau, prim, f32(spans), f32(samples));
+  c_out[i] = vec4f(tau, prim, halo, f32(samples));
 }

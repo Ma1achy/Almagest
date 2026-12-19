@@ -21,7 +21,9 @@ export function cavityPrim(cav: ArrayLike<number>): VtPrimSource | null {
   const shell = h[3]! > 0 ? a * h[3]! : 0;
   const north = h[0]!, south = h[3]! > 0 ? h[2]! : h[0]!;
   // Support: the factor and the solar blend reach two in-plane radii, and the walls' shell.
-  const r = 2 * a + shell, z = Math.max(north, south) * 1.25 + shell;
+  // The blend (and its wall-scale detail) depends on x, y only, so the support is the
+  // whole column above and below (the attach clips it to the system's box).
+  const r = 2 * a + shell, z = 1e6;
   return { kind: VtPrimKind.CAVITY, centre: c, params: [a, north, south, shell], params2: [h[1]!, shell, 0, 0],
     lo: [c[0] - r, c[1] - r, c[2] - z], hi: [c[0] + r, c[1] + r, c[2] + z] };
 }

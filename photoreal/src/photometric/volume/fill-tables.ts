@@ -15,7 +15,7 @@ import { VT_SYSTEM_ROWS, VtSysRow } from './layout';
 
 /** Fill rows per system (vt-fill.wgsl VT_FILL_ROWS). */
 export const VT_FILL_ROWS = 8;
-export const VtFillRow = { comps: 0, cavity: 1, solar: 2, halo: 3, cone: 4, misc: 5 } as const;
+export const VtFillRow = { comps: 0, cavity: 1, solar: 2, halo: 3, cone: 4, misc: 5, solarPlane: 6 } as const;
 /** vt-fill.wgsl VT_FILL_COMP_ROWS. */
 export const VT_FILL_COMP_ROWS = 6;
 /** VtFillComp: mat4x3f (16 floats) + info vec4u + geom vec4f = 24 floats. */
@@ -101,6 +101,7 @@ export function vtFillRows(i: VtFillRowInput): Float32Array {
     const amp = [0, 1, 2].map(c => s[c]! * 4 / (1.813799364 * s[4 + c]!));
     amp.push(s[3]! * 2 / s[7]!);
     rows.set(amp, 4 * VtFillRow.solar);
+    rows[4 * VtFillRow.solarPlane] = s[8]!;
   }
   rows.set([...i.halo.centre, i.halo.strength], 4 * VtFillRow.halo);
   rows.set(i.halo.cone, 4 * VtFillRow.cone);
