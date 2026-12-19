@@ -72,6 +72,19 @@ function sampleRun(slice: number, i: number, start: number, end: number, n: numb
   let at = 0;
   for (let j = first; j <= last; j++) {
     offsets[j - first] = at;
+    if (held && held.first <= j && j <= held.last) {
+      // Carry the cells this run shares with the last one.
+      const from = held.offsets[j - held.first]!,
+        to = held.offsets[j - held.first + 1]!;
+      while (at + to - from > sampled.length) {
+        const larger = new Float64Array(sampled.length * 2);
+        larger.set(sampled);
+        sampled = larger;
+      }
+      sampled.set(held.samples.subarray(from, to), at);
+      at += to - from;
+      continue;
+    }
     let state = mix(
       seed ^
         Math.imul(i, 73856093) ^
