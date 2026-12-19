@@ -10,10 +10,13 @@ import { caseBPerPhoton, lineFilterWeight } from './lines';
 // never a fitted weight. Metal lines are the Byler et al. (2017) CLOUDY grid
 // (FSPS, MIST ionising spectra) at the region's ionisation parameter U, the
 // donor's age (spectral hardness) and the gas-phase O/H of the shared
-// composition (physics/abundances.ts). The grid carries its own abundance
-// pattern with Z (it already has secondary nitrogen: [NII]/[SII] rises by
-// ~1 dex per dex above log Z = -0.5), so only the gas-phase O/H enters; a
-// per-element correction needs the grid's own pattern and is not applied.
+// composition (physics/abundances.ts). The grid ties the gas to the
+// metallicity of the ionising population (one Z axis for both, with its own
+// abundance pattern: secondary nitrogen is built in, [NII]/[SII] rising by
+// ~1 dex per dex above log Z = -0.5). The donor stars are indexed by
+// oh - 8.69 (star-clusters.ts), so the grid is too: the same Z for the
+// spectrum that ionises the gas and the gas it ionises. Depletion into
+// grains reaches the lines only through the electron temperature here.
 
 export const LSUN_ERG_S = 3.828e33;
 const C_CM_S = 2.99792458e10;
@@ -23,7 +26,7 @@ export const NEBULAR_LINES = Object.keys(grid.log10LperQ) as GridLine[];
 const HYDROGEN: Partial<Record<GridLine, 'Ha' | 'Hb' | 'Hg' | 'Hd' | 'Paa' | 'Pab' | 'Brg'>> = {
   Ha: 'Ha', Hb: 'Hb', Hg: 'Hg', Hd: 'Hd', Paa: 'Paa', Pab: 'Pab', Brg: 'Brg',
 };
-// The grid's solar O/H (Grevesse et al. 2010, Cloudy's GASS10): 12 + log(O/H).
+// The grid's solar O/H on the renderer's scale (log Z = 0 at 12 + log O/H = 8.69).
 const GRID_SOLAR_OH = 8.69;
 
 /** Vacuum rest wavelength, um. */
@@ -79,8 +82,7 @@ function trilinear(table: number[][][], z: number, a: number, u: number) {
 export function nebularLines(state: NebularState): Record<GridLine, number> {
   const gas = gasPhase(state.oh, state.phase ?? 'ionised', state.neCm3);
   const total = totalAbundances(state.oh);
-  // The grid's Z is relative to GASS10 O/H, for undepleted gas.
-  const logZ = gas.O - GRID_SOLAR_OH;
+  const logZ = state.oh - GRID_SOLAR_OH;
   const te = electronTemperature(gas.O - (total.O - state.oh));
   const out = {} as Record<GridLine, number>;
   for (const line of NEBULAR_LINES) {
@@ -98,8 +100,8 @@ export function nebularLines(state: NebularState): Record<GridLine, number> {
  * Nebular continuum (free-free, free-bound, two-photon) over the grid's Hα,
  * per Hz, on the renderer's 256-bin rest grid: L_nu,cont / L(Hα).
  */
-export function continuumOverHa(oh: number, ageYr: number, phase: Phase = 'ionised', neCm3 = 100) {
-  const logZ = gasPhase(oh, phase, neCm3).O - GRID_SOLAR_OH;
+export function continuumOverHa(oh: number, ageYr: number) {
+  const logZ = oh - GRID_SOLAR_OH;
   const zs = continuum.log10ZSolar, ages = continuum.ageYr.map(Math.log10);
   const at = (axis: number[], x: number) => {
     const v = Math.min(Math.max(x, axis[0]!), axis[axis.length - 1]!);

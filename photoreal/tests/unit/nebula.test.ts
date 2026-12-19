@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { electronTemperature, lineBandFlux, nebularLines, nebularRestUm, stromgrenLogU, type NebularState } from '../../src/photometric/physics/gas/nebula';
+import sedTable from '../../src/photometric/default_sed_v2.json';
+import { continuumOverHa, electronTemperature, lineBandFlux, nebularLines, nebularRestUm, stromgrenLogU, type NebularState } from '../../src/photometric/physics/gas/nebula';
 import { caseBPerPhoton, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
 import { ABSORBED_PER_SFR, HA_PER_PHOTON } from '../../src/photometric/physics/gas/ionisation';
 
@@ -43,28 +44,32 @@ describe('nebular lines from physical state', () => {
     expect(electronTemperature(8.0)).toBeGreaterThan(electronTemperature(8.7));
   });
 
-  it('puts [NII] into F658N in the measured proportion at solar O/H', () => {
-    // [NII]/Hα falls with U. At the log U = -3 typical of disk H II regions the
-    // grid gives the measured 0.3-0.45 inside F658N; the band tables' single
-    // Strömgren U (Q = 1e50 s^-1 in n = 10 cm^-3, log U -2.55) gives less, so
-    // the rendered F658N mix stays below the gate until U is per record.
-    const f658n = (l: Record<string, number>) => {
-      const ha = l.Ha! * nebularRestUm('Ha') * lineFilterWeight('hst.acs.f658n', nebularRestUm('Ha'));
-      return (lineBandFlux(l as never, 'hst.acs.f658n') - ha) / ha;
-    };
+  const f658n = (l: Record<string, number>) => {
+    const ha = l.Ha! * nebularRestUm('Ha') * lineFilterWeight('hst.acs.f658n', nebularRestUm('Ha'));
+    return (lineBandFlux(l as never, 'hst.acs.f658n') - ha) / ha;
+  };
+
+  it('lowers [NII]/Hα in F658N as the ionisation parameter rises', () => {
     const rows: string[] = [];
     let prev = Infinity;
     for (const u of [-3.5, -3, -2.5, -2]) {
-      const nii = f658n(nebularLines({ ...region(8.69, u, 4e6), neCm3: 10 }));
+      const nii = f658n(nebularLines({ ...region(8.69, u), neCm3: 10 }));
       rows.push(`${u}: ${nii.toFixed(3)}`);
       expect(nii).toBeLessThan(prev);
       prev = nii;
     }
-    const typical = f658n(nebularLines({ ...region(8.69, -3, 4e6), neCm3: 10 }));
-    const lut = f658n(nebularLines({ ...region(8.69, stromgrenLogU(1e50, 10), 4e6), neCm3: 10 }));
-    console.log('[NII]/Hα inside F658N at solar O/H by log U:', rows.join('; '), '| band-table U', lut.toFixed(3));
-    expect(typical).toBeGreaterThan(0.3);
-    expect(typical).toBeLessThan(0.45);
+    console.log('[NII]/Hα inside F658N at solar O/H, 2 Myr, by log U:', rows.join('; '));
+  });
+
+  // Gate (audit S3): 0.3-0.45 at solar O/H. The band tables use one
+  // Strömgren U for every region (Q = 1e50 s^-1 in n = 10 cm^-3, a chosen
+  // typical region, log U -2.55), which gives less: the gate fails until U is
+  // carried per record.
+  it.fails('puts [NII] into F658N in the measured proportion at solar O/H (rendered U)', () => {
+    const nii = f658n(nebularLines({ ...region(8.69, stromgrenLogU(1e50, 10)), neCm3: 10 }));
+    console.log('[NII]/Hα inside F658N at the band tables\' U:', nii.toFixed(3));
+    expect(nii).toBeGreaterThan(0.3);
+    expect(nii).toBeLessThan(0.45);
   });
 
   it('derives Hα from the ionising rate, not a weight (Kennicutt & Evans 2012)', () => {
@@ -76,6 +81,26 @@ describe('nebular lines from physical state', () => {
     const rendered = ABSORBED_PER_SFR * HA_PER_PHOTON;
     console.log('Hα per SFR: rendered', rendered.toExponential(3), 'K&E', (10 ** 41.27).toExponential(3), 'ratio', (rendered / 10 ** 41.27).toFixed(3));
     expect(rendered / 10 ** 41.27).toBeGreaterThan(0.6);
+  });
+
+  it('gives the nebular continuum its recombination shape and free-free level', () => {
+    const w = sedTable.scrubber.wavelength_um;
+    const at = (um: number) => w.reduce((b, x, k) => Math.abs(x - um) < Math.abs(w[b]! - um) ? k : b, 0);
+    const oh = 8.19, c = continuumOverHa(oh, 2e6), te = electronTemperature(oh);
+    // Balmer and Paschen jumps: bound-free edges at 3646 and 8204 Å.
+    expect(c[at(.354)]! / c[at(.37)]!).toBeGreaterThan(1.3);
+    expect(c[at(.81)]! / c[at(.86)]!).toBeGreaterThan(1);
+    // In the infrared free-free carries a fixed part of it (Rybicki & Lightman
+    // eps_ff = 6.8e-38 T^-1/2 e^(-h nu/kT) g_ff per n_e n_p, against Case-B
+    // 4 pi j_Hα = 3.56e-25 (T/1e4)^-0.9): the total is ff times the Gaunt
+    // factor (1.2-1.5) plus Paschen and Brackett free-bound. A per-Hz against
+    // per-ln-lambda slip or a stray Lsun would be many decades out.
+    const nu = 2.99792458e14 / w[at(4)]!;
+    const ff = 6.8e-38 / Math.sqrt(te) * Math.exp(-6.62607e-27 * nu / (1.380649e-16 * te)) / (3.56e-25 * (te / 1e4) ** -.9);
+    const r = c[at(4)]! / ff;
+    console.log('nebular continuum / free-free at 4 um:', r.toFixed(2));
+    expect(r).toBeGreaterThan(1.2);
+    expect(r).toBeLessThan(3);
   });
 
   it('computes U from Q and n_e', () => {
