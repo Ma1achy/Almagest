@@ -16,8 +16,8 @@ export interface ReferenceInputs {
   /** GasMapParams (prepareGasMaps(...).params); the bubble factor is turned off here. */
   gasParams: Float32Array;
   gasClouds: Float32Array;
-  map: GPUTexture;
-  aux: GPUTexture;
+  /** gas.ts VtGasMaps.maps: array layers 2 layer (columns) and 2 layer + 1 (aux). */
+  maps: GPUTexture;
   /** GAMER LUT bytes (gamer-lut.r16f). */
   lut: ArrayBuffer;
   /** Volumetric uniform floats (splat-types.wgsl VolumetricUniform). */
@@ -26,6 +26,8 @@ export interface ReferenceInputs {
   clip: Float32Array;
   /** Mean of the halo wisp factor (.58 + .84 w); 1 at w = 0.5. */
   wisp?: number;
+  /** Gas layer of the maps (default 0). */
+  layer?: number;
 }
 
 const DV_CLOUDS = 68;
@@ -66,8 +68,8 @@ export async function createReference(device: GPUDevice, inp: ReferenceInputs) {
   const fixed = [
     { binding: 0, resource: { buffer: buf(inp.field, GPUBufferUsage.UNIFORM) } },
     { binding: 1, resource: { buffer: buf(gp, GPUBufferUsage.UNIFORM) } },
-    { binding: 2, resource: inp.map.createView() },
-    { binding: 3, resource: inp.aux.createView() },
+    { binding: 2, resource: inp.maps.createView({ dimension: '2d', baseArrayLayer: 2 * (inp.layer ?? 0), arrayLayerCount: 1 }) },
+    { binding: 3, resource: inp.maps.createView({ dimension: '2d', baseArrayLayer: 2 * (inp.layer ?? 0) + 1, arrayLayerCount: 1 }) },
     { binding: 4, resource: { buffer: buf(inp.gasClouds.length ? inp.gasClouds : new Float32Array(4), GPUBufferUsage.STORAGE) } },
     { binding: 5, resource: lut.createView() },
     { binding: 6, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'nearest' }) },

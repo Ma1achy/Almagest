@@ -13,7 +13,7 @@ import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw'
 import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
 import { VtTwin, VT_DUST, VT_GAMER, VT_LIGHT, VT_NEB, type VtRay, type VtSpan, type V3 } from '../../src/photometric/volume/sample-twin';
-import { buildFixture, lcg } from './vt-fixture';
+import { buildFixture, GAS_TEXEL_WGSL, lcg } from './vt-fixture';
 
 const SPANS = 4, PER = 35;
 
@@ -55,6 +55,8 @@ fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {
   return r;
 }
 `);
+  code = code.replace(/fn vt_gas_texel\(layer: u32, lod: i32, i: vec2i\) -> vec4f \{[^\n]*\}\nfn vt_gas_levels\(\) -> u32 \{[^\n]*\}/, GAS_TEXEL_WGSL);
+  if (!code.includes('0.004 * sin(0.3 * y)')) throw Error('gas texel substitution failed');
   return code;
 }
 

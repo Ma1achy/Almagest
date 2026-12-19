@@ -26,6 +26,10 @@ const VT_FRAME_ROWS: u32 = 8u;
 const VT_GAS_TABLE: i32 = 64;
 const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
 const VT_SYS_GAS: u32 = 17u;  // first gas row
+const VT_SYS_COMP: u32 = 145u; // preimage components (VT_COMP_ROWS each, up to VT_MAX_COMP)
+const VT_COMP_ROWS_SYS: u32 = 6u;
+const VT_MAX_COMP: u32 = 4u;
+const VT_GAS_BLOCK: u32 = 133u; // rows of one gas layer's GasMapParams in vt_tables
 // vt_frame.epoch.w bits.
 const VT_FLAG_COUNT: u32 = 0x80000000u;  // count spans and samples (telemetry runs only)
 
@@ -98,6 +102,10 @@ struct NebFrame {
 @group(1) @binding(18) var t_s3: texture_3d<f32>;
 @group(1) @binding(19) var<uniform> vt_neb: array<vec4f, VT_NEB_ROWS>;
 @group(1) @binding(20) var<uniform> u_neb: NebFrame;
+// Gas maps of every layer (gas.ts VtGasMaps): array layer 2k = face-on columns
+// per phase, 2k + 1 = aux (x mid-plane z, w clumped H2), rgba32float with a
+// box-filtered mip chain. Read texel by texel (unfilterable).
+@group(1) @binding(22) var t_gas: texture_2d_array<f32>;
 
 fn vt_node_level(n: VtNode) -> i32 { return (n.cell.w & 0xFF) - VT_LEVEL_BIAS; }
 fn vt_node_parent(n: VtNode) -> u32 { return u32(n.cell.w) >> 8u; }

@@ -4,15 +4,30 @@
 import { f32ToF16Bits } from '../../src/photometric/types';
 import { vtRootLevel } from '../../src/photometric/volume/lattice';
 import {
-  VT_FRAME_ROWS, VT_LIGHT_ROWS, VT_NO_SLOT, VT_PRIM_FLOATS, VT_SYSTEM_ROWS, VtNodeWord, VtPrimKind, packSlotWord,
+  VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_ROWS, VT_NO_SLOT, VT_PRIM_FLOATS, VT_SYSTEM_ROWS, VtNodeWord, VtPrimKind, packSlotWord,
 } from '../../src/photometric/volume/layout';
 import { VtTree, floatBits, packPrim } from '../../src/photometric/volume/tree';
+import { VT_FILL_COMP_FLOATS, vtFillComp, vtSystemComps } from '../../src/photometric/volume/fill-tables';
 import type { VtTwinTree, V3 } from '../../src/photometric/volume/sample-twin';
 
 export function f16(x: number) {
   const h = f32ToF16Bits(x), s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
   return e === 0 ? s * m * 2 ** -24 : s * (1 + m / 1024) * 2 ** (e - 15);
 }
+
+/** Synthetic gas maps (closed form, so the WGSL test host can mirror it): vt-sample-twin.test.ts GAS_TEXEL_WGSL. */
+export const GAS_LEVELS = 7;
+export function gasTexel(layer: number, lod: number, i: number, j: number): [number, number, number, number] {
+  const f = (x: number) => Math.fround(x);
+  if (layer % 2 === 0) return [f(1 + 0.3 * Math.sin(0.2 * i + 0.1 * j + lod)), f(0.6 + 0.2 * Math.cos(0.15 * j)), f(0.9 + 0.1 * Math.sin(0.05 * i * j)), f(0.25 + 0.01 * i)];
+  return [f(0.004 * Math.sin(0.3 * j) + 0.001 * lod), f(0.1), f(0), f(0.2 + 0.05 * Math.cos(0.25 * i))];
+}
+export const GAS_TEXEL_WGSL = `fn vt_gas_texel(layer: u32, lod: i32, i: vec2i) -> vec4f {
+  let x = f32(i.x); let y = f32(i.y); let l = f32(lod);
+  if (layer % 2u == 0u) { return vec4f(1.0 + 0.3 * sin(0.2 * x + 0.1 * y + l), 0.6 + 0.2 * cos(0.15 * y), 0.9 + 0.1 * sin(0.05 * x * y), 0.25 + 0.01 * x); }
+  return vec4f(0.004 * sin(0.3 * y) + 0.001 * l, 0.1, 0.0, 0.2 + 0.05 * cos(0.25 * x));
+}
+fn vt_gas_levels() -> u32 { return ${GAS_LEVELS}u; }`;
 
 export function lcg(seed: number) {
   let s = seed >>> 0;
@@ -65,7 +80,8 @@ export function buildFixture(): Fixture {
   packPrim(prims, 3, { centre: [0.9, -0.4, 0.02], kind: VtPrimKind.CLOUD, rows: [[14, 3, 0], [-2, 18, 1], [0, 0, 40]], params: [1.5, 0.08, 0, 0] });
   for (let n = 0; n < tree.count; n++) tree.setWord(n, VtNodeWord.prims, (0 | (4 << 20)) >>> 0);
   // Tables: frame block, system block, light groups.
-  const rows = VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_LIGHT_ROWS;
+  const gasBlock = VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_LIGHT_ROWS;
+  const rows = gasBlock + VT_GAS_BLOCK_ROWS;
   const tables = new Float32Array(4 * rows);
   const setRow = (r: number, v: number[]) => tables.set(v, 4 * r);
   setRow(0, [1.3, 1.0, 0.75, 1.0]);
@@ -85,6 +101,15 @@ export function buildFixture(): Fixture {
     setRow(S + 17 + 2 * k, [0.012 + 0.0002 * k, 0.025 + 0.0003 * k, 0.05 + 0.0004 * k, 0.1 * k]);
     setRow(S + 18 + 2 * k, [1.2, 1.0, 0.3, 0.5]);
   }
+  // Gas block (GasMapParams): 64 x 64 maps, arm-phase rows; one rigid component.
+  setRow(gasBlock, [0.01, Math.log(4 / 0.01), 64, 64]);
+  for (let k = 0; k < 64; k++) {
+    setRow(gasBlock + 4 + 2 * k, [0.012 + 0.0002 * k, 0.025 + 0.0003 * k, 0.05 + 0.0004 * k, 0.05 * k]);
+    setRow(gasBlock + 5 + 2 * k, [1.2, 1.0, 0.3, 0.5]);
+  }
+  const comps = new Float32Array(VT_FILL_COMP_FLOATS);
+  vtFillComp(comps, 0, { rotation: [Math.cos(0.1), -Math.sin(0.1), 0, Math.sin(0.1), Math.cos(0.1), 0, 0, 0, 1], scale: 1, centre: [0.05, -0.02, 0.003], layer: 0, primary: true });
+  vtSystemComps(tables.subarray(4 * S, 4 * (S + VT_SYSTEM_ROWS)), comps, () => gasBlock);
   const L = VT_FRAME_ROWS + VT_SYSTEM_ROWS;
   for (let g = 0; g < 8; g++) {
     setRow(L + 2 * g, [Math.cos(g) * 1.5, Math.sin(g) * 1.5, 0.02 * g, 0.2 + 0.05 * g]);
@@ -110,6 +135,7 @@ export function buildFixture(): Fixture {
       l0: atlas([4, 4, 2], 10, (x, y, z) => [0.1 * x, 0.05 * y, 0.2 + 0.01 * z, 0.3]),
       l1: atlas([4, 4, 2], 10, (x, y, z) => [0.02 * (x + y), 0.4, 0.1 * Math.sin(z), 0.05 * x]),
     },
+    gas: { levels: GAS_LEVELS, texel: gasTexel },
   };
   return { tree, twin, prims, tables, missNode: ca + 3 };
 }

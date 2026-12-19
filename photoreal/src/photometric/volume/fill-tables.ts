@@ -11,7 +11,7 @@ import { params as gasPriors } from '../physics/data/params';
 import { columnSigma, fieldStretch } from '../physics/gas/turbulence';
 import { localCavity } from '../subsystems/local-ism';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { VT_SYSTEM_ROWS, VtSysRow } from './layout';
+import { VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_SYSTEM_ROWS, VtSysRow } from './layout';
 
 /** Fill rows per system (vt-fill.wgsl VT_FILL_ROWS). */
 export const VT_FILL_ROWS = 8;
@@ -57,8 +57,12 @@ export interface VtSystemTableInput {
   localPerWorld: number;
   rootLevel: number;
   maxLevel: number;
-  /** Circumgalactic dust: plane z (u_vol ambient_cfg.z, local) and exponential scale height (local). */
-  halo?: { z: number; height: number };
+  /**
+   * Circumgalactic dust: plane z (u_vol ambient_cfg.z, local), exponential scale height (local),
+   * and its ellipsoid's semi-axes (local; halo_extent: max(bound, 4.8) in plane,
+   * 1.15 + 1.10 smoothstep(0, .04, agn) vertical). The system frame is centred on its galaxy.
+   */
+  halo?: { z: number; height: number; r?: number; zExt?: number };
 }
 
 /** The system block of vt_tables (VT_SYSTEM_ROWS vec4 rows). */
@@ -74,7 +78,7 @@ export function vtSystemRows(i: VtSystemTableInput): Float32Array {
   rows.set([g[0]!, g[1]!, g[2]!, g[12]!], 4 * VtSysRow.gas);
   rows.set([g[14]!, 1, i.rootLevel, i.maxLevel], 4 * VtSysRow.misc2);
   rows.set(g.subarray(16, 16 + 8 * GAS_TABLE), 4 * VtSysRow.gasRows);
-  if (i.halo) rows.set([i.halo.z, i.halo.height], 4 * VtSysRow.halo + 1);
+  if (i.halo) rows.set([i.halo.r ?? 0, i.halo.z, i.halo.height, i.halo.zExt ?? 0], 4 * VtSysRow.halo);
   return rows;
 }
 
@@ -139,6 +143,29 @@ export function vtFillComp(out: Float32Array, i: number, c: { rotation: number[]
   const u = new Uint32Array(out.buffer, out.byteOffset);
   u[b + 16] = c.layer; u[b + 17] = c.primary ? 1 : 0;
   out[b + 20] = k; out[b + 21] = 1;
+}
+
+/**
+ * The components into a system block (VtSysRow.comps; the sampler's
+ * vt_gas_direct): the fill's VtFillComp packing with info.z = the absolute
+ * vt_tables row of the component's gas block, and the count on component 0.
+ */
+export function vtSystemComps(sysRows: Float32Array, comps: Float32Array, gasBlockRow: (layer: number) => number) {
+  const n = comps.length / VT_FILL_COMP_FLOATS;
+  if (n > VT_MAX_COMP) throw Error(`vtSystemComps: ${n} components (max ${VT_MAX_COMP})`);
+  const u = new Uint32Array(sysRows.buffer, sysRows.byteOffset, sysRows.length);
+  const cu = new Uint32Array(comps.buffer, comps.byteOffset, comps.length);
+  for (let c = 0; c < n; c++) {
+    const b = 4 * (VtSysRow.comps + VT_COMP_ROWS_SYS * c);
+    u.set(cu.subarray(c * VT_FILL_COMP_FLOATS, (c + 1) * VT_FILL_COMP_FLOATS), b);
+    u[b + 18] = gasBlockRow(cu[c * VT_FILL_COMP_FLOATS + 16]!);
+    u[b + 19] = c === 0 ? n : 0;
+  }
+}
+
+/** One gas layer's block of vt_tables (VT_GAS_BLOCK_ROWS rows): its GasMapParams. */
+export function vtGasBlock(gasParams: Float32Array): Float32Array {
+  return gasParams.slice(0, 4 * VT_GAS_BLOCK_ROWS);
 }
 
 /**

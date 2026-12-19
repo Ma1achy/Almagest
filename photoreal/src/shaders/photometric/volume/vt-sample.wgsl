@@ -109,12 +109,96 @@ fn vt_erf(x: f32) -> f32 {
 }
 fn vt_gauss_cdf(d: f32, h: f32) -> f32 { return 0.5 * vt_erf(d / (1.414213562 * h)); }
 fn vt_exp_cdf(d: f32, h: f32) -> f32 { return 0.5 * sign(d) * (1.0 - exp(-abs(d) / h)); }
+// Differences cdf(db) - cdf(da) without cancellation far from the sheet, where
+// both cumulative values sit near +-1/2: tanh b - tanh a = sinh(b - a) / (cosh a cosh b),
+// and the exponential's tails subtract directly on one side of the sheet.
+fn vt_sech2_cdf_diff(da: f32, db: f32, h: f32) -> f32 {
+  let a = clamp(0.906899682 * da / h, -20.0, 20.0);
+  let b = clamp(0.906899682 * db / h, -20.0, 20.0);
+  // In exponentials (sinh and cosh written out): (e^D - e^-D) / ((e^a + e^-a)(e^b + e^-b)), D = b - a.
+  return (exp(b - a) - exp(a - b)) / ((exp(a) + exp(-a)) * (exp(b) + exp(-b)));
+}
+fn vt_exp_cdf_diff(da: f32, db: f32, h: f32) -> f32 {
+  if (da * db > 0.0) { return 0.5 * sign(da) * (exp(-abs(da) / h) - exp(-abs(db) / h)); }
+  return vt_exp_cdf(db, h) - vt_exp_cdf(da, h);
+}
 
 fn vt_gas_row(u: f32, k: u32) -> vec4f {
   let x = clamp(u * f32(VT_GAS_TABLE) - 0.5, 0.0, f32(VT_GAS_TABLE - 1));
   let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
   let r = vt_sys_row + VT_SYS_GAS;
   return mix(vt_tables[r + 2u * i + k], vt_tables[r + 2u * (i + 1u) + k], x - f32(i));
+}
+
+// ------------------------------------------------------------ gas maps (read directly)
+// The sheet amplitudes, clumped H2 and the mid-plane come straight from the
+// 2D gas maps at the sample's footprint (the maps' own box-filtered mips),
+// summed over the system's preimage components: the bricks never resample
+// them. Twin: sample-twin.ts gasDirect; fill: vt-fill.wgsl vt_gas_fp.
+// Every gas-map read goes through these two (tests substitute closed forms).
+fn vt_gas_texel(layer: u32, lod: i32, i: vec2i) -> vec4f { return textureLoad(t_gas, i, i32(layer), lod); }
+fn vt_gas_levels() -> u32 { return textureNumLevels(t_gas); }
+fn vt_gas_bilinear(layer: u32, lod: i32, n: vec2i, u: f32, v: f32) -> vec4f {
+  let x = clamp(u * f32(n.x) - 0.5, 0.0, f32(n.x - 1));
+  let y = v * f32(n.y) - 0.5;
+  let i = min(i32(floor(x)), max(n.x - 2, 0));
+  let jf = floor(y);
+  let fx = x - f32(i);
+  let fy = y - jf;
+  let j0 = ((i32(jf) % n.y) + n.y) % n.y;
+  let j1 = (j0 + 1) % n.y;
+  let i1 = min(i + 1, n.x - 1);
+  let a = mix(vt_gas_texel(layer, lod, vec2i(i, j0)), vt_gas_texel(layer, lod, vec2i(i, j1)), fy);
+  let b = mix(vt_gas_texel(layer, lod, vec2i(i1, j0)), vt_gas_texel(layer, lod, vec2i(i1, j1)), fy);
+  return mix(a, b, fx);
+}
+// Interpolated row k (0 heights + arm phase, 1 variances) of a gas block at radius coordinate u.
+fn vt_gas_block_row(gb: u32, u: f32, k: u32) -> vec4f {
+  let x = clamp(u * f32(VT_GAS_TABLE) - 0.5, 0.0, f32(VT_GAS_TABLE - 1));
+  let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
+  return mix(vt_tables[gb + 4u + 2u * i + k], vt_tables[gb + 4u + 2u * (i + 1u) + k], x - f32(i));
+}
+struct VtGasDirect { a: vec4f, clumped: f32, d: f32 }
+// Face-on amplitudes per phase (H2, cold, warm, lifted; local units), clumped
+// H2, and d = z - z0 of the primary sheet at local pl, footprint fpl (local).
+fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0);
+  let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
+  let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
+  for (var c = 0u; c < nc; c++) {
+    let cr = r0 + c * VT_COMP_ROWS_SYS;
+    let q = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz) * vec4f(pl, 1.0);
+    let info = bitcast<vec4u>(vt_tables[cr + 4u]);
+    let geo = vt_tables[cr + 5u];
+    let gb = info.z;
+    let geom = vt_tables[gb];
+    let r = max(length(q.xy), 1e-9);
+    let u = log(r / geom.x) / geom.y;
+    let turns = (atan2(q.y, q.x) - vt_gas_block_row(gb, u, 0u).w) / 6.283185307;
+    let v = turns - floor(turns);
+    // The mip whose texel matches the footprint (radial r ln-span / n_r, azimuthal 2 pi r / n_phi).
+    let texel = r * max(geom.y / geom.z, 6.283185307 / geom.w);
+    let levels = vt_gas_levels();
+    let lod = clamp(log2(max(fpl * geo.x, 1e-30) / texel), 0.0, f32(levels - 1u));
+    let l0 = u32(floor(lod));
+    let l1 = min(l0 + 1u, levels - 1u);
+    let f = lod - f32(l0);
+    var map = vec4f(0.0);
+    var aux = vec4f(0.0);
+    for (var k = 0u; k < 2u; k++) {
+      let l = select(l0, l1, k == 1u);
+      let w = select(1.0 - f, f, k == 1u);
+      if (w <= 0.0) { continue; }
+      let n = vec2i(i32(max(1.0, floor(geom.z / exp2(f32(l))))), i32(max(1.0, floor(geom.w / exp2(f32(l))))));
+      map += vt_gas_bilinear(2u * info.x, i32(l), n, u, v) * w;
+      aux += vt_gas_bilinear(2u * info.x + 1u, i32(l), n, u, v) * w;
+    }
+    let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0) * geo.y;
+    g.a += map * edge;
+    g.clumped += aux.w * edge;
+    if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
+  }
+  return g;
 }
 
 // Layer heights at a local point (local units): H2, cold, warm, lifted; and DIG.
@@ -226,12 +310,37 @@ fn vt_prim_range(n: u32) -> vec2u {
 // The solar layer of the prim that sets the blend (live clip.solar): amplitudes per
 // phase (rows[0].xyz, rows[1].x), plane z (rows[1].y), sech^2 heights (rows[2].xyz).
 struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f, plane: f32, h: vec3f }
-// Vertical profile of the circumgalactic dust (system row 15: plane z, scale
+// Vertical profile of the circumgalactic dust (system row 15: y plane z, z scale
 // height; dust-volume-deposit halo_density's exp(-|z|/.78)). C1.y stores the
 // halo over this profile, so coarse bricks carry its vertical shape exactly.
 fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
   let r = vt_tables[vt_systems[sys].tables.x + 15u];
   return select(1.0, exp(-abs(pl.z - r.y) / max(r.z, 1e-6)), r.z > 0.0);
+}
+
+// The halo's ellipsoid (system row 15: x in-plane semi-axis about the local
+// origin, y centre z, w vertical semi-axis; x = 0: no bound), applied
+// analytically: the bricks hold the halo unbounded, so its hard edge is never
+// resampled by coarse texels.
+fn vt_halo_inside(sys: u32, pl: vec3f) -> f32 {
+  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  if (r.x <= 0.0) { return 1.0; }
+  let q = vec3f(pl.xy / r.x, (pl.z - r.y) / max(r.w, 1e-6));
+  return select(0.0, 1.0, dot(q, q) < 1.0);
+}
+// Parameter interval [a, b] of the local ray o + d t inside the halo ellipsoid (b <= a: none).
+fn vt_halo_chord(sys: u32, o: vec3f, d: vec3f) -> vec2f {
+  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  if (r.x <= 0.0) { return vec2f(-1e30, 1e30); }
+  let s = vec3f(1.0 / r.x, 1.0 / r.x, 1.0 / max(r.w, 1e-6));
+  let ro = (o - vec3f(0.0, 0.0, r.y)) * s;
+  let rd = d * s;
+  let aa = max(dot(rd, rd), 1e-30);
+  let bb = dot(ro, rd);
+  let disc = bb * bb - aa * (dot(ro, ro) - 1.0);
+  if (disc <= 0.0) { return vec2f(1.0, 0.0); }
+  let root = sqrt(disc);
+  return vec2f((-bb - root) / aa, (-bb + root) / aa);
 }
 
 // Per-phase density of the solar layer's share at local z (lifted: the system's height hw).
@@ -397,9 +506,10 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
         b = VtDustTexels(mix(b.c0, a.c0, w), mix(b.c1, a.c1, w), mix(b.c2, a.c2, w));
       }
       let hs = vt_heights(pl);
-      let m = max(b.c2.y, 1e-3);
-      let d = b.c2.x;
-      let h = hs.h * m;
+      let gd = vt_gas_direct(sys, pl, fpl);
+      let d = gd.d;
+      let h = hs.h;
+      let m = 1.0;
       let cav = vt_cavity(s.node[k], pl);
       // Phi multiplies the map's share ((1 - blend) x the bricks); inside the
       // Local Bubble's blend radius the plane-parallel solar layer's share keeps only
@@ -414,12 +524,12 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
       }
       if (k == 0u) { x.phi = vec2f(mix(phi, detail, cav.blend), phi); }
       if ((mask & VT_DUST) != 0u) {
-        let kap = vec4f(b.c0.x * vt_sech2(d, h.x), b.c0.y * vt_sech2(d, h.y), b.c0.z * vt_sech2(d, h.z), b.c0.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
+        let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
         let layer = select(vec4f(0.0), vt_solar_layer(cav, pl.z, hs.h.w) * detail, cav.blend > 0.0);
         x.kappa += (kap + layer) * (cav.f * lw);
-        x.kappa_clumped += b.c1.x * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
+        x.kappa_clumped += gd.clumped * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
         // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
-        x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * lw;
+        x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
       }
       if ((mask & VT_NEB) != 0u) {
         let l3 = lw * lw * lw;
@@ -504,7 +614,9 @@ fn vt_handoff3(x: VtPhys, fp: f32) -> array<vec3f, 8> {
 
 // Closed-form prim columns in [s.t0, s.t1), t-ordered. Named clouds are
 // Gaussian ellipsoids: tau = tau0/s_min |d| e^(-q/2) / |M d| at closest
-// approach, modulated by the field's detail below the cloud (live maths).
+// approach, times the field's detail below the cloud: Phi(fine) / Phi(coarse),
+// two conditional means of one field, so the detail redistributes the
+// cloud's measured column and keeps its mass (no square root, no clamp).
 fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
   (*hits).n = 0u;
   for (var k = 0u; k < s.n; k++) {
@@ -535,7 +647,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       let fine = max(fp, 0.02 * s_big);
       let coarse = max(fine, min(2.0 * s_big, q.params.y));
       let pair = dust_pair(pl, vec2f(fine, coarse));
-      let detail = sqrt(clamp(pair.x / max(pair.y, 1e-3), 0.0, 16.0));
+      let detail = pair.x / max(pair.y, 1e-3);
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       var j = (*hits).n;
       while (j > 0u) {
@@ -569,11 +681,12 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     let n = vt_locate(sys, s.node[k], pm, lv);
     if (n == VT_NONE) { continue; }
     let b = vt_fetch_dust(n, pm);
-    let da = vt_fetch_dust(n, ol + dl * ta).c2.x;
-    let db = vt_fetch_dust(n, ol + dl * tb).c2.x;
+    let gm = vt_gas_direct(sys, pm, fpl);
+    let da = vt_gas_direct(sys, ol + dl * ta, fpl).d;
+    let db = vt_gas_direct(sys, ol + dl * tb, fpl).d;
     let len = (tb - ta) * length(dl);  // local length
     let hs = vt_heights(pm);
-    let h = hs.h * max(b.c2.y, 1e-3);
+    let h = hs.h;
     let cv = vt_cavity(s.node[k], pm);
     let cav = cv.f;
     let dd = db - da;
@@ -582,8 +695,8 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     // step crosses a small fraction of a layer: Simpson's rule there.
     if (abs(dd) > 0.05 * min(h.x, min(h.y, min(h.z, h.w)))) {
       let r = len / abs(dd);
-      f = vec4f(vt_sech2_cdf(db, h.x) - vt_sech2_cdf(da, h.x), vt_sech2_cdf(db, h.y) - vt_sech2_cdf(da, h.y),
-                vt_sech2_cdf(db, h.z) - vt_sech2_cdf(da, h.z), vt_exp_cdf(db, h.w) - vt_exp_cdf(da, h.w)) * sign(dd) * r;
+      f = vec4f(vt_sech2_cdf_diff(da, db, h.x), vt_sech2_cdf_diff(da, db, h.y),
+                vt_sech2_cdf_diff(da, db, h.z), vt_exp_cdf_diff(da, db, h.w)) * sign(dd) * r;
     } else {
       let d = 0.5 * (da + db);
       let pa = vec4f(vt_sech2(da, h.x), vt_sech2(da, h.y), vt_sech2(da, h.z), vt_expp(da, h.w));
@@ -591,13 +704,20 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
       let pb = vec4f(vt_sech2(db, h.x), vt_sech2(db, h.y), vt_sech2(db, h.z), vt_expp(db, h.w));
       f = (pa + 4.0 * pm + pb) * (len / 6.0);
     }
-    let hp = vt_halo_profile(sys, ol + dl * ta) + 4.0 * vt_halo_profile(sys, pm) + vt_halo_profile(sys, ol + dl * tb);
+    // The halo over the part of the step inside its ellipsoid (Simpson there).
+    let hc = vt_halo_chord(sys, ol, dl);
+    let ha = max(ta, hc.x);
+    let hb = min(tb, hc.y);
+    var hp = 0.0;
+    if (hb > ha) {
+      hp = (vt_halo_profile(sys, ol + dl * ha) + 4.0 * vt_halo_profile(sys, ol + dl * (0.5 * (ha + hb))) + vt_halo_profile(sys, ol + dl * hb)) * ((hb - ha) / (tb - ta));
+    }
     // The solar layer's share (plane-parallel; Simpson over the step, blend at the midpoint).
     var lay = vec4f(0.0);
     if (cv.blend > 0.0) {
       lay = (vt_solar_layer(cv, (ol + dl * ta).z, hs.h.w) + 4.0 * vt_solar_layer(cv, pm.z, hs.h.w) + vt_solar_layer(cv, (ol + dl * tb).z, hs.h.w)) * (len / 6.0);
     }
-    col += ((b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, 0.0)) * (1.0 - cv.blend) + lay) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
+    col += ((gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0)) * (1.0 - cv.blend) + lay) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
   }
   return col;
 }

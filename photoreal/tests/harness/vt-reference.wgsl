@@ -150,7 +150,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let beam = select(1e20, tan(radians(2.0)) * distance(cen.xyz, o), r_cfg[9].w > 0.0);
     let coarse = max(fine, min(2.0 * smax, beam));
     let pair = dust_pair(p, vec2f(fine, coarse));
-    let detail = sqrt(clamp(pair.x / max(pair.y, 1e-3), 0.0, 16.0));
+    let detail = pair.x / max(pair.y, 1e-3);
     local += cen.w / (6.283185307 * sprod) * exp(-0.5 * q) / sqrt(vv) * detail;
   }
   // Gas-map named clouds (dust_clouds): Gaussian ellipsoids broadened by

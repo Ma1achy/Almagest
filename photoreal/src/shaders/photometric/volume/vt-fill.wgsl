@@ -52,7 +52,6 @@ struct VtFillComp {
 @group(0) @binding(1) var<storage, read_write> f_staging: array<u32>;
 @group(0) @binding(3) var<storage, read> f_data: array<vec4f>;
 @group(0) @binding(5) var t_gmap: texture_2d_array<f32>;                // rgba32float, mip chain
-@group(0) @binding(6) var t_gaux: texture_2d_array<f32>;
 // Per-system fill rows (volume/fill-tables.ts VtFillRow), at f_data[8 system]:
 //   0 x first comp row (u32 bits), y comps (u32 bits), z total 12+log(O/H), w first gas row (u32 bits)
 //   1 cavity centre xyz (local), w in-plane radius (solar blend over [r, 2r]; 0 = off)
@@ -71,8 +70,9 @@ struct VtFillComp {
 var<private> u_gas: GasMapParams;
 var<private> g_layer: i32;
 var<private> g_lod: i32;
-fn gas_map(i: vec2i) -> vec4f { return textureLoad(t_gmap, i, g_layer, g_lod); }
-fn gas_aux(i: vec2i) -> vec4f { return textureLoad(t_gaux, i, g_layer, g_lod); }
+// One array texture (gas.ts VtGasMaps.maps): layer 2k columns, 2k + 1 aux.
+fn gas_map(i: vec2i) -> vec4f { return textureLoad(t_gmap, i, 2 * g_layer, g_lod); }
+fn gas_aux(i: vec2i) -> vec4f { return textureLoad(t_gmap, i, 2 * g_layer + 1, g_lod); }
 fn gas_cloud(i: i32) -> vec4f { return vec4f(0.0); }
 
 // Face-on gas columns at canonical q, box-filtered to the footprint fp
@@ -109,16 +109,15 @@ fn vt_gas_fp(q: vec3f, fp: f32) -> VtGasFp {
   return gf;
 }
 
-// dust-volume-deposit.wgsl halo_density, in local units, rows from f_rows.
+// dust-volume-deposit.wgsl halo_density without its ellipsoid cut, in local units, rows from f_rows.
 fn vt_fill_halo(p: vec3f, base: u32) -> f32 {
   let c = f_data[base + 3u];
   let cone_c = f_data[base + 4u];
   let misc = f_data[base + 5u];
   let d = p - c.xyz;
   let agn = misc.x;
-  let ext = vec3f(vec2f(max(misc.y, 4.8)), 1.15 + 1.10 * smoothstep(0., .04, agn));
-  let q = d / ext;
-  if (dot(q, q) >= 1. || (c.w <= 0.0 && agn <= 0.0)) { return 0.; }
+  // Unbounded: the sampler applies the ellipsoid analytically (vt_halo_inside).
+  if (c.w <= 0.0 && agn <= 0.0) { return 0.; }
   let r = max(length(d), .001);
   let axis = abs(dot(d / r, cone_c.xyz));
   let edge = cone_c.w;

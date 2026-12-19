@@ -28,7 +28,7 @@ export interface VtFillInputs {
   /** The tree's buffers (group 1, VT_BINDINGS systems, nodes, tables). */
   systems: GPUBuffer; tables: GPUBuffer;
   /** vt-fill.wgsl f_data (fill-tables.ts vtFillData). */
-  data: GPUBuffer; gasMap: GPUTexture; gasAux: GPUTexture;
+  data: GPUBuffer; gasMaps: GPUTexture;
   wisp: GPUTextureView; wispSampler: GPUSampler;
   nodes: GPUBuffer;
 }
@@ -53,7 +53,7 @@ export class VtFill {
     const ro = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'read-only-storage' } });
     const rw = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'storage' } });
     const gas = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } });
-    this.bgl0 = device.createBindGroupLayout({ label: 'vt fill g0', entries: [ro(0), rw(1), ro(3), gas(5), gas(6),
+    this.bgl0 = device.createBindGroupLayout({ label: 'vt fill g0', entries: [ro(0), rw(1), ro(3), gas(5),
       { binding: 8, visibility: C, texture: { viewDimension: '3d' } }, { binding: 9, visibility: C, sampler: {} }, rw(10)] });
     this.bgl1 = device.createBindGroupLayout({ label: 'vt fill g1', entries: [ro(0), ro(1), ro(3)] });
     this.bglApply = device.createBindGroupLayout({ label: 'vt apply g0', entries: [ro(0), rw(10), rw(11)] });
@@ -79,8 +79,7 @@ export class VtFill {
         { binding: 0, resource: { buffer: jb } },
         { binding: 1, resource: { buffer: this.staging } },
         { binding: 3, resource: { buffer: inp.data } },
-        { binding: 5, resource: inp.gasMap.createView({ dimension: '2d-array' }) },
-        { binding: 6, resource: inp.gasAux.createView({ dimension: '2d-array' }) },
+        { binding: 5, resource: inp.gasMaps.createView({ dimension: '2d-array' }) },
         { binding: 8, resource: inp.wisp },
         { binding: 9, resource: inp.wispSampler },
         { binding: 10, resource: { buffer: this.acc } },

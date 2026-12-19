@@ -29,23 +29,22 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
 export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext }
 
 export class VtGasMaps {
-  map: GPUTexture;
-  aux: GPUTexture;
+  /** Array layer 2k: face-on columns of layer k; 2k + 1: its aux (vt_gas_direct, vt-fill). */
+  maps: GPUTexture;
   params: GPUBuffer;
   /** Per layer: the CPU params (fill tables copy the primary's rows into the system table). */
   /** Per layer: params, named clouds, radial grid, and the mid-plane's z range per radial row (min, max; local units). */
   layers: { params: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
-  private constructor(map: GPUTexture, aux: GPUTexture, params: GPUBuffer) { this.map = map; this.aux = aux; this.params = params; }
+  private constructor(maps: GPUTexture, params: GPUBuffer) { this.maps = maps; this.params = params; }
 
   static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R): Promise<VtGasMaps> {
     const levels = Math.log2(n) + 1;
     const layers = Math.max(1, comps.length);
-    const tex = (label: string) => device.createTexture({ label, size: [n, n, layers], format: 'rgba32float', mipLevelCount: levels,
+    const maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * layers], format: 'rgba32float', mipLevelCount: levels,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
-    const map = tex('vt gas map'), aux = tex('vt gas aux');
     const params = device.createBuffer({ label: 'vt gas params', size: Math.max(1, comps.length) * GAS_PARAM_VEC4 * 16,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    const out = new VtGasMaps(map, aux, params);
+    const out = new VtGasMaps(maps, params);
     const build = await createGasMapBuilder(device);
     const mip = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: MIP_WGSL, label: 'vt gas mip' }), entryPoint: 'main' } });
     for (const [layer, c] of comps.entries()) {
@@ -55,14 +54,15 @@ export class VtGasMaps {
       device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
       const g = build(c.gas, c.ctx, n);
       const enc = device.createCommandEncoder();
-      enc.copyTextureToTexture({ texture: g.map }, { texture: map, origin: [0, 0, layer] }, [n, n, 1]);
-      enc.copyTextureToTexture({ texture: g.aux }, { texture: aux, origin: [0, 0, layer] }, [n, n, 1]);
-      for (let l = 1; l < levels; l++) for (const t of [map, aux]) {
+      enc.copyTextureToTexture({ texture: g.map }, { texture: maps, origin: [0, 0, 2 * layer] }, [n, n, 1]);
+      enc.copyTextureToTexture({ texture: g.aux }, { texture: maps, origin: [0, 0, 2 * layer + 1] }, [n, n, 1]);
+      for (let l = 1; l < levels; l++) for (const a of [2 * layer, 2 * layer + 1]) {
+        const t = maps;
         const p = enc.beginComputePass();
         p.setPipeline(mip);
         p.setBindGroup(0, device.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: t.createView({ dimension: '2d', baseMipLevel: l - 1, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 }) },
-          { binding: 1, resource: t.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 }) },
+          { binding: 0, resource: t.createView({ dimension: '2d', baseMipLevel: l - 1, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 }) },
+          { binding: 1, resource: t.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 }) },
         ] }));
         const m = n >> l;
         p.dispatchWorkgroups(Math.ceil(m / 8), Math.ceil(m / 8));
@@ -80,7 +80,7 @@ export class VtGasMaps {
     return vtMidplaneRange(g.midplane, g.rMin, g.lnSpan, r0, r1);
   }
 
-  destroy() { this.map.destroy(); this.aux.destroy(); this.params.destroy(); }
+  destroy() { this.maps.destroy(); this.params.destroy(); }
 }
 
 /** The maps' aux.x (young mid-plane: warp and corrugation) bounded per radial row over azimuth (min, max; local units). */
