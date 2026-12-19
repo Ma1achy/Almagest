@@ -617,8 +617,10 @@ fn vt_handoff3(x: VtPhys, fp: f32) -> array<vec3f, 8> {
 // Closed-form prim columns in [s.t0, s.t1), t-ordered. Named clouds are
 // Gaussian ellipsoids: tau = tau0/s_min |d| e^(-q/2) / |M d| at closest
 // approach, times the field's detail below the cloud: Phi(fine) / Phi(coarse),
-// two conditional means of one field, so the detail redistributes the
-// cloud's measured column and keeps its mass (no square root, no clamp).
+// two conditional means of one field (no square root, no clamp). It is
+// meant to redistribute the cloud's measured column, but Phi(coarse) is not
+// exactly the conditional mean of Phi(fine): clouds keep 0.72-1.05 of their
+// mass on the brick gate's sightlines (ruling 3 open: per-cloud normaliser).
 fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
   (*hits).n = 0u;
   for (var k = 0u; k < s.n; k++) {
