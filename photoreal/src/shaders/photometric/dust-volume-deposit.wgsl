@@ -24,9 +24,6 @@
 @group(0) @binding(5) var<storage, read> lod_weights: array<f32>;
 @group(0) @binding(6) var<storage, read_write> dust_emit: array<vec4<f32>>;
 @group(0) @binding(7) var<storage, read_write> accum: array<atomic<u32>>;
-@group(0) @binding(8) var<uniform> u_vol: VolumetricUniform;
-@group(0) @binding(9) var t_ext3d: texture_3d<f32>;
-@group(0) @binding(10) var s_ext3d: sampler;
 // Per level: largest single-packet emissivity (f32 bits; positive floats order as u32).
 @group(0) @binding(11) var<storage, read_write> peak: array<atomic<u32>, 32>;
 
@@ -54,7 +51,7 @@ fn illuminate(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_ind
   var m = vec4f(0);
   for (var i = lane; i < area*DV_NZ; i += 256u) {
     let g = origin + vec3u(i%w, (i%area)/w, i/area);
-    let j = textureLoad(sources, vec3i(g)+vec3i(0,0,i32(DV_NZ)), 0).yzw;
+    let j = textureLoad(sources, vec3i(g), 0).yzw;
     let p = grid.xyz + (vec3f(g)+.5)*cell;
     rgb += j;
     m += vec4f(p,dot(p,p))*dot(j,vec3f(1));
@@ -77,123 +74,6 @@ fn illuminate(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_ind
   }
 }
 
-@group(0) @binding(14) var halo_out: texture_storage_3d<rgba16float, write>;
-@group(0) @binding(15) var wisps: texture_3d<f32>;
-@group(0) @binding(16) var repeat_wisps: sampler;
-
-fn halo_density(p: vec3f) -> f32 {
-  let d = p - u_vol.ambient_cfg.xyz;
-  let agn = u_vol.ambient_cfg.w;
-  let q = d / halo_extent(u_vol.hii_if_tint.w, agn);
-  if (dot(q,q) >= 1.) { return 0.; }
-  let r = max(length(d), .001);
-  let axis = abs(dot(d / r, u_vol.agn_cone.xyz));
-  let edge = u_vol.agn_cone.w;
-  let cone = smoothstep(edge - .12, min(edge + .08, .995), axis);
-  let k = .085 * u_vol.cfg0.w * exp(-length(d.xy)/1.95 - abs(d.z)/.78)
-        + .22 * agn * cone * exp(-r/2.4);
-  return k * (.58 + .84 * textureSampleLevel(wisps, repeat_wisps, p * .34, 0.).w);
-}
-
-fn shadow_tau(p: vec3<f32>, light: vec3<f32>, r_soft2: f32, skip: f32) -> f32 {
-  let to_l = light - p;
-  let dist = length(to_l);
-  if (dist <= skip + 1e-3) { return 0.0; }
-  let dir = to_l / dist;
-  let span = dist - skip;
-  let r_soft = sqrt(max(r_soft2, 1e-4));
-  var tau = 0.0;
-  for (var i = 0u; i < 4u; i++) {
-    let f = array<f32, 4>(0.08, 0.28, 0.58, 0.88)[i];
-    let w = array<f32, 4>(0.16, 0.24, 0.30, 0.30)[i];
-    let t = skip + span * f;
-    let blur = clamp(t * r_soft / max(dist * 0.16, 1e-3), 0.0, 1.0);
-    let sample = p + dir * t;
-    let disc = sample_ext3d_dual(t_ext3d, s_ext3d, sample,
-      u_vol.casc0_center, u_vol.casc1_center, u_vol.casc_z_cfg, blur);
-    tau += w * span * (disc + halo_density(sample));
-  }
-  return min(tau, 22.0);
-}
-
-// Scattered light leaves a packet as J * phase(cos theta), with theta between
-// the light's direction and the view. The deposit is view independent: it
-// stores J (band weights with the phase function's mean of 1), the moment
-// F = sum(lum(J_i) g_i/g h_i) along each light's direction h_i (a second
-// order term scatters with 0.55 g) and S = sum(lum(J_i)), all mass and
-// k(lambda) weighted. The march applies phase_draine_hg along F with
-// g |F|/S (dust-volume-march.wgsl). That is exact only for one light and
-// single scattering; the second-order lobe (HG at 0.55 g) and several light
-// directions collapse into one lobe that keeps the first angular moment.
-struct Scatter {
-  j: vec3<f32>,
-  f: vec3<f32>,
-  s: f32,
-}
-
-fn scatter_one(acc: ptr<function, Scatter>, h: vec3<f32>, irr: vec3<f32>, tau: f32, k: vec3<f32>, km: vec3<f32>) {
-  let alb = u_vol.albedo_g.xyz;
-  let a0 = exp(-min(tau * k, vec3<f32>(24.0)));
-  // Second order: light that scatters once on the way keeps part of the column.
-  let ms = exp(-min(.45 * tau * k, vec3<f32>(24.0))) * (1.0 - a0) * .5 * clamp(u_vol.cfg0.z, .2, 1.6);
-  let w1 = km * irr * alb * a0;
-  let w2 = km * irr * alb * alb * 1.18 * ms;
-  let l1 = (w1.x + w1.y + w1.z) / 3.0;
-  let l2 = (w2.x + w2.y + w2.z) / 3.0;
-  (*acc).j += w1 + w2;
-  (*acc).f += (l1 + 0.55 * l2) * h;
-  (*acc).s += l1 + l2;
-}
-
-// Scattered starlight of a packet (k(lambda)-weighted mass km) per unit
-// source area, before the phase function.
-fn inscatter_source(pos: vec3<f32>, s_mean: f32, s_min: f32, km: vec3<f32>, gain: f32) -> Scatter {
-  var acc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
-  let n = min(u32(round(u_vol.hg_g_cnt.w)), 16u);
-  let debug_mode = select(0u, obs.counts_pad.w, obs.counts_pad.z == 1u);
-  let strength = select(0.0, gain, debug_mode == 0u || debug_mode == 6u);
-  if (strength <= 1e-3 || n == 0u || max(u_vol.albedo_g.x, max(u_vol.albedo_g.y, u_vol.albedo_g.z)) <= 1e-3) {
-    return acc;
-  }
-  let k = obs.k_ext_flags.xyz;
-  let skip = max(s_min * 1.65, u_vol.casc_z_cfg.w * 0.85);
-  let cloud2 = s_mean * s_mean;
-  for (var i = 0u; i < n; i++) {
-    let li = radiation[i];
-    let d = li.pos_rad.xyz - pos;
-    let d2 = dot(d,d);
-    let irr = li.flux.xyz * (strength / (d2 + li.pos_rad.w + cloud2));
-    if (any(irr > vec3f(0))) {
-      scatter_one(&acc, d * inverseSqrt(max(d2,1e-6)), irr,
-        shadow_tau(pos, li.pos_rad.xyz, li.pos_rad.w, skip), k, km);
-    }
-  }
-  return acc;
-}
-
-// View-independent halo opacity, emissivity and phase moments. Use
-// the same shadow and source operator as the thin disc. The strength
-// slider scales scattered light only, never the foreground column.
-@compute @workgroup_size(4,4,4)
-fn halo_field(@builtin(global_invocation_id) gid: vec3u) {
-  if (obs.flux_cfg.w == 0. || (u_vol.cfg0.w == 0. && u_vol.ambient_cfg.w == 0.)) { return; }
-  let extent = halo_extent(u_vol.hii_if_tint.w, u_vol.ambient_cfg.w);
-  let p = u_vol.ambient_cfg.xyz + extent * ((vec3f(gid)+.5)/vec3f(48,48,16)-1.);
-  let density = halo_density(p);
-  var sc: Scatter;
-  if (density > 0.) {
-    sc = inscatter_source(p, 0., 0., density * obs.k_ext_flags.xyz, u_vol.cfg0.y);
-  }
-  // Placed galaxies may carry their entire spectrum in grid cells.
-  // Match the outer stellar grid scale even when the SSP sum is zero.
-  let l = DV_LEVELS - 1u;
-  let cell = dv_cell(l, true);
-  let cells = bitcast<f32>(atomicLoad(&peak[l])) / (cell.x*cell.y*cell.z);
-  let store = DV_EMIT_STORE / max(1e-30, max(cells, 12.*bitcast<f32>(atomicLoad(&peak[7]))));
-  textureStore(halo_out, gid + vec3u(0,0,64), vec4f(density, min(sc.j*store,vec3f(60000))));
-  textureStore(halo_out, gid + vec3u(0,0,96), clamp(vec4f(sc.f,sc.s)*store,vec4f(-60000),vec4f(60000)));
-}
-
 fn dv_quat(q_in: vec4<f32>) -> mat3x3<f32> {
   let q = normalize(q_in);
   let x = q.x; let y = q.y; let z = q.z; let w = q.w;
@@ -203,7 +83,6 @@ fn dv_quat(q_in: vec4<f32>) -> mat3x3<f32> {
     vec3<f32>(2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)),
   );
 }
-
 
 // World covariance of the packet convolved with the voxel (0.3 voxel^2 per
 // world axis: the box variance 1/12 plus trilinear reconstruction). The
@@ -307,8 +186,8 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   let pop_u = sp.meta_word;
   let arch = meta_archetype(pop_u);
   if ((arch == ARCHETYPE_POINT_STAR && !nuclear_point(pop_u) && !population_member(pop_u)) || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u) { return false; }
-  let stars = arch != ARCHETYPE_FRACTAL_DUST;
-  if (stars != (level.z != 0u) || (stars && population(sp) < 8u)) { return false; }
+  // Stars only: dust and gas are fields in the brick tree.
+  if (arch == ARCHETYPE_FRACTAL_DUST || level.z == 0u || population(sp) < 8u) { return false; }
   let prov_filter = i32(obs.k_ext_flags.w);
   if (prov_filter >= 0 && i32(meta_provenance(pop_u)) != prov_filter) { return false; }
   let res = residuals[idx];
@@ -337,9 +216,6 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
   // integrated cross-section of the intrinsic packet below.
   // Compact isotropic narrow-line region, sigma in disc scale lengths.
   var s_raw = select(intrinsic, vec3f(.035), nuclear_point(pop_u));
-  if (arch == ARCHETYPE_FRACTAL_DUST && clip.solar[2].z > 0.0) {
-    s_raw.z = length(vec2f(intrinsic.z, clip.solar[2].z));
-  }
   let rq = dv_quat(sp.quat + res.dquat);
   let s_max = max(s_raw.x, max(s_raw.y, s_raw.z));
   let n_lv = u32(clip.cfg.x);
@@ -349,7 +225,7 @@ fn route(idx: u32, p: ptr<function, Packet>) -> bool {
     rq[0] * rq[0] * s_raw.x * s_raw.x + rq[1] * rq[1] * s_raw.y * s_raw.y + rq[2] * rq[2] * s_raw.z * s_raw.z);
   // Smooth stellar populations need multiple samples across a scale
   // height. Keep the narrow axis resolved in the elongated arm kernels.
-  let span = s_max / (select(0.75, 1.8, stars) * clip.lv[0].w);
+  let span = s_max / (1.8 * clip.lv[0].w);
   if (!(span >= 0.0 && span < 1e30) || !all(abs(pos) < vec3<f32>(1e30))) { return false; }
   var l = n_lv - 1u;
   for (var k = 0u; k + 1u < n_lv; k++) {
@@ -373,21 +249,7 @@ var<workgroup> wg_peak: atomic<u32>;
 fn measure_one(idx: u32) -> f32 {
   var p: Packet;
   if (!route(idx, &p)) { return 0.0; }
-  // The cull pass rewrites the packet's own emission each frame with w = 0;
-  // w = 1 marks it as already holding its scattered light, and the second
-  // word the scattered light's direction moment F and luminance S.
-  var emit = p.emit;
-  if (level.z == 0u && dust_emit[2u * idx].w < 0.5) {
-    var sc = Scatter(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
-    if (p.mass > 0.0 && obs.flux_cfg.w > 0.5) {
-      let s_min = min(p.s_raw.x, min(p.s_raw.y, p.s_raw.z));
-      // Scattered light integrates to mass * k(lambda) * source over the packet.
-      sc = inscatter_source(p.pos, (p.s_raw.x + p.s_raw.y + p.s_raw.z) / 3.0, s_min, p.mass * obs.k_ext_flags.xyz, u_vol.cfg0.x);
-    }
-    emit += sc.j;
-    dust_emit[2u * idx] = vec4<f32>(emit, 1.0);
-    dust_emit[2u * idx + 1u] = vec4<f32>(sc.f, sc.s);
-  }
+  let emit = p.emit;
   let v = dv_grid(level.x, level.z != 0u).w;
   let vox = dv_cell(level.x, level.z != 0u);
   let vox_vol = vox.x * vox.y * vox.z;
@@ -462,7 +324,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (!route(gid.x, &p)) { return; }
   let ef = emission_fixed();
   let emit = dust_emit[2u * gid.x].xyz * ef;
-  let mom = select(dust_emit[2u * gid.x + 1u] * ef, vec4f(0), level.z != 0u);
+  let mom = vec4f(0.0);
   let mass = p.mass;
   let s_raw = p.s_raw;
   let rq = p.rq;

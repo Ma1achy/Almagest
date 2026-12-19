@@ -15,8 +15,7 @@ import { PassGraph, type PassDecl, type TimedContext } from '../../src/photometr
 /** Each GPU object is a string tag so a trace reads as the commands encoded. */
 function fakeBindings(): FrameBindings {
   const names = [
-    'lodPipe', 'clearTilesPipe', 'clearBg', 'splatExtVolPipe', 'splatExtVolBg', 'resolveExtVolPipe',
-    'resolveExtVolBg', 'extAccumBuf', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
+    'lodPipe', 'clearTilesPipe', 'clearBg', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
     'spillPipe', 'spillBg', 'spillDispatch',
     'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
     'autoExpClearPipe',
@@ -82,12 +81,11 @@ function ctx(over: Partial<FrameContext> = {}): FrameContext {
 }
 
 const RADIATIVE = [
-  'clear-tiles', 'ext-volume-splat', 'ext-volume-resolve', 'cull-count', 'dust-volume',
+  'clear-tiles', 'cull-count', 'dust-volume',
   'prefix-tiles', 'scatter-tiles', 'sort-tiles', 'raster-tiles',
   'auto-exposure',
 ];
 const ALL_ON = {
-  buildExtVolume: true,
   runAutoExposure: true,
 };
 
@@ -139,9 +137,6 @@ describe('frame graphs', () => {
       ...cp(0, 'lodPipe', 'lodBg0', '3'),
       ...cp(1, 'lodPipe', 'lodBg1', '1'),
       ...cp(5, 'clearTilesPipe', 'clearBg', '1'),
-      'clearBuffer extAccumBuf',
-      ...cp(7, 'splatExtVolPipe', 'splatExtVolBg', '16'),
-      ...cp(8, 'resolveExtVolPipe', 'resolveExtVolBg', '24,24,16'),
       ...cp(6, 'cullCountPipe', 'cullBg', '16'),
       'compute ts30', '  end', 'compute ts29', '  end',
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
@@ -161,7 +156,7 @@ describe('frame graphs', () => {
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 18, 19, 28, 29, 30];
+    const slots = [0, 1, 5, 6, 9, 10, 11, 12, 13, 16, 18, 19, 28, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
   });
 

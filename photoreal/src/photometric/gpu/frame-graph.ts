@@ -12,10 +12,8 @@
 import type { TelescopePass } from './telescope';
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
-import { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ } from '../generated/abi';
 import type { DustVolume } from '../dust-volume';
 
-export { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ };
 export const MAX_LOD_PASSES = 5;
 
 /** GPU objects the passes bind, resolved by the renderer just before each execution. */
@@ -24,11 +22,6 @@ export interface FrameBindings {
   lodPassBgs: (GPUBindGroup | null)[];
   clearTilesPipe: GPUComputePipeline;
   clearBg: GPUBindGroup;
-  splatExtVolPipe: GPUComputePipeline;
-  splatExtVolBg: GPUBindGroup;
-  resolveExtVolPipe: GPUComputePipeline;
-  resolveExtVolBg: GPUBindGroup;
-  extAccumBuf: GPUBuffer;
   cullCountPipe: GPUComputePipeline;
   cullBg: GPUBindGroup;
   dustVolume: DustVolume;
@@ -87,7 +80,6 @@ export interface FrameContext extends TimedContext {
   width: number;
   height: number;
 
-  buildExtVolume: boolean;
   tileField?: boolean;
   runAutoExposure: boolean;
 
@@ -126,7 +118,6 @@ export function createFrameContext(
     halfH: 0,
     width: 0,
     height: 0,
-    buildExtVolume: false,
     runAutoExposure: false,
     displayTarget: null,
     linearTarget: null,
@@ -179,7 +170,6 @@ export const FRAME_RESOURCES = {
   tileEntries: pass(),
   tileBounds: pass(),
   projPrims: pass(),
-  extAccum: pass(),
   // Dust clipmap levels, per-splat dust emission and the march outputs.
   dustEmit: pass(),
   dustVolume: pass('texture'),
@@ -187,7 +177,6 @@ export const FRAME_RESOURCES = {
   fgTrans: pass(),
   autoExpHist: pass(),
 
-  ext3d: persistent('texture'),
   autoExpState: persistent(),
 
   displayTarget: transient('texture'),
@@ -260,42 +249,6 @@ export const clearTilesPass: FramePass = {
     ),
 };
 
-/**
- * Pass 1b: splat the dual-cascade 96x96x64 extinction volume into the atomic accumulator. Runs
- * before the cull whenever 3D dust is on, so the cull and the compose sample this frame's volume.
- */
-export const extVolumeSplatPass: FramePass = {
-  name: 'ext-volume-splat',
-  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights'],
-  writes: ['extAccum'],
-  timestampSlots: [7],
-  enabled: (ctx) => ctx.buildExtVolume,
-  encode: (enc, ctx) => {
-    enc.clearBuffer(ctx.b.extAccumBuf);
-    compute(enc, ctx, 7, ctx.b.splatExtVolPipe, ctx.b.splatExtVolBg, blocks(ctx.activeSlots));
-  },
-};
-
-/** Pass 1c: resolve the accumulator into the 3D extinction texture. */
-export const extVolumeResolvePass: FramePass = {
-  name: 'ext-volume-resolve',
-  reads: ['extAccum'],
-  writes: ['ext3d'],
-  timestampSlots: [8],
-  enabled: (ctx) => ctx.buildExtVolume,
-  encode: (enc, ctx) =>
-    compute(
-      enc,
-      ctx,
-      8,
-      ctx.b.resolveExtVolPipe,
-      ctx.b.resolveExtVolBg,
-      EXT_VOL_NX / 4,
-      EXT_VOL_NY / 4,
-      EXT_VOL_NZ / 4,
-    ),
-};
-
 /** Pass 1d: ellipsoid setup, band LUT and tile counting. */
 export const cullCountPass: FramePass = {
   name: 'cull-count',
@@ -309,7 +262,7 @@ export const cullCountPass: FramePass = {
 /** Pass 1d': dust clipmap deposit and resolve (slot 30), then the half-resolution dust march (slot 29). */
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
-  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'ext3d', 'turb3d'],
+  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'turb3d'],
   writes: ['dustVolume'],
   timestampSlots: [29, 30],
   encode: (enc, ctx) => {
@@ -569,8 +522,6 @@ export const fixtureReadbackPass: FramePass = {
 /** Clear through auto exposure: the passes every graph shares, in their fixed order. */
 export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   clearTilesPass,
-  extVolumeSplatPass,
-  extVolumeResolvePass,
   cullCountPass,
   dustVolumePass,
   prefixTilesPass,

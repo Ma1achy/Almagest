@@ -235,7 +235,13 @@ export function assembleScene(
     // The scene's parameters (so consumers see the merger) over the first spec's structure, with
     // every galaxy's anchors placed in world space.
     structureCtx: { ...first.structureCtx, params, anchors, placedPopulations: true },
-    galaxies: scene.galaxies.map((g, i) => ({ ctx: parts[i]!.structureCtx, place: vtPlace(g.map) })),
+    // The brick tree reads each galaxy's canonical gas (BRICKS 5.6) through its
+    // placement. Interacting specs emit without an equilibrium (their packets
+    // carried the scene's dust); the tree gets the progenitor's own disc.
+    galaxies: scene.galaxies.map((g, i) => {
+      const own = parts[i]!.structureCtx;
+      return { ctx: own.gas ? own : buildGalaxyStructureContext(g.spec.params, true), place: vtPlace(g.map) };
+    }),
     resolvedStarLum1e6LsunR: resolved,
     absorbedBol1e6Lsun: absorbed,
     emittedIr1e6Lsun: emittedIr,

@@ -148,6 +148,13 @@ fn vt_gas_block_row(gb: u32, u: f32, k: u32) -> vec4f {
   return mix(vt_tables[gb + 4u + 2u * i + k], vt_tables[gb + 4u + 2u * (i + 1u) + k], x - f32(i));
 }
 struct VtGasDirect { a: vec4f, clumped: f32, d: f32 }
+// Step hint for a host march (private, not part of the contract): set
+// vt_hint_dl to the ray's local direction before vt_sample; vt_gas_direct
+// leaves the smallest |distance to a sheet| / |rate the ray crosses it| over
+// the components in vt_hint.x, 1 / the fastest crossing rate in vt_hint.y,
+// and vt_sample the thinnest layer height (local units) in vt_hint.z.
+var<private> vt_hint_dl: vec3f;
+var<private> vt_hint: vec3f;
 // Face-on amplitudes per phase (H2, cold, warm, lifted; local units), clumped
 // H2, and d = z - z0 of the primary sheet at local pl, footprint fpl (local).
 fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
@@ -172,6 +179,8 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
     let map = vt_gas_sample(2u * info.x, u, v, lod);
     let aux = vt_gas_sample(2u * info.x + 1u, u, v, lod);
     let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0) * geo.y;
+    let rate = abs(dot(vec3f(vt_tables[cr].z, vt_tables[cr + 1u].z, vt_tables[cr + 2u].z), vt_hint_dl)) / geo.x;
+    vt_hint = vec3f(min(vt_hint.x, abs(q.z - aux.x) / geo.x / max(rate, 1e-30)), min(vt_hint.y, 1.0 / max(rate, 1e-30)), vt_hint.z);
     g.a += map * edge;
     g.clumped += aux.w * edge;
     if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
@@ -486,6 +495,7 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
         b = VtDustTexels(mix(b.c0, a.c0, w), mix(b.c1, a.c1, w), mix(b.c2, a.c2, w));
       }
       let hs = vt_heights(pl);
+      vt_hint = vec3f(1e30, 1e30, min(hs.h.x, min(hs.h.y, hs.h.z)));
       let gd = vt_gas_direct(sys, pl, fpl);
       let d = gd.d;
       let h = hs.h;
@@ -541,7 +551,8 @@ fn vt_kappa3(x: VtPhys) -> vec3f {
 // Normalised to a mean of 1 over the sphere (the deposit's convention).
 fn vt_hg(c: f32, g: f32) -> f32 {
   let g2 = g * g;
-  return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * c, 1e-6), 1.5);
+  let d = max(1.0 + g2 - 2.0 * g * c, 1e-6);
+  return (1.0 - g2) / (d * sqrt(d));
 }
 
 // Emissivity toward the viewer per world unit^3 per frame band:

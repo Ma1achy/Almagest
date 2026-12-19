@@ -59,8 +59,6 @@ export function cameraPath(path, n, keyframes = null) {
 export const SUBPASS_TO_PASS = Object.freeze({
   lodSpawnMs: 'lod-spawn',
   clearMs: 'clear-tiles',
-  extSplatMs: 'ext-volume-splat',
-  extResolveMs: 'ext-volume-resolve',
   cullCountMs: 'cull-count',
   prefixMs: 'prefix-tiles',
   scatterMs: 'scatter-tiles',
@@ -89,8 +87,6 @@ export const PASS_FAMILY = Object.freeze({
   'filter-telescope': 'display',
   scene: 'display',
   telescope: 'display',
-  'ext-volume-splat': 'extinction-volume',
-  'ext-volume-resolve': 'extinction-volume',
   'auto-exposure': 'display',
   'compose-display': 'display',
 });

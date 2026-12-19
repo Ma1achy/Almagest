@@ -46,7 +46,6 @@ import rngWgsl from '../rosse-core/rng.wgsl?raw';
 import noiseWgsl from '../rosse-core/noise.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
 import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl?raw';
-import resolveExtVolumeWgsl from '../shaders/photometric/resolve-ext-volume.wgsl?raw';
 import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
 import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
 import dustVolumeDepositWgsl from '../shaders/photometric/dust-volume-deposit.wgsl?raw';
@@ -55,7 +54,6 @@ import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?r
 import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wgsl?raw';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
-import splatExtVolumeWgsl from '../shaders/photometric/splat-ext-volume.wgsl?raw';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
 import { skyAndLensingShaderCode, SKY_AND_LENSING_SOURCES } from './sky-and-lensing-shader';
 import { resolveWgslModule } from './gpu/wgsl-modules';
@@ -86,9 +84,6 @@ import {
   METERING_PATTERNS,
 } from './camera-optics';
 import {
-  EXT_VOL_NX,
-  EXT_VOL_NY,
-  EXT_VOL_NZ,
   LINEAR_TAPS,
   MAX_LOD_PASSES,
   TILE_ROWS,
@@ -451,8 +446,6 @@ export class RenderResources {
   private lodPipe: GPUComputePipeline | null = null;
   private clearTilesPipe: GPUComputePipeline | null = null;
   private cullCountPipe: GPUComputePipeline | null = null;
-  private splatExtVolPipe: GPUComputePipeline | null = null;
-  private resolveExtVolPipe: GPUComputePipeline | null = null;
   private prefixTilesPipe: GPUComputePipeline | null = null;
   private scatterTilesPipe: GPUComputePipeline | null = null;
   private sortTilesPipe: GPUComputePipeline | null = null;
@@ -480,10 +473,6 @@ export class RenderResources {
   private turb3dSampler: GPUSampler | null = null;
 
   // Dual-Cascade 96x96x64 3D Extinction Volume + clamp-to-edge trilinear sampler
-  private extAccumBuf: GPUBuffer | null = null;
-  private ext3dTex: GPUTexture | null = null;
-  private ext3dView: GPUTextureView | null = null;
-  private ext3dSampler: GPUSampler | null = null;
 
   private film?: FilmPass;
   get filmReading() { return this.film?.reading; }
@@ -545,8 +534,6 @@ export class RenderResources {
   private lodPassBgs: (GPUBindGroup | null)[] = [null, null, null, null, null];
   private clearBg: GPUBindGroup | null = null;
   private cullBg: GPUBindGroup | null = null;
-  private splatExtVolBg: GPUBindGroup | null = null;
-  private resolveExtVolBg: GPUBindGroup | null = null;
   private prefixBg: GPUBindGroup | null = null;
   private scatterBg: GPUBindGroup | null = null;
   private readonly rowOffsets: GPUBuffer[] = [];
@@ -763,8 +750,6 @@ export class RenderResources {
     this.lodPassBgs = [null, null, null, null, null];
     this.clearBg = null;
     this.cullBg = null;
-    this.splatExtVolBg = null;
-    this.resolveExtVolBg = null;
     this.prefixBg = null;
     this.scatterBg = null;
     this.sortBg = null;
@@ -858,26 +843,6 @@ export class RenderResources {
     bakePass.end();
     device.queue.submit([bakeEnc.finish()]);
 
-    // 2. Dual-Cascade 96x96x64 3D Extinction Volume (atomic u32 accumulator + rgba16float 3D texture)
-    this.extAccumBuf = device.createBuffer({
-      size: EXT_VOL_NX * EXT_VOL_NY * EXT_VOL_NZ * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    this.ext3dTex = device.createTexture({
-      size: [EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ],
-      dimension: '3d',
-      format: 'rgba16float',
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-    });
-    this.ext3dView = this.ext3dTex.createView({ dimension: '3d' });
-    this.ext3dSampler = device.createSampler({
-      magFilter: 'linear',
-      minFilter: 'linear',
-      mipmapFilter: 'nearest',
-      addressModeU: 'clamp-to-edge',
-      addressModeV: 'clamp-to-edge',
-      addressModeW: 'clamp-to-edge',
-    });
 
     this.lodPipe = this.lease!.scope('Pipeline lodPipe', () => device.createComputePipeline({
       layout: 'auto',
@@ -895,20 +860,6 @@ export class RenderResources {
       },
     }));
 
-    this.splatExtVolPipe = this.lease!.scope('Pipeline splatExtVolPipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ code: resolveShaderImports(splatExtVolumeWgsl) }),
-        entryPoint: 'main',
-      },
-    }));
-    this.resolveExtVolPipe = this.lease!.scope('Pipeline resolveExtVolPipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ code: resolveShaderImports(resolveExtVolumeWgsl) }),
-        entryPoint: 'main',
-      },
-    }));
     const prefixScatterMod = device.createShaderModule({
       code: resolveShaderImports(tilePrefixScatterWgsl),
     });
@@ -1229,27 +1180,9 @@ export class RenderResources {
       ],
     });
     this.dustVolume.bind(this.obsBuf!, this.volUniformBuf!, this.splatsBuf!, this.residualsBuf!, this.lodWeightsBuf!,
-      this.ext3dView!, this.ext3dSampler!, this.turb3dView!, this.turb3dSampler!);
+      this.turb3dView!, this.turb3dSampler!);
 
-    this.splatExtVolBg = dev.createBindGroup({
-      layout: this.splatExtVolPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.obsBuf! } },
-        { binding: 1, resource: { buffer: this.volUniformBuf! } },
-        { binding: 2, resource: { buffer: this.splatsBuf! } },
-        { binding: 3, resource: { buffer: this.residualsBuf! } },
-        { binding: 4, resource: { buffer: this.lodWeightsBuf! } },
-        { binding: 5, resource: { buffer: this.extAccumBuf! } },
-      ],
-    });
 
-    this.resolveExtVolBg = dev.createBindGroup({
-      layout: this.resolveExtVolPipe!.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.extAccumBuf! } },
-        { binding: 1, resource: this.ext3dView! },
-      ],
-    });
 
     this.prefixBg = dev.createBindGroup({
       layout: this.prefixTilesPipe!.getBindGroupLayout(0),
@@ -1506,7 +1439,7 @@ export class RenderResources {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
       this.dustVolumeVol = volBytes;
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
-        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, galaxyScale(params), params, this.currentData.structureCtx);
+        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, this.currentData.structureCtx);
       // The brick tree's scene: what its build reads (gas per galaxy, the
       // halo floats, the ISM), not the lighting sliders.
       const data = this.currentData;
@@ -2160,7 +2093,6 @@ export class RenderResources {
     halfH: number,
     width: number,
     height: number,
-    buildExtVolume: boolean,
     runAutoExposure = false,
     recordTimestamps = false,
   ): FrameContext {
@@ -2178,7 +2110,6 @@ export class RenderResources {
     ctx.halfH = halfH;
     ctx.width = width;
     ctx.height = height;
-    ctx.buildExtVolume = buildExtVolume;
     ctx.runAutoExposure = runAutoExposure;
     ctx.tileField = this.tileField;
     ctx.displayTarget = null;
@@ -2197,11 +2128,6 @@ export class RenderResources {
     b.lodPassBgs = this.lodPassBgs;
     b.clearTilesPipe = this.clearTilesPipe!;
     b.clearBg = this.clearBg!;
-    b.splatExtVolPipe = this.splatExtVolPipe!;
-    b.splatExtVolBg = this.splatExtVolBg!;
-    b.resolveExtVolPipe = this.resolveExtVolPipe!;
-    b.resolveExtVolBg = this.resolveExtVolBg!;
-    b.extAccumBuf = this.extAccumBuf!;
     b.cullCountPipe = this.cullCountPipe!;
     b.cullBg = this.cullBg!;
     b.dustVolume = this.dustVolume;
@@ -2466,11 +2392,6 @@ export class RenderResources {
     const tAfterLodCpu = performance.now();
 
     const dbg = obs.shaderDebugMode ?? 0;
-    const extVolWanted =
-      obs.enableDust &&
-      obs.presentMode >= 1 &&
-      params.subjectMode !== 'star' &&
-      params.subjectMode !== 'artefact';
     const ctx = this.prepareFrameContext(
       activeTotalSlots,
       tilesX,
@@ -2480,7 +2401,6 @@ export class RenderResources {
       halfH,
       w,
       h,
-      extVolWanted,
       obs.presentMode === 1,
       recordTimestamps,
     );
@@ -3204,7 +3124,6 @@ export class RenderResources {
       h,
       false,
       false,
-      false,
     );
     ctx.fixtureReadback = { buffer: readBuf, bytes: readBytes };
     fixtureGraph.execute(enc, ctx);
@@ -3358,10 +3277,6 @@ export class RenderResources {
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
 
-    const extVolWanted =
-      linearSceneObs.enableDust &&
-      params.subjectMode !== 'star' &&
-      params.subjectMode !== 'artefact';
     let enc = this.device.createCommandEncoder();
     const ctx = this.prepareFrameContext(
       activeTotalSlots,
@@ -3372,7 +3287,6 @@ export class RenderResources {
       halfH,
       w,
       h,
-      extVolWanted,
       false,
     );
     if (stage === 'optics' || stage === 'calibrated') {

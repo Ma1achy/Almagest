@@ -204,6 +204,11 @@ export class VtHost {
     const gals = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
     // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
     if (!gals.length) return null;
+    // A context from the catalogue worker loses the gas's non-enumerable
+    // back-reference (AnalyticDiscGas.frame); the map builders read it.
+    for (const g of gals) {
+      if (!(g.ctx.gas as { frame?: unknown }).frame) Object.defineProperty(g.ctx.gas, 'frame', { value: { ...g.ctx, gas: null }, enumerable: false });
+    }
     const gas = await VtGasMaps.build(dev, gals.map(g => ({ gas: g.ctx.gas!, ctx: g.ctx })), 512);
     const primary = gals[0]!;
     const vol = inp.vol, k = inp.kpcPerUnit;
@@ -261,7 +266,8 @@ export class VtHost {
     const res = new VtResidency(tree, pool, maxLevel);
     const fill = new VtFill(dev, pool);
     await fill.ready;
-    const content = sceneContent(parts, { c: haloC, r: haloR, z: haloZ }, VT_CONTENT_CAP);
+    // Composed scenes use full (unflattened) bricks, 4x the slots: one level coarser.
+    const content = sceneContent(parts, { c: haloC, r: haloR, z: haloZ }, parts.length > 1 ? VT_CONTENT_CAP - 1 : VT_CONTENT_CAP);
     Q.writeBuffer(this.stats, 0, new Uint32Array(4));
     for (const [i, b] of this.lgParams.entries()) {
       Q.writeBuffer(b, 0, new Uint32Array([lightRow, 0, VT_LIGHT_GROUPS, i]));

@@ -26,7 +26,7 @@
 @group(0) @binding(12) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
-// Unresolved starlight per stellar level (upper z half of each texture).
+// Unresolved starlight per stellar level.
 @group(0) @binding(20) var t_m0: texture_3d<f32>;
 @group(0) @binding(21) var t_m1: texture_3d<f32>;
 @group(0) @binding(22) var t_m2: texture_3d<f32>;
@@ -93,11 +93,10 @@ fn dv_jitter(g: vec2<u32>) -> vec3<f32> {
 
 var<private> star_inv_store: array<f32, 6>;
 
-// Unresolved starlight of stellar level l (upper z half of the moment level).
+// Unresolved starlight of stellar level l.
 fn dv_aux(l: u32, p: vec3f) -> vec4f {
   let uv = dv_coords(l, p, true);
-  let z = clamp(uv.z, 0.5 / f32(DV_NZ), 1.0 - 0.5 / f32(DV_NZ));
-  let u = vec3f(uv.xy, 0.5 * z + 0.5);
+  let u = vec3f(uv.xy, clamp(uv.z, 0.5 / f32(DV_NZ), 1.0 - 0.5 / f32(DV_NZ)));
   var m: vec4<f32>;
   switch l {
     case 0u: { m = textureSampleLevel(t_m0, s_lv, u, 0.0); }
@@ -427,14 +426,16 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         let floor_w = clip.lv[0].w;
         var hi = 0u;
         var t = span.t0;
+        // Across the sheets: from the span's entry, then from each sample's
+        // own distance and crossing rate (vt_hint).
+        vt_hint_dl = dl;
+        var vert = m_sheet_step(sys, ol + dl * t, dl, span_fp(ray, t) * lw);
         while (t < span.t1) {
           if (steps >= DV_MAX_STEPS) { break; }
           steps += 1u;
           let fp = span_fp(ray, t);
           // Along the ray: 1.4 footprints (never under the finest stellar
           // voxel); across the sheets: m_sheet_step. Never below a footprint.
-          let pl = ol + dl * t;
-          let vert = m_sheet_step(sys, pl, dl, fp * lw);
           let step_t = max(min(1.4 * max(fp, floor_w) / d_len, vert), fp / d_len) * u_acc.cfg.y;
           let dt = min(step_t, span.t1 - t);
           while (hi < np && hits.hit[hi].t < t + dt) {
@@ -448,6 +449,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           // a thirty-third on frames that are averaged).
           let fpg = max(fp, u_acc.cfg.x * step_w);
           let x = vt_sample(span, eye + dir * tm, fpg, mask);
+          vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
           let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
           if (kd > 0.0) {
             let add = vt_emit3(x, dir, fpg, VT_LIGHT) * step_w;

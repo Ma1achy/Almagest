@@ -1,29 +1,22 @@
 /**
- * The gas clipmap follows the camera. The stellar grids share its xy
- * spacing and stay centred on the galaxy to resolve the inner bulge.
- * One march integrates both and records transmittance for point stars.
+ * The volume march. Dust, gas, their scattered light and IR are read through
+ * the sparse brick tree (volume/host.ts, VolumeSampler); unresolved
+ * starlight still comes from the stellar grids (concentric on the galaxy)
+ * until S3. One march integrates both and records transmittance for point
+ * stars.
  */
-import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
-import { inverseWeight, defaultDustFieldParams, dustFieldUniform, DUST_FIELD_FLOATS } from './physics/dust/field';
+import { cameraEye, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
-import { MYR_PER_KPC_PER_KMS } from './physics/units';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
-import { params as gasPriors } from './physics/data/params';
-import { columnSigma, fieldStretch } from './physics/gas/turbulence';
-import { localCavity, localClouds } from './subsystems/local-ism';
 import { GpuClock, bandRows, marchGroups, marchPlan } from './gpu/submit-budget';
 import { VtHost, type VtSceneInput } from './volume/host';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
-/** Named clouds the march integrates analytically (DV_CLOUDS in dust-volume-common.wgsl). */
-export const DV_CLOUDS = 68;
-// z voxel / xy voxel per level (DV_ZR in dust-volume-common.wgsl).
-const DV_ZR = [0.25, 0.25, 0.25, 0.25, 0.125, 0.0625] as const;
 /**
  * Frames in the march's running mean. Each samples every segment at a
  * jittered point and the ray at a jittered point of its 2x2 pixel block
@@ -53,20 +46,14 @@ export interface DustVolumeShaders {
 
 export class DustVolume {
   private device: GPUDevice | null = null;
-  private levels: GPUTexture[] = [];
-  private storageViews: GPUTextureView[] = [];
-  private sampledViews: GPUTextureView[] = [];
   /** Per level: the scattered light's direction moment F and luminance S. */
   private momentLevels: GPUTexture[] = [];
   private accum: GPUBuffer | null = null;
   /** Ping-pong of the coarse-only field (G) the resolve pulls down level by level. */
   private gTex: GPUTexture[] = [];
-  private gMomentTex: GPUTexture[] = [];
   private clipBuf: GPUBuffer | null = null;
-  private occupancy: GPUBuffer | null = null;
   private levelBufs: GPUBuffer[] = [];
   private sampler: GPUSampler | null = null;
-  private fieldBuf: GPUBuffer | null = null;
   private tile: GPUTexture | null = null;
   private blue: GPUBuffer | null = null;
   /** The field is flat (unit) until the worker's bake arrives. */
@@ -75,7 +62,6 @@ export class DustVolume {
   private measurePipe: GPUComputePipeline | null = null;
   private clearPipe: GPUComputePipeline | null = null;
   private depositLayout: GPUBindGroupLayout | null = null;
-  private peak: GPUBuffer | null = null;
   radiation: GPUBuffer | null = null;
   private illuminatePipe: GPUComputePipeline | null = null;
   private illuminateBg: GPUBindGroup | null = null;
@@ -150,7 +136,8 @@ export class DustVolume {
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
-  private readonly clipF32 = new Float32Array(36 + 4 * 4 * DV_CLOUDS + 12 + STELLAR_PATTERN_FLOATS);
+  /** DustClip: levels (lv, cfg) then the stellar pattern. */
+  private readonly clipF32 = new Float32Array(28 + STELLAR_PATTERN_FLOATS);
   private armContext?: GalaxyStructureContext;
   private pattern = stellarPattern();
   private spectraPipe?: GPUComputePipeline;
@@ -164,10 +151,7 @@ export class DustVolume {
   private depKeyIn = '';
   /** Everything the march reads from them (camera, screen, source area, phase). */
   private marchKeyIn = '';
-  private fieldKey = '';
   private lodCopy = new Float32Array(0);
-  /** Extinction cascade centres the levels were deposited with. */
-  private cascRef: number[] = [];
   private lodCount = -1;
   /** The band table the cull's packet emission comes from. */
   lutKey: unknown = '';
@@ -206,18 +190,6 @@ export class DustVolume {
     // Deposit: enable dust (31), supplementary LUT (27), k(lambda) and the
     // provenance filter (36..39), active count, mode and debug word.
     let dep = `${obs[71]}|${obs[27]},${obs[31]}|${j(obs.subarray(36, 40))}|${counts[2]},${counts[3]}`;
-    if (vol) {
-      // Cascade centres within a quarter of a cascade-1 voxel of the ones
-      // deposited with count as unmoved (hysteresis, so no boundary flicker).
-      const q = Math.max(vol[23] ?? 0, 1e-9) / 4;
-      const now = Array.from(vol.subarray(12, 24));
-      const moved = this.cascRef.length !== 12 ||
-        now.some((x, i) => (i % 4 === 3 || i >= 8 ? x !== this.cascRef[i] : Math.abs(x - this.cascRef[i]!) > q));
-      if (moved) this.cascRef = now;
-      const cas = this.cascRef;
-      // Scatter strength, multiple-scatter boost, albedo, light count, cascades, AGN cone.
-      dep += `|${[0, 1, 2, 3, 4, 5, 6, 11, 35, 36, 37, 38, 39].map((i) => vol[i])}|${cas.join()}|${j(vol.subarray(24, 28))}`;
-    }
     // Not the exposure (reserved0.w) or the noise seed (counts.y).
     this.marchKeyIn = `${vol ? j(vol) : ''}|${j(obs.subarray(0, 32))}|${obs[48]},${obs[49]},${obs[50]}`;
     // Detection uses range and the fixed instrument, independent of
@@ -232,20 +204,10 @@ export class DustVolume {
   ): void {
     this.device = device;
     for (let l = 0; l < DV_LEVELS; l++) {
-      const tex = device.createTexture({
-        // The coarse dust atlas also holds two 32-slice halo fields.
-        size: [DV_N, DV_N, l === DV_LEVELS - 1 ? DV_NZ * 2 : DV_NZ],
-        dimension: '3d',
-        format: 'rgba16float',
-        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-      });
-      this.levels.push(tex);
       this.momentLevels.push(device.createTexture({
-        size: [DV_N, DV_N, 2 * DV_NZ], dimension: '3d', format: 'rgba16float',
+        size: [DV_N, DV_N, DV_NZ], dimension: '3d', format: 'rgba16float',
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
-      this.storageViews.push(tex.createView({ dimension: '3d' }));
-      this.sampledViews.push(tex.createView({ dimension: '3d' }));
       // One uniform per level and z half: (level, first z slice of the half).
       for (let h = 0; h < 4; h++) {
         const buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -253,8 +215,8 @@ export class DustVolume {
         this.levelBufs.push(buf);
       }
     }
-    for (let k = 0; k < 4; k++) {
-      (k < 2 ? this.gTex : this.gMomentTex).push(device.createTexture({
+    for (let k = 0; k < 2; k++) {
+      this.gTex.push(device.createTexture({
         size: [DV_N, DV_N, DV_NZ], dimension: '3d', format: 'rgba16float',
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
@@ -266,9 +228,7 @@ export class DustVolume {
       size: DV_N * DV_N * (DV_NZ / 2) * 64,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
-    this.occupancy = device.createBuffer({ size: DV_LEVELS * 2048 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     this.starPeak = device.createBuffer({ size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.peak = device.createBuffer({ size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.clipBuf = device.createBuffer({ size: this.clipF32.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
@@ -285,12 +245,8 @@ export class DustVolume {
       entries: [
         buf(0, 'uniform'), buf(1, 'uniform'), buf(2, 'uniform'),
         buf(3, 'read-only-storage'), buf(4, 'read-only-storage'), buf(5, 'read-only-storage'),
-        buf(6, 'storage'), buf(7, 'storage'), buf(8, 'uniform'),
-        { binding: 9, visibility: C, texture: { sampleType: 'float', viewDimension: '3d' } },
-        { binding: 10, visibility: C, sampler: { type: 'filtering' } },
+        buf(6, 'storage'), buf(7, 'storage'),
         buf(11, 'storage'), buf(12, 'storage'),
-        { binding: 15, visibility: C, texture: { sampleType: 'float', viewDimension: '3d' } },
-        { binding: 16, visibility: C, sampler: { type: 'filtering' } },
       ],
     });
     const depositModule = device.createShaderModule({ code: shaders.deposit });
@@ -338,7 +294,6 @@ export class DustVolume {
       this.accBufs.push(b);
     }
     this.ensureHalf(64, 64);
-    this.fieldBuf = device.createBuffer({ size: 4 * DUST_FIELD_FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     // GAMER filter LUT (physics/dust/gamer.ts): ln(G / M) over (|z_r|, sigma_u, alpha).
     this.tile = device.createTexture({
       size: [LUT_N, LUT_N, LUT_NA], dimension: '3d', format: 'r16float', mipLevelCount: 1,
@@ -434,8 +389,8 @@ export class DustVolume {
     return this.half.map((t, i) => ({ binding: 19 + i, resource: t.createView() }));
   }
 
-  bind(obs: GPUBuffer, vol: GPUBuffer, splats: GPUBuffer, residuals: GPUBuffer, lodWeights: GPUBuffer,
-    ext3d: GPUTextureView, ext3dSampler: GPUSampler, turbulence: GPUTextureView, repeat: GPUSampler): void {
+  bind(obs: GPUBuffer, _vol: GPUBuffer, splats: GPUBuffer, residuals: GPUBuffer, lodWeights: GPUBuffer,
+    turbulence: GPUTextureView, repeat: GPUSampler): void {
     const dev = this.device!;
     if (this.marchBgs.length) return;
     if (!this.vt) {
@@ -449,7 +404,7 @@ export class DustVolume {
     }
     for (let lh = 0; lh < 4 * DV_LEVELS; lh++) {
       const l = lh >> 2;
-      const peak = (lh & 2) ? this.starPeak! : this.peak!;
+      const peak = this.starPeak!;
       this.depositBgs.push(dev.createBindGroup({
         layout: this.depositLayout!,
         entries: [
@@ -461,13 +416,8 @@ export class DustVolume {
           { binding: 5, resource: { buffer: lodWeights } },
           { binding: 6, resource: { buffer: this.dustEmit! } },
           { binding: 7, resource: { buffer: this.accum! } },
-          { binding: 8, resource: { buffer: vol } },
-          { binding: 9, resource: ext3d },
-          { binding: 10, resource: ext3dSampler },
           { binding: 11, resource: { buffer: peak } },
           { binding: 12, resource: { buffer: this.radiation! } },
-          { binding: 15, resource: turbulence },
-          { binding: 16, resource: repeat },
         ],
       }));
       this.resolveBgs.push(dev.createBindGroup({
@@ -479,13 +429,9 @@ export class DustVolume {
           // G of the next coarser level (the coarsest level reads nothing).
           { binding: 3, resource: this.gTex[(l + 1) % 2]!.createView({ dimension: '3d' }) },
           { binding: 4, resource: this.sampler! },
-          { binding: 5, resource: this.storageViews[l]! },
-          { binding: 6, resource: { buffer: this.occupancy! } },
           { binding: 7, resource: { buffer: peak } },
           { binding: 8, resource: this.gTex[l % 2]!.createView({ dimension: '3d' }) },
-          { binding: 9, resource: this.gMomentTex[(l + 1) % 2]!.createView({ dimension: '3d' }) },
           { binding: 10, resource: this.momentLevels[l]!.createView({ dimension: '3d' }) },
-          { binding: 11, resource: this.gMomentTex[l % 2]!.createView({ dimension: '3d' }) },
         ],
       }));
     }
@@ -520,56 +466,12 @@ export class DustVolume {
   }
 
   /**
-   * Place the clipmap. `vol` is the compiled volumetric uniform (galaxy box at floats 12..15
-   * and 20). Each level centre follows the camera's pivot,
-   * stays inside the galaxy box and snaps to two of its own voxels, so the deposit is identical
-   * from frame to frame while the camera moves within a voxel pair.
+   * Size the stellar grids and record the eye (residency prefetches along its
+   * velocity). `vol` is the compiled volumetric uniform (galaxy box at float 15).
+   * The levels are concentric on the galaxy; the coarsest spans the galaxy
+   * box (within a factor of two), so zooming never re-voxelises them.
    */
-  writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, kpcPerUnit = 1,
-    ism: { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number } = {}, ctx?: GalaxyStructureContext): void {
-    const gas = ctx?.gas;
-    const fp = defaultDustFieldParams(kpcPerUnit, camera.winding);
-    // Shear comes from the raster's table, which already carries the winding.
-    // The ISM parameters act on the field as they did on the packets
-    // (volumetric-lighting.ts): b scales the log-column width relative to
-    // the calibrated default, and a sub-Alfvenic field moves more octaves
-    // to the field-aligned (filament) mix. Both are smooth in the parameter
-    // and keep every channel's unit mean. (Scaling the shear instead would
-    // rotate the far disc by many radians per percent.)
-    const b = ism.drivingB ?? gasPriors.drivingB;
-    const ma = ism.alfvenMach ?? gasPriors.alfvenMach;
-    // The packet envelopes already carry vertical structure. Reserve
-    // part of the shear and flattening for the sub-packet cascade.
-    // External discs mix over a cloud lifetime. Inside the measured
-    // solar cavity the phase mixture is reconstructed separately.
-    const external = gas && !gas.tables.profiles.ring;
-    // Planck/Edenhofer high-pass gradients at |b| = 3..30 deg have
-    // mean gx²/gy² = .846: structure about 9% flatter than wide. GAMER
-    // has one global anisotropy (no per-octave factors), and coordinate
-    // scaling enters the gradient energy quadratically, so z is scaled by
-    // 1 / sqrt(.846) for every octave.
-    fp.vertical = 1 / Math.sqrt(.846);
-    // Calibrate the unresolved log-density contrast jointly with
-    // sheet-normal mixing, which smooths the packet-scale gradients.
-    if (external) fp.strength *= 1.4;
-    // The eddy backtrace supplies the angle and local strain. Twirl
-    // multiplier from the GAMER Milky Way calibration (gamer.ts).
-    fp.shear = 1.3;
-    if (gas) {
-      const g = gas.tables.profiles;
-      fp.regime += inverseWeight(g.masses.stars, g.r25) ?? 0;
-    }
-    fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
-    fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
-    if (!this.tileReady) fp.strength = 0;
-    this.fieldKey = '';
-    const fieldU = dustFieldUniform(fp);
-    this.fieldKey = Array.prototype.join.call(fieldU);
-    queue.writeBuffer(this.fieldBuf!, 0, fieldU);
-    const u = this.clipF32;
-    const galC = [vol[12] ?? 0, vol[13] ?? 0, vol[14] ?? 0];
-    const galE = 1 / Math.max(vol[15] ?? 0.2, 1e-6);
-    const galEz = 1 / Math.max(vol[20] ?? 0.6, 1e-6);
+  writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, ctx?: GalaxyStructureContext): void {
     const eye = cameraEye(camera);
     // Residency prefetches along the camera's velocity (BRICKS 6.2).
     const now = performance.now() / 1000;
@@ -579,89 +481,20 @@ export class DustVolume {
     }
     this.eye = [eye[0], eye[1], eye[2]];
     this.eyeAt = now;
-    const r = cameraRotationMatrix(camera);
-    const fwd = [-(r[6] ?? 0), -(r[7] ?? 0), -(r[8] ?? 1)];
-    // The pivot depends on the pose alone (Orbit and Fly at one pose render
-    // the same frame): the eye inside the galaxy box, otherwise where the
-    // view axis meets the mid-plane, or its closest approach to the centre.
-    const inBox = Math.abs(eye[0] - galC[0]!) < galE && Math.abs(eye[1] - galC[1]!) < galE && Math.abs(eye[2] - galC[2]!) < galEz;
-    let along = (galC[0]! - eye[0]) * fwd[0]! + (galC[1]! - eye[1]) * fwd[1]! + (galC[2]! - eye[2]) * fwd[2]!;
-    if (Math.abs(fwd[2]!) > 1e-6) {
-      const hit = (galC[2]! - eye[2]) / fwd[2]!;
-      const hx = eye[0] + fwd[0]! * hit - galC[0]!;
-      const hy = eye[1] + fwd[1]! * hit - galC[1]!;
-      if (hit > 0 && Math.hypot(hx, hy) < galE) along = hit;
-    }
-    along = Math.max(along, 0);
-    const pivot: [number, number, number] = inBox ? [eye[0], eye[1], eye[2]] : [eye[0] + fwd[0]! * along, eye[1] + fwd[1]! * along, eye[2] + fwd[2]! * along];
-    const dEye = Math.hypot(eye[0] - pivot[0], eye[1] - pivot[1], eye[2] - pivot[2]);
-    // The coarsest level spans the galaxy box (within a factor of two);
-    // the finer levels follow the camera. Sizes do not change with zoom,
-    // so zooming never re-voxelises the field.
+    const u = this.clipF32;
+    const galE = 1 / Math.max(vol[15] ?? 0.2, 1e-6);
     const e0 = 2 ** Math.ceil(Math.log2(galE * 1.05)) / 2 ** (DV_LEVELS - 1);
-    // Coarse to fine: each level centres ahead of the pivot, keeps the
-    // galaxy mid-plane inside its middle (dust lives there), and nests in
-    // the level above with a two-voxel margin so the pull-down chain is
-    // unbroken. Then it snaps to two of its own voxels.
-    let parentLo: number[] | null = null;
-    let parentHi: number[] | null = null;
-    for (let l = DV_LEVELS - 1; l >= 0; l--) {
-      const e = e0 * 2 ** l;
-      const ez = e * DV_ZR[l]! * (DV_NZ / DV_N);
-      const v = (2 * e) / DV_N;
-      const vz = v * DV_ZR[l]!;
-      const ahead = Math.max(0.6 * e - dEye, 0);
-      const half = [e, e, ez];
-      const reach = [Math.max(galE - e, 0), Math.max(galE - e, 0), Math.max(galEz - ez, 0)];
-      const lo: number[] = [];
-      for (let k = 0; k < 3; k++) {
-        let c = pivot[k]! + fwd[k]! * ahead;
-        if (k === 2) c = Math.min(Math.max(c, galC[2]! - 0.5 * ez), galC[2]! + 0.5 * ez);
-        c = Math.min(Math.max(c, galC[k]! - reach[k]!), galC[k]! + reach[k]!);
-        const pitch = 2 * (k < 2 ? v : vz);
-        if (parentLo && parentHi) {
-          const margin = 2 * pitch;
-          c = Math.min(Math.max(c, parentLo[k]! + half[k]! + margin), parentHi[k]! - half[k]! - margin);
-        }
-        lo.push(Math.round((c - half[k]!) / pitch) * pitch);
-        u[l * 4 + k] = lo[k]!;
-      }
-      u[l * 4 + 3] = v;
-      parentLo = lo;
-      parentHi = lo.map((x, k) => x + 2 * half[k]!);
-    }
+    u.fill(0, 0, 28);
+    for (let l = 0; l < DV_LEVELS; l++) u[l * 4 + 3] = (2 * e0 * 2 ** l) / DV_N;
     u[24] = DV_LEVELS;
     u[25] = enabled && (vol[15] ?? 0) > 0 ? 1 : 0;
     u[26] = 1;
-    // Packet kernels and voxel filtering can extend back into the Bubble.
-    // Reconstruct the same boundary instead of applying the legacy 400 pc mask.
-    u.set(localCavity(kpcPerUnit, ism.localIsm ?? 0, ism.localBubble), 28);
-    // Per cloud: centre and tau_V0 / s_min, then its axes over their sigmas
-    // (rows of the map to unit-variance coordinates).
-    const clouds = localClouds(kpcPerUnit, ism.localIsm ?? 0).slice(0, DV_CLOUDS);
-    u.fill(0, 36);
-    clouds.forEach((c, i) => {
-      const o = 36 + 16 * i;
-      const [x, y, z, w] = c.quat;
-      const axes = [
-        [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)],
-        [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)],
-        [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)],
-      ];
-      u.set([...c.pos, c.tauV0 / Math.min(...c.scale)], o);
-      axes.forEach((a, k) => u.set(a.map(v => v / c.scale[k]!), o + 4 + 4 * k));
-    });
-    u[27] = clouds.length;
-    if (gas?.solarLayer) u.set(gas.solarLayer, 36 + 16 * DV_CLOUDS);
-    // Unresolved cloud dispersal normal to the sheet. One cold-gas
-    // crossing distance over the cloud lifetime, in scene units.
-    if (external) u[36 + 16 * DV_CLOUDS + 10] = gasPriors.sigmaCold * gasPriors.lifetime / (MYR_PER_KPC_PER_KMS * kpcPerUnit);
     if (this.armContext !== ctx) {
       this.armContext = ctx;
       this.markInputsChanged();
       this.pattern = stellarPattern(ctx);
     }
-    u.set(this.pattern, 36 + 16 * DV_CLOUDS + 12);
+    u.set(this.pattern, 28);
     this.enabled = u[25] === 1;
     queue.writeBuffer(this.clipBuf!, 0, u);
   }
@@ -688,8 +521,8 @@ export class DustVolume {
     defer = false,
   ): { deposited: boolean; marched: boolean } {
     const slots = activeSlots;
-    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 36 + 16 * DV_CLOUDS + 12))}|${this.depKeyIn}|${layer}`;
-    const marchKey = `${depKey}|${this.marchKeyIn}|${this.fieldKey}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
+    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 28))}|${this.depKeyIn}|${layer}`;
+    const marchKey = `${depKey}|${this.marchKeyIn}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
     // Supplementary layers and the display march after them share the
     // levels and `half`. A layer whose inputs hold restores its own copy, so
     // a refining frame redoes neither the deposits nor the marches.
@@ -717,8 +550,6 @@ export class DustVolume {
     this.lastMarch = cacheable ? marchKey : '';
     // Disabled: the march writes an empty volume without reading the levels.
     if (this.enabled && deposit) {
-      enc.clearBuffer(this.occupancy!);
-      enc.clearBuffer(this.peak!);
       enc.clearBuffer(this.starPeak!);
       // Dispatches in one pass see each other's writes, level by level.
       const groups = Math.ceil(Math.max(slots, 1) / 64);
