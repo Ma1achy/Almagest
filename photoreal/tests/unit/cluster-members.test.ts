@@ -31,7 +31,7 @@ describe('young cluster members', () => {
     expect(frame.members.buf.slice(0,n*16)).toEqual(stars);
   });
 
-  it('reuses the foreground column when the camera turns in place', () => {
+  it('reuses the foreground column while the eye stays within 1% of the range', () => {
     const g = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params);
     const co = new Float32Array(44);
     co[17] = 1000; co[21] = 1; co[23] = 3; co[25] = 1; co[27] = 1;
@@ -47,8 +47,17 @@ describe('young cluster members', () => {
     cold.update(fly(turned),7,detectionLimit(co,4),4.73,4,{co,area:1});
     expect(cold.activeCount).toBeGreaterThan(0);
     expect(warm.sources.map(s => s.lum1e6LsunR)).toEqual(cold.sources.map(s => s.lum1e6LsunR));
-    // A step sideways integrates a new column.
-    const moved = {...fly(turned), flyPos: base.flyPos!.map((v,k) => k ? v : v+.3) as [number,number,number]};
+    // A small step reuses the column integrated from the old eye, within a tolerance.
+    const step = (dx: number) => ({...fly(turned), flyPos: base.flyPos!.map((v,k) => k ? v : v+dx) as [number,number,number]});
+    const near = step(.3);
+    warm.update(near,7,detectionLimit(co,4),4.73,4,{co,area:1});
+    const exact = new ClusterFrame(g.splats, g.structureCtx);
+    exact.update(near,7,detectionLimit(co,4),4.73,4,{co,area:1});
+    const total = (f: ClusterFrame) => f.sources.reduce((a, s) => a + s.lum1e6LsunR, 0);
+    expect(Math.abs(total(warm) / total(exact) - 1)).toBeLessThan(.01);
+    expect(Math.abs(warm.activeCount - exact.activeCount)).toBeLessThanOrEqual(Math.max(2, .02 * exact.activeCount));
+    // A step beyond 1% of the range integrates a new column.
+    const moved = step(3);
     warm.update(moved,7,detectionLimit(co,4),4.73,4,{co,area:1});
     const fresh = new ClusterFrame(g.splats, g.structureCtx);
     fresh.update(moved,7,detectionLimit(co,4),4.73,4,{co,area:1});

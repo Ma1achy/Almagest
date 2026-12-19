@@ -116,7 +116,8 @@ export class ClusterFrame {
   private readonly used: Uint8Array;
   private readonly keys: Float64Array;
   // Foreground tau and brightness per source with the eye and near clip
-  // they were integrated for. Turning the camera in place reuses them.
+  // they were integrated for. Turning the camera in place, or moving it by
+  // under 1% of a cluster's range, reuses them.
   private readonly fronts: Float64Array;
   private lastView = '';
   activeCount = 0;
@@ -170,7 +171,8 @@ export class ClusterFrame {
       const lf = this.functions[i]!;
       if (this.ctx && detector && edge > -radius && limit < lf.top) {
         const near = camera.nearClip ?? .012, f = this.fronts, o = 6*i;
-        if (f[o] !== eye[0] || f[o+1] !== eye[1] || f[o+2] !== eye[2] || f[o+3] !== near) {
+        // The column changes slowly with the eye: reuse it within 1% of the range.
+        if (!(Math.hypot(f[o]!-eye[0]!, f[o+1]!-eye[1]!, f[o+2]!-eye[2]!) < .01*range) || f[o+3] !== near) {
           const {tau,brightness} = foreground(this.ctx,s.center,x,y,z,range,near);
           f[o] = eye[0]!; f[o+1] = eye[1]!; f[o+2] = eye[2]!; f[o+3] = near;
           f[o+4] = tau; f[o+5] = brightness;
