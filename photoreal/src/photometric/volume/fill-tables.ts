@@ -89,6 +89,19 @@ export interface VtFillRowInput {
   wisp: { frequency: number; on: boolean };
 }
 
+/**
+ * The live march's local plane-parallel layer (density.ts solarLayer): amplitudes per phase as
+ * columns through the layer (A P(0)/h = its mid-plane density), its plane z and sech^2 heights.
+ * The cavity prim carries it to the sampler (prims.ts cavityPrim); the fill uses it for bounds.
+ */
+export function vtSolarLayer(ctx: GalaxyStructureContext): { amp: number[]; plane: number; heights: number[] } | null {
+  const s = ctx.gas?.solarLayer;
+  if (!s || !((ctx.params.localBubble ?? 0) > 0)) return null;
+  const amp = [0, 1, 2].map(c => s[c]! * 4 / (1.813799364 * s[4 + c]!));
+  amp.push(s[3]! * 2 / s[7]!);
+  return { amp, plane: s[8]!, heights: [0, 1, 2].map(c => 1 / s[4 + c]!) };
+}
+
 /** Fill rows of one system (VT_FILL_ROWS vec4 rows). */
 export function vtFillRows(i: VtFillRowInput): Float32Array {
   const rows = new Float32Array(4 * VT_FILL_ROWS);
@@ -100,11 +113,9 @@ export function vtFillRows(i: VtFillRowInput): Float32Array {
     // cavity radii, as amplitudes (A P(0)/h = the layer's mid-plane density).
     const cav = localCavity(k, i.ism.localIsm ?? 0, i.ism.localBubble);
     rows.set([cav[0]!, cav[1]!, cav[2]!, cav[3]!], 4 * VtFillRow.cavity);
-    const s = gas.solarLayer;
-    const amp = [0, 1, 2].map(c => s[c]! * 4 / (1.813799364 * s[4 + c]!));
-    amp.push(s[3]! * 2 / s[7]!);
-    rows.set(amp, 4 * VtFillRow.solar);
-    rows[4 * VtFillRow.solarPlane] = s[8]!;
+    const l = vtSolarLayer(i.ctx)!;
+    rows.set(l.amp, 4 * VtFillRow.solar);
+    rows[4 * VtFillRow.solarPlane] = l.plane;
   }
   rows.set([...i.halo.centre, i.halo.strength], 4 * VtFillRow.halo);
   rows.set(i.halo.cone, 4 * VtFillRow.cone);

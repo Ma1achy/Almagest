@@ -57,8 +57,10 @@ export function buildFixture(): Fixture {
   // Scales and prims on some nodes.
   for (let n = 0; n < tree.count; n++) tree.setWord(n, VtNodeWord.scaleDust, floatBits(0.5 + (n % 7) * 0.25));
   const prims = new Float32Array(4 * VT_PRIM_FLOATS);
-  packPrim(prims, 0, { centre: [0.3, 0.2, 0.01], kind: VtPrimKind.CAVITY, params: [0.25, 0.3, 0.2, 0.05], params2: [0.1, 0.04, 0, 0] });
-  packPrim(prims, 1, { centre: [-1.2, -0.9, -0.01], kind: VtPrimKind.CAVITY, params: [0.3, 0.2, 0.2, 0], params2: [0.2, 0.05, 0, 0] });
+  packPrim(prims, 0, { centre: [0.3, 0.2, 0.01], kind: VtPrimKind.CAVITY, params: [0.25, 0.3, 0.2, 0.05], params2: [0.1, 0.04, 0, 0],
+    rows: [[0.8, 1.6, 0.9], [0.3, 0.012, 0], [0.02, 0.05, 0.12]] });  // solar layer: amplitudes, plane z, heights
+  packPrim(prims, 1, { centre: [-1.2, -0.9, -0.01], kind: VtPrimKind.CAVITY, params: [0.3, 0.2, 0.2, 0], params2: [0.2, 0.05, 0, 0],
+    rows: [[0.5, 1.1, 0.7], [0.2, -0.008, 0], [0.025, 0.06, 0.1]] });
   packPrim(prims, 2, { centre: [-0.5, 0.6, 0.0], kind: VtPrimKind.CLOUD, rows: [[20, 0, 0], [0, 30, 0], [0, 0, 50]], params: [3.0, 0.1, 0, 0] });
   packPrim(prims, 3, { centre: [0.9, -0.4, 0.02], kind: VtPrimKind.CLOUD, rows: [[14, 3, 0], [-2, 18, 1], [0, 0, 40]], params: [1.5, 0.08, 0, 0] });
   for (let n = 0; n < tree.count; n++) tree.setWord(n, VtNodeWord.prims, (0 | (4 << 20)) >>> 0);

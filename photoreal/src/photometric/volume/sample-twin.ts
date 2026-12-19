@@ -200,6 +200,12 @@ export class VtTwin {
   }
 
   // ---------------------------------------------------------- reconstruction kernels
+  /** vt_solar_layer: per-phase density of the solar layer's share at local z. */
+  static solarLayer(c: { blend: number; sol: V4; plane: number; h: V3 }, z: number, hw: number): V4 {
+    const d = z - c.plane, h = c.h.map(v => Math.max(v, 1e-6));  // a cavity without a layer has zero rows
+    return [c.blend * c.sol[0] * VtTwin.sech2(d, h[0]!), c.blend * c.sol[1] * VtTwin.sech2(d, h[1]!),
+      c.blend * c.sol[2] * VtTwin.sech2(d, h[2]!), c.blend * c.sol[3] * VtTwin.expp(d, Math.max(hw, 1e-6))];
+  }
   static sech2(d: number, h: number) { const rate = 1.813799364 / h, e = Math.exp(-Math.abs(d) * rate); return rate * e / ((1 + e) * (1 + e)); }
   static gauss(d: number, h: number) { return Math.exp(-0.5 * (d / h) ** 2) / (2.506628275 * h); }
   static expp(d: number, h: number) { return Math.exp(-Math.abs(d) / h) / (2 * h); }
@@ -298,7 +304,7 @@ export class VtTwin {
       params: [g(16), g(17), g(18), g(19)] as V4, params2: [g(20), g(21), g(22), g(23)] as V4 };
   }
   cavity(n: number, pl: V3) {
-    const r = { f: 1, blend: 0, wall: 1e20, sol: [0, 0, 0, 0] as V4 };
+    const r = { f: 1, blend: 0, wall: 1e20, sol: [0, 0, 0, 0] as V4, plane: 0, h: [1, 1, 1] as V3 };
     const [first, count] = this.primRange(n);
     for (let i = 0; i < count; i++) {
       const q = this.prim(first + i);
@@ -316,7 +322,10 @@ export class VtTwin {
       }
       r.f *= f;
       const b = 1 - smoothstep(a, 2 * a, Math.hypot(d[0], d[1]));
-      if (b > r.blend) { r.blend = b; r.wall = q.params2[1]; r.sol = [q.rows[0]![0]!, q.rows[0]![1]!, q.rows[0]![2]!, q.rows[1]![0]!]; }
+      if (b > r.blend) {
+        r.blend = b; r.wall = q.params2[1]; r.sol = [q.rows[0]![0]!, q.rows[0]![1]!, q.rows[0]![2]!, q.rows[1]![0]!];
+        r.plane = q.rows[1]![1]!; r.h = [q.rows[2]![0]!, q.rows[2]![1]!, q.rows[2]![2]!];
+      }
     }
     return r;
   }
@@ -417,10 +426,10 @@ export class VtTwin {
           phi = pair[0]; detail = pair[0] / Math.max(1e-3, pair[1]);
         }
         if (k === 0) x.phi = [mix(phi, detail, cav.blend), phi];
-        const amp = b.c0.map((v, i) => v * phi + cav.blend * cav.sol[i]! * (detail - phi)) as V4;
         if (mask & VT_DUST) {
-          const kap = [amp[0] * VtTwin.sech2(d, h[0]), amp[1] * VtTwin.sech2(d, h[1]), amp[2] * VtTwin.sech2(d, h[2]), amp[3] * VtTwin.expp(d, h[3])];
-          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + v * cav.f * lw; });
+          const kap = [b.c0[0] * VtTwin.sech2(d, h[0]), b.c0[1] * VtTwin.sech2(d, h[1]), b.c0[2] * VtTwin.sech2(d, h[2]), b.c0[3] * VtTwin.expp(d, h[3])];
+          const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
+          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * phi + layer[i]! * detail) * cav.f * lw; });
           x.kappaClumped += b.c1[0] * VtTwin.sech2(d, h[0]) * phi * cav.f * lw;
           x.kappaHalo += b.c1[1] * this.haloProfile(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates
         }
@@ -524,7 +533,7 @@ export class VtTwin {
       const da = this.fetchDust(n, at(ta)).c2[0], db = this.fetchDust(n, at(tb)).c2[0];
       const len = (tb - ta) * Math.hypot(...dl);
       const hs = this.heights(pm), mm = Math.max(b.c2[1], 1e-3), h = hs.h.map(v => v * mm) as V4;
-      const cav = this.cavity(s.node[k]!, pm).f;
+      const cv = this.cavity(s.node[k]!, pm), cav = cv.f;
       const dd = db - da;
       let f: V4;
       if (Math.abs(dd) > 0.05 * Math.min(...h)) {
@@ -536,11 +545,17 @@ export class VtTwin {
         const pa = pr(da), pm = pr(0.5 * (da + db)), pb = pr(db);
         f = pa.map((v, i) => (v + 4 * pm[i]! + pb[i]!) * len / 6) as V4;
       }
-      col[0] += (b.c0[0] * f[0] + b.c1[0] * f[0]) * cav;
-      col[1] += b.c0[1] * f[1] * cav;
-      col[2] += b.c0[2] * f[2] * cav;
+      // The solar layer's share (Simpson over the step, blend at the midpoint).
+      let lay: V4 = [0, 0, 0, 0];
+      if (cv.blend > 0) {
+        const la = VtTwin.solarLayer(cv, at(ta)[2], hs.h[3]), lm = VtTwin.solarLayer(cv, pm[2], hs.h[3]), lb = VtTwin.solarLayer(cv, at(tb)[2], hs.h[3]);
+        lay = la.map((v, i) => (v + 4 * lm[i]! + lb[i]!) * len / 6) as V4;
+      }
+      col[0] += (b.c0[0] * f[0] + b.c1[0] * f[0] + lay[0]) * cav;
+      col[1] += (b.c0[1] * f[1] + lay[1]) * cav;
+      col[2] += (b.c0[2] * f[2] + lay[2]) * cav;
       const hp = this.haloProfile(at(ta)) + 4 * this.haloProfile(pm) + this.haloProfile(at(tb));
-      col[3] += b.c0[3] * f[3] * cav + b.c1[1] * len * hp / 6;
+      col[3] += (b.c0[3] * f[3] + lay[3]) * cav + b.c1[1] * len * hp / 6;
     }
     return col;
   }

@@ -223,8 +223,9 @@ fn vt_prim_range(n: u32) -> vec2u {
 // dust and gas channel, and the blend toward wall-scale detail near it.
 // params: xyz centre in .centre; params = (in-plane semi-axis, north, south, shell width);
 // params2 = (interior floor, detail wall, 0, 0). shell > 0: gas-bubble form.
-// sol: the solar layer's amplitudes (rows[0].xyz, rows[1].x) of the prim that sets the blend.
-struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f }
+// The solar layer of the prim that sets the blend (live clip.solar): amplitudes per
+// phase (rows[0].xyz, rows[1].x), plane z (rows[1].y), sech^2 heights (rows[2].xyz).
+struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f, plane: f32, h: vec3f }
 // Vertical profile of the circumgalactic dust (system row 15: plane z, scale
 // height; dust-volume-deposit halo_density's exp(-|z|/.78)). C1.y stores the
 // halo over this profile, so coarse bricks carry its vertical shape exactly.
@@ -233,8 +234,15 @@ fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
   return select(1.0, exp(-abs(pl.z - r.y) / max(r.z, 1e-6)), r.z > 0.0);
 }
 
+// Per-phase density of the solar layer's share at local z (lifted: the system's height hw).
+fn vt_solar_layer(cav: VtCavity, z: f32, hw: f32) -> vec4f {
+  let d = z - cav.plane;
+  let h = max(cav.h, vec3f(1e-6));   // a cavity without a layer has zero rows
+  return cav.blend * cav.sol * vec4f(vt_sech2(d, h.x), vt_sech2(d, h.y), vt_sech2(d, h.z), vt_expp(d, max(hw, 1e-6)));
+}
+
 fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
-  var r = VtCavity(1.0, 0.0, 1e20, vec4f(0.0));
+  var r = VtCavity(1.0, 0.0, 1e20, vec4f(0.0), 0.0, vec3f(1.0));
   let pr = vt_prim_range(n);
   for (var i = 0u; i < pr.y; i++) {
     let q = vt_prims_buf[pr.x + i];
@@ -256,7 +264,7 @@ fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
     }
     r.f *= f;
     let b = 1.0 - smoothstep(a, 2.0 * a, length(d.xy));
-    if (b > r.blend) { r.blend = b; r.wall = q.params2.y; r.sol = vec4f(q.rows[0], q.rows[1].x); }
+    if (b > r.blend) { r.blend = b; r.wall = q.params2.y; r.sol = vec4f(q.rows[0], q.rows[1].x); r.plane = q.rows[1].y; r.h = q.rows[2]; }
   }
   return r;
 }
@@ -393,10 +401,10 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
       let d = b.c2.x;
       let h = hs.h * m;
       let cav = vt_cavity(s.node[k], pl);
-      // Phi multiplies the map's share; inside the Local Bubble's blend radius the
-      // solar layer's share keeps only structure below the wall scale (Phi / Phi_wall),
-      // so the large modes cannot evacuate the wall. The stored amplitude is
-      // (1 - blend) map + blend layer, so the layer's share is blend x sol (live densities).
+      // Phi multiplies the map's share (the bricks hold (1 - blend) map); inside the
+      // Local Bubble's blend radius the plane-parallel solar layer's share keeps only
+      // structure below the wall scale (Phi / Phi_wall), so the large modes cannot
+      // evacuate the wall (live dust-volume-march).
       var phi = 1.0;
       var detail = 1.0;
       if ((mask & VT_GAMER) != 0u && (mask & VT_DUST) != 0u) {
@@ -406,9 +414,9 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
       }
       if (k == 0u) { x.phi = vec2f(mix(phi, detail, cav.blend), phi); }
       if ((mask & VT_DUST) != 0u) {
-        let amp = b.c0 * phi + cav.blend * cav.sol * (detail - phi);
-        let kap = vec4f(amp.x * vt_sech2(d, h.x), amp.y * vt_sech2(d, h.y), amp.z * vt_sech2(d, h.z), amp.w * vt_expp(d, h.w));
-        x.kappa += kap * (cav.f * lw);
+        let kap = vec4f(b.c0.x * vt_sech2(d, h.x), b.c0.y * vt_sech2(d, h.y), b.c0.z * vt_sech2(d, h.z), b.c0.w * vt_expp(d, h.w)) * phi;
+        let layer = select(vec4f(0.0), vt_solar_layer(cav, pl.z, hs.h.w) * detail, cav.blend > 0.0);
+        x.kappa += (kap + layer) * (cav.f * lw);
         x.kappa_clumped += b.c1.x * vt_sech2(d, h.x) * phi * cav.f * lw;
         // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
         x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * lw;
@@ -566,7 +574,8 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     let len = (tb - ta) * length(dl);  // local length
     let hs = vt_heights(pm);
     let h = hs.h * max(b.c2.y, 1e-3);
-    let cav = vt_cavity(s.node[k], pm).f;
+    let cv = vt_cavity(s.node[k], pm);
+    let cav = cv.f;
     let dd = db - da;
     var f: vec4f;
     // Differences of the cumulative profiles lose f32 precision when the
@@ -583,7 +592,12 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
       f = (pa + 4.0 * pm + pb) * (len / 6.0);
     }
     let hp = vt_halo_profile(sys, ol + dl * ta) + 4.0 * vt_halo_profile(sys, pm) + vt_halo_profile(sys, ol + dl * tb);
-    col += (b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, 0.0)) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
+    // The solar layer's share (plane-parallel; Simpson over the step, blend at the midpoint).
+    var lay = vec4f(0.0);
+    if (cv.blend > 0.0) {
+      lay = (vt_solar_layer(cv, (ol + dl * ta).z, hs.h.w) + 4.0 * vt_solar_layer(cv, pm.z, hs.h.w) + vt_solar_layer(cv, (ol + dl * tb).z, hs.h.w)) * (len / 6.0);
+    }
+    col += (b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, 0.0) + lay) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
   }
   return col;
 }

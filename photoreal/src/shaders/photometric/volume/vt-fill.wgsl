@@ -56,11 +56,11 @@ struct VtFillComp {
 // Per-system fill rows (volume/fill-tables.ts VtFillRow), at f_data[8 system]:
 //   0 x first comp row (u32 bits), y comps (u32 bits), z total 12+log(O/H), w first gas row (u32 bits)
 //   1 cavity centre xyz (local), w in-plane radius (solar blend over [r, 2r]; 0 = off)
-//   2 solar amplitudes per phase (H2, cold, warm, lifted)
+//   2 solar layer amplitudes per phase (H2, cold, warm, lifted): kappa bounds only (the layer itself is on the cavity prim)
 //   3 halo centre xyz (local), w halo dust strength (u_vol cfg0.w)
 //   4 AGN cone axis xyz, w cos half angle
 //   5 x AGN strength, y halo bound (u_vol hii_if_tint.w), z wisp frequency (per local unit), w wisp on
-//   6 x solar layer mid-plane z (local; the gas map's mid-plane at the Sun), yzw reserved
+//   6 x solar layer plane z (local; the gas map's mid-plane at the Sun): kappa bounds only; yzw reserved
 //   7 reserved
 @group(0) @binding(8) var t_wisp: texture_3d<f32>;
 @group(0) @binding(9) var s_wisp: sampler;
@@ -201,12 +201,13 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     let b = acc0 + t * VT_ACC_TEXEL;
     var a = vec4f(f_acc[b], f_acc[b + 1u], f_acc[b + 2u], f_acc[b + 3u]);
     var clumped = f_acc[b + 4u];
+    // Solar ring: the bricks hold the map's share (1 - blend); the sampler adds the
+    // plane-parallel layer's share from the cavity prim (vt_solar_layer).
+    var blend = 0.0;
     if (cav.w > 0.0) {
-      let blend = 1.0 - smoothstep(cav.w, 2.0 * cav.w, distance(p.xy, cav.xy));
-      a = mix(a, sol, blend);
+      blend = 1.0 - smoothstep(cav.w, 2.0 * cav.w, distance(p.xy, cav.xy));
+      a *= 1.0 - blend;
       clumped *= 1.0 - blend;
-      // The layer is plane-parallel about the mid-plane at the Sun.
-      f_acc[b + 8u] = mix(f_acc[b + 8u], p.z - f_data[base + 6u].x, blend);
     }
     let halo = vt_fill_halo(p, base);
     f_acc[b] = a.x; f_acc[b + 1u] = a.y; f_acc[b + 2u] = a.z; f_acc[b + 3u] = a.w;
@@ -218,8 +219,12 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     // kappa bounds per local unit at this texel's column: profile peaks (max) and values at d (min).
     let hs = vt_heights(p);
     let d = f_acc[b + 8u];
-    let peak = (a.x + clumped) * vt_sech2(0.0, hs.h.x) + a.y * vt_sech2(0.0, hs.h.y) + a.z * vt_sech2(0.0, hs.h.z) + a.w * vt_expp(0.0, hs.h.w) + halo;
-    let here = (a.x + clumped) * vt_sech2(d, hs.h.x) + a.y * vt_sech2(d, hs.h.y) + a.z * vt_sech2(d, hs.h.z) + a.w * vt_expp(d, hs.h.w) + halo;
+    let ls = blend * sol;
+    let dl = p.z - f_data[base + 6u].x;
+    let peak = (a.x + clumped) * vt_sech2(0.0, hs.h.x) + a.y * vt_sech2(0.0, hs.h.y) + a.z * vt_sech2(0.0, hs.h.z) + a.w * vt_expp(0.0, hs.h.w) + halo
+             + ls.x * vt_sech2(0.0, hs.h.x) + ls.y * vt_sech2(0.0, hs.h.y) + ls.z * vt_sech2(0.0, hs.h.z) + ls.w * vt_expp(0.0, hs.h.w);
+    let here = (a.x + clumped) * vt_sech2(d, hs.h.x) + a.y * vt_sech2(d, hs.h.y) + a.z * vt_sech2(d, hs.h.z) + a.w * vt_expp(d, hs.h.w) + halo
+             + ls.x * vt_sech2(dl, hs.h.x) + ls.y * vt_sech2(dl, hs.h.y) + ls.z * vt_sech2(dl, hs.h.z) + ls.w * vt_expp(dl, hs.h.w);
     atomicMax(&wg_max[1], bitcast<u32>(max(peak, 0.0)));
     atomicMin(&wg_min, bitcast<u32>(max(here, 0.0)));
   }
