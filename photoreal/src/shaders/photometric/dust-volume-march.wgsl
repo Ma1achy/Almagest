@@ -164,6 +164,12 @@ fn dv_sample(lambda: f32) -> vec2<f32> {
   return vec2<f32>(floor(lambda), lambda - floor(lambda));
 }
 
+// Least-opaque-band extinction rate of this ray (dv_termination_rate).
+var<private> occ_k: f32;
+// The stellar step grows fourfold as that band's transmittance falls from
+// 1/4 to 1/16: whatever lies behind contributes at most that fraction.
+fn occ_grow(tau: f32) -> f32 { return clamp(0.25 * exp(occ_k * tau), 1., 4.); }
+
 // Integrate the stellar field along the very same ray. A dust step
 // supplies its optical depth increment, empty bricks and the parts above
 // the gas supply zero. Subdivide long gaps to resolve stellar voxels.
@@ -192,7 +198,10 @@ fn star_segment(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32,
     let lam = max(level + smoothstep(.86,.96,edge),log2(max(1e-6,fp/clip.lv[0].w)));
     let l = min(u32(lam), n - 1u);
     let speed = max(xy_speed, abs(dir.z)/dv_aspect(l,true));
-    let step = max(clip.lv[l].w / speed, 0.6 * fp / d_len);
+    // Clear gaps take two voxels per jittered sample. The accumulated
+    // frames stratify it, so the converged mean still integrates the
+    // trilinear field; a step never falls below one footprint.
+    let step = max(select(1., 2., dtau == 0.) * occ_grow(tau) * clip.lv[l].w / speed, fp / d_len);
     let dt = min(step, end - t);
     let p = eye + dir * (t + jitter * dt);
     var light = dv_aux(l, p, true).yzw;
@@ -278,6 +287,21 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
   return h;
 }
 
+// The column is independent of the observing filters. Radiance can
+// terminate only when even the least opaque band is dark.
+fn dv_termination_rate(k_ext: vec3f, column: bool) -> f32 {
+  return select(min(k_ext.x, min(k_ext.y, k_ext.z)), 0.0, column);
+}
+// Optical depth in that band where radiance ends: transmittance e^-7
+// (0.09%), against e^-11 before. The displayed 8-bit image keeps 99.9% of
+// pixels within 2 levels on every harness path. With the longer stellar
+// steps, e^-6 moved the Milky Way Halpha lock (0,90) past its bound. The
+// raster-stage readbacks that report tau_V (tauV, emissionNoDust, lineHa)
+// keep the deeper e^-11.
+fn dv_termination_tau() -> f32 {
+  return select(7.0, 11.0, obs.counts_pad.z == 2u && (obs.counts_pad.w & 0xffu) == 1u);
+}
+
 // First row of this dispatch. A march longer than one submit's GPU budget
 // runs as row bands (DustVolume.encode); a whole march is band 0 at row 0.
 @group(1) @binding(0) var<uniform> band: vec4<u32>;
@@ -329,10 +353,10 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     t0 = max(t0, obs.reserved0.z - shift);
     let k_ext = obs.k_ext_flags.xyz;
     let ray = dir / d_len;
-    // The column is independent of the observing filters. Only radiance
-    // can terminate once the background has become invisible.
     let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
-    let k_max = select(max(k_ext.x, max(k_ext.y, k_ext.z)), 0.0, column);
+    let k_term = dv_termination_rate(k_ext, column);
+    let term_tau = dv_termination_tau();
+    occ_k = k_term;
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     let dz = abs(dir.z) / d_len;
     let sb = dv_grid(n - 1u, true);
@@ -427,7 +451,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           finish = max(finish, tc);
           tau = next;
         }
-        if (t >= t1 || k_max * tau > 11.0) { break; }
+        if (t >= t1 || k_term * tau > term_tau) { break; }
         let p = eye + t * dir;
         let fp = max(t + shift, 0.0) * d_len * pix;
         let lam = dv_lambda(p, fp, false);
@@ -465,7 +489,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         // change of level or footprint left a sliver step.
         // 1.4 voxels along the axis the ray crosses fastest: z voxels are
         // 16x finer, so a ray climbing at a few degrees must not skip them.
-        let base_w = max(1.4 * vox / max(sqrt(1.0 - dz * dz), dz / dv_zr(l)), 0.6 * fp);
+        let base_w = max(1.4 * vox / max(sqrt(1.0 - dz * dz), dz / dv_zr(l)), fp);
         // Accumulated frames sample each segment at a jittered point
         // (stratified over the frames), so their mean resolves the column
         // along the ray at the step over the frame count.
@@ -547,13 +571,33 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           }
           if (dtau > 0.0) { finish = t + 0.5 * dt; }
           tau = next;
-          if (k_max * tau > 11.0) { break; }
+          if (k_term * tau > term_tau) { break; }
         }
         t += dt;
       }
     }
-    if (cursor < far && k_max * tau <= 11.) {
+    if (cursor < far && k_term * tau <= term_tau) {
       emis += star_segment(eye, dir, d_len, cursor, far, tau, 0., jit.x);
+    }
+    // Radiance ended early. Splats behind still need the column that the
+    // e^-11 march gave them, or bright stars show through the lane: carry
+    // the rest up to that depth as a screen where the march stopped.
+    let deep = 11.0 / max(k_term, 1e-12);
+    if (k_term * tau > term_tau && tau < deep) {
+      let k0 = k;
+      while (k < DV_CROSS && deep >= threshold) {
+        cross[k] = finish;
+        k += 1u;
+        threshold = dv_cross_level(k);
+      }
+      if (k > k0) {
+        tail_m = deep - dv_cross_level(k - 1u);
+        tail_c = tail_m * finish;
+      } else {
+        tail_m += deep - tau;
+        tail_c += (deep - tau) * finish;
+      }
+      tau = deep;
     }
     // The deposit is per unit source area.
     emis *= obs.flux_cfg.y / (d_len * d_len * d_len);

@@ -315,7 +315,7 @@ export const dustVolumePass: FramePass = {
   encode: (enc, ctx) => {
     const r = ctx.b.dustVolume.encode(
       enc, ctx.activeSlots, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn),
-      true, ctx.cut, ctx.deferDust);
+      true, -1, ctx.cut, ctx.deferDust);
     // A cached frame reports 0 for the pass it skipped, not the last run's time.
     return { skipped: (r.deposited ? 0 : 1 << 30) | (r.marched ? 0 : 1 << 29) };
   },
@@ -635,7 +635,7 @@ export const filterGraph = new PassGraph<FrameContext, never>(
     cullCountPass,
     // Emission is per filter; the march re-runs with this filter's flux.
     { ...dustVolumePass, name: 'filter-dust-volume', timestampSlots: [], encode: (enc, ctx) => {
-      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined, false, ctx.cut);
+      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined, false, ctx.filterLayer, ctx.cut);
     } },
     prefixTilesPass,
     scatterTilesPass,
