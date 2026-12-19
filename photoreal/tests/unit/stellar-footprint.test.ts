@@ -230,6 +230,49 @@ it('reuses the worker cones without changing the lens-selected star records', ()
   }
 });
 
+it('filters one wider list over a moving orbit with the records of a fresh traversal', () => {
+  const { camera, params } = defaultSessionState(384, 320, 'spiral');
+  const data = generateProceduralSplats(params);
+  Object.assign(camera, {
+    orbitDistance: 20912.27087115975,
+    panGal: [0.95, 0.42, 0],
+    inclDeg: 22,
+    azDeg: 18,
+    paDeg: 0,
+    sensorShortMm: 6.4,
+    framingCrop: 1,
+    focalLength_mm: 12798.3 * 30,
+  });
+  const reserved = resolvedStarFracOf(params, data.structureCtx);
+  const snapshot = (field: StellarField) => {
+    const n = field.project(data, camera, reserved);
+    const records = (field as unknown as {records: Float32Array}).records;
+    return {n, bytes: new Uint8Array(records.buffer.slice(0, n * 64)), fades: [...field.fades], residual: field.residual};
+  };
+  const moving = new StellarField();
+  let filtered = 0;
+  for (let i = 0; i < 12; i++) {
+    // Small steps, as a 60 fps orbit takes them.
+    camera.azDeg = 18 + 0.002 * i;
+    camera.inclDeg = 22 + 0.001 * i;
+    camera.focalLength_mm = 12798.3 * 30 * (1 + 0.002 * i);
+    const cones = (moving as unknown as {cones: unknown[]}).cones.slice();
+    const actual = snapshot(moving);
+    // The same cached list object means this pose filtered it.
+    if ((moving as unknown as {cones: unknown[]}).cones.some((c, b) => c && c === cones[b])) filtered++;
+    // A traversal of this frustum alone, never widened.
+    const direct = new StellarField();
+    (direct as unknown as {crowded: Int32Array}).crowded.fill(1000);
+    const expected = snapshot(direct);
+    expect(actual.n).toBeGreaterThan(0);
+    expect(actual.n).toBe(expected.n);
+    expect(actual.fades).toEqual(expected.fades);
+    expect(actual.residual).toBe(expected.residual);
+    expect(actual.bytes.every((b, j) => expected.bytes[j] === b)).toBe(true);
+  }
+  expect(filtered).toBeGreaterThan(6);
+});
+
 it('preserves integrated SSP light in every band including partial LF blocks', () => {
   for (const phase of fieldLF(0).keys()) {
     for (const n of [1, 17, 127, 128, 4099]) {

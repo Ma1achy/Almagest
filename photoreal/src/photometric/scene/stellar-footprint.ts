@@ -30,6 +30,10 @@ export function projectedFraction(camera: CameraState) {
 }
 
 export const FIELD_CAP = 65536;
+// A moving camera reuses one wider list per LF bin while its frustum stays
+// inside: the half-widths widened by this share.
+const REUSE_MARGIN = 0.15;
+const SUPERSET_CAP = 2 * FIELD_CAP;
 
 // Affine map from the principal axes of a density packet into the scene.
 // Same column convention and minimum dispersion as tile-cull-count.
@@ -59,7 +63,10 @@ function axes(s: Float32Array, o: number, floor: number) {
 export type StellarPackets = Pick<GeneratedSplatBuffers, 'splats' | 'count'> & {
   structureCtx: Pick<GeneratedSplatBuffers['structureCtx'], 'params'>;
 };
-type Cone = { wx: number; wy: number; records: Float32Array };
+// A cone's view frustum: the pivot, the apex distance in front of it along
+// the third camera row, and the rotation (cameraFrame, cameraRotationMatrix).
+type Frame = { origin: readonly number[]; shift: number; r: ArrayLike<number> };
+type Cone = { wx: number; wy: number; records: Float32Array; frame: Frame };
 export type StellarCones = { pose: string; cones: Cone[] };
 
 function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
@@ -101,6 +108,49 @@ function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
   return roots;
 }
 
+/**
+ * Whether every star a frustum can see is in the cone's list: the frustum
+ * {|r0·(p-E)| <= wx·d, |r1·(p-E)| <= wy·d, d = -r2·(p-E)}, apex E =
+ * origin + shift·r2, cut to the depths of `box` (the catalogue's extent),
+ * is a convex hull of eight points; all must lie in the cone's frustum.
+ */
+function covers(cone: Cone, origin: readonly number[], shift: number, r: ArrayLike<number>, wx: number, wy: number,
+  box: readonly number[]) {
+  const { origin: o, shift: sc, r: c } = cone.frame;
+  const ex = origin[0]! + shift * r[6]!, ey = origin[1]! + shift * r[7]!, ez = origin[2]! + shift * r[8]!;
+  let near = Infinity, far = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const d = r[6]! * (ex - box[i & 1 ? 3 : 0]!) + r[7]! * (ey - box[i & 2 ? 4 : 1]!) + r[8]! * (ez - box[i & 4 ? 5 : 2]!);
+    near = Math.min(near, d);
+    far = Math.max(far, d);
+  }
+  if (far <= 0) return true;
+  near = Math.max(near, 0);
+  for (const t of [near, far]) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const ax = sx * wx * t, ay = sy * wy * t;
+    const x = ex + ax * r[0]! + ay * r[3]! - t * r[6]! - o[0]!,
+      y = ey + ax * r[1]! + ay * r[4]! - t * r[7]! - o[1]!,
+      z = ez + ax * r[2]! + ay * r[5]! - t * r[8]! - o[2]!;
+    const d = sc - (c[6]! * x + c[7]! * y + c[8]! * z);
+    if (d < 0 || Math.abs(c[0]! * x + c[1]! * y + c[2]! * z) > cone.wx * d ||
+      Math.abs(c[3]! * x + c[4]! * y + c[5]! * z) > cone.wy * d) return false;
+  }
+  return true;
+}
+
+/** World box around every star a catalogue can place (each root spans +/-4 dispersions). */
+function extent(roots: ReturnType<typeof catalogue>) {
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (const { x, y, z, axes: m } of roots) {
+    [x, y, z].forEach((p, i) => {
+      const reach = 4 * (Math.abs(m[3 * i]!) + Math.abs(m[3 * i + 1]!) + Math.abs(m[3 * i + 2]!));
+      box[i] = Math.min(box[i]!, p - reach);
+      box[i + 3] = Math.max(box[i + 3]!, p + reach);
+    });
+  }
+  return box;
+}
+
 export class StellarField {
   private tree = new StellarTree();
   private data?: StellarPackets;
@@ -111,6 +161,9 @@ export class StellarField {
   private key = '';
   private length = 0;
   private records = new Float32Array(0);
+  private superset = new Float32Array(0);
+  // Frames left before an LF bin too crowded for a wider list tries again.
+  private crowded = new Int32Array(fieldLF(0).length);
   // Remaining first moment and RMS in units of the original SSP.
   residual = 1;
   readonly fades = new Float64Array(fieldLF(0).length);
@@ -146,8 +199,108 @@ export class StellarField {
   ingest({ pose, cones }: StellarCones) {
     if (pose !== this.pose) return;
     cones.forEach((cone, b) => {
-      if (!this.cones[b] || this.cones[b]!.wx < cone.wx) this.cones[b] = cone;
+      const held = this.cones[b];
+      if (!held || held.wx < cone.wx || !covers(cone, held.frame.origin, held.frame.shift, held.frame.r, held.wx, held.wy, this.box())) {
+        this.cones[b] = cone;
+      }
     });
+  }
+
+  /** Append the stars of LF bin `b` inside a frustum to `s` from index `count`, up to `cap`, in catalogue order. */
+  private generate(data: StellarPackets, lf: ReturnType<typeof fieldLF>, b: number, origin: readonly number[], shift: number,
+    r: ArrayLike<number>, wx: number, wy: number, s: Float32Array, count: number, cap: number) {
+    const u = new Uint32Array(s.buffer, s.byteOffset, s.length);
+    this.roots ??= catalogue(data, lf);
+    for (const root of this.roots) {
+      const { axes: m, meta, spec, seed } = root;
+      const { n, lum } = root.bins[b]!;
+      const dx = root.x - origin[0]!,
+        dy = root.y - origin[1]!,
+        dz = root.z - origin[2]!;
+      const vx = r[0]! * dx + r[1]! * dy + r[2]! * dz,
+        vy = r[3]! * dx + r[4]! * dy + r[5]! * dz;
+      const depth = shift - r[6]! * dx - r[7]! * dy - r[8]! * dz;
+      const project = (i: number, j: number) =>
+        r[i]! * m[j]! + r[i + 1]! * m[j + 3]! + r[i + 2]! * m[j + 6]!;
+      const a = project(0, 0),
+        b1 = project(0, 1),
+        c = project(0, 2);
+      const d = project(3, 0),
+        e = project(3, 1),
+        f = project(3, 2);
+      const g = project(6, 0),
+        h = project(6, 1),
+        k = project(6, 2);
+      const tz = Math.abs(g) + Math.abs(h) + Math.abs(k);
+      const tx = Math.abs(a) + Math.abs(b1) + Math.abs(c) + tz * wx;
+      const ty = Math.abs(d) + Math.abs(e) + Math.abs(f) + tz * wy;
+      if (Math.abs(vx) > depth * wx + 4 * tx || Math.abs(vy) > depth * wy + 4 * ty) continue;
+      // The projected box is a zonotope. Test its three remaining
+      // separating axes (perpendicular to each projected edge).
+      const ux = b1 * f - e * c,
+        uy = c * d - f * a,
+        uz = a * e - d * b1;
+      const ra = Math.abs(uy) + Math.abs(uz),
+        rb = Math.abs(ux) + Math.abs(uz),
+        rc = Math.abs(ux) + Math.abs(uy);
+      const wa = Math.abs(a) * wy + Math.abs(d) * wx,
+        wb = Math.abs(b1) * wy + Math.abs(e) * wx,
+        wc = Math.abs(c) * wy + Math.abs(f) * wx;
+      const visible = (x: number, y: number, z: number, radius: number) => {
+        const distance = depth - g * x - h * y - k * z;
+        const px = vx + a * x + b1 * y + c * z,
+          py = vy + d * x + e * y + f * z;
+        if (Math.abs(px) > distance * wx + radius * tx || Math.abs(py) > distance * wy + radius * ty)
+          return false;
+        const far = distance + radius * tz;
+        return (
+          !radius ||
+          (Math.abs(a * py - d * px) <= far * wa + radius * ra &&
+            Math.abs(b1 * py - e * px) <= far * wb + radius * rb &&
+            Math.abs(c * py - f * px) <= far * wc + radius * rc)
+        );
+      };
+      this.tree.visit(
+        n,
+        hash(seed + b),
+        visible,
+        (x, y, z, index) => {
+          if (count >= cap || !visible(x, y, z, 0)) return;
+          const o = count++ * stride;
+          const px = root.x + m[0]! * x + m[1]! * y + m[2]! * z;
+          const py = root.y + m[3]! * x + m[4]! * y + m[5]! * z;
+          const pz = root.z + m[6]! * x + m[7]! * y + m[8]! * z;
+          s[o] = px;
+          s[o + 1] = py;
+          s[o + 2] = pz;
+          // Points have no orientation. Preserve the sub-f32 position
+          // in the unused quaternion with a non-unit tag.
+          s[o + 8] = px - s[o]!;
+          s[o + 9] = py - s[o + 1]!;
+          s[o + 10] = pz - s[o + 2]!;
+          u[o + Word.meta] = meta;
+          s[o + 4] = s[o + 5] = s[o + 6] = 0.0001;
+          s[o + 11] = 2;
+          const star = stellarSample(b, n, index, seed);
+          s[o + Word.log_amp] = lum * star.weight;
+          // Point records use the spare scale lane for the centred
+          // spectral coordinate. Their PSF is wholly instrumental.
+          s[o + 4] = star.hot;
+          u[o + Word.spec01] = spec;
+          u[o + Word.seed_id] = seed;
+        },
+        root.association,
+      );
+      if (count >= cap) break;
+    }
+    return count;
+  }
+
+  private extentOf?: number[];
+  /** The catalogue's star extent (built with the roots). */
+  private box(data = this.data!, lf = fieldLF(this.reserved)) {
+    this.roots ??= catalogue(data, lf);
+    return this.extentOf ??= extent(this.roots);
   }
 
   get pointing() {
@@ -158,7 +311,9 @@ export class StellarField {
     if (this.data !== data || (reserved >= 0 && reserved !== this.reserved)) {
       this.reserved = reserved;
       this.roots = undefined;
+      this.extentOf = undefined;
       this.cones = [];
+      this.crowded.fill(0);
       this.data = data;
     }
     this.residual = 1;
@@ -177,11 +332,9 @@ export class StellarField {
     const { origin, shift, axial } = cameraFrame(camera);
     const focal = cameraFocalPx(camera),
       r = cameraRotationMatrix(camera);
-    const pose = [...origin, shift, ...r, reserved].join('/');
-    if (pose !== this.pose) {
-      this.pose = pose;
-      this.cones = [];
-    }
+    // Cones stay valid across poses: each carries its own frustum.
+    this.pose = [...origin, shift, ...r, reserved].join('/');
+    const frame: Frame = { origin: [...origin], shift, r: Array.from(r) };
     const pitch = axial / focal;
     const reference = (params.intrinsicLum1e6LsunR * 1e6 * Math.exp(-2)) / (2 * Math.PI * SCENE_RD ** 2);
     const lf = fieldLF(reserved);
@@ -204,12 +357,9 @@ export class StellarField {
         if (!this.records.length) this.records = new Float32Array(FIELD_CAP * stride);
         const s = this.records,
           u = new Uint32Array(s.buffer);
-        // Optical changes only shrink or expand a cone. Cache the
-        // widest complete list per LF bin, before applying its fade.
-        const cone = this.cones[b];
-        if (cone && wx <= cone.wx && wy <= cone.wy) {
-          const q = cone.records,
-            words = new Uint32Array(q.buffer);
+        // Filter a complete cached list by this frustum, in its order.
+        const filter = (q: Float32Array) => {
+          const words = new Uint32Array(q.buffer);
           for (let i = 0; i < q.length && count < FIELD_CAP; i += stride) {
             const x = q[i]! + q[i + 8]! - origin[0],
               y = q[i + 1]! + q[i + 9]! - origin[1],
@@ -223,91 +373,30 @@ export class StellarField {
             const offset = count++ * stride;
             for (let j = 0; j < stride; j++) u[offset + j] = words[i + j]!;
           }
+        };
+        // A cached list covers any frustum inside its own: an optical
+        // change or a small camera move filters it instead of a traversal.
+        let cone = this.cones[b];
+        if (cone && covers(cone, origin, shift, r, wx, wy, this.box(data, lf))) filter(cone.records);
+        else if (prefetch || this.crowded[b]! > 0) {
+          if (!prefetch) this.crowded[b]!--;
+          count = this.generate(data, lf, b, origin, shift, r, wx, wy, s, count, FIELD_CAP);
+          if (count < FIELD_CAP) this.cones[b] = { wx, wy, frame, records: s.slice(begin * stride, count * stride) };
         } else {
-          this.roots ??= catalogue(data, lf);
-          for (const root of this.roots) {
-            const { axes: m, meta, spec, seed } = root;
-            const { n, lum } = root.bins[b]!;
-            const dx = root.x - origin[0],
-              dy = root.y - origin[1],
-              dz = root.z - origin[2];
-            const vx = r[0]! * dx + r[1]! * dy + r[2]! * dz,
-              vy = r[3]! * dx + r[4]! * dy + r[5]! * dz;
-            const depth = shift - r[6]! * dx - r[7]! * dy - r[8]! * dz;
-            const project = (i: number, j: number) =>
-              r[i]! * m[j]! + r[i + 1]! * m[j + 3]! + r[i + 2]! * m[j + 6]!;
-            const a = project(0, 0),
-              b1 = project(0, 1),
-              c = project(0, 2);
-            const d = project(3, 0),
-              e = project(3, 1),
-              f = project(3, 2);
-            const g = project(6, 0),
-              h = project(6, 1),
-              k = project(6, 2);
-            const tz = Math.abs(g) + Math.abs(h) + Math.abs(k);
-            const tx = Math.abs(a) + Math.abs(b1) + Math.abs(c) + tz * wx;
-            const ty = Math.abs(d) + Math.abs(e) + Math.abs(f) + tz * wy;
-            if (Math.abs(vx) > depth * wx + 4 * tx || Math.abs(vy) > depth * wy + 4 * ty) continue;
-            // The projected box is a zonotope. Test its three remaining
-            // separating axes (perpendicular to each projected edge).
-            const ux = b1 * f - e * c,
-              uy = c * d - f * a,
-              uz = a * e - d * b1;
-            const ra = Math.abs(uy) + Math.abs(uz),
-              rb = Math.abs(ux) + Math.abs(uz),
-              rc = Math.abs(ux) + Math.abs(uy);
-            const wa = Math.abs(a) * wy + Math.abs(d) * wx,
-              wb = Math.abs(b1) * wy + Math.abs(e) * wx,
-              wc = Math.abs(c) * wy + Math.abs(f) * wx;
-            const visible = (x: number, y: number, z: number, radius: number) => {
-              const distance = depth - g * x - h * y - k * z;
-              const px = vx + a * x + b1 * y + c * z,
-                py = vy + d * x + e * y + f * z;
-              if (Math.abs(px) > distance * wx + radius * tx || Math.abs(py) > distance * wy + radius * ty)
-                return false;
-              const far = distance + radius * tz;
-              return (
-                !radius ||
-                (Math.abs(a * py - d * px) <= far * wa + radius * ra &&
-                  Math.abs(b1 * py - e * px) <= far * wb + radius * rb &&
-                  Math.abs(c * py - f * px) <= far * wc + radius * rc)
-              );
-            };
-            this.tree.visit(
-              n,
-              hash(seed + b),
-              visible,
-              (x, y, z, index) => {
-                if (count >= FIELD_CAP || !visible(x, y, z, 0)) return;
-                const o = count++ * stride;
-                const px = root.x + m[0]! * x + m[1]! * y + m[2]! * z;
-                const py = root.y + m[3]! * x + m[4]! * y + m[5]! * z;
-                const pz = root.z + m[6]! * x + m[7]! * y + m[8]! * z;
-                s[o] = px;
-                s[o + 1] = py;
-                s[o + 2] = pz;
-                // Points have no orientation. Preserve the sub-f32 position
-                // in the unused quaternion with a non-unit tag.
-                s[o + 8] = px - s[o]!;
-                s[o + 9] = py - s[o + 1]!;
-                s[o + 10] = pz - s[o + 2]!;
-                u[o + Word.meta] = meta;
-                s[o + 4] = s[o + 5] = s[o + 6] = 0.0001;
-                s[o + 11] = 2;
-                const star = stellarSample(b, n, index, seed);
-                s[o + Word.log_amp] = lum * star.weight;
-                // Point records use the spare scale lane for the centred
-                // spectral coordinate. Their PSF is wholly instrumental.
-                s[o + 4] = star.hot;
-                u[o + Word.spec01] = spec;
-                u[o + Word.seed_id] = seed;
-              },
-              root.association,
-            );
-            if (count >= FIELD_CAP) break;
+          // Build one wider list for this and the next few poses.
+          const gx = wx * (1 + REUSE_MARGIN),
+            gy = wy * (1 + REUSE_MARGIN);
+          if (!this.superset.length) this.superset = new Float32Array(SUPERSET_CAP * stride);
+          const n = this.generate(data, lf, b, origin, shift, r, gx, gy, this.superset, 0, SUPERSET_CAP);
+          if (n < SUPERSET_CAP) {
+            cone = this.cones[b] = { wx: gx, wy: gy, frame, records: this.superset.slice(0, n * stride) };
+            filter(cone.records);
+          } else {
+            // Too crowded to widen: traverse this frustum for a while.
+            this.crowded[b] = 30;
+            count = this.generate(data, lf, b, origin, shift, r, wx, wy, s, count, FIELD_CAP);
+            if (count < FIELD_CAP) this.cones[b] = { wx, wy, frame, records: s.slice(begin * stride, count * stride) };
           }
-          if (count < FIELD_CAP) this.cones[b] = { wx, wy, records: s.slice(begin * stride, count * stride) };
         }
         if (prefetch) continue;
         // A crowded population stays in the fluid as a whole. Never
