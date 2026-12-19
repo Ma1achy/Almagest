@@ -1,5 +1,6 @@
 import { params as p } from '../data/params';
 import { interpolate } from './masses';
+import { relativeDustToGas } from '../abundances';
 import type { GasProfiles } from './profiles';
 
 export const TAU_PER_SIGMA = p.tauPerSigma;
@@ -32,7 +33,10 @@ export function oh12(g: GasProfiles, r: number) {
     interpolate(p.gradient, logM) * (Math.min(1.2 * g.r25, r) / (p.reOverRd * g.rd) - fibreRe);
 }
 
+// The dust is the solid phase of the shared composition (physics/abundances.ts):
+// Jenkins depletion of the local elements in median diffuse gas, with slower
+// grain growth below the Rémy-Ruyer break. Normalised to their solar G/D.
 export function dustToGas(x: number, dust = p.dustRef) {
   const scale = Math.min(p.dgLimit, Math.max(0, dust / p.dustRef));
-  return scale * 10 ** (x - p.solarOH - p.logGD + Math.min(0, x - p.breakOH) * (p.lowSlope - 1));
+  return scale * 10 ** -p.logGD * relativeDustToGas(x);
 }

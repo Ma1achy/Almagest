@@ -360,9 +360,9 @@
       "gate": "soft"
     },
     "dgLimit": {
-      "value": 2.2,
+      "value": 2.3,
       "unit": "1",
-      "source": "G2 spiral preset relative to Rémy-Ruyer+2014 arXiv:1312.3442",
+      "source": "G2 spiral preset relative to Rémy-Ruyer+2014 arXiv:1312.3442; raised from 2.2 so the composition-model D/G (physics/abundances.ts) still reaches the NGC 4565 dust mass",
       "prov": "c",
       "gate": "soft"
     },

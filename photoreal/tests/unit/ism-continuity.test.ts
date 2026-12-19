@@ -449,9 +449,10 @@ describe('gas-backed catalogue', () => {
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
+  // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   it.each([
-    ['spiral', '858a9399c405715577c6604c7d6406bd9b40059f8fde7759df999fa84904edf7'],
-    ['barred', '2f3e7f129bdb12fcf25513796c093250f55d7940f845922d842b91d61198193b'],
+    ['spiral', '7b25f31db89399b5d4cc1ea45c8bc05374f30592078992cf691c816ab6f4f68b'],
+    ['barred', '9d99f4b57aff225fc69bc848034e0a5a69aa9c2a35a8a68e01f77b1eadc4f578'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);
