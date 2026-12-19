@@ -1,0 +1,166 @@
+// Traversal half of VolumeSampler v1 (BRICKS.md sections 3 and 7.2).
+// Imported by vt-sample.wgsl; consumers import vt-sample.wgsl only.
+// Twin: photometric/volume/sample-twin.ts. Layouts: volume/layout.ts.
+
+const VT_DUST:  u32 = 1u;   // channel mask bits for vt_sample
+const VT_STAR:  u32 = 2u;
+const VT_NEB:   u32 = 4u;
+const VT_LIGHT: u32 = 8u;
+const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, transparent spans)
+const VT_MAX_OVERLAP: u32 = 2u;
+
+const VT_CELL0: f32 = 0.8;          // generated/config.ts CLIPMAP_CELL (unit test asserts)
+const VT_INTERIOR: f32 = 16.0;
+const VT_STORED: u32 = 18u;
+const VT_FLAT_STORED_Z: u32 = 6u;
+const VT_LEVEL_BIAS: i32 = 32;
+const VT_NO_PARENT: u32 = 0xFFFFFFu;
+const VT_NO_SLOT: u32 = 0xFFFFFu;
+const VT_SLOT_MASK: u32 = 0xFFFFFu;
+const VT_FLAT: u32 = 0x400000u;
+const VT_RESIDENT: u32 = 0x800000u;
+const VT_EMPTY: u32 = 0x1000000u;
+const VT_NONE: u32 = 0xFFFFFFFFu;
+// Rows of vt_tables (volume/layout.ts).
+const VT_FRAME_ROWS: u32 = 8u;
+const VT_GAS_TABLE: i32 = 64;
+
+struct VtSystem {
+  local_from_view: mat4x3f,  // camera-relative world -> local (rotation * 1/scale, translation)
+  view_from_local: mat4x3f,
+  aabb_lo: vec4f,            // local AABB xyz, w = e_root
+  aabb_hi: vec4f,            // xyz, w = kpc per local unit
+  root: vec4u,               // x first root node, yzw root grid dims
+  root_lo: vec4i,            // lattice index of the root grid corner, w = root level
+  tables: vec4u,             // x system table row, y light-group row, z prim offset, w flags (x: content max level in bits 0..7)
+  key: vec4u,                // SystemId, overrideVersion, tQ, epoch
+}
+struct VtNode {
+  cell: vec4i,      // ix, iy, iz; w = (parent << 8) | (level + VT_LEVEL_BIAS)
+  child: u32,       // first of 8 contiguous children (x fastest, then y, z); 0 = leaf
+  dust: u32,        // slot word: 0..19 slot (VT_NO_SLOT = inherit), 20..21 sub, 22 flat, 23 resident, 24 empty, 25 refine
+  star: u32,
+  light: u32,
+  prims: u32,       // first (20 bits) | count (12 bits) into vt_prims
+  kappa: u32,       // pack2x16float(smooth kappa_V min, max) per local unit, incl. profile peaks
+  emis: u32,        // pack2x16float(stellar band-luminosity density bound, max j_rec)
+  curv: u32,        // pack2x16float(safe step dust-mean, safe step stars), local units
+  scale_dust: f32,  // f16 payload x scale
+  scale_star: f32,
+  stats: u32,
+  stars: u32,
+}
+struct VtPrim {
+  centre: vec3f, kind_flags: u32,  // kind in bits 0..7 (layout.ts VtPrimKind)
+  rows: mat3x3f,                   // axes / sigma rows (cloud), semi-axes (cavity)
+  params: vec4f,
+  params2: vec4f,
+}
+struct VtFrame {
+  bands: vec4u,      // xyz band ids of the 3 frame channels, w count
+  pix: vec4f,        // x footprint per unit axial range, y footprint floor, z, w reserved
+  epoch: vec4u,      // x tree epoch, y frame index, z systems, w readback flags
+}
+struct VtStats { content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: atomic<u32>, samples: atomic<u32> }
+
+@group(1) @binding(0) var<storage, read> vt_systems: array<VtSystem>;
+@group(1) @binding(1) var<storage, read> vt_nodes: array<VtNode>;
+@group(1) @binding(2) var<storage, read> vt_prims_buf: array<VtPrim>;
+@group(1) @binding(3) var<storage, read> vt_tables: array<vec4f>;
+@group(1) @binding(4) var<storage, read> vt_ssp: array<vec4f>;
+@group(1) @binding(5) var<storage, read> vt_dust_ir: array<vec4f>;
+@group(1) @binding(6) var<uniform> vt_frame: VtFrame;
+@group(1) @binding(7) var t_c0: texture_3d<f32>;
+@group(1) @binding(8) var t_c1: texture_3d<f32>;
+@group(1) @binding(9) var t_c2: texture_3d<f32>;
+@group(1) @binding(10) var t_s0: texture_3d<f32>;
+@group(1) @binding(11) var t_s1: texture_3d<f32>;
+@group(1) @binding(12) var t_s2: texture_3d<f32>;
+@group(1) @binding(13) var t_l0: texture_3d<f32>;
+@group(1) @binding(14) var t_l1: texture_3d<f32>;
+@group(1) @binding(15) var s_vt: sampler;
+@group(1) @binding(16) var t_gamer_lut: texture_3d<f32>;
+@group(1) @binding(17) var<storage, read_write> vt_stats: VtStats;
+@group(1) @binding(18) var t_s3: texture_3d<f32>;
+
+fn vt_node_level(n: VtNode) -> i32 { return (n.cell.w & 0xFF) - VT_LEVEL_BIAS; }
+fn vt_node_parent(n: VtNode) -> u32 { return u32(n.cell.w) >> 8u; }
+fn vt_edge(level: i32) -> f32 { return VT_CELL0 * exp2(f32(1 - level)); }
+fn vt_box_lo(n: VtNode) -> vec3f { return vec3f(n.cell.xyz) * vt_edge(vt_node_level(n)); }
+
+// Local units per world unit of a system (its uniform scale).
+fn vt_local_per_world(sys: u32) -> f32 { return length(vt_systems[sys].local_from_view[0]); }
+fn vt_to_local(sys: u32, p: vec3f) -> vec3f { return vt_systems[sys].local_from_view * vec4f(p, 1.0); }
+fn vt_dir_to_local(sys: u32, d: vec3f) -> vec3f { return vt_systems[sys].local_from_view * vec4f(d, 0.0); }
+fn vt_max_level(sys: u32) -> i32 { return i32(vt_systems[sys].tables.w & 0xFFu) - VT_LEVEL_BIAS; }
+
+// Fractional read level for a footprint in local units (volume/lattice.ts vtLevel).
+fn vt_level(fp: f32, sys: u32) -> f32 {
+  let root = vt_systems[sys].root_lo.w;
+  let l = f32(root) + log2(vt_edge(root) / (VT_INTERIOR * max(fp, 1e-30)));
+  return clamp(l, f32(root), f32(vt_max_level(sys)));
+}
+
+fn vt_contains(n: VtNode, p: vec3f) -> bool {
+  let e = vt_edge(vt_node_level(n));
+  let lo = vec3f(n.cell.xyz) * e;
+  return all(p >= lo) && all(p < lo + e);
+}
+
+// Root grid cell holding a local point, or VT_NONE.
+fn vt_root_node(sys: u32, p: vec3f) -> u32 {
+  let s = vt_systems[sys];
+  let e = vt_edge(s.root_lo.w);
+  let c = vec3i(floor(p / e)) - s.root_lo.xyz;
+  if (any(c < vec3i(0)) || any(c >= vec3i(s.root.yzw))) { return VT_NONE; }
+  let u = vec3u(c);
+  return s.root.x + u.x + s.root.y * (u.y + s.root.z * u.z);
+}
+
+// Deepest node holding p no finer than `level`, starting from `start` (any
+// node, or VT_NONE): pop by parent links to an ancestor holding p, then
+// descend by child octant. The standard sparse-voxel-octree restart.
+fn vt_locate(sys: u32, start: u32, p: vec3f, level: i32) -> u32 {
+  var n = start;
+  for (var i = 0; i < 48; i++) {
+    if (n == VT_NONE) { break; }
+    let node = vt_nodes[n];
+    if (vt_contains(node, p) && vt_node_level(node) <= level) { break; }
+    let up = vt_node_parent(node);
+    n = select(up, VT_NONE, up == VT_NO_PARENT);
+  }
+  if (n == VT_NONE) { n = vt_root_node(sys, p); }
+  if (n == VT_NONE) { return VT_NONE; }
+  for (var i = 0; i < 24; i++) {
+    let node = vt_nodes[n];
+    let l = vt_node_level(node);
+    if (node.child == 0u || l >= level) { break; }
+    let half = vt_box_lo(node) + 0.5 * vt_edge(l);
+    let o = vec3u(p >= half);
+    n = node.child + o.x + 2u * o.y + 4u * o.z;
+  }
+  return n;
+}
+
+// Exit t of a node box along a local ray (t in the ray's own parameter).
+fn vt_exit(n: VtNode, o: vec3f, d: vec3f) -> f32 {
+  let e = vt_edge(vt_node_level(n));
+  let lo = vec3f(n.cell.xyz) * e;
+  let inv = 1.0 / select(d, vec3f(1e-30), abs(d) < vec3f(1e-30));
+  let far = select(lo, lo + e, d > vec3f(0.0));
+  let t = (far - o) * inv;
+  return min(t.x, min(t.y, t.z));
+}
+
+// AABB entry and exit of a system along a camera-relative ray.
+fn vt_slab(sys: u32, o: vec3f, d: vec3f) -> vec2f {
+  let s = vt_systems[sys];
+  let ol = vt_to_local(sys, o);
+  let dl = vt_dir_to_local(sys, d);
+  let inv = 1.0 / select(dl, vec3f(1e-30), abs(dl) < vec3f(1e-30));
+  let ta = (s.aabb_lo.xyz - ol) * inv;
+  let tb = (s.aabb_hi.xyz - ol) * inv;
+  let lo = min(ta, tb);
+  let hi = max(ta, tb);
+  return vec2f(max(lo.x, max(lo.y, lo.z)), min(hi.x, min(hi.y, hi.z)));
+}

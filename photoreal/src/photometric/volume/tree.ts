@@ -1,0 +1,131 @@
+/**
+ * CPU node mirror of one tree (BRICKS.md sections 3.2-3.3): the root grid
+ * of each system and children stored contiguously, packed exactly as the
+ * GPU reads them (layout.ts). The worker and the twin share it.
+ */
+import { VT_LEVEL_BIAS, vtCellSize } from './lattice';
+import {
+  VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtSystemFloat,
+  packLevelParent, packSlotWord,
+} from './layout';
+
+export interface VtSystemDesc {
+  /** World (camera-relative) -> local: rotation rows scaled by 1/scale, then translation (local = R p / s + t). */
+  rotation: number[]; // 3x3 row-major, orthonormal
+  scale: number;      // world units per local unit
+  translation: [number, number, number];
+  aabbLo: [number, number, number];
+  aabbHi: [number, number, number];
+  rootLevel: number;
+  maxLevel: number;
+  kpcPerUnit: number;
+  tableRow: number;
+  lightRow: number;
+  key?: [number, number, number, number];
+}
+
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+export const floatBits = (x: number) => { f32[0] = x; return u32[0]!; };
+
+export class VtTree {
+  nodes = new Uint32Array(VT_NODE_WORDS * 1024);
+  count = 0;
+  systems: Float32Array[] = [];
+  /** First root node and root grid dims per system. */
+  roots: { first: number; dims: [number, number, number]; lo: [number, number, number]; level: number }[] = [];
+
+  private grow(n: number) {
+    if (n * VT_NODE_WORDS <= this.nodes.length) return;
+    const next = new Uint32Array(Math.max(n * VT_NODE_WORDS, this.nodes.length * 2));
+    next.set(this.nodes);
+    this.nodes = next;
+  }
+  private init(n: number, level: number, ix: number, iy: number, iz: number, parent: number) {
+    const b = n * VT_NODE_WORDS;
+    this.nodes.fill(0, b, b + VT_NODE_WORDS);
+    this.nodes[b] = ix >>> 0; this.nodes[b + 1] = iy >>> 0; this.nodes[b + 2] = iz >>> 0;
+    this.nodes[b + VtNodeWord.levelParent] = packLevelParent(level, parent);
+    this.nodes[b + VtNodeWord.dust] = packSlotWord(VT_NO_SLOT);
+    this.nodes[b + VtNodeWord.star] = packSlotWord(VT_NO_SLOT);
+    this.nodes[b + VtNodeWord.light] = packSlotWord(VT_NO_SLOT);
+    this.nodes[b + VtNodeWord.scaleDust] = floatBits(1);
+    this.nodes[b + VtNodeWord.scaleStar] = floatBits(1);
+  }
+
+  /** Add a system with its dense root grid covering the AABB; returns its index. */
+  addSystem(d: VtSystemDesc): number {
+    const e = vtCellSize(d.rootLevel);
+    const lo = d.aabbLo.map(x => Math.floor(x / e)) as [number, number, number];
+    const hi = d.aabbHi.map(x => Math.ceil(x / e)) as [number, number, number];
+    const dims = [0, 1, 2].map(i => Math.max(1, hi[i]! - lo[i]!)) as [number, number, number];
+    const first = this.count;
+    this.grow(first + dims[0] * dims[1] * dims[2]);
+    for (let z = 0; z < dims[2]; z++) for (let y = 0; y < dims[1]; y++) for (let x = 0; x < dims[0]; x++) {
+      this.init(this.count++, d.rootLevel, lo[0] + x, lo[1] + y, lo[2] + z, VT_NO_PARENT);
+    }
+    const s = new Float32Array(VT_SYSTEM_FLOATS);
+    const R = d.rotation, k = 1 / d.scale;
+    // local_from_view columns: R^T rows... local = (R p) / scale + t, so column c = R[:, c] / scale.
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) s[VtSystemFloat.localFromView + 4 * c + r] = R[3 * r + c]! * k;
+    for (let r = 0; r < 3; r++) s[VtSystemFloat.localFromView + 12 + r] = d.translation[r]!;
+    // view_from_local: p = scale R^T (l - t).
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) s[VtSystemFloat.viewFromLocal + 4 * c + r] = R[3 * c + r]! * d.scale;
+    for (let r = 0; r < 3; r++) {
+      let v = 0;
+      for (let c = 0; c < 3; c++) v -= R[3 * c + r]! * d.scale * d.translation[c]!;
+      s[VtSystemFloat.viewFromLocal + 12 + r] = v;
+    }
+    s.set([...d.aabbLo, e], VtSystemFloat.aabbLo);
+    s.set([...d.aabbHi, d.kpcPerUnit], VtSystemFloat.aabbHi);
+    // Integer fields through integer views: an i32 such as -1 is a NaN as a
+    // float, and NaN payloads do not survive a round trip through a JS number.
+    const su = new Uint32Array(s.buffer), si = new Int32Array(s.buffer);
+    su.set([first, dims[0], dims[1], dims[2]], VtSystemFloat.root);
+    si.set([lo[0], lo[1], lo[2], d.rootLevel], VtSystemFloat.rootLo);
+    su.set([d.tableRow, d.lightRow, 0, d.maxLevel + VT_LEVEL_BIAS], VtSystemFloat.tables);
+    su.set(d.key ?? [this.systems.length, 0, 0, 0], VtSystemFloat.key);
+    this.systems.push(s);
+    this.roots.push({ first, dims, lo, level: d.rootLevel });
+    return this.systems.length - 1;
+  }
+
+  word(n: number, w: number) { return this.nodes[n * VT_NODE_WORDS + w]!; }
+  setWord(n: number, w: number, v: number) { this.nodes[n * VT_NODE_WORDS + w] = v >>> 0; }
+  level(n: number) { return (this.word(n, VtNodeWord.levelParent) & 0xff) - VT_LEVEL_BIAS; }
+  cell(n: number): [number, number, number] { return [this.word(n, 0) | 0, this.word(n, 1) | 0, this.word(n, 2) | 0]; }
+  box(n: number): { lo: [number, number, number]; edge: number } {
+    const e = vtCellSize(this.level(n));
+    return { lo: this.cell(n).map(c => c * e) as [number, number, number], edge: e };
+  }
+
+  /** Create the 8 children of n contiguously (x fastest); returns the first. */
+  split(n: number): number {
+    const existing = this.word(n, VtNodeWord.child);
+    if (existing) return existing;
+    const first = this.count;
+    this.grow(first + 8);
+    const [x, y, z] = this.cell(n), l = this.level(n) + 1;
+    for (let o = 0; o < 8; o++) this.init(this.count++, l, 2 * x + (o & 1), 2 * y + ((o >> 1) & 1), 2 * z + ((o >> 2) & 1), n);
+    this.setWord(n, VtNodeWord.child, first);
+    return first;
+  }
+
+  systemBuffer(): Float32Array {
+    const out = new Float32Array(Math.max(1, this.systems.length) * VT_SYSTEM_FLOATS);
+    this.systems.forEach((s, i) => out.set(s, i * VT_SYSTEM_FLOATS));
+    return out;
+  }
+  nodeBuffer(): Uint32Array { return this.nodes.subarray(0, Math.max(1, this.count) * VT_NODE_WORDS); }
+}
+
+/** Pack prims (layout.ts VtPrim, 24 floats). */
+export function packPrim(out: Float32Array, i: number, p: {
+  centre: [number, number, number]; kind: number; rows?: number[][]; params?: number[]; params2?: number[];
+}) {
+  const b = i * VT_PRIM_FLOATS;
+  out.set(p.centre, b);
+  new Uint32Array(out.buffer, out.byteOffset)[b + 3] = p.kind >>> 0;
+  (p.rows ?? [[0, 0, 0], [0, 0, 0], [0, 0, 0]]).forEach((r, c) => out.set(r, b + 4 + 4 * c));
+  out.set(p.params ?? [0, 0, 0, 0], b + 16);
+  out.set(p.params2 ?? [0, 0, 0, 0], b + 20);
+}

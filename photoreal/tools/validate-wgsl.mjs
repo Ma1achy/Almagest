@@ -68,6 +68,10 @@ const EXPECTED_STRUCT_SIZES = {
   ObsUniform: 304,
   VolumetricUniform: 1024,
   RosseSample: 32,
+  VtNode: 64,
+  VtSystem: 224,
+  VtPrim: 96,
+  VtFrame: 48,
 };
 
 const args = process.argv.slice(2);

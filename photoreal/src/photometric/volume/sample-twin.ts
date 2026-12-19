@@ -1,0 +1,536 @@
+/**
+ * CPU twin of VolumeSampler v1 (vt-sample.wgsl, vt-traverse.wgsl): the same
+ * functions with the same arithmetic, so Node tests, Milky Way calibration
+ * taps and ISM tools read the tree without a device. The tree is a plain
+ * snapshot of the GPU buffers (node, system, prim, table words) plus CPU
+ * atlases filled by the TypeScript twins of the fill kernels (never read
+ * back from the GPU), with the same f16 rounding.
+ *
+ * Atlas reads emulate hardware trilinear filtering with clamp-to-edge. The
+ * GPU filters with reduced weight precision, so GPU-vs-twin parity is held
+ * at the filter's precision (tests/unit/vt-sample-twin.test.ts states it);
+ * the interpreter parity (same atlas function) is exact to f32.
+ */
+import { CLIPMAP_CELL } from '../generated/config';
+import { dustField, type DustFieldParams, type ShearFn } from '../physics/dust/field';
+import { GAMER_DEFAULTS, type GamerParams } from '../physics/dust/gamer';
+import { VT_INTERIOR, VT_LEVEL_BIAS } from './lattice';
+import {
+  VT_EMPTY, VT_FLAT, VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_RESIDENT, VT_SLOT_MASK,
+  VT_SYSTEM_FLOATS, VtNodeWord, VtPrimKind, VtSystemFloat,
+} from './layout';
+
+export type V3 = [number, number, number];
+export type V4 = [number, number, number, number];
+export const VT_NONE = 0xffffffff;
+export const VT_DUST = 1, VT_STAR = 2, VT_NEB = 4, VT_LIGHT = 8, VT_GAMER = 16;
+export const VT_MAX_OVERLAP = 2;
+
+export interface VtTwinAtlas { dims: V3; data: Float32Array }
+export interface VtTwinTree {
+  systems: Float32Array;      // VT_SYSTEM_FLOATS per system (u32/i32 fields bit-cast)
+  nodes: Uint32Array;         // VT_NODE_WORDS per node
+  prims: Float32Array;        // VT_PRIM_FLOATS per prim (kind_flags bit-cast)
+  tables: Float32Array;       // vec4 rows
+  frame: { pix: V4; systems: number };
+  atlas: { c0: VtTwinAtlas; c1: VtTwinAtlas; c2: VtTwinAtlas; l0: VtTwinAtlas; l1: VtTwinAtlas };
+  /** GAMER parameters per system (default: GAMER_DEFAULTS with the table's alpha and decay). */
+  gamer?: GamerParams[];
+}
+export interface VtStats { contentMiss: number; overlapDrop: number; spans: number; samples: number }
+export const vtStats = (): VtStats => ({ contentMiss: 0, overlapDrop: 0, spans: 0, samples: 0 });
+
+export interface VtRay { o: V3; d: V3; t0: number; t1: number; fp0: number; fpRate: number; jitter: number }
+export interface VtCursor {
+  ray: VtRay; t: number; nInst: number;
+  inst: number[]; tIn: number[]; tOut: number[]; node: number[]; tExit: number[];
+}
+export interface VtSpan {
+  t0: number; t1: number; n: number; sys: number[]; node: number[];
+  kappaMax: number; kappaMin: number; emisMax: number; stepDust: number; stepStar: number; level: number;
+  prims: [number, number];
+}
+export interface VtPhys {
+  p: V3; sys: number; kappa: V4; kappaClumped: number; kappaHalo: number; s2: number; phi: [number, number];
+  mass: number[]; mh: V4; neb: V4; shadow: number[];
+}
+export interface VtPrimHit { t: number; tauV: number; jRec: number; kind: number }
+
+const f32 = Math.fround;
+const u32v = new Uint32Array(1), f32v = new Float32Array(u32v.buffer);
+const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const smoothstep = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+function f16Unpack(w: number): [number, number] {
+  const h = (v: number) => {
+    const s = v & 0x8000 ? -1 : 1, e = (v >> 10) & 31, m = v & 1023;
+    if (e === 0) return s * m * 2 ** -24;
+    if (e === 31) return m ? NaN : s * Infinity;
+    return s * (1 + m / 1024) * 2 ** (e - 15);
+  };
+  return [h(w & 0xffff), h(w >>> 16)];
+}
+
+// ------------------------------------------------------------ traversal (vt-traverse.wgsl)
+export class VtTwin {
+  stats = vtStats();
+  private loaded = -1;
+  private field: DustFieldParams | null = null;
+  private gamer: GamerParams = GAMER_DEFAULTS;
+  private shear: ShearFn = () => [0, 0];
+  private sysRow = 0;
+  private readonly sysU32: Uint32Array;
+  private readonly sysI32: Int32Array;
+  private readonly primU32: Uint32Array;
+  constructor(readonly tree: VtTwinTree) {
+    const v = <T>(C: new (b: ArrayBufferLike, o: number, n: number) => T, a: Float32Array) => new C(a.buffer, a.byteOffset, a.length);
+    this.sysU32 = v(Uint32Array, tree.systems);
+    this.sysI32 = v(Int32Array, tree.systems);
+    this.primU32 = v(Uint32Array, tree.prims);
+  }
+
+  // Integer fields through integer views of the same buffer (never via a float number: NaN payloads are not kept).
+  private sysF(s: number, o: number) { return this.tree.systems[s * VT_SYSTEM_FLOATS + o]!; }
+  private sysU(s: number, o: number) { return this.sysU32[s * VT_SYSTEM_FLOATS + o]!; }
+  private sysI(s: number, o: number) { return this.sysI32[s * VT_SYSTEM_FLOATS + o]!; }
+  private nodeW(n: number, w: number) { return this.tree.nodes[n * VT_NODE_WORDS + w]!; }
+  private row(r: number): V4 { const t = this.tree.tables; return [t[4 * r]!, t[4 * r + 1]!, t[4 * r + 2]!, t[4 * r + 3]!]; }
+
+  level(n: number) { return (this.nodeW(n, VtNodeWord.levelParent) & 0xff) - VT_LEVEL_BIAS; }
+  parent(n: number) { return this.nodeW(n, VtNodeWord.levelParent) >>> 8; }
+  cell(n: number): V3 { return [this.nodeW(n, 0) | 0, this.nodeW(n, 1) | 0, this.nodeW(n, 2) | 0]; }
+  static edge(level: number) { return f32(CLIPMAP_CELL) * 2 ** (1 - level); }
+  boxLo(n: number): V3 { const e = VtTwin.edge(this.level(n)); return this.cell(n).map(c => c * e) as V3; }
+
+  /** mat4x3f * vec4: column-major, columns padded to 4 floats. */
+  private xform(s: number, base: number, p: V3, w: number): V3 {
+    const m = (c: number, r: number) => this.sysF(s, base + 4 * c + r);
+    return [0, 1, 2].map(r => m(0, r) * p[0] + m(1, r) * p[1] + m(2, r) * p[2] + m(3, r) * w) as V3;
+  }
+  toLocal(s: number, p: V3) { return this.xform(s, VtSystemFloat.localFromView, p, 1); }
+  dirToLocal(s: number, d: V3) { return this.xform(s, VtSystemFloat.localFromView, d, 0); }
+  dirToView(s: number, d: V3) { return this.xform(s, VtSystemFloat.viewFromLocal, d, 0); }
+  localPerWorld(s: number) { const b = VtSystemFloat.localFromView; return Math.hypot(this.sysF(s, b), this.sysF(s, b + 1), this.sysF(s, b + 2)); }
+  maxLevel(s: number) { return (this.sysU(s, VtSystemFloat.tables + 3) & 0xff) - VT_LEVEL_BIAS; }
+  rootLevel(s: number) { return this.sysI(s, VtSystemFloat.rootLo + 3); }
+
+  vtLevel(fp: number, s: number) {
+    const root = this.rootLevel(s);
+    const l = root + Math.log2(VtTwin.edge(root) / (VT_INTERIOR * Math.max(fp, 1e-30)));
+    return clamp(l, root, this.maxLevel(s));
+  }
+  contains(n: number, p: V3) {
+    const e = VtTwin.edge(this.level(n)), lo = this.boxLo(n);
+    return p.every((x, i) => x >= lo[i]! && x < lo[i]! + e);
+  }
+  rootNode(s: number, p: V3) {
+    const e = VtTwin.edge(this.rootLevel(s));
+    const c = [0, 1, 2].map(i => Math.floor(p[i]! / e) - this.sysI(s, VtSystemFloat.rootLo + i));
+    const dims = [1, 2, 3].map(i => this.sysU(s, VtSystemFloat.root + i));
+    if (c.some((x, i) => x < 0 || x >= dims[i]!)) return VT_NONE;
+    return this.sysU(s, VtSystemFloat.root) + c[0]! + dims[0]! * (c[1]! + dims[1]! * c[2]!);
+  }
+  locate(s: number, start: number, p: V3, level: number) {
+    let n = start;
+    while (n !== VT_NONE && (!this.contains(n, p) || this.level(n) > level)) {
+      const up = this.parent(n);
+      n = up === VT_NO_PARENT ? VT_NONE : up;
+    }
+    if (n === VT_NONE) n = this.rootNode(s, p);
+    if (n === VT_NONE) return VT_NONE;
+    for (let i = 0; i < 24; i++) {
+      const l = this.level(n), child = this.nodeW(n, VtNodeWord.child);
+      if (child === 0 || l >= level) break;
+      const lo = this.boxLo(n), h = 0.5 * VtTwin.edge(l);
+      n = child + (p[0] >= lo[0] + h ? 1 : 0) + 2 * (p[1] >= lo[1] + h ? 1 : 0) + 4 * (p[2] >= lo[2] + h ? 1 : 0);
+    }
+    return n;
+  }
+  exit(n: number, o: V3, d: V3) {
+    const e = VtTwin.edge(this.level(n)), lo = this.boxLo(n);
+    let t = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const di = Math.abs(d[i]!) < 1e-30 ? 1e-30 : d[i]!;
+      t = Math.min(t, ((di > 0 ? lo[i]! + e : lo[i]!) - o[i]!) / di);
+    }
+    return t;
+  }
+  slab(s: number, o: V3, d: V3): [number, number] {
+    const ol = this.toLocal(s, o), dl = this.dirToLocal(s, d);
+    let a = -Infinity, b = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const di = Math.abs(dl[i]!) < 1e-30 ? 1e-30 : dl[i]!;
+      const ta = (this.sysF(s, VtSystemFloat.aabbLo + i) - ol[i]!) / di, tb = (this.sysF(s, VtSystemFloat.aabbHi + i) - ol[i]!) / di;
+      a = Math.max(a, Math.min(ta, tb)); b = Math.min(b, Math.max(ta, tb));
+    }
+    return [a, b];
+  }
+
+  // ---------------------------------------------------------- per-system GAMER host
+  private load(s: number) {
+    if (s === this.loaded) return;
+    this.loaded = s;
+    const r = this.sysU(s, VtSystemFloat.tables);
+    this.sysRow = r;
+    const [r0, r1, r2, r7] = [this.row(r), this.row(r + 1), this.row(r + 2), this.row(r + 7)];
+    this.field = { topPeriod: r0[0], ratio: r0[1], shear: r0[2], vertical: r0[3], strength: r1[0], core: r1[1],
+      regime: 1, phase: [r2[0], r2[1], r2[2]] };
+    this.gamer = this.tree.gamer?.[s] ?? { ...GAMER_DEFAULTS, alpha: r7[0], decay: r7[2] };
+    const cfg = this.row(r + 12);
+    const node = (i: number) => this.row(r + 8 + (i >> 2))[i & 3]!;
+    this.shear = (rad: number) => {
+      const u = clamp(15 * Math.sqrt(rad / Math.max(cfg[1], 1e-6)), 0, 15);
+      const i = Math.min(Math.floor(u), 14), a = node(i), b = node(i + 1);
+      return [cfg[0] * mix(a, b, u - i), 0.5 * u * Math.abs(b - a)];
+    };
+  }
+  /** dust_pair: GAMER filtered at two footprints (local units). */
+  dustPair(pl: V3, fp: [number, number]): [number, number] {
+    const p = this.field!;
+    if (!(p.strength > 0)) return [1, 1];
+    return [dustField(p, null, pl, fp[0], this.shear, this.gamer), dustField(p, null, pl, fp[1], this.shear, this.gamer)];
+  }
+
+  // ---------------------------------------------------------- reconstruction kernels
+  static sech2(d: number, h: number) { const rate = 1.813799364 / h, e = Math.exp(-Math.abs(d) * rate); return rate * e / ((1 + e) * (1 + e)); }
+  static gauss(d: number, h: number) { return Math.exp(-0.5 * (d / h) ** 2) / (2.506628275 * h); }
+  static expp(d: number, h: number) { return Math.exp(-Math.abs(d) / h) / (2 * h); }
+  static sech2Cdf(d: number, h: number) { return 0.5 * Math.tanh(clamp(0.906899682 * d / h, -20, 20)); }
+  static erf(x: number) {
+    const t = 1 / (1 + 0.3275911 * Math.abs(x));
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return x >= 0 ? y : -y;
+  }
+  static gaussCdf(d: number, h: number) { return 0.5 * VtTwin.erf(d / (1.414213562 * h)); }
+  static expCdf(d: number, h: number) { return 0.5 * Math.sign(d) * (1 - Math.exp(-Math.abs(d) / h)); }
+
+  private gasRow(u: number, k: number): V4 {
+    const x = clamp(u * 64 - 0.5, 0, 63), i = Math.min(Math.floor(x), 62), r = this.sysRow + 16;
+    const a = this.row(r + 2 * i + k), b = this.row(r + 2 * (i + 1) + k);
+    return a.map((v, c) => mix(v, b[c]!, x - i)) as V4;
+  }
+  heights(pl: V3): { h: V4; dig: number } {
+    const g = this.row(this.sysRow + 13);
+    const u = Math.log(Math.max(Math.hypot(pl[0], pl[1]), 1e-9) / g[0]) / g[1];
+    const row = this.gasRow(u, 0);
+    return { h: [Math.max(row[0], 1e-9), Math.max(row[1], 1e-9), Math.max(row[2], 1e-9), g[3]], dig: this.row(this.sysRow + 14)[0] };
+  }
+
+  // ---------------------------------------------------------- bricks
+  /** Hardware-style trilinear, clamp to edge, texel centres at (i + .5) / n. */
+  atlas(i: number, uvw: V3): V4 {
+    const a = [this.tree.atlas.c0, this.tree.atlas.c1, this.tree.atlas.c2, this.tree.atlas.l0, this.tree.atlas.l1][i]!;
+    const [nx, ny, nz] = a.dims;
+    const c = uvw.map((u, k) => u * a.dims[k]! - 0.5);
+    const i0 = c.map(Math.floor), f = c.map((x, k) => x - i0[k]!);
+    const out: V4 = [0, 0, 0, 0];
+    for (let corner = 0; corner < 8; corner++) {
+      const o = [corner & 1, (corner >> 1) & 1, (corner >> 2) & 1];
+      const w = o.reduce((s, b, k) => s * (b ? f[k]! : 1 - f[k]!), 1);
+      if (w === 0) continue;
+      const x = clamp(i0[0]! + o[0]!, 0, nx - 1), y = clamp(i0[1]! + o[1]!, 0, ny - 1), z = clamp(i0[2]! + o[2]!, 0, nz - 1);
+      const t = 4 * (x + nx * (y + ny * z));
+      for (let ch = 0; ch < 4; ch++) out[ch] = out[ch]! + w * a.data[t + ch]!;
+    }
+    return out;
+  }
+  atlasDims(i: number): V3 { return (i >= 3 ? this.tree.atlas.l0 : this.tree.atlas.c0).dims; }
+
+  private uvw(word: number, owner: number, pl: V3, dims: V3, stored: number, interior: number, flatZ: number): V3 {
+    const slot = word & VT_SLOT_MASK, sub = (word >>> 20) & 3, flat = (word & VT_FLAT) !== 0;
+    const sd = dims.map(d => Math.floor(d / stored));
+    const o = [slot % sd[0]!, Math.floor(slot / sd[0]!) % sd[1]!, Math.floor(slot / (sd[0]! * sd[1]!))].map(x => x * stored);
+    const e = VtTwin.edge(this.level(owner)), lo = this.boxLo(owner);
+    const u = pl.map((p, k) => clamp((p - lo[k]!) * (interior / e), 0, interior));
+    const z = (flat ? 0.25 * u[2]! : u[2]!) + sub * flatZ;
+    return [(o[0]! + 1 + u[0]!) / dims[0], (o[1]! + 1 + u[1]!) / dims[1], (o[2]! + 1 + z) / dims[2]];
+  }
+  dustOwner(n0: number) {
+    let n = n0;
+    for (let i = 0; i < 24 && n !== VT_NONE; i++) {
+      const w = this.nodeW(n, VtNodeWord.dust);
+      if ((w & VT_SLOT_MASK) !== VT_NO_SLOT) {
+        if (w & VT_RESIDENT) return n;
+        this.stats.contentMiss++;
+      }
+      const up = this.parent(n);
+      n = up === VT_NO_PARENT ? VT_NONE : up;
+    }
+    return VT_NONE;
+  }
+  fetchDust(n: number, pl: V3): { c0: V4; c1: V4; c2: V4 } {
+    const o = this.dustOwner(n);
+    if (o === VT_NONE) return { c0: [0, 0, 0, 0], c1: [0, 0, 0, 0], c2: [0, 1, 0, 0] };
+    const uvw = this.uvw(this.nodeW(o, VtNodeWord.dust), o, pl, this.atlasDims(0), 18, 16, 6);
+    u32v[0] = this.nodeW(o, VtNodeWord.scaleDust); const s = f32v[0]!;
+    const ju = this.row(this.sysRow + 14)[1];
+    const c1 = this.atlas(1, uvw);
+    return { c0: this.atlas(0, uvw).map(v => v * s) as V4, c1: [c1[0] * s, c1[1] * s, c1[2] * s * ju, c1[3] * s * ju], c2: this.atlas(2, uvw) };
+  }
+  fetchLight(n0: number, pl: V3): number[] {
+    let n = n0, o = VT_NONE;
+    for (let i = 0; i < 24 && n !== VT_NONE; i++) {
+      const w = this.nodeW(n, VtNodeWord.light);
+      if ((w & VT_SLOT_MASK) !== VT_NO_SLOT && (w & VT_RESIDENT)) { o = n; break; }
+      const up = this.parent(n);
+      n = up === VT_NO_PARENT ? VT_NONE : up;
+    }
+    if (o === VT_NONE) return new Array(8).fill(0);
+    const uvw = this.uvw(this.nodeW(o, VtNodeWord.light), o, pl, this.atlasDims(3), 10, 8, 4);
+    return [...this.atlas(3, uvw), ...this.atlas(4, uvw)];
+  }
+
+  // ---------------------------------------------------------- prims
+  primRange(n: number): [number, number] { const w = this.nodeW(n, VtNodeWord.prims); return [w & 0xfffff, w >>> 20]; }
+  private prim(i: number) {
+    const b = i * VT_PRIM_FLOATS, f = this.tree.prims;
+    const g = (k: number) => f[b + k]!;
+    return { centre: [g(0), g(1), g(2)] as V3, kind: this.primU32[b + 3]! & 0xff,
+      rows: [[g(4), g(5), g(6)], [g(8), g(9), g(10)], [g(12), g(13), g(14)]] as V3[],
+      params: [g(16), g(17), g(18), g(19)] as V4, params2: [g(20), g(21), g(22), g(23)] as V4 };
+  }
+  cavity(n: number, pl: V3) {
+    const r = { f: 1, blend: 0, wall: 1e20 };
+    const [first, count] = this.primRange(n);
+    for (let i = 0; i < count; i++) {
+      const q = this.prim(first + i);
+      if (q.kind !== VtPrimKind.CAVITY) continue;
+      const d = pl.map((x, k) => x - q.centre[k]!) as V3;
+      const a = q.params[0];
+      let f = 1;
+      if (q.params[3] > 0) {
+        const rr = Math.hypot(Math.hypot(d[0], d[1]) / a, d[2] / (d[2] > 0 ? q.params[1] : q.params[2]));
+        if (rr === 0) f = 0;
+        else { const off = Math.hypot(...d) * (1 - 1 / rr), hw = 0.5 * q.params[3]; f = smoothstep(-hw, hw, off); }
+      } else {
+        const s = Math.sqrt((d[0] * d[0] + d[1] * d[1]) / (a * a) + d[2] * d[2] / (q.params[1] * q.params[1]));
+        f = mix(q.params2[0], 1, smoothstep(0.8, 1.2, s));
+      }
+      r.f *= f;
+      const b = 1 - smoothstep(a, 2 * a, Math.hypot(d[0], d[1]));
+      if (b > r.blend) { r.blend = b; r.wall = q.params2[1]; }
+    }
+    return r;
+  }
+
+  // ---------------------------------------------------------- cursor
+  vtBegin(ray: VtRay): VtCursor {
+    const c: VtCursor = { ray, t: ray.t0, nInst: 0, inst: [], tIn: [], tOut: [], node: [VT_NONE, VT_NONE, VT_NONE, VT_NONE], tExit: [-1e30, -1e30, -1e30, -1e30] };
+    const found: [number, number, number][] = [];
+    for (let s = 0; s < this.tree.frame.systems; s++) {
+      const [ta, tb] = this.slab(s, ray.o, ray.d);
+      const a = Math.max(ta, ray.t0), b = Math.min(tb, ray.t1);
+      if (!(b > a)) continue;
+      if (found.length === 4) { this.stats.overlapDrop++; continue; }
+      found.push([s, a, b]);
+      found.sort((x, y) => x[1] - y[1]);
+    }
+    c.nInst = found.length;
+    found.forEach(([s, a, b], k) => { c.inst[k] = s; c.tIn[k] = a; c.tOut[k] = b; });
+    return c;
+  }
+  vtNext(c: VtCursor, seeEmpty: boolean): VtSpan {
+    const span: VtSpan = { t0: c.t, t1: c.t, n: 0, sys: [], node: [], kappaMax: 0, kappaMin: 0, emisMax: 0, stepDust: 0, stepStar: 0, level: 0, prims: [0, 0] };
+    for (let it = 0; it < 256; it++) {
+      const t = c.t;
+      span.t0 = t; span.n = 0; span.sys = []; span.node = [];
+      if (t >= c.ray.t1) { span.t1 = c.ray.t1; return span; }
+      let t1 = c.ray.t1, anyAhead = false, allEmpty = true;
+      const tq = t + Math.max(Math.abs(t) * 4e-6, 1e-9);
+      const fp = c.ray.fp0 + c.ray.fpRate * tq;
+      for (let k = 0; k < c.nInst; k++) {
+        if (c.tOut[k]! <= t) continue;
+        anyAhead = true;
+        if (c.tIn[k]! > t) { t1 = Math.min(t1, c.tIn[k]!); continue; }
+        const s = c.inst[k]!;
+        const ol = this.toLocal(s, c.ray.o), dl = this.dirToLocal(s, c.ray.d);
+        if (c.node[k] === VT_NONE || t >= c.tExit[k]!) {
+          const pl = ol.map((x, i) => x + dl[i]! * tq) as V3;
+          const lev = Math.floor(this.vtLevel(fp * this.localPerWorld(s), s));
+          const n = this.locate(s, c.node[k]!, pl, lev);
+          c.node[k] = n;
+          c.tExit[k] = n === VT_NONE ? Math.min(c.tOut[k]!, tq + VtTwin.edge(this.rootLevel(s)) / Math.max(Math.hypot(...dl), 1e-30))
+            : Math.min(this.exit(n, ol, dl), c.tOut[k]!);
+        }
+        t1 = Math.min(t1, c.tExit[k]!);
+        const n = c.node[k]!;
+        if (n === VT_NONE) continue;
+        if (span.n === VT_MAX_OVERLAP) { this.stats.overlapDrop++; continue; }
+        span.sys.push(s); span.node.push(n); span.n++;
+        if (!(this.nodeW(n, VtNodeWord.dust) & VT_EMPTY)) allEmpty = false;
+      }
+      span.t1 = Math.max(t1, tq);
+      c.t = span.t1;
+      if (!anyAhead) { span.n = 0; span.t1 = c.ray.t1; c.t = span.t1; return span; }
+      if (span.n === 0 || (allEmpty && !seeEmpty)) continue;
+      const s0 = span.sys[0]!, n0 = span.node[0]!, lw = this.localPerWorld(s0);
+      const kb = f16Unpack(this.nodeW(n0, VtNodeWord.kappa)), cv = f16Unpack(this.nodeW(n0, VtNodeWord.curv));
+      span.kappaMin = kb[0] * lw; span.kappaMax = kb[1] * lw;
+      span.emisMax = f16Unpack(this.nodeW(n0, VtNodeWord.emis))[0];
+      span.stepDust = cv[0] / lw; span.stepStar = cv[1] / lw;
+      span.level = this.vtLevel(fp * lw, s0);
+      span.prims = this.primRange(n0);
+      this.stats.spans++;
+      return span;
+    }
+    span.t1 = c.t;
+    return span;
+  }
+
+  // ---------------------------------------------------------- sampling
+  vtSample(s: VtSpan, p: V3, fp: number, mask: number): VtPhys {
+    const x: VtPhys = { p, sys: s.n > 0 ? s.sys[0]! : 0, kappa: [0, 0, 0, 0], kappaClumped: 0, kappaHalo: 0, s2: 0, phi: [1, 1],
+      mass: new Array(8).fill(0), mh: [0, 0, 0, 0], neb: [0, 0, 0, 0], shadow: new Array(8).fill(0) };
+    for (let k = 0; k < s.n; k++) {
+      const sys = s.sys[k]!;
+      this.load(sys);
+      const lw = this.localPerWorld(sys), pl = this.toLocal(sys, p), fpl = Math.max(fp, this.tree.frame.pix[1]) * lw;
+      const lev = this.vtLevel(fpl, sys), lv = Math.floor(lev);
+      const n = this.locate(sys, s.node[k]!, pl, lv);
+      if (n === VT_NONE) continue;
+      const up = this.parent(n);
+      const w = this.level(n) === lv && up !== VT_NO_PARENT && lev < this.maxLevel(sys) ? 1 - (lev - lv) : 0;
+      if (mask & (VT_DUST | VT_NEB)) {
+        let b = this.fetchDust(n, pl);
+        if (w > 0) {
+          const a = this.fetchDust(up, pl);
+          const m4 = (u: V4, v: V4) => u.map((q, i) => mix(q, v[i]!, w)) as V4;
+          b = { c0: m4(b.c0, a.c0), c1: m4(b.c1, a.c1), c2: m4(b.c2, a.c2) };
+        }
+        const hs = this.heights(pl), m = Math.max(b.c2[1], 1e-3), d = b.c2[0];
+        const h = hs.h.map(v => v * m) as V4;
+        const cav = this.cavity(s.node[k]!, pl);
+        let phi: [number, number] = [1, 1];
+        if ((mask & VT_GAMER) && (mask & VT_DUST)) {
+          const pair = this.dustPair(pl, [fpl, Math.max(fpl, cav.wall)]);
+          const f = mix(pair[0], pair[0] / Math.max(1e-3, pair[1]), cav.blend);
+          phi = [f, f];
+        }
+        if (k === 0) x.phi = phi;
+        if (mask & VT_DUST) {
+          const kap = [b.c0[0] * VtTwin.sech2(d, h[0]), b.c0[1] * VtTwin.sech2(d, h[1]), b.c0[2] * VtTwin.sech2(d, h[2]), b.c0[3] * VtTwin.expp(d, h[3])];
+          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + v * phi[0] * cav.f * lw; });
+          x.kappaClumped += b.c1[0] * VtTwin.sech2(d, h[0]) * phi[1] * cav.f * lw;
+          x.kappaHalo += b.c1[1] * cav.f * lw;
+        }
+        if (mask & VT_NEB) {
+          const l3 = lw ** 3;
+          x.neb[0] += b.c1[2] * VtTwin.gauss(d, h[0]) * l3;
+          x.neb[1] += b.c1[3] * VtTwin.expp(d, hs.dig * m) * l3;
+          if (k === 0) { x.neb[2] = b.c2[3]; x.neb[3] = b.c2[2]; }
+        }
+      }
+      if ((mask & VT_LIGHT) && k === 0) {
+        let l = this.fetchLight(n, pl);
+        if (w > 0) { const a = this.fetchLight(up, pl); l = l.map((v, i) => mix(v, a[i]!, w)); }
+        x.shadow = l;
+      }
+    }
+    this.stats.samples++;
+    return x;
+  }
+
+  vtKappa3(x: VtPhys): V3 {
+    const f = this.row(0);
+    const total = x.kappa[0] + x.kappa[1] + x.kappa[2] + x.kappa[3] + x.kappaClumped + x.kappaHalo;
+    return [total * f[0] * f[3], total * f[1] * f[3], total * f[2] * f[3]];
+  }
+
+  static hg(c: number, g: number) { const g2 = g * g; return (1 - g2) / Math.max(1 + g2 - 2 * g * c, 1e-6) ** 1.5; }
+
+  /** Stars (S3) and nebular lines (neb_emit3: 0 until S3) excluded; scattered light and dust IR from the light groups. */
+  vtEmit3(x: VtPhys, rayDir: V3, _fp: number, mask: number): V3 {
+    const j: V3 = [0, 0, 0];
+    if (!(mask & VT_LIGHT)) return j;
+    const fr = this.row(0), alb = this.row(1), gg = this.row(2), ir = this.row(3);
+    const kd = x.kappa[0] + x.kappa[1] + x.kappa[2] + x.kappa[3] + x.kappaClumped + x.kappaHalo;
+    if (kd <= 0 || fr[3] <= 0) return j;
+    const sys = x.sys, lw = this.localPerWorld(sys), pl = this.toLocal(sys, x.p);
+    const row = this.sysU(sys, VtSystemFloat.tables + 1), ng = Math.min(Math.floor(gg[3]), 8);
+    const rl = Math.hypot(...rayDir), out: V3 = [-rayDir[0] / rl, -rayDir[1] / rl, -rayDir[2] / rl];
+    const sca: V3 = [0, 0, 0];
+    let absorbed = 0;
+    for (let g = 0; g < ng; g++) {
+      const c = this.row(row + 2 * g), lum = this.row(row + 2 * g + 1);
+      const r = [pl[0] - c[0], pl[1] - c[1], pl[2] - c[2]] as V3;
+      const r2 = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + c[3] * c[3]) / (lw * lw);
+      const tau = x.shadow[g]!, flux = 1 / (12.566370614 * r2);
+      const kv = this.dirToView(sys, r), kl = Math.hypot(...kv);
+      const cosang = (kv[0] * out[0] + kv[1] * out[1] + kv[2] * out[2]) / kl;
+      for (let b = 0; b < 3; b++) sca[b] = sca[b]! + lum[b]! * flux * Math.exp(-fr[b]! * tau) * VtTwin.hg(cosang, gg[b]!);
+      absorbed += lum[3] * flux * Math.exp(-tau);
+    }
+    for (let b = 0; b < 3; b++) {
+      j[b] = j[b]! + kd * fr[b]! * fr[3] * alb[b]! * sca[b]! * alb[3] + kd * fr[3] * absorbed / 12.566370614 * ir[b]!;
+    }
+    return j;
+  }
+
+  vtHandoff3(_x: VtPhys, _fp: number): V3[] { return Array.from({ length: 8 }, () => [1, 1, 1] as V3); }
+
+  vtPrims(s: VtSpan, ray: VtRay): VtPrimHit[] {
+    const hits: VtPrimHit[] = [];
+    for (let k = 0; k < s.n; k++) {
+      const sys = s.sys[k]!;
+      this.load(sys);
+      const lw = this.localPerWorld(sys), ol = this.toLocal(sys, ray.o), dl = this.dirToLocal(sys, ray.d);
+      const [first, count] = this.primRange(s.node[k]!);
+      for (let i = 0; i < count; i++) {
+        const q = this.prim(first + i);
+        if (q.kind !== VtPrimKind.CLOUD) continue;
+        // WGSL v * m with m's columns = rows[c]: component c = dot(v, rows[c]).
+        const mul = (v: V3) => q.rows.map(r => v[0] * r[0]! + v[1] * r[1]! + v[2] * r[2]!) as V3;
+        const u0 = mul([ol[0] - q.centre[0], ol[1] - q.centre[1], ol[2] - q.centre[2]]), v = mul(dl);
+        const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        const vv = Math.max(dot(v, v), 1e-30), ts = -dot(u0, v) / vv;
+        const wq = [u0[0] + ts * v[0], u0[1] + ts * v[1], u0[2] + ts * v[2]] as V3, qq = dot(wq, wq);
+        if (qq > 30 || ts < s.t0 || ts >= s.t1) continue;
+        if (hits.length >= 16) break;
+        const pl = ol.map((x, c) => x + ts * dl[c]!) as V3;
+        const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
+        const fp = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw;
+        const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
+        const pair = this.dustPair(pl, [fine, coarse]);
+        const detail = Math.sqrt(clamp(pair[0] / Math.max(pair[1], 1e-3), 0, 16));
+        hits.push({ t: ts, tauV: q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * detail, jRec: 0, kind: VtPrimKind.CLOUD });
+      }
+    }
+    return hits.sort((a, b) => a.t - b.t);
+  }
+
+  vtSheetColumn(s: VtSpan, ray: VtRay, ta: number, tb: number): V4 {
+    const col: V4 = [0, 0, 0, 0];
+    for (let k = 0; k < s.n; k++) {
+      const sys = s.sys[k]!;
+      this.load(sys);
+      const lw = this.localPerWorld(sys), ol = this.toLocal(sys, ray.o), dl = this.dirToLocal(sys, ray.d);
+      const at = (t: number) => ol.map((x, i) => x + dl[i]! * t) as V3;
+      const tm = 0.5 * (ta + tb), pm = at(tm);
+      const fpl = Math.max(ray.fp0 + ray.fpRate * tm, this.tree.frame.pix[1]) * lw;
+      const n = this.locate(sys, s.node[k]!, pm, Math.floor(this.vtLevel(fpl, sys)));
+      if (n === VT_NONE) continue;
+      const b = this.fetchDust(n, pm);
+      const da = this.fetchDust(n, at(ta)).c2[0], db = this.fetchDust(n, at(tb)).c2[0];
+      const len = (tb - ta) * Math.hypot(...dl);
+      const hs = this.heights(pm), mm = Math.max(b.c2[1], 1e-3), h = hs.h.map(v => v * mm) as V4;
+      const cav = this.cavity(s.node[k]!, pm).f;
+      const dd = db - da;
+      let f: V4;
+      if (Math.abs(dd) > 0.05 * Math.min(...h)) {
+        const r = len / Math.abs(dd), sg = Math.sign(dd);
+        f = [VtTwin.sech2Cdf(db, h[0]) - VtTwin.sech2Cdf(da, h[0]), VtTwin.sech2Cdf(db, h[1]) - VtTwin.sech2Cdf(da, h[1]),
+          VtTwin.sech2Cdf(db, h[2]) - VtTwin.sech2Cdf(da, h[2]), VtTwin.expCdf(db, h[3]) - VtTwin.expCdf(da, h[3])].map(v => v * sg * r) as V4;
+      } else {
+        const pr = (d: number) => [VtTwin.sech2(d, h[0]), VtTwin.sech2(d, h[1]), VtTwin.sech2(d, h[2]), VtTwin.expp(d, h[3])];
+        const pa = pr(da), pm = pr(0.5 * (da + db)), pb = pr(db);
+        f = pa.map((v, i) => (v + 4 * pm[i]! + pb[i]!) * len / 6) as V4;
+      }
+      col[0] += (b.c0[0] * f[0] + b.c1[0] * f[0]) * cav;
+      col[1] += b.c0[1] * f[1] * cav;
+      col[2] += b.c0[2] * f[2] * cav;
+      col[3] += (b.c0[3] * f[3] + b.c1[1] * len) * cav;
+    }
+    return col;
+  }
+}

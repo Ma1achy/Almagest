@@ -1,4 +1,5 @@
 import { faintCeiling, sampleLocalStar } from '../scene/star-counts';
+import { encodeCellKey53, hashCellKey } from '../volume/lattice';
 import { EditCache } from '../scene/edit-cache';
 import { mainSequenceWeight, relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
@@ -88,28 +89,6 @@ function u32ToF01(u: number): number {
   return ((u >>> 8) >>> 0) * (1.0 / 16777216.0);
 }
 
-function hashCellKey(level: number, ix: number, iy: number, iz: number): number {
-  const hx = ix + 262144;
-  const hy = iy + 262144;
-  const hz = iz + 131072;
-  let h = (level * 0x9e3779b1) ^ (hx * 0x85ebca6b) ^ (hy * 0xc2b2ae35) ^ (hz * 0x27d4eb2f);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
-// The finest cells can be more than 65536 indices apart within one
-// disc. Never fold them onto each other by truncating the coordinates.
-// The common case packs exactly (4+17+17+15 bits). Outlying halo cells
-// use a separate negative key space with two independently mixed words.
-function encodeCellKey53(level: number, ix: number, iy: number, iz: number): number {
-  const x=ix+65536, y=iy+65536, z=iz+16384;
-  if (x>=0 && x<131072 && y>=0 && y<131072 && z>=0 && z<32768)
-    return ((level*32768+z)*131072+x)*131072+y;
-  const hi=hashCellKey(level,ix,iy,iz);
-  const lo=hashCellKey(level+16,iz,ix,iy);
-  return -(1+hi*0x200000+(lo & 0x1fffff));
-}
 
 // World-space 32^3 density / star-forming lookup for a composed (multi-galaxy) scene, used
 // only by dynamic octree refinement, which asks "how much galaxy is here?" at world positions.
