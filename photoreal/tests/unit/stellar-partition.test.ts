@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { populationWeights } from '../../src/photometric/scene/stellar-partition';
+import { PopulationWeights, populationWeights } from '../../src/photometric/scene/stellar-partition';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/photometric/types';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { compileBandLut } from '../../src/photometric/spectra';
@@ -112,4 +112,20 @@ it('debits measured stars once without rescaling their catalogue flux', () => {
   const weights = populationWeights(10, base, new Float32Array(), new Float32Array(2), 0, 2);
   expect(weights[0]).toBe(1);
   expect(weights[1]).toBeCloseTo(3.5, 6);
+});
+
+it('reuses its buffers and softplus cache with the weights of a fresh call', () => {
+  const slots = 40, first = 4;
+  const base = new Float32Array(10 * stride), dynamic = new Float32Array(30 * stride);
+  const fill = (seed: number) => {
+    for (let i = 0; i < 10; i++) { base[i * stride + Word.log_amp] = Math.sin(seed + i) * 25; base[i * stride + Word.dust_or_neb] = i % 4 ? 1 : -1; }
+    for (let i = 0; i < 30; i++) dynamic[i * stride + Word.log_amp] = Math.cos(seed * (i + 1)) * 30;
+  };
+  const fades = Float32Array.from({length: slots + 4}, (_, i) => (i % 5) / 4);
+  const reused = new PopulationWeights();
+  for (const seed of [1, 1, 2, 2.5]) {
+    fill(seed);
+    const fresh = populationWeights(7, base, dynamic, fades, first, slots, 3);
+    expect(Array.from(reused.compute(7, base, dynamic, fades, first, slots, 3))).toEqual(Array.from(fresh));
+  }
 });

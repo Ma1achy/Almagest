@@ -1,5 +1,5 @@
 import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
-import { populationWeights } from './scene/stellar-partition';
+import { PopulationWeights } from './scene/stellar-partition';
 import { FIELD_CAP, StellarField, projectedFraction } from './scene/stellar-footprint';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
@@ -585,6 +585,7 @@ export class RenderResources {
   readonly prefetch?: Prefetch;
   private lastFieldPose = '';
   private lastPrefetchTimeMs = -1e9;
+  private readonly populationWeights = new PopulationWeights();
   private lodWeightsCpu = new Float32Array(0);
   private dynamicStarsCpu = new Float32Array(0);
   private spawnTasksWords = new Uint32Array(0);
@@ -1343,10 +1344,10 @@ export class RenderResources {
   }
 
   private uploadPopulationWeights(first: number, end: number, members = 0) {
-    const weights = populationWeights(this.currentData!.resolvedStarLum1e6LsunR,
+    const weights = this.populationWeights.compute(this.currentData!.resolvedStarLum1e6LsunR,
       this.residentStars!, this.dynamicStarsCpu, this.lodWeightsCpu, first, end, members);
     this.clusters.writeWeights(weights, end);
-    this.device!.queue.writeBuffer(this.lodWeightsBuf!, 0, weights.buffer as ArrayBuffer);
+    this.device!.queue.writeBuffer(this.lodWeightsBuf!, 0, weights.buffer as ArrayBuffer, 0, weights.byteLength);
     this.dustVolume.noteLodWeights(weights, weights.length);
   }
 
