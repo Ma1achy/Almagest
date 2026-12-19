@@ -23,7 +23,7 @@ struct RefRay { o: vec4f, d: vec4f, f: vec4f }   // o.w t0, d.w t1 (unit d); f.x
 // [5] cfg0, [6] ambient_cfg, [7] agn_cone, [8] hii_if_tint, [9..10] cav, [11..13] solar, [14..] local clouds (4 rows each)
 @group(0) @binding(7) var<storage, read> r_cfg: array<vec4f>;
 @group(0) @binding(8) var<storage, read> r_rays: array<RefRay>;
-@group(0) @binding(9) var<storage, read_write> r_out: array<vec4f>;   // tau: disc field, halo, local clouds, gas named clouds
+@group(0) @binding(9) var<storage, read_write> r_out: array<vec4f>;   // tau: disc field, halo, named clouds as prims (with detail), named clouds closed form (no detail)
 
 fn gas_map(i: vec2i) -> vec4f { return textureLoad(t_map, i, 0); }
 fn gas_aux(i: vec2i) -> vec4f { return textureLoad(t_aux, i, 0); }
@@ -121,27 +121,37 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     }
     disc += density * ds;
   }
-  // Local named clouds: live dv_cloud_hits (closed-form screen, detail ratio).
+  // The same gas-map named clouds as BRICKS 4.5 prims (live dv_cloud_hits maths):
+  // closed-form column at closest approach, times the GAMER detail below a 2 deg
+  // beam from the Sun (like-for-like with the tree's vt_prims).
   var local = 0.0;
-  let nc = u32(r_cfg[4].w);
-  for (var c = 0u; c < nc; c++) {
-    let cc = r_cfg[14u + 4u * c];
-    let m = mat3x3<f32>(r_cfg[15u + 4u * c].xyz, r_cfg[16u + 4u * c].xyz, r_cfg[17u + 4u * c].xyz);
-    let u0 = (o - cc.xyz) * m;
-    let v = dir * m;
+  let ngd = i32(u_gas.clouds.x);
+  for (var c = 0; c < ngd; c++) {
+    let cen = gas_cloud(4 * c);
+    var m: mat3x3<f32>;
+    var sprod = 1.0;
+    var smax = 0.0;
+    for (var k = 0; k < 3; k++) {
+      let ax = gas_cloud(4 * c + 1 + k);
+      m[k] = ax.xyz / ax.w;
+      sprod *= ax.w;
+      smax = max(smax, ax.w);
+    }
+    let u0 = vec3f(dot(o - cen.xyz, m[0]), dot(o - cen.xyz, m[1]), dot(o - cen.xyz, m[2]));
+    let v = vec3f(dot(dir, m[0]), dot(dir, m[1]), dot(dir, m[2]));
     let vv = max(dot(v, v), 1e-30);
     let ts = -dot(u0, v) / vv;
-    let q = max(dot(u0, u0) - dot(u0, v) * dot(u0, v) / vv, 0.0);
-    if (q > 30.0 || ts <= t0 || ts >= t1) { continue; }
+    let wq = u0 + ts * v;
+    let q = dot(wq, wq);
+    if (q > 30.0 || ts < t0 || ts >= t1) { continue; }
     let p = o + ts * dir;
-    let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
-    let fp = ts * pix;
-    let fine = max(fp, 0.02 * s_big);
-    let beam = tan(radians(2.0)) * distance(cc.xyz, cav0.xyz);
-    let coarse = max(fine, min(2.0 * s_big, beam));
+    let fine = max(ts * pix, 0.02 * smax);
+    // Rays start at the Sun (sunRays); prims.ts measures the beam from SUN_POSITION when the cavity is on.
+    let beam = select(1e20, tan(radians(2.0)) * distance(cen.xyz, o), r_cfg[9].w > 0.0);
+    let coarse = max(fine, min(2.0 * smax, beam));
     let pair = dust_pair(p, vec2f(fine, coarse));
     let detail = sqrt(clamp(pair.x / max(pair.y, 1e-3), 0.0, 16.0));
-    local += cc.w * exp(-0.5 * q) / sqrt(vv) * detail;
+    local += cen.w / (6.283185307 * sprod) * exp(-0.5 * q) / sqrt(vv) * detail;
   }
   // Gas-map named clouds (dust_clouds): Gaussian ellipsoids broadened by
   // the footprint, integrated in closed form over the forward ray.

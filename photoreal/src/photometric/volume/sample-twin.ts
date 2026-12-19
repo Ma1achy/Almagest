@@ -96,6 +96,12 @@ export class VtTwin {
   private sysU(s: number, o: number) { return this.sysU32[s * VT_SYSTEM_FLOATS + o]!; }
   private sysI(s: number, o: number) { return this.sysI32[s * VT_SYSTEM_FLOATS + o]!; }
   private nodeW(n: number, w: number) { return this.tree.nodes[n * VT_NODE_WORDS + w]!; }
+  /** vt_halo_profile: the halo's vertical profile about its plane (system row 15). */
+  haloProfile(pl: V3): number {
+    const r = this.row(this.sysRow + 15);
+    return r[2] > 0 ? Math.exp(-Math.abs(pl[2] - r[1]) / Math.max(r[2], 1e-6)) : 1;
+  }
+
   private row(r: number): V4 { const t = this.tree.tables; return [t[4 * r]!, t[4 * r + 1]!, t[4 * r + 2]!, t[4 * r + 3]!]; }
 
   level(n: number) { return (this.nodeW(n, VtNodeWord.levelParent) & 0xff) - VT_LEVEL_BIAS; }
@@ -416,7 +422,7 @@ export class VtTwin {
           const kap = [amp[0] * VtTwin.sech2(d, h[0]), amp[1] * VtTwin.sech2(d, h[1]), amp[2] * VtTwin.sech2(d, h[2]), amp[3] * VtTwin.expp(d, h[3])];
           kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + v * cav.f * lw; });
           x.kappaClumped += b.c1[0] * VtTwin.sech2(d, h[0]) * phi * cav.f * lw;
-          x.kappaHalo += b.c1[1] * lw;  // the halo is outside the disc ISM the cavity evacuates
+          x.kappaHalo += b.c1[1] * this.haloProfile(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates
         }
         if (mask & VT_NEB) {
           const l3 = lw ** 3;
@@ -533,7 +539,8 @@ export class VtTwin {
       col[0] += (b.c0[0] * f[0] + b.c1[0] * f[0]) * cav;
       col[1] += b.c0[1] * f[1] * cav;
       col[2] += b.c0[2] * f[2] * cav;
-      col[3] += b.c0[3] * f[3] * cav + b.c1[1] * len;
+      const hp = this.haloProfile(at(ta)) + 4 * this.haloProfile(pm) + this.haloProfile(at(tb));
+      col[3] += b.c0[3] * f[3] * cav + b.c1[1] * len * hp / 6;
     }
     return col;
   }

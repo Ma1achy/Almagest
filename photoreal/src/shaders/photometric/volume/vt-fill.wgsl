@@ -210,7 +210,8 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     }
     let halo = vt_fill_halo(p, base);
     f_acc[b] = a.x; f_acc[b + 1u] = a.y; f_acc[b + 2u] = a.z; f_acc[b + 3u] = a.w;
-    f_acc[b + 4u] = clumped; f_acc[b + 5u] = halo;
+    // Stored over the halo's vertical profile (vt_halo_profile), as the sheets over theirs.
+    f_acc[b + 4u] = clumped; f_acc[b + 5u] = halo / vt_halo_profile(job.system, p);
     f_acc[b + 10u] = oh;
     let amax = max(max(max(a.x, a.y), max(a.z, a.w)), max(clumped, halo));
     atomicMax(&wg_max[0], bitcast<u32>(max(amax, 0.0)));

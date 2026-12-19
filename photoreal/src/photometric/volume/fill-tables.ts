@@ -57,6 +57,8 @@ export interface VtSystemTableInput {
   localPerWorld: number;
   rootLevel: number;
   maxLevel: number;
+  /** Circumgalactic dust: plane z (u_vol ambient_cfg.z, local) and exponential scale height (local). */
+  halo?: { z: number; height: number };
 }
 
 /** The system block of vt_tables (VT_SYSTEM_ROWS vec4 rows). */
@@ -72,6 +74,7 @@ export function vtSystemRows(i: VtSystemTableInput): Float32Array {
   rows.set([g[0]!, g[1]!, g[2]!, g[12]!], 4 * VtSysRow.gas);
   rows.set([g[14]!, 1, i.rootLevel, i.maxLevel], 4 * VtSysRow.misc2);
   rows.set(g.subarray(16, 16 + 8 * GAS_TABLE), 4 * VtSysRow.gasRows);
+  if (i.halo) rows.set([i.halo.z, i.halo.height], 4 * VtSysRow.halo + 1);
   return rows;
 }
 

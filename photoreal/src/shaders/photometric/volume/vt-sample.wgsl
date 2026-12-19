@@ -225,6 +225,14 @@ fn vt_prim_range(n: u32) -> vec2u {
 // params2 = (interior floor, detail wall, 0, 0). shell > 0: gas-bubble form.
 // sol: the solar layer's amplitudes (rows[0].xyz, rows[1].x) of the prim that sets the blend.
 struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f }
+// Vertical profile of the circumgalactic dust (system row 15: plane z, scale
+// height; dust-volume-deposit halo_density's exp(-|z|/.78)). C1.y stores the
+// halo over this profile, so coarse bricks carry its vertical shape exactly.
+fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
+  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  return select(1.0, exp(-abs(pl.z - r.y) / max(r.z, 1e-6)), r.z > 0.0);
+}
+
 fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
   var r = VtCavity(1.0, 0.0, 1e20, vec4f(0.0));
   let pr = vt_prim_range(n);
@@ -403,7 +411,7 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
         x.kappa += kap * (cav.f * lw);
         x.kappa_clumped += b.c1.x * vt_sech2(d, h.x) * phi * cav.f * lw;
         // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
-        x.kappa_halo += b.c1.y * lw;
+        x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * lw;
       }
       if ((mask & VT_NEB) != 0u) {
         let l3 = lw * lw * lw;
@@ -574,7 +582,8 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
       let pb = vec4f(vt_sech2(db, h.x), vt_sech2(db, h.y), vt_sech2(db, h.z), vt_expp(db, h.w));
       f = (pa + 4.0 * pm + pb) * (len / 6.0);
     }
-    col += (b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, 0.0)) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len);
+    let hp = vt_halo_profile(sys, ol + dl * ta) + 4.0 * vt_halo_profile(sys, pm) + vt_halo_profile(sys, ol + dl * tb);
+    col += (b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, 0.0)) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
   }
   return col;
 }
