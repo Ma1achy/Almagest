@@ -5,7 +5,7 @@ import { buildTransferPlan, transferBuffers, type TransferLimits } from './teles
 
 const pupils = new Map<string, Float32Array>();
 
-self.onmessage = ({ data }: MessageEvent<{ key: string; grid: OpticalGrid; width: number; height: number; limits: TransferLimits }>) => {
-  const plan = buildTransferPlan(data.grid, data.width, data.height, data.limits, pupils);
+self.onmessage = ({ data }: MessageEvent<{ key: string; grid: OpticalGrid; width: number; height: number; limits: TransferLimits; approximate?: boolean }>) => {
+  const plan = buildTransferPlan(data.grid, data.width, data.height, data.limits, pupils, data.approximate);
   (self as unknown as Worker).postMessage({ key: data.key, plan }, transferBuffers(plan));
 };

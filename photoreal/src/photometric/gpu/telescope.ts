@@ -20,12 +20,15 @@ const stages = [
   'inverseColumns',
   'splitReflection',
   'reflectPupil',
+  'decimate',
+  'upsample',
 ] as const;
 type Call = [(typeof stages)[number], number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
 // Shifted kernels packed into shared transfer buffers for the fused gather.
 type Group = { first: number; count: number; transfer: GPUBuffer };
 type Job = { layer: number; group: GPUBindGroup; offset: number; calls: Call[] };
+type Planes = [scene: GPUBuffer, result: GPUBuffer];
 type Prefetch = { parts: unknown[]; at: number; step: number };
 // CPU copies of recent transfer plans. One wide HST plan is about 80 MiB.
 const PLAN_CACHE_BYTES = 256 * 1024 * 1024;
@@ -42,6 +45,9 @@ export class TelescopePass {
   private readonly layout: GPUBindGroupLayout;
   private readonly pipelines: GPUComputePipeline[];
   private buffers: GPUBuffer[] = [];
+  // Work buffers keyed by role and size. A new plan of the same shape,
+  // such as the next zoom step, keeps them instead of reallocating.
+  private pool = new Map<string, GPUBuffer>();
   private jobs: Job[] = [];
   private key = '';
   private readonly pupils = new Map<string, Float32Array>();
@@ -147,6 +153,7 @@ export class TelescopePass {
     this.input.destroy();
     this.result.destroy();
     for (const buffer of this.buffers) buffer.destroy();
+    for (const buffer of this.pool.values()) buffer.destroy();
   }
 
   // Both inputs must be integrated flux per grid cell. G4/S must deduct the
@@ -192,11 +199,14 @@ export class TelescopePass {
       camera.seeingFwhmArcsec,
       wavelengths,
       grid.supplements?.map(({ wavelengths, narrow }) => [wavelengths, narrow]),
+      // Live frames may trim the far wing and coarsen a smooth PSF. Keep
+      // the exact plan of a still meanwhile, as for any change of scale.
+      deferred,
     ];
     const key = JSON.stringify(parts);
     if (key === this.key) return this.preparePoints(points);
     const at = 0;
-    const family = JSON.stringify(parts.slice(1));
+    const family = JSON.stringify(parts.slice(1, -1));
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
     let plan = this.plans.get(key);
     if (plan) {
@@ -212,7 +222,7 @@ export class TelescopePass {
         const step = Math.sign(kernelScale - this.kernelScale);
         if (this.request(key, kernelGrid, { parts, at, step })) return this.preparePoints(points);
       }
-      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils);
+      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred);
       this.store(key, plan);
     }
     this.wanted = undefined;
@@ -221,12 +231,15 @@ export class TelescopePass {
     this.buffers = [];
     this.jobs = [];
 
-    const allocate = (size: number, usage = GPUBufferUsage.STORAGE) => {
+    const create = (size: number, usage = GPUBufferUsage.STORAGE) => {
       if (size > device.limits.maxBufferSize ||
           ((usage & GPUBufferUsage.STORAGE) && size > device.limits.maxStorageBufferBindingSize)) {
         throw new RangeError('Telescope buffer exceeds the graphics budget');
       }
-      const buffer = device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
+      return device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
+    };
+    const allocate = (size: number, usage = GPUBufferUsage.STORAGE) => {
+      const buffer = create(size, usage);
       this.buffers.push(buffer);
       return buffer;
     };
@@ -235,16 +248,33 @@ export class TelescopePass {
       device.queue.writeBuffer(buffer, 0, data);
       return buffer;
     };
+    const kept = new Map<string, GPUBuffer>();
+    const work = (role: string, size: number, fill?: () => Float32Array<ArrayBuffer>) => {
+      const key = role + ':' + size;
+      let buffer = this.pool.get(key);
+      if (!buffer) {
+        buffer = create(size);
+        if (fill) device.queue.writeBuffer(buffer, 0, fill());
+      }
+      kept.set(key, buffer);
+      return buffer;
+    };
     this.layers = grid.supplements?.length ?? 0;
-    const dummy = allocate(POINT_SOURCE_BYTES);
-    const isolated = allocate(this.layers ? width * height * 16 : 16);
-    const { r, n, wide, step } = plan;
-    const tiles = Math.ceil(width / step);
-    const outputs = tiles * Math.ceil(height / step);
+    const dummy = work('dummy', POINT_SOURCE_BYTES);
+    const isolated = work('isolated', this.layers ? width * height * 16 : 16);
+    const { r, n, wide, step, decimate } = plan;
+    // A smooth PSF is convolved on cells of `decimate` pixels, then
+    // interpolated back. The transforms see only the coarse grid.
+    const gw = Math.ceil(width / decimate), gh = Math.ceil(height / decimate);
+    const gstride = decimate > 1 ? Math.ceil(gw / 16) * 16 : this.stride;
+    const planes: Planes = decimate > 1
+      ? [work('coarse scene', gstride * gh * 16), work('coarse result', gstride * gh * 16)] : [this.input, this.result];
+    const tiles = Math.ceil(gw / step);
+    const outputs = tiles * Math.ceil(gh / step);
     // A source tile starts a quarter-transform before its output. Include
     // negative origins and the trailing partial tile when their halos overlap.
-    const sourceTiles = wide ? 1 + Math.ceil((width + n / 4) / step) : tiles;
-    const sources = wide ? sourceTiles * (1 + Math.ceil((height + n / 4) / step)) : outputs;
+    const sourceTiles = wide ? 1 + Math.ceil((gw + n / 4) / step) : tiles;
+    const sources = wide ? sourceTiles * (1 + Math.ceil((gh + n / 4) / step)) : outputs;
     const bytes = (n / 2 + 1) * n * 8;
     const channels = wide ? 1 : 3;
     // At most 24 wide tiles fit in 100 MiB. Gather addresses a source
@@ -254,16 +284,16 @@ export class TelescopePass {
       wide ? 24 : sources,
       Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity, (wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
     );
-    const scratch = allocate(r ? capacity * channels * bytes : 16);
-    const acc = wide ? allocate(Math.min(capacity, outputs) * bytes) : isolated;
-    const roots = upload(
+    const scratch = work('scratch', r ? capacity * channels * bytes : 16);
+    const acc = wide ? work('accumulator', Math.min(capacity, outputs) * bytes) : isolated;
+    const roots = work('roots', n * 4, () =>
       Float32Array.from({ length: n }, (_, i) => {
         const angle = (-2 * Math.PI * Math.floor(i / 2)) / n;
         return i % 2 ? Math.sin(angle) : Math.cos(angle);
       }),
     );
     const params: number[][] = [];
-    const jobs: { layer: number; resources: GPUBuffer[]; index: number; calls: Call[] }[] = [];
+    const jobs: { layer: number; resources: GPUBuffer[]; index: number; calls: Call[]; planes?: Planes }[] = [];
     const resident = new Map<number, { sums: GPUBuffer; blocks: Block[]; groups: Group[] }>();
     const firstBand = [true, true, true];
     for (let layer = 0; layer <= this.layers; layer++) {
@@ -283,6 +313,12 @@ export class TelescopePass {
       if (!r) control('pinhole');
       params.push(header);
       if (!r) continue;
+      if (decimate > 1) {
+        // Sum each cell's flux once per layer, after separation and points.
+        jobs.push({ layer, resources: [dummy, dummy, isolated], index: params.length, planes: [this.input, planes[0]],
+          calls: [['decimate', Math.ceil(gw / 8), Math.ceil(gh / 8), 1]] });
+        params.push([width, height, 0, 0, gw, gh, 0, 0, 0, 0, 0, this.stride, layer, this.layers, decimate, gstride]);
+      }
       for (let band = 0; band < 3; band += channels) {
         const slot = plan.slots[layer]![band / channels]!;
         // A missing mix term has an all-zero LUT and supplements never
@@ -319,10 +355,11 @@ export class TelescopePass {
                 resources: [transfer, terms, acc],
                 index: params.length,
                 calls,
+                planes,
               });
               params.push([
-                width,
-                height,
+                gw,
+                gh,
                 start,
                 out,
                 0,
@@ -332,7 +369,7 @@ export class TelescopePass {
                 r,
                 Number(firstBand[band]),
                 0,
-                this.stride,
+                gstride,
                 layer,
                 this.layers,
                 step,
@@ -382,6 +419,12 @@ export class TelescopePass {
         firstBand[band] = false;
       }
     }
+    if (decimate > 1 && r) {
+      // Interpolate the coarse result once all layers have accumulated in it.
+      jobs.push({ layer: this.layers, resources: [dummy, planes[1], isolated], index: params.length,
+        calls: [['upsample', Math.ceil(width / 8), Math.ceil(height / 8), 1]] });
+      params.push([width, height, 0, 0, gw, gh, 0, 0, 0, 0, 0, this.stride, 0, 0, decimate, gw]);
+    }
     if (ghost) {
       const pupil = ghostPupil(camera, Math.max(8, Math.round(Math.min(width, height) * 0.036)));
       const side = Math.sqrt(pupil.length);
@@ -408,32 +451,24 @@ export class TelescopePass {
     const uniforms = allocate(data.byteLength, GPUBufferUsage.UNIFORM);
     device.queue.writeBuffer(uniforms, 0, data);
     // Gather jobs share a transfer but each has its own term list.
-    const groups = new Map<GPUBuffer, Map<GPUBuffer, GPUBindGroup>>();
+    const groups = new Map<string, GPUBindGroup>();
+    const ids = new Map<GPUBuffer, number>();
+    const id = (b: GPUBuffer) => ids.get(b) ?? (ids.set(b, ids.size), ids.size - 1);
     for (const {
       layer,
       resources: [transfer, sums, target],
       index,
       calls,
+      planes: [scene, result] = [this.input, this.result],
     } of jobs) {
-      const bySums = groups.get(transfer!) ?? new Map<GPUBuffer, GPUBindGroup>();
-      groups.set(transfer!, bySums);
-      let group = bySums.get(sums!);
-      if (!group) {
-        group = this.bind([
-          uniforms,
-          this.input,
-          this.result,
-          scratch,
-          transfer!,
-          sums!,
-          roots,
-          dummy,
-          target!,
-        ]);
-        bySums.set(sums!, group);
-      }
+      const buffers = [uniforms, scene, result, scratch, transfer!, sums!, roots, dummy, target!];
+      const key = buffers.map(id).join();
+      let group = groups.get(key);
+      if (!group) groups.set(key, group = this.bind(buffers));
       this.jobs.push({ layer, group, offset: index * stride, calls });
     }
+    for (const [key, buffer] of this.pool) if (!kept.has(key)) buffer.destroy();
+    this.pool = kept;
     this.rasterBindings = [
       uniforms,
       this.input,
@@ -514,7 +549,7 @@ export class TelescopePass {
     const { maxStorageBufferBindingSize, maxBufferSize } = this.device.limits;
     try {
       this.worker!.postMessage({ key, grid, width: this.width, height: this.height,
-        limits: { maxStorageBufferBindingSize, maxBufferSize } });
+        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true });
     } catch {
       return false;
     }

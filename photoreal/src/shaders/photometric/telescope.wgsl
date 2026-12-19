@@ -328,6 +328,68 @@ fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: 
   }
 }
 
+// A smooth PSF is convolved on cells of cfg.step pixels. Sum the flux of
+// each cell: binding 2 holds the coarse scene, cfg.reserved its size and
+// cfg.tiles its row stride. Non-finite or negative pixels carry no flux.
+@compute @workgroup_size(8,8)
+fn decimate(@builtin(global_invocation_id) id: vec3<u32>) {
+  if (any(id.xy >= cfg.reserved)) { return; }
+  let d = cfg.step;
+  var sum = vec3<f32>(0);
+  for (var y=0u; y<d; y++) {
+    for (var x=0u; x<d; x++) {
+      let p = id.xy*d+vec2<u32>(x,y);
+      if (any(p >= cfg.size)) { continue; }
+      let i = 4u*(p.y*cfg.stride+p.x);
+      sum += vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u]));
+    }
+  }
+  let o = 4u*(id.y*cfg.tiles+id.x);
+  result[o] = sum.x;
+  result[o+1u] = sum.y;
+  result[o+2u] = sum.z;
+  result[o+3u] = 0.0;
+}
+
+// Interpolate the coarse result (binding 5, cfg.tiles cells per row) between
+// cell centres as flux per pixel, extrapolating linearly past the outer
+// centres. A partial cell at the far edge has its own, nearer centre.
+fn cellCentre(c: i32, axis: u32) -> f32 {
+  let d = f32(cfg.step);
+  return f32(c)*d+.5*min(d,f32(cfg.size[axis])-f32(c)*d);
+}
+
+@compute @workgroup_size(8,8)
+fn upsample(@builtin(global_invocation_id) id: vec3<u32>) {
+  if (any(id.xy >= cfg.size)) { return; }
+  let cells = vec2<i32>(cfg.reserved);
+  let p = vec2<f32>(id.xy)+.5;
+  let lo = clamp(vec2<i32>(floor(p/f32(cfg.step)-.5)),vec2<i32>(0),max(cells-2,vec2<i32>(0)));
+  let hi = min(lo+1,cells-1);
+  var f = vec2<f32>(0);
+  for (var axis=0u; axis<2u; axis++) {
+    let a = cellCentre(lo[axis],axis);
+    let b = cellCentre(hi[axis],axis);
+    f[axis] = select(0.,(p[axis]-a)/(b-a),hi[axis]>lo[axis]);
+  }
+  var rgb = vec3<f32>(0);
+  for (var j=0; j<2; j++) {
+    for (var i=0; i<2; i++) {
+      let c = select(lo,hi,vec2<bool>(i==1,j==1));
+      let w = select(1.-f.x,f.x,i==1)*select(1.-f.y,f.y,j==1);
+      let area = (cellCentre(c.x,0u)-f32(c.x*i32(cfg.step)))*(cellCentre(c.y,1u)-f32(c.y*i32(cfg.step)))*4.;
+      let o = 4u*(u32(c.y)*cfg.tiles+u32(c.x));
+      rgb += w*vec3<f32>(sums[o],sums[o+1u],sums[o+2u])/area;
+    }
+  }
+  let index = 4u*(id.y*cfg.size.x+id.x);
+  rgb = max(rgb,vec3<f32>(0));
+  result[index] = rgb.x;
+  result[index+1u] = rgb.y;
+  result[index+2u] = rgb.z;
+  result[index+3u] = scene[4u*(id.y*cfg.stride+id.x)+3u];
+}
+
 @compute @workgroup_size(8,8)
 fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy>=cfg.size)) { return; }
