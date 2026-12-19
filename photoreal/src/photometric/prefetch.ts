@@ -3,6 +3,8 @@ import type { LodWorkerRequest, LodWorkerResponse } from './lod-worker';
 // Prefetch is speculative. After one replay the synchronous octree can take
 // over, so a broken cached worker script cannot stall the scene.
 export class Prefetch {
+  /** Restarts so far. */
+  restarts = 0;
   private worker?: Worker;
   // Replayed into a restarted worker, one per message type.
   private contexts = new Map<LodWorkerRequest['type'], LodWorkerRequest>();
@@ -13,6 +15,10 @@ export class Prefetch {
   constructor(
     private readonly ingest: (response: LodWorkerResponse) => void,
     private readonly notice: (message: string) => void,
+    /** Logs each restart (benchmark device events). */
+    private readonly onRestart: (reason: string) => void = () => {},
+    /** Memory is short: a restarted worker gets no copy of the catalogue. */
+    private readonly pressured: () => boolean = () => false,
   ) {
     this.start();
   }
@@ -31,19 +37,25 @@ export class Prefetch {
       };
       worker.onerror = worker.onmessageerror = (event: Event) => {
         event.preventDefault();
-        if (worker === this.worker) this.restart();
+        if (worker === this.worker) this.restart(event instanceof ErrorEvent && event.message ? event.message : 'worker error');
       };
-      for (const context of this.contexts.values()) worker.postMessage(context);
+      // A worker that died under memory pressure would only die again with
+      // another clone of the catalogue: without it, the cone requests are
+      // acknowledged empty and the main thread filters the stars itself.
+      const replay = [...this.contexts.values()].filter(c => !(c.type === 'stellarData' && this.restarted && this.pressured()));
+      for (const context of replay) worker.postMessage(context);
       if (this.pending) this.post(this.pending);
     } catch {
-      this.restart();
+      this.restart('worker failed to start');
     }
   }
 
-  restart() {
+  restart(reason = 'restarted') {
     this.stop();
+    this.restarts++;
+    this.onRestart(reason);
     if (this.restarted) {
-      this.notice('Star generation worker unavailable. Continuing with local generation.');
+      this.notice('Star generation worker unavailable. Generating stars on the main thread instead.');
       return;
     }
     this.restarted = true;
@@ -60,9 +72,9 @@ export class Prefetch {
       if (request.type === 'setContext') this.pending = undefined;
     } else {
       this.pending = request;
-      this.timer = setTimeout(() => this.restart(), 10000);
+      this.timer = setTimeout(() => this.restart('no answer within 10 s'), 10000);
     }
-    try { this.worker.postMessage(request); } catch { this.restart(); }
+    try { this.worker.postMessage(request); } catch { this.restart('message could not be sent'); }
   }
 
   stop() {

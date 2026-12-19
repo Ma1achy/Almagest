@@ -128,6 +128,7 @@ import {
 } from './subsystems/camera-starfield';
 import { tierBudgets } from './subsystems/galaxy-field';
 import { SUBMIT_BUDGET_MS, splitEncoder } from './gpu/submit-budget';
+import { heapPressured } from './gpu/memory-budget';
 import { observingSite } from './observe/budget';
 import { displayLevels, PRESS_STRETCH } from './observe/tone';
 import {
@@ -724,7 +725,10 @@ export class RenderResources {
         if (msg.field) {
           if (msg.modelKey === this.lastModelKey) this.stellarField.ingest(msg.field);
         } else this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries);
-      }, owner.notice);
+      }, owner.notice, reason => {
+        owner.workerRestarts++;
+        owner.workerReason = reason;
+      }, () => heapPressured());
     }
   }
 

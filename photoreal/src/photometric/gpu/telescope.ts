@@ -6,6 +6,7 @@ import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
 import type { OpticalGrid } from '../observe/psf';
 import { buildTransferPlan, type TransferPlan } from './telescope-plan';
+import { deviceMemoryBudget } from './memory-budget';
 import { POINT_SOURCE_BYTES, type PointSourceBuffer } from './scene-buffers';
 
 const stages = [
@@ -31,7 +32,9 @@ type Job = { layer: number; group: GPUBindGroup; offset: number; calls: Call[] }
 type Planes = [scene: GPUBuffer, result: GPUBuffer];
 type Prefetch = { parts: unknown[]; at: number; step: number };
 // CPU copies of recent transfer plans. One wide HST plan is about 80 MiB.
-const PLAN_CACHE_BYTES = 256 * 1024 * 1024;
+// A sixteenth of the memory budget: 256 MiB on a 4 GB desktop budget, 96 MiB
+// on a phone.
+const PLAN_CACHE_BYTES = Math.min(256 << 20, deviceMemoryBudget().budgetBytes / 16);
 
 // Scene and result are separate so each tile sees the same unfiltered halo.
 // Keep transfer functions and dispatch plans resident across camera motion.

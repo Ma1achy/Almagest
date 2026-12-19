@@ -80,7 +80,11 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
   }
 
   if (msg.type === 'prefetch') {
-    if (msg.modelKey !== workerRefiner.getModelKey()) return;
+    if (msg.modelKey !== workerRefiner.getModelKey()) {
+      // Acknowledge so the scheduler does not wait out its watchdog.
+      self.postMessage({ type: 'prefetchedCells', modelKey: msg.modelKey, entries: [] } satisfies LodWorkerResponse);
+      return;
+    }
     const known = new Set<number>(msg.knownKeys);
     const entries = workerRefiner.generatePrefetchCellsForPoses(
       msg.poses,
