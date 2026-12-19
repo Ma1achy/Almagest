@@ -219,9 +219,8 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     dispatch[0] = vec4u(select(0u,dims.x,update),dims.y,1u,0u);
     dispatch[1] = vec4u(select(0u,(u32(size().y)+63u)/64u,update),1u,1u,0u);
     dispatch[2] = vec4u(u32(update),1u,1u,0u);
-    // The wide negative group keeps neighbouring lanes on the same
-    // prefix row. A sub-threshold shutter never reads its prefixes.
-    let negativeGrid = (vec2u(size())+vec2u(31,1))/vec2u(32,2);
+    // Square negative groups share interpolated ghost samples.
+    let negativeGrid = (vec2u(size())+15u)/16u;
     dispatch[3] = vec4u(select(0u,negativeGrid.x,update),negativeGrid.y,1u,0u);
     let drift = (1.0-cfg[2].w)*t*15.04/206265.0*cfg[1].z/cfg[0].z;
     dispatch[4] = vec4u(select(0u,(u32(size().y)+63u)/64u,update && drift>0.009),1u,1u,0u);
@@ -329,30 +328,51 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f) -> vec3f {
 // A luminance-only convolution would leak IR into both visible records.
 // Photographic veil. Reflection at the half-pixel boundary preserves the
 // sum of each symmetric kernel even when its support exceeds the frame.
-fn lens_veil(p: vec2i, axis: vec2i) -> vec3f {
+// The kernel is the same for every pixel of a frame: each workgroup
+// tabulates it once. Only taps beyond the frame need the reflection.
+var<workgroup> veilWeights: array<vec3f,97>;
+var<workgroup> veilReach: i32;
+fn lens_veil(p: vec2i, axis: vec2i, lane: u32) -> vec3f {
   let sigma = 3.0333*spread();
-  let r = min(96,i32(ceil(3.4*max(max(sigma.x,sigma.y),sigma.z))));
   let variance = max(sigma*sigma,vec3f(.012));
+  // The reach comes from storage: share it so the barrier stays uniform.
+  if (lane==0u) { veilReach = min(96,i32(ceil(3.4*max(max(sigma.x,sigma.y),sigma.z)))); }
+  let r = workgroupUniformLoad(&veilReach);
+  for (var i=i32(lane); i<=r; i+=64) { veilWeights[i] = exp(-.5*f32(i*i)/variance); }
+  workgroupBarrier();
+  if (any(p>=size())) { return vec3f(0); }
+  let along = dot(p,axis);
+  let extent = dot(size(),axis);
   var acc = vec3f(0);
   var norm = vec3f(0);
-  for (var i= -r; i<=r; i++) {
-    let w = exp(-.5*f32(i*i)/variance);
+  if (along>=r && along+r<extent) {
+    for (var i= -r; i<=r; i++) {
+      let w = veilWeights[abs(i)];
+      acc += src[idx(p+i*axis)].rgb*w;
+      norm += w;
+    }
+  } else {
     let period = 2*size();
-    let q = ((p+i*axis)%period+period)%period;
-    acc += src[idx(min(q,period-1-q))].rgb*w;
-    norm += w;
+    for (var i= -r; i<=r; i++) {
+      let w = veilWeights[abs(i)];
+      let q = ((p+i*axis)%period+period)%period;
+      acc += src[idx(min(q,period-1-q))].rgb*w;
+      norm += w;
+    }
   }
   return acc/norm;
 }
 @compute @workgroup_size(8,8)
-fn veil_x(@builtin(global_invocation_id) g: vec3u) {
+fn veil_x(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lane: u32) {
   let p = vec2i(g.xy);
-  if (all(p<size())) { dst[idx(p)] = vec4f(lens_veil(p,vec2i(1,0)),1); }
+  let v = lens_veil(p,vec2i(1,0),lane);
+  if (all(p<size())) { dst[idx(p)] = vec4f(v,1); }
 }
 @compute @workgroup_size(8,8)
-fn veil_y(@builtin(global_invocation_id) g: vec3u) {
+fn veil_y(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lane: u32) {
   let p = vec2i(g.xy);
-  if (all(p<size())) { dst[idx(p)] = vec4f(lens_veil(p,vec2i(0,1)),1); }
+  let v = lens_veil(p,vec2i(0,1),lane);
+  if (all(p<size())) { dst[idx(p)] = vec4f(v,1); }
 }
 
 // Transverse coma displaces part of the broad component radially. Gather
@@ -389,53 +409,87 @@ fn mix_veil(@builtin(global_invocation_id) g: vec3u) {
 // output instead gives edge sources extra copies and changes the flux of
 // a displaced colour plane even in the interior. X and Y remain separable.
 struct LensProfile { variance: vec3f, centre: vec3f }
-fn profile(p: vec2i, axis: vec2i) -> LensProfile {
+fn profile(p: vec2i, axis: vec2i, sigma: vec3f) -> LensProfile {
   let field = um(p)/cfg[0].w;
   let radial = dot(field,vec2f(axis));
   let shift = radial*cfg[6].w/cfg[0].z;
   let h2 = dot(field,field);
   let focus = h2*cfg[467].w/(4.*exposure.x*cfg[0].z);
   let variance = mix(65.*65.,145.*145.,radial*radial/max(h2,1e-8));
-  let sigma = spread();
   let lower = max(-96.,-dot(vec2f(p),vec2f(axis)));
   let upper = min(96.,dot(vec2f(size()-1-p),vec2f(axis)));
   return LensProfile(max(sigma*sigma+focus*focus*variance,vec3f(.012)),
     clamp(vec3f(-shift,0,shift),vec3f(lower),vec3f(upper)));
 }
-fn lens_radius() -> i32 {
-  let field = max(abs(um(vec2i(0))),abs(um(size()-1)))/cfg[0].w;
-  let sigma = spread();
-  let max_focus = dot(field,field)*cfg[467].w*145./(4.*exposure.x*cfg[0].z);
-  let reach = 3.4*sqrt(sigma*sigma+max_focus*max_focus)
-    + max(field.x,field.y)*abs(cfg[6].w)/cfg[0].z;
+// Each source keeps only its own reach, identically in the mass and lens
+// passes, so flux stays normalised.
+fn reach_of(a: LensProfile) -> i32 {
+  let reach = 3.4*sqrt(a.variance)+abs(a.centre);
   return min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
+}
+// Width and shift grow with |field| along each axis, so over a box the
+// unclamped reach peaks at a corner.
+fn corner_reach(q: vec2i, axis: vec2i, sigma: vec3f) -> f32 {
+  let shift = abs(dot(um(q)/cfg[0].w,vec2f(axis))*cfg[6].w/cfg[0].z);
+  let sd = sqrt(profile(q,axis,sigma).variance);
+  return 3.4*max(max(sd.x,sd.y),sd.z)+shift;
+}
+fn lens_radius(lo: vec2i, hi: vec2i, axis: vec2i, sigma: vec3f) -> i32 {
+  let a = clamp(lo,vec2i(0),size()-1);
+  let b = clamp(hi,vec2i(0),size()-1);
+  let reach = max(max(corner_reach(a,axis,sigma),corner_reach(b,axis,sigma)),
+    max(corner_reach(vec2i(a.x,b.y),axis,sigma),corner_reach(vec2i(b.x,a.y),axis,sigma)));
+  return min(96,i32(ceil(reach)));
 }
 fn lens_weight(a: LensProfile, i: i32) -> vec3f {
   let delta = f32(i)-a.centre;
   return exp(-.5*delta*delta/a.variance);
 }
-fn lens(p: vec2i, axis: vec2i, prepare: bool) {
-  if (any(p>=size())) { return; }
-  let r = lens_radius();
-  let a = profile(p,axis);
-  var sum = vec3f(0);
-  for (var i= -r; i<=r; i++) {
-    let q = p+i*axis;
-    if (any(q<vec2i(0)) || any(q>=size())) { continue; }
-    if (prepare) { sum += lens_weight(a,i); }
-    else { sum += src[idx(q)].rgb*lens_weight(profile(q,axis),-i); }
+var<workgroup> lensReach: i32;
+fn lens(p: vec2i, axis: vec2i, prepare: bool, lane: u32, group: vec2u) {
+  // The frame's spread is uniform: evaluate it once, not at every tap.
+  let sigma = spread();
+  // Bound the gather by the widest source that can reach this tile.
+  if (lane==0u) {
+    let lo = vec2i(group)*8;
+    let hi = lo+7;
+    lensReach = select(lens_radius(lo-96*axis,hi+96*axis,axis,sigma),0,prepare);
   }
-  if (prepare) { dst[idx(p)] = vec4f(dst[idx(p)].rgb/sum,dst[idx(p)].w); }
-  else { dst[idx(p)] = vec4f(sum,src[idx(p)].w); }
+  let bound = workgroupUniformLoad(&lensReach);
+  if (any(p>=size())) { return; }
+  let a = profile(p,axis,sigma);
+  var sum = vec3f(0);
+  if (prepare) {
+    let r = reach_of(a);
+    for (var i= -r; i<=r; i++) {
+      let q = p+i*axis;
+      if (any(q<vec2i(0)) || any(q>=size())) { continue; }
+      sum += lens_weight(a,i);
+    }
+    dst[idx(p)] = vec4f(dst[idx(p)].rgb/sum,dst[idx(p)].w);
+  } else {
+    for (var i= -bound; i<=bound; i++) {
+      let q = p+i*axis;
+      if (any(q<vec2i(0)) || any(q>=size())) { continue; }
+      let b = profile(q,axis,sigma);
+      if (abs(i)>reach_of(b)) { continue; }
+      sum += src[idx(q)].rgb*lens_weight(b,-i);
+    }
+    dst[idx(p)] = vec4f(sum,src[idx(p)].w);
+  }
 }
 @compute @workgroup_size(8,8)
-fn mass_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0),true); }
+fn mass_x(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lane: u32,
+          @builtin(workgroup_id) group: vec3u) { lens(vec2i(g.xy),vec2i(1,0),true,lane,group.xy); }
 @compute @workgroup_size(8,8)
-fn mass_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1),true); }
+fn mass_y(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lane: u32,
+          @builtin(workgroup_id) group: vec3u) { lens(vec2i(g.xy),vec2i(0,1),true,lane,group.xy); }
 @compute @workgroup_size(8,8)
-fn lens_x(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(1,0),false); }
+fn lens_x(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lane: u32,
+          @builtin(workgroup_id) group: vec3u) { lens(vec2i(g.xy),vec2i(1,0),false,lane,group.xy); }
 @compute @workgroup_size(8,8)
-fn lens_y(@builtin(global_invocation_id) g: vec3u) { lens(vec2i(g.xy),vec2i(0,1),false); }
+fn lens_y(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lane: u32,
+          @builtin(workgroup_id) group: vec3u) { lens(vec2i(g.xy),vec2i(0,1),false,lane,group.xy); }
 
 // Optical glare and pupil only. Integrate circular chords on row prefixes.
 fn disc(p: vec2i, radius: f32) -> vec3f {
@@ -704,15 +758,41 @@ fn wings(p: vec2i, centre: vec3f, f: f32) -> vec3f {
   return mix(centre,acc/norm,portion);
 }
 
-@compute @workgroup_size(32,2)
-fn negative(@builtin(global_invocation_id) gid: vec3u) {
+// The ghost is a defocused image of the pupil, many pixels wide, and each
+// sample integrates one prefix chord per row of it. Once that disc spans
+// 16 pixels, sample it every second pixel and interpolate.
+var<workgroup> ghostTile: array<vec3f,81>;
+var<workgroup> ghostCoarse: u32;
+fn ghost_radius(f: f32) -> f32 {
+  return cfg[468].y/(-cfg[468].x*f/cfg[3].x*cfg[0].z);
+}
+@compute @workgroup_size(16,16)
+fn negative(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) lane: u32,
+            @builtin(workgroup_id) group: vec3u) {
   let p = vec2i(gid.xy);
+  let f = exposure.x;
+  if (lane==0u) { ghostCoarse = u32(cfg[10].z!=0. && cfg[467].w!=0. && ghost_radius(f)>=16.); }
+  let coarse = workgroupUniformLoad(&ghostCoarse)==1u;
+  let origin = vec2i(group.xy)*16;
+  if (coarse) {
+    if (lane<81u) { ghostTile[lane] = pupil(origin+2*vec2i(i32(lane%9u),i32(lane/9u)),f); }
+    workgroupBarrier();
+  }
   if (any(p>=size())) { return; }
   let pitch = cfg[0].z;
-  let f = exposure.x;
   let t = exposure.y;
   var e = wings(p,src[idx(p)].rgb,f);
-  let ghost = pupil(p,f)*cfg[10].z*cfg[469].rgb;
+  var optical = vec3f(0);
+  if (coarse) {
+    let local = p-origin;
+    let c = local/2;
+    let w = vec2f(local%2)*.5;
+    let k = u32(c.y*9+c.x);
+    optical = mix(mix(ghostTile[k],ghostTile[k+1u],w.x),mix(ghostTile[k+9u],ghostTile[k+10u],w.x),w.y);
+  } else {
+    optical = pupil(p,f);
+  }
+  let ghost = optical*cfg[10].z*cfg[469].rgb;
   // Transmission film already includes continuous optical glare in the
   // multiscale pass. Instant cameras bypass that pass entirely.
   if (cfg[10].x>0.) {
