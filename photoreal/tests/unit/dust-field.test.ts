@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
 import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
-  GAMER_BANDS, GAMER_DEFAULTS, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean, gamerNoise, gamerSum, gamerT,
+  GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_FINE_GRID, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
+  gamerNoise, gamerResolve, gamerSpectrum, gamerSum, gamerSumDensity, gamerT,
 } from '../../src/photometric/physics/dust/gamer';
 
 const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
@@ -83,7 +84,7 @@ describe('GAMER dust field', () => {
       const bands = Array.from({ length: GAMER_BANDS }, () => [] as number[]), all: number[] = [];
       for (const p of pts) {
         let t = 0;
-        gamerSum(P, G, p, fp).forEach((b, k) => { const v = Math.exp(gamerLogPhi(b, { ...G, alpha: gamerBandAlpha(G, k) })); bands[k]!.push(v); t += Math.log(v); });
+        gamerSum(P, G, p, fp).forEach((b, k) => { const v = Math.exp(gamerLogPhi(b, { ...G, alpha: gamerBandAlpha(G, k) }, 2, k)); bands[k]!.push(v); t += Math.log(v); });
         all.push(Math.exp(t));
       }
       for (const v of bands) { const { m, se } = stat(v); expect(Math.abs(m - 1)).toBeLessThan(Math.max(0.02, 3 * se)); }
@@ -117,6 +118,43 @@ describe('GAMER dust field', () => {
     // The cascade resolves a band of filaments per decade, so the largest\n    // slope is higher than the single sum's (34 vs 18); continuity is the\n    // step independence below, which a jump would break.\n    expect(coarse).toBeLessThan(40);
     expect(fine).toBeLessThan(1.3 * coarse);
     void r;
+  });
+
+  test('E[Phi] = 1 within 0.1% per band and in total at every footprint, through the shipped LUT as the shader reads it', () => {
+    // Exact, not sampled: the density of each band's resolved sum is the
+    // convolution of its scaled octaves (gamerSumDensity), so the mean of
+    // exp(read) is a quadrature with no Monte Carlo error. The read is the
+    // shader's: f16 texels, bilinear in (u, sigma_u) between rows as well as on them.
+    const f16 = (h: number) => { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023; return e === 0 ? s * m * 2 ** -24 : s * (1 + m / 1024) * 2 ** (e - 15); };
+    const lut = Float64Array.from(new Uint16Array(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0)), f16);
+    const read = (zr: number, su: number, b: number) => {
+      const u = Math.sqrt(Math.min(Math.abs(zr), LUT_ZMAX) / LUT_ZMAX);
+      const x = Math.min(LUT_N - 1, Math.max(0, u * LUT_N - 0.5)), y = Math.min(LUT_N - 1, Math.max(0, su * (LUT_N - 1)));
+      const i = Math.min(LUT_N - 2, Math.floor(x)), j = Math.min(LUT_N - 2, Math.floor(y)), fx = x - i, fy = y - j;
+      const at = (ii: number, jj: number) => lut[ii + LUT_N * (jj + LUT_N * b)]!;
+      return (1 - fy) * ((1 - fx) * at(i, j) + fx * at(i + 1, j)) + fy * ((1 - fx) * at(i, j + 1) + fx * at(i + 1, j + 1));
+    };
+    const sp = gamerSpectrum(G, 2);
+    const { ZG, NG, DG } = GAMER_FINE_GRID;
+    let worst = 0;
+    for (let e = -5; e <= 0; e += 0.1) {
+      let prod = 1;
+      for (let b = 0; b < GAMER_BANDS; b++) {
+        const ks = Array.from({ length: GAMER_BAND }, (_, j) => b * GAMER_BAND + j);
+        const a = ks.map(k => sp.a[k]!), tot = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
+        const w = ks.map(k => gamerResolve(10 ** e * sp.f[k]!));
+        const su = Math.min(1, Math.sqrt(w.reduce((s, wk, j) => s + (1 - wk * wk) * a[j]! * a[j]!, 0)) * GAMER_OCTAVE_RMS / tot);
+        if (su >= 1) continue;
+        const p = gamerSumDensity(w.map((wk, j) => wk * a[j]! / tot));
+        let m = 0;
+        for (let i = 0; i < NG; i++) if (p[i]! > 0) m += p[i]! * Math.exp(read(-ZG + i * DG, su, b));
+        m *= DG;
+        expect(Math.abs(m - 1)).toBeLessThan(1e-3);
+        prod *= m;
+      }
+      worst = Math.max(worst, Math.abs(prod - 1));
+    }
+    expect(worst).toBeLessThan(1e-3);
   });
 
   test('the shipped LUT asset is the bake of the calibrated parameters', () => {

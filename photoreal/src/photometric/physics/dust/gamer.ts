@@ -209,7 +209,19 @@ export function gamerG(zr: number, su: number, g: GamerParams) {
   return s / wsum;
 }
 
-// ---------------------------------------------------------------- measured normalisation
+// ---------------------------------------------------------------- normalisation
+// The resolved sum is not Gaussian when few octaves dominate (steep nu):
+// lattice gradient noise is platykurtic. As GAMER does, normalise by the
+// real distribution: for each unresolved level sigma_u (LUT row) and band, M
+// is the mean of G(z_r, sigma_u) over the distribution of z_r at the
+// footprint with that sigma_u. That distribution is exact up to one
+// octave's noise histogram: octaves are independent (own rotation, offset
+// and lattice scale), so the density of z_r = sum_k c_k P_k is the
+// convolution of the scaled single-octave densities (FFT on the fine grid).
+// The earlier estimate (2e5 joint samples, band 0's octaves for every band)
+// left a ~0.4% Monte Carlo error per row, correlated over rows.
+// G for every row comes from heat-equation steps (each row convolves the
+// previous with the small Gaussian of the variance increment).
 // The resolved sum is not Gaussian when few octaves dominate (steep nu):
 // lattice gradient noise is platykurtic. As GAMER does, normalise by the
 // measured distribution: for each unresolved level sigma_u (LUT row), M is
@@ -220,6 +232,8 @@ export function gamerG(zr: number, su: number, g: GamerParams) {
 /** LUT: one slice per band, baked at that band's exact alpha (no alpha interpolation). */
 export const LUT_N = 64, LUT_NA = GAMER_BANDS, LUT_ZMAX = 8;
 const ZG = 10, NG = 4001, DG = 2 * ZG / (NG - 1);
+/** The fine z grid (z_i = -ZG + i DG, i < NG) of gamerSumDensity and the G rows. */
+export const GAMER_FINE_GRID = { ZG, NG, DG } as const;
 // Rows include both ends: sigma_u = 0 (the bare transform) and 1 (nothing resolved: exactly 1).
 const rowSigma = (j: number, n = LUT_N) => j / (n - 1);
 
@@ -255,61 +269,122 @@ const gridAt = (row: Float64Array, z: number) => {
   return row[i]! + (x - i) * (row[i + 1]! - row[i]!);
 };
 
-/**
- * Real samples of z_r for every LUT row. Each octave's noise is drawn once
- * at `count` independent points; a row's z_r is the same samples weighted
- * by the resolve weights at the footprint whose sigma_u is that row's
- * (bisection on the spectrum alone, unsheared frame). 2e5 samples keep the
- * normaliser's Monte Carlo error near 0.4% for the heavy-tailed transform.
- */
-function gamerResolvedSamples(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>, ratio: number, n = LUT_N, count = 200000) {
-  // Bands share relative amplitudes (a_k = f_k^-nu, ratio 2): the first band's
-  // samples serve every band.
-  const sp = gamerSpectrum(g, ratio);
-  const f = sp.f.slice(0, GAMER_BAND), a = sp.a.slice(0, GAMER_BAND);
-  const total = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
-  const K = f.length;
-  let seed = 0x9e3779b9;
+// One octave's noise density, symmetrised (gradient noise is odd), as a CDF on bins of OCT_DN.
+const OCT_DN = 0.002, OCT_MAX = 1.6, OCT_BINS = Math.round(2 * OCT_MAX / OCT_DN);
+let octaveCdf: Float64Array | null = null;
+function gamerOctaveCdf() {
+  if (octaveCdf) return octaveCdf;
+  const h = new Float64Array(OCT_BINS);
+  let seed = 0x2545f491;
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
-  const noise = new Float32Array(K * count);
-  for (let i = 0; i < count; i++) for (let k = 0; k < K; k++) noise[i * K + k] = gamerNoise(997 * rnd(), 997 * rnd(), 997 * rnd());
+  const count = 1 << 22;
+  for (let i = 0; i < count; i++) {
+    const v = gamerNoise(997 * rnd(), 997 * rnd(), 997 * rnd());
+    for (const x of [v, -v]) h[Math.min(OCT_BINS - 1, Math.max(0, Math.floor((x + OCT_MAX) / OCT_DN)))]! += 0.5;
+  }
+  const c = new Float64Array(OCT_BINS + 1);
+  for (let i = 0; i < OCT_BINS; i++) c[i + 1] = c[i]! + h[i]! / count;
+  return (octaveCdf = c);
+}
+const octaveCdfAt = (c: Float64Array, x: number) => {
+  const y = (Math.min(OCT_MAX, Math.max(-OCT_MAX, x)) + OCT_MAX) / OCT_DN, i = Math.min(OCT_BINS - 1, Math.floor(y));
+  return c[i]! + (y - i) * (c[i + 1]! - c[i]!);
+};
+
+// In-place radix-2 complex FFT (n a power of two).
+function fft1(re: Float64Array, im: Float64Array, inverse: boolean) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j]!, re[i]!]; [im[i], im[j]] = [im[j]!, im[i]!]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (inverse ? 2 : -2) * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const xr = re[b]! * cr - im[b]! * ci, xi = re[b]! * ci + im[b]! * cr;
+        re[b] = re[a]! - xr; im[b] = im[a]! - xi; re[a] = re[a]! + xr; im[a] = im[a]! + xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+  if (inverse) for (let i = 0; i < n; i++) { re[i] = re[i]! / n; im[i] = im[i]! / n; }
+}
+const FFT_N = 8192;
+/** Density of z = sum_k c_k P_k on the fine grid (NG points, spacing DG, unit integral). */
+export function gamerSumDensity(c: number[]) {
+  const cdf = gamerOctaveCdf();
+  const pr = new Float64Array(FFT_N), pi = new Float64Array(FFT_N);
+  pr[0] = 1;
+  fft1(pr, pi, false);
+  const half = (NG - 1) / 2;
+  for (const ck of c) {
+    if (!(ck > 0)) continue;
+    // Mass of c_k P in each grid cell (exact for any c_k), centred at index 0 (circular).
+    const kr = new Float64Array(FFT_N), ki = new Float64Array(FFT_N);
+    const reach = Math.min(half, Math.ceil(ck * OCT_MAX / DG) + 1);
+    for (let i = -reach; i <= reach; i++) {
+      const m = octaveCdfAt(cdf, (i + 0.5) * DG / ck) - octaveCdfAt(cdf, (i - 0.5) * DG / ck);
+      kr[(i + FFT_N) % FFT_N] = m;
+    }
+    fft1(kr, ki, false);
+    for (let i = 0; i < FFT_N; i++) { const r = pr[i]! * kr[i]! - pi[i]! * ki[i]!; pi[i] = pr[i]! * ki[i]! + pi[i]! * kr[i]!; pr[i] = r; }
+  }
+  fft1(pr, pi, true);
+  const out = new Float64Array(NG);
+  let s = 0;
+  for (let i = 0; i < NG; i++) { out[i] = Math.max(0, pr[(i - half + FFT_N) % FFT_N]!); s += out[i]!; }
+  for (let i = 0; i < NG; i++) out[i] = out[i]! / (s * DG);
+  return out;
+}
+
+/**
+ * The density of z_r for every LUT row of band `band`: the weights at the
+ * footprint whose sigma_u is that row's (bisection on the band's own
+ * spectrum and lacunarities, unsheared frame: a stretch only rescales the footprint).
+ */
+function gamerResolvedDensity(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>, ratio: number, band: number, n = LUT_N) {
+  const sp = gamerSpectrum(g, ratio);
+  const f = sp.f.slice(band * GAMER_BAND, (band + 1) * GAMER_BAND), a = sp.a.slice(band * GAMER_BAND, (band + 1) * GAMER_BAND);
+  const total = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
   const weights = (fp: number) => f.map(fk => gamerResolve(fp * fk));
   const suOf = (w: number[]) => Math.min(1, Math.sqrt(w.reduce((s, wk, k) => s + (1 - wk * wk) * a[k]! * a[k]!, 0)) * GAMER_OCTAVE_RMS / total);
   const out: Float64Array[] = [];
   for (let j = 0; j < n; j++) {
     const want = rowSigma(j, n);
-    let lo = -9, hi = 2;
-    for (let it = 0; it < 50; it++) { const mid = 0.5 * (lo + hi); if (suOf(weights(10 ** mid)) < want) lo = mid; else hi = mid; }
-    const c = weights(10 ** (0.5 * (lo + hi))).map((wk, k) => wk * a[k]! / total);
-    const zs = new Float64Array(count);
-    for (let i = 0; i < count; i++) { let z = 0; for (let k = 0; k < K; k++) z += c[k]! * noise[i * K + k]!; zs[i] = z; }
-    out.push(zs);
+    let lo = -9, hi = 4;
+    for (let it = 0; it < 60; it++) { const mid = 0.5 * (lo + hi); if (suOf(weights(10 ** mid)) < want) lo = mid; else hi = mid; }
+    out.push(gamerSumDensity(weights(10 ** (0.5 * (lo + hi))).map((wk, k) => wk * a[k]! / total)));
   }
   return out;
 }
 
-/** Filter table for one parameter set: G rows on the fine grid and their measured means. */
-export interface GamerTable { rows: Float64Array[]; mean: Float64Array }
+/** Filter table for one parameter set and band: G rows on the fine grid, the density of z_r per row and the means M. */
+export interface GamerTable { rows: Float64Array[]; mean: Float64Array; density: Float64Array[] }
 const tables = new Map<string, GamerTable>();
-const sampleCache = new Map<string, Float64Array[]>();
-export function gamerTable(g: GamerParams, ratio = 2): GamerTable {
-  const key = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.alpha}|${g.floor}|${ratio}`;
+const densityCache = new Map<string, Float64Array[]>();
+export function gamerTable(g: GamerParams, ratio = 2, band = 0): GamerTable {
+  const key = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.alpha}|${g.floor}|${ratio}|${band}`;
   const hit = tables.get(key);
   if (hit) return hit;
-  const sk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${ratio}`;
-  let samples = sampleCache.get(sk);
-  if (!samples) { samples = gamerResolvedSamples(g, ratio); sampleCache.set(sk, samples); }
+  const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${ratio}|${band}`;
+  let density = densityCache.get(dk);
+  if (!density) { density = gamerResolvedDensity(g, ratio, band); densityCache.set(dk, density); }
   const rows = gamerRows(g);
   const mean = new Float64Array(rows.length);
-  rows.forEach((row, j) => { let s = 0; for (const z of samples![j]!) s += gridAt(row, z); mean[j] = s / samples![j]!.length; });
-  const t = { rows, mean };
+  rows.forEach((row, j) => { let s = 0; const p = density![j]!; for (let i = 0; i < NG; i++) s += p[i]! * row[i]!; mean[j] = s * DG; });
+  const t = { rows, mean, density };
   tables.set(key, t);
   return t;
 }
 
 /** ln(G / M) at (z_r, sigma_u), bilinear over LUT rows: the CPU twin of the LUT read. */
-export function gamerLogPhi(s: GamerSample, g: GamerParams, ratio = 2) {
-  const t = gamerTable(g, ratio), n = t.rows.length;
+export function gamerLogPhi(s: GamerSample, g: GamerParams, ratio = 2, band = 0) {
+  const t = gamerTable(g, ratio, band), n = t.rows.length;
   const y = Math.min(n - 1, Math.max(0, s.su * (n - 1))), j = Math.min(n - 2, Math.floor(y)), f = y - j;
   const a = Math.log(gridAt(t.rows[j]!, s.zr) / t.mean[j]!), b = Math.log(gridAt(t.rows[j + 1]!, s.zr) / t.mean[j + 1]!);
   return a + f * (b - a);
@@ -317,7 +392,7 @@ export function gamerLogPhi(s: GamerSample, g: GamerParams, ratio = 2) {
 
 /** Unit-mean filtered density at a sample. */
 export const gamerPhi = (s: GamerSample | GamerSample[], g: GamerParams, ratio = 2) =>
-  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, x, b) => t + gamerLogPhi(x, { ...g, alpha: gamerBandAlpha(g, b) }, ratio), 0));
+  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, x, b) => t + gamerLogPhi(x, { ...g, alpha: gamerBandAlpha(g, b) }, ratio, b), 0));
 
 /** Gaussian-closure normaliser E[T(z)], z ~ N(0, 1) (reference only: the field uses the measured means). */
 export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
@@ -326,18 +401,49 @@ export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
 //   x: u = sqrt(|z_r| / LUT_ZMAX)  (dense near z = 0, where the filaments are)
 //   y: sigma_u in [0, 1], row j at sigma_u = j / (LUT_N - 1), texel coordinate (sigma_u (LUT_N - 1) + .5) / LUT_N
 //   z: band b at w = (b + 0.5) / LUT_NA, baked at alpha * decay^b
-//   r: ln(G / M_measured) for the shared floor, nu and lacunarity; g, b, a unused.
+//   r: ln(G / M) for the shared floor, nu and lacunarity; g, b, a unused.
 // Texel centres at (i + 0.5) / n; the shader clamps to the centre range.
+// Each row is then normalised as the shader reads it: f16 values, linear in
+// u between 64 texels. The read's mean over the row's z_r density is made
+// exactly 1 (a constant per row commutes with the interpolation along u),
+// so E[Phi] = 1 holds for the texture, not only for the fine grid.
+
+/** Nearest f16 value (round half away from zero; ties do not occur for these values in practice). */
+export function f16Round(x: number) {
+  if (x === 0 || !Number.isFinite(x)) return x;
+  const e = Math.max(Math.floor(Math.log2(Math.abs(x))), -14);
+  const q = 2 ** (e - 10);
+  return Math.round(x / q) * q;
+}
+/** The shader's read of one LUT row (dust-field.wgsl gamer_phi, on a row): linear in u over the n texels. */
+export function gamerLutRowRead(row: ArrayLike<number>, zr: number, n = LUT_N) {
+  const u = Math.sqrt(Math.min(Math.abs(zr), LUT_ZMAX) / LUT_ZMAX);
+  const x = Math.min(n - 1, Math.max(0, u * n - 0.5)), i = Math.min(n - 2, Math.floor(x));
+  return row[i]! + (x - i) * (row[i + 1]! - row[i]!);
+}
+/** Mean of exp(read) over a density on the fine grid. */
+function rowReadMean(row: ArrayLike<number>, p: Float64Array, n: number) {
+  let s = 0;
+  for (let i = 0; i < NG; i++) if (p[i]! > 0) s += p[i]! * Math.exp(gamerLutRowRead(row, -ZG + i * DG, n));
+  return s * DG;
+}
 export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
   const out = new Float32Array(4 * n * n * na);
   for (let k = 0; k < na; k++) {
     const gk: GamerParams = { ...g, alpha: gamerBandAlpha(g, k) };
-    const t = gamerTable(gk, ratio);
+    const t = gamerTable(gk, ratio, k);
     for (let j = 0; j < n; j++) {
+      const row = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const u = (i + 0.5) / n, zr = LUT_ZMAX * u * u;
-        out[4 * (i + n * (j + n * k))] = Math.log(gridAt(t.rows[j]!, zr) / t.mean[j]!);
+        row[i] = f16Round(Math.log(gridAt(t.rows[j]!, zr) / t.mean[j]!));
       }
+      // The last row (nothing resolved) is exactly 0 already.
+      for (let it = 0; it < 3 && j < n - 1; it++) {
+        const c = Math.log(rowReadMean(row, t.density[j]!, n));
+        for (let i = 0; i < n; i++) row[i] = f16Round(row[i]! - c);
+      }
+      for (let i = 0; i < n; i++) out[4 * (i + n * (j + n * k))] = row[i]!;
     }
   }
   return out;
