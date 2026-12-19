@@ -63,7 +63,7 @@ const flightFields = [
 ] as const satisfies readonly (keyof GoToFlightState)[];
 
 const overlayFields = [
-  'shaderDebugMode', 'showAxesAndDustBox', 'showDepthSlabPlanes', 'showMortonBricks', 'showHierarchyTree',
+  'shaderDebugMode', 'showAxesAndDustBox', 'showOctree', 'octreeChannel', 'showMortonBricks', 'showHierarchyTree',
   'showSplatEllipses', 'ellipseColorBy', 'maxEllipses', 'ellipseSigma', 'showFlyReticle',
   'showCriticalCaustics',
 ] as const satisfies readonly (keyof DebugOverlayConfig)[];

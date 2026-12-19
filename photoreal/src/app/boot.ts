@@ -4,7 +4,7 @@ import { showStatus } from '../status-banner';
 import { ensureParamDefaults, makeDefaultObs } from '../session/defaults';
 import { RendererSession, defaultSessionState } from '../session/renderer-session';
 import { defaultCamera, type CameraControlMode } from '../rosse-core/camera';
-import { renderDebugOverlay } from '../photometric/debug-overlay';
+import { renderDebugOverlay, screenRay, type OctreeDebug } from '../photometric/debug-overlay';
 import { generateSurpriseGalaxy } from '../photometric/surprise';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 import { installViewerApi } from './viewer-api';
@@ -22,6 +22,26 @@ export async function boot(): Promise<void> {
   const viewportRoot = document.getElementById('viewport-root') as HTMLDivElement;
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
   const overlayCanvas = document.getElementById('debug-overlay') as HTMLCanvasElement;
+  // The octree view's cursor (camera pixels), for its content / footprint level readout.
+  let octreeCursor: [number, number] | null = null;
+  canvas.addEventListener('pointermove', e => {
+    const r = canvas.getBoundingClientRect();
+    octreeCursor = [(e.clientX - r.left) * camera.width / r.width, (e.clientY - r.top) * camera.height / r.height];
+  });
+  canvas.addEventListener('pointerleave', () => { octreeCursor = null; });
+  const octreeDebug = (): OctreeDebug | null => {
+    if (!debugCfg.showOctree) return null;
+    const ch = debugCfg.octreeChannel;
+    let cursor: OctreeDebug['cursor'] = null;
+    if (octreeCursor && ch !== 'stars') {
+      const ray = screenRay(camera, octreeCursor[0], octreeCursor[1]);
+      const hit = renderer.probeOctree(ray.eye, ray.dir, ray.pix);
+      cursor = { x: octreeCursor[0], y: octreeCursor[1], text: hit
+        ? `content L${hit.contentLevel} · step footprint L${hit.footprintLevel} · ${hit.distance.toFixed(2)} u`
+        : 'no content on this ray' };
+    }
+    return { nodes: ch === 'stars' ? [] : renderer.getDebugOctree(ch), stars: ch === 'stars' ? renderer.getDebugOctreeBoxes() : [], cursor };
+  };
   const panel = document.getElementById('imgui-hud') as HTMLElement;
   const openPanel = document.getElementById('btn-open-panel') as HTMLButtonElement;
   const closePanel = document.getElementById('btn-collapse-panel') as HTMLButtonElement;
@@ -216,7 +236,7 @@ export async function boot(): Promise<void> {
         renderer.getDebugSnapshot(),
         4.5,
         0.6,
-        renderer.getDebugOctreeBoxes(),
+        octreeDebug(),
       );
 
       if (viewportCapturePending) {

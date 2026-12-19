@@ -1,7 +1,7 @@
 /**
  * Optional, toggleable 2D Canvas scientific & engine debug visualisers stacked over WebGPU:
  * - 3D Galactic X/Y/Z triad + 3D dust volume AABB [-4.5, 4.5]^2 x [-0.6, 0.6] + physical scale bar
- * - Shared per-view 4-slab radiative depth slicing planes (s0..s4)
+ * - The octree: the brick tree's nodes by level and residency per channel, the cursor's content and step-footprint levels
  * - Morton 64-splat spatial frustum-culling AABB bricks (visible vs culled vs subdivided)
  * - Live 4-ary splat hierarchy parent -> child tetrahedral subdivision links & level nodes (L0..L3)
  * - Projected 2D Gaussian covariance ellipses + principal axes (coloured by component or hierarchy level)
@@ -12,12 +12,29 @@ import {
   cameraFocalPx,
   cameraFrame,
   cameraRotationMatrix,
-  computeSharedViewDepthSlabs,
+  cameraEye,
   projectPoint3DToScreen,
   type CameraState,
 } from '../rosse-core/camera';
 import type { ActiveSplatDebug, HierarchyDebugSnapshot } from './lod-cache';
 import type { OctreeCellDebugBox } from './subsystems/camera-starfield';
+import type { VtDebugNode } from './volume/host';
+
+/** The octree view's data: the tree's nodes for the channel, the starfield cells, the cursor readout. */
+export interface OctreeDebug {
+  nodes: readonly VtDebugNode[];
+  stars: readonly OctreeCellDebugBox[];
+  cursor: { x: number; y: number; text: string } | null;
+}
+
+/** The camera ray through screen pixel (sx, sy): eye, unit direction (world), footprint per unit distance (half resolution, as the march). */
+export function screenRay(cam: CameraState, sx: number, sy: number) {
+  const r = cameraRotationMatrix(cam), f = cameraFocalPx(cam);
+  const xv = (sx - 0.5 * cam.width) / f, yv = (sy - 0.5 * cam.height) / f;
+  const d = [0, 1, 2].map(i => xv * r[i]! + yv * r[3 + i]! - r[6 + i]!);
+  const len = Math.hypot(d[0]!, d[1]!, d[2]!);
+  return { eye: cameraEye(cam), dir: d.map(v => v / len) as [number, number, number], pix: 2 / f };
+}
 import { SplatComponent, type DebugOverlayConfig } from './types';
 
 const BOX_EDGES: readonly [number, number][] = [
@@ -120,7 +137,7 @@ function componentColorHex(sp: ActiveSplatDebug, alpha = 0.8): string {
 export function anyVectorOverlayActive(cfg: DebugOverlayConfig): boolean {
   return (
     cfg.showAxesAndDustBox ||
-    cfg.showDepthSlabPlanes ||
+    cfg.showOctree ||
     cfg.showMortonBricks ||
     cfg.showHierarchyTree ||
     cfg.showSplatEllipses
@@ -141,7 +158,7 @@ export function renderDebugOverlay(
   snap: HierarchyDebugSnapshot | null,
   dustBoundsXy = 4.5,
   dustBoundsZ = 0.6,
-  octreeBoxes: readonly OctreeCellDebugBox[] = [],
+  octree: OctreeDebug | null = null,
   kpcPerUnit?: number,
 ): void {
   const ctx = canvas.getContext('2d');
@@ -203,54 +220,32 @@ export function renderDebugOverlay(
     }
   }
 
-  // 2. SpaceEngine Camera-Centred 3D Star Octree Cells (Levels 1..5)
-  if (cfg.showDepthSlabPlanes) {
-    if (octreeBoxes.length > 0) {
-      for (const box of octreeBoxes) {
-        draw3DBox(
-          ctx,
-          cam,
-          box.minX,
-          box.minY,
-          box.minZ,
-          box.maxX,
-          box.maxY,
-          box.maxZ,
-          levelColorHex(Math.min(box.level, 3), 0.25 + 0.45 * box.weight),
-          1.1,
-          false,
-        );
+  // 2. The octree: the brick tree's nodes coloured by level (relative to
+  // the root level), solid when resident in view, dashed when held for a
+  // predicted eye (prefetch, LRU) and off screen, red when wanted without a
+  // slot. Stars: the starfield cells until the stars join the tree (S3).
+  if (cfg.showOctree && octree) {
+    if (cfg.octreeChannel === 'stars') {
+      for (const box of octree.stars) {
+        draw3DBox(ctx, cam, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
+          levelColorHex(Math.min(box.level, 3), 0.25 + 0.45 * box.weight), 1.1, false);
       }
     } else {
-      const [s0, , dzSlab] = computeSharedViewDepthSlabs(cam, dustBoundsXy, dustBoundsZ);
-      const r = cameraRotationMatrix(cam);
-      const orig = cameraFrame(cam).origin;
-      const zv = s0 - 2 * dzSlab;
-      const halfSpan = 2.2;
-      const quadView: [number, number, number][] = [
-        [-halfSpan, -halfSpan, zv],
-        [halfSpan, -halfSpan, zv],
-        [halfSpan, halfSpan, zv],
-        [-halfSpan, halfSpan, zv],
-      ];
-      const pts = quadView.map(([xv, yv, zz]) => {
-        const gx = orig[0] + (r[0] ?? 1) * xv + (r[3] ?? 0) * yv + (r[6] ?? 0) * zz;
-        const gy = orig[1] + (r[1] ?? 0) * xv + (r[4] ?? 1) * yv + (r[7] ?? 0) * zz;
-        const gz = orig[2] + (r[2] ?? 0) * xv + (r[5] ?? 0) * yv + (r[8] ?? 1) * zz;
-        return projectPoint3DToScreen(cam, gx, gy, gz);
-      });
-      if (!pts.some((pt) => pt === null)) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(pts[0]![0], pts[0]![1]);
-        for (let k = 1; k < 4; k++) ctx.lineTo(pts[k]![0], pts[k]![1]);
-        ctx.closePath();
-        ctx.stroke();
-        ctx.restore();
+      const root = octree.nodes.reduce((m, n) => Math.min(m, n.level), Infinity);
+      for (const n of octree.nodes) {
+        const [x, y, z] = n.lo, e = n.edge;
+        const c = projectPoint3DToScreen(cam, x + e / 2, y + e / 2, z + e / 2);
+        const inView = !!c && c[0] >= 0 && c[0] < cam.width && c[1] >= 0 && c[1] < cam.height;
+        const colour = n.missing ? 'rgba(240, 64, 64, 0.8)' : levelColorHex(n.level - root, inView ? 0.6 : 0.3);
+        draw3DBox(ctx, cam, x, y, z, x + e, y + e, z + e, colour, n.missing ? 1.4 : 1, !n.missing && !inView);
       }
+    }
+    if (octree.cursor) {
+      ctx.save();
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.fillText(octree.cursor.text, octree.cursor.x + 12, octree.cursor.y - 8);
+      ctx.restore();
     }
   }
 

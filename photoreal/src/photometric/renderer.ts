@@ -15,6 +15,7 @@ import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
+import type { VtDebugNode } from './volume/host';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_BOL_PER_LR } from './volume/host';
 import { VT_SAMPLER_WGSL } from './volume/fill';
@@ -2049,6 +2050,16 @@ export class RenderResources {
 
   getDebugOctreeBoxes(): readonly OctreeCellDebugBox[] {
     return this.starfield.getDebugOctreeBoxes();
+  }
+
+  /** The brick tree's nodes for the octree view (empty until the scene's tree is built). */
+  getDebugOctree(channel: 'dust' | 'gas' | 'ionised' | 'light'): readonly VtDebugNode[] {
+    return this.dustVolume.vt?.debugTree(channel) ?? [];
+  }
+
+  /** What the march reads along one camera ray: the first content node's level and the step-footprint level there. */
+  probeOctree(eye: [number, number, number], dir: [number, number, number], pix: number) {
+    return this.dustVolume.vt?.probe(eye, dir, pix) ?? null;
   }
 
   private tsWritesForSlot(

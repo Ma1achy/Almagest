@@ -80,10 +80,15 @@ export type CameraPresetSelectionId = import('./generated/config').PhysicalCamer
  */
 export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
+export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'light' | 'stars';
+
 export interface DebugOverlayConfig {
   shaderDebugMode: ShaderDebugMode;
   showAxesAndDustBox: boolean;
-  showDepthSlabPlanes: boolean;
+  /** The brick tree (volume/host.ts): nodes coloured by level, styled by residency. */
+  showOctree: boolean;
+  /** Which content the octree view shows. Stars: the starfield cells until the stars move into the tree (S3). */
+  octreeChannel: OctreeChannel;
   showMortonBricks: boolean;
   showHierarchyTree: boolean;
   showSplatEllipses: boolean;

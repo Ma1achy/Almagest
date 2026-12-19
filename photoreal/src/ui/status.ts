@@ -28,17 +28,26 @@ export function createStatus(session: RendererSession) {
         ['#22c55e', 'Green Trans T_G'],
         ['#3b82f6', 'Blue Trans T_B'],
       );
+    } else if (sm === 3 || (debugCfg.showOctree && debugCfg.octreeChannel !== 'stars')) {
+      // Brick tree levels below the root (shader view: the level each ray first reads).
+      chips.push(
+        ['#388eff', 'Octree root level'],
+        ['#29eb7a', 'Root + 1'],
+        ['#ffb824', 'Root + 2'],
+        ['#fa3de0', 'Root + 3 and finer'],
+      );
+      if (debugCfg.showOctree) chips.push(['#9aa4b2', 'Dashed: held for prefetch, off view'], ['#f04040', 'Missing: wanted, no brick']);
     } else if (
-      sm === 3 ||
       (debugCfg.showSplatEllipses && debugCfg.ellipseColorBy === 'hierarchy') ||
       debugCfg.showHierarchyTree ||
-      debugCfg.showDepthSlabPlanes
+      (debugCfg.showOctree && debugCfg.octreeChannel === 'stars')
     ) {
+      // The 4-ary splat hierarchy (lod-cache.ts) and the starfield cells: not the brick tree.
       chips.push(
-        ['#388eff', 'L0 Base'],
-        ['#29eb7a', 'L1 / Octree 1'],
-        ['#ffb824', 'L2 / Octree 2'],
-        ['#fa3de0', 'L3–L12 Deep Zoom'],
+        ['#388eff', 'Splat hierarchy L0'],
+        ['#29eb7a', 'Splat hierarchy L1'],
+        ['#ffb824', 'Splat hierarchy L2'],
+        ['#fa3de0', 'Splat hierarchy L3+'],
       );
     } else if (
       sm === 4 ||

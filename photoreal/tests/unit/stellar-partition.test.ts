@@ -83,7 +83,7 @@ it('keeps the nuclear continuum and deposits only the original nebular delta', (
     ${constants}
     ${abi}
     ${types}
-    ${cull.slice(cull.indexOf('fn lut_header_f32'), cull.indexOf('fn debug_level_color'))}
+    ${cull.slice(cull.indexOf('fn lut_header_f32'), cull.indexOf('fn debug_archetype_color'))}
     @group(0) @binding(0) var<storage, read> band_lut: array<vec4f>;
     @group(0) @binding(1) var<storage, read_write> data: array<vec4f>;
     @compute @workgroup_size(1) fn main() {

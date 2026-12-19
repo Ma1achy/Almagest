@@ -194,6 +194,8 @@ fn dv_termination_tau() -> f32 {
 // One ray's running column, emission and depth bookkeeping (private: WGSL
 // functions cannot capture the entry point's locals).
 var<private> m_tau: f32;
+// Level of the first content node on the ray, relative to the root (-1: none): the Level of detail view.
+var<private> m_lvl: i32;
 var<private> m_emis: vec3f;
 var<private> m_cursor: f32;
 var<private> m_far: f32;
@@ -327,6 +329,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   m_k = 0u;
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
+  m_lvl = -1;
   m_emis = vec3<f32>(0.0);
   m_start = 0.0;
   m_finish = 0.0;
@@ -399,6 +402,9 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         let len = span.t1 - span.t0;
         let np = vt_prims(span, ray, &hits);
         let owner = vt_nodes[span.node[0]].dust & VT_SLOT_MASK;
+        if (m_lvl < 0 && owner != VT_NO_SLOT) {
+          m_lvl = max(vt_node_level(vt_nodes[span.node[0]]) - vt_systems[span.sys[0]].root_lo.w, 0);
+        }
         // A span too thin to dim anything: its exact smooth column, and one
         // jittered sample (no GAMER) for its scattered light and IR, scaled
         // to that column (halo, cone and cirrus stay lit).
@@ -515,6 +521,12 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   var ka = vec4<f32>(knots[0], knots[1], knots[2], knots[3]);
   var kb = vec4<f32>(knots[4], knots[5], knots[6], knots[7]);
   var ot = vec4<f32>(m_tau, m_emis);
+  // Level of detail view: the emission in the colour of the tree level
+  // the ray first reads (grey: no content node).
+  if (select(0u, obs.counts_pad.w, obs.counts_pad.z == 1u) == 3u) {
+    let lum = (m_emis.x + m_emis.y + m_emis.z) / 3.0;
+    ot = vec4<f32>(0.0, dv_tree_level_color(m_lvl) * lum);
+  }
   let w = u_acc.jit.w;
   if (w < 1.0) {
     // Running mean of tau and emission; the depths are column-weighted, as
@@ -535,6 +547,14 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   let m = dv_mom.yz / max(dv_mom.x, 1e-30);
   let sd = sqrt(max(m.y - m.x * m.x, 0.0));
   textureStore(out_d, vec2<i32>(gid.xy), select(vec4f(0.0), vec4f(dv_ref + m.x, sd, dv_mom.x * emis_scale, 0.0), dv_mom.x > 0.0));
+}
+
+fn dv_tree_level_color(l: i32) -> vec3<f32> {
+  if (l < 0) { return vec3<f32>(0.6); }
+  if (l == 0) { return vec3<f32>(0.22, 0.56, 1.00); }
+  if (l == 1) { return vec3<f32>(0.16, 0.92, 0.48); }
+  if (l == 2) { return vec3<f32>(1.00, 0.72, 0.14); }
+  return vec3<f32>(0.98, 0.24, 0.88);
 }
 
 // Footprint (world units) at axial t.

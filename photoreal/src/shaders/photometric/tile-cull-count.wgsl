@@ -127,14 +127,6 @@ fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, 
   return amp * (select(sc, vec3f(0), lines_only) + f_neb * sn);
 }
 
-fn debug_level_color(lvl: u32) -> vec3<f32> {
-  if (lvl == 0u) { return vec3<f32>(0.22, 0.56, 1.00); }
-  if (lvl == 1u) { return vec3<f32>(0.16, 0.92, 0.48); }
-  if (lvl == 2u) { return vec3<f32>(1.00, 0.72, 0.14); }
-  if (lvl == 3u) { return vec3<f32>(0.98, 0.24, 0.88); }
-  return vec3<f32>(1.00, 0.22, 0.28);
-}
-
 fn debug_archetype_color(arch: u32, comp: u32) -> vec3<f32> {
   if (arch == ARCHETYPE_FRACTAL_DUST) { return vec3<f32>(0.92, 0.28, 0.16); }
   if (arch == ARCHETYPE_HII_NEBULA) { return vec3<f32>(1.00, 0.22, 0.72); }
@@ -200,7 +192,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
   if (debug_mode == 3u) {
     let lum = max(flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z, tau_v0_unw * 1.5) * 0.35;
-    flux_unw_nmgy = debug_level_color(hier_lvl) * lum;
+    // The tree level colours the march (dust-volume-march.wgsl); splats stay grey.
+    flux_unw_nmgy = vec3<f32>(lum, lum, lum);
   } else if (debug_mode == 4u) {
     let lum = max(flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z, max(u_vec.z, 0.0) * 1.8) * 0.35;
     flux_unw_nmgy = debug_archetype_color(archetype, comp) * lum;

@@ -5449,7 +5449,8 @@ export const OBS = {
 export const DEBUG: DebugOverlayConfig = {
   "shaderDebugMode": 0,
   "showAxesAndDustBox": false,
-  "showDepthSlabPlanes": false,
+  "showOctree": false,
+  "octreeChannel": "dust",
   "showMortonBricks": false,
   "showHierarchyTree": false,
   "showSplatEllipses": false,

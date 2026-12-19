@@ -45,7 +45,7 @@ export const VT_PREDICT_S = [0.25, 0.5, 1.0] as const;
 export const VT_BUDGET: VtPoolBudget = { dustSlots: 768, lightSlots: 1536 };
 const MAX_NODES = 65536;
 
-export interface VtDebugNode { lo: V3; edge: number; level: number; state: 'resident' | 'prefetching' | 'missing' }
+export interface VtDebugNode { lo: V3; edge: number; level: number; missing: boolean }
 export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace }
 export interface VtSceneInput {
   /** Changes whenever any input below changes (scene version). */
@@ -434,28 +434,25 @@ export class VtHost {
   resetStats() { this.device.queue.writeBuffer(this.stats, 0, new Uint32Array(4)); if (this.scene) this.scene.res.missed = 0; }
 
   /**
-   * The tree for the diagnostics overlay: every node that holds content in
-   * `channel` (dust, gas and ionised gas share the dust brick in S1; gas is
-   * read from the maps, so its nodes are the non-empty ones), with its level
-   * and residency: resident (brick filled, in the display view), prefetching
-   * (filled for a predicted eye or held by LRU, outside the view) or missing
-   * (wanted, no slot). World = the system frame (identity in S1).
+   * The tree for the diagnostics overlay: every node holding content in
+   * `channel`, with its level and whether it holds a brick (`held`: filled
+   * for the display or a predicted eye, or kept by LRU) or was wanted
+   * without a slot (`missing`). Dust and ionised gas share the dust brick
+   * in S1; gas is read from the maps, so its nodes are the non-empty
+   * leaves. World frame (S1: one system, identity).
    */
-  debugTree(channel: 'dust' | 'gas' | 'ionised' | 'light', inView: (lo: V3, edge: number) => boolean): VtDebugNode[] {
+  debugTree(channel: 'dust' | 'gas' | 'ionised' | 'light'): VtDebugNode[] {
     const sc = this.scene;
     if (!sc) return [];
     const t = sc.tree, out: VtDebugNode[] = [];
     const missing = channel === 'light' ? sc.res.missing.light : sc.res.missing.dust;
     for (let n = 0; n < t.count; n++) {
-      const { lo, edge } = t.box(n);
-      const level = t.level(n);
       const empty = (t.word(n, VtNodeWord.dust) & VT_EMPTY) !== 0;
-      const owned = channel === 'light' ? sc.res.lightOf(n) : sc.res.slotOf(n);
-      let state: VtDebugNode['state'] | null = null;
-      if (missing.has(n)) state = 'missing';
-      else if (owned) state = inView(lo, edge) ? 'resident' : 'prefetching';
-      else if (channel === 'gas' && !empty && t.word(n, VtNodeWord.child) === 0) state = inView(lo, edge) ? 'resident' : 'prefetching';
-      if (state) out.push({ lo, edge, level, state });
+      const held = channel === 'light' ? !!sc.res.lightOf(n)
+        : channel === 'gas' ? !empty && t.word(n, VtNodeWord.child) === 0 : !!sc.res.slotOf(n);
+      if (!held && !missing.has(n)) continue;
+      const { lo, edge } = t.box(n);
+      out.push({ lo, edge, level: t.level(n), missing: !held });
     }
     return out;
   }

@@ -417,7 +417,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
     v.setDebugOverlay({
       shaderDebugMode: 0,
       showAxesAndDustBox: true,
-      showDepthSlabPlanes: true,
+      showOctree: true,
       showHierarchyTree: true,
       showFlyReticle: true,
     });
@@ -435,7 +435,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
     window.__galaxyViewer!.setDebugOverlay({
       shaderDebugMode: 0,
       showAxesAndDustBox: false,
-      showDepthSlabPlanes: false,
+      showOctree: false,
       showMortonBricks: false,
       showHierarchyTree: false,
       showSplatEllipses: false,
