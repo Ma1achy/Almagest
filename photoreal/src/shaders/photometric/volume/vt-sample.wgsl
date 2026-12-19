@@ -223,9 +223,10 @@ fn vt_prim_range(n: u32) -> vec2u {
 // dust and gas channel, and the blend toward wall-scale detail near it.
 // params: xyz centre in .centre; params = (in-plane semi-axis, north, south, shell width);
 // params2 = (interior floor, detail wall, 0, 0). shell > 0: gas-bubble form.
-struct VtCavity { f: f32, blend: f32, wall: f32 }
+// sol: the solar layer's amplitudes (rows[0].xyz, rows[1].x) of the prim that sets the blend.
+struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f }
 fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
-  var r = VtCavity(1.0, 0.0, 1e20);
+  var r = VtCavity(1.0, 0.0, 1e20, vec4f(0.0));
   let pr = vt_prim_range(n);
   for (var i = 0u; i < pr.y; i++) {
     let q = vt_prims_buf[pr.x + i];
@@ -247,7 +248,7 @@ fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
     }
     r.f *= f;
     let b = 1.0 - smoothstep(a, 2.0 * a, length(d.xy));
-    if (b > r.blend) { r.blend = b; r.wall = q.params2.y; }
+    if (b > r.blend) { r.blend = b; r.wall = q.params2.y; r.sol = vec4f(q.rows[0], q.rows[1].x); }
   }
   return r;
 }
@@ -384,19 +385,23 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
       let d = b.c2.x;
       let h = hs.h * m;
       let cav = vt_cavity(s.node[k], pl);
-      var phi = vec2f(1.0);
+      // Phi multiplies the map's share; inside the Local Bubble's blend radius the
+      // solar layer's share keeps only structure below the wall scale (Phi / Phi_wall),
+      // so the large modes cannot evacuate the wall. The stored amplitude is
+      // (1 - blend) map + blend layer, so the layer's share is blend x sol (live densities).
+      var phi = 1.0;
+      var detail = 1.0;
       if ((mask & VT_GAMER) != 0u && (mask & VT_DUST) != 0u) {
         let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
-        // Inside the Local Bubble's blend radius keep only structure below
-        // the wall scale, so the large modes cannot evacuate the wall.
-        let f = mix(pair.x, pair.x / max(1e-3, pair.y), cav.blend);
-        phi = vec2f(f);
+        phi = pair.x;
+        detail = pair.x / max(1e-3, pair.y);
       }
-      if (k == 0u) { x.phi = phi; }
+      if (k == 0u) { x.phi = vec2f(mix(phi, detail, cav.blend), phi); }
       if ((mask & VT_DUST) != 0u) {
-        let kap = vec4f(b.c0.x * vt_sech2(d, h.x), b.c0.y * vt_sech2(d, h.y), b.c0.z * vt_sech2(d, h.z), b.c0.w * vt_expp(d, h.w));
-        x.kappa += kap * (phi.x * cav.f * lw);
-        x.kappa_clumped += b.c1.x * vt_sech2(d, h.x) * phi.y * cav.f * lw;
+        let amp = b.c0 * phi + cav.blend * cav.sol * (detail - phi);
+        let kap = vec4f(amp.x * vt_sech2(d, h.x), amp.y * vt_sech2(d, h.y), amp.z * vt_sech2(d, h.z), amp.w * vt_expp(d, h.w));
+        x.kappa += kap * (cav.f * lw);
+        x.kappa_clumped += b.c1.x * vt_sech2(d, h.x) * phi * cav.f * lw;
         // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
         x.kappa_halo += b.c1.y * lw;
       }

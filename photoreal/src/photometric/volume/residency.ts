@@ -123,8 +123,8 @@ export function discContent(o: {
   heights(r: number): { warm: number; lifted: number };
   /** z extent of the circumgalactic dust (halo ellipsoid), and its in-plane radius. */
   haloZ: number; haloR: number;
-  /** Mid-plane offset bound (warp, young mid-plane). */
-  z0: number;
+  /** Mid-plane z range over radii [r0, r1] (warp, corrugation; VtGasMaps.midplaneRange). */
+  midplane(r0: number, r1: number): readonly [number, number];
   /** Solar blend ring: centre and inner radius (0 = none). */
   ring?: { centre: V3; radius: number };
   coarse: number;
@@ -136,7 +136,11 @@ export function discContent(o: {
     const fx = Math.max(Math.abs(lo[0]), Math.abs(lo[0] + e)), fy = Math.max(Math.abs(lo[1]), Math.abs(lo[1] + e));
     return [Math.hypot(dx, dy), Math.hypot(fx, fy)] as const;
   };
-  const zMin = (lo: V3, e: number) => Math.max(lo[2] - o.z0, 0, -o.z0 - lo[2] - e);
+  // Height of the box above (below) the mid-plane's range at its radii.
+  const zMin = (lo: V3, e: number) => {
+    const [r0, r1] = rRange(lo, e), [a, b] = o.midplane(r0, r1);
+    return Math.max(lo[2] - b, 0, a - lo[2] - e);
+  };
   return {
     holds(lo, e) {
       const [r0] = rRange(lo, e);

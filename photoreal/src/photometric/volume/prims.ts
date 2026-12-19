@@ -15,7 +15,9 @@ type V3 = [number, number, number];
 export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3 }
 
 /** Local Bubble from the live clip rows (local-ism.ts localCavity, 8 floats). Null when off. */
-export function cavityPrim(cav: ArrayLike<number>): VtPrimSource | null {
+// rows[0].xyz, rows[1].x: the solar layer's amplitudes (H2, cold, warm, lifted; fill row 2), so the
+// sampler can blend densities as the live march does (map x Phi, layer x wall-scale detail).
+export function cavityPrim(cav: ArrayLike<number>, solar: ArrayLike<number> = [0, 0, 0, 0]): VtPrimSource | null {
   const c: V3 = [cav[0]!, cav[1]!, cav[2]!], a = cav[3]!, h = [cav[4]!, cav[5]!, cav[6]!, cav[7]!];
   if (!(a > 0) || h[1]! >= 1) return null;
   const shell = h[3]! > 0 ? a * h[3]! : 0;
@@ -25,6 +27,7 @@ export function cavityPrim(cav: ArrayLike<number>): VtPrimSource | null {
   // whole column above and below (the attach clips it to the system's box).
   const r = 2 * a + shell, z = 1e6;
   return { kind: VtPrimKind.CAVITY, centre: c, params: [a, north, south, shell], params2: [h[1]!, shell, 0, 0],
+    rows: [[solar[0]!, solar[1]!, solar[2]!], [solar[3]!, 0, 0], [0, 0, 0]],
     lo: [c[0] - r, c[1] - r, c[2] - z], hi: [c[0] + r, c[1] + r, c[2] + z] };
 }
 

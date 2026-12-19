@@ -6,6 +6,7 @@
  */
 import { createGasMapBuilder } from '../physics/dust/gas-compute';
 import { GAS_MAP_R, GAS_PARAM_VEC4, prepareGasMaps } from '../physics/dust/gas-maps';
+import { evalYoungMidplaneZ } from '../subsystems/galaxy-field';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 
@@ -32,14 +33,15 @@ export class VtGasMaps {
   aux: GPUTexture;
   params: GPUBuffer;
   /** Per layer: the CPU params (fill tables copy the primary's rows into the system table). */
-  layers: { params: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number }[] = [];
+  /** Per layer: params, named clouds, radial grid, and the mid-plane's z range per radial row (min, max; local units). */
+  layers: { params: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
   private constructor(map: GPUTexture, aux: GPUTexture, params: GPUBuffer) { this.map = map; this.aux = aux; this.params = params; }
 
   static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R): Promise<VtGasMaps> {
     const levels = Math.log2(n) + 1;
     const layers = Math.max(1, comps.length);
     const tex = (label: string) => device.createTexture({ label, size: [n, n, layers], format: 'rgba32float', mipLevelCount: levels,
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST });
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
     const map = tex('vt gas map'), aux = tex('vt gas aux');
     const params = device.createBuffer({ label: 'vt gas params', size: Math.max(1, comps.length) * GAS_PARAM_VEC4 * 16,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -48,7 +50,8 @@ export class VtGasMaps {
     const mip = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: MIP_WGSL, label: 'vt gas mip' }), entryPoint: 'main' } });
     for (const [layer, c] of comps.entries()) {
       const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
-      out.layers.push({ params: prep.params, clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan });
+      const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
+      out.layers.push({ params: prep.params, clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane });
       device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
       const g = build(c.gas, c.ctx, n);
       const enc = device.createCommandEncoder();
@@ -71,5 +74,35 @@ export class VtGasMaps {
     return out;
   }
 
+  /** Mid-plane z range of layer l over radii [r0, r1] (local units). */
+  midplaneRange(l: number, r0: number, r1: number): [number, number] {
+    const g = this.layers[l]!;
+    return vtMidplaneRange(g.midplane, g.rMin, g.lnSpan, r0, r1);
+  }
+
   destroy() { this.map.destroy(); this.aux.destroy(); this.params.destroy(); }
+}
+
+/** The maps' aux.x (young mid-plane: warp and corrugation) bounded per radial row over azimuth (min, max; local units). */
+export function vtMidplaneRows(gas: { tables: { kpcPerUnit: number } }, ctx: Parameters<typeof evalYoungMidplaneZ>[0],
+  rows: readonly { r: number; offset: number }[], nPhi: number): Float32Array {
+  const out = new Float32Array(2 * rows.length);
+  for (const [i, row] of rows.entries()) {
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j < nPhi; j++) {
+      const z = evalYoungMidplaneZ(ctx, row.r / gas.tables.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + row.offset);
+      lo = Math.min(lo, z); hi = Math.max(hi, z);
+    }
+    out[2 * i] = lo; out[2 * i + 1] = hi;
+  }
+  return out;
+}
+
+/** Mid-plane range over radii [r0, r1] from vtMidplaneRows (rows on the maps' log-radius grid). */
+export function vtMidplaneRange(rows: Float32Array, rMin: number, lnSpan: number, r0: number, r1: number): [number, number] {
+  const nR = rows.length / 2;
+  const at = (r: number) => Math.min(nR - 1, Math.max(0, Math.floor(Math.log(Math.max(r, 1e-9) / rMin) / lnSpan * nR)));
+  let lo = Infinity, hi = -Infinity;
+  for (let i = at(r0); i <= at(r1); i++) { lo = Math.min(lo, rows[2 * i]!); hi = Math.max(hi, rows[2 * i + 1]!); }
+  return [lo, hi];
 }

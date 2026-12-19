@@ -10,6 +10,7 @@ import { vtRootLevel } from '../../src/photometric/volume/lattice';
 import { VtTree } from '../../src/photometric/volume/tree';
 import { VtResidency, discContent } from '../../src/photometric/volume/residency';
 import { VT_BUDGET_DESKTOP, type VtPool, type VtSlot } from '../../src/photometric/volume/pool';
+import { vtMidplaneRange, vtMidplaneRows } from '../../src/photometric/volume/gas';
 
 function countingPool(slots: number) {
   let full = 0, flat = 0;
@@ -26,7 +27,8 @@ describe('vt residency', () => {
   it('pins the Milky Way from the Sun inside the desktop dust pool', () => {
     const ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params);
     const gas = ctx.gas!, k = gas.tables.kpcPerUnit;
-    const P = prepareGasMaps(gas, ctx, 512, 512, false).params;
+    const prep = prepareGasMaps(gas, ctx, 512, 512, false), P = prep.params;
+    const mid = vtMidplaneRows(gas, ctx, prep.rows, 512);
     const rMax = gas.tables.maxR / k, half = Math.max(rMax, 4.8);
     const tree = new VtTree();
     const root = vtRootLevel(half);
@@ -38,7 +40,8 @@ describe('vt residency', () => {
       return P[16 + 8 * i + 2]! + f * (P[16 + 8 * (i + 1) + 2]! - P[16 + 8 * i + 2]!);
     };
     const content = discContent({ rMin: P[0]!, lnSpan: P[1]!, nR: 512, nPhi: 512, rMax, heights: r => ({ warm: rowAt(r), lifted: P[12]! }),
-      haloZ: 1.15, haloR: 4.8, z0: .05, coarse: 0 });
+      haloZ: 1.15, haloR: 4.8, coarse: 0,
+      midplane: (r0, r1) => vtMidplaneRange(mid, prep.rMin, prep.lnSpan, r0, r1) });
     const res = new VtResidency(tree, countingPool(VT_BUDGET_DESKTOP.dustSlots), 10);
     // Half-resolution march footprint (BRICKS 9.1): 2.6e-3 rad per pixel.
     const jobs = res.select(0, content, [{ eye: [...SUN_POSITION], pix: 2.6e-3 }]);

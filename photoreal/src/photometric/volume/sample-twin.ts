@@ -292,7 +292,7 @@ export class VtTwin {
       params: [g(16), g(17), g(18), g(19)] as V4, params2: [g(20), g(21), g(22), g(23)] as V4 };
   }
   cavity(n: number, pl: V3) {
-    const r = { f: 1, blend: 0, wall: 1e20 };
+    const r = { f: 1, blend: 0, wall: 1e20, sol: [0, 0, 0, 0] as V4 };
     const [first, count] = this.primRange(n);
     for (let i = 0; i < count; i++) {
       const q = this.prim(first + i);
@@ -310,7 +310,7 @@ export class VtTwin {
       }
       r.f *= f;
       const b = 1 - smoothstep(a, 2 * a, Math.hypot(d[0], d[1]));
-      if (b > r.blend) { r.blend = b; r.wall = q.params2[1]; }
+      if (b > r.blend) { r.blend = b; r.wall = q.params2[1]; r.sol = [q.rows[0]![0]!, q.rows[0]![1]!, q.rows[0]![2]!, q.rows[1]![0]!]; }
     }
     return r;
   }
@@ -405,17 +405,17 @@ export class VtTwin {
         const hs = this.heights(pl), m = Math.max(b.c2[1], 1e-3), d = b.c2[0];
         const h = hs.h.map(v => v * m) as V4;
         const cav = this.cavity(s.node[k]!, pl);
-        let phi: [number, number] = [1, 1];
+        let phi = 1, detail = 1;
         if ((mask & VT_GAMER) && (mask & VT_DUST)) {
           const pair = this.dustPair(pl, [fpl, Math.max(fpl, cav.wall)]);
-          const f = mix(pair[0], pair[0] / Math.max(1e-3, pair[1]), cav.blend);
-          phi = [f, f];
+          phi = pair[0]; detail = pair[0] / Math.max(1e-3, pair[1]);
         }
-        if (k === 0) x.phi = phi;
+        if (k === 0) x.phi = [mix(phi, detail, cav.blend), phi];
+        const amp = b.c0.map((v, i) => v * phi + cav.blend * cav.sol[i]! * (detail - phi)) as V4;
         if (mask & VT_DUST) {
-          const kap = [b.c0[0] * VtTwin.sech2(d, h[0]), b.c0[1] * VtTwin.sech2(d, h[1]), b.c0[2] * VtTwin.sech2(d, h[2]), b.c0[3] * VtTwin.expp(d, h[3])];
-          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + v * phi[0] * cav.f * lw; });
-          x.kappaClumped += b.c1[0] * VtTwin.sech2(d, h[0]) * phi[1] * cav.f * lw;
+          const kap = [amp[0] * VtTwin.sech2(d, h[0]), amp[1] * VtTwin.sech2(d, h[1]), amp[2] * VtTwin.sech2(d, h[2]), amp[3] * VtTwin.expp(d, h[3])];
+          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + v * cav.f * lw; });
+          x.kappaClumped += b.c1[0] * VtTwin.sech2(d, h[0]) * phi * cav.f * lw;
           x.kappaHalo += b.c1[1] * lw;  // the halo is outside the disc ISM the cavity evacuates
         }
         if (mask & VT_NEB) {
