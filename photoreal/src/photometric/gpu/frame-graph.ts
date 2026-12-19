@@ -101,6 +101,10 @@ export interface FrameContext extends TimedContext {
   linearReadback: { buffer: GPUBuffer; bytesPerRow: number } | null;
   /** Mappable copy of the raw emission buffer for `fixtureGraph`. */
   fixtureReadback: { buffer: GPUBuffer; bytes: number } | null;
+  /** Submit the commands encoded so far and continue in a new encoder (gpu/submit-budget.ts). */
+  cut?: (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void;
+  /** The caller encodes the remaining march groups itself, waiting between submits. */
+  deferDust?: boolean;
 }
 
 export function createFrameContext(
@@ -310,7 +314,8 @@ export const dustVolumePass: FramePass = {
   timestampSlots: [29, 30],
   encode: (enc, ctx) => {
     const r = ctx.b.dustVolume.encode(
-      enc, ctx.activeSlots, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn));
+      enc, ctx.activeSlots, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn),
+      true, ctx.cut, ctx.deferDust);
     // A cached frame reports 0 for the pass it skipped, not the last run's time.
     return { skipped: (r.deposited ? 0 : 1 << 30) | (r.marched ? 0 : 1 << 29) };
   },
@@ -630,7 +635,7 @@ export const filterGraph = new PassGraph<FrameContext, never>(
     cullCountPass,
     // Emission is per filter; the march re-runs with this filter's flux.
     { ...dustVolumePass, name: 'filter-dust-volume', timestampSlots: [], encode: (enc, ctx) => {
-      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined, false);
+      ctx.b.dustVolume.encode(enc, ctx.activeSlots, undefined, undefined, false, ctx.cut);
     } },
     prefixTilesPass,
     scatterTilesPass,

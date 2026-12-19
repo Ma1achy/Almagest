@@ -1,0 +1,143 @@
+// GPU time per command buffer. iOS ends a page whose submission holds the
+// GPU for about a second or more, so no submit may carry unbounded work. The
+// dust march is the one pass whose count per frame varies (a converged
+// capture runs all of its frames at once), so it is cut into submits of at
+// most SUBMIT_BUDGET_MS, and into row bands when one march alone is longer.
+// The same budget holds on every device: a fast GPU fits everything in one
+// submit and its command stream does not change.
+
+/** Target GPU milliseconds per submit. `?submitBudgetMs=` overrides it (tests force bands with it). */
+export const SUBMIT_BUDGET_MS = (() => {
+  const query = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('submitBudgetMs');
+  return Number(query) > 0 ? Number(query) : 120;
+})();
+/**
+ * GPU milliseconds per half-resolution march pixel before a device has been
+ * measured: an iPhone march took 243 ms at 603 × 990 (benchmark 2026-12-19).
+ * A faster device measures itself down within a few frames.
+ */
+export const MARCH_MS_PER_PIXEL = 243 / (603 * 990);
+
+/** Marches per submit, and row bands per march when one march exceeds the budget. */
+export function marchPlan(marchMs: number, budgetMs = SUBMIT_BUDGET_MS): {perSubmit: number; bands: number} {
+  if (!(marchMs > 0)) return {perSubmit: Infinity, bands: 1};
+  return {
+    perSubmit: Math.max(1, Math.floor(budgetMs / marchMs)),
+    bands: Math.max(1, Math.ceil(marchMs / budgetMs)),
+  };
+}
+
+/** One march's units of work for a frame: [frame index, band] pairs grouped into submits. */
+export function marchGroups(first: number, frames: number, plan: {perSubmit: number; bands: number}): [number, number][][] {
+  const groups: [number, number][][] = [];
+  if (plan.bands > 1) {
+    for (let j = first; j < first + frames; j++) for (let b = 0; b < plan.bands; b++) groups.push([[j, b]]);
+    return groups;
+  }
+  for (let j = first; j < first + frames; j += plan.perSubmit) {
+    const group: [number, number][] = [];
+    for (let k = j; k < Math.min(first + frames, j + plan.perSubmit); k++) group.push([k, 0]);
+    groups.push(group);
+  }
+  return groups;
+}
+
+/** Rows per band, even so each band starts on a march workgroup row (16 × 2). */
+export function bandRows(height: number, bands: number): number {
+  return 2 * Math.ceil(Math.ceil(height / Math.max(1, bands)) / 2);
+}
+
+export type SubmitKind = 'deposit' | 'march' | 'frame';
+
+/**
+ * Submitted GPU work and its measured cost. Completion callbacks run in queue
+ * order, so a submit's GPU time is at most the time from its own submission
+ * (or the previous completion, if later) to its completion.
+ */
+export class GpuClock {
+  /** Measured GPU ms per march pixel; starts at the prior. */
+  msPerPixel = MARCH_MS_PER_PIXEL;
+  /** Estimated GPU ms of submitted work that has not completed. */
+  inFlightMs = 0;
+  private readonly ms: Partial<Record<SubmitKind, number>> = {};
+  private lastDone = 0;
+
+  constructor(private readonly now: () => number = () => performance.now()) {}
+
+  /** Estimated GPU ms of one full march at this many half-resolution pixels. */
+  marchMs(pixels: number): number {
+    return this.msPerPixel * pixels;
+  }
+
+  /** Last measured GPU ms of a submit of this kind (0 before a measurement). */
+  estimate(kind: SubmitKind): number {
+    return this.ms[kind] ?? 0;
+  }
+
+  /**
+   * Track one submit. `marchPixels` counts the march pixels it carries; a
+   * march-only submit measures the march, a mixed one only bounds it.
+   */
+  track(done: Promise<unknown>, kind: SubmitKind, estimateMs: number, marchPixels = 0): void {
+    const submitted = this.now();
+    const estimate = Math.max(0, estimateMs);
+    this.inFlightMs += estimate;
+    void done.then(() => {
+      const t = this.now();
+      const ms = t - Math.max(submitted, this.lastDone);
+      this.lastDone = t;
+      this.inFlightMs = Math.max(0, this.inFlightMs - estimate);
+      this.sample(kind, ms, marchPixels);
+    }, () => { this.inFlightMs = Math.max(0, this.inFlightMs - estimate); });
+  }
+
+  /** A timestamp-query measurement of one whole march. */
+  marchTimed(ms: number, pixels: number): void {
+    if (ms > 0 && pixels > 0) this.march(ms / pixels, true);
+  }
+
+  sample(kind: SubmitKind, ms: number, marchPixels = 0): void {
+    // Completions delivered in one task carry no duration.
+    if (!(ms >= .5)) return;
+    const prev = this.ms[kind];
+    this.ms[kind] = prev === undefined || ms > prev ? ms : prev + .5 * (ms - prev);
+    if (marchPixels > 0) this.march(ms / marchPixels, kind === 'march');
+  }
+
+  /**
+   * A higher exact sample replaces the estimate at once (the next submit
+   * must not run long); lower samples halve the gap. An upper bound (a
+   * submit that also carried other passes) can only lower it.
+   */
+  private march(perPixel: number, exact: boolean): void {
+    if (perPixel > this.msPerPixel) {
+      if (exact) this.msPerPixel = perPixel;
+      return;
+    }
+    this.msPerPixel = Math.max(perPixel, .5 * this.msPerPixel);
+  }
+}
+
+/**
+ * A command encoder whose commands so far can be submitted mid-frame. The
+ * returned encoder stays valid: after `cut` it records into a fresh one, so
+ * code holding it (the pass graphs, the frame's final submit) is unchanged.
+ */
+export function splitEncoder(
+  device: GPUDevice,
+  submit: (commands: GPUCommandBuffer, kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void,
+): {enc: GPUCommandEncoder; cut: (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void} {
+  let inner = device.createCommandEncoder();
+  const enc = new Proxy({} as GPUCommandEncoder, {
+    get: (_, key) => {
+      const value: unknown = Reflect.get(inner, key, inner);
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(inner) : value;
+    },
+    set: (_, key, value) => Reflect.set(inner, key, value, inner),
+  });
+  return {enc, cut: (kind, estimateMs, marchPixels) => {
+    const commands = inner.finish();
+    inner = device.createCommandEncoder();
+    submit(commands, kind, estimateMs, marchPixels);
+  }};
+}

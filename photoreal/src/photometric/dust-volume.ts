@@ -13,6 +13,7 @@ import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { params as gasPriors } from './physics/data/params';
 import { columnSigma, fieldStretch } from './physics/gas/turbulence';
 import { localCavity, localClouds } from './subsystems/local-ism';
+import { GpuClock, bandRows, marchGroups, marchPlan } from './gpu/submit-budget';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -87,6 +88,29 @@ export class DustVolume {
   private resolveBgs: GPUBindGroup[] = [];
   /** One march bind group per accumulated frame (its jitter and blend target). */
   private marchBgs: GPUBindGroup[] = [];
+  /** First row of each row band (group 1 of the march). Band 0 starts at row 0. */
+  private bandBufs: GPUBuffer[] = [];
+  private bandBgs: GPUBindGroup[] = [];
+  private bandHeight = 0;
+  private bandCount = 1;
+  /** Submitted GPU work and the measured cost of a march pixel. */
+  clock = new GpuClock();
+  /** March groups planned by encode() but left for encodeGroup(): a caller that waits between submits. */
+  private deferred: [number, number][][] = [];
+  private deferredTs?: GPUComputePassTimestampWrites;
+  /** The frame's first march, which carries the march timestamps. */
+  private timedFrame = -1;
+  /** Half-resolution pixels of one whole march (the timed one). */
+  get timedPixels(): number {
+    return this.halfW * this.halfH;
+  }
+  /** March pixels encoded into the frame's own submit (not cut away) since the last take. */
+  private frameMarchPixels = 0;
+  takeFrameMarchPixels(): number {
+    const n = this.frameMarchPixels;
+    this.frameMarchPixels = 0;
+    return n;
+  }
   private accBufs: GPUBuffer[] = [];
   /** The raster reads `half`; frames after the first march into `scratch`, then copy. */
   private half: GPUTexture[] = [];
@@ -95,7 +119,7 @@ export class DustVolume {
   private accFrames = 0;
   /** Display frames since the march inputs last changed. */
   private stillFrames = 0;
-  /** Readback captures and snapshots run every accumulated frame in one encode. */
+  /** Readback captures and snapshots run every accumulated frame in one frame. */
   converge = false;
   /** A per-filter (uncached) march ran since the last cached one. */
   private filtered = false;
@@ -332,6 +356,7 @@ export class DustVolume {
     this.marchBgs = [];
     this.spatialBg = null;
     this.accFrames = 0;
+    this.deferred = [];
   }
 
   /** The march is still accumulating frames: keep drawing until it holds. */
@@ -582,6 +607,10 @@ export class DustVolume {
   /**
    * Deposit and resolve every level (coarsest first) in one timed pass, then march in another.
    * `cacheable` false (per-filter passes, whose emission differs) always rebuilds.
+   * The marches go in submits of at most SUBMIT_BUDGET_MS of GPU time: `cut`
+   * submits what is encoded so far and continues in a new encoder. Without
+   * `cut`, `defer` leaves the later groups for encodeGroup(); with neither,
+   * every march is encoded here.
    * Returns which of the two passes ran; a skipped pass writes no timestamps.
    */
   encode(
@@ -590,6 +619,8 @@ export class DustVolume {
     depositTimestamps: GPUComputePassTimestampWrites | undefined,
     marchTimestamps: GPUComputePassTimestampWrites | undefined,
     cacheable = true,
+    cut?: (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void,
+    defer = false,
   ): { deposited: boolean; marched: boolean } {
     const slots = activeSlots;
     const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 36 + 16 * DV_CLOUDS + 12))}|${this.depKeyIn}`;
@@ -651,31 +682,112 @@ export class DustVolume {
     // then hold (unless a capture converges it here).
     if (!cacheable) this.filtered = true;
     // Amortise raster, telescope and presentation work over several
-    // samples once the camera holds. Preserve the complete jitter sequence.
-    const batch = this.converge ? DV_ACC_FRAMES : this.accFrames ? 8 : 1;
+    // samples once the camera holds: as many as one submit's GPU budget
+    // takes. A moving camera marches once. Preserve the jitter sequence.
+    const plan = marchPlan(this.clock.marchMs(this.halfW * this.halfH));
+    // Bands are whole march rows: no more than the height has.
+    plan.bands = Math.ceil(this.halfH / bandRows(this.halfH, plan.bands));
+    const batch = this.converge ? DV_ACC_FRAMES : this.accFrames ? plan.perSubmit : 1;
     const frames = cacheable ? Math.min(batch, DV_ACC_FRAMES - this.accFrames) : 1;
-    for (let f = 0; f < frames; f++) {
-      const j = this.accFrames++;
-      const p = enc.beginComputePass({ timestampWrites: f === 0 ? marchTimestamps : undefined });
-      p.setPipeline(this.marchPipe!);
-      p.setBindGroup(0, this.marchBgs[j]!);
-      p.dispatchWorkgroups(Math.ceil(this.halfW / 16), Math.ceil(this.halfH / 2), 1);
-      if (j === 0) {
-        p.setPipeline(this.spatialPipe!);
-        p.setBindGroup(0, this.spatialBg!);
-        p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+    const groups = marchGroups(this.accFrames, frames, plan);
+    this.timedFrame = this.accFrames;
+    this.accFrames += frames;
+    this.ensureBands(plan.bands);
+    // One group fits the budget with the deposit and the rest of the frame
+    // (a fast device): one submit, as before. Otherwise each group is its own.
+    const split = groups.length > 1 && (cut !== undefined || defer);
+    if (split && deposited) cut?.('deposit', this.clock.estimate('deposit'), 0);
+    for (let g = 0; g < groups.length; g++) {
+      if (split && !cut && g > 0) {
+        this.deferred = groups.slice(g);
+        this.deferredTs = marchTimestamps;
+        break;
       }
-      p.end();
-      if (j > 0) {
-        for (let i = 0; i < 3; i++) {
-          enc.copyTextureToTexture({ texture: this.scratch[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
-        }
-      }
+      this.encodeUnits(enc, groups[g]!, marchTimestamps);
+      const pixels = this.groupPixels(groups[g]!);
+      if (split) cut?.('march', pixels * this.clock.msPerPixel, pixels);
+      else this.frameMarchPixels += pixels;
     }
     if (cacheable && this.filtered) {
       this.filtered = false;
       this.accFrames = DV_ACC_FRAMES;
     }
     return { deposited, marched: true };
+  }
+
+  /** A caller that waits between submits encodes the deferred march groups one at a time. */
+  get pendingGroups(): number {
+    return this.deferred.length;
+  }
+
+  /** Encode the next deferred march group; returns its march pixels (for the submit's estimate). */
+  encodeGroup(enc: GPUCommandEncoder): number {
+    const group = this.deferred.shift();
+    if (!group) return 0;
+    this.encodeUnits(enc, group, this.deferredTs);
+    if (!this.deferred.length) this.deferredTs = undefined;
+    return this.groupPixels(group);
+  }
+
+  private groupPixels(group: [number, number][]): number {
+    const bands = this.bandCount;
+    return group.reduce((n, [, b]) => n + this.halfW * (bands > 1 ? Math.min(this.bandHeight, this.halfH - b * this.bandHeight) : this.halfH), 0);
+  }
+
+  /** Row offsets for this many bands of the current half-resolution height. */
+  private ensureBands(bands: number): void {
+    const dev = this.device!;
+    const rows = bands > 1 ? bandRows(this.halfH, bands) : this.halfH;
+    while (this.bandBufs.length < bands) {
+      const buffer = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      this.bandBufs.push(buffer);
+      this.bandBgs.push(dev.createBindGroup({
+        layout: this.marchPipe!.getBindGroupLayout(1),
+        entries: [{ binding: 0, resource: { buffer } }],
+      }));
+      this.bandHeight = -1;
+    }
+    this.bandCount = bands;
+    if (rows === this.bandHeight) return;
+    // Written before the submits that read them; earlier submits keep theirs.
+    this.bandBufs.forEach((b, k) => dev.queue.writeBuffer(b, 0, Uint32Array.of(k * rows, 0, 0, 0)));
+    this.bandHeight = rows;
+  }
+
+  /**
+   * One submit's march work: whole marches, or one row band of a march. The
+   * first march carries the timestamps (begin on its first band, end on its
+   * last); each completed march after the first copies into the mean.
+   */
+  private encodeUnits(enc: GPUCommandEncoder, units: [number, number][],
+    marchTimestamps: GPUComputePassTimestampWrites | undefined): void {
+    const bands = this.bandCount;
+    for (const [j, b] of units) {
+      const last = b === bands - 1;
+      const first = j === this.timedFrame;
+      const ts = !first || !marchTimestamps ? undefined : bands === 1 ? marchTimestamps : {
+        querySet: marchTimestamps.querySet,
+        beginningOfPassWriteIndex: b === 0 ? marchTimestamps.beginningOfPassWriteIndex : undefined,
+        endOfPassWriteIndex: last ? marchTimestamps.endOfPassWriteIndex : undefined,
+      };
+      const p = enc.beginComputePass({ timestampWrites: ts && (ts.beginningOfPassWriteIndex !== undefined || ts.endOfPassWriteIndex !== undefined) ? ts : undefined });
+      const y0 = b * this.bandHeight;
+      const rows = bands > 1 ? Math.min(this.bandHeight, this.halfH - y0) : this.halfH;
+      p.setPipeline(this.marchPipe!);
+      p.setBindGroup(0, this.marchBgs[j]!);
+      p.setBindGroup(1, this.bandBgs[b]!);
+      p.dispatchWorkgroups(Math.ceil(this.halfW / 16), Math.ceil(rows / 2), 1);
+      if (j === 0 && last) {
+        p.setPipeline(this.spatialPipe!);
+        p.setBindGroup(0, this.spatialBg!);
+        p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+      }
+      p.end();
+      if (j > 0 && last) {
+        for (let i = 0; i < 3; i++) {
+          enc.copyTextureToTexture({ texture: this.scratch[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
+        }
+      }
+    }
   }
 }

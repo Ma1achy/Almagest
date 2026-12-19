@@ -93,6 +93,7 @@ import {
   composeDisplayPass,
   createFrameContext,
   displayGraph,
+  dustVolumePass,
   filmSceneGraph,
   filterGraph,
   fixtureGraph,
@@ -126,6 +127,7 @@ import {
   type OctreeCellDebugBox,
 } from './subsystems/camera-starfield';
 import { tierBudgets } from './subsystems/galaxy-field';
+import { SUBMIT_BUDGET_MS, splitEncoder } from './gpu/submit-budget';
 import { observingSite } from './observe/budget';
 import { displayLevels, PRESS_STRETCH } from './observe/tone';
 import {
@@ -620,9 +622,15 @@ export class RenderResources {
   // Do not enqueue a second stale development behind the current one.
   // Reserve the second slot for user edits. Command encoding and queue
   // transfer can then overlap presentation of the previous scan.
+  // A converging readback waits between its march submits and owns the
+  // frame context meanwhile. Submitted work estimated at a whole submit
+  // budget or more keeps a slow device to one frame in flight.
   isGpuQueueSaturated(edit = false): boolean {
-    return this.inFlightGpuFrames >= (this.film && !edit ? 1 : 2);
+    return this.readbacks > 0 || this.inFlightGpuFrames >= (this.film && !edit ? 1 : 2) ||
+      (!edit && this.inFlightGpuFrames > 0 && this.dustVolume.clock.inFlightMs >= SUBMIT_BUDGET_MS);
   }
+  private readbacks = 0;
+  private readbackQueue: Promise<unknown> = Promise.resolve();
 
   /** Wait until all submitted WebGPU command buffers have finished executing. */
   /** The dust march is still adding frames to its running mean (the display keeps drawing until it holds). */
@@ -2151,6 +2159,8 @@ export class RenderResources {
     ctx.linearTarget = null;
     ctx.linearReadback = null;
     ctx.fixtureReadback = null;
+    ctx.cut = undefined;
+    ctx.deferDust = false;
     return ctx;
   }
 
@@ -2419,7 +2429,12 @@ export class RenderResources {
     const tAfterUni = performance.now();
 
     this.ensureBindGroups();
-    const enc = dev.createCommandEncoder();
+    // Dust march groups over the submit budget go to the queue as they are encoded.
+    const clock = this.dustVolume.clock;
+    const {enc, cut} = splitEncoder(dev, (cmd, kind, ms, pixels) => {
+      dev.queue.submit([cmd]);
+      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels);
+    });
     this.stageLodSpawn(tasks, params.seed, data.count);
     const tAfterLodCpu = performance.now();
 
@@ -2443,6 +2458,7 @@ export class RenderResources {
       recordTimestamps,
     );
     ctx.telescope = this.telescope!;
+    ctx.cut = cut;
     const supplements = !dbg && !this.opticalCamera.virtualCamera ? this.supplements : [];
     if (!film) ctx.telescope.prepare(
       {
@@ -2720,6 +2736,10 @@ export class RenderResources {
     this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
+    const clock = this.dustVolume.clock;
+    const marchPixels = this.dustVolume.takeFrameMarchPixels();
+    clock.track(done, 'frame', clock.estimate('frame'), marchPixels);
+    const timedPixels = this.dustVolume.timedPixels;
     this.owner.submitted(done);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
@@ -2736,6 +2756,8 @@ export class RenderResources {
           if (!lease.active) return;
           const u64 = new BigUint64Array(dstBuf.getMappedRange(0, TIMESTAMP_FRAME_BYTES));
           this.lastGpuPassTimings = decodeGpuTimestamps(u64, 0, capturedMask);
+          // The first march of the frame is timed whole, across its bands.
+          if (capturedMask & (1 << 29)) clock.marchTimed(this.lastGpuPassTimings.subpasses.dustVolumeMs ?? 0, timedPixels);
           dstBuf.unmap();
           this.tsRingBusy[ringSlot] = false;
           return this.lastGpuPassTimings;
@@ -3184,7 +3206,24 @@ export class RenderResources {
    * Calibrated adds detector sampling and sky subtraction in the same
    * nMgy per render pixel so differences can be taken before the stretch.
    */
-  async renderSceneLinearReadback(
+  /**
+   * One readback at a time: a converging capture waits between its march
+   * submits and keeps the frame context and dust state until it is read.
+   * The first starts at once, inside the caller's error scope.
+   */
+  renderSceneLinearReadback(...args: Parameters<RenderResources['sceneLinearReadback']>): Promise<Float32Array> {
+    const start = () => {
+      this.readbacks++;
+      const run = this.sceneLinearReadback(...args);
+      void run.then(() => this.readbacks--, () => this.readbacks--);
+      return run;
+    };
+    const run = this.readbacks ? this.readbackQueue.then(start, start) : start();
+    this.readbackQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async sceneLinearReadback(
     params: ProceduralGalaxyParams,
     camera: CameraState,
     obs: ObsState,
@@ -3292,7 +3331,7 @@ export class RenderResources {
       linearSceneObs.enableDust &&
       params.subjectMode !== 'star' &&
       params.subjectMode !== 'artefact';
-    const enc = this.device.createCommandEncoder();
+    let enc = this.device.createCommandEncoder();
     const ctx = this.prepareFrameContext(
       activeTotalSlots,
       tilesX,
@@ -3317,23 +3356,49 @@ export class RenderResources {
         obs.artefactMode === 'ghost',
       );
     }
-    // A capture is the converged dust march: every accumulated frame at once.
+    // A capture is the converged dust march: every accumulated frame at once,
+    // in submits within the GPU budget, waiting for each before the next.
+    const graph = linTex ? linearGraph : fixtureGraph;
+    if (linTex) {
+      ctx.linearTarget = linTex;
+      ctx.linearReadback = { buffer: readBuf, bytesPerRow };
+      ctx.runAutoExposure = !!obs.exposureProgram && stage === 'calibrated';
+    } else {
+      // The raw raster stores accum_tau_v in w, before scattering and optics.
+      ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
+    }
+    ctx.deferDust = true;
     this.dustVolume.converge = true;
     try {
-      if (linTex) {
-        ctx.linearTarget = linTex;
-        ctx.linearReadback = { buffer: readBuf, bytesPerRow };
-        ctx.runAutoExposure = !!obs.exposureProgram && stage === 'calibrated';
-        linearGraph.execute(enc, ctx);
-      } else {
-        // The raw raster stores accum_tau_v in w, before scattering and optics.
-        ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
-        fixtureGraph.execute(enc, ctx);
-      }
+      graph.execute(enc, ctx, { through: dustVolumePass.name });
     } finally {
       this.dustVolume.converge = false;
     }
-    this.device.queue.submit([enc.finish()]);
+    const dev = this.device;
+    const clock = this.dustVolume.clock;
+    try {
+      // The first submit also carries the passes before the march and the deposit.
+      let kind: 'deposit' | 'march' = 'deposit';
+      let pixels = this.dustVolume.takeFrameMarchPixels();
+      while (this.dustVolume.pendingGroups) {
+        dev.queue.submit([enc.finish()]);
+        const done = dev.queue.onSubmittedWorkDone();
+        clock.track(done, kind, clock.estimate(kind) + pixels * clock.msPerPixel, pixels);
+        await done;
+        this.lease!.check();
+        kind = 'march';
+        enc = dev.createCommandEncoder();
+        const next = enc;
+        pixels = this.lease!.scope('Dust march', () => this.dustVolume.encodeGroup(next));
+      }
+      this.lease!.scope('Readback frame', () => graph.execute(enc, ctx, { after: dustVolumePass.name }));
+      dev.queue.submit([enc.finish()]);
+      clock.track(dev.queue.onSubmittedWorkDone(), 'frame', clock.estimate('frame'), pixels);
+    } catch (error) {
+      readBuf.destroy();
+      linTex?.destroy();
+      throw error;
+    }
 
     try {
       await this.lease!.map(readBuf);

@@ -77,11 +77,23 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
     validateGraph(this);
   }
 
-  /** Encode every enabled pass in order; returns the timestamp mask bits they set. */
-  execute(enc: GPUCommandEncoder, ctx: C): number {
+  /**
+   * Encode every enabled pass in order; returns the timestamp mask bits they set.
+   * `range` encodes only the passes from `after` (exclusive) through `through`
+   * (inclusive), so a caller can submit and wait in between.
+   */
+  execute(enc: GPUCommandEncoder, ctx: C, range?: { after?: string; through?: string }): number {
     let tsMask = 0;
+    let on = !range?.after;
     for (const pass of this.passes) {
-      if (pass.enabled && !pass.enabled(ctx)) continue;
+      if (!on) {
+        on = pass.name === range!.after;
+        continue;
+      }
+      if (pass.enabled && !pass.enabled(ctx)) {
+        if (pass.name === range?.through) break;
+        continue;
+      }
       const bits = pass.encode(enc, ctx);
       const r = typeof bits === 'number' ? { extra: bits } : bits ?? {};
       tsMask |= r.extra ?? 0;
@@ -90,6 +102,7 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
           if (((r.skipped ?? 0) & (1 << slot)) === 0) tsMask |= 1 << slot;
         }
       }
+      if (pass.name === range?.through) break;
     }
     return tsMask;
   }

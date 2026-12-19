@@ -278,10 +278,15 @@ fn dv_cloud_hits(eye: vec3<f32>, dir: vec3<f32>, d_len: f32, t_lo: f32, t_hi: f3
   return h;
 }
 
+// First row of this dispatch. A march longer than one submit's GPU budget
+// runs as row bands (DustVolume.encode); a whole march is band 0 at row 0.
+@group(1) @binding(0) var<uniform> band: vec4<u32>;
+
 // A shallow group keeps rays at similar disc latitudes together.
 // Match the march dispatch in DustVolume.encode.
 @compute @workgroup_size(16, 2, 1)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
+  let gid = vec3<u32>(local_gid.x, local_gid.y + band.x, local_gid.z);
   let dims = textureDimensions(out_t);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
   var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
