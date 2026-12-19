@@ -33,7 +33,7 @@ import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
-import { NEBULAR_LINES, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
+import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
 import { params as gasParams } from './physics/data/params';
 
@@ -253,17 +253,20 @@ export function observedFluxScale(distanceMpc: number, redshiftZ: number): numbe
 // Records carry no ionisation parameter yet: the table uses the Strömgren U
 // of a typical rendered region (Q = 1e50 s^-1, n = 10 cm^-3).
 const NEB_LOG_U = stromgrenLogU(1e50, 10);
+// FSPS adds nebular emission up to 2e7 yr.
+const NEB_MAX_LOG_AGE = Math.log10(2e7);
 const HA_E = (() => {
   const grid = raw.scrubber.wavelength_um;
   const i = grid.findIndex(x => x >= .65);
   const width = .5 * Math.log(grid[i + 1]! / grid[i - 1]!);
   return raw.scrubber.star_neb_delta.map(row => row.map(v => width * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
 })();
-// Line-free nebular continuum: the median of five bins removes the lines.
-const NEB_CONT = raw.scrubber.star_neb_delta.map(row => row.map(v => v.map((_, i) => {
-  const win = v.slice(Math.max(0, i - 2), i + 3).sort((a, b) => a - b);
-  return win[win.length >> 1]!;
-})));
+// Nebular continuum of the same regions (Byler+17 CLOUDY), tied to the
+// record's Hα: L_nu = (L_nu / L_Hα) * L_Hα, in table units per Hα line flux.
+const NEB_CONT = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age_yr.map((age, ia) => {
+  const ha = (HA_E[iz]?.[ia] ?? 0) * 2.99792458e14 / lineRestUm('Ha');
+  return continuumOverHa(gasParams.solarOH + logZ, 10 ** age).map(v => v * ha);
+}));
 const LINE_SHARE = raw.grids.log10_z_solar.map(logZ => raw.grids.log10_age_yr.map(age => {
   const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH + logZ, ageYr: 10 ** age, neCm3: 10 });
   // E_l / E_Hα = (L_l lambda_l) / (L_Hα lambda_Hα).
@@ -277,7 +280,7 @@ function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float
     for (let l = 0; l < contWeights.length; l++) cont += spec[l]! * contWeights[l]!;
     let line = 0;
     for (const [um, share] of lines) line += share * lineWeight(um);
-    return cont + (HA_E[iz]?.[ia] ?? 0) * line;
+    return (raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
   }));
 }
 

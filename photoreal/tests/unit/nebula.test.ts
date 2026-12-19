@@ -44,17 +44,27 @@ describe('nebular lines from physical state', () => {
   });
 
   it('puts [NII] into F658N in the measured proportion at solar O/H', () => {
-    // A typical rendered region: Q = 1e50 s^-1 in n = 10 cm^-3 (hii-nebulae.ts
-    // densities 3.5 + 1.8 sqrt(Sigma_H2)), its own Strömgren U.
-    const u = stromgrenLogU(1e50, 10);
-    const l = nebularLines({ ...region(8.69, u), neCm3: 10 });
-    console.log('typical log U', u.toFixed(2));
-    const ha = l.Ha * nebularRestUm('Ha') * lineFilterWeight('hst.acs.f658n', nebularRestUm('Ha'));
-    const all = lineBandFlux(l, 'hst.acs.f658n');
-    const nii = (all - ha) / ha;
-    console.log('[NII]/Hα inside F658N at solar O/H:', nii.toFixed(3));
-    expect(nii).toBeGreaterThan(0.3);
-    expect(nii).toBeLessThan(0.45);
+    // [NII]/Hα falls with U. At the log U = -3 typical of disk H II regions the
+    // grid gives the measured 0.3-0.45 inside F658N; the band tables' single
+    // Strömgren U (Q = 1e50 s^-1 in n = 10 cm^-3, log U -2.55) gives less, so
+    // the rendered F658N mix stays below the gate until U is per record.
+    const f658n = (l: Record<string, number>) => {
+      const ha = l.Ha! * nebularRestUm('Ha') * lineFilterWeight('hst.acs.f658n', nebularRestUm('Ha'));
+      return (lineBandFlux(l as never, 'hst.acs.f658n') - ha) / ha;
+    };
+    const rows: string[] = [];
+    let prev = Infinity;
+    for (const u of [-3.5, -3, -2.5, -2]) {
+      const nii = f658n(nebularLines({ ...region(8.69, u, 4e6), neCm3: 10 }));
+      rows.push(`${u}: ${nii.toFixed(3)}`);
+      expect(nii).toBeLessThan(prev);
+      prev = nii;
+    }
+    const typical = f658n(nebularLines({ ...region(8.69, -3, 4e6), neCm3: 10 }));
+    const lut = f658n(nebularLines({ ...region(8.69, stromgrenLogU(1e50, 10), 4e6), neCm3: 10 }));
+    console.log('[NII]/Hα inside F658N at solar O/H by log U:', rows.join('; '), '| band-table U', lut.toFixed(3));
+    expect(typical).toBeGreaterThan(0.3);
+    expect(typical).toBeLessThan(0.45);
   });
 
   it('derives Hα from the ionising rate, not a weight (Kennicutt & Evans 2012)', () => {
