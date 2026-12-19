@@ -401,7 +401,7 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
       let d = b.c2.x;
       let h = hs.h * m;
       let cav = vt_cavity(s.node[k], pl);
-      // Phi multiplies the map's share (the bricks hold (1 - blend) map); inside the
+      // Phi multiplies the map's share ((1 - blend) x the bricks); inside the
       // Local Bubble's blend radius the plane-parallel solar layer's share keeps only
       // structure below the wall scale (Phi / Phi_wall), so the large modes cannot
       // evacuate the wall (live dust-volume-march).
@@ -414,10 +414,10 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
       }
       if (k == 0u) { x.phi = vec2f(mix(phi, detail, cav.blend), phi); }
       if ((mask & VT_DUST) != 0u) {
-        let kap = vec4f(b.c0.x * vt_sech2(d, h.x), b.c0.y * vt_sech2(d, h.y), b.c0.z * vt_sech2(d, h.z), b.c0.w * vt_expp(d, h.w)) * phi;
+        let kap = vec4f(b.c0.x * vt_sech2(d, h.x), b.c0.y * vt_sech2(d, h.y), b.c0.z * vt_sech2(d, h.z), b.c0.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
         let layer = select(vec4f(0.0), vt_solar_layer(cav, pl.z, hs.h.w) * detail, cav.blend > 0.0);
         x.kappa += (kap + layer) * (cav.f * lw);
-        x.kappa_clumped += b.c1.x * vt_sech2(d, h.x) * phi * cav.f * lw;
+        x.kappa_clumped += b.c1.x * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
         // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
         x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * lw;
       }
@@ -597,7 +597,7 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     if (cv.blend > 0.0) {
       lay = (vt_solar_layer(cv, (ol + dl * ta).z, hs.h.w) + 4.0 * vt_solar_layer(cv, pm.z, hs.h.w) + vt_solar_layer(cv, (ol + dl * tb).z, hs.h.w)) * (len / 6.0);
     }
-    col += (b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, 0.0) + lay) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
+    col += ((b.c0 * f + vec4f(b.c1.x * f.x, 0.0, 0.0, 0.0)) * (1.0 - cv.blend) + lay) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
   }
   return col;
 }

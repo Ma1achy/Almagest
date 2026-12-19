@@ -429,8 +429,8 @@ export class VtTwin {
         if (mask & VT_DUST) {
           const kap = [b.c0[0] * VtTwin.sech2(d, h[0]), b.c0[1] * VtTwin.sech2(d, h[1]), b.c0[2] * VtTwin.sech2(d, h[2]), b.c0[3] * VtTwin.expp(d, h[3])];
           const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
-          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * phi + layer[i]! * detail) * cav.f * lw; });
-          x.kappaClumped += b.c1[0] * VtTwin.sech2(d, h[0]) * phi * cav.f * lw;
+          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * phi * (1 - cav.blend) + layer[i]! * detail) * cav.f * lw; });
+          x.kappaClumped += b.c1[0] * VtTwin.sech2(d, h[0]) * phi * (1 - cav.blend) * cav.f * lw;
           x.kappaHalo += b.c1[1] * this.haloProfile(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates
         }
         if (mask & VT_NEB) {
@@ -551,11 +551,12 @@ export class VtTwin {
         const la = VtTwin.solarLayer(cv, at(ta)[2], hs.h[3]), lm = VtTwin.solarLayer(cv, pm[2], hs.h[3]), lb = VtTwin.solarLayer(cv, at(tb)[2], hs.h[3]);
         lay = la.map((v, i) => (v + 4 * lm[i]! + lb[i]!) * len / 6) as V4;
       }
-      col[0] += (b.c0[0] * f[0] + b.c1[0] * f[0] + lay[0]) * cav;
-      col[1] += (b.c0[1] * f[1] + lay[1]) * cav;
-      col[2] += (b.c0[2] * f[2] + lay[2]) * cav;
+      const wm = 1 - cv.blend;
+      col[0] += ((b.c0[0] * f[0] + b.c1[0] * f[0]) * wm + lay[0]) * cav;
+      col[1] += (b.c0[1] * f[1] * wm + lay[1]) * cav;
+      col[2] += (b.c0[2] * f[2] * wm + lay[2]) * cav;
       const hp = this.haloProfile(at(ta)) + 4 * this.haloProfile(pm) + this.haloProfile(at(tb));
-      col[3] += (b.c0[3] * f[3] + lay[3]) * cav + b.c1[1] * len * hp / 6;
+      col[3] += (b.c0[3] * f[3] * wm + lay[3]) * cav + b.c1[1] * len * hp / 6;
     }
     return col;
   }

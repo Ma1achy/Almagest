@@ -201,14 +201,11 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     let b = acc0 + t * VT_ACC_TEXEL;
     var a = vec4f(f_acc[b], f_acc[b + 1u], f_acc[b + 2u], f_acc[b + 3u]);
     var clumped = f_acc[b + 4u];
-    // Solar ring: the bricks hold the map's share (1 - blend); the sampler adds the
-    // plane-parallel layer's share from the cavity prim (vt_solar_layer).
+    // Solar ring: the bricks hold the map unweighted; the sampler applies the
+    // analytic (1 - blend) and adds the layer's share from the cavity prim
+    // (vt_solar_layer), so the ring's weight is never resampled.
     var blend = 0.0;
-    if (cav.w > 0.0) {
-      blend = 1.0 - smoothstep(cav.w, 2.0 * cav.w, distance(p.xy, cav.xy));
-      a *= 1.0 - blend;
-      clumped *= 1.0 - blend;
-    }
+    if (cav.w > 0.0) { blend = 1.0 - smoothstep(cav.w, 2.0 * cav.w, distance(p.xy, cav.xy)); }
     let halo = vt_fill_halo(p, base);
     f_acc[b] = a.x; f_acc[b + 1u] = a.y; f_acc[b + 2u] = a.z; f_acc[b + 3u] = a.w;
     // Stored over the halo's vertical profile (vt_halo_profile), as the sheets over theirs.
@@ -221,9 +218,11 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     let d = f_acc[b + 8u];
     let ls = blend * sol;
     let dl = p.z - f_data[base + 6u].x;
-    let peak = (a.x + clumped) * vt_sech2(0.0, hs.h.x) + a.y * vt_sech2(0.0, hs.h.y) + a.z * vt_sech2(0.0, hs.h.z) + a.w * vt_expp(0.0, hs.h.w) + halo
+    let am = a * (1.0 - blend);
+    let cm = clumped * (1.0 - blend);
+    let peak = (am.x + cm) * vt_sech2(0.0, hs.h.x) + am.y * vt_sech2(0.0, hs.h.y) + am.z * vt_sech2(0.0, hs.h.z) + am.w * vt_expp(0.0, hs.h.w) + halo
              + ls.x * vt_sech2(0.0, hs.h.x) + ls.y * vt_sech2(0.0, hs.h.y) + ls.z * vt_sech2(0.0, hs.h.z) + ls.w * vt_expp(0.0, hs.h.w);
-    let here = (a.x + clumped) * vt_sech2(d, hs.h.x) + a.y * vt_sech2(d, hs.h.y) + a.z * vt_sech2(d, hs.h.z) + a.w * vt_expp(d, hs.h.w) + halo
+    let here = (am.x + cm) * vt_sech2(d, hs.h.x) + am.y * vt_sech2(d, hs.h.y) + am.z * vt_sech2(d, hs.h.z) + am.w * vt_expp(d, hs.h.w) + halo
              + ls.x * vt_sech2(dl, hs.h.x) + ls.y * vt_sech2(dl, hs.h.y) + ls.z * vt_sech2(dl, hs.h.z) + ls.w * vt_expp(dl, hs.h.w);
     atomicMax(&wg_max[1], bitcast<u32>(max(peak, 0.0)));
     atomicMin(&wg_min, bitcast<u32>(max(here, 0.0)));
