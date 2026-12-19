@@ -11,6 +11,7 @@
  * at the filter's precision (tests/unit/vt-sample-twin.test.ts states it);
  * the interpreter parity (same atlas function) is exact to f32.
  */
+import { dustIrEmit3 } from './dust-ir';
 import { CLIPMAP_CELL } from '../generated/config';
 import { dustField, type DustFieldParams, type ShearFn } from '../physics/dust/field';
 import { GAMER_DEFAULTS, type GamerParams } from '../physics/dust/gamer';
@@ -41,6 +42,8 @@ export interface VtTwinTree {
    * holds gas layer k's columns, 2k + 1 its aux. `levels` = the mip count.
    */
   gas: { levels: number; texel(layer: number, lod: number, i: number, j: number): V4 };
+  /** Dust IR band table (binding 21; dust-ir.ts dustIrTable). */
+  dustIr?: Float32Array;
 }
 export interface VtStats { contentMiss: number; overlapDrop: number; spans: number; samples: number }
 export const vtStats = (): VtStats => ({ contentMiss: 0, overlapDrop: 0, spans: 0, samples: 0 });
@@ -543,6 +546,7 @@ export class VtTwin {
     const j: V3 = [0, 0, 0];
     if (!(mask & VT_LIGHT)) return j;
     const fr = this.row(0), alb = this.row(1), gg = this.row(2), ir = this.row(3);
+    const ms = 0.59 * clamp(this.row(4)[0], 0.2, 1.6);
     const kd = x.kappa[0] + x.kappa[1] + x.kappa[2] + x.kappa[3] + x.kappaClumped + x.kappaHalo;
     if (kd <= 0 || fr[3] <= 0) return j;
     const sys = x.sys, lw = this.localPerWorld(sys), pl = this.toLocal(sys, x.p);
@@ -557,11 +561,16 @@ export class VtTwin {
       const tau = x.shadow[g]!, flux = 1 / (12.566370614 * r2);
       const kv = this.dirToView(sys, r), kl = Math.hypot(...kv);
       const cosang = (kv[0] * out[0] + kv[1] * out[1] + kv[2] * out[2]) / kl;
-      for (let b = 0; b < 3; b++) sca[b] = sca[b]! + lum[b]! * flux * Math.exp(-fr[b]! * tau) * VtTwin.hg(cosang, gg[b]!);
+      for (let b = 0; b < 3; b++) {
+        const a0 = Math.exp(-fr[b]! * tau);
+        sca[b] = sca[b]! + lum[b]! * flux * VtTwin.hg(cosang, gg[b]!) * (a0 + ms * alb[b]! * Math.exp(-0.45 * fr[b]! * tau) * (1 - a0));
+      }
       absorbed += lum[3] * flux * Math.exp(-tau);
     }
-    for (let b = 0; b < 3; b++) {
-      j[b] = j[b]! + kd * fr[b]! * fr[3] * alb[b]! * sca[b]! * alb[3] + kd * fr[3] * absorbed / 12.566370614 * ir[b]!;
+    for (let b = 0; b < 3; b++) j[b] = j[b]! + kd * fr[b]! * fr[3] * alb[b]! * sca[b]! * alb[3];
+    if (ir[3] > 0 && absorbed > 0 && this.tree.dustIr) {
+      const e = dustIrEmit3(this.tree.dustIr, ir[0] * ir[1] * absorbed, kd * fr[3] * ir[0] * absorbed, ir[2]);
+      for (let b = 0; b < 3; b++) j[b] = j[b]! + e[b]!;
     }
     return j;
   }

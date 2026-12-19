@@ -103,9 +103,11 @@ struct NebFrame {
 @group(1) @binding(19) var<uniform> vt_neb: array<vec4f, VT_NEB_ROWS>;
 @group(1) @binding(20) var<uniform> u_neb: NebFrame;
 // Gas maps of every layer (gas.ts VtGasMaps): array layer 2k = face-on columns
-// per phase, 2k + 1 = aux (x mid-plane z, w clumped H2), rgba32float with a
-// box-filtered mip chain. Read texel by texel (unfilterable).
+// per phase, 2k + 1 = aux (x mid-plane z, w clumped H2), rgba16float with a
+// box-filtered mip chain, sampled with hardware trilinear filtering (s_gas:
+// radius clamps, azimuth repeats).
 @group(1) @binding(22) var t_gas: texture_2d_array<f32>;
+@group(1) @binding(23) var s_gas: sampler;
 
 fn vt_node_level(n: VtNode) -> i32 { return (n.cell.w & 0xFF) - VT_LEVEL_BIAS; }
 fn vt_node_parent(n: VtNode) -> u32 { return u32(n.cell.w) >> 8u; }

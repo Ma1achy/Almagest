@@ -1,3 +1,4 @@
+import { DIR_AXES, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
 // A small synthetic tree for the VolumeSampler v1 unit tests: one tilted,
 // scaled system with full, flat, inherited and missing bricks, light bricks,
 // a cavity and named clouds. Atlas values are smooth functions, f16-rounded.
@@ -17,6 +18,8 @@ export function f16(x: number) {
 
 /** Synthetic gas maps (closed form, so the WGSL test host can mirror it): vt-sample-twin.test.ts GAS_TEXEL_WGSL. */
 export const GAS_LEVELS = 7;
+/** Map texels per side (the fixture's gas block geometry: 64 x 64). */
+export const GAS_N = 64;
 export function gasTexel(layer: number, lod: number, i: number, j: number): [number, number, number, number] {
   const f = (x: number) => Math.fround(x);
   if (layer % 2 === 0) return [f(1 + 0.3 * Math.sin(0.2 * i + 0.1 * j + lod)), f(0.6 + 0.2 * Math.cos(0.15 * j)), f(0.9 + 0.1 * Math.sin(0.05 * i * j)), f(0.25 + 0.01 * i)];
@@ -27,7 +30,48 @@ export const GAS_TEXEL_WGSL = `fn vt_gas_texel(layer: u32, lod: i32, i: vec2i) -
   if (layer % 2u == 0u) { return vec4f(1.0 + 0.3 * sin(0.2 * x + 0.1 * y + l), 0.6 + 0.2 * cos(0.15 * y), 0.9 + 0.1 * sin(0.05 * x * y), 0.25 + 0.01 * x); }
   return vec4f(0.004 * sin(0.3 * y) + 0.001 * l, 0.1, 0.0, 0.2 + 0.05 * cos(0.25 * x));
 }
-fn vt_gas_levels() -> u32 { return ${GAS_LEVELS}u; }`;
+fn vt_gas_levels() -> u32 { return ${GAS_LEVELS}u; }
+fn vt_gas_bilinear(layer: u32, lod: i32, n: vec2i, u: f32, v: f32) -> vec4f {
+  let x = clamp(u * f32(n.x) - 0.5, 0.0, f32(n.x - 1));
+  let y = v * f32(n.y) - 0.5;
+  let i = min(i32(floor(x)), max(n.x - 2, 0));
+  let jf = floor(y);
+  let fx = x - f32(i);
+  let fy = y - jf;
+  let j0 = ((i32(jf) % n.y) + n.y) % n.y;
+  let j1 = (j0 + 1) % n.y;
+  let i1 = min(i + 1, n.x - 1);
+  let a = mix(vt_gas_texel(layer, lod, vec2i(i, j0)), vt_gas_texel(layer, lod, vec2i(i, j1)), fy);
+  let b = mix(vt_gas_texel(layer, lod, vec2i(i1, j0)), vt_gas_texel(layer, lod, vec2i(i1, j1)), fy);
+  return mix(a, b, fx);
+}
+// Hardware trilinear (sample-twin.ts gasDirect): two box mips, bilinear each.
+fn vt_gas_sample(layer: u32, u: f32, v: f32, lod: f32) -> vec4f {
+  let levels = vt_gas_levels();
+  let l0 = u32(floor(lod));
+  let l1 = min(l0 + 1u, levels - 1u);
+  let f = lod - f32(l0);
+  var r = vec4f(0.0);
+  for (var k = 0u; k < 2u; k++) {
+    let l = select(l0, l1, k == 1u);
+    let w = select(1.0 - f, f, k == 1u);
+    if (w <= 0.0) { continue; }
+    let n = vec2i(i32(max(1.0, floor(${GAS_N}.0 / exp2(f32(l))))), i32(max(1.0, floor(${GAS_N}.0 / exp2(f32(l))))));
+    r += vt_gas_bilinear(layer, i32(l), n, u, v) * w;
+  }
+  return r;
+}`;
+
+/** A synthetic dust IR table on the SED grid (dust-ir.ts layout). */
+export function dustIrFixture(): Float32Array {
+  const t = new Float32Array(4 * DIR_ROWS);
+  const q = [0.0047, 0.0112, 0.0177, 0.0319, 0.0458], u = [-1, -0.69897, -0.39794, -0.1549, 0, 0.30103, 0.60206, 0.90309, 1.17609, 1.39794];
+  for (let iu = 0; iu < u.length; iu++) for (let iq = 0; iq < q.length; iq++) t.set([0.1 + 0.01 * iu, 0.2 + 0.03 * iq, 0.3 + 0.002 * iu * iq, 0], 4 * (iu * q.length + iq));
+  q.forEach((x, k) => { t[4 * DIR_AXES + k] = x; });
+  u.forEach((x, k) => { t[4 * (DIR_AXES + 2) + k] = x; });
+  t.set([4.47e-24, q.length, u.length, 0], 4 * (DIR_AXES + 5));
+  return t;
+}
 
 export function lcg(seed: number) {
   let s = seed >>> 0;
@@ -87,7 +131,9 @@ export function buildFixture(): Fixture {
   setRow(0, [1.3, 1.0, 0.75, 1.0]);
   setRow(1, [0.62, 0.6, 0.57, 1.4]);
   setRow(2, [0.55, 0.5, 0.45, 8]);
-  setRow(3, [0.01, 0.02, 0.05, 0]);
+  // A_bol, c_F (absorbed power per gram per unit light-group flux), q_PAH, IR on; multiple-scatter boost.
+  setRow(3, [1.0, 600, 0.025, 1]);
+  setRow(4, [1.1, 0, 0, 0]);
   const S = VT_FRAME_ROWS;
   // DustFieldParams with structure off (shape.x = 0): GAMER hashing is GPU-only.
   setRow(S + 0, [0.075, 2, 0.8, 1]); setRow(S + 1, [0, 0.2, 0, 0]); setRow(S + 2, [0.137, 0.611, 0.293, 0]);
@@ -136,6 +182,7 @@ export function buildFixture(): Fixture {
       l1: atlas([4, 4, 2], 10, (x, y, z) => [0.02 * (x + y), 0.4, 0.1 * Math.sin(z), 0.05 * x]),
     },
     gas: { levels: GAS_LEVELS, texel: gasTexel },
+    dustIr: dustIrFixture(),
   };
   return { tree, twin, prims, tables, missNode: ca + 3 };
 }

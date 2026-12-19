@@ -5,12 +5,13 @@ import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw'
 import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
+import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
 import { VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { VT_LEVEL_BIAS } from '../../src/photometric/volume/lattice';
 
-const code = [field, traverse, neb, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
+const code = [field, traverse, neb, dustIr, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
 const reflect = new WgslReflect(code);
 const struct = (n: string) => reflect.structs.find(s => s.name === n)!;
 
@@ -54,7 +55,7 @@ describe('VolumeSampler v1 layout', () => {
       systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
       frame: 'vt_frame', c0: 't_c0', c1: 't_c1', c2: 't_c2', s0: 't_s0', s1: 't_s1', s2: 't_s2', l0: 't_l0', l1: 't_l1',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',
-      comp: 'vt_comp', neb: 'vt_neb', nebFrame: 'u_neb', gas: 't_gas',
+      comp: 'vt_comp', neb: 'vt_neb', nebFrame: 'u_neb', gas: 't_gas', gasSampler: 's_gas', dustIr: 'vt_dust_ir',
     };
     for (const [k, n] of Object.entries(names)) expect(bound.get(n), n).toBe(VT_BINDINGS[k as keyof typeof VT_BINDINGS]);
     expect(Number(/const VT_CELL0: f32 = ([\d.]+);/.exec(traverse)![1])).toBe(CLIPMAP_CELL);

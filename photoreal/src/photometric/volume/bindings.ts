@@ -8,8 +8,8 @@ export const VT_BINDINGS = {
   systems: 0, nodes: 1, prims: 2, tables: 3, ssp: 4, comp: 5, frame: 6,
   c0: 7, c1: 8, c2: 9, s0: 10, s1: 11, s2: 12, l0: 13, l1: 14,
   sampler: 15, gamerLut: 16, stats: 17, s3: 18, neb: 19, nebFrame: 20,
-  /** 22: gas maps (2d-array rgba32float, unfilterable; vt_gas_direct). 21 is reserved for the dust IR band table. */
-  gas: 22,
+  /** 21: dust IR band table (uniform, dust-ir.wgsl). 22: gas maps (2d-array rgba16float, filterable); 23: their sampler (radius clamp, azimuth repeat). */
+  dustIr: 21, gas: 22, gasSampler: 23,
 } as const;
 
 /** Atlas formats per channel group. S2 is [M/H] (amendment A1). */

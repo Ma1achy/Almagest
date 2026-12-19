@@ -15,6 +15,7 @@
 // #import ../dust-field.wgsl
 // #import ./vt-traverse.wgsl
 // #import ./vt-neb.wgsl
+// #import ./dust-ir.wgsl
 
 struct VtRay {
   o: vec3f, t0: f32,       // camera-relative origin; entry t
@@ -135,23 +136,11 @@ fn vt_gas_row(u: f32, k: u32) -> vec4f {
 // 2D gas maps at the sample's footprint (the maps' own box-filtered mips),
 // summed over the system's preimage components: the bricks never resample
 // them. Twin: sample-twin.ts gasDirect; fill: vt-fill.wgsl vt_gas_fp.
-// Every gas-map read goes through these two (tests substitute closed forms).
-fn vt_gas_texel(layer: u32, lod: i32, i: vec2i) -> vec4f { return textureLoad(t_gas, i, i32(layer), lod); }
+// Every gas-map read goes through these two (the unit tests substitute a
+// manual trilinear over closed-form texels). One hardware trilinear sample per
+// map: x = log radius (clamp), y = azimuth (repeat), lod between box mips.
+fn vt_gas_sample(layer: u32, u: f32, v: f32, lod: f32) -> vec4f { return textureSampleLevel(t_gas, s_gas, vec2f(u, v), i32(layer), lod); }
 fn vt_gas_levels() -> u32 { return textureNumLevels(t_gas); }
-fn vt_gas_bilinear(layer: u32, lod: i32, n: vec2i, u: f32, v: f32) -> vec4f {
-  let x = clamp(u * f32(n.x) - 0.5, 0.0, f32(n.x - 1));
-  let y = v * f32(n.y) - 0.5;
-  let i = min(i32(floor(x)), max(n.x - 2, 0));
-  let jf = floor(y);
-  let fx = x - f32(i);
-  let fy = y - jf;
-  let j0 = ((i32(jf) % n.y) + n.y) % n.y;
-  let j1 = (j0 + 1) % n.y;
-  let i1 = min(i + 1, n.x - 1);
-  let a = mix(vt_gas_texel(layer, lod, vec2i(i, j0)), vt_gas_texel(layer, lod, vec2i(i, j1)), fy);
-  let b = mix(vt_gas_texel(layer, lod, vec2i(i1, j0)), vt_gas_texel(layer, lod, vec2i(i1, j1)), fy);
-  return mix(a, b, fx);
-}
 // Interpolated row k (0 heights + arm phase, 1 variances) of a gas block at radius coordinate u.
 fn vt_gas_block_row(gb: u32, u: f32, k: u32) -> vec4f {
   let x = clamp(u * f32(VT_GAS_TABLE) - 0.5, 0.0, f32(VT_GAS_TABLE - 1));
@@ -180,19 +169,8 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
     let texel = r * max(geom.y / geom.z, 6.283185307 / geom.w);
     let levels = vt_gas_levels();
     let lod = clamp(log2(max(fpl * geo.x, 1e-30) / texel), 0.0, f32(levels - 1u));
-    let l0 = u32(floor(lod));
-    let l1 = min(l0 + 1u, levels - 1u);
-    let f = lod - f32(l0);
-    var map = vec4f(0.0);
-    var aux = vec4f(0.0);
-    for (var k = 0u; k < 2u; k++) {
-      let l = select(l0, l1, k == 1u);
-      let w = select(1.0 - f, f, k == 1u);
-      if (w <= 0.0) { continue; }
-      let n = vec2i(i32(max(1.0, floor(geom.z / exp2(f32(l))))), i32(max(1.0, floor(geom.w / exp2(f32(l))))));
-      map += vt_gas_bilinear(2u * info.x, i32(l), n, u, v) * w;
-      aux += vt_gas_bilinear(2u * info.x + 1u, i32(l), n, u, v) * w;
-    }
+    let map = vt_gas_sample(2u * info.x, u, v, lod);
+    let aux = vt_gas_sample(2u * info.x + 1u, u, v, lod);
     let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0) * geo.y;
     g.a += map * edge;
     g.clumped += aux.w * edge;
@@ -569,6 +547,11 @@ fn vt_hg(c: f32, g: f32) -> f32 {
 // Emissivity toward the viewer per world unit^3 per frame band:
 // unresolved stars (x vt_handoff3; S3) + neb_emit3 (nebular agent) +
 // scattered light from the light groups (6.4) + dust IR by local energy balance (5.5).
+// Frame rows: 0 (k_band / k_V, dust scale), 1 (albedo, scatter strength),
+// 2 (HG g per band, group count), 3 (A_bol = mean absorption over V
+// extinction for starlight, c_F = K_V L_sun,bol 1e6 / (cm per world unit)^2,
+// q_PAH, IR on), 4 (x multiple-scatter boost). Light rows per group g:
+// (centre local, r_soft local), (band flux xyz, L_bol in 1e6 L_sun).
 fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
   var j = vec3f(0.0);
   if ((mask & VT_NEB) != 0u) { j += neb_emit3(x.neb, vt_tables[vt_systems[x.sys].tables.x + VT_SYS_NEB]); }
@@ -577,6 +560,7 @@ fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
   let alb = vt_tables[1];
   let gg = vt_tables[2];
   let ir = vt_tables[3];
+  let ms = 0.59 * clamp(vt_tables[4].x, 0.2, 1.6);
   let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
   if (kd <= 0.0 || fr.w <= 0.0) { return j; }
   let sys = x.sys;
@@ -597,14 +581,20 @@ fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
     let kin = normalize(vt_systems[sys].view_from_local * vec4f(rl, 0.0));
     let cosang = dot(kin, out_dir);
     let ph = vec3f(vt_hg(cosang, gg.x), vt_hg(cosang, gg.y), vt_hg(cosang, gg.z));
-    sca += lum.xyz * flux * exp(-fr.xyz * tau) * ph;
+    // Single scattering plus the second order (deposit's scatter_one: 0.5 x 1.18 albedo,
+    // the column 0.45 deep), with the light group's own shadow.
+    let a0 = exp(-fr.xyz * tau);
+    sca += lum.xyz * flux * ph * (a0 + ms * alb.xyz * exp(-0.45 * fr.xyz * tau) * (1.0 - a0));
     absorbed += lum.w * flux * exp(-tau);
   }
   let kb = kd * fr.xyz * fr.w;
   j += kb * alb.xyz * sca * alb.w;
   // Dust IR: every voxel re-emits what its dust absorbs (local balance),
-  // spread isotropically, per band by the frame's dust SED table.
-  j += (kd * fr.w) * absorbed / 12.566370614 * ir.xyz;
+  // with the DL07 spectrum at the U its absorbed power sets (the table is band
+  // flux per unit power, as the band LUT gives a packet's).
+  if (ir.w > 0.0 && absorbed > 0.0) {
+    j += dust_ir_emit3(ir.x * ir.y * absorbed, kd * fr.w * ir.x * absorbed, ir.z);
+  }
   return j;
 }
 

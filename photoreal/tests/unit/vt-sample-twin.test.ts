@@ -11,6 +11,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
 import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
+import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
 import { VtTwin, VT_DUST, VT_GAMER, VT_LIGHT, VT_NEB, type VtRay, type VtSpan, type V3 } from '../../src/photometric/volume/sample-twin';
 import { buildFixture, GAS_TEXEL_WGSL, lcg } from './vt-fixture';
@@ -19,7 +20,7 @@ const SPANS = 4, PER = 35;
 
 export function samplerSource(dims: V3[]): string {
   const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
-  let code = [field, traverse, neb, sample].map(strip).join('\n');
+  let code = [field, traverse, neb, dustIr, sample].map(strip).join('\n');
   code = code.replace(/atomic<u32>/g, 'u32').replace(/atomicAdd\(&vt_stats\.(\w+), 1u\);/g, 'vt_stats.$1 += 1u;');
   code = code.replace(/^@group\(1\) @binding\(\d+\) var (t_\w+|s_vt): [^;]+;$/gm, '');
   code = code.replace(/fn dust_tile\(uvw: vec3f, lod: f32\) -> vec4f \{[\s\S]*?\n\}/, 'fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }');
@@ -55,7 +56,7 @@ fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {
   return r;
 }
 `);
-  code = code.replace(/fn vt_gas_texel\(layer: u32, lod: i32, i: vec2i\) -> vec4f \{[^\n]*\}\nfn vt_gas_levels\(\) -> u32 \{[^\n]*\}/, GAS_TEXEL_WGSL);
+  code = code.replace(/fn vt_gas_sample\(layer: u32, u: f32, v: f32, lod: f32\) -> vec4f \{[^\n]*\}\nfn vt_gas_levels\(\) -> u32 \{[^\n]*\}/, GAS_TEXEL_WGSL);
   if (!code.includes('0.004 * sin(0.3 * y)')) throw Error('gas texel substitution failed');
   return code;
 }
@@ -132,7 +133,7 @@ describe('VolumeSampler v1 twin', () => {
       0: [result],
       1: [fx.twin.systems.slice(), fx.twin.nodes.slice(), fx.prims.slice(), fx.tables.slice(), new Float32Array(4), new Float32Array(4 * 1029), frame,
         undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, stats,
-        undefined, new Float32Array(4 * 770), new Float32Array(4)],
+        undefined, new Float32Array(4 * 770), new Float32Array(4), fx.twin.dustIr!.slice()],
       2: [at.c0.data.slice(), at.c1.data.slice(), at.c2.data.slice(), at.l0.data.slice(), at.l1.data.slice()],
     });
     let compared = 0;

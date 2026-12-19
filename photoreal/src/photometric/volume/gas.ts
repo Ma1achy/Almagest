@@ -10,9 +10,18 @@ import { evalYoungMidplaneZ } from '../subsystems/galaxy-field';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 
+// Level 0 converts the builder's rgba32float maps; each later level is the box mean of the one above.
+const COPY_WGSL = /* wgsl */`
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+  if (any(g.xy >= textureDimensions(dst))) { return; }
+  textureStore(dst, g.xy, textureLoad(src, vec2i(g.xy), 0));
+}`;
 const MIP_WGSL = /* wgsl */`
 @group(0) @binding(0) var src: texture_2d<f32>;
-@group(0) @binding(1) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) g: vec3u) {
   let n = textureDimensions(dst);
@@ -40,13 +49,16 @@ export class VtGasMaps {
   static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R): Promise<VtGasMaps> {
     const levels = Math.log2(n) + 1;
     const layers = Math.max(1, comps.length);
-    const maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * layers], format: 'rgba32float', mipLevelCount: levels,
+    // rgba16float: one hardware trilinear sample per map in the sampler (ruling 1).
+    const maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * layers], format: 'rgba16float', mipLevelCount: levels,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
     const params = device.createBuffer({ label: 'vt gas params', size: Math.max(1, comps.length) * GAS_PARAM_VEC4 * 16,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const out = new VtGasMaps(maps, params);
     const build = await createGasMapBuilder(device);
     const mip = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: MIP_WGSL, label: 'vt gas mip' }), entryPoint: 'main' } });
+    const copy = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: COPY_WGSL, label: 'vt gas copy' }), entryPoint: 'main' } });
+    const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
     for (const [layer, c] of comps.entries()) {
       const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
       const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
@@ -54,15 +66,19 @@ export class VtGasMaps {
       device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
       const g = build(c.gas, c.ctx, n);
       const enc = device.createCommandEncoder();
-      enc.copyTextureToTexture({ texture: g.map }, { texture: maps, origin: [0, 0, 2 * layer] }, [n, n, 1]);
-      enc.copyTextureToTexture({ texture: g.aux }, { texture: maps, origin: [0, 0, 2 * layer + 1] }, [n, n, 1]);
+      for (const [a, src] of [[2 * layer, g.map], [2 * layer + 1, g.aux]] as const) {
+        const p = enc.beginComputePass();
+        p.setPipeline(copy);
+        p.setBindGroup(0, device.createBindGroup({ layout: copy.getBindGroupLayout(0), entries: [
+          { binding: 0, resource: src.createView() }, { binding: 1, resource: view(0, a) }] }));
+        p.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8));
+        p.end();
+      }
       for (let l = 1; l < levels; l++) for (const a of [2 * layer, 2 * layer + 1]) {
-        const t = maps;
         const p = enc.beginComputePass();
         p.setPipeline(mip);
         p.setBindGroup(0, device.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: t.createView({ dimension: '2d', baseMipLevel: l - 1, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 }) },
-          { binding: 1, resource: t.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 }) },
+          { binding: 0, resource: view(l - 1, a) }, { binding: 1, resource: view(l, a) },
         ] }));
         const m = n >> l;
         p.dispatchWorkgroups(Math.ceil(m / 8), Math.ceil(m / 8));
