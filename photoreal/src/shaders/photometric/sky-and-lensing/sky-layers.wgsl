@@ -189,6 +189,14 @@ fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
   return (1.-smoothstep(.8,1.,d2))*pos.z*pos.z*source.rgb*profile;
 }
 
+// The fused scene pass computes the tiled field in the same invocation;
+// the separate scene pass reads it from the borrowed telescope plane.
+var<private> tiled_sky_here: vec4f;
+fn tiled_sky_at(p_px: vec2f) -> vec3f {
+  if (tiled_sky_here.w > 0.) { return tiled_sky_here.xyz; }
+  return telescope_flux[u32(p_px.y)*u32(obs.screen_cfg.x)+u32(p_px.x)].xyz;
+}
+
 fn cone_field(pixel:vec2f, pitch:f32, density:f32) -> vec3f {
   let base = u32(field[3].w+field[u32(field[3].w)].w);
   let header = field[base];
@@ -477,7 +485,7 @@ fn scene_background_sky(
 
     // D4 uses measured apparent counts at the default Scene density.
     if (u_sky.sky_fx_cfg.z > .5) {
-      i_bg += telescope_flux[u32(p_px.y)*u32(obs.screen_cfg.x)+u32(p_px.x)].xyz;
+      i_bg += tiled_sky_at(p_px);
     } else {
       i_bg += cone_field(source_pixel,sqrt(obs.flux_cfg.x),dens_eff/.35);
     }

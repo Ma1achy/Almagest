@@ -54,8 +54,8 @@ export interface FrameBindings {
   skyDisplayBg: GPUBindGroup;
   opticsPipe: GPURenderPipeline;
   opticsBg: GPUBindGroup;
-  fieldTilePipe: GPUComputePipeline;
-  fieldTileBg: GPUBindGroup;
+  sceneTilesPipe: GPUComputePipeline;
+  sceneTilesBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
@@ -484,16 +484,6 @@ export const composeLinearPass: FramePass = {
   },
 };
 
-const fieldTilePass: FramePass = {
-  name: 'field-tiles',
-  reads: ['obs', 'skyExtra', 'fieldTable'],
-  writes: ['telescopeFlux'],
-  enabled: ctx => !!ctx.tileField,
-  timestampSlots: [28],
-  encode: (enc, ctx) => compute(enc, ctx, 28, ctx.b.fieldTilePipe, ctx.b.fieldTileBg,
-    Math.ceil(ctx.width/8), Math.ceil(ctx.height/8), 1),
-};
-
 const scenePass: FramePass = {
   ...composeLinearPass,
   reads: [...COMPOSE_READS, 'telescopeFlux'],
@@ -501,6 +491,17 @@ const scenePass: FramePass = {
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
   timestampSlots: [19],
+};
+
+/** The display scene: tiled field and scene radiance straight into the telescope input. */
+const sceneTilesPass: FramePass = {
+  name: 'scene',
+  reads: [...COMPOSE_READS],
+  writes: ['sceneTarget'],
+  enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
+  timestampSlots: [19],
+  encode: (enc, ctx) => compute(enc, ctx, 19, ctx.b.sceneTilesPipe, ctx.b.sceneTilesBg,
+    Math.ceil(ctx.width/8), Math.ceil(ctx.height/8), 1),
 };
 
 export const telescopePass: FramePass = {
@@ -601,7 +602,11 @@ export const filmSceneGraph = new PassGraph<FrameContext, never>(
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,
-  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, fieldTilePass, scenePass, telescopePass, autoExposurePass, composeDisplayPass],
+  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, sceneTilesPass,
+    // The scene already sits in the telescope input: no copy.
+    { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
+      ctx.filterLayer, ctx.filterRaster, true) },
+    autoExposurePass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 

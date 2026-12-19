@@ -23,6 +23,8 @@ const stages = [
   'reflectPupil',
   'decimate',
   'upsample',
+  'rows3',
+  'finish3',
 ] as const;
 type Call = [(typeof stages)[number], number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
@@ -388,7 +390,9 @@ export class TelescopePass {
             const forward: Call = ['rows', n, count, channels];
             const finish: Call = ['finish', step, batch, channels];
             if (!wide) {
-              push(blocks[0]!.transfer, [forward, ['columns', n / 2 + 1, count, channels], finish]);
+              // One group per row transforms all three bands (rows3, finish3).
+              push(blocks[0]!.transfer, [['rows3', n, count, 1], ['columns', n / 2 + 1, count, channels],
+                ['finish3', step, batch, 1]]);
               continue;
             }
             push(blocks[0]!.transfer, [forward, ['spectra', n / 2 + 1, count, 1]]);
@@ -635,6 +639,8 @@ export class TelescopePass {
     timestampWrites?: GPUComputePassTimestampWrites,
     layer = this.layers,
     raster?: GPUBuffer,
+    // The scene was written straight into the input plane.
+    direct = false,
   ) {
     if (raster) {
       if (this.raster !== raster) {
@@ -643,7 +649,7 @@ export class TelescopePass {
         this.rasterGroup = this.bind(buffers);
         this.raster = raster;
       }
-    } else
+    } else if (!direct)
       enc.copyTextureToBuffer(
         { texture: this.scene },
         { buffer: this.input, bytesPerRow: this.stride * 16 },

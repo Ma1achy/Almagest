@@ -178,7 +178,25 @@ fn source(p: vec2<i32>, channel: u32) -> f32 {
   return flux(v) / mass;
 }
 
+// All three bands of one source pixel, read once.
+fn source3(p: vec2<i32>) -> vec3<f32> {
+  if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { return vec3<f32>(0); }
+  let r = i32(cfg.radius);
+  let lo = vec2<u32>(max(vec2<i32>(0),vec2<i32>(r)-p));
+  let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
+  var mass = vec3<f32>(prefix(hi,0u),prefix(hi,1u),prefix(hi,2u));
+  if (any(lo > vec2<u32>(0)) || any(hi < vec2<u32>(u32(2*r+1)))) {
+    for (var c=0u; c<3u; c++) {
+      mass[c] += prefix(lo,c)-prefix(vec2<u32>(lo.x,hi.y),c)-prefix(vec2<u32>(hi.x,lo.y),c);
+    }
+  }
+  let i = 4u*(u32(p.y)*cfg.stride+u32(p.x));
+  return vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u])) / mass;
+}
+
 var<workgroup> line: array<vec2<f32>,1024>;
+// A second line: three real bands go through two complex transforms.
+var<workgroup> line2: array<vec2<f32>,1024>;
 
 fn product(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
   return vec2<f32>(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);
@@ -223,6 +241,53 @@ fn fft(lane: u32, inverse: bool) {
       let v = rotate(line[i+h],i,inverse);
       line[i] = u+v;
       line[i+h] = u-v;
+    }
+  }
+  workgroupBarrier();
+}
+
+fn fft2(lane: u32, inverse: bool) {
+  let n = cfg.n;
+  var h = 1u;
+  for (h=1u; h<n/2u; h*=4u) {
+    workgroupBarrier();
+    for (var i=lane; i<n/4u; i+=128u) {
+      let j = i & (h-1u);
+      let a = 4u*(i-j)+j;
+      let k = j*(n/(4u*h));
+      let u = line[a];
+      let v = rotate(line[a+h],2u*k,inverse);
+      let w = line[a+2u*h];
+      let t = rotate(line[a+3u*h],2u*k,inverse);
+      let even = rotate(w+t,k,inverse);
+      let odd = rotate(w-t,k+n/4u,inverse);
+      line[a] = (u+v)+even;
+      line[a+h] = (u-v)+odd;
+      line[a+2u*h] = (u+v)-even;
+      line[a+3u*h] = (u-v)-odd;
+      let u2 = line2[a];
+      let v2 = rotate(line2[a+h],2u*k,inverse);
+      let w2 = line2[a+2u*h];
+      let t2 = rotate(line2[a+3u*h],2u*k,inverse);
+      let even2 = rotate(w2+t2,k,inverse);
+      let odd2 = rotate(w2-t2,k+n/4u,inverse);
+      line2[a] = (u2+v2)+even2;
+      line2[a+h] = (u2-v2)+odd2;
+      line2[a+2u*h] = (u2+v2)-even2;
+      line2[a+3u*h] = (u2-v2)-odd2;
+    }
+  }
+  if (h<n) {
+    workgroupBarrier();
+    for (var i=lane; i<h; i+=128u) {
+      let u = line[i];
+      let v = rotate(line[i+h],i,inverse);
+      line[i] = u+v;
+      line[i+h] = u-v;
+      let u2 = line2[i];
+      let v2 = rotate(line2[i+h],i,inverse);
+      line2[i] = u2+v2;
+      line2[i+h] = u2-v2;
     }
   }
   workgroupBarrier();
@@ -328,6 +393,67 @@ fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: 
       let flux = max(0.0,line[x+pad].x/f32(n*n));
       result[index+b] = select(result[index+b],0.0,cfg.first==1u)+flux;
       if (b==0u) { result[index+3u] = scene[4u*(p.y*cfg.stride+p.x)+3u]; }
+    }
+  }
+}
+
+fn bandBase(band: u32, y: u32) -> u32 { return (band*cfg.batch+y)*area(); }
+
+// Narrow plans: one group transforms a row of all three bands. Red and
+// green share one complex transform and are separated by symmetry.
+@compute @workgroup_size(128)
+fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
+  let n = cfg.n;
+  let tile = cfg.start+g.y;
+  let origin = vec2<i32>(vec2<u32>(tile%cfg.sourceTiles,tile/cfg.sourceTiles)*cfg.step)-i32(cfg.margin);
+  if (u32(origin.y+i32(g.x))>=cfg.size.y) {
+    for (var x=lane; x<=n/2u; x+=128u) {
+      for (var c=0u; c<3u; c++) { scratch[bandBase(c,g.y)+x*n+g.x] = vec2<f32>(0); }
+    }
+    return;
+  }
+  for (var x=lane; x<n; x+=128u) {
+    let v = source3(origin+vec2<i32>(i32(x),i32(g.x)));
+    line[reversed(x)] = v.xy;
+    line2[reversed(x)] = vec2<f32>(v.z,0);
+  }
+  fft2(lane,false);
+  for (var x=lane; x<=n/2u; x+=128u) {
+    let z = line[x];
+    let m = line[(n-x)%n];
+    // Z = R + iG with R, G Hermitian: R = (Z + conj Z(-k))/2, G = (Z - conj Z(-k))/2i.
+    scratch[bandBase(0u,g.y)+x*n+g.x] = .5*vec2<f32>(z.x+m.x,z.y-m.y);
+    scratch[bandBase(1u,g.y)+x*n+g.x] = .5*vec2<f32>(z.y+m.y,m.x-z.x);
+    scratch[bandBase(2u,g.y)+x*n+g.x] = line2[x];
+  }
+}
+
+@compute @workgroup_size(128)
+fn finish3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
+  let n = cfg.n;
+  let pad = (n-cfg.step)/2u;
+  let tile = cfg.outputStart+g.y;
+  let origin = vec2<u32>(tile%cfg.tiles,tile/cfg.tiles)*cfg.step;
+  if (origin.y+g.x>=cfg.size.y) { return; }
+  // Each band's row is real again: invert red + i green and blue together.
+  for (var x=lane; x<n; x+=128u) {
+    let k = min(x,n-x)*n+g.x+pad;
+    let flip = x>n/2u;
+    var r = scratch[bandBase(0u,g.y)+k];
+    var q = scratch[bandBase(1u,g.y)+k];
+    var b = scratch[bandBase(2u,g.y)+k];
+    if (flip) { r.y = -r.y; q.y = -q.y; b.y = -b.y; }
+    line[reversed(x)] = vec2<f32>(r.x-q.y,r.y+q.x);
+    line2[reversed(x)] = b;
+  }
+  fft2(lane,true);
+  for (var x=lane; x<cfg.step; x+=128u) {
+    let p = origin+vec2<u32>(x,g.x);
+    if (all(p<cfg.size)) {
+      let index = 4u*(p.y*cfg.size.x+p.x);
+      let rgb = max(vec3<f32>(0),vec3<f32>(line[x+pad],line2[x+pad].x)/f32(n*n));
+      for (var c=0u; c<3u; c++) { result[index+c] = select(result[index+c],0.0,cfg.first==1u)+rgb[c]; }
+      result[index+3u] = scene[4u*(p.y*cfg.stride+p.x)+3u];
     }
   }
 }

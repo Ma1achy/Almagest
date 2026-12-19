@@ -1,13 +1,12 @@
 // #import ./sky-and-lensing/sky-layers.wgsl
 
-// Borrow the telescope result until convolution. Each 8x8 workgroup
-// shares ordered catalogue loads, never the per-pixel light integral.
-@group(0) @binding(5) var<storage,read_write> tile_sky: array<vec4f>;
+// Each 8x8 workgroup shares ordered catalogue loads, never the per-pixel
+// light integral (scene-tiles.wgsl).
 var<workgroup> candidates: array<ConeSource,64>;
 var<workgroup> sharedBin: vec4f;
 
-@compute @workgroup_size(8,8)
-fn field_tiles(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) tid: u32) {
+// The tiled deep field at this pixel. Every invocation of the group must call it.
+fn tiled_field(id: vec3u, tid: u32) -> vec3f {
   let pitch = sqrt(obs.flux_cfg.x);
   let p_px = vec2f(id.xy)+.5;
   let d = (p_px-u_sky.lens_centre.xy)*pitch;
@@ -36,12 +35,10 @@ fn field_tiles(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocati
     }
     workgroupBarrier();
   }
-  if (all(id.xy<vec2u(obs.screen_cfg.xy))) {
-    var sky = mix(field[3].rgb*density,sum,header.w);
-    // Halo deflection can move individual rays across a bin boundary.
-    if (any(cell!=bin.zw) || any(cell<vec2f(0)) || any(cell>=header.xy)) {
-      sky = cone_field(pixel,pitch,density);
-    }
-    tile_sky[id.y*u32(obs.screen_cfg.x)+id.x] = vec4f(sky,1);
+  var sky = mix(field[3].rgb*density,sum,header.w);
+  // Halo deflection can move individual rays across a bin boundary.
+  if (all(id.xy<vec2u(obs.screen_cfg.xy)) && (any(cell!=bin.zw) || any(cell<vec2f(0)) || any(cell>=header.xy))) {
+    sky = cone_field(pixel,pitch,density);
   }
+  return sky;
 }

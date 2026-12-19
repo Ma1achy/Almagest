@@ -7,6 +7,7 @@ import { EditCache } from './scene/edit-cache';
 import { coneBytes, projectCone } from './light-cone';
 import { fieldBytes, fieldTable, localBytes, localTable } from './deep-field';
 import fieldTiles from '../shaders/photometric/field-tiles.wgsl?raw';
+import sceneTiles from '../shaders/photometric/scene-tiles.wgsl?raw';
 import { presentationSettings, releaseFor } from '../graph/press';
 import { stellarGpuTable } from './scene/stellar-luminosity';
 import { resolvedStarFracOf } from './scene/populations';
@@ -147,6 +148,7 @@ function resolveShaderImports(src: string): string {
   return resolveWgslModule('entry.wgsl', {
     ...SKY_AND_LENSING_SOURCES,
     'entry.wgsl': gasShader(src, USE_GAS_FIELD),
+    'field-tiles.wgsl': fieldTiles,
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
@@ -493,8 +495,8 @@ export class RenderResources {
 
   // Persistent GPU uniform & LUT buffers
   private obsBuf: GPUBuffer | null = null;
-  private fieldTilePipe!: GPUComputePipeline;
-  private fieldTileBg!: GPUBindGroup;
+  private sceneTilesPipe!: GPUComputePipeline;
+  private sceneTilesBg!: GPUBindGroup;
   private tileField = false;
   private fieldBuffer!: GPUBuffer;
   private fieldKey = '';
@@ -949,9 +951,9 @@ export class RenderResources {
     }));
 
     const skyMod = device.createShaderModule({ code: skyAndLensingShaderCode() });
-    this.fieldTilePipe = this.lease!.scope('Pipeline field tiles', () => device.createComputePipeline({
+    this.sceneTilesPipe = this.lease!.scope('Pipeline scene tiles', () => device.createComputePipeline({
       layout: 'auto',
-      compute: { module: device.createShaderModule({code: resolveShaderImports(fieldTiles)}), entryPoint: 'field_tiles' },
+      compute: { module: device.createShaderModule({code: resolveShaderImports(sceneTiles)}), entryPoint: 'scene_tiles' },
     }));
     this.skyShaderMod = skyMod;
     this.createDisplayPipeline(device);
@@ -1342,16 +1344,14 @@ export class RenderResources {
       entries: [...outputEntries, ...this.displayLuts[this.gamut]],
     });
 
-    this.fieldTileBg = dev.createBindGroup({
-      layout: this.fieldTilePipe.getBindGroupLayout(0),
-      entries: [
-        ...skyEntries.filter(({binding}) => [0,1,4].includes(binding)),
-        {binding: 5, resource: {buffer: this.telescope!.result}},
-      ],
-    });
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
       entries: skyEntries.filter(({ binding }) => binding !== 14),
+    });
+    this.sceneTilesBg = dev.createBindGroup({
+      layout: this.sceneTilesPipe.getBindGroupLayout(0),
+      entries: [...skyEntries.filter(({ binding }) => binding !== 14),
+        {binding: 16, resource: {buffer: this.telescope!.input}}],
     });
   }
 
@@ -2203,8 +2203,8 @@ export class RenderResources {
     b.opticsBg = this.opticsBg;
     b.skyDisplayPipe = this.skyDisplayPipe!;
     b.skyDisplayBg = this.skyDisplayBg!;
-    b.fieldTilePipe = this.fieldTilePipe;
-    b.fieldTileBg = this.fieldTileBg;
+    b.sceneTilesPipe = this.sceneTilesPipe;
+    b.sceneTilesBg = this.sceneTilesBg;
     b.skyLinearPipe = this.skyLinearPipe!;
     b.skyLinearBg = this.skyLinearBg!;
     b.fgEmissionBuf = this.fgEmissionBuf!;
