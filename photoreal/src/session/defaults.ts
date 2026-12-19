@@ -49,8 +49,6 @@ export function makeDefaultObs(): ObsState {
     luptonQ: s.luptonQ ?? 6.2,
     volumetricScattering: OBS.volumetricScattering,
     godRayStrength: OBS.godRayStrength,
-    dustAlbedo: OBS.dustAlbedo,
-    hgAnisotropyG: OBS.hgAnisotropyG,
     multiScatterBoost: OBS.multiScatterBoost,
     // Resolve the instrument's display part after survey and camera patches.
     displayGamut: 'srgb',

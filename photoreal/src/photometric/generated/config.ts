@@ -5435,8 +5435,6 @@ export const OBS = {
   "ccdBleed": 0,
   "volumetricScattering": 1,
   "godRayStrength": 0.85,
-  "dustAlbedo": 0.65,
-  "hgAnisotropyG": 0.65,
   "multiScatterBoost": 1,
   "tonemapMode": "lupton_asinh",
   "autoExposure": false,

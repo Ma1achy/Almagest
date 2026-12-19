@@ -783,7 +783,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   );
   const edgeWithVol = await captureV4(
     'v5_vol_02_edge_on_volumetric_godrays.png',
-    `window.__galaxyViewer.setObs({ volumetricScattering: 1.25, godRayStrength: 1.35, dustAlbedo: 0.68, hgAnisotropyG: 0.68 });`,
+    `window.__galaxyViewer.setObs({ volumetricScattering: 1.25, godRayStrength: 1.35 });`,
   );
   // Enabling 3D volumetric scattering & crepuscular god-rays measurably illuminates backlit dust & extra-planar shafts!
   expect(edgeWithVol.meanR + edgeWithVol.meanG + edgeWithVol.meanB).toBeGreaterThan(
@@ -819,8 +819,6 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     window.__galaxyViewer!.setObs({
       volumetricScattering: 1.0,
       godRayStrength: 0.85,
-      dustAlbedo: 0.65,
-      hgAnisotropyG: 0.65,
     });
   });
 

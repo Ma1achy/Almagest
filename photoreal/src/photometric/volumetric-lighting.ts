@@ -21,6 +21,7 @@ import {
 } from '../rosse-core/camera';
 import { evaluateMergerCores, isDynamicalMergerEnabled } from './sim/merger-sim';
 import {
+  channelGrainOptics,
   resolveBandWavelengthsUm,
 } from './spectra';
 import {
@@ -34,33 +35,6 @@ import { MAX_VOL_LIGHTS as MAX_VOLUMETRIC_LIGHTS } from './generated/abi';
 export { MAX_VOLUMETRIC_LIGHTS };
 export const VOLUMETRIC_UNIFORM_FLOATS = 256; // 1024 bytes (header 40 floats + 192 reserved floats + winding + disc sigma + 2 pad + ISM 4 + shear 16)
 const ISM_OFFSET = 236;
-
-const V_BAND_REF_RAW = (() => {
-  const x0 = (0.55 - 0.2175) / 0.042;
-  const dip0 = 1.0 - 0.34 / (1.0 + x0 * x0);
-  return dip0 / ((1.0 + Math.pow(0.55 / 1.95, 2.35)) * (1.0 + Math.pow(0.135 / 0.55, 1.40)));
-})();
-
-/** Draine (2003, ApJ 598, 1017, Fig. 4) Milky Way R_V = 3.1 single-scattering dust albedo omega(lambda). */
-export function draine2003DustAlbedo(lambdaUm: number, userOmegaV = 0.65): number {
-  const lam = Math.max(lambdaUm, 0.09);
-  // 2175 A carbonaceous graphite/PAH UV absorption feature lowers scattering albedo near 0.2175 um
-  const xUv = (lam - 0.2175) / 0.042;
-  const uvDip = 1.0 - 0.34 / (1.0 + xUv * xUv);
-  const rawShape =
-    uvDip /
-    ((1.0 + Math.pow(lam / 1.95, 2.35)) * (1.0 + Math.pow(0.135 / lam, 1.40)));
-  const omega = Math.min(Math.max(userOmegaV, 0.0), 0.94) * (rawShape / V_BAND_REF_RAW);
-  return Math.min(Math.max(omega, 0.0), 0.94);
-}
-
-/** Draine (2003, ApJ 598, 1017, Fig. 5) forward-scattering asymmetry g(lambda) = <cos theta>. */
-export function draine2003AsymmetryG(lambdaUm: number, userGV = 0.65): number {
-  const lam = Math.max(lambdaUm, 0.09);
-  const refFactor = 1.0 + Math.pow(0.55 / 1.45, 1.85);
-  const gVal = userGV * (refFactor / (1.0 + Math.pow(lam / 1.45, 1.85)));
-  return Math.min(Math.max(gVal, -0.55), 0.92);
-}
 
 export class VolumetricLightingCompiler {
   private readonly uniformBuf = new Float32Array(new ArrayBuffer(VOLUMETRIC_UNIFORM_FLOATS * 4));
@@ -79,25 +53,19 @@ export class VolumetricLightingCompiler {
 
     const volScat = Math.min(Math.max(obs.volumetricScattering ?? 1.0, 0.0), 2.5);
     const godRays = Math.min(Math.max(obs.godRayStrength ?? 0.85, 0.0), 2.5);
-    const userOmegaV = Math.min(Math.max(obs.dustAlbedo ?? 0.65, 0.0), 0.94);
-    const userGV = Math.min(Math.max(obs.hgAnisotropyG ?? 0.65, -0.5), 0.90);
     const msBoost = Math.min(Math.max(obs.multiScatterBoost ?? 1.0, 0.2), 1.6);
     const dustStr = obs.enableDust ? Math.max(params.dust, 0.0) : 0.0;
 
-    // 1. Draine (2003) 3-band albedo & HG asymmetry at rest-frame wavelengths
+    // 1. Albedo and asymmetry of the grain model per channel (physics/dust/grain.ts),
+    // over the filter's throughput where it has one, else at its rest wavelength.
     const effBandLams = resolveBandWavelengthsUm(obs);
     const inv1pZ = 1.0 / Math.max(1.0 + obs.redshiftZ, 1.0);
     const lamR = Math.max(effBandLams[0] * inv1pZ, 0.09);
     const lamG = Math.max(effBandLams[1] * inv1pZ, 0.09);
     const lamB = Math.max(effBandLams[2] * inv1pZ, 0.09);
-
-    const omR = draine2003DustAlbedo(lamR, userOmegaV);
-    const omG = draine2003DustAlbedo(lamG, userOmegaV);
-    const omB = draine2003DustAlbedo(lamB, userOmegaV);
-
-    const gR = draine2003AsymmetryG(lamR, userGV);
-    const gG = draine2003AsymmetryG(lamG, userGV);
-    const gB = draine2003AsymmetryG(lamB, userGV);
+    const [oR, oG, oB] = channelGrainOptics(obs, [lamR, lamG, lamB]);
+    const omR = oR.albedo, omG = oG.albedo, omB = oB.albedo;
+    const gR = oR.g, gG = oG.g, gB = oB.g;
     const gMean = (omR * gR + omG * gG + omB * gB) / Math.max(omR + omG + omB, 1e-4);
 
     // 2. Multi-phase H II ionization zone tints (inner [O III] 0.501 um vs outer Ha/[N II]/[S II] 0.658 um & 3.3/7.7 um PAH)

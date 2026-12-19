@@ -164,8 +164,6 @@ export function createSchema(session: RendererSession, actions: {
   defaults = advanced;
   o('volumetricScattering', 'Scattered light', {range: [0, 2.5, .02]});
   o('godRayStrength', 'Light shafts', {range: [0, 2.5, .02], kind: 'artistic'});
-  o('dustAlbedo', 'Dust reflectivity', {range: [0, .92, .01], help: 'Dust albedo ω_V, the fraction scattered rather than absorbed (Draine 03).'});
-  o('hgAnisotropyG', 'Forward scattering', {range: [-.5, .9, .01], help: 'Positive g_HG favours scattering along the incident ray.'});
   o('multiScatterBoost', 'Cloud glow', {range: [.2, 1.6, .02], kind: 'artistic', help: 'Boosts light scattered more than once.'});
 
   section = 'Experimental';

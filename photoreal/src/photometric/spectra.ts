@@ -32,6 +32,7 @@ import mastar from './mastar.json';
 import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
+import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
 
 interface BakedBandEntry {
   svo_filter_id: string;
@@ -213,22 +214,26 @@ export function resolvePsfChannelMix(obs: ObsState): PsfChannelMix | undefined {
   return [resolve(mix[0]), resolve(mix[1]), resolve(mix[2])];
 }
 
-function drude(lam: number, lam0: number, fwhm: number): number {
-  const g = fwhm / lam0;
-  const r = lam / lam0;
-  const d = (r - 1 / Math.max(r, 1e-6)) ** 2 + g * g;
-  return (g * g) / Math.max(d, 1e-12);
+/**
+ * Extinction k(lambda) = A_lambda / A_V of the grain model (physics/dust/grain.ts,
+ * WD01/D03 silicate-graphite-PAH) at rest wavelength lamUm.
+ */
+export function attenuationKLambda(lamUm: number, rV = 3.1): number {
+  return grainK(lamUm, rV);
 }
 
-/** Exact TS twin of Python attenuation_curve_k_lambda(lam_um). */
-export function attenuationKLambda(lamUm: number, rV = 3.1): number {
-  const lam = Math.min(Math.max(lamUm, 0.09), 2000);
-  const base = (0.55 / lam) ** 1.25;
-  const nirTaper = lam > 1.2 ? (1.2 / lam) ** 0.45 : 1.0;
-  const bump = (0.85 / rV) * drude(lam, 0.2175, 0.035);
-  const sil = 0.08 * (drude(lam, 9.7, 2.2) + 0.4 * drude(lam, 18.0, 4.5));
-  const kV = 1.0 + (0.85 / rV) * drude(0.55, 0.2175, 0.035);
-  return (base * nirTaper + bump + sil) / kV;
+/**
+ * Grain optics per transport channel: over the filter's throughput when the
+ * channel is one registered filter, else at the given rest wavelengths.
+ */
+export function channelGrainOptics(obs: ObsState, restUm: readonly [number, number, number]): [BandOptics, BandOptics, BandOptics] {
+  const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' ? SURVEY_PRESETS[obs.surveyPreset] : null;
+  const mixed = obs.presentMode === 1 && !!preset?.channelMix;
+  return restUm.map((lam, c) => {
+    const id = obs.bandIds[c] ?? '';
+    const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, obs.redshiftZ) : null;
+    return band ?? grainOptics(lam);
+  }) as [BandOptics, BandOptics, BandOptics];
 }
 
 export function observedFluxScale(distanceMpc: number, redshiftZ: number): number {
@@ -258,7 +263,7 @@ function interpBandZ(
       w[j]! += weight * t;
       kExt += weight * attenuationKLambda(rest);
     }
-    return integrateSed(w, kExt);
+    return integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ?? kExt);
   }
   const zg = SED_TABLE.grids.redshift_z;
   const zClamped = Math.min(Math.max(redshiftZ, zg[0] ?? 0), zg[zg.length - 1] ?? 0.2);
@@ -294,7 +299,10 @@ function interpBandZ(
     sn: lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []),
     dd: lerp2d(b.dust_diff_by_z[lo] ?? [], b.dust_diff_by_z[hi] ?? []),
     dp: lerp2d(b.dust_pdr_by_z[lo] ?? [], b.dust_pdr_by_z[hi] ?? []),
-    kExt: (1 - t) * (b.k_ext_by_z[lo] ?? 1) + t * (b.k_ext_by_z[hi] ?? 1),
+    // The grain model through the native throughput (the baked k_ext_by_z
+    // used a toy power-law curve). The frozen Python twin keeps its bake.
+    kExt: (fspsOnly ? undefined : bandGrainOptics(bandId, zClamped)?.k) ??
+      (1 - t) * (b.k_ext_by_z[lo] ?? 1) + t * (b.k_ext_by_z[hi] ?? 1),
   };
 }
 
