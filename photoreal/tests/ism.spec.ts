@@ -84,12 +84,15 @@ test('derives the emissionNoDust and lineHa taps from the raster', async ({ page
   for (let i = 0; i < direct.length; i++) if (clear[i]! < direct[i]! * (1 - 1e-3) - 1e-9) darker++;
   console.log('direct beam darkened samples', darker, direct.length);
   expect(darker / direct.length).toBeLessThan(1e-3);
-  // The line tap is the same in every channel and carries a few per cent
-  // of the r-band light, mostly from H II regions.
+  // The line tap holds Case-B Hα, Hβ, Hγ (R, G, B) before attenuation, as
+  // flux per unit ln(lambda): F(Hα)/F(Hβ) = 2.86 at 10^4 K, so the channel
+  // ratio is 2.86 * (lambda Hα / lambda Hβ).
   expect(sum(line, 0, n)).toBeGreaterThan(0);
-  expect(Math.abs(sum(line, 0, n) - sum(line, n, 2 * n))).toBeLessThan(1e-4 * sum(line, 0, n));
-  const fraction = sum(line, 0, n) / sum(clear, n, 2 * n);
-  console.log('lineHa / emissionNoDust (g channel):', fraction);
+  const decrement = sum(line, 0, n) / sum(line, n, 2 * n) * (0.486138 / 0.6562883);
+  console.log('Case-B decrement from the tap:', decrement);
+  expect(Math.abs(decrement / 2.863 - 1)).toBeLessThan(1e-3);
+  const fraction = sum(line, 0, n) / sum(clear, 0, n);
+  console.log('lineHa (Hα per unit ln lambda) / emissionNoDust (r channel):', fraction);
   expect(fraction).toBeGreaterThan(1e-4);
   expect(fraction).toBeLessThan(1);
   await page.evaluate(() => window.__galaxyViewer!.setParams({ enableHiiNebulae: false }));

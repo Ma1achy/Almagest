@@ -18,7 +18,8 @@ import { nebularFraction, recombination, stromgrenPc } from '../../src/photometr
 import { sfActivityOf } from '../../src/photometric/scene/populations';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { haPerMillionLsunR } from '../../src/photometric/spectra';
+import { attenuationKLambda, haPerMillionLsunR } from '../../src/photometric/spectra';
+import { lineRestUm } from '../../src/photometric/physics/gas/lines';
 import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
 import { catalogueMetrics } from '../../src/photometric/dust-metrics';
 
@@ -447,9 +448,10 @@ describe('gas-backed catalogue', () => {
   // ISM P1 moved packets: loose parcels take their shape and orientation
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
+  // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   it.each([
-    ['spiral', '7bb9caf876a6147b38379387bcda6f46bdfe35273db5da7c27fd00071f8e59b6'],
-    ['barred', 'f78ce2e224b1f561f40e1072aa82250373ffcdd1517abb34016b82e3c575340b'],
+    ['spiral', '858a9399c405715577c6604c7d6406bd9b40059f8fde7759df999fa84904edf7'],
+    ['barred', '2f3e7f129bdb12fcf25513796c093250f55d7940f845922d842b91d61198193b'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);
@@ -467,9 +469,12 @@ describe('gas-backed catalogue', () => {
     expect(a.bubbles).toEqual(b.bubbles);
     expect(a.ledger.photons / b.ledger.photons).toBeCloseTo(1, 12);
     expect(a.ledger.diffuse / b.ledger.diffuse).toBeCloseTo(1, 12);
-    expect(a.ledger.ha / a.ledger.hb).toBeCloseTo(2.86, 10);
-    const screen = recombination(1e49, 100, 1);
-    expect(screen.ha / screen.hb).toBeCloseTo(2.86 * Math.exp(.346), 10);
+    // Case B (Storey & Hummer 1995) over the records' densities: 2.86 within 1 %.
+    expect(Math.abs(a.ledger.ha / a.ledger.hb / 2.86 - 1)).toBeLessThan(.01);
+    // A foreground screen reddens the decrement by k at each line's own wavelength.
+    const screen = recombination(1e49, 100, 1), bare = recombination(1e49, 100, 0);
+    const dk = attenuationKLambda(lineRestUm('Hb')) - attenuationKLambda(lineRestUm('Ha'));
+    expect(screen.ha / screen.hb / (bare.ha / bare.hb)).toBeCloseTo(Math.exp(dk), 10);
   });
 
   it('has no radial lookup jumps in molecular or metal columns', () => {

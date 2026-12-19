@@ -31,6 +31,7 @@ import { filmDevice, layerBasis } from './film/device';
 import mastar from './mastar.json';
 import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
+import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 
 interface BakedBandEntry {
   svo_filter_id: string;
@@ -518,33 +519,51 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
   };
 }
 
+/** Balmer lines in the Case-B line taps: one line per channel, [R, G, B]. */
+export const LINE_TAP_LINES = ['Ha', 'Hb', 'Hg'] as const;
+
 /**
- * Line-only readback (`lineHa`): the continuum-subtracted Hα blend as an
- * F658N flux density in every channel, before attenuation. Stellar
- * continuum and dust emission are zero. The bolometric ratios in w are
- * kept, so stellar density estimates and culling bounds are unchanged.
+ * Case-B hydrogen line taps (`lineHa`, `lineHaObserved`): channel c holds
+ * line LINE_TAP_LINES[c] alone, as the flux of a top-hat one unit of
+ * ln(lambda) wide (E = F / nu; F = E * nu). Stellar continuum and dust
+ * emission are zero. Each record's line light is normalised so that its
+ * Hα equals Case B from its ionising rate (`nebularFraction`), so channel R
+ * is Hα = Q alpha_eff h nu per record, and the other Balmer lines follow
+ * from the Storey & Hummer ratios at 10^4 K and 100 cm^-3. The extinction
+ * of each channel is k at that line's observed wavelength.
+ * The bolometric ratios in w are kept, so culling bounds are unchanged.
  */
-export function compileHalphaLineLut(obs: ObsState): CompiledBandLut {
+export function compileLineTapLut(obs: ObsState): CompiledBandLut {
   const compiled = compileBandLut(obs);
   const lut = compiled.lut;
   const fluxScale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
-  const line = displayLine('hst.acs.f658n', obs.redshiftZ);
+  const ha = integratedBlend(1);
   const offSc = BAND_LUT_HEADER_VEC4S * 4;
   const offSn = (BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR) * 4;
   const offDd = (BAND_LUT_HEADER_VEC4S + 2 * BAND_LUT_N_STAR) * 4;
+  const haUm = lineRestUm('Ha');
+  // E scales as F * lambda: the line's flux ratio times its wavelength ratio.
+  const ratio = LINE_TAP_LINES.map((line) =>
+    caseBPerPhoton(line) / caseBPerPhoton('Ha') * lineRestUm(line) / haUm);
   for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
     for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
       const idx = (iz * BAND_LUT_N_AGE + ia) * 4;
       for (let c = 0; c < 3; c++) {
         lut[offSc + idx + c] = 0;
-        lut[offSn + idx + c] = (line[iz]?.[ia] ?? 0) * fluxScale;
+        lut[offSn + idx + c] = (ha[iz]?.[ia] ?? 0) * ratio[c]! * fluxScale;
       }
     }
   }
   for (let i = 0; i < 2 * BAND_LUT_N_DUST; i++) {
     for (let c = 0; c < 3; c++) lut[offDd + 4 * i + c] = 0;
   }
+  compiled.kExt = LINE_TAP_LINES.map((line) => attenuationKLambda(lineRestUm(line))) as [number, number, number];
   return compiled;
+}
+
+/** Observed wavelengths of the line-tap channels, for albedo, g and the march. */
+export function lineTapWavelengthsUm(redshiftZ: number): [number, number, number] {
+  return LINE_TAP_LINES.map((line) => lineRestUm(line) * (1 + redshiftZ)) as [number, number, number];
 }
 
 // Integrate the continuum-subtracted H-alpha blend in the same coarse
