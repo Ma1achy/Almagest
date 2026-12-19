@@ -1,5 +1,6 @@
 import grid from '../data/nebular-lines.json';
 import sedTable from '../../default_sed_v2.json';
+import dustIr from '../data/dust-ir.json';
 import { ELEMENTS, MASS, composition, depletionStrength, type Element } from '../abundances';
 import { alphaB, bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/lines';
 import { continuumOverHa, electronTemperature, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/nebula';
@@ -260,4 +261,61 @@ export function shellChord(s: Pick<HiiShell, 'rInPc' | 'rOutPc'>, bPc: number) {
   const outer = Math.sqrt(Math.max(s.rOutPc ** 2 - bPc * bPc, 0));
   const inner = Math.sqrt(Math.max(s.rInPc ** 2 - bPc * bPc, 0));
   return 2 * (outer - inner);
+}
+
+// ------------------------------------------------------ dust IR emission (S4)
+
+/**
+ * Dust mass per H of the WD01 R_V = 3.1 grain model (D03 table header,
+ * 1.398e-26 g/H), with which the DL07 MW3.1 spectra were computed.
+ */
+export const DUST_MASS_PER_H = 1.398e-26;
+export const DUST_IR_LOG_U = dustIr.log10U;
+export const DUST_IR_Q_PAH = dustIr.qPAH;
+
+/**
+ * Per-frame dust IR table: [log U][q_PAH] vec4, xyz the band-mean L_nu per
+ * unit emitted power (Hz^-1) of dust heated by one MMP83 intensity U (Draine
+ * & Li 2007), w the absorbed (= emitted) power per H at U = 1 for that q_PAH.
+ * Emission is local energy balance: a voxel emits exactly what its dust
+ * absorbs (BRICKS.md 5.5), so only the spectral shape comes from the table.
+ */
+export function dustIrBandTable(bandIds: readonly [string, string, string], redshiftZ = 0) {
+  const nu = DUST_IR_LOG_U.length, nq = DUST_IR_Q_PAH.length;
+  const lam = dustIr.lambdaUm, lnLam = lam.map(Math.log);
+  const out = new Float32Array(nu * nq * 4);
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nq; j++) {
+    const row = dustIr.log10LnuPerP[i]![j]!;
+    const f = (um: number) => {
+      if (um <= lam[0]! || um >= lam[lam.length - 1]!) return 0;
+      const x = Math.log(um);
+      let k = 1;
+      while (k < lnLam.length - 1 && lnLam[k]! < x) k++;
+      const t = (x - lnLam[k - 1]!) / (lnLam[k]! - lnLam[k - 1]!);
+      return 10 ** ((1 - t) * row[k - 1]! + t * row[k]!);
+    };
+    const o = (i * nq + j) * 4;
+    bandIds.forEach((b, c) => { out[o + c] = bandMean(b, f, redshiftZ); });
+    out[o + 3] = dustIr.powerPerH[i]![j]! / 10 ** DUST_IR_LOG_U[i]!;
+  }
+  return out;
+}
+
+/**
+ * Band emission per volume of dust of mass density rhoDust (g per volume)
+ * absorbing pAbsPerGram (erg s^-1 g^-1) from the light groups, as
+ * `dust_ir_emit3`: U = pAbs M_d/H / P(U = 1), shape bilinear in (log U, q_PAH).
+ */
+export function dustIrEmit3(table: Float32Array, pAbsPerGram: number, rhoDust: number, qPah: number) {
+  const nq = DUST_IR_Q_PAH.length;
+  const [j0, fj] = axis(DUST_IR_Q_PAH, qPah);
+  const p1 = (1 - fj) * table[(j0) * 4 + 3]! + fj * table[(j0 + 1) * 4 + 3]!;
+  const [i0, fi] = axis(DUST_IR_LOG_U, Math.log10(Math.max(pAbsPerGram * DUST_MASS_PER_H / p1, 1e-30)));
+  const out: [number, number, number] = [0, 0, 0];
+  for (let di = 0; di < 2; di++) for (let dj = 0; dj < 2; dj++) {
+    const w = (di ? fi : 1 - fi) * (dj ? fj : 1 - fj), o = ((i0 + di) * nq + j0 + dj) * 4;
+    for (let c = 0; c < 3; c++) out[c] = out[c]! + w * table[o + c]!;
+  }
+  const power = pAbsPerGram * rhoDust;
+  return out.map((v) => v * power) as [number, number, number];
 }
