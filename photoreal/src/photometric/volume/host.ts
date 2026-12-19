@@ -441,6 +441,12 @@ export class VtHost {
    * in S1; gas is read from the maps, so its nodes are the non-empty
    * leaves. World frame (S1: one system, identity).
    */
+  /** The tree's root level (the octree view and the Level of detail shader view count levels from it). */
+  get rootLevel(): number | null {
+    const sc = this.scene;
+    return sc ? sc.tree.level(sc.tree.roots[0]!.first) : null;
+  }
+
   debugTree(channel: 'dust' | 'gas' | 'ionised' | 'light'): VtDebugNode[] {
     const sc = this.scene;
     if (!sc) return [];
@@ -465,11 +471,12 @@ export class VtHost {
 
   /**
    * What the march reads along one ray (diagnostics cursor): at the first
-   * non-empty node it meets, the footprint level there (floor of
-   * vt_level) and the content level (the finest node holding a brick on
+   * non-empty node it meets, the pixel-footprint level there (floor of
+   * vt_level; the march's step footprint is max(that, cfg.x * step), not
+   * modelled here) and the content level (the finest node holding a brick on
    * the descent to that level). `pix` is the footprint per unit distance.
    */
-  probe(o: V3, d: V3, pix: number): { distance: number; contentLevel: number; footprintLevel: number } | null {
+  probe(o: V3, d: V3, pix: number): { distance: number; contentLevel: number; footprintLevel: number; rootLevel: number } | null {
     const sc = this.scene;
     if (!sc) return null;
     const t = sc.tree, root = t.roots[0]!;
@@ -501,7 +508,7 @@ export class VtHost {
         if (sc.res.slotOf(n)) content = n;
       }
       if ((t.word(n, VtNodeWord.dust) & VT_EMPTY) === 0 && content >= 0) {
-        return { distance: s, contentLevel: t.level(content), footprintLevel: foot };
+        return { distance: s, contentLevel: t.level(content) - rootLevel, footprintLevel: foot - rootLevel, rootLevel };
       }
       s += t.box(n).edge * 0.25;
     }

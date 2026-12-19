@@ -2053,8 +2053,9 @@ export class RenderResources {
   }
 
   /** The brick tree's nodes for the octree view (empty until the scene's tree is built). */
-  getDebugOctree(channel: 'dust' | 'gas' | 'ionised' | 'light'): readonly VtDebugNode[] {
-    return this.dustVolume.vt?.debugTree(channel) ?? [];
+  getDebugOctree(channel: 'dust' | 'gas' | 'ionised' | 'light'): { nodes: readonly VtDebugNode[]; rootLevel: number } {
+    const vt = this.dustVolume.vt;
+    return { nodes: vt?.debugTree(channel) ?? [], rootLevel: vt?.rootLevel ?? 0 };
   }
 
   /** What the march reads along one camera ray: the first content node's level and the step-footprint level there. */

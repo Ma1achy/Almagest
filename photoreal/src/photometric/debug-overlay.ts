@@ -23,6 +23,8 @@ import type { VtDebugNode } from './volume/host';
 /** The octree view's data: the tree's nodes for the channel, the starfield cells, the cursor readout. */
 export interface OctreeDebug {
   nodes: readonly VtDebugNode[];
+  /** The tree's root level: colours count levels below it, as the Level of detail shader view does. */
+  rootLevel: number;
   stars: readonly OctreeCellDebugBox[];
   cursor: { x: number; y: number; text: string } | null;
 }
@@ -231,7 +233,7 @@ export function renderDebugOverlay(
           levelColorHex(Math.min(box.level, 3), 0.25 + 0.45 * box.weight), 1.1, false);
       }
     } else {
-      const root = octree.nodes.reduce((m, n) => Math.min(m, n.level), Infinity);
+      const root = octree.rootLevel;
       for (const n of octree.nodes) {
         const [x, y, z] = n.lo, e = n.edge;
         const c = projectPoint3DToScreen(cam, x + e / 2, y + e / 2, z + e / 2);

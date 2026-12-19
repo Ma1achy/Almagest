@@ -63,7 +63,7 @@ export class RendererOwner {
   getHierarchy() { return this.hierarchy; }
   getDebugSnapshot() { return this.hierarchy.getDebugSnapshot(); }
   getDebugOctreeBoxes() { return this.resources?.getDebugOctreeBoxes() ?? []; }
-  getDebugOctree(channel: 'dust' | 'gas' | 'ionised' | 'light') { return this.resources?.getDebugOctree(channel) ?? []; }
+  getDebugOctree(channel: 'dust' | 'gas' | 'ionised' | 'light') { return this.resources?.getDebugOctree(channel) ?? { nodes: [], rootLevel: 0 }; }
   probeOctree(eye: [number, number, number], dir: [number, number, number], pix: number) { return this.resources?.probeOctree(eye, dir, pix) ?? null; }
   getStructureAnchors() { return this.resources?.getStructureAnchors() ?? []; }
   isGpuQueueSaturated(edit = false) { return !this.ready || !!this.resources?.isGpuQueueSaturated(edit); }

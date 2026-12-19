@@ -37,10 +37,11 @@ export async function boot(): Promise<void> {
       const ray = screenRay(camera, octreeCursor[0], octreeCursor[1]);
       const hit = renderer.probeOctree(ray.eye, ray.dir, ray.pix);
       cursor = { x: octreeCursor[0], y: octreeCursor[1], text: hit
-        ? `content L${hit.contentLevel} · step footprint L${hit.footprintLevel} · ${hit.distance.toFixed(2)} u`
+        ? `content root+${hit.contentLevel} · pixel footprint root+${hit.footprintLevel} · ${hit.distance.toFixed(2)} u`
         : 'no content on this ray' };
     }
-    return { nodes: ch === 'stars' ? [] : renderer.getDebugOctree(ch), stars: ch === 'stars' ? renderer.getDebugOctreeBoxes() : [], cursor };
+    const tree = ch === 'stars' ? { nodes: [], rootLevel: 0 } : renderer.getDebugOctree(ch);
+    return { ...tree, stars: ch === 'stars' ? renderer.getDebugOctreeBoxes() : [], cursor };
   };
   const panel = document.getElementById('imgui-hud') as HTMLElement;
   const openPanel = document.getElementById('btn-open-panel') as HTMLButtonElement;
