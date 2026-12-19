@@ -81,7 +81,24 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
   return .5*(tanh(clamp((z+.5*dz)/h,-10.,10.))-tanh(clamp((z-.5*dz)/h,-10.,10.)))/dz;
 }
 
-fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
+// The disc's in-plane modulation (arms and patterns) at the mid-plane,
+// filtered to `voxel`: x = surface density of the disc populations per unit
+// area (exponential x arm ridge x pattern contrast), y = x times the young
+// clusters' contrast. Filled once per system version into the face-on star
+// map (stellar-source.wgsl); the march reads it at its footprint.
+fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
+  let r = length(p);
+  let rd = .55;
+  let warp = clip.shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clip.shape.w);
+  let arm = arms(p, false);
+  let phi = patterns(vec3f(p, warp), arm.y, voxel);
+  let surface = exp(-r/rd)*arm.x*phi.x/(6.283185*rd*rd);
+  return vec2f(surface, surface*phi.y);
+}
+
+// Band emissivity of the eight stellar populations at p (galaxy frame),
+// with the disc's in-plane modulation `surf` (stellar_disc_surface) supplied.
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> vec3f {
   if (clip.spheroid.w > 0.) { return vec3f(0); }
   let r = length(p.xy);
   let bar = clip.bar;
@@ -95,16 +112,13 @@ fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
   let thick = .423;
   var j = spectrum(4u) * (exp(-r/thick)*sheet(z,2.15*h,dz)/(6.283185*thick*thick));
   if (abs(z) < 6.*h+dz) {
-    let arm = arms(p.xy, false);
-    let phi = patterns(p, arm.y, voxel);
-    let surface = exp(-r/rd)*arm.x*phi.x/(6.283185*rd*rd);
     // Under exp(-r/rd) the radial mean of exp(-r/rd) is 1/4.
     // Each overlapping basis therefore integrates to one independently.
     let inner = exp(-r/rd);
     let outer = (1.-inner)/.75;
     let field = spectrum(3u)*outer + spectrum(6u)*(4.*inner);
     let young = spectrum(5u)*outer + spectrum(7u)*(4.*inner);
-    j += surface * (field*sheet(z,.68*h,dz) + young*phi.y*sheet(z,.25*h,dz));
+    j += field*(surf.x*sheet(z,.68*h,dz)) + young*(surf.y*sheet(z,.25*h,dz));
   }
 
   // Boxy exponential with the measured geometric mean in-plane scale.
@@ -143,4 +157,10 @@ fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
   let rh = max(.35*voxel, length(vec3f(p.xy, p.z/halo.y))) / halo.x;
   let density = fit_h.z * exp(-fit_h.x*pow(rh,1./halo.z)-fit_h.y*log(rh));
   return j + spectrum(1u)*density/(halo.y*halo.x*halo.x*halo.x);
+}
+
+// The whole field at p, its disc modulation evaluated in place (fills and
+// tests; the march reads the modulation from the star map).
+fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
+  return stellar_emissivity(p, voxel, dz, stellar_disc_surface(p.xy, voxel));
 }

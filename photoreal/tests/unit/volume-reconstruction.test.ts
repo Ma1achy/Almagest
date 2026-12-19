@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
 import common from '../../src/shaders/photometric/dust-volume-common.wgsl?raw';
-import deposit from '../../src/shaders/photometric/dust-volume-deposit.wgsl?raw';
 
 function evaluate(source: string, body: string, count: number) {
   const code = source + `
@@ -32,11 +31,4 @@ it('resolves the disc inside and reaches the full polar radius outside', () => {
   const ratios = evaluate('fn dv_zr(l: u32) -> f32 { return .25; }\n' + aspect,
     'result[i] = dv_aspect(i,true);', 6);
   expect(Array.from(ratios)).toEqual([.5,.5,.5,.5,1,2]);
-});
-
-it('tapers the finite stellar cell to zero without changing the dust law', () => {
-  const weight = deposit.match(/fn cell_weight[\s\S]*?\n}/)![0];
-  const values = evaluate(weight, 'result[i] = cell_weight(f32(i%3u)*2.75, i<3u);', 6);
-  expect(Array.from(values.slice(0,3))).toEqual([1,.25,0]);
-  for (let i = 0; i < 3; i++) expect(values[3+i]).toBeCloseTo(Math.exp(-1.375*i),6);
 });

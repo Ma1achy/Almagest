@@ -284,7 +284,7 @@ fn vt_node_apply(@builtin(global_invocation_id) gid: vec3u) {
 }
 
 // ------------------------------------------------------------ light groups (6.4, interim S1 source)
-// The stellar grid's 16 illuminate regions (dust-volume-deposit.wgsl; 4 x 4
+// The stellar field's 16 regions (stellar-source.wgsl star_regions; 4 x 4
 // bins, centroid and second moment, band flux / 4 pi), merged pairwise along
 // x into 8 groups by luminosity: centroid, variance about the merged centroid
 // (r_soft^2), band flux and a share of the system's bolometric luminosity.

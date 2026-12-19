@@ -2,6 +2,7 @@
 // #import ./dust-volume-common.wgsl
 // #import ./dust-volume-jitter.wgsl
 // #import ./dust-volume-integrate.wgsl
+// #import ./stellar-field.wgsl
 // #import ./volume/vt-sample.wgsl
 
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
@@ -10,8 +11,10 @@
 // fields at a step-filtered footprint (vt_sample), named clouds as closed-
 // form screens (vt_prims) and exact smooth columns over spans too thin to
 // matter (vt_sheet_column), and their light from the light froxel
-// (light_froxel, once per frame). Unresolved starlight still comes from the
-// stellar grid (star_segment, t_m0..t_m5) until S3.
+// (light_froxel, once per frame). Unresolved starlight is the stellar field
+// (stellar_emissivity) at the same samples, its disc modulation read from the
+// face-on star map (t_star, stellar-source.wgsl); star-only gaps between
+// dust spans take their own steps (star_gap).
 // Per texel it writes eight depths: where the dust starts, where the
 // cumulative V-band optical depth reaches k/7 of its total (k = 1..6) and
 // where it ends, plus the total tau_V and the emission attenuated by the dust
@@ -25,17 +28,15 @@
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> clip: DustClip;
 @group(0) @binding(9) var s_lv: sampler;
-@group(0) @binding(10) var<storage, read> star_peak: array<u32, 32>;
+// Band SEDs of the stellar populations (stellar-spectra.wgsl; spectrum()).
+@group(0) @binding(10) var<storage, read> peak: array<u32, 32>;
 @group(0) @binding(12) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
-// Unresolved starlight per stellar level.
-@group(0) @binding(20) var t_m0: texture_3d<f32>;
-@group(0) @binding(21) var t_m1: texture_3d<f32>;
-@group(0) @binding(22) var t_m2: texture_3d<f32>;
-@group(0) @binding(23) var t_m3: texture_3d<f32>;
-@group(0) @binding(24) var t_m4: texture_3d<f32>;
-@group(0) @binding(25) var t_m5: texture_3d<f32>;
+// The star map: the disc's in-plane modulation (stellar_disc_surface) over
+// the galaxy box (half-size clip.cfg.w), box-filtered mips.
+@group(0) @binding(20) var t_star: texture_2d<f32>;
+@group(0) @binding(21) var s_star: sampler;
 // Temporal accumulation (DustVolume.encode). jit.xyz = this frame's point
 // of the Halton(5, 2, 3) sequence (step, x, y in [0, 1)), rotated per texel by
 // dv_jitter; jit.w = weight of this frame in the running mean (1 for a
@@ -171,22 +172,17 @@ fn dv_moment(c: vec3f, t: f32) {
   dv_mom += vec3f(w, w * x, w * x * x);
 }
 
-var<private> star_inv_store: array<f32, 6>;
-
-// Unresolved starlight of stellar level l.
-fn dv_aux(l: u32, p: vec3f) -> vec4f {
-  let uv = dv_coords(l, p, true);
-  let u = vec3f(uv.xy, clamp(uv.z, 0.5 / f32(DV_NZ), 1.0 - 0.5 / f32(DV_NZ)));
-  var m: vec4<f32>;
-  switch l {
-    case 0u: { m = textureSampleLevel(t_m0, s_lv, u, 0.0); }
-    case 1u: { m = textureSampleLevel(t_m1, s_lv, u, 0.0); }
-    case 2u: { m = textureSampleLevel(t_m2, s_lv, u, 0.0); }
-    case 3u: { m = textureSampleLevel(t_m3, s_lv, u, 0.0); }
-    case 4u: { m = textureSampleLevel(t_m4, s_lv, u, 0.0); }
-    default: { m = textureSampleLevel(t_m5, s_lv, u, 0.0); }
+// Unresolved starlight (band emissivity per unit volume) at p, filtered to
+// the footprint fp.
+fn star_emis(p: vec3f, fp: f32) -> vec3f {
+  let r = clip.cfg.w;
+  let n = f32(textureDimensions(t_star).x);
+  let uv = (p.xy / r + 1.0) * 0.5;
+  var surf = vec2f(0.0);
+  if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
+    surf = textureSampleLevel(t_star, s_star, uv, log2(max(fp * n / (2.0 * r), 1.0))).xy;
   }
-  return m * star_inv_store[l];
+  return stellar_emissivity(p, fp, fp, surf);
 }
 
 // Absolute crossing levels recorded during the march (0.002 * 1.5^j).
@@ -215,17 +211,19 @@ fn dv_level_w(p: vec3f) -> f32 {
   return clip.lv[0].w * exp2(level);
 }
 
-// Integrate the stellar field along the very same ray. A dust step
-// supplies its optical depth increment, empty bricks and the parts above
-// the gas supply zero. Subdivide long gaps to resolve stellar voxels.
-// The stellar emissivity is isotropic and independent of GAMER contrast.
-fn star_segment(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32,
-                tau: f32, dtau: f32, jitter: f32) -> vec3f {
+// Starlight across a gap with no dust (before, between and after the dust
+// spans): stars only, attenuated by the column in front. Steps of two
+// voxels of the stellar level geometry there (dv_level_w's levels grow
+// away from the galaxy centre, as the content does), growing as the ray's
+// least opaque band darkens (occ_grow); jittered per frame, so the
+// accumulated frames stratify each step. The field is filtered to a
+// fraction of the step (as the dust samples are).
+fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, jitter: f32) -> vec3f {
   if (end <= begin) { return vec3f(0); }
   let n = u32(clip.cfg.x);
-  let k = obs.k_ext_flags.xyz;
   let fp_rate = 2. * d_len / obs.reserved0.y;
   let xy_speed = length(dir.xy);
+  let k = obs.k_ext_flags.xyz;
   var j = vec3f(0);
   var t = begin;
   for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
@@ -233,44 +231,23 @@ fn star_segment(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32,
     let q = abs(eye + dir*t);
     let xy = max(q.x,q.y);
     // The z span grows as 2^level through level three, then as
-    // 2^(2*level-3). Invert that growth before blending the grids.
+    // 2^(2*level-3).
     let base = 61.44*clip.lv[0].w;
     let height = log2(max(1e-6, 4.*q.z/base));
     let depth = min(height, .5*(height+3.));
     let level = clamp(ceil(max(log2(max(1e-6,xy/base)),depth)),0.,f32(n-1u));
-    let radius = max(xy,2.*q.z/dv_aspect(u32(level),true));
-    let edge = radius/(64.*clip.lv[u32(level)].w);
-    let lam = max(level + smoothstep(.86,.96,edge),log2(max(1e-6,fp/clip.lv[0].w)));
+    let lam = max(level, log2(max(1e-6,fp/clip.lv[0].w)));
     let l = min(u32(lam), n - 1u);
     let speed = max(xy_speed, abs(dir.z)/dv_aspect(l,true));
-    // Clear gaps take two voxels per jittered sample. The accumulated
-    // frames stratify it, so the converged mean still integrates the
-    // trilinear field; a step never falls below one footprint.
-    let step = max(select(1., 2., dtau == 0.) * occ_grow(tau) * clip.lv[l].w / speed, fp / d_len) * u_acc.cfg.y;
+    let step = max(2. * occ_grow(tau) * clip.lv[l].w / speed, fp / d_len) * u_acc.cfg.y;
     let dt = min(step, end - t);
-    let p = eye + dir * (t + jitter * dt);
-    var light = dv_aux(l, p).yzw;
-    let blend = clamp(lam - f32(l), 0., 1.);
-    if (blend > 0.) {
-      var coarse = vec3f(0);
-      if (l + 1u < n) { coarse = dv_aux(l + 1u, p).yzw; }
-      light = mix(light, coarse, blend);
-    }
-    if (dtau == 0.) {
-      let add = light * (dt * d_len);
-      j += add;
-      dv_moment(add * exp(-k * tau), t + 0.5 * dt);
-      t += dt;
-      continue;
-    }
-    let rate = dtau / (end - begin);
-    let tr = exp(-k * (tau + rate * (t - begin)));
-    let add = light * tr * self_atten_phi(k * (rate * dt)) * (dt * d_len);
+    let tm = t + jitter * dt;
+    let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
     j += add;
-    dv_moment(add, t + 0.5 * dt);
+    dv_moment(add * exp(-k * tau), tm);
     t += dt;
   }
-  return select(j, j * exp(-k*tau), dtau == 0.);
+  return j * exp(-k*tau);
 }
 
 // The column is independent of the observing filters. Radiance can
@@ -313,18 +290,18 @@ var<private> m_jit: f32;
 // optical depth dtau (tau_V), then the interval's own emission `add`
 // (already x length) integrated through its own depth (dv_step_self), then
 // the crossings.
-fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32) {
+fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool) {
   let k_ext = obs.k_ext_flags.xyz;
   let front = min(a, m_far);
   let back = min(b, m_far);
-  if (m_cursor < front) {
-    m_emis += star_segment(m_eye, m_dir, m_dlen, m_cursor, front, m_tau, 0., m_jit);
-    m_cursor = front;
+  // A thin (transparent) interval steps its stars as a gap; a dust sample
+  // carries the stars at its own point in `add`.
+  let gap_end = select(back, front, stars_inline);
+  if (m_cursor < gap_end) {
+    m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, gap_end, m_tau, m_jit);
+    m_cursor = gap_end;
   }
-  if (m_cursor < back) {
-    m_emis += star_segment(m_eye, m_dir, m_dlen, m_cursor, back, m_tau, dtau, m_jit);
-    m_cursor = back;
-  }
+  if (stars_inline) { m_cursor = max(m_cursor, back); }
   if (any(add != vec3f(0.0))) {
     let e = exp(-k_ext * m_tau) * dv_step_self(k_ext * dtau) * add;
     m_emis += e;
@@ -355,7 +332,7 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32) {
 fn m_screen(tc: f32, dtau: f32) {
   if (dtau <= 0.0) { return; }
   if (m_cursor < min(tc, m_far)) {
-    m_emis += star_segment(m_eye, m_dir, m_dlen, m_cursor, min(tc, m_far), m_tau, 0., m_jit);
+    m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(tc, m_far), m_tau, m_jit);
     m_cursor = tc;
   }
   let next = m_tau + dtau;
@@ -470,13 +447,10 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let leave = max(sa, se);
     m_cursor = max(near, max(enter.x, max(enter.y, enter.z)));
     m_far = min(leave.x, min(leave.y, leave.z));
-    var star_max = 12. * bitcast<f32>(star_peak[7]);
-    for (var j = n; j > 0u; j--) {
-      let w = clip.lv[j - 1u].w;
-      star_max = max(star_max, bitcast<f32>(star_peak[j - 1u]) / (w * w * w * dv_aspect(j - 1u, true)));
-      star_inv_store[j - 1u] = max(star_max, 1e-30) / DV_EMIT_STORE;
-    }
-    if (column || star_max == 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u)) { m_cursor = m_far; }
+    // No unresolved stars: column readbacks, a debug view, a placed system
+    // (its field is zero until it has its own subtree, step 3b).
+    let stars_on = !(column || clip.spheroid.w > 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u));
+    if (!stars_on) { m_cursor = m_far; }
     // Dust physics runs for the display with dust on and for every
     // readback (emissionNoDust keeps the dust's own light, without its
     // extinction: flux_cfg.w = 0 there).
@@ -515,7 +489,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           if (c > 0.0) {
             let tm = span.t0 + jit.x * len;
             // Its light per unit kappa times its column (halo, cone and cirrus stay lit).
-            m_interval(span.t0, span.t1, c * dust_on, dv_froxel(xh, tm) * c, tm);
+            m_interval(span.t0, span.t1, c * dust_on, dv_froxel(xh, tm) * c, tm, false);
           }
           continue;
         }
@@ -539,6 +513,12 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
           let step_t = max(min(along / d_len, vert), fp / d_len) * u_acc.cfg.y;
           let dt = min(step_t, span.t1 - t);
+          // A screen inside this sample's interval: the sample carries the
+          // interval's stars (inline), so the screen does not step them again.
+          if (stars_on && hi < np && hits.hit[hi].t < t + dt) {
+            if (m_cursor < t) { m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(t, m_far), m_tau, m_jit); }
+            m_cursor = max(m_cursor, min(t + dt, m_far));
+          }
           while (hi < np && hits.hit[hi].t < t + dt) {
             m_screen(hits.hit[hi].t, hits.hit[hi].tau_v * dust_on);
             hi += 1u;
@@ -552,9 +532,11 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           let x = vt_sample(span, eye + dir * tm, fpg, mask);
           vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
           let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
-          if (kd > 0.0) {
-            let add = dv_froxel(xh, tm) * (kd * step_w);
-            m_interval(t, t + dt, kd * step_w * dust_on, add, tm);
+          var add = vec3f(0.0);
+          if (stars_on) { add = star_emis(eye + dir * tm, fpg) * step_w; }
+          if (kd > 0.0) { add += dv_froxel(xh, tm) * (kd * step_w); }
+          if (kd > 0.0 || stars_on) {
+            m_interval(t, t + dt, kd * step_w * dust_on, add, tm, stars_on);
             if (k_term * m_tau > term_tau) { break; }
           }
           t += dt;
@@ -566,7 +548,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       }
     }
     if (m_cursor < m_far && k_term * m_tau <= term_tau) {
-      m_emis += star_segment(eye, dir, d_len, m_cursor, m_far, m_tau, 0., jit.x);
+      m_emis += star_gap(eye, dir, d_len, m_cursor, m_far, m_tau, jit.x);
     }
     // Radiance ended early. Splats behind still need the column that the
     // e^-11 march gave them, or bright stars show through the lane: carry

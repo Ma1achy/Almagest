@@ -51,8 +51,8 @@ import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl
 import dustVolumeJitterWgsl from '../shaders/photometric/dust-volume-jitter.wgsl?raw';
 import dustVolumeIntegrateWgsl from '../shaders/photometric/dust-volume-integrate.wgsl?raw';
 import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
-import dustVolumeDepositWgsl from '../shaders/photometric/dust-volume-deposit.wgsl?raw';
-import dustVolumeResolveWgsl from '../shaders/photometric/dust-volume-resolve.wgsl?raw';
+import stellarSpectraWgsl from '../shaders/photometric/stellar-spectra.wgsl?raw';
+import stellarSourceWgsl from '../shaders/photometric/stellar-source.wgsl?raw';
 import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?raw';
 import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wgsl?raw';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
@@ -820,8 +820,8 @@ export class RenderResources {
       addressModeW: 'repeat',
     });
     this.lease!.scope('Dust volume', () => this.dustVolume.init(device, {
-      deposit: resolveShaderImports(dustVolumeDepositWgsl),
-      resolve: resolveShaderImports(dustVolumeResolveWgsl),
+      spectra: resolveShaderImports(stellarSpectraWgsl),
+      source: resolveShaderImports(stellarSourceWgsl),
       // The VolumeSampler library is inlined (dust-field.wgsl through the resolver).
       march: resolveShaderImports(dustVolumeMarchWgsl.replace('// #import ./volume/vt-sample.wgsl', `// #import ./dust-field.wgsl\n${VT_SAMPLER_WGSL}`)),
       spatial: dustVolumeSpatialWgsl,
