@@ -42,6 +42,8 @@ export interface GpuStatus {
   recoveries: number;
   /** The last loss or failure message. */
   reason: string | null;
+  /** The message that ended the last working device (the browser's loss reason), when it differs from a later reconnect error. */
+  lossReason?: string | null;
   /** The browser refuses new adapters on this page (WebKit after a loss): only a reload brings a device back. */
   unavailable?: boolean;
   /** Restarts of the star generation worker so far, and the last one's reason. */
@@ -288,9 +290,10 @@ export class BenchmarkRunner {
     this.recoveries = status.recoveries;
     if (rebuilt || !status.ok) {
       const reason = status.reason ?? 'Graphics device lost';
-      // One loss is one event, however many callbacks it spans.
-      if (this.gpuOk) this.event('lost', reason);
-      this.lostReason ??= reason;
+      // One loss is one event, however many callbacks it spans. It carries
+      // what ended the device, not a reconnect error seen since.
+      if (this.gpuOk) this.event('lost', status.lossReason ?? reason);
+      this.lostReason ??= status.lossReason ?? reason;
     }
     if (status.ok && (!this.gpuOk || rebuilt)) this.event('recovered', null);
     this.gpuOk = status.ok;

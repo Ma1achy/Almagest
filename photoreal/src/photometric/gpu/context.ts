@@ -162,6 +162,8 @@ export class GpuContext {
   adapter?: GPUAdapter;
   /** The message of the last failure, for loss reports. */
   lastError = '';
+  /** The message that ended the last working device (a later reconnect error does not replace it). */
+  lastLoss = '';
   /**
    * The browser refuses new adapters after a device existed on this page
    * (WebKit, for the rest of the page's life): only a reload recovers.
@@ -323,6 +325,7 @@ export class GpuContext {
     if (this.phase === 'closed' || this.phase === 'failed' || this.phase === 'reconnecting') return;
     const message = error instanceof Error ? error.message : String(error);
     this.lastError = message;
+    if (this.lease) this.lastLoss = message;
     if (/Pipeline (sortTilesPipe|spillPipe)/.test(message)) {
       this.compactSort = true;
       this.notice('Using smaller tile sorting groups for this device.');

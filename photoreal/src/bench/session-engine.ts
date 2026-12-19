@@ -47,6 +47,7 @@ export class SessionEngine implements BenchEngine<CameraState> {
     const gpu = this.session.renderer.gpu;
     // A paused context (page hidden) is not a lost one.
     return {ok: gpu.phase === 'ready', recoveries: gpu.telemetry.recoveryCount, reason: gpu.lastError || null,
+      lossReason: gpu.lastLoss || null,
       unavailable: gpu.adapterGone, workerRestarts: gpu.workerRestarts, workerReason: gpu.workerReason};
   }
 
