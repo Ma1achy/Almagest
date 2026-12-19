@@ -49,6 +49,7 @@ import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl
 import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl?raw';
 import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
 import dustVolumeJitterWgsl from '../shaders/photometric/dust-volume-jitter.wgsl?raw';
+import dustVolumeIntegrateWgsl from '../shaders/photometric/dust-volume-integrate.wgsl?raw';
 import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
 import dustVolumeDepositWgsl from '../shaders/photometric/dust-volume-deposit.wgsl?raw';
 import dustVolumeResolveWgsl from '../shaders/photometric/dust-volume-resolve.wgsl?raw';
@@ -150,6 +151,7 @@ function resolveShaderImports(src: string): string {
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
+    'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,
