@@ -66,6 +66,8 @@ export class RendererOwner {
   getStructureAnchors() { return this.resources?.getStructureAnchors() ?? []; }
   isGpuQueueSaturated(edit = false) { return !this.ready || !!this.resources?.isGpuQueueSaturated(edit); }
   async waitForGpuIdle() { await this.current.waitForGpuIdle(); }
+  /** The next snapshot frame is the converged image (the brick tree's scene is built). */
+  async complete() { await this.current.complete(); }
   /** The dust march is still adding frames to its running mean. */
   get dustAccumulating() { return !!this.resources?.dustAccumulating; }
   private async read<T>(run: (resources: RenderResources) => Promise<T>) {

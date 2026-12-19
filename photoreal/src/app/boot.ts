@@ -109,6 +109,7 @@ export async function boot(): Promise<void> {
   };
 
   addEventListener('rosse:dust-field-ready', () => session.markDirty());
+  addEventListener('rosse:vt-ready', () => session.markDirty());
 
   const syncModeUi = () => {
     session.markDirty();
@@ -166,8 +167,12 @@ export async function boot(): Promise<void> {
   const history = createHistory(session, schema, syncModeUi, fromHash);
   const {refresh, updateTime, updateCamera} = installPanel(session, schema, history, syncModeUi);
   installHeader(session, history, () => {
-    viewportCapturePending = true;
-    session.markDirty();
+    // Wait for the converged scene (the brick tree builds asynchronously),
+    // then save the next frame, which is a converged snapshot.
+    void renderer.complete().then(() => {
+      viewportCapturePending = true;
+      session.markDirty();
+    });
   });
   installViewerApi(session, viewportRoot, actions);
   installBenchmark(session, canvas, viewportRoot, setAllGuiVisible, () => keepState(history.hash()));

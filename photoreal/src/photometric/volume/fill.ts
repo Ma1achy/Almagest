@@ -19,6 +19,8 @@ import type { VtFillJob } from './residency';
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 /** vt-fill.wgsl source with its imports inlined (dependency order). */
 export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, densitySrc, fillSrc].map(strip).join('\n');
+/** The VolumeSampler library without dust-field.wgsl (for hosts whose resolver supplies it). */
+export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, sampleSrc].map(strip).join('\n');
 
 const STAGE_BRICK_BYTES = 18 * 18 * 256;
 const ACC_JOB_BYTES = 5832 * 12 * 4;

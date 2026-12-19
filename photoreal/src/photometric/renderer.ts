@@ -15,6 +15,9 @@ import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
+import { VT_IDENTITY } from './volume/placement';
+import { VT_BOL_PER_LR } from './volume/host';
+import { VT_SAMPLER_WGSL } from './volume/fill';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
@@ -583,6 +586,14 @@ export class RenderResources {
   private readonly stellarField = new StellarField();
   private readonly volCompiler = new VolumetricLightingCompiler();
   private readonly dustVolume = new DustVolume();
+  /**
+   * Resolves when the next snapshot frame can be the converged image: the
+   * brick tree's scene is built. A snapshot frame then marches every
+   * accumulated frame and fills every brick it reads (save PNG awaits this).
+   */
+  async complete(): Promise<void> {
+    await this.dustVolume.whenBuilt();
+  }
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
   readonly prefetch?: Prefetch;
@@ -821,7 +832,8 @@ export class RenderResources {
     this.lease!.scope('Dust volume', () => this.dustVolume.init(device, {
       deposit: resolveShaderImports(dustVolumeDepositWgsl),
       resolve: resolveShaderImports(dustVolumeResolveWgsl),
-      march: resolveShaderImports(dustVolumeMarchWgsl),
+      // The VolumeSampler library is inlined (dust-field.wgsl through the resolver).
+      march: resolveShaderImports(dustVolumeMarchWgsl.replace('// #import ./volume/vt-sample.wgsl', `// #import ./dust-field.wgsl\n${VT_SAMPLER_WGSL}`)),
       spatial: dustVolumeSpatialWgsl,
     }));
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
@@ -1404,6 +1416,7 @@ export class RenderResources {
       tables.forEach((table, i) =>
         this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
       );
+      this.dustVolume.setLuts(tables, lutKey);
       this.device.queue.writeBuffer(
         this.bandLutBuf,
         4 * BAND_LUT_TOTAL_VEC4S * 16,
@@ -1494,6 +1507,16 @@ export class RenderResources {
       this.dustVolumeVol = volBytes;
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
         new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, galaxyScale(params), params, this.currentData.structureCtx);
+      // The brick tree's scene: what its build reads (gas per galaxy, the
+      // halo floats, the ISM), not the lighting sliders.
+      const data = this.currentData;
+      const halo = [3, 24, 25, 26, 27, 35, 36, 37, 38, 39].map(i => volBytes[i]);
+      this.dustVolume.setScene({
+        key: `${this.lastModelKey}|${halo}|${params.alfvenMach},${params.drivingB},${params.localIsm},${params.localBubble}`,
+        galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }],
+        kpcPerUnit: galaxyScale(params), vol: volBytes, ism: params,
+        lBol: (params.intrinsicLum1e6LsunR ?? 0) * VT_BOL_PER_LR,
+      });
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
       this.dustVolumeVol = null;
@@ -3319,6 +3342,10 @@ export class RenderResources {
       stage,
     );
     this.ensureBindGroups();
+    // The brick tree builds a new scene asynchronously (its gas maps): a
+    // capture marches the scene it was asked for.
+    await this.dustVolume.whenBuilt();
+    this.lease!.check();
 
     const linTex = isTauStage(stage) ? null : this.device.createTexture({
       size: [w, h, 1],

@@ -317,9 +317,17 @@ fn light_groups() {
       let db = b.pos_rad.xyz - c;
       v = (wa * (a.pos_rad.w + dot(da, da)) + wb * (b.pos_rad.w + dot(db, db))) / w;
     }
+    let flux = (a.flux.xyz + b.flux.xyz) * 12.566370614;
+    // Frozen (_p = 1): membership, centres, radii and L_bol shares hold (the
+    // light bricks' shadows were filled from them); only this deposit's band
+    // flux is rewritten (supplementary filters deposit their own bands).
+    if (lg._p == 1u) {
+      lg_tables[lg.row + 2u * g + 1u] = vec4f(flux, lg_tables[lg.row + 2u * g + 1u].w);
+      continue;
+    }
     let cl = m * vec4f(c, 1.0);
     lg_tables[lg.row + 2u * g] = vec4f(cl, sqrt(max(v, 0.0)) * lw);
-    lg_tables[lg.row + 2u * g + 1u] = vec4f((a.flux.xyz + b.flux.xyz) * 12.566370614, select(0.0, lg.l_bol * w / total, total > 0.0));
+    lg_tables[lg.row + 2u * g + 1u] = vec4f(flux, select(0.0, lg.l_bol * w / total, total > 0.0));
   }
 }
 

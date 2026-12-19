@@ -25,7 +25,7 @@ import { VtTree } from './tree';
 import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
 import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
-import type { DeformationMap } from '../scene/deformation';
+import type { VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 
 /**
@@ -35,8 +35,8 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
  * sightline (abl-cap0-r5) with 15x fewer slots. Light bricks (shadows, 8^3
  * per node) are filled down to VT_LIGHT_LEVEL and inherited below it.
  */
-export const VT_CONTENT_CAP = 2;
-export const VT_LIGHT_LEVEL = 2;
+export const VT_CONTENT_CAP = 0;
+export const VT_LIGHT_LEVEL = 1;
 /** Bolometric over rest r-band luminosity of a star-forming disc (SED grid, luminosity-weighted ages); interim until S3 node stats. */
 export const VT_BOL_PER_LR = 2.0;
 /** Prefetch horizon (s) of the predicted eyes along the camera velocity (6.2). */
@@ -44,7 +44,7 @@ export const VT_PREDICT_S = [0.25, 0.5, 1.0] as const;
 export const VT_BUDGET: VtPoolBudget = { dustSlots: 768, lightSlots: 1536 };
 const MAX_NODES = 65536;
 
-export interface VtGalaxy { ctx: GalaxyStructureContext; map: DeformationMap | null }
+export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace }
 export interface VtSceneInput {
   /** Changes whenever any input below changes (scene version). */
   key: string;
@@ -75,18 +75,6 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
   ] });
 }
 
-/** Canonical-from-world of a galaxy's map (rigid part of a tidal map: interim, see RESUME). */
-function compOf(map: DeformationMap | null): { rotation: number[]; scale: number; centre: [number, number, number] } {
-  if (!map) return { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, centre: [0, 0, 0] };
-  const m = map as unknown as { origin?: number[]; rot?: ArrayLike<number>; m?: {
-    coreSim: number[]; frameCentre: number[]; frameScale: number; simPerCanonical: number; rot: ArrayLike<number> } };
-  const T = (R: ArrayLike<number>) => [R[0]!, R[3]!, R[6]!, R[1]!, R[4]!, R[7]!, R[2]!, R[5]!, R[8]!];
-  if (map.kind === 'rigid' && m.origin && m.rot) return { rotation: T(m.rot), scale: map.scale, centre: [m.origin[0]!, m.origin[1]!, m.origin[2]!] };
-  const t = m.m!;
-  return { rotation: T(t.rot), scale: t.frameScale * t.simPerCanonical,
-    centre: [0, 1, 2].map(k => (t.coreSim[k]! - t.frameCentre[k]!) * t.frameScale) as [number, number, number] };
-}
-
 /** Union of the components' disc content in the system (world) frame, plus the halo ellipsoid. */
 function sceneContent(parts: { content: VtContent; R: number[]; s: number; c: V3 }[], halo: { c: V3; r: number; z: number } | null, cap: number): VtContent {
   const toCanon = (p: (typeof parts)[number], lo: V3, e: number): { lo: V3; e: number } => {
@@ -112,7 +100,7 @@ interface VtScene {
   key: string;
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
   content: VtContent; prims: VtPrimSource[]; fillData: GPUBuffer; kpcPerUnit: number; lBol: number;
-  lightRow: number; lightsFrozen: boolean; pendingLight: VtFillJob[];
+  lightRow: number; lightsFrozen: boolean; pendingLight: VtFillJob[]; primsAt: number;
   bg?: GPUBindGroup;
 }
 
@@ -120,16 +108,21 @@ export class VtHost {
   readonly layout: GPUBindGroupLayout;
   private systems: GPUBuffer; private nodes: GPUBuffer; private prims: GPUBuffer; private tables: GPUBuffer;
   private comp: GPUBuffer; private frame: GPUBuffer; private stats: GPUBuffer; private neb: GPUBuffer; private nebFrame: GPUBuffer;
-  private dustIr: GPUBuffer; private lgParams: GPUBuffer; private lightStaging: GPUBuffer;
+  private dustIr: GPUBuffer; private dustIrAll: GPUBuffer; private lgParams: GPUBuffer[]; private lightStaging: GPUBuffer;
   private sampler: GPUSampler; private gasSampler: GPUSampler;
   private lightGroupsPipe!: GPUComputePipeline; private fillLightPipe!: GPUComputePipeline;
   private lgLayout: GPUBindGroupLayout; private flLayout: GPUBindGroupLayout;
   private scene: VtScene | null = null;
+  /** A scene with no gas-bearing galaxy: no tree (the march walks nothing). */
+  private emptyKey = '';
   private building = '';
+  /** Fill jobs encoded for the current scene (the march's mean restarts when content changes). */
+  private fills = 0;
   private frameIndex = 0;
   private flatMaps: GPUTexture;
   private flatAtlas: GPUTexture;
   private lastIr = '';
+  private irBlocks = 0;
   private tableRows = new Float32Array(4 * VT_FRAME_ROWS);
   /** CPU-side misses: content a view wanted that could not get a brick (with the GPU counter: contentMiss). */
   get missed(): number { return this.scene?.res.missed ?? 0; }
@@ -151,7 +144,8 @@ export class VtHost {
     this.neb = buf('vt neb', 16 * VT_NEB_ROWS, U | CD);
     this.nebFrame = buf('vt neb frame', VT_NEB_FRAME_BYTES, U | CD);
     this.dustIr = buf('vt dust ir', 16 * DIR_ROWS, U | CD);
-    this.lgParams = buf('vt light params', 32, U | CD);
+    this.dustIrAll = buf('vt dust ir blocks', 4 * 16 * DIR_ROWS, CS | CD);
+    this.lgParams = [buf('vt light params', 32, U | CD), buf('vt light params (frozen)', 32, U | CD)];
     this.lightStaging = buf('vt light staging', 2 * 4 * 6400 * 128, S | CS);
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.gasSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'repeat' });
@@ -170,27 +164,46 @@ export class VtHost {
     ]).then(([a, b]) => { this.lightGroupsPipe = a; this.fillLightPipe = b; });
   }
 
+  private built: Promise<void> = Promise.resolve();
+  /** Resolves when the scene last passed to setScene is built (or superseded). */
+  async whenBuilt(): Promise<void> {
+    for (;;) {
+      const b = this.built;
+      await b;
+      if (b === this.built) return;
+    }
+  }
+
   /** The scene is built and its pinned set filled: the march reads the tree. */
-  get active(): boolean { return this.scene !== null; }
-  get sceneKey(): string { return this.scene?.key ?? ''; }
-  get lightsFrozen(): boolean { return this.scene?.lightsFrozen ?? false; }
+  get active(): boolean { return this.scene !== null || this.emptyKey !== ''; }
+  get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
+  get lightsFrozen(): boolean { return this.scene?.lightsFrozen ?? true; }
+  /** Built, lit and every requested light brick filled: what a converged capture waits for. */
+  get settled(): boolean { return this.active && this.building === this.sceneKey && this.lightsFrozen && !(this.scene?.pendingLight.length); }
+  /** Changes whenever what the march reads changes (scene, light groups, filled bricks). */
+  get version(): string { return `${this.sceneKey}|${this.lightsFrozen}|${this.fills}`; }
 
   /** Start building a scene version (asynchronous: the gas maps); the previous one renders until it is ready. */
   setScene(inp: VtSceneInput): void {
-    if (inp.key === this.building || inp.key === this.scene?.key) return;
+    if (inp.key === this.building) return;
     this.building = inp.key;
-    void this.build(inp).then(sc => {
-      if (this.building !== inp.key) { this.destroyScene(sc); return; }
+    this.built = this.build(inp).then(sc => {
+      if (this.building !== inp.key) { if (sc) this.destroyScene(sc); return; }
       if (this.scene) this.destroyScene(this.scene);
       this.scene = sc;
+      this.emptyKey = sc ? '' : inp.key;
+      this.fills = 0;
       this.onReady?.();
     }).catch(e => { console.error('vt scene build failed', e); });
+    (globalThis as { __vtReady?: boolean }).__vtReady = false;
   }
 
-  private async build(inp: VtSceneInput): Promise<VtScene> {
+  private async build(inp: VtSceneInput): Promise<VtScene | null> {
     const dev = this.device, Q = dev.queue;
     await this.ready;
     const gals = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
+    // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
+    if (!gals.length) return null;
     const gas = await VtGasMaps.build(dev, gals.map(g => ({ gas: g.ctx.gas!, ctx: g.ctx })), 512);
     const primary = gals[0]!;
     const vol = inp.vol, k = inp.kpcPerUnit;
@@ -202,8 +215,8 @@ export class VtHost {
     const parts: { content: VtContent; R: number[]; s: number; c: V3 }[] = [];
     let half = 0;
     gals.forEach((g, i) => {
-      const c = compOf(g.map);
-      vtFillComp(comps, i, { ...c, layer: i, primary: i === 0 });
+      const c = g.place;
+      vtFillComp(comps, i, { rotation: c.rotation, scale: c.scale, centre: c.centre, layer: i, primary: i === 0 });
       const P = gas.layers[i]!.params, rMax = g.ctx.gas!.tables.maxR / g.ctx.gas!.tables.kpcPerUnit;
       const rowAt = (r: number) => {
         const u = Math.log(Math.max(r, 1e-9) / P[0]!) / P[1]!, x = Math.min(Math.max(u * 64 - .5, 0), 63);
@@ -250,8 +263,12 @@ export class VtHost {
     await fill.ready;
     const content = sceneContent(parts, { c: haloC, r: haloR, z: haloZ }, VT_CONTENT_CAP);
     Q.writeBuffer(this.stats, 0, new Uint32Array(4));
+    for (const [i, b] of this.lgParams.entries()) {
+      Q.writeBuffer(b, 0, new Uint32Array([lightRow, 0, VT_LIGHT_GROUPS, i]));
+      Q.writeBuffer(b, 16, new Float32Array([inp.lBol, 0, 0, 0]));
+    }
     return { key: inp.key, tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, lBol: inp.lBol,
-      lightRow, lightsFrozen: false, pendingLight: [] };
+      lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1 };
   }
 
   private destroyScene(sc: VtScene) {
@@ -262,7 +279,7 @@ export class VtHost {
    * Frame rows (bands, scattering, dust IR) and the dust IR table: from the
    * frame's band k(lambda), the volumetric uniform and the compiled band LUT.
    */
-  writeFrame(kExt: ArrayLike<number>, dustOn: number, vol: Float32Array, lut: Float32Array | null, lutKey: unknown) {
+  writeFrame(kExt: ArrayLike<number>, dustOn: number, vol: Float32Array) {
     const r = this.tableRows;
     r.fill(0);
     r.set([kExt[0]!, kExt[1]!, kExt[2]!, dustOn], 0);
@@ -271,10 +288,20 @@ export class VtHost {
     r.set([DUST_ABS_BOL_OVER_V, dustIrFluxScale(this.scene?.kpcPerUnit ?? 1), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0], 12);
     r.set([vol[2] ?? 0, 0, 0, 0], 16);
     this.device.queue.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
-    if (lut && lutKey !== this.lastIr) {
-      this.lastIr = lutKey as string;
-      this.device.queue.writeBuffer(this.dustIr, 0, dustIrTable(lut) as Float32Array<ArrayBuffer>);
-    }
+  }
+
+  /** The band tables of the display (block 0) and each supplementary filter: their dust IR rows. */
+  setLuts(tables: Float32Array[], key: string) {
+    if (key === this.lastIr) return;
+    this.lastIr = key;
+    this.irBlocks = Math.min(tables.length, 4);
+    tables.slice(0, 4).forEach((t, i) => this.device.queue.writeBuffer(this.dustIrAll, i * 16 * DIR_ROWS, dustIrTable(t) as Float32Array<ArrayBuffer>));
+  }
+
+  /** Select the dust IR rows of band table `block` for the marches encoded next. */
+  selectIr(enc: GPUCommandEncoder, block: number) {
+    if (!this.irBlocks) return;
+    enc.copyBufferToBuffer(this.dustIrAll, Math.min(block, this.irBlocks - 1) * 16 * DIR_ROWS, this.dustIr, 0, 16 * DIR_ROWS);
   }
 
   /**
@@ -283,40 +310,44 @@ export class VtHost {
    * footprint per unit distance. `radiation` is the stellar grid's 16 regions,
    * valid once `deposited` (light groups freeze on the first).
    */
-  encode(enc: GPUCommandEncoder, eye: V3, velocity: V3, pix: number, radiation: GPUBuffer | null, deposited: boolean, flagsCount = false) {
+  encode(enc: GPUCommandEncoder, eye: V3, velocity: V3, pix: number, radiation: GPUBuffer | null, deposited: boolean, radiationValid: boolean, flagsCount = false) {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
     f[8] = 1; f[9] = this.frameIndex; f[10] = sc ? 1 : 0; f[11] = flagsCount ? 0x80000000 : 0;
     this.device.queue.writeBuffer(this.frame, 0, f);
-    if (!sc) return;
+    if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
     const eyes: VtEye[] = [{ eye, pix }];
     for (const t of VT_PREDICT_S) eyes.push({ eye: [eye[0] + velocity[0] * t, eye[1] + velocity[1] * t, eye[2] + velocity[2] * t], pix });
     const jobs = sc.res.select(0, sc.content, eyes, { frame, lightLevel: VT_LIGHT_LEVEL });
     this.upload(sc);
     const dust = jobs.filter(j => j.kind === 0);
+    this.fills += dust.length;
     sc.pendingLight.push(...jobs.filter(j => j.kind === 2));
     if (dust.length) {
       sc.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: sc.gas.maps,
         wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes });
     }
-    if (!sc.lightsFrozen && deposited && radiation) {
-      this.device.queue.writeBuffer(this.lgParams, 0, new Uint32Array([sc.lightRow, 0, VT_LIGHT_GROUPS, 0]));
-      this.device.queue.writeBuffer(this.lgParams, 16, new Float32Array([sc.lBol, 0, 0, 0]));
+    // Every deposit rewrites the groups' band flux (each filter deposits its
+    // own bands); the first also places them, and they then hold (the light
+    // bricks' shadows are filled from those centres).
+    if ((deposited || !sc.lightsFrozen) && radiation && radiationValid) {
       const p = enc.beginComputePass({ label: 'vt light groups' });
       p.setPipeline(this.lightGroupsPipe);
       p.setBindGroup(0, this.device.createBindGroup({ layout: this.lgLayout, entries: [
-        { binding: 12, resource: { buffer: radiation } }, { binding: 13, resource: { buffer: this.lgParams } },
+        { binding: 12, resource: { buffer: radiation } }, { binding: 13, resource: { buffer: this.lgParams[sc.lightsFrozen ? 1 : 0]! } },
         { binding: 14, resource: { buffer: this.tables } }, { binding: 15, resource: { buffer: this.systems } }] }));
       p.dispatchWorkgroups(1);
       p.end();
       sc.lightsFrozen = true;
     }
     if (sc.lightsFrozen && sc.pendingLight.length) {
+      this.fills += sc.pendingLight.length;
       this.encodeLight(enc, sc, sc.pendingLight);
       sc.pendingLight = [];
     }
+    (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
   }
 
   private upload(sc: VtScene) {
@@ -327,9 +358,9 @@ export class VtHost {
       t.uploaded = t.count;
     }
     for (const i of t.dirty) Q.writeBuffer(this.nodes, 4 * i, t.nodes as Uint32Array<ArrayBuffer>, i, 1);
-    const grew = t.dirty.size > 0 || sc.bg === undefined;
     t.dirty.clear();
-    if (grew || sc.prims.length) {
+    if (sc.prims.length && t.count !== sc.primsAt) {
+      sc.primsAt = t.count;
       const pr = attachPrims(t, 0, sc.prims);
       if (pr.byteLength) Q.writeBuffer(this.prims, 0, pr as Float32Array<ArrayBuffer>);
       // attachPrims wrote prim words on nodes the GPU already holds.
@@ -385,7 +416,7 @@ export class VtHost {
   }
 
   /** Telemetry: the GPU counters (content misses, overlap drops, spans, samples). */
-  async readStats(): Promise<{ contentMiss: number; overlapDrop: number; spans: number; samples: number; cpuMissed: number }> {
+  async readStats(): Promise<{ contentMiss: number; overlapDrop: number; stepCaps: number; spans: number; samples: number; cpuMissed: number }> {
     const rb = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const e = this.device.createCommandEncoder();
     e.copyBufferToBuffer(this.stats, 0, rb, 0, 16);
@@ -393,7 +424,8 @@ export class VtHost {
     await rb.mapAsync(GPUMapMode.READ);
     const s = new Uint32Array(rb.getMappedRange().slice(0));
     rb.destroy();
-    return { contentMiss: s[0]!, overlapDrop: s[1]!, spans: s[2]!, samples: s[3]!, cpuMissed: this.missed };
+    // The march adds 0x10000 to word 1 per ray that hit its step cap (hang guard telemetry).
+    return { contentMiss: s[0]!, overlapDrop: s[1]! & 0xffff, stepCaps: s[1]! >>> 16, spans: s[2]!, samples: s[3]!, cpuMissed: this.missed };
   }
   resetStats() { this.device.queue.writeBuffer(this.stats, 0, new Uint32Array(4)); if (this.scene) this.scene.res.missed = 0; }
 
@@ -402,7 +434,7 @@ export class VtHost {
 
   destroy() {
     if (this.scene) this.destroyScene(this.scene);
-    for (const b of [this.systems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.lgParams, this.lightStaging]) b.destroy();
+    for (const b of [this.systems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll, ...this.lgParams, this.lightStaging]) b.destroy();
   }
 }
 

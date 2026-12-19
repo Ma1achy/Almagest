@@ -15,6 +15,7 @@ import { stellarLight, sfActivityOf } from './scene/populations';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
+import { vtPlace, type VtPlace } from './volume/placement';
 import {
   buildGalaxyStructureContext,
   type ClusterNebulaAnchor,
@@ -71,6 +72,8 @@ export interface GeneratedSplatBuffers {
   residuals: Float32Array<ArrayBuffer>;
   count: number;
   structureCtx: GalaxyStructureContext;
+  /** A composed scene's galaxies and where each sits (the brick tree's components). */
+  galaxies?: { ctx: GalaxyStructureContext; place: VtPlace }[];
   resolvedStarLum1e6LsunR: number;
   absorbedBol1e6Lsun: number;
   emittedIr1e6Lsun: number;
@@ -232,6 +235,7 @@ export function assembleScene(
     // The scene's parameters (so consumers see the merger) over the first spec's structure, with
     // every galaxy's anchors placed in world space.
     structureCtx: { ...first.structureCtx, params, anchors, placedPopulations: true },
+    galaxies: scene.galaxies.map((g, i) => ({ ctx: parts[i]!.structureCtx, place: vtPlace(g.map) })),
     resolvedStarLum1e6LsunR: resolved,
     absorbedBol1e6Lsun: absorbed,
     emittedIr1e6Lsun: emittedIr,
