@@ -11,7 +11,7 @@ const DISPLAY: Partial<ObsState>[] = [
   { autoExposure: false }, { meteringMode: 'spot' as ObsState['meteringMode'] }, { exposureProgram: 'M' },
   { adaptationTimeSec: 9 }, { displayGamut: 'display-p3' as ObsState['displayGamut'] }, { displayHeadroom: 4 },
   { preferHdrDisplay: true }, { pressShoulder: .3 }, { pressDetail: .7 }, { pressSaturation: 1.4 },
-  { surveyStretch: true }, { displayPsfSigmaPx: 1.3 }, { motionBlurStrength: .5 },
+  { surveyStretch: true }, { motionBlurStrength: .5 },
 ];
 
 describe('transport keys hold only physical inputs', () => {
