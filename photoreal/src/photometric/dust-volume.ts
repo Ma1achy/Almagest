@@ -543,8 +543,9 @@ export class DustVolume {
         enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.mean[i]! }, [this.halfW, this.halfH, 1]);
         enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
       }
-      // A partial mean reaches the raster through the tent (encodeUnits).
-      if (kept.frames < DV_ACC_FRAMES && this.tentBgs) {
+      // A partial mean reaches the raster through the tent (encodeUnits);
+      // a one-frame mean is frame 0's tent already.
+      if (kept.frames > 1 && kept.frames < DV_ACC_FRAMES && this.tentBgs) {
         const t = enc.beginComputePass();
         t.setPipeline(this.spatialPipe!);
         t.setBindGroup(0, this.tentBgs.publish);
