@@ -2,9 +2,11 @@
 // half-resolution march texels. Each texel sampled its segments and its
 // 2 x 2 pixel block at a different point of a 2 x 2 ordered pattern
 // (dust-volume-march.wgsl dv_jitter), and the tent weights the four
-// equally, so it averages four strata of the converged mean. Later frames add to the running mean unfiltered, so
-// this softening fades as the mean converges. Tau and emission are plain
-// means; the depths are column-weighted, as the raster blends texels.
+// equally, so it averages four strata of the converged mean. Later frames
+// add to the running mean unfiltered; until it holds all of them the raster
+// sees the mean through this tent too (DustVolume.encodeUnits), then the
+// mean itself. Tau and emission are plain means; the depths are
+// column-weighted, as the raster blends texels.
 
 @group(0) @binding(0) var in_a: texture_2d<f32>;
 @group(0) @binding(1) var in_b: texture_2d<f32>;

@@ -60,15 +60,120 @@ describe('submit budget', () => {
     // A march-only submit of 50 ms is exact: the estimate rises at once.
     await settle(50, 'march');
     expect(clock.msPerPixel).toBeCloseTo(0.05);
-    // Lower samples halve the gap at most.
+    // One lower exact sample (a completion that lost time to a late
+    // delivery) cannot drop it: the estimate is the largest recent one.
     await settle(5, 'march');
-    expect(clock.msPerPixel).toBeCloseTo(0.025);
+    expect(clock.msPerPixel).toBeCloseTo(0.05);
+    // A whole submit is an upper bound: a smaller one lowers it to the bound.
     await settle(5, 'frame');
-    expect(clock.msPerPixel).toBeCloseTo(0.0125);
+    expect(clock.msPerPixel).toBeCloseTo(0.005);
     // Completions in the same task carry no duration and are ignored.
     await settle(0, 'march');
-    expect(clock.msPerPixel).toBeCloseTo(0.0125);
+    expect(clock.msPerPixel).toBeCloseTo(0.005);
     clock.marchTimed(30, pixels);
     expect(clock.msPerPixel).toBeCloseTo(0.03);
+    // Lower exact samples bring it down once the high one is old.
+    for (let i = 0; i < 4; i++) await settle(10, 'march');
+    expect(clock.msPerPixel).toBeCloseTo(0.01);
+    // A mixed submit over the budget asks for the next march to be measured alone.
+    expect(clock.probe).toBe(false);
+    await settle(SUBMIT_BUDGET_MS + 10, 'frame');
+    expect(clock.probe).toBe(true);
+    await settle(10, 'march');
+    expect(clock.probe).toBe(false);
+  });
+
+  // A display loop on a fake clock, as RenderResources and DustVolume.encode
+  // submit it: a march that fits rides in the frame's submit; otherwise (or
+  // when the clock asks to measure it) each band is a march submit of its
+  // own, then the frame. The GPU runs them back to back; the page sees each
+  // completion a delivery latency later, or (`late`) all of a frame's
+  // together, as a busy page does: the first then takes all their time.
+  async function overFrames(marchMs: number, pixels: number, frames: number, {perBand = true, late = false} = {}) {
+    let t = 0;
+    const clock = new GpuClock(() => t);
+    const seen: {bands: number; estimate: number; longest: number}[] = [];
+    const frameMs = 10;
+    for (let f = 0; f < frames; f++) {
+      const plan = marchPlan(clock.marchMs(pixels));
+      const rows = pixels / 1000;
+      const bands = Math.ceil(rows / bandRows(rows, plan.bands));
+      const submits: {kind: 'march' | 'frame'; ms: number; pixels: number; band?: {first: boolean; last: boolean}}[] = [];
+      if (bands > 1 || clock.probe) {
+        for (let b = 0; b < bands; b++) {
+          submits.push({kind: 'march', ms: marchMs / bands, pixels: pixels / bands,
+            band: bands > 1 && perBand ? {first: b === 0, last: b === bands - 1} : undefined});
+        }
+        submits.push({kind: 'frame', ms: frameMs, pixels: 0});
+      } else submits.push({kind: 'frame', ms: marchMs + frameMs, pixels});
+      seen.push({bands, estimate: clock.marchMs(pixels), longest: Math.max(...submits.map(s => s.ms))});
+      let gpu = t;
+      const deliveries: {at: number; resolve: () => void}[] = [];
+      for (const s of submits) {
+        let resolve!: () => void;
+        const done = new Promise<void>(r => { resolve = r; });
+        clock.track(done, s.kind, s.ms, s.pixels, s.band);
+        gpu += s.ms;
+        deliveries.push({at: gpu + 15, resolve});
+      }
+      if (late) for (const d of deliveries) d.at = gpu + 15;
+      for (const d of deliveries) {
+        t = Math.max(t, d.at);
+        d.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      t += 5;
+    }
+    return seen;
+  }
+
+  it('times a banded march whole, so its band count does not feed its own estimate', async () => {
+    const pixels = 1512 * 945;
+    for (const late of [false, true]) {
+      // The desktop sun march at native size: 220 ms, in two or three bands
+      // (a late delivery also counts the frame's own submit after it).
+      const desktop = await overFrames(220, pixels, 40, {late});
+      expect(Math.max(...desktop.slice(1).map(f => f.bands))).toBeLessThanOrEqual(3);
+      expect(desktop.at(-1)!.bands).toBe(late ? 3 : 2);
+      expect(desktop.at(-1)!.estimate).toBeGreaterThanOrEqual(220);
+      expect(desktop.at(-1)!.estimate).toBeLessThan(1.3 * 220);
+      // A march that fits rides in the frame and is never estimated under its cost.
+      const small = await overFrames(70, 756 * 473, 40, {late});
+      expect(small.at(-1)!.bands).toBe(1);
+      expect(Math.min(...small.map(f => f.estimate))).toBeGreaterThanOrEqual(70);
+      // The iPhone march (243 ms, the prior) holds three bands throughout.
+      const iphone = await overFrames(243, 603 * 990, 30, {late});
+      expect(iphone.every(f => f.bands === 3)).toBe(true);
+    }
+    // Measured band by band, the first band of a late delivery takes the
+    // whole march over its own pixels, and the estimate runs away.
+    const perBand = await overFrames(220, pixels, 12, {perBand: false, late: true});
+    expect(Math.max(...perBand.map(f => f.bands))).toBeGreaterThan(50);
+  });
+
+  it('measures again a march that rides in a frame over the budget', async () => {
+    // The estimate fell under the cost (a short interval, a lighter view
+    // before): the march rides in the frame, which then runs long.
+    let t = 0;
+    const clock = new GpuClock(() => t);
+    const pixels = 1000;
+    const submit = async (kind: 'march' | 'frame', ms: number, px: number) => {
+      let resolve!: () => void;
+      const done = new Promise<void>(r => { resolve = r; });
+      clock.track(done, kind, ms, px);
+      t += ms;
+      resolve();
+      await done;
+      await Promise.resolve();
+    };
+    clock.marchTimed(50, pixels);
+    expect(marchPlan(clock.marchMs(pixels)).bands).toBe(1);
+    await submit('frame', 230, pixels);
+    expect(clock.probe).toBe(true);
+    // DustVolume.encode now puts the march in a submit of its own.
+    await submit('march', 220, pixels);
+    expect(clock.probe).toBe(false);
+    expect(marchPlan(clock.marchMs(pixels)).bands).toBe(2);
   });
 });

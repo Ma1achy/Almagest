@@ -14,6 +14,7 @@ import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../obs
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ } from '../generated/abi';
 import type { DustVolume } from '../dust-volume';
+import type { SubmitCut } from './submit-budget';
 
 export { EXT_VOL_NX, EXT_VOL_NY, EXT_VOL_NZ };
 export const MAX_LOD_PASSES = 5;
@@ -102,7 +103,7 @@ export interface FrameContext extends TimedContext {
   /** Mappable copy of the raw emission buffer for `fixtureGraph`. */
   fixtureReadback: { buffer: GPUBuffer; bytes: number } | null;
   /** Submit the commands encoded so far and continue in a new encoder (gpu/submit-budget.ts). */
-  cut?: (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number) => void;
+  cut?: SubmitCut;
   /** The caller encodes the remaining march groups itself, waiting between submits. */
   deferDust?: boolean;
 }
