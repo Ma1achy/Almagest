@@ -223,6 +223,38 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   return (combined/area-background)/conversion;
 }
 
+// The cone mosaic is not a square lattice. Where a cone spans several
+// pixels, place each cone at a fixed random offset in its cell, blend the
+// shot noise of the nearest cones by distance, and restore the variance of
+// one cone. Neither tiles nor a regular blend then show as a grid. The
+// optical image is already sampled per pixel. Near one cone per pixel each
+// pixel exposes a cone of its own: area weights would beat at
+// 1/|1-1/pitch| pixels. A pixel wider than a cone bins its cones.
+fn retinal_image(p: vec2<f32>, centre: vec2<f32>, pitch: f32, units: f32) -> vec3<f32> {
+  let flux = optical_at(p);
+  if (pitch < 2.) {
+    return expose(vec2<i32>(floor(p)-floor(centre)),flux,units,max(1.,1./(pitch*pitch)),pitch,0u,1u);
+  }
+  let u = (p-centre)/pitch;
+  let cell = floor(u);
+  var noise = vec3f(0);
+  var weight = 0.;
+  for (var i=0u; i<9u; i++) {
+    let c = cell+vec2f(f32(i%3u),f32(i/3u))-1.;
+    let key = bitcast<vec2<u32>>(vec2<i32>(c));
+    let h = pcg3d_sky(key.x,key.y,0x2545f491u);
+    let cone = c+.5+.5*(vec2f(u32_to_u01(h.x),u32_to_u01(h.y))-.5);
+    let d = u-cone;
+    // Compact support: the window always holds every cone within 1.25
+    // cells, and some cone always lies within 1.06, so no seam or gap.
+    let w = pow(max(0.,1.-dot(d,d)/1.5625),2.);
+    let mean = optical_at(centre+cone*pitch);
+    noise += w*(expose(vec2<i32>(c),mean,units,1.,pitch,0u,1u)-mean);
+    weight += w*w;
+  }
+  return flux+noise/sqrt(weight);
+}
+
 fn detector_image(p: vec2<f32>) -> vec3<f32> {
   let pitch = u_cam_opt.sampling.x;
   let centre = obs.screen_cfg.xy*0.5;
@@ -234,12 +266,7 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   let units = u_cam_opt.sampling.y;
   let lo = (p-0.5-centre)/pitch;
   // The retina is seen directly, never resampled onto a display grid.
-  // Area weights near one cone per pixel alternate one and two cells per
-  // axis with a beat of 1/|1-1/pitch| pixels, so the noise variance would
-  // form a plaid. Each pixel reads its own cones, never less than one.
-  if (u_cam_opt.opt3.y > .5) {
-    return expose(vec2<i32>(floor(p)-floor(centre)),optical_at(p),units,max(1.,1./(pitch*pitch)),pitch,0u,1u);
-  }
+  if (u_cam_opt.opt3.y > .5) { return retinal_image(p,centre,pitch,units); }
   // A very wide field can contain millions of native pixels per fragment.
   // Bin independent charges analytically in that limit (uniform illumination).
   if (pitch < 0.25) {
