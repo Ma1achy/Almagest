@@ -4,7 +4,7 @@
 //   dv_jitter(g) -> (step offset, pixel offset x, pixel offset y), each in [0, 1)
 //   for half-resolution texel g of this frame. It may read the march's
 //   u_acc (group 0 binding 26: jit = this frame's sequence point) and
-//   u_blue (binding 30: 64 x 64 blue-noise ranks, 16 bit).
+//   u_blue (binding 31: 64 x 64 blue-noise ranks, 16 bit).
 // Current pattern: .x rotates by the blue-noise mask; .yz still rotate by
 // the texel's place in a 2 x 2 tile (a period-2 lattice the reconstruction's
 // spatiotemporal blue noise replaces).

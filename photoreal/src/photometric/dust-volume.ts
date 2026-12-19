@@ -282,7 +282,7 @@ export class DustVolume {
       ...[20, 21, 22, 23, 24, 25].map(b => tex(b, 'float', '3d')),
       buf(26, 'uniform'),
       tex(27, 'unfilterable-float', '2d'), tex(28, 'unfilterable-float', '2d'), tex(29, 'unfilterable-float', '2d'),
-      buf(30, 'uniform'), store(31),
+      store(30), buf(31, 'uniform'),
     ] });
     this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
     this.spatialPipe = pipe(shaders.spatial);
@@ -458,8 +458,8 @@ export class DustVolume {
           ...this.momentLevels.map((t, i) => ({ binding: 20 + i, resource: t.createView({ dimension: '3d' }) })),
           { binding: 26, resource: { buffer: acc } },
           ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),
-          { binding: 30, resource: { buffer: this.blue! } },
-          { binding: 31, resource: this.depth!.createView() },
+          { binding: 31, resource: { buffer: this.blue! } },
+          { binding: 30, resource: this.depth!.createView() },
         ],
       });
     });

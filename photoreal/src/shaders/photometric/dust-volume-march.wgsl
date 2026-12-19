@@ -52,13 +52,13 @@ struct DvAcc {
 @group(0) @binding(29) var prev_t: texture_2d<f32>;
 // 64 x 64 tiled blue-noise ranks, two u16 per word, row-major
 // (tools/bake-blue-noise.py).
-@group(0) @binding(30) var<uniform> u_blue: array<vec4<u32>, 512>;
+@group(0) @binding(31) var<uniform> u_blue: array<vec4<u32>, 512>;
 // Reprojection depth for the reconstruction (docs/volume-reconstruction.md
 // on perf/reconstruct): x = radiance-weighted mean axial depth of the
 // emission (relative to the rebased origin, as the knots), y = its standard
 // deviation, z = the luminance that weighted them (0: no emission, x and y
 // unset). Not accumulated: it describes this frame's ray.
-@group(0) @binding(31) var out_d: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(30) var out_d: texture_storage_2d<rgba32float, write>;
 
 // First row of this dispatch. A march longer than one submit's GPU budget
 // runs as row bands (DustVolume.encode); a whole march is band 0 at row 0.
