@@ -51,7 +51,7 @@ fn sky_rms(black: f32) -> vec3f {
   let pitch = u_cam_opt.sampling.x;
   // Mean squared overlap of a square drop in one dimension. The two
   // axes multiply in variance, giving one factor in the standard deviation.
-  let overlap = select(1.-min(pitch,1./pitch)/3.,1.,pitch<.25 || u_cam_opt.opt1.x>.5);
+  let overlap = select(1.-min(pitch,1./pitch)/3.,1.,pitch<.25 || u_cam_opt.opt1.x>.5 || u_cam_opt.opt3.y>.5);
   return sqrt(variance/max(reads,1.))*min(1.,pitch)*overlap/conv;
 }
 

@@ -233,6 +233,13 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   }
   let units = u_cam_opt.sampling.y;
   let lo = (p-0.5-centre)/pitch;
+  // The retina is seen directly, never resampled onto a display grid.
+  // Area weights near one cone per pixel alternate one and two cells per
+  // axis with a beat of 1/|1-1/pitch| pixels, so the noise variance would
+  // form a plaid. Each pixel reads its own cones, never less than one.
+  if (u_cam_opt.opt3.y > .5) {
+    return expose(vec2<i32>(floor(p)-floor(centre)),optical_at(p),units,max(1.,1./(pitch*pitch)),pitch,0u,1u);
+  }
   // A very wide field can contain millions of native pixels per fragment.
   // Bin independent charges analytically in that limit (uniform illumination).
   if (pitch < 0.25) {
