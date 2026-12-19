@@ -1,5 +1,5 @@
 /**
- * VolumeSampler v1 host bindings (BRICKS.md section 7.1, revision 3).
+ * VolumeSampler v1 host bindings (BRICKS.md section 7.1, revision 3b).
  * Group VT_GROUP, fixed layout. Every consumer pipeline binds the same
  * group built by the tree host; vt-traverse.wgsl declares these bindings.
  */
