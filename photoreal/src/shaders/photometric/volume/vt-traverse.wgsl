@@ -88,7 +88,7 @@ struct NebFrame {
 }
 @group(1) @binding(5) var<uniform> vt_comp: array<vec4f, VT_COMP_ROWS>;
 @group(1) @binding(6) var<uniform> vt_frame: VtFrame;
-@group(1) @binding(7) var t_c0: texture_3d<f32>;
+// Binding 7 (C0, sheet amplitudes) is fill-side only: the sampler reads the gas maps directly.
 @group(1) @binding(8) var t_c1: texture_3d<f32>;
 @group(1) @binding(9) var t_c2: texture_3d<f32>;
 @group(1) @binding(10) var t_s0: texture_3d<f32>;

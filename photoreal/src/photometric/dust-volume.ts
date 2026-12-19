@@ -121,6 +121,18 @@ export class DustVolume {
   private bandLayout: GPUBindGroupLayout | null = null;
   /** Reprojection depth of this frame's march (reconstruction contract; not accumulated). */
   depth: GPUTexture | null = null;
+  /**
+   * Light froxel (FRAME-ARCH 5; march light_froxel): `tile` half-resolution
+   * texels per cell across, `slices` log-spaced in depth. Budget parameters
+   * (phone, raw mode: tile 1 and more slices), one pipeline.
+   */
+  froxel = { tile: 16, slices: 128 };
+  private froxelTex: GPUTexture | null = null;
+  private froxelLayout: GPUBindGroupLayout | null = null;
+  private froxelPipe: GPUComputePipeline | null = null;
+  private froxelBg: GPUBindGroup | null = null;
+  /** The froxel must be filled before the next march dispatch (the camera, bands or tree may have changed). */
+  private froxelDirty = true;
   private eye: [number, number, number] = [0, 0, 0];
   private velocity: [number, number, number] = [0, 0, 0];
   private eyeAt = -1;
@@ -303,14 +315,20 @@ export class DustVolume {
       buf(26, 'uniform'),
       tex(27, 'unfilterable-float', '2d'), tex(28, 'unfilterable-float', '2d'), tex(29, 'unfilterable-float', '2d'),
       store(30), buf(31, 'uniform'),
+      tex(32, 'float', '3d'),
+    ] });
+    this.froxelLayout = device.createBindGroupLayout({ label: 'light froxel', entries: [
+      buf(0, 'uniform'), buf(26, 'uniform'),
+      { binding: 33, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
     ] });
     this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
     this.spatialPipe = pipe(shaders.spatial);
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
-      // resolved first frame, a thirty-third on averaged frames); step scale 1.
-      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, 0, 0));
+      // resolved first frame, a thirty-third on averaged frames); step scale 1;
+      // the light froxel's cell width in half-resolution texels.
+      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, this.froxel.tile, 0));
       this.accBufs.push(b);
     }
     this.ensureHalf(64, 64);
@@ -380,6 +398,11 @@ export class DustVolume {
     this.depth?.destroy();
     this.depth = this.device!.createTexture({ size: [w, h, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    this.froxelTex?.destroy();
+    const T = this.froxel.tile;
+    this.froxelTex = this.device!.createTexture({ label: 'light froxel', dimension: '3d', format: 'rgba16float',
+      size: [Math.ceil(w / T), Math.ceil(h / T), this.froxel.slices],
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.halfW = w;
     this.halfH = h;
     this.invalidate();
@@ -417,9 +440,14 @@ export class DustVolume {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
+      const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });
       this.marchPipe = dev.createComputePipeline({
         layout: dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt.layout, this.bandLayout!] }),
-        compute: { module: dev.createShaderModule({ code: this.marchCode, label: 'dust march' }), entryPoint: 'main' },
+        compute: { module, entryPoint: 'main' },
+      });
+      this.froxelPipe = dev.createComputePipeline({
+        layout: dev.createPipelineLayout({ bindGroupLayouts: [this.froxelLayout!, this.vt.layout] }),
+        compute: { module, entryPoint: 'light_froxel' },
       });
     }
     for (let lh = 0; lh < 4 * DV_LEVELS; lh++) {
@@ -467,6 +495,12 @@ export class DustVolume {
       ],
     });
     this.tentBgs = { frame0: tent(this.half, this.mean), publish: tent(this.mean, this.half) };
+    this.froxelBg = dev.createBindGroup({ layout: this.froxelLayout!, entries: [
+      { binding: 0, resource: { buffer: obs } },
+      { binding: 26, resource: { buffer: this.accBufs[0]! } },
+      { binding: 33, resource: this.froxelTex!.createView() },
+    ] });
+    this.froxelDirty = true;
     this.marchBgs = this.accBufs.map((acc) => {
       const [out, prev] = [this.half, this.mean];
       return dev.createBindGroup({
@@ -482,6 +516,7 @@ export class DustVolume {
           ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),
           { binding: 31, resource: { buffer: this.blue! } },
           { binding: 30, resource: this.depth!.createView() },
+          { binding: 32, resource: this.froxelTex!.createView() },
         ],
       });
     });
@@ -652,6 +687,8 @@ export class DustVolume {
     this.accFrames += frames;
     this.lastFrame = this.accFrames - 1;
     this.ensureBands(plan.bands);
+    // The light froxel for this camera, bands and tree: once, in the first march pass encoded next.
+    this.froxelDirty = true;
     // One group fits the budget with the deposit and the rest of the frame
     // (a fast device): one submit, as before. Otherwise each group is its own,
     // as is a march the clock asks to measure.
@@ -777,6 +814,14 @@ export class DustVolume {
       const p = enc.beginComputePass({ timestampWrites: ts && (ts.beginningOfPassWriteIndex !== undefined || ts.endOfPassWriteIndex !== undefined) ? ts : undefined });
       const y0 = b * this.bandHeight;
       const rows = bands > 1 ? Math.min(this.bandHeight, this.halfH - y0) : this.halfH;
+      if (this.froxelDirty && this.froxelPipe && this.froxelTex) {
+        // Inside the march's (timed) pass: the froxel is part of the march's cost.
+        this.froxelDirty = false;
+        p.setPipeline(this.froxelPipe);
+        p.setBindGroup(0, this.froxelBg!);
+        p.setBindGroup(1, this.vt!.bindGroup()!);
+        p.dispatchWorkgroups(Math.ceil(this.froxelTex.width / 8), Math.ceil(this.froxelTex.height / 8), this.froxelTex.depthOrArrayLayers);
+      }
       p.setPipeline(this.marchPipe!);
       p.setBindGroup(0, this.marchBgs[j]!);
       p.setBindGroup(1, this.vt!.bindGroup()!);

@@ -68,7 +68,7 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
   const t3 = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { viewDimension: '3d' } });
   return device.createBindGroupLayout({ label: 'vt group', entries: [
     ro(B.systems), ro(B.nodes), ro(B.prims), ro(B.tables), un(B.comp), un(B.frame),
-    t3(B.c0), t3(B.c1), t3(B.c2), t3(B.l0), t3(B.l1), t3(B.gamerLut),
+    t3(B.c1), t3(B.c2), t3(B.l0), t3(B.l1), t3(B.gamerLut),
     { binding: B.sampler, visibility: C, sampler: { type: 'filtering' } },
     { binding: B.stats, visibility: C, buffer: { type: 'storage' } },
     un(B.neb), un(B.nebFrame), un(B.dustIr),
@@ -406,7 +406,7 @@ export class VtHost {
       { binding: B.systems, resource: { buffer: this.systems } }, { binding: B.nodes, resource: { buffer: this.nodes } },
       { binding: B.prims, resource: { buffer: this.prims } }, { binding: B.tables, resource: { buffer: this.tables } },
       { binding: B.comp, resource: { buffer: this.comp } }, { binding: B.frame, resource: { buffer: this.frame } },
-      { binding: B.c0, resource: v3(atlas?.c0 ?? this.flatAtlas) }, { binding: B.c1, resource: v3(atlas?.c1 ?? this.flatAtlas) },
+      { binding: B.c1, resource: v3(atlas?.c1 ?? this.flatAtlas) },
       { binding: B.c2, resource: v3(atlas?.c2 ?? this.flatAtlas) }, { binding: B.l0, resource: v3(atlas?.l0 ?? this.flatAtlas) },
       { binding: B.l1, resource: v3(atlas?.l1 ?? this.flatAtlas) }, { binding: B.gamerLut, resource: v3(this.lut) },
       { binding: B.sampler, resource: this.sampler }, { binding: B.stats, resource: { buffer: this.stats } },

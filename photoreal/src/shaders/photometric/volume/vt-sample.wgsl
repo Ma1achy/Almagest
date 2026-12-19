@@ -199,10 +199,9 @@ fn vt_heights(pl: vec3f) -> VtHeights {
 
 // ------------------------------------------------------------ bricks
 // Every atlas read goes through these two (tests substitute CPU trilinear).
-// i: 0 C0, 1 C1, 2 C2, 3 L0, 4 L1.
+// i: 1 C1, 2 C2, 3 L0, 4 L1 (C0 is fill-side only, not bound).
 fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {
   switch i {
-    case 0u: { return textureSampleLevel(t_c0, s_vt, uvw, 0.0); }
     case 1u: { return textureSampleLevel(t_c1, s_vt, uvw, 0.0); }
     case 2u: { return textureSampleLevel(t_c2, s_vt, uvw, 0.0); }
     case 3u: { return textureSampleLevel(t_l0, s_vt, uvw, 0.0); }
@@ -210,7 +209,7 @@ fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {
   }
 }
 fn vt_atlas_dims(i: u32) -> vec3u {
-  return select(textureDimensions(t_c0), textureDimensions(t_l0), i >= 3u);
+  return select(textureDimensions(t_c1), textureDimensions(t_l0), i >= 3u);
 }
 // Texel coordinate of a local point in the brick named by `word`, whose box is `owner`'s.
 fn vt_uvw(word: u32, owner: VtNode, pl: vec3f, dims: vec3u) -> vec3f {

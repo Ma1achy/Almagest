@@ -9,7 +9,8 @@
 // the sparse brick tree's spans (vt_next skips empty nodes), the sampler's
 // fields at a step-filtered footprint (vt_sample), named clouds as closed-
 // form screens (vt_prims) and exact smooth columns over spans too thin to
-// matter (vt_sheet_column). Unresolved starlight still comes from the
+// matter (vt_sheet_column), and their light from the light froxel
+// (light_froxel, once per frame). Unresolved starlight still comes from the
 // stellar grid (star_segment, t_m0..t_m5) until S3.
 // Per texel it writes eight depths: where the dust starts, where the
 // cumulative V-band optical depth reaches k/7 of its total (k = 1..6) and
@@ -64,6 +65,99 @@ struct DvAcc {
 // First row of this dispatch. A march longer than one submit's GPU budget
 // runs as row bands (DustVolume.encode); a whole march is band 0 at row 0.
 @group(2) @binding(0) var<uniform> band: vec4<u32>;
+
+// ------------------------------------------------------------ light froxel (FRAME-ARCH 5)
+// Scattered light and dust IR per unit kappa_V toward the viewer, in the
+// frame's bands, on camera-aligned cells: u_acc.cfg.z half-resolution texels
+// across, log-spaced slices in axial depth over dv_froxel_range. Each cell
+// evaluates vt_emit3's exact 8-group sum (Henyey-Greenstein phase with its
+// own ray direction, each group's shadow from the light bricks) with kappa 1;
+// the march multiplies by its sample's kappa (vt_emit3 is linear in kappa,
+// dust IR included: U comes from the absorbed power per unit mass). A derived
+// product of this frame's camera and tree: written by light_froxel before
+// the march, read only by it. Raw mode: cfg.z 1 and more slices (parameters).
+@group(0) @binding(32) var t_froxel: texture_3d<f32>;
+@group(0) @binding(33) var out_froxel: texture_storage_3d<rgba16float, write>;
+
+// Axial range [a0, a1] from the eye that the slices span: the near plane (or
+// the nearest corner of any system's box) to the farthest corner.
+fn dv_froxel_range() -> vec2f {
+  let pan = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
+  let fwd = -vec3f(obs.inv_cam_r0.z, obs.inv_cam_r1.z, obs.inv_cam_r2.z);
+  let shift = obs.screen_cfg.z;
+  var lo = 1e30;
+  var hi = -1e30;
+  for (var s = 0u; s < vt_frame.epoch.z; s++) {
+    let sy = vt_systems[s];
+    for (var c = 0u; c < 8u; c++) {
+      let l = select(sy.aabb_lo.xyz, sy.aabb_hi.xyz, vec3<bool>((c & 1u) != 0u, (c & 2u) != 0u, (c & 4u) != 0u));
+      let a = dot(sy.view_from_local * vec4f(l, 1.0) - pan, fwd) + shift;
+      lo = min(lo, a);
+      hi = max(hi, a);
+    }
+  }
+  let a0 = max(obs.reserved0.z, lo);
+  return vec2f(a0, max(hi, a0 * 1.001));
+}
+
+// Light per unit kappa at half-resolution texel position xh (continuous) and axial t (march units).
+var<private> dv_fr: vec2f;
+fn dv_froxel(xh: vec2f, t: f32) -> vec3f {
+  let dims = vec3f(textureDimensions(t_froxel));
+  let a = max(t + obs.screen_cfg.z, dv_fr.x);
+  let w = log(a / dv_fr.x) / log(dv_fr.y / dv_fr.x);
+  return textureSampleLevel(t_froxel, s_lv, vec3f(xh / (u_acc.cfg.z * dims.xy), w), 0.0).xyz;
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>) {
+  let dims = textureDimensions(out_froxel);
+  if (any(g >= dims)) { return; }
+  let focal = obs.reserved0.y;
+  let xp = 2.0 * (f32(g.x) + 0.5) * u_acc.cfg.z;
+  let yp = 2.0 * (f32(g.y) + 0.5) * u_acc.cfg.z;
+  let d_v = vec3f((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
+  let d_len = length(d_v);
+  let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
+  let shift = obs.screen_cfg.z;
+  let pan = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
+  let o_v = vec3f(d_v.xy * shift, 0.0);
+  let eye = pan + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
+  let r = dv_froxel_range();
+  let a = r.x * pow(r.y / r.x, (f32(g.z) + 0.5) / f32(dims.z));
+  let p = eye + dir * (a - shift);
+  let fp = a * d_len * 2.0 / focal;
+  var j = vec3f(0.0);
+  for (var s = 0u; s < vt_frame.epoch.z; s++) {
+    let pl = vt_to_local(s, p);
+    let root = vt_root_node(s, pl);
+    if (root == VT_NONE) { continue; }
+    // The light bricks as vt_sample reads them (level from the footprint, blended toward the parent).
+    let fpl = max(fp, vt_frame.pix.y) * vt_local_per_world(s);
+    let lev = vt_level(fpl, s);
+    let lv = i32(floor(lev));
+    let n = vt_locate(s, root, pl, lv);
+    if (n == VT_NONE) { continue; }
+    let node = vt_nodes[n];
+    let up = vt_node_parent(node);
+    let w = select(0.0, 1.0 - (lev - f32(lv)), vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(s)));
+    var l = vt_fetch_light(n, pl);
+    if (w > 0.0) {
+      let b = vt_fetch_light(up, pl);
+      l = array<vec4f, 2>(mix(l[0], b[0], w), mix(l[1], b[1], w));
+    }
+    var x: VtPhys;
+    x.p = p;
+    x.sys = s;
+    x.kappa = vec4f(1.0, 0.0, 0.0, 0.0);
+    x.shadow[0] = l[0];
+    x.shadow[1] = l[1];
+    // Every overlapping system's light groups light the dust here (a per-sample
+    // read took only the span's first system's).
+    j += vt_emit3(x, dir, fp, VT_LIGHT);
+  }
+  textureStore(out_froxel, g, vec4f(j, 0.0));
+}
 
 // Luminance moments of the emission over depth: sum w, w t, w t^2. Moments
 // are about dv_ref (the ray's entry), so the variance keeps f32 precision
@@ -365,6 +459,8 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let term_tau = dv_termination_tau();
     occ_k = k_term;
     let pix = 2.0 / focal; // half-resolution footprint per unit range
+    dv_fr = dv_froxel_range();
+    let xh = vec2f(xp, yp) * 0.5;
     // The stellar grid's slab (outermost stellar level).
     let inv = 1.0 / select(dir, vec3<f32>(1e-12), abs(dir) < vec3<f32>(1e-12));
     let sb = dv_grid(n - 1u, true);
@@ -393,7 +489,8 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       var cur = vt_begin(ray);
       var hits: VtPrimHits;
       let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
-      let mask = VT_DUST | VT_LIGHT | VT_GAMER;
+      // Light comes from the froxel (dv_froxel): no light bricks per sample.
+      let mask = VT_DUST | VT_GAMER;
       loop {
         if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
         let span = vt_next(&cur, false);
@@ -417,12 +514,8 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           let c = col.x + col.y + col.z + col.w;
           if (c > 0.0) {
             let tm = span.t0 + jit.x * len;
-            let fp = span_fp(ray, tm);
-            let x = vt_sample(span, eye + dir * tm, fp, VT_DUST | VT_LIGHT);
-            let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
-            var add = vec3f(0.0);
-            if (kd > 0.0) { add = vt_emit3(x, dir, fp, VT_LIGHT) * (c / kd); }
-            m_interval(span.t0, span.t1, c * dust_on, add, tm);
+            // Its light per unit kappa times its column (halo, cone and cirrus stay lit).
+            m_interval(span.t0, span.t1, c * dust_on, dv_froxel(xh, tm) * c, tm);
           }
           continue;
         }
@@ -460,7 +553,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
           let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
           if (kd > 0.0) {
-            let add = vt_emit3(x, dir, fpg, VT_LIGHT) * step_w;
+            let add = dv_froxel(xh, tm) * (kd * step_w);
             m_interval(t, t + dt, kd * step_w * dust_on, add, tm);
             if (k_term * m_tau > term_tau) { break; }
           }

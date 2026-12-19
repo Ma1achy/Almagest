@@ -53,7 +53,7 @@ describe('VolumeSampler v1 layout', () => {
     }
     const names: Record<keyof typeof VT_BINDINGS, string> = {
       systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
-      frame: 'vt_frame', c0: 't_c0', c1: 't_c1', c2: 't_c2', s0: 't_s0', s1: 't_s1', s2: 't_s2', l0: 't_l0', l1: 't_l1',
+      frame: 'vt_frame', c1: 't_c1', c2: 't_c2', s0: 't_s0', s1: 't_s1', s2: 't_s2', l0: 't_l0', l1: 't_l1',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',
       comp: 'vt_comp', neb: 'vt_neb', nebFrame: 'u_neb', gas: 't_gas', gasSampler: 's_gas', dustIr: 'vt_dust_ir',
     };
