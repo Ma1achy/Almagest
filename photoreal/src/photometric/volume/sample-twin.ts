@@ -355,11 +355,11 @@ export class VtTwin {
   fetchDust(n: number, pl: V3): { c0: V4; c1: V4; c2: V4 } {
     const o = this.dustOwner(n);
     if (o === VT_NONE) return { c0: [0, 0, 0, 0], c1: [0, 0, 0, 0], c2: [0, 1, 0, 0] };
-    const uvw = this.uvw(this.nodeW(o, VtNodeWord.dust), o, pl, this.atlasDims(0), 18, 16, 6);
+    const uvw = this.uvw(this.nodeW(o, VtNodeWord.dust), o, pl, this.atlasDims(1), 18, 16, 6);
     u32v[0] = this.nodeW(o, VtNodeWord.scaleDust); const s = f32v[0]!;
     const ju = this.row(this.sysRow + 14)[1];
     const c1 = this.atlas(1, uvw);
-    return { c0: this.atlas(0, uvw).map(v => v * s) as V4, c1: [c1[0] * s, c1[1] * s, c1[2] * s * ju, c1[3] * s * ju], c2: this.atlas(2, uvw) };
+    return { c0: [0, 0, 0, 0], c1: [c1[0] * s, c1[1] * s, c1[2] * s * ju, c1[3] * s * ju], c2: this.atlas(2, uvw) };
   }
   fetchLight(n0: number, pl: V3): number[] {
     let n = n0, o = VT_NONE;

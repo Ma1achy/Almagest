@@ -260,11 +260,13 @@ fn vt_fetch_dust(n: u32, pl: vec3f) -> VtDustTexels {
   let o = vt_dust_owner(n);
   if (o == VT_NONE) { return VtDustTexels(vec4f(0.0), vec4f(0.0), vec4f(0.0, 1.0, 0.0, 0.0)); }
   let node = vt_nodes[o];
-  let uvw = vt_uvw(node.dust, node, pl, vt_atlas_dims(0u));
+  let uvw = vt_uvw(node.dust, node, pl, vt_atlas_dims(1u));
   let s = node.scale_dust;
   let ju = vt_tables[vt_sys_row + 14u].y;
   let c1 = vt_atlas(1u, uvw);
-  return VtDustTexels(vt_atlas(0u, uvw) * s, vec4f(c1.xy * s, c1.zw * (s * ju)), vt_atlas(2u, uvw));
+  // C0 (sheet amplitudes) and C2.xy (d, h multiplier) are fill-side only: the
+  // node bounds. The sampler reads them from the gas maps (vt_gas_direct).
+  return VtDustTexels(vec4f(0.0), vec4f(c1.xy * s, c1.zw * (s * ju)), vt_atlas(2u, uvw));
 }
 
 fn vt_light_owner(n0: u32) -> u32 {

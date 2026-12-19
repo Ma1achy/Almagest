@@ -211,6 +211,8 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     f_acc[b + 4u] = clumped; f_acc[b + 5u] = halo / vt_halo_profile(job.system, p);
     f_acc[b + 10u] = oh;
     let amax = max(max(max(a.x, a.y), max(a.z, a.w)), max(clumped, halo));
+    // Bounds see the halo inside its ellipsoid only (the sampler's analytic cut).
+    let hb = halo * vt_halo_inside(job.system, p);
     atomicMax(&wg_max[0], bitcast<u32>(max(amax, 0.0)));
     // kappa bounds per local unit at this texel's column: profile peaks (max) and values at d (min).
     let hs = vt_heights(p);
@@ -219,9 +221,9 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     let dl = p.z - f_data[base + 6u].x;
     let am = a * (1.0 - blend);
     let cm = clumped * (1.0 - blend);
-    let peak = (am.x + cm) * vt_sech2(0.0, hs.h.x) + am.y * vt_sech2(0.0, hs.h.y) + am.z * vt_sech2(0.0, hs.h.z) + am.w * vt_expp(0.0, hs.h.w) + halo
+    let peak = (am.x + cm) * vt_sech2(0.0, hs.h.x) + am.y * vt_sech2(0.0, hs.h.y) + am.z * vt_sech2(0.0, hs.h.z) + am.w * vt_expp(0.0, hs.h.w) + hb
              + ls.x * vt_sech2(0.0, hs.h.x) + ls.y * vt_sech2(0.0, hs.h.y) + ls.z * vt_sech2(0.0, hs.h.z) + ls.w * vt_expp(0.0, hs.h.w);
-    let here = (am.x + cm) * vt_sech2(d, hs.h.x) + am.y * vt_sech2(d, hs.h.y) + am.z * vt_sech2(d, hs.h.z) + am.w * vt_expp(d, hs.h.w) + halo
+    let here = (am.x + cm) * vt_sech2(d, hs.h.x) + am.y * vt_sech2(d, hs.h.y) + am.z * vt_sech2(d, hs.h.z) + am.w * vt_expp(d, hs.h.w) + hb
              + ls.x * vt_sech2(dl, hs.h.x) + ls.y * vt_sech2(dl, hs.h.y) + ls.z * vt_sech2(dl, hs.h.z) + ls.w * vt_expp(dl, hs.h.w);
     atomicMax(&wg_max[1], bitcast<u32>(max(peak, 0.0)));
     atomicMin(&wg_min, bitcast<u32>(max(here, 0.0)));
