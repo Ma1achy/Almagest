@@ -110,6 +110,8 @@ fn dv_froxel(xh: vec2f, t: f32) -> vec3f {
   return textureSampleLevel(t_froxel, s_lv, vec3f(xh / (u_acc.cfg.z * dims.xy), w), 0.0).xyz;
 }
 
+// The finest level holding light bricks (volume/host.ts VT_LIGHT_LEVEL; a unit test pins it).
+const DV_LIGHT_LEVEL: i32 = 1;
 @compute @workgroup_size(8, 8, 1)
 fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>) {
   let dims = textureDimensions(out_froxel);
@@ -133,11 +135,13 @@ fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>) {
     let pl = vt_to_local(s, p);
     let root = vt_root_node(s, pl);
     if (root == VT_NONE) { continue; }
-    // The light bricks as vt_sample reads them (level from the footprint, blended toward the parent).
+    // The light bricks as vt_sample reads them (level from the footprint,
+    // blended toward the parent). They stop at DV_LIGHT_LEVEL (finer nodes
+    // inherit it), so the walk never goes deeper than that.
     let fpl = max(fp, vt_frame.pix.y) * vt_local_per_world(s);
     let lev = vt_level(fpl, s);
     let lv = i32(floor(lev));
-    let n = vt_locate(s, root, pl, lv);
+    let n = vt_locate(s, root, pl, min(lv, DV_LIGHT_LEVEL));
     if (n == VT_NONE) { continue; }
     let node = vt_nodes[n];
     let up = vt_node_parent(node);
