@@ -894,9 +894,9 @@
       "gate": "soft"
     },
     "liftThreshold": {
-      "value": 0.0014,
+      "value": 0.0017,
       "unit": "Msun/yr/kpc2",
-      "source": "Rossa & Dettmar 2003 arXiv:astro-ph/0304393: extraplanar emission above L_FIR/D25^2 = 3.2e40 erg/s/kpc2, SFR = 4.5e-44 L_FIR (Kennicutt 1998)",
+      "source": "Rossa & Dettmar 2003 arXiv:astro-ph/0304452 table 1 with their stated rule (the lowest L_FIR/D25^2 of an eDIG detection at low S60/S100) applied without held-out NGC 891 (3.19e40, which set their 3.2e40): ESO 379-6 3.67e40 and NGC 4302 3.69e40 give 3.7e40 erg/s/kpc2; NGC 360 (1.94e40) is left aside as the authors did. SFR = 4.5e-44 L_FIR (Kennicutt 1998)",
       "prov": "c",
       "gate": "soft"
     }
