@@ -726,10 +726,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
         let lay = vt_solar_layer(cav, pl.z, h.w) * detail;
         ksum += lay.x + lay.y + lay.z + lay.w;
       }
-      kd += ksum * (cav.f * lw);
-      if (halo_c1 != 0.0 && vt_halo_inside(sys, pl) > 0.0) {
-        kd += halo_c1 * vt_halo_profile(sys, pl) * lw;
-      }
+      kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
     } else {
       let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
       let lay = select(vec4f(0.0), vt_solar_layer(cav, pl.z, h.w) * detail, cav.blend > 0.0);
@@ -738,10 +735,8 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       kd += halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
     }
     if ((mask & VT_NEB) != 0u) {
-      if (!RW_SOLAR_BRANCH || gd.young > 0.0) {
-        let l3 = lw * lw * lw;
-        neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
-      }
+      let l3 = lw * lw * lw;
+      neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
@@ -838,10 +833,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
           if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * detail; }
           x.kappa += (kap + layer) * (cav.f * lw);
           x.kappa_clumped += gd.clumped * s0 * w_map * cav.f * lw;
-          // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
-          if (b.c1.y != 0.0 && vt_halo_inside(sys, pl) > 0.0) {
-            x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * lw;
-          }
+          x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
         } else {
           let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
           let layer = select(vec4f(0.0), vt_solar_layer(cav, pl.z, hs.h.w) * detail, cav.blend > 0.0);
@@ -852,17 +844,9 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
         }
       }
       if ((mask & VT_NEB) != 0u) {
-        if (RW_SOLAR_BRANCH) {
-          if (gd.young > 0.0) {
-            let l3 = lw * lw * lw;
-            x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
-          }
-          if (!RW_DEAD_WORK && k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
-        } else {
-          let l3 = lw * lw * lw;
-          x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
-          if (!RW_DEAD_WORK && k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
-        }
+        let l3 = lw * lw * lw;
+        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
+        if (!RW_DEAD_WORK && k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
       }
     }
     if ((mask & VT_LIGHT) != 0u && k == 0u) {
