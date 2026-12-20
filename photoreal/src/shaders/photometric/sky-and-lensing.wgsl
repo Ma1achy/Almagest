@@ -29,18 +29,18 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> VsOut {
 
 @fragment
 fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
-  return scene_radiance(input.pos.xy);
+  let p = min(vec2u(input.pos.xy),vec2u(obs.screen_cfg.xy)-1u);
+  return scene_radiance(input.pos.xy,fg_emission[p.y*u32(obs.screen_cfg.x)+p.x]);
 }
 
 // Linear scene radiance at a pixel centre (fragment position).
-fn scene_radiance(pos: vec2<f32>) -> vec4<f32> {
+fn scene_radiance(pos: vec2<f32>, em: vec4f) -> vec4<f32> {
   let w_u = u32(obs.screen_cfg.x);
   let h_u = u32(obs.screen_cfg.y);
   let px = min(u32(floor(pos.x)), w_u - 1u);
   let py = min(u32(floor(pos.y)), h_u - 1u);
   let pix_idx = py * w_u + px;
 
-  let em = fg_emission[pix_idx];
   var i_fg = max(em.xyz, vec3<f32>(0.0));
   let tau_v = em.w;
   // The raster's own expression: no full-screen transmittance read.

@@ -105,7 +105,7 @@ struct ObsUniform {
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
   low_origin: vec4f, // xyz = origin residue, w = charge spread sigma (px)
   low_right: vec4f, // w = fraction of field continuum assigned to points
-  low_down: vec4f,
+  low_down: vec4f, // w = compose empty tiles directly from the volume
 }
 
 fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {

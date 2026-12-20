@@ -19,8 +19,7 @@ function fakeBindings(): FrameBindings {
     'lodPipe', 'clearTilesPipe', 'clearBg', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
     'spillPipe', 'spillBg', 'spillDispatch',
     'shortSortPipe', 'shortSortBg', 'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
-    'autoExpClearPipe',
-    'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
+    'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
     'sceneTilesPipe', 'sceneTilesBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
   ];
   const b = Object.fromEntries(names.map((n) => [n, n])) as Record<string, unknown>;
@@ -164,7 +163,6 @@ describe('frame graphs', () => {
       ...cp(19, 'sceneTilesPipe', 'sceneTilesBg', '8,6,1'),
       'telescope',
       'compute ts18',
-      '  pipe autoExpClearPipe', '  bg0 autoExpClearBg', '  dispatch 1',
       '  pipe autoExpHistPipe', '  bg0 autoExpHistBg', '  dispatch 1,1,1',
       '  pipe autoExpAdaptPipe', '  bg0 autoExpAdaptBg', '  dispatch 1',
       '  end',
