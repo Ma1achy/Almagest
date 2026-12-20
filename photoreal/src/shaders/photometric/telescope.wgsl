@@ -184,6 +184,7 @@ fn source3(p: vec2<i32>) -> vec3<f32> {
   let r = i32(cfg.radius);
   let lo = vec2<u32>(max(vec2<i32>(0),vec2<i32>(r)-p));
   let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
+  if (r==0) { return sceneFlux(vec2u(p)); }
   var mass = vec3<f32>(prefix(hi,0u),prefix(hi,1u),prefix(hi,2u));
   if (any(lo > vec2<u32>(0)) || any(hi < vec2<u32>(u32(2*r+1)))) {
     for (var c=0u; c<3u; c++) {
@@ -478,8 +479,11 @@ fn decimate(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var x=0u; x<d; x++) {
       let p = id.xy*d+vec2<u32>(x,y);
       if (any(p >= cfg.size)) { continue; }
-      let i = 4u*(p.y*cfg.stride+p.x);
-      sum += vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u]));
+      if (cfg.radius>0u) {
+        sum += source3(vec2i(p));
+      } else {
+        sum += sceneFlux(p);
+      }
     }
   }
   let o = 4u*(id.y*cfg.tiles+id.x);
@@ -522,6 +526,7 @@ fn upsample(@builtin(global_invocation_id) id: vec3<u32>) {
   }
   let index = 4u*(id.y*cfg.size.x+id.x);
   rgb = max(rgb,vec3<f32>(0));
+  if (cfg.first==1u) { rgb += opticalPixel(index/4u); }
   result[index] = rgb.x;
   result[index+1u] = rgb.y;
   result[index+2u] = rgb.z;

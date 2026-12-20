@@ -100,6 +100,37 @@ describe('approximate live telescope plans', () => {
       }
   });
 
+  it('partitions the ACS kernel without separately normalising the wings', () => {
+    const k = gaussian(40, 13);
+    const {core, wing} = plans.splitKernel(k, 24, 4);
+    expect(sum(core.flux) + sum(wing.flux)).toBeCloseTo(1, 12);
+    expect(core.flux[24*49+24]).toBe(k.flux[40*81+40]);
+    expect(core.flux[24*49]).toBe(0);
+    expect(wing.flux[10*21+10]).toBe(0);
+  });
+
+  it('uses the unsplit edge integral and transfers both live spectra', () => {
+    const k = gaussian(300, 28);
+    // Keep a thin diffraction feature at the edge of the pupil image.
+    k.flux[300*601] = .001;
+    k.flux[300*601+600] = .001;
+    const stub = vi.spyOn(psf, 'telescopeKernels').mockReturnValue([k,k,k]);
+    try {
+      const live = plans.buildTransferPlan(TELESCOPE_PRESETS.hst, 640, 480, {}, undefined, true);
+      expect(live.wing?.fullRadius).toBe(300);
+      expect(live.wing?.radius).toBe(75);
+      expect(live.entries[0]!.sums.length).toBe(3*602**2);
+      const buffers = plans.transferBuffers(live);
+      expect(buffers).toContain(live.wing!.transfer.buffer);
+      expect(buffers.reduce((bytes,b) => bytes+b.byteLength,0)).toBe(live.bytes);
+      const exact = plans.buildTransferPlan(TELESCOPE_PRESETS.hst, 640, 480, {});
+      expect(exact.wing).toBeUndefined();
+      expect(exact.r).toBe(300);
+    } finally {
+      stub.mockRestore();
+    }
+  });
+
   it('returns the trimmed far wing to the kernel', () => {
     // A Moffat profile with a long, faint wing.
     const r = 600, side = 2 * r + 1, flux = new Float64Array(side * side);

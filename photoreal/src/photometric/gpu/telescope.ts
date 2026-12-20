@@ -387,7 +387,7 @@ export class TelescopePass {
                 0,
                 n,
                 band,
-                r,
+                plan.wing?.fullRadius ?? r,
                 Number(firstBand[band]),
                 0,
                 gstride,
@@ -441,6 +441,29 @@ export class TelescopePass {
         }
         firstBand[band] = false;
       }
+    }
+    if (plan.wing) {
+      // The full-resolution result is already in place. Use the same
+      // overlap-save dispatches on cell sums and add the reconstructed wing.
+      const { decimate: d, radius, fullRadius, transfer } = plan.wing;
+      const w = Math.ceil(width/d), h = Math.ceil(height/d), stride = Math.ceil(w/16)*16;
+      const coarse: Planes = [work('coarse scene', stride*h*16), work('coarse result', stride*h*16)];
+      const mass = resident.get(plan.slots[0]![0]!)!.sums;
+      jobs.push({ layer: 0, resources: [dummy, mass, isolated], index: params.length, planes: [this.input, coarse[0]],
+        calls: [['decimate', Math.ceil(w/8), Math.ceil(h/8), 1]] });
+      params.push([width,height,0,0,w,h,0,0,fullRadius,0,0,this.stride,0,0,d,stride]);
+      const spectrum = upload(transfer);
+      const span = n-2*radius, across = Math.ceil(w/span), total = across*Math.ceil(h/span);
+      for (let start=0; start<total; start+=capacity) {
+        const count = Math.min(capacity,total-start);
+        jobs.push({ layer: 0, resources: [spectrum, dummy, isolated], index: params.length, planes: coarse,
+          calls: [['rows3',n,count,1],['columns',n/2+1,count,3],['finish3',span,count,1]] });
+        // A radius of zero skips edge division on already normalised cells.
+        params.push([w,h,start,start,0,0,n,0,0,1,0,stride,0,0,span,across,across,count,radius,count,0]);
+      }
+      jobs.push({ layer: 0, resources: [dummy, coarse[1], isolated], index: params.length,
+        calls: [['upsample',Math.ceil(width/8),Math.ceil(height/8),1]] });
+      params.push([width,height,0,0,w,h,0,0,0,1,0,this.stride,0,0,d,w]);
     }
     if (decimate > 1 && r) {
       // Interpolate the coarse result once all layers have accumulated in it.
