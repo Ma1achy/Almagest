@@ -344,11 +344,15 @@ export class TelescopePass {
     const channels = wide ? 1 : 3;
     // At most 24 wide tiles fit in 100 MiB. Gather addresses a source
     // tile in eight bits.
+    // On phones keep at most 512² complex samples per channel
+    // (plus the Nyquist column), or one full tile for larger transforms.
+    // Extra batches only split the independent output tile list.
+    const mobileTiles = Math.max(1, Math.floor(2 * 512 * 512 / (n * n)));
     const capacity = Math.min(
       sources,
       // A reduced image needs only one RGB tile of scratch. Keep the
-      // full batch on native grids to amortise dispatch boundaries.
-      wide ? 24 : decimate > 1 ? 1 : sources,
+      // full batch on desktop grids to amortise dispatch boundaries.
+      wide ? 24 : decimate > 1 ? 1 : this.spare ? mobileTiles : sources,
       Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity, (wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
     );
     const scratch = work('scratch', r ? capacity * channels * bytes : 16);
