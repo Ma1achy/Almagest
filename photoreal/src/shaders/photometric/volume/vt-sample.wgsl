@@ -10,8 +10,8 @@
 // dust_shear: the sampler owns GAMER per system.
 //
 // Units: camera-relative world coordinates in; VtPhys densities per world
-// unit (kappa: tau_V per world unit; neb.xy: j_rec per world unit^3 in
-// 10^41 erg/s Halpha-equivalent).
+// unit (kappa: tau_V per world unit; neb.xy: normalized H II and DIG profiles per
+// world unit^3, multiplied by the projected catalogue sums in neb_emit3).
 // #import ../dust-field.wgsl
 // #import ./vt-traverse.wgsl
 // #import ./vt-neb.wgsl
@@ -442,7 +442,7 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
       span.sys[span.n] = sys;
       span.node[span.n] = n;
       span.n += 1u;
-      if ((vt_nodes[n].dust & VT_EMPTY) == 0u) { all_empty = false; }
+      if ((vt_nodes[n].dust & VT_EMPTY) == 0u || vt_nodes[n].prims != 0u) { all_empty = false; }
     }
     span.t1 = max(t1, tq);
     (*c).t = span.t1;
@@ -633,7 +633,8 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
     let pr = vt_prim_range(s.node[k]);
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
-      if ((q.kind_flags & 0xFFu) != VT_PRIM_CLOUD) { continue; }
+      let kind = q.kind_flags & 0xFFu;
+      if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
       let m = q.rows;
       // u(t) = M (o + t d - c), M's rows stored as the matrix columns (explicit dots).
       let oc = ol - q.centre;
@@ -649,10 +650,13 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       let pl = ol + ts * dl;
       let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
       let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
-      let fine = max(fp, 0.02 * s_big);
-      let coarse = max(fine, min(2.0 * s_big, q.params.y));
-      let pair = dust_pair(pl, vec2f(fine, coarse));
-      let detail = pair.x / max(pair.y, 1e-3);
+      var detail = 1.0;
+      if (kind == VT_PRIM_CLOUD) {
+        let fine = max(fp, 0.02 * s_big);
+        let coarse = max(fine, min(2.0 * s_big, q.params.y));
+        let pair = dust_pair(pl, vec2f(fine, coarse));
+        detail = pair.x / max(pair.y, 1e-3);
+      }
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       var j = (*hits).n;
       while (j > 0u) {
@@ -660,7 +664,8 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
         (*hits).hit[j] = (*hits).hit[j - 1u];
         j -= 1u;
       }
-      (*hits).hit[j] = VtPrimHit(ts, col, 0.0, VT_PRIM_CLOUD, pr.x + i);
+      (*hits).hit[j] = VtPrimHit(ts, select(0.0, col, kind == VT_PRIM_CLOUD),
+        select(0.0, col * lw * lw, kind == VT_PRIM_CLUSTER), kind, pr.x + i);
       (*hits).n += 1u;
     }
   }

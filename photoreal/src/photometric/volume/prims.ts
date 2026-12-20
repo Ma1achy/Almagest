@@ -78,6 +78,7 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[])
   const all = sorted.map((_, i) => i);
   for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) visit(first + i, all);
   const total = lists.reduce((s, l) => s + (l?.length ?? 0), 0);
+  if (total > 0x100000) throw new RangeError('vt prim offset exceeds 20 bits');
   const out = new Float32Array(Math.max(1, total) * VT_PRIM_FLOATS);
   let at = 0;
   for (let n = 0; n < tree.count; n++) {

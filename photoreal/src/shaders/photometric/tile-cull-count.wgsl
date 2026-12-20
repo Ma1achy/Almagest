@@ -151,6 +151,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     return;
   }
 
+  // A compact primitive can still reference a culled catalogue entry.
+  dust_emit[2u * idx] = vec4f(0.0);
   let w_lod = lod_weights[idx];
   if (w_lod <= 0.) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);

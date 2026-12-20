@@ -49,7 +49,11 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
     // The gas catalogue partitions compact fronts and escaped photons
     // before band projection. Keep its two sums out of stellar populations.
     if (meta_archetype(sp.meta_word) == ARCHETYPE_HII_NEBULA) {
-      let gas = select(9u, 8u, splat_scores(sp).w >= 2.0);
+      // Compact gas and its associated continuum are evaluated on
+      // their cluster primitive, never again on the smooth sheet.
+      let detail = splat_scores(sp).w;
+      if (detail >= 2.0) { continue; }
+      let gas = select(9u, 8u, sp.dust_or_neb < 1.0);
       if (group.x == gas) { total += dust_emit[2u*i].xyz; }
       continue;
     }

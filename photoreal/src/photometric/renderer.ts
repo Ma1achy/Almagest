@@ -1454,6 +1454,7 @@ export class RenderResources {
       const halo = [3, 24, 25, 26, 27, 35, 36, 37, 38, 39].map(i => volBytes[i]);
       this.dustVolume.setScene({
         key: `${this.lastModelKey}|${halo}|${params.alfvenMach},${params.drivingB},${params.localIsm},${params.localBubble}`,
+        catalogue: data,
         galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }],
         kpcPerUnit: galaxyScale(params), vol: volBytes, ism: params,
         lBol: (params.intrinsicLum1e6LsunR ?? 0) * VT_BOL_PER_LR,

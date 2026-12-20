@@ -27,6 +27,7 @@ import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
 import type { VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
+import { clusterPrims } from './cluster';
 import { reviveGas } from './revive';
 
 /**
@@ -51,6 +52,7 @@ export interface VtSceneInput {
   /** Changes whenever any input below changes (scene version). */
   key: string;
   galaxies: VtGalaxy[];
+  catalogue?: { splats: Float32Array; count: number };
   /** kpc per world unit of the scene. */
   kpcPerUnit: number;
   /** The compiled VolumetricUniform (all floats). */
@@ -256,6 +258,7 @@ export class VtHost {
       const g0 = gas.layers[0]!;
       prims.push(...cloudPrims(g0.clouds, g0.params[4 * (GAS_PARAM_VEC4 - 1)]!, cav ? [...SUN_POSITION] as V3 : null));
     }
+    if (inp.catalogue) prims.push(...clusterPrims(inp.catalogue.splats, inp.catalogue.count));
     const tree = new VtTree();
     tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0],
       aabbLo: [-half, -half, -zHalf], aabbHi: [half, half, zHalf], rootLevel, maxLevel, kpcPerUnit: k, tableRow, lightRow });
@@ -366,6 +369,12 @@ export class VtHost {
     if (sc.prims.length && t.count !== sc.primsAt) {
       sc.primsAt = t.count;
       const pr = attachPrims(t, 0, sc.prims);
+      if (pr.byteLength > this.prims.size) {
+        this.prims.destroy();
+        this.prims = this.device.createBuffer({ label: 'vt prims', size: pr.byteLength,
+          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        sc.bg = undefined;
+      }
       if (pr.byteLength) Q.writeBuffer(this.prims, 0, pr as Float32Array<ArrayBuffer>);
       // attachPrims wrote prim words on nodes the GPU already holds.
       for (const i of t.dirty) Q.writeBuffer(this.nodes, 4 * i, t.nodes as Uint32Array<ArrayBuffer>, i, 1);

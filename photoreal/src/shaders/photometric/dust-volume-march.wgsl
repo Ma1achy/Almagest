@@ -27,6 +27,7 @@
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> clip: DustClip;
+@group(0) @binding(6) var<storage, read> cluster_sed: array<vec4f>;
 @group(0) @binding(9) var s_lv: sampler;
 // Band SEDs of the stellar populations (stellar-spectra.wgsl; spectrum()).
 @group(0) @binding(10) var<storage, read> peak: array<u32, 32>;
@@ -332,6 +333,21 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool
   m_tau = next;
 }
 
+// A compact complex has a normalized Gaussian chord and its own
+// catalogue SED. Its depth participates in the same front-to-back walk.
+fn m_hit(h: VtPrimHit, dust_on: f32, emit: bool) {
+  if (h.kind == VT_PRIM_CLUSTER) {
+    if (emit) {
+      let index = u32(vt_prims_buf[h.prim].params.y);
+      let e = exp(-obs.k_ext_flags.xyz * m_tau) * cluster_sed[2u * index].xyz * h.j_rec;
+      m_emis += e;
+      dv_moment(e, h.t);
+    }
+  } else {
+    m_screen(h.t, h.tau_v * dust_on);
+  }
+}
+
 // A named cloud: a screen at its closest approach.
 fn m_screen(tc: f32, dtau: f32) {
   if (dtau <= 0.0) { return; }
@@ -459,7 +475,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     // readback (emissionNoDust keeps the dust's own light, without its
     // extinction: flux_cfg.w = 0 there).
     let dust_on = obs.flux_cfg.w;
-    let walk = vt_frame.epoch.z > 0u && (dust_on > 0.0 || obs.counts_pad.z == 2u);
+    let walk = vt_frame.epoch.z > 0u && (stars_on || dust_on > 0.0 || obs.counts_pad.z == 2u);
     var steps = 0u;
     if (walk) {
       let fp_rate = d_len * pix;
@@ -492,7 +508,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           steps += 1u;
           let col = vt_sheet_column(span, ray, span.t0, span.t1);
           let c = col.x + col.y + col.z + col.w;
-          if (c > 0.0) {
+          if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
             let tm = span.t0 + jit.x * len;
             // Its light per unit kappa times its column (halo, cone and cirrus stay lit).
             m_interval(span.t0, span.t1, c * dust_on, dv_froxel(xh, tm) * c, tm, false);
@@ -526,7 +542,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
             m_cursor = max(m_cursor, min(t + dt, m_far));
           }
           while (hi < np && hits.hit[hi].t < t + dt) {
-            m_screen(hits.hit[hi].t, hits.hit[hi].tau_v * dust_on);
+            m_hit(hits.hit[hi], dust_on, stars_on);
             hi += 1u;
           }
           let tm = t + jit.x * dt;
@@ -540,7 +556,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
           var add = vec3f(0.0);
           if (stars_on) { add = (star_emis(eye + dir * tm, fpg) + neb_emit3(x.neb)) * step_w; }
-          if (kd > 0.0) { add += dv_froxel(xh, tm) * (kd * step_w); }
+          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(xh, tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             m_interval(t, t + dt, kd * step_w * dust_on, add, tm, stars_on);
             if (k_term * m_tau > term_tau) { break; }
@@ -548,7 +564,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           t += dt;
         }
         while (hi < np) {
-          m_screen(hits.hit[hi].t, hits.hit[hi].tau_v * dust_on);
+          m_hit(hits.hit[hi], dust_on, stars_on);
           hi += 1u;
         }
       }

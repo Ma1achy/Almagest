@@ -295,7 +295,7 @@ export class DustVolume {
     this.marchLayout = device.createBindGroupLayout({ label: 'dust march', entries: [
       buf(0, 'uniform'), buf(1, 'uniform'),
       { binding: 9, visibility: C, sampler: { type: 'filtering' } },
-      buf(10, 'read-only-storage'),
+      buf(6, 'read-only-storage'), buf(10, 'read-only-storage'),
       store(12), store(13), store(14),
       tex(20, 'float', '2d'), { binding: 21, visibility: C, sampler: { type: 'filtering' } },
       buf(26, 'uniform'),
@@ -468,6 +468,7 @@ export class DustVolume {
           { binding: 1, resource: { buffer: this.clipBuf! } },
           { binding: 9, resource: this.sampler! },
           ...out.map((t, i) => ({ binding: 12 + i, resource: t.createView() })),
+          { binding: 6, resource: { buffer: this.dustEmit! } },
           { binding: 10, resource: { buffer: this.starPeak! } },
           { binding: 20, resource: this.starMap!.createView() },
           { binding: 21, resource: this.mapSampler! },

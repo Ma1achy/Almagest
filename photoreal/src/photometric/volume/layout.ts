@@ -67,14 +67,14 @@ export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4 } as const;
  *   rows[0] r_in, r_out, -        rows[1] log U, age (yr), total 12+log O/H
  *   rows[2] n_e (cm^-3), T_e (K), gas 12+log O/H of the ionised gas
  *   params  j_rec in the shell (system j unit), Q (1e49 s^-1), -, -
- * CLUSTER (population module):
- *   rows[0] King r_c, r_t, -      rows[1] log formed mass (Msun), age (yr), [M/H]
- *   params  Q (1e49 s^-1), members seed (u32 bits), -, -
+ * CLUSTER (compact association with H II):
+ *   rows[0..2] principal axes divided by their Gaussian sigma
+ *   params  1/(2 pi sx sy sz), catalogue SED index, -, -
  * Readers go through these names, never raw offsets.
  */
 export const VtPrimSlot = {
   hii: { rIn: 4, rOut: 5, logU: 8, ageYr: 9, ohTotal: 10, ne: 12, te: 13, ohGas: 14, jRec: 16, q49: 17 },
-  cluster: { rCore: 4, rTidal: 5, logMass: 8, ageYr: 9, mh: 10, q49: 16, seed: 17 },
+  cluster: { axes: 4, norm: 16, sed: 17 },
 } as const;
 
 /**

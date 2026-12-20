@@ -461,7 +461,7 @@ export class VtTwin {
         if (n === VT_NONE) continue;
         if (span.n === VT_MAX_OVERLAP) { this.stats.overlapDrop++; continue; }
         span.sys.push(s); span.node.push(n); span.n++;
-        if (!(this.nodeW(n, VtNodeWord.dust) & VT_EMPTY)) allEmpty = false;
+        if (!(this.nodeW(n, VtNodeWord.dust) & VT_EMPTY) || this.nodeW(n, VtNodeWord.prims)) allEmpty = false;
       }
       span.t1 = Math.max(t1, tq);
       c.t = span.t1;
@@ -586,7 +586,7 @@ export class VtTwin {
       const [first, count] = this.primRange(s.node[k]!);
       for (let i = 0; i < count; i++) {
         const q = this.prim(first + i);
-        if (q.kind !== VtPrimKind.CLOUD) continue;
+        if (q.kind !== VtPrimKind.CLOUD && q.kind !== VtPrimKind.CLUSTER) continue;
         // WGSL v * m with m's columns = rows[c]: component c = dot(v, rows[c]).
         const mul = (v: V3) => q.rows.map(r => v[0] * r[0]! + v[1] * r[1]! + v[2] * r[2]!) as V3;
         const u0 = mul([ol[0] - q.centre[0], ol[1] - q.centre[1], ol[2] - q.centre[2]]), v = mul(dl);
@@ -596,6 +596,11 @@ export class VtTwin {
         if (qq > 30 || ts < s.t0 || ts >= s.t1) continue;
         if (hits.length >= 16) break;
         const pl = ol.map((x, c) => x + ts * dl[c]!) as V3;
+        if (q.kind === VtPrimKind.CLUSTER) {
+          const jRec = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * lw * lw;
+          hits.push({ t: ts, tauV: 0, jRec, kind: q.kind, prim: first + i });
+          continue;
+        }
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
         const fp = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
