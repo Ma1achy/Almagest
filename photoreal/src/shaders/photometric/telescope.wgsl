@@ -329,95 +329,24 @@ fn forward(lane: u32, offset: u32) {
   fft(lane,false);
 }
 
-// Stockham columns. Each lane carries eight values. A quartet combines
-// two binary stages, with the original twiddle and addition order.
-alias Quad = array<vec2f,4>;
-alias Octet = array<vec2f,8>;
-fn four(v: Quad, k: u32, inv: bool) -> Quad {
-  let a = rotate(v[2],2u*k,inv);
-  let b = rotate(v[3],2u*k,inv);
-  let c = rotate(v[1]+b,k,inv);
-  let d = rotate(v[1]-b,k+N/4u,inv);
-  return Quad((v[0]+a)+c,(v[0]-a)+d,(v[0]+a)-c,(v[0]-a)-d);
-}
-fn eight(v: Octet, k: u32, inv: bool) -> Octet {
-  let a = four(Quad(v[0],v[2],v[4],v[6]),2u*k,inv);
-  let b = four(Quad(v[1],v[3],v[5],v[7]),2u*k,inv);
-  let x = rotate(b[0],k,inv);
-  let y = rotate(b[1],k+N/8u,inv);
-  let z = rotate(b[2],k+N/4u,inv);
-  let w = rotate(b[3],k+3u*N/8u,inv);
-  return Octet(a[0]+x,a[1]+y,a[2]+z,a[3]+w,a[0]-x,a[1]-y,a[2]-z,a[3]-w);
-}
-fn beginColumn(i: u32, v: Octet, inv: bool) {
-  if (N==256u) {
-    let a = four(Quad(v[0],v[2],v[4],v[6]),0u,inv);
-    let b = four(Quad(v[1],v[3],v[5],v[7]),0u,inv);
-    for (var t=0u; t<4u; t++) {
-      line[4u*i+t] = a[t];
-      line[4u*i+t+N/2u] = b[t];
-    }
-  } else {
-    let a = eight(v,0u,inv);
-    for (var t=0u; t<8u; t++) { line[8u*i+t] = a[t]; }
-  }
-}
-fn middleColumn(i: u32, inv: bool) -> Octet {
-  let stride = N/8u;
-  let h = N/64u;
-  let j = i%h;
-  var a: Octet;
-  workgroupBarrier();
-  for (var t=0u; t<8u; t++) { a[t] = line[i+t*stride]; }
-  let b = eight(a,8u*j,inv);
-  for (var t=0u; t<8u; t++) { line2[8u*(i-j)+j+t*h] = b[t]; }
-  workgroupBarrier();
-  for (var t=0u; t<8u; t++) { a[t] = line2[i+t*stride]; }
-  return eight(a,i,inv);
-}
-
 @compute @workgroup_size(LANES)
 fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  // Longer plans retain the in-place radix-4 transform. The two
-  // short sizes factor as (4 or 8) x 8 x 8.
-  if (N!=256u && N!=512u) {
-    let n = N;
-    let offset = base(g)+g.x*n;
-    forward(lane,offset);
-    let kernel = g.z*area()+g.x*n;
-    for (var y=lane; y<n; y+=LANES) {
-      let z = reversed(y);
-      if (y<=z) {
-        let a = product(line[y],transfer[kernel+y]);
-        line[y] = product(line[z],transfer[kernel+z]);
-        line[z] = a;
-      }
+  let n = N;
+  let offset = base(g)+g.x*n;
+  forward(lane,offset);
+  let kernel = g.z*area()+g.x*n;
+  for (var y=lane; y<n; y+=LANES) {
+    let z = reversed(y);
+    if (y<=z) {
+      let a = product(line[y],transfer[kernel+y]);
+      line[y] = product(line[z],transfer[kernel+z]);
+      line[z] = a;
     }
-    fft(lane,true);
-    // Only valid overlap-save rows are consumed by finish3.
-    let pad = (n-cfg.step)/2u;
-    for (var y=pad+lane; y<pad+cfg.step; y+=LANES) { scratch[offset+y] = line[y]; }
-    return;
   }
-  let offset = base(g)+g.x*N;
-  let kernel = g.z*area()+g.x*N;
-  let pad = (N-cfg.step)/2u;
-  let stride = N/8u;
-  var v: Octet;
-  for (var t=0u; t<8u; t++) { v[t] = scratch[offset+lane+t*stride]; }
-  beginColumn(lane,v,false);
-  let spectrum = middleColumn(lane,false);
-  // The last forward and first inverse butterflies own the same bins.
-  // Multiply in registers, without a shared permutation or a global store.
-  for (var t=0u; t<8u; t++) {
-    v[t] = product(spectrum[t],transfer[kernel+lane+t*stride]);
-  }
-  beginColumn(lane,v,true);
-  let resultColumn = middleColumn(lane,true);
-  for (var t=0u; t<8u; t++) {
-    let y = lane+t*stride;
-    if (y>=pad && y<pad+cfg.step) { scratch[offset+y] = resultColumn[t]; }
-  }
+  fft(lane,true);
+  // Only valid overlap-save rows are consumed by finish3.
+  let pad = (n-cfg.step)/2u;
+  for (var y=pad+lane; y<pad+cfg.step; y+=LANES) { scratch[offset+y] = line[y]; }
 }
 
 // A wide PSF is a sum of shifted kernels. Each source spectrum is shared
