@@ -91,6 +91,8 @@ describe('VolumeSampler v1 twin', () => {
       const r: VtRay = { o: v as V3, d: [0, 0, 1], t0: -1e-3, t1: 1e-3, fp0: 1e-6, fpRate: 0, jitter: 0.5 };
       spans.push({ r, s: { t0: -1e-3, t1: 1e-3, n: 1, sys: [0], node: [fx.missNode], kappaMax: 0, kappaMin: 0, emisMax: 0, stepDust: 0, stepStar: 0, level: 0, prims: [0, 4] } });
     }
+    twin.nebHii = [1, 0.2, 0];
+    twin.nebDig = [0, 0.3, 1];
     const missBefore = twin.stats.contentMiss;
     const body = spans.map(({ r, s }, i) => `
   {
@@ -122,7 +124,10 @@ describe('VolumeSampler v1 twin', () => {
   }`).join('\n');
     const code = `${samplerSource(dims)}
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
-@compute @workgroup_size(1) fn main() {${body}
+@compute @workgroup_size(1) fn main() {
+  neb_hii = vec3f(1, 0.2, 0);
+  neb_dig = vec3f(0, 0.3, 1);
+  ${body}
 }`;
     const result = new Float32Array(spans.length * PER).fill(NaN);
     const frame = new Uint32Array(12);

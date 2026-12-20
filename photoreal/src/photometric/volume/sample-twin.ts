@@ -273,8 +273,8 @@ export class VtTwin {
     return a.map((v, c) => mix(v, b[c]!, x - i)) as V4;
   }
   /** vt_gas_direct: amplitudes per phase, clumped H2 and d at local pl, footprint fpl (local). */
-  gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number } {
-    const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0 };
+  gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number; young: number } {
+    const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0, young: 0 };
     const r0 = this.sysU(sys, VtSystemFloat.tables) + VtSysRow.comps;
     const tu = new Uint32Array(this.tree.tables.buffer, this.tree.tables.byteOffset, this.tree.tables.length);
     const nc = Math.min(tu[4 * (r0 + 4) + 3]!, VT_MAX_COMP);
@@ -301,6 +301,7 @@ export class VtTwin {
       const edge = clamp((1 - u) * geom[2], 0, 1) * geo[1];
       for (let ch = 0; ch < 4; ch++) g.a[ch] = g.a[ch]! + map[ch]! * edge;
       g.clumped += aux[3] * edge;
+      g.young += aux[2] * edge * geo[0] ** 2;
       if (info[1]! & 1) g.d = (q[2] - aux[0]) / geo[0];
     }
     return g;
@@ -518,8 +519,8 @@ export class VtTwin {
         }
         if (mask & VT_NEB) {
           const l3 = lw ** 3;
-          x.neb[0] += b.c1[2] * VtTwin.gauss(d, h[0]) * l3;
-          x.neb[1] += b.c1[3] * VtTwin.expp(d, hs.dig * m) * l3;
+          x.neb[0] += gd.young * VtTwin.gauss(d, h[0]) * l3;
+          x.neb[1] += gd.young * VtTwin.expp(d, hs.dig * m) * l3;
           if (k === 0) { x.neb[2] = b.c2[3]; x.neb[3] = b.c2[2]; }
         }
       }
@@ -541,9 +542,12 @@ export class VtTwin {
 
   static hg(c: number, g: number) { const g2 = g * g; return (1 - g2) / Math.max(1 + g2 - 2 * g * c, 1e-6) ** 1.5; }
 
-  /** Stars (S3) and nebular lines (neb_emit3: 0 until S3) excluded; scattered light and dust IR from the light groups. */
+  /** Integrated band sums from the catalogue spectra reduction. */
+  nebHii: V3 = [0, 0, 0];
+  nebDig: V3 = [0, 0, 0];
   vtEmit3(x: VtPhys, rayDir: V3, _fp: number, mask: number): V3 {
     const j: V3 = [0, 0, 0];
+    if (mask & VT_NEB) for (let c = 0; c < 3; c++) j[c] = x.neb[0] * this.nebHii[c]! + x.neb[1] * this.nebDig[c]!;
     if (!(mask & VT_LIGHT)) return j;
     const fr = this.row(0), alb = this.row(1), gg = this.row(2), ir = this.row(3);
     const kd = x.kappa[0] + x.kappa[1] + x.kappa[2] + x.kappa[3] + x.kappaClumped + x.kappaHalo;

@@ -468,7 +468,9 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       var hits: VtPrimHits;
       let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
       // Light comes from the froxel (dv_froxel): no light bricks per sample.
-      let mask = VT_DUST | VT_GAMER;
+      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on);
+      neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
+      neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
       loop {
         if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
         let span = vt_next(&cur, false);
@@ -537,7 +539,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
           let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
           var add = vec3f(0.0);
-          if (stars_on) { add = star_emis(eye + dir * tm, fpg) * step_w; }
+          if (stars_on) { add = (star_emis(eye + dir * tm, fpg) + neb_emit3(x.neb)) * step_w; }
           if (kd > 0.0) { add += dv_froxel(xh, tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             m_interval(t, t + dt, kd * step_w * dust_on, add, tm, stars_on);

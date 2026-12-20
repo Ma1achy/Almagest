@@ -46,6 +46,14 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
     let sp = base_splats[i];
     let filter_id = i32(obs.k_ext_flags.w);
     if (filter_id >= 0 && i32(meta_provenance(sp.meta_word)) != filter_id) { continue; }
+    // The gas catalogue partitions compact fronts and escaped photons
+    // before band projection. Keep its two sums out of stellar populations.
+    if (meta_archetype(sp.meta_word) == ARCHETYPE_HII_NEBULA) {
+      let gas = select(9u, 8u, splat_scores(sp).w >= 2.0);
+      if (group.x == gas) { total += dust_emit[2u*i].xyz; }
+      continue;
+    }
+    if (group.x >= 8u) { continue; }
     let pop = population(sp);
     if (pop == 3u || pop == 5u) {
       // Complementary weights keep a moving association continuous and
@@ -64,6 +72,11 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
   }
   if (lane == 0u) {
     let flux = sums[0];
+    if (group.x >= 8u) {
+      let offset = 3u * (group.x - 8u);
+      for (var c = 0u; c < 3u; c++) { atomicStore(&peak[offset+c], bitcast<u32>(flux[c])); }
+      return;
+    }
     for (var j = 0u; j < 3u; j++) { atomicStore(&peak[8u+3u*group.x+j], bitcast<u32>(flux[j])); }
     atomicMax(&peak[7], bitcast<u32>(max(flux.x, max(flux.y, flux.z))));
   }

@@ -586,7 +586,7 @@ export class DustVolume {
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
       d.setBindGroup(0, this.spectraBg!);
       d.setPipeline(this.spectraPipe!);
-      d.dispatchWorkgroups(8);
+      d.dispatchWorkgroups(10);
       const P = this.sourcePipes!, B = this.sourceBgs!;
       if (this.mapDirty) {
         this.mapDirty = false;

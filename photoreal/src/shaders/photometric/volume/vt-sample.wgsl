@@ -147,7 +147,7 @@ fn vt_gas_block_row(gb: u32, u: f32, k: u32) -> vec4f {
   let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
   return mix(vt_tables[gb + 4u + 2u * i + k], vt_tables[gb + 4u + 2u * (i + 1u) + k], x - f32(i));
 }
-struct VtGasDirect { a: vec4f, clumped: f32, d: f32 }
+struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32 }
 // Step hint for a host march (private, not part of the contract): set
 // vt_hint_dl to the ray's local direction before vt_sample; vt_gas_direct
 // leaves the smallest |distance to a sheet| / |rate the ray crosses it| over
@@ -158,7 +158,7 @@ var<private> vt_hint: vec3f;
 // Face-on amplitudes per phase (H2, cold, warm, lifted; local units), clumped
 // H2, and d = z - z0 of the primary sheet at local pl, footprint fpl (local).
 fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
-  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0);
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0);
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
   let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
   for (var c = 0u; c < nc; c++) {
@@ -183,6 +183,8 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
     vt_hint = vec3f(min(vt_hint.x, abs(q.z - aux.x) / geo.x / max(rate, 1e-30)), min(vt_hint.y, 1.0 / max(rate, 1e-30)), vt_hint.z);
     g.a += map * edge;
     g.clumped += aux.w * edge;
+    // aux.z is SFR / total SFR per unit area (prepareGasMaps).
+    g.young += aux.z * edge * geo.x * geo.x;
     if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
   }
   return g;
@@ -522,7 +524,7 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
       }
       if ((mask & VT_NEB) != 0u) {
         let l3 = lw * lw * lw;
-        x.neb += vec4f(b.c1.z * vt_gauss(d, h.x) * l3, b.c1.w * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
+        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
         if (k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
       }
     }
@@ -564,7 +566,7 @@ fn vt_hg(c: f32, g: f32) -> f32 {
 // (centre local, r_soft local), (band flux xyz, L_bol in 1e6 L_sun).
 fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
   var j = vec3f(0.0);
-  if ((mask & VT_NEB) != 0u) { j += neb_emit3(x.neb, vt_tables[vt_systems[x.sys].tables.x + VT_SYS_NEB]); }
+  if ((mask & VT_NEB) != 0u) { j += neb_emit3(x.neb); }
   if ((mask & VT_LIGHT) == 0u) { return j; }
   let fr = vt_tables[0];
   let alb = vt_tables[1];

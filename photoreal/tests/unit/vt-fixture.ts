@@ -23,12 +23,12 @@ export const GAS_N = 64;
 export function gasTexel(layer: number, lod: number, i: number, j: number): [number, number, number, number] {
   const f = (x: number) => Math.fround(x);
   if (layer % 2 === 0) return [f(1 + 0.3 * Math.sin(0.2 * i + 0.1 * j + lod)), f(0.6 + 0.2 * Math.cos(0.15 * j)), f(0.9 + 0.1 * Math.sin(0.05 * i * j)), f(0.25 + 0.01 * i)];
-  return [f(0.004 * Math.sin(0.3 * j) + 0.001 * lod), f(0.1), f(0), f(0.2 + 0.05 * Math.cos(0.25 * i))];
+  return [f(0.004 * Math.sin(0.3 * j) + 0.001 * lod), f(0.1), f(0.35), f(0.2 + 0.05 * Math.cos(0.25 * i))];
 }
 export const GAS_TEXEL_WGSL = `fn vt_gas_texel(layer: u32, lod: i32, i: vec2i) -> vec4f {
   let x = f32(i.x); let y = f32(i.y); let l = f32(lod);
   if (layer % 2u == 0u) { return vec4f(1.0 + 0.3 * sin(0.2 * x + 0.1 * y + l), 0.6 + 0.2 * cos(0.15 * y), 0.9 + 0.1 * sin(0.05 * x * y), 0.25 + 0.01 * x); }
-  return vec4f(0.004 * sin(0.3 * y) + 0.001 * l, 0.1, 0.0, 0.2 + 0.05 * cos(0.25 * x));
+  return vec4f(0.004 * sin(0.3 * y) + 0.001 * l, 0.1, 0.35, 0.2 + 0.05 * cos(0.25 * x));
 }
 fn vt_gas_levels() -> u32 { return ${GAS_LEVELS}u; }
 fn vt_gas_bilinear(layer: u32, lod: i32, n: vec2i, u: f32, v: f32) -> vec4f {
