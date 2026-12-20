@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
 import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
-  GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_FINE_GRID, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
+  GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_FINE_GRID, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
   gamerNoise, gamerResolve, gamerSpectrum, gamerSum, gamerSumDensity, gamerT,
 } from '../../src/photometric/physics/dust/gamer';
 
@@ -51,6 +51,18 @@ describe('GAMER dust field', () => {
       expect(gpu[2 * i]).toBeCloseTo(Math.min(1 - lo, Math.max(lo, u)), 5);
     });
     expect(LUT_NA).toBe(GAMER_BANDS);
+  });
+
+  test('the first unresolved octave bounds the whole band at the shader cutoff', () => {
+    expect(1.04 * Math.min(...GAMER_LACUNARITY)).toBeGreaterThanOrEqual(1);
+    const gpu = runWgsl(() => `
+      let p = vec3f(0.6, -0.4, 0.01);
+      let fp = u_dust_field.scale.x * 0.5 / dust_frame(p).w;
+      let phi = dust_pair(p, vec2f(fp, 2.0 * fp));
+      result[0] = phi.x;
+      result[1] = phi.y;
+    `, 1);
+    expect([...gpu]).toEqual([1, 1]);
   });
 
   test('single-octave rms is measured, not assumed', () => {

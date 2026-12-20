@@ -230,6 +230,10 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
   var phi = vec2f(1);
   var f0 = 1.0;
   for (var b = 0u; b < 4u; b++) {
+    // GAMER_LAC >= 0.965, so at this ratio every octave is at least
+    // as fine as the first. At width 0.5 gamer_resolve is already zero.
+    // Keep the ordinary band test for custom ratios without this bound.
+    if (scale.y >= 1.04 && fp.x * stretch * f0 >= 0.5) { break; }
     let r = gamer_band(q, fp, stretch, b, f0);
     if (r.next < 0.0) { break; }
     phi.x *= gamer_phi(r.fine, b);
