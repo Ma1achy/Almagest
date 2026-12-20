@@ -256,3 +256,59 @@ export function transverseShader(source, network) {
    site=min(dims()-1u,tile*TILE+delta);
  }`);
 }
+
+// Snapshot both directions of compactCoverage after cull, before guide.
+// Compact emission is always direct. Reset only the diffuse predictor and
+// its hidden state where any of its 4x4 detector pixels entered or left.
+export function crossingShader(source, network, focus = false) {
+  let s = sparseSourceShader(source, 'control', network);
+  s = replaceOnce(s, 'let conf=select(0.,exp(-.4*dt-dl),valid);', `
+ let tiles19=(dims()+7u)/8u;
+ let word19=16u*indexOf(g.xy/4u,tiles19)+2u*(g.y%4u);
+ let now19=9u*area(dims())+word19;
+ let was19=9u*area(dims())+8u+word19;
+ let bits19=0x000f000fu<<(4u*(g.x%4u));
+ var entering=0u;var vacated=0u;
+ for(var i=0u;i<2u;i++){
+   let cur=bitcast<u32>(data12.pool[now19+i]);
+   let prior=bitcast<u32>(data12.pool[was19+i]);
+   entering|=bits19 & cur;
+   vacated|=bits19 & prior;
+ }
+ let reset19=camera.state.x==1. && (entering|vacated)!=0u;
+ let conf=select(0.,exp(-.4*dt-dl),valid && !reset19);`);
+  // On newly exposed cells restore local guide contrast relative to the
+  // nearest fresh rays. Keep the correction bounded in opaque columns.
+  s = replaceOnce(s, 'let x0=blur14/max(sum,1e-24);', 'var x0=blur14/max(sum,1e-24);');
+  s = replaceOnce(s, 'let f0=clamp(', `if(reset19){
+   let fresh=mix(x0,x1,.5);
+   let delta=clamp(guide.x-fresh.x,-.25,.25);
+   x0=vec4f(max(0.,fresh.x+delta),fresh.yzw*exp(-.5*obs.k_ext_flags.xyz*delta));
+   put(hist(g.xy,gen12()),x0);put(hist(g.xy,gen12())+4u,vec4f(0));return;
+ }
+ let f0=clamp(`);
+  if (!focus) return s;
+  // Preserve five evaluations. Concentrate the front intervals nearer
+  // the observer and give each guide cell a stratified visit per hold.
+  s = replaceOnce(s, 'let next=mix(start,end,f*f);',
+    'let next=mix(start,end,f*f*(.5+.5*f));');
+  return replaceOnce(s, 'let site=min(dims()-1u,tile*TILE+vec2u(phase%8u,phase/8u));', `
+ let cell19=vec2u(phase%4u,(phase/4u)%4u);
+ let off19=vec2u((phase/16u)%2u,phase/32u);
+ let ga=readGuide(min(extent()-1u,tile*4u+cell19),gen12());
+ let depth19=ga.z.x/max(.001,ga.lo.x);
+ let inDust=ga.lo.x>.5 && ga.lo.x<8. && depth19<1.;
+ let site=min(dims()-1u,tile*TILE+select(vec2u(phase%8u,phase/8u),2u*cell19+off19,inDust));`);
+}
+
+// Offsets are bytes. The resolve reads a fixed offset in the float pool
+// following four counter words. Reject tiny or very thin grids where the
+// rounded guide and ray arrays would overlap the mask.
+export function crossingPlan(width, height) {
+  const base = temporalPlan(width, height, 64);
+  const maskOffset = 16 + 36 * width * height;
+  if (base.bytes > maskOffset) throw Error('Grid too small for coverage layout');
+  const maskBytes = 64 * base.rays;
+  const countBytes = 8 * base.rays;
+  return { ...base, maskOffset, maskBytes, countBytes, bytes: maskOffset + maskBytes };
+}

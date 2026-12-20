@@ -175,3 +175,30 @@ test('transverse sampling uses turbulent support across the full column', async 
   assert.match(s, /site=min\(dims\(\)-1u,tile\*TILE\+delta\)/);
   assert.doesNotMatch(s, /foreground_distance|FOREGROUND_KPC/);
 });
+
+test('compact coverage compares each emitter before combining both directions', async () => {
+  const { compactCoverage } = await import('./sources.mjs');
+  const { crossingShader, crossingPlan } = await import('./experiment.mjs');
+  const source = readFileSync(new URL('../../../src/shaders/photometric/tile-cull-count.wgsl', import.meta.url), 'utf8');
+  const cull = compactCoverage(source);
+  assert.ok(cull.indexOf('mark19(old19,cur19,8u)') < cull.indexOf('if (depth <= select'));
+  assert.match(cull, /mark19\(cur19,old19,0u\)/);
+  for (const focus of [true, false]) {
+    const s = crossingShader(expandedMarch(), 'put(dst,x0);put(dst+4u,f3);', focus);
+    assert.match(s, /entering\|vacated/);
+    assert.match(s, /put\(hist\(g.xy,gen12\(\)\)\+4u,vec4f\(0\)\)/);
+    assert.match(s, /j<=5u/);
+  }
+  assert.throws(() => crossingPlan(1, 1));
+  for (const [w,h] of [[640,430],[1512,945]]) {
+    const p = crossingPlan(w,h);
+    assert.ok(p.bytes <= 128*1024*1024);
+    assert.equal(p.maskBytes, 2*32*Math.ceil(w/8)*Math.ceil(h/8));
+    for (let y=0;y<16;y++) for (let x=0;x<16;x++) {
+      const word = 2*Math.floor(y/4) + Math.floor(y%4/2);
+      const mask = 0x000f000f << (4*Math.floor(x/4));
+      assert.equal(word, Math.floor((16*y+x)/32));
+      assert.ok(mask & (1 << ((16*y+x)%32)));
+    }
+  }
+});

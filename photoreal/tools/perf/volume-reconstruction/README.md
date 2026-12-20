@@ -221,3 +221,25 @@ pixel region of an independently integrated four-angle crop gave tracked
 change p99 of 33 and 81, compared with 27 and 51 for production. The guide
 also cost 11.18 ms on the native Sun in the timing screen. Keep the
 experiment out of the production shader.
+
+## Projected footprint experiment
+
+Use `compactCoverage` on the original cull shader and `crossingShader` on
+the expanded march with the same recurrent predictor as the control.
+`crossingPlan` takes half-grid dimensions. Retain the usual two count
+words per tile and append 16 words per tile in the count buffer. Clear
+these extra words each frame. Bind the previous camera at cull binding
+10 as four vec4f rows, matching the first 64 bytes of Camera11. The
+host must upload the previous camera before submitting the cull. Copy
+`maskBytes` from `countBytes` into the recurrent buffer at `maskOffset`
+before dispatching the guide. Only the four counters precede the float
+pool. Use the same phase and camera validity across all passes.
+
+The first eight words of each 16×16 tile flag entering pixels and the
+last eight flag vacated pixels. Each word covers two rows, low bit first.
+Both flags can be set. The current analytic flux always goes through
+the point raster. The guide cell rebuild affects diffuse history only.
+This assumes static source identities, ordinary pinhole projection, a
+fixed viewport and near plane, and no population edits between poses.
+Invalidate history on cuts or catalogue changes. Very broad projected
+wings can reset the whole image. This trial failed the motion gate.

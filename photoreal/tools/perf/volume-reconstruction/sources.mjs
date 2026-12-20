@@ -28,3 +28,51 @@ export function compactSources(source) {
     'select(1. - transmission_weight, -sigma, sigma>0.)');
   return source;
 }
+
+// Benchmark only. One static catalogue across both camera poses. Compare
+// each source BEFORE union, so overlapping wings cannot mask a departure.
+// Each tile appends eight words per direction after all count pairs.
+export function compactCoverage(source) {
+  const anchor = 'let depth = shift-mu_v.z;';
+  if (source.split(anchor).length !== 2) throw Error('Changed projection');
+  return `@group(0) @binding(10) var<uniform> last19:array<vec4f,4>;
+fn footprint19(p:vec3f,q:vec4f,scale:vec3f,a:vec4f,b:vec4f,c:vec4f,near:f32)->vec4f{
+ let depth=-dot(p,c.xyz);
+ if(depth<=near){return vec4f(0,0,-1,-1);}
+ let slope=vec2f(dot(p,a.xyz),dot(p,b.xyz))/depth;
+ let jx=a.xyz+slope.x*c.xyz;
+ let jy=b.xyz+slope.y*c.xyz;
+ let x=(jx+2.*cross(q.xyz,cross(q.xyz,jx)-q.w*jx))*scale;
+ let y=(jy+2.*cross(q.xyz,cross(q.xyz,jy)-q.w*jy))*scale;
+ let sigma=max(.01,c.w/depth*sqrt(.5*(dot(x,x)+dot(y,y))));
+ return vec4f(vec2f(a.w,b.w)+slope*c.w,1.41421356*(5.5*sigma+.5),2.*sigma+.5);
+}
+fn mark19(cur:vec4f,old:vec4f,side:u32){
+ if(cur.z<0.){return;}
+ let lo=max(vec2i(0),vec2i(floor((cur.xy-cur.z)/16.)));
+ let hi=min(vec2i(obs.tile_cfg.xy)-1,vec2i(floor((cur.xy+cur.z)/16.)));
+ for(var y=lo.y;y<=hi.y;y++){
+  for(var x=lo.x;x<=hi.x;x++){
+   let origin=vec2f(f32(x),f32(y))*16.;
+   let tile=u32(y)*u32(obs.tile_cfg.x)+u32(x);
+   let base=2u*u32(obs.tile_cfg.z)+16u*tile+side;
+   for(var w=0u;w<8u;w++){
+    var mask=0u;
+    for(var i=0u;i<32u;i++){
+     let p=origin+vec2f(f32(i%16u),f32(w*2u+i/16u))+.5;
+     let a=distance(p,cur.xy);let b=distance(p,old.xy);
+     if((a<=cur.z && b>old.z)||(a<=cur.w && b>old.w)){mask|=1u<<i;}
+    }
+    if(mask!=0u){atomicOr(&tile_counts[base+w],mask);}
+   }
+  }
+ }
+}
+`+compactSources(source).replace(anchor, `if(compact && last19[2].w>0.){
+      let q19=sp.quat*inverseSqrt(max(dot(sp.quat,sp.quat),1e-20));
+      let cur19=footprint19(pos-camera_eye_world_3d(obs),q19,sp.scale,obs.cam_r0,obs.cam_r1,vec4f(r2,obs.reserved0.y),obs.reserved0.z);
+      let old19=footprint19(pos-last19[3].xyz,q19,sp.scale,last19[0],last19[1],last19[2],obs.reserved0.z);
+      if(any(cur19!=old19)){mark19(cur19,old19,0u);mark19(old19,cur19,8u);}
+    }
+    ${anchor}`);
+}
