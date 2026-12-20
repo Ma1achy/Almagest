@@ -126,19 +126,13 @@ fn gamer_mix(seed: vec3u) -> u32 {
   return v.x ^ v.y ^ v.z;
 }
 
-// The twelve edge gradients come in xy, xz and yz quartets with the
-// two low bits selecting the signs of the two nonzero components.
-fn gamer_gradient(g: u32, d: vec3f) -> f32 {
-  let a = select(d.x, d.y, g >= 8u);
-  let b = select(d.z, d.y, g < 4u);
-  return select(a, -a, (g & 1u) != 0u) + select(b, -b, (g & 2u) != 0u);
-}
-
-// For y = h >> 2 the fractional product is (y % 3)/3 plus
-// y / (3 * 2^31), strictly below the next classification boundary.
-const GAMER_MUL = false;
+// The twelve edge gradients (h % 12) come in xy, xz and yz quartets with
+// the two low bits selecting the signs of the two nonzero components.
+// h % 12 = 4 * ((h >> 2) % 3) + (h & 3). For y = h >> 2 < 2^30 the product
+// y * 0x55555556 mod 2^32 is (y % 3) * 0x55555556 + 2 * (y / 3), which lies
+// in [0, 0x2AAAAAAA), [0x55555556, 0x80000000) or [0xAAAAAAAC, 0xD5555556)
+// for remainders 0, 1, 2: the same quartet as h % 12, without a modulo.
 fn gamer_project(h: u32, d: vec3f) -> f32 {
-  if (!GAMER_MUL) { return gamer_gradient(h % 12u, d); }
   let r = (h >> 2u) * 0x55555556u;
   let a = select(d.x, d.y, r >= 0x80000000u);
   let b = select(d.z, d.y, r < 0x40000000u);
