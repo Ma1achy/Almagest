@@ -100,6 +100,7 @@ export class TelescopePass {
     readonly width: number,
     readonly height: number,
     lease?: Lease,
+    private readonly spare?: () => GPUBuffer,
   ) {
     const pipeline = (descriptor: GPUComputePipelineDescriptor) => {
       const create = () => device.createComputePipeline(descriptor);
@@ -325,9 +326,13 @@ export class TelescopePass {
     const gstride = decimate > 1 ? Math.ceil(gw / 16) * 16 : this.stride;
     // A single decimated layer needs no full-size output until upsample.
     // Its reduced source is dead by then.
+    // The raster has drained the tile pool. A single layer can borrow
+    // the spill fallback until upsampling, before another raster starts.
+    const spare = !this.layers && decimate > 1 ? this.spare?.() : undefined;
+    const coarseBytes = gstride * gh * 16;
     const planes: Planes = decimate > 1
       ? [this.layers ? work('coarse scene', gstride * gh * 16) : this.result,
-         work('coarse result', gstride * gh * 16)]
+         spare && spare.size >= coarseBytes ? spare : work('coarse result', coarseBytes)]
       : [this.input, this.result];
     const tiles = Math.ceil(gw / step);
     const outputs = tiles * Math.ceil(gh / step);
@@ -424,7 +429,7 @@ export class TelescopePass {
                 gh,
                 start,
                 out,
-                0,
+                Number(!wide && decimate > 1 && gw*gh < (2*r+2)**2),
                 0,
                 n,
                 band,

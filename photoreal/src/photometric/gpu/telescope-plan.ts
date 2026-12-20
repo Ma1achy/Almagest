@@ -223,6 +223,29 @@ export function splitKernel(kernel: Kernel, radius: number, d: number) {
   return { core: { radius, flux }, wing: coarseKernel({ radius: r, flux: outer }, d) };
 }
 
+// When the scene is smaller than the kernel table, store only the three
+// edge masses each source actually uses. Match source3's f32 subtraction
+// order so changing the table layout does not shift faint photon counts.
+export function edgeMasses(prefix: Float32Array, r: number, width: number, height: number) {
+  const side = 2*r+2;
+  const masses = new Float32Array(3*width*height);
+  const f = Math.fround;
+  for (let y=0; y<height; y++) {
+    const top = Math.max(0,r-y)*side;
+    const bottom = Math.min(side-1,height+r-y)*side;
+    for (let x=0; x<width; x++) {
+      const left = Math.max(0,r-x);
+      const right = Math.min(side-1,width+r-x);
+      for (let c=0; c<3; c++) {
+        const start = c*side*side;
+        const diff = f(prefix[start+top+left]! - prefix[start+bottom+left]!);
+        masses[3*(y*width+x)+c] = prefix[start+bottom+right]! + f(diff-prefix[start+top+right]!);
+      }
+    }
+  }
+  return masses;
+}
+
 export function buildTransferPlan(grid: OpticalGrid, width: number, height: number,
   limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false): TransferPlan {
   const { camera } = grid;
@@ -318,7 +341,9 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
             for (const block of kernelBlocks(kernel, width, height, n, compact))
               spectra.set(block.otf, (c * bytes) / 4);
           }
-          entry = { sums: tables, groups: [{ first: 0, count: 1, packed: spectra }], blocks: [{ dx: 0, dy: 0, group: 0 }] };
+          const sums = decimate > 1 && width*height < side*side
+            ? edgeMasses(tables, fullRadius, width, height) : tables;
+          entry = { sums, groups: [{ first: 0, count: 1, packed: spectra }], blocks: [{ dx: 0, dy: 0, group: 0 }] };
         }
         index = entries.push(entry) - 1;
         sum += entry.sums.byteLength + entry.groups.reduce((s, g) => s + g.packed.byteLength, 0);

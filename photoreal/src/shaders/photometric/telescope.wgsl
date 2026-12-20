@@ -185,6 +185,10 @@ fn source3(p: vec2<i32>) -> vec3<f32> {
   let lo = vec2<u32>(max(vec2<i32>(0),vec2<i32>(r)-p));
   let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
   if (r==0) { return sceneFlux(vec2u(p)); }
+  if (cfg.reserved.x==1u && cfg.reserved.y==0u) {
+    let at = 3u*(u32(p.y)*cfg.size.x+u32(p.x));
+    return sceneFlux(vec2u(p))/vec3f(sums[at],sums[at+1u],sums[at+2u]);
+  }
   var mass = vec3<f32>(prefix(hi,0u),prefix(hi,1u),prefix(hi,2u));
   if (any(lo > vec2<u32>(0)) || any(hi < vec2<u32>(u32(2*r+1)))) {
     for (var c=0u; c<3u; c++) {

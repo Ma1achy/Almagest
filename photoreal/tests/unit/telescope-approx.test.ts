@@ -80,6 +80,30 @@ function upsample(coarse: Float64Array, w: number, h: number, d: number) {
 }
 
 describe('approximate live telescope plans', () => {
+  it('packs edge masses by source cell on a cropped rectangular field', () => {
+    const w = 4, h = 7, r = 4;
+    const bands = [1, 2, 3].map(sigma => gaussian(r, sigma));
+    const table = Float32Array.from(bands.flatMap(k => Array.from(psf.integralImage(k))));
+    const packed = plans.edgeMasses(table, r, w, h);
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      bands.forEach((kernel, c) => {
+        let expected = 0;
+        for (let j=0; j<h; j++) for (let i=0; i<w; i++) {
+          if (Math.abs(j-y)<=r) expected += kernel.flux[(j-y+r)*(2*r+1)+i-x+r]!;
+        }
+        expect(packed[3*(y*w+x)+c]).toBeCloseTo(expected, 6);
+      });
+    }
+  });
+
+  it('keeps the outer ring in a single short-step transfer', () => {
+    const k = gaussian(5, 3);
+    const blocks = [...psf.kernelBlocks(k, 12, 12, 16, true)];
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.otf[0]).toBeCloseTo(1, 6);
+    expect(() => [...psf.kernelBlocks(k, 12, 12, 8, true)]).toThrow(/exceeds/);
+  });
+
   it('moves flux between cells by the overlap of every pixel pair', () => {
     let seed = 91;
     const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);

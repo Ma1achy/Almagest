@@ -1074,6 +1074,7 @@ export class RenderResources {
     // the projected binding already checked above (8 versus 80 bytes per slot).
     const spillBytes = 2 * cap * TILE_ENTRY_BYTES;
     if (this.tileEntriesBuf!.size < spillBytes) {
+      if (this.mobile) this.telescope?.releaseTransfer();
       this.tileEntriesBuf!.destroy();
       this.tileEntriesBuf = this.device.createBuffer({
         size: spillBytes,
@@ -1168,7 +1169,8 @@ export class RenderResources {
       let changed = false;
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
-        this.telescope = new TelescopePass(this.device, width, height, this.lease);
+        this.telescope = new TelescopePass(this.device, width, height, this.lease,
+          this.mobile ? () => this.tileEntriesBuf! : undefined);
         this.telescope.onPlan = () => {
           // A stationary, frozen-noise frame can otherwise take the detector
           // shortcut forever. Re-enter prepare to install the worker result
