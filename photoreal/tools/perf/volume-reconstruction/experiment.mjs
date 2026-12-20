@@ -1,0 +1,109 @@
+// Benchmark-only specialization of the resolved display march at 5063e93a.
+// The host binds the existing three groups, plus the previous camera and
+// one read/write buffer. No shader in the application imports this module.
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const reconstruction = readFileSync(resolve(here, 'resolve.wgsl'), 'utf8');
+const modes = ['mono', 'split', 'adapt', 'stride', 'dense', 'thin', 'anchor'];
+
+// Resource offsets are in f32 words. The counters occupy the first 16 bytes.
+// Check the device limit before allocation, especially on larger canvases.
+export function plan(width, height, mode) {
+  if (!modes.includes(mode)) throw new Error('Unknown trial ' + mode);
+  if (![width, height].every(v => Number.isSafeInteger(v) && v > 0)) {
+    throw new Error('Expected positive integer march grid dimensions');
+  }
+  const side = mode === 'thin' ? 8 : 4;
+  const area = s => Math.ceil(width / s) * Math.ceil(height / s);
+  const groups = (s, x, y) => [Math.ceil(width / (s * x)), Math.ceil(height / (s * y))];
+  return {
+    rays: area(side),
+    guides: area(2),
+    bytes: 16 + 4 * (16 * area(1) + 20 * area(2) + 20 * area(side)),
+    guide12: groups(2, 8, 8),
+    main: groups(side, 16, 2),
+    resolve11: groups(1, 8, 8),
+  };
+}
+
+function replaceOnce(code, before, after) {
+  if (!code.includes(before) || code.indexOf(before) !== code.lastIndexOf(before)) {
+    throw new Error('Expected one march fragment matching ' + before);
+  }
+  return code.replace(before, () => after);
+}
+
+export function shader(source, name) {
+  if (!modes.includes(name)) throw new Error('Unknown trial ' + name);
+  // Keep fine and guide calls in distinct counters on the count replay.
+  let s = replaceOnce(source, 'atomicAdd(&vt_stats.spans, 1u);', '');
+  s = replaceOnce(s, 'atomicAdd(&vt_stats.samples, 1u);',
+    'if(guiding){atomicAdd(&vt_stats.spans,1u);}else{atomicAdd(&vt_stats.samples,1u);}');
+  // Snapshot the prefix of the original attenuated ray. The far contribution
+  // includes attenuation by the foreground at the sample's original site.
+  const prefix = 'dv_moment(e, tm);\n  }\n  ';
+  s = replaceOnce(s, prefix + 'if (dtau <= 0.0) { return; }', prefix +
+    'if ((tm+obs.screen_cfg.z)*m_dlen<4.2){front12=vec4f(m_tau+dtau,m_emis);} if (dtau <= 0.0) { return; }');
+  const a = s.indexOf('@compute', s.indexOf('// A shallow group'));
+  const b = s.indexOf('  var knots =', a);
+  const c = s.indexOf('  let w = u_acc.jit.w;', b);
+  const e = s.indexOf('  let m = dv_mom', c);
+  const tail = s.indexOf('fn dv_tree_level_color', e);
+  if (a < 0 || b <= a || c <= b || e <= c || tail <= e) throw new Error('March entry point changed');
+
+  let trace = replaceOnce(s.slice(b, c), 'let near = obs.reserved0.z - shift;', 'let near=max(obs.reserved0.z-shift,tMin11);');
+  trace = replaceOnce(trace, 'dir, 1e20, shift * fp_rate', 'dir, tMax11, shift * fp_rate');
+  trace = replaceOnce(trace, 'let stars_on =', 'm_far=min(m_far,tMax11); let stars_on =');
+  trace = replaceOnce(trace, 'm_emis *= emis_scale;', 'm_emis *= emis_scale; front12=vec4f(front12.x,front12.yzw*emis_scale);');
+  const step = 'vert), fp / d_len) * u_acc.cfg.y';
+  const scale = ['dense', 'anchor'].includes(name) ? '.5'
+    : ['stride', 'thin'].includes(name) ? 'select(1.,3.,smooth12 && np==0u && vert>along/d_len)' : '1.';
+  trace = replaceOnce(trace, step, step + ' * ' + scale);
+  let write = replaceOnce(s.slice(c, e), 'w * m_tau', 'w * ot.x');
+  write = replaceOnce(write, 'ot = mix(pt, ot, w);', 'if (!ANCHOR) {ot = mix(pt, ot, w);}');
+
+  return s.slice(0,a)+`
+var<private> guiding:bool;
+var<private> smooth12:bool;
+var<private> front12:vec4f;
+const ANCHOR=${name==='anchor'};
+const SIDE=${name==='thin'?8:4}u;
+const SPLIT=${name!=='mono'};
+const ADAPT=${!['mono','split'].includes(name)};
+struct Ray11{a:vec4f,b:vec4f,t:vec4f}
+struct Camera11{r0:vec4f,r1:vec4f,r2:vec4f,eye:vec4f,state:vec4f}
+@group(3) @binding(0) var<uniform> camera:Camera11;
+fn axis11(p:vec2f)->vec3f{
+ let xy=(p*2.-vec2f(obs.cam_r0.w,obs.cam_r1.w))/obs.reserved0.y;
+ return obs.cam_r0.xyz*xy.x+obs.cam_r1.xyz*xy.y-obs.cam_r2.xyz;
+}
+fn project11(v:vec3f)->vec2f{
+ return .5*(vec2f(camera.r0.w,camera.r1.w)+camera.r2.w*vec2f(dot(v,camera.r0.xyz),dot(v,camera.r1.xyz))/max(1e-8,-dot(v,camera.r2.xyz)));
+}
+fn trace11(gid:vec3u,tMin11:f32,tMax11:f32)->Ray11{
+ ${trace}
+ return Ray11(ka,kb,ot);
+}
+fn write11(g:vec2u,x:vec4f,y:vec4f,z:vec4f){
+ var ka=x;var kb=y;var ot=z;let gid=vec3u(g,0);
+ ${write}
+ textureStore(out_d,vec2i(g),vec4f(0));
+}
+` + s.slice(tail) + reconstruction;
+}
+
+// Compile to stdout for offline validation, without writing into the source tree.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const seen = new Set();
+  function expand(path) {
+    if (seen.has(path)) return '';
+    seen.add(path);
+    return readFileSync(path, 'utf8').replace(/^\/\/\s*#import\s+(.+)$/gm,
+      (_, file) => expand(resolve(dirname(path), file.trim())));
+  }
+  const march = expand(resolve(here, '../../../src/shaders/photometric/dust-volume-march.wgsl'));
+  process.stdout.write(shader(march, process.argv[2]));
+}
