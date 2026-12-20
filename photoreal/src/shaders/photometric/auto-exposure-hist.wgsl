@@ -1,17 +1,17 @@
 // #import ./splat-types.wgsl
 
-// GPU Reduced-Resolution Log2-Luminance Histogram & Smooth Eye-Adaptation Auto-Exposure
+// GPU Reduced-Resolution Log2-Luminance Histogram & Through-the-Lens Metering
 struct AutoExposureUniform {
   // Physical programs use cfg0.zw for lens limits, cfg2.w for minimum time,
   // cfg1.zw as maximum shutter time and exposure index,
   // cfg2.xyz as base f-number, shutter seconds and sky surface brightness.
   // x = enabled (0/1), y = metering_mode (0=whole, 1=centre, 2=spot_galaxy), z = low_pct, w = high_pct
   cfg0: vec4<f32>,
-  // x = dt_sec, y = tau_brighten_sec, z = tau_darken_sec, w = target_key_lum
+  // xy reserved, z = maximum shutter time, w = target key or ISO
   cfg1: vec4<f32>,
   // x = min_mult, y = max_mult, z = manual_mult, w = base_display_gain
   cfg2: vec4<f32>,
-  // x = spot_cx_px, y = spot_cy_px, z = spot_radius_px, w = reset_snap (1 = immediate)
+  // x = spot_cx_px, y = spot_cy_px, z = spot_radius_px, w reserved
   cfg3: vec4<f32>,
   response: vec4f, // xyz native well fractions per nMgy/s, w frame time the flight software skips
   sky: vec4f,      // xyz background well fractions/s, w stack limit
@@ -135,12 +135,9 @@ fn level_percentile(q: f32, total: f32) -> f32 {
   return AUTO_EXPOSURE_MIN_LOG2+63.*LEVEL_BIN_WIDTH;
 }
 
-// After a long pause use the target directly. Repeated log/exp round
-// trips of an already settled dose can change a quantised display code.
-fn adapting() -> bool {
-  return u_ae.cfg3.w==0. && u_ae.cfg1.x < 16.*u_ae.cfg1.y;
-}
-
+// Meter each optical image independently. The spatial block average and
+// trimmed distribution reject isolated stars without a time-dependent lag.
+// Replaying a detector exposure reuses the reading for that optical image.
 // Black and white levels of the displayed frame, in the meter's surface
 // brightness units (sky excluded). A survey or astrophotographer sets
 // black at the sky background and white near the brightest extended
@@ -152,17 +149,9 @@ fn display_levels() {
   if (total < 1.) { return; }
   let black = exp2(level_percentile(u_ae.tone.x,total));
   let white = max(exp2(level_percentile(u_ae.tone.y,total))*u_ae.tone.z,black*1.01);
-  var b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
-  var w = log2(white);
-  if (adapting() && auto_exp_state[6]>0.) {
-    // Use the same bounded elapsed time as the shutter. A second .5 s
-    // cap left levels drifting by a code after long pauses between views.
-    let k = 1.-exp(-u_ae.cfg1.x/max(u_ae.cfg1.y,.05));
-    b = mix(log2(max(auto_exp_state[5],exp2(AUTO_EXPOSURE_MIN_LOG2))),b,k);
-    w = mix(log2(auto_exp_state[6]),w,k);
-  }
+  let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
   auto_exp_state[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
-  auto_exp_state[6] = exp2(w);
+  auto_exp_state[6] = white;
 }
 
 @compute @workgroup_size(64)
@@ -219,16 +208,8 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       var dose = min(safe,clamp(u_ae.timing.z,shortest,longest));
       let minDose = shortest*pow(n/u_ae.cfg0.w,2.);
       dose = max(dose,minDose);
-      if (adapting() && auto_exp_state[2]>0.) {
-        let tau = u_ae.cfg1.y * select(1.,1.15/.65,dose>auto_exp_state[2]);
-        let smoothed = exp2(mix(log2(auto_exp_state[2]),log2(dose),1.-exp(-u_ae.cfg1.x/tau)));
-        // A rising exposure approaches an exact shutter tick from below.
-        // Settle on the metered dose within half a tick so a faster
-        // preview cannot leave a stationary camera one tick short.
-        if (abs(smoothed-dose) > .5*u_ae.timing.x) { dose = smoothed; }
-      }
       let frame = u_ae.timing.x;
-      // Repeated log/exp adaptation can settle a few ulps below an
+      // The bounded dose can land a few ulps below an
       // exact tick (599.9997 for 600 s). Preserve legal visit times.
       let ticks = min(dose,longest)/frame;
       t = min(longest,max(shortest,floor(ticks+1e-6*ticks)*frame));
@@ -292,10 +273,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     if (pattern == 0u) { average = exp2(max(mean,highlight-6.5)); }
     if (pattern == 3u) { average = exp2(max(mean,highlight-5.0)); }
     // V-band approximation, 1 nMgy/arcsec² = 22.5 AB mag/arcsec².
-    var L = max(1e-10,average*1.08e-4);
-    if (adapting() && auto_exp_state[2]>0.) {
-      L = exp2(mix(log2(auto_exp_state[2]),log2(L),1.-exp(-u_ae.cfg1.x/u_ae.cfg1.y)));
-    }
+    let L = max(1e-10,average*1.08e-4);
     let base = u_ae.cfg2.x;
     var N = base;
     var t = u_ae.cfg2.y;
@@ -380,31 +358,8 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     next_target = clamp(raw_mult, min_mult, max_mult);
   }
 
-  let was_init = auto_exp_state[3] > 0.5 && u_ae.cfg3.w < 0.5;
-  var cur_mult = select(next_target, max(auto_exp_state[0], 1e-4), was_init);
-  var tgt_mult = select(next_target, max(auto_exp_state[1], 1e-4), was_init);
-
-  if (!was_init) {
-    auto_exp_state[0] = next_target;
-    auto_exp_state[1] = next_target;
-    auto_exp_state[2] = metered_lum;
-    auto_exp_state[3] = 1.0;
-    return;
-  }
-
-  // 0.8% log deadband eliminates micro-flicker from single stars crossing screen borders
-  if (abs(log(next_target / tgt_mult)) > 0.008) {
-    tgt_mult = next_target;
-  }
-
-  let dt = clamp(u_ae.cfg1.x, 0.0, 0.5);
-  // Asymmetric adaptation: faster stopping-down into bright cores, smooth eye dark-adaptation into space
-  let tau = select(max(u_ae.cfg1.y, 0.05), max(u_ae.cfg1.z, 0.05), tgt_mult > cur_mult);
-  let alpha = 1.0 - exp(-dt / tau);
-  let new_mult = clamp(exp(log(cur_mult) + (log(tgt_mult) - log(cur_mult)) * alpha), min_mult, max_mult);
-
-  auto_exp_state[0] = new_mult;
-  auto_exp_state[1] = tgt_mult;
+  auto_exp_state[0] = next_target;
+  auto_exp_state[1] = next_target;
   auto_exp_state[2] = metered_lum;
   auto_exp_state[3] = 1.0;
 }

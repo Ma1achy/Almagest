@@ -470,11 +470,11 @@ export interface ObsState {
   /** Unset follows the instrument. Keep the saved filmic_aces ID for ACES 2. */
   displayGamut?: 'srgb' | 'display-p3';
   tonemapMode?: 'cinematic_asinh' | 'lupton_asinh' | 'filmic_aces';
-  /** Enable GPU log2-luminance histogram auto-exposure with temporal eye-adaptation. */
+  /** Enable GPU log2-luminance histogram auto-exposure. */
   autoExposure?: boolean;
   /** Metering pattern for every automatic exposure, film bodies included. */
   meteringMode?: 'matrix' | 'centre' | 'spot' | 'highlight';
-  /** Temporal eye-adaptation speed tau_adapt in seconds (default 0.85 s). */
+  /** Legacy saved observation field. The telescope meters each image directly. */
   adaptationTimeSec?: number;
   /** Request float16 extended-range HDR WebGPU swapchain where supported by browser/display. */
   preferHdrDisplay?: boolean;

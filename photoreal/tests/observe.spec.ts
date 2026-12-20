@@ -25,7 +25,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   const ids=()=>fields.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-control')));
   await expect(page.locator('.body-camera strong')).toHaveText('Ideal space camera');
   await expect(page.getByRole('button',{name:'Auto',exact:true})).toHaveAttribute('aria-pressed','true');
-  expect(await ids()).toEqual(['freezeDetectorNoise','meteringMode','adaptationTimeSec']);
+  expect(await ids()).toEqual(['freezeDetectorNoise','meteringMode']);
   await expect(page.locator('.body-camera')).toContainText('ISO',{timeout:30000});
   for (const [stage,expected] of Object.entries({
     Optics:['apertureDiameterM','unlockOptics','focalLength_mm'], Filters:['bandR','bandG','bandB'],

@@ -14,8 +14,6 @@ import { SplatBufferWriter } from './writer';
 // Shared across the entire view. The catalogue and its dust phase keys
 // never change when an observation resolves a different set of stars.
 const CAPACITY = 32768;
-// Foreground columns a live frame may integrate (see ClusterFrame.fronts).
-const LIVE_REFRESH = 32;
 
 /** Five-sigma point detection over a noise-equivalent PSF footprint.
  * Detector uniforms carry electrons per nMgy, sky + dark, read rms and reads.
@@ -119,15 +117,9 @@ export class ClusterFrame {
   private readonly used: Uint8Array;
   private readonly keys: Float64Array;
   private readonly placementSeeds: Float64Array;
-  // Foreground tau and brightness per source with the eye and near clip
-  // they were integrated for. Turning the camera in place, or moving it by
-  // under 1% of a cluster's range, reuses them. A live frame refreshes at
-  // most LIVE_REFRESH of the stalest columns and keeps the rest until the
-  // eye has moved 4% of the range; a still always refreshes every one.
+  // Turning in place can reuse foreground integrals. Reusing a nearby
+  // eye instead makes the detection threshold depend on the flight path.
   private readonly fronts: Float64Array;
-  private readonly stale: Float64Array;
-  // Sources whose column the previous frame needed.
-  private readonly wanted: Uint8Array;
   private lastView = '';
   activeCount = 0;
   private highWater = 0;
@@ -170,38 +162,17 @@ export class ClusterFrame {
     this.beams = new Float64Array(this.sources.length);
     this.limits = new Float64Array(this.sources.length);
     this.fronts = new Float64Array(6 * this.sources.length).fill(NaN);
-    this.stale = new Float64Array(this.sources.length);
-    this.wanted = new Uint8Array(this.sources.length);
   }
 
   /** Returns the same sources consumed by clusterUnresolvedEmissivity.
    * Only their remaining fraction is uploaded to the diffuse pass. */
   update(camera: CameraState, seed: number, limitNmgy: number, kpcPerUnit: number, beamPixels: number,
-    detector?: { co: Float32Array; area: number }, live = false) {
-    const view = [cameraViewKey(camera),seed,limitNmgy,kpcPerUnit,beamPixels,detector?.area,detector?.co[17],detector?.co[27],live].join('/');
+    detector?: { co: Float32Array; area: number }) {
+    const view = [cameraViewKey(camera),seed,limitNmgy,kpcPerUnit,beamPixels,detector?.area,detector?.co[17],detector?.co[27]].join('/');
     if (view === this.lastView) return this.sources;
     this.lastView = view;
     const eye = cameraEye(camera), rot = cameraRotationMatrix(camera), focal = cameraFocalPx(camera);
     const near = camera.nearClip ?? .012;
-    // Eye travel since each column was integrated, in units of its range.
-    // A live frame refreshes the stalest first; every other column is
-    // reused until it is four times past the still tolerance.
-    let cutoff = .01;
-    if (live && this.ctx && detector) {
-      const f = this.fronts, moved = this.stale;
-      let count = 0;
-      for (let i = 0; i < this.sources.length; i++) {
-        const c = this.sources[i]!.center, o = 6*i;
-        const range = Math.max(near, Math.hypot(c[0]-eye[0]!, c[1]-eye[1]!, c[2]-eye[2]!));
-        // A new or never-integrated column is always refreshed below.
-        moved[i] = this.wanted[i] && f[o+3] === near ? Math.hypot(f[o]!-eye[0]!, f[o+1]!-eye[1]!, f[o+2]!-eye[2]!) / range : 0;
-        if (moved[i]! >= .01) count++;
-      }
-      if (count > LIVE_REFRESH) {
-        const order = Float64Array.from(moved.filter(m => m >= .01)).sort();
-        cutoff = Math.min(.04, order[order.length - LIVE_REFRESH]!);
-      }
-    }
     let demand = 0;
     for (let i = 0; i < this.sources.length; i++) {
       const s = this.sources[i]!;
@@ -225,12 +196,9 @@ export class ClusterFrame {
       // M_sun,r = 4.65 AB, distance modulus with range in kpc.
       let limit = limitNmgy * 10 ** (.4 * (4.65 + 10 - 22.5)) * (range*kpcPerUnit) ** 2 / 1e6;
       const lf = this.functions[i]!;
-      this.wanted[i] = 0;
       if (this.ctx && detector && edge > -radius && limit < lf.top) {
-        this.wanted[i] = 1;
         const f = this.fronts, o = 6*i;
-        // The column changes slowly with the eye: reuse it within 1% of the range.
-        if (!(Math.hypot(f[o]!-eye[0]!, f[o+1]!-eye[1]!, f[o+2]!-eye[2]!) < cutoff*range) || f[o+3] !== near) {
+        if (f[o] !== eye[0] || f[o+1] !== eye[1] || f[o+2] !== eye[2] || f[o+3] !== near) {
           const {tau,brightness} = foreground(this.ctx,s.center,x,y,z,range,near);
           f[o] = eye[0]!; f[o+1] = eye[1]!; f[o+2] = eye[2]!; f[o+3] = near;
           f[o+4] = tau; f[o+5] = brightness;

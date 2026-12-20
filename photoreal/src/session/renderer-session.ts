@@ -532,8 +532,7 @@ export class RendererSession {
   /** frame(now) would draw: something changed, content is still refining, or exposure is adapting. */
   wantsFrame(now: number): boolean {
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
-    const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
-    const adapting = metering && this.obs.presentMode===1 && now<this.adaptUntil;
+    const adapting = film && this.obs.filmAutomatic && this.obs.presentMode===1 && now<this.adaptUntil;
     return Boolean(this.dirty || this.refining || this.continuousRender || adapting);
   }
 
@@ -568,8 +567,8 @@ export class RendererSession {
       detectorOnly = canReuse && !!view && view === this.lastOpticalView && !!(patternChanged || developmentChanged);
       // Processing the same negative does not restart metering. Preserve
       // any existing adaptation window if the camera moved recently.
-      if (this.dirty && (!detectorOnly || patternChanged)) {
-        this.adaptUntil = now + (film ? .85 : this.obs.adaptationTimeSec ?? .85)*5000;
+      if (film && this.dirty && (!detectorOnly || patternChanged)) {
+        this.adaptUntil = now + .85*5000;
       }
       this.lastOpticalView = view;
       this.lastPattern = meteringMode;
@@ -617,9 +616,7 @@ export class RendererSession {
     this.dirty = scene !== this.params;
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
-      Boolean(tel.dustAccumulating) ||
-      Boolean(tel.starfield.budgetExhausted) ||
-      Boolean(tel.starfield.fadingIn);
+      Boolean(tel.dustAccumulating);
     this.boot.firstFrameMs ??= performance.now();
     if (!this.refining && !this.dirty) this.boot.settledMs ??= performance.now();
     return tel;

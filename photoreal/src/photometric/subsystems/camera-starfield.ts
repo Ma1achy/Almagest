@@ -81,10 +81,6 @@ export interface CameraStarfieldStats {
   unchangedPrefix?: number;
   /** True when per-primitive `outWeights` are unchanged from the previous frame. */
   weightsUnchanged?: boolean;
-  /** True when synchronous generation stopped at `maxSyncGenBudgetMs` and more cells remain to stream next frame. */
-  budgetExhausted?: boolean;
-  /** True when newly streamed cells are mid-ramp in their 6-frame anti-pop entrance fade. */
-  fadingIn?: boolean;
 }
 
 function u32ToF01(u: number): number {
@@ -401,6 +397,11 @@ function stellarFocus(camera:CameraState) {
   const tRayTarget=tOrigin+smoothstep01(.05,.35,Math.abs(z))*(plane-tOrigin);
   return {tOrigin,tRayTarget};
 }
+
+// Companions can be 0.03 cells outside their primary's cell. Include
+// that reach in the broad phase while keeping the 1.96 radial taper.
+const binaryLevel = 8;
+const cellReach = (level: number) => level >= binaryLevel ? 1.99 : 1.96;
 
 const CLIPMAP_LEVELS = Array.from({length:CLIPMAP_DEPTH},(_,i)=>({
   level:i+1, cellSize:CLIPMAP_CELL*2**-i,
@@ -927,11 +928,10 @@ export class CameraStarfieldRefiner {
   // admitted star records across a dust edit, never an admission decision.
   private readonly stellarCells = new Map<number, CachedCellEntry>();
   private stellarKey?: string;
-  private refineTick = 0;
-  private readonly cellDeferredKeys = new Set<number>();
-  private readonly cellBornTick = new Map<number, number>();
   private prevCopiedCells = new Float64Array(0);
   private prevCopiedCount = -1;
+  private compactWords = new Uint32Array(0);
+  private compactCount = 0;
   private lastDebugBoxes: OctreeCellDebugBox[] = [];
   private lastPoseKey = '';
   private lastMemoStats: CameraStarfieldStats | null = null;
@@ -952,9 +952,8 @@ export class CameraStarfieldRefiner {
     this.stellarCells.clear();
     this.stellarKey = undefined;
     this.cellCache.clear();
-    this.cellDeferredKeys.clear();
-    this.cellBornTick.clear();
     this.prevCopiedCount = -1;
+    this.compactCount = 0;
     this.lastPoseKey = '';
     this.lastMemoStats = null;
     this.anchorBuckets.clear();
@@ -981,15 +980,8 @@ export class CameraStarfieldRefiner {
           if (sourceAnchors.some(id => id !== -1 && this.ctx?.anchors[id]?.kind !== 1)) continue;
         }
         this.insertCache(e.key53, new Float32Array(e.buffer), sourceAnchors);
-        if (this.cellDeferredKeys.has(e.key53)) {
-          this.cellDeferredKeys.delete(e.key53);
-          this.cellBornTick.set(e.key53, this.refineTick + 1);
-        }
         added++;
       }
-    }
-    if (added > 0) {
-      this.lastPoseKey = '';
     }
     return added;
   }
@@ -1046,10 +1038,10 @@ export class CameraStarfieldRefiner {
         const ciy = Math.floor(fy / cs);
         const ciz = Math.floor(fz / cs);
         let hasBulgeLobe = false;
-        if (lIdx <= 3 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
+        if (lIdx <= 2 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
           const bOrigin = Math.hypot(eyeX + tOrigin * fwdX, eyeY + tOrigin * fwdY, eyeZ + tOrigin * fwdZ);
           const bulgeCellPx = (focalPx / Math.max(tOrigin, nearClip)) * cs;
-          hasBulgeLobe = bOrigin < 1.35 && bulgeCellPx >= 26.0 && bulgeCellPx <= 2900.0;
+          hasBulgeLobe = bOrigin < 1.35 && bulgeCellPx > 24 && bulgeCellPx < 2900;
         }
         const nLobes = hasBulgeLobe ? 2 : 1;
         for (let lobe = 0; lobe < nLobes && out.length < maxNewCells; lobe++) {
@@ -1064,13 +1056,10 @@ export class CameraStarfieldRefiner {
             const ix = lCix + off[0];
             const iy = lCiy + off[1];
             const iz = lCiz + off[2];
-            if (lobe === 1 && Math.abs(ix - cix) <= 2 && Math.abs(iy - ciy) <= 2 && Math.abs(iz - ciz) <= 2) {
-              continue;
-            }
             const bx = Math.max(ix * cs - lFx, 0.0, lFx - (ix + 1) * cs);
             const by = Math.max(iy * cs - lFy, 0.0, lFy - (iy + 1) * cs);
             const bz = Math.max(iz * cs - lFz, 0.0, lFz - (iz + 1) * cs);
-            if (bx * bx + by * by + bz * bz >= 3.8416 * cs * cs) continue;
+            if (bx * bx + by * by + bz * bz >= (cellReach(lt.level) * cs) ** 2) continue;
             const key53 = encodeCellKey53(lt.level, ix, iy, iz);
             if (seen.has(key53)) continue;
             seen.add(key53);
@@ -1167,9 +1156,8 @@ export class CameraStarfieldRefiner {
     this.modelKey = modelKey;
     this.ctx = ctx;
     this.cellCache.clear();
-    this.cellDeferredKeys.clear();
-    this.cellBornTick.clear();
     this.prevCopiedCount = -1;
+    this.compactCount = 0;
     this.lastPoseKey = '';
     this.lastMemoStats = null;
     this.anchorBuckets.clear();
@@ -1400,7 +1388,7 @@ export class CameraStarfieldRefiner {
       starsEmitted++;
 
       // Field / OB visual binary companion at parsec zoom (level >= 8)
-      if (level >= 8 && u32ToF01(h3 ^ h4) < (age < 7.8 ? 0.55 : 0.34)) {
+      if (level >= binaryLevel && u32ToF01(h3 ^ h4) < (age < 7.8 ? 0.55 : 0.34)) {
         const sepB = cellSize * (0.005 + 0.025 * u32ToF01(h0 ^ h5));
         const angB = 2.0 * Math.PI * u32ToF01(h1 ^ h4);
         const qB = 0.28 + 0.62 * u32ToF01(h2 ^ h5);
@@ -1443,7 +1431,6 @@ export class CameraStarfieldRefiner {
       const oldest = this.cellCache.keys().next();
       if (!oldest.done) {
         this.cellCache.delete(oldest.value);
-        this.cellBornTick.delete(oldest.value);
       }
     }
     const entry = { block, sourceAnchors };
@@ -1463,11 +1450,8 @@ export class CameraStarfieldRefiner {
 
   private curCopiedCells = new Float64Array(1024);
 
-  /**
-   * Gather active dynamic Level 1..15 camera-centred clipmap octree primitives into `outSplats` & `outWeights`
-   * with 3D screen-frustum culling, per-primitive continuous radial + pixel-size `lodWeight` (`0.0000` at cell walls
-   * => ZERO cell-boundary popping!), and cell-signature dirty detection (`splatsChanged = false` skips 2.9 MB GPU upload!).
-   */
+  /** Gather the union of the camera and bulge supports on the stellar
+   * lattice. Cell keys identify whole blocks for incremental uploads. */
   updateDynamicOctree(
     camera: CameraState,
     outSplats: Float32Array,
@@ -1475,7 +1459,6 @@ export class CameraStarfieldRefiner {
     weightStartIdx: number,
     maxDynamicSlots: number,
     collectDebug = false,
-    maxSyncGenBudgetMs = 0,
     outSourceAnchors?: Int32Array,
     projected = 0,
   ): CameraStarfieldStats {
@@ -1527,15 +1510,9 @@ export class CameraStarfieldRefiner {
         weightsUnchanged: true,
       };
     }
-    const genStartMs = maxSyncGenBudgetMs > 0 ? performance.now() : 0;
-    if (maxSyncGenBudgetMs <= 0) {
-      this.cellDeferredKeys.clear();
-      this.cellBornTick.clear();
-    }
-    let budgetExhausted = false;
-    let fadingIn = false;
-    const curTick = ++this.refineTick;
-
+    // Publish the complete spatial cut. Prefetch only changes the cost of
+    // generating a cell. A deadline or birth tick here changes both visible
+    // ranks and the normalisation of every other star in the population.
     const rCam = cameraRotationMatrix(camera);
     const r00 = rCam[0] ?? 1;
     const r01 = rCam[1] ?? 0;
@@ -1586,31 +1563,18 @@ export class CameraStarfieldRefiner {
     let misses = 0;
     let copiedCellCount = 0;
 
-    // Pass 0 (lobe = 0): Primary camera-focus clipmap L1..L15 gets >= 46,500 slots so near-field local stars NEVER starve!
-    // Pass 1 (lobe = 1): Secondary Galactic Bulge lobe (L2..L3 around (0,0,0)) uses remaining <= 7,500 headroom slots for S5 Baade's Window!
-    const primarySlotCap =
-      dGalEye < 0.45 && tOrigin > 0.35 && tOrigin < 3.6
-        ? Math.max(maxDynamicSlots - 7500, Math.floor(maxDynamicSlots * 0.85))
-        : maxDynamicSlots;
-
+    // Evaluate both supports before imposing the storage limit. In the
+    // ordinary case the cut fits directly in the upload buffers.
+    let records = outSplats;
+    let weights = outWeights;
+    let owners = outSourceAnchors;
+    const stride = RADIATIVE_SPLAT_3D_FLOATS;
     for (let lobe = 0; lobe < 2; lobe++) {
-      const slotCap = lobe === 0 ? primarySlotCap : maxDynamicSlots;
       const maxLIdx = lobe === 0 ? levels - 1 : 2;
-      if (lobe === 1 && (dGalEye >= 0.45 || tOrigin <= 0.25 || tOrigin >= 3.6)) {
-        break;
-      }
+      if (lobe === 1 && (dGalEye >= 0.45 || tOrigin >= 3.6)) break;
 
-      const minHeadroom = Math.min(1800, Math.max(320, Math.floor(slotCap * 0.035)));
-
-      for (let lIdx = lobe === 0 ? 0 : 1; lIdx <= maxLIdx; lIdx++) {
+      for (let lIdx = 0; lIdx <= maxLIdx; lIdx++) {
         const lt = CLIPMAP_LEVELS[lIdx]!;
-        // Guard level entry with proportional headroom and fair per-level reservation so coarse levels NEVER starve deep parsec shells!
-        if (slotCap - written < minHeadroom) break;
-        const remLevels = maxLIdx + 1 - lIdx;
-        const levelWriteLimit =
-          lobe === 0 && slotCap < 48000
-            ? Math.min(slotCap, written + Math.max(640, Math.floor(((slotCap - written) * 1.35) / remLevels)))
-            : slotCap;
         const cs = lt.cellSize;
 
         // Keep nearby shells eye-centred so rotation cannot reshuffle stars.
@@ -1625,7 +1589,7 @@ export class CameraStarfieldRefiner {
         const cix = Math.floor(fx / cs);
         const ciy = Math.floor(fy / cs);
         const ciz = Math.floor(fz / cs);
-        const cellBoundingRad = 0.867 * cs; // sqrt(3)/2 * cs
+        const cellBoundingRad = (lt.level >= binaryLevel ? .897 : .867) * cs;
 
         let wBulgeLobe = 0.0;
         if (lIdx <= 2 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
@@ -1635,14 +1599,17 @@ export class CameraStarfieldRefiner {
             eyeZ + tOrigin * fwdZ,
           );
           const bulgeCellPx = (focalPx / Math.max(tOrigin, nearClip)) * cs;
-          if (bOrigin < 1.35 && bulgeCellPx >= 26.0 && bulgeCellPx <= 2900.0) {
+          if (bOrigin < 1.35 && bulgeCellPx > 24 && bulgeCellPx < 2900) {
             wBulgeLobe =
+              smoothstep01(24, 26, bulgeCellPx) *
+              (1 - smoothstep01(2600, 2900, bulgeCellPx)) *
+              (1 - smoothstep01(3.25, 3.6, tOrigin)) *
               smoothstep01(1.10 * cs, 1.85 * cs, tOrigin) *
               (1.0 - smoothstep01(0.65, 1.35, bOrigin)) *
               (1.0 - smoothstep01(0.15, 0.45, dGalEye));
           }
         }
-        if (lobe === 1 && wBulgeLobe <= 1e-3) continue;
+        if (lobe === 1 && wBulgeLobe <= 0) continue;
 
         const lFx = lobe === 0 ? fx : 0.0;
         const lFy = lobe === 0 ? fy : 0.0;
@@ -1653,32 +1620,30 @@ export class CameraStarfieldRefiner {
         const lobeScale = lobe === 0 ? 1.0 : wBulgeLobe;
 
         for (let oIdx = 0; oIdx < SORTED_CELL_OFFSETS_5X5X5.length; oIdx++) {
-          if (written >= levelWriteLimit) break;
           const off = SORTED_CELL_OFFSETS_5X5X5[oIdx]!;
           const ix = lCix + off[0];
           const iy = lCiy + off[1];
           const iz = lCiz + off[2];
-          // O(1) deduplication: skip any bulge-lobe cell already inside the primary eye-focus 5x5x5 shell!
-          if (
-            lobe === 1 &&
-            Math.abs(ix - cix) <= 2 &&
-            Math.abs(iy - ciy) <= 2 &&
-            Math.abs(iz - ciz) <= 2
-          ) {
-            continue;
-          }
-
           const cellCx = (ix + 0.5) * cs;
           const cellCy = (iy + 0.5) * cs;
           const cellCz = (iz + 0.5) * cs;
 
-          // 1. Exact point-to-cell-AABB distance bound: any primitive in [ix*cs, (ix+1)*cs] has dist >= dBox.
-          const bx = Math.max(ix * cs - lFx, 0.0, lFx - (ix + 1) * cs);
-          const by = Math.max(iy * cs - lFy, 0.0, lFy - (iy + 1) * cs);
-          const bz = Math.max(iz * cs - lFz, 0.0, lFz - (iz + 1) * cs);
-          if (bx * bx + by * by + bz * bz >= 3.8416 * cs * cs) continue;
+          // The two lobes share a lattice. The primary cube also contains
+          // cells rejected by its radial test. Only skip the intersection
+          // of the actual supports, or stars blink at every cube crossing.
+          const bx = Math.max(ix * cs - fx, 0, fx - (ix + 1) * cs);
+          const by = Math.max(iy * cs - fy, 0, fy - (iy + 1) * cs);
+          const bz = Math.max(iz * cs - fz, 0, fz - (iz + 1) * cs);
+          const primary = bx * bx + by * by + bz * bz < (cellReach(lt.level) * cs) ** 2;
+          if (lobe === 0 ? !primary : primary && lIdx < levels) continue;
+          if (lobe === 1) {
+            const dx = Math.max(ix, 0, -ix - 1);
+            const dy = Math.max(iy, 0, -iy - 1);
+            const dz = Math.max(iz, 0, -iz - 1);
+            if (dx * dx + dy * dy + dz * dz >= 1.96 ** 2) continue;
+          }
 
-          // 2. Fast 3D Bounding-Sphere Screen-Frustum Cull (frees >85% of dynamic slots at 128x..4096x zoom!)
+          // Conservatively reject cells outside the padded viewport.
           const vdx = cellCx - origX;
           const vdy = cellCy - origY;
           const vdz = cellCz - origZ;
@@ -1700,64 +1665,51 @@ export class CameraStarfieldRefiner {
           }
 
           const key53 = encodeCellKey53(lt.level, ix, iy, iz);
-          const wasCached = this.cellCache.has(key53);
-          if (maxSyncGenBudgetMs > 0 && !wasCached) {
-            if (budgetExhausted || performance.now() - genStartMs >= maxSyncGenBudgetMs) {
-              budgetExhausted = true;
-              this.cellDeferredKeys.add(key53);
-              continue;
-            }
-          }
           const { block, sourceAnchors, hit } = this.getOrGenerateOctreeCell(lt.level, ix, iy, iz, cs);
           if (hit) hits++;
-          else {
-            misses++;
-            if (this.cellDeferredKeys.has(key53)) {
-              this.cellDeferredKeys.delete(key53);
-              this.cellBornTick.set(key53, curTick);
-            }
-          }
-
-          let cellFade = 1.0;
-          const born = this.cellBornTick.get(key53);
-          if (born !== undefined) {
-            const age = curTick - born + 1;
-            if (age >= 6) {
-              this.cellBornTick.delete(key53);
-            } else {
-              cellFade = age / 6.0;
-              fadingIn = true;
-            }
-          }
+          else misses++;
 
           const nPrims = block.length / RADIATIVE_SPLAT_3D_FLOATS;
           if (nPrims <= 0) continue;
 
-          const countToCopy = Math.min(nPrims, slotCap - written);
-          if (outSourceAnchors) {
-            if (!sourceAnchors) throw new Error('Missing young-anchor ownership for cached block');
-            outSourceAnchors.set(sourceAnchors.subarray(0, countToCopy), written);
+          const end = written + nPrims;
+          if (end > maxDynamicSlots && (records === outSplats || end * stride > records.length)) {
+            const capacity = 2 * end;
+            const grown = new Float32Array(capacity * stride);
+            copySplatRecords(grown, 0, records, written);
+            records = grown;
+            const fades = new Float32Array(weightStartIdx + capacity);
+            fades.set(weights.subarray(weightStartIdx, weightStartIdx + written), weightStartIdx);
+            weights = fades;
+            if (owners) {
+              const ids = new Int32Array(capacity);
+              ids.set(owners.subarray(0, written));
+              owners = ids;
+            }
           }
-          copySplatRecords(outSplats, written, block, countToCopy);
+          if (owners) {
+            if (!sourceAnchors) throw new Error('Missing young-anchor ownership for cached block');
+            owners.set(sourceAnchors, written);
+          }
+          copySplatRecords(records, written, block, nPrims);
 
-          // Per-primitive continuous radial + projected-pixel-size cross-fade weight!
-          // Reaches exact 0.0000 inside 1.96 * cs (< 2.0 * cs 5x5x5 wall) => ZERO cell-boundary popping!
+          // Both lobes vanish before the edge of the five-cell stencil.
           // Scene coordinates are bounded. Avoid scaled hypot in the inner loop.
           const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
           const invCs = 1.0 / cs;
           let maxWInCell = 0.0;
-          for (let pIdx = 0; pIdx < countToCopy; pIdx++) {
+          for (let pIdx = 0; pIdx < nPrims; pIdx++) {
             const bo = pIdx * RADIATIVE_SPLAT_3D_FLOATS;
             const px = block[bo] ?? 0;
             const py = block[bo + 1] ?? 0;
             const pz = block[bo + 2] ?? 0;
             let wRad = (1.0 - smoothstep01(1.16, 1.96, distance(px - lFx, py - lFy, pz - lFz) * invCs)) * lobeScale;
-            if (wBulgeLobe > 1e-3 && lobe === 0) {
+            if (wBulgeLobe > 0 && lobe === 0) {
               const wBulgePrim = wBulgeLobe * (1.0 - smoothstep01(1.16, 1.96, distance(px, py, pz) * invCs));
               if (wBulgePrim > wRad) wRad = wBulgePrim;
             }
             if (wRad <= 0.0) {
-              outWeights[weightStartIdx + written + pIdx] = 0.0;
+              weights[weightStartIdx + written + pIdx] = 0.0;
               continue;
             }
             const dEyePrim = distance(px - eyeX, py - eyeY, pz - eyeZ);
@@ -1765,8 +1717,8 @@ export class CameraStarfieldRefiner {
             const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
             const cellPx = sP * cs;
             const wProj = smoothstep01(24, 50, cellPx);
-            const wPrim = wRad * wProj * cellFade * local;
-            outWeights[weightStartIdx + written + pIdx] = wPrim;
+            const wPrim = wRad * wProj * local;
+            weights[weightStartIdx + written + pIdx] = wPrim;
             if (wPrim > maxWInCell) maxWInCell = wPrim;
           }
 
@@ -1778,9 +1730,9 @@ export class CameraStarfieldRefiner {
           }
           // Store the key and count separately so the comparison stays exact at deep levels.
           this.curCopiedCells[signatureIndex] = key53;
-          this.curCopiedCells[signatureIndex + 1] = countToCopy;
+          this.curCopiedCells[signatureIndex + 1] = nPrims;
           copiedCellCount++;
-          written += countToCopy;
+          written += nPrims;
 
           if (collectDebug && maxWInCell > 1e-4) {
             this.lastDebugBoxes.push({
@@ -1791,7 +1743,7 @@ export class CameraStarfieldRefiner {
               maxX: (ix + 1) * cs,
               maxY: (iy + 1) * cs,
               maxZ: (iz + 1) * cs,
-              primCount: countToCopy,
+              primCount: nPrims,
               weight: maxWInCell,
             });
           }
@@ -1799,25 +1751,70 @@ export class CameraStarfieldRefiner {
       }
     }
 
-    // Cell keys name immutable records. A truncated last cell can
-    // still share its leading records when the slot budget changes.
-    let unchangedPrefix = 0;
-    const signatureLength = copiedCellCount * 2;
-    let splatsChanged = copiedCellCount !== this.prevCopiedCount;
-    const common = Math.min(copiedCellCount, this.prevCopiedCount);
-    for (let i = 0; i < common; i++) {
-      const k = 2 * i;
-      if (this.curCopiedCells[k] !== this.prevCopiedCells[k]) { splatsChanged = true; break; }
-      const current = this.curCopiedCells[k + 1]!, previous = this.prevCopiedCells[k + 1]!;
-      unchangedPrefix += Math.min(current, previous);
-      if (current !== previous) { splatsChanged = true; break; }
-    }
-    if (splatsChanged) {
-      if (this.prevCopiedCells.length < signatureLength) {
-        this.prevCopiedCells = new Float64Array(Math.max(signatureLength, 1024));
+    // When the pool fills, fade to zero at the first omitted apparent
+    // flux. Switching ranks at the threshold therefore swaps zero light.
+    // PopulationWeights accounts for the remaining LF budget before the
+    // detector splits each retained record into point and field.
+    if (records !== outSplats) {
+      const scores = new Float64Array(written);
+      for (let i = 0; i < written; i++) {
+        const o = i * stride;
+        const a = records[o + Word.log_amp]!;
+        if (a <= -22) continue;
+        const dx = records[o]! - eyeX, dy = records[o+1]! - eyeY, dz = records[o+2]! - eyeZ;
+        const lum = a > 20 ? a : Math.log1p(Math.exp(a));
+        scores[i] = weights[weightStartIdx+i]! * lum / Math.max(nearClip*nearClip, dx*dx + dy*dy + dz*dz);
       }
-      this.prevCopiedCells.set(this.curCopiedCells.subarray(0, signatureLength));
-      this.prevCopiedCount = copiedCellCount;
+      const floor = scores.slice().sort()[written - maxDynamicSlots - 1]!;
+      const src = new Uint32Array(records.buffer, records.byteOffset, records.length);
+      const dst = new Uint32Array(outSplats.buffer, outSplats.byteOffset, outSplats.length);
+      let n = 0;
+      for (let i = 0; i < written; i++) {
+        const score = scores[i]!;
+        if (score <= floor) continue;
+        const fade = floor > 0 ? smoothstep01(1, 2, score / floor) : 1;
+        outWeights[weightStartIdx+n] = weights[weightStartIdx+i]! * fade;
+        for (let k = 0; k < stride; k++) dst[n*stride+k] = src[i*stride+k]!;
+        if (outSourceAnchors) outSourceAnchors[n] = owners![i]!;
+        n++;
+      }
+      written = n;
+    }
+
+    // A compacted cut can change inside a cell. Compare actual words
+    // (including seed bits), reserving the shadow only on overflow.
+    let unchangedPrefix = 0;
+    let splatsChanged: boolean;
+    if (records !== outSplats) {
+      const words = new Uint32Array(outSplats.buffer, outSplats.byteOffset, written * stride);
+      const limit = this.prevCopiedCount === -1 ? Math.min(written, this.compactCount) * stride : 0;
+      let i = 0;
+      while (i < limit && words[i] === this.compactWords[i]) i++;
+      unchangedPrefix = Math.floor(i / stride);
+      splatsChanged = unchangedPrefix !== written || this.compactCount !== written;
+      if (this.compactWords.length < words.length) this.compactWords = new Uint32Array(maxDynamicSlots * stride);
+      this.compactWords.set(words);
+      this.compactCount = written;
+      this.prevCopiedCount = -1;
+    } else {
+      this.compactCount = 0;
+      splatsChanged = copiedCellCount !== this.prevCopiedCount;
+      const common = Math.min(copiedCellCount, this.prevCopiedCount);
+      for (let i = 0; i < common; i++) {
+        const k = 2 * i;
+        if (this.curCopiedCells[k] !== this.prevCopiedCells[k] ||
+            this.curCopiedCells[k+1] !== this.prevCopiedCells[k+1]) {
+          splatsChanged = true;
+          break;
+        }
+        unchangedPrefix += this.curCopiedCells[k+1]!;
+      }
+      if (splatsChanged) {
+        const length = copiedCellCount * 2;
+        if (this.prevCopiedCells.length < length) this.prevCopiedCells = new Float64Array(Math.max(length, 1024));
+        this.prevCopiedCells.set(this.curCopiedCells.subarray(0, length));
+        this.prevCopiedCount = copiedCellCount;
+      }
     }
 
     const resultStats: CameraStarfieldStats = {
@@ -1830,11 +1827,9 @@ export class CameraStarfieldRefiner {
       splatsChanged,
       unchangedPrefix,
       weightsUnchanged: false,
-      budgetExhausted,
-      fadingIn,
     };
 
-    if (poseKey !== '' && !budgetExhausted && !fadingIn) {
+    if (poseKey !== '') {
       this.lastPoseKey = poseKey;
       this.lastMemoStats = {
         ...resultStats,

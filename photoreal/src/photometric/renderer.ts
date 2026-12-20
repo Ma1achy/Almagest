@@ -571,10 +571,7 @@ export class RenderResources {
   private filmSceneKey?: string;
   private readonly camOpticsF32 = new Float32Array(60);
   private readonly autoExpUniF32 = new Float32Array(40);
-  private meterKey = "";
-  private meterPose = "";
   private lastAutoExpEnabled = false;
-  private lastAutoExpTimeMs = -1;
   private prevSpotPx: [number, number] | null = null;
   private readonly lodUniBytes = new ArrayBuffer(32);
   private readonly lodUniU32 = new Uint32Array(this.lodUniBytes, 0, 4);
@@ -1590,7 +1587,7 @@ export class RenderResources {
       const co = this.camOpticsF32;
       const beam = Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2);
       this.clusters.update(camera, params.seed, detectionLimit(co, beam), scale * (1 + obs.redshiftZ)**2, beam,
-        {co, area: grid.solidAngleArcsec2}, this.deferOptics);
+        {co, area: grid.solidAngleArcsec2});
       const stars = this.clusters.members;
       // Cluster members already passed the detector test. Their parent
       // retains the complement in the volume, outside the field-star LF.
@@ -1770,32 +1767,16 @@ export class RenderResources {
     co[14] = effCamCfg.detectorType === 'ccd' ? 1 : 0;
     dev.queue.writeBuffer(this.camOpticsUniformBuf, 0, co);
 
-    const dtSec = this.exposureDelta();
     const aeOn = (!!program || Boolean(obs.autoExposure)) && (obs.presentMode === 1 || calibrated);
-    const meterKey = [presetId,program,obs.surveyPreset].join('/');
-    const snapFlag = aeOn && (!this.lastAutoExpEnabled || this.meterKey!==meterKey) ? 1 : 0;
-    this.meterKey = meterKey;
     this.lastAutoExpEnabled = aeOn;
     // Survey programs plan a fixed dose from the whole detector.
     const meterIdx = meterPattern(obs, survey);
-    // Adapt like an eye while the camera moves, so stars and the bulge
-    // entering the frame cannot pump it. A still camera meters its frame
-    // within a tenth of a second, so an edit settles without drift.
-    const pose = [camera.mode,camera.flyPos,camera.flyQuat,camera.inclDeg,camera.azDeg,camera.zoom,
-      camera.panGal,camera.fovYDeg,camera.width,camera.height,camera.digitalZoom].join();
-    const still = pose === this.meterPose;
-    this.meterPose = pose;
-    const tauBase = still ? .1 : Math.min(Math.max(obs.adaptationTimeSec ?? 0.85, 0.08), 6.0);
-
     const ae = this.autoExpUniF32;
     ae[0] = aeOn ? 1.0 : 0.0;
     ae[1] = meterIdx;
     ae[2] = 0.48; // lowPercentile (clips void sky)
     ae[3] = 0.985; // highPercentile (clips individual bright foreground stars -> zero star-entry flicker!)
 
-    ae[4] = dtSec;
-    ae[5] = still ? tauBase : tauBase * 0.65; // tau_brighten -> stop down into bright cores smoothly
-    ae[6] = still ? tauBase : tauBase * 1.15; // tau_darken -> dark-adapt into outer arms smoothly
     // The disc fit already carries the exposure. Allow only modest
     // adaptation as empty sky enters the whole-frame trimmed log mean.
     ae[7] = idealLook ? 0.012 : 0.24;
@@ -1846,22 +1827,7 @@ export class RenderResources {
     // Display black and white levels: quantiles of the frame and the
     // white margin above the upper one (one rule for every device).
     ae.set(displayLevels(obs),36);
-    // A device change can first meter a one-sample preview. Keep the
-    // reset through refinement of that pose so the final levels depend
-    // on the converged image, independent of the time between draws.
-    const refiningReset = still && this.dustVolume.accumulating && ae[15] === 1;
-    ae[15] = calibrated || refiningReset ? 1 : snapFlag;
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
-  }
-
-  private exposureDelta() {
-    const nowMs = performance.now();
-    const dtSec =
-      this.lastAutoExpTimeMs > 0
-        ? Math.min(Math.max((nowMs - this.lastAutoExpTimeMs) * 1e-3, 1.0 / 240.0), 4.0)
-        : 1.0 / 60.0;
-    this.lastAutoExpTimeMs = nowMs;
-    return dtSec;
   }
 
   // Sample rows on demand so a thumbnail never maps a full film frame.
@@ -2397,9 +2363,6 @@ export class RenderResources {
       baseStarEnd,
       this.currentDynamicCap,
       collectDebug,
-      // Keep the first optical update responsive. The frame loop observes
-      // budgetExhausted and fadingIn until every deferred cell is resident.
-      !reference && obs.focalLengthM && !collectDebug ? 8 : 0,
       undefined, USE_GAS_FIELD ? projectedFraction(effCam) : 0,
     );
     this.uploadDynamicSuffix(baseStarEnd, sfStats);
@@ -2428,9 +2391,9 @@ export class RenderResources {
       });
     }
 
-    // Warm cells at the next optical octave or along the flight path.
+    // Warm cells along the flight path.
     if (
-      (hasLiveVelocity || sfStats.budgetExhausted) &&
+      hasLiveVelocity &&
       this.prefetch?.available &&
       tAfterSf - this.lastPrefetchTimeMs >= 32
     ) {
@@ -2442,10 +2405,7 @@ export class RenderResources {
       }
       this.lastPrefetchTimeMs = tAfterSf;
       const poses: CameraState[] = [{ ...effCam, flyVel: undefined, goToFlight: null }];
-      if (sfStats.budgetExhausted && effCam.focalLength_mm) {
-        poses.push({...effCam,focalLength_mm:2*effCam.focalLength_mm});
-      }
-      if (hasLiveVelocity && effCam.flyPos) {
+      if (effCam.flyPos) {
         const [px, py, pz] = effCam.flyPos;
         const [vx, vy, vz] = vel!;
         poses.push(
@@ -2771,8 +2731,7 @@ export class RenderResources {
       ? cameraViewKey(camera) + JSON.stringify(obs) : '';
     const prior = this.opticalFrame;
     const repeat = prior && view && view === this.opticalView && !prior.dustAccumulating &&
-      prior.modelRebuilds === this.modelRebuilds && !prior.hierarchy.spawnsThisFrame &&
-      !prior.starfield.budgetExhausted && !prior.starfield.fadingIn;
+      prior.modelRebuilds === this.modelRebuilds && !prior.hierarchy.spawnsThisFrame;
     const idle = prior && (previousOptics === prior || repeat) && (!scan || this.film) &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
@@ -2863,6 +2822,7 @@ export class RenderResources {
 
   private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean, obs: ObsState) {
     const start = performance.now();
+    let reweighted = false;
     const enc = this.device!.createCommandEncoder();
     const ctx = this.frameCtx;
     ctx.displayTarget = target;
@@ -2872,34 +2832,22 @@ export class RenderResources {
         metering: obs.meteringMode, developmentMin: obs.filmDevelopmentMin, temperatureC: obs.filmTemperatureC,
       }, this.filmTimestamps(timed));
     } else {
-      // A new pattern reweights the same optical samples. Otherwise keep
-      // adapting from the previous histogram until the next scene submission.
-      const dt = this.exposureDelta();
-      if (this.lastAutoExpEnabled) {
-        const ae = this.autoExpUniF32;
-        const pattern = meterPattern(obs, ae[0]! >= 7);
-        const reweight = pattern !== ae[1];
+      // The reduction consumes its histogram. Reuse the reading until a
+      // new pattern requires both passes on the retained optical image.
+      const ae = this.autoExpUniF32;
+      const pattern = meterPattern(obs, ae[0]! >= 7);
+      if (this.lastAutoExpEnabled && pattern !== ae[1]) {
+        reweighted = true;
         ae[1] = pattern;
-        ae[4] = dt;
-        ae[5] = .1; // Stationary view, as in the full pass.
-        ae[15] = 0; // never repeat the first-frame snap
-        this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, this.autoExpUniF32);
-        if (reweight) {
-          autoExposurePass.encode(enc, ctx);
-        } else {
-          const pass = enc.beginComputePass({timestampWrites: ctx.timestampWrites(18, timed)});
-          pass.setPipeline(ctx.b.autoExpAdaptPipe);
-          pass.setBindGroup(0, ctx.b.autoExpAdaptBg);
-          pass.dispatchWorkgroups(1);
-          pass.end();
-        }
+        this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, ae);
+        autoExposurePass.encode(enc, ctx);
       }
       composeDisplayPass.encode(enc, ctx);
     }
     const totalMs = performance.now() - start;
     return {
       enc, stats: previous.hierarchy, sfStats: previous.starfield,
-      activeSplatCount: previous.activeSplatCount, tsMask: !timed ? 0 : this.film ? 1 << 14 : (1 << 16) | (this.lastAutoExpEnabled ? 1 << 18 : 0),
+      activeSplatCount: previous.activeSplatCount, tsMask: !timed ? 0 : this.film ? 1 << 14 : (1 << 16) | (reweighted ? 1 << 18 : 0),
       cpuStages: {hierarchyMs: 0, starfieldMs: 0, uniformUploadMs: totalMs, lodSpawnCpuMs: 0, totalMs},
     };
   }
@@ -3348,7 +3296,7 @@ export class RenderResources {
         this.lodWeightsCpu,
         baseStarEnd,
         this.currentDynamicCap,
-        false, 0, undefined, USE_GAS_FIELD ? projectedFraction(camLocal) : 0,
+        false, undefined, USE_GAS_FIELD ? projectedFraction(camLocal) : 0,
       );
       this.uploadDynamicSuffix(baseStarEnd, sfStats);
       activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;

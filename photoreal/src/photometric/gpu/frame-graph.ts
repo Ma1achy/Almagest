@@ -363,7 +363,7 @@ export const rasterTilesPass: FramePass = {
   },
 };
 
-/** Pass 5e: 4x4 block log2-luminance histogram and temporal eye adaptation, one compute pass. */
+/** Pass 5e: 4x4 block log2-luminance histogram and current-frame metering, one compute pass. */
 export const autoExposurePass: FramePass = {
   name: 'auto-exposure',
   reads: ['obs', 'autoExpUniform', 'telescopeFlux'],

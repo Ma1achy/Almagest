@@ -1073,8 +1073,7 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
     expect(behindThickDust.bleedColumnLengthPx).toBe(0.0);
   });
 
-  it('Test 4: adapts auto-exposure smoothly without star-entry flicker', () => {
-    // Auto-exposure temporal settling & bright-star edge-entry flicker immunity
+  it('Test 4: meters a new view immediately without star-entry flicker', () => {
     const cfg = {
       ...makeDefaultAutoExposureConfig(),
       enabled: true,
@@ -1105,28 +1104,11 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
       Math.max(...starFlickerSeries.map((v) => Math.abs(v - e0))) / Math.max(e0, 1e-6);
     expect(maxFlickerRel).toBeLessThan(0.015);
 
-    // Step into a 16x brighter galactic core (midBin 24 -> 36): verify monotonic smooth adaptation over tau = 0.8 s
-    const stepSeries: number[] = [ctrl.exposureMultiplier];
-    let t90Sec = -1;
-    // Measure steady-state target first
-    const probeCtrl = new AutoExposureController();
-    const eTarget = probeCtrl.updateFromHistogram(makeHist(36, 0), cfg, 0.48, 1.0);
-    const logStart = Math.log(e0);
-    const logEnd = Math.log(eTarget);
-
-    for (let step = 1; step <= 240; step++) {
-      const dt = 1 / 60;
-      const cur = ctrl.updateFromHistogram(makeHist(36, 0), cfg, 0.48, dt);
-      expect(cur).toBeLessThanOrEqual(stepSeries[stepSeries.length - 1]! + 1e-7);
-      stepSeries.push(cur);
-      const progress = (Math.log(cur) - logStart) / (logEnd - logStart);
-      if (t90Sec < 0 && progress >= 0.9) {
-        t90Sec = step * dt;
-      }
-    }
-    // Analytic 90% exponential settling time is tau * ln(10) = 0.8 * 2.3026 = 1.842 s
-    expect(t90Sec).toBeGreaterThan(0.8 * Math.LN10 * 0.88);
-    expect(t90Sec).toBeLessThan(0.8 * Math.LN10 * 1.12);
+    // Enter the bright core, then revisit the original view at a different cadence.
+    const target = new AutoExposureController().updateFromHistogram(makeHist(36, 0), cfg, .48, 1);
+    expect(target).toBeLessThan(e0);
+    expect(ctrl.updateFromHistogram(makeHist(36, 0), cfg, .48, 1/240)).toBe(target);
+    expect(ctrl.updateFromHistogram(makeHist(24, 0), cfg, .48, 1/12)).toBe(e0);
   });
 
   it('Test 5: maps every built-in survey preset 1-to-1 to its real telescope camera, diffraction spikes & global focal PSF', () => {

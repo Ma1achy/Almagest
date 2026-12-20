@@ -456,7 +456,6 @@ export function createSchema(session: RendererSession, actions: {
   o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => onFilm() ? automatic() : stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure),
     read:()=>obs.meteringMode??'matrix',
     options: {Matrix: 'matrix', 'Centre weighted': 'centre', Spot: 'spot', 'Highlight weighted': 'highlight'}});
-  o('adaptationTimeSec', 'Adaptation', {help:'How quickly brightness follows changes in the scene.',visibleWhen: () => stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure), range: [.1, 4, .05], unit: 's'});
   o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => finished() && (!!obs.pressProcessing || !obs.exposureProgram && !obs.autoExposure), range: [.15, 4, .05], unit: '×'});
   o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: finished, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
   const press = {kind:'artistic' as const, visibleWhen:()=>!!presentationSettings(obs)};

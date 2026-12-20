@@ -105,7 +105,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
   } else {
     add('Optics','Radiance','Irradiance',lens,'unlockOptics','zoomLens','focalLength_mm','apertureDiameterM');
     add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
-    add('Exposure','Filtered','Dose',detector,'exposureTimeSec','gainEPerAdu','iso','meteringMode','adaptationTimeSec','stackCount','freezeDetectorNoise');
+    add('Exposure','Filtered','Dose',detector,'exposureTimeSec','gainEPerAdu','iso','meteringMode','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');
     if (press) {
       add('Processing',recorded,'Colour','display','pressShoulder','pressDetail','pressSaturation');

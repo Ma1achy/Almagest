@@ -4,7 +4,7 @@ import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedu
 import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/photometric/types';
 
-it('marks a changed partial cell prefix for reupload and reuses identical prefixes', () => {
+it('uploads every changed record when the flux cut moves inside a cell', () => {
   const model = generateProceduralSplats({ ...PRESETS.spiral, seed: 628, nFgStars: 0, gcSwarm: 0.8 });
   const target = model.structureCtx.anchors.find(anchor =>
     anchor.kind === 1 && anchor.lum1e6Lsun > 2 && anchor.x > 0.5,
@@ -25,7 +25,7 @@ it('marks a changed partial cell prefix for reupload and reuses identical prefix
   )!;
   const stride = RADIATIVE_SPLAT_3D_FLOATS;
   const pattern = new Float32Array(cell.buffer);
-  // A synthetic oversized cell exercises truncation after the normal level headroom check.
+  // Repeated ranks exercise ties at the flux threshold.
   const initialCount = 76000;
   const oversized = new Float32Array((initialCount + 17) * stride);
   for (let i = 0; i < oversized.length; i += pattern.length) {
@@ -36,13 +36,17 @@ it('marks a changed partial cell prefix for reupload and reuses identical prefix
   const packed = new Float32Array((initialCount + 1) * stride);
   const weights = new Float32Array(initialCount + 1);
   const capture = (count: number) => refiner.updateDynamicOctree(camera, packed, weights, 0, count);
-  expect(capture(initialCount)).toMatchObject({ dynamicPrimCount: initialCount, unchangedPrefix: 0, splatsChanged: true });
-  const end = initialCount * stride;
-  expect(Array.from(packed.subarray(end))).toEqual(new Array(stride).fill(0));
-  expect(capture(initialCount + 1)).toMatchObject({ dynamicPrimCount: initialCount + 1, unchangedPrefix: initialCount, splatsChanged: true });
-  expect(packed.subarray(end)).toEqual(oversized.subarray(end, end + stride));
-  expect(capture(initialCount + 1).splatsChanged).toBe(false);
-  expect(capture(initialCount)).toMatchObject({ dynamicPrimCount: initialCount, unchangedPrefix: initialCount, splatsChanged: true });
+  const shadow = new Uint32Array(packed.length);
+  const words = new Uint32Array(packed.buffer);
+  for (const limit of [initialCount, 1024, 1025, initialCount + 1, initialCount]) {
+    const { dynamicPrimCount: n, unchangedPrefix = 0 } = capture(limit);
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThanOrEqual(limit);
+    expect(unchangedPrefix).toBeLessThanOrEqual(n);
+    shadow.set(words.subarray(unchangedPrefix * stride, n * stride), unchangedPrefix * stride);
+    expect(Buffer.from(shadow.buffer, 0, n * stride * 4).equals(Buffer.from(words.buffer, 0, n * stride * 4))).toBe(true);
+    expect(capture(limit).splatsChanged).toBe(false);
+  }
 });
 
 it('reuses only seed variates across tier, population and geometry edits', () => {
@@ -84,7 +88,7 @@ it('reuses gas-backed stars across dust edits only with identical luminosity and
     const weights = new Float32Array(capacity);
     const owners = new Int32Array(capacity);
     const {dynamicPrimCount: n, cellHits} = refiner.updateDynamicOctree(
-      camera, dynamic, weights, 0, capacity, false, 0, owners);
+      camera, dynamic, weights, 0, capacity, false, owners);
     expect(n).toBeGreaterThan(0);
     return {baseStars, cellHits, records: Buffer.concat([bytes(baseStars, baseStars.length),
       bytes(dynamic, n * RADIATIVE_SPLAT_3D_FLOATS), bytes(weights, n), bytes(owners, n)])};
@@ -106,5 +110,61 @@ it('reuses gas-backed stars across dust edits only with identical luminosity and
     const actual = render(warm, model);
     expect(actual.cellHits).toBe(0);
     expect(actual.records.equals(render(new CameraStarfieldRefiner(true), model).records)).toBe(true);
+  }
+});
+
+it('publishes the same disc cut on a cold jump, a prefetched flight and a revisit', async () => {
+  const { MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose } = await import('../../src/photometric/milky-way');
+  const { trajectory } = await import('../motion-paths');
+  const model = generateProceduralSplats({ ...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
+  const flight = trajectory('disc', {
+    inclDeg: 0, azDeg: 0, paDeg: 0, winding: 1, zoom: 1, width: 1280, height: 860,
+    baseScale256: 58.327, panGal: [0, 0, 0], ...sunPose(0, 0, 40),
+  });
+  const target = flight[85]!.pose;
+  const capacity = 76000;
+  const packed = new Float32Array(capacity * RADIATIVE_SPLAT_3D_FLOATS);
+  const weights = new Float32Array(capacity);
+  const take = (refiner: CameraStarfieldRefiner, pose: CameraState) => {
+    const { dynamicPrimCount: n } = refiner.updateDynamicOctree(pose, packed, weights, 0, capacity);
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(capacity);
+    return Buffer.concat([Buffer.from(packed.buffer, 0, 4*n*RADIATIVE_SPLAT_3D_FLOATS),
+      Buffer.from(weights.buffer, 0, 4*n)]);
+  };
+  const cold = new CameraStarfieldRefiner(), warm = new CameraStarfieldRefiner();
+  for (const r of [cold, warm]) r.setModel('disc', model.structureCtx, model.resolvedStarLum1e6LsunR);
+  const worker = new CameraStarfieldRefiner();
+  worker.setWorkerContext('disc', model.structureCtx);
+  const cells = worker.generatePrefetchCellsForPoses([target], new Set(), 200);
+  expect(warm.ingestPrefetchedCells('disc', cells)).toBeGreaterThan(0);
+  const expected = take(cold, target);
+  for (const i of [80, 90]) {
+    take(warm, flight[i]!.pose);
+    expect(take(warm, target).equals(expected)).toBe(true);
+  }
+
+  // Simultaneous primary/bulge coverage. Crossing the primary cell wall
+  // must preserve the bulge ranks even when a small pool is saturated.
+  for (const limit of [capacity, 2000]) {
+    const cut = (x: number) => {
+      const pose: CameraState = { ...target, flyPos: [x, 0, .0044] };
+      const { dynamicPrimCount: n } = warm.updateDynamicOctree(pose, packed, weights, 0, limit);
+      const values = new Map<string, number>();
+      for (let i = 0; i < n; i++) {
+        const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+        if (weights[i]) values.set(packed.subarray(o, o + 3).join(','), weights[i]!);
+      }
+      expect(values.size).toBeGreaterThan(1000);
+      return values;
+    };
+    for (const edge of [.25, .4, .6, .8, 1.2, 1.6]) {
+      const a = cut(edge - 1e-7), b = cut(edge + 1e-7);
+      let jump = 0;
+      for (const id of new Set([...a.keys(), ...b.keys()])) {
+        jump = Math.max(jump, Math.abs((a.get(id) ?? 0) - (b.get(id) ?? 0)));
+      }
+      expect(jump).toBeLessThan(.002);
+    }
   }
 });

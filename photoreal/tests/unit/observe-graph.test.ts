@@ -60,6 +60,7 @@ it('reuses the optical frame for metering and development, invalidating on coale
   });
   const first=s.frame(0);
   expect(first).toBeTruthy();
+  expect(s.wantsFrame(16)).toBe(false); // The telescope meters the current optical image once.
   s.setObs({meteringMode:'spot'});
   s.frame(20);
   s.setObs({meteringMode:'centre',detectorFrame:77});
@@ -130,13 +131,13 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
   expect(s.obs).toMatchObject({autoExposure:false,meteringMode:'matrix'});
 });
 
-it('assigns the 36 inventory controls once and omits merged and retired widgets',()=>{
+it('assigns the 35 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
   const added=['unlockOptics','zoomLens','gainEPerAdu','compactBackground','enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
-  expect(moved).toHaveLength(36);
-  expect(new Set(moved).size).toBe(36);
-  for (const key of ['viewSurveyMode','surveyPreset','cameraPreset','enableDetectorNoise','ccdBleed','artefactMode'])
+  expect(moved).toHaveLength(35);
+  expect(new Set(moved).size).toBe(35);
+  for (const key of ['viewSurveyMode','surveyPreset','cameraPreset','enableDetectorNoise','ccdBleed','artefactMode','adaptationTimeSec'])
     expect(ids).not.toContain(key);
   for (const device of library) {
     const keys=graph(device).nodes.flatMap(n=>n.controls);

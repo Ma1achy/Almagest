@@ -169,7 +169,7 @@ export interface AutoExposureConfig {
   lowPercentile: number;
   /** Upper histogram percentile (in [0, 1]) used to protect bright cores from clipping. */
   highPercentile: number;
-  /** Exponential eye-adaptation time constant tau_adapt in seconds (e.g. 0.85 s). */
+  /** Legacy setting retained for saved observation compatibility. */
   adaptationTimeSec: number;
   /** Target normalised post-gain mid-high luminance before Lupton/ACES tonemap. */
   targetKeyLuminance: number;
@@ -1114,66 +1114,32 @@ export function computeTargetExposureFromHistogram(
   return Math.min(Math.max(rawMult, cfg.minExposureMult), cfg.maxExposureMult);
 }
 
-/**
- * Stateful eye-adaptation auto-exposure controller with exact exponential log-space relaxation
- * `d(ln E)/dt = (ln E_target - ln E) / tau_adapt` and sub-1% deadband to eliminate frame-to-frame flicker.
- */
+/** CPU counterpart of the display-gain meter. Keep the previous API for
+ * callers that inspect the last reading or supply a frame interval. */
 export class AutoExposureController {
   private currentMult = 1.0;
-  private targetMult = 1.0;
-  private initialized = false;
 
-  get exposureMultiplier(): number {
-    return this.currentMult;
-  }
-
-  get targetMultiplier(): number {
-    return this.targetMult;
-  }
+  get exposureMultiplier(): number { return this.currentMult; }
+  get targetMultiplier(): number { return this.currentMult; }
 
   reset(initialMult = 1.0): void {
     this.currentMult = initialMult;
-    this.targetMult = initialMult;
-    this.initialized = false;
   }
 
   updateFromHistogram(
     bins: Uint32Array,
     cfg: AutoExposureConfig,
     baseDisplayGain: number,
-    dtSec: number,
+    _dtSec: number,
   ): number {
-    if (!cfg.enabled) {
-      this.currentMult = cfg.manualExposureMult;
-      this.targetMult = cfg.manualExposureMult;
-      this.initialized = true;
-      return this.currentMult;
-    }
-    const nextTarget = computeTargetExposureFromHistogram(bins, cfg, baseDisplayGain);
-    // 0.8% log deadband prevents tiny sub-bin Monte Carlo/movement jitter from causing micro-flicker
-    if (!this.initialized) {
-      this.targetMult = nextTarget;
-      this.currentMult = nextTarget;
-      this.initialized = true;
-      return this.currentMult;
-    }
-    if (Math.abs(Math.log(nextTarget / Math.max(this.targetMult, 1e-6))) > 0.008) {
-      this.targetMult = nextTarget;
-    }
-    return this.stepTowardsTarget(cfg, dtSec);
+    this.currentMult = cfg.enabled
+      ? computeTargetExposureFromHistogram(bins, cfg, baseDisplayGain)
+      : cfg.manualExposureMult;
+    return this.currentMult;
   }
 
-  stepTowardsTarget(cfg: AutoExposureConfig, dtSec: number): number {
-    if (!cfg.enabled) {
-      this.currentMult = cfg.manualExposureMult;
-      return this.currentMult;
-    }
-    const tau = Math.max(cfg.adaptationTimeSec, 0.05);
-    const dt = Math.min(Math.max(dtSec, 0.0), 1.0);
-    const alpha = 1.0 - Math.exp(-dt / tau);
-    const logCur = Math.log(Math.max(this.currentMult, 1e-6));
-    const logTgt = Math.log(Math.max(this.targetMult, 1e-6));
-    this.currentMult = Math.exp(logCur + (logTgt - logCur) * alpha);
+  stepTowardsTarget(cfg: AutoExposureConfig, _dtSec: number): number {
+    if (!cfg.enabled) this.currentMult = cfg.manualExposureMult;
     return this.currentMult;
   }
 }
