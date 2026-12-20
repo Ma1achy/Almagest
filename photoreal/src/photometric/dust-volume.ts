@@ -14,7 +14,7 @@ import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { VtHost, type VtSceneInput } from './volume/host';
-import { defaultStepRewrites, marchRewriteConstants } from './step-rewrites';
+import { defaultStepRewrites, marchRewriteConstants, STEP_REWRITE_COMPACT_MEM } from './step-rewrites';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -451,7 +451,7 @@ export class DustVolume {
     const dev = this.device!;
     if (this.marchBgs.length) return;
     if (!this.vt) {
-      this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
+      this.vt = new VtHost(dev, this.tile!, turbulence, repeat, (this.stepRewrites & STEP_REWRITE_COMPACT_MEM) !== 0);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
       const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });

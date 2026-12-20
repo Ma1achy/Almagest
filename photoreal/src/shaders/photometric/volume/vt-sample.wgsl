@@ -23,6 +23,8 @@ override RW_SOLAR_BRANCH: bool = false;
 override RW_DEAD_WORK: bool = false;
 // Item 6 toggle: lean march sampler, hoisted span page UVW, compact hit list, shorter live ranges.
 override RW_REGS: bool = false;
+// Item 8 toggle: drop c0/c2 atlases and store halo-only c1 as r16float (channel .x instead of .y).
+override RW_COMPACT_MEM: bool = false;
 
 struct VtRay {
   o: vec3f, t0: f32,       // camera-relative origin; entry t
@@ -308,9 +310,10 @@ fn vt_read_page(node: VtNode, pl: vec3f) -> VtDustTexels {
   let uvw = vt_uvw(node.dust, node, pl, vt_atlas_dims(1u));
   let s = node.scale_dust;
   let c1 = vt_atlas(1u, uvw);
-  if (RW_DEAD_WORK) {
-    // Only c1.y (circumgalactic halo) is read by the march; c0 is unbound and c2 feeds only unused x.neb.zw.
-    return VtDustTexels(vec4f(0.0), vec4f(0.0, c1.y * s, 0.0, 0.0), vec4f(0.0));
+  if (RW_DEAD_WORK || RW_COMPACT_MEM) {
+    // Only circumgalactic halo is read by the march (c1.x when r16float compact, c1.y when rgba16float).
+    let halo = select(c1.y, c1.x, RW_COMPACT_MEM) * s;
+    return VtDustTexels(vec4f(0.0), vec4f(0.0, halo, 0.0, 0.0), vec4f(0.0));
   }
   let ju = vt_tables[vt_sys_row + 14u].y;
   // C0 (sheet amplitudes) and C2.xy (d, h multiplier) are fill-side only: the
@@ -685,7 +688,8 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var halo_c1 = 0.0;
     if (direct) {
       let uvw = pc.base + clamp(rel, vec3f(0.0), vec3f(1.0)) * pc.step;
-      halo_c1 = vt_atlas(1u, uvw).y * pc.scale;
+      let c1v = vt_atlas(1u, uvw);
+      halo_c1 = select(c1v.y, c1v.x, RW_COMPACT_MEM) * pc.scale;
     } else {
       halo_c1 = vt_fetch_dust(n, pl).c1.y;
     }

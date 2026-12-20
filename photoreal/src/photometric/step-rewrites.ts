@@ -11,6 +11,7 @@ export const STEP_REWRITE_STELLAR      = 1 << 3;
 export const STEP_REWRITE_TRANS        = 1 << 4;
 export const STEP_REWRITE_REGS         = 1 << 5;
 export const STEP_REWRITE_CELL_CACHE   = 1 << 6;
+export const STEP_REWRITE_COMPACT_MEM  = 1 << 7;
 
 /** Default bitmask enabled in production on exp/step-rewrites. */
 export const STEP_REWRITES_DEFAULT =
@@ -20,7 +21,8 @@ export const STEP_REWRITES_DEFAULT =
   STEP_REWRITE_STELLAR |
   STEP_REWRITE_TRANS |
   STEP_REWRITE_REGS |
-  STEP_REWRITE_CELL_CACHE;
+  STEP_REWRITE_CELL_CACHE |
+  STEP_REWRITE_COMPACT_MEM;
 
 /** Read optional harness override from globalThis.__stepRewrites. */
 export function defaultStepRewrites(): number {
@@ -38,5 +40,6 @@ export function marchRewriteConstants(mask: number): Record<string, number> {
     RW_TRANS: (mask & STEP_REWRITE_TRANS) ? 1 : 0,
     RW_REGS: (mask & STEP_REWRITE_REGS) ? 1 : 0,
     RW_CELL_CACHE: (mask & STEP_REWRITE_CELL_CACHE) ? 1 : 0,
+    RW_COMPACT_MEM: (mask & STEP_REWRITE_COMPACT_MEM) ? 1 : 0,
   };
 }

@@ -55,12 +55,12 @@ class SlotList {
 export class VtPool {
   readonly dustGrid: [number, number, number];
   readonly lightGrid: [number, number, number];
-  readonly c0: GPUTexture; readonly c1: GPUTexture; readonly c2: GPUTexture;
+  readonly c0: GPUTexture | null; readonly c1: GPUTexture; readonly c2: GPUTexture | null;
   readonly l0: GPUTexture; readonly l1: GPUTexture;
   private dust: SlotList;
   private light: SlotList;
 
-  constructor(device: GPUDevice, readonly budget: VtPoolBudget) {
+  constructor(device: GPUDevice, readonly budget: VtPoolBudget, readonly compact = false) {
     this.dustGrid = slotGrid(budget.dustSlots);
     this.lightGrid = slotGrid(budget.lightSlots);
     this.dust = new SlotList(budget.dustSlots, VT_FLAT_PER_SLOT);
@@ -69,9 +69,9 @@ export class VtPool {
       label, dimension: '3d', format, size: grid.map(g => g * stored) as [number, number, number],
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
     });
-    this.c0 = atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c0, 'vt C0');
-    this.c1 = atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c1, 'vt C1');
-    this.c2 = atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c2, 'vt C2');
+    this.c0 = compact ? null : atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c0, 'vt C0');
+    this.c1 = atlas(this.dustGrid, VT_STORED, compact ? 'r16float' : VT_ATLAS_FORMAT.c1, compact ? 'vt C1 (r16f)' : 'vt C1');
+    this.c2 = compact ? null : atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c2, 'vt C2');
     this.l0 = atlas(this.lightGrid, VT_LIGHT_STORED, VT_ATLAS_FORMAT.l0, 'vt L0');
     this.l1 = atlas(this.lightGrid, VT_LIGHT_STORED, VT_ATLAS_FORMAT.l1, 'vt L1');
   }
@@ -92,9 +92,9 @@ export class VtPool {
 
   bytes() {
     const vox = (g: number[], n: number) => g[0]! * g[1]! * g[2]! * n ** 3;
-    return { dust: 3 * 8 * vox(this.dustGrid, VT_STORED), light: 2 * 8 * vox(this.lightGrid, VT_LIGHT_STORED),
+    return { dust: (this.compact ? 2 : 3 * 8) * vox(this.dustGrid, VT_STORED), light: 2 * 8 * vox(this.lightGrid, VT_LIGHT_STORED),
       dustUsed: this.dust.used(), lightUsed: this.light.used() };
   }
 
-  destroy() { for (const t of [this.c0, this.c1, this.c2, this.l0, this.l1]) t.destroy(); }
+  destroy() { for (const t of [this.c0, this.c1, this.c2, this.l0, this.l1]) t?.destroy(); }
 }

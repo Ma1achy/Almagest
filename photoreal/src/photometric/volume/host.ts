@@ -135,7 +135,7 @@ export class VtHost {
   /** Called when a scene finishes building (the viewer redraws). */
   onReady?: () => void;
 
-  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler) {
+  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler, readonly compact = false) {
     const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, U = GPUBufferUsage.UNIFORM, CS = GPUBufferUsage.COPY_SRC;
     const buf = (label: string, size: number, usage: number) => device.createBuffer({ label, size, usage });
     this.layout = vtBindGroupLayout(device);
@@ -165,7 +165,7 @@ export class VtHost {
     const module = device.createShaderModule({ code: VT_FILL_WGSL, label: 'vt-fill (light)' });
     this.ready = Promise.all([
       device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.lgLayout] }), compute: { module, entryPoint: 'light_groups' } }),
-      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.flLayout, this.layout] }), compute: { module, entryPoint: 'fill_light' } }),
+      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.flLayout, this.layout] }), compute: { module, entryPoint: 'fill_light', constants: { RW_COMPACT_MEM: compact ? 1 : 0 } } }),
     ]).then(([a, b]) => { this.lightGroupsPipe = a; this.fillLightPipe = b; });
   }
 
@@ -291,9 +291,9 @@ export class VtHost {
     const fillData = dev.createBuffer({label:'vt fill data',size:packed.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     Q.writeBuffer(fillData,0,packed as Float32Array<ArrayBuffer>);
     Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
-    const pool = new VtPool(dev, VT_BUDGET);
+    const pool = new VtPool(dev, VT_BUDGET, this.compact);
     const res = new VtResidency(tree, pool, maxLevel);
-    const fill = new VtFill(dev, pool);
+    const fill = new VtFill(dev, pool, this.compact);
     await fill.ready;
     Q.writeBuffer(this.stats, 0, new Uint32Array(4));
     for (const [i, b] of this.lgParams.entries()) {
