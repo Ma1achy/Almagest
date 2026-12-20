@@ -194,16 +194,20 @@ fn source3(p: vec2<i32>) -> vec3<f32> {
   return vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u])) / mass;
 }
 
-var<workgroup> line: array<vec2<f32>,1024>;
+// The FFT length is fixed for the lifetime of a transfer plan. Specialise
+// shared storage and the radix-4 loops at pipeline creation.
+override N: u32 = 1024u;
+override LANES: u32 = 256u;
+var<workgroup> line: array<vec2<f32>,N>;
 // A second line: three real bands go through two complex transforms.
-var<workgroup> line2: array<vec2<f32>,1024>;
+var<workgroup> line2: array<vec2<f32>,N>;
 
 fn product(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
   return vec2<f32>(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);
 }
 
 fn reversed(i: u32) -> u32 {
-  return reverseBits(i) >> (32u-firstTrailingBit(cfg.n));
+  return reverseBits(i) >> (32u-firstTrailingBit(N));
 }
 
 // Fuse pairs of radix-2 stages in registers. Retaining the original input
@@ -214,11 +218,11 @@ fn rotate(v: vec2<f32>, k: u32, inverse: bool) -> vec2<f32> {
 }
 
 fn fft(lane: u32, inverse: bool) {
-  let n = cfg.n;
+  let n = N;
   var h = 1u;
   for (h=1u; h<n/2u; h*=4u) {
     workgroupBarrier();
-    for (var i=lane; i<n/4u; i+=128u) {
+    for (var i=lane; i<n/4u; i+=LANES) {
       let j = i & (h-1u);
       let a = 4u*(i-j)+j;
       let k = j*(n/(4u*h));
@@ -236,7 +240,7 @@ fn fft(lane: u32, inverse: bool) {
   }
   if (h<n) {
     workgroupBarrier();
-    for (var i=lane; i<h; i+=128u) {
+    for (var i=lane; i<h; i+=LANES) {
       let u = line[i];
       let v = rotate(line[i+h],i,inverse);
       line[i] = u+v;
@@ -246,85 +250,87 @@ fn fft(lane: u32, inverse: bool) {
   workgroupBarrier();
 }
 
-fn fft2(lane: u32, inverse: bool) {
-  let n = cfg.n;
+// Stockham autosort on short lines. At 512 and above the extra barrier
+// costs more than permutation on load, so use disjoint in-place butterflies.
+// Both orderings interleave four subtransforms in groups of h.
+fn rowIndex(x: u32) -> u32 {
+  return select(x,reversed(x),N>=512u);
+}
+fn pairAt(i: u32) -> vec4f { return vec4f(line[i],line2[i]); }
+fn storePair(dst: u32, value: vec4f) {
+  line[dst] = value.xy;
+  line2[dst] = value.zw;
+}
+fn twist(value: vec4f, frequency: u32, inverse: bool) -> vec4f {
+  let root = roots[frequency];
+  return value*root.x + vec4f(-value.y,value.x,-value.w,value.z)*select(root.y,-root.y,inverse);
+}
+fn fft2(i: u32, inverse: bool) {
+  let q = N/4u;
   var h = 1u;
-  for (h=1u; h<n/2u; h*=4u) {
+  for (h=1u; h <= q; h *= 4u) {
     workgroupBarrier();
-    for (var i=lane; i<n/4u; i+=128u) {
-      let j = i & (h-1u);
-      let a = 4u*(i-j)+j;
-      let k = j*(n/(4u*h));
-      let u = line[a];
-      let v = rotate(line[a+h],2u*k,inverse);
-      let w = line[a+2u*h];
-      let t = rotate(line[a+3u*h],2u*k,inverse);
-      let even = rotate(w+t,k,inverse);
-      let odd = rotate(w-t,k+n/4u,inverse);
-      line[a] = (u+v)+even;
-      line[a+h] = (u-v)+odd;
-      line[a+2u*h] = (u+v)-even;
-      line[a+3u*h] = (u-v)-odd;
-      let u2 = line2[a];
-      let v2 = rotate(line2[a+h],2u*k,inverse);
-      let w2 = line2[a+2u*h];
-      let t2 = rotate(line2[a+3u*h],2u*k,inverse);
-      let even2 = rotate(w2+t2,k,inverse);
-      let odd2 = rotate(w2-t2,k+n/4u,inverse);
-      line2[a] = (u2+v2)+even2;
-      line2[a+h] = (u2-v2)+odd2;
-      line2[a+2u*h] = (u2+v2)-even2;
-      line2[a+3u*h] = (u2-v2)-odd2;
-    }
+    let j = i & (h-1u);
+    let a = 4u*(i-j)+j;
+    let k = j*(q/h);
+    let src = select(i,a,N>=512u);
+    let stride = select(q,h,N>=512u);
+    let u = pairAt(src);
+    let v = twist(pairAt(src+select(2u*q,h,N>=512u)),2u*k,inverse);
+    let w = pairAt(src+select(q,2u*h,N>=512u));
+    let t = twist(pairAt(src+3u*stride),2u*k,inverse);
+    let even = twist(w+t,k,inverse);
+    let odd = twist(w-t,k+q,inverse);
+    if (N<512u) { workgroupBarrier(); }
+    storePair(a,(u+v)+even);
+    storePair(a+h,(u-v)+odd);
+    storePair(a+2u*h,(u+v)-even);
+    storePair(a+3u*h,(u-v)-odd);
   }
-  if (h<n) {
+  if (h<N) {
     workgroupBarrier();
-    for (var i=lane; i<h; i+=128u) {
-      let u = line[i];
-      let v = rotate(line[i+h],i,inverse);
-      line[i] = u+v;
-      line[i+h] = u-v;
-      let u2 = line2[i];
-      let v2 = rotate(line2[i+h],i,inverse);
-      line2[i] = u2+v2;
-      line2[i+h] = u2-v2;
+    for (var j=i; j<h; j+=LANES) {
+      let u = pairAt(j);
+      let v = twist(pairAt(j+h),j,inverse);
+      storePair(j,u+v);
+      storePair(j+h,u-v);
     }
   }
   workgroupBarrier();
 }
 
-fn area() -> u32 { return (cfg.n/2u+1u)*cfg.n; }
+fn area() -> u32 { return (N/2u+1u)*N; }
 fn base(g: vec3<u32>) -> u32 { return (g.z*cfg.batch+g.y)*area(); }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn rows(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = cfg.n;
+  let n = N;
   let tile = cfg.start+g.y;
   let origin = vec2<i32>(vec2<u32>(tile%cfg.sourceTiles,tile/cfg.sourceTiles)*cfg.step)-i32(cfg.margin);
   // Outer partitions may contain only a strip of the image.
   if (u32(origin.y+i32(g.x))>=cfg.size.y) {
-    for (var x=lane; x<=n/2u; x+=128u) { scratch[base(g)+x*n+g.x] = vec2<f32>(0); }
+    for (var x=lane; x<=n/2u; x+=LANES) { scratch[base(g)+x*n+g.x] = vec2<f32>(0); }
     return;
   }
-  for (var x=lane; x<n; x+=128u) {
+  for (var x=lane; x<n; x+=LANES) {
     line[reversed(x)] = vec2<f32>(source(origin+vec2<i32>(i32(x),i32(g.x)),g.z),0);
   }
   fft(lane,false);
-  for (var x=lane; x<=n/2u; x+=128u) { scratch[base(g)+x*n+g.x] = line[x]; }
+  for (var x=lane; x<=n/2u; x+=LANES) { scratch[base(g)+x*n+g.x] = line[x]; }
 }
 
 fn forward(lane: u32, offset: u32) {
-  for (var y=lane; y<cfg.n; y+=128u) { line[reversed(y)] = scratch[offset+y]; }
+  for (var y=lane; y<N; y+=LANES) { line[reversed(y)] = scratch[offset+y]; }
   fft(lane,false);
 }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = cfg.n;
+  let n = N;
   let offset = base(g)+g.x*n;
   forward(lane,offset);
   let kernel = g.z*area()+g.x*n;
-  for (var y=lane; y<n; y+=128u) {
+  for (var y=lane; y<n; y+=LANES) {
     let z = reversed(y);
     if (y<=z) {
       let a = product(line[y],transfer[kernel+y]);
@@ -333,16 +339,16 @@ fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
     }
   }
   fft(lane,true);
-  for (var y=lane; y<n; y+=128u) { scratch[offset+y] = line[y]; }
+  for (var y=lane; y<n; y+=LANES) { scratch[offset+y] = line[y]; }
 }
 
 // A wide PSF is a sum of shifted kernels. Each source spectrum is shared
 // across all shifts and each output needs only one inverse transform.
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn spectra(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let offset = base(g)+g.x*cfg.n;
+  let offset = base(g)+g.x*N;
   forward(lane,offset);
-  for (var y=lane; y<cfg.n; y+=128u) { scratch[offset+y] = line[y]; }
+  for (var y=lane; y<N; y+=LANES) { scratch[offset+y] = line[y]; }
 }
 
 // Fused accumulate: each output spectrum sums its shifted kernels in
@@ -364,28 +370,28 @@ fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
   acc[slot] = total;
 }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn inverseColumns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let offset = base(g)+g.x*cfg.n;
-  for (var y=lane; y<cfg.n; y+=128u) { line[reversed(y)] = acc[offset+y]; }
+  let offset = base(g)+g.x*N;
+  for (var y=lane; y<N; y+=LANES) { line[reversed(y)] = acc[offset+y]; }
   fft(lane,true);
-  for (var y=lane; y<cfg.n; y+=128u) { scratch[offset+y] = line[y]; }
+  for (var y=lane; y<N; y+=LANES) { scratch[offset+y] = line[y]; }
 }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = cfg.n;
+  let n = N;
   let pad = (n-cfg.step)/2u;
   let tile = cfg.outputStart+g.y;
   let origin = vec2<u32>(tile%cfg.tiles,tile/cfg.tiles)*cfg.step;
   if (origin.y+g.x>=cfg.size.y) { return; }
   // After the vertical inverse each row again represents a real signal.
-  for (var x=lane; x<n; x+=128u) {
+  for (var x=lane; x<n; x+=LANES) {
     let v = scratch[base(g)+min(x,n-x)*n+g.x+pad];
     line[reversed(x)] = vec2<f32>(v.x,select(v.y,-v.y,x>n/2u));
   }
   fft(lane,true);
-  for (var x=lane; x<cfg.step; x+=128u) {
+  for (var x=lane; x<cfg.step; x+=LANES) {
     let p = origin+vec2<u32>(x,g.x);
     if (all(p<cfg.size)) {
       let index = 4u*(p.y*cfg.size.x+p.x);
@@ -401,24 +407,24 @@ fn bandBase(band: u32, y: u32) -> u32 { return (band*cfg.batch+y)*area(); }
 
 // Narrow plans: one group transforms a row of all three bands. Red and
 // green share one complex transform and are separated by symmetry.
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = cfg.n;
+  let n = N;
   let tile = cfg.start+g.y;
   let origin = vec2<i32>(vec2<u32>(tile%cfg.sourceTiles,tile/cfg.sourceTiles)*cfg.step)-i32(cfg.margin);
   if (u32(origin.y+i32(g.x))>=cfg.size.y) {
-    for (var x=lane; x<=n/2u; x+=128u) {
+    for (var x=lane; x<=n/2u; x+=LANES) {
       for (var c=0u; c<3u; c++) { scratch[bandBase(c,g.y)+x*n+g.x] = vec2<f32>(0); }
     }
     return;
   }
-  for (var x=lane; x<n; x+=128u) {
+  for (var x=lane; x<n; x+=LANES) {
     let v = source3(origin+vec2<i32>(i32(x),i32(g.x)));
-    line[reversed(x)] = v.xy;
-    line2[reversed(x)] = vec2<f32>(v.z,0);
+    line[rowIndex(x)] = v.xy;
+    line2[rowIndex(x)] = vec2<f32>(v.z,0);
   }
   fft2(lane,false);
-  for (var x=lane; x<=n/2u; x+=128u) {
+  for (var x=lane; x<=n/2u; x+=LANES) {
     let z = line[x];
     let m = line[(n-x)%n];
     // Z = R + iG with R, G Hermitian: R = (Z + conj Z(-k))/2, G = (Z - conj Z(-k))/2i.
@@ -428,26 +434,28 @@ fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: v
   }
 }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn finish3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = cfg.n;
+  let n = N;
   let pad = (n-cfg.step)/2u;
   let tile = cfg.outputStart+g.y;
   let origin = vec2<u32>(tile%cfg.tiles,tile/cfg.tiles)*cfg.step;
   if (origin.y+g.x>=cfg.size.y) { return; }
   // Each band's row is real again: invert red + i green and blue together.
-  for (var x=lane; x<n; x+=128u) {
-    let k = min(x,n-x)*n+g.x+pad;
-    let flip = x>n/2u;
-    var r = scratch[bandBase(0u,g.y)+k];
-    var q = scratch[bandBase(1u,g.y)+k];
-    var b = scratch[bandBase(2u,g.y)+k];
-    if (flip) { r.y = -r.y; q.y = -q.y; b.y = -b.y; }
-    line[reversed(x)] = vec2<f32>(r.x-q.y,r.y+q.x);
-    line2[reversed(x)] = b;
+  for (var x=lane; x<=n/2u; x+=LANES) {
+    let k = x*n+g.x+pad;
+    let r = scratch[bandBase(0u,g.y)+k];
+    let q = scratch[bandBase(1u,g.y)+k];
+    let b = scratch[bandBase(2u,g.y)+k];
+    line[rowIndex(x)] = vec2f(r.x-q.y,r.y+q.x);
+    line2[rowIndex(x)] = b;
+    if (x>0u && x<n/2u) {
+      line[rowIndex(n-x)] = vec2f(r.x+q.y,q.x-r.y);
+      line2[rowIndex(n-x)] = vec2f(b.x,-b.y);
+    }
   }
   fft2(lane,true);
-  for (var x=lane; x<cfg.step; x+=128u) {
+  for (var x=lane; x<cfg.step; x+=LANES) {
     let p = origin+vec2<u32>(x,g.x);
     if (all(p<cfg.size)) {
       let index = 4u*(p.y*cfg.size.x+p.x);

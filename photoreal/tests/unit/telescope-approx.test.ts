@@ -1,3 +1,4 @@
+import { serialFFT } from './telescope-serial';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
 import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
@@ -168,11 +169,7 @@ describe('approximate live telescope plans', () => {
     const stride = Math.ceil(w / 16) * 16;
     const scene = new Float32Array(4 * stride * h);
     scenes.forEach((band, b) => band.forEach((v, i) => { scene[4 * (Math.floor(i / w) * stride + (i % w)) + b] = v; }));
-    const code = records + '\n' + telescope
-      .replaceAll('workgroup_size(128)', 'workgroup_size(1)')
-      .replaceAll('128u', '1u')
-      .replaceAll('workgroupBarrier();', '')
-      .replace('reverseBits(i) >> (32u-firstTrailingBit(cfg.n))', '(i%2u)*8u+((i/2u)%2u)*4u+((i/4u)%2u)*2u+i/8u');
+    const code = records + '\n' + serialFFT(telescope, 16);
     const exec = new WgslExec(new WgslParser().parse(code));
     type Group = { resource: { buffer: ArrayBuffer } }[];
     const device = {

@@ -1,3 +1,4 @@
+import { serialFFT } from './telescope-serial';
 import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
@@ -308,11 +309,7 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
   const code =
     records +
     '\n' +
-    telescope
-      .replaceAll('workgroup_size(128)', 'workgroup_size(1)')
-      .replaceAll('128u', '1u')
-      .replaceAll('workgroupBarrier();', '')
-      .replace('reverseBits(i) >> (32u-firstTrailingBit(cfg.n))', '(i%2u)*4u+((i/2u)%2u)*2u+i/4u');
+    serialFFT(telescope, 8);
   const exec = new WgslExec(new WgslParser().parse(code));
   const n = 8;
   const cfg = new Uint32Array([4, 4, 0, 0, 0, 0, n, 0, 0, 1, 0, 4, 0, 1, 4, 1, 1, 1, 2, 1, 0, 0]);
@@ -451,14 +448,7 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
   const code =
     records +
     '\n' +
-    telescope
-      .replaceAll('workgroup_size(128)', 'workgroup_size(1)')
-      .replaceAll('128u', '1u')
-      .replaceAll('workgroupBarrier();', '')
-      .replace(
-        'reverseBits(i) >> (32u-firstTrailingBit(cfg.n))',
-        '(i%2u)*8u+((i/2u)%2u)*4u+((i/4u)%2u)*2u+i/8u',
-      );
+    serialFFT(telescope, 16);
   const exec = new WgslExec(new WgslParser().parse(code));
   type Group = { resource: { buffer: ArrayBuffer } }[];
   // At radius 6, pack two shifted transfers per binding to split the gather.

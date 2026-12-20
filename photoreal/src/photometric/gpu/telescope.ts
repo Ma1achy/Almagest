@@ -48,7 +48,8 @@ export class TelescopePass {
   readonly input: GPUBuffer;
   private readonly stride: number;
   private readonly layout: GPUBindGroupLayout;
-  private readonly pipelines: GPUComputePipeline[];
+  private readonly pipelinesFor: (n: number) => GPUComputePipeline[];
+  private pipelines: GPUComputePipeline[] = [];
   private buffers: GPUBuffer[] = [];
   // Work buffers keyed by role and size. A new plan of the same shape,
   // such as the next zoom step, keeps them instead of reallocating.
@@ -128,9 +129,22 @@ export class TelescopePass {
       })),
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
-    this.pipelines = stages.map((entryPoint) =>
-      pipeline({ layout, compute: { module, entryPoint } }),
-    );
+    // Specialise only the transforms. In particular the direct and film
+    // paths should not have to compile three variants of every pipeline.
+    const cache = new Map<number, GPUComputePipeline[]>();
+    const fixed = stages.map(entryPoint =>
+      ['rows', 'rows3', 'finish', 'finish3', 'columns', 'spectra', 'inverseColumns', 'gather'].includes(entryPoint)
+        ? undefined : pipeline({ layout, compute: { module, entryPoint } }));
+    this.pipelinesFor = (n) => {
+      let set = cache.get(n);
+      if (!set) {
+        set = stages.map((entryPoint, i) => fixed[i] ?? pipeline({
+          layout, compute: { module, entryPoint, constants: entryPoint === 'gather' ? { N: n } : { N: n, LANES: n / 4 } },
+        }));
+        cache.set(n, set);
+      }
+      return set;
+    };
 
     // A separate layout keeps the FFT within the eight-storage-buffer limit.
     this.pointLayout = device.createBindGroupLayout({
@@ -269,6 +283,7 @@ export class TelescopePass {
     const dummy = work('dummy', POINT_SOURCE_BYTES);
     const isolated = work('isolated', this.layers ? width * height * 16 : 16);
     const { r, n, wide, step, decimate } = plan;
+    this.pipelines = this.pipelinesFor(n);
     // A smooth PSF is convolved on cells of `decimate` pixels, then
     // interpolated back. The transforms see only the coarse grid.
     const gw = Math.ceil(width / decimate), gh = Math.ceil(height / decimate);
