@@ -101,3 +101,64 @@ rays across the screen raised effective ns/step from 3.56 to 8.89.
 Repeating the same compact work eight times brought it to 3.24. These
 probes cannot separate cache effects from branch divergence. Additional
 kernel capacity alone cannot recover a compact source missed by all inputs.
+
+## Session 15 decision
+
+Keep production unchanged. All the generators below are preview experiments.
+Use `compactSources` from sources.mjs on the tile cull shader together with
+the corresponding march specialization. Its active-band compact cluster and
+H II spectra bypass the volume deposit. The existing point raster integrates
+a circular Gaussian with the projected second radial moment and applies the
+foreground depth curve. A Sun GPU ledger found 841 projected clusters and
+322 projected compact gas packets with positive flux, zero volume overlap.
+The circular approximation changes the oval knot's shape.
+
+With the previous 1/64 reconstruction fixed, moving these sources to the
+raster reduced Sun median/p99 from 10/34 to 8/30, and the central 80×72
+window from 21/109 to 13/45. Tracked change p99 through disc poses 4–27
+fell from 57 to 50 vs production 28. The motion reference is a 16-phase
+production mean per pose. It is a proxy for convergence.
+
+`columnPlan(w,h)` and `columnShader(expandedMarch(),stride,network)` use
+the session 14 binding sequence. Run guide12 over the entire march grid,
+main on 8×8 tiles with 16×2 workgroups, resolve11 on 2×2 blocks, then
+kernel14 on the full grid. Dense guide rays retain the eight depth knots,
+direct emission, turbulent extinction and cloud screens. An axis parallel
+to a node face imposes no exit limit. Without this correction the centred
+native grid hit 1,512 step caps per Sun frame. Sparse rays now integrate
+scattered light and IR at four optical midpoints per seventh. The network
+mixes normalized source functions. Only the destination column supplies
+transmission. The fine-tuned 308-parameter model stays external. The
+optional capture flag is for a native training crop only, requiring extra
+storage through byte 16 + 80·w·h + 96·128·80.
+
+`sparseSourceShader(expandedMarch(),trial,network)` instead takes the old
+session 14 predictor and temporalPlan(w,h,64). Trials control, guarded and
+aggressive use ordinary/eligible step multipliers 1/3, 1/8 and 4/8.
+With the same five-interval quarter-grid guide and compact routing, these
+cost 6.59, 6.07 and 2.38 ns/texel for fine work on the 42-frame native Sun
+replay. Only aggressive reached 5.6 total on the median (5.03, 29 of 42
+frames within budget). Its seven-frame median was 7.01. Both guides and
+the aggressive step fail the frozen still and motion gates.
+
+| Method | Sun median/p99 | Disc60 | Yaw | Lane | Roll | Travel | Cuts | Jumps | Crossing |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Production | 8/25 | 1/6 | 23 | 22 | 21 | 24 | 21 | 35 | 28 |
+| Column 1.5× | 8/28 | 1/8 | 36 | 105 | 26 | 54 | 141 | 84 | 155 |
+| Column 4× | 14/45 | 2/12 | 30 | 88 | 23 | 81 | 210 | 183 | 212 |
+| Aggressive | 13/45 | 1/18 | 30 | 40 | 35 | 42 | 47 | 152 | 66 |
+
+On the median-total native Sun draw of seven, the column guides cost
+205.06 and 97.41 ns/texel respectively. A 0.20 or 0.05 ns/texel sparse
+pass here measures only the residual light integral. The full gas walk
+has moved to the guide. Native column storage requires 106,493,200 bytes
+above the application textures, versus 50,071,408 for temporal 1/64.
+Only the M3 was measured. Timing excludes the downstream source raster.
+
+The fixed moving midpoint produced horizontal streaks in translation.
+Restoring production jitter and the first-frame tent together at 1.5×
+reduced lane p99 from 105 to 29 and crossing from 155 to 38. Roll tied
+production at 21. Yaw, travel, cuts and jumps scored 24, 33, 25 and 77.
+This separate motion diagnostic also fails. Next isolate elliptical
+source projection and foreground-depth accuracy before spending more
+on recurrent filtering.
