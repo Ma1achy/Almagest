@@ -7,6 +7,8 @@
 
 // Item 3 toggle: algebraic dv_level_w (no log2/exp2) and per-ray hoisted dv_froxel.
 override RW_LEVEL_FROXEL: bool = false;
+// Item 5 toggle: incremental transmittance m_trans *= exp(-k_ext * dtau) instead of recomputing exp(-k_ext * m_tau).
+override RW_TRANS: bool = false;
 
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
 // IR are read through the VolumeSampler (volume/vt-sample.wgsl, group 1):
@@ -278,6 +280,7 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
   let fp_rate = 2. * d_len / obs.reserved0.y;
   let xy_speed = length(dir.xy);
   let k = obs.k_ext_flags.xyz;
+  let gap_trans = select(vec3f(1.0), m_trans, RW_TRANS);
   var j = vec3f(0);
   var t = begin;
   for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
@@ -298,9 +301,14 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
     let tm = t + jitter * dt;
     let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
     j += add;
-    dv_moment(add * exp(-k * tau), tm);
+    if (RW_TRANS) {
+      dv_moment(add * gap_trans, tm);
+    } else {
+      dv_moment(add * exp(-k * tau), tm);
+    }
     t += dt;
   }
+  if (RW_TRANS) { return j * gap_trans; }
   return j * exp(-k*tau);
 }
 
@@ -320,6 +328,7 @@ fn dv_termination_tau() -> f32 {
 // One ray's running column, emission and depth bookkeeping (private: WGSL
 // functions cannot capture the entry point's locals).
 var<private> m_tau: f32;
+var<private> m_trans: vec3f;
 // Level of the first content node on the ray, relative to the root (-1: none): the Level of detail view.
 var<private> m_lvl: i32;
 var<private> m_emis: vec3f;
@@ -348,12 +357,35 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool
     m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(b, m_far), m_tau, m_jit);
     m_cursor = min(b, m_far);
   }
-  if (any(add != vec3f(0.0))) {
-    let e = exp(-k_ext * m_tau) * dv_step_self(k_ext * dtau) * add;
-    m_emis += e;
-    dv_moment(e, tm);
+  if (RW_TRANS) {
+    if (dtau > 0.0) {
+      let x = k_ext * dtau;
+      let step_t = exp(-min(x, vec3f(60.0)));
+      if (any(add != vec3f(0.0))) {
+        let small = vec3f(1.0) - 0.5 * x + (x * x) * 0.16666667;
+        let safe_x = max(x, vec3f(1e-4));
+        let phi = select((vec3f(1.0) - step_t) / safe_x, small, x < vec3f(1e-3));
+        let e = m_trans * phi * add;
+        m_emis += e;
+        dv_moment(e, tm);
+      }
+      m_trans *= step_t;
+    } else {
+      if (any(add != vec3f(0.0))) {
+        let e = m_trans * add;
+        m_emis += e;
+        dv_moment(e, tm);
+      }
+      return;
+    }
+  } else {
+    if (any(add != vec3f(0.0))) {
+      let e = exp(-k_ext * m_tau) * dv_step_self(k_ext * dtau) * add;
+      m_emis += e;
+      dv_moment(e, tm);
+    }
+    if (dtau <= 0.0) { return; }
   }
-  if (dtau <= 0.0) { return; }
   let next = m_tau + dtau;
   if (m_tau <= 0.0) { m_start = a; }
   let k0 = m_k;
@@ -380,7 +412,10 @@ fn m_hit(h: VtPrimHit, dust_on: f32, emit: bool) {
   if (h.kind == VT_PRIM_CLUSTER) {
     if (emit) {
       let index = u32(vt_prims_buf[h.prim].params.y);
-      let e = exp(-obs.k_ext_flags.xyz * m_tau) * cluster_sed[2u * index].xyz * h.j_rec;
+      var tr: vec3f;
+      if (RW_TRANS) { tr = m_trans; }
+      else { tr = exp(-obs.k_ext_flags.xyz * m_tau); }
+      let e = tr * cluster_sed[2u * index].xyz * h.j_rec;
       m_emis += e;
       dv_moment(e, h.t);
     }
@@ -392,6 +427,7 @@ fn m_hit(h: VtPrimHit, dust_on: f32, emit: bool) {
 // A named cloud: a screen at its closest approach.
 fn m_screen(tc: f32, dtau: f32) {
   if (dtau <= 0.0) { return; }
+  if (RW_TRANS) { m_trans *= exp(-min(obs.k_ext_flags.xyz * dtau, vec3f(60.0))); }
   let next = m_tau + dtau;
   if (m_tau <= 0.0) { m_start = tc; }
   let k0 = m_k;
@@ -459,6 +495,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   m_k = 0u;
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
+  m_trans = vec3f(1.0);
   m_lvl = -1;
   m_emis = vec3<f32>(0.0);
   m_start = 0.0;
