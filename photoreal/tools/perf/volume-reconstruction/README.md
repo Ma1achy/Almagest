@@ -59,3 +59,45 @@ transmission at the destination also scored 66 at the closer split.
 Depth selection matters, and even current-only spatial reconstruction
 has substantial error. Future tests should include temporal loss and
 a separate compact-source check. No trained weights ship with this trial.
+
+## Session 14 decision
+
+Keep production unchanged. The benchmark now exports `expandedMarch()`,
+`temporalPlan(width, height, denominator)` and
+`temporalShader(source, denominator, network)`. Width and height are march
+texels. Pass 64 for one fine ray per 8×8 tile or 32 for one per 8×4.
+Bind group 3 holds a previous camera uniform and the storage allocation
+from the plan. Run guide12, main, resolve11 and kernel14 in order. Alternate
+the write generation every frame. Reset on scene or camera cuts. Only set
+validity to 2 for an identical guide, including all light and field inputs.
+The first phase writes the half textures directly, then copies to the mean.
+
+The caller supplies a WGSL fragment with four input vectors f0 through f3.
+It must write a nonnegative predicted column at dst and four hidden values
+at dst + 4u. The measured model was 16 → 12 ReLU → 8 with four kernel
+logits and four tanh state channels. All 308 parameters were rounded to
+half precision. A single vector warps the previous prediction and hidden
+state. The full-grid pass bilinearly interpolates the column and knot
+vectors. No weights, datasets or preview hooks ship with the renderer.
+
+Training used eight-frame native crops, log error against 16-phase
+production means, a warped temporal difference loss and a compact flux
+term. Both rates failed the frozen DPR1 stills and every motion track.
+Motion p99 now uses a separate 16-phase mean for each pose, including
+when measuring production. The cut row excludes the three jumps, which
+are scored separately without correspondence.
+
+| Method | Sun median/p99 | Disc60 | Yaw | Lane | Roll | Travel | Cuts | Jumps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Production | 8/25 | 1/6 | 23 | 22 | 21 | 24 | 21 | 35 |
+| Recurrent 1/64 | 10/34 | 2/10 | 25 | 37 | 36 | 34 | 40 | 57 |
+| Recurrent 1/32 | 9/30 | 1/11 | 26 | 37 | 32 | 33 | 37 | 54 |
+
+On the measuring M3, native Sun poses 26–67 had median total costs of
+9.36 and 13.27 ns per half-grid texel. Zero of 84 draws reached 5.6.
+The guide medians were 0.96 and 0.94. Fine rays alone cost 6.53 and
+10.62. The 1/64 dispatch already uses compact tiles. Permuting identical
+rays across the screen raised effective ns/step from 3.56 to 8.89.
+Repeating the same compact work eight times brought it to 3.24. These
+probes cannot separate cache effects from branch divergence. Additional
+kernel capacity alone cannot recover a compact source missed by all inputs.
