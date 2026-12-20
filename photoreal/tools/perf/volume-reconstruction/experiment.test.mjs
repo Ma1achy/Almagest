@@ -149,3 +149,20 @@ test('parallel axes never select the lower face behind the ray', () => {
     assert.equal(Math.min(face(.25, 1), face(.5, -1), face(.5, z)), .5);
   }
 });
+
+import { foregroundShader } from './experiment.mjs';
+
+test('sparse foreground and far guide partition the ray at one physical distance', () => {
+  const source = expandedMarch();
+  const generate = kpc => foregroundShader(source, kpc, 'put(dst,x0);put(dst+4u,f3);');
+  for (const depth of [0, -1, NaN, Infinity]) assert.throws(() => generate(depth));
+  for (const depth of [1.2, 3.6]) {
+    const code = generate(depth);
+    assert.ok(code.includes(`const FOREGROUND_KPC: f32 = ${depth};`));
+    assert.ok(code.includes('start=max(start,foreground_distance()/len)'));
+    assert.ok(code.includes('dir, foreground_end, shift * fp_rate'));
+    assert.ok(code.includes('m_far=min(m_far,foreground_end)'));
+    assert.ok(code.includes('append_guide(front,a,foreground_end)'));
+    assert.doesNotMatch(code, /select\(1\.,3\.,smooth12/);
+  }
+});

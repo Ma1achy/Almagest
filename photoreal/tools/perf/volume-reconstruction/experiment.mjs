@@ -197,3 +197,25 @@ export function sparseSourceShader(source, trial, network) {
   return replaceOnce(temporalShader(clouds, 64, network), 'select(1.,3.,smooth12',
     'select(' + scales.get(trial) + ',smooth12');
 }
+
+// Benchmark-only moving display. As in sparseSourceShader, direct compact
+// light must be routed to the raster. Retain production step sizes inside
+// the foreground and start the guide at the same radial distance.
+export function foregroundShader(source, kpc, network) {
+  if (!Number.isFinite(kpc) || kpc <= 0) throw Error('Expected positive finite foreground depth');
+  const stepScale = ' * select(1.,3.,smooth12 && np==0u && vert>along/d_len)';
+  let s = replaceOnce(sparseSourceShader(source, 'control', network), stepScale, '');
+  const helper = readFileSync(resolve(here, 'foreground.wgsl'), 'utf8');
+  const anchor = 'fn dims()';
+  s = replaceOnce(s, anchor, `const FOREGROUND_KPC: f32 = ${kpc};\n${helper}\n${anchor}`);
+  s = replaceOnce(s, 'var col:Column;', 'start=max(start,foreground_distance()/len);\n var col:Column;');
+  // Calculate the split using the actual jittered ray. A private value is
+  // local to this invocation and only read after the trace returns.
+  s = replaceOnce(s, 'fn trace11(', 'var<private> foreground_end: f32;\nfn trace11(');
+  s = replaceOnce(s, 'let near=max(obs.reserved0.z-shift,tMin11);',
+    'foreground_end = foreground_distance() / d_len - shift;\n    let near=max(obs.reserved0.z-shift,tMin11);');
+  s = replaceOnce(s, 'dir, tMax11, shift * fp_rate', 'dir, foreground_end, shift * fp_rate');
+  s = replaceOnce(s, 'm_far=min(m_far,tMax11);', 'm_far=min(m_far,foreground_end);');
+  return replaceOnce(s, 'let r=trace11(vec3u(site,0),-1e20,1e20);',
+    'let front=trace11(vec3u(site,0),-1e20,1e20);\n let r=append_guide(front,a,foreground_end);');
+}

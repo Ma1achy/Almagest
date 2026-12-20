@@ -162,3 +162,39 @@ production at 21. Yaw, travel, cuts and jumps scored 24, 33, 25 and 77.
 This separate motion diagnostic also fails. Next isolate elliptical
 source projection and foreground-depth accuracy before spending more
 on recurrent filtering.
+
+## Session 16
+
+The application now ignores parallel axes at node exits. The centred
+native Sun and disc60 rows went from 1,512 step caps to zero each.
+Jittered production draws already had zero. The separate full-ray
+elliptical projection trial passed the two still medians and p99s
+but failed motion, including lane 22 → 29 and jumps 35 → 75. It stays
+outside the application.
+
+Use `foregroundShader(expandedMarch(), kpc, network)` with the session 14
+predictor and the same 1/64 dispatch and compact routing as the aggressive
+trial. It marches with ordinary jitter and step sizes up to a radial
+distance in the first system's kpc, integrates five smooth guide intervals
+beyond it and combines the two columns before reconstruction. The guide
+keeps a single depth moment, so its inferred rear crossings are approximate.
+The generator preserves far emission even with zero far dust. The initial
+1.2 kpc measurement dropped it for zero far depth. The 3.6 kpc run used
+the corrected join. Neither preserves enough turbulent structure.
+
+| Native Sun, 42 draws | Steps/ray | Median ns/texel | Within 5.6 | Sun | Disc60 | Lane p99 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.2 kpc | 9.15 | 3.37 | 41 | 15/66 | 6/23 | 38 |
+| 3.6 kpc | 26.63 | 4.60 | 27 | 5/42 | 1/8 | 42 |
+
+For the routed display preview, use 32 lanes per packet for scatter
+(dispatch Y of 32 with the existing flattened shader). Isolated scatter
+fell from 9.44 to 0.60 ms. The first sparse phase has no tent and the
+next phase is the first consumer of the mean. Delaying the three copies
+until that phase skips 68.58 MB on each moving native frame. This only
+applies to this display-only experiment. The production tent, layer
+cache and timing budget retain their existing behavior. Paired frame
+times varied widely, with median paired delta −1.8 ms and worse mean.
+Do not sum in-frame pass intervals on a device where timestamps overlap.
+Only five passes do work in the sparse preview. Ignore later empty
+band slots because the backend may leave old query values in them.
