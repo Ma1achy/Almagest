@@ -84,3 +84,49 @@ Taking a direction from the first system and a step hint from the last produced 
 | minor | 477.90 | 483.35 | 534.93 | 1 / 2 | 1 / 1 |
 
 The tightest-step experiment removed the 1,445 native antennae outliers above two. This is a three-scene diagnostic. The initial preview also changed eight single-system pixels by more than two at native and raised Sun flight cost from 306.81 to 354.18 ns/texel. The existing three group views lack stellar fields and cannot serve as two-level targets for restored light. The preview still needs a geometric parent, reliable source ownership beyond static assembly, independent illumination checks, and a matching CPU overlap limit. Keep it out of production.
+
+## Repeated production flight and fixed-camera ladder
+
+The renderer is unchanged. The first three columns in each ladder cell are samples per ray, ns/texel and effective ns/step. All measurements are native. Compiling out work changes register allocation and sometimes the number of samples.
+
+| Rung | sun steps / ns per texel / ns per step | close steps / ns per texel / ns per step | face steps / ns per texel / ns per step |
+|---|---:|---:|---:|
+| walk | 196.45 / 8.70 / 0.044 | 205.14 / 13.68 / 0.067 | 66.04 / 5.29 / 0.080 |
+| bare | 190.90 / 14.22 / 0.074 | 188.02 / 19.03 / 0.101 | 66.04 / 8.44 / 0.128 |
+| smooth | 164.07 / 68.58 / 0.418 | 186.02 / 86.66 / 0.466 | 41.49 / 20.92 / 0.504 |
+| gamer | 165.61 / 205.08 / 1.238 | 185.45 / 213.89 / 1.153 | 41.49 / 45.47 / 1.096 |
+| light | 165.61 / 223.04 / 1.347 | 185.45 / 234.64 / 1.265 | 41.49 / 50.20 / 1.210 |
+| hits | 165.34 / 266.62 / 1.613 | 185.15 / 268.67 / 1.451 | 41.49 / 64.66 / 1.559 |
+| gap | 165.34 / 264.64 / 1.601 | 185.15 / 278.01 / 1.502 | 41.49 / 67.43 / 1.625 |
+| stars | 165.34 / 306.49 / 1.854 | 185.15 / 324.05 / 1.750 | 41.49 / 76.23 / 1.837 |
+| full | 165.34 / 311.02 / 1.881 | 185.15 / 329.86 / 1.782 | 41.49 / 79.02 / 1.905 |
+| fullNoGamer | 163.79 / 164.30 / 1.003 | 185.68 / 190.59 / 1.026 | 41.49 / 51.70 / 1.246 |
+
+The GAMER increments are 0.820, 0.687 and 0.592 ns/step, averaging 0.700. Disabling it in the full Sun kernel still costs 164.30 ns/texel against a 5.6 budget. The small negative Sun gap increment is within timing noise.
+
+On the frozen DPR1 displays, Sun median / p99 errors against the fine reference are 8 / 25 for the octree and 4 / 42 for live. At disc60 they are 1 / 6 and 3 / 21. Against live the octree scores 10 / 40 and 3 / 21 respectively at DPR1, 10 / 38 and 3 / 20 at native. No native fine display was available.
+
+March p50 and flight fps. Steps count vt_sample calls per half-resolution texel at three flight quartiles, median, excluding gap-only stellar work. Effective ns/step includes other march work. Placed rows remain invalid for visual comparisons.
+
+| Scene | Canvas | Steps/ray | ns/step | ns/texel | March ms | fps |
+|---|---|---:|---:|---:|---:|---:|
+| sun | dpr1 | 165.82 | 1.859 | 308.32 | 84.85 | 10.53 |
+| arm | dpr1 | 146.28 | 1.783 | 260.83 | 71.78 | 12.60 |
+| disc | dpr1 | 127.81 | 2.606 | 333.12 | 91.67 | 10.61 |
+| close | dpr1 | 183.97 | 1.812 | 333.43 | 91.76 | 9.78 |
+| edge | dpr1 | 66.70 | 2.330 | 155.42 | 42.77 | 18.23 |
+| i60 | dpr1 | 109.37 | 1.923 | 210.29 | 57.87 | 14.26 |
+| face | dpr1 | 39.61 | 1.852 | 73.38 | 20.20 | 30.17 |
+| antennae | dpr1 | 59.10 | 1.710 | 101.06 | 27.81 | 25.19 |
+| minor | dpr1 | 66.60 | 1.701 | 113.27 | 31.17 | 24.20 |
+| triple | dpr1 | 44.69 | 1.561 | 69.77 | 19.20 | 33.48 |
+| sun | native | 165.47 | 1.854 | 306.81 | 438.38 | 2.13 |
+| arm | native | 145.96 | 1.793 | 261.76 | 374.01 | 2.50 |
+| disc | native | 128.03 | 2.734 | 350.08 | 500.20 | 2.03 |
+| close | native | 181.99 | 1.773 | 322.74 | 461.15 | 1.93 |
+| edge | native | 65.48 | 2.052 | 134.39 | 192.02 | 4.29 |
+| i60 | native | 108.59 | 1.916 | 208.09 | 297.32 | 2.90 |
+| face | native | 40.78 | 1.780 | 72.58 | 103.71 | 6.96 |
+| antennae | native | 58.24 | 1.614 | 94.02 | 134.33 | 5.63 |
+| minor | native | 66.41 | 1.722 | 114.35 | 163.39 | 5.08 |
+| triple | native | 42.55 | 1.687 | 71.78 | 102.56 | 6.96 |
