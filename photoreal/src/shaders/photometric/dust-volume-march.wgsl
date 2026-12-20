@@ -293,22 +293,14 @@ var<private> m_dir: vec3f;
 var<private> m_dlen: f32;
 var<private> m_jit: f32;
 
-// Starlight up to the front of an interval, then across it with its own
-// optical depth dtau (tau_V), then the interval's own emission `add`
-// (already x length) integrated through its own depth (dv_step_self), then
-// the crossings.
+// Transparent intervals integrate stars as a gap up to their back face.
+// Dense spans handle the leading gap once and carry stars in each step.
 fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool) {
   let k_ext = obs.k_ext_flags.xyz;
-  let front = min(a, m_far);
-  let back = min(b, m_far);
-  // A thin (transparent) interval steps its stars as a gap; a dust sample
-  // carries the stars at its own point in `add`.
-  let gap_end = select(back, front, stars_inline);
-  if (m_cursor < gap_end) {
-    m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, gap_end, m_tau, m_jit);
-    m_cursor = gap_end;
+  if (!stars_inline && m_cursor < min(b, m_far)) {
+    m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(b, m_far), m_tau, m_jit);
+    m_cursor = min(b, m_far);
   }
-  if (stars_inline) { m_cursor = max(m_cursor, back); }
   if (any(add != vec3f(0.0))) {
     let e = exp(-k_ext * m_tau) * dv_step_self(k_ext * dtau) * add;
     m_emis += e;
@@ -353,10 +345,6 @@ fn m_hit(h: VtPrimHit, dust_on: f32, emit: bool) {
 // A named cloud: a screen at its closest approach.
 fn m_screen(tc: f32, dtau: f32) {
   if (dtau <= 0.0) { return; }
-  if (m_cursor < min(tc, m_far)) {
-    m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(tc, m_far), m_tau, m_jit);
-    m_cursor = tc;
-  }
   let next = m_tau + dtau;
   if (m_tau <= 0.0) { m_start = tc; }
   let k0 = m_k;
@@ -522,6 +510,13 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         let lw = vt_local_per_world(sys);
         let ol = vt_to_local(sys, eye);
         let dl = vt_dir_to_local(sys, dir);
+        // No gaps inside a dense span, even at a screen. Every step
+        // includes its own stars. If extinction terminates this span,
+        // the tail test also suppresses any subsequent stellar gap.
+        if (m_cursor < min(span.t0, m_far)) {
+          m_emis += star_gap(eye, dir, d_len, m_cursor, min(span.t0, m_far), m_tau, jit.x);
+        }
+        m_cursor = max(m_cursor, min(span.t1, m_far));
         var hi = 0u;
         var t = span.t0;
         // Across the sheets: from the span's entry, then from each sample's
@@ -538,12 +533,6 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
           let step_t = max(min(along / d_len, vert), fp / d_len) * u_acc.cfg.y;
           let dt = min(step_t, span.t1 - t);
-          // A screen inside this sample's interval: the sample carries the
-          // interval's stars (inline), so the screen does not step them again.
-          if (stars_on && hi < np && hits.hit[hi].t < t + dt) {
-            if (m_cursor < t) { m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(t, m_far), m_tau, m_jit); }
-            m_cursor = max(m_cursor, min(t + dt, m_far));
-          }
           while (hi < np && hits.hit[hi].t < t + dt) {
             m_hit(hits.hit[hi], dust_on, stars_on);
             hi += 1u;
@@ -561,7 +550,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           if (stars_on) { add = (star_emis(eye + dir * tm, fpg) + neb_emit3(x.neb)) * step_w; }
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(xh, tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
-            m_interval(t, t + dt, kd * step_w * dust_on, add, tm, stars_on);
+            m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true);
             if (k_term * m_tau > term_tau) { break; }
           }
           t += dt;
