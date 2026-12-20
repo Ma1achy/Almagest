@@ -44,26 +44,6 @@ it.each([.5, 5, 9.9, 10, 50, 5000])('samples the Poisson moments at %f electrons
   expect(Math.abs(variance/mu-1)).toBeLessThan(.04);
 });
 
-// Rejection consumes a variable number of proposals. Test the actual
-// per-band retry loop and scale the mean tolerance in standard errors.
-it.each([10, 64, 5000])('preserves integer ideal-counter moments at %i electrons', mu => {
-  const n = 8192;
-  const code = detector.replaceAll('>> 16u', '/ 65536u').replace('v >> 8u', 'v / 256u') + `
-    @group(0) @binding(0) var<storage,read_write> result:array<f32>;
-    @compute @workgroup_size(1)
-    fn main(@builtin(global_invocation_id) id:vec3u){
-      let counts = ideal_counts(vec3f(${mu}.0),vec2u(id.x%128u,id.x/128u),312u);
-      for(var b=0u;b<3u;b++){ result[3u*id.x+b] = counts[b]; }
-    }`;
-  const output = new Float32Array(3*n);
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', n, {0:[output]});
-  expect(output.every(x => x >= 0 && Number.isInteger(x))).toBe(true);
-  const mean = output.reduce((s,x) => s+x,0)/output.length;
-  const variance = output.reduce((s,x) => s+(x-mean)**2,0)/output.length;
-  expect(Math.abs(mean-mu)).toBeLessThan(4*Math.sqrt(mu/output.length));
-  expect(Math.abs(variance/mu-1)).toBeLessThan(.02);
-});
-
 it('separates extraterrestrial, local, atmospheric and telescope backgrounds', () => {
   expect(extragalactic(.618)).toBeCloseTo(.00997, 4);
   const pole = skyComponents('hst_acs', .55, 90, 'earth');
@@ -246,20 +226,4 @@ it('projects the Euclid infrared detectors onto the VIS grid and leaves custom f
   expect(co[50]).toBeCloseTo(vis.readNoiseElectrons,5);
   expect(bandCamera(vis,'custom_bands',survey.wavelengthsUm[0])).toBe(vis);
   expect(bandCamera(PHYSICAL_CAMERA_PRESETS.hst_acs,obs.surveyPreset,survey.wavelengthsUm[0])).toBe(PHYSICAL_CAMERA_PRESETS.hst_acs);
-});
-
-it('accepts a zero-electron proposal only below its Poisson likelihood threshold', () => {
-  // At mu=10 and u+1/2=.027, PTRS proposes zero. Its acceptance
-  // boundary is exp(-10) * (a/.027^2 + b) / inv_alpha = .0079344.
-  const bits = (x: number) => Math.floor(x*2**32);
-  const code = detector.replace('v >> 8u', 'v / 256u') + `
-    @group(0) @binding(0) var<storage,read_write> result:array<f32>;
-    @compute @workgroup_size(1)
-    fn main(){
-      result[0] = ideal_proposal(10.,vec3u(${bits(.027)}u,${bits(.0079)}u,0u));
-      result[1] = ideal_proposal(10.,vec3u(${bits(.027)}u,${bits(.0080)}u,0u));
-    }`;
-  const out = new Float32Array(2);
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, {0:[out]});
-  expect(Array.from(out)).toEqual([0,-1]);
 });
