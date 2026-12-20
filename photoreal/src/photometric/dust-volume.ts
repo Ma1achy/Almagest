@@ -176,7 +176,7 @@ export class DustVolume {
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
   /** DustClip: levels (lv, cfg) then the stellar pattern. */
-  private readonly clipF32 = new Float32Array(28 + STELLAR_PATTERN_FLOATS);
+  private stellarModels: Float32Array[]=[]; private starCount=1; private readonly clipF32 = new Float32Array(28 + STELLAR_PATTERN_FLOATS);
   private armContext?: GalaxyStructureContext;
   private pattern = stellarPattern();
   private spectraPipe?: GPUComputePipeline;
@@ -242,8 +242,8 @@ export class DustVolume {
     shaders: DustVolumeShaders,
   ): void {
     this.device = device;
-    this.starPeak = device.createBuffer({ size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
-    this.clipBuf = device.createBuffer({ size: this.clipF32.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.starPeak = device.createBuffer({ size: 512, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    this.clipBuf = device.createBuffer({ size: 4*this.clipF32.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
@@ -262,14 +262,14 @@ export class DustVolume {
       layout: device.createPipelineLayout({ bindGroupLayouts: [this.spectraLayout] }),
       compute: { module: device.createShaderModule({ code: shaders.spectra, label: 'stellar spectra' }), entryPoint: 'spectra' },
     });
-    this.radiation = device.createBuffer({ size: 16 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.radiation = device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     // The star map and the light groups' sources (stellar-source.wgsl).
     const mips = Math.log2(SS_MAP) + 1;
-    this.starMap = device.createTexture({ label: 'star map', size: [SS_MAP, SS_MAP], format: 'rgba16float', mipLevelCount: mips,
+    this.starMap = device.createTexture({ label: 'star map', size: [SS_MAP, SS_MAP, 4], format: 'rgba16float', mipLevelCount: mips,
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.mapSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    this.columns = device.createBuffer({ size: SS_COLS * SS_COLS * 32, usage: GPUBufferUsage.STORAGE });
+    this.columns = device.createBuffer({ size: SS_COLS * SS_COLS * 128, usage: GPUBufferUsage.STORAGE });
     const src = device.createShaderModule({ code: shaders.source, label: 'stellar source' });
     const sp = (entryPoint: string) => device.createComputePipeline({ layout: 'auto', compute: { module: src, entryPoint } });
     const pipes = this.sourcePipes = { map: sp('star_map'), mip: sp('star_mip'), columns: sp('star_columns'), regions: sp('star_regions') };
@@ -297,7 +297,7 @@ export class DustVolume {
       { binding: 9, visibility: C, sampler: { type: 'filtering' } },
       buf(6, 'read-only-storage'), buf(10, 'read-only-storage'),
       store(12), store(13), store(14),
-      tex(20, 'float', '2d'), { binding: 21, visibility: C, sampler: { type: 'filtering' } },
+      tex(20, 'float', '2d-array'), { binding: 21, visibility: C, sampler: { type: 'filtering' } },
       buf(26, 'uniform'),
       tex(27, 'unfilterable-float', '2d'), tex(28, 'unfilterable-float', '2d'), tex(29, 'unfilterable-float', '2d'),
       store(30), buf(31, 'uniform'),
@@ -512,12 +512,26 @@ export class DustVolume {
     if (this.armContext !== ctx) {
       this.armContext = ctx;
       this.markInputsChanged();
-      this.pattern = stellarPattern(ctx);
+      this.pattern = stellarPattern(ctx); this.stellarModels=[];
       this.mapDirty = true;
     }
     u.set(this.pattern, 28);
     this.enabled = u[25] === 1;
-    queue.writeBuffer(this.clipBuf!, 0, u);
+    const systems=this.pendingScene?.galaxies.filter(g=>g.ctx.gas).slice(0,4)??[];
+    this.starCount=Math.max(1,systems.length);
+    u[26]=this.starCount;
+    for(let i=0;i<this.starCount;i++){
+      const g=systems[i],c=g?.place;
+      const r=c?.rotation??[1,0,0,0,1,0,0,0,1];
+      for(let j=0;j<3;j++)u.set(r.slice(j*3,j*3+3).map(x=>x/(c?.scale??1)),4*j);
+      u.set(c?.centre??[0,0,0],12);
+      if(g && systems.length>1){
+        u[27]=8;
+        for(let l=0;l<DV_LEVELS;l++)u[4*l+3]=16/DV_N/2**(DV_LEVELS-1-l);
+        u.set(this.stellarModels[i]??=stellarPattern(g.ctx),28);
+      }
+      queue.writeBuffer(this.clipBuf!,i*u.byteLength,u);
+    }
   }
 
   /**
@@ -587,26 +601,26 @@ export class DustVolume {
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
       d.setBindGroup(0, this.spectraBg!);
       d.setPipeline(this.spectraPipe!);
-      d.dispatchWorkgroups(10);
+      d.dispatchWorkgroups(10,this.starCount);
       const P = this.sourcePipes!, B = this.sourceBgs!;
       if (this.mapDirty) {
         this.mapDirty = false;
         d.setPipeline(P.map);
         d.setBindGroup(0, B.map);
-        d.dispatchWorkgroups(SS_MAP / 8, SS_MAP / 8);
+        d.dispatchWorkgroups(SS_MAP / 8, SS_MAP / 8,this.starCount);
         d.setPipeline(P.mip);
         B.mips.forEach((bg, m) => {
           const n = Math.max(1, SS_MAP >> (m + 1));
           d.setBindGroup(0, bg);
-          d.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8));
+          d.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8),this.starCount);
         });
       }
       d.setPipeline(P.columns);
       d.setBindGroup(0, B.columns);
-      d.dispatchWorkgroups(SS_COLS / 8, SS_COLS / 8);
+      d.dispatchWorkgroups(SS_COLS / 8, SS_COLS / 8,this.starCount);
       d.setPipeline(P.regions);
       d.setBindGroup(0, B.regions);
-      d.dispatchWorkgroups(16);
+      d.dispatchWorkgroups(16,this.starCount);
       d.end();
     }
     const deposited = this.enabled && deposit;

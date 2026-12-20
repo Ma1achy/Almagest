@@ -103,7 +103,7 @@ function sceneContent(parts: { content: VtContent; R: number[]; s: number; c: V3
 interface VtScene {
   key: string;
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
-  content: VtContent; prims: VtPrimSource[]; fillData: GPUBuffer; kpcPerUnit: number; lBol: number;
+  content: VtContent[]; prims: VtPrimSource[][]; fillData: GPUBuffer; kpcPerUnit: number; lBol: number;
   lightRow: number; lightsFrozen: boolean; pendingLight: VtFillJob[]; primsAt: number; maxLevel: number;
   bg?: GPUBindGroup;
 }
@@ -141,7 +141,7 @@ export class VtHost {
     this.systems = buf('vt systems', 256 * 4, S | CD);
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
-    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_LIGHT_ROWS + 4 * VT_GAS_BLOCK_ROWS), S | CD);
+    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_LIGHT_ROWS + VT_GAS_BLOCK_ROWS)), S | CD);
     this.comp = buf('vt comp', 16 * VT_COMP_ROWS, U | CD);
     this.frame = buf('vt frame', VT_FRAME_BYTES, U | CD);
     this.stats = buf('vt stats', VT_STATS_BYTES, S | CD | CS);
@@ -210,7 +210,7 @@ export class VtHost {
     if (!found.length) return null;
     const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
     const gas = await VtGasMaps.build(dev, gals.map(g => ({ gas: g.ctx.gas!, ctx: g.ctx })), 512);
-    const primary = gals[0]!;
+
     const vol = inp.vol, k = inp.kpcPerUnit;
     const ss = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
     // The halo ellipsoid (dust-volume-common halo_extent), centred on u_vol ambient_cfg.
@@ -235,43 +235,68 @@ export class VtHost {
     });
     half = Math.max(half, haloR + Math.hypot(haloC[0], haloC[1]));
     const zHalf = Math.max(haloZ + Math.abs(haloC[2]), ...parts.map(p => Math.abs(p.c[2]) + 0.6 * p.s));
-    const rootLevel = vtRootLevel(half), maxLevel = 10;
-    const tableRow = VT_FRAME_ROWS, lightRow = tableRow + VT_SYSTEM_ROWS, gasRow = lightRow + VT_LIGHT_ROWS;
+    const tree = new VtTree(), maxLevel = 10;
+    const lightRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS * gals.length;
+    const gasRow = lightRow + VT_LIGHT_ROWS * gals.length;
     const tables = new Float32Array(4 * (gasRow + VT_GAS_BLOCK_ROWS * gals.length));
-    gals.forEach((_, i) => tables.set(vtGasBlock(gas.layers[i]!.params), 4 * (gasRow + VT_GAS_BLOCK_ROWS * i)));
-    const sysRows = vtSystemRows({ ctx: primary.ctx, ism: inp.ism, lutReady: true, gasParams: gas.layers[0]!.params, localPerWorld: 1,
-      rootLevel, maxLevel, halo: { z: haloC[2], height: .78, r: haloR, zExt: haloZ } });
-    vtSystemComps(sysRows, comps, l => gasRow + VT_GAS_BLOCK_ROWS * l);
-    tables.set(sysRows, 4 * tableRow);
-    Q.writeBuffer(this.tables, 0, tables as Float32Array<ArrayBuffer>);
-    const fillRows = vtFillRows({ ctx: primary.ctx, ism: inp.ism,
-      halo: { strength: vol[3] ?? 0, centre: haloC, agn: vol[39] ?? 0, cone: [vol[24] ?? 0, vol[25] ?? 0, vol[26] ?? 1, vol[27] ?? 1], bound: vol[35] ?? 0 },
-      wisp: { frequency: .34, on: true } });
-    const fillData = dev.createBuffer({ label: 'vt fill data', size: 16 * (8 + 6 * gals.length + GAS_PARAM_VEC4 * gals.length) + 256, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    Q.writeBuffer(fillData, 0, <Float32Array<ArrayBuffer>>vtFillData([{ rows: fillRows, comps }], gals.map((_, i) => gas.layers[i]!.params)));
-    // Prims: the Local Bubble cavity and the named clouds (systems with a local ISM).
-    const prims: VtPrimSource[] = [];
-    const solar = vtSolarLayer(primary.ctx);
-    if (solar) {
-      const cav = cavityPrim(localCavity(k, inp.ism.localIsm ?? 0, inp.ism.localBubble), solar);
-      if (cav) prims.push(cav);
-      const g0 = gas.layers[0]!;
-      prims.push(...cloudPrims(g0.clouds, g0.params[4 * (GAS_PARAM_VEC4 - 1)]!, cav ? [...SUN_POSITION] as V3 : null));
-    }
-    if (inp.catalogue) prims.push(...clusterPrims(inp.catalogue.splats, inp.catalogue.count));
-    const tree = new VtTree();
-    tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0],
-      aabbLo: [-half, -half, -zHalf], aabbHi: [half, half, zHalf], rootLevel, maxLevel, kpcPerUnit: k, tableRow, lightRow });
+    const prims: VtPrimSource[][] = [];
+    const content: VtContent[] = [];
+    const clusters = inp.catalogue ? clusterPrims(inp.catalogue.splats, inp.catalogue.count) : [];
+    const identity = [1,0,0,0,1,0,0,0,1];
+    const fills = gals.map(({ctx,place}, i) => {
+      const {rotation:R, scale, centre} = place;
+      const rotate = (v: number[]) => [0,1,2].map(j =>
+        R[3*j]! * v[0]! + R[3*j+1]! * v[1]! + R[3*j+2]! * v[2]!) as V3;
+      const transform = (v:V3) => rotate(v.map((x,j)=>(x-centre[j]!)/scale));
+      const single = gals.length === 1;
+      const radius = single ? half : Math.max(4.8,ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit);
+      const height = single ? zHalf : 2.25;
+      const hc: V3 = single ? haloC : [0,0,0];
+      const hr = single ? haloR : 4.8;
+      const rootLevel = vtRootLevel(radius);
+      const tableRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS*i;
+      const layer = gas.layers[i]!;
+      const comp = new Float32Array(VT_FILL_COMP_FLOATS);
+      vtFillComp(comp,0,{rotation:identity, scale:1, centre:[0,0,0], layer:i, primary:true});
+      const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
+        rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:haloZ}});
+      vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
+      tables.set(sysRows,4*tableRow);
+      tables.set(vtGasBlock(layer.params),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
+      tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
+        aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,lightRow:lightRow+i*VT_LIGHT_ROWS});
+      content.push(sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:hc,r:hr,z:haloZ},single?VT_CONTENT_CAP:-1));
+      const list:VtPrimSource[]=[];
+      const solar = vtSolarLayer(ctx);
+      if (solar && single) {
+        const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
+        if(cav)list.push(cav);
+        list.push(...cloudPrims(layer.clouds,layer.params[4*(GAS_PARAM_VEC4-1)]!,cav?[...SUN_POSITION] as V3:null));
+      }
+      for(const q of clusters){
+        const c=transform(q.centre);
+        if(Math.min(gals.length-1,q.params![2]!)!==i)continue;
+        const e=Math.hypot(...q.hi.map((x,a)=>x-q.centre[a]!))/scale;
+        list.push({...q,centre:c,rows:q.rows!.map(r=>rotate(r).map(x=>x*scale)),params:[q.params![0]!*scale*scale,q.params![1]!,0,0],
+          lo:c.map(x=>x-e) as V3,hi:c.map(x=>x+e) as V3});
+      }
+      prims.push(list);
+      const rows=vtFillRows({ctx,ism:inp.ism,halo:{strength:vol[3]??0,centre:hc,agn:vol[39]??0,
+        cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:hr},wisp:{frequency:.34,on:true}});
+      return {rows,comps:comp};
+    });
+    Q.writeBuffer(this.tables,0,tables);
+    const packed = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params));
+    const fillData = dev.createBuffer({label:'vt fill data',size:packed.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
+    Q.writeBuffer(fillData,0,packed as Float32Array<ArrayBuffer>);
     Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
     const pool = new VtPool(dev, VT_BUDGET);
     const res = new VtResidency(tree, pool, maxLevel);
     const fill = new VtFill(dev, pool);
     await fill.ready;
-    // Composed scenes use full (unflattened) bricks, 4x the slots: one level coarser.
-    const content = sceneContent(parts, { c: haloC, r: haloR, z: haloZ }, parts.length > 1 ? VT_CONTENT_CAP - 1 : VT_CONTENT_CAP);
     Q.writeBuffer(this.stats, 0, new Uint32Array(4));
     for (const [i, b] of this.lgParams.entries()) {
-      Q.writeBuffer(b, 0, new Uint32Array([lightRow, 0, VT_LIGHT_GROUPS, i]));
+      Q.writeBuffer(b, 0, new Uint32Array([lightRow, gals.length, VT_LIGHT_GROUPS, i]));
       Q.writeBuffer(b, 16, new Float32Array([inp.lBol, 0, 0, 0]));
     }
     return { key: inp.key, tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, lBol: inp.lBol,
@@ -321,13 +346,17 @@ export class VtHost {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
-    f[8] = 1; f[9] = this.frameIndex; f[10] = sc ? 1 : 0; f[11] = flagsCount ? 0x80000000 : 0;
+    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.tree.roots.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
     this.device.queue.writeBuffer(this.frame, 0, f);
     if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
     const eyes: VtEye[] = [{ eye, pix }];
     for (const t of VT_PREDICT_S) eyes.push({ eye: [eye[0] + velocity[0] * t, eye[1] + velocity[1] * t, eye[2] + velocity[2] * t], pix });
-    const jobs = sc.res.select(0, sc.content, eyes, { frame, lightLevel: VT_LIGHT_LEVEL });
+    const jobs = sc.content.flatMap((c,i)=>{
+      const m=sc.tree.systems[i]!;
+      const local=eyes.map(e=>({...e,eye:[0,1,2].map(j=>m[j]!*e.eye[0]+m[j+4]!*e.eye[1]+m[j+8]!*e.eye[2]+m[j+12]!) as V3}));
+      return sc.res.select(i,c,local,{frame,lightLevel:sc.content.length>1?0:VT_LIGHT_LEVEL});
+    });
     this.upload(sc);
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
@@ -345,7 +374,7 @@ export class VtHost {
       p.setBindGroup(0, this.device.createBindGroup({ layout: this.lgLayout, entries: [
         { binding: 12, resource: { buffer: radiation } }, { binding: 13, resource: { buffer: this.lgParams[sc.lightsFrozen ? 1 : 0]! } },
         { binding: 14, resource: { buffer: this.tables } }, { binding: 15, resource: { buffer: this.systems } }] }));
-      p.dispatchWorkgroups(1);
+      p.dispatchWorkgroups(sc.content.length);
       p.end();
       sc.lightsFrozen = true;
     }
@@ -368,7 +397,11 @@ export class VtHost {
     t.dirty.clear();
     if (sc.prims.length && t.count !== sc.primsAt) {
       sc.primsAt = t.count;
-      const pr = attachPrims(t, 0, sc.prims);
+      let offset=0;
+      const chunks=sc.prims.map((ps,i)=>{const a=attachPrims(t,i,ps,offset);offset+=a.length/24;return a;});
+      const pr=new Float32Array(offset*24);
+      let at=0;
+      for(const a of chunks){new Uint32Array(pr.buffer).set(new Uint32Array(a.buffer),at);at+=a.length;}
       if (pr.byteLength > this.prims.size) {
         this.prims.destroy();
         this.prims = this.device.createBuffer({ label: 'vt prims', size: pr.byteLength,

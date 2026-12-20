@@ -32,7 +32,7 @@ struct VtCursor {          // private state; fields are not part of the contract
 struct VtSpan {
   t0: f32, t1: f32,
   n: u32,                         // active instances (0 = past the last system)
-  sys: array<u32, 2>, node: array<u32, 2>,
+  sys: array<u32, 4>, node: array<u32, 4>,
   kappa_max: f32, kappa_min: f32, // smooth kappa_V bounds x Phi bounds at this footprint (per world unit)
   emis_max: f32,                  // emissivity bound, any frame band (incl. phi_max of young bins, A)
   step_dust: f32, step_star: f32, // safe steps (world units) from curvature bounds (7.3)
@@ -153,7 +153,7 @@ struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32 }
 // leaves the smallest |distance to a sheet| / |rate the ray crosses it| over
 // the components in vt_hint.x, 1 / the fastest crossing rate in vt_hint.y,
 // and vt_sample the thinnest layer height (local units) in vt_hint.z.
-var<private> vt_hint_dl: vec3f;
+var<private> world_direction: vec3f; var<private> vt_hint_dl: vec3f;
 var<private> vt_hint: vec3f;
 // Face-on amplitudes per phase (H2, cold, warm, lifted; local units), clumped
 // H2, and d = z - z0 of the primary sheet at local pl, footprint fpl (local).
@@ -518,12 +518,12 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
   x.p = p;
   x.sys = select(0u, s.sys[0], s.n > 0u);
   x.phi = vec2f(1.0);
-  x.neb = vec4f(0.0);
+  x.neb = vec4f(0.0); var bound=1e30;
   for (var k = 0u; k < s.n; k++) {
     let sys = s.sys[k];
     vt_load(sys);
     let lw = vt_local_per_world(sys);
-    let pl = vt_to_local(sys, p);
+    vt_hint_dl=vt_dir_to_local(sys,world_direction); let pl = vt_to_local(sys, p);
     let fpl = max(fp, vt_frame.pix.y) * lw;
     let lev = vt_level(fpl, sys);
     let lv = i32(floor(lev));
@@ -551,7 +551,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       }
       let hs = vt_heights(pl);
       vt_hint = vec3f(1e30, 1e30, min(hs.h.x, min(hs.h.y, hs.h.z)));
-      let gd = vt_gas_direct(sys, pl, fpl);
+      let gd = vt_gas_direct(sys, pl, fpl); bound=min(bound,max(vt_hint.z*vt_hint.y,0.5*vt_hint.x));
       let d = gd.d;
       let h = hs.h;
       let m = 1.0;
@@ -593,7 +593,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       x.shadow[1] = vt_restore_shadow(sys, pl, h, 4u, l[1]);
     }
   }
-  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  vt_hint=vec3f(0,1,bound); if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
   return x;
 }
 

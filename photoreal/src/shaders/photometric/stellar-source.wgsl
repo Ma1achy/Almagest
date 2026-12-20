@@ -13,11 +13,11 @@
 //    field: luminosity, luminosity-weighted centroid and spread per region.
 // Band SEDs (spectrum(pop), peak[8..31]) come from the spectra pass.
 
-@group(0) @binding(0) var<uniform> clip: DustClip;
-@group(0) @binding(1) var<storage, read> peak: array<u32, 32>;
-@group(0) @binding(2) var<storage, read_write> radiation: array<VolumetricLightSource, 16>;
-@group(0) @binding(3) var out_map: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(4) var t_map: texture_2d<f32>;
+@group(0) @binding(0) var<uniform> clips: array<DustClip,4>;
+@group(0) @binding(1) var<storage, read> peak: array<u32, 128>;
+@group(0) @binding(2) var<storage, read_write> radiation: array<VolumetricLightSource, 64>;
+@group(0) @binding(3) var out_map: texture_storage_2d_array<rgba16float, write>;
+@group(0) @binding(4) var t_map: texture_2d_array<f32>;
 @group(0) @binding(5) var s_map: sampler;
 @group(0) @binding(6) var<storage, read_write> columns: array<vec4f>;
 
@@ -26,15 +26,15 @@ const SS_MAP: u32 = 1024u;
 const SS_COLS: u32 = 256u;
 const SS_ZS: u32 = 64u;
 
-fn ss_half() -> f32 { return clip.cfg.w; }
+fn ss_half() -> f32 { return clips[stellar_sys].cfg.w; }
 
 @compute @workgroup_size(8, 8)
 fn star_map(@builtin(global_invocation_id) gid: vec3u) {
-  if (gid.x >= SS_MAP || gid.y >= SS_MAP) { return; }
+  stellar_sys=gid.z; if (gid.x >= SS_MAP || gid.y >= SS_MAP) { return; }
   let r = ss_half();
   let texel = 2.0 * r / f32(SS_MAP);
   let p = vec2f(-r) + (vec2f(gid.xy) + 0.5) * texel;
-  textureStore(out_map, vec2i(gid.xy), vec4f(stellar_disc_surface(p, texel), 0.0, 0.0));
+  textureStore(out_map, vec2i(gid.xy), i32(gid.z), vec4f(stellar_disc_surface(p, texel), 0.0, 0.0));
 }
 
 // One mip from the level above (t_map is that level's view).
@@ -43,9 +43,9 @@ fn star_mip(@builtin(global_invocation_id) gid: vec3u) {
   let dims = textureDimensions(out_map);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
   let s = vec2i(gid.xy) * 2;
-  let v = textureLoad(t_map, s, 0) + textureLoad(t_map, s + vec2i(1, 0), 0)
-        + textureLoad(t_map, s + vec2i(0, 1), 0) + textureLoad(t_map, s + vec2i(1, 1), 0);
-  textureStore(out_map, vec2i(gid.xy), 0.25 * v);
+  let v = textureLoad(t_map, s,i32(gid.z), 0) + textureLoad(t_map, s + vec2i(1, 0), i32(gid.z),0)
+        + textureLoad(t_map, s + vec2i(0, 1), i32(gid.z),0) + textureLoad(t_map, s + vec2i(1, 1), i32(gid.z),0);
+  textureStore(out_map, vec2i(gid.xy), i32(gid.z), 0.25 * v);
 }
 
 // The map's modulation at p, filtered to the footprint fp.
@@ -54,14 +54,14 @@ fn ss_surf(p: vec2f, fp: f32) -> vec2f {
   let uv = (p / r + 1.0) * 0.5;
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec2f(0.0); }
   let lod = log2(max(fp * f32(SS_MAP) / (2.0 * r), 1.0));
-  return textureSampleLevel(t_map, s_map, uv, lod).xy;
+  return textureSampleLevel(t_map, s_map, uv, i32(stellar_sys),lod).xy;
 }
 
 // Per column of the galaxy box: band emissivity summed over z, and the
 // luminosity-weighted moments (p, p.p).
 @compute @workgroup_size(8, 8)
 fn star_columns(@builtin(global_invocation_id) gid: vec3u) {
-  if (gid.x >= SS_COLS || gid.y >= SS_COLS) { return; }
+  stellar_sys=gid.z; if (gid.x >= SS_COLS || gid.y >= SS_COLS) { return; }
   let r = ss_half();
   let cxy = 2.0 * r / f32(SS_COLS);
   let cz = 2.0 * r / f32(SS_ZS);
@@ -75,7 +75,7 @@ fn star_columns(@builtin(global_invocation_id) gid: vec3u) {
     rgb += j;
     m += vec4f(p, dot(p, p)) * (j.x + j.y + j.z);
   }
-  let c = gid.x + SS_COLS * gid.y;
+  let c = gid.x + SS_COLS * (gid.y+SS_COLS*gid.z);
   columns[2u * c] = vec4f(rgb * (cxy * cxy * cz), 0.0);
   columns[2u * c + 1u] = m * (cxy * cxy * cz);
 }
@@ -87,7 +87,7 @@ var<workgroup> moments: array<vec4f, 256>;
 // stellar grid's were), each a point group with a Gaussian spread.
 @compute @workgroup_size(256)
 fn star_regions(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
-  let edges = array<u32, 5>(0u, 120u, 128u, 136u, 256u);
+  stellar_sys=group.y; let edges = array<u32, 5>(0u, 120u, 128u, 136u, 256u);
   let x = group.x % 4u;
   let y = group.x / 4u;
   let w = edges[x + 1u] - edges[x];
@@ -95,7 +95,7 @@ fn star_regions(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_i
   var rgb = vec3f(0.0);
   var m = vec4f(0.0);
   for (var i = lane; i < area; i += 256u) {
-    let c = (edges[x] + i % w) + SS_COLS * (edges[y] + i / w);
+    let c = group.y*SS_COLS*SS_COLS+(edges[x] + i % w) + SS_COLS * (edges[y] + i / w);
     rgb += columns[2u * c].xyz;
     m += columns[2u * c + 1u];
   }
@@ -113,6 +113,6 @@ fn star_regions(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_i
     let cell = vec3f(2.0 * r / f32(SS_COLS), 2.0 * r / f32(SS_COLS), 2.0 * r / f32(SS_ZS));
     let mean = moments[0] / max(dot(sums[0], vec3f(1.0)), 1e-30);
     let variance = max(mean.w - dot(mean.xyz, mean.xyz), dot(cell, cell) / 12.0);
-    radiation[group.x] = VolumetricLightSource(vec4f(mean.xyz, variance), vec4f(sums[0] / 12.566371, 0.0));
+    radiation[16u*group.y+group.x] = VolumetricLightSource(vec4f(mean.xyz, variance), vec4f(sums[0] / 12.566371, 0.0));
   }
 }

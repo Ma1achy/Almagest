@@ -6,11 +6,11 @@
 // apply them to the populations' unit-luminosity profiles (stellar-field.wgsl
 // spectrum). peak[7] keeps the largest single band total.
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
-@group(0) @binding(1) var<uniform> clip: DustClip;
+@group(0) @binding(1) var<uniform> clips: array<DustClip,4>;
 @group(0) @binding(3) var<storage, read> base_splats: array<RadiativeSplat3D>;
 @group(0) @binding(5) var<storage, read> lod_weights: array<f32>;
 @group(0) @binding(6) var<storage, read_write> dust_emit: array<vec4<f32>>;
-@group(0) @binding(11) var<storage, read_write> peak: array<atomic<u32>, 32>;
+@group(0) @binding(11) var<storage, read_write> peak: array<atomic<u32>, 128>;
 
 // The catalogue retains the mass/age quadrature, heating samples and
 // resolved member anchors. Only its integrated spectra enter host fields.
@@ -18,7 +18,7 @@
 fn population(sp: RadiativeSplat3D) -> u32 {
   // A transformed system has no single axis or origin. Deposit its
   // transported sites on the same 3D grid in their world coordinates.
-  if (clip.spheroid.w > 0.) { return 8u; }
+  if (clips[0].spheroid.w > 0.) { return 8u; }
   let c = meta_component(sp.meta_word);
   let a = meta_archetype(sp.meta_word);
   if (population_member(sp.meta_word)) {
@@ -29,11 +29,11 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   }
   // Inner and outer spectra retain radial abundance and age differences.
   if (a == VOLUME_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
-  if (a != VOLUME_STELLAR || sp.seed_id >= 500000u) { return 8u; }
+  if (a != VOLUME_STELLAR || (sp.seed_id & 0xffffffu) >= 500000u) { return 8u; }
   if (c == COMPONENT_BULGE) { return 0u; }
   if (c == COMPONENT_HALO) { return 1u; }
   if (c == COMPONENT_BAR) { return 2u; }
-  if (c == COMPONENT_DISC) { return select(3u, 4u, sp.seed_id % 5u == 0u); }
+  if (c == COMPONENT_DISC) { return select(3u, 4u, (sp.seed_id & 0xffffffu) % 5u == 0u); }
   return 8u;
 }
 
@@ -44,7 +44,7 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
   for (var i = lane; i < obs.counts_pad.x; i += 256u) {
     if (lod_weights[i] <= 0.) { continue; }
     let sp = base_splats[i];
-    let filter_id = i32(obs.k_ext_flags.w);
+    if(group.y != min(sp.seed_id >> 24u,u32(clips[0].cfg.z)-1u)){continue;} let filter_id = i32(obs.k_ext_flags.w);
     if (filter_id >= 0 && i32(meta_provenance(sp.meta_word)) != filter_id) { continue; }
     // The gas catalogue partitions compact fronts and escaped photons
     // before band projection. Keep its two sums out of stellar populations.
@@ -62,7 +62,7 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
     if (pop == 3u || pop == 5u) {
       // Complementary weights keep a moving association continuous and
       // preserve its entire SED. Inner slots 6/7 pair with outer 3/5.
-      let inner = 1. - smoothstep(.33,.73,length(sp.pos.xy));
+      let inner = 1. - smoothstep(.33,.73,length(local_position(group.y,sp.pos.xyz).xy));
       if (group.x == pop) { total += (1.-inner)*dust_emit[2u*i].xyz; }
       if (group.x == select(6u,7u,pop == 5u)) { total += inner*dust_emit[2u*i].xyz; }
     } else if (pop == group.x) {
@@ -78,10 +78,10 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
     let flux = sums[0];
     if (group.x >= 8u) {
       let offset = 3u * (group.x - 8u);
-      for (var c = 0u; c < 3u; c++) { atomicStore(&peak[offset+c], bitcast<u32>(flux[c])); }
+      for (var c = 0u; c < 3u; c++) { atomicStore(&peak[32u*group.y+offset+c], bitcast<u32>(flux[c])); }
       return;
     }
-    for (var j = 0u; j < 3u; j++) { atomicStore(&peak[8u+3u*group.x+j], bitcast<u32>(flux[j])); }
+    for (var j = 0u; j < 3u; j++) { atomicStore(&peak[32u*group.y+8u+3u*group.x+j], bitcast<u32>(flux[j])); }
     atomicMax(&peak[7], bitcast<u32>(max(flux.x, max(flux.y, flux.z))));
   }
 }

@@ -52,14 +52,20 @@ fn dv_aspect(l: u32, stars: bool) -> f32 {
   return ratio[min(l,5u)];
 }
 fn dv_grid(l: u32, stars: bool) -> vec4f {
-  let b = clip.lv[l];
+  let b = clips[0].lv[l];
   // Fixed concentric grids keep the steep central profile resolved
   // from every direction, independent of the gas clipmap pivot.
   return vec4f(-vec3f(64,64,32.*dv_aspect(l,true))*b.w, b.w);
 }
 fn dv_cell(l: u32, stars: bool) -> vec3f {
-  return clip.lv[l].w * vec3f(1, 1, dv_aspect(l, stars));
+  return clips[0].lv[l].w * vec3f(1, 1, dv_aspect(l, stars));
 }
 fn dv_coords(l: u32, p: vec3f, stars: bool) -> vec3f {
   return (p - dv_grid(l, stars).xyz) / (dv_cell(l, stars) * vec3f(128,128,64));
+}
+
+var<private> stellar_sys:u32;
+fn local_position(i:u32, p:vec3f)->vec3f{
+ let d=p-clips[i].lv[3].xyz;
+ return vec3f(dot(d,clips[i].lv[0].xyz),dot(d,clips[i].lv[1].xyz),dot(d,clips[i].lv[2].xyz));
 }

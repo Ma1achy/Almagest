@@ -7,7 +7,7 @@ const VT_STAR:  u32 = 2u;
 const VT_NEB:   u32 = 4u;
 const VT_LIGHT: u32 = 8u;
 const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, transparent spans)
-const VT_MAX_OVERLAP: u32 = 2u;
+const VT_MAX_OVERLAP: u32 = 4u;
 
 const VT_CELL0: f32 = 0.8;          // generated/config.ts CLIPMAP_CELL (unit test asserts)
 const VT_INTERIOR: f32 = 16.0;

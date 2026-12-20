@@ -292,20 +292,20 @@ fn vt_node_apply(@builtin(global_invocation_id) gid: vec3u) {
 // LOD weights, and shadows cached against moving sources would go stale).
 struct VtLightSrc { pos_rad: vec4f, flux: vec4f }
 struct VtLightParams { row: u32, sys: u32, groups: u32, _p: u32, l_bol: f32, _q: f32, _r: f32, _s: f32 }
-@group(0) @binding(12) var<storage, read> lg_src: array<VtLightSrc, 16>;
+@group(0) @binding(12) var<storage, read> lg_src: array<VtLightSrc>;
 @group(0) @binding(13) var<uniform> lg: VtLightParams;
 @group(0) @binding(14) var<storage, read_write> lg_tables: array<vec4f>;
 @group(0) @binding(15) var<storage, read> lg_systems: array<VtSystem>;
 
 @compute @workgroup_size(1)
-fn light_groups() {
+fn light_groups(@builtin(workgroup_id) id:vec3u) { let base=id.x*16u;
   var total = 0.0;
-  for (var i = 0u; i < 16u; i++) { let f = lg_src[i].flux.xyz; total += max(f.x + f.y + f.z, 0.0); }
-  let m = lg_systems[lg.sys].local_from_view;
+  for (var i = 0u; i < 16u * lg.sys; i++) { let f = lg_src[i].flux.xyz; total += max(f.x + f.y + f.z, 0.0); }
+  let m = lg_systems[id.x].local_from_view;
   let lw = length(m[0]);
   for (var g = 0u; g < 8u; g++) {
-    let a = lg_src[2u * g];
-    let b = lg_src[2u * g + 1u];
+    let a = lg_src[base+2u * g];
+    let b = lg_src[base+2u * g + 1u];
     let wa = max(a.flux.x + a.flux.y + a.flux.z, 0.0);
     let wb = max(b.flux.x + b.flux.y + b.flux.z, 0.0);
     let w = wa + wb;
@@ -322,12 +322,12 @@ fn light_groups() {
     // light bricks' shadows were filled from them); only this deposit's band
     // flux is rewritten (supplementary filters deposit their own bands).
     if (lg._p == 1u) {
-      lg_tables[lg.row + 2u * g + 1u] = vec4f(flux, lg_tables[lg.row + 2u * g + 1u].w);
+      lg_tables[base+lg.row + 2u * g + 1u] = vec4f(flux, lg_tables[base+lg.row + 2u * g + 1u].w);
       continue;
     }
-    let cl = m * vec4f(c, 1.0);
-    lg_tables[lg.row + 2u * g] = vec4f(cl, sqrt(max(v, 0.0)) * lw);
-    lg_tables[lg.row + 2u * g + 1u] = vec4f(flux, select(0.0, lg.l_bol * w / total, total > 0.0));
+    let cl = c;
+    lg_tables[base+lg.row + 2u * g] = vec4f(cl, sqrt(max(v, 0.0)));
+    lg_tables[base+lg.row + 2u * g + 1u] = vec4f(flux, select(0.0, lg.l_bol * w / total, total > 0.0));
   }
 }
 

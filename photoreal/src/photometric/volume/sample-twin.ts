@@ -25,7 +25,7 @@ export type V3 = [number, number, number];
 export type V4 = [number, number, number, number];
 export const VT_NONE = 0xffffffff;
 export const VT_DUST = 1, VT_STAR = 2, VT_NEB = 4, VT_LIGHT = 8, VT_GAMER = 16;
-export const VT_MAX_OVERLAP = 2;
+export const VT_MAX_OVERLAP = 4;
 
 export interface VtTwinAtlas { dims: V3; data: Float32Array }
 export interface VtTwinTree {

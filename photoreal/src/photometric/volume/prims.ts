@@ -55,7 +55,7 @@ export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null): V
 }
 
 /** Attach prims to every node of a system's tree; returns the vt_prims buffer. */
-export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[]): Float32Array {
+export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[], base = 0): Float32Array {
   const sorted = [...prims].sort((a, b) => (a.kind === VtPrimKind.CAVITY ? 0 : 1) - (b.kind === VtPrimKind.CAVITY ? 0 : 1));
   const lists: number[][] = [];
   const { first, dims } = tree.roots[system]!;
@@ -78,13 +78,13 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[])
   const all = sorted.map((_, i) => i);
   for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) visit(first + i, all);
   const total = lists.reduce((s, l) => s + (l?.length ?? 0), 0);
-  if (total > 0x100000) throw new RangeError('vt prim offset exceeds 20 bits');
+  if (base + total > 0x100000) throw new RangeError('vt prim offset exceeds 20 bits');
   const out = new Float32Array(Math.max(1, total) * VT_PRIM_FLOATS);
   let at = 0;
   for (let n = 0; n < tree.count; n++) {
-    const l = lists[n] ?? [];
+    const l = lists[n]; if (!l) continue;
     if (l.length > 0xfff) throw new RangeError('vt prims: more than 4095 on one node');
-    tree.setWord(n, VtNodeWord.prims, l.length ? ((at & 0xfffff) | (l.length << 20)) >>> 0 : 0);
+    tree.setWord(n, VtNodeWord.prims, l.length ? (((at + base) & 0xfffff) | (l.length << 20)) >>> 0 : 0);
     for (const i of l) { const p = sorted[i]!; packPrim(out, at++, p); }
   }
   return out;

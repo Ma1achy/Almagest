@@ -1446,8 +1446,6 @@ export class RenderResources {
       );
       this.device.queue.writeBuffer(this.volUniformBuf, 0, volBytes);
       this.dustVolumeVol = volBytes;
-      this.dustVolume.writeUniforms(this.device.queue, effCamera,
-        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, this.currentData.structureCtx);
       // The brick tree's scene: what its build reads (gas per galaxy, the
       // halo floats, the ISM), not the lighting sliders.
       const data = this.currentData;
@@ -1459,6 +1457,8 @@ export class RenderResources {
         kpcPerUnit: galaxyScale(params), vol: volBytes, ism: params,
         lBol: (params.intrinsicLum1e6LsunR ?? 0) * VT_BOL_PER_LR,
       });
+      this.dustVolume.writeUniforms(this.device.queue, effCamera,
+        new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, this.currentData.structureCtx);
     } else {
       this.device.queue.writeBuffer(this.volUniformBuf, 0, this.zeroVolUniform);
       this.dustVolumeVol = null;

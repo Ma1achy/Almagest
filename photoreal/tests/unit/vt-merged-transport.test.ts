@@ -65,3 +65,19 @@ test('rigid subtrees merge dust and sources before integrating foreground attenu
   expect(overlaps).toBeGreaterThan(0);
   expect(twin.stats.overlapDrop).toBe(0);
 });
+
+test('the CPU cursor admits all four coincident rigid systems', () => {
+  const tree = new VtTree();
+  for (let i = 0; i < 4; i++) {
+    tree.addSystem({
+      rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0],
+      aabbLo: [-1, -1, -1], aabbHi: [1, 1, 1], rootLevel: 1, maxLevel: 4,
+      kpcPerUnit: 1, tableRow: 0, lightRow: 0,
+    });
+  }
+  const twin = new VtTwin({ ...buildFixture().twin, systems: tree.systemBuffer(), nodes: tree.nodes,
+    frame: { pix: [0.001, 1e-7, 0, 0], systems: 4 } });
+  const cursor = twin.vtBegin({ o: [0.1, 0.2, 0.3], d: [0, 0, 1], t0: 0, t1: 1, fp0: 0.001, fpRate: 0, jitter: 0.5 });
+  expect(twin.vtNext(cursor, true).sys).toEqual([0, 1, 2, 3]);
+  expect(twin.stats.overlapDrop).toBe(0);
+});

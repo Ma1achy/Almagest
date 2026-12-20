@@ -30,7 +30,7 @@ export function clusterPrims(records: Float32Array, count: number): VtPrimSource
     const extent = centre.map((_, c) => Math.sqrt(30) * Math.hypot(...axes.map((v,k) => v[c]! * sigma[k]!)));
     const rows = axes.map((v,k) => v.map(t => t / sigma[k]!));
     const norm = 1 / (2 * Math.PI * sigma[0]! * sigma[1]! * sigma[2]!);
-    out.push({ kind: VtPrimKind.CLUSTER, centre, rows, params: [norm, i, 0, 0],
+    out.push({ kind: VtPrimKind.CLUSTER, centre, rows, params: [norm, i, words[o + Word.seed_id]! >>> 24, 0],
       lo: [centre[0]-extent[0]!, centre[1]-extent[1]!, centre[2]-extent[2]!],
       hi: [centre[0]+extent[0]!, centre[1]+extent[1]!, centre[2]+extent[2]!] });
   }

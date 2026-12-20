@@ -5,23 +5,23 @@ fn arms(xy: vec2f, dust: bool) -> vec2f {
   let u = min(254.999, r * 64.);
   let i = u32(u);
   let f = fract(u);
-  let delta = select(0., mix(clip.arms[i].shock.x, clip.arms[i+1u].shock.x, f), dust);
+  let delta = select(0., mix(clips[stellar_sys].arms[i].shock.x, clips[stellar_sys].arms[i+1u].shock.x, f), dust);
   let angle = atan2(xy.y, xy.x) - delta;
-  let n = clip.disc.x;
-  let width = max(clip.disc.z, .06);
+  let n = clips[stellar_sys].disc.x;
+  let width = max(clips[stellar_sys].disc.z, .06);
   let aw = select(1.6, 4.2, dust) / width;
   var ridge = 0.;
   var twirl = 0.;
   for (var a = 0u; a < u32(ceil(n)); a++) {
-    let t = mix(clip.arms[i].phase[a/4u][a%4u], clip.arms[i+1u].phase[a/4u][a%4u], f);
+    let t = mix(clips[stellar_sys].arms[i].phase[a/4u][a%4u], clips[stellar_sys].arms[i+1u].phase[a/4u][a%4u], f);
     if (a == 0u) { twirl = t; }
     let x = abs(fract((t-angle) * .15915494 + .5) - .5) * 2.;
     ridge = max(ridge, pow(max(0., 1.-x), aw) * smoothstep(f32(a), f32(a+1u), n));
   }
   let m = max(n, 1.);
   let mean = m * (1.-pow(1.-1./m, aw+1.))/(aw+1.);
-  let start = mix(.12, clip.bar.z, clip.shape.x);
-  let strength = min(1., n) * clip.disc.y * smoothstep(.7*start, start+.22, r);
+  let start = mix(.12, clips[stellar_sys].bar.z, clips[stellar_sys].shape.x);
+  let strength = min(1., n) * clips[stellar_sys].disc.y * smoothstep(.7*start, start+.22, r);
   return vec2f(mix(1., ridge/mean, strength * select(.90, .46, dust)), twirl);
 }
 
@@ -46,7 +46,7 @@ fn lattice(q: vec3f) -> f32 {
 // across a voxel, then fade unresolved contrast back to the mean.
 fn patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
   let a = .48*phase;
-  let q = vec3f(mat2x2f(cos(a), -sin(a), sin(a), cos(a))*p.xy, p.z) + clip.shape.y;
+  let q = vec3f(mat2x2f(cos(a), -sin(a), sin(a), cos(a))*p.xy, p.z) + clips[stellar_sys].shape.y;
   var disc = 0.;
   var young = 0.;
   for (var k = 1.; k <= 7.; k += 1.) {
@@ -72,7 +72,7 @@ fn patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
 }
 
 fn spectrum(pop: u32) -> vec3f {
-  let i = 8u+3u*pop;
+  let i = 32u*stellar_sys + 8u+3u*pop;
   return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u]));
 }
 
@@ -89,7 +89,7 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
 fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
   let r = length(p);
   let rd = .55;
-  let warp = clip.shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clip.shape.w);
+  let warp = clips[stellar_sys].shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clips[stellar_sys].shape.w);
   let arm = arms(p, false);
   let phi = patterns(vec3f(p, warp), arm.y, voxel);
   let surface = exp(-r/rd)*arm.x*phi.x/(6.283185*rd*rd);
@@ -99,14 +99,14 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
 // Band emissivity of the eight stellar populations at p (galaxy frame),
 // with the disc's in-plane modulation `surf` (stellar_disc_surface) supplied.
 fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> vec3f {
-  if (clip.spheroid.w > 0.) { return vec3f(0); }
+  if (clips[stellar_sys].spheroid.w > 0.) { return vec3f(0); }
   let r = length(p.xy);
-  let bar = clip.bar;
-  let bulge = clip.bulge;
+  let bar = clips[stellar_sys].bar;
+  let bulge = clips[stellar_sys].bulge;
   let x = dot(p.xy, bar.xy);
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
-  let h = max(.01, clip.disc.w);
-  let warp = clip.shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clip.shape.w);
+  let h = max(.01, clips[stellar_sys].disc.w);
+  let warp = clips[stellar_sys].shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clips[stellar_sys].shape.w);
   let z = p.z - warp;
   let rd = .55;
   let thick = .423;
@@ -142,7 +142,7 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> vec3f {
   let re = max(.025,bulge.x);
   let flat = max(.2,bulge.y);
   let rb = max(.35*voxel,length(vec3f(p.xy,p.z/flat))) / re;
-  let fit = clip.spheroid.xyz;
+  let fit = clips[stellar_sys].spheroid.xyz;
   let spheroid = fit.z * exp(-fit.x*pow(rb,1./bulge.z)-fit.y*log(rb)) / (flat*re*re*re);
   j += spectrum(0u)*mix(spheroid,peanut,bulge.w);
   let major = max(.04,bar.z);
@@ -152,8 +152,8 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> vec3f {
   let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
   let wings = sheet(p.z, hz + .5*lobe, dz);
   j += spectrum(2u) * (max(0.,1.-u*u)*exp(-abs(y)/minor)*wings/ (2.666667*major*minor));
-  let halo = clip.halo;
-  let fit_h = clip.halo_fit;
+  let halo = clips[stellar_sys].halo;
+  let fit_h = clips[stellar_sys].halo_fit;
   let rh = max(.35*voxel, length(vec3f(p.xy, p.z/halo.y))) / halo.x;
   let density = fit_h.z * exp(-fit_h.x*pow(rh,1./halo.z)-fit_h.y*log(rh));
   return j + spectrum(1u)*density/(halo.y*halo.x*halo.x*halo.x);

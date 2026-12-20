@@ -26,17 +26,17 @@
 // precision for a distant eye exactly as the raster's own axial offsets do.
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
-@group(0) @binding(1) var<uniform> clip: DustClip;
+@group(0) @binding(1) var<uniform> clips: array<DustClip,4>;
 @group(0) @binding(6) var<storage, read> cluster_sed: array<vec4f>;
 @group(0) @binding(9) var s_lv: sampler;
 // Band SEDs of the stellar populations (stellar-spectra.wgsl; spectrum()).
-@group(0) @binding(10) var<storage, read> peak: array<u32, 32>;
+@group(0) @binding(10) var<storage, read> peak: array<u32, 128>;
 @group(0) @binding(12) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
 // The star map: the disc's in-plane modulation (stellar_disc_surface) over
-// the galaxy box (half-size clip.cfg.w), box-filtered mips.
-@group(0) @binding(20) var t_star: texture_2d<f32>;
+// the galaxy box (half-size clips[0].cfg.w), box-filtered mips.
+@group(0) @binding(20) var t_star: texture_2d_array<f32>;
 @group(0) @binding(21) var s_star: sampler;
 // Temporal accumulation (DustVolume.encode). jit.xyz = this frame's point
 // of the Halton(5, 2, 3) sequence (step, x, y in [0, 1)), rotated per texel by
@@ -182,12 +182,22 @@ fn dv_moment(c: vec3f, t: f32) {
 // Unresolved starlight (band emissivity per unit volume) at p, filtered to
 // the footprint fp.
 fn star_emis(p: vec3f, fp: f32) -> vec3f {
-  let r = clip.cfg.w;
+  var j=vec3f(0);
+  for(var i=0u;i<u32(clips[0].cfg.z);i++){
+    stellar_sys=i;
+    let q=local_position(i,p);
+    let lw=length(clips[i].lv[0].xyz);
+    if(all(abs(q)<=vec3f(clips[i].cfg.w))){j+=star_local(q,fp*lw)*lw*lw*lw;}
+  }
+  return j;
+}
+fn star_local(p: vec3f,fp:f32)->vec3f {
+  let r = clips[stellar_sys].cfg.w;
   let n = f32(textureDimensions(t_star).x);
   let uv = (p.xy / r + 1.0) * 0.5;
   var surf = vec2f(0.0);
   if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
-    surf = textureSampleLevel(t_star, s_star, uv, log2(max(fp * n / (2.0 * r), 1.0))).xy;
+    surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys),log2(max(fp * n / (2.0 * r), 1.0))).xy;
   }
   return stellar_emissivity(p, fp, fp, surf);
 }
@@ -207,15 +217,22 @@ fn occ_grow(tau: f32) -> f32 { return clamp(0.25 * exp(occ_k * tau), 1., 4.); }
 // The stellar grid voxel (xy) of the level holding p: the scale the
 // march steps at there (the levels grow away from the galaxy centre, as
 // the content does; finer detail is prefiltered to the step).
-fn dv_level_w(p: vec3f) -> f32 {
+fn dv_level_w(p:vec3f)->f32{
+  var w=1e20;
+  for(var i=0u;i<u32(clips[0].cfg.z);i++){
+    w=min(w,local_level(i,local_position(i,p))/length(clips[i].lv[0].xyz));
+  }
+  return w;
+}
+fn local_level(i:u32,p:vec3f)->f32{
   let q = abs(p);
-  let base = 61.44 * clip.lv[0].w;
+  let base = 61.44 * clips[i].lv[0].w;
   let height = log2(max(1e-6, 4. * q.z / base));
   let depth = min(height, .5 * (height + 3.));
   // Continuous in the level (a whole level's jump draws a seam where the
   // step and the GAMER filter halve).
   let level = clamp(max(log2(max(1e-6, max(q.x, q.y) / base)), depth), 0., f32(DV_LEVELS - 1u));
-  return clip.lv[0].w * exp2(level);
+  return clips[i].lv[0].w * exp2(level);
 }
 
 // Starlight across a gap with no dust (before, between and after the dust
@@ -227,7 +244,7 @@ fn dv_level_w(p: vec3f) -> f32 {
 // fraction of the step (as the dust samples are).
 fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, jitter: f32) -> vec3f {
   if (end <= begin) { return vec3f(0); }
-  let n = u32(clip.cfg.x);
+  let n = u32(clips[0].cfg.x);
   let fp_rate = 2. * d_len / obs.reserved0.y;
   let xy_speed = length(dir.xy);
   let k = obs.k_ext_flags.xyz;
@@ -239,14 +256,14 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
     let xy = max(q.x,q.y);
     // The z span grows as 2^level through level three, then as
     // 2^(2*level-3).
-    let base = 61.44*clip.lv[0].w;
+    let base = 61.44*clips[0].lv[0].w;
     let height = log2(max(1e-6, 4.*q.z/base));
     let depth = min(height, .5*(height+3.));
     let level = clamp(ceil(max(log2(max(1e-6,xy/base)),depth)),0.,f32(n-1u));
-    let lam = max(level, log2(max(1e-6,fp/clip.lv[0].w)));
+    let lam = max(level, log2(max(1e-6,fp/clips[0].lv[0].w)));
     let l = min(u32(lam), n - 1u);
     let speed = max(xy_speed, abs(dir.z)/dv_aspect(l,true));
-    let step = max(2. * occ_grow(tau) * clip.lv[l].w / speed, fp / d_len) * u_acc.cfg.y;
+    let step = max(2. * occ_grow(tau) * dv_level_w(eye+dir*t) / d_len, fp / d_len) * u_acc.cfg.y;
     let dt = min(step, end - t);
     let tm = t + jitter * dt;
     let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
@@ -421,8 +438,8 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   dv_mom = vec3f(0.0);
   dv_ref = 0.0;
   var emis_scale = 0.0;
-  let n = u32(clip.cfg.x);
-  if (clip.cfg.y > 0.5 && n > 0u) {
+  let n = u32(clips[0].cfg.x);
+  if (clips[0].cfg.y > 0.5 && n > 0u) {
     let focal = obs.reserved0.y;
     let jit = dv_jitter(gid.xy);
     m_jit = jit.x;
@@ -455,11 +472,22 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let se = (sb.xyz + dv_cell(n - 1u, true) * vec3f(128,128,64) - eye) * inv;
     let enter = min(sa, se);
     let leave = max(sa, se);
-    m_cursor = max(near, max(enter.x, max(enter.y, enter.z)));
-    m_far = min(leave.x, min(leave.y, leave.z));
+    m_cursor=1e20;
+    m_far=-1e20;
+    for(var i=0u;i<u32(clips[0].cfg.z);i++){
+      let a=local_position(i,eye);
+      let u=vec3f(dot(dir,clips[i].lv[0].xyz),dot(dir,clips[i].lv[1].xyz),dot(dir,clips[i].lv[2].xyz));
+      let di=1./select(u,vec3f(1e-12),abs(u)<vec3f(1e-12));
+      let lo=(-clips[i].cfg.w-a)*di;
+      let hi=( clips[i].cfg.w-a)*di;
+      let en=min(lo,hi);let ex=max(lo,hi);
+      let t0=max(near,max(en.x,max(en.y,en.z)));
+      let t1=min(ex.x,min(ex.y,ex.z));
+      if(t1>t0){m_cursor=min(m_cursor,t0);m_far=max(m_far,t1);}
+    }
     // No unresolved stars: column readbacks, a debug view, a placed system
     // (its field is zero until it has its own subtree, step 3b).
-    let stars_on = !(column || clip.spheroid.w > 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u));
+    let stars_on = !(column || clips[0].spheroid.w > 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u));
     if (!stars_on) { m_cursor = m_far; }
     // Dust physics runs for the display with dust on and for every
     // readback (emissionNoDust keeps the dust's own light, without its
@@ -521,8 +549,13 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         var t = span.t0;
         // Across the sheets: from the span's entry, then from each sample's
         // own distance and crossing rate (vt_hint).
-        vt_hint_dl = dl;
-        var vert = m_sheet_step(sys, ol + dl * t, dl, span_fp(ray, t) * lw);
+        world_direction=dir; vt_hint_dl=dl;
+        var vert = 1e30;
+        for(var k=0u;k<span.n;k++){
+          let j=span.sys[k];vt_load(j);
+          let d=vt_dir_to_local(j,dir);
+          vert=min(vert,m_sheet_step(j,vt_to_local(j,eye)+d*t,d,span_fp(ray,t)*vt_local_per_world(j)));
+        }
         while (t < span.t1) {
           if (steps >= DV_MAX_STEPS) { break; }
           steps += 1u;

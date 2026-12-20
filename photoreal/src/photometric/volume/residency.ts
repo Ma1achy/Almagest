@@ -105,8 +105,8 @@ export class VtResidency {
     const frame = opt.frame ?? 0;
     const lightLevel = opt.lightLevel ?? -Infinity;
     const st: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
-    this.missing.dust.clear();
-    this.missing.light.clear();
+    if (system === 0) this.missing.dust.clear();
+    if (system === 0) this.missing.light.clear();
     const { first, dims } = this.tree.roots[system]!;
     // Breadth first: coarse levels allocate before fine ones, so a pool
     // overflow (telemetry; the lever is tol_content) only loses detail that
