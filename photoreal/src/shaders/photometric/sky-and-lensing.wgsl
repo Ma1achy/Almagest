@@ -159,10 +159,24 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
     return filtered;
   }
   let p_px = address + 0.5;
-  var i_total = filtered.xyz;
+  var observed = filtered.xyz;
+  if (debug_mode == 0u) { observed = detector_image(p_px); }
+  return develop_display(input,p_px,filtered,observed);
+}
+
+@fragment
+fn fs_cells(input: VsOut) -> @location(0) vec4f {
+  let centre = obs.screen_cfg.xy*.5;
+  let address = floor(centre+(input.pos.xy-centre)/max(1.,u_cam_opt.digital_crop));
+  let p = address+.5;
+  let filtered = telescope_flux[u32(address.y)*u32(obs.screen_cfg.x)+u32(address.x)];
+  return develop_display(input,p,filtered,sampled_image(p));
+}
+
+fn develop_display(input: VsOut, p_px: vec2f, filtered: vec4f, i_total: vec3f) -> vec4f {
+  let debug_mode = obs.counts_pad.w;
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
-    i_total = detector_image(p_px);
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
       extra_disp_rgb = overlay_lens_critical_line_rgb(p_px);
     }

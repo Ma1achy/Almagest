@@ -50,6 +50,15 @@ export interface FrameBindings {
   autoExpHistBg: GPUBindGroup;
   autoExpAdaptPipe: GPUComputePipeline;
   autoExpAdaptBg: GPUBindGroup;
+  cells?: {
+    expose: GPUComputePipeline;
+    write: GPUBindGroup;
+    display: GPURenderPipeline;
+    read: GPUBindGroup;
+    x: number;
+    y: number;
+    phases: number;
+  };
   skyDisplayPipe: GPURenderPipeline;
   skyDisplayBg: GPUBindGroup;
   opticsPipe: GPURenderPipeline;
@@ -442,6 +451,17 @@ export const composeDisplayPass: FramePass = {
   writes: ['displayTarget'],
   timestampSlots: [16],
   encode: (enc, ctx) => {
+    const cells = ctx.b.cells;
+    const stamps = ctx.renderTimestampWrites(16, ctx.tsOn);
+    if (cells) {
+      const pass = enc.beginComputePass({timestampWrites: stamps && {
+        querySet: stamps.querySet, beginningOfPassWriteIndex: stamps.beginningOfPassWriteIndex,
+      }});
+      pass.setPipeline(cells.expose);
+      pass.setBindGroup(0,cells.write);
+      pass.dispatchWorkgroups(cells.x,cells.y,cells.phases);
+      pass.end();
+    }
     const p = enc.beginRenderPass({
       colorAttachments: [
         {
@@ -451,10 +471,12 @@ export const composeDisplayPass: FramePass = {
           clearValue: { r: 0, g: 0, b: 0, a: 1 },
         },
       ],
-      timestampWrites: ctx.renderTimestampWrites(16, ctx.tsOn),
+      timestampWrites: cells && stamps ? {
+        querySet: stamps.querySet, endOfPassWriteIndex: stamps.endOfPassWriteIndex,
+      } : stamps,
     });
-    p.setPipeline(ctx.b.skyDisplayPipe);
-    p.setBindGroup(0, ctx.b.skyDisplayBg);
+    p.setPipeline(cells?.display ?? ctx.b.skyDisplayPipe);
+    p.setBindGroup(0, cells?.read ?? ctx.b.skyDisplayBg);
     p.draw(3);
     p.end();
   },

@@ -461,6 +461,10 @@ export class RenderResources {
   private autoExpAdaptPipe: GPUComputePipeline | null = null;
   private skyDisplayPipe: GPURenderPipeline | null = null;
   private skyLinearPipe: GPURenderPipeline | null = null;
+  private exposeCells!: GPUComputePipeline;
+  private displayCells!: GPURenderPipeline;
+  private cellWrite!: GPUBindGroup;
+  private cellRead!: GPUBindGroup;
   private skyShaderMod!: GPUShaderModule;
   private encoding: CanvasOutput['encoding'] = 'sdr';
   private outputRequest = '';
@@ -955,6 +959,9 @@ export class RenderResources {
       layout: 'auto',
       compute: { module: device.createShaderModule({code: resolveShaderImports(sceneTiles)}), entryPoint: 'scene_tiles' },
     }));
+    this.exposeCells = this.lease!.scope('Pipeline detector cells', () => device.createComputePipeline({
+      layout: 'auto', compute: {module: skyMod, entryPoint: 'expose_cells'},
+    }));
     this.skyShaderMod = skyMod;
     this.createDisplayPipeline(device);
     // Compile off the first film frame. Device loss discards the cache,
@@ -1350,6 +1357,16 @@ export class RenderResources {
       entries: [...outputEntries, ...this.displayLuts[this.gamut]],
     });
 
+    // The display graph has consumed its entire unfiltered scene by now.
+    const cells = {buffer: this.telescope!.input};
+    this.cellWrite = dev.createBindGroup({
+      layout: this.exposeCells.getBindGroupLayout(0),
+      entries: [...outputEntries, {binding: 18, resource: cells}],
+    });
+    this.cellRead = dev.createBindGroup({
+      layout: this.displayCells.getBindGroupLayout(0),
+      entries: [...outputEntries, ...this.displayLuts[this.gamut], {binding: 19, resource: cells}],
+    });
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
       entries: skyEntries.filter(({ binding }) => binding !== 14),
@@ -2207,6 +2224,7 @@ export class RenderResources {
     b.autoExpAdaptBg = this.autoExpAdaptBg!;
     b.opticsPipe = this.opticsPipe;
     b.opticsBg = this.opticsBg;
+    b.cells = undefined;
     b.skyDisplayPipe = this.skyDisplayPipe!;
     b.skyDisplayBg = this.skyDisplayBg!;
     b.sceneTilesPipe = this.sceneTilesPipe;
@@ -2469,6 +2487,17 @@ export class RenderResources {
     );
     ctx.telescope = this.telescope!;
     ctx.cut = cut;
+    const pitch = this.camOpticsF32[24]!;
+    if (!film && !dbg && obs.presentMode === 1 && pitch >= 2) {
+      // Round outwards by one more cell than the GPU to allow for f32 division.
+      const x = 2*(Math.ceil(w/(2*pitch))+3);
+      const y = 2*(Math.ceil(h/(2*pitch))+3);
+      const phases = this.camOpticsF32[13] ? 1 : 4;
+      if (x*y*phases <= w*h) {
+        ctx.b.cells = {expose: this.exposeCells, write: this.cellWrite,
+          display: this.displayCells, read: this.cellRead, x: Math.ceil(x/8), y: Math.ceil(y/8), phases};
+      }
+    }
     const supplements = !dbg && !this.opticalCamera.virtualCamera ? this.supplements : [];
     if (!film) ctx.telescope.prepare(
       {
@@ -2586,6 +2615,11 @@ export class RenderResources {
   }
 
   private createDisplayPipeline(device: GPUDevice) {
+    this.displayCells = this.lease!.scope('Pipeline skyDisplayPipe cells', () => device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
+      fragment: { module: this.skyShaderMod, entryPoint: 'fs_cells', targets: [{ format: this.format }] },
+    }));
     this.skyDisplayPipe = this.lease!.scope('Pipeline skyDisplayPipe', () => device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
