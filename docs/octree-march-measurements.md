@@ -55,3 +55,16 @@ A closest-point test in local xy rejects spans that miss both the solar blend an
 | Control B | 310.14 | 330.43 | 76.05 |  |  |
 
 The combined Sun and close times exceed both controls. Face falls within the spread. Keep both original paths. The cost of compiling out primitives includes sorted lists and event integration. The support test and next-depth cache cannot reclaim all of that time.
+
+## Source spectra and vertical profiles
+
+The three changes use the same two controls as the cavity test. The first loads the eight spectra once per ray. The second caches geometry and diffuse ionized gas data until the active system changes, evaluates three vertical profiles as a vector and reuses the molecular factor for clumps. The third skips the unused analytic spheroid or peanut solution when the bulge weight is exactly zero or one.
+
+| Variant | Sun | Close | Face | Max change DPR1 / native | Pixels above two DPR1 / native |
+|---|---:|---:|---:|---:|---:|
+| Spectra | 346.79 | 357.56 | 86.69 | 1 / 3 | 0 / 3 |
+| Geometry and gas | 314.47 | 346.08 | 79.21 | 1 / 1 | 0 / 0 |
+| Bulge endpoints | 311.01 | 335.60 | 76.74 | 1 / 1 | 0 / 0 |
+| All three | 337.39 | 354.27 | 83.72 | 1 / 3 | 0 / 4 |
+
+Together the changes cost 8.5% more at Sun, 8.3% at close and 3.7% at face against the pooled control medians. The tests retain position-dependent scale heights. They do not establish a closed-form integral along a general chord with varying radius, sources and attenuation.
