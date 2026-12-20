@@ -446,6 +446,9 @@ fn lens_weight(a: LensProfile, i: i32) -> vec3f {
   return exp(-.5*delta*delta/a.variance);
 }
 var<workgroup> lensReach: i32;
+// A gather visits the same source profile from up to eight destinations.
+// Cache the strip including both halos for ordinary lens radii.
+var<workgroup> profiles: array<LensProfile,320>;
 fn lens(p: vec2i, axis: vec2i, prepare: bool, lane: u32, group: vec2u) {
   // The frame's spread is uniform: evaluate it once, not at every tap.
   let sigma = spread();
@@ -456,6 +459,15 @@ fn lens(p: vec2i, axis: vec2i, prepare: bool, lane: u32, group: vec2u) {
     lensReach = select(lens_radius(lo-96*axis,hi+96*axis,axis,sigma),0,prepare);
   }
   let bound = workgroupUniformLoad(&lensReach);
+  let transverse = axis.yx;
+  let span = 8+2*bound;
+  if (!prepare && bound<=16) {
+    for (var j=i32(lane); j<8*span; j+=64) {
+      let q = vec2i(group)*8 + (j%span-bound)*axis + (j/span)*transverse;
+      profiles[j] = profile(q,axis,sigma);
+    }
+    workgroupBarrier();
+  }
   if (any(p>=size())) { return; }
   let a = profile(p,axis,sigma);
   var sum = vec3f(0);
@@ -471,7 +483,13 @@ fn lens(p: vec2i, axis: vec2i, prepare: bool, lane: u32, group: vec2u) {
     for (var i= -bound; i<=bound; i++) {
       let q = p+i*axis;
       if (any(q<vec2i(0)) || any(q>=size())) { continue; }
-      let b = profile(q,axis,sigma);
+      var b: LensProfile;
+      if (bound<=16) {
+        let local = q-vec2i(group)*8;
+        b = profiles[dot(local,transverse)*span+dot(local,axis)+bound];
+      } else {
+        b = profile(q,axis,sigma);
+      }
       if (abs(i)>reach_of(b)) { continue; }
       sum += src[idx(q)].rgb*lens_weight(b,-i);
     }
