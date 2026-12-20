@@ -41,3 +41,17 @@ Depth reuse holds only octave zero within the specified radius in the rotated la
 The 16 × 2 workgroup shares a 4 KiB direct-mapped cache. One atomic word holds a valid bit, three nine-bit biased signed vertex coordinates and four gradient bits. A collision or out-of-range coordinate falls back to the original hash. Threads can never pair a new key with a stale gradient. This preserves the gradient IDs while floating-point contraction may change. The shared lookup cost more than direct evaluation on every camera.
 
 The display terminates above optical depth seven in the least extinct band, well before numerical zero transmission. Even small nonzero transmission may expose an arbitrarily bright background. This zero-limit probe gives no useful cutoff. The zero cavity factor can safely suppress the local disc contribution but offers little opportunity. A useful nonzero bound would need remaining source strengths, spectral attenuation and the display response including exposure.
+
+## Cavity bounds and pending screens
+
+A closest-point test in local xy rejects spans that miss both the solar blend and the shell. The padded support radius is the larger of twice the in-plane radius and that radius plus half the shell width. A possible intersection retains the exact local wall and layer evaluation at every sample. Overlapping systems use the original path. A separate experiment caches the next sorted hit depth and enters the event loop only at a crossing. It retains a scalar comparison per step.
+
+| Variant | Sun | Close | Face | Max change DPR1 / native | Pixels above two DPR1 / native |
+|---|---:|---:|---:|---:|---:|
+| Control A | 312.65 | 323.77 | 81.50 |  |  |
+| Cavity support | 314.10 | 329.49 | 83.50 | 1 / 1 | 0 / 0 |
+| Next depth | 319.94 | 333.48 | 82.09 | 1 / 1 | 0 / 0 |
+| Both | 313.36 | 333.35 | 77.78 | 1 / 1 | 0 / 0 |
+| Control B | 310.14 | 330.43 | 76.05 |  |  |
+
+The combined Sun and close times exceed both controls. Face falls within the spread. Keep both original paths. The cost of compiling out primitives includes sorted lists and event integration. The support test and next-depth cache cannot reclaim all of that time.
