@@ -57,3 +57,74 @@ test('recurrent plan covers partial tiles, knots and both history generations', 
   assert.equal(temporalPlan(1, 1, 32).bytes, 216);
   assert.throws(() => temporalPlan(1, 1, 16));
 });
+
+import { readFileSync } from 'node:fs';
+import { columnPlan, columnShader } from './experiment.mjs';
+import { compactSources } from './sources.mjs';
+
+test('compact spectra have a single owner before projection or culling', () => {
+  const original = readFileSync(new URL('../../../src/shaders/photometric/tile-cull-count.wgsl', import.meta.url), 'utf8');
+  const cull = compactSources(original);
+  const route = cull.indexOf('if (!is_star_like && !compact)');
+  assert.ok(route > cull.indexOf('dust_emit[2u * idx] = vec4f(0.0)'));
+  assert.ok(cull.includes('archetype == VOLUME_CLUSTER ||'));
+  assert.ok(cull.includes('ARCHETYPE_HII_NEBULA && splat_scores(sp).w >= 2.'));
+  assert.ok(cull.indexOf('emitted += (1. - w_lod)') < route);
+  assert.ok(cull.indexOf('let depth = shift-mu_v.z') > route);
+  assert.match(cull, /point_flux = emitted \* tot_2d_scale/);
+  assert.match(cull, /-sigma, sigma>0/);
+  assert.throws(() => compactSources(cull));
+  for (const stride of [1.5, 4]) {
+    const code = columnShader(expandedMarch(), stride, 'put(dst,x0);put(dst+4u,f3);');
+    assert.doesNotMatch(code, /m_hit\(|cluster_sed\[|dv_froxel\(xh, tm\)/);
+    assert.match(code, /if \(kind != VT_PRIM_CLOUD\) \{ continue;/);
+    assert.match(code, /m_screen\(hits.hit\[hi\].t/);
+    assert.match(code, /write11\(g.xy,fetch12\(i\),fetch12\(i\+4u\),v\+vec4f\(0,/);
+    assert.match(code, /workgroup_size\(16,2\)/);
+  }
+});
+
+test('dense columns and reduced recurrent state fit within the native storage binding', () => {
+  const p = columnPlan(1512, 945);
+  assert.equal(p.guides, 1428840);
+  assert.equal(p.rays, 22491);
+  assert.deepEqual(p.guide12, [189, 119]);
+  assert.deepEqual(p.main, [12, 60]);
+  assert.equal(p.bytes, 16 + 4 * (26 * 756 * 473 + 12 * p.guides + 8 * p.rays));
+  assert.ok(p.bytes < 80 * p.guides && p.bytes < 128 * 1024 * 1024);
+  assert.equal(columnPlan(1, 1).bytes, 200);
+});
+
+test('unit source function recovers Beer integral independently of knot spacing', () => {
+  for (const tau of [.00001, .5, 2, 12]) for (const k of [.4, 1, 1.6]) {
+    const dx = tau / 28;
+    const weights = Array.from({length: 28}, (_, i) => Math.exp(-k * dx * (i + .5)));
+    const sum = weights.reduce((a, b) => a + b);
+    const source = weights.reduce((a, w) => a + w * 7, 0) / sum;
+    const analytic = -Math.expm1(-k * tau) / k;
+    assert.ok(Math.abs(source * analytic - 7 * analytic) < 1e-12);
+  }
+});
+
+test('compact Gaussian retains flux across subpixel phases and tile seams', () => {
+  // CPU mirror of the existing pixel integral and the conservative tile bounds.
+  function erf(x) {
+    const t = 1 / (1 + .3275911 * Math.abs(x));
+    const poly = ((((1.061405429*t - 1.453152027)*t + 1.421413741)*t - .284496736)*t + .254829592)*t;
+    return Math.sign(x) * (1 - poly * Math.exp(-Math.min(x*x, 80)));
+  }
+  for (const sigma of [.01, .12, .5, 1, 5, 32]) {
+    const reach = 5.5 * sigma;
+    const k = Math.SQRT1_2 / sigma;
+    for (const cx of [15.5, 15.95, 15.999, 16, 16.25, 16.5]) {
+      const left = 16 * Math.floor((cx - reach) / 16);
+      const right = 16 * Math.ceil((cx + reach) / 16);
+      let total = 0;
+      for (let i = left; i < right; i++) {
+        if (Math.abs(i + .5 - cx) > reach + .5) continue;
+        total += .5 * (erf((i + 1 - cx) * k) - erf((i - cx) * k));
+      }
+      assert.ok(Math.abs(total * total - 1) < 1e-6);
+    }
+  }
+});

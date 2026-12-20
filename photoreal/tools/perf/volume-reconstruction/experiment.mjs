@@ -75,7 +75,22 @@ export function temporalShader(source, denominator, network) {
   return specialize(source, 'thin', replaceOnce(recurrent, '/*NET*/', network), tileHeight(denominator));
 }
 
-function specialize(source, name, resolveSource, rowsPerTile) {
+// Dense columns own every extinction crossing. Only the light integral
+// over optical depth gets interleaved. The source projection must be
+// specialized with compactSources in the same preview.
+export function columnPlan(width, height) {
+  const plan = temporalPlan(width, height, 64);
+  const bytes = 16 + 104 * plan.guides + 48 * width * height + 32 * plan.rays;
+  return { ...plan, bytes, guides: width * height, guide12: plan.kernel14 };
+}
+
+export function columnShader(source, stride, network, capture = false) {
+  if (![1.5, 4].includes(stride) || !network?.trim()) throw Error('Invalid column trial');
+  const kernel = readFileSync(resolve(here, 'columns.wgsl'), 'utf8');
+  return specialize(source, 'thin', replaceOnce(kernel, '/*NET*/', network), 8, stride, capture);
+}
+
+function specialize(source, name, resolveSource, rowsPerTile, stride, capture) {
   // Keep fine and guide calls in distinct counters on the count replay.
   let s = replaceOnce(source, 'atomicAdd(&vt_stats.spans, 1u);', '');
   s = replaceOnce(s, 'atomicAdd(&vt_stats.samples, 1u);',
@@ -85,6 +100,13 @@ function specialize(source, name, resolveSource, rowsPerTile) {
   const prefix = 'dv_moment(e, tm);\n  }\n  ';
   if (!rowsPerTile) s = replaceOnce(s, prefix + 'if (dtau <= 0.0) { return; }', prefix +
     'if ((tm+obs.screen_cfg.z)*m_dlen<4.2){front12=vec4f(m_tau+dtau,m_emis);} if (dtau <= 0.0) { return; }');
+  if (stride) {
+    s = replaceOnce(s, 'kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER', 'kind != VT_PRIM_CLOUD');
+    const hit = s.indexOf('fn m_hit(');
+    const screen = s.indexOf('// A named cloud:', hit);
+    if (hit < 0 || screen < 0) throw Error('Missing compact event');
+    s = s.slice(0, hit) + s.slice(screen);
+  }
   const a = s.indexOf('@compute', s.indexOf('// A shallow group'));
   const b = s.indexOf('  var knots =', a);
   const c = s.indexOf('  let w = u_acc.jit.w;', b);
@@ -100,6 +122,15 @@ function specialize(source, name, resolveSource, rowsPerTile) {
   const scale = ['dense', 'anchor'].includes(name) ? '.5'
     : ['stride', 'thin'].includes(name) ? 'select(1.,3.,smooth12 && np==0u && vert>along/d_len)' : '1.';
   trace = replaceOnce(trace, step, step + ' * ' + scale);
+  if (stride) {
+    trace = replaceOnce(trace, step + ' * ' + scale, step + ' * ' + stride.toFixed(1));
+    trace = replaceOnce(trace, 'let jit = dv_jitter(gid.xy);',
+      'let jit = select(dv_jitter(gid.xy),vec3f(.5),u_acc.jit.w == 1.);');
+    trace = trace.replaceAll('m_hit(hits.hit[hi], dust_on, stars_on);', 'm_screen(hits.hit[hi].t,hits.hit[hi].tau_v*dust_on);');
+    trace = replaceOnce(trace, 'dv_froxel(xh, tm) * c', 'vec3f(0)');
+    trace = replaceOnce(trace, 'add += dv_froxel(xh, tm) * (kd * step_w);', '');
+    resolveSource = 'const DUMP=' + Boolean(capture) + ';\n' + resolveSource;
+  }
   let write = replaceOnce(s.slice(c, e), 'w * m_tau', 'w * ot.x');
   write = replaceOnce(write, 'ot = mix(pt, ot, w);', 'if (!ANCHOR) {ot = mix(pt, ot, w);}');
 
