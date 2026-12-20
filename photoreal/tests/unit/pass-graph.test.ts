@@ -140,7 +140,7 @@ describe('frame graphs', () => {
       ...cp(6, 'cullCountPipe', 'cullBg', '16'),
       'compute ts30', '  end', 'compute ts29', '  end',
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
-      ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,1,1'),
+      ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,32,1'),
       'compute ts11', '  pipe sortTilesPipe', '  bg0 sortBg', '  indirect spillDispatch@12', '  end',
       ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,4').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',

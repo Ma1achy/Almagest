@@ -299,10 +299,10 @@ export const scatterTilesPass: FramePass = {
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors'],
   writes: ['tileEntries', 'tileCursors'],
   timestampSlots: [10],
-  // One lane per primitive. Point footprints span at most a few tiles per
-  // row, and the sort pass orders each list independently of scatter order.
+  // Stripe long rows across 32 lanes. The divisor must divide the 64-wide
+  // workgroup. Sort restores contribution order after atomic scatter.
   encode: (enc, ctx) =>
-    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots), 1, 1),
+    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots), 32, 1),
 };
 
 // Each band has its own immutable row offset. A queue write between dispatches

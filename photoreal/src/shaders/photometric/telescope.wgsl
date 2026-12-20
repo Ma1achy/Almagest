@@ -344,7 +344,9 @@ fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
     }
   }
   fft(lane,true);
-  for (var y=lane; y<n; y+=LANES) { scratch[offset+y] = line[y]; }
+  // Only valid overlap-save rows are consumed by finish3.
+  let pad = (n-cfg.step)/2u;
+  for (var y=pad+lane; y<pad+cfg.step; y+=LANES) { scratch[offset+y] = line[y]; }
 }
 
 // A wide PSF is a sum of shifted kernels. Each source spectrum is shared
@@ -423,29 +425,24 @@ fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: v
     }
     return;
   }
-  if (N==512u) {
+  for (var i=lane; i<N/4u; i+=LANES) {
     // The first four bit-reversed inputs are separated by half and
     // quarter lines. Load contiguous quarters and permute only the
     // butterfly outputs. No shared-memory round trip for stage one.
-    let p = origin+vec2i(i32(lane),i32(g.x));
+    let p = origin+vec2i(i32(i),i32(g.x));
     let u = vec4f(source3(p),0);
     let v = vec4f(source3(p+vec2i(i32(N/2u),0)),0);
     let w = vec4f(source3(p+vec2i(i32(N/4u),0)),0);
     let t = vec4f(source3(p+vec2i(i32(3u*N/4u),0)),0);
-    let a = reversed(lane);
+    // Stockham writes consecutive butterflies. Longer lines use bit reversal.
+    let a = select(4u*i,reversed(i),N>=512u);
     let odd = twist(w-t,N/4u,false);
     storePair(a,(u+v)+(w+t));
     storePair(a+1u,(u-v)+odd);
     storePair(a+2u,(u+v)-(w+t));
     storePair(a+3u,(u-v)-odd);
-  } else {
-    for (var x=lane; x<n; x+=LANES) {
-      let v = source3(origin+vec2<i32>(i32(x),i32(g.x)));
-      line[rowIndex(x)] = v.xy;
-      line2[rowIndex(x)] = vec2<f32>(v.z,0);
-    }
   }
-  fft2(lane,false,select(1u,4u,N==512u));
+  fft2(lane,false,4u);
   for (var x=lane; x<=n/2u; x+=LANES) {
     let z = line[x];
     let m = line[(n-x)%n];
@@ -482,7 +479,11 @@ fn finish3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
     if (all(p<cfg.size)) {
       let index = 4u*(p.y*cfg.size.x+p.x);
       let rgb = max(vec3<f32>(0),vec3<f32>(line[x+pad],line2[x+pad].x)/f32(n*n));
-      for (var c=0u; c<3u; c++) { result[index+c] = select(result[index+c],0.0,cfg.first==1u)+rgb[c]; }
+      var light = rgb;
+      if (cfg.first != 1u) { light += vec3f(result[index],result[index+1u],result[index+2u]); }
+      result[index] = light.x;
+      result[index+1u] = light.y;
+      result[index+2u] = light.z;
       result[index+3u] = scene[4u*(p.y*cfg.stride+p.x)+3u];
     }
   }
