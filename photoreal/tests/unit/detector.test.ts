@@ -44,6 +44,27 @@ it.each([.5, 5, 9.9, 10, 50, 5000])('samples the Poisson moments at %f electrons
   expect(Math.abs(variance/mu-1)).toBeLessThan(.04);
 });
 
+// Stratify the two Box-Muller uniforms independently. A fixed middle
+// quantile for the third word catches accidental use of the low-count path.
+it.each([10, 64, 5000])('preserves integer ideal-counter moments at %i electrons', mu => {
+  const n = 64 * 64;
+  const code = detector.replace('v >> 8u', 'v / 256u') + `
+    @group(0) @binding(0) var<storage,read_write> result:array<f32>;
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id:vec3u){
+      let h = vec3u((2u*(id.x%64u)+1u)*33554432u,
+                    (2u*(id.x/64u)+1u)*33554432u,2147483648u);
+      result[id.x] = ideal_count(${mu}.0,h);
+    }`;
+  const output = new Float32Array(n);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', n, {0:[output]});
+  expect(output.every(x => x >= 0 && Number.isInteger(x))).toBe(true);
+  const mean = output.reduce((s,x) => s+x,0)/n;
+  const variance = output.reduce((s,x) => s+(x-mean)**2,0)/n;
+  expect(Math.abs(mean-mu)).toBeLessThan(.05);
+  expect(Math.abs(variance/mu-1)).toBeLessThan(.02);
+});
+
 it('separates extraterrestrial, local, atmospheric and telescope backgrounds', () => {
   expect(extragalactic(.618)).toBeCloseTo(.00997, 4);
   const pole = skyComponents('hst_acs', .55, 90, 'earth');

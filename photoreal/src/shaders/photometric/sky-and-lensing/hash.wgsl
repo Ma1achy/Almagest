@@ -57,39 +57,42 @@ fn log_poisson(k: f32, mu: f32) -> f32 {
   return -deviance-.5*log(k)-.9189385332-correction;
 }
 
-fn photon_count(mu: f32, h: vec3u) -> f32 {
+// Invert the discrete CDF below ten expected electrons.
+fn small_count(mu: f32, h: vec3u) -> f32 {
   if (!(mu>0.)) { return 0.; }
-  if (mu < 10.) {
-    // Chop down in groups of four, retaining the original quantile stream.
-    var left = u32_to_u01(h.z);
-    // At the very top of the 24-bit quantile range, invert the survival
-    // function to avoid losing the residual in a near-unit CDF. For mu<10
-    // the mass beyond 40 is below 2e-13, far below a uniform step.
-    if (left > .99999) {
-      var right = 1.-left;
-      for (var j=40.; j>0.; j-=1.) {
-        right -= exp(log_poisson(j,mu));
-        if (right<=0.) { return j; }
-      }
-      return 0.;
+  // Chop down in groups of four, retaining the original quantile stream.
+  var left = u32_to_u01(h.z);
+  // At the very top of the 24-bit quantile range, invert the survival
+  // function to avoid losing the residual in a near-unit CDF. For mu<10
+  // the mass beyond 40 is below 2e-13, far below a uniform step.
+  if (left > .99999) {
+    var right = 1.-left;
+    for (var j=40.; j>0.; j-=1.) {
+      right -= exp(log_poisson(j,mu));
+      if (right<=0.) { return j; }
     }
-    var p = exp(-mu);
-    let m2 = mu*mu;
-    for (var k=0.; k<40.; k+=4.) {
-      let p1 = p*mu/(k+1.);
-      let p2 = p*m2/((k+1.)*(k+2.));
-      let p3 = p2*mu/(k+3.);
-      let pair = p+p1;
-      let group = pair+(p2+p3);
-      if (left < group) {
-        if (left < pair) { return select(k+1.,k,left<p); }
-        return select(k+3.,k+2.,left-pair<p2);
-      }
-      left -= group;
-      p = p3*mu/(k+4.);
-    }
-    return 40.;
+    return 0.;
   }
+  var p = exp(-mu);
+  let m2 = mu*mu;
+  for (var k=0.; k<40.; k+=4.) {
+    let p1 = p*mu/(k+1.);
+    let p2 = p*m2/((k+1.)*(k+2.));
+    let p3 = p2*mu/(k+3.);
+    let pair = p+p1;
+    let group = pair+(p2+p3);
+    if (left < group) {
+      if (left < pair) { return select(k+1.,k,left<p); }
+      return select(k+3.,k+2.,left-pair<p2);
+    }
+    left -= group;
+    p = p3*mu/(k+4.);
+  }
+  return 40.;
+}
+
+fn photon_count(mu: f32, h: vec3u) -> f32 {
+  if (!(mu >= 10.)) { return small_count(mu,h); }
 
   // Hörmann's PTRS. Use a separate stream from the Box-Muller read noise.
   let b = .931+2.53*sqrt(mu);
@@ -109,4 +112,16 @@ fn photon_count(mu: f32, h: vec3u) -> f32 {
     if (k<0. || (us<.013 && v>us)) { continue; }
     if (v==0. || log(v*inv_alpha/(a/(us*us)+b)) <= log_poisson(k,mu)) { return k; }
   }
+}
+
+// The ideal counter needs no independent electronic readout. Use both
+// Box-Muller uniforms for the shot noise. Keep exact inversion at
+// low signal, where discreteness and the asymmetric tail are important.
+fn ideal_count(mu: f32, h: vec3u) -> f32 {
+  if (!(mu >= 10.)) { return small_count(mu,h); }
+  let z = normal_pair(h).x;
+  // First Poisson skew correction (variance 2/36). Allow another 1/12
+  // for rounding to integer electrons, then restore the target variance.
+  let sigma = sqrt(mu - 5./36.);
+  return max(0., round(mu + sigma*z + (z*z-1.)/6.));
 }

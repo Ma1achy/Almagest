@@ -155,7 +155,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
     var total = vec3f(0);
     for (var b = 0u; b < 3u; b++) {
       let h = pcg3d_sky(key.x,key.y,seed ^ (b*0x9e3779b9u));
-      total[b] = photon_count(mean[b]*f32(count),h);
+      total[b] = ideal_count(mean[b]*f32(count),h);
     }
     return (total/f32(count)-background)/conversion;
   }
