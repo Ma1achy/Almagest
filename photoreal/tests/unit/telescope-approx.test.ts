@@ -1,3 +1,4 @@
+import { serialFFT } from './telescope-serial';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
 import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
@@ -79,6 +80,30 @@ function upsample(coarse: Float64Array, w: number, h: number, d: number) {
 }
 
 describe('approximate live telescope plans', () => {
+  it('packs edge masses by source cell on a cropped rectangular field', () => {
+    const w = 4, h = 7, r = 4;
+    const bands = [1, 2, 3].map(sigma => gaussian(r, sigma));
+    const table = Float32Array.from(bands.flatMap(k => Array.from(psf.integralImage(k))));
+    const packed = plans.edgeMasses(table, r, w, h);
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      bands.forEach((kernel, c) => {
+        let expected = 0;
+        for (let j=0; j<h; j++) for (let i=0; i<w; i++) {
+          if (Math.abs(j-y)<=r) expected += kernel.flux[(j-y+r)*(2*r+1)+i-x+r]!;
+        }
+        expect(packed[3*(y*w+x)+c]).toBeCloseTo(expected, 6);
+      });
+    }
+  });
+
+  it('keeps the outer ring in a single short-step transfer', () => {
+    const k = gaussian(5, 3);
+    const blocks = [...psf.kernelBlocks(k, 12, 12, 16, true)];
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.otf[0]).toBeCloseTo(1, 6);
+    expect(() => [...psf.kernelBlocks(k, 12, 12, 8, true)]).toThrow(/exceeds/);
+  });
+
   it('moves flux between cells by the overlap of every pixel pair', () => {
     let seed = 91;
     const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
@@ -97,6 +122,37 @@ describe('approximate live telescope plans', () => {
           }
         expect(c.flux[(j + c.radius) * m + i + c.radius]).toBeCloseTo(moved / (d * d), 12);
       }
+  });
+
+  it('partitions the ACS kernel without separately normalising the wings', () => {
+    const k = gaussian(40, 13);
+    const {core, wing} = plans.splitKernel(k, 24, 4);
+    expect(sum(core.flux) + sum(wing.flux)).toBeCloseTo(1, 12);
+    expect(core.flux[24*49+24]).toBe(k.flux[40*81+40]);
+    expect(core.flux[24*49]).toBe(0);
+    expect(wing.flux[10*21+10]).toBe(0);
+  });
+
+  it('uses the unsplit edge integral and transfers both live spectra', () => {
+    const k = gaussian(300, 28);
+    // Keep a thin diffraction feature at the edge of the pupil image.
+    k.flux[300*601] = .001;
+    k.flux[300*601+600] = .001;
+    const stub = vi.spyOn(psf, 'telescopeKernels').mockReturnValue([k,k,k]);
+    try {
+      const live = plans.buildTransferPlan(TELESCOPE_PRESETS.hst, 640, 480, {}, undefined, true);
+      expect(live.wing?.fullRadius).toBe(300);
+      expect(live.wing?.radius).toBe(75);
+      expect(live.entries[0]!.sums.length).toBe(3*602**2);
+      const buffers = plans.transferBuffers(live);
+      expect(buffers).toContain(live.wing!.transfer.buffer);
+      expect(buffers.reduce((bytes,b) => bytes+b.byteLength,0)).toBe(live.bytes);
+      const exact = plans.buildTransferPlan(TELESCOPE_PRESETS.hst, 640, 480, {});
+      expect(exact.wing).toBeUndefined();
+      expect(exact.r).toBe(300);
+    } finally {
+      stub.mockRestore();
+    }
   });
 
   it('returns the trimmed far wing to the kernel', () => {
@@ -168,11 +224,7 @@ describe('approximate live telescope plans', () => {
     const stride = Math.ceil(w / 16) * 16;
     const scene = new Float32Array(4 * stride * h);
     scenes.forEach((band, b) => band.forEach((v, i) => { scene[4 * (Math.floor(i / w) * stride + (i % w)) + b] = v; }));
-    const code = records + '\n' + telescope
-      .replaceAll('workgroup_size(128)', 'workgroup_size(1)')
-      .replaceAll('128u', '1u')
-      .replaceAll('workgroupBarrier();', '')
-      .replace('reverseBits(i) >> (32u-firstTrailingBit(cfg.n))', '(i%2u)*8u+((i/2u)%2u)*4u+((i/4u)%2u)*2u+i/8u');
+    const code = records + '\n' + serialFFT(telescope, 16);
     const exec = new WgslExec(new WgslParser().parse(code));
     type Group = { resource: { buffer: ArrayBuffer } }[];
     const device = {

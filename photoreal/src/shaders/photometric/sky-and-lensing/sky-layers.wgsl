@@ -189,6 +189,14 @@ fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
   return (1.-smoothstep(.8,1.,d2))*pos.z*pos.z*source.rgb*profile;
 }
 
+// The fused scene pass computes the tiled field in the same invocation;
+// the separate scene pass reads it from the borrowed telescope plane.
+var<private> tiled_sky_here: vec4f;
+fn tiled_sky_at(p_px: vec2f) -> vec3f {
+  if (tiled_sky_here.w > 0.) { return tiled_sky_here.xyz; }
+  return telescope_flux[u32(p_px.y)*u32(obs.screen_cfg.x)+u32(p_px.x)].xyz;
+}
+
 fn cone_field(pixel:vec2f, pitch:f32, density:f32) -> vec3f {
   let base = u32(field[3].w+field[u32(field[3].w)].w);
   let header = field[base];
@@ -203,13 +211,22 @@ fn cone_field(pixel:vec2f, pitch:f32, density:f32) -> vec3f {
   return mix(mean,sky,header.w);
 }
 
+// The fragment path visits the complete catalogue. Compute groups
+// provide a conservative subset in the same summation order.
+var<private> local_mask: vec2u = vec2u(0xffffffffu);
+
 // Host-frame kpc. A foreground satellite is not behind the host's dust.
 fn local_group(ray:vec3f, eye:vec3f, pitch:f32, transmission:vec3f) -> vec3f {
   let base = u32(field[3].w);
   let header = field[base];
   let a = 1.+header.z;
   var light = vec3f(0);
-  for(var i=0u;i<u32(header.x);i++){
+  var mask = local_mask;
+  while (any(mask!=vec2u(0))) {
+    let word = select(0u,1u,mask.x==0u);
+    let i = word*32u+firstTrailingBit(mask[word]);
+    if (i>=u32(header.x)) { break; }
+    mask[word] = mask[word] & (mask[word] - 1u);
     let j = base+1u+3u*i;
     let obj = field[j];
     let offset = obj.xyz-eye;
@@ -477,7 +494,7 @@ fn scene_background_sky(
 
     // D4 uses measured apparent counts at the default Scene density.
     if (u_sky.sky_fx_cfg.z > .5) {
-      i_bg += telescope_flux[u32(p_px.y)*u32(obs.screen_cfg.x)+u32(p_px.x)].xyz;
+      i_bg += tiled_sky_at(p_px);
     } else {
       i_bg += cone_field(source_pixel,sqrt(obs.flux_cfg.x),dens_eff/.35);
     }

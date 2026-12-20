@@ -20,7 +20,7 @@ function fakeBindings(): FrameBindings {
     'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
     'autoExpClearPipe',
     'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
-    'fieldTilePipe', 'fieldTileBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
+    'sceneTilesPipe', 'sceneTilesBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
   ];
   const b = Object.fromEntries(names.map((n) => [n, n])) as Record<string, unknown>;
   b.rasterBg = ['rasterBg'];
@@ -144,9 +144,7 @@ describe('frame graphs', () => {
       'compute ts11', '  pipe sortTilesPipe', '  bg0 sortBg', '  indirect spillDispatch@12', '  end',
       ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,4').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
-      ...cp(28, 'fieldTilePipe', 'fieldTileBg', '8,6,1'),
-      'render sky clear a=0 ts19',
-      '  pipe skyLinearPipe', '  bg0 skyLinearBg', '  draw 3', '  end',
+      ...cp(19, 'sceneTilesPipe', 'sceneTilesBg', '8,6,1'),
       'telescope',
       'compute ts18',
       '  pipe autoExpClearPipe', '  bg0 autoExpClearBg', '  dispatch 1',
@@ -156,7 +154,7 @@ describe('frame graphs', () => {
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 9, 10, 11, 12, 13, 16, 18, 19, 28, 29, 30];
+    const slots = [0, 1, 5, 6, 9, 10, 11, 12, 13, 16, 18, 19, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
   });
 

@@ -29,18 +29,22 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> VsOut {
 
 @fragment
 fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
+  return scene_radiance(input.pos.xy);
+}
+
+// Linear scene radiance at a pixel centre (fragment position).
+fn scene_radiance(pos: vec2<f32>) -> vec4<f32> {
   let w_u = u32(obs.screen_cfg.x);
   let h_u = u32(obs.screen_cfg.y);
-  let px = min(u32(floor(input.pos.x)), w_u - 1u);
-  let py = min(u32(floor(input.pos.y)), h_u - 1u);
+  let px = min(u32(floor(pos.x)), w_u - 1u);
+  let py = min(u32(floor(pos.y)), h_u - 1u);
   let pix_idx = py * w_u + px;
 
   let em = fg_emission[pix_idx];
-  let tr = fg_trans[pix_idx];
   var i_fg = max(em.xyz, vec3<f32>(0.0));
   let tau_v = em.w;
-  let t_fg = clamp(tr.xyz, vec3<f32>(0.0), vec3<f32>(1.0));
-  let overdraw = tr.w;
+  // The raster's own expression: no full-screen transmittance read.
+  let t_fg = clamp(exp(-obs.k_ext_flags.xyz * tau_v), vec3<f32>(0.0), vec3<f32>(1.0));
 
   if (obs.counts_pad.z == 0u) {
     return vec4<f32>(i_fg, 1.0);
@@ -58,10 +62,10 @@ fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(t_fg, 1.0);
   }
   if (debug_mode == 5u) {
-    return vec4<f32>(colormap_turbo(clamp(overdraw / 240.0, 0.0, 1.0)), 1.0);
+    return vec4<f32>(colormap_turbo(clamp(fg_trans[pix_idx].w / 240.0, 0.0, 1.0)), 1.0);
   }
 
-  let p_px = vec2<f32>(input.pos.x, input.pos.y);
+  let p_px = vec2<f32>(pos.x, pos.y);
   let seed = obs.counts_pad.y;
 
   if (debug_mode == 0u && obs.counts_pad.z == 1u) {
@@ -155,10 +159,24 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
     return filtered;
   }
   let p_px = address + 0.5;
-  var i_total = filtered.xyz;
+  var observed = filtered.xyz;
+  if (debug_mode == 0u) { observed = detector_image(p_px); }
+  return develop_display(input,p_px,filtered,observed);
+}
+
+@fragment
+fn fs_cells(input: VsOut) -> @location(0) vec4f {
+  let centre = obs.screen_cfg.xy*.5;
+  let address = floor(centre+(input.pos.xy-centre)/max(1.,u_cam_opt.digital_crop));
+  let p = address+.5;
+  let filtered = telescope_flux[u32(address.y)*u32(obs.screen_cfg.x)+u32(address.x)];
+  return develop_display(input,p,filtered,sampled_image(p));
+}
+
+fn develop_display(input: VsOut, p_px: vec2f, filtered: vec4f, i_total: vec3f) -> vec4f {
+  let debug_mode = obs.counts_pad.w;
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
-    i_total = detector_image(p_px);
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
       extra_disp_rgb = overlay_lens_critical_line_rgb(p_px);
     }

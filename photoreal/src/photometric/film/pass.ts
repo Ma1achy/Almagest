@@ -1,3 +1,4 @@
+import {deviceMemoryBudget} from '../gpu/memory-budget';
 import {HalationPass} from './halation-pass';
 import {controlOptics} from './halation';
 import type { Lease } from '../gpu/context';
@@ -77,7 +78,7 @@ export class FilmPass {
   get scratch() { return this.workspace.result; }
   private get rows() { return this.workspace.input; }
   private grain: GPUBuffer;
-  private fieldNoise: GPUBuffer;
+  private fieldNoise?: GPUBuffer;
   private grainParams?: Float32Array;
   private lastFrame?: FilmFrame;
   private params!: Float32Array<ArrayBuffer>;
@@ -95,7 +96,8 @@ export class FilmPass {
 
   constructor(private device: GPUDevice, readonly width: number, readonly height: number,
               readonly format: GPUTextureFormat, private readonly lease?: Lease,
-              private readonly borrowed?: () => Workspace) {
+              private readonly borrowed?: () => Workspace,
+              private readonly foreground?: () => GPUBuffer) {
     this.stride = Math.ceil(width/16)*16;
     const allocate = (size = this.stride*height*16) => device.createBuffer({
       size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
@@ -111,7 +113,7 @@ export class FilmPass {
     this.sceneInput = allocate();
     this.state = allocate(64);
     this.dispatch = device.createBuffer({size:21*16,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
-    this.fieldNoise = allocate();
+    if (!deviceMemoryBudget().mobile) this.fieldNoise = allocate();
     this.instant = allocate(4*4*instantRows);
     this.ambient = allocate(16);
     const cache = filmPipelines(device);
@@ -168,16 +170,23 @@ export class FilmPass {
     });
   }
 
+  private releaseLayers() {
+    if (!this.foreground) for (const image of this.extra) image.destroy();
+    this.extra = [];
+    this.groups.clear();
+  }
+
   destroy() {
     this.transport.destroy();
-    for (const image of this.extra) image.destroy();
+    this.releaseLayers();
+    this.fieldNoise?.destroy();
     this.unprocessed?.destroy();
     if (!this.borrowed) {
       this.scratch.destroy();
       this.rows.destroy();
     }
     for (const buffer of [this.parameters,this.meter,this.density,this.grain,this.sceneInput,
-      this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch]) buffer.destroy();
+      this.instant,this.ambient,this.state,this.dispatch]) buffer.destroy();
   }
 
   // The session has verified the scene, camera, crop, stock and noise seed.
@@ -190,7 +199,7 @@ export class FilmPass {
   }
 
   encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame, timeOnly = false,
-         stamps?: FilmTimestamps) {
+         stamps?: FilmTimestamps, sceneChanged = false) {
     // A thumbnail can replace the telescope while this camera is idle.
     // Neither borrowed plane carries persistent state between submissions.
     const workspace = this.borrowed?.();
@@ -221,14 +230,29 @@ export class FilmPass {
     // In the volume viewer, scene alpha stores optical depth. Only a
     // source with an explicit spectral line supplies a fourth amplitude.
     params[1006*4+2] = Number(!!frame.lineNm);
+    params[1006*4+3] = Number(!this.fieldNoise);
     if (scannerFlare) params[1006*4+1]=.003;
+    // The foreground raster is dead once the scene texture is complete.
+    // Project is the last reader of sceneInput. A borrowed layered camera
+    // can use both planes for speed records and reload sceneInput next draw.
+    const raster = this.foreground?.();
+    if (this.extra.length && (!layered || (raster && raster !== this.extra[0]))) {
+      this.transport.destroy();
+      this.releaseLayers();
+    }
     if (layered && !this.extra.length) {
-      for (let i=0;i<2;i++) this.extra.push(this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE}));
+      if (raster) this.extra = [raster,this.sceneInput];
+      else for (let i=0;i<2;i++) this.extra.push(this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE}));
       this.groups.clear();
     }
     if (layered) params[1006*4]=1;
-    if (!reflection) this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
-      frame.spectra,frame.lineNm,frame.halation);
+    if (!params[40] && this.unprocessed) {
+      this.unprocessed.destroy();
+      this.unprocessed = undefined;
+    }
+    if (reflection) this.transport.destroy();
+    else this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
+      frame.spectra,frame.lineNm,frame.halation,this.rows);
     const now=performance.now();
     params[470*4+1]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
       -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
@@ -242,15 +266,18 @@ export class FilmPass {
       const i = 470*4+1;
       this.device.queue.writeBuffer(this.parameters,i*4,params.subarray(i,i+1));
     }
-    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same ? 0 : 1));
-    enc.copyTextureToBuffer({texture:scene},{buffer:same ? this.rows : this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
+    const shared = layered && !!raster;
+    const compare = same && !shared;
+    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same && !(shared && sceneChanged) ? 0 : 1));
+    enc.copyTextureToBuffer({texture:scene},{buffer:compare ? this.rows : this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
       const key = name+':'+[input,output].map(buf=>buf===a ? 'a' : buf===b ? 'b' :
         buf===this.sceneInput ? 's' : buf===this.rows ? 'r' : this.extra.indexOf(buf!)).join(',');
       const cached = this.groups.get(key);
       if (cached) return cached;
-      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch];
+      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise ?? this.state,this.state,this.dispatch];
+      if (name==='grain_field' && !this.fieldNoise) resources[8] = a;
       if (name==='negative') {
         resources[6] = this.extra[0] ?? input;
         resources[7] = this.extra[1] ?? input;
@@ -270,7 +297,7 @@ export class FilmPass {
       if (resume) pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       else if (name==='meter') pass.dispatchWorkgroups(1);
       else if (name==='meter_tiles') pass.dispatchWorkgroups(Math.min(256,this.width*this.height));
-      else if (name==='grain_field' || name==='compare_scene' ||
+      else if ((name==='grain_field' && this.fieldNoise) || name==='compare_scene' ||
                ((name==='print' || name==='scanner_light') && this.borrowed)) {
         pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       } else {
@@ -285,7 +312,7 @@ export class FilmPass {
       enc.copyBufferToBuffer(this.unprocessed!,0,a,0,a.size);
       pass = enc.beginComputePass();
     } else {
-      if (same) run('compare_scene',this.rows,this.sceneInput);
+      if (compare) run('compare_scene',this.rows,this.sceneInput);
       run('meter_tiles',this.sceneInput,this.rows);
       run('meter',this.rows);
       if (!frame.tracking) run('prefix_flux',this.sceneInput,this.rows);
@@ -312,7 +339,10 @@ export class FilmPass {
       // Width and height are immutable. Only pitch, exposure seed, radius
       // and the radial weights affect this field, even across stock changes.
       const prev = this.grainParams;
-      if (!prev || (prev!==params && (prev[2]!==params[2] || prev[39]!==params[39] ||
+      // On phones, generate into density after the last lens read. Each
+      // negative invocation consumes only its own grain before overwriting
+      // it. Dispatch indirectly so a cache hit leaves density intact.
+      if (!this.fieldNoise || !prev || (prev!==params && (prev[2]!==params[2] || prev[39]!==params[39] ||
           prev[787*4]!==params[787*4] || params.subarray(788*4,985*4).some((v,i)=>v!==prev[788*4+i])))) {
         run('grain_field',a);
         this.grainParams = params;

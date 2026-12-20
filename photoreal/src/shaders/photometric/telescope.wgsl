@@ -166,7 +166,11 @@ fn source(p: vec2<i32>, channel: u32) -> f32 {
   let r = i32(cfg.radius);
   let lo = vec2<u32>(max(vec2<i32>(0),vec2<i32>(r)-p));
   let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
-  let mass = prefix(hi,channel)-prefix(vec2<u32>(lo.x,hi.y),channel)-prefix(vec2<u32>(hi.x,lo.y),channel)+prefix(lo,channel);
+  // Away from the frame edges the whole kernel lands inside: one lookup.
+  var mass = prefix(hi,channel);
+  if (any(lo > vec2<u32>(0)) || any(hi < vec2<u32>(u32(2*r+1)))) {
+    mass += prefix(lo,channel)-prefix(vec2<u32>(lo.x,hi.y),channel)-prefix(vec2<u32>(hi.x,lo.y),channel);
+  }
   let i = u32(p.y)*cfg.stride+u32(p.x);
   let v = scene[4u*i+cfg.band+channel];
   // A transform spreads every input over its whole tile: one non-finite or
@@ -174,14 +178,41 @@ fn source(p: vec2<i32>, channel: u32) -> f32 {
   return flux(v) / mass;
 }
 
-var<workgroup> line: array<vec2<f32>,1024>;
+// All three bands of one source pixel, read once.
+fn source3(p: vec2<i32>) -> vec3<f32> {
+  if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { return vec3<f32>(0); }
+  let r = i32(cfg.radius);
+  let lo = vec2<u32>(max(vec2<i32>(0),vec2<i32>(r)-p));
+  let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
+  if (r==0) { return sceneFlux(vec2u(p)); }
+  if (cfg.reserved.x==1u && cfg.reserved.y==0u) {
+    let at = 3u*(u32(p.y)*cfg.size.x+u32(p.x));
+    return sceneFlux(vec2u(p))/vec3f(sums[at],sums[at+1u],sums[at+2u]);
+  }
+  var mass = vec3<f32>(prefix(hi,0u),prefix(hi,1u),prefix(hi,2u));
+  if (any(lo > vec2<u32>(0)) || any(hi < vec2<u32>(u32(2*r+1)))) {
+    for (var c=0u; c<3u; c++) {
+      mass[c] += prefix(lo,c)-prefix(vec2<u32>(lo.x,hi.y),c)-prefix(vec2<u32>(hi.x,lo.y),c);
+    }
+  }
+  let i = 4u*(u32(p.y)*cfg.stride+u32(p.x));
+  return vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u])) / mass;
+}
+
+// The FFT length is fixed for the lifetime of a transfer plan. Specialise
+// shared storage and the radix-4 loops at pipeline creation.
+override N: u32 = 1024u;
+override LANES: u32 = 256u;
+var<workgroup> line: array<vec2<f32>,N>;
+// A second line: three real bands go through two complex transforms.
+var<workgroup> line2: array<vec2<f32>,N>;
 
 fn product(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
   return vec2<f32>(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);
 }
 
 fn reversed(i: u32) -> u32 {
-  return reverseBits(i) >> (32u-firstTrailingBit(cfg.n));
+  return reverseBits(i) >> (32u-firstTrailingBit(N));
 }
 
 // Fuse pairs of radix-2 stages in registers. Retaining the original input
@@ -192,11 +223,11 @@ fn rotate(v: vec2<f32>, k: u32, inverse: bool) -> vec2<f32> {
 }
 
 fn fft(lane: u32, inverse: bool) {
-  let n = cfg.n;
+  let n = N;
   var h = 1u;
   for (h=1u; h<n/2u; h*=4u) {
     workgroupBarrier();
-    for (var i=lane; i<n/4u; i+=128u) {
+    for (var i=lane; i<n/4u; i+=LANES) {
       let j = i & (h-1u);
       let a = 4u*(i-j)+j;
       let k = j*(n/(4u*h));
@@ -214,7 +245,7 @@ fn fft(lane: u32, inverse: bool) {
   }
   if (h<n) {
     workgroupBarrier();
-    for (var i=lane; i<h; i+=128u) {
+    for (var i=lane; i<h; i+=LANES) {
       let u = line[i];
       let v = rotate(line[i+h],i,inverse);
       line[i] = u+v;
@@ -224,38 +255,87 @@ fn fft(lane: u32, inverse: bool) {
   workgroupBarrier();
 }
 
-fn area() -> u32 { return (cfg.n/2u+1u)*cfg.n; }
+// Stockham autosort on short lines. At 512 and above the extra barrier
+// costs more than permutation on load, so use disjoint in-place butterflies.
+// Both orderings interleave four subtransforms in groups of h.
+fn rowIndex(x: u32) -> u32 {
+  return select(x,reversed(x),N>=512u);
+}
+fn pairAt(i: u32) -> vec4f { return vec4f(line[i],line2[i]); }
+fn storePair(dst: u32, value: vec4f) {
+  line[dst] = value.xy;
+  line2[dst] = value.zw;
+}
+fn twist(value: vec4f, frequency: u32, inverse: bool) -> vec4f {
+  let root = roots[frequency];
+  return value*root.x + vec4f(-value.y,value.x,-value.w,value.z)*select(root.y,-root.y,inverse);
+}
+fn fft2(i: u32, inverse: bool, first: u32) {
+  let q = N/4u;
+  var h = 1u;
+  for (h=first; h <= q; h *= 4u) {
+    workgroupBarrier();
+    let j = i & (h-1u);
+    let a = 4u*(i-j)+j;
+    let k = j*(q/h);
+    let src = select(i,a,N>=512u);
+    let stride = select(q,h,N>=512u);
+    let u = pairAt(src);
+    let v = twist(pairAt(src+select(2u*q,h,N>=512u)),2u*k,inverse);
+    let w = pairAt(src+select(q,2u*h,N>=512u));
+    let t = twist(pairAt(src+3u*stride),2u*k,inverse);
+    let even = twist(w+t,k,inverse);
+    let odd = twist(w-t,k+q,inverse);
+    if (N<512u) { workgroupBarrier(); }
+    storePair(a,(u+v)+even);
+    storePair(a+h,(u-v)+odd);
+    storePair(a+2u*h,(u+v)-even);
+    storePair(a+3u*h,(u-v)-odd);
+  }
+  if (h<N) {
+    workgroupBarrier();
+    for (var j=i; j<h; j+=LANES) {
+      let u = pairAt(j);
+      let v = twist(pairAt(j+h),j,inverse);
+      storePair(j,u+v);
+      storePair(j+h,u-v);
+    }
+  }
+  workgroupBarrier();
+}
+
+fn area() -> u32 { return (N/2u+1u)*N; }
 fn base(g: vec3<u32>) -> u32 { return (g.z*cfg.batch+g.y)*area(); }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn rows(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = cfg.n;
+  let n = N;
   let tile = cfg.start+g.y;
   let origin = vec2<i32>(vec2<u32>(tile%cfg.sourceTiles,tile/cfg.sourceTiles)*cfg.step)-i32(cfg.margin);
   // Outer partitions may contain only a strip of the image.
   if (u32(origin.y+i32(g.x))>=cfg.size.y) {
-    for (var x=lane; x<=n/2u; x+=128u) { scratch[base(g)+x*n+g.x] = vec2<f32>(0); }
+    for (var x=lane; x<=n/2u; x+=LANES) { scratch[base(g)+x*n+g.x] = vec2<f32>(0); }
     return;
   }
-  for (var x=lane; x<n; x+=128u) {
+  for (var x=lane; x<n; x+=LANES) {
     line[reversed(x)] = vec2<f32>(source(origin+vec2<i32>(i32(x),i32(g.x)),g.z),0);
   }
   fft(lane,false);
-  for (var x=lane; x<=n/2u; x+=128u) { scratch[base(g)+x*n+g.x] = line[x]; }
+  for (var x=lane; x<=n/2u; x+=LANES) { scratch[base(g)+x*n+g.x] = line[x]; }
 }
 
 fn forward(lane: u32, offset: u32) {
-  for (var y=lane; y<cfg.n; y+=128u) { line[reversed(y)] = scratch[offset+y]; }
+  for (var y=lane; y<N; y+=LANES) { line[reversed(y)] = scratch[offset+y]; }
   fft(lane,false);
 }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = cfg.n;
+  let n = N;
   let offset = base(g)+g.x*n;
   forward(lane,offset);
   let kernel = g.z*area()+g.x*n;
-  for (var y=lane; y<n; y+=128u) {
+  for (var y=lane; y<n; y+=LANES) {
     let z = reversed(y);
     if (y<=z) {
       let a = product(line[y],transfer[kernel+y]);
@@ -264,16 +344,16 @@ fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
     }
   }
   fft(lane,true);
-  for (var y=lane; y<n; y+=128u) { scratch[offset+y] = line[y]; }
+  for (var y=lane; y<n; y+=LANES) { scratch[offset+y] = line[y]; }
 }
 
 // A wide PSF is a sum of shifted kernels. Each source spectrum is shared
 // across all shifts and each output needs only one inverse transform.
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn spectra(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let offset = base(g)+g.x*cfg.n;
+  let offset = base(g)+g.x*N;
   forward(lane,offset);
-  for (var y=lane; y<cfg.n; y+=128u) { scratch[offset+y] = line[y]; }
+  for (var y=lane; y<N; y+=LANES) { scratch[offset+y] = line[y]; }
 }
 
 // Fused accumulate: each output spectrum sums its shifted kernels in
@@ -295,28 +375,28 @@ fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
   acc[slot] = total;
 }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn inverseColumns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let offset = base(g)+g.x*cfg.n;
-  for (var y=lane; y<cfg.n; y+=128u) { line[reversed(y)] = acc[offset+y]; }
+  let offset = base(g)+g.x*N;
+  for (var y=lane; y<N; y+=LANES) { line[reversed(y)] = acc[offset+y]; }
   fft(lane,true);
-  for (var y=lane; y<cfg.n; y+=128u) { scratch[offset+y] = line[y]; }
+  for (var y=lane; y<N; y+=LANES) { scratch[offset+y] = line[y]; }
 }
 
-@compute @workgroup_size(128)
+@compute @workgroup_size(LANES)
 fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = cfg.n;
+  let n = N;
   let pad = (n-cfg.step)/2u;
   let tile = cfg.outputStart+g.y;
   let origin = vec2<u32>(tile%cfg.tiles,tile/cfg.tiles)*cfg.step;
   if (origin.y+g.x>=cfg.size.y) { return; }
   // After the vertical inverse each row again represents a real signal.
-  for (var x=lane; x<n; x+=128u) {
+  for (var x=lane; x<n; x+=LANES) {
     let v = scratch[base(g)+min(x,n-x)*n+g.x+pad];
     line[reversed(x)] = vec2<f32>(v.x,select(v.y,-v.y,x>n/2u));
   }
   fft(lane,true);
-  for (var x=lane; x<cfg.step; x+=128u) {
+  for (var x=lane; x<cfg.step; x+=LANES) {
     let p = origin+vec2<u32>(x,g.x);
     if (all(p<cfg.size)) {
       let index = 4u*(p.y*cfg.size.x+p.x);
@@ -324,6 +404,86 @@ fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: 
       let flux = max(0.0,line[x+pad].x/f32(n*n));
       result[index+b] = select(result[index+b],0.0,cfg.first==1u)+flux;
       if (b==0u) { result[index+3u] = scene[4u*(p.y*cfg.stride+p.x)+3u]; }
+    }
+  }
+}
+
+fn bandBase(band: u32, y: u32) -> u32 { return (band*cfg.batch+y)*area(); }
+
+// Narrow plans: one group transforms a row of all three bands. Red and
+// green share one complex transform and are separated by symmetry.
+@compute @workgroup_size(LANES)
+fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
+  let n = N;
+  let tile = cfg.start+g.y;
+  let origin = vec2<i32>(vec2<u32>(tile%cfg.sourceTiles,tile/cfg.sourceTiles)*cfg.step)-i32(cfg.margin);
+  if (u32(origin.y+i32(g.x))>=cfg.size.y) {
+    for (var x=lane; x<=n/2u; x+=LANES) {
+      for (var c=0u; c<3u; c++) { scratch[bandBase(c,g.y)+x*n+g.x] = vec2<f32>(0); }
+    }
+    return;
+  }
+  if (N==512u) {
+    // The first four bit-reversed inputs are separated by half and
+    // quarter lines. Load contiguous quarters and permute only the
+    // butterfly outputs. No shared-memory round trip for stage one.
+    let p = origin+vec2i(i32(lane),i32(g.x));
+    let u = vec4f(source3(p),0);
+    let v = vec4f(source3(p+vec2i(i32(N/2u),0)),0);
+    let w = vec4f(source3(p+vec2i(i32(N/4u),0)),0);
+    let t = vec4f(source3(p+vec2i(i32(3u*N/4u),0)),0);
+    let a = reversed(lane);
+    let odd = twist(w-t,N/4u,false);
+    storePair(a,(u+v)+(w+t));
+    storePair(a+1u,(u-v)+odd);
+    storePair(a+2u,(u+v)-(w+t));
+    storePair(a+3u,(u-v)-odd);
+  } else {
+    for (var x=lane; x<n; x+=LANES) {
+      let v = source3(origin+vec2<i32>(i32(x),i32(g.x)));
+      line[rowIndex(x)] = v.xy;
+      line2[rowIndex(x)] = vec2<f32>(v.z,0);
+    }
+  }
+  fft2(lane,false,select(1u,4u,N==512u));
+  for (var x=lane; x<=n/2u; x+=LANES) {
+    let z = line[x];
+    let m = line[(n-x)%n];
+    // Z = R + iG with R, G Hermitian: R = (Z + conj Z(-k))/2, G = (Z - conj Z(-k))/2i.
+    scratch[bandBase(0u,g.y)+x*n+g.x] = .5*vec2<f32>(z.x+m.x,z.y-m.y);
+    scratch[bandBase(1u,g.y)+x*n+g.x] = .5*vec2<f32>(z.y+m.y,m.x-z.x);
+    scratch[bandBase(2u,g.y)+x*n+g.x] = line2[x];
+  }
+}
+
+@compute @workgroup_size(LANES)
+fn finish3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
+  let n = N;
+  let pad = (n-cfg.step)/2u;
+  let tile = cfg.outputStart+g.y;
+  let origin = vec2<u32>(tile%cfg.tiles,tile/cfg.tiles)*cfg.step;
+  if (origin.y+g.x>=cfg.size.y) { return; }
+  // Each band's row is real again: invert red + i green and blue together.
+  for (var x=lane; x<=n/2u; x+=LANES) {
+    let k = x*n+g.x+pad;
+    let r = scratch[bandBase(0u,g.y)+k];
+    let q = scratch[bandBase(1u,g.y)+k];
+    let b = scratch[bandBase(2u,g.y)+k];
+    line[rowIndex(x)] = vec2f(r.x-q.y,r.y+q.x);
+    line2[rowIndex(x)] = b;
+    if (x>0u && x<n/2u) {
+      line[rowIndex(n-x)] = vec2f(r.x+q.y,q.x-r.y);
+      line2[rowIndex(n-x)] = vec2f(b.x,-b.y);
+    }
+  }
+  fft2(lane,true,1u);
+  for (var x=lane; x<cfg.step; x+=LANES) {
+    let p = origin+vec2<u32>(x,g.x);
+    if (all(p<cfg.size)) {
+      let index = 4u*(p.y*cfg.size.x+p.x);
+      let rgb = max(vec3<f32>(0),vec3<f32>(line[x+pad],line2[x+pad].x)/f32(n*n));
+      for (var c=0u; c<3u; c++) { result[index+c] = select(result[index+c],0.0,cfg.first==1u)+rgb[c]; }
+      result[index+3u] = scene[4u*(p.y*cfg.stride+p.x)+3u];
     }
   }
 }
@@ -340,8 +500,11 @@ fn decimate(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var x=0u; x<d; x++) {
       let p = id.xy*d+vec2<u32>(x,y);
       if (any(p >= cfg.size)) { continue; }
-      let i = 4u*(p.y*cfg.stride+p.x);
-      sum += vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u]));
+      if (cfg.radius>0u) {
+        sum += source3(vec2i(p));
+      } else {
+        sum += sceneFlux(p);
+      }
     }
   }
   let o = 4u*(id.y*cfg.tiles+id.x);
@@ -384,38 +547,46 @@ fn upsample(@builtin(global_invocation_id) id: vec3<u32>) {
   }
   let index = 4u*(id.y*cfg.size.x+id.x);
   rgb = max(rgb,vec3<f32>(0));
+  if (cfg.first==1u) { rgb += opticalPixel(index/4u); }
   result[index] = rgb.x;
   result[index+1u] = rgb.y;
   result[index+2u] = rgb.z;
   result[index+3u] = scene[4u*(id.y*cfg.stride+id.x)+3u];
 }
 
+fn sceneFlux(p: vec2<u32>) -> vec3<f32> {
+  let i = 4u*(p.y*cfg.stride+p.x);
+  return vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u]));
+}
+
 @compute @workgroup_size(8,8)
 fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy>=cfg.size)) { return; }
-  for (var b=0u;b<4u;b++) {
-    let stored = scene[4u*(id.y*cfg.stride+id.x)+b];
-    let centre = select(stored, flux(stored), b < 3u);
-    var value = centre;
-    // Direct jobs reuse the six FFT scheduling words for RGB side/corner
-    // weights. Zero weights give an exact copy for diagnostic taps.
-    let weights = array<vec2<u32>,3>(vec2u(cfg.step,cfg.tiles),
-      vec2u(cfg.sourceTiles,cfg.sourceCount),vec2u(cfg.margin,cfg.batch));
-    if (b < 3u) {
-      let w = bitcast<vec2<f32>>(weights[b]);
-      if (w.x > 0.0) {
-        for (var y = -1; y <= 1; y++) {
-          for (var x = -1; x <= 1; x++) {
-            let p = vec2<i32>(id.xy)+vec2<i32>(x,y);
-            if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { continue; }
-            let sample = flux(scene[4u*(u32(p.y)*cfg.stride+u32(p.x))+b]);
-            value += (sample-centre)*select(w.x,w.y,x*y != 0);
-          }
-        }
+  // Direct jobs reuse the six FFT scheduling words for RGB side/corner
+  // weights. Zero weights give an exact copy for diagnostic taps.
+  let r = bitcast<vec2<f32>>(vec2u(cfg.step,cfg.tiles));
+  let g = bitcast<vec2<f32>>(vec2u(cfg.sourceTiles,cfg.sourceCount));
+  let b = bitcast<vec2<f32>>(vec2u(cfg.margin,cfg.batch));
+  let side = vec3<f32>(r.x,g.x,b.x);
+  let corner = vec3<f32>(r.y,g.y,b.y);
+  let centre = sceneFlux(id.xy);
+  var value = centre;
+  // Read each neighbour once for all three bands.
+  if (any(side > vec3<f32>(0))) {
+    for (var y = -1; y <= 1; y++) {
+      for (var x = -1; x <= 1; x++) {
+        let p = vec2<i32>(id.xy)+vec2<i32>(x,y);
+        if ((x == 0 && y == 0) || any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { continue; }
+        let w = select(side,corner,vec3<bool>(x*y != 0));
+        value += (sceneFlux(vec2<u32>(p))-centre)*select(vec3<f32>(0),w,side > vec3<f32>(0));
       }
     }
-    result[4u*(id.y*cfg.size.x+id.x)+b] = value;
   }
+  let o = 4u*(id.y*cfg.size.x+id.x);
+  result[o] = value.x;
+  result[o+1u] = value.y;
+  result[o+2u] = value.z;
+  result[o+3u] = scene[4u*(id.y*cfg.stride+id.x)+3u];
 }
 
 // One group finds the brightest optical peak across all filters. Reuse FFT

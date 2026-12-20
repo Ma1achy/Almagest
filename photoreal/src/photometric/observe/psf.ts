@@ -722,25 +722,31 @@ export function transformSize(radius: number) {
 
 // Split *only* if the kernel exceeds a workgroup's transform. Each block has
 // offsets [-N/4,N/4], leaving N/2 uncontaminated samples for overlap-save.
-export function* kernelBlocks(k: Kernel, width: number, height: number, packedSize?: number) {
+export function* kernelBlocks(k: Kernel, width: number, height: number, packedSize?: number, single = false) {
   const r = k.radius;
   const rx = Math.min(width - 1, r),
     ry = Math.min(height - 1, r);
   const partitioned = packedSize !== undefined;
   const n = packedSize ?? transformSize(Math.max(rx, ry));
 
+  // A short output step can accommodate a larger halo without shifted
+  // blocks. The entire support must still fit in the transform.
+  if (single && 2*r >= n) throw new RangeError('Kernel exceeds the transform');
+  const halo = single ? r : n / 4;
+
   // Put the centre in the first block, so no bright peak is split and
   // every output starts with its core even when outer tiles are disjoint.
   function centres(extent: number) {
     const offsets = [0];
+    if (single) return offsets;
     // Align adjacent shifts with the output lattice so they share source FFTs.
     const step = n / 2 + (partitioned ? 0 : 1);
     for (let i = step; i - n / 4 <= extent; i += step) offsets.push(-i, i);
     return offsets;
   }
   // The inner block owns the shared endpoint on each axis.
-  const lo = (c: number) => c - n / 4 + Number(partitioned && c > 0);
-  const hi = (c: number) => c + n / 4 - Number(partitioned && c < 0);
+  const lo = (c: number) => c - halo + Number(partitioned && c > 0);
+  const hi = (c: number) => c + halo - Number(partitioned && c < 0);
   for (const cy of centres(ry))
     for (const cx of centres(rx)) {
       const re = new Float64Array(n * n);

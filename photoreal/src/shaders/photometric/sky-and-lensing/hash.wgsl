@@ -38,16 +38,75 @@ fn normal_pair(h: vec3<u32>) -> vec2<f32> {
   return radius * vec2<f32>(cos(angle), sin(angle));
 }
 
-// Invert the discrete CDF before the normal approximation is accurate.
-// Bound the tail in case f32 summation rounds the CDF just below one.
-fn photon_count(mu: f32, u: f32, normal: f32) -> f32 {
-  if (mu >= 30.0) { return max(0.0, round(mu + sqrt(mu)*normal)); }
-  var mass = exp(-mu);
-  var left = u;
-  for (var k = 0u; k < 80u; k++) {
-    if (left < mass || (mass < 1e-12 && f32(k) > mu)) { return f32(k); }
-    left -= mass;
-    mass *= mu / f32(k+1u);
+// Log Poisson probability for the rejection test. Avoid subtracting two
+// large log factorials near the mode. Expand log(k/mu) in (k-mu)/(k+mu).
+fn log_poisson(k: f32, mu: f32) -> f32 {
+  if (k < 8.) {
+    let factorial = array<f32,8>(1,1,2,6,24,120,720,5040);
+    return k*log(mu)-mu-log(factorial[u32(k)]);
   }
-  return 80.0;
+  let d = k-mu;
+  let r = d/(k+mu);
+  var deviance = k*log(k/mu)-d;
+  if (abs(r)<.125) {
+    let t = r*r;
+    deviance = d*r + 2.*k*r*t*(1./3.+t*(1./5.+t*(1./7.+t/9.)));
+  }
+  let inv = 1./k;
+  let correction = inv*(1./12.-inv*inv*(1./360.-inv*inv/1260.));
+  return -deviance-.5*log(k)-.9189385332-correction;
+}
+
+fn photon_count(mu: f32, h: vec3u) -> f32 {
+  if (!(mu>0.)) { return 0.; }
+  if (mu < 10.) {
+    // Chop down in groups of four, retaining the original quantile stream.
+    var left = u32_to_u01(h.z);
+    // At the very top of the 24-bit quantile range, invert the survival
+    // function to avoid losing the residual in a near-unit CDF. For mu<10
+    // the mass beyond 40 is below 2e-13, far below a uniform step.
+    if (left > .99999) {
+      var right = 1.-left;
+      for (var j=40.; j>0.; j-=1.) {
+        right -= exp(log_poisson(j,mu));
+        if (right<=0.) { return j; }
+      }
+      return 0.;
+    }
+    var p = exp(-mu);
+    let m2 = mu*mu;
+    for (var k=0.; k<40.; k+=4.) {
+      let p1 = p*mu/(k+1.);
+      let p2 = p*m2/((k+1.)*(k+2.));
+      let p3 = p2*mu/(k+3.);
+      let pair = p+p1;
+      let group = pair+(p2+p3);
+      if (left < group) {
+        if (left < pair) { return select(k+1.,k,left<p); }
+        return select(k+3.,k+2.,left-pair<p2);
+      }
+      left -= group;
+      p = p3*mu/(k+4.);
+    }
+    return 40.;
+  }
+
+  // Hörmann's PTRS. Use a separate stream from the Box-Muller read noise.
+  let b = .931+2.53*sqrt(mu);
+  let a = -.059+.02483*b;
+  let squeeze = .9277-3.6224/(b-2.);
+  let inv_alpha = 1.1239+1.1328/(b-3.4);
+  var attempt = 0u;
+  loop {
+    let bits = pcg3d_sky(h.x,h.y,h.z+attempt);
+    attempt++;
+    let u = u32_to_u01(bits.x)-.5;
+    let v = u32_to_u01(bits.y);
+    let us = .5-abs(u);
+    if (us==0.) { continue; }
+    let k = floor((2.*a/us+b)*u+mu+.43);
+    if (us>=.07 && v<=squeeze) { return k; }
+    if (k<0. || (us<.013 && v>us)) { continue; }
+    if (v==0. || log(v*inv_alpha/(a/(us*us)+b)) <= log_poisson(k,mu)) { return k; }
+  }
 }

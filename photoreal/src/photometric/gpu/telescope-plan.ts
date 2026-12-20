@@ -21,6 +21,8 @@ export type TransferEntry = {
 export type TransferPlan = {
   // A smooth PSF is drawn on cells of this many pixels (1 = native grid).
   decimate: number;
+  // Live ACS uses the same transform size and scratch for both scales.
+  wing?: { decimate: number; radius: number; fullRadius: number; transfer: Float32Array<ArrayBuffer> };
   r: number;
   n: number;
   wide: boolean;
@@ -199,6 +201,51 @@ export function trimWings(kernels: Kernel[]): Kernel[] {
   return kernels.map(k => map.get(k)!);
 }
 
+// Equal side and equal corner weights: the direct pass holds two per channel.
+const symmetric3x3 = ({ flux: f }: Kernel) =>
+  f[1] === f[3] && f[1] === f[5] && f[1] === f[7] && f[0] === f[2] && f[0] === f[6] && f[0] === f[8];
+
+// Split an already trimmed PSF without renormalising the parts. A smooth
+// transition avoids ringing at the boundary of the decimated annulus.
+export function splitKernel(kernel: Kernel, radius: number, d: number) {
+  const r = kernel.radius, side = 2*r+1, m = 2*radius+1;
+  const flux = new Float64Array(m*m);
+  const outer = kernel.flux.slice();
+  for (let y=-radius; y<=radius; y++) {
+    for (let x=-radius; x<=radius; x++) {
+      const t = Math.min(1, (radius-Math.max(Math.abs(x),Math.abs(y)))/(2*d));
+      const i = (y+r)*side+x+r;
+      const value = outer[i]! * (t*t*(3-2*t));
+      flux[(y+radius)*m+x+radius] = value;
+      outer[i]! -= value;
+    }
+  }
+  return { core: { radius, flux }, wing: coarseKernel({ radius: r, flux: outer }, d) };
+}
+
+// When the scene is smaller than the kernel table, store only the three
+// edge masses each source actually uses. Match source3's f32 subtraction
+// order so changing the table layout does not shift faint photon counts.
+export function edgeMasses(prefix: Float32Array, r: number, width: number, height: number) {
+  const side = 2*r+2;
+  const masses = new Float32Array(3*width*height);
+  const f = Math.fround;
+  for (let y=0; y<height; y++) {
+    const top = Math.max(0,r-y)*side;
+    const bottom = Math.min(side-1,height+r-y)*side;
+    for (let x=0; x<width; x++) {
+      const left = Math.max(0,r-x);
+      const right = Math.min(side-1,width+r-x);
+      for (let c=0; c<3; c++) {
+        const start = c*side*side;
+        const diff = f(prefix[start+top+left]! - prefix[start+bottom+left]!);
+        masses[3*(y*width+x)+c] = prefix[start+bottom+right]! + f(diff-prefix[start+top+right]!);
+      }
+    }
+  }
+  return masses;
+}
+
 export function buildTransferPlan(grid: OpticalGrid, width: number, height: number,
   limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false): TransferPlan {
   const { camera } = grid;
@@ -217,10 +264,38 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
     }
     kernels = trimWings(kernels);
   }
-  // The ideal 3x3 transfer fits in the direct pass on every GPU tier.
-  const r = grid.bypass || (camera.virtualCamera && kernels[0]!.radius === 1) ? 0 : kernels[0]!.radius;
+  // Keep the full kernel's edge integral for both source planes. Restrict
+  // the split to one live layer with two non-partitioned 512 transforms.
+  const normalisation = kernels;
+  let wing: TransferPlan['wing'];
+  const fullRadius = kernels[0]?.radius ?? 0;
+  if (approximate === true && camera.presetId === 'hst_acs' && !layers && decimate === 1 &&
+      fullRadius > 256 && fullRadius <= 512) {
+    const d = 4, radius = 120, n = transformSize(radius);
+    const area = (n/2+1)*n*2;
+    const transfer = new Float32Array(3*area);
+    kernels = kernels.map((k,c) => {
+      const parts = splitKernel(k,radius,d);
+      for (const block of kernelBlocks(parts.wing,Math.ceil(width/d),Math.ceil(height/d),n))
+        transfer.set(block.otf,c*area);
+      return parts.core;
+    });
+    wing = { decimate: d, fullRadius, radius: Math.ceil(fullRadius/d), transfer };
+  }
+  // The ideal 3x3 transfer fits in the direct pass on every GPU tier. A
+  // live plan draws any symmetric 3x3 kernel there too: it differs from the
+  // transform only in how the outermost pixels keep their flux.
+  // The direct pass overwrites the result, so only a single-layer live
+  // plan takes this route; supplementary layers accumulate in transforms.
+  const direct = kernels.length > 0 && kernels[0]!.radius === 1 &&
+    (camera.virtualCamera || (!!approximate && !layers && kernels.every(symmetric3x3)));
+  const r = grid.bypass || direct ? 0 : kernels[0]!.radius;
   const n = transformSize(r);
-  const wide = r > n / 4;
+  // Smooth decimated kernels just beyond the quarter-line threshold
+  // still fit one transfer per band. Trade a shorter valid span for
+  // avoiding all the shifted spectra and their accumulator.
+  const compact = decimate > 1 && !layers && r > n / 4 && 3*r <= n;
+  const wide = r > n / 4 && !compact;
   const step = wide ? n / 2 : n - 2 * r;
   const bytes = (n / 2 + 1) * n * 8;
   const channels = wide ? 1 : 3;
@@ -230,7 +305,7 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   const cache = new Map<Kernel, number>();
   let sum = 0;
   for (let layer = 0; layer <= layers; layer++) {
-    pinhole.push(!r && !grid.bypass && camera.virtualCamera
+    pinhole.push(!r && !grid.bypass && direct
       ? kernels.slice(3*layer,3*layer+3).flatMap(k => [k.flux[1]!, k.flux[0]!]) : []);
     slots.push([]);
     if (!r) continue;
@@ -257,16 +332,18 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
             for (const { cx, cy } of part) entry.blocks.push({ dx: cx / step, dy: cy / step, group });
           }
         } else {
-          const side = 2 * r + 2;
+          const side = 2 * fullRadius + 2;
           const tables = new Float32Array(3 * side * side);
           const spectra = new Float32Array((3 * bytes) / 4);
           for (let c = 0; c < 3; c++) {
             const kernel = kernels[3 * layer + c]!;
-            tables.set(integralImage(kernel), c * side * side);
-            for (const block of kernelBlocks(kernel, width, height, n))
+            tables.set(integralImage(normalisation[3 * layer + c]!), c * side * side);
+            for (const block of kernelBlocks(kernel, width, height, n, compact))
               spectra.set(block.otf, (c * bytes) / 4);
           }
-          entry = { sums: tables, groups: [{ first: 0, count: 1, packed: spectra }], blocks: [{ dx: 0, dy: 0, group: 0 }] };
+          const sums = decimate > 1 && width*height < side*side
+            ? edgeMasses(tables, fullRadius, width, height) : tables;
+          entry = { sums, groups: [{ first: 0, count: 1, packed: spectra }], blocks: [{ dx: 0, dy: 0, group: 0 }] };
         }
         index = entries.push(entry) - 1;
         sum += entry.sums.byteLength + entry.groups.reduce((s, g) => s + g.packed.byteLength, 0);
@@ -275,10 +352,12 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
       slots[layer]!.push(index);
     }
   }
-  return { decimate, r, n, wide, step, layers, pinhole, slots, entries, bytes: sum };
+  return { decimate, wing, r, n, wide, step, layers, pinhole, slots, entries, bytes: sum + (wing?.transfer.byteLength ?? 0) };
 }
 
 /** Buffers to transfer from a worker without copying. */
 export function transferBuffers(plan: TransferPlan) {
-  return plan.entries.flatMap(e => [e.sums.buffer, ...e.groups.map(g => g.packed.buffer)]);
+  const buffers = plan.entries.flatMap(e => [e.sums.buffer, ...e.groups.map(g => g.packed.buffer)]);
+  if (plan.wing) buffers.push(plan.wing.transfer.buffer);
+  return buffers;
 }

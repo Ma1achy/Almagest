@@ -18,7 +18,7 @@ fn particle_charge(p: vec2f, seed: u32, area: f32) -> vec3f {
     let addr = bitcast<vec2u>(vec2i(floor(p)));
     for (var b = 0u; b < 3u; b++) {
       let h = pcg3d_sky(addr.x,addr.y,seed ^ (887u+b));
-      electrons[b] = scale*1200.0*photon_count(rate*area,u32_to_u01(h.z),normal_pair(h).x);
+      electrons[b] = scale*1200.0*photon_count(rate*area,h);
     }
     return electrons;
   }
@@ -142,23 +142,20 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   let well = u_cam_opt.band_well.xyz;
   // Independent Poisson processes for source, sky and dark add in charge.
   var mean = max(flux,vec3<f32>(0))*conversion + background;
-  // normal_pair clamps its first uniform to 2^-24, hence |z| < 6.
-  // Once even that lower bound fills the well, positive column spill
-  // cannot change any read. Keep read noise, ADC and stack rejection.
-  let charge_floor = mean*area - 6.*sqrt(mean*area);
-  let saturated = all(well>vec3f(0)) && all(mean*area>=vec3f(30.)) && all(charge_floor>well*area+1.);
-  if (!saturated) {
-    mean += column_spill(cell, pitch, area, conversion, background, well);
-  }
+  mean += column_spill(cell, pitch, area, conversion, background, well);
   let gain = u_cam_opt.band_gain.xyz;
   let count = exposure_count();
   // Independent Poisson exposures add exactly for the ideal counter
   // (no well, read noise or ADC). Keep per-exposure cosmic rays separate.
-  if (u_cam_opt.opt1.x > 0.5 && count > 1u && u_sky.artefact_cfg.x != 3.0) {
+  if (u_cam_opt.opt1.x > 0.5 && u_sky.artefact_cfg.x != 3.0 &&
+      (count > 1u || (count == 1u && all(well == vec3f(0))))) {
+    // Keep the single exposure on the same random stream as stack read 0.
+    let seed = select(obs.counts_pad.y ^ u_cam_opt.frame,
+                      pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,0u).x,count==1u);
     var total = vec3f(0);
     for (var b = 0u; b < 3u; b++) {
-      let h = pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
-      total[b] = photon_count(mean[b]*f32(count),u32_to_u01(h.z),normal_pair(h).x);
+      let h = pcg3d_sky(key.x,key.y,seed ^ (b*0x9e3779b9u));
+      total[b] = photon_count(mean[b]*f32(count),h);
     }
     return (total/f32(count)-background)/conversion;
   }
@@ -174,7 +171,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
     for (var b=0u; b<3u; b++) {
       let h=pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
       let g=normal_pair(h);
-      let charge=photon_count(mean[b]*samples,u32_to_u01(h.z),g.x);
+      let charge=photon_count(mean[b]*samples,h);
       recorded[b]=round((charge+electronic[b]*g.y)/gain[b])*gain[b]/samples;
     }
     return (recorded-background)/conversion;
@@ -205,8 +202,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let masked = phases>1u && u_sky.artefact_cfg.x!=3. &&
         u32_to_u01(pcg3d_sky(h.x,h.y,seed).z)<maskProbability;
       let g = normal_pair(h);
-      var charge = well[b]*area;
-      if (!saturated) { charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b]; }
+      let charge = photon_count(mean[b]*area,h) + hit[b];
       var sample = charge;
       if (well[b] > 0.0) {
         let voltage = min(charge, well[b]*area) + electronic[b]*g.y;
@@ -241,9 +237,7 @@ fn retinal_image(p: vec2<f32>, centre: vec2<f32>, pitch: f32, units: f32) -> vec
   var weight = 0.;
   for (var i=0u; i<9u; i++) {
     let c = cell+vec2f(f32(i%3u),f32(i/3u))-1.;
-    let key = bitcast<vec2<u32>>(vec2<i32>(c));
-    let h = pcg3d_sky(key.x,key.y,0x2545f491u);
-    let cone = c+.5+.5*(vec2f(u32_to_u01(h.x),u32_to_u01(h.y))-.5);
+    let cone = cone_position(vec2i(c));
     let d = u-cone;
     // Compact support: the window always holds every cone within 1.25
     // cells, and some cone always lies within 1.06, so no seam or gap.
@@ -276,10 +270,10 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   // once per phase, then drizzle each group onto the common sky grid.
   // A wide mosaic above already integrates the unresolved phases.
   let count = exposure_count();
-  let phases = select(1u,4u,u_sky.foreground_cfg.y>.5 && count>=4u);
+  let phases = detector_phases();
   var result = vec3f(0);
   for (var phase=0u; phase<phases; phase++) {
-    let shift = select(vec2f(0),vec2f(f32(phase%2u),f32(phase/2u))*.5-.25,phases>1u);
+    let shift = phase_shift(phase,phases);
     let reads = (count+phases-1u-phase)/phases;
     result += f32(reads)/f32(count)*resample_phase(centre+shift*pitch,lo-shift,pitch,units,phase,phases);
   }
@@ -360,4 +354,93 @@ fn stack_preview(p: vec2f) -> vec3f {
     }
   }
   return flux;
+}
+
+// Oversampled detectors have far fewer physical samples than display pixels.
+// Reuse the spent telescope input, keeping the optical output for redraws.
+// Separate bindings keep the fragment view read-only.
+@group(0) @binding(19) var<storage,read_write> cell_output: array<vec4f>;
+@group(0) @binding(20) var<storage,read> cell_input: array<vec4f>;
+
+fn cell_extent() -> vec2u {
+  // Two guard cells per side cover both the jittered cone window and
+  // quarter-cell dithers at a clipped edge.
+  return 2u*(vec2u(ceil(.5*obs.screen_cfg.xy/u_cam_opt.sampling.x))+2u);
+}
+
+fn cell_index(p: vec2u, size: vec2u, phase: u32) -> u32 {
+  return (phase*size.y+p.y)*size.x+p.x;
+}
+
+fn phase_shift(phase: u32, phases: u32) -> vec2f {
+  return select(vec2f(0),vec2f(f32(phase%2u),f32(phase/2u))*.5-.25,phases>1u);
+}
+
+fn detector_phases() -> u32 {
+  return select(1u,4u,u_sky.foreground_cfg.y>.5 && exposure_count()>=4u);
+}
+
+fn cone_position(cell: vec2i) -> vec2f {
+  let key = bitcast<vec2u>(cell);
+  let h = pcg3d_sky(key.x,key.y,0x2545f491u);
+  return vec2f(cell)+.5+.5*(vec2f(u32_to_u01(h.x),u32_to_u01(h.y))-.5);
+}
+
+@compute @workgroup_size(8,8)
+fn expose_cells(@builtin(global_invocation_id) id: vec3u) {
+  let size = cell_extent();
+  let phases = detector_phases();
+  if (any(id.xy>=size) || id.z>=phases) { return; }
+  let cell = vec2i(id.xy)-vec2i(size/2u);
+  let centre = .5*obs.screen_cfg.xy;
+  let pitch = u_cam_opt.sampling.x;
+  let units = u_cam_opt.sampling.y;
+  let index = cell_index(id.xy,size,id.z);
+  if (u_cam_opt.opt3.y>.5) {
+    let mean = optical_at(centre+cone_position(cell)*pitch);
+    cell_output[index] = vec4f(expose(cell,mean,units,1.,pitch,0u,1u)-mean,0);
+  } else {
+    let pos = centre+phase_shift(id.z,phases)*pitch+vec2f(cell)*pitch;
+    let flux = displaced_flux(pos,pitch,units,pixel_flux(pos,pitch));
+    cell_output[index] = vec4f(expose(cell,flux,units,1.,pitch,id.z,phases),0);
+  }
+}
+
+fn sampled_image(p: vec2f) -> vec3f {
+  let size = cell_extent();
+  let pitch = u_cam_opt.sampling.x;
+  let centre = .5*obs.screen_cfg.xy;
+  if (u_cam_opt.opt3.y>.5) {
+    let u = (p-centre)/pitch;
+    var noise = vec3f(0);
+    var weight = 0.;
+    for (var i=0u; i<9u; i++) {
+      let cell = vec2i(floor(u))+vec2i(i32(i%3u),i32(i/3u))-1;
+      let d = u-cone_position(cell);
+      let w = pow(max(0.,1.-dot(d,d)/1.5625),2.);
+      noise += w*cell_input[cell_index(vec2u(cell+vec2i(size/2u)),size,0u)].xyz;
+      weight += w*w;
+    }
+    return optical_at(p)+noise/sqrt(weight);
+  }
+  // Above two display pixels per cell the drizzle drop is exactly one.
+  let phases = detector_phases();
+  let count = exposure_count();
+  var result = vec3f(0);
+  for (var phase=0u; phase<phases; phase++) {
+    let lo = (p-.5-centre)/pitch-phase_shift(phase,phases);
+    let hi = lo+1./pitch;
+    var sum = vec3f(0);
+    for (var y=floor(lo.y); y<hi.y; y+=1.) {
+      for (var x=floor(lo.x); x<hi.x; x+=1.) {
+        let addr = vec2f(x,y);
+        let weight = (min(hi,addr+1.)-max(lo,addr))*pitch;
+        let index = cell_index(vec2u(vec2i(addr)+vec2i(size/2u)),size,phase);
+        sum += weight.x*weight.y*cell_input[index].xyz;
+      }
+    }
+    let reads = (count+phases-1u-phase)/phases;
+    result += f32(reads)/f32(count)*sum;
+  }
+  return result;
 }

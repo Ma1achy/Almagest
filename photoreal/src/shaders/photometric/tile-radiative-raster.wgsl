@@ -173,7 +173,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   if (inside) {
     let pix_idx = py * w_u + px;
     fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
-    fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw);
+    // The scene derives transmittance from tau_V; only the overdraw view reads this.
+    if (obs.counts_pad.w == 5u) { fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw); }
   }
 }
 

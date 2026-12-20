@@ -23,6 +23,8 @@ const stages = [
   'reflectPupil',
   'decimate',
   'upsample',
+  'rows3',
+  'finish3',
 ] as const;
 type Call = [(typeof stages)[number], number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
@@ -39,14 +41,28 @@ const PLAN_CACHE_BYTES = Math.min(256 << 20, deviceMemoryBudget().budgetBytes / 
 // Scene and result are separate so each tile sees the same unfiltered halo.
 // Keep transfer functions and dispatch plans resident across camera motion.
 export class TelescopePass {
-  readonly scene: GPUTexture;
+  // Direct display frames never render to the intermediate scene texture.
+  private target?: GPUTexture;
+  get scene() {
+    return this.target ??= this.device.createTexture({
+      size: [this.width, this.height],
+      format: 'rgba32float',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+    });
+  }
+
+  releaseScene() {
+    this.target?.destroy();
+    this.target = undefined;
+  }
   readonly result: GPUBuffer;
   // Film bypasses the telescope. Its transient passes may borrow both
   // planes until the next telescope dispatch, including row padding.
   readonly input: GPUBuffer;
   private readonly stride: number;
   private readonly layout: GPUBindGroupLayout;
-  private readonly pipelines: GPUComputePipeline[];
+  private readonly pipelinesFor: (n: number) => GPUComputePipeline[];
+  private pipelines: GPUComputePipeline[] = [];
   private buffers: GPUBuffer[] = [];
   // Work buffers keyed by role and size. A new plan of the same shape,
   // such as the next zoom step, keeps them instead of reallocating.
@@ -84,6 +100,7 @@ export class TelescopePass {
     readonly width: number,
     readonly height: number,
     lease?: Lease,
+    private readonly spare?: () => GPUBuffer,
   ) {
     const pipeline = (descriptor: GPUComputePipelineDescriptor) => {
       const create = () => device.createComputePipeline(descriptor);
@@ -94,11 +111,6 @@ export class TelescopePass {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.stride = Math.ceil(width / 16) * 16;
-    this.scene = device.createTexture({
-      size: [width, height],
-      format: 'rgba32float',
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-    });
     this.input = device.createBuffer({
       size: this.stride * height * 16,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
@@ -126,9 +138,22 @@ export class TelescopePass {
       })),
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
-    this.pipelines = stages.map((entryPoint) =>
-      pipeline({ layout, compute: { module, entryPoint } }),
-    );
+    // Specialise only the transforms. In particular the direct and film
+    // paths should not have to compile three variants of every pipeline.
+    const cache = new Map<number, GPUComputePipeline[]>();
+    const fixed = stages.map(entryPoint =>
+      ['rows', 'rows3', 'finish', 'finish3', 'columns', 'spectra', 'inverseColumns', 'gather'].includes(entryPoint)
+        ? undefined : pipeline({ layout, compute: { module, entryPoint } }));
+    this.pipelinesFor = (n) => {
+      let set = cache.get(n);
+      if (!set) {
+        set = stages.map((entryPoint, i) => fixed[i] ?? pipeline({
+          layout, compute: { module, entryPoint, constants: entryPoint === 'gather' ? { N: n } : { N: n, LANES: n / 4 } },
+        }));
+        cache.set(n, set);
+      }
+      return set;
+    };
 
     // A separate layout keeps the FFT within the eight-storage-buffer limit.
     this.pointLayout = device.createBindGroupLayout({
@@ -152,11 +177,33 @@ export class TelescopePass {
     this.pupils.clear();
     this.pointParams.destroy();
     this.deposits?.destroy();
-    this.scene.destroy();
+    this.releaseScene();
     this.input.destroy();
     this.result.destroy();
     for (const buffer of this.buffers) buffer.destroy();
     for (const buffer of this.pool.values()) buffer.destroy();
+  }
+
+  // Film borrows input and result but never dispatches the PSF. Drop the
+  // transfer, deposits and scratch while retaining compiled pipelines.
+  releaseTransfer() {
+    if (!this.key && !this.wanted) return;
+    this.key = this.family = '';
+    this.wanted = this.next = this.queued = undefined;
+    this.worker?.terminate();
+    if (this.worker) this.worker = undefined;
+    this.inflight = undefined;
+    this.plans.clear();
+    this.planBytes = 0;
+    this.points = this.pointGroup = this.rasterGroup = this.raster = undefined;
+    this.rasterBindings = undefined;
+    this.deposits?.destroy();
+    this.deposits = undefined;
+    for (const buffer of this.buffers) buffer.destroy();
+    for (const buffer of this.pool.values()) buffer.destroy();
+    this.pool.clear();
+    this.buffers = [];
+    this.jobs = [];
   }
 
   // Both inputs must be integrated flux per grid cell. G4/S must deduct the
@@ -182,8 +229,9 @@ export class TelescopePass {
         points.count * POINT_SOURCE_BYTES > points.records.size)
     )
       throw new Error('Point list does not match the native scene grid');
-    // Bypass and the virtual 3x3 path are cheap. Build those in place.
-    const deferred = defer && !grid.bypass && !camera.virtualCamera;
+    // Bypass is cheap. Build it in place. A virtual camera's live plan moves
+    // with every zoom step like any other, so it is built in the worker too.
+    const deferred = defer && !grid.bypass;
     const kernelScale = deferred ? 2 ** (Math.round(Math.log2(scale) * 64) / 64) : scale;
     const parts = [
       kernelScale,
@@ -207,7 +255,12 @@ export class TelescopePass {
       deferred,
     ];
     const key = JSON.stringify(parts);
-    if (key === this.key) return this.preparePoints(points);
+    if (key === this.key) {
+      // A zoom reversal may return to the active scale before the reply.
+      this.wanted = undefined;
+      this.queued = undefined;
+      return this.preparePoints(points);
+    }
     const at = 0;
     const family = JSON.stringify(parts.slice(1, -1));
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
@@ -266,12 +319,21 @@ export class TelescopePass {
     const dummy = work('dummy', POINT_SOURCE_BYTES);
     const isolated = work('isolated', this.layers ? width * height * 16 : 16);
     const { r, n, wide, step, decimate } = plan;
+    this.pipelines = this.pipelinesFor(n);
     // A smooth PSF is convolved on cells of `decimate` pixels, then
     // interpolated back. The transforms see only the coarse grid.
     const gw = Math.ceil(width / decimate), gh = Math.ceil(height / decimate);
     const gstride = decimate > 1 ? Math.ceil(gw / 16) * 16 : this.stride;
+    // A single decimated layer needs no full-size output until upsample.
+    // Its reduced source is dead by then.
+    // The raster has drained the tile pool. A single layer can borrow
+    // the spill fallback until upsampling, before another raster starts.
+    const spare = !this.layers && decimate > 1 ? this.spare?.() : undefined;
+    const coarseBytes = gstride * gh * 16;
     const planes: Planes = decimate > 1
-      ? [work('coarse scene', gstride * gh * 16), work('coarse result', gstride * gh * 16)] : [this.input, this.result];
+      ? [this.layers ? work('coarse scene', gstride * gh * 16) : this.result,
+         spare && spare.size >= coarseBytes ? spare : work('coarse result', coarseBytes)]
+      : [this.input, this.result];
     const tiles = Math.ceil(gw / step);
     const outputs = tiles * Math.ceil(gh / step);
     // A source tile starts a quarter-transform before its output. Include
@@ -282,9 +344,15 @@ export class TelescopePass {
     const channels = wide ? 1 : 3;
     // At most 24 wide tiles fit in 100 MiB. Gather addresses a source
     // tile in eight bits.
+    // On phones keep at most 512² complex samples per channel
+    // (plus the Nyquist column), or one full tile for larger transforms.
+    // Extra batches only split the independent output tile list.
+    const mobileTiles = Math.max(1, Math.floor(2 * 512 * 512 / (n * n)));
     const capacity = Math.min(
       sources,
-      wide ? 24 : sources,
+      // A reduced image needs only one RGB tile of scratch. Keep the
+      // full batch on desktop grids to amortise dispatch boundaries.
+      wide ? 24 : decimate > 1 ? 1 : this.spare ? mobileTiles : sources,
       Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity, (wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
     );
     const scratch = work('scratch', r ? capacity * channels * bytes : 16);
@@ -365,11 +433,11 @@ export class TelescopePass {
                 gh,
                 start,
                 out,
-                0,
+                Number(!wide && decimate > 1 && gw*gh < (2*r+2)**2),
                 0,
                 n,
                 band,
-                r,
+                plan.wing?.fullRadius ?? r,
                 Number(firstBand[band]),
                 0,
                 gstride,
@@ -387,7 +455,9 @@ export class TelescopePass {
             const forward: Call = ['rows', n, count, channels];
             const finish: Call = ['finish', step, batch, channels];
             if (!wide) {
-              push(blocks[0]!.transfer, [forward, ['columns', n / 2 + 1, count, channels], finish]);
+              // One group per row transforms all three bands (rows3, finish3).
+              push(blocks[0]!.transfer, [['rows3', n, count, 1], ['columns', n / 2 + 1, count, channels],
+                ['finish3', step, batch, 1]]);
               continue;
             }
             push(blocks[0]!.transfer, [forward, ['spectra', n / 2 + 1, count, 1]]);
@@ -421,6 +491,29 @@ export class TelescopePass {
         }
         firstBand[band] = false;
       }
+    }
+    if (plan.wing) {
+      // The full-resolution result is already in place. Use the same
+      // overlap-save dispatches on cell sums and add the reconstructed wing.
+      const { decimate: d, radius, fullRadius, transfer } = plan.wing;
+      const w = Math.ceil(width/d), h = Math.ceil(height/d), stride = Math.ceil(w/16)*16;
+      const coarse: Planes = [work('coarse scene', stride*h*16), work('coarse result', stride*h*16)];
+      const mass = resident.get(plan.slots[0]![0]!)!.sums;
+      jobs.push({ layer: 0, resources: [dummy, mass, isolated], index: params.length, planes: [this.input, coarse[0]],
+        calls: [['decimate', Math.ceil(w/8), Math.ceil(h/8), 1]] });
+      params.push([width,height,0,0,w,h,0,0,fullRadius,0,0,this.stride,0,0,d,stride]);
+      const spectrum = upload(transfer);
+      const span = n-2*radius, across = Math.ceil(w/span), total = across*Math.ceil(h/span);
+      for (let start=0; start<total; start+=capacity) {
+        const count = Math.min(capacity,total-start);
+        jobs.push({ layer: 0, resources: [spectrum, dummy, isolated], index: params.length, planes: coarse,
+          calls: [['rows3',n,count,1],['columns',n/2+1,count,3],['finish3',span,count,1]] });
+        // A radius of zero skips edge division on already normalised cells.
+        params.push([w,h,start,start,0,0,n,0,0,1,0,stride,0,0,span,across,across,count,radius,count,0]);
+      }
+      jobs.push({ layer: 0, resources: [dummy, coarse[1], isolated], index: params.length,
+        calls: [['upsample',Math.ceil(width/8),Math.ceil(height/8),1]] });
+      params.push([width,height,0,0,w,h,0,0,0,1,0,this.stride,0,0,d,w]);
     }
     if (decimate > 1 && r) {
       // Interpolate the coarse result once all layers have accumulated in it.
@@ -530,6 +623,8 @@ export class TelescopePass {
       };
       this.worker.onerror = this.worker.onmessageerror = (event: Event) => {
         event.preventDefault?.();
+        // Live plans then build on the main thread for the rest of the session.
+        console.warn('[Rosse GPU]', `Telescope plan worker failed: ${(event as ErrorEvent).message ?? event.type}; building plans on the main thread`);
         this.worker?.terminate();
         this.worker = null;
         this.inflight = this.queued = undefined;
@@ -634,6 +729,8 @@ export class TelescopePass {
     timestampWrites?: GPUComputePassTimestampWrites,
     layer = this.layers,
     raster?: GPUBuffer,
+    // The scene was written straight into the input plane.
+    direct = false,
   ) {
     if (raster) {
       if (this.raster !== raster) {
@@ -642,7 +739,7 @@ export class TelescopePass {
         this.rasterGroup = this.bind(buffers);
         this.raster = raster;
       }
-    } else
+    } else if (!direct)
       enc.copyTextureToBuffer(
         { texture: this.scene },
         { buffer: this.input, bytesPerRow: this.stride * 16 },
