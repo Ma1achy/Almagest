@@ -71,11 +71,12 @@ export class DustVolume {
   private mapSampler: GPUSampler | null = null;
   /** The map must be refilled (its pattern or extent changed). */
   private mapDirty = true;
+  private columnKeys!: GPUBuffer;
   private mapHalf = 0;
   /** Per column of the galaxy box: band luminosity and moments (light-group regions). */
   private columns: GPUBuffer | null = null;
-  private sourcePipes: { map: GPUComputePipeline; mip: GPUComputePipeline; columns: GPUComputePipeline; regions: GPUComputePipeline } | null = null;
-  private sourceBgs: { map: GPUBindGroup; mips: GPUBindGroup[]; columns: GPUBindGroup; regions: GPUBindGroup } | null = null;
+  private sourcePipes: { check: GPUComputePipeline; map: GPUComputePipeline; mip: GPUComputePipeline; columns: GPUComputePipeline; regions: GPUComputePipeline } | null = null;
+  private sourceBgs: { check: GPUBindGroup; map: GPUBindGroup; mips: GPUBindGroup[]; columns: GPUBindGroup; regions: GPUBindGroup } | null = null;
   private spectraLayout: GPUBindGroupLayout | null = null;
   private spectraBg: GPUBindGroup | null = null;
   private clipBuf: GPUBuffer | null = null;
@@ -272,15 +273,23 @@ export class DustVolume {
     this.columns = device.createBuffer({ size: SS_COLS * SS_COLS * 128, usage: GPUBufferUsage.STORAGE });
     const src = device.createShaderModule({ code: shaders.source, label: 'stellar source' });
     const sp = (entryPoint: string) => device.createComputePipeline({ layout: 'auto', compute: { module: src, entryPoint } });
-    const pipes = this.sourcePipes = { map: sp('star_map'), mip: sp('star_mip'), columns: sp('star_columns'), regions: sp('star_regions') };
+    const pipes = this.sourcePipes = { check: sp('check_columns'), map: sp('star_map'), mip: sp('star_mip'), columns: sp('star_columns'), regions: sp('star_regions') };
     const level = (m: number) => this.starMap!.createView({ baseMipLevel: m, mipLevelCount: 1 });
+    // ColumnKey per system: two flags, 24 spectral words, eight vec4s.
+    this.columnKeys = device.createBuffer({
+      size: 4 * (2 + 24 + 8 * 4) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
     this.sourceBgs = {
+      check: device.createBindGroup({ layout: pipes.check.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 1, resource: { buffer: this.starPeak! } },
+        { binding: 7, resource: { buffer: this.columnKeys } }] }),
       map: device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 3, resource: level(0) }] }),
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
         { binding: 3, resource: level(m + 1) }, { binding: 4, resource: level(m) }] })),
       columns: device.createBindGroup({ layout: pipes.columns.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 1, resource: { buffer: this.starPeak! } },
+        { binding: 7, resource: { buffer: this.columnKeys } },
         { binding: 4, resource: this.starMap.createView() }, { binding: 5, resource: this.mapSampler },
         { binding: 6, resource: { buffer: this.columns } }] }),
       regions: device.createBindGroup({ layout: pipes.regions.getBindGroupLayout(0), entries: [
@@ -592,6 +601,7 @@ export class DustVolume {
     this.lastMarch = cacheable ? marchKey : '';
     // Disabled: the march writes an empty volume without reading the levels.
     if (this.enabled && deposit) {
+      if (this.mapDirty) enc.clearBuffer(this.columnKeys);
       enc.clearBuffer(this.starPeak!);
       // The populations' band SEDs, then (once per pattern) the star map,
       // then the light groups' sources from the same field.
@@ -612,6 +622,9 @@ export class DustVolume {
           d.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8),this.starCount);
         });
       }
+      d.setPipeline(P.check);
+      d.setBindGroup(0, B.check);
+      d.dispatchWorkgroups(this.starCount);
       d.setPipeline(P.columns);
       d.setBindGroup(0, B.columns);
       d.dispatchWorkgroups(SS_COLS / 8, SS_COLS / 8,this.starCount);
