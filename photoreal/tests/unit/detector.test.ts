@@ -23,23 +23,21 @@ it('counts photons and independent readouts before averaging the stack', () => {
   expect((b.noiseSigmaElectrons/8)**2).toBeCloseTo(a.noiseSigmaElectrons**2 / 8);
 });
 
-// Run the production WGSL sampler with stratified quantiles, so the test is
-// deterministic even in the low-count tail and requires no live GPU.
-it.each([.5, 5, 50, 5000])('samples the Poisson moments at %f electrons', mu => {
-  const code = detector.slice(detector.indexOf('fn photon_count')) + `
-    @group(0) @binding(0) var<storage,read> samples:array<vec2<f32>>;
-    @group(0) @binding(1) var<storage,read_write> result:array<f32>;
+// Stratify the low-count quantiles. PTRS uses fresh hashes on rejection,
+// so run a larger deterministic sample there.
+it.each([.5, 5, 9.9, 10, 50, 5000])('samples the Poisson moments at %f electrons', mu => {
+  const n = mu < 10 ? 1024 : 16384;
+  // WgslExec sign-extends right shifts, even on u32. Unsigned integer
+  // division has exactly the shader's logical shift semantics.
+  const code = detector.replace('v >> 8u', 'v / 256u') + `
+    @group(0) @binding(0) var<storage,read_write> result:array<f32>;
     @compute @workgroup_size(1)
     fn main(@builtin(global_invocation_id) id:vec3<u32>){
-      result[id.x] = photon_count(${mu.toFixed(1)},samples[id.x].x,samples[id.x].y);
+      let h = vec3u(id.x,7123u,(2u*id.x+1u)*${2**31/n}u);
+      result[id.x] = photon_count(${mu.toFixed(1)},h);
     }`;
-  const n = 1024;
-  const input = new Float32Array(2*n), output = new Float32Array(n);
-  for (let i=0; i<n; i++) {
-    input[2*i] = (i+.5)/n;
-    input[2*i+1] = Math.sqrt(-2*Math.log((Math.floor(i/32)+.5)/32))*Math.cos(2*Math.PI*(i+.5)/32);
-  }
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', n, {0:[input,output]});
+  const output = new Float32Array(n);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', n, {0:[output]});
   const mean = output.reduce((s,x) => s+x,0)/n;
   const variance = output.reduce((s,x) => s+(x-mean)**2,0)/n;
   expect(Math.abs(mean/mu-1)).toBeLessThan(.01);

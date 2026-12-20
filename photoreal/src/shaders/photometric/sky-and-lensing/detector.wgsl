@@ -18,7 +18,7 @@ fn particle_charge(p: vec2f, seed: u32, area: f32) -> vec3f {
     let addr = bitcast<vec2u>(vec2i(floor(p)));
     for (var b = 0u; b < 3u; b++) {
       let h = pcg3d_sky(addr.x,addr.y,seed ^ (887u+b));
-      electrons[b] = scale*1200.0*photon_count(rate*area,u32_to_u01(h.z),normal_pair(h).x);
+      electrons[b] = scale*1200.0*photon_count(rate*area,h);
     }
     return electrons;
   }
@@ -142,14 +142,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   let well = u_cam_opt.band_well.xyz;
   // Independent Poisson processes for source, sky and dark add in charge.
   var mean = max(flux,vec3<f32>(0))*conversion + background;
-  // normal_pair clamps its first uniform to 2^-24, hence |z| < 6.
-  // Once even that lower bound fills the well, positive column spill
-  // cannot change any read. Keep read noise, ADC and stack rejection.
-  let charge_floor = mean*area - 6.*sqrt(mean*area);
-  let saturated = all(well>vec3f(0)) && all(mean*area>=vec3f(30.)) && all(charge_floor>well*area+1.);
-  if (!saturated) {
-    mean += column_spill(cell, pitch, area, conversion, background, well);
-  }
+  mean += column_spill(cell, pitch, area, conversion, background, well);
   let gain = u_cam_opt.band_gain.xyz;
   let count = exposure_count();
   // Independent Poisson exposures add exactly for the ideal counter
@@ -158,7 +151,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
     var total = vec3f(0);
     for (var b = 0u; b < 3u; b++) {
       let h = pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
-      total[b] = photon_count(mean[b]*f32(count),u32_to_u01(h.z),normal_pair(h).x);
+      total[b] = photon_count(mean[b]*f32(count),h);
     }
     return (total/f32(count)-background)/conversion;
   }
@@ -174,7 +167,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
     for (var b=0u; b<3u; b++) {
       let h=pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
       let g=normal_pair(h);
-      let charge=photon_count(mean[b]*samples,u32_to_u01(h.z),g.x);
+      let charge=photon_count(mean[b]*samples,h);
       recorded[b]=round((charge+electronic[b]*g.y)/gain[b])*gain[b]/samples;
     }
     return (recorded-background)/conversion;
@@ -205,8 +198,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let masked = phases>1u && u_sky.artefact_cfg.x!=3. &&
         u32_to_u01(pcg3d_sky(h.x,h.y,seed).z)<maskProbability;
       let g = normal_pair(h);
-      var charge = well[b]*area;
-      if (!saturated) { charge = photon_count(mean[b]*area,u32_to_u01(h.z),g.x) + hit[b]; }
+      let charge = photon_count(mean[b]*area,h) + hit[b];
       var sample = charge;
       if (well[b] > 0.0) {
         let voltage = min(charge, well[b]*area) + electronic[b]*g.y;
