@@ -243,3 +243,28 @@ This assumes static source identities, ordinary pinhole projection, a
 fixed viewport and near plane, and no population edits between poses.
 Invalidate history on cuts or catalogue changes. Very broad projected
 wings can reset the whole image. This trial failed the motion gate.
+
+### Foreground-weighted replay and transmittance controls
+
+For a fixed-camera-sequence replay, use `compactSources` and capture
+each pixel's summed compact RGB after applying the raster's integrated
+footprint and extinction at each emitter's own depth. Pack peak total
+foreground RGB into the fourth channel. Pass pairs of these captures
+as `{flux, rgb}` to `visibleMask`, with the matching RGBA8 display in
+`rgb`. Upload the result at `crossingPlan(...).maskOffset` before the
+matching frame's resolve. This replaces the geometric mask. No reference
+light enters the reconstruction. The local gamma slope is a threshold
+proxy and the two-pass capture is an offline diagnostic. The live point
+raster runs too late to supply the same frame's decision.
+
+Use `transmissionPlan(w, h, split)` with the matching
+`transmissionShader(source, network, split, estimator)`. The split guide
+takes four linear intervals to 0.375 scene units, then five quadratic
+intervals. Store attenuated front light and the combined column for both
+generations. The absolute control keeps ordinary depth interpolation.
+The ratio experiment restores the receiver's guide transmittance after
+averaging fine-to-guide ratios on the recurrent grid. The bounded trial
+limits the donor-to-receiver change in optical depth before averaging.
+The latter two use the front estimate to adjust background light when
+split is enabled. Both failed motion and still checks. Keep the original
+transport for production.

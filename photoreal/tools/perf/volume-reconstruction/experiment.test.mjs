@@ -202,3 +202,36 @@ test('compact coverage compares each emitter before combining both directions', 
     }
   }
 });
+
+test('visible compact crossings suppress faint wings and keep signed changes on edge tiles', async () => {
+  const { visibleMask } = await import('./sources.mjs');
+  const frame = () => ({ flux: new Float32Array(4 * 17 * 17), rgb: new Uint8Array(4 * 17 * 17).fill(110) });
+  const old = frame(), now = frame();
+  for (const f of [old, now]) for (let i = 3; i < f.flux.length; i += 4) f.flux[i] = 1;
+  now.flux[0] = .01;
+  now.flux[4 * (17 + 15)] = .1;
+  old.flux[4 * (17 * 17 - 1) + 2] = .2;
+  const mask = visibleMask(17, 17, old, now);
+  assert.equal(mask[0], 0x80000000);
+  assert.equal(mask[3 * 16 + 8], 1);
+  assert.equal(mask.filter(Boolean).length, 2);
+  assert.ok(!visibleMask(17, 17, null, now).some(Boolean));
+  assert.ok(!visibleMask(17, 17, now, now).some(Boolean));
+});
+
+test('guide ratios retain physical knot weights and allocate both front generations', async () => {
+  const { transmissionShader, transmissionPlan } = await import('./experiment.mjs');
+  for (const split of [true, false]) {
+    const s = transmissionShader(expandedMarch(), 'put(dst,x0);put(dst+4u,f3);', split);
+    assert.ok(s.includes('let m=w*v.x'));
+    assert.ok(s.includes('blur14+=w*sampleT'));
+    assert.equal(s.includes('let cut=clamp(.375/len'), split);
+    const abs = transmissionShader(expandedMarch(), 'put(dst,x0);put(dst+4u,f3);', split, 'absolute');
+    assert.ok(abs.includes('blur14+=w*v'));
+    const bounded = transmissionShader(expandedMarch(), 'put(dst,x0);put(dst+4u,f3);', split, 'bounded');
+    assert.ok(bounded.includes('clamp(site.z-guide.x,-.35,.35)'));
+    const p = transmissionPlan(1512, 945, split);
+    assert.equal(p.bytes,16+(split ? 168 : 136)*756*473+64*p.rays);
+    assert.ok(p.bytes < 128*1024*1024);
+  }
+});

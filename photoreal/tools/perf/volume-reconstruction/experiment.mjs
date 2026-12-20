@@ -312,3 +312,60 @@ export function crossingPlan(width, height) {
   const countBytes = 8 * base.rays;
   return { ...base, maskOffset, maskBytes, countBytes, bytes: maskOffset + maskBytes };
 }
+
+// Paired guide experiment. All three interpolation kernels estimate
+// T_fine / T_guide at the sparse site and restore T_guide at the receiver.
+// Keep knot positions weighted by physical column, never by the ratio.
+export function transmissionShader(source, network, split = false, estimator = 'ratio') {
+  if (!['ratio', 'bounded', 'absolute'].includes(estimator)) throw Error('Unknown guide estimator');
+  let s = sparseSourceShader(source, 'control', network);
+  if (split) {
+    // Split at a radial distance in scene units. Keep the total in lo
+    // for the predictor, and retain the foreground in hi for transport.
+    s = replaceOnce(s, '+5u*(indexOf(p,extent())', '+9u*(indexOf(p,extent())');
+    s = replaceOnce(s, '26u*area(extent())', '34u*area(extent())');
+    s = replaceOnce(s, '34u*area(extent())+16u', '42u*area(extent())+16u');
+    s = replaceOnce(s, 'Column(fetch12(i),vec4f(0)', 'Column(fetch12(i),fetch12(i+5u)');
+    s = replaceOnce(s, 'put(dst,old.lo);', 'put(dst,old.lo);put(dst+5u,old.hi);');
+    s = replaceOnce(s, 'for(var j=1u;j<=5u;j++){', `
+   let cut=clamp(.375/len,start,end);
+   for(var j=1u;j<=9u;j++){`);
+    s = replaceOnce(s, 'let f=f32(j)/5.;\n     let next=mix(start,end,f*f);', `
+     let f=(f32(j)-4.)/5.;
+     let next=select(mix(cut,end,f*f),mix(start,cut,f32(j)*.25),j<=4u);
+     if(next<=t){continue;}`);
+    s = replaceOnce(s, 'if(mid*len<4.2)', 'if(j<=4u)');
+    s = replaceOnce(s, 'put(i,col.lo+col.hi);', 'put(i,col.lo+col.hi);put(i+5u,col.lo);');
+    s = replaceOnce(s, 'let v=a.lo+a.hi;', 'let v=a.lo;');
+    s = replaceOnce(s, 'max(abs(v-b.lo-b.hi),abs(v-c.lo-c.hi))', 'max(abs(v-b.lo),abs(v-c.lo))');
+  }
+  if (estimator === 'absolute') return s;
+  // The raw ratio is ill-conditioned at opaque sites. The bounded trial
+  // limits the guide change between site and receiver before averaging.
+  // Only the estimated background emission traverses the front.
+  const bounded = estimator === 'bounded';
+  const sample = bounded ? 'exp(-min(v.x,60.)+clamp(site.z-guide.x,-.35,.35))'
+    : 'exp(clamp(site.z-v.x,-20.,20.))';
+  const light = split ? `
+   let donor=guideAt(site.xy,gen12()).hi;
+   let back=clamp(1.-donor.yzw/max(guideAt(site.xy,gen12()).lo.yzw,vec3f(1e-20)),vec3f(0),vec3f(1));
+   let light=v.yzw*mix(vec3f(1),exp(obs.k_ext_flags.xyz*clamp(donor.x-col.hi.x,-1.,1.)),back);`
+    : 'let light=v.yzw;';
+  s = replaceOnce(s, 'blur14+=w*v;sharp+=sw*v;wide+=bw*v;', `
+   ${light}
+   let sampleT=vec4f(${sample},light);
+   blur14+=w*sampleT;sharp+=sw*sampleT;wide+=bw*sampleT;`);
+  const offset = bounded ? '' : 'guide.x';
+  const floor = bounded ? '1e-28' : '1e-20';
+  for (const [i, sum, weight] of [[0, 'blur14', 'sum'], [1, 'sharp', 'ws'], [2, 'wide', 'ww']]) {
+    s = replaceOnce(s, `let x${i}=${sum}/max(${weight},1e-24);`, `
+ let mean${i}=${sum}/max(${weight},1e-24);
+ let x${i}=vec4f(max(0.,${offset}-log(max(mean${i}.x,${floor}))),mean${i}.yzw);`);
+  }
+  return s;
+}
+
+export function transmissionPlan(width, height, split = false) {
+  const plan = temporalPlan(width, height, 64);
+  return { ...plan, bytes: plan.bytes + (split ? 32 * plan.guides : 0) };
+}

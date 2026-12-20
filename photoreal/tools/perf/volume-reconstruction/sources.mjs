@@ -76,3 +76,36 @@ fn mark19(cur:vec4f,old:vec4f,side:u32){
     }
     ${anchor}`);
 }
+
+// Replay only. Each input stores the sum of compact flux * T(depth) *
+// pixel-integrated weight in rgb and peak total foreground in w. Difference
+// AFTER summation: an equal replacement does not expose a new column.
+// Estimate display codes using the local slope of a power-law response.
+// No detector samples or reference images enter the rendered light.
+export function visibleMask(width, height, previous, current, threshold = 2) {
+  const columns = Math.ceil(width / 16);
+  const mask = new Uint32Array(columns * Math.ceil(height / 16) * 16);
+  if (!previous) return mask;
+  for (const frame of [previous, current]) {
+    if (frame.flux.length !== 4 * width * height || frame.rgb.length !== frame.flux.length) {
+      throw Error('Expected full-resolution RGBA captures');
+    }
+  }
+  for (let i = 0; i < width * height; i++) {
+    const p = i * 4;
+    const peak = Math.max(1e-20, previous.flux[p + 3], current.flux[p + 3]);
+    let score = 0;
+    for (let k = p; k < p + 3; k++) {
+      const diff = current.flux[k] - previous.flux[k];
+      const code = (diff > 0 ? current : previous).rgb[k];
+      const level = code * diff / (2.2 * peak);
+      if (Math.abs(level) > Math.abs(score)) score = level;
+    }
+    if (Math.abs(score) <= threshold) continue;
+    const x = i % width, y = Math.floor(i / width);
+    const tile = Math.floor(y / 16) * columns + Math.floor(x / 16);
+    const word = 16 * tile + (score < 0 ? 8 : 0) + Math.floor((y % 16) / 2);
+    mask[word] |= 1 << (x % 16 + 16 * (y % 2));
+  }
+  return mask;
+}
