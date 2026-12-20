@@ -12,8 +12,10 @@ export const STEP_REWRITE_TRANS        = 1 << 4;
 export const STEP_REWRITE_REGS         = 1 << 5;
 export const STEP_REWRITE_CELL_CACHE   = 1 << 6;
 export const STEP_REWRITE_COMPACT_MEM  = 1 << 7;
+/** Separately toggled (Item 9): vectorised triple32 GAMER lattice hash (changes noise realisation, preserves statistics). */
+export const STEP_REWRITE_FAST_HASH    = 1 << 8;
 
-/** Default bitmask enabled in production on exp/step-rewrites. */
+/** Default bitmask enabled in production on exp/step-rewrites (Items 1-8; Item 9 separately toggled). */
 export const STEP_REWRITES_DEFAULT =
   STEP_REWRITE_SOLAR_BRANCH |
   STEP_REWRITE_DEAD_WORK |
@@ -41,5 +43,6 @@ export function marchRewriteConstants(mask: number): Record<string, number> {
     RW_REGS: (mask & STEP_REWRITE_REGS) ? 1 : 0,
     RW_CELL_CACHE: (mask & STEP_REWRITE_CELL_CACHE) ? 1 : 0,
     RW_COMPACT_MEM: (mask & STEP_REWRITE_COMPACT_MEM) ? 1 : 0,
+    RW_FAST_HASH: (mask & STEP_REWRITE_FAST_HASH) ? 1 : 0,
   };
 }

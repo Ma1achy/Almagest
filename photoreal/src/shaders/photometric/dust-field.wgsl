@@ -25,6 +25,8 @@
 
 // Item 7 toggle: cache octave 0-1 lattice cell 8-corner 4-bit gradients across consecutive steps (bit-exact).
 override RW_CELL_CACHE: bool = false;
+// Item 9 toggle: separately toggled vectorised triple32 lattice hash for GAMER (changes noise values; LUT-verified).
+override RW_FAST_HASH: bool = false;
 
 var<private> gc_c0: vec3i;
 var<private> gc_g0: u32;
@@ -167,15 +169,63 @@ fn gamer_noise(p: vec3f) -> f32 {
   return n;
 }
 
+fn gamer_fast_hash(ic: vec3u) -> u32 {
+  var h = ic.x * 0x8da6b343u + ic.y * 0xd8163841u + ic.z * 0xcb1ab31fu;
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  h = (h ^ (h >> 15u)) * 0x846ca68bu;
+  return h ^ (h >> 16u);
+}
+
+fn gamer_fast_project4(h: vec4u, dx: vec4f, dy: vec4f, dz: vec4f) -> vec4f {
+  let r = (h >> vec4u(2u)) * 0x55555556u;
+  let a = select(dx, dy, r >= vec4u(0x80000000u));
+  let b = select(dz, dy, r < vec4u(0x40000000u));
+  return select(a, -a, (h & vec4u(1u)) != vec4u(0u)) + select(b, -b, (h & vec4u(2u)) != vec4u(0u));
+}
+
+fn gamer_noise_fast(p: vec3f) -> f32 {
+  let cell = floor(p);
+  let ic = vec3u(vec3i(cell));
+  let f = p - cell;
+  let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  const PX: u32 = 0x8da6b343u;
+  const PY: u32 = 0xd8163841u;
+  const PZ: u32 = 0xcb1ab31fu;
+  let base = ic.x * PX + ic.y * PY + ic.z * PZ;
+  var lo = base + vec4u(0u, PX, PY, PX + PY);
+  var hi = lo + vec4u(PZ);
+  lo = (lo ^ (lo >> vec4u(16u))) * 0x7feb352du;
+  hi = (hi ^ (hi >> vec4u(16u))) * 0x7feb352du;
+  lo = (lo ^ (lo >> vec4u(15u))) * 0x846ca68bu;
+  hi = (hi ^ (hi >> vec4u(15u))) * 0x846ca68bu;
+  lo = lo ^ (lo >> vec4u(16u));
+  hi = hi ^ (hi >> vec4u(16u));
+  let dx = vec4f(f.x, f.x - 1.0, f.x, f.x - 1.0);
+  let dy = vec4f(f.y, f.y, f.y - 1.0, f.y - 1.0);
+  let p0 = gamer_fast_project4(lo, dx, dy, vec4f(f.z));
+  let p1 = gamer_fast_project4(hi, dx, dy, vec4f(f.z - 1.0));
+  let z = mix(p0, p1, u.z);
+  let y = mix(z.xy, z.zw, u.y);
+  return mix(y.x, y.y, u.x);
+}
+
 fn gamer_pack_grad(h: u32) -> u32 {
   let r = (h >> 2u) * 0x55555556u;
   return (h & 3u) | select(0u, 4u, r < 0x40000000u) | select(0u, 8u, r >= 0x80000000u);
 }
 
 fn gamer_cell_pack(ic: vec3i) -> u32 {
+  var bits = 0u;
+  if (RW_FAST_HASH) {
+    let iu = vec3u(ic);
+    for (var c = 0u; c < 8u; c++) {
+      let o = vec3u(c & 1u, (c >> 1u) & 1u, (c >> 2u) & 1u);
+      bits |= gamer_pack_grad(gamer_fast_hash(iu + o)) << (4u * c);
+    }
+    return bits;
+  }
   let lo = vec3u(ic) * 1664525u + 1013904223u;
   let hi = lo + vec3u(1664525u);
-  var bits = 0u;
   for (var c = 0u; c < 8u; c++) {
     let corner = (vec3u(c) & vec3u(1u, 2u, 4u)) != vec3u(0u);
     let g = gamer_mix(select(lo, hi, corner));
@@ -221,6 +271,7 @@ fn gamer_noise_oct(p: vec3f, k: u32) -> f32 {
       return gamer_eval_packed(gc_g1, f, u);
     }
   }
+  if (RW_FAST_HASH) { return gamer_noise_fast(p); }
   return gamer_noise(p);
 }
 

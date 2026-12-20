@@ -103,6 +103,34 @@ export function gamerHash(x: number, y: number, z: number) {
   return (a ^ b ^ c) >>> 0;
 }
 
+/** Vectorised triple32-style lattice hash (Item 9; identical to gamer_fast_hash in WGSL). */
+export function gamerFastHash(x: number, y: number, z: number) {
+  let h = (Math.imul(x >>> 0, 0x8da6b343) + Math.imul(y >>> 0, 0xd8163841) + Math.imul(z >>> 0, 0xcb1ab31f)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** Gradient noise on the integer lattice using gamerFastHash (identical to gamer_noise_fast in WGSL). */
+export function gamerNoiseFast(px: number, py: number, pz: number) {
+  const ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
+  const fx = px - ix, fy = py - iy, fz = pz - iz;
+  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  const ux = fade(fx), uy = fade(fy), uz = fade(fz);
+  let n = 0;
+  for (let c = 0; c < 8; c++) {
+    const ox = c & 1, oy = (c >> 1) & 1, oz = (c >> 2) & 1;
+    const w = (ox ? ux : 1 - ux) * (oy ? uy : 1 - uy) * (oz ? uz : 1 - uz);
+    const h = gamerFastHash(ix + ox, iy + oy, iz + oz);
+    const r = Math.imul(h >>> 2, 0x55555556) >>> 0;
+    const dx = fx - ox, dy = fy - oy, dz = fz - oz;
+    const a = r >= 0x80000000 ? dy : dx;
+    const b = r < 0x40000000 ? dy : dz;
+    n += w * (((h & 1) ? -a : a) + ((h & 2) ? -b : b));
+  }
+  return n;
+}
+
 /** Gradient noise on the integer lattice, quintic fade, 12 edge gradients. Zero mean, rms GAMER_OCTAVE_RMS. */
 export function gamerNoise(px: number, py: number, pz: number) {
   const ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
@@ -162,11 +190,12 @@ export interface GamerSample { zr: number; su: number }
  * a world point for a footprint (scene units). A partially resolved octave
  * contributes w a P to z_r and (1 - w^2) a^2 rms^2 to the unresolved variance.
  */
-export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn): GamerSample[] {
+export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, fastHash = false): GamerSample[] {
   const { q, stretch } = dustFrame(p, world, shear);
   const { f, band } = gamerSpectrum(g, p.ratio);
   const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;
   const fp = footprint / p.topPeriod;
+  const noiseFn = fastHash ? gamerNoiseFast : gamerNoise;
   const out: GamerSample[] = [];
   for (let b = 0; b < GAMER_BANDS; b++) {
     let sum = 0, unresolved = 0;
@@ -178,7 +207,7 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
       if (w <= 0) continue;
       const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
       const px = x * f[k]!, py = y * f[k]!, pz = zq * f[k]!;
-      sum += w * ak * gamerNoise(
+      sum += w * ak * noiseFn(
         R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
         R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
         R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
@@ -272,19 +301,22 @@ const gridAt = (row: Float64Array, z: number) => {
 // One octave's noise density, symmetrised (gradient noise is odd), as a CDF on bins of OCT_DN.
 const OCT_DN = 0.002, OCT_MAX = 1.6, OCT_BINS = Math.round(2 * OCT_MAX / OCT_DN);
 let octaveCdf: Float64Array | null = null;
-function gamerOctaveCdf() {
-  if (octaveCdf) return octaveCdf;
+let octaveCdfFast: Float64Array | null = null;
+export function gamerOctaveCdf(fastHash = false) {
+  if (fastHash ? octaveCdfFast : octaveCdf) return (fastHash ? octaveCdfFast : octaveCdf)!;
   const h = new Float64Array(OCT_BINS);
   let seed = 0x2545f491;
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
   const count = 1 << 22;
+  const noiseFn = fastHash ? gamerNoiseFast : gamerNoise;
   for (let i = 0; i < count; i++) {
-    const v = gamerNoise(997 * rnd(), 997 * rnd(), 997 * rnd());
+    const v = noiseFn(997 * rnd(), 997 * rnd(), 997 * rnd());
     for (const x of [v, -v]) h[Math.min(OCT_BINS - 1, Math.max(0, Math.floor((x + OCT_MAX) / OCT_DN)))]! += 0.5;
   }
   const c = new Float64Array(OCT_BINS + 1);
   for (let i = 0; i < OCT_BINS; i++) c[i + 1] = c[i]! + h[i]! / count;
-  return (octaveCdf = c);
+  if (fastHash) octaveCdfFast = c; else octaveCdf = c;
+  return c;
 }
 const octaveCdfAt = (c: Float64Array, x: number) => {
   const y = (Math.min(OCT_MAX, Math.max(-OCT_MAX, x)) + OCT_MAX) / OCT_DN, i = Math.min(OCT_BINS - 1, Math.floor(y));
@@ -316,8 +348,8 @@ function fft1(re: Float64Array, im: Float64Array, inverse: boolean) {
 }
 const FFT_N = 8192;
 /** Density of z = sum_k c_k P_k on the fine grid (NG points, spacing DG, unit integral). */
-export function gamerSumDensity(c: number[]) {
-  const cdf = gamerOctaveCdf();
+export function gamerSumDensity(c: number[], fastHash = false) {
+  const cdf = gamerOctaveCdf(fastHash);
   const pr = new Float64Array(FFT_N), pi = new Float64Array(FFT_N);
   pr[0] = 1;
   fft1(pr, pi, false);
@@ -347,7 +379,7 @@ export function gamerSumDensity(c: number[]) {
  * footprint whose sigma_u is that row's (bisection on the band's own
  * spectrum and lacunarities, unsheared frame: a stretch only rescales the footprint).
  */
-function gamerResolvedDensity(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>, ratio: number, band: number, n = LUT_N) {
+function gamerResolvedDensity(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>, ratio: number, band: number, n = LUT_N, fastHash = false) {
   const sp = gamerSpectrum(g, ratio);
   const f = sp.f.slice(band * GAMER_BAND, (band + 1) * GAMER_BAND), a = sp.a.slice(band * GAMER_BAND, (band + 1) * GAMER_BAND);
   const total = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
@@ -358,7 +390,7 @@ function gamerResolvedDensity(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>,
     const want = rowSigma(j, n);
     let lo = -9, hi = 4;
     for (let it = 0; it < 60; it++) { const mid = 0.5 * (lo + hi); if (suOf(weights(10 ** mid)) < want) lo = mid; else hi = mid; }
-    out.push(gamerSumDensity(weights(10 ** (0.5 * (lo + hi))).map((wk, k) => wk * a[k]! / total)));
+    out.push(gamerSumDensity(weights(10 ** (0.5 * (lo + hi))).map((wk, k) => wk * a[k]! / total), fastHash));
   }
   return out;
 }
@@ -367,13 +399,13 @@ function gamerResolvedDensity(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>,
 export interface GamerTable { rows: Float64Array[]; mean: Float64Array; density: Float64Array[] }
 const tables = new Map<string, GamerTable>();
 const densityCache = new Map<string, Float64Array[]>();
-export function gamerTable(g: GamerParams, ratio = 2, band = 0): GamerTable {
-  const key = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.alpha}|${g.floor}|${ratio}|${band}`;
+export function gamerTable(g: GamerParams, ratio = 2, band = 0, fastHash = false): GamerTable {
+  const key = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.alpha}|${g.floor}|${ratio}|${band}|${fastHash ? 1 : 0}`;
   const hit = tables.get(key);
   if (hit) return hit;
-  const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${ratio}|${band}`;
+  const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${ratio}|${band}|${fastHash ? 1 : 0}`;
   let density = densityCache.get(dk);
-  if (!density) { density = gamerResolvedDensity(g, ratio, band); densityCache.set(dk, density); }
+  if (!density) { density = gamerResolvedDensity(g, ratio, band, LUT_N, fastHash); densityCache.set(dk, density); }
   const rows = gamerRows(g);
   const mean = new Float64Array(rows.length);
   rows.forEach((row, j) => { let s = 0; const p = density![j]!; for (let i = 0; i < NG; i++) s += p[i]! * row[i]!; mean[j] = s * DG; });
@@ -427,11 +459,11 @@ function rowReadMean(row: ArrayLike<number>, p: Float64Array, n: number) {
   for (let i = 0; i < NG; i++) if (p[i]! > 0) s += p[i]! * Math.exp(gamerLutRowRead(row, -ZG + i * DG, n));
   return s * DG;
 }
-export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
+export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA, fastHash = false) {
   const out = new Float32Array(4 * n * n * na);
   for (let k = 0; k < na; k++) {
     const gk: GamerParams = { ...g, alpha: gamerBandAlpha(g, k) };
-    const t = gamerTable(gk, ratio, k);
+    const t = gamerTable(gk, ratio, k, fastHash);
     for (let j = 0; j < n; j++) {
       const row = new Float64Array(n);
       for (let i = 0; i < n; i++) {
