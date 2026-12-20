@@ -9,7 +9,7 @@ import { barDensity, barFlow, orbitPoint, type BarFlow } from './bar-flow';
 import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
-import { solveVertical, verticalAt } from './vertical';
+import { solveVertical, verticalPair } from './vertical';
 import {
   buildGalaxyStructureContext, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
@@ -731,7 +731,14 @@ export function azimuth(row: ReturnType<typeof radialPair>, atomic: boolean, q: 
 function column(t: GasFieldTables, phase: Phase, r: number, phi: number, a = radialPair(t, r)) {
   const g = t.profiles;
   if (phase === 'HI') return modulation(a, 'HI', phi) * atomicColumn(g, r);
-  const molecular = modulation(a, 'H2', phi) * molecularColumn(g, r) / g.masses.mH2;
+  return molecularPhase(t, phase, a, molecularShare(g, r, phi, a));
+}
+
+function molecularShare(g: GasProfiles, r: number, phi: number, a: ReturnType<typeof radialPair>) {
+  return modulation(a, 'H2', phi) * molecularColumn(g, r) / g.masses.mH2;
+}
+
+function molecularPhase(t: GasFieldTables, phase: 'H2' | 'ep', a: ReturnType<typeof radialPair>, molecular: number) {
   // ep is lifted dust, expressed as an equivalent column at local D/G.
   const lift = (1 - a.f) * a.a.lift + a.f * a.b.lift;
   return molecular * (phase === 'H2' ? t.mH2 : a.dg ? lift * t.ep * t.dustMass / a.dg : 0);
@@ -757,26 +764,34 @@ export function bubbleFactor(b: Bubble | null, x: number, y: number, z: number) 
   return smoothstep01(-b.shell / 2, b.shell / 2, offset);
 }
 
-function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: number, z: number, phase?: Phase) {
+function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: number, z: number,
+  phase?: Phase, bubble?: Bubble | null) {
   const radius = Math.hypot(x, y), r = radius * t.kpcPerUnit, phi = Math.atan2(y, x);
   const height = Math.abs(z - evalYoungMidplaneZ(ctx, radius, phi)) * t.kpcPerUnit * 1000;
-  const v = verticalAt(t.vertical, r), pair = radialPair(t, r);
+  const v = verticalPair(t.vertical, r), pair = radialPair(t, r);
+  // H2 and lifted dust share the same molecular surface profile.
+  const molecular = phase === 'HI' ? 0 : molecularShare(t.profiles, r, phi, pair);
   const layer = (k: 'HI' | 'H2') => {
-    const f = v[k], u = height / f.step - .5, j = Math.floor(u);
+    const a = v.a[k], b = v.b[k];
+    const step = a.step + v.blend * (b.step - a.step);
+    const u = height / step - .5, j = Math.floor(u);
     if (j >= 15) return 0;
     const slope = (i: number) => i >= 15 ? 0 :
-      (1 - f.blend) * (f.cdf[i + 1]! - f.cdf[i]!) + f.blend * (f.next[i + 1]! - f.next[i]!);
+      (1 - v.blend) * (a.cdf[i + 1]! - a.cdf[i]!) + v.blend * (b.cdf[i + 1]! - b.cdf[i]!);
     const left = slope(Math.max(j, 0));
-    return column(t, k, r, phi, pair) * (left + (u - j) * (slope(j + 1) - left)) / (2 * f.step);
+    const sigma = k === 'HI' ? column(t, k, r, phi, pair) : molecularPhase(t, k, pair, molecular);
+    return sigma * (left + (u - j) * (slope(j + 1) - left)) / (2 * step);
   };
   if (phase === 'HI' || phase === 'H2') return layer(phase);
-  const ep = column(t, 'ep', r, phi, pair) * Math.exp(-height / (1000 * t.epHeight)) / (2000 * t.epHeight);
+  const ep = molecularPhase(t, 'ep', pair, molecular) * Math.exp(-height / (1000 * t.epHeight)) / (2000 * t.epHeight);
   if (phase === 'ep') return ep;
-  return pair.dg * ((1 - t.ep) * (layer('HI') * modulation(pair, 'carrying', phi) + layer('H2')) + ep) * bubbleFactor(localBubble(ctx, t.kpcPerUnit), x, y, z);
+  const cavity = bubble === undefined ? localBubble(ctx, t.kpcPerUnit) : bubble;
+  const disc = layer('HI') * modulation(pair, 'carrying', phi) + layer('H2');
+  return pair.dg * ((1 - t.ep) * disc + ep) * bubbleFactor(cavity, x, y, z);
 }
 
-export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: number) {
-  return density(ctx.gas!.tables, ctx, x, y, z);
+export function localDust(ctx: GalaxyStructureContext, x: number, y: number, z: number, bubble?: Bubble | null) {
+  return density(ctx.gas!.tables, ctx, x, y, z, undefined, bubble);
 }
 
 export class AnalyticDiscGas implements GasField {

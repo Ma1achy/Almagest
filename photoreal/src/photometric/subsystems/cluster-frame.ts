@@ -1,6 +1,6 @@
 import { stellarDensity } from '../observe/detector';
 import { ab } from '../observe/budget';
-import { localDust } from '../physics/gas/gas-field';
+import { localBubble, localDust } from '../physics/gas/gas-field';
 import { KAPPA_D } from '../physics/gas/metallicity';
 import { cameraViewKey, cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
 import { randF32 } from '../../rosse-core/rng';
@@ -90,13 +90,14 @@ function foreground(ctx: GalaxyStructureContext, center: readonly number[],
   // Integrate from the near side of the disc towards the source. The
   // detector already includes the column inside the near clip.
   const length = Math.max(0, Math.min(range - near, 6, 3 * range / Math.max(.001, Math.abs(z))));
+  const bubble = ctx.gas && localBubble(ctx, ctx.gas.tables.kpcPerUnit);
   // Quadratic spacing resolves the thin gas layer at the source.
   let tau = 0, column = 0;
   for (let i = 15; i >= 0; i--) {
     const step = (2*i + 1) * length / 256;
     const t = (i*i + i + .5) * length / (256*range);
     const a = center[0]! - x*t, b = center[1]! - y*t, c = center[2]! - z*t;
-    const dt = ctx.gas ? localDust(ctx,a,b,c) * KAPPA_D * step * pc : 0;
+    const dt = ctx.gas ? localDust(ctx,a,b,c,bubble) * KAPPA_D * step * pc : 0;
     column += stellarDensity(ctx.params,a,b,c) * Math.exp(-tau - .5*dt) * step;
     tau += dt;
   }

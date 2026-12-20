@@ -112,15 +112,20 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
 
 export type VerticalTable = ReturnType<typeof solveVertical>;
 
-export function verticalAt(t: VerticalTable, r: number) {
+export function verticalPair(t: VerticalTable, r: number) {
   const u = Math.max(0, Math.min(t.rows.length - 1, Math.log(r / t.start) / t.step));
   const i = Math.min(t.rows.length - 2, Math.floor(u));
   const a = t.rows[i]!, b = t.rows[i + 1]!;
-  const mix = (x: number, y: number) => x + (u - i) * (y - x);
+  return { a, b, blend: u - i };
+}
+
+export function verticalAt(t: VerticalTable, r: number) {
+  const { a, b, blend } = verticalPair(t, r);
+  const mix = (x: number, y: number) => x + blend * (y - x);
   function phase(k: 'HI' | 'H2') {
     const x = a[k], y = b[k];
     return { hwhm: mix(x.hwhm, y.hwhm), mean: mix(x.mean, y.mean), rms: mix(x.rms, y.rms),
-      rho: mix(x.rho, y.rho), step: mix(x.step, y.step), cdf: x.cdf, next: y.cdf, blend: u - i };
+      rho: mix(x.rho, y.rho), step: mix(x.step, y.step), cdf: x.cdf, next: y.cdf, blend };
   }
   return { HI: phase('HI'), H2: phase('H2'), pMid: mix(a.pMid, b.pMid) };
 }

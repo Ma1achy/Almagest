@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
-import { localDust } from '../../src/photometric/physics/gas/gas-field';
+import { localBubble, localDust } from '../../src/photometric/physics/gas/gas-field';
 import { galacticDirection, SUN_POSITION } from '../../src/photometric/milky-way';
 
 // The Sun sits in the Local Bubble (Zucker+2022 arXiv:2201.05124: radius
@@ -13,6 +13,12 @@ it('carves the Local Bubble out of the Milky Way dust packets and density', () =
   const ctx = buildGalaxyStructureContext(params), gas = ctx.gas!, k = gas.kpcPerUnit;
   const sun = SUN_POSITION;
   expect(localDust(ctx, sun[0], sun[1], sun[2])).toBe(0);
+  // Reusing the column's bubble must preserve the shell and both exterior layers.
+  const bubble = localBubble(ctx, k);
+  for (const pc of [-350, -165, -30, 0, 140, 165, 200, 400]) {
+    const x = sun[0] + pc / (1000 * k);
+    expect(localDust(ctx, x, sun[1], sun[2], bubble)).toBe(gas.dustRho(x, sun[1], sun[2]));
+  }
   const { splats } = emitGasFieldDust(gas, 4600, 1);
   // Column A_V from the Sun along (l, b), integrating each Gaussian packet.
   const column = (l: number, b: number) => {
