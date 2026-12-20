@@ -23,3 +23,21 @@ For unsigned corner hash h the plane index is the top two bits of the low word o
 `(h >> 2) * 0x55555555 + 0x15555555`. The two sign bits are unchanged. The blend variant interpolates corner dot products in x, y, z order. The binary16 probe rounds the two products of spectral amplitude and footprint weight via pack2x16float and unpack2x16float. This tests portable conversion and precision. It cannot measure a native half arithmetic pipeline. The fused variant accumulates log LUT reads before one vector exponential.
 
 All five retain median / p99 differences of 8 / 25 at Sun and 1 / 6 at disc60 against the fine reference. The worst binary16 outlier was in the arm view. The apparent speed gains are within the variation between controls or inconsistent across cameras. Keep the original arithmetic.
+
+## Depth sampling, cooperation and attenuation
+
+| Variant | Sun | Close | Face | Max change DPR1 / native | Pixels above two DPR1 / native |
+|---|---:|---:|---:|---:|---:|
+| Control A | 319.25 | 339.04 | 80.07 | | |
+| Reuse within 0.015 periods | 340.90 | 352.23 | 83.77 | 1 / 4 | 0 / 4 |
+| Reuse within 0.05 periods | 339.49 | 354.03 | 84.46 | 4 / 46 | 37 / 941 |
+| Shared gradient IDs | 473.21 | 476.62 | 108.90 | 1 / 4 | 0 / 5 |
+| Zero transmission | 321.37 | 344.03 | 90.29 | 1 / 4 | 0 / 1 |
+| Zero cavity factor | 314.82 | 334.64 | 80.38 | 1 / 4 | 0 / 1 |
+| Control B | 312.03 | 336.44 | 78.90 | | |
+
+Depth reuse holds only octave zero within the specified radius in the rotated lattice. Each single-system span without a screen starts fresh. All weights, other octaves and Beer integrals remain per step. The local transport integral is exact for the modified piecewise density. Reusing a sample cannot preserve the original unknown optical depth between anchors.
+
+The 16 × 2 workgroup shares a 4 KiB direct-mapped cache. One atomic word holds a valid bit, three nine-bit biased signed vertex coordinates and four gradient bits. A collision or out-of-range coordinate falls back to the original hash. Threads can never pair a new key with a stale gradient. This preserves the gradient IDs while floating-point contraction may change. The shared lookup cost more than direct evaluation on every camera.
+
+The display terminates above optical depth seven in the least extinct band, well before numerical zero transmission. Even small nonzero transmission may expose an arbitrarily bright background. This zero-limit probe gives no useful cutoff. The zero cavity factor can safely suppress the local disc contribution but offers little opportunity. A useful nonzero bound would need remaining source strengths, spectral attenuation and the display response including exposure.
