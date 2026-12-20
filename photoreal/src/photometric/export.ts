@@ -42,7 +42,7 @@ const observationFields = [
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ', 'pressProcessing', 'compactBackground',
   'pressShoulder', 'pressDetail', 'pressSaturation',
-  'volumetricScattering', 'godRayStrength', 'dustAlbedo', 'hgAnisotropyG', 'multiScatterBoost',
+  'volumetricScattering', 'godRayStrength', 'multiScatterBoost',
   'directRadiance', 'exposureProgram', 'surveyReplay', 'surveyStretch', 'iso', 'filmProgram', 'filmIndex',  'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin', 'filmExposureIndex', 'filmGrainPerExposure', 'filmLeak', 'filmLeakStyle', 'filmAgeYears', 'filmStorageC', 'filmPullSpeed', 'filmShield', 'filmPocket', 'filmSpread', 'filmPresentation', 'filmFrameEdition',
   'filmDoseMRPerYear', 'filmDust', 'filmHair', 'filmScratches', 'filmLightPiping', 'filmBackingFog', 'filmPressureMarks', 'filmFrameNumber',
   'cameraPreset', 'unlockOptics', 'zoomLens', 'rotatorDeg', 'pulseFuv', 'pulseNuv', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'gainEPerAdu', 'stackCount',

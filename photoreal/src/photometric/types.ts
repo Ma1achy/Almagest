@@ -374,10 +374,6 @@ export interface ObsState {
   volumetricScattering?: number;
   /** Extraplanar dust and ionization cone scattering gain in [0, 2.5] (default 0.85). */
   godRayStrength?: number;
-  /** Reference V-band Draine (2003) single-scattering dust albedo omega_V in [0, 0.92] (default 0.65). */
-  dustAlbedo?: number;
-  /** Reference optical Henyey-Greenstein forward-scattering asymmetry g in [-0.5, 0.90] (default 0.65). */
-  hgAnisotropyG?: number;
   /** Wrenninge 3-octave multiple-scattering internal cloud glow multiplier in [0.2, 1.6] (default 1.0). */
   multiScatterBoost?: number;
 

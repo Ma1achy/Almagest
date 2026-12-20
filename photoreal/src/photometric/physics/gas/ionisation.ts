@@ -1,10 +1,12 @@
-import { haPerMillionLsunR } from '../../spectra';
+import { attenuationKLambda, haPerMillionLsunR } from '../../spectra';
+import { alphaB, caseBPerPhoton, lineRestUm } from './lines';
 import type { ObRootDonor } from '../../subsystems/star-clusters';
 import { molecularSite } from './clouds';
 import type { AnalyticDiscGas } from './gas-field';
 
 // Case B, low-density hydrogen, Te ~ 10^4 K. Q in photons/s, ne in cm^-3.
-export const ALPHA_B = 2.59e-13;
+// Storey & Hummer (1995) at 10^4 K and 100 cm^-3.
+export const ALPHA_B = alphaB(1e4, 100);
 export const PC_CM = 3.085677581e18;
 export const ABSORBED_PER_SFR = .65 * 1.36e53;
 
@@ -43,13 +45,18 @@ export function ionisingSite(field: AnalyticDiscGas, donor: ObRootDonor) {
     tangent: phi + field.frame.winding * (Math.PI / 2 - Math.atan(field.frame.tanPitch)) };
 }
 
-// Case-B luminosities in erg/s and hydrogen mass in solar units.
-// The screen is supplied by the same foreground grains as the stars.
-export function recombination(q: number, ne: number, tauV = 0) {
-  const ha = 1.37e-12 * q;
-  return { ha: ha * Math.exp(-.818 * tauV), hb: ha / 2.86 * Math.exp(-1.164 * tauV),
-    hydrogen: q / (ALPHA_B * ne) * (1.67356e-24 / 1.98847e33) };
+// Case-B luminosities in erg/s and hydrogen mass in solar units, each
+// line from its own Storey & Hummer emissivity. The screen is supplied by
+// the same foreground grains as the stars, with k at each line's wavelength
+// from the curve the renderer's tables use.
+export function recombination(q: number, ne: number, tauV = 0, teK = 1e4) {
+  const at = (line: 'Ha' | 'Hb') =>
+    caseBPerPhoton(line, teK, ne) * q * Math.exp(-attenuationKLambda(lineRestUm(line)) * tauV);
+  return { ha: at('Ha'), hb: at('Hb'), hydrogen: q / (ALPHA_B * ne) * (1.67356e-24 / 1.98847e33) };
 }
+
+/** Hα per absorbed ionising photon at 10^4 K and 100 cm^-3, erg. */
+export const HA_PER_PHOTON = caseBPerPhoton('Ha');
 
 // Kennicutt & Evans 2012, Table 1, for a steadily forming population.
 // The fraction absorbed by H (vs dust and escape) is an unresolved prior.
@@ -63,5 +70,5 @@ export function absorbedRate(field: AnalyticDiscGas, activity: number) {
 // the unresolved blend as H-alpha and never exceed the SSP capacity.
 export function nebularFraction(q: number, light: number, age: number, logZ: number) {
   const capacity = light * haPerMillionLsunR(age, logZ);
-  return capacity > 0 ? Math.min(1, 1.37e-12 * q / capacity) : 0;
+  return capacity > 0 ? Math.min(1, HA_PER_PHOTON * q / capacity) : 0;
 }

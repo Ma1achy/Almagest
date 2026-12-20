@@ -115,9 +115,10 @@ import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedur
 import {
   BAND_LUT_TOTAL_VEC4S,
   compileBandLut,
-  compileHalphaLineLut,
+  compileLineTapLut,
   displayStretch,
   transportKey,
+  lineTapWavelengthsUm,
   displaySupplements,
   SURVEY_PRESETS,
   resolveBandWavelengthsUm,
@@ -393,9 +394,11 @@ export interface ParityFixtureInput {
 
 /**
  * The raster stage reads tiled transport including scattering, before sky composition.
- * `emissionNoDust` is the raster with extinction off. `lineHa` is the
- * continuum-subtracted Hα blend (F658N flux density) before attenuation.
- * `lineHaObserved` transports the same line through dust at F658N.
+ * `emissionNoDust` is the raster with extinction off. `lineHa` holds the
+ * Case-B hydrogen lines Hα, Hβ, Hγ (R, G, B) before attenuation, each as
+ * the flux of a top-hat one unit of ln(lambda) wide (spectra.ts
+ * `compileLineTapLut`). `lineHaObserved` transports them through dust,
+ * each channel at its own line's wavelength.
  * `tauVColumn` is `tauV` with ray termination off, for column statistics:
  * `tauV` stops accumulating once the clearest channel transmits 1.5e-3
  * (tau_V near 7.7). Each packet's optical depth is still clamped at 18.
@@ -1345,7 +1348,7 @@ export class RenderResources {
     // tables, so they never re-deposit the dust volume (its depKey).
     const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${transportKey(obs)}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
-      this.cachedLut = lineOnly ? compileHalphaLineLut(obs) : compileBandLut(obs, fixture === 'raw');
+      this.cachedLut = lineOnly ? compileLineTapLut(obs) : compileBandLut(obs, fixture === 'raw');
       this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
       const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
       const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
@@ -3214,9 +3217,10 @@ export class RenderResources {
       presentMode: 2,
       viewSurveyMode: stage === 'calibrated' ? obs.viewSurveyMode : 'mode_a',
       shaderDebugMode: 0,
-      ...(stage === 'lineHaObserved' ? {
-        bandIds: ['hst.acs.f658n', 'hst.acs.f658n', 'hst.acs.f658n'] as [string, string, string],
-        surveyPreset: 'custom_bands' as const,
+      // Case-B Hα, Hβ and Hγ, one per channel, each at its own wavelength.
+      ...(stage === 'lineHa' || stage === 'lineHaObserved' ? {
+        bandWavelengthsUm: lineTapWavelengthsUm(obs.redshiftZ),
+        surveyPreset: 'custom_lambda' as const,
       } : {}),
       ...(stage === 'emissionNoDust' || stage === 'lineHa' ? { enableDust: false } : {}),
     };

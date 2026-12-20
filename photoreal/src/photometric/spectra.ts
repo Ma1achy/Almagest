@@ -30,6 +30,11 @@ import { filmDevice, layerBasis } from './film/device';
 import mastar from './mastar.json';
 import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
+import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
+import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
+import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
+import { lineFilterWeight } from './physics/gas/lines';
+import { params as gasParams } from './physics/data/params';
 
 interface BakedBandEntry {
   svo_filter_id: string;
@@ -190,27 +195,101 @@ export function resolveBandWavelengthsUm(obs: ObsState): [number, number, number
   return out;
 }
 
-function drude(lam: number, lam0: number, fwhm: number): number {
-  const g = fwhm / lam0;
-  const r = lam / lam0;
-  const d = (r - 1 / Math.max(r, 1e-6)) ** 2 + g * g;
-  return (g * g) / Math.max(d, 1e-12);
+
+/**
+ * Extinction k(lambda) = A_lambda / A_V of the grain model (physics/dust/grain.ts,
+ * WD01/D03 silicate-graphite-PAH) at rest wavelength lamUm.
+ */
+export function attenuationKLambda(lamUm: number, rV = 3.1): number {
+  return grainK(lamUm, rV);
 }
 
-/** Exact TS twin of Python attenuation_curve_k_lambda(lam_um). */
-export function attenuationKLambda(lamUm: number, rV = 3.1): number {
-  const lam = Math.min(Math.max(lamUm, 0.09), 2000);
-  const base = (0.55 / lam) ** 1.25;
-  const nirTaper = lam > 1.2 ? (1.2 / lam) ** 0.45 : 1.0;
-  const bump = (0.85 / rV) * drude(lam, 0.2175, 0.035);
-  const sil = 0.08 * (drude(lam, 9.7, 2.2) + 0.4 * drude(lam, 18.0, 4.5));
-  const kV = 1.0 + (0.85 / rV) * drude(0.55, 0.2175, 0.035);
-  return (base * nirTaper + bump + sil) / kV;
+/**
+ * Grain optics per transport channel: over the filter's throughput when the
+ * channel is one registered filter, else at the given rest wavelengths.
+ */
+export function channelGrainOptics(obs: ObsState, restUm: readonly [number, number, number]): [BandOptics, BandOptics, BandOptics] {
+  const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' ? SURVEY_PRESETS[obs.surveyPreset] : null;
+  const mixed = obs.presentMode === 1 && !!preset?.channelMix;
+  return restUm.map((lam, c) => {
+    const id = obs.bandIds[c] ?? '';
+    const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, obs.redshiftZ) : null;
+    return band ?? grainOptics(lam);
+  }) as [BandOptics, BandOptics, BandOptics];
 }
 
 export function observedFluxScale(distanceMpc: number, redshiftZ: number): number {
   const d2 = Math.max(distanceMpc * distanceMpc, 1e-12);
   return ((1.0 + redshiftZ) * SED_TABLE.units.lum_1e6_lsun_r_to_nmgy_mpc2) / d2;
+}
+
+// Nebular emission of the ionised gas, per unit of a record's line light.
+// Hα is the Case-B line the record's ionising rate gives (nebularFraction
+// normalises line light to it); the other lines follow from the region's
+// physical state (physics/gas/nebula.ts: Byler+17 metal lines at the gas-phase
+// abundances, Case-B hydrogen at T_e). Each line enters a filter at its
+// observed wavelength. The nebular continuum stays the SSP table's smooth part.
+// Records carry no ionisation parameter yet: the table uses the Strömgren U
+// of a typical rendered region (Q = 1e50 s^-1, n = 10 cm^-3).
+const NEB_LOG_U = stromgrenLogU(1e50, 10);
+// FSPS adds nebular emission up to 2e7 yr.
+const NEB_MAX_LOG_AGE = Math.log10(2e7);
+const HA_E = (() => {
+  const grid = raw.scrubber.wavelength_um;
+  const i = grid.findIndex(x => x >= .65);
+  const width = .5 * Math.log(grid[i + 1]! / grid[i - 1]!);
+  return raw.scrubber.star_neb_delta.map(row => row.map(v => width * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
+})();
+// Nebular continuum of the same regions (Byler+17 CLOUDY), tied to the
+// record's Hα: L_nu = (L_nu / L_Hα) * L_Hα, in table units per Hα line flux.
+const NEB_CONT = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age_yr.map((age, ia) => {
+  const ha = (HA_E[iz]?.[ia] ?? 0) * 2.99792458e14 / lineRestUm('Ha');
+  return continuumOverHa(gasParams.solarOH + logZ, 10 ** age).map(v => v * ha);
+}));
+const LINE_SHARE = raw.grids.log10_z_solar.map(logZ => raw.grids.log10_age_yr.map(age => {
+  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH + logZ, ageYr: 10 ** age, neCm3: 10 });
+  // E_l / E_Hα = (L_l lambda_l) / (L_Hα lambda_Hα).
+  return NEBULAR_LINES.map(name => [nebularRestUm(name), l[name] * nebularRestUm(name) / (l.Ha * nebularRestUm('Ha'))] as const);
+}));
+
+function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
+  return LINE_SHARE.map((row, iz) => row.map((lines, ia) => {
+    let cont = 0;
+    const spec = NEB_CONT[iz]![ia]!;
+    for (let l = 0; l < contWeights.length; l++) cont += spec[l]! * contWeights[l]!;
+    let line = 0;
+    for (const [um, share] of lines) line += share * lineWeight(um);
+    return (raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
+  }));
+}
+
+/** Rest-frame grid weights of a registered band at redshift z (sum 1). */
+function bandGridWeights(bandId: string, redshiftZ: number) {
+  const band = bands.get(bandId)!;
+  const grid = SED_TABLE.scrubber.wavelength_um;
+  const w = new Float64Array(grid.length);
+  let j = 1;
+  for (const [i, weight] of band.weights) {
+    const rest = grid[i]! / (1 + redshiftZ);
+    while (j < grid.length - 1 && grid[j]! < rest) j++;
+    const t = Math.min(1, Math.max(0, (rest - grid[j-1]!) / (grid[j]! - grid[j-1]!)));
+    w[j-1]! += weight * (1-t);
+    w[j]! += weight * t;
+  }
+  return w;
+}
+
+/** A line's weight in grid-weighted channels (film layers, synthetic filters): w_bin / d ln(lambda). */
+function gridLineWeight(w: Float64Array) {
+  const grid = SED_TABLE.scrubber.wavelength_um;
+  return (restUm: number) => {
+    let i = 1;
+    while (i < grid.length - 1 && grid[i]! < restUm) i++;
+    const lo = Math.sqrt(grid[i - 1]! * grid[i]!);
+    const k = restUm < lo ? i - 1 : i;
+    const dln = Math.log(grid[Math.min(k + 1, grid.length - 1)]! / grid[Math.max(k - 1, 0)]!) / 2;
+    return (w[k] ?? 0) / dln;
+  };
 }
 
 function interpBandZ(
@@ -235,7 +314,9 @@ function interpBandZ(
       w[j]! += weight * t;
       kExt += weight * attenuationKLambda(rest);
     }
-    return integrateSed(w, kExt);
+    const out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ?? kExt);
+    if (!fspsOnly) out.sn = nebularTable((um) => lineFilterWeight(bandId, um, redshiftZ), w);
+    return out;
   }
   const zg = SED_TABLE.grids.redshift_z;
   const zClamped = Math.min(Math.max(redshiftZ, zg[0] ?? 0), zg[zg.length - 1] ?? 0.2);
@@ -268,10 +349,14 @@ function interpBandZ(
   }
   return {
     sc,
-    sn: lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []),
+    sn: fspsOnly ? lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []) :
+      nebularTable((um) => lineFilterWeight(bandId, um, zClamped), bandGridWeights(bandId, zClamped)),
     dd: lerp2d(b.dust_diff_by_z[lo] ?? [], b.dust_diff_by_z[hi] ?? []),
     dp: lerp2d(b.dust_pdr_by_z[lo] ?? [], b.dust_pdr_by_z[hi] ?? []),
-    kExt: (1 - t) * (b.k_ext_by_z[lo] ?? 1) + t * (b.k_ext_by_z[hi] ?? 1),
+    // The grain model through the native throughput (the baked k_ext_by_z
+    // used a toy power-law curve). The frozen Python twin keeps its bake.
+    kExt: (fspsOnly ? undefined : bandGrainOptics(bandId, zClamped)?.k) ??
+      (1 - t) * (b.k_ext_by_z[lo] ?? 1) + t * (b.k_ext_by_z[hi] ?? 1),
   };
 }
 
@@ -324,7 +409,7 @@ function integrateSed(w: Float64Array, kExt: number) {
 
   return {
     sc: dot3(SED_TABLE.scrubber.star_cont),
-    sn: dot3(SED_TABLE.scrubber.star_neb_delta),
+    sn: nebularTable(gridLineWeight(w), w),
     dd: dot3(SED_TABLE.scrubber.dust_diff),
     dp: dot3(SED_TABLE.scrubber.dust_pdr),
     kExt,
@@ -512,33 +597,51 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
   return { lut, kExt, ...displayStretch(obs) };
 }
 
+/** Balmer lines in the Case-B line taps: one line per channel, [R, G, B]. */
+export const LINE_TAP_LINES = ['Ha', 'Hb', 'Hg'] as const;
+
 /**
- * Line-only readback (`lineHa`): the continuum-subtracted Hα blend as an
- * F658N flux density in every channel, before attenuation. Stellar
- * continuum and dust emission are zero. The bolometric ratios in w are
- * kept, so stellar density estimates and culling bounds are unchanged.
+ * Case-B hydrogen line taps (`lineHa`, `lineHaObserved`): channel c holds
+ * line LINE_TAP_LINES[c] alone, as the flux of a top-hat one unit of
+ * ln(lambda) wide (E = F / nu; F = E * nu). Stellar continuum and dust
+ * emission are zero. Each record's line light is normalised so that its
+ * Hα equals Case B from its ionising rate (`nebularFraction`), so channel R
+ * is Hα = Q alpha_eff h nu per record, and the other Balmer lines follow
+ * from the Storey & Hummer ratios at 10^4 K and 100 cm^-3. The extinction
+ * of each channel is k at that line's observed wavelength.
+ * The bolometric ratios in w are kept, so culling bounds are unchanged.
  */
-export function compileHalphaLineLut(obs: ObsState): CompiledBandLut {
+export function compileLineTapLut(obs: ObsState): CompiledBandLut {
   const compiled = compileBandLut(obs);
   const lut = compiled.lut;
   const fluxScale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
-  const line = displayLine('hst.acs.f658n', obs.redshiftZ);
+  const ha = integratedBlend(1);
   const offSc = BAND_LUT_HEADER_VEC4S * 4;
   const offSn = (BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR) * 4;
   const offDd = (BAND_LUT_HEADER_VEC4S + 2 * BAND_LUT_N_STAR) * 4;
+  const haUm = lineRestUm('Ha');
+  // E scales as F * lambda: the line's flux ratio times its wavelength ratio.
+  const ratio = LINE_TAP_LINES.map((line) =>
+    caseBPerPhoton(line) / caseBPerPhoton('Ha') * lineRestUm(line) / haUm);
   for (let iz = 0; iz < BAND_LUT_N_Z; iz++) {
     for (let ia = 0; ia < BAND_LUT_N_AGE; ia++) {
       const idx = (iz * BAND_LUT_N_AGE + ia) * 4;
       for (let c = 0; c < 3; c++) {
         lut[offSc + idx + c] = 0;
-        lut[offSn + idx + c] = (line[iz]?.[ia] ?? 0) * fluxScale;
+        lut[offSn + idx + c] = (ha[iz]?.[ia] ?? 0) * ratio[c]! * fluxScale;
       }
     }
   }
   for (let i = 0; i < 2 * BAND_LUT_N_DUST; i++) {
     for (let c = 0; c < 3; c++) lut[offDd + 4 * i + c] = 0;
   }
+  compiled.kExt = LINE_TAP_LINES.map((line) => attenuationKLambda(lineRestUm(line))) as [number, number, number];
   return compiled;
+}
+
+/** Observed wavelengths of the line-tap channels, for albedo, g and the march. */
+export function lineTapWavelengthsUm(redshiftZ: number): [number, number, number] {
+  return LINE_TAP_LINES.map((line) => lineRestUm(line) * (1 + redshiftZ)) as [number, number, number];
 }
 
 // Integrate the continuum-subtracted H-alpha blend in the same coarse
