@@ -328,17 +328,12 @@ export class VtHost {
     if (key === this.lastIr) return;
     this.lastIr = key;
     this.irBlocks = Math.min(tables.length, 4);
-    // The single-filter case never changes blocks inside a submission.
-    if (this.irBlocks === 1) {
-      this.device.queue.writeBuffer(this.dustIr, 0, dustIrTable(tables[0]!) as Float32Array<ArrayBuffer>);
-      return;
-    }
     tables.slice(0, 4).forEach((t, i) => this.device.queue.writeBuffer(this.dustIrAll, i * 16 * DIR_ROWS, dustIrTable(t) as Float32Array<ArrayBuffer>));
   }
 
   /** Select the dust IR rows of band table `block` for the marches encoded next. */
   selectIr(enc: GPUCommandEncoder, block: number) {
-    if (this.irBlocks <= 1) return;
+    if (!this.irBlocks) return;
     enc.copyBufferToBuffer(this.dustIrAll, Math.min(block, this.irBlocks - 1) * 16 * DIR_ROWS, this.dustIr, 0, 16 * DIR_ROWS);
   }
 

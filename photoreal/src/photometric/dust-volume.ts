@@ -86,7 +86,7 @@ export class DustVolume {
   /** The field is flat (unit) until the worker's bake arrives. */
   private tileReady = false;
   radiation: GPUBuffer | null = null;
-  /** Band SEDs of the eight populations (peak[8..31]). */
+  /** Band SEDs of the eight populations (peak[8..31]) and the largest band total (peak[7]). */
   starPeak: GPUBuffer | null = null;
   private marchPipe: GPUComputePipeline | null = null;
   private spatialPipe: GPUComputePipeline | null = null;
@@ -602,6 +602,7 @@ export class DustVolume {
     // Disabled: the march writes an empty volume without reading the levels.
     if (this.enabled && deposit) {
       if (this.mapDirty) enc.clearBuffer(this.columnKeys);
+      enc.clearBuffer(this.starPeak!);
       // The populations' band SEDs, then (once per pattern) the star map,
       // then the light groups' sources from the same field.
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });

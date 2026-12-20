@@ -186,27 +186,3 @@ it('scatters each clipped row once across lane, group and slot boundaries', () =
   }
   expect(entries.at(-1)).toBe(deferred);
 });
-
-it('scatters Gaussian axes once across clipped tiles without touching the counts', () => {
-  // A 2 by 1 grid. X spans the second tile only, Y crosses both image edges.
-  // Five count/counter words precede the two sixteen-sample axis ranges.
-  const obs = new Uint32Array(64);
-  new Float32Array(obs.buffer).set([2, 1, 2, 1], 32);
-  obs[60] = 1;
-  const bounds = new Uint32Array([0x7fff8001, 0x80018003, 0, 2 | 8]);
-  const prim = new Float32Array(20);
-  prim.set([23.5, 7.5, -4]);
-  prim.set([5-16, 21], 12);
-  const cache = new Uint32Array(38).fill(deferred);
-  const unused = new Uint32Array(1);
-  const code = [abi, types, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('scatter_tiles', [1, 32, 1], {
-    0: [obs, bounds, cache, new Uint32Array(2), unused, new Uint32Array(2), new Uint32Array(1), unused, prim],
-  });
-  const weights = new Float32Array(cache.buffer);
-  expect(cache.slice(0, 5).every(x => x === deferred)).toBe(true);
-  expect(cache[37]).toBe(deferred);
-  expect(weights.slice(5, 21)).toEqual(weights.slice(21, 37));
-  expect(weights[12]).toBeCloseTo(.198953, 5); // 2 erf(0.5 / (4 sqrt(2)))
-  expect(weights[5]).toBeLessThan(weights[12]!);
-});

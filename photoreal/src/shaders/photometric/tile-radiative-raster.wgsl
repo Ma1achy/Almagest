@@ -5,8 +5,6 @@
 @group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;
 @group(0) @binding(5) var<storage, read_write> fg_emission: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read_write> fg_trans: array<vec4<f32>>;
-@group(0) @binding(8) var<storage, read> axis_cache: array<f32>;
-var<workgroup> sh_axes: array<vec2f,64>;
 const CHUNK_SIZE = 64u;
 // Dust volume march (dust-volume-march.wgsl): tau-level depths, end depth,
 // total tau_V and attenuated dust emission at half resolution.
@@ -138,7 +136,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       let entry = tile_entries[tile_off + base + tid];
       let prim_idx = select(entry & TILE_PRIM_INDEX_MASK, entry, wide_tile_indices(obs.counts_pad.x));
       let pl = proj_prims[prim_idx];
-      sh_axes[tid] = pl.a_row2.xy;
       sh_point[tid] = vec4f(pl.mu_qmax.xyz, pl.a_row2.w);
       sh_flux_qmax[tid] = vec4f(pl.flux_arch.xyz, pl.mu_qmax.w);
     }
@@ -155,17 +152,10 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
           var transmission = exp(-k_ext * dv_tau(mu_s.w));
           if (mu_s.z < 0.) {
             // Pixel-integrated Gaussian at the optical sampling scale.
-            let axes = sh_axes[k];
-            if (any(axes != vec2f(0))) {
-              let x = axis_cache[u32(i32(axes.x)+i32(px))];
-              let y = axis_cache[u32(i32(axes.y)+i32(py))];
-              env_s = max(0., .25*x*y);
-            } else {
-              let k_sig = -.70710678 / mu_s.z;
-              let x = erf_approx_f32((dx_s+.5)*k_sig) - erf_approx_f32((dx_s-.5)*k_sig);
-              let y = erf_approx_f32((dy_s+.5)*k_sig) - erf_approx_f32((dy_s-.5)*k_sig);
-              env_s = max(0., .25*x*y);
-            }
+            let k_sig = -.70710678 / mu_s.z;
+            let x = erf_approx_f32((dx_s+.5)*k_sig) - erf_approx_f32((dx_s-.5)*k_sig);
+            let y = erf_approx_f32((dy_s+.5)*k_sig) - erf_approx_f32((dy_s-.5)*k_sig);
+            env_s = max(0., .25*x*y);
           } else if (mu_s.z > 0.) {
             env_s = catalogue_axis(xp, mu_s.x, f32(w_u)) * catalogue_axis(yp, mu_s.y, f32(h_u));
             transmission = exp(-k_ext * dv_tau(mu_s.w) * (1. - mu_s.z));

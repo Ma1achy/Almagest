@@ -9,8 +9,6 @@
 @group(0) @binding(6) var<storage, read_write> tile_entries: array<u32>;
 @group(0) @binding(7) var<storage, read_write> bright_spikes: array<atomic<u32>>;
 
-@group(0) @binding(8) var<storage, read> projected: array<TileProjectedPrim>;
-
 var<workgroup> sh_part: array<vec2<u32>, 256>;
 var<workgroup> sh_peak: array<u32, 256>;
 var<workgroup> sh_sorts: array<u32, 256>;
@@ -45,7 +43,6 @@ fn clear_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (t >= num_tiles) {
     return;
   }
-  if (t == 0u) { tile_counts[2u*num_tiles] = 0u; }
   tile_counts[2u * t] = 0u;
   tile_counts[2u * t + 1u] = 0u;
   atomicStore(&tile_cursors[t], 0u);
@@ -144,20 +141,6 @@ fn scatter_tiles(
   let tiles_x_i = i32(tiles_x_u);
   let tiles_y_i = i32(u32(obs.tile_cfg.y));
 
-  if ((b_word & 8u) != 0u) {
-    let axes = projected[idx].a_row2.xy;
-    let mu = projected[idx].mu_qmax.xyz;
-    let scale = -.70710678 / mu.z;
-    let first = max(vec2i(utx0,uty0),vec2i(0))*16;
-    let end = min(vec2i(utx1,uty1)+1,vec2i(tiles_x_i,tiles_y_i))*16;
-    for (var axis=0u; axis<2u; axis++) {
-      for (var i=first[axis]+i32(lane); i<end[axis]; i+=i32(lanes)) {
-        let delta = (f32(i)+.5)-mu[axis];
-        let w = erf_approx_f32((delta+.5)*scale) - erf_approx_f32((delta-.5)*scale);
-        tile_counts[u32(i32(axes[axis])+i)] = bitcast<u32>(w);
-      }
-    }
-  }
   let ty_lo = max(uty0, 0);
   let ty_hi = min(uty1, tiles_y_i - 1);
   for (var ty: i32 = ty_lo; ty <= ty_hi; ty = ty + 1) {

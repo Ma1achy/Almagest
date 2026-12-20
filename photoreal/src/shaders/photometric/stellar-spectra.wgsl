@@ -4,13 +4,13 @@
 // Band SED of each of the eight stellar populations (peak[8 + 3 pop ..]):
 // the summed band flux of its catalogue packets. The star map and the march
 // apply them to the populations' unit-luminosity profiles (stellar-field.wgsl
-// spectrum). Each active word has a single writer.
+// spectrum). peak[7] keeps the largest single band total.
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> clips: array<DustClip,4>;
 @group(0) @binding(3) var<storage, read> base_splats: array<RadiativeSplat3D>;
 @group(0) @binding(5) var<storage, read> lod_weights: array<f32>;
 @group(0) @binding(6) var<storage, read_write> dust_emit: array<vec4<f32>>;
-@group(0) @binding(11) var<storage, read_write> peak: array<u32, 128>;
+@group(0) @binding(11) var<storage, read_write> peak: array<atomic<u32>, 128>;
 
 // The catalogue retains the mass/age quadrature, heating samples and
 // resolved member anchors. Only its integrated spectra enter host fields.
@@ -78,9 +78,10 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
     let flux = sums[0];
     if (group.x >= 8u) {
       let offset = 3u * (group.x - 8u);
-      for (var c = 0u; c < 3u; c++) { peak[32u*group.y+offset+c] = bitcast<u32>(flux[c]); }
+      for (var c = 0u; c < 3u; c++) { atomicStore(&peak[32u*group.y+offset+c], bitcast<u32>(flux[c])); }
       return;
     }
-    for (var j = 0u; j < 3u; j++) { peak[32u*group.y+8u+3u*group.x+j] = bitcast<u32>(flux[j]); }
+    for (var j = 0u; j < 3u; j++) { atomicStore(&peak[32u*group.y+8u+3u*group.x+j], bitcast<u32>(flux[j])); }
+    atomicMax(&peak[7], bitcast<u32>(max(flux.x, max(flux.y, flux.z))));
   }
 }

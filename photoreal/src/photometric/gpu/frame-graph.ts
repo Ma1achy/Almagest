@@ -39,6 +39,8 @@ export interface FrameBindings {
   spillPipe: GPUComputePipeline;
   spillBg: GPUBindGroup;
   spillDispatch: GPUBuffer;
+  autoExpClearPipe: GPUComputePipeline;
+  autoExpClearBg: GPUBindGroup;
   autoExpHistPipe: GPUComputePipeline;
   autoExpHistBg: GPUBindGroup;
   autoExpAdaptPipe: GPUComputePipeline;
@@ -297,8 +299,8 @@ export const prefixTilesPass: FramePass = {
 /** Pass 3: atomic scatter into contiguous per-tile slices. */
 export const scatterTilesPass: FramePass = {
   name: 'scatter-tiles',
-  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'projPrims', 'tileCounts'],
-  writes: ['tileEntries', 'tileCursors', 'tileCounts'],
+  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors'],
+  writes: ['tileEntries', 'tileCursors'],
   timestampSlots: [10],
   // Stripe long rows across 32 lanes. The divisor must divide the 64-wide
   // workgroup. Sort restores contribution order after atomic scatter.
@@ -340,7 +342,6 @@ export const rasterTilesPass: FramePass = {
   reads: [
     'obs',
     'projPrims',
-    'tileCounts',
     'tileOffsets',
     'tileCursors',
     'spillDispatch',
@@ -363,7 +364,7 @@ export const rasterTilesPass: FramePass = {
   },
 };
 
-/** Pass 5e: 4x4 block log2-luminance histogram and temporal eye adaptation, one compute pass. */
+/** Pass 5e: 4x4-strided log2-luminance histogram and temporal eye adaptation, one compute pass. */
 export const autoExposurePass: FramePass = {
   name: 'auto-exposure',
   reads: ['obs', 'autoExpUniform', 'telescopeFlux'],
@@ -373,6 +374,10 @@ export const autoExposurePass: FramePass = {
   encode: (enc, ctx) => {
     const b = ctx.b;
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(18, ctx.tsOn) });
+    p.setPipeline(b.autoExpClearPipe);
+    p.setBindGroup(0, b.autoExpClearBg);
+    p.dispatchWorkgroups(1);
+
     p.setPipeline(b.autoExpHistPipe);
     p.setBindGroup(0, b.autoExpHistBg);
     p.dispatchWorkgroups(
