@@ -1,3 +1,4 @@
+import { gamerShader } from './volume/gamer';
 /**
  * The volume march. Dust, gas, their scattered light and IR are read through
  * the sparse brick tree (volume/host.ts, VolumeSampler); unresolved
@@ -307,7 +308,7 @@ export class DustVolume {
         { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.radiation } },
         { binding: 6, resource: { buffer: this.columns } }] }),
     };
-    this.marchCode = shaders.march;
+    this.marchCode = gamerShader(shaders.march);
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
       ({ binding, visibility: C, texture: { sampleType, viewDimension } });
     const store = (binding: number): GPUBindGroupLayoutEntry =>

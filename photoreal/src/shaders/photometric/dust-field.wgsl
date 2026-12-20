@@ -134,6 +134,17 @@ fn gamer_gradient(g: u32, d: vec3f) -> f32 {
   return select(a, -a, (g & 1u) != 0u) + select(b, -b, (g & 2u) != 0u);
 }
 
+// For y = h >> 2 the fractional product is (y % 3)/3 plus
+// y / (3 * 2^31), strictly below the next classification boundary.
+const GAMER_MUL = false;
+fn gamer_project(h: u32, d: vec3f) -> f32 {
+  if (!GAMER_MUL) { return gamer_gradient(h % 12u, d); }
+  let r = (h >> 2u) * 0x55555556u;
+  let a = select(d.x, d.y, r >= 0x80000000u);
+  let b = select(d.z, d.y, r < 0x40000000u);
+  return select(a, -a, (h & 1u) != 0u) + select(b, -b, (h & 2u) != 0u);
+}
+
 fn gamer_noise(p: vec3f) -> f32 {
   let cell = floor(p);
   let f = p - cell;
@@ -143,10 +154,10 @@ fn gamer_noise(p: vec3f) -> f32 {
   var n = 0.0;
   for (var c = 0u; c < 8u; c++) {
     let corner = (vec3u(c) & vec3u(1u, 2u, 4u)) != vec3u(0u);
-    let g = gamer_mix(select(lo, hi, corner)) % 12u;
+    let g = gamer_mix(select(lo, hi, corner));
     let w = select(1.0 - u, u, corner);
     let d = f - select(vec3f(0.0), vec3f(1.0), corner);
-    n += w.x * w.y * w.z * gamer_gradient(g, d);
+    n += w.x * w.y * w.z * gamer_project(g, d);
   }
   return n;
 }
