@@ -62,6 +62,34 @@ fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {
 }
 
 describe('VolumeSampler v1 twin', () => {
+  test('parallel axes never truncate a node exit, including on either face', () => {
+    const { twin: data } = buildFixture();
+    const twin = new VtTwin(data);
+    const calls: string[] = [], expected: number[] = [];
+    const e = VtTwin.edge(twin.level(1)), lo = twin.boxLo(1);
+    for (let axis = 0; axis < 3; axis++) {
+      for (const parallel of [0, -0, 1e-32, -1e-32]) {
+        for (const sign of [-1, 1]) {
+          const o = lo.map((x, i) => x + e * (i === axis ? 0.25 : i === (axis + 1) % 3 ? 0 : 1)) as V3;
+          const d: V3 = [parallel, parallel, parallel];
+          d[axis] = sign;
+          const t = twin.exit(1, o, d);
+          expect(t).toBeCloseTo(e * (sign > 0 ? 0.75 : 0.25), 7);
+          calls.push(`result[${calls.length}u] = vt_exit(vt_nodes[1], vec3f(${o}), vec3f(${d}));`);
+          expected.push(t);
+        }
+      }
+    }
+    const result = new Float32Array(expected.length).fill(NaN);
+    const code = `${traverse.replace(/atomic<u32>/g, 'u32')}
+@group(0) @binding(0) var<storage, read_write> result: array<f32>;
+@compute @workgroup_size(1) fn main() { ${calls.join('\n')} }`;
+    new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, {
+      0: [result], 1: [data.systems.slice(), data.nodes.slice()],
+    });
+    expected.forEach((t, i) => expect(result[i]).toBeCloseTo(t, 5));
+  });
+
   test('WGSL and the CPU twin agree on spans, samples, columns, emission and prims', () => {
     const fx = buildFixture();
     const at = fx.twin.atlas;

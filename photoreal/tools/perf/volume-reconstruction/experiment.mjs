@@ -86,11 +86,6 @@ export function columnPlan(width, height) {
 
 export function columnShader(source, stride, network, capture = false) {
   if (![1.5, 4].includes(stride) || !network?.trim()) throw Error('Invalid column trial');
-  // A centred ray on an odd grid can be exactly parallel to a node face.
-  // That face cannot limit the exit. The sign of the substituted inverse
-  // otherwise sends a zero component to the lower face behind the eye.
-  source = replaceOnce(source, 'let t = (far - o) * inv;',
-    'let t = select((far - o) * inv,vec3f(1e30),abs(d)<vec3f(1e-30));');
   const kernel = readFileSync(resolve(here, 'columns.wgsl'), 'utf8');
   return specialize(source, 'thin', replaceOnce(kernel, '/*NET*/', network), 8, stride, capture);
 }

@@ -172,9 +172,12 @@ fn vt_locate(sys: u32, start: u32, p: vec3f, level: i32) -> u32 {
 fn vt_exit(n: VtNode, o: vec3f, d: vec3f) -> f32 {
   let e = vt_edge(vt_node_level(n));
   let lo = vec3f(n.cell.xyz) * e;
-  let inv = 1.0 / select(d, vec3f(1e-30), abs(d) < vec3f(1e-30));
+  // The cursor is inside this node. A parallel axis cannot limit its
+  // exit, even when the origin lies exactly on the selected face.
+  let parallel = abs(d) < vec3f(1e-30);
+  let inv = 1.0 / select(d, vec3f(1.0), parallel);
   let far = select(lo, lo + e, d > vec3f(0.0));
-  let t = (far - o) * inv;
+  let t = select((far - o) * inv, vec3f(1e30), parallel);
   return min(t.x, min(t.y, t.z));
 }
 

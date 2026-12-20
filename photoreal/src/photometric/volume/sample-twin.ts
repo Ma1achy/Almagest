@@ -186,7 +186,8 @@ export class VtTwin {
     const e = VtTwin.edge(this.level(n)), lo = this.boxLo(n);
     let t = Infinity;
     for (let i = 0; i < 3; i++) {
-      const di = Math.abs(d[i]!) < 1e-30 ? 1e-30 : d[i]!;
+      const di = d[i]!;
+      if (Math.abs(di) < 1e-30) continue;
       t = Math.min(t, ((di > 0 ? lo[i]! + e : lo[i]!) - o[i]!) / di);
     }
     return t;
