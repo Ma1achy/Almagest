@@ -166,3 +166,12 @@ test('sparse foreground and far guide partition the ray at one physical distance
     assert.doesNotMatch(code, /select\(1\.,3\.,smooth12/);
   }
 });
+
+test('transverse sampling uses turbulent support across the full column', async () => {
+  const { transverseShader } = await import('./experiment.mjs');
+  const s = transverseShader(expandedMarch(), 'put(dst,x0);put(dst+4u,f3);');
+  assert.match(s, /vt_sample\(span,p,fp,VT_DUST \| VT_GAMER\)/);
+  assert.match(s, /let next=mix\(start,end,f\*f\)/);
+  assert.match(s, /site=min\(dims\(\)-1u,tile\*TILE\+delta\)/);
+  assert.doesNotMatch(s, /foreground_distance|FOREGROUND_KPC/);
+});

@@ -198,3 +198,26 @@ times varied widely, with median paired delta −1.8 ms and worse mean.
 Do not sum in-frame pass intervals on a device where timestamps overlap.
 Only five passes do work in the sparse preview. Ignore later empty
 band slots because the backend may leave old query values in them.
+
+## Session 17
+
+The merged renderer uses the striped scatter dispatch. Production now
+publishes the first tent directly to the raster and reads that set in
+phase one. A moving frame avoids a three-plane copy. The sparse timing
+harness retains its own no-tent phase-zero deferral.
+
+Use `transverseShader(expandedMarch(), network)` with the session 14
+weights, compact source projection and the 1/64 plan. The guide measures
+GAMER-modulated optical depth over 16 quadratic intervals at the ray
+footprint. Odd phases select a guide cell by transverse V-transmission
+contrast with a nonzero floor. Even phases keep the uniform sequence.
+Fine rays continue through the full column. The sampling law is biased
+and the guide is approximate. No new field, training or application mode.
+
+This trial failed the display gate. Held DPR1 Sun and disc60 median/p99
+against the eight-phase midpoint reference were 8/29 and 1/9, compared
+with production 8/25 and 1/6. On two 12-pose tracks, the inner 224×24
+pixel region of an independently integrated four-angle crop gave tracked
+change p99 of 33 and 81, compared with 27 and 51 for production. The guide
+also cost 11.18 ms on the native Sun in the timing screen. Keep the
+experiment out of the production shader.

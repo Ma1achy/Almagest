@@ -219,3 +219,40 @@ export function foregroundShader(source, kpc, network) {
   return replaceOnce(s, 'let r=trace11(vec3u(site,0),-1e20,1e20);',
     'let front=trace11(vec3u(site,0),-1e20,1e20);\n let r=append_guide(front,a,foreground_end);');
 }
+
+// Benchmark only. Measure turbulent depth across the guide grid at the
+// angular footprint of a march ray. Keep the complete ray, including gaps
+// and distant layers. Alternate uniform sites and contrast-weighted sites.
+export function transverseShader(source, network) {
+  let s = sparseSourceShader(source, 'control', network);
+  s = replaceOnce(s, 'j<=5u', 'j<=16u');
+  s = replaceOnce(s, 'let f=f32(j)/5.;', 'let f=f32(j)/16.;');
+  s = replaceOnce(s, 'let fp=max(.04*ds,4.*len*mid/obs.reserved0.y);',
+    'let fp=2.*len*mid/obs.reserved0.y;');
+  s = replaceOnce(s, 'let x=vt_sample(span,p,fp,VT_DUST);',
+    'let x=vt_sample(span,p,fp,VT_DUST | VT_GAMER);');
+  const site = 'let site=min(dims()-1u,tile*TILE+vec2u(phase%8u,phase/8u));';
+  return replaceOnce(s, site, `var site=min(dims()-1u,tile*TILE+vec2u(phase%8u,phase/8u));
+ if ((j & 1u) != 0u) {
+   // Sample the 4x4 guide sites in proportion to the local change in
+   // transmission. A floor retains support in transparent and opaque tiles.
+   var cdf: array<f32,16>;
+   var total=0.;
+   let limit=extent()-1u;
+   for (var i=0u;i<16u;i++) {
+     let p=min(limit,tile*4u+vec2u(i%4u,i/4u));
+     let tau=readGuide(p,gen12()).lo.x;
+     let tx=readGuide(min(limit,p+vec2u(1,0)),gen12()).lo.x;
+     let ty=readGuide(min(limit,p+vec2u(0,1)),gen12()).lo.x;
+     let dt=abs(exp(-vec2f(tx,ty))-vec2f(exp(-tau)));
+     total+=.02+max(dt.x,dt.y);
+     cdf[i]=total;
+   }
+   let u=fract((f32(rank)+.5)/4096.+f32(j/2u)*.61803399);
+   var k17=0u;
+   while (k17<15u && cdf[k17]<=u*total) { k17++; }
+   let sub=(j/2u+rank)%4u;
+   let delta=vec2u(k17%4u,k17/4u)*2u+vec2u(sub%2u,sub/2u);
+   site=min(dims()-1u,tile*TILE+delta);
+ }`);
+}
