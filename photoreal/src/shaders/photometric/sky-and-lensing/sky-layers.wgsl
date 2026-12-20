@@ -211,13 +211,22 @@ fn cone_field(pixel:vec2f, pitch:f32, density:f32) -> vec3f {
   return mix(mean,sky,header.w);
 }
 
+// The fragment path visits the complete catalogue. Compute groups
+// provide a conservative subset in the same summation order.
+var<private> local_mask: vec2u = vec2u(0xffffffffu);
+
 // Host-frame kpc. A foreground satellite is not behind the host's dust.
 fn local_group(ray:vec3f, eye:vec3f, pitch:f32, transmission:vec3f) -> vec3f {
   let base = u32(field[3].w);
   let header = field[base];
   let a = 1.+header.z;
   var light = vec3f(0);
-  for(var i=0u;i<u32(header.x);i++){
+  var mask = local_mask;
+  while (any(mask!=vec2u(0))) {
+    let word = select(0u,1u,mask.x==0u);
+    let i = word*32u+firstTrailingBit(mask[word]);
+    if (i>=u32(header.x)) { break; }
+    mask[word] = mask[word] & (mask[word] - 1u);
     let j = base+1u+3u*i;
     let obj = field[j];
     let offset = obj.xyz-eye;
