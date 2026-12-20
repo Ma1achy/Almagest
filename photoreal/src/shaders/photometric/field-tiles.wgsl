@@ -3,13 +3,7 @@
 // Each 8x8 workgroup shares ordered catalogue loads, never the per-pixel
 // light integral (scene-tiles.wgsl).
 var<workgroup> candidates: array<ConeSource,64>;
-// The radial deflection maps radius r to r*(1 - .5/sqrt(4 + pitch²*r²)).
-// Its radial and tangential derivatives both lie in [.75,1]. An 8x8
-// bundle spans at most 7*sqrt(2) pixels after deflection, hence at most
-// two adjacent 16-pixel bins per axis. Parity uniquely names each one.
-var<workgroup> owners: array<atomic<u32>,4>;
-var<workgroup> bins: array<vec2u,4>;
-var<workgroup> rounds: atomic<u32>;
+var<workgroup> sharedBin: vec4f;
 
 // The tiled deep field at this pixel. Every invocation of the group must call it.
 fn tiled_field(id: vec3u, tid: u32) -> vec3f {
@@ -22,34 +16,29 @@ fn tiled_field(id: vec3u, tid: u32) -> vec3f {
   let base = u32(field[3].w+field[u32(field[3].w)].w);
   let header = field[base];
   let cell = floor(pixel/16.);
-  let valid = header.w>0. && all(cell>=vec2f(0)) && all(cell<header.xy);
-  let slot = u32(cell.x)%2u + 2u*(u32(cell.y)%2u);
-  if (valid) { atomicStore(&owners[slot],1u+u32(cell.x+header.x*cell.y)); }
-  workgroupBarrier();
-  if (tid < 4u) {
-    let index = atomicLoad(&owners[tid]);
-    if (index > 0u) {
-      let b = vec2u(field[base+index].xy);
-      bins[tid] = b;
-      atomicMax(&rounds,b.y);
+  if (tid == 0u) {
+    sharedBin = vec4f(0,0,cell);
+    if (header.w>0. && all(cell>=vec2f(0)) && all(cell<header.xy)) {
+      sharedBin = vec4f(field[base+1u+u32(cell.x+header.x*cell.y)].xy,cell);
     }
   }
-  workgroupBarrier();
-  // Sixteen loaders per bin. Keep every ray at its native pixel centre
-  // and traverse only its own list in the original catalogue order.
-  let myBin = bins[slot];
+  let bin = workgroupUniformLoad(&sharedBin);
   var sum = vec3f(0);
-  let n = workgroupUniformLoad(&rounds);
-  for (var start=0u; start<n; start+=16u) {
-    let b = bins[tid/16u];
-    let i = start+tid%16u;
-    if (i<b.y) { candidates[tid] = cone_source(base,header,b.x+i); }
+  for (var start=0u; start<u32(bin.y); start+=64u) {
+    let count = min(64u,u32(bin.y)-start);
+    if (tid<count) {
+      candidates[tid] = cone_source(base,header,u32(bin.x)+start+tid);
+    }
     workgroupBarrier();
-    for (var j=0u; j<16u && start+j<myBin.y; j++) {
-      sum += cone_light(candidates[slot*16u+j],pixel,pitch);
+    for (var i=0u; i<count; i++) {
+      sum += cone_light(candidates[i],pixel,pitch);
     }
     workgroupBarrier();
   }
-  let mean = field[3].rgb*density;
-  return select(mean,mix(mean,sum,header.w),valid);
+  var sky = mix(field[3].rgb*density,sum,header.w);
+  // Halo deflection can move individual rays across a bin boundary.
+  if (all(id.xy<vec2u(obs.screen_cfg.xy)) && (any(cell!=bin.zw) || any(cell<vec2f(0)) || any(cell>=header.xy))) {
+    sky = cone_field(pixel,pitch,density);
+  }
+  return sky;
 }
