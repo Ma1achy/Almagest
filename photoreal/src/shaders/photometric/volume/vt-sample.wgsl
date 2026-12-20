@@ -17,6 +17,9 @@
 // #import ./vt-neb.wgsl
 // #import ./dust-ir.wgsl
 
+// Item 1 toggle: guard solar-layer, halo, and nebular exp() with real branches and reuse sech2(d, h.x).
+override RW_SOLAR_BRANCH: bool = false;
+
 struct VtRay {
   o: vec3f, t0: f32,       // camera-relative origin; entry t
   d: vec3f, t1: f32,       // un-normalised direction (axial t, as live; d_len = |d|); exit t
@@ -340,6 +343,10 @@ struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f, plane: f32, h: vec3
 // halo over this profile, so coarse bricks carry its vertical shape exactly.
 fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
   let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  if (RW_SOLAR_BRANCH) {
+    if (r.z <= 0.0) { return 1.0; }
+    return exp(-abs(pl.z - r.y) / r.z);
+  }
   return select(1.0, exp(-abs(pl.z - r.y) / max(r.z, 1e-6)), r.z > 0.0);
 }
 
@@ -569,17 +576,39 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       }
       if (k == 0u) { x.phi = vec2f(mix(phi, detail, cav.blend), phi); }
       if ((mask & VT_DUST) != 0u) {
-        let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
-        let layer = select(vec4f(0.0), vt_solar_layer(cav, pl.z, hs.h.w) * detail, cav.blend > 0.0);
-        x.kappa += (kap + layer) * (cav.f * lw);
-        x.kappa_clumped += gd.clumped * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
-        // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
-        x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
+        if (RW_SOLAR_BRANCH) {
+          let s0 = vt_sech2(d, h.x);
+          let w_map = phi * (1.0 - cav.blend);
+          let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * w_map;
+          var layer = vec4f(0.0);
+          if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * detail; }
+          x.kappa += (kap + layer) * (cav.f * lw);
+          x.kappa_clumped += gd.clumped * s0 * w_map * cav.f * lw;
+          // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
+          if (b.c1.y != 0.0 && vt_halo_inside(sys, pl) > 0.0) {
+            x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * lw;
+          }
+        } else {
+          let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
+          let layer = select(vec4f(0.0), vt_solar_layer(cav, pl.z, hs.h.w) * detail, cav.blend > 0.0);
+          x.kappa += (kap + layer) * (cav.f * lw);
+          x.kappa_clumped += gd.clumped * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
+          // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
+          x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
+        }
       }
       if ((mask & VT_NEB) != 0u) {
-        let l3 = lw * lw * lw;
-        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
-        if (k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
+        if (RW_SOLAR_BRANCH) {
+          if (gd.young > 0.0) {
+            let l3 = lw * lw * lw;
+            x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
+          }
+          if (k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
+        } else {
+          let l3 = lw * lw * lw;
+          x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
+          if (k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
+        }
       }
     }
     if ((mask & VT_LIGHT) != 0u && k == 0u) {
