@@ -68,3 +68,19 @@ The three changes use the same two controls as the cavity test. The first loads 
 | All three | 337.39 | 354.27 | 83.72 | 1 / 3 | 0 / 4 |
 
 Together the changes cost 8.5% more at Sun, 8.3% at close and 3.7% at face against the pooled control medians. The tests retain position-dependent scale heights. They do not establish a closed-form integral along a general chord with varying radius, sources and attenuation.
+
+## Merged transport across rigid placements
+
+The CPU test compares a single tree cursor with a direct sum over three analytic discs on six rays. Two supports overlap and one lies across a gap. The direct sum reconstructs local coordinates independently. Optical depths and intensities agree to five decimal places at spacing 1/2048 in both directions, including a band with zero opacity.
+
+In a separate preview, each rigid system uses a local root grid from the same node pool, with a layer for its stellar map and a block of spectra. Density and emission are combined in world depth. The GPU comparison replaces cached dense lookup with containment checks and root descent over all systems at every dense sample. Both sides retain the same span schedule, gap treatment, lighting, events and thin-span approximation. These checks cannot detect missing support skipped by both paths.
+
+Taking a direction from the first system and a step hint from the last produced a diagonal error at native antennae. A second probe transforms the direction per system and takes the tightest local constraint at entry and at each sample. The table gives median native ns/texel from one interleaved run. Maxima compare each variant with its corresponding dense scan.
+
+| Scene | Original preview | Tightest step | Tightest step, scan | Original max DPR1 / native | Tightest max DPR1 / native |
+|---|---:|---:|---:|---:|---:|
+| triple | 203.18 | 207.46 | 220.18 | 1 / 1 | 1 / 2 |
+| antennae | 530.17 | 533.81 | 597.50 | 2 / 19 | 1 / 1 |
+| minor | 477.90 | 483.35 | 534.93 | 1 / 2 | 1 / 1 |
+
+The tightest-step experiment removed the 1,445 native antennae outliers above two. This is a three-scene diagnostic. The initial preview also changed eight single-system pixels by more than two at native and raised Sun flight cost from 306.81 to 354.18 ns/texel. The existing three group views lack stellar fields and cannot serve as two-level targets for restored light. The preview still needs a geometric parent, reliable source ownership beyond static assembly, independent illumination checks, and a matching CPU overlap limit. Keep it out of production.
