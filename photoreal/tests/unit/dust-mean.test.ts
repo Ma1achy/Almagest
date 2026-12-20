@@ -48,3 +48,10 @@ it('publishes the first tent directly and keeps the right layer across phases', 
   expect(phase(2)).toEqual(['mean0>half0', 'mean0>half0',
     'half0>mean0', 'half1>mean1', 'half2>mean2', 'mean0>half0', ...saved('mean')]);
 });
+
+it('uploads a leading weight that goes dark while the shadow grows', () => {
+  const dust = new DustVolume();
+  dust.noteLodWeights(Float32Array.of(1, 1), 2);
+  expect(dust.noteLodWeights(Float32Array.of(0, 1, 0), 3)).toEqual({ first: 0, end: 3 });
+  expect(dust.noteLodWeights(Float32Array.of(0, 1, 0, 0, 0), 5)).toEqual({ first: 3, end: 5 });
+});

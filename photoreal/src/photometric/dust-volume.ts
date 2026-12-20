@@ -205,7 +205,12 @@ export class DustVolume {
    * most poses change none, so the deposit is redone only when one differs.
    */
   noteLodWeights(w: Float32Array, n: number) {
-    if (this.lodCopy.length < n) this.lodCopy = new Float32Array(Math.max(n, this.lodCopy.length * 2));
+    if (this.lodCopy.length < n) {
+      // A newly zeroed slot can still hold a nonzero weight on the GPU.
+      const grown = new Float32Array(Math.max(n, this.lodCopy.length * 2));
+      grown.set(this.lodCopy);
+      this.lodCopy = grown;
+    }
     const common = Math.max(0, Math.min(n, this.lodCount));
     let first = common, end = n > common ? n : 0;
     for (let i = 0; i < n; i++) {
