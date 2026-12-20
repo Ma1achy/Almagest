@@ -114,14 +114,40 @@ fn photon_count(mu: f32, h: vec3u) -> f32 {
   }
 }
 
-// The ideal counter needs no independent electronic readout. Use both
-// Box-Muller uniforms for the shot noise. Keep exact inversion at
-// low signal, where discreteness and the asymmetric tail are important.
-fn ideal_count(mu: f32, h: vec3u) -> f32 {
-  if (!(mu >= 10.)) { return small_count(mu,h); }
-  let z = normal_pair(h).x;
-  // First Poisson skew correction (variance 2/36). Allow another 1/12
-  // for rounding to integer electrons, then restore the target variance.
-  let sigma = sqrt(mu - 5./36.);
-  return max(0., round(mu + sigma*z + (z*z-1.)/6.));
+// One proposal at a time so a band that rejects does not stall the
+// other bands of neighbouring pixels. A negative result means retry.
+fn ideal_proposal(mu: f32, bits: vec3u) -> f32 {
+  if (!(mu >= 10.)) { return small_count(mu,bits); }
+  let b = .931+2.53*sqrt(mu);
+  let a = -.059+.02483*b;
+  let u = u32_to_u01(bits.x)-.5;
+  // Never accept a distant proposal just because the ordinate was zero.
+  let v = max(u32_to_u01(bits.y),1./33554432.);
+  let us = .5-abs(u);
+  if (us==0.) { return -1.; }
+  // Round the displacement before adding a large integer pedestal.
+  let k = floor(mu)+floor((2.*a/us+b)*u+fract(mu)+.43);
+  if (us>=.07 && v<=.9277-3.6224/(b-2.)) { return k; }
+  if (k<0. || (us<.013 && v>us)) { return -1.; }
+  let inv_alpha = 1.1239+1.1328/(b-3.4);
+  return select(-1.,k,log(v*inv_alpha/(a/(us*us)+b)) <= log_poisson(k,mu));
+}
+
+fn ideal_counts(mu: vec3f, key: vec2u, seed: u32) -> vec3f {
+  var total = vec3f(0);
+  var band = 0u;
+  var attempt = 0u;
+  loop {
+    let bits = pcg3d_sky(key.x,key.y,(seed ^ (band*0x9e3779b9u))+attempt);
+    let k = ideal_proposal(mu[band],bits);
+    if (k>=0.) {
+      total[band] = k;
+      band++;
+      if (band==3u) { break; }
+      attempt = 0u;
+    } else {
+      attempt += 0x85ebca6bu;
+    }
+  }
+  return total;
 }
