@@ -5,9 +5,12 @@
  * or register cost.
  */
 export const STEP_REWRITE_SOLAR_BRANCH = 1 << 0;
+export const STEP_REWRITE_DEAD_WORK    = 1 << 1;
 
 /** Default bitmask enabled in production on exp/step-rewrites. */
-export const STEP_REWRITES_DEFAULT = STEP_REWRITE_SOLAR_BRANCH;
+export const STEP_REWRITES_DEFAULT =
+  STEP_REWRITE_SOLAR_BRANCH |
+  STEP_REWRITE_DEAD_WORK;
 
 /** Read optional harness override from globalThis.__stepRewrites. */
 export function defaultStepRewrites(): number {
@@ -19,5 +22,6 @@ export function defaultStepRewrites(): number {
 export function marchRewriteConstants(mask: number): Record<string, number> {
   return {
     RW_SOLAR_BRANCH: (mask & STEP_REWRITE_SOLAR_BRANCH) ? 1 : 0,
+    RW_DEAD_WORK: (mask & STEP_REWRITE_DEAD_WORK) ? 1 : 0,
   };
 }

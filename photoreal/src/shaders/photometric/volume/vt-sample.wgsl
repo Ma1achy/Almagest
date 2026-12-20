@@ -19,6 +19,8 @@
 
 // Item 1 toggle: guard solar-layer, halo, and nebular exp() with real branches and reuse sech2(d, h.x).
 override RW_SOLAR_BRANCH: bool = false;
+// Item 2 toggle: skip dead t_c2 brick reads in the march and share r/u/gas_row between vt_heights and vt_gas_direct.
+override RW_DEAD_WORK: bool = false;
 
 struct VtRay {
   o: vec3f, t0: f32,       // camera-relative origin; entry t
@@ -202,6 +204,52 @@ fn vt_heights(pl: vec3f) -> VtHeights {
   return VtHeights(vec4f(max(row.xyz, vec3f(1e-9)), g.w), vt_tables[vt_sys_row + 14u].x);
 }
 
+struct VtGasAndHeights { gd: VtGasDirect, hs: VtHeights }
+fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights {
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0);
+  let r0 = vt_sys_row + VT_SYS_COMP;
+  let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
+  let g_sys = vt_tables[vt_sys_row + 13u];
+  let levels = f32(vt_gas_levels() - 1u);
+  var hs = VtHeights(vec4f(1e-9, 1e-9, 1e-9, g_sys.w), vt_tables[vt_sys_row + 14u].x);
+  var got_h = false;
+  var hx = 1e30;
+  var hy = 1e30;
+  for (var c = 0u; c < nc; c++) {
+    let cr = r0 + c * VT_COMP_ROWS_SYS;
+    let q = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz) * vec4f(pl, 1.0);
+    let info = bitcast<vec4u>(vt_tables[cr + 4u]);
+    let geo = vt_tables[cr + 5u];
+    let gb = info.z;
+    let geom = vt_tables[gb];
+    let r = max(length(q.xy), 1e-9);
+    let u = log(r / geom.x) / geom.y;
+    let row0 = vt_gas_block_row(gb, u, 0u);
+    if (c == 0u && all(q.xy == pl.xy) && all(geom.xy == g_sys.xy)) {
+      hs.h = vec4f(max(row0.xyz, vec3f(1e-9)), g_sys.w);
+      got_h = true;
+    }
+    let turns = (atan2(q.y, q.x) - row0.w) / 6.283185307;
+    let v = turns - floor(turns);
+    let texel = r * max(geom.y / geom.z, 6.283185307 / geom.w);
+    let lod = clamp(log2(max(fpl * geo.x, 1e-30) / texel), 0.0, levels);
+    let map = vt_gas_sample(2u * info.x, u, v, lod);
+    let aux = vt_gas_sample(2u * info.x + 1u, u, v, lod);
+    let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0) * geo.y;
+    let rate = abs(dot(vec3f(vt_tables[cr].z, vt_tables[cr + 1u].z, vt_tables[cr + 2u].z), vt_hint_dl)) / geo.x;
+    let inv_rate = 1.0 / max(rate, 1e-30);
+    hx = min(hx, abs(q.z - aux.x) / geo.x * inv_rate);
+    hy = min(hy, inv_rate);
+    g.a += map * edge;
+    g.clumped += aux.w * edge;
+    g.young += aux.z * edge * geo.x * geo.x;
+    if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
+  }
+  if (!got_h) { hs = vt_heights(pl); }
+  vt_hint = vec3f(hx, hy, min(hs.h.x, min(hs.h.y, hs.h.z)));
+  return VtGasAndHeights(g, hs);
+}
+
 // ------------------------------------------------------------ bricks
 // Every atlas read goes through these two (tests substitute CPU trilinear).
 // i: 1 C1, 2 C2, 3 L0, 4 L1 (C0 is fill-side only, not bound).
@@ -256,8 +304,12 @@ fn vt_fetch_dust(n: u32, pl: vec3f) -> VtDustTexels {
 fn vt_read_page(node: VtNode, pl: vec3f) -> VtDustTexels {
   let uvw = vt_uvw(node.dust, node, pl, vt_atlas_dims(1u));
   let s = node.scale_dust;
-  let ju = vt_tables[vt_sys_row + 14u].y;
   let c1 = vt_atlas(1u, uvw);
+  if (RW_DEAD_WORK) {
+    // Only c1.y (circumgalactic halo) is read by the march; c0 is unbound and c2 feeds only unused x.neb.zw.
+    return VtDustTexels(vec4f(0.0), vec4f(0.0, c1.y * s, 0.0, 0.0), vec4f(0.0));
+  }
+  let ju = vt_tables[vt_sys_row + 14u].y;
   // C0 (sheet amplitudes) and C2.xy (d, h multiplier) are fill-side only: the
   // node bounds. The sampler reads them from the gas maps (vt_gas_direct).
   return VtDustTexels(vec4f(0.0), vec4f(c1.xy * s, c1.zw * (s * ju)), vt_atlas(2u, uvw));
@@ -554,11 +606,24 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       else { b = vt_fetch_dust(n, pl); }
       if (w > 0.0) {
         let a = vt_fetch_dust(up, pl);
-        b = VtDustTexels(mix(b.c0, a.c0, w), mix(b.c1, a.c1, w), mix(b.c2, a.c2, w));
+        if (RW_DEAD_WORK) {
+          b.c1.y = mix(b.c1.y, a.c1.y, w);
+        } else {
+          b = VtDustTexels(mix(b.c0, a.c0, w), mix(b.c1, a.c1, w), mix(b.c2, a.c2, w));
+        }
       }
-      let hs = vt_heights(pl);
-      vt_hint = vec3f(1e30, 1e30, min(hs.h.x, min(hs.h.y, hs.h.z)));
-      let gd = vt_gas_direct(sys, pl, fpl); bound=min(bound,max(vt_hint.z*vt_hint.y,0.5*vt_hint.x));
+      var hs: VtHeights;
+      var gd: VtGasDirect;
+      if (RW_DEAD_WORK) {
+        let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+        gd = gh.gd;
+        hs = gh.hs;
+      } else {
+        hs = vt_heights(pl);
+        vt_hint = vec3f(1e30, 1e30, min(hs.h.x, min(hs.h.y, hs.h.z)));
+        gd = vt_gas_direct(sys, pl, fpl);
+      }
+      bound=min(bound,max(vt_hint.z*vt_hint.y,0.5*vt_hint.x));
       let d = gd.d;
       let h = hs.h;
       let m = 1.0;
@@ -603,11 +668,11 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
             let l3 = lw * lw * lw;
             x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
           }
-          if (k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
+          if (!RW_DEAD_WORK && k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
         } else {
           let l3 = lw * lw * lw;
           x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
-          if (k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
+          if (!RW_DEAD_WORK && k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
         }
       }
     }
