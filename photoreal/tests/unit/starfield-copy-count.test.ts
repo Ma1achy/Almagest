@@ -36,13 +36,13 @@ it('marks a changed partial cell prefix for reupload and reuses identical prefix
   const packed = new Float32Array((initialCount + 1) * stride);
   const weights = new Float32Array(initialCount + 1);
   const capture = (count: number) => refiner.updateDynamicOctree(camera, packed, weights, 0, count);
-  expect(capture(initialCount)).toMatchObject({ dynamicPrimCount: initialCount, splatsChanged: true });
+  expect(capture(initialCount)).toMatchObject({ dynamicPrimCount: initialCount, unchangedPrefix: 0, splatsChanged: true });
   const end = initialCount * stride;
   expect(Array.from(packed.subarray(end))).toEqual(new Array(stride).fill(0));
-  expect(capture(initialCount + 1)).toMatchObject({ dynamicPrimCount: initialCount + 1, splatsChanged: true });
+  expect(capture(initialCount + 1)).toMatchObject({ dynamicPrimCount: initialCount + 1, unchangedPrefix: initialCount, splatsChanged: true });
   expect(packed.subarray(end)).toEqual(oversized.subarray(end, end + stride));
   expect(capture(initialCount + 1).splatsChanged).toBe(false);
-  expect(capture(initialCount)).toMatchObject({ dynamicPrimCount: initialCount, splatsChanged: true });
+  expect(capture(initialCount)).toMatchObject({ dynamicPrimCount: initialCount, unchangedPrefix: initialCount, splatsChanged: true });
 });
 
 it('reuses only seed variates across tier, population and geometry edits', () => {

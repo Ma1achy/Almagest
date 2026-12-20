@@ -1380,6 +1380,18 @@ export class RenderResources {
     });
   }
 
+  // The cluster and field catalogues start immediately after the dynamic
+  // stars. Shrinking needs no clear. Regrowth writes over any reused slots.
+  private uploadDynamicSuffix(start: number, stats: CameraStarfieldStats) {
+    if (stats.splatsChanged === false) return;
+    const first = stats.unchangedPrefix ?? 0;
+    const count = stats.dynamicPrimCount - first;
+    if (count > 0) this.device!.queue.writeBuffer(
+      this.splatsBuf!, (start + first) * RADIATIVE_SPLAT_3D_BYTES,
+      this.dynamicStarsCpu.buffer, first * RADIATIVE_SPLAT_3D_BYTES, count * RADIATIVE_SPLAT_3D_BYTES,
+    );
+  }
+
   private uploadPopulationWeights(first: number, end: number, members = 0) {
     const weights = this.populationWeights.compute(this.currentData!.resolvedStarLum1e6LsunR,
       this.residentStars!, this.dynamicStarsCpu, this.lodWeightsCpu, first, end, members);
@@ -2386,15 +2398,7 @@ export class RenderResources {
       !reference && obs.focalLengthM && !collectDebug ? 8 : 0,
       undefined, USE_GAS_FIELD ? projectedFraction(effCam) : 0,
     );
-    if (sfStats.dynamicPrimCount > 0 && sfStats.splatsChanged !== false) {
-      dev.queue.writeBuffer(
-        this.splatsBuf!,
-        baseStarEnd * RADIATIVE_SPLAT_3D_FLOATS * 4,
-        this.dynamicStarsCpu.buffer,
-        0,
-        sfStats.dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS * 4,
-      );
-    }
+    this.uploadDynamicSuffix(baseStarEnd, sfStats);
     const tAfterSf = performance.now();
 
     let activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
@@ -3341,15 +3345,7 @@ export class RenderResources {
         this.currentDynamicCap,
         false, 0, undefined, USE_GAS_FIELD ? projectedFraction(camLocal) : 0,
       );
-      if (sfStats.dynamicPrimCount > 0 && sfStats.splatsChanged !== false) {
-        this.device.queue.writeBuffer(
-          this.splatsBuf!,
-          baseStarEnd * RADIATIVE_SPLAT_3D_FLOATS * 4,
-          this.dynamicStarsCpu.buffer,
-          0,
-          sfStats.dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS * 4,
-        );
-      }
+      this.uploadDynamicSuffix(baseStarEnd, sfStats);
       activeTotalSlots = baseStarEnd + sfStats.dynamicPrimCount;
       if (!this.clusters.sources.length) this.uploadPopulationWeights(macroAndLodSlots, activeTotalSlots);
       this.dustVolume.markInputsChanged();

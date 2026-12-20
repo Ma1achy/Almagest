@@ -77,6 +77,8 @@ export interface CameraStarfieldStats {
   cellMisses: number;
   /** True only when `outSplats` content changed and needs GPU `writeBuffer` upload! */
   splatsChanged?: boolean;
+  /** Records shared with the preceding ordered dynamic catalogue. */
+  unchangedPrefix?: number;
   /** True when per-primitive `outWeights` are unchanged from the previous frame. */
   weightsUnchanged?: boolean;
   /** True when synchronous generation stopped at `maxSyncGenBudgetMs` and more cells remain to stream next frame. */
@@ -1797,16 +1799,18 @@ export class CameraStarfieldRefiner {
       }
     }
 
-    // Compare ordered copied-cell signature against previous frame to skip redundant 2.94 MB GPU splat uploads!
-    let splatsChanged = copiedCellCount !== this.prevCopiedCount;
+    // Cell keys name immutable records. A truncated last cell can
+    // still share its leading records when the slot budget changes.
+    let unchangedPrefix = 0;
     const signatureLength = copiedCellCount * 2;
-    if (!splatsChanged) {
-      for (let k = 0; k < signatureLength; k++) {
-        if (this.curCopiedCells[k] !== this.prevCopiedCells[k]) {
-          splatsChanged = true;
-          break;
-        }
-      }
+    let splatsChanged = copiedCellCount !== this.prevCopiedCount;
+    const common = Math.min(copiedCellCount, this.prevCopiedCount);
+    for (let i = 0; i < common; i++) {
+      const k = 2 * i;
+      if (this.curCopiedCells[k] !== this.prevCopiedCells[k]) { splatsChanged = true; break; }
+      const current = this.curCopiedCells[k + 1]!, previous = this.prevCopiedCells[k + 1]!;
+      unchangedPrefix += Math.min(current, previous);
+      if (current !== previous) { splatsChanged = true; break; }
     }
     if (splatsChanged) {
       if (this.prevCopiedCells.length < signatureLength) {
@@ -1824,6 +1828,7 @@ export class CameraStarfieldRefiner {
       cellHits: hits,
       cellMisses: misses,
       splatsChanged,
+      unchangedPrefix,
       weightsUnchanged: false,
       budgetExhausted,
       fadingIn,
