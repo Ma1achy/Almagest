@@ -107,6 +107,7 @@ fn main(
     sh_tile_meta = vec2<u32>(tile_offsets[tile_id], tile_cursors[tile_id]);
   }
   let info = workgroupUniformLoad(&sh_tile_meta);
+  if (info.y == 0u && obs.low_down.w > .5) { return; }
   if (info.x != DEFERRED_TILE) {
     raster_tile(wid.xy, lid.xy + vec2u(0, local_tile.z * 4u), tid, info.x, info.y);
   }

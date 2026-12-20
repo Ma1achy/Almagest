@@ -32,11 +32,43 @@ fn local_candidates(id: vec2u, tid: u32) {
   local_mask = vec2u(atomicLoad(&visible[0]),atomicLoad(&visible[1]));
 }
 
+// With no points, the only live output of dv_setup is the four-tap
+// emission and total depth. Match its order, including clamped edges.
+@group(0) @binding(21) var t_dv_t: texture_2d<f32>;
+@group(0) @binding(22) var<storage,read> tile_counts: array<u32>;
+
+fn foreground(id: vec2u) -> vec4f {
+  let tile = id.y/16u*u32(obs.tile_cfg.x)+id.x/16u;
+  if (obs.low_down.w == 0. || tile_counts[tile] != 0u) {
+    return fg_emission[id.y*u32(obs.screen_cfg.x)+id.x];
+  }
+  let px = id.x;
+  let py = id.y;
+  let dims = vec2<i32>(textureDimensions(t_dv_t));
+  let u = vec2f(f32(px), f32(py)) * 0.5 - 0.25;
+  let j0 = vec2<i32>(floor(u));
+  let fr = u - floor(u);
+  var emission = vec3f(0);
+  var depth = vec4f(0);
+  for (var c = 0; c < 4; c++) {
+    let off = vec2<i32>(c & 1, c >> 1);
+    let j = clamp(j0 + off, vec2<i32>(0), dims - 1);
+    let wv = select(1. - fr, fr, off == vec2<i32>(1));
+    let w = wv.x * wv.y;
+    let tt = textureLoad(t_dv_t, j, 0);
+    // Column mass is used independently of the emission in dv_setup.
+    // Keep the rounded nonnegative weights separate from the RGB FMAs.
+    depth[c] = max(0., w * tt.x);
+    emission = fma(vec3f(w), tt.yzw, emission);
+  }
+  return vec4f(emission, max(0., depth.x + depth.y) + max(0., depth.z + depth.w));
+}
+
 @compute @workgroup_size(8,8)
 fn scene_tiles(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) tid: u32) {
   if (obs.sky_cfg.x>.5 && u_sky.wave_and_flags.y>1e-4) { local_candidates(id.xy,tid); }
   if (u_sky.sky_fx_cfg.z > .5) { tiled_sky_here = vec4f(tiled_field(id,tid),1); }
   if (any(id.xy >= vec2u(obs.screen_cfg.xy))) { return; }
   let stride = (u32(obs.screen_cfg.x)+15u)/16u*16u;
-  scene_plane[id.y*stride+id.x] = scene_radiance(vec2f(id.xy)+.5);
+  scene_plane[id.y*stride+id.x] = scene_radiance(vec2f(id.xy)+.5,foreground(id.xy));
 }
