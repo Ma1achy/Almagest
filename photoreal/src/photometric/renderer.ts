@@ -600,6 +600,7 @@ export class RenderResources {
   readonly prefetch?: Prefetch;
   private lastFieldPose = '';
   private lastPrefetchTimeMs = -1e9;
+  private previousFlyPos?: CameraState['flyPos'];
   private readonly populationWeights = new PopulationWeights();
   private lodWeightsCpu = new Float32Array(0);
   private dynamicStarsCpu = new Float32Array(0);
@@ -978,7 +979,8 @@ export class RenderResources {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.autoExpHistBuf = device.createBuffer({
-      size: AUTO_EXPOSURE_HIST_BINS * 8,
+      // Pattern counts, surface brightness counts and within-bin flux sums.
+      size: AUTO_EXPOSURE_HIST_BINS * 3 * Uint32Array.BYTES_PER_ELEMENT,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     });
     this.autoExpStateBuf = device.createBuffer({
@@ -2391,9 +2393,16 @@ export class RenderResources {
       });
     }
 
-    // Warm cells along the flight path.
+    // Scripted flights can supply successive positions without a velocity.
+    // Predict one step only after a cache miss. A wrong prediction can waste
+    // worker time, but the synchronous cut always completes for the real eye.
+    const pos = effCam.mode === 'fly' && !film ? effCam.flyPos : undefined;
+    const prev = this.previousFlyPos;
+    this.previousFlyPos = pos && [...pos];
+    const predict = !hasLiveVelocity && sfStats.cellMisses > 0 && pos && prev &&
+      (pos[0] !== prev[0] || pos[1] !== prev[1] || pos[2] !== prev[2]);
     if (
-      hasLiveVelocity &&
+      (hasLiveVelocity || predict) &&
       this.prefetch?.available &&
       tAfterSf - this.lastPrefetchTimeMs >= 32
     ) {
@@ -2405,7 +2414,9 @@ export class RenderResources {
       }
       this.lastPrefetchTimeMs = tAfterSf;
       const poses: CameraState[] = [{ ...effCam, flyVel: undefined, goToFlight: null }];
-      if (effCam.flyPos) {
+      if (predict) {
+        poses[0]!.flyPos = [2*pos[0]-prev[0], 2*pos[1]-prev[1], 2*pos[2]-prev[2]];
+      } else if (effCam.flyPos) {
         const [px, py, pz] = effCam.flyPos;
         const [vx, vy, vz] = vel!;
         poses.push(
@@ -2427,8 +2438,8 @@ export class RenderResources {
         type: 'prefetch',
         modelKey: this.lastModelKey,
         poses,
-        knownKeys: this.starfield.getCachedKeyList(3600),
-        maxNewCells: 32,
+        knownKeys: this.starfield.getCachedKeyList(4096),
+        maxNewCells: predict ? 256 : 32,
       };
       this.prefetch.post(req);
     }

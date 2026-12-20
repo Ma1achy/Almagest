@@ -31,9 +31,10 @@ struct AutoExposureUniform {
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
 // Bins 0-63 hold the exposure metric, 64-127 the displayed surface
-// brightness (sky excluded) that sets the black and white levels.
-var<workgroup> sh_bins: array<atomic<u32>, 128>;
-var<workgroup> sh_counts: array<u32, 128>;
+// brightness (sky excluded) that sets the black and white levels. Centre
+// Auto additionally sums linear flux within those bins in 128-191.
+var<workgroup> sh_bins: array<atomic<u32>, 192>;
+var<workgroup> sh_counts: array<u32, 192>;
 
 // Metering patterns, as on a camera body (Nikon/Canon manuals):
 //   0 matrix     uniform zones; the statistic ignores small bright points
@@ -89,7 +90,12 @@ fn build_lum_histogram(
       let r = (vec2f(f32(px)+1.5, f32(py)+1.5) - 0.5*scr) / max(0.5*scr.y, 1.0);
       let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r));
       // The display levels describe the whole frame, whatever the pattern.
-      atomicAdd(&sh_bins[64u+level_bin(dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x)], 1u);
+      let surface = dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x;
+      let level = level_bin(surface);
+      atomicAdd(&sh_bins[64u+level], 1u);
+      if (u_ae.cfg0.x == 2. && u_ae.cfg0.y == 1. && level > 0u) {
+        atomicAdd(&sh_bins[128u+level], level_offset(surface,level));
+      }
       let meter_w = u32(round(1024.0*w_f));
       if (meter_w > 0u) {
         atomicAdd(&sh_bins[lum_bin(lum)], meter_w);
@@ -98,7 +104,7 @@ fn build_lum_histogram(
   }
   workgroupBarrier();
 
-  if (tid < 128u) {
+  if (tid < 192u) {
     let local_c = atomicLoad(&sh_bins[tid]);
     if (local_c > 0u) {
       atomicAdd(&hist_bins[tid], local_c);
@@ -120,6 +126,38 @@ fn level_bin(surface: f32) -> u32 {
   if (surface<=exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }
   let bin = floor((log2(surface)-AUTO_EXPOSURE_MIN_LOG2)/LEVEL_BIN_WIDTH);
   return min(63u,1u+u32(bin));
+}
+
+// Integrate the detector's linear signal without rounding a whole patch
+// of uniform sky to a half-stop bin centre. Each 4x4 block contributes
+// at most 255, so even 2^24 blocks fit in an unsigned atomic sum.
+const LEVEL_SPAN = exp2(LEVEL_BIN_WIDTH) - 1.;
+fn level_start(i: u32) -> f32 {
+  return exp2(AUTO_EXPOSURE_MIN_LOG2 + (f32(i)-1.)*LEVEL_BIN_WIDTH);
+}
+fn level_offset(surface: f32, i: u32) -> u32 {
+  return u32(round(255.*clamp((surface/level_start(i)-1.)/LEVEL_SPAN,0.,1.)));
+}
+
+// A dark lane can cover the centre while most of the detector still
+// sees bright extended light. Limit Auto's dose to put the field's mean
+// irradiance at or below the same photographic key. Apply the same 2–98%
+// trim to reject isolated stars. Empty sky occupies area with zero flux.
+fn field_mean() -> f32 {
+  var total = 0.;
+  for (var i=64u; i<128u; i++) { total += f32(sh_counts[i]); }
+  var cum = f32(sh_counts[64u]);
+  var flux = 0.;
+  for (var i=1u; i<64u; i++) {
+    let count = f32(sh_counts[64u+i]);
+    let overlap = min(cum+count,.98*total) - max(cum,.02*total);
+    if (overlap > 0.) {
+      let offset = f32(sh_counts[128u+i]) / (255.*count);
+      flux += overlap * level_start(i) * (1.+LEVEL_SPAN*offset);
+    }
+    cum += count;
+  }
+  return flux / max(.96*total,1e-6);
 }
 
 fn level_percentile(q: f32, total: f32) -> f32 {
@@ -161,6 +199,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     // any early exit so the next metering pass can accumulate directly.
     sh_counts[tid] = atomicExchange(&hist_bins[tid], 0u);
     sh_counts[tid+64u] = atomicExchange(&hist_bins[tid+64u], 0u);
+    sh_counts[tid+128u] = atomicExchange(&hist_bins[tid+128u], 0u);
   }
   workgroupBarrier();
 
@@ -268,9 +307,12 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     // them 1.5 stops lower, inside the shoulder (ACES 2 ~0.8), and like a
     // body's highlight mode never exposes brighter than the mean: placing
     // p99.5 at white overexposed the low-contrast view from the Sun
-    // (floor .56, median .74). Centre and spot read their zone alone.
+    // (floor .56, median .74). Spot always reads its zone alone.
     var average = exp2(mean);
     if (pattern == 0u) { average = exp2(max(mean,highlight-6.5)); }
+    if (program == 2. && pattern == 1u) {
+      average = max(average,field_mean()+u_ae.cfg2.z);
+    }
     if (pattern == 3u) { average = exp2(max(mean,highlight-5.0)); }
     // V-band approximation, 1 nMgy/arcsec² = 22.5 AB mag/arcsec².
     let L = max(1e-10,average*1.08e-4);

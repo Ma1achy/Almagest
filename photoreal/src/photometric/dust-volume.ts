@@ -214,13 +214,18 @@ export class DustVolume {
       this.lodCopy = grown;
     }
     const common = Math.max(0, Math.min(n, this.lodCount));
-    let first = common, end = n > common ? n : 0;
-    for (let i = 0; i < n; i++) {
-      if (!Object.is(this.lodCopy[i], w[i])) {
-        first = Math.min(first, i);
-        end = Math.max(end, i + 1);
-        this.lodCopy[i] = w[i]!;
+    // Population normalization can change the entire catalogue between
+    // two moving cuts. Mirror exactly the contiguous span we will upload.
+    // New slots need a write even if the old shadow already has their value.
+    const prev = this.lodCopy;
+    let first = 0, end = 0;
+    while (first < common && Object.is(prev[first], w[first])) first++;
+    if (first < n) {
+      end = n;
+      if (n === common) {
+        while (end > first + 1 && Object.is(prev[end - 1], w[end - 1])) end--;
       }
+      prev.set(w.subarray(first, end), first);
     }
     if (n !== this.lodCount || first < end) this.dataVersion++;
     this.lodCount = n;

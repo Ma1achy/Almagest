@@ -55,3 +55,16 @@ it('uploads a leading weight that goes dark while the shadow grows', () => {
   expect(dust.noteLodWeights(Float32Array.of(0, 1, 0), 3)).toEqual({ first: 0, end: 3 });
   expect(dust.noteLodWeights(Float32Array.of(0, 1, 0, 0, 0), 5)).toEqual({ first: 3, end: 5 });
 });
+
+it('mirrors the uploaded weight span through shrink, regrowth and a shifted view', () => {
+  const dust = new DustVolume();
+  const w = Float32Array.of(9, 1, 0, 0, 1, 1).subarray(1);
+  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 0, end: 5 });
+  w.set([.5, 1, 0], 1);
+  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 1, end: 4 });
+  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 5, end: 0 });
+  expect(dust.noteLodWeights(w, 2)).toEqual({ first: 2, end: 0 });
+  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 2, end: 5 });
+  w[0] = 0;
+  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 0, end: 1 });
+});

@@ -1,8 +1,50 @@
 import { expect, it } from 'vitest';
 import type { CameraState } from '../../src/rosse-core/camera';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/photometric/types';
+import { encodeCellKey53, hashCellKey } from '../../src/photometric/volume/lattice';
+import {
+  packPopulationBits, packSplatFlags, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype,
+  SplatComponent, SplatProvenance, Word,
+} from '../../src/photometric/types';
+
+it('packs independent coarse and binary cells when reusing the point writer', async () => {
+  const { MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose } = await import('../../src/photometric/milky-way');
+  const model = generateProceduralSplats({ ...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
+  const camera: CameraState = {
+    inclDeg: 0, azDeg: 0, paDeg: 0, winding: 1, zoom: 1, width: 1280, height: 860,
+    baseScale256: 58.327, panGal: [0, 0, 0], ...sunPose(0, 0, 40), flyPos: [0, 0, 0],
+  };
+  const worker = new CameraStarfieldRefiner(true);
+  worker.setWorkerContext('centre', model.structureCtx);
+  const sample = () => worker.generatePrefetchCellsForPoses([camera], new Set(), 1500);
+  const first = sample(), cached = sample();
+  let binaries = 0;
+  for (const level of [2, 8]) {
+    const key = encodeCellKey53(level, 0, 0, 0);
+    const cell = first.find(c => c.key53 === key)!;
+    const words = new Uint32Array(cell.buffer);
+    expect(words.length).toBeGreaterThan(0);
+    expect(Buffer.from(cell.buffer).equals(Buffer.from(cached.find(c => c.key53 === key)!.buffer))).toBe(true);
+    expect(new Int32Array(cell.sourceAnchors!)).toEqual(new Int32Array(words.length / RADIATIVE_SPLAT_3D_FLOATS).fill(-1));
+    for (let i = 0; i < words.length; i += RADIATIVE_SPLAT_3D_FLOATS) {
+      const rank = (words[i + Word.seed_id]! - hashCellKey(level, 0, 0, 0)) >>> 0;
+      if (rank >= 1500) {
+        expect(level).toBe(8);
+        binaries++;
+      }
+      expect(words[i + Word.spec23]).toBe(0);
+      expect(words[i + Word.dust_or_neb]).toBe(0);
+      const age = f16BitsToF32(words[i + Word.spec01]! & 65535);
+      // The class is selected before binary16 rounding.
+      if (Math.abs(age - 7.6) < .002) continue;
+      const flags = packSplatFlags({ archetype: SplatArchetype.POINT_STAR, hierarchyLevel: Math.min(level, 7) });
+      expect(words[i + Word.meta]).toBe(packPopulationBits(
+        +(age < 7.6), SplatComponent.DISC, SplatProvenance.PROCEDURAL_SUB_PSF_LOD, flags));
+    }
+  }
+  expect(binaries).toBeGreaterThan(0);
+});
 
 it('uploads every changed record when the flux cut moves inside a cell', () => {
   const model = generateProceduralSplats({ ...PRESETS.spiral, seed: 628, nFgStars: 0, gcSwarm: 0.8 });
