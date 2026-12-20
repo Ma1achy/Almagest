@@ -481,7 +481,7 @@ const scenePass: FramePass = {
 /** The display scene: tiled field and scene radiance straight into the telescope input. */
 const sceneTilesPass: FramePass = {
   name: 'scene',
-  reads: [...COMPOSE_READS, 'tileCursors', 'dustVolume'],
+  reads: [...COMPOSE_READS],
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
   timestampSlots: [19],

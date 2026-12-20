@@ -1376,9 +1376,7 @@ export class RenderResources {
     this.sceneTilesBg = dev.createBindGroup({
       layout: this.sceneTilesPipe.getBindGroupLayout(0),
       entries: [...skyEntries.filter(({ binding }) => binding !== 14),
-        { binding: 16, resource: { buffer: this.telescope!.input } },
-        this.dustVolume.rasterEntries()[2]!,
-        { binding: 22, resource: { buffer: this.tileCursorsBuf! } }],
+        {binding: 16, resource: {buffer: this.telescope!.input}}],
     });
   }
 
@@ -1637,10 +1635,6 @@ export class RenderResources {
     // RMS pointing jitter, with guiding limiting total RMS to two samples.
     const guiding = virtual && (!obs.filmDevice || obs.filmDevice === 'telescope')
       ? .5 / grid.pixelScaleArcsec : 0;
-    // A stationary virtual display has no neighbouring foreground reads.
-    // Linear taps, film, filter layers and diagnostics need the whole plane.
-    f32[75] = Number(allowTiles && virtual && obs.presentMode === 1 && !dbgMode &&
-      this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0);
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
     this.owner.sanitise(f32.subarray(0, 60));
     this.owner.sanitise(f32.subarray(64));
