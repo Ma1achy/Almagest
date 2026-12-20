@@ -57,44 +57,10 @@ fn ss_surf(p: vec2f, fp: f32) -> vec2f {
   return textureSampleLevel(t_map, s_map, uv, i32(stellar_sys),lod).xy;
 }
 
-// Column integrals use the local galaxy model and the face-on map.
-// The host clears validity whenever it rebuilds that map. Compare every
-// other input by bits, including the system extent and the eight SEDs.
-// Rigid placement is applied later, outside this local integral.
-struct ColumnKey {
-  valid: u32,
-  dirty: u32,
-  bands: array<u32,24>,
-  model: array<u32,32>,
-}
-@group(0) @binding(7) var<storage,read_write> keys: array<ColumnKey,4>;
-
-@compute @workgroup_size(1)
-fn check_columns(@builtin(global_invocation_id) id: vec3u) {
-  let sys = id.x;
-  var dirty = keys[sys].valid == 0u;
-  let model = array<vec4f,8>(
-    clips[sys].cfg, clips[sys].bar, clips[sys].bulge, clips[sys].disc,
-    clips[sys].shape, clips[sys].spheroid, clips[sys].halo, clips[sys].halo_fit);
-  for (var k = 0u; k < 32u; k++) {
-    let word = bitcast<u32>(model[k/4u][k%4u]);
-    dirty = dirty || keys[sys].model[k] != word;
-    keys[sys].model[k] = word;
-  }
-  for (var k = 0u; k < 24u; k++) {
-    let word = peak[32u*sys+8u+k];
-    dirty = dirty || keys[sys].bands[k] != word;
-    keys[sys].bands[k] = word;
-  }
-  keys[sys].valid = 1u;
-  keys[sys].dirty = u32(dirty);
-}
-
 // Per column of the galaxy box: band emissivity summed over z, and the
 // luminosity-weighted moments (p, p.p).
 @compute @workgroup_size(8, 8)
 fn star_columns(@builtin(global_invocation_id) gid: vec3u) {
-  if (keys[gid.z].dirty == 0u) { return; }
   stellar_sys=gid.z; if (gid.x >= SS_COLS || gid.y >= SS_COLS) { return; }
   let r = ss_half();
   let cxy = 2.0 * r / f32(SS_COLS);
