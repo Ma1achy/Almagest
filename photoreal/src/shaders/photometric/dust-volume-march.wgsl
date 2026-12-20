@@ -5,6 +5,9 @@
 // #import ./stellar-field.wgsl
 // #import ./volume/vt-sample.wgsl
 
+// Item 3 toggle: algebraic dv_level_w (no log2/exp2) and per-ray hoisted dv_froxel.
+override RW_LEVEL_FROXEL: bool = false;
+
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
 // IR are read through the VolumeSampler (volume/vt-sample.wgsl, group 1):
 // the sparse brick tree's spans (vt_next skips empty nodes), the sampler's
@@ -104,7 +107,14 @@ fn dv_froxel_range() -> vec2f {
 
 // Light per unit kappa at half-resolution texel position xh (continuous) and axial t (march units).
 var<private> dv_fr: vec2f;
+var<private> dv_fr_uv: vec2f;
+var<private> dv_fr_log: vec2f;
 fn dv_froxel(xh: vec2f, t: f32) -> vec3f {
+  if (RW_LEVEL_FROXEL) {
+    let a = max(t + obs.screen_cfg.z, dv_fr.x);
+    let w = log2(a) * dv_fr_log.x + dv_fr_log.y;
+    return textureSampleLevel(t_froxel, s_lv, vec3f(dv_fr_uv, w), 0.0).xyz;
+  }
   let dims = vec3f(textureDimensions(t_froxel));
   let a = max(t + obs.screen_cfg.z, dv_fr.x);
   let w = log(a / dv_fr.x) / log(dv_fr.y / dv_fr.x);
@@ -227,6 +237,13 @@ fn dv_level_w(p:vec3f)->f32{
 fn local_level(i:u32,p:vec3f)->f32{
   let q = abs(p);
   let base = 61.44 * clips[i].lv[0].w;
+  if (RW_LEVEL_FROXEL) {
+    let inv_base = 1.0 / base;
+    let uz = 4.0 * q.z * inv_base;
+    let dz = min(uz, sqrt(8.0 * uz));
+    let uxy = max(q.x, q.y) * inv_base;
+    return clips[i].lv[0].w * clamp(max(uxy, dz), 1.0, 32.0);
+  }
   let height = log2(max(1e-6, 4. * q.z / base));
   let depth = min(height, .5 * (height + 3.));
   // Continuous in the level (a whole level's jump draws a seam where the
@@ -465,6 +482,12 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     dv_fr = dv_froxel_range();
     let xh = vec2f(xp, yp) * 0.5;
+    if (RW_LEVEL_FROXEL) {
+      let fdims = vec2f(textureDimensions(t_froxel).xy);
+      dv_fr_uv = xh / (u_acc.cfg.z * fdims);
+      let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
+      dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
+    }
     // The stellar grid's slab (outermost stellar level).
     let inv = 1.0 / select(dir, vec3<f32>(1e-12), abs(dir) < vec3<f32>(1e-12));
     let sb = dv_grid(n - 1u, true);

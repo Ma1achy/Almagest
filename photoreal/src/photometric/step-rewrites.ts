@@ -6,11 +6,13 @@
  */
 export const STEP_REWRITE_SOLAR_BRANCH = 1 << 0;
 export const STEP_REWRITE_DEAD_WORK    = 1 << 1;
+export const STEP_REWRITE_LEVEL_FROXEL = 1 << 2;
 
 /** Default bitmask enabled in production on exp/step-rewrites. */
 export const STEP_REWRITES_DEFAULT =
   STEP_REWRITE_SOLAR_BRANCH |
-  STEP_REWRITE_DEAD_WORK;
+  STEP_REWRITE_DEAD_WORK |
+  STEP_REWRITE_LEVEL_FROXEL;
 
 /** Read optional harness override from globalThis.__stepRewrites. */
 export function defaultStepRewrites(): number {
@@ -23,5 +25,6 @@ export function marchRewriteConstants(mask: number): Record<string, number> {
   return {
     RW_SOLAR_BRANCH: (mask & STEP_REWRITE_SOLAR_BRANCH) ? 1 : 0,
     RW_DEAD_WORK: (mask & STEP_REWRITE_DEAD_WORK) ? 1 : 0,
+    RW_LEVEL_FROXEL: (mask & STEP_REWRITE_LEVEL_FROXEL) ? 1 : 0,
   };
 }
