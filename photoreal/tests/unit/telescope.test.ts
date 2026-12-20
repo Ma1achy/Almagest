@@ -772,6 +772,15 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     pass.prepare(at(.55), undefined, false, true);
     expect(build).not.toHaveBeenCalled();
     expect(pass.pending).toBe(false);
+    // Reversing to the installed plan cancels the outstanding request.
+    pass.prepare(at(.57), undefined, false, true);
+    expect(pass.pending).toBe(true);
+    pass.prepare(at(.55), undefined, false, true);
+    expect(pass.pending).toBe(false);
+    reply(posts[1]!);
+    expect(ready).toHaveBeenCalledTimes(1);
+    expect(posts).toHaveLength(2);
+    build.mockClear();
     // Readbacks never defer or quantise.
     pass.prepare(at(.55));
     expect(build).toHaveBeenCalledTimes(1);

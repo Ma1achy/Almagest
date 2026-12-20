@@ -1128,7 +1128,13 @@ export class RenderResources {
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
         this.telescope = new TelescopePass(this.device, width, height, this.lease);
-        this.telescope.onPlan = () => this.owner.onOpticsReady?.();
+        this.telescope.onPlan = () => {
+          // A stationary, frozen-noise frame can otherwise take the detector
+          // shortcut forever. Re-enter prepare to install the worker result
+          // (or build synchronously after a worker failure).
+          this.opticalFrame = null;
+          this.owner.onOpticsReady?.();
+        };
         changed = true;
       }
       if (!this.tileCountsBuf || this.allocatedTiles < numTiles) {

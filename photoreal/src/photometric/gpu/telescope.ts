@@ -224,7 +224,12 @@ export class TelescopePass {
       deferred,
     ];
     const key = JSON.stringify(parts);
-    if (key === this.key) return this.preparePoints(points);
+    if (key === this.key) {
+      // A zoom reversal may return to the active scale before the reply.
+      this.wanted = undefined;
+      this.queued = undefined;
+      return this.preparePoints(points);
+    }
     const at = 0;
     const family = JSON.stringify(parts.slice(1, -1));
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
