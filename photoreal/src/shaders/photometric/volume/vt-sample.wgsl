@@ -247,7 +247,10 @@ struct VtDustTexels { c0: vec4f, c1: vec4f, c2: vec4f }
 fn vt_fetch_dust(n: u32, pl: vec3f) -> VtDustTexels {
   let o = vt_dust_owner(n);
   if (o == VT_NONE) { return VtDustTexels(vec4f(0.0), vec4f(0.0), vec4f(0.0, 1.0, 0.0, 0.0)); }
-  let node = vt_nodes[o];
+  return vt_read_page(vt_nodes[o], pl);
+}
+
+fn vt_read_page(node: VtNode, pl: vec3f) -> VtDustTexels {
   let uvw = vt_uvw(node.dust, node, pl, vt_atlas_dims(1u));
   let s = node.scale_dust;
   let ju = vt_tables[vt_sys_row + 14u].y;
@@ -469,6 +472,16 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
 // ------------------------------------------------------------ sampling
 // Pure in (p, fp, epoch): never residency (a miss is counted, gate 0) or history.
 fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
+  var unused: VtNode;
+  return vt_sample_page(s, p, fp, mask, unused, false);
+}
+
+// The span node is the first directory entry. If it owns a resident
+// brick and the sample resolves below this leaf, the entire owner lookup
+// reduces to that entry. Recheck containment because vt_next nudges the
+// entry point, and mip selection because the footprint grows along a ray.
+// All other cases retain the exact level blend, ancestor and miss rules.
+fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached: bool) -> VtPhys {
   var x: VtPhys;
   x.p = p;
   x.sys = select(0u, s.sys[0], s.n > 0u);
@@ -482,15 +495,24 @@ fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
     let fpl = max(fp, vt_frame.pix.y) * lw;
     let lev = vt_level(fpl, sys);
     let lv = i32(floor(lev));
-    let n = vt_locate(sys, s.node[k], pl, lv);
-    if (n == VT_NONE) { continue; }
-    let node = vt_nodes[n];
-    let up = vt_node_parent(node);
-    // Cone-trace mip: the read level blends toward its parent by 1 - frac;
-    // a content leaf above the read level is read alone.
-    let w = select(0.0, 1.0 - (lev - f32(lv)), vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys)));
+    let direct = cached && k == 0u && page.child == 0u && vt_node_level(page) < lv &&
+      (page.dust & VT_RESIDENT) != 0u && (page.dust & VT_SLOT_MASK) != VT_NO_SLOT && vt_contains(page, pl);
+    var n = s.node[k] + 0u;
+    var up = VT_NO_PARENT;
+    var w = 0.0;
+    if (!direct) {
+      n = vt_locate(sys, n, pl, lv);
+      if (n == VT_NONE) { continue; }
+      let node = vt_nodes[n];
+      up = vt_node_parent(node);
+      if (vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys))) {
+        w = 1.0 - (lev - f32(lv));
+      }
+    }
     if ((mask & (VT_DUST | VT_NEB)) != 0u) {
-      var b = vt_fetch_dust(n, pl);
+      var b: VtDustTexels;
+      if (direct) { b = vt_read_page(page, pl); }
+      else { b = vt_fetch_dust(n, pl); }
       if (w > 0.0) {
         let a = vt_fetch_dust(up, pl);
         b = VtDustTexels(mix(b.c0, a.c0, w), mix(b.c1, a.c1, w), mix(b.c2, a.c2, w));

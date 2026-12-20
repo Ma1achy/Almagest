@@ -496,9 +496,10 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         }
         let len = span.t1 - span.t0;
         let np = vt_prims(span, ray, &hits);
-        let owner = vt_nodes[span.node[0]].dust & VT_SLOT_MASK;
+        let page = vt_nodes[span.node[0]];
+        let owner = page.dust & VT_SLOT_MASK;
         if (m_lvl < 0 && owner != VT_NO_SLOT) {
-          m_lvl = max(vt_node_level(vt_nodes[span.node[0]]) - vt_systems[span.sys[0]].root_lo.w, 0);
+          m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
         }
         // A span too thin to dim anything: its exact smooth column, and one
         // jittered sample (no GAMER) for its scattered light and IR, scaled
@@ -551,7 +552,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           // wider than the footprint (an eighth on a resolved first frame,
           // a thirty-third on frames that are averaged).
           let fpg = max(fp, u_acc.cfg.x * step_w);
-          let x = vt_sample(span, eye + dir * tm, fpg, mask);
+          let x = vt_sample_page(span, eye + dir * tm, fpg, mask, page, true);
           vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
           let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
           var add = vec3f(0.0);
