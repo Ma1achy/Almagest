@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const reconstruction = readFileSync(resolve(here, 'resolve.wgsl'), 'utf8');
+const recurrent = readFileSync(resolve(here, 'temporal.wgsl'), 'utf8');
 const modes = ['mono', 'split', 'adapt', 'stride', 'dense', 'thin', 'anchor'];
 
 // Resource offsets are in f32 words. The counters occupy the first 16 bytes.
@@ -29,6 +30,32 @@ export function plan(width, height, mode) {
   };
 }
 
+function tileHeight(denominator) {
+  if (![32, 64].includes(denominator)) throw new Error('Expected 32 or 64');
+  return denominator / 8;
+}
+
+// The first 16 bytes are counters. Each reduced texel owns two generations
+// of output + state (2 x 8 floats), two guides (2 x 5) and eight knots.
+// Each sparse tile owns one 16-float record, including partial edge tiles.
+export function temporalPlan(width, height, denominator) {
+  const rowsPerTile = tileHeight(denominator);
+  if (![width, height].every(v => Number.isSafeInteger(v) && v > 0)) {
+    throw new Error('Expected positive integer march grid dimensions');
+  }
+  const groups = (x, y) => [Math.ceil(width / x), Math.ceil(height / y)];
+  const [columns, rows] = groups(8, rowsPerTile);
+  const guides = Math.ceil(width / 2) * Math.ceil(height / 2);
+  const rays = columns * rows;
+  return {
+    guides, rays, bytes: 16 + 136 * guides + 64 * rays,
+    guide12: groups(16, 16),
+    main: groups(128, 2 * rowsPerTile),
+    resolve11: groups(16, 16),
+    kernel14: groups(8, 8),
+  };
+}
+
 function replaceOnce(code, before, after) {
   if (!code.includes(before) || code.indexOf(before) !== code.lastIndexOf(before)) {
     throw new Error('Expected one march fragment matching ' + before);
@@ -38,6 +65,17 @@ function replaceOnce(code, before, after) {
 
 export function shader(source, name) {
   if (!modes.includes(name)) throw new Error('Unknown trial ' + name);
+  return specialize(source, name, reconstruction);
+}
+
+// Supply a trained WGSL fragment explicitly. No checkpoint or weights ship
+// in the application. The fragment reads f0..f3 and writes both state vectors.
+export function temporalShader(source, denominator, network) {
+  if (!network?.trim()) throw new Error('Expected a recurrent kernel');
+  return specialize(source, 'thin', replaceOnce(recurrent, '/*NET*/', network), tileHeight(denominator));
+}
+
+function specialize(source, name, resolveSource, rowsPerTile) {
   // Keep fine and guide calls in distinct counters on the count replay.
   let s = replaceOnce(source, 'atomicAdd(&vt_stats.spans, 1u);', '');
   s = replaceOnce(s, 'atomicAdd(&vt_stats.samples, 1u);',
@@ -45,7 +83,7 @@ export function shader(source, name) {
   // Snapshot the prefix of the original attenuated ray. The far contribution
   // includes attenuation by the foreground at the sample's original site.
   const prefix = 'dv_moment(e, tm);\n  }\n  ';
-  s = replaceOnce(s, prefix + 'if (dtau <= 0.0) { return; }', prefix +
+  if (!rowsPerTile) s = replaceOnce(s, prefix + 'if (dtau <= 0.0) { return; }', prefix +
     'if ((tm+obs.screen_cfg.z)*m_dlen<4.2){front12=vec4f(m_tau+dtau,m_emis);} if (dtau <= 0.0) { return; }');
   const a = s.indexOf('@compute', s.indexOf('// A shallow group'));
   const b = s.indexOf('  var knots =', a);
@@ -57,7 +95,7 @@ export function shader(source, name) {
   let trace = replaceOnce(s.slice(b, c), 'let near = obs.reserved0.z - shift;', 'let near=max(obs.reserved0.z-shift,tMin11);');
   trace = replaceOnce(trace, 'dir, 1e20, shift * fp_rate', 'dir, tMax11, shift * fp_rate');
   trace = replaceOnce(trace, 'let stars_on =', 'm_far=min(m_far,tMax11); let stars_on =');
-  trace = replaceOnce(trace, 'm_emis *= emis_scale;', 'm_emis *= emis_scale; front12=vec4f(front12.x,front12.yzw*emis_scale);');
+  if (!rowsPerTile) trace = replaceOnce(trace, 'm_emis *= emis_scale;', 'm_emis *= emis_scale; front12=vec4f(front12.x,front12.yzw*emis_scale);');
   const step = 'vert), fp / d_len) * u_acc.cfg.y';
   const scale = ['dense', 'anchor'].includes(name) ? '.5'
     : ['stride', 'thin'].includes(name) ? 'select(1.,3.,smooth12 && np==0u && vert>along/d_len)' : '1.';
@@ -65,14 +103,16 @@ export function shader(source, name) {
   let write = replaceOnce(s.slice(c, e), 'w * m_tau', 'w * ot.x');
   write = replaceOnce(write, 'ot = mix(pt, ot, w);', 'if (!ANCHOR) {ot = mix(pt, ot, w);}');
 
-  return s.slice(0,a)+`
-var<private> guiding:bool;
-var<private> smooth12:bool;
-var<private> front12:vec4f;
+  const options = rowsPerTile ? `const TILE=vec2u(8u,${rowsPerTile}u);
+const ANCHOR=false;` : `var<private> front12:vec4f;
 const ANCHOR=${name==='anchor'};
 const SIDE=${name==='thin'?8:4}u;
 const SPLIT=${name!=='mono'};
-const ADAPT=${!['mono','split'].includes(name)};
+const ADAPT=${!['mono','split'].includes(name)};`;
+  return s.slice(0,a)+`
+var<private> guiding:bool;
+var<private> smooth12:bool;
+${options}
 struct Ray11{a:vec4f,b:vec4f,t:vec4f}
 struct Camera11{r0:vec4f,r1:vec4f,r2:vec4f,eye:vec4f,state:vec4f}
 @group(3) @binding(0) var<uniform> camera:Camera11;
@@ -92,11 +132,10 @@ fn write11(g:vec2u,x:vec4f,y:vec4f,z:vec4f){
  ${write}
  textureStore(out_d,vec2i(g),vec4f(0));
 }
-` + s.slice(tail) + reconstruction;
+` + s.slice(tail) + resolveSource;
 }
 
-// Compile to stdout for offline validation, without writing into the source tree.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+export function expandedMarch() {
   const seen = new Set();
   function expand(path) {
     if (seen.has(path)) return '';
@@ -104,6 +143,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     return readFileSync(path, 'utf8').replace(/^\/\/\s*#import\s+(.+)$/gm,
       (_, file) => expand(resolve(dirname(path), file.trim())));
   }
-  const march = expand(resolve(here, '../../../src/shaders/photometric/dust-volume-march.wgsl'));
-  process.stdout.write(shader(march, process.argv[2]));
+  return expand(resolve(here, '../../../src/shaders/photometric/dust-volume-march.wgsl'));
+}
+
+// Compile to stdout for offline validation, without writing into the source tree.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.stdout.write(shader(expandedMarch(), process.argv[2]));
 }
