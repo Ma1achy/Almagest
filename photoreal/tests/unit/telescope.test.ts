@@ -794,3 +794,45 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     vi.restoreAllMocks();
   }
 });
+
+it.each([256, 512])('matches the radix-eight column butterfly to a direct DFT at N=%i', n => {
+  // Last forward stage and first inverse stage share the same eight bins.
+  const k = n/8 - 1;
+  const roots = new Float32Array(n);
+  for (let i=0; i<n/2; i++) {
+    const angle = -2*Math.PI*i/n;
+    roots.set([Math.cos(angle), Math.sin(angle)], 2*i);
+  }
+  const input = Float32Array.from({length: 16}, (_, i) => Math.sin(1.7*i));
+  const result = new Float32Array(32);
+  const shader = `
+    const N = ${n}u;
+    @group(0) @binding(0) var<storage,read> roots: array<vec2f>;
+    @group(0) @binding(1) var<storage,read> signal: array<vec2f>;
+    @group(0) @binding(2) var<storage,read_write> result: array<vec2f>;
+    ${telescope.slice(telescope.indexOf('fn product('), telescope.indexOf('fn fft('))}
+    ${telescope.slice(telescope.indexOf('alias Quad'), telescope.indexOf('fn beginColumn'))}
+    @compute @workgroup_size(1) fn main(){
+      var v: Octet;
+      for (var i=0u; i<8u; i++) { v[i] = signal[i]; }
+      let a = eight(v,${k}u,false);
+      let b = eight(a,0u,true);
+      for (var i=0u; i<8u; i++) { result[i] = a[i]; result[8u+i] = b[i]; }
+    }`;
+  new WgslExec(new WgslParser().parse(shader)).dispatchWorkgroups('main', 1, {0:[roots,input,result]});
+  for (let j=0; j<8; j++) {
+    let re=0, im=0;
+    for (let i=0; i<8; i++) {
+      const angle = -2*Math.PI*i*(k/n+j/8);
+      const x=input[2*i]!, y=input[2*i+1]!;
+      re += x*Math.cos(angle)-y*Math.sin(angle);
+      im += x*Math.sin(angle)+y*Math.cos(angle);
+    }
+    expect(result[2*j]).toBeCloseTo(re, 5);
+    expect(result[2*j+1]).toBeCloseTo(im, 5);
+    const angle = -2*Math.PI*j*k/n;
+    const x=input[2*j]!, y=input[2*j+1]!;
+    expect(result[16+2*j]).toBeCloseTo(8*(x*Math.cos(angle)-y*Math.sin(angle)), 5);
+    expect(result[17+2*j]).toBeCloseTo(8*(x*Math.sin(angle)+y*Math.cos(angle)), 5);
+  }
+});

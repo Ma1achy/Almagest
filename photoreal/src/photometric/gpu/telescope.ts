@@ -148,7 +148,12 @@ export class TelescopePass {
       let set = cache.get(n);
       if (!set) {
         set = stages.map((entryPoint, i) => fixed[i] ?? pipeline({
-          layout, compute: { module, entryPoint, constants: entryPoint === 'gather' ? { N: n } : { N: n, LANES: n / 4 } },
+          layout, compute: {
+            module, entryPoint,
+            constants: entryPoint === 'gather' ? { N: n } : {
+              N: n, LANES: entryPoint === 'columns' && (n === 256 || n === 512) ? n / 8 : n / 4,
+            },
+          },
         }));
         cache.set(n, set);
       }
