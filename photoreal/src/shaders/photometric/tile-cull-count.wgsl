@@ -366,12 +366,30 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // Projected star flags retain the v1 split level. Frame and family never enter flux_arch.
     let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
     let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u);
+    // Reserve two contiguous axis ranges, covering whole clipped
+    // tiles. A full table just leaves the inline integral.
+    var axes = vec2f(0);
+    if (half_width > 16. && obs.counts_pad.x < (1u<<22u)) {
+      let first = max(vec2i(utx0_s,uty0_s),vec2i(0))*16;
+      let end = min(vec2i(utx1_s,uty1_s)+1,vec2i(tiles_x_i,tiles_y_i))*16;
+      let count = u32(end.x-first.x+end.y-first.y);
+      let head = 2u*u32(obs.tile_cfg.z);
+      // Allocate in 16-pixel units. Fewer than 2^22 sources
+      // times at most 1024 units cannot wrap the counter.
+      if (count <= 16384u && arrayLength(&tile_counts) <= (1u<<24u)) {
+        let used = atomicAdd(&tile_counts[head],count/16u);
+        if (used+count/16u <= (arrayLength(&tile_counts)-head-1u)/16u) {
+          let start = head+1u+16u*used;
+          axes = vec2f(f32(start)-f32(first.x),f32(start+u32(end.x-first.x))-f32(first.y));
+        }
+      }
+    }
     proj_prims[idx] = TileProjectedPrim(
       vec4<f32>(cx_px_s, cy_px_s, select(1. - transmission_weight, -obs.low_origin.w, sp.quat.w == 2.), ext_s * ext_s),
       vec4<f32>(0.0),
       vec4<f32>(0.0),
       // Axial offset (depth - shift) for the dust volume transmittance.
-      vec4<f32>(0.0, 0.0, 0.0, -mu_v.z),
+      vec4<f32>(axes, 0.0, -mu_v.z),
       vec4<f32>(point_flux, bitcast<f32>(arch_flags_s)),
     );
 
@@ -380,7 +398,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       pack_tile_i16(utx0_s) | (pack_tile_i16(uty0_s) << 16u),
       pack_tile_i16(utx1_s) | (pack_tile_i16(uty1_s) << 16u),
       depth13_s,
-      prio_tag_s,
+      prio_tag_s | select(0u,8u,any(axes != vec2f(0))),
     );
 
     let ty_lo_s = max(uty0_s, 0);

@@ -462,7 +462,6 @@ export class RenderResources {
   private shortSortBg: GPUBindGroup | null = null;
   private sortTilesPipe: GPUComputePipeline | null = null;
   private rasterTilesPipe: GPUComputePipeline | null = null;
-  private autoExpClearPipe: GPUComputePipeline | null = null;
   private autoExpHistPipe: GPUComputePipeline | null = null;
   private autoExpAdaptPipe: GPUComputePipeline | null = null;
   private skyDisplayPipe: GPURenderPipeline | null = null;
@@ -557,7 +556,6 @@ export class RenderResources {
   private readonly rowOffsets: GPUBuffer[] = [];
   private sortBg: GPUBindGroup | null = null;
   private rasterBg: GPUBindGroup[] | null = null;
-  private autoExpClearBg: GPUBindGroup | null = null;
   private autoExpHistBg: GPUBindGroup | null = null;
   private autoExpAdaptBg: GPUBindGroup | null = null;
   private displayBundle?: GPURenderBundle;
@@ -775,7 +773,6 @@ export class RenderResources {
     this.sortBg = null;
     this.rasterBg = null;
     this.spillBg = null;
-    this.autoExpClearBg = null;
     this.autoExpHistBg = null;
     this.autoExpAdaptBg = null;
     this.displayBundle = undefined;
@@ -922,10 +919,6 @@ export class RenderResources {
     const autoExpMod = device.createShaderModule({
       code: resolveShaderImports(autoExposureHistWgsl),
     });
-    this.autoExpClearPipe = this.lease!.scope('Pipeline autoExpClearPipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: { module: autoExpMod, entryPoint: 'clear_lum_histogram' },
-    }));
     this.autoExpHistPipe = this.lease!.scope('Pipeline autoExpHistPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: autoExpMod, entryPoint: 'build_lum_histogram' },
@@ -1166,7 +1159,9 @@ export class RenderResources {
         this.tileCursorsBuf?.destroy();
 
         this.tileCountsBuf = this.device.createBuffer({
-          size: capTiles * 8,
+          // One allocation counter and a bounded cache of separable
+          // Gaussian weights. The leading diagnostic counts are unchanged.
+          size: capTiles * 8 + 4 + (1 << 21),
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
         });
         // Offsets, then the ids and count of tiles the sort pass visits.
@@ -1260,6 +1255,8 @@ export class RenderResources {
       entries: [
         { binding: 0, resource: { buffer: this.obsBuf! } },
         { binding: 1, resource: { buffer: this.tileBoundsBuf! } },
+        { binding: 2, resource: { buffer: this.tileCountsBuf! } },
+        { binding: 8, resource: { buffer: this.projPrimsBuf! } },
         { binding: 3, resource: { buffer: this.tileOffsetsBuf! } },
         { binding: 5, resource: { buffer: this.tileCursorsBuf! } },
         { binding: 6, resource: { buffer: this.tilePool() } },
@@ -1298,6 +1295,7 @@ export class RenderResources {
       { binding: 1, resource: { buffer: this.projPrimsBuf! } },
       { binding: 5, resource: { buffer: this.fgEmissionBuf! } },
       { binding: 6, resource: { buffer: this.fgTransBuf! } },
+      { binding: 8, resource: { buffer: this.tileCountsBuf! } },
       ...this.dustVolume.rasterEntries(),
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
@@ -1306,10 +1304,6 @@ export class RenderResources {
       entries: [...rasterEntries, bounds],
     });
 
-    this.autoExpClearBg = dev.createBindGroup({
-      layout: this.autoExpClearPipe!.getBindGroupLayout(0),
-      entries: [{ binding: 3, resource: { buffer: this.autoExpHistBuf! } }],
-    });
     this.autoExpHistBg = dev.createBindGroup({
       layout: this.autoExpHistPipe!.getBindGroupLayout(0),
       entries: [
@@ -2255,8 +2249,6 @@ export class RenderResources {
     b.spillPipe = this.spillPipe!;
     b.spillBg = this.spillBg!;
     b.spillDispatch = this.spillDispatch!;
-    b.autoExpClearPipe = this.autoExpClearPipe!;
-    b.autoExpClearBg = this.autoExpClearBg!;
     b.autoExpHistPipe = this.autoExpHistPipe!;
     b.autoExpHistBg = this.autoExpHistBg!;
     b.autoExpAdaptPipe = this.autoExpAdaptPipe!;
