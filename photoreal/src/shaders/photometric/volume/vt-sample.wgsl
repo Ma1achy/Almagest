@@ -74,6 +74,7 @@ var<private> vt_sys_row: u32;
 fn vt_load(sys: u32) {
   if (sys == vt_loaded) { return; }
   vt_loaded = sys;
+  if (RW_CELL_CACHE) { gamer_cache_reset(); }
   let r = vt_systems[sys].tables.x;
   vt_sys_row = r;
   // Field by field (the WGSL interpreter in the unit tests drops array-valued constructor args).
