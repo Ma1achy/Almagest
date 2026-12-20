@@ -156,8 +156,10 @@ fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>) {
     x.p = p;
     x.sys = s;
     x.kappa = vec4f(1.0, 0.0, 0.0, 0.0);
-    x.shadow[0] = l[0];
-    x.shadow[1] = l[1];
+    vt_load(s);
+    let h = vt_heights(pl).h.y;
+    x.shadow[0] = vt_restore_shadow(s, pl, h, 0u, l[0]);
+    x.shadow[1] = vt_restore_shadow(s, pl, h, 4u, l[1]);
     // Every overlapping system's light groups light the dust here (a per-sample
     // read took only the span's first system's).
     j += vt_emit3(x, dir, fp, VT_LIGHT);

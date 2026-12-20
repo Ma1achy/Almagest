@@ -163,3 +163,22 @@ describe('VolumeSampler v1 twin', () => {
     expect(stats[0]).toBeGreaterThan(0);
   });
 });
+
+test('the light cache restores a constant sheet at the receiver after interpolation', () => {
+  const c: V3 = [0, 0, 0], h = 0.01;
+  const column = (p: V3) => VtTwin.shadowColumn(p, c, h, true);
+  expect(column(c)).toBe(0);
+  expect(column([0, 0, 1])).toBeCloseTo(0.5, 7);
+  expect(column([0.1, 0, 0])).toBeCloseTo(0.1 * 0.906899682 / (2 * h), 7);
+  const ends: V3[] = [[0.1, 0, -0.03], [0.1, 0, 0.03]];
+  const tau = (p: V3) => {
+    const r = Math.hypot(...p);
+    let sum = 0;
+    for (let i = 0; i < 1024; i++) sum += VtTwin.sech2(p[2] * (i + 0.5) / 1024, h);
+    return 0.7 * r * sum / 1024;
+  };
+  const residual = ends.reduce((a, p) => a + 0.5 * tau(p) / column(p), 0);
+  const mid: V3 = [0.1, 0, 0];
+  expect(residual * column(mid)).toBeCloseTo(tau(mid), 6);
+  expect(VtTwin.shadowColumn(mid, c, h, false)).toBeCloseTo(0.1, 7);
+});

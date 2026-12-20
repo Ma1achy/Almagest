@@ -378,9 +378,13 @@ fn fill_light(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index)
   for (var t = li; t < 1000u; t += 64u) {
     let k = vec3u(t % 10u, (t / 10u) % 10u, t / 100u);
     let pl = lo + (vec3f(k) - 0.5) * (e / 8.0);
+    vt_load(sys);
+    let h = vt_heights(pl).h.y;
     var sh = array<f32, 8>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     for (var g = 0u; g < ng; g++) {
-      sh[g] = vt_light_tau(sys, pl, vt_tables[row + 2u * g].xyz, fp);
+      let c = vt_tables[row + 2u * g].xyz;
+      let col = vt_shadow_column(pl, c, h);
+      if (col > 0.0) { sh[g] = min(65504.0, vt_light_tau(sys, pl, c, fp) / col); }
     }
     let o = (k.y + 10u * k.z) * VT_LIGHT_ROW_U32 + 2u * k.x;
     f_staging[s0 + o] = pack2x16float(vec2f(sh[0], sh[1]));

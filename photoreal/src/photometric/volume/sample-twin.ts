@@ -234,6 +234,13 @@ export class VtTwin {
     return [c.blend * c.sol[0] * VtTwin.sech2(d, h[0]!), c.blend * c.sol[1] * VtTwin.sech2(d, h[1]!),
       c.blend * c.sol[2] * VtTwin.sech2(d, h[2]!), c.blend * c.sol[3] * VtTwin.expp(d, Math.max(hw, 1e-6))];
   }
+  static shadowColumn(p: V3, c: V3, h: number, single: boolean): number {
+    const dz = c[2] - p[2], r = Math.hypot(c[0] - p[0], c[1] - p[1], dz);
+    if (!r) return 0;
+    const mean = !single ? 1 : Math.abs(dz) < 0.01 * h
+      ? VtTwin.sech2(0.5 * (p[2] + c[2]), h) : VtTwin.sech2CdfDiff(p[2], c[2], h) / dz;
+    return Math.max(0.001, r * mean);
+  }
   static sech2(d: number, h: number) { const rate = 1.813799364 / h, e = Math.exp(-Math.abs(d) * rate); return rate * e / ((1 + e) * (1 + e)); }
   static gauss(d: number, h: number) { return Math.exp(-0.5 * (d / h) ** 2) / (2.506628275 * h); }
   static expp(d: number, h: number) { return Math.exp(-Math.abs(d) / h) / (2 * h); }
@@ -527,6 +534,11 @@ export class VtTwin {
       if ((mask & VT_LIGHT) && k === 0) {
         let l = this.fetchLight(n, pl);
         if (w > 0) { const a = this.fetchLight(up, pl); l = l.map((v, i) => mix(v, a[i]!, w)); }
+        const h = this.heights(pl).h[1], row = this.sysU(sys, VtSystemFloat.tables + 1);
+        for (let g = 0; g < Math.min(Math.floor(this.row(2)[3]), 8); g++) {
+          const c = this.row(row + 2 * g);
+          l[g] = l[g]! * VtTwin.shadowColumn(pl, [c[0], c[1], c[2]], h, this.tree.frame.systems === 1);
+        }
         x.shadow = l;
       }
     }

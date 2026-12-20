@@ -271,6 +271,38 @@ fn vt_light_owner(n0: u32) -> u32 {
   return VT_NONE;
 }
 
+// The light atlas holds tau / C. C is the column of a unit-surface
+// sech² disc along the light chord, using the cold gas height at the
+// receiver. Interpolate only the residual across both texels and levels.
+// Use path length alone across systems with different disc normals.
+// A finite floor bounds half precision coefficients in the disc tails.
+fn vt_shadow_column(p: vec3f, c: vec3f, h: f32) -> f32 {
+  let r = length(c - p);
+  if (r == 0.0) { return 0.0; }
+  let dz = c.z - p.z;
+  var mean = 1.0;
+  if (vt_frame.epoch.z == 1u) {
+    if (abs(dz) < 0.01 * h) {
+      mean = vt_sech2(0.5 * (p.z + c.z), h);
+    } else {
+      mean = vt_sech2_cdf_diff(p.z, c.z, h) / dz;
+    }
+  }
+  return max(0.001, r * mean);
+}
+
+// Reconstruct at the query, after filtering. Each vec4 holds four groups.
+fn vt_restore_shadow(sys: u32, pl: vec3f, h: f32, base: u32, residual: vec4f) -> vec4f {
+  let row = vt_systems[sys].tables.y + 2u * base;
+  let ng = min(u32(vt_tables[2].w), 8u);
+  var scale = vec4f(1.0);
+  if (base < ng) { scale.x = vt_shadow_column(pl, vt_tables[row].xyz, h); }
+  if (base + 1u < ng) { scale.y = vt_shadow_column(pl, vt_tables[row + 2u].xyz, h); }
+  if (base + 2u < ng) { scale.z = vt_shadow_column(pl, vt_tables[row + 4u].xyz, h); }
+  if (base + 3u < ng) { scale.w = vt_shadow_column(pl, vt_tables[row + 6u].xyz, h); }
+  return residual * scale;
+}
+
 // Light bricks: 8^3 interior in 10^3 slots (two flat 10 x 10 x 4 per slot).
 fn vt_fetch_light(n: u32, pl: vec3f) -> array<vec4f, 2> {
   let o = vt_light_owner(n);
@@ -556,8 +588,9 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
         let a = vt_fetch_light(up, pl);
         l = array<vec4f, 2>(mix(l[0], a[0], w), mix(l[1], a[1], w));
       }
-      x.shadow[0] = l[0];  // element-wise (the test interpreter drops whole-array stores)
-      x.shadow[1] = l[1];
+      let h = vt_heights(pl).h.y;
+      x.shadow[0] = vt_restore_shadow(sys, pl, h, 0u, l[0]);
+      x.shadow[1] = vt_restore_shadow(sys, pl, h, 4u, l[1]);
     }
   }
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
