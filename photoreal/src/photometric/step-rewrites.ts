@@ -15,7 +15,12 @@ export const STEP_REWRITE_COMPACT_MEM  = 1 << 7;
 /** Separately toggled (Item 9): vectorised triple32 GAMER lattice hash (changes noise realisation, preserves statistics). */
 export const STEP_REWRITE_FAST_HASH    = 1 << 8;
 
-/** Default bitmask enabled in production on exp/step-rewrites (Items 1-8; Item 9 separately toggled). */
+/**
+ * Default bitmask enabled in production on exp/step-rewrites:
+ * Items 1-6 + 8 (exact/bounded rewrites + compact r16f atlas).
+ * Item 7 (cell cache) is off by default (regressed on M3 due to +9 live regs & SIMD divergence).
+ * Item 9 (triple32 GAMER hash) is separately toggled (changes noise realisation; stats <0.2%).
+ */
 export const STEP_REWRITES_DEFAULT =
   STEP_REWRITE_SOLAR_BRANCH |
   STEP_REWRITE_DEAD_WORK |
@@ -23,7 +28,6 @@ export const STEP_REWRITES_DEFAULT =
   STEP_REWRITE_STELLAR |
   STEP_REWRITE_TRANS |
   STEP_REWRITE_REGS |
-  STEP_REWRITE_CELL_CACHE |
   STEP_REWRITE_COMPACT_MEM;
 
 /** Read optional harness override from globalThis.__stepRewrites. */
