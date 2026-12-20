@@ -40,7 +40,7 @@ describe('sky-and-lensing shader modules', () => {
     expect(skyAndLensingShaderCode()).toBe(expected);
   });
 
-  it('declares each function and struct once and keeps both entry points', () => {
+  it('declares each function and struct once and keeps the scene and detector entry points', () => {
     const code = skyAndLensingShaderCode();
     expect(code).not.toMatch(/#import/);
     const names = [...code.matchAll(/^(?:fn|struct)\s+([A-Za-z_][A-Za-z0-9_]*)/gm)].map((m) => m[1]);
@@ -48,7 +48,7 @@ describe('sky-and-lensing shader modules', () => {
     expect(code).toMatch(/@vertex\s+fn vs_main\(/);
     expect(code).toMatch(/@fragment\s+fn fs_main\(/);
     const bindings = [...code.matchAll(/@group\(0\) @binding\((\d+)\)/g)].map((m) => Number(m[1]));
-    expect(bindings).toEqual([0, 1, 2, 3, 4, 6, 7, 12, 14, 15, 16, 17, 18]);
+    expect(bindings).toEqual([0, 1, 2, 3, 4, 6, 7, 12, 14, 15, 19, 20, 16, 17, 18]);
   });
 
   it('keeps the cirrus gate used when Milky Way stars were disabled', () => {

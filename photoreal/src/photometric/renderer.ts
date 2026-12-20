@@ -129,7 +129,7 @@ import {
 } from './subsystems/camera-starfield';
 import { tierBudgets } from './subsystems/galaxy-field';
 import { SUBMIT_BUDGET_MS, splitEncoder } from './gpu/submit-budget';
-import { heapPressured } from './gpu/memory-budget';
+import { deviceMemoryBudget, heapPressured } from './gpu/memory-budget';
 import { observingSite } from './observe/budget';
 import { displayLevels, PRESS_STRETCH } from './observe/tone';
 import {
@@ -537,6 +537,7 @@ export class RenderResources {
   private spillPipe: GPUComputePipeline | null = null;
   private spillBg: GPUBindGroup | null = null;
   private tileCursorsBuf: GPUBuffer | null = null;
+  private readonly mobile = deviceMemoryBudget().mobile;
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
@@ -792,7 +793,7 @@ export class RenderResources {
     const usableBytes = Math.min(
       device.limits.maxStorageBufferBindingSize,
       device.limits.maxBufferSize,
-      targetTileBytes,
+      this.mobile ? 4 << 20 : targetTileBytes,
     );
     // Multiple of 256 so IEEE-754 f32 in obs.tile_cfg.w is 100% bit-exact up to 2^31!
     this.maxTilePairs = Math.max(
@@ -1111,7 +1112,15 @@ export class RenderResources {
     this.invalidateBindGroups();
   }
 
-  private ensureViewportBuffers(width: number, height: number): {
+  // The final raster (including spill) consumes all sorted entries before
+  // scene composition overwrites the telescope input. Each filter rebuilds
+  // the lists. Keep a separate spill pool only for very small viewports.
+  private tilePool() {
+    const input = this.telescope!.input;
+    return this.mobile && input.size >= this.tileEntriesBuf!.size ? input : this.tileEntriesBuf!;
+  }
+
+  private ensureViewportBuffers(width: number, height: number, overdraw = false): {
     tilesX: number;
     tilesY: number;
     numTiles: number;
@@ -1167,19 +1176,23 @@ export class RenderResources {
         changed = true;
       }
 
-      if (!this.fgEmissionBuf || this.allocatedPixels < numPixels) {
-        const capPix = Math.max(numPixels, 65536);
+      const padded = Math.ceil(width / 16) * 16 * height;
+      if (!this.fgEmissionBuf || this.allocatedPixels < padded ||
+          (this.mobile && this.allocatedPixels > 2*Math.max(padded,65536))) {
+        const capPix = Math.max(padded, 65536);
         this.fgEmissionBuf?.destroy();
-        this.fgTransBuf?.destroy();
         this.fgEmissionBuf = this.device.createBuffer({
           size: capPix * 16,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
         });
-        this.fgTransBuf = this.device.createBuffer({
-          size: capPix * 16,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-        });
         this.allocatedPixels = capPix;
+        changed = true;
+      }
+      // Only debug mode 5 writes or reads the overdraw plane.
+      const bytes = overdraw ? numPixels * 16 : 16;
+      if (this.fgTransBuf?.size !== bytes) {
+        this.fgTransBuf?.destroy();
+        this.fgTransBuf = this.device.createBuffer({size: bytes, usage: GPUBufferUsage.STORAGE});
         changed = true;
       }
 
@@ -1261,7 +1274,7 @@ export class RenderResources {
         { binding: 2, resource: { buffer: this.tileCountsBuf! } },
         { binding: 3, resource: { buffer: this.tileOffsetsBuf! } },
         { binding: 4, resource: { buffer: this.spillDispatch! } },
-        { binding: 6, resource: { buffer: this.tileEntriesBuf! } },
+        { binding: 6, resource: { buffer: this.tilePool() } },
       ],
     });
 
@@ -1272,7 +1285,7 @@ export class RenderResources {
         { binding: 1, resource: { buffer: this.tileBoundsBuf! } },
         { binding: 3, resource: { buffer: this.tileOffsetsBuf! } },
         { binding: 5, resource: { buffer: this.tileCursorsBuf! } },
-        { binding: 6, resource: { buffer: this.tileEntriesBuf! } },
+        { binding: 6, resource: { buffer: this.tilePool() } },
       ],
     });
 
@@ -1280,7 +1293,7 @@ export class RenderResources {
       { binding: 0, resource: { buffer: this.obsBuf! } },
       { binding: 2, resource: { buffer: this.tileOffsetsBuf! } },
       { binding: 3, resource: { buffer: this.tileCursorsBuf! } },
-      { binding: 4, resource: { buffer: this.tileEntriesBuf! } },
+      { binding: 4, resource: { buffer: this.tilePool() } },
     ];
     const bounds = { binding: 7, resource: { buffer: this.tileBoundsBuf! } };
     const bands = Math.ceil(this.telescope!.height / (TILE_SIZE_PX * TILE_ROWS));
@@ -1361,11 +1374,11 @@ export class RenderResources {
     const cells = {buffer: this.telescope!.input};
     this.cellWrite = dev.createBindGroup({
       layout: this.exposeCells.getBindGroupLayout(0),
-      entries: [...outputEntries, {binding: 18, resource: cells}],
+      entries: [...outputEntries, {binding: 19, resource: cells}],
     });
     this.cellRead = dev.createBindGroup({
       layout: this.displayCells.getBindGroupLayout(0),
-      entries: [...outputEntries, ...this.displayLuts[this.gamut], {binding: 19, resource: cells}],
+      entries: [...outputEntries, ...this.displayLuts[this.gamut], {binding: 20, resource: cells}],
     });
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
@@ -1542,6 +1555,7 @@ export class RenderResources {
     // thresholds directly to nMgy/px loses diffuse light on fine grids.
     f32[30] = obs.presentMode === 1 ? displayAreaRatio(params, camera, obs) : 1;
     f32[31] = obs.enableDust ? 1.0 : 0.0;
+    if (this.mobile) this.maxTilePairs = Math.floor(this.tilePool().size / (256*TILE_ENTRY_BYTES))*256;
     f32[32] = tilesX; f32[33] = tilesY; f32[34] = numTiles; f32[35] = this.maxTilePairs;
     f32[36] = compiledLut.kExt[0]; f32[37] = compiledLut.kExt[1]; f32[38] = compiledLut.kExt[2]; f32[39] = obs.provenanceFilter;
 
@@ -2324,10 +2338,11 @@ export class RenderResources {
     const data = this.currentData!;
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
-    const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
+    const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h, obs.shaderDebugMode === 5);
     const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
       ? obs.filmDevice : undefined;
     if (film) {
+      this.telescope!.releaseTransfer();
       camera = filmCamera(camera,film,obs.filmCrop,obs.filmPresentation);
       obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
         cameraPreset:'ideal_space',exposureProgram:undefined,apertureDiameterM:undefined,
@@ -2499,6 +2514,7 @@ export class RenderResources {
       }
     }
     const supplements = !dbg && !this.opticalCamera.virtualCamera ? this.supplements : [];
+    if (!film && !supplements.length) ctx.telescope.releaseScene();
     if (!film) ctx.telescope.prepare(
       {
         supplements,
@@ -2525,8 +2541,9 @@ export class RenderResources {
       // film controls only enter FilmPass, which still runs every frame.
       const sceneKey = JSON.stringify([this.modelRebuilds,orderedFields(effCam),orderedFields(obs),showCritCaustics],
         (key,value) => key.startsWith('film') && key !== 'filmDevice' ? undefined : value);
-      if (this.dustVolume.accumulating || previousFilmScene !== sceneKey || !hierRes.weightsUnchanged || !sfStats.weightsUnchanged ||
-          tasks.length || sfStats.splatsChanged || points || collectDebug || reference) {
+      const sceneChanged = this.dustVolume.accumulating || previousFilmScene !== sceneKey || !hierRes.weightsUnchanged || !sfStats.weightsUnchanged ||
+          tasks.length || sfStats.splatsChanged || !!points || collectDebug || reference;
+      if (sceneChanged) {
         tsMask = filmSceneGraph.execute(enc,ctx);
       }
       // A full film snapshot still computes the same incident photons.
@@ -2538,7 +2555,7 @@ export class RenderResources {
       const format = this.previewFormat ?? this.format;
       if (!this.film || this.film.width !== w || this.film.height !== h || this.film.format !== format) {
         this.film?.destroy();
-        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,format,this.lease,() => this.telescope!));
+        this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,format,this.lease,() => this.telescope!,() => this.fgEmissionBuf!));
       }
       if (ctx.tsOn) tsMask |= 1 << 14;
       this.film.encode(enc,ctx.telescope.scene,targetView,{
@@ -2556,7 +2573,7 @@ export class RenderResources {
         dust: obs.filmDust, hair: obs.filmHair, scratches: obs.filmScratches, lightPiping: obs.filmLightPiping,
         backingFog: obs.filmBackingFog, pressureMarks: obs.filmPressureMarks, frameNumber: obs.filmFrameNumber,
         crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed, exposure: obs.filmExposureIndex ?? (grainPerExposure(film,obs.filmGrainPerExposure) ? this.exposureSeed : 0),
-      }, false, this.filmTimestamps(ctx.tsOn));
+      }, false, this.filmTimestamps(ctx.tsOn), Boolean(sceneChanged));
     } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.

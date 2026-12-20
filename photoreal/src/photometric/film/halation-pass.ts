@@ -6,6 +6,7 @@ import type {Medium} from './device';
 interface Level {
   field:GPUBuffer;
   result:GPUBuffer[];
+  slice?:number;
   taps:GPUBuffer;
   info:GPUBuffer;
   width:number;
@@ -94,7 +95,7 @@ export class HalationPass {
 
   destroy() {
     this.levels.forEach(({field,result,taps,info},i)=>{
-      if (i) { field.destroy(); result.forEach(b=>b.destroy()); }
+      if (i) { field.destroy(); if (!this.levels[i]!.slice) result.forEach(b=>b.destroy()); }
       taps.destroy(); info.destroy();
     });
     this.levels=[];
@@ -102,7 +103,7 @@ export class HalationPass {
     this.key='';
   }
 
-  configure(stock:Medium,params:Float32Array,field:GPUBuffer,result:GPUBuffer[],sources?:Spectrum[],lineNm?:number,options?:HalationOptions) {
+  configure(stock:Medium,params:Float32Array,field:GPUBuffer,result:GPUBuffer[],sources?:Spectrum[],lineNm?:number,options?:HalationOptions,rows?:GPUBuffer) {
     const key=stock.id+':'+params[6]+':'+params[2]+':'+lineNm+':'+JSON.stringify([sources,options]);
     if (key!==this.key) {
       const fieldDependent=result.length===3;
@@ -130,8 +131,13 @@ export class HalationPass {
           if(row.length!==values.length) throw Error('Inconsistent film stencil layout');
           if(row.length) this.device.queue.writeBuffer(taps,speed*row.byteLength,row);
         });
-        this.levels.push({width,height,stride,info,taps,
-          field:i ? buffer(width*height*16) : field,result:i ? result.map(()=>buffer(width*height*16)) : result});
+        // The prefix workspace is idle between project and the lens.
+        // Store the largest coarse level in disjoint aligned ranges.
+        const alignment=this.device.limits.minStorageBufferOffsetAlignment;
+        const pitch=Math.ceil(width*height*16/alignment)*alignment;
+        const slice=i===1 && rows && pitch*result.length<=rows.size ? pitch : undefined;
+        this.levels.push({width,height,stride,info,taps,slice,
+          field:i ? buffer(width*height*16) : field,result:i ? result.map(()=>slice ? rows! : buffer(width*height*16)) : result});
         width=Math.ceil(width/2); height=Math.ceil(height/2);
       });
       this.key=key;
@@ -152,7 +158,14 @@ export class HalationPass {
       let group=this.groups.get(key);
       if (!group) {
         group=this.device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
-          entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))});
+          entries:buffers.map((buffer,binding)=>{
+            const level = binding===2 || binding===6 || binding===7 ? l :
+              binding===5 || binding===8 || binding===9 ? this.levels[this.levels.indexOf(l)+1] : undefined;
+            const speed = binding===2 || binding===5 ? 0 : binding===6 || binding===8 ? 1 : 2;
+            const slice = level?.slice;
+            return {binding,resource:slice && level.result[speed]===buffer ?
+              {buffer,offset:speed*slice,size:slice} : {buffer}};
+          })});
         this.groups.set(key,group);
       }
       pass.setBindGroup(0,group);

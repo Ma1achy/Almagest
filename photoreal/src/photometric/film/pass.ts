@@ -95,7 +95,8 @@ export class FilmPass {
 
   constructor(private device: GPUDevice, readonly width: number, readonly height: number,
               readonly format: GPUTextureFormat, private readonly lease?: Lease,
-              private readonly borrowed?: () => Workspace) {
+              private readonly borrowed?: () => Workspace,
+              private readonly foreground?: () => GPUBuffer) {
     this.stride = Math.ceil(width/16)*16;
     const allocate = (size = this.stride*height*16) => device.createBuffer({
       size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
@@ -168,9 +169,15 @@ export class FilmPass {
     });
   }
 
+  private releaseLayers() {
+    if (!this.foreground) for (const image of this.extra) image.destroy();
+    this.extra = [];
+    this.groups.clear();
+  }
+
   destroy() {
     this.transport.destroy();
-    for (const image of this.extra) image.destroy();
+    this.releaseLayers();
     this.unprocessed?.destroy();
     if (!this.borrowed) {
       this.scratch.destroy();
@@ -190,7 +197,7 @@ export class FilmPass {
   }
 
   encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame, timeOnly = false,
-         stamps?: FilmTimestamps) {
+         stamps?: FilmTimestamps, sceneChanged = false) {
     // A thumbnail can replace the telescope while this camera is idle.
     // Neither borrowed plane carries persistent state between submissions.
     const workspace = this.borrowed?.();
@@ -222,13 +229,27 @@ export class FilmPass {
     // source with an explicit spectral line supplies a fourth amplitude.
     params[1006*4+2] = Number(!!frame.lineNm);
     if (scannerFlare) params[1006*4+1]=.003;
+    // The foreground raster is dead once the scene texture is complete.
+    // Project is the last reader of sceneInput. A borrowed layered camera
+    // can use both planes for speed records and reload sceneInput next draw.
+    const raster = this.foreground?.();
+    if (this.extra.length && (!layered || (raster && raster !== this.extra[0]))) {
+      this.transport.destroy();
+      this.releaseLayers();
+    }
     if (layered && !this.extra.length) {
-      for (let i=0;i<2;i++) this.extra.push(this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE}));
+      if (raster) this.extra = [raster,this.sceneInput];
+      else for (let i=0;i<2;i++) this.extra.push(this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE}));
       this.groups.clear();
     }
     if (layered) params[1006*4]=1;
-    if (!reflection) this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
-      frame.spectra,frame.lineNm,frame.halation);
+    if (!params[40] && this.unprocessed) {
+      this.unprocessed.destroy();
+      this.unprocessed = undefined;
+    }
+    if (reflection) this.transport.destroy();
+    else this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
+      frame.spectra,frame.lineNm,frame.halation,this.rows);
     const now=performance.now();
     params[470*4+1]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
       -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
@@ -242,8 +263,10 @@ export class FilmPass {
       const i = 470*4+1;
       this.device.queue.writeBuffer(this.parameters,i*4,params.subarray(i,i+1));
     }
-    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same ? 0 : 1));
-    enc.copyTextureToBuffer({texture:scene},{buffer:same ? this.rows : this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
+    const shared = layered && !!raster;
+    const compare = same && !shared;
+    this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same && !(shared && sceneChanged) ? 0 : 1));
+    enc.copyTextureToBuffer({texture:scene},{buffer:compare ? this.rows : this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
       const key = name+':'+[input,output].map(buf=>buf===a ? 'a' : buf===b ? 'b' :
@@ -285,7 +308,7 @@ export class FilmPass {
       enc.copyBufferToBuffer(this.unprocessed!,0,a,0,a.size);
       pass = enc.beginComputePass();
     } else {
-      if (same) run('compare_scene',this.rows,this.sceneInput);
+      if (compare) run('compare_scene',this.rows,this.sceneInput);
       run('meter_tiles',this.sceneInput,this.rows);
       run('meter',this.rows);
       if (!frame.tracking) run('prefix_flux',this.sceneInput,this.rows);

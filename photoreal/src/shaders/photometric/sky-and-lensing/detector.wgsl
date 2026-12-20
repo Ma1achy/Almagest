@@ -359,8 +359,8 @@ fn stack_preview(p: vec2f) -> vec3f {
 // Oversampled detectors have far fewer physical samples than display pixels.
 // Reuse the spent telescope input, keeping the optical output for redraws.
 // Separate bindings keep the fragment view read-only.
-@group(0) @binding(18) var<storage,read_write> cell_output: array<vec4f>;
-@group(0) @binding(19) var<storage,read> cell_input: array<vec4f>;
+@group(0) @binding(19) var<storage,read_write> cell_output: array<vec4f>;
+@group(0) @binding(20) var<storage,read> cell_input: array<vec4f>;
 
 fn cell_extent() -> vec2u {
   // Two guard cells per side cover both the jittered cone window and

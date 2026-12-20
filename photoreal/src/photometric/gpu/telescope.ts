@@ -41,7 +41,20 @@ const PLAN_CACHE_BYTES = Math.min(256 << 20, deviceMemoryBudget().budgetBytes / 
 // Scene and result are separate so each tile sees the same unfiltered halo.
 // Keep transfer functions and dispatch plans resident across camera motion.
 export class TelescopePass {
-  readonly scene: GPUTexture;
+  // Direct display frames never render to the intermediate scene texture.
+  private target?: GPUTexture;
+  get scene() {
+    return this.target ??= this.device.createTexture({
+      size: [this.width, this.height],
+      format: 'rgba32float',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+    });
+  }
+
+  releaseScene() {
+    this.target?.destroy();
+    this.target = undefined;
+  }
   readonly result: GPUBuffer;
   // Film bypasses the telescope. Its transient passes may borrow both
   // planes until the next telescope dispatch, including row padding.
@@ -97,11 +110,6 @@ export class TelescopePass {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.stride = Math.ceil(width / 16) * 16;
-    this.scene = device.createTexture({
-      size: [width, height],
-      format: 'rgba32float',
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-    });
     this.input = device.createBuffer({
       size: this.stride * height * 16,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
@@ -168,11 +176,33 @@ export class TelescopePass {
     this.pupils.clear();
     this.pointParams.destroy();
     this.deposits?.destroy();
-    this.scene.destroy();
+    this.releaseScene();
     this.input.destroy();
     this.result.destroy();
     for (const buffer of this.buffers) buffer.destroy();
     for (const buffer of this.pool.values()) buffer.destroy();
+  }
+
+  // Film borrows input and result but never dispatches the PSF. Drop the
+  // transfer, deposits and scratch while retaining compiled pipelines.
+  releaseTransfer() {
+    if (!this.key && !this.wanted) return;
+    this.key = this.family = '';
+    this.wanted = this.next = this.queued = undefined;
+    this.worker?.terminate();
+    if (this.worker) this.worker = undefined;
+    this.inflight = undefined;
+    this.plans.clear();
+    this.planBytes = 0;
+    this.points = this.pointGroup = this.rasterGroup = this.raster = undefined;
+    this.rasterBindings = undefined;
+    this.deposits?.destroy();
+    this.deposits = undefined;
+    for (const buffer of this.buffers) buffer.destroy();
+    for (const buffer of this.pool.values()) buffer.destroy();
+    this.pool.clear();
+    this.buffers = [];
+    this.jobs = [];
   }
 
   // Both inputs must be integrated flux per grid cell. G4/S must deduct the
