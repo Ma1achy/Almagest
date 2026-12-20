@@ -86,6 +86,11 @@ export function columnPlan(width, height) {
 
 export function columnShader(source, stride, network, capture = false) {
   if (![1.5, 4].includes(stride) || !network?.trim()) throw Error('Invalid column trial');
+  // A centred ray on an odd grid can be exactly parallel to a node face.
+  // That face cannot limit the exit. The sign of the substituted inverse
+  // otherwise sends a zero component to the lower face behind the eye.
+  source = replaceOnce(source, 'let t = (far - o) * inv;',
+    'let t = select((far - o) * inv,vec3f(1e30),abs(d)<vec3f(1e-30));');
   const kernel = readFileSync(resolve(here, 'columns.wgsl'), 'utf8');
   return specialize(source, 'thin', replaceOnce(kernel, '/*NET*/', network), 8, stride, capture);
 }
@@ -180,4 +185,20 @@ export function expandedMarch() {
 // Compile to stdout for offline validation, without writing into the source tree.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.stdout.write(shader(expandedMarch(), process.argv[2]));
+}
+
+// With compactSources() active, keep the five-interval smooth guide and
+// session 14 predictor. Compare the same sites, changing only step length.
+// "aggressive" also increases the step outside the smoothness test.
+export function sparseSourceShader(source, trial, network) {
+  const scales = new Map([
+    ['control', '1.,3.'],
+    ['guarded', '1.,8.'],
+    ['aggressive', '4.,8.'],
+  ]);
+  if (!scales.has(trial)) throw Error('Unknown sparse source trial');
+  const clouds = replaceOnce(source, 'kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER',
+    'kind != VT_PRIM_CLOUD');
+  return replaceOnce(temporalShader(clouds, 64, network), 'select(1.,3.,smooth12',
+    'select(' + scales.get(trial) + ',smooth12');
 }

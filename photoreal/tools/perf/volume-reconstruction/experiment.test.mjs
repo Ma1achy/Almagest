@@ -128,3 +128,24 @@ test('compact Gaussian retains flux across subpixel phases and tile seams', () =
     }
   }
 });
+
+import { sparseSourceShader } from './experiment.mjs';
+
+test('sparse source probe varies only the guarded and ordinary step multipliers', () => {
+  const source = expandedMarch();
+  const generate = trial => sparseSourceShader(source, trial, 'put(dst,x0);put(dst+4u,f3);');
+  const control = generate('control');
+  assert.match(control, /if \(kind != VT_PRIM_CLOUD\) \{ continue;/);
+  assert.equal(generate('guarded').replace('select(1.,8.,smooth12', 'select(1.,3.,smooth12'), control);
+  assert.equal(generate('aggressive').replace('select(4.,8.,smooth12', 'select(1.,3.,smooth12'), control);
+  assert.throws(() => generate('unknown'));
+});
+
+test('parallel axes never select the lower face behind the ray', () => {
+  const code = columnShader(expandedMarch(), 1.5, 'put(dst,x0);put(dst+4u,f3);');
+  assert.match(code, /select\(\(far - o\) \* inv,vec3f\(1e30\),abs\(d\)<vec3f\(1e-30\)\)/);
+  const face = (o, d) => Math.abs(d) < 1e-30 ? 1e30 : ((d > 0 ? 1 : 0) - o) / d;
+  for (const z of [0, -0, 1e-31, -1e-31]) {
+    assert.equal(Math.min(face(.25, 1), face(.5, -1), face(.5, z)), .5);
+  }
+});
