@@ -127,11 +127,13 @@ export class DustVolume {
   /** Reprojection depth of this frame's march (reconstruction contract; not accumulated). */
   depth: GPUTexture | null = null;
   /**
-   * Light froxel (FRAME-ARCH 5; march light_froxel): `tile` half-resolution
-   * texels per cell across, `slices` log-spaced in depth. Budget parameters
-   * (phone, raw mode: tile 1 and more slices), one pipeline.
+   * Light froxel (FRAME-ARCH 5; march light_froxel): `cells` across the
+   * view (a fixed angular cell, so the cost does not grow with the device
+   * pixel ratio), `slices` log-spaced in depth. Budget parameters (phone,
+   * raw mode: more cells and slices), one pipeline. `tile` is the resulting
+   * cell width in half-resolution texels.
    */
-  froxel = { tile: 16, slices: 128 };
+  froxel = { cells: 48, slices: 128, tile: 16 };
   private froxelTex: GPUTexture | null = null;
   private froxelLayout: GPUBindGroupLayout | null = null;
   private froxelPipe: GPUComputePipeline | null = null;
@@ -312,7 +314,7 @@ export class DustVolume {
       // cfg: the field filter as a fraction of the step (an eighth on the
       // resolved first frame, a thirty-third on averaged frames); step scale 1;
       // the light froxel's cell width in half-resolution texels.
-      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, this.froxel.tile, 0));
+      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, 0, 0));
       this.accBufs.push(b);
     }
     this.ensureHalf(64, 64);
@@ -383,7 +385,8 @@ export class DustVolume {
     this.depth = this.device!.createTexture({ size: [w, h, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     this.froxelTex?.destroy();
-    const T = this.froxel.tile;
+    const T = this.froxel.tile = Math.max(1, Math.ceil(w / this.froxel.cells));
+    for (const b of this.accBufs) this.device!.queue.writeBuffer(b, 24, Float32Array.of(T));
     this.froxelTex = this.device!.createTexture({ label: 'light froxel', dimension: '3d', format: 'rgba16float',
       size: [Math.ceil(w / T), Math.ceil(h / T), this.froxel.slices],
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
