@@ -21,6 +21,8 @@
 override RW_SOLAR_BRANCH: bool = false;
 // Item 2 toggle: skip dead t_c2 brick reads in the march and share r/u/gas_row between vt_heights and vt_gas_direct.
 override RW_DEAD_WORK: bool = false;
+// Item 6 toggle: lean march sampler, hoisted span page UVW, compact hit list, shorter live ranges.
+override RW_REGS: bool = false;
 
 struct VtRay {
   o: vec3f, t0: f32,       // camera-relative origin; entry t
@@ -558,6 +560,188 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
   }
   span.t1 = (*c).t;
   return span;
+}
+
+// Lean march-only sampler helpers (Item 6: avoids carrying 36-float VtPhys,
+// 20-word VtSpan, 16-word VtNode, and 80-word VtPrimHits across the inner loop).
+struct VtMarchSample { kd: f32, neb: vec2f }
+struct VtPageCache {
+  lo: vec3f,
+  inv_e: f32,
+  base: vec3f,
+  scale: f32,
+  step: vec3f,
+  level_ok: i32, // vt_node_level(page), or 0x7FFFFFFF if direct fast path disabled
+}
+struct VtMarchHit { t: f32, val: f32, tag: u32 } // tag == 0xFFFFFFFFu -> cloud (val=tau_v), else cluster SED index (val=j_rec)
+struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16> }
+
+fn vt_make_page_cache(page: VtNode) -> VtPageCache {
+  let w = page.dust;
+  let slot = w & VT_SLOT_MASK;
+  let direct_ok = page.child == 0u && (w & VT_RESIDENT) != 0u && slot != VT_NO_SLOT;
+  if (!direct_ok) {
+    return VtPageCache(vec3f(0.0), 0.0, vec3f(0.0), 0.0, vec3f(0.0), 0x7FFFFFFF);
+  }
+  let lev = vt_node_level(page);
+  let e = vt_edge(lev);
+  let dims = vt_atlas_dims(1u);
+  let sd = dims / VT_STORED;
+  let o = vec3u(slot % sd.x, (slot / sd.x) % sd.y, slot / (sd.x * sd.y)) * VT_STORED;
+  let sub = (w >> 20u) & 3u;
+  let flat = (w & VT_FLAT) != 0u;
+  let inv_dims = 1.0 / vec3f(dims);
+  let base = (vec3f(o) + vec3f(1.0, 1.0, 1.0 + f32(sub * VT_FLAT_STORED_Z))) * inv_dims;
+  let step = vec3f(VT_INTERIOR, VT_INTERIOR, select(VT_INTERIOR, 0.25 * VT_INTERIOR, flat)) * inv_dims;
+  return VtPageCache(vec3f(page.cell.xyz) * e, 1.0 / e, base, page.scale_dust, step, lev);
+}
+
+fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u32 {
+  (*hits).n = 0u;
+  for (var k = 0u; k < s.n; k++) {
+    let pr = vt_prim_range(s.node[k]);
+    if (pr.y == 0u) { continue; }
+    let sys = s.sys[k];
+    vt_load(sys);
+    let lw = vt_local_per_world(sys);
+    let ol = vt_to_local(sys, ray.o);
+    let dl = vt_dir_to_local(sys, ray.d);
+    for (var i = 0u; i < pr.y; i++) {
+      let q = vt_prims_buf[pr.x + i];
+      let kind = q.kind_flags & 0xFFu;
+      if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
+      let m = q.rows;
+      let oc = ol - q.centre;
+      let u0 = vec3f(dot(oc, m[0]), dot(oc, m[1]), dot(oc, m[2]));
+      let v = vec3f(dot(dl, m[0]), dot(dl, m[1]), dot(dl, m[2]));
+      let vv = max(dot(v, v), 1e-30);
+      let ts = -dot(u0, v) / vv;
+      let wq = u0 + ts * v;
+      let qq = dot(wq, wq);
+      if (qq > 30.0 || ts < s.t0 || ts >= s.t1) { continue; }
+      if ((*hits).n >= 16u) { break; }
+      let pl = ol + ts * dl;
+      let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
+      let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
+      var detail = 1.0;
+      if (kind == VT_PRIM_CLOUD) {
+        let fine = max(fp, 0.02 * s_big);
+        let coarse = max(fine, min(2.0 * s_big, q.params.y));
+        let pair = dust_pair(pl, vec2f(fine, coarse));
+        detail = pair.x / max(pair.y, 1e-3);
+      }
+      let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
+      var j = (*hits).n;
+      while (j > 0u) {
+        if (!((*hits).hit[j - 1u].t > ts)) { break; }
+        (*hits).hit[j] = (*hits).hit[j - 1u];
+        j -= 1u;
+      }
+      let is_cluster = kind == VT_PRIM_CLUSTER;
+      (*hits).hit[j] = VtMarchHit(
+        ts,
+        select(col, col * lw * lw, is_cluster),
+        select(0xFFFFFFFFu, u32(q.params.y), is_cluster),
+      );
+      (*hits).n += 1u;
+    }
+  }
+  return (*hits).n;
+}
+
+fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
+  var kd = 0.0;
+  var neb = vec2f(0.0);
+  var bound = 1e30;
+  for (var k = 0u; k < s_n; k++) {
+    let sys = s_sys[k];
+    let snode = s_node[k];
+    vt_load(sys);
+    let lw = vt_local_per_world(sys);
+    vt_hint_dl = vt_dir_to_local(sys, world_direction);
+    let pl = vt_to_local(sys, p);
+    let fpl = max(fp, vt_frame.pix.y) * lw;
+    let lev = vt_level(fpl, sys);
+    let lv = i32(floor(lev));
+    var direct = false;
+    var rel = vec3f(0.0);
+    if (k == 0u && pc.level_ok < lv) {
+      rel = (pl - pc.lo) * pc.inv_e;
+      direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
+    }
+    var n = snode;
+    var up = VT_NO_PARENT;
+    var w = 0.0;
+    if (!direct) {
+      n = vt_locate(sys, n, pl, lv);
+      if (n == VT_NONE) { continue; }
+      let node = vt_nodes[n];
+      up = vt_node_parent(node);
+      if (vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys))) {
+        w = 1.0 - (lev - f32(lv));
+      }
+    }
+    var halo_c1 = 0.0;
+    if (direct) {
+      let uvw = pc.base + clamp(rel, vec3f(0.0), vec3f(1.0)) * pc.step;
+      halo_c1 = vt_atlas(1u, uvw).y * pc.scale;
+    } else {
+      halo_c1 = vt_fetch_dust(n, pl).c1.y;
+    }
+    if (w > 0.0) {
+      halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl).c1.y, w);
+    }
+    var hs: VtHeights;
+    var gd: VtGasDirect;
+    if (RW_DEAD_WORK) {
+      let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+      gd = gh.gd;
+      hs = gh.hs;
+    } else {
+      hs = vt_heights(pl);
+      vt_hint = vec3f(1e30, 1e30, min(hs.h.x, min(hs.h.y, hs.h.z)));
+      gd = vt_gas_direct(sys, pl, fpl);
+    }
+    bound = min(bound, max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x));
+    let d = gd.d;
+    let h = hs.h;
+    let cav = vt_cavity(snode, pl);
+    var phi = 1.0;
+    var detail = 1.0;
+    if ((mask & VT_GAMER) != 0u) {
+      let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
+      phi = pair.x;
+      detail = pair.x / max(1e-3, pair.y);
+    }
+    if (RW_SOLAR_BRANCH) {
+      let s0 = vt_sech2(d, h.x);
+      let w_map = phi * (1.0 - cav.blend);
+      var ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * w_map;
+      if (cav.blend > 0.0) {
+        let lay = vt_solar_layer(cav, pl.z, h.w) * detail;
+        ksum += lay.x + lay.y + lay.z + lay.w;
+      }
+      kd += ksum * (cav.f * lw);
+      if (halo_c1 != 0.0 && vt_halo_inside(sys, pl) > 0.0) {
+        kd += halo_c1 * vt_halo_profile(sys, pl) * lw;
+      }
+    } else {
+      let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
+      let lay = select(vec4f(0.0), vt_solar_layer(cav, pl.z, h.w) * detail, cav.blend > 0.0);
+      let ks = (kap + lay) * (cav.f * lw);
+      kd += ks.x + ks.y + ks.z + ks.w + gd.clumped * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
+      kd += halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
+    }
+    if ((mask & VT_NEB) != 0u) {
+      if (!RW_SOLAR_BRANCH || gd.young > 0.0) {
+        let l3 = lw * lw * lw;
+        neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+      }
+    }
+  }
+  vt_hint = vec3f(0.0, 1.0, bound);
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  return VtMarchSample(kd, neb);
 }
 
 // ------------------------------------------------------------ sampling

@@ -9,6 +9,7 @@ export const STEP_REWRITE_DEAD_WORK    = 1 << 1;
 export const STEP_REWRITE_LEVEL_FROXEL = 1 << 2;
 export const STEP_REWRITE_STELLAR      = 1 << 3;
 export const STEP_REWRITE_TRANS        = 1 << 4;
+export const STEP_REWRITE_REGS         = 1 << 5;
 
 /** Default bitmask enabled in production on exp/step-rewrites. */
 export const STEP_REWRITES_DEFAULT =
@@ -16,7 +17,8 @@ export const STEP_REWRITES_DEFAULT =
   STEP_REWRITE_DEAD_WORK |
   STEP_REWRITE_LEVEL_FROXEL |
   STEP_REWRITE_STELLAR |
-  STEP_REWRITE_TRANS;
+  STEP_REWRITE_TRANS |
+  STEP_REWRITE_REGS;
 
 /** Read optional harness override from globalThis.__stepRewrites. */
 export function defaultStepRewrites(): number {
@@ -32,5 +34,6 @@ export function marchRewriteConstants(mask: number): Record<string, number> {
     RW_LEVEL_FROXEL: (mask & STEP_REWRITE_LEVEL_FROXEL) ? 1 : 0,
     RW_STELLAR: (mask & STEP_REWRITE_STELLAR) ? 1 : 0,
     RW_TRANS: (mask & STEP_REWRITE_TRANS) ? 1 : 0,
+    RW_REGS: (mask & STEP_REWRITE_REGS) ? 1 : 0,
   };
 }

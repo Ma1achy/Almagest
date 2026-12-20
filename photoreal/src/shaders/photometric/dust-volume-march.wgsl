@@ -285,17 +285,19 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
   var t = begin;
   for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
     let fp = max(t + obs.screen_cfg.z, 0.) * fp_rate;
-    let q = abs(eye + dir*t);
-    let xy = max(q.x,q.y);
-    // The z span grows as 2^level through level three, then as
-    // 2^(2*level-3).
-    let base = 61.44*clips[0].lv[0].w;
-    let height = log2(max(1e-6, 4.*q.z/base));
-    let depth = min(height, .5*(height+3.));
-    let level = clamp(ceil(max(log2(max(1e-6,xy/base)),depth)),0.,f32(n-1u));
-    let lam = max(level, log2(max(1e-6,fp/clips[0].lv[0].w)));
-    let l = min(u32(lam), n - 1u);
-    let speed = max(xy_speed, abs(dir.z)/dv_aspect(l,true));
+    if (!RW_REGS) {
+      let q = abs(eye + dir*t);
+      let xy = max(q.x,q.y);
+      // The z span grows as 2^level through level three, then as
+      // 2^(2*level-3).
+      let base = 61.44*clips[0].lv[0].w;
+      let height = log2(max(1e-6, 4.*q.z/base));
+      let depth = min(height, .5*(height+3.));
+      let level = clamp(ceil(max(log2(max(1e-6,xy/base)),depth)),0.,f32(n-1u));
+      let lam = max(level, log2(max(1e-6,fp/clips[0].lv[0].w)));
+      let l = min(u32(lam), n - 1u);
+      let speed = max(xy_speed, abs(dir.z)/dv_aspect(l,true));
+    }
     let step = max(2. * occ_grow(tau) * dv_level_w(eye+dir*t) / d_len, fp / d_len) * u_acc.cfg.y;
     let dt = min(step, end - t);
     let tm = t + jitter * dt;
@@ -424,6 +426,21 @@ fn m_hit(h: VtPrimHit, dust_on: f32, emit: bool) {
   }
 }
 
+fn m_hit_march(h: VtMarchHit, dust_on: f32, emit: bool) {
+  if (h.tag != 0xFFFFFFFFu) {
+    if (emit) {
+      var tr: vec3f;
+      if (RW_TRANS) { tr = m_trans; }
+      else { tr = exp(-obs.k_ext_flags.xyz * m_tau); }
+      let e = tr * cluster_sed[2u * h.tag].xyz * h.val;
+      m_emis += e;
+      dv_moment(e, h.t);
+    }
+  } else {
+    m_screen(h.t, h.val * dust_on);
+  }
+}
+
 // A named cloud: a screen at its closest approach.
 fn m_screen(tc: f32, dtau: f32) {
   if (dtau <= 0.0) { return; }
@@ -491,7 +508,6 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   let gid = vec3<u32>(local_gid.x, local_gid.y + band.x, local_gid.z);
   let dims = textureDimensions(out_t);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
-  var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
   m_k = 0u;
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
@@ -505,6 +521,8 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   dv_mom = vec3f(0.0);
   dv_ref = 0.0;
   var emis_scale = 0.0;
+  var ka = vec4<f32>(0.0);
+  var kb = vec4<f32>(0.0);
   let n = u32(clips[0].cfg.x);
   if (clips[0].cfg.y > 0.5 && n > 0u) {
     let focal = obs.reserved0.y;
@@ -539,12 +557,14 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
     }
     // The stellar grid's slab (outermost stellar level).
-    let inv = 1.0 / select(dir, vec3<f32>(1e-12), abs(dir) < vec3<f32>(1e-12));
-    let sb = dv_grid(n - 1u, true);
-    let sa = (sb.xyz - eye) * inv;
-    let se = (sb.xyz + dv_cell(n - 1u, true) * vec3f(128,128,64) - eye) * inv;
-    let enter = min(sa, se);
-    let leave = max(sa, se);
+    if (!RW_REGS) {
+      let inv = 1.0 / select(dir, vec3<f32>(1e-12), abs(dir) < vec3<f32>(1e-12));
+      let sb = dv_grid(n - 1u, true);
+      let sa = (sb.xyz - eye) * inv;
+      let se = (sb.xyz + dv_cell(n - 1u, true) * vec3f(128,128,64) - eye) * inv;
+      let enter = min(sa, se);
+      let leave = max(sa, se);
+    }
     m_cursor=1e20;
     m_far=-1e20;
     for(var i=0u;i<u32(clips[0].cfg.z);i++){
@@ -572,12 +592,91 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       let fp_rate = d_len * pix;
       var ray = VtRay(eye, near, dir, 1e20, shift * fp_rate, fp_rate, jit.x, 0.0);
       var cur = vt_begin(ray);
-      var hits: VtPrimHits;
       let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
       // Light comes from the froxel (dv_froxel): no light bricks per sample.
       let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on);
       neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
       neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
+      if (RW_REGS) {
+        var mhits: VtMarchHits;
+        loop {
+          if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
+          let span = vt_next(&cur, false);
+          if (span.n == 0u) {
+            if (span.t1 >= ray.t1) { break; }
+            continue;
+          }
+          let len = span.t1 - span.t0;
+          let np = vt_prims_march(span, ray, &mhits);
+          let page = vt_nodes[span.node[0]];
+          let owner = page.dust & VT_SLOT_MASK;
+          if (m_lvl < 0 && owner != VT_NO_SLOT) {
+            m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
+          }
+          if (np == 0u && span.n == 1u && owner != VT_NO_SLOT &&
+              span.kappa_max * len * d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
+            steps += 1u;
+            let col = vt_sheet_column(span, ray, span.t0, span.t1);
+            let c = col.x + col.y + col.z + col.w;
+            if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
+              let tm = span.t0 + jit.x * len;
+              m_interval(span.t0, span.t1, c * dust_on, dv_froxel(xh, tm) * c, tm, false);
+            }
+            continue;
+          }
+          if (m_cursor < min(span.t0, m_far)) {
+            m_emis += star_gap(eye, dir, d_len, m_cursor, min(span.t0, m_far), m_tau, jit.x);
+          }
+          m_cursor = max(m_cursor, min(span.t1, m_far));
+          let pc = vt_make_page_cache(page);
+          let s_n = span.n;
+          let s_sys = vec4u(span.sys[0], span.sys[1], span.sys[2], span.sys[3]);
+          let s_node = vec4u(span.node[0], span.node[1], span.node[2], span.node[3]);
+          let t_end = span.t1;
+          var t = span.t0;
+          world_direction = dir;
+          var vert = 1e30;
+          for (var k = 0u; k < s_n; k++) {
+            let j = s_sys[k]; vt_load(j);
+            let d = vt_dir_to_local(j, dir);
+            vert = min(vert, m_sheet_step(j, vt_to_local(j, eye) + d * t, d, span_fp(ray, t) * vt_local_per_world(j)));
+          }
+          var hi = 0u;
+          let inv_dlen = 1.0 / d_len;
+          while (t < t_end) {
+            if (steps >= DV_MAX_STEPS) { break; }
+            steps += 1u;
+            let fp = span_fp(ray, t);
+            let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
+            let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
+            let dt = min(step_t, t_end - t);
+            while (hi < np && mhits.hit[hi].t < t + dt) {
+              m_hit_march(mhits.hit[hi], dust_on, stars_on);
+              hi += 1u;
+            }
+            let tm = t + jit.x * dt;
+            let step_w = dt * d_len;
+            let fpg = max(fp, u_acc.cfg.x * step_w);
+            let pt = eye + dir * tm;
+            let ms = vt_sample_march(s_n, s_sys, s_node, pt, fpg, mask, pc);
+            vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
+            let kd = ms.kd;
+            var add = vec3f(0.0);
+            if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+            if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(xh, tm) * (kd * step_w); }
+            if (kd > 0.0 || stars_on) {
+              m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true);
+              if (k_term * m_tau > term_tau) { break; }
+            }
+            t += dt;
+          }
+          while (hi < np) {
+            m_hit_march(mhits.hit[hi], dust_on, stars_on);
+            hi += 1u;
+          }
+        }
+      } else {
+      var hits: VtPrimHits;
       loop {
         if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
         let span = vt_next(&cur, false);
@@ -666,6 +765,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           hi += 1u;
         }
       }
+      }
     }
     if (m_cursor < m_far && k_term * m_tau <= term_tau) {
       m_emis += star_gap(eye, dir, d_len, m_cursor, m_far, m_tau, jit.x);
@@ -695,6 +795,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     emis_scale = obs.flux_cfg.y / (d_len * d_len * d_len);
     m_emis *= emis_scale;
     // Depth at each seventh of the column, interpolating the crossings.
+    var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
     let tail_lo = select(m_start, m_cross[max(m_k, 1u) - 1u], m_k > 0u);
     let tail_end = clamp(2.0 * m_tail_c / max(m_tail_m, 1e-20) - tail_lo, tail_lo, max(m_finish, tail_lo));
     let end = select(m_finish, tail_end, m_tail_m > 0.0);
@@ -714,9 +815,9 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       }
       knots[q] = mix(lo_t, hi_t, clamp((goal - lo_tau) / max(hi_tau - lo_tau, 1e-12), 0.0, 1.0));
     }
+    ka = vec4<f32>(knots[0], knots[1], knots[2], knots[3]);
+    kb = vec4<f32>(knots[4], knots[5], knots[6], knots[7]);
   }
-  var ka = vec4<f32>(knots[0], knots[1], knots[2], knots[3]);
-  var kb = vec4<f32>(knots[4], knots[5], knots[6], knots[7]);
   var ot = vec4<f32>(m_tau, m_emis);
   // Level of detail view: the emission in the colour of the tree level
   // the ray first reads (grey: no content node).
